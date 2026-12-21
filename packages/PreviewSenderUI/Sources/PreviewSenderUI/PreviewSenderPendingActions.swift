@@ -5,13 +5,9 @@ final class PreviewSenderPendingActions {
         private let validate: () -> Bool
         private var consumed = false
 
-        fileprivate init(validate: @escaping () -> Bool) {
-            self.validate = validate
-        }
+        fileprivate init(validate: @escaping () -> Bool) { self.validate = validate }
 
-        var isCurrent: Bool {
-            !consumed && validate()
-        }
+        var isCurrent: Bool { !consumed && validate() }
 
         func take() -> Bool {
             guard !consumed else { return false }
@@ -23,9 +19,7 @@ final class PreviewSenderPendingActions {
     private var revision = UUID()
     private(set) var isClosed = false
 
-    func invalidate() {
-        revision = UUID()
-    }
+    func invalidate() { revision = UUID() }
 
     func close() {
         isClosed = true

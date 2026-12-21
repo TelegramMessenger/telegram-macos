@@ -1,8 +1,6 @@
-import AppAnalytics
-import FeatureNavigation
 import InputDataUI
 import TelegramContext
-import TGUIKit
+import LoomAppKit
 
 public extension StarsHooks {
     static func installPurchaseAppActions() {
@@ -10,7 +8,7 @@ public extension StarsHooks {
             let (window, currency, suffix, amount, analyticsContext) = input
             if let analyticsContext {
                 let presentation = analyticsContext.beginPresentation()
-                guard let controller = Star_ListScreen(context: context, currency: currency, source: .buy(suffix: suffix, amount: amount), analyticsContext: analyticsContext) else {
+                guard let controller = LoomScreens.modal("stars.list", context: context, native: ["currency": currency, "source": Star_ListScreenSource.buy(suffix: suffix, amount: amount), "analyticsContext": analyticsContext]) else {
                     presentation.end()
                     return
                 }
@@ -21,20 +19,20 @@ public extension StarsHooks {
                     onDeinit?()
                     presentation.end()
                 }
-                showModal(with: controller, for: window)
-            } else if let controller = Star_ListScreen(context: context, currency: currency, source: .buy(suffix: suffix, amount: amount)) {
-                showModal(with: controller, for: window)
+                LoomScreens.present(controller, for: window)
+            } else if let controller = LoomScreens.modal("stars.list", context: context, native: ["currency": currency, "source": Star_ListScreenSource.buy(suffix: suffix, amount: amount)]) {
+                LoomScreens.present(controller, for: window)
             }
         }
         AppActions.register(.featureShowStarsPurchaseForStoryReply) { context, input in
             let (window, amount, analyticsContext, completed) = input
             let presentation = analyticsContext.beginPresentation()
             var purchased = false
-            guard let controller = Star_ListScreen(context: context, currency: .stars, source: .buy(suffix: nil, amount: amount), analyticsContext: analyticsContext, onPurchased: {
+            guard let controller = LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.buy(suffix: nil, amount: amount), "analyticsContext": analyticsContext, "onPurchased": {
                 guard !purchased else { return }
                 purchased = true
                 completed(true)
-            }) else {
+            }]) else {
                 completed(false)
                 presentation.end()
                 return
@@ -47,7 +45,7 @@ public extension StarsHooks {
                 if !purchased { completed(false) }
                 presentation.end()
             }
-            showModal(with: controller, for: window)
+            LoomScreens.present(controller, for: window)
         }
     }
 }

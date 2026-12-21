@@ -3,42 +3,26 @@ import ChatModeTypes
 import InputDataUI
 import Postbox
 import SwiftSignalKit
-import TGUIKit
+import LoomAppKit; import Colors
 import TelegramContext
 import TelegramCore
 @testable import DataUsageUI
 
 final class DataUsageAppActionsTests: XCTestCase {
-    override func tearDown() {
-        AppActions.unregister(.dataUsageMakeAddExceptionModal)
-        AppActions.unregister(.dataUsageShowQuickLookPreview)
-        AppActions.unregister(.dataUsageOpenForum)
-        AppActions.unregister(.dataUsageMakeChatAdditionController)
-        AppActions.unregister(.dataUsageShowChatGallery)
-        AppActions.unregister(.dataUsageClearWidgetStorage)
-        super.tearDown()
+    private func check<Input, Output>(_ action: AppAction<Input, Output>, _ name: String, handler: @escaping (any AccountContextProtocol, Input) -> Output) {
+        XCTAssertEqual(action.name, name)
+        AppActions.register(action, handler)
+        defer { AppActions.unregister(action) }
+        XCTAssertTrue(AppActions.isRegistered(action), name)
     }
 
     func testDataUsageScreensAndAppActionsRegister() {
         DataUsageLoomScreens.register()
         XCTAssertNotNil(LoomScreenRegistry.entry("storage.usage"))
-        XCTAssertEqual(AppAction<(CacheStorageSettings.PeerStorageCategory, [StorageCacheException], ([PeerId]) -> Signal<Never, NoError>), ModalViewController?>.dataUsageMakeAddExceptionModal.name, "dataUsage.makeAddExceptionModal")
-        XCTAssertEqual(AppAction<(TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?), Void>.dataUsageShowQuickLookPreview.name, "dataUsage.showQuickLookPreview")
-        XCTAssertEqual(AppAction<(PeerId, Bool, Int64), Void>.dataUsageOpenForum.name, "dataUsage.openForum")
-        XCTAssertEqual(AppAction<(ChatLocation, MessageId), ViewController>.dataUsageMakeChatAdditionController.name, "dataUsage.makeChatAdditionController")
-        XCTAssertEqual(AppAction<(Message, InteractionContentViewProtocol?), Void>.dataUsageShowChatGallery.name, "dataUsage.showChatGallery")
-        XCTAssertEqual(AppAction<PeerId?, Void>.dataUsageClearWidgetStorage.name, "dataUsage.clearWidgetStorage")
-        AppActions.register(.dataUsageMakeAddExceptionModal) { _, _ in nil }
-        AppActions.register(.dataUsageShowQuickLookPreview) { _, _ in }
-        AppActions.register(.dataUsageOpenForum) { _, _ in }
-        AppActions.register(.dataUsageMakeChatAdditionController) { _, _ in ViewController() }
-        AppActions.register(.dataUsageShowChatGallery) { _, _ in }
-        AppActions.register(.dataUsageClearWidgetStorage) { _, _ in }
-        XCTAssertTrue(AppActions.isRegistered(.dataUsageMakeAddExceptionModal))
-        XCTAssertTrue(AppActions.isRegistered(.dataUsageShowQuickLookPreview))
-        XCTAssertTrue(AppActions.isRegistered(.dataUsageOpenForum))
-        XCTAssertTrue(AppActions.isRegistered(.dataUsageMakeChatAdditionController))
-        XCTAssertTrue(AppActions.isRegistered(.dataUsageShowChatGallery))
-        XCTAssertTrue(AppActions.isRegistered(.dataUsageClearWidgetStorage))
+        check(AppAction<(TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?), Void>.dataUsageShowQuickLookPreview, "dataUsage.showQuickLookPreview") { _, _ in }
+        check(AppAction<(PeerId, Bool, Int64), Void>.dataUsageOpenForum, "dataUsage.openForum") { _, _ in }
+        check(AppAction<MessageId, Void>.dataUsageOpenMessage, "dataUsage.openMessage") { _, _ in }
+        check(AppAction<(Message, InteractionContentViewProtocol?), Void>.dataUsageShowChatGallery, "dataUsage.showChatGallery") { _, _ in }
+        check(AppAction<PeerId?, Void>.dataUsageClearWidgetStorage, "dataUsage.clearWidgetStorage") { _, _ in }
     }
 }

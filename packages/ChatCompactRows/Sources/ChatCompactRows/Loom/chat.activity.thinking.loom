@@ -1,0 +1,88 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+state showGlyphs = false
+state tickValue = ""
+state dotInterval = 0.42
+state templateDuration = nil
+state templates = []
+
+let stagger = 0.03
+let maxStagger = 0.45
+let swapInterval = 0.055
+let edge = 0.0001
+let symbolLayers = 3
+let glyphLimit = 64
+
+func resolveAt(index, duration) = duration + min(index * stagger, maxStagger)
+
+func opacityKeys(values, times, duration, since, repeat, base) = [
+    "ob": base, "o": values, "ot": times, "od": duration, "oc": "linear", "since": since, "rep": repeat,
+    "m": [], "mt": [], "md": 0.2, "ms": 0, "b": [], "bd": 0.2, "s": [], "x": [], "y": [], "t": [],
+    "ax": 0, "ay": 0, "d": 0.2, "c": "linear", "delay": 0
+]
+
+func step(onset, duration, since, repeat) = opacityKeys([0, 0, 1, 1], [0, max(0, onset - edge), onset, 1], duration, since, repeat, 1)
+
+func symbolTimes(i, duration) {
+    let n = floor(i / 2)
+    let start = n * swapInterval / duration
+    return i % 2 == 0 ? start : max(start, min(1, (n + 1) * swapInterval / duration) - edge)
+}
+
+func glyphTemplate(index, duration) {
+    let end = resolveAt(index, duration)
+    let swaps = ceil(end / swapInterval)
+    let samples = range(swaps * 2)
+    return [
+        "id": "thk.g\(index)", "duration": end,
+        "times": map(samples, i => symbolTimes(i, end)) + [1],
+        "layers": map(range(min(symbolLayers, swaps)), layer => [
+            "id": "thk.s\(index).\(layer)", "symbol": index * 7 + layer,
+            "values": map(samples, i => floor(i / 2) % symbolLayers == layer ? 1 : 0) + [0]
+        ])
+    ]
+}
+
+func glyph(template, now, symbols) = [
+    "id": template.id, "keys": step(1, template.duration, now, false),
+    "symbols": count(symbols) == 0 ? [] : map(template.layers, layer => [
+        "id": layer.id, "text": symbols[layer.symbol % count(symbols)],
+        "keys": opacityKeys(layer.values, template.times, template.duration, now, false, 0)
+    ])
+]
+
+func dots(since) = map(range(3), i => ["id": "thk.d\(i)", "keys": i == 0 ? nil : step(i / 3, dotInterval * 3, since, true)])
+
+on update(prior, status, now, duration, symbols) {
+    if prior != nil && prior.text == status {
+        plan = prior
+    } else {
+        let changed = prior != nil
+        let count = count(status)
+        let since = prior.dotsSince ?? now
+        let animated = changed && count <= glyphLimit
+        if animated {
+            if templateDuration != duration {
+                templateDuration = duration
+                templates = []
+            }
+            if count > count(templates) {
+                templates = templates + map(range(count(templates), count), i => glyphTemplate(i, duration))
+            }
+        }
+        plan = [
+            "text": status, "ends": changed ? now + resolveAt(max(0, count - 1), duration) : nil,
+            "glyphs": animated ? map(slice(templates, 0, count), template => glyph(template, now, symbols)) : [],
+            "dotsSince": since, "dots": prior.dots ?? dots(since)
+        ]
+    }
+    showGlyphs = scrambling(plan, now) && count(status) <= glyphLimit
+}
+
+func scrambling(plan, now) = plan.ends != nil && now < plan.ends
+
+on tick(prior, status, now) { tickValue = "\(status)|\(scrambling(prior, now) ? 1 : 0)" }
+
+Spacer()

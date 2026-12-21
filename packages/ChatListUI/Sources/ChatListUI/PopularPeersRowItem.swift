@@ -1,11 +1,8 @@
-import Cocoa
-import TGUIKit
+import Foundation
 import Postbox
 import SwiftSignalKit
-import TelegramCore
-import Localization
 import TelegramContext
-import LocalAnimations
+import LoomCore
 
 public enum PopularItemType: Hashable {
 
@@ -41,18 +38,29 @@ public enum PopularItemType: Hashable {
     case peer(Peer, UnreadSearchBadge?, Bool)
 }
 
-func popularPeerMenuItems(for type: PopularItemType, context: any AccountContextProtocol) -> Signal<[ContextMenuItem], NoError> {
+func popularPeerMenu(for type: PopularItemType, context: any AccountContextProtocol) -> Signal<ChatListRowMenu?, NoError> {
     switch type {
     case let .peer(peer, _, _):
-        let deleteItem = ContextMenuItem(L.search.popularDelete, handler: {
+        let remove = SearchPeerMenuRemoval(kind: "popular", perform: {
             _ = context.engine.peers.removeRecentPeer(peerId: peer.id).start()
-        }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
-        return searchPeerContextMenuItems(peer: peer, context: context, remove: deleteItem)
+        })
+        return searchPeerMenu(peer: peer, context: context, remove: remove)
     case let .savedMessages(peer):
-        return searchPeerReadMenuItem(context: context, peerId: peer.id) |> map { readItem in
-            return readItem.map { [$0] } ?? []
+        return searchPeerReadFacts(context: context, peerId: peer.id) |> map { facts -> ChatListRowMenu? in
+            var record = facts
+            record["kind"] = .string("read")
+            return ChatListRowMenu(record: .record(LoomRecord(record)), perform: { id in
+                switch ChatListRowMenu.action(id) {
+                case "read":
+                    ChatListRowItem.markAsRead(context: context, peerId: peer.id)
+                case "unread":
+                    ChatListRowItem.markAsUnread(context: context, peerId: peer.id)
+                default:
+                    break
+                }
+            })
         }
     case .articles:
-        return .single([])
+        return .single(nil)
     }
 }

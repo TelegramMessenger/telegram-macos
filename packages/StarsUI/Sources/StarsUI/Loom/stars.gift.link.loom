@@ -1,0 +1,2 @@
+func collectibleLink(prefix, title, number) =
+    prefix == nil || title == nil || number == nil ? "" : prefix + "nft/" + replace(replace(title, " ", ""), "’", "") + "-" + str(number)

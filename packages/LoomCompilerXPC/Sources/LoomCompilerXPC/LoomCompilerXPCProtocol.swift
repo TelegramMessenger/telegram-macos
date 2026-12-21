@@ -1,10 +1,14 @@
 import Foundation
+import LoomCore
 
 @objc public protocol LoomCompileModulesXPC {
     func resolve(_ path: String, importer: String?, reply: @escaping (String?, Data?, String?) -> Void)
 }
 
 @objc public protocol LoomCompileServiceXPC {
+    func editSource(_ source: Data, edit: Data, reply: @escaping (Data?, String?) -> Void)
+    func editSkin(_ source: Data, edit: Data, reply: @escaping (Data?, String?) -> Void)
+    func compileSkin(_ source: Data, build: Int, reply: @escaping (Data?, String?) -> Void)
     func compileWidget(_ source: Data, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void)
     func compileWidgetPackage(_ source: Data, modules: LoomCompileModulesXPC, sourceID: String, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void)
     func compilePlugin(_ source: Data, modules: LoomCompileModulesXPC, sourceID: String, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void)
@@ -19,7 +23,7 @@ public enum LoomCompilerXPCInterface {
     public static let serviceName = "ru.keepcoder.Telegram.LoomCompile"
     public static let bundleName = "LoomCompileService.xpc"
     public static let maximumSourceBytes = 512 * 1024
-    public static let maximumPreludeBytes = 512 * 1024
+    public static let maximumPreludeBytes = 3 * 1024 * 1024
     public static let maximumDocumentBytes = 4 * 1024 * 1024
     public static let maximumModuleBytes = 1024 * 1024
     public static let moduleTimeout: TimeInterval = 1
@@ -68,9 +72,7 @@ public enum LoomCompilerXPCInterface {
         warnings.reserveCapacity(count)
         for _ in 0..<count {
             guard data.endIndex - cursor >= 12 else { return nil }
-            let line = Int(word(data, at: cursor))
-            let column = Int(word(data, at: cursor + 4))
-            let length = Int(word(data, at: cursor + 8))
+            let line = Int(word(data, at: cursor)), column = Int(word(data, at: cursor + 4)), length = Int(word(data, at: cursor + 8))
             cursor += 12
             guard length <= maximumDiagnosticBytes, length <= data.endIndex - cursor,
                   let message = String(data: data[cursor..<(cursor + length)], encoding: .utf8),
@@ -133,13 +135,12 @@ public enum LoomCompilerXPCInterface {
     }
 
     public static func decodeSourceMap(_ data: Data, nodeCount: Int, sourceUTF16Count: Int) -> [Int32: Range<Int>]? {
-        guard data.count % 12 == 0, data.count / 12 <= nodeCount, sourceUTF16Count >= 0 else { return nil }
+        guard let data = LoomDebugSymbols.split(data, nodes: nodeCount)?.map, data.count % 12 == 0, data.count / 12 <= nodeCount, sourceUTF16Count >= 0 else { return nil }
         var out: [Int32: Range<Int>] = [:]
         out.reserveCapacity(data.count / 12)
         for i in stride(from: data.startIndex, to: data.endIndex, by: 12) {
             let node = Int32(bitPattern: word(data, at: i))
-            let lower = Int(word(data, at: i + 4))
-            let upper = Int(word(data, at: i + 8))
+            let lower = Int(word(data, at: i + 4)), upper = Int(word(data, at: i + 8))
             guard node >= 0, Int(node) < nodeCount, lower <= upper, upper <= sourceUTF16Count,
                   out.updateValue(lower..<upper, forKey: node) == nil else { return nil }
         }
@@ -147,9 +148,7 @@ public enum LoomCompilerXPCInterface {
     }
 
     private static func append(_ value: UInt32, to data: inout Data) {
-        for shift in stride(from: 0, to: 32, by: 8) {
-            data.append(UInt8(truncatingIfNeeded: value >> shift))
-        }
+        for shift in stride(from: 0, to: 32, by: 8) { data.append(UInt8(truncatingIfNeeded: value >> shift)) }
     }
 
     private static func word(_ data: Data, at index: Int) -> UInt32 {

@@ -1,0 +1,29 @@
+test "the clear glyph sits at the trailing inset and a focused load swaps it for the spinner" {
+    set(facts: ["focused": true, "clearW": 12, "clearH": 12])
+    expect(searchTrailing(200, 30, facts).clear)
+    expect(searchTrailing(200, 30, facts).rect == [178, 9, 12, 12])
+    expect(!searchTrailing(200, 30, [...facts, "clearHidden": true]).clear)
+    expect(searchTrailing(200, 30, [...facts, "loading": true]).spinner)
+    expect(searchTrailing(200, 30, [...facts, "loading": true]).rect == [174, 6, 18, 18])
+    expect(!searchTrailing(200, 30, [...facts, "focused": false, "loading": true]).spinner)
+}
+
+test "the header slot placement picks the box role only for a list in a box" {
+    expect(searchRole(1) == "header")
+    expect(searchRole(2) == "header")
+    expect(searchRole(3) == "box")
+    handle("searchPlacement", args: [3])
+    expect(state("placement") == 3)
+}
+
+test "clear requires press and release within the padded hit target" {
+    set(width: 200, height: 30, facts: ["focused": true, "clearW": 12, "clearH": 12])
+    handle("searchPointerDown", args: [175, 15])
+    expect(state("clearPressed") == true)
+    handle("searchPointerUp", args: [193, 15])
+    expectEvent("searchClear", count: 1)
+    handle("searchPointerDown", args: [130, 15])
+    handle("searchPointerUp", args: [185, 15])
+    expectEvent("searchClear", count: 1)
+    expectEvent("searchFocus", count: 1)
+}

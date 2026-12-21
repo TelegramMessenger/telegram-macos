@@ -1,55 +1,42 @@
-import chatInputSelection
+import text
+import "./chat.input.selection.logic.loom"
+func selectionFrames(w, h, bottomInset) {
+    let edge = 12
+    let gap = 10
+    let button = 40
+    let forwardX = w - edge - button
+    return [
+        "delete": [edge, 0, button, button],
+        "forward": [forwardX, 0, button, button],
+        "textWidth": forwardX - gap - edge - button - gap - 20,
+        "contentHeight": h - bottomInset
+    ]
+}
+
+let selectionCountFont = ["style": "row", "weight": "medium", "truncation": "middle"]
+
+func selectionCountFrames(w, h, caption, maxWidth) {
+    let size = text.measure(caption, selectionCountFont, max(1, maxWidth), 1)
+    let boxW = size[0] + 20
+    return [
+        "box": [(w - boxW) / 2, 0, boxW, h],
+        "text": [round((boxW - size[0]) / 2), round((h - size[1]) / 2), size[0], size[1]]
+    ]
+}
+
+func selectionIcon(name) = name == "delete" ? "theme:Icon_MessageActionPanelDelete:text" : "theme:Icon_MessageActionPanelForward:text"
+
 component ChatInputSelectionAction(key, s, b, name, hide) {
-    let idp = key == "" ? "" : key + "."
-    Button {
-        ZStack(alignment: .topLeading) {
-            Image(b.icon)
-                .frame(width: b.iconW, height: b.iconH)
-                .margin(leading: b.iconX, top: b.iconY)
-                .accessibility(role: "none")
-        }.frame(width: b.w, height: b.h)
-    }
-    .spacing(0)
-    .frame(width: b.w, height: b.h)
-    .margin(leading: b.x, top: b.y)
-    .opacity(hide ? 0 : b.alpha)
-    .disabled(!b.enabled)
-    .pressScale(1.03)
-    .pressOpacity(1)
-    .animation(s.motion)
-    .accessibility(b.label, role: "button")
-    .onTap { chatInputSelection.tap(name) }
-    .id(idp + "" + name)
+    ChatInputSelectionButton(key: key, s: s, b: [...b, "icon": selectionIcon(name)], name: name, hide: hide)
 }
 
 component ChatInputSelectionGlassAction(key, s, glass, b, name, hide) {
-    let idp = key == "" ? "" : key + "."
-    Button {
-        ZStack(alignment: .topLeading) {
-            Image(b.icon)
-                .frame(width: b.iconW, height: b.iconH)
-                .margin(leading: b.iconX, top: b.iconY)
-                .accessibility(role: "none")
-        }.frame(width: b.w, height: b.h)
-    }
-    .spacing(0)
-    .frame(width: b.w, height: b.h)
-    .glass(radius: 20, tint: glass.tint, appearance: glass.appearance, shadow: true, border: true, interactive: true)
-    .margin(leading: b.x, top: b.y)
-    .opacity(hide ? 0 : b.alpha)
-    .disabled(!b.enabled)
-    .pressOpacity(1)
-    .animation(s.motion)
-    .accessibility(b.label, role: "button")
-    .onTap { chatInputSelection.tap(name) }
-    .id(idp + "" + name)
+    ChatInputSelectionGlassButton(key: key, s: s, glass: glass, b: [...b, "icon": selectionIcon(name)], name: name, hide: hide)
 }
 
 component ChatInputSelectionCount(key, s, c) {
     let idp = key == "" ? "" : key + "."
-    Text(c.text)
-        .font(size: 14, weight: .medium)
-        .color(c.color)
+    TintedLabel(text: c.text, font: "row", ink: c.muted ? "secondary" : "text", weight: "medium")
         .lineLimit(1)
         .lineBreak(.middle)
         .frame(width: c.textW, height: c.textH)
@@ -58,24 +45,35 @@ component ChatInputSelectionCount(key, s, c) {
         .id(idp + "countText")
 }
 
+func selectionActions(s, held) = s.report == true && s.reportAction == true
+    ? [["name": "report", "title": s.count.n > 0 ? l10nPlural("Chat.Report.Selected", s.count.n) : l10n("PeerInfo.Report.SelectMessages"), "n": s.count.n, "enabled": s.count.n > 0, "label": l10n("Message.Context.Report")]]
+    : selectionButtons(s.count.n ?? 0, s.delete.enabled, s.forward.enabled && s.forward.alpha >= 1, held)
+
+component ChatInputSelectionFlat(key, s, held) {
+    ChatSelectionActions(key: key, actions: selectionActions(s, held), cancel: ["title": l10n("Navigation.Cancel"), "label": l10n("Navigation.Cancel")],
+        width: s.w, height: s.h, label: s.count.text)
+}
+
 component ChatInputSelectionPart(key, st) {
     let idp = key == "" ? "" : key + "."
     let s = st.s
     let held = st.held
     let glass = st.glass
     ZStack(alignment: .topLeading) {
-        if glass.on && !glass.hidden {
-            ZStack(alignment: .topLeading) {
+        if st.flat {
+            ChatInputSelectionFlat(key: key, s: s, held: held)
+        } else if glass.on && !glass.hidden {
+            ComposerPill(variant: .interactive, width: s.count.w, height: s.count.h, tint: glass.tint, appearance: glass.appearance) {
                 ChatInputSelectionCount(key: key, s: s, c: s.count)
             }
-            .frame(width: s.count.w, height: s.count.h)
-            .glass(radius: 20, tint: glass.tint, appearance: glass.appearance, shadow: true, border: true, interactive: true)
             .margin(leading: s.count.x, top: s.count.y)
             .animation(s.motion)
             .accessibility(s.count.text, role: "staticText")
             .onTap { }
             .id(idp + "count")
-            ChatInputSelectionGlassAction(key: key, s: s, glass: glass, b: s.delete, name: "delete", hide: held)
+            if s.delete.enabled {
+                ChatInputSelectionGlassAction(key: key, s: s, glass: glass, b: s.delete, name: "delete", hide: held)
+            }
             ChatInputSelectionGlassAction(key: key, s: s, glass: glass, b: s.forward, name: "forward", hide: false)
         } else {
             ZStack(alignment: .topLeading) {
@@ -86,7 +84,9 @@ component ChatInputSelectionPart(key, st) {
             .animation(s.motion)
             .accessibility(s.count.text, role: "staticText")
             .id(idp + "count")
-            ChatInputSelectionAction(key: key, s: s, b: s.delete, name: "delete", hide: held)
+            if s.delete.enabled {
+                ChatInputSelectionAction(key: key, s: s, b: s.delete, name: "delete", hide: held)
+            }
             ChatInputSelectionAction(key: key, s: s, b: s.forward, name: "forward", hide: false)
         }
     }

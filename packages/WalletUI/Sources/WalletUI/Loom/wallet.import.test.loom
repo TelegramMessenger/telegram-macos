@@ -1,0 +1,149 @@
+test "the recovery field forwards edits and submissions by index" {
+    handle("wordInput", args: [3])
+    expectCall("app.editWord", args: [3])
+    handle("pickSuggestion", args: [3, 2])
+    expectCall("app.applySuggestion", args: [3, 2])
+}
+
+test "the recovery count switches between twelve and twenty-four" {
+    handle("select", args: ["word_count", 1])
+    expectCall("app.wordCount", args: [24])
+    handle("select", args: ["word_count", 0])
+    expectCall("app.wordCount", args: [12])
+}
+
+test "Continue spins while the import runs and ignores Return" {
+    set(data: ["ready": true, "mode": "importWallet", "phase": "wallet", "words": ["mnemonic"], "suggestions": nil, "isImporting": true, "hasActiveOperation": false, "pending": true, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [], "mismatchedIndices": []])
+    handle("change", args: ["data"])
+    expect(state("button").loading == true)
+    handle("primary")
+    expectCall("app.submitWords", count: 0)
+    set(data: ["ready": true, "mode": "importWallet", "phase": "wallet", "words": ["mnemonic"], "suggestions": nil, "isImporting": false, "hasActiveOperation": false, "pending": false, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [], "mismatchedIndices": []])
+    handle("change", args: ["data"])
+    expect(state("button").loading == false)
+    handle("primary")
+    expectCall("app.submitWords", count: 1)
+}
+
+test "Return moves on, shakes an empty word, marks an unknown one and submits after the last" {
+    set(data: ["ready": true, "mode": "importWallet", "phase": "wallet", "words": ["mnemonic", "empty", "unknown", "whitespace"], "suggestions": nil, "isImporting": false, "hasActiveOperation": false, "pending": false, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [], "mismatchedIndices": []])
+    handle("wordSubmit", args: [0])
+    expectCall("ui.focus", args: ["word_1"])
+    handle("wordSubmit", args: [1])
+    expectCall("ui.shakeWhole", args: ["row_1"], count: 1)
+    expectCall("app.submitWords", count: 0)
+    handle("wordSubmit", args: [2])
+    expect(invalidAt == 2 && panelRow() == 2 && panelChips() == 0)
+    expectCall("ui.shakeWhole", args: ["row_2"], count: 1)
+    handle("wordInput", args: [2])
+    expect(invalidAt == -1 && !hasSuggestions())
+    handle("wordSubmit", args: [3])
+    expectCall("ui.unfocus", count: 1)
+    expectCall("app.submitWords", count: 1)
+    handle("wordSubmit", args: [9])
+    expectCall("app.submitWords", count: 1)
+}
+
+test "Return takes the first suggestion and submits after filling the last word" {
+    set(data: ["ready": true, "mode": "importWallet", "phase": "wallet", "words": ["mnemonic", "unknown"], "suggestions": ["index": 1, "chips": 2], "isImporting": false, "hasActiveOperation": false, "pending": false, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [], "mismatchedIndices": []])
+    handle("wordSubmit", args: [1])
+    expectCall("app.applySuggestion", args: [1, 1], count: 1)
+    expectCall("app.submitWords", count: 1)
+    set(data: ["ready": true, "mode": "importWallet", "phase": "wallet", "words": ["empty", "unknown"], "suggestions": ["index": 0, "chips": 2], "isImporting": false, "hasActiveOperation": false, "pending": false, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [], "mismatchedIndices": []])
+    handle("wordSubmit", args: [0])
+    expectCall("app.applySuggestion", count: 1)
+    expectCall("ui.shakeWhole", args: ["row_0"], count: 1)
+}
+
+test "a verification word outside the list is checked when it is the last one" {
+    set(data: ["ready": true, "mode": "verify", "phase": "wallet", "words": ["mnemonic", "unknown", "unknown"], "suggestions": nil, "isImporting": false, "hasActiveOperation": false, "pending": false, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [1, 5, 9], "mismatchedIndices": []])
+    handle("wordSubmit", args: [1])
+    expect(invalidAt == 1)
+    handle("wordSubmit", args: [2])
+    expectCall("app.submitWords", count: 1)
+}
+
+test "focus follows filled, pasted and resized words" {
+    set(data: ["ready": true, "mode": "importWallet", "phase": "wallet", "words": ["mnemonic", "empty", "unknown", "whitespace"], "suggestions": nil, "isImporting": false, "hasActiveOperation": false, "pending": false, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [], "mismatchedIndices": []])
+    handle("wordFilled", args: [0])
+    expectCall("ui.focus", args: ["word_1"], count: 1)
+    handle("wordFilled", args: [3])
+    expectCall("ui.unfocus", count: 1)
+    handle("wordsResized")
+    expectCall("ui.focus", args: ["word_1"], count: 2)
+    handle("wordsInserted", args: [0, 4])
+    expectCall("app.wordSuggestions", args: [2], count: 1)
+    expectCall("ui.focus", args: ["word_2", true], count: 1)
+    handle("wordsInserted", args: [0, 2])
+    expectCall("ui.focus", args: ["word_2"], count: 1)
+    handle("wordsInserted", args: [3, 4])
+    expectCall("ui.unfocus", count: 2)
+    handle("wordPasted")
+    expectCall("ui.focus", args: ["word_0"], count: 1)
+}
+
+test "a failed check selects the first wrong word and shakes them all" {
+    set(data: ["ready": true, "mode": "verify", "phase": "wallet", "words": ["mnemonic", "mnemonic", "mnemonic"], "suggestions": nil, "isImporting": false, "hasActiveOperation": false, "pending": false, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [1, 5, 9], "mismatchedIndices": [2, 1]])
+    handle("verificationFailed")
+    expectCall("app.wordSuggestions", args: [1], count: 1)
+    expectCall("ui.focus", args: ["word_1", true], count: 1)
+    expectCall("ui.shakeWhole", args: ["row_1"], count: 1)
+    expectCall("ui.shakeWhole", args: ["row_2"], count: 1)
+}
+
+test "every import failure has its title, text and button" {
+    expect(importFailure(["code": "invalidPhrase"], "importWallet").title == "Invalid Secret Phrase" && importFailure(["code": "invalidPhrase"], "importWallet").text == "Check the word order.\n\nOnly a secret phrase created in Telegram can be imported here.")
+    expect(importFailure(["code": "phraseOutdated"], "importWallet").text == "The key for this wallet has changed. Enter the current 24-word secret phrase." && importFailure(["code": "phraseOutdated"], "importWallet").ok == "Proceed")
+    expect(importFailure(["code": "storage"], "importWallet").title == "Couldn’t Save Wallet" && importFailure(["code": "identityMismatch"], "importWallet").title == "Couldn’t Save Wallet")
+    expect(importFailure(["code": "wrongPhrase", "address": ""], "enterRecoveryPhrase").text == "The words you entered don't match the wallet.")
+    expect(importFailure(["code": "wrongPhrase", "address": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr"], "enterRecoveryPhrase").text == "The words you entered don't match the wallet.\n\nUQBx Kd3p Vn2s J0Yh 8fQm R4tL\nz6Wc E1aG 9bNk XyPo TuSi DvFr")
+    expect(importFailure(["code": "other"], "enterRecoveryPhrase").title == "Couldn’t Restore Wallet")
+    expect(importFailure(["code": "other"], "importWallet").title == "Couldn’t Import Wallet" && importFailure(["code": "other"], "importWallet").text == "Check the secret phrase and network connection, then try again.")
+    expect(importFailure(["code": "twoStepMissing"], "importWallet").title == "Two-Step Verification Required" && importFailure(["code": "passwordTooNew", "seconds": 30], "importWallet").text == "Try again in 30 seconds.")
+}
+
+test "a failed backup offers the phrase, a retry or only its reason" {
+    expect(backupFailureTitle(["code": "identityMismatch"]) == "Couldn’t Verify Secret Phrase" && backupFailureText(["code": "phraseOutdated"]) == "This secret phrase may be outdated for your wallet. Enter the current secret phrase to enable backup.")
+    expect(backupFailureTitle(["code": "rotationPending"]) == "Secret Phrase Update Pending" && backupFailureText(["code": "rotationPending"]) == "Telegram couldn’t confirm the secret phrase change on the blockchain yet. Wait a moment and retry, or enter the current secret phrase.")
+    expect(backupFailureTitle(["code": "proofExpired"]) == "Verification Expired" && backupFailureText(["code": "proofExpired"]) == "The wallet verification request expired. Please try enabling backup again.")
+    expect(backupFailureTitle(["code": "invalidPhrase"]) == "Invalid Secret Phrase" && backupFailureText(["code": "unavailable"]) == "The wallet changed while enabling backup. Open its settings and try again.")
+    expect(backupFailureTitle(["code": "network"]) == "Couldn’t Enable Backup" && backupFailureText(["code": "twoStepMissing"]) == "Set up a Telegram password before changing this wallet.")
+    expect(backupFailureChoice("keyMismatch") == "enterPhrase" && backupFailureChoice("phraseOutdated") == "" && backupFailureChoice("network") == "retry" && backupFailureChoice("walletChanged") == "")
+    expect(backupFailureSpec(["code": "network"]).ok == "Retry" && backupFailureSpec(["code": "other"]).single)
+}
+
+test "the import itself announces the wallet and the backup, so no other screen has to be open" {
+    set(announcesImport: true)
+    set(data: ["ready": true, "mode": "enterRecoveryPhrase", "words": []])
+    handle("completed", args: [true])
+    expectCall("ui.toast", args: ["Your wallet was restored from your secret phrase.", "Wallet Imported"], count: 1)
+    set(announcesImport: false)
+    handle("completed", args: [true])
+    expectCall("ui.toast", count: 1)
+    set(data: ["ready": true, "mode": "enableBackup", "words": []])
+    handle("completed", args: [true])
+    expectCall("ui.toast", args: ["Your keys are now stored encrypted across Telegram’s datacenters.", "Backup Enabled"], count: 1)
+}
+
+test "the focused word field asks for its suggestions and leaving it clears them" {
+    set(data: ["ready": true, "mode": "importWallet", "phase": "empty", "words": ["empty", "unknown"], "suggestions": nil, "pending": false, "mismatchedIndices": []])
+    set(focused: "word_1")
+    expectCall("app.wordSuggestions", args: [1], count: 1)
+    set(focused: "")
+    expectCall("app.wordSuggestions", args: [-1], count: 1)
+}
+
+test "Continue stops spinning and takes Return again while the system authorization prompt is up" {
+    set(data: ["ready": true, "mode": "importWallet", "phase": "wallet", "words": ["mnemonic"], "suggestions": nil, "isImporting": false, "hasActiveOperation": false, "pending": true, "authorizationPrompt": true, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [], "mismatchedIndices": []])
+    handle("change", args: ["data"])
+    expect(state("button").loading == false)
+    handle("primary")
+    expectCall("app.submitWords", count: 1)
+}
+
+test "import waits for the wallet tooltip reset" {
+    handle("imported")
+    expectCall("payments.resetWalletTooltip", count: 1)
+    handle("walletTooltipReset")
+    expectCall("ui.done", args: ["imported"], count: 1)
+}

@@ -1,0 +1,40 @@
+func selectionPresentation(canDelete, canForward, count, restriction) = [
+    "text": count == 0 ? l10n("Message.ActionsPanel.EmptySelected") : l10n("Message.ActionsPanel.SelectedCount_other", count),
+    "muted": count == 0 || (!canDelete && !canForward),
+    "forwardEnabled": canForward || (count > 0 && restriction != nil),
+    "deleteAlpha": canDelete ? 1 : 0.3,
+    "forwardAlpha": canForward ? 1 : 0.3,
+    "deleteLabel": l10n("VoiceOver.MessageContextDelete"),
+    "forwardLabel": l10n("VoiceOver.MessageContextForward")
+]
+
+func selectionRestriction(peerKind) = peerKind == "channel" ? l10n("Conversation.CopyProtectionForwardingDisabledChannel")
+    : peerKind == "group" ? l10n("Conversation.CopyProtectionForwardingDisabledGroup")
+    : peerKind == "bot" ? l10n("Conversation.CopyProtectionForwardingDisabledBot")
+    : l10n("Conversation.CopyProtectionForwardingDisabledSecret")
+
+func selectionAction(action, canDelete, forwardEnabled, currentCanForward, restriction) =
+    action == "cancel" ? ["kind": "cancel"]
+    : action == "delete" ? ["kind": canDelete ? "delete" : "none"]
+    : action != "forward" || !forwardEnabled ? ["kind": "none"]
+    : !currentCanForward && restriction != nil ? ["kind": "restriction", "text": restriction]
+    : ["kind": "forward"]
+
+func selectionButtons(n, canDelete, forwardEnabled, held) {
+    let forward = ["name": "forward", "title": l10n("Message.ActionsPanel.Forward"), "n": n, "enabled": forwardEnabled, "label": l10n("VoiceOver.MessageContextForward")]
+    let delete = ["name": "delete", "title": l10n("Message.ActionsPanel.Delete"), "n": n, "enabled": !held, "label": l10n("VoiceOver.MessageContextDelete")]
+    return canDelete ? [forward, delete] : [forward]
+}
+
+func selectionFacts(raw) {
+    let n = raw.count ?? 0
+    let canForward = raw.report == true ? n > 0 : raw.canForward == true
+    return [
+        "count": n,
+        "canDelete": raw.report == true || raw.canDelete == true,
+        "canForward": canForward,
+        "restriction": raw.report == true || canForward ? nil : selectionRestriction(raw.peerKind ?? "")
+    ]
+}
+
+func selectionInHeader(m) = ((m.tokens ?? [:]).selectionInHeader ?? 0) == 1

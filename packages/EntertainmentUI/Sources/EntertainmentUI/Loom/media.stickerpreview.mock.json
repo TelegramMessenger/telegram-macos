@@ -1,0 +1,14 @@
+{
+  "width": 400,
+  "height": 400,
+  "scenarios": {
+    "caption": {
+      "state": {
+        "surfaces": [
+          {"slot": 1, "revision": 1, "artwork": [{"name": "picture:1", "frame": {"x": 100, "y": 100, "width": 200, "height": 200}, "radius": 0}], "effects": [], "caption": "🙂 Smile", "captionBottom": null},
+          {"slot": 2, "revision": 2, "artwork": [], "effects": [], "caption": "Bottom caption", "captionBottom": 120}
+        ]
+      }
+    }
+  }
+}

@@ -8,14 +8,22 @@ meta width = 360
 meta height = 376
 meta structuralAnimation = 0
 
-import agentPicker
-import ui
+import "./peer.info.agent-icon.loom"
+import agents
 
+state agentIcons = [:]
 state mode = "model"
 state search = ""
 state efforts = [["id": "fast", "title": "Agent.PickerController.Fast"], ["id": "medium", "title": "Agent.PickerController.Medium"], ["id": "expert", "title": "Agent.PickerController.Expert"], ["id": "ultra", "title": "Agent.PickerController.Ultra"]]
-state picker = ["active": true, "ready": false, "query": "", "models": [], "nextOffset": nil, "loading": true, "catalogError": nil, "configuration": nil, "draft": nil, "saving": false, "saveError": nil] from agentPicker.state()
-state selectedModelId = nil
+state picker = ["active": true, "ready": false, "query": "", "models": [], "nextOffset": nil, "loading": true, "catalogError": nil, "configuration": nil, "draft": nil, "saving": false, "saveError": nil]
+state providerId = ""
+state reload = 0
+state settings = nil from agents.configuration(reload)
+state revision = 0
+state request = nil
+state page = nil from agents.models(request.provider ?? "", request.query ?? "", request.offset, request.revision ?? 0)
+state consumedOffsets = []
+state searchJob = nil
 state button = ["title": "Modal.Save", "enabled": false]
 let lineSeparators = jsonParse("[\"\\n\",\"\\r\",\"\\u000B\",\"\\u000C\",\"\\u0085\",\"\\u2028\",\"\\u2029\"]")
 
@@ -36,27 +44,114 @@ func canSave(p) {
     return p.active && p.ready && !p.saving && p.draft != nil && changed
 }
 
+func pickerButton(p) = ["title": p.saving ? "Agent.PickerController.Saving" : "Modal.Save", "enabled": canSave(p)]
+
+func stage(p, choice) {
+    let next = [...p, "draft": choice]
+    return next.saving || canSave(next) ? next : [...next, "draft": nil]
+}
+
+func appendModels(existing, items) = reduce(items, existing, (rows, item) => find(rows, row => row.id == item.id) == nil ? rows + [item] : rows)
+
+on invalidate() {
+    searchJob.cancel()
+    request = nil
+    picker = [...picker, "active": false, "loading": false, "saving": false, "draft": nil]
+    button = pickerButton(picker)
+}
+
+on load() {
+    if picker.active && picker.ready && mode == "model" {
+        revision += 1
+        picker = [...picker, "loading": true, "catalogError": nil]
+        request = ["provider": providerId, "query": picker.query, "offset": picker.nextOffset, "revision": revision]
+    }
+}
+
 on input(id, text) {
     if id == "agent_model_search" && mode == "model" && picker.active {
         search = singleLine(text)
-        agentPicker.search(search)
+        let query = trim(search)
+        if query != picker.query {
+            searchJob.cancel()
+            request = nil
+            consumedOffsets = []
+            picker = [...picker, "query": query, "models": [], "nextOffset": nil, "catalogError": nil, "loading": true]
+            if picker.ready {
+                if query == "" { emit("load") }
+                else { searchJob = after(0.3) { emit("load") } }
+            }
+        }
     }
 }
+
 on open(id) {
-    if id == "agent_models_more" && picker.active && picker.ready && picker.nextOffset != nil && !picker.loading {
-        agentPicker.page(picker.catalogError != nil)
-    }
-    if id == "agent_models_retry" && picker.active && picker.ready && !picker.loading && picker.catalogError != nil {
-        agentPicker.page(true)
+    if !picker.loading && ((id == "agent_models_more" && picker.nextOffset != nil) || (id == "agent_models_retry" && picker.catalogError != nil)) {
+        emit("load")
     }
 }
+
+on pick(id) {
+    let valid = mode == "model" ? find(picker.models, item => item.id == id) != nil : picker.configuration.effortSupported && find(efforts, item => item.id == id) != nil
+    if valid && picker.active && picker.ready {
+        picker = stage([...picker, "saveError": nil], ["kind": mode, "id": id])
+        button = pickerButton(picker)
+    }
+}
+
 on primary() {
-    if canSave(picker) { agentPicker.save() }
+    if canSave(picker) {
+        let choice = picker.draft
+        let before = picker.configuration
+        picker = [...picker, "saving": true, "saveError": nil]
+        button = pickerButton(picker)
+        try {
+            let confirmed = await agents.configure(providerId, choice.kind, choice.id)
+            if picker.active {
+                if confirmed.providerId != providerId {
+                    emit("invalidate")
+                } else {
+                    let current = picker.configuration == before ? confirmed : picker.configuration
+                    picker = stage([...picker, "saving": false, "configuration": current], picker.draft == choice ? nil : picker.draft)
+                    button = pickerButton(picker)
+                }
+            }
+        } catch err {
+            if picker.active {
+                picker = [...picker, "saving": false, "saveError": err]
+                button = pickerButton(picker)
+                if err == "invalidModel" {
+                    consumedOffsets = []
+                    picker = [...picker, "draft": picker.draft == choice ? nil : picker.draft, "models": [], "nextOffset": nil]
+                    button = pickerButton(picker)
+                    emit("load")
+                } else if contains(["missingKey", "invalidKey", "invalidProvider", "invalidEffort"], err) {
+                    reload += 1
+                }
+            }
+        }
+    }
 }
+
 on change(name) {
-    if name == "picker" {
-        selectedModelId = selectedModel(picker)
-        button = ["title": picker.saving ? "Agent.PickerController.Saving" : "Modal.Save", "enabled": canSave(picker)]
+    if name == "settings" && settings != nil && picker.active {
+        if settings.configuration.providerId != providerId {
+            emit("invalidate")
+        } else {
+            let first = !picker.ready
+            picker = stage([...picker, "ready": true, "configuration": settings.configuration], picker.draft)
+            button = pickerButton(picker)
+            if first { emit("load") }
+        }
+    }
+    if name == "page" && page != nil && request != nil && picker.active && page.revision == request.revision {
+        if page.error != nil {
+            picker = [...picker, "loading": false, "catalogError": page.error]
+        } else {
+            if request.offset != nil { consumedOffsets = consumedOffsets + [request.offset] }
+            let offset = contains(consumedOffsets, page.nextOffset) ? nil : page.nextOffset
+            picker = [...picker, "loading": false, "models": appendModels(picker.models, page.models), "nextOffset": offset]
+        }
     }
 }
 
@@ -64,20 +159,21 @@ component ModelRow(model, last = false) {
     let name = model.name == "" ? model.id : model.name
     let description = model.description ?? ""
     let subtitle = model.reasoning ? l10n("Agent.PickerController.Reasoning") + (description == "" ? "" : " • " + description) : description
-    let selected = selectedModelId == model.id
+    let selected = selectedModel(picker) == model.id
     Row(id: "agent_model_\(model.id)", height: (subtitle == "" ? 39 : 48) + (last ? 1 : 0), enabled: picker.ready) {
-        Image("agentPickerIcon:\(model.iconEmojiId ?? ""):\(upper(substring(name, 0, 1)))").frame(width: 24, height: 24).contentMode("fit").offset(y: 1).margin(trailing: 10).accessibility(role: "none")
+        let icon = "agentProvider:\(model.iconEmojiId ?? ""):\(upper(substring(name, 0, 1)))"
+        AgentIcon(image: icon, name: name, side: 24, ready: agentIcons[icon]).offset(y: 1).margin(trailing: 10)
         VStack(spacing: 3, alignment: .leading) {
-            Text(name).font(size: 13, weight: .medium).color(.text).lineLimit(1).padding(bottom: 1)
+            Label(text: name, role: .headline).lineLimit(1).padding(bottom: 1)
             if subtitle != "" {
-                Text(subtitle).font(.body).color(.secondary).lineLimit(4).padding(bottom: 1)
+                Label(text: subtitle, role: .secondary).lineLimit(4).padding(bottom: 1)
             }
         }.fillWidth().padding(top: subtitle == "" ? 4 : 5, bottom: last && subtitle != "" ? 4 : 3)
         ZStack(alignment: .trailing) {
-            if selected { Image("check").offset(x: 4, y: 1) }
+            if selected { Icon(name: "check").offset(x: 4, y: 1) }
         }.frame(width: 50)
     }.accessibility(name, role: "checkBox", value: selected, help: subtitle).onTap {
-        if picker.active && picker.ready { agentPicker.pick(model.id) }
+        if picker.active && picker.ready { emit("pick", model.id) }
     }
 }
 
@@ -89,28 +185,18 @@ component CatalogRow(id, title, loading = false, enabled = false) {
     }
 }
 
-FillScreen(bottom: 0) {
-    SectionGap().frame(height: 16)
-    if !picker.active {
-        Footer(text: l10n("Agent.PickerController.ActiveProviderChanged"), bold: false).color(.secondary)
-        SectionGap().frame(height: 10)
-    } else {
-        if mode == "model" {
-            Card {
-                InputRow(text: $search, id: "agent_model_search", placeholder: l10n("Agent.PickerController.SearchModels"), limit: 512)
-            }
-            SectionGap().frame(height: 12)
-        }
-        if picker.saveError != nil {
-            Footer(text: errorText(picker.saveError, "Agent.PickerController.SaveFailed"), bold: false).color(.red)
-            SectionGap().frame(height: 10)
-        }
-        if mode == "model" {
+FillPage(bottom: 0, sections: [
+    ["hidden": picker.active, "gap": 16, "footer": l10n("Agent.PickerController.ActiveProviderChanged"), "bold": false, "footerColor": "secondary"],
+    ["hidden": !picker.active || mode != "model", "gap": 16, "rows": [
+        ["kind": "input", "id": "agent_model_search", "value": $search, "placeholder": l10n("Agent.PickerController.SearchModels"), "limit": 512]]],
+    ["hidden": !picker.active || picker.saveError == nil, "gap": mode == "model" ? 12 : 16, "footer": errorText(picker.saveError, "Agent.PickerController.SaveFailed"), "bold": false, "footerColor": "red"],
+    ["id": "models", "hidden": !picker.active || mode != "model", "gap": picker.saveError != nil ? 10 : 12, "header": count(picker.models) > 0 ? l10n("Agent.PickerController.Models") : nil],
+    ["id": "efforts", "hidden": !picker.active || mode == "model", "gap": picker.saveError != nil ? 10 : 16]
+]) {
+    slot section(s) {
+        if s.id == "models" {
             let modelCount = count(picker.models)
             let hasMore = picker.nextOffset != nil
-            if modelCount > 0 {
-                Header(text: l10n("Agent.PickerController.Models"))
-            }
             if modelCount > 0 || hasMore {
                 Card(trailing: hasMore ? 1 : 0) {
                     for model, i in picker.models key model.id {
@@ -124,7 +210,7 @@ FillScreen(bottom: 0) {
                 }
             }
             if picker.catalogError != nil && !picker.loading {
-                Footer(text: errorText(picker.catalogError, hasMore ? "Agent.PickerController.LoadMoreFailed" : "Agent.PickerController.LoadFailed"), bold: false).color(.red)
+                NoteFooter(text: errorText(picker.catalogError, hasMore ? "Agent.PickerController.LoadMoreFailed" : "Agent.PickerController.LoadFailed"), tone: .destructive)
                 if !hasMore {
                     Card { CatalogRow(id: "agent_models_retry", title: l10n("Agent.PickerController.TryAgain"), enabled: picker.ready) }
                 }
@@ -135,25 +221,23 @@ FillScreen(bottom: 0) {
                     CatalogRow(id: "agent_models_empty", title: l10n(picker.query == "" ? "Agent.PickerController.NoModels" : "Agent.PickerController.NoSearchResults"))
                 }
             }
-        } else {
+        } else if s.id == "efforts" {
             let selected = selectedEffort(picker)
             if selected != nil {
                 Card {
                     for effort, i in efforts key effort.id {
                         if i > 0 { RowSeparator() }
-                        Row(id: "agent_effort_\(effort.id)", enabled: picker.ready) {
+                        ChoiceContentRow(id: "agent_effort_\(effort.id)", on: selected == effort.id, enabled: picker.ready) {
                             RowTitle(text: l10n(effort.title))
-                            Spacer()
-                            RowCheck(on: selected == effort.id)
                         }.onTap {
-                            if picker.active && picker.ready { agentPicker.pick(effort.id) }
+                            if picker.active && picker.ready { emit("pick", effort.id) }
                         }
                     }
                 }
             } else {
-                Footer(text: l10n("Agent.PickerController.ReasoningUnsupported"), bold: false).color(.secondary)
+                NoteFooter(text: l10n("Agent.PickerController.ReasoningUnsupported"), tone: .secondary)
             }
         }
-        SectionGap().frame(height: 18)
     }
+    SectionGap().frame(height: picker.active ? 18 : 10)
 }

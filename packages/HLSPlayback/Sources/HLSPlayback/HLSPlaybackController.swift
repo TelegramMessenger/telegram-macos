@@ -361,27 +361,31 @@ self.playlists = Array(repeating: nil, count: levels.count)
                 timer.pause()
             }
         }
+        self.updateAbandonWatch()
     }
     
     public func updatePlayback(position: Double, isPlaying: Bool, rate: Double) {
         if self.isStopped {
             return
         }
+        let abandonChanged = isPlaying != self.isPlaying || rate != self.rate
         self.position = position
         self.isPlaying = isPlaying
         self.rate = rate
         self.updatePartAtPosition()
+        if abandonChanged {
+            self.updateAbandonWatch(reschedule: true)
+        }
         self.scheduleNext()
     }
     
-    // Before `start()`, sets the start position. After it, keeps everything buffered; the load in flight goes on if it
-    // holds the target, is contiguous with the buffer around it, or (before the target only) is nearly done
-    // (hls.js's onMediaSeeking; D7 fixes the units of the nearly-done test).
     public func seek(to position: Double) {
         if self.isStopped {
             return
         }
         self.position = position
+        self.retryTimer?.cancel()
+        self.retryTimer = nil
         for load in self.loads {
             let start = load.request.nominalStart - 0.001
             let end = load.request.nominalEnd + 0.001
@@ -477,8 +481,7 @@ self.playlists = Array(repeating: nil, count: levels.count)
         return self.rate != 0.0 ? abs(self.rate) : 1.0
     }
     
-    // `ttfbSeconds`: hls.js's default for the abandon rule; the level choice passes `levelChoiceTTFB`.
-    private func abrContext(ttfbSeconds: Double = HLSBandwidthEstimator.defaultTTFBMs / 1000.0) -> HLSAbrContext {
+    private func abrContext(ttfbSeconds: Double = HLSBandwidthEstimator.defaultTTFBMs / 1000.0, bufferStarvationDelay: Double? = nil) -> HLSAbrContext {
         return HLSAbrContext(
             levels: self.levels,
             averageSegmentDuration: self.playlists.map { $0?.averageSegmentDuration },
@@ -487,7 +490,7 @@ self.playlists = Array(repeating: nil, count: levels.count)
             maxAutoLevel: self.maxAutoLevel,
             lastLoadedLevel: self.lastLoadedLevel,
             currentSegmentDuration: self.lastSegmentDuration,
-            bufferStarvationDelay: self.buffer.forwardLength(from: self.position) / self.playbackRate,
+            bufferStarvationDelay: bufferStarvationDelay ?? (self.buffer.forwardLength(from: self.position) / self.playbackRate),
             ttfbSeconds: ttfbSeconds,
             lastLevelLoadSeconds: 0.0
         )
@@ -544,8 +547,7 @@ self.playlists = Array(repeating: nil, count: levels.count)
             return nil
         }
         let threshold = bufferEnd + HLSBufferModel.maxHole
-        // Within `maxHole` of the end, short of the player's end tolerance, the segment there is still needed.
-        var index = playlist.segments.firstIndex(where: { $0.end > threshold }) ?? playlist.segments.firstIndex(where: { $0.end > bufferEnd }) ?? playlist.segments.count
+        var index = playlist.segmentIndex(containing: threshold) ?? playlist.segmentIndex(containing: bufferEnd) ?? playlist.segments.count
         while index < playlist.segments.count && (self.buffer.contains(HLSSegmentKey(level: level, index: index)) || self.isPending(HLSSegmentKey(level: level, index: index))) {
             index += 1
         }
@@ -717,6 +719,10 @@ self.playlists = Array(repeating: nil, count: levels.count)
     
     // The segments loading or being made, which the buffer will hold once they land. A part a manual switch flushes as
     // soon as it lands is not among them.
+    private var pendingAppendingRequest: HLSAppendRequest? {
+        return self.flushAfterAppend ? nil : self.appendingRequest
+    }
+
     private var pendingRequests: [HLSAppendRequest] {
         var result = self.loads.map(\.request)
         if let appendingRequest = self.appendingRequest, !self.flushAfterAppend {
@@ -726,36 +732,42 @@ self.playlists = Array(repeating: nil, count: levels.count)
     }
     
     private func isPending(_ key: HLSSegmentKey) -> Bool {
-        return self.pendingRequests.contains(where: { $0.key == key })
+        if self.pendingAppendingRequest?.key == key {
+            return true
+        }
+        return self.loads.contains(where: { $0.request.key == key })
     }
     
-    // D13: another segment may load while fewer than `maxSegmentLoadsInFlight` are loading and the newest owes the
-    // network no more than `pipelineWindowBytes` (all of it already requested from the download path).
     private var canStartAnotherLoad: Bool {
-        let loading = self.loads.filter { $0.readySequence == nil }
-        if loading.count >= max(1, self.configuration.maxSegmentLoadsInFlight) {
+        var loadingCount = 0
+        var newestLoading: SegmentLoad?
+        for load in self.loads where load.readySequence == nil {
+            loadingCount += 1
+            newestLoading = load
+        }
+        if loadingCount >= max(1, self.configuration.maxSegmentLoadsInFlight) {
             return false
         }
-        // Without an estimate (before the first sample, or before the first part is appended) the next level comes from
-        // the start rule or the preload quality, not from the link: the next segment waits for the segment in flight
-        // or being made, as hls.js's ABR waits for its first fragment.
-        if (self.lastLoadedLevel == nil || self.estimate == nil) && !self.pendingRequests.isEmpty {
+        let hasPending = self.pendingAppendingRequest != nil || !self.loads.isEmpty
+        if (self.lastLoadedLevel == nil || self.estimate == nil) && hasPending {
             return false
         }
-        if let newest = loading.last, !newest.isDataDone, newest.expectedNetworkBytes - newest.networkBytes > self.configuration.pipelineWindowBytes {
+        if let newest = newestLoading, !newest.isDataDone, newest.expectedNetworkBytes - newest.networkBytes > self.configuration.pipelineWindowBytes {
             return false
         }
         return true
     }
     
-    // The buffer the level choice judges a segment against (seconds of playback): with loads in flight, the buffer as
-    // it will be once they land, less the time the link still needs for what they owe. With none, the buffer, as hls.js.
     private func levelChoiceBuffer(bufferEnd: Double) -> Double {
-        let loading = self.loads.filter { !$0.isDataDone }
-        if loading.isEmpty && self.appendingRequest == nil {
+        var hasLoading = false
+        var owedBytes: Int64 = 0
+        for load in self.loads where !load.isDataDone {
+            hasLoading = true
+            owedBytes += max(0, load.expectedNetworkBytes - load.networkBytes)
+        }
+        if !hasLoading && self.appendingRequest == nil {
             return self.buffer.forwardLength(from: self.position) / self.playbackRate
         }
-        let owedBytes = loading.reduce(Int64(0), { $0 + max(0, $1.expectedNetworkBytes - $1.networkBytes) })
         let estimate = self.estimator.estimate
         let owedSeconds = estimate > 0.0 ? Double(owedBytes) * 8.0 / estimate : 0.0
         return max(0.0, bufferEnd - self.position - owedSeconds) / self.playbackRate
@@ -766,20 +778,28 @@ self.playlists = Array(repeating: nil, count: levels.count)
             return
         }
         let position = self.position
-        // The run of buffered parts and segments in flight that holds the position, gaps under `maxHole` joined: the
-        // next segment continues it. A segment in flight past a hole (the one before it failed or was abandoned), or a
-        // load a seek kept before an unbuffered position, does not extend it.
-        var planned = self.buffer
-        for request in self.pendingRequests {
-            planned.insert(HLSBufferedPart(key: request.key, start: request.nominalStart, end: request.nominalEnd))
+        let plannedEnd: Double?
+        let endPartForCheck: HLSBufferedPart?
+        if self.pendingAppendingRequest == nil && self.loads.isEmpty {
+            plannedEnd = self.buffer.forwardEnd(from: position)
+            endPartForCheck = plannedEnd.flatMap { self.buffer.part(at: max(position, $0 - 0.001)) }
+        } else {
+            var planned = self.buffer
+            if let request = self.pendingAppendingRequest {
+                planned.insert(HLSBufferedPart(key: request.key, start: request.nominalStart, end: request.nominalEnd))
+            }
+            for load in self.loads {
+                let request = load.request
+                planned.insert(HLSBufferedPart(key: request.key, start: request.nominalStart, end: request.nominalEnd))
+            }
+            plannedEnd = planned.forwardEnd(from: position)
+            endPartForCheck = plannedEnd.flatMap { planned.part(at: max(position, $0 - 0.001)) }
         }
-        let plannedEnd = planned.forwardEnd(from: position)
         let bufferEnd = plannedEnd ?? position
         if bufferEnd - position >= self.configuration.maxBufferAhead {
             return
         }
-        // The end of the stream: the run ahead ends with some level's last segment.
-        if let plannedEnd, let endPart = planned.part(at: max(position, plannedEnd - 0.001)), let endPlaylist = self.playlists[endPart.key.level], endPart.key.index == endPlaylist.segments.count - 1 {
+        if let endPart = endPartForCheck, let endPlaylist = self.playlists[endPart.key.level], endPart.key.index == endPlaylist.segments.count - 1 {
             return
         }
         
@@ -796,8 +816,7 @@ self.playlists = Array(repeating: nil, count: levels.count)
             self.forcedLevel = nil
             level = self.avoidingErroredLevel(min(forcedLevel, self.maxAutoLevel), after: bufferEnd)
         } else {
-            var context = self.abrContext(ttfbSeconds: self.configuration.levelChoiceTTFB)
-            context.bufferStarvationDelay = self.levelChoiceBuffer(bufferEnd: bufferEnd)
+            var context = self.abrContext(ttfbSeconds: self.configuration.levelChoiceTTFB, bufferStarvationDelay: self.levelChoiceBuffer(bufferEnd: bufferEnd))
             // hls.js's switch hysteresis (up at 0.7 of the estimate, stay at 0.95) is judged against the level last
             // chosen. With loads in flight the last appended part is older; judged against it, an estimate between
             // the two thresholds alternates the picks.
@@ -1055,9 +1074,14 @@ self.playlists = Array(repeating: nil, count: levels.count)
     }
     
     private func cancelAllLoads() {
-        for load in self.loads {
-            self.cancelLoad(load)
+        let loads = self.loads
+        self.loads.removeAll()
+        for load in loads {
+            load.dataLoad?.cancel()
+            load.dataLoad = nil
+            self.releaseLink(load)
         }
+        self.updateAbandonWatch()
     }
     
     // MARK: Failures
@@ -1118,9 +1142,10 @@ self.playlists = Array(repeating: nil, count: levels.count)
     
     // The abandon check watches the oldest load still owing its data, in Auto only. hls.js's abandon check waits for
     // media.readyState: nothing is abandoned before the first part is appended.
-    private func updateAbandonWatch() {
+    private func updateAbandonWatch(reschedule: Bool = false) {
         let head = self.loads.first(where: { !$0.isDataDone })
-        if let head, head === self.abandonWatchedLoad, self.abandonTimer != nil {
+        let shouldPoll = self.isPlaying && self.rate != 0.0 && self.isNetworkAvailable
+        if !reschedule, let head, head === self.abandonWatchedLoad, (self.abandonTimer != nil) == shouldPoll {
             return
         }
         self.abandonTimer?.cancel()
@@ -1131,10 +1156,11 @@ self.playlists = Array(repeating: nil, count: levels.count)
         }
         self.abandonWatchedLoad = head
         if head.abandonClock == nil {
-            // A load issued with the link to itself is judged from its start, as hls.js does.
             head.abandonClock = head.issuedBehindAnother ? (self.environment.now, head.networkBytes) : (head.startTime, 0)
         }
-        self.scheduleAbandonCheck(head)
+        if shouldPoll {
+            self.scheduleAbandonCheck(head)
+        }
     }
     
     private func loadProgressed(_ load: SegmentLoad, networkBytes: Int64) {
@@ -1142,18 +1168,30 @@ self.playlists = Array(repeating: nil, count: levels.count)
             return
         }
         load.networkBytes = networkBytes
-        // What it still owes may now fit the window: the next load can start.
         self.scheduleNext()
     }
     
     private func scheduleAbandonCheck(_ load: SegmentLoad) {
-        self.abandonTimer = self.environment.schedule(after: self.configuration.abandonPollInterval, { [weak self, weak load] in
+        let poll = self.configuration.abandonPollInterval
+        let start = load.abandonClock?.start ?? load.startTime
+        let playbackRate = abs(self.rate)
+        let minWait = playbackRate > 0.0 ? max(HLSBandwidthEstimator.defaultTTFBMs / 1000.0, load.duration / (playbackRate * 2.0)) : poll
+        let delay: Double
+        if self.environment.now - start <= minWait {
+            let ticks = floor(minWait / poll) + 1.0
+            delay = max(poll, start + ticks * poll - self.environment.now)
+        } else {
+            delay = poll
+        }
+        self.abandonTimer = self.environment.schedule(after: delay, { [weak self, weak load] in
             guard let self, let load, !self.isStopped, self.abandonWatchedLoad === load, self.loads.contains(where: { $0 === load }), !load.isDataDone else {
                 return
             }
             self.abandonTimer = nil
             if !self.checkAbandon(load) {
-                self.scheduleAbandonCheck(load)
+                if self.isPlaying && self.rate != 0.0 && self.isNetworkAvailable {
+                    self.scheduleAbandonCheck(load)
+                }
             }
         })
     }

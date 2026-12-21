@@ -1,0 +1,88 @@
+title "LoomDeveloper.ToolSetup.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta headerContentInset = 56
+meta width = 360
+meta analytics = "settings.general.ai_tools"
+
+import aiTools
+import ui
+
+state copied = ""
+state claudeAdded = false
+state resetJob = nil
+state bridge = ["available": false, "enabled": false, "startFailed": false, "tools": []] from aiTools.state()
+
+on pick(client) {
+    if client == "claude" {
+        withAnimation(0.25) { claudeAdded = true }
+        let result = await aiTools.addToClaude()
+        ui.toast(result == "added" ? l10n("LoomDeveloper.ToolSetupClaudeAdded") : result == "already" ? l10n("LoomDeveloper.ToolSetupClaudeAlready") : result == "missing" ? l10n("LoomDeveloper.ToolSetupClaudeMissing") : l10n("LoomDeveloper.ToolSetupClaudeFailed"))
+    } else {
+        aiTools.copySetup(client)
+        resetJob.cancel()
+        withAnimation(0.25) { copied = client }
+        resetJob = after(2.0) { withAnimation(0.25) { copied = "" } }
+    }
+}
+
+func removeTool(name) {
+    try { await aiTools.remove(name) }
+    catch error { if error != "cancelled" { ui.toast(error) } }
+}
+
+on toggle(id) {
+    if id == "aiTools" { aiTools.setEnabled(!bridge.enabled) }
+}
+
+func isDone(client) = client == "claude" ? claudeAdded : copied == client
+func doneText(client) = client == "claude" ? l10n("LoomDeveloper.ToolSetup.Added") : l10n("LoomDeveloper.ToolSetup.Copied")
+func switchFooter() = bridge.startFailed ? l10n("LoomDeveloper.ToolSetupStartFailed") : (bridge.enabled ? l10n("LoomDeveloper.ToolSetup.Text") : l10n("LoomDeveloper.ToolSetup.Text") + " " + l10n("LoomDeveloper.ToolSetup.Off"))
+func toolDetail(tool) = tool.remembered ? (formatDate(tool.time, "medium") ?? "") : l10n("LoomDeveloper.ToolSetup.UntilQuit")
+
+component AgentRow(client, title, action) {
+    Row(id: client) {
+        RowTitle(text: title)
+        Spacer()
+        ZStack(alignment: .trailing) {
+            Label(text: action, role: .row, tone: .accent).lineLimit(1).opacity(isDone(client) ? 0 : 1)
+            AgentSetupDoneMark(text: doneText(client), shown: isDone(client))
+        }.animation(duration: 0.2, curve: "easeOut")
+    }.onTap { emit("pick", client) }.cursor("pointingHand").accessibility(isDone(client) ? doneText(client) : title + ", " + action, role: "button")
+}
+
+component ToolRow(tool) {
+    Row(id: "tool:" + tool.name) {
+        VStack(spacing: 1, alignment: .leading) {
+            RowTitle(text: tool.name).lineLimit(1)
+            Label(text: toolDetail(tool), role: .callout, tone: .secondary).lineLimit(1)
+        }.grow(1)
+        Label(text: l10n("Modal.Remove"), role: .row, tone: .destructive).lineLimit(1)
+            .onTap { removeTool(tool.name) }.cursor("pointingHand")
+            .accessibility(l10n("Modal.Remove") + ", " + tool.name, role: "button").id("remove:" + tool.name)
+    }
+}
+
+FormPage(sections: [
+    ["footer": switchFooter(), "rows": [
+        ["kind": "switch", "id": "aiTools", "title": l10n("LoomDeveloper.ToolSetup.Allow"), "on": bridge.enabled]]],
+    ["footer": l10n("LoomDeveloper.ToolSetup.Footer"), "hidden": !bridge.enabled, "rows": [
+        ["kind": "agent", "id": "claude", "title": l10n("LoomDeveloper.ToolSetup.ClaudeDesktop"), "value": l10n("LoomDeveloper.ToolSetup.Add")],
+        ["kind": "agent", "id": "claudeCode", "title": l10n("LoomDeveloper.ToolSetup.ClaudeCode"), "value": l10n("LoomDeveloper.ToolSetup.CopyCommand")],
+        ["kind": "agent", "id": "codex", "title": l10n("LoomDeveloper.ToolSetup.Codex"), "value": l10n("LoomDeveloper.ToolSetup.CopyCommand")],
+        ["kind": "agent", "id": "json", "title": l10n("LoomDeveloper.ToolSetup.Other"), "value": l10n("LoomDeveloper.ToolSetup.CopyJSON")]
+    ]],
+    ["id": "tools", "header": l10n("LoomDeveloper.ToolSetup.Connected"), "hidden": count(bridge.tools) == 0]
+]) {
+    slot row(r) { AgentRow(client: r.id, title: r.title, action: r.value) }
+    slot section(x) {
+        if x.id == "tools" {
+            Card {
+                for tool, i in slice(bridge.tools, 0, 32) key tool.name {
+                    if i > 0 { RowSeparator() }
+                    ToolRow(tool: tool)
+                }
+            }
+        }
+    }
+}

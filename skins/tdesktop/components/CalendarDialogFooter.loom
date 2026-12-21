@@ -1,0 +1,12 @@
+component CalendarDialogFooter(select, selecting, clear, action, cancel) {
+    HStack(spacing: 6, alignment: .center) {
+        if select || selecting {
+            TextButton(title: action, size: 14, weight: "semibold", color: selecting ? "red" : "accent", hover: selecting ? "dangerHover" : "buttonHover", highlight: selecting ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30)
+                .ripple(selecting ? "red@0.2" : "buttonRipple").opacity(selecting && !clear ? 0.5 : 1).disabled(selecting && !clear)
+                .onTap { if !selecting || clear { emit("calendarAction") } }.id("select")
+        }
+        Spacer()
+        TextButton(title: cancel, size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30)
+            .ripple("buttonRipple").onTap { emit("calendarCancel") }.id("cancel")
+    }.padding(h: 10).frame(height: 59).fillWidth().background(.card)
+}

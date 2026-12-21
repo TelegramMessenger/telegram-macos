@@ -1,6 +1,7 @@
+import InputDataUI
 import XCTest
 import Cocoa
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -8,24 +9,10 @@ import SwiftSignalKit
 @testable import PeerModerationUI
 
 final class ChannelParticipantModerationMenuTests: XCTestCase {
-    private static let themeImages: [NSImage] = {
-        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac/Assets.xcassets")
-        return [("Icon_SearchField", "search-icon@2x.png"), ("Icon_SearchClear", "ic_delete@2x.png"), ("Icon_Quote", "ic_quote_10@2x.png"), ("Icon_Quote_Collapse", "collapse_16@2x.png"), ("Icon_Quote_Expand", "expand_16@2x.png")].compactMap { name, file in
-            guard let image = NSImage(contentsOf: assets.appendingPathComponent(name + ".imageset").appendingPathComponent(file)) else {
-                XCTFail("Missing theme image: \(name)")
-                return nil
-            }
-            image.size = NSSize(width: image.size.width / 2, height: image.size.height / 2)
-            image.setName(name)
-            return image
-        }
-    }()
-
     override func setUp() {
         super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-        XCTAssertEqual(Self.themeImages.count, 5)
         PeerModerationTestTheme.install()
     }
 
@@ -58,12 +45,11 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
             var calls: [String] = []
             let actions = authorization.items(channel: channel(), participant: nil, restrict: { calls.append("restrict") }, ban: { calls.append("ban") })
             let copy = ContextMenuItem("Copy", handler: { calls.append("copy") })
-            let menu = ContextMenu()
-            menu.items = [copy, ContextSeparatorItem()] + actions
-            menu.update()
+            let menu = LoomMenuHost()
+            menu.items = [copy, ContextMenuItem.separator()] + actions
             for item in actions {
+                XCTAssertTrue(item.owningMenu === menu)
                 XCTAssertFalse(item.isEnabled)
-                XCTAssertFalse((item as? NSMenuItemValidation)?.validateMenuItem(item) ?? true)
                 item.handler?()
             }
             copy.handler?()
@@ -86,8 +72,7 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
             let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: pipe.signal())
             var calls = 0
             let actions = authorization.items(channel: channel, participant: nil, restrict: { calls += 1 }, ban: { calls += 1 })
-            let menu = ContextMenu()
-            menu.items = actions
+            let menu = LoomMenuHost.menu(actions)
             for item in actions {
                 XCTAssertFalse(item.isEnabled)
                 item.handler?()
@@ -97,7 +82,6 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
             for (index, item) in actions.enumerated() {
                 XCTAssertTrue(item.isEnabled)
                 XCTAssertTrue(menu.items[index] === item)
-                XCTAssertTrue((item as? NSMenuItemValidation)?.validateMenuItem(item) ?? false)
                 item.handler?()
             }
             XCTAssertEqual(calls, 2)
@@ -110,8 +94,7 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
             let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: pipe.signal())
             var calls = 0
             let actions = authorization.items(channel: channel(), participant: participant(), restrict: { calls += 1 }, ban: { calls += 1 })
-            let menu = ContextMenu()
-            menu.items = actions
+            let menu = LoomMenuHost.menu(actions)
             actions.forEach { $0.handler?() }
             XCTAssertEqual(calls, 0)
             pipe.putNext((channel(), current))
@@ -127,10 +110,10 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
             let pipe = ValuePipe<(TelegramChannel?, ChannelParticipant?)>()
             let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: pipe.signal())
             let actions = authorization.items(channel: channel(), participant: nil, restrict: { XCTFail("restrict") }, ban: { XCTFail("ban") })
-            let menu = ContextMenu()
+            let menu = LoomMenuHost()
             let copy = ContextMenuItem("Copy")
             let translate = ContextMenuItem("Translate")
-            menu.items = [copy, ContextSeparatorItem()] + actions + [ContextSeparatorItem(), translate]
+            menu.items = [copy, ContextMenuItem.separator()] + actions + [ContextMenuItem.separator(), translate]
             pipe.putNext(result)
             XCTAssertEqual(menu.items.count, 3)
             XCTAssertTrue(menu.items.first === copy)
@@ -144,14 +127,12 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
         let pipe = ValuePipe<(TelegramChannel?, ChannelParticipant?)>()
         let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: pipe.signal())
         let actions = authorization.items(channel: channel(), participant: nil, restrict: { XCTFail("restrict") }, ban: { XCTFail("ban") })
-        let submenu = ContextMenu()
-        submenu.items = actions
+        let submenu = LoomMenuHost.menu(actions)
         let denied = ContextMenuItem("Owner")
-        denied.submenu = submenu
+        denied.documentSubmenu = submenu
         let other = ContextMenuItem("Other author")
         let showMore = ContextMenuItem("Show more")
-        let menu = ContextMenu()
-        menu.items = [denied, ContextSeparatorItem(), other, showMore]
+        let menu = LoomMenuHost.menu([denied, ContextMenuItem.separator(), other, showMore])
         pipe.putNext((channel(), .creator(id: peer().id, adminInfo: nil, rank: nil)))
         XCTAssertTrue(submenu.items.isEmpty)
         XCTAssertEqual(menu.items.count, 2)
@@ -163,13 +144,12 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
         for signal: Signal<(TelegramChannel?, ChannelParticipant?), NoError> in [.single((channel(), nil)), .complete()] {
             let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: signal)
             let actions = authorization.items(channel: channel(), participant: nil, restrict: { XCTFail("restrict") }, ban: { XCTFail("ban") })
-            let submenu = ContextMenu()
-            submenu.items = actions
+            let submenu = LoomMenuHost.menu(actions)
             let parent = ContextMenuItem("Author")
-            parent.submenu = submenu
-            let menu = ContextMenu()
+            parent.documentSubmenu = submenu
+            let menu = LoomMenuHost()
             let copy = ContextMenuItem("Copy")
-            menu.items = [copy, ContextSeparatorItem(), parent]
+            menu.items = [copy, ContextMenuItem.separator(), parent]
             flushMainQueue()
             XCTAssertTrue(submenu.items.isEmpty)
             XCTAssertEqual(menu.items.count, 1)
@@ -202,7 +182,7 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
             }
             let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: signal)
             released = authorization
-            let menu = ContextMenu()
+            let menu = LoomMenuHost()
             menu.items = authorization.items(channel: channel(), participant: nil, restrict: { XCTFail("restrict") }, ban: { XCTFail("ban") })
         }
         XCTAssertNil(released)
@@ -228,11 +208,11 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
 
     func testTimeoutRemovesPendingActionsWithoutBlockingCopy() {
         let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: .never())
-        let menu = ContextMenu()
+        let menu = LoomMenuHost()
         var copied = false
         let copy = ContextMenuItem("Copy", handler: { copied = true })
         let actions = authorization.items(channel: channel(), participant: nil, restrict: { XCTFail("restrict") }, ban: { XCTFail("ban") })
-        menu.items = [copy, ContextSeparatorItem()] + actions
+        menu.items = [copy, ContextMenuItem.separator()] + actions
         copy.handler?()
         XCTAssertTrue(copied)
         XCTAssertTrue(actions.allSatisfy { !$0.isEnabled })
@@ -247,27 +227,26 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
 
     func testLateAuthorizationPreservesAvatarSemanticBindingGuards() throws {
         for sameContext in [true, false] {
-            let avatar = ChatAvatarView(frame: .zero)
+            let binding = ChatAvatarMenuBinding()
             let account = NSObject()
             let interaction = NSObject()
-            func context(_ row: Int) -> ChatAvatarView.MenuContext {
+            func context(_ row: Int) -> ChatAvatarContextMenu.MenuContext {
                 return .init(account: ObjectIdentifier(account), interaction: ObjectIdentifier(interaction), chatPeerId: channel().id, threadId: nil, mode: .history, rowId: AnyHashable(row), messageId: nil, peer: peer(), chatPeer: .init(channel()), hasStories: false)
             }
             let pipe = ValuePipe<(TelegramChannel?, ChannelParticipant?)>()
             let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: pipe.signal())
             var calls = 0
             let actions = authorization.items(channel: channel(), participant: nil, restrict: { calls += 1 }, ban: { calls += 1 })
-            let menu = ContextMenu()
-            menu.items = actions
-            avatar.updateContextMenu({ menu }, context: context(1))
-            let open = try XCTUnwrap(avatar.contextMenu?())
-            avatar.updateContextMenu({ ContextMenu() }, context: context(sameContext ? 1 : 2))
+            let menu = LoomMenuHost.menu(actions)
+            let factory = try XCTUnwrap(binding.update({ menu }, context: context(1)))
+            let open = try XCTUnwrap(factory())
+            _ = binding.update({ LoomMenuHost() }, context: context(sameContext ? 1 : 2))
             pipe.putNext((channel(), participant()))
-            for case let item as ContextMenuItem in open.items {
+            for item in open.items {
                 item.handler?()
             }
             XCTAssertEqual(calls, sameContext ? 2 : 0)
-            avatar.updateContextMenu(nil)
+            _ = binding.update(nil)
             actions.forEach { $0.handler?() }
             XCTAssertEqual(calls, sameContext ? 2 : 0)
         }

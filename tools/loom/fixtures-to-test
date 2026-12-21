@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import unicodedata
+from decimal import Decimal
+
+USAGE = "fixtures-to-test [cases.jsonl ...] [--out <id>.test.loom] [--name prefix] [--per-test 50] [--tolerance 1e-9] [--check <id>]"
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+CALL_ONLY = {"call", "element", "state"}
+LOOM_INT_LIMIT = 9 * 10 ** 15
+INT64_MIN, INT64_MAX = -(2 ** 63), 2 ** 63 - 1
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+class FixtureError(Exception):
+    pass
+
+
+def joins_previous(character):
+    code = ord(character)
+    return (unicodedata.category(character) in ("Mn", "Mc", "Me")
+            or code in (0x200C, 0x200D)
+            or 0xFE00 <= code <= 0xFE0F
+            or 0xE0100 <= code <= 0xE01EF
+            or 0x1F3FB <= code <= 0x1F3FF)
+
+
+def plain_literal_is_exact(text):
+    previous_escape = True
+    for character in text:
+        code = ord(character)
+        if code < 0x20 and character not in "\n\t" or code == 0x7F:
+            return False
+        if previous_escape and joins_previous(character):
+            return False
+        previous_escape = character in "\n\t"
+    return True
+
+
+def loom_string(text):
+    if plain_literal_is_exact(text):
+        escaped = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
+        return '"' + escaped + '"'
+    return "jsonParse(" + loom_string(json.dumps(text, ensure_ascii=True)) + ")"
+
+
+def loom_int(value, where):
+    if not INT64_MIN <= value <= INT64_MAX:
+        raise FixtureError(f"{where}: {value} does not fit a 64-bit integer")
+    if abs(value) < LOOM_INT_LIMIT:
+        return str(value)
+    high, low = divmod(abs(value), 10 ** 9)
+    return f"({'-' if value < 0 else ''}{high} * 1000000000 {'-' if value < 0 else '+'} {low})"
+
+
+def loom_double(value, where):
+    if value != value or value in (float("inf"), float("-inf")):
+        raise FixtureError(f"{where}: {value} has no Loom literal")
+    text = format(Decimal(repr(abs(value))), "f")
+    if "." not in text:
+        text += ".0"
+    return ("-" if value < 0 or (value == 0 and str(value).startswith("-")) else "") + text
+
+
+def loom_value(value, where):
+    if value is None:
+        return "nil"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if isinstance(value, int):
+        return loom_int(value, where)
+    if isinstance(value, float):
+        return loom_double(value, where)
+    if isinstance(value, str):
+        return loom_string(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(loom_value(item, where) for item in value) + "]"
+    if isinstance(value, dict):
+        if not value:
+            return "[:]"
+        return "[" + ", ".join(f"{loom_string(key)}: {loom_value(item, where)}" for key, item in value.items()) + "]"
+    raise FixtureError(f"{where}: unsupported value {value!r}")
+
+
+def has_nested_double(value):
+    if isinstance(value, float):
+        return True
+    if isinstance(value, list):
+        return any(has_nested_double(item) for item in value)
+    if isinstance(value, dict):
+        return any(has_nested_double(item) for item in value.values())
+    return False
+
+
+def reject_constant(token):
+    raise ValueError(f"{token} is not a JSON number")
+
+
+def read_cases(paths):
+    cases = []
+    skipped = 0
+    for path in paths or ["-"]:
+        handle = sys.stdin if path == "-" else open(path, encoding="utf-8")
+        with handle:
+            for number, line in enumerate(handle, 1):
+                text = line.strip()
+                if not text.startswith("{"):
+                    skipped += bool(text)
+                    continue
+                where = f"{'stdin' if path == '-' else path}:{number}"
+                try:
+                    record = json.loads(text, parse_constant=reject_constant)
+                except ValueError as error:
+                    raise FixtureError(f"{where}: {error}. A case line that is cut off usually means stderr was mixed in: pipe only stdout (swift test 2>/dev/null) or write the lines to a file")
+                if not isinstance(record, dict) or "fn" not in record:
+                    skipped += 1
+                    continue
+                unknown = set(record) - {"fn", "args", "result", "name"}
+                if unknown:
+                    raise FixtureError(f"{where}: unknown keys {', '.join(sorted(unknown))}; a case has fn, args, result and an optional name")
+                if "result" not in record:
+                    raise FixtureError(f"{where}: a case needs a result")
+                function = record["fn"]
+                if not isinstance(function, str) or not IDENTIFIER.match(function):
+                    raise FixtureError(f"{where}: fn must be a function name, got {function!r}")
+                arguments = record.get("args", [])
+                if not isinstance(arguments, list):
+                    raise FixtureError(f"{where}: args must be a list")
+                name = record.get("name")
+                cases.append({"fn": function, "args": arguments, "result": record["result"],
+                              "name": str(name) if name is not None else f"{function} #{len(cases) + 1}", "where": where})
+    return cases, skipped
+
+
+def expectation(case, tolerance):
+    where = case["where"]
+    arguments = [loom_value(argument, where) for argument in case["args"]]
+    if case["fn"] in CALL_ONLY:
+        call = f'call("{case["fn"]}", [{", ".join(arguments)}])'
+    else:
+        call = f'{case["fn"]}({", ".join(arguments)})'
+    result = case["result"]
+    if tolerance is not None and isinstance(result, float):
+        return f"expect(abs({call} - {loom_double(result, where)}) <= {loom_double(tolerance, 'tolerance')})"
+    return f"expect({call} == {loom_value(result, where)})"
+
+
+def default_prefix(cases):
+    functions = sorted({case["fn"] for case in cases})
+    return functions[0] if len(functions) == 1 else "fixtures"
+
+
+def render(cases, prefix, per_test, tolerance):
+    blocks = []
+    lines = {}
+    for start in range(0, len(cases), per_test):
+        group = cases[start:start + per_test]
+        body = []
+        for case in group:
+            text = expectation(case, tolerance)
+            body.append("    " + text)
+            lines.setdefault(text, []).append(case["name"])
+        blocks.append(f'test "{prefix} fixtures {start // per_test + 1}" {{\n' + "\n".join(body) + "\n}\n")
+    return "\n".join(blocks), lines
+
+
+def generated_block(prefix):
+    return re.compile(r'test "' + re.escape(prefix) + r' fixtures \d+" \{\n(?:    .*\n)*\}\n\n?')
+
+
+def write(path, text, prefix):
+    existing = ""
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as handle:
+            existing = handle.read()
+    kept = generated_block(prefix).sub("", existing).rstrip("\n")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write((kept + "\n\n" if kept else "") + text)
+
+
+def check(screen, prefix, lines, loom):
+    command = [loom, "test", screen, "--filter", f"{prefix} fixtures", "--json"]
+    process = subprocess.run(command, capture_output=True, text=True)
+    start = process.stdout.find("{")
+    try:
+        report = json.loads(process.stdout[start:]) if start >= 0 else None
+    except ValueError:
+        report = None
+    if not isinstance(report, dict) or "tests" not in report:
+        sys.stderr.write(process.stdout + process.stderr)
+        raise FixtureError(f"{' '.join(command)} printed no test report")
+    tests = report["tests"]
+    failed = [test for test in tests if test.get("error")]
+    cases = sum(len(names) for names in lines.values())
+    print(f"{prefix}: {len(tests)} tests, {len(tests) - len(failed)} passed, {len(failed)} failed ({cases} cases)")
+    sources = {}
+    for test in failed:
+        path, line = test.get("file", ""), test.get("line", 0)
+        if path not in sources:
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    sources[path] = handle.read().split("\n")
+            except OSError:
+                sources[path] = []
+        text = sources[path][line - 1].strip() if 0 < line <= len(sources[path]) else ""
+        names = lines.get(text)
+        label = ", ".join(names) if names else f'test "{test.get("name")}"'
+        print(f"FAIL {label} ({os.path.basename(path)}:{line}): {test.get('error')}")
+    if failed:
+        print("A test stops at its first failing case; fix it and rerun, or pass --per-test 1 to see every failing case at once.")
+    return 1 if failed else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(usage=USAGE, description="Turns JSON lines {\"fn\", \"args\", \"result\", \"name\"} printed by the old Swift function into Loom tests, one expect(fn(args) == result) per case.")
+    parser.add_argument("inputs", nargs="*", help="JSON-lines files, or - for stdin (default); lines that are not a case are skipped")
+    parser.add_argument("--out", help="the .test.loom file to write; earlier blocks with the same --name are replaced, other tests are kept. Without it the tests go to stdout")
+    parser.add_argument("--name", help="test name prefix: tests are named '<prefix> fixtures 1', '… 2'; default: the function name")
+    parser.add_argument("--per-test", type=int, default=50, help="expects per test (default 50)")
+    parser.add_argument("--tolerance", type=float, help="compare a double result as abs(fn(args) - result) <= tolerance")
+    parser.add_argument("--check", metavar="SCREEN", help="after writing, run 'loom test SCREEN' (a screen id or .loom path) and list the failing cases by name")
+    parser.add_argument("--loom", default=os.path.join(ROOT, "tools", "loom", "loom"), help="the loom CLI (default: tools/loom/loom)")
+    options = parser.parse_args()
+    try:
+        if options.per_test < 1:
+            raise FixtureError("--per-test must be at least 1")
+        if options.tolerance is not None and not options.tolerance >= 0:
+            raise FixtureError("--tolerance must be a non-negative number")
+        cases, skipped = read_cases(options.inputs)
+        if not cases:
+            raise FixtureError("no cases: each case is a JSON line {\"fn\": \"name\", \"args\": [...], \"result\": ...}")
+        prefix = options.name or default_prefix(cases)
+        if '"' in prefix or "\\" in prefix or "\n" in prefix:
+            raise FixtureError("--name cannot hold quotes, backslashes or line breaks")
+        text, lines = render(cases, prefix, options.per_test, options.tolerance)
+        nested = sum(1 for case in cases if has_nested_double(case["result"]) and not isinstance(case["result"], float))
+        if options.out:
+            write(options.out, text, prefix)
+            print(f"{options.out}: {len(cases)} cases in {(len(cases) + options.per_test - 1) // options.per_test} tests" + (f", {skipped} other lines skipped" if skipped else ""), file=sys.stderr)
+        elif not options.check:
+            sys.stdout.write(text)
+        if options.tolerance is not None and nested:
+            print(f"{nested} results hold doubles inside lists or records; --tolerance applies only to a result that is a number", file=sys.stderr)
+        if options.check:
+            return check(options.check, prefix, lines, options.loom)
+        return 0
+    except FixtureError as error:
+        print(f"fixtures-to-test: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

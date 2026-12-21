@@ -4,46 +4,41 @@ import TelegramCore
 import MtProtoKit
 import Strings
 
-private func hTmeParseDuration(_ durationStr: String) -> Int32? {
+private func parseDuration(_ durationStr: String) -> Int32? {
     let pattern = "^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$"
-
-    guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
+    guard let regex = try? NSRegularExpression(pattern: pattern),
+          let match = regex.firstMatch(in: durationStr, range: NSRange(durationStr.startIndex..., in: durationStr)) else {
         return Int32(exactly: Int(durationStr) ?? 0)
     }
-
-    let range = NSRange(durationStr.startIndex..., in: durationStr)
-    if let match = regex.firstMatch(in: durationStr, options: [], range: range) {
-        let hoursRange = match.range(at: 1)
-        let minutesRange = match.range(at: 2)
-        let secondsRange = match.range(at: 3)
-
-        func intValue(_ nsRange: NSRange) -> Int? {
-            guard nsRange.location != NSNotFound,
-                  let substringRange = Range(nsRange, in: durationStr) else {
-                return 0
-            }
-            return Int32(durationStr[substringRange]).map(Int.init)
-        }
-
-        guard let hours = intValue(hoursRange),
-              let minutes = intValue(minutesRange),
-              let seconds = intValue(secondsRange) else {
-            return nil
-        }
-
-        return Int32(exactly: hours * 3600 + minutes * 60 + seconds)
+    func part(_ index: Int) -> Int? {
+        let nsRange = match.range(at: index)
+        guard nsRange.location != NSNotFound, let range = Range(nsRange, in: durationStr) else { return 0 }
+        return Int32(durationStr[range]).map(Int.init)
     }
-
-    return Int32(exactly: Int(durationStr) ?? 0)
+    guard let hours = part(1), let minutes = part(2), let seconds = part(3) else { return nil }
+    return Int32(exactly: hours * 3600 + minutes * 60 + seconds)
 }
 
-public let telegram_me:[String] = ["telegram.me/","telegram.dog/","t.me/"]
-private let actions_me:[String] = ["joinchat/","addstickers/","addemoji/","confirmphone","socks", "proxy", "setlanguage/", "bg/", "addtheme/","invoice/", "addlist/", "boost", "giftcode/", "m/", "nft/", "call/", "auction/", "newbot/", "addstyle/", "webproxy"]
+public let telegram_me: [String] = ["telegram.me/", "telegram.dog/", "t.me/"]
+let telegram_scheme: String = "tg://"
 
-let telegram_scheme:String = "tg://"
-private let known_scheme:[String] = ["resolve","msg_url","join","addstickers", "addemoji","confirmphone", "socks", "proxy", "passport", "setlanguage", "bg", "privatepost", "addtheme", "settings", "invoice", "premium_offer", "restore_purchases", "login", "addlist", "boost", "giftcode", "premium_multigift", "stars_topup", "message", "nft", "call", "stars", "ton", "stargift_auction", "oauth", "newbot", "addstyle", "grams", "webproxy", sendGramsPath, "user", "openmessage", "companion", "agent", "dictator"]
+let keyURLUsername = "domain"
+let keyURLSecret = "secret"
+let keyURLHost = "server"
+let keyURLPort = "port"
+let keyURLUser = "user"
+let keyURLPass = "pass"
+
+public let privateTelegramPeerPrefix = "_private_"
+public let legacyPassportUsername = "telegrampassport"
 
 private let largestLinkedPeerId: Int64 = 1 << 52
+private let validWallpaperRotations: Set<Int32> = [0, 45, 90, 135, 180, 225, 270, 310]
+private let voiceChatKeys: Set<String> = ["voicechat", "videochat", "livestream"]
+
+private func dropPrefix(_ string: String, _ prefix: String) -> String? {
+    string.hasPrefix(prefix) ? String(string.dropFirst(prefix.count)) : nil
+}
 
 private func telegramSchemeCommand(_ action: String) -> String {
     let end = action.firstIndex(where: { $0 == "?" || $0 == "/" || $0 == "#" }) ?? action.endIndex
@@ -51,1027 +46,628 @@ private func telegramSchemeCommand(_ action: String) -> String {
 }
 
 private func linkedNumber(_ text: String?) -> Int64? {
-    guard let text = text, !text.isEmpty, text.count <= 16, text.allSatisfy({ $0.isASCII && $0.isNumber }), let value = Int64(text), value > 0 else {
+    guard let text, !text.isEmpty, text.count <= 16, text.allSatisfy({ $0.isASCII && $0.isNumber }), let value = Int64(text), value > 0 else {
         return nil
     }
     return value
 }
 
 private func linkedPeerId(_ text: String?, namespace: PeerId.Namespace) -> PeerId? {
-    guard let value = linkedNumber(text), value < largestLinkedPeerId else {
-        return nil
-    }
+    guard let value = linkedNumber(text), value < largestLinkedPeerId else { return nil }
     return PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(value))
 }
 
 private func parsePeerByIdLink(_ link: String, opensChat: Bool, vars: [String: String]) -> ParsedInAppLink? {
     guard opensChat else {
-        guard let peerId = linkedPeerId(vars["id"], namespace: Namespaces.Peer.CloudUser) else {
-            return nil
+        return linkedPeerId(vars["id"], namespace: Namespaces.Peer.CloudUser).map {
+            .peer(link: link, peerId: $0, messageId: nil, openChat: false)
         }
-        return .peer(link: link, peerId: peerId, messageId: nil, openChat: false)
     }
-    let user = vars["user_id"]
-    let group = vars["chat_id"]
-    guard (user == nil) != (group == nil) else {
-        return nil
-    }
-    guard let peerId = user != nil ? linkedPeerId(user, namespace: Namespaces.Peer.CloudUser) : linkedPeerId(group, namespace: Namespaces.Peer.CloudGroup) else {
+    let user = vars["user_id"], group = vars["chat_id"]
+    guard (user == nil) != (group == nil),
+          let peerId = user != nil ? linkedPeerId(user, namespace: Namespaces.Peer.CloudUser) : linkedPeerId(group, namespace: Namespaces.Peer.CloudGroup) else {
         return nil
     }
     guard let message = vars["message_id"] else {
         return .peer(link: link, peerId: peerId, messageId: nil, openChat: true)
     }
-    guard let messageId = linkedNumber(message).flatMap({ Int32(exactly: $0) }) else {
-        return nil
-    }
+    guard let messageId = linkedNumber(message).flatMap({ Int32(exactly: $0) }) else { return nil }
     return .peer(link: link, peerId: peerId, messageId: messageId, openChat: true)
 }
 
-let keyURLUsername = "domain";
-private let keyURLPhone = "phone";
-private let keyURLPostId = "post";
-private let keyURLCommentId = "comment";
-private let keyURLAdmin = "admin";
-private let keyURLThreadId = "thread";
-private let keyURLTopicId = "topic";
-private let keyURLStoryId = "story";
-private let keyURLInvite = "invite";
-private let keyURLUrl = "url";
-private let keyURLSet = "set";
-private let keyURLText = "text";
-private let keyURLStart = "start";
-private let keyURLVoiceChat = "voicechat";
-private let keyURLVideoChat = "videochat";
-private let keyURLStartattach = "startattach";
-private let keyURLAttach = "attach";
-private let keyURLStartGroup = "startgroup";
-private let keyURLStartChannel = "startchannel";
-let keyURLSecret = "secret";
-private let keyURLproxy = "proxy";
-private let keyURLLivestream = "livestream";
-private let keyURLRef = "ref";
-private let keyURLSlug = "slug";
-private let keyURLChoose = "choose";
-private let keyURLRotation = "rotation";
-private let keyURLTimecode = "t";
-private let keyURLBgColor = "bg_color";
-private let keyURLHash = "hash";
-private let keyURLCode = "code";
-private let keyURLBalance = "balance"
-private let keyURLPurpose = "purpose"
+private func parseProxySettings(_ vars: [String: String], mtp: Bool, escapeCredentials: Bool = false) -> ProxyServerSettings? {
+    guard let rawServer = vars[keyURLHost], let rawPort = vars[keyURLPort], let port = Int32(rawPort) else { return nil }
+    let server = escape(with: rawServer)
+    if mtp {
+        guard let rawSecret = vars[keyURLSecret], let secret = MTProxySecret.parse(rawSecret)?.serialize() else { return nil }
+        return ProxyServerSettings(host: server, port: port, connection: .mtp(secret: secret))
+    }
+    let user = vars[keyURLUser].map { escapeCredentials ? escape(with: $0) : $0 }
+    let pass = vars[keyURLPass].map { escapeCredentials ? escape(with: $0) : $0 }
+    return ProxyServerSettings(host: server, port: port, connection: .socks5(username: user, password: pass))
+}
 
-private let keyURLChannel = "channel";
-private let keyURLAlbum = "album";
-private let keyURLCollection = "collection";
-private let keyURLDirect = "direct";
-private let keyURLFree = "free";
+private func parseWallpaperRotation(_ raw: String?) -> Int32? {
+    guard let raw, let value = Int32(raw), validWallpaperRotations.contains(value) else { return nil }
+    return value
+}
 
-private let keyURLAppname = "appname";
-private let keyURLStartapp = "startapp";
+private func parseWallpaperSettings(_ vars: [String: String], colorSource: String) -> WallpaperSettings {
+    WallpaperSettings(
+        blur: vars["mode"]?.contains("blur") ?? false,
+        motion: false,
+        colors: wallpaperLinkColors(colorSource),
+        intensity: vars["intensity"].map { Int32($0) } ?? 80,
+        rotation: parseWallpaperRotation(vars["rotation"])
+    )
+}
 
-let keyURLHost = "server";
-let keyURLPort = "port";
-let keyURLUser = "user";
-let keyURLPass = "pass";
+private func parsePollOption(_ raw: String?) -> Data? {
+    guard let raw else { return nil }
+    return Data(base64Encoded: raw.padding(toLength: ((raw.count + 3) / 4) * 4, withPad: "=", startingAt: 0))
+}
 
-public let privateTelegramPeerPrefix = "_private_"
+private func parseShareUrl(link: String, vars: [String: String], options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    guard options.hasContext, let rawUrl = vars["url"],
+          let decodedUrl = rawUrl.nsstring.replacingOccurrences(of: "+", with: " ").removingPercentEncoding else {
+        return nil
+    }
+    return .shareUrl(link: link, decodedUrl, vars["text"]?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding)
+}
 
-public let legacyPassportUsername = "telegrampassport"
+private func splitPlusList(_ raw: String?) -> [String]? {
+    raw?.split(separator: "+").map(String.init)
+}
+
+private func parseQueryChatAction(
+    vars: [String: String],
+    emptyVars: Set<String>,
+    username: String,
+    urlString: String,
+    options: InAppLinkParsingOptions,
+    inviteBehavior: ChatInitialActionBehavior,
+    isResolve: Bool
+) -> (invite: ParsedInAppLink?, action: ParsedChatLinkAction?) {
+    if !isResolve && (emptyVars.contains("startchannel") || emptyVars.contains("startgroup")),
+       options.hasOpenInfo, options.hasContext {
+        return (.inviteBotToGroup(link: urlString, username: username, action: nil, rights: vars["admin"], isChannel: emptyVars.contains("startchannel")), nil)
+    }
+
+    var action: ParsedChatLinkAction? = nil
+    loop: for (key, value) in vars {
+        switch key {
+        case "startapp" where isResolve:
+            action = .makeWebview(appname: "", command: value)
+        case "start":
+            action = .start(parameter: escape(with: value, addPercent: false), behavior: .none)
+            break loop
+        case "startgroup", "startchannel":
+            if options.hasContext && (isResolve || options.hasOpenInfo) {
+                return (.inviteBotToGroup(link: urlString, username: username, action: .start(parameter: value, behavior: inviteBehavior), rights: vars["admin"], isChannel: key == "startchannel"), nil)
+            }
+            if !isResolve { break loop }
+        case "voicechat", "videochat", "livestream":
+            action = .joinVoiceChat(value)
+            break loop
+        case "attach":
+            action = .attachBot(value, isResolve ? vars["startattach"] : nil, splitPlusList(vars["attach"]) ?? splitPlusList(vars["choose"]))
+            break loop
+        case "appname" where isResolve:
+            action = .makeWebview(appname: value, command: vars["startapp"])
+            break loop
+        case "text":
+            if !value.isEmpty {
+                action = .inputText(text: escape(with: value, addPercent: false), behavior: .automatic)
+            }
+            if isResolve { break loop }
+        case "album" where isResolve:
+            if let album = vars["album"]?.nsstring.intValue {
+                action = .album(album: album, mode: .stories)
+            }
+        case "collection" where isResolve:
+            if let collection = vars["collection"]?.nsstring.intValue {
+                action = .album(album: collection, mode: .gifts)
+            }
+        default:
+            break
+        }
+    }
+
+    if isResolve && (emptyVars.contains("startchannel") || emptyVars.contains("startgroup")), options.hasContext {
+        return (.inviteBotToGroup(link: urlString, username: username, action: nil, rights: vars["admin"], isChannel: emptyVars.contains("startchannel")), nil)
+    }
+    return (nil, action)
+}
+
+public func passportUnavailableRoute(_ link: String) -> (link: String, cancellationURL: String?)? {
+    guard link.range(of: "passport", options: .caseInsensitive) != nil || link.contains("%") else { return nil }
+    let normalized = normalizedTelegramLinkQuery(link)
+    let address = normalized.prefix(while: { $0 != "?" && $0 != "#" })
+    guard let components = URLComponents(string: address.contains("://") ? normalized : "https://" + normalized),
+          let host = components.host?.lowercased() else {
+        return nil
+    }
+    let path = components.path
+    switch components.scheme?.lowercased() {
+    case "tg", "telegram":
+        guard path.isEmpty || path == "/" else { return nil }
+        if host != "passport" {
+            guard host == "resolve", components.queryItems?.contains(where: {
+                ($0.name == "domain" || $0.name == "username") && $0.value?.lowercased() == legacyPassportUsername
+            }) == true else { return nil }
+        }
+    case "http", "https":
+        if host == "\(legacyPassportUsername).t.me" {
+            guard path.isEmpty || path == "/" else { return nil }
+        } else {
+            guard ["t.me", "telegram.me", "telegram.dog"].contains(host),
+                  ["/passport", "/passport/", "/\(legacyPassportUsername)", "/\(legacyPassportUsername)/"].contains(path.lowercased()) else { return nil }
+        }
+    default:
+        return nil
+    }
+    if let query = components.percentEncodedQuery,
+       case let .requestSecureId(_, request) = parseInAppLink("tg://passport?\(query)" as NSString, options: .init(hasContext: true)) {
+        return (link, request.cancellationURL)
+    }
+    return (link, nil)
+}
 
 public func normalizeURLScheme(_ url: NSString) -> NSString {
     let string = url as String
-    guard let colon = string.firstIndex(of: ":") else {
-        return url
-    }
-    let scheme = String(string[string.startIndex..<colon])
-    guard let first = scheme.first, first.isLetter, scheme.count > 1 else {
-        return url
-    }
-    guard scheme.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "+" || $0 == "-" }) else {
+    guard let colon = string.firstIndex(of: ":") else { return url }
+    let scheme = String(string[..<colon])
+    guard let first = scheme.first, first.isLetter, scheme.count > 1,
+          scheme.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "+" || $0 == "-" }) else {
         return url
     }
     let lowered = scheme.lowercased()
-    guard lowered != scheme else {
-        return url
+    return lowered == scheme ? url : (lowered + string[colon...]) as NSString
+}
+
+private func rewriteTelegramSubdomain(_ url: NSString, normalized: NSString) -> NSString {
+    guard url.range(of: ".t.me").location != NSNotFound, var subdomain = URL(string: normalized as String), subdomain.scheme != "tonsite" else {
+        return normalized
     }
-    return (lowered + string[colon...]) as NSString
+    if subdomain.scheme == nil, let domain = URL(string: "https://" + subdomain.path) {
+        subdomain = domain
+    }
+    guard let host = subdomain.host else { return normalized }
+    let parts = host.components(separatedBy: ".")
+    guard parts.count == 3, parts[1] == "t", parts[2] == "me" else { return normalized }
+    var rewritten = "https://t.me/\(parts[0])"
+    for (needle, prefix) in [(host + "/?", "?"), (host + "/", "/")] {
+        let range = url.range(of: needle)
+        if range.location != NSNotFound {
+            rewritten += prefix + url.substring(with: NSMakeRange(NSMaxRange(range), url.length - NSMaxRange(range)))
+            break
+        }
+    }
+    return rewritten.nsstring
+}
+
+private func parseTonSite(_ initialURL: URL?, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    guard options.hasContext, var u = initialURL else { return nil }
+    if u.scheme == "tonsite" { return .tonsite(link: urlString) }
+    if u.scheme == nil, let domain = URL(string: "https://" + u.absoluteString) { u = domain }
+    guard let host = urlWithoutScheme(from: u)?.host,
+          host.components(separatedBy: ".").last == "ton",
+          urlString != "tg://ton" else {
+        return nil
+    }
+    var components = URLComponents(url: u, resolvingAgainstBaseURL: false)
+    components?.scheme = "tonsite"
+    return components?.url.map { .tonsite(link: $0.absoluteString) }
+}
+
+private let slugRoutes: [(command: String, web: String, externalFallback: Bool, build: (String, String) -> ParsedInAppLink)] = [
+    ("addtheme", "addtheme", true, ParsedInAppLink.theme),
+    ("invoice", "invoice", true, ParsedInAppLink.invoice),
+    ("addlist", "addlist", true, ParsedInAppLink.folder),
+    ("giftcode", "giftcode", false, ParsedInAppLink.gift),
+    ("message", "m", false, ParsedInAppLink.businessLink),
+    ("nft", "nft", false, ParsedInAppLink.nft),
+    ("call", "call", false, ParsedInAppLink.joinCall),
+    ("stargift_auction", "auction", false, ParsedInAppLink.auction),
+    ("addstyle", "addstyle", false, ParsedInAppLink.addStyle)
+]
+
+private let webSlugRoutes = Dictionary(uniqueKeysWithValues: slugRoutes.map { ($0.web, $0) })
+
+private func parseWebAction(_ string: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    if options.hasContext, isSendGramsStakingPath(string) {
+        return .sendGrams(link: urlString, data: .staking)
+    }
+    if options.hasContext, isSendGramsWebPath(string) {
+        return .sendGrams(link: urlString, data: parseSendGramsLink(urlVars(with: string).0))
+    }
+    if let slash = string.firstIndex(of: "/"), let route = webSlugRoutes[String(string[..<slash])] {
+        let slug = string[string.index(after: slash)...]
+        guard options.hasContext, !slug.contains("/") else {
+            return route.externalFallback ? .external(link: urlString, false) : nil
+        }
+        return route.build(urlString, String(slug))
+    }
+    if let value = dropPrefix(string, "joinchat/") {
+        return options.hasOpenInfo && options.hasContext ? .joinchat(link: urlString, value) : nil
+    }
+    if let value = dropPrefix(string, "addstickers/") {
+        return options.hasContext ? .stickerPack(link: urlString, .stickers(value), peerId: options.peerId) : nil
+    }
+    if let value = dropPrefix(string, "addemoji/") {
+        return options.hasContext ? .stickerPack(link: urlString, .emoji(value), peerId: options.peerId) : nil
+    }
+    if let value = dropPrefix(string, "setlanguage/") {
+        return options.hasContext && !value.isEmpty ? .applyLocalization(link: urlString, value: value) : nil
+    }
+    if let value = dropPrefix(string, "bg/") {
+        guard !value.isEmpty, options.hasContext else { return .external(link: urlString, false) }
+        let component = value.components(separatedBy: "?")[0]
+        let vars = urlVars(with: value).0
+        let settings = parseWallpaperSettings(vars, colorSource: vars["bg_color"].flatMap { $0.isEmpty ? nil : $0 } ?? component)
+        let slug = (component.contains("~") || component.length < 27) ? "" : component
+        let preview: ParsedWallpaperLink = !settings.colors.isEmpty && slug.isEmpty ? .gradient(nil, settings.colors, settings) : .slug(slug, settings)
+        return .wallpaper(link: urlString, preview: preview)
+    }
+    if let value = dropPrefix(string, "newbot/") {
+        let pathParts = value.components(separatedBy: "?")[0].components(separatedBy: "/")
+        guard let manager = pathParts.first, !manager.isEmpty, options.hasContext else { return nil }
+        return .createBot(link: urlString, managerUsername: manager, botUsername: pathParts.count >= 2 ? pathParts[1] : "", title: urlVars(with: value).0["name"]?.replacingOccurrences(of: "+", with: " "))
+    }
+    if string.hasPrefix("confirmphone") {
+        let vars = urlVars(with: string).0
+        if options.hasContext, let phone = vars["phone"], let hash = vars["hash"] {
+            return .confirmPhone(link: urlString, phone: phone, hash: hash)
+        }
+    } else if string.hasPrefix("socks") || string.hasPrefix("proxy") {
+        let isMtp = string.hasPrefix("proxy")
+        if options.hasContext, options.hasApplyProxy, let settings = parseProxySettings(urlVars(with: string).0, mtp: isMtp, escapeCredentials: !isMtp) {
+            return .socks(link: urlString, settings)
+        }
+    } else if string.hasPrefix("boost"), options.hasContext {
+        let data = string.components(separatedBy: "/")
+        if data.count == 2 { return .boost(link: urlString, username: data[1]) }
+        if let priv = urlVars(with: string).0["c"] { return .boost(link: urlString, username: "\(privateTelegramPeerPrefix)\(priv)") }
+    }
+    return nil
+}
+
+private func parseWebSingleSegment(_ string: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    let userAndVariables = string.components(separatedBy: string.range(of: "/?") != nil ? "/?" : "?")
+    let username = userAndVariables[0]
+    var action: ParsedChatLinkAction? = nil
+
+    if userAndVariables.count == 2 {
+        let (vars, emptyValue) = urlVars(with: userAndVariables[1])
+        let parsed = parseQueryChatAction(vars: vars, emptyVars: emptyValue, username: username, urlString: urlString, options: options, inviteBehavior: .automatic, isResolve: false)
+        if let invite = parsed.invite { return invite }
+        action = parsed.action
+        if vars.isEmpty && voiceChatKeys.contains(userAndVariables[1]) { action = .joinVoiceChat(nil) }
+        if userAndVariables[1] == "startapp" { action = .makeWebview(appname: "", command: nil) }
+    }
+    if action == nil, let messageId = options.messageId { action = .source(messageId, nil) }
+
+    guard options.hasOpenInfo else { return nil }
+    if username == "iv" || username.isEmpty { return .external(link: urlString, username.isEmpty) }
+    guard options.hasContext else { return nil }
+    if username.hasPrefix("$") { return .invoice(link: urlString, slug: String(username.dropFirst())) }
+
+    let components = string.components(separatedBy: "?")
+    let (vars, empty) = urlVars(with: string)
+    let noPaidToken = vars["free"] ?? ""
+    let phone = username.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
+    if "+\(phone)" == username {
+        return !noPaidToken.isEmpty
+            ? .noPaidMessagesToken(link: urlString, username: phone, token: noPaidToken)
+            : .followResolvedName(link: urlString, username: phone, postId: nil, forceProfile: empty.contains("profile"), action: action)
+    }
+    for joinKey in ["+", "%20"] where username.hasPrefix(joinKey) && username.length > joinKey.length {
+        return .joinchat(link: urlString, username.nsstring.substring(from: joinKey.length))
+    }
+
+    if let startapp = vars["startapp"] {
+        action = .makeWebview(appname: "", command: startapp)
+    } else if vars["startattach"] != nil || empty.contains("startattach") {
+        action = .attachBot(username, vars["startattach"], splitPlusList(vars["choose"]) ?? splitPlusList(vars["attach"]))
+    } else if components.contains("livestream") {
+        action = .joinVoiceChat(nil)
+    } else if components.contains("direct") {
+        action = .direct
+    }
+
+    if components.count == 2, components[1] == "boost" { return .boost(link: urlString, username: username) }
+    if let storyId = vars["story"]?.nsstring.intValue { return .story(link: urlString, username: username, storyId: storyId, messageId: options.messageId) }
+    if let topicId = vars["topic"]?.nsstring.intValue { return .topic(link: urlString, username: username, threadId: topicId, commentId: nil) }
+    if !noPaidToken.isEmpty { return .noPaidMessagesToken(link: urlString, username: username, token: noPaidToken) }
+    return .followResolvedName(link: urlString, username: username, postId: nil, forceProfile: components.contains("profile"), action: action)
+}
+
+private func parseWebMultiSegment(_ string: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    let parts = string.components(separatedBy: "/")
+    guard parts.count >= 2 else { return nil }
+    let name = parts[0]
+
+    if name == "c" {
+        guard options.hasContext else { return nil }
+        let lastIndex = parts.count - 1
+        var post = lastIndex == 1 || parts[lastIndex].isEmpty ? nil : Int32(parts[lastIndex])
+        var username = parts[1]
+        if let range = parts[lastIndex].range(of: "?") {
+            if lastIndex == 1 { username = String(parts[1][..<range.lowerBound]) }
+            else { post = Int32(parts[lastIndex][..<range.lowerBound]) }
+        }
+        let privateName = "\(privateTelegramPeerPrefix)\(username)"
+        let (params, flags) = urlVars(with: urlString)
+        if let thread = params["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: privateName, threadId: thread, commentId: post) }
+        if let topic = params["topic"]?.nsstring.intValue { return .topic(link: urlString, username: privateName, threadId: topic, commentId: post) }
+        if parts.count == 4, let threadId = Int32(parts[2]) { return .topic(link: urlString, username: privateName, threadId: threadId, commentId: post) }
+        if flags.first == "boost" { return .boost(link: urlString, username: privateName) }
+        let action: ParsedChatLinkAction? = parsePollOption(params["option"]).map(ParsedChatLinkAction.pollOption) ?? params["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
+        return .followResolvedName(link: urlString, username: privateName, postId: post, forceProfile: false, action: action)
+    }
+
+    if name == "s" || name.hasPrefix("iv?") { return .external(link: urlString, false) }
+    if name == "addtheme" { return options.hasContext ? .theme(link: urlString, name: parts[1]) : nil }
+    if name == "share" || name.hasPrefix("share?") {
+        return parseShareUrl(link: urlString, vars: urlVars(with: urlString).0, options: options) ?? .external(link: urlString, false)
+    }
+    guard options.hasContext else { return nil }
+
+    let postText = parts[parts.count - 1].components(separatedBy: "?")[0]
+    let post = postText.isEmpty ? nil : Int32(postText)
+    let params = urlVars(with: urlString).0
+
+    var action: ParsedChatLinkAction? = params["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
+    if params["t"] == nil, (parts.count == 2 && post == nil) || (parts.count == 3 && params["startapp"] != nil) {
+        let appname = parts[1].components(separatedBy: "?")[0]
+        if !appname.isEmpty { action = .makeWebview(appname: appname, command: params["startapp"]) }
+    }
+    if let optionData = parsePollOption(params["option"]) { action = .pollOption(optionData) }
+    if action == nil, let messageId = options.messageId { action = .source(messageId, nil) }
+
+    if parts.count == 3, let number = post {
+        if parts[1] == "a" { return .followResolvedName(link: urlString, username: name, postId: nil, forceProfile: false, action: .album(album: number, mode: .stories)) }
+        if parts[1] == "c" { return .followResolvedName(link: urlString, username: name, postId: nil, forceProfile: false, action: .album(album: number, mode: .gifts)) }
+        if parts[1] == "s" { return .story(link: urlString, username: name, storyId: number, messageId: options.messageId) }
+    }
+    if let comment = params["comment"]?.nsstring.intValue, let post { return .comments(link: urlString, username: name, threadId: post, commentId: comment) }
+    if let thread = params["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: name, threadId: thread, commentId: post) }
+    if let topic = params["topic"]?.nsstring.intValue { return .topic(link: urlString, username: name, threadId: topic, commentId: post) }
+    if parts.count == 3, let threadId = Int32(parts[1]) { return .topic(link: urlString, username: name, threadId: threadId, commentId: post) }
+    return .followResolvedName(link: urlString, username: name, postId: post, forceProfile: parts.contains("profile"), action: action)
+}
+
+private func parseTelegramWebLink(_ string: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    if let result = parseWebAction(string, urlString: urlString, options: options) { return result }
+    let userAndVariables = string.components(separatedBy: "?")
+    if userAndVariables[0] == "proxy", userAndVariables.count == 2, options.hasContext, options.hasApplyProxy {
+        let vars = urlVars(with: userAndVariables[1]).0
+        if let settings = parseProxySettings(vars, mtp: false) ?? parseProxySettings(vars, mtp: true) {
+            return .socks(link: urlString, settings)
+        }
+    }
+    if string.range(of: "/") == nil || string.range(of: "/?") != nil {
+        return parseWebSingleSegment(string, urlString: urlString, options: options)
+    }
+    return options.hasOpenInfo ? parseWebMultiSegment(string, urlString: urlString, options: options) : nil
+}
+
+private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>, urlString: String, external: NSString, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    if let token = vars["free"], !token.isEmpty, options.hasOpenInfo, options.hasContext,
+       let target = vars[keyURLUsername] ?? vars["username"] ?? vars["phone"] {
+        return .noPaidMessagesToken(link: urlString, username: target, token: token)
+    }
+    guard options.hasOpenInfo else { return nil }
+    guard let username = vars[keyURLUsername] else {
+        return vars["phone"].flatMap { options.hasContext ? .followResolvedName(link: urlString, username: $0, postId: nil, forceProfile: emptyVars.contains("profile"), action: nil) : nil }
+    }
+
+    let parsed = parseQueryChatAction(vars: vars, emptyVars: emptyVars, username: username, urlString: urlString, options: options, inviteBehavior: .none, isResolve: true)
+    if let invite = parsed.invite { return invite }
+    var action = parsed.action
+    if action == nil {
+        if emptyVars.contains("startapp") {
+            action = .makeWebview(appname: "", command: nil)
+        } else if !emptyVars.isDisjoint(with: voiceChatKeys) {
+            action = .joinVoiceChat(nil)
+        } else if vars["startattach"] != nil || vars["attach"] != nil {
+            action = .attachBot(username, vars["startattach"], splitPlusList(vars["attach"]) ?? splitPlusList(vars["choose"]))
+        } else if emptyVars.contains("direct") {
+            action = .direct
+        }
+    }
+
+    if username == legacyPassportUsername {
+        var legacyOptions = options
+        legacyOptions.messageId = nil
+        return parseInAppLink(external.replacingOccurrences(of: "tg://resolve", with: "tg://passport").nsstring, options: legacyOptions)
+    }
+    guard options.hasContext else { return nil }
+    if username == "oauth", let token = vars["startapp"] { return .oauth(link: urlString, token: token) }
+    if username == "addtheme" { return .theme(link: urlString, name: "") }
+
+    let post = vars["post"]?.nsstring.intValue
+    let comment = vars["comment"]?.nsstring.intValue
+    if let comment, let post { return .comments(link: urlString, username: username, threadId: post, commentId: comment) }
+    if let thread = vars["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: username, threadId: thread, commentId: post) }
+    if let topic = vars["topic"]?.nsstring.intValue { return .comments(link: urlString, username: username, threadId: topic, commentId: comment) }
+    if let story = vars["story"]?.nsstring.intValue { return .story(link: urlString, username: username, storyId: story, messageId: options.messageId) }
+    return .followResolvedName(link: urlString, username: username, postId: post, forceProfile: emptyVars.contains("profile"), action: action)
+}
+
+private struct SchemeLink {
+    let action: String
+    let url: String
+    let options: InAppLinkParsingOptions
+    let vars: [String: String]
+    let flags: Set<String>
+
+    typealias Handler = (SchemeLink) -> ParsedInAppLink?
+
+    private static let routes: [String: Handler] = {
+        var table: [String: Handler] = [
+            "resolve": { parseSchemeResolve($0.vars, emptyVars: $0.flags, urlString: $0.url, external: $0.url as NSString, options: $0.options) },
+            "msg_url": { parseShareUrl(link: $0.url, vars: $0.vars, options: $0.options) },
+            "join": { link in link.options.hasOpenInfo ? link.vars["invite"].map { .joinchat(link: link.url, $0) } : nil },
+            "addstickers": { link in link.vars["set"].map { .stickerPack(link: link.url, .stickers($0), peerId: nil) } },
+            "addemoji": { link in link.vars["set"].map { .stickerPack(link: link.url, .emoji($0), peerId: nil) } },
+            "confirmphone": { link in
+                guard let phone = link.vars["phone"], let hash = link.vars["hash"] else { return nil }
+                return .confirmPhone(link: link.url, phone: phone, hash: hash)
+            },
+            "socks": { $0.proxy(mtp: false) },
+            "proxy": { $0.proxy(mtp: true) },
+            "webproxy": { _ in nil },
+            "passport": { $0.passport() },
+            "setlanguage": { link in link.vars["lang"].map { .applyLocalization(link: link.url, value: $0) } },
+            "bg": { $0.wallpaper() },
+            "privatepost": { $0.privatePost() },
+            "settings": { link in
+                if link.action == "settings" { return .settings(link: link.url, section: .general) }
+                guard let range = link.action.range(of: "settings/") else { return nil }
+                return InAppSettingsSection(rawValue: String(link.action[range.upperBound...])).map { .settings(link: link.url, section: $0) }
+            },
+            "premium_offer": { .premiumOffer(link: $0.url, ref: $0.vars["ref"]) },
+            "restore_purchases": { .restorePurchase(link: $0.url) },
+            "premium_multigift": { .multigift(link: $0.url) },
+            "stars": { .starsInfo(link: $0.url, isTon: false) },
+            "ton": { .starsInfo(link: $0.url, isTon: true) },
+            "grams": { .starsInfo(link: $0.url, isTon: true) },
+            "boost": { link in
+                let name = link.vars["channel"].map { privateTelegramPeerPrefix + $0 } ?? link.vars[keyURLUsername]
+                return name.map { .boost(link: link.url, username: $0) }
+            },
+            "stars_topup": { link in
+                guard let amount = link.vars["balance"].flatMap(Int64.init), let purpose = link.vars["purpose"] else { return nil }
+                return .starsTopup(link: link.url, amount: amount, purpose: purpose)
+            },
+            "oauth": { link in link.vars["token"].map { .oauth(link: link.url, token: $0) } },
+            "newbot": { link in
+                guard let manager = link.vars["manager"], !manager.isEmpty else { return nil }
+                return .createBot(link: link.url, managerUsername: manager, botUsername: link.vars["username"] ?? "", title: link.vars["name"])
+            },
+            sendGramsPath: { link in
+                guard isSendGramsSchemeAction(link.action) else { return nil }
+                return .sendGrams(link: link.url, data: isSendGramsStakingPath(link.action) ? .staking : parseSendGramsLink(link.vars))
+            }
+        ]
+        for route in slugRoutes {
+            table[route.command] = { link in link.vars["slug"].map { route.build(link.url, $0) } }
+        }
+        return table
+    }()
+
+    private static let prefixes = routes.keys.sorted { $0.count > $1.count }
+
+    func parse() -> ParsedInAppLink? {
+        let command = telegramSchemeCommand(action)
+        switch command {
+        case "user", "openmessage":
+            guard options.hasOpenInfo else { return .nothing }
+            return parsePeerByIdLink(url, opensChat: command == "openmessage", vars: vars) ?? .nothing
+        case "companion", "agent", "dictator": return options.hasContext ? .dictator(link: url) : .nothing
+        case "gifts": return options.hasContext ? .giftMarket(link: url, parameters: vars) : .nothing
+        default: break
+        }
+        if action.hasPrefix("login") {
+            return vars["code"].map { .loginCode(link: url, code: $0) } ?? .nothing
+        }
+        if let handler = Self.routes[command] ?? Self.prefixes.first(where: { action.hasPrefix($0) }).flatMap({ Self.routes[$0] }) {
+            return options.hasContext ? handler(self) ?? .nothing : .nothing
+        }
+        guard options.hasContext else { return nil }
+        let path = action.nsstring
+        let end = path.range(of: "?").location
+        return .unsupportedScheme(link: url, path: end == NSNotFound ? action : path.substring(to: end))
+    }
+
+    private func proxy(mtp: Bool) -> ParsedInAppLink? {
+        guard options.hasApplyProxy else { return nil }
+        return parseProxySettings(vars, mtp: mtp).map { .socks(link: url, $0) }
+    }
+
+    private func passport() -> ParsedInAppLink? {
+        guard let rawScope = vars["scope"], let key = vars["public_key"],
+              let bot = linkedPeerId(vars["bot_id"], namespace: Namespaces.Peer.CloudUser) else { return nil }
+        let scope = escape(with: rawScope, addPercent: false)
+        let modern = scope.hasPrefix("{")
+        let nonce = escape(with: vars[modern ? "nonce" : "payload"] ?? "", addPercent: false)
+        let callback = vars["callback_url"].map { URLComponents(string: $0)?.scheme != nil ? $0 : escape(with: $0, addPercent: false) }
+        return .requestSecureId(link: url, value: inAppSecureIdRequest(peerId: bot, scope: scope, callback: callback, publicKey: escape(with: key, addPercent: false), nonce: Data(nonce.utf8), isModern: modern))
+    }
+
+    private func wallpaper() -> ParsedInAppLink? {
+        if let slug = vars["slug"] {
+            return .wallpaper(link: url, preview: .slug(slug, parseWallpaperSettings(vars, colorSource: vars["bg_color"] ?? "")))
+        }
+        if let color = vars["color"] { return .wallpaper(link: url, preview: .slug(color, WallpaperSettings())) }
+        let colors = wallpaperLinkColors(vars["bg_color"] ?? "")
+        guard !colors.isEmpty else { return nil }
+        return .wallpaper(link: url, preview: .gradient(0, colors, WallpaperSettings(rotation: parseWallpaperRotation(vars["rotation"]))))
+    }
+
+    private func privatePost() -> ParsedInAppLink? {
+        guard options.hasOpenInfo, let channel = vars["channel"] else { return nil }
+        let name = privateTelegramPeerPrefix + channel
+        let post = vars["post"]?.nsstring.intValue
+        if let thread = vars["thread"]?.nsstring.intValue, let post { return .comments(link: url, username: name, threadId: thread, commentId: post) }
+        if let topic = vars["topic"]?.nsstring.intValue { return .topic(link: url, username: name, threadId: topic, commentId: post) }
+        return .followResolvedName(link: url, username: name, postId: post, forceProfile: flags.contains("profile"), action: nil)
+    }
 }
 
 public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = InAppLinkParsingOptions()) -> ParsedInAppLink {
-    let peerId = options.peerId
-    let messageId = options.messageId
-    let confirm = options.confirm
+    let value = rewriteTelegramSubdomain(url, normalized: normalizeURLScheme(url))
+    let urlString = value as String
 
-    var value = normalizeURLScheme(url)
-    let subdomainRange = url.range(of: ".t.me")
-    if subdomainRange.location != NSNotFound, let subdomain = URL(string: url as String) {
-        var subdomain = subdomain
-        if subdomain.scheme == nil, let domain = URL(string: "https://" + subdomain.path) {
-            subdomain = domain
-        }
-        if let host = subdomain.host {
-            var components:[String] = []
-            components = host.components(separatedBy: ".")
-            var newValue: String = ""
-            if components.count == 3, components[1] == "t", components[2] == "me" {
-                newValue = "https://" + components[1] + "." + components[2] + "/" + components[0]
-                let queryRange = url.range(of: host + "/?")
-                if queryRange.location != NSNotFound {
-                    let query = url.substring(with: NSMakeRange(NSMaxRange(queryRange), url.length - NSMaxRange(queryRange)))
-                    newValue += "?" + query
-                } else {
-                    let queryRange = url.range(of: host + "/")
-                    if queryRange.location != NSNotFound {
-                        let query = url.substring(with: NSMakeRange(NSMaxRange(queryRange), url.length - NSMaxRange(queryRange)))
-                        newValue += "/" + query
-                    }
-                }
-            }
-            if !newValue.isEmpty {
-                value = newValue.nsstring
-            }
-        }
-    }
-
-    let external = value
-    let urlString = external as String
-    let url = value
-
-    if let botInvite = parseBotInviteLink(urlString, hasContext: options.hasContext, hasOpenInfo: options.hasOpenInfo, confirm: confirm) {
+    let components = URLComponents(string: urlString.contains("://") ? urlString : "https://" + urlString)
+    if let components, let botInvite = parseBotInviteLink(urlString, components: components, hasContext: options.hasContext, hasOpenInfo: options.hasOpenInfo, confirm: options.confirm) {
         return botInvite
     }
-
-    if let contact = parseContactTokenLink(urlString) {
+    if let components, let contact = parseContactTokenLink(components) {
         guard options.hasOpenInfo, options.hasContext else {
-            return urlString.lowercased().hasPrefix("tg://") ? .nothing : .external(link: urlString, confirm)
+            return urlString.lowercased().hasPrefix("tg://") ? .nothing : .external(link: urlString, options.confirm)
         }
         return .contactToken(link: urlString, token: contact.token, freeToken: contact.freeToken)
     }
 
     let initialURL = URL(string: urlString)
-
-    if let initialURL, initialURL.scheme == "file" {
-        return .nothing
-    }
-
+    if let initialURL, initialURL.scheme == "file" { return .nothing }
     if let initialURL, initialURL.scheme == "ton" {
         if options.hasContext, initialURL.host == "transfer", let data = parseWalletUrl(initialURL) {
             return .tonTransfer(link: urlString, data: data)
         }
         return .nothing
     }
-
-    if let settings = webProxySettings(from: urlString), options.hasContext, options.hasApplyProxy {
+    if options.hasContext, options.hasApplyProxy, let settings = webProxySettings(from: urlString) {
         return .socks(link: urlString, settings)
     }
+    if let tonSite = parseTonSite(initialURL, urlString: urlString, options: options) { return tonSite }
+    if let host = initialURL?.host?.lowercased(), options.hasContext, options.urlAuthDomains.contains(host) {
+        return .urlAuth(link: urlString)
+    }
 
-    if var u = initialURL {
-        let eligible = u.scheme == "tonsite"
-        if options.hasContext {
-            if eligible {
-                return .tonsite(link: urlString)
-            } else {
-                if u.scheme == nil, let domain = URL(string: "https://" + u.absoluteString) {
-                    u = domain
-                }
-                let host = urlWithoutScheme(from: u)?.host
-                if let host, host.components(separatedBy: ".").last == "ton", urlString != "tg://ton" {
-                    var components = URLComponents(url: u, resolvingAgainstBaseURL: false)
-                    components?.scheme = "tonsite"
-                    var urlString: String? = nil
-                    if let url = components?.url?.absoluteString {
-                        urlString = url
-                    }
-                    if let urlString {
-                        return .tonsite(link: urlString)
-                    }
+    if value.range(of: "t.me").location != NSNotFound || value.range(of: "telegram.").location != NSNotFound {
+        for domain in telegram_me {
+            let range = value.range(of: domain)
+            if range.location != NSNotFound && (range.location == 0 || (range.location <= 8 && value.substring(from: range.location - 1).hasPrefix("/"))) {
+                if let parsed = parseTelegramWebLink(value.substring(from: range.location + range.length), urlString: urlString, options: options) {
+                    return parsed
                 }
             }
         }
     }
 
-    if let urlValue = initialURL, let host = urlValue.host?.lowercased(), options.hasContext {
-
-        if options.urlAuthDomains.contains(host) {
-            return .urlAuth(link: url as String)
-        }
+    if value.hasPrefix("@"), options.hasOpenInfo, options.hasContext {
+        return .followResolvedName(link: urlString, username: value.substring(from: 1), postId: nil, forceProfile: false, action: nil)
+    }
+    if value.hasPrefix("/"), options.hasCommand { return .botCommand(urlString) }
+    if (value.hasPrefix("#") || value.hasPrefix("$")), options.hasHashtag { return .hashtag(urlString) }
+    if value.hasPrefix(telegram_scheme) {
+        let (vars, flags) = urlVars(with: urlString)
+        let link = SchemeLink(action: value.substring(from: telegram_scheme.length), url: urlString, options: options, vars: vars, flags: flags)
+        if let route = link.parse() { return route }
     }
 
-    let mightBeTelegramDomain =
-        value.range(of: "t.me").location != NSNotFound ||
-        value.range(of: "telegram.").location != NSNotFound
-
-    if mightBeTelegramDomain {
-    for domain in telegram_me {
-        let range = url.range(of: domain)
-        if range.location != NSNotFound && (range.location == 0 || (range.location <= 8 && url.substring(from: range.location - 1).hasPrefix("/"))) {
-            let string = external.substring(from: range.location + range.length)
-            if options.hasContext, isSendGramsStakingPath(string) {
-                return .sendGrams(link: urlString, data: .staking)
-            }
-            if options.hasContext, isSendGramsWebPath(string) {
-                return .sendGrams(link: urlString, data: parseSendGramsLink(urlVars(with: string).0))
-            }
-            for action in actions_me {
-                if string.hasPrefix(action) {
-                    let value = String(string[string.index(string.startIndex, offsetBy: action.length) ..< string.endIndex])
-                    switch action {
-                    case actions_me[0]:
-                        if options.hasOpenInfo, options.hasContext {
-                            return .joinchat(link: urlString, value)
-                        }
-                    case actions_me[1]:
-                        if options.hasContext {
-                            return .stickerPack(link: urlString, .stickers(value), peerId: peerId)
-                        }
-                    case actions_me[2]:
-                        if options.hasContext {
-                            return .stickerPack(link: urlString, .emoji(value), peerId: peerId)
-                        }
-                    case actions_me[3]:
-                        let (vars, _) = urlVars(with: string)
-                        if options.hasContext, let phone = vars[keyURLPhone], let hash = vars[keyURLHash] {
-                            return .confirmPhone(link: urlString, phone: phone, hash: hash)
-                        }
-                    case actions_me[4]:
-                        let (vars, _) = urlVars(with: string)
-                        if options.hasContext, options.hasApplyProxy, let server = vars[keyURLHost], let maybePort = vars[keyURLPort], let port = Int32(maybePort) {
-                            let server = escape(with: server)
-                            let username = vars[keyURLUser] != nil ? escape(with: vars[keyURLUser]!) : nil
-                            let pass = vars[keyURLPass] != nil ? escape(with: vars[keyURLPass]!) : nil
-                            return .socks(link: urlString, ProxyServerSettings(host: server, port: port, connection: .socks5(username: username, password: pass)))
-                        }
-                    case actions_me[5]:
-                        let (vars, _) = urlVars(with: string)
-                        if options.hasContext, options.hasApplyProxy, let server = vars[keyURLHost], let maybePort = vars[keyURLPort], let port = Int32(maybePort), let rawSecret = vars[keyURLSecret]  {
-                            let server = escape(with: server)
-                            if let secret = MTProxySecret.parse(rawSecret)?.serialize() {
-                                return .socks(link: urlString, ProxyServerSettings(host: server, port: port, connection: .mtp(secret: secret)))
-                            }
-                        }
-                    case actions_me[6]:
-                        if options.hasContext, !value.isEmpty {
-                            return .applyLocalization(link: urlString, value: value)
-                        } else {
-
-                        }
-                    case actions_me[7]:
-                        if !value.isEmpty {
-                            var component = value
-                            component = component.components(separatedBy: "?")[0]
-
-                            if options.hasContext {
-                                let (vars, _) = urlVars(with: value)
-                                var rotation:Int32? = vars[keyURLRotation] != nil ? Int32(vars[keyURLRotation]!) : nil
-
-                                if let r = rotation {
-                                    let available:[Int32] = [0, 45, 90, 135, 180, 225, 270, 310]
-                                    if !available.contains(r) {
-                                        rotation = nil
-                                    }
-                                }
-
-                                var blur: Bool = false
-                                var intensity: Int32? = 80
-                                let colors = wallpaperLinkColors(vars[keyURLBgColor].flatMap { $0.isEmpty ? nil : $0 } ?? component)
-                                if let intensityString = vars["intensity"] {
-                                    intensity = Int32(intensityString)
-                                }
-                                if let mode = vars["mode"] {
-                                    blur = mode.contains("blur")
-                                }
-
-                                let settings: WallpaperSettings = WallpaperSettings(blur: blur, motion: false, colors: colors, intensity: intensity, rotation: rotation)
-
-                                var slug = component
-                                if let index = component.range(of: "?") {
-                                    slug = String(component[component.startIndex ..< index.lowerBound])
-                                }
-                                if (slug.contains("~") || slug.length < 27) {
-                                    slug = ""
-                                }
-
-                                var preview: ParsedWallpaperLink = .slug(slug, settings)
-                                if !colors.isEmpty, slug == "" {
-                                    preview = .gradient(nil, colors, settings)
-                                }
-
-                                return .wallpaper(link: urlString, preview: preview)
-
-                            }
-                        }
-                        return .external(link: urlString, false)
-                    case actions_me[8]:
-                        let data = string.components(separatedBy: "/")
-                        if data.count == 2, options.hasContext {
-                            return .theme(link: urlString, name: data[1])
-                        }
-                        return .external(link: urlString, false)
-                    case actions_me[9]:
-                        let data = string.components(separatedBy: "/")
-                        if data.count == 2, options.hasContext {
-                            return .invoice(link: urlString, slug: value)
-                        }
-                        return .external(link: urlString, false)
-                    case actions_me[10]:
-                        let data = string.components(separatedBy: "/")
-                        if data.count == 2, options.hasContext {
-                            return .folder(link: urlString, slug: value)
-                        }
-                        return .external(link: urlString, false)
-                    case actions_me[11]:
-                        let data = string.components(separatedBy: "/")
-                        if options.hasContext {
-                            if data.count == 2 {
-                                return .boost(link: urlString, username: data[1])
-                            } else {
-                                let (vars, _) = urlVars(with: string)
-                                if let priv = vars["c"] {
-                                    return .boost(link: urlString, username: "\(privateTelegramPeerPrefix)\(priv)")
-                                }
-                            }
-                        }
-                    case actions_me[12]:
-                        let data = string.components(separatedBy: "/")
-                        if options.hasContext, data.count == 2 {
-                            return .gift(link: urlString, slug: data[1])
-                        }
-                    case actions_me[13]:
-                        let data = string.components(separatedBy: "/")
-                        if options.hasContext, data.count == 2 {
-                            return .businessLink(link: urlString, slug: data[1])
-                        }
-                    case actions_me[14]:
-                        let data = string.components(separatedBy: "/")
-                        if options.hasContext, data.count == 2 {
-                            return .nft(link: urlString, slug: data[1])
-                        }
-                    case actions_me[15]:
-                        let data = string.components(separatedBy: "/")
-                        if options.hasContext, data.count == 2 {
-                            return .joinCall(link: urlString, slug: data[1])
-                        }
-                    case actions_me[16]:
-                        let data = string.components(separatedBy: "/")
-                        if options.hasContext, data.count == 2 {
-                            return .auction(link: urlString, slug: data[1])
-                        }
-                    case actions_me[17]:
-                        let parts = value.components(separatedBy: "?")
-                        let pathParts = parts[0].components(separatedBy: "/")
-                        if let manager = pathParts.first, !manager.isEmpty, options.hasContext {
-                            let username = pathParts.count >= 2 ? pathParts[1] : ""
-                            let (vars, _) = urlVars(with: value)
-                            let title = vars["name"]?.replacingOccurrences(of: "+", with: " ")
-                            return .createBot(link: urlString, managerUsername: manager, botUsername: username, title: title)
-                        }
-                    case actions_me[18]:
-                        let data = string.components(separatedBy: "/")
-                        if options.hasContext, data.count == 2 {
-                            return .addStyle(link: urlString, slug: data[1])
-                        }
-                    default:
-                        break
-                    }
-                }
-            }
-
-            let userAndVariables = string.components(separatedBy: "?")
-            let username:String = userAndVariables[0]
-            if username == keyURLproxy {
-                 if userAndVariables.count == 2 {
-                    let (vars, _) = urlVars(with: userAndVariables[1])
-                    if options.hasContext, options.hasApplyProxy, let server = vars[keyURLHost], let maybePort = vars[keyURLPort], let port = Int32(maybePort) {
-                        let server = escape(with: server)
-                        return .socks(link: urlString, ProxyServerSettings(host: server, port: port, connection: .socks5(username: vars[keyURLUser], password: vars[keyURLPass])))
-                    } else if options.hasContext, options.hasApplyProxy, let server = vars[keyURLHost], let maybePort = vars[keyURLPort], let port = Int32(maybePort), let rawSecret = vars[keyURLSecret] {
-                        let server = escape(with: server)
-                        if let secret = MTProxySecret.parse(rawSecret)?.serialize() {
-                            return .socks(link: urlString, ProxyServerSettings(host: server, port: port, connection: .mtp(secret: secret)))
-                        }
-                    }
-                }
-            }
-
-             if string.range(of: "/") == nil || string.range(of: "/?") != nil {
-                let userAndVariables: [String]
-                 if string.range(of: "/?") != nil {
-                     userAndVariables = string.components(separatedBy: "/?")
-                 } else {
-                     userAndVariables = string.components(separatedBy: "?")
-                 }
-                let username:String = userAndVariables[0]
-                var action:ParsedChatLinkAction? = nil
-                if userAndVariables.count == 2 {
-                    let (vars, emptyValue) = urlVars(with: userAndVariables[1])
-
-                    if emptyValue.contains(keyURLStartChannel) || emptyValue.contains(keyURLStartGroup) {
-                        if options.hasOpenInfo, options.hasContext {
-                            let rights = vars[keyURLAdmin]
-                            return .inviteBotToGroup(link: urlString, username: username, action: nil, rights: rights, isChannel: emptyValue.contains(keyURLStartChannel))
-                        }
-                    }
-
-                    loop: for (key,value) in vars {
-                        switch key {
-                        case keyURLStart:
-                            action = .start(parameter: escape(with: value, addPercent: false), behavior: .none)
-                            break loop;
-                        case keyURLStartGroup, keyURLStartChannel:
-                            if options.hasOpenInfo, options.hasContext {
-                                let rights = vars[keyURLAdmin]
-                                return .inviteBotToGroup(link: urlString, username: username, action: .start(parameter: value, behavior: .automatic), rights: rights, isChannel: key == keyURLStartChannel)
-                            }
-                            break loop;
-                        case keyURLVoiceChat, keyURLVideoChat, keyURLLivestream:
-                            action = .joinVoiceChat(value)
-                            break loop;
-                        case keyURLAttach:
-                            let choose = vars[keyURLChoose]?.split(separator: "+").compactMap { String($0) }
-                            let attach = vars[keyURLAttach]?.split(separator: "+").compactMap { String($0) }
-                            action = .attachBot(value, nil, attach ?? choose)
-                            break loop
-                        case keyURLText:
-                            if let text = vars[keyURLText], !text.isEmpty {
-                                action = .inputText(text: escape(with: text, addPercent: false), behavior: .automatic)
-                            }
-                        default:
-                            break
-                        }
-                    }
-                    if vars.isEmpty && [keyURLVoiceChat, keyURLVideoChat, keyURLLivestream].contains(userAndVariables[1]) {
-                        action = .joinVoiceChat(nil)
-                    }
-                }
-
-                 if userAndVariables.count == 2, userAndVariables[1] == keyURLStartapp {
-                     action = .makeWebview(appname: "", command: nil)
-                 }
-
-                if action == nil, let messageId = messageId {
-                    action = .source(messageId, nil)
-                }
-
-                if options.hasOpenInfo {
-                    if username == "iv" || username.isEmpty {
-                        return .external(link: urlString, username.isEmpty)
-                    } else if options.hasContext {
-
-                        if username.hasPrefix("$") {
-                            return .invoice(link: urlString, slug: String(username.suffix(username.length - 1)))
-                        }
-
-                        let components = string.components(separatedBy: "?")
-                        let (vars, empty) = urlVars(with: string)
-
-                        let noPaidToken = vars[keyURLFree] ?? ""
-                        let joinKeys:[String] = ["+", "%20"]
-                        let phone = username.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
-                        if "+\(phone)" == username {
-                            if !noPaidToken.isEmpty {
-                                return .noPaidMessagesToken(link: urlString, username: phone, token: noPaidToken)
-                            }
-                            let forceProfile = empty.contains("profile")
-                            return .followResolvedName(link: urlString, username: phone, postId: nil, forceProfile: forceProfile, action: action)
-                        } else {
-                            for joinKey in joinKeys {
-                                if username.hasPrefix(joinKey), username.length > joinKey.length {
-                                    return .joinchat(link: urlString, username.nsstring.substring(from: joinKey.length))
-                                }
-                            }
-                        }
-
-                        if let startapp = vars[keyURLStartapp] {
-                            action = .makeWebview(appname: "", command: startapp)
-                        } else if vars[keyURLStartattach] != nil || empty.contains(keyURLStartattach) {
-                            let choose = vars[keyURLChoose]?.split(separator: "+").compactMap { String($0) }
-                            let attach = vars[keyURLAttach]?.split(separator: "+").compactMap { String($0) }
-                            action = .attachBot(username, vars[keyURLStartattach], choose ?? attach)
-                        } else if components.contains(keyURLLivestream) {
-                            action = .joinVoiceChat(nil)
-                        } else if components.contains(keyURLDirect) {
-                            action = .direct
-                        }
-
-                        if username.hasPrefix("$") {
-                            return .invoice(link: urlString, slug: String(username.suffix(username.length - 1)))
-                        }
-
-                        let forceProfile = components.contains("profile")
-
-                        if components.count == 2, components[1] == "boost" {
-                            return .boost(link: urlString, username: username)
-                        } else if let storyId = vars[keyURLStoryId]?.nsstring.intValue {
-                            return .story(link: urlString, username: username, storyId: storyId, messageId: messageId)
-                        } else if let topicId = vars[keyURLTopicId]?.nsstring.intValue {
-                            return .topic(link: urlString, username: username, threadId: topicId, commentId: nil)
-                        } else if !noPaidToken.isEmpty {
-                            return .noPaidMessagesToken(link: urlString, username: username, token: noPaidToken)
-                        } else {
-                            return .followResolvedName(link: urlString, username: username, postId: nil, forceProfile: forceProfile, action: action)
-                        }
-                    }
-                }
-            } else if options.hasOpenInfo {
-                let userAndPost = string.components(separatedBy: "/")
-                if userAndPost.count >= 2 {
-                    let name = userAndPost[0]
-                    let forceProfile = false
-                    if name == "c" {
-
-                        if options.hasContext {
-                            let postIndex = userAndPost.count - 1
-                            var post = userAndPost[postIndex].isEmpty ? nil : Int32(userAndPost[postIndex])
-                            var username = userAndPost[1]
-                            if postIndex == 1 {
-                                post = nil
-                            }
-                            if let range = userAndPost[postIndex].range(of: "?") {
-                                if postIndex == 1 {
-                                    username = String(userAndPost[1][..<range.lowerBound])
-                                } else {
-                                    post = Int32(userAndPost[postIndex][..<range.lowerBound])
-                                }
-                            }
-                            let (params, action) = urlVars(with: url as String)
-                            if let thread = params[keyURLThreadId]?.nsstring.intValue, let post = post {
-                                return .comments(link: urlString, username: "\(privateTelegramPeerPrefix)\(username)", threadId: thread, commentId: post)
-                            } else if let topic = params[keyURLTopicId]?.nsstring.intValue {
-                                return .topic(link: urlString, username: "\(privateTelegramPeerPrefix)\(username)", threadId: topic, commentId: post)
-                            } else if userAndPost.count == 4, let threadId = Int32(userAndPost[2]) {
-                                return .topic(link: urlString, username: "\(privateTelegramPeerPrefix)\(username)", threadId: threadId, commentId: post)
-                            } else {
-                                if action.first == "boost" {
-                                    return .boost(link: urlString, username: "\(privateTelegramPeerPrefix)\(username)")
-                                } else {
-                                    let forceProfile = false
-
-                                    var action: ParsedChatLinkAction? = nil
-                                    if let t = params[keyURLTimecode], let timemark = hTmeParseDuration(t) {
-                                        action = .openMedia(timemark)
-                                    }
-                                    if let optionId = params["option"] {
-                                        let padded = optionId.padding(toLength: ((optionId.count + 3) / 4) * 4, withPad: "=", startingAt: 0)
-                                        if let optionData = Data(base64Encoded: padded) {
-                                            action = .pollOption(optionData)
-                                        }
-                                    }
-                                    return .followResolvedName(link: urlString, username: "\(privateTelegramPeerPrefix)\(username)", postId: post, forceProfile: forceProfile, action: action)
-                                }
-                            }
-                        }
-                    } else if name == "s" {
-                        return .external(link: urlString, false)
-                    } else if name == "addtheme" {
-                        if options.hasContext {
-                            return .theme(link: urlString, name: userAndPost[1])
-                        }
-                    } else {
-                        let postIndex: Int = userAndPost.count - 1
-                        let postText = userAndPost[postIndex]
-                        var post = postText.isEmpty ? nil : Int32(postText)
-                        let storyId: Int32? = nil
-                        if let range = postText.range(of: "?") {
-                            post = Int32(postText[..<range.lowerBound])
-                        }
-                        if name.hasPrefix("iv?") {
-                            return .external(link: urlString, false)
-                        } else if name.hasPrefix("share?") || name == "share" {
-                            let (params, _) = urlVars(with: url as String)
-                            if let url = params[keyURLUrl], options.hasContext {
-                                let url = url.nsstring.replacingOccurrences(of: "+", with: " ").removingPercentEncoding
-                                let text = params[keyURLText]?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding
-                                if let url = url {
-                                    return .shareUrl(link: urlString, url, text)
-
-                                }
-                            }
-                            return .external(link: urlString, false)
-                        } else if options.hasContext {
-                            let (params, _) = urlVars(with: url as String)
-
-                            var action: ParsedChatLinkAction? = nil
-
-                            if let t = params[keyURLTimecode] {
-                                if let timemark = hTmeParseDuration(t) {
-                                    action = .openMedia(timemark)
-                                }
-                            } else if (userAndPost.count == 2 && post == nil) || (userAndPost.count == 3 && params[keyURLStartapp] != nil) {
-                                var appname = userAndPost[1]
-                                if let range = userAndPost[1].range(of: "?") {
-                                    appname = String(userAndPost[1][..<range.lowerBound])
-                                }
-                                if !appname.isEmpty {
-                                    action = .makeWebview(appname: appname, command: params[keyURLStartapp])
-                                }
-                            }
-
-                            if let t = params[keyURLTimecode], action == nil, let timemark = hTmeParseDuration(t) {
-                                action = .openMedia(timemark)
-                            }
-
-                            if let optionId = params["option"] {
-                                let padded = optionId.padding(toLength: ((optionId.count + 3) / 4) * 4, withPad: "=", startingAt: 0)
-                                if let optionData = Data(base64Encoded: padded) {
-                                    action = .pollOption(optionData)
-                                }
-                            }
-                            if action == nil, let messageId = messageId {
-                                action = .source(messageId, nil)
-                            }
-
-                            if userAndPost.count == 3, let album = post, userAndPost[1] == "a" {
-                                return .followResolvedName(link: urlString, username: name, postId: nil, forceProfile: forceProfile, action: .album(album: album, mode: .stories))
-                            } else if userAndPost.count == 3, let album = post, userAndPost[1] == "c" {
-                                return .followResolvedName(link: urlString, username: name, postId: nil, forceProfile: forceProfile, action: .album(album: album, mode: .gifts))
-                            } else if userAndPost.count == 3, let storyId = post, userAndPost[1] == "s" {
-                                return .story(link: urlString, username: name, storyId: storyId, messageId: messageId)
-                            } else if let comment = params[keyURLCommentId]?.nsstring.intValue, let post = post {
-                                return .comments(link: urlString, username: name, threadId: post, commentId: comment)
-                            } else if let thread = params[keyURLThreadId]?.nsstring.intValue, let comment = post {
-                                 return .comments(link: urlString, username: name, threadId: thread, commentId: comment)
-                            } else if let topic = params[keyURLTopicId]?.nsstring.intValue {
-                                return .topic(link: urlString, username: name, threadId: topic, commentId: post)
-                            } else if userAndPost.count == 3, let threadId = Int32(userAndPost[1]) {
-                                return .topic(link: urlString, username: name, threadId: threadId, commentId: post)
-                            } else if let storyId = storyId {
-                                return .story(link: urlString, username: name, storyId: storyId, messageId: messageId)
-                            } else {
-                                let forceProfile = userAndPost.contains("profile")
-
-                                return .followResolvedName(link: urlString, username: name, postId: post, forceProfile: forceProfile, action: action)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    } // end if mightBeTelegramDomain
-
-    if url.hasPrefix("@"), options.hasOpenInfo, options.hasContext {
-        return .followResolvedName(link: urlString, username: url.substring(from: 1), postId: nil, forceProfile: false, action:nil)
-    }
-
-    if url.hasPrefix("/"), options.hasCommand {
-        return .botCommand(url as String)
-    }
-    if url.hasPrefix("#") || url.hasPrefix("$"), options.hasHashtag {
-        return .hashtag(url as String)
-    }
-
-    if url.hasPrefix(telegram_scheme) {
-        let action = url.substring(from: telegram_scheme.length)
-
-        let (vars, emptyVars) = urlVars(with: external as String)
-
-        for i in 0 ..< known_scheme.count {
-            let known = known_scheme[i]
-            if action.hasPrefix(known) {
-
-                switch known {
-                case known_scheme[0]:
-                    if let token = vars[keyURLFree], !token.isEmpty, options.hasOpenInfo, options.hasContext, let target = vars[keyURLUsername] ?? vars["username"] ?? vars[keyURLPhone] {
-                        return .noPaidMessagesToken(link: urlString, username: target, token: token)
-                    }
-                    if let username = vars[keyURLUsername], options.hasOpenInfo {
-                        let post = vars[keyURLPostId]?.nsstring.intValue
-                        let comment = vars[keyURLCommentId]?.nsstring.intValue
-                        let thread = vars[keyURLThreadId]?.nsstring.intValue
-                        let topic = vars[keyURLTopicId]?.nsstring.intValue
-                        let story = vars[keyURLStoryId]?.nsstring.intValue
-                        let storyAlbum = vars[keyURLAlbum]?.nsstring.intValue
-                        let giftsAlbum = vars[keyURLCollection]?.nsstring.intValue
-
-                        var action:ParsedChatLinkAction? = nil
-                        loop: for (key,value) in vars {
-                            switch key {
-                            case keyURLStartapp:
-                                action = .makeWebview(appname: "", command: value)
-                            case keyURLStart:
-                                action = .start(parameter: escape(with: value, addPercent: false), behavior: .none)
-                                break loop;
-                            case keyURLStartGroup, keyURLStartChannel:
-                                if options.hasContext {
-                                    let rights = vars[keyURLAdmin]
-                                    return .inviteBotToGroup(link: urlString, username: username, action: .start(parameter: value, behavior: .none), rights: rights, isChannel: key == keyURLStartChannel)
-                                }
-                            case keyURLVoiceChat, keyURLVideoChat, keyURLLivestream:
-                                action = .joinVoiceChat(value)
-                                break loop
-                            case keyURLAttach:
-                                let choose = vars[keyURLChoose]?.split(separator: "+").compactMap { String($0) }
-                                let attach = vars[keyURLAttach]?.split(separator: "+").compactMap { String($0) }
-                                action = .attachBot(value, vars[keyURLStartattach], attach ?? choose)
-                                break loop
-                            case keyURLAppname:
-                                action = .makeWebview(appname: value, command: vars[keyURLStartapp])
-                                break loop
-                            case keyURLText:
-                                if let text = vars[keyURLText], !text.isEmpty {
-                                    action = .inputText(text: escape(with: text, addPercent: false), behavior: .automatic)
-                                }
-                                break loop
-                            case keyURLAlbum:
-                                if let storyAlbum {
-                                    action = .album(album: storyAlbum, mode: .stories)
-                                }
-                            case keyURLCollection:
-                                if let giftsAlbum {
-                                    action = .album(album: giftsAlbum, mode: .gifts)
-                                }
-                            default:
-                                break
-                            }
-                        }
-                        if emptyVars.contains(keyURLStartChannel) || emptyVars.contains(keyURLStartGroup) {
-                            if options.hasContext {
-                                let rights = vars[keyURLAdmin]
-                                return .inviteBotToGroup(link: urlString, username: username, action: nil, rights: rights, isChannel: emptyVars.contains(keyURLStartChannel))
-                            }
-                        }
-                        if action == nil && emptyVars.contains(keyURLStartapp) {
-                            action = .makeWebview(appname: "", command: nil)
-                        } else if action == nil && (emptyVars.contains(keyURLVoiceChat) || emptyVars.contains(keyURLVideoChat) || emptyVars.contains(keyURLLivestream)) {
-                            action = .joinVoiceChat(nil)
-                        } else if action == nil, vars[keyURLStartattach] != nil || vars[keyURLAttach] != nil {
-                            let choose = vars[keyURLChoose]?.split(separator: "+").compactMap { String($0) }
-                            let attach = vars[keyURLAttach]?.split(separator: "+").compactMap { String($0) }
-                            action = .attachBot(username, vars[keyURLStartattach], attach ?? choose)
-                        } else if action == nil, emptyVars.contains(keyURLDirect) {
-                            action = .direct
-                        }
-                        if username == legacyPassportUsername {
-                            var legacyOptions = options
-                            legacyOptions.messageId = nil
-                            return parseInAppLink(external.replacingOccurrences(of: "tg://resolve", with: "tg://passport").nsstring, options: legacyOptions)
-                        } else if username == "oauth", options.hasContext, let token = vars[keyURLStartapp] {
-                            return .oauth(link: urlString, token: token)
-                        } else if username == "addtheme", options.hasContext {
-                            return .theme(link: urlString, name:"")
-                        } else if options.hasContext {
-                            if let comment = comment, let post = post {
-                                return .comments(link: urlString, username: username, threadId: post, commentId: comment)
-                            } else if let thread = thread, let comment = post {
-                                return .comments(link: urlString, username: username, threadId: thread, commentId: comment)
-                            } else if let topic = topic {
-                                return .comments(link: urlString, username: username, threadId: topic, commentId: comment)
-                            } else if let story = story {
-                                return .story(link: urlString, username: username, storyId: story, messageId: messageId)
-                            } else {
-                                let forceProfile = emptyVars.contains("profile")
-                                return .followResolvedName(link: urlString, username: username, postId: post, forceProfile: forceProfile, action: action)
-                            }
-                        }
-                    } else if let phone = vars[keyURLPhone], options.hasOpenInfo, options.hasContext {
-                        let forceProfile = emptyVars.contains("profile")
-                        return .followResolvedName(link: urlString, username: phone, postId: nil, forceProfile: forceProfile, action: nil)
-                    }
-                case known_scheme[1]:
-                    if let url = vars[keyURLUrl] {
-                        let url = url.nsstring.replacingOccurrences(of: "+", with: " ").removingPercentEncoding
-                        let text = vars[keyURLText]?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding
-                        if let url = url, options.hasContext {
-                            let applied = url
-                            return .shareUrl(link: urlString, applied, text)
-
-                        }
-                    }
-                case known_scheme[2]:
-                    if let invite = vars[keyURLInvite], options.hasOpenInfo, options.hasContext {
-                        return .joinchat(link: urlString, invite)
-                    }
-                case known_scheme[3]:
-                    if let set = vars[keyURLSet], options.hasContext {
-                        return .stickerPack(link: urlString, .stickers(set), peerId:nil)
-                    }
-                case known_scheme[4]:
-                    if let set = vars[keyURLSet], options.hasContext {
-                        return .stickerPack(link: urlString, .emoji(set), peerId:nil)
-                    }
-                case known_scheme[5]:
-                    if options.hasContext, let phone = vars[keyURLPhone], let hash = vars[keyURLHash] {
-                        return .confirmPhone(link: urlString, phone: phone, hash: hash)
-                    }
-                case known_scheme[6]:
-                    if options.hasContext, options.hasApplyProxy, let server = vars[keyURLHost], let maybePort = vars[keyURLPort], let port = Int32(maybePort) {
-                        let server = escape(with: server)
-                        return .socks(link: urlString, ProxyServerSettings(host: server, port: port, connection: .socks5(username: vars[keyURLUser], password: vars[keyURLPass])))
-                    }
-                case known_scheme[7]:
-                    if options.hasContext, options.hasApplyProxy, let server = vars[keyURLHost], let maybePort = vars[keyURLPort], let port = Int32(maybePort), let rawSecret = vars[keyURLSecret] {
-                        let server = escape(with: server)
-                        if let secret = MTProxySecret.parse(rawSecret)?.serialize() {
-                            return .socks(link: urlString, ProxyServerSettings(host: server, port: port, connection: .mtp(secret: secret)))
-                        }
-                    }
-                case known_scheme[8]:
-                    if let scope = vars["scope"], let publicKey = vars["public_key"], let botPeerId = linkedPeerId(vars["bot_id"], namespace: Namespaces.Peer.CloudUser), options.hasContext {
-
-                        let scope = escape(with: scope, addPercent: false)
-
-                        let isModern: Bool = scope.hasPrefix("{")
-
-                        let nonceString = (isModern ? vars["nonce"] : vars["payload"]) ?? ""
-
-                        let nonce = escape(with: nonceString, addPercent: false).data(using: .utf8) ?? Data()
-
-                        let callbackUrl = vars["callback_url"] != nil ? escape(with: vars["callback_url"]!, addPercent: false) : nil
-                        return .requestSecureId(link: urlString, value: inAppSecureIdRequest(peerId: botPeerId, scope: scope, callback: callbackUrl, publicKey: escape(with: publicKey, addPercent: false), nonce: nonce, isModern: isModern))
-                    }
-                case known_scheme[9]:
-                    if options.hasContext, let value = vars["lang"] {
-                        return .applyLocalization(link: urlString, value: value)
-                    }
-                case known_scheme[10]:
-                    if options.hasContext, let value = vars[keyURLSlug] {
-
-                        var blur: Bool = false
-                        var intensity: Int32? = 80
-                        var rotation:Int32? = vars["rotation"] != nil ? Int32(vars["rotation"]!) : nil
-
-                        if let r = rotation {
-                            let available:[Int32] = [0, 45, 90, 135, 180, 225, 270, 310]
-                            if !available.contains(r) {
-                                rotation = nil
-                            }
-                        }
-
-                        let colors = wallpaperLinkColors(vars[keyURLBgColor] ?? "")
-                        if let mode = vars["mode"] {
-                            blur = mode.contains("blur")
-                        }
-                        if let intensityString = vars["intensity"] {
-                            intensity = Int32(intensityString)
-                        }
-
-                        let settings: WallpaperSettings = WallpaperSettings(blur: blur, motion: false, colors: colors, intensity: intensity, rotation: rotation)
-
-                        return .wallpaper(link: urlString, preview: .slug(value, settings))
-                    }
-                    if options.hasContext, let value = vars["color"] {
-                        return .wallpaper(link: urlString, preview: .slug(value, WallpaperSettings()))
-                    } else if options.hasContext {
-
-                        var rotation:Int32? = vars["rotation"] != nil ? Int32(vars["rotation"]!) : nil
-
-                        if let r = rotation {
-                            let available:[Int32] = [0, 45, 90, 135, 180, 225, 270, 310]
-                            if !available.contains(r) {
-                                rotation = nil
-                            }
-                        }
-
-                        let colors = wallpaperLinkColors(vars[keyURLBgColor] ?? "")
-                        if !colors.isEmpty  {
-                            return .wallpaper(link: urlString, preview: .gradient(0, colors, WallpaperSettings(rotation: rotation)))
-                        }
-                    }
-                case known_scheme[11]:
-                    if let username = vars["channel"], options.hasOpenInfo {
-                        let post = vars[keyURLPostId]?.nsstring.intValue
-                        let threadId = vars[keyURLThreadId]?.nsstring.intValue
-                        let topicId = vars[keyURLTopicId]?.nsstring.intValue
-
-                        if let threadId = threadId, let post = post, options.hasContext {
-                            return .comments(link: urlString, username: "\(privateTelegramPeerPrefix)\(username)", threadId: threadId, commentId: post)
-                        } else if let topicId = topicId, options.hasContext {
-                            return .topic(link: urlString, username: "\(privateTelegramPeerPrefix)\(username)", threadId: topicId, commentId: post)
-                        } else if options.hasContext {
-                            let forceProfile = emptyVars.contains("profile")
-                            return .followResolvedName(link: urlString, username: "\(privateTelegramPeerPrefix)\(username)", postId: post, forceProfile: forceProfile, action:nil)
-                        }
-                    }
-                case known_scheme[12]:
-                    if options.hasContext, let value = vars[keyURLSlug] {
-                        return .theme(link: urlString, name: value)
-                    }
-                case known_scheme[13]:
-                    if options.hasContext {
-                        if let range = action.range(of: known_scheme[13] + "/") {
-                            let section = String(action[range.upperBound...])
-                            if let section = InAppSettingsSection(rawValue: section) {
-                                return .settings(link: urlString, section: section)
-                            }
-                        } else if action == known_scheme[13] {
-                            return .settings(link: urlString, section: .general)
-                        }
-                    }
-                case known_scheme[14]:
-                    if options.hasContext, let value = vars[keyURLSlug] {
-                        return .invoice(link: urlString, slug: value)
-                    }
-                case known_scheme[15]:
-                    if options.hasContext {
-                        return .premiumOffer(link: urlString, ref: vars[keyURLRef])
-                    }
-                case known_scheme[16]:
-                    if options.hasContext {
-                        return .restorePurchase(link: urlString)
-                    }
-                case known_scheme[17]:
-                    if let code = vars[keyURLCode] {
-                        return .loginCode(link: urlString, code: code)
-                    }
-                case known_scheme[18]:
-                    if let slug = vars[keyURLSlug], options.hasContext {
-                        return .folder(link: urlString, slug: slug)
-                    }
-                case known_scheme[19]:
-                    if let channelId = vars[keyURLChannel], options.hasContext {
-                        return .boost(link: urlString, username: "\(privateTelegramPeerPrefix)\(channelId)")
-                    } else if let username = vars[keyURLUsername], options.hasContext {
-                        return .boost(link: urlString, username: username)
-                    }
-                case known_scheme[20]:
-                    if let slug = vars[keyURLSlug], options.hasContext {
-                        return .gift(link: urlString, slug: slug)
-                    }
-                case known_scheme[21]:
-                    if options.hasContext {
-                        return .multigift(link: urlString)
-                    }
-                case known_scheme[22]:
-                    if options.hasContext, let amount = vars[keyURLBalance].flatMap ({ Int64($0) }), let purpose = vars[keyURLPurpose] {
-                        return .starsTopup(link: urlString, amount: amount, purpose: purpose)
-                    }
-                case known_scheme[23]:
-                    if options.hasContext, let slug = vars[keyURLSlug] {
-                        return .businessLink(link: urlString, slug: slug)
-                    }
-                case known_scheme[24]:
-                    if options.hasContext, let slug = vars[keyURLSlug] {
-                        return .nft(link: urlString, slug: slug)
-                    }
-                case known_scheme[25]:
-                    if options.hasContext, let slug = vars[keyURLSlug] {
-                        return .joinCall(link: urlString, slug: slug)
-                    }
-                case known_scheme[26]:
-                    if options.hasContext {
-                        return .starsInfo(link: urlString, isTon: false)
-                    }
-                case known_scheme[27]:
-                    if options.hasContext {
-                        return .starsInfo(link: urlString, isTon: true)
-                    }
-                case known_scheme[28]:
-                    if options.hasContext, let slug = vars[keyURLSlug] {
-                        return .auction(link: urlString, slug: slug)
-                    }
-                case known_scheme[29]:
-                    if options.hasContext, let token = vars["token"] {
-                        return .oauth(link: urlString, token: token)
-                    }
-                case known_scheme[30]:
-                    if options.hasContext, let manager = vars["manager"], !manager.isEmpty {
-                        let username = vars["username"] ?? ""
-                        let title = vars["name"]
-                        return .createBot(link: urlString, managerUsername: manager, botUsername: username, title: title)
-                    }
-                case known_scheme[31]:
-                    if options.hasContext, let slug = vars[keyURLSlug] {
-                        return .addStyle(link: urlString, slug: slug)
-                    }
-                case known_scheme[32]:
-                    if options.hasContext {
-                        return .starsInfo(link: urlString, isTon: true)
-                    }
-                case known_scheme[34]:
-                    if options.hasContext, isSendGramsSchemeAction(action) {
-                        return .sendGrams(link: urlString, data: isSendGramsStakingPath(action) ? .staking : parseSendGramsLink(vars))
-                    }
-                case known_scheme[35], known_scheme[36]:
-                    guard telegramSchemeCommand(action) == known else {
-                        continue
-                    }
-                    if options.hasOpenInfo, let link = parsePeerByIdLink(urlString, opensChat: known == known_scheme[36], vars: vars) {
-                        return link
-                    }
-                case "companion", "agent", "dictator":
-                    guard telegramSchemeCommand(action) == known else {
-                        continue
-                    }
-                    if options.hasContext {
-                        return .dictator(link: urlString)
-                    }
-                default:
-                    break
-                }
-
-                return .nothing
-
-            }
-        }
-        if options.hasContext {
-            var path = url.substring(from: telegram_scheme.length)
-            let qLocation = path.nsstring.range(of: "?").location
-            path = path.nsstring.substring(to: qLocation != NSNotFound ? qLocation : path.length)
-            return .unsupportedScheme(link: urlString, path: path)
-        }
-
-    }
-
-    return .external(link: urlString as String, confirm)
+    return .external(link: urlString, options.confirm)
 }

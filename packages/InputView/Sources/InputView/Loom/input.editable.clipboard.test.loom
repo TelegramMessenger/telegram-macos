@@ -1,0 +1,41 @@
+test "rich input offers import before its bounded plain fallback" {
+    handle("begin", args: [true, true, true])
+    expect(action == "importRich")
+    handle("importerReturned", args: ["importRich", false])
+    expect(action == "plain")
+    handle("begin", args: [false, true, true])
+    expect(action == "importRich")
+    handle("importerReturned", args: ["importRich", true])
+    expect(action == "handled")
+    handle("begin", args: [false, true, false])
+    expect(action == "plain")
+}
+
+test "read-selection checks image types before offering a non-rich item" {
+    handle("begin", args: [false, false, true])
+    expect(action == "checkImage")
+    handle("imageAvailable", args: [false])
+    expect(action == "native")
+    handle("imageAvailable", args: [true])
+    expect(action == "importImage")
+    handle("importerReturned", args: ["importImage", false])
+    expect(action == "rejected")
+    handle("importerReturned", args: ["importImage", true])
+    expect(action == "handled")
+}
+
+test "a declined non-rich paste command falls through to AppKit" {
+    handle("begin", args: [true, false, true])
+    expect(action == "importPaste")
+    handle("importerReturned", args: ["importPaste", false])
+    expect(action == "native")
+    handle("importerReturned", args: ["importPaste", true])
+    expect(action == "handled")
+}
+
+test "non-rich input goes directly to AppKit without an importer" {
+    handle("begin", args: [true, false, false])
+    expect(action == "native")
+    handle("begin", args: [false, false, false])
+    expect(action == "native")
+}

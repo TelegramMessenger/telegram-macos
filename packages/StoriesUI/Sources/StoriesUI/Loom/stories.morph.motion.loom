@@ -1,0 +1,21 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state holdRelease = 0
+state fade = 0
+
+on holdRelease(duration) {
+    fade = duration
+    holdRelease = holdRelease + 1
+}
+
+ZStack(alignment: .topLeading) {
+    if holdRelease > 0 {
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(opacity: [0, 1], duration: fade, curve: "easeOut", restart: holdRelease)
+            .id("hold.release")
+    }
+}
+.hitThrough()
+.accessibility("", role: "none")

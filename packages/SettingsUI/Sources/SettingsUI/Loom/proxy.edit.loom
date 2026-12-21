@@ -1,0 +1,255 @@
+meta analytics = "settings.proxy.server"
+meta done = "Navigation.Done"
+meta doneState = "bar"
+meta boxHeaderHeight = 48
+meta fitLayer = ["maxListHeight": 492, "fixedBottom": 54]
+meta measureOutsideScrollState = "measureButtons"
+meta navigationTitleState = "barTitle"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import proxy
+import ui
+import navigate
+import text
+import scroll
+import motion
+
+state measureButtons = proxySettingsLayout == 1
+state bar = ["title": "Navigation.Done", "enabled": true, "loading": false, "hidden": proxySettingsLayout == 1]
+state sharing = false
+state imported = false
+state reduceMotion = false from motion.reduced()
+
+state savedKind = nil
+state kind = "socks5"
+state barTitle = ""
+state host = ""
+state port = ""
+state socketHost = ""
+state socketPort = ""
+state webAddress = ""
+state username = nil
+state hasPassword = false
+state secretLength = 0
+state edits = 0
+state preview = ["qr": ""] from proxy.preview(kind, host, port, username, hasPassword, edits)
+
+func validPort(value) = value >= 1 && value <= 65535
+func proxyFields() = kind == "socks5" ? ["host", "port", "username", "password"] : (kind == "mtp" ? ["host", "port", "secret"] : ["host", "secret"])
+
+func typeTitle(kind) = ["socks5": "ProxySettings.Socks5", "mtp": "ProxySettings.MTP", "web": "ProxySettings.WEB"][kind] ?? ""
+on appear() {
+    bar["hidden"] = measureButtons
+    if measureButtons && barTitle == "" && savedKind == nil {
+        imported = host != ""
+        if !imported && port == "" && kind == "socks5" { kind = "mtp" }
+    }
+    barTitle = measureButtons ? "ProxySettings.EditTitle" : typeTitle(kind)
+}
+on key(name) {
+    if name == "tab" { ui.focus("host") } else { ui.pass() }
+}
+
+on fieldKey(name, id, send) {
+    if name == "tab" {
+        let fields = proxyFields()
+        let current = findIndex(fields, field => field == id)
+        ui.focus(fields[(current + 1) % count(fields)])
+    } else if measureButtons && name == "delete" && id == "port" && port == "" {
+        ui.focus("host")
+    } else {
+        ui.pass()
+    }
+}
+
+on submit(id) {
+    if measureButtons {
+        if id == "host" && trim(host) != "" { ui.focus(kind == "web" ? "secret" : "port") }
+        else if id == "port" && port != "" { ui.focus(kind == "mtp" ? "secret" : "username") }
+        else if id == "username" { ui.focus("password") }
+        else { emit("done") }
+    }
+}
+
+on input(id, value) {
+    sharing = false
+    if measureButtons && id == "host" && kind != "web" && contains(value, ":") {
+        let parts = split(trim(value), ":")
+        let octets = split(parts[0], ".")
+        if count(parts) == 2 && count(octets) == 4 && all(octets, n => n != "" && text.digits(n) == n) && text.digits(parts[1]) == parts[1] {
+            host = parts[0]
+            port = parts[1]
+            ui.focus("port")
+        }
+    }
+    if id == "port" { port = text.digits(value) }
+    if id == "secret" || id == "password" { secretLength = value; edits += 1 }
+    if kind == "socks5" {
+        if username == nil { username = "" }
+        hasPassword = true
+    }
+}
+on done() { proxy.check("checked", kind, host, port, username, hasPassword) }
+on checked(r) { validateProxy(r, false) }
+on shareChecked(r) { validateProxy(r, true) }
+func validateProxy(r, share) {
+    let invalidHost = r.host == "" || (r.kind == "web" && !r.addressParsed)
+    let invalidPort = !validPort(r.port)
+    let invalidSecret = (r.kind == "mtp" && r.secretEmpty) || (r.kind == "web" && !r.secretParsed)
+    let invalidUsername = measureButtons && kind == "socks5" && (secretLength > 0 || r.passwordEmpty == false) && trim(username ?? "") == ""
+    if invalidHost || invalidPort || invalidSecret || invalidUsername {
+        if invalidUsername { ui.shake("username") }
+        if invalidHost { ui.shake("host") }
+        if invalidPort { ui.shake("port") }
+        if invalidSecret { ui.shake("secret") }
+    } else {
+        if r.kind == "mtp" && !r.convertedSecretValid {
+            ui.alert(l10n("ProxySettings.IncorrectSecret"))
+        } else if r.kind == "web" && !r.convertedAddressValid {
+            ui.alert(l10n("ProxySettings.Web.InvalidHost"))
+        } else if r.kind == "web" && !r.convertedSecretValid {
+            ui.alert(l10n("ProxySettings.Web.InvalidSecret"))
+        } else {
+            if share {
+                sharing = true
+                scroll.to("proxyForm", "bottom", !reduceMotion)
+            } else if kind == "web" && r.changed {
+                ui.confirm("saveWeb", l10n("ProxySettings.Web.Warning.Title"), l10n("ProxySettings.Web.Warning.Text"), l10n("ProxySettings.Web.Warning.Enable"))
+            } else {
+                proxy.save(kind, host, port, username, hasPassword)
+            }
+        }
+    }
+}
+on saveWeb() { proxy.save(kind, host, port, username, hasPassword) }
+on saved() { navigate.back() }
+
+on select(id) {
+    if id == "copy" {
+        proxy.copyLink(kind, host, port, username, hasPassword)
+        ui.toast(l10n("Share.Link.Copied"))
+    } else if kind != id {
+        sharing = false
+        if measureButtons {
+            if id == "web" {
+                socketHost = host
+                socketPort = port
+                host = webAddress
+            } else if kind == "web" {
+                webAddress = host
+                host = socketHost
+                port = socketPort
+            }
+        }
+        kind = id
+        if id == "web" { port = "443" }
+        proxy.clearSecrets()
+        username = nil
+        hasPassword = false
+        secretLength = 0
+        edits += 1
+    }
+}
+
+func showsLink() = preview.qr != "" && (kind == "web" || validPort(parseInt(port)))
+
+component ProxyLinkCode() {
+    VStack(spacing: 0, alignment: .center) {
+        Label(text: l10n("ProxySettings.QR.Text"), role: .secondary).textAlign(.center).frame(width: 256)
+        Picture(name: preview.qr).frame(width: 256, height: 266).padding(top: 10).accessibility(l10n("VoiceOver.Common.QRCode"), role: "image")
+    }.padding(top: 10, bottom: 20).fillWidth()
+}
+
+component SocketInput(id, value, placeholder, limit) {
+    DesktopFormField(focused: focusedField == id, placeholder: placeholder, filled: value != nil && value != "") {
+        slot input(fill, hint) {
+            PlainTextInput(text: value, placeholder: hint, fill: fill).limit(limit).id(id).fillWidth()
+                .onChange { emit("input", id, newValue) }.onTap { emit("submit", id) }
+        }
+    }
+}
+
+if measureButtons {
+    ChromeFill {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 0, alignment: .leading) {
+                    for option in ["mtp", "socks5", "web"] key option {
+                        FlatSettingsRow(id: option, height: 34) {
+                            DesktopRadio(selected: kind == option)
+                            Spacer().frame(width: 10)
+                            Label(text: l10n(typeTitle(option)), role: .list)
+                            Spacer()
+                        }.onTap { emit("select", option) }
+                    }
+                    if kind != "socks5" {
+                        Label(text: kind == "mtp" ? l10n("ProxySettings.SponsorWarning") : l10n("ProxySettings.Web.SponsorWarning"), role: .secondary)
+                            .padding(leading: 22, top: 7, trailing: 22).fillWidth()
+                    }
+                    Label(text: kind == "web" ? l10n("ProxySettings.Web.Server") : l10n("ProxySettings.SocketAddress"), role: .leadBold)
+                        .padding(leading: 22, top: 16, trailing: 22)
+                    HStack(spacing: 16) {
+                        SocketInput(id: "host", value: $host, placeholder: kind == "web" ? l10n("ProxySettings.Web.Placeholder") : l10n("ProxySettings.Server"), limit: 400).grow()
+                        if kind != "web" {
+                            VStack(spacing: 0) {
+                                SocketInput(id: "port", value: $port, placeholder: l10n("ProxySettings.Port"), limit: 10)
+                            }.frame(width: 55)
+                        }
+                    }.padding(h: 22).fillWidth()
+                    Label(text: kind == "socks5" ? l10n("ProxySettings.OptionalCredentials") : l10n("ProxySettings.RequiredCredentials"), role: .leadBold)
+                        .padding(leading: 22, top: 16, trailing: 22)
+                    if kind == "socks5" {
+                        VStack(spacing: 0) {
+                            SocketInput(id: "username", value: $username, placeholder: l10n("ProxySettings.Username"), limit: 255)
+                        }.padding(h: 22).fillWidth()
+                    }
+                    let secretId = kind == "socks5" ? "password" : "secret"
+                    VStack(spacing: 0) {
+                        DesktopFormField(focused: focusedField == secretId, placeholder: l10n(kind == "socks5" ? "ProxySettings.Password" : "ProxySettings.Secret"), filled: secretLength > 0) {
+                            slot input(fill, hint) {
+                                FieldInput(placeholder: hint, fill: fill).secure(kind != "mtp").secretField("proxy." + secretId).limit(255).id(secretId).fillWidth()
+                                    .onChange { emit("input", secretId, newValue.length) }.onTap { emit("submit", secretId) }
+                            }
+                        }
+                    }.padding(leading: 22, top: 12, trailing: 22, bottom: 11).fillWidth()
+                    if sharing && showsLink() {
+                        ProxyLinkCode()
+                        Row(id: "copy") { RowTitle(text: l10n("Modal.CopyLink"), color: "accent"); Spacer() }.onTap { emit("select", "copy") }
+                    }
+                }.fillWidth()
+            }.fillHeight().id("proxyForm")
+            HStack(spacing: 6) {
+                if savedKind != nil || imported {
+                    ActionButton(variant: .dialog, title: l10n("Modal.Share")).onTap { proxy.check("shareChecked", kind, host, port, username, hasPassword) }.id("share")
+                }
+                Spacer()
+                ActionButton(variant: .dialog, title: l10n("Navigation.Cancel")).onTap { navigate.back() }.id("cancel")
+                ActionButton(variant: .dialog, title: l10n("ProxySettings.Save")).onTap { emit("done") }.id("save")
+            }.padding(leading: 6, trailing: 10).frame(height: 54).fillWidth()
+        }.fillHeight().fillWidth()
+    }
+} else {
+    SettingsPage(sections: [
+        ["hidden": savedKind != nil, "header": upper(l10n("ProxySettings.Type")), "rows": [
+            ["kind": "check", "id": "mtp", "title": l10n("ProxySettings.MTP"), "on": kind == "mtp", "event": "select"],
+            ["kind": "check", "id": "socks5", "title": l10n("ProxySettings.Socks5"), "on": kind == "socks5", "event": "select"],
+            ["kind": "check", "id": "web", "title": l10n("ProxySettings.WEB"), "on": kind == "web", "event": "select"]
+        ]],
+        ["header": upper(l10n("ProxySettings.ConnectionHeader")), "footer": kind == "mtp" ? l10n("ProxySettings.Mtp.Sponsor") : kind == "web" ? l10n("ProxySettings.Web.FixedPort") : nil, "rows": [
+            ["kind": "input", "id": "host", "value": $host, "placeholder": l10n("ProxySettings.Server"), "limit": 400],
+            ["kind": "input", "id": "port", "value": $port, "placeholder": l10n("ProxySettings.Port"), "limit": 10, "hidden": kind == "web"],
+            ["kind": "secret", "id": "secret", "title": "proxy.secret", "placeholder": l10n("ProxySettings.Secret"), "hidden": kind == "socks5"]
+        ]],
+        ["hidden": kind != "socks5", "header": l10n("ProxySettings.CredentialsHeader"), "rows": [
+            ["kind": "input", "id": "username", "value": $username, "placeholder": l10n("ProxySettings.Username"), "limit": 255],
+            ["kind": "secret", "id": "password", "title": "proxy.password", "placeholder": l10n("ProxySettings.Password")]
+        ]],
+        ["hidden": !showsLink(), "rows": [["kind": "action", "id": "copy", "title": l10n("ProxySettings.CopyLink"), "event": "select"]]],
+        ["id": "qr", "hidden": !showsLink()]
+    ]) {
+        slot row(r) { SecretInputRow(secret: r.title, id: r.id, length: secretLength, placeholder: r.placeholder, limit: 255, secure: r.id == "password" || kind == "web") }
+        slot section(s) { ProxyLinkCode() }
+    }
+}

@@ -1,11 +1,32 @@
-import FetchManager
+import TelegramMedia
+import TelegramMediaImages
+import TelegramContext
+import TelegramUtils
+import ChatHistoryModel
+import ChatModeTypes
+import InputDataUI
+import LoomAppKit
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 extension TelegramEngine {
+    func recentDownloadSnapshot() -> Signal<[RenderedRecentDownloadItem], NoError> {
+        recentDownloadItems(postbox: account.postbox)
+    }
+
+    func downloadMessages(_ ids: Set<MessageId>) -> Signal<[MessageId: Message], NoError> {
+        guard !ids.isEmpty else { return .single([:]) }
+        let key: PostboxViewKey = .messages(ids)
+        return account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? MessagesView)?.messages ?? [:] }
+    }
+
+    func downloadResourceStatus(_ resource: MediaResource) -> Signal<MediaResourceStatus, NoError> {
+        account.postbox.mediaBox.resourceStatus(resource)
+    }
+
     func recentDownloadMessages() -> Signal<[Message], NoError> {
-        recentDownloadItems(postbox: account.postbox) |> map { items in
+        recentDownloadSnapshot() |> map { items in
             items.compactMap { item in
                 item.message.selectDownloadMedia(resourceId: MediaResourceId(item.resourceId))
             }
@@ -54,5 +75,102 @@ private extension Message {
             return withUpdatedMedia([alternative])
         }
         return withUpdatedMedia([selected])
+    }
+}
+
+public final class DownloadResources: MessagePermissionSource {
+    public let permissionContext: any AccountContextProtocol
+    public var permissionMode: ChatMode { .history }
+    public var permissionCachedData: CachedPeerData? { nil }
+    public let query: Signal<String, NoError>
+    private let images: LoomMediaImages
+    private var messages: [String: Message] = [:]
+    private var fetches: [String: Disposable] = [:]
+    private var interaction: InteractionContentViewProtocol?
+
+    init(_ context: any AccountContextProtocol, _ query: Signal<String, NoError>, _ images: LoomMediaImages) {
+        permissionContext = context
+        self.query = query
+        self.images = images
+    }
+
+    deinit {
+        fetches.values.forEach { $0.dispose() }
+    }
+
+    public var entries: Signal<([Message], [Message]), NoError> {
+        let engine = permissionContext.engine
+        guard let manager = accountFetchManager(for: permissionContext) as? FetchManagerImpl else { return .single(([], [])) }
+        return combineLatest(manager.entriesSummary |> mapToSignal(engine.activeDownloadMessages), engine.recentDownloadMessages())
+    }
+
+    public func bind(_ messages: [String: Message]) {
+        self.messages = messages
+        var thumbs: [String: LoomMediaImages.Item] = [:]
+        for message in messages.values {
+            if let item = LoomMediaImages.Item.messageThumbnail(account: permissionContext.account, message: message, fileName: message.file?.fileName) {
+                thumbs[LoomMediaImages.key(message.id)] = item
+            }
+        }
+        images.update(thumbs)
+        _ = permissionContext.engine.markRecentDownloadsSeen().start()
+    }
+
+    public func attributes(_ message: Message, _ file: TelegramMediaFile) -> (String, String, Bool, Bool, Bool) {
+        let key = LoomMediaImages.key(message.id)
+        let protected = message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: nil) == true
+        return (key, LoomMediaImages.name(key), protected, canForwardMessage(message, chatInteraction: self), lockdownFileRule(file) == .allow)
+    }
+
+    public func status(_ message: Message, _ file: TelegramMediaFile) -> Signal<MediaResourceStatus, NoError> {
+        chatMessageFileStatus(context: permissionContext, message: message, file: file)
+    }
+
+    public func perform(_ command: String, id: String) {
+        let context = permissionContext
+        if command == "clear" {
+            _ = context.engine.clearRecentDownloads().start()
+            return
+        }
+        guard let message = messages[id], let file = message.file else { return }
+        switch command {
+        case "delete":
+            _ = context.engine.removeDownloadedFile(messageId: message.id).start()
+        case "pause", "resume":
+            guard command == "pause" || lockdownFileRule(file) == .allow else { return }
+            toggleInteractiveFetchPaused(context: context, file: file, isPaused: command == "pause")
+        case "start":
+            fetches[id]?.dispose()
+            fetches[id] = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: .init(message), file: file, userInitiated: true).start()
+        default: break
+        }
+    }
+
+    func present(_ command: String, id: String, screen: LoomScreenController) {
+        let context = permissionContext
+        guard let message = messages[id], let file = message.file else { return }
+        switch command {
+        case "finder": showInFinder(file, account: context.account)
+        case "save": saveAs(file, context: context, message: message)
+        case "forward":
+            LoomScreens.present("share.modal", context: context, native: ["forward": [message]])
+        case "goto":
+            let navigation = context.bindings.rootNavigation()
+            let target = ChatFocusTarget(messageId: message.id, string: nil)
+            if AppActions.perform(.chatFocusMessage, context, (message.id.peerId, target, false, true)) != true {
+                AppActions.perform(.chatNavigateToChatWithFocus, context, (.peer(message.id.peerId), target, nil))
+            }
+        case "open":
+            interaction = screen.interactionContent { [weak self] stableId in
+                guard let key = stableId.base as? ChatHistoryEntryId, case let .message(entry) = key else { return nil }
+                return self?.messages.first { $0.value.id == entry.id }.map { "thumb_" + $0.key }
+            }
+            if file.isGraphicFile, lockdownFileRule(file) == .allow {
+                ChatListUIHooks.shared.showRecentDownloadedGallery(context, message, interaction)
+            } else {
+                ChatListUIHooks.shared.showQuickLookPreview(context, file, message.chatStableId, interaction)
+            }
+        default: break
+        }
     }
 }

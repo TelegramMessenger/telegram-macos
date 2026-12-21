@@ -1,4 +1,3 @@
-import Cocoa
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -13,6 +12,7 @@ import ThemeSettings
 struct ChatControllerState : Equatable {
     var transribe: [MessageId: TranscribeAudioState] = [:]
     var useLocalVoiceTranscription = false
+    var prefersLocalVoiceTranscription = false
     var localVoiceTranscriptions: [MessageId: LocalVoiceTranscriptionState] = [:]
     var topicCreatorId: PeerId?
     var threadLoading: MessageId?
@@ -21,7 +21,6 @@ struct ChatControllerState : Equatable {
     var translate: ChatLiveTranslateContext.State?
     var storyState: PeerExpiringStoryListContext.State?
     var presentation:TelegramPresentationTheme = theme
-    var presentation_genuie:TelegramPresentationTheme = theme
     var bespoke_wallpaper: ThemeWallpaper?
     var presentation_emoticon: ChatTheme? = nil
     var factCheck: Set<MessageId> = Set()
@@ -43,12 +42,14 @@ struct ChatControllerState : Equatable {
     var lockdownGeneration: Int = 0
 
     var presentationResolved: Bool = false
-}
 
-struct ChatControllerHeaderState : Equatable {
-    var storyState: PeerExpiringStoryListContext.State?
-    var answersAndOnline: ChatTitleCounters = .init()
-    var monoforumState: MonoforumUIState?
+    mutating func setLocalVoiceTranscription(preferred: Bool, enabled: Bool) {
+        guard prefersLocalVoiceTranscription != preferred || useLocalVoiceTranscription != enabled else { return }
+        prefersLocalVoiceTranscription = preferred
+        useLocalVoiceTranscription = enabled
+        transribe.removeAll()
+        localVoiceTranscriptions.removeAll()
+    }
 }
 
 struct ChatHistoryOverlay : Equatable {

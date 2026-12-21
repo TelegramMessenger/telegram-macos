@@ -1,0 +1,9 @@
+meta artwork = "ThemeTextBadge"
+
+state label = ""
+state kind = "new"
+state fontSize = 11
+state rim = false
+state monochrome = false
+
+ThemeTextBadge(label: label, kind: kind, fontSize: fontSize, rim: rim, monochrome: monochrome)

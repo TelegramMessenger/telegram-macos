@@ -1,14 +1,27 @@
 import ui
-import saveNotice
+import markdown from "telegram:markdown"
 
 meta background = "clear"
 meta acceptsFocus = false
 
 state animation = "success_saved"
-state caption = [] from saveNotice.caption()
+state kind = ""
 state dismissed = false
 
-func captionSpan(run) = run.linkOffset == nil ? ["text": run.text] : ["text": run.text, "link": str(run.linkOffset), "color": "#2481cc"]
+func noticeText(kind) = kind == "image" ? l10n("GalleryView.FastSave.Image1")
+    : kind == "video" ? l10n("GalleryView.FastSave.Video1")
+    : kind == "gif" ? l10n("GalleryView.FastSave.Gif1")
+    : kind == "webPhoto" ? l10n("Webapp.Document.Download.Image")
+    : kind == "webVideo" ? l10n("Webapp.Document.Download.Video")
+    : kind == "file" ? l10n("SavedAs.ModalOk") : ""
+
+func captionSpans(value) = reduce(markdown.spans(value, ["bold": [:], "link": ["color": "#2481cc"]]),
+    ["offset": 0, "runs": []], (result, span) => ["offset": result.offset + utf16(span.text),
+        "runs": result.runs + [span.link == nil ? span : [...span, "link": str(result.offset)]]]).runs
+
+on link(url) {
+    if first(captionSpans(noticeText(kind)), span => span.link == url && url != nil) != nil { ui.publish(url) }
+}
 
 on dismiss() {
     if !dismissed {
@@ -17,11 +30,12 @@ on dismiss() {
     }
 }
 
-ZStack(alignment: .top) {
-    Media("lottie:" + animation).frame(width: 200, height: 150).id("animation")
-    if count(caption) > 0 {
-        Text(spans: map(caption, run => captionSpan(run))).font(size: 15, weight: .semibold).color(.white).textAlign(.center)
-            .frame(maxWidth: 160).margin(top: 135).id("caption").onLink { saveNotice.reveal(url) }
-    }
-}.frame(width: 200, height: 200).background("#000000", opacity: 0.6)
-    .cornerRadius(10, curve: "continuous").pixelCenter("round").id("notice")
+MediaPlate(kind: "strong", radius: 10, continuous: true) {
+    ZStack(alignment: .top) {
+        Media("lottie:" + animation).frame(width: 200, height: 150).id("animation")
+        if kind != "" {
+            RichLabel(spans: captionSpans(noticeText(kind)), role: "leadBold", tone: "onColor", links: true).textAlign(.center)
+                .frame(maxWidth: 160).margin(top: 135).id("caption")
+        }
+    }.frame(width: 200, height: 200).pixelCenter("round")
+}.id("notice")

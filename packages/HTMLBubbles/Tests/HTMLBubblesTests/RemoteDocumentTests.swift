@@ -41,7 +41,7 @@ final class RemoteDocumentTests: NovaTestCase {
         }
     }
 
-    private func show(_ state: HTMLBubbleState, height: CGFloat) throws -> (window: NSWindow, space: Space, bubble: HTMLBubbleView) {
+    private func show(_ state: HTMLBubbleState, height: CGFloat) throws -> (window: NSWindow, space: Space, bubble: HTMLInteractiveBubble) {
         let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 440, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.alphaValue = 0.01
@@ -54,9 +54,10 @@ final class RemoteDocumentTests: NovaTestCase {
         WidgetFeed.shared.attach(space)
         WidgetFeed.shared.update()
         pump(10, until: { state.twidgetHost?.diagnostics.loaded == true && state.twidgetHost?.diagnostics.rendered == true })
-        let bubble = HTMLBubbleView(frame: NSRect(x: 14, y: 10, width: 412, height: height))
-        window.contentView?.addSubview(bubble)
-        bubble.update(state: state, appearance: appearance, maxWidth: 412, rendering: nil)
+        let bubble = try XCTUnwrap(HTMLInteractiveBubble())
+        bubble.view.frame = NSRect(x: 14, y: 10, width: 412, height: height)
+        window.contentView?.addSubview(bubble.view)
+        bubble.update(state: state, appearance: appearance, maxWidth: 412)
         WidgetFeed.shared.update()
         return (window, space, bubble)
     }
@@ -76,9 +77,9 @@ final class RemoteDocumentTests: NovaTestCase {
         let remote = try XCTUnwrap(state.twidgetHost?.rendererObject as? RemoteWidgetRenderer, "a bot document was drawn in the app: \(String(describing: state.twidgetHost?.rendererObject))")
         pump(10, until: { remote.framesShown > 0 })
         XCTAssertGreaterThan(remote.framesShown, 0, "no frame came back for the document: \(remote.deathReason ?? "alive")")
-        let location = shown.bubble.convert(NSPoint(x: 40, y: 40), to: nil)
+        let location = shown.bubble.view.convert(NSPoint(x: 40, y: 40), to: nil)
         let moved = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: shown.window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-        shown.bubble.mouseMoved(with: moved)
+        shown.bubble.view.mouseMoved(with: moved)
         pump(0.3)
     }
 

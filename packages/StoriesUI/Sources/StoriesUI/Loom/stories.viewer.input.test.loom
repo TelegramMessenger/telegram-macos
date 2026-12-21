@@ -1,0 +1,653 @@
+test "unavailable mode shows the passive label" {
+    handle("update", args: ["unavailable", ""])
+    expect(element("unavailable").visible)
+    expect(!element("notice").exists)
+}
+
+test "premium mode shows the notice with the peer title after readiness" {
+    handle("update", args: ["premium", nil])
+    expect(!element("notice").exists)
+    handle("update", args: ["premium", "Alice"])
+    expect(element("notice").visible)
+    expect(contains(element("notice").text, "Alice"))
+    expect(!element("unavailable").exists)
+}
+
+test "premium notice keeps markdown in the peer title literal" {
+    expect(literalMarkdown("**A**") == "*\u{2060}*\u{2060}A*\u{2060}*\u{2060}")
+    expect(literalMarkdown("[x](premium)") == "[x]\u{2060}(premium)")
+    expect(literalMarkdown("Alice") == "Alice")
+}
+
+test "Reply action and text frames for one line" {
+    handle("update", args: ["reply", [
+        "w": 326,
+        "h": 480,
+        "barH": 50,
+        "fieldHeight": 50,
+        "action": ["w": 46, "key": "test"],
+        "bg": "#00000099",
+        "attach": [:],
+        "like": [:],
+    ]])
+    expect(state("bar").reply.top == 430)
+    expect(element("reply.bg").frame.width == 326 && element("reply.bg").frame.height == 50)
+    expect(state("bar").reply.attach.x == 0 && state("bar").reply.attach.y == 430)
+    expect(element("reply.attach").frame.width == 50 && element("reply.attach").frame.height == 50)
+    expect(state("bar").reply.attach.w == 50 && state("bar").reply.attach.h == 50)
+    expect(state("bar").reply.like.x == 230 && state("bar").reply.like.y == 430)
+    expect(element("reply.like").frame.width == 50 && element("reply.like").frame.height == 50)
+    expect(state("bar").reply.like.w == 50 && state("bar").reply.like.h == 50)
+    expect(state("bar").reply.field.x == 50 && state("bar").reply.field.y == 430)
+    expect(element("reply.field").frame.width == 176 && element("reply.field").frame.height == 50)
+    expect(state("bar").reply.action.x == 280 && state("bar").reply.action.y == 430)
+    expect(element("reply.action").frame.width == 46 && element("reply.action").frame.height == 50)
+    expect(state("bar").reply.action.w == 46 && state("bar").reply.action.h == 50)
+}
+
+test "Reply text grows while the action row stays fixed" {
+    handle("update", args: ["reply", [
+        "w": 326,
+        "h": 480,
+        "barH": 102,
+        "fieldHeight": 102,
+        "action": ["w": 46, "key": "test"],
+        "bg": "#00000099",
+        "attach": [:],
+        "like": [:],
+    ]])
+    expect(state("bar").reply.top == 378)
+    expect(element("reply.bg").frame.width == 326 && element("reply.bg").frame.height == 102)
+    expect(state("bar").reply.attach.x == 0 && state("bar").reply.attach.y == 430)
+    expect(element("reply.attach").frame.width == 50 && element("reply.attach").frame.height == 50)
+    expect(state("bar").reply.attach.w == 50 && state("bar").reply.attach.h == 50)
+    expect(state("bar").reply.like.x == 230 && state("bar").reply.like.y == 430)
+    expect(element("reply.like").frame.width == 50 && element("reply.like").frame.height == 50)
+    expect(state("bar").reply.like.w == 50 && state("bar").reply.like.h == 50)
+    expect(state("bar").reply.field.x == 50 && state("bar").reply.field.y == 378)
+    expect(element("reply.field").frame.width == 176 && element("reply.field").frame.height == 102)
+    expect(state("bar").reply.action.x == 280 && state("bar").reply.action.y == 430)
+    expect(element("reply.action").frame.width == 46 && element("reply.action").frame.height == 50)
+    expect(state("bar").reply.action.w == 46 && state("bar").reply.action.h == 50)
+}
+
+test "Reply reserves space for suggestions and a wide action" {
+    handle("update", args: ["reply", [
+        "w": 248,
+        "h": 480,
+        "barH": 110,
+        "fieldHeight": 66,
+        "action": ["w": 74, "key": "test"],
+        "bg": "#00000099",
+        "attach": [:],
+        "like": [:],
+    ]])
+    expect(state("bar").reply.top == 370)
+    expect(element("reply.bg").frame.width == 248 && element("reply.bg").frame.height == 110)
+    expect(state("bar").reply.attach.x == 0 && state("bar").reply.attach.y == 430)
+    expect(element("reply.attach").frame.width == 50 && element("reply.attach").frame.height == 50)
+    expect(state("bar").reply.attach.w == 50 && state("bar").reply.attach.h == 50)
+    expect(state("bar").reply.like.x == 124 && state("bar").reply.like.y == 430)
+    expect(element("reply.like").frame.width == 50 && element("reply.like").frame.height == 50)
+    expect(state("bar").reply.like.w == 50 && state("bar").reply.like.h == 50)
+    expect(state("bar").reply.field.x == 50 && state("bar").reply.field.y == 414)
+    expect(element("reply.field").frame.width == 98 && element("reply.field").frame.height == 66)
+    expect(state("bar").reply.action.x == 174 && state("bar").reply.action.y == 430)
+    expect(element("reply.action").frame.width == 74 && element("reply.action").frame.height == 50)
+    expect(state("bar").reply.action.w == 74 && state("bar").reply.action.h == 50)
+}
+
+test "Reply field placement in a narrow bar" {
+    handle("update", args: ["reply", [
+        "w": 152,
+        "h": 480,
+        "barH": 50,
+        "fieldHeight": 45,
+        "action": ["w": 40, "key": "test"],
+        "bg": "#00000099",
+        "attach": [:],
+        "like": [:],
+    ]])
+    expect(state("bar").reply.top == 430)
+    expect(element("reply.bg").frame.width == 152 && element("reply.bg").frame.height == 50)
+    expect(state("bar").reply.attach.x == 0 && state("bar").reply.attach.y == 430)
+    expect(element("reply.attach").frame.width == 50 && element("reply.attach").frame.height == 50)
+    expect(state("bar").reply.attach.w == 50 && state("bar").reply.attach.h == 50)
+    expect(state("bar").reply.like.x == 62 && state("bar").reply.like.y == 430)
+    expect(element("reply.like").frame.width == 50 && element("reply.like").frame.height == 50)
+    expect(state("bar").reply.like.w == 50 && state("bar").reply.like.h == 50)
+    expect(state("bar").reply.field.x == 50 && state("bar").reply.field.y == 435)
+    expect(element("reply.field").frame.width == 2 && element("reply.field").frame.height == 45)
+    expect(state("bar").reply.action.x == 112 && state("bar").reply.action.y == 430)
+    expect(element("reply.action").frame.width == 40 && element("reply.action").frame.height == 50)
+    expect(state("bar").reply.action.w == 40 && state("bar").reply.action.h == 50)
+}
+
+test "Live toggler and extra action without a send-as control" {
+    handle("update", args: ["live", [
+        "w": 326,
+        "h": 480,
+        "barH": 40,
+        "fieldHeight": 40,
+        "action": ["w": 46, "key": "test"],
+        "bg": "#00000099",
+        "fieldWidth": 174,
+        "toggle": ["on": true, "bg": "#00000099", "label": "Hide", "value": "", "icon": ["name": "", "w": 24, "h": 24]],
+        "sendAs": ["on": false, "w": 0, "h": 0],
+        "like": ["on": true, "w": 46, "key": "test"],
+    ]])
+    expect(state("bar").live.container.x == 50 && state("bar").live.container.y == 440)
+    expect(element("live.container").frame.width == 220 && element("live.container").frame.height == 40)
+    expect(state("bar").live.toggle.x == 0 && state("bar").live.toggle.y == 440)
+    expect(element("live.toggle").frame.width == 40 && element("live.toggle").frame.height == 40)
+    expect(!element("live.sendAs").exists)
+    expect(state("bar").live.like.x == 224 && state("bar").live.like.y == 440)
+    expect(element("live.like").frame.width == 46 && element("live.like").frame.height == 40)
+    expect(state("bar").live.like.w == 46 && state("bar").live.like.h == 40)
+    expect(state("bar").live.field.x == 60 && state("bar").live.field.y == 440)
+    expect(element("live.field").frame.width == 174 && element("live.field").frame.height == 40)
+    expect(state("bar").live.action.x == 280 && state("bar").live.action.y == 440)
+    expect(element("live.action").frame.width == 46 && element("live.action").frame.height == 40)
+    expect(state("bar").live.action.w == 46 && state("bar").live.action.h == 40)
+}
+
+test "Live star reactions draw a circle with a count pill" {
+    handle("update", args: ["live", [
+        "w": 326,
+        "h": 480,
+        "barH": 40,
+        "fieldHeight": 40,
+        "action": ["w": 50, "key": "starReactions.1234.true", "badge": "starReactions", "amount": 1234, "pending": true, "idleBg": "#3d444bcc"],
+        "bg": "#00000099",
+        "fieldWidth": 200,
+        "toggle": ["on": true, "bg": "#00000099", "label": "Hide", "value": "", "unread": true, "dot": "#3e88f7", "icon": ["name": "", "w": 20, "h": 20]],
+        "sendAs": ["on": false, "w": 0, "h": 0],
+        "like": ["on": true, "w": 64, "key": "starPrice.50", "badge": "starPrice", "amount": 50],
+    ]])
+    expect(element("live.action").frame.width == 50)
+    expect(element("live.like").frame.width == 64)
+    expect(element("live.toggle").frame.width == 40)
+}
+
+test "Live multiline text with both optional actions hidden" {
+    handle("update", args: ["live", [
+        "w": 329,
+        "h": 480,
+        "barH": 80,
+        "fieldHeight": 72,
+        "action": ["w": 46, "key": "test"],
+        "bg": "#00000099",
+        "fieldWidth": 273,
+        "toggle": ["on": false, "bg": "#00000099", "label": "Hide", "value": "", "icon": ["name": "", "w": 24, "h": 24]],
+        "sendAs": ["on": false, "w": 0, "h": 0],
+        "like": ["on": false, "w": 0, "key": "test"],
+    ]])
+    expect(state("bar").live.container.x == 0 && state("bar").live.container.y == 408)
+    expect(element("live.container").frame.width == 273 && element("live.container").frame.height == 72)
+    expect(!element("live.toggle").exists)
+    expect(!element("live.sendAs").exists)
+    expect(!element("live.like").exists)
+    expect(state("bar").live.field.x == 10 && state("bar").live.field.y == 408)
+    expect(element("live.field").frame.width == 273 && element("live.field").frame.height == 72)
+    expect(state("bar").live.action.x == 283 && state("bar").live.action.y == 440)
+    expect(element("live.action").frame.width == 46 && element("live.action").frame.height == 40)
+    expect(state("bar").live.action.w == 46 && state("bar").live.action.h == 40)
+}
+
+test "Live send-as and price controls with multiline input" {
+    handle("update", args: ["live", [
+        "w": 412,
+        "h": 480,
+        "barH": 82,
+        "fieldHeight": 82,
+        "action": ["w": 84, "key": "test"],
+        "bg": "#00000099",
+        "fieldWidth": 184,
+        "toggle": ["on": true, "bg": "#00000099", "label": "Hide", "value": "", "icon": ["name": "", "w": 24, "h": 24]],
+        "sendAs": ["on": true, "w": 38, "h": 36],
+        "like": ["on": true, "w": 46, "key": "test"],
+    ]])
+    expect(state("bar").live.container.x == 50 && state("bar").live.container.y == 398)
+    expect(element("live.container").frame.width == 268 && element("live.container").frame.height == 82)
+    expect(state("bar").live.toggle.x == 0 && state("bar").live.toggle.y == 440)
+    expect(element("live.toggle").frame.width == 40 && element("live.toggle").frame.height == 40)
+    expect(state("bar").live.sendAs.x == 50 && state("bar").live.sendAs.y == 444)
+    expect(element("live.sendAs").frame.width == 38 && element("live.sendAs").frame.height == 36)
+    expect(state("bar").live.like.x == 272 && state("bar").live.like.y == 440)
+    expect(element("live.like").frame.width == 46 && element("live.like").frame.height == 40)
+    expect(state("bar").live.like.w == 46 && state("bar").live.like.h == 40)
+    expect(state("bar").live.field.x == 88 && state("bar").live.field.y == 398)
+    expect(element("live.field").frame.width == 184 && element("live.field").frame.height == 82)
+    expect(state("bar").live.action.x == 328 && state("bar").live.action.y == 440)
+    expect(element("live.action").frame.width == 84 && element("live.action").frame.height == 40)
+    expect(state("bar").live.action.w == 84 && state("bar").live.action.h == 40)
+}
+
+test "Live send-as with the toggler and extra action hidden" {
+    handle("update", args: ["live", [
+        "w": 329,
+        "h": 480,
+        "barH": 46,
+        "fieldHeight": 46,
+        "action": ["w": 46, "key": "test"],
+        "bg": "#00000099",
+        "fieldWidth": 233,
+        "toggle": ["on": false, "bg": "#00000099", "label": "Hide", "value": "", "icon": ["name": "", "w": 24, "h": 24]],
+        "sendAs": ["on": true, "w": 40, "h": 40],
+        "like": ["on": false, "w": 0, "key": "test"],
+    ]])
+    expect(state("bar").live.container.x == 0 && state("bar").live.container.y == 434)
+    expect(element("live.container").frame.width == 273 && element("live.container").frame.height == 46)
+    expect(!element("live.toggle").exists)
+    expect(state("bar").live.sendAs.x == 0 && state("bar").live.sendAs.y == 440)
+    expect(element("live.sendAs").frame.width == 40 && element("live.sendAs").frame.height == 40)
+    expect(!element("live.like").exists)
+    expect(state("bar").live.field.x == 40 && state("bar").live.field.y == 434)
+    expect(element("live.field").frame.width == 233 && element("live.field").frame.height == 46)
+    expect(state("bar").live.action.x == 283 && state("bar").live.action.y == 440)
+    expect(element("live.action").frame.width == 46 && element("live.action").frame.height == 40)
+    expect(state("bar").live.action.w == 46 && state("bar").live.action.h == 40)
+}
+
+test "Live input preserves fractional text geometry" {
+    handle("update", args: ["live", [
+        "w": 302.5,
+        "h": 480,
+        "barH": 71.5,
+        "fieldHeight": 62.5,
+        "action": ["w": 45.5, "key": "test"],
+        "bg": "#00000099",
+        "fieldWidth": 197,
+        "toggle": ["on": true, "bg": "#00000099", "label": "Hide", "value": "", "icon": ["name": "", "w": 24, "h": 24]],
+        "sendAs": ["on": false, "w": 0, "h": 0],
+        "like": ["on": false, "w": 0, "key": "test"],
+    ]])
+    expect(state("bar").live.container.x == 50 && state("bar").live.container.y == 417.5)
+    expect(element("live.container").frame.width == 197 && element("live.container").frame.height == 62.5)
+    expect(state("bar").live.toggle.x == 0 && state("bar").live.toggle.y == 440)
+    expect(element("live.toggle").frame.width == 40 && element("live.toggle").frame.height == 40)
+    expect(!element("live.sendAs").exists)
+    expect(!element("live.like").exists)
+    expect(state("bar").live.field.x == 60 && state("bar").live.field.y == 417.5)
+    expect(element("live.field").frame.width == 197 && element("live.field").frame.height == 62.5)
+    expect(state("bar").live.action.x == 257 && state("bar").live.action.y == 440)
+    expect(element("live.action").frame.width == 45.5 && element("live.action").frame.height == 40)
+    expect(state("bar").live.action.w == 45.5 && state("bar").live.action.h == 40)
+}
+
+test "reply controls keep their localized labels, sharing tooltip, and material" {
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "text", "glassAvailable": false, "forwardingDisabled": false, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Send")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "text", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Send")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == true)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "text", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": true]
+    ]])
+    expect(state("bar").reply.action.label == "Send")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == true)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "paid.35", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Send")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "empty.voice", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Voice message")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "empty.video", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Video message")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "share", "glassAvailable": false, "forwardingDisabled": false, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Share")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "share", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Share")
+    expect(state("bar").reply.action.tooltip == "You can't share this story")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "share", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": true]
+    ]])
+    expect(state("bar").reply.action.label == "Share")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "emoji", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Emoji")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "setPrice", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Set Price")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "starPrice.37", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Stars")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+    handle("update", args: ["reply", [
+        "w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "attach": [:], "like": [:],
+        "action": ["w": 46, "key": "starReactions.22.true", "glassAvailable": true, "forwardingDisabled": true, "canCopyLink": false]
+    ]])
+    expect(state("bar").reply.action.label == "Stars")
+    expect(state("bar").reply.action.tooltip == "")
+    expect(state("bar").reply.action.glass == false)
+}
+
+test "the live message toggle preserves its accessible label and unread value" {
+    handle("update", args: ["live", [
+        "w": 380, "h": 480, "fieldWidth": 180, "fieldHeight": 40, "barH": 40, "sendAs": [:], "like": [:],
+        "action": ["w": 46, "key": "text", "glassAvailable": false],
+        "toggle": ["on": true, "hidden": false, "unread": false]
+    ]])
+    expect(state("bar").live.toggle.label == "Hide")
+    expect(state("bar").live.toggle.value == "")
+    handle("update", args: ["live", [
+        "w": 380, "h": 480, "fieldWidth": 180, "fieldHeight": 40, "barH": 40, "sendAs": [:], "like": [:],
+        "action": ["w": 46, "key": "text", "glassAvailable": false],
+        "toggle": ["on": true, "hidden": true, "unread": false]
+    ]])
+    expect(state("bar").live.toggle.label == "Show")
+    expect(state("bar").live.toggle.value == "")
+    handle("update", args: ["live", [
+        "w": 380, "h": 480, "fieldWidth": 180, "fieldHeight": 40, "barH": 40, "sendAs": [:], "like": [:],
+        "action": ["w": 46, "key": "text", "glassAvailable": false],
+        "toggle": ["on": true, "hidden": true, "unread": true]
+    ]])
+    expect(state("bar").live.toggle.label == "Show")
+    expect(state("bar").live.toggle.value == "Unread")
+}
+
+test "the own story view count opens the viewers for none or more than three views, and the menu otherwise" {
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": nil, "reactedCount": nil, "seen": [], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    tap("mine.views")
+    expectEvent("viewers", count: 0)
+    expectEvent("viewsMenu", count: 1)
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": 0, "reactedCount": nil, "seen": [], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    tap("mine.views")
+    expectEvent("viewers", count: 1)
+    expectEvent("viewsMenu", count: 1)
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": 1, "reactedCount": nil, "seen": [], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    tap("mine.views")
+    expectEvent("viewers", count: 1)
+    expectEvent("viewsMenu", count: 2)
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": 3, "reactedCount": nil, "seen": [], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    tap("mine.views")
+    expectEvent("viewers", count: 1)
+    expectEvent("viewsMenu", count: 3)
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": 4, "reactedCount": nil, "seen": [], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    tap("mine.views")
+    expectEvent("viewers", count: 2)
+    expectEvent("viewsMenu", count: 3)
+}
+
+test "channel sharing controls exist only for a sharable story" {
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 0, "forwardCount": 0, "decimalSeparator": ".", "sharable": true, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    tap("channel.share")
+    expectEvent("share")
+    tap("channel.repost")
+    expectEvent("repost")
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 0, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    expect(!element("channel.share").exists)
+    expect(!element("channel.repost").exists)
+}
+
+test "reply action priority preserves share, recording mode and paid send" {
+    expect(composerActionKind(["focused": false, "sharable": true, "fieldEmpty": true, "voice": true, "price": 3]) == "share")
+    expect(composerActionKind(["focused": true, "sharable": true, "fieldEmpty": true, "voice": false, "price": 3]) == "empty.video")
+    expect(composerActionKind(["focused": true, "sharable": true, "fieldEmpty": false, "voice": true, "price": 3]) == "paid")
+    expect(composerActionKind(["live": true, "starPrice": 10, "presentationEmpty": false, "fieldEmpty": false, "price": 3]) == "starPrice")
+    expect(composerActionKind(["live": true, "starPrice": 10, "presentationEmpty": true, "fieldEmpty": true, "price": 3]) == "starReactions")
+}
+
+test "reply action gestures dispatch only the permitted effects" {
+    handle("actionGesture", args: [["key": "share", "forwardingDisabled": true, "canCopyLink": false], "tap", "reply.action"])
+    expectEvent("copyLinkMenu", count: 0)
+    expectEvent("shareStory", count: 0)
+    handle("actionGesture", args: [["key": "share", "forwardingDisabled": true, "canCopyLink": true], "tap", "reply.action"])
+    expectEvent("copyLinkMenu", args: ["reply.action"])
+    handle("actionGesture", args: [["key": "empty.voice"], "tap", "reply.action"])
+    expectEvent("toggleRecordType", count: 1)
+    handle("actionGesture", args: [["key": "empty.voice"], "long", "reply.action"])
+    expectEvent("startRecording", count: 1)
+    handle("actionGesture", args: [["key": "starReactions.10.false"], "tap", "live.action"])
+    expectEvent("reactStars", args: [true])
+    handle("actionGesture", args: [["key": "starReactions.10.false"], "menu", "live.action"])
+    expectEvent("reactStars", args: [false])
+}
+
+test "reply host sizing preserves widening and suggestions above the bottom anchor" {
+    expect(composerSize(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "recording": true]).width == 363 && composerSize(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "recording": true]).wide && composerSize(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "recording": true]).editable)
+    expect(composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, true, 35).hostY == 120 && composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, true, 35).hostHeight == 480)
+    expect(composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, true, 35).barY == 395 && composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, true, 35).barHeight == 85)
+    expect(composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, false, 35).barY == 430 && composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, false, 35).barHeight == 50)
+}
+
+test "live composer respects its own inset and locks editing during transitions" {
+    expect(composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).width == 200 && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).wide && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).editable)
+    expect(composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": true, "transition": true]).width == 260 && composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": true, "transition": true]).wide && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": true, "transition": true]).editable)
+    expect(composerPosition(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 260, 40, true, 35).hostY == -65 && composerPosition(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 260, 40, true, 35).barY == 440)
+}
+
+test "Seen avatars keep the legacy strip width and overlap by 14 points" {
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": 12, "reactedCount": 4, "seen": ["peer:1"], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    expect(element("mine.avatars").frame.width == 24)
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": 12, "reactedCount": 4, "seen": ["peer:1", "peer:2"], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    expect(element("mine.avatars").frame.width == 47)
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": 12, "reactedCount": 4, "seen": ["peer:1", "peer:2", "peer:3", "peer:4"], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    expect(element("mine.avatars").frame.width == 69)
+    handle("update", args: ["mine", ["hasStory": true, "seenCount": 12, "reactedCount": 4, "seen": ["peer:1", "peer:2", "peer:3"], "more": ["name": "", "w": 16, "h": 16], "delete": ["name": "", "w": 16, "h": 16], "likeIcon": ["name": "", "w": 16, "h": 16]]])
+    expect(element("mine.avatars").frame.width == 58 && element("mine.avatars").frame.height == 24)
+    expect(element("mine.viewsText").text == "12 views")
+    expect(element("mine.likes").text == "4")
+    expect(element("mine.more").frame.width == 24 && element("mine.more").frame.height == 24)
+    expect(element("mine.delete").frame.width == 24 && element("mine.delete").frame.height == 24)
+    tap("mine.more")
+    menu("mine.more")
+    expectEvent("more", count: 2)
+    tap("mine.delete")
+    expectEvent("delete", count: 1)
+}
+
+test "channel reaction is a keyed slot whose replaced and cleared copies leave over 0.2 s" {
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "1", "media": "storyInput:reaction:1", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    expect(element("channel.likeLayer.1").exists)
+    expect(state("likeLeaving") == [])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "2", "media": "storyInput:reaction:2", "appear": true], "reactionAnimated": true, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    expect(element("channel.likeLayer.1").exists && element("channel.likeLayer.2").exists)
+    expect(state("likeLeaving")[0].exit == "shrink")
+    advance(250)
+    expect(!element("channel.likeLayer.1").exists && element("channel.likeLayer.2").exists)
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": false, "reaction": nil, "reactionAnimated": true, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    expect(state("likeLeaving")[0].exit == "fade" && element("channel.likeLayer.2").exists)
+    advance(250)
+    expect(!element("channel.likeLayer.2").exists)
+}
+
+test "a reaction changed without animation leaves at once" {
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "3", "media": "storyInput:reaction:3", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "4", "media": "storyInput:reaction:4", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    expect(!element("channel.likeLayer.3").exists && element("channel.likeLayer.4").exists)
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": false, "reaction": nil, "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    expect(!element("channel.likeLayer.4").exists && state("likeLeaving") == [])
+}
+
+test "reply reaction sits in the like button and hides the like glyph" {
+    handle("update", args: ["reply", [
+        "w": 400, "h": 56, "barH": 50, "top": 6, "bg": "#00000099",
+        "attach": ["x": 0, "y": 6, "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0]],
+        "field": ["x": 50, "y": 6, "w": 250, "h": 50],
+        "like": ["x": 300, "y": 6, "hasReaction": true, "reaction": ["key": "5", "media": "storyInput:reaction:5", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0],
+        "action": ["x": 350, "y": 6, "w": 50, "h": 50, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "stars": ["on": false, "w": 0, "h": 0, "circle": false, "bg": "", "text": "", "star": ["name": "", "w": 0, "h": 0], "count": ["on": false, "text": "", "w": 0, "bg": "", "star": ["name": "", "w": 0, "h": 0]]], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]]
+    ]])
+    expect(element("reply.likeLayer.5").exists)
+    expect(element("reply.likeLayer.5").frame.width == 50 && element("reply.likeLayer.5").frame.height == 50)
+}
+
+test "appear slides the bar up from 40 pt on the morph position spring" {
+    expect(state("appearMotion").y == [])
+    handle("appear")
+    expect(state("appearMotion").key == 1 && count(state("appearMotion").y) == 50)
+    expect(state("appearMotion").y[0] == 40 && state("appearMotion").y[49] == 0)
+    expect(state("appearMotion").y[1] > 39.4 && state("appearMotion").y[1] < 39.5)
+    handle("appear")
+    expect(state("appearMotion").key == 2)
+}
+
+test "the document names and sizes the bar icons from the theme" {
+    expect(storyInputIcon("more").name == "theme:Icon_StoryMore:white")
+    expect(storyInputIcon("likeCount").name == "theme:Icon_StoryLike_Count")
+    expect(storyInputIcon("likeCount").w == 14)
+    expect(storyInputIcon("likePressed").name == "theme:Icon_StoryLike:white:0.8")
+    expect(storyInputIcon(storyInputReactionGlyph(true, 1)).name == "theme:Icon_ChatEntertainmentSticker:white")
+    expect(storyInputIcon("share").w == 30)
+    expect(storyInputIcon("viewers").h == 24)
+    expect(placeReply(["w": 326, "h": 480, "barH": 50, "fieldHeight": 50, "action": ["w": 46, "key": "text"], "like": [:]]).attach.press.name == "theme:Icon_ChatAttach:white:0.8")
+    expect(placeInputToggle(["hidden": true], [:]).icon.name == "theme:Icon_LiveStream_Message_Reveal:white")
+    expect(placeInputToggle(["hidden": false], [:]).icon.name == "theme:Icon_LiveStream_Message_Conceal:white")
+}
+
+test "the document picks the action icons from the action key, glass and accent" {
+    expect(storyInputActionIcon(["key": "empty.voice"], false).name == "theme:Icon_RecordVoice:white")
+    expect(storyInputActionIcon(["key": "empty.video"], true).name == "theme:Icon_RecordVideoMessage:white:0.8")
+    expect(storyInputActionIcon(["key": "share"], true).name == "theme:Icon_StoryShare:white:0.8")
+    expect(storyInputActionIcon(["key": "setPrice"], false).w == 30)
+    expect(storyInputActionIcon(["key": "paid.5"], false).name == "")
+    expect(storyInputActionIcon(["key": "text", "glassAvailable": true, "tint": "#3390ecff"], true).name == "theme:Icon_SendMessage_Small:accentText")
+    expect(storyInputActionIcon(["key": "text", "glassAvailable": false, "tint": "#3390ecff"], false).name == "theme:Icon_SendMessage:#3390ecff")
+    expect(storyInputActionIcon(["key": "text", "glassAvailable": false, "tint": "#3390ecff"], true).name == "theme:Icon_SendMessage:" + darker("#3390ecff"))
+    expect(storyInputActionIcon(["key": "text", "glassAvailable": false, "tint": "#3390ecff"], false).w == 25)
+    expect(storyInputStars(["on": true, "circle": true, "count": ["on": false]]).star.name == "theme:Icon_Peer_Premium:white")
+    expect(storyInputStars(["on": true, "circle": false, "count": ["on": false]]).count.star.w == 12)
+    expect(storyInputStars(["on": false]).star == nil)
+}
+
+test "the document sizes and colours the star and paid badges from the raw amount" {
+    expect(storyInputActionBadges(["badge": "starPrice", "amount": 50]).stars.bg == "#3e9cdf")
+    expect(storyInputActionBadges(["badge": "starPrice", "amount": 50]).stars.text == "50")
+    expect(storyInputActionBadges(["badge": "starPrice", "amount": 50]).w >= 40)
+    expect(storyInputActionBadges(["badge": "starPrice", "amount": 12000]).stars.bg == "#7c8695")
+    expect(storyInputActionBadges(["badge": "starReactions", "amount": 0, "idleBg": "#3d444bcc"]).w == 40)
+    expect(storyInputActionBadges(["badge": "starReactions", "amount": 0, "idleBg": "#3d444bcc"]).stars.bg == "#3d444bcc")
+    expect(storyInputActionBadges(["badge": "starReactions", "amount": 1234, "pending": true, "idleBg": "#3d444bcc"]).stars.count.bg == "#ffac04ff")
+    expect(storyInputActionBadges(["badge": "starReactions", "amount": 1234, "pending": true]).stars.count.text == "1.2K")
+    expect(storyInputActionBadges(["badge": "starReactions", "amount": 1234, "pending": false]).stars.h == 50)
+    expect(storyInputActionBadges(["badge": "paid", "amount": 5, "paidBg": "#3390ecff", "paidFg": "#ffffffff"]).paid.star.name == "theme:star_small:#ffffffff")
+    expect(storyInputActionBadges(["badge": "paid", "amount": 5, "paidBg": "#3390ecff", "paidFg": "#ffffffff"]).w >= 40)
+    expect(storyInputActionBadges(["badge": "paid", "amount": 123456, "paidFg": "#ffffffff"]).paid.price == "123.4K")
+    expect(storyInputActionBadges(["key": "text"]).w == 46)
+    expect(!storyInputActionBadges(["key": "text"]).paid.on)
+}
+
+test "reply field grows and keeps the suggestion anchor above the input" {
+    handle("prepareField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "fieldEmpty": true, "voice": true, "ink": [:]]])
+    expect(state("composerField").fieldWidth == 213 && state("composerField").action.key == "empty.voice")
+    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 20, true, 34, 200, nil])
+    expect(state("composerLayout").value.fieldHeight == 50 && state("composerLayout").textHeight == 26)
+    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 20, false, 34, 200, nil])
+    expect(state("composerLayout").value.fieldHeight == 50)
+    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "focused": true], 120, false, 34, 200, 35])
+    expect(state("composerLayout").bar.h == 171 && state("composerLayout").context.y == 309)
+    expect(state("composerLayout").value.fieldHeight == 136 && state("composerLayout").textHeight == 120)
+    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 500, false, 34, 200, nil])
+    expect(state("composerLayout").value.fieldHeight == 216)
+}
+
+test "live field deducts only visible controls and keeps its own padding" {
+    handle("prepareField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640, "sendAs": ["on": true, "w": 40], "ink": [:]]])
+    expect(state("composerField").fieldWidth == 326 - 50 - 46 - 46 - 10 - 40)
+    expect(state("composerField").action.w == 46 && state("composerField").like.key == "setPrice")
+    handle("finishField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640], 20, true, 34, 200, nil])
+    expect(state("composerLayout").value.fieldHeight == 40)
+    handle("finishField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640], 120, false, 34, 200, nil])
+    expect(state("composerLayout").value.fieldHeight == 126)
+    handle("prepareField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640, "presentationEmpty": true, "inputInFocus": true, "ink": [:]]])
+    expect(state("composerField").fieldWidth == 326 - 46 - 10)
+}
+
+test "pending stars change the action key and include the pending count" {
+    handle("prepareField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640, "fieldEmpty": true, "ink": [:]]])
+    expect(state("composerField").action.w == 40 && state("composerField").action.key == "starReactions.0.false")
+    handle("prepareField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640, "fieldEmpty": true, "pendingStars": 1, "totalStars": 2, "ink": [:]]])
+    expect(state("composerField").action.key == "starReactions.3.true")
+}
+
+test "Reply action errors show their tooltip at the action button" {
+    handle("actionError", args: ["voice", "Alice"])
+    expectCall("ui.tooltip", args: ["reply.action", "Alice doesn't accept voice and video messages"], count: 1)
+    handle("actionError", args: ["share", ""])
+    expectCall("ui.tooltip", args: ["reply.action", "This story can't be shared"], count: 1)
+}
+
+test "composer hints respect disabled comments, slow mode and stealth before the default reply target" {
+    expect(composerPlaceholder(["live": true, "enabled": false, "slow": 12]) == "Comments are disabled.")
+    expect(composerPlaceholder(["live": true, "enabled": true, "slow": 12]) == "Slow Mode - 00:00:12")
+    expect(composerPlaceholder(["live": true, "enabled": true, "stealth": 5]) == "Message...")
+    expect(composerPlaceholder(["slow": 9, "stealth": 5]) == "Slow Mode - 00:00:09")
+    expect(composerPlaceholder(["stealth": 65]) == "Stealth Mode - 00:01:05")
+    expect(composerPlaceholder(["channel": true]) == "Comment Story...")
+    expect(composerPlaceholder(["channel": false]) == "Reply Privately...")
+    handle("refreshPlaceholder", args: [["until": 165, "now": 100]])
+    expect(placeholder == "Stealth Mode - 00:01:05")
+    advance(300)
+    expectCall("ui.publish", args: [["refreshHint"]], count: 1)
+    handle("refreshPlaceholder", args: [["until": 165, "now": 101]])
+    handle("refreshPlaceholder", args: [["until": 165, "now": 101, "slow": 4]])
+    expect(placeholder == "Slow Mode - 00:00:04")
+    advance(310)
+    expectCall("ui.publish", args: [["refreshHint"]], count: 1)
+    handle("refreshPlaceholder", args: [["until": 165, "now": 166]])
+    expect(placeholder == "Stealth Mode - 00:00:00")
+    advance(310)
+    expectCall("ui.publish", args: [["refreshHint"]], count: 1)
+}
+
+test "native composer waits for measured data in both input modes" {
+    handle("update", args: ["live", nil])
+    expect(state("bar").ready == false)
+    handle("update", args: ["reply", nil])
+    expect(state("bar").ready == false)
+}
+
+test "switching channel stories replaces sharing permissions without hiding counts" {
+    handle("update", args: ["channel", ["hasStory": true, "sharable": true, "forwardCount": 7, "seenCount": 8, "decimalSeparator": "."]])
+    expect(state("bar").channel.sharable)
+    handle("update", args: ["channel", ["hasStory": true, "sharable": false, "forwardCount": 3, "seenCount": 8, "decimalSeparator": "."]])
+    expect(!state("bar").channel.sharable)
+    expect(state("bar").channel.forwardCount == 3)
+}

@@ -1,0 +1,29 @@
+import ui
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state items = []
+
+on menu(m) {
+    ui.menu("picked", enhanceMenu(m))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+on rows(m) {
+    items = enhanceMenu(m)
+}
+
+func styleItem(m, style) {
+    let item = ["title": style.title, "id": "style:" + style.id, "checked": m.selected == style.id]
+    return style.fileId != nil && style.fileId != 0 ? [...item, "emoji": style.fileId] : item
+}
+
+export func enhanceMenu(m) = [["title": l10n("Chat.Input.Dictation.Enhance.Fix"), "icon": "menu_edit", "id": "style:" + m.fixId, "checked": m.selected == m.fixId]]
+    + (count(m.styles) > 0 ? [["separator": true]] + map(m.styles, style => styleItem(m, style)) : [])
+    + [["separator": true], ["title": l10n("Chat.Input.Dictation.Enhance.Editor"), "icon": "menu_translate", "id": "editor"]]
+
+VStack {}

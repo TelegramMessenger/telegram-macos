@@ -1,4 +1,3 @@
-import AssistantStudioLab
 import AppKit
 import Foundation
 import LoomCore
@@ -21,7 +20,6 @@ final class ScriptedUser {
     var installs: [InstallAnswer] = []
     var confirms: [Bool] = []
     var grants: [Bool] = []
-    var writeApprovals: [Bool] = []
     private(set) var sheets: [(heading: String, detail: String, permissions: [String])] = []
     private(set) var confirmations: [String] = []
     private(set) var grantPrompts: [String] = []
@@ -31,21 +29,9 @@ final class ScriptedUser {
         sheets.append((heading, detail, permissions))
         return installs.isEmpty ? .acceptAll : installs.removeFirst()
     }
-
-    func answerConfirm(_ title: String) -> Bool {
-        confirmations.append(title)
-        return confirms.isEmpty ? true : confirms.removeFirst()
-    }
-
-    func answerGrant(_ prompt: String) -> Bool {
-        grantPrompts.append(prompt)
-        return grants.isEmpty ? true : grants.removeFirst()
-    }
-
-    func answerWrite(_ proposal: TelegramWriteProposal) -> Bool {
-        writeProposals.append(proposal)
-        return writeApprovals.isEmpty ? false : writeApprovals.removeFirst()
-    }
+    func answerConfirm(_ title: String) -> Bool { confirmations.append(title); return confirms.isEmpty ? true : confirms.removeFirst() }
+    func answerGrant(_ prompt: String) -> Bool { grantPrompts.append(prompt); return grants.isEmpty ? true : grants.removeFirst() }
+    func answerWrite(_ proposal: TelegramWriteProposal) -> Bool { writeProposals.append(proposal); return false }
 }
 
 final class TestPresenter: AssistantStudioPresenter {
@@ -59,7 +45,6 @@ final class TestPresenter: AssistantStudioPresenter {
     let runtime: LoomPluginRuntime
     let user: ScriptedUser
     private(set) var panels: [Panel] = []
-    private(set) var changes = 0
     private(set) var reopened = 0
 
     init(runtime: LoomPluginRuntime, user: ScriptedUser) {
@@ -69,10 +54,7 @@ final class TestPresenter: AssistantStudioPresenter {
             completion(user?.answerGrant("Allow \(record.manifest.name) to use \(grant)?") ?? false)
         }
         runtime.confirmWrite = { [weak user] proposal, authority, completion in
-            guard let user, user.answerWrite(proposal) else {
-                completion(nil)
-                return
-            }
+            guard let user, user.answerWrite(proposal) else { completion(nil); return }
             completion(proposal.approve(hostAuthority: authority))
         }
     }
@@ -85,9 +67,7 @@ final class TestPresenter: AssistantStudioPresenter {
             switch user.answerInstall(heading: heading, detail: attribution, permissions: plan.added.sorted()) {
             case .acceptAll: consent = plan.added
             case let .accept(chosen): consent = chosen.intersection(plan.added)
-            case .decline:
-                completion(.failure(LoomPluginError.denied("The user declined")))
-                return
+            case .decline: completion(.failure(LoomPluginError.denied("The user declined"))); return
             }
             let reopen = panels.filter { $0.item.pluginID == package.manifest.id }
             try runtime.registry.install(plan, consent: consent)
@@ -103,17 +83,9 @@ final class TestPresenter: AssistantStudioPresenter {
         }
     }
 
-    func requestGrant(plugin id: String, grant: String, completion: @escaping (Bool) -> Void) {
-        runtime.requestGrant(id, grant: grant, completion: completion)
-    }
-
-    func confirm(title: String, text: String, action: String, completion: @escaping (Bool) -> Void) {
-        completion(user.answerConfirm(title))
-    }
-
-    func studioDidChange() {
-        changes += 1
-    }
+    func requestGrant(plugin id: String, grant: String, completion: @escaping (Bool) -> Void) { runtime.requestGrant(id, grant: grant, completion: completion) }
+    func confirm(title: String, text: String, action: String, completion: @escaping (Bool) -> Void) { completion(user.answerConfirm(title)) }
+    func studioDidChange() {}
 
     @discardableResult
     func present(_ item: LoomPluginContribution, context: LoomPluginContext, locale: Locale = .current) -> LoomView? {
@@ -164,7 +136,6 @@ final class Agent {
 
     struct Turn {
         let name: String
-        let arguments: [String: Any]
         let result: [String: Any]
     }
 
@@ -174,7 +145,6 @@ final class Agent {
     var maxSteps = 40
     private(set) var turns: [Turn] = []
     private(set) var answer: String?
-    private(set) var request = ""
 
     init(studio: AssistantStudio, catalog: Catalog) {
         self.studio = studio
@@ -183,25 +153,16 @@ final class Agent {
 
     var calls: [String] { turns.map(\.name) }
     var last: [String: Any] { turns.last?.result ?? [:] }
-
     func result(_ name: String, _ index: Int = -1) -> [String: Any] {
         let matching = turns.filter { $0.name == name }
-        guard !matching.isEmpty else { return [:] }
-        return matching[index < 0 ? matching.count + index : index].result
+        return matching.isEmpty ? [:] : matching[index < 0 ? matching.count + index : index].result
     }
-
     func perform(_ name: String, _ arguments: [String: Any]) -> [String: Any] {
         guard let spec = catalog.tools[name] else { return ["ok": false, "error": "unknown tool \(name)"] }
         let parameters = spec["parameters"] as? [String: Any] ?? [:]
-        for key in spec["required"] as? [String] ?? [] where arguments[key] == nil {
-            return ["ok": false, "error": "missing required argument \(key)"]
-        }
-        if let unknown = arguments.keys.first(where: { parameters[$0] == nil }) {
-            return ["ok": false, "error": "unknown argument \(unknown)"]
-        }
-        if (rules[name] ?? spec["rule"] as? String) == "deny" {
-            return ["ok": false, "error": "the user doesn't allow this in Dictator (\(spec["title"] ?? name))"]
-        }
+        if let missing = (spec["required"] as? [String] ?? []).first(where: { arguments[$0] == nil }) { return ["ok": false, "error": "missing required argument \(missing)"] }
+        if let unknown = arguments.keys.first(where: { parameters[$0] == nil }) { return ["ok": false, "error": "unknown argument \(unknown)"] }
+        if (rules[name] ?? spec["rule"] as? String) == "deny" { return ["ok": false, "error": "the user doesn't allow this in Dictator (\(spec["title"] ?? name))"] }
         var reply: [String: Any]?
         studio.call(name, arguments.merging(["_reads": true]) { original, _ in original }) { reply = $0 }
         let deadline = Date(timeIntervalSinceNow: 10)
@@ -209,18 +170,13 @@ final class Agent {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
         return reply ?? ["ok": false, "error": "no reply"]
     }
-
     @discardableResult
     func run(_ request: String, _ script: (Agent) -> Step?) -> String {
-        self.request = request
         for _ in 0..<maxSteps {
             guard let step = script(self) else { break }
             switch step {
-            case let .call(name, arguments):
-                turns.append(Turn(name: name, arguments: arguments, result: perform(name, arguments)))
-            case let .reply(text):
-                answer = text
-                return text
+            case let .call(name, arguments): turns.append(Turn(name: name, result: perform(name, arguments)))
+            case let .reply(text): answer = text; return text
             }
         }
         answer = answer ?? "I stopped: the step budget for this request ran out before the work was done."
@@ -231,32 +187,16 @@ final class Agent {
 final class Script {
     private var steps: [(Agent) -> Agent.Step?]
     private var index = 0
-
-    init(_ steps: [(Agent) -> Agent.Step?]) {
-        self.steps = steps
-    }
-
+    init(_ steps: [(Agent) -> Agent.Step?]) { self.steps = steps }
     func next(_ agent: Agent) -> Agent.Step? {
-        while index < steps.count {
-            let step = steps[index]
-            index += 1
-            if let value = step(agent) { return value }
-        }
+        while index < steps.count { defer { index += 1 }; if let value = steps[index](agent) { return value } }
         return nil
     }
 }
 
-func call(_ name: String, _ arguments: [String: Any] = [:]) -> (Agent) -> Agent.Step? {
-    { _ in .call(name, arguments) }
-}
-
-func reply(_ text: String) -> (Agent) -> Agent.Step? {
-    { _ in .reply(text) }
-}
-
-func when(_ condition: @escaping (Agent) -> Bool, _ step: @escaping (Agent) -> Agent.Step?) -> (Agent) -> Agent.Step? {
-    { agent in condition(agent) ? step(agent) : nil }
-}
+func call(_ name: String, _ arguments: [String: Any] = [:]) -> (Agent) -> Agent.Step? { { _ in .call(name, arguments) } }
+func reply(_ text: String) -> (Agent) -> Agent.Step? { { _ in .reply(text) } }
+func when(_ condition: @escaping (Agent) -> Bool, _ step: @escaping (Agent) -> Agent.Step?) -> (Agent) -> Agent.Step? { { condition($0) ? step($0) : nil } }
 
 class StudioTestCase: XCTestCase {
     var requiresTrustedInstall: Bool { false }
@@ -279,15 +219,9 @@ class StudioTestCase: XCTestCase {
         store = LoomStore(backend: LoomStoreMemoryBackend())
         let store = self.store!
         registry = try LoomPluginRegistry(root: root.appendingPathComponent("plugins"), store: { store }, requireTrustedInstall: requiresTrustedInstall)
-        let backend = StudioFixtureBackend()
-        self.fixtureBackend = backend
-        let writeEngine = TelegramMockEngine(preset: .standard)
-        writeEngine.peerTitles[StudioFixtureBackend.workChat] = "Design Team"
-        writeEngine.peerTitles[StudioFixtureBackend.backendChat] = "Backend"
-        writeEngine.peerTitles[StudioFixtureBackend.friendChat] = "Anna"
-        writeEngine.peerTitles[StudioFixtureBackend.familyChat] = "Mom"
-        writeEngine.peerTitles[StudioFixtureBackend.newsChannel] = "Rust News"
-        self.writeEngine = writeEngine
+        fixtureBackend = StudioFixtureBackend()
+        writeEngine = TelegramMockEngine(preset: .standard)
+        writeEngine.peerTitles = [StudioFixtureBackend.workChat: "Design Team", "peer:2:43": "Backend", StudioFixtureBackend.friendChat: "Anna", StudioFixtureBackend.familyChat: "Mom", "peer:2:50": "Rust News"]
         runtime = LoomPluginRuntime(registry: registry, backend: { [weak self] in self?.fixtureBackend }, writeBackend: { [weak self] in self?.writeEngine }, isPeerVisible: { _ in true })
         user = ScriptedUser()
         presenter = TestPresenter(runtime: runtime, user: user)
@@ -300,9 +234,7 @@ class StudioTestCase: XCTestCase {
 
     override func tearDownWithError() throws {
         for panel in presenter?.panels ?? [] { panel.session.cancel() }
-        studio = nil
-        agent = nil
-        writeEngine = nil
+        studio = nil; agent = nil; writeEngine = nil
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 
@@ -310,36 +242,17 @@ class StudioTestCase: XCTestCase {
         XCTAssertEqual(result["ok"] as? Bool, true, "\(result["error"] ?? result)", file: file, line: line)
     }
 
-    func texts(_ result: [String: Any]) -> [String] {
-        result["texts"] as? [String] ?? []
-    }
+    func texts(_ result: [String: Any]) -> [String] { result["texts"] as? [String] ?? [] }
 
     func png(_ result: [String: Any], file: StaticString = #filePath, line: UInt = #line) {
-        guard let path = result["png"] as? String, let image = NSImage(contentsOfFile: path) else {
-            XCTFail("no capture in \(result)", file: file, line: line)
-            return
-        }
+        guard let path = result["png"] as? String, let image = NSImage(contentsOfFile: path) else { XCTFail("no capture in \(result)", file: file, line: line); return }
         XCTAssertGreaterThan(image.size.width, 50, file: file, line: line)
         XCTAssertGreaterThan((result["bytes"] as? Int) ?? 1000, 500, file: file, line: line)
     }
 
     func waitUntil(_ timeout: TimeInterval = 2, _ condition: () -> Bool) -> Bool {
         let deadline = Date(timeIntervalSinceNow: timeout)
-        while !condition(), Date() < deadline {
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
+        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02)) }
         return condition()
-    }
-
-    func assertPlainUserText(_ answer: String, file: StaticString = #filePath, line: UInt = #line) {
-        let lowered = answer.lowercased()
-        let forbidden = [
-            "loom", ".loom", ".loomb", "plugin", "плагин", "manifest", "манифест",
-            "extension point", "точка расширения", "documents/", "assistant.",
-            "mock.json", "test.loom", "networkallowlist", "addon_", "xpc", "bytecode", "байткод"
-        ]
-        for word in forbidden {
-            XCTAssertFalse(lowered.contains(word), "user-facing text leaks internal name \"\(word)\": \(answer)", file: file, line: line)
-        }
     }
 }

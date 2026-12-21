@@ -26,25 +26,25 @@ on keyUndo() { press("undo") }
 on keyRedo() { press("redo") }
 
 component CardButton(title, id) {
-    Button {
-        Text(title).font(size: 13, weight: "medium").color(.text).lineLimit(1).textAlign(.center).frame(maxWidth: "infinity")
+    ButtonFrame(kind: .card, shape: .controlSmooth) {
+        Label(text: title, role: .headline).lineLimit(1).textAlign(.center).frame(maxWidth: "infinity")
     }.justify(.center).frame(height: 28).fillWidth()
-        .background(.card).hoverColor("separator").cornerRadius(7, curve: "continuous").clip()
+        .clip()
         .opacity(allowed(id) ? 1 : 0.45).disabled(!allowed(id))
         .onTap { press(id) }
         .id(id)
 }
 
-VStack(spacing: 0, alignment: .leading) {
+Surface(role: .surface, shape: .button) { VStack(spacing: 0, alignment: .leading) {
     VStack(spacing: 1, alignment: .leading) {
-        Text(heading()).font(size: 13, weight: "medium").color(.text).lineLimit(1).id("heading")
-        Text(status()).font(size: 12).color(.secondary).lineLimit(1).id("status")
+        Label(text: heading(), role: .textMedium).lineLimit(1).id("heading")
+        Label(text: status(), role: .note, tone: .secondary).lineLimit(1).id("status")
     }.fillWidth()
     if change() != "" {
-        Text(change()).font(size: 13).color(.text).lineLimit(3).padding(top: 8).fillWidth().id("change")
+        Label(text: change(), role: .text).lineLimit(3).padding(top: 8).fillWidth().id("change")
     }
     if card.error != "" {
-        Text(card.error).font(size: 12).color(.red).lineLimit(3).padding(top: 6).fillWidth().id("error")
+        Label(text: card.error, role: .note, tone: .destructive).lineLimit(3).padding(top: 6).fillWidth().id("error")
     }
     HStack(spacing: 6) {
         CardButton(title: l10n("AIAssistant.DesignCard.Undo"), id: "undo")
@@ -52,4 +52,4 @@ VStack(spacing: 0, alignment: .leading) {
         CardButton(title: l10n("AIAssistant.DesignCard.OriginalButton"), id: "original")
         CardButton(title: l10n("AIAssistant.DesignCard.History"), id: "history")
     }.padding(top: 10).fillWidth()
-}.padding(12).background(.surface).cornerRadius(10, curve: "continuous").fillWidth().id("design-card")
+}.padding(12).fillWidth() }.fillWidth().id("design-card")

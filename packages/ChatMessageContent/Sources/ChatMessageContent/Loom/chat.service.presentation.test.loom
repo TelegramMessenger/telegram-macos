@@ -1,0 +1,360 @@
+test "channel and group creation differ in author linking" {
+    handle("groupCreated", args: [["channel": true, "author": "Ada", "title": "Peers"]])
+    expect(state("output").text == "Channel created" && !state("output").linkAuthor)
+    handle("groupCreated", args: [["channel": false, "author": "Ada", "title": "Peers"]])
+    expect(state("output").text == "Ada created the group \"Peers\"" && state("output").linkAuthor)
+    handle("title", args: [["channel": true, "author": "Ada", "title": "Peers"]])
+    expect(state("output") == "Channel renamed to \"Peers\"")
+    handle("title", args: [["channel": false, "author": "Ada", "title": "Peers"]])
+    expect(state("output") == "Ada changed the group name to \"Peers\"")
+}
+
+test "photo changes distinguish still pictures, video and removal" {
+    handle("photo", args: [["channel": false, "author": "Ada", "hasImage": true, "hasVideo": false]])
+    expect(state("output") == "Ada updated group photo")
+    handle("photo", args: [["channel": false, "author": "Ada", "hasImage": true, "hasVideo": true]])
+    expect(state("output") == "Ada updated the group photo")
+    handle("photo", args: [["channel": true, "author": "Ada", "hasImage": false, "hasVideo": false]])
+    expect(state("output") == "Channel photo removed")
+}
+
+test "pinned previews preserve whole graphemes and supply the linked snippet" {
+    handle("pinned", args: [["text": "12345678901234567890123456👩🏽‍💻wxyz", "author": "Ada"]])
+    expect(state("output").snippet == "12345678901234567890123456👩🏽‍💻...")
+    expect(state("output").text == "Ada pinned \"12345678901234567890123456👩🏽‍💻...\"")
+    handle("pinned", args: [["text": "a\nb", "author": "Ada"]])
+    expect(state("output").snippet == "a b")
+    handle("pinned", args: [["text": "a\nb", "restricted": "", "author": "Ada"]])
+    expect(state("output").snippet == "")
+    handle("pinned", args: [["text": "a\nb", "restricted": "Unavailable", "author": "Ada"]])
+    expect(state("output").snippet == "Unavailable")
+}
+
+test "missing authors suppress timers and the current account takes priority over group mode" {
+    handle("timer", args: [["hasAuthor": false, "seconds": 60, "channel": true]])
+    expect(state("output") == nil)
+    handle("timer", args: [["hasAuthor": true, "seconds": 0, "channel": true, "byAccount": true]])
+    expect(state("output").text == "You disabled the auto-delete timer" && !state("output").linkAuthor)
+    handle("timer", args: [["hasAuthor": true, "seconds": 125, "group": true, "global": true]])
+    expect(state("output").text == "A group admin set messages to auto-delete after 2 minutes" && state("output").linkAuthor)
+    handle("timer", args: [["hasAuthor": true, "seconds": 4838400, "channel": true]])
+    expect(state("output").text == "Messages in this channel will be automatically deleted after 2 months")
+    handle("timer", args: [["hasAuthor": true, "seconds": 172800, "author": "Ada", "global": true]])
+    expect(contains(state("output").text, "Ada uses a self-destruct timer for all chats."))
+    expect(contains(state("output").text, "after 2 days they are sent."))
+}
+
+test "location proximity uses ordered names and prefers the sender account" {
+    handle("proximity", args: [["from": "Ada", "to": "Bea", "fromAccount": true, "toAccount": true, "distance": "20 meters"]])
+    expect(state("output") == "You are now within 20 meters from Bea")
+    handle("proximity", args: [["from": "Ada", "to": "Bea", "fromAccount": false, "toAccount": true, "distance": "20 meters"]])
+    expect(state("output") == "Ada is now within 20 meters from you")
+    handle("proximity", args: [["from": "Ada", "to": "Bea", "fromAccount": false, "toAccount": false, "distance": "20 meters"]])
+    expect(state("output") == "Ada is now within 20 meters from Bea")
+}
+
+test "theme, profile photo and wallpaper captions preserve self versus peer wording" {
+    handle("theme", args: [["byAccount": false, "authorToken": "~0", "emoji": "🌙", "emojiToken": "~1"]])
+    expect(state("output").text == "~0 changed the chat theme to ~1" && state("output").linkEmoji)
+    handle("theme", args: [["byAccount": true, "authorToken": "~0", "emoji": "", "emojiToken": "~1"]])
+    expect(state("output").text == "You disabled the chat theme" && !state("output").linkEmoji)
+    handle("giftTheme", args: [["title": "Moon", "number": 25, "incoming": true, "author": "Ada"]])
+    expect(state("output") == "Ada set Moon #25 as a new theme for this chat.")
+    handle("suggestedPhoto", args: [["byAccount": true, "hasImage": true, "peer": "Bea"]])
+    expect(state("output") == "You suggested Bea to use this photo for their Telegram profile.")
+    handle("suggestedPhoto", args: [["byAccount": false, "hasImage": false, "author": "Ada"]])
+    expect(state("output") == "Ada suggests this photo for your Telegram profile")
+    handle("wallpaper", args: [["byAccount": true, "forBoth": true, "same": false, "peer": "Bea"]])
+    expect(state("output") == "You set a new wallpaper for Bea and you")
+    handle("wallpaper", args: [["byAccount": false, "same": true, "author": "Ada"]])
+    expect(state("output") == "Ada set the same wallpaper for this chat")
+}
+
+test "copy protection expires only past the deadline unless explicitly expired" {
+    handle("copyRequest", args: [["expired": false, "timestamp": 1000, "period": 200, "now": 1200]])
+    expect(state("output") == nil)
+    handle("copyRequest", args: [["expired": false, "timestamp": 1000, "period": 200, "now": 1201]])
+    expect(state("output") == "Sharing request has expired")
+    handle("copyRequest", args: [["expired": true, "timestamp": 1000, "period": 200, "now": 1199]])
+    expect(state("output") == "Sharing request has expired")
+    handle("copyProtection", args: [["byAccount": true, "disabled": false, "author": "Ada"]])
+    expect(state("output").text == "You enabled sharing in this chat" && state("output").name == "You")
+}
+
+test "phone calls preserve reason priority and the signed padded clock" {
+    handle("phoneCall", args: [["reason": "busy", "seconds": 62, "outgoing": true]])
+    expect(state("output") == "Canceled Call")
+    handle("phoneCall", args: [["reason": "disconnect"]])
+    expect(state("output") == "Missed Call")
+    handle("phoneCall", args: [["reason": "duration"]])
+    expect(state("output") == nil)
+    handle("phoneCall", args: [["reason": "duration", "seconds": 0, "outgoing": true]])
+    expect(state("output") == "Outgoing Call (00:00)")
+    handle("phoneCall", args: [["reason": "duration", "seconds": 3670, "outgoing": false]])
+    expect(state("output") == "Incoming Call (1:01:10)")
+    handle("phoneCall", args: [["reason": "duration", "seconds": -61, "outgoing": true]])
+    expect(state("output") == "Outgoing Call (-1:-1)")
+}
+
+test "a finished call has no join action and scheduled calls keep the author marker" {
+    handle("groupCall", args: [["seconds": 120, "channel": true, "date": "tomorrow", "byAccount": true]])
+    expect(state("output").text == "Live stream ended (2 minutes)" && !state("output").join)
+    handle("groupCall", args: [["authorToken": "~0", "channel": false, "byAccount": false, "date": "tomorrow"]])
+    expect(state("output").text == "~0 scheduled a [video chat](open) for tomorrow" && state("output").join)
+    handle("groupCall", args: [["byAccount": true]])
+    expect(state("output").text == "You started a [video chat](open)" && state("output").join)
+}
+
+test "call invite links preserve the available member order and last-peer spacing" {
+    handle("inviteToCall", args: [["byAccount": true, "accountFirst": true, "authorToken": "~0", "invitees": [
+        ["id": "6223372036854775807", "index": 0, "available": true],
+        ["id": "6223372036854775808", "index": 1, "available": false],
+        ["id": "6223372036854775809", "index": 2, "available": true]
+    ]]])
+    expect(state("output").text == "You invited %mark% to the [video chat](open)")
+    expect(state("output").members == [["index": 0, "leading": "", "trailing": ", "], ["index": 2, "leading": " ", "trailing": ""]])
+    handle("inviteToCall", args: [["byAccount": false, "accountFirst": true, "authorToken": "~0", "invitees": []]])
+    expect(state("output").text == "~0 invited you to the [video chat](open)" && count(state("output").members) == 0)
+    handle("inviteToCall", args: [["byAccount": false, "accountFirst": false, "authorToken": "~0", "invitees": [
+        ["id": "1", "index": 0, "available": true], ["id": "2", "index": 1, "available": false]
+    ]]])
+    expect(state("output").text == "~0 invited %mark% to the [video chat](open)")
+    expect(state("output").members == [["index": 0, "leading": "", "trailing": ", "]])
+}
+
+test "custom posts, upgraded groups and screenshot notices keep their existing wording" {
+    handle("customText", args: [["text": "prefix post_suggest suffix"]])
+    expect(state("output"))
+    handle("customText", args: [["text": "copy from bot"]])
+    expect(!state("output"))
+    handle("migrated")
+    expect(state("output") == "This group was upgraded to a supergroup")
+    handle("screenshot", args: [["author": "Ada"]])
+    expect(state("output") == "Ada took a screenshot!")
+}
+
+test "member events distinguish self and other members and preserve link slots" {
+    handle("memberChange", args: [["adding": true, "author": "Ada", "authorId": "1", "members": [
+        ["id": "1", "index": 0, "available": true], ["id": "2", "index": 1, "available": true]
+    ]]])
+    expect(state("output").text == "Ada joined the group" && count(state("output").members) == 0)
+    handle("memberChange", args: [["adding": false, "author": "Ada", "authorId": "3", "members": [
+        ["id": "1", "index": 0, "available": true], ["id": "2", "index": 1, "available": false],
+        ["id": "4", "index": 2, "available": true]
+    ]]])
+    expect(state("output").text == "Ada removed ")
+    expect(state("output").members == [["index": 0, "leading": "", "trailing": ", "], ["index": 2, "leading": " ", "trailing": ""]])
+}
+
+test "member notices select account and channel wording in the service row" {
+    handle("memberNotice", args: [["kind": "joinedByRequest", "byAccount": true, "channel": true, "author": "Ada"]])
+    expect(state("output") == "Your request to join the channel was approved")
+    handle("memberNotice", args: [["kind": "joinedByRequest", "byAccount": false, "channel": false, "author": "Ada"]])
+    expect(state("output") == "Ada was accepted to the group")
+    handle("joinedChannel", args: [["recommended": 2, "hidden": true]])
+    expect(state("output").text == "You joined the channel" && !state("output").suggest)
+    handle("joinedChannel", args: [["recommended": 2, "hidden": false]])
+    expect(state("output").suggest)
+}
+
+test "community attachment preserves precedence and creator wording preserves translated order" {
+    handle("communityChanged", args: [["linked": true, "title": "Orbit", "bot": true, "channel": true, "byAccount": true]])
+    expect(state("output").text == "The bot was added to Orbit community." && state("output").asset)
+    handle("communityChanged", args: [["linked": true, "title": nil]])
+    expect(state("output") == nil)
+    handle("communityChanged", args: [["linked": false]])
+    expect(state("output").text == "Removed from a community" && !state("output").asset)
+    handle("joinedViaCommunity", args: [["byAccount": false, "author": "Ada"]])
+    expect(state("output").text == "Ada joined the group via community" && state("output").linkAuthor)
+    handle("creatorChanged", args: [["pending": true, "author": "Ada", "target": "Bea"]])
+    expect(state("output") == "Bea will become the new main admin in 7 days if Ada does not return.")
+}
+
+test "bot captions keep secure field order and distinguish missing requested peers" {
+    handle("secureValues", args: [["peer": "Vault", "types": [9, 0, 2]]])
+    expect(state("output") == "Vault received the following documents: Email Address, Personal Details, Driver's License")
+    handle("requestedPeer", args: [["bot": nil, "names": ["Ada"]]])
+    expect(state("output") == nil)
+    handle("requestedPeer", args: [["bot": "Echo", "names": [nil]]])
+    expect(state("output") == "")
+    handle("requestedPeer", args: [["bot": "Echo", "names": ["Ada", nil, "Bea"]]])
+    expect(state("output") == "You shared Ada, Bea with Echo.")
+    handle("gameScore", args: [["score": 42, "game": "Puzzle"]])
+    expect(state("output") == "scored 42 in Puzzle")
+}
+
+test "bot access and invite notices expose the UTF-16 linked name length" {
+    handle("botNotice", args: [["kind": "webData", "value": "Start"]])
+    expect(state("output") == "Data from the \"Start\" button was transferred to the bot.")
+    handle("botNotice", args: [["kind": "domain", "value": "example.com"]])
+    expect(state("output") == "You allowed this bot to message you when you logged in on example.com")
+    handle("botInvitation", args: [["forBot": true, "inviter": "👩🏽‍💻"]])
+    expect(state("output").text == "👩🏽‍💻 invited you to this bot." && state("output").linkLength == 7)
+    handle("botInvitation", args: [["forBot": false, "inviter": ""]])
+    expect(state("output").text == "This user was invited to the bot." && state("output").linkLength == nil)
+}
+
+test "topic row uses the first change and retains intact 64-bit icon marker ranges" {
+    handle("topic", args: [["created": false, "author": "👩‍💻", "byAccount": false, "changes": [
+        ["kind": "icon", "value": "9223372036854775807"], ["kind": "closed", "value": true]
+    ]]])
+    expect(state("output").text == "👩‍💻 changed topic icon to ~~9223372036854775807~~")
+    expect(state("output").icon == "9223372036854775807")
+    expect(state("output").iconStart == 28 && state("output").iconLength == 23)
+    handle("topic", args: [["created": false, "byAccount": true, "changes": [["kind": "hidden", "value": false]]]])
+    expect(state("output").text == "You unhid the general topic" && state("output").icon == nil)
+    handle("topic", args: [["created": false, "byAccount": true, "changes": [["kind": "icon", "value": nil]]]])
+    expect(state("output").text == "You removed the icon")
+    handle("topic", args: [["created": true, "title": "12345678901234567890123456👩🏽‍💻wxyz", "icon": "7"]])
+    expect(state("output").text == "~~7~~ \"12345678901234567890123456👩🏽‍💻...\" was created" && state("output").created)
+    handle("topic", args: [["created": true, "title": "12345678901234567890123456👩🏽‍💻wxyz"]])
+    expect(state("output").text == "The topic \"12345678901234567890123456👩🏽‍💻wxyz\" was created")
+}
+
+test "checklist completions preserve item order and offsets with multiple marked lists" {
+    handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [2, 1], "incompleted": [3],
+        "items": [["index": 0, "id": 1, "text": "🌙"], ["index": 1, "id": 2, "text": "Read"], ["index": 2, "id": 3, "text": "Wrong"]]
+    ]])
+    expect(state("output").text == "Ada marked '🌙', 'Read' as done.")
+    expect(state("output").valuesStart == 11 && state("output").valuesLength == 12)
+    expect(state("output").positions == [["index": 0, "offset": 12], ["index": 1, "offset": 17]])
+    handle("todo", args: [["author": "Ada", "byAccount": true, "append": false, "completed": [], "incompleted": [3],
+        "items": [["index": 0, "id": 3, "text": "Read"]]
+    ]])
+    expect(state("output").text == "You marked 'Read' as not done.")
+    handle("todo", args: [["author": "Ada", "byAccount": true, "append": false, "completed": [], "incompleted": [], "items": []]])
+    expect(state("output") == nil)
+}
+
+test "checklist template order preserves its native link range and entities" {
+    handle("todoAssemble", args: [["template": "In {task}, {values} added by {author}.",
+        "author": "Ada", "title": "📋", "items": [["index": 0, "id": 1, "text": "One"]]
+    ]])
+    expect(state("output").text == "In '📋', 'One' added by Ada.")
+    expect(state("output").valuesStart == 9 && state("output").valuesLength == 5)
+    expect(state("output").positions == [["index": 0, "offset": 10]])
+    handle("todo", args: [["author": "Ada", "byAccount": true, "append": true, "title": "Trip",
+        "items": [["index": 0, "id": 1, "text": "Read"], ["index": 1, "id": 2, "text": "Write"]]
+    ]])
+    expect(state("output").text == "You added new tasks 'Read', 'Write' to 'Trip'.")
+    handle("todoAssemble", args: [["template": "{author} finished without a checklist.", "author": "Ada", "items": []]])
+    expect(state("output").text == "Ada finished without a checklist." && state("output").valuesStart == nil)
+}
+
+test "poll option deletion keeps the poll link but omits the option focus" {
+    handle("pollOption", args: [["added": true, "author": "Ada", "option": "A"]])
+    expect(state("output").text == "Ada added a new option: 'A'" && state("output").option == "'A'" && state("output").focusOption)
+    handle("pollOption", args: [["added": false, "author": "Ada", "option": "A"]])
+    expect(state("output").text == "Ada deleted an option: 'A'" && !state("output").focusOption)
+}
+
+test "invoice payment status chooses the invoice peer and only links a matching receipt" {
+    handle("paymentSent", args: [["hasInvoice": true, "invoicePeer": "Echo", "peer": "Fallback", "title": "Tune",
+        "amount": "42 Stars", "currency": "XTR", "recurringInit": true, "recurringUsed": true]])
+    expect(state("output").text == "You successfully transferred **42 Stars** to **Echo** for **Tune** and allowed future recurring payments")
+    expect(state("output").linkReceipt && state("output").embedStars)
+    handle("paymentSent", args: [["hasInvoice": true, "peer": "Fallback", "title": "Tune",
+        "amount": "$42", "currency": "USD", "recurringInit": false, "recurringUsed": true]])
+    expect(state("output").text == "You have just successfully transferred **$42** to **Fallback** via recurrent payments")
+    expect(!state("output").linkReceipt && !state("output").embedStars)
+    handle("paymentSent", args: [["hasInvoice": true, "title": "Tune", "amount": "$42", "currency": "USD"]])
+    expect(state("output").text == nil && !state("output").linkReceipt)
+}
+
+test "refund notice preserves the embedded Stars marker and 64-bit amount" {
+    handle("refund", args: [["author": "Echo", "amount": "9223372036854775807", "marker": "🤡 "]])
+    expect(state("output") == "Echo refunded 🤡 9223372036854775807")
+}
+
+test "premium gifts choose the duration and preserve explicit rich notes" {
+    handle("premiumGift", args: [["days": 60, "currency": "XTR", "stars": 42, "author": "Ada", "note": "Gift note", "byAccount": false]])
+    expect(state("output").heading == "2 months Premium")
+    expect(state("output").text == "Ada sent you a gift for 42 Stars")
+    expect(state("output").useNote && state("output").info == nil)
+    handle("premiumGift", args: [["days": 360, "currency": "USD", "amount": "$2.50", "byAccount": true, "note": ""]])
+    expect(contains(state("output").heading, "1 year"))
+    expect(state("output").text == "You sent a gift for $2.50")
+    expect(!state("output").useNote && state("output").info == "Subscription for exclusive Telegram features")
+}
+
+test "currency gift cards preserve TON and fiat amounts and the service account wording" {
+    handle("currencyGift", args: [["kind": "ton", "amount": "$9", "cryptoAmount": "2.5", "cryptoCurrency": "TON",
+        "servicePeer": true, "byAccount": false, "author": "Service"]])
+    expect(state("output").heading == "2.5 TON" && state("output").text == "Unknown user sent you a gift for $9")
+    expect(state("output").info == "Use TON to buy gifts and suggest posts to channels.")
+    handle("currencyGift", args: [["kind": "stars", "amount": "$4", "stars": 20, "byAccount": true]])
+    expect(state("output").heading == "20 Stars" && state("output").text == "You sent a gift for $4")
+    expect(state("output").info == "Use Stars to unlock content and services on Telegram.")
+}
+
+test "giveaway notices preserve amount position and separate winners from undistributed codes" {
+    handle("giveawayStarted", args: [["author": "Echo", "stars": 15]])
+    expect(state("output") == "Echo just started a giveaway of 15 Telegram Stars for its followers.")
+    handle("giveawayStarted", args: [["author": "Echo"]])
+    expect(contains(state("output"), "giveaway of Telegram Premium subscriptions"))
+    handle("giveawayResults", args: [["stars": true, "winners": 3, "unclaimed": 2]])
+    expect(contains(state("output"), "**3** winners"))
+    expect(contains(state("output"), "\n2 undistributed prize codes"))
+    handle("giveawayResults", args: [["stars": false, "winners": 0, "unclaimed": 0]])
+    expect(contains(state("output"), "no winners could be selected"))
+    handle("giveawayResults", args: [["stars": true, "winners": 3, "unclaimed": 0]])
+    expect(contains(state("output"), "3 winners") && !contains(state("output"), "\n"))
+}
+
+test "boosts and paid messages keep account-specific plural wording" {
+    handle("boostsApplied", args: [["byAccount": true, "count": 1]])
+    expect(state("output") == "You boosted the group")
+    handle("boostsApplied", args: [["byAccount": false, "count": 3, "sender": "Ada"]])
+    expect(state("output") == "Ada boosted the group 3 times")
+    handle("paidMessage", args: [["refund": true, "byAccount": true, "stars": 20, "peer": "Bex"]])
+    expect(state("output") == "You refunded 20 Stars to Bex")
+    handle("paidMessage", args: [["refund": false, "byAccount": false, "stars": 15, "author": "Ada"]])
+    expect(state("output") == "Ada changed price to 15 Stars per message")
+}
+
+test "suggested refunds preserve deletion priority and linked channel capabilities" {
+    handle("suggestedPostRefund", args: [["userInitiated": false, "monoforum": true, "canManageLinked": true]])
+    expect(state("output") == "Suggested post was refunded because the message was deleted")
+    handle("suggestedPostRefund", args: [["userInitiated": true, "monoforum": true, "canManageLinked": true]])
+    expect(state("output") == "Suggested post was refunded because the user didn't have enough funds")
+    handle("suggestedPostRefund", args: [["userInitiated": true, "monoforum": false, "canManageLinked": true]])
+    expect(state("output") == "Suggested post was refunded due to insufficient balance")
+    handle("suggestedPostSuccess", args: [["channel": "Test", "amount": "2 TON"]])
+    expect(state("output") == "**Test** received **2 TON** for publishing this post")
+}
+
+test "free-message notice preserves the exact peer link range" {
+    handle("noPaidMessages", args: [["byAccount": false, "peer": "👩🏽‍💻"]])
+    expect(state("output").text == "👩🏽‍💻 used your link to message you for free")
+    expect(state("output").start == 0 && state("output").length == 7)
+    handle("noPaidMessages", args: [["byAccount": true, "peer": "Ada"]])
+    expect(state("output").text == "You used Ada’s link to message for free")
+    expect(state("output").start == 9 && state("output").length == 3)
+}
+
+test "wallet request captions keep status precedence for named and unnamed requests" {
+    handle("walletRequest", args: [["flags": 12, "dapp": "Example"]])
+    expect(state("output") == "Wallet request from Example declined")
+    handle("walletRequest", args: [["flags": 4]])
+    expect(state("output") == "Wallet request accepted")
+    handle("walletRequest", args: [["flags": 0, "dapp": ""]])
+    expect(state("output") == "Wallet request from ")
+    handle("walletRequest", args: [["flags": -2147483640, "dapp": "Example"]])
+    expect(state("output") == "Wallet request from Example declined")
+}
+
+test "GRAM transfers expose provider emphasis and normalized comments" {
+    handle("gramTransfer", args: [["incoming": true, "unknown": true, "peer": "Ada", "amount": "3 GRAM",
+        "provider": "Example", "comment": "  🎁\n"]])
+    expect(state("output").text == "You bought 3 GRAM via Example")
+    expect(state("output").provider == "Example" && state("output").comment == "🎁")
+    expect(state("output").name == "UNKNOWN USER")
+    handle("gramTransfer", args: [["incoming": true, "unknown": true, "peer": "Ada", "amount": "3 GRAM",
+        "provider": "", "comment": "\t\n"]])
+    expect(state("output").text == "Someone sent you 3 GRAM" && state("output").provider == nil && state("output").comment == nil)
+    handle("gramTransfer", args: [["incoming": false, "unknown": false, "peer": "Ada", "amount": "3 GRAM",
+        "provider": "Example"]])
+    expect(state("output").text == "You sent Ada 3 GRAM" && state("output").provider == nil && state("output").name == "Ada")
+    handle("gramFiat", args: [["value": "$4"]])
+    expect(state("output") == " ($4)")
+}

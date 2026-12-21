@@ -1,0 +1,53 @@
+test "selection cleared" {
+    fixture("selection")
+    set(selectedID: "")
+    expect(!element("back").exists)
+    expect(element("add").exists)
+}
+
+test "selection org.example.fixture0" {
+    fixture("selection")
+    set(selectedID: "org.example.fixture0")
+    expect(element("page:org.example.fixture0").text == "ßeta")
+    tap("back")
+    expectEvent("details", args: [""])
+}
+
+test "selection org.example.fixture2" {
+    fixture("selection")
+    set(selectedID: "org.example.fixture2")
+    expect(element("page:org.example.fixture2").text == "écho")
+    tap("back")
+    expectEvent("details", args: [""])
+}
+
+test "selection org.example.missing" {
+    fixture("selection")
+    set(selectedID: "org.example.missing")
+    expect(!element("back").exists)
+    expect(element("add").exists)
+}
+
+test "journal shows the most recent access first with its result" {
+    fixture("selection")
+    set(selectedID: "org.example.fixture0", journalLimit: 1, journalLabels: ["allowed": "Allowed", "denied": "Denied"],
+        journal: [
+            ["time": "12:00", "operation": "Read chat", "allowed": true],
+            ["time": "12:00", "operation": "Read message", "allowed": false]
+        ])
+    expect(element("journalOperation:0").text == "Read message")
+    expect(element("journalResult:0").text == "Denied")
+    expect(!element("journalResult:1").exists)
+    scroll(200)
+    tap("journalMore")
+    expect(element("journalOperation:1").text == "Read chat")
+    expect(element("journalResult:1").text == "Allowed")
+}
+
+test "copying a plugin blocks repeated edit and restores the menu" {
+    fixture("pending")
+    expect(element("more:org.example.fixture0").exists)
+    set(copyingPlugins: [])
+    handle("pluginMenu", args: [["edit", "org.example.fixture0"]])
+    expectEvent("edit", args: ["org.example.fixture0"])
+}

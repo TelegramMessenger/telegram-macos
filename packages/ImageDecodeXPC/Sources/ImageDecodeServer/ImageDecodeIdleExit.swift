@@ -27,6 +27,14 @@ final class ImageDecodeIdleExit {
     private var lastActivity: TimeInterval
     private var terminated = false
     private var timer: DispatchSourceTimer?
+    private var timerArmed = false
+    private var timerFires = 0
+
+    var timerFireCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return timerFires
+    }
 
     init(timeout: TimeInterval, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, terminate: @escaping () -> Void) {
         self.timeout = timeout
@@ -38,16 +46,42 @@ final class ImageDecodeIdleExit {
     deinit { timer?.cancel() }
 
     func start() {
-        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now() + min(1, timeout), repeating: min(1, timeout))
-        timer.setEventHandler { [weak self] in self?.check() }
+        lock.lock()
+        defer { lock.unlock() }
+        guard timer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "org.telegram.ImageDecode.idleExit", qos: .utility))
+        timer.schedule(deadline: .distantFuture)
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.timerFires += 1
+            self.lock.unlock()
+            self.check()
+        }
         self.timer = timer
         timer.resume()
+        rescheduleLocked()
+    }
+
+    private func rescheduleLocked() {
+        guard let timer else { return }
+        guard !terminated && activeRequests == 0 && visible.isEmpty else {
+            if timerArmed {
+                timerArmed = false
+                timer.schedule(deadline: .distantFuture)
+            }
+            return
+        }
+        timerArmed = true
+        let remaining = max(0, lastActivity + timeout - clock())
+        let leewayMs = min(50, max(5, Int(timeout * 250)))
+        timer.schedule(deadline: .now() + remaining, leeway: .milliseconds(leewayMs))
     }
 
     func activity() {
         lock.lock()
         lastActivity = clock()
+        rescheduleLocked()
         lock.unlock()
     }
 
@@ -55,6 +89,7 @@ final class ImageDecodeIdleExit {
         lock.lock()
         if value { visible.insert(owner) } else { visible.remove(owner) }
         lastActivity = clock()
+        rescheduleLocked()
         lock.unlock()
     }
 
@@ -62,6 +97,7 @@ final class ImageDecodeIdleExit {
         lock.lock()
         activeRequests += 1
         lastActivity = clock()
+        rescheduleLocked()
         lock.unlock()
         return Activity(owner: self)
     }
@@ -70,6 +106,7 @@ final class ImageDecodeIdleExit {
         lock.lock()
         activeRequests -= 1
         lastActivity = clock()
+        rescheduleLocked()
         lock.unlock()
     }
 
@@ -77,6 +114,7 @@ final class ImageDecodeIdleExit {
         lock.lock()
         let shouldTerminate = !terminated && activeRequests == 0 && visible.isEmpty && clock() - lastActivity >= timeout
         if shouldTerminate { terminated = true }
+        rescheduleLocked()
         lock.unlock()
         if shouldTerminate { terminate() }
     }

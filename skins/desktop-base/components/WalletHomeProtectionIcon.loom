@@ -1,0 +1,3 @@
+component WalletHomeProtectionIcon() {
+    Icon(name: "icon.Wallet_AccountProtection", size: 24).mask("thumb").margin(top: 2, trailing: 10)
+}

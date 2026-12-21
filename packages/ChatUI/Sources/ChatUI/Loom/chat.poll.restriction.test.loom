@@ -1,0 +1,99 @@
+test "restriction 1" {
+    handle("format", args: [["countries": [], "peer": "", "restricted": false]])
+    expect(output == nil)
+}
+
+test "restriction 2" {
+    handle("format", args: [["countries": [], "peer": "Reader", "restricted": true]])
+    expect(output == "Only subscribers of Reader can vote.")
+}
+
+test "restriction 3" {
+    handle("format", args: [["countries": [], "peer": "", "restricted": true]])
+    expect(output == "Only subscribers who joined more than 24 hours ago can vote.")
+}
+
+test "restriction 4" {
+    handle("format", args: [["countries": [], "peer": "Deleted Account", "restricted": true]])
+    expect(output == "Only subscribers of Deleted Account can vote.")
+}
+
+test "restriction 5" {
+    handle("format", args: [["countries": ["United States"], "peer": "", "restricted": false]])
+    expect(output == "Only users from United States can vote.")
+}
+
+test "restriction 6" {
+    handle("format", args: [["countries": ["United States"], "peer": "", "restricted": true]])
+    expect(output == "Only users from United States can vote.")
+}
+
+test "restriction 7" {
+    handle("format", args: [["countries": ["United States"], "peer": "", "restricted": true]])
+    expect(output == "Only users from United States can vote.")
+}
+
+test "restriction 8" {
+    handle("format", args: [["countries": ["United States"], "peer": "", "restricted": true]])
+    expect(output == "Only users from United States can vote.")
+}
+
+test "restriction 9" {
+    handle("format", args: [["countries": ["United States", "United Kingdom"], "peer": "", "restricted": false]])
+    expect(output == "Only users from United States and United Kingdom can vote.")
+}
+
+test "restriction 10" {
+    handle("format", args: [["countries": ["United States", "United Kingdom"], "peer": "", "restricted": true]])
+    expect(output == "Only users from United States and United Kingdom can vote.")
+}
+
+test "restriction 11" {
+    handle("format", args: [["countries": ["United States", "United Kingdom"], "peer": "", "restricted": true]])
+    expect(output == "Only users from United States and United Kingdom can vote.")
+}
+
+test "restriction 12" {
+    handle("format", args: [["countries": ["United States", "United Kingdom"], "peer": "", "restricted": true]])
+    expect(output == "Only users from United States and United Kingdom can vote.")
+}
+
+test "restriction 13" {
+    handle("format", args: [["countries": ["Germany", "ZZZ", "Canada"], "peer": "", "restricted": false]])
+    expect(output == "Only users from Germany, ZZZ and Canada can vote.")
+}
+
+test "restriction 14" {
+    handle("format", args: [["countries": ["Germany", "ZZZ", "Canada"], "peer": "", "restricted": true]])
+    expect(output == "Only users from Germany, ZZZ and Canada can vote.")
+}
+
+test "restriction 15" {
+    handle("format", args: [["countries": ["Germany", "ZZZ", "Canada"], "peer": "", "restricted": true]])
+    expect(output == "Only users from Germany, ZZZ and Canada can vote.")
+}
+
+test "restriction 16" {
+    handle("format", args: [["countries": ["Germany", "ZZZ", "Canada"], "peer": "", "restricted": true]])
+    expect(output == "Only users from Germany, ZZZ and Canada can vote.")
+}
+
+test "restriction 17" {
+    handle("format", args: [["countries": ["Japan", "Japan", "United States", "United Kingdom"], "peer": "", "restricted": false]])
+    expect(output == "Only users from Japan, Japan, United States and United Kingdom can vote.")
+}
+
+test "restriction 18" {
+    handle("format", args: [["countries": ["Japan", "Japan", "United States", "United Kingdom"], "peer": "", "restricted": true]])
+    expect(output == "Only users from Japan, Japan, United States and United Kingdom can vote.")
+}
+
+test "restriction 19" {
+    handle("format", args: [["countries": ["Japan", "Japan", "United States", "United Kingdom"], "peer": "", "restricted": true]])
+    expect(output == "Only users from Japan, Japan, United States and United Kingdom can vote.")
+}
+
+test "restriction 20" {
+    handle("format", args: [["countries": ["Japan", "Japan", "United States", "United Kingdom"], "peer": "", "restricted": true]])
+    expect(output == "Only users from Japan, Japan, United States and United Kingdom can vote.")
+}

@@ -79,7 +79,7 @@ on primary() {
 on groupCreated(error) {
     if saving {
         saving = false
-        if error == nil { ui.done() } else { ui.info(error) }
+        if error == nil { ui.done() } else { ui.info(assistantErrorText(error)) }
     }
 }
 
@@ -88,42 +88,41 @@ on close() {
     ui.done()
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Header(text: l10n("AIAssistant.GroupController.Name"))
-    Card {
-        InputRow(text: $name, id: "name", placeholder: l10n("AIAssistant.GroupController.NamePlaceholder"), limit: nameLimit(), counter: true)
-    }
-    SectionGap()
-    Header(text: l10n("AIAssistant.GroupController.Members"))
-    if agents == nil {
-        Footer(text: l10n("AIAssistant.GroupController.LoadingAgents"))
-    } else {
-        Card {
-            for agent in agents key agent.id {
-                let selected = contains(members, agent.id)
-                let lead = members[0] == agent.id
-                Row(id: "member.\(agent.id)", height: lead ? 48 : 40) {
-                    HStack(spacing: 0) { Checkbox(selected: selected).offset(y: 1); Spacer() }.frame(width: 38)
-                    if lead {
-                        let label = l10n("AIAssistant.GroupController.Lead")
-                        VStack(spacing: 3, alignment: .leading) {
-                            RowTitle(text: agent.name).lineLimit(1)
-                            Text(label).font(.body).color(.text).padding(bottom: 1)
-                        }.justify(.spaceBetween).padding(top: 5, bottom: 3, trailing: 2).fillHeight().accessibility(agent.name, help: label)
-                    } else {
-                        RowTitle(text: agent.name).lineLimit(1).padding(trailing: 2)
-                    }
+FormPage(sections: [
+    ["header": l10n("AIAssistant.GroupController.Name"), "rows": [
+        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("AIAssistant.GroupController.NamePlaceholder"), "limit": nameLimit(), "counter": true]]],
+    ["id": "members", "header": l10n("AIAssistant.GroupController.Members")]
+]) {
+    slot section(s) {
+        if agents == nil {
+            Footer(text: l10n("AIAssistant.GroupController.LoadingAgents"))
+        } else {
+            Card {
+                for agent in agents key agent.id {
+                    let selected = contains(members, agent.id)
+                    let lead = members[0] == agent.id
+                    Row(id: "member.\(agent.id)", height: lead ? 48 : 40) {
+                        HStack(spacing: 0) { Checkbox(selected: selected).offset(y: 1); Spacer() }.frame(width: 38)
+                        if lead {
+                            let label = l10n("AIAssistant.GroupController.Lead")
+                            VStack(spacing: 3, alignment: .leading) {
+                                RowTitle(text: agent.name).lineLimit(1)
+                                Label(text: label).padding(bottom: 1)
+                            }.justify(.spaceBetween).padding(top: 5, bottom: 3, trailing: 2).fillHeight().accessibility(agent.name, help: label)
+                        } else {
+                            RowTitle(text: agent.name).lineLimit(1).padding(trailing: 2)
+                        }
+                        Spacer()
+                    }.onTap { emit("toggleMember", agent.id) }
+                    RowSeparator(inset: 38)
+                }
+                Row(id: "newAgent", enabled: !saving) {
+                    RowIcon(name: "icon.peerInfoAddMember")
+                    RowTitle(text: l10n("AIAssistant.GroupController.NewAgent"), color: "accent", enabled: !saving).lineLimit(1)
                     Spacer()
-                }.onTap { emit("toggleMember", agent.id) }
-                RowSeparator(inset: 38)
+                }
             }
-            Row(id: "newAgent", enabled: !saving) {
-                RowIcon(name: "icon.peerInfoAddMember")
-                RowTitle(text: l10n("AIAssistant.GroupController.NewAgent"), color: "accent", enabled: !saving).lineLimit(1)
-                Spacer()
-            }
+            Footer(text: loadError ?? (count(agents) == 0 ? l10n("AIAssistant.GroupController.FirstAgentInfo") : l10n("AIAssistant.GroupController.GroupMembersLimit_other", maximum))).markdown(false)
         }
-        Footer(text: loadError ?? (count(agents) == 0 ? l10n("AIAssistant.GroupController.FirstAgentInfo") : l10n("AIAssistant.GroupController.GroupMembersLimit_other", maximum))).markdown(false)
     }
 }

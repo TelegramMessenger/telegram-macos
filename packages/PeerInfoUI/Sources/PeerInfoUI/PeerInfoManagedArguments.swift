@@ -1,0 +1,164 @@
+import InputDataUI
+import LoomCore
+import Postbox
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
+import TelegramUtils
+
+struct PeerInfoManagedEditingState: Equatable {
+    var editingName: String? = nil
+    var editingDescriptionText = ""
+    var signatureFlags: TelegramChannelBroadcastFlags?
+    var autoTranslate: Bool?
+    var welcomeText: String?
+}
+
+struct PeerInfoManagedState: PeerInfoState {
+    var editingState: PeerInfoManagedEditingState?
+    var savingData = false
+    var updatingPhotoState: PeerInfoUpdatingPhotoState?
+}
+
+class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArguments<Context> {
+    let updatePhotoDisposable = MetaDisposable()
+    private let welcome = MetaDisposable()
+    deinit { welcome.dispose() }
+    let visibilitySetupDisposable = MetaDisposable()
+
+    var isBroadcastInfo: Bool { false }
+
+    private(set) lazy var linksManager: (raw: AnyObject?, effectiveCount: Signal<Int32, NoError>) = {
+        let created = AppActions.perform(.peerInfoMakeInviteLinksManager, context, peerId) ?? nil
+        return (created?.raw, created?.effectiveCount ?? .single(0))
+    }()
+
+    private(set) lazy var requestManager: PeerInvitationImportersContext = {
+        let manager = context.engine.peers.peerInvitationImporters(peerId: peerId, subject: .requests(query: nil))
+        manager.loadMore()
+        return manager
+    }()
+
+    func addToCommunity() { pushLoomScreen("community.intro", state: ["peerId": .int(Int(peerId.toInt64()))]) }
+
+    func removeFromCommunity(_ communityId: PeerId) {
+        let context = self.context, peerId = self.peerId, notice = self.notice
+        LoomAppUI.ask(isBroadcastInfo ? L.peerInfo.removeChannelConfirm : L.groupInfo.removeGroupFromCommunityConfirm, title: isBroadcastInfo ? L.peerInfo.removeChannelCommunity : L.groupInfo.removeGroupFromCommunity, ok: L.groupInfo.remove, for: context.window) { answer in
+            guard answer.ok else { return }
+            _ = (context.engine.peers.toggleCommunityPeerLink(communityId: communityId, peerId: peerId, action: .unlink) |> deliverOnMainQueue).start(error: { _ in
+                notice("somethingWentWrong", [])
+            }, completed: {
+                context.account.viewTracker.forceUpdateCachedPeerData(peerId: peerId)
+                context.account.viewTracker.forceUpdateCachedPeerData(peerId: communityId)
+            })
+        }
+    }
+
+    func openInviteLinks() {
+        manageStep?(.openInviteLinks)
+        showInviteLinks()
+    }
+
+    func showInviteLinks() {
+        var native: [String: Any] = ["peerId": peerId, "isChannel": isBroadcastInfo]
+        native["manager"] = linksManager.raw
+        pushLoomScreen("invite.links", native: native)
+    }
+
+    func openRequests() {
+        let open: () -> Void = { [weak self] in self?.openInviteLinks() }
+        pushLoomScreen("invitelinks.joinrequests", native: ["peerId": peerId, "manager": requestManager, "openInviteLinks": open])
+    }
+
+    func admins() {
+        manageStep?(.openAdmins)
+        pushLoomScreen("channel.admins", state: ["peerId": .int(Int(peerId.toInt64()))])
+    }
+
+    func members() {
+        manageStep?(.openMembers)
+        pushLoomScreen("peer.members", native: ["peerId": peerId])
+    }
+
+    func updateState(refreshRows: Bool = true, _ update: (inout PeerInfoManagedState) -> Void) { mutateInfoState(refreshRows: refreshRows, update) }
+
+    func updateAvatarPreview(_ update: (PeerInfoUpdatingPhotoState?) -> PeerInfoUpdatingPhotoState?) { updateState { $0.updatingPhotoState = update($0.updatingPhotoState) } }
+
+    override func dismissEdition() {
+        welcome.set(nil)
+        updateState {
+            $0.savingData = false
+            $0.editingState = nil
+        }
+    }
+
+    func updateEditingName(_ name: String, refreshRows: Bool = true) {
+        guard !isLoomEditSaving else { return }
+        manageStep?(.changeTitle)
+        updateDraft(refreshRows: refreshRows) { $0.editingName = name }
+    }
+
+    func updateEditingDescriptionText(_ text: String, refreshRows: Bool = true) {
+        guard !isLoomEditSaving else { return }
+        manageStep?(.changeDescription)
+        updateDraft(refreshRows: refreshRows) { $0.editingDescriptionText = text }
+    }
+
+    func updateDraft(refreshRows: Bool = true, _ update: (inout PeerInfoManagedEditingState) -> Void) {
+        updateState(refreshRows: refreshRows) { state in
+            if state.editingState != nil { update(&state.editingState!) }
+        }
+    }
+
+    override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool {
+        if editable {
+            guard let peer = peerViewMainPeer(peerView) else { return true }
+            let channel = isBroadcastInfo || peer.isSupergroup ? peerView.cachedData as? CachedChannelData : nil
+            let group = isBroadcastInfo ? nil : peerView.cachedData as? CachedGroupData
+            guard channel != nil || group != nil else { return true }
+            updateState {
+                $0.savingData = false
+                $0.editingState = .init(editingName: peer.displayTitle, editingDescriptionText: channel?.about ?? group?.about ?? "")
+            }
+            if LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1,
+               (peer as? TelegramChannel)?.hasPermission(.manageWelcomeMessages) ?? (peer as? TelegramGroup)?.hasPermission(.manageWelcomeMessages) ?? false {
+                let history = context.account.viewTracker.welcomeMessagesViewForLocation(peerId: peerId) |> map { $0.0.entries.first?.message.text }
+                let refresh = Signal<Void, NoError>.single(()) |> then(context.engine.messages.refreshWelcomeMessages(peerId: peerId))
+                welcome.set((combineLatest(history, refresh) |> map { $0.0 } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] text in
+                    self?.updateDraft { $0.welcomeText = text }
+                }))
+            }
+            return true
+        }
+        let draft = (state as? PeerInfoManagedState)?.editingState
+        let changes = peerInfoManagedChanges(draft, view: peerView, includesBasicGroups: !isBroadcastInfo)
+        guard !changes.invalid else { return false }
+        let signatures = draft?.signatureFlags, translate = draft?.autoTranslate
+        guard changes.changed || signatures != nil || translate != nil else { dismissEdition(); return true }
+        updateState { $0.savingData = true }
+        let title: Signal<Void, NoError> = changes.title.map {
+            context.engine.peers.updatePeerTitle(peerId: peerId, title: $0) |> `catch` { _ in .complete() }
+        } ?? .complete()
+        let description: Signal<Void, NoError> = changes.description.map {
+            context.engine.peers.updatePeerDescription(peerId: peerId, description: $0.isEmpty ? nil : $0) |> `catch` { _ in .complete() }
+        } ?? .complete()
+        let signing = signatures.map { context.engine.peers.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: $0.contains(.messagesShouldHaveSignatures), profilesEnabled: $0.contains(.messagesShouldHaveProfiles)) } ?? .complete()
+        let translation = translate.map { context.engine.peers.toggleAutoTranslation(peerId: peerId, enabled: $0) } ?? .complete()
+        submitEdits(combineLatest(title, description, signing, translation), controller: controller)
+        return true
+    }
+}
+
+func peerInfoManagedChanges(_ draft: PeerInfoManagedEditingState?, view: PeerView, includesBasicGroups: Bool) -> (title: String?, description: String?, invalid: Bool, changed: Bool) {
+    guard let draft, let peer = view.peers[view.peerId] else { return (nil, nil, false, false) }
+    guard peer is TelegramChannel || (includesBasicGroups && peer is TelegramGroup) else { return (nil, nil, false, false) }
+    let currentDescription = (view.cachedData as? CachedChannelData)?.about ?? (view.cachedData as? CachedGroupData)?.about
+    let changes = PeerInfoStructure.record("managedChanges", [
+        "title": draft.editingName.map(Value.string) ?? .null,
+        "description": .string(draft.editingDescriptionText),
+        "originalTitle": .string(peer.displayTitle),
+        "originalDescription": currentDescription.map(Value.string) ?? .null,
+        "cached": .bool(view.cachedData is CachedChannelData || view.cachedData is CachedGroupData),
+    ])
+    return (changes["title"]?.asString, changes["description"]?.asString, changes["invalid"] != .bool(false), changes["changed"] == .bool(true))
+}

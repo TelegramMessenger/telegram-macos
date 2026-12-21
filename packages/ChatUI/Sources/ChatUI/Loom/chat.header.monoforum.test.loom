@@ -4,7 +4,7 @@ test "before the source publishes, only the toggle is available" {
     expect(element("toggle").frame.width == 40 && element("toggle").frame.height == 40)
     expect(!element("mf.0").exists)
     tap("toggle")
-    expectCall("chatHeader.toggleMonoforum", args: [""])
+    expectEvent("toggleMonoforum", args: [""])
 }
 
 test "an empty topic list shows only All" {
@@ -14,8 +14,8 @@ test "an empty topic list shows only All" {
     expect(!element("mf.1").exists)
     tap("mf.0")
     menu("mf.0")
-    expectCall("chatHeader.selectMonoforum", args: ["", 0])
-    expectCall("chatHeader.monoforumMenu", count: 0)
+    expectEvent("selectMonoforum", args: ["", 0])
+    expectEvent("monoforumMenu", count: 0)
 }
 
 test "a single custom-emoji topic keeps its text and actions" {
@@ -25,16 +25,16 @@ test "a single custom-emoji topic keeps its text and actions" {
     expect(!element("mf.2").exists)
     tap("mf.1")
     menu("mf.1")
-    expectCall("chatHeader.selectMonoforum", args: ["", 1])
-    expectCall("chatHeader.monoforumMenu", args: ["", 1])
+    expectEvent("selectMonoforum", args: ["", 1])
+    expectEvent("monoforumMenu", args: ["", 1])
 }
 
 test "topic order, span text and menu eligibility follow the Swift snapshot" {
     expect(element("mf.0").text == "All")
     expect(element("mf.1").text == "🤡  ")
-    expect(element("mf.2").text == "🤡  General")
+    expect(element("mf.2").text == "🤡  General " + formatCompactNumber(1234))
     expect(element("mf.3").text == "🤡  Custom 🤍")
-    expect(element("mf.4").text == "🤡   Long mixed-direction name שלום and مرحبا with a very long ending")
+    expect(element("mf.4").text == "🤡   Long mixed-direction name שלום and مرحبا with a very long ending 1")
     expect(element("mf.5").text == "🤡  Unpinned")
     expect(element("mf.6").text == "🤡  All")
     expect(element("mf.7").text == "🤡  New Chat")
@@ -43,20 +43,20 @@ test "topic order, span text and menu eligibility follow the Swift snapshot" {
     menu("mf.1")
     menu("mf.6")
     menu("mf.7")
-    expectCall("chatHeader.selectMonoforum", args: ["", 1])
-    expectCall("chatHeader.monoforumMenu", count: 0)
+    expectEvent("selectMonoforum", args: ["", 1])
+    expectEvent("monoforumMenu", count: 0)
     menu("mf.2")
-    expectCall("chatHeader.monoforumMenu", args: ["", 2])
+    expectEvent("monoforumMenu", args: ["", 2])
     tap("mf.4")
-    expectCall("chatHeader.selectMonoforum", args: ["", 4])
+    expectEvent("selectMonoforum", args: ["", 4])
     move("mf.2", to: 1)
-    expectCall("chatHeader.moveMonoforum", args: ["", 2, 3])
+    expectCall("chats.setPinnedTopics", args: ["100", [12, 1]])
 }
 
 test "an unknown selection leaves the start of the strip visible" {
     scenario("unknown")
     expect(element("mf.0").visible && element("mf.0").text == "All")
-    expect(element("mf.2").visible && element("mf.2").text == "🤡  General")
+    expect(element("mf.2").visible && element("mf.2").text == "🤡  General " + formatCompactNumber(1234))
 }
 
 test "selecting zero reveals the first synthetic topic after the leading tab" {
@@ -65,7 +65,7 @@ test "selecting zero reveals the first synthetic topic after the leading tab" {
     expect(element("mf.7").visible && element("mf.7").text == "🤡  New Chat")
     expect(!element("mf.0").visible)
     tap("mf.6")
-    expectCall("chatHeader.selectMonoforum", args: ["", 6])
+    expectEvent("selectMonoforum", args: ["", 6])
 }
 
 test "the new-topic sentinel shows New Chat for a user-managed forum bot" {
@@ -73,7 +73,7 @@ test "the new-topic sentinel shows New Chat for a user-managed forum bot" {
     expect(element("mf.0").visible && element("mf.0").text == "New Chat")
     expect(!element("mf.1").exists)
     tap("mf.0")
-    expectCall("chatHeader.selectMonoforum", args: ["", 0])
+    expectEvent("selectMonoforum", args: ["", 0])
 }
 
 test "a user-managed forum bot also shows New Chat with no selected ID" {
@@ -102,14 +102,38 @@ test "a pinned gap retains the same movable slice" {
     expect(element("mf.2").text == "🤡  Gap")
     expect(element("mf.3").text == "🤡  Last")
     move("mf.1", to: 1)
-    expectCall("chatHeader.moveMonoforum", args: ["", 1, 2])
+    expectCall("chats.setPinnedTopics", args: ["101", [19, 12]])
 }
 
 test "RTL preserves mixed-direction titles and logical action indices" {
     scenario("rtl")
-    expect(element("mf.4").text == "🤡   Long mixed-direction name שלום and مرحبا with a very long ending")
+    expect(element("mf.4").text == "🤡   Long mixed-direction name שלום and مرحبا with a very long ending 1")
     tap("mf.4")
-    expectCall("chatHeader.selectMonoforum", args: ["", 4])
+    expectEvent("selectMonoforum", args: ["", 4])
     menu("mf.4")
-    expectCall("chatHeader.monoforumMenu", args: ["", 4])
+    expectEvent("monoforumMenu", args: ["", 4])
+}
+
+test "unread takes precedence over pin and only vertical rows can show the lock" {
+    expect(element("mf.badge.2").text == formatCompactNumber(1234))
+    expect(element("mf.badge.2").frame.width == 33 && element("mf.badge.2").frame.height == 20)
+    expect(element("mf.badge.3").frame.width == 21 && element("mf.badge.3").frame.height == 18)
+    expect(element("mf.badge.4").frame.width == 20 && element("mf.badge.4").frame.height == 20)
+    expect(!element("mf.badge.5").exists)
+    set(panel: ["lineHeight": 16, "items": [["id": 7, "label": "Topic", "closed": true]]])
+    expect(!element("mf.badge.1").exists)
+}
+
+test "the host only says the topics are ready; the document measures the title line" {
+    scenario("initial")
+    expect(!element("mf.0").exists)
+    set(panel: ["ready": true, "items": [], "selectedId": nil])
+    expect(element("mf.0").visible && element("mf.0").text == "All")
+}
+
+test "topic counters and peer labels come from shared row facts" {
+    expect(topicTab(["title": "Topic", "peerTitle": "User", "unreadCount": 12, "muted": true]).label == "Topic")
+    expect(topicTab(["peerTitle": "User", "unreadCount": 0]).avatar)
+    expect(topicTab(["peerTitle": "User", "unreadCount": 0]).unread == nil)
+    expect(topicTab(["unreadCount": 12, "muted": true]).unread.muted)
 }

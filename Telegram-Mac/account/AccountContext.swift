@@ -4,205 +4,36 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import ColorPalette
-import TGUIKit
+import LoomAppKit; import Colors; import FoundationUtils
 import InAppSettings
 import ThemeSettings
-import Reactions
-import FetchManager
 #if !SHARE
+import TelegramMedia
 import TelegramContext
 import TelegramTheme
-import InlineStickers
+import InlineStickerLayer
 import ChatHistoryModel
-import PhoneNumberUtils
+import TelegramHelpers
 import TelegramCallsCore
-import CaptureExclusion
-import DiceCache
+import ChatHeaderPanels
+import ChatMessageContent
 import ChatModeTypes
 import TelegramUtils
-import TelegramMediaUtils
-import InAppPurchaseManager
-import CurrencyFormat
 import WalletContext
+import WalletUI
 import HTMLBubbles
 import LoomStore
+import TelegramCoreBackend
+#else
+import TelegramContextShare
 #endif
-import ApiCredentials
 #if !SHARE
 import HiddenChats
 import DataUsageUI
+import ChatListUI
 #endif
-
-
-#if !SHARE
-#endif
-
-
-
-
-public struct PremiumConfiguration {
-    public static var defaultValue: PremiumConfiguration {
-        return PremiumConfiguration(
-            isPremiumDisabled: false,
-            showPremiumGiftInAttachMenu: false,
-            showPremiumGiftInTextField: false,
-            giveawayGiftsPurchaseAvailable: false,
-            boostsPerGiftCount: 3,
-            audioTransciptionTrialMaxDuration: 300,
-            audioTransciptionTrialCount: 2,
-            minChannelNameColorLevel: 1,
-            minChannelNameIconLevel: 4,
-            minChannelProfileColorLevel: 5,
-            minChannelProfileIconLevel: 7,
-            minChannelEmojiStatusLevel: 8,
-            minChannelWallpaperLevel: 9,
-            minChannelCustomWallpaperLevel: 10,
-            minChannelRestrictAdsLevel: 50,
-            minGroupProfileIconLevel: 7,
-            minGroupEmojiStatusLevel: 8,
-            minGroupWallpaperLevel: 9,
-            minGroupCustomWallpaperLevel: 9,
-            minGroupEmojiPackLevel: 9,
-            minGroupAudioTranscriptionLevel: 9,
-            minChannelWearGiftLevel: 8,
-            minChannelAutotranslationLevel: 3
-        )
-    }
-    
-    public let isPremiumDisabled: Bool
-    public let showPremiumGiftInAttachMenu: Bool
-    public let showPremiumGiftInTextField: Bool
-    public let giveawayGiftsPurchaseAvailable: Bool
-    public let boostsPerGiftCount: Int32
-    public let audioTransciptionTrialMaxDuration: Int32
-    public let audioTransciptionTrialCount: Int32
-    public let minChannelNameColorLevel: Int32
-    public let minChannelNameIconLevel: Int32
-    public let minChannelProfileColorLevel: Int32
-    public let minChannelProfileIconLevel: Int32
-    public let minChannelEmojiStatusLevel: Int32
-    public let minChannelWallpaperLevel: Int32
-    public let minChannelCustomWallpaperLevel: Int32
-    public let minChannelRestrictAdsLevel: Int32
-    public let minChannelWearGiftLevel: Int32
-
-    
-    public let minGroupProfileIconLevel: Int32
-    public let minGroupEmojiStatusLevel: Int32
-    public let minGroupWallpaperLevel: Int32
-    public let minGroupCustomWallpaperLevel: Int32
-    public let minGroupEmojiPackLevel: Int32
-    public let minGroupAudioTranscriptionLevel: Int32
-    public let minChannelAutotranslationLevel: Int32
-    fileprivate init(
-        isPremiumDisabled: Bool,
-        showPremiumGiftInAttachMenu: Bool,
-        showPremiumGiftInTextField: Bool,
-        giveawayGiftsPurchaseAvailable: Bool,
-        boostsPerGiftCount: Int32,
-        audioTransciptionTrialMaxDuration: Int32,
-        audioTransciptionTrialCount: Int32,
-        minChannelNameColorLevel: Int32,
-        minChannelNameIconLevel: Int32,
-        minChannelProfileColorLevel: Int32,
-        minChannelProfileIconLevel: Int32,
-        minChannelEmojiStatusLevel: Int32,
-        minChannelWallpaperLevel: Int32,
-        minChannelCustomWallpaperLevel: Int32,
-        minChannelRestrictAdsLevel: Int32,
-        minGroupProfileIconLevel: Int32,
-        minGroupEmojiStatusLevel: Int32,
-        minGroupWallpaperLevel: Int32,
-        minGroupCustomWallpaperLevel: Int32,
-        minGroupEmojiPackLevel: Int32,
-        minGroupAudioTranscriptionLevel: Int32,
-        minChannelWearGiftLevel: Int32,
-        minChannelAutotranslationLevel: Int32
-    ) {
-        self.isPremiumDisabled = isPremiumDisabled
-        self.showPremiumGiftInAttachMenu = showPremiumGiftInAttachMenu
-        self.showPremiumGiftInTextField = showPremiumGiftInTextField
-        self.giveawayGiftsPurchaseAvailable = giveawayGiftsPurchaseAvailable
-        self.boostsPerGiftCount = boostsPerGiftCount
-        self.audioTransciptionTrialMaxDuration = audioTransciptionTrialMaxDuration
-        self.audioTransciptionTrialCount = audioTransciptionTrialCount
-        self.minChannelNameColorLevel = minChannelNameColorLevel
-        self.minChannelNameIconLevel = minChannelNameIconLevel
-        self.minChannelProfileColorLevel = minChannelProfileColorLevel
-        self.minChannelProfileIconLevel = minChannelProfileIconLevel
-        self.minChannelEmojiStatusLevel = minChannelEmojiStatusLevel
-        self.minChannelWallpaperLevel = minChannelWallpaperLevel
-        self.minChannelCustomWallpaperLevel = minChannelCustomWallpaperLevel
-        self.minChannelRestrictAdsLevel = minChannelRestrictAdsLevel
-        self.minGroupProfileIconLevel = minGroupProfileIconLevel
-        self.minGroupEmojiStatusLevel = minGroupEmojiStatusLevel
-        self.minGroupWallpaperLevel = minGroupWallpaperLevel
-        self.minGroupCustomWallpaperLevel = minGroupCustomWallpaperLevel
-        self.minGroupEmojiPackLevel = minGroupEmojiPackLevel
-        self.minGroupAudioTranscriptionLevel = minGroupAudioTranscriptionLevel
-        self.minChannelWearGiftLevel = minChannelWearGiftLevel
-        self.minChannelAutotranslationLevel = minChannelAutotranslationLevel
-    }
-    
-    public static func with(appConfiguration: AppConfiguration) -> PremiumConfiguration {
-        let defaultValue = self.defaultValue
-        if let data = appConfiguration.data {
-            func get(_ value: Any?) -> Int32? {
-                return (value as? Double).flatMap(Int32.init)
-            }
-            return PremiumConfiguration(
-                isPremiumDisabled: data["premium_purchase_blocked"] as? Bool ?? defaultValue.isPremiumDisabled,
-                showPremiumGiftInAttachMenu: data["premium_gift_attach_menu_icon"] as? Bool ?? defaultValue.showPremiumGiftInAttachMenu,
-                showPremiumGiftInTextField: data["premium_gift_text_field_icon"] as? Bool ?? defaultValue.showPremiumGiftInTextField,
-                giveawayGiftsPurchaseAvailable: data["giveaway_gifts_purchase_available"] as? Bool ?? defaultValue.giveawayGiftsPurchaseAvailable,
-                boostsPerGiftCount: get(data["boosts_per_sent_gift"]) ?? defaultValue.boostsPerGiftCount,
-                audioTransciptionTrialMaxDuration: get(data["transcribe_audio_trial_duration_max"]) ?? defaultValue.audioTransciptionTrialMaxDuration,
-                audioTransciptionTrialCount: get(data["transcribe_audio_trial_weekly_number"]) ?? defaultValue.audioTransciptionTrialCount,
-                minChannelNameColorLevel: get(data["channel_color_level_min"]) ?? defaultValue.minChannelNameColorLevel,
-                minChannelNameIconLevel: get(data["channel_bg_icon_level_min"]) ?? defaultValue.minChannelNameIconLevel,
-                minChannelProfileColorLevel: get(data["channel_profile_color_level_min"]) ?? defaultValue.minChannelProfileColorLevel,
-                minChannelProfileIconLevel: get(data["channel_profile_bg_icon_level_min"]) ?? defaultValue.minChannelProfileIconLevel,
-                minChannelEmojiStatusLevel: get(data["channel_emoji_status_level_min"]) ?? defaultValue.minChannelEmojiStatusLevel,
-                minChannelWallpaperLevel: get(data["channel_wallpaper_level_min"]) ?? defaultValue.minChannelWallpaperLevel,
-                minChannelCustomWallpaperLevel: get(data["channel_custom_wallpaper_level_min"]) ?? defaultValue.minChannelCustomWallpaperLevel,
-                minChannelRestrictAdsLevel: get(data["channel_restrict_sponsored_level_min"]) ?? defaultValue.minChannelRestrictAdsLevel,
-                minGroupProfileIconLevel: get(data["group_profile_bg_icon_level_min "]) ?? defaultValue.minGroupProfileIconLevel,
-                minGroupEmojiStatusLevel: get(data["group_emoji_status_level_min"]) ?? defaultValue.minGroupEmojiStatusLevel,
-                minGroupWallpaperLevel: get(data["group_wallpaper_level_min"]) ?? defaultValue.minGroupWallpaperLevel,
-                minGroupCustomWallpaperLevel: get(data["group_custom_wallpaper_level_min"]) ?? defaultValue.minGroupCustomWallpaperLevel,
-                minGroupEmojiPackLevel: get(data["group_emoji_stickers_level_min"]) ?? defaultValue.minGroupEmojiPackLevel,
-                minGroupAudioTranscriptionLevel: get(data["group_transcribe_level_min"]) ?? defaultValue.minGroupAudioTranscriptionLevel,
-                minChannelWearGiftLevel: get(data["channel_emoji_status_level_min"]) ?? defaultValue.minChannelWearGiftLevel,
-                minChannelAutotranslationLevel: get(data["channel_autotranslation_level_min"]) ?? defaultValue.minChannelWearGiftLevel
-            )
-        } else {
-            return defaultValue
-        }
-    }
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-enum ApplyThemeUpdate {
-    case local(ColorPalette)
-    case cloud(TelegramTheme)
-}
-
-
 
 private var lastTimeFreeSpaceNotified: TimeInterval?
-
-
 
 #if !SHARE
 private final class AccountMainQueueContexts {
@@ -218,15 +49,33 @@ private final class AccountMainQueueContexts {
         self.engine = engine
     }
 }
+
+private final class AccountMainQueueContextsOwner {
+    private var contexts: AccountMainQueueContexts?
+
+    init(_ contexts: AccountMainQueueContexts) {
+        self.contexts = contexts
+    }
+
+    var value: AccountMainQueueContexts {
+        return self.contexts!
+    }
+
+    func releaseOnMainQueue() {
+        Queue.mainQueue().async {
+            self.contexts = nil
+        }
+    }
+}
 #endif
 
 struct AccountContextInitialData {
     let isPremium: Bool
-    let appConfiguration: AppConfiguration?
+    let appConfiguration: LaunchAppConfiguration
 
     static func read(_ transaction: Transaction, peerId: PeerId) -> AccountContextInitialData {
         let isPremium = (transaction.getPeer(peerId) as? TelegramUser)?.flags.contains(.isPremium) ?? false
-        let appConfiguration = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self)
+        let appConfiguration = LaunchAppConfiguration(entry: transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration))
         return AccountContextInitialData(isPremium: isPremium, appConfiguration: appConfiguration)
     }
 }
@@ -238,13 +87,12 @@ final class AccountContext {
     
     var bindings: AccountContextBindings = AccountContextBindings()
 
-
     #if !SHARE
     let fetchManager: FetchManager
     let diceCache: DiceCache
     let inlinePacksContext: InlineStickersContext
     let cachedGroupCallContexts: AccountGroupCallContextCacheImpl
-    let networkStatusManager: NetworkStatusManager
+    private let skinTitlebar: SkinWindowTitlebar?
     lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: self.engine)
     let starsContext: StarsContext
     let tonContext: StarsContext
@@ -260,7 +108,7 @@ final class AccountContext {
         guard !self.isRefreshingWalletAvailability else {
             return
         }
-        if WalletConfiguration.with(appConfiguration: self.appConfiguration).isAvailable {
+        if self.appConfiguration.isWalletAvailable {
             completion(true)
             return
         }
@@ -272,16 +120,20 @@ final class AccountContext {
         self.walletAvailabilityRefresh.set(refresh.start(next: { [weak self] configuration in
             guard let self else { return }
             self.isRefreshingWalletAvailability = false
-            completion(WalletConfiguration.with(appConfiguration: configuration ?? self.appConfiguration).isAvailable)
+            completion((configuration ?? self.appConfiguration).isWalletAvailable)
         }))
     }
 
     lazy var giftAuctionsManager: GiftAuctionsManager = GiftAuctionsManager(account: self.account)
     lazy var loomStore: LoomStore = LoomStorePostbox.makeStore(postbox: self.account.postbox)
+    lazy var loomAppData: LoomAppDataAccountBackend = self.makeLoomAppData()
     let starsSubscriptionsContext: StarsSubscriptionsContext
     let captureExclusionManager = CaptureExclusionManager()
     let currentCountriesConfiguration: Atomic<CountriesConfiguration> = Atomic(value: CountriesConfiguration(countries: []))
-    var contentConfig: ContentSettingsConfiguration = .default
+    let mediaContentSettings = ValuePromise<ContentSettingsConfiguration>(.default)
+    var contentConfig: ContentSettingsConfiguration = .default {
+        didSet { mediaContentSettings.set(contentConfig) }
+    }
 
     private let _emojiGameInfo: Atomic<EmojiGameInfo> = Atomic(value: .unavailable)
     var emojiGameInfo: EmojiGameInfo {
@@ -300,45 +152,39 @@ final class AccountContext {
     #endif
     private(set) var timeDifference:TimeInterval  = 0
     #if !SHARE
-        
-    
+
     let peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager
-    private let mainQueueContexts: Unmanaged<AccountMainQueueContexts>
+    private let mainQueueContexts: AccountMainQueueContextsOwner
     var blockedPeersContext: BlockedPeersContext {
-        return self.mainQueueContexts.takeUnretainedValue().blockedPeersContext
+        return self.mainQueueContexts.value.blockedPeersContext
     }
     var storiesBlockedPeersContext: BlockedPeersContext {
-        return self.mainQueueContexts.takeUnretainedValue().storiesBlockedPeersContext
+        return self.mainQueueContexts.value.storiesBlockedPeersContext
     }
     var activeSessionsContext: ActiveSessionsContext {
-        return self.mainQueueContexts.takeUnretainedValue().activeSessionsContext
+        return self.mainQueueContexts.value.activeSessionsContext
     }
     var webSessions: WebSessionsContext {
-        return self.mainQueueContexts.takeUnretainedValue().webSessions
+        return self.mainQueueContexts.value.webSessions
     }
     let reactions: Reactions
     let dockControl: DockControl
     private(set) var reactionSettings: ReactionSettings = ReactionSettings.default
-    private let reactionSettingsDisposable = MetaDisposable()
     private var chatInterfaceTempState:[PeerAndThreadId : ChatInterfaceTempState] = [:]
-    
-    
+
     private let _chatThemes: Promise<[(ChatTheme, TelegramPresentationTheme)]> = Promise([])
     var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> {
         return _chatThemes.get() |> deliverOnMainQueue
     }
-    
-    
-    
-    private let _cloudThemes: Promise<[TelegramTheme]> = Promise()
+
+    private let cloudThemes = AccountCloudThemes()
     var cloudThemeList: Signal<[TelegramTheme], NoError> {
-        return _cloudThemes.get() |> deliverOnMainQueue
+        return cloudThemes.get()
     }
 
     private(set) var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) = ([], (0, 0))
     #endif
 
-    
     private let _emoticonThemes = Atomic<[(ChatTheme, TelegramPresentationTheme)]>(value: [])
     var emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] {
         return _emoticonThemes.with { $0 }
@@ -349,32 +195,14 @@ final class AccountContext {
     private(set) var isSupport: Bool = false
     private(set) var isExternal: Bool = false
 
-    
-    var isCurrent: Bool = false {
-        didSet {
-            if !self.isCurrent {
-                //self.callManager = nil
-            }
-        }
-    }
-    
-    
-    private(set) var isPremium: Bool = false {
-        didSet {
-            #if !SHARE
-            self.reactions.isPremium = isPremium
-            #endif
-        }
-    }
+
+    private(set) var isPremium: Bool = false
     #if !SHARE
     var premiumIsBlocked: Bool {
-        return self.premiumLimits.premium_purchase_blocked
+        return PremiumLimitConfig.isPurchaseBlocked(in: appConfiguration)
     }
     #endif
     
-    private let premiumDisposable = MetaDisposable()
-    
-    private let globalLocationDisposable = MetaDisposable()
     let globalPeerHandler:Promise<ChatLocation?> = Promise()
     
     private let _globalLocationId = Atomic<ChatLocation?>(value: nil)
@@ -391,10 +219,7 @@ final class AccountContext {
     }
     
     private(set) var autologinToken: String?
-    
-    let hasPassportSettings: Promise<Bool> = Promise(false)
 
-    private var _recentlyPeerUsed:[PeerId] = []
     private let _recentlyUserPeerIds = ValuePromise<[PeerId]>([])
     var recentlyUserPeerIds:Signal<[PeerId], NoError> {
         #if !SHARE
@@ -415,32 +240,19 @@ final class AccountContext {
         #endif
     }
     
-    private(set) var recentlyPeerUsed:[PeerId] {
-        set {
-            _recentlyPeerUsed = newValue
-            _recentlyUserPeerIds.set(newValue)
-        }
-        get {
-            return _recentlyPeerUsed
-        }
+    private var recentlyPeerUsed: [PeerId] = [] {
+        didSet { _recentlyUserPeerIds.set(recentlyPeerUsed) }
     }
-    
+
     var peerId: PeerId {
         return account.peerId
     }
     
-    private let updateDifferenceDisposable = MetaDisposable()
-    private let temporaryPwdDisposable = MetaDisposable()
     private let actualizeCloudTheme = MetaDisposable()
     private let applyThemeDisposable = MetaDisposable()
-    private let cloudThemeObserver = MetaDisposable()
-    private let freeSpaceDisposable = MetaDisposable()
-    private let prefDisposable = DisposableSet()
-    private let checkSidebarShouldEnable = MetaDisposable()
-    private let actionsDisposable = DisposableSet()
+    private let subscriptions = DisposableSet()
     private let _limitConfiguration: Atomic<LimitsConfiguration> = Atomic(value: LimitsConfiguration.defaultValue)
-    
-    
+
     private var _peerNameColors: PeerNameColors?
     
     var limitConfiguration: LimitsConfiguration {
@@ -479,29 +291,22 @@ final class AccountContext {
         }
         return .init(colors: [:], darkColors: [:], displayOrder: [], profileColors: [:], profileDarkColors: [:], profilePaletteColors: [:], profilePaletteDarkColors: [:], profileStoryColors: [:], profileStoryDarkColors: [:], profileDisplayOrder: [], nameColorsChannelMinRequiredBoostLevel: [:], nameColorsGroupMinRequiredBoostLevel: [:])
     }
-    
-    
-    private var _myPeer: Peer?
-    
-    var myPeer: Peer? {
-        return _myPeer
-    }
 
-    
-    
+    private(set) var myPeer: Peer?
+
     static func applicationIsVisible() -> Signal<Bool, NoError> {
         return Signal { subscriber in
             let center = NotificationCenter.default
             let update: () -> Void = {
-                let visible = !NSApp.isHidden && NSApp.windows.contains(where: { window in
+                let visible = !Platform.current.application.isHidden && NSApp.windows.contains(where: { window in
                     window.isVisible && !window.isMiniaturized
                 })
                 subscriber.putNext(visible)
             }
             let names: [Notification.Name] = [
-                NSApplication.didHideNotification,
-                NSApplication.didUnhideNotification,
-                NSApplication.didBecomeActiveNotification,
+                Platform.current.application.notification(.didHide),
+                Platform.current.application.notification(.didUnhide),
+                Platform.current.application.notification(.didBecomeActive),
                 NSWindow.didMiniaturizeNotification,
                 NSWindow.didDeminiaturizeNotification
             ]
@@ -534,18 +339,14 @@ final class AccountContext {
             self.layoutHandler.set(self.layout)
         }
     }
-    
-    
+
     private let layoutHandler:ValuePromise<SplitViewState> = ValuePromise(ignoreRepeated:true)
     var layoutValue: Signal<SplitViewState, NoError> {
         return layoutHandler.get()
     }
-    
-    
 
     var isInGlobalSearch: Bool = false
-    
-    
+
     private let _contentSettings: Atomic<ContentSettings> = Atomic(value: ContentSettings.default)
     
     var contentSettings: ContentSettings {
@@ -560,10 +361,8 @@ final class AccountContext {
     
     let engine: TelegramEngine
 
-    public private(set) var audioTranscriptionTrial: AudioTranscription.TrialState = .defaultValue
+    private(set) var audioTranscriptionTrial: AudioTranscription.TrialState = .defaultValue
 
-
-    
     init(sharedContext: SharedAccountContext, window: Window, account: Account, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil) {
         self.sharedContext = sharedContext
         self.account = account
@@ -572,14 +371,15 @@ final class AccountContext {
         self.engine.feed.resumeEventReporting()
         self.isSupport = isSupport
         self.isExternal = isExternal
+        var walletAvailability: ValuePromise<Bool>?
         #if !SHARE
-        self.mainQueueContexts = Unmanaged.passRetained(AccountMainQueueContexts(account: account, engine: self.engine))
+        self.mainQueueContexts = AccountMainQueueContextsOwner(AccountMainQueueContexts(account: account, engine: self.engine))
         self.peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(self.engine, account: account)
         self.diceCache = DiceCache(postbox: account.postbox, engine: self.engine)
         self.inlinePacksContext = .init(postbox: account.postbox, engine: self.engine)
         self.fetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: DownloadedMediaStoreManagerImpl(postbox: account.postbox, accountManager: sharedContext.accountManager))
         self.cachedGroupCallContexts = AccountGroupCallContextCacheImpl()
-        self.networkStatusManager = NetworkStatusManager(account: account, window: window, managesWindowTitle: !isExternal)
+        self.skinTitlebar = isExternal ? nil : SkinWindowTitlebar(window: window, unreadCount: accountBadgeCount(account, sharedContext: sharedContext))
         self.reactions = Reactions(engine)
         self.dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
         self.starsContext = engine.payments.peerStarsContext()
@@ -592,10 +392,9 @@ final class AccountContext {
                 return primary?.id == account.id
             }
             |> distinctUntilChanged
-            let walletAvailable = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
-            |> map { WalletConfiguration.with(appConfiguration: $0).isAvailable }
-            |> distinctUntilChanged
-            let networkAvailable = combineLatest(account.networkState, walletAvailable)
+            let availability = ValuePromise<Bool>(ignoreRepeated: true)
+            walletAvailability = availability
+            let networkAvailable = combineLatest(account.networkState, availability.get())
             |> map { state, walletAvailable -> Bool in
                 guard walletAvailable else {
                     return false
@@ -614,7 +413,7 @@ final class AccountContext {
                 applicationInForeground: AccountContext.applicationIsVisible(),
                 accountIsCurrent: accountIsCurrent,
                 networkAvailable: networkAvailable,
-                applicationIsPasscodeLocked: (NSApp.delegate as? AppDelegate)?.isPasscodeLocked ?? .single(false),
+                applicationIsPasscodeLocked: (Platform.current.application.delegate as? AppDelegate)?.isPasscodeLocked ?? .single(false),
                 log: { message in
                     Logger.shared.log("WalletContext", message)
                     #if DEBUG
@@ -695,11 +494,10 @@ final class AccountContext {
             return (gifts, defaultPrice)
         } |> deliverOnMainQueue
         
-        actionsDisposable.add(signal.start(next: { [weak self] value in
+        subscriptions.add(signal.start(next: { [weak self] value in
             self?.premiumProductsAndPrice = value
         }))
-        
-        
+
     #endif
         
         let engine = self.engine
@@ -708,21 +506,20 @@ final class AccountContext {
         
         if let initialData {
             self.isPremium = initialData.isPremium
-            #if !SHARE
-            self.reactions.isPremium = initialData.isPremium
-            #endif
-            if let configuration = initialData.appConfiguration {
+            if let configuration = initialData.appConfiguration.value {
                 _ = self._appConfiguration.swap(configuration)
             }
         }
 
         let limitConfiguration = _limitConfiguration
-        prefDisposable.add(account.postbox.preferencesView(keys: [PreferencesKeys.limitsConfiguration]).start(next: { view in
+        subscriptions.add(account.postbox.preferencesView(keys: [PreferencesKeys.limitsConfiguration]).start(next: { view in
             _ = limitConfiguration.swap(view.values[PreferencesKeys.limitsConfiguration]?.get(LimitsConfiguration.self) ?? LimitsConfiguration.defaultValue)
         }))
         let appConfiguration = _appConfiguration
-        prefDisposable.add(account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration]).start(next: { view in
-            let configuration = view.values[PreferencesKeys.appConfiguration]?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
+        let contentSettings = _contentSettings
+        let entries = account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration])
+        |> map { $0.values[PreferencesKeys.appConfiguration] }
+        subscriptions.add(LaunchAppConfiguration.observe(entries, initial: initialData?.appConfiguration, walletAvailability: walletAvailability, updateConfiguration: { configuration in
             _ = appConfiguration.swap(configuration)
             #if !SHARE
             let flag = configuration.data?["macos_accessibility_disabled"]
@@ -731,25 +528,29 @@ final class AccountContext {
                 if FastSettings.accessibilityServerDisabled != disabled {
                     FastSettings.accessibilityServerDisabled = disabled
                 }
-                TGUIKitAccessibility.isEnabled = FastSettings.accessibilityTreeEffective
+                Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
             }
             #endif
+        }, updateContentSettings: { settings in
+            _ = contentSettings.swap(settings)
         }))
         #if !SHARE
         let emojiGameInfo = _emojiGameInfo
-        prefDisposable.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.EmojiGame()).start(next: { info in
+        subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.EmojiGame()).start(next: { info in
             _ = emojiGameInfo.swap(info)
         }))
         #endif
  
-        prefDisposable.add((account.postbox.peerView(id: account.peerId) |> deliverOnMainQueue).start(next: { [weak self] peerView in
-            self?._myPeer = peerView.peers[peerView.peerId]
+        let accountPeer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
+        subscriptions.add(observeAccountPeer(accountPeer, trial: {
+            engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.AudioTranscriptionTrial())
+        }, updatePeer: { [weak self] peer, premium in
+            self?.myPeer = peer
+            self?.isPremium = premium
+        }, updateTrial: { [weak self] state in
+            self?.audioTranscriptionTrial = state
         }))
-        
-        
-       
-        
-        
+
         #if !SHARE
        
         let chatThemes = preparedChatThemes(presentation: themeSignal, themes: engine.themes.getChatThemes(accountManager: sharedContext.accountManager), cacheWallpaper: { wallpaper in
@@ -757,16 +558,12 @@ final class AccountContext {
         })
         let themes = (chatThemes |> then(.complete() |> suspendAwareDelay(20.0 * 60.0, queue: .concurrentDefaultQueue()))) |> restart
         
-        actionsDisposable.add(themes.start(next: { [weak self] values in
+        subscriptions.add(themes.start(next: { [weak self] values in
             _ = self?._emoticonThemes.swap(values)
             self?._chatThemes.set(.single(values))
         }))
         
-        let cloudThemes: Signal<[TelegramTheme], NoError> = self.engine.themes.themes(accountManager: sharedContext.accountManager) |> distinctUntilChanged(isEqual: { lhs, rhs in
-            return lhs.count == rhs.count
-        })
-        
-        _cloudThemes.set(cloudThemes)
+        cloudThemes.observe(engine.themes.themes(accountManager: sharedContext.accountManager))
 
         let settings = account.postbox.preferencesView(keys: [PreferencesKeys.reactionSettings])
            |> map { preferencesView -> ReactionSettings in
@@ -779,176 +576,87 @@ final class AccountContext {
                return reactionSettings
            } |> deliverOnMainQueue
         
-        reactionSettingsDisposable.set(settings.start(next: { [weak self] settings in
+        subscriptions.add(settings.start(next: { [weak self] settings in
             self?.reactionSettings = settings
         }))
         
         #endif
         
-        actionsDisposable.add(combineLatest(queue: .mainQueue(), engine.accountData.observeAvailableColorOptions(scope: .profile), engine.accountData.observeAvailableColorOptions(scope: .replies)).start(next: { [weak self] profile, replies in
+        subscriptions.add(combineLatest(queue: .mainQueue(), engine.accountData.observeAvailableColorOptions(scope: .profile), engine.accountData.observeAvailableColorOptions(scope: .replies)).start(next: { [weak self] profile, replies in
             self?._peerNameColors = .with(availableReplyColors: replies, availableProfileColors: profile)
         }))
         
-        actionsDisposable.add((self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
-           |> mapToSignal { peer -> Signal<AudioTranscription.TrialState, NoError> in
-               let isPremium = peer?.isPremium ?? false
-               if isPremium {
-                   return .single(AudioTranscription.TrialState(cooldownUntilTime: nil, remainingCount: 1))
-               } else {
-                   return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.AudioTranscriptionTrial())
-               }
-           }
-           |> deliverOnMainQueue).startStrict(next: { [weak self] audioTranscriptionTrial in
-               guard let `self` = self else {
-                   return
-               }
-               self.audioTranscriptionTrial = audioTranscriptionTrial
-           }))
-
-        
-        
         let autoplayMedia = _autoplayMedia
-        prefDisposable.add(account.postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.autoplayMedia]).start(next: { view in
+        subscriptions.add(account.postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.autoplayMedia]).start(next: { view in
             _ = autoplayMedia.swap(view.values[ApplicationSpecificPreferencesKeys.autoplayMedia]?.get(AutoplayMediaPreferences.self) ?? AutoplayMediaPreferences.defaultSettings)
         }))
         
         #if !SHARE
         if !isExternal {
-            prefDisposable.add(CacheStorageEnforcement.enforce(mediaBox: account.postbox.mediaBox, accountManager: sharedContext.accountManager))
+            subscriptions.add(CacheStorageEnforcement.enforce(mediaBox: account.postbox.mediaBox, accountManager: sharedContext.accountManager))
         }
         #endif
 
-        let contentSettings = _contentSettings
-        prefDisposable.add(getContentSettings(postbox: account.postbox).start(next: { settings in
-            _ = contentSettings.swap(settings)
-        }))
-        
         let st = _stickerSettings
-        prefDisposable.add(InAppSettings.stickerSettings(postbox: account.postbox).start(next: { settings in
+        subscriptions.add(InAppSettings.stickerSettings(postbox: account.postbox).start(next: { settings in
             _ = st.swap(settings)
         }))
-        
-        
+
         globalPeerHandler.set(.single(nil))
         
-        if account.network.globalTime > 0 {
-            timeDifference = floor(account.network.globalTime - Date().timeIntervalSince1970)
-        }
-        
-        updateDifferenceDisposable.set((Signal<Void, NoError>.single(Void())
-            |> delay(5, queue: Queue.mainQueue()) |> restart).start(next: { [weak self, weak account] in
-                if let account = account, account.network.globalTime > 0 {
-                    self?.timeDifference = floor(account.network.globalTime - Date().timeIntervalSince1970)
-                }
+        let ticks = Signal<Void, NoError>.single(()) |> delay(5, queue: .mainQueue()) |> restart
+        subscriptions.add((Signal<Void, NoError>.single(()) |> then(ticks)).start(next: { [weak self, weak account] in
+            guard let time = account?.network.globalTime, time > 0 else { return }
+            self?.timeDifference = floor(time - Date().timeIntervalSince1970)
         }))
-        
+
         let passthrough: Atomic<Bool> = Atomic(value: false)
         let cloudSignal = appearanceSignal |> distinctUntilChanged(isEqual: { lhs, rhs -> Bool in
             return lhs.presentation.cloudTheme == rhs.presentation.cloudTheme
         }) |> take(until: { _ in
             return .init(passthrough: passthrough.swap(true), complete: false)
         })
-        |> map { value in
-            return (value.presentation.cloudTheme, value.presentation.colors)
-        }
         |> deliverOnMainQueue
-        
-        cloudThemeObserver.set(cloudSignal.start(next: { [weak self] (cloud, palette) in
-            let update: ApplyThemeUpdate
-            if let cloud = cloud {
-                update = .cloud(cloud)
-            } else {
-                update = .local(palette)
-            }
-            self?.updateTheme(update)
+        subscriptions.add(cloudSignal.start(next: { [weak self] value in
+            self?.updateTheme(value.presentation.cloudTheme, palette: value.presentation.colors)
         }))
-        
-        var previous: [ChatListFilter]?
-        checkSidebarShouldEnable.set(engine.peers.updatedChatListFilters().start(next: { filters in
-            if previous != filters, let previous = previous {
-                let prevCount = previous.count
-                let newCount = filters.count
-                if newCount > prevCount, newCount > 3 {
-                    _ = updateChatListFolderSettings(account.postbox, { current in
-                        if !current.interacted {
-                            return current.withUpdatedSidebar(true)
-                        } else {
-                            return current
-                        }
-                    }).start()
-                }
-            }
-            previous = filters
+
+        var previousCount: Int?
+        subscriptions.add(engine.peers.updatedChatListFilters().start(next: { filters in
+            defer { previousCount = filters.count }
+            guard let previousCount, filters.count > previousCount, filters.count > 3 else { return }
+            _ = updateChatListFolderSettings(account.postbox, {
+                $0.interacted ? $0 : $0.withUpdatedSidebar(true)
+            }).start()
         }))
-        
-        
+
         NotificationCenter.default.addObserver(self, selector: #selector(updateKeyWindow), name: NSWindow.didBecomeKeyNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(updateKeyWindow), name: NSWindow.didResignKeyNotification, object: window)
-        
-        
+
         #if !SHARE
-        var freeSpaceSignal:Signal<UInt64?, NoError> = Signal { subscriber in
-            
-            subscriber.putNext(freeSystemGigabytes())
-            subscriber.putCompletion()
-            
-            return ActionDisposable {
-                
-        }
-        } |> runOn(.concurrentDefaultQueue())
-        
-        
-        
-        freeSpaceSignal = (freeSpaceSignal |> then(.complete() |> suspendAwareDelay(60.0 * 30, queue: Queue.concurrentDefaultQueue()))) |> restart
-        
-        
-        let isLocked = (NSApp.delegate as? AppDelegate)?.passlock ?? .single(false)
-        
-        
-        freeSpaceDisposable.set(combineLatest(queue: .mainQueue(), freeSpaceSignal, isKeyWindow, isLocked).start(next: { [weak self] space, isKeyWindow, locked in
-            
-            
-            let limit: UInt64 = 5
-            
-            guard let `self` = self, !self.isExternal, isKeyWindow, !locked, let space = space, space < limit else {
-                return
-            }
-            if lastTimeFreeSpaceNotified == nil || (lastTimeFreeSpaceNotified! + 60.0 * 60.0 * 3 < Date().timeIntervalSince1970) {
-                lastTimeFreeSpaceNotified = Date().timeIntervalSince1970
-                self.presentOutOfMemoryWarning(freeSpace: space)
-            }
-            
+        let freeSpace: Signal<UInt64?, NoError> = deferred { .single(freeSystemGigabytes()) } |> runOn(.concurrentDefaultQueue())
+        let freeSpaceSignal = (freeSpace |> then(.complete() |> suspendAwareDelay(60 * 30, queue: .concurrentDefaultQueue()))) |> restart
+        let isLocked = (Platform.current.application.delegate as? AppDelegate)?.passlock ?? .single(false)
+        subscriptions.add(combineLatest(queue: .mainQueue(), freeSpaceSignal, isKeyWindow, isLocked).start(next: { [weak self] space, isKeyWindow, locked in
+            guard let self, !self.isExternal, isKeyWindow, !locked, let space, space < 5 else { return }
+            let now = Date().timeIntervalSince1970
+            if let lastTimeFreeSpaceNotified, lastTimeFreeSpaceNotified + 60 * 60 * 3 >= now { return }
+            lastTimeFreeSpaceNotified = now
+            self.presentOutOfMemoryWarning(freeSpace: space)
         }))
-        
+
         account.callSessionManager.updateVersions(versions: OngoingCallContext.versions(includeExperimental: true, includeReference: true).map { version, supportsVideo -> CallSessionManagerImplementationVersion in
             CallSessionManagerImplementationVersion(version: version, supportsVideo: supportsVideo)
         })
-        
 
-//        let focusIntentStatus = someAccountSetings(postbox: account.postbox) 
-//        |> distinctUntilChanged(isEqual: { 
-//            $0.focusIntentStatusEnabled == $1.focusIntentStatusEnabled &&
-//            $0.focusIntentStatusActive == $1.focusIntentStatusActive
-//        })
-//        |> deliverOnMainQueue
-//        
-        
         #endif
         
-        let isPremium: Signal<Bool, NoError> = account.postbox.peerView(id: account.peerId) |> map { view in
-            return (view.peers[view.peerId] as? TelegramUser)?.flags.contains(.isPremium) ?? false
-        } |> deliverOnMainQueue
-        
-        self.premiumDisposable.set(isPremium.start(next: { [weak self] value in
-            self?.isPremium = value
-        }))
-        
-        self.globalLocationDisposable.set(globalPeerHandler.get().start(next: { [weak self] value in
+        self.subscriptions.add(globalPeerHandler.get().start(next: { [weak self] value in
             _ = self?._globalLocationId.swap(value)
         }))
         let autologinToken = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.Links()) |> deliverOnMainQueue
         
-        actionsDisposable.add(autologinToken.start(next: { [weak self] token in
+        subscriptions.add(autologinToken.start(next: { [weak self] token in
             self?.autologinToken = token.autologinToken
         }))
 
@@ -959,36 +667,33 @@ final class AccountContext {
             _ = countries.modify { $0.countries.isEmpty ? bundled : $0 }
         }
 
-        delay(2.0, closure: { [weak self] in
+        subscriptions.add((Signal<Void, NoError>.single(())
+        |> delay(2.0, queue: .mainQueue())).startStandalone(next: { [weak self] _ in
             self?.deferredStartup()
-        })
+        }))
         #endif
     }
 
     #if !SHARE
     private func deferredStartup() {
-        let engine = self.engine
-        let account = self.account
-        let sharedContext = self.sharedContext
-
         _ = engine.payments.keepStarGiftsUpdated().start()
         _ = engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStandalone()
         _ = engine.peers.requestRecommendedAppsIfNeeded().startStandalone()
-        actionsDisposable.add(engine.peers.managedUpdatedRecentApps().startStandalone())
+        subscriptions.add(engine.peers.managedUpdatedRecentApps().startStandalone())
 
         let currentCountriesConfiguration = self.currentCountriesConfiguration
-        actionsDisposable.add((engine.localization.getCountriesList(accountManager: sharedContext.accountManager, langCode: nil)
+        subscriptions.add((engine.localization.getCountriesList(accountManager: sharedContext.accountManager, langCode: nil)
         |> deliverOnMainQueue).start(next: { value in
             let _ = currentCountriesConfiguration.swap(CountriesConfiguration(countries: value))
         }))
 
-        actionsDisposable.add((contentSettingsConfiguration(network: account.network) |> deliverOnMainQueue).startStandalone(next: { [weak self] settings in
+        subscriptions.add((contentSettingsConfiguration(network: account.network) |> deliverOnMainQueue).startStandalone(next: { [weak self] settings in
             self?.contentConfig = settings
         }))
 
-        actionsDisposable.add(requestApplicationIcons(engine: engine).start())
+        subscriptions.add(requestApplicationIcons(engine: engine).start())
         loomUpdatesAccountReady()
-        actionsDisposable.add(HTMLWidgetStorage.shared.pruneDeletedMessages(postbox: account.postbox, basePath: account.basePath))
+        subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(postbox: account.postbox, basePath: account.basePath))
     }
     #endif
 
@@ -1008,9 +713,8 @@ final class AccountContext {
         #endif
     }
     
-    private func updateTheme(_ update: ApplyThemeUpdate) {
-        switch update {
-        case let .cloud(cloudTheme):
+    private func updateTheme(_ cloudTheme: TelegramTheme?, palette: ColorPalette) {
+        if let cloudTheme {
             _ = applyTheme(accountManager: self.sharedContext.accountManager, account: self.account, theme: cloudTheme).start()
             let signal = actualizedTheme(account: self.account, accountManager: self.sharedContext.accountManager, theme: cloudTheme) |> deliverOnMainQueue
             self.actualizeCloudTheme.set(signal.start(next: { [weak self] cloudTheme in
@@ -1018,7 +722,7 @@ final class AccountContext {
                     self.applyThemeDisposable.set(downloadAndApplyCloudTheme(context: self, theme: cloudTheme, install: theme.cloudTheme?.id != cloudTheme.id).start())
                 }
             }))
-        case let .local(palette):
+        } else {
             actualizeCloudTheme.set(applyTheme(accountManager: self.sharedContext.accountManager, account: self.account, theme: nil).start())
             applyThemeDisposable.set(updateThemeInteractivetly(accountManager: self.sharedContext.accountManager, f: {
                 return $0.withUpdatedPalette(palette).withUpdatedCloudTheme(nil)
@@ -1034,33 +738,16 @@ final class AccountContext {
         }
         return Int32(time)
     }
-    
 
-    private var _temporartPassword: String?
-    var temporaryPassword: String? {
-        return _temporartPassword
-    }
-    
-    func resetTemporaryPwd() {
-        _temporartPassword = nil
-        temporaryPwdDisposable.set(nil)
-    }
     #if !SHARE
     func setChatInterfaceTempState(_ state: ChatInterfaceTempState, for peerId: PeerId, threadId: Int64?) {
-        let key = PeerAndThreadId(peerId: peerId, threadId: threadId)
-        if state.editState == nil {
-            self.chatInterfaceTempState.removeValue(forKey: key)
-        } else {
-            self.chatInterfaceTempState[key] = state
-        }
+        chatInterfaceTempState[PeerAndThreadId(peerId: peerId, threadId: threadId)] = state.editState == nil ? nil : state
     }
+
     func getChatInterfaceTempState(_ peerId: PeerId?, threadId: Int64?) -> ChatInterfaceTempState? {
-        if let peerId = peerId {
-            return self.chatInterfaceTempState[PeerAndThreadId(peerId: peerId, threadId: threadId)]
-        } else {
-            return nil
-        }
+        peerId.flatMap { chatInterfaceTempState[PeerAndThreadId(peerId: $0, threadId: threadId)] }
     }
+
     var premiumLimits: PremiumLimitConfig {
         return PremiumLimitConfig(appConfiguration: appConfiguration)
     }
@@ -1069,14 +756,6 @@ final class AccountContext {
     }
     #endif
     
-    func setTemporaryPwd(_ password: String) -> Void {
-        _temporartPassword = password
-        let signal = Signal<Void, NoError>.single(Void()) |> delay(30 * 60, queue: Queue.mainQueue())
-        temporaryPwdDisposable.set(signal.start(next: { [weak self] in
-            self?._temporartPassword = nil
-        }))
-    }
-    
     var debug: Bool {
         #if DEBUG
         return true
@@ -1084,58 +763,25 @@ final class AccountContext {
         return false
         #endif
     }
-    
-    func marketComission(_ currency: CurrencyAmount.Currency) -> Double {
-        switch currency {
-        case .stars:
-            return appConfiguration.getGeneralValue("stars_stargift_resale_commission_permille", orElse: 800).decemial / 100.0
-        case .ton:
-            return appConfiguration.getGeneralValue("ton_stargift_resale_commission_permille", orElse: 800).decemial / 100.0
-        }
-    }
-    
-    func amount(amount: CurrencyAmount, comission: Double) -> CurrencyAmount {
-        switch amount.currency {
-        case .stars:
-            return .init(amount: .init(value: Int64((Double(amount.amount.value) * comission)), nanos: 0), currency: amount.currency)
-        case .ton:
-            return .init(amount: .init(value: Int64((Double(amount.amount.value) * comission) * 1_000_000_000), nanos: 0), currency: amount.currency)
-        }
-    }
-    
+
     deinit {
        cleanup()
        #if !SHARE
-       let mainQueueContexts = self.mainQueueContexts
-       Queue.mainQueue().async {
-           mainQueueContexts.release()
-       }
+       self.mainQueueContexts.releaseOnMainQueue()
        #endif
     }
-  
-    
-    
+
     func cleanup() {
-        updateDifferenceDisposable.dispose()
-        temporaryPwdDisposable.dispose()
-        prefDisposable.dispose()
         actualizeCloudTheme.dispose()
         applyThemeDisposable.dispose()
-        cloudThemeObserver.dispose()
-        freeSpaceDisposable.dispose()
-        premiumDisposable.dispose()
-        globalLocationDisposable.dispose()
-        checkSidebarShouldEnable.dispose()
-        actionsDisposable.dispose()
+        subscriptions.dispose()
         NotificationCenter.default.removeObserver(self)
         #if !SHARE
-      //  self.walletPasscodeTimeoutContext.clear()
         self.walletAvailabilityRefresh.dispose()
-        self.networkStatusManager.cleanup()
+        self.skinTitlebar?.cleanup()
         self.diceCache.cleanup()
         _chatThemes.set(.single([]))
-        _cloudThemes.set(.single([]))
-        reactionSettingsDisposable.dispose()
+        cloudThemes.clear()
         dockControl.clear()
         captureExclusionManager.cleanup()
         #endif
@@ -1145,20 +791,13 @@ final class AccountContext {
         return appConfiguration.getGeneralValue("freeze_since_date", orElse: 0) != 0
     }
 
-    func checkFirstRecentlyForDuplicate(peerId:PeerId) {
-        if let index = recentlyPeerUsed.firstIndex(of: peerId), index == 0 {
-         //   recentlyPeerUsed.remove(at: index)
-        }
+    func addRecentlyUsedPeer(peerId: PeerId) {
+        var recent = recentlyPeerUsed
+        if let index = recent.firstIndex(of: peerId) { recent.remove(at: index) }
+        recent.insert(peerId, at: 0)
+        recentlyPeerUsed = recent
     }
-    
-    func addRecentlyUsedPeer(peerId:PeerId) {
-        if let index = recentlyPeerUsed.firstIndex(of: peerId) {
-            recentlyPeerUsed.remove(at: index)
-        }
-        recentlyPeerUsed.insert(peerId, at: 0)
-    }
-    
-    
+
     func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput {
         switch location {
         case let .peer(peerId):
@@ -1174,69 +813,29 @@ final class AccountContext {
     }
     
     func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> {
-        switch location {
-        case .peer:
-            return .single(nil)
-        case let .thread(data):
-            if data.isForumPost {
-                let viewKey: PostboxViewKey = .messageHistoryThreadInfo(peerId: data.peerId, threadId: data.threadId)
-                return self.account.postbox.combinedView(keys: [viewKey])
-                |> map { views -> MessageId? in
-                    if let threadInfo = views.views[viewKey] as? MessageHistoryThreadInfoView, let data = threadInfo.info?.data.get(MessageHistoryThreadData.self) {
-                        return MessageId(peerId: location.peerId, namespace: Namespaces.Message.Cloud, id: data.maxOutgoingReadId)
-                    } else {
-                        return nil
-                    }
-                }
-            } else if data.peerId.namespace == Namespaces.Peer.CloudChannel {
-                let context = chatLocationContext(holder: contextHolder, account: self.account, data: data)
-                return context.maxReadOutgoingMessageId
-            } else {
-                return .single(nil)
-            }
-
+        guard case let .thread(data) = location else { return .single(nil) }
+        if data.isForumPost {
+            return engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.ThreadInfo(peerId: data.peerId, threadId: data.threadId))
+            |> map { info in info.map { MessageId(peerId: data.peerId, namespace: Namespaces.Message.Cloud, id: $0.maxOutgoingReadId) } }
         }
+        guard data.peerId.namespace == Namespaces.Peer.CloudChannel else { return .single(nil) }
+        return chatLocationContext(holder: contextHolder, account: account, data: data).maxReadOutgoingMessageId
     }
 
-    public func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> {
+    func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> {
         switch location {
         case let .peer(peerId):
-            let unreadCountsKey: PostboxViewKey = .unreadCounts(items: [.peer(id: peerId, handleThreads: false), .total(nil)])
-            return self.account.postbox.combinedView(keys: [unreadCountsKey])
-            |> map { views in
-                var unreadCount: Int32 = 0
-
-                if let view = views.views[unreadCountsKey] as? UnreadMessageCountsView {
-                    if let count = view.count(for: .peer(id: peerId, handleThreads: false)) {
-                        unreadCount = count
-                    }
-                }
-
-                return Int(unreadCount)
-            }
+            return engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: peerId, handleThreads: false))
         case let .thread(data):
             if data.isForumPost {
-                let viewKey: PostboxViewKey = .messageHistoryThreadInfo(peerId: data.peerId, threadId: data.threadId)
-                return self.account.postbox.combinedView(keys: [viewKey])
-                |> map { views -> Int in
-                    if let threadInfo = views.views[viewKey] as? MessageHistoryThreadInfoView, let data = threadInfo.info?.data.get(MessageHistoryThreadData.self) {
-                        return Int(data.incomingUnreadCount)
-                    } else {
-                        return 0
-                    }
-                }
-            } else if data.peerId.namespace != Namespaces.Peer.CloudChannel {
-                return .single(0)
-            } else {
-                let context = chatLocationContext(holder: contextHolder, account: self.account, data: data)
-                return context.unreadCount
+                return engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.ThreadInfo(peerId: data.peerId, threadId: data.threadId))
+                |> map { Int($0?.incomingUnreadCount ?? 0) }
             }
-
+            guard data.peerId.namespace == Namespaces.Peer.CloudChannel else { return .single(0) }
+            return chatLocationContext(holder: contextHolder, account: account, data: data).unreadCount
         }
     }
 
-
-    
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
         switch location {
         case .peer:
@@ -1248,240 +847,111 @@ final class AccountContext {
     }
 }
 
-
 func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: TelegramTheme, palette: ColorPalette? = nil, install: Bool = false) -> Signal<Never, Void> {
-    if let cloudSettings = cloudTheme.effectiveSettings(for: palette ?? theme.colors) {
-        return Signal { subscriber in
+    let cloudSettings = cloudTheme.effectiveSettings(for: palette ?? theme.colors)
+    guard cloudSettings != nil || cloudTheme.file != nil else { return .complete() }
+    return Signal { subscriber in
+        let disposables = DisposableSet()
+        func apply(_ palette: ColorPalette, associated: AssociatedWallpaper? = nil, cached: Wallpaper? = nil) {
+            _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
+                var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloudTheme)
+                let updated = (palette.isDark ? settings.defaultDark : settings.defaultDay).updateCloud { current in
+                    let wallpaper = associated ?? current?.wallpaper ?? AssociatedWallpaper(cloud: nil, wallpaper: palette.wallpaper.wallpaper)
+                    return DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: wallpaper)
+                }
+                settings = palette.isDark ? settings.withUpdatedDefaultDark(updated) : settings.withUpdatedDefaultDay(updated)
+                if let associated {
+                    let active = cached.map { AssociatedWallpaper(cloud: associated.cloud, wallpaper: $0) } ?? associated
+                    settings = settings.withUpdatedDefaultIsDark(palette.isDark).updateWallpaper {
+                        $0.withUpdatedWallpaper(active.wallpaper).withUpdatedAssociated(active)
+                    }.saveDefaultWallpaper()
+                }
+                #if !SHARE
+                if let cloudSettings {
+                    settings = settings.withSavedAssociatedTheme().saveDefaultAccent(color: cloudSettings.accent)
+                }
+                #endif
+                return settings
+            }).start()
+            subscriber.putCompletion()
+        }
+
+        #if !SHARE
+        func cache(_ cloud: TelegramWallpaper, palette: ColorPalette, settings: WallpaperSettings? = nil) {
+            let wallpaper = settings.map { Wallpaper(cloud).withUpdatedSettings($0) } ?? Wallpaper(cloud)
+            disposables.add(moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper).start(next: { cached in
+                let associated = AssociatedWallpaper(cloud: cloud, wallpaper: cloudSettings == nil ? wallpaper : cached)
+                apply(palette, associated: associated, cached: cached)
+            }))
+        }
+
+        func shouldReplaceWallpaper() -> Bool {
+            install || theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper
+        }
+        #endif
+
+        if let cloudSettings {
             #if !SHARE
-            let wallpaperDisposable = DisposableSet()
             let palette = cloudSettings.palette
-            var wallpaper: Signal<TelegramWallpaper?, GetWallpaperError>? = nil
-            let associated = theme.wallpaper.associated?.wallpaper
-            if let w = cloudSettings.wallpaper, theme.wallpaper.wallpaper == associated || install {
-                wallpaper = .single(w)
-            } else if install, let wrapper = palette.wallpaper.wallpaper.cloudWallpaper {
-                wallpaper = .single(wrapper)
-            }
-            
-            if let wallpaper = wallpaper {
-                wallpaperDisposable.add(wallpaper.start(next: { cloud in
-                    if let cloud = cloud {
-                        let wp = Wallpaper(cloud)
-                        wallpaperDisposable.add(moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wp).start(next: { wallpaper in
-                            _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
-                                var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloudTheme)
-                                var updateDefault:DefaultTheme = palette.isDark ? settings.defaultDark : settings.defaultDay
-                                updateDefault = updateDefault.updateCloud { _ in
-                                    return DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: AssociatedWallpaper(cloud: cloud, wallpaper: wallpaper))
-                                }
-                                settings = palette.isDark ? settings.withUpdatedDefaultDark(updateDefault) : settings.withUpdatedDefaultDay(updateDefault)
-                                settings = settings.withUpdatedDefaultIsDark(palette.isDark)
-                                return settings.updateWallpaper { value in
-                                    return value.withUpdatedWallpaper(wallpaper)
-                                        .withUpdatedAssociated(AssociatedWallpaper(cloud: cloud, wallpaper: wallpaper))
-                                }.saveDefaultWallpaper().withSavedAssociatedTheme().saveDefaultAccent(color: cloudSettings.accent)
-                            }).start()
-                            
-                            subscriber.putCompletion()
-                        }))
-                    } else {
-                        _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
-                            var settings = settings
-                            var updateDefault:DefaultTheme = palette.isDark ? settings.defaultDark : settings.defaultDay
-                            updateDefault = updateDefault.updateCloud { _ in
-                                return DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: AssociatedWallpaper(cloud: cloud, wallpaper: .none))
-                            }
-                            settings = palette.isDark ? settings.withUpdatedDefaultDark(updateDefault) : settings.withUpdatedDefaultDay(updateDefault)
-                            settings = settings.withUpdatedDefaultIsDark(palette.isDark)
-                            
-                            return settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloudTheme).updateWallpaper({ value in
-                                return value.withUpdatedWallpaper(.none)
-                                    .withUpdatedAssociated(AssociatedWallpaper(cloud: cloud, wallpaper: .none))
-                            }).saveDefaultWallpaper().withSavedAssociatedTheme().saveDefaultAccent(color: cloudSettings.accent)
-                        }).start()
-                        subscriber.putCompletion()
-                    }
-                }, error: { _ in
-                    subscriber.putCompletion()
-                }))
+            if let wallpaper = cloudSettings.wallpaper, shouldReplaceWallpaper() {
+                cache(wallpaper, palette: palette)
+            } else if install, let wallpaper = palette.wallpaper.wallpaper.cloudWallpaper {
+                cache(wallpaper, palette: palette)
             } else {
-                _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
-                    var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloudTheme)
-                    var updateDefault:DefaultTheme = palette.isDark ? settings.defaultDark : settings.defaultDay
-                    updateDefault = updateDefault.updateCloud { current in
-                        let associated = current?.wallpaper ?? AssociatedWallpaper(cloud: nil, wallpaper: palette.wallpaper.wallpaper)
-                        return DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: associated)
-                    }
-                    settings = palette.isDark ? settings.withUpdatedDefaultDark(updateDefault) : settings.withUpdatedDefaultDay(updateDefault)
-                    return settings.withSavedAssociatedTheme().saveDefaultAccent(color: cloudSettings.accent)
-                }).start()
-                subscriber.putCompletion()
+                apply(palette)
             }
             #endif
-            return ActionDisposable {
+        } else if let file = cloudTheme.file {
+            let mediaBox = context.account.postbox.mediaBox
+            disposables.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .file, reference: .standalone(resource: file.resource)).start())
+            let resource = mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)
+            disposables.add(resource.start(next: { data in
+                guard let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) else { return }
                 #if !SHARE
-                wallpaperDisposable.dispose()
-                #endif
-            }
-        }
-        |> runOn(.mainQueue())
-        |> deliverOnMainQueue
-    } else if let file = cloudTheme.file {
-        return Signal { subscriber in
-            let fetchDisposable = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .file, reference: MediaResourceReference.standalone(resource: file.resource)).start()
-            let wallpaperDisposable = DisposableSet()
-            
-            let resourceData = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)
-
-            let dataDisposable = resourceData.start(next: { data in
-                
-                if let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) {
-                    var wallpaper: Signal<TelegramWallpaper?, GetWallpaperError>? = nil
-                    var newSettings: WallpaperSettings = WallpaperSettings()
-                    #if !SHARE
-                    switch palette.wallpaper {
-                    case .none:
-                        if theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper || install {
-                            wallpaper = .single(nil)
+                guard shouldReplaceWallpaper() else { return apply(palette) }
+                switch palette.wallpaper {
+                case .none:
+                    apply(palette, associated: AssociatedWallpaper(cloud: nil, wallpaper: .none))
+                case .builtin:
+                    cache(.builtin(WallpaperSettings()), palette: palette, settings: WallpaperSettings())
+                case let .color(color):
+                    cache(.color(color.argb), palette: palette, settings: WallpaperSettings())
+                case let .url(string):
+                    guard case let .wallpaper(_, _, preview) = inApp(for: string as NSString, context: context) else { return apply(palette) }
+                    switch preview {
+                    case let .slug(slug, settings):
+                        if let cloud = theme.wallpaper.associated?.cloud, case let .file(values) = cloud, values.settings == settings {
+                            cache(cloud, palette: palette, settings: settings)
+                        } else {
+                            disposables.add(getWallpaper(network: context.account.network, slug: slug).start(next: {
+                                cache($0, palette: palette, settings: settings)
+                            }, error: { _ in subscriber.putCompletion() }))
                         }
-                    case .builtin:
-                        if theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper || install {
-                            wallpaper = .single(.builtin(WallpaperSettings()))
-                        }
-                    case let .color(color):
-                        if theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper || install {
-                            wallpaper = .single(.color(color.argb))
-                        }
-                    case let .url(string):
-                        let link = inApp(for: string as NSString, context: context)
-                        switch link {
-                        case let .wallpaper(_, _, preview):
-                            switch preview {
-                            case let .slug(slug, settings):
-                                if theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper || install {
-                                    if let associated = theme.wallpaper.associated, let cloud = associated.cloud {
-                                        switch cloud {
-                                        case let .file(values):
-                                            if values.slug == values.slug && values.settings == settings {
-                                                wallpaper = .single(cloud)
-                                            } else {
-                                                wallpaper = getWallpaper(network: context.account.network, slug: slug) |> map(Optional.init)
-                                            }
-                                        default:
-                                            wallpaper = getWallpaper(network: context.account.network, slug: slug) |> map(Optional.init)
-                                        }
-                                    } else {
-                                        wallpaper = getWallpaper(network: context.account.network, slug: slug) |> map(Optional.init)
-                                    }
-                                }
-                                newSettings = settings
-                            case let .gradient(_, colors, settings):
-                                if theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper || install {
-                                    let values = colors.map { $0.rgb }
-                                    wallpaper = .single(.gradient(TelegramWallpaper.Gradient(id: nil, colors: values, settings: WallpaperSettings(colors: values, rotation: settings.rotation))))
-                                    newSettings = WallpaperSettings(colors: values, rotation: settings.rotation)
-                                }
-                            default:
-                                break
-                            }
-                        default:
-                            break
-                        }
-                    }
-                   
-                    #endif
-                    
-                    if let wallpaper = wallpaper {
-                        #if !SHARE
-                        wallpaperDisposable.add(wallpaper.start(next: { cloud in
-                            if let cloud = cloud {
-                                let wp = Wallpaper(cloud).withUpdatedSettings(newSettings)
-                                wallpaperDisposable.add(moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wp).start(next: { wallpaper in
-                                    _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
-                                        var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloudTheme)
-                                        var updateDefault:DefaultTheme = palette.isDark ? settings.defaultDark : settings.defaultDay
-                                        updateDefault = updateDefault.updateCloud { _ in
-                                            return DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: AssociatedWallpaper(cloud: cloud, wallpaper: wp))
-                                        }
-                                        settings = palette.isDark ? settings.withUpdatedDefaultDark(updateDefault) : settings.withUpdatedDefaultDay(updateDefault)
-                                        settings = settings.withUpdatedDefaultIsDark(palette.isDark)
-                                        return settings.updateWallpaper { value in
-                                            return value.withUpdatedWallpaper(wallpaper)
-                                                .withUpdatedAssociated(AssociatedWallpaper(cloud: cloud, wallpaper: wallpaper))
-                                        }.saveDefaultWallpaper()
-                                    }).start()
-                                    
-                                    subscriber.putCompletion()
-                                }))
-                            } else {
-                                _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
-                                    var settings = settings
-                                    var updateDefault:DefaultTheme = palette.isDark ? settings.defaultDark : settings.defaultDay
-                                    updateDefault = updateDefault.updateCloud { _ in
-                                        return DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: AssociatedWallpaper(cloud: cloud, wallpaper: .none))
-                                    }
-                                    settings = palette.isDark ? settings.withUpdatedDefaultDark(updateDefault) : settings.withUpdatedDefaultDay(updateDefault)
-                                    settings = settings.withUpdatedDefaultIsDark(palette.isDark)
-                                    
-                                    return settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloudTheme).updateWallpaper({ value in
-                                        return value.withUpdatedWallpaper(.none)
-                                            .withUpdatedAssociated(AssociatedWallpaper(cloud: cloud, wallpaper: .none))
-                                    }).saveDefaultWallpaper()
-                                }).start()
-                                subscriber.putCompletion()
-                            }
-                        }, error: { _ in
-                            subscriber.putCompletion()
-                        }))
-                        #endif
-                    } else {
-                        _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
-                            var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloudTheme)
-                            var updateDefault:DefaultTheme = palette.isDark ? settings.defaultDark : settings.defaultDay
-                            updateDefault = updateDefault.updateCloud { current in
-                                let associated = current?.wallpaper ?? AssociatedWallpaper(cloud: nil, wallpaper: palette.wallpaper.wallpaper)
-                                return DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: associated)
-                            }
-                            settings = palette.isDark ? settings.withUpdatedDefaultDark(updateDefault) : settings.withUpdatedDefaultDay(updateDefault)
-                            return settings
-                        }).start()
-                        subscriber.putCompletion()
+                    case let .gradient(_, colors, settings):
+                        let values = colors.map { $0.rgb }
+                        let gradient = WallpaperSettings(colors: values, rotation: settings.rotation)
+                        cache(.gradient(.init(id: nil, colors: values, settings: gradient)), palette: palette, settings: gradient)
+                    default:
+                        apply(palette)
                     }
                 }
-            })
-            
-            return ActionDisposable {
-                fetchDisposable.dispose()
-                dataDisposable.dispose()
-                wallpaperDisposable.dispose()
-            }
+                #else
+                apply(palette)
+                #endif
+            }))
         }
-        |> runOn(.mainQueue())
-        |> deliverOnMainQueue
-    } else {
-        return .complete()
+        return disposables
     }
+    |> runOn(.mainQueue())
+    |> deliverOnMainQueue
 }
 
-
+extension ReplyThreadHistoryContext: @retroactive ChatLocationContextHolder {}
 
 private func chatLocationContext(holder: Atomic<ChatLocationContextHolder?>, account: Account, data: ChatReplyThreadMessage) -> ReplyThreadHistoryContext {
-    let holder = holder.modify { current in
-        if let current = current as? ChatLocationContextHolderImpl {
-            return current
-        } else {
-            return ChatLocationContextHolderImpl(account: account, data: data)
-        }
-    } as! ChatLocationContextHolderImpl
-    return holder.context
-}
-
-private final class ChatLocationContextHolderImpl: ChatLocationContextHolder {
-    let context: ReplyThreadHistoryContext
-    
-    init(account: Account, data: ChatReplyThreadMessage) {
-        self.context = ReplyThreadHistoryContext(account: account, peerId: data.peerId, data: data)
-    }
+    holder.modify { current in
+        current as? ReplyThreadHistoryContext ?? ReplyThreadHistoryContext(account: account, peerId: data.peerId, data: data)
+    } as! ReplyThreadHistoryContext
 }
 
 #if !SHARE

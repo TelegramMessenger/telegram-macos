@@ -1,4 +1,3 @@
-import Foundation
 
 public final class AnalyticsMediaEditJourney: AnalyticsRevocable {
     public typealias Spec = AnalyticsFlows.ChatMediaEdit
@@ -126,10 +125,6 @@ public final class AnalyticsMediaEditJourney: AnalyticsRevocable {
             flow?.set(lastBlocker: reason)
             flow?.step(.blocked)
         }
-    }
-
-    public func beginSubmission(scheduled: Bool) -> AnalyticsMediaEditSubmission? {
-        return beginSubmission(scheduled: scheduled, allowsRetry: scheduled)
     }
 
     public func beginSubmission(scheduled: Bool, allowsRetry: Bool) -> AnalyticsMediaEditSubmission? {

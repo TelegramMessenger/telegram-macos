@@ -1,0 +1,14 @@
+component NftValueValuationHeader(data, money) {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 10, alignment: .center) {
+            Media(data.valueIsAverage || data.modelSticker == nil ? data.baseSticker : data.modelSticker)
+                .frame(width: 100, height: 100).accessibility(data.title).id("gift_sticker")
+            //TODOLOOM(E-103) Use the rounded system bold font for the valuation pill.
+            Label(text: money, role: .display, tone: .onAccent).lineLimit(1)
+                .padding(h: 10, v: 7.5).background(.accent).cornerRadius(999, curve: "continuous").id("valuation")
+        }.pixelCenter("round").padding(top: 20).fillWidth()
+        //TODOLOOM(K-004) Match the legacy glass button's pressed appearance.
+        ModalChromeButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { emit("valuationHeaderTap") }.id("close").margin(leading: 10, top: 10)
+    }.frame(height: 175).fillWidth()
+}

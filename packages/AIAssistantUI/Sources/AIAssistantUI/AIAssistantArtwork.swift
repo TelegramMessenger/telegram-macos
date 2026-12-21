@@ -1,12 +1,18 @@
 import Cocoa
 
 public enum AIAssistantArtwork {
+    private static func logoImage() -> CGImage? {
+        Bundle.module.url(forResource: "DictatorLogo", withExtension: "png")
+            .flatMap { NSImage(contentsOf: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+    }
+
+    private static func bitmap(side: Int, space: CGColorSpace = CGColorSpaceCreateDeviceRGB(), bytesPerRow: Int = 0) -> CGContext? {
+        CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
     public static func dictatorLogo(size: CGFloat) -> CGImage? {
-        guard let url = Bundle.module.url(forResource: "DictatorLogo", withExtension: "png"), let logo = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return nil
-        }
         let pixel = Int(size * 2)
-        guard let context = CGContext(data: nil, width: pixel, height: pixel, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        guard let logo = logoImage(), let context = bitmap(side: pixel) else {
             return nil
         }
         context.interpolationQuality = .high
@@ -15,26 +21,24 @@ public enum AIAssistantArtwork {
     }
 
     public static func monochromeMark(size: CGFloat) -> CGImage? {
-        guard let url = Bundle.module.url(forResource: "DictatorLogo", withExtension: "png"),
-              let logo = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        guard let logo = logoImage() else {
             return nil
         }
         let side = logo.width
         let space = CGColorSpaceCreateDeviceRGB()
         let info = CGImageAlphaInfo.premultipliedLast.rawValue
-        guard let source = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: space, bitmapInfo: info) else {
+        guard let source = bitmap(side: side, space: space, bytesPerRow: side * 4) else {
             return nil
         }
         source.draw(logo, in: CGRect(x: 0, y: 0, width: side, height: side))
-        guard let sourceData = source.data else {
+        let count = side * side
+        guard let drawn = source.makeImage()?.dataProvider?.data as Data?, drawn.count >= count * 4 else {
             return nil
         }
-        let count = side * side
-        let pixels = sourceData.bindMemory(to: UInt8.self, capacity: count * 4)
-        var mark = [UInt8](repeating: 0, count: count * 4)
+        var mark = [UInt8](drawn)
         for index in 0 ..< count {
-            let red = Int(pixels[index * 4])
-            let blue = Int(pixels[index * 4 + 2])
+            let red = Int(mark[index * 4])
+            let blue = Int(mark[index * 4 + 2])
             let coverage = min(255, max(0, (blue - red) * 2))
             let shade = 255 - min(70, max(0, red - 40) / 2)
             let value = UInt8(shade * coverage / 255)
@@ -49,7 +53,7 @@ public enum AIAssistantArtwork {
             return nil
         }
         let pixel = Int(size * 2)
-        guard let context = CGContext(data: nil, width: pixel, height: pixel, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info) else {
+        guard let context = bitmap(side: pixel, space: space) else {
             return nil
         }
         context.interpolationQuality = .high
@@ -67,7 +71,7 @@ public enum AIAssistantArtwork {
 
     public static func badge(size: CGFloat, cornerRadius: CGFloat? = nil) -> CGImage? {
         let pixel = Int(size * 2)
-        guard let context = CGContext(data: nil, width: pixel, height: pixel, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        guard let context = bitmap(side: pixel) else {
             return nil
         }
         context.scaleBy(x: 2, y: 2)

@@ -1,4 +1,5 @@
-import AppKit
+import PlatformServices
+import CoreGraphics
 import Foundation
 import ImageIO
 @_spi(LoomTools) import Loom3D
@@ -6,7 +7,6 @@ import LoomCore
 @_spi(LoomTools) import LoomUI
 
 public struct LoomPluginShareRequest {
-    public let pluginName: String
     public let image: Data?
     public let preview: CGImage?
     public let text: String
@@ -16,24 +16,17 @@ public struct LoomPluginShareRequest {
     public var caption: String {
         [text, url?.absoluteString ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
     }
+}
 
+extension LoomPluginShareRequest {
     static let fields: Set<String> = ["image", "text", "url", "peer"]
-
-    init(pluginName: String, image: Data?, preview: CGImage?, text: String, url: URL?, peer: LoomPluginPeer?) {
-        self.pluginName = pluginName
-        self.image = image
-        self.preview = preview
-        self.text = text
-        self.url = url
-        self.peer = peer
-    }
 
     static func preselection(_ value: Value?, allowed: (LoomPluginPeer) -> Bool) -> LoomPluginPeer? {
         guard let raw = value?.asString, raw.utf8.count <= 32, let peer = LoomPluginPeer(raw), allowed(peer) else { return nil }
         return peer
     }
 
-    init?(_ content: Value, pluginName: String, snapshot: (String) -> LoomPluginSnapshot?, peer allowsPeer: (LoomPluginPeer) -> Bool) {
+    init?(_ content: Value, snapshot: (String) -> LoomPluginSnapshot?, peer allowsPeer: (LoomPluginPeer) -> Bool) {
         guard case let .record(record) = content, record.keys.allSatisfy(Self.fields.contains) else { return nil }
         var found: LoomPluginSnapshot?
         switch record["image"] ?? .null {
@@ -69,7 +62,7 @@ public struct LoomPluginShareRequest {
             }
         }
         guard found != nil || !text.isEmpty || link != nil else { return nil }
-        self.init(pluginName: pluginName, image: found?.png, preview: found?.preview, text: text, url: link,
+        self.init(image: found?.png, preview: found?.preview, text: text, url: link,
                   peer: Self.preselection(record["peer"], allowed: allowsPeer))
     }
 }
@@ -156,7 +149,7 @@ enum LoomPluginSnapshotCapture {
 
     static func image(of view: LoomView, elementID: String?, scale requested: Double?) -> CGImage? {
         let bounds = view.bounds
-        let screen = Double(view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        let screen = Double(view.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2)
         guard let region = region(of: view, elementID: elementID),
               let scale = scale(region: region, bounds: bounds, requested: requested, screen: screen) else { return nil }
         let render = { view.snapshotImage(scale: scale) }
@@ -178,16 +171,8 @@ enum LoomPluginSnapshotCapture {
     }
 
     static func preview(_ image: CGImage) -> CGImage? {
-        let longest = CGFloat(max(image.width, image.height))
-        let factor = min(1, CGFloat(LoomPluginLimits.snapshotPreviewDimension) / longest)
-        let width = max(1, Int((CGFloat(image.width) * factor).rounded()))
-        let height = max(1, Int((CGFloat(image.height) * factor).rounded()))
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        return context.makeImage()
+        LoomPluginImages.bitmap(image, maxDimension: LoomPluginLimits.snapshotPreviewDimension,
+                                colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB())
     }
 
     static func png(_ image: CGImage) -> Data? {

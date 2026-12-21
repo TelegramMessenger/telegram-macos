@@ -1,0 +1,31 @@
+component PeerColorsStrip(colors) {
+    ZStack(alignment: .topLeading) {
+        for c, i in slice(colors, 0, 2) key i {
+            if i < count(colors) - 1 {
+                ZStack {
+                    ZStack(alignment: .topLeading) {
+                        Rect().fill(c.secondary ?? c.main).frame(width: 20, height: 20)
+                        if c.secondary != nil && c.tertiary != nil {
+                            Path("M1 0L1 1L0 1Z").fill(c.main).frame(width: 20, height: 20)
+                            Rect().fill(c.tertiary).cornerRadius(2).frame(width: 6, height: 6).rotation(45).margin(leading: 7, top: 7)
+                        } else if c.secondary != nil {
+                            Path("M0 0L1 0L0 1Z").fill(c.main).frame(width: 20, height: 20)
+                        }
+                    }.frame(width: 20, height: 20).mask("circle")
+                }.frame(width: 20, height: 20)
+                    .mask(path: "M0 0H20V20H0Z M12 10C12 2.82 17.82 -3 25 -3C32.18 -3 38 2.82 38 10C38 17.18 32.18 23 25 23C17.82 23 12 17.18 12 10Z", fillRule: "evenOdd")
+                    .margin(leading: i * 15)
+            } else {
+                ZStack(alignment: .topLeading) {
+                    Rect().fill(c.secondary ?? c.main).frame(width: 20, height: 20)
+                    if c.secondary != nil && c.tertiary != nil {
+                        Path("M1 0L1 1L0 1Z").fill(c.main).frame(width: 20, height: 20)
+                        Rect().fill(c.tertiary).cornerRadius(2).frame(width: 6, height: 6).rotation(45).margin(leading: 7, top: 7)
+                    } else if c.secondary != nil {
+                        Path("M0 0L1 0L0 1Z").fill(c.main).frame(width: 20, height: 20)
+                    }
+                }.frame(width: 20, height: 20).mask("circle").margin(leading: i * 15)
+            }
+        }
+    }.frame(width: count(colors) == 0 ? 20 : (count(colors) - 1) * 15 + 20, height: 20)
+}

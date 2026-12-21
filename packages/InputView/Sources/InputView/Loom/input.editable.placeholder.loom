@@ -1,0 +1,26 @@
+state presentation = [:]
+state position = [:]
+state content = []
+state ink = ["x": 2, "y": 3]
+
+func leadingX(width, labelWidth, rtl) = rtl ? max(0, width - labelWidth) : 0
+
+on content(hasPlaceholder, textLength, mounted, animated, rtl, immediate) {
+    let visible = hasPlaceholder && textLength == 0
+    let motion = mounted != visible && animated && immediate != true ? [
+        "slide": rtl ? -20 : 20, "duration": 0.2,
+        "fade": "easeOut", "position": visible ? "easeOut" : "easeInEaseOut"
+    ] : nil
+    presentation = ["visible": visible, "motion": motion]
+}
+
+on place(width, viewportHeight, documentHeight, labelWidth, labelHeight, lineLimit, rtl, caret) {
+    let gap = caret == true ? 1 : 0
+    let lift = caret == true && lineLimit == 1 ? (labelHeight <= 21 ? 2 : 1) : 0
+    position = [
+        "x": max(0, leadingX(width, labelWidth, rtl) + (rtl ? -gap : gap)),
+        "y": lineLimit == 1 || labelHeight < viewportHeight ? round((documentHeight - labelHeight) / 2) - lift : 0
+    ]
+}
+
+MeasuredText(spans: content).padding(h: ink.x, v: ink.y).accessibility(role: "none")

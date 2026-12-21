@@ -55,10 +55,10 @@ final class InstantPageFormulaMedia: EngineCustomMedia {
         return isEqual(to: other)
     }
 
-    func attachment(fontSize: CGFloat, textColor: NSColor, mode: InstantPageMathMode) -> InstantPageMathAttachment? {
+    func attachment(fontSize: CGFloat, textColor: NSColor) -> InstantPageMathAttachment? {
         guard let value = raster?.presentation(fontSize: fontSize, color: textColor) else { return nil }
         let image = NSImage(cgImage: value.image, size: value.size)
         let rendered = InstantPageMathRenderResult(image: image, size: value.size, width: value.size.width, ascent: value.ascent, descent: value.descent)
-        return InstantPageMathAttachment(latex: latex, fontSize: fontSize * 1.12, textColor: textColor, mode: mode, rendered: rendered)
+        return InstantPageMathAttachment(rendered: rendered)
     }
 }

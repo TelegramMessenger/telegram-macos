@@ -1,0 +1,274 @@
+{
+  "state": {
+    "didResolve": true,
+    "packs": [
+      {
+        "id": "1",
+        "title": "Loom Builders",
+        "name": "loombuilders",
+        "installed": true,
+        "own": true,
+        "files": [
+          {
+            "id": "7",
+            "label": "🦊",
+            "premium": false,
+            "mask": false,
+            "dimensions": {
+              "width": 512,
+              "height": 512
+            },
+            "effectDimensions": null
+          },
+          {
+            "id": "8",
+            "label": "🐱",
+            "premium": false,
+            "mask": false,
+            "dimensions": {
+              "width": 512,
+              "height": 512
+            },
+            "effectDimensions": null
+          },
+          {
+            "id": "9",
+            "label": "🐶",
+            "premium": false,
+            "mask": false,
+            "dimensions": {
+              "width": 512,
+              "height": 512
+            },
+            "effectDimensions": null
+          }
+        ]
+      }
+    ],
+    "header": "Loom Builders",
+    "button": {
+      "title": "Edit Stickers",
+      "hidden": false
+    }
+  },
+  "scenarios": {
+    "own": {},
+    "add-pending": {
+      "state": {
+        "busy": "add"
+      },
+      "actions": [
+        {
+          "advance": 500
+        }
+      ]
+    },
+    "replace-pending": {
+      "theme": "dark",
+      "state": {
+        "busy": "8"
+      },
+      "actions": [
+        {
+          "advance": 500
+        }
+      ]
+    },
+    "premium": {
+      "state": {
+        "premium": {
+          "id": "7",
+          "label": "🦊",
+          "premium": true,
+          "mask": false,
+          "dimensions": {
+            "width": 512,
+            "height": 512
+          },
+          "effectDimensions": null
+        },
+        "premiumPack": "1"
+      }
+    },
+    "emoji-packs": {
+      "state": {
+        "emoji": true,
+        "packs": [
+          {
+            "id": "2",
+            "title": "Loom Faces",
+            "name": "loomfaces",
+            "installed": true,
+            "own": false,
+            "files": [
+              {
+                "id": "20",
+                "label": "🙂",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "21",
+                "label": "🙂",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "22",
+                "label": "🙂",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "23",
+                "label": "🙂",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "24",
+                "label": "🙂",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "25",
+                "label": "🙂",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "26",
+                "label": "🙂",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "27",
+                "label": "🙂",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "28",
+                "label": "🙂",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              }
+            ]
+          },
+          {
+            "id": "3",
+            "title": "Loom Hands",
+            "name": "loomhands",
+            "installed": false,
+            "own": false,
+            "files": [
+              {
+                "id": "40",
+                "label": "👋",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "41",
+                "label": "👋",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "42",
+                "label": "👋",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "43",
+                "label": "👋",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              },
+              {
+                "id": "44",
+                "label": "👋",
+                "premium": false,
+                "mask": false,
+                "dimensions": {
+                  "width": 512,
+                  "height": 512
+                },
+                "effectDimensions": null
+              }
+            ]
+          }
+        ],
+        "header": "Loom Faces"
+      }
+    }
+  }
+}

@@ -1,7 +1,5 @@
-import Foundation
 import Postbox
 import SwiftSignalKit
-import TelegramCore
 
 
 public struct SomeAccountSettings: Codable, Equatable {

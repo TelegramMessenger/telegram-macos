@@ -6,8 +6,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramVoip
 import TgVoipWebrtc
-import AVFoundation
-import SystemPermissions
 
 public extension AppAction where Input == (any SharedAccountContextProtocol, PresentationGroupCallImpl, Window), Output == Void {
     static var callsCorePresentUpgradedConferenceCall: Self { .init("callsCore.presentUpgradedConferenceCall") }
@@ -24,8 +22,7 @@ public struct CallsCoreHooks {
     public let accountContext: (AccountRecordId) -> (any AccountContextProtocol)?
     public let activeWindow: () -> Window?
     public let devicesContext: (any SharedAccountContextProtocol) -> DevicesContext
-    public let alert: (Window, String) -> Void
-    public let verifyAlert: (Window, String, String, String, String?, @escaping (Bool) -> Void) -> Void
+    public let notice: (Window, String, [String], @escaping (String?) -> Void) -> Void
     public let isCallVideoOptimized: () -> Bool
     public let makeMetalVideoSource: (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject?
     public let makeMetalVideoView: (AnyObject) -> PresentationCallVideoView?
@@ -36,8 +33,7 @@ public struct CallsCoreHooks {
                 accountContext: @escaping (AccountRecordId) -> (any AccountContextProtocol)?,
                 activeWindow: @escaping () -> Window?,
                 devicesContext: @escaping (any SharedAccountContextProtocol) -> DevicesContext,
-                alert: @escaping (Window, String) -> Void,
-                verifyAlert: @escaping (Window, String, String, String, String?, @escaping (Bool) -> Void) -> Void,
+                notice: @escaping (Window, String, [String], @escaping (String?) -> Void) -> Void,
                 isCallVideoOptimized: @escaping () -> Bool = { true },
                 makeMetalVideoSource: @escaping (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject? = { _ in nil },
                 makeMetalVideoView: @escaping (AnyObject) -> PresentationCallVideoView? = { _ in nil }) {
@@ -47,8 +43,7 @@ public struct CallsCoreHooks {
         self.accountContext = accountContext
         self.activeWindow = activeWindow
         self.devicesContext = devicesContext
-        self.alert = alert
-        self.verifyAlert = verifyAlert
+        self.notice = notice
         self.isCallVideoOptimized = isCallVideoOptimized
         self.makeMetalVideoSource = makeMetalVideoSource
         self.makeMetalVideoView = makeMetalVideoView

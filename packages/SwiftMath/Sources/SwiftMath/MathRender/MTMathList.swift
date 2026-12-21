@@ -268,17 +268,6 @@ public class MTMathAtom: NSObject {
         return finalized
     }
     
-    public var string:String {
-        var str = self.nucleus
-        if let superScript = self.superScript {
-            str.append("^{\(superScript.string)}")
-        }
-        if let subScript = self.subScript {
-            str.append("_{\(subScript.string)}")
-        }
-        return str
-    }
-    
     // Fuse the given atom with this one by combining their nucleii.
     func fuse(with atom: MTMathAtom) {
         assert(self.subScript == nil, "Cannot fuse into an atom which has a subscript: \(self)");
@@ -311,8 +300,6 @@ public class MTMathAtom: NSObject {
     /** Returns true if this atom allows scripts (sub or super). */
     func isScriptAllowed() -> Bool { self.type.isScriptAllowed() }
     
-    func isNotBinaryOperator() -> Bool { self.type.isNotBinaryOperator() }
-    
 }
 
 func isNotBinaryOperator(_ prevNode:MTMathAtom?) -> Bool {
@@ -322,16 +309,15 @@ func isNotBinaryOperator(_ prevNode:MTMathAtom?) -> Bool {
 
 // MARK: - MTFraction
 
-public class MTFraction: MTMathAtom {
-    public var hasRule: Bool = true
-    public var leftDelimiter = ""
-    public var rightDelimiter = ""
-    public var numerator: MTMathList?
-    public var denominator: MTMathList?
+class MTFraction: MTMathAtom {
+    var hasRule: Bool = true
+    var leftDelimiter = ""
+    var rightDelimiter = ""
+    var numerator: MTMathList?
+    var denominator: MTMathList?
 
-    // Continued fraction properties
-    public var isContinuedFraction: Bool = false
-    public var alignment: String = "c"  // "l", "r", "c" for left, right, center
+    var isContinuedFraction: Bool = false
+    var alignment: String = "c"
     
     init(_ frac: MTFraction?) {
         super.init(frac)
@@ -353,7 +339,7 @@ public class MTFraction: MTMathAtom {
         self.hasRule = rule
     }
     
-    override public var description: String {
+    override var description: String {
         var string = self.hasRule ? "\\frac" : "\\atop"
         if !self.leftDelimiter.isEmpty {
             string += "[\(self.leftDelimiter)]"
@@ -371,7 +357,7 @@ public class MTFraction: MTMathAtom {
         return string
     }
     
-    override public var finalized: MTMathAtom {
+    override var finalized: MTMathAtom {
         let newFrac = super.finalized as! MTFraction
         newFrac.numerator = newFrac.numerator?.finalized
         newFrac.denominator = newFrac.denominator?.finalized
@@ -382,13 +368,10 @@ public class MTFraction: MTMathAtom {
 
 // MARK: - MTRadical
 /** An atom of type radical (square root). */
-public class MTRadical: MTMathAtom {
-    /// Denotes the term under the square root sign
-    public var radicand:  MTMathList?
+class MTRadical: MTMathAtom {
+    var radicand:  MTMathList?
     
-    /// Denotes the degree of the radical, i.e. the value to the top left of the radical sign
-    /// This can be null if there is no degree.
-    public var degree:  MTMathList?
+    var degree:  MTMathList?
     
     init(_ rad:MTRadical?) {
         super.init(rad)
@@ -404,7 +387,7 @@ public class MTRadical: MTMathAtom {
         self.nucleus = ""
     }
     
-    override public var description: String {
+    override var description: String {
         var string = "\\sqrt"
         if self.degree != nil {
             string += "[\(self.degree!.description)]"
@@ -421,7 +404,7 @@ public class MTRadical: MTMathAtom {
         return string
     }
     
-    override public var finalized: MTMathAtom {
+    override var finalized: MTMathAtom {
         let newRad = super.finalized as! MTRadical
         newRad.radicand = newRad.radicand?.finalized
         newRad.degree = newRad.degree?.finalized
@@ -455,11 +438,9 @@ public class MTLargeOperator: MTMathAtom {
 /** An inner atom. This denotes an atom which contains a math list inside it. An inner atom
  has optional boundaries. Note: Only one boundary may be present, it is not required to have
  both. */
-public class MTInner: MTMathAtom {
-    /// The inner math list
-    public var innerList: MTMathList?
-    /// The left boundary atom. This must be a node of type kMTMathAtomBoundary
-    public var leftBoundary: MTMathAtom? {
+class MTInner: MTMathAtom {
+    var innerList: MTMathList?
+    var leftBoundary: MTMathAtom? {
         didSet {
             if let left = leftBoundary, left.type != .boundary {
                 leftBoundary = nil
@@ -467,8 +448,7 @@ public class MTInner: MTMathAtom {
             }
         }
     }
-    /// The right boundary atom. This must be a node of type kMTMathAtomBoundary
-    public var rightBoundary: MTMathAtom? {
+    var rightBoundary: MTMathAtom? {
         didSet {
             if let right = rightBoundary, right.type != .boundary {
                 rightBoundary = nil
@@ -477,9 +457,7 @@ public class MTInner: MTMathAtom {
         }
     }
 
-    /// Optional explicit delimiter height (in points). When set, this overrides the automatic
-    /// delimiter sizing based on inner content. Used by \big, \Big, \bigg, \Bigg commands.
-    public var delimiterHeight: CGFloat?
+    var delimiterHeight: CGFloat?
 
     init(_ inner:MTInner?) {
         super.init(inner)
@@ -495,7 +473,7 @@ public class MTInner: MTMathAtom {
         self.type = .inner
     }
     
-    override public var description: String {
+    override var description: String {
         var string = "\\inner"
         if self.leftBoundary != nil {
             string += "[\(self.leftBoundary!.nucleus)]"
@@ -513,7 +491,7 @@ public class MTInner: MTMathAtom {
         return string
     }
     
-    override public var finalized: MTMathAtom {
+    override var finalized: MTMathAtom {
         let newInner = super.finalized as! MTInner
         newInner.innerList = newInner.innerList?.finalized
         return newInner
@@ -522,10 +500,10 @@ public class MTInner: MTMathAtom {
 
 // MARK: - MTOverLIne
 /** An atom with a line over the contained math list. */
-public class MTOverLine: MTMathAtom {
-    public var innerList:  MTMathList?
+class MTOverLine: MTMathAtom {
+    var innerList:  MTMathList?
     
-    override public var finalized: MTMathAtom {
+    override var finalized: MTMathAtom {
         let newOverline = MTOverLine(self)
         newOverline.innerList = newOverline.innerList?.finalized
         return newOverline
@@ -545,10 +523,10 @@ public class MTOverLine: MTMathAtom {
 
 // MARK: - MTUnderLine
 /** An atom with a line under the contained math list. */
-public class MTUnderLine: MTMathAtom {
-    public var innerList:  MTMathList?
+class MTUnderLine: MTMathAtom {
+    var innerList:  MTMathList?
     
-    override public var finalized: MTMathAtom {
+    override var finalized: MTMathAtom {
         let newUnderline = super.finalized as! MTUnderLine
         newUnderline.innerList = newUnderline.innerList?.finalized
         return newUnderline
@@ -605,9 +583,8 @@ public class MTAccent: MTMathAtom {
  Note: None of the usual fields of the `MTMathAtom` apply even though this
  class inherits from `MTMathAtom`. i.e. it is meaningless to have a value
  in the nucleus, subscript or superscript fields. */
-public class MTMathSpace: MTMathAtom {
-    /** The amount of space represented by this object in mu units. */
-    public var space: CGFloat = 0
+class MTMathSpace: MTMathAtom {
+    var space: CGFloat = 0
     
     /// Creates a new `MTMathSpace` with the given spacing.
     /// - parameter space: The amount of space in mu units.
@@ -637,13 +614,6 @@ public enum MTLineStyle:Int, Comparable {
     /// Script script style (for scripts of scripts)
     case scriptOfScript
     
-    public func inc() -> MTLineStyle {
-        let raw = self.rawValue + 1
-        if let style = MTLineStyle(rawValue: raw) { return style }
-        return .display
-    }
-    
-    public var isNotScript:Bool { self < .script }
     public static func < (lhs: MTLineStyle, rhs: MTLineStyle) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
@@ -652,8 +622,8 @@ public enum MTLineStyle:Int, Comparable {
  Note: None of the usual fields of the `MTMathAtom` apply even though this
  class inherits from `MTMathAtom`. i.e. it is meaningless to have a value
  in the nucleus, subscript or superscript fields. */
-public class MTMathStyle: MTMathAtom {
-    public var style: MTLineStyle = .display
+class MTMathStyle: MTMathAtom {
+    var style: MTLineStyle = .display
     
     init(_ style:MTMathStyle?) {
         super.init(style)
@@ -673,9 +643,9 @@ public class MTMathStyle: MTMathAtom {
  Note: None of the usual fields of the `MTMathAtom` apply even though this
  class inherits from `MTMathAtom`. i.e. it is meaningless to have a value
  in the nucleus, subscript or superscript fields. */
-public class MTMathColor: MTMathAtom {
-    public var colorString:String=""
-    public var innerList:MTMathList?
+class MTMathColor: MTMathAtom {
+    var colorString:String=""
+    var innerList:MTMathList?
     
     init(_ color: MTMathColor?) {
         super.init(color)
@@ -689,11 +659,7 @@ public class MTMathColor: MTMathAtom {
         self.type = .color
     }
     
-    public override var string: String {
-        "\\color{\(self.colorString)}{\(self.innerList!.string)}"
-    }
-    
-    override public var finalized: MTMathAtom {
+    override var finalized: MTMathAtom {
         let newColor = super.finalized as! MTMathColor
         newColor.innerList = newColor.innerList?.finalized
         return newColor
@@ -705,9 +671,9 @@ public class MTMathColor: MTMathAtom {
  Note: None of the usual fields of the `MTMathAtom` apply even though this
  class inherits from `MTMathAtom`. i.e. it is meaningless to have a value
  in the nucleus, subscript or superscript fields. */
-public class MTMathTextColor: MTMathAtom {
-    public var colorString:String=""
-    public var innerList:MTMathList?
+class MTMathTextColor: MTMathAtom {
+    var colorString:String=""
+    var innerList:MTMathList?
 
     init(_ color: MTMathTextColor?) {
         super.init(color)
@@ -721,11 +687,7 @@ public class MTMathTextColor: MTMathAtom {
         self.type = .textcolor
     }
 
-    public override var string: String {
-        "\\textcolor{\(self.colorString)}{\(self.innerList!.string)}"
-    }
-
-    override public var finalized: MTMathAtom {
+    override var finalized: MTMathAtom {
         let newColor = super.finalized as! MTMathTextColor
         newColor.innerList = newColor.innerList?.finalized
         return newColor
@@ -737,9 +699,9 @@ public class MTMathTextColor: MTMathAtom {
  Note: None of the usual fields of the `MTMathAtom` apply even though this
  class inherits from `MTMathAtom`. i.e. it is meaningless to have a value
  in the nucleus, subscript or superscript fields. */
-public class MTMathColorbox: MTMathAtom {
-    public var colorString=""
-    public var innerList:MTMathList?
+class MTMathColorbox: MTMathAtom {
+    var colorString=""
+    var innerList:MTMathList?
     
     init(_ cbox: MTMathColorbox?) {
         super.init(cbox)
@@ -753,11 +715,7 @@ public class MTMathColorbox: MTMathAtom {
         self.type = .colorBox
     }
     
-    public override var string: String {
-        "\\colorbox{\(self.colorString)}{\(self.innerList!.string)}"
-    }
-    
-    override public var finalized: MTMathAtom {
+    override var finalized: MTMathAtom {
         let newColor = super.finalized as! MTMathColorbox
         newColor.innerList = newColor.innerList?.finalized
         return newColor
@@ -784,21 +742,14 @@ public enum MTColumnAlignment {
  value in the cell. Additionally an array of alignments indicates how each
  column will be aligned.
  */
-public class MTMathTable: MTMathAtom {
-    /// The alignment for each column (left, right, center). The default alignment
-    /// for a column (if not set) is center.
-    public var alignments = [MTColumnAlignment]()
-    /// The cells in the table as a two dimensional array.
-    public var cells = [[MTMathList]]()
-    /// The name of the environment that this table denotes.
-    public var environment = ""
-    /// Spacing between each column in mu units.
-    public var interColumnSpacing: CGFloat = 0
-    /// Additional spacing between rows in jots (one jot is 0.3 times font size).
-    /// If the additional spacing is 0, then normal row spacing is used are used.
-    public var interRowAdditionalSpacing: CGFloat = 0
+class MTMathTable: MTMathAtom {
+    var alignments = [MTColumnAlignment]()
+    var cells = [[MTMathList]]()
+    var environment = ""
+    var interColumnSpacing: CGFloat = 0
+    var interRowAdditionalSpacing: CGFloat = 0
     
-    override public var finalized: MTMathAtom {
+    override var finalized: MTMathAtom {
         let table = super.finalized as! MTMathTable
         for var row in table.cells {
             for i in 0..<row.count {
@@ -838,7 +789,7 @@ public class MTMathTable: MTMathAtom {
     }
     
     /// Set the value of a given cell. The table is automatically resized to contain this cell.
-    public func set(cell list: MTMathList, forRow row:Int, column:Int) {
+    func set(cell list: MTMathList, forRow row:Int, column:Int) {
         if self.cells.count <= row {
             for _ in self.cells.count...row {
                 self.cells.append([])
@@ -855,7 +806,7 @@ public class MTMathTable: MTMathAtom {
     
     /// Set the alignment of a particular column. The table is automatically resized to
     /// contain this column and any new columns added have their alignment set to center.
-    public func set(alignment: MTColumnAlignment, forColumn col: Int) {
+    func set(alignment: MTColumnAlignment, forColumn col: Int) {
         if self.alignments.count <= col {
             for _ in self.alignments.count...col {
                 self.alignments.append(MTColumnAlignment.center)
@@ -867,7 +818,7 @@ public class MTMathTable: MTMathAtom {
     
     /// Gets the alignment for a given column. If the alignment is not specified it defaults
     /// to center.
-    public func get(alignmentForColumn col: Int) -> MTColumnAlignment {
+    func get(alignmentForColumn col: Int) -> MTColumnAlignment {
         if self.alignments.count <= col {
             return MTColumnAlignment.center
         } else {
@@ -875,7 +826,7 @@ public class MTMathTable: MTMathAtom {
         }
     }
     
-    public var numColumns: Int {
+    var numColumns: Int {
         var numberOfCols = 0
         for row in self.cells {
             numberOfCols = max(numberOfCols, row.count)
@@ -883,15 +834,13 @@ public class MTMathTable: MTMathAtom {
         return numberOfCols
     }
     
-    public var numRows: Int { self.cells.count }
+    var numRows: Int { self.cells.count }
 }
 
 // MARK: - MTMathList
 
 extension MTMathList {
     public override var description: String { self.atoms.description }
-    /// converts the MTMathList to a string form. Note: This is not the LaTeX form.
-    public var string: String { self.description }
 }
 
 /** A representation of a list of math objects.
@@ -982,17 +931,6 @@ public class MTMathList : NSObject {
     
     public override init() { super.init() }
     
-    func NSParamException(_ param:Any?) {
-        if param == nil {
-            NSException(name: NSExceptionName(rawValue: "Error"), reason: "Parameter cannot be nil").raise()
-        }
-    }
-    
-    func NSIndexException(_ array:[Any], index: Int) {
-        guard !array.indices.contains(index) else { return }
-        NSException(name: NSExceptionName(rawValue: "Error"), reason: "Index \(index) out of bounds").raise()
-    }
-    
     /// Add an atom to the end of the list.
     /// - parameter atom: The atom to be inserted. This cannot be `nil` and cannot have the type `kMTMathAtomBoundary`.
     /// - throws NSException if the atom is of type `kMTMathAtomBoundary`
@@ -1030,28 +968,6 @@ public class MTMathList : NSObject {
     public func append(_ list: MTMathList?) {
         guard let list = list else { return }
         self.atoms += list.atoms
-    }
-    
-    /** Removes the last atom from the math list. If there are no atoms in the list this does nothing. */
-    public func removeLastAtom() {
-        if !self.atoms.isEmpty {
-            self.atoms.removeLast()
-        }
-    }
-    
-    /// Removes the atom at the given index.
-    /// - parameter index: The index at which to remove the atom. Must be less than the number of atoms
-    /// in the list.
-    public func removeAtom(at index: Int) {
-        NSIndexException(self.atoms, index:index)
-        self.atoms.remove(at: index)
-    }
-    
-    /** Removes all the atoms within the given range. */
-    public func removeAtoms(in range: ClosedRange<Int>) {
-        NSIndexException(self.atoms, index: range.lowerBound)
-        NSIndexException(self.atoms, index: range.upperBound)
-        self.atoms.removeSubrange(range)
     }
     
     func isAtomAllowed(_ atom: MTMathAtom?) -> Bool { atom?.type != .boundary }

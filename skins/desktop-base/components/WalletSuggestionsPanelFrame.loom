@@ -1,0 +1,3 @@
+component WalletSuggestionsPanelFrame() {
+    HStack(spacing: 6) { content }.padding(6).glass(radius: 19, appearance: "chrome", shadow: true, border: true)
+}

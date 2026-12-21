@@ -2,13 +2,20 @@
   "width": 400,
   "height": 720,
   "libraries": {
-    "contacts.candidate": {
+    "peers.peer": {
       "value": {
+        "id": "30",
+        "kind": "user",
         "firstName": "Ada",
         "lastName": "Lovelace",
-        "phone": null,
-        "avatar": "",
-        "addExceptionWhenAddingContact": true
+        "phone": "",
+        "avatar": ""
+      }
+    },
+    "peers.chat": {
+      "value": {
+        "id": "30",
+        "needPhoneException": true
       }
     }
   },
@@ -25,7 +32,10 @@
         "peerId": "31"
       },
       "libraries": {
-        "contacts.candidate": {
+        "peers.peer": {
+          "value": null
+        },
+        "peers.chat": {
           "value": null
         }
       }
@@ -35,14 +45,20 @@
         "peerId": "32"
       },
       "libraries": {
-        "contacts.candidate": {
+        "peers.peer": {
           "value": {
-            "avatar": "peer:32",
-            "displayPhone": "",
-            "firstName": null,
-            "lastName": null,
+            "id": "32",
+            "kind": "user",
+            "firstName": "",
+            "lastName": "",
             "phone": "",
-            "addExceptionWhenAddingContact": false
+            "avatar": "peer:32"
+          }
+        },
+        "peers.chat": {
+          "value": {
+            "id": "32",
+            "needPhoneException": false
           }
         }
       }
@@ -52,14 +68,20 @@
         "peerId": "33"
       },
       "libraries": {
-        "contacts.candidate": {
+        "peers.peer": {
           "value": {
-            "avatar": "peer:33",
-            "displayPhone": null,
+            "id": "33",
+            "kind": "user",
             "firstName": "Ada",
-            "lastName": null,
-            "phone": null,
-            "addExceptionWhenAddingContact": true
+            "lastName": "",
+            "phone": "",
+            "avatar": "peer:33"
+          }
+        },
+        "peers.chat": {
+          "value": {
+            "id": "33",
+            "needPhoneException": true
           }
         }
       }
@@ -69,15 +91,24 @@
         "peerId": "34"
       },
       "libraries": {
-        "contacts.candidate": {
+        "peers.peer": {
           "value": {
-            "avatar": "peer:34",
-            "displayPhone": "+1 415-555-2671",
+            "id": "34",
+            "kind": "user",
             "firstName": "Ada",
             "lastName": "Lovelace",
             "phone": "14155552671",
-            "addExceptionWhenAddingContact": true
+            "avatar": "peer:34"
           }
+        },
+        "peers.chat": {
+          "value": {
+            "id": "34",
+            "needPhoneException": true
+          }
+        },
+        "app.formatPhone": {
+          "value": "+1 415-555-2671"
         }
       }
     },
@@ -86,18 +117,56 @@
         "peerId": "35"
       },
       "libraries": {
-        "contacts.candidate": {
+        "peers.peer": {
           "value": {
-            "avatar": "peer:35",
-            "displayPhone": "unknown",
+            "id": "35",
+            "kind": "user",
             "firstName": "ليلى",
             "lastName": "LongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongName",
             "phone": "unknown",
-            "addExceptionWhenAddingContact": false
+            "avatar": "peer:35"
           }
+        },
+        "peers.chat": {
+          "value": {
+            "id": "35",
+            "needPhoneException": false
+          }
+        },
+        "app.formatPhone": {
+          "value": "unknown"
         }
       },
       "direction": "rtl"
+    },
+    "saving": {
+      "state": {
+        "peerId": "34"
+      },
+      "libraries": {
+        "contacts.add": {
+          "value": null,
+          "delayMs": 600000
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 500
+        }
+      ]
+    },
+    "saveFails": {
+      "state": {
+        "peerId": "34"
+      },
+      "libraries": {
+        "contacts.add": {
+          "error": "failed"
+        }
+      }
     }
   }
 }

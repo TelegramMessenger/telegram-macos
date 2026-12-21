@@ -1,0 +1,35 @@
+test "allow finishes once with allow" {
+    tap("primary")
+    expectCall("ui.done", args: ["allow"])
+    tap("secondary")
+    expectCall("ui.done", args: ["allow"], count: 1)
+}
+
+test "decline and cancel finish with decline" {
+    expect(element("secondary").frame.x < element("primary").frame.x)
+    tap("secondary")
+    expectCall("ui.done", args: ["decline"])
+}
+
+test "cancel declines" {
+    handle("cancel")
+    expectCall("ui.done", args: ["decline"])
+}
+
+test "the account chip sits in a 50 pt header above the message" {
+    expect(element("account").exists)
+    expect(element("info").frame.y == 50)
+}
+
+test "the account chip hides without emojis" {
+    scenario("noemoji")
+    expect(!element("account").exists)
+    expect(element("header").exists)
+}
+
+test "nothing shows or finishes while loading" {
+    scenario("loading")
+    expect(!element("primary").exists)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}

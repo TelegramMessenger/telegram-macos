@@ -1,30 +1,78 @@
 meta background = "background"
 meta analytics = "call.share_screen"
 
-import desktopCapturer
+import app
+import calls
+import motion
 import ui
 
-state selection = nil from desktopCapturer.selection()
-state defaultMuted = nil from desktopCapturer.defaultMuted()
+state defaults = nil from calls.captureDefaults()
 state micOn = false
 state micOverridden = false
 state micAnimated = false
+state reducedMotion = false from motion.reduced()
+state captureSources = ["ready": false, "mode": "screen", "camerasLoaded": false, "cameras": [], "screens": [], "windows": [],
+                        "cameraAccess": false, "sharingAccess": false]
+state selection = nil
+state chosenSource = nil
+state savedConsidered = false
+state captureHovered = ""
+state previewSeen = false
+state previewAnimated = false
+
+func saveMicrophone() {
+    micAnimated = !reducedMotion
+    calls.setCaptureMicrophone(micOn)
+}
 
 on appear() {
-    if micOn {
-        micAnimated = true
-        desktopCapturer.saveMicrophone(true)
+    if micOn { saveMicrophone() }
+}
+
+func allSources(c) = c.cameras + c.screens + c.windows
+func hasSource(c, id) = id != nil && any(allSources(c), s => s.id == id)
+func sourcesListed(c) = c.mode == "screen" || c.camerasLoaded
+func startingSource(c) {
+    let saved = c.mode == "camera" ? defaults.camera : defaults.screen
+    return hasSource(c, saved) ? saved : nil
+}
+func selectedSource(c, chosen) = hasSource(c, chosen) ? chosen : sourcesListed(c) ? first(allSources(c)).id : nil
+func sourceSelection(c, id) {
+    let camera = any(c.cameras, s => s.id == id)
+    return id == nil ? nil : ["id": id, "kind": camera ? "camera" : "screen", "available": camera ? c.cameraAccess : c.sharingAccess]
+}
+
+func chooseSource(id) {
+    chosenSource = id
+    let next = sourceSelection(captureSources, id)
+    if next != selection {
+        previewAnimated = previewSeen
+        previewSeen = previewSeen || next != nil
+        selection = next
     }
 }
 
+on captureChanged(sources) {
+    captureSources = sources
+    refreshSelection()
+}
+
 on change(slot) {
-    if slot == "selection" {
-        desktopCapturer.preview(selection.id)
+    if slot == "defaults" && !savedConsidered { refreshSelection() }
+}
+
+func refreshSelection() {
+    if captureSources.ready && defaults != nil {
+        let start = savedConsidered ? chosenSource : startingSource(captureSources)
+        if sourcesListed(captureSources) { savedConsidered = true }
+        chooseSource(selectedSource(captureSources, start))
     }
-    if slot == "defaultMuted" && !micOverridden && defaultMuted != nil && micOn == defaultMuted {
+}
+
+on muteChanged(defaultMuted) {
+    if !micOverridden && micOn == defaultMuted {
         micOn = !defaultMuted
-        micAnimated = true
-        desktopCapturer.saveMicrophone(micOn)
+        saveMicrophone()
     }
 }
 
@@ -39,57 +87,86 @@ on button(id) {
 
 on permission(target) {
     if selection != nil && !selection.available && target == selection.kind {
-        desktopCapturer.openPermissionSettings(target)
+        app.openSystemSettings(target == "screen" ? "sharing" : "camera")
     }
 }
 
-func permissionSpan(run) {
-    let span = run.bold ? ["text": run.text, "weight": "bold"] : ["text": run.text]
-    return run.link != nil ? mergeRecord(span, ["link": run.link, "color": "accent"]) : span
+component CaptureTile(t, available) {
+    let on = t.id == chosenSource
+    CallSourceTile(title: t.title, available: available, selected: on, highlighted: captureHovered == t.id) {
+        Media("desktopCapture:\(t.id)").fillWidth().fillHeight().accessibility(role: "none")
+        EdgeShadow(color: color(.black, opacity: 0.6), edge: "bottom").fillWidth().fillHeight().id("shade-\(t.id)").aboveNatives(inScroll: true)
+        VStack(spacing: 0, alignment: .center) {
+            Spacer()
+            Label(t.title, role: "note", tone: "onColor").lineLimit(1).lineBreak(.middle).frame(maxWidth: 115).padding(bottom: 8).id("title-\(t.id)")
+        }.fillWidth().fillHeight().pixelCenter("round").aboveNatives(inScroll: true)
+    }.margin(leading: 5, trailing: 5)
+        .accessibility(t.title, role: "radioButton", value: on)
+        .id(t.id)
+        .onHover { captureHovered = hovering ? t.id : (captureHovered == t.id ? "" : captureHovered) }
+        .onTap {
+            chooseSource(t.id)
+            calls.setCaptureSource(t.id)
+        }
+}
+
+component CaptureStrip() {
+    ScrollView(.horizontal) {
+        HList(spacing: 0) {
+            Spacer().frame(width: 15)
+            for t, i in captureSources.cameras + captureSources.screens + captureSources.windows key t.id {
+                CaptureTile(t: t, available: i < count(captureSources.cameras) ? captureSources.cameraAccess : captureSources.sharingAccess)
+            }
+            Spacer().frame(width: 15)
+        }
+    }.fillWidth().frame(height: 90).id("capture-strip")
 }
 
 component PickerButton(title, id, tint = nil, enabled = true) {
-    Button {
-        HStack {
-            Text(l10n(title)).font(size: 13, weight: "medium").color(enabled ? "white" : "#ffffff80").lineLimit(1).textAlign(.center)
-        }.fillWidth().pixelCenter("round")
-    }.frame(width: 100, height: 30).glass(radius: 15, tint: tint, interactive: true).id(id).disabled(!enabled)
-        .onTap { emit("button", id) }
+    if tint == "accent" {
+        ActionButton(title: l10n(title), enabled: enabled, variant: .sheetPrimary).id(id).disabled(!enabled)
+            .onTap { emit("button", id) }
+    } else {
+        ActionButton(title: l10n(title), enabled: enabled, variant: .sheet).id(id).disabled(!enabled)
+            .onTap { emit("button", id) }
+    }
 }
 
-VStack(spacing: 0, alignment: .leading) {
+ColorFill(color: color(.background, setAlpha: 1)) { VStack(spacing: 0, alignment: .leading) {
     ZStack {
-        Text(l10n("VoiceChat.Video.VideoSource")).font(size: 14, weight: "medium").color("white")
+        Label(l10n("VoiceChat.Video.VideoSource"), role: "listMedium", tone: "onColor")
     }.fillWidth().frame(height: 53).pixelCenter("round")
-    ZStack(alignment: .topLeading) {
-        Media("desktopCapturer:preview").fillWidth().fillHeight().accessibility(role: "none")
+    CallSourcePreview { ZStack(alignment: .topLeading) {
+        for s in selection != nil && selection.available ? [selection] : [] key s.id {
+            Media("desktopCapturer:preview:\(s.id)").fillWidth().fillHeight().accessibility(role: "none")
+                .transition(reducedMotion ? "" : previewAnimated ? "fade/0.2/easeOut|fade/0.2/easeOut" : "|fade/0.2/easeOut")
+        }
         if selection != nil && !selection.available {
             ZStack {
                 let key = selection.kind == "camera" ? "VoiceChat.VideoShare.Unavailable" : "VoiceChat.ScreenShare.Unavailable"
-                Text(spans: map(desktopCapturer.permissionText(l10n(key)), run => permissionSpan(run))).font(size: 13).color(.secondary).id("unavailable")
+                Label(l10n(key), role: "text", tone: "secondary").accessibility(role: "").markdown(["links": true, "linkColor": .accent]).id("unavailable")
                     .contentTransition("fade")
                     .onLink { emit("permission", url) }
-            }.fillWidth().fillHeight().pixelCenter("round").background("black").cornerRadius(10).aboveNatives()
+            }.fillWidth().fillHeight().pixelCenter("round").aboveNatives()
                 .transition(.fade).animation(duration: 0.2, curve: "easeOut")
         }
-        Button {
-            let icon = micOn ? "unmute" : "mute"
+        CallPillButton(kind: "mic") {
+            let icon = micOn ? "voice_chat_unmute" : "voice_chat_mute"
             let playback = micAnimated ? "play" : "still"
             Media("desktopCapturer:microphone:\(icon):\(playback)").frame(width: 50, height: 50)
                 .offset(x: -5, y: -5).accessibility(role: "none")
-        }.frame(width: 40, height: 40).background("#000000b3").pressColor("#000000cc").cornerRadius(20)
+        }.frame(width: 40, height: 40)
             .pressScale(1.03).id("microphone").accessibility(l10n("Call.Mute"), role: "checkBox", value: !micOn)
             .onTap {
                 micOn = !micOn
-                micAnimated = true
                 micOverridden = true
-                desktopCapturer.saveMicrophone(micOn)
+                saveMicrophone()
             }.margin(leading: 10, top: 310).aboveNatives()
-    }.frame(width: 660, height: 360).cornerRadius(10).clip().margin(leading: 20)
+    }.frame(width: 660, height: 360) }.margin(leading: 20)
     Spacer()
-    Media("desktopCapturer:strip").fillWidth().frame(height: 90)
+    CaptureStrip()
     HStack(spacing: 10) {
         PickerButton(title: "VoiceChat.Video.VideoSource.Cancel", id: "cancel")
         PickerButton(title: "VoiceChat.Video.VideoSource.Share", id: "share", tint: "accent", enabled: selection.available)
     }.fillWidth().frame(height: 80)
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight() }.fillWidth().fillHeight()

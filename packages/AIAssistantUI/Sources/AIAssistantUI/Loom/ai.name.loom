@@ -20,8 +20,8 @@ on primary() {
     }
 }
 
-Screen {
-    SectionGap()
-    Card { InputRow(text: $text, id: "name", placeholder: l10n("AIAssistant.SidebarController.Name"), limit: 80) }
+FormPage(sections: [
+    ["gap": sectionGap, "rows": [["kind": "input", "id": "name", "value": $text, "placeholder": l10n("AIAssistant.SidebarController.Name"), "limit": 80]]]
+]) {
     SectionGap()
 }

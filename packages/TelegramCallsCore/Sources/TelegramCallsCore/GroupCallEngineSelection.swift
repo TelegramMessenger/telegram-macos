@@ -1,4 +1,3 @@
-import Foundation
 
 struct GroupCallEngineSelection: Equatable {
     static let customEngineAppConfigurationKey = "ios_calls_group_custom_impl"

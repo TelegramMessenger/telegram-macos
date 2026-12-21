@@ -1,0 +1,130 @@
+{
+  "width": 480,
+  "height": 780,
+  "state": {
+    "u": {
+      "tc": "text",
+      "sc": "secondary",
+      "lc": "accent",
+      "t": "Telegram was updated to version 13.5.0 (283762)\n\n• Bug fixes and minor improvements\n\nNew:\n\n• The Telegram notifications chat, where login codes arrive, shows each app update as a card with its changes\n• Gift crafting opens in its own window: pick the gifts, preview the result and craft it without leaving the chat\n• Voice messages in the AI Assistant play the delivered audio\n• Loom Developer's Assistant panel draws above the editor\n• Folders can be reordered by dragging them in the sidebar\n• Rich messages support inline buttons\n• Saved Messages tags can be renamed from the context menu\n\nImproved:\n\n• Centered content on wide settings pages\n• Recent Actions keeps loading when you scroll to the end\n• Faster chat opening on large accounts\n• Smoother scrolling in channels with many reactions\n• Lower memory use while playing videos\n• Sticker panel opens instantly\n• Better contrast for the night theme\n\nFixed:\n\n• A voice message transcript updates when you switch between transcription modes\n• Reactions no longer leave an empty line under a message\n• The New Topic button works again\n• Folder highlights are shown again\n• Rich-message buttons respond to clicks\n• Syntax highlighting works in release builds\n• The window no longer jumps when you open a profile\n• A crash when deleting a draft\n• Notification sounds play once per message",
+      "fs": 13,
+      "w": 420,
+      "ex": false,
+      "k": 1
+    },
+    "preview": {
+      "time": "12:31",
+      "bubble": "card",
+      "wallpaper": "#d7e6ad|#0e1621"
+    }
+  },
+  "scenarios": {
+    "expanded": {
+      "height": 1220,
+      "state": {
+        "u": {
+          "tc": "text",
+          "sc": "secondary",
+          "lc": "accent",
+          "t": "Telegram was updated to version 13.5.0 (283762)\n\n• Bug fixes and minor improvements\n\nNew:\n\n• The Telegram notifications chat, where login codes arrive, shows each app update as a card with its changes\n• Gift crafting opens in its own window: pick the gifts, preview the result and craft it without leaving the chat\n• Voice messages in the AI Assistant play the delivered audio\n• Loom Developer's Assistant panel draws above the editor\n• Folders can be reordered by dragging them in the sidebar\n• Rich messages support inline buttons\n• Saved Messages tags can be renamed from the context menu\n\nImproved:\n\n• Centered content on wide settings pages\n• Recent Actions keeps loading when you scroll to the end\n• Faster chat opening on large accounts\n• Smoother scrolling in channels with many reactions\n• Lower memory use while playing videos\n• Sticker panel opens instantly\n• Better contrast for the night theme\n\nFixed:\n\n• A voice message transcript updates when you switch between transcription modes\n• Reactions no longer leave an empty line under a message\n• The New Topic button works again\n• Folder highlights are shown again\n• Rich-message buttons respond to clicks\n• Syntax highlighting works in release builds\n• The window no longer jumps when you open a profile\n• A crash when deleting a draft\n• Notification sounds play once per message",
+          "fs": 13,
+          "w": 420,
+          "ex": true,
+          "k": 1
+        }
+      }
+    },
+    "short": {
+      "height": 190,
+      "state": {
+        "u": {
+          "tc": "text",
+          "sc": "secondary",
+          "lc": "accent",
+          "t": "Telegram was updated to version 13.5.1 (283770)\n\n• Bug fixes and minor improvements",
+          "fs": 13,
+          "w": 420,
+          "ex": false,
+          "k": 1
+        }
+      }
+    },
+    "few": {
+      "height": 300,
+      "state": {
+        "u": {
+          "tc": "text",
+          "sc": "secondary",
+          "lc": "accent",
+          "t": "Telegram was updated to version 13.5.2 (283771)\n\nFixed:\n\n• Login codes in the notifications chat can be copied with one click\n• The chat list no longer flickers after waking from sleep",
+          "fs": 13,
+          "w": 420,
+          "ex": false,
+          "k": 1
+        }
+      }
+    },
+    "plain": {
+      "height": 300,
+      "state": {
+        "u": {
+          "tc": "text",
+          "sc": "secondary",
+          "lc": "accent",
+          "t": "Telegram was updated to version 13.4.9 (283700)\n\n• Message effects in private chats\n• Faster search in large groups\n• Bug fixes and minor improvements",
+          "fs": 13,
+          "w": 420,
+          "ex": false,
+          "k": 1
+        }
+      }
+    },
+    "narrow": {
+      "width": 300,
+      "height": 980,
+      "state": {
+        "u": {
+          "tc": "text",
+          "sc": "secondary",
+          "lc": "accent",
+          "t": "Telegram was updated to version 13.5.0 (283762)\n\n• Bug fixes and minor improvements\n\nNew:\n\n• The Telegram notifications chat, where login codes arrive, shows each app update as a card with its changes\n• Gift crafting opens in its own window: pick the gifts, preview the result and craft it without leaving the chat\n• Voice messages in the AI Assistant play the delivered audio\n• Loom Developer's Assistant panel draws above the editor\n• Folders can be reordered by dragging them in the sidebar\n• Rich messages support inline buttons\n• Saved Messages tags can be renamed from the context menu\n\nImproved:\n\n• Centered content on wide settings pages\n• Recent Actions keeps loading when you scroll to the end\n• Faster chat opening on large accounts\n• Smoother scrolling in channels with many reactions\n• Lower memory use while playing videos\n• Sticker panel opens instantly\n• Better contrast for the night theme\n\nFixed:\n\n• A voice message transcript updates when you switch between transcription modes\n• Reactions no longer leave an empty line under a message\n• The New Topic button works again\n• Folder highlights are shown again\n• Rich-message buttons respond to clicks\n• Syntax highlighting works in release builds\n• The window no longer jumps when you open a profile\n• A crash when deleting a draft\n• Notification sounds play once per message",
+          "fs": 13,
+          "w": 236,
+          "ex": false,
+          "k": 1
+        }
+      }
+    },
+    "wide": {
+      "width": 660,
+      "height": 760,
+      "state": {
+        "u": {
+          "tc": "text",
+          "sc": "secondary",
+          "lc": "accent",
+          "t": "Telegram was updated to version 13.5.0 (283762)\n\n• Bug fixes and minor improvements\n\nNew:\n\n• The Telegram notifications chat, where login codes arrive, shows each app update as a card with its changes\n• Gift crafting opens in its own window: pick the gifts, preview the result and craft it without leaving the chat\n• Voice messages in the AI Assistant play the delivered audio\n• Loom Developer's Assistant panel draws above the editor\n• Folders can be reordered by dragging them in the sidebar\n• Rich messages support inline buttons\n• Saved Messages tags can be renamed from the context menu\n\nImproved:\n\n• Centered content on wide settings pages\n• Recent Actions keeps loading when you scroll to the end\n• Faster chat opening on large accounts\n• Smoother scrolling in channels with many reactions\n• Lower memory use while playing videos\n• Sticker panel opens instantly\n• Better contrast for the night theme\n\nFixed:\n\n• A voice message transcript updates when you switch between transcription modes\n• Reactions no longer leave an empty line under a message\n• The New Topic button works again\n• Folder highlights are shown again\n• Rich-message buttons respond to clicks\n• Syntax highlighting works in release builds\n• The window no longer jumps when you open a profile\n• A crash when deleting a draft\n• Notification sounds play once per message",
+          "fs": 13,
+          "w": 560,
+          "ex": false,
+          "k": 1
+        }
+      }
+    },
+    "large-font": {
+      "height": 940,
+      "state": {
+        "u": {
+          "tc": "text",
+          "sc": "secondary",
+          "lc": "accent",
+          "t": "Telegram was updated to version 13.5.0 (283762)\n\n• Bug fixes and minor improvements\n\nNew:\n\n• The Telegram notifications chat, where login codes arrive, shows each app update as a card with its changes\n• Gift crafting opens in its own window: pick the gifts, preview the result and craft it without leaving the chat\n• Voice messages in the AI Assistant play the delivered audio\n• Loom Developer's Assistant panel draws above the editor\n• Folders can be reordered by dragging them in the sidebar\n• Rich messages support inline buttons\n• Saved Messages tags can be renamed from the context menu\n\nImproved:\n\n• Centered content on wide settings pages\n• Recent Actions keeps loading when you scroll to the end\n• Faster chat opening on large accounts\n• Smoother scrolling in channels with many reactions\n• Lower memory use while playing videos\n• Sticker panel opens instantly\n• Better contrast for the night theme\n\nFixed:\n\n• A voice message transcript updates when you switch between transcription modes\n• Reactions no longer leave an empty line under a message\n• The New Topic button works again\n• Folder highlights are shown again\n• Rich-message buttons respond to clicks\n• Syntax highlighting works in release builds\n• The window no longer jumps when you open a profile\n• A crash when deleting a draft\n• Notification sounds play once per message",
+          "fs": 16,
+          "w": 420,
+          "ex": false,
+          "k": 1
+        }
+      }
+    }
+  }
+}

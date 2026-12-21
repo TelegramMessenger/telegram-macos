@@ -1,5 +1,5 @@
+import PlatformServices
 import AppKit
-import LoomCompilerXPC
 import LoomCore
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI
@@ -11,10 +11,7 @@ public struct LoomPluginComposerPeer: Equatable {
     public let restriction: String?
 
     public init(title: String, canSend: Bool, unreadCount: Int, restriction: String? = nil) {
-        self.title = title
-        self.canSend = canSend
-        self.unreadCount = unreadCount
-        self.restriction = restriction
+        self.title = title; self.canSend = canSend; self.unreadCount = unreadCount; self.restriction = restriction
     }
 }
 
@@ -22,10 +19,6 @@ public protocol LoomPluginComposerBackend: AnyObject {
     func observeComposerPeer(_ peer: LoomPluginPeer, _ update: @escaping (LoomPluginComposerPeer?) -> Void) -> () -> Void
     func sendComposedText(_ text: String, to peer: LoomPluginPeer, completion: @escaping (Bool) -> Void)
     func markComposerPeerRead(_ peer: LoomPluginPeer)
-}
-
-public enum LoomPluginComposerRefusal: String, Equatable {
-    case noTarget, unavailable, background, notVisible, labelTooRecent, empty, tooLong, cannotSend, rateLimited, busy, composerHidden
 }
 
 public struct LoomPluginComposerSlot: Equatable {
@@ -45,25 +38,19 @@ public struct LoomPluginComposerSlot: Equatable {
 
     public init(style: Style = .plain, monospaced: Bool = false, size: CGFloat = Self.defaultSize,
                 text: CGColor? = nil, placeholder: CGColor? = nil, accent: CGColor? = nil, commandPrefix: String? = nil) {
-        self.style = style
-        self.monospaced = monospaced
-        self.size = size
-        self.text = text
-        self.placeholder = placeholder
-        self.accent = accent
-        self.commandPrefix = commandPrefix
+        self.style = style; self.monospaced = monospaced; self.size = size
+        self.text = text; self.placeholder = placeholder; self.accent = accent; self.commandPrefix = commandPrefix
     }
 
     public static func parse(_ name: String) -> LoomPluginComposerSlot? {
         guard name.hasPrefix(prefix) else { return nil }
         guard name.utf8.count <= 256 else { return LoomPluginComposerSlot() }
         let fields = name.dropFirst(prefix.count).split(separator: ";", omittingEmptySubsequences: false).map(String.init)
-        func field(_ index: Int) -> String { fields.indices.contains(index) ? fields[index] : "" }
-        let size = Double(field(2)).map { CGFloat($0) }.flatMap { $0.isFinite ? $0 : nil } ?? defaultSize
-        return LoomPluginComposerSlot(style: field(0) == "glass" ? .glass : .plain, monospaced: field(1) == "monospaced",
+        func f(_ i: Int) -> String { fields.indices.contains(i) ? fields[i] : "" }
+        let size = Double(f(2)).map { CGFloat($0) }.flatMap { $0.isFinite ? $0 : nil } ?? defaultSize
+        return LoomPluginComposerSlot(style: f(0) == "glass" ? .glass : .plain, monospaced: f(1) == "monospaced",
                                       size: min(sizes.upperBound, max(sizes.lowerBound, size)),
-                                      text: color(field(3)), placeholder: color(field(4)), accent: color(field(5)),
-                                      commandPrefix: prefix(field(6)))
+                                      text: color(f(3)), placeholder: color(f(4)), accent: color(f(5)), commandPrefix: prefix(f(6)))
     }
 
     static let prefixCharacters = Set("/!>:$#.\\")
@@ -98,7 +85,6 @@ public struct LoomPluginComposerColors: Equatable {
 }
 
 public final class LoomPluginComposer {
-    public static let height: CGFloat = 76
     public static let labelDelay: TimeInterval = 0.3
     public static let minimumInterval: TimeInterval = 0.3
     public static let burst = 10
@@ -111,7 +97,6 @@ public final class LoomPluginComposer {
     public let embeddedView: LoomView
     public private(set) var target: LoomPluginPeer?
     public private(set) var peer: LoomPluginComposerPeer?
-    public private(set) var lastRefusal: LoomPluginComposerRefusal?
     public private(set) var slot: LoomPluginComposerSlot?
     public private(set) var slotFrame: CGRect = .zero
     public private(set) var slotProblem: LoomPluginComposerSlotProblem?
@@ -144,32 +129,20 @@ public final class LoomPluginComposer {
     init(session: LoomPluginSession, registry: LoomPluginRegistry, backend: LoomPluginComposerBackend, journal: TelegramWriteJournal,
          theme: LoomTheme, images: LoomImageSource?, localize: @escaping (String) -> String,
          format: @escaping (String, [String]) -> String) {
-        self.session = session
-        self.registry = registry
-        self.backend = backend
-        self.journal = journal
-        self.localize = localize
-        self.format = format
-        self.theme = theme
+        self.session = session; self.registry = registry; self.backend = backend; self.journal = journal
+        self.localize = localize; self.format = format; self.theme = theme
         let caption = format("Composer.Caption", [session.manifest.name])
         let shared: [String: Value] = ["sendTitle": .string(localize("Plugins.Composer.Send")), "caption": .string(caption), "lockLabel": .string(caption)]
         self.view = LoomPluginInterface.view("plugin.composer", theme: theme, state: shared,
-                                             size: NSSize(width: 480, height: Self.height), localize: localize, images: images)
+                                             size: .zero, localize: localize, images: images)
         self.embeddedView = LoomPluginInterface.view("plugin.composer.embedded", theme: theme, state: shared,
                                                      size: NSSize(width: 320, height: 28), localize: localize, images: images, natives: true)
         self.isFrontmost = { false }
-        isFrontmost = { [weak view] in
-            guard let window = view?.window, window.isVisible, window.isKeyWindow else { return false }
-            return NSApp.isActive
-        }
-        view.isHidden = true
-        embeddedView.isHidden = true
-        embeddedView.backgroundToken = "clear"
-        embeddedView.routesKeys = true
-        embeddedView.routesShortcutKeys = true
+        isFrontmost = { [weak view] in view?.window.map { $0.isVisible && $0.isKeyWindow && Platform.current.application.isActive } ?? false }
+        view.isHidden = true; embeddedView.isHidden = true
+        embeddedView.backgroundToken = "clear"; embeddedView.routesKeys = true; embeddedView.routesShortcutKeys = true
         view.onEmit = { [weak self] action, args in
-            guard action == "send", let self, self.slot == nil else { return }
-            self.submit(args.first?.asString ?? "")
+            if action == "send", let self, self.slot == nil { self.submit(args.first?.asString ?? "") }
         }
         embeddedView.onEmit = { [weak self] action, args in
             guard let self else { return }
@@ -183,15 +156,12 @@ public final class LoomPluginComposer {
             }
         }
         let center = NotificationCenter.default
-        observers = [NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification].map { name in
-            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.markReadIfShown() }
+        observers = [NSWindow.didBecomeKeyNotification, Platform.current.application.notification(.didBecomeActive)].map {
+            center.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in self?.markReadIfShown() }
         }
     }
 
-    deinit {
-        stopObserving?()
-        for observer in observers { NotificationCenter.default.removeObserver(observer) }
-    }
+    deinit { stopObserving?(); for observer in observers { NotificationCenter.default.removeObserver(observer) } }
 
     public var isShown: Bool { target != nil && slot == nil }
     public var isEmbedded: Bool { slot != nil }
@@ -253,15 +223,10 @@ public final class LoomPluginComposer {
 
     private func refreshPrompt() {
         let title = peer?.title ?? ""
-        embeddedView.publish("readOnly", .bool(isReadOnly))
-        if let prefix = commandPrefix {
-            embeddedView.publish("prompt", .string(target == nil ? "$" : title + " ›"))
-            embeddedView.publish("placeholder", .string(commandPlaceholder(prefix, title: title)))
-            embeddedView.publish("commands", .bool(true))
-        } else {
-            embeddedView.publish("prompt", .string(title + " ›"))
-            embeddedView.publish("commands", .bool(false))
-        }
+        var state: [String: Value] = ["readOnly": .bool(isReadOnly), "commands": .bool(commandPrefix != nil),
+                                      "prompt": .string(commandPrefix != nil && target == nil ? "$" : title + " ›")]
+        if let prefix = commandPrefix { state["placeholder"] = .string(commandPlaceholder(prefix, title: title)) }
+        embeddedView.publish(state)
     }
 
     func retheme(_ theme: LoomTheme) {
@@ -273,24 +238,16 @@ public final class LoomPluginComposer {
     private func applyEmbeddedTheme() {
         var themed = theme
         if slot?.style == .plain, let colors = slotColors, !colors.backdrop {
-            themed.colors["text"] = colors.text
-            themed.colors["secondary"] = colors.placeholder
-            themed.colors["accent"] = colors.accent
+            themed.colors["text"] = colors.text; themed.colors["secondary"] = colors.placeholder; themed.colors["accent"] = colors.accent
         }
-        var context = LoomUIContext(theme: themed, localize: localize)
-        LoomSandboxNatives.installed.apply(to: &context)
-        embeddedView.update(theme: context)
+        embeddedView.update(theme: LoomUIContext.withNatives(theme: themed, localize: localize))
     }
 
-    private func publish(_ key: String, _ value: Value) {
-        view.publish(key, value)
-        embeddedView.publish(key, value)
+    private func publish(_ values: [String: Value]) {
+        view.publish(values); embeddedView.publish(values)
     }
 
-    private func refreshViews() {
-        view.updateNow()
-        embeddedView.updateNow()
-    }
+    private func refreshViews() { view.updateNow(); embeddedView.updateNow() }
 
     func setTarget(_ next: LoomPluginPeer?, focus: Bool) {
         guard next != target else {
@@ -298,59 +255,40 @@ public final class LoomPluginComposer {
             return
         }
         if let target { drafts[target.id] = currentText() }
-        stopObserving?()
-        stopObserving = nil
-        target = next
-        peer = nil
-        lastRefusal = nil
-        labelShownAt = .infinity
-        lastReadMark = -.infinity
-        focusWhenReady = focus
-        publish("peerId", .string(next?.id ?? ""))
-        publish("title", .string(""))
-        publish("hint", .string(""))
-        publish("canSend", .bool(false))
-        publish("text", .string(next.flatMap { drafts[$0.id] } ?? ""))
-        publish("placeholder", .string(localize("Plugins.Composer.Loading")))
-        publish("targetLabel", .string(""))
-        refreshPrompt()
-        applyVisibility()
-        refreshViews()
-        onVisibilityChange?()
+        stopObserving?(); stopObserving = nil
+        target = next; peer = nil
+        labelShownAt = .infinity; lastReadMark = -.infinity; focusWhenReady = focus
+        publish([
+            "peerId": .string(next?.id ?? ""), "title": .string(""), "hint": .string(""), "canSend": .bool(false),
+            "text": .string(next.flatMap { drafts[$0.id] } ?? ""),
+            "placeholder": .string(localize("Plugins.Composer.Loading")), "targetLabel": .string("")
+        ])
+        refreshPrompt(); applyVisibility(); refreshViews(); onVisibilityChange?()
         guard let next else { return }
-        stopObserving = backend.observeComposerPeer(next) { [weak self] info in
-            self?.peerChanged(info, for: next)
-        }
+        stopObserving = backend.observeComposerPeer(next) { [weak self] in self?.peerChanged($0, for: next) }
     }
 
-    private func applyVisibility() {
-        view.isHidden = !isShown
-        embeddedView.isHidden = !showsEmbedded
-    }
+    private func applyVisibility() { view.isHidden = !isShown; embeddedView.isHidden = !showsEmbedded }
 
     private func peerChanged(_ info: LoomPluginComposerPeer?, for peerId: LoomPluginPeer) {
         guard target == peerId else { return }
         guard let info, !info.title.isEmpty else {
-            peer = nil
-            labelShownAt = .infinity
-            publish("canSend", .bool(false))
+            peer = nil; labelShownAt = .infinity
+            publish(["canSend": .bool(false)])
             embeddedView.publish("readOnly", .bool(false))
             refreshViews()
             return
         }
         let titleChanged = peer?.title != info.title
         peer = info
-        publish("title", .string(info.title))
-        publish("canSend", .bool(info.canSend))
-        publish("placeholder", .string(info.canSend ? format("Composer.Placeholder", [info.title]) : readOnlyText(info)))
-        publish("targetLabel", .string(info.canSend ? format("Composer.Target", [info.title]) : readOnlyText(info)))
-        refreshPrompt()
-        refreshViews()
+        publish([
+            "title": .string(info.title), "canSend": .bool(info.canSend),
+            "placeholder": .string(info.canSend ? format("Composer.Placeholder", [info.title]) : readOnlyText(info)),
+            "targetLabel": .string(info.canSend ? format("Composer.Target", [info.title]) : readOnlyText(info))
+        ])
+        refreshPrompt(); refreshViews()
         if titleChanged { labelShownAt = uptime() }
-        if focusWhenReady, info.canSend || ownsLine {
-            focusWhenReady = false
-            requestFocus()
-        }
+        if focusWhenReady, info.canSend || ownsLine { focusWhenReady = false; requestFocus() }
         markReadIfShown()
     }
 
@@ -372,21 +310,16 @@ public final class LoomPluginComposer {
             slot = next
         }
         if presentationChanged { slotStableSince = uptime() }
-        slotFrame = frame
-        slotProblem = problem
-        slotColors = colors
+        slotFrame = frame; slotProblem = problem; slotColors = colors
         if let next {
-            embeddedView.publish("style", .string(next.style.rawValue))
-            embeddedView.publish("mono", .bool(next.monospaced))
-            embeddedView.publish("size", .double(Double(next.size)))
-            embeddedView.publish("enabled", .bool(problem == nil))
-            embeddedView.publish("backdrop", .bool(colors?.backdrop ?? false))
-            embeddedView.publish("hint", .string(problem == nil || problem == .hidden ? "" : localize("Plugins.Composer.Covered")))
-            refreshPrompt()
-            applyEmbeddedTheme()
+            embeddedView.publish([
+                "style": .string(next.style.rawValue), "mono": .bool(next.monospaced), "size": .double(Double(next.size)),
+                "enabled": .bool(problem == nil), "backdrop": .bool(colors?.backdrop ?? false),
+                "hint": .string(problem == nil || problem == .hidden ? "" : localize("Plugins.Composer.Covered"))
+            ])
+            refreshPrompt(); applyEmbeddedTheme()
         }
-        applyVisibility()
-        refreshViews()
+        applyVisibility(); refreshViews()
         if wasEmbedded != (next != nil) { onVisibilityChange?() }
         if pendingFocusUntil >= uptime() { requestFocus() }
     }
@@ -455,70 +388,65 @@ public final class LoomPluginComposer {
         }
         let now = uptime()
         let permission = TelegramReadPermission(rawValue: LoomPluginManifest.composePermission)
-        guard let session, let target else { return refuse(.noTarget, hint: nil, now: now) }
-        func deny(_ refusal: LoomPluginComposerRefusal, hint: String?, decision: TelegramWriteDecision = .denied,
+        guard let session, let target else { return refuse(hint: nil) }
+        func deny(hint: String?, decision: TelegramWriteDecision = .denied,
                   code: TelegramAPIErrorCode) -> Bool {
             _ = journal.recordHostWrite(pluginId: session.id, operation: .sendText, permission: permission, decision: decision,
                                         timestamp: now, targetPeerId: target.id, errorCode: code)
-            return refuse(refusal, hint: hint, now: now)
+            return refuse(hint: hint)
         }
         guard session.active, session.runtimeAvailable, session.allows(LoomPluginManifest.composePermission) else {
-            return deny(.unavailable, hint: nil, code: .permissionDenied)
+            return deny(hint: nil, code: .permissionDenied)
         }
         guard !session.context.point.background, isFrontmost() else {
-            return deny(.background, hint: nil, code: .confirmationUnavailable)
+            return deny(hint: nil, code: .confirmationUnavailable)
         }
         guard session.canSeePeer(target.id) else {
             setTarget(nil, focus: false)
-            return deny(.notVisible, hint: nil, code: .hiddenPeer)
+            return deny(hint: nil, code: .hiddenPeer)
         }
         if slot != nil {
             resync?()
             guard slotProblem == nil else {
-                return deny(.composerHidden, hint: "Covered", code: .confirmationUnavailable)
+                return deny(hint: "Covered", code: .confirmationUnavailable)
             }
         }
         let presented = slot == nil ? labelShownAt : max(labelShownAt, slotStableSince, pluginTextAt)
         guard let peer, now - presented >= Self.labelDelay else {
-            return deny(.labelTooRecent, hint: "CheckRecipient", code: .confirmationRequired)
+            return deny(hint: "CheckRecipient", code: .confirmationRequired)
         }
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return refuse(.empty, hint: nil, now: now) }
-        guard text.utf16.count <= Self.maxLength else { return refuse(.tooLong, hint: "TooLong", now: now) }
-        guard peer.canSend else { return deny(.cannotSend, hint: nil, code: .permissionDenied) }
-        guard !sending else { return refuse(.busy, hint: nil, now: now) }
+        guard !text.isEmpty else { return refuse(hint: nil) }
+        guard text.utf16.count <= Self.maxLength else { return refuse(hint: "TooLong") }
+        guard peer.canSend else { return deny(hint: nil, code: .permissionDenied) }
+        guard !sending else { return refuse(hint: nil) }
         sendTimes.removeAll { now - $0 >= Self.burstWindow }
         if let last = sendTimes.last, now - last < Self.minimumInterval {
-            return deny(.rateLimited, hint: "Slow", decision: .rateLimited, code: .rateLimited)
+            return deny(hint: "Slow", decision: .rateLimited, code: .rateLimited)
         }
         guard sendTimes.count < Self.burst else {
-            return deny(.rateLimited, hint: "Slow", decision: .rateLimited, code: .rateLimited)
+            return deny(hint: "Slow", decision: .rateLimited, code: .rateLimited)
         }
-        sendTimes.append(now)
-        sending = true
-        lastRefusal = nil
-        drafts[target.id] = nil
-        publish("text", .string(""))
+        sendTimes.append(now); sending = true; drafts[target.id] = nil
+        publish(["text": .string("")])
         showText("", in: activeView)
-        publish("hint", .string(""))
-        publish("sending", .bool(true))
+        publish(["hint": .string(""), "sending": .bool(true)])
         refreshViews()
         backend.sendComposedText(text, to: target) { [weak self, weak session] sent in
-            let finish = {
+            onMain {
                 guard let self else { return }
                 self.sending = false
-                self.publish("sending", .bool(false))
+                self.publish(["sending": .bool(false)])
                 _ = self.journal.recordHostWrite(pluginId: session?.id ?? "", operation: .sendText, permission: permission,
                                                  decision: sent ? .executed : .failed, timestamp: self.uptime(),
                                                  targetPeerId: target.id, errorCode: sent ? nil : .backendFailed)
                 if !sent, self.target == target, self.currentText().isEmpty {
                     self.showText(typed, in: self.activeView)
-                    self.publish("hint", .string(self.localize("Plugins.Composer.Failed")))
+                    self.publish(["hint": .string(self.localize("Plugins.Composer.Failed"))])
                 }
                 self.refreshViews()
                 if sent, let session, session.active { session.composerDidSend(target) }
             }
-            if Thread.isMainThread { finish() } else { DispatchQueue.main.async(execute: finish) }
         }
         return true
     }
@@ -526,7 +454,6 @@ public final class LoomPluginComposer {
     private func routeCommand(_ text: String) -> Bool {
         guard let session, session.active, session.runtimeAvailable, slotProblem == nil,
               text.utf16.count <= Self.maxLength else { return false }
-        lastRefusal = nil
         embeddedView.publish("hint", .string(""))
         showText("", in: embeddedView)
         registry?.access(session.id, permission: LoomPluginManifest.composePermission, operation: "composer.command", allowed: true)
@@ -534,8 +461,7 @@ public final class LoomPluginComposer {
         return true
     }
 
-    private func refuse(_ refusal: LoomPluginComposerRefusal, hint: String?, now: TimeInterval) -> Bool {
-        lastRefusal = refusal
+    private func refuse(hint: String?) -> Bool {
         showHint(hint)
         return false
     }
@@ -605,27 +531,23 @@ enum LoomPluginComposerContrast {
     }
 
     static func resolve(_ slot: LoomPluginComposerSlot, samples: [RGB]) -> LoomPluginComposerColors {
-        let fallbackDark = LoomPluginComposerColors(text: CGColor(gray: 0.96, alpha: 1), placeholder: CGColor(gray: 0.68, alpha: 1),
-                                                    accent: CGColor(gray: 1, alpha: 1), backdrop: false)
-        let fallbackLight = LoomPluginComposerColors(text: CGColor(gray: 0.07, alpha: 1), placeholder: CGColor(gray: 0.38, alpha: 1),
-                                                     accent: CGColor(gray: 0, alpha: 1), backdrop: false)
-        func readable(_ colors: LoomPluginComposerColors) -> Bool {
-            worstRatio(colors.text, against: samples) >= textRatio && worstRatio(colors.placeholder, against: samples) >= markRatio &&
-                worstRatio(colors.accent, against: samples) >= markRatio
-        }
-        guard !samples.isEmpty else {
-            return LoomPluginComposerColors(text: fallbackLight.text, placeholder: fallbackLight.placeholder, accent: fallbackLight.accent, backdrop: true)
-        }
-        let average = samples.map(luminance).reduce(0, +) / CGFloat(samples.count)
-        let fallback = average < 0.18 ? fallbackDark : fallbackLight
+        let dark = LoomPluginComposerColors(text: CGColor(gray: 0.96, alpha: 1), placeholder: CGColor(gray: 0.68, alpha: 1),
+                                            accent: CGColor(gray: 1, alpha: 1), backdrop: false)
+        let light = LoomPluginComposerColors(text: CGColor(gray: 0.07, alpha: 1), placeholder: CGColor(gray: 0.38, alpha: 1),
+                                             accent: CGColor(gray: 0, alpha: 1), backdrop: false)
+        let backed = LoomPluginComposerColors(text: light.text, placeholder: light.placeholder, accent: light.accent, backdrop: true)
+        guard !samples.isEmpty else { return backed }
+        let primary = samples.map(luminance).reduce(0, +) / CGFloat(samples.count) < 0.18 ? dark : light
+        var candidates: [LoomPluginComposerColors] = []
         if let text = slot.text {
-            let wanted = LoomPluginComposerColors(text: text, placeholder: slot.placeholder ?? fallback.placeholder,
-                                                  accent: slot.accent ?? fallback.accent, backdrop: false)
-            if readable(wanted) { return wanted }
+            candidates.append(.init(text: text, placeholder: slot.placeholder ?? primary.placeholder,
+                                    accent: slot.accent ?? primary.accent, backdrop: false))
         }
-        if readable(fallback) { return fallback }
-        let other = fallback == fallbackDark ? fallbackLight : fallbackDark
-        if readable(other) { return other }
-        return LoomPluginComposerColors(text: fallbackLight.text, placeholder: fallbackLight.placeholder, accent: fallbackLight.accent, backdrop: true)
+        candidates.append(contentsOf: [primary, primary == dark ? light : dark])
+        return candidates.first {
+            worstRatio($0.text, against: samples) >= textRatio &&
+            worstRatio($0.placeholder, against: samples) >= markRatio &&
+            worstRatio($0.accent, against: samples) >= markRatio
+        } ?? backed
     }
 }

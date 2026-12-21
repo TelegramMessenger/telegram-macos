@@ -1,0 +1,53 @@
+import text
+import entities from "telegram:entities"
+import dates from "telegram:dates"
+
+func giftMessageSpans(message, list, base) = entities.spans(message, list, ["base": base, "bold": ["weight": "bold"], "inert": true])
+
+func giftMessageFit(spans, width) {
+    let size = text.measure(spans, 13, width)
+    let lines = size[2] > 1 ? text.lines(spans, 13, width) : []
+    return ["size": size, "gap": size[0] - (last(lines).width ?? size[0])]
+}
+
+func narrowGiftMessage(spans, best, width) {
+    let stop = best.done || best.gap <= 0
+    let next = stop ? best : giftMessageFit(spans, width)
+    return next.size[2] > best.size[2] ? [...best, "done": true] : next.gap < best.gap ? next : best
+}
+
+func giftMessageBubble(spans, shown, width, minHeight, balanced) {
+    let initial = giftMessageFit(spans, width)
+    let size = !balanced || initial.size[2] <= 1 ? initial.size
+        : reduce(range(floor((width - 1) / 8)), initial, (best, i) => narrowGiftMessage(spans, best, width - (i + 1) * 8)).size
+    let least = balanced ? text.measure("123", 13)[0] : 0
+    return ["spans": spans, "accessibility": shown, "textWidth": size[0], "textHeight": size[1],
+        "bubbleWidth": 26 + max(least, size[0]), "bubbleHeight": max(minHeight, size[1] + 10)]
+}
+
+func giftDraftSpans(message, list, ink) = entities.spans(message, list, ["base": ["size": 13, "color": ink], "bold": ["weight": "bold"], "link": ["color": ink], "inert": true])
+
+let senderMark = fromCodepoints([57345])
+let recipientMark = fromCodepoints([57346])
+let commentMark = fromCodepoints([57347])
+
+func infoTextSpan(text) = ["text": text, "size": 13, "weight": "regular", "color": "text"]
+func infoPeerSpan(name, id) = ["text": name, "size": 13, "weight": "regular", "color": "accent", "link": "peer:" + str(id)]
+
+func originalInfoTemplate(info) {
+    let date = dates.mediumDate(info.date, info.now, info.dates)
+    return info.sender != nil
+        ? (info.text != nil ? l10n("Gift.Unique.OriginalInfoSenderWithText", senderMark, recipientMark, date, commentMark) : l10n("Gift.Unique.OriginalInfoSender", senderMark, recipientMark, date))
+        : (info.text != nil ? l10n("Gift.Unique.OriginalInfoWithText", recipientMark, date, commentMark) : l10n("Gift.Unique.OriginalInfo", recipientMark, date))
+}
+
+func expandMark(spans, mark, replacement) = reduce(spans, [], (out, span) => span.link == nil && contains(span.text, mark)
+    ? out + reduce(split(span.text, mark), [], (parts, piece, index) => parts + (index > 0 ? replacement : []) + (piece != "" ? [[...span, "text": piece]] : []))
+    : out + [span])
+
+func originalInfoSpans(info) {
+    let plain = [infoTextSpan(originalInfoTemplate(info))]
+    let withSender = info.sender != nil ? expandMark(plain, senderMark, [infoPeerSpan(info.sender, info.senderId)]) : plain
+    let withRecipient = expandMark(withSender, recipientMark, [infoPeerSpan(info.recipient, info.recipientId)])
+    return info.text != nil ? expandMark(withRecipient, commentMark, giftMessageSpans(info.text, info.entities, ["size": 13, "weight": "regular", "color": "text"])) : withRecipient
+}

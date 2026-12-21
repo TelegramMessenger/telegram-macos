@@ -1,0 +1,88 @@
+{
+  "width": 900,
+  "height": 700,
+  "state": {
+    "data": {
+      "ready": true,
+      "viewportWidth": 900,
+      "viewportHeight": 700,
+      "contentWidth": 360,
+      "storyBottom": null,
+      "hasNextSlice": true,
+      "hasPrevSlice": true,
+      "itemBefore": false,
+      "itemAfter": false,
+      "hasMenu": false,
+      "hasPopover": false,
+      "hasReactions": false,
+      "isInputFocused": false,
+      "hasLikePanel": true,
+      "likesWidth": 0,
+      "likesHeight": 0,
+      "pages": [],
+      "prevPreview": {
+        "mediaKey": "media:1",
+        "avatar": "peer:1",
+        "title": "Bob"
+      },
+      "nextPreview": {
+        "mediaKey": "media:2",
+        "avatar": "peer:2",
+        "title": "Carol"
+      }
+    }
+  },
+  "scenarios": {
+    "deleteConfirmation": {
+      "libraries": {
+        "ui.confirm": {"sequence": [{"value": false}, {"value": true}]}
+      }
+    },
+    "default": {
+      "state": {
+        "hoveredNav": "next",
+        "hoveredPreview": "next"
+      }
+    },
+    "prevHover": {
+      "state": {
+        "hoveredNav": "prev",
+        "hoveredChevron": "prev",
+        "hoveredPreview": "prev",
+        "tooltips": [
+          {
+            "tooltip": {
+              "kind": "linkCopied",
+              "revision": 1,
+              "icon": "",
+              "entryId": 1,
+              "argument": "Alice"
+            },
+            "dismissal": null,
+            "width": 900,
+            "bottom": 600
+          }
+        ]
+      }
+    },
+    "tooltipButton": {
+      "state": {
+        "hoveredNav": "next",
+        "tooltips": [
+          {
+            "tooltip": {
+              "kind": "message",
+              "revision": 2,
+              "icon": "",
+              "entryId": 1,
+              "argument": "Alice"
+            },
+            "dismissal": null,
+            "width": 900,
+            "bottom": 600
+          }
+        ]
+      }
+    }
+  }
+}

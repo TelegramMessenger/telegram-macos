@@ -1,5 +1,6 @@
 import Cocoa
 import XCTest
+import CodeHighlightXPC
 @testable import InstantPageRendering
 
 final class CodeSyntaxTests: XCTestCase {
@@ -17,15 +18,39 @@ final class CodeSyntaxTests: XCTestCase {
 
     func testHighlightAppliesOnlyColorAndRequiresMatchingSource() {
         let font = NSFont.systemFont(ofSize: 13)
-        let text = NSMutableAttributedString(string: "let ok", attributes: [.font: font])
-        let code = NSAttributedString(string: "let", attributes: [.font: NSFont.boldSystemFont(ofSize: 20), .foregroundColor: NSColor.red])
-        CodeSyntax.apply(code, to: text, offset: 1)
-        XCTAssertNil(text.attribute(.foregroundColor, at: 0, effectiveRange: nil))
+        let text = InstantPageText(InstantPageSpan(face: .init("let ok", font: font)))
+        let color = [(range: NSRange(0..<3), color: NSColor.red)]
+        XCTAssertNil(text.highlighting(("var ok", color)))
+        let result = text.highlighting(("let ok", color))
+        XCTAssertEqual(result?.span(at: 0)?.color, .red)
+        XCTAssertEqual(result?.span(at: 0)?.font, font)
+        XCTAssertNil(result?.span(at: 3)?.color)
+        XCTAssertEqual(result?.string, "let ok")
+    }
 
-        CodeSyntax.apply(code, to: text, offset: 0)
-        XCTAssertEqual(text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .red)
-        XCTAssertEqual(text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, font)
-        XCTAssertNil(text.attribute(.foregroundColor, at: 3, effectiveRange: nil))
-        XCTAssertEqual(text.string, "let ok")
+    func testTokensCarryTheRangesAndKeysTheAttributedColouringUses() {
+        let code = "let x = \"a\" // b"
+        let spans = [
+            CodeHighlightSpan(range: NSRange(location: 0, length: 3), kind: .keyword),
+            CodeHighlightSpan(range: NSRange(location: 8, length: 3), kind: .string),
+            CodeHighlightSpan(range: NSRange(location: 12, length: 4), kind: .comment),
+        ]
+        let tokens = CodeSyntax.tokens(code: code, spans: spans)
+        XCTAssertEqual(tokens, [
+            CodeSyntaxToken(offset: 0, length: 3, key: "keyword"),
+            CodeSyntaxToken(offset: 8, length: 3, key: "string"),
+            CodeSyntaxToken(offset: 12, length: 4, key: "comment"),
+        ])
+        let font = NSFont.systemFont(ofSize: 13)
+        let theme = SyntaxterTheme(dark: false, textColor: .black, textFont: font, italicFont: font, mediumFont: font,
+                                   themeKeys: ["keyword": .blue, "string": .green, "comment": .gray])
+        let highlighted = CodeSyntax.highlight(code: code, spans: spans, theme: theme)
+        XCTAssertEqual(highlighted.spans.count, tokens.count)
+        for (token, (range, color)) in zip(tokens, highlighted.spans) {
+            XCTAssertEqual(range, NSRange(location: token.offset, length: token.length))
+            XCTAssertEqual(color, theme.color(for: CodeHighlightTokenKind.allCases.first { $0.themeKey == token.key }!))
+        }
+        XCTAssertEqual(CodeSyntax.tokens(code: code, spans: [spans[1], spans[0]]), [])
+        XCTAssertEqual(CodeSyntax.tokens(code: code, spans: [CodeHighlightSpan(range: NSRange(location: 15, length: 9), kind: .comment)]), [])
     }
 }

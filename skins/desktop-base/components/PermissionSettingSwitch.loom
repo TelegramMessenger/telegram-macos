@@ -1,0 +1,3 @@
+component PermissionSettingSwitch(on, enabled) {
+    Switch(on: on, enabled: enabled).offTint("red").disabledTint("secondary@0.6")
+}

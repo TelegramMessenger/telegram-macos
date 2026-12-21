@@ -1,0 +1,14 @@
+test "a reveal starts at the skin proportions and ends without a fade" {
+    handle("sample", args: [200, ["menuStartOpacity": 20, "menuFadeBand": 20]])
+    expect(reveal.band == 0.2 && count(reveal.frames) == 25)
+    expect(reveal.frames[0] == [0.5, 0.3, 0.2, 0.0])
+    expect(reveal.frames[12][2] == 1 && reveal.frames[12][3] < 1)
+    expect(reveal.frames[24] == [1.0, 1.0, 1.0, 1.0])
+}
+
+test "custom widths and zero duration stay bounded" {
+    handle("sample", args: [0, ["menuStartWidth": 75]])
+    expect(reveal.band == 0 && count(reveal.frames) == 2)
+    expect(reveal.frames[0][0] == 0.75)
+    expect(reveal.frames[1] == [1.0, 1.0, 1.0, 1.0])
+}

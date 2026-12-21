@@ -1,0 +1,102 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state result = nil
+state size = [0, 0]
+state plates = []
+state replicas = []
+state reduced = false
+state band = nil
+state bandTurn = 0
+state tone = [1, 0]
+
+func dropBandFrame(rect, width) = [0, rect[1], width, rect[3]]
+
+func dropBandRetarget(state, request) {
+    let frame = dropBandFrame(request.frame, request.width)
+    let changed = state.filter != request.filter
+    let sameFrame = state.frame[1] == frame[1] && state.frame[2] == frame[2] && state.frame[3] == frame[3]
+    let disposition = !changed && sameFrame ? "steady" :
+        changed || request.settling || request.now >= state.deadline ? "travel" : "defer"
+    let tone = state.neutral == request.neutral ? nil : [request.neutral ? 0 : 1, request.neutral ? 1 : 0]
+    return ["frame": frame, "disposition": disposition, "retargeted": changed, "tone": tone, "toneDuration": 0.12]
+}
+
+func dropBandCenter(rect) = rect[1] + rect[3] / 2
+func dropBandEase(t) = t * t * (3 - 2 * t)
+func dropBandComponent(from, to, amount) = from + (to - from) * amount
+
+func dropBandInterpolate(from, to, amount) {
+    let factor = dropBandEase(amount)
+    return map(range(4), i => dropBandComponent(from[i], to[i], factor))
+}
+
+func dropBandTravel(from, to, retargeted) {
+    let duration = retargeted ? 0.18 + 0.52 * min(1, abs(dropBandCenter(to) - dropBandCenter(from)) / 560) : 0.14
+    let positions = map(range(31), i => dropBandPosition(from, to, dropBandEase(i / 30)))
+    let bounds = map(range(31), i => dropBandBounds(from, to, dropBandEase(i / 30)))
+    return ["duration": duration, "positions": positions, "bounds": bounds]
+}
+
+func dropBandPosition(from, to, progress) = [
+    dropBandComponent(from[0] + from[2] / 2, to[0] + to[2] / 2, progress),
+    dropBandComponent(dropBandCenter(from), dropBandCenter(to), progress),
+]
+
+func dropBandBounds(from, to, progress) = [0, 0,
+    dropBandComponent(from[2], to[2], progress), dropBandComponent(from[3], to[3], progress),
+]
+
+func dropBandTracks(travel, frame) = [
+    "x": map(range(count(travel.positions)), i => travel.positions[i][0] - travel.bounds[i][2] / 2 - frame[0]),
+    "y": map(range(count(travel.positions)), i => travel.positions[i][1] - travel.bounds[i][3] / 2 - frame[1]),
+    "width": map(travel.bounds, b => b[2]),
+    "height": map(travel.bounds, b => b[3]),
+]
+
+func dropMotion(replica) = replica.still ? 0 : (reduced ? 0.7 : 0.14)
+func dropCurve() = reduced ? "easeInOut" : "easeOut"
+
+on seed(rect, width) {
+    result = ["frame": dropBandFrame(rect, width)]
+    band = ["frame": result.frame, "tracks": nil, "duration": 0]
+}
+on retarget(state, request) {
+    result = dropBandRetarget(state, request)
+    if result.tone != nil { tone = result.tone }
+}
+on travel(from, to, retargeted) {
+    result = dropBandTravel(from, to, retargeted)
+    bandTurn += 1
+    band = ["frame": to, "tracks": dropBandTracks(result, to), "duration": result.duration]
+}
+on interpolate(from, to, elapsed, duration) { result = ["frame": dropBandInterpolate(from, to, clamp(elapsed / duration, 0, 1))] }
+
+ZStack(alignment: .topLeading) {
+    for plate in slice(plates, 0, 40) key plate.key {
+        FolderDropPlate(frame: plate.frame, selected: plate.selected, impact: plate.impact, duration: plate.still || reduced ? 0 : 0.14)
+    }
+    for replica in slice(replicas, 0, 120) key replica.key {
+        FolderDropImage(name: replica.idle, frame: replica.frame, opacity: replica.idleOpacity, duration: dropMotion(replica), curve: dropCurve())
+        if replica.accent != "" && !replica.banded {
+            FolderDropImage(name: replica.accent, frame: replica.frame, opacity: replica.accentOpacity, duration: dropMotion(replica), curve: dropCurve())
+        }
+        if replica.hover != "" && !replica.banded {
+            FolderDropImage(name: replica.hover, frame: replica.frame, opacity: replica.hoverOpacity, duration: dropMotion(replica), curve: dropCurve())
+        }
+    }
+    if band != nil {
+        FolderDropBand(band: band, turn: bandTurn, width: size[0], height: size[1]) {
+            ZStack(alignment: .topLeading) {
+                for replica in slice(filter(replicas, r => r.banded && r.accent != ""), 0, 120) key replica.key {
+                    FolderDropImage(name: replica.accent, frame: replica.frame, duration: dropMotion(replica), curve: dropCurve())
+                }
+            }.frame(width: size[0], height: size[1]).opacity(tone[0]).animation(duration: 0.12, curve: "linear")
+            ZStack(alignment: .topLeading) {
+                for replica in slice(filter(replicas, r => r.banded && r.hover != ""), 0, 120) key replica.key {
+                    FolderDropImage(name: replica.hover, frame: replica.frame, duration: dropMotion(replica), curve: dropCurve())
+                }
+            }.frame(width: size[0], height: size[1]).opacity(tone[1]).animation(duration: 0.12, curve: "linear")
+        }
+    }
+}.frame(width: size[0], height: size[1]).accessibility(role: "none")

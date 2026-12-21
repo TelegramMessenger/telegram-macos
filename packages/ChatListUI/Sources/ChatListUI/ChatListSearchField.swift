@@ -1,27 +1,37 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import ColorPalette
 import LoomUI
+import InputDataUI
+import LoomCore
 
-public final class ChatListSearchField: View {
-    private let loom: LoomSearchView
+public final class ChatListSearchField: NSObject {
+    private static let documentID = "chatlist.search-field"
+    private static let bundled: Document = (try? LoomScreenSource.bundled(id: documentID, bundle: .module).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
+
+    let loom: LoomSearchField
+    private lazy var chrome: LoomView = loom.makeLoomPresentation(document: Self.bundled)
+    private var resolved: Document?
+    private(set) var awaitsSkin = true
     private let _searchValue = ValuePromise(SearchState(state: .None, request: nil), ignoreRepeated: true)
     private weak var handlersWindow: Window?
 
     public var searchInteractions: SearchInteractions?
 
     public var externalScroll: ((NSEvent) -> Void)? {
-        didSet { loom.onScroll = externalScroll }
+        get { loom.onScroll }
+        set { loom.onScroll = newValue }
     }
 
-    required public init(frame frameRect: NSRect) {
-        self.loom = LoomSearchView(frame: NSRect(origin: .zero, size: frameRect.size), style: ChatListSearchField.style(presentation.search, imageScale: System.backingScale))
-        self.searchImageScale = System.backingScale
-        super.init(frame: frameRect)
-        loom.autoresizingMask = [.width, .height]
-        addSubview(loom)
-        loom.layer?.cornerRadius = 15
+    init(frame frameRect: NSRect, searchTheme: SearchTheme?, imageScale: CGFloat) {
+        self.searchTheme = searchTheme
+        self.searchImageScale = imageScale
+        self.loom = LoomSearchField(frame: frameRect, style: Self.style(searchTheme ?? presentation.search, imageScale: imageScale), editorOnly: true)
+        super.init()
+        loom.onWindowDeparture = { [weak self] in
+            self?.removeHandlers()
+        }
         loom.onState = { [weak self, weak loom] state, request, animated in
             guard let self, let loom else { return }
             let value = SearchState(state: state == .focus ? .Focus : .None, request: request, responder: loom.isResponder)
@@ -44,15 +54,23 @@ public final class ChatListSearchField: View {
         }
     }
 
-    required public init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
     deinit {
         removeHandlers()
     }
 
-    public var searchView: NSView { loom }
+    public var searchView: NSView { chrome }
+
+    func place(_ placement: Double) {
+        _ = chrome.handle("searchPlacement", [.double(placement)])
+    }
+
+    func attach(_ environment: LoomUIEnvironment) {
+        let (document, origin) = environment.resolver.resolve(id: Self.documentID, bundled: Self.bundled)
+        let context = LoomSkinHost.style?(Self.documentID, environment.refreshTheme(), origin) ?? environment.context
+        chrome.update(context: context, document: resolved == document ? nil : document)
+        resolved = document
+        if case .userPreludeFallback = origin { awaitsSkin = true } else { awaitsSkin = false }
+    }
 
     public var state: SearchFieldState {
         return loom.state == .focus ? .Focus : .None
@@ -73,20 +91,24 @@ public final class ChatListSearchField: View {
         set { loom.isLoading = newValue }
     }
 
-    public var searchImageScale: CGFloat = System.backingScale
-
-    public var searchTheme: SearchTheme? {
+    var embeddedInPill: Bool = false {
         didSet {
-            if let searchTheme {
-                loom.style = ChatListSearchField.style(searchTheme, imageScale: searchImageScale)
-            }
+            guard oldValue != embeddedInPill else { return }
+            loom.isLeftOriented = embeddedInPill
+            refreshSearchStyle()
         }
     }
 
-    public func setBorder(color: NSColor, width: CGFloat) {
-        let layer = searchView.layer
-        layer?.borderWidth = width
-        layer?.borderColor = color.cgColor
+    private func refreshSearchStyle() {
+        var style = ChatListSearchField.style(searchTheme ?? presentation.search, imageScale: searchImageScale)
+        if embeddedInPill { style.background = NSColor.clear.cgColor }
+        loom.style = style
+    }
+
+    public var searchImageScale: CGFloat = System.backingScale
+
+    public var searchTheme: SearchTheme? {
+        didSet { refreshSearchStyle() }
     }
 
     public func change(state: SearchFieldState, _ animated: Bool) {
@@ -114,22 +136,8 @@ public final class ChatListSearchField: View {
         return true
     }
 
-    public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: searchView, frame: size.bounds)
-    }
-
-    public override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        if searchView.frame.size != newSize { searchView.frame = bounds }
-    }
-
-    public override func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        if newWindow == nil { removeHandlers() }
-    }
-
     private func installHandlers() {
-        guard let window = window as? Window else { return }
+        guard let window = loom.window as? Window else { return }
         removeHandlers()
         handlersWindow = window
         window.set(escape: { [weak self] _ -> KeyHandlerResult in
@@ -137,12 +145,11 @@ public final class ChatListSearchField: View {
             self.setString("")
             return self.changeResponder() ? .invoked : .rejected
         }, with: self, priority: .modal)
-        window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            return self?.state == .Focus ? .invokeNext : .rejected
-        }, with: self, for: .RightArrow, priority: .modal)
-        window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            return self?.state == .Focus ? .invokeNext : .rejected
-        }, with: self, for: .LeftArrow, priority: .modal)
+        let arrowHandler: (NSEvent) -> KeyHandlerResult = { [weak self] _ in
+            self?.state == .Focus ? .invokeNext : .rejected
+        }
+        window.set(handler: arrowHandler, with: self, for: .RightArrow, priority: .modal)
+        window.set(handler: arrowHandler, with: self, for: .LeftArrow, priority: .modal)
         window.set(responder: { [weak loom] () -> NSResponder? in
             return loom?.textInput
         }, with: self, priority: .modal)
@@ -155,7 +162,7 @@ public final class ChatListSearchField: View {
         handlersWindow = nil
     }
 
-    static func style(_ theme: SearchTheme, imageScale: CGFloat = System.backingScale) -> LoomSearchView.Style {
-        return LoomSearchView.Style(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage, placeholder: theme.placeholder(), textColor: theme.textColor, placeholderColor: theme.placeholderColor, font: .normal(.text), cornerRadius: 15, imageScale: imageScale)
+    static func style(_ theme: SearchTheme, imageScale: CGFloat = System.backingScale) -> LoomSearchField.Style {
+        return LoomSearchField.Style(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage, placeholder: theme.placeholder(), textColor: theme.textColor, placeholderColor: theme.placeholderColor, font: .normal(LoomSkinHost.chat?.fontSize.map { CGFloat($0) } ?? .text), cornerRadius: 15, imageScale: imageScale)
     }
 }

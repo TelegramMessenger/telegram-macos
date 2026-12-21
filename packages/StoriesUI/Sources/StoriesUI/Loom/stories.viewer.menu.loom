@@ -1,0 +1,48 @@
+state items = []
+
+on attach(data) {
+    items = [
+        ["title": l10n("Story.Input.Attach"), "id": "attachMedia", "icon": "menu_shared_media"],
+        ["title": l10n("Story.Input.File"), "id": "attachFile", "icon": "menu_file"]
+    ]
+}
+
+on copyLinkMenu(data) {
+    items = [["title": l10n("Modal.CopyLink"), "id": "copyLink", "icon": "menu_copy_link"]]
+}
+
+on starPriceMenu(data) {
+    items = (data.hasPeer ? [["title": l10n("Story.LiveStream.Input.Send"), "id": "send", "icon": "menu_send_now"], ["separator": true]] : [])
+        + [["title": l10n("Story.LiveStream.Input.Edit"), "id": "setPrice", "icon": "menu_change_colors"],
+           ["title": l10n("Story.LiveStream.Input.Reset"), "id": "resetPrice", "icon": "menu_reset", "destructive": true]]
+}
+
+on viewers(data) {
+    items = map(data.peers, p => ["custom": "viewer", "index": p.index, "title": count(p.name) > 20 ? substring(p.name, 0, 17) + "..." : p.name])
+}
+
+on area(data) {
+    if data.kind == "link" {
+        items = [["title": l10n("StoryView.MediaArea.OpenUrl"), "id": "open", "icon": "menu_copy_link"],
+                 ["separator": true], ["title": data.url, "enabled": false]]
+    } else if data.kind == "venue" {
+        items = [["title": l10n("StoryView.MediaArea.ViewLocation"), "id": "open", "icon": "menu_location"]]
+    } else if data.kind == "starGift" || data.kind == "channelMessage" {
+        items = [["title": l10n(data.kind == "starGift" ? "Story.Widget.OpenGift" : "StoryView.MediaArea.ViewMessage"), "id": "open", "icon": "menu_show_message"]]
+    } else {
+        items = []
+    }
+}
+
+on message(data) {
+    let mine = data.account || data.sendAs
+    let author = data.author != nil ? [["custom": "avatar"], ["title": data.author, "id": "profile", "icon": "menu_open_profile"]] : []
+    let copy = data.hasText ? [["title": l10n("Text.CopyText"), "id": "copy", "icon": "menu_copy"]] : []
+    let report = data.full && data.admin && !mine ? [["title": l10n("ReportReason.Report"), "id": "report", "icon": "menu_report"]] : []
+    let remove = data.full && (mine || data.admin) ? [["title": l10n("Message.Context.Delete"), "id": mine ? "deleteMine" : "delete", "destructive": true, "icon": "menu_delete"]] : []
+    let actions = copy + report
+    items = author + (count(author) > 0 && count(actions) > 0 ? [["separator": true]] : []) + actions
+        + (count(author) + count(actions) > 0 && count(remove) > 0 ? [["separator": true]] : []) + remove
+}
+
+VStack {}

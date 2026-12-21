@@ -1,0 +1,9 @@
+{
+  "width": 320,
+  "height": 320,
+  "state": {"data": {"systemBased": false, "isDark": false, "bubbled": true, "monochrome": false}},
+  "scenarios": {
+    "applying": {"state": {"pending": "dark"}, "actions": [{"advance": 500}]},
+    "applyFailed": {"libraries": {"themes.pickTheme": {"error": "failed"}}, "actions": [{"tap": "dark"}, {"advance": 10}]}
+  }
+}

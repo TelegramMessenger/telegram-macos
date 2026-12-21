@@ -1,0 +1,585 @@
+let ruQwerty = "йцукенгшщзфывапролдячсмить"
+let enQwerty = "qwertyuiopasdfghjklzxcvbnm"
+
+func mapRuChar(ch) {
+    let idx = indexOf(ruQwerty, ch)
+    return idx >= 0 ? substring(enQwerty, idx, idx + 1) : ch
+}
+
+export func transformKeyboard(text) {
+    let s = lower(text ?? "")
+    return join(map(range(count(s)), i => mapRuChar(substring(s, i, i + 1))), "")
+}
+
+export func queryVariants(query) {
+    let lo = lower(query ?? "")
+    return unique([lo, transformKeyboard(lo)])
+}
+
+export func matchesListType(peer, listType) =
+    (listType ?? "") == "" ? true :
+    listType == "channels" || listType == "globalPosts" ? (peer.isChannel ?? false) :
+    listType == "bots" ? (peer.hasWebApp ?? false) : true
+
+export func isSavedMessagesQuery(query) {
+    let q = lower(query ?? "")
+    return q != "" && startsWith(lower(l10n("Peer.SavedMessages")), q)
+}
+
+func concatLists(a, b) = count(a) == 0 ? b : (count(b) == 0 ? a : a + b)
+
+func dedupPeers(peers) {
+    let list = peers ?? []
+    let n = count(list)
+    let ids = n > 1 ? unique(map(list, p => p.id)) : []
+    return n > 1 ? (count(ids) < n ? map(ids, id => find(list, p => p.id == id)) : list) : list
+}
+
+func dedupRowsById(rows) {
+    let n = count(rows)
+    let ids = n > 1 ? unique(map(rows, r => r.id)) : []
+    return n > 1 ? (count(ids) < n ? map(ids, id => find(rows, r => r.id == id)) : rows) : rows
+}
+
+func peerVerification(p) =
+    (p.isVerified ?? false) ? "icon.peerVerified" :
+    (p.isScam ?? false) ? "icon.peerScam" :
+    (p.isFake ?? false) ? "icon.peerFake" :
+    (p.isPremium ?? false) ? "icon.peerPremium" : nil
+
+func formatCount(n, pluralKey) {
+    let base = l10nPlural(pluralKey, n)
+    let formatted = formatNumber(n) ?? str(n)
+    return replace(base, str(n), formatted)
+}
+
+func directoryStatus(p, pluralKey, fallbackKey) =
+    p.subscribers != nil ? formatCount(p.subscribers, pluralKey) : l10n(fallbackKey)
+
+func globalPeerStatus(p) {
+    let u = (p.username ?? "") != "" ? "@" + p.username : ""
+    return u == "" ? "" :
+        p.subscribers == nil ? u :
+        (p.isChannel ?? false) ? l10n("Search.Global.Channel1_other", u, p.subscribers) :
+        ((p.isGroup ?? false) || (p.isSupergroup ?? false)) ? l10n("Search.Global.Group1_other", u, p.subscribers) : u
+}
+
+func peerRing(p) =
+    (p.storyTotal ?? 0) > 0
+        ? "chatlist-ring:\(p.storyTotal):\(p.storyUnseen ?? 0):\((p.storyCloseFriends ?? false) ? 1 : 0)\((p.isForum ?? false) ? "f" : "")"
+        : nil
+
+func voiceOverLabel(name, status, unread) {
+    let ns = name == "" ? status : (status == "" ? name : name + ", " + status)
+    return unread > 0
+        ? (ns == "" ? l10nPlural("VoiceOver.Chat.UnreadMessages", unread) : ns + ", " + l10nPlural("VoiceOver.Chat.UnreadMessages", unread))
+        : ns
+}
+
+func makeLocalPeerRow(p, accountPeerId, divider, canAdd, addLabel, miniAppLabel) {
+    let id = p.id
+    let isSaved = id == accountPeerId
+    let name = isSaved ? l10n("Peer.SavedMessages") : (p.title ?? "")
+    let unread = p.unread ?? 0
+    let label = unread > 0 ? (name == "" ? l10nPlural("VoiceOver.Chat.UnreadMessages", unread) : name + ", " + l10nPlural("VoiceOver.Chat.UnreadMessages", unread)) : name
+    return (p.plain ?? false)
+        ? [
+            "avatar": isSaved ? "chatList:saved" : "peer:" + id,
+            "badge": unread > 0 ? str(unread) : nil,
+            "control": canAdd ? "add" : nil,
+            "controlLabel": canAdd ? addLabel : nil,
+            "divider": divider,
+            "height": 50,
+            "id": "local." + id,
+            "kind": "peer",
+            "label": label,
+            "muted": unread > 0 ? ((p.muted ?? false) ? true : nil) : nil,
+            "peerId": id,
+            "rowSource": "local",
+            "status": "",
+            "title": name,
+            "titleColor": "text",
+            "token": 0,
+            "verification": (p.isVerified ?? false) ? "icon.peerVerified" : nil
+        ]
+        : makeFullLocalPeerRow(p, id, isSaved, name, unread, label, divider, canAdd, addLabel, miniAppLabel)
+}
+
+func makeFullLocalPeerRow(p, id, isSaved, name, unread, label, divider, canAdd, addLabel, miniAppLabel) {
+    let isSecret = p.isSecret ?? false
+    let hasEmoji = p.hasEmojiStatus ?? false
+    return [
+        "avatar": isSaved ? "chatList:saved" : "peer:" + id,
+        "badge": unread > 0 ? str(unread) : nil,
+        "control": canAdd ? "add" : nil,
+        "controlLabel": canAdd ? addLabel : nil,
+        "divider": p.divider ?? divider,
+        "height": 50,
+        "id": isSecret ? "secret." + id : "local." + id,
+        "kind": "peer",
+        "label": label,
+        "mark": hasEmoji ? "peerStatus:" + (p.mainId ?? id) : nil,
+        "markWidth": hasEmoji ? (p.markWidth ?? 16) : nil,
+        "miniApp": unread == 0 ? ((p.hasWebApp ?? false) ? miniAppLabel : nil) : nil,
+        "muted": unread > 0 ? ((p.muted ?? false) ? true : nil) : nil,
+        "peerId": id,
+        "ring": (p.storyTotal ?? 0) > 0 ? peerRing(p) : nil,
+        "rowSource": "local",
+        "status": "",
+        "title": name,
+        "titleColor": isSecret ? "accent" : "text",
+        "token": 0,
+        "username": p.username,
+        "verification": peerVerification(p)
+    ]
+}
+
+func makeSavedMessagesRow(accountPeer, accountPeerId) {
+    let name = l10n("Peer.SavedMessages")
+    let hasEmoji = accountPeer.hasEmojiStatus ?? false
+    return [
+        "id": "saved",
+        "token": 0,
+        "peerId": accountPeer.id,
+        "rowSource": "saved",
+        "height": 50,
+        "kind": "peer",
+        "title": name,
+        "avatar": "chatList:saved",
+        "status": "",
+        "titleColor": "text",
+        "verification": peerVerification(accountPeer),
+        "mark": hasEmoji ? "peerStatus:" + (accountPeer.mainId ?? accountPeer.id) : nil,
+        "markWidth": hasEmoji ? (accountPeer.markWidth ?? 16) : nil,
+        "divider": true,
+        "label": name
+    ]
+}
+
+func makeRecentPeerRow(p, accountPeerId, status, statusColor, canRemove, grossing, includeRing, isRecentApp) {
+    let isSaved = p.id == accountPeerId
+    let name = isSaved ? l10n("Peer.SavedMessages") : (p.title ?? "")
+    let unread = p.unread ?? 0
+    let hasEmoji = p.hasEmojiStatus ?? false
+    return [
+        "id": (p.isSecret ?? false) ? "secret." + p.id : "recent." + p.id,
+        "token": 0,
+        "peerId": p.id,
+        "rowSource": "recent",
+        "height": 50,
+        "kind": "peer",
+        "title": name,
+        "avatar": isSaved ? "chatList:saved" : "peer:" + p.id,
+        "status": status,
+        "statusColor": (statusColor ?? "") != "" ? statusColor : nil,
+        "titleColor": (p.isSecret ?? false) ? "accent" : "text",
+        "ring": includeRing ? peerRing(p) : nil,
+        "badge": unread > 0 ? str(unread) : nil,
+        "muted": unread > 0 && (p.muted ?? false) ? true : nil,
+        "verification": peerVerification(p),
+        "mark": hasEmoji ? "peerStatus:" + (p.mainId ?? p.id) : nil,
+        "markWidth": hasEmoji ? (p.markWidth ?? 16) : nil,
+        "miniApp": unread == 0 && (p.hasWebApp ?? false) ? l10n("ChatList.OpenMiniApp") : nil,
+        "control": canRemove ? "remove" : nil,
+        "controlLabel": canRemove ? l10n("Search.RemoveFromRecent") : nil,
+        "divider": true,
+        "grossing": grossing,
+        "isRecentApp": isRecentApp ? true : nil,
+        "label": voiceOverLabel(name, status, unread)
+    ]
+}
+
+func makeGlobalPeerRow(p, accountPeerId, isAd) {
+    let isSaved = p.id == accountPeerId
+    let name = isSaved ? l10n("Peer.SavedMessages") : (p.title ?? "")
+    let status = isAd ? ((p.username ?? "") != "" ? "@" + p.username : "") : globalPeerStatus(p)
+    let unread = isAd ? 0 : (p.unread ?? 0)
+    let hasEmoji = p.hasEmojiStatus ?? false
+    return [
+        "id": "global." + p.id,
+        "token": 0,
+        "peerId": p.id,
+        "rowSource": "global",
+        "height": 50,
+        "kind": "peer",
+        "title": name,
+        "avatar": isSaved ? "chatList:saved" : "peer:" + p.id,
+        "status": status,
+        "titleColor": "text",
+        "titleSize": 14,
+        "badge": unread > 0 ? str(unread) : nil,
+        "muted": unread > 0 && (p.muted ?? false) ? true : nil,
+        "verification": peerVerification(p),
+        "mark": hasEmoji ? "peerStatus:" + (p.mainId ?? p.id) : nil,
+        "markWidth": hasEmoji ? (p.markWidth ?? 16) : nil,
+        "ad": isAd ? l10n("Search.Ad") : nil,
+        "adId": isAd ? (p.adId ?? "") : nil,
+        "divider": true,
+        "username": p.username,
+        "label": voiceOverLabel(name, status, unread)
+    ]
+}
+
+func makeTopicRow(t) {
+    let hasTitle = t.title != nil
+    let title = hasTitle ? t.title : (t.fallbackTitle ?? "")
+    return [
+        "id": "topic." + t.id,
+        "token": 0,
+        "peerId": t.peerId ?? "",
+        "height": 50,
+        "kind": "topic",
+        "title": title,
+        "label": title,
+        "topicIcon": hasTitle ? "chatlist-topic:0:\(t.icon ?? 0):\(t.iconColor ?? 0):\((t.isGeneral ?? false) ? 1 : 0):\(t.title)" : nil,
+        "avatar": !hasTitle && t.fallbackTitle != nil ? "peer:" + (t.fallbackPeerId ?? "") : nil,
+        "divider": true
+    ]
+}
+
+func makeMessageRow(m, query, appearance) = [
+    "appearance": appearance,
+    "deferred": true,
+    "height": 70,
+    "id": m.id,
+    "kind": "message",
+    "peerId": m.peerId ?? "",
+    "query": query,
+    "sig": m.sig,
+    "token": 0,
+    "version": m.version
+]
+
+func makeSeparatorRow(section, index, buttonState, source) = [
+    "buttonState": (buttonState ?? "") != "" ? buttonState : nil,
+    "dropdown": (source ?? "") != "" ? true : nil,
+    "height": 20,
+    "id": "separator." + str(index),
+    "kind": "separator",
+    "section": section,
+    "source": (source ?? "") != "" ? source : nil,
+    "token": 0
+]
+
+func makeEmptySearchRow() = ["id": "empty", "token": 0, "height": 100, "kind": "empty", "title": "", "emptyIcon": "icon.emptySearch"]
+
+func makeLoadingRow() = ["id": "loading", "token": 0, "height": 350, "kind": "loading"]
+
+func makeEmptyDirectoryRow(emptyType) = [
+    "id": "empty." + emptyType,
+    "token": 0,
+    "height": 220,
+    "kind": "empty",
+    "emptyType": emptyType,
+    "sticker": "lottie:duck_empty"
+]
+
+func makeApproveRow(query, postState) = [
+    "id": "empty.globalPosts",
+    "token": 0,
+    "height": 220,
+    "kind": "approve",
+    "query": query ?? "",
+    "premiumRequired": postState == nil ? true : nil,
+    "limited": postState != nil ? (postState.remaining ?? 0) <= 0 : nil,
+    "totalFree": postState != nil ? (postState.totalFree ?? 0) : nil,
+    "remaining": postState != nil ? (postState.remaining ?? 0) : nil,
+    "price": postState != nil ? (postState.price ?? 0) : nil
+]
+
+func makeDisclaimerRow() = ["id": "disclaimer", "token": 0, "height": 50, "kind": "disclaimer", "title": l10n("Bot.Grossing.Disclaimer")]
+
+func makeStoriesRow(stories, query) = [
+    "id": "stories",
+    "token": 0,
+    "height": 50,
+    "kind": "stories",
+    "total": stories.total ?? 0,
+    "query": query ?? "",
+    "storyAvatars": stories.avatars ?? []
+]
+
+func makePopularTile(p, saved) = [
+    "id": p.id,
+    "saved": saved,
+    "title": saved ? "" : (p.compactTitle ?? p.title ?? ""),
+    "avatar": saved ? "chatList:saved" : "peer:" + p.id,
+    "online": !saved && (p.online ?? false),
+    "muted": (p.unread ?? 0) > 0 && (p.muted ?? false),
+    "unread": p.unread ?? 0
+]
+
+func makePopularRow(selfPeer, topPeers) {
+    let others = filter(slice(topPeers ?? [], 0, 15), p => p.id != selfPeer.id)
+    let tiles = [makePopularTile(selfPeer, true)] + map(others, p => makePopularTile(p, false))
+    return ["id": "popular", "token": 0, "height": 84, "kind": "popular", "tiles": tiles]
+}
+
+func normalizedUsernameQuery(query) {
+    let q = lower(trim(query ?? ""))
+    return startsWith(q, "@") ? substring(q, 1) : q
+}
+
+func isPeerVisible(peerId, vis, hiddenIds, privateIds) =
+    vis == nil ? true :
+    (vis.isPrivate ?? false) ? contains(privateIds, peerId) :
+    !contains(hiddenIds, peerId)
+
+func showsAsStrangerRow(row, query, vis, hiddenIds) {
+    let u = row.username ?? ""
+    let q = normalizedUsernameQuery(query)
+    return vis != nil ? (!(vis.isPrivate ?? false) ? (contains(hiddenIds, row.peerId) ? (u != "" ? (count(q) >= 4 ? startsWith(lower(u), q) : false) : false) : false) : false) : false
+}
+
+func stripUnread(row) = [
+    ...row,
+    "badge": nil,
+    "muted": nil,
+    "label": voiceOverLabel(row.title ?? "", row.status ?? "", 0)
+]
+
+func isContentRow(r) = r.kind == "peer" || r.kind == "topic" || r.kind == "message" || r.kind == "stories"
+
+func isDanglingSep(kept, i, n) = kept[i].kind == "separator" && (i + 1 >= n || kept[i + 1].kind == "separator")
+
+func filterHiddenRowsActive(rows, vis, query) {
+    let isPrivate = vis?.isPrivate ?? false
+    let hiddenIds = vis?.hiddenIds ?? []
+    let privateIds = vis?.privateIds ?? []
+    let kept = filter(map(rows, r =>
+        r.kind == "peer" && r.rowSource == "global"
+            ? (isPeerVisible(r.peerId, vis, hiddenIds, privateIds) ? r : (showsAsStrangerRow(r, query, vis, hiddenIds) ? stripUnread(r) : nil)) :
+        r.kind == "peer" || r.kind == "topic" || r.kind == "message"
+            ? (isPeerVisible(r.peerId, vis, hiddenIds, privateIds) ? r : nil) :
+        r.kind == "popular"
+            ? (isPrivate ? nil : [...r, "tiles": filter(r.tiles, t => (t.saved ?? false) || isPeerVisible(t.id, vis, hiddenIds, privateIds))]) :
+        r.kind == "stories"
+            ? (isPrivate ? nil : r) :
+        r
+    ), r => r != nil)
+    let n = count(kept)
+    let cleaned = filter(map(range(n), i => isDanglingSep(kept, i, n) ? nil : kept[i]), r => r != nil)
+    let isRecentList = any(rows, r => r.kind == "popular")
+    let hadContent = any(rows, r => isContentRow(r))
+    let hasContent = any(cleaned, r => isContentRow(r))
+    let hasEmpty = any(cleaned, r => r.kind == "empty")
+    return !isRecentList && hadContent && !hasContent && !hasEmpty ? cleaned + [makeEmptySearchRow()] : cleaned
+}
+
+func filterHiddenRows(rows, vis, query) =
+    vis == nil ? rows :
+    (!(vis.isPrivate ?? false) ? (count(vis.hiddenIds ?? []) == 0 ? rows : filterHiddenRowsActive(rows, vis, query)) : filterHiddenRowsActive(rows, vis, query))
+
+func filterTopics(topics, query) {
+    let rev = reverse(topics ?? [])
+    let variants = query != nil ? queryVariants(query) : []
+    return query == nil ? rev : filter(rev, t => any(variants, v => contains(lower(t.title ?? ""), v)))
+}
+
+func filterCommunityPeers(peers, query) {
+    let variants = query != nil ? queryVariants(query) : []
+    return query == nil ? (peers ?? []) : filter(peers ?? [], p => any(variants, v => contains(lower(p.title ?? ""), v)))
+}
+
+func moveHiddenPeers(rawLocalRows, rawRemoteLocalRows, baseGlobalRows, hiddenIds, query, accountPeerId) {
+    let uq = normalizedUsernameQuery(query)
+    let existingGlobalIds = count(uq) >= 4 ? map(baseGlobalRows, r => r.peerId) : []
+    let hiddenLocalCandidates = count(uq) >= 4
+        ? filter(concatLists(rawLocalRows, rawRemoteLocalRows), r => r.rowSource == "local" && contains(hiddenIds, r.peerId) && (r.username ?? "") != "" && startsWith(lower(r.username), uq) && !contains(existingGlobalIds, r.peerId))
+        : []
+    let movedGlobalRows = count(hiddenLocalCandidates) == 0 ? [] : map(dedupPeers(map(hiddenLocalCandidates, r => ["id": r.peerId, "title": r.title, "username": r.username, "isVerified": r.verification == "icon.peerVerified", "isScam": r.verification == "icon.peerScam", "isFake": r.verification == "icon.peerFake", "isPremium": r.verification == "icon.peerPremium", "hasEmojiStatus": r.mark != nil, "markWidth": r.markWidth])), p => makeGlobalPeerRow(p, accountPeerId, false))
+    return [
+        "local": filter(rawLocalRows, r => r.rowSource != "local" || !contains(hiddenIds, r.peerId)),
+        "remoteLocal": filter(rawRemoteLocalRows, r => r.rowSource != "local" || !contains(hiddenIds, r.peerId)),
+        "global": concatLists(baseGlobalRows, movedGlobalRows)
+    ]
+}
+
+export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
+    let query = raw.query ?? ""
+    let target = raw.target ?? "common"
+    let listType = raw.listType ?? ""
+    let accountPeerId = raw.accountPeerId ?? ""
+    let publicPosts = raw.publicPosts ?? false
+    let myMessages = raw.myMessages ?? false
+    let vis = raw.visibility
+    let isPrivate = vis != nil ? (vis.isPrivate ?? false) : false
+    let hiddenIds = vis != nil ? (vis.hiddenIds ?? []) : []
+    let shouldMoveHidden = !isPrivate ? count(hiddenIds) > 0 : false
+
+    let addLabel = l10n("VoiceOver.Common.Add")
+    let miniAppLabel = l10n("ChatList.OpenMiniApp")
+    let rawLocalRows =
+        target == "forum" ? map(filterTopics(raw.topics, query), t => makeTopicRow(t)) :
+        target == "community" ? map(filterCommunityPeers(raw.communityPeers, query), p => makeLocalPeerRow(p, accountPeerId, true, false, addLabel, miniAppLabel)) :
+        target == "savedMessages" ? [] :
+        buildCommonLocalRows(raw, query, listType, accountPeerId, addLabel, miniAppLabel)
+
+    let inRemoteLocal = raw.remoteLocalPeers ?? []
+    let inRemoteGlobal = raw.remoteGlobalPeers ?? []
+    let inAds = raw.adPeers ?? []
+
+    let needLocalSeen = count(inRemoteLocal) > 0 ? true : count(inRemoteGlobal) > 0
+    let localSeenIds = needLocalSeen ? map(rawLocalRows, r => r.peerId) : []
+
+    let rawRemoteLocalPeers =
+        target == "savedMessages"
+            ? ((raw.savedIsSelf ?? false) ? (raw.savedPeers ?? []) : filter(raw.savedPeers ?? [], p => contains(lower(p.title ?? ""), lower(query))))
+            : (count(inRemoteLocal) == 0 ? [] : filter(dedupPeers(inRemoteLocal), p => !contains(localSeenIds, p.id)))
+
+    let rawRemoteLocalRows = count(rawRemoteLocalPeers) == 0 ? [] :
+        (target == "savedMessages"
+            ? map(rawRemoteLocalPeers, p => makeLocalPeerRow(p, accountPeerId, false, false, addLabel, miniAppLabel))
+            : map(rawRemoteLocalPeers, p => makeLocalPeerRow(p, accountPeerId, true, true, addLabel, miniAppLabel)))
+
+    let seenAfterRemoteLocal = count(inRemoteGlobal) == 0 ? [] :
+        (count(rawRemoteLocalPeers) == 0 ? localSeenIds : concatLists(localSeenIds, map(rawRemoteLocalPeers, p => p.id)))
+    let activeAds = count(inAds) == 0 ? [] : (excludeAllAds ? [] : (utf16(query) < 4 ? [] : (count(excludedAds) == 0 ? inAds : filter(inAds, a => !contains(excludedAds, a.adId ?? "")))))
+    let filteredGlobalPeers = count(inRemoteGlobal) == 0 ? [] : filter(dedupPeers(inRemoteGlobal), p => !contains(seenAfterRemoteLocal, p.id))
+    let rawGlobalRows = concatLists(
+        count(activeAds) == 0 ? [] : map(activeAds, a => makeGlobalPeerRow(a, accountPeerId, true)),
+        count(filteredGlobalPeers) == 0 ? [] : map(filteredGlobalPeers, p => makeGlobalPeerRow(p, accountPeerId, false))
+    )
+    let baseGlobalRows = count(activeAds) > 0 ? (count(filteredGlobalPeers) > 0 ? dedupRowsById(rawGlobalRows) : rawGlobalRows) : rawGlobalRows
+
+    let moved = shouldMoveHidden ? moveHiddenPeers(rawLocalRows, rawRemoteLocalRows, baseGlobalRows, hiddenIds, query, accountPeerId) : nil
+    let localRows = moved != nil ? moved.local : rawLocalRows
+    let remoteLocalRows = moved != nil ? moved.remoteLocal : rawRemoteLocalRows
+    let globalRows = moved != nil ? moved.global : baseGlobalRows
+
+    let storyRows = raw.stories != nil ? ((raw.stories.total ?? 0) > 0 ? ((publicPosts || startsWith(query, "#") || startsWith(query, "$")) ? [makeStoriesRow(raw.stories, query)] : []) : []) : []
+
+    let combinedLocal = concatLists(localRows, remoteLocalRows)
+    let localSection = count(combinedLocal) > 0
+        ? [makeSeparatorRow(target == "forum" ? "topics" : "chatsAndContacts", 0, "", "")] + combinedLocal : []
+
+    let globalState = count(globalRows) > 5 ? (revealed ? "all" : "short") : ""
+    let globalSection = count(globalRows) > 0
+        ? [makeSeparatorRow("globalPeers", 10000, globalState, "")] + (revealed ? globalRows : slice(globalRows, 0, 5)) : []
+
+    let rawHashtagMsgs = raw.hashtagMessages ?? []
+    let hashtagSection = count(rawHashtagMsgs) > 0 ? ((raw.hasCachedHashtag ?? false)
+        ? [makeSeparatorRow("publicPosts", 15000, (raw.hashtagTotalCount ?? 0) > 3 ? "showPublicPosts" : "", "")] + map(slice(rawHashtagMsgs, 0, 3), m => makeMessageRow(m, query, raw.appearance)) : []) : []
+
+    let inMsgs = raw.messages ?? []
+    let rawMsgs = target == "forum" ? filter(inMsgs, m => m.hasThreadInfo ?? false) : inMsgs
+    let msgSection = count(rawMsgs) == 0 ? [] : [
+        (publicPosts || myMessages)
+            ? makeSeparatorRow("messages", 20000, "showAsMessages", "")
+            : makeSeparatorRow("messages", 20000, "", raw.messagesSource ?? "allChats")
+    ] + map(rawMsgs, m => makeMessageRow(m, query, raw.appearance))
+
+    let body = concatLists(concatLists(concatLists(concatLists(storyRows, localSection), globalSection), hashtagSection), msgSection)
+    let loading = raw.loading ?? false
+    let assembled = count(body) == 0 ? (loading ? [makeLoadingRow()] : [makeEmptySearchRow()]) : (loading ? body + [makeLoadingRow()] : body)
+    return filterHiddenRows(assembled, vis, query)
+}
+
+func buildCommonLocalRows(raw, query, listType, accountPeerId, addLabel, miniAppLabel) {
+    let skip = startsWith(query, "#") ? true : (startsWith(query, "$") ? true : (!(raw.includeChats ?? true) ? true : (raw.hasTags ?? false)))
+    let savedRow = !skip ? (raw.accountPeer != nil ? (isSavedMessagesQuery(query) ? [makeSavedMessagesRow(raw.accountPeer, accountPeerId)] : []) : []) : []
+    let hasSaved = count(savedRow) > 0
+    let linkRow = !skip ? (raw.inLinkPeer != nil ? ((!hasSaved || raw.inLinkPeer.id != accountPeerId) ? [makeLocalPeerRow(raw.inLinkPeer, accountPeerId, true, false, addLabel, miniAppLabel)] : []) : []) : []
+    let hasLink = count(linkRow) > 0
+    let linkId = hasLink ? raw.inLinkPeer.id : ""
+    let localInput = skip ? [] : dedupPeers(raw.localPeers ?? [])
+    let needsFilter = hasSaved ? true : (hasLink ? true : listType != "")
+    let filteredLocal = needsFilter
+        ? filter(localInput, p => (!hasSaved || p.id != accountPeerId) && (!hasLink || p.id != linkId) && (p.hasMainPeer ?? true) && matchesListType(p, listType))
+        : localInput
+    let localRows = map(filteredLocal, p => makeLocalPeerRow(p, accountPeerId, true, true, addLabel, miniAppLabel))
+    return hasSaved ? (hasLink ? savedRow + linkRow + localRows : savedRow + localRows) : (hasLink ? linkRow + localRows : localRows)
+}
+
+func buildDirectoryBotRows(raw, channelsRevealed) {
+    let accountPeerId = raw.accountPeerId ?? ""
+    let recentAll = dedupPeers(raw.recentBots ?? [])
+    let showRecent = count(recentAll) > 5
+    let shownRecent = showRecent ? (channelsRevealed ? recentAll : slice(recentAll, 0, 5)) : []
+    let recentRows = map(shownRecent, p => makeRecentPeerRow(p, accountPeerId, directoryStatus(p, "Peer.Status.Users", "Presence.bot"), "", false, false, false, true))
+    let recentSeen = map(shownRecent, p => p.id)
+    let recentSection = showRecent ? [makeSeparatorRow("appsYouUse", -1, channelsRevealed ? "all" : "short", "")] + recentRows : []
+
+    let recAll = dedupPeers(raw.recommendedBots ?? [])
+    let recFiltered = filter(recAll, p => !contains(recentSeen, p.id))
+    let recSepIdx = count(recentRows)
+    let recSection = count(recAll) > 0
+        ? [makeSeparatorRow("appsPopular", recSepIdx, "", "")] + map(recFiltered, p => makeRecentPeerRow(p, accountPeerId, directoryStatus(p, "Peer.Status.Users", "Presence.bot"), "", false, true, false, false))
+        : []
+
+    let body = concatLists(recentSection, recSection)
+    let assembled = count(body) == 0 ? [makeEmptyDirectoryRow("bots")] : body + [makeDisclaimerRow()]
+    return filterHiddenRows(assembled, raw.visibility, raw.query ?? "")
+}
+
+func buildDirectoryChannelRows(raw, channelsRevealed) {
+    let accountPeerId = raw.accountPeerId ?? ""
+    let localAll = dedupPeers(raw.localChannels ?? [])
+    let shownLocal = channelsRevealed ? localAll : slice(localAll, 0, 5)
+    let localRows = map(shownLocal, p => makeRecentPeerRow(p, accountPeerId, directoryStatus(p, "Peer.Status.Subscribers", "Peer.Status.channel"), "", false, false, true, false))
+    let localSeen = map(shownLocal, p => p.id)
+    let localSection = count(localAll) > 5
+        ? [makeSeparatorRow("channelsJoined", -1, channelsRevealed ? "all" : "short", "")] + localRows
+        : localRows
+
+    let recAll = dedupPeers(raw.recommendedChannels ?? [])
+    let recFiltered = filter(recAll, p => !contains(localSeen, p.id))
+    let recSepIdx = count(localRows)
+    let recSection = count(recAll) > 0
+        ? [makeSeparatorRow("recommended", recSepIdx, "", "")] + map(recFiltered, p => makeRecentPeerRow(p, accountPeerId, directoryStatus(p, "Peer.Status.Subscribers", "Peer.Status.channel"), "", false, false, false, false))
+        : []
+
+    let body = concatLists(localSection, recSection)
+    let assembled = count(body) == 0 ? [makeEmptyDirectoryRow("channels")] : body
+    return filterHiddenRows(assembled, raw.visibility, raw.query ?? "")
+}
+
+func buildRecentRows(raw) {
+    let accountPeerId = raw.accountPeerId ?? ""
+    let pop = raw.accountPeer != nil ? [makePopularRow(raw.accountPeer, raw.topPeers)] : []
+    let recents = filter(dedupPeers(raw.recentPeers ?? []), p => p.id != accountPeerId && (p.hasMainPeer ?? true))
+    let recentSection = count(raw.recentPeers ?? []) > 0
+        ? [makeSeparatorRow("recent", 0, "clear", "")] + map(recents, p => makeRecentPeerRow(p, accountPeerId, p.status ?? "", p.statusColor ?? "", true, false, true, false))
+        : []
+    return filterHiddenRows(pop + recentSection, raw.visibility, raw.query ?? "")
+}
+
+func buildGlobalPostsRows(raw) {
+    let query = raw.query ?? ""
+    let msgs = map(raw.messages ?? [], m => makeMessageRow(m, query, raw.appearance))
+    return query == "" || !(raw.approvedGlobalPosts ?? false)
+        ? [makeApproveRow(query, raw.postState)]
+        : ((raw.loading ?? false)
+            ? [makeLoadingRow()]
+            : filterHiddenRows(count(msgs) == 0 ? [makeEmptySearchRow()] : msgs, raw.visibility, query))
+}
+
+func buildForumTopicsByIconRows(raw) {
+    let topics = raw.topics ?? []
+    let assembled = count(topics) == 0 ? [makeEmptySearchRow()] : [makeSeparatorRow("topics", 0, "", "")] + map(topics, t => makeTopicRow(t))
+    return (raw.loading ?? false) ? [makeLoadingRow()] : filterHiddenRows(assembled, raw.visibility, raw.query ?? "")
+}
+
+func buildEmptyTargetRows(raw) {
+    let target = raw.target ?? "common"
+    let accountPeerId = raw.accountPeerId ?? ""
+    let addLabel = l10n("VoiceOver.Common.Add")
+    let miniAppLabel = l10n("ChatList.OpenMiniApp")
+    let rows =
+        target == "forum" ? map(filterTopics(raw.topics, nil), t => makeTopicRow(t)) :
+        target == "community" ? map(filterCommunityPeers(raw.communityPeers, nil), p => makeLocalPeerRow(p, accountPeerId, true, false, addLabel, miniAppLabel)) : []
+    return filterHiddenRows(rows, raw.visibility, "")
+}
+
+export func buildRows(raw, revealed, channelsRevealed, excludedAds, excludeAllAds) {
+    let mode = raw?.mode ?? "empty"
+    return raw == nil ? [] :
+        mode == "active" ? buildActiveRows(raw, revealed, excludedAds, excludeAllAds) :
+        mode == "directoryBots" ? buildDirectoryBotRows(raw, channelsRevealed) :
+        mode == "directoryChannels" ? buildDirectoryChannelRows(raw, channelsRevealed) :
+        mode == "recent" ? buildRecentRows(raw) :
+        mode == "globalPosts" ? buildGlobalPostsRows(raw) :
+        mode == "forumTopicsByIcon" ? buildForumTopicsByIconRows(raw) :
+        mode == "emptyTarget" ? buildEmptyTargetRows(raw) :
+        []
+}

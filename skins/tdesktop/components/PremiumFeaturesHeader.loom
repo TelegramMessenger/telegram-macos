@@ -1,0 +1,10 @@
+component PremiumFeaturesHeader(title, width) {
+    ZStack(alignment: .bottomLeading) {
+        Rect().frame(width: width, height: 48).background(.card)
+        HStack(spacing: 0, alignment: .center) {
+            Text(title).font(size: 16, weight: .semibold).color("boxTitle").lineLimit(1)
+            Spacer()
+        }.padding(leading: 54, trailing: 24).pixelCenter("round").frame(width: width, height: 48)
+        Rect().frame(width: width, height: 1).background("shadowLine").accessibility(role: "none")
+    }.frame(width: width, height: 48).accessibility(title, role: "text")
+}

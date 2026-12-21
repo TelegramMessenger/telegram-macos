@@ -1,0 +1,68 @@
+import dates from "telegram:dates"
+
+func groupCallSchedule(p) = (p.participantCount ?? 0) == 0 ? p.scheduledAt : nil
+
+func groupCallDate(scheduled, reading) = scheduled == nil || reading.now == nil ? nil : dates.mediumDate(scheduled, reading.now, reading.dates)
+
+func groupCallMotion(previous, key, p, animate, reading) {
+    let same = previous.key == key
+    let count = p.participantCount
+    let changed = same && previous.count != nil && count != nil && previous.count != count
+    let scheduled = groupCallSchedule(p)
+    return [
+        "key": key, "revision": (previous.revision ?? 0) + 1, "scheduled": scheduled, "count": count,
+        "countBefore": changed ? previous.count : same ? previous.countBefore : nil,
+        "countAfter": changed ? count : same ? previous.countAfter : nil,
+        "remaining": scheduled == nil || reading.now == nil ? nil : scheduled - reading.now,
+        "previousRemaining": same && animate && scheduled != nil ? previous.remaining : nil,
+        "origin": reading.origin, "dates": reading.dates, "date": groupCallDate(scheduled, reading), "animatePlacement": animate, "tickAnimation": nil
+    ]
+}
+
+func groupCallTick(clock, reading) = clock.scheduled == nil || reading.now == nil ? clock : mergeRecord(clock, [
+    "remaining": clock.scheduled - reading.now, "previousRemaining": clock.remaining,
+    "date": groupCallDate(clock.scheduled, reading), "tickAnimation": clock.animatePlacement
+])
+
+func groupCallSpeaker(id, seed) = ["key": id, "seed": seed, "started": false, "target": 0, "progress": 0, "initial": 1, "value": 0]
+
+func groupCallSpeakerModel(previous, p) {
+    let ids = map(p.avatars ?? [], a => a.key)
+    let speakers = p.speakerIds != nil && !p.hasLocalCall ? sort(p.speakerIds) : previous.speakers ?? []
+    let waves = map(speakers, (id, i) => first(previous.waves ?? [], wave => wave.key == id)
+        ?? groupCallSpeaker(id, (p.pulseSeed ?? 0) + i * 65537))
+    let blobs = filter(previous.blobs ?? [], id => contains(ids, id))
+    let samples = count(speakers) == 0 ? [] : filter(previous.visual.samples ?? [], sample => contains(ids, sample.key))
+    return ["ids": ids, "speakers": speakers, "waves": waves, "blobs": blobs, "visual": ["samples": samples, "blobs": blobs]]
+}
+
+func groupCallSampleSpeaker(wave) {
+    let decayed = wave.progress * 0.82
+    let renew = decayed <= 0.01
+    let quiet = wave.started && random(wave.seed, 5) <= 1
+    let target = quiet ? 0 : random(wave.seed + 1) * 20
+    let progress = quiet ? 0.1 + random(wave.seed + 2) * 0.2 : 0.2 + random(wave.seed + 2) * 0.5
+    return renew
+        ? ["key": wave.key, "seed": wave.seed + 3, "started": true, "target": target, "progress": progress, "initial": progress, "value": target]
+        : mergeRecord(wave, ["progress": decayed, "value": wave.target * max(0, decayed / wave.initial)])
+}
+
+func groupCallSpeakingAvatar(id, level) = [
+    "key": id, "speaking": level > 0,
+    "level": round(min(0.3, max(0, level * 2)) * 100) / 100,
+    "scale": level > 0 ? round((1.03 + min(1, max(0, level)) * 0.07) * 1000) / 1000 : 1
+]
+
+func groupCallPulse(audio) {
+    let waves = map(audio.waves, wave => groupCallSampleSpeaker(wave))
+    let speaking = filter(waves, wave => wave.value > 0 && contains(audio.ids, wave.key))
+    let samples = map(speaking, wave => groupCallSpeakingAvatar(wave.key, wave.value))
+    let blobs = unique(audio.blobs + map(samples, sample => sample.key))
+    return mergeRecord(audio, ["waves": waves, "blobs": blobs, "visual": ["samples": samples, "blobs": blobs]])
+}
+
+func groupCallAvatarVisual(audio, key) {
+    let sample = first(audio.samples ?? [], sample => sample.key == key)
+    return ["blob": contains(audio.blobs ?? [], key), "level": sample.level ?? 0,
+            "scale": sample.scale ?? 1, "speaking": sample.speaking ?? false]
+}

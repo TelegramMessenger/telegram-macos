@@ -1,0 +1,41 @@
+func transparentMode(mode) = contains(["reactions", "defaultTags", "status", "messageEffects"], mode)
+func requiresPremium(pack, mode, premium, ignorePremium) = pack.hasPremium && !premium && !ignorePremium && mode != "channelReactions"
+func headerLocked(pack, mode, premium, ignorePremium) = !pack.groupEmojiPack && requiresPremium(pack, mode, premium, ignorePremium)
+func collapsible(pack, mode, premium, ignorePremium) = headerLocked(pack, mode, premium, ignorePremium) || !pack.isInstalled
+func headerAction(pack, mode, premium, ignorePremium) = pack.packId == "" || mode == "channelReactions" || mode == "messageEffects" ? ""
+    : headerLocked(pack, mode, premium, ignorePremium) ? (pack.isInstalled ? "restore" : "unlock")
+    : pack.isInstalled ? "" : "add"
+
+func panelWidth(measured) = max(300, measured ?? 350)
+func panelHeight(measured) = max(200, measured ?? 300)
+func gridInset(popup) = popup ? 0 : 20
+func packGap() = 10
+func gridColumns(width, inset, cellWidth) = max(1, floor(max(300, width - inset) / cellWidth))
+func gridCellWidth(width, inset, cellWidth) = max(cellWidth, max(0, width - inset) / gridColumns(width, inset, cellWidth))
+func packRows() = 3
+func collapsedCount(columns) = packRows() * columns
+func collapsed(pack, total, columns, mode, premium, ignorePremium) =
+    !pack.revealed && collapsible(pack, mode, premium, ignorePremium) && total > collapsedCount(columns)
+
+func packLayout(pack, columns, mode, premium, ignorePremium) {
+    let total = max(pack.count, pack.loaded)
+    let isCollapsed = collapsed(pack, total, columns, mode, premium, ignorePremium)
+    let visible = isCollapsed ? collapsedCount(columns) : total
+    let header = !pack.hasTitle ? 0 : headerAction(pack, mode, premium, ignorePremium) != "" ? 37 : 27
+    return ["count": total, "materialized": max(pack.loaded, visible), "height": header + ceil(visible / columns) * 34,
+            "prefix": isCollapsed && total <= 1000 ? visible - 1 : nil]
+}
+
+func itemCount(section) = max(count(section.items), section.materialized ?? 0)
+
+func placeholder(index) = [
+    "id": "ph_" + str(index), "placeholder": true, "media": "", "customText": nil, "stickerText": nil,
+    "collectible": false, "hasReactionStickerText": false, "isAnimatedSticker": false, "isBundle": false,
+    "isCustomEmoji": false, "isPremium": false
+]
+
+func cells(section, start, end) {
+    let loaded = count(section.items)
+    let media = slice(section.items, start, end)
+    return end > loaded ? media + map(range(max(loaded, start), end), index => placeholder(index)) : media
+}

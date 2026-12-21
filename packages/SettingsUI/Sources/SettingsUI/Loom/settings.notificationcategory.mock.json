@@ -1,0 +1,21 @@
+{
+  "height": 900,
+  "state": {
+    "settings": {"ready": true, "loaded": true, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "tone": "default", "appTone": "modern.1", "defaultCloud": "", "file": null, "now": 1000,
+      "exceptions": [
+        {"id": "101", "kind": "user", "title": "Ada Lovelace", "muteUntil": 2147483647, "mute": "muted", "tone": "default", "previews": "default", "storyMute": "default", "hideSender": "default"},
+        {"id": "102", "kind": "user", "title": "Charles Babbage", "muteUntil": 0, "mute": "unmuted", "tone": "modern.3", "previews": "hide", "storyMute": "muted", "hideSender": "show"}
+      ],
+      "automatic": []}
+  },
+  "scenarios": {
+    "off": {"state": {"settings": {"ready": true, "loaded": true, "enabled": false, "storyMute": "default", "displayPreviews": false, "hideSender": "default", "tone": "modern.2", "appTone": "modern.1", "defaultCloud": "", "file": null, "now": 1000, "exceptions": [], "automatic": []}}},
+    "loading": {"theme": "dark", "state": {"settings": {"ready": true, "loaded": false, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "tone": "default", "appTone": "modern.1", "defaultCloud": "", "file": null, "now": 1000, "exceptions": [], "automatic": []}}},
+    "notready": {"state": {"settings": {"ready": false, "loaded": false, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "exceptions": [], "automatic": []}}},
+    "stories": {"state": {"stories": true, "settings": {"ready": true, "loaded": true, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "hide", "tone": "default", "appTone": "modern.1", "defaultCloud": "", "file": null, "now": 1000, "exceptions": [],
+      "automatic": [{"id": "103", "title": "Grace Hopper", "muteUntil": 0, "mute": "default", "tone": "default", "previews": "default", "storyMute": "default", "hideSender": "default"}]}}},
+    "stories-on": {"state": {"stories": true, "settings": {"ready": true, "loaded": true, "enabled": true, "storyMute": "unmuted", "displayPreviews": true, "hideSender": "default", "tone": "default", "appTone": "modern.1", "defaultCloud": "", "file": null, "now": 1000,
+      "exceptions": [{"id": "104", "kind": "user", "title": "Alan Turing", "muteUntil": 0, "mute": "default", "tone": "default", "previews": "default", "storyMute": "muted", "hideSender": "default"}], "automatic": []}}},
+    "stories-muted": {"theme": "dark", "state": {"stories": true, "settings": {"ready": true, "loaded": true, "enabled": true, "storyMute": "muted", "displayPreviews": true, "hideSender": "default", "tone": "default", "appTone": "modern.1", "defaultCloud": "", "file": null, "now": 1000, "exceptions": [], "automatic": []}}}
+  }
+}

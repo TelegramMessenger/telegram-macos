@@ -1,9 +1,8 @@
-import Cocoa
+import Foundation
+import QuartzCore
 
 public final class NewsIdlePasses {
     public static let quietInput: CFTimeInterval = 1.5
-    public static let launchQuiet: CFTimeInterval = 3
-    public static let launchSettle: CFTimeInterval = 8
     public static let newsSettle: CFTimeInterval = 1
     public static let newsQuietInput: CFTimeInterval = 0.75
     static let preparedWaitLimit = 8

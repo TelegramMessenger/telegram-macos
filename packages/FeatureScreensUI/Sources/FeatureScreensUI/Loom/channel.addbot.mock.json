@@ -1,0 +1,9 @@
+{
+  "state": {"setup": {"ready": true, "kind": "channel", "isGroup": false, "creator": true, "allowed": [], "rights": ["changeInfo", "postMessages", "editMessages", "deleteMessages", "inviteUsers"], "bot": {"avatar": "peer:42", "title": "Helper Bot"}, "chatTitle": "Daily News", "adminTitle": "Helper Bot"}},
+  "scenarios": {
+    "expanded": {"state": {"expanded": ["messages", "stories"], "rank": "Editor", "setup": {"ready": true, "kind": "channel", "isGroup": false, "creator": true, "allowed": [], "rights": ["changeInfo", "postMessages", "editMessages", "postStories"], "bot": {"avatar": "peer:42", "title": "Helper Bot"}, "chatTitle": "Daily News", "adminTitle": "Helper Bot"}}},
+    "group": {"state": {"setup": {"ready": true, "kind": "supergroup", "isGroup": true, "creator": false, "allowed": ["deleteMessages", "banUsers", "pinMessages"], "rights": ["deleteMessages", "pinMessages"], "bot": {"avatar": "peer:43", "title": "Moderator"}, "chatTitle": "Club", "adminTitle": "Moderator"}}},
+    "member": {"state": {"isAdmin": false}},
+    "loading": {"state": {"setup": {"ready": false}}}
+  }
+}

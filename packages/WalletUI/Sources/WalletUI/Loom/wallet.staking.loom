@@ -9,65 +9,92 @@ meta sensitive = true
 meta analytics = "wallet.staking"
 
 import ui
+import app
 import time
+import motion
 import walletAmount
-import walletDetails
-import walletStaking
+import payments
 import "./wallet.staking.format.loom"
+import "./wallet.fiat-format.loom"
+import "./wallet.gram-format.loom"
 import "./wallet.info.paragraph.loom"
+import "./wallet.info.diamond.loom"
+import "./wallet.details-table.loom"
+import "./wallet.amount.hero.loom"
 
 state mode = "intro"
+state appearance = ["dark": false] from app.theme()
+state platform = ["arch": "arm64"] from app.info()
+state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state amount = nil
 state closesAt = nil
-state staking = nil from walletStaking.state()
+state staking = nil from payments.staking("position", true)
+state backingScale = 1
+state reduceMotion = false from motion.reduced()
 state now = 0 from time.now(1000, mode == "withdrawal" && closesAt != nil && now < closesAt)
 
+func stakingFiat(amount) = amount == nil || (staking.fiatRate ?? 0) <= 0 || staking.fiatRate * 0 != 0 ? nil
+    : walletTonFiat(amount, staking.fiatRate, staking.fiatCurrency, locale.decimalSeparator, locale.groupingSeparator, 2)
 func canStake() = stakingCanDeposit(staking.info)
 func canUnstake() = stakingCanWithdraw(staking.info)
 func titleText() = l10n(mode == "position" ? "Wallet.Staking.YourStake" : mode == "withdrawal" ? "Wallet.Staking.WithdrawalReason" : "Wallet.Staking.Title")
 func primaryText() = l10n(mode == "intro" ? "Wallet.Staking.StakeGrams" : mode == "position" ? "Wallet.Staking.StakeMore" : mode == "info" ? "Wallet.Staking.Understood" : "Modal.OK")
+func confirmationAnimation() = mode == "info" ? (reduceMotion ? "walletStakingOk:still" : "walletStakingOk:once") : ""
 func primaryEnabled() = mode == "intro" || mode == "position" ? canStake() : true
+
+func profitRows(info) {
+    let amounts = [
+        ["id": "daily", "label": l10n("Wallet.Staking.DailyProfit"), "amount": info.daily],
+        ["id": "monthly", "label": l10n("Wallet.Staking.MonthlyProfit"), "amount": info.monthly],
+        ["id": "yearly", "label": l10n("Wallet.Staking.YearlyProfit"), "amount": stakingYearlyReward(info.staked ?? 0, info.apr ?? 0)],
+        ["id": "earned", "label": l10n("Wallet.Staking.LifetimeEarnings"), "amount": info.earned]
+    ]
+    return map(filter(amounts, item => item.amount != nil && (item.id == "earned" || item.amount >= 1000000)), item => [
+        "id": item.id, "label": item.label, "icon": "icon.walletTransactionGram", "valueColor": item.amount > 0 ? "green" : "text",
+        "value": (item.amount > 0 ? "+" : "") + gramAmount(item.amount, locale.decimalSeparator, locale.groupingSeparator, abs(item.amount) >= 10000000 ? 2 : 4)
+    ])
+}
 
 on primary() {
     if primaryEnabled() { ui.done(mode == "intro" || mode == "position" ? "stake" : "") }
 }
 on done() { emit("primary") }
 on close() { ui.done("") }
+on amountDiamond() { walletAmount.replayDiamond() }
 
-ScrollView {
+ScrollPage(role: "card") {
     VStack(spacing: 18, alignment: .center) {
-        Media("walletDiamond:110").frame(height: 110).fillWidth().accessibility(role: "none")
+        InfoDiamond(side: 110, square: platform?.arch == "x86_64", dark: appearance.dark, mediaId: "staking_diamond")
         if mode == "withdrawal" && amount != nil {
-            let fiat = walletStaking.formatFiat(amount, staking.fiatRate, staking.fiatCurrency)
-            let hero = walletAmount.hero(["amount": amount, "direction": "incoming", "fiat": fiat, "showsHero": false, "gramDigits": 2], 360, [l10n("Wallet.TransactionAmountRowItem.Gram")])
+            let fiat = stakingFiat(amount)
+            let hero = walletAmountHero(["amount": str(amount), "direction": "incoming", "fiat": fiat, "showsHero": false, "gramDigits": 2, "decimalSeparator": locale.decimalSeparator, "groupingSeparator": locale.groupingSeparator, "scale": backingScale], 360, [l10n("Wallet.TransactionAmountRowItem.Gram")], nil)
             WalletAmountHero(hero: hero, width: 360)
         } else {
-            Text(titleText()).font(size: 24, weight: .bold).textAlign(.center)
+            StakingTitle(titleText: titleText())
         }
         if mode == "intro" || mode == "info" {
-            let rate = stakingRate(staking.info.apr ?? 0, staking.separator ?? ".")
+            let rate = stakingRate(staking.info.apr ?? 0, locale.decimalSeparator)
             VStack(spacing: 0, alignment: .leading) {
                 Paragraph(icon: "icon.Wallet_InfoStore", title: l10n("Wallet.Staking.EarnTitle"), text: l10n("Wallet.Staking.EarnText", rate), inline: "")
                 Paragraph(icon: "icon.walletStakingWithdrawal", title: l10n("Wallet.Staking.WithdrawTitle"), text: l10n("Wallet.Staking.WithdrawText"), inline: "")
             }.fillWidth()
         } else {
-            let fiat = walletStaking.formatFiat(staking.info.staked, staking.fiatRate, staking.fiatCurrency)
+            let fiat = stakingFiat(staking.info.staked)
             let rows = mode == "position" ? [
-                ["id": "staked", "label": l10n("Wallet.Staking.Staked"), "value": walletStaking.formatAmount(staking.info.staked ?? 0, 2), "icon": "icon.walletTransactionGram", "secondary": fiat == nil ? "" : "≈ " + fiat],
-                ["id": "rate", "label": l10n("Wallet.Staking.Rate"), "value": l10n("Wallet.Staking.RatePerYear", stakingRate(staking.info.apr ?? 0, staking.separator ?? "."))]
-            ] : [
+                ["id": "staked", "label": l10n("Wallet.Staking.Staked"), "value": gramAmount(staking.info.staked ?? 0, locale.decimalSeparator, locale.groupingSeparator, 2), "icon": "icon.walletTransactionGram", "secondary": fiat == nil ? "" : "≈ " + fiat],
+                ["id": "rate", "label": l10n("Wallet.Staking.Rate"), "value": l10n("Wallet.Staking.RatePerYear", stakingRate(staking.info.apr ?? 0, locale.decimalSeparator))]
+            ] + profitRows(staking.info) : [
                 ["id": "reason", "label": l10n("Wallet.Staking.Reason"), "value": l10n("Wallet.Staking.WithdrawalReason")],
                 ["id": "status", "label": l10n("Wallet.Staking.Status"), "value": closesAt != nil && closesAt > now ? l10n("Wallet.Staking.StatusUnlocksIn", stakingCountdown(closesAt, now)) : l10n("Wallet.Staking.StatusCompleted")]
             ]
-            WalletDetailsTable(table: walletDetails.table(rows, 320, false), spoken: join(map(rows, row => row.label + ": " + row.value), ", "), label: l10n("VoiceOver.Wallet.Details"), id: "stakingDetails")
+            WalletDetailsTable(table: walletDetailsTable(rows, 320, false, max(1, backingScale)), spoken: join(map(rows, row => row.label + ": " + row.value), ", "), label: l10n("VoiceOver.Wallet.Details"), id: "stakingDetails")
         }
         HStack(spacing: 10) {
             if mode == "position" {
                 ModalWideButton(title: l10n("Wallet.Staking.Unstake"), color: "white", enabled: canUnstake(), background: "red", image: "icon.walletStakingMinus").id("unstake")
                     .onTap { if canUnstake() { ui.done("unstake") } }
             }
-            ModalWideButton(title: primaryText(), color: "accentText", enabled: primaryEnabled(), action: "done", image: mode == "position" ? "icon.walletStakingPlus" : "", media: mode == "info" ? "walletStakingOk" : "")
-                .glass(radius: 999, tint: .accent, interactive: true).id("stakingPrimary")
+            StakingPrimaryButton(primaryText: primaryText(), primaryEnabled: primaryEnabled(), mode: mode, confirmationAnimation: confirmationAnimation())
         }.padding(h: 20).fillWidth()
     }.padding(top: 16, bottom: 20).fillWidth()
-}.background(.card).fillHeight()
+}

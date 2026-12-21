@@ -1,0 +1,16 @@
+test "Apply keeps the spinner in the button and closes once when the pack is applied" {
+    handle("primary")
+    handle("primary")
+    expectCall("language.apply", args: ["de"], count: 1)
+    expect(state("button").loading == true)
+    expectCall("ui.done", count: 1)
+}
+
+test "a failed download gives Apply back with the error" {
+    scenario("applyFails")
+    handle("primary")
+    expect(state("button").loading == false)
+    expect(applying == false)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}

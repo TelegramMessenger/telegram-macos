@@ -1,4 +1,3 @@
-import Foundation
 
 public final class AnalyticsMessageSend: AnalyticsRevocable {
     private let scope: AnalyticsScope

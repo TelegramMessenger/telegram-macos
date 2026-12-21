@@ -1,295 +1,170 @@
 import XCTest
 import TelegramCore
-import LoomAppKit
+import LoomAppKit; import FoundationUtils; import Colors
 @testable import AppAnalytics
 
-private final class SampleController: LoomController {
-}
+private final class SampleController: LoomController {}
+private final class TaggedController: LoomController {}
 
-private final class TaggedController: LoomController {
-}
+final class AnalyticsHubTests: AnalyticsFlowTestCase {
+    private func makeHub() -> Analytics { hub(expectFlowEnd: false) }
 
-final class AnalyticsHubTests: XCTestCase {
-    private let owner = NSObject()
-    private var now: TimeInterval = 0
-    private var sent: [(String, [String: JSON])] = []
+    func testDisabledMissingSinkCommonParamsAndSessions() {
+        let analytics = makeHub(); analytics.isEnabled = false
+        analytics.send(AnalyticsEvents.appForeground(), scope: scope(analytics))
+        let list = SampleController(); list.analyticsScreen = .chatList; analytics.screens.didAppear(list)
+        XCTAssertTrue(events.isEmpty)
+        analytics.isEnabled = true; analytics.setLayout(.wide)
+        analytics.send(AnalyticsEvents.appForeground(), scope: scope(analytics))
+        analytics.send(AnalyticsEvents.chatMessageSend(kind: .text, peerType: .user, hasReply: true), scope: scope(analytics))
+        XCTAssertEqual(events.map { $0.0 }, ["app.foreground", "chat.message.send"])
+        XCTAssertEqual(events[0].1["seq"], .number(0))
+        assertPayload(["seq": .number(1), "layout": .string("wide"), "platform": .string("macos"), "kind": .string("text"), "has_reply": .bool(true), "scheduled": nil], at: 1)
+        XCTAssertEqual(events[0].1["session_id"], events[1].1["session_id"])
 
-    private func makeHub() -> Analytics {
-        let hub = Analytics(clock: { [unowned self] in self.now })
-        hub.setSink({ [unowned self] type, data in
-            if case let .dictionary(values) = data {
-                self.sent.append((type, values))
-            }
-        }, owner: owner)
-        hub.isEnabled = true
-        return hub
+        analytics.startSession(); analytics.send(AnalyticsEvents.appForeground(), scope: scope(analytics))
+        XCTAssertEqual(events[2].1["seq"], .number(0)); XCTAssertNotEqual(events[0].1["session_id"], events[2].1["session_id"])
+
+        events.removeAll()
+        let sinkless = Analytics(clock: { 0 })
+        sinkless.send(AnalyticsEvents.appForeground(), scope: scope(sinkless))
+        sinkless.setSink({ [unowned self] type, _ in self.events.append((type, [:])) }, owner: owner)
+        sinkless.isEnabled = true; sinkless.send(AnalyticsEvents.appBackground(durationMs: 10), scope: scope(sinkless))
+        XCTAssertEqual(events.map { $0.0 }, ["app.background"])
     }
 
-    private func scope(_ hub: Analytics) -> AnalyticsScope? {
-        return hub.policy.makeScope(owner: owner, privacy: .ordinary)
-    }
-
-    override func setUp() {
-        super.setUp()
-        now = 0
-        sent = []
-    }
-
-    func testDisabledHubSendsNothing() {
-        let hub = makeHub()
-        hub.isEnabled = false
-        hub.send(AnalyticsEvents.appForeground(), scope: scope(hub))
-        hub.screens.didAppear(SampleController().analytics(.chatList))
-        XCTAssertTrue(sent.isEmpty)
-        hub.isEnabled = true
-        hub.send(AnalyticsEvents.appForeground(), scope: scope(hub))
-        XCTAssertEqual(sent.map { $0.0 }, ["app.foreground"])
-    }
-
-    func testEventsCarryCommonParamsAndOrderedSeq() {
-        let hub = makeHub()
-        hub.setLayout(.wide)
-        hub.send(AnalyticsEvents.appForeground(), scope: scope(hub))
-        hub.send(AnalyticsEvents.chatMessageSend(kind: .text, peerType: .user, hasReply: true), scope: scope(hub))
-        XCTAssertEqual(sent.map { $0.0 }, ["app.foreground", "chat.message.send"])
-        XCTAssertEqual(sent[0].1["seq"], .number(0))
-        XCTAssertEqual(sent[1].1["seq"], .number(1))
-        XCTAssertEqual(sent[1].1["layout"], .string("wide"))
-        XCTAssertEqual(sent[1].1["platform"], .string("macos"))
-        XCTAssertEqual(sent[1].1["kind"], .string("text"))
-        XCTAssertEqual(sent[1].1["has_reply"], .bool(true))
-        XCTAssertNil(sent[1].1["scheduled"])
-        XCTAssertEqual(sent[0].1["session_id"], sent[1].1["session_id"])
-    }
-
-    func testNewSessionResetsSeqAndId() {
-        let hub = makeHub()
-        hub.send(AnalyticsEvents.appForeground(), scope: scope(hub))
-        hub.startSession()
-        hub.send(AnalyticsEvents.appForeground(), scope: scope(hub))
-        XCTAssertEqual(sent[1].1["seq"], .number(0))
-        XCTAssertNotEqual(sent[0].1["session_id"], sent[1].1["session_id"])
-    }
-
-    func testRecommendationSelectionsContainOnlyReviewedCategories() {
-        let hub = makeHub()
-        let grant = scope(hub)
-        for kind in [AnalyticsEvents.PeerInfoRecommendationSelectKind.channel, .bot] {
-            for selection in [AnalyticsEvents.PeerInfoRecommendationSelectSelection.peer, .premium] {
-                let event = AnalyticsEvents.peerInfoRecommendationSelect(kind: kind, selection: selection)
-                XCTAssertEqual(event.params, ["kind": .string(kind.rawValue), "selection": .string(selection.rawValue)])
-                hub.send(event, scope: grant)
-            }
-        }
-        XCTAssertEqual(sent.count, 4)
-        XCTAssertTrue(sent.allSatisfy { $0.0 == "peer_info.recommendation.select" })
-    }
-
-    func testRecommendationSelectionsRejectIdentifiersAndInvalidCategories() {
-        let hub = makeHub()
-        let grant = scope(hub)
-        let valid = AnalyticsEvents.peerInfoRecommendationSelect(kind: .channel, selection: .peer)
-        for key in ["ref_channel_id", "open_channel_id", "ref_bot_id", "open_bot_id", "username", "rank"] {
-            var params = valid.params
-            params[key] = .string("123")
-            hub.sendRaw(type: valid.name.rawValue, data: .dictionary(params), scope: grant)
-        }
-        for params: [String: JSON] in [[:], ["kind": .string("channel")], ["kind": .string("group"), "selection": .string("peer")], ["kind": .string("bot"), "selection": .string("purchase")]] {
-            hub.sendRaw(type: valid.name.rawValue, data: .dictionary(params), scope: grant)
-        }
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testRecommendationSelectionsStaySilentForExcludedRevokedAndForeignOrigins() {
-        let hub = makeHub()
-        var constructed = 0
-        func event() -> AnalyticsEvent {
-            constructed += 1
-            return AnalyticsEvents.peerInfoRecommendationSelect(kind: .bot, selection: .peer)
-        }
-        for privacy in [AnalyticsPrivacy.excluded, .unresolved] {
-            let origin = hub.captureContext(owner: owner, privacy: privacy)
-            hub.send(event(), scope: origin.scope)
-        }
-        let grant = scope(hub)
-        hub.isEnabled = false
-        hub.send(event(), scope: grant)
-        hub.isEnabled = true
-        hub.send(event(), scope: grant)
-        let current = scope(hub)
-        let other = NSObject()
-        let foreign = hub.captureContext(owner: other, privacy: .ordinary, inherited: hub.captureContext(owner: owner, privacy: .ordinary))
-        hub.send(event(), scope: foreign.scope)
-        current?.exclude()
-        hub.send(event(), scope: current)
-        XCTAssertEqual(constructed, 0)
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testSavedTagEditSelectionContainsOnlyItsEntryCategory() {
-        let hub = makeHub()
-        let grant = scope(hub)
-        for entry in [AnalyticsEvents.ChatSavedTagEditSelectEntry.reactionMenu, .searchTagMenu, .accessibility] {
-            let event = AnalyticsEvents.chatSavedTagEditSelect(entry: entry)
-            XCTAssertEqual(event.params, ["entry": .string(entry.rawValue)])
-            hub.send(event, scope: grant)
-        }
-        XCTAssertEqual(sent.count, 3)
-        XCTAssertTrue(sent.allSatisfy { $0.0 == "chat.saved_tag.edit.select" })
-    }
-
-    func testSavedTagEditSelectionRejectsContentIdentityAndOutcomes() {
-        let hub = makeHub()
-        let grant = scope(hub)
-        let valid = AnalyticsEvents.chatSavedTagEditSelect(entry: .reactionMenu)
-        for key in ["label", "title", "reaction", "custom_emoji_id", "message_id", "peer_id", "result", "success", "is_bot"] {
-            var params = valid.params
-            params[key] = .string("value")
-            hub.sendRaw(type: valid.name.rawValue, data: .dictionary(params), scope: grant)
-        }
-        for params: [String: JSON] in [[:], ["entry": .string("keyboard")], ["entry": .string("save")], ["entry": .bool(true)]] {
-            hub.sendRaw(type: valid.name.rawValue, data: .dictionary(params), scope: grant)
-        }
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testSavedTagEditSelectionDeniesPayloadConstructionWithoutEligibleOrigin() {
-        let hub = makeHub()
-        var constructed = 0
-        func event() -> AnalyticsEvent {
-            constructed += 1
-            return AnalyticsEvents.chatSavedTagEditSelect(entry: .accessibility)
-        }
-        hub.send(event(), scope: nil)
-        for privacy in [AnalyticsPrivacy.excluded, .unresolved] {
-            hub.send(event(), scope: hub.captureContext(owner: owner, privacy: privacy).scope)
-        }
-        let grant = scope(hub)
-        hub.isEnabled = false
-        hub.send(event(), scope: grant)
-        hub.isEnabled = true
-        hub.send(event(), scope: grant)
-        let current = scope(hub)
-        let other = NSObject()
-        let foreign = hub.captureContext(owner: other, privacy: .ordinary, inherited: hub.captureContext(owner: owner, privacy: .ordinary))
-        hub.send(event(), scope: foreign.scope)
-        current?.exclude()
-        hub.send(event(), scope: current)
-        let publicContext = hub.captureContext(owner: owner, privacy: .ordinary)
-        let privatePresentation = hub.captureContext(owner: owner, privacy: .excluded).beginPresentation()
-        hub.send(event(), scope: publicContext.scope)
-        privatePresentation.end()
-        XCTAssertEqual(constructed, 0)
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testNothingIsSentWithoutASink() {
-        let hub = Analytics(clock: { 0 })
-        hub.send(AnalyticsEvents.appForeground(), scope: scope(hub))
-        hub.setSink({ [unowned self] type, _ in self.sent.append((type, [:])) }, owner: owner)
-        hub.isEnabled = true
-        hub.send(AnalyticsEvents.appBackground(durationMs: 10), scope: scope(hub))
-        XCTAssertEqual(sent.map { $0.0 }, ["app.background"])
-    }
-
-    func testScreensShowAndHideWithSourceAndDuration() {
-        let hub = makeHub()
-        let list = SampleController()
-        list.analyticsScope = scope(hub)
-        list.analyticsScreen = .chatList
-        let chat = TaggedController()
-        chat.analyticsScope = scope(hub)
-        chat.analytics(.chat, peer: .group)
-
-        hub.screens.didAppear(list)
-        now = 1
-        hub.screens.didAppear(chat)
-        hub.screens.didAppear(chat)
-        now = 3.5
-        hub.screens.didDisappear(chat)
-        hub.screens.didDeinit(ObjectIdentifier(list))
-
-        XCTAssertEqual(sent.map { $0.0 }, ["screen.show", "screen.show", "screen.hide", "screen.hide"])
-        XCTAssertEqual(sent[0].1["screen"], .string("chat_list"))
-        XCTAssertNil(sent[0].1["source"])
-        XCTAssertEqual(sent[1].1["screen"], .string("chat"))
-        XCTAssertEqual(sent[1].1["source"], .string("chat_list"))
-        XCTAssertEqual(sent[1].1["peer_type"], .string("group"))
-        XCTAssertEqual(sent[2].1["duration_ms"], .number(2500))
-        XCTAssertEqual(sent[3].1["screen"], .string("chat_list"))
-        XCTAssertNil(hub.screens.current)
-    }
-
-    func testRetaggingAVisibleControllerStartsANewScreen() {
-        let hub = makeHub()
-        let controller = SampleController()
-        controller.analyticsScope = scope(hub)
-        controller.analyticsScreen = .chat
-        hub.screens.didAppear(controller)
-        controller.analyticsScreen = .chatThread
-        hub.screens.show(ObjectIdentifier(controller), screen: .chatThread, scope: controller.analyticsScope)
-        XCTAssertEqual(sent.map { $0.0 }, ["screen.show", "screen.hide", "screen.show"])
-        XCTAssertEqual(sent[2].1["screen"], .string("chat.thread"))
-    }
-
-    func testUntaggedUnknownControllerIsIgnored() {
-        let hub = makeHub()
-        hub.screens.didAppear(SampleController())
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testClassTableResolvesSingleScreenControllers() {
-        XCTAssertFalse(AnalyticsCoverage.screenForClass.isEmpty)
-        for (_, screen) in AnalyticsCoverage.screenForClass {
-            XCTAssertNotNil(AnalyticsScreen(rawValue: screen.rawValue))
-        }
-    }
-
-    func testBuckets() {
-        XCTAssertEqual(AnalyticsValues.Count(bucketing: 1), ._1)
-        XCTAssertEqual(AnalyticsValues.Count(bucketing: 5), ._2_5)
-        XCTAssertEqual(AnalyticsValues.Count(bucketing: 6), ._6_20)
-        XCTAssertEqual(AnalyticsValues.Count(bucketing: 500), ._101_plus)
-        XCTAssertEqual(AnalyticsValues.CallDuration(bucketing: 9), .under10s)
-        XCTAssertEqual(AnalyticsValues.CallDuration(bucketing: 10), ._10s_1m)
-        XCTAssertEqual(AnalyticsValues.CallDuration(bucketing: 60), ._1m_5m)
-        XCTAssertEqual(AnalyticsValues.CallDuration(bucketing: 3600), ._30m_plus)
-        XCTAssertEqual(AnalyticsEvents.StarsPurchaseSuccessStars(bucketing: 999), ._100_999)
-    }
-
-    func testFlowsGoThroughTheHubWithSource() {
-        let hub = makeHub()
-        let list = SampleController()
-        list.analyticsScope = scope(hub)
-        list.analyticsScreen = .peerInfo
-        hub.screens.didAppear(list)
-        let flow = AnalyticsFlow<AnalyticsFlows.PeerInfoVisibility>(analytics: hub, scope: scope(hub), source: .peerInfo)
-        flow.step(.selectPublic)
-        flow.finish(.success)
-        let end = sent.last
-        XCTAssertEqual(end?.0, "flow.end")
-        XCTAssertEqual(end?.1["source"], .string("peer_info"))
-        XCTAssertNotNil(end?.1["session_id"])
-        XCTAssertEqual(end?.1["platform"], .string("macos"))
-    }
-
-    func testTypedEventsOnlyUseRegistryParams() {
-        let events: [AnalyticsEvent] = [
-            AnalyticsEvents.menuSelect(chatMessage: .reply, screen: .chat),
-            AnalyticsEvents.settingsChange(.notificationsGroups(.disabled)),
-            AnalyticsEvents.callEnd(duration: .init(bucketing: 30), video: false, reason: .hangup),
-            AnalyticsEvents.screenShow(screen: .chat, source: .chatList, peerType: .user),
+    func testReviewedSelectionsAcceptOnlyValidCategoriesAndDenyIneligibleOrigins() {
+        let analytics = makeHub(); let grant = scope(analytics)
+        let cases: [(String, [(AnalyticsEvent, [String: JSON])], [String], [[String: JSON]])] = [
+            ("peer_info.recommendation.select",
+             [AnalyticsEvents.PeerInfoRecommendationSelectKind.channel, .bot].flatMap { k in
+                 [AnalyticsEvents.PeerInfoRecommendationSelectSelection.peer, .premium].map { s in
+                     (AnalyticsEvents.peerInfoRecommendationSelect(kind: k, selection: s), ["kind": .string(k.rawValue), "selection": .string(s.rawValue)])
+                 }
+             },
+             ["ref_channel_id", "open_channel_id", "ref_bot_id", "open_bot_id", "username", "rank"],
+             [[:], ["kind": .string("channel")], ["kind": .string("group"), "selection": .string("peer")], ["kind": .string("bot"), "selection": .string("purchase")]]),
+            ("chat.saved_tag.edit.select",
+             [AnalyticsEvents.ChatSavedTagEditSelectEntry.reactionMenu, .searchTagMenu, .accessibility].map { e in
+                 (AnalyticsEvents.chatSavedTagEditSelect(entry: e), ["entry": .string(e.rawValue)])
+             },
+             ["label", "title", "reaction", "custom_emoji_id", "message_id", "peer_id", "result", "success", "is_bot"],
+             [[:], ["entry": .string("keyboard")], ["entry": .string("save")], ["entry": .bool(true)]]),
         ]
-        for event in events {
-            let allowed = AnalyticsEventSpec.params[event.name] ?? []
-            XCTAssertTrue(Set(event.params.keys).isSubset(of: allowed), event.name.rawValue)
+        for (name, valids, forbiddenKeys, invalidParams) in cases {
+            events.removeAll()
+            for (event, expected) in valids { XCTAssertEqual(event.params, expected); analytics.send(event, scope: grant) }
+            XCTAssertEqual(events.count, valids.count); XCTAssertTrue(events.allSatisfy { $0.0 == name })
+            events.removeAll(); let sample = valids[0].0
+            for key in forbiddenKeys { var p = sample.params; p[key] = .string("123"); analytics.sendRaw(type: sample.name.rawValue, data: .dictionary(p), scope: grant) }
+            for params in invalidParams { analytics.sendRaw(type: sample.name.rawValue, data: .dictionary(params), scope: grant) }
+            XCTAssertTrue(events.isEmpty)
+        }
+        var constructed = 0
+        let factories: [() -> AnalyticsEvent] = [
+            { constructed += 1; return AnalyticsEvents.peerInfoRecommendationSelect(kind: .bot, selection: .peer) },
+            { constructed += 1; return AnalyticsEvents.chatSavedTagEditSelect(entry: .accessibility) },
+        ]
+        for makeEvent in factories {
+            analytics.send(makeEvent(), scope: nil)
+            for privacy in [AnalyticsPrivacy.excluded, .unresolved] { analytics.send(makeEvent(), scope: analytics.captureContext(owner: owner, privacy: privacy).scope) }
+            let stale = scope(analytics); analytics.isEnabled = false; analytics.send(makeEvent(), scope: stale)
+            analytics.isEnabled = true; analytics.send(makeEvent(), scope: stale)
+            let current = scope(analytics); let foreign = analytics.captureContext(owner: NSObject(), privacy: .ordinary, inherited: ordinary(analytics))
+            analytics.send(makeEvent(), scope: foreign.scope); current?.exclude(); analytics.send(makeEvent(), scope: current)
+            let pub = ordinary(analytics); let priv = analytics.captureContext(owner: owner, privacy: .excluded).beginPresentation()
+            analytics.send(makeEvent(), scope: pub.scope); priv.end()
+        }
+        XCTAssertEqual(constructed, 0); XCTAssertTrue(events.isEmpty)
+    }
+
+    func testScreensClassTableBucketsFlowsRegistryAndValidation() {
+        let analytics = makeHub()
+        let list = SampleController(); list.analyticsScope = scope(analytics); list.analyticsScreen = .chatList
+        let chat = TaggedController(); chat.analyticsScope = scope(analytics); chat.analyticsScreen = .chat; chat.analyticsPeer = .group
+        analytics.screens.didAppear(list); now = 1; analytics.screens.didAppear(chat); analytics.screens.didAppear(chat)
+        now = 3.5; analytics.screens.didDisappear(chat); analytics.screens.didDeinit(ObjectIdentifier(list))
+        XCTAssertEqual(events.map { $0.0 }, ["screen.show", "screen.show", "screen.hide", "screen.hide"])
+        assertPayload(["screen": .string("chat_list"), "source": nil], at: 0)
+        assertPayload(["screen": .string("chat"), "source": .string("chat_list"), "peer_type": .string("group")], at: 1)
+        assertPayload(["duration_ms": .number(2500)], at: 2); assertPayload(["screen": .string("chat_list")], at: 3)
+        XCTAssertNil(analytics.screens.current)
+
+        events.removeAll(); sent.removeAll()
+        let retagged = SampleController(); retagged.analyticsScope = scope(analytics); retagged.analyticsScreen = .chat
+        analytics.screens.didAppear(retagged); retagged.analyticsScreen = .chatThread
+        analytics.screens.show(ObjectIdentifier(retagged), screen: .chatThread, scope: retagged.analyticsScope)
+        XCTAssertEqual(events.map { $0.0 }, ["screen.show", "screen.hide", "screen.show"]); assertPayload(["screen": .string("chat.thread")], at: 2)
+
+        events.removeAll(); analytics.screens.didAppear(SampleController()); XCTAssertTrue(events.isEmpty)
+
+        XCTAssertFalse(AnalyticsCoverage.screenForClass.isEmpty)
+        for (_, screen) in AnalyticsCoverage.screenForClass { XCTAssertNotNil(AnalyticsScreen(rawValue: screen.rawValue)) }
+        XCTAssertEqual([1, 5, 6, 500].map { AnalyticsValues.Count(bucketing: $0) }, [._1, ._2_5, ._6_20, ._101_plus])
+        XCTAssertEqual([9, 10, 60, 3600].map { AnalyticsValues.CallDuration(bucketing: $0) }, [.under10s, ._10s_1m, ._1m_5m, ._30m_plus])
+        XCTAssertEqual(AnalyticsEvents.StarsPurchaseSuccessStars(bucketing: 999), ._100_999)
+
+        let peer = SampleController(); peer.analyticsScope = scope(analytics); peer.analyticsScreen = .peerInfo; analytics.screens.didAppear(peer)
+        let flow = AnalyticsFlow<AnalyticsFlows.PeerInfoVisibility>(analytics: analytics, scope: scope(analytics), source: .peerInfo)
+        flow.step(.selectPublic); flow.finish(.success)
+        XCTAssertEqual(events.last?.0, "flow.end"); assertPayload(["source": .string("peer_info"), "platform": .string("macos")])
+        XCTAssertNotNil(events.last?.1["session_id"])
+
+        for event in [AnalyticsEvents.menuSelect(chatMessage: .reply, screen: .chat), AnalyticsEvents.settingsChange(.notificationsGroups(.disabled)), AnalyticsEvents.callEnd(duration: .init(bucketing: 30), video: false, reason: .hangup), AnalyticsEvents.screenShow(screen: .chat, source: .chatList, peerType: .user)] {
+            XCTAssertTrue(Set(event.params.keys).isSubset(of: AnalyticsEventSpec.params[event.name] ?? []), event.name.rawValue)
             XCTAssertTrue((AnalyticsEventSpec.required[event.name] ?? []).isSubset(of: Set(event.params.keys)), event.name.rawValue)
         }
-    }
-
-    func testValidationFlagsUnknownAndMissingParams() {
         XCTAssertEqual(Analytics.validate(type: "chat.message.send", params: ["kind": .string("text")]), [])
         XCTAssertEqual(Analytics.validate(type: "chat.message.send", params: ["text": .string("hi")]), ["chat.message.send has unknown param text", "chat.message.send is missing kind"])
         XCTAssertEqual(Analytics.validate(type: "nope", params: [:]), ["unknown event nope"])
+    }
+
+    func testQuickForwardAndOwnContactShareFlows() {
+        typealias Quick = AnalyticsFlows.ChatQuickForward
+        typealias OwnContact = AnalyticsFlows.PeerInfoShareOwnContact
+        let analytics = hub()
+        for scope in [analytics.excludedContext().scope, analytics.unresolvedContext().scope] {
+            let f = AnalyticsFlow<Quick>(analytics: analytics, scope: scope)
+            f.set(entryPoint: .directTarget); f.step(.request); f.set(result: .accepted); f.finish(.success)
+        }
+        let inertContact = AnalyticsFlow<OwnContact>(analytics: analytics, scope: analytics.excludedContext().scope, source: .peerInfo)
+        inertContact.step(.request); inertContact.set(result: .accepted); inertContact.finish(.success)
+        XCTAssertEqual(clockReads, 0); XCTAssertTrue(sent.isEmpty)
+
+        let revQuick = AnalyticsFlow<Quick>(analytics: analytics, scope: ordinary(analytics).scope)
+        revQuick.set(entryPoint: .topicTarget); revQuick.step(.request); revoke(analytics, .disable)
+        XCTAssertEqual(revQuick.storedStepCount, 0); revQuick.set(result: .draftPrepared); revQuick.finish(.success)
+
+        let revContact = AnalyticsFlow<OwnContact>(analytics: analytics, scope: ordinary(analytics).scope, source: .peerInfo)
+        revContact.step(.request); revContact.step(.openConfirmation); revoke(analytics, .privatePresentation)
+        XCTAssertEqual(revContact.storedStepCount, 0); revContact.step(.confirm); revContact.set(result: .accepted); revContact.finish(.success)
+        XCTAssertTrue(sent.isEmpty)
+
+        for entry: Quick.EntryPoint in [.directTarget, .topicTarget] {
+            for result: Quick.Result in [.draftPrepared, .destinationReady, .accepted] {
+                now = 0; let f = AnalyticsFlow<Quick>(analytics: analytics, scope: ordinary(analytics).scope)
+                f.set(entryPoint: entry); f.step(.request); now = 2.79; f.set(result: result)
+                f.step(result == .accepted ? .accepted : result == .destinationReady ? .destinationReady : .draftPrepared); f.finish(.success)
+                assertPayload(["flow": .string("chat.quick_forward"), "entry_point": .string(entry.rawValue), "result": .string(result.rawValue), "duration_ms": .number(2000)], absent: ["peer_id", "message_id", "thread_id", "title", "source", "error"])
+            }
+        }
+        let failures: [Quick.Result] = [.partiallyAccepted, .rejected, .acceptanceUnknown, .sourceUnavailable, .targetUnavailable, .restricted, .completionUnknown, .operationFailed]
+        for result in failures {
+            let f = AnalyticsFlow<Quick>(analytics: analytics, scope: ordinary(analytics).scope)
+            f.set(entryPoint: .directTarget); f.step(.request); f.set(result: result); f.finish(.fail)
+            assertPayload(["result": .string(result.rawValue), "outcome": .string("fail")])
+        }
+        for (result, outcome): (OwnContact.Result, AnalyticsFlowOutcome) in [(.accepted, .success), (.rejected, .fail), (.acceptanceUnknown, .fail), (.targetUnavailable, .fail), (.sourceUnavailable, .fail)] {
+            now = 0; let f = AnalyticsFlow<OwnContact>(analytics: analytics, scope: ordinary(analytics).scope, source: .peerInfo)
+            f.step(.request); f.set(result: result); now = 2.79; f.finish(outcome)
+            assertPayload(["flow": .string("peer_info.share_own_contact"), "result": .string(result.rawValue), "source": .string("peer_info"), "duration_ms": .number(2000)], absent: ["phone", "first_name", "last_name", "contact", "peer_id", "target", "entry_point"])
+        }
+        let grant = ordinary(analytics).scope
+        let cancelled = AnalyticsFlow<OwnContact>(analytics: analytics, scope: grant, source: .peerInfo)
+        cancelled.step(.request); cancelled.step(.targetReady); cancelled.step(.openConfirmation); cancelled.step(.cancel); cancelled.finish(.cancelled)
+        assertPayload(["outcome": .string("cancelled")], absent: ["result"])
+        let discarded = AnalyticsFlow<OwnContact>(analytics: analytics, scope: grant, source: .peerInfo)
+        discarded.step(.request); discarded.step(.openConfirmation); discarded.discard(); discarded.finish(.cancelled)
+        XCTAssertEqual(sent.count, 6 + failures.count + 6)
     }
 }

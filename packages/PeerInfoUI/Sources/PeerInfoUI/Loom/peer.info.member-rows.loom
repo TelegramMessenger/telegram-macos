@@ -1,0 +1,45 @@
+import presence from "telegram:presence"
+import peerStatus from "telegram:peerStatus"
+import ui
+
+func orderBasicMembers(rows) {
+    let groups = groupBy(rows, row => row.presence ?? (row.role == "owner" ? "owners" : "invited"))
+    let byExpiry = sortBy(groups.present ?? [], row => -(row.until ?? 0))
+    let byPresence = byExpiry + (groups.recently ?? []) + (groups.lastWeek ?? []) + (groups.lastMonth ?? []) + (groups.none ?? [])
+    let byId = sortBy(groups.invited ?? [], "peerNumber")
+    let byInvitation = sortBy(byId, row => -row.joinedAt)
+    return sortBy(byPresence + byInvitation + (groups.owners ?? []), row => row.activity ? 0 : 1)
+}
+
+let memberPresenceOrder = ["present": 0, "recently": 1, "lastWeek": 2, "lastMonth": 3, "none": 4]
+let memberDateRange = 4294967296
+
+func channelMemberOrder(row) {
+    let presence = memberPresenceOrder[row.presence] ?? 5
+    let priority = (row.activity ? 0 : 6) + presence
+    let within = presence == 0 ? 2147483647 - (row.until ?? 0) : presence == 5 ? (row.joinedAt ?? -2147483648) + 2147483648 : 0
+    return priority * memberDateRange + within
+}
+
+component SidebarMember(row, facts) {
+    let seen = row.botAccess == nil && row.presence != nil ? presence.status(["kind": row.presence, "until": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], facts.now ?? 0, facts.timeDifference ?? 0) : nil
+    let status = row.botAccess == nil ? "Peer.Status.recently" : (row.botAccess ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess")
+    let rank = row.rank ?? (row.role == "member" ? "" : l10n(row.role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge"))
+    let mark = peerStatus.markWidth(row, false)
+    RowBackdrop(variant: .detail, height: 64, press: "highlight") {
+        HStack(spacing: 0, alignment: .center) {
+            Picture(name: row.avatar).frame(width: 51, height: 51).margin(trailing: 16)
+            VStack(spacing: 0, alignment: .leading) {
+                HStack(spacing: 2, alignment: .center) {
+                    TintedLabel(text: row.title, font: 14, ink: facts.text, weight: "semibold").lineLimit(1)
+                    if mark { Media("peerStatus:" + row.id).frame(width: mark, height: 16) }
+                }.frame(height: 22)
+                TintedLabel(text: row.activity.text ?? seen.text ?? l10n(status), font: 14, ink: row.activity || seen.online ? facts.accent : facts.secondary).lineLimit(1)
+            }.fillWidth().grow()
+            if rank != "" {
+                let color = row.role == "owner" ? "premiumViolet" : row.role == "admin" ? "green" : "secondary"
+                RankPill(text: rank, tint: color).margin(leading: 5)
+            }
+        }.padding(h: 20).frame(height: 64).fillWidth()
+    }.onTap { ui.publish(["sidebarMember", row.id, "profile"]) }.id("sidebarMember:" + row.id).accessibility(row.title, role: "button")
+}

@@ -1,0 +1,253 @@
+meta walletCornerRadius = 24
+meta background = "clear"
+meta structuralAnimation = 0
+meta acceptsFocus = false
+
+import text
+
+state output = nil
+state card = nil
+state caption = nil
+state size = [0, 0]
+state scale = 1
+state held = false
+state selecting = false
+state badge = ["status": "", "morph": 0, "glint": 0, "arrival": 0, "hidden": false, "fade": 0]
+state motion = ["kind": "", "serial": 0, "landing": 0, "power": 0]
+
+let ribbonSize = 54.8
+let ribbonOverhang = 2
+let ribbonClockRadius = 7
+let ribbonClockLine = 4 / 3
+let ribbonMorphRadii = [7, 9.0244, 12.1931, 15.8325, 19.704, 23.6785, 27.6637, 31.575, 35.3137, 38.7343, 41.5602, 43]
+let euler = 2.718281828459045
+
+func nextStatus(previous, resolved, hasOperation) =
+    previous == "completed" ? nil :
+    resolved != nil ? resolved :
+    previous == "pending" || previous == "unavailable" ? "unavailable" :
+    hasOperation ? "waiting" : "completed"
+
+on status(previous, resolved, hasOperation) {
+    output = nextStatus(previous, resolved, hasOperation)
+}
+
+func shimmerState(status, awaiting, visible, animated) =
+    ["visible": !awaiting && status == "pending" && visible, "animated": animated && visible]
+
+on shimmer(status, awaiting, visible, animated) {
+    output = shimmerState(status, awaiting, visible, animated)
+}
+
+func transferAppearance(p) {
+    let changed = p.status != p.previous
+    let apply = !p.arriving && !p.awaiting && changed
+    let animated = changed && !p.awaiting && p.previous != nil && p.animated
+    let completion = p.status == "completed" && animated && p.visible
+    let updateShimmer = !p.arriving && (p.awaiting || changed || p.status == "pending")
+    return [
+        "shimmer": updateShimmer ? shimmerState(p.status, p.awaiting, p.visible, animated) : nil,
+        "apply": apply,
+        "badge": p.incoming ? "received" : p.status == "completed" ? "sent" : "sending",
+        "pending": p.status == "pending",
+        "animateCard": completion && !p.incoming,
+        "animateBadge": completion && !p.reducedMotion
+    ]
+}
+
+on appearance(p) { output = transferAppearance(p) }
+
+func badgePresentation(status, previous, animated, visible) {
+    let received = status == "received"
+    let sending = status == "sending"
+    return [
+        "clock": sending,
+        "ribbon": !sending,
+        "color": sending ? nil : received ? 4370687 : 52992,
+        "label": sending ? nil : received ? l10n("Chat.ServiceItem.RibbonReceived") : l10n("Chat.ServiceItem.RibbonSent"),
+        "morph": visible && animated && previous == "sending" && status == "sent"
+    ]
+}
+
+func ribbonFont(size) = ["size": size, "weight": "semibold"]
+func ribbonWidth(label, size) = ceil(text.size(label, ribbonFont(size))[0])
+func ribbonRefit(label, size) = ribbonWidth(label, size) > 53 ? size * 52 / ribbonWidth(label, size) : size
+func ribbonFontSize(label) = ribbonWidth(label, 11) > 52 ? ribbonRefit(label, 11 * 52 / ribbonWidth(label, 11)) : 11
+
+func ribbonCircle(cx, cy, r) {
+    let k = r * 0.5522847498307936
+    return "M\(cx + r) \(cy)C\(cx + r) \(cy + k) \(cx + k) \(cy + r) \(cx) \(cy + r)C\(cx - k) \(cy + r) \(cx - r) \(cy + k) \(cx - r) \(cy)C\(cx - r) \(cy - k) \(cx - k) \(cy - r) \(cx) \(cy - r)C\(cx + k) \(cy - r) \(cx + r) \(cy - k) \(cx + r) \(cy)Z"
+}
+
+func ribbonClockCenter(scale) {
+    let inset = 12 + (1 - 1 / scale)
+    return [ribbonSize - ribbonOverhang - inset - ribbonClockRadius, inset + ribbonClockRadius + ribbonOverhang]
+}
+
+func ribbonMorphPaths(center) = map(range(12), i =>
+    ribbonCircle(center[0], center[1], ribbonMorphRadii[i]) + ribbonCircle(center[0], center[1], (ribbonClockRadius - ribbonClockLine) * max(0, 1 - i / 3)))
+
+func ribbonGlintUnit(p) = [(p[0] * ribbonSize + 90) / 144.8, p[1]]
+
+func ribbonGlintPlan(card, serial) {
+    let plan = badgeGlint(card.inset, card.cardWidth, ribbonSize, ribbonSize, ribbonOverhang)
+    let frames = count(plan.times) - 1
+    return [
+        "serial": serial, "start": ribbonGlintUnit(plan.start), "end": ribbonGlintUnit(plan.end), "duration": plan.delay + plan.duration,
+        "times": plan.times, "opacity": plan.values,
+        "x": [0] + map(range(frames), i => 90 * i / (frames - 1))
+    ]
+}
+
+func ribbonGlint(card, serial) = serial > 0 ? ribbonGlintPlan(card, serial)
+    : ["serial": 0, "start": [0, 0], "end": [1, 0], "duration": 1.15, "times": [0, 1], "opacity": [0, 0], "x": [0, 0]]
+
+func ribbonLength(f) {
+    let tau = 0.08
+    let w = 2 * 3.141592653589793 * 1.6
+    return 1 - pow(euler, -f / tau) * (cos(w * f) + sin(w * f) / (tau * w))
+}
+func ribbonSpread(f) = 1 - pow(1 - min(1, f / 0.3), 2.2)
+
+func ribbonArrivalMatrix(f, qx, qy) {
+    let sx = max(0.001, ribbonLength(f))
+    let sy = 0.2 + 0.8 * ribbonSpread(f)
+    let a = (sx + sy) / 2
+    let b = (sx - sy) / 2
+    return [a, b, b, a, a * qx + b * qy - qx, b * qx + a * qy - qy]
+}
+
+func ribbonArrivalPlan(since, origin) {
+    let duration = 2
+    let qx = ribbonSize / 2 - (200 - origin[0])
+    let qy = ribbonSize / 2 - (24 - origin[1])
+    let samples = map(range(duration * 120 + 1), i => i / 120)
+    return [
+        "state": 2, "since": since, "duration": duration,
+        "matrix": map(samples, f => ribbonArrivalMatrix(f, qx, qy)),
+        "opacity": map(samples, f => clamp(ribbonLength(f) * 4, 0, 1)),
+        "text": map(samples, f => clamp((ribbonLength(f) - 0.6) / 0.35, 0, 1))
+    ]
+}
+
+func ribbonArrival(since, origin) = since > 0 ? ribbonArrivalPlan(since, origin)
+    : ["state": since < 0 ? 1 : 0, "since": 0, "duration": 2, "matrix": [], "opacity": [], "text": []]
+
+func ribbonBadge(raw, card, origin, scale) {
+    let look = badgePresentation(raw.status, nil, false, false)
+    let label = look.label ?? ""
+    let size = ribbonFontSize(label)
+    let box = text.size(label, ribbonFont(size))
+    let center = ribbonClockCenter(scale)
+    return [
+        "clock": look.clock, "ribbon": look.ribbon, "color": look.color == nil ? "#000000" : "#\(padStart(lower(hex(look.color)), 6, "0"))",
+        "label": label, "labelSize": size, "labelW": ceil(box[0]) + 2, "labelH": ceil(box[1]) + 2,
+        "clockX": center[0] - ribbonClockRadius, "clockY": center[1] - ribbonClockRadius,
+        "morph": raw.morph, "morphPaths": raw.morph > 0 ? ribbonMorphPaths(center) : [],
+        "glint": ribbonGlint(card, raw.glint),
+        "arrival": ribbonArrival(raw.arrival, origin),
+        "hidden": raw.hidden, "fade": raw.fade
+    ]
+}
+
+func walletLandingBump(power) = map(range(121), i => i == 120 ? 1 : 1 - 0.05 * power * sin(2 * 3.141592653589793 * 2.4 * (i / 120)) * pow(euler, -(i / 120) / 0.2))
+func walletFlightImpact(i) = i == 144 ? 0 : sin(2 * 3.141592653589793 * 2.2 * (1.2 * i / 144)) * pow(euler, -(1.2 * i / 144) / 0.2)
+func walletCardMotion(m) = m.kind == "bounce" ? ["scale": walletSentBounce().scales, "y": map(range(145), i => 0), "duration": 1.2]
+    : m.kind == "flight" ? ["scale": map(range(145), i => 1 - 0.025 * walletFlightImpact(i)), "y": map(range(145), i => 4 * walletFlightImpact(i)), "duration": 1.2]
+    : ["scale": nil, "y": nil, "duration": 1.2]
+
+on badge(status, previous, animated, visible) {
+    output = badgePresentation(status, previous, animated, visible)
+}
+
+func transferFrames(p) {
+    let inset = p.inset
+    let center = (p.width - p.captionWidth) / 2
+    let captionX = floor(center * p.scale) / p.scale
+    return [
+        "card": [inset, inset, p.cardWidth, p.cardHeight],
+        "badge": [inset + p.cardWidth - p.ribbonWidth + p.overhang, inset - p.overhang, p.ribbonWidth, p.ribbonHeight],
+        "caption": [captionX, inset + p.cardHeight + p.captionSpacing, p.captionWidth, p.captionHeight]
+    ]
+}
+
+on geometry(p) { output = transferFrames(p) }
+
+func badgeGlintPoint(x, y, origin, width, height) =
+    [(x - origin[0]) / width, (y - origin[1]) / height]
+
+func badgeGlint(inset, cardWidth, width, height, overhang) {
+    let origin = [inset + cardWidth - width + overhang, inset - overhang]
+    let delay = 0.6
+    let duration = 0.55
+    let frames = ceil(duration * 120)
+    let indices = range(frames + 1)
+    return [
+        "delay": delay, "duration": duration,
+        "start": badgeGlintPoint(136, 0, origin, width, height),
+        "end": badgeGlintPoint(164, 12, origin, width, height),
+        "targetStart": badgeGlintPoint(226, 0, origin, width, height),
+        "targetEnd": badgeGlintPoint(254, 12, origin, width, height),
+        "values": [0] + map(indices, i => i == frames ? 0 : sin(3.141592653589793 * (i / frames))),
+        "times": [0] + map(indices, i => (delay + duration * (i / frames)) / (delay + duration))
+    ]
+}
+
+func walletBackdrop(card) {
+    let p = card.service
+    let fill = p.base == nil ? p.background : mixColors(p.base, p.lightness > 0.7 ? "black" : "white", 0.12)
+    return p == nil ? card : ["blur": p.blur && !p.lite && !p.selecting, "color": fill, "blurTint": p.tint]
+}
+
+func walletCardLayout(card, caption, size, scale) = transferFrames(mergeRecord(card, [
+    "ribbonWidth": card.ribbonWidth ?? ribbonSize, "ribbonHeight": card.ribbonHeight ?? ribbonSize, "overhang": card.overhang ?? ribbonOverhang,
+    "width": size[0], "scale": scale, "captionWidth": caption == nil ? 0 : caption.width, "captionHeight": caption == nil ? 0 : caption.height
+]))
+func walletDecrypt(encrypted, caption, f, x, y) = encrypted && caption != nil &&
+    x >= f[0] - 3 && x < f[0] + f[2] + 3 && y >= f[1] - 3 && y < f[1] + f[3] + 3
+
+func walletSentBounceScale(time) = 1 - 0.045 * sin(12.566370614359172 * time) * pow(2.718281828459045, -time / 0.25)
+
+func walletSentBounce() {
+    let duration = 1.2
+    let frames = round(duration * 120)
+    return [
+        "duration": duration,
+        "scales": map(range(frames + 1), i => i == frames ? 1 : walletSentBounceScale(duration * i / frames))
+    ]
+}
+
+if card != nil {
+    let f = walletCardLayout(card, caption, size, scale)
+    let surface = walletBackdrop(card)
+    let disabled = held || selecting
+    let cardMotion = walletCardMotion(motion)
+    ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+    TransferMessageFrame(width: size[0], height: size[1]) {
+        if surface.blur {
+            TransferMessageBackdrop(width: size[0], height: size[1], tint: surface.blurTint, dark: card.dark).id("wallet-backdrop")
+        } else {
+            ColorFill(color: surface.color) {}.frame(width: size[0], height: size[1]).accessibility(role: "none").id("wallet-fill")
+        }
+        Media("wallet.card").frame(width: f.card[2], height: f.card[3]).margin(top: f.card[1], leading: f.card[0]).id("wallet-card")
+        if badge.status != "" {
+            TransferRibbonBadge(b: ribbonBadge(badge, card, [f.badge[0], f.badge[1]], scale)).margin(top: f.badge[1], leading: f.badge[0])
+                .aboveNatives().accessibility(role: "none").id("wallet-badge")
+        }
+        if caption != nil {
+            MeasuredText(spans: caption.spans).padding(h: 2, v: 3)
+                .frame(width: f.caption[2] + 4, height: f.caption[3] + 6)
+                .offset(x: f.caption[0] - 2, y: f.caption[1] - 3)
+                .aboveNatives().accessibility(role: "staticTextValue", value: caption.spoken).id("wallet-caption")
+        }
+    }
+        .opacity(held ? 0 : 1).disabled(disabled).pressScale(disabled ? 1 : 1.03)
+        .onTap { if !disabled { emit("openTransfer", walletDecrypt(card.encrypted, caption, f.caption, x, y)) } }
+        .onAccessibilityPress { if !disabled { emit("openTransfer", false) } }
+        .accessibility(card.label, role: disabled ? "none" : "buttonWithChildren").id("wallet-transfer")
+    }.frame(width: size[0], height: size[1])
+        .keyframes(scale: motion.landing > 0 ? walletLandingBump(motion.power) : nil, duration: 1, curve: "linear", restart: motion.landing)
+    }.frame(width: size[0], height: size[1])
+        .keyframes(scale: cardMotion.scale, y: cardMotion.y, duration: cardMotion.duration, curve: "linear", restart: motion.serial)
+}

@@ -1,0 +1,151 @@
+test "the display follows a matched transaction and completed transfers do not regress" {
+    handle("status", args: [nil, nil, true])
+    expect(output == "waiting")
+    handle("status", args: ["waiting", "pending", true])
+    expect(output == "pending")
+    handle("status", args: ["pending", nil, true])
+    expect(output == "unavailable")
+    handle("status", args: ["unavailable", nil, true])
+    expect(output == "unavailable")
+    handle("status", args: ["unavailable", "completed", true])
+    expect(output == "completed")
+    handle("status", args: ["completed", "pending", true])
+    expect(output == nil)
+    handle("status", args: [nil, nil, false])
+    expect(output == "completed")
+}
+
+test "arrival owns the card and transfer flight suppresses the pending shimmer" {
+    handle("appearance", args: [["status": "pending", "previous": "waiting", "arriving": true, "visible": true, "animated": true]])
+    expect(!output.apply && output.shimmer == nil)
+    handle("appearance", args: [["status": "pending", "previous": "waiting", "awaiting": true, "visible": true, "animated": true]])
+    expect(!output.apply && !output.shimmer.visible && !output.shimmer.animated)
+    handle("appearance", args: [["status": "pending", "previous": "pending", "visible": true, "animated": true]])
+    expect(!output.apply && output.shimmer.visible && !output.shimmer.animated)
+    handle("shimmer", args: ["pending", false, false, true])
+    expect(!output.visible && !output.animated)
+}
+
+test "completion only animates a visible card with a prior status" {
+    handle("appearance", args: [["status": "completed", "visible": true, "animated": true]])
+    expect(output.apply && output.badge == "sent" && !output.animateCard && !output.animateBadge)
+    handle("appearance", args: [["status": "completed", "previous": "pending", "visible": true, "animated": true]])
+    expect(output.apply && output.badge == "sent" && output.animateCard && output.animateBadge)
+    expect(!output.shimmer.visible && output.shimmer.animated)
+    handle("appearance", args: [["status": "completed", "previous": "pending", "visible": true, "animated": true, "reducedMotion": true]])
+    expect(output.animateCard && !output.animateBadge)
+    handle("appearance", args: [["status": "completed", "previous": "pending", "visible": true, "incoming": true, "animated": true]])
+    expect(output.badge == "received" && !output.animateCard && output.animateBadge)
+    handle("appearance", args: [["status": "completed", "previous": "completed", "visible": true, "animated": true]])
+    expect(!output.apply && output.shimmer == nil)
+}
+
+test "the clock morphs into the sent ribbon only for a visible sending to sent transition" {
+    handle("badge", args: ["sending", nil, true, true])
+    expect(output.clock && !output.ribbon && output.label == nil && output.color == nil)
+    handle("badge", args: ["sent", "sending", true, true])
+    expect(output.morph && !output.clock && output.ribbon && count(output.label) > 0 && output.color == 52992)
+    handle("badge", args: ["sent", "sending", true, false])
+    expect(!output.morph)
+    handle("badge", args: ["received", "sending", true, true])
+    expect(!output.morph && !output.clock && output.ribbon && count(output.label) > 0 && output.color == 4370687)
+}
+
+test "card geometry keeps the overhang and caption aligns to the backing scale" {
+    handle("geometry", args: [["width": 224, "scale": 2, "inset": 4, "cardWidth": 216, "cardHeight": 148, "ribbonWidth": 54.8,
+        "ribbonHeight": 54.8, "overhang": 2, "captionSpacing": 6, "captionWidth": 121, "captionHeight": 20]])
+    expect(output.card == [4, 4, 216, 148])
+    expect(abs(output.badge[0] - 167.2) < 0.000001 && output.badge[1] == 2 && output.badge[2] == 54.8)
+    expect(output.caption[0] == 51.5 && output.caption[1] == 158)
+    handle("geometry", args: [["width": 224, "scale": 1, "inset": 4, "cardWidth": 216, "cardHeight": 148, "ribbonWidth": 54.8,
+        "ribbonHeight": 54.8, "overhang": 2, "captionSpacing": 6, "captionWidth": 121, "captionHeight": 20]])
+    expect(output.caption[0] == 51)
+}
+
+test "the handed-off badge glint keeps its delayed sweep and opacity envelope" {
+    expect(badgeGlint(4, 216, 54.8, 54.8, 2).delay == 0.6 && badgeGlint(4, 216, 54.8, 54.8, 2).duration == 0.55)
+    expect(count(badgeGlint(4, 216, 54.8, 54.8, 2).values) == 68 && count(badgeGlint(4, 216, 54.8, 54.8, 2).times) == 68)
+    expect(badgeGlint(4, 216, 54.8, 54.8, 2).times[0] == 0 && last(badgeGlint(4, 216, 54.8, 54.8, 2).times) == 1)
+    expect(abs(badgeGlint(4, 216, 54.8, 54.8, 2).times[1] - (0.6 / 1.15)) < 0.000001)
+    expect(badgeGlint(4, 216, 54.8, 54.8, 2).values[0] == 0 && last(badgeGlint(4, 216, 54.8, 54.8, 2).values) == 0)
+    expect(abs(badgeGlint(4, 216, 54.8, 54.8, 2).values[34] - 1) < 0.000001)
+    expect(abs(badgeGlint(4, 216, 54.8, 54.8, 2).start[0] - ((136 - 167.2) / 54.8)) < 0.000001)
+    expect(abs(badgeGlint(4, 216, 54.8, 54.8, 2).targetStart[0] - ((226 - 167.2) / 54.8)) < 0.000001)
+    expect(count(ribbonGlint(state("card"), 1).x) == 68 && last(ribbonGlint(state("card"), 1).x) == 90)
+    expect(abs(ribbonGlint(state("card"), 1).duration - 1.15) < 0.000001)
+}
+
+test "the ribbon label keeps 11 points when it fits and shrinks to 52 points otherwise" {
+    expect(ribbonFontSize("sent") == 11)
+    expect(ribbonFontSize("received") == 11)
+    expect(ribbonFontSize("Überweisung empfangen") < 11)
+    expect(ribbonWidth("Überweisung empfangen", ribbonFontSize("Überweisung empfangen")) <= 53)
+}
+
+test "the clock sits at the backing-scale inset and morphs into the ribbon in twelve paths" {
+    expect(ribbonClockCenter(2) == [33.3, 21.5])
+    expect(ribbonClockCenter(1) == [33.8, 21])
+    expect(count(ribbonMorphPaths([33.3, 21.5])) == 12)
+    expect(ribbonBadge(state("badge"), state("card"), [169, 0], 2).ribbon)
+    expect(!ribbonBadge(state("badge"), state("card"), [169, 0], 2).clock)
+    expect(ribbonBadge(state("badge"), state("card"), [169, 0], 2).arrival.state == 0)
+    expect(ribbonArrival(-1, [169, 0]).state == 1)
+    expect(ribbonArrival(10, [169, 0]).state == 2 && count(ribbonArrival(10, [169, 0]).matrix) == 241)
+    expect(abs(last(ribbonArrival(10, [169, 0]).opacity) - 1) < 0.000001)
+}
+
+test "The wallet card mounts its complete surface with the same caption and ribbon frames" {
+    expect(element("wallet-fill").exists)
+    expect(element("wallet-card").frame.width == 216)
+    expect(element("wallet-card").frame.height == 148)
+    expect(element("wallet-card").frame.x == 4)
+    expect(element("wallet-card").frame.y == 4)
+    expect(abs(element("wallet-badge").frame.width - 54.8) < 0.001)
+    expect(walletCardLayout(state("card"), state("caption"), state("size"), 2).caption == [42, 159, 140, 20])
+    expect(walletCardLayout(state("card"), state("caption"), state("size"), 2).badge == [169, 0, 55, 55])
+}
+
+test "Only pressing the encrypted caption requests comment decryption" {
+    tap("wallet-transfer", x: 62, y: 168)
+    expectEvent("openTransfer", args: [true], count: 1)
+    tap("wallet-transfer", x: 100, y: 100)
+    expectEvent("openTransfer", args: [false], count: 1)
+    set(card: mergeRecord(state("card"), ["encrypted": false]))
+    tap("wallet-transfer", x: 62, y: 168)
+    expectEvent("openTransfer", args: [false], count: 2)
+}
+
+test "Holding and selecting disable the same card and keep it mounted" {
+    set(held: true)
+    expect(element("wallet-transfer").disabled)
+    expect(element("wallet-card").exists)
+    expect(element("wallet-badge").exists)
+    set(held: false, selecting: true)
+    expect(element("wallet-transfer").disabled)
+    expect(element("wallet-card").exists)
+    set(selecting: false)
+    expect(!element("wallet-transfer").disabled)
+    tap("wallet-transfer", x: 100, y: 100)
+    expectEvent("openTransfer", args: [false], count: 1)
+}
+
+test "The dark wallpaper retains its backdrop and removes only the absent caption" {
+    scenario("dark-frosted")
+    expect(element("wallet-backdrop").exists)
+    expect(!element("wallet-fill").exists)
+    set(caption: nil)
+    expect(!element("wallet-caption").exists)
+    expect(element("wallet-card").exists)
+    expect(element("wallet-badge").exists)
+}
+
+test "The sent card samples the legacy bounce and returns to its normal scale" {
+    expect(walletSentBounce().duration == 1.2)
+    expect(count(walletSentBounce().scales) == 145)
+    expect(walletSentBounce().scales[1] < 1)
+    expect(walletSentBounce().scales[144] == 1)
+    expect(count(walletCardMotion(["kind": "flight", "serial": 1, "landing": 0, "power": 0]).y) == 145)
+    expect(last(walletCardMotion(["kind": "flight", "serial": 1, "landing": 0, "power": 0]).scale) == 1)
+    expect(walletCardMotion(["kind": "", "serial": 0, "landing": 0, "power": 0]).scale == nil)
+    expect(count(walletLandingBump(1)) == 121 && last(walletLandingBump(1)) == 1)
+}

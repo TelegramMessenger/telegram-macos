@@ -1,0 +1,3 @@
+component PickerSurface(fill = "card", footer = false) {
+    ZStack { content }.background(pickerSurfaceFills[fill] ?? "card")
+}

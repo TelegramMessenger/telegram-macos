@@ -1,0 +1,3 @@
+component CallCaptionLine(text) {
+    Text(text).font(size: 15, weight: .medium).color("#ffffff").smoothFonts().lineLimit(1).pixelSnap(false)
+}

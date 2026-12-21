@@ -1,0 +1,348 @@
+test "mergeDetails fixtures 1" {
+    expect(mergeDetails([:], [:]) == [:])
+    expect(mergeDetails([:], ["0": true]) == ["0": true])
+    expect(mergeDetails([:], ["0": false]) == ["0": false])
+    expect(mergeDetails(["0": true, "2": false], [:]) == ["0": true, "2": false])
+    expect(mergeDetails(["0": false], ["0": true, "1": true]) == ["0": false, "1": true])
+    expect(mergeDetails(["0": true], ["0": false, "1": false]) == ["0": true, "1": false])
+    expect(mergeDetails(["0": true, "3": false], ["1": true, "2": false]) == ["0": true, "1": true, "2": false, "3": false])
+    expect(mergeDetails(["0": true], ["0": true]) == ["0": true])
+    expect(mergeDetails(["0": false], ["-1": false, "999999999": true]) == ["-1": false, "0": false, "999999999": true])
+    expect(mergeDetails(["0": false, "2": true, "4": false, "6": true], ["0": true, "1": true, "2": false, "3": true, "5": false, "7": true]) == ["0": false, "1": true, "2": true, "3": true, "4": false, "5": false, "6": true, "7": true])
+    expect(mergeDetails(nil, ["0": true]) == ["0": true])
+    expect(mergeDetails(["0": false], nil) == ["0": false])
+    expect(mergeDetails(nil, nil) == [:])
+}
+
+
+test "scrollToAnchor expands details indices" {
+    set(doc: [
+        "ready": true, "pageUrl": "", "title": "", "websiteName": "", "isComplete": true,
+        "rtl": false, "serif": false, "backgroundColor": "#ffffff", "textColor": "#000000",
+        "secondaryColor": "#79828b", "linkColor": "#007ee5", "codeBg": "#f5f8fc",
+        "codeHeaderBg": "#007ee533", "separatorColor": "#79828b", "controlColor": "#c7c7cd",
+        "ringBackground": "#00000099",
+        "blocks": [], "links": [:], "storedDetails": [:], "initialAnchor": "",
+        "savedScrollBlockId": "", "savedScrollOffset": 0, "highlightVersion": 0,
+        "anchors": [
+            "a0": ["blockId": "b0", "details": [], "offset": 0, "reference": false],
+            "a1": ["blockId": "b1", "details": [0], "offset": 0, "reference": false],
+            "a2": ["blockId": "b2", "details": [0, 1, 5], "offset": 0, "reference": false],
+            "a3": ["blockId": "b3", "details": [0, 2], "offset": 0, "reference": false],
+            "a4": ["blockId": "b4", "details": [1], "offset": 0, "reference": false],
+            "a5": ["blockId": "b5", "details": [0, 0, 2, 2], "offset": 0, "reference": false],
+            "a6": ["blockId": "b6", "details": [9999999], "offset": 0, "reference": false]
+        ]
+    ])
+    set(expanded: [:])
+    handle("scrollToAnchor", args: ["a0", false])
+    expect(state("expanded") == [:])
+
+    set(expanded: [:])
+    handle("scrollToAnchor", args: ["a1", false])
+    expect(state("expanded") == ["0": true])
+
+    set(expanded: [:])
+    handle("scrollToAnchor", args: ["a2", false])
+    expect(state("expanded") == ["0": true, "1": true, "5": true])
+
+    set(expanded: ["0": false, "1": false])
+    handle("scrollToAnchor", args: ["a3", false])
+    expect(state("expanded") == ["0": true, "1": false, "2": true])
+
+    set(expanded: ["0": false, "3": true])
+    handle("scrollToAnchor", args: ["a4", false])
+    expect(state("expanded") == ["0": false, "1": true, "3": true])
+
+    set(expanded: ["0": false])
+    handle("scrollToAnchor", args: ["a5", false])
+    expect(state("expanded") == ["0": true, "2": true])
+
+    set(expanded: [:])
+    handle("scrollToAnchor", args: ["a6", false])
+    expect(state("expanded") == ["9999999": true])
+}
+
+test "containsRTL fixtures 1" {
+    expect(containsRTL("") == false)
+    expect(containsRTL("Hello world 123!") == false)
+    expect(containsRTL("Привет мир") == false)
+    expect(containsRTL("日本語テスト中文") == false)
+    expect(containsRTL("Hello 😀🔥") == false)
+    expect(containsRTL("שלום") == true)
+    expect(containsRTL("مرحبا بالعالم") == true)
+    expect(containsRTL("News: أخبار اليوم") == true)
+    expect(containsRTL("Title - כותרת") == true)
+    expect(containsRTL("֏") == false)
+    expect(containsRTL("֐") == true)
+    expect(containsRTL("א") == true)
+    expect(containsRTL("ا") == true)
+    expect(containsRTL("ܐ") == true)
+    expect(containsRTL(jsonParse("\"\\u08ff\"")) == true)
+    expect(containsRTL(jsonParse("\"\\u0900\"")) == false)
+    expect(containsRTL("﬜") == false)
+    expect(containsRTL("יִ") == true)
+    expect(containsRTL("﷿") == true)
+    expect(containsRTL(jsonParse("\"\\ufe00\"")) == false)
+    expect(containsRTL("﹯") == false)
+    expect(containsRTL("ﹰ") == true)
+    expect(containsRTL("﻿") == true)
+    expect(containsRTL("＀") == false)
+    expect(containsRTL("abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij") == false)
+    expect(containsRTL("abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijمرحبا") == true)
+    expect(containsRTL("😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀ש") == true)
+}
+
+test "parseLink fixtures 1" {
+    expect(parseLink("") == ["anchor": "", "base": ""])
+    expect(parseLink("https://example.com/article") == ["anchor": "", "base": "https://example.com/article"])
+    expect(parseLink("https://example.com/article#") == ["anchor": "", "base": "https://example.com/article"])
+    expect(parseLink("#") == ["anchor": "", "base": ""])
+    expect(parseLink("#section1") == ["anchor": "section1", "base": ""])
+    expect(parseLink("https://example.com/a#sec1") == ["anchor": "sec1", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#hello%20world") == ["anchor": "hello world", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#b#c") == ["anchor": "b#c", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#b%201#c%202") == ["anchor": "b 1#c 2", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#a+b+c") == ["anchor": "a+b+c", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#100%25%20ok%2520") == ["anchor": "100% ok%20", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#a%2fb%3ac%3dd%26e") == ["anchor": "a/b:c=d&e", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#%3a%3A%2f%2F") == ["anchor": ":://", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82") == ["anchor": "Привет", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#%D9%85%D8%B1%D8%AD%D8%A8%D8%A7") == ["anchor": "مرحبا", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#%F0%9F%98%80") == ["anchor": "😀", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#sec%20%D0%90_%F0%9F%94%A5-end") == ["anchor": "sec А_🔥-end", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#مرحبا") == ["anchor": "مرحبا", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#Привет%20мир") == ["anchor": "Привет мир", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#bad%") == ["anchor": "bad%", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#bad%2") == ["anchor": "bad%2", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#bad%ZZ") == ["anchor": "bad%ZZ", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#bad%2G") == ["anchor": "bad%2G", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#%FF") == ["anchor": "%FF", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#%C3%28") == ["anchor": "%C3%28", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#%D0") == ["anchor": "%D0", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#%ED%A0%80") == ["anchor": "%ED%A0%80", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#%C0%AF") == ["anchor": "%C0%AF", "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a%23b#real%20anchor") == ["anchor": "real anchor", "base": "https://example.com/a%23b"])
+    expect(parseLink("https://example.com/a#a%00b") == ["anchor": jsonParse("\"a\\u0000b\""), "base": "https://example.com/a"])
+    expect(parseLink("https://example.com/a#ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20ab%20") == ["anchor": "ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ", "base": "https://example.com/a"])
+}
+
+test "dividerLineWidth fixtures 1" {
+    expect(dividerLineWidth(0, 0, 17, 17) == 360)
+    expect(dividerLineWidth(0, 1, 37, 17) == 333)
+    expect(dividerLineWidth(100, 0, 17, 17) == 100)
+    expect(dividerLineWidth(100, 1, 37, 17) == 73)
+    expect(dividerLineWidth(200, 0, 17, 17) == 100)
+    expect(dividerLineWidth(200, 1, 37, 17) == 73)
+    expect(dividerLineWidth(320, 0, 17, 17) == 160)
+    expect(dividerLineWidth(320, 1, 37, 17) == 133)
+    expect(dividerLineWidth(500, 0, 17, 17) == 250)
+    expect(dividerLineWidth(500, 1, 37, 17) == 223)
+    expect(dividerLineWidth(720, 0, 17, 17) == 360)
+    expect(dividerLineWidth(720, 1, 37, 17) == 333)
+    expect(dividerLineWidth(721, 0, 17, 17) == 360)
+    expect(dividerLineWidth(721, 1, 37, 17) == 333)
+    expect(dividerLineWidth(1440, 0, 17, 17) == 720)
+    expect(dividerLineWidth(1440, 1, 37, 17) == 693)
+}
+
+test "listBulletOffsetY fixtures 1" {
+    expect(listBulletOffsetY(10) == 3)
+    expect(listBulletOffsetY(12) == 4)
+    expect(listBulletOffsetY(13) == 5)
+    expect(listBulletOffsetY(15) == 6)
+    expect(listBulletOffsetY(17) == 8)
+    expect(listBulletOffsetY(18) == 8)
+    expect(listBulletOffsetY(20) == 10)
+    expect(listBulletOffsetY(24) == 12)
+}
+
+test "isTableFlat fixtures 1" {
+    expect(isTableFlat(360, 47) == true)
+    expect(isTableFlat(0, 0) == true)
+    expect(isTableFlat(4000, 375) == true)
+    expect(isTableFlat(4001, 100) == false)
+    expect(isTableFlat(375, 4000) == true)
+    expect(isTableFlat(100, 4001) == false)
+    expect(isTableFlat(1500, 1000) == true)
+    expect(isTableFlat(1500, 1000.001) == false)
+    expect(isTableFlat(4000, 4000) == false)
+}
+
+test "fixtures fixtures 1" {
+    expect(audioTitleSpans("Queen", "Bohemian Rhapsody", "#000000", "#999999") == [["color": "#000000", "text": "Queen", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "Bohemian Rhapsody", "weight": "regular"]])
+    expect(audioTitlePlain("Queen", "Bohemian Rhapsody") == "Queen - Bohemian Rhapsody")
+    expect(audioTitleSpans("", "Track 01", "#000000", "#999999") == [["color": "#000000", "text": "", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "Track 01", "weight": "regular"]])
+    expect(audioTitlePlain("", "Track 01") == " - Track 01")
+    expect(audioTitleSpans("Artist", "", "#000000", "#999999") == [["color": "#000000", "text": "Artist", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "", "weight": "regular"]])
+    expect(audioTitlePlain("Artist", "") == "Artist - ")
+    expect(audioTitleSpans("", "", "#000000", "#999999") == [["color": "#000000", "text": "", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "", "weight": "regular"]])
+    expect(audioTitlePlain("", "") == " - ")
+    expect(audioTitleSpans("فنان", "أغنية", "#000000", "#999999") == [["color": "#000000", "text": "فنان", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "أغنية", "weight": "regular"]])
+    expect(audioTitlePlain("فنان", "أغنية") == "فنان - أغنية")
+    expect(audioTitleSpans("C & D", "A - B (Live)", "#000000", "#999999") == [["color": "#000000", "text": "C & D", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "A - B (Live)", "weight": "regular"]])
+    expect(audioTitlePlain("C & D", "A - B (Live)") == "C & D - A - B (Live)")
+}
+
+
+test "tableCellCorners covers all 16 side masks" {
+    expect(tableCellCorners(0) == ["bl": 0, "br": 0, "rounded": false, "tl": 0, "tr": 0])
+    expect(tableCellCorners(1) == ["bl": 0, "br": 0, "rounded": false, "tl": 0, "tr": 0])
+    expect(tableCellCorners(2) == ["bl": 0, "br": 0, "rounded": false, "tl": 0, "tr": 0])
+    expect(tableCellCorners(3) == ["bl": 0, "br": 0, "rounded": true, "tl": 5, "tr": 0])
+    expect(tableCellCorners(4) == ["bl": 0, "br": 0, "rounded": false, "tl": 0, "tr": 0])
+    expect(tableCellCorners(5) == ["bl": 0, "br": 0, "rounded": true, "tl": 0, "tr": 5])
+    expect(tableCellCorners(6) == ["bl": 0, "br": 0, "rounded": false, "tl": 0, "tr": 0])
+    expect(tableCellCorners(7) == ["bl": 0, "br": 0, "rounded": true, "tl": 5, "tr": 5])
+    expect(tableCellCorners(8) == ["bl": 0, "br": 0, "rounded": false, "tl": 0, "tr": 0])
+    expect(tableCellCorners(9) == ["bl": 0, "br": 0, "rounded": false, "tl": 0, "tr": 0])
+    expect(tableCellCorners(10) == ["bl": 5, "br": 0, "rounded": true, "tl": 0, "tr": 0])
+    expect(tableCellCorners(11) == ["bl": 5, "br": 0, "rounded": true, "tl": 5, "tr": 0])
+    expect(tableCellCorners(12) == ["bl": 0, "br": 5, "rounded": true, "tl": 0, "tr": 0])
+    expect(tableCellCorners(13) == ["bl": 0, "br": 5, "rounded": true, "tl": 0, "tr": 5])
+    expect(tableCellCorners(14) == ["bl": 5, "br": 5, "rounded": true, "tl": 0, "tr": 0])
+    expect(tableCellCorners(15) == ["bl": 5, "br": 5, "rounded": true, "tl": 5, "tr": 5])
+}
+
+test "activeSlideshows filters multi-slide slideshows from blocks" {
+    set(doc: [
+        "ready": true, "pageUrl": "", "title": "", "websiteName": "", "isComplete": true,
+        "rtl": false, "serif": false, "backgroundColor": "#ffffff", "textColor": "#000000",
+        "secondaryColor": "#79828b", "linkColor": "#007ee5", "codeBg": "#f5f8fc",
+        "codeHeaderBg": "#007ee533", "separatorColor": "#79828b", "controlColor": "#c7c7cd",
+        "ringBackground": "#00000099",
+        "links": [:], "anchors": [:], "storedDetails": [:], "initialAnchor": "",
+        "savedScrollBlockId": "", "savedScrollOffset": 0, "highlightVersion": 0,
+        "blocks": [
+            ["id": "b0", "kind": "divider", "leadingInset": 17, "trailingInset": 17, "topSpacing": 0, "bottomSpacing": 0, "detailsPath": [], "embedDepth": 0, "embedBarX": 0],
+            ["id": "s1", "kind": "slideshow", "slides": [["id": "a", "image": "m:a", "dims": [200, 100]]], "firstMediaIndex": 0, "isCover": false, "captionInset": 17, "captionSpans": [], "captionFontSize": 15, "creditSpans": [], "creditFontSize": 13, "topSpacing": 0, "bottomSpacing": 0, "detailsPath": [], "embedDepth": 0, "embedBarX": 0],
+            ["id": "s2", "kind": "slideshow", "slides": [["id": "b", "image": "m:b", "dims": [200, 100]], ["id": "c", "image": "m:c", "dims": [200, 100]]], "firstMediaIndex": 1, "isCover": false, "captionInset": 17, "captionSpans": [], "captionFontSize": 15, "creditSpans": [], "creditFontSize": 13, "topSpacing": 0, "bottomSpacing": 0, "detailsPath": [], "embedDepth": 0, "embedBarX": 0]
+        ]
+    ])
+    expect(count(activeSlideshows()) == 1)
+    expect(activeSlideshows()[0].id == "s2")
+}
+
+test "authorDatePlainText fixtures 1" {
+    expect(authorDatePlainText([], "", "InstantPage.AuthorAndDateTitle") == "")
+    expect(authorDatePlainText([], "November 14, 2023", "InstantPage.AuthorAndDateTitle") == "November 14, 2023")
+    expect(authorDatePlainText([["text": "Alice"]], "", "InstantPage.AuthorAndDateTitle") == "Alice")
+    expect(authorDatePlainText([["text": "Alice"]], "November 14, 2023", "InstantPage.AuthorAndDateTitle") == "Alice")
+    expect(authorDatePlainText([["text": "Alice", "weight": "bold"]], "November 14, 2023", "InstantPage.AuthorAndDateTitle") == "Alice")
+    expect(authorDatePlainText([["text": "أحمد"]], "November 14, 2023", "InstantPage.AuthorAndDateTitle") == "أحمد")
+}
+
+
+test "composeAuthorDateSpans handles templates, order reversal, rich spans and edge cases" {
+    expect(composeAuthorDateSpans([], "", "By %1$@ • %2$@") == [])
+    expect(composeAuthorDateSpans([], "Nov 14, 2023", "By %1$@ • %2$@") == [["text": "Nov 14, 2023"]])
+    expect(composeAuthorDateSpans([["text": "Alice"]], "", "By %1$@ • %2$@") == [["text": "Alice"]])
+    expect(composeAuthorDateSpans([["text": "Alice", "weight": "bold"]], "Nov 14, 2023", "By %1$@ • %2$@") == [
+        ["text": "By "],
+        ["text": "Alice", "weight": "bold"],
+        ["text": " • "],
+        ["text": "Nov 14, 2023"]
+    ])
+    expect(composeAuthorDateSpans([["text": "Alice"]], "Nov 14, 2023", "%2$@ — %1$@") == [
+        ["text": "Nov 14, 2023"],
+        ["text": " — "],
+        ["text": "Alice"]
+    ])
+    expect(composeAuthorDateSpans([["text": "Alice"]], "Nov 14, 2023", "%1$@ (%2$@)") == [
+        ["text": "Alice"],
+        ["text": " ("],
+        ["text": "Nov 14, 2023"],
+        ["text": ")"]
+    ])
+    expect(composeAuthorDateSpans([["text": "أحمد"]], "Nov 14, 2023", "By %1$@ • %2$@") == [
+        ["text": "By "],
+        ["text": "أحمد"],
+        ["text": " • "],
+        ["text": "Nov 14, 2023"]
+    ])
+    expect(composeAuthorDateSpans([["text": "Alice"]], "Nov 14, 2023", "no placeholders") == [["text": "Alice"]])
+}
+
+test "post embed date is a long date, or empty without one" {
+    expect(postEmbedDate(0) == "")
+    expect(postEmbedDate(1795000000) == formatDate(1795000000, "long"))
+    expect(postEmbedDate(1795000000) != "")
+}
+
+test "code syntax kinds pick the page inks" {
+    expect(syntaxInk("comment", "#1a2b3c") == "#1a2b3c99")
+    expect(syntaxInk("block-comment", "#1a2b3cff") == "#1a2b3c99")
+    expect(syntaxInk("punctuation", "#1a2b3c") == "#1a2b3cb3")
+    expect(syntaxInk("class-name", "#1a2b3c") == doc.markerColor)
+    expect(syntaxInk("variable", "#1a2b3c") == "#1a2b3c")
+    expect(syntaxInk("keyword", "#1a2b3c") == doc.linkColor)
+    expect(syntaxInk("function-definition", "#1a2b3c") == doc.linkColor)
+    expect(codeSpans(["code": "let x = 1", "color": "#000000", "syntax": [["offset": 0, "length": 3, "kind": "keyword"], ["offset": 8, "length": 1, "kind": "number"]]]) == [
+        ["mono": true, "color": doc.linkColor, "text": "let"],
+        ["mono": true, "text": " x = "],
+        ["mono": true, "color": doc.linkColor, "text": "1"]
+    ])
+    expect(codeSpans(["code": "x", "color": "#000000", "syntax": []]) == [["mono": true, "text": "x"]])
+    expect(codeSpans(["code": nil, "spans": [["text": "plain"]]]) == [["text": "plain"]])
+}
+
+test "block alignment follows the text and the page direction" {
+    expect(blockAlign(false) == "leading")
+    expect(blockAlign(true) == "trailing")
+    expect(authorDateAlign(["rtl": false, "afterRTL": false, "date": 0]) == "leading")
+    expect(authorDateAlign(["rtl": false, "afterRTL": true, "date": 0]) == "trailing")
+    expect(authorDateAlign(["rtl": true, "afterRTL": false, "date": 0]) == "trailing")
+    set(doc: ["rtl": true])
+    expect(blockAlign(false) == "trailing")
+    expect(authorDateAlign(["rtl": false, "afterRTL": false, "date": 0]) == "trailing")
+}
+
+test "dates are formatted from raw timestamps in the app language" {
+    set(appLocale: ["language": "en"])
+    expect(relatedArticleDate(nil) == nil)
+    expect(relatedArticleDate(1766000000) == formatDate(1766000000, "long", "en"))
+    expect(articleDate(0) == "")
+    expect(articleDate(1766000000) == formatDate(1766000000, "long", "en"))
+    set(appLocale: ["language": "de"])
+    expect(articleDate(1766000000) == formatDate(1766000000, "long", "de"))
+    expect(articleDate(1766000000) != formatDate(1766000000, "long", "en"))
+}
+
+
+test "media sizes follow the article width" {
+    set(width: 400)
+    set(doc: ["scale": 2])
+    expect(articleWidth() == 400)
+    expect(mediaAvail(["embedDepth": 0, "leadingInset": 17, "trailingInset": 17], 40) == 400)
+    expect(mediaAvail(["embedDepth": 1, "leadingInset": 37, "trailingInset": 17], 40) == 346)
+    expect(fittedMedia([800, 600], 400, false) == [400, 300])
+    expect(fittedMedia([100, 3000], 400, false) == [40, 1200])
+    expect(fittedMedia([200, 100], 400, false) == [400, 200])
+    expect(fittedMedia([800, 600], 400, true) == [400, 240])
+    expect(fittedMedia([800, 100], 400, true) == [400, 50])
+    expect(fittedHeight([720, 480], 400) == 267)
+    expect(fittedHeight([300, 100], 400) == 100)
+    expect(fittedHeight([500, 5000], 400) == 1200)
+    expect(mediaSize(["kind": "audio", "embedDepth": 0]) == [400, 48])
+    expect(mediaSize(["kind": "slideshow", "embedDepth": 0, "slides": [["dims": [720, 480]], ["dims": [300, 100]]]]) == [400, 267])
+    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "embed": ["index": 0, "stretch": false, "dims": nil]]) == [366, 44])
+    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "embed": ["index": 0, "stretch": true, "dims": nil]]) == [400, 44])
+    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "embed": ["index": 0, "stretch": false, "dims": [640, 360]]]) == [366, 205])
+    expect(embedSize(["leadingInset": 17, "trailingInset": 17, "embed": ["index": 0, "stretch": false, "dims": [0, 300]]]) == [366, 300])
+    set(embedHeights: ["3": 250])
+    expect(mediaSize(["kind": "media", "leadingInset": 17, "trailingInset": 17, "embed": ["index": 3, "stretch": false, "dims": nil]]) == [366, 250])
+    expect(collagePerRow(["embedDepth": 0, "collageCount": 5]) == 3)
+    expect(collagePerRow(["embedDepth": 0, "collageCount": 2]) == 2)
+    expect(collageItem(["embedDepth": 0, "collageCount": 5]) == 132)
+    set(width: 401)
+    expect(collageItem(["embedDepth": 0, "collageCount": 5]) == 132)
+    set(width: 403)
+    expect(collageItem(["embedDepth": 0, "collageCount": 5]) == 133)
+    set(width: 0)
+    expect(articleWidth() == 720)
+    set(width: 100)
+    expect(articleWidth() == 200)
+    expect(tileRadius("map") == 5)
+    expect(tileRadius("avatar") == 25)
+    expect(tileRadius("photo") == 0)
+}

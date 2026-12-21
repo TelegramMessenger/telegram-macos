@@ -1,6 +1,6 @@
 import XCTest
 import Cocoa
-import TGUIKit
+import LoomAppKit; import Colors
 @testable import InputDataUI
 import LoomCore
 import LoomUI

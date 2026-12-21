@@ -71,63 +71,8 @@ private struct StoryCollageVideoCell {
     }
 }
 
-private final class StoryCollageVideoInstruction: NSObject, AVVideoCompositionInstructionProtocol {
-    let timeRange: CMTimeRange
-    let enablePostProcessing = false
-    let containsTweening = true
-    let passthroughTrackID = kCMPersistentTrackID_Invalid
-    let requiredSourceTrackIDs: [NSValue]?
-    let cells: [StoryCollageVideoCell]
-    let note: (trackId: CMPersistentTrackID, transform: CGAffineTransform, placement: StoryCreationVideoNote.Placement)?
-    let render: (CIImage, Double, StoryCreationVideoNote.Frame?) -> CIImage
-
-    init(timeRange: CMTimeRange, cells: [StoryCollageVideoCell], note: (CMPersistentTrackID, CGAffineTransform, StoryCreationVideoNote.Placement)?,
-         render: @escaping (CIImage, Double, StoryCreationVideoNote.Frame?) -> CIImage) {
-        self.timeRange = timeRange
-        self.cells = cells
-        self.note = note
-        self.render = render
-        requiredSourceTrackIDs = (cells.compactMap { $0.trackId } + (note.map { [$0.0] } ?? [])).map { NSNumber(value: $0) }
-    }
-}
-
-final class StoryCollageVideoCompositor: NSObject, AVVideoCompositing {
-    private let context = CIContext()
-    private let format = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-    var sourcePixelBufferAttributes: [String: Any]? { format }
-    var requiredPixelBufferAttributesForRenderContext: [String: Any] { format }
-
-    func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
-
-    func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
-        guard let instruction = request.videoCompositionInstruction as? StoryCollageVideoInstruction,
-              let output = request.renderContext.newPixelBuffer() else {
-            request.finish(with: NSError(domain: "StoryVideoCollage", code: 1))
-            return
-        }
-        let bounds = CGRect(origin: .zero, size: request.renderContext.size)
-        var result = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: StoryVideoCollage.size))
-        for cell in instruction.cells {
-            let image = cell.trackId.flatMap { request.sourceFrame(byTrackID: $0) }
-                .map { CIImage(cvPixelBuffer: $0).transformed(by: cell.transform) } ?? cell.poster
-            let extent = image.extent
-            guard extent.width > 0, extent.height > 0 else { continue }
-            let display = cell.framing.imageFrame(size: extent.size, in: cell.frame, topDown: false)
-            let scale = display.width / extent.width
-            let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            let positioned = scaled.transformed(by: CGAffineTransform(translationX: display.midX - scaled.extent.midX,
-                                                                      y: display.midY - scaled.extent.midY))
-            result = positioned.cropped(to: cell.frame).composited(over: result)
-        }
-        let note = instruction.note.flatMap { note in
-            request.sourceFrame(byTrackID: note.trackId).map {
-                StoryCreationVideoNote.Frame(image: CIImage(cvPixelBuffer: $0).transformed(by: note.transform), placement: note.placement)
-            }
-        }
-        result = instruction.render(result, request.compositionTime.seconds, note)
-        context.render(result, to: output, bounds: bounds, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-        request.finish(withComposedVideoFrame: output)
-    }
+private final class StoryCollageVideoCompositor: StoryVideoCompositor {
+    override var errorDomain: String { "StoryVideoCollage" }
 }
 
 struct StoryVideoCollage {
@@ -140,14 +85,12 @@ struct StoryVideoCollage {
         return tiles.compactMap { tile in tile.range.map { $0.upperBound - $0.lowerBound } }.max() ?? 0
     }
 
-    func compose(range: ClosedRange<Double>? = nil, zoom: CGFloat = 1, offset: CGPoint = .zero, framing: StoryCreationFraming? = nil, enhance: CGFloat = 0,
-                 link: StoryCreationLink? = nil, colors: StoryCreationColorSettings? = nil, canvas: (any StoryCanvasEdits)? = nil,
-                 note: StoryCreationVideoNote? = nil, soundtrack: StoryCreationAudioTrack? = nil) -> StoryVideoComposition? {
+    func compose(range: ClosedRange<Double>? = nil, adjustments: StoryCreationDrafts.Adjustments = .init(),
+                 canvas: (any StoryCanvasEdits)? = nil, note: StoryCreationVideoNote? = nil, soundtrack: StoryCreationAudioTrack? = nil) -> StoryVideoComposition? {
         let range = range ?? 0...duration
         guard tiles.count == grid.count, range.lowerBound >= 0, range.upperBound <= duration + 0.001,
               range.upperBound > range.lowerBound,
-              let processor = StoryCreationRendering.videoFrameProcessor(size: Self.size, zoom: zoom, offset: offset, framing: framing, enhance: enhance,
-                  link: link, colors: colors, canvas: canvas) else { return nil }
+              let processor = StoryCreationRendering.videoFrameProcessor(size: Self.size, adjustments: adjustments, canvas: canvas) else { return nil }
         let size = Self.size
         let asset = AVMutableComposition()
         var originalAudio: [AVCompositionTrack] = []
@@ -222,10 +165,29 @@ struct StoryVideoCollage {
                 return cell
             }
             let note = noteSegment.flatMap { segment in
-                start >= segment.start && start < segment.end ? (segment.trackId, segment.transform, segment.placement) : nil
+                start >= segment.start && start < segment.end ? (trackId: segment.trackId, transform: segment.transform, placement: segment.placement) : nil
             }
-            return StoryCollageVideoInstruction(timeRange: CMTimeRange(start: start, end: end), cells: cells, note: note) { image, time, note in
-                processor.render(image, time + range.lowerBound, note)
+            let trackIDs = cells.compactMap(\.trackId) + (note.map { [$0.trackId] } ?? [])
+            return StoryVideoInstruction(timeRange: CMTimeRange(start: start, end: end), trackIDs: trackIDs) { request, _ in
+                var result = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: StoryVideoCollage.size))
+                for cell in cells {
+                    let image = cell.trackId.flatMap { request.sourceFrame(byTrackID: $0) }
+                        .map { CIImage(cvPixelBuffer: $0).transformed(by: cell.transform) } ?? cell.poster
+                    let extent = image.extent
+                    guard extent.width > 0, extent.height > 0 else { continue }
+                    let display = cell.framing.imageFrame(size: extent.size, in: cell.frame, topDown: false)
+                    let scale = display.width / extent.width
+                    let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                    let positioned = scaled.transformed(by: CGAffineTransform(translationX: display.midX - scaled.extent.midX,
+                                                                              y: display.midY - scaled.extent.midY))
+                    result = positioned.cropped(to: cell.frame).composited(over: result)
+                }
+                let note = note.flatMap { note in
+                    request.sourceFrame(byTrackID: note.trackId).map {
+                        StoryCreationVideoNote.Frame(image: CIImage(cvPixelBuffer: $0).transformed(by: note.transform), placement: note.placement)
+                    }
+                }
+                return processor.render(result, request.compositionTime.seconds + range.lowerBound, note)
             }
         }
         return StoryVideoComposition(asset: asset, video: video, originalAudio: originalAudio, audioLevels: audioLevels,

@@ -19,26 +19,31 @@ public enum NativeBoundedInflate {
         case .raw: window = -15
         }
         var stream = z_stream()
-        guard inflateInit2_(&stream, window, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
-        defer { inflateEnd(&stream) }
-        return data.withUnsafeBytes { input in
-            stream.next_in = UnsafeMutablePointer(mutating: input.bindMemory(to: UInt8.self).baseAddress!)
-            stream.avail_in = uInt(input.count)
-            var output = Data(count: min(maximumOutputSize + 1, max(16384, data.count * 4)))
+        guard let input = CFDataCreateMutableCopy(nil, 0, data as CFData),
+              let output = CFDataCreateMutable(nil, 0),
+              inflateInit2_(&stream, window, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
+        return withExtendedLifetime(input) {
+            defer { inflateEnd(&stream) }
+            stream.next_in = CFDataGetMutableBytePtr(input)
+            stream.avail_in = uInt(data.count)
+            var capacity = min(maximumOutputSize + 1, max(16384, data.count * 4))
             while true {
-                let status = output.withUnsafeMutableBytes { destination -> Int32 in
-                    stream.next_out = destination.bindMemory(to: UInt8.self).baseAddress!.advanced(by: Int(stream.total_out))
-                    stream.avail_out = uInt(destination.count - Int(stream.total_out))
-                    return inflate(&stream, Z_FINISH)
-                }
+                CFDataSetLength(output, capacity)
+                guard let destination = CFDataGetMutableBytePtr(output) else { return nil }
+                stream.next_out = destination.advanced(by: Int(stream.total_out))
+                stream.avail_out = uInt(capacity - Int(stream.total_out))
+                let status = inflate(&stream, Z_FINISH)
+                stream.next_out = nil
                 guard stream.total_out <= maximumOutputSize else { return nil }
                 if status == Z_STREAM_END {
                     guard stream.avail_in == 0 else { return nil }
-                    output.count = Int(stream.total_out)
-                    return output
+                    let count = Int(stream.total_out)
+                    CFDataSetLength(output, count)
+                    guard count > 0, let bytes = CFDataGetMutableBytePtr(output) else { return Data() }
+                    return Data(bytesNoCopy: bytes, count: count, deallocator: .custom { _, _ in withExtendedLifetime(output) {} })
                 }
-                guard status == Z_BUF_ERROR, stream.avail_out == 0, output.count <= maximumOutputSize else { return nil }
-                output.count = min(maximumOutputSize + 1, output.count * 2)
+                guard status == Z_BUF_ERROR, stream.avail_out == 0, capacity <= maximumOutputSize else { return nil }
+                capacity = min(maximumOutputSize + 1, capacity * 2)
             }
         }
     }

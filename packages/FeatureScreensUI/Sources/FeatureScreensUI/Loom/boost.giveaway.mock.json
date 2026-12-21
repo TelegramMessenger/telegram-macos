@@ -1,0 +1,21 @@
+{
+  "width": 400,
+  "height": 1400,
+  "state": {
+    "setup": {
+      "ready": true, "group": false, "appStore": false, "boostsPerGift": 4, "peerLimit": 10,
+      "date": 1768478400, "maximumDate": 1776254400,
+      "peer": { "id": "1", "title": "Design Club", "avatar": "" }
+    },
+    "channels": [ { "id": "1", "title": "Design Club", "avatar": "" } ],
+    "endDate": 1768478400,
+    "premium": {
+      "monthly": 500,
+      "options": [
+        { "months": 12, "users": 10, "amount": 4000, "currency": "USD", "storeTotals": {} },
+        { "months": 6, "users": 10, "amount": 2500, "currency": "USD", "storeTotals": {} },
+        { "months": 3, "users": 10, "amount": 1500, "currency": "USD", "storeTotals": {} }
+      ]
+    }
+  }
+}

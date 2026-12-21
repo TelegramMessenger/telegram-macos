@@ -1,0 +1,103 @@
+test "Mouse confirmation drives autoscroll and cancellation for both modes" {
+    handle("drag", args: [true, true, false, false, 1, false, false, false])
+    expect(state("output") == ["running": true, "confirmed": false, "consume": true, "scroll": false, "action": "idle"])
+    handle("drag", args: [true, true, false, false, 1, false, true, false])
+    expect(state("output") == ["running": true, "confirmed": true, "consume": true, "scroll": true, "action": "text"])
+    handle("drag", args: [true, true, false, true, 1, true, false, false])
+    expect(state("output") == ["running": true, "confirmed": true, "consume": false, "scroll": true, "action": "messages"])
+    handle("drag", args: [true, true, false, false, 1, true, false, true])
+    expect(state("output") == ["running": true, "confirmed": true, "consume": true, "scroll": true, "action": "idle"])
+    handle("drag", args: [true, true, true, false, 1, true, false, false])
+    expect(state("output") == ["running": false, "confirmed": true, "consume": false, "scroll": false, "action": "idle"])
+    handle("drag", args: [true, true, false, true, 2, false, true, false])
+    expect(state("output") == ["running": false, "confirmed": false, "consume": false, "scroll": false, "action": "idle"])
+    handle("drag", args: [true, false, false, false, 1, false, true, false])
+    expect(state("output").action == "idle" && !state("output").scroll)
+}
+
+test "Autoscroll listeners can switch the route before selection runs" {
+    handle("drag", args: [true, true, false, false, 2, true, false, false])
+    expect(state("output").action == "text" && state("output").scroll)
+    handle("scrolled", args: [true, false])
+    expect(state("output") == ["action": "messages", "consume": false])
+    handle("scrolled", args: [false, true])
+    expect(state("output") == ["action": "idle", "consume": true])
+    handle("scrolled", args: [false, false])
+    expect(state("output") == ["action": "text", "consume": true])
+}
+
+test "Bubbled rows choose message drag only from the outside at the threshold" {
+    handle("beginMessage", args: [false, false, true])
+    expect(state("output") == true)
+    handle("beginMessage", args: [true, false, true])
+    expect(state("output") == false)
+    handle("beginMessage", args: [true, true, false])
+    expect(state("output") == true)
+    handle("beginMessage", args: [nil, true, false])
+    expect(state("output") == false)
+    handle("rows", args: [2, 2, 8, true, false, false, true, true, true, 10])
+    expect(state("output") == nil)
+    handle("rows", args: [2, 2, 8, true, false, false, true, true, true, 10.01])
+    expect(state("output") == ["first": 2, "last": 2, "reversed": false, "action": "messages"])
+    handle("rows", args: [5, 2, 8, true, false, false, true, true, false, 20])
+    expect(state("output") == nil)
+    handle("rows", args: [5, 2, 8, true, false, false, true, false, false, 20])
+    expect(state("output") == ["first": 2, "last": 5, "reversed": true, "action": "text"])
+    handle("rows", args: [5, 2, 8, true, false, nil, true, true, true, 20])
+    expect(state("output").action == "text")
+}
+
+test "Message ranges clip at the edge and invalid rows cannot start selection" {
+    handle("rows", args: [9, 2, 6, false, true, nil, false, false, true, 80])
+    expect(state("output") == ["first": 2, "last": 5, "reversed": true, "action": "messages"])
+    handle("rows", args: [9, 6, 6, false, true, nil, false, false, true, 80])
+    expect(state("output") == nil)
+    handle("rows", args: [4, -1, 6, true, false, nil, false, false, true, 80])
+    expect(state("output") == nil)
+    handle("rows", args: [4, 5, 6, false, false, nil, false, false, true, 80])
+    expect(state("output") == nil)
+}
+
+test "Range endpoints follow history order and saved messages order" {
+    handle("endpoints", args: [2, 2, 5, false, false, [true], 1])
+    expect(state("output") == [["begin", "top"]])
+    handle("endpoints", args: [5, 2, 5, false, false, [true], 1])
+    expect(state("output") == [["bottom", "end"]])
+    handle("endpoints", args: [2, 2, 5, true, true, [true], 1])
+    expect(state("output") == [["bottom", "end"]])
+    handle("endpoints", args: [5, 2, 5, true, false, [true], 1])
+    expect(state("output") == [["begin", "bottom"]])
+    handle("endpoints", args: [3, 2, 5, true, false, [false, true, false], 1])
+    expect(state("output") == [["top", "bottom"], ["top", "bottom"], ["top", "bottom"]])
+}
+
+test "Fragments at range edges clip and fill from the matching visual edge" {
+    handle("endpoints", args: [2, 2, 2, false, false, [false, true, false, true, false], 1])
+    expect(state("output") == [nil, ["begin", "bottom"], ["top", "bottom"], ["top", "end"], nil])
+    handle("endpoints", args: [2, 2, 2, false, false, [false, true, false, true, false], -1])
+    expect(state("output") == [nil, ["bottom", "end"], ["bottom", "top"], ["begin", "top"], nil])
+    handle("endpoints", args: [2, 2, 2, false, false, [false, true, false], 0])
+    expect(state("output") == [nil, ["begin", "end"], nil])
+    handle("endpoints", args: [2, 2, 2, false, false, [false, false], 0])
+    expect(state("output") == [["begin", "end"], ["begin", "end"]])
+}
+
+test "Reversing an album drag changes only tiles newly touched by that drag" {
+    handle("changed", args: [[
+        ["changed": false, "before": true, "after": true],
+        ["changed": false, "before": false, "after": true],
+        ["changed": true, "before": true, "after": true],
+        ["changed": true, "before": false, "after": false]
+    ], true])
+    expect(state("output") == [1, 2])
+    handle("changed", args: [[
+        ["changed": false, "before": true, "after": false],
+        ["changed": true, "before": true, "after": true],
+        ["changed": true, "before": false, "after": false]
+    ], false])
+    expect(state("output") == [0, 2])
+    handle("leaving", args: [[true, true, false], true])
+    expect(state("output") == ["indices": [2], "action": "remove"])
+    handle("leaving", args: [[true, true, false], false])
+    expect(state("output") == ["indices": [2], "action": "restore"])
+}

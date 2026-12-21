@@ -1,0 +1,17 @@
+test "confirm accepts" {
+    handle("primary")
+    expectEvent("accept", count: 1)
+}
+
+test "a grant toggle reports its id" {
+    scenario("permission")
+    expect(element("detail").text == "The plugin asked for a permission.")
+    tap("grant:chats.read")
+    expectEvent("toggle", args: ["chats.read"])
+}
+
+test "no detail and no grants hide their parts" {
+    set(detail: "", grants: [])
+    expect(!element("detail").exists)
+    expect(!element("grant:chats.read").exists)
+}

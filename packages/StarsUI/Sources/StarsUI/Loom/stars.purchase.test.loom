@@ -1,0 +1,33 @@
+test "shows a whole balance" {
+    set(checkout: ["kind": "bot", "balance": 500, "balanceNanos": 0])
+    expect(endsWith(element("balance").text, "500"))
+}
+
+test "shows a fractional balance" {
+    set(checkout: ["kind": "bot", "balance": 500, "balanceNanos": 125000000])
+    expect(endsWith(element("balance").text, "500.12"))
+}
+
+test "a paid invoice keeps the spinner while the sheet closes" {
+    scenario("done")
+    expectCall("payments.payStars", count: 1)
+    expect(state("paying") == true)
+    expectCall("ui.done", count: 1)
+}
+
+test "a refused payment gives the Pay title back and explains why" {
+    scenario("error")
+    expectCall("payments.payStars", count: 1)
+    expect(state("paying") == false)
+    expect(state("canClose") == true)
+    expect(state("attempt") == "")
+    expectCall("ui.toast", args: ["You have already paid for this item."], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a bot subscription badge is sized from its count in the document" {
+    set(checkout: ["kind": "botSubscription", "count": 12, "balance": 0, "balanceNanos": 0])
+    expect(badgeSize(12).height > 7)
+    expect(badgeSize(1).width >= badgeSize(1).height)
+    expect(badgeSize(25000).width > badgeSize(25000).height)
+}

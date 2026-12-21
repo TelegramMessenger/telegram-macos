@@ -15,17 +15,18 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "Colors", path: "../Colors"),
-        .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
+        .package(name: "Strings", path: "../Strings"),
     ],
     targets: [
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "ColorPalette",
-            dependencies: [.product(name: "Colors", package: "Colors", condition: nil), .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable", condition: nil)]),
+            dependencies: [.product(name: "Strings", package: "Strings"), .product(name: "Colors", package: "Strings")],
+            resources: [.copy("Palettes")]),
         .testTarget(
             name: "ColorPaletteTests",
-            dependencies: ["ColorPalette"]),
+            dependencies: ["ColorPalette"],
+            exclude: ["palette-golden.json"]),
     ]
 )

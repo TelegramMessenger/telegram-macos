@@ -1,0 +1,4 @@
+component PremiumFeaturesBottomFade(width, height) {
+    Rect().frame(width: width, height: 1).background("shadowLine")
+        .offset(y: height - 1).accessibility(role: "none")
+}

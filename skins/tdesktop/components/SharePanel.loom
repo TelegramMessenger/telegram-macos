@@ -1,0 +1,21 @@
+component SharePanel(caption, destination, selected, link) {
+    VStack(spacing: 0) {
+        ZStack {
+            slot body(["footer": caption, "fieldInset": caption ? 0 : 10, "commentInset": caption ? 5 : 10, "commentMax": caption ? 90 : 180, "placeholder": caption ? l10n("SearchField.Search") : nil]) {}
+        }.fillWidth().grow().clip()
+        if caption {
+            HStack(spacing: 6, alignment: .center) {
+                Spacer()
+                TextButton(title: l10n(destination ? "VoiceOver.Common.Back" : "Modal.Cancel"), size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30)
+                    .ripple("buttonRipple").onTap { emit("dismissTapped") }.id("dismiss")
+                if selected {
+                    TextButton(title: l10n("Modal.Send"), size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30)
+                        .ripple("buttonRipple").onTap { emit("primary") }.onMenu { emit("shareSendOptions") }.id("sendButton")
+                } else if link {
+                    TextButton(title: l10n("Modal.CopyLink"), size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30)
+                        .ripple("buttonRipple").onTap { emit("shareMenu", "copy") }.id("shareButton")
+                }
+            }.pixelCenter("round").padding(h: 10).frame(height: 54).fillWidth()
+        }
+    }.fillWidth().fillHeight().background("card")
+}

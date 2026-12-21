@@ -1,0 +1,51 @@
+test "The quality action forwards the selected value" {
+    handle("qualityPicked", args: ["3"])
+    expectCall("ui.publish", args: [["quality": "3"]], count: 1)
+}
+
+test "An edited video finishes once" {
+    set(editor: ["trimmed": true, "hasAudio": false])
+    handle("done")
+    handle("done")
+    expectCall("ui.done", args: ["finish"], count: 1)
+    expectCall("ui.done", args: ["cancelled"], count: 0)
+}
+
+test "Discard closes without starting an export" {
+    handle("discard")
+    handle("discard")
+    expectCall("ui.done", args: ["cancelled"], count: 1)
+    expectCall("ui.done", args: ["finish"], count: 0)
+}
+
+test "Play overlay triggers playback and hides while playing" {
+    set(editor: ["playing": false, "hasAudio": false])
+    expect(element("play").visible)
+    tap("play")
+    expectCall("ui.publish", args: ["play"], count: 1)
+
+    set(editor: ["playing": true, "hasAudio": false])
+    expect(!element("play").exists)
+    tap("player")
+    expectCall("ui.publish", args: ["play"], count: 2)
+}
+
+test "Playback follows the fitted video after rotation and resize" {
+    set(width: 720, height: 600, editor: ["videoWidth": 1920, "videoHeight": 1080])
+    expect(playerSize().width == 672 && playerSize().height == 378)
+    set(editor: ["videoWidth": 1080, "videoHeight": 1920])
+    expect(playerSize().width == 222 && playerSize().height == 396)
+    set(height: 524)
+    expect(playerSize().width == 180 && playerSize().height == 320)
+}
+
+test "Muting shows the muted tooltip at the mute button and unmuting doesn't" {
+    set(editor: ["muted": false, "hasAudio": true])
+    tap("mute")
+    expectCall("ui.publish", args: ["mute"], count: 1)
+    expectCall("ui.tooltip", args: ["mute", "Sound is now muted, so the video will autoplay and loop like a GIF."], count: 1)
+    set(editor: ["muted": true, "hasAudio": true])
+    tap("mute")
+    expectCall("ui.publish", args: ["mute"], count: 2)
+    expectCall("ui.tooltip", count: 1)
+}

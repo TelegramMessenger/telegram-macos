@@ -91,6 +91,22 @@ final class OutgoingChatTranslationTests: XCTestCase {
         XCTAssertTrue(canTranslateChatMessage(rich(russian), accountPeerId: accountId, toLang: "en"))
     }
 
+    func testQuizSolutionIsPartOfEligibilityAndSourceIdentity() {
+        func quiz(_ solution: String) -> Message {
+            let options = [TelegramMediaPollOption(text: english, entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)]
+            let results = TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: .init(text: solution, entities: []), hasUnseenVotes: nil, canViewStats: false)
+            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .quiz(multipleAnswers: false),
+                                         text: english, textEntities: [], options: options, correctAnswers: [Data([1])], results: results,
+                                         isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+            return message("", media: [poll])
+        }
+        let original = quiz(english)
+        let edited = quiz(russian)
+        XCTAssertFalse(canTranslateChatMessage(original, accountPeerId: accountId, toLang: "en"))
+        XCTAssertTrue(canTranslateChatMessage(edited, accountPeerId: accountId, toLang: "en"))
+        XCTAssertNotEqual(ChatTranslationSource(original), ChatTranslationSource(edited))
+    }
+
     func testChineseScriptAliasesAndRegionalEnglish() {
         for target in ["en", "en-US", "EN_us"] {
             XCTAssertFalse(canTranslateChatMessage(message(english), accountPeerId: accountId, toLang: target), target)
@@ -295,5 +311,37 @@ final class OutgoingChatTranslationTests: XCTestCase {
             }
             XCTAssertTrue(canTranslateChatMessage(message(english, incoming: true), accountPeerId: accountId, toLang: target), target)
         }
+    }
+
+    func testStripCodeEntitiesHandlesUtf16EmojiAndOverlappingRanges() {
+        let text = "😀 hello `code` world"
+        let stripped = stripCodeEntitiesForLanguageDetection(text, entities: [
+            MessageTextEntity(range: 9 ..< 15, type: .Pre(language: nil)),
+            MessageTextEntity(range: 10 ..< 14, type: .Code),
+        ])
+        XCTAssertEqual(stripped, "😀 hello  world")
+    }
+
+    func testSelectTranslationBatchHandlesOversizedMessageAndCapsAt20() {
+        let hugeText = String(repeating: "a", count: 30_000)
+        let huge = Message(stableId: 99, stableVersion: 0, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 99), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: hugeText, attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let hugeBatch = selectTranslationBatch(queued: [huge], existing: [:], toLang: "en")
+        XCTAssertEqual(hugeBatch, [huge.id])
+
+        var queued: [Message] = []
+        for i in 1 ... 25 {
+            queued.append(Message(stableId: UInt32(i), stableVersion: 0, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: Int32(i)), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "msg \(i)", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]))
+        }
+        let batch = selectTranslationBatch(queued: queued, existing: [:], toLang: "en")
+        XCTAssertEqual(batch.count, 20)
+        XCTAssertEqual(batch.first?.id, 25)
+        XCTAssertEqual(batch.last?.id, 6)
+    }
+
+    func testSynchronizeableInputStateUpdatesTimestamp() {
+        let initial = ChatInterfaceState().withUpdatedTimestamp(100)
+        let sync = SynchronizeableChatInputState(replySubject: nil, text: "draft", entities: [], timestamp: 999, textSelection: nil, messageEffectId: nil, suggestedPost: nil)
+        let updated = initial.withUpdatedSynchronizeableInputState(sync)
+        XCTAssertEqual(updated.timestamp, 999)
     }
 }

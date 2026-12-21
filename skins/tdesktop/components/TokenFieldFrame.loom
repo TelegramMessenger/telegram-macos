@@ -1,0 +1,5 @@
+component TokenFieldFrame(focused = false) {
+    VStack(spacing: 0, alignment: .leading) {
+        content
+    }.fillWidth().background(.card)
+}

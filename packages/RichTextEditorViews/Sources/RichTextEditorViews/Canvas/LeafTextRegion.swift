@@ -1,11 +1,6 @@
-#if canImport(AppKit)
-import AppKit
+import Foundation
 import RichTextEditorCore
 
-/// One editable text region produced by a block's recursive enumeration. `globalStart`/`length`
-/// are absolute positions in the document; `canvasOrigin` is where `layout` offset 0 draws in
-/// canvas coordinates. (A paragraph yields one; an image yields its caption; a table flat-maps
-/// over its cells' stacks.)
 @available(macOS 12, *)
 struct LeafTextRegion {
     let layout: BlockLayout
@@ -13,5 +8,21 @@ struct LeafTextRegion {
     let length: Int
     let ref: TextNodeRef
     let canvasOrigin: CGPoint
+
+    func localRange(from: Int, to: Int) -> Range<Int>? {
+        let lower = max(globalStart, from)
+        let upper = min(globalStart + length, to)
+        guard lower < upper else { return nil }
+        return (lower - globalStart)..<(upper - globalStart)
+    }
+
+    func text(in localRange: Range<Int>) -> String {
+        (layout.attributedString.string as NSString).substring(with: NSRange(localRange))
+    }
+
+    func characterRange(at globalOffset: Int) -> NSRange {
+        let text = layout.attributedString.string as NSString
+        let range = text.rangeOfComposedCharacterSequence(at: globalOffset - globalStart)
+        return NSRange(location: globalStart + range.location, length: range.length)
+    }
 }
-#endif

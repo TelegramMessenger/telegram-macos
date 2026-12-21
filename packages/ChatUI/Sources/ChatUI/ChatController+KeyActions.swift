@@ -1,33 +1,30 @@
-import Cocoa
-import TGUIKit
-import AlertsUI
-import ChatModeTypes
-import InAppSettings
-import Localization
-import TelegramContext
+import LoomAppKit
+import TelegramUtils
+import LoomCore
+import InputDataUI
 
 extension ChatController {
     func startRecordingShortcut() -> KeyHandlerResult {
         if let transcription = chatInteraction.voiceTranscription, transcription.isActive {
-            pendingDictation = false
             transcription.perform(.edit)
             return .invoked
         }
         let presentation = chatInteraction.presentation
-        let canDictate = ChatVoiceTranscription.isLiveDictationSupported
+        let canDictate = ChatVoiceTranscription.isLiveDictationEnabled
             && chatInteraction.voiceTranscription != nil
             && presentation.state == .normal
             && presentation.recordingState == nil
             && chatInteraction.richTextDraft == nil
+        let dictate: Bool
         switch mode.customChatContents?.prefersDictation == true ? ChatDictationShortcut.dictate : ChatDictationShortcut.current {
         case .automatic:
-            pendingDictation = canDictate && !presentation.effectiveInput.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            dictate = canDictate && !presentation.effectiveInput.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .dictate:
-            pendingDictation = canDictate
+            dictate = canDictate
         case .record:
-            pendingDictation = false
+            dictate = false
         }
-        chatInteraction.startRecordingObserved(true, nil, via: .shortcut)
+        chatInteraction.startRecording(locked: true, dictate: dictate, via: .shortcut)
         return .invoked
     }
 
@@ -39,30 +36,21 @@ extension ChatController {
             return false
         }
         isConfirmingDiscardRecording = true
-        verifyAlert_button(for: context.window, information: L.chat.recordingCancel, ok: L.alert.discard, cancel: L.alert.no, successHandler: { [weak self] _ in
+        LoomAppUI.ask(L.chat.recordingCancel, ok: L.alert.discard, cancel: L.alert.no, for: context.window) { [weak self] answer in
             self?.isConfirmingDiscardRecording = false
-            guard let self, let recordingState = self.chatInteraction.presentation.recordingState else {
+            guard answer.ok, let self, let recordingState = self.chatInteraction.presentation.recordingState else {
                 return
             }
             recordingState.discard(from: self.chatInteraction, closingOtherModals: true)
             confirmed()
-        }, cancelHandler: { [weak self] in
-            self?.isConfirmingDiscardRecording = false
-        }, onDeinit: { [weak self] in
-            self?.isConfirmingDiscardRecording = false
-        })
+        }
+
         return false
     }
 
 
     func chatEscapeKeyAction() -> KeyHandlerResult {
-        
-//
-//        if context.closeFolderFirst {
-//            return .rejected
-//        }
-        
-        if genericView.inputView.textView.inputView.hasMarkedText() {
+        if genericView.inputView.textView.hasMarkedText {
             return .invokeNext
         }
 
@@ -73,156 +61,81 @@ extension ChatController {
             return .invoked
         }
 
-        if ChatInputUIHooks.shared.isEntertainmentSidebarVisible(context.window) {
-            chatInteraction.toggleSidebar()
-            return .invoked
+        let state = chatInteraction.presentation
+        let requestEmpty: Value
+        if case let .contextRequest(_, request) = state.inputContext {
+            requestEmpty = .bool(request.isEmpty)
+        } else {
+            requestEmpty = .null
         }
-        
-        if let transcription = chatInteraction.voiceTranscription, transcription.isActive {
-            transcription.perform(.edit)
-            return .invoked
+        switch ChatModePolicy.output([
+            "kind": .string("escape"), "sidebar": .bool(ChatInputUIHooks.shared.isEntertainmentSidebarVisible(context.window)),
+            "transcribing": .bool(chatInteraction.voiceTranscription?.isActive == true),
+            "themeEditing": .bool(state.interfaceState.themeEditing), "botMenu": .bool(state.botMenu?.revealed == true),
+            "reporting": .bool(state.reportMode != nil), "selecting": .bool(state.isSelecting),
+            "editing": .bool(state.state == .editing), "requestEmpty": requestEmpty,
+            "search": .bool(state.searchMode.inSearch), "recording": .bool(state.recordingState != nil),
+            "reply": .bool(state.interfaceState.replyMessageId != nil), "empty": .bool(state.interfaceState.inputState.inputText.isEmpty)
+        ])?.asString {
+        case "sidebar": chatInteraction.toggleSidebar()
+        case "transcription": chatInteraction.voiceTranscription?.perform(.edit)
+        case "theme": themeSelector?.handle("cancel")
+        case "botMenu":
+            chatInteraction.update { $0.updateBotMenu { menu in
+                var menu = menu
+                menu?.revealed = false
+                return menu
+            } }
+        case "selection": toggleSelection()
+        case "edit": chatInteraction.cancelEditing(userInitiated: true)
+        case "clearInput": chatInteraction.clearInput()
+        case "clearQuery": chatInteraction.clearContextQuery()
+        case "search": chatInteraction.update { $0.updatedSearchMode(.init(inSearch: false)) }
+        case "recording": state.recordingState?.discard(from: chatInteraction)
+        case "reply": chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } }
+        default: return .rejected
         }
-
-        if chatInteraction.presentation.interfaceState.themeEditing {
-            self.themeSelector?.handle("cancel")
-            return .invoked
-        }
-        
-        var result:KeyHandlerResult = .rejected
-        if chatInteraction.presentation.botMenu?.revealed == true {
-            self.chatInteraction.update({
-                $0.updateBotMenu({ current in
-                    var current = current
-                    current?.revealed = false
-                    return current
-                })
-            })
-            result = .invoked
-        } else if chatInteraction.presentation.reportMode != nil {
-            self.changeState()
-            result = .invoked
-        } else if chatInteraction.presentation.isSelecting {
-            self.changeState()
-            result = .invoked
-        } else if chatInteraction.presentation.state == .editing {
-            chatInteraction.cancelEditing(userInitiated: true)
-            result = .invoked
-        } else if case let .contextRequest(_, request) = chatInteraction.presentation.inputContext {
-            if request.isEmpty {
-                chatInteraction.clearInput()
-            } else {
-                chatInteraction.clearContextQuery()
-            }
-            result = .invoked
-        } else if chatInteraction.presentation.searchMode.inSearch {
-            chatInteraction.update({$0.updatedSearchMode(.init(inSearch: false))})
-            result = .invoked
-        } else if let recordingState = chatInteraction.presentation.recordingState {
-            recordingState.discard(from: chatInteraction)
-            return .invoked
-        } else if chatInteraction.presentation.interfaceState.replyMessageId != nil {
-            if chatInteraction.presentation.interfaceState.inputState.inputText.isEmpty {
-                chatInteraction.update({$0.updatedInterfaceState({$0.withUpdatedReplyMessageId(nil)})})
-                return .invoked
-            }
-        }
-        
-        return result
+        return .invoked
     }
 
-    func chatInvokeNavigationBack() -> Bool {
-        let presentation = self.chatInteraction.presentation
-        let context = self.context
-        
-        if presentation.recordingState != nil {
-            return false
-        }
-        
-        switch mode {
-        case .customLink(let contents):
+    public func invokeNavigationBack() -> Bool {
+        let presentation = chatInteraction.presentation
+        let linkChanged = mode.customChatLink.map { link in
             let current = presentation.effectiveInput
-            if contents.text.attributes != current.attributes || contents.text.inputText != current.inputText {
-                verifyAlert(for: context.window, information: L.chat.alertUnsaved, ok: L.chat.alertUnsavedReset, successHandler: { [weak self] _ in
-                    self?.navigationController?.invokeBack(checkLock: false)
-                })
-                return false
-            }
-        case let .customChatContents(contents):
-            if presentation.historyCount == 0 {
-                let title: String
-                let info: String
-                switch contents.kind {
-                case .greetingMessageInput:
-                    title = L.quickReply.chatRemoveGreetingMessageTitle
-                    info = L.quickReply.chatRemoveGreetingMessageTitle
-                case .awayMessageInput:
-                    title = L.quickReply.chatRemoveAwayMessageTitle
-                    info = L.quickReply.chatRemoveAwayMessageText
-                case .quickReplyMessageInput:
-                    title = L.quickReply.chatRemoveGenericTitle
-                    info = L.quickReply.chatRemoveGenericText
-                case .welcomeMessages:
-                    return true
-                case .searchHashtag:
-                    return true
-                case .htmlDemo, .aiAssistant:
-                    return true
-                }
-                verifyAlert(for: context.window, header: title, information: info, ok: L.quickReply.chatRemoveGenericDeleteAction, successHandler: { [weak self] _ in
-                    self?.navigationController?.invokeBack(checkLock: false)
-                })
-                return false
-            }
-        default:
-            break
+            return link.text.attributes != current.attributes || link.text.inputText != current.inputText
+        } ?? false
+        guard let result = ChatModePolicy.output([
+            "kind": .string("leave"), "recording": .bool(presentation.recordingState != nil),
+            "linkChanged": .bool(linkChanged), "historyCount": presentation.historyCount.map(Value.int) ?? .null,
+            "contents": mode.customChatContents.map { .string(chatContentsName($0.kind)) } ?? .null
+        ]) else { return false }
+        guard case let .record(plan) = result else { return true }
+        guard let text = plan["text"]?.asString, let ok = plan["ok"]?.asString else { return false }
+        LoomAppUI.ask(text, title: plan["title"]?.asString ?? appName, ok: ok, for: context.window) { [weak self] answer in
+            if answer.ok { self?.navigationController?.back(checkHandler: false) }
         }
-        return true
+        return false
     }
 
-    func chatNextKeyAction() -> KeyHandlerResult {
-        
-        if let window = window, hasModals(window) {
-            return .invokeNext
-        }
-        
-        if let event = Control.currentInteractionEvent, event.modifierFlags.contains(.shift), window?.firstResponder === selectManager {
-            if !selectManager.isEmpty {
-                let result = selectManager.selectNextChar()
-                if result {
-                    return .invoked
-                }
-            }
-        }
-        
-        if !self.chatInteraction.presentation.searchMode.inSearch && chatInteraction.presentation.effectiveInput.inputText.isEmpty {
+    private func extendSelectionWithShift(forward: Bool) -> Bool {
+        guard let event = Platform.current.input.nativeEvent, event.modifierFlags.contains(.shift),
+              window?.firstResponder === selectManager, !selectManager.isEmpty else { return false }
+        return selectManager.extendCharacterSelection(forward: forward)
+    }
+
+    public func arrowKeyAction(forward: Bool) -> KeyHandlerResult {
+        if let window, LoomModals.has(in: window) { return .invokeNext }
+        if extendSelectionWithShift(forward: forward) { return .invoked }
+        let state = chatInteraction.presentation
+        switch ChatModePolicy.output([
+            "kind": .string("arrow"), "forward": .bool(forward),
+            "search": .bool(state.searchMode.inSearch), "empty": .bool(state.effectiveInput.inputText.isEmpty)
+        ])?.asString {
+        case "profile":
             chatInteraction.openInfo(chatInteraction.peerId, false, nil, nil)
             return .invoked
+        case "next": return .invokeNext
+        default: return .rejected
         }
-        return .rejected
-    }
-
-    func chatBackKeyAction() -> KeyHandlerResult {
-        
-        if let window = window, hasModals(window) {
-            return .invokeNext
-        }
-        if let event = Control.currentInteractionEvent, event.modifierFlags.contains(.shift), window?.firstResponder === selectManager {
-            if !selectManager.isEmpty {
-                let result = selectManager.selectPrevChar()
-                if result {
-                    return .invoked
-                }
-            }
-        }
-        
-        return !self.chatInteraction.presentation.searchMode.inSearch && self.chatInteraction.presentation.effectiveInput.inputText.isEmpty ? .rejected : .invokeNext
-    }
-}
-
-extension ChatController: NavigationBackBehavior {
-    public var commandBackKeyPassThrough: Bool { false }
-
-    public var swipeBackUsesDistanceThreshold: Bool {
-        mode == .history && context.layout == .single
     }
 }

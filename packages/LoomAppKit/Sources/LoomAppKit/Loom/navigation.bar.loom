@@ -1,0 +1,36 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state w = 0
+state h = 0
+state inset = 0
+state blur = false
+state blurEnabled = false
+state surface = true
+state bar = nil
+state barX = 0
+state barY = 0
+state barW = 0
+state barH = 0
+state barLeading = 0
+state center = 0
+state trailing = 0
+state trailingWidth = 0
+
+ZStack(alignment: .topLeading) {
+    if surface {
+        NavigationBarSurface(width: max(0, w), height: max(0, h), inset: clamp(inset, 0, max(0, h)), blur: blur && blurEnabled)
+    }
+    if bar != nil {
+        NavigationBarContent(bar: bar, width: max(0, barW), height: max(0, barH), leading: max(0, barLeading)).margin(leading: barX, top: barY)
+    }
+    for slot in (center > 0 ? [center] : []) key slot {
+        Media("navigation:center").frame(width: max(0, barW), height: max(0, barH)).margin(leading: barX, top: barY)
+    }
+    for slot in (trailing > 0 ? [trailing] : []) key slot {
+        HStack(spacing: 0, alignment: .center) {
+            Spacer()
+            Media("navigation:trailing").frame(width: max(0, trailingWidth), height: max(0, barH))
+        }.padding(trailing: 12).frame(width: max(0, barW), height: max(0, barH)).margin(leading: barX, top: barY).hitThrough()
+    }
+}.frame(width: max(0, w), height: max(0, h)).hitThrough()

@@ -1,0 +1,260 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state items = []
+state compact = false
+state hint = nil
+state message = false
+state solid = false
+state liteEmoji = false
+state carryChoices = []
+state starLabel = ""
+state emojiLabel = ""
+state allowLarge = false
+state deferred = false
+state availableWidth = 0
+state held = -1
+state inside = false
+state consumed = false
+state holdJob = nil
+state previousVisible = []
+
+let cellWidth = 37
+let cellHeight = 34
+let gap = 3
+let starsGlowPalette = ["reactionStarsGlowCore": "FFAC04", "reactionStarsGlowHalo": "FFCA35"]
+let starsGlowStops = ["reactionStarsGlowCore@0.28", "reactionStarsGlowHalo@0.14", "reactionStarsGlowHalo@0"]
+let starsEmitterRecipe = [
+    "birthRate": 20, "lifetime": 1.5, "velocity": 10, "velocityRange": 3,
+    "scale": 0.1, "scaleRange": 0.08, "alphaRange": 0.1, "direction": 0, "emissionRange": 360,
+    "contentsScale": 1, "layerBirthRate": 1, "shape": "circle", "mode": "surface",
+    "mass": 3, "massRange": 2, "color": "FFBE27", "colorStops": [0, 1, 1, 0],
+    "width": 0.7, "height": 0.7, "x": 0.5, "y": 0.5
+]
+func stride() = cellWidth + gap
+let moreInset = 7
+func moreSize() = cellHeight + 6 - 2 * moreInset
+let longDelay = 0.8
+func hintOffset() = hint == nil ? 0 : hint.height + 2
+func bar(w, h) = [10, 5, w - 20, h - 20]
+func tail(w, h) = [w - 60, h - 25, 20, 20]
+func gridWidth() = count(items) * stride()
+func viewport(w, h) {
+    let b = bar(w, h)
+    let center = gridWidth() < b[2] && count(items) < 6
+    return center ? [(w - gridWidth()) / 2, b[1], gridWidth(), b[3]] : b
+}
+func capsule(rect, radius) = ["frame": rect, "radius": radius, "glassRadius": min(radius, rect[3] / 2)]
+func panel(w, h, bubble) {
+    let b = bar(w, h)
+    let t = tail(w, h)
+    return [
+        "bar": b, "tail": t, "viewport": viewport(w, h),
+        "shapes": bubble ? [capsule(b, 20), capsule(t, t[2] / 2)] : [capsule(b, 20)],
+        "grid": [0, 0, gridWidth(), b[3]],
+        "more": [w - 10 - moreSize() - moreInset, b[1] + moreInset + hintOffset(), moreSize(), moreSize()],
+        "hint": hint == nil ? nil : [round((w - hint.width) / 2), 8, hint.width, hint.height],
+        "leading": [10, 0, 10, h], "trailing": [b[2], 0, 10, h]
+    ]
+}
+func centered(w, h) = [round((cellWidth - w) / 2), round((cellHeight - h) / 2), w, h]
+func hasLottie(item) = !item.custom || item.animated
+func playerStyle(item) {
+    let w = compact ? 26 : item.selected ? 25 : cellWidth
+    let h = compact ? 26 : item.selected ? 24 : 30
+    return [
+        "frame": compact ? [3, 3, w, h] : centered(w, h),
+        "lottie": hasLottie(item),
+        "effect": item.stars ? ["frame": [0, 0, w, h], "recipe": starsEmitterRecipe] : nil,
+        "glow": item.stars && !item.selected ? [-4, -4, cellWidth + 8, cellHeight + 8] : nil,
+        "selection": item.selected ? centered(30, 30) : nil,
+        "radius": item.custom ? 4 : 0,
+        "clip": item.selected && item.custom ? 4 : 0
+    ]
+}
+func cellFrame(i) = [1 + i * stride(), hintOffset() + 3, cellWidth, cellHeight]
+on preparePlayers() { emit("players", map(items, (item, i) => mergeRecord(playerStyle(item), ["cell": cellFrame(i)]))) }
+on viewportChanged(visible, offset, end) {
+    emit("edgeFades", offset == 0, offset == end)
+    if count(previousVisible) > 0 {
+        for index in visible {
+            if !contains(previousVisible, index) { emit("appear", index) }
+        }
+    }
+    previousVisible = visible
+}
+on selectReady(i) {
+    if !liteEmoji { emit("preloadSelection", i) }
+}
+on hoverPlayback(i, playback, reduced) {
+    if hasLottie(items[i]) && !reduced && !playback.playing {
+        if playback.single { emit("continueSelection", i) }
+        else if playback.loaded && playback.key != "select" { emit("preloadSelection", i) }
+        else { emit("replaySelection", i) }
+    }
+}
+on visibleAppearance(i, reduced) {
+    if !reduced {
+        if hasLottie(items[i]) && items[i].appearance { emit("requestAppearance", i) }
+        else { emit("previewSpring", i) }
+    }
+}
+on appearReady(i, age) {
+    if age <= 0.1 { emit("startAppearance", i) }
+}
+on clipState(i, state) {
+    if state == "playing" || state == "stoped" { emit("removePreview", i, 0.016) }
+}
+func carryMode(candidate) = items[candidate.index].stars ? nil : candidate.lottie ? "lottie" : candidate.preview ? "preview" : nil
+on collectFrames(candidates) {
+    carryChoices = map(candidates, candidate => carryMode(candidate))
+}
+on measure(w, h, bubble) { emit("panel", panel(w, h, bubble)) }
+state motion = nil
+state origin = nil
+state centers = []
+state starts = []
+state tailStart = nil
+state outputWidth = 0
+on widthFor(n, limit, more) {
+    outputWidth = ((limit == nil ? n : min(n, limit)) + (limit != nil && more ? 1 : 0)) * stride()
+}
+func spring(t, frequency, damping) {
+    let omega = frequency * sqrt(1 - damping * damping)
+    return 1 - pow(2.718281828459045, -damping * frequency * t) * (cos(omega * t) + damping * frequency / omega * sin(omega * t))
+}
+func midX(rect) = rect[0] + rect[2] / 2
+func midY(rect) = rect[1] + rect[3] / 2
+func disk(x, y, d) = [x - d / 2, y - d / 2, d, d]
+func launch(layout, x, y, bottom) {
+    let b = layout.bar
+    let r = b[3] / 2
+    return ["bar": b, "tail": layout.tail, "hint": layout.hint,
+        "x": min(max(x, b[0] + r), b[0] + b[2] - r), "y": min(y, bottom - 10) - 4]
+}
+func pillAt(t, source) {
+    let b = source.bar
+    let size = 10 + (b[3] - 10) * spring(t, 22, 0.8)
+    let y = source.y + (midY(b) - source.y) * spring(t, 17, 0.55)
+    let stretch = t < 0.1 ? 0 : spring(t - 0.1, 15, 0.72)
+    let left = source.x - size / 2 + (b[0] - source.x + b[3] / 2) * stretch
+    return [left, y - size / 2, size + (b[2] - b[3]) * stretch, size]
+}
+func pulledTail(t, b, target) {
+    let pull = spring(t, 16, 0.6)
+    return disk(midX(target), midY(b) + (midY(target) - midY(b)) * pull, 12 + (target[2] - 12) * min(1, pull))
+}
+func feather(b, text) {
+    let width = b[2] + 24
+    return ["rect": [b[0] - text[0] - 12, 0, width, text[3]], "edge": min(0.5, 24 / max(1, width)),
+        "opacity": clamp((text[1] + text[3] - b[1]) / max(1, text[3]), 0, 1)]
+}
+func revealTime(t, b, x) = t > 0.08 && b[0] <= x - 8 && b[0] + b[2] >= x + 8 ? t : nil
+func pop(t, start) {
+    let alpha = 1 - pow(1 - min(1, (t - start) / 0.18), 3)
+    return [alpha, 0.6 + 0.4 * alpha]
+}
+on beginAppearance(layout, x, y, bottom, centerXs) {
+    origin = launch(layout, x, y, bottom)
+    centers = centerXs
+    starts = map(centers, x => nil)
+    tailStart = nil
+    motion = ["pill": disk(origin.x, origin.y, 10), "tail": disk(midX(origin.tail), midY(origin.tail), 0)]
+}
+on appearAt(t) {
+    if t >= 1.1 {
+        motion = nil
+    } else {
+        let b = pillAt(t, origin)
+        if tailStart == nil && b[0] + b[2] >= midX(origin.tail) + 14 { tailStart = t }
+        starts = map(centers, (x, i) => starts[i] ?? revealTime(t, b, x))
+        motion = [
+            "pill": b,
+            "tail": tailStart == nil ? nil : pulledTail(t - tailStart, b, origin.tail),
+            "mask": origin.hint == nil ? nil : feather(b, origin.hint),
+            "dy": midY(b) - midY(origin.bar),
+            "cells": map(starts, start => start == nil ? nil : pop(t, start))
+        ]
+    }
+}
+on collapseAt(t, from, b) {
+    let progress = min(1, t / 0.04)
+    let pull = progress * progress
+    motion = ["tail": disk(midX(from), midY(from) + (midY(b) - midY(from)) * pull, from[2] - (from[2] - 8) * pull), "done": progress >= 1]
+}
+
+func large(i) = allowLarge && !items[i].selected && !items[i].stars
+func quickMenu() = [["title": l10n("Chat.Context.Reaction.Quick"), "id": "setQuickReaction", "icon": "menu_add_to_favorites", "full": true]]
+func menuFor(i) { if items[i].stars && message { emit("stars", i) } else { emit("quick", i, quickMenu()) } }
+on choose(i) {
+    if !consumed && i >= 0 && i < count(items) { emit("add", i) }
+    consumed = false
+}
+on enter(i, over) {
+    if held == i { inside = over }
+    if over { emit("preview", i) }
+}
+on elapsed(i) {
+    if held == i && inside {
+        consumed = large(i)
+        if large(i) { emit("large", i) } else { menuFor(i) }
+    } else { held = -1 }
+}
+on hold(i, down) {
+    holdJob.cancel()
+    if down {
+        consumed = false
+        held = i
+        inside = true
+        if large(i) { holdJob = after(longDelay) { emit("elapsed", i) } }
+    } else {
+        held = -1
+    }
+}
+func activeScale(i) = held != i ? 1 : large(i) ? 1.5 : 0.8
+func label(item) = item.stars ? starLabel : item.alt == "" ? emojiLabel : item.alt
+func initialCount() = deferred ? count(items) : min(count(items), max(0, ceil((availableWidth - 1) / stride())))
+component Selection(i, frame) {
+    ReactionStripSelection(i: i, frame: frame, solid: solid)
+}
+
+component ReactionArtwork(i) {
+    Media("reaction-ink:\(i)").frame(width: cellWidth, height: cellHeight)
+        .accessibility(role: "none").id("media-\(i)")
+}
+component Reaction(item, i) {
+    let style = playerStyle(item)
+    ZStack {
+        ZStack(alignment: .topLeading) {
+            if item.selected { Selection(i: i, frame: style.selection) }
+            if style.glow {
+                StarsArtworkFrame(width: cellWidth, height: cellHeight) {
+                    StarsGlow(colors: starsGlowStops, width: style.glow[2], height: style.glow[3], x: style.glow[0], y: style.glow[1])
+                        .accessibility(role: "none").id("stars-glow-\(i)")
+                    ReactionArtwork(i: i)
+                }.id("stars-art-\(i)")
+            } else {
+                ReactionArtwork(i: i)
+            }
+        }.frame(width: cellWidth, height: cellHeight).layoutDirection(.leftToRight)
+            .scale(activeScale(i)).animation(duration: held == i && large(i) ? longDelay : 0.2, curve: "easeInOut")
+    }.frame(width: cellWidth, height: cellHeight)
+        .zIndex(held == i && large(i) ? 1 : 0).pressOpacity(1).id("item-\(i)")
+        .accessibility(label(item), role: "button", selected: item.selected)
+        .onHover { emit("enter", i, hovering) }
+        .onPress { emit("hold", i, pressed) }
+        .onTap { emit("choose", i) }
+        .onMenu { menuFor(i) }
+}
+ZStack(alignment: .topLeading) {
+    HStack(spacing: gap, alignment: .top) {
+        for item, i in slice(items, 0, initialCount()) key i {
+            if large(i) {
+                Reaction(item: item, i: i)
+            } else {
+                Reaction(item: item, i: i).onLongPress { emit("elapsed", i) }
+            }
+        }
+    }.margin(leading: 1, top: hintOffset() + 3)
+}.fillWidth().fillHeight()

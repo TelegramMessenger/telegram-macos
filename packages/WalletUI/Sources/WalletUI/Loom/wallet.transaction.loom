@@ -3,7 +3,14 @@ meta presentation = "modal"
 meta closeButton = true
 meta width = 360
 meta modalBackground = "card"
+meta modalWidthState = "sheetWidth"
+meta modalBackgroundState = "sheetFill"
+meta headerState = "headed"
+meta headerContentInset = 56
 meta analytics = "wallet.transaction"
+meta activePageChrome = true
+meta scrollElasticityState = "elasticity"
+meta openingState = "opened"
 meta ready = "data"
 meta titleState = "headerTitle"
 meta rightButton = "moreButton"
@@ -12,85 +19,219 @@ meta buttonState = "primaryButton"
 meta returnKey = "primary"
 meta sensitive = true
 
+import "./wallet.gift-operation.loom"
+import "./wallet.fiat-format.loom"
+import "./wallet.gram-format.loom"
+import "./wallet.date-format.loom"
+import "./wallet.details-table.loom"
+import "./wallet.scramble.loom"
+import "./wallet.transaction.comment.loom"
+import "./wallet.comment.plate.loom"
+import app
+import "./wallet.transaction.preview.loom"
+import "./wallet.transfer.loom"
+import theme
+import motion
 import time
 import ui
-import wallet
+import navigate
 import walletAmount
-import walletDetails
-import walletHero
-import walletIntro
-import walletTransaction
-import walletStaking
+import payments
+import text
+import "./wallet.collectible.colors.loom"
+import "./wallet.collectible.text.loom"
+import "./wallet.amount.hero.loom"
+import "./wallet.sticker.rules.loom"
 
+state amountStatusOrigin = nil
+state appearance = ["fontFamily": "system"] from app.theme()
+state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state data = [
     "ready": false,
     "isPreview": false,
-    "isTerminal": false,
-    "usesGiftReceipt": false,
-    "usesCollectibleModalHeader": false,
+    "previewOperation": "ready",
+    "canSign": false,
+    "isAuthorizingComment": false,
     "isKeyChange": false,
-    "headerOperation": nil,
-    "modalBackground": "card",
-    "contentWidth": 360,
-    "showsTopGap": true,
-    "topGapHeight": 8,
+    "direction": "unknown",
+    "isSelfTransfer": false,
+    "amount": 0,
+    "transfer": nil,
+    "currency": "ton",
+    "status": "completed",
+    "fee": 0,
+    "displayedFee": nil,
+    "gasless": false,
+    "fiatSymbol": "$",
+    "fiatRate": nil,
+    "fiatUsdRate": nil,
     "heroCollectible": nil,
-    "showsAmount": false,
-    "amount": nil,
-    "commentBubble": nil,
-    "detailsGapHeight": 16,
-    "detailsRows": [],
-    "showsCommentInput": false,
+    "commentText": nil,
+    "decryptedComment": nil,
+    "commentEncrypted": false,
+    "isDecryptingComment": false,
+    "details": nil,
     "hasCollectible": false,
     "comment": "",
     "encryptComment": false,
-    "lockEnabled": false,
-    "footerGapHeight": 3,
-    "showsWhatsGramLink": true,
-    "explorerUrl": "",
-    "showsWhatIsGramMenu": false,
-    "previewAmount": nil,
-    "primaryButtonEnabled": true,
-    "openWalletOnFinish": false
-] from walletTransaction.state()
-state artwork = nil from walletHero.artwork()
+    "explorerBase": "",
+    "transactionHash": nil,
+    "openWalletOnFinish": false,
+    "decryptOnOpen": false,
+    "freeTransfers": 0
+] from payments.transferReview()
+state artwork = nil from app.playbackState("collectible")
+state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state commentInput = ""
 state commentInitialized = false
 state commentExpanded = false
+state lockFrames = nil
+state lockPresented = false
+state reducedMotion = false from motion.reduced()
 state headerTitle = ""
+state sheetWidth = 360
+state sheetFill = "card"
+state headed = true
 state moreButton = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": true]
 state primaryButton = ["title": "Wallet.TransactionController.Ok", "enabled": true]
-state intro = ["phase": "", "at": 0, "pace": 1] from walletIntro.state()
-state addressClock = 0 from time.frame(60, intro.at, intro.phase == "reveal" && walletDetails.scrambleIntro(addressClock, intro.pace).phase == "reveal")
+state elasticity = ""
+state opened = ["pending": true, "started": 0, "ends": 0, "remaining": 0]
+state waited = false from ui.after(opening().at == 0 ? 86400 : opening().delay)
+state plateInk = [[1, 1, 1, 1], [0, 0, 0, 1], [0, 0, 0, 1]] from theme.components([.card, .text, color(light: "#000000", dark: "#ffffff")])
+state addressClock = 0 from time.frame(60, opening().at, revealing() && scrambleClock(addressClock, opening().pace).phase == "reveal")
+
+func introTiming(p) {
+    let roll = min(0.42, max(0.3, p.remaining))
+    let wait = max(0, p.remaining - roll)
+    return ["at": p.started + wait, "delay": wait, "pace": roll / 0.42]
+}
+func opening() = data.isPreview || reducedMotion || opened.started == 0 ? ["at": 0, "delay": 0, "pace": 1] : introTiming(opened)
+func revealing() = opening().at > 0 && (opening().delay <= 0 || waited)
+func introPending() = !data.isPreview && !reducedMotion && opened.pending == true && opened.started == 0
+func introPhase(opening, revealing) = opening.at == 0 ? "" : revealing ? "reveal" : "roll"
+func introRecord(opening, revealing) = ["phase": introPending() ? "pending" : introPhase(opening, revealing), "at": opening.at, "pace": opening.pace]
+func scrambledRows(rows, clock) = clock.phase != "reveal" ? rows
+    : map(rows, row => row.address ? [...row, "spans": addressScramble(row.spans, clock.tick, clock.reveal)] : row)
+
+func transactionGrams(amount, maxDecimals) = gramAmount(amount, locale.decimalSeparator, locale.groupingSeparator, maxDecimals)
+func transactionAmountFiat(d) = d.fiatRate == nil ? nil
+    : d.currency == "usdt" ? walletFiatText(parseDouble(transactionMagnitude(d)) / 1000000 * d.fiatUsdRate, d.fiatSymbol ?? "$", locale.decimalSeparator, locale.groupingSeparator, 2)
+    : walletTonFiat(transactionMagnitude(d), d.fiatRate, d.fiatSymbol ?? "$", locale.decimalSeparator, locale.groupingSeparator, 2)
+func transactionFeeFiat(d, fee) = d.fiatRate == nil ? nil
+    : "~ " + walletTonFiatPrecise(fee, d.fiatRate, d.fiatSymbol ?? "$", locale.decimalSeparator, locale.groupingSeparator)
+
+func isTerminal(d) = d.previewOperation == "confirmed"
+func showsTransactionDetails(d) = !d.isPreview || isTerminal(d)
+func transactionExplorer(d) = (d.transactionHash ?? "") == "" ? ""
+    : d.explorerBase + (endsWith(d.explorerBase, "/") ? "" : "/") + "transaction/" + d.transactionHash
+
+func transactionParty(details) {
+    let p = details.party
+    let own = p.kind == "telegramGift" && p.ownProfile
+    return p == nil ? details : [...details, "peerKind": own ? "ownTelegramGift" : p.kind,
+        "peerId": own ? details.accountId : p.peerId, "address": p.address,
+        "name": own ? details.accountName : p.kind == "address" ? p.domain : p.kind == "onramp" ? p.provider : p.name]
+}
+
+func usesGiftReceipt(d) = !d.isPreview && d.details.gift != nil
+func usesCollectibleModalHeader(d) = !d.isPreview && !d.isKeyChange && d.hasCollectible
+func previewAmount(d) = d.isPreview && !isTerminal(d) && !d.hasCollectible ? transactionMagnitude(d) : nil
+func commentIsEncrypted(d) = d.commentEncrypted && (d.commentText ?? "") != ""
+func shownComment(d) {
+    let comment = trim(d.isPreview ? d.comment ?? d.commentText ?? "" : d.commentText ?? "")
+    return commentIsEncrypted(d) ? d.decryptedComment : comment == "" ? nil : comment
+}
+func wideCollectible(d) = usesCollectibleModalHeader(d) && !usesGiftReceipt(d)
+func contentWidth(d) = wideCollectible(d) ? 400 : 360
+func modalBackground(d) = wideCollectible(d) ? "background" : "card"
+func isGiftBuy(gift) = gift != nil && (gift.kind == "sold" || gift.kind == "purchased")
+func displayedDirection(d) = d.details.offer != nil
+    ? (transactionUnits(d) == "0" ? "unknown" : startsWith(transactionUnits(d), "-") ? "outgoing" : "incoming")
+    : d.details.gift != nil && transactionUnits(d) == "0" ? "unknown"
+    : d.isSelfTransfer && showsTransactionDetails(d) ? "incoming" : (d.direction ?? "unknown")
+func showsAmount(d) = !d.isKeyChange && (d.details.offer != nil || (d.details.gift == nil ? d.heroCollectible == nil : isGiftBuy(d.details.gift) && transactionUnits(d) != "0"))
+func commentBubble(d) {
+    let telegramGift = transactionParty(d.details).peerKind == "telegramGift" || transactionParty(d.details).peerKind == "ownTelegramGift"
+    let shown = showsTransactionDetails(d) && !telegramGift && (shownComment(d) != nil || commentIsEncrypted(d))
+    let spoiler = shownComment(d) == nil
+    return !shown ? nil : [
+        "text": shownComment(d) ?? "", "isSpoiler": spoiler, "isDecrypting": d.isDecryptingComment,
+        "longLayout": spoiler ? nil : longCommentLayout(longComment(shownComment(d), contentWidth(d)), displayedDirection(d) == "incoming", max(1, d.scale ?? 1))
+    ]
+}
+func longCommentGeometry(text, incoming, scale) {
+    let textWidth = text.toggleWidth == nil ? text.bodyWidth : max(text.bodyWidth, text.lastLineEdge + text.toggleWidth + 12)
+    let width = textWidth + 34
+    let height = max(34, text.bodyHeight + 14)
+    let x = incoming ? 20 : 14
+    let y = floor((height - text.bodyHeight) / 2 * scale) / scale
+    return [
+        "width": width, "height": height, "text": text.text,
+        "bodyX": x, "bodyY": y, "bodyWidth": text.bodyWidth, "bodyHeight": text.bodyHeight,
+        ...(text.rows == nil ? [:] : ["rows": text.rows]),
+        ...(text.toggleWidth == nil ? [:] : [
+            "tail": text.tail, "tailWidth": text.lastLineEdge, "tailX": x + (text.tailX ?? 0), "tailY": y + (text.tailY ?? 0), "toggleX": x + text.lastLineEdge + 12, "toggleY": y + text.bodyHeight - text.toggleHeight,
+            "toggleWidth": text.toggleWidth, "toggleHeight": text.toggleHeight
+        ])
+    ]
+}
+func longCommentLayout(comment, incoming, scale) = comment == nil ? nil : [
+    "smooth": scale == 1,
+    "collapsed": longCommentGeometry(comment.collapsed, incoming, scale),
+    "expanded": longCommentGeometry(comment.expanded, incoming, scale)
+]
+func showsCommentInput(d) = d.isPreview && !isTerminal(d)
+func lockEnabled(d) = (d.previewOperation == "ready" || d.previewOperation == "preparing") && !d.isAuthorizingComment
+func commentLockFrames(encrypted, animate) {
+    let end = encrypted ? 29 : 10
+    let first = animate ? (encrypted ? 10 : 0) : end
+    return ["encrypted": encrypted, "first": first, "start": animate ? first : end - 1, "end": end]
+}
+func opensComment(d) = !d.isPreview && d.decryptOnOpen && commentIsEncrypted(d)
+func maybeFirstTransfer(d) = !d.isPreview && !d.decryptOnOpen && d.stakingAction == nil && d.direction == "incoming" && d.currency == "ton" && !d.hasCollectible
+
+func feeInfoText(d) {
+    let rate = d.fiatRate ?? 0
+    let fiat = rate > 0 && rate * 0 == 0 ? walletTonFiatPrecise(d.fee, rate, d.fiatSymbol ?? "$", locale.decimalSeparator, locale.groupingSeparator) : ""
+    let grams = transactionGrams(d.fee, 9)
+    let amount = regexMatches(fiat, "[1-9]") ? fiat : l10n(grams == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", grams)
+    return l10n("Wallet.TransactionController.NetworkFeeInfo") + (!d.isPreview && d.fee > 0 ? " (" + amount + ")" : "")
+        + l10n("Wallet.TransactionController.NetworkFeeGasless_other", d.freeTransfers ?? 0)
+}
+
+func primaryButtonEnabled(d) = !d.isPreview || isTerminal(d) || (d.previewOperation == "ready" && d.canSign)
+func giftReceiptTint(light, dark) = mixColors(.card, .text, light) + "|" + mixColors(.card, .text, dark)
+func showsWhatIsGramMenu(d) = !d.isPreview && d.currency == "ton" && !d.hasCollectible && !usesGiftReceipt(d)
 
 func transactionButtonTitle(d) {
-    let grams = l10n(d.previewAmount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", d.previewAmount ?? "")
-    return d.isPreview && !d.isTerminal
-        ? (d.previewAmount == nil ? l10n("Wallet.TransactionController.SendCollectible") : l10n("Wallet.TransactionController.SendAmount", grams))
+    let amount = previewAmount(d) == nil ? "" : transactionGrams(previewAmount(d), 9)
+    let grams = l10n(amount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", amount)
+    return showsCommentInput(d)
+        ? (amount == "" ? l10n("Wallet.TransactionController.SendCollectible") : l10n("Wallet.TransactionController.SendAmount", grams))
         : l10n(!d.isPreview && d.openWalletOnFinish ? "Wallet.TransactionController.OpenMyMoney" : "Wallet.TransactionController.Ok")
 }
 
-func giftOperationTitle(operation, compact) {
-    let labels = [
-        "sold": "Wallet.TransactionRowItem.Sold", "purchased": "Wallet.TransactionRowItem.Purchased",
-        "listed": "Wallet.TransactionRowItem.PutOnSale", "delisted": "Wallet.TransactionRowItem.RemovedFromSale",
-        "offerSent": "Wallet.TransactionRowItem.OfferSent", "offerAccepted": "Wallet.TransactionRowItem.OfferAccepted",
-        "offerCancelled": "Wallet.TransactionRowItem.OfferCancelled", "offerDeclined": "Wallet.TransactionRowItem.OfferDeclined",
-        "offerExpired": "Wallet.TransactionRowItem.OfferExpired", "fromProfile": "Wallet.TransactionRowItem.MovedFromProfile",
-        "toProfile": "Wallet.TransactionRowItem.MovedToProfile"
+func transactionHero(d) {
+    let hero = d.heroCollectible
+    let operation = transactionParty(d.details).peerKind == "ownTelegramGift" ? ["kind": displayedDirection(d) == "incoming" ? "fromProfile" : "toProfile"] : d.details.gift
+    let collectionUrl = usesGiftReceipt(d) ? "" : (hero.collectionUrl ?? "")
+    return [
+        ...hero,
+        "scale": d.scale,
+        "operation": operation,
+        "subtitle": operation == nil ? (hero.other ? hero.collectionName ?? "" : "") : giftOperationTitle(operation, true, locale.decimalSeparator, locale.groupingSeparator),
+        "pill": usesGiftReceipt(d),
+        "close": usesCollectibleModalHeader(d),
+        "subtitleTap": collectionUrl != "",
+        "collectionUrl": collectionUrl
     ]
-    return operation.kind != "price" ? l10n(labels[operation.kind])
-        : compact ? (operation.old == nil ? l10n("Wallet.TransactionRowItem.PutOnSale") : "Repriced")
-        : operation.old == nil ? l10n("Wallet.TransactionRowItem.PutOnSaleFor", operation.new)
-        : l10n("Wallet.TransactionRowItem.Repriced", operation.old, operation.new)
 }
 
-func transactionHero(hero) = [...hero, "subtitle": hero.operation == nil ? hero.collectionName : giftOperationTitle(hero.operation, true)]
-
-func collectibleHeroTitle(parts, gift, serialSize) {
-    let prefix = ["text": parts.prefix, "color": gift ? "white" : "text"]
-    let suffix = ["text": parts.suffix, "color": gift ? "white@0.6" : "secondary"]
-    return [prefix] + (parts.suffix == "" ? [] : [serialSize == nil ? suffix : [...suffix, "size": serialSize]])
+func collectibleHeroTitle(name, serial, gift) {
+    let prefix = serial == nil ? name : serial.prefix
+    let main = ["text": prefix, "size": 20, "weight": "medium", "color": gift ? "white" : "text"]
+    return (prefix == "" ? [] : [main])
+        + (serial == nil ? [] : [["text": serial.suffix, "size": gift && serial.number >= 1000 ? 15 : 20, "weight": "medium", "color": gift ? "white@0.6" : "secondary"]])
 }
 
 func collectibleHeroLayout(hero, width) {
@@ -102,86 +243,103 @@ func collectibleHeroLayout(hero, width) {
     let name = str(hero.name)
     let subtitle = trim(hero.subtitle)
     let description = gift ? "" : trim(hero.description)
-    let parts = walletHero.titleParts(name) ?? ["prefix": name, "suffix": ""]
-    let serialSize = gift && (parts.number ?? 0) >= 1000 ? 15 : nil
-    let title = collectibleHeroTitle(parts, gift, serialSize)
+    let title = collectibleHeroTitle(name, collectibleSerial(name), gift)
     let subtitleSize = pill ? 12 : 13
     let subtitleWeight = pill && !glass ? "medium" : "regular"
     let subtitleColor = pill ? "white" : gift ? "white@0.6" : "secondary"
     let blockWidth = width - 40
     let textWidth = max(0, blockWidth - 48)
-    let text = walletHero.textMetrics([
-        "name": name, "serialSize": serialSize, "title": title, "description": description,
-        "subtitle": subtitle, "subtitleSize": subtitleSize, "subtitleWeight": subtitleWeight,
-        "subtitleColor": subtitleColor, "subtitleLines": multiline ? nil : 1
-    ], textWidth, hero.appearanceRevision)
+    let subtitleShape = subtitle == "" ? [0, 0] : collectibleMeasure(subtitle, appearance.fontFamily, subtitleSize, subtitleWeight, textWidth, multiline ? 0 : 1)
     let side = min(gift ? (pill ? 122 : 136) : 164, max(0, blockWidth - 64))
     let centerY = pill ? 83 : 88
     let mediaY = gift ? centerY - side / 2 : hero.close ? 56 : 0
-    let scale = max(1, text.scale ?? 1)
-    let titleHeight = text.titleHeight ?? 0
+    let scale = max(1, hero.scale ?? 1)
+    let titleHeight = collectibleMeasureRuns(title, appearance.fontFamily, textWidth, 2)
     let titleY = gift ? floor(((pill ? 164 : 190) - titleHeight / 2) * scale) / scale : mediaY + side + 18
-    let subtitleTextHeight = text.subtitleTextHeight ?? 0
+    let subtitleTextHeight = subtitleShape[1]
     let subtitleY = subtitle == "" ? 0 : titleY + titleHeight + 6
     let subtitleHeight = subtitle == "" ? 0 : !pill ? subtitleTextHeight
         : glass ? max(20, subtitleTextHeight + 4) : subtitleTextHeight + 6
     let descriptionY = (subtitle == "" ? titleY + titleHeight : subtitleY + subtitleHeight) + 12
     let plainHeight = side + 18 + titleHeight + (subtitle == "" ? 0 : 6 + subtitleTextHeight)
-        + (description == "" ? 0 : 12 + (text.descriptionHeight ?? 0)) + (hero.close ? 56 : 0)
+        + (description == "" ? 0 : 12 + collectibleMeasure(description, appearance.fontFamily, 13, "regular", textWidth, 0)[1]) + (hero.close ? 56 : 0)
     let giftHeight = pill ? max(222, 199 + subtitleTextHeight) : subtitle == "" ? 220 : 248
     return [
         "gift": gift, "pill": pill, "glass": glass, "multiline": multiline,
         "side": side, "mediaY": mediaY, "centerY": centerY, "textWidth": textWidth, "height": gift ? giftHeight : plainHeight,
-        "title": text.title ?? title, "titleSpoken": trim(parts.prefix + parts.suffix), "titleY": titleY,
-        "subtitle": subtitle, "subtitleSpans": text.subtitleSpans ?? [["text": subtitle]], "subtitleSpoken": subtitle,
-        "subtitleY": subtitleY, "subtitleHeight": subtitleHeight, "subtitleWidth": text.subtitleWidth,
+        "title": title, "titleSpoken": trim(name), "titleY": titleY,
+        "subtitle": subtitle, "smooth": scale == 1, "subtitleSpoken": subtitle,
+        "subtitleY": subtitleY, "subtitleHeight": subtitleHeight, "subtitleWidth": subtitle == "" ? nil : subtitleShape[0],
         "subtitleSize": subtitleSize, "subtitleWeight": subtitleWeight, "subtitleColor": subtitleColor, "subtitleTap": subtitleTap,
-        "chevronWidth": subtitleTap ? text.chevronWidth : 0, "chevronHeight": subtitleTap ? text.chevronHeight : 0,
-        "description": description, "descriptionSpans": text.descriptionSpans ?? [["text": description]],
-        "descriptionSpoken": description, "descriptionY": descriptionY
+        "description": description, "descriptionSpoken": description, "descriptionY": descriptionY
     ]
 }
 
-func collectibleHeroArtwork(art) = art == nil ? nil : [...art,
-    "art": art.gift && art.hasArt ? "walletHero:art:\(art.rev)" : "",
+func collectibleHeroTints(art) {
+    let tints = collectibleTints(art.style, art.contentFilter ?? appearance.filter, art.accent)
+    return ["tint": tints.headerTint, "actionTint": tints.actionTint, "pill": tints.pill]
+}
+
+func collectibleHeroArtwork(art) = art == nil ? nil : [...art, ...collectibleHeroTints(art),
+    "styled": art.style != nil,
+    "art": art.gift && art.hasArt ? "walletHero:art:\(art.rev):\(stickerArtInset())" : "",
     "model": art.gift && art.hasModel,
     "photo": !art.gift && art.hasPhoto ? "walletHero:photo:\(art.rev)" : "",
     "lottie": !art.gift && art.hasLottie,
     "lottieId": "walletHero.lottie:\(art.rev)"
 ]
 
-on willAppear() {
-    if !data.isPreview { walletIntro.begin() }
-}
-
+on amountDiamond() { walletAmount.replayDiamond() }
+on transferLeaves() { walletAmount.spinDiamond(-10, 0.9) }
+on transferReturns() { app.returnTransfer(!reducedMotion) }
 on change(name) {
-    if name == "data" && data.ready {
-        headerTitle = data.usesCollectibleModalHeader ? "" : data.headerOperation != nil ? giftOperationTitle(data.headerOperation, false)
+    if (name == "data" || name == "locale") && data.ready {
+        sheetWidth = contentWidth(data)
+        sheetFill = modalBackground(data)
+        headed = !usesCollectibleModalHeader(data)
+        elasticity = usesCollectibleModalHeader(data) ? "none" : ""
+        amountStatusOrigin = amountHero(data, contentWidth(data)).statusPlace ?? amountStatusOrigin
+        headerTitle = usesCollectibleModalHeader(data) ? "" : usesGiftReceipt(data) ? giftOperationTitle(data.details.gift, false, locale.decimalSeparator, locale.groupingSeparator)
             : l10n(data.isPreview ? "Wallet.TransactionController.Confirmation" : "Wallet.TransactionController.Transaction")
         moreButton = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": data.isPreview]
-        primaryButton = ["title": transactionButtonTitle(data), "enabled": data.primaryButtonEnabled]
+        primaryButton = ["title": transactionButtonTitle(data), "enabled": primaryButtonEnabled(data)]
         if !commentInitialized {
             commentInitialized = true
             commentInput = data.comment
+        }
+        if showsCommentInput(data) && !data.hasCollectible {
+            if lockFrames != nil && lockFrames.encrypted != data.encryptComment {
+                ui.toast(l10n(data.encryptComment ? "Wallet.TransactionController.CommentEncryptedPrivacy" : "Wallet.TransactionController.CommentPublicPrivacy"))
+            }
+            if lockFrames == nil || lockFrames.encrypted != data.encryptComment {
+                lockFrames = commentLockFrames(data.encryptComment, lockFrames != nil && lockPresented && !reducedMotion)
+            }
+        } else {
+            lockFrames = nil
         }
     }
 }
 
 on appear() {
-    if data.isPreview && !data.isTerminal {
+    lockPresented = true
+    if showsCommentInput(data) {
         ui.focus("comment_input")
     } else {
-        walletTransaction.onAppear()
+        if opensComment(data) {
+            payments.decryptComment()
+        } else if maybeFirstTransfer(data) {
+            payments.checkFirstTransfer()
+        }
     }
 }
 
 on input(id, text) {
     if id == "comment_input" {
-        let filtered = walletTransaction.filterComment(text)
+        let filtered = transferComment(text)
         if filtered != text {
             commentInput = filtered
         }
-        walletTransaction.updateComment(filtered)
+        payments.setTransferComment(filtered)
     }
 }
 
@@ -193,10 +351,10 @@ on submit(id) {
 
 on rightButton() {
     var items = []
-    if data.explorerUrl != "" {
+    if transactionExplorer(data) != "" {
         items = items + [["id": "explorer", "title": l10n("Wallet.TransactionController.ViewInExplorer"), "icon": "menu_open_with"]]
     }
-    if data.showsWhatIsGramMenu {
+    if showsWhatIsGramMenu(data) {
         items = items + [["id": "whats_gram", "title": l10n("Wallet.TransactionController.WhatIsGram"), "icon": "menu_show_info"]]
     }
     if count(items) > 0 {
@@ -205,116 +363,104 @@ on rightButton() {
 }
 
 on replay() {
-    walletHero.replay()
+    app.replayMedia("collectible")
 }
 
 on collection() {
-    if data.heroCollectible.collectionUrl != "" {
-        wallet.openUrl(data.heroCollectible.collectionUrl)
+    let url = usesGiftReceipt(data) ? "" : (data.heroCollectible.collectionUrl ?? "")
+    if url != "" {
+        navigate.external(url)
     }
 }
 
 on headerMenu(id) {
-    if id == "explorer" && data.explorerUrl != "" {
-        wallet.openUrl(data.explorerUrl)
+    if id == "explorer" && transactionExplorer(data) != "" {
+        navigate.external(transactionExplorer(data))
     } else if id == "whats_gram" {
-        walletTransaction.showWhatsGram(false)
+        navigate.gramInfo(false)
     }
 }
 
 on primary() {
-    if data.isPreview && !data.isTerminal {
-        walletTransaction.send()
+    if showsCommentInput(data) {
+        payments.confirmTransfer()
     } else {
         ui.done(true)
         if data.openWalletOnFinish {
-            walletTransaction.openWallet()
+            app.openWallet()
         }
     }
 }
 
 component KeyUpdateHeader() {
-    VStack(spacing: 15, alignment: .center) {
-        Image("icon.walletKeyUpdate").frame(width: 90, height: 90)
-        Text(l10n("Wallet.TransactionKeyUpdateRowItem.Title")).font(size: 22, weight: "medium").color(.text).lineLimit(1).textAlign(.center).padding(h: 50)
-    }.padding(top: 31).frame(height: 168).fillWidth().id("key_update_header").accessibility(l10n("Wallet.TransactionKeyUpdateRowItem.Title"), role: "staticText")
+    WalletKeyUpdateHeader()
 }
+
+on transactionCollectibleHeaderTap() { ui.done() }
 
 component TransactionCollectibleHeader() {
     let gift = data.heroCollectible.gift
-    let tint = gift ? artwork.tint : nil
-    let appearance = gift ? "light" : nil
-    HStack(spacing: 0) {
-        ImageButton(image: gift ? "icon.walletCollectible.close.white" : "icon.walletCollectible.close", width: 36, height: 36, scale: 1.03, hardImage: true)
-            .glass(radius: 999, tint: tint, appearance: appearance)
-            .id("transaction_collectible_close").accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-            .onTap { ui.done() }
-        Spacer()
-        ImageButton(image: gift ? "icon.walletCollectible.more.white" : "icon.walletCollectible.more", width: 36, height: 36, scale: 1.03, hardImage: true)
-            .glass(radius: 999, tint: tint, appearance: appearance)
-            .id("transaction_collectible_menu").accessibility(l10n("VoiceOver.Common.More"), role: "button")
-            .tapOnPress(true).onTap { emit("rightButton") }
-    }.padding(leading: 16, top: 16, trailing: 16).fillWidth()
+    let tint = gift && artwork != nil ? collectibleTints(artwork.style, artwork.contentFilter ?? appearance.filter, collectibleRGBNumber(accentInk)).headerTint : nil
+    WalletTxCollectibleHeader(gift: gift, tint: tint)
 }
 
-component LongCommentText(spans, x, y, w, h, smooth) {
-    Text(spans: spans).smoothFonts(smooth).frame(width: w, height: h).offset(x: x, y: y).accessibility(role: "none")
+component CommentPlate(look, w, h, incoming) {
+    Plate(look: look, path: plateBubble(w, h, incoming), x: 0, w: w, h: h, inset: 0.5, scale: max(1, data.scale ?? 1)).frame(width: w, height: h)
 }
 
-component LongCommentArtwork(c, expanded) {
+func wholePixels(x, scale) = floor(x * scale) / scale
+
+component LongCommentArtwork(c, expanded, incoming) {
     let layout = expanded ? c.longLayout.expanded : c.longLayout.collapsed
+    let look = plateLook(plateInk[0], plateInk[1], plateInk[2][0] > 0.5)
     ZStack(alignment: .topLeading) {
-        Image(c.longLayout.bubble).frame(width: c.longLayout.collapsed.width, height: c.longLayout.collapsed.height).opacity(expanded ? 0 : 1).accessibility(role: "none")
-        Image(c.longLayout.bubble).frame(width: c.longLayout.expanded.width, height: c.longLayout.expanded.height).opacity(expanded ? 1 : 0).accessibility(role: "none")
-        LongCommentText(spans: layout.bodySpans, x: layout.bodyX, y: layout.bodyY, w: layout.bodyWidth, h: layout.bodyHeight, smooth: c.longLayout.smooth)
-        if layout.toggleSpans != nil {
-            LongCommentText(spans: layout.toggleSpans, x: layout.toggleX, y: layout.toggleY, w: layout.toggleWidth, h: layout.toggleHeight, smooth: c.longLayout.smooth)
+        CommentPlate(look: look, w: c.longLayout.collapsed.width, h: c.longLayout.collapsed.height, incoming: incoming).opacity(expanded ? 0 : 1).accessibility(role: "none").id("comment_plate_collapsed")
+        CommentPlate(look: look, w: c.longLayout.expanded.width, h: c.longLayout.expanded.height, incoming: incoming).opacity(expanded ? 1 : 0).accessibility(role: "none").id("comment_plate_expanded")
+        if layout.rows != nil {
+            for row in slice(layout.rows, 0, 500) key row.y {
+                let edge = wholePixels(row.x, max(1, data.scale ?? 1))
+                WalletTxCommentLine(text: row.text, lines: 1, smooth: c.longLayout.smooth).pixelSnap(false)
+                    .padding(leading: row.x - edge).frame(width: row.width + 1).offset(x: layout.bodyX + edge, y: layout.bodyY + row.y).accessibility(role: "none")
+            }
+        } else {
+            WalletTxCommentLine(text: layout.text, lines: expanded ? 0 : commentLines - 1, smooth: c.longLayout.smooth)
+                .frame(width: layout.bodyWidth).offset(x: layout.bodyX, y: layout.bodyY).accessibility(role: "none")
+        }
+        if !expanded && layout.rows == nil {
+            WalletTxCommentLine(text: layout.tail, lines: 1, smooth: c.longLayout.smooth)
+                .frame(width: layout.tailWidth).offset(x: layout.tailX, y: layout.tailY).accessibility(role: "none")
+        }
+        if !expanded {
+            WalletTxCommentLine(text: l10n("Wallet.TransactionController.ShowMore"), lines: 1, smooth: c.longLayout.smooth, toggle: true)
+                .frame(width: layout.toggleWidth, height: layout.toggleHeight).offset(x: layout.toggleX, y: layout.toggleY).accessibility(role: "none")
         }
     }.frame(width: layout.width, height: layout.height)
-     .offset(x: c.incoming ? -3 : 3)
+     .offset(x: incoming ? -3 : 3)
      .id("comment_bubble")
 }
 
-component LongCommentBubble(c, expanded) {
+component LongCommentBubble(c, expanded, incoming) {
     HStack(spacing: 0) {
         if expanded {
-            LongCommentArtwork(c: c, expanded: true).accessibility(c.text, role: "staticText")
+            LongCommentArtwork(c: c, expanded: true, incoming: incoming).accessibility(c.text, role: "staticText")
         } else {
-            LongCommentArtwork(c: c, expanded: false).accessibility(c.text, role: "button").onTap { commentExpanded = true }
+            LongCommentArtwork(c: c, expanded: false, incoming: incoming).accessibility(c.text, role: "button").onTap { commentExpanded = true }
         }
     }.justify(.center).pixelCenter().fillWidth()
 }
 
-component CommentBubble(c) {
-    HStack(spacing: 0) {
-        Spacer()
-        VStack(spacing: 4, alignment: .leading) {
-            if c.isSpoiler {
-                Text {
-                    Span(l10n("Wallet.TransactionController.EncryptedComment")).spoiler()
-                }.font(size: 13).color(.text).opacity(c.isDecrypting ? 0.25 : 1)
-            } else {
-                Text(c.text).font(size: 13).color(.text)
-            }
-        }
-        .padding(h: 17, v: 7)
-        .frame(minHeight: 34, maxWidth: 274)
-        .background("surface")
-        .border("walletDetailsLine", 1)
-        .cornerRadius(17.5, curve: "continuous")
-        .offset(x: c.incoming ? -3 : 3)
-        .id("comment_bubble")
-        .accessibility(c.isSpoiler ? l10n("Wallet.TransactionController.EncryptedComment") : c.text, role: c.isSpoiler ? "button" : "staticText", value: c.isDecrypting ? l10n("VoiceOver.Common.Loading") : "")
-        .onTap { if c.isSpoiler { walletTransaction.decryptComment() } }
-        Spacer()
-    }.fillWidth()
+on commentBubbleTap(c) { if c.isSpoiler { payments.decryptComment() } }
+
+component CommentBubble(c, incoming) {
+    WalletTxCommentBubble(c: c, incoming: incoming)
 }
 
 component PreviewCommentInput() {
-    ZStack(alignment: .topTrailing) {
+    let lock = lockEnabled(data)
+    WalletCommentBox {
         HStack(spacing: 0) {
             Spacer().frame(width: 14)
-            TextField(l10n("Wallet.TransactionController.CommentPlaceholder"), text: $commentInput)
+            PlainTextInput(text: $commentInput, placeholder: l10n("Wallet.TransactionController.CommentPlaceholder"))
                 .rich(["transforms": false])
                 .id("comment_input")
                 .fillWidth()
@@ -324,18 +470,107 @@ component PreviewCommentInput() {
         }.padding(v: 12).fillWidth()
         if !data.hasCollectible {
             ZStack(alignment: .center) {
-                Media(data.encryptComment ? "walletCommentLock.closed" : "walletCommentLock.open")
-                    .frame(width: 24, height: 24)
-                    .disabled(!data.lockEnabled)
-                    .accessibility(role: "none")
+                WalletCommentLockIcon(frames: lockFrames ?? commentLockFrames(data.encryptComment, false), encrypted: data.encryptComment, enabled: lock)
             }.frame(width: 32, height: 32)
              .id("encrypt_comment")
-             .disabled(!data.lockEnabled)
+             .disabled(!lock)
              .accessibility(l10n(data.encryptComment ? "Wallet.TransactionController.CommentEncryptedPrivacy" : "Wallet.TransactionController.CommentPublicPrivacy"), role: "button", value: data.encryptComment ? "1" : "0")
-             .onTap { if data.lockEnabled { walletTransaction.toggleEncryptComment() } }
+             .onTap { if lock { payments.toggleEncryption() } }
              .margin(top: 4, trailing: 10)
         }
-    }.frame(minHeight: 40).fillWidth().background(.surface).cornerRadius(20, curve: "path").clip()
+    }
+}
+
+func detailValue(id, value, fields) = [
+    "id": id, "role": "", "valueKind": "", "value": value, "address": false, "tap": false,
+    "icon": "", "secondary": "", "valueColor": "text", "clickKind": "", "clickArg": "",
+    "action": "", "actionKind": "", "actionPeerId": "", "actionAddress": "", "loading": false,
+    ...fields
+]
+
+func detailAddress(id, role, address, fields) = detailValue(id, address, [
+    "role": role, "address": true, "tap": true, "clickKind": "copy", "clickArg": address, ...fields
+])
+
+func counterpartyRows(d) {
+    let inputs = transactionParty(d.details)
+    let dir = displayedDirection(d)
+    let isAddress = inputs.peerKind == "address"
+    let canSendToPeer = inputs.peerKind == "user" || (isAddress && (inputs.address ?? "") != "")
+    let usesTelegramName = (inputs.peerKind == "telegramGift" || inputs.peerKind == "ownTelegramGift") && inputs.name == nil
+    let avatar = inputs.peerKind == "ownTelegramGift" && inputs.name != nil && inputs.peerId != nil ? "peer:" + inputs.peerId + ":letters:8" : ""
+    let role = showsCommentInput(d) && isAddress ? "address" :
+        dir == "incoming" ? "sender" : dir == "outgoing" ? "recipient" : "address"
+    let canSend = !d.isPreview && !d.isKeyChange && canSendToPeer && dir != "unknown" && (inputs.peerId != nil || inputs.address != nil)
+    let send = canSend ? ["actionKind": "send", "actionPeerId": inputs.peerId ?? "", "actionAddress": inputs.address ?? ""] : [:]
+    let chat = inputs.peerId == nil ? [:] : ["icon": avatar, "valueColor": "accent", "tap": true, "clickKind": "chat", "clickArg": inputs.peerId]
+    return inputs.name != nil || usesTelegramName
+        ? [detailValue("counterparty", inputs.name ?? "", ["role": role, "valueKind": usesTelegramName ? "telegram" : "", ...chat, ...send])]
+            + (inputs.address == nil ? [] : [detailAddress("address", "address", inputs.address, [:])])
+        : inputs.address == nil ? [detailValue("counterparty", "", ["role": role, "valueKind": "unknown"])]
+        : [detailAddress("counterparty", role, inputs.address, send)]
+}
+
+func offerRole(gift, offer) {
+    let roles = ["offerSent": "recipient", "offerCancelled": "recipient", "offerDeclined": "seller", "offerExpired": "seller", "offerAccepted": offer.isBuyer ? "seller" : "buyer"]
+    return roles[gift.kind]
+}
+
+func offerCounterparty(gift, offer, owner) = (offer.counterparty ?? "") != "" ? offer.counterparty : gift.kind == "offerAccepted" ? nil : owner
+
+func offerRows(d, offer) {
+    let counterparty = offerCounterparty(d.details.gift, offer, d.details.giftOwner)
+    let amounts = [
+        ["id": "offer_price", "value": offer.price], ["id": "offer_funded", "value": offer.funded],
+        ["id": "offer_service_fee", "value": offer.serviceFee], ["id": "offer_refund", "value": offer.refund],
+        ["id": "offer_fine", "value": offer.fine]
+    ]
+    return map(filter(amounts, amount => amount.value != nil), amount => detailValue(amount.id, transactionGrams(amount.value, 9), ["icon": "theme:Wallet_TransactionGram"]))
+        + (offer.expiresAt == nil ? [] : [detailValue("offer_expires", transactionDate(offer.expiresAt), [:])])
+        + (counterparty == nil ? [] : [detailAddress("offer_counterparty", offerRole(d.details.gift, offer), counterparty, [:])])
+        + [detailAddress("offer_address", "", offer.address, [:])]
+}
+
+func giftRows(d, gift, offer) = gift.kind == "price"
+    ? (gift.old == nil ? [] : [detailValue("old_price", transactionGrams(gift.old, 9), ["icon": "theme:Wallet_TransactionGram"])])
+        + [detailValue("new_price", transactionGrams(gift.new, 9), ["role": gift.old == nil ? "price" : "newPrice", "icon": "theme:Wallet_TransactionGram"])]
+    : offer == nil ? [] : offerRows(d, offer)
+
+func feeDisplay(d) {
+    let fee = d.isPreview ? d.displayedFee : d.fee
+    let gasless = transactionGasless(d)
+    let payer = d.isSelfTransfer || (d.direction == "outgoing" && !gasless)
+    return d.details.gift != nil ? (d.fee > 0 ? ["kind": "fee", "amount": d.fee] : ["kind": "none"])
+        : payer ? (fee == nil ? ["kind": "loading"] : fee > 0 ? ["kind": "fee", "amount": fee] : ["kind": "none"])
+        : !d.isPreview && gasless && d.direction == "outgoing" ? ["kind": "free"]
+        : ["kind": "none"]
+}
+
+func transactionFeeRows(d) {
+    let role = d.details.gift == nil ? "fee" : "networkFee"
+    let display = feeDisplay(d)
+    let free = display.kind == "free"
+    return display.kind == "loading" ? [detailValue("fee", "", ["role": role, "loading": true])]
+        : !free && display.kind != "fee" ? []
+        : [detailValue("fee", free ? "" : transactionGrams(display.amount, d.details.gift == nil ? 5 : 9), [
+            "role": role, "valueKind": free ? "free" : "", "icon": "theme:Wallet_TransactionGram",
+            "secondary": free ? "" : transactionFeeFiat(d, display.amount) ?? "", "action": free ? "?" : "", "actionKind": free ? "feeInfo" : ""
+        ])]
+}
+
+func receiptCounterparty(d) {
+    let role = d.gift.kind == "sold" ? "buyer" : "seller"
+    let address = d.address ?? (d.gift.kind == "sold" ? d.giftOwner : nil)
+    return d.gift == nil || d.offer != nil ? [] :
+        address == nil ? [detailValue("gift_counterparty", "—", ["role": role])]
+        : [detailAddress("gift_counterparty", role, address, [:])]
+}
+
+func transactionRows(d) {
+    let inputs = transactionParty(d.details)
+    let firstRows = inputs.gift == nil ? counterpartyRows(d)
+        : giftRows(d, inputs.gift, inputs.offer)
+    return inputs == nil ? [] : firstRows + transactionFeeRows(d) + receiptCounterparty(inputs) + [detailValue("date", transactionDate(inputs.timestamp), [:])]
 }
 
 func localizedDetail(row) {
@@ -377,101 +612,119 @@ func spokenDetail(row) {
 
 func stakingDetailRows() {
     let reason = l10n(data.stakingAction == 0 ? "Wallet.Staking.DepositReason" : "Wallet.Staking.WithdrawalReason")
-    let fee = data.stakingFee > 0 ? walletStaking.formatAmount(data.stakingFee, 5) : nil
-    let fiat = fee == nil ? nil : walletStaking.formatFeeFiat(data.stakingFee, data.stakingFiatRate, data.stakingFiatCurrency)
+    let fee = data.fee > 0 ? transactionGrams(data.fee, 5) : nil
+    let fiat = fee == nil || !((data.fiatRate ?? 0) > 0 && data.fiatRate * 0 == 0) ? nil
+        : walletTonFiatPrecise(data.fee, data.fiatRate, data.fiatSymbol ?? "$", locale.decimalSeparator, locale.groupingSeparator)
     return [["id": "stakingReason", "label": l10n("Wallet.Staking.Reason"), "value": reason]]
         + (fee == nil ? [] : [["id": "fee", "label": l10n("Wallet.TransactionController.NetworkFee"),
-            "value": fee, "icon": "icon.walletTransactionGram", "secondary": fiat == nil ? "" : "~ " + fiat]])
-        + map(filter(data.detailsRows, row => row.id != "fee" && row.id != "counterparty"), row => localizedDetail(row))
+            "value": fee, "icon": "theme:Wallet_TransactionGram", "secondary": fiat == nil ? "" : "~ " + fiat]])
+        + map(filter(transactionRows(data), row => row.id != "fee" && row.id != "counterparty"), row => localizedDetail(row))
 }
 
-func transactionDetailRows() = data.stakingAction == nil ? map(data.detailsRows, row => localizedDetail(row)) : stakingDetailRows()
+func transactionDetailRows() = data.stakingAction == nil ? map(transactionRows(data), row => localizedDetail(row)) : stakingDetailRows()
 
-func transactionAmountFields() = data.stakingAction == nil ? data.amount.fields :
-    [...data.amount.fields, "direction": data.stakingAction == 0 ? "outgoing" : "incoming", "amount": data.stakingAmount]
-func detailRow(id) = first(filter(data.stakingAction == nil ? data.detailsRows : stakingDetailRows(), row => row.id == id))
+func transactionAmountFields(d) = [
+    "amount": transactionMagnitude(d),
+    "direction": d.stakingAction == nil ? displayedDirection(d) : (d.stakingAction == 0 ? "outgoing" : "incoming"),
+    "currency": d.currency ?? "ton",
+    "fiat": transactionAmountFiat(d),
+    "pending": !d.isPreview && d.status == "pending" && !d.hasCollectible,
+    "failed": !d.isPreview && d.status == "failed",
+    "showsHero": !usesGiftReceipt(d),
+    "decimalSeparator": locale.decimalSeparator,
+    "groupingSeparator": locale.groupingSeparator,
+    "scale": d.scale
+]
+func amountHero(d, width) = walletAmountHero(transactionAmountFields(d), width, [l10n("Wallet.TransactionAmountRowItem.Gram"), l10n("Wallet.TransactionAmountRowItem.Usdt"), l10n("Wallet.TransactionAmountRowItem.Processing"), l10n("Wallet.TransactionAmountRowItem.Failed")], amountStatusOrigin)
+func detailRow(id) = first(filter(data.stakingAction == nil ? transactionRows(data) : stakingDetailRows(), row => row.id == id))
 
 on detail(id) {
     let row = detailRow(id)
     if row.clickKind == "copy" {
-        walletTransaction.copyAddress(row.clickArg)
+        if row.clickArg == "" { ui.toast(l10n("Wallet.Format.AddressCopied")) } else { ui.copy(row.clickArg, l10n("Wallet.Format.AddressCopied")) }
     } else if row.clickKind == "chat" {
         ui.closeModals(true)
-        walletTransaction.openChat(row.clickArg)
+        navigate.chat(row.clickArg)
     }
 }
 
 on detailAction(id) {
     let row = detailRow(id)
     if row.actionKind == "send" {
-        walletTransaction.sendToCounterparty(row.actionPeerId, row.actionAddress)
+        navigate.sendToCounterparty(row.actionPeerId, row.actionAddress)
     } else if row.actionKind == "feeInfo" {
-        walletTransaction.showFeeInfo()
+        let answer = await ui.ask(["title": l10n("Wallet.TransactionController.NetworkFeesTitle"), "text": feeInfoText(data), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
     }
 }
 
 component TransactionBody() {
-    ScrollView {
+    let width = contentWidth(data)
+    let hasAmount = showsAmount(data)
+    let incoming = displayedDirection(data) == "incoming"
+    ScrollPage(role: wideCollectible(data) ? "page" : "card") {
         VStack(spacing: 0, alignment: .leading) {
             if data.ready {
-                if data.showsTopGap {
-                    SectionGap().frame(height: data.topGapHeight)
+                if !usesCollectibleModalHeader(data) {
+                    SectionGap().frame(height: hasAmount ? 8 : 20)
                 }
                 if data.isKeyChange {
                     KeyUpdateHeader()
                 } else if data.heroCollectible != nil {
-                    WalletCollectibleHero(hero: collectibleHeroLayout(transactionHero(data.heroCollectible), data.contentWidth), art: collectibleHeroArtwork(artwork), width: data.contentWidth).id("collectible_hero")
+                    WalletCollectibleHero(hero: collectibleHeroLayout(transactionHero(data), width), art: collectibleHeroArtwork(artwork == nil ? nil : [...artwork, "accent": collectibleRGBNumber(accentInk)]), width: width).id("collectible_hero")
                 }
-                if data.showsAmount && data.amount != nil {
-                    WalletAmountHero(hero: walletAmount.hero(transactionAmountFields(), data.contentWidth, [l10n("Wallet.TransactionAmountRowItem.Gram"), l10n("Wallet.TransactionAmountRowItem.Usdt"), l10n("Wallet.TransactionAmountRowItem.Processing"), l10n("Wallet.TransactionAmountRowItem.Failed")]), width: data.contentWidth, intro: intro).id("amount")
+                if hasAmount {
+                    WalletAmountHero(hero: amountHero(data, width), width: width, intro: introRecord(opening(), revealing())).id("amount")
                 }
-                if data.commentBubble != nil {
+                let bubble = commentBubble(data)
+                if bubble != nil {
                     SectionGap().frame(height: 16)
-                    if data.commentBubble.longLayout != nil {
-                        LongCommentBubble(c: data.commentBubble, expanded: commentExpanded)
+                    if bubble.longLayout != nil {
+                        LongCommentBubble(c: bubble, expanded: commentExpanded, incoming: incoming)
                     } else {
-                        CommentBubble(c: data.commentBubble)
+                        CommentBubble(c: bubble, incoming: incoming)
                     }
                 }
-                SectionGap().frame(height: data.detailsGapHeight)
-                let table = walletDetails.table(transactionDetailRows(), data.contentWidth - 40, data.usesGiftReceipt)
+                SectionGap().frame(height: isGiftBuy(data.details.gift) ? 4 : 16)
+                let table = walletDetailsTable(transactionDetailRows(), width - 40, usesGiftReceipt(data), max(1, data.scale ?? 1))
+                let intro = introRecord(opening(), revealing())
+                let clock = intro.phase == "reveal" ? scrambleClock(addressClock, opening().pace) : intro
                 WalletDetailsTable(
-                    table: table,
+                    table: [...table, "rows": scrambledRows(table.rows, clock)],
                     spoken: join(filter(map(table.rows, row => spokenDetail(row)), text => text != nil), ", "),
-                    receipt: data.usesGiftReceipt,
+                    receipt: usesGiftReceipt(data),
                     label: l10n("VoiceOver.Wallet.Details"),
-                    intro: intro.phase == "reveal" ? walletDetails.scrambleIntro(addressClock, intro.pace) : intro,
+                    intro: clock,
                     colors: [
-                        "line": "walletDetailsLine",
-                        "background": data.usesGiftReceipt ? "walletGiftReceiptBg" : "card",
-                        "label": data.usesGiftReceipt ? "walletGiftReceiptLabelBg" : "walletDetailsLabelBg"
+                        "line": "track|text@0.1",
+                        "background": usesGiftReceipt(data) ? giftReceiptTint(0.022, 0.06) : "card",
+                        "label": usesGiftReceipt(data) ? giftReceiptTint(0.055, 0.12) : "background|surface"
                     ],
                     id: "details"
                 )
-                if data.showsCommentInput {
+                if showsCommentInput(data) {
                     SectionGap().frame(height: 16)
                     VStack(spacing: 0) {
                         PreviewCommentInput()
                     }.padding(h: pageInset)
                 }
-                SectionGap().frame(height: data.footerGapHeight)
-                if data.showsWhatsGramLink {
+                SectionGap().frame(height: usesGiftReceipt(data) ? 18 : 3)
+                if !usesGiftReceipt(data) {
                     HStack(spacing: 0) {
-                        Button {
-                            Text(l10n("Wallet.TransactionController.WhatsGram")).font(size: 12).color(.accent).lineLimit(1)
+                        ButtonFrame {
+                            Label(text: l10n("Wallet.TransactionController.WhatsGram"), role: .note, tone: .accent).lineLimit(1)
                         }.padding(h: 10, v: 8).pressScale(1.03).pressOpacity(1)
-                            .id("whats_gram").onTap { walletTransaction.showWhatsGram(true) }
+                            .id("whats_gram").onTap { navigate.gramInfo(true) }
                     }.justify(.center).pixelCenter().fillWidth()
                     SectionGap().frame(height: 3)
                 }
             }
         }
-    }.background(data.modalBackground).fillHeight()
+    }
 }
 
 ZStack(alignment: .topLeading) {
     TransactionBody()
-    if data.ready && data.usesCollectibleModalHeader {
+    if data.ready && usesCollectibleModalHeader(data) {
         TransactionCollectibleHeader()
     }
 }.fillWidth().fillHeight()

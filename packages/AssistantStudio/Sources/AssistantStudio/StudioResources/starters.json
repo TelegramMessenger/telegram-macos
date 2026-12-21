@@ -1,0 +1,627 @@
+[
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "panel",
+        "point": "floatingPanel",
+        "title": "{{TITLE}}"
+      },
+      {
+        "document": "main",
+        "id": "menu",
+        "point": "chatMenu",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "panel",
+    "mock": {
+      "libraries": {
+        "telegram.chats.list": {
+          "value": {
+            "hasEarlier": false,
+            "hasLater": false,
+            "isLoading": false,
+            "items": [
+              {
+                "id": "peer:2:42",
+                "isMuted": false,
+                "isUnread": true,
+                "lastMessageTimestamp": 1795218600,
+                "peer": {
+                  "avatars": [],
+                  "id": "peer:2:42",
+                  "kind": "group",
+                  "title": "Design Team",
+                  "username": null
+                },
+                "peerId": "peer:2:42",
+                "title": "Design Team",
+                "unreadCount": 5
+              },
+              {
+                "id": "peer:0:8",
+                "isMuted": false,
+                "isUnread": false,
+                "lastMessageTimestamp": 1795218600,
+                "peer": {
+                  "avatars": [],
+                  "id": "peer:0:8",
+                  "kind": "group",
+                  "title": "Mom",
+                  "username": null
+                },
+                "peerId": "peer:0:8",
+                "title": "Mom",
+                "unreadCount": 0
+              }
+            ]
+          }
+        }
+      },
+      "scenarios": {
+        "empty": {
+          "libraries": {
+            "telegram.chats.list": {
+              "value": {
+                "hasEarlier": false,
+                "hasLater": false,
+                "isLoading": false,
+                "items": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "chats.read",
+        "reason": "Show which chats have unread messages."
+      }
+    ],
+    "summary": "A floating panel opened from the chat menu, listing Telegram data (starts with chats that have unread messages)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "side",
+        "point": "sidePanel",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "side_panel",
+    "mock": {
+      "libraries": {
+        "telegram.chats.lastMessages": {
+          "value": [
+            {
+              "author": {
+                "title": "Lena"
+              },
+              "id": "message:2:42:0:5",
+              "isIncoming": true,
+              "media": [],
+              "peerId": "peer:2:42",
+              "text": "Hello",
+              "timestamp": 1795218600
+            }
+          ]
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "messages.read",
+        "reason": "Show the latest messages of the chat you open it in."
+      }
+    ],
+    "summary": "A panel docked beside the open chat (chat menu), showing that chat's latest messages."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "action",
+        "point": "messageMenu",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "menu_action",
+    "mock": {
+      "libraries": {
+        "telegram.messages.get": {
+          "value": {
+            "author": {
+              "title": "Lena"
+            },
+            "id": "message:2:42:0:7",
+            "isIncoming": true,
+            "media": [],
+            "peerId": "peer:2:42",
+            "text": "Bonjour",
+            "timestamp": 1795218600
+          }
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "messages.read",
+        "reason": "Read the message you choose this on."
+      }
+    ],
+    "summary": "An item in a message's context menu that opens a small panel working on that message (translate, explain, save…)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "header",
+        "point": "chatHeader",
+        "title": "{{TITLE}}"
+      },
+      {
+        "document": "main",
+        "id": "panel",
+        "point": "floatingPanel",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "header_button",
+    "mock": {
+      "libraries": {
+        "telegram.chats.lastMessages": {
+          "value": [
+            {
+              "author": {
+                "title": "Lena"
+              },
+              "id": "message:2:42:0:1",
+              "isIncoming": true,
+              "media": [],
+              "peerId": "peer:2:42",
+              "text": "a",
+              "timestamp": 1795218600
+            },
+            {
+              "author": {
+                "title": "Lena"
+              },
+              "id": "message:2:42:0:2",
+              "isIncoming": true,
+              "media": [],
+              "peerId": "peer:2:42",
+              "text": "b",
+              "timestamp": 1795218600
+            },
+            {
+              "author": {
+                "title": "You"
+              },
+              "id": "message:2:42:0:3",
+              "isIncoming": false,
+              "media": [],
+              "peerId": "peer:2:42",
+              "text": "c",
+              "timestamp": 1795218600
+            }
+          ]
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "messages.read",
+        "reason": "Count the recent messages in the chat you open it from."
+      }
+    ],
+    "summary": "A button in the chat header that opens a panel about the open chat (counts its recent incoming and outgoing messages)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "badge",
+        "point": "chatListBadge",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "chat_badge",
+    "mock": {
+      "libraries": {
+        "telegram.profile.peer": {
+          "value": {
+            "avatars": [],
+            "id": "peer:2:42",
+            "kind": "group",
+            "title": "Design Team",
+            "username": null
+          }
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "chats.read",
+        "reason": "Know which chat the badge action was opened on."
+      },
+      {
+        "id": "profile.read",
+        "reason": "Show the chat's name."
+      }
+    ],
+    "summary": "A short label on chat-list rows (title up to 24 characters) with a chat-menu action that opens a panel for that chat."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "widget",
+        "point": "widget",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "widget",
+    "mock": {
+      "libraries": {
+        "telegram.chats.unreadPeerIds": {
+          "value": [
+            "peer:2:42",
+            "peer:2:43",
+            "peer:0:7"
+          ]
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "chats.read",
+        "reason": "Count chats with unread messages."
+      }
+    ],
+    "summary": "A card in the widget carousel showing one number or a short list (starts with the number of chats with unread messages)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "bubble",
+        "point": "message",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "bubble",
+    "permissions": [],
+    "summary": "A live card or game inside the assistant's chat message, sent with send_widget name assistant.<name>; split into several documents for games and complex tools (starts with a tap counter whose header lives in documents/hud.loom).",
+    "modules": [
+      "documents/hud.loom"
+    ]
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "settings",
+        "point": "settings",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "settings_page",
+    "permissions": [
+      {
+        "id": "store",
+        "reason": "Remember what you set on this page."
+      }
+    ],
+    "summary": "A page in Settings where the user sets a value that other parts of the add-on read (kept in private storage)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "page",
+        "point": "page",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "page",
+    "permissions": [
+      {
+        "id": "ui.page",
+        "reason": "Open this page in the main window when you choose it."
+      }
+    ],
+    "summary": "A full page in the main window with Back, opened from the chat menu. Telegram draws an orange Plugin badge above it."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "panel",
+        "point": "floatingPanel",
+        "title": "{{TITLE}}"
+      },
+      {
+        "document": "main",
+        "id": "window",
+        "point": "modal",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "modal_window",
+    "permissions": [
+      {
+        "id": "ui.modal",
+        "reason": "Open a window when you click the button."
+      }
+    ],
+    "summary": "A floating panel with a button that opens one plugin window over Telegram (plugin.openModal on a click)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "overlay",
+        "point": "overlay",
+        "target": "screen:audio.profileplayer",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "overlay",
+    "permissions": [
+      {
+        "id": "ui.overlay",
+        "reason": "Draw falling snow over the music player."
+      }
+    ],
+    "summary": "Effects drawn over a Telegram screen without changing it; clicks pass through (starts with snow falling over the music player, target screen:audio.profileplayer, drawn with Particles)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "timer",
+        "interval": 3600,
+        "point": "timer",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "automation",
+    "mock": {
+      "libraries": {
+        "telegram.chats.unreadPeerIds": {
+          "value": [
+            "peer:2:42",
+            "peer:2:43"
+          ]
+        }
+      },
+      "scenarios": {
+        "quiet": {
+          "libraries": {
+            "telegram.chats.unreadPeerIds": {
+              "value": []
+            }
+          }
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "chats.read",
+        "reason": "Check which chats have unread messages."
+      },
+      {
+        "id": "notifications",
+        "reason": "Tell you when something needs attention."
+      }
+    ],
+    "summary": "Runs in the background on a schedule (every 60 s to 24 h) and shows a notice when something needs attention; no view."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "watch",
+        "point": "newMessage",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "watcher",
+    "mock": {
+      "libraries": {
+        "telegram.messages.get": {
+          "value": {
+            "author": {
+              "title": "Lena"
+            },
+            "id": "message:2:42:0:7",
+            "isIncoming": true,
+            "media": [],
+            "peerId": "peer:2:42",
+            "text": "Invoice attached",
+            "timestamp": 1795218600
+          }
+        }
+      },
+      "scenarios": {
+        "other": {
+          "libraries": {
+            "telegram.messages.get": {
+              "value": {
+                "author": {
+                  "title": "Lena"
+                },
+                "id": "message:2:42:0:7",
+                "isIncoming": true,
+                "media": [],
+                "peerId": "peer:2:42",
+                "text": "Lunch?",
+                "timestamp": 1795218600
+              }
+            }
+          }
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "messages.read",
+        "reason": "Read incoming messages to look for what you asked."
+      },
+      {
+        "id": "notifications",
+        "reason": "Tell you when a message matches."
+      }
+    ],
+    "summary": "Runs in the background for each incoming message and shows a notice when it matches (a word, a person); no view."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "command",
+        "point": "command",
+        "title": "{{TITLE}}",
+        "trigger": "note"
+      }
+    ],
+    "kind": "command",
+    "mock": {
+      "state": {
+        "context": {
+          "arguments": "buy milk",
+          "name": "note",
+          "peerId": "peer:2:42",
+          "point": "command"
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "store",
+        "reason": "Remember the last thing you sent with the command."
+      }
+    ],
+    "summary": "A /command typed in a chat that opens a panel with what was typed after it (the trigger is the command name)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "chart",
+        "point": "floatingPanel",
+        "title": "{{TITLE}}"
+      },
+      {
+        "document": "main",
+        "id": "menu",
+        "point": "chatMenu",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "chart",
+    "mock": {
+      "libraries": {
+        "telegram.chats.lastMessages": {
+          "value": [
+            {
+              "author": {
+                "title": "Lena"
+              },
+              "id": "message:2:42:0:1",
+              "isIncoming": true,
+              "media": [],
+              "peerId": "peer:2:42",
+              "text": "a",
+              "timestamp": 1795218600
+            },
+            {
+              "author": {
+                "title": "Lena"
+              },
+              "id": "message:2:42:0:2",
+              "isIncoming": true,
+              "media": [],
+              "peerId": "peer:2:42",
+              "text": "b",
+              "timestamp": 1795218600
+            },
+            {
+              "author": {
+                "title": "Max"
+              },
+              "id": "message:2:42:0:3",
+              "isIncoming": true,
+              "media": [],
+              "peerId": "peer:2:42",
+              "text": "c",
+              "timestamp": 1795218600
+            }
+          ]
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "messages.read",
+        "reason": "Count who wrote the recent messages in the chat you open it from."
+      }
+    ],
+    "summary": "A floating panel with a bar chart (starts with who wrote the most among the chat's last 50 messages)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "side",
+        "point": "sidePanel",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "confirmed_action",
+    "mock": {
+      "libraries": {
+        "telegram.write.saveDraft": {
+          "value": {
+            "ok": true,
+            "status": "executed",
+            "undoToken": "undo:1"
+          }
+        }
+      }
+    },
+    "permissions": [
+      {
+        "id": "chats.read",
+        "reason": "Know which chat the action applies to."
+      },
+      {
+        "id": "drafts.write",
+        "reason": "Propose saving a draft in the chat after your confirmation."
+      }
+    ],
+    "summary": "A side panel with a foreground confirmed Telegram action (saves a reply draft and supports confirmed undo)."
+  },
+  {
+    "entries": [
+      {
+        "document": "main",
+        "id": "panel",
+        "point": "floatingPanel",
+        "title": "{{TITLE}}"
+      },
+      {
+        "document": "main",
+        "id": "menu",
+        "point": "chatMenu",
+        "title": "{{TITLE}}"
+      }
+    ],
+    "kind": "empty",
+    "permissions": [],
+    "summary": "One floating panel with a title."
+  }
+]

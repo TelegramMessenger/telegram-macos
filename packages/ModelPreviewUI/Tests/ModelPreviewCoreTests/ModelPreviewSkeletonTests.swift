@@ -198,12 +198,12 @@ final class ModelPreviewSkeletonTests: XCTestCase {
         ]
         let indices: [UInt16] = [0, 1, 2, 1, 3, 2]
 
-        let posBuf = allocator.newBuffer(with: positions.withUnsafeBufferPointer { Data(buffer: $0) }, type: .vertex)
-        let normBuf = allocator.newBuffer(with: normals.withUnsafeBufferPointer { Data(buffer: $0) }, type: .vertex)
-        let uvBuf = allocator.newBuffer(with: uvs.withUnsafeBufferPointer { Data(buffer: $0) }, type: .vertex)
-        let idxBuf = allocator.newBuffer(with: jointIdx.withUnsafeBufferPointer { Data(buffer: $0) }, type: .vertex)
-        let wtBuf = allocator.newBuffer(with: jointWt.withUnsafeBufferPointer { Data(buffer: $0) }, type: .vertex)
-        let triBuf = allocator.newBuffer(with: indices.withUnsafeBufferPointer { Data(buffer: $0) }, type: .index)
+        let posBuf = allocator.newBuffer(with: packedBytes(positions), type: .vertex)
+        let normBuf = allocator.newBuffer(with: packedBytes(normals), type: .vertex)
+        let uvBuf = allocator.newBuffer(with: packedBytes(uvs), type: .vertex)
+        let idxBuf = allocator.newBuffer(with: packedBytes(jointIdx), type: .vertex)
+        let wtBuf = allocator.newBuffer(with: packedBytes(jointWt), type: .vertex)
+        let triBuf = allocator.newBuffer(with: packedBytes(indices), type: .index)
 
         let descriptor = MDLVertexDescriptor()
         descriptor.attributes = NSMutableArray(array: [
@@ -367,13 +367,11 @@ final class ModelPreviewSkeletonTests: XCTestCase {
 
     func testV2HeaderReservedAndUnknownVersionRejected() {
         var data = sampleSkinnedPayload().encoded()
-        var version3 = UInt32(3).littleEndian
-        withUnsafeBytes(of: &version3) { data.replaceSubrange(4 ..< 8, with: $0) }
+        data.replaceSubrange(4 ..< 8, with: littleEndianBytes(3))
         XCTAssertThrowsError(try ModelPreviewPayload.decode(data, limits: .standard))
 
         var reserved = sampleSkinnedPayload().encoded()
-        var nonZero = UInt32(1).littleEndian
-        withUnsafeBytes(of: &nonZero) { reserved.replaceSubrange(28 ..< 32, with: $0) }
+        reserved.replaceSubrange(28 ..< 32, with: littleEndianBytes(1))
         XCTAssertThrowsError(try ModelPreviewPayload.decode(reserved, limits: .standard))
     }
 
@@ -403,7 +401,7 @@ final class ModelPreviewSkeletonTests: XCTestCase {
         let rawIdx: [UInt16] = [0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4]
         let rawWt: [Float] = [0.05, 0.4, 0.25, 0.2, 0.1, 0.05, 0.4, 0.25, 0.2, 0.1, 0.05, 0.4, 0.25, 0.2, 0.1]
         let idxSource = SCNGeometrySource(
-            data: rawIdx.withUnsafeBufferPointer { Data(buffer: $0) },
+            data: packedBytes(rawIdx),
             semantic: .boneIndices,
             vectorCount: 3,
             usesFloatComponents: false,
@@ -413,7 +411,7 @@ final class ModelPreviewSkeletonTests: XCTestCase {
             dataStride: 10
         )
         let wtSource = SCNGeometrySource(
-            data: rawWt.withUnsafeBufferPointer { Data(buffer: $0) },
+            data: packedBytes(rawWt),
             semantic: .boneWeights,
             vectorCount: 3,
             usesFloatComponents: true,

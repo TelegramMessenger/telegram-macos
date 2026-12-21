@@ -1,13 +1,11 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import SwiftSignalKit
-import TelegramTheme
 import LoomCore
 import LoomTelegram
 import LoomUI
 
-public protocol LoomSectionsBar: TitledBarView {
-    var select: ((Int) -> Void)? { get set }
+public protocol LoomSectionsBarContent: AnyObject {
     var titles: [String] { get }
     func set(titles: [String], selected: Int)
     func set(selected: Int, animated: Bool)
@@ -15,352 +13,363 @@ public protocol LoomSectionsBar: TitledBarView {
     func set(label: String?)
     var contentHeight: CGFloat? { get }
     var searchBandStyle: LoomSearchBandStyle? { get }
-    func attach(container: NSView)
     func contentFrame(_ frame: NSRect) -> NSRect
     func searchBandFrame(_ strip: NSRect) -> NSRect?
+    func attach(sections: LoomView?)
+    func barDidLayout(_ frame: NSRect)
+    func barScrollWheel(_ event: NSEvent) -> Bool
+    var drawsOutsideBar: Bool { get }
 }
 
-public extension LoomSectionsBar {
-    var contentHeight: CGFloat? { nil }
-    var searchBandStyle: LoomSearchBandStyle? { nil }
-    func attach(container: NSView) {}
-    func contentFrame(_ frame: NSRect) -> NSRect { frame }
-    func searchBandFrame(_ strip: NSRect) -> NSRect? { nil }
-}
-
-final class LoomSectionsBarView: TitledBarView, LoomSectionsBar {
-    var select: ((Int) -> Void)?
-    private(set) var titles: [String] = []
+public final class LoomSectionsBar {
+    public var select: ((Int) -> Void)?
+    private var ownTitles: [String] = []
+    fileprivate let content: LoomSectionsBarContent?
     private var selected = 0
     private var label: String?
     private let state = ValuePromise<Value>(ignoreRepeated: true)
-    private var screen: LoomScreenController?
+    private let position = ValuePromise<Value>(.double(0), ignoreRepeated: true)
+    private var screen: LoomEmbeddedScreen?
+    public private(set) lazy var view = screen?.view ?? LoomView(document: Document(nodes: [Node(kind: .spacer)]))
 
-    init(controller: LoomScreenController) {
-        super.init(controller: controller)
-        let libraries = LoomLibraries([LoomTelegramLibraries.sectionsBar])
-        libraries.implementSource("sectionsBar.tabs") { [state] _, _, update in
-            let disposable = (state.get() |> deliverOnMainQueue).start(next: update)
-            return { disposable.dispose() }
+    public var titles: [String] { content?.titles ?? ownTitles }
+    public var contentHeight: CGFloat? { content?.contentHeight }
+    var searchBandStyle: LoomSearchBandStyle? { content?.searchBandStyle }
+
+    init(controller: LoomScreenController, source: LoomScreenSource?, libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, content: LoomSectionsBarContent? = nil, height: CGFloat = 50) {
+        self.content = content
+        let frame = NSRect(x: 0, y: 0, width: 320, height: height)
+        if let source {
+            screen = LoomEmbeddedScreen(source, environment: controller.environment, account: controller.account, frame: frame, libraries: libraries ?? ownLibraries(), images: images)
         }
-        libraries.implementAction("sectionsBar.select") { [weak self] args, _ in
-            guard let index = args.first?.asInt else { return }
-            self?.select?(index)
+        view.frame = frame
+        view.passesThroughUnpainted = true
+        view.layer?.masksToBounds = content?.drawsOutsideBar != true
+        guard let content else { return }
+        view.horizontalScrollClaim = { [weak view] point in
+            guard let view, !view.isHidden else { return false }
+            return view.ownsHorizontalSwipe(atWindowPoint: point, edgeZone: { _ in 0 })
         }
-        guard let screen = LoomScreens.make(.bundled(id: "ui.sections", bundle: .module), environment: controller.environment, account: controller.account, libraries: libraries) as? LoomScreenController else { return }
-        screen.isEmbeddedPage = true
-        screen.loadViewIfNeeded(NSMakeRect(0, 0, 320, 50))
-        screen.loomView?.passesThroughUnpainted = true
-        self.screen = screen
-        addSubview(screen.view)
+        view.onHostLayout = { [weak content, weak view] in if let view { content?.barDidLayout(view.frame) } }
+        view.onHostScrollWheel = { [weak content] in content?.barScrollWheel($0) == true }
     }
 
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    private func ownLibraries() -> LoomLibraries {
+        func source(_ promise: ValuePromise<Value>) -> (@escaping (Value) -> Void) -> () -> Void {
+            { update in (promise.get() |> deliverOnMainQueue).start(next: update).dispose }
+        }
+        return LoomTelegramLibraries.sectionControls(tabs: source(state), position: source(position), select: { [weak self] in self?.select?($0) }, setMain: { _ in })
     }
 
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    func set(titles: [String], selected: Int) {
-        self.titles = titles
-        self.selected = selected
-        publish()
+    public func set(titles: [String], selected: Int) {
+        if let content { return content.set(titles: titles, selected: selected) }
+        ownTitles = titles
+        set(selected: selected, animated: false)
     }
 
     func set(selected: Int, animated: Bool) {
+        if let content { return content.set(selected: selected, animated: animated) }
         self.selected = selected
         publish()
+        position.set(.double(Double(selected)))
     }
 
-    func set(position: CGFloat, animated: Bool) {}
+    func set(position: CGFloat, animated: Bool) {
+        if let content { return content.set(position: position, animated: animated) }
+        self.position.set(.double(Double(position)))
+    }
 
     func set(label: String?) {
+        if let content { return content.set(label: label) }
         self.label = label
         publish()
     }
 
-    private func publish() {
-        state.set(.record(["titles": .list(titles.map { .string($0) }), "selected": .int(selected), "label": .string(label ?? "")]))
-    }
+    public func removeFromSuperview() { content?.attach(sections: nil); view.removeFromSuperview() }
 
-    override func layout() {
-        super.layout()
-        screen?.view.frame = bounds
+    private func publish() {
+        state.set(.record(["titles": .list(ownTitles.map(Value.string)), "selected": .int(selected), "label": .string(label ?? "")]))
     }
 }
 
-final class LoomSections {
-    let container: SectionViewController
+public final class ScreenSections {
+    public let pager: LoomSections
+    public private(set) var pages: [LoomScreenHost]
+    public var selected: LoomScreenHost { pages[pager.selectedIndex] }
+    public var onSelect: ((Int) -> Void)?
     var requested: Int
     var applied: LoomSectionsSpec?
     var ids: [String]?
+    private static let document: Document = {
+        guard let document = try? LoomScreenSource.bundled(id: "ui.section-lifecycle", bundle: .module).bundledDocument() else { preconditionFailure("Missing section lifecycle") }
+        return document
+    }()
+    private let plan = LoomRuntime(document: ScreenSections.document, trust: .app)
+    private let readiness = MetaDisposable()
+    private let reuse: Bool
+    private var insets = NSEdgeInsets()
+    private weak var window: Window?
+    private var pendingAttached: Value { .bool(plan.value(of: "waiting")?.asInt.map(pager.isAttached) == true) }
 
-    init(container: SectionViewController, selected: Int, ids: [String]?) {
-        self.container = container
-        self.requested = selected
-        self.ids = ids
+    public init(_ items: [LoomScreenHost], selected: Int, frame: NSRect, reuse: Bool = false, enabled: @escaping () -> Bool = { true }) {
+        precondition(!items.isEmpty)
+        (pages, self.reuse) = (items, reuse)
+        pager = LoomSections(frame: frame, count: items.count, selected: selected)
+        requested = pager.selectedIndex
+        pager.routesWheelExternally = true
+        pager.preparePage = { [weak self] in self?.send("mount", $0) }
+        pager.requestSelection = { [weak self] in self?.send("select", $0, true) }
+        pager.onPageDetach = { [weak self] in self?.send("detach", $0) }
+        pager.onSelect = { [weak self] in self?.send("commit", $0) }
+        pager.canPage = { [weak self] point in
+            guard let self, enabled(), self.selected.supportSwipes, let root = self.window?.contentView else { return false }
+            let location = self.pager.view.convert(point, to: nil)
+            guard let hit = root.hitTest(root.convert(location, from: nil)), hit.isDescendant(of: self.pager.view),
+                  !LoomSwipeTracker.isConsumed(at: location, startingAt: hit, parent: \.superview) else { return false }
+            self.send("cancel")
+            return true
+        }
+    }
+
+    deinit { readiness.dispose() }
+
+    public func updateInsets(_ value: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
+        insets = value
+        pages.forEach { $0.updateContainerContentInsets(value, transition: transition) }
+    }
+
+    public func send(_ event: String, _ index: Int? = nil, _ animated: Bool = false) {
+        let i = index ?? pager.selectedIndex
+        guard pages.indices.contains(i) else { return }
+        run("section", [.string(event), .int(i), .int(pager.selectedIndex), .int(pager.count), .bool(reuse), .bool(pager.isAttached(i)), pendingAttached, .bool(animated)])
+    }
+
+    func replace(_ items: [LoomScreenHost], target: Int) {
+        run("sectionReset", [.int(pager.selectedIndex), .int(target), .int(items.count), items.firstIndex(of: selected).map(Value.int) ?? .null, pendingAttached], items)
+    }
+
+    private func run(_ handler: String, _ args: [Value], _ items: [LoomScreenHost] = []) {
+        guard plan.handle(handler, args), case let .record(result)? = plan.value(of: "plan") else { return }
+        for case let .record(step) in result["steps"]?.asList ?? [] {
+            guard let i = step["page"]?.asInt else { continue }
+            let animated = step["animated"]?.isTruthy == true
+            switch step["action"]?.asString {
+            case "load":
+                if !NSEdgeInsetsEqual(pages[i].containerContentInsets, insets) { pages[i].updateContainerContentInsets(insets, transition: .immediate) }
+                pages[i].loadViewIfNeeded(pager.bounds)
+            case "willShow": pages[i].viewWillAppear(animated)
+            case "didShow": pages[i].viewDidAppear(animated)
+            case "willHide": pages[i].viewWillDisappear(animated)
+            case "didHide": pages[i].viewDidDisappear(animated)
+            case "mount": pager.setContent(pages[i].view, at: i)
+            case "warm":
+                pages[i].view.frame = pager.bounds
+                pages[i].view.isHidden = true
+                pager.view.addSubview(pages[i].view, positioned: .below, relativeTo: selected.view)
+            case "clear": pages[i].view.removeFromSuperview(); pages[i].view.isHidden = false
+            case "restore": pages[i].view.isHidden = false
+            case "notify": onSelect?(i)
+            case "cancel": readiness.set(nil)
+            case "wait":
+                readiness.set((pages[i].ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
+                    guard let self else { return }
+                    self.run("sectionReady", [.int(i), .bool(animated), .bool(Platform.current.accessibility.reduceMotion), .bool(self.reuse), .bool(self.pager.view.window?.occlusionState.contains(.visible) == true)])
+                }))
+            case "select": pager.select(i, animated: animated)
+            case "stop": pager.cancelPaging()
+            case "request": send("select", i)
+            case "position": pager.onPosition?(CGFloat(i), false)
+            case "reset":
+                let detach = pager.onPageDetach
+                pager.onPageDetach = nil
+                pages = items
+                pager.reset(count: items.count, selected: i)
+                pager.onPageDetach = detach
+            default: preconditionFailure()
+            }
+        }
+    }
+
+    public func appear(_ animated: Bool) {
+        send("visible", nil, animated)
+        window = pager.view.window as? Window
+        window?.set(handler: { [weak self] _ in self?.send("tab", nil, true); return self == nil ? .rejected : .invoked }, with: pager.view, for: .Tab, priority: .high)
+        window?.set(mouseHandler: { [weak pager] in pager?.handleScrollEvent($0) == true ? .invoked : .rejected }, with: pager.view, for: .scrollWheel, priority: .modal)
+    }
+
+    public func leave(_ animated: Bool) {
+        window?.removeAllHandlers(for: pager.view)
+        window = nil
+        send("leaving", nil, animated)
     }
 }
 
-enum LoomSectionsAppearance {
-    case hidden
-    case appearing(Bool)
-    case visible
-}
+enum LoomSectionsAppearance { case hidden, appearing(Bool), visible }
 
 extension LoomScreenController {
     var sectionsSlot: String? { meta["sections"]?.asString }
-
-    private var sectionsBottom: CGFloat {
-        guard let slot = meta["sectionsBottom"]?.asString, let value = loomView?.runtime.value(of: slot)?.asDouble else { return 0 }
-        return max(0, CGFloat(value))
-    }
+    private var sectionsBottom: CGFloat { max(0, meta["sectionsBottom"]?.asString.flatMap(slotValue)?.asDouble ?? 0) }
+    private var sectionsValue: Value? { sectionsSlot.flatMap(slotValue) }
+    private var sectionsSpec: LoomSectionsSpec? { LoomSectionsSpec.parse(sectionsValue) }
+    var hostsSections: Bool { sectionsSlot != nil && (!sectionControllers.isEmpty || sectionControllerProvider != nil) }
+    var contentSectionsBar: LoomSectionsBar? { sectionsBar?.contentHeight == nil ? nil : sectionsBar }
 
     private func contentBarFrame(_ size: NSSize) -> NSRect? {
-        guard let height = contentSectionsBar?.contentHeight else { return nil }
-        return NSRect(x: 0, y: containerContentInsets.top, width: size.width, height: height)
+        contentSectionsBar?.contentHeight.map { NSRect(x: 0, y: containerContentInsets.top, width: size.width, height: $0) }
     }
 
-    func sectionsSearchBandFrame(_ size: NSSize) -> NSRect? {
-        guard let strip = contentBarFrame(size) else { return nil }
-        return contentSectionsBar?.searchBandFrame(strip)
-    }
+    func sectionsSearchBandFrame(_ size: NSSize) -> NSRect? { contentBarFrame(size).flatMap { contentSectionsBar?.content?.searchBandFrame($0) } }
 
     var sectionsContainerInsets: NSEdgeInsets {
         var insets = containerContentInsets
-        if contentSectionsBar != nil {
-            insets.top = 0
-        }
+        if contentSectionsBar != nil { insets.top = 0 }
         return insets
     }
 
     func sectionsFrame(_ size: NSSize) -> NSRect {
-        guard let bar = contentSectionsBar, let barFrame = contentBarFrame(size) else {
-            return NSRect(x: 0, y: 0, width: size.width, height: max(0, size.height - sectionsBottom))
-        }
-        return bar.contentFrame(NSRect(x: 0, y: barFrame.maxY, width: size.width, height: max(0, size.height - barFrame.maxY - sectionsBottom)))
+        let top = contentBarFrame(size)?.maxY ?? 0
+        let frame = NSRect(x: 0, y: top, width: size.width, height: max(0, size.height - top - sectionsBottom))
+        return contentSectionsBar?.content?.contentFrame(frame) ?? frame
     }
 
     func layoutContentSectionsBar(_ size: NSSize) {
-        guard let bar = contentSectionsBar, let frame = contentBarFrame(size), bar.frame != frame else { return }
-        bar.frame = frame
+        if let bar = contentSectionsBar, let frame = contentBarFrame(size), bar.view.frame != frame { bar.view.frame = frame }
     }
 
     private func syncSectionsFrame() {
         guard let state = sections else { return }
         let frame = sectionsFrame(view.bounds.size)
-        guard state.container.view.frame != frame else { return }
-        ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInOut).updateFrame(view: state.container.view, frame: frame)
+        if state.pager.view.frame != frame { ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInEaseOut).updateFrame(view: state.pager.view, frame: frame) }
     }
 
-    private var sectionsValue: Value? {
-        guard let slot = sectionsSlot else { return nil }
-        return loomView?.runtime.value(of: slot) ?? pending[slot] ?? document.state.first { $0.name == slot }?.initial
-    }
-
-    private var sectionsSpec: LoomSectionsSpec? { LoomSectionsSpec.parse(sectionsValue) }
-
-    var hostsSections: Bool { sectionsSlot != nil && (!sectionControllers.isEmpty || sectionControllerProvider != nil) }
-
-    private func sectionItems(_ spec: LoomSectionsSpec) -> [SectionControllerItem]? {
-        let controllers: [ViewController]
+    private func sectionItems(_ spec: LoomSectionsSpec) -> [LoomScreenHost]? {
         if let ids = spec.ids, let provider = sectionControllerProvider {
             let resolved = ids.compactMap(provider)
-            guard resolved.count == ids.count else { return nil }
-            controllers = resolved
-        } else {
-            controllers = sectionControllers
+            return !resolved.isEmpty && resolved.count == ids.count ? resolved : nil
         }
-        guard !controllers.isEmpty else { return nil }
-        return controllers.map { controller in SectionControllerItem(title: { "" }, controller: controller) }
+        return sectionControllers.isEmpty ? nil : sectionControllers
     }
 
     func installSections() {
         guard sections == nil, hostsSections, let spec = sectionsSpec, let items = sectionItems(spec) else { return }
-        let selected = min(spec.selected, items.count - 1)
-        let container = SectionViewController(sections: items, selected: selected, hasBar: false)
-        container.pagingEnabled = { [weak self] in self?.sectionPagingEnabled?() ?? true }
-        container.reusesAdjacentPage = meta["reuseAdjacentSections"]?.isTruthy == true
-        let state = LoomSections(container: container, selected: selected, ids: spec.ids)
+        let state = ScreenSections(items, selected: min(spec.selected, items.count - 1), frame: sectionsFrame(view.bounds.size), reuse: meta["reuseAdjacentSections"]?.isTruthy == true) { [weak self] in
+            self?.sectionPagingAllowed ?? true
+        }
+        state.ids = spec.ids
         sections = state
-        container.updateContainerContentInsets(sectionsContainerInsets, transition: .immediate)
-        let frame = sectionsFrame(view.bounds.size)
-        container.loadViewIfNeeded(frame)
-        container.view.frame = frame
+        state.updateInsets(sectionsContainerInsets, transition: .immediate)
+        let container = state.pager
+        container.view.update(context: environment.context)
+        container.view.backgroundToken = "background"
+        state.send("mount")
         container.view.autoresizingMask = [.width, .height]
         view.addSubview(container.view, positioned: .above, relativeTo: loomView)
         if let bar = contentSectionsBar {
             layoutContentSectionsBar(view.bounds.size)
-            view.addSubview(bar, positioned: .above, relativeTo: container.view)
-            bar.attach(container: container.view)
+            view.addSubview(bar.view, positioned: .above, relativeTo: container.view)
+            bar.content?.attach(sections: container.view)
         }
-        container.selectionUpdateHandler = { [weak self] index in
-            self?.sectionDidChange(index)
-        }
-        container.selectorPositionHandler = { [weak self] position, animated in
-            self?.sectionsBar?.set(position: position, animated: animated)
-        }
-        ready.set(container.ready.get())
+        state.onSelect = { [weak self] in self?.writeSection($0) }
+        container.onPosition = { [weak self] in self?.sectionsBar?.set(position: $0, animated: $1) }
+        ready.set(state.selected.ready.get())
         syncSectionsBar(spec)
         switch sectionsAppearance {
-        case .hidden:
-            break
-        case let .appearing(animated):
-            container.viewWillAppear(animated)
-        case .visible:
-            container.viewWillAppear(false)
-            container.viewDidAppear(false)
+        case .hidden: break
+        case let .appearing(animated): state.send("willShow", nil, animated)
+        case .visible: state.send("willShow"); state.appear(false)
         }
     }
 
-    func makeSectionsBar() -> TitledBarView? {
+    public func makeSectionsBar(source: LoomScreenSource?, libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, content: LoomSectionsBarContent? = nil, height: CGFloat = 50) -> LoomSectionsBar {
+        LoomSectionsBar(controller: self, source: source, libraries: libraries, images: images, content: content, height: height)
+    }
+
+    func makeSectionsBar() -> LoomView? {
         guard sectionsSlot != nil else { return nil }
-        let bar = sectionsBarFactory?(self) ?? LoomSectionsBarView(controller: self)
-        bar.select = { [weak self] index in self?.userSelectedSection(index) }
+        let bar = sectionsBarFactory?(self) ?? makeSectionsBar(source: .bundled(id: "ui.sections", bundle: .module))
+        bar.select = { [weak self] in self?.userSelectedSection($0) }
         if let spec = sectionsSpec {
-            bar.set(titles: spec.titles.map { localize($0) }, selected: spec.selected)
-            bar.set(label: spec.label.map { localize($0) })
+            bar.set(titles: spec.titles.map(localize), selected: spec.selected)
+            bar.set(label: spec.label.map(localize))
         }
-        if bar.contentHeight != nil {
-            contentSectionsBar = bar
-            return nil
-        }
-        return bar
+        sectionsBar = bar
+        return bar.contentHeight == nil ? bar.view : nil
     }
-
-    private var sectionsBar: LoomSectionsBar? { centerBarView as? LoomSectionsBar ?? contentSectionsBar }
 
     func syncSections() {
-        if sections == nil, isLoaded(), loomView != nil, sectionControllerProvider != nil {
-            installSections()
-        }
+        if sections == nil, isLoaded(), loomView != nil, sectionControllerProvider != nil { installSections() }
         syncSectionsFrame()
         guard let state = sections else { return }
         guard let spec = sectionsSpec else {
             if sectionControllerProvider != nil, case let .record(record)? = sectionsValue, record["ids"]?.asList?.isEmpty == true {
                 sections = nil
-                state.container.viewWillDisappear(false)
-                state.container.viewDidDisappear(false)
-                state.container.view.removeFromSuperview()
+                state.leave(false)
+                state.send("hidden")
+                state.pager.view.removeFromSuperview()
                 contentSectionsBar?.removeFromSuperview()
                 sectionsBar?.set(titles: [], selected: 0)
             }
             return
         }
         if let ids = spec.ids, ids != state.ids, let previous = state.ids, let items = sectionItems(spec) {
-            let target = spec.selected != state.applied?.selected ? spec.selected : LoomSectionsSpec.reselect(previous: previous, selected: state.container.selectedIndex, in: ids)
-            state.ids = ids
-            state.requested = target
-            state.container.update(sections: items, selected: target)
+            let target = spec.selected != state.applied?.selected ? spec.selected : LoomSectionsSpec.reselect(previous: previous, selected: state.pager.selectedIndex, in: ids)
+            (state.ids, state.requested) = (ids, target)
+            state.replace(items, target: target)
             syncSectionsBar(spec)
             writeSection(target)
             return
         }
         syncSectionsBar(spec)
-        let target = min(spec.selected, state.container.sections.count - 1)
+        let target = min(spec.selected, state.pages.count - 1)
         guard target != state.requested else { return }
         state.requested = target
-        state.container.select(target, true)
+        state.send("select", target, true)
     }
 
-    func syncSectionsBar() {
-        guard let spec = sectionsSpec else { return }
-        syncSectionsBar(spec, refreshTitles: true)
-    }
+    func syncSectionsBar() { if let spec = sectionsSpec { syncSectionsBar(spec, refreshTitles: true) } }
 
     private func syncSectionsBar(_ spec: LoomSectionsSpec, refreshTitles: Bool = false) {
         guard let bar = sectionsBar else { return }
         let applied = sections?.applied
         guard refreshTitles || applied != spec else { return }
-        let titles = refreshTitles || applied?.titles != spec.titles ? spec.titles.map { localize($0) } : bar.titles
-        if bar.titles != titles {
-            bar.set(titles: titles, selected: spec.selected)
-        } else if applied?.selected != spec.selected {
-            bar.set(selected: spec.selected, animated: applied != nil)
-        }
-        if refreshTitles || applied?.label != spec.label {
-            bar.set(label: spec.label.map { localize($0) })
-        }
+        let titles = refreshTitles || applied?.titles != spec.titles ? spec.titles.map(localize) : bar.titles
+        if bar.titles != titles { bar.set(titles: titles, selected: spec.selected) }
+        else if applied?.selected != spec.selected { bar.set(selected: spec.selected, animated: applied != nil) }
+        if refreshTitles || applied?.label != spec.label { bar.set(label: spec.label.map(localize)) }
         sections?.applied = spec
     }
 
-    static func isSelectableSection(_ index: Int, providedIds: [String]?, staticCount: Int) -> Bool {
-        index >= 0 && index < (providedIds?.count ?? staticCount)
-    }
-
     public func selectSection(id: String) {
-        guard let index = sections?.ids?.firstIndex(of: id) else { return }
-        userSelectedSection(index)
-    }
-
-    public func prepareSection(id: String) {
-        guard let sections, let index = sections.ids?.firstIndex(of: id), !NSIsEmptyRect(sections.container.view.bounds) else { return }
-        sections.container.prewarmPage(index)
+        if let index = sections?.ids?.firstIndex(of: id) { userSelectedSection(index) }
     }
 
     private func userSelectedSection(_ index: Int) {
-        guard let state = sections,
-              LoomScreenController.isSelectableSection(index, providedIds: sectionControllerProvider == nil ? nil : state.ids, staticCount: sectionControllers.count) else { return }
-        let reselected = state.container.selectedIndex == index
-        state.container.select(index, true)
-        if reselected, state.requested != index {
-            state.requested = index
-            writeSection(index)
-        }
-    }
-
-    private func sectionDidChange(_ index: Int) {
-        guard let state = sections else { return }
-        state.requested = index
-        writeSection(index)
+        guard let state = sections, state.pages.indices.contains(index) else { return }
+        state.send("select", index, true)
+        if state.pager.selectedIndex == index, state.requested != index { writeSection(index) }
     }
 
     private func writeSection(_ index: Int) {
-        guard let slot = sectionsSlot, let view = loomView, case var .record(current)? = view.runtime.value(of: slot),
-              current["selected"]?.asInt != index else { return }
-        current["selected"] = .int(index)
-        view.runtime.set(slot, .record(current))
+        sections?.requested = index
+        guard let slot = sectionsSlot, let view = loomView, case let .record(current)? = view.runtime.value(of: slot), current["selected"]?.asInt != index else { return }
+        view.runtime.set(slot, LoomSectionsSpec.selecting(index, in: .record(current)))
         handle("section", [.int(index)])
     }
 
-    func insetSectionsForSearch(_ shown: Bool) {
+    func insetSectionsForSearch(_ shown: Bool, animated: Bool = true) {
         guard let state = sections else { return }
-        if let bar = contentSectionsBar {
-            bar._change(opacity: shown ? 0 : 1, animated: true)
-            return
-        }
+        if let bar = contentSectionsBar { bar.view._change(opacity: shown ? 0 : 1, animated: animated); return }
         var insets = containerContentInsets
-        if shown {
-            insets.top += LoomSearchBand.height
-        }
-        state.container.updateContainerContentInsets(insets, transition: .animated(duration: 0.2, curve: .easeOut))
+        if shown { insets.top += searchBand?.height ?? 0 }
+        state.updateInsets(insets, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
     }
-
-    public var selectedSectionIndex: Int? { sections?.container.selectedIndex }
 
     public var selectedSectionId: String? {
-        guard let sections, let ids = sections.ids, ids.indices.contains(sections.container.selectedIndex) else { return nil }
-        return ids[sections.container.selectedIndex]
+        guard let sections, let ids = sections.ids, ids.indices.contains(sections.pager.selectedIndex) else { return nil }
+        return ids[sections.pager.selectedIndex]
     }
 
-    var sectionsAllowSwipeBack: Bool { sections.map { $0.container.selectedIndex == 0 } ?? true }
-
-    func sectionsWillAppear(_ animated: Bool) {
-        sectionsAppearance = .appearing(animated)
-        sections?.container.viewWillAppear(animated)
-    }
-
-    func sectionsDidAppear(_ animated: Bool) {
-        sectionsAppearance = .visible
-        sections?.container.viewDidAppear(animated)
-    }
-
-    func sectionsWillDisappear(_ animated: Bool) {
-        sectionsAppearance = .hidden
-        sections?.container.viewWillDisappear(animated)
-    }
-
-    func sectionsDidDisappear(_ animated: Bool) { sections?.container.viewDidDisappear(animated) }
+    func sectionsWillAppear(_ animated: Bool) { sectionsAppearance = .appearing(animated); sections?.send("willShow", nil, animated) }
+    func sectionsDidAppear(_ animated: Bool) { sectionsAppearance = .visible; sections?.appear(animated) }
+    func sectionsWillDisappear(_ animated: Bool) { sectionsAppearance = .hidden; sections?.leave(animated) }
 }

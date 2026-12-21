@@ -1,15 +1,29 @@
 meta presentation = "modal"
 meta returnKey = "primary"
 meta analytics = "stories.media.album_name"
+meta width = 280
+meta height = 300
+meta header = true
+meta closeButton = false
+meta titleState = "headerTitle"
+meta modalBackgroundState = "bgColor"
+meta borderState = "monochrome"
 
 import ui
 
 state renaming = false
-state infoColor = "secondary"
-state cancelColor = "secondary"
+state monochrome = false
+state dark = false
+state headerTitle = ""
 state bgColor = "background"
 state name = ""
 state finished = false
+state saving = false
+
+on appear() {
+    headerTitle = renaming ? "StoryMedia.Album.Update.Title" : "StoryMedia.Album.New.Title"
+    bgColor = monochrome ? (dark ? "surface" : "card") : "background"
+}
 
 on submit(id) {
     emit("primary")
@@ -21,31 +35,46 @@ on primary() {
             ui.shake("name")
         } else {
             finished = true
-            ui.done(name)
+            saving = true
+            ui.publish(name)
         }
     }
 }
 
+on saved() {
+    if saving { ui.done(name) }
+}
+
+on failed() {
+    if saving {
+        finished = false
+        saving = false
+        ui.info(l10n("UnknownError"))
+    }
+}
+
 on secondary() {
-    if !finished {
+    if !finished || saving {
+        saving = false
         finished = true
         ui.done()
     }
 }
 
-ScrollView {
-    VStack(spacing: 0, alignment: .leading) {
-        VStack(spacing: 0, alignment: .center) {
-            Text(l10n(renaming ? "StoryMedia.Album.Update.Info" : "StoryMedia.Album.New.Info")).font(.body).color(infoColor).textAlign(.center).id("info")
-        }.pixelCenter().padding(h: pageInset).fillWidth()
-        Spacer().frame(height: 20)
+on button(id) {
+    if id == "primary" { emit("primary") } else { emit("secondary") }
+}
+
+InfoColumn(color: bgColor, blocks: [
+    ["kind": "message", "id": "info", "text": l10n(renaming ? "StoryMedia.Album.Update.Info" : "StoryMedia.Album.New.Info"), "color": "darkGrayText", "align": ""],
+    ["kind": "name", "gap": 20],
+    ["kind": "buttons", "gap": 20, "buttons": [
+        ["id": "secondary", "title": l10n("Modal.Cancel"), "color": "darkGrayText"],
+        ["id": "primary", "title": l10n(renaming ? "StoryMedia.Album.Update.Ok" : "StoryMedia.Album.New.Ok"), "tint": "accent", "loading": saving]]]
+]) {
+    slot custom(b) {
         Card {
             InputRow(text: $name, id: "name", placeholder: l10n(renaming ? "StoryMedia.Album.Update.Placeholder" : "StoryMedia.Album.New.Placeholder"), limit: 16)
         }
-        Spacer().frame(height: 20)
-        HStack(spacing: 10) {
-            ModalWideButton(title: l10n("Modal.Cancel"), color: cancelColor).glass(radius: 999).onTap { emit("secondary") }.id("secondary")
-            ModalWideButton(title: l10n(renaming ? "StoryMedia.Album.Update.Ok" : "StoryMedia.Album.New.Ok"), color: "accentText").glass(radius: 999, tint: "accent").onTap { emit("primary") }.id("primary")
-        }.justify(.start).padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
-    }.fillWidth()
-}.background(bgColor).fillHeight()
+    }
+}

@@ -1,93 +1,168 @@
-import chatHistoryDrawn
-import "./chat.history.drawn.hosttext.loom"
-import "./chat.history.drawn.chrome.loom"
+import app
+import motion
 import "./chat.history.drawn.interaction.loom"
 import "./chat.history.drawn.service.loom"
 import "./chat.history.drawn.visual.loom"
 import "./chat.history.drawn.audio.loom"
 import "./chat.history.drawn.sticker.loom"
 import "./chat.history.drawn.rich.loom"
-import "./chat.history.drawn.cards.loom"
 import "./chat.history.drawn.bubble.loom"
 import "./chat.history.drawn.reply.loom"
 import "./chat.history.drawn.reactions.loom"
-import "./chat.history.drawn.poll.loom"
-import "./chat.history.drawn.dots.loom"
 
 meta background = "clear"
 meta structuralAnimation = 0.2
 meta acceptsFocus = false
+meta table = ["margin": 0.125, "keep": 1, "padViewport": true, "suppressRowMotion": true, "followScroll": true,
+    "aboveNatives": true, "updateOnScroll": false, "prewarmText": false, "liftContent": true]
 
 state rows = []
 state chromeHover = -1
 state ix = [:]
 state live = [:]
 state ticks = [:]
+state pend = [:]
+state flights = [:]
+state fly = [:]
+state focusKeyframes = focusKeyframeDefaults
 
+func historyRowHeight(row) = row.h ?? floor(row / 4294967296)
+
+func landed(k, landing, fy) {
+    flights["\(k)"] = landing.id == "chat.send.text" && fy ? textFlight(landing, fy.bl) : (landing.id == "chat.send.media" && fy ? mediaFlight(landing, fy.si) : landing)
+    after(1) { flights["\(k)"] = nil }
+}
+
+func sendTarget(f) = f == nil ? nil : sendBox(f)
+
+func sendBox(f) {
+    let box = f.visual ?? (f.hasBubble ? f.bubble : f.sticker ?? f.attachment ?? f.bubble)
+    let baseline = f.first != nil ? [f.origin[0] + f.first[0] + f.dx, f.origin[1] + f.first[1]] : nil
+    return box == nil || box[2] <= 0 || box[3] <= 0 ? nil : ["id": f.id, "c": [box[0] + f.dx, box[1], box[2], box[3]], "bl": baseline, "si": f.visual != nil]
+}
+
+func flightClock(i) = i * flightDuration() / 80
+func flightDuration() = 0.67
+func flightEase(t, d) = t >= d ? 1 : motion.ease(t / d, "easeInOut")
+func flightRise(t) = t <= 0.07 ? 0 : 1 - motion.springRemaining(t - 0.07, 16.492422502470642, 1.0004594634733047)
+
+func textFlight(l, bl) {
+    let c = l.content
+    let ox = l.x - c.x
+    let oy = l.y + l.h - c.y - c.h
+    let ib = l.anchors.baseline
+    let tx = ib ? ib.x - ox - bl[0] : 0
+    let ty = ib ? ib.y - oy - bl[1] : 0
+    let e = map(range(81), i => flightEase(flightClock(i), 0.185))
+    let s = map(range(81), i => flightRise(flightClock(i)))
+    let mh = map(s, v => l.h + (c.h - l.h) * v)
+    let mw = map(e, v => l.w + (c.w - l.w) * v)
+    let px = map(e, v => -tx * (1 - v))
+    let py = map(s, v => -ty * (1 - v))
+    return [
+        "since": l.since, "d": flightDuration(),
+        "rx": map(e, v => (ox + tx) * (1 - v)), "ry": map(s, v => (oy + ty) * (1 - v)),
+        "rm": map(range(81), i => i == 80 ? [-10000, -10000, 20000, 20000] : [c.x + px[i], c.y + c.h - mh[i] + py[i], mw[i], mh[i]]),
+        "px": px, "py": py, "mw": mw, "mh": mh, "my": map(mh, v => c.h - v), "pdy": map(range(81), i => c.h - mh[i] + py[i]),
+        "po": map(range(81), i => flightEase(flightClock(i), 0.1)),
+        "sx": map(e, v => (l.w - c.w - tx) * (1 - v)), "sy": py, "so": map(range(81), i => flightEase(flightClock(i), 0.25)),
+        "gi": l.ghost, "gx": l.snapshot.x - ox - tx, "gy": l.snapshot.y - oy - ty, "gw": l.snapshot.w, "gh": l.snapshot.h, "gr": 0,
+        "go": map(range(81), i => 1 - flightEase(flightClock(i), 0.1)),
+    ]
+}
+
+func mediaFlight(l, standIn) {
+    let u = l.union
+    let cx = u.x + u.w / 2
+    let cy = u.y + u.h / 2
+    let fx = l.w / max(1, u.w)
+    let fy = l.h / max(1, u.h)
+    let ox = l.x + l.w / 2 - cx
+    let oy = l.y + l.h / 2 - cy
+    let e = map(range(81), i => flightEase(flightClock(i), 0.185))
+    let s = map(range(81), i => flightRise(flightClock(i)))
+    let sx = map(e, v => fx + (1 - fx) * v)
+    let sy = map(e, v => fy + (1 - fy) * v)
+    return [
+        "since": l.since, "d": flightDuration(),
+        "rsx": sx, "rsy": sy,
+        "rx": map(range(81), i => (1 - sx[i]) * (cx - l.tw / 2) + ox * (1 - e[i])),
+        "ry": map(range(81), i => (1 - sy[i]) * (cy - l.th / 2) + oy * (1 - s[i])),
+        "gi": standIn || l.index > 0 ? nil : l.ghost, "gx": u.x, "gy": u.y, "gw": u.w, "gh": u.h, "gr": l.r / max(0.01, max(fx, fy)),
+        "go": map(range(81), i => 1 - flightEase(flightClock(i), 0.1)),
+    ]
+}
+
+func historyRowMorph(updated) = updated == true ? ["duration": 0.2, "curve": "easeOut"] : nil
+
+ZStack(alignment: .topLeading) {
 ScrollView(anchor: .bottom) {
     List(spacing: 0) {
         for row in rows key (row.k ?? row % 4294967296) {
-            let height = row.h ?? floor(row / 4294967296)
-            let b = chatHistoryDrawn.presentation(row.k ?? row % 4294967296, row.r ?? 0)
+            let height = historyRowHeight(row)
+            let b = app.rowData(row.k ?? row % 4294967296, row.r ?? 0)
             let x = ix["\(row.k ?? row % 4294967296)"]
             if b && b.hosted != true {
                 if b.kind == "unsupported" {
                     UnsupportedWarningRow(s: b, x: x, k: row.k ?? row % 4294967296, h: height)
                 } else {
-                    InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height) {
+                    let fk = flights["\(row.k)"]
+                    let fy = sendTarget(fly["\(row.k)"])
+                    let m = historyRowMorph(row.upd)
+                    InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height, focusTiming: focusKeyframes, pw: pend["\(row.k ?? row % 4294967296)"], fg: fk && fk.gi ? fk : nil) {
                         if b.svc || b.vm {
                             if b.svc {
-                                ServiceRow(s: b, x: x, ins: row.ins)
+                                ServiceRow(s: b, x: x, ins: row.ins, separatorKey: row.k ?? row % 4294967296, separatorHeight: height)
                             } else {
-                                VisualBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: row.upd)
+                                VisualBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: m)
                             }
                         } else if b.audio || b.sticker == true || b.card {
-                            if b.audio {
-                                AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: chromeHover == row.k, ins: row.ins)
-                                    .frame(height: row.h).fillWidth()
-                            } else if b.sticker == true {
-                                DrawnSticker(b: b, x: x, ins: row.ins, hovered: chromeHover == row.k).frame(height: row.h).fillWidth()
-                            } else {
-                                CardRow(c: b, x: x, ins: row.ins, hovered: chromeHover == row.k) {
+                            if b.card && !b.audio && b.sticker != true {
+                                MessageCard(c: b, x: x, ins: row.ins, hovered: chromeHover == row.k) {
                                     slot selection(x) {
                                         if x && (x.qh || x.sp) {
                                             DrawnSelection(x: x)
                                         }
                                     }
                                 }
+                            } else if b.audio {
+                                AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: chromeHover == row.k, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
+                                    .frame(height: row.h).fillWidth()
+                            } else {
+                                DrawnSticker(b: b, x: x, ins: row.ins, hovered: chromeHover == row.k).frame(height: row.h).fillWidth()
                             }
                         } else {
-                            TextBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: row.upd, tk: ticks["\(row.k)"])
+                            TextBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: m, tk: ticks["\(row.k)"], fk: fk && fk.mw ? fk : nil)
                         }
-                        if b.shimmer || b.typingDots || b.reactions || b.reply {
-                            if b.shimmer || b.typingDots {
-                                if b.shimmer {
-                                    PollShimmer(e: b.shimmer)
-                                }
-                                if b.typingDots {
-                                    DrawnTypingDots(d: b.typingDots)
-                                }
+                        if b.shimmer || b.reactions || b.reply {
+                            if b.shimmer {
+                                PollShimmer(e: b.shimmer)
                             }
-                            DrawnReactions(chips: b.reactions ?? [], row: row.k, selecting: x && x.ck, ins: row.ins, upd: row.upd)
+                            DrawnReactions(chips: b.reactions ?? [], row: row.k, selecting: x && x.ck, ins: row.ins, upd: m)
                             if b.reply {
-                                DrawnReply(reply: b.reply, key: row.k, selecting: x && x.ck, ins: row.ins)
+                                DrawnReply(reply: b.reply, key: row.k, selecting: x && x.ck, ins: row.ins, upd: m)
                             }
                         }
-                    }.onHover { if !b.svc { chromeHover = hovering ? row.k : (chromeHover == row.k ? -1 : chromeHover) } }
+                    }.onHover { if !b.svc && b.chrome && b.chrome.share { chromeHover = hovering ? row.k : (chromeHover == row.k ? -1 : chromeHover) } else if chromeHover == row.k { chromeHover = -1 } }
+                    .onFlight { landed(row.k, landing, fy) }
+                    .flightTarget(fy ? fy.id : "", hold: flightDuration(), content: fy ? fy.c : nil, standIn: fy ? fy.si : false)
+                    .keyframes(x: fk ? fk.rx : [], y: fk ? fk.ry : [], scaleX: fk ? fk.rsx : [], scaleY: fk ? fk.rsy : [], maskRect: fk ? fk.rm : [],
+                        duration: fk ? fk.d : 1, since: fk ? fk.since : 0)
                 }
             } else if b {
                 ZStack(alignment: .topLeading) {
                     ZStack(alignment: .topLeading) {
                         BubbleBackdrop(b: b)
                     }.frame(height: height).fillWidth().opacity(0)
-                    Media("chathistory:\(row.k)").frame(height: height).fillWidth()
+                    EmbeddedScreenSlot(source: "chathistory:\(row.k)", id: "", height: height)
                 }.frame(height: height).fillWidth().id("m\(row.k)")
             } else if row.spacer {
                 Spacer().frame(height: height).fillWidth().id("m\(row.k)")
             } else {
-                Media("chathistory:\(row.k ?? row % 4294967296)").frame(height: height).fillWidth()
-                    .id("m\(row.k ?? row % 4294967296)")
+                EmbeddedScreenSlot(source: "chathistory:\(row.k ?? row % 4294967296)", id: "m\(row.k ?? row % 4294967296)", height: height)
             }
-        }
+        }.rowHeight(historyRowHeight(row))
     }
+}.fillWidth().fillHeight()
+
 }.fillWidth().fillHeight()

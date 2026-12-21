@@ -1,0 +1,43 @@
+test "approving a request reviews it once and hides it" {
+    tap("approve-1")
+    expectCall("peers.reviewJoinRequest", args: ["100", "1", true], count: 1)
+    expectCall("ui.toast", count: 1)
+    expect(!element("1").exists)
+    tap("dismiss-2")
+    expectCall("peers.reviewJoinRequest", args: ["100", "2", false], count: 1)
+    expect(element("3").exists)
+}
+
+test "the avatar opens the profile" {
+    tap("avatar-3")
+    expectCall("navigate.peer", args: ["3"], count: 1)
+}
+
+test "a search with no matches shows the search notice" {
+    scenario("searchEmpty")
+    expect(element("search-empty").exists)
+    expect(!element("invite-links").exists)
+}
+
+test "no requests shows the empty notice" {
+    scenario("empty")
+    expect(element("empty").exists)
+    expect(!element("loading").exists)
+}
+
+test "channel requests show the date below the name and open peer info" {
+    scenario("channel")
+    expect(approveTitle() == "Add to Channel")
+    expect(element("date-1").frame.y > element("name-1").frame.y)
+    expect(element("approve-1").frame.y > element("date-1").frame.y)
+    expect(element("1").frame.height == 89)
+    tap("1")
+    expectCall("navigate.peer", args: ["1"], count: 1)
+}
+
+test "the actions menu still opens invite links" {
+    handle("rightButton")
+    expectCall("ui.menu", count: 1)
+    handle("pickAction", args: ["inviteLinks"])
+    expectCall("ui.publish", args: ["inviteLinks"], count: 1)
+}

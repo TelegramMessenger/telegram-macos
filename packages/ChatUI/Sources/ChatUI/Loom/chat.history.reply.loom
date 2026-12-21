@@ -1,0 +1,26 @@
+func flag(bits, place) = floor(bits / place) % 2 == 1
+
+func entryChoice(bits) = flag(bits, 1) && flag(bits, 2) ? "summary"
+    : flag(bits, 4) ? "references"
+    : "checkStandaloneStory"
+
+func messageChoice(bits) = !flag(bits, 1) ? (flag(bits, 8) ? "loadingMessage" : "retain")
+    : !flag(bits, 2) ? "message"
+    : !flag(bits, 4) && flag(bits, 8) ? "loadingStory"
+    : "expiredStory"
+
+func storyChoice(bits) = !flag(bits, 1) && flag(bits, 4) ? "loadingStory"
+    : flag(bits, 2) ? "story"
+    : "retain"
+
+func quoteChoice(bits) = !flag(bits, 1) && !flag(bits, 2) ? "quote" : "retain"
+func overridesWithExpired(bits) = flag(bits, 1) && (!flag(bits, 2) || flag(bits, 4))
+
+state entryChoices = map(range(8), bits => entryChoice(bits))
+state messageChoices = map(range(16), bits => messageChoice(bits))
+state storyChoices = map(range(8), bits => storyChoice(bits))
+state quoteChoices = map(range(4), bits => quoteChoice(bits))
+state expiredChoices = map(range(8), bits => overridesWithExpired(bits))
+state expiredPrecedence = ["message", "reply"]
+
+Spacer()

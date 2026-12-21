@@ -1,364 +1,301 @@
+import Strings
 import Cocoa
-import TGUIKit
-import ColorPalette
-import Localization
+import AppAnalytics
+import FoundationUtils
+import ImageDecodeXPC
+import InputDataUI
+import LoomAppKit
+import LoomTelegram
+import SwiftSignalKit
+import TelegramContext
+import TelegramTheme
 import LoomCore
 import LoomUI
-import class SwiftSignalKit.MetaDisposable
 
-enum EditImageCanvasGlyph {
-    static func close(_ size: CGFloat = 16, color: NSColor = .white) -> CGImage {
-        return generateImage(NSMakeSize(size, size), rotatedContext: { size, context in
-            context.clear(size.bounds)
-            context.setStrokeColor(color.cgColor)
-            context.setLineWidth(2.0)
-            context.setLineCap(.round)
-            context.move(to: CGPoint(x: 2, y: 2))
-            context.addLine(to: CGPoint(x: size.width - 2, y: size.height - 2))
-            context.move(to: CGPoint(x: size.width - 2, y: 2))
-            context.addLine(to: CGPoint(x: 2, y: size.height - 2))
-            context.strokePath()
-        })!
+final class ImageCanvasNativeControl: LoomNativeControl {
+    let view: NSView
+    private let apply: (Element) -> Void
+
+    init(_ view: NSView, update: @escaping (Element) -> Void = { _ in }) {
+        self.view = view
+        apply = update
     }
 
-    static func check(_ size: CGFloat = 18, color: NSColor = .white) -> CGImage {
-        return generateImage(NSMakeSize(size, size), rotatedContext: { size, context in
-            context.clear(size.bounds)
-            context.setStrokeColor(color.cgColor)
-            context.setLineWidth(2.2)
-            context.setLineCap(.round)
-            context.setLineJoin(.round)
-            context.move(to: CGPoint(x: size.width * 0.15, y: size.height * 0.52))
-            context.addLine(to: CGPoint(x: size.width * 0.4, y: size.height * 0.76))
-            context.addLine(to: CGPoint(x: size.width * 0.86, y: size.height * 0.26))
-            context.strokePath()
-        })!
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) { apply(element) }
+}
+
+final class ImageCanvasHost {
+    let surface: LoomEmbeddedScreen
+    var view: LoomView { surface.view }
+    private let image: CGImage
+    private var data: EditedImageData
+    private var layers: [String: EditedImageData.Image] = [:]
+    private var preview: CGImage
+    private var generation = 0
+    private var exportID: UUID?
+    private var closed = false
+    private let output = MetaDisposable(), clipboard = MetaDisposable()
+    private weak var modal: LoomScreenModal?
+    private weak var window: Window?
+    private let keyOwner = NSObject()
+    private var copyHandler: (() -> Void)?
+    private var pasteHandler: (() -> Bool)?
+    private var pending: (URL, EditedImageData?)?
+    var finished: ((URL, EditedImageData?) -> Void)?
+    var cancelled: (() -> Void)?
+    var confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?
+    var allowsAnimation = false
+
+    init?(_ environment: LoomUIEnvironment, account: (any AccountContextProtocol)?, image: CGImage, data: EditedImageData, settings: EditControllerSettings) {
+        self.image = image
+        self.preview = image
+        self.data = data
+        var assets: [String: EditedImageData.Image] = [:]
+        func id(_ value: AnyHashable?) -> Value { .string(value.map { String(describing: $0) } ?? "") }
+        func rect(_ r: CGRect) -> Value { ["x": .double(r.minX), "y": .double(r.minY), "w": .double(r.width), "h": .double(r.height)] }
+        func items(_ values: [EditedImageData.Image]) -> Value {
+            .list(values.map { item in
+                let key = id(item.stableId).text
+                assets[key] = item
+                return ["id": .string(key), "image": .string("canvas:item:" + key), "mx": .double(item.multiplier.width), "my": .double(item.multiplier.height),
+                        "x": .double(item.rect.minX), "y": .double(item.rect.minY), "w": .double(item.rect.width), "h": .double(item.rect.height)]
+            })
+        }
+        func stack(_ actions: [EditedImageData.UndoRedoAction]) -> Value {
+            .list(actions.map { action in
+                switch action { case let .images(values, selected): return ["items": items(values), "selected": id(selected)] }
+            })
+        }
+        let angle = data.angle
+        var state: [String: Value] = ["sourceWidth": .int(image.width), "sourceHeight": .int(image.height),
+            "undoStack": stack(data.undo), "redoStack": stack(data.redo), "items": items(data.images), "selectedItem": id(data.selectedImage),
+            "saved": rect(data.selectedRect), "aspect": .string(data.dimensions), "mirrored": .bool(data.isHorizontalFlipped),
+            "rotation": angle == 90 ? "right" : angle == -90 ? "left" : angle == 180 ? "down" : .null, "photo": "canvas:photo:0"]
+        if case let .disableSizes(dimensions, circle) = settings {
+            state["fixedSize"] = [.double(dimensions.width), .double(dimensions.height)]
+            state["circle"] = .bool(circle)
+        }
+        layers = assets
+        guard let surface = LoomEmbeddedScreen(.bundled(id: "avatar.editimage.crop", bundle: .module), environment: environment,
+                                               account: account, frame: .zero, state: state, rendersInitially: false) else { return nil }
+        self.surface = surface
+        view.images = LoomClosureImageSource(prefix: "canvas:") { [weak self] key in
+            key.hasPrefix("canvas:photo:") ? self?.preview : self?.layers[String(key.dropFirst("canvas:item:".count))]?.img._cgImage
+        }
+        view.onFrameSizeChange = { [weak surface] _, size in _ = surface?.handle("canvasSize", [.double(size.width), .double(size.height)]) }
+        render()
     }
 
-    static func alignment(_ alignment: EditImageCanvasEntity.TextAlignment, color: NSColor = .white) -> CGImage {
-        return generateImage(NSMakeSize(24, 24), rotatedContext: { size, context in
-            context.clear(size.bounds)
-            context.setStrokeColor(color.cgColor)
-            context.setLineWidth(2.0)
-            context.setLineCap(.round)
-            let widths: [CGFloat] = [16, 10, 16, 10]
-            for (i, width) in widths.enumerated() {
-                let y = 6.0 + CGFloat(i) * 4.0
-                let x: CGFloat
-                switch alignment {
-                case .left:
-                    x = 4
-                case .center:
-                    x = (size.width - width) / 2.0
-                case .right:
-                    x = size.width - 4 - width
+    deinit { output.dispose(); clipboard.dispose() }
+
+    private func render() {
+        generation += 1
+        let ticket = generation
+        if data.angle == 0 && !data.isHorizontalFlipped && data.paintings.isEmpty && data.entities.isEmpty {
+            preview = image
+            view.runtime.set("photo", "canvas:photo:0")
+            view.updateNow()
+            return
+        }
+        ImageDecodeClient.synchronousQueue.async { [weak self, data, image] in
+            let result = data.raster(image)
+            DispatchQueue.main.async {
+                guard let self, ticket == self.generation, !self.closed else { return }
+                guard let result else { self.fail(); return }
+                self.preview = result
+                self.view.runtime.set("photo", .string("canvas:photo:\(ticket)"))
+                self.view.updateNow()
+            }
+        }
+    }
+
+    private func read(_ fields: LoomRecord) -> (CGRect, CGSize)? {
+        func rect(_ value: Value?) -> CGRect? {
+            guard case let .record(r) = value, let x = r["x"]?.asFiniteDouble, let y = r["y"]?.asFiniteDouble,
+                  let w = r["w"]?.asFiniteDouble, let h = r["h"]?.asFiniteDouble, w > 0, h > 0 else { return nil }
+            return CGRect(x: x, y: y, width: w, height: h)
+        }
+        func selection(_ value: LoomRecord) -> ([EditedImageData.Image], AnyHashable?) {
+            let items = (value["items"]?.asList ?? []).compactMap { item -> EditedImageData.Image? in
+                guard case let .record(row) = item, var layer = layers[row["id"]?.text ?? ""], let frame = rect(item),
+                      let mx = row["mx"]?.asFiniteDouble, let my = row["my"]?.asFiniteDouble else { return nil }
+                layer.rect = frame
+                layer.multiplier = CGSize(width: mx, height: my)
+                return layer
+            }
+            return (items, layers[value["selected"]?.text ?? ""]?.stableId)
+        }
+        func stack(_ name: String) -> [EditedImageData.UndoRedoAction] {
+            (fields[name]?.asList ?? []).compactMap { value in
+                guard case let .record(row) = value else { return nil }
+                let (images, selected) = selection(row)
+                return .images(images, selected)
+            }
+        }
+        guard let frame = rect(fields["rect"]),
+              let width = fields["width"]?.asFiniteDouble, let height = fields["height"]?.asFiniteDouble else { return nil }
+        data.selectedRect = frame
+        data.orientation = ["right": .right, "down": .down, "left": .left][fields["orientation"]?.text ?? ""]
+        data.dimensions = fields["dimensions"]?.text ?? "none"
+        data.isHorizontalFlipped = fields["isHorizontalFlipped"]?.isTruthy == true
+        (data.images, data.selectedImage) = selection(fields)
+        data.undo = stack("undo")
+        data.redo = stack("redo")
+        return (rect(fields["crop"]) ?? frame, CGSize(width: width, height: height))
+    }
+
+    private func status(_ value: Value) { modal?.screen.handle("canvasStatus", [value]) }
+    private func fail() { modal?.screen.handle("saveResult", ["saveFailed"]) }
+
+    private func paintChanged() {
+        status(["paintingCount": .int(data.paintings.count), "entityCount": .int(data.entities.count)])
+        render()
+    }
+
+    private func present(_ operation: String, context: any AccountContextProtocol, crop: CGRect) {
+        let window = modal?.window ?? context.window
+        status(["elementsHidden": true])
+        let restore: () -> Void = { [weak self] in self?.status(["elementsHidden": false]) }
+        ImageDecodeClient.synchronousQueue.async { [weak self, data, image] in
+            let bitmap = operation == "openDraw" ? data.raster(image, paint: false) : data.raster(image, crop: crop)
+            DispatchQueue.main.async {
+                guard let self, !self.closed else { return }
+                guard let bitmap else { restore(); self.fail(); return }
+                let editor: ModalPresentable?
+                if operation == "openDraw" {
+                    editor = LoomScreens.modal("media.image_canvas", context: context, native: ["image": bitmap,
+                        "actions": data.paintings.map { $0.transform(data, restore: true) }, "entities": data.entities.map { $0.transform(data, restore: true) },
+                        "updated": { [weak self] (strokes: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) in
+                            self?.data.paintings = strokes.map { $0.transform(data) }
+                            self?.data.entities = entities.map { $0.transform(data) }
+                            self?.paintChanged()
+                        }, "close": restore, "options": EditImageCanvasOptions(analyticsContext: self.modal?.analyticsContext)])
+                } else if #available(macOS 14, *) {
+                    let cutout = LoomScreens.modal("imagecanvas.cutout", context: context, native: ["window": window, "image": bitmap, "completion": { [weak self] (url: URL, _: CGSize) in
+                        self?.pending = (url, nil)
+                        self?.modal?.screen.handle("cutoutApplied")
+                    }, "close": restore])
+                    cutout?.screen.analyticsContext = self.modal?.analyticsContext
+                    editor = cutout
+                } else { editor = nil }
+                guard let editor else { restore(); return }
+                LoomScreens.present(editor, for: window, style: .fade.animated(false))
+            }
+        }
+    }
+
+    private func export(_ rect: CGRect, _ size: CGSize) {
+        let id = UUID()
+        exportID = id
+        status(["isExporting": true])
+        let revision = view.runtime.value(of: "revision")
+        let ticket = generation
+        let signal = EditedImageData.generateNewUrl(data: data, selectedRect: rect, selectedImageSize: size, allowsAnimation: allowsAnimation)
+        output.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] result in
+            guard let self, !self.closed, self.exportID == id else { return }
+            self.status(["isExporting": false])
+            guard case let .success(url) = result, self.view.runtime.value(of: "revision") == revision, self.generation == ticket else { self.fail(); return }
+            let commit = { [weak self] in
+                guard let self, !self.closed, self.exportID == id else { return }
+                self.exportID = nil
+                guard self.view.runtime.value(of: "revision") == revision, self.generation == ticket else {
+                    self.modal?.screen.handle("saveResult", ["editsChanged"])
+                    return
                 }
-                context.move(to: CGPoint(x: x, y: y))
-                context.addLine(to: CGPoint(x: x + width, y: y))
+                self.pending = (url, url == self.data.originalUrl ? nil : self.data)
+                self.modal?.screen.handle("saveResult", ["saved"])
             }
-            context.strokePath()
-        })!
+            if let confirm = self.confirm { confirm(.single(url), commit) } else { commit() }
+        }))
     }
 
-    static func vector(_ type: EditImageCanvasEntity.VectorType, color: NSColor = .white) -> CGImage {
-        return generateImage(NSMakeSize(24, 24), rotatedContext: { size, context in
-            context.clear(size.bounds)
-            context.setStrokeColor(color.cgColor)
-            context.setLineWidth(2.0)
-            context.setLineCap(.round)
-            context.setLineJoin(.round)
-            context.move(to: CGPoint(x: 4, y: 12))
-            context.addLine(to: CGPoint(x: 20, y: 12))
-            if type != .line {
-                context.move(to: CGPoint(x: 15, y: 7))
-                context.addLine(to: CGPoint(x: 20, y: 12))
-                context.addLine(to: CGPoint(x: 15, y: 17))
+    private func paste(_ context: any AccountContextProtocol) {
+        let request = AppAction<PlatformPasteboard, Signal<[URL], NoError>>("avatarEditor.pasteboardUrls")
+        guard let urls = AppActions.perform(request, context, Platform.current.pasteboard) else { return }
+        clipboard.set((urls |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { urls in
+            urls.compactMap { url in isolatedEditorImage(contentsOf: url).map { (url, $0) } }
+        } |> deliverOnMainQueue).start(next: { [weak self] decoded in
+            guard let self, !self.closed else { return }
+            let items = decoded.map { url, image -> Value in
+                let id = arc4random64(), key = String(id)
+                self.layers[key] = .init(url: url, image: image, stableId: id, rect: .zero, multiplier: .zero, rotation: 0)
+                return ["id": .string(key), "image": .string("canvas:item:" + key), "width": .int(image.width), "height": .int(image.height),
+                        "tx": .double(.random(in: 0..<1)), "ty": .double(.random(in: 0..<1))]
             }
-            if type == .twoSidedArrow {
-                context.move(to: CGPoint(x: 9, y: 7))
-                context.addLine(to: CGPoint(x: 4, y: 12))
-                context.addLine(to: CGPoint(x: 9, y: 17))
-            }
-            context.strokePath()
-        })!
-    }
-}
-
-final class EditImageCanvasModeButton: ImageButton {
-    private static let document = Document(
-        state: [StateSlot(name: "caption", initial: .list([])), StateSlot(name: "smoothText", initial: .bool(false))],
-        exprs: [Expr(code: [.slot(0)]), Expr(code: [.slot(1)])],
-        nodes: [Node(kind: .text, props: [
-            Prop(.spans, .expr(0)), Prop(.smoothFonts, .expr(1)),
-            Prop(.accessibilityRole, .constant(.string("none")))
-        ])],
-        meta: LoomRecord(["background": .string("clear"), "acceptsFocus": .bool(false), "structuralAnimation": .int(0)])
-    )
-
-    private let registry = LoomHostText(limit: 1)
-    private let presentationDisposable = MetaDisposable()
-    private let caption: LoomView
-    private var title = ""
-    private let titleFont = NSFont.medium(.text)
-    var isChosen = false
-
-    convenience init(title: String) {
-        self.init(frame: .zero)
-        self.title = title
-        updateCaption()
+            self.surface.handle("insertImages", [.list(items)])
+        }))
     }
 
-    required init(frame frameRect: NSRect) {
-        caption = LoomView(document: Self.document, frame: .zero, trust: .app, rendersInitially: false, hostTextRegistry: registry)
-        super.init(frame: frameRect)
-        autohighlight = false
-        disableActions()
-        caption.backgroundToken = "clear"
-        caption.acceptsFocus = false
-        caption.layer?.masksToBounds = false
-        if #available(macOS 14.0, *) {
-            caption.clipsToBounds = false
+    private func attach(_ next: Window?) {
+        guard next !== window else { return }
+        window?.removeAllHandlers(for: keyOwner)
+        window?.copyhandler = copyHandler
+        window?.pastehandler = pasteHandler
+        window = next
+        guard let next else { return }
+        let take: (String, Bool) -> Bool = { [weak self] name, shift in self?.modal?.screen.loomView?.handleTaking("windowShortcut", [.string(name), .bool(shift)]) == true }
+        let bindings: [(KeyboardKey, String, NSEvent.ModifierFlags?)] = [(.R, "rotate", .command), (.D, "draw", .command), (.Delete, "delete", nil), (.Z, "undo", .command), (.Z, "redo", [.command, .shift])]
+        for (key, name, flags) in bindings {
+            next.set(handler: { take(name, $0.modifierFlags.contains(.shift)) ? .invoked : .rejected }, with: keyOwner, for: key, priority: .modal, modifierFlags: flags)
         }
-        addSubview(caption)
+        copyHandler = next.copyhandler
+        pasteHandler = next.pastehandler
+        next.copyhandler = { [copyHandler] in if !take("copy", false) { copyHandler?() } }
+        next.pastehandler = { [pasteHandler] in take("paste", false) || (pasteHandler?() ?? false) }
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    deinit {
-        presentationDisposable.dispose()
-    }
-
-    override var isEnabled: Bool {
-        didSet {
-            if isEnabled != oldValue {
-                updateCaption()
+    func configuration(_ context: any AccountContextProtocol, title: String?, cutout: Bool, analytics: AnalyticsContext?, close: @escaping () -> Void) -> LoomScreenConfiguration {
+        let available: Bool
+        if #available(macOS 14, *) { available = true } else { available = false }
+        let initial: Value = ["ready": true, "canCutOut": .bool(cutout), "cutoutAvailable": .bool(available), "doneString": title.map(Value.string) ?? .null,
+            "elementsHidden": false, "isExporting": false, "paintingCount": .int(data.paintings.count), "entityCount": .int(data.entities.count), "dimensions": .string(data.dimensions)]
+        surface.onEvent = { [weak self] event, args in
+            guard let self, !self.closed else { return }
+            if event == "backdrop" { self.modal?.screen.handle("backdropCancel") }
+            if event == "statusChanged", let value = args.first { self.status(value) }
+            guard event == "canvasOutput", args.count == 2, case let .record(edit) = args[1], let (crop, size) = self.read(edit) else { return }
+            switch args[0] {
+            case "copy":
+                if let layer = self.data.images.first(where: { $0.stableId == self.data.selectedImage }) { Platform.current.pasteboard.write(fileURL: layer.url, image: layer.img) }
+            case "save": self.export(crop, size)
+            case "openDraw": self.present("openDraw", context: context, crop: crop)
+            case "openCutout" where cutout: self.present("openCutout", context: context, crop: crop)
+            case "reset": self.data.paintings = []; self.data.entities = []; self.paintChanged()
+            case "rotate", "flip": self.render()
+            default: break
             }
         }
-    }
-
-    override var accessibilityDefaultLabel: String? {
-        title.isEmpty ? super.accessibilityDefaultLabel : title
-    }
-
-    override func accessibilityRole() -> NSAccessibility.Role? {
-        return isAccessibilityElement() ? .radioButton : super.accessibilityRole()
-    }
-
-    override func accessibilityValue() -> Any? {
-        return isAccessibilityElement() ? NSNumber(value: isChosen) : super.accessibilityValue()
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let hit = super.hitTest(point) else { return nil }
-        return hit === caption || hit.isDescendant(of: caption) ? self : hit
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window != nil {
-            presentationDisposable.set(presentationThemeSignal.start(next: { [weak self] theme in
-                self?.updatePresentation(theme.contentFilter)
-            }))
-        } else {
-            presentationDisposable.set(nil)
-        }
-        updatePresentation()
-    }
-
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        updatePresentation()
-    }
-
-    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        super.updateLayout(size: size, transition: transition)
-        let captionSize = caption.frame.size
-        let origin = CGPoint(x: round((size.width - captionSize.width) / 2), y: floor((size.height - captionSize.height) / 2))
-        transition.updateFrame(view: caption, frame: CGRect(origin: origin, size: captionSize))
-    }
-
-    private func updateCaption() {
-        let color = NSColor.white.withAlphaComponent(isEnabled ? 1 : 0.5)
-        let attributed = NSAttributedString.initialize(string: title, color: color, font: titleFont)
-        let layout = TextSystem.shapeAttributedText(attributed, maxWidth: .greatestFiniteMagnitude, alignment: .center, lineLimit: 1)
-        let spans: [LoomCore.Value]
-        if let layout {
-            let generation = registry.register("caption", layout.withFixedColors())
-            spans = [.record(["text": .string(title), "host": "caption", "gen": .int(Int(generation))])]
-        } else {
-            registry.unregister("caption")
-            spans = []
-        }
-        caption.performPresentationUpdate {
-            caption.setFrameSize(layout?.size ?? .zero)
-            caption.runtime.set("caption", .list(spans))
-            updatePresentation()
-        }
-        updateLayout()
-    }
-
-    private func updatePresentation(_ filter: ContentFilter = presentation.contentFilter) {
-        let filterID = filter.isIdentity ? nil : AnyHashable(filter)
-        if caption.theme.hostTextContentFilter?.id != filterID {
-            caption.theme.hostTextContentFilter = filterID.map {
-                LoomHostTextContentFilter(id: $0, applyBGRA: filter.applyBGRA)
+        view.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? Window) } }
+        return LoomScreenConfiguration(state: ["data": initial], libraries: LoomTelegramLibraries.canvas { [weak self] command in
+            guard let self, !self.closed else { return }
+            switch command {
+            case "cancel": self.exportID = nil; self.cancelled?(); self.cancelled = nil
+            case "paste": self.paste(context)
+            default: self.surface.handle("canvasCommand", [command])
             }
-        }
-        caption.runtime.set("smoothText", .bool(backingScaleFactor == 1))
-        caption.updateNow()
-    }
-}
-
-func editImageCanvasColorName(_ color: EditImageCanvasColor) -> String {
-    return localizedString(color.accessibilityHueKey)
-}
-
-extension EditImageCanvasColor {
-    var accessibilityHueKey: String {
-        withAlpha(1.0).nsColor.accessibilityHueKey
-    }
-}
-
-func applyGlass(_ button: ImageButton, tintColor: NSColor? = nil) {
-    button.scaleOnClick = true
-    button.autohighlight = false
-    button.animates = false
-    button.disableActions()
-    button.setGlassEffect(tintColor: tintColor, forceAppearance: .forceDark)
-}
-
-final class EditImageCanvasSizeSlider: View {
-    var value: CGFloat = 0.5 {
-        didSet {
-            needsDisplay = true
-        }
-    }
-    var onChange: ((CGFloat, Bool) -> Void)?
-    var onPreview: ((CGFloat?) -> Void)?
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private var trackRect: CGRect {
-        return NSMakeRect(0, 12, frame.width, frame.height - 24)
-    }
-
-    override func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-        let track = trackRect
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: track.midX - 9, y: track.minY))
-        path.addLine(to: CGPoint(x: track.midX + 9, y: track.minY))
-        path.addLine(to: CGPoint(x: track.midX + 2, y: track.maxY))
-        path.addLine(to: CGPoint(x: track.midX - 2, y: track.maxY))
-        path.closeSubpath()
-        ctx.addPath(path)
-        ctx.setFillColor(NSColor.white.withAlphaComponent(0.35).cgColor)
-        ctx.fillPath()
-
-        let knobSize: CGFloat = 24
-        let y = track.minY + (1 - value) * track.height
-        let knob = NSMakeRect(track.midX - knobSize / 2, y - knobSize / 2, knobSize, knobSize)
-        ctx.setShadow(offset: CGSize(width: 0, height: -1), blur: 4, color: NSColor.black.withAlphaComponent(0.3).cgColor)
-        ctx.setFillColor(NSColor.white.cgColor)
-        ctx.fillEllipse(in: knob)
-    }
-
-    private func updateValue(with event: NSEvent, final: Bool) {
-        let point = convert(event.locationInWindow, from: nil)
-        let track = trackRect
-        let updated = 1.0 - max(0, min(1, (point.y - track.minY) / track.height))
-        value = updated
-        onChange?(updated, final)
-        onPreview?(final ? nil : updated)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        updateValue(with: event, final: false)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        updateValue(with: event, final: false)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        updateValue(with: event, final: true)
-    }
-
-    override func scrollWheel(with event: NSEvent) {
-        let delta = event.scrollingDeltaY / (event.hasPreciseScrollingDeltas ? 300.0 : 30.0)
-        value = max(0, min(1, value + delta))
-        onChange?(value, true)
-    }
-
-    override func isAccessibilityElement() -> Bool {
-        return TGUIKitAccessibility.isEnabled && !TGUIKitAccessibility.isVisuallyHidden(self)
-    }
-
-    override func accessibilityRole() -> NSAccessibility.Role? {
-        return .slider
-    }
-
-    override func accessibilityLabel() -> String? {
-        return L.voiceOver.imageEditorBrushSize
-    }
-
-    override func accessibilityValue() -> Any? {
-        return "\(Int((value * 100).rounded()))%"
-    }
-
-    override func accessibilityPerformIncrement() -> Bool {
-        return adjustAccessibilityValue(by: 0.1)
-    }
-
-    override func accessibilityPerformDecrement() -> Bool {
-        return adjustAccessibilityValue(by: -0.1)
-    }
-
-    private func adjustAccessibilityValue(by delta: CGFloat) -> Bool {
-        let updated = max(0, min(1, value + delta))
-        guard updated != value else {
-            return false
-        }
-        value = updated
-        onChange?(updated, true)
-        NSAccessibility.post(element: self, notification: .valueChanged)
-        return true
-    }
-}
-
-final class EditImageCanvasDelayTimer {
-    private var timer: Timer?
-    private let timeout: Double
-    private let action: () -> Void
-
-    init(timeout: Double, action: @escaping () -> Void) {
-        self.timeout = timeout
-        self.action = action
-    }
-
-    func start() {
-        let action = self.action
-        let timer = Timer(timeInterval: timeout, repeats: false, block: { _ in
-            action()
+        }, media: { [self] element, _ in
+            guard element.style.image == "editImage.canvas" else { return nil }
+            return ImageCanvasNativeControl(view) { [weak self] element in self?.view.runtime.set("hidden", .bool(element.style.hidden)); self?.view.updateNow() }
+        }, images: (context as? LoomUIContextProviding)?.loomImages, modal: { [self] screen, interactions, size in
+            let host = LoomScreenModal(screen, modalInteractions: interactions, size: size)
+            modal = host
+            if let analytics { host.analyticsContext = analytics; screen.analyticsContext = analytics }
+            host.onAppear = { [weak self] in self?.attach($0.window) }
+            return host
+        }, onResult: { [self] _ in deliver() }, onClose: { [self] in
+            guard !closed else { return }
+            closed = true
+            deliver()
+            output.dispose()
+            clipboard.dispose()
+            attach(nil)
+            close()
         })
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
     }
 
-    func invalidate() {
-        timer?.invalidate()
-        timer = nil
-    }
-
-    deinit {
-        timer?.invalidate()
+    private func deliver() {
+        guard let (url, result) = pending else { return }
+        pending = nil
+        finished?(url, result)
     }
 }

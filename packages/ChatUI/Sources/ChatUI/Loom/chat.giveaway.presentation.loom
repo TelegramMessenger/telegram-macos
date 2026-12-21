@@ -1,0 +1,74 @@
+import dates from "telegram:dates"
+state output = nil
+
+func intro(raw) {
+    let ended = raw.completed || raw.status == "almostOver"
+    let subscriptions = l10nPlural("Chat.Giveaway.Info.Subscriptions", raw.quantity)
+    let months = l10nPlural("Chat.Giveaway.Info.Months", raw.months)
+    let amount = raw.completed ? str(raw.stars) : l10nPlural("Chat.Giveaway.Message.Stars", raw.stars)
+    return raw.kind == "stars"
+        ? (ended ? l10n("Chat.Giveaway.Info.EndedIntro.Stars", raw.peer, amount) : l10n("Chat.Giveaway.Info.OngoingIntro.Stars", raw.peer, amount))
+        : (ended ? l10n("Chat.Giveaway.Info.EndedIntro", raw.peer, subscriptions, months) : l10n("Chat.Giveaway.Info.OngoingIntro", raw.peer, subscriptions, months))
+}
+
+func otherChannels(raw) = l10nPlural("Chat.Giveaway.Info.OtherChannels", raw.channels - 1)
+
+func ongoingEnding(raw) {
+    let many = raw.channels > 1
+    let users = raw.onlyNew ? l10nPlural("Chat.Giveaway.Info.RandomUsers", raw.quantity) : l10nPlural("Chat.Giveaway.Info.RandomSubscribers", raw.quantity)
+    return raw.onlyNew
+        ? (many ? l10n("Chat.Giveaway.Info.OngoingNewMany", raw.until, users, raw.peer, otherChannels(raw), raw.start) : l10n("Chat.Giveaway.Info.OngoingNew", raw.until, users, raw.peer, raw.start))
+        : (many ? l10n("Chat.Giveaway.Info.OngoingMany", raw.until, users, raw.peer, otherChannels(raw)) : l10n("Chat.Giveaway.Info.Ongoing", raw.until, users, raw.peer))
+}
+
+func finishedEnding(raw) {
+    let many = raw.channels > 1
+    let users = raw.onlyNew ? l10nPlural("Chat.Giveaway.Info.RandomUsers", raw.quantity) : l10nPlural("Chat.Giveaway.Info.RandomSubscribers", raw.quantity)
+    return raw.onlyNew
+        ? (many ? l10n("Chat.Giveaway.Info.EndedNewMany", raw.finish, users, raw.peer, raw.start) : l10n("Chat.Giveaway.Info.EndedNew", raw.finish, users, raw.peer, raw.start))
+        : (many ? l10n("Chat.Giveaway.Info.EndedMany", raw.finish, users, raw.peer) : l10n("Chat.Giveaway.Info.Ended", raw.finish, users, raw.peer))
+}
+
+func participation(raw) {
+    let many = raw.channels > 1
+    return raw.status == "notQualified" ? (many ? l10n("Chat.Giveaway.Info.NotQualifiedMany", raw.peer, otherChannels(raw), raw.until) : l10n("Chat.Giveaway.Info.NotQualified", raw.peer, raw.until)) :
+        raw.status == "joinedTooEarly" ? l10n("Chat.Giveaway.Info.NotAllowedJoinedEarly", raw.join) :
+        raw.status == "channelAdmin" ? l10n("Chat.Giveaway.Info.NotAllowedAdmin", raw.peer) :
+        raw.status == "disallowedCountry" ? l10n("Chat.Giveaway.Info.NotAllowedCountry") :
+        raw.status == "participating" ? (many ? l10n("Chat.Giveaway.Info.ParticipatingMany", raw.peer, otherChannels(raw)) : l10n("Chat.Giveaway.Info.Participating", raw.peer)) :
+        l10n("Chat.Giveaway.Info.AlmostOver")
+}
+
+func result(raw) = raw.status == "notWon" ? l10n("Chat.Giveaway.Info.DidntWin") : (raw.status == "refunded" ? "" : l10n("Chat.Giveaway.Info.Won", "🏆"))
+
+func giveawayDate(timestamp) = dates.fullDate(timestamp)
+
+func withDates(raw) = [
+    ...raw,
+    "until": giveawayDate(raw.until),
+    "start": raw.start == nil ? nil : giveawayDate(raw.start),
+    "finish": raw.finish == nil ? nil : giveawayDate(raw.finish),
+    "join": raw.join == nil ? nil : giveawayDate(raw.join)
+]
+
+on format(input) {
+    let raw = withDates(input)
+    let premiumPrize = raw.status == "wonPremium"
+    let starsPrize = raw.status == "wonStars"
+    let refunded = raw.status == "refunded"
+    let prizeText = raw.prize == nil ? "" : l10n("Giveaway.AdditionalPrize", raw.peer, "\(raw.quantity) \(raw.prize)") + "\n\n"
+    let ending = raw.completed ? finishedEnding(raw) : ongoingEnding(raw)
+    let activated = (raw.activated ?? 0) > 0 ? " " + l10nPlural("Chat.Giveaway.Info.ActivatedLinks", raw.activated) : ""
+    let status = raw.completed ? result(raw) : participation(raw)
+    let detail = raw.completed ? (refunded ? "" : "\n\n" + status) : (status == "" ? "" : "\n\n" + status)
+    output = [
+        "title": raw.completed ? l10n("Chat.Giveaway.Info.EndedTitle") : l10n("Chat.Giveaway.Info.Title"),
+        "text": intro(raw) + "\n\n" + prizeText + ending + activated + detail,
+        "warning": refunded ? l10n("Chat.Giveaway.Info.Refunded") : nil,
+        "ok": premiumPrize || starsPrize ? l10n("Chat.Giveaway.Info.ViewPrize") : (refunded ? l10n("Modal.OK") : l10n("Alert.OK")),
+        "cancel": premiumPrize ? l10n("Alert.Cancel") : (starsPrize ? l10n("Navigation.Close") : nil),
+        "slug": premiumPrize ? raw.slug : nil
+    ]
+}
+
+VStack {}

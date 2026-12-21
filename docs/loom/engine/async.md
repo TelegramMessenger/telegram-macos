@@ -186,6 +186,7 @@ A late `call.reply` or `call.fail` arriving after cancellation, timeout, or deal
 - Exceeding the rate bucket fails the await with `"rate"`.
 - Calling an async function above the document's trust level fails with `"denied"` (and is already rejected at compile and load time).
 - Reaching the timeout fails with `"timeout"` and marks the call completed so any later reply is ignored.
+- At `.app` trust a host whose call waits on the user (a write behind a modal progress that Escape cancels) calls `call.waiveTimeout()`; the await then ends only when the call answers, is cancelled or the screen closes. A branch of `all` or `race` waives its whole await's timeout.
 
 ## Editor and gallery
 

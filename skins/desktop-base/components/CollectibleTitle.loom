@@ -1,0 +1,10 @@
+component CollectibleTitle(h, variant = "standard") {
+    if variant == "compact" {
+        Text(spans: h.titleSpans).textAlign(.center).id("headerTitle")
+    } else if variant == "host" {
+        Text(spans: h.titleHostSpans).textAlign(.leading).padding(h: 2)
+            .frame(width: h.titleWidth + 4, height: h.titleHeight).id("headerTitle")
+    } else {
+        Text(spans: h.titleSpans).font(size: 18, weight: .medium).textAlign(.center).padding(h: pageInset).fillWidth().id("headerTitle")
+    }
+}

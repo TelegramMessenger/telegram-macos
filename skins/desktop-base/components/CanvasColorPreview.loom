@@ -1,0 +1,11 @@
+component CanvasColorPreview(color, alpha) {
+    ZStack {
+        CanvasChecker(cell: 8)
+        Rect()
+            .fill(color, opacity: alpha)
+            .frame(width: 64, height: 64)
+    }
+        .frame(width: 64, height: 64)
+        .cornerRadius(12)
+        .clip()
+}

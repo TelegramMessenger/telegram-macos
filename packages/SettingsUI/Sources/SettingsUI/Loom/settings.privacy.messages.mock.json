@@ -1,0 +1,179 @@
+{
+  "actions": [{"handle": "appear"}],
+  "state": {
+    "initial": {
+      "selection": {
+        "mode": "everyone",
+        "price": 0,
+        "nanos": 0
+      },
+      "exceptionCounts": [
+        2,
+        1
+      ]
+    }
+  },
+  "libraries": {
+    "account.isPremium": {
+      "value": true
+    },
+    "account.config": {
+      "sequence": [
+        {
+          "value": false
+        },
+        {
+          "value": true
+        },
+        {
+          "value": 10000
+        },
+        {
+          "value": 850
+        }
+      ]
+    }
+  },
+  "scenarios": {
+    "paid": {
+      "state": {
+        "initial": {
+          "selection": {
+            "mode": "paid",
+            "price": 250,
+            "nanos": 0
+          },
+          "exceptionCounts": [
+            2,
+            1
+          ]
+        }
+      },
+      "libraries": {
+        "account.isPremium": {
+          "value": true
+        },
+        "account.config": {
+          "sequence": [
+            {
+              "value": false
+            },
+            {
+              "value": true
+            },
+            {
+              "value": 10000
+            },
+            {
+              "value": 850
+            }
+          ]
+        }
+      }
+    },
+    "paidNoExceptions": {
+      "state": {
+        "initial": {
+          "selection": {
+            "mode": "paid",
+            "price": 10,
+            "nanos": 0
+          },
+          "exceptionCounts": []
+        }
+      },
+      "libraries": {
+        "account.isPremium": {
+          "value": true
+        },
+        "account.config": {
+          "sequence": [
+            {
+              "value": false
+            },
+            {
+              "value": true
+            },
+            {
+              "value": 500
+            },
+            {
+              "value": 800
+            }
+          ]
+        }
+      }
+    },
+    "locked": {
+      "state": {
+        "initial": {
+          "selection": {
+            "mode": "everyone",
+            "price": 0,
+            "nanos": 0
+          },
+          "exceptionCounts": []
+        }
+      },
+      "libraries": {
+        "account.isPremium": {
+          "value": false
+        },
+        "account.config": {
+          "sequence": [
+            {
+              "value": false
+            },
+            {
+              "value": true
+            },
+            {
+              "value": 10000
+            },
+            {
+              "value": 850
+            }
+          ]
+        }
+      }
+    },
+    "noPaid": {
+      "state": {
+        "initial": {
+          "selection": {
+            "mode": "contacts",
+            "price": 0,
+            "nanos": 0
+          },
+          "exceptionCounts": []
+        }
+      },
+      "libraries": {
+        "account.isPremium": {
+          "value": false
+        },
+        "account.config": {
+          "sequence": [
+            {
+              "value": true
+            },
+            {
+              "value": false
+            },
+            {
+              "value": null
+            },
+            {
+              "value": 850
+            }
+          ]
+        }
+      }
+    },
+    "loading": {
+      "state": {
+        "initial": null
+      }
+    }
+  }
+}

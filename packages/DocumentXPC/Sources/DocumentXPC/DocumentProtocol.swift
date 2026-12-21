@@ -1,6 +1,6 @@
 import Foundation
-import AppKit
 import IOSurface
+import BoundedMemory
 
 @objc public protocol DocumentServiceXPC {
     func ping(reply: @escaping (Bool) -> Void)
@@ -92,19 +92,23 @@ public enum DocumentLimits {
         guard width > 0, width <= 8192 else { return nil }
         let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * 4)
         guard validPixels(width: width, height: height, bytesPerRow: row), let result = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: row, .pixelFormat: bgra ? 0x42475241 : 0x52474241]), validSurface(result) else { return nil }
-        if clear { memset(result.baseAddress, 0, result.allocationSize) }
+        if clear, !SurfaceBytes.zero(result) { return nil }
         return result
     }
 
     public static func makeBoard() -> IOSurface? {
-        guard let board = IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4, .bytesPerRow: 64]) else { return nil }
-        board.baseAddress.storeBytes(of: UInt32(0), as: UInt32.self)
+        guard let board = IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4, .bytesPerRow: 64]), let word = BoardWord(board, offset: 0) else { return nil }
+        word.value = 0
         return board
     }
 
-    public static func boardAddress(_ board: IOSurface) -> UnsafeMutablePointer<UInt32>? {
+    public static func boardWord(_ board: IOSurface) -> BoardWord? {
         guard board.width == 16, board.height == 1, board.bytesPerRow == 64, board.bytesPerElement == 4, board.planeCount == 0, board.allocationSize >= 64, board.allocationSize <= 65536 else { return nil }
-        return board.baseAddress.assumingMemoryBound(to: UInt32.self)
+        return BoardWord(board, offset: 0)
+    }
+
+    public static func mapIntoProcess(_ surface: IOSurface) -> Bool {
+        SurfaceBytes.contains(surface, offset: 0, count: surface.allocationSize)
     }
 
     public static func context(_ surface: IOSurface) -> CGContext? {
@@ -114,17 +118,12 @@ public enum DocumentLimits {
     public static func context(_ surface: IOSurface, colorSpace: CGColorSpace) -> CGContext? {
         guard validSurface(surface) else { return nil }
         let info = surface.pixelFormat == 0x42475241 ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        return CGContext(data: surface.baseAddress, width: surface.width, height: surface.height, bitsPerComponent: 8, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: info)
-    }
-
-    public static func image(_ surface: IOSurface) -> CGImage? {
-        image(surface, colorSpace: CGColorSpaceCreateDeviceRGB())
+        return SurfaceBytes.context(surface, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: info)
     }
 
     public static func image(_ surface: IOSurface, colorSpace: CGColorSpace) -> CGImage? {
         guard validSurface(surface) else { return nil }
-        let data = Data(bytes: surface.baseAddress, count: surface.bytesPerRow * surface.height)
-        guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+        guard let data = SurfaceBytes.copy(surface, offset: 0, count: surface.bytesPerRow * surface.height), let provider = CGDataProvider(data: data as CFData) else { return nil }
         let info = surface.pixelFormat == 0x42475241 ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         return CGImage(width: surface.width, height: surface.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
@@ -183,9 +182,7 @@ public struct DocumentPDFMetadata: Codable {
 public struct DocumentPDFPage {
     public let imageSize: CGSize
     public let image: CGImage
-    public let text: String
     public let pageCount: Int
-    public let pageSize: CGSize
 }
 
 public struct DocumentRecognition: Codable {

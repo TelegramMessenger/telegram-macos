@@ -1,0 +1,12 @@
+test "the removal card uses the same rich details for measurement and display" {
+    set(info: ["sender": "Alice", "senderId": 1, "recipient": "ليلى", "recipientId": 2, "date": 1700000000, "now": 1800000000,
+        "dates": ["h12": true, "monthFirst": true, "separator": "/"], "text": "A 🎁 with a spoiler",
+        "entities": [["type": "customEmoji", "offset": 2, "length": 2, "fileId": "3"], ["type": "spoiler", "offset": 12, "length": 7]]])
+    handle("measure", args: [info, 340])
+    expect(measuredHeight == element("card").frame.height)
+    expect(measuredHeight > 24)
+    expect(card(info, 260, false).cardHeight >= card(info, 431, false).cardHeight)
+    expect(card(info, 340, true).radius == 0)
+    expect(card(info, 740, false).cardWidth == 600)
+    expect(contains(card(info, 340, false).accessibility, "A 🎁 with a spoiler"))
+}

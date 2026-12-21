@@ -1,0 +1,34 @@
+{
+  "scenarios": {
+    "copied": {
+      "state": {
+        "data": {
+          "ready": true,
+          "copied": true,
+          "secret": "x7Kd-29Qa-mP4e-Lw8Z",
+          "viewerName": "Telegram Export Viewer",
+          "dataFolderName": "ChatExport_2026-12-15"
+        }
+      }
+    },
+    "loading": {
+      "state": {
+        "data": {
+          "ready": false,
+          "copied": false,
+          "viewerName": "",
+          "dataFolderName": ""
+        }
+      }
+    }
+  },
+  "state": {
+    "data": {
+      "ready": true,
+      "copied": false,
+      "secret": "x7Kd-29Qa-mP4e-Lw8Z",
+      "viewerName": "Telegram Export Viewer",
+      "dataFolderName": "ChatExport_2026-12-15"
+    }
+  }
+}

@@ -1,0 +1,4 @@
+test "draws a bar per author" {
+    expect(element("bar:Lena").text == "Lena 2")
+    expect(element("bar:Max").text == "Max 1")
+}

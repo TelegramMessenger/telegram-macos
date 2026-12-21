@@ -10,9 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "MessageMedia", path: "../MessageMedia"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "Loom", path: "../Loom"),
     ],
@@ -21,12 +19,16 @@ let package = Package(
             name: "TelegramMediaImages",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "MessageMedia", package: "MessageMedia"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "LoomUI", package: "Loom"),
             ],
             path: "Sources/TelegramMediaImages"),
+        .testTarget(
+            name: "TelegramMediaImagesTests",
+            dependencies: [
+                "TelegramMediaImages",
+                .product(name: "SharedCore", package: "SharedCore"),
+            ]),
     ]
 )

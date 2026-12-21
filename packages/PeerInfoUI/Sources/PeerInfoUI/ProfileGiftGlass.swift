@@ -1,7 +1,8 @@
 import AppKit
 import Metal
 import MetalEngine
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI
 
 final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     struct Parameters: Equatable {
@@ -192,17 +193,13 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         if pass == .rim {
             let radius = parameters.geometry.z
             let lightParameters = [SIMD4(parameters.geometry.x, parameters.geometry.y, radius, radius), SIMD4(parameters.geometry.w, 1, radius, 0)]
-            lightParameters.withUnsafeBytes { data in
-                encoder.setFragmentBytes(data.baseAddress!, length: data.count, index: 0)
-            }
+            encoder.setFragmentBytes(lightParameters, length: MemoryLayout<SIMD4<Float>>.stride * lightParameters.count, index: 0)
         } else if pass == .club {
             let clubParameters = [
                 SIMD4(parameters.geometry.x, parameters.geometry.y, parameters.geometry.z, parameters.extra.x),
                 parameters.motion, parameters.pullSquash,
             ]
-            clubParameters.withUnsafeBytes { data in
-                encoder.setFragmentBytes(data.baseAddress!, length: data.count, index: 0)
-            }
+            encoder.setFragmentBytes(clubParameters, length: MemoryLayout<SIMD4<Float>>.stride * clubParameters.count, index: 0)
         } else {
             encoder.setFragmentBytes(&parameters, length: MemoryLayout.size(ofValue: parameters), index: 0)
         }
@@ -212,9 +209,7 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
                 var empty: Float = 0
                 encoder.setFragmentBytes(&empty, length: MemoryLayout<Float>.size, index: 1)
             } else {
-                stars.withUnsafeBytes { data in
-                    encoder.setFragmentBytes(data.baseAddress!, length: data.count, index: 1)
-                }
+                encoder.setFragmentBytes(stars, length: MemoryLayout<Float>.stride * stars.count, index: 1)
             }
             encoder.setFragmentBytes(&count, length: MemoryLayout.size(ofValue: count), index: 2)
             if pass == .body || pass == .front {
@@ -254,11 +249,8 @@ private final class ProfileGiftLens: NSObject, CALayerDelegate {
     private var amount: CGFloat = 0
 
     init?(scale: CGFloat) {
-        let selector = NSSelectorFromString("filterWithName:")
-        guard let filterClass = NSClassFromString("CAFilter") as AnyObject as? NSObjectProtocol,
-              filterClass.responds(to: selector),
-              let displacement = filterClass.perform(selector, with: "displacementMap")?.takeUnretainedValue() as? NSObject,
-              let backdrop = ee2_createBackdropLayer() else { return nil }
+        guard let displacement = LoomVariableBlur.filter("displacementMap"),
+              let backdrop = LoomVariableBlur.backdropClass?.init() else { return nil }
         self.displacement = displacement
         self.backdrop = backdrop
         super.init()
@@ -266,7 +258,7 @@ private final class ProfileGiftLens: NSObject, CALayerDelegate {
         backdrop.delegate = self
         backdrop.setValue(scale as NSNumber, forKey: "scale")
         backdrop.rasterizationScale = scale
-        if let blur = ee2_makeBlurFilter() {
+        if let blur = LoomVariableBlur.filter("gaussianBlur") {
             blur.setValue(0.5 as NSNumber, forKey: "inputRadius")
             backdrop.filters = [blur]
         }
@@ -319,7 +311,9 @@ private final class ProfileGiftLens: NSObject, CALayerDelegate {
 final class ProfileGiftGlass {
     private let body: ProfileGiftDropLayer
     private let front: ProfileGiftDropLayer
-    private var lens: ProfileGiftLens?
+    private var lens: ProfileGiftLens? {
+        willSet { lens?.layer.removeFromSuperlayer() }
+    }
     private let color: SIMD3<Float>
     private var symbol: MTLTexture?
     private var hasLens = false
@@ -350,7 +344,6 @@ final class ProfileGiftGlass {
     func release() {
         body.clear()
         front.clear()
-        lens?.layer.removeFromSuperlayer()
         lens = nil
         hasLens = false
     }
@@ -362,17 +355,14 @@ final class ProfileGiftGlass {
         return CGSize(width: pull.width * factor, height: pull.height * factor)
     }
 
-    static func topClearance(radius: CGFloat, moment: ProfileOrbitMoment) -> CGFloat {
-        let pull = liquidPull(moment.pull, radius: radius, orbitRadius: moment.radius)
-        let dent = hypot(moment.squash.width, moment.squash.height)
-        return radius * (1.2 + 0.18 * dent) + 1.7 * abs(pull.height) + 4
-    }
-
-    static func rasterOffset(at position: CGPoint, in view: NSView, scale: CGFloat) -> CGPoint {
-        let windowPoint = view.convert(position, to: nil)
-        let snapped = CGPoint(x: (windowPoint.x * scale).rounded() / scale,
-                              y: (windowPoint.y * scale).rounded() / scale)
-        let localPoint = view.convert(snapped, from: nil)
+    static func rasterOffset(at position: CGPoint, in layer: CALayer?, scale: CGFloat) -> CGPoint {
+        guard let layer else { return .zero }
+        var root = layer
+        while let parent = root.superlayer { root = parent }
+        let rootPoint = root.convert(position, from: layer)
+        let snapped = CGPoint(x: (rootPoint.x * scale).rounded() / scale,
+                              y: (rootPoint.y * scale).rounded() / scale)
+        let localPoint = layer.convert(snapped, from: root)
         return CGPoint(x: localPoint.x - position.x, y: localPoint.y - position.y)
     }
 
@@ -398,13 +388,8 @@ final class ProfileGiftGlass {
 
         if showsLens != hasLens {
             hasLens = showsLens
-            if showsLens {
-                lens = ProfileGiftLens(scale: scale)
-                if let lens { host?.insertSublayer(lens.layer, at: 0) }
-            } else {
-                lens?.layer.removeFromSuperlayer()
-                lens = nil
-            }
+            lens = showsLens ? ProfileGiftLens(scale: scale) : nil
+            if let lens { host?.insertSublayer(lens.layer, at: 0) }
         }
         lens?.update(center: center, bodyFrame: frame, parameters: parameters)
     }

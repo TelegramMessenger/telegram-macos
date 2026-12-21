@@ -6,34 +6,7 @@ import "./chat.history.drawn.webpage.loom"
 import "./chat.history.drawn.thinking.loom"
 
 component RichRect(e) {
-    if e.t {
-        if e.u {
-            Rect().frame(width: e.w, height: e.h).backdrop(material: "window", tint: e.t)
-                .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br).clip()
-                .opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
-        } else {
-            Rect().frame(width: e.w, height: e.h).backdrop(material: "window", tint: e.t)
-                .cornerRadius(e.r, curve: "continuous").clip().opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
-        }
-    } else if e.u {
-        Rect().background(e.c).frame(width: e.w, height: e.h)
-            .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br)
-            .border(e.bc, e.bw).opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
-    } else if e.cv {
-        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r, curve: "continuous")
-            .border(e.bc, e.bw).opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
-    } else {
-        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r)
-            .border(e.bc, e.bw).opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
-    }
-}
-
-component RichBarBox(e) {
-    ZStack(alignment: .topLeading) {
-        if e.bn != "" {
-            Image(e.bn).contentMode("stretch").frame(width: e.bbw, height: e.bbh).offset(x: e.bx, y: e.by)
-        }
-    }.frame(width: e.w, height: e.h).background(e.c).cornerRadius(e.r, curve: "continuous").clip().offset(x: e.x, y: e.y).id(e.i)
+    RichMediaBlock(e: e)
 }
 
 component RichElement(e, t = nil, tk = nil) {
@@ -41,14 +14,7 @@ component RichElement(e, t = nil, tk = nil) {
         if e.k == "r" {
             RichRect(e: e)
         } else if e.k == "i" {
-            if e.u {
-                Image(e.n).contentMode(e.m).crossfade(e.v).preventsCapture(e.pc ?? false).frame(width: e.w, height: e.h)
-                    .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br)
-                    .opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
-            } else {
-                Image(e.n).contentMode(e.m).crossfade(e.v).preventsCapture(e.pc ?? false).frame(width: e.w, height: e.h).cornerRadius(e.r)
-                    .opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
-            }
+            RichImage(e: e)
         } else if e.k == "rb" {
             RichBarBox(e: e)
         } else {
@@ -59,9 +25,9 @@ component RichElement(e, t = nil, tk = nil) {
             if e.k == "pollOption" {
                 PollOption(e: e)
             } else if e.k == "pollRect" {
-                PollRect(e: e)
+                PollFrameRect(e: e)
             } else if e.k == "pollBar" {
-                PollBar(e: e)
+                PollVoteBar(e: e)
             } else {
                 PollAvatar(e: e)
             }
@@ -72,17 +38,16 @@ component RichElement(e, t = nil, tk = nil) {
         } else if e.k == "pollShimmer" {
             PollShimmer(e: e)
         } else if e.k == "pollSpinner" {
-            Spinner().color(e.c).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y)
+            PollSpinner(e: e)
                 .transition(.fade).animation(duration: 0.2, curve: "easeOut").id(e.i)
         } else if e.k == "pollSpoiler" {
             PollSpoiler(e: e)
         } else if e.k == "pollTime" {
-            PollTime(e: e, s: tk ? (tk[e.i] ?? e.title) : e.title)
+            PollTimer(e: e, s: tk ? (tk[e.i] ?? e.title) : e.title)
         }
     } else if e.k == "c" || e.k == "m" || startsWith(e.k, "rs") || startsWith(e.k, "thk") {
         if e.k == "c" {
-            Circle().background(e.c).border(e.bc, e.bw).frame(width: e.w, height: e.h)
-                .opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
+            RichCircle(e: e)
         } else if e.k == "m" {
             Media(e.n).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).id(e.i)
         } else if startsWith(e.k, "rs") {
@@ -109,13 +74,6 @@ component RichElement(e, t = nil, tk = nil) {
     } else if e.k == "markupButton" {
         RichMarkupButton(e: e, t: t)
     } else if e.k == "invoiceDust" {
-        ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                Rect().background(e.c).frame(width: e.buttonWidth, height: e.buttonHeight)
-                    .cornerRadius(e.buttonHeight / 2, curve: "continuous").offset(x: e.buttonX, y: e.buttonY).id("invoiceButton")
-            }.frame(width: e.w, height: e.h).particles(style: "spoiler", revealed: false)
-        }.frame(width: e.w, height: e.h)
-            .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br)
-            .clip().offset(x: e.x, y: e.y).id(e.i)
+        InvoiceDust(e: e)
     }
 }

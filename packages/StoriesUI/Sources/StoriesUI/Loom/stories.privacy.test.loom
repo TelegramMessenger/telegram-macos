@@ -1,0 +1,58 @@
+test "caption validation follows the current account limit" {
+    set(limits: ["current": ["storyCaptionLength": 3]], caption: "abc🙂")
+    expect(!captionFits(captionLimit()))
+    set(limits: ["current": ["storyCaptionLength": 5]])
+    expect(captionFits(captionLimit()))
+}
+
+test "A posting identity check blocks a second menu" {
+    scenario("pending")
+    handle("open", args: ["sender"])
+    expectCall("ui.menu", count: 0)
+}
+
+test "Loading the block list waits in the gray list footer and blocks other edits" {
+    scenario("loadingBlocked")
+    expect(element("grayList").exists)
+    handle("link", args: ["select_people"])
+    expectCall("stories.blockedAudience", count: 0)
+    handle("editAudience", args: ["friends"])
+    expectCall("ui.publish", count: 0)
+}
+
+test "A block list that did not load gives the footer back with the error" {
+    scenario("blockedFailed")
+    expectCall("stories.blockedAudience", count: 1)
+    expect(state("pending") == "")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.publish", count: 0)
+}
+
+test "Saving close friends waits in their row and keeps the audience" {
+    scenario("savingFriends")
+    handle("selectAudience", args: ["everyone"])
+    expect(state("privacy").selected == "friends")
+    handle("send")
+    expectCall("stories.post", count: 0)
+}
+
+test "the sender menu lists the current identity first with its ring, cut titles and member counts" {
+    set(mode: "create", ready: true, privacy: ["selected": "everyone", "sendAs": "chan", "screenshots": true, "pin": true], account: ["self": "me", "senders": [
+        ["id": "me", "title": "Personal account", "avatar": "me", "kind": "user"],
+        ["id": "chan", "title": "A channel with a very long title", "avatar": "chan", "kind": "channel", "subscribers": 3],
+        ["id": "grp", "title": "Group", "avatar": "grp", "kind": "group"]]])
+    expect(count(senderMenu()) == 4 && senderMenu()[0].enabled == false)
+    expect(senderMenu()[1].id == "chan" && senderMenu()[1].ring && senderMenu()[1].title == "A channel with a ...")
+    expect(senderMenu()[2].id == "me" && !senderMenu()[2].ring && senderMenu()[3].id == "grp")
+    expect(senderMenu()[3].status == "group" && senderMenu()[2].status == "personal account" && senderMenu()[1].status == "3 subscribers")
+}
+
+test "A profile story targets its channel without replacing the default posting identity" {
+    set(mode: "create", initialSender: "chan", saved: ["preferences": ["sendAs": "me"]], account: ["self": "me", "captionLimit": 200, "senders": [["id": "me"], ["id": "chan"]]], ready: false)
+    handle("initialize")
+    expect(senderId() == "chan")
+    expectCall("stories.savePostPreferences", count: 0)
+    set(account: ["self": "me", "captionLimit": 200, "senders": [["id": "me"]]])
+    handle("send")
+    expectCall("stories.post", count: 0)
+}

@@ -1,61 +1,125 @@
 import Foundation
+import LoomCore
 
 public enum LoomPrelude {
-    public static let telegram: String = expand(load())
+    public static let telegram: String = {
+        LoomTelegramModules.register()
+        return expand(load())
+    }()
 
-    public static let docs: String? = loadDocs()
+    public static let skinDocs = LoomTelegramResources.markdown("skins")
+    public static let docs = LoomTelegramResources.markdown("prelude")
+    public static let sourceURL = LoomTelegramResources.source.appendingPathComponent("prelude.loom")
     public static let repositoryPath = "packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom"
+    public static let familiesRepositoryPath = "packages/LoomTelegram/Sources/LoomTelegram/Resources/families"
 
-    public static var sourceURL: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Resources/prelude.loom")
+    public static let tokenDefaults = ["pageInset": 20, "rowInset": 14, "headerInset": 34, "sectionGap": 20, "listRowHeight": 40, "cardCornerRadius": 20,
+                                       "pickerRowHeight": 42, "pickerRowPhoto": 32, "pickerRowInset": 10, "menuIconGap": 6, "tooltipPadH": 12, "tooltipPadV": 6,
+                                       "profileCardWidth": 674, "profileCardRadius": 26]
+
+    public static func token(_ name: String, in tokens: [String: Int]) -> Int? {
+        guard let value = tokenDefaults[name] else { return tokens[name] }
+        let density = min(125, max(80, tokens["density"] ?? 100))
+        return tokens[name] ?? (value * density + 50) / 100
     }
 
-    static func loadDocs() -> String? {
-        if let url = LoomTelegramResources.bundle.url(forResource: "prelude", withExtension: "md"), let text = try? String(contentsOf: url, encoding: .utf8) {
-            return text
+    public static func styled(tokens: [String: Int]) -> String {
+        var text = telegram
+        let fixed = ["tooltipGap": 4, "tooltipEdge": 10, "modalHeaderHeight": 56, "modalFooterHeight": 60, "alertWidth": 280, "alertOptionsWidth": 350, "profileValueLeading": 14, "profileValueSize": 0, "profileColoredBody": 1, "profileCompactHeader": 0, "profileAvatarSize": 120, "profileMediaList": 0, "profileFieldLayout": 0, "profileGiftGlass": 1, "walletCardFlight": 0, "giftDetailWidth": 0, "modalCloseTrailing": 0, "toastMeasureInWindow": 0, "chatStackBack": 0, "messageMenuLayout": 0, "compactPlayer": 0, "chatDateCalendar": 0, "datePillFullWidth": 0, "folderSettingsLayout": 0, "proxySettingsLayout": 0, "languagePackLayout": 0, "accountInfoLayout": 0, "dataStorageLayout": 0, "notificationSettingsLayout": 0, "mediaSendDialog": 0]
+        for (name, value) in tokenDefaults.merging(fixed, uniquingKeysWith: { _, rhs in rhs }) {
+            guard let adjusted = token(name, in: tokens), adjusted != value else { continue }
+            text = text.replacingOccurrences(of: "let \(name) = \(value)\n", with: "let \(name) = \(adjusted)\n")
         }
-        return try? String(contentsOf: sourceURL.deletingPathExtension().appendingPathExtension("md"), encoding: .utf8)
+        if let infoInset = tokens["infoInset"] { text = text.replacingOccurrences(of: "let infoInset = pageInset\n", with: "let infoInset = \(infoInset)\n") }
+        return text
     }
 
     static func load() -> String {
+        var urls = LoomTelegramResources.candidates("prelude", "loom")
         #if DEBUG
-        if let path = ProcessInfo.processInfo.environment["LOOM_PRELUDE_PATH"], let text = try? String(contentsOfFile: path, encoding: .utf8) {
-            return text
-        }
-        let fromSource = true
-        #else
-        let fromSource = !Bundle.main.bundlePath.hasSuffix(".app") && !Bundle.main.bundlePath.hasSuffix(".appex")
+        if let path = ProcessInfo.processInfo.environment["LOOM_PRELUDE_PATH"] { urls.insert(URL(fileURLWithPath: path), at: 0) }
         #endif
-        if fromSource, let text = try? String(contentsOf: sourceURL, encoding: .utf8) {
-            return text
-        }
-        if let url = LoomTelegramResources.bundle.url(forResource: "prelude", withExtension: "loom"), let text = try? String(contentsOf: url, encoding: .utf8) {
-            return text
+        for url in urls {
+            if let text = try? String(contentsOf: url, encoding: .utf8) {
+                return assemble(text, families: url.deletingLastPathComponent().appendingPathComponent("families", isDirectory: true))
+            }
         }
         return ""
     }
 
-    public static func expand(_ text: String) -> String {
-        let trimmed = text.hasSuffix("\n") ? String(text.dropLast()) : text
-        return trimmed
-            .replacingOccurrences(of: "{{barFadeColors}}", with: barFadeColors)
-            .replacingOccurrences(of: "{{barFadeStops}}", with: barFadeStops)
+    public static func assemble(_ core: String, families folder: URL?) -> String {
+        guard LoomPreludeBundle(core) == nil, let folder else { return core }
+        let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "loom" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let families = files.compactMap { url in
+            try? LoomPreludeBundle.Family(name: url.deletingPathExtension().lastPathComponent, text: String(contentsOf: url, encoding: .utf8))
+        }
+        guard !families.isEmpty else { return core }
+        return LoomPreludeBundle(core: core + "\n" + LoomSkinContracts.forwarding, families: families).text
     }
 
+    public static func expand(_ text: String) -> String {
+        let source = text.hasSuffix("\n") ? String(text.dropLast()) : text
+        return source.replacingOccurrences(of: "{{barFadeColors}}", with: barFadeColors, options: .literal)
+            .replacingOccurrences(of: "{{barFadeStops}}", with: barFadeStops, options: .literal)
+    }
 
     static let barFadeSolid = 0.4
-    static var barFadeAlphas: [Double] {
-        (0...32).map { i -> Double in
-            let t = Double(i) / 32
-            return 0.6 * (1 - t * t * t * (t * (t * 6 - 15) + 10))
-        }
+    static let barFadeAlphas: [Double] = (0...32).map { i -> Double in
+        let t = Double(i) / 32
+        return 0.6 * (1 - t * t * t * (t * (t * 6 - 15) + 10))
     }
-    static var barFadeColors: String {
-        "[" + ([0.6, 0.6] + barFadeAlphas).map { "color(.background, opacity: \($0))" }.joined(separator: ", ") + "]"
+    static let barFadeColors: String = "[" + ([0.6] + barFadeAlphas).map { "color(.background, opacity: \($0))" }.joined(separator: ", ") + "]"
+    static let barFadeStops = "[0.0, " + (0...32).map { String(barFadeSolid + (1 - barFadeSolid) * Double($0) / 32) }.joined(separator: ", ") + "]"
+}
+
+public enum LoomSkinPolicy {
+    private static let protected = [
+        "webapp.terms_header", "peer.permission_rights", "channel.admin", "community.admins.rights",
+        "chat.delete_group_messages", "boost.reassign", "calls.joinvoicechat", "settings.developer", "report.", "main.update",
+        "auth.", "passcode.", "proxy.", "recovery.", "passkeys.", "input.password", "peerinfo.secretkey", "chat.security",
+        "account.verifyage", "hiddenchats.phrase", "peerinfo.agentprovider.key", "sessions.", "settings.cancelreset",
+        "settings.phone.", "settings.lockdown", "settings.logout", "export.account", "chat.export",
+        "payments.", "payment.", "wallet.", "ton.", "monetization.", "stars.", "premium.gifting", "premium.boarding",
+        "boost.giveaway", "chat.dice.stake", "chat.input.paidstars", "media.paidprice", "stories.live.starmessage",
+        "privacy.", "invite.privacy", "settings.privacy", "settings.security", "settings.sessions", "settings.twostep",
+        "settings.autoremove", "settings.chatautodelete", "settings.blocked", "peer.blocklist", "stories.privacy",
+        "webapp.emojistatus_permission", "webapp.transferdata", "webapp.sharemessage", "premium.status",
+        "settings.passcode", "settings.skins", "settings.appearance", "settings.appupdate", "plugin.", "alerts.", "modal.chrome",
+        "developer.workspace", "settings.aitools", "developer.loomconsent", "ai.shortcut.", "ai.access", "ai.settings", "ai.connect", "ai.agent.edit", "ai.agent.instructions"
+    ]
+
+    private static let protectedIDs = LoomScreenIDMemo { id in protected.contains(where: id.hasPrefix) }
+
+    public static func isProtected(_ id: String) -> Bool { protectedIDs(id) }
+}
+
+public final class LoomScreenIDMemo {
+    public static let capacity = 4096
+    private let check: (String) -> Bool
+    private let lock = NSLock()
+    private var answers: [String: Bool] = [:]
+    private var evaluations = 0
+
+    public init(_ check: @escaping (String) -> Bool) { self.check = check }
+
+    var checks: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return evaluations
     }
-    static var barFadeStops: String {
-        let ramp: [Double] = (0...32).map { i -> Double in barFadeSolid + (1 - barFadeSolid) * Double(i) / 32 }
-        let stops: [Double] = [0, barFadeSolid] + ramp
-        return "[" + stops.map { "\($0)" }.joined(separator: ", ") + "]"
+
+    public func callAsFunction(_ id: String) -> Bool {
+        lock.lock()
+        let known = answers[id]
+        lock.unlock()
+        if let known { return known }
+        let answer = check(id)
+        lock.lock()
+        if answers.count >= Self.capacity { answers.removeAll(keepingCapacity: true) }
+        answers[id] = answer
+        evaluations += 1
+        lock.unlock()
+        return answer
     }
 }

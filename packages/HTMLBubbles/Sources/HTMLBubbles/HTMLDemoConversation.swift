@@ -2,32 +2,24 @@ import Foundation
 
 public struct HTMLDemoParticipant {
     public let id: String
-    public let name: String
     public let isMe: Bool
 }
 
 public struct HTMLDemoMessageTemplate {
     public let senderId: String
     public let html: String
-    public let minuteOfDay: Int
     public let delay: Double
     public let activeKeys: [String]
 }
 
 public final class HTMLDemoConversation {
     public let id: String
-    public fileprivate(set) var title: String = "Untitled"
-    public fileprivate(set) var subtitle: String = ""
     public fileprivate(set) var participants: [HTMLDemoParticipant] = []
     public fileprivate(set) var messages: [HTMLDemoMessageTemplate] = []
     public fileprivate(set) var actions: [String: [HTMLDemoMessageTemplate]] = [:]
 
     init(id: String) {
         self.id = id
-    }
-
-    public var isGroup: Bool {
-        return participants.count > 2
     }
 
     public var me: HTMLDemoParticipant? {
@@ -44,15 +36,14 @@ public final class HTMLDemoConversation {
 
         var actionId: String?
         var actionMessages: [HTMLDemoMessageTemplate] = []
-        var header: (sender: String, minute: Int, bare: Bool, delay: Double, keys: [String])?
+        var header: (sender: String, bare: Bool, delay: Double, keys: [String])?
         var body: [String] = []
-        var fallbackMinute = 9 * 60
 
         func flush() {
             if let current = header {
                 let content = body.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
                 let html = current.bare ? content : "<div class=\"widget\">\n" + content + "\n</div>"
-                let template = HTMLDemoMessageTemplate(senderId: current.sender, html: html, minuteOfDay: current.minute, delay: current.delay, activeKeys: current.keys)
+                let template = HTMLDemoMessageTemplate(senderId: current.sender, html: html, delay: current.delay, activeKeys: current.keys)
                 if actionId != nil {
                     actionMessages.append(template)
                 } else {
@@ -78,7 +69,6 @@ public final class HTMLDemoConversation {
                 var bare = false
                 var delay: Double = 0
                 var keys: [String] = []
-                var minute: Int?
                 for token in tokens.dropFirst() {
                     if token == "bare" {
                         bare = true
@@ -86,22 +76,9 @@ public final class HTMLDemoConversation {
                         delay = Double(token.dropFirst(6)) ?? 0
                     } else if token.hasPrefix("on=") {
                         keys.append(contentsOf: token.dropFirst(3).components(separatedBy: ",").filter { !$0.isEmpty })
-                    } else if token.contains(":") {
-                        let parts = token.components(separatedBy: ":")
-                        if parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]) {
-                            minute = h * 60 + m
-                            fallbackMinute = h * 60 + m
-                        }
                     }
                 }
-                let resolvedMinute: Int
-                if let minute = minute {
-                    resolvedMinute = minute
-                } else {
-                    resolvedMinute = fallbackMinute
-                    fallbackMinute += 1
-                }
-                header = (tokens.first ?? "", resolvedMinute, bare, delay, keys)
+                header = (tokens.first ?? "", bare, delay, keys)
                 continue
             }
             if line.hasPrefix("@on ") {
@@ -126,24 +103,17 @@ public final class HTMLDemoConversation {
                 key = line
                 value = ""
             }
-            switch key {
-            case "@chat":
-                conversation.title = value
-            case "@subtitle":
-                conversation.subtitle = value
-            case "@participant":
+            if key == "@participant" {
                 let fields = value.components(separatedBy: "|").map { $0.trimmingCharacters(in: whitespace) }
                 if fields.count >= 2 {
-                    conversation.participants.append(HTMLDemoParticipant(id: fields[0], name: fields[1], isMe: fields.count > 3 && fields[3] == "me"))
+                    conversation.participants.append(HTMLDemoParticipant(id: fields[0], isMe: fields.count > 3 && fields[3] == "me"))
                 }
-            default:
-                break
             }
         }
         flush()
         flushAction()
         if conversation.me == nil {
-            conversation.participants.insert(HTMLDemoParticipant(id: "me", name: "You", isMe: true), at: 0)
+            conversation.participants.insert(HTMLDemoParticipant(id: "me", isMe: true), at: 0)
         }
         return conversation
     }

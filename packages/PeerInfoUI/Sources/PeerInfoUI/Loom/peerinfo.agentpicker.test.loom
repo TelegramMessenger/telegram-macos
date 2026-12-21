@@ -1,0 +1,36 @@
+test "tapping a model picks it" {
+    tap("agent_model_gpt-5")
+    expect(picker.draft.id == "gpt-5")
+    expect(button.enabled)
+}
+
+test "load more asks for the next page" {
+    tap("agent_models_more")
+    expect(request.offset == "3")
+}
+
+test "search sends a single-line query" {
+    handle("input", args: ["agent_model_search", "gpt\nfive"])
+    expect(state("search") == "gpt five")
+    expect(request == nil)
+    advance(310)
+    expect(request.query == "gpt five")
+}
+
+test "a failed catalog offers a retry" {
+    scenario("catalogErrorEmpty")
+    tap("agent_models_retry")
+    expect(request.revision == 1)
+}
+
+test "effort rows pick an effort" {
+    scenario("efforts")
+    tap("agent_effort_ultra")
+    expect(picker.draft.id == "ultra")
+}
+
+test "save needs a changed draft" {
+    expect(!state("button").enabled)
+    handle("primary")
+    expectCall("agents.configure", count: 0)
+}

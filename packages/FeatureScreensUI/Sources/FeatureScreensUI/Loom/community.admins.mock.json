@@ -1,0 +1,9 @@
+{
+  "state": {"communityId": "42", "info": {"canAdd": true, "loaded": true, "ids": ["1", "2", "3"], "roles": {"1": {"creator": true}, "2": {"creator": false, "rights": {"changeInfo": true, "manageLinkedPeers": false, "banUsers": true, "addAdmins": false}, "promoter": {"title": "Alice"}}, "3": {"creator": false}}}, "admins": [{"id": "1", "title": "Alice", "avatar": "peer:1"}, {"id": "2", "title": "Bob", "avatar": "peer:2"}, {"id": "3", "title": "Carol", "avatar": "peer:3"}]},
+  "scenarios": {
+    "member": {"state": {"info": {"canAdd": false, "loaded": true, "ids": ["1", "2"], "roles": {"1": {"creator": true}, "2": {"creator": false, "rights": {"changeInfo": true, "manageLinkedPeers": false, "banUsers": true, "addAdmins": false}, "promoter": {"title": "Alice"}}}}, "admins": [{"id": "1", "title": "Alice", "avatar": "peer:1"}, {"id": "2", "title": "Bob", "avatar": "peer:2"}]}},
+    "loading": {"state": {"info": {"canAdd": true, "loaded": false, "ids": [], "roles": {}}, "admins": []}},
+    "loadingMember": {"state": {"info": {"canAdd": false, "loaded": false, "ids": [], "roles": {}}, "admins": []}},
+    "empty": {"state": {"info": {"canAdd": true, "loaded": true, "ids": [], "roles": {}}, "admins": []}}
+  }
+}

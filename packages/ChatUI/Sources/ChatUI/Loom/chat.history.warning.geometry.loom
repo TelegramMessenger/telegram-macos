@@ -1,0 +1,40 @@
+let warningIconSide = 40
+let warningLabelGap = 10
+let warningActionGap = 10
+let warningLineGap = 2
+let warningPanelPadding = 10
+let warningPanelRadius = 12
+let warningPillInsetX = 10
+let warningPillInsetY = 5
+
+func warningX(p) = p.bubbled && !p.incoming ? p.width - p.right - p.card.w : p.left
+func aligned(value, scale) = floor(value * scale) / scale
+
+func warningLine(label, role, color, maxW) = label == nil ? nil : [...label, "role": role, "color": color, "maxW": max(1, maxW)]
+
+func warningArtwork(c) {
+    let pad = c.flat ? 0 : warningPanelPadding
+    let row = ["x": pad, "y": 0, "w": c.w - pad * 2, "h": c.h]
+    let pillW = (c.action.w ?? 0) + warningPillInsetX * 2
+    let pillH = (c.action.h ?? 0) + warningPillInsetY * 2
+    let pillX = max(row.x + warningIconSide + warningLabelGap + warningActionGap, row.x + row.w - pillW)
+    let textMax = pillX - warningActionGap - (row.x + warningIconSide + warningLabelGap)
+    return [
+        "frame": ["x": 0, "y": 0, "w": c.w, "h": c.h], "row": row, "scale": c.scale, "radius": warningPanelRadius,
+        "labelGap": warningLabelGap, "lineGap": warningLineGap,
+        "icon": ["x": row.x, "y": row.y + aligned((row.h - warningIconSide) / 2, c.scale), "w": warningIconSide, "h": warningIconSide],
+        "pill": ["x": pillX, "y": row.y + aligned((row.h - pillH) / 2, c.scale), "w": pillW, "h": pillH],
+        "panel": c.flat ? nil : c.panel, "well": c.pill, "iconBackground": c.flat ? c.icon : c.pill, "iconForeground": c.ink,
+        "title": warningLine(c.title, "headline", c.titleInk, textMax), "subtitle": warningLine(c.subtitle, "callout", c.subtitleInk, textMax),
+        "action": warningLine(c.action, "calloutStrong", c.ink, pillW)
+    ]
+}
+
+func drawnWarning(s) = s.card == nil ? s : warningFields(s, s.card, warningArtwork(s.card))
+
+func warningFields(s, c, a) {
+    return [...s, ...s.frame, "flat": c.flat, "panel": a.panel, "radius": a.radius,
+        "icon": [...a.icon, "c": a.iconBackground], "pill": [...a.pill, "c": a.well],
+        "title": c.title.text, "subtitle": c.subtitle.text, "action": c.action.text,
+        "titleColor": c.titleInk, "subtitleColor": c.subtitleInk, "actionColor": c.ink]
+}

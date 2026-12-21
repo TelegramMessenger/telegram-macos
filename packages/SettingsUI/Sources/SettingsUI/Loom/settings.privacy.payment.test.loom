@@ -1,0 +1,23 @@
+test "clearing requires separate confirmation and respects unchecked shipping" {
+    expect(shipping && payment)
+    tap("option.0")
+    expect(!shipping && payment)
+    handle("primary")
+    expect(confirming && !element("option.1").exists)
+    expectCall("account.clearPaymentInfo", count: 0)
+    handle("primary")
+    expectCall("account.clearPaymentInfo", args: [false, true], count: 1)
+}
+
+test "empty selection and cancelling do not clear information" {
+    tap("option.0")
+    tap("option.1")
+    expect(!button.enabled)
+    handle("primary")
+    expect(!confirming)
+    tap("option.0")
+    handle("primary")
+    handle("cancel")
+    expectCall("account.clearPaymentInfo", count: 0)
+    expectCall("ui.done", count: 1)
+}

@@ -1,0 +1,44 @@
+test "rangeDateTitle formats timestamps as medium dates and rejects nil or out-of-range values" {
+    expect(rangeDateTitle(nil) == nil)
+    expect(rangeDateTitle(253402300800) == nil)
+    expect(rangeDateTitle(-253402300800) == nil)
+    expect(rangeDateTitle(0) == formatDate(0, "medium"))
+    expect(rangeDateTitle(-86400) == formatDate(-86400, "medium"))
+    expect(rangeDateTitle(-2208988800) == formatDate(-2208988800, "medium"))
+    expect(rangeDateTitle(1709208000) == formatDate(1709208000, "medium"))
+    expect(rangeDateTitle(1704024000) == formatDate(1704024000, "medium"))
+    expect(rangeDateTitle(1704110400) == formatDate(1704110400, "medium"))
+    expect(rangeDateTitle(1709955600) == formatDate(1709955600, "medium"))
+    expect(rangeDateTitle(1710042000) == formatDate(1710042000, "medium"))
+    expect(rangeDateTitle(1710124800) == formatDate(1710124800, "medium"))
+    expect(rangeDateTitle(4102401600) == formatDate(4102401600, "medium"))
+    expect(rangeDateTitle(253402257600) == formatDate(253402257600, "medium"))
+}
+
+test "date range rows format picked start timestamps, clamp endpoints and fall back on clear" {
+    set(sizes: [10, 50, 100, -1], folder: ["path": "/Users/Lab/Downloads"])
+    expect(contains(element("from").text, "Oldest") || contains(element("from").text, "ChatExport.Controller.RangeOldest"))
+    expect(contains(element("until").text, "Present") || contains(element("until").text, "ChatExport.Controller.RangePresent"))
+
+    handle("untilPicked", args: [["start": 1709955600, "next": 1710042000]])
+    expect(contains(element("until").text, formatDate(1709955600, "medium")))
+
+    handle("fromPicked", args: [["start": 1710042000, "next": 1710124800]])
+    expect(state("from").start == 1710042000)
+    expect(state("until").start == 1710042000)
+    expect(contains(element("from").text, formatDate(1710042000, "medium")))
+    expect(contains(element("until").text, formatDate(1710042000, "medium")))
+
+    handle("untilPicked", args: [["start": 1709955600, "next": 1710042000]])
+    expect(state("from").start == 1709955600)
+    expect(state("until").start == 1709955600)
+    expect(contains(element("from").text, formatDate(1709955600, "medium")))
+    expect(contains(element("until").text, formatDate(1709955600, "medium")))
+
+    handle("fromMenu", args: ["clear"])
+    handle("untilMenu", args: ["clear"])
+    expect(state("from") == nil)
+    expect(state("until") == nil)
+    expect(contains(element("from").text, "Oldest") || contains(element("from").text, "ChatExport.Controller.RangeOldest"))
+    expect(contains(element("until").text, "Present") || contains(element("until").text, "ChatExport.Controller.RangePresent"))
+}

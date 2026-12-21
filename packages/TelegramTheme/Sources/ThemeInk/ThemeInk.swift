@@ -1,0 +1,75 @@
+import CoreGraphics
+import Foundation
+import LoomCore
+import LoomUI
+
+public enum ThemeInk: String, CaseIterable {
+    case avatar = "theme.avatar-backdrop"
+    case editorButton = "theme.editor-button"
+    case collectible = "theme.collectible-canvas"
+    case bubble = "theme.message-bubble"
+    case badge = "theme.text-badge"
+    case preview = "theme.media-preview"
+    case poll = "theme.poll-percentage"
+
+    private static let lock = NSLock()
+    private static var overrides: [ThemeInk: Document] = [:]
+    private static var revision = 0
+    private static let documents = Dictionary(uniqueKeysWithValues: allCases.map { item -> (ThemeInk, Document) in
+        guard let url = Bundle.module.url(forResource: item.rawValue, withExtension: "loomb", subdirectory: "Loom"),
+              let data = try? Data(contentsOf: url), let document = try? Document(data: data, limits: .bundled) else {
+            preconditionFailure("Invalid bundled \(item.rawValue) document")
+        }
+        return (item, document)
+    })
+
+    public static func refresh(_ resolver: LoomScreenResolver, contracts: Set<String>) {
+        var next: [ThemeInk: Document] = [:]
+        for (item, document) in documents where contracts.contains(document.meta["artwork"]?.text ?? "") {
+            next[item] = resolver.resolve(id: item.rawValue, bundled: document).0
+        }
+        lock.lock()
+        overrides = next
+        revision &+= 1
+        lock.unlock()
+    }
+
+    package static var generation: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return revision
+    }
+
+    public func dimensions(state: [String: Value]) -> CGSize? {
+        renderIfPossible(state: state, theme: .light) { $0.size }
+    }
+
+    public func bitmap(_ source: CGImage, state: [String: Value]) -> CGImage? {
+        var theme = LoomTheme.light
+        theme.imageScale = 1
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return renderIfPossible(state: state, theme: theme, images: ["source": source]) { $0.renderedImage(scale: 1, colorSpace: space) }
+    }
+
+    package func image(state: [String: Value], theme: LoomTheme, scale: CGFloat, space: CGColorSpace) -> CGImage {
+        render(state: state, theme: theme) { $0.renderedImage(scale: scale, colorSpace: space) }
+    }
+
+    package func render<Result>(state: [String: Value], theme: LoomTheme, _ make: (LoomContextInk) -> Result?) -> Result {
+        renderIfPossible(state: state, theme: theme, make)!
+    }
+
+    public func renderIfPossible<Result>(state: [String: Value], theme: LoomTheme, images: [String: CGImage] = [:], labels: [String: LoomCoreTextBackend.Label] = [:], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), _ make: (LoomContextInk) -> Result?) -> Result? {
+        func render(_ document: Document, trust: LoomTrust) -> Result? {
+            let ink = LoomContextInk(document: document, trust: trust)
+            ink.prepare(state: state, size: size, theme: theme, images: images, labels: labels)
+            guard trust == .app || ink.size == size || (ink.size.width <= 512 && ink.size.height <= 512) else { return nil }
+            return make(ink)
+        }
+        Self.lock.lock()
+        let candidate = Self.overrides[self]
+        Self.lock.unlock()
+        if let candidate, let image = render(candidate, trust: .user) { return image }
+        return render(Self.documents[self]!, trust: .app)
+    }
+}

@@ -1,0 +1,20 @@
+test "Verification chrome leaves no backing view before its emoji loads" {
+    set(emoji: nil)
+    expect(!element("chip").exists && !element("avatar").exists)
+}
+
+test "The verification pill background is decorative and the avatar stays at its leading edge" {
+    set(width: 300)
+    set(title: "Alice", avatar: "peerAvatar:42", emoji: "5373141891321699086")
+    expect(element("name").frame.width > 0 && element("chip").frame.width == element("name").frame.width + 66 && element("chip").frame.height == 26)
+    expect(element("chip").frame.x == round((300 - element("chip").frame.width) / 2))
+    expect(element("avatar").frame.x == element("chip").frame.x && element("avatar").frame.width == 26)
+    expect(element("emoji").frame.x == element("chip").frame.x + 32 && element("emoji").frame.y == 3)
+    expect(element("name").frame.x == element("chip").frame.x + 54 && element("name").frame.y == round((26 - element("name").frame.height) / 2) - 1)
+}
+
+test "A long verified name truncates to the footer width less 40 points" {
+    set(width: 280)
+    set(title: "A verified business account with a very long display name", avatar: "", emoji: "5373141891321699086")
+    expect(element("name").frame.width <= 240 && element("chip").frame.width <= 306)
+}

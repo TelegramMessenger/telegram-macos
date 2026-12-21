@@ -1,0 +1,24 @@
+{
+  "width": 400,
+  "height": 700,
+  "libraries": {"app.fullDate": {"value": "Nov 21"}},
+  "state": {
+    "dashboard": {
+      "loaded": true, "available": 5000, "availableNanos": 0, "availableUSD": "$65.00",
+      "current": 6200, "currentNanos": 0, "currentUSD": "$80.60", "usdRate": 0.013,
+      "withdrawEnabled": true, "withdrawalDeadline": null, "clockOffset": 0,
+      "showAds": true, "adsUrl": "https://fragment.com/ads", "chart": null,
+      "pages": {
+        "all": {"canLoadMore": false, "loading": false, "rows": [
+          {"id": "tx-1", "source": "fragment", "title": "", "date": 1795262400, "amountValue": -1000, "amountNanos": 0, "isTon": false, "image": ""}
+        ]},
+        "incoming": {"canLoadMore": false, "loading": false, "rows": []},
+        "outgoing": {"canLoadMore": false, "loading": false, "rows": []}
+      }
+    }
+  },
+  "scenarios": {
+    "ready": {},
+    "withdraw-pending": {"theme": "dark", "state": {"checking": true}, "actions": [{"advance": 500}]}
+  }
+}

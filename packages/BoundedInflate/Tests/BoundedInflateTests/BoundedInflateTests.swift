@@ -20,38 +20,34 @@ final class BoundedInflateTests: XCTestCase {
         var stream = z_stream()
         XCTAssertEqual(deflateInit2_(&stream, level, Z_DEFLATED, window, 8, strategy, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)), Z_OK)
         defer { deflateEnd(&stream) }
-        var output = Data(count: bytes.count * 2 + 1024)
-        let status = bytes.withUnsafeBytes { input in
-            output.withUnsafeMutableBytes { destination in
-                stream.next_in = UnsafeMutablePointer(mutating: input.bindMemory(to: Bytef.self).baseAddress)
-                stream.avail_in = uInt(input.count)
-                stream.next_out = destination.bindMemory(to: Bytef.self).baseAddress
-                stream.avail_out = uInt(destination.count)
-                return deflate(&stream, Z_FINISH)
-            }
-        }
+        let source = CFDataCreateMutableCopy(nil, 0, bytes as CFData)!
+        let output = CFDataCreateMutable(nil, 0)!
+        CFDataSetLength(output, bytes.count * 2 + 1024)
+        stream.next_in = CFDataGetMutableBytePtr(source)
+        stream.avail_in = uInt(bytes.count)
+        stream.next_out = CFDataGetMutableBytePtr(output)
+        stream.avail_out = uInt(CFDataGetLength(output))
+        let status = withExtendedLifetime(source) { deflate(&stream, Z_FINISH) }
         XCTAssertEqual(status, Z_STREAM_END)
-        output.count = Int(stream.total_out)
-        return output
+        CFDataSetLength(output, Int(stream.total_out))
+        return output as Data
     }
 
     func reference(_ input: Data, window: Int32 = 47, limit: Int = 1024 * 1024) -> Data? {
         var stream = z_stream()
         guard inflateInit2_(&stream, window, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
         defer { inflateEnd(&stream) }
-        var output = Data(count: limit + 1)
-        let status = input.withUnsafeBytes { input in
-            output.withUnsafeMutableBytes { destination in
-                stream.next_in = UnsafeMutablePointer(mutating: input.bindMemory(to: Bytef.self).baseAddress)
-                stream.avail_in = uInt(input.count)
-                stream.next_out = destination.bindMemory(to: Bytef.self).baseAddress
-                stream.avail_out = uInt(destination.count)
-                return inflate(&stream, Z_FINISH)
-            }
-        }
+        let source = CFDataCreateMutableCopy(nil, 0, input as CFData)!
+        let output = CFDataCreateMutable(nil, 0)!
+        CFDataSetLength(output, limit + 1)
+        stream.next_in = CFDataGetMutableBytePtr(source)
+        stream.avail_in = uInt(input.count)
+        stream.next_out = CFDataGetMutableBytePtr(output)
+        stream.avail_out = uInt(CFDataGetLength(output))
+        let status = withExtendedLifetime(source) { inflate(&stream, Z_FINISH) }
         guard status == Z_STREAM_END, stream.avail_in == 0, stream.total_out <= limit else { return nil }
-        output.count = Int(stream.total_out)
-        return output
+        CFDataSetLength(output, Int(stream.total_out))
+        return output as Data
     }
 
     func testZlibEquivalenceAcrossBlocksWrappersAndStrategies() throws {
@@ -94,7 +90,7 @@ final class BoundedInflateTests: XCTestCase {
         let gzip = try compress(payload)
         var header = Data([0x1f, 0x8b, 8, 2 | 4 | 8 | 16, 0, 0, 0, 0, 0, 3, 3, 0, 1, 2, 3])
         header.append(Data("name.tgs\0description\0".utf8))
-        let crc = header.withUnsafeBytes { buffer in crc32(0, buffer.bindMemory(to: Bytef.self).baseAddress, uInt(buffer.count)) }
+        let crc = crc32(0, Array(header), uInt(header.count))
         header.append(UInt8(truncatingIfNeeded: crc))
         header.append(UInt8(truncatingIfNeeded: crc >> 8))
         let encoded = header + gzip.dropFirst(10)
@@ -118,7 +114,7 @@ final class BoundedInflateTests: XCTestCase {
         var random = Random()
         let payload = Data((0 ..< 200000).map { _ in UInt8(truncatingIfNeeded: random.next()) })
         let stored = try compress(payload, level: 0)
-        XCTAssertEqual(BoundedInflate.gunzip(stored, maximumOutputSize: payload.count), payload)
+        XCTAssertEqual(BoundedInflate.decompress(stored, format: .gzip, maximumOutputSize: payload.count), payload)
         for window: Int32 in 9 ... 15 {
             let encoded = try compress(payload, window: window)
             XCTAssertEqual(BoundedInflate.decompress(encoded, maximumOutputSize: payload.count), payload)
@@ -152,6 +148,8 @@ final class BoundedInflateTests: XCTestCase {
     }
 
     func testNativeServerInflationBoundsAndStreams() throws {
+        XCTAssertNil(NativeBoundedInflate.decompress(Data(), maximumOutputSize: 0))
+        XCTAssertNil(NativeBoundedInflate.decompress(Data(count: BoundedInflate.maximumInputSize + 1), maximumOutputSize: 1))
         for count in [0, 1, 8192, 65536, 1024 * 1024] {
             let source = Data(repeating: 42, count: count)
             for (window, format): (Int32, NativeBoundedInflate.Format) in [(31, .gzip), (15, .zlib), (-15, .raw)] {
@@ -174,7 +172,7 @@ final class BoundedInflateTests: XCTestCase {
             let iterations = 20
             let swiftStart = CFAbsoluteTimeGetCurrent()
             for _ in 0 ..< iterations {
-                XCTAssertEqual(BoundedInflate.gunzip(compressed, maximumOutputSize: count), source)
+                XCTAssertEqual(BoundedInflate.decompress(compressed, format: .gzip, maximumOutputSize: count), source)
             }
             let swiftTime = (CFAbsoluteTimeGetCurrent() - swiftStart) * 1000 / Double(iterations)
             let nativeStart = CFAbsoluteTimeGetCurrent()

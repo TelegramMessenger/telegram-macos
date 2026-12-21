@@ -1,31 +1,36 @@
+import FeatureNavigation
 import Cocoa
-import AlertsUI
-import EmojiData
-import HostedRows
+import TelegramHelpers
 import InlineStickerLayer
-import InlineStickers
 import LocalAnimations
 import LockdownDialogs
 import LoomUI
-import Postbox
-import RadialDust
-import Reactions
 import SceneEffects
-import ShortPeerRow
 import SwiftSignalKit
-import TGUIKit
-import TelegramContext
+import LoomAppKit
 import TelegramCore
 import TelegramMedia
-import TelegramMediaUtils
-import TelegramUtils
 import LottieRenderXPC
 import DocumentXPC
 import ImageDecodeXPC
 import MediaDecodeXPC
 import CodeHighlightXPC
 
-extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {}
+extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {
+    public func renderFrameIfPossible(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
+        guard LottieFramePixels.fit(pixels, width: width, height: height, bytesPerRow: bytesPerRow) else {
+            return false
+        }
+        return renderFrameIfPossible(with: index, into: &pixels, width: width, height: height, bytesPerRow: bytesPerRow)
+    }
+
+    public func renderFrameWaiting(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool {
+        guard LottieFramePixels.fit(pixels, width: width, height: height, bytesPerRow: bytesPerRow) else {
+            return false
+        }
+        return renderFrameWaiting(with: index, into: &pixels, width: width, height: height, bytesPerRow: bytesPerRow, timeout: timeout)
+    }
+}
 extension LottieRemoteRenderer: @retroactive LottieRendererBridge {}
 
 private final class IsolatedServiceEarlyLog {
@@ -112,67 +117,6 @@ private func installIsolatedServiceLogs() {
     ImageDecodeClient.defaultLog = isolatedServiceLogLimiter.sink("ImageDecodeService")
     MediaDecodeClient.log = isolatedServiceLogLimiter.sink("MediaDecodeService")
     CodeHighlightClient.log = isolatedServiceLogLimiter.sink("CodeHighlightService")
-}
-
-private final class AlertsLoomPeerAvatarAdapter: AlertsPeerAvatarSource {
-    private let avatars: LoomPeerAvatars
-
-    init(account: Account) {
-        self.avatars = LoomPeerAvatars(account: account, fallback: nil, placeholderFont: { _ in .avatar(15) })
-    }
-
-    func replacePeers(_ peers: [Peer]) {
-        avatars.replacePeers(peers)
-    }
-
-    func imageName(for peerId: PeerId) -> String {
-        LoomPeerAvatars.name(peerId)
-    }
-
-    func handles(_ name: String) -> Bool {
-        avatars.handles(name)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        avatars.loadImage(name, size: size, scale: scale, update: update)
-    }
-}
-
-private func installAlertsUIHooks() {
-    AlertsUIHooks.install(AlertsUIHooks(
-        makePeerAvatarSource: { account in
-            AlertsLoomPeerAvatarAdapter(account: account)
-        },
-        makeHostedRowSize: { item, width, oldWidth in
-            guard let item = item as? HostedRowItem else { return }
-            _ = item.makeSize(width, oldWidth: oldWidth)
-        },
-        hostedRowHeight: { item in
-            (item as? HostedRowItem)?.height ?? 0
-        },
-        hostedRowViewClass: { item in
-            (item as? HostedRowItem)?.viewClass()
-        },
-        makeHostedRowView: { item, rect in
-            guard let item = item as? HostedRowItem, let rowType = item.viewClass() as? HostedRowView.Type else { return nil }
-            return rowType.init(frame: rect)
-        },
-        updateHostedRowView: { view, item, size, animated in
-            guard let rowView = view as? HostedRowView, let item = item as? HostedRowItem else { return }
-            rowView.frame = NSRect(origin: .zero, size: size)
-            rowView.set(item: item, animated: animated)
-            rowView.updateLayout(size: size, transition: .immediate)
-            rowView.layout()
-        },
-        layoutHostedRowView: { view, bounds in
-            guard let rowView = view as? HostedRowView else { return }
-            rowView.frame = bounds
-            rowView.updateLayout(size: bounds.size, transition: .immediate)
-        },
-        hostedRowFirstResponder: { view in
-            (view as? HostedRowView)?.firstResponder
-        }
-    ))
 }
 
 private func installLockdownDialogsHooks() {
@@ -272,7 +216,6 @@ private func installSceneEffectsHooks() {
 }
 
 func installLottieRenderHooks() {
-    installAlertsUIHooks()
     installLockdownDialogsHooks()
     installRemoteAnimationsEmojiHooks()
     installSceneEffectsHooks()

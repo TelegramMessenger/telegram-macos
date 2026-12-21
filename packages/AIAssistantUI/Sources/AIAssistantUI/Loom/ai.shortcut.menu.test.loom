@@ -1,0 +1,21 @@
+test "a suggested chip offers keep, edit and don't suggest" {
+    handle("menu", args: [["pinned": false, "running": false]])
+    expect(state("items") == [
+        ["title": "Keep in All Chats", "icon": "menu_pin", "id": "keep"],
+        ["title": "Edit", "icon": "menu_edit", "id": "edit"],
+        ["separator": true],
+        ["title": "Don't Suggest", "icon": "menu_hide", "id": "hide", "destructive": true]
+    ])
+}
+
+test "a running pinned chip starts with Stop, then edit, library, remove and delete" {
+    handle("menu", args: [["pinned": true, "running": true]])
+    expect(state("items") == [
+        ["title": "Stop", "icon": "menu_clear_history", "id": "stop"],
+        ["title": "Edit", "icon": "menu_edit", "id": "edit"],
+        ["title": "Shortcut library", "icon": "menu_folder", "id": "library"],
+        ["separator": true],
+        ["title": "Remove from All Chats", "icon": "menu_clear_history", "id": "remove"],
+        ["title": "Delete", "icon": "menu_delete", "id": "delete", "destructive": true]
+    ])
+}

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import QuartzCore
 import Postbox
 import TelegramCore
@@ -25,10 +25,6 @@ public struct SceneEffectsHooks {
     }
 
     private static var _shared: SceneEffectsHooks?
-
-    public static var isInstalled: Bool {
-        return _shared != nil
-    }
 
     public static var shared: SceneEffectsHooks {
         if let value = _shared {

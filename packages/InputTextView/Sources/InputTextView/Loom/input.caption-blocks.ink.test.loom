@@ -1,0 +1,31 @@
+test "quote and code blocks pick their tint" {
+    expect(blockFill(["code": false, "main": "#ff0000ff", "tertiary": nil]) == color("#ff0000ff", opacity: 0.1))
+    expect(blockFill(["code": true, "main": "#ff0000ff", "tertiary": "#00ff00ff"]) == color("#00ff00ff", opacity: 0.25))
+    expect(blockFill(["code": true, "main": "#ff0000ff", "tertiary": nil]) == color("#ff0000ff", opacity: 0.25))
+}
+
+test "the stripe follows the dash rules of its colours" {
+    expect(blockStripe(["main": "#ff0000ff", "secondary": nil, "tertiary": nil, "secondaryAlpha": nil]).secondary == nil)
+    expect(blockStripe(["main": "#ff0000ff", "secondary": nil, "tertiary": "#0000ffff", "secondaryAlpha": nil]).tertiary == nil)
+    expect(blockStripe(["main": "#ff0000ff", "secondary": nil, "tertiary": nil, "secondaryAlpha": nil]).base == "#ff0000ff")
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#00ff00ff", "tertiary": nil, "secondaryAlpha": 1]).dash == 9)
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#00ff00ff", "tertiary": nil, "secondaryAlpha": 1]).offset == 5)
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#00ff00ff", "tertiary": nil, "secondaryAlpha": 1]).secondary == "#00ff00ff")
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#00ff00ff", "tertiary": "#0000ffff", "secondaryAlpha": 1]).dash == 6)
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#00ff00ff", "tertiary": "#0000ffff", "secondaryAlpha": 1]).offset == 0)
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#00ff00ff", "tertiary": "#0000ffff", "secondaryAlpha": 1]).tertiary == "#0000ffff")
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#ff000033", "tertiary": nil, "secondaryAlpha": 0.2]).offset == -4)
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#ff000033", "tertiary": nil, "secondaryAlpha": 0.2]).secondary == "#ff0000ff")
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#ff000033", "tertiary": nil, "secondaryAlpha": 0.2]).base == color("#ff0000ff", opacity: 0.2))
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#ff000033", "tertiary": "#ff000033", "secondaryAlpha": 0.2]).offset == -2)
+    expect(blockStripe(["main": "#ff0000ff", "secondary": "#ff000033", "tertiary": "#ff000033", "secondaryAlpha": 0.2]).tertiary == color("#ff0000ff", opacity: 0.4))
+}
+
+test "the header title and copy icon keep their places" {
+    expect(headerTitleY(["height": 16, "ascent": 12.5, "descent": 3.5]) == 3)
+    expect(copyIconX(["width": 200, "x": 10], ["w": 16]) == 171)
+}
+
+test "the header bar rounds only its top corners" {
+    expect(headerBar(100) == "M0 22L0 3C0 1.34314575 1.34314575 0 3 0L97 0C98.65685425 0 100 1.34314575 100 3L100 22Z")
+}

@@ -1,61 +1,123 @@
 import AppKit
 import ChatHistoryModel
-import ChatModeTypes
 import Postbox
 import TelegramCore
 import TelegramTheme
-import TGUIKit
+import TelegramUtils
+import LoomAppKit; import Colors
 import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private func paidMessage(chat: Peer, media: TelegramMediaPaidContent, incoming: Bool = true, text: String = "") -> Message {
-        var peers = SimpleDictionary<PeerId, Peer>()
-        peers[chat.id] = chat
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1),
-                       globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], tags: [],
-                       globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: chat, text: text, attributes: [], media: [media], peers: peers,
-                       associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-    }
-
-    private func preview(_ width: Int32, _ height: Int32, video: Int32? = nil) -> TelegramExtendedMedia {
+    private func paidPreview(_ width: Int32, _ height: Int32, video: Int32? = nil) -> TelegramExtendedMedia {
         .preview(dimensions: PixelDimensions(width: width, height: height), immediateThumbnailData: Data([1, 20, 30, 7, 9, 11]), videoDuration: video)
     }
 
-    func testPaidMediaPreviewsAreDustedTilesWithOneUnlockButtonAndNoBadge() throws {
+    func testPaidMessageStarsShowAcrossRowKindsAlbumsAndRenderModes() throws {
+        let context = try sharedCardAccount()
+        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
+        let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
+        let group = makeChatTestGroup(id: groupId, title: "Group", participantCount: 3)
+        let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Friend")
+        let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
+        let size = CGSize(width: 460, height: 0)
+        let stars = PaidStarsMessageAttribute(stars: StarsAmount(value: 3, nanos: 0), postponeSending: false)
+        let peers = SimpleDictionary<PeerId, Peer>([groupId: group, author.id: author])
+
+        func msg(_ id: Int32, media: Media?, paid: Bool, text: String = "", group info: MessageGroupInfo? = nil) -> Message {
+            makeChatTestMessage(
+                stableId: UInt32(id), id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: id),
+                groupingKey: info.map { Int64($0.stableId) }, groupInfo: info, timestamp: 1_800_000_000,
+                flags: [.Incoming], author: author, text: text, attributes: paid ? [stars] : [], media: media.map { [$0] } ?? [], peers: peers
+            )
+        }
+        func entry(_ message: Message, _ render: ChatItemRenderType) -> ChatHistoryEntry {
+            .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+        }
+
+        let round = localTestFile(1, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+        let sticker = localTestFile(2, mime: "image/webp", attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))])
+        let doc = localTestFile(3, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
+        let voice = localTestFile(4, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
+        let music = localTestFile(5, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
+        let map = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)
+        let venue = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: MapVenue(title: "Cafe", address: "1 St", provider: nil, id: nil, type: nil))
+
+        for render: ChatItemRenderType in [.bubble, .list] {
+            let photoPaid = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: entry(msg(10, media: localTestPhoto(10), paid: true), render), interaction: interaction, presentation: theme))
+            let photoPlain = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: entry(msg(11, media: localTestPhoto(11), paid: false), render), interaction: interaction, presentation: theme))
+            XCTAssertEqual((render == .bubble ? photoPaid.mediaChrome?.paid : photoPaid.listChrome?.paid)?.count.attributedString.string, "3", "photo \(render)")
+            XCTAssertNil((render == .bubble ? photoPlain.mediaChrome?.paid : photoPlain.listChrome?.paid)?.count)
+
+            for (media, name) in [(round, "round"), (music, "music")] {
+                let paid = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(msg(12, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
+                let plain = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(msg(13, media: media, paid: false), render), interaction: interaction, presentation: theme))
+                XCTAssertEqual((render == .bubble ? paid.mediaChrome?.paid : paid.listChrome?.paid)?.count.attributedString.string, "3", "\(name) \(render)")
+                XCTAssertNil((render == .bubble ? plain.mediaChrome?.paid : plain.listChrome?.paid)?.count)
+            }
+
+            for (media, name) in [(doc, "file"), (voice, "voice")] {
+                let paid = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(msg(14, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
+                let plain = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(msg(15, media: media, paid: false), render), interaction: interaction, presentation: theme))
+                XCTAssertEqual((render == .bubble ? paid.mediaChrome?.paid : paid.listChrome?.paid)?.count.attributedString.string, "3", "\(name) \(render)")
+                XCTAssertNil((render == .bubble ? plain.mediaChrome?.paid : plain.listChrome?.paid)?.count)
+            }
+
+            let stickerPaid = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(msg(16, media: sticker, paid: true), render), interaction: interaction, presentation: theme))
+            let stickerPlain = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(msg(17, media: sticker, paid: false), render), interaction: interaction, presentation: theme))
+            XCTAssertEqual(stickerPaid.paid?.count.attributedString.string, "3", "sticker \(render)")
+            XCTAssertNotNil(stickerPaid.stampParts.paid)
+            XCTAssertNil(stickerPlain.paid)
+            XCTAssertGreaterThan(stickerPaid.stampParts.size.width, stickerPlain.stampParts.size.width)
+
+            for (media, name) in [(map, "map"), (venue, "venue")] {
+                let row = try XCTUnwrap(ChatCompactLocationItem.make(size, entry: entry(msg(18, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
+                XCTAssertEqual(row.paid?.count.attributedString.string, "3", "\(name) \(render)")
+                XCTAssertNotNil(row.stampParts.paid)
+            }
+
+            let text = try XCTUnwrap(ChatCompactTextItem(size, entry: entry(msg(19, media: nil, paid: true, text: "Hello"), render), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            XCTAssertEqual(text.paid?.count.attributedString.string, "3", "text \(render)")
+        }
+
+        let info = MessageGroupInfo(stableId: 4)
+        let album = ChatHistoryEntry.groupedPhotos([msg(20, media: music, paid: true, group: info), msg(21, media: music, paid: true, group: info)].map(bubbleTestEntry), groupInfo: info)
+        let albumRow = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: album, interaction: interaction, presentation: theme))
+        XCTAssertEqual(albumRow.mediaChrome?.paid?.count.attributedString.string, "6")
+    }
+
+    func testPaidMediaPreviewsAreDustedTilesWithUnlockButtonAndCaptionSupport() throws {
         applyMacEnglishStrings()
+        installChatDrawnRowsHooksIfNeeded()
         try cardContext { _, peer, interaction in
+            func paidMsg(_ media: TelegramMediaPaidContent, text: String = "") -> Message {
+                makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+                                    flags: [.Incoming], author: peer, text: text, media: [media], peers: SimpleDictionary([peer.id: peer]))
+            }
             for (count, name) in [(1, "single"), (2, "pair"), (3, "triple")] {
-                let media = TelegramMediaPaidContent(amount: 50, extendedMedia: (0 ..< count).map { _ in preview(640, 480) })
-                let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: cardEntry(paidMessage(chat: peer, media: media)), interaction: interaction, presentation: theme), name)
+                let media = TelegramMediaPaidContent(amount: 50, extendedMedia: (0 ..< count).map { _ in paidPreview(640, 480) })
+                XCTAssertTrue(ChatCompactMediaItem.isPreview(media))
+                XCTAssertTrue(ChatCompactMediaItem.supportsPaid(media))
+                let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: cardEntry(paidMsg(media)), interaction: interaction, presentation: theme), name)
                 _ = item.makeSize(460, oldWidth: 0)
                 let paid = try XCTUnwrap(item.paidLayout, name)
                 XCTAssertEqual(paid.previews.count, count, name)
-                XCTAssertNotNil(paid.unlock, name)
-                XCTAssertNil(paid.badge, name)
+                let overlay = try XCTUnwrap(paid.overlay, name)
+                XCTAssertTrue(overlay.unlock, name)
+                XCTAssertEqual(overlay.frame, item.geometry.media.roundedCenter(CGSize(width: overlay.text.layoutSize.width + 20, height: 30)), name)
+                XCTAssertEqual(overlay.radius, 15, name)
                 XCTAssertNotNil(item.paidPreviewImage, name)
-                XCTAssertTrue(paid.unlock?.attributedString.string.contains("50") ?? false, name)
+                XCTAssertTrue(overlay.text.attributedString.string.contains("50"), name)
+                let drawn = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: count, store: ChatLoomVisualStore(owner: nil), textOffset: 0), name)
+                XCTAssertEqual(drawn.cells.map(\.frame), paid.previews.map { $0.rect.offsetBy(dx: item.geometry.media.minX, dy: item.geometry.media.minY) }, name)
+                XCTAssertEqual(drawn.plates.first?.frame, overlay.frame, name)
             }
-        }
-    }
 
-    func testAPaidVideoPreviewWithACaptionKeepsItsUnlockButton() throws {
-        applyMacEnglishStrings()
-        try cardContext { _, peer, interaction in
-            let video = TelegramMediaPaidContent(amount: 25, extendedMedia: [preview(480, 640, video: 12)])
-            let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: cardEntry(paidMessage(chat: peer, media: video, text: "Caption")), interaction: interaction, presentation: theme))
+            let video = TelegramMediaPaidContent(amount: 25, extendedMedia: [paidPreview(480, 640, video: 12)])
+            let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: cardEntry(paidMsg(video, text: "Caption")), interaction: interaction, presentation: theme))
             _ = item.makeSize(460, oldWidth: 0)
-            XCTAssertNotNil(item.paidLayout?.unlock)
+            XCTAssertEqual(item.paidLayout?.overlay?.unlock, true)
             XCTAssertNotNil(item.caption)
         }
-    }
-
-    func testPaidMediaPreviewCountsPhotosAndVideosForThePurchase() {
-        let media = TelegramMediaPaidContent(amount: 75, extendedMedia: [preview(640, 480), preview(640, 480, video: 3), preview(640, 480)])
-        XCTAssertTrue(ChatCompactMediaItem.isPreview(media))
-        XCTAssertTrue(ChatCompactMediaItem.supportsPaid(media))
-        let videos = media.extendedMedia.filter { if case let .preview(_, _, duration) = $0 { return duration != nil }; return false }.count
-        XCTAssertEqual(videos, 1)
-        XCTAssertEqual(media.extendedMedia.count - videos, 2)
     }
 }

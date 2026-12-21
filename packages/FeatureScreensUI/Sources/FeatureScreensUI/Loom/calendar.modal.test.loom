@@ -1,0 +1,154 @@
+test "selected days count both ends of the range" {
+    expect(daysSelected() == 0)
+    set(start: 1770163200, end: 1770508800)
+    expect(daysSelected() == 5)
+    set(start: 1770163200, end: 1770163200)
+    expect(daysSelected() == 1)
+    set(start: 1770508800, end: 1770163200)
+    expect(daysSelected() == 0)
+    set(start: 1772334000, end: 1775012400)
+    expect(daysSelected() == 32)
+}
+
+test "opening a leap day preserves the selection on reappearance" {
+    set(initialDate: 1709208000, now: 1709208000)
+    handle("appear")
+    expect(displayYear == 2024)
+    expect(displayMonth == 2)
+    expect(selectedDayNumber == 29)
+    set(displayMonth: 1)
+    handle("appear")
+    expect(displayMonth == 1)
+}
+
+test "history wheel keeps correct day numbers when crossing month boundaries" {
+    set(showHeader: false, initialDate: 1709208000, now: 1712404800)
+    handle("appear")
+    set(showHeader: false)
+    expect(count(historyDays()) == 42)
+    expect(historyDays()[0].month == 1)
+    expect(historyDays()[0].day == 29)
+    expect(historyDays()[31].day == 29)
+    expect(historyDays()[32].month == 3)
+    handle("wheel", args: [-44, true])
+    expect(historyDays()[0].day == 5)
+    handle("key", args: ["pageDown"])
+    expect(displayMonth == 3)
+    expect(offsetWeeks == 0)
+}
+test "history begins in August 2013 and never accepts future dates" {
+    set(showHeader: false, now: 1712404800)
+    handle("key", args: ["home"])
+    expect(displayMonth == 8)
+    expect(displayYear == 2013)
+    handle("step", args: [false])
+    expect(displayMonth == 8)
+    handle("key", args: ["end"])
+    expect(displayMonth == 4)
+    expect(displayYear == 2024)
+    expect(!allowed(1712750400))
+}
+test "history selection respects known bounds and escape leaves range mode" {
+    set(showHeader: false, now: 1712404800, earliest: 1708344000, latest: 1711022400, canSelectInitially: true)
+    handle("edge", args: [false])
+    expect(displayMonth == 2)
+    handle("calendarAction")
+    expect(selecting)
+    handle("pickDay", args: [1707912000, false])
+    expect(start == nil)
+    handle("pickDay", args: [1709208000, false])
+    handle("pickDay", args: [1709294400, false])
+    expect(daysSelected() == 2)
+    handle("key", args: ["escape"])
+    expect(!selecting)
+    expect(start == nil)
+    handle("edge", args: [true])
+    expect(displayMonth == 3)
+}
+test "history clear range is limited to eligible private chats" {
+    set(showHeader: false, canSelectInitially: false)
+    handle("calendarAction")
+    expect(!selecting)
+}
+
+test "opening from search clamps only the history calendar to the last known message" {
+    set(initialDate: 1712404800, now: 1712404800, latest: 1709208000)
+    handle("appear")
+    expect(displayMonth == (!showHeader ? 2 : 4))
+    expect(dialogWidth == (!showHeader ? 400 : 380))
+}
+
+test "history selection responds to loaded permissions" {
+    set(showHeader: false, canSelectInitially: false, calendar: ["canSelect": true, "previews": [:]])
+    handle("calendarAction")
+    expect(selecting)
+    handle("calendarCancel")
+    expect(!selecting)
+}
+
+test "history previews span the entire six week viewport at the end of history" {
+    set(initialDate: 1797811200, now: 1797811200)
+    handle("appear")
+    expect(historyDays()[0].day == 23 && historyDays()[0].month == 11)
+    expect(historyDays()[41].day == 3 && historyDays()[41].month == 1)
+    expect(adjacentMonth(41) == nil)
+    expect(adjacentMonth(0) == (!showHeader ? historyDays()[0].monthStart : nil))
+    set(leadingCalendar: ["previews": ["1": "first"]], calendar: ["previews": ["2": "current"]], trailingCalendar: ["previews": ["3": "last"]])
+    expect(historyPreview(["monthStart": month - 1, "date": 1]) == "first")
+    expect(historyPreview(["monthStart": month, "date": 2]) == "current")
+    expect(historyPreview(["monthStart": month + 1, "date": 3]) == "last")
+    expect(historyPreview(["monthStart": month, "date": 4]) == "")
+}
+
+test "history range retains a repeated day and restarts on an endpoint" {
+    set(showHeader: false, selecting: true, now: 1712404800)
+    handle("pickDay", args: [1709208000, false])
+    handle("pickDay", args: [1709208000, false])
+    expect(daysSelected() == 1)
+    handle("pickDay", args: [1709294400, false])
+    expect(start == 1709294400 && end == start)
+    handle("pickDay", args: [1709208000, false])
+    expect(daysSelected() == 2)
+    handle("pickDay", args: [1709208000, false])
+    expect(daysSelected() == 1 && start == 1709208000)
+}
+
+test "history shift click extends across months from the first click in either direction" {
+    set(showHeader: false, selecting: true, now: 1712404800)
+    handle("pickDay", args: [1709208000, false])
+    handle("pickDay", args: [1709294400, false])
+    handle("pickDay", args: [1709035200, true])
+    expect(start == 1709035200 && end == 1709208000 && daysSelected() == 3)
+    handle("pickDay", args: [1709467200, true])
+    expect(start == 1709208000 && end == 1709467200 && daysSelected() == 4)
+    handle("pickDay", args: [1709294400, false])
+    expect(start == 1709294400 && end == start)
+}
+
+test "history drag crosses weeks and extends from the original anchor" {
+    set(showHeader: false, selecting: true, now: 1712404800)
+    handle("navigateDate", args: [1709208000])
+    handle("rangeDrag", args: [26, 66, -53, -44, true, false])
+    expect(start == historyDays()[0].date && end == historyDays()[7].date)
+    handle("rangeDrag", args: [26, 66, 106, 44, false, false])
+    expect(start == historyDays()[7].date && end == historyDays()[16].date)
+    handle("rangeDrag", args: [132, 110, 550, 0, true, true])
+    expect(start == historyDays()[7].date && end == historyDays()[20].date)
+}
+
+test "history drag stops at eligibility bounds and escape still works after permissions change" {
+    set(showHeader: false, selecting: true, now: 1712404800, earliest: 1709208000, latest: 1709294400)
+    handle("navigateDate", args: [1709208000])
+    handle("rangeDrag", args: [185, 198, 0, 400, true, false])
+    expect(start == firstAllowed() && end == lastAllowed())
+    expect(!canClear())
+    handle("key", args: ["escape"])
+    expect(!selecting && rangeAnchor == nil && start == nil && end == nil)
+}
+
+test "standard calendar keeps its endpoint deselection" {
+    set(showHeader: true, selecting: true)
+    handle("pickDay", args: [1709208000, false])
+    handle("pickDay", args: [1709208000, false])
+    expect(start == nil && end == nil)
+}

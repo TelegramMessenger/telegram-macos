@@ -1,0 +1,24 @@
+state route = "native"
+state caret = nil
+
+on routeKey(enter, escape, marked, command) {
+    if enter && !marked {
+        route = "enter"
+    } else if escape {
+        route = "escape"
+    } else {
+        route = enter && command ? "ignore" : "native"
+    }
+}
+
+on normalizeCaret(before, after, start, end) {
+    if after < start {
+        caret = start - 1
+    } else if after >= end && end > before {
+        caret = end
+    } else {
+        caret = nil
+    }
+}
+
+Spacer().hidden()

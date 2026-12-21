@@ -1,0 +1,30 @@
+state editorSize = [0, 0]
+state editorY = 0
+state pendingCaretReveal = false
+state revealCaret = false
+
+on placeEditor(width, height, textHeight) {
+    let editorHeight = min(height, textHeight)
+    editorSize = [max(0, width), editorHeight]
+    editorY = max(0, floor((height - editorHeight) / 2))
+}
+
+on requestCaretReveal() {
+    pendingCaretReveal = true
+}
+
+on finishLayout(hasSelection, selectionLength, hasMarkedText) {
+    revealCaret = false
+    if pendingCaretReveal && editorSize[0] > 0 && editorSize[1] > 0 {
+        pendingCaretReveal = false
+        revealCaret = hasSelection && selectionLength == 0 && !hasMarkedText
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    Media("rich-input-editor")
+        .frame(width: editorSize[0], height: editorSize[1])
+        .offsetY(editorY)
+        .pixelSnap(false)
+        .id("rich-input-editor")
+}.fillWidth().fillHeight()

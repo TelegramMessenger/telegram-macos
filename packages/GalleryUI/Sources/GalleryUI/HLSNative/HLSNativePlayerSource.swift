@@ -1,4 +1,4 @@
-import ChunkMediaPlayer
+import TelegramMedia
 import Foundation
 import SwiftSignalKit
 import TelegramMediaPlayer
@@ -16,14 +16,14 @@ final class HLSNativePlayerSource: ChunkMediaPlayerSourceImpl {
         self.partsState = self.partsPromise.get()
     }
 
-    func seek(id: Int, position: Double) {
+    func seek(id _: Int, position: Double) {
         self.lastReported = nil
         DispatchQueue.main.async { [weak self] in
             self?.onSeek?(position)
         }
     }
 
-    func updatePlaybackState(seekTimestamp: Double, position: Double, isPlaying: Bool) {
+    func updatePlaybackState(seekTimestamp _: Double, position: Double, isPlaying: Bool) {
         if let lastReported = self.lastReported, lastReported.isPlaying == isPlaying, abs(lastReported.position - position) < 0.25 {
             return
         }

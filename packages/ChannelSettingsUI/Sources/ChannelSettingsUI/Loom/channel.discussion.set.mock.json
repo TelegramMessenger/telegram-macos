@@ -1,0 +1,13 @@
+{
+ "width": 300,
+ "height": 260,
+ "state": {
+  "channel": {"title": "Release Notes", "fallbackTitle": "", "avatar": "peer:100", "addressName": "releasenotes"},
+  "group": {"title": "Release Notes Chat", "fallbackTitle": "", "avatar": "peer:9", "addressName": "releasechat"}
+ },
+ "scenarios": {
+  "privateGroup": {"state": {"group": {"title": "Team", "fallbackTitle": "", "avatar": "peer:9", "addressName": null}}},
+  "privateChannelPublicGroup": {"state": {"channel": {"title": "Private Feed", "fallbackTitle": "", "avatar": "peer:100", "addressName": null}}},
+  "fallbackTitles": {"state": {"channel": {"title": null, "fallbackTitle": "Deleted Channel", "avatar": "", "addressName": null}, "group": {"title": "", "fallbackTitle": "Group", "avatar": "", "addressName": null}}}
+ }
+}

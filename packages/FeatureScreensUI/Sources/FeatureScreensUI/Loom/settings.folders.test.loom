@@ -1,0 +1,31 @@
+test "folder colors have the same diameter with and without sharing" {
+    expect(element("tag.1").frame.width == 20)
+    expect(element("tag.1").frame.height == 20)
+    expect(element("tag.2").frame.width == 20)
+    expect(element("tag.2").frame.height == 20)
+}
+
+test "shared and private folder colors keep their diameter in narrow layouts" {
+    scenario("narrow")
+    expect(element("tag.1").frame.width == 20)
+    expect(element("tag.1").frame.height == 20)
+    expect(element("tag.2").frame.width == 20)
+    expect(element("tag.2").frame.height == 20)
+}
+
+test "adding the second recommended folder uses its index" {
+    scenario("suggested")
+    tap("recommended.1")
+    expectCall("folders.addRecommended", args: [1])
+}
+
+test "folder placement and appearance dispatch separate preferences" {
+    handle("open", args: ["left"])
+    expectCall("folders.setSidebar", args: [true])
+    handle("open", args: ["top"])
+    expectCall("folders.setSidebar", args: [false])
+    handle("open", args: ["both"])
+    expectCall("settings.set", args: ["app.folder_tabs", "both"])
+    handle("open", args: ["icons"])
+    expectCall("settings.set", args: ["app.folder_tabs", "icons"])
+}

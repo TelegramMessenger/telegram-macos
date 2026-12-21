@@ -1,0 +1,17 @@
+test "selection survives a page change and distinguishes existing gifts" {
+    set(collectionId: 42)
+    set(data: ["gifts": [["key": "a", "collectionIds": [42]]]])
+    handle("gift", args: ["a"])
+    set(data: ["gifts": [["key": "b", "collectionIds": [1]]]])
+    handle("gift", args: ["b"])
+    handle("primary")
+    expectCall("ui.done", args: [[["b"], ["a"]]], count: 1)
+}
+
+test "selection is limited by the account configuration" {
+    set(collectionLimit: 1)
+    set(data: ["gifts": [["key": "a"], ["key": "b"]]])
+    handle("gift", args: ["a"])
+    handle("gift", args: ["b"])
+    expect(selected == ["a"])
+}

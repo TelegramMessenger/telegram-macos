@@ -1,0 +1,160 @@
+import actions from "./sidebar.folder.actions.loom"
+import foldersSidebar
+import settings
+import text
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0.2
+meta widthState = "pw"
+meta heightState = "ph"
+
+state appearance = "default" from settings.get("app.folder_tabs")
+state pw = 80
+state ph = 0
+state m = ["scale": 2, "rows": [], "premium": false, "editIcon": "", "edge": true, "under": true, "full": false, "skinBar": false, "animated": false]
+state pane = -1
+state list = ["width": 0, "height": 0, "rootX": 0, "rootY": 0]
+
+state titleWidth = 0
+state preview = nil
+
+on hostResized() {
+    if titleWidth != max(1, pw - 10) {
+        titleWidth = max(1, pw - 10)
+        m = [...m, "animated": false, "rows": map(m.rows, row => folderMetrics(row))]
+    }
+}
+
+on update(v) {
+    titleWidth = max(1, pw - 10)
+    m = [...v, "rows": map(v.rows, row => folderMetrics(row))]
+    if paneTop() != pane {
+        pane = paneTop()
+        emit("pane", pane)
+    }
+}
+
+func buttonsOverSidebar() = m.edge && !m.full && !m.skinBar
+func paneTop() = buttonsOverSidebar() && !m.under ? 30 : 0
+func menuHeight() = m.drawer ? (m.tokens.chatListBarHeight ?? 0) : 0
+func footer() = menuHeight() > 0 ? 0 : min(50, ph)
+func top() = min((buttonsOverSidebar() && m.under ? 30 : 0) + (menuHeight() > 0 ? 0 : 8), max(0, ph - footer()))
+func lo() = m.premium ? 0 : 1
+func overflows(top, footer) = max(0, ph - top - footer) < list.height
+func motion() = m.animated ? 0.2 : 0
+
+func rowLabel(r) = r.unread > 0 ? r.title + "\n" + l10nPlural("VoiceOver.Chat.UnreadMessages", r.unread) : r.title
+
+func folderMenu(r, muted) = actions.folderMenu(r, muted)
+
+func badgeHalfWidth(r) = floor(r.bw / 2 * m.scale) / m.scale
+func badgeRadius(r) = floor(r.bh / 2 * m.scale) / m.scale
+
+func folderMask(r) {
+    let box = "M0 0H\(r.iw)V\(r.ih)H0Z"
+    let x = r.iw - badgeHalfWidth(r) - 6
+    let w = r.bw + 4
+    let h = r.bh + 4
+    let rx = badgeRadius(r) * w / r.bw
+    let ry = badgeRadius(r) * h / r.bh
+    let kx = rx * 0.5523
+    let ky = ry * 0.5523
+    let bottom = h - 7
+    let right = x + w
+    return box + "M\(x + rx) -7H\(right - rx)"
+        + "C\(right - rx + kx) -7 \(right) \(ry - 7 - ky) \(right) \(ry - 7)V\(bottom - ry)"
+        + "C\(right) \(bottom - ry + ky) \(right - rx + kx) \(bottom) \(right - rx) \(bottom)"
+        + "H\(x + rx)C\(x + rx - kx) \(bottom) \(x) \(bottom - ry + ky) \(x) \(bottom - ry)"
+        + "V\(ry - 7)C\(x) \(ry - 7 - ky) \(x + rx - kx) -7 \(x + rx) -7Z"
+}
+
+func folderMetrics(row) {
+    let spans = row.spans ?? actions.titleRuns(row.title, row.entities, row.animated)
+    let title = text.measure(spans, ["size": 10, "weight": "medium", "rendered": true], titleWidth)
+    let badge = row.unread > 0 ? formatCompactNumber(row.unread) : ""
+    let size = badge == "" ? [0, 0] : text.measure(badge, ["size": 12, "weight": "medium"], 100000, 1)
+    let h = badge == "" ? 0 : size[1] + 5
+    return [...row, "spans": spans, "tw": title[0], "th": title[1], "badge": badge, "bw": badge == "" ? 0 : max(h, size[0] + 8), "bh": h]
+}
+
+func folderCutout(r) = r.badge == "" ? nil : ["path": folderMask(r), "fillRule": "evenOdd"]
+func folderDimensions(r) = ["iw": r.iw, "ih": r.ih, "tw": r.tw, "th": r.th, "bw": r.bw, "bh": r.bh]
+
+component Folder(r, selectedText) {
+    SidebarFolderItem(id: r.id, icon: r.icon, spans: r.spans, selected: r.selected,
+        badge: r.badge, unmuted: r.hasUnmutedUnread ?? false, width: pw, scale: m.scale,
+        metrics: [...folderDimensions(r), "mode": folderSettingsLayout == 1 ? appearance : "default"], cutout: folderCutout(r))
+        .pressOpacity(1)
+        .accessibility(rowLabel(r), role: "button")
+        .accessibilityValue(r.selected ? selectedText : "")
+        .onTap { foldersSidebar.select(r.id) }
+        .onMenu {
+            var muted = false
+            if r.plain { muted = await foldersSidebar.allMuted(r.id) }
+            let picked = await ui.menu(folderMenu(r, muted))
+            if picked != nil { foldersSidebar.perform(r.id, picked) }
+        }
+        .id("folder." + r.id)
+}
+
+if preview != nil {
+    VStack(spacing: 0) {
+        for mode in ["idle", "accent", "hover"] key mode {
+            SidebarFolderItem(id: mode, icon: preview.icon, spans: preview.spans, selected: mode == "accent",
+                badge: "", unmuted: false, width: pw, scale: m.scale,
+                metrics: [...folderDimensions(preview), "drop": mode], cutout: folderCutout(preview))
+        }
+    }
+} else {
+    SidebarFolderSurface {
+        let fh = footer()
+        let t = top()
+        let split = lo()
+        let selectedText = l10n("VoiceOver.Common.Selected")
+        if menuHeight() > 0 {
+            SidebarMenuArea(width: pw, height: menuHeight()) {
+                ChatListGlyphButton(label: l10n("Appearance.Skin.Menu"), id: "folders.drawer") {
+                    MenuIcon(variant: .sidebar)
+                }.onTap { emit("drawer") }.onMenu { emit("compose") }
+            }
+        }
+        SidebarFolderScroll {
+            SidebarFolderList {
+                for r in slice(m.rows, 0, split) key r.id {
+                    Folder(r: r, selectedText: selectedText)
+                }
+                for r in slice(m.rows, split, count(m.rows)) key r.id {
+                    Folder(r: r, selectedText: selectedText)
+                }.onMove { foldersSidebar.move(lo() + from, lo() + to) }
+                if menuHeight() > 0 {
+                    SidebarFolderEdit(icon: m.editIcon, title: l10n("Navigation.Edit"), width: pw)
+                        .accessibility(l10n("ChatList.Filter.EditFilters"), role: "button")
+                        .onTap { foldersSidebar.edit() }.id("folders.edit")
+                }
+            }
+                .geometry($list)
+        }
+            .grow()
+            .fillWidth()
+            .margin(top: t)
+            .animation(duration: motion(), curve: "easeInOut")
+            .id("folders.list")
+
+        if menuHeight() == 0 {
+            SidebarFolderFooter(width: pw, height: fh, bordered: overflows(t, fh)) {
+                ImageButton(image: m.editIcon, width: pw, height: fh, scale: 1.03, hardImage: true, animated: false)
+                    .accessibility(l10n("ChatList.Filter.EditFilters"), role: "button")
+                    .onTap { foldersSidebar.edit() }
+                    .id("folders.edit")
+            }
+        }
+    }
+        .fillWidth()
+        .fillHeight()
+        .onMenu {
+            let picked = await ui.menu([["title": l10n("Navigation.Edit"), "id": "edit", "icon": "menu_edit"]])
+            if picked == "edit" { foldersSidebar.edit() }
+        }
+}

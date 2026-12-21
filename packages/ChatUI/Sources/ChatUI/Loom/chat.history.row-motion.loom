@@ -1,0 +1,25 @@
+meta duration = 0.2
+meta curve = "easeOut"
+meta resizeTolerance = 0.5
+
+func flag(bits, place) = floor(bits / place) % 2 == 1
+func enters(bits) = flag(bits, 8) && !flag(bits, 4)
+func startsFromCapturedFrame(bits) = flag(bits, 4) && (flag(bits, 1) || flag(bits, 2) || flag(bits, 8))
+func fades(bits) = enters(bits) || (flag(bits, 32) && (!flag(bits, 4) || flag(bits, 16) || !flag(bits, 64)))
+func entryDirective(bits) = (startsFromCapturedFrame(bits) ? 1 : 0) + (enters(bits) ? 2 : 0) + (fades(bits) ? 4 : 0)
+func clips(bits) = flag(bits, 1) && flag(bits, 2) && !flag(bits, 4) && (flag(bits, 8) || flag(bits, 16))
+
+state entryDirectives = map(range(128), bits => entryDirective(bits))
+state clippingDirectives = map(range(32), bits => clips(bits))
+state swipeReplyThreshold = 100
+state swipeReplyRelease = nil
+
+on finishSwipeReply(direction, renderedDelta) {
+    let reached = renderedDelta < -swipeReplyThreshold || renderedDelta == -swipeReplyThreshold
+    swipeReplyRelease = [
+        "reply": direction == "right" && reached,
+        "duration": 0.2, "retire": 0.3, "scale": 0.2, "opacity": 0
+    ]
+}
+
+Spacer()

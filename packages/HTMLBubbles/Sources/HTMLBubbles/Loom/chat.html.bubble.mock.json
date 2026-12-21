@@ -1,0 +1,15 @@
+{
+  "width": 420, "height": 300,
+  "scenarios": {
+    "unavailable": {"width": 320, "height": 60, "state": {"backoff": true}},
+    "unavailableDark": {"width": 440, "height": 160, "theme": "dark", "state": {"placeholder": true}},
+    "narrow": {"width": 148, "height": 128},
+    "stats": {
+      "state": {
+        "statsEnabled": true, "attached": true,
+        "previous": {"time": 1, "cpu": 1, "js": 0, "render": 5},
+        "stats": {"time": 2, "cpu": 1.125, "memory": 134217728, "js": 24, "heap": 1048576, "render": 8, "layers": 3, "zlib": 2048, "raw": 12288, "images": 1024}
+      }
+    }
+  }
+}

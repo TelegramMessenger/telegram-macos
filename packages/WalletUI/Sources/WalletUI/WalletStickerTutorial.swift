@@ -1,8 +1,6 @@
-import Cocoa
+import QuartzCore
 import Vision
-import TGUIKit
 import TelegramContext
-import Localization
 import WalletContext
 import InputDataUI
 import LoomCore
@@ -10,256 +8,181 @@ import LoomUI
 
 @available(macOS 10.15, *)
 final class WalletStickerTutorial {
+    private static let tipDocument = try? LoomScreenSource.bundled(id: "wallet.sticker-tip", bundle: .module).bundledDocument()
+
     private let context: any AccountContextProtocol
-    private let environment: WalletUIEnvironment
-    private weak var card: WalletCardView?
+    private struct Offer {
+        weak var card: WalletCardSession?
+        weak var grid: WalletCollectablesGrid?
+        let gift: WalletContext.Collectible
+        let spot: WalletCardSession.StickerSpot
+        let canStart: () -> Bool
+    }
+
+    private weak var card: WalletCardSession?
     private weak var grid: WalletCollectablesGrid?
+    private var offer: Offer?
     private var sticker: WalletContext.CardSticker?
-    private var startedAt: CFTimeInterval = 0
-    private var animator: ConstantDisplayLinkAnimator?
     private var carrying = false
-    private var scheduled = false
     private var visible = false
     private var shown = false
-    private var tip: WalletStickerTutorialTip?
+    private var tip: LoomView?
+    private var tipGeometry: [Value] = []
 
     private var noticeKey: String {
         return "wallet.cardStickersTutorial.\(context.peerId.toInt64())"
     }
 
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment) {
+    init(context: any AccountContextProtocol) {
         self.context = context
-        self.environment = environment
     }
 
     func updateVisibility(_ visible: Bool) {
         self.visible = visible
-        if !visible { end() }
+        if !visible, offer == nil { end() }
     }
 
-    func start(card: WalletCardView, grid: WalletCollectablesGrid, gift: WalletContext.Collectible, spot: WalletStickerPlacement.Spot, canStart: @escaping () -> Bool) {
-        guard visible, !shown, !scheduled, sticker == nil, !UserDefaults.standard.bool(forKey: noticeKey),
-              WalletCollectableImages.art(gift.address) != nil else { return }
-        scheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self, weak card, weak grid] in
-            guard let self else { return }
-            self.scheduled = false
-            guard self.visible, canStart(), let card, let grid, grid.isShown, card.acceptsStickers,
-                  grid.visibleGiftIds.contains(gift.address) else { return }
-            self.shown = true
-            UserDefaults.standard.set(true, forKey: self.noticeKey)
-            self.card = card
-            self.grid = grid
-            self.startedAt = CACurrentMediaTime()
-            let size = card.stickerSurfaceSize
-            self.sticker = WalletContext.CardSticker(gift: gift, x: Double(spot.center.x / max(1, size.width)), y: Double(spot.center.y / max(1, size.height)), angle: 0, scale: Double(spot.scale), modelFile: nil, geometryVersion: 1)
-            self.showTip(onCard: false)
-            if let image = WalletCollectableImages.art(gift.address) {
-                walletStickerOutline(image) { [weak self] path in
-                    guard let self, let sticker = self.sticker, sticker.gift.address == gift.address, let path else { return }
-                    self.card?.setStickerHint(sticker, outline: path)
-                }
+    var seen: Bool {
+        return shown || UserDefaults.standard.bool(forKey: noticeKey)
+    }
+
+    func start(card: WalletCardSession, grid: WalletCollectablesGrid, gift: WalletContext.Collectible, spot: WalletCardSession.StickerSpot, canStart: @escaping () -> Bool) {
+        guard offer == nil, sticker == nil, let view = makeTip(for: card) else { return }
+        offer = Offer(card: card, grid: grid, gift: gift, spot: spot, canStart: canStart)
+        view.handle("offer")
+    }
+
+    private func begin() {
+        guard let offer else { return }
+        self.offer = nil
+        guard offer.canStart(), let card = offer.card, let grid = offer.grid else {
+            end()
+            return
+        }
+        let gift = offer.gift
+        shown = true
+        UserDefaults.standard.set(true, forKey: noticeKey)
+        self.card = card
+        self.grid = grid
+        let size = card.surfaceSize
+        sticker = WalletContext.CardSticker(gift: gift, x: Double(offer.spot.center.x / max(1, size.width)), y: Double(offer.spot.center.y / max(1, size.height)), angle: 0, scale: Double(offer.spot.scale), modelFile: nil, geometryVersion: 1)
+        tip?.handle("begin", [.double(CACurrentMediaTime())])
+        if let image = WalletCollectableImages.art(gift.address) {
+            walletStickerOutline(image) { [weak self] path in
+                guard let self, let sticker = self.sticker, sticker.gift.address == gift.address, let path else { return }
+                self.card?.setStickerHint(sticker, outline: path)
             }
-            self.animator = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] _ in
-                self?.tick()
-            })
-            self.animator?.isPaused = false
         }
     }
 
     func picked(_ id: String) {
         guard sticker?.gift.address == id else { return }
         carrying = true
-        grid?.setModelWiggle(id, angle: 0, scale: 1)
-        showTip(onCard: true)
+        tip?.handle("picked")
     }
 
     func finish() {
         guard sticker != nil else { return }
+        tip?.handle("finish")
         end()
-        let text = L.wallet.stickerTutorialDone
-        environment.showModalText(for: context.window, text: text)
     }
 
     func end() {
         if let sticker {
-            grid?.setModelWiggle(sticker.gift.address, angle: 0, scale: 1)
+            grid?.setModelWiggle(sticker.gift.address, since: nil)
         }
         card?.setStickerHint(nil, outline: nil)
-        tip?.removeFromSuperview()
+        if let old = tip {
+            old.onEmit = nil
+            DispatchQueue.main.async { old.removeFromSuperview() }
+        }
         tip = nil
+        tipGeometry = []
+        offer = nil
         sticker = nil
         carrying = false
-        animator?.isPaused = true
-        animator = nil
     }
 
-    private func showTip(onCard: Bool) {
-        let text = onCard ? L.wallet.stickerTutorialCard : L.wallet.stickerTutorialTile
-        tip?.removeFromSuperview()
-        let tip = WalletStickerTutorialTip(text: text, context: context)
-        self.tip = tip
-        card?.window?.contentView?.addSubview(tip)
-        positionTip()
+    private func makeTip(for card: WalletCardSession) -> LoomView? {
+        guard let parent = card.window?.contentView, let document = Self.tipDocument,
+              let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+        let view = LoomView(document: document, context: environment.refreshTheme(), frame: parent.bounds, trust: .app, rendersInitially: false)
+        view.backgroundToken = "clear"
+        view.acceptsFocus = false
+        view.passesThroughUnpainted = true
+        view.autoresizingMask = [.width, .height]
+        view.onEmit = { [weak self] event, arguments in
+            self?.handle(event, arguments)
+        }
+        parent.addSubview(view)
+        tip = view
+        tipGeometry = []
+        return view
+    }
+
+    private func handle(_ event: String, _ arguments: [Value]) {
+        switch event {
+        case "ready":
+            begin()
+        case "wiggle":
+            if let sticker { grid?.setModelWiggle(sticker.gift.address, since: arguments.first?.asDouble) }
+        case "locate":
+            if grid?.isShown == true, card?.window != nil { positionTip() } else { end() }
+        case "toast":
+            if let text = arguments.first?.asString { LoomAppUI.toast(text, for: context.window) }
+        default:
+            break
+        }
     }
 
     private func positionTip() {
         guard let sticker, let tip, let parent = tip.superview else { return }
-        let target: NSRect
-        if carrying, let card {
-            target = parent.convert(NSMakeRect(card.stickerCenter(sticker).x - 1, card.stickerCenter(sticker).y - card.stickerSide(sticker) / 2, 2, 2), from: card)
-        } else if let grid, let rect = grid.tileFrame(sticker.gift.address) {
-            target = parent.convert(rect, from: grid)
-        } else {
-            return
+        func box(_ rect: CGRect?) -> Value {
+            rect.map { .list([$0.minX, $0.minY, $0.width, $0.height].map { .double(Double($0)) }) } ?? .null
         }
-        let x = max(12, min(parent.bounds.width - tip.frame.width - 12, target.midX - tip.frame.width / 2))
-        tip.setFrameOrigin(NSMakePoint(x, max(12, target.minY - tip.frame.height - 6)))
-        tip.arrowX = target.midX - x
-    }
-
-    private func tick() {
-        guard let sticker, grid?.isShown == true, card?.window != nil else {
-            end()
-            return
+        var cardRect: CGRect?
+        if let card, let view = card.view {
+            let center = card.stickerCenter(sticker)
+            let side = card.stickerSide(sticker)
+            cardRect = parent.convert(CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side), from: view)
         }
-        positionTip()
-        guard !carrying else { return }
-        let u = (CACurrentMediaTime() - startedAt - 0.5).truncatingRemainder(dividingBy: 2.2)
-        var angle: CGFloat = 0
-        var scale: CGFloat = 1
-        if u > 0, u < 0.8, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            let p = CGFloat(u / 0.8)
-            angle = 0.16 * sin(p * 3 * .pi) * (1 - p)
-            scale = 1 + 0.08 * sin(p * .pi)
-        }
-        grid?.setModelWiggle(sticker.gift.address, angle: angle, scale: scale)
-    }
-
-    deinit {
-        animator?.isPaused = true
+        let geometry: [Value] = [
+            .bool(carrying), box(cardRect), box(grid?.tileFrame(sticker.gift.address, in: parent)),
+            .double(Double(parent.bounds.width)), .double(Double(parent.bounds.height)),
+            .bool(parent.isFlipped), .double(Double(parent.window?.backingScaleFactor ?? 2)),
+        ]
+        guard geometry != tipGeometry else { return }
+        tipGeometry = geometry
+        tip.handle("target", geometry)
     }
 }
 
-@available(macOS 10.15, *)
-private final class WalletStickerTutorialTip: NSView {
-    private static let maxTextWidth: CGFloat = 240
-    private static let padding: CGFloat = 24
-
-    private let hostText: LoomHostText
-    private let loom: LoomView?
-    private let text: String
-    private let textSize: CGSize
-    private let spans: [Value]
-
-    var arrowX: CGFloat = 0 {
-        didSet {
-            if arrowX != oldValue {
-                publish()
-            }
-        }
-    }
-
-    init(text: String, context: any AccountContextProtocol) {
-        let attributed = NSAttributedString(string: text, attributes: [.font: NSFont.medium(.text), .foregroundColor: NSColor.white])
-        let layout = TextSystem.shapeAttributedText(attributed, maxWidth: WalletStickerTutorialTip.maxTextWidth, alignment: .center)
-        let hostText = LoomHostText(limit: 1, keepsTextForRegistration: true)
-        let loom = WalletStickerChrome.makeLoom(id: "wallet.sticker-tip", context: context, hostText: hostText)
-        var spans: [Value] = []
-        if let layout, let loom {
-            let generation = hostText.register("label", layout.withPaletteIdentity(loom.theme.identity))
-            spans = [.record(["text": .string(text), "host": .string("label"), "gen": .int(Int(generation))])]
-        }
-        self.hostText = hostText
-        self.loom = loom
-        self.text = text
-        self.textSize = layout?.size ?? .zero
-        self.spans = spans
-        let padding = WalletStickerTutorialTip.padding
-        super.init(frame: NSMakeRect(0, 0, (layout?.size.width ?? 0) + padding, (layout?.size.height ?? 0) + padding))
-        wantsLayer = true
-        layer?.masksToBounds = false
-        if let loom {
-            addSubview(loom)
-        }
-        publish()
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override var isFlipped: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window != nil {
-            publish()
-        }
-    }
-
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        publish()
-    }
-
-    private func publish() {
-        guard let loom else {
-            return
-        }
-        let tip: Value = .record([
-            "w": .double(Double(bounds.width)),
-            "h": .double(Double(bounds.height)),
-            "textW": .double(Double(textSize.width)),
-            "textH": .double(Double(textSize.height)),
-            "arrowX": .double(Double(arrowX)),
-            "label": .string(text),
-        ])
-        loom.performPresentationUpdate {
-            if loom.frame != bounds {
-                loom.frame = bounds
-            }
-            loom.runtime.set("smoothText", .bool(WalletStickerChrome.smoothsText(in: window)))
-            loom.runtime.set("content", .list(spans))
-            loom.runtime.set("tip", tip)
-        }
-        loom.updateNow()
-    }
-}
-
-private func walletStickerOutline(_ image: CGImage, completion: @escaping (CGPath?) -> Void) {
+private func walletStickerOutline(_ image: CGImage, completion: @escaping ([CGPoint]?) -> Void) {
     guard #available(macOS 11.0, *) else {
-        completion(CGPath(ellipseIn: CGRect(x: 0.08, y: 0.08, width: 0.84, height: 0.84), transform: nil))
+        completion((0 ..< 48).map { index in
+            let angle = CGFloat(index) / 48 * 2 * .pi
+            return CGPoint(x: 0.5 + 0.42 * cos(angle), y: 0.5 + 0.42 * sin(angle))
+        })
         return
     }
     DispatchQueue.global(qos: .userInitiated).async {
         let side = 256
-        var path: CGPath?
+        var path: [CGPoint]?
         if let maskContext = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) {
             maskContext.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-            if let mask = maskContext.makeImage(), let gray = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) {
-                let bounds = CGRect(x: 0, y: 0, width: side, height: side)
-                gray.setFillColor(gray: 0, alpha: 1)
-                gray.fill(bounds)
-                gray.clip(to: bounds, mask: mask)
-                gray.setFillColor(gray: 1, alpha: 1)
-                gray.fill(bounds)
-                if let silhouette = gray.makeImage() {
-                    let request = VNDetectContoursRequest()
-                    request.detectsDarkOnLight = false
-                    request.maximumImageDimension = side
-                    try? VNImageRequestHandler(cgImage: silhouette, options: [:]).perform([request])
-                    if let outer = request.results?.first?.topLevelContours.max(by: { lhs, rhs in
-                        let a = lhs.normalizedPath.boundingBox
-                        let b = rhs.normalizedPath.boundingBox
-                        return a.width * a.height < b.width * b.height
-                    }) {
-                        let smooth = (try? outer.polygonApproximation(epsilon: 0.003)) ?? outer
-                        var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 1)
-                        path = smooth.normalizedPath.copy(using: &flip)
-                    }
+            if let provider = maskContext.makeImage()?.dataProvider,
+               let silhouette = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) {
+                let request = VNDetectContoursRequest()
+                request.detectsDarkOnLight = false
+                request.maximumImageDimension = side
+                try? VNImageRequestHandler(cgImage: silhouette, options: [:]).perform([request])
+                if let outer = request.results?.first?.topLevelContours.max(by: { lhs, rhs in
+                    let a = lhs.normalizedPath.boundingBox
+                    let b = rhs.normalizedPath.boundingBox
+                    return a.width * a.height < b.width * b.height
+                }) {
+                    let smooth = (try? outer.polygonApproximation(epsilon: 0.003)) ?? outer
+                    path = smooth.normalizedPoints.map { CGPoint(x: CGFloat($0.x), y: 1 - CGFloat($0.y)) }
                 }
             }
         }

@@ -2,7 +2,6 @@ import Cocoa
 import LoomCore
 import LoomUI
 import LocalAnimations
-import TGUIKit
 import TelegramMedia
 import TelegramTheme
 

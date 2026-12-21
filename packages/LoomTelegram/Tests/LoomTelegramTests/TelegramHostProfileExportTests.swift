@@ -21,9 +21,11 @@ final class TelegramHostProfileExportTests: XCTestCase {
         var packages = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { packages.deleteLastPathComponent() }
         for screen in ["SettingsUI/Sources/SettingsUI/Loom/settings.about.loom", "SettingsUI/Sources/SettingsUI/Loom/settings.accent_color.loom"] {
-            let source = try String(contentsOf: packages.appendingPathComponent(screen), encoding: .utf8)
-            let expected = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app).encoded()
-            XCTAssertEqual(try LoomCompiler.compile(source, prelude: loaded.prelude, libraries: loaded.libraries(), trust: .app).encoded(), expected, screen)
+            let file = packages.appendingPathComponent(screen).standardizedFileURL.resolvingSymlinksInPath()
+            let source = try String(contentsOf: file, encoding: .utf8)
+            let modules = LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent())
+            let expected = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app, modules: modules, sourceID: file.path).encoded()
+            XCTAssertEqual(try LoomCompiler.compile(source, prelude: loaded.prelude, libraries: loaded.libraries(), trust: .app, modules: modules, sourceID: file.path).encoded(), expected, screen)
         }
     }
 }

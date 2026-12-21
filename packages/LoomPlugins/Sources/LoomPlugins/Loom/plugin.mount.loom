@@ -1,0 +1,48 @@
+meta background = "clear"
+meta column = true
+meta escapePassThrough = true
+meta priority = "medium"
+meta removeAfterDisappearState = "transient"
+meta heightState = "height"
+meta containerBottomState = "tabInset"
+meta structuralAnimation = 0
+
+state kind = "page"
+state transient = false
+state height = 0
+state tabInset = 0
+state controlsInset = nil
+state active = false
+
+func paneHeight() = max(0, height - (kind == "tab" ? tabInset : 0))
+func leading() = kind == "tab" ? controlsInset ?? 70 : 0
+
+on appear() { if kind == "widget" || kind == "tab" || kind == "page" { active = true } }
+on willAppear() { active = true }
+on appeared() { route() }
+on reappear() { route() }
+on willDisappear() { emit("stopRouting") }
+on disappear() {
+    if kind == "widget" || transient {
+        active = false
+        emit("close")
+    } else if kind == "page" { emit("checkStack") }
+}
+on removed() { if kind == "page" { emit("removed") } }
+on ended() {
+    active = false
+    if kind == "emptyChat" { emit("fallback") }
+    if kind == "page" { emit("dismiss") }
+}
+
+func route() {
+    if kind == "emptyChat" { emit("clearPeer") }
+    if kind == "page" || kind == "emptyChat" { emit("route") }
+}
+
+VStack(spacing: 0) {
+    if active {
+        HostedPane(source: "plugin:content", insets: ["leading": leading()]).frame(height: paneHeight()).fillWidth()
+    }
+    Spacer()
+}.fillWidth().fillHeight()

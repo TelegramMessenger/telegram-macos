@@ -8,21 +8,27 @@ meta typeFocus = "search"
 meta background = "card"
 meta modalBackground = "card"
 
-import storyViewers
+import account
+import stories
 import ui
 
+state source = ""
 state width = 350
-state story = ["channel": false, "premium": false, "timestamp": 0, "expiresAt": 0, "audience": nil, "views": nil] from storyViewers.story()
+state isPremium = nil from account.isPremium()
+state story = ["channel": false, "premium": false, "timestamp": 0, "expiresAt": 0, "audience": nil, "views": nil] from stories.viewerStats(source)
 state mode = 0
 state sort = ""
 state query = ""
-state page = nil from storyViewers.page(mode == 1 ? "contacts" : "everyone", sort, query)
+state page = nil from stories.viewers(source, mode == 1 ? "contacts" : "everyone", sort, query)
 state opening = ""
 
+func calendarDay(seconds) = formatDate(seconds, ["pattern": "yyyyMMdd"])
+func viewDate(seconds) = calendarDay(seconds) == calendarDay(story.timestamp) ? l10n("Time.TodayAt", formatDate(seconds, "time")) : formatDate(seconds, "mediumDateTime")
 func seen() = story.views.seen ?? 0
 func reacted() = story.views.reacted ?? 0
 func total() = story.channel ? reacted() + (story.views.forwarded ?? 0) : seen()
-func expired() = !story.premium && story.expiresAt + 86400 < story.timestamp
+func hasPremium() = isPremium ?? story.premium ?? false
+func expired() = !hasPremium() && story.expiresAt + 86400 < story.timestamp
 func showSearchBand() = total() > 15 && !expired()
 func bodyHeight() = showSearchBand() ? 410 : 450
 func showSearch() = total() >= 15 && !expired()
@@ -45,61 +51,72 @@ func viewerMenu(row) = [
 ]
 
 on closeButton() { ui.done() }
-on loadMore(id) { storyViewers.loadMore() }
+on loadMore(id) { stories.loadViewers(source) }
 on select(id, index) { if id == "mode" { mode = index } }
 on sorted(value) { sort = value }
-on premium() { storyViewers.openPremium() }
+on premium() { ui.publish(["openPremium"]) }
 on storyOpened(id) { if opening == id { opening = "" } }
 on openStory(id) {
     opening = id
-    storyViewers.openStory(id)
+    ui.publish(["openStory", id])
 }
-on viewerMenuPicked(choice) { storyViewers.updateViewer(choice.peerId, choice.action, "viewerUpdated") }
-on viewerUpdated(key, name) { ui.toast(l10n(key, name)) }
+on viewerMenuPicked(choice) { stories.updateViewer(source, choice.peerId, choice.action, "viewerUpdated") }
+on viewerUpdated(action, name) {
+    if action == "show" { ui.toast(l10n("StoryView.Tooltip.ShowMyStories", name)) }
+    if action == "hide" { ui.toast(l10n("StoryView.Tooltip.HideMyStories", name)) }
+    if action == "delete" { ui.toast(l10n("StoryView.Tooltip.DeleteContact", name)) }
+    if action == "unblock" { ui.toast(l10n("StoryView.Tooltip.Unblock", name)) }
+    if action == "block" { ui.toast(l10n("StoryView.Tooltip.Block", name)) }
+}
 
 component ViewersHeader() {
     let searchBand = showSearchBand()
-    ZStack(alignment: .bottomLeading) {
+    Surface(role: .card) { ZStack(alignment: .bottomLeading) {
         VStack(spacing: 0) {
             ZStack {
                 if showSegments() {
                     SegmentBar(titles: [l10n("StoryViewers.All"), l10n("StoryViewers.Contacts")], selected: mode, width: 240, height: 30, id: "mode")
                         .id("mode").accessibility(l10n("VoiceOver.Common.Filter"), role: "tabGroup")
                 } else {
-                    Text(story.channel ? l10n("StoryViews.Title.Channel") : l10n("StoryViews.Title_other", seen()))
-                        .font(size: 14, weight: .medium).color(.text).lineLimit(1).textAlign(.center).padding(top: 2)
+                    Label(story.channel ? l10n("StoryViews.Title.Channel") : l10n("StoryViews.Title_other", seen()), role: .title)
+                        .lineLimit(1).textAlign(.center).padding(top: 2)
                 }
                 HStack(spacing: 0) {
-                    ImageButton(image: "icon.storyViewersClose", scale: 1.03).id("close")
+                    ImageButton(image: "theme:Icon_ChatAction_Close:text", scale: 1.03).id("close")
                         .accessibility(l10n("VoiceOver.Common.Close")).onTap { emit("closeButton") }
                     Spacer()
                     if showSort() {
-                        ImageButton(image: "icon.storyViewersSort", scale: 1.03).id("sort")
+                        ImageButton(image: "theme:Icon_StoryViewers_Filter:text", scale: 1.03).id("sort")
                             .accessibility(l10n("VoiceOver.Common.Sort")).tapOnPress().onTap { ui.menu("sorted", sortItems()) }
                     }
                 }.padding(h: 15).fillWidth()
             }.frame(height: 50).fillWidth().pixelCenter("round")
             if showSearch() {
                 ZStack(alignment: .topLeading) {
-                    SearchField(l10n("SearchField.Search"), text: $query)
+                    SearchInput(text: $query)
                         .frame(height: searchBand ? 30 : 0).fillWidth()
                         .margin(leading: 15, trailing: 15).id("search")
                 }.frame(height: searchBand ? 40 : 0).fillWidth()
-                    .background(.clear).offset(x: searchBand ? 0 : -width)
+                    .offset(x: searchBand ? 0 : -width)
             }
         }.fillWidth().fillHeight()
-        Divider()
-    }.frame(height: searchBand ? 90 : 50).fillWidth().background(.card)
+        Separator()
+    }.frame(height: searchBand ? 90 : 50).fillWidth() }.fillWidth()
 }
 
 component ViewerAvatar(row, ring) {
     let size = ring ? 30 : 36
+    let parts = ring ? split(row.ringImage, ":") : []
+    let total = count(parts) >= 7 ? parseInt(parts[3]) : 1
+    let unseen = count(parts) >= 7 ? parseInt(parts[4]) : 0
+    let close = count(parts) >= 7 && parts[5] == "true"
+    let live = count(parts) >= 7 && parts[6] == "true"
     ZStack {
         if ring {
-            Media(row.ringImage + (opening == row.id ? ":loading" : ""))
-                .frame(width: 36, height: 36)
+            StoryRing(count: total, unseen: unseen, active: unseen > 0, close: close, live: live, loading: opening == row.id)
+                .frame(width: 36, height: 36).accessibility(role: "none")
         }
-        Image(row.avatar).frame(width: size, height: size)
+        Picture(name: row.avatar).frame(width: size, height: size)
     }.frame(width: 36, height: 36).id("avatar-" + row.id)
 }
 
@@ -110,18 +127,16 @@ component ViewerRow(row) {
     ZStack {
         ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: 3) {
-                Text(row.name).font(size: 13).color(.text).lineLimit(1)
-                    .frame(maxWidth: width - 78 - addition - (row.premium ? 20 : 0))
+                Label(row.name).lineLimit(1).frame(maxWidth: width - 78 - addition - (row.premium ? 20 : 0))
                 if row.mark != nil {
                     Media(row.mark).frame(width: row.markWidth, height: 16)
                 }
             }.offset(x: 62, y: 10)
         }.fillWidth().fillHeight()
         ZStack(alignment: .bottomLeading) {
-            Text(row.date).font(size: 13).color(.secondary).lineLimit(1)
-                .frame(maxWidth: width - 96 - addition).offset(x: 80, y: -10)
-            Image("icon.storyViewers." + row.kind).offset(x: 62, y: -10)
-            Divider().padding(leading: 62)
+            Label(viewDate(row.timestamp), role: .secondary).lineLimit(1).frame(maxWidth: width - 96 - addition).offset(x: 80, y: -10)
+            Icon("icon.storyViewers." + row.kind).offset(x: 62, y: -10)
+            Separator().padding(leading: 62)
         }.fillWidth().fillHeight()
         HStack(spacing: 0) {
             if ring {
@@ -133,12 +148,12 @@ component ViewerRow(row) {
             Spacer()
             if repost {
                 ZStack {
-                    if row.preview != nil { Image(row.preview).frame(width: 30, height: 40).contentMode("fill").cornerRadius(5) }
+                    if row.preview != nil { StoryViewerPreview(image: row.preview) }
                 }.frame(width: 30, height: 40).id("repost-" + row.id).pressScale(1.03).pressOpacity(1)
-                    .onTap { storyViewers.openRepost(row.id) }.accessibility(l10n("VoiceOver.Common.Repost"))
+                    .onTap { ui.publish(["openRepost", row.id]) }.accessibility(l10n("VoiceOver.Common.Repost"))
             } else if row.reaction != nil {
                 if row.reaction == "❤" {
-                    Image("icon.storyViewers.like").frame(width: 30, height: 30)
+                    Icon("theme:Icon_StoryLike_Holder:red", size: 30)
                 } else {
                     Media("storyViewers:reaction:\(row.id):\(row.reaction)").frame(width: 25, height: 25)
                 }
@@ -149,9 +164,9 @@ component ViewerRow(row) {
         .onMenu {
             if row.menu != nil { ui.menu("viewerMenuPicked", viewerMenu(row)) }
         }
-        .accessibility(row.name, role: "button", value: row.date + (row.builtinReaction && row.reaction != "" ? "\n" + row.reaction : ""))
+        .accessibility(row.name, role: "button", value: viewDate(row.timestamp) + (row.builtinReaction && row.reaction != "" ? "\n" + row.reaction : ""))
         .accessibilityAction(viewerActions(ring, repost)) {
-            if ring && action == 0 { emit("openStory", row.id) } else { storyViewers.openRepost(row.id) }
+            if ring && action == 0 { emit("openStory", row.id) } else { ui.publish(["openRepost", row.id]) }
         }
 }
 
@@ -160,9 +175,9 @@ component ViewerEmpty() {
         Spacer()
         VStack(spacing: 0) {
             Media("lottie:duck_empty").frame(width: 120, height: 120)
-            Text(emptyText()).font(size: 13).color(.secondary).textAlign(.center).margin(top: 10)
-            if !story.premium {
-                Text(premiumText()).font(size: 13).color(.secondary).textAlign(.center).markdown().margin(top: 10)
+            Label(emptyText(), role: .secondary).textAlign(.center).margin(top: 10)
+            if !hasPremium() {
+                Label(premiumText(), role: .text, tone: .secondary).textAlign(.center).markdown().margin(top: 10)
                     .onLink { emit("premium") }
                 TextButton(title: l10n("StoryViewers.Premium.LearnMore"), size: 14, weight: "medium", color: "accentText", background: "accent", radius: 5, padH: 40, padV: 20, scale: 1.03)
                     .id("premium").margin(top: 20).onTap { emit("premium") }
@@ -172,11 +187,11 @@ component ViewerEmpty() {
     }.frame(height: bodyHeight()).fillWidth()
 }
 
-FillScreen(bottom: 0) {
+FillScreen(bottom: 0, surface: "card") {
     List(spacing: 0) {
         ViewersHeader().sticky("fixed")
         if page != nil {
-            let rows = !story.premium && story.views != nil && reacted() == 0 ? [] : page.rows
+            let rows = expired() && story.views != nil && reacted() == 0 ? [] : page.rows
             if count(rows) == 0 {
                 if query != "" || mode != 0 {
                     ZStack { EmptyState() }.frame(height: bodyHeight()).fillWidth().id("emptySearch")
@@ -187,12 +202,12 @@ FillScreen(bottom: 0) {
                 for row in rows key row.id { ViewerRow(row: row) }
                 if showFooter() {
                     ZStack {
-                        Text(story.premium ? l10n("StoryViewers.NotRecorded") : premiumText()).font(.caption).color(.secondary)
+                        Label(hasPremium() ? l10n("StoryViewers.NotRecorded") : premiumText(), role: .caption)
                             .textAlign(.center).markdown().onLink { emit("premium") }.padding(h: pageInset)
                     }.frame(height: 40).fillWidth().pixelCenter().id("notRecorded")
                 }
                 Spacer().frame(height: max(0, bodyHeight() - count(rows) * 52 - (showFooter() ? 40 : 0)))
             }
         }
-    }.loadMore(hasMore: page.loaded < page.total, token: page.loaded)
-}.background(.card)
+    }.loadMore(hasMore: page.loaded < page.total, token: [mode, sort, query, page.loaded])
+}

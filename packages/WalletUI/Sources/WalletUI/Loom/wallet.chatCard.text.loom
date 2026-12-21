@@ -1,0 +1,55 @@
+import text
+
+let cardAmountFont = ["size": 18, "weight": "semibold", "design": "rounded"]
+let cardFractionFont = ["size": 14, "weight": "semibold", "design": "rounded"]
+let cardNameFont = ["size": 12, "weight": "semibold", "design": "monospaced"]
+let cardAddressFont = ["size": 10, "weight": "regular", "design": "monospaced"]
+
+func cardGlyph(c, role, font, shift) {
+    let ink = text.ink(c.text, font) ?? [0, 0, 0, 0]
+    let x = c.x + shift
+    return ["c": c.text, "font": role, "x": x + c.width / 2, "y": c.baseline, "advance": c.width,
+        "mx": x + ink[0] + ink[2] / 2, "my": c.baseline + ink[1] + ink[3] / 2,
+        "digit": role == "i" || role == "f" ? indexOf("0123456789", c.text) : -1, "column": -1]
+}
+
+func cardRole(kind, index, whole, fraction) = kind != "amount" ? kind : (index < whole ? "i" : (index < whole + fraction ? "f" : "u"))
+func cardRoleFont(role) = role == "n" ? cardNameFont : (role == "a" ? cardAddressFont : (role == "f" ? cardFractionFont : cardAmountFont))
+func cardLineEnd(clusters, line) = reduce(clusters, 0, (end, c) => c.line == line ? max(end, c.x + c.width) : end)
+
+func cardLineFlush(clusters, line, kind) {
+    let own = filter(clusters, c => c.line == line && !c.truncation)
+    return kind == "a" ? 0.5 : (any(range(max(0, count(own) - 1)), i => own[i + 1].index < own[i].index) ? 1 : 0)
+}
+
+func cardBlock(spans, kind, maxWidth, lineLimit, whole, fraction) {
+    let font = cardRoleFont(cardRole(kind, 0, 1, 0))
+    let size = text.measure(spans, font, max(0.001, maxWidth), lineLimit) ?? [0, 0, 0]
+    let clusters = text.clusters(spans, font, max(0.001, maxWidth), lineLimit) ?? []
+    let shifts = map(range(size[2]), line => (size[0] - cardLineEnd(clusters, line)) * cardLineFlush(clusters, line, kind))
+    return ["width": size[0], "height": size[1], "glyphs": map(filter(clusters, c => trim(c.text) != ""), c => cardGlyph(c, cardRole(kind, c.index, whole, fraction), cardRoleFont(cardRole(kind, c.index, whole, fraction)), shifts[c.line]))]
+}
+
+func cardColumn(glyphs, i) = count(filter(slice(glyphs, 0, i), g => g.digit >= 0))
+func cardColumns(block) = [...block, "glyphs": map(block.glyphs, (g, i) => g.digit < 0 ? g : [...g, "column": cardColumn(block.glyphs, i)])]
+
+func cardAmountSpans(whole, fraction, unit) = [["text": whole, "size": 18], ["text": fraction, "size": 14], ["text": unit, "size": 18]]
+
+func cardText(whole, fraction, unit, name, address, width) = [
+    "amount": cardColumns(cardBlock(cardAmountSpans(whole, fraction, unit), "amount", width - 24, 1, count(whole), count(fraction))),
+    "name": cardBlock(name, "n", width - 30, 1, 0, 0),
+    "address": cardBlock(address, "a", width - 24, 2, 0, 0)]
+
+func cardTextSize(spans, kind, maxWidth, lineLimit) {
+    let size = text.measure(spans, cardRoleFont(cardRole(kind, 0, 1, 0)), max(0.001, maxWidth), lineLimit) ?? [0, 0, 0]
+    return ["width": size[0], "height": size[1]]
+}
+
+func cardTextSizes(whole, fraction, unit, name, address, width) = [
+    "amount": cardTextSize(cardAmountSpans(whole, fraction, unit), "amount", width - 24, 1),
+    "name": cardTextSize(name, "n", width - 30, 1),
+    "address": cardTextSize(address, "a", width - 24, 2)]
+
+func cardGlyphFacts(block) = join(map(block.glyphs, g => "\(g.c):\(g.font):\(round(g.digit)):\(round(g.column))"), " ")
+func cardGlyphOffset(block, want) = reduce(block.glyphs, 0, (far, g, i) => max(far, abs(g.x - want[i][0]), abs(g.y - want[i][1]), abs(g.advance - want[i][2])))
+func cardInkOffset(block, want) = reduce(block.glyphs, 0, (far, g, i) => max(far, abs(g.mx - want[i][3]), abs(g.my - want[i][4])))

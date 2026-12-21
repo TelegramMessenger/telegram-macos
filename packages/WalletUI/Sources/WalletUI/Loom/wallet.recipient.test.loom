@@ -1,0 +1,70 @@
+test "replacing the destination of a transfer link drops its amount and comment" {
+    handle("input", args: ["address", "ton://transfer/alice.ton?amount=5000000000&text=invoice%2042"])
+    expect(query == "alice.ton" && amount == 5000000000 && comment == "invoice 42")
+    handle("input", args: ["address", "bob.ton"])
+    expectCall("payments.searchRecipients", args: ["bob.ton"])
+    set(data: ["address": "bob.ton", "resolving": false, "recipient": ["address": "EQother", "displayName": "bob.ton"]])
+    handle("primary")
+    expectCall("navigate.walletRecipient", args: [5000000000, "invoice 42"], count: 0)
+    expectCall("navigate.walletRecipient", args: [nil, nil])
+}
+
+test "a new link to the typed destination supplies its own details" {
+    set(address: "alice.ton", query: "alice.ton", amount: 10, comment: "old")
+    handle("input", args: ["address", "ton://transfer/alice.ton?amount=5000000000&text=invoice%2042"])
+    expectCall("payments.searchRecipients", count: 0)
+    set(data: ["address": "alice.ton", "resolving": false, "recipient": ["address": "EQalice", "displayName": "alice.ton"]])
+    tap("recipient")
+    expectCall("navigate.walletRecipient", args: [5000000000, "invoice 42"])
+}
+
+test "whitespace around the same destination keeps the link details" {
+    set(address: "bob.ton", query: "bob.ton", amount: 50, comment: "receipt")
+    handle("input", args: ["address", "  bob.ton  "])
+    expectCall("payments.searchRecipients", count: 0)
+    expect(amount == 50 && comment == "receipt")
+}
+
+test "the collapsed recipient list expands in the original order and selects the sixth peer" {
+    set(peers: [
+        ["id": "1", "title": "Anna"], ["id": "2", "title": "Brad"],
+        ["id": "3", "title": "Cara"], ["id": "4", "title": "Dan"],
+        ["id": "5", "title": "Erin"], ["id": "6", "title": "Fred"]
+    ])
+    expect(element("peer.5").visible && !element("peer.6").exists)
+    tap("showMore")
+    expect(!element("showMore").exists)
+    expect(element("peer.5").frame.y < element("peer.6").frame.y)
+    tap("peer.6")
+    expectCall("navigate.walletPeer", args: ["6", "withoutAddress"])
+    handle("withoutAddress")
+    expectCall("ui.toast", args: ["An unknown error occurred. Please try again later."])
+}
+
+test "the list shows recent people without a query and search results, each person once, with one" {
+    expect(matchingPeers(["address": " ", "recent": [["id": "4"], ["id": "5"]], "local": [["id": "99"]], "remote": []]) == [["id": "5"], ["id": "4"]])
+    expect(matchingPeers(["address": "ex", "recent": [["id": "9"]], "local": [["id": "2"], ["id": "2"], ["id": "1"]], "remote": [["id": "1"], ["id": "3"]]]) == [["id": "2"], ["id": "1"], ["id": "3"]])
+    expect(matchingPeers(["address": "ex", "recent": [["id": "9"]], "local": [], "remote": []]) == [])
+}
+
+test "query syntax matches Foundation workchain and whitespace rules" {
+    expect(querySyntax("0:abc") == ["workchain": true, "hasWhitespace": false])
+    expect(querySyntax("-9223372036854775808:a") == ["workchain": true, "hasWhitespace": false])
+    expect(querySyntax("9223372036854775808:a") == ["workchain": false, "hasWhitespace": false])
+    expect(querySyntax("+:x") == ["workchain": false, "hasWhitespace": false])
+    expect(querySyntax(jsonParse("\"EQ\\u200Babc\"")) == ["workchain": false, "hasWhitespace": true])
+    expect(querySyntax(jsonParse("\"a\\r\\nb\"")) == ["workchain": false, "hasWhitespace": true])
+    expect(singleLine(jsonParse("\"a\\r\\nb\\u2028c\"")) == "a  b c")
+}
+
+test "a link's address keeps only the characters an address can have" {
+    expect(linkAddress("EQ-a_b=c:d/e?f&g%h.i+j") == "EQ-a_b=c:d/e?f&g%h.i+j")
+    expect(linkAddress(jsonParse("\"a b\\u200Bc\\nd\\uD83D\\uDE00#e\"")) == "abcde")
+}
+
+test "wallet lookup filters each source before merging and keeps candidates when lookup fails" {
+    set(peers: [["id": "1", "address": "EQabc"], ["id": "2"]])
+    expect(matchingPeers(["address": "", "recent": peers]) == reverse(peers))
+    expect(matchingPeers(["address": "", "recent": peers, "recentChecked": true]) == [first(peers)])
+    expect(matchingPeers(["address": "a", "local": reverse(peers), "localChecked": true, "remote": reverse(peers), "remoteChecked": false]) == peers)
+}

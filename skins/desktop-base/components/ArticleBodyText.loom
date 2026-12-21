@@ -1,0 +1,7 @@
+component ArticleBodyText(spans, size, lineHeight, ink, align, design = "default") {
+    Text(spans: spans)
+        .font(size: size, design: design)
+        .lineHeight(multiple: lineHeight)
+        .color(ink)
+        .textAlign(align)
+}

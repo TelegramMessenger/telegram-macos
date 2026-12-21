@@ -1,0 +1,7 @@
+{
+  "state": {"dailyLimit": 3, "facts": {"unitsPerGram": 0, "currencySymbol": ""}},
+  "scenarios": {
+    "firstGrams": {"state": {"mode": "firstGrams", "facts": {"unitsPerGram": 2.15, "currencySymbol": "$"}}},
+    "gram": {"state": {"mode": "gram"}}
+  }
+}

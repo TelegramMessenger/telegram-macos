@@ -23,19 +23,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "phone",
          "label": "mobile",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "+1 555 0105"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -50,33 +45,21 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
+         "field": "username",
          "label": "username",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "@ada"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -91,33 +74,21 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r2",
          "index": 2,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "Mathematician and writer"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -132,19 +103,12 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#e0e0e0ff",
@@ -229,19 +193,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "phone",
          "label": "mobile",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "+1 555 0105"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -256,33 +215,21 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
+         "field": "username",
          "label": "username",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "@ada"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -297,33 +244,21 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r2",
          "index": 2,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "Mathematician and writer"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -338,19 +273,12 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#ffffff33",
@@ -435,19 +363,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "I convert units and currencies."
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -462,36 +385,24 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
+         "field": "username",
          "label": "username",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "@unitbot"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -506,16 +417,9 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#e0e0e0ff",
@@ -600,19 +504,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "I convert units and currencies."
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -627,36 +526,24 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
+         "field": "username",
          "label": "username",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "@unitbot"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -671,16 +558,9 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#ffffff33",
@@ -765,19 +645,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "Weekly lab meetings and notes."
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -792,36 +667,23 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
          "label": "link",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "t.me/labgroup"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -836,16 +698,9 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#e0e0e0ff",
@@ -937,19 +792,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "Weekly lab meetings and notes."
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -964,36 +814,23 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
          "label": "link",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "t.me/labgroup"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -1008,16 +845,9 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#ffffff33",
@@ -1109,19 +939,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "News from the lab, every Friday."
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -1136,36 +961,23 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
          "label": "link",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "t.me/labnews"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -1180,16 +992,9 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#e0e0e0ff",
@@ -1257,19 +1062,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "News from the lab, every Friday."
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -1284,36 +1084,23 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
          "label": "link",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "t.me/labnews"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -1328,16 +1115,9 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#ffffff33",
@@ -1405,19 +1185,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "phone",
          "label": "mobile",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "+1 555 0100"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -1432,33 +1207,21 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
+         "field": "username",
          "label": "username",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "@me"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -1473,33 +1236,21 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r2",
          "index": 2,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "Out of office until Monday"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -1514,19 +1265,12 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#e0e0e0ff",
@@ -1594,19 +1338,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "phone",
          "label": "mobile",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "+1 555 0100"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -1621,33 +1360,21 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
          "index": 1,
+         "field": "username",
          "label": "username",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "@me"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -1662,33 +1389,21 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r2",
          "index": 2,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "Out of office until Monday"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -1703,19 +1418,12 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#ffffff33",
@@ -1783,19 +1491,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "Fresh bread every morning."
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -1810,19 +1513,12 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
@@ -1878,17 +1574,11 @@
          "index": 2,
          "label": "location",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "12 Baker Street, London"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -1903,16 +1593,9 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#e0e0e0ff",
@@ -1979,19 +1662,14 @@
         {
          "id": "c2/r0",
          "index": 0,
+         "field": "bio",
          "label": "bio",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "Fresh bread every morning."
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": true,
          "button": "",
          "qr": false,
@@ -2006,19 +1684,12 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
          "launchTitle": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         },
         {
          "id": "c2/r1",
@@ -2074,17 +1745,11 @@
          "index": 2,
          "label": "location",
          "labelColor": "#999999ff",
-         "labelHeight": 16,
          "spans": [
           {
            "text": "12 Baker Street, London"
           }
          ],
-         "textWidth": 300,
-         "textHeight": 17,
-         "height": 57,
-         "labelY": 10,
-         "textY": 30,
          "border": false,
          "button": "",
          "qr": false,
@@ -2099,16 +1764,9 @@
          "qrY": 18,
          "qrW": 20,
          "qrH": 20,
-         "more": false,
-         "moreSpans": [],
-         "moreX": 0,
-         "moreY": 0,
-         "moreW": 0,
-         "moreH": 0,
-         "shadowX": 0,
-         "shadowY": 0,
          "desc": "",
-         "card": "c2/"
+         "card": "c2/",
+         "info": true
         }
        ],
        "separator": "#ffffff33",
@@ -2256,33 +1914,38 @@
      }
     ]
    },
-   "libraries": {
-    "peerEdit.state": {
-     "value": {
-      "session": 1,
-      "fields": [
+   "actions": [
+    {
+     "handle": {
+      "name": "updateEdit",
+      "args": [
        {
-        "id": "firstName",
-        "placeholder": "firstName",
-        "text": "Ada",
-        "limit": 255,
-        "separator": true,
-        "bgTop": 26,
-        "bgBottom": 0
-       },
-       {
-        "id": "lastName",
-        "placeholder": "lastName",
-        "text": "Lovelace",
-        "limit": 255,
-        "separator": false,
-        "bgTop": 0,
-        "bgBottom": 26
+        "session": 1,
+        "fields": [
+         {
+          "id": "firstName",
+          "placeholder": "firstName",
+          "text": "Ada",
+          "limit": 255,
+          "separator": true,
+          "bgTop": 26,
+          "bgBottom": 0
+         },
+         {
+          "id": "lastName",
+          "placeholder": "lastName",
+          "text": "Lovelace",
+          "limit": 255,
+          "separator": false,
+          "bgTop": 0,
+          "bgBottom": 26
+         }
+        ]
        }
       ]
      }
     }
-   }
+   ]
   },
   "user-edit-parity": {
    "state": {
@@ -2383,33 +2046,38 @@
      }
     ]
    },
-   "libraries": {
-    "peerEdit.state": {
-     "value": {
-      "session": 1,
-      "fields": [
+   "actions": [
+    {
+     "handle": {
+      "name": "updateEdit",
+      "args": [
        {
-        "id": "firstName",
-        "placeholder": "firstName",
-        "text": "Ada",
-        "limit": 255,
-        "separator": true,
-        "bgTop": 26,
-        "bgBottom": 0
-       },
-       {
-        "id": "lastName",
-        "placeholder": "lastName",
-        "text": "Lovelace",
-        "limit": 255,
-        "separator": false,
-        "bgTop": 0,
-        "bgBottom": 26
+        "session": 1,
+        "fields": [
+         {
+          "id": "firstName",
+          "placeholder": "firstName",
+          "text": "Ada",
+          "limit": 255,
+          "separator": true,
+          "bgTop": 26,
+          "bgBottom": 0
+         },
+         {
+          "id": "lastName",
+          "placeholder": "lastName",
+          "text": "Lovelace",
+          "limit": 255,
+          "separator": false,
+          "bgTop": 0,
+          "bgBottom": 26
+         }
+        ]
        }
       ]
      }
     }
-   }
+   ]
   },
   "user-edit-coloured": {
    "state": {
@@ -2510,33 +2178,38 @@
      }
     ]
    },
-   "libraries": {
-    "peerEdit.state": {
-     "value": {
-      "session": 1,
-      "fields": [
+   "actions": [
+    {
+     "handle": {
+      "name": "updateEdit",
+      "args": [
        {
-        "id": "firstName",
-        "placeholder": "firstName",
-        "text": "Ada",
-        "limit": 255,
-        "separator": true,
-        "bgTop": 26,
-        "bgBottom": 0
-       },
-       {
-        "id": "lastName",
-        "placeholder": "lastName",
-        "text": "Lovelace",
-        "limit": 255,
-        "separator": false,
-        "bgTop": 0,
-        "bgBottom": 26
+        "session": 1,
+        "fields": [
+         {
+          "id": "firstName",
+          "placeholder": "firstName",
+          "text": "Ada",
+          "limit": 255,
+          "separator": true,
+          "bgTop": 26,
+          "bgBottom": 0
+         },
+         {
+          "id": "lastName",
+          "placeholder": "lastName",
+          "text": "Lovelace",
+          "limit": 255,
+          "separator": false,
+          "bgTop": 0,
+          "bgBottom": 26
+         }
+        ]
        }
       ]
      }
     }
-   }
+   ]
   },
   "user-edit-coloured-parity": {
    "state": {
@@ -2637,33 +2310,38 @@
      }
     ]
    },
-   "libraries": {
-    "peerEdit.state": {
-     "value": {
-      "session": 1,
-      "fields": [
+   "actions": [
+    {
+     "handle": {
+      "name": "updateEdit",
+      "args": [
        {
-        "id": "firstName",
-        "placeholder": "firstName",
-        "text": "Ada",
-        "limit": 255,
-        "separator": true,
-        "bgTop": 26,
-        "bgBottom": 0
-       },
-       {
-        "id": "lastName",
-        "placeholder": "lastName",
-        "text": "Lovelace",
-        "limit": 255,
-        "separator": false,
-        "bgTop": 0,
-        "bgBottom": 26
+        "session": 1,
+        "fields": [
+         {
+          "id": "firstName",
+          "placeholder": "firstName",
+          "text": "Ada",
+          "limit": 255,
+          "separator": true,
+          "bgTop": 26,
+          "bgBottom": 0
+         },
+         {
+          "id": "lastName",
+          "placeholder": "lastName",
+          "text": "Lovelace",
+          "limit": 255,
+          "separator": false,
+          "bgTop": 0,
+          "bgBottom": 26
+         }
+        ]
        }
       ]
      }
     }
-   }
+   ]
   },
   "group-edit": {
    "state": {
@@ -2764,33 +2442,38 @@
      }
     ]
    },
-   "libraries": {
-    "peerEdit.state": {
-     "value": {
-      "session": 1,
-      "fields": [
+   "actions": [
+    {
+     "handle": {
+      "name": "updateEdit",
+      "args": [
        {
-        "id": "title",
-        "placeholder": "title",
-        "text": "Lab Group",
-        "limit": 255,
-        "separator": true,
-        "bgTop": 26,
-        "bgBottom": 0
-       },
-       {
-        "id": "about",
-        "placeholder": "about",
-        "text": "Weekly lab meetings and notes.",
-        "limit": 255,
-        "separator": false,
-        "bgTop": 0,
-        "bgBottom": 26
+        "session": 1,
+        "fields": [
+         {
+          "id": "title",
+          "placeholder": "title",
+          "text": "Lab Group",
+          "limit": 255,
+          "separator": true,
+          "bgTop": 26,
+          "bgBottom": 0
+         },
+         {
+          "id": "about",
+          "placeholder": "about",
+          "text": "Weekly lab meetings and notes.",
+          "limit": 255,
+          "separator": false,
+          "bgTop": 0,
+          "bgBottom": 26
+         }
+        ]
        }
       ]
      }
     }
-   }
+   ]
   },
   "group-edit-parity": {
    "state": {
@@ -2891,33 +2574,38 @@
      }
     ]
    },
-   "libraries": {
-    "peerEdit.state": {
-     "value": {
-      "session": 1,
-      "fields": [
+   "actions": [
+    {
+     "handle": {
+      "name": "updateEdit",
+      "args": [
        {
-        "id": "title",
-        "placeholder": "title",
-        "text": "Lab Group",
-        "limit": 255,
-        "separator": true,
-        "bgTop": 26,
-        "bgBottom": 0
-       },
-       {
-        "id": "about",
-        "placeholder": "about",
-        "text": "Weekly lab meetings and notes.",
-        "limit": 255,
-        "separator": false,
-        "bgTop": 0,
-        "bgBottom": 26
+        "session": 1,
+        "fields": [
+         {
+          "id": "title",
+          "placeholder": "title",
+          "text": "Lab Group",
+          "limit": 255,
+          "separator": true,
+          "bgTop": 26,
+          "bgBottom": 0
+         },
+         {
+          "id": "about",
+          "placeholder": "about",
+          "text": "Weekly lab meetings and notes.",
+          "limit": 255,
+          "separator": false,
+          "bgTop": 0,
+          "bgBottom": 26
+         }
+        ]
        }
       ]
      }
     }
-   }
+   ]
   },
   "group-edit-coloured": {
    "state": {
@@ -3018,33 +2706,38 @@
      }
     ]
    },
-   "libraries": {
-    "peerEdit.state": {
-     "value": {
-      "session": 1,
-      "fields": [
+   "actions": [
+    {
+     "handle": {
+      "name": "updateEdit",
+      "args": [
        {
-        "id": "title",
-        "placeholder": "title",
-        "text": "Lab Group",
-        "limit": 255,
-        "separator": true,
-        "bgTop": 26,
-        "bgBottom": 0
-       },
-       {
-        "id": "about",
-        "placeholder": "about",
-        "text": "Weekly lab meetings and notes.",
-        "limit": 255,
-        "separator": false,
-        "bgTop": 0,
-        "bgBottom": 26
+        "session": 1,
+        "fields": [
+         {
+          "id": "title",
+          "placeholder": "title",
+          "text": "Lab Group",
+          "limit": 255,
+          "separator": true,
+          "bgTop": 26,
+          "bgBottom": 0
+         },
+         {
+          "id": "about",
+          "placeholder": "about",
+          "text": "Weekly lab meetings and notes.",
+          "limit": 255,
+          "separator": false,
+          "bgTop": 0,
+          "bgBottom": 26
+         }
+        ]
        }
       ]
      }
     }
-   }
+   ]
   },
   "group-edit-coloured-parity": {
    "state": {
@@ -3145,31 +2838,843 @@
      }
     ]
    },
-   "libraries": {
-    "peerEdit.state": {
-     "value": {
-      "session": 1,
-      "fields": [
+   "actions": [
+    {
+     "handle": {
+      "name": "updateEdit",
+      "args": [
        {
-        "id": "title",
-        "placeholder": "title",
-        "text": "Lab Group",
-        "limit": 255,
-        "separator": true,
-        "bgTop": 26,
-        "bgBottom": 0
-       },
-       {
-        "id": "about",
-        "placeholder": "about",
-        "text": "Weekly lab meetings and notes.",
-        "limit": 255,
-        "separator": false,
-        "bgTop": 0,
-        "bgBottom": 26
+        "session": 1,
+        "fields": [
+         {
+          "id": "title",
+          "placeholder": "title",
+          "text": "Lab Group",
+          "limit": 255,
+          "separator": true,
+          "bgTop": 26,
+          "bgBottom": 0
+         },
+         {
+          "id": "about",
+          "placeholder": "about",
+          "text": "Weekly lab meetings and notes.",
+          "limit": 255,
+          "separator": false,
+          "bgTop": 0,
+          "bgBottom": 26
+         }
+        ]
        }
       ]
      }
+    }
+   ]
+  },
+  "topic": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 57,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "kind": "topicAddress",
+         "label": "share link",
+         "labelColor": "#999999ff",
+         "spans": [
+          {
+           "text": "t.me/design_guild/42"
+          }
+         ],
+         "border": false,
+         "button": "copy",
+         "qr": false,
+         "selectable": false,
+         "plain": "t.me/design_guild/42",
+         "buttonX": 346,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy, share link",
+         "qrX": 322,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "desc": "",
+         "hasMenu": true,
+         "card": "c2/",
+         "info": true
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     }
+    ]
+   }
+  },
+  "secret-chat": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 114,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "field": "phone",
+         "label": "mobile",
+         "labelColor": "#999999ff",
+         "spans": [
+          {
+           "text": "+1 555 0199"
+          }
+         ],
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "+1 555 0199",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "desc": "",
+         "card": "c2/",
+         "info": true
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "field": "username",
+         "label": "username",
+         "labelColor": "#999999ff",
+         "spans": [
+          {
+           "text": "@grace"
+          }
+         ],
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "@grace",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "desc": "",
+         "card": "c2/",
+         "info": true
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 82,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Encryption Key"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": true,
+         "pressColor": "highlight",
+         "card": "c3/"
+        },
+        {
+         "id": "c3/r1",
+         "index": 1,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Block User",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ]
+   }
+  },
+  "header-bot": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 300
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 57
+     }
+    ],
+    "header": {
+     "media": "peerinfo-row:1",
+     "height": 300,
+     "width": 400,
+     "blockWidth": 380,
+     "top": 8,
+     "bodyHeight": 284,
+     "scale": 2,
+     "profile": true,
+     "actionsY": 208,
+     "topicBottom": 16,
+     "actions": {
+      "columnWidth": 74,
+      "inset": 16,
+      "h": 78,
+      "ink": "#000000ff",
+      "accent": "#2481ccff",
+      "tileFill": null,
+      "buttons": [
+       {
+        "action": "messageUser",
+        "animation": "menu_show_message",
+        "label": "Message",
+        "icon": "icon.profile_message",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "mute",
+        "animation": "menu_mute",
+        "label": "Mute",
+        "icon": "icon.profile_mute",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "blockBot",
+        "animation": "menu_restrict",
+        "label": "Stop Bot",
+        "icon": "icon.profile_block",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": [],
+        "waits": true
+       }
+      ]
+     }
+    }
+   }
+  },
+  "header-bot-error": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 300
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 57
+     }
+    ],
+    "header": {
+     "media": "peerinfo-row:1",
+     "height": 300,
+     "width": 400,
+     "blockWidth": 380,
+     "top": 8,
+     "bodyHeight": 284,
+     "scale": 2,
+     "profile": true,
+     "actionsY": 208,
+     "topicBottom": 16,
+     "actions": {
+      "columnWidth": 74,
+      "inset": 16,
+      "h": 78,
+      "ink": "#000000ff",
+      "accent": "#2481ccff",
+      "tileFill": null,
+      "buttons": [
+       {
+        "action": "messageUser",
+        "animation": "menu_show_message",
+        "label": "Message",
+        "icon": "icon.profile_message",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "mute",
+        "animation": "menu_mute",
+        "label": "Mute",
+        "icon": "icon.profile_mute",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "blockBot",
+        "animation": "menu_restrict",
+        "label": "Stop Bot",
+        "icon": "icon.profile_block",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": [],
+        "waits": true
+       }
+      ]
+     }
+    }
+   },
+   "libraries": {
+    "ui.request": {
+     "sequence": [
+      {
+       "value": true
+      },
+      {
+       "error": "failed"
+      },
+      {
+       "value": true
+      },
+      {
+       "error": "failed"
+      }
+     ]
+    }
+   },
+   "actions": [
+    {
+     "handle": {
+      "name": "headerRun",
+      "args": [
+       2,
+       "2:menu_restrict"
+      ]
+     }
+    },
+    {
+     "advance": 25
+    }
+   ]
+  },
+  "header-bot-done": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 300
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 57
+     }
+    ],
+    "header": {
+     "media": "peerinfo-row:1",
+     "height": 300,
+     "width": 400,
+     "blockWidth": 380,
+     "top": 8,
+     "bodyHeight": 284,
+     "scale": 2,
+     "profile": true,
+     "actionsY": 208,
+     "topicBottom": 16,
+     "actions": {
+      "columnWidth": 74,
+      "inset": 16,
+      "h": 78,
+      "ink": "#000000ff",
+      "accent": "#2481ccff",
+      "tileFill": null,
+      "buttons": [
+       {
+        "action": "messageUser",
+        "animation": "menu_show_message",
+        "label": "Message",
+        "icon": "icon.profile_message",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "mute",
+        "animation": "menu_mute",
+        "label": "Mute",
+        "icon": "icon.profile_mute",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "blockBot",
+        "animation": "menu_restrict",
+        "label": "Stop Bot",
+        "icon": "icon.profile_block",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": [],
+        "waits": true
+       }
+      ]
+     }
+    }
+   },
+   "libraries": {
+    "ui.request": {
+     "sequence": [
+      {
+       "value": true
+      },
+      {
+       "value": true
+      },
+      {
+       "value": true
+      },
+      {
+       "value": true
+      }
+     ]
+    }
+   },
+   "actions": [
+    {
+     "handle": {
+      "name": "headerRun",
+      "args": [
+       2,
+       "2:menu_restrict"
+      ]
+     }
+    },
+    {
+     "advance": 25
+    }
+   ]
+  },
+  "user-navigation": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 120
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 171,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c2/r0",
+         "index": 0,
+         "field": "phone",
+         "label": "mobile",
+         "labelColor": "#999999ff",
+         "spans": [
+          {
+           "text": "+1 555 0105"
+          }
+         ],
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "+1 555 0105",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "desc": "",
+         "card": "c2/",
+         "info": true
+        },
+        {
+         "id": "c2/r1",
+         "index": 1,
+         "field": "username",
+         "label": "username",
+         "labelColor": "#999999ff",
+         "spans": [
+          {
+           "text": "@ada"
+          }
+         ],
+         "border": true,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "@ada",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "desc": "",
+         "card": "c2/",
+         "info": true
+        },
+        {
+         "id": "c2/r2",
+         "index": 2,
+         "field": "bio",
+         "label": "bio",
+         "labelColor": "#999999ff",
+         "spans": [
+          {
+           "text": "Mathematician and writer"
+          }
+         ],
+         "border": false,
+         "button": "",
+         "qr": false,
+         "selectable": true,
+         "plain": "Mathematician and writer",
+         "buttonX": 350,
+         "buttonY": 18,
+         "buttonW": 20,
+         "buttonH": 20,
+         "buttonLabel": "Copy",
+         "qrX": 326,
+         "qrY": 18,
+         "qrW": 20,
+         "qrH": 20,
+         "desc": "",
+         "kind": "about",
+         "hasMenu": true,
+         "launchTitle": "",
+         "card": "c2/",
+         "info": true
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c2/"
+      }
+     },
+     {
+      "id": 3,
+      "media": "peerinfo-row:3",
+      "height": 82,
+      "x": 20,
+      "card": {
+       "rows": [
+        {
+         "id": "c3/r0",
+         "index": 0,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Share Contact"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": true,
+         "pressColor": "highlight",
+         "card": "c3/"
+        },
+        {
+         "id": "c3/r1",
+         "index": 1,
+         "kind": "action",
+         "title": [
+          {
+           "text": "Block User",
+           "color": "#ff3b30ff"
+          }
+         ],
+         "titleY": 11,
+         "titleW": 200,
+         "titleH": 17,
+         "height": 41,
+         "border": false,
+         "pressColor": "highlight",
+         "card": "c3/"
+        }
+       ],
+       "separator": "#e0e0e0ff",
+       "icon": "",
+       "fill": "#ffffffff",
+       "fillClear": "#ffffff00",
+       "width": 380,
+       "resizeDuration": 0,
+       "key": "c3/"
+      }
+     }
+    ],
+    "navigationBackdrop": {
+     "x": 0,
+     "y": 0,
+     "w": 420,
+     "h": 83,
+     "bar": 50
+    }
+   }
+  },
+  "row-work": {
+   "libraries": {
+    "ui.request": {
+     "sequence": [
+      {
+       "value": {
+        "id": 7,
+        "link": false
+       }
+      },
+      {
+       "value": null,
+       "delayMs": 400
+      },
+      {
+       "value": null
+      }
+     ]
+    }
+   }
+  },
+  "contact-folders": {
+   "libraries": {
+    "ui.request": {
+     "sequence": [
+      {"value": [{"title": "Work", "included": false, "enabled": true}, {"title": "Friends", "included": true, "enabled": true}]},
+      {"value": null}
+     ]
+    }
+   }
+  },
+  "header-work": {
+   "state": {
+    "rows": [
+     {
+      "id": 1,
+      "media": "peerinfo-row:1",
+      "height": 300
+     },
+     {
+      "id": 2,
+      "media": "peerinfo-row:2",
+      "height": 57
+     }
+    ],
+    "header": {
+     "media": "peerinfo-row:1",
+     "height": 300,
+     "width": 400,
+     "blockWidth": 380,
+     "top": 8,
+     "bodyHeight": 284,
+     "scale": 2,
+     "profile": true,
+     "actionsY": 208,
+     "topicBottom": 16,
+     "actions": {
+      "columnWidth": 74,
+      "inset": 16,
+      "h": 78,
+      "ink": "#000000ff",
+      "accent": "#2481ccff",
+      "tileFill": null,
+      "buttons": [
+       {
+        "action": "messageUser",
+        "animation": "menu_show_message",
+        "label": "Message",
+        "icon": "icon.profile_message",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "mute",
+        "animation": "menu_mute",
+        "label": "Mute",
+        "icon": "icon.profile_mute",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": []
+       },
+       {
+        "action": "blockBot",
+        "animation": "menu_restrict",
+        "label": "Stop Bot",
+        "icon": "icon.profile_block",
+        "iconW": 30,
+        "iconH": 30,
+        "textW": 64,
+        "textH": 16,
+        "subItems": [],
+        "waits": true
+       }
+      ]
+     }
+    }
+   },
+   "libraries": {
+    "ui.request": {
+     "sequence": [
+      {
+       "value": {
+        "id": 3,
+        "link": false
+       }
+      },
+      {
+       "value": null,
+       "delayMs": 400
+      },
+      {
+       "value": null
+      },
+      {
+       "value": {
+        "id": 4,
+        "link": true
+       }
+      },
+      {
+       "value": null,
+       "delayMs": 400
+      }
+     ]
+    }
+   }
+  },
+  "row-asking": {
+   "libraries": {
+    "ui.request": {
+     "sequence": [
+      {
+       "value": null,
+       "delayMs": 600000
+      },
+      {
+       "value": {
+        "id": 8,
+        "link": true
+       }
+      },
+      {
+       "value": null,
+       "delayMs": 400
+      }
+     ]
     }
    }
   }

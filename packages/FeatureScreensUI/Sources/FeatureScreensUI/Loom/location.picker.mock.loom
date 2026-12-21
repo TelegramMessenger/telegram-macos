@@ -1,0 +1,11 @@
+scenario "nearby-collapsed" {
+    width(360)
+    height(500)
+    state(destination: "chat", height: 500, mode: "normal", mapLayer: "map", pinRaised: false, pick: ["kind": "user", "location": ["latitude": 52.52, "longitude": 13.405, "accuracy": 25.0]], locateHidden: false, userLocation: ["latitude": 52.52, "longitude": 13.405, "accuracy": 25.0], searchLocation: ["latitude": 52.52, "longitude": 13.405, "accuracy": 25.0], searchReady: true, query: "", selected: false, venues: ["loading": false, "query": "", "items": [["id": "v1", "reference": "external", "title": "Corner Cafe", "address": "1 Sample Street", "type": "food", "colorHash": 0, "message": "mapLocation"]]], venueRows: [["id": "v1", "reference": "external", "title": "Corner Cafe", "address": "1 Sample Street", "type": "food", "colorHash": 0, "message": "mapLocation", "color": "#f7943f"]])
+}
+
+scenario "nearby-expanded" {
+    width(360)
+    height(500)
+    state(destination: "chat", height: 500, mode: "expanded", mapLayer: "map", pinRaised: false, pick: ["kind": "user", "location": ["latitude": 52.52, "longitude": 13.405, "accuracy": 25.0]], expandedLocation: ["latitude": 52.52, "longitude": 13.405, "accuracy": 25.0], userLocation: ["latitude": 52.52, "longitude": 13.405, "accuracy": 25.0], searchLocation: ["latitude": 52.52, "longitude": 13.405, "accuracy": 25.0], searchReady: true, query: "", selected: false, venues: ["loading": false, "query": "", "items": []], venueRows: [["id": "v1", "title": "Corner Cafe", "address": "1 Sample Street", "type": "food", "message": "mapLocation", "color": "#f7943f"], ["id": "v2", "title": "City Park", "address": "2 Example Avenue", "type": "parks_outdoors", "message": "mapLocation", "color": "#6cc039"], ["id": "v3", "title": "Grand Hotel", "address": "3 Demo Square", "type": "travel/hotel", "message": "mapLocation", "color": "#9987ff"]])
+}

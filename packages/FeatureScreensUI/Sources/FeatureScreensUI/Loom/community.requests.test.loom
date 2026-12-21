@@ -1,0 +1,8 @@
+test "bulk review uses the current community" {
+    handle("addAllConfirmed")
+    expectCall("peers.reviewAllCommunityRequests", args: ["9", true], count: 1)
+}
+test "public link opens chat" {
+    handle("preview", args: ["1"])
+    expectCall("navigate.chat", args: ["1"], count: 1)
+}

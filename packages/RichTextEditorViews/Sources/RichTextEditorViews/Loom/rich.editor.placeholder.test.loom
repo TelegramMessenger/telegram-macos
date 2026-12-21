@@ -1,0 +1,37 @@
+test "only the plain unindented empty body at the caret gets its prompt" {
+    handle("plan", args: [[
+        ["kind": "paragraph", "style": "body", "length": 0, "firstLineIndent": 0, "start": 4, "x": 25, "y": 9, "insetX": 1, "insetY": 4],
+        ["kind": "paragraph", "style": "heading1", "length": 0, "firstLineIndent": 0, "start": 4, "x": 25, "y": 9, "insetX": 1, "insetY": 4],
+        ["kind": "paragraph", "style": "body", "length": 0, "firstLineIndent": 2, "start": 4, "x": 25, "y": 9, "insetX": 1, "insetY": 4],
+        ["kind": "paragraph", "style": "body", "length": 0, "list": "bullet", "firstLineIndent": 0, "start": 4, "x": 25, "y": 9, "insetX": 1, "insetY": 4],
+        ["kind": "paragraph", "style": "body", "length": 0, "firstLineIndent": 0, "start": 5, "x": 25, "y": 9, "insetX": 1, "insetY": 4],
+        ["kind": "paragraph", "style": "body", "length": 3, "firstLineIndent": 0, "start": 4, "x": 25, "y": 9, "insetX": 1, "insetY": 4]
+    ], 4, 4])
+    expect(draws == [["font": "body", "key": "RichTextEditor.Placeholder.TypeSomething", "fallback": "Type something…", "x": 26, "y": 13]])
+}
+
+test "caption layout uses measured media geometry and stays visible during a selection" {
+    handle("plan", args: [[
+        ["kind": "caption", "length": 0, "x": 31.25, "y": 46.5, "insetY": 8, "mediaHeight": 100.25, "gap": 4],
+        ["kind": "paragraph", "style": "body", "length": 0, "firstLineIndent": 0, "start": 4, "x": 32, "y": 110, "insetX": 0, "insetY": 8],
+        ["kind": "caption", "length": 2, "x": 31.25, "y": 160, "insetY": 8, "mediaHeight": 100.25, "gap": 4]
+    ], 3, 4])
+    expect(draws == [["font": "caption", "key": "RichTextEditor.Placeholder.AddCaption", "fallback": "Add caption…", "x": 31.25, "y": 158.75]])
+}
+
+test "prompts stay in block order and a subsequent empty range clears the plan" {
+    handle("plan", args: [[
+        ["kind": "caption", "length": 0, "x": 25, "y": 0, "insetY": 8, "mediaHeight": 60, "gap": 4],
+        ["kind": "paragraph", "style": "body", "length": 0, "firstLineIndent": 0, "start": 8, "x": 25, "y": 80, "insetX": 0, "insetY": 8]
+    ], 8, 8])
+    expect(count(draws) == 2 && first(draws).font == "caption" && last(draws).font == "body")
+    handle("plan", args: [[], 8, 8])
+    expect(draws == [])
+}
+
+test "a body without a horizontal inset keeps the paragraph origin" {
+    handle("plan", args: [[
+        ["kind": "paragraph", "style": "body", "length": 0, "firstLineIndent": 0, "start": 4, "x": 25.5, "y": 9, "insetY": 4]
+    ], 4, 4])
+    expect(draws == [["font": "body", "key": "RichTextEditor.Placeholder.TypeSomething", "fallback": "Type something…", "x": 25.5, "y": 13]])
+}

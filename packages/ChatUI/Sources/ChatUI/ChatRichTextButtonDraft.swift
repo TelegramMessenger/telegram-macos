@@ -1,31 +1,10 @@
-import Foundation
+import LoomCore
 import Postbox
 import TelegramCore
 import RichTextEditorCore
 
 struct ChatRichTextButtonDraft: Equatable {
-    enum Choice: CaseIterable {
-        case url, copyText, userProfile
-    }
-
-    var action: ButtonAction
-    var profileName: String?
-
-    var choice: Choice? {
-        switch action {
-        case .url: return .url
-        case .copyText: return .copyText
-        case .userProfile: return .userProfile
-        case .disabled, .unsupported: return nil
-        }
-    }
-
-    var text: String {
-        switch action {
-        case let .url(value), let .copyText(value): return value
-        default: return ""
-        }
-    }
+    let action: ButtonAction
 
     var profileId: PeerId? {
         guard case let .userProfile(raw) = action, raw > 0 else { return nil }
@@ -37,39 +16,45 @@ struct ChatRichTextButtonDraft: Equatable {
         return id.toInt64() == raw ? id : nil
     }
 
-    mutating func select(_ choice: Choice) {
-        guard self.choice != choice else { return }
-        profileName = nil
-        switch choice {
-        case .url: action = .url("")
-        case .copyText: action = .copyText("")
-        case .userProfile: action = .userProfile(peerId: 0)
+    @available(macOS 12, *)
+    static func fields(_ button: ButtonRef, block: Bool, delete: Bool) -> [String: Value] {
+        let style = button.isLink ? "link" : RichTextButtonPreview.colors.first { $0.value == button.color }?.key ?? "none"
+        var fields: [String: Value] = ["label": .string(button.labelText), "isBlockPill": .bool(block), "showsDelete": .bool(delete), "style": .string(style)]
+        switch button.action {
+        case let .url(url): fields["actionKind"] = "url"; fields["actionText"] = .string(url)
+        case let .copyText(text): fields["actionKind"] = "copyText"; fields["actionText"] = .string(text)
+        case .userProfile:
+            fields["actionKind"] = "userProfile"
+            fields["profileId"] = .string(Self(action: button.action).profileId.map { String($0.toInt64()) } ?? "")
+        case .disabled: fields["actionKind"] = "disabled"
+        case .unsupported: fields["actionKind"] = "unsupported"
         }
+        return fields
     }
 
-    mutating func updateText(_ value: String) {
-        switch action {
-        case .url: action = .url(value)
-        case .copyText: action = .copyText(value)
+    @available(macOS 12, *)
+    static func applying(_ result: Value, to initial: ButtonRef) -> ButtonRef? {
+        guard case let .record(fields) = result else { return nil }
+        var button = initial
+        if let label = fields["label"]?.asString, label != initial.labelText { button.label = label.isEmpty ? [] : [TextRun(text: label)] }
+        let text = fields["actionText"]?.asString ?? ""
+        switch fields["actionKind"]?.asString {
+        case "url": button.action = .url(text)
+        case "copyText": button.action = .copyText(text)
+        case "disabled": button.action = .disabled
+        case "userProfile":
+            if let id = fields["profileId"]?.asString.flatMap(Int64.init), let valid = Self(action: .userProfile(peerId: id)).profileId {
+                button.action = .userProfile(peerId: valid.toInt64())
+            }
         default: break
         }
-    }
-
-    mutating func selectUser(id: PeerId, name: String) {
-        guard choice == .userProfile, id.namespace == Namespaces.Peer.CloudUser,
-              id.id._internalGetInt64Value() > 0, id.id._internalGetInt64Value() < (1 << 52) else { return }
-        action = .userProfile(peerId: id.toInt64())
-        profileName = name
-    }
-
-    func validatedAction(validateURL: (String) -> String?) -> ButtonAction? {
-        switch action {
-        case let .url(value):
-            return validateURL(value.trimmingCharacters(in: .whitespacesAndNewlines)).map(ButtonAction.url)
-        case .userProfile:
-            return profileId == nil ? nil : action
-        default:
-            return action
+        if let style = fields["style"]?.asString {
+            if style == "link" { button.isLink = true }
+            else if style == "none" || RichTextButtonPreview.colors[style] != nil {
+                button.isLink = false
+                button.color = RichTextButtonPreview.colors[style]
+            }
         }
+        return button
     }
 }

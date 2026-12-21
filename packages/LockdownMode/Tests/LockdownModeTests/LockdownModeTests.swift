@@ -202,12 +202,11 @@ final class LockdownModeTests: XCTestCase {
             LockdownMode.isEnabled = true
             XCTAssertEqual(LockdownMode.effectiveRule(for: .bots), .never)
             LockdownMode.setRule(.allow, for: .nonContactChats)
-            XCTAssertTrue(LockdownMode.requiresChatAuthorization)
+            XCTAssertTrue(LockdownMode.requiresChatAuthorization(scope: .baseline))
             LockdownMode.setRule(.allow, for: .bots)
-            XCTAssertFalse(LockdownMode.requiresChatAuthorization)
+            XCTAssertFalse(LockdownMode.requiresChatAuthorization(scope: .baseline))
             LockdownMode.setRule(.never, for: .nonContactChats)
-            XCTAssertTrue(LockdownMode.requiresChatAuthorization)
-            XCTAssertFalse(LockdownMode.requiresNonContactChatConfirmation)
+            XCTAssertTrue(LockdownMode.requiresChatAuthorization(scope: .baseline))
             LockdownMode.isEnabled = false
             for category in LockdownMode.Category.allCases {
                 XCTAssertEqual(LockdownMode.effectiveRule(for: category), .allow)
@@ -246,30 +245,6 @@ final class LockdownModeTests: XCTestCase {
         XCTAssertEqual(received, [true, false])
     }
 
-    func testNonContactConfirmationDefaultsOnAndPersistsAnOptOut() {
-        let suite = "LockdownModeTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        LockdownMode.defaults = defaults
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            LockdownMode.defaults = .standard
-        }
-
-        XCTAssertTrue(LockdownMode.confirmNonContactChats)
-        XCTAssertFalse(LockdownMode.requiresNonContactChatConfirmation)
-        LockdownMode.isEnabled = true
-        XCTAssertTrue(LockdownMode.requiresNonContactChatConfirmation)
-        LockdownMode.confirmNonContactChats = false
-        XCTAssertFalse(LockdownMode.requiresNonContactChatConfirmation)
-
-        LockdownMode.defaults = UserDefaults(suiteName: suite)!
-        LockdownMode.isEnabled = false
-        LockdownMode.isEnabled = true
-        XCTAssertFalse(LockdownMode.requiresNonContactChatConfirmation)
-        LockdownMode.confirmNonContactChats = true
-        XCTAssertTrue(LockdownMode.requiresNonContactChatConfirmation)
-    }
-
     func testWebLockdownAppliesOnlyWhenEnabled() {
         let suite = "LockdownModeTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -295,6 +270,18 @@ final class LockdownModeTests: XCTestCase {
         LockdownMode.applyWebLockdown(to: allowed)
         XCTAssertTrue(allowed.websiteDataStore.isPersistent)
         XCTAssertFalse(allowed.defaultWebpagePreferences.isLockdownModeEnabled)
+    }
+
+    func testWebViewsShareAProcessPoolThatOutlivesThem() {
+        let pools = autoreleasepool { () -> [ObjectIdentifier] in
+            let page = WKWebView(frame: .zero, configuration: .sharingAppLifetimeProcessPool())
+            let privatePage = WKWebViewConfiguration.sharingAppLifetimeProcessPool()
+            privatePage.websiteDataStore = .nonPersistent()
+            return [page.configuration, privatePage].map { ObjectIdentifier($0.processPool) }
+        }
+        let later = WKWebViewConfiguration.sharingAppLifetimeProcessPool()
+        XCTAssertEqual(Set(pools), [ObjectIdentifier(later.processPool)])
+        XCTAssertTrue(later.websiteDataStore.isPersistent)
     }
 
     func testImageAllowlistRejectsBMPButDecodesPNG() throws {

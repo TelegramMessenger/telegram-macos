@@ -1,0 +1,13 @@
+component CalendarPickerDay(number, side, title, value, enabled = true, selected = false, today = false) {
+    let filled = selected && enabled
+    let tone = !enabled ? "secondary" : filled ? "listSelectionText" : today ? "accent" : "text"
+    Button {
+        ZStack {
+            if filled { Circle().background("listSelection").frame(width: side - 4, height: side - 4) }
+            Text(number).font(size: 14).color(tone)
+        }.pixelCenter().frame(width: side, height: side)
+    }.justify(.center).pixelCenter().frame(width: side, height: side)
+        .cornerRadius(side / 2)
+        .ripple(filled ? "accentHighlight" : "highlight").pressScale(1).pressOpacity(1)
+        .accessibility(title, role: "button", value: value)
+}

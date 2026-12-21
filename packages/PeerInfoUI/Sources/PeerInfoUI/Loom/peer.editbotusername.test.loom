@@ -1,0 +1,35 @@
+test "hiding a username asks first and then saves it" {
+    tap("external_forecast_bot")
+    expectCall("ui.confirm", count: 1)
+    expectCall("peers.setUsernameActive", count: 0)
+    handle("toggleConfirmed")
+    expectCall("peers.setUsernameActive", args: ["5000", "forecast_bot", false], count: 1)
+    expect(state("items")[1].active == false)
+}
+
+test "a failed change puts the username back" {
+    scenario("failing")
+    tap("external_rain_bot")
+    handle("toggleConfirmed")
+    expectCall("peers.setUsernameActive", args: ["5000", "rain_bot", true], count: 1)
+    advance(10)
+    expect(state("items")[2].active == false)
+}
+
+test "reordering active usernames saves the new order" {
+    handle("reordered", args: [1, 0])
+    expectCall("peers.reorderUsernames", args: ["5000", ["forecast_bot", "weather_bot", "rain_bot"]], count: 1)
+    expect(state("items")[0].username == "forecast_bot")
+}
+
+test "a failed reorder restores the order" {
+    scenario("failing")
+    handle("reordered", args: [1, 0])
+    advance(10)
+    expect(state("items")[0].username == "weather_bot")
+}
+
+test "an inactive username can't be moved" {
+    handle("reordered", args: [2, 0])
+    expectCall("peers.reorderUsernames", count: 0)
+}

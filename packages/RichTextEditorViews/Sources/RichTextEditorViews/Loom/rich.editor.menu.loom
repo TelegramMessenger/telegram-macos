@@ -1,0 +1,86 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state items = []
+
+on menu(m) {
+    items = menuItems(m)
+}
+
+func entry(title, glyph, id) = ["title": title, "glyph": glyph, "id": id]
+
+func plain(title, id) = ["title": title, "id": id]
+
+func danger(title, glyph, id) = [...entry(title, glyph, id), "destructive": true]
+
+func separator() = ["separator": true]
+
+func present(list) = filter(list, item => item != nil)
+
+func spans(m) = range(m.lower, m.upper + 1)
+
+export func menuItems(m) = m.kind == "table" ? tableItems(m)
+    : m.kind == "buttonRow" ? buttonRowItems(m)
+    : editItems(m)
+
+export func editItems(m) = [
+    [...plain(l10n("RichTextEditor.Menu.Cut"), "cut"), "enabled": m.selection],
+    [...plain(l10n("RichTextEditor.Menu.Copy"), "copy"), "enabled": m.selection],
+    [...plain(l10n("RichTextEditor.Menu.Paste"), "paste"), "enabled": m.canPaste],
+    [...plain(l10n("RichTextEditor.Menu.SelectAll"), "selectAll"), "enabled": m.hasText],
+    separator(),
+    ["title": l10n("RichTextEditor.Menu.Format"), "items": [
+        plain(l10n("RichTextEditor.Menu.Bold"), "bold"),
+        plain(l10n("RichTextEditor.Menu.Italic"), "italic"),
+        plain(l10n("RichTextEditor.Menu.Underline"), "underline")
+    ]]
+] + (m.selection ? [
+    separator(),
+    plain(l10n("RichTextEditor.Menu.LookUp"), "lookUp"),
+    plain(l10n("RichTextEditor.Menu.Share"), "share")
+] : [])
+
+func columnItems(m) = present([
+    entry(l10n("RichTextEditor.Table.AddColumnLeft"), "menu_add_left", "addColumnLeft"),
+    entry(l10n("RichTextEditor.Table.AddColumnRight"), "menu_add_right", "addColumnRight"),
+    m.lower != 0 || m.upper != m.columns - 1
+        ? danger(m.upper > m.lower ? l10n("RichTextEditor.Table.DeleteColumns") : l10n("RichTextEditor.Table.DeleteColumn"), "menu_delete_cell", "deleteColumns")
+        : nil,
+    separator(),
+    entry(l10n("RichTextEditor.Table.AlignLeft"), "menu_align_left", "alignLeft"),
+    entry(l10n("RichTextEditor.Table.AlignCenter"), "menu_center_horizontal", "alignCenter"),
+    entry(l10n("RichTextEditor.Table.AlignRight"), "menu_align_right", "alignRight")
+])
+
+func rowItems(m) {
+    let header = count(filter(spans(m), row => contains(m.headers, row))) > 0
+    let body = count(filter(spans(m), row => row < m.rows && !contains(m.headers, row))) > 0
+    return present([
+        header ? nil : entry(l10n("RichTextEditor.Table.AddRowAbove"), "menu_add_above", "addRowAbove"),
+        entry(l10n("RichTextEditor.Table.AddRowBelow"), "menu_add_below", "addRowBelow"),
+        body ? danger(m.upper > m.lower ? l10n("RichTextEditor.Table.DeleteRows") : l10n("RichTextEditor.Table.DeleteRow"), "menu_delete_cell", "deleteRows") : nil
+    ])
+}
+
+export func tableItems(m) = (m.column ? columnItems(m) : rowItems(m)) + [
+    separator(),
+    plain(m.bordered ? l10n("RichTextEditor.Table.BordersOff") : l10n("RichTextEditor.Table.BordersOn"), "borders"),
+    plain(m.compact ? l10n("RichTextEditor.Table.CompactOff") : l10n("RichTextEditor.Table.CompactOn"), "compact")
+]
+
+func alignment(m, value, key) = [...plain(l10n(key), value), "checked": m.alignment == value]
+
+export func buttonRowItems(m) = [
+    entry(l10n("RichTextEditor.ButtonRow.Add"), "menu_add_button", "add"),
+    ["title": l10n("RichTextEditor.ButtonRow.Alignment"), "items": [
+        alignment(m, "justify", "RichTextEditor.ButtonRow.AlignJustify"),
+        alignment(m, "left", "RichTextEditor.ButtonRow.AlignLeft"),
+        alignment(m, "center", "RichTextEditor.ButtonRow.AlignCenter"),
+        alignment(m, "right", "RichTextEditor.ButtonRow.AlignRight")
+    ]],
+    separator(),
+    danger(l10n("RichTextEditor.ButtonRow.Delete"), "menu_delete_cell", "delete")
+]
+
+Spacer().frame(width: 0, height: 0)

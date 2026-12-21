@@ -1,0 +1,30 @@
+{
+  "width": 360,
+  "height": 42,
+  "state": {
+    "tabs": [
+      {
+        "id": "11",
+        "title": "Work",
+        "spans": [
+          {
+            "text": "Work"
+          }
+        ],
+        "titleWidth": 32,
+        "titleHeight": 16,
+        "badgeText": "1",
+        "badgeWidth": 20,
+        "badgeHeight": 20,
+        "unreadCount": 1,
+        "matchesSelection": true,
+        "isAgents": false
+      }
+    ]
+  },
+  "scenarios": {
+    "pending": {"state": {"pendingFolder": "11"}},
+    "error": {"state": {"pendingFolder": ""}},
+    "done": {"state": {"tabs": []}}
+  }
+}

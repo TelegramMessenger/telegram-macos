@@ -1,0 +1,7 @@
+test "five stars rate directly and close once" {
+    set(call: "sample")
+    handle("rated", args: [5])
+    handle("rated", args: [5])
+    expectCall("calls.rate", args: ["sample", 5, "", false, false], count: 1)
+    expectCall("ui.done", count: 1)
+}

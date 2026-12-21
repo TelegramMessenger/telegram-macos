@@ -1,0 +1,1688 @@
+title ""
+meta presentation = "modal"
+meta header = false
+meta width = 380
+meta height = 537
+meta analytics = "gifts.craft"
+meta ready = "data"
+meta background = "clear"
+meta modalBackground = "clear"
+meta closable = "canClose"
+meta structuralAnimation = 0
+meta pageTransition = "morph"
+meta aboveNativesInScrolls = true
+
+import gifts
+import navigate
+import account
+import ui
+import g3d
+import audio
+import haptic
+import v from "loom:vec3"
+import "./stars.gift.craft.time.loom"
+
+func circlePi() = 3.14159265
+let pi = circlePi()
+let cubeSide = 0.9
+let faceOffset = 0.452
+let tile = 0.66
+let modelScale = 0.74
+let dialSize = 48
+let swatchPath = "M9.33 30.55 L7.43 29.51 L5.68 28.23 L4.12 26.72 L2.78 25.02 L1.69 23.15 L0.85 21.15 L0.29 19.05 L0.03 16.90 L0.05 14.73 L0.37 12.59 L0.97 10.51 L1.85 8.53 L2.99 6.68 L4.37 5.01 L5.96 3.54 L7.74 2.30 L9.67 1.31 L11.71 0.58 L13.84 0.15 L16.00 0.00 L18.16 0.15 L20.29 0.58 L22.33 1.31 L24.26 2.30 L26.04 3.54 L27.63 5.01 L29.01 6.68 L30.15 8.53 L31.03 10.51 L31.63 12.59 L31.95 14.73 L31.97 16.90 L31.71 19.05 L31.15 21.15 L30.31 23.15 L29.22 25.02 L27.88 26.72 L26.32 28.23 L24.57 29.51 L22.67 30.55 L21.96 29.97 L21.20 29.46 L20.40 29.02 L19.57 28.66 L18.70 28.37 L17.81 28.17 L16.91 28.04 L16.00 28.00 L15.09 28.04 L14.19 28.17 L13.30 28.37 L12.43 28.66 L11.60 29.02 L10.80 29.46 L10.04 29.97 Z"
+let dialGap = 18
+let assembleTime = 1.15
+let emptyGift = ["c1": "#9AA6BE", "c2": "#5A6680", "glow": "#E6EBF5", "gl": "#8590A8D9", "rgb": [0.604, 0.651, 0.745]]
+let edgeR = 0.225
+let facePanel = 0.9
+let faceSize = 180
+let emojiLift = 0.075
+let faceNormals = [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
+let faceRotations = [[0, 0, 0], [0, 180, 0], [0, 90, 0], [0, -90, 0], [-90, 0, 0], [90, 0, 0]]
+let faceQuats = [[0, 0, 0, 1], [0, 1, 0, 0], [0, 0.70710678, 0, 0.70710678], [0, -0.70710678, 0, 0.70710678], [-0.70710678, 0, 0, 0.70710678], [0.70710678, 0, 0, 0.70710678]]
+let slots = [[-1.06, 0.44, 0], [1.06, 0.44, 0], [-1.06, -0.44, 0], [1.06, -0.44, 0]]
+let spinAxis = [0.2, 1, 0.08]
+let normalColor = "#253144"
+let sureColor = "#1B3C3D"
+let modalW = 380
+let craftGap = 20
+let craftTextTop = 262
+let modalH = 537
+let cubeY = 168
+let slotPts = [[-106, -44], [106, -44], [-106, 44], [106, 44]]
+let sceneW = 760
+let sceneH = 480
+let stageW = 380
+let fov = 61.95
+let eyeZ = 4
+let chargeTime = 3.9
+let reelDuration = 2.0
+let collapseTime = 0.3
+let handoffTime = 0.1
+let alphaSteps = ["00", "11", "22", "33", "44", "55", "66", "77", "88", "99", "AA", "BB", "CC", "DD", "EE", "FF"]
+let sounds = ["whoosh", "hit1", "hit2", "hit3", "hit-last", "tick", "lock", "charge", "burst", "reveal", "fail"]
+
+let gap = 0.7
+let flightTime = 0.36
+let windUp = 0.2
+let arc = 0.35
+let kickSpin = 0.24
+let kickGrowth = 0.3
+let lastBoost = 1.6
+let hitWobble = 0.12
+let spinDecay = 0.9
+let ringCount = 26
+let recoilHz = 3.2
+let recoilDamping = 0.35
+let settleDelay = 0.6
+let yawStiffness = 18
+let reelStartYaw = 0.06
+let reelStartSpeed = 0.4
+let followStiffness = 70
+let wobble = 10
+let idleSway = 4
+let shakeAmount = 0.6
+let sparkCount = 8
+let burstCount = 40
+let bounceAmt = 0.12
+let bounceKick = 0.6
+let tumble = 1.4
+let plasmaGain = 1.4
+
+state data = [
+    "ready": false,
+    "collection": nil,
+    "initial": nil,
+    "candidates": [],
+    "introCount": 3,
+    "pickFirst": false,
+    "timeOffset": 0,
+    "glass": true
+] from gifts.crafting()
+state permilleConfig = nil from account.config("stargifts_craft_attribute_permilles")
+state canClose = true
+state initialized = false
+state initialInSlot = false
+state requesting = false
+state introPending = false
+state result = nil
+state craftTint = nil
+state craftCount = 0
+state lastOutcome = ""
+state demo = false
+state demoAt = -100.0
+state demoKept = []
+state demoKeptInitial = false
+state demoTip = false
+state demoTipAt = -100.0
+state reel = []
+state giftList = [nil, nil, nil, nil]
+state pickSlot = -1
+state pickWanted = 0
+state pickAt = -100.0
+state esSlot = -1
+state esHeld = false
+state esDrag = [0.0, 0.0]
+state esK = 0.0
+state esKV = 0.0
+state esOff = [0.0, 0.0]
+state esOffV = [0.0, 0.0]
+state lockA = 0.0
+state chance = 0
+state dials = []
+state dialsReady = false
+state outcome = "success"
+state phase = "idle"
+state run = 0
+state clock = 0.0
+state queue = []
+state nextAt = 0.0
+state settleAt = 0.0
+state flying = []
+state stuck = [-1, -1, -1, -1, -1, -1]
+state claimed = [false, false, false, false, false, false]
+state launched = [false, false, false, false]
+state flashes = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+state sparks = []
+state face0 = "chance"
+state failed = false
+state flash = 0.0
+state redFlash = 0.0
+state shake = 0.0
+state camKick = 0.0
+state pop = 0.0
+state hits = 0
+state yaw = 0.0
+state yawSpeed = 0.0
+state settleFrom = 1.0
+state endAt = -100.0
+state reelAt = -100.0
+state fxFired = false
+state glowT = 0.0
+state suckK = 1.0
+state ghosts = []
+state dissolves = 0
+state landedAt = [-100.0, -100.0, -100.0, -100.0]
+state landedFace = [-1, -1, -1, -1]
+state auraT = 0.0
+state volumeK = 1.0
+state glowBoost = 0.0
+state shedAcc = 0.0
+state shedN = 0
+state revealGlow = 0.0
+state failGlow = 0.0
+state failFaces = []
+state pageFlash = 0.0
+state fxStart = -100.0
+state bounceAt = -100.0
+state bounceStrength = 1.0
+state impacts = []
+state ringBits = []
+state dragging = false
+state cardAt = -100.0
+state collapseAt = -100.0
+state failAt = -100.0
+state dusts = []
+state candIdx = 0
+state candBeat = -100.0
+state beatAt = 0.0
+state beatN = 0
+state beatProg = 0.0
+state tilt = [0.0, 0.0]
+state tiltV = [0.0, 0.0]
+state dragXY = [0.0, 0.0]
+state offs = [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+state vels = [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+state pullSlot = -1
+state xPressI = -1
+state craftAt = -100.0
+state pendRm = -1
+state pendRmN = 0
+state xPressOn = false
+state xPressAt = -9.0
+state pulling = false
+state pullDrag = [0.0, 0.0]
+state dragMode = ""
+state tensionStep = 0
+state brokeAway = false
+state dragLast = [0.0, 0.0]
+state dragAcc = [0.0, 0.0]
+state dragSpin = [0.0, 0.0, 0.0]
+state releaseAt = -100.0
+state tickZone = 0.0
+
+func channel(c, unit) = floor(c / unit) % 256
+func hex6(c) = padStart(hex(c), 6, "0")
+func hexColor(c) = "#" + hex6(c)
+func packBytes(r, g, b) = r * 65536 + g * 256 + b
+func rgbOf(c) = [channel(c, 65536) / 255, channel(c, 256) / 255, channel(c, 1) / 255]
+func mixByte(a, b, t) = round(a + (b - a) * t)
+func mixColor(a, b, t) = packBytes(mixByte(channel(a, 65536), channel(b, 65536), t), mixByte(channel(a, 256), channel(b, 256), t), mixByte(channel(a, 1), channel(b, 1), t))
+func liftByte(x, top) = round(255 * (x / top + (1 - x / top) * 0.55))
+func glowOf(c) {
+    let top = max(1, max(channel(c, 65536), max(channel(c, 256), channel(c, 1))))
+    return hexColor(packBytes(liftByte(channel(c, 65536), top), liftByte(channel(c, 256), top), liftByte(channel(c, 1), top)))
+}
+func backdropOf(g) = g.backdrop ?? ["id": 0, "name": "", "center": 10135230, "edge": 5924480, "pattern": 3818074]
+func shownCenter(g) = backdropOf(g).shownCenter ?? backdropOf(g).center
+func shownEdge(g) = backdropOf(g).shownEdge ?? backdropOf(g).edge
+func decorate(g) = [
+    ...g,
+    "name": "\(g.title) #\(g.number)",
+    "bonus": floor((g.chancePermille ?? 0) / 10),
+    "c1": hexColor(shownCenter(g)),
+    "c2": hexColor(shownEdge(g)),
+    "rgb": rgbOf(shownCenter(g)),
+    "gl": hexColor(mixColor(shownCenter(g), shownEdge(g), 0.35)) + "D9",
+    "glow": glowOf(shownCenter(g)),
+    "bg": backdropNames(g)
+]
+func backdropNames(gift) {
+    let colors = gift.backdrop
+    let base = colors.center == nil || colors.edge == nil || colors.pattern == nil ? "" : "uniqueGiftBackdrop:" + hex(colors.center) + "," + hex(colors.edge) + "," + hex(colors.pattern) + "," + (gift.symbol.id ?? "0") + ",,i,"
+    return ["tile": backdropItem(base, 50), "face": backdropItem(base, 90), "dust": backdropItem(base, 33), "card": backdropItem(base, 74), "info": backdropItem(base, 83)]
+}
+func backdropItem(base, y) = base == "" ? "" : base + "\(y)" + ",0,0"
+func giftIds() = map(filter(giftList, g => g != nil), g => g.id)
+func subject() = first(filter(giftList, g => g != nil))
+func collectionTitle() = data.collection != nil ? (data.collection.title ?? "") : ""
+func collectionSticker() = data.collection != nil ? (data.collection.sticker ?? "") : ""
+func subjectName() = subject() != nil ? subject().name : collectionTitle()
+func tint() = candOn() && reel[candIdx] != nil ? reel[candIdx] : (fxFired && result != nil ? result : (craftTint != nil ? craftTint : (subject() ?? emptyGift)))
+func crafted() = result
+let defaultPermilles = [[90], [80, 200], [70, 190, 460], [60, 180, 450, 1000]]
+func permilles() = permilleConfig != nil && len(permilleConfig) == len(defaultPermilles) && all(permilleConfig, (row, i) => len(row) >= i + 1) ? permilleConfig : defaultPermilles
+func permilleAt(n, k) = floor((permilles()[n] ?? [])[k] ?? 0)
+func craftWait(r) = (r.value ?? 0) > 1000000000 ? max(0, r.value - (r.now ?? 0)) : max(0, r.value ?? 0)
+
+func has(i) = i >= 0 && i < count(giftList) && giftList[i] != nil
+func mh() = modalH + ((phase == "idle" || clock - craftAt < 0.8) && dialRows() == 2 ? 66 : 0)
+func giftCount() = count(filter(giftList, g => g != nil))
+func busy() = requesting || crafting()
+func cardShown() = cardAt > -50
+func cardT() = clock - cardAt
+func cardK() = !cardShown() ? 0 : (cardT() >= 1 ? 1 : 1 - v.exp(0 - cardT() * 7.5) * cos(cardT() * 10.5))
+func cardW() = 101.4 + (200 - 101.4) * cardK()
+func cardH() = 101.4 + (150 - 101.4) * cardK()
+func cardR() = 25.4 + (16 - 25.4) * clamp01(cardK())
+func cardModel() = (95.7 + (116 - 95.7) * cardK()) * modelScale
+func ribbonK() = smooth(clamp01((cardT() - 0.28) / 0.4))
+func rubber(d) = 14 * (d / 140) / (1 + abs(d / 140))
+func previewLive() = face0 == "gift" && outcome == "success" && fxFired && volumeK < 0.03 && !dragging
+func floatAmp(i) = has(i) ? smooth(clamp01(bornAge(giftList[i]) / 1.2)) : 0
+func floatY(i) = floatAmp(i) * 0.007 * sin(clock * 1.5 + i * 1.9)
+func floatTilt(i) = [floatAmp(i) * 1.6 * sin(clock * 1.1 + i * 2.3), floatAmp(i) * 1.8 * sin(clock * 0.9 + i * 1.3), floatAmp(i) * 0.8 * sin(clock * 0.7 + i)]
+func filledSlots() = filter(range(4), i => has(i))
+func traitValue(kind, i) = kind == "backdrop" ? backdropOf(giftList[i]).id : giftList[i].symbol.id
+func traitName(kind, i) = kind == "backdrop" ? backdropOf(giftList[i]).name : giftList[i].symbol.name
+func traitDialsFor(kind, filled) {
+    let groups = groupBy(filled, i => str(traitValue(kind, i)))
+    let rows = map(keys(groups), key => traitDial(kind, key, groups[key]))
+    return sortBy(rows, d => (4 - d.count) * 10 + d.first)
+}
+func traitDial(kind, key, indices) {
+    let i = indices[0]
+    return ["kind": kind, "key": "\(kind):\(key)", "name": traitName(kind, i), "count": count(indices), "first": i, "g": giftList[i]]
+}
+func traitDials() {
+    let filled = filledSlots()
+    return traitDialsFor("backdrop", filled) + traitDialsFor("symbol", filled)
+}
+func dialFirstRow(n) = n <= 4 ? n : (n == 5 ? 2 : (n == 8 ? 4 : 3))
+func dialsNow() = dialsReady ? dials : traitDials()
+func dialRows() = count(dialsNow()) > 4 ? 2 : 1
+func dialPermille(d) {
+    let total = giftCount()
+    return total == 0 ? 0 : permilleAt(min(total, 4) - 1, min(d.count, total) - 1)
+}
+func dialPct(d) = floor(dialPermille(d) / 10)
+func dialX(k, n) = k < dialFirstRow(n) ? (0 - (dialFirstRow(n) * dialSize + (dialFirstRow(n) - 1) * dialGap) / 2 + dialSize / 2 + k * (dialSize + dialGap)) : (0 - ((n - dialFirstRow(n)) * dialSize + (n - dialFirstRow(n) - 1) * dialGap) / 2 + dialSize / 2 + (k - dialFirstRow(n)) * (dialSize + dialGap))
+func dialY(k, n) = k < dialFirstRow(n) ? 0 : 66
+func arcPoint(i, center, radius, start, sweep) {
+    let a = start * circlePi() + sweep * circlePi() * i / 48
+    return "\(i == 0 ? "M" : "L")\(round((center + radius * cos(a)) * 100) / 100) \(round((center + radius * sin(a)) * 100) / 100)"
+}
+func dialData() = "M0 0 L0 0 " + join(map(range(49), i => arcPoint(i, 24, 22, 0.75, 1.5)), " ") + " M48 48"
+func dialHint(d) = l10n(d.kind == "backdrop" ? "StarGift.Craft.BackdropChanceHint" : "StarGift.Craft.PatternChanceHint", "\(dialPct(d))%", d.name)
+func firstEmpty() = first(filter(range(4), i => !has(i)))
+func springU(t, w, z) = v.exp(0 - z * w * t) * (cos(w * sqrt(1 - z * z) * t) + z / sqrt(1 - z * z) * sin(w * sqrt(1 - z * z) * t))
+func tintSpark(k) = [tint().c1, "#FFFFFF", tint().glow, tint().glow][k % 4]
+func rnd(k) = random(run * 7919 + hits * 613 + k)
+func clamp01(t) = max(0, min(1, t))
+func easeOutCubic(t) = 1 - pow(1 - t, 3)
+func easeInCubic(t) = t * t * t
+func smooth(t) = t * t * (3 - 2 * t)
+func faceColor() = chance >= 95 ? sureColor : normalColor
+func since() = endAt < -50 ? 0 : clock - endAt
+func won() = phase == "done" && outcome == "success"
+func fxT() = fxStart > -50 ? clock - fxStart : -1
+func collapseK() = collapseAt < -50 ? 0 : clamp01((clock - collapseAt) / collapseTime)
+func candPop() = 1 + 0.16 * v.exp(0 - (clock - candBeat) * 15)
+func candOn() = reelAt > -50 && !fxFired
+func reelCount() = max(1, count(reel))
+func reelTarget() = outcome == "success" ? count(reel) - 1 : 0
+func revealAt() = endAt < -50 ? 1000000 : endAt + reelDuration
+func chargeK() = fxT() >= 0 ? pow(clamp01(fxT() / chargeTime), 1.7) : 0
+func ringData() = "M0 0 L0 0 " + join(map(range(49), i => arcPoint(i, 45, 33, 0.725, 1.55)), " ") + " M90 90"
+func eulerDeg(q) {
+    let r00 = 1 - 2 * (q[1] * q[1] + q[2] * q[2])
+    let r10 = 2 * (q[0] * q[1] + q[3] * q[2])
+    let r20 = 2 * (q[0] * q[2] - q[3] * q[1])
+    let r21 = 2 * (q[1] * q[2] + q[3] * q[0])
+    let r22 = 1 - 2 * (q[0] * q[0] + q[1] * q[1])
+    return [atan2(r21, r22) * 57.29578, v.asin(0 - r20) * 57.29578, atan2(r10, r00) * 57.29578]
+}
+func qerror(target, q) {
+    let c = v.qmul(target, v.qconj(q))
+    let e = c[3] < 0 ? [0 - c[0], 0 - c[1], 0 - c[2], 0 - c[3]] : c
+    let s = v.len([e[0], e[1], e[2]])
+    let angle = 2 * atan2(s, e[3])
+    return s > 0.000001 ? v.scale([e[0], e[1], e[2]], angle / s) : [0, 0, 0]
+}
+func follow(b, target, targetSpin, stiffness, ratio, dt) = v.madd(b.spin, v.add(v.scale(qerror(target, b.rotation), stiffness), v.scale(v.sub(targetSpin, b.spin), 2 * sqrt(stiffness) * ratio)), dt)
+func idleTarget() = v.qmul(v.qaxis([0, 1, 0], sin(clock * 0.8) * idleSway / 57.3), v.qaxis([1, 0, 0], sin(clock * 0.6) * idleSway * 0.5 / 57.3))
+func rotvecQuat(r) = v.len(r) < 0.000001 ? [0, 0, 0, 1] : v.qaxis(r, v.len(r))
+func faceScore(q, d, f) = v.dot(v.qrotate(q, faceNormals[f]), d) + 0.6 * v.qrotate(q, faceNormals[f])[2]
+func pickFace(q, spin, from) {
+    let qp = v.qmul(rotvecQuat(v.scale(spin, flightTime * 0.9)), q)
+    let d = v.norm(from)
+    let open = filter(range(6), f => f != 0 && stuck[f] < 0 && !claimed[f] && !contains(failFaces, f))
+    let free = count(open) > 0 ? open : filter(range(6), f => f != 0 && stuck[f] < 0 && !claimed[f])
+    return count(free) == 0 ? 0 : reduce(free, free[0], (best, f) => faceScore(qp, d, f) > faceScore(qp, d, best) ? f : best)
+}
+func pickEmptyFace(q, spin, from) {
+    let qp = v.qmul(rotvecQuat(v.scale(spin, flightTime * 1.2)), q)
+    let d = v.norm(from)
+    let free = filter(range(6), f => f != 0 && stuck[f] < 0 && !claimed[f])
+    return count(free) == 0 ? 1 : reduce(free, free[0], (best, f) => faceScore(qp, d, f) > faceScore(qp, d, best) ? f : best)
+}
+func flightPose(f, q, center) {
+    let u = clamp01((clock - f.t0) / f.dur)
+    let w = max(0.001, windUp)
+    let back = v.add(f.p0, v.add(v.scale(v.norm(v.sub(f.p0, center)), 0.18), [0, 0.04, 0.3]))
+    let k = easeOutCubic(min(1, u / w))
+    let s = easeInCubic(clamp01((u - w) / max(0.001, 1 - w)))
+    let target = v.add(center, v.qrotate(q, v.scale(faceNormals[f.face], faceOffset + 0.004)))
+    let ctrl = v.add(v.lerp3(back, target, 0.5), [0, arc * 0.6, arc])
+    let pa = v.lerp3(back, ctrl, s)
+    let pb = v.lerp3(ctrl, target, s)
+    return u < w ? ["p": v.lerp3(f.p0, back, k), "q": v.slerp(f.q0, f.qb, k), "s": 1 + 0.08 * k] : ["p": v.lerp3(pa, pb, s), "q": v.slerp(f.qb, v.qmul(q, faceQuats[f.face]), smooth(s)), "s": 1.08 + (facePanel / tile - 1.08) * s]
+}
+func windupQuat(x) = v.qaxis([0, 1, 0], x < 0 ? 0.45 : 0 - 0.45)
+func posed(f, pose) = [...f, "p": pose.p, "q": pose.q, "rot": eulerDeg(pose.q), "s": pose.s]
+func tiltQuat(e) = v.qmul(v.qaxis([0, 0, 1], e[2] * pi / 180), v.qmul(v.qaxis([0, 1, 0], e[1] * pi / 180), v.qaxis([1, 0, 0], e[0] * pi / 180)))
+func handoffK(i) = flightOf(i) == nil ? 1 : clamp01((clock - flightOf(i).t0) / handoffTime)
+func showsSticker(i) = has(i) && bornAge(giftList[i]) >= 0 && (!launched[i] || handoffK(i) < 1)
+func projected(c, s, a) = [c[0] * 400 / (4 - c[2]), cubeY - c[1] * 400 / (4 - c[2]), 264 * s / (4 - c[2]), a]
+func flightSticker(f, i) = projected(v.add(f.p, v.qrotate(f.q, [0, 0, 0.12 * f.s])), f.s * modelScale, 1 - smooth(handoffK(i)))
+func slotModelSize() = 66 * 1.0309 * modelScale
+func stickerPose(i) = !launched[i] || flightOf(i) == nil ? [(slotPts[i][0] + offs[i][0]) * 1.0309, cubeY + (slotPts[i][1] + offs[i][1]) * 1.0309 - floatY(i) * 100 * 1.0309, slotModelSize() * (1 + 0.05 * tensionOf(i)), 1] : flightSticker(flightOf(i), i)
+func aimGlow(f) = reduce(flying, 0, (a, g) => g.face == f ? max(a, pow(clamp01((clock - g.t0) / g.dur), 2) * (g.empty ? 0.25 : 0.5)) : a)
+func faceGlow(f) = max(f == 0 ? min(1, revealGlow) : 0, max(flashes[f], aimGlow(f)))
+func sideFace() = ["kind": "side", "count": giftCount(), "color": faceColor()]
+func faceContent(f) = f == 0 && face0 == "reel" ? ["kind": "plain", "color": faceColor()] : f == 0 && face0 == "mystery" ? ["kind": "result", "chance": chance, "color": faceColor(), "spin": true] : (f != 0 && stuck[f] < 0 && contains(failFaces, f) ? sideFace() : (f == 0 && face0 == "gift" && crafted() != nil ? ["kind": "gift", "g": crafted()] : (f == 0 && face0 == "side" ? sideFace() : (stuck[f] >= 0 && has(stuck[f]) ? ["kind": "gift", "g": giftList[stuck[f]]] : (f == 0 ? ["kind": "result", "chance": failed ? 0 : chance, "color": faceColor()] : sideFace())))))
+func bitPos(b) {
+    let a = clock - b.t
+    let decay = (1 - v.exp(0 - b.k * a)) / b.k
+    return [b.p0[0] + b.v0[0] * decay, b.p0[1] + b.v0[1] * decay - 0.5 * b.g * a * a, b.p0[2] + b.v0[2] * decay]
+}
+func bitVel(b) {
+    let a = clock - b.t
+    let e = v.exp(0 - b.k * a)
+    return [b.v0[0] * e, b.v0[1] * e - b.g * a, b.v0[2] * e]
+}
+func bitFade(b) = clamp01(1 - pow(clamp01((clock - b.t) / b.life), 2))
+func bitRot(b) {
+    let d = v.norm(bitVel(b))
+    return [0, v.asin(0 - d[2]) * 57.29578, atan2(d[1], d[0]) * 57.29578]
+}
+func bitLen(b) = b.r + v.len(bitVel(b)) * 0.05
+func impactK(m, duration) = clamp01((clock - m.t) / duration)
+func hitBit(p, n, travel, k, g) {
+    let a = rnd(k * 5 + 1) * 6.283
+    let tangent = v.norm(v.reject([cos(a), sin(a), cos(a * 1.7)], n))
+    let streak = k % 3 != 2
+    let dir = v.norm(v.add(tangent, v.add(v.scale(n, 0.55 + rnd(k * 5 + 2) * 0.5), v.scale(travel, -0.15))))
+    let sp = streak ? 2.8 + rnd(k * 5 + 3) * 3.2 : 1.4 + rnd(k * 5 + 3) * 1.6
+    return ["id": "h\(run)_\(hits)_\(k)", "p0": v.add(p, v.scale(n, 0.03)), "v0": v.scale(dir, sp), "t": clock, "life": streak ? 0.35 + rnd(k * 5 + 4) * 0.3 : 0.55 + rnd(k * 5 + 4) * 0.4, "c": k % 4 == 0 ? "#FFFFFF" : (k % 4 == 1 ? g.c1 : (k % 4 == 2 ? "#FFE7A0" : g.c2)), "r": streak ? 0.018 + rnd(k * 5 + 5) * 0.012 : 0.03 + rnd(k * 5 + 5) * 0.03, "k": streak ? 3.5 : 2.5, "g": streak ? 1.5 : 2.5, "streak": streak]
+}
+func plasmaBit(k) {
+    let z = rnd(k * 7 + 1) * 2 - 1
+    let a = rnd(k * 7 + 2) * 6.283
+    let r = sqrt(max(0, 1 - z * z))
+    let dir = [r * cos(a), r * sin(a), z * 0.5 + 0.4]
+    let streak = k % 3 != 2
+    return ["id": "q\(run)_\(k)", "p0": v.scale(dir, 0.55), "v0": v.scale(dir, 2 + rnd(k * 7 + 3) * 3), "t": clock, "life": 0.7 + rnd(k * 7 + 4) * 0.5, "c": tintSpark(k), "r": streak ? 0.02 + rnd(k * 7 + 5) * 0.015 : 0.035 + rnd(k * 7 + 5) * 0.03, "k": 2.2, "g": 0.4, "streak": streak]
+}
+func shedBit(b, k) {
+    let axis = floor(rnd(k * 11 + 1) * 3)
+    let sx = rnd(k * 11 + 2) < 0.5 ? -1 : 1
+    let sy = rnd(k * 11 + 3) < 0.5 ? -1 : 1
+    let along = (rnd(k * 11 + 4) * 2 - 1) * cubeSide / 2
+    let e = cubeSide / 2 - edgeR * 0.293
+    let local = axis == 0 ? [along, sx * e, sy * e] : (axis == 1 ? [sx * e, along, sy * e] : [sx * e, sy * e, along])
+    let arm = v.qrotate(b.rotation, local)
+    let fling = v.add(v.scale(v.cross(b.spin, arm), 0.55), v.scale(v.norm(arm), 0.5 + rnd(k * 11 + 5) * 0.8))
+    let streak = k % 4 != 3
+    return ["id": "w\(run)_\(k)", "p0": v.add(b.position, arm), "v0": fling, "t": clock, "life": 0.5 + rnd(k * 11 + 6) * 0.6, "c": k % 5 == 0 ? "#FFFFFF" : tintSpark(k), "r": streak ? 0.016 + rnd(k * 11 + 7) * 0.012 : 0.03 + rnd(k * 11 + 7) * 0.025, "k": 1.6, "g": 0.25, "streak": streak]
+}
+func bounce() = clock - bounceAt < 1.2 ? v.exp(0 - (clock - bounceAt) * 7) * cos((clock - bounceAt) * 32) * bounceStrength : 0
+func ringBit(p, n, t1, t2, k, g) {
+    let a = k * 6.283 / ringCount + rnd(k * 3 + 1) * 0.25
+    let radial = v.add(v.scale(t1, cos(a)), v.scale(t2, sin(a)))
+    return ["id": "r\(run)_\(hits)_\(k)", "p": v.add(p, v.add(v.scale(n, 0.05), v.scale(radial, 0.1))), "vel": v.add(v.scale(radial, 2 + rnd(k * 3 + 2) * 1.4), v.scale(n, 0.35)), "t": clock, "life": 0.3 + rnd(k * 3 + 3) * 0.6, "c": k % 3 == 0 ? "#FFFFFF" : (k % 3 == 1 ? g.c1 : "#FFE7A0"), "r": 0.022 + rnd(k * 3 + 4) * 0.018]
+}
+func heroSince() = cardShown() ? clock - cardAt : -1
+func heroAfter() = cardShown() ? clamp01((clock - cardAt) / 0.8) * min(1.5, plasmaGain) : 0
+func faceFacing(f) = g3d.body("cube") == nil ? 1 : v.qrotate(g3d.body("cube").rotation, faceNormals[f])[2]
+func emojiShow(f) = smooth(clamp01((faceFacing(f) - 0.18) / 0.32))
+func cubeQ() = g3d.body("cube") == nil ? [0, 0, 0, 1] : g3d.body("cube").rotation
+func cubeP() = g3d.body("cube") == nil ? [0, 0, 0, auraT] : [g3d.body("cube").position[0], g3d.body("cube").position[1], g3d.body("cube").position[2], auraT]
+func flyGift() = first(filter(flying, f => !f.empty))
+func sceneBox(c, s) = [c[0] * 400 / (4 - c[2]), 0 - c[1] * 400 / (4 - c[2]), 132 * s / (4 - c[2])]
+func flyInfo() = flyGift() == nil ? [0, 0, 0] : sceneBox(v.add(flyGift().p, v.qrotate(flyGift().q, [0, 0, 0.046 * flyGift().s])), flyGift().s)
+func slotRGB(i) = has(i) ? giftList[i].rgb : [1, 1, 1]
+func packRGB(c) = round(clamp01(c[0]) * 255) * 65536 + round(clamp01(c[1]) * 255) * 256 + round(clamp01(c[2]) * 255)
+func auraColors() = [packRGB(slotRGB(0)), packRGB(slotRGB(1)), packRGB(slotRGB(2)), packRGB(slotRGB(3))]
+func auraMisc() = [suckK, flyInfo()[0], flyInfo()[1], flyInfo()[2]]
+func offA() = [offs[0][0], offs[0][1], offs[1][0], offs[1][1]]
+func offB() = [offs[2][0], offs[2][1], offs[3][0], offs[3][1]]
+func offLen(i) = sqrt(offs[i][0] * offs[i][0] + offs[i][1] * offs[i][1])
+func cubeD2(i) = max((slotPts[i][0] + offs[i][0]) * (slotPts[i][0] + offs[i][0]) + (slotPts[i][1] + offs[i][1]) * (slotPts[i][1] + offs[i][1]), 400)
+func homeD2(i) = slotPts[i][0] * slotPts[i][0] + slotPts[i][1] * slotPts[i][1]
+func approachOf(i) = clamp01((sqrt(homeD2(i)) - sqrt(cubeD2(i))) / 25)
+func alphaHex(a) = alphaSteps[min(15, max(0, floor(a * 15.99)))]
+func giftWorld(i) = [slots[i][0] + offs[i][0] / 100, slots[i][1] - offs[i][1] / 100, 0.05]
+func toCubeDir(i) = v.norm([0 - giftWorld(i)[0], 0 - giftWorld(i)[1], 0.0])
+func tensionOf(i) = clamp01(offLen(i) / 45 + approachOf(i) * 0.55)
+func flightOf(i) = first(filter(flying, f => f.i == i && !f.empty))
+func slotState(i) = !has(i) ? -1 : (!launched[i] ? -2 - 0.4 * tensionOf(i) : (landedAt[i] > -50 ? landedFace[i] : -3))
+func slotAge(i) = has(i) && !launched[i] ? min(99, giftList[i].born == nil ? 99 : clock - giftList[i].born) : slotState(i) == -3 ? (flightOf(i) == nil ? 1 : clamp01((clock - flightOf(i).t0) / flightOf(i).dur)) : (landedAt[i] > -50 ? clock - landedAt[i] : 99)
+func slotStates() = [slotState(0), slotState(1), slotState(2), slotState(3)]
+func slotAges() = [slotAge(0), slotAge(1), slotAge(2), slotAge(3)]
+func settledGifts() = all(filter(giftList, g => g != nil), g => bornAge(g) > 1.5) && reduce(landedAt, -100.0, (a, x) => max(a, x)) < clock - 3 && abs(suckK - 1) < 0.01
+func effectsDone() = count(flying) + count(sparks) + count(ghosts) + count(dusts) + count(impacts) + count(ringBits) == 0
+func handsOff() = !dragging && !pulling && esSlot < 0 && pendRm < 0 && pickAt < -50 && clock - releaseAt > 1.5 && lockA == 0
+func resultSettled() = phase == "done" && (fxFired || collapseAt > -50) && clock - revealAt() > 4 && glowBoost < 0.01 && tilt[0] == 0 && tilt[1] == 0
+func quiet() = (phase == "idle" || resultSettled()) && handsOff() && effectsDone() && settledGifts()
+func showLiquid() = giftCount() > 0 && (suckK > 0.01 || reduce(landedAt, 0, (a, x) => max(a, x)) > clock - 2.5)
+func suckDir(i) = v.norm([0 - slots[i][0], 0 - slots[i][1], 0])
+func sfx(name) = "giftCraft:" + name
+func ear(p) = [p[0] * 2, p[1], p[2]]
+func stuckCount() = reduce(stuck, 0, (a, x) => x >= 0 ? a + 1 : a)
+func resultValue() = lastOutcome == "success" && result != nil ? ["outcome": "success", "id": result.id] : (lastOutcome == "fail" ? ["outcome": "fail"] : nil)
+
+func descText() = l10n("StarGift.Craft.Description", "", subjectName())
+func descParts() = split(descText(), "\n\n")
+func descLines() = split(descParts()[0] ?? "", "\n")
+func descTail() = demo ? l10n("StarGift.Craft.DemoKeep") : join(slice(descParts(), 1, count(descParts())), "\n\n")
+func lostText() = craftCount == 1 ? l10n("StarGift.Craft.GiftLost") : l10n("StarGift.Craft.GiftsLost_other", craftCount)
+func buttonTitle() = crafting() || requesting ? l10n("StarGift.Craft.Crafting") : (demo ? l10n("StarGift.Craft.DemoAgain") : (outcome == "success" ? l10n("Modal.Done") : l10n("StarGift.Craft.AnotherGift")))
+
+func reelGift(base, model, backdrop, symbol) {
+    return decorate([...base, "model": model, "backdrop": backdrop, "symbol": symbol])
+}
+
+func buildReel(kind) {
+    let pool = filter(giftList, g => g != nil)
+    let n = count(pool)
+    let models = slice(data.candidates, 0, 7)
+    let backdrops = data.backdrops ?? []
+    let symbols = slice(data.symbols ?? [], 0, 7)
+    let steps = max(max(n, count(models)), min(7, max(count(backdrops), count(symbols))))
+    let base = n == 0 ? [] : map(range(steps), k => reelGift(
+        pool[k % n],
+        count(models) == 0 ? pool[k % n].model : models[k % count(models)],
+        traitRoll(backdrops, pool[k % n].backdrop, k * 2),
+        traitRoll(symbols, pool[(k + floor(k / max(1, n)) + 1) % n].symbol, k * 2 + 1)
+    ))
+    return kind == "success" && result != nil ? base + [result] : base
+}
+
+func traitRoll(traits, fallback, seed) = count(traits) == 0 ? fallback : traits[random(run * 7919 + seed, count(traits))]
+
+on change(name) {
+    if name == "data" && data.ready {
+        if !initialized {
+            initialized = true
+            if data.startDemo == true { demo = true }
+            if data.initial != nil {
+                giftList[0] = [...decorate(data.initial), "born": -100.0]
+                initialInSlot = true
+            }
+            syncChance()
+            if !demo && !data.pickFirst && data.introCount < 3 {
+                introPending = true
+            } else if data.pickFirst && !has(0) {
+                schedulePick(0, 0.35)
+            }
+        } else {
+            refreshInitialGift()
+        }
+    }
+}
+
+func refreshInitialGift() {
+    if !data.ready || !initialInSlot || !has(0) || phase != "idle" || requesting || data.initial == nil { return }
+    let current = giftList[0]
+    let fresh = data.initial
+    if fresh.id != current.id || fresh.ref != current.ref || fresh.chancePermille != current.chancePermille {
+        giftList[0] = [...decorate(fresh), "born": current.born]
+        syncChance()
+    }
+}
+
+func firstSlotAlert() = ["title": l10n("StarGift.Nft.CantChooseFirst"), "text": l10n("StarGift.Nft.CantChooseFirstInfo"), "single": true]
+
+on picked(slot, gift) {
+    if gift != nil && gift.firstSlot == true {
+        await ui.ask(firstSlotAlert())
+        return
+    }
+    if gift == nil || (!demo && gift.demoOnly == true) || contains(giftIds(), gift.id) || phase != "idle" { return }
+    pickSlot = slot
+    addGift(decorate(gift))
+}
+
+on crafted(r) {
+    requesting = false
+    if r.outcome == "success" && r.gift != nil {
+        result = decorate(r.gift)
+        craft("success")
+    } else if r.outcome == "fail" {
+        craft("fail")
+    } else {
+        refreshInitialGift()
+        if r.kind == "tooEarly" {
+            ui.toast(l10n("StarGift.Craft.TooEarly", craftWaitTime(craftWait(r))))
+        } else if r.kind == "unavailable" {
+            ui.toast(l10n("StarGift.Craft.Unavailable"))
+        } else if r.kind == "firstSlot" {
+            await ui.ask(firstSlotAlert())
+        } else {
+            ui.toast(l10n("UnknownError"))
+        }
+    }
+}
+
+on close() {
+    if !busy() {
+        finishWindow()
+    }
+}
+
+func finishWindow() {
+    if resultValue() != nil { ui.done(resultValue()) } else { ui.done() }
+}
+
+func syncChance() {
+    chance = min(100, floor(reduce(filter(giftList, g => g != nil), 0, (a, g) => a + (g.chancePermille ?? 0)) / 10))
+    dials = traitDials()
+    dialsReady = true
+}
+
+func resetAll() {
+    run += 1
+    dragMode = ""
+    pendRm = -1
+    phase = "idle"
+    queue = []
+    flying = []
+    sparks = []
+    impacts = []
+    ringBits = []
+    stuck = [-1, -1, -1, -1, -1, -1]
+    claimed = [false, false, false, false, false, false]
+    launched = [false, false, false, false]
+    landedAt = [-100.0, -100.0, -100.0, -100.0]
+    landedFace = [-1, -1, -1, -1]
+    failFaces = []
+    flashes = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    face0 = "chance"
+    failed = false
+    fxFired = false
+    volumeK = 1
+    shedAcc = 0
+    endAt = -100
+    reelAt = -100
+    fxStart = -100
+    flash = 0
+    redFlash = 0
+    pageFlash = 0
+    cardAt = -100
+    offs = [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+    vels = [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+    pulling = false
+    pullSlot = -1
+    collapseAt = -100
+    failAt = -100
+    dusts = []
+    candBeat = -100
+    beatN = 0
+    tilt = [0.0, 0.0]
+    tiltV = [0.0, 0.0]
+    revealGlow = 0
+    failGlow = 0
+    shake = 0
+    camKick = 0
+    pop = 0
+    yaw = 0
+    yawSpeed = 0
+    audio.stopAll()
+}
+
+func craftNow() {
+    if !data.ready || giftCount() == 0 || !has(0) || phase != "idle" || requesting || pendRm >= 0 { return }
+    if demo {
+        requesting = true
+        canClose = false
+        demoKept = giftList
+        demoKeptInitial = initialInSlot
+        haptic.tap("generic")
+        demoAt = clock + 0.45
+        return
+    }
+    if any(filter(giftList, g => g != nil), g => g.ref == false || g.demoOnly == true) {
+        ui.toast(l10n("UnknownError"))
+        return
+    }
+    requesting = true
+    canClose = false
+    haptic.tap("generic")
+    gifts.craft(giftIds())
+}
+
+func demoSeed(k) = floor(clock * 1000) + run * 7919 + k
+func demoGifts() = filter(giftList, g => g != nil)
+func demoGift() {
+    let base = demoGifts()[random(demoSeed(7), giftCount())]
+    let symbolSource = demoGifts()[random(demoSeed(13), giftCount())]
+    let c = data.candidates[random(demoSeed(19), count(data.candidates))]
+    return [...base, "symbol": symbolSource.symbol, "model": ["name": c.name, "rarity": c.rarity, "sticker": c.sticker, "image": c.image, "crafted": true]]
+}
+
+func resolveDemo() {
+    requesting = false
+    if random(demoSeed(3), 1000) < chance * 10 && count(data.candidates) > 0 {
+        result = decorate(demoGift())
+        craft("success")
+    } else {
+        craft("fail")
+    }
+}
+
+func demoAgain() {
+    let kept = count(demoKept) == 4 ? demoKept : giftList
+    resetAll()
+    result = nil
+    craftTint = nil
+    reel = []
+    lastOutcome = ""
+    giftList = map(kept, g => g == nil ? nil : [...g, "born": clock - assembleTime + 0.25])
+    initialInSlot = demoKeptInitial
+    demoKept = []
+    syncChance()
+    haptic.tap("generic")
+}
+
+func toggleDemo() {
+    if phase != "idle" || requesting { return }
+    demo = !demo
+    if !demo && any(giftList, g => g != nil && g.demoOnly == true) {
+        resetAll()
+        giftList = [nil, nil, nil, nil]
+        initialInSlot = false
+        ghosts = []
+        syncChance()
+    }
+    haptic.tap("alignment")
+}
+
+func craftMenu() = [
+    ["title": l10n("StarGift.Craft.MenuInfo"), "id": "info", "icon": "menu_show_info"],
+    ["title": l10n("StarGift.Craft.MenuDemo"), "id": "demo", "icon": "menu_craft", "checked": demo, "enabled": phase == "idle" && !requesting]
+]
+
+on menuPicked(id) {
+    if id == "info" && !busy() {
+        openInfo(false)
+    } else if id == "demo" {
+        toggleDemo()
+    }
+}
+
+func craftAnother() {
+    resetAll()
+    result = nil
+    craftTint = nil
+    reel = []
+    initialInSlot = false
+    giftList = [nil, nil, nil, nil]
+    syncChance()
+    schedulePick(0, 0.05)
+}
+
+func schedulePick(i, delay) {
+    pickWanted = i
+    pickAt = clock + delay
+}
+
+func pickFor(i) {
+    if !data.ready || phase != "idle" || requesting { return }
+    if data.collection == nil {
+        schedulePick(i, 0.25)
+        return
+    }
+    let slot = has(0) ? i : 0
+    if has(slot) { return }
+    pickSlot = slot
+    haptic.tap("generic")
+    navigate.craftPicker(slot, giftIds(), demo)
+}
+
+func craft(kind) {
+    resetAll()
+    outcome = kind
+    lastOutcome = kind
+    craftCount = giftCount()
+    craftTint = subject()
+    reel = buildReel(kind)
+    failFaces = giftCount() < 4 ? [] : (chance >= 70 ? [1] : [1, 3])
+    phase = "flying"
+    craftAt = clock
+    let emptyIdx = filter(range(4), i => !has(i))
+    let giftIdx = filter(range(4), i => has(i))
+    queue = map(range(4), k => k < count(giftIdx) ? giftIdx[k] : emptyIdx[k - count(giftIdx)])
+    nextAt = clock + 0.25
+    audio.preload(map(sounds, n => sfx(n)))
+}
+
+func launch(i, final) {
+    let b = g3d.body("cube")
+    let empty = !has(i)
+    let face = empty ? pickEmptyFace(b == nil ? [0, 0, 0, 1] : b.rotation, b == nil ? [0, 0, 0] : b.spin, slots[i]) : pickFace(b == nil ? [0, 0, 0, 1] : b.rotation, b == nil ? [0, 0, 0] : b.spin, slots[i])
+    launched[i] = true
+    claimed[face] = true
+    if empty && !contains(failFaces, face) { failFaces.append(face) }
+    let dur = empty ? flightTime * 1.4 : flightTime
+    let p0 = empty ? slots[i] : v.add(slots[i], [0, floatY(i), 0])
+    let q0 = empty ? [0, 0, 0, 1] : tiltQuat(floatTilt(i))
+    flying.append(["id": "g\(run)_\(i)", "i": i, "face": face, "t0": clock, "dur": dur, "empty": empty, "p0": p0, "q0": q0, "qb": v.qmul(windupQuat(slots[i][0]), q0), "last": final, "p": p0, "q": q0, "rot": eulerDeg(q0), "s": 1])
+    audio.playAt(sfx("whoosh"), ear(slots[i]), empty ? 0.45 : 0.8, max(0.6, min(1.8, 0.36 / dur)))
+}
+
+func stick(f, q, center) {
+    let order = stuckCount()
+    flying = filter(flying, x => x.id != f.id)
+    if !f.empty {
+        stuck[f.face] = f.i
+        landedAt[f.i] = clock
+        landedFace[f.i] = f.face
+    }
+    let g = f.empty || !has(f.i) ? emptyGift : giftList[f.i]
+    let soft = f.empty ? 0.4 : 1
+    let n = v.qrotate(q, faceNormals[f.face])
+    let p = v.add(center, v.scale(n, faceOffset))
+    let travel = v.norm(v.sub(p, f.p))
+    audio.playAt(sfx(f.last ? "hit-last" : ["hit1", "hit2", "hit3"][min(order, 2)]), ear(p), f.last ? 1 : (f.empty ? 0.45 : 0.9), f.empty ? 0.86 : 0.99 + rnd(97) * 0.02)
+    haptic.tap(f.last ? "levelChange" : (f.empty ? "alignment" : "generic"))
+    let cube = g3d.body("cube")
+    let rawAxis = v.cross([0, 0, 1], travel)
+    let hitAxis = v.len(rawAxis) > 0.05 ? v.norm([rawAxis[0] * tumble, rawAxis[1], 0]) : v.norm(spinAxis)
+    let spinDir = cube != nil && v.dot(hitAxis, cube.spin) < 0 ? v.scale(hitAxis, -1) : hitAxis
+    g3d.angularImpulse("cube", v.scale(spinDir, kickSpin * soft * (1 + kickGrowth * order) * (f.last ? lastBoost : 1)))
+    let t1 = v.norm(v.reject(abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n))
+    let t2 = v.cross(n, t1)
+    for k in range(round(ringCount * (f.empty ? 0.35 : 1))) { ringBits.append(ringBit(p, n, t1, t2, k, g)) }
+    g3d.applyImpulse("cube", v.scale(travel, hitWobble * soft), v.add(p, v.scale(v.norm(v.reject(travel, n)), 0.2)))
+    flashes[f.face] = f.empty ? 0.45 : 0.3
+    bounceAt = clock
+    bounceStrength = f.last ? 1.6 : soft
+    g3d.applyImpulse("cube", v.scale(travel, bounceKick * soft * (f.last ? 1.6 : 1)))
+    hits += 1
+    shake = min(2, shake + (f.last ? 1.2 : 0.5 * soft))
+    flash = f.last ? 0.8 : 0.3 * soft
+    for k in range(round(sparkCount * (f.last ? 1.8 : soft))) { sparks.append(hitBit(p, n, travel, k, g)) }
+    impacts.append(["id": "i\(run)_\(hits)", "p": v.add(p, v.scale(n, 0.02)), "rot": eulerDeg(v.qmul(q, faceQuats[f.face])), "t": clock, "c": g.c1])
+}
+
+func advanceFlights() {
+    let b = g3d.body("cube")
+    let q = b == nil ? [0, 0, 0, 1] : b.rotation
+    let center = b == nil ? [0, 0, 0] : b.position
+    let arrived = first(filter(flying, f => clock - f.t0 >= f.dur))
+    flying = map(flying, f => arrived != nil && f.id == arrived.id ? f : posed(f, flightPose(f, q, center)))
+    if arrived != nil { stick(arrived, q, center) }
+}
+
+func beginSettle() {
+    let b = g3d.body("cube")
+    if b == nil { return }
+    let fwd = v.qrotate(b.rotation, [0, 0, 1])
+    let cur = atan2(fwd[0], fwd[2])
+    let dir = b.spin[1] >= 0 ? 1 : -1
+    let needed = max(pi, abs(b.spin[1]) / sqrt(yawStiffness) * 1.15)
+    var y = dir > 0 ? (cur <= 0 ? cur : cur - 2 * pi) : (cur >= 0 ? cur : cur + 2 * pi)
+    for k in range(8) {
+        if abs(y) < needed { y = y - dir * 2 * pi }
+    }
+    yaw = y
+    yawSpeed = b.spin[1]
+    settleFrom = max(0.001, abs(yaw))
+    tickZone = floor(abs(y) / (pi / 4))
+    phase = "settling"
+    fxStart = clock
+    audio.play(sfx("charge"), 0.7)
+}
+
+func startReel() {
+    reelAt = clock
+    face0 = "reel"
+    candIdx = (reelTarget() + 3) % reelCount()
+    candBeat = clock
+    beatProg = 0
+    beatAt = clock + 0.26
+}
+
+func lockReel() {
+    endAt = clock
+    audio.play(sfx("lock"), 0.6)
+    haptic.tap("alignment")
+}
+
+func finish() {
+    g3d.place("cube", 0, 0, 0)
+    g3d.orient("cube", [0, 0, 0, 1])
+    phase = "done"
+    if reelAt < -50 { startReel() }
+    if endAt < -50 { lockReel() }
+}
+
+func explode() {
+    fxFired = true
+    face0 = "gift"
+    cardAt = clock
+    revealGlow = 1.5
+    pageFlash = 0.85
+    after(0.06) { pageFlash = 0 }
+    pop = 1
+    flash = 2.2
+    shake = shake + 1.1
+    camKick = 1
+    flashes = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    for k in range(round(burstCount)) { sparks.append(plasmaBit(k)) }
+    audio.play(sfx("burst"))
+    haptic.pattern(["levelChange", 45, "generic", 70, "generic", 110, "alignment"])
+    after(0.3) { audio.play(sfx("reveal"), 0.9) }
+}
+
+func failScale() = 0.84 + 0.16 * (1 - v.exp(0 - (clock - failAt) * 8) * cos((clock - failAt) * 13))
+
+func collapse() {
+    collapseAt = clock
+    if count(reel) > 0 { dusts.append(["id": "cubedust\(run)", "g": reel[min(candIdx, count(reel) - 1)], "t": clock - 0.12]) }
+    audio.play(sfx("whoosh"), 0.7, 0, 0.62)
+    haptic.tap("generic")
+}
+
+func failImpact() {
+    failAt = clock
+    fxFired = true
+    failed = true
+    face0 = "side"
+    failGlow = 0.55
+    redFlash = 0.7
+    flashes = [0.7, 0.35, 0.35, 0.35, 0.35, 0.35]
+    bounceAt = clock
+    bounceStrength = 1.25
+    camKick = 0.5
+    shake = shake + 0.45
+    g3d.applyImpulse("cube", [0, -0.25, -0.35])
+    audio.play(sfx("hit-last"), 0.7, 0, 0.78)
+    after(0.12) { audio.play(sfx("fail"), 0.75) }
+    haptic.pattern(["levelChange", 70, "generic", 120, "alignment"])
+    stuck = [-1, -1, -1, -1, -1, -1]
+    giftList = [nil, nil, nil, nil]
+    initialInSlot = false
+    syncChance()
+}
+
+on tick(dt) {
+    if demoAt > -50 && clock >= demoAt {
+        demoAt = -100
+        resolveDemo()
+    }
+    if !dialsReady {
+        dials = traitDials()
+        dialsReady = true
+    }
+    let gt = dt
+    clock += gt
+    if introPending && clock >= 0.45 { openInfo(true) }
+    if pendRm >= 0 {
+        if pendRmN <= 0 { finishRemove() } else { pendRmN -= 1 }
+    }
+    if pickAt > -50 && clock >= pickAt {
+        pickAt = -100
+        pickFor(pickWanted)
+    }
+    if shake > 0.002 { shake = shake * v.exp(0 - gt * 9) }
+    if flash > 0.002 { flash = flash * v.exp(0 - gt * 4) }
+    if redFlash > 0.002 { redFlash = redFlash * v.exp(0 - gt * 3) }
+    if camKick > 0.002 { camKick = camKick * v.exp(0 - gt * 4) }
+    if pop > 0.002 { pop = pop * v.exp(0 - gt * 5) }
+    if revealGlow > 0.002 { revealGlow = revealGlow * v.exp(0 - gt * 1.6) }
+    if failGlow > 0.002 { failGlow = failGlow * v.exp(0 - gt * 2.2) }
+    if reduce(flashes, 0, (a, x) => a + x) > 0.01 { flashes = map(flashes, x => x * v.exp(0 - gt * 7)) }
+    let k = shake * 0.05 * shakeAmount
+    let sink = outcome == "fail" ? camKick : 0
+    let dolly = outcome == "success" ? camKick : 0
+    g3d.setCamera([sin(clock * 53) * k, cos(clock * 41) * k - sink * 0.12, eyeZ - dolly * 0.35], [sin(clock * 37) * k * 0.3, cos(clock * 47) * k * 0.3 - sink * 0.05, 0], [sin(clock * 29) * k * 0.04, 1, 0], fov)
+    if phase == "flying" && count(queue) > 0 && clock >= nextAt {
+        launch(queue[0], has(queue[0]) && count(filter(slice(queue, 1, count(queue)), q => has(q))) == 0)
+        queue = slice(queue, 1, count(queue))
+        nextAt = clock + gap
+    }
+    if count(flying) > 0 { advanceFlights() }
+    if phase == "flying" && count(queue) == 0 && count(flying) == 0 {
+        phase = "spinning"
+        settleAt = clock + settleDelay
+    }
+    if phase == "spinning" && clock >= settleAt { beginSettle() }
+    if pulling || reduce(range(4), 0, (a, i) => a + abs(offs[i][0]) + abs(offs[i][1]) + abs(vels[i][0]) + abs(vels[i][1])) > 0.05 {
+        stepGifts(dt)
+    }
+    if candOn() && collapseAt < -50 {
+        if outcome == "success" && clock >= revealAt() - 0.12 {
+            if candIdx != reelTarget() {
+                candIdx = reelTarget()
+                candBeat = clock
+                audio.play(sfx("tick"), 0.5, 0, 1.45)
+                haptic.tap("levelChange")
+            }
+        } else if clock >= beatAt {
+            candIdx = (candIdx + 1 + floor(rnd(beatN * 3 + 11) * (reelCount() - 1))) % reelCount()
+            beatN += 1
+            candBeat = clock
+            beatProg = clamp01(since() / reelDuration)
+            beatAt = clock + 0.26 - 0.2 * pow(beatProg, 1.4)
+            audio.play(sfx("tick"), endAt > -50 ? 0.3 : 0.16, 0, 0.82 + 0.55 * beatProg)
+            haptic.tap("alignment")
+        }
+    }
+    if candOn() && clock >= revealAt() && collapseAt < -50 {
+        if outcome == "success" { explode() } else { collapse() }
+    }
+    if esSlot >= 0 {
+        let h = min(dt, 0.033)
+        let tk = esHeld ? 1 : 0
+        esKV = esKV + ((tk - esK) * 420 - esKV * 18) * h
+        esK = esK + esKV * h
+        let tx = esHeld ? esRubber(esDrag[0]) : 0
+        let ty = esHeld ? esRubber(esDrag[1]) : 0
+        esOffV = [esOffV[0] + ((tx - esOff[0]) * 320 - esOffV[0] * 19) * h, esOffV[1] + ((ty - esOff[1]) * 320 - esOffV[1] * 19) * h]
+        esOff = [esOff[0] + esOffV[0] * h, esOff[1] + esOffV[1] * h]
+        if !esHeld && abs(esK) + abs(esKV) + esLen() + abs(esOffV[0]) + abs(esOffV[1]) < 0.01 {
+            esSlot = -1
+            esK = 0
+            esKV = 0
+            esOff = [0.0, 0.0]
+            esOffV = [0.0, 0.0]
+        }
+    }
+    let lockTarget = busy() ? 1 : 0
+    if abs(lockTarget - lockA) > 0.002 { lockA = lockA + (lockTarget - lockA) * min(1, dt * 9) } else if lockA != lockTarget { lockA = lockTarget }
+    if canClose == busy() { canClose = !busy() }
+    let aliveDust = filter(dusts, d => clock - d.t < 1.7)
+    if count(aliveDust) != count(dusts) { dusts = aliveDust }
+    if collapseAt > -50 && !fxFired && clock - collapseAt >= collapseTime { failImpact() }
+    let suckTarget = phase == "idle" || phase == "flying" ? 1 : 0
+    let ab = g3d.body("cube")
+    let auraSpin = ab == nil ? 0 : v.len(ab.spin)
+    auraT = auraT + gt * (1 + 3.2 * clamp01((auraSpin - 0.4) / 7))
+    if auraT > 500 { auraT = auraT - 500 }
+    if abs(suckTarget - suckK) > 0.001 { suckK = suckK + (suckTarget - suckK) * min(1, dt * (suckTarget > suckK ? 2 : 1.6)) }
+    let restful = ab != nil && outcome == "success" && fxFired && !dragging && v.len(qerror([0, 0, 0, 1], ab.rotation)) < 0.12 && v.len(ab.spin) < 1.2
+    let volumeTarget = restful ? 0 : 1
+    if abs(volumeTarget - volumeK) > 0.001 { volumeK = volumeK + (volumeTarget - volumeK) * min(1, dt * (volumeTarget > volumeK ? 9 : 5)) }
+    if fxT() >= 0 {
+        let sp = ab == nil ? 0 : v.len(ab.spin)
+        let wantBoost = won() && fxFired ? clamp01((sp - 1.2) / 9) : 0
+        glowBoost = glowBoost + (wantBoost - glowBoost) * min(1, dt * (wantBoost > glowBoost ? 6 : 1.5))
+        glowT = glowT + gt * (1 + 3.5 * glowBoost)
+        if ab != nil && won() && fxFired && sp > 1.5 && count(sparks) < 150 {
+            shedAcc = shedAcc + gt * min(90, (sp - 1.5) * 9)
+            let n = floor(shedAcc)
+            for j in range(n) { sparks.append(shedBit(ab, shedN + j + 1)) }
+            shedN += n
+            shedAcc = shedAcc - n
+        }
+    }
+    if cardShown() {
+        let want = dragging ? [rubber(dragXY[0]), rubber(dragXY[1])] : [0, 0]
+        let ax = (want[0] - tilt[0]) * 170 - tiltV[0] * 15
+        let ay = (want[1] - tilt[1]) * 170 - tiltV[1] * 15
+        tiltV = [tiltV[0] + ax * dt, tiltV[1] + ay * dt]
+        tilt = [tilt[0] + tiltV[0] * dt, tilt[1] + tiltV[1] * dt]
+        if !dragging && abs(tilt[0]) + abs(tilt[1]) < 0.02 && abs(tiltV[0]) + abs(tiltV[1]) < 0.05 {
+            tilt = [0.0, 0.0]
+            tiltV = [0.0, 0.0]
+        }
+    }
+    let aliveSparks = filter(sparks, s => clock - s.t < s.life)
+    if count(aliveSparks) != count(sparks) { sparks = aliveSparks }
+    let aliveRing = filter(ringBits, b => clock - b.t < b.life)
+    if count(aliveRing) != count(ringBits) { ringBits = aliveRing }
+    let aliveImpacts = filter(impacts, m => clock - m.t < 0.45)
+    if count(aliveImpacts) != count(impacts) { impacts = aliveImpacts }
+    let aliveGhosts = filter(ghosts, gh => clock - gh.t < (gh.mode == "in" ? assembleTime + 0.05 : 1.7))
+    if count(aliveGhosts) != count(ghosts) { ghosts = aliveGhosts }
+}
+
+on fixedTick(dt) {
+    let b = g3d.body("cube")
+    if b == nil || (phase == "done" && candOn()) { return }
+    let w0 = 2 * pi * recoilHz
+    let nv = v.madd(b.velocity, v.sub(v.scale(b.position, 0 - w0 * w0), v.scale(b.velocity, 2 * recoilDamping * w0)), dt)
+    g3d.setVelocity("cube", nv[0], nv[1], nv[2])
+    if phase != "settling" && (dragging || abs(dragAcc[0]) + abs(dragAcc[1]) > 0) {
+        dragSpin = v.lerp3(dragSpin, [dragAcc[1] * 0.011 / dt, dragAcc[0] * 0.011 / dt, 0], 0.5)
+        dragAcc = [0.0, 0.0]
+        g3d.setSpin("cube", dragSpin)
+        return
+    }
+    if (phase == "idle" || phase == "done") && clock - releaseAt < 1.2 && since() > 2 {
+        g3d.setSpin("cube", v.scale(b.spin, v.exp(0 - 1.2 * dt)))
+        return
+    }
+    if phase == "idle" {
+        g3d.setSpin("cube", follow(b, idleTarget(), [0, 0, 0], 12, 0.4, dt))
+    } else if phase == "flying" || phase == "spinning" {
+        g3d.setSpin("cube", v.scale(b.spin, v.exp(0 - spinDecay * dt)))
+    } else if phase == "settling" {
+        yawSpeed = yawSpeed + (0 - yawStiffness * yaw - 2 * sqrt(yawStiffness) * yawSpeed) * dt
+        yaw = yaw + yawSpeed * dt
+        let progress = clamp01(1 - abs(yaw) / settleFrom)
+        let roll = wobble / 57.3 * sin(2 * pi * progress) * pow(1 - progress, 0.6)
+        let target = v.qmul(v.qaxis([0, 1, 0], yaw), v.qaxis([0, 0, 1], roll))
+        g3d.setSpin("cube", follow(b, target, [0, yawSpeed, 0], followStiffness, 0.9, dt))
+        let zone = floor(abs(yaw) / (pi / 4))
+        if zone < tickZone {
+            tickZone = zone
+            audio.play(sfx("tick"), 0.45 + 0.3 * progress, 0, 0.98 + 0.04 * progress)
+            haptic.tap("alignment")
+        }
+        if abs(yaw) < 0.6 * pi && reelAt < -50 { startReel() }
+        if endAt < -50 && abs(yaw) < reelStartYaw && abs(yawSpeed) < reelStartSpeed { lockReel() }
+        if abs(yaw) < 0.002 && abs(yawSpeed) < 0.01 && v.len(qerror([0, 0, 0, 1], b.rotation)) < 0.004 { finish() }
+    } else {
+        g3d.setSpin("cube", follow(b, [0, 0, 0, 1], [0, 0, 0], 30, 0.5, dt))
+    }
+}
+
+on tap3d(id, x, y, z) {
+    if id == "cube" && (phase == "idle" || revealed()) && !requesting {
+        g3d.applyImpulse("cube", [0, 0, 0 - hitWobble * 2], [x, y, z])
+        shake = shake + 0.3
+        audio.playAt(sfx("hit1"), ear([x, y, z]), 0.4)
+        haptic.tap("generic")
+    }
+}
+
+func rubberBand(r) = r > 0.01 ? 85 * (1 - 1 / (r * 0.5 / 85 + 1)) / r : 0
+func magHold(distance) {
+    let strength = 18 / (distance + 18)
+    return 6500 * strength * strength / (distance + 0.5)
+}
+func movable(i) = has(i) && !launched[i] && bornAge(giftList[i]) >= 0
+func dragLen() = sqrt(pullDrag[0] * pullDrag[0] + pullDrag[1] * pullDrag[1])
+
+func addRepulsion(total, i, j) = j == i ? total : addPairForce(total, i, j)
+func addPairForce(total, i, j) {
+    let dx = slotPts[i][0] + offs[i][0] - slotPts[j][0] - offs[j][0]
+    let dy = slotPts[i][1] + offs[i][1] - slotPts[j][1] - offs[j][1]
+    let restX = slotPts[i][0] - slotPts[j][0]
+    let restY = slotPts[i][1] - slotPts[j][1]
+    let rest = restX * restX + restY * restY
+    let d2 = max(dx * dx + dy * dy, 400)
+    let push = min(70000, max(0, 90000000 * (1 / d2 - 1 / rest)))
+    let distance = sqrt(d2)
+    return [total[0] + push * dx / distance, total[1] + push * dy / distance]
+}
+
+func stepGift(i, h, active) = contains(active, i) ? integrateGift(i, h, active) : [0, 0, 0, 0]
+func integrateGift(i, h, active) {
+    let repel = reduce(active, [0, 0], (total, j) => addRepulsion(total, i, j))
+    let held = pulling && i == pullSlot
+    let stretch = held ? rubberBand(dragLen()) : 0
+    let stiffness = held ? 260 : 110
+    let damping = held ? 29 : 13
+    let springX = (pullDrag[0] * stretch - offs[i][0]) * stiffness - vels[i][0] * damping
+    let springY = (pullDrag[1] * stretch - offs[i][1]) * stiffness - vels[i][1] * damping
+    let magnet = held ? magHold(offLen(i)) : 0
+    let d2 = cubeD2(i)
+    let distance = sqrt(d2)
+    let push = min(90000, max(0, 250000000 * (1 / d2 - 1 / homeD2(i))))
+    let fx = springX - offs[i][0] * magnet + push * (slotPts[i][0] + offs[i][0]) / distance + repel[0]
+    let fy = springY - offs[i][1] * magnet + push * (slotPts[i][1] + offs[i][1]) / distance + repel[1]
+    let vx = vels[i][0] + fx * h
+    let vy = vels[i][1] + fy * h
+    return [offs[i][0] + vx * h, offs[i][1] + vy * h, vx, vy]
+}
+
+func stepGifts(dt) {
+    let active = filter(range(4), i => movable(i))
+    let h = min(dt, 0.034) / 4
+    for s in range(4) {
+        let next = map(range(4), i => stepGift(i, h, active))
+        offs = map(next, e => [e[0], e[1]])
+        vels = map(next, e => [e[2], e[3]])
+    }
+    if pulling && pullSlot >= 0 {
+        let step = floor(tensionOf(pullSlot) * 4)
+        if step > tensionStep { haptic.tap("alignment") }
+        tensionStep = step
+        if !brokeAway && offLen(pullSlot) > 9 {
+            brokeAway = true
+            haptic.tap("levelChange")
+            audio.playAt(sfx("tick"), ear(slots[pullSlot]), 0.35, 0.7)
+        }
+    }
+    if !pulling && pullSlot >= 0 && brokeAway && offLen(pullSlot) < 2.5 {
+        brokeAway = false
+        haptic.tap("generic")
+        audio.playAt(sfx("lock"), ear(slots[pullSlot]), 0.35, 1.2)
+    }
+}
+
+func ghostAt(i, mode) = first(filter(ghosts, gh => gh.slot == i && gh.mode == mode))
+func emptyAlpha(i) = ghostAt(i, "in") != nil ? 1 - smooth(clamp01((clock - ghostAt(i, "in").t) / 0.4)) : (has(i) ? 0 : (ghostAt(i, "out") != nil ? smooth(clamp01((clock - ghostAt(i, "out").t - 0.9) / 0.5)) : 1))
+
+func removeGift(i) {
+    if i <= 0 || !has(i) { return }
+    if pendRm != i {
+        if pendRm >= 0 { finishRemove() }
+        dissolves += 1
+        ghosts.append(["id": "ghost\(dissolves)", "g": giftList[i], "slot": i, "t": clock, "mode": "out"])
+        audio.playAt(sfx("whoosh"), ear(slots[i]), 0.35, 0.75)
+        haptic.tap("generic")
+        if pullSlot == i {
+            pulling = false
+            pullSlot = -1
+            pullDrag = [0.0, 0.0]
+            if dragMode == "gift" { dragMode = "none" }
+        }
+        xPressOn = false
+        xPressAt = clock
+        pendRm = i
+        pendRmN = 2
+    }
+}
+
+func finishRemove() {
+    giftList[pendRm] = nil
+    pendRm = -1
+    syncChance()
+}
+
+func addGift(g) {
+    let i = has(pickSlot) || pickSlot < 0 ? firstEmpty() : pickSlot
+    if i != nil {
+        dissolves += 1
+        giftList[i] = [...g, "born": clock]
+        ghosts.append(["id": "ghost\(dissolves)", "g": g, "slot": i, "t": clock, "mode": "in"])
+        audio.playAt(sfx("reveal"), ear(slots[i]), 0.5)
+        haptic.tap("generic")
+        after(assembleTime) { haptic.tap("alignment") }
+        after(assembleTime + 0.62) {
+            audio.playAt(sfx("tick"), ear(slots[i]), 0.7, 0.9)
+            haptic.tap("alignment")
+        }
+    }
+    syncChance()
+}
+func bornAge(g) = g.born == nil ? 99 : clock - g.born - assembleTime
+func appearScale(g) = bornAge(g) >= 0.8 || bornAge(g) < 0 ? 1 : 1 + 0.05 * v.exp(0 - bornAge(g) * 7) * sin(bornAge(g) * 22)
+
+func slotPress(i, pressed) {
+    if pressed && phase == "idle" && !requesting && !has(i) {
+        esSlot = i
+        esHeld = true
+        esDrag = [0.0, 0.0]
+        haptic.tap("alignment")
+    } else if !pressed && esSlot == i {
+        esHeld = false
+    }
+}
+
+func slotDrag(i, dx, dy, ended) {
+    if esSlot == i && esHeld { esDrag = [dx, dy] }
+    if ended && esSlot == i { esHeld = false }
+}
+
+func esRubber(x) = x == 0 ? 0 : (x > 0 ? 1 : -1) * 26 * (1 - 1 / (abs(x) * 0.5 / 26 + 1))
+func esLen() = sqrt(esOff[0] * esOff[0] + esOff[1] * esOff[1])
+func esStretch() = min(0.14, esLen() / 200)
+func esScale(i, ax) = esSlot != i ? 1 : (1 + 0.07 * esK) * (1 + esStretch() * abs(esOff[ax]) / max(0.001, esLen()) - esStretch() * 0.5 * abs(esOff[1 - ax]) / max(0.001, esLen()))
+
+func slotTap(i) {
+    if phase == "idle" && !has(i) { pickFor(i) }
+}
+
+func openInfo(automatic) {
+    introPending = false
+    haptic.tap("generic")
+    let gift = subject()
+    let sticker = collectionSticker()
+    ui.modal("stars.gift.craft.info", ["gift": gift, "sticker": sticker, "introAuto": automatic], "", ["source": "craft.more", "stickers": [gift.model.sticker ?? sticker]])
+}
+
+func openModels() {
+    if phase != "idle" || requesting { return }
+    haptic.tap("generic")
+    navigate.craftModels()
+}
+
+func crafting() = phase != "idle" && !fxFired
+func revealed() = phase != "idle" && fxFired
+
+on demoBadgeTap() { withAnimation(0.2) { demoTip = !demoTip; demoTipAt = clock } }
+
+component DemoBadge() {
+    GiftCraftDemoBadge()
+}
+
+func demoTipShown() = demo && demoTip && clock - demoTipAt < 6
+
+on demoTipTap() { withAnimation(0.2) { demoTip = false } }
+
+component DemoTip() {
+    GiftCraftDemoTip()
+}
+
+component ModalCard() {
+    GiftCraftModalCard(demo: demo, cubeY: cubeY, candOn: candOn(), reel: reel, candIdx: candIdx, candPop: candPop(), modalW: modalW, mh: mh())
+}
+
+component RoundIcon(kind, id) {
+    GiftCraftRoundIcon(kind: kind, id: id)
+}
+
+component DialIcon(d) {
+    GiftCraftDialIcon(d: d, swatchPath: swatchPath)
+}
+
+component TraitDial(d) {
+    ZStack {
+        DialIcon(d: d)
+        GiftCraftDialRing(path: dialData(), permille: dialPermille(d), animated: true)
+        VStack(spacing: 0) {
+            Spacer()
+            TintedLabel(text: "\(dialPct(d))%", font: 10, ink: "#FFFFFF", weight: "semibold").lineLimit(1).counter().margin(bottom: -1)
+        }.frame(width: 48, height: 48)
+    }.frame(width: 48, height: 48).onTap { if phase == "idle" { ui.toast(dialHint(d)) } }.accessibility(dialHint(d), role: "button").id("craft.dial.\(d.key)")
+}
+
+component TraitDials() {
+    ZStack(alignment: .top) {
+        for d, k in slice(dialsNow(), 0, 8) key d.key {
+            TraitDial(d: d).offset(x: dialX(k, count(dialsNow())), y: dialY(k, count(dialsNow()))).animation(duration: 0.4, curve: .spring).transition("springGrow@0.4|fade/0.2")
+        }
+    }.frame(width: modalW - 40, height: dialRows() == 2 ? 48 + 66 : 48).animation(duration: 0.4, curve: .spring)
+}
+
+component StillDial(d) {
+    ZStack {
+        DialIcon(d: d)
+        GiftCraftDialRing(path: dialData(), permille: dialPermille(d))
+        VStack(spacing: 0) {
+            Spacer()
+            TintedLabel(text: "\(dialPct(d))%", font: 10, ink: "#FFFFFF", weight: "semibold").lineLimit(1).margin(bottom: -1)
+        }.frame(width: 48, height: 48)
+    }.frame(width: 48, height: 48).accessibility(role: "none")
+}
+
+component StillDials() {
+    ZStack(alignment: .top) {
+        for d, k in slice(dialsNow(), 0, 8) key d.key {
+            StillDial(d: d).offset(x: dialX(k, count(dialsNow())), y: dialY(k, count(dialsNow())))
+        }
+    }.frame(width: modalW - 40, height: dialRows() == 2 ? 48 + 66 : 48)
+}
+
+component ModelIcon(g, size, live) {
+    ZStack {
+        if g != nil {
+            Icon(name: g.model.image, size: size).contentMode("fill")
+        } else if live && collectionSticker() != "" {
+            Media(collectionSticker()).frame(width: size, height: size).accessibility(role: "none")
+        }
+    }.frame(width: size, height: size)
+}
+
+func infoHold() = phase != "idle" && clock - craftAt < 0.034
+func dustLive() = phase != "idle" && clock - craftAt < 1.6
+func craftTextA() = smooth(clamp01((clock - craftAt - 0.32) / 0.35))
+
+component ViewModelsLabel(ghost) {
+    HStack(spacing: 6) {
+        ModelIcon(g: subject(), size: 22, live: !ghost)
+        Label(text: trim(l10n("StarGift.Craft.ViewAllModels", "")), role: .title, tone: .onColor).lineLimit(1)
+        TintedLabel(text: "›", font: 16, ink: "#FFFFFFB0", weight: "semibold").accessibility(role: "none")
+    }
+}
+
+component IdleInfo(ghost) {
+    VStack(spacing: 0, alignment: .center) {
+        for line, k in slice(descLines(), 0, 4) key k {
+            if contains(line, "**") {
+                HStack(spacing: 6) {
+                    ModelIcon(g: subject(), size: 22, live: !ghost)
+                    TintedLabel(text: replace(line, "**", ""), font: 15, ink: "#FFFFFF", weight: "semibold").lineLimit(1)
+                }.frame(height: 24).margin(top: 2)
+            } else {
+                TintedLabel(text: line, font: 15, ink: "#FFFFFFA6").textAlign(.center).lineLimit(1).frame(height: 20)
+            }
+        }
+        if descTail() != "" {
+            TintedLabel(text: descTail(), font: 15, ink: "#FFFFFFA6").textAlign(.center).lineLimit(2).frame(width: modalW - 32).margin(top: craftGap - 9)
+        }
+        if ghost {
+            StillDials().margin(top: craftGap - 6)
+            ZStack {
+                GiftCraftGhostPill()
+                ViewModelsLabel(ghost: true)
+            }.frame(width: 238, height: 36).margin(top: craftGap)
+        } else {
+            TraitDials().margin(top: craftGap - 6)
+            ContentPill(variant: .action) {
+                ViewModelsLabel(ghost: false)
+            }.margin(top: craftGap).onTap { openModels() }.accessibility(trim(l10n("StarGift.Craft.ViewAllModels", "")), role: "button").id("craft.viewModels")
+        }
+    }.frame(width: modalW - 32)
+}
+
+component CraftTexts() {
+    ZStack(alignment: .top) {
+        if dustLive() {
+            let dustHeight = mh() - craftTextTop
+            ZStack(alignment: .top) {
+                ZStack(alignment: .top) {
+                    IdleInfo(ghost: true).offset(y: dustHeight)
+                }.frame(width: modalW, height: dustHeight * 2, alignment: .top).shader("giftCraftSecDust", clock - craftAt, modalW / 2, tint().c1, dustHeight, animated: true)
+            }.frame(width: modalW, height: dustHeight, alignment: .top).clip().accessibility(role: "none").id("craft.infoDust")
+        }
+        VStack(spacing: 0, alignment: .center) {
+            if phase == "idle" || infoHold() {
+                IdleInfo(ghost: false)
+            } else if crafting() {
+                TintedLabel(text: l10n("StarGift.Craft.Crafting"), font: 20, ink: "#FFFFFF", weight: "semibold").margin(top: 22).opacity(craftTextA()).id("craft.status")
+                TintedLabel(text: l10nPlural("StarGift.Craft.AnvilStatus", craftCount, "\(round(chance))%"), font: 14, ink: "#FFFFFF8C").lineLimit(1).margin(top: 8).opacity(craftTextA()).id("craft.anvil")
+            } else if outcome == "success" {
+                TintedLabel(text: l10n("StarGift.Craft.Successful"), font: 22, ink: "#FFFFFF", weight: "bold").lineLimit(1).margin(top: 18).id("craft.status")
+                HStack(spacing: 6) {
+                    ModelIcon(g: result, size: 22, live: true)
+                    let name = result != nil ? result.name : ""
+                    TintedLabel(text: demo ? (result.model.name ?? name) : l10n("StarGift.Craft.IsYours", name), font: 15, ink: "#FFFFFFD0", weight: "medium").lineLimit(1)
+                }.margin(top: 8)
+                TintedLabel(text: l10n("StarGift.Craft.DragToAdmire"), font: 13, ink: "#FFFFFF73").lineLimit(1).margin(top: 10)
+            } else {
+                TintedLabel(text: l10n("StarGift.Craft.Failed"), font: 22, ink: "#FF8A7A", weight: "bold").lineLimit(1).margin(top: 18).id("craft.status")
+                TintedLabel(text: demo ? l10n("StarGift.Craft.DemoKeep") : lostText(), font: 15, ink: "#FFFFFFA6").lineLimit(1).margin(top: 8)
+            }
+        }.frame(width: modalW - 32)
+    }.frame(width: modalW, alignment: .top)
+}
+
+on craftButtonTap() {
+            if phase == "idle" {
+                craftNow()
+            } else if revealed() {
+                if demo { demoAgain() } else if outcome == "success" { finishWindow() } else { craftAnother() }
+            }
+        }
+
+component CraftButton() {
+    GiftCraftCraftButton(phase: phase, requesting: requesting, subjectName: subjectName(), giftCount: giftCount(), demo: demo, chance: chance, modalW: modalW, buttonTitle: buttonTitle(), busy: busy())
+}
+
+func onRemoveBadge(px, py) = first(filter(range(4), i => i > 0 && has(i) && abs(px - slotPts[i][0] - offs[i][0] + 29) < 15 && abs(py - slotPts[i][1] - offs[i][1] + 29 + floatY(i) * 100) < 15)) != nil
+func xPressK(i) = xPressI != i ? 1 : (xPressOn ? 1 - 0.14 * smooth(clamp01((clock - xPressAt) / 0.09)) : 0.86 + 0.14 * (1 - springU(clock - xPressAt, 20, 0.5)))
+func badgesA() = phase == "idle" ? 1 : (phase == "flying" ? 1 - smooth(clamp01((clock - craftAt) / 0.18)) : 0)
+func badgeGone(i) = !has(i) && ghostAt(i, "out") != nil ? clamp01((clock - ghostAt(i, "out").t) / 0.24) : 0
+func badgeOn(i) = has(i) ? bornAge(giftList[i]) >= 0 : (ghostAt(i, "out") != nil && badgeGone(i) < 1)
+func badgeGift(i) = has(i) ? giftList[i] : ghostAt(i, "out").g
+
+component BonusBadge(i) {
+    GiftCraftBonusBadge(i: i, badgeGift: badgeGift(i))
+}
+
+on removeBadgePress(pressed, i) {
+        if pressed && has(i) && phase == "idle" && !requesting {
+            xPressI = i
+            xPressOn = true
+            xPressAt = clock
+        } else if !pressed && xPressI == i && xPressOn {
+            xPressOn = false
+            xPressAt = clock
+        }
+    }
+
+on removeBadgeTap(i) { if has(i) && phase == "idle" && !requesting { removeGift(i) } }
+
+component RemoveBadge(i) {
+    GiftCraftRemoveBadge(i: i)
+}
+
+on slotHitPress(i, pressed) { slotPress(i, pressed) }
+
+on slotHitDrag(i, dx, dy, ended) { slotDrag(i, dx, dy, ended) }
+
+on slotHitTap(i) { slotTap(i) }
+
+component SlotHit(i) {
+    GiftCraftSlotHit(i: i, slotPts: slotPts, cubeY: cubeY)
+}
+
+component ResultCard() {
+    GiftCraftResultCard(cardW: cardW(), cardH: cardH(), cardR: cardR(), tint: tint(), result: result, backdropOf: backdropOf(result), data: data, ribbonK: ribbonK(), exp: v.exp(0 - cardT() * 9))
+}
+
+component FailFace() {
+    GiftCraftFailFace(normalColor: normalColor, failGlow: failGlow, craftCount: craftCount, lostText: lostText())
+}
+
+component ModalChrome() {
+    ZStack(alignment: .top) {
+        HStack(spacing: 0) {
+            RoundIcon(kind: "close", id: "craft.close").opacity(1 - 0.6 * lockA).onTap { if !busy() { finishWindow() } }.accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            Spacer()
+            HStack(spacing: 8, alignment: .center) {
+                TintedLabel(text: l10n("StarGift.Craft.Title"), font: 17, ink: "#FFFFFF", weight: "semibold").lineLimit(1).id("craft.title")
+                if demo {
+                    DemoBadge().transition("scale|scale")
+                }
+            }
+            Spacer()
+            RoundIcon(kind: "more", id: "craft.more").opacity(1 - 0.6 * lockA).onTap { if !busy() { ui.menu("menuPicked", craftMenu()) } }.accessibility(l10n("StarGift.Craft.MenuMore"), role: "button")
+        }.frame(width: modalW - 32, height: 36).margin(top: 16)
+        for i in range(4) key i {
+            if showsSticker(i) {
+                let lp = stickerPose(i)
+                Media(giftList[i].model.sticker).frame(width: lp[2], height: lp[2]).offset(x: lp[0], y: lp[1] - lp[2] / 2).opacity(lp[3]).accessibility(giftList[i].name, role: "image").id("craft.sticker\(i)_\(giftList[i].id)")
+            }
+        }
+        for gh in slice(ghosts, 0, 8) key gh.id {
+            ZStack {
+                GiftCraftDustTile(image: gh.g.bg.dust, side: 66 * 1.0116, radius: 16.5 * 1.0116).offset(x: slotPts[gh.slot][0] * 0.0116, y: slotPts[gh.slot][1] * 0.0116)
+                Picture(name: gh.g.model.image).frame(width: slotModelSize(), height: slotModelSize()).offset(x: slotPts[gh.slot][0] * 0.0309, y: slotPts[gh.slot][1] * 0.0309).id(gh.id + ".model")
+            }.frame(width: 240, height: 240).shader("giftCraftGiftDust", clock - gh.t, gh.g.c1, slotPts[gh.slot][0] < 0 ? -1 : 1, [0 - slotPts[gh.slot][0], 0 - slotPts[gh.slot][1]], gh.mode == "in" ? 1 : 0, animated: true).offset(x: slotPts[gh.slot][0], y: cubeY + slotPts[gh.slot][1] - 120).accessibility(role: "none").id(gh.id)
+        }
+        if phase == "idle" && !requesting {
+            for i in range(4) key i { if !has(i) { SlotHit(i: i) } }
+        }
+        if badgesA() > 0.01 {
+            for i in range(4) key i {
+                if badgeOn(i) { BonusBadge(i: i).opacity((1 - badgeGone(i)) * badgesA()).scale(1 - 0.25 * badgeGone(i)).offset(x: slotPts[i][0] + offs[i][0] + 33 - 18, y: cubeY + slotPts[i][1] + offs[i][1] - 33 - 6 - floatY(i) * 100).transition("springGrow@0.6|") }
+            }
+            for i in range(4) key "x\(i)" {
+                if i > 0 && badgeOn(i) { RemoveBadge(i: i).opacity((1 - badgeGone(i)) * badgesA()).scale((1 - 0.25 * badgeGone(i)) * xPressK(i)).offset(x: slotPts[i][0] + offs[i][0] - 33 + 4, y: cubeY + slotPts[i][1] + offs[i][1] - 33 - 7 - floatY(i) * 100).transition("springGrow@0.6|") }
+            }
+        }
+        for d in slice(dusts, 0, 2) key d.id {
+            ZStack {
+                GiftCraftDustTile(image: d.g.bg.dust, side: 66, radius: 16.5)
+                Picture(name: d.g.model.image).frame(width: 63, height: 63)
+            }.frame(width: 240, height: 240).shader("giftCraftGiftDust", clock - d.t, d.g.c1, 1, [0, -1], 0, animated: true).scale(101.4 / 66).offset(y: cubeY - 120).accessibility(role: "none").id(d.id)
+        }
+        if failAt > -50 {
+            FailFace().scale(failScale()).opacity(clamp01((clock - failAt) / 0.18)).offset(y: cubeY - 100).id("craft.failface")
+        }
+        if cardShown() && result != nil {
+            ResultCard().offset(x: tilt[0], y: cubeY - cardH() / 2 + tilt[1])
+            Media(result.model.sticker).frame(width: cardModel(), height: cardModel()).offset(x: tilt[0] * 1.9, y: cubeY - cardModel() / 2 + tilt[1] * 1.9).opacity(clamp01((cardT() - 0.04) / 0.16)).accessibility(role: "none").id("craft.resultSticker")
+        }
+        CraftTexts().margin(top: craftTextTop)
+        CraftButton().margin(top: mh() - 60).animation(duration: 0.4, curve: .spring)
+        if demoTipShown() {
+            DemoTip().margin(top: 60).transition("fade|fade")
+        }
+    }.frame(width: modalW, height: mh())
+}
+
+component GiftBackdrop(g, size) {
+    GiftCraftBackdrop(g: g, size: size)
+}
+
+component Slab(w, d, color) {
+    Group {
+        Mesh(.box).size([w - w * 0.5, w, d]).material(.pbr(color, roughness: 0.28, metalness: 0.2))
+        Mesh(.box).size([w, w - w * 0.5, d]).material(.pbr(color, roughness: 0.28, metalness: 0.2))
+        for c in range(4) key c {
+            Mesh(.cylinder).size([w * 0.5, d, w * 0.5]).rotation([90, 0, 0]).position([(c % 2 == 0 ? -1 : 1) * w * 0.25, (c < 2 ? -1 : 1) * w * 0.25, 0]).material(.pbr(color, roughness: 0.28, metalness: 0.2))
+        }
+    }
+}
+
+component GiftTile3D(g, w, model = true) {
+    Group {
+        Slab(w: w * 0.94, d: 0.09, color: g.c2)
+        Panel3D(.texture, width: w) { GiftBackdrop(g: g, size: 100) }.position([0, 0, 0.0462])
+        Panel3D(.texture, width: w * 0.66) { Glow(colors: ["#00000066", "#00000028", "#00000000"], size: 66, alpha: 1) }.position([w * 0.03, w * -0.05, 0.0475])
+        if model {
+            Panel3D(.texture, width: w) { ZStack { Picture(name: g.model.image).frame(width: 140 * modelScale, height: 140 * modelScale) }.frame(width: 140, height: 140) }.position([0, 0, 0.12]).material(.unlit).hoverable(false)
+        }
+    }
+}
+
+component EmptySlot() {
+    ContentTile(variant: .emptySlot) {}
+}
+
+func faceFlashPulse(f) = f == 0 ? failGlow * 0.7 : 0
+func faceFlashOn(f) = faceGlow(f) > 0.004 || faceFlashPulse(f) > 0.01
+func faceFlashGlow(f) = faceFlashOn(f) ? faceGlow(f) : 0
+
+component FaceFlash(glow, pulse) {
+    ZStack {
+        ColorFill(color: "#FF4A2E") {}.opacity(pulse).frame(width: faceSize, height: faceSize)
+        ColorFill(color: "#FFFFFF") {}.opacity(min(1, glow) * (glow > 0.6 ? 1 : 0.55)).frame(width: faceSize, height: faceSize)
+    }.frame(width: faceSize, height: faceSize)
+}
+
+component CubeFace(c, spinT) {
+    GiftCraftCubeFace(c: c, spinT: spinT, faceSize: faceSize, ringData: ringData())
+}
+
+component Glow(colors, size, alpha) {
+    GiftCraftGlow(colors: colors, size: size, alpha: alpha)
+}
+
+ScrollView {
+    GiftCraftModalFrame(width: modalW, height: mh()) {
+        ModalCard()
+        ZStack {
+            if showLiquid() {
+                MetalView("giftCraftAnvilPull", slotStates(), slotAges(), auraColors(), auraMisc(), offA(), offB(), cubeQ(), cubeP(), animated: true).frame(width: sceneW / 2, height: sceneH / 2).scale(2)
+            }
+            if fxT() >= 0 && collapseK() < 1 {
+                MetalView("giftCraftHeroGlow", [chargeK(), collapseK()], heroSince(), heroAfter(), 45 / sceneH, glowT, glowBoost, tint().c1, tint().c2, animated: true).frame(width: sceneW / 2, height: sceneH / 2).scale(2)
+            }
+            Scene3D(camera: .perspective(fov: 61.95, position: [0, 0, 4], target: [0, 0, 0]), shadows: false, gravity: [0, -9.81, 0], idleFps: quiet() ? 30 : 0) {
+                Light(.ambient, intensity: 0.7)
+                Light(.directional, intensity: 0.55, direction: [-0.35, -0.6, -0.7], shadow: false)
+                Light(.directional, intensity: 0.3, direction: [0.7, 0.3, -0.4], shadow: false)
+                Light(.point, color: tint().glow, intensity: flash * 4, range: 6).position([0, 0.3, 1.8])
+                Light(.point, color: "#FF4A2E", intensity: redFlash * 3, range: 5).position([0, -0.3, 1.6])
+                Mesh(.plane).size([12, 1, 12]).position([0, -0.98, 0]).visible(false).body3d(.static, restitution: 0.35, friction: 0.6, events: false)
+                Group {
+                    Mesh(.box).size(0.64).material(.pbr(faceColor(), roughness: 0.3, metalness: 0.25))
+                    Group {
+                        for f in range(6) key f {
+                            let content = faceContent(f)
+                            Panel3D(.texture, width: cubeSide, bevel: edgeR, shade: volumeK) { CubeFace(c: content, spinT: f == 0 && face0 == "mystery" && !candOn() ? clock * 1.1 : 0) }.position(v.scale(faceNormals[f], cubeSide / 2)).rotation(faceRotations[f]).material(.pbr("#FFFFFF", roughness: 0.22, metalness: 0.05)).visible(!(f == 0 && candOn()))
+                            Panel3D(.texture, width: cubeSide, bevel: edgeR, shade: volumeK) { FaceFlash(glow: faceFlashGlow(f), pulse: faceFlashPulse(f)) }.position(v.scale(faceNormals[f], cubeSide / 2 + 0.0015)).rotation(faceRotations[f]).material(.pbr("#FFFFFF", roughness: 0.22, metalness: 0.05)).hoverable(false).visible(faceFlashOn(f))
+                            if content.kind == "gift" && faceFacing(f) > 0.18 && !(f == 0 && previewLive()) {
+                                Panel3D(.texture, width: cubeSide * 0.94) { ZStack { Picture(name: content.g.model.image).frame(width: 180 * modelScale, height: 180 * modelScale) }.frame(width: 180, height: 180).opacity(1 - min(1, faceGlow(f))) }.position(v.scale(faceNormals[f], cubeSide / 2 + 0.015 + (emojiLift - 0.015 + 0.012 * sin(clock * 2.1 + f)) * volumeK * emojiShow(f))).rotation(faceRotations[f]).scale(0.4 + 0.6 * emojiShow(f)).material(.unlit).hoverable(false)
+                            }
+                        }
+                        if phase != "idle" && !cardShown() && collapseAt < -50 {
+                            for e, k in slice(reel, 0, 8) key "cand\(k)" {
+                                Panel3D(.texture, width: cubeSide, bevel: edgeR, shade: volumeK) { CubeFace(c: ["kind": "gift", "g": e], spinT: 0) }.position(v.scale(faceNormals[0], cubeSide / 2)).rotation(faceRotations[0]).material(.pbr("#FFFFFF", roughness: 0.22, metalness: 0.05)).visible(candOn() && candIdx == k)
+                                Panel3D(.texture, width: cubeSide * 0.94) { ZStack { Picture(name: e.model.image).frame(width: 180 * modelScale, height: 180 * modelScale) }.frame(width: 180, height: 180) }.position(v.scale(faceNormals[0], cubeSide / 2 + 0.015 + (emojiLift - 0.015 + 0.012 * sin(clock * 2.1)) * volumeK * emojiShow(0))).rotation(faceRotations[0]).scale((0.4 + 0.6 * emojiShow(0)) * (candIdx == k ? candPop() : 1)).material(.unlit).hoverable(false).visible(candOn() && candIdx == k && faceFacing(0) > 0.18)
+                            }
+                        }
+                    }.scale((1 + pop * 0.03) * (1 - bounceAmt * 0.25 * bounce()))
+                }.visible(!cardShown() && collapseAt < -50).body3d(.dynamic, density: 1, gravityScale: 0, linearDamping: 0, angularDamping: 0, events: false).id("cube")
+                for i in range(4) key i {
+                    if has(i) && !launched[i] && bornAge(giftList[i]) >= 0 {
+                        Group {
+                            GiftTile3D(g: giftList[i], w: tile, model: false)
+                        }.position(v.add(slots[i], [offs[i][0] / 100, floatY(i) - offs[i][1] / 100, 0])).rotation(floatTilt(i)).scale(appearScale(giftList[i]) * (1 + 0.05 * tensionOf(i))).id("slotgift\(i)_\(giftList[i].id)")
+                    }
+                }
+                for i in range(4) key i {
+                    if !launched[i] && emptyAlpha(i) > 0.01 {
+                        Group {
+                            Panel3D(.texture, width: tile) { EmptySlot().opacity(emptyAlpha(i)) }.scale(0.82 + 0.18 * emptyAlpha(i))
+                        }.position(esSlot == i ? v.add(slots[i], [esOff[0] / 100, 0 - esOff[1] / 100, 0]) : slots[i]).scale([esScale(i, 0), esScale(i, 1), 1]).id("empty\(i)")
+                    }
+                }
+                for i in range(4) key "drain\(i)" {
+                    if movable(i) && approachOf(i) > 0.02 {
+                        Particles3D(count: 70, at: v.add(giftWorld(i), v.scale(toCubeDir(i), 0.26)), area: [0.2, 0.22, 0.04], velocity: [v.scale(toCubeDir(i), 0.5), v.scale(toCubeDir(i), 1.2)], gravity: v.scale(toCubeDir(i), 2.8), drag: 0.25, wander: 0.2, life: [0.3, 0.6], size: [0.032, 0.005], stretch: 0.05, color: [giftList[i].glow + alphaHex(approachOf(i)), giftList[i].c1 + alphaHex(approachOf(i) * 0.8)], glyphs: "●", lit: false, seed: i * 13 + 5).id("drain\(i)_\(giftList[i].id)")
+                    }
+                }
+                for i in range(4) key i {
+                    if has(i) && !launched[i] && bornAge(giftList[i]) >= -0.35 {
+                        Particles3D(count: 18, at: [slots[i][0] + suckDir(i)[0] * 0.36, slots[i][1] + suckDir(i)[1] * 0.2, -0.02], area: [0.05, 0.5, 0.04], velocity: [v.scale(suckDir(i), 0.08), v.scale(suckDir(i), 0.25)], gravity: v.scale(suckDir(i), 1.3), drag: 0.2, wander: 0.12, life: [0.55, 0.75], size: [0.022, 0.004], stretch: 0.06, color: [giftList[i].glow, giftList[i].c1], glyphs: "●", lit: false, seed: i * 7 + 3).id("suck\(i)_\(giftList[i].id)")
+                    }
+                }
+                for f in slice(flying, 0, 4) key f.id {
+                    if f.empty || !has(f.i) {
+                        Panel3D(.texture, width: tile) { EmptySlot() }.position(f.p).rotation(f.rot).scale(f.s).hoverable(false).id(f.id)
+                    } else {
+                        Group {
+                            GiftTile3D(g: giftList[f.i], w: tile)
+                        }.position(f.p).rotation(f.rot).scale(f.s).id(f.id)
+                    }
+                }
+                for m in slice(impacts, 0, 6) key m.id {
+                    Panel3D(.texture, width: 0.9) { Glow(colors: ["#FFFFFFFF", m.c + "C0", m.c + "00"], size: 90, alpha: 1 - impactK(m, 0.28)) }.position(m.p).scale(0.4 + easeOutCubic(impactK(m, 0.28)) * 0.9).material(.unlit).hoverable(false).visible(impactK(m, 0.28) < 1).id(m.id + "g")
+                }
+                for b in slice(ringBits, 0, 160) key b.id {
+                    Mesh(.sphere).size(b.r).position(b.p).material(.unlit(b.c)).castShadow(false).hoverable(false).body3d(.dynamic, density: 0.3, velocity: b.vel, restitution: 0.45, linearDamping: 1.4, gravityScale: 0.6, events: false).id(b.id)
+                }
+                for b in slice(sparks, 0, 160) key b.id {
+                    if b.streak {
+                        Mesh(.box).size([bitLen(b) * bitFade(b) + 0.001, b.r * bitFade(b) + 0.001, b.r * bitFade(b) + 0.001]).position(bitPos(b)).rotation(bitRot(b)).material(.unlit(b.c)).castShadow(false).hoverable(false).id(b.id)
+                    } else {
+                        Mesh(.sphere).size(b.r * bitFade(b) + 0.001).position(bitPos(b)).material(.unlit(b.c)).castShadow(false).hoverable(false).id(b.id)
+                    }
+                }
+            }.frame(width: stageW, height: sceneH).audio(rolloff: 0).onDrag {
+                if dragMode == "" {
+                    let px = x - stageW / 2
+                    let py = y - sceneH / 2
+                    let hit = phase == "idle" && !requesting && !onRemoveBadge(px, py) ? first(filter(range(4), i => movable(i) && abs(px - slotPts[i][0] - offs[i][0]) < 38 && abs(py - slotPts[i][1] - offs[i][1]) < 38)) : nil
+                    dragMode = hit != nil ? "gift" : ((abs(px) < 72 && abs(py) < 72) || (cardShown() && abs(px) < 110 && abs(py) < 85) ? "cube" : "none")
+                    if hit != nil {
+                        pullSlot = hit
+                        pulling = true
+                        brokeAway = false
+                        tensionStep = 0
+                        haptic.tap("generic")
+                    }
+                }
+                if dragMode == "gift" {
+                    pullDrag = [dx, dy]
+                    if ended {
+                        pulling = false
+                        pullDrag = [0.0, 0.0]
+                        haptic.tap("generic")
+                        audio.playAt(sfx("tick"), ear(slots[max(0, pullSlot)]), 0.4, 0.8)
+                    }
+                }
+                if dragMode == "cube" && (phase == "idle" || revealed()) {
+                    if !dragging {
+                        dragging = true
+                        dragLast = [0.0, 0.0]
+                    }
+                    dragAcc = [dragAcc[0] + dx - dragLast[0], dragAcc[1] + dy - dragLast[1]]
+                    dragLast = [dx, dy]
+                    dragXY = [dx, dy]
+                    if ended {
+                        dragging = false
+                        releaseAt = clock
+                    }
+                }
+                if ended { dragMode = "" }
+            }.accessibility(role: "none").id("craft.scene")
+            if showLiquid() {
+                MetalView("giftCraftAnvilSkin", slotStates(), slotAges(), auraColors(), auraMisc(), offA(), offB(), cubeQ(), cubeP(), animated: true).frame(width: sceneW / 2, height: sceneH / 2).scale(2)
+            }
+        }.offset(x: (modalW - stageW) / 2 - 1, y: cubeY - sceneH / 2 - 1)
+        ModalChrome()
+        GiftCraftFlash(tint: tint(), modalW: modalW, mh: mh(), pageFlash: pageFlash)
+    }.id("craft.root")
+}.contentInsets(top: 0, bottom: 0).elastic("none").scrollIndicators(false).id("craft.scroll")

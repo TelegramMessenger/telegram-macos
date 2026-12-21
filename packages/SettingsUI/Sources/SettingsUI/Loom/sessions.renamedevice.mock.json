@@ -1,0 +1,7 @@
+{
+  "state": {"systemName": "Mac Studio"},
+  "scenarios": {
+    "named": {"state": {"systemName": "MacBook Pro", "name": "Work laptop"}},
+    "long": {"state": {"systemName": "MacBook Pro", "name": "A device name that is far too long"}}
+  }
+}

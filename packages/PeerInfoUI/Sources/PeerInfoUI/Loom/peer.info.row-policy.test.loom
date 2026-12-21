@@ -1,0 +1,69 @@
+test "Username rows preserve the primary handle, alias order, and selection rules" {
+    handle("username", args: [["usernames": ["owner"], "share": false]])
+    expect(result.primary == "@owner" && result.text == "@owner" && result.label == "username")
+    expect(result.copyTitle == "Copy Username" && result.selectable && !result.copyButton && !result.selectWhole)
+    handle("username", args: [["usernames": ["owner"], "share": true]])
+    expect(result.copyTitle == "Copy Share Link" && result.label == "share link" && !result.selectable && result.copyButton && result.selectWhole)
+    handle("username", args: [["usernames": ["owner", "first", "second"], "share": true]])
+    expect(result.text == "@owner\nalso @first, @second" && result.selectable)
+}
+
+test "Username links distinguish the main Fragment name from aliases and generic copy" {
+    handle("usernameAction", args: [["usernames": ["owner", "alias"], "link": "@owner"]])
+    expect(result.fragment && result.main && result.username == "owner")
+    handle("usernameAction", args: [["usernames": ["owner", "alias"], "link": "@alias"]])
+    expect(result.fragment && !result.main && result.username == "alias")
+    handle("usernameAction", args: [["usernames": ["owner", "alias"], "link": "@ALIAS"]])
+    expect(!result.fragment && !result.main)
+}
+
+test "Birthday captions preserve age and cake rules while gifting follows the three local days" {
+    handle("birthday", args: [["date": "January 5", "years": 21, "today": true]])
+    expect(result.text == "🎂 January 5 (21 years old)" && result.gift)
+    handle("birthday", args: [["date": "January 5", "today": true]])
+    expect(result.text == "January 5" && result.gift)
+    handle("birthday", args: [["date": "January 5", "years": 0, "yesterday": true]])
+    expect(result.text == "January 5" && result.gift)
+    handle("birthday", args: [["date": "January 5", "years": 21, "tomorrow": true]])
+    expect(result.text == "January 5 (21 years old)" && result.gift)
+    handle("birthday", args: [["date": "January 5", "years": -2]])
+    expect(result.text == "January 5" && !result.gift)
+}
+
+test "Ordinary phone numbers and Fragment numbers retain independent copy routes" {
+    handle("phone", args: [["number": "12125550142", "copy": true]])
+    expect(result.copy == "+12125550142" && !result.fragment && result.disclaimer == nil)
+    handle("phone", args: [["number": "8880100", "copy": true]])
+    expect(result.fragment && result.disclaimerSeparator && contains(result.disclaimer, "Fragment"))
+    handle("phone", args: [["number": "8880100", "copy": false]])
+    expect(result.fragment && !result.disclaimerSeparator)
+}
+
+test "Share links preserve public priority, invitation fallback and exact decimal identifiers" {
+    handle("share", args: [["prefix": "https://t.me/", "address": "sample_forum", "peer": "123", "invitation": "https://t.me/+invite"]])
+    expect(result == "https://t.me/sample_forum")
+    handle("share", args: [["prefix": "https://t.me/", "address": "", "peer": "123", "invitation": "https://t.me/+invite"]])
+    expect(result == "https://t.me/+invite")
+    handle("share", args: [["prefix": "https://t.me/", "peer": "9007199254740993"]])
+    expect(result == "https://t.me/c/9007199254740993")
+    handle("share", args: [["prefix": "https://t.me/", "peer": "123", "thread": "12", "invitation": "https://t.me/+invite"]])
+    expect(result == "https://t.me/c/123/12")
+    handle("share", args: [["prefix": "https://t.me/", "address": "sample_forum", "peer": "123", "thread": "12"]])
+    expect(result == "https://t.me/sample_forum/12")
+}
+
+test "Context menus preserve copy first and exclusion of protected or already translated text" {
+    handle("textMenu", args: [["canCopy": false, "canTranslate": true, "copyTitle": "Copy About"]])
+    expect(result == [])
+    handle("textMenu", args: [["canCopy": true, "canTranslate": true, "copyTitle": "Copy About", "target": "en", "excluded": ["de"]]])
+    expect(result == [["id": "copy", "icon": "menu_copy", "title": "Copy About"], ["id": "translate", "icon": "menu_translate", "title": "Translate"]])
+    handle("textMenu", args: [["canCopy": true, "canTranslate": true, "copyTitle": "Copy About", "target": "en", "language": "de", "excluded": ["de"]]])
+    expect(result == [["id": "copy", "icon": "menu_copy", "title": "Copy About"]])
+    handle("textMenu", args: [["canCopy": true, "canTranslate": true, "copyTitle": "Copy About", "target": "en", "language": "en", "excluded": []]])
+    expect(result == [["id": "copy", "icon": "menu_copy", "title": "Copy About"]])
+}
+
+test "Sidebar shows a compact public link and keeps the QR action" {
+    handle("username", args: [["usernames": ["channel"], "share": true, "sidebar": true, "prefix": "https://t.me/"]])
+    expect(result.text == "t.me/channel" && result.label == "Link" && !result.copyButton)
+}

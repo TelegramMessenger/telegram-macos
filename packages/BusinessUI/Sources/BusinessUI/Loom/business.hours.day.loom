@@ -1,47 +1,72 @@
 meta analytics = "settings.business.hours.day"
 meta priority = "medium"
+meta navigationTitleState = "title"
 
-import business
+import ui
+import format
+import time
 
 state day = ["open": false, "hours": []]
 state title = ""
 state editing = -1
 
+func timeTimestamp(m, offset) = 1705276800 + (((m % 1440) + 1440) % 1440) * 60 - offset
+func formatTime(m) {
+    let t0 = timeTimestamp(m, time.tzOffset(1705276800))
+    return format.time(timeTimestamp(m, time.tzOffset(t0))) ?? ""
+}
+func nextStart() = count(day.hours) == 0 ? 540 : last(day.hours).to + 1
+func canAdd() = nextStart() < 1439
+
 on add() {
-    let start = count(day.hours) == 0 ? 540 : last(day.hours).to + 1
-    if start < 1439 {
+    if canAdd() {
+        let start = nextStart()
         day = ["open": true, "hours": day.hours + [["id": reduce(day.hours, 0, (a, h) => max(a, h.id + 1)), "from": start, "to": min(start + 540, 1440)]]]
+        ui.publish(day)
     }
 }
 on edit(id) {
     let hour = find(day.hours, h => h.id == id)
     if hour != nil {
         editing = id
-        business.pickHours("picked", hour.from, hour.to, title)
+        ui.pickTimeRange("picked", hour.from, hour.to, title, [l10n("Modal.Save"), l10n("Business.Hours.Set.OpeningTime"), l10n("Business.Hours.Set.ClosingTime")])
     }
 }
 on picked(from, to) {
-    day["hours"] = map(day.hours, h => h.id == editing ? ["id": h.id, "from": min(from, to), "to": max(from, to)] : h)
+    let intervals = map(day.hours, h => h.id == editing ? ["id": h.id, "from": min(from, to), "to": max(from, to)] : h)
+    day["hours"] = sortBy(intervals, "from")
+    ui.publish(day)
 }
 
-SettingsScreen {
-    SectionGap()
-    Card {
-        SwitchRow(title: l10n("Business.Hours.Set.Title"), on: day.open, id: "open").onTap { day = ["open": !day.open, "hours": []] }
+on toggle(id) {
+    if id == "open" {
+        day = ["open": !day.open, "hours": []]
+        ui.publish(day)
     }
-    for hour in day.hours key hour.id {
-        SectionGap()
-        Card {
-            LinkRow(title: l10n("Business.Hours.Set.OpeningTime"), id: "from.\(hour.id)", value: business.time(hour.from)).onTap { emit("edit", hour.id) }
-            RowSeparator()
-            LinkRow(title: l10n("Business.Hours.Set.ClosingTime"), id: "to.\(hour.id)", value: business.time(hour.to)).onTap { emit("edit", hour.id) }
-            RowSeparator()
-            ActionRow(title: l10n("Business.Hours.Set.Remove"), id: "remove.\(hour.id)", color: "red").onTap { day["hours"] = filter(day.hours, h => h.id != hour.id) }
+}
+
+SettingsPage(sections: [
+    ["rows": [["kind": "switch", "id": "open", "title": l10n("Business.Hours.Set.Title"), "on": day.open]]],
+    ["id": "hours", "gap": 0],
+    ["id": "add", "footer": l10n("Business.Hours.AddSet.Info"), "hidden": any(day.hours, h => h.to == 1440)]
+]) {
+    slot section(s) {
+        if s.id == "hours" {
+            for hour in day.hours key hour.id {
+                SectionGap()
+                Card {
+                    LinkRow(title: l10n("Business.Hours.Set.OpeningTime"), id: "from.\(hour.id)", value: formatTime(hour.from)).onTap { emit("edit", hour.id) }
+                    RowSeparator()
+                    LinkRow(title: l10n("Business.Hours.Set.ClosingTime"), id: "to.\(hour.id)", value: formatTime(hour.to)).onTap { emit("edit", hour.id) }
+                    RowSeparator()
+                    ActionRow(title: l10n("Business.Hours.Set.Remove"), id: "remove.\(hour.id)", color: "red").onTap { day["hours"] = filter(day.hours, h => h.id != hour.id) }
+                }
+            }
+        } else {
+            Card {
+                let enabled = canAdd()
+                ActionRow(title: l10n("Business.Hours.AddSet"), id: "add", color: enabled ? "accent" : "secondary").disabled(!enabled).onTap { emit("add") }
+            }
         }
-    }
-    if !any(day.hours, h => h.to == 1440) {
-        SectionGap()
-        Card { ActionRow(title: l10n("Business.Hours.AddSet"), id: "add").onTap { emit("add") } }
-        Footer(text: l10n("Business.Hours.AddSet.Info"))
     }
 }

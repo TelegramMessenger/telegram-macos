@@ -1,0 +1,3 @@
+component GiftCraftModalFrame(width, height) {
+    ZStack(alignment: .top) { content }.frame(width: width, height: height).cornerRadius(30).clip()
+}

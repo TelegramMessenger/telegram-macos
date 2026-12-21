@@ -1,0 +1,68 @@
+test "Widget chrome derives the visible title, card and presence without animating initial display" {
+    handle("chrome", args: [["api": true, "bot": true, "cached": true, "title": "Bot", "address": "assistant",
+        "cardInset": 8, "cardCornerRadius": 20, "inWindow": true, "showsInfo": false]])
+    expect(result.available && result.shown && result.changed)
+    expect(result.title == "Bot" && result.status == "@assistant")
+    expect(result.cardInset == 8 && result.cardCornerRadius == 20 && result.duration == 0)
+    expect(result.addressStatus == "@assistant")
+    handle("chrome", args: [["api": true, "bot": true, "cached": true, "title": "Bot", "address": ""]])
+    expect(result.addressStatus == nil)
+}
+
+test "Toggling widget info animates the card only inside a window and preserves widget access" {
+    handle("chrome", args: [["api": true, "bot": true, "cached": true,
+        "showsInfo": true, "previousShowsInfo": false, "previousTitle": "Bot", "previousStatus": "@assistant", "inWindow": true]])
+    expect(result.available && !result.shown && result.changed && result.showsInfo)
+    expect(result.title == nil && result.cardInset == 0 && result.cardCornerRadius == 0 && result.duration == 0.25)
+    handle("chrome", args: [["api": true, "bot": true, "cached": true, "showsInfo": true, "previousShowsInfo": false]])
+    expect(result.duration == 0)
+}
+
+test "Restricted web content hides the card while editing and topics suppress the widget itself" {
+    handle("chrome", args: [["api": true, "bot": true, "cached": true, "webRestricted": true, "showsInfo": false]])
+    expect(result.available && !result.shown && !result.changed)
+    handle("chrome", args: [["api": true, "bot": true, "cached": true, "draft": true]])
+    expect(!result.available && !result.shown && result.showsInfo == nil)
+    handle("chrome", args: [["api": true, "bot": true, "cached": true, "thread": true]])
+    expect(!result.available && !result.shown)
+}
+
+test "The widget title pill uses native text sizes within Loom's bounds" {
+    handle("pillMeasure", args: [["left": 40.75, "right": 210, "height": 51, "badge": [12, 12]]])
+    expect(result.maxPill == 169.25 && result.statusWidth == 111.25 && result.titleWidth == 95.25)
+    handle("pillFrames", args: [["left": 40.75, "right": 210, "height": 51, "badge": [12, 12], "avatar": "peer:42", "statusSource": "peerStatus:42"], result, [50.25, 15], [28, 14]])
+    expect(result.host == [28, -7, 149, 64])
+    expect(result.content.w == 125 && result.content.h == 40 && result.content.outset == 12)
+    expect(result.content.images == [["id": 0, "name": "peer:42", "x": 4, "y": 4, "w": 32, "h": 32]])
+    expect(result.title == [44, 5, 50.25, 15] && result.status == [44, 20, 28, 14])
+    expect(result.content.media == [["id": 0, "name": "status", "source": "peerStatus:42", "x": 96.25, "y": 6, "w": 12, "h": 12]])
+    expect(result.content.glass == ["radius": 20, "shadow": true, "tintAlpha": 0.4])
+
+    handle("pillMeasure", args: [["left": 19, "right": 20, "height": 37]])
+    expect(result.maxPill == 40 && result.statusWidth == 0 && result.titleWidth == 0)
+    handle("pillFrames", args: [["left": 19, "right": 20, "height": 37], result, [0, 0], [0, 0]])
+    expect(result.host == [7, -14, 64, 64] && result.content.media == [] && result.content.w == 40)
+}
+
+test "widget captions fit around a badge and omit empty status" {
+    handle("widgetPill", args: [["left": 0, "right": 160, "height": 50, "title": "Example", "status": "", "badge": [12, 12]]])
+    expect(count(result.content.texts) == 1)
+    expect(result.content.texts[0].x == 44)
+    expect(result.content.texts[0].w > 0)
+    expect(result.host[2] <= 184)
+}
+
+test "balance keeps two localized decimal places and smaller fraction" {
+    handle("balancePill", args: [["amount": "2,3", "separator": ",", "title": "Balance", "ink": "text", "iconWidth": 14, "chevronWidth": 6]])
+    expect(result.amount == "2,30")
+    expect(result.texts[1].spans[1].size == 9)
+    expect(result.w == result.textWidths[0] + result.textWidths[1] + 41)
+    handle("balancePill", args: [["amount": "1", "separator": ".", "title": "Balance", "ink": "text", "iconWidth": 14, "chevronWidth": 6]])
+    expect(result.amount == "1.00")
+}
+
+test "profile music fits the compact pill" {
+    handle("musicPill", args: [["title": "Track", "performer": "Artist", "compact": true, "colorful": true, "width": 100]])
+    expect(result.label == "Track - Artist")
+    expect(result.textWidths[0] > 0 && result.textWidths[0] <= 56)
+}

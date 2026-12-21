@@ -1,8 +1,9 @@
 import Foundation
 import InputDataUI
+import LoomCore
 import TelegramContext
 import TelegramCore
-import TGUIKit
+import TelegramUtils
 
 public struct LoginWidgetData {
     public let domain: String
@@ -24,23 +25,55 @@ public struct LoginWidgetData {
     }
 }
 
+public final class LoginWidgetBinding {
+    public let data: LoginWidgetData
+    public init(data: LoginWidgetData) { self.data = data }
+
+    static func initialState(context: any AccountContextProtocol, data: LoginWidgetData, reportsResult: Bool) -> [String: Value] {
+        let isUrl: Bool = if case .url = data.subject { true } else { false }
+        let bot = data.bot._asPeer()
+        return [
+            "prompt": .record([
+                "domain": .string(data.domain),
+                "bot": .string(bot.displayTitle),
+                "avatar": .string("peer:\(bot.id.toInt64()):letters:24"),
+                "client": data.clientData.map {
+                    .record([
+                        "isApp": .bool($0.isApp), "appName": $0.appName.map(Value.string) ?? .null,
+                        "platform": .string($0.platform), "browser": .string($0.browser),
+                        "ip": .string($0.ip), "region": .string($0.region),
+                    ])
+                } ?? .null,
+                "write": .bool(data.flags.contains(.requestWriteAccess)),
+                "phone": .bool(data.flags.contains(.requestPhoneNumber)),
+                "codeFirst": .bool(data.flags.contains(.showMatchCodesFirst)),
+                "codes": data.matchCodes.map { .list($0.map(Value.string)) } ?? .null,
+            ]),
+            "accountId": .string(String(context.account.id.int64)),
+            "urlAuth": .bool(isUrl),
+            "reportsResult": .bool(reportsResult),
+        ]
+    }
+
+    static func report(_ value: Value, to completion: ((LoginWidgetResult) -> Void)?) {
+        guard case let .record(result) = value else { return }
+        switch result["status"]?.asString {
+        case "accepted": completion?(.accepted(url: result["url"]?.asString))
+        case "cancelled": completion?(.cancelled)
+        case "failed": completion?(.failed)
+        default: break
+        }
+    }
+}
+
 public enum LoginWidgetResult {
     case accepted(url: String?)
     case cancelled
     case failed
 }
 
-public func LoginWidgetConfirmationController(context: any AccountContextProtocol, sharedContext: any SharedAccountContextProtocol, data: LoginWidgetData, completion: ((LoginWidgetResult) -> Void)? = nil) -> ModalViewController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let input = LoginWidgetConfirmationLoomLibrary.make(context: context, sharedContext: sharedContext, data: data, reportsResult: completion != nil)
-    return LoomScreens.make(
-        .bundled(id: "auth.loginwidget", bundle: .module),
-        environment: environment,
-        account: context,
-        state: input.state,
-        libraries: input.libraries,
-        layers: input.layers,
-        images: input.images,
-        onResult: { value in LoginWidgetConfirmationLoomLibrary.report(value, to: completion) }
-    ) as? ModalViewController
+public func showLoginWidgetConfirmation(context: any AccountContextProtocol, data: LoginWidgetData, completion: ((LoginWidgetResult) -> Void)? = nil) {
+    LoomScreens.present("auth.loginwidget", context: context, native: ["data": data, "reportsResult": completion != nil], onResult: {
+        LoginWidgetBinding.report($0, to: completion)
+    })
 }

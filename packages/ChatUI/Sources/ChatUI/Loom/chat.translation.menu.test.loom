@@ -1,0 +1,21 @@
+test "Translation settings put application language first then selected, then alphabetic" {
+    handle("menu", args: [["header": false, "paywall": false, "local": "de", "to": "fr", "source": "Greek", "tone": "casual", "languages": [["name": "French", "codes": ["fr"]], ["name": "German", "codes": ["de"]], ["name": "English", "codes": ["en"]]]]])
+    expect(state("items") == [
+        ["title": "Choose Another Language", "icon": "menu_translate", "betterInside": true, "items": [
+            ["title": "German", "id": ["language", "de"]], ["title": "French", "id": ["language", "fr"], "icon": "menu_check_selected"], ["title": "English", "id": ["language", "en"]]]],
+        ["title": "Tone", "icon": "menu_tune_fork", "items": [
+            ["title": "Formal", "id": ["tone", "formal"], "checked": false], ["title": "Neutral", "id": ["tone", "neutral"], "checked": false], ["title": "Casual", "id": ["tone", "casual"], "checked": true]]],
+        ["title": "Do Not Translate Greek", "icon": "menu_restrict", "id": "ignore"],
+        ["title": "Hide", "icon": "menu_clear_history", "id": "hide"], ["separator": true],
+        ["title": "Translations are powered by Cocoon. [How does it work?]()", "icon": "menu_cocoon", "id": "about", "tail": false, "wrap": 200]])
+}
+
+test "Restricted, paywalled and active translations" {
+    handle("menu", args: [["header": true, "restricted": true, "allowed": true]])
+    expect(state("items") == [])
+    handle("menu", args: [["header": true, "restricted": false, "allowed": true, "active": true, "paywall": true]])
+    expect(state("items") == [["title": "Translate", "icon": "menu_translate", "checked": true, "betterInside": true, "items": [
+        ["title": "Show Original", "icon": "menu_translate", "id": "toggle"], ["separator": true], ["title": "Hide", "icon": "menu_clear_history", "id": "hide"]]]])
+    handle("menu", args: [["header": true, "allowed": true, "active": false, "target": "French", "paywall": true]])
+    expect(state("items")[0].items[0].title == "Translate to French")
+}

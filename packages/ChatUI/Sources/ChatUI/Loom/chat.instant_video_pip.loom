@@ -1,14 +1,17 @@
+import "./chat.video_message.layout.loom"
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
-import videoPip
-
-state ring = ["state": "none", "progress": 0, "force": false] from videoPip.ring()
+state ring = ["state": "none", "progress": 0, "force": false]
+state videoSource = "videoPip:video"
+state videoLayout = nil
+state eventIndex = nil
 state corner = "topRight"
 state startX = 0
 state startY = 0
 state opacity = 1
+state dragging = false
 
 func isRight(c) = c == "topRight" || c == "bottomRight"
 func isTop(c) = c == "topRight" || c == "topLeft"
@@ -16,57 +19,80 @@ func cornerX(c, w) = isRight(c) ? w - 200 - 20 : 20
 func cornerY(c, h) = isTop(c) ? h - 200 - 130 : 100
 func outsideX(c, w) = isRight(c) ? w : -200
 func edgeOpacity(x, w) = x + 200 > w ? 1 - (x + 200 - w) / 200 : (x < 0 ? 1 - abs(x) / 200 : 1)
+func isDrag(dx, dy) = abs(dx) > 4 || abs(dy) > 4
 func nearestCorner(x, y, w, h) = x + 100 > w / 2 ? (y + 100 > h / 2 ? "topRight" : "bottomRight") : (y + 100 > h / 2 ? "topLeft" : "bottomLeft")
-func ringMedia(playback) {
+func playbackRing(playback) {
     let active = playback.phase == "playing" || playback.phase == "paused"
-    let state = playback.state ?? (active ? "impossible" : "none")
-    let progress = active || playback.state != nil ? playback.progress : 0
-    let force = playback.force ?? (playback.phase == "paused")
-    return "videoPip:video:\(state):\(progress):\(force)"
+    let visible = (playback.state ?? (active ? "impossible" : "none")) == "impossible"
+    let progress = visible ? clamp(playback.progress ?? 0, 0, 1) : 0
+    let force = visible && (playback.force ?? (playback.phase == "paused"))
+    return ["visible": visible, "progress": progress, "force": force]
+}
+
+on videoChanged(source, layout) {
+    videoSource = source
+    videoLayout = layout
+    eventIndex = nil
+}
+
+on videoIndex(index) {
+    eventIndex = index > 0 ? index : nil
+}
+
+on playback(value) {
+    ring = value
 }
 
 on show(w, h, placed, animated) {
     if !placed {
-        videoPip.place(outsideX(corner, w), cornerY(corner, h), false)
+        emit("place", outsideX(corner, w), cornerY(corner, h), false)
     }
-    videoPip.place(cornerX(corner, w), cornerY(corner, h), animated)
+    emit("place", cornerX(corner, w), cornerY(corner, h), animated)
 }
 
 on hide(w, h, animated) {
-    videoPip.slideOut(outsideX(corner, w), cornerY(corner, h), animated)
+    emit("slideOut", outsideX(corner, w), cornerY(corner, h), animated)
 }
 
 on pointerDown(x, y) {
     startX = x
     startY = y
+    dragging = false
 }
 
 on pointerDrag(dx, dy, w, h) {
-    let x = startX + dx
-    videoPip.place(x, startY + dy, false)
-    opacity = edgeOpacity(x, w)
-    videoPip.fade(opacity, false)
+    dragging = dragging || isDrag(dx, dy)
+    if dragging {
+        let x = startX + dx
+        emit("place", x, startY + dy, false)
+        opacity = edgeOpacity(x, w)
+        emit("fade", opacity, false)
+    }
 }
 
 on pointerUp(x, y, w, h) {
-    if x == startX && y == startY {
-        videoPip.playOrPause()
+    if !dragging {
+        emit("playOrPause")
     }
     if opacity < 0.5 {
-        videoPip.stop()
+        emit("stop")
     } else {
         corner = nearestCorner(x, y, w, h)
-        videoPip.place(cornerX(corner, w), cornerY(corner, h), true)
+        emit("place", cornerX(corner, w), cornerY(corner, h), true)
     }
     opacity = 1
-    videoPip.fade(1, true)
+    emit("fade", 1, true)
 }
 
 ZStack {
-    //TODOLOOM(E-191) the bubble is placed and dragged through the host's window mouse handlers, and the round video with its ring is legacy native media drawn above Loom layers, until Loom has a floating window overlay
-    Media(ringMedia(ring))
-        .frame(width: 200, height: 200)
-        .id("video")
+    let frame = videoMessageFrameAt(videoLayout, eventIndex)
+    let progress = playbackRing(ring)
+    VideoMessagePicture(source: videoSource, side: 200, layout: frame).id("video")
+    VideoPipProgress(progress: [...progress, "shape": frame.shape ?? 0])
+        .aboveNatives()
+        .accessibility(progress.visible ? l10n("VoiceOver.Common.Loading") : "",
+                       role: progress.visible ? "progressIndicator" : "none", value: "\(round(progress.progress * 100))%")
+        .id("progress")
 }
     .frame(width: 200, height: 200)
     .id("bubble")

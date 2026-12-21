@@ -1,0 +1,70 @@
+component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
+    ZStack(alignment: .topLeading) {
+        for l, i in c.lines key i {
+            BubbleChromeLine(l: l, m: upd)
+        }
+        for x, i in c.boxes key i {
+            QuoteBox(x: x, m: upd)
+        }
+        if c.visibility {
+            MessageVisibilityBadge(b: c.visibility, motion: upd)
+        }
+        for a in c.av key "\(a.p):\(a.w)" {
+            BubbleChromeAvatar(a: a, m: upd).transition(upd ? "fade|fade" : "none")
+        }
+        if c.cmf {
+            CommentsBar(f: c.cmf, m: upd)
+        }
+        for p, i in c.parts key i {
+            if p.ps {
+                Text(spans: p.s).pressScale(p.ps).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph").id(p.id)
+            } else {
+                Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph")
+            }
+        }
+        for m, i in c.marks key i {
+            Image(m.n).frame(width: m.w, height: m.h).scale(x: 1, y: m.flipY ? -1 : 1).offset(x: m.x, y: m.y).animation(upd)
+        }
+        if c.dots || c.spins || c.clock || (hovered && c.share) || c.overlay || c.ospin || c.fc || c.badges || c.media || c.side {
+            for d, pos in c.dots key pos {
+                Rect().background(d.c).frame(width: d.w, height: d.h).cornerRadius(d.h / 2).offset(x: d.x, y: d.y)
+            }
+            for d, pos in c.spins key pos {
+                Spinner().color(d.c).frame(width: d.w, height: d.h).offset(x: d.x, y: d.y)
+            }
+            if c.clock {
+                BubbleChromeClock(c: c.clock, ins: ins)
+            }
+            if hovered && c.share {
+                BubbleChromeShareGlass(s: c.share)
+            }
+            if c.overlay {
+                BubbleChromeButton(s: c.overlay, op: c.op)
+            }
+            if c.ospin {
+                Spinner().color(c.ospin.c).frame(width: c.ospin.w, height: c.ospin.h).offset(x: c.ospin.x, y: c.ospin.y)
+            }
+            if c.fc {
+                BubbleChromeFactCheck(f: c.fc, m: upd)
+            }
+            for badge in c.badges ?? [] key badge.id {
+                ZStack(alignment: .center) {
+                    if badge.image {
+                        Image(badge.image).tint(badge.tint ?? "").frame(width: badge.w, height: badge.h)
+                    } else if badge.emoji {
+                        Media("chat-reaction-emoji:" + badge.emoji).frame(width: badge.w, height: badge.h)
+                    } else if badge.fallback {
+                        Text(badge.fallback).font(size: 10).lineLimit(1)
+                    }
+                }.frame(width: badge.w, height: badge.h).offset(x: badge.x, y: badge.y)
+                    .pressScale(0.95).transition(upd ? "fade|fade" : "none").animation(upd).id(badge.id)
+            }
+            for m in c.media key m.s {
+                Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+            }
+            if c.side {
+                BubbleChromeSide(s: c.side)
+            }
+        }
+    }.offset(x: c.sx)
+}

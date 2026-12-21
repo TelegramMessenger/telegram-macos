@@ -1,0 +1,4 @@
+component MarketPurchaseFrame() {
+    ButtonFrame { content }.frame(height: 42).fillWidth()
+        .background("filledButton").hoverColor("filledButtonHover").ripple("accentHighlight").cornerRadius(6)
+}

@@ -127,16 +127,11 @@ final class LocalAgentActionDispatcher {
     (package / "Sources/Catalog.swift").write_text("enum LocalAgentCatalog { static let defaultRules: [String: LocalAgentRule] = [" + rules + "] }\n")
     for name in ["LockdownAssistantRuleTests.swift", "LockdownMiniAppDispatchTests.swift"]:
         shutil.copy(root / "tools/agent-harness/Packages/LocalAgent/Tests/LocalAgentTests" / name, package / "Tests")
-    website = (root / "packages/WebAppUI/Sources/WebAppUI/WebsiteLoomLibrary.swift").read_text()
+    website = (root / "packages/WebAppUI/Sources/WebAppUI/WebsitePage.swift").read_text()
     navigation = r'''import Foundation
 import LockdownMode
 struct Window {}
 struct NavigationContext { let window = Window() }
-struct BrowserContentState {
-    struct HistoryItem { let webItem: String? }
-    var backList: [HistoryItem] = []
-    var forwardList: [HistoryItem] = []
-}
 struct Value {
     let asInt: Int?
     let asString: String?
@@ -153,7 +148,19 @@ final class NavigationWebView {
     func go(to item: String) { actions.append(item) }
     func load(_ request: URLRequest) { actions.append(request.url!.absoluteString) }
 }
-func explicitUrl(_ value: String) -> String { value }
+struct BrowserHooks {
+    static let shared = BrowserHooks()
+    func explicitUrl(_ value: String) -> String { value }
+}
+enum L {
+    enum inApp {
+        static let linksOpenLinkTitle = "Open Link"
+        static let linksOpenLink = "Open"
+    }
+    enum lockdown {
+        static let blockedLinks = "Blocked"
+    }
+}
 enum NavigationPrompts { static var confirmations = 0; static var blocked = 0 }
 func confirmLockdownCategory(for window: Window, category: LockdownMode.Category, scope: LockdownMode.Scope, title: String, information: String, action: String, blockedInformation: String, useLoomCaption: Bool = false, completion: @escaping (Bool) -> Void) {
     LockdownMode.authorize(category, scope: scope, confirm: { answer in
@@ -165,7 +172,8 @@ final class BrowserNavigationHarness {
     let webView = NavigationWebView()
     let context = NavigationContext()
     var window: Window?
-    var currentState = BrowserContentState()
+    var backList: [String] = []
+    var forwardList: [String] = []
 '''
     navigation += block(website, "    func navigate(_ command: String, target: Value)") + "\n"
     navigation += "}\n"

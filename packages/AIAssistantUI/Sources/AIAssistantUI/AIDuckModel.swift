@@ -1,7 +1,5 @@
-import Localization
 import Foundation
 import CoreGraphics
-import QuartzCore
 
 enum AIDuckStyle: String {
     case blue
@@ -21,15 +19,6 @@ enum AIDuckSkin: String, CaseIterable {
         }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: key)
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .classic:
-            return L.aiDuck.modelClassic
-        case .ghost:
-            return L.aiDuck.modelGhost
         }
     }
 
@@ -146,10 +135,6 @@ struct AIDuckRun: Equatable {
 struct AIDuckProgram: Equatable {
     var runs: [AIDuckRun]
     var loop: [AIDuckRun]
-
-    var frameCount: Int {
-        return runs.reduce(0) { $0 + $1.range.count }
-    }
 }
 
 struct AIDuckPosition: Equatable {
@@ -188,18 +173,17 @@ enum AIDuckPlanner {
             return run(clip, layout.introBackward, from: offset + 1, rate: rate)
         case .outro:
             return run(clip, layout.outro, from: offset + 1, rate: rate)
-        case .loopForward:
-            let forward = run(clip, layout.loopForward, from: offset + 1, rate: rate) + run(clip, layout.outro, rate: rate)
-            guard offset < n - 1 else {
+        case .loopForward, .loopBackward:
+            let advancing = segment == .loopForward
+            let index = advancing ? offset : n - 2 - offset
+            let forward = run(clip, layout.loopForward, from: index + 1, rate: rate) + run(clip, layout.outro, rate: rate)
+            guard index < n - 1 else {
                 return forward
             }
-            let backward = offset == 0 ? run(clip, layout.introBackward, rate: rate) : run(clip, layout.loopBackward, from: n - 1 - offset, rate: rate) + run(clip, layout.introBackward, rate: rate)
-            return cost(forward) <= cost(backward) ? forward : backward
-        case .loopBackward:
-            let index = n - 2 - offset
-            let backward = run(clip, layout.loopBackward, from: offset + 1, rate: rate) + run(clip, layout.introBackward, rate: rate)
-            let forward = run(clip, layout.loopForward, from: index + 1, rate: rate) + run(clip, layout.outro, rate: rate)
-            return cost(forward) < cost(backward) ? forward : backward
+            let nextReverse = advancing ? n - 1 - offset : offset + 1
+            let backward = run(clip, layout.loopBackward, from: nextReverse, rate: rate) + run(clip, layout.introBackward, rate: rate)
+            let difference = cost(forward) - cost(backward)
+            return difference < 0 || (difference == 0 && advancing) ? forward : backward
         }
     }
 
@@ -210,38 +194,36 @@ enum AIDuckPlanner {
     static func program(from position: AIDuckPosition?, style: AIDuckStyle, pose: AIDuckPose) -> AIDuckProgram {
         let target = pose.key(style)
         let layout = AIDuckClipLayout.of(target)
+        func program(_ runs: [AIDuckRun]) -> AIDuckProgram {
+            AIDuckProgram(runs: runs, loop: pose.loops ? loop(target) : [])
+        }
         guard let position else {
-            if pose.loops {
-                return AIDuckProgram(runs: run(target, 0 ..< 1) + run(target, layout.introForward), loop: loop(target))
-            }
-            return AIDuckProgram(runs: run(target, 0 ..< 1), loop: [])
+            let first = run(target, 0 ..< 1)
+            return program(pose.loops ? first + run(target, layout.introForward) : first)
         }
         if position.clip == target, pose.loops {
             let (segment, offset) = layout.locate(position.index)
             let intro = AIDuckClipLayout.introLength
             switch segment {
             case .base:
-                return AIDuckProgram(runs: run(target, layout.introForward), loop: loop(target))
+                return program(run(target, layout.introForward))
             case .introForward:
-                return AIDuckProgram(runs: run(target, layout.introForward, from: offset + 1), loop: loop(target))
+                return program(run(target, layout.introForward, from: offset + 1))
             case .introBackward:
-                return AIDuckProgram(runs: run(target, layout.introForward, from: intro - offset), loop: loop(target))
+                return program(run(target, layout.introForward, from: intro - offset))
             case .loopForward:
-                return AIDuckProgram(runs: run(target, layout.loopForward, from: offset + 1) + run(target, layout.loopBackward), loop: loop(target))
+                return program(run(target, layout.loopForward, from: offset + 1) + run(target, layout.loopBackward))
             case .loopBackward:
-                return AIDuckProgram(runs: run(target, layout.loopBackward, from: offset + 1), loop: loop(target))
+                return program(run(target, layout.loopBackward, from: offset + 1))
             case .outro:
-                return AIDuckProgram(runs: run(target, layout.outro, from: offset + 1) + run(target, layout.introForward), loop: loop(target))
+                return program(run(target, layout.outro, from: offset + 1) + run(target, layout.introForward))
             }
         }
-        let away = exit(position)
         if pose.loops {
-            return AIDuckProgram(runs: away + run(target, layout.introForward), loop: loop(target))
+            return program(exit(position) + run(target, layout.introForward))
         }
-        if position.clip == target {
-            return AIDuckProgram(runs: away, loop: [])
-        }
-        return AIDuckProgram(runs: away + run(target, 0 ..< 1), loop: [])
+        let away = exit(position)
+        return program(position.clip == target ? away : away + run(target, 0 ..< 1))
     }
 }
 

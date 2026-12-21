@@ -1,0 +1,132 @@
+import "./chat.history.full-date.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state spoken = nil
+state attachmentLabel = nil
+
+func filled(text) = text != nil && text != ""
+
+func kindNames(type, anonymous) = [
+    "photo": ["VoiceOver.Chat.PhotoFrom", "VoiceOver.Chat.Photo", "VoiceOver.Chat.YourPhoto"],
+    "video": ["VoiceOver.Chat.VideoFrom", "VoiceOver.Chat.Video", "VoiceOver.Chat.YourVideo"],
+    "voice": ["VoiceOver.Chat.VoiceMessageFrom", "VoiceOver.Chat.VoiceMessage", "VoiceOver.Chat.YourVoiceMessage"],
+    "roundVideo": ["VoiceOver.Chat.VideoMessageFrom", "VoiceOver.Chat.VideoMessage", "VoiceOver.Chat.YourVideoMessage"],
+    "music": ["VoiceOver.Chat.MusicFrom", "VoiceOver.Chat.Music", "VoiceOver.Chat.YourMusic"],
+    "file": ["VoiceOver.Chat.FileFrom", "VoiceOver.Chat.File", "VoiceOver.Chat.YourFile"],
+    "sticker": ["VoiceOver.Chat.StickerFrom", "VoiceOver.Chat.Sticker", "VoiceOver.Chat.YourSticker"],
+    "animatedSticker": ["VoiceOver.Chat.AnimatedStickerFrom", "VoiceOver.Chat.AnimatedSticker", "VoiceOver.Chat.YourAnimatedSticker"],
+    "contact": ["VoiceOver.Chat.ContactFrom", "VoiceOver.Chat.Contact", "VoiceOver.Chat.YourContact"],
+    "poll": anonymous
+        ? ["VoiceOver.Chat.AnonymousPollFrom", "VoiceOver.Chat.AnonymousPoll", "VoiceOver.Chat.YourAnonymousPoll"]
+        : ["VoiceOver.Chat.PollFrom", "VoiceOver.Chat.Poll", "VoiceOver.Chat.YourPoll"]
+][type]
+
+func isText(type) = type == "text" || type == "linkPreview"
+
+func kindLabel(a) {
+    let names = kindNames(a.kind.type, a.kind.anonymous == true)
+    return isText(a.kind.type)
+        ? (!a.incoming ? l10n("VoiceOver.Chat.YourMessage") : filled(a.author) ? a.author : l10n("VoiceOver.Chat.Message"))
+        : !a.incoming ? l10n(names[2])
+        : a.announceAuthor && filled(a.author) ? l10n(names[0], a.author) : l10n(names[1])
+}
+
+func replyPrefix(reply) = reply.incoming && filled(reply.author) ? l10n("VoiceOver.Chat.ReplyFrom", reply.author)
+    : reply.incoming ? l10n("VoiceOver.Chat.Reply") : l10n("VoiceOver.Chat.ReplyToYourMessage")
+
+func forwardPrefix(forward) = forward.you ? l10n("VoiceOver.Chat.ForwardedFromYou") : l10n("VoiceOver.Chat.ForwardedFrom", forward.name)
+
+func label(a) = join(filter([
+    a.forward != nil ? forwardPrefix(a.forward) : nil,
+    a.reply != nil ? replyPrefix(a.reply) : nil,
+    kindLabel(a)
+], part => part != nil), ". ")
+
+func durationLine(seconds) = seconds != nil && seconds > 0 ? l10n("VoiceOver.Chat.Duration", formatDuration(seconds, "full")) : nil
+
+func sizeText(bytes) {
+    let units = ["B", "KB", "MB", "GB", "TB"]
+    let power = bytes >= pow(1024, 4) ? 4 : bytes >= pow(1024, 3) ? 3 : bytes >= pow(1024, 2) ? 2 : bytes >= 1024 ? 1 : 0
+    let scaled = bytes / pow(1024, power)
+    return (scaled == floor(scaled) ? str(floor(scaled)) : fixed(scaled, 1)) + " " + units[power]
+}
+
+func phoneLine(phones) = count(phones) == 1 ? l10n("VoiceOver.Chat.ContactPhoneNumber") + ": " + phones[0]
+    : count(phones) > 1 ? l10nPlural("VoiceOver.Chat.ContactPhoneNumberCount", count(phones)) + ": " + join(phones, ", ")
+    : nil
+
+func optionText(option) = option.text
+    + (option.selected ? ", " + l10n("VoiceOver.Chat.OptionSelected") : "")
+    + (option.percent != nil ? ", \(option.percent)%" : "")
+
+func pollParts(k) = [
+    l10n("VoiceOver.Chat.Title", k.question),
+    l10nPlural("VoiceOver.Chat.PollOptionCount", count(k.options)) + ": " + join(map(k.options, option => optionText(option)), ", "),
+    k.votes > 0 ? l10nPlural("VoiceOver.Chat.PollVotes", k.votes) : l10n("VoiceOver.Chat.PollNoVotes"),
+    k.closed ? l10n("VoiceOver.Chat.PollFinalResults") : nil
+]
+
+func previewText(k) = l10n("VoiceOver.Chat.PagePreview")
+    + (filled(k.title) ? ". " + l10n("VoiceOver.Chat.Title", k.title) : "")
+    + (filled(k.description) ? ". " + k.description : "")
+
+func kindParts(k) = k.type == "text" ? [k.text]
+    : k.type == "video" || k.type == "voice" || k.type == "roundVideo" ? [durationLine(k.duration)]
+    : k.type == "music" ? [l10n("VoiceOver.Chat.MusicTitle", k.title ?? l10n("VoiceOver.Chat.Unknown"), k.performer ?? l10n("VoiceOver.Chat.Unknown")), durationLine(k.duration)]
+    : k.type == "file" ? [filled(k.name) ? k.name : nil, k.size != nil && k.size > 0 ? l10n("VoiceOver.Chat.Size", sizeText(k.size)) : nil]
+    : k.type == "sticker" || k.type == "animatedSticker" ? [filled(k.emoji) ? k.emoji : nil]
+    : k.type == "contact" ? [filled(k.name) ? k.name : nil, phoneLine(k.phones ?? []), filled(k.organization) ? l10n("VoiceOver.Chat.ContactOrganization", k.organization) : nil]
+    : k.type == "poll" ? pollParts(k)
+    : k.type == "linkPreview" ? [filled(k.text) ? k.text : nil, previewText(k)]
+    : []
+
+func captionPart(a) = filled(a.caption) && !isText(a.kind.type) && a.kind.type != "poll" && a.kind.type != "contact"
+    ? l10n("VoiceOver.Chat.Caption", a.caption) : nil
+
+func body(a) = join(filter(kindParts(a.kind) + [captionPart(a)], part => part != nil), ". ")
+
+func dateLine(a) = a.fullDate != nil ? fullDateText(a.fullDate)
+    : a.untilOnline ? l10n("Chat.Date.ScheduledUntilOnline")
+    : a.timestamp != nil ? formatDate(a.timestamp, "dateTime") : nil
+
+func recipients(a, one, many) = l10n(a.pluralRecipients ? many : one)
+
+func sentStatus(a) {
+    let read = a.read ? recipients(a, "VoiceOver.Chat.SeenByRecipient", "VoiceOver.Chat.SeenByRecipients") : nil
+    let played = a.played == nil ? nil
+        : a.played ? recipients(a, "VoiceOver.Chat.PlayedByRecipient", "VoiceOver.Chat.PlayedByRecipients")
+        : recipients(a, "VoiceOver.Chat.NotPlayedByRecipient", "VoiceOver.Chat.NotPlayedByRecipients")
+    let parts = filter([read, played], part => part != nil)
+    return count(parts) == 0 ? nil : join(parts, ", ")
+}
+
+func statusLine(a) = a.incoming ? nil
+    : a.status == "sending" ? l10n("VoiceOver.Chat.Sending")
+    : a.status == "failed" ? l10n("VoiceOver.Chat.Failed")
+    : a.status == "sent" ? sentStatus(a)
+    : nil
+
+func value(a) = join(filter([
+    a.selected == true ? l10n("VoiceOver.Chat.Selected") : nil,
+    body(a),
+    dateLine(a),
+    statusLine(a),
+    a.reply != nil && filled(a.reply.text) ? l10n("VoiceOver.Chat.ReplyingToMessage", a.reply.text) : nil
+], part => filled(part)), "\n")
+
+func help(a) = a.selected != nil ? nil
+    : a.kind.type == "video" || a.kind.type == "voice" || a.kind.type == "roundVideo" || a.kind.type == "music" ? l10n("VoiceOver.Chat.PlayHint")
+    : a.kind.type == "file" ? l10n("VoiceOver.Chat.OpenHint")
+    : nil
+
+func attachmentName(a) = a.file ? a.fileName : l10n("AudioController.voiceMessage")
+
+on describeAttachment(a) {
+    attachmentLabel = join(filter([a.forwardedFrom != nil ? l10n("VoiceOver.Chat.ForwardedFrom", a.forwardedFrom) : nil, attachmentName(a)], part => part != nil), ". ")
+}
+
+on describe(a) { spoken = ["label": label(a), "value": value(a), "help": help(a)] }
+
+Spacer()

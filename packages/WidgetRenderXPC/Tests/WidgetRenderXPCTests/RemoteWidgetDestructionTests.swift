@@ -24,15 +24,10 @@ final class RemoteWidgetDestructionTests: XCTestCase {
         return RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: listener.endpoint), theme: "light", width: 32, selectsTextByDefault: false)
     }
 
-    private func makeSurface() -> IOSurface {
-        return MemorySurface()
-    }
+    private func makeSurface() -> IOSurface { makeTestSurface(32, 32) }
 
     private func drain(until condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(1)
-        while !condition() && Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
+        _ = spinMain(until: condition, timeout: 1, step: 0.01)
     }
 
     func testDestroyReleasesShownSurfaceAndClearsContentWithoutAnimation() throws {
@@ -105,42 +100,30 @@ final class RemoteWidgetDestructionTests: XCTestCase {
         XCTAssertNotNil(renderer.snapshot())
     }
 
-    private final class MemorySurface: IOSurface, @unchecked Sendable {
-        private let bytes = UnsafeMutableRawPointer.allocate(byteCount: 4096, alignment: 16)
-
-        override init() {
-            super.init()
-            bytes.initializeMemory(as: UInt8.self, repeating: 0, count: 4096)
+    func testCoalescingOrderProtectsSurfaceIdentityAndReleasesReplaced() throws {
+        let renderer = makeRenderer()
+        defer { renderer.destroy() }
+        let receiver = renderer.receiver
+        let a = makeTestSurface(640, 600)
+        let b = makeTestSurface(640, 600)
+        let c = makeTestSurface(320, 100)
+        let flush = { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        receiver.surface(1, surface: a)
+        receiver.frame(3, slot: 1, width: 320, height: 300, top: 0, sizes: 0)
+        receiver.surface(1, surface: c)
+        let shown = renderer.framesShown
+        flush()
+        XCTAssertFalse(renderer.shownSurface === c && renderer.framesShown > shown)
+        weak var weakD: IOSurface?
+        autoreleasepool {
+            var d: IOSurface? = makeTestSurface(64, 64)
+            weakD = d
+            receiver.surface(2, surface: d!)
+            receiver.surface(2, surface: b)
+            d = nil
         }
-
-        required init?(coder: NSCoder) {
-            return nil
-        }
-
-        deinit {
-            bytes.deallocate()
-        }
-
-        override var width: Int { 32 }
-        override var height: Int { 32 }
-        override var allocationSize: Int { 4096 }
-        override var bytesPerRow: Int { 128 }
-        override var bytesPerElement: Int { 4 }
-        override var pixelFormat: OSType { kCVPixelFormatType_32BGRA }
-        override var planeCount: Int { 0 }
-        override func removeAllAttachments() {}
-        override func setAttachment(_ anObject: any Sendable, forKey key: String) {}
-        override var baseAddress: UnsafeMutableRawPointer { bytes }
-        override var description: String { "MemorySurface" }
-        override var debugDescription: String { description }
-
-        override func lock(options: IOSurfaceLockOptions, seed: UnsafeMutablePointer<UInt32>?) -> kern_return_t {
-            return KERN_SUCCESS
-        }
-
-        override func unlock(options: IOSurfaceLockOptions, seed: UnsafeMutablePointer<UInt32>?) -> kern_return_t {
-            return KERN_SUCCESS
-        }
+        flush()
+        XCTAssertNil(weakD)
     }
 
     private final class CountingAction: NSObject, CAAction {

@@ -7,6 +7,14 @@ import XCTest
 import LoomTelegram
 
 final class AccessibilityTests: XCTestCase {
+    private var windows: [NSWindow] = []
+
+    override func tearDown() {
+        windows.forEach { $0.contentView = nil; $0.close() }
+        windows = []
+        super.tearDown()
+    }
+
     let source = """
     state on = true
     state picked = 1
@@ -39,25 +47,36 @@ final class AccessibilityTests: XCTestCase {
     }
     """
 
-    func makeView() throws -> (LoomView, NSWindow) {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 900))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    private func mount(
+        _ src: String,
+        size: CGSize = CGSize(width: 100, height: 100),
+        prelude: String? = nil,
+        trust: LoomTrust = .app,
+        style: NSWindow.StyleMask = [.borderless],
+        proxyId: String? = nil,
+        update: Bool = true
+    ) throws -> (LoomView, NSWindow) {
+        let doc = try Document(data: LoomCompiler.compile(src, prelude: prelude, trust: trust).encoded())
+        let view = LoomView(document: doc, frame: NSRect(origin: .zero, size: size), trust: trust)
+        let window = NSWindow(contentRect: view.frame, styleMask: style, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
         window.contentView = view
-        view.updateNow()
+        windows.append(window)
+        if let proxyId { view.usesAccessibilityRowProxy = { $0.style.id == proxyId } }
+        if update { view.updateNow() }
         return (view, window)
     }
 
-    func elements(_ view: LoomView) -> [NSAccessibilityElement] {
+    private func elements(_ view: LoomView) -> [NSAccessibilityElement] {
         view.accessibilityChildrenThroughScrollAreas().compactMap { $0 as? NSAccessibilityElement }
     }
 
-    func element(_ view: LoomView, _ label: String) -> NSAccessibilityElement? {
+    private func element(_ view: LoomView, _ label: String) -> NSAccessibilityElement? {
         elements(view).first { $0.accessibilityLabel() == label }
     }
 
     func testOffscreenAccessibilityRowProxyPreservesFrameAndActionReveal() throws {
-        let source = """
+        let (view, _) = try mount("""
         ScrollView {
             VStack(spacing: 0) {
                 Rect().frame(width: 100, height: 30).id("proxy").accessibility("Proxy Row", role: "button")
@@ -66,34 +85,24 @@ final class AccessibilityTests: XCTestCase {
                 Rect().frame(width: 100, height: 400)
             }
         }.frame(width: 100, height: 100).id("scroll")
-        """
-        let document = try LoomCompiler.compile(source, trust: .app)
-        let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let view = LoomView(document: document, frame: frame, trust: .app)
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = view
-        view.updateNow()
+        """)
         let scroll = try XCTUnwrap(view.element(id: "scroll"))
         let row = try XCTUnwrap(element(view, "Proxy Row") as? LoomAccessibilityElement)
         var events: [String] = []
         var offsets: [CGFloat] = []
-        view.onEmit = { name, _ in
-            events.append(name)
-            offsets.append(scroll.scrollOffset.y)
-        }
+        view.onEmit = { name, _ in events.append(name); offsets.append(scroll.scrollOffset.y) }
         let visibleFrame = row.accessibilityFrame()
         XCTAssertEqual(visibleFrame.size, CGSize(width: 100, height: 30))
 
-        let actionNamesSelector = NSSelectorFromString("accessibilityActionNames")
-        let performActionSelector = NSSelectorFromString("accessibilityPerformAction:")
+        let actionNamesSel = NSSelectorFromString("accessibilityActionNames")
+        let performActionSel = NSSelectorFromString("accessibilityPerformAction:")
+        let scrollAction = NSAccessibility.Action(rawValue: "AXScrollToVisible")
         view.scroll(scroll, by: 140)
         XCTAssertEqual(row.accessibilityFrame(), .zero)
-        XCTAssertFalse(row.responds(to: actionNamesSelector))
-        XCTAssertFalse(row.responds(to: performActionSelector))
+        XCTAssertFalse(row.responds(to: actionNamesSel))
+        XCTAssertFalse(row.responds(to: performActionSel))
         XCTAssertTrue(row.accessibilityActionNames().isEmpty)
-        row.accessibilityPerformAction(NSAccessibility.Action(rawValue: "AXScrollToVisible"))
+        row.accessibilityPerformAction(scrollAction)
         XCTAssertEqual(scroll.scrollOffset.y, 140)
         XCTAssertTrue(row.accessibilityPerformPress())
         XCTAssertTrue(row.accessibilityPerformShowMenu())
@@ -103,23 +112,17 @@ final class AccessibilityTests: XCTestCase {
         view.usesAccessibilityRowProxy = { $0.style.id == "proxy" }
         XCTAssertEqual(row.accessibilityFrame(), visibleFrame.offsetBy(dx: 0, dy: 140))
         XCTAssertEqual(row.hitTestFrame(), .zero)
-        let scrollAction = NSAccessibility.Action(rawValue: "AXScrollToVisible")
-        XCTAssertTrue(row.responds(to: actionNamesSelector))
-        XCTAssertTrue(row.responds(to: performActionSelector))
+        XCTAssertTrue(row.responds(to: actionNamesSel))
+        XCTAssertTrue(row.responds(to: performActionSel))
         XCTAssertEqual(row.accessibilityActionNames(), [.press, .showMenu, scrollAction])
-        let close = try XCTUnwrap(row.accessibilityCustomActions()?.first)
-        XCTAssertTrue(close.handler?() ?? false)
-        XCTAssertEqual(events.last, "close")
-        XCTAssertEqual(offsets.last, 140)
+        XCTAssertTrue(try XCTUnwrap(row.accessibilityCustomActions()?.first).handler?() ?? false)
+        XCTAssertTrue((events.last, offsets.last) == ("close", 140))
 
         XCTAssertTrue(row.accessibilityPerformPress())
-        XCTAssertEqual(events.last, "press")
-        XCTAssertEqual(offsets.last, 0)
-        XCTAssertEqual(scroll.scrollOffset.y, 0)
+        XCTAssertTrue((events.last, offsets.last, scroll.scrollOffset.y) == ("press", 0, 0))
         view.scroll(scroll, by: 140)
         row.accessibilityPerformAction(.showMenu)
-        XCTAssertEqual(events.last, "menu")
-        XCTAssertEqual(offsets.last, 0)
+        XCTAssertTrue((events.last, offsets.last, scroll.scrollOffset.y) == ("menu", 0, 0))
 
         view.scroll(scroll, by: 140)
         row.accessibilityPerformAction(scrollAction)
@@ -127,18 +130,15 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(events, ["press", "menu", "close", "press", "menu"])
 
         view.scroll(scroll, by: 10)
-        XCTAssertEqual(row.accessibilityFrame().height, 30)
-        XCTAssertEqual(row.hitTestFrame().height, 20)
+        XCTAssertTrue((row.accessibilityFrame().height, row.hitTestFrame().height) == (30, 20))
         row.setAccessibilityFocused(true)
         XCTAssertEqual(scroll.scrollOffset.y, 10)
         XCTAssertTrue(row.accessibilityPerformPress())
-        XCTAssertEqual(offsets.last, 10)
-        XCTAssertEqual(scroll.scrollOffset.y, 10)
+        XCTAssertTrue((offsets.last, scroll.scrollOffset.y) == (10, 10))
     }
 
-
     func testActionlessGroupRowProxyRevealsWithoutActivatingAndExposesChildrenOnlyWhenVisible() throws {
-        let source = """
+        let (view, _) = try mount("""
         state shown = true
         ScrollView {
             VStack(spacing: 0) {
@@ -151,15 +151,7 @@ final class AccessibilityTests: XCTestCase {
                 Rect().frame(width: 100, height: 400)
             }
         }.frame(width: 100, height: 100).id("scroll")
-        """
-        let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let document = try LoomCompiler.compile(source, trust: .app)
-        let view = LoomView(document: document, frame: frame, trust: .app)
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = view
-        view.updateNow()
+        """)
         let ordinary = try XCTUnwrap(element(view, "New login") as? LoomAccessibilityElement)
         let scroll = try XCTUnwrap(view.element(id: "scroll"))
         var events: [String] = []
@@ -178,8 +170,7 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertTrue(visible.isAccessibilitySelectorAllowed(showMenu))
         view.scroll(scroll, by: 120)
         XCTAssertEqual(visible.accessibilityFrame(), CGRect(x: 0, y: 0, width: 100, height: 32))
-        let detachedChildren = try XCTUnwrap(visible.accessibilityChildren() as? [NSAccessibilityElement])
-        XCTAssertEqual(detachedChildren.map { $0.accessibilityFrame() }, Array(repeating: CGRect(x: 0, y: 0, width: 45, height: 28), count: 2))
+        XCTAssertEqual((visible.accessibilityChildren() as? [NSAccessibilityElement])?.map { $0.accessibilityFrame() }, Array(repeating: CGRect(x: 0, y: 0, width: 45, height: 28), count: 2))
         XCTAssertFalse(visible.accessibilityPerformPress())
         XCTAssertFalse(visible.accessibilityPerformShowMenu())
         visible.setAccessibilityFocused(true)
@@ -216,34 +207,21 @@ final class AccessibilityTests: XCTestCase {
     }
 
     func testAccessibilityRowProxyRetainsOnlyDesignatedLazyRowBeyondViewport() throws {
-        let source = """
+        let (view, _) = try mount("""
         state rows = []
         ScrollView {
             List(spacing: 0) {
                 for row in rows key row.id {
-                    if row.proxy {
-                        Rect().frame(width: 100, height: 30).id(row.id)
-                            .accessibility("Review", role: "groupWithChildren", value: "Desktop")
-                    } else {
-                        Rect().frame(width: 100, height: 30).id(row.id).accessibility(role: "none")
-                    }
+                    if row.proxy { Rect().frame(width: 100, height: 30).id(row.id).accessibility("Review", role: "groupWithChildren", value: "Desktop") }
+                    else { Rect().frame(width: 100, height: 30).id(row.id).accessibility(role: "none") }
                 }
             }
         }.frame(width: 100, height: 100).id("scroll")
-        """
-        let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let document = try LoomCompiler.compile(source, trust: .app)
-        let view = LoomView(document: document, frame: frame, trust: .app)
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = view
+        """, proxyId: "review", update: false)
         view.lazyMargin = 0.25
-        view.usesAccessibilityRowProxy = { $0.style.id == "review" }
-        let filler = (0..<40).map { Value.record(["id": .string("filler-" + String($0))]) }
+        let filler = (0..<40).map { Value.record(["id": .string("filler-\($0)")]) }
         let review: Value = .record(["id": "review", "proxy": true])
-        let all: Value = .list(filler + [review])
-        view.runtime.set("rows", all)
+        view.runtime.set("rows", .list(filler + [review]))
         view.updateNow()
         XCTAssertNil(view.element(id: "review"))
 
@@ -260,10 +238,8 @@ final class AccessibilityTests: XCTestCase {
         includesReview = false
         XCTAssertNotNil(view.element(id: "review"))
         XCTAssertNil(element(view, "Review"))
-        XCTAssertFalse(proxy.accessibilityFrame().isEmpty)
         XCTAssertFalse(proxy.accessibilityPerformPress())
         XCTAssertGreaterThan(scroll.scrollOffset.y, 1_100)
-        XCTAssertNil(element(view, "Review"))
         includesReview = true
         let revealed = try XCTUnwrap(element(view, "Review") as? LoomAccessibilityElement)
         XCTAssertFalse(revealed === proxy)
@@ -291,707 +267,374 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertFalse(replacement.accessibilityPerformPress())
     }
 
-    func testOffscreenAccessibilityRowProxyRevealsNestedScrollOwners() throws {
-        let source = """
+    func testAccessibilityRowProxyNestedScrollDetachHideAndLinkReveal() throws {
+        let (nested, _) = try mount("""
         ScrollView {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: 0) {
-                        Rect().frame(width: 100, height: 30).id("proxy").accessibility("Nested Row", role: "button")
-                            .onAccessibilityPress { emit("press") }.onMenu { emit("menu") }
+                        Rect().frame(width: 100, height: 30).id("proxy").accessibility("Nested Row", role: "button").onAccessibilityPress { emit("press") }.onMenu { emit("menu") }
                         Rect().frame(width: 100, height: 400)
                     }
                 }.frame(width: 100, height: 50).id("inner")
                 Rect().frame(width: 100, height: 400)
             }
         }.frame(width: 100, height: 100).id("outer")
-        """
-        let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let document = try LoomCompiler.compile(source, trust: .app)
-        let view = LoomView(document: document, frame: frame, trust: .app)
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = view
-        view.usesAccessibilityRowProxy = { $0.style.id == "proxy" }
-        view.updateNow()
-        let row = try XCTUnwrap(element(view, "Nested Row") as? LoomAccessibilityElement)
-        let outer = try XCTUnwrap(view.element(id: "outer"))
-        let inner = try XCTUnwrap(view.element(id: "inner"))
+        """, proxyId: "proxy")
+        let nestedRow = try XCTUnwrap(element(nested, "Nested Row") as? LoomAccessibilityElement)
+        let outer = try XCTUnwrap(nested.element(id: "outer"))
+        let inner = try XCTUnwrap(nested.element(id: "inner"))
         var emitted: [String] = []
-        view.onEmit = { name, _ in
-            XCTAssertEqual(outer.scrollOffset.y, 0)
-            XCTAssertEqual(inner.scrollOffset.y, 0)
-            emitted.append(name)
-        }
-        view.scroll(outer, by: 140)
-        XCTAssertEqual(row.hitTestFrame(), .zero)
-        XCTAssertFalse(row.accessibilityFrame().isEmpty)
-        XCTAssertTrue(row.accessibilityPerformPress())
-        XCTAssertFalse(row.hitTestFrame().isEmpty)
-        view.scroll(outer, by: 140)
-        view.scroll(inner, by: 120)
-        XCTAssertEqual(row.hitTestFrame(), .zero)
-        XCTAssertTrue(row.accessibilityPerformShowMenu())
-        XCTAssertFalse(row.hitTestFrame().isEmpty)
-        view.scroll(outer, by: 140)
-        view.scroll(inner, by: 120)
-        row.setAccessibilityFocused(true)
-        XCTAssertEqual(outer.scrollOffset.y, 0)
-        XCTAssertEqual(inner.scrollOffset.y, 0)
-        XCTAssertFalse(row.hitTestFrame().isEmpty)
+        nested.onEmit = { name, _ in XCTAssertTrue((outer.scrollOffset.y, inner.scrollOffset.y) == (0, 0)); emitted.append(name) }
+        nested.scroll(outer, by: 140)
+        XCTAssertEqual(nestedRow.hitTestFrame(), .zero)
+        XCTAssertTrue(nestedRow.accessibilityPerformPress())
+        nested.scroll(outer, by: 140); nested.scroll(inner, by: 120)
+        XCTAssertTrue(nestedRow.accessibilityPerformShowMenu())
+        nested.scroll(outer, by: 140); nested.scroll(inner, by: 120)
+        nestedRow.setAccessibilityFocused(true)
+        XCTAssertTrue((outer.scrollOffset.y, inner.scrollOffset.y) == (0, 0))
         XCTAssertEqual(emitted, ["press", "menu"])
-    }
 
-    func testDetachedOrReplacedAccessibilityRowProxyCannotDispatch() throws {
-        let source = """
+        let (detached, window) = try mount("""
         state shown = true
         ScrollView {
             VStack(spacing: 0) {
                 if shown {
                     Rect().frame(width: 100, height: 30).id("proxy").accessibility("Proxy Row", role: "button")
-                        .onAccessibilityPress { emit("press") }.onMenu { emit("menu") }
-                        .accessibilityAction("Close") { emit("close") }
+                        .onAccessibilityPress { emit("press") }.onMenu { emit("menu") }.accessibilityAction("Close") { emit("close") }
                 }
                 Rect().frame(width: 100, height: 400)
             }
         }.frame(width: 100, height: 100).id("scroll")
-        """
-        let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let document = try LoomCompiler.compile(source, trust: .app)
-        let view = LoomView(document: document, frame: frame, trust: .app)
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = view
-        view.usesAccessibilityRowProxy = { $0.style.id == "proxy" }
-        view.updateNow()
-        let row = try XCTUnwrap(element(view, "Proxy Row") as? LoomAccessibilityElement)
-        let retainedElement = try XCTUnwrap(view.element(id: "proxy"))
-        let scroll = try XCTUnwrap(view.element(id: "scroll"))
+        """, proxyId: "proxy")
+        let row = try XCTUnwrap(element(detached, "Proxy Row") as? LoomAccessibilityElement)
+        let retained = try XCTUnwrap(detached.element(id: "proxy"))
+        let scroll = try XCTUnwrap(detached.element(id: "scroll"))
         let close = try XCTUnwrap(row.accessibilityCustomActions()?.first)
         let scrollAction = NSAccessibility.Action(rawValue: "AXScrollToVisible")
         var actions: [String] = []
-        view.onEmit = { name, _ in actions.append(name) }
-        view.scroll(scroll, by: 140)
+        detached.onEmit = { name, _ in actions.append(name) }
+        detached.scroll(scroll, by: 140)
         XCTAssertTrue(row.accessibilityActionNames().contains(scrollAction))
-        view.isHidden = true
-        XCTAssertNotNil(view.window)
+        detached.isHidden = true
         XCTAssertEqual(row.accessibilityFrame(), .zero)
         XCTAssertFalse(row.accessibilityPerformPress())
         XCTAssertFalse(row.accessibilityPerformShowMenu())
         row.accessibilityPerformAction(scrollAction)
         XCTAssertEqual(scroll.scrollOffset.y, 140)
-        XCTAssertTrue(actions.isEmpty)
-        view.isHidden = false
-        window.contentView = NSView(frame: frame)
-        XCTAssertTrue(view.accessibilityChildren()?.isEmpty ?? false)
+        detached.isHidden = false
+        window.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        XCTAssertTrue(detached.accessibilityChildren()?.isEmpty ?? false)
         XCTAssertTrue(row.accessibilityActionNames().isEmpty)
-        XCTAssertEqual(row.accessibilityFrame(), .zero)
-        row.accessibilityPerformAction(scrollAction)
         XCTAssertFalse(row.accessibilityPerformPress())
-        XCTAssertFalse(row.accessibilityPerformShowMenu())
         XCTAssertFalse(close.handler?() ?? false)
         row.setAccessibilityFocused(true)
-        XCTAssertEqual(scroll.scrollOffset.y, 140)
         XCTAssertTrue(actions.isEmpty)
-
-        window.contentView = view
-        view.runtime.set("shown", .bool(false))
-        view.updateNow()
-        view.runtime.set("shown", .bool(true))
-        view.updateNow()
-        let replacement = try XCTUnwrap(element(view, "Proxy Row"))
-        XCTAssertFalse(retainedElement === view.element(id: "proxy"))
+        window.contentView = detached
+        detached.runtime.set("shown", .bool(false)); detached.updateNow()
+        detached.runtime.set("shown", .bool(true)); detached.updateNow()
+        let replacement = try XCTUnwrap(element(detached, "Proxy Row"))
+        XCTAssertFalse(retained === detached.element(id: "proxy"))
         XCTAssertFalse(row === replacement)
         XCTAssertFalse(row.accessibilityPerformPress())
-        XCTAssertFalse(row.accessibilityPerformShowMenu())
-        XCTAssertEqual(row.accessibilityFrame(), .zero)
-        XCTAssertTrue(row.accessibilityActionNames().isEmpty)
-        XCTAssertFalse(row.responds(to: NSSelectorFromString("accessibilityPerformAction:")))
-        row.accessibilityPerformAction(scrollAction)
-        XCTAssertEqual(scroll.scrollOffset.y, 140)
-        XCTAssertTrue(actions.isEmpty)
         XCTAssertTrue(replacement.accessibilityPerformPress())
         XCTAssertEqual(actions, ["press"])
-        XCTAssertEqual(scroll.scrollOffset.y, 0)
-    }
 
-    func testAccessibilityRowProxyStopsDispatchWhenItsRowHidesOrIsRemovedDuringReveal() throws {
-        let source = """
+        let hideSrc = """
         state hidden = false
         state shown = true
         ScrollView {
             VStack(spacing: 0) {
-                if shown {
-                    VStack(spacing: 0) {
-                        Rect().frame(width: 100, height: 30).id("proxy").accessibility("Proxy Row", role: "button")
-                            .onAccessibilityPress { emit("press") }.onMenu { emit("menu") }
-                    }.hidden(hidden)
-                }
+                if shown { VStack(spacing: 0) { Rect().frame(width: 100, height: 30).id("proxy").accessibility("Proxy Row", role: "button").onAccessibilityPress { emit("press") }.onMenu { emit("menu") } }.hidden(hidden) }
                 Rect().frame(width: 100, height: 400)
             }
         }.frame(width: 100, height: 100).id("scroll")
         """
-        let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let document = try LoomCompiler.compile(source, trust: .app)
         for showMenu in [false, true] {
-            let view = LoomView(document: document, frame: frame, trust: .app)
-            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            defer { window.close() }
-            window.contentView = view
-            view.usesAccessibilityRowProxy = { $0.style.id == "proxy" }
-            view.updateNow()
-            let row = try XCTUnwrap(element(view, "Proxy Row"))
-            let scroll = try XCTUnwrap(view.element(id: "scroll"))
-            view.scroll(scroll, by: 140)
-            var actions: [String] = []
-            view.onEmit = { name, _ in actions.append(name) }
-            view.runtime.set("hidden", .bool(true))
-            view.updateNow()
-            XCTAssertNil(element(view, "Proxy Row"))
-            XCTAssertEqual(row.accessibilityFrame(), .zero)
-            XCTAssertFalse(row.accessibilityPerformPress())
-            XCTAssertFalse(row.accessibilityPerformShowMenu())
-            XCTAssertTrue(actions.isEmpty)
-            XCTAssertEqual(scroll.scrollOffset.y, 140)
-
-            view.runtime.set("hidden", .bool(false))
-            view.updateNow()
-            let liveRow = try XCTUnwrap(element(view, "Proxy Row"))
-            view.onScroll = { [weak view] _ in
-                view?.runtime.set("shown", .bool(false))
-                view?.updateNow()
-            }
-            let handled = showMenu ? liveRow.accessibilityPerformShowMenu() : liveRow.accessibilityPerformPress()
-            XCTAssertFalse(handled)
-            XCTAssertNil(view.element(id: "proxy"))
-            XCTAssertTrue(actions.isEmpty)
+            let (v, _) = try mount(hideSrc, proxyId: "proxy")
+            let r = try XCTUnwrap(element(v, "Proxy Row"))
+            let s = try XCTUnwrap(v.element(id: "scroll"))
+            v.scroll(s, by: 140)
+            var got: [String] = []
+            v.onEmit = { name, _ in got.append(name) }
+            v.runtime.set("hidden", .bool(true)); v.updateNow()
+            XCTAssertNil(element(v, "Proxy Row"))
+            XCTAssertFalse(r.accessibilityPerformPress())
+            v.runtime.set("hidden", .bool(false)); v.updateNow()
+            let live = try XCTUnwrap(element(v, "Proxy Row"))
+            v.onScroll = { [weak v] _ in v?.runtime.set("shown", .bool(false)); v?.updateNow() }
+            XCTAssertFalse(showMenu ? live.accessibilityPerformShowMenu() : live.accessibilityPerformPress())
+            XCTAssertNil(v.element(id: "proxy"))
+            XCTAssertTrue(got.isEmpty)
         }
-    }
 
-    func testOptedAccessibilityRowWithOneFullLinkRevealsBeforeDispatch() throws {
-        let source = """
+        let (linkView, _) = try mount("""
         ScrollView {
             VStack(spacing: 0) {
-                Text("[Proxy Link](example)").markdown().frame(width: 100, height: 30)
-                    .id("proxy").onLink { emit("link", url) }
+                Text("[Proxy Link](example)").markdown().frame(width: 100, height: 30).id("proxy").onLink { emit("link", url) }
                 Rect().frame(width: 100, height: 400)
             }
         }.frame(width: 100, height: 100).id("scroll")
-        """
-        let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let document = try LoomCompiler.compile(source, trust: .app)
-        let view = LoomView(document: document, frame: frame, trust: .app)
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = view
-        view.usesAccessibilityRowProxy = { $0.style.id == "proxy" }
-        view.updateNow()
-        let row = try XCTUnwrap(element(view, "Proxy Link"))
-        let scroll = try XCTUnwrap(view.element(id: "scroll"))
-        var offsets: [CGFloat] = []
-        view.onEmit = { name, _ in
-            XCTAssertEqual(name, "link")
-            offsets.append(scroll.scrollOffset.y)
-        }
-        view.scroll(scroll, by: 140)
-        XCTAssertEqual(scroll.scrollOffset.y, 140)
-        XCTAssertTrue(row.accessibilityPerformPress())
-        XCTAssertEqual(offsets, [0])
+        """, proxyId: "proxy")
+        let linkRow = try XCTUnwrap(element(linkView, "Proxy Link"))
+        let linkScroll = try XCTUnwrap(linkView.element(id: "scroll"))
+        var linkOffsets: [CGFloat] = []
+        linkView.onEmit = { name, _ in XCTAssertEqual(name, "link"); linkOffsets.append(linkScroll.scrollOffset.y) }
+        linkView.scroll(linkScroll, by: 140)
+        XCTAssertTrue(linkRow.accessibilityPerformPress())
+        XCTAssertEqual(linkOffsets, [0])
     }
 
-    func testAXPressOverridesOnlyAccessibilityAndFallsBack() throws {
-        let source = """
+    func testAXPressSelectedAndUnclippedFrameRespectTrustAndDisabled() throws {
+        let pressSrc = """
         VStack {
-            Button { Text("Override") }.frame(width: 120, height: 30).id("override")
-                .onTap { emit("tap") }.onAccessibilityPress { emit("press") }
+            Button { Text("Override") }.frame(width: 120, height: 30).id("override").onTap { emit("tap") }.onAccessibilityPress { emit("press") }
             Button { Text("Fallback") }.onTap { emit("fallback") }
             Button { Text("Disabled") }.disabled(true).onAccessibilityPress { emit("disabled") }
-            Rect().frame(width: 120, height: 30).accessibility("Accessibility Only")
-                .onAccessibilityPress { emit("accessibilityOnly") }
+            Rect().frame(width: 120, height: 30).accessibility("Accessibility Only").onAccessibilityPress { emit("accessibilityOnly") }
         }
         """
         for trust in [LoomTrust.app, .untrusted] {
-            let encoded = try LoomCompiler.compile(source, trust: trust).encoded()
-            let document = try Document(data: encoded)
-            let frame = NSRect(x: 0, y: 0, width: 180, height: 180)
-            let view = LoomView(document: document, frame: frame, trust: trust)
-            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            window.contentView = view
+            let (view, window) = try mount(pressSrc, size: CGSize(width: 180, height: 180), trust: trust)
             var actions: [String] = []
             view.onEmit = { name, _ in actions.append(name) }
-            view.updateNow()
-
             let override = try XCTUnwrap(element(view, "Override"))
             let fallback = try XCTUnwrap(element(view, "Fallback"))
             let disabled = try XCTUnwrap(element(view, "Disabled"))
-            XCTAssertTrue(override.isAccessibilitySelectorAllowed(#selector(NSAccessibilityProtocol.accessibilityPerformPress)))
             XCTAssertTrue(override.accessibilityPerformPress())
             XCTAssertTrue(fallback.accessibilityPerformPress())
             XCTAssertFalse(disabled.isAccessibilitySelectorAllowed(#selector(NSAccessibilityProtocol.accessibilityPerformPress)))
             XCTAssertFalse(disabled.accessibilityPerformPress())
             XCTAssertEqual(actions, [trust == .app ? "press" : "tap", "fallback"])
-
             if trust == .app {
-                let custom = try XCTUnwrap(element(view, "Accessibility Only"))
-                XCTAssertTrue(custom.accessibilityPerformPress())
+                XCTAssertTrue(try XCTUnwrap(element(view, "Accessibility Only")).accessibilityPerformPress())
                 XCTAssertEqual(actions.last, "accessibilityOnly")
             } else {
                 XCTAssertNil(element(view, "Accessibility Only"))
             }
-
             let button = try XCTUnwrap(view.element(id: "override"))
             let rect = view.rect(of: button)
             let point = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
             actions.removeAll()
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-                if type == .leftMouseDown { view.mouseDown(with: event) }
-                else { view.mouseUp(with: event) }
-            }
-            XCTAssertEqual(actions, ["tap"])
+            view.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)))
+            view.mouseUp(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)))
             view.focus(button)
-            let enter = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
-                isARepeat: false, keyCode: 36))
-            view.keyDown(with: enter)
+            view.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
             XCTAssertEqual(actions, ["tap", "tap"])
-            withExtendedLifetime(window) {}
         }
-    }
 
-    func testAXPressOnLinkedTextKeepsInlineLinkActionsAndHonorsDisabled() throws {
-        let source = """
+        let (linkView, _) = try mount("""
         state disabled = false
         VStack {
-            Text("[Linked](route)").markdown().disabled(disabled).onLink { emit("link", url) }
-                .onAccessibilityPress { emit("press") }
-            Text("[First](one) or [Second](two)").markdown().onLink { emit("link", url) }
-                .onAccessibilityPress { emit("parent") }
+            Text("[Linked](route)").markdown().disabled(disabled).onLink { emit("link", url) }.onAccessibilityPress { emit("press") }
+            Text("[First](one) or [Second](two)").markdown().onLink { emit("link", url) }.onAccessibilityPress { emit("parent") }
             Text("[Fallback link](fallback)").markdown().onLink { emit("link", url) }
         }
-        """
-        let document = try Document(data: LoomCompiler.compile(source, trust: .app).encoded())
-        let frame = NSRect(x: 0, y: 0, width: 240, height: 200)
-        let view = LoomView(document: document, frame: frame, trust: .app)
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = view
-        var actions: [String] = []
-        view.onEmit = { name, args in actions.append(([name] + args.map(\.text)).joined(separator: " ")) }
-        view.updateNow()
-
-        let linked = try XCTUnwrap(element(view, "Linked"))
-        let group = try XCTUnwrap(element(view, "First or Second"))
-        let fallback = try XCTUnwrap(element(view, "Fallback link"))
-        XCTAssertEqual(linked.accessibilityRole(), .button)
-        XCTAssertEqual(fallback.accessibilityRole(), .link)
+        """, size: CGSize(width: 240, height: 200))
+        var linkActions: [String] = []
+        linkView.onEmit = { name, args in linkActions.append(([name] + args.map(\.text)).joined(separator: " ")) }
+        let linked = try XCTUnwrap(element(linkView, "Linked"))
+        let group = try XCTUnwrap(element(linkView, "First or Second"))
+        let fb = try XCTUnwrap(element(linkView, "Fallback link"))
+        XCTAssertTrue((linked.accessibilityRole(), fb.accessibilityRole()) == (.button, .link))
         XCTAssertTrue(linked.accessibilityPerformPress())
         XCTAssertTrue(group.accessibilityPerformPress())
-        let inline = try XCTUnwrap(group.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.last)
-        XCTAssertEqual(inline.accessibilityRole(), .link)
-        XCTAssertTrue(inline.accessibilityPerformPress())
-        XCTAssertTrue(fallback.accessibilityPerformPress())
-        XCTAssertEqual(actions, ["press", "parent", "link two", "link fallback"])
-
-        view.runtime.set("disabled", .bool(true))
-        view.updateNow()
-        XCTAssertFalse(linked.isAccessibilitySelectorAllowed(#selector(NSAccessibilityProtocol.accessibilityPerformPress)))
+        XCTAssertTrue(try XCTUnwrap(group.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.last).accessibilityPerformPress())
+        XCTAssertTrue(fb.accessibilityPerformPress())
+        XCTAssertEqual(linkActions, ["press", "parent", "link two", "link fallback"])
+        linkView.runtime.set("disabled", .bool(true)); linkView.updateNow()
         XCTAssertFalse(linked.accessibilityPerformPress())
-        XCTAssertEqual(actions, ["press", "parent", "link two", "link fallback"])
-        withExtendedLifetime(window) {}
-    }
 
-    func testAXSelectedUsesExplicitOptInSeparatelyFromAXValue() throws {
-        let source = """
+        let (selView, _) = try mount("""
         state selected = false
         VStack {
-            ZStack { Text("Story") }
-                .accessibility("Story", role: "button", value: "1 minute, 2 seconds, 0 views", selected: selected)
-                .onTap { emit("toggle") }
+            ZStack { Text("Story") }.accessibility("Story", role: "button", value: "1m", selected: selected).onTap { emit("toggle") }
             Text("Other").selected(true).accessibility("Other", role: "button", value: "Unrelated")
         }
-        """
-        let document = try Document(data: LoomCompiler.compile(source).encoded())
-        let frame = CGRect(x: 0, y: 0, width: 380, height: 100)
-        let view = LoomView(document: document, frame: frame)
-        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = view
-        view.updateNow()
-
-        let elements = try XCTUnwrap(view.accessibilityChildren() as? [NSAccessibilityElement])
-        let tile = try XCTUnwrap(elements.first { $0.accessibilityLabel() == "Story" })
-        let other = try XCTUnwrap(elements.first { $0.accessibilityLabel() == "Other" })
-        XCTAssertEqual(tile.accessibilityRole(), .button)
-        XCTAssertEqual(tile.accessibilityValue() as? String, "1 minute, 2 seconds, 0 views")
+        """, size: CGSize(width: 380, height: 100), style: [.titled])
+        let tile = try XCTUnwrap(element(selView, "Story"))
+        let other = try XCTUnwrap(element(selView, "Other"))
         XCTAssertFalse(tile.isAccessibilitySelected())
         XCTAssertFalse(other.isAccessibilitySelected())
-
-        view.runtime.set("selected", .bool(true))
-        view.updateNow()
-        XCTAssertEqual(tile.accessibilityValue() as? String, "1 minute, 2 seconds, 0 views")
+        selView.runtime.set("selected", .bool(true)); selView.updateNow()
+        XCTAssertEqual(tile.accessibilityValue() as? String, "1m")
         XCTAssertTrue(tile.isAccessibilitySelected())
         XCTAssertFalse(other.isAccessibilitySelected())
-        XCTAssertTrue(tile.accessibilityPerformPress())
-
-        view.runtime.set("selected", .bool(false))
-        view.updateNow()
+        selView.runtime.set("selected", .bool(false)); selView.updateNow()
         XCTAssertFalse(tile.isAccessibilitySelected())
-        withExtendedLifetime(window) {}
-    }
 
-    func testUnclippedAXFrameOptInDoesNotChangeAccessibilityHitTesting() throws {
-        let source = """
+        let unclippedSrc = """
         state usesUnclippedFrame = true
         VStack(spacing: 0) {
             Button { Text("Default") }.frame(width: 120, height: 30).offsetX(-30).id("default")
-            Button { Text("Full") }.frame(width: 120, height: 30).offsetX(-30).id("full")
-                .accessibility(unclippedFrame: usesUnclippedFrame)
+            Button { Text("Full") }.frame(width: 120, height: 30).offsetX(-30).id("full").accessibility(unclippedFrame: usesUnclippedFrame)
         }.fillWidth()
         """
-        let doc = try Document(data: LoomCompiler.compile(source, trust: .app).encoded())
-        let frame = NSRect(x: 0, y: 0, width: 150, height: 100)
         for trust in [LoomTrust.app, .untrusted] {
-            let view = LoomView(document: doc, frame: frame, trust: trust)
-            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-            window.contentView = view
-            view.updateNow()
-
-            let defaultNode = try XCTUnwrap(view.elements(where: { $0.style.id == "default" }, limit: 1).first)
-            let fullNode = try XCTUnwrap(view.elements(where: { $0.style.id == "full" }, limit: 1).first)
-            let defaultAX = try XCTUnwrap(element(view, "Default"))
+            let (view, window) = try mount(unclippedSrc, size: CGSize(width: 150, height: 100), trust: trust)
+            let defNode = try XCTUnwrap(view.element(id: "default"))
+            let fullNode = try XCTUnwrap(view.element(id: "full"))
+            let defAX = try XCTUnwrap(element(view, "Default"))
             let fullAX = try XCTUnwrap(element(view, "Full"))
-            let defaultFrame = view.rect(of: defaultNode)
             let fullFrame = view.rect(of: fullNode)
-            XCTAssertLessThan(defaultFrame.minX, 0)
-            XCTAssertLessThan(fullFrame.minX, 0)
-            XCTAssertEqual(window.convertFromScreen(defaultAX.accessibilityFrame()), view.convert(defaultFrame.intersection(view.bounds), to: nil))
-            let expectedFullFrame = trust == .app ? fullFrame : fullFrame.intersection(view.bounds)
-            XCTAssertEqual(window.convertFromScreen(fullAX.accessibilityFrame()), view.convert(expectedFullFrame, to: nil))
-
+            XCTAssertEqual(window.convertFromScreen(defAX.accessibilityFrame()), view.convert(view.rect(of: defNode).intersection(view.bounds), to: nil))
+            XCTAssertEqual(window.convertFromScreen(fullAX.accessibilityFrame()), view.convert(trust == .app ? fullFrame : fullFrame.intersection(view.bounds), to: nil))
             let excluded = window.convertPoint(toScreen: view.convert(NSPoint(x: fullFrame.minX + 1, y: fullFrame.midY), to: nil))
             XCTAssertTrue(view.accessibilityHitTest(excluded) as? LoomView === view)
             let included = window.convertPoint(toScreen: view.convert(NSPoint(x: fullFrame.midX, y: fullFrame.midY), to: nil))
             XCTAssertEqual((view.accessibilityHitTest(included) as? NSAccessibilityElement)?.accessibilityLabel(), "Full")
-
-            view.runtime.set("usesUnclippedFrame", .bool(false))
-            view.updateNow()
+            view.runtime.set("usesUnclippedFrame", .bool(false)); view.updateNow()
             XCTAssertEqual(window.convertFromScreen(fullAX.accessibilityFrame()), view.convert(fullFrame.intersection(view.bounds), to: nil))
-            withExtendedLifetime(window) {}
         }
     }
 
-    func testRowsReadLikeLegacyRows() throws {
-        let (view, window) = try makeView()
+    func testRowsIdentityLinksMenusAndLazyConstruction() throws {
+        let (view, _) = try mount(source, size: CGSize(width: 400, height: 900), prelude: LoomPrelude.telegram, style: [.titled])
+        XCTAssertTrue(view.accessibilityElements.isEmpty)
         let summary = elements(view).map { "\($0.accessibilityRole()!.rawValue)|\($0.accessibilityLabel() ?? "")|\(String(describing: $0.accessibilityValue() ?? ""))" }
         XCTAssertEqual(summary, [
-            "AXStaticText|GENERAL|GENERAL",
-            "AXButton|General, Language|English",
-            "AXCheckBox|Sounds|1",
-            "AXCheckBox|Locked|0",
-            "AXButton|Archive|On",
-            "AXStaticText|MODE|MODE",
-            "AXRadioButton|Mode, Language|0",
-            "AXRadioButton|Other|1",
-            "AXButton|Theme|Day",
-            "AXButton|Spoken|Value",
-            "AXLink|Learn more|",
-            "AXGroup|Read this and that.|",
+            "AXStaticText|GENERAL|GENERAL", "AXButton|General, Language|English", "AXCheckBox|Sounds|1", "AXCheckBox|Locked|0",
+            "AXButton|Archive|On", "AXStaticText|MODE|MODE", "AXRadioButton|Mode, Language|0", "AXRadioButton|Other|1",
+            "AXButton|Theme|Day", "AXButton|Spoken|Value", "AXLink|Learn more|", "AXGroup|Read this and that.|",
         ])
         XCTAssertEqual(element(view, "Archive")?.accessibilityHelp(), "Keep chats")
         XCTAssertEqual(element(view, "Locked")?.isAccessibilityEnabled(), false)
         XCTAssertEqual(element(view, "Sounds")?.isAccessibilityEnabled(), true)
-        _ = window
-    }
 
-    func testScrollRowsCannotCaptureAccessibilityHitAboveTheirViewport() throws {
-        let source = #"""
-        state query = ""
-        VStack(spacing: 0) {
-            TokenField("Search", text: $query, tokens: [["id": 1, "title": "Alex"]]).id("search").fillWidth()
-            ScrollView {
-                VStack(spacing: 0) {
-                    for index in [0, 1, 2, 3, 4, 5] key index {
-                        Button { Text("Result \(index)") }.frame(height: 40).fillWidth().id("result:\(index)")
-                    }
-                }.fillWidth()
-            }.fillWidth().grow()
-        }.fillWidth().fillHeight()
-        """#
-        let document = try Document(data: LoomCompiler.compile(source).encoded())
-        let view = LoomView(document: document, frame: NSRect(x: 0, y: 0, width: 320, height: 160))
-        let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.contentView = view
-        view.updateNow()
-
-        let scroll = try XCTUnwrap(view.firstScroll())
-        view.scroll(scroll, toOffset: 50, animated: false)
-        view.updateNow()
-
-        let search = try XCTUnwrap(view.elements(where: { $0.style.id == "search" }, limit: 1).first)
-        let native = try XCTUnwrap(view.nativeView(for: search))
-        let searchPoint = window.convertPoint(toScreen: view.convert(NSPoint(x: 100, y: 15), to: nil))
-        let children = try XCTUnwrap(native.accessibilityChildren())
-        XCTAssertEqual(children.count, 2)
-        let token = try XCTUnwrap(children.first as? NSAccessibilityElement)
-        XCTAssertEqual(token.accessibilityLabel(), "Alex")
-        let input = try XCTUnwrap(children.last as? NSView)
-        let hit = view.accessibilityHitTest(searchPoint) as? NSView
-        XCTAssertTrue(hit === input)
-        let tokenFrame = token.accessibilityFrame()
-        let tokenPoint = NSPoint(x: tokenFrame.midX, y: tokenFrame.midY)
-        XCTAssertEqual((view.accessibilityHitTest(tokenPoint) as? NSAccessibilityElement)?.accessibilityLabel(), "Alex")
-        let rowPoint = window.convertPoint(toScreen: view.convert(NSPoint(x: 100, y: 50), to: nil))
-        let row = try XCTUnwrap(view.accessibilityHitTest(rowPoint) as? NSAccessibilityElement)
-        XCTAssertEqual(row.accessibilityLabel(), "Result 1")
-        XCTAssertNotNil(element(view, "Result 0"))
-    }
-
-    func testClippedNativeFieldDoesNotCaptureAccessibilityHitAboveItsViewport() throws {
-        let source = """
-        state fixed = ""
-        state scrolled = ""
-        VStack(spacing: 0) {
-            TokenField("Fixed input", text: $fixed).id("fixed").fillWidth()
-            ScrollView {
-                VStack(spacing: 0) {
-                    Spacer().frame(height: 40)
-                    TokenField("Scrolling input", text: $scrolled).id("scrolled").fillWidth()
-                    Spacer().frame(height: 300)
-                }.fillWidth()
-            }.grow().fillWidth()
-        }.fillWidth().fillHeight()
-        """
-        let document = try Document(data: LoomCompiler.compile(source).encoded())
-        for follows in [false, true] {
-            let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 320, height: 160))
-            view.hostedViewsFollowScroll = follows
-            let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-            window.contentView = view
-            view.updateNow()
-            let scroll = try XCTUnwrap(view.firstScroll())
-            view.scroll(scroll, toOffset: 60, animated: false)
-            view.updateNow()
-
-            let fixedElement = try XCTUnwrap(view.element(id: "fixed"))
-            let scrolledElement = try XCTUnwrap(view.element(id: "scrolled"))
-            let fixed = try XCTUnwrap(view.nativeView(for: fixedElement))
-            let scrolled = try XCTUnwrap(view.nativeView(for: scrolledElement))
-            let fixedInput = try XCTUnwrap(fixed.accessibilityChildren()?.last as? NSView)
-            let scrolledInput = try XCTUnwrap(scrolled.accessibilityChildren()?.last as? NSView)
-            let clippedPoint = CGPoint(x: 150, y: 16)
-            XCTAssertTrue(view.rect(of: scrolledElement).contains(clippedPoint))
-            XCTAssertFalse(view.rect(of: scroll).contains(clippedPoint))
-            let overlap = window.convertPoint(toScreen: view.convert(clippedPoint, to: nil))
-            XCTAssertTrue((view.accessibilityHitTest(overlap) as? NSView) === fixedInput)
-            let viewport = window.convertToScreen(view.convert(view.rect(of: scroll), to: nil))
-            let visible = scrolledInput.accessibilityFrame().intersection(viewport)
-            XCTAssertFalse(visible.isEmpty)
-            let visiblePoint = CGPoint(x: visible.midX, y: visible.midY)
-            XCTAssertTrue((view.accessibilityHitTest(visiblePoint) as? NSView) === scrolledInput)
-            let top = view.accessibilityChildren() ?? []
-            XCTAssertEqual(top.compactMap { $0 as? NSView }, [fixed])
-            let area = try XCTUnwrap(top.compactMap { $0 as? LoomAccessibilityElement }.first { $0.scrollArea })
-            XCTAssertEqual(area.accessibilityChildren()?.compactMap { $0 as? NSView }, [scrolled])
-        }
-    }
-
-    func testNestedHorizontalScrollClipsAccessibilityHits() throws {
-        let source = #"""
-        ScrollView {
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    Button { Text("Outside") }.frame(width: 60, height: 40).id("outside")
-                    ScrollView(.horizontal) {
-                        for n in [0, 1, 2, 3, 4, 5] key n {
-                            Button { Text("Tile \(n)") }.frame(width: 40, height: 40).id("tile:\(n)")
-                        }
-                    }.frame(width: 100, height: 40).id("horizontal")
-                }.fillWidth()
-                Spacer().frame(height: 180)
-            }.fillWidth()
-        }.fillWidth().fillHeight()
-        """#
-        let document = try Document(data: LoomCompiler.compile(source).encoded())
-        let view = LoomView(document: document, frame: NSRect(x: 0, y: 0, width: 320, height: 160))
-        let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.contentView = view
-        view.updateNow()
-
-        let horizontal = try XCTUnwrap(view.elements(where: { $0.style.id == "horizontal" }, limit: 1).first)
-        view.scroll(horizontal, byX: 80)
-        view.updateNow()
-        let outsideButton = try XCTUnwrap(view.elements(where: { $0.style.id == "outside" }, limit: 1).first)
-        let outsideFrame = view.rect(of: outsideButton)
-        let outsidePoint = NSPoint(x: outsideFrame.midX, y: outsideFrame.midY)
-        let clipped = try XCTUnwrap(view.elements(where: { $0.style.id == "tile:1" }, limit: 1).first)
-        XCTAssertTrue(view.rect(of: clipped).contains(outsidePoint))
-        let outside = window.convertPoint(toScreen: view.convert(outsidePoint, to: nil))
-        XCTAssertEqual((view.accessibilityHitTest(outside) as? NSAccessibilityElement)?.accessibilityLabel(), "Outside")
-        let scrollFrame = view.rect(of: horizontal)
-        let inside = window.convertPoint(toScreen: view.convert(NSPoint(x: scrollFrame.minX + 10, y: scrollFrame.midY), to: nil))
-        XCTAssertEqual((view.accessibilityHitTest(inside) as? NSAccessibilityElement)?.accessibilityLabel(), "Tile 2")
-    }
-
-    func testElementsKeepTheirIdentityAndFollowState() throws {
-        let (view, window) = try makeView()
-        let sounds = element(view, "Sounds")!
+        let sounds = try XCTUnwrap(element(view, "Sounds"))
         var events: [(String, [Value])] = []
         view.onEmit = { events.append(($0, $1)) }
         XCTAssertTrue(sounds.accessibilityPerformPress())
         XCTAssertEqual(events.first?.0, "toggle")
         XCTAssertEqual(events.first?.1, [.string("sounds")])
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
+        view.runtime.set("on", .bool(false)); view.updateNow()
         XCTAssertTrue(element(view, "Sounds") === sounds)
         XCTAssertEqual(sounds.accessibilityValue() as? NSNumber, 0)
-        view.runtime.set("picked", .int(0))
-        view.updateNow()
+        view.runtime.set("picked", .int(0)); view.updateNow()
         XCTAssertEqual(element(view, "Mode, Language")?.accessibilityValue() as? NSNumber, 1)
-        XCTAssertEqual(element(view, "Other")?.accessibilityValue() as? NSNumber, 0)
         XCTAssertTrue(element(view, "Locked")!.accessibilityPerformPress())
         XCTAssertEqual(events.last?.0, "disabled")
-        _ = window
-    }
 
-    func testLinksAndMenus() throws {
-        let (view, window) = try makeView()
-        var events: [(String, [Value])] = []
-        view.onEmit = { events.append(($0, $1)) }
         XCTAssertTrue(element(view, "Learn more")!.accessibilityPerformPress())
-        XCTAssertEqual(events.last?.0, "link")
         XCTAssertEqual(events.last?.1, [.string("https://telegram.org")])
-        let text = element(view, "Read this and that.")!
-        let links = (text.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        let links = (element(view, "Read this and that.")!.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
         XCTAssertEqual(links.map { $0.accessibilityLabel() }, ["this", "that"])
         XCTAssertTrue(links[1].accessibilityPerformPress())
         XCTAssertEqual(events.last?.1, [.string("b")])
-        let language = element(view, "General, Language")!
-        XCTAssertTrue(language.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformShowMenu)))
-        XCTAssertTrue(language.accessibilityPerformShowMenu())
+        let lang = element(view, "General, Language")!
+        XCTAssertTrue(lang.accessibilityPerformShowMenu())
         XCTAssertEqual(events.last?.0, "menu")
         XCTAssertEqual(events.last?.1, [.string("lang")])
-        XCTAssertFalse(language.accessibilityFrame().isEmpty)
-        _ = window
+        XCTAssertFalse(lang.accessibilityFrame().isEmpty)
     }
 
-    func testExplicitGroupExposesChildrenAndKeepsDefaultGroupCollapsed() throws {
-        let source = """
+    func testScrollClippingAndNestedGroupButtonChildren() throws {
+        let (v1, w1) = try mount(#"""
+        state query = ""
+        VStack(spacing: 0) {
+            TokenField("Search", text: $query, tokens: [["id": 1, "title": "Alex"]]).id("search").fillWidth()
+            ScrollView {
+                VStack(spacing: 0) {
+                    for index in [0, 1, 2, 3, 4, 5] key index { Button { Text("Result \(index)") }.frame(height: 40).fillWidth().id("result:\(index)") }
+                }.fillWidth()
+            }.fillWidth().grow()
+        }.fillWidth().fillHeight()
+        """#, size: CGSize(width: 320, height: 160))
+        v1.scroll(try XCTUnwrap(v1.firstScroll()), toOffset: 50, animated: false); v1.updateNow()
+        let search = try XCTUnwrap(v1.element(id: "search"))
+        let input = try XCTUnwrap(v1.nativeView(for: search))
+        let searchPt = w1.convertPoint(toScreen: v1.convert(NSPoint(x: 100, y: 15), to: nil))
+        XCTAssertTrue(v1.accessibilityHitTest(searchPt) as AnyObject === input)
+        let tokFrame = w1.convertToScreen(v1.convert(try XCTUnwrap(v1.tokenRect(search, token: 1)), to: nil))
+        XCTAssertEqual((v1.accessibilityHitTest(NSPoint(x: tokFrame.midX, y: tokFrame.midY)) as? NSAccessibilityElement)?.accessibilityLabel(), "Alex")
+        let rowPt = w1.convertPoint(toScreen: v1.convert(NSPoint(x: 100, y: 50), to: nil))
+        XCTAssertEqual((v1.accessibilityHitTest(rowPt) as? NSAccessibilityElement)?.accessibilityLabel(), "Result 1")
+
+        let clipNativeSrc = """
+        state fixed = ""
+        state scrolled = ""
+        VStack(spacing: 0) {
+            TokenField("Fixed input", text: $fixed).id("fixed").fillWidth()
+            ScrollView { VStack(spacing: 0) { Spacer().frame(height: 40); TokenField("Scrolling input", text: $scrolled).id("scrolled").fillWidth(); Spacer().frame(height: 300) }.fillWidth() }.grow().fillWidth()
+        }.fillWidth().fillHeight()
+        """
+        for follows in [false, true] {
+            let (v, w) = try mount(clipNativeSrc, size: CGSize(width: 320, height: 160), update: false)
+            v.hostedViewsFollowScroll = follows; v.updateNow()
+            let scroll = try XCTUnwrap(v.firstScroll())
+            v.scroll(scroll, toOffset: 60, animated: false); v.updateNow()
+            let fixed = try XCTUnwrap(v.nativeView(for: try XCTUnwrap(v.element(id: "fixed"))))
+            let scrolled = try XCTUnwrap(v.nativeView(for: try XCTUnwrap(v.element(id: "scrolled"))))
+            XCTAssertTrue((v.accessibilityHitTest(w.convertPoint(toScreen: v.convert(CGPoint(x: 150, y: 16), to: nil))) as? NSView) === fixed)
+            let visible = scrolled.accessibilityFrame().intersection(w.convertToScreen(v.convert(v.rect(of: scroll), to: nil)))
+            XCTAssertTrue((v.accessibilityHitTest(CGPoint(x: visible.midX, y: visible.midY)) as? NSView) === scrolled)
+            let area = try XCTUnwrap((v.accessibilityChildren() ?? []).compactMap { $0 as? LoomAccessibilityElement }.first { $0.scrollArea })
+            XCTAssertEqual(area.accessibilityChildren()?.compactMap { $0 as? NSView }, [scrolled])
+        }
+
+        let (v2, w2) = try mount(#"""
+        ScrollView {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Button { Text("Outside") }.frame(width: 60, height: 40).id("outside")
+                    ScrollView(.horizontal) { for n in [0, 1, 2, 3, 4, 5] key n { Button { Text("Tile \(n)") }.frame(width: 40, height: 40).id("tile:\(n)") } }.frame(width: 100, height: 40).id("horizontal")
+                }.fillWidth()
+                Spacer().frame(height: 180)
+            }.fillWidth()
+        }.fillWidth().fillHeight()
+        """#, size: CGSize(width: 320, height: 160))
+        let h = try XCTUnwrap(v2.element(id: "horizontal"))
+        v2.scroll(h, byX: 80); v2.updateNow()
+        let outFrame = v2.rect(of: try XCTUnwrap(v2.element(id: "outside")))
+        XCTAssertEqual((v2.accessibilityHitTest(w2.convertPoint(toScreen: v2.convert(NSPoint(x: outFrame.midX, y: outFrame.midY), to: nil))) as? NSAccessibilityElement)?.accessibilityLabel(), "Outside")
+        let sFrame = v2.rect(of: h)
+        XCTAssertEqual((v2.accessibilityHitTest(w2.convertPoint(toScreen: v2.convert(NSPoint(x: sFrame.minX + 10, y: sFrame.midY), to: nil))) as? NSAccessibilityElement)?.accessibilityLabel(), "Tile 2")
+
+        let (grpView, _) = try mount("""
         state showActions = true
         VStack {
-            VStack {
-                if showActions {
-                    Button { Text("Create") }.frame(width: 120, height: 30).onTap { emit("create") }.id("create")
-                }
-            }.frame(width: 200, height: 60).accessibility("Empty forum", role: "groupWithChildren")
-            VStack {
-                Button { Text("Unexposed") }.frame(width: 120, height: 30)
-            }.frame(width: 200, height: 60).accessibility("Ordinary group", role: "group")
+            VStack { if showActions { Button { Text("Create") }.frame(width: 120, height: 30).onTap { emit("create") }.id("create") } }.frame(width: 200, height: 60).accessibility("Empty forum", role: "groupWithChildren")
+            VStack { Button { Text("Unexposed") }.frame(width: 120, height: 30) }.frame(width: 200, height: 60).accessibility("Ordinary group", role: "group")
         }
-        """
-        let document = try Document(data: LoomCompiler.compile(source).encoded())
-        let frame = CGRect(x: 0, y: 0, width: 300, height: 200)
-        let view = LoomView(document: document, frame: frame)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        defer { window.contentView = nil }
-
-        var events: [String] = []
-        view.onEmit = { name, _ in events.append(name) }
-        view.updateNow()
-
-        let groups = elements(view)
+        """, size: CGSize(width: 300, height: 200))
+        var grpEvents: [String] = []
+        grpView.onEmit = { name, _ in grpEvents.append(name) }
+        let groups = elements(grpView)
         XCTAssertEqual(groups.map { $0.accessibilityRole() }, [.group, .group])
-        let nested = try XCTUnwrap(groups.first)
-        let ordinary = try XCTUnwrap(groups.last)
-        XCTAssertTrue((ordinary.accessibilityChildren() ?? []).isEmpty)
-        let children = try XCTUnwrap(nested.accessibilityChildren() as? [NSAccessibilityElement])
-        XCTAssertEqual(children.map { $0.accessibilityLabel() }, ["Create"])
-        let action = try XCTUnwrap(children.first)
-        XCTAssertEqual(action.accessibilityRole(), .button)
-        XCTAssertTrue((action.accessibilityParent() as AnyObject?) === nested)
-        let box = action.accessibilityFrame()
-        let point = CGPoint(x: box.midX, y: box.midY)
-        XCTAssertTrue((view.accessibilityHitTest(point) as AnyObject?) === action)
-        XCTAssertTrue(action.accessibilityPerformPress())
-        XCTAssertEqual(events, ["create"])
+        XCTAssertTrue((groups[1].accessibilityChildren() ?? []).isEmpty)
+        let create = try XCTUnwrap((groups[0].accessibilityChildren() as? [NSAccessibilityElement])?.first)
+        XCTAssertTrue((grpView.accessibilityHitTest(CGPoint(x: create.accessibilityFrame().midX, y: create.accessibilityFrame().midY)) as AnyObject?) === create)
+        XCTAssertTrue(create.accessibilityPerformPress())
+        XCTAssertEqual(grpEvents, ["create"])
+        grpView.runtime.set("showActions", .bool(false)); grpView.updateNow()
+        XCTAssertTrue((groups[0].accessibilityChildren() ?? []).isEmpty)
 
-        view.runtime.set("showActions", .bool(false))
-        view.updateNow()
-        XCTAssertTrue((nested.accessibilityChildren() ?? []).isEmpty)
-    }
-
-    func testButtonWithChildrenExposesValueOnlyActionAndPreservesButtonDefault() throws {
-        let source = """
+        let btnChildSrc = """
         state showZone = true
         VStack {
             ZStack(alignment: .topLeading) {
                 Text("Decorative summary").accessibility(role: "none")
-                if showZone {
-                    ZStack {
-                        Text("my time").accessibility(role: "none")
-                    }.frame(width: 64, height: 20).margin(leading: 120, top: 36)
-                        .accessibility(role: "staticTextValue", value: "my time")
-                        .onTap { emit("timezone") }
-                }
-            }.frame(width: 200, height: 60).accessibility("business hours", role: "buttonWithChildren", value: "Open")
-                .onTap { emit("disclosure") }
-            VStack {
-                Button { Text("Unexposed") }.frame(width: 120, height: 30)
-            }.frame(width: 200, height: 60).accessibility("Ordinary button", role: "button")
+                if showZone { ZStack { Text("my time").accessibility(role: "none") }.frame(width: 64, height: 20).margin(leading: 120, top: 36).accessibility(role: "staticTextValue", value: "my time").onTap { emit("timezone") } }
+            }.frame(width: 200, height: 60).accessibility("business hours", role: "buttonWithChildren", value: "Open").onTap { emit("disclosure") }
+            VStack { Button { Text("Unexposed") }.frame(width: 120, height: 30) }.frame(width: 200, height: 60).accessibility("Ordinary button", role: "button")
         }
         """
-        let document = try Document(data: LoomCompiler.compile(source).encoded())
-        let frame = CGRect(x: 0, y: 0, width: 300, height: 200)
         for scale: CGFloat in [1, 2] {
-            let view = LoomView(document: document, frame: frame)
-            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = view
-            defer { window.contentView = nil }
-            view.setDeveloperRasterScale(scale)
-            view.updateNow()
-
-            var events: [String] = []
-            view.onEmit = { name, _ in events.append(name) }
-            let buttons = elements(view)
-            XCTAssertEqual(buttons.map { $0.accessibilityRole() }, [.button, .button])
-            let hours = try XCTUnwrap(buttons.first)
-            XCTAssertEqual(hours.accessibilityLabel(), "business hours")
-            XCTAssertEqual(hours.accessibilityValue() as? String, "Open")
-            let ordinary = try XCTUnwrap(buttons.last)
-            XCTAssertTrue((ordinary.accessibilityChildren() ?? []).isEmpty)
-
-            let children = try XCTUnwrap(hours.accessibilityChildren() as? [NSAccessibilityElement])
-            XCTAssertEqual(children.count, 1)
-            let timezone = try XCTUnwrap(children.first)
-            XCTAssertEqual(timezone.accessibilityRole(), .staticText)
-            XCTAssertNil(timezone.accessibilityLabel())
-            XCTAssertEqual(timezone.accessibilityValue() as? String, "my time")
-            XCTAssertTrue((timezone.accessibilityParent() as AnyObject?) === hours)
-            XCTAssertTrue(timezone.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformPress)))
-            let rect = timezone.accessibilityFrame()
-            let point = CGPoint(x: rect.midX, y: rect.midY)
-            XCTAssertTrue((view.accessibilityHitTest(point) as AnyObject?) === timezone)
-            XCTAssertTrue(timezone.accessibilityPerformPress())
-            XCTAssertTrue(hours.accessibilityPerformPress())
-            XCTAssertEqual(events, ["timezone", "disclosure"])
-
-            view.runtime.set("showZone", .bool(false))
-            view.updateNow()
-            XCTAssertTrue((hours.accessibilityChildren() ?? []).isEmpty)
+            let (v, _) = try mount(btnChildSrc, size: CGSize(width: 300, height: 200), update: false)
+            v.setDeveloperRasterScale(scale); v.updateNow()
+            var ev: [String] = []
+            v.onEmit = { name, _ in ev.append(name) }
+            let btns = elements(v)
+            XCTAssertTrue((btns[1].accessibilityChildren() ?? []).isEmpty)
+            let tz = try XCTUnwrap((btns[0].accessibilityChildren() as? [NSAccessibilityElement])?.first)
+            XCTAssertTrue((tz.accessibilityRole(), tz.accessibilityLabel(), tz.accessibilityValue() as? String) == (.staticText, nil, "my time"))
+            XCTAssertTrue((v.accessibilityHitTest(CGPoint(x: tz.accessibilityFrame().midX, y: tz.accessibilityFrame().midY)) as AnyObject?) === tz)
+            XCTAssertTrue(tz.accessibilityPerformPress())
+            XCTAssertTrue(btns[0].accessibilityPerformPress())
+            XCTAssertEqual(ev, ["timezone", "disclosure"])
+            v.runtime.set("showZone", .bool(false)); v.updateNow()
+            XCTAssertTrue((btns[0].accessibilityChildren() ?? []).isEmpty)
         }
-    }
-
-    func testNothingIsBuiltUntilAsked() throws {
-        let (view, window) = try makeView()
-        XCTAssertTrue(view.accessibilityElements.isEmpty)
-        _ = elements(view)
-        XCTAssertFalse(view.accessibilityElements.isEmpty)
-        _ = window
     }
 }

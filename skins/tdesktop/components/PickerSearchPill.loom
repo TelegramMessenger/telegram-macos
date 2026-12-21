@@ -1,0 +1,5 @@
+component PickerSearchPill(fill = "surface") {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) { content }.frame(height: 30).fillWidth().background("surface").cornerRadius(15).clip()
+    }
+}

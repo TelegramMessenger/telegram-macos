@@ -1,17 +1,19 @@
-import newsSearch
 import newsList
+import "./news.motion.loom"
 import "./news.post.loom"
 
 func searchResultStatus(postCount) = postCount == nil ? "failed" : (postCount == 0 ? "empty" : "posts")
 
-component NewsSearchPanel(rows, avatars, status, bottomInset, pinch, pinchAnimation, anchorY) {
+component NewsSearchPanel(joining, rows, avatars, status, query, bottomInset, pinch, pinchAnimation, anchorY, now = 0, sidebar = false) {
     ZStack(alignment: .top) {
         ZStack(alignment: .top) {
             ScrollView {
                 List(spacing: 0) {
                     for row in rows key row.key {
                         if row.kind == "post" {
-                            NewsPostRow(row: row)
+                            NewsPostRow(pending: joining == row.key, row: row, now: now)
+                        } else if row.kind == "stub" {
+                            ZStack {}.frame(height: row.height).fillWidth().id("news_row_\(row.key)")
                         }
                     }
                 }.padding(bottom: bottomInset).fillWidth()
@@ -19,16 +21,25 @@ component NewsSearchPanel(rows, avatars, status, bottomInset, pinch, pinchAnimat
             ZStack(alignment: .topLeading) {
                 for a in avatars key a.key {
                     ZStack(alignment: .topLeading) {
-                        Image(a.avatar).frame(width: 36, height: 36)
-                            .matchedGeometry("news_avatar_\(a.match)").animation(a.morph)
+                        Picture(name: a.avatar).frame(width: 36, height: 36)
+                            .matchedGeometry("news_avatar_\(a.match)").animation(newsMorphFor(a))
                             .accessibility(a.name, role: "button").onTap { newsList.openPeer(a.key) }.id("news_sticky_avatar_\(a.key)")
                     }.frame(width: 36, height: 36).margin(leading: 14, top: a.y).offset(x: a.x)
                 }
             }.fillWidth().fillHeight()
-            if status == "empty" || status == "failed" {
+            if sidebar && status == "empty" {
+                ZStack {
+                    Label(text: l10n("News.SearchController.NoPosts"), role: .secondary).textAlign(.center).id("status")
+                }.padding(horizontal: 2).fillWidth().frame(height: 160).hitThrough()
+            } else if status == "empty" || status == "failed" {
                 VStack(spacing: 0, alignment: .center) {
-                    Text(l10n(status == "failed" ? "News.SearchController.LoadFailed" : "News.SearchController.NoResults"))
-                        .font(.body).color(.secondary).textAlign(.center).id("status")
+                    if status == "empty" {
+                        Media("lottie:duck_empty:once").frame(width: 120, height: 120).id("emptyDuck")
+                        TintedLabel(text: l10n("News.SearchController.NoResults"), font: 17, weight: "semibold").textAlign(.center).margin(top: 8).id("status")
+                        Label(text: l10n("News.SearchController.NoResultsDescription", query), role: .secondary).textAlign(.center).margin(top: 6).id("statusDescription")
+                    } else {
+                        Label(text: l10n("News.SearchController.LoadFailed"), role: .secondary).textAlign(.center).id("status")
+                    }
                     if status == "failed" {
                         TextButton(title: l10n("News.Controller.Retry"), size: 15, weight: "medium", padH: 12, padV: 8, scale: 1.03)
                             .id("retry")

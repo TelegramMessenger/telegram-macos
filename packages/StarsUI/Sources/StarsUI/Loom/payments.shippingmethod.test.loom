@@ -1,0 +1,5 @@
+test "a method closes the modal with its id" {
+    set(options: [["id": "standard", "title": "Standard", "prices": [500]], ["id": "express", "title": "Express", "prices": [1500]]])
+    tap("express")
+    expectCall("ui.done", args: ["express"], count: 1)
+}

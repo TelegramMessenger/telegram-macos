@@ -1,94 +1,85 @@
-import Cocoa
-import TGUIKit
-import LottiePlayer
-import TelegramTheme
+import QuartzCore
+import LoomAppKit
 import SceneEffects
 
-private let walletDiamondHeroWidthRatio: CGFloat = 78 / 118
-
-final class WalletDiamondHeroView: Control {
+final class WalletDiamondHeroView {
     #if arch(arm64)
-    private var diamondView = InteractiveDiamondView(frame: NSZeroRect)
-    private var hasTransferredDiamond = false
+    let diamondView = InteractiveDiamondView(frame: NSZeroRect)
+    private var released = false
+    private var liveDiamond: InteractiveDiamondView? { released ? nil : diamondView }
     #else
-    private let animationView = LottiePlayerView(frame: NSZeroRect)
+    let animationView = LottiePlayerView(frame: NSZeroRect)
     private var didStartAnimation = false
     #endif
+    private var size = CGSize.zero
+    private var isActive = false
+    private var playable = false
+    var isDark = false
+    var diamondWidth: CGFloat = 0
 
-    var isActive = false {
-        didSet {
-            updateAnimation()
-        }
-    }
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init() {
         #if arch(arm64)
-        addSubview(diamondView)
-        set(handler: { [weak self] _ in
-            guard let self, !self.hasTransferredDiamond, !self.diamondView.isPlaying else {
-                return
-            }
-            self.diamondView.playOnce()
-        }, for: .Click)
+        diamondView.slot.view.setAccessibilityElement(false)
         #else
-        animationView.isEventLess = true
-        addSubview(animationView)
-        set(handler: { [weak self] _ in
-            self?.animationView.playAgain()
-        }, for: .Click)
+        animationView.setAccessibilityElement(false)
         #endif
     }
 
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    func layout(_ size: CGSize) {
+        self.size = size
+        activate()
     }
 
-    override func layout() {
-        super.layout()
+    func setPlayable(_ playable: Bool) {
+        self.playable = playable
+        activate()
+        #if !arch(arm64)
+        updateAnimation()
+        #endif
+    }
+
+    private func activate() {
+        guard !isActive, size.width > 0, size.height > 0 else { return }
+        isActive = true
         #if arch(arm64)
-        diamondView.frame = bounds
+        liveDiamond?.update(size: size, diamondWidth: diamondWidth, isVisible: true, lightBackground: !isDark, animationMode: .lottie(loop: false), animateOnAppear: true)
         #else
-        animationView.frame = bounds
+        updateAnimation()
+        #endif
+    }
+
+    func spin(_ velocity: Double, decay: Double) {
+        #if arch(arm64)
+        diamondView.spin(Float(velocity), decay: Float(decay))
+        #endif
+    }
+
+    func replay() {
+        #if arch(arm64)
+        guard let diamond = liveDiamond, !diamond.isPlaying else { return }
+        diamond.playOnce()
+        #else
+        animationView.playAgain()
         #endif
     }
 
     #if arch(arm64)
     @available(macOS 10.15, *)
     func takeTransferDiamond() -> WalletSendTransferAnimationSource? {
-        guard !hasTransferredDiamond, isActive,
-              let source = WalletSendTransferAnimationSource.capture(diamond: diamondView, width: frame.width * walletDiamondHeroWidthRatio) else {
+        guard isActive, let diamond = liveDiamond,
+              let source = WalletSendTransferAnimationSource.capture(diamond: diamond, width: diamondWidth) else {
             return nil
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        hasTransferredDiamond = true
-        let diamond = diamondView
-        diamondView = InteractiveDiamondView(frame: NSZeroRect)
+        released = true
         diamond.prepareForWalletTransfer()
-        diamond.spin(walletSendTransferSpin.velocity, decay: walletSendTransferSpin.decay)
         return source
     }
-
-    private func updateAnimation() {
-        guard !hasTransferredDiamond else {
-            return
-        }
-        if isActive {
-            diamondView.update(size: frame.size, diamondWidth: frame.width * walletDiamondHeroWidthRatio, isVisible: true, lightBackground: !theme.colors.isDark, animationMode: .lottie(loop: false), animateOnAppear: true)
-        } else {
-            diamondView.isRenderingEnabled = false
-        }
-    }
     #else
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        updateAnimation()
-    }
-
     private func updateAnimation() {
-        guard isActive, window != nil else {
+        guard isActive, playable else {
             animationView.set(nil)
             didStartAnimation = false
             return
@@ -97,7 +88,7 @@ final class WalletDiamondHeroView: Control {
             return
         }
         didStartAnimation = true
-        animationView.set(LottieAnimation(compressed: data, key: .init(key: .bundle("wallet_diamond"), size: frame.size), cachePurpose: .none, playPolicy: .onceEnd, maximumFps: 60))
+        animationView.set(LottieAnimation(compressed: data, key: .init(key: .bundle("wallet_diamond"), size: size), cachePurpose: .none, playPolicy: .onceEnd, maximumFps: 60))
     }
     #endif
 }

@@ -1,3 +1,5 @@
+import text
+
 func headerIconY(height, imageHeight, scale) = floor((height - imageHeight) / 2 * scale) / scale
 
 func headerActionButton(id, title, color) =
@@ -40,10 +42,13 @@ func headerReportStatus(fileId) {
     return filter(head + headerPremiumSpans(tail), span => span.text != "")
 }
 
-func headerActionsData(p) {
+func headerStatusHeight(status, width) = text.measure(status, 12, max(width - 80, 0.000001))[1]
+
+func headerActionsData(p, width) {
     let hasStatus = p.kind == "report" && p.statusFileId != nil
     let fit = p.kind == "share"
     let height = hasStatus ? 66 : fit ? p.panelHeight : 36
+    let status = hasStatus ? headerReportStatus(p.statusFileId) : []
     return p.kind == nil ? p : [
         "buttons": headerActionButtons(p),
         "dismiss": p.kind != "photo",
@@ -52,8 +57,8 @@ func headerActionsData(p) {
         "areaInset": p.kind == "report" && p.canBlock ? p.dismissIcon.width + 18 : 0,
         "height": hasStatus ? height - p.border : fit ? height : 35,
         "fit": fit,
-        "status": hasStatus ? headerReportStatus(p.statusFileId) : [],
-        "statusY": hasStatus ? height - 5 - p.statusHeight : 0
+        "status": status,
+        "statusY": hasStatus ? height - 5 - headerStatusHeight(status, width) : 0
     ]
 }
 
@@ -61,14 +66,19 @@ func headerRequestSpans(parts) =
     filter(map(parts, (piece, index) => index % 2 == 1 && index < count(parts) - 1
         ? ["text": piece, "weight": "medium"] : ["text": piece]), span => span.text != "")
 
-func headerRequestData(p) {
-    let parts = split(p.markedTitle ?? "", "**")
-    return p.markedTitle == nil ? p : [
-        "spans": headerRequestSpans(parts),
+func headerRequestData(p, width) {
+    let hasRequest = p.requester != nil
+    let markedTitle = hasRequest ? l10n(p.isChannel ? "Chat.InviteRequestAdminChannel" : "Chat.InviteRequestAdminGroup", p.requester, p.chat) : p.markedTitle
+    let parts = split(markedTitle ?? "", "**")
+    let spans = headerRequestSpans(parts)
+    let height = hasRequest ? text.measure(spans, 13, max(width - 60, 0.000001))[1] : p.wrappedHeight
+    return markedTitle == nil ? p : [
+        "spans": spans,
         "text": join(parts, ""),
+        "info": hasRequest ? l10n("Chat.InviteRequestInfo", p.chat, formatDate(p.timestamp, "dateTimeSeconds")) : p.info,
         "dismissWidth": p.dismissIcon.width,
         "dismissY": headerIconY(36, p.dismissIcon.height, p.dismissIcon.scale),
-        "overflowY": min(0, round((36 - p.wrappedHeight) / 2))
+        "overflowY": min(0, round((36 - height) / 2))
     ]
 }
 
@@ -87,15 +97,24 @@ func headerFeeData(p) {
     ]
 }
 
+func headerRemoveFeeQuestion(request) = [
+    "title": l10n("Chat.Header.RemoveFee.Confirm.Header"),
+    "text": l10n(request.monoforum ? "Chat.Header.RemoveFee.Monoforum.Confirm.Info" : "Chat.Header.RemoveFee.Confirm.Info", request.title),
+    "ok": l10n("Chat.Header.RemoveFee.Confirm.OK"),
+    "option": request.revenue > 0 ? l10n("Chat.Header.RemoveFee.Confirm.Option", l10nPlural("Star.List.Item.Count", request.revenue)) : nil,
+    "checked": false
+]
+
 func headerPendingTitle(p) = p.importerIds == nil ? p.title : l10n("Chat.Header.RequestToJoin_other", p.total)
 
 func headerPendingData(p) {
     let peers = slice(filter(p.importerIds ?? [], id => id != nil), 0, 3)
     return p.importerIds == nil ? p : [
-        "avatars": reverse(map(peers, (id, index) => ["key": id, "name": (index == 0 ? "peer:" : "peerClip:") + id, "x": index * 27])),
+        "peerIds": peers,
+        "avatars": reverse(map(peers, (id, index) => ["key": id, "name": "peer:" + id, "clipped": index > 0, "x": index * 27])),
         "count": count(peers),
         "title": headerPendingTitle(p),
-        "titleWidth": p.titleWidth,
+        "titleWidth": text.measure(l10nPlural("Chat.Header.RequestToJoin", p.total), ["size": 13, "weight": "medium"])[0],
         "dismissWidth": p.dismissIcon.width,
         "dismissY": headerIconY(36, p.dismissIcon.height, p.dismissIcon.scale)
     ]
@@ -107,11 +126,13 @@ func headerTranslateTitle(p) =
     : p.translation.translated ? l10n("Chat.Translate.ShowOriginal") + (p.translation.original == nil ? "" : " (" + p.translation.original + ")")
     : l10n("Chat.Translate.To", l10n(p.translation.targetKey))
 
+func headerBotManagerStopSize(p) = text.measure(l10n(p.isPaused ? "Chat.BotManager.Start" : "Chat.BotManager.Stop"), ["size": 13, "weight": "medium"])
+
 func headerBotManagerData(p) = p.isPaused == nil ? p : mergeRecord(p, [
     "status": l10n(p.isPaused ? "Chat.BotManager.Paused" : p.canReply ? "Chat.BotManager.FullAccess" : "Chat.BotManager.ReadOnly"),
     "stop": l10n(p.isPaused ? "Chat.BotManager.Start" : "Chat.BotManager.Stop"),
     "showStop": p.canReply || p.isPaused,
-    "stopWidth": p.stopTextWidth + 8,
-    "stopHeight": p.stopTextHeight + 4,
+    "stopWidth": headerBotManagerStopSize(p)[0] + 8,
+    "stopHeight": headerBotManagerStopSize(p)[1] + 4,
     "setupY": headerIconY(40, p.setupHeight, p.backingScale)
 ])

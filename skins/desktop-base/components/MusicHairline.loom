@@ -1,0 +1,3 @@
+component MusicHairline(palette = nil) {
+    Rect().fill(color(palette == nil ? .text : .white, opacity: 0.13))
+}

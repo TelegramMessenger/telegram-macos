@@ -1,25 +1,17 @@
 #if DEBUG
 import AIAssistantUI
 import AssistantStudio
-import ChatListUI
-import ChatUI
 import Cocoa
-import TGUIKit
-import Colors
-import HiddenChats
+import LoomAppKit; import FoundationUtils; import Colors
 import LocalAgent
 import LoomUI
 import LoomCore
 import LoomTelegram
 import LoomTools
-import LoomStore
 import LoomTelegramAPI
-import LoomPlugins
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramTheme
-import ColorPalette
 import SettingsUI
 import InputDataUI
 import Localization
@@ -42,7 +34,7 @@ enum LoomDebugPreview {
 }
 
 enum LoomDebugEditor {
-    private static var monitor: Any?
+    private static var monitor: PlatformObservation?
     private static let activeWorkbenches = NSMapTable<LoomEditorView, StudioWorkbench>.weakToWeakObjects()
 
     private static let themeExport = DispatchQueue(label: "loom-theme-export", qos: .utility)
@@ -68,16 +60,55 @@ enum LoomDebugEditor {
         LoomScreenSource.developmentResolver = { telegramLoomUI.resolver }
         guard let root = checkoutRoot() else { return }
         let prelude = root.appendingPathComponent(LoomPrelude.repositoryPath)
+        let families = root.appendingPathComponent(LoomPrelude.familiesRepositoryPath, isDirectory: true)
+        let catalog = root.appendingPathComponent(LoomTelegramLibraries.repositoryPath)
         let libraries = LoomTelegramLibraries.registry()
         libraries.declare(TelegramReadLibrary.declaration)
-        let registry = LoomLiveRegistry(root: root, prelude: LoomPrelude.telegram, preludePath: LoomPrelude.repositoryPath, libraries: libraries, readPrelude: {
-            (try? String(contentsOf: prelude, encoding: .utf8)).map(LoomPrelude.expand)
+        let registry = LoomLiveRegistry(root: root, prelude: LoomPrelude.telegram, preludePath: LoomPrelude.repositoryPath,
+                                        preludeFamiliesPath: LoomPrelude.familiesRepositoryPath, libraries: libraries, readPrelude: {
+            (try? String(contentsOf: prelude, encoding: .utf8)).map { LoomPrelude.expand(LoomPrelude.assemble($0, families: families)) }
+        }, librariesPath: LoomTelegramLibraries.repositoryPath, readLibraries: {
+            checkoutLibraries(catalog)
         }, readStrings: {
             checkoutStrings(root.appendingPathComponent("Telegram-Mac"))
         })
         LoomLiveRegistry.shared = registry
+        TelegramSkins.shared.observeCheckout(root.appendingPathComponent("skins/OfficialSkins", isDirectory: true))
+        LoomLiveStubs.shared = LoomLiveStubs(registry: registry, screenID: { call in
+            (call.origin as? NSView).flatMap(LoomScreenController.owner(of:))?.screenId
+        }, report: { event, call in
+            showStub(event, origin: call?.origin as? NSView)
+        })
         LoomScreenSource.liveDocuments = (registry.revisions, registry.register)
         LoomScreenResolver.developmentPrelude = { registry.prelude }
+        LoomModalChromeLiveReload.install()
+    }
+
+    private static func checkoutLibraries(_ catalog: URL) -> LoomLibraries? {
+        guard let data = try? Data(contentsOf: catalog) else { return nil }
+        do {
+            let libraries = try LoomTelegramLibraries.registry(catalog: data)
+            libraries.declare(TelegramReadLibrary.declaration)
+            return libraries
+        } catch {
+            NSLog("Loom checkout %@: %@", LoomTelegramLibraries.repositoryPath, String(describing: error))
+            return nil
+        }
+    }
+
+    private static var lastStubToast: CFTimeInterval = 0
+
+    private static func showStub(_ event: LoomLiveStubs.Event, origin: NSView?) {
+        NSLog("%@", event.line)
+        guard event.kind == .action || event.warning != nil else { return }
+        DispatchQueue.main.async {
+            let now = CACurrentMediaTime()
+            guard now - lastStubToast > 1.5 else { return }
+            let window = (origin?.window as? Window) ?? (NSApp.keyWindow as? Window) ?? (NSApp.mainWindow as? Window)
+            guard let window else { return }
+            lastStubToast = now
+            LoomAppUI.toast(event.line, for: window)
+        }
     }
 
     private static func checkoutRoot() -> URL? {
@@ -176,7 +207,7 @@ enum LoomDebugEditor {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { exportTheme(to: overrides.appendingPathComponent("theme")) }
         }
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        monitor = Platform.current.input.monitorLocal(matching: .keyDown) { event in
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             guard flags == [.command, .option], event.charactersIgnoringModifiers?.lowercased() == "l" || event.keyCode == 37 else { return event }
             openFront()

@@ -1,0 +1,15 @@
+component VoiceWaveform(a, v) {
+    let samples = a.wp == nil ? [] : a.wp
+    let total = count(samples)
+    let slots = min(100, max(0, floor(a.ww / 3)))
+    let scale = 14 / (max(0, a.wm) + 1)
+    let bars = map(range(slots), b => (3 + round(reduce(slice(samples, ceil(b * total / slots), ceil((b + 1) * total / slots)), 0, (m, s) => max(m, s)) * scale)) / 17)
+    let metrics = ["width": 2, "gap": 1, "min": 3, "max": 17, "radius": 0]
+    let played = v.cur && v.w != nil && v.w < a.ww ? v.w : 0
+    ZStack(alignment: .topLeading) {
+        Waveform(bars, color: a.wbc, bars: metrics).frame(width: a.ww, height: a.wh)
+        ZStack(alignment: .topLeading) {
+            Waveform(bars, color: a.wfc, bars: metrics).frame(width: a.ww, height: a.wh)
+        }.frame(width: played, height: a.wh).clip().animation(duration: v.sc ? 0 : 0.2, curve: "easeOut")
+    }.frame(width: a.ww, height: a.wh).layoutDirection(.leftToRight)
+}

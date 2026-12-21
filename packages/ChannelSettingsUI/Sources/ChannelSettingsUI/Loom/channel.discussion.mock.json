@@ -1,0 +1,247 @@
+{
+ "width": 420,
+ "height": 720,
+ "state": {
+  "isChannel": true,
+  "peerId": "100",
+  "peerTitle": "Release Notes",
+  "available": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5"
+  ],
+  "linked": {
+   "id": "9",
+   "channel": false,
+   "mainCanPin": true,
+   "linkedCanPin": false
+  },
+  "linkedPeers": [
+   {
+    "id": "9",
+    "title": "Release Notes Chat",
+    "avatar": "peer:9",
+    "group": true,
+    "username": "releasechat"
+   }
+  ],
+  "groups": []
+ },
+ "scenarios": {
+  "linkedNoUnlink": {
+   "state": {
+    "linked": {
+     "id": "9",
+     "channel": false,
+     "mainCanPin": false,
+     "linkedCanPin": false
+    }
+   }
+  },
+  "groupLinked": {
+   "state": {
+    "isChannel": false,
+    "peerTitle": "Chat",
+    "linked": {
+     "id": "7",
+     "channel": true,
+     "mainCanPin": false,
+     "linkedCanPin": false
+    },
+    "linkedPeers": [
+     {
+      "id": "7",
+      "title": "Release Notes",
+      "avatar": "peer:7",
+      "group": false,
+      "username": ""
+     }
+    ]
+   }
+  },
+  "pick": {
+   "state": {
+    "linked": {
+     "id": "",
+     "channel": false,
+     "mainCanPin": true,
+     "linkedCanPin": false
+    },
+    "linkedPeers": [],
+    "groups": [
+     {
+      "id": "1",
+      "title": "Design Workshop",
+      "avatar": "peer:1",
+      "group": true,
+      "username": ""
+     },
+     {
+      "id": "2",
+      "title": "Build Team",
+      "avatar": "peer:2",
+      "group": true,
+      "username": "buildteam"
+     },
+     {
+      "id": "3",
+      "title": "Support Desk with a very long group title that keeps going",
+      "avatar": "peer:3",
+      "group": true,
+      "username": ""
+     },
+     {
+      "id": "4",
+      "title": "Photography",
+      "avatar": "peer:4",
+      "group": true,
+      "username": ""
+     },
+     {
+      "id": "5",
+      "title": "Release Readers",
+      "avatar": "peer:5",
+      "group": true,
+      "username": ""
+     }
+    ]
+   }
+  },
+  "pickNone": {
+   "state": {
+    "linked": {
+     "id": "",
+     "channel": false,
+     "mainCanPin": true,
+     "linkedCanPin": false
+    },
+    "linkedPeers": [],
+    "available": [],
+    "groups": []
+   }
+  },
+  "searching": {
+   "state": {
+    "linked": {
+     "id": "",
+     "channel": false,
+     "mainCanPin": true,
+     "linkedCanPin": false
+    },
+    "linkedPeers": [],
+    "groups": [
+     {
+      "id": "1",
+      "title": "Design Workshop",
+      "avatar": "peer:1",
+      "group": true,
+      "username": ""
+     },
+     {
+      "id": "2",
+      "title": "Build Team",
+      "avatar": "peer:2",
+      "group": true,
+      "username": "buildteam"
+     },
+     {
+      "id": "3",
+      "title": "Support Desk with a very long group title that keeps going",
+      "avatar": "peer:3",
+      "group": true,
+      "username": ""
+     },
+     {
+      "id": "4",
+      "title": "Photography",
+      "avatar": "peer:4",
+      "group": true,
+      "username": ""
+     },
+     {
+      "id": "5",
+      "title": "Release Readers",
+      "avatar": "peer:5",
+      "group": true,
+      "username": ""
+     }
+    ],
+    "searching": true,
+    "query": "de"
+   }
+  },
+  "searchEmpty": {
+   "state": {
+    "linked": {
+     "id": "",
+     "channel": false,
+     "mainCanPin": true,
+     "linkedCanPin": false
+    },
+    "linkedPeers": [],
+    "groups": [
+     {
+      "id": "1",
+      "title": "Design Workshop",
+      "avatar": "peer:1",
+      "group": true,
+      "username": ""
+     },
+     {
+      "id": "2",
+      "title": "Build Team",
+      "avatar": "peer:2",
+      "group": true,
+      "username": "buildteam"
+     },
+     {
+      "id": "3",
+      "title": "Support Desk with a very long group title that keeps going",
+      "avatar": "peer:3",
+      "group": true,
+      "username": ""
+     },
+     {
+      "id": "4",
+      "title": "Photography",
+      "avatar": "peer:4",
+      "group": true,
+      "username": ""
+     },
+     {
+      "id": "5",
+      "title": "Release Readers",
+      "avatar": "peer:5",
+      "group": true,
+      "username": ""
+     }
+    ],
+    "searching": true,
+    "query": "zzz"
+   }
+  },
+  "groupUnset": {
+   "state": {
+    "isChannel": false,
+    "linked": {
+     "id": "",
+     "channel": false,
+     "mainCanPin": false,
+     "linkedCanPin": false
+    },
+    "linkedPeers": []
+   }
+  },
+  "loading": {
+   "state": {
+    "linked": null,
+    "linkedPeers": []
+   }
+  },
+  "wide": {
+   "width": 900
+  }
+ }
+}

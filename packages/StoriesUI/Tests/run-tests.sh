@@ -8,10 +8,9 @@ for index in "${!arguments[@]}"; do
         derived_data="${arguments[$((index + 1))]}"
     fi
 done
-speech="$derived_data/on-device-speech"
-/bin/bash "$repo_root/scripts/build-on-device-speech.sh" "$speech" arm64
-flags=(-lbz2 -liconv "$(cd "$speech" && pwd)/libtelegram_speech.a")
+flags=(-lbz2 -liconv)
 for directory in \
+    speech-native/build \
     libvpx/build/libvpx/lib ffmpeg/build/ffmpeg/lib libopus/build/libopus/lib \
     libwebp/build/libwebp/lib Mozjpeg/build openssl/build/openssl/lib \
     webrtc/build/webrtc OpenH264/build/output/lib dav1d/build/dav1d/lib tde2e/build/tde2e/lib

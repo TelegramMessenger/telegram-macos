@@ -1,5 +1,6 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit; import Colors
+import InputView
 import TelegramTheme
 
 public protocol LoomMutableTextInput: AnyObject {
@@ -7,22 +8,16 @@ public protocol LoomMutableTextInput: AnyObject {
 }
 
 public struct InputDataUIHooks {
-    public let checkSendingAbility: (NSEvent) -> Bool
     public let mainWindow: () -> Window
-    public let detectExternalURL: (String) -> String?
     public let loomEnvironment: (TelegramPresentationTheme) -> LoomUIEnvironment?
     public let globalLinkExecutor: () -> TextViewInteractions
     public let hostingInputSuffixText: (LoomUIEnvironment, String) -> LoomUIEnvironment
 
-    public init(checkSendingAbility: @escaping (NSEvent) -> Bool,
-                mainWindow: @escaping () -> Window,
-                detectExternalURL: @escaping (String) -> String?,
+    public init(mainWindow: @escaping () -> Window,
                 loomEnvironment: @escaping (TelegramPresentationTheme) -> LoomUIEnvironment? = { _ in nil },
                 globalLinkExecutor: @escaping () -> TextViewInteractions = { TextViewInteractions() },
                 hostingInputSuffixText: @escaping (LoomUIEnvironment, String) -> LoomUIEnvironment = { base, _ in base }) {
-        self.checkSendingAbility = checkSendingAbility
         self.mainWindow = mainWindow
-        self.detectExternalURL = detectExternalURL
         self.loomEnvironment = loomEnvironment
         self.globalLinkExecutor = globalLinkExecutor
         self.hostingInputSuffixText = hostingInputSuffixText

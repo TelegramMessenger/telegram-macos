@@ -1,0 +1,94 @@
+import app
+import format
+
+func trimCurrencyEnd(frac) = reduce(range(count(frac)), -1, (acc, i) =>
+    substring(frac, i, i + 1) != "0" && substring(frac, i, i + 1) != "." ? i : acc)
+
+func trimCurrency(s, digits) {
+    let dot = findIndex(range(count(s)), i => substring(s, i, i + 1) == ".")
+    let frac = dot < 0 ? "" : substring(s, dot + 1, min(count(s), dot + 1 + digits))
+    let last = trimCurrencyEnd(frac)
+    return dot < 0 ? s : last < 0 ? substring(s, 0, dot) : substring(s, 0, dot + 1) + substring(frac, 0, last + 1)
+}
+
+func tonAmountText(value, digits) = trimCurrency(format.currency(value, "TON"), digits)
+
+func starsTotalValue(value, nanos) = nanos == 0 ? value : (value * 1000000000 + nanos) / 1000000000
+
+func starsAmountText(value, nanos) {
+    let total = starsTotalValue(value, nanos)
+    return floor(total) == total ? fixed(total, 0) : fixed(total, 2)
+}
+
+func tonUsd(value, rate) = "$" + trimCurrency(str((value / 1000000000) * rate), 2)
+
+func starsUsd(value, nanos, rate) = "$" + trimCurrency(str(starsTotalValue(value, nanos) * rate), 2)
+
+func balanceText(balance, isTon) = balance.text ?? (isTon ? tonAmountText(balance.amount ?? 0, 4) : starsAmountText(balance.amount ?? 0, balance.nanos ?? 0))
+
+func balanceUsd(balance, isTon) = balance.usd ?? (isTon ? tonUsd(balance.amount ?? 0, balance.rate ?? 0) : starsUsd(balance.amount ?? 0, balance.nanos ?? 0, balance.rate ?? 0))
+
+func txAmountText(row) = row.amount ?? (row.isTon == true ? tonAmountText(row.amountValue ?? 0, 2) : starsAmountText(row.amountValue ?? 0, row.amountNanos ?? 0))
+
+func txNegativeAmount(row) = row.amountValue != nil ? (row.amountValue < 0 || (row.amountValue == 0 && (row.amountNanos ?? 0) < 0)) : row.negative == true
+func txValueNegative(row) = row.amountValue != nil ? row.amountValue < 0 : row.negative == true
+func txValuePositive(row) = row.amountValue != nil ? row.amountValue > 0 : row.positive == true
+func txOutgoingTon(row) = row.isTon == true && txNegativeAmount(row)
+
+func transactionTitle(row) = row.source == "peer"
+    ? (row.mediaPurchase == true ? l10n("Stars.Transaction.MediaPurchase") : (row.title ?? ""))
+    : row.source == "unknown" && txOutgoingTon(row) && (row.tonTitle ?? "") != ""
+        ? row.tonTitle
+        : l10n([
+            "appStore": "Star.List.Transaction.AppStore",
+            "fragment": "Star.List.Transaction.Fragment",
+            "playMarket": "Star.List.Transaction.PlayMarket",
+            "premiumBot": "Star.List.Transaction.PremiumBot",
+            "ads": "Star.List.Transaction.Ads",
+            "apiLimitExtension": "Stars.Intro.Transaction.TelegramBotApi.Title",
+            "unknown": "Star.List.Transaction.Unknown"
+        ][row.source] ?? "Star.List.Transaction.Unknown")
+
+func transactionDate(row) = app.fullDate(row.date)
+    + (row.refund == true ? " — " + l10n("Star.List.Refund") : "")
+    + (txOutgoingTon(row) && (row.failed == true || row.pending == true)
+        ? " — " + l10n(row.failed == true ? "Monetization.Transaction.Failed" : "Monetization.Transaction.Pending")
+        : "")
+
+func subscriptionTitle(period) = l10n(
+    period == 2592000 ? "Stars.Subscription.Period.Monthly"
+    : period == 604800 ? "Stars.Subscription.Period.Weekly"
+    : period == 86400 ? "Stars.Subscription.Period.Daily"
+    : "Stars.Subscription.Period.Unknown"
+)
+
+func commissionText(permille) = permille % 10 == 0 ? str(permille / 10) + "%" : str(permille / 10.0) + "%"
+
+func giftTradeText(row) = row.giftResale == true
+    ? l10n(txValueNegative(row) ? "Star.Transaction.GiftPurchase" : "Star.Transaction.GiftSale")
+    : row.giftBid == true ? l10n("Stars.Transaction.GiftAuctionBid") : nil
+
+func paymentText(row) = row.paidMessages != nil ? l10n("Star.Transaction.MessageFee_other", row.paidMessages)
+    : row.premiumMonths != nil ? l10n("Stars.Transaction.PremiumFor", row.premiumMonths)
+    : row.commission != nil ? l10n("Stars.Transaction.Commission", commissionText(row.commission))
+    : nil
+
+func broadcastText(count, grouped) = grouped
+    ? replace(l10n("Star.Transaction.BroadcastMessages_other", count), str(count), format.number(count))
+    : l10n("Star.Transaction.BroadcastMessages_other", count)
+
+func paymentSourceText(row, groupBroadcast) = row.prize == true ? l10n("Stars.Transaction.ReceivedPrize")
+    : row.gift == true ? l10n("Stars.Transaction.Gift")
+    : row.broadcast != nil ? broadcastText(row.broadcast, groupBroadcast)
+    : nil
+
+func transferText(row) = row.sentGift == true ? l10n("Stars.Transaction.ReceivedGift")
+    : row.reaction == true ? l10n("Stars.Transaction.PaidReaction")
+    : row.subscription != nil ? subscriptionTitle(row.subscription)
+    : row.description
+
+func transactionDetail(row, groupBroadcast) = giftTradeText(row)
+    ?? paymentText(row)
+    ?? (row.mediaPurchase == true
+        ? (row.source == "peer" ? (row.title ?? "") : nil)
+        : paymentSourceText(row, groupBroadcast) ?? transferText(row) ?? (txValuePositive(row) ? l10n(row.refund == true ? "Star.List.Refund" : "Stars.Transaction.TopUp") : ""))

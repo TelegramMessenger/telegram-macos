@@ -24,7 +24,7 @@ public enum LoomStoreCodec {
 
     public static func encodeChecked(_ value: Value, limit: Int) -> Result<Data, LoomStoreError> {
         var writer = Writer(limit: limit)
-        guard writer.value(value, depth: 0) else { return .failure(writer.out.count > limit ? .quota : .value) }
+        guard writer.value(value, depth: 0) else { return .failure(writer.error) }
         return .success(writer.out)
     }
 
@@ -34,8 +34,9 @@ public enum LoomStoreCodec {
         return value
     }
 
-    public static func encodeBlob(_ entries: [(String, Data)]) -> Data {
+    static func encodeBlob(_ entries: [(String, Data)], capacity: Int = 0) -> Data {
         var writer = Writer(limit: Int.max)
+        if capacity > 0 { writer.out.reserveCapacity(capacity) }
         writer.out.append(blobMagic)
         writer.varint(UInt64(entries.count))
         for (key, value) in entries {
@@ -66,10 +67,18 @@ public enum LoomStoreCodec {
 
     struct Writer {
         var out = Data()
+        private var needsNormalization = false
+        var error: LoomStoreError { out.count > limit ? .quota : .value }
         var nodes = 0
         let limit: Int
 
         init(limit: Int) { self.limit = limit }
+
+        func canonicalValue(_ value: Value) -> Value? {
+            guard needsNormalization else { return value }
+            if case let .spans(spans) = value { return .string(spans.string) }
+            return LoomStoreCodec.decode(out)
+        }
 
         mutating func varint(_ v: UInt64) {
             var v = v
@@ -80,10 +89,28 @@ public enum LoomStoreCodec {
             out.append(UInt8(v))
         }
 
+        mutating func beginList(_ count: Int, depth: Int) -> Bool {
+            nodes += 1
+            guard nodes <= LoomStoreCodec.maxNodes, depth <= LoomStoreCodec.maxDepth else { return false }
+            listHeader(count)
+            return out.count <= limit
+        }
+
+        private mutating func listHeader(_ count: Int) {
+            out.append(Tag.list.rawValue)
+            varint(UInt64(count))
+        }
+
         mutating func string(_ s: String) {
-            let bytes = Data(s.utf8)
+            let bytes = s.utf8
             varint(UInt64(bytes.count))
-            out.append(bytes)
+            out.append(contentsOf: bytes)
+        }
+
+        private mutating func field(_ key: String, _ item: Value, depth: Int) -> Bool {
+            guard key.utf8.count <= LoomStoreCodec.maxString else { return false }
+            string(key)
+            return value(item, depth: depth + 1)
         }
 
         mutating func value(_ v: Value, depth: Int) -> Bool {
@@ -108,19 +135,24 @@ public enum LoomStoreCodec {
                 out.append(Tag.string.rawValue)
                 string(s)
             case let .spans(s):
+                needsNormalization = true
                 return value(.string(s.string), depth: depth)
             case let .list(l):
-                out.append(Tag.list.rawValue)
-                varint(UInt64(l.count))
+                if l.capacity > max(8, l.count * 2) { needsNormalization = true }
+                listHeader(l.count)
                 for e in l where !value(e, depth: depth + 1) { return false }
             case let .record(r):
                 out.append(Tag.record.rawValue)
-                let pairs = zip(r.keys, r.values).sorted { $0.0 < $1.0 }
-                varint(UInt64(pairs.count))
-                for (k, e) in pairs {
-                    guard k.utf8.count <= LoomStoreCodec.maxString else { return false }
-                    string(k)
-                    guard value(e, depth: depth + 1) else { return false }
+                let keys = r.keys
+                let values = r.values
+                if values.capacity > max(8, values.count * 2) { needsNormalization = true }
+                varint(UInt64(keys.count))
+                if keys.indices.dropFirst().contains(where: { !(keys[$0 - 1] < keys[$0]) }) {
+                    needsNormalization = true
+                    let order = keys.indices.sorted { keys[$0] < keys[$1] }
+                    for i in order where !field(keys[i], values[i], depth: depth) { return false }
+                } else {
+                    for i in keys.indices where !field(keys[i], values[i], depth: depth) { return false }
                 }
             }
             return out.count <= limit
@@ -159,9 +191,11 @@ public enum LoomStoreCodec {
         mutating func string() -> String? {
             guard let n = varint(), n <= UInt64(LoomStoreCodec.maxString), n <= UInt64(data.endIndex - offset) else { return nil }
             let end = offset + Int(n)
-            let s = String(data: data[offset..<end], encoding: .utf8)
+            let bytes = data[offset..<end]
             offset = end
-            return s
+            guard let text = String(data: bytes, encoding: .utf8) else { return nil }
+            if text.utf8.count == bytes.count { return text }
+            return String(decoding: bytes, as: UTF8.self)
         }
 
         mutating func value(depth: Int) -> Value? {

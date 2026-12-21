@@ -1,0 +1,529 @@
+import text
+import "./wallet.collectible.text.loom"
+
+let recipientAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+let recipientTextWidth = 218
+let recipientMenloSize = 11.5
+let recipientCapHeight = 8.383301
+let recipientSingleLineStep = 15.38671875
+let recipientFlip = 0.14
+let recipientSweep = 0.4
+let recipientSettle = 0.546
+let recipientScrambleFrameCount = 32
+let recipientIntroEnd = 2.1
+let recipientTick = 0.045
+let recipientStep = 0.015
+let recipientReal = 0.72
+let recipientGlyphBox = 32
+let recipientStageLength = 0.05
+let recipientLastStage = 26
+let recipientLatinFonts = ["PingFang", "AppleSDGothic", "HiraKaku", "Khmer", "Kefa", "Galvji", "Sinhala", "Lao", "STIX"]
+let recipientEmojiDigit = 1.3705
+
+func recipientPixelFloor(value, scale) = floor(value * scale) / scale
+
+func recipientMenlo(kern) = ["name": "Menlo-Regular", "size": recipientMenloSize, "kern": kern]
+
+func recipientZeroWidth() = text.size("0", ["name": "Menlo-Regular", "size": recipientMenloSize])[0]
+
+func recipientPlaceholder(r) = r.hasPeer && (r.isLoading || r.address == "")
+
+func recipientAddressText(r) = recipientPlaceholder(r) ? padEnd("", 48, "0") : (r.address != "" ? r.address : "—")
+
+func recipientGroups(address) = map(range(ceil(count(address) / 4)), i => substring(address, i * 4, min(count(address), i * 4 + 4)))
+
+func recipientGroupsSample(n) = join(map(range(n), i => "0000"), " ")
+
+func recipientGroupsPerLine(menlo) = reduce(range(6), 1, (best, i) => ceil(text.size(recipientGroupsSample(i + 1), menlo)[0]) <= recipientTextWidth ? i + 1 : best)
+
+func recipientGridSpans(address, columns) = reduce(recipientGroups(address), [], (spans, group, position) =>
+    spans + (position > 0 ? [["text": position % columns == 0 ? "\n" : " ", "color": "text"]] : [])
+        + [["text": group, "color": (floor(position / columns) + position % columns) % 2 == 0 ? "text" : "secondary"]])
+
+func recipientLayout(r) {
+    let nameFont = collectibleFont(r.fontFamily, 14, "medium")
+    let usernameFont = collectibleFont(r.fontFamily, 13, "regular")
+    let username = r.username != "" ? "@" + r.username : ""
+    let usernameMax = floor(recipientTextWidth * 0.45)
+    let usernameSize = username != "" ? text.measure(username, usernameFont, usernameMax, 1) : [0, 0, 0]
+    let nameMax = max(1, recipientTextWidth - (username != "" ? usernameSize[0] + 6 : 0))
+    let nameSize = text.measure(r.name, nameFont, nameMax, 1)
+    let kern = recipientZeroWidth() * 0.08
+    let menlo = recipientMenlo(kern)
+    let columns = recipientGroupsPerLine(menlo)
+    let spans = recipientGridSpans(recipientAddressText(r), columns)
+    let addressSize = text.measure(spans, menlo)
+    let titleHeight = max(17, max(nameSize[1], usernameSize[1]))
+    let textHeight = titleHeight + 2 + addressSize[1]
+    let height = max(60, textHeight + 12)
+    let textY = recipientPixelFloor((height - textHeight) / 2, r.scale)
+    let lift = recipientPixelFloor(text.clusters("A", nameFont)[0].baseline, r.scale) - recipientPixelFloor(text.clusters("A", usernameFont)[0].baseline, r.scale)
+    return ["height": height, "nameFont": nameFont, "usernameFont": usernameFont, "menlo": menlo, "kern": kern,
+        "avatarY": recipientPixelFloor((height - 36) / 2, r.scale), "lineHeight": text.measure("0", menlo)[1], "baseline": text.clusters("0", menlo)[0].baseline,
+        "username": username, "nameMax": nameMax, "usernameMax": usernameMax,
+        "nameX": 60, "nameY": textY, "nameW": nameSize[0], "nameH": nameSize[1],
+        "usernameX": 66 + nameSize[0], "usernameY": textY + lift, "usernameW": usernameSize[0], "usernameH": usernameSize[1],
+        "addressX": 60, "addressY": textY + 1 + titleHeight + 2, "addressW": addressSize[0], "addressH": addressSize[1],
+        "spans": spans, "grid": join(map(spans, s => s.text), "")]
+}
+
+func recipientAlphabetGlyph(hash) = substring(recipientAlphabet, bitAnd(hash, 2147483647) % 62, bitAnd(hash, 2147483647) % 62 + 1)
+
+func recipientScrambleCharacter(place, tick) = recipientAlphabetGlyph(bitXor(wrapMul(place, 2654435761), wrapMul(tick, 40503)))
+
+func recipientAddressCells(L) {
+    let primaries = reduce(L.spans, [], (flags, s) => flags + map(range(count(s.text)), i => s.color == "text"))
+    let breaks = reduce(range(count(L.grid)), [0], (n, i) => n + [n[i] + (substring(L.grid, i, i + 1) == "\n" ? 1 : 0)])
+    return map(filter(text.clusters(L.spans, L.menlo), c => c.text != "\n"), c => [...c, "place": c.index - breaks[c.index], "primary": primaries[c.index], "space": c.text == " "])
+}
+
+func recipientScrambleUpdate(s, r, now, opening) {
+    let continues = s.known && s.peer == r.peerId && s.phase == "loading"
+    let phase = recipientPlaceholder(r) ? "loading" : (r.hasPeer && continues && !opening ? "revealing" : "ready")
+    return s.known && s.peer == r.peerId && s.address == r.address && s.loading == r.isLoading ? s
+        : ["known": true, "peer": r.peerId, "address": r.address, "loading": r.isLoading, "phase": phase, "since": continues ? s.since : now, "revealSince": now, "tickBase": continues ? now - s.since : 0]
+}
+
+func recipientRevealed(place, total, elapsed) = elapsed >= recipientSweep * place / max(total - 1, 1)
+
+func recipientScrambleLine(cells, primary, tick, elapsed) =
+    join(map(cells, (c, i) => (i > 0 && c.line != cells[i - 1].line ? "\n" : "") + (c.space || c.primary != primary || recipientRevealed(c.place, count(cells), elapsed) ? " " : recipientScrambleCharacter(c.place, tick))), "")
+
+func recipientSettledLine(cells, primary, elapsed) =
+    join(map(cells, (c, i) => (i > 0 && c.line != cells[i - 1].line ? "\n" : "") + (c.space || c.primary != primary || !recipientRevealed(c.place, count(cells), elapsed) ? " " : c.text)), "")
+
+func recipientLoadingLines(cells, primary) = map(range(recipientScrambleFrameCount), tick => recipientScrambleLine(cells, primary, tick, -1))
+
+func recipientRevealLines(cells, primary, base) = map(range(16), i => recipientScrambleLine(cells, primary, floor((base + i * 0.035) / recipientFlip), i * 0.035))
+
+func recipientSettledLines(cells, primary) = map(range(16), i => recipientSettledLine(cells, primary, i * 0.035))
+
+func recipientNoise(a, salt) = hash32(a, salt) % 10000 / 10000
+
+func recipientStart(x, salt, delay) = 0.1 + delay + 0.5 * (x / 300) + 0.14 * recipientNoise(floor(x * 10), salt)
+
+func recipientFall(u) = 1 + 1.9 * (u - 1) * (u - 1) * (u - 1) + 0.9 * (u - 1) * (u - 1)
+func recipientSpeed(u) = 5.7 * (u - 1) * (u - 1) + 1.8 * (u - 1)
+
+func recipientPass(target) = reduce(range(18), [0, 1], (span, i) =>
+    recipientFall((span[0] + span[1]) / 2) < target ? [(span[0] + span[1]) / 2, span[1]] : [span[0], (span[0] + span[1]) / 2])[1]
+
+func recipientRandom(index, salt, tick) = recipientAlphabetGlyph(bitXor(bitXor(wrapMul(index, 2654435761), wrapMul(tick, 40503)), wrapMul(salt, 97)))
+
+func recipientWeight(n, index) = pow(1 - index / (n - 1), 1.6)
+func recipientWeights(n) {
+    let total = max(sum(map(range(n - 1), i => recipientWeight(n, i + 1))), 0.001)
+    return map(range(n), i => i == 0 ? 0.8 : recipientWeight(n, i) / total * 1.4)
+}
+let recipientTrailWeights = map(range(15), n => n < 2 ? [0.8] : recipientWeights(n))
+
+func recipientGrid(from, to) = [from] + map(range(max(0, ceil(to / recipientStep) - floor(from / recipientStep) - 1)), i => (floor(from / recipientStep) + 1 + i) * recipientStep) + [to]
+func recipientTickAt(time) = floor(time / recipientTick + 0.0001)
+
+func recipientHeadPoint(time, start, fall, travel, limit, line) {
+    let u = (time - start) / fall
+    let path = recipientFall(u)
+    let length = min(max(recipientSpeed(u), 0) * travel / fall * 0.04, limit)
+    let enter = line > 0 ? min(max(travel * path / line, 0), 1) : min(max(u, 0) / 0.4, 1)
+    return ["t": time, "y": travel * (path - 1), "length": length, "n": length > 1 ? min(2 + floor(length / 1.2), 14) : 1, "a": line > 0 ? enter * enter : enter]
+}
+
+func recipientTrailEnd(fall, travel) = 1 - (1.8 + sqrt(3.24 + 22.8 * 1.2 * fall / (travel * 0.04))) / 11.4
+
+func recipientHead(index, salt, start, fall, travel, limit, line) {
+    let cut = start + fall * recipientTrailEnd(fall, travel)
+    let end = start + fall * recipientReal
+    let first = recipientTickAt(start)
+    let landing = map(recipientGrid(end, start + fall), t => recipientHeadPoint(t, start, fall, travel, limit, line))
+    return ["end": end,
+        "fall": ["spans": [[start, cut - 0.000001], [cut + 0.000001, end]], "step": recipientStep, "start": start, "duration": fall, "travel": travel, "limit": limit, "line": line,
+            "scale": 0.04, "enter": 0.4, "head": 0.8, "path": [1.9, 0.9], "speed": [5.7, 1.8], "above": 1, "first": 2, "per": 1.2, "most": 14,
+            "tick": recipientTick, "firstTick": first, "glyphs": map(range(recipientTickAt(end) - first + 1), k => recipientRandom(index, salt, first + k)), "length": recipientIntroEnd],
+        "landing": ["times": map(landing, p => p.t), "y": map(landing, p => p.y), "opacity": map(landing, p => 0.8 * p.a)]]
+}
+
+func recipientStageDue(start, stage) = start < (stage + 2) * recipientStageLength
+func recipientStageAlive(end, stage, clock) = clock.from < 0 ? end > stage * recipientStageLength : end > clock.from
+func recipientDue(items, stage) = filter(items, i => recipientStageDue(i.start, stage))
+
+func recipientRainFont(font, base) = font == base || any(recipientLatinFonts, name => contains(font, name)) ? "own" : contains(font, "Emoji") ? "emoji" : "regular"
+
+func recipientKeepGlyphs(head, digits) = [...head, "fall": [...head.fall, "glyphs": map(head.fall.glyphs, g => (indexOf("0123456789", g) >= 0) == digits ? g : "")]]
+
+func recipientSmear() = ["weights": recipientTrailWeights, "color": "secondary"]
+
+func recipientRains(head, kind, secondary) {
+    let size = (secondary ? 13 : 14) * recipientEmojiDigit
+    let own = secondary ? "walletRecipientUsername" : "walletRecipientName"
+    let regular = secondary ? "walletRecipientUsername" : "tokenTitle"
+    return kind == "own" ? [["font": own, "head": head]]
+        : kind == "regular" ? [["font": regular, "head": head]]
+        : [["font": regular, "head": recipientKeepGlyphs(head, false)], ["font": "", "size": size, "lift": secondary ? 3 : 4, "shift": size * 0.0663, "head": recipientKeepGlyphs(head, true)]]
+}
+
+func recipientGlyphCount(clusters) = sum(map(clusters, c => c.glyphs ?? 1))
+
+func recipientTitleClusters(string, font, width) = filter(text.clusters(string, font, width, 1), c => trim(c.text) != "" || c.truncation)
+
+func recipientTitleShift(string, font, width) = (text.clusters(string, font, width, 1)[0].index ?? 0) == 0 ? 0
+    : text.measure(string, font, width, 1)[0] - text.size(string, font, width, 1)[0]
+
+func recipientTitlePiece(c, glyph, x, secondary, base) {
+    let start = recipientStart(x + c.x, 51 + glyph, 0)
+    let fall = 0.3 + 0.08 * recipientNoise(glyph, 52)
+    return ["key": glyph, "from": c.index, "to": c.index + max(1, c.length), "x": x + c.x, "width": c.width, "secondary": secondary && !c.truncation,
+        "start": start, "end": start + fall * recipientReal, "spec": [glyph, 53, start, fall, 24.2, secondary ? 15.6 : 16.8, 0],
+        "font": recipientRainFont(c.font, base), "rainSecondary": secondary, "head": nil, "rains": nil]
+}
+
+func recipientHeadOf(spec) = recipientHead(spec[0], spec[1], spec[2], spec[3], spec[4], spec[5], spec[6])
+
+func recipientPieceFilled(p) {
+    let head = recipientHeadOf(p.spec)
+    return [...p, "head": head, "rains": recipientRains(head, p.font, p.rainSecondary)]
+}
+
+func recipientWants(item, lo, hi) = item.head == nil && item.start >= lo && item.start < hi
+
+func recipientPlanFill(plan, lo, hi) = [...plan,
+    "names": map(plan.names, p => recipientWants(p, lo, hi) ? recipientPieceFilled(p) : p),
+    "usernames": map(plan.usernames, p => recipientWants(p, lo, hi) ? recipientPieceFilled(p) : p),
+    "columns": map(plan.columns, c => recipientWants(c, lo, hi) ? [...c, "head": recipientHeadOf(c.spec)] : c),
+    "avatar": [...plan.avatar, "heads": map(plan.avatar.heads, d => recipientWants(d, lo, hi) ? [...d, "head": recipientHeadOf(d.spec)] : d)]]
+
+func recipientPlanHorizon(stage) = 0.15 + stage * 0.1
+
+func recipientPlanAhead(plan, stage) = recipientPlanFill(plan, (stage + 2) * recipientStageLength, recipientPlanHorizon(stage))
+
+func recipientPlanStart(r, L) = recipientPlanAhead(recipientIntroSkeleton(r, L), 0)
+
+func recipientTitlePieces(clusters, x, secondary, offset, base) =
+    map(clusters, (c, i) => recipientTitlePiece(c, offset + recipientGlyphCount(slice(clusters, 0, i)), x, secondary, base))
+
+func recipientAddressRows(cells) = map(range(1 + reduce(cells, 0, (n, c) => max(n, c.line))), line => filter(cells, c => c.line == line))
+
+func recipientAddressLine(rows) = count(rows) > 1 ? rows[1][0].baseline - rows[0][0].baseline : recipientSingleLineStep
+
+func recipientAddressColumns(L, cells) = recipientAddressColumnsReusing(L, cells, [])
+
+func recipientAddressColumnsReusing(L, cells, reuse) {
+    let rows = recipientAddressRows(cells)
+    let line = recipientAddressLine(rows)
+    return filter(map(range(count(rows[0])), column => recipientAddressColumn(L, rows, line, column, reuse)), c => c != nil)
+}
+
+func recipientAddressHeads(plan) = filter(plan.columns, c => c.head != nil)
+
+func recipientAddressColumn(L, rows, line, column, reuse) {
+    let present = filter(range(count(rows)), row => column < count(rows[row]) && !rows[row][column].space)
+    let bottom = count(present) > 0 ? present[count(present) - 1] : 0
+    let start = recipientStart(L.addressX + rows[0][column].x, 1, 0.08)
+    let fall = 0.36 + 0.1 * recipientNoise(column, 2)
+    let spec = [column, 7, start, fall, line * (bottom + 1), 13.8, line]
+    let kept = first(reuse, h => h.column == column && h.spec == spec)
+    return count(present) == 0 ? nil : [
+        "column": column, "row": bottom, "start": start, "end": start + fall, "fall": fall, "ready": start + fall, "cell": rows[bottom][column],
+        "spec": spec, "head": kept != nil ? kept.head : nil,
+        "passed": map(filter(present, row => row != bottom), row => recipientAddressFlicker(rows[row][column], row, column, start + recipientPass((row + 1) / (bottom + 1)) * fall))]
+}
+
+func recipientAddressFlicker(cell, row, column, at) {
+    let times = recipientTicks(at, at + 0.14)
+    return ["row": row, "cell": cell, "times": times, "settled": at + 0.14, "text": map(times, t => recipientRandom(column, 11 + row, recipientTickAt(t)))]
+}
+
+func recipientTicks(from, to) = [from] + map(range(max(0, ceil(to / recipientTick) - floor(from / recipientTick) - 1)), i => (floor(from / recipientTick) + 1 + i) * recipientTick) + [to]
+
+func recipientAvatarPlan(L) {
+    let columns = max(3, floor(36 / max(1, recipientZeroWidth())))
+    let rows = max(2, floor(36 / 10.5))
+    let width = 36 / columns
+    let height = 36 / rows
+    let passes = map(range(rows), row => recipientPass((row + 1.6) / (rows + 0.6)))
+    let drops = map(range(columns), column => ["start": recipientStart(16 + width * column, 31, 0), "fall": 0.3 + 0.08 * recipientNoise(column, 32)])
+    let cells = map(range(rows * columns), id => recipientAvatarCell(id, columns, rows, width, height, drops[id % columns], passes[floor(id / columns)]))
+    return ["columns": columns, "rows": rows, "width": width, "height": height, "cells": cells, "starts": map(cells, c => c.decode),
+        "heads": map(range(columns), column => ["column": column, "start": drops[column].start, "end": drops[column].start + drops[column].fall, "x": width * column, "still": recipientRandom((rows - 1) * columns + column, 77, 0),
+            "spec": [column, 79, drops[column].start, drops[column].fall, height * (rows + 0.6), 13.8, height], "head": nil])]
+}
+
+func recipientAvatarCell(id, columns, rows, width, height, drop, pass) {
+    let row = floor(id / columns)
+    let last = row == rows - 1
+    let passed = drop.start + pass * drop.fall
+    let settled = last ? drop.start + drop.fall : passed + 0.14
+    let times = recipientTicks(passed, settled)
+    return ["id": id, "start": passed, "row": row, "last": last, "x": width * (id % columns), "y": height * row, "passed": passed, "settled": settled,
+        "decode": settled + 0.1 + 0.04 * recipientNoise(row * 7 + id % columns, 71), "times": times,
+        "text": last ? [] : map(times, t => recipientRandom(id, 78, recipientTickAt(t))), "still": recipientRandom(id, 77, 0)]
+}
+
+func recipientAddressBlends(L, cells, columns) {
+    let ends = map(columns, c => ["column": c.column, "row": c.row, "ready": c.ready])
+    let groups = reduce(cells, [], (groups, c, i) => !c.primary || c.space ? groups
+        : i > 0 && cells[i - 1].primary && !cells[i - 1].space && cells[i - 1].line == c.line
+            ? slice(groups, 0, count(groups) - 1) + [[...groups[count(groups) - 1], "cells": groups[count(groups) - 1].cells + [c]]]
+            : groups + [["from": c.index, "line": c.line, "cells": [c]]])
+    return map(groups, g => ["from": g.from, "to": g.from + count(g.cells), "ready": recipientGroupReady(g, cells, ends)])
+}
+
+func recipientGroupReady(group, cells, ends) {
+    let first = first(cells, c => c.line == group.line).index
+    return 0.06 + reduce(group.cells, 0, (ready, c) => max(ready, recipientCellReady(first(ends, e => e.column == c.index - first), group.line)))
+}
+
+func recipientCellReady(end, line) = end.ready + (end.row == line ? 0 : 0.14)
+
+func recipientIntroPlan(r, L) = recipientPlanFill(recipientIntroSkeleton(r, L), -1, 99)
+
+func recipientIntroSkeleton(r, L) {
+    let cells = recipientAddressCells(L)
+    let columns = recipientAddressColumns(L, cells)
+    let nameClusters = recipientTitleClusters(r.name, L.nameFont, L.nameMax)
+    let names = recipientTitlePieces(nameClusters, L.nameX + recipientTitleShift(r.name, L.nameFont, L.nameMax), false, 0, text.clusters("A", L.nameFont)[0].font)
+    let usernames = L.username == "" ? [] : recipientTitlePieces(recipientTitleClusters(L.username, L.usernameFont, L.usernameMax), L.usernameX, true, recipientGlyphCount(nameClusters), text.clusters("A", L.usernameFont)[0].font)
+    return ["names": names, "usernames": usernames, "cells": cells, "columns": columns, "blends": recipientPlaceholder(r) ? [] : recipientAddressBlends(L, cells, columns), "avatar": recipientAvatarPlan(L)]
+}
+
+func recipientTitlesKept(before, L0, r, L) = before != nil && L0 != nil && before.name == r.name && L0.username == L.username && L0.nameFont == L.nameFont
+    && L0.usernameFont == L.usernameFont && L0.nameMax == L.nameMax && L0.usernameMax == L.usernameMax && L0.nameX == L.nameX && L0.usernameX == L.usernameX
+
+func recipientIntroPlanAfter(previous, before, L0, r, L) {
+    let cells = recipientAddressCells(L)
+    let columns = recipientAddressColumnsReusing(L, cells, recipientAddressHeads(previous))
+    return [...previous, "cells": cells, "columns": columns, "blends": recipientPlaceholder(r) ? [] : recipientAddressBlends(L, cells, columns)]
+}
+
+func recipientIntroPlanFrom(previous, before, L0, r, L) = previous != nil && recipientTitlesKept(before, L0, r, L) ? recipientIntroPlanAfter(previous, before, L0, r, L) : recipientIntroSkeleton(r, L)
+
+func recipientIntroClock(since, finish) = finish == nil ? ["since": since, "duration": recipientIntroEnd, "from": -1, "start": since]
+    : ["since": finish.since, "duration": 0.15, "from": finish.from, "start": since]
+
+let recipientRun = ["from": -1]
+
+func recipientTimeline(clock) = clock.from < 0 ? ["since": clock.since, "from": 0, "to": recipientIntroEnd, "duration": recipientIntroEnd]
+    : ["since": clock.since, "from": clock.from, "to": recipientIntroEnd, "duration": clock.duration, "curve": [0.333333, 0, 0.666667, 1]]
+
+func recipientUnsmooth(k) = k <= 0 ? 0 : k >= 1 ? 1 : 0.5 - sin(atan2(1 - 2 * k, sqrt(max(0, 1 - (1 - 2 * k) * (1 - 2 * k)))) / 3)
+
+func recipientMoment(time, clock) = clock.from < 0 ? min(1, max(0, time / recipientIntroEnd))
+    : recipientUnsmooth((time - clock.from) / (recipientIntroEnd - clock.from))
+
+func recipientTimes(times, clock) = [0] + map(times, t => recipientMoment(t, clock)) + [1]
+
+component RecipientName(L, title, secondary) {
+    WalletRecipientTitleText(title: title, font: secondary ? "walletRecipientUsername" : "walletRecipientName", ink: secondary ? .secondary : .text,
+        width: secondary ? L.usernameMax : L.nameMax, height: secondary ? L.usernameH : L.nameH).accessibility(role: "none")
+}
+
+component RecipientGrid(L, lines, primary, opacity) {
+    WalletRecipientAddressLine(text: lines[0], kern: L.kern, ink: primary ? .text : .secondary, opacity: opacity, width: L.addressW, height: L.addressH).accessibility(role: "none")
+}
+
+component RecipientAddressText(L, scramble, opacity) {
+    if scramble.phase == "ready" {
+        WalletRecipientAddressSpans(spans: L.spans, kern: L.kern, width: L.addressW, height: L.addressH)
+            .opacity(opacity).accessibility(role: "none").id("recipient_address_text")
+    } else {
+        let cells = recipientAddressCells(L)
+        ZStack(alignment: .topLeading) {
+            for primary in [true, false] key primary {
+                if scramble.phase == "loading" {
+                    let lines = recipientLoadingLines(cells, primary)
+                    RecipientGrid(L: L, lines: lines, primary: primary, opacity: 0.35)
+                        .keyframes(text: lines, duration: recipientScrambleFrameCount * recipientFlip, since: scramble.since, repeat: true)
+                } else {
+                    let hidden = recipientRevealLines(cells, primary, scramble.tickBase)
+                    let shown = recipientSettledLines(cells, primary)
+                    RecipientGrid(L: L, lines: [""], primary: primary, opacity: 0.35)
+                        .keyframes(text: hidden, duration: 0.56, since: scramble.revealSince)
+                    RecipientGrid(L: L, lines: [shown[15]], primary: primary, opacity: 1)
+                        .keyframes(text: shown, duration: 0.56, since: scramble.revealSince)
+                }
+            }
+        }.frame(width: L.addressW, height: L.addressH).opacity(opacity).accessibility(role: "none").id("recipient_address_text")
+    }
+}
+
+component RecipientRain(head, clock, stage, font, x, y, height, primary, alpha, scope) {
+    if recipientStageAlive(head.end, stage, clock) {
+        WalletRecipientGlyph(glyph: "", font: font, ink: primary, opacity: alpha, width: recipientGlyphBox, height: height)
+            .offset(x: x - recipientGlyphBox / 2, y: y).opacity(0)
+            .keyframes(fall: [...head.fall, "base": y], duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true, copies: recipientSmear())
+            .accessibility(role: "none").transition("none").id("\(scope)_trail0")
+    }
+}
+
+component RecipientEmojiDigits(rain, clock, stage, x, y, height, primary, scope) {
+    if recipientStageAlive(rain.head.end, stage, clock) {
+        WalletRecipientEmojiGlyph(size: rain.size, ink: primary, width: recipientGlyphBox, height: height)
+            .offset(x: x - rain.shift - recipientGlyphBox / 2, y: y - rain.lift).opacity(0)
+            .keyframes(fall: [...rain.head.fall, "base": y - rain.lift], duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true, copies: recipientSmear())
+            .accessibility(role: "none").transition("none").id("\(scope)_digit0")
+    }
+}
+
+component RecipientTitleIntro(L, pieces, title, secondary, clock, stage) {
+    let font = secondary ? "walletRecipientUsername" : "walletRecipientName"
+    let x = secondary ? L.usernameX : L.nameX
+    let y = secondary ? L.usernameY : L.nameY
+    for piece in slice(recipientDue(pieces, stage), 0, 64) key piece.key {
+        let head = piece.head ?? recipientHeadOf(piece.spec)
+        let rains = piece.rains ?? recipientRains(head, piece.font, piece.rainSecondary)
+        if recipientStageAlive(piece.end, stage, clock) {
+            for rain, index in slice(rains, 0, 2) key index {
+                if rain.font != "" {
+                    RecipientRain(head: rain.head, clock: clock, stage: stage, font: rain.font, x: piece.x + piece.width / 2, y: y, height: secondary ? L.usernameH : L.nameH, primary: piece.secondary ? .secondary : .text, alpha: 1, scope: "intro_title\(piece.key)")
+                } else {
+                    RecipientEmojiDigits(rain: rain, clock: clock, stage: stage, x: piece.x + piece.width / 2, y: y, height: secondary ? L.usernameH : L.nameH, primary: piece.secondary ? .secondary : .text, scope: "intro_title\(piece.key)")
+                }
+            }
+        }
+        let landing = head.landing
+        WalletRecipientTitleText(title: title, font: font, ink: piece.secondary ? .secondary : .text, width: secondary ? L.usernameMax : L.nameMax, height: secondary ? L.usernameH : L.nameH)
+            .glyphRange(piece.from, piece.to).offset(x: x, y: y)
+            .keyframes(y: recipientPlaced([0, landing.y[0]] + landing.y + [0, 0], y), opacity: [0, 0] + landing.opacity + [1, 1],
+                times: recipientStepTimes(landing.times, recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true)
+            .accessibility(role: "none").transition("none").id("intro_title\(piece.key)")
+    }
+}
+
+func recipientPlaced(values, y) = map(values, v => v + y)
+
+func recipientFlickerText(glyphs) = [""] + slice(glyphs, 0, count(glyphs) - 1) + ["", ""]
+
+func recipientStepTimes(times, clock) {
+    let moments = map(times, t => recipientMoment(t, clock))
+    return [0, moments[0]] + moments + [moments[count(moments) - 1], 1]
+}
+
+func recipientStepAt(time, clock) = [0, recipientMoment(time, clock), recipientMoment(time, clock), 1]
+
+func recipientGlyphOpacity(cell, blends, loading) = loading || !cell.primary || recipientBlend(cell, blends) == nil ? [0, 0, 1, 1] : [0, 0, 1, 1, 0, 0]
+
+func recipientBlend(cell, blends) = first(blends, b => cell.index >= b.from && cell.index < b.to)
+
+func recipientGlyphTimes(at, cell, blends, loading, clock) {
+    let blend = recipientBlend(cell, blends)
+    return loading || !cell.primary || blend == nil ? recipientStepAt(at, clock)
+        : [0, recipientMoment(at, clock), recipientMoment(at, clock), recipientMoment(blend.ready + 0.24, clock), recipientMoment(blend.ready + 0.24, clock), 1]
+}
+
+component RecipientAddressGlyph(L, cell, color, alpha, loading, scramble) {
+    if loading {
+        WalletRecipientGlyph(glyph: "", font: "walletAddress", ink: color, opacity: alpha, width: recipientGlyphBox, height: L.lineHeight)
+            .offset(x: L.addressX + cell.x + (cell.width - L.kern) / 2 - recipientGlyphBox / 2, y: L.addressY + cell.top)
+            .keyframes(text: map(range(recipientScrambleFrameCount), tick => recipientScrambleCharacter(cell.place, tick)), duration: recipientScrambleFrameCount * recipientFlip, since: scramble.since, repeat: true)
+            .accessibility(role: "none")
+    } else {
+        WalletRecipientAddressLine(text: L.grid, kern: L.kern, ink: color, opacity: 1, width: L.addressW, height: L.addressH)
+            .glyphRange(cell.index, cell.index + 1).offset(x: L.addressX, y: L.addressY).accessibility(role: "none")
+    }
+}
+
+component RecipientAddressSettled(L, cell, at, blends, loading, scramble, clock, key) {
+    if loading {
+        ZStack(alignment: .topLeading) {
+            RecipientAddressGlyph(L: L, cell: cell, color: cell.primary ? .text : .secondary, alpha: 0.35, loading: true, scramble: scramble)
+        }.fillWidth().fillHeight().keyframes(opacity: recipientGlyphOpacity(cell, blends, true), times: recipientGlyphTimes(at, cell, blends, true, recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true)
+            .accessibility(role: "none").transition("none").id(key)
+    } else {
+        RecipientAddressGlyph(L: L, cell: cell, color: .secondary, alpha: 0.35, loading: false, scramble: scramble)
+            .keyframes(opacity: recipientGlyphOpacity(cell, blends, false), times: recipientGlyphTimes(at, cell, blends, false, recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true)
+            .transition("none").id(key)
+    }
+}
+
+component RecipientAddressIntro(L, plan, scramble, clock, stage) {
+    let loading = scramble.phase == "loading"
+    ZStack(alignment: .topLeading) {
+        for column in slice(recipientDue(plan.columns, stage), 0, 32) key column.column {
+            let cell = column.cell
+            let head = column.head ?? recipientHeadOf(column.spec)
+            for flicker in slice(column.passed, 0, 8) key flicker.row {
+                let upper = flicker.cell
+                WalletRecipientGlyph(glyph: "", font: "walletAddress", ink: .secondary, opacity: 0.55, width: recipientGlyphBox, height: L.lineHeight)
+                    .offset(x: L.addressX + upper.x + upper.width / 2 - recipientGlyphBox / 2, y: L.addressY + upper.top).opacity(0)
+                    .keyframes(text: recipientFlickerText(flicker.text), opacity: map(range(count(flicker.text) + 2), i => 1), times: recipientTimes(flicker.times, recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true)
+                    .accessibility(role: "none").transition("none").id("intro_flicker\(flicker.row)_\(column.column)")
+                RecipientAddressSettled(L: L, cell: upper, at: flicker.settled, blends: plan.blends, loading: loading, scramble: scramble, clock: clock, key: "intro_address\(flicker.row)_\(column.column)")
+            }
+            let landing = head.landing
+            if recipientStageAlive(column.end, stage, clock) {
+                RecipientRain(head: head, clock: clock, stage: stage, font: "walletAddress", x: L.addressX + cell.x + cell.width / 2, y: L.addressY + cell.top, height: L.lineHeight, primary: .text, alpha: 0.95, scope: "intro_column\(column.column)")
+                if loading {
+                    ZStack(alignment: .topLeading) {
+                        RecipientAddressGlyph(L: L, cell: cell, color: .text, alpha: 1, loading: true, scramble: scramble)
+                    }.fillWidth().fillHeight().opacity(0)
+                        .keyframes(y: [0, landing.y[0]] + landing.y + [0, 0], opacity: [0, 0] + map(landing.opacity, o => o * 0.95) + [0, 0],
+                            times: recipientStepTimes(landing.times, recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true)
+                        .accessibility(role: "none").transition("none").id("intro_landing\(column.column)")
+                } else {
+                    RecipientAddressGlyph(L: L, cell: cell, color: .text, alpha: 1, loading: false, scramble: scramble).opacity(0)
+                        .keyframes(y: recipientPlaced([0, landing.y[0]] + landing.y + [0, 0], L.addressY), opacity: [0, 0] + map(landing.opacity, o => o * 0.95) + [0, 0],
+                            times: recipientStepTimes(landing.times, recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true)
+                        .transition("none").id("intro_landing\(column.column)")
+                }
+            }
+            RecipientAddressSettled(L: L, cell: cell, at: column.ready, blends: plan.blends, loading: loading, scramble: scramble, clock: clock, key: "intro_address\(column.row)_\(column.column)")
+        }
+        for blend in slice(plan.blends, 0, 40) key blend.from {
+            let steps = range(7)
+            WalletRecipientAddressLine(text: L.grid, kern: L.kern, ink: .text, opacity: 1, width: L.addressW, height: L.addressH)
+                .glyphRange(blend.from, blend.to).offset(x: L.addressX, y: L.addressY)
+                .keyframes(opacity: [0] + map(steps, i => i / 6 * (i / 6) * (3 - 2 * (i / 6))) + [1], times: recipientTimes(map(steps, i => blend.ready + 0.04 * i), recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true)
+                .accessibility(role: "none").transition("none").id("intro_blend\(blend.from)")
+        }
+    }.fillWidth().fillHeight()
+}
+
+component RecipientCellGlyph(L, avatar, cell, glyph, color, alpha, x, y) {
+    WalletRecipientGlyph(glyph: glyph, font: "walletAddress", ink: color, opacity: alpha, width: recipientGlyphBox, height: L.lineHeight)
+        .offset(x: x + cell.x + avatar.width / 2 - recipientGlyphBox / 2, y: y + cell.y + (avatar.height + recipientCapHeight) / 2 - L.baseline).accessibility(role: "none")
+}
+
+component RecipientAvatarIntro(L, avatar, image, clock, stage) {
+    ZStack(alignment: .topLeading) {
+        for cell in slice(filter(avatar.cells, c => recipientStageDue(c.start, stage) && recipientStageAlive(c.decode + 0.08, stage, clock)), 0, 64) key cell.id {
+            if !cell.last {
+                RecipientCellGlyph(L: L, avatar: avatar, cell: cell, glyph: "", color: .secondary, alpha: 0.55, x: 16, y: L.avatarY).opacity(0)
+                    .keyframes(text: recipientFlickerText(cell.text), opacity: map(range(count(cell.text) + 2), i => 1), times: recipientTimes(cell.times, recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true).transition("none").id("intro_cell\(cell.id)")
+            }
+            RecipientCellGlyph(L: L, avatar: avatar, cell: cell, glyph: cell.still, color: .secondary, alpha: 1, x: 16, y: L.avatarY).opacity(0)
+                .keyframes(opacity: [0, 0, 1, 1, 0, 0], times: [0, recipientMoment(cell.settled, recipientRun), recipientMoment(cell.settled, recipientRun), recipientMoment(cell.decode, recipientRun), recipientMoment(cell.decode + 0.08, recipientRun), 1],
+                    duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true).transition("none").id("intro_still\(cell.id)")
+        }
+        for drop in slice(filter(avatar.heads, d => recipientStageDue(d.start, stage) && recipientStageAlive(d.end, stage, clock)), 0, 16) key drop.column {
+            let bottom = ["x": drop.x, "y": avatar.height * (avatar.rows - 1)]
+            let head = drop.head ?? recipientHeadOf(drop.spec)
+            let landing = head.landing
+            RecipientRain(head: head, clock: clock, stage: stage, font: "walletAddress", x: 16 + drop.x + avatar.width / 2, y: L.avatarY + bottom.y + (avatar.height + recipientCapHeight) / 2 - L.baseline, height: L.lineHeight, primary: .text, alpha: 0.95, scope: "intro_drop\(drop.column)")
+            RecipientCellGlyph(L: L, avatar: avatar, cell: bottom, glyph: drop.still, color: .text, alpha: 0.95, x: 16, y: L.avatarY).opacity(0)
+                .keyframes(y: recipientPlaced([0, landing.y[0]] + landing.y + [0, 0], L.avatarY + bottom.y + (avatar.height + recipientCapHeight) / 2 - L.baseline), opacity: [0, 0] + landing.opacity + [0, 0], times: recipientStepTimes(landing.times, recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true).transition("none").id("intro_dropped\(drop.column)")
+        }
+        RoundedFrame(width: 36, height: 36, radius: 18) {
+            WalletRecipientMosaicAvatar(image: image)
+                .layerEffect("mosaic", [avatar.columns, avatar.rows], 0.08, [2, 4], [0.5, 0.5], textures: [["values": avatar.starts, "width": avatar.columns, "height": avatar.rows]], animated: true,
+                    clock: clock.from < 0 ? ["since": clock.since] : ["since": clock.since, "from": clock.from, "to": recipientIntroEnd, "duration": clock.duration, "curve": [0.333333, 0, 0.666667, 1]])
+                .keyframes(opacity: [0, 0, 1, 1], times: recipientStepAt(min(avatar.starts), recipientRun), duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true)
+                .accessibility(role: "none").transition("none").id("intro_avatar")
+            for cell in slice(filter(avatar.cells, c => recipientStageDue(c.start, stage) && recipientStageAlive(c.decode + 0.08, stage, clock)), 0, 64) key cell.id {
+                RecipientCellGlyph(L: L, avatar: avatar, cell: cell, glyph: cell.still, color: "#FFFFFF", alpha: 1, x: 0, y: 0).opacity(0)
+                    .keyframes(opacity: [0, 0, 1, 0, 0], times: [0, recipientMoment(cell.decode, recipientRun), recipientMoment(cell.decode, recipientRun), recipientMoment(cell.decode + 0.08, recipientRun), 1],
+                        duration: recipientIntroEnd, curve: "linear", since: clock.start, sampled: true).transition("none").id("intro_white\(cell.id)")
+            }
+        }.clip().offset(x: 16, y: L.avatarY)
+    }.fillWidth().fillHeight()
+}
+
+component RecipientIntro(r, L, plan, scramble, clock, stage) {
+    let shared = clock
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            RecipientTitleIntro(L: L, pieces: plan.names, title: r.name, secondary: false, clock: shared, stage: stage)
+            RecipientTitleIntro(L: L, pieces: plan.usernames, title: L.username, secondary: true, clock: shared, stage: stage)
+            RecipientAddressIntro(L: L, plan: plan, scramble: scramble, clock: shared, stage: stage)
+            RecipientAvatarIntro(L: L, avatar: plan.avatar, image: r.hasPeer ? r.avatar : "icon.walletTon", clock: shared, stage: stage)
+        }.fillWidth().fillHeight().keyframes(sampled: true, timeline: recipientTimeline(shared)).accessibility(role: "none")
+    }.fillWidth().frame(height: L.height).accessibility(role: "none").transition("none").id("recipient_intro")
+}

@@ -1,0 +1,73 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+let glowInset = 16
+let glowPeriod = 2.4
+let glowArc = 0.5522847498
+
+state g = ["w": 0, "h": 0, "r": 0, "dark": false, "reduced": false]
+state phase = 1
+
+func glowRadius(g) = max(0, min(g.r, min(g.w, g.h) / 2))
+func glowWidth(g) = g.w + glowInset * 2
+func glowHeight(g) = g.h + glowInset * 2
+func glowSide(g) = sqrt(glowWidth(g) * glowWidth(g) + glowHeight(g) * glowHeight(g))
+func glowPoint(x, y) = fixed(x, 3) + " " + fixed(y, 3)
+
+func glowOutline(g) {
+    let x = glowInset
+    let y = glowInset
+    let w = g.w
+    let h = g.h
+    let r = glowRadius(g)
+    let c = r * glowArc
+    return "M" + glowPoint(x + r, y) + " L" + glowPoint(x + w - r, y)
+        + " C" + glowPoint(x + w - r + c, y) + " " + glowPoint(x + w, y + r - c) + " " + glowPoint(x + w, y + r)
+        + " L" + glowPoint(x + w, y + h - r)
+        + " C" + glowPoint(x + w, y + h - r + c) + " " + glowPoint(x + w - r + c, y + h) + " " + glowPoint(x + w - r, y + h)
+        + " L" + glowPoint(x + r, y + h)
+        + " C" + glowPoint(x + r - c, y + h) + " " + glowPoint(x, y + h - r + c) + " " + glowPoint(x, y + h - r)
+        + " L" + glowPoint(x, y + r)
+        + " C" + glowPoint(x, y + r - c) + " " + glowPoint(x + r - c, y) + " " + glowPoint(x + r, y) + " Z"
+}
+
+on update(next) {
+    g = next
+}
+
+on finish {
+    phase = 2
+    after(0.3) { emit("finished") }
+}
+
+component GlowSweep(g) {
+    let side = glowSide(g)
+    ZStack(alignment: .topLeading) {
+        ChatAgentGlowSweep(side: side)
+            .keyframes(rotation: g.reduced ? [] : [0, -360], duration: glowPeriod, curve: "linear", repeat: true)
+            .offset(x: (glowWidth(g) - side) / 2, y: (glowHeight(g) - side) / 2)
+    }
+        .frame(width: glowWidth(g), height: glowHeight(g))
+}
+
+ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+        ChatAgentGlowFill(width: g.w, height: g.h, radius: glowRadius(g), dark: g.dark)
+            .offset(x: glowInset, y: glowInset)
+        ChatAgentGlowHalo(path: glowOutline(g), width: g.w, height: g.h, inset: glowInset) {
+            GlowSweep(g: g)
+        }
+            .opacity(0.45)
+        ChatAgentGlowLine(path: glowOutline(g), width: g.w, height: g.h, inset: glowInset) {
+            GlowSweep(g: g)
+        }
+    }
+        .frame(width: glowWidth(g), height: glowHeight(g))
+        .offset(x: -glowInset, y: -glowInset)
+        .opacity(phase == 1 ? 1 : 0)
+        .keyframes(opacity: phase == 1 ? [0, 1] : [1, 0], duration: phase == 1 ? 0.25 : 0.3, curve: "easeOut", restart: phase)
+}
+    .frame(width: g.w, height: g.h)
+    .hitThrough()
+    .accessibility(role: "none")

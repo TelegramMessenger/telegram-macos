@@ -1,0 +1,52 @@
+test "Outgoing cards trail in narrow rows and lead after the wide avatar" {
+    handle("layout", args: [["row": 400, "incoming": false, "m": ["historyInset": 12, "historyWideWidth": 600, "bubblePadding": 8,
+        "rowTopOffset": 6, "timestampBottomInset": 4], "avatar": 0, "wide": 40, "stamp": [45, 16], "header": 0,
+        "name": 0, "forward": 0, "replyWidth": 0, "comments": [0, 0], "bottom": 0, "size": [160, 50], "captionHeight": 0]])
+    expect(plan.bubble.x == 206 && plan.content.x == 214 && plan.stamp.x == 329 && plan.stamp.y == 40)
+    handle("layout", args: [["row": 640, "incoming": false, "m": ["historyInset": 12, "historyWideWidth": 600, "bubblePadding": 8,
+        "rowTopOffset": 6, "timestampBottomInset": 4], "avatar": 0, "wide": 40, "stamp": [45, 16], "header": 0,
+        "name": 0, "forward": 0, "replyWidth": 0, "size": [160, 50], "captionHeight": 0, "comments": [240, 28], "bottom": 11]])
+    expect(plan.bubble.x == 52 && plan.content.x == 66 && plan.stamp.x == 239 && plan.height == 101 && plan.stamp.y == 40)
+    handle("layout", args: [["row": 400, "incoming": false, "m": ["historyInset": 12, "historyWideWidth": 600, "bubblePadding": 8,
+        "rowTopOffset": 6, "timestampBottomInset": 4], "avatar": 0, "wide": 40, "stamp": [45, 16], "header": 0,
+        "name": 0, "forward": 0, "replyWidth": 0, "comments": [0, 0], "bottom": 0, "size": [160, 50], "captionHeight": 0, "top": 6, "photo": true, "last": 90]])
+    expect(plan.content.y == -2 && plan.height == 70 && plan.bubble.w == 168)
+    handle("layout", args: [["row": 400, "incoming": false, "m": ["historyInset": 12, "historyWideWidth": 600, "bubblePadding": 8,
+        "rowTopOffset": 6, "timestampBottomInset": 4], "avatar": 0, "wide": 40, "stamp": [45, 16],
+        "name": 0, "forward": 0, "replyWidth": 0, "comments": [0, 0], "bottom": 0, "size": [160, 50], "captionHeight": 0, "top": 14, "photo": false, "last": 90, "header": 15]])
+    expect(plan.content.y == 38 && plan.height == 102 && plan.bubble.w == 182)
+}
+test "A reaction line replaces the caption as the stamp neighbor" {
+    handle("music", args: [["m": ["historyInset": 12, "bubblePadding": 8], "avatar": 0, "stamp": [30, 16],
+        "size": [120, 40], "music": true, "name": 100, "forward": 0,
+        "line": ["single": true, "width": 100, "block": 160, "inset": 0]]])
+    expect(!plan.below && plan.width == 162)
+    handle("music", args: [["m": ["historyInset": 12, "bubblePadding": 8], "avatar": 0, "stamp": [30, 16],
+        "size": [120, 40], "music": true, "name": 100, "forward": 0,
+        "line": ["single": true, "width": 100, "block": 160, "inset": 0], "chips": ["reaction": true, "single": false, "width": 100, "size": [100, 30]]]])
+    expect(plan.below && plan.width == 162)
+}
+test "An attachment stacks the reply, caption and reactions above comments" {
+    handle("layout", args: [["attachment": true, "row": 400, "incoming": true,
+        "m": ["historyInset": 12, "historyWideWidth": 600, "bubblePadding": 8, "rowTopOffset": 6, "timestampBottomInset": 4],
+        "avatar": 0, "stamp": [45, 16], "header": 18, "name": 75, "forward": 0, "reply": 40, "replyWidth": 180,
+        "comments": [210, 26], "bottom": 0, "size": [160, 50], "caption": [140, 20], "captionHeight": 27,
+        "line": ["single": true, "width": 140, "block": 240, "inset": 0],
+        "chips": ["reaction": true, "single": false, "width": 115, "size": [150, 44]]]])
+    expect(plan.content.y == 71 && plan.caption.y == 128 && plan.reactions.y == 155)
+    expect(plan.height == 247 && plan.bubble.w == 210 && plan.stamp.y == 199)
+}
+
+test "File preview gives the date its own row only when transfer text intersects it" {
+    handle("music", args: [["size": [180, 70], "stamp": [45, 16], "m": ["rowTopOffset": 6, "timestampBottomInset": 4],
+        "previewStatusHeight": 17, "below": true]])
+    expect(!plan.below)
+    handle("music", args: [["size": [180, 70], "stamp": [45, 16], "m": ["rowTopOffset": 6, "timestampBottomInset": 4],
+        "previewStatusHeight": 18, "below": true]])
+    expect(plan.below)
+    handle("music", args: [["size": [280, 70], "stamp": [45, 16], "m": ["rowTopOffset": 6, "timestampBottomInset": 4],
+        "previewStatusHeight": 18, "below": false]])
+    expect(!plan.below)
+    handle("music", args: [["size": [180, 40], "stamp": [45, 16], "below": true]])
+    expect(plan.below)
+}

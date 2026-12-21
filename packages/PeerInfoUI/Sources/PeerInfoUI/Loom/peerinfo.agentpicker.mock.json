@@ -1,0 +1,294 @@
+{
+  "scenarios": {
+    "lastPage": {
+      "state": {
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [
+            {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+            {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+            {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+          ],
+          "nextOffset": null,
+          "loading": false,
+          "catalogError": null,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": {
+            "kind": "model",
+            "id": "gpt-5"
+          },
+          "saving": false,
+          "saveError": null
+        }
+      }
+    },
+    "loadingMore": {
+      "state": {
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [
+            {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+            {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+            {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+          ],
+          "nextOffset": "3",
+          "loading": true,
+          "catalogError": null,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": null,
+          "saving": false,
+          "saveError": null
+        }
+      }
+    },
+    "saveError": {
+      "height": 500,
+      "state": {
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [
+            {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+            {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+            {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+          ],
+          "nextOffset": null,
+          "loading": false,
+          "catalogError": null,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": null,
+          "saving": false,
+          "saveError": "invalidKey"
+        }
+      }
+    },
+    "catalogErrorMore": {
+      "height": 500,
+      "state": {
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [
+            {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+            {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+            {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+          ],
+          "nextOffset": "3",
+          "loading": false,
+          "catalogError": "unavailable",
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": null,
+          "saving": false,
+          "saveError": null
+        }
+      }
+    },
+    "catalogErrorEmpty": {
+      "state": {
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [],
+          "nextOffset": null,
+          "loading": false,
+          "catalogError": "other",
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": null,
+          "saving": false,
+          "saveError": null
+        }
+      }
+    },
+    "loading": {
+      "state": {
+        "picker": {
+          "active": true,
+          "ready": false,
+          "query": "",
+          "models": [],
+          "nextOffset": null,
+          "loading": true,
+          "catalogError": null,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": null,
+          "saving": false,
+          "saveError": null
+        }
+      }
+    },
+    "empty": {
+      "state": {
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [],
+          "nextOffset": null,
+          "loading": false,
+          "catalogError": null,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": null,
+          "saving": false,
+          "saveError": null
+        }
+      }
+    },
+    "noResults": {
+      "state": {
+        "search": "zzz",
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "zzz",
+          "models": [],
+          "nextOffset": null,
+          "loading": false,
+          "catalogError": null,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": null,
+          "saving": false,
+          "saveError": null
+        }
+      }
+    },
+    "efforts": {
+      "state": {
+        "mode": "effort",
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [
+            {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+            {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+            {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+          ],
+          "nextOffset": "3",
+          "loading": false,
+          "catalogError": null,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": {
+            "kind": "effort",
+            "id": "expert"
+          },
+          "saving": false,
+          "saveError": null
+        }
+      }
+    },
+    "effortsSaveError": {
+      "state": {
+        "mode": "effort",
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [
+            {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+            {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+            {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+          ],
+          "nextOffset": "3",
+          "loading": false,
+          "catalogError": null,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": null,
+          "saving": false,
+          "saveError": "invalidEffort"
+        }
+      }
+    },
+    "effortUnsupported": {
+      "state": {
+        "mode": "effort",
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [
+            {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+            {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+            {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+          ],
+          "nextOffset": "3",
+          "loading": false,
+          "catalogError": null,
+          "configuration": {"modelId": "mini", "effortSupported": false},
+          "draft": null,
+          "saving": false,
+          "saveError": null
+        }
+      }
+    },
+    "effortUnsupportedError": {
+      "state": {
+        "mode": "effort",
+        "picker": {
+          "active": true,
+          "ready": true,
+          "query": "",
+          "models": [
+            {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+            {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+            {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+          ],
+          "nextOffset": "3",
+          "loading": false,
+          "catalogError": null,
+          "configuration": {"modelId": "mini", "effortSupported": false},
+          "draft": null,
+          "saving": false,
+          "saveError": "unavailable"
+        }
+      }
+    },
+    "inactive": {
+      "state": {
+        "picker": {
+          "active": false,
+          "ready": true,
+          "query": "",
+          "models": [
+            {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+            {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+            {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+          ],
+          "nextOffset": "3",
+          "loading": false,
+          "catalogError": null,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+          "draft": null,
+          "saving": false,
+          "saveError": null
+        }
+      }
+    }
+  },
+  "state": {
+    "picker": {
+      "active": true,
+      "ready": true,
+      "query": "",
+      "models": [
+        {"id": "gpt-5", "name": "GPT-5", "description": "Best for code and analysis", "reasoning": true, "iconEmojiId": "1"},
+        {"id": "claude-sonnet", "name": "Claude Sonnet", "description": "", "reasoning": false, "iconEmojiId": null},
+        {"id": "mini", "name": "", "description": "Small and fast", "reasoning": false, "iconEmojiId": "3"}
+      ],
+      "nextOffset": "3",
+      "loading": false,
+      "catalogError": null,
+      "configuration": {"modelId": "claude-sonnet", "effortSupported": true, "effort": "medium"},
+      "draft": null,
+      "saving": false,
+      "saveError": null
+    },
+    "providerId": "fixture"
+  }
+}

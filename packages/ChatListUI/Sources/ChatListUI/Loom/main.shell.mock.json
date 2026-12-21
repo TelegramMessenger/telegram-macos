@@ -1,0 +1,11 @@
+{
+  "width": 400,
+  "height": 300,
+  "state": {"radius": 20},
+  "scenarios": {
+    "square": {"state": {"radius": 0}},
+    "tag": {"libraries": {"peers.resolve": {"value": "42"}, "peers.snapshot": {"value": {"id": "42"}}}},
+    "missing": {"libraries": {"peers.resolve": {"error": "notFound"}}},
+    "slow": {"libraries": {"peers.snapshot": {"value": {"id": "42"}, "delayMs": 100}}}
+  }
+}

@@ -1,10 +1,7 @@
-import Foundation
-
 extension PositionEngine {
-    func applyTransaction(_ t: PositionTransaction, snapshot original: Snapshot, into out: inout DecisionBuilder) {
+    func applyTransaction(_ t: PositionTransaction, snapshot s: inout Snapshot, into out: inout DecisionBuilder) {
         let offsetBefore = offset
         let slackBefore = slack
-        var s = original
         var change: LinesChange?
         if let newLines = t.lines, newLines != currentLines {
             let scaleChanged = newLines.scale != currentLines.scale
@@ -17,7 +14,6 @@ extension PositionEngine {
         out.resolution = resolution
         let wasGliding = navigation?.isGliding == true
         let (governing, source) = governingPlan(fresh: fresh, resolution: resolution)
-        out.governing = "\(governing)"
         let suspends = wasGliding && (governing == .navigation || !t.ops.isEmpty)
         let base = suspends ? clampToRange(s.presentedOffsetPx) : offset
         out.suspended = suspends
@@ -30,12 +26,10 @@ extension PositionEngine {
             reexpress(change, &tracked)
             currentLines = change.new
         }
-        for op in t.ops {
-            applyOp(op, &tracked, base: base, &out)
-        }
-        writeBack(&tracked, &out)
+        applyOps(t.ops, &tracked, base: base, &out)
+        writeBack(tracked, &out)
         if let window = t.window {
-            if window != edges { pages.reset() }
+            if window != edges { pages = PageRequests() }
             edges = window
         }
         if t.cause == .pageOlder { pages.settle(.older) }
@@ -46,16 +40,16 @@ extension PositionEngine {
             w = resolveFirst(&out)
         case .intent:
             w = applyIntents(fresh, &tracked, snapshot: s, base: base, &out)
-        case .windowArrived(let id):
-            w = startAfterWindow(id, resolution!, &tracked, snapshot: s, base: base, &out)
+        case .windowArrived:
+            w = startAfterWindow(resolution!, tracked, snapshot: s, base: base, &out)
         case .navigation:
-            w = reaim(&tracked, snapshot: s, base: base, &out)
+            w = reaim(tracked, snapshot: s, &out)
         case .tracking:
             let instant = instantPoint(tracked)
             w = instant.offsetPx
             out.setAnchor(instant.anchor)
         case .held, .pinned, .reading:
-            w = resolveByMode(&tracked, &out)
+            w = resolveByMode(&out)
         }
         if let change = change {
             w = afterLines(change, w, &out)
@@ -68,7 +62,6 @@ extension PositionEngine {
             mode = capture(at: w).map { .reading($0) } ?? .empty
         }
         updateSlack()
-        releaseExpansionLock(tracked, &out)
         if !out.anchorSet {
             if case .pinned(let pin) = mode, let before = pinRowBefore, tracking == nil, navigation?.isGliding != true,
                let after = geometry.lastPinTarget(scanLimit: configuration.anchorScanLimit), after.key == before.key,
@@ -86,9 +79,9 @@ extension PositionEngine {
     func rescale(to scale: PixelScale, snapshot s: inout Snapshot) {
         let old = currentLines.scale
         geometry.rescale(from: old, to: scale)
+        navigation?.rescale(from: old, to: scale)
         offset = old.rescale(offset, to: scale)
         slack = old.rescale(slack, to: scale)
-        lastPresentedOffset = old.rescale(lastPresentedOffset, to: scale)
         func rescaled(_ a: Anchor) -> Anchor {
             Anchor(key: a.key, pointPx: old.rescale(a.pointPx, to: scale), line: a.line, distancePx: old.rescale(a.distancePx, to: scale))
         }
@@ -103,7 +96,6 @@ extension PositionEngine {
         case .empty:
             break
         }
-        if let lock = softLock { softLock = SoftLock(id: lock.id, anchor: rescaled(lock.anchor)) }
         s.modelOffsetPx = old.rescale(s.modelOffsetPx, to: scale)
         s.presentedOffsetPx = old.rescale(s.presentedOffsetPx, to: scale)
         if let top = s.top {
@@ -130,43 +122,34 @@ extension PositionEngine {
         }
         tracked.instant = tracked.instant.map(moved)
         tracked.mode = tracked.mode.map(moved)
-        tracked.softLock = tracked.softLock.map(moved)
     }
 
     func afterLines(_ change: LinesChange, _ w: Px, _ out: inout DecisionBuilder) -> Px {
-        var result = w
         let lines = currentLines
         if change.pinDelta != 0, isPinned, change.viewportDelta == 0 {
             out.linesMoveContent = true
         }
-        guard case .held(var hold) = mode, navigation?.isGliding != true, let hit = geometry.hit(hold.anchor.key) else { return result }
-        let isLock: Bool = {
-            if case .lock(_, let kind) = hold.reason { return kind.isHard }
-            return false
-        }()
+        guard case .held(var hold) = mode, navigation?.isGliding != true, let hit = geometry.hit(hold.anchor.key) else { return w }
         let screenTop = hit.topPx - w
         let screenBottom = hit.bottomPx - w
         if case .opening(_, .unread) = hold.reason, change.topDelta > 0, screenTop >= change.old.topPx, screenTop < lines.topPx {
-            result = hit.topPx - lines.topPx
             hold.anchor = Anchor(key: hit.key, pointPx: 0, line: .top, distancePx: 0)
             mode = .held(hold)
             out.linesMoveContent = true
-            return result
+            return hit.topPx - lines.topPx
         }
-        if change.bottomDelta < 0, !hold.allowsBottomSlack || isLock, screenBottom > lines.bottomPx,
-           screenBottom <= change.old.bottomPx + change.viewportDelta + epsilon, hit.heightPx <= lines.readablePx {
+        guard !hold.allowsBottomSlack, hit.heightPx <= lines.readablePx else { return w }
+        let result: Px
+        if change.bottomDelta < 0, screenBottom > lines.bottomPx, screenBottom <= change.old.bottomPx + change.viewportDelta + epsilon {
             result = hit.bottomPx - lines.bottomPx
-            hold.anchor = rebase(hold.anchor, at: result)
-            mode = .held(hold)
             out.linesMoveContent = true
-            return result
-        }
-        if change.viewportDelta != 0, !hold.allowsBottomSlack, hit.heightPx <= lines.readablePx,
-           !lines.isFullyVisible(screenTop: screenTop, screenBottom: screenBottom) {
+        } else if change.viewportDelta != 0, !lines.isFullyVisible(screenTop: screenTop, screenBottom: screenBottom) {
             result = screenTop < lines.topPx ? hit.topPx - lines.topPx : hit.bottomPx - lines.bottomPx
-            hold.anchor = rebase(hold.anchor, at: result)
-            mode = .held(hold)
+        } else {
+            return w
         }
+        hold.anchor = rebase(hold.anchor, at: result)
+        mode = .held(hold)
         return result
     }
 
@@ -180,91 +163,102 @@ extension PositionEngine {
         }
     }
 
-    func applyOp(_ op: RowOp, _ tracked: inout TrackedPoints, base: Px, _ out: inout DecisionBuilder) {
-        switch op {
-        case .insert(let specs, let point):
-            guard !specs.isEmpty else { return }
-            let rows = specs.contains(where: { geometry.contains($0.key) }) ? specs.filter { !geometry.contains($0.key) } : specs
-            guard !rows.isEmpty else { return }
-            let index = insertionIndex(point)
-            geometry.insert(rows, at: index)
-            for row in rows where row.isArrival {
-                arrivals.append(row.key)
+    func applyOps(_ ops: [RowOp], _ tracked: inout TrackedPoints, base: Px, _ out: inout DecisionBuilder) {
+        for op in ops {
+            switch op {
+            case .insert(let specs, let point):
+                guard !specs.isEmpty else { continue }
+                let index = insertionIndex(point)
+                let added = geometry.insert(specs, at: index) { row in
+                    if row.isArrival { arrivals.append(row.key) }
+                }
+                guard added > 0 else { continue }
+                let appended = index == geometry.count - added
+                if index == 0, pages.olderRequested { pages.settle(.older) }
+                if appended, !edges.containsNewest, pages.newerRequested { pages.settle(.newer) }
+            case .delete(let keys):
+                var i = 0
+                while i < keys.count {
+                    guard let first = geometry.hit(keys[i]) else {
+                        i += 1
+                        continue
+                    }
+                    let removed = deleteRun(from: first, limit: keys.count - i, &tracked, base: base, &out) { offset, key in
+                        keys[i + offset] == key
+                    }
+                    i += removed
+                }
+                removeDeletedArrivals(singleDeletion: keys.count == 1 ? keys[0] : nil)
+            case .update(let key, let heightPx, let location, _):
+                guard let (old, new) = geometry.replaceHeight(key, heightPx) else { continue }
+                mapPoints(&tracked, key: key) { a in
+                    a.pointPx = location.map(pointPx: a.pointPx, oldHeightPx: old, newHeightPx: new)
+                }
+            case .rename(let key, let newKey):
+                guard geometry.rename(key, to: newKey) else { continue }
+                mapPoints(&tracked, key: key) { $0.key = newKey }
+                renameRowReferences(key, to: newKey, &tracked, &out)
+            case .regroup(let members, let spec, let location):
+                regroup(members, into: spec, location: location, &tracked, &out)
+            case .replaceWindow(let rows):
+                replaceWindow(rows, &tracked, base: base, &out)
+            case .setFlags(let key, let flags):
+                geometry.setFlags(key, flags)
+            case .move(let key, let point, let order):
+                guard let hit = geometry.remove(key) else { continue }
+                let index = insertionIndex(point)
+                geometry.insert([RowSpec(key: hit.key, heightPx: hit.heightPx, flags: hit.flags, order: order ?? hit.order)], at: index)
             }
-            if index == 0, case .requested = pages.older { pages.settle(.older) }
-            if index == geometry.count - rows.count, !edges.containsNewest, case .requested = pages.newer { pages.settle(.newer) }
-        case .delete(let keys):
-            for key in keys {
-                deleteRow(key, &tracked, base: base, &out)
+        }
+    }
+
+    private func removeDeletedArrivals(singleDeletion: RowKey? = nil) {
+        if !arrivals.isEmpty {
+            if let singleDeletion {
+                arrivals.removeAll { $0 == singleDeletion }
+            } else {
+                arrivals.removeAll { !geometry.contains($0) }
             }
-        case .deleteRun(let first, let count):
-            guard count > 0, let start = geometry.index(of: first) else { return }
-            var keys: [RowKey] = []
-            keys.reserveCapacity(count)
-            geometry.forEach(indices: start..<(start + count)) { keys.append($0.key) }
-            for key in keys {
-                deleteRow(key, &tracked, base: base, &out)
-            }
-        case .update(let key, let heightPx, let location, let byUser):
-            guard let old = geometry.heightPx(of: key) else { return }
-            let new = RowSpec.storableHeight(heightPx)
-            geometry.setHeight(key, new)
-            mapPoints(&tracked, key: key) { a in
-                a.pointPx = location.map(pointPx: a.pointPx, oldHeightPx: old, newHeightPx: new)
-            }
-            if case .held(let hold) = mode, case .lock(_, .expansion) = hold.reason, tracked.mode?.key == key {
-                tracked.lockedRowChanged = true
-                if byUser { tracked.lockedRowChangedByUser = true }
-            }
-        case .rename(let key, let newKey):
-            guard geometry.rename(key, to: newKey) else { return }
-            renameEverywhere(key, to: newKey, &tracked, &out)
-        case .regroup(let members, let spec, let location):
-            regroup(members, into: spec, location: location, &tracked, &out)
-        case .replaceWindow(let rows):
-            replaceWindow(rows, &tracked, base: base, &out)
-        case .setFlags(let key, let flags):
-            geometry.setFlags(key, flags)
-        case .move(let key, let point, let order):
-            guard let hit = geometry.remove(key) else { return }
-            let index = insertionIndex(point)
-            geometry.insert([RowSpec(key: hit.key, heightPx: hit.heightPx, flags: hit.flags, order: order ?? hit.order)], at: index)
         }
     }
 
     func mapPoints(_ tracked: inout TrackedPoints, key: RowKey, _ body: (inout Anchor) -> Void) {
-        if var a = tracked.instant, a.key == key {
-            body(&a)
-            tracked.instant = a
-        }
-        if var a = tracked.mode, a.key == key {
-            body(&a)
-            tracked.mode = a
-        }
-        if var a = tracked.softLock, a.key == key {
-            body(&a)
-            tracked.softLock = a
-        }
-        if var a = tracked.viewport, a.key == key {
-            body(&a)
-            tracked.viewport = a
+        tracked.mapAnchors { anchor in
+            guard anchor.key == key else { return anchor }
+            var mapped = anchor
+            body(&mapped)
+            return mapped
         }
     }
 
     func handover(_ anchor: Anchor, from hit: RowHit, to survivor: (key: RowKey, pointPx: Px), base: Px) -> Anchor {
         let top = hit.topPx - base
         let lines = currentLines
-        if lines.topPx <= top && top <= lines.bottomPx {
-            return Anchor(key: survivor.key, pointPx: survivor.pointPx, line: anchor.line, distancePx: top - lines.y(anchor.line))
-        }
-        return Anchor(key: survivor.key, pointPx: survivor.pointPx, line: anchor.line, distancePx: anchor.distancePx)
+        let distance = lines.topPx <= top && top <= lines.bottomPx ? top - lines.y(anchor.line) : anchor.distancePx
+        return Anchor(key: survivor.key, pointPx: survivor.pointPx, line: anchor.line, distancePx: distance)
     }
 
-    func deleteRow(_ key: RowKey, _ tracked: inout TrackedPoints, base: Px, _ out: inout DecisionBuilder) {
-        guard let hit = geometry.hit(key) else { return }
+    private func deleteRun(from first: RowHit, limit: Int, _ tracked: inout TrackedPoints, base: Px, _ out: inout DecisionBuilder,
+                           matches: (Int, RowKey) -> Bool) -> Int {
+        var count = 0
+        geometry.walkKeys(from: first) { key, next in
+            count += 1
+            trackDeletion(key, at: first, next: next, &tracked, base: base, &out)
+            guard count < limit, let next else { return false }
+            return matches(count, next)
+        }
+        if count == 1 {
+            geometry.removeSingle(first.key)
+        } else {
+            geometry.removeRange(first.index..<(first.index + count))
+        }
+        return count
+    }
+
+    private func trackDeletion(_ key: RowKey, at hit: RowHit, next: RowKey?, _ tracked: inout TrackedPoints, base: Px, _ out: inout DecisionBuilder) {
         let survivor: (key: RowKey, pointPx: Px)?
-        if let next = geometry.next(after: hit) {
-            survivor = (next.key, 0)
+        if let next {
+            survivor = (next, 0)
         } else if let previous = geometry.previous(before: hit) {
             survivor = (previous.key, previous.heightPx)
         } else {
@@ -273,34 +267,23 @@ extension PositionEngine {
         if let a = tracked.instant, a.key == key {
             tracked.instant = survivor.map { handover(a, from: hit, to: $0, base: base) }
             tracked.instantHandedOver = true
-            tracked.handedOver = true
         }
         if let a = tracked.mode, a.key == key {
             tracked.mode = survivor.map { handover(a, from: hit, to: $0, base: base) }
             tracked.modeHandedOver = true
-            tracked.handedOver = true
         }
-        if let a = tracked.softLock, a.key == key {
-            tracked.softLock = nil
-        }
-        if tracked.viewport?.key == key {
-            tracked.viewport = nil
-        }
+        if tracked.viewport?.key == key { tracked.viewport = nil }
         if tracked.navigationKey == key {
             tracked.navigationKey = survivor?.key
             tracked.navigationLost = true
         }
-        if tracked.pinNewestKey == key {
-            tracked.pinNewestKey = nil
+        if tracked.pinNewestKey == key { tracked.pinNewestKey = nil }
+        if highlight.live?.key == key || !highlight.fading.isEmpty {
+            highlight.deleted(key, into: &out.decision)
         }
-        var output = HighlightOutput()
-        highlight.deleted(key, into: &output)
-        out.merge(output)
-        geometry.remove(key)
     }
 
-    func renameEverywhere(_ key: RowKey, to newKey: RowKey, _ tracked: inout TrackedPoints, _ out: inout DecisionBuilder) {
-        mapPoints(&tracked, key: key) { $0.key = newKey }
+    private func renameRowReferences(_ key: RowKey, to newKey: RowKey, _ tracked: inout TrackedPoints, _ out: inout DecisionBuilder) {
         if tracked.navigationKey == key { tracked.navigationKey = newKey }
         if tracked.pinNewestKey == key { tracked.pinNewestKey = newKey }
         if var t = tracking, t.pinnedNewestKey == key {
@@ -310,11 +293,7 @@ extension PositionEngine {
         for i in arrivals.indices where arrivals[i] == key {
             arrivals[i] = newKey
         }
-        hiddenArrivals.rename(key, to: newKey)
-        stack.rename(key, to: newKey)
-        var output = HighlightOutput()
-        highlight.renamed(key, to: newKey, into: &output)
-        out.merge(output)
+        highlight.renamed(key, to: newKey, into: &out.decision)
     }
 
     func regroup(_ members: [RowKey], into spec: RowSpec, location: ChangeLocation, _ tracked: inout TrackedPoints, _ out: inout DecisionBuilder) {
@@ -325,43 +304,35 @@ extension PositionEngine {
         }
         guard let first = hits.min(by: { $0.index < $1.index }) else { return }
         let runHeight = hits.reduce(Px(0)) { $0 + $1.heightPx }
-        for hit in hits {
-            mapPoints(&tracked, key: hit.key) { a in
-                a.pointPx = location.mapIntoRegroup(memberOffsetPx: hit.topPx - first.topPx, pointPx: a.pointPx, runHeightPx: runHeight,
-                                                    newHeightPx: spec.heightPx)
-                a.key = spec.key
-            }
+        tracked.mapAnchors { anchor in
+            guard let hit = hits.first(where: { $0.key == anchor.key }) else { return anchor }
+            let point = location.mapIntoRegroup(memberOffsetPx: hit.topPx - first.topPx, pointPx: anchor.pointPx,
+                                               runHeightPx: runHeight, newHeightPx: spec.heightPx)
+            return Anchor(key: spec.key, pointPx: point, line: anchor.line, distancePx: anchor.distancePx)
         }
-        for hit in hits.sorted(by: { $0.index > $1.index }) {
-            geometry.remove(hit.key)
+        for hit in hits {
+            geometry.removeSingle(hit.key)
         }
         geometry.insert([spec], at: first.index)
         for hit in hits where hit.key != spec.key {
-            if tracked.navigationKey == hit.key { tracked.navigationKey = spec.key }
-            if tracked.pinNewestKey == hit.key { tracked.pinNewestKey = spec.key }
-            if var t = tracking, t.pinnedNewestKey == hit.key {
-                t.pinnedNewestKey = spec.key
-                tracking = t
-            }
-            for i in arrivals.indices where arrivals[i] == hit.key {
-                arrivals[i] = spec.key
-            }
-            hiddenArrivals.rename(hit.key, to: spec.key)
-            stack.rename(hit.key, to: spec.key)
-            var output = HighlightOutput()
-            highlight.renamed(hit.key, to: spec.key, into: &output)
-            out.merge(output)
+            renameRowReferences(hit.key, to: spec.key, &tracked, &out)
         }
     }
 
     func replaceWindow(_ rows: [RowSpec], _ tracked: inout TrackedPoints, base: Px, _ out: inout DecisionBuilder) {
-        var heights: [RowKey: Px] = [:]
-        heights.reserveCapacity(rows.count)
-        for row in rows {
-            heights[row.key] = row.heightPx
-        }
+        let instantHit = tracked.instant.flatMap { geometry.hit($0.key) }
+        let modeHit = tracked.mode.flatMap { geometry.hit($0.key) }
+        let navigationOrder = tracked.navigationKey.flatMap { geometry.order(of: $0) }
+        let highlighted = highlight.live.flatMap { geometry.contains($0.key) ? $0.key : nil }
+        geometry.replaceAll(rows)
+        removeDeletedArrivals()
+
         func survivor(for order: HistoryOrder) -> (key: RowKey, pointPx: Px)? {
             guard !rows.isEmpty else { return nil }
+            if geometry.count != rows.count {
+                if let next = geometry.lowerBound(order: order) { return (next.key, 0) }
+                return geometry.last().map { ($0.key, $0.heightPx) }
+            }
             var low = 0
             var high = rows.count
             while low < high {
@@ -371,9 +342,9 @@ extension PositionEngine {
             if low < rows.count { return (rows[low].key, 0) }
             return (rows[rows.count - 1].key, rows[rows.count - 1].heightPx)
         }
-        func carry(_ anchor: Anchor?, handedOver: inout Bool) -> Anchor? {
-            guard var a = anchor, let hit = geometry.hit(a.key) else { return anchor }
-            if let height = heights[a.key] {
+        func carry(_ anchor: Anchor?, from hit: RowHit?, handedOver: inout Bool) -> Anchor? {
+            guard var a = anchor, let hit else { return anchor }
+            if let height = geometry.heightPx(of: a.key) {
                 if height != hit.heightPx {
                     a.pointPx = ChangeLocation.whole.map(pointPx: a.pointPx, oldHeightPx: hit.heightPx, newHeightPx: height)
                 }
@@ -382,45 +353,26 @@ extension PositionEngine {
             handedOver = true
             return survivor(for: hit.order).map { handover(a, from: hit, to: $0, base: base) }
         }
-        var instantGone = false
-        var modeGone = false
-        var softGone = false
-        tracked.instant = carry(tracked.instant, handedOver: &instantGone)
-        tracked.mode = carry(tracked.mode, handedOver: &modeGone)
-        tracked.softLock = carry(tracked.softLock, handedOver: &softGone)
-        if softGone { tracked.softLock = nil }
+        tracked.instant = carry(tracked.instant, from: instantHit, handedOver: &tracked.instantHandedOver)
+        tracked.mode = carry(tracked.mode, from: modeHit, handedOver: &tracked.modeHandedOver)
         tracked.viewport = nil
-        if instantGone {
-            tracked.instantHandedOver = true
-            tracked.handedOver = true
-        }
-        if modeGone {
-            tracked.modeHandedOver = true
-            tracked.handedOver = true
-        }
-        if let key = tracked.navigationKey, heights[key] == nil {
-            tracked.navigationKey = geometry.order(of: key).flatMap { survivor(for: $0)?.key }
+        if let key = tracked.navigationKey, !geometry.contains(key) {
+            tracked.navigationKey = navigationOrder.flatMap { survivor(for: $0)?.key }
             tracked.navigationLost = true
         }
-        if let key = tracked.pinNewestKey, heights[key] == nil {
-            tracked.pinNewestKey = nil
+        if let key = tracked.pinNewestKey, !geometry.contains(key) { tracked.pinNewestKey = nil }
+        if let highlighted, !geometry.contains(highlighted) {
+            highlight.deleted(highlighted, into: &out.decision)
         }
-        if let live = highlight.live, heights[live.key] == nil, geometry.contains(live.key) {
-            var output = HighlightOutput()
-            highlight.deleted(live.key, into: &output)
-            out.merge(output)
+        for record in highlight.fading where !geometry.contains(record.key) && record.key != highlight.live?.key {
+            highlight.deleted(record.key, into: &out.decision)
         }
-        geometry.replaceAll(rows)
     }
 
-    func writeBack(_ tracked: inout TrackedPoints, _ out: inout DecisionBuilder) {
+    func writeBack(_ tracked: TrackedPoints, _ out: inout DecisionBuilder) {
         if geometry.count == 0 {
-            if case .held(let hold) = mode {
-                out.release(.heldRowDeleted)
-                if case .lock(let id, _) = hold.reason { cancelLockTimers(id, into: &out) }
-            }
-            if case .empty = mode {} else { mode = .empty }
-            softLock = nil
+            if case .held = mode { out.release(.heldRowDeleted) }
+            mode = .empty
             return
         }
         switch mode {
@@ -429,10 +381,6 @@ extension PositionEngine {
         case .held(var hold):
             if tracked.modeHandedOver {
                 out.release(.heldRowDeleted)
-                if case .lock(let id, _) = hold.reason {
-                    cancelLockTimers(id, into: &out)
-                    lockStreaming = false
-                }
                 mode = (tracked.mode ?? capture(at: offset)).map { .reading($0) } ?? .empty
             } else if let a = tracked.mode {
                 hold.anchor = a
@@ -441,41 +389,16 @@ extension PositionEngine {
         case .pinned, .empty:
             break
         }
-        if let lock = softLock {
-            if let a = tracked.softLock { softLock = SoftLock(id: lock.id, anchor: a) } else { softLock = nil }
-        }
         if var t = tracking, t.pinnedNewestKey != tracked.pinNewestKey {
             t.pinnedNewestKey = tracked.pinNewestKey
             tracking = t
         }
     }
 
-    func releaseExpansionLock(_ tracked: TrackedPoints, _ out: inout DecisionBuilder) {
-        guard case .held(let hold) = mode, case .lock(let id, .expansion) = hold.reason else { return }
-        if lockStreaming {
-            if tracked.lockedRowChanged {
-                out.timer(TimerRequest(kind: .expansionStreamIdle(id), at: out.now.adding(configuration.expansionStreamIdle)))
-            }
-            return
-        }
-        guard tracked.lockedRowChangedByUser else { return }
-        if !out.anchorSet { out.setAnchor(screenAnchor(hold.anchor, at: offset)) }
-        cancelLockTimers(id, into: &out)
-        out.release(.expansionApplied)
-        setMode(restingMode(at: offset))
-    }
-
     func followsNewestEdge(_ t: PositionTransaction, change: LinesChange?, governing: Governing) -> Bool {
         guard visible, change == nil, t.cause == .history, t.animation != .instant, tracking == nil, navigation == nil,
               configuration.motion != .reduced, geometry.count > 0 else { return false }
-        switch governing {
-        case .pinned:
-            return isPinned
-        case .held:
-            return isHeldPrompt
-        default:
-            return false
-        }
+        return governing == .pinned ? isPinned : (governing == .held && isHeldPrompt)
     }
 
     func selectPinFollow(_ tracked: TrackedPoints, _ out: inout DecisionBuilder) {

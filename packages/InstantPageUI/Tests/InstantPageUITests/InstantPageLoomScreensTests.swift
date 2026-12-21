@@ -5,6 +5,7 @@ import LoomCore
 
 final class InstantPageLoomScreensTests: XCTestCase {
     private let screenIds = [
+        "instantPage.article",
         "instantPage.instantView",
     ]
 

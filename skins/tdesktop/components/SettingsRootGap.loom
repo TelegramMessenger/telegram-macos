@@ -1,0 +1,3 @@
+component SettingsRootGap(height, joined = false) {
+    Rect().frame(height: joined ? 0 : 9).fillWidth().background("divider").margin(v: joined ? 0 : 7).accessibility(role: "none")
+}

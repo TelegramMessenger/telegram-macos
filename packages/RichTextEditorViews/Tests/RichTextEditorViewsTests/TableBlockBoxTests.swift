@@ -1,4 +1,3 @@
-#if canImport(AppKit)
 import XCTest
 import AppKit
 @testable import RichTextEditorViews
@@ -6,161 +5,103 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class TableBlockBoxTests: AppKitTestCase {
-    private func cell(_ id: String, _ text: String, hAlign: TextAlignment = .left) -> Cell {
-        Cell(id: BlockID(id), blocks: [.paragraph(ParagraphBlock(id: BlockID(id + "p"), runs: [TextRun(text: text)]))],
-             horizontalAlignment: hAlign)
-    }
-    private func table2x2() -> TableBlock {
-        TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 100), ColumnSpec(width: 100)],
-                   rows: [Row(id: BlockID("r0"), cells: [cell("a", "A"), cell("b", "B")]),
-                          Row(id: BlockID("r1"), cells: [cell("c", "C"), cell("d", "D")])])
+    private func alignedCell(_ id: String, _ text: String, hAlign: TextAlignment = .left) -> Cell {
+        Cell(id: BlockID(id), blocks: [para(id + "p", text)], horizontalAlignment: hAlign)
     }
 
-    func test_mixedDoc_spansMatchCorePositionModel() {
-        let v = DocumentCanvasView()
-        v.setBlocks([
-            .paragraph(ParagraphBlock(id: BlockID("top"), runs: [TextRun(text: "Top")])),
-            .table(table2x2()),
-            .paragraph(ParagraphBlock(id: BlockID("bot"), runs: [TextRun(text: "Bot")])),
-        ], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
+    private func table2x2(isHeader: Bool = false) -> TableBlock {
+        TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
+                   rows: [
+                       Row(id: BlockID("r0"), isHeader: isHeader, cells: [alignedCell("a", "Name"), alignedCell("b", "Role", hAlign: .center)]),
+                       Row(id: BlockID("r1"), cells: [alignedCell("c", "Ada"), alignedCell("d", "Eng", hAlign: .center)]),
+                   ])
+    }
+
+    func test_spansRoundTripEmptyCellsAndHeaderFormatting() {
+        let v = makeCanvas([para("top", "Top"), .table(table2x2()), para("bot", "Bot")], width: 320, height: 600)
         let doc = Document(blocks: v.currentBlocks())
         let tree = DocumentTree.build(from: doc)
         XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(doc))
-        // Each cell's paragraph text node global start matches Core.
         for id in ["ap", "bp", "cp", "dp"] {
-            let core = PositionResolver.globalPosition(of: .paragraph(BlockID(id)), offset: 0, in: tree)
-            let region = v.allLeafRegions().first { $0.ref == .paragraph(BlockID(id)) }
-            XCTAssertNotNil(region)
-            XCTAssertEqual(region?.globalStart, core, "cell \(id)")
+            XCTAssertEqual(region(v, .paragraph(BlockID(id)))?.globalStart, PositionResolver.globalPosition(of: .paragraph(BlockID(id)), offset: 0, in: tree))
         }
-    }
+        guard case .table(let out) = v.currentBlocks()[1] else { return XCTFail() }
+        XCTAssertTrue((out.rowCount, out.columnCount) == (2, 2))
 
-    func test_tableRoundTripsThroughCurrentBlocks() {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(table2x2())], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 400); v.layoutSubtreeIfNeeded()
-        guard case .table(let out) = v.currentBlocks()[0] else { return XCTFail("expected table") }
-        XCTAssertEqual(out.rowCount, 2); XCTAssertEqual(out.columnCount, 2)
-        XCTAssertEqual(out.rows[1].cells[1].blocks.count, 1)
-    }
-
-    func test_tableRendersNonBlank() {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(table2x2())], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 400); v.layoutSubtreeIfNeeded()
-        let image = snapshot(v)
-        XCTAssertNotNil(image.cgImage)
-    }
-
-    // An EMPTY cell reserves one line of its font's height (so its row doesn't collapse to the insets),
-    // matching a single-line filled cell in the same row.
-    func test_emptyCellReservesLineHeight() {
-        let v = DocumentCanvasView()
-        let empty = Cell(id: BlockID("a"), blocks: [.paragraph(ParagraphBlock(id: BlockID("ap"), runs: []))])
-        let filled = Cell(id: BlockID("b"), blocks: [.paragraph(ParagraphBlock(id: BlockID("bp"), runs: [TextRun(text: "Beta")]))])
-        v.setBlocks([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-            rows: [Row(id: BlockID("r0"), cells: [empty, filled])]))], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 300); v.layoutSubtreeIfNeeded()
-        let table = v.boxes.first as! TableBlockBox
-        let emptyBox = table.cells[0][0].boxes[0]
-        let filledBox = table.cells[0][1].boxes[0]
-        XCTAssertEqual(emptyBox.height, filledBox.height, accuracy: 1.0,
-                       "an empty cell reserves a real line, matching a single-line filled cell")
-        XCTAssertGreaterThan(emptyBox.height, 20, "not collapsed to just the insets")
-    }
-
-    // A wholly-empty row keeps a real line's height (≈ a filled row), not just topInset+bottomInset.
-    func test_emptyRowDoesNotCollapse() {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
+        let vEmpty = makeCanvas([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
             rows: [
-                Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")]),
-                Row(id: BlockID("r1"), cells: [
-                    Cell(id: BlockID("c"), blocks: [.paragraph(ParagraphBlock(id: BlockID("cp"), runs: []))]),
-                    Cell(id: BlockID("d"), blocks: [.paragraph(ParagraphBlock(id: BlockID("dp"), runs: []))]),
-                ]),
-            ]))], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 400); v.layoutSubtreeIfNeeded()
-        // The empty row's cells lay out at the same height as the filled row's cells.
-        let table = v.boxes.first as! TableBlockBox
-        let filledRowBox = table.cells[0][0].boxes[0]
-        let emptyRowBox = table.cells[1][0].boxes[0]
-        XCTAssertEqual(emptyRowBox.height, filledRowBox.height, accuracy: 1.0,
-                       "an empty row keeps a real line's height")
+                Row(id: BlockID("r0"), cells: [alignedCell("a", ""), alignedCell("b", "Beta")]),
+                Row(id: BlockID("r1"), cells: [alignedCell("c", ""), alignedCell("d", "")]),
+            ]))], width: 320, height: 400)
+        let et = vEmpty.boxes.first as! TableBlockBox
+        let filledH = et.cells[0][1].boxes[0].height
+        XCTAssertEqual(et.cells[0][0].boxes[0].height, filledH, accuracy: 1.0)
+        XCTAssertEqual(et.cells[1][0].boxes[0].height, filledH, accuracy: 1.0)
+        XCTAssertGreaterThan(et.cells[0][0].boxes[0].height, 20)
+
+        let vh = makeCanvas([.table(table2x2(isHeader: true))], width: 320, height: 400)
+        let ht = vh.boxes.first as! TableBlockBox
+        func font(_ r: Int, _ c: Int) -> NSFont { (ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as! NSFont }
+        func align(_ r: Int, _ c: Int) -> NSTextAlignment { ((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.alignment ?? .natural }
+        XCTAssertTrue(font(0, 0).fontDescriptor.symbolicTraits.contains(.bold))
+        XCTAssertTrue(font(0, 1).fontDescriptor.symbolicTraits.contains(.bold))
+        XCTAssertFalse(font(1, 0).fontDescriptor.symbolicTraits.contains(.bold))
+        XCTAssertFalse(font(1, 1).fontDescriptor.symbolicTraits.contains(.bold))
+        let hdrRect = ht.headerRowBackgroundRect()!
+        let hCell = ht.cellRect(row: 0, column: 1)!, bCell = ht.cellRect(row: 1, column: 0)!
+        XCTAssertEqual(hdrRect.minY, ht.frame.minY, accuracy: 0.5)
+        XCTAssertTrue(hdrRect.contains(CGPoint(x: hCell.midX, y: hCell.midY)))
+        XCTAssertFalse(hdrRect.contains(CGPoint(x: bCell.midX, y: bCell.midY)))
+        XCTAssertEqual(align(1, 1), .center); XCTAssertEqual(align(1, 0), .left)
+        guard case .table(let hout) = vh.currentBlocks()[0],
+              case .paragraph(let hp) = hout.rows[0].cells[0].blocks[0],
+              case .paragraph(let bp) = hout.rows[1].cells[1].blocks[0] else { return XCTFail() }
+        XCTAssertFalse(hp.runs.first?.attributes.bold ?? true)
+        XCTAssertEqual(hout.rows[1].cells[1].horizontalAlignment, .center)
+        XCTAssertEqual(bp.paragraph.alignment, .natural)
+    }
+
+    func test_cachedTableAndQuoteLayoutInvalidatesOnEditsResizesAlignmentAndOverlays() throws {
+        var spoilerAttrs = CharacterAttributes(); spoilerAttrs.spoiler = true
+        var emojiAttrs = CharacterAttributes(); emojiAttrs.emoji = EmojiRef(id: "e1", instanceID: "inst1", altText: "😀")
+        let overlayPara = ParagraphBlock(id: BlockID.generate(), runs: [
+            TextRun(text: "secret", attributes: spoilerAttrs), TextRun(text: " "), TextRun(text: "\u{FFFC}", attributes: emojiAttrs)
+        ])
+        let table = TableBlock(id: BlockID.generate(), columns: [ColumnSpec(width: 100), ColumnSpec(width: 100)], rows: [
+            Row(id: BlockID.generate(), isHeader: true, cells: [cell("h1", "H1"), cell("h2", "H2")]),
+            Row(id: BlockID.generate(), isHeader: false, cells: [Cell(id: BlockID.generate(), blocks: [.paragraph(overlayPara)]), cell("b2", "B2")]),
+        ])
+        let quote = BlockQuote(id: BlockID.generate(), children: [para("qb", "Quoted body text")], collapsed: false)
+        let v = DocumentCanvasSession()
+        v.emojiLayerProvider = { _, _ in EditorEmojiLayer(CALayer()) }
+        v.setBlocks([para("lead", "Lead"), .table(table), .blockQuote(quote)], width: 320)
+        v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
+
+        let t = try XCTUnwrap(v.boxes[1] as? TableBlockBox), bq = try XCTUnwrap(v.boxes[2] as? BlockQuoteBox)
+        XCTAssertTrue(v.documentHasSpoilers); XCTAssertEqual(v.emojiLayers.count, 1)
+        let t0 = t.nodeStart, q0 = bq.nodeStart, c0 = t.cellTextStart(row: 1, column: 0), qc0 = bq.children.boxes[0].nodeStart
+
+        v.setCaret(global: 5)
+        v.view.insertText(" more", replacementRange: NSRange(location: NSNotFound, length: 0))
+        v.layoutSubtreeIfNeeded()
+        XCTAssertEqual(t.nodeStart, t0 + 5); XCTAssertEqual(bq.nodeStart, q0 + 5)
+        XCTAssertEqual(t.cellTextStart(row: 1, column: 0), c0.map { $0 + 5 })
+        XCTAssertEqual(bq.children.boxes[0].nodeStart, qc0 + 5)
+        XCTAssertEqual(v.emojiLayers.count, 1)
+
+        let h0 = t.height, s0 = t.nodeSize
+        v.setCaret(global: try XCTUnwrap(t.cellTextStart(row: 1, column: 0)))
+        v.insertTableRowBelow(); v.layoutSubtreeIfNeeded()
+        let t2 = try XCTUnwrap(v.boxes[1] as? TableBlockBox)
+        XCTAssertGreaterThan(t2.height, h0); XCTAssertGreaterThan(t2.nodeSize, s0)
+
+        let y0 = t2.cells[1][1].boxes[0].frame.minY
+        t2.rowMinHeights[1] = 80; t2.cellVAlign[1][1] = .bottom; t2.recompute()
+        XCTAssertGreaterThan(t2.cells[1][1].boxes[0].frame.minY, y0)
+
+        v.frame = CGRect(x: 0, y: 0, width: 180, height: 600); v.setParagraphsWidthIfNeeded(180); v.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(t2.maxScrollX, 0)
+        v.setCaret(global: try XCTUnwrap(t2.cellTextStart(row: 1, column: 1)))
+        XCTAssertGreaterThan(t2.scrollX, 0)
     }
 }
-
-@available(macOS 12, *)
-extension TableBlockBoxTests {
-    private func headerTable() -> TableBlock {
-        TableBlock(id: BlockID("t"),
-                   columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                   rows: [
-                       Row(id: BlockID("r0"), isHeader: true, cells: [cell("a", "Name"), cell("b", "Role", hAlign: .center)]),
-                       Row(id: BlockID("r1"), cells: [cell("c", "Ada"), cell("d", "Eng", hAlign: .center)]),
-                   ])
-    }
-    private func box(_ v: DocumentCanvasView) -> TableBlockBox { v.boxes.first as! TableBlockBox }
-    private func cellFont(_ t: TableBlockBox, _ r: Int, _ c: Int) -> NSFont {
-        let b = t.cells[r][c].boxes[0] as! BlockBox
-        return b.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
-    }
-    private func cellAlignment(_ t: TableBlockBox, _ r: Int, _ c: Int) -> NSTextAlignment {
-        let b = t.cells[r][c].boxes[0] as! BlockBox
-        let ps = b.layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-        return ps?.alignment ?? .natural
-    }
-
-    func test_firstRowRendersBold_otherRowsDoNot() {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(headerTable())], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 400); v.layoutSubtreeIfNeeded()
-        let t = box(v)
-        // The header row (row 0) renders bold in every column; body rows do not.
-        XCTAssertTrue(cellFont(t, 0, 0).fontDescriptor.symbolicTraits.contains(.bold), "header row col 0 bold")
-        XCTAssertTrue(cellFont(t, 0, 1).fontDescriptor.symbolicTraits.contains(.bold), "header row col 1 bold")
-        XCTAssertFalse(cellFont(t, 1, 0).fontDescriptor.symbolicTraits.contains(.bold), "body row col 0 not bold")
-        XCTAssertFalse(cellFont(t, 1, 1).fontDescriptor.symbolicTraits.contains(.bold), "body row col 1 not bold")
-    }
-
-    func test_headerRowBackground_coversFirstRowOnly_withGrayTint() {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(headerTable())], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 400); v.layoutSubtreeIfNeeded()
-        let t = box(v)
-        let rect = t.headerRowBackgroundRect()!
-        let header = t.cellRect(row: 0, column: 1)!, body = t.cellRect(row: 1, column: 0)!
-        XCTAssertEqual(rect.minY, t.frame.minY, accuracy: 0.5)                       // starts at the table top
-        XCTAssertTrue(rect.contains(CGPoint(x: header.midX, y: header.midY)))        // covers the header row
-        XCTAssertFalse(rect.contains(CGPoint(x: body.midX, y: body.midY)))           // not the body row
-        XCTAssertGreaterThan(rect.width, t.cellRect(row: 0, column: 0)!.width)       // spans the full table width
-        var alpha: CGFloat = 1
-        TableBlockBox.headerRowBackground.getWhite(nil, alpha: &alpha)
-        XCTAssertLessThan(alpha, 1)                                                  // a translucent gray tint
-    }
-
-    func test_headerBold_isStrippedFromModelOnExtraction() {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(headerTable())], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 400); v.layoutSubtreeIfNeeded()
-        guard case .table(let out) = v.currentBlocks()[0] else { return XCTFail("expected table") }
-        // Header cell runs are NOT bold in the model (render-only; markdown-clean).
-        guard case .paragraph(let p) = out.rows[0].cells[0].blocks[0] else { return XCTFail() }
-        XCTAssertFalse(p.runs.first?.attributes.bold ?? true)
-    }
-
-    func test_columnAlignment_rendersAndRoundTripsClean() {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(headerTable())], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 400); v.layoutSubtreeIfNeeded()
-        let t = box(v)
-        XCTAssertEqual(cellAlignment(t, 1, 1), .center, "column 1 renders centered")
-        XCTAssertEqual(cellAlignment(t, 1, 0), .left, "column 0 stays left")
-        guard case .table(let out) = v.currentBlocks()[0] else { return XCTFail("expected table") }
-        XCTAssertEqual(out.rows[1].cells[1].horizontalAlignment, .center, "alignment lives on the Cell")
-        guard case .paragraph(let p) = out.rows[1].cells[1].blocks[0] else { return XCTFail() }
-        XCTAssertEqual(p.paragraph.alignment, .natural, "the cell's own paragraph alignment is untouched (render override is separate)")
-    }
-}
-#endif

@@ -1,0 +1,50 @@
+test "typing writes each bound field" {
+    scenario("full")
+    type("city", "Dubai")
+    type("name", "Jane")
+    expect(state("city") == "CupertinoDubai")
+    expect(state("name") == "John AppleseedJane")
+}
+
+test "the country row opens the picker" {
+    scenario("full")
+    tap("country")
+    expectCall("ui.pickValue", count: 1)
+}
+
+test "save info toggles" {
+    scenario("full")
+    tap("saveInfo")
+    expect(state("saveInfo") == false)
+}
+
+test "done sends the form once it is complete" {
+    scenario("full")
+    handle("primary")
+    expect(state("request").info.city == "Cupertino")
+    expect(state("request").saveInfo == true)
+}
+
+test "a missing field shakes it" {
+    scenario("address")
+    handle("primary")
+    expectCall("ui.shake", args: ["address1"], count: 1)
+}
+
+test "a refused postcode gives the Done title back, shows the alert and shakes the field" {
+    scenario("error")
+    expectCall("payments.validate", count: 1)
+    expect(state("button").loading == false)
+    expect(state("canClose") == true)
+    expect(state("request") == nil)
+    expectCall("ui.info", args: ["Please enter a valid postcode."], count: 1)
+    expectCall("ui.shake", args: ["postcode"], count: 1)
+}
+
+test "a validated form closes with the spinner still in Done" {
+    scenario("done")
+    expectCall("payments.validate", count: 1)
+    expectCall("ui.done", args: [1], count: 1)
+    expect(state("button").loading == true)
+    expect(state("finished") == true)
+}

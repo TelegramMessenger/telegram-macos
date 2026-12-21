@@ -1,0 +1,6 @@
+{
+  "state": {"fromLabel": "From", "toLabel": "To"},
+  "scenarios": {
+    "set": {"state": {"fromLabel": "From", "toLabel": "To", "from": {"hours": 9, "minutes": 30, "seconds": null}, "to": {"hours": 18, "minutes": 0, "seconds": null}}}
+  }
+}

@@ -1,0 +1,57 @@
+func attachmentChecklistPick(isPremium) = isPremium ? "checklist" : "premium"
+
+func attachmentPollAllowed(p) = !p.pollBanned && (p.saved || ((p.group || p.supergroup) && !p.monoforum) || p.mainBot || p.channelCanPost)
+func attachmentMenuItem(id, title, icon) = ["id": id, "title": title, "icon": icon]
+func attachmentEditPhotos(id, icon) = [attachmentMenuItem(id, l10n("InputAttach.Popover.PhotoOrVideo"), icon)]
+func attachmentEditFile() = attachmentMenuItem("editFile", l10n("InputAttach.Popover.File"), "menu_file")
+
+func attachmentEditRows(e) {
+    let replacement = attachmentEditPhotos("editMedia", "menu_shared_media") + [attachmentEditFile()]
+    let gallery = attachmentEditPhotos("editGalleryMedia", "menu_shared_media")
+    let audio = attachmentMenuItem("editAudio", l10n("InputAttach.Popover.Music"), "menu_music")
+    let current = attachmentMenuItem("editCurrentPhoto", l10n("Edit.Message.EditCurrentPhoto"), "menu_edit")
+    let original = e.originalFile || e.originalImage
+    return e.processing ? []
+        : !original ? (e.empty ? replacement : [])
+        : !e.grouped ? (e.originalImage ? replacement + [current] : replacement)
+        : e.image ? attachmentEditPhotos("editGalleryMedia", "menu_edit")
+        : !e.file ? []
+        : (e.video ? gallery : []) + [e.music ? audio : attachmentEditFile()]
+}
+
+func attachmentBotAllowed(b, p) = b.inMenu && (
+    p.user ? b.all || b.user
+    : p.bot ? b.all || b.bot || (b.sameBot && b.matchesPeer)
+    : p.group || p.supergroup ? b.all || b.group
+    : p.channel && !p.channelBansText ? b.all || b.channel
+    : false
+)
+
+func attachmentBotRows(bots, v) = !v.assistant && (v.history || v.thread || v.topic)
+    ? map(filter(bots, b => attachmentBotAllowed(b, v.peer)), b => ["id": "bot", "title": b.title, "icon": "menu_folder_bot", "index": b.index])
+    : []
+
+func attachmentNormalRows(v, bots) {
+    let photos = v.photos ? [attachmentMenuItem(v.videos ? "photosAndVideos" : "photos",
+        v.videos ? l10n("InputAttach.Popover.PhotoOrVideo") : l10n("InputAttach.Popover.Photo"), "menu_shared_media")]
+        : v.videos ? [attachmentMenuItem("videos", l10n("InputAttach.Popover.Video"), "menu_shared_media")] : []
+    let shortcuts = v.shortcuts && v.premium && v.history && v.interactionUser && !v.interactionBot
+        ? [attachmentMenuItem("quickReply", l10n("Chat.Input.Attach.QuickReply"), "menu_reply")] : []
+    let gift = !v.assistant && v.giftMenu && v.mainUser && !v.mainPremium
+        ? [attachmentMenuItem("gift", l10n("InputAttach.Popover.Gift"), "menu_gift")] : []
+    let money = !v.assistant && !v.scheduled && v.wallet && v.walletSupported && v.moneyRecipient
+        ? [attachmentMenuItem("money", l10n("ChatInput.AttachView.Money"), "menu_gram")] : []
+    let files = v.files ? [attachmentMenuItem("files", l10n("InputAttach.Popover.File"), "menu_file")] : []
+    let picture = v.photos ? [attachmentMenuItem("picture", l10n("InputAttach.Popover.Picture"), "menu_camera")] : []
+    let poll = !v.assistant && attachmentPollAllowed(v.peer) ? [attachmentMenuItem("poll", l10n("InputAttach.Popover.Poll"), "menu_poll")] : []
+    let audio = v.music ? [attachmentMenuItem("audio", l10n("InputAttach.Audio"), "menu_music")] : []
+    let checklist = v.polls && !v.peer.channel && v.premium
+        ? [attachmentMenuItem("checklist", l10n("InputAttach.Popover.Checklist"), "menu_list")] : []
+    let location = v.location ? [attachmentMenuItem("location", l10n("InputAttach.Popover.Location"), "menu_location")] : []
+    let article = v.editorSupported && v.editor && !v.assistantLayout && !v.restricted
+        ? [attachmentMenuItem("article", l10n("RichTextEditor.AttachTitle"), "menu_article")] : []
+    return photos + shortcuts + gift + money + attachmentBotRows(bots, v) + files + picture + poll + audio + checklist + location + article
+}
+
+func attachmentMenu(v, bots) = v.edit != nil ? ["rows": attachmentEditRows(v.edit), "slowMode": false]
+    : v.slow ? ["rows": [], "slowMode": true] : ["rows": attachmentNormalRows(v, bots), "slowMode": false]

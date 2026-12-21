@@ -1,0 +1,826 @@
+import text
+import "./peer.info.identity.loom"
+import "./peer.info.action-order.loom"
+import "./peer.info.header-palette.loom"
+import "./peer.info.header-geometry.loom"
+
+state result = nil
+state photoShownExpanded = false
+
+func section(kind, rows) = ["kind": kind, "rows": rows]
+func withFooter(kind, rows, footers) = ["kind": kind, "rows": rows, "footers": footers]
+
+on editorFooter(d) {
+    let padded = d.kind == "botFooter" || d.kind == "notesFooter"
+    let weight = padded ? "bold" : "medium"
+    let size = text.measure(d.markdown, ["size": 11.5, "markdown": weight, "rendered": true], max(1, d.width - d.left - d.right))
+    let y = d.stacked == true ? 10 : d.top + (padded ? 4 : 0)
+    let bottom = d.stacked == true ? 12 : d.bottom + (padded ? 2 : 0)
+    result = ["markdown": d.markdown, "ink": d.ink, "weight": weight, "prefix": d.kind + ":",
+        "textX": d.left, "textY": y, "textWidth": size[0], "textHeight": size[1],
+        "height": y + size[1] + bottom]
+}
+
+on editorFieldHeight(field) {
+    let size = text.containerSize(field.value, 13, max(1, field.width - field.horizontal - 18))
+    result = max(16, size[1]) + field.vertical
+}
+
+func editorNameBlock(rows, notes) {
+    let indices = range(count(rows))
+    let first = find(indices, i => rows[i].id == "firstName" && rows[i + 1].id == "lastName" && rows[i].section == rows[i + 1].section)
+    let section = rows[first].section
+    let include = notes && rows[first + 2].height != nil && rows[first + 2].section == section && rows[first + 3].id == "note"
+            && rows[first + 3].section == section + 1 && rows[first + 4].notesFooter && rows[first + 4].section == section + 1
+    let names = ["section": section, "fields": [first, first + 1]]
+    let note = ["section": section + 1, "fields": [first + 3], "gap": rows[first + 2].height, "footer": 4]
+    return first == nil ? nil : ["start": first, "end": first + (include ? 5 : 2), "cards": include ? [names, note] : [names]]
+}
+
+func editorInfoBlock(rows) {
+    let start = find(range(count(rows)), i => rows[i].id == "title" || rows[i].id == "about")
+    let pair = rows[start].id == "title" && rows[start + 1].id == "about"
+    let footer = start + (pair ? 2 : 1)
+    let section = rows[start].section
+    let valid = start != nil && rows[footer].infoFooter != nil && rows[footer].section == section && (!pair || rows[start + 1].section == section)
+    let card = ["section": section, "fields": pair ? [start, start + 1] : [start], "peer": rows[footer].infoFooter, "footer": footer - start]
+    return valid ? ["start": start, "end": footer + 1, "cards": [card]] : nil
+}
+
+func editorBlock(blocks, rows, fields, i) {
+    let block = fields.start == i ? fields : ["start": i, "end": i, "cards": []]
+    let start = block.end
+    let action = start + (fields.start == i && rows[start].kind == "gap" ? 1 : 0)
+    let standalone = start == i && rows[i].kind == "standaloneFooter"
+
+    let indices = range(count(rows))
+    let stop = find(indices, j => j > action && rows[j].kind != "row" && rows[j].kind != "gap") ?? count(rows)
+    let end = standalone ? i + 1 : reduce(slice(indices, action, stop), action + 1, (last, j) => rows[j].kind == "row" ? j + 1 : last)
+    let card = ["section": rows[action].key, "from": start - i, "to": end - i]
+    return standalone || rows[action].kind == "row" ? blocks + [["start": i, "end": end, "cards": block.cards + [card]]] : blocks + [[...block, "end": max(i + 1, start)]]
+}
+
+on editorBlocks(data) {
+    let rows = data.rows
+    let fields = editorNameBlock(rows, data.notes) ?? editorInfoBlock(rows)
+    result = reduce(range(count(rows)), [], (blocks, i) => i < (blocks[count(blocks) - 1].end ?? 0) ? blocks : editorBlock(blocks, rows, fields, i))
+}
+
+func profileInfo(d) {
+    let warning = d.scam || d.fake
+    let visible = d.about != nil && d.about != "" && !warning
+    let app = d.bot && d.webApp
+    let about = d.cached && (visible || (app && d.about == nil))
+    let bioFirst = d.fieldLayout == 1 && !d.bot && !d.agent && about
+    let details = filter([
+        d.phone != nil && d.phone != "" ? "phone" : d.contact ? "hiddenPhone" : nil,
+        bioFirst ? "bio" : nil,
+        d.usernames ? "username" : nil,
+        d.birthday ? "birthday" : nil,
+        d.scam ? "scam" : d.fake ? "fake" : nil,
+        d.agent ? "agentAbout" : about && !bioFirst ? (d.bot ? "about" : "bio") : nil,
+        d.note ? "notes" : nil,
+        d.hours ? "hours" : nil,
+        d.location ? "location" : nil
+    ], key => key != nil)
+    let footers = filter([
+        !d.agent && about && d.bot ? (d.editBot ? "launch" : app ? "privacy" : nil) : nil,
+        d.manager ? "manager" : nil,
+        d.userBot && d.inviter ? "inviter" : nil,
+        d.userBot && d.owner ? "owner" : nil,
+        d.agentSetup ? "agentSetup" : nil
+    ], key => key != nil)
+    return withFooter("info", details, footers)
+}
+
+func profileActions(d) {
+    let unknown = !d.userBot && !d.contact && !d.selfPeer
+    let rows = filter([
+        unknown ? "addContact" : nil,
+        d.secret ? "encryption" : nil,
+        unknown && d.cached ? (d.reaction && !d.blocked ? "reportReaction" : "block") : nil
+    ], key => key != nil)
+    return withFooter("actions", rows, !d.reaction && !d.selfPeer && d.verified ? ["verified"] : [])
+}
+
+func agentProfileRows(a) = a.items == nil && !a.failed ? [["id": "loading", "title": l10n("Agent.ProfileRow.LoadingProviders")]]
+    : a.failed ? [["id": "retry", "title": l10n("Agent.ProfileRow.LoadFailed")]]
+    : count(a.items) == 0 ? [] : agentConnectionRows(a)
+
+func agentConnectionRows(a) {
+    let providers = groupBy(a.providers ?? [], p => p.id)
+    let rows = map(a.items, id => ["id": "connection_" + id, "connection": id, "title": providers[id][0].name ?? id,
+        "vendor": providers[id][0].vendor ?? "", "icon": providers[id][0].icon, "selected": count(a.items) > 1 && id == a.selected])
+    let configured = contains(a.items, a.selected)
+    let model = a.modelName != nil && a.modelName != "" ? a.modelName : a.modelId
+    let effort = a.effort ?? "medium"
+    let titles = ["fast": "Agent.PickerController.Fast", "medium": "Agent.PickerController.Medium",
+        "expert": "Agent.PickerController.Expert", "ultra": "Agent.PickerController.Ultra"]
+    let canAdd = any(a.providers ?? [], p => !contains(a.items, p.id))
+    return rows + (configured ? [["id": "model", "title": l10n("Agent.ProfileRow.Model"), "detail": model]] : [])
+        + (configured && a.supportsEffort ? [["id": "effort", "title": l10n("Agent.ProfileRow.ReasoningEffort"), "detail": l10n(titles[effort])]] : [])
+        + (canAdd ? [["id": "add", "title": l10n("Agent.ProfileRow.AddAnotherProvider")]] : [])
+        + [["id": "info", "title": l10n("Agent.ProfileRow.DeleteProviderHint")]]
+}
+
+func agentSection(items) {
+    let indices = range(count(items))
+    return withFooter("card", filter(indices, i => items[i].id != "info"), filter(indices, i => items[i].id == "info"))
+}
+
+func displaySections(d) {
+    let info = profileInfo(d)
+    let actions = profileActions(d)
+    let hasInfo = count(info.rows) + count(info.footers) > 0
+    let hasActions = count(actions.rows) + count(actions.footers) > 0
+    let affiliate = d.bot && !d.editBot && d.program && d.connectAllowed
+    let group = !d.verified && d.groups
+    return (d.risk ? [section("card", ["warning"])] : [])
+        + (hasInfo ? [info] : [])
+        + (hasActions ? [actions] : [])
+        + (!hasInfo && !hasActions ? [section("empty", [])] : [])
+        + (d.invite ? [section("card", ["invite"])] : [])
+        + (count(d.agentRows) > 0 ? [agentSection(d.agentRows)] : [])
+        + (affiliate || group ? [withFooter("card", (affiliate ? ["affiliate"] : []) + (group ? ["group"] : []), group ? ["groupInfo"] : [])] : [])
+}
+
+func editSections(d) {
+    let editable = d.cached && !d.account
+    let remove = editable && (d.secret || d.contact)
+    let deleteRows = remove ? ["delete"] : []
+    let community = d.community ? section("edit", (d.linked ? ["linkedCommunity"] : []) + ["removeCommunity"]) : withFooter("card", ["addCommunity"], ["communityInfo"])
+    let bot = (editable ? [section("edit", ["botUsername"] + (d.programAllowed ? ["affiliate"] : []))] : [])
+            + (editable && d.verifier ? [section("edit", ["verify"])] : [])
+            + [withFooter("edit", (editable ? ["intro", "commands", "settings"] : []) + deleteRows, ["botInfo"]), community]
+    let photos = editable && d.contact && !d.paid
+    let photoRows = (d.birthday ? [] : ["suggestBirthday"]) + ["suggestPhoto", "setPhoto"] + (d.personalPhoto && d.photo ? ["resetPhoto"] : [])
+    return d.editBot ? bot : (photos ? [withFooter("edit", photoRows, ["photoInfo"])] : []) + [section("edit", deleteRows)]
+}
+
+func profileSections(d) {
+    let start = (!d.editing && d.personalChannel ? [section("card", ["personalChannel"])] : [])
+        + (d.editing && d.contact ? [withFooter("edit", ["editNotes"], ["notesInfo"])] : [])
+    let balances = (d.stars ? ["stars"] : []) + (d.ton ? ["ton"] : [])
+    let permissions = (d.emoji ? ["emoji"] : []) + (d.geo != nil ? ["geo"] : [])
+    return d.missing ? start : start + (d.editing ? editSections(d) : displaySections(d))
+        + (d.cached && count(balances) > 0 ? [section("card", balances)] : [])
+        + (d.cached && count(permissions) > 0 ? [["kind": "card", "rows": permissions, "heading": "permissions"]] : [])
+        + (d.showId && !d.editing ? [section("info", ["peerId"])] : [])
+}
+
+let profileRowID = [
+    "warning": 99, "info": 100, "widget": 101, "personalChannel": 102,
+    "firstName": 103, "lastName": 104, "editNotes": 105, "notesInfo": 106,
+    "botUsername": 107, "affiliate": 108, "verify": 109, "stars": 110, "ton": 111,
+    "permissions": 112, "emoji": 113, "geo": 114, "intro": 115, "commands": 116,
+    "settings": 117, "botInfo": 118, "username": 119, "scam": 120, "fake": 120,
+    "about": 121, "agentAbout": 121, "launch": 122, "privacy": 122, "bio": 123,
+    "phone": 124, "hiddenPhone": 124, "birthday": 125, "peerId": 126, "notes": 127,
+    "hours": 128, "location": 129, "group": 131, "groupInfo": 132, "addContact": 139,
+    "encryption": 143, "suggestBirthday": 145, "suggestPhoto": 146, "setPhoto": 147,
+    "resetPhoto": 150, "photoInfo": 151, "block": 154, "reportReaction": 155, "delete": 157,
+    "verified": 158, "media": 159, "manager": 160, "addCommunity": 161, "communityInfo": 162,
+    "linkedCommunity": 163, "removeCommunity": 164, "invite": 165, "inviter": 166, "owner": 167, "shareContact": 168, "editContact": 169, "agentSetup": 200
+]
+let profileRowOrder = [
+    "shareContact": 152, "editContact": 153,
+    "phone": 119, "hiddenPhone": 119, "username": 120, "birthday": 121, "scam": 122, "fake": 122,
+    "about": 123, "agentAbout": 123, "bio": 124, "notes": 125, "peerId": 126, "launch": 127, "privacy": 127
+]
+
+func profileRow(key, position, index, action) {
+    let id = profileRowID[str(key)] ?? (200 + key)
+    return ["key": str(key), "position": position, "section": index, "action": action,
+        "id": id, "order": index * 1000 + (profileRowOrder[str(key)] ?? id)]
+}
+
+func profileGap(index) {
+    let id = (index + 1) * 1000 - index
+    return ["rows": [["key": "gap", "id": id, "order": id, "section": index, "position": "legacy", "action": "gap"]]]
+}
+
+func profileSectionRows(group, index) {
+    let n = count(group.rows)
+    let edit = group.kind == "edit"
+    let heading = group.heading == nil ? [] : [profileRow(group.heading, "heading", index, nil)]
+    let body = map(range(n), i => profileRow(group.rows[i], profilePosition(i, n), index, edit && group.rows[i] != "editNotes" ? "row" : nil))
+    let footers = map(group.footers ?? [], key => profileRow(key, "footer", index, edit ? "standaloneFooter" : nil))
+    let block = group.kind == "names" || edit ? nil : group.kind == "actions" ? 1000 + index : index
+    let gap = index == 0 ? [] : [profileGap(index - 1)]
+    return gap + [["id": block, "card": group.kind == "card", "rows": heading + body + footers]]
+}
+
+let userRowRoles = [
+    "resetPhoto": ["peerStyle": "resetPhoto", "height": 42],
+    "linkedCommunity": ["peerStyle": "linkedCommunity", "height": 50],
+    "phone": ["field": "phone"], "hiddenPhone": ["field": "phone"], "username": ["field": "username"],
+    "bio": ["field": "bio"], "about": ["kind": "about"], "agentAbout": ["kind": "about"],
+    "notes": ["kind": "notes"], "peerId": ["kind": "peerId"], "verified": ["verification": true]
+]
+
+func userEditorRoles(d) {
+    let name = d.compactTitle ?? ""
+    let common = [...userRowRoles, "delete": ["title": l10n("PeerInfo.DeleteContact")],
+        "notesInfo": ["title": l10n("PeerInfo.NotesDescription")]]
+    return d.editBot ? [...common,
+        "botUsername": ["title": l10n("PeerInfo.BotEdit.Username"), "detail": "@" + (d.address ?? "")],
+        "verify": ["title": l10n("PeerInfo.VerifyAccounts")],
+        "intro": ["title": l10n("PeerInfo.BotEdit.Intro"), "command": "intro"],
+        "commands": ["title": l10n("PeerInfo.BotEdit.Commands"), "command": "commands"],
+        "settings": ["title": l10n("PeerInfo.BotEdit.Settings")],
+        "botInfo": ["title": l10n("PeerInfo.BotEdit.Info")]
+    ] : [...common,
+        "suggestBirthday": ["title": l10n("PeerInfo.SuggestBirthday")],
+        "setPhoto": ["title": l10n("UserInfo.SetPhoto", name)],
+        "suggestPhoto": ["title": l10n("UserInfo.SuggestPhoto", name), "loading": d.suggesting == true],
+        "photoInfo": ["title": l10n("UserInfo.SetPhoto.BlockInfo", name)],
+        "resetPhoto": [...userRowRoles.resetPhoto, "title": l10n("UserInfo.ResetPhoto")]
+    ]
+}
+
+func profileContactActions(d) {
+    let share = d.phone != nil && d.phone != ""
+    return (share ? ["shareContact"] : []) + ["editContact", "delete"] + (d.cached ? ["block"] : [])
+}
+
+func profileContactRoles(d) = [...userRowRoles,
+    "shareContact": ["contactMode": 20, "title": l10n("PeerInfo.ContactActions.Share")],
+    "editContact": ["contactMode": 21, "title": l10n("PeerInfo.ContactActions.Edit")],
+    "delete": ["contactMode": 22, "title": l10n("PeerInfo.ContactActions.Delete")],
+    "block": ["contactMode": d.blocked ? 24 : 23, "title": d.blocked ? l10n("PeerInfo.ContactActions.Unblock") : l10n("PeerInfo.ContactActions.Block")]
+]
+
+func profilePage(d) {
+    let widget = d.widget && d.userBot && !d.editing && !d.showsInfo
+    let header = ["rows": [profileRow(widget ? "widget" : "info", "single", 0, nil)]]
+    let agentRows = d.agent ? agentProfileRows(d.connections) : []
+    let setup = d.connections.items != nil && count(d.connections.items) == 0
+    let groups = (d.editing ? [section("names", ["firstName", "lastName"])] : [])
+        + profileSections([...d, "agentRows": agentRows, "agentSetup": setup])
+    let blocks = reduce(range(count(groups)), [header], (out, i) => out + profileSectionRows(groups[i], d.editing ? i : i + 1))
+    let index = count(groups) - (d.editing ? 1 : 0)
+    let media = d.missing ? nil : profileMedia(d)
+    let gap = media != nil && count(last(blocks).rows) == 0 ? [] : [profileGap(index)]
+    let tail = media == nil ? [] : [["rows": [profileRow("media", "single", index + 1, nil)]]]
+    let contacts = d.mediaList == true && d.contact && !d.secret && !d.selfPeer && !d.editing && !d.userBot && !d.missing
+    let commands = contacts ? profileSectionRows(section("actions", profileContactActions(d)), index + 2) : []
+    let inputs = !d.editing ? nil : [
+        "firstName": ["id": "firstName", "text": d.firstName ?? ""],
+        "lastName": ["id": "lastName", "text": d.lastName ?? "", "peer": d.userBot ? "bot" : "user"],
+        "editNotes": ["id": "note", "text": d.noteText ?? ""],
+        "notesInfo": ["notesFooter": true], "gap": ["height": 16]
+    ]
+    return widget ? ["blocks": [header]] : ["roles": d.editing ? userEditorRoles(d) : contacts ? profileContactRoles(d) : d.selfPeer ? [...userRowRoles, "phone": ["field": "phone", "kind": "ownPhone"]] : userRowRoles, "inputs": inputs, "blocks": blocks + (contacts && media == nil ? [] : gap) + tail + commands, "media": media, "agentRows": agentRows,
+        "setup": setup ? ["id": "info", "title": l10n("Agent.ProfileRow.SubscriptionRequired")] : nil]
+}
+
+func profileAboutRows(d, about) = filter([
+    d.scam ? "scam" : d.fake ? "fake" : nil,
+    d.sidebar && d.usernames ? "usernames" : nil,
+    about != nil && about != "" ? "about" : nil,
+    !d.sidebar && d.usernames ? "usernames" : nil,
+    d.showId ? "peerId" : nil
+], id => id != nil)
+
+func profileInviteRows(enabled, requests) = !enabled ? [] : requests > 0 ? ["inviteLinks", "requests"] : ["inviteLinks"]
+func profileMedia(d) = d.loaded && d.collections > 0 ? !d.editing : nil
+
+func groupTopicsLimit(d, minimum) = !d.cached ? nil
+    : d.basic ? (d.basicMemberCount < minimum ? "participants" : "available")
+    : d.forum ? "available"
+    : d.discussion ? "discussion"
+    : d.memberCount == nil ? nil
+    : d.memberCount < minimum ? "participants" : "available"
+
+func groupPermissionText(d) {
+    let permissions = d.permissions ?? []
+    let allowed = count(filter(permissions, allowed => allowed)) - 2
+    return d.permissions == nil ? "" : str(d.basic ? allowed : max(0, allowed)) + "/" + str(count(permissions) - 2)
+}
+
+func basicGroupEditActions(d, topics, manager, changeInfo) = !manager ? []
+    : (d.creator ? ["groupType"] : [])
+    + profileInviteRows(true, d.requests)
+    + (changeInfo ? ["reactions"] : [])
+    + (d.welcome ? ["welcomeMessages"] : [])
+    + (d.creator ? ["preHistory"] : [])
+    + ["permissions", "administrators"]
+    + (topics == nil ? [] : ["topics"])
+
+func largeGroupEditActions(d, topics, manager, changeInfo) = !d.cached ? [] : filter([
+    d.creator ? "groupType" : nil,
+    changeInfo ? "reactions" : nil,
+    changeInfo ? "color" : nil,
+    d.welcome ? "welcomeMessages" : nil,
+    manager && d.linkedDiscussion ? "linkedChannel" : d.banMembers && !d.public ? "preHistory" : nil,
+    d.stickerSet && changeInfo ? "stickerSet" : nil,
+    topics != nil ? "topics" : nil
+], id => id != nil)
+
+func largeGroupAdministration(d, manager) = d.basic || !d.cached || !manager ? []
+    : (!d.gigagroup && d.banMembers ? ["members"] : [])
+    + profileInviteRows(d.creator || d.invite, d.requests)
+    + (d.gigagroup ? ["blocked"] : d.banMembers ? ["permissions"] : [])
+    + ["administrators", "recentActions"]
+
+func groupProfilePlan(d) {
+    let manager = d.creator || d.admin
+    let changeInfo = d.basic && manager ? (d.creator || d.adminCanChangeInfo) : d.changeInfo
+    let minimum = d.minimumTopics ?? 200
+    let topics = d.editing && d.creator ? groupTopicsLimit(d, minimum) : nil
+    let about = d.scam ? nil : d.fake ? d.basicAbout : (d.channelAbout ?? d.basicAbout)
+    let rows = d.editing ? [] : profileAboutRows(d, about)
+    let canAddCommunity = d.editing && !d.basic && d.cached && (d.fieldLayout == 1 ? d.creator : manager) && !d.community
+    let canUnlink = d.fieldLayout == 1 && !d.basic && d.creator && d.community
+    return [
+        "fields": d.editing && changeInfo ? ["title", "description"] : [],
+        "about": about, "infoRows": rows,
+        "actions": d.editing ? (d.basic ? basicGroupEditActions(d, topics, manager, changeInfo) : largeGroupEditActions(d, topics, manager, changeInfo)) : [],
+        "admin": d.editing ? largeGroupAdministration(d, manager) : [],
+        "community": d.editing ? (canAddCommunity ? ["addToCommunity"] : canUnlink ? ["community", "removeFromCommunity"] : [])
+            : !d.community ? [] : manager ? ["community", "removeFromCommunity"] : ["community"],
+        "verifiedInfo": !d.editing && d.verified,
+        "balance": !d.editing && d.stars,
+        "aboutFooter": d.editing && changeInfo,
+        "forumFooter": d.editing && d.creator && (d.basic || topics != nil),
+        "leave": d.editing && !d.basic && d.creator && d.member,
+        "topics": topics, "minimumTopics": minimum, "permissions": groupPermissionText(d), "media": profileMedia(d)
+    ]
+}
+
+func channelProfilePlan(d) {
+    let edit = d.editing
+    let manage = !d.missing && (d.creator || d.admin)
+    let about = d.scam || d.fake ? nil : d.about
+    let fields = edit && d.changeInfo ? (d.scam || d.fake ? ["title"] : ["title", "description"]) : []
+    let actions = !edit || !manage ? []
+        : (d.creator ? ["link"] : [])
+        + profileInviteRows(d.invite, d.requests)
+        + (d.changeInfo ? ["color", "postSuggestion", "autotranslate", "reactions"] : [])
+        + (d.welcome ? ["welcomeMessages"] : [])
+        + (d.changeInfo || (d.fieldLayout == 1 && d.linkedTitle != nil) ? ["discussion"] : [])
+        + (d.fieldLayout == 1 && d.changeInfo ? (d.signing ? ["signatures", "signatureProfiles"] : ["signatures"]) : [])
+    let admin = !manage ? [] : ["administrators", "members"]
+        + (d.stats ? ["stats"] : [])
+        + (d.stats && (d.tonAllowed || d.starsAllowed) && d.hasRevenue ? ["balance"] : [])
+        + ["blocked", "recentActions"]
+        + (edit && d.fieldLayout == 1 && d.connectAllowed && d.broadcast && d.canPost ? ["affiliate"] : [])
+    return [
+        "fields": fields, "actions": actions, "admin": admin,
+        "community": edit && manage && d.creator && d.fieldLayout == 1 ? (d.community ? ["community", "removeFromCommunity"] : ["addToCommunity"]) : [],
+        "infoRows": edit || d.missing ? [] : profileAboutRows(d, about),
+        "verifiedInfo": !edit && d.verified,
+        "aboutFooter": edit && !d.missing,
+        "discussionFooter": edit && manage && d.adminCanChangeInfo,
+        "leave": edit && d.creator,
+        "media": profileMedia(d)
+    ]
+}
+
+let groupRowID = [
+    "header": 0, "title": 1, "scam": 2, "fake": 2, "about": 3, "usernames": 4, "peerId": 5,
+    "description": 6, "aboutFooter": 7, "verifiedInfo": 9, "balance": 11, "groupType": 12,
+    "members": 13, "inviteLinks": 14, "requests": 15, "reactions": 16, "color": 17, "welcomeMessages": 18,
+    "linkedChannel": 19, "preHistory": 20, "stickerSet": 21, "permissions": 24, "blocked": 25,
+    "administrators": 26, "recentActions": 27, "topics": 28, "forumFooter": 29, "leave": 33,
+    "media": 34, "addToCommunity": 35, "community": 36, "removeFromCommunity": 37
+]
+let channelRowID = [
+    "header": 0, "title": 1, "scam": 2, "fake": 2, "about": 3, "usernames": 4, "peerId": 5,
+    "administrators": 8, "balance": 9, "members": 10, "stats": 11, "blocked": 12, "recentActions": 13,
+    "link": 14, "inviteLinks": 15, "requests": 16, "color": 17, "postSuggestion": 18,
+    "autotranslate": 19, "reactions": 20, "welcomeMessages": 21, "discussion": 22, "discussionFooter": 23,
+    "description": 24, "aboutFooter": 25, "verifiedInfo": 26, "leave": 28, "media": 29, "leaveChannel": 30, "reportChannel": 31, "viewChannel": 32, "joinChannel": 33, "community": 36, "signatures": 37, "signatureProfiles": 38, "addToCommunity": 39, "removeFromCommunity": 40, "affiliate": 41
+]
+
+func profilePosition(i, n) = n == 1 ? "single" : i == 0 ? "first" : i == n - 1 ? "last" : "inner"
+
+func managedRows(section, keys, block, action) =
+    map(range(count(keys)), i => ["key": keys[i], "section": section, "position": profilePosition(i, count(keys)), "block": block, "action": action])
+
+func managedFooter(section, key, block) =
+    [["key": key, "section": section, "position": "footer", "block": block, "action": block == nil ? "standaloneFooter" : nil]]
+
+func managedInfo(p, section, id) {
+    let block = count(p.infoRows) == 0 ? section : id
+    return managedRows(section, p.infoRows, block, nil) + (p.verifiedInfo ? managedFooter(section, "verifiedInfo", block) : [])
+}
+
+func managedSection(rows, i, ids, stride) {
+    let r = rows[i]
+    let previous = i <= 1 ? 0 : rows[i - 1].section
+    let gap = (previous + 1) * stride - previous
+    let separator = i > 0 && previous != r.section && !r.visible
+    return (separator ? [["key": "gap", "id": gap, "order": gap, "section": previous, "position": "legacy", "action": "gap"]] : [])
+        + [[...r, "id": ids[r.key], "order": r.section * stride + (r.rank ?? ids[r.key])]]
+}
+
+func managedBlock(rows, i) {
+    let block = rows[i].block
+    let end = block == nil ? i + 1 : (find(range(count(rows)), j => j > i && rows[j].block != block) ?? count(rows))
+    return ["id": block, "card": block != nil && block > 0, "rows": slice(rows, i, end)]
+}
+
+func managedBlocks(items, ids, channel) {
+    let rows = managedRows(1, ["header"], nil, nil) + items
+    let spaced = reduce(range(count(rows)), [], (out, i) => out + managedSection(rows, i, ids, channel ? 1000 : 100000))
+    let ordered = channel ? spaced : sortBy(spaced, "order")
+    let starts = filter(range(count(ordered)), i => i == 0 || ordered[i].block == nil || ordered[i].block != ordered[i - 1].block)
+    return map(starts, i => managedBlock(ordered, i))
+}
+
+func managedMedia(p, section) = p.media == nil ? [] : [["key": "media", "position": "single", "section": section, "visible": p.media]]
+
+func editorCount(n) = (n ?? 0) > 0 ? str(n) : ""
+
+func editorSwitch(on) = l10n(on ? "PeerInfo.DirectMessages.On" : "PeerInfo.DirectMessages.Off")
+
+func managedEditorRoles(d, p, channel) {
+    let discussion = d.linkedAddress == nil ? d.linkedTitle : "@" + d.linkedAddress
+    let compact = d.fieldLayout == 1 && d.editing
+    let welcome = trim(replace(d.welcomeText ?? "", "\n", " "))
+    let preview = count(welcome) > 8 ? substring(welcome, 0, 8) + "..." : welcome
+    let shared = [
+        "affiliate": ["title": l10n("PeerInfo.Manage.Affiliate")],
+        "inviteLinks": ["title": l10n(compact ? "PeerInfo.Manage.Links" : "PeerInfo.InviteLinks"), "detail": editorCount(d.inviteCount)],
+        "requests": ["title": l10n("PeerInfo.MembersRequest"), "badge": editorCount(d.requests)],
+        "welcomeMessages": ["title": l10n("WelcomeMessage.Title"), "detail": compact && d.hasWelcome && welcome != "" ? preview : editorSwitch(d.hasWelcome)],
+        "color": ["title": l10n("PeerInfo.ChannelAppearance"), "boost": (d.level ?? 0) == 0 ? 1 : nil],
+        "reactions": ["title": l10n("PeerInfo.Reactions")],
+        "aboutFooter": ["title": l10n(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription")],
+        "leave": ["title": compact ? l10n(channel ? "PeerInfo.Manage.DeleteChannel" : "PeerInfo.Manage.DeleteGroup") : l10n(channel ? "PeerInfo.DeleteChannel" : "PeerInfo.DeleteGroup"), "destructive": true]
+    ]
+    return channel ? [...shared,
+        "link": ["title": l10n(compact ? "PeerInfo.Manage.ChannelType" : "PeerInfo.ChannelType"), "context": l10n((d.address ?? "") == "" ? "Channel.Private" : "Channel.Public")],
+        "postSuggestion": ["title": l10n("PeerInfo.DirectMessages.Text"), "detail": editorSwitch(d.linkedMonoforum)],
+        "autotranslate": ["title": l10n(compact ? "PeerInfo.Manage.Translate" : "PeerInfo.AutoTranslateMessages"), "draft": d.fieldLayout == 1],
+        "signatures": ["title": l10n(compact ? "PeerInfo.Manage.Sign" : "PeerInfo.SignMessages")],
+        "signatureProfiles": ["title": l10n("PeerInfo.SignProfiles")],
+        "addToCommunity": ["title": l10n("PeerInfo.AddChannelCommunity")],
+        "removeFromCommunity": ["title": l10n(compact ? "PeerInfo.Manage.RemoveChannel" : "PeerInfo.RemoveChannelCommunity"), "destructive": true],
+        "administrators": ["title": l10n("PeerInfo.Administrators"), "detail": editorCount(d.adminCount)],
+        "members": ["title": l10n("PeerInfo.Subscribers"), "detail": editorCount(d.memberCount)],
+        "blocked": ["title": l10n(compact ? "PeerInfo.Manage.Removed" : "PeerInfo.RemovedUsers"), "detail": editorCount(d.blockedCount)],
+        "recentActions": ["title": l10n(compact ? "PeerInfo.Manage.Recent" : "PeerInfo.RecentActions")],
+        "discussion": ["title": l10n("PeerInfo.Discussion"), "detail": discussion ?? l10n(compact ? "PeerInfo.Manage.AddGroup" : "PeerInfo.Discussion.Add")],
+        "discussionFooter": ["title": l10n("PeerInfo.Discussion.Desc")]
+    ] : [...shared,
+        "groupType": ["title": l10n(compact ? "PeerInfo.Manage.GroupType" : "PeerInfo.GroupType"), "detail": l10n(d.hasAddress ? "PeerInfo.GroupType.Public" : "PeerInfo.GroupType.Private")],
+        "preHistory": ["title": l10n("PeerInfo.PreHistory"), "context": l10n(d.historyVisible ? "PeerInfo.PreHistory.Visible" : "PeerInfo.PreHistory.Hidden")],
+        "topics": ["title": l10n("PeerInfo.Forum")], "forumFooter": ["title": l10n("PeerInfo.Forum.Info")],
+        "linkedChannel": ["title": l10n("PeerInfo.LinkedChannel"), "detail": discussion ?? ""],
+        "stickerSet": ["title": l10n("PeerInfo.SetGroupStickersSet"), "detail": d.stickerTitle ?? ""],
+        "permissions": ["title": l10n("PeerInfo.Permissions"), "detail": p.permissions ?? ""],
+        "blocked": ["title": l10n(compact ? "PeerInfo.Manage.Removed" : "PeerInfo.BlackList"), "detail": editorCount(d.blockedCount)],
+        "members": ["title": l10n("PeerInfo.Members"), "detail": str(d.memberCount ?? 0)],
+        "administrators": ["title": l10n("PeerInfo.Administrators"), "detail": d.basic || d.adminCount == nil ? "" : str(d.adminCount)],
+        "recentActions": ["title": l10n(compact ? "PeerInfo.Manage.Recent" : "PeerInfo.RecentActions")]
+    ]
+}
+
+func compactEditorRows(p, channel) {
+    let available = p.actions + p.admin
+    let settings = ["groupType", "link", "linkedChannel", "discussion", "postSuggestion", "preHistory", "topics", "color", "autotranslate", "signatures", "signatureProfiles"]
+    let access = ["reactions", "welcomeMessages", "permissions", "inviteLinks"]
+    let administration = ["administrators", "members", "requests", "blocked", "recentActions", "affiliate"]
+    let basic = filter(settings, key => contains(available, key))
+    let actions = filter(access, key => contains(available, key))
+    let admin = filter(administration, key => contains(available, key))
+    let rows = managedRows(4, basic, nil, "row") + managedRows(5, actions + admin, nil, "row")
+        + (contains(p.community, "community") ? managedRows(7, ["community"], 19, nil) : [])
+        + managedRows(7, filter(p.community, key => key != "community"), nil, "row")
+        + (contains(available, "stickerSet") ? managedRows(8, ["stickerSet"], nil, "row") : [])
+        + (p.leave ? managedRows(9, ["leave"], nil, "row") : [])
+    return map(rows, (r, i) => [...r, "rank": i, "editorHeight": r.key == "community" ? nil : r.key == "leave" ? 53 : 42])
+}
+
+func managedProfile(d, channel) {
+    let p = channel ? channelProfilePlan(d) : groupProfilePlan(d)
+    let fields = managedRows(1, d.missing ? [] : p.fields, nil, nil) + (p.aboutFooter ? managedFooter(1, "aboutFooter", nil) : [])
+    let directory = channel && d.fieldLayout == 1 && !d.editing && !d.missing
+    let footer = channel && (directory || d.sidebar) && !d.editing && !d.missing ? filter([d.member ? "leaveChannel" : directory && d.left ? "joinChannel" : nil, d.canReport && !d.creator ? "reportChannel" : nil], key => key != nil) : []
+    let people = filter([d.participants && d.memberCount > 0 ? "members" : nil, d.creator || d.admin ? "administrators" : nil], key => key != nil)
+    let overview = directory && !d.sidebar ? managedRows(3, ["viewChannel"], 3, nil) : []
+    let management = directory ? managedRows(11, people, 11, nil) : managedRows(6, p.admin, 6, nil)
+    let linkedCommunity = d.fieldLayout == 1 && !d.editing && !d.missing && d.community && (channel || !d.basic) ? managedRows(1, ["community"], 19, nil) : []
+    let channelRows = managedRows(4, p.actions, nil, "row") + (p.discussionFooter ? managedFooter(4, "discussionFooter", nil) : [])
+        + (p.leave ? managedRows(8, ["leave"], nil, "row") : []) + linkedCommunity + managedInfo(p, 2, -1)
+        + overview + (directory ? managedMedia(p, 9) + management : management + managedMedia(p, 9)) + managedRows(12, footer, 10, nil)
+    let groupRows = managedRows(6, p.actions, nil, "row") + (p.forumFooter ? managedFooter(6, "forumFooter", nil) : [])
+        + managedRows(7, p.admin, nil, "row") + linkedCommunity + managedInfo([...p, "verifiedInfo": false], 3, -2)
+        + (d.editing ? managedRows(8, p.community, nil, "row") : d.fieldLayout == 1 ? [] : managedRows(6, p.community, 6, nil))
+        + (p.verifiedInfo ? managedFooter(3, "verifiedInfo", count(p.infoRows) == 0 ? 3 : -2) : [])
+        + (p.balance ? managedRows(4, ["balance"], 4, nil) : [])
+        + (p.leave ? managedRows(9, ["leave"], nil, "row") : []) + managedMedia(p, 10)
+    let kind = channel ? "channel" : "group"
+    let inputs = !d.editing ? nil : [
+        "title": ["id": "title", "text": d.editName ?? (channel ? "" : d.displayTitle), "peer": kind],
+        "description": ["id": "about", "text": d.editDescription ?? ""], "aboutFooter": ["infoFooter": kind]
+    ]
+    let ids = channel ? channelRowID : groupRowID
+    let editor = d.editing ? managedEditorRoles(d, p, channel) : [:]
+    let directoryRoles = !directory ? [:] : [
+        "viewChannel": ["contactMode": 27, "title": l10n("Chat.Message.ViewChannel")],
+        "members": ["contactMode": d.addMembers ? 31 : 28, "title": l10nPlural("PeerInfo.Directory.Subscribers", d.memberCount ?? 0)],
+        "administrators": ["contactMode": 29, "title": d.adminCount == nil ? l10n("PeerInfo.Administrators") : l10nPlural("PeerInfo.Directory.Admins", d.adminCount)],
+        "joinChannel": ["contactMode": 30, "title": l10n("PeerInfo.Directory.Join")]
+    ]
+    let roles = [...editor, ...directoryRoles, "usernames": ["field": "username"], "about": ["field": d.sidebar ? "description" : "bio", "title": d.sidebar ? l10n("Channel.DescriptionHolder") : nil],
+        "leaveChannel": ["contactMode": 25, "title": l10n(directory ? "PeerInfo.Directory.Leave" : "PeerInfo.LeaveChannel")], "reportChannel": ["contactMode": 26, "title": l10n("PeerInfo.Report"), "destructive": true],
+        "verifiedInfo": ["verification": true, "rowId": ids.verifiedInfo]]
+    let compact = d.editing && d.fieldLayout == 1
+    let rows = compact ? (d.missing || p.fields == [] ? [] : map(fields, r => [...r, "visible": true]))
+        + compactEditorRows(p, channel) + managedMedia(p, channel ? 9 : 10)
+        : fields + (channel ? channelRows : groupRows)
+    return [...p, "roles": roles, "inputs": inputs, "blocks": managedBlocks(rows, ids, channel)]
+}
+
+on topicProfile(data) {
+    let rows = managedRows(3, ["shareLink"], -3, nil) + managedMedia(["media": profileMedia(data)], 4)
+    result = ["roles": ["shareLink": ["kind": "topicAddress"]], "blocks": managedBlocks(rows, ["header": 0, "shareLink": 1, "media": 2], false)]
+}
+
+func profileManagedChanges(d) {
+    let title = d.title == d.originalTitle ? nil : d.title
+    let description = d.cached && d.description != (d.originalDescription ?? "") ? d.description : nil
+    return ["title": title, "description": description, "invalid": title == "", "changed": title != nil || description != nil]
+}
+
+func profileUserChanges(d) {
+    let first = d.first == d.originalFirst ? nil : d.first
+    let last = d.last == d.originalLast ? nil : d.last
+    let note = !d.bot && d.noteChanged
+    let rename = first != nil || last != nil
+    return ["invalid": first == "", "changed": rename || note, "note": note,
+        "first": d.bot || !rename ? first : first ?? d.contactFirst ?? "",
+        "last": d.bot || !rename ? last : last ?? d.originalLast ?? ""]
+}
+
+on userChanges(data) { result = profileUserChanges(data) }
+
+func profileMayEdit(d) = d.channel
+    ? (d.supergroup && d.threadOwned != nil ? (d.admin && d.manageTopics || d.threadOwned) && !d.hasThreadPeer : d.admin)
+    : d.basic ? !d.basicMember || d.editInfo || d.editMembers
+    : d.user && !d.bot && d.contact ? !d.secret
+    : d.editableBot || d.own
+
+func profileRevenueAccess(d) {
+    let bot = d.bot && (d.debug || d.editableBot)
+    return ["stars": bot || d.admin && (d.broadcast || d.supergroup), "ton": bot || d.admin && d.broadcast]
+}
+
+on mayEdit(data) { result = profileMayEdit(data) }
+on revenueAccess(data) { result = profileRevenueAccess(data) }
+
+on managedChanges(data) { result = profileManagedChanges(data) }
+on groupProfile(data) { result = managedProfile(data, false) }
+on channelProfile(data) { result = managedProfile(data, true) }
+
+on sections(data) { result = profileSections(data) }
+on page(data) { result = profilePage(data) }
+
+func profileColumns(band, n) {
+    let gaps = max(0, n - 1)
+    let gap = n <= 3 ? 42 : n == 4 ? 30 : 21
+    let pitch = 54 + min(gap, max(0, (band - 32 - n * 54) / max(1, gaps)))
+    let column = min(74, pitch)
+    return ["column": column, "gap": pitch - column, "width": column * n + gaps * (pitch - column), "height": 78]
+}
+
+func profileStack(d) {
+    let status = d.expanded == nil ? d.collapsed : d.expanded - 39
+    let music = d.music ? 40 : 0
+    return ["status": status, "name": status - 24 - d.extra / 2, "music": status + 27,
+        "balance": status + 19 + music, "actions": status + 27 + music + (d.balance ? 32 : 0)]
+}
+
+on actions(data) { result = actionOrder(data) }
+on columns(data) { result = profileColumns(data.band, data.n) }
+on stack(data) { result = profileStack(data) }
+
+func compactHeaderBody(d, extra) {
+    let name = 26 + d.photo + 21 - d.top
+    let status = name + 22 + extra
+    let actions = status + 28
+    let pills = actions + (d.n > 0 ? 68 : 0)
+    let stacked = d.music && d.balance && d.width < 240
+    let bottom = d.music || d.balance ? pills + (stacked ? 53 : 29) : d.n > 0 ? actions + 57 + 18 : pills + 2
+    let columns = profileColumns(d.band, d.n)
+    return ["name": name + extra / 2, "status": status, "actions": actions, "music": pills, "balance": pills + (stacked ? 24 : 0),
+        "inlinePills": !stacked, "height": bottom + d.top, "photoTop": 26 - d.top, "expanded": 0,
+        "column": columns.column, "gap": columns.gap, "actionHeight": 57,
+        "videoSize": d.photo - 2 * storyInset(d), "topicBottom": 0]
+}
+
+func headerBody(d) {
+    let extra = d.lines > 1 ? 22 : 0
+    let top = d.management == true ? 8 - d.top : d.profile || d.contactEdit ? d.navigation / 2 - 10 - d.top : 20
+    let collapsed = d.navigation / 2 + 165 + extra - d.top
+    let widthHeight = floor(d.block * 0.75)
+    let fitted = d.viewport > 0 ? min(widthHeight, floor(d.viewport * 0.6)) : widthHeight
+    let expanded = d.expanded ? max(fitted, collapsed + 39) : nil
+    let stack = profileStack(["collapsed": collapsed, "expanded": expanded, "extra": extra, "music": d.music, "balance": d.balance])
+    let strip = !d.music ? 0 : d.colored ? 24 : 20
+    let details = d.innerBottom * 2 + d.nameH + d.statusH + (d.balance ? 27 : 0)
+        + (d.tileH == nil ? 0 : d.tileH + d.innerTop) + (d.thread ? 50 : 0)
+    let otherHeight = d.photo + 20 + (d.editing ? 0 : details) + (d.colored || d.editing ? 20 : 0)
+        + (d.music ? strip + (d.colored ? 0 : 20) : 0)
+    let height = d.management == true ? (d.canEditPhoto ? 95 : 0) : d.profile ? stack.actions + (d.selfPeer ? 20 : 99) + d.top + d.bottom - d.spacing
+        : d.contactEdit ? top + d.photo + d.top + d.bottom + 8 : otherHeight
+    let gap = d.colored ? 12 : 20
+    let available = (d.block - d.side - d.left - d.right - gap * max(0, d.n - 1)) / max(1, d.n)
+    let columns = d.profile ? profileColumns(d.band, d.n)
+        : ["column": max(1, d.compact ? available : min(170, available)), "gap": gap, "height": d.tileH ?? 0]
+    return d.compactHeader == true && d.profile && !d.expanded ? compactHeaderBody(d, extra) : [...stack, "height": height, "photoTop": top, "expanded": expanded ?? 0,
+        "column": columns.column, "gap": columns.gap, "actionHeight": columns.height,
+        "videoSize": d.photo - 2 * storyInset(d), "topicBottom": (d.colored ? 16 : 0) + (d.music ? strip + (d.colored ? -4 : 16) : 0)]
+}
+
+on block(data) { result = headerBlock(data) }
+
+func headerBadgeInset(badge) = badge == nil ? 0 : badge.w + 5
+
+func headerTextWidth(d) {
+    let base = d.profile ? min(d.band, d.block + 16) - 48 : d.block - d.innerRight - d.innerLeft - 10
+    return max(1, base - headerBadgeInset(d.right) - headerBadgeInset(d.left))
+}
+
+func headerNameSize(d) = [
+    "w": d.nameW + headerBadgeInset(d.right) + headerBadgeInset(d.left),
+    "h": d.right == nil ? d.nameH : max(d.right.h + 4, d.nameH)
+]
+
+func headerSavedMusic(d) = d.editing || !d.context ? nil
+    : d.first ? "first"
+    : (!d.state || d.loading) && d.cached ? "cached" : nil
+
+let headerWalletMinimum = 100000000
+
+func headerWalletShown(d) = d.platform && !d.editing && !d.thread && d.user && d.cloud && d.hasWallet
+    && d.balance != nil && d.balance >= headerWalletMinimum
+
+func headerStatusText(d) {
+    let monoforum = d.monoforum != nil && d.threadPeer != nil
+    let title = !d.thread ? nil : monoforum ? d.monoforum : d.threadTitle
+    let status = d.thread ? (monoforum ? d.threadPeer : d.peerTitle ?? "") : d.agent ? l10n("PeerInfo.HeadItem.AI") : nil
+    let base = status ?? d.status
+    let setByYou = d.setByYou || d.contact && d.personalPhoto
+    return ["title": title, "status": setByYou ? base + " " + l10n("bullet") + " " + l10n("UserInfo.SetByYou") : status]
+}
+
+let headerStateKeys = ["scam": "PeerInfo.ScamWarning", "fake": "PeerInfo.FakeWarning", "verified": "PeerInfo.Verified.Tooltip", "premium": "PeerInfo.Premium.Tooltip"]
+
+func headerStateLabel(kind) = kind == nil ? nil : headerStateKeys[kind] == nil ? nil : l10n(headerStateKeys[kind])
+
+func headerTextInk(d) = [
+    "name": d.expanded ? ["color": "white", "pad": 1] : nil,
+    "status": d.expanded && !d.colorful ? "white@0.8" : nil
+]
+
+func headerStory(d) {
+    let main = d.story.main
+    let secondary = d.story.secondary
+    return (d.story.count ?? 0) == 0 ? nil : [...d.story,
+        "lineWidth": 2.0, "seenWidth": 1.0, "rounded": d.flags.forum, "dark": d.palette.dark,
+        "profileMain": main == nil ? nil : headerHex(main),
+        "profileSecondary": secondary == nil ? nil : headerHex(secondary),
+        "profileFallback": main == nil ? nil : headerHex([main[0], main[1], main[2], 0.8])]
+}
+
+func headerRowModel(d) {
+    let story = managementHeader(d.flags) ? nil : headerStory(d)
+    let flags = headerFlags([...d.flags, "stories": story != nil])
+    let stateText = headerStateLabel(flags.stateText)
+    let wallet = [...d.wallet, "editing": d.flags.editing, "thread": d.flags.thread, "user": d.flags.kind == "user"]
+    let facts = [...d.palette, "cover": flags.profileCover, "layout": flags.profileLayout, "thread": d.flags.thread]
+    let palette = headerPalette(facts)
+    let decorFacts = ["layout": flags.profileLayout, "editing": d.flags.editing, "gift": d.palette.gift != nil, "emojiId": d.emojiId == true,
+        "backgroundGradient": palette.backgroundGradient, "cover": flags.profileCover, "colorful": palette.colorful, "text": palette.text]
+    return [
+        "flags": flags, "palette": palette, "paletteFacts": facts, "background": d.background,
+        "editing": d.flags.editing, "thread": d.flags.thread, "story": story != nil, "ringStory": story, "decorFacts": decorFacts,
+        "decor": headerDecor([...decorFacts, "overPhoto": false, "blockW": 0, "cardW": 0, "musicContentW": 0, "musicY": 0]),
+        "detached": d.external && !d.flags.editing,
+        "actions": !d.flags.editing,
+        "stateText": stateText,
+        "texts": headerStatusText([...d.status, "thread": d.flags.threadData, "contact": d.flags.contact]),
+        "identity": [...d.identity, "verified": d.flags.verified, "scam": d.flags.scam, "fake": d.flags.fake,
+            "premium": d.flags.premium, "state": stateText != nil, "stateText": stateText,
+            "accent": palette.accent, "cover": palette.gradient, "colorful": palette.colorful,
+            "statusHidden": flags.statusHidden, "editing": d.flags.editing, "topic": flags.topic,
+            "thread": d.flags.thread, "profileLayout": flags.profileLayout],
+        "avatar": ["forum": d.flags.forum, "stories": story != nil, "largeImage": d.flags.largeImage,
+            "live": story.live ? ["monochrome": story.monochrome] : nil,
+            "editing": d.flags.editing, "canEditGroupInfo": d.flags.canEditGroupInfo],
+        "statusFont": d.flags.thread ? "medium" : "normal",
+        "tooltipFill": palette.tooltip == "background" ? d.background : palette.tooltip,
+        "music": headerSavedMusic([...d.music, "editing": d.flags.editing]),
+        "wallet": headerWalletShown(wallet),
+        "subscribe": headerSubscriptions([...d.subscribe, "threadData": d.flags.threadData ?? d.subscribe.threadData])
+    ]
+}
+
+func headerSubscriptions(d) = [
+    "avatars": !d.threadData,
+    "online": d.threadData || !d.channelData || !d.group ? nil : d.members > 200 ? "recent" : "small",
+    "photos": !d.threadData && d.video
+]
+
+func headerMeasure(d) {
+    let band = min(d.width, 706)
+    return ["band": band, "textWidth": headerTextWidth([...d, "band": band])]
+}
+
+func headerTallestTile(tiles) = reduce(tiles, nil, (tallest, h) => tallest == nil ? h : max(tallest, h))
+
+func headerRowLayout(d) {
+    let body = headerBody([...d, "band": min(d.width, 706), "side": d.compact ? d.detachedSide * 2 : 14, "tileH": headerTallestTile(d.tiles)])
+    let fills = headerPalette([...d.palette, "musicY": body.music + d.top + 12, "balanceY": body.balance + d.top + 10, "tintY": body.actions + d.top + 27])
+    return [...body, ...(d.management == true ? ["management": true] : [:]),
+        "fills": ["musicFill": fills.musicFill, "balanceFill": fills.balanceFill, "tint": fills.tint],
+        "ink": headerTextInk(["expanded": d.expanded, "colorful": d.colored]),
+        "nameSize": headerNameSize(["nameW": d.nameW, "nameH": d.nameH, "right": d.badgeRight, "left": d.badgeLeft]),
+        "pin": d.profile && !d.expanded,
+        "actionsWidth": d.legacy ? d.width : d.block,
+        "tileFill": d.profile ? nil : "card", "actionInk": d.actionInk,
+        "analytics": d.thread ? "peer_info.topic" : "peer_info",
+        "top": d.top, "bottom": d.bottom, "profile": d.profile
+    ]
+}
+
+on headerMetrics(d) {
+    let model = d.model
+    let flags = model.flags
+    let measured = headerMeasure([...d, "profile": flags.profileLayout])
+    let compact = flags.compactHeader == true
+    let collectibleInk = compact && model.paletteFacts.gift.text != nil ? headerHex(headerRGB(model.paletteFacts.gift.text)) : nil
+    let label = [
+        "title": d.title, "status": d.status, "statusWeight": model.statusFont == "medium" ? "medium" : "regular",
+        "nameLines": flags.nameLines, "textWidth": measured.textWidth, "block": flags.statusBlock,
+        "titleInk": collectibleInk ?? model.palette.text, "statusInk": collectibleInk ?? model.palette.grayText,
+        ...(compact ? ["nameSize": 16, "statusSize": 14, "pinnedSize": 16, "pinnedInk": collectibleInk] : [:])
+    ]
+    result = [...identityTextMetrics(label), ...(flags.management == true ? ["management": true, "canEditPhoto": flags.canEditPhoto] : [:]), "text": label, "band": measured.band, ...(compact ? ["compactHeader": true] : [:]),
+        "profile": flags.profileLayout, "contactEdit": flags.contactEditLayout, "editing": model.editing,
+        "selfPeer": d.selfPeer, "thread": model.thread, "colored": model.palette.colorful,
+        "navigation": d.navigation, "spacing": d.spacing, "innerTop": d.innerTop, "innerBottom": d.innerBottom,
+        "photo": flags.photo, "detachedSide": d.detachedSide, "legacy": d.legacy, "badgeRight": d.right,
+        "badgeLeft": d.left, "music": model.music != nil, "balance": model.wallet, "story": model.story,
+        "palette": model.paletteFacts, "actionInk": model.palette.text
+    ]
+}
+
+on headerRow(data) { result = headerRowModel(data) }
+on measure(data) { result = headerMeasure(data) }
+on layout(data) { result = headerRowLayout(data) }
+on edge(data) { result = headerEdge(data) }
+on contactEditor(data) { result = headerContactEditor(data) }
+on textWidth(data) { result = headerTextWidth(data) }
+on nameSize(data) { result = headerNameSize(data) }
+on savedMusic(data) { result = headerSavedMusic(data) }
+on walletShown(data) { result = headerWalletShown(data) }
+on statusText(data) { result = headerStatusText(data) }
+on stateText(kind) { result = headerStateLabel(kind) }
+on textInk(data) { result = headerTextInk(data) }
+on body(data) { result = headerBody(data) }
+on frames(data) { result = mediaFrames(data) }
+on palette(data) { result = headerPalette(data) }
+on flags(data) { result = headerFlags(data) }
+on decor(data) { result = headerDecor(data) }
+on scrollDecor(data) { result = [...headerScrollDecor([...data, "pull": 0]), "giftTransition": giftOrbitTransition(data)] }
+
+on photoShown(expanded, animated) {
+    let changed = expanded != photoShownExpanded
+    photoShownExpanded = expanded
+    result = changed && animated ? (expanded ? "headerPhotoOpen" : "headerPhotoClose") : nil
+}
+
+func giftOrbitTransition(d) = d.editing || d.expanded || d.bot ? 1
+    : min(1, max(0, d.offset) / max(1, d.nameY - d.navigation / 2))
+
+
+on headerLayout(data) { result = ["corners": headerCornersRecord(data), "identity": headerIdentityPlacement(data)] }
+
+func headerAvatarBinding(d) = [
+    "expanded": d.expanded && d.available,
+    "video": d.video && !d.uploading,
+    "monoforum": !d.thread && d.monoforum,
+]
+
+on avatarBinding(data) { result = headerAvatarBinding(data) }
+on avatarEditing(data) { result = ["edit": avatarEditable(data), "radius": avatarPhotoRadius(data)] }
+
+on interactionPhoto(expanded, animateIn) { result = ["expanded": expanded, "morph": expanded && animateIn] }
+
+on mediaDirectory(d) {
+    let order = [-6, -5, 0, 10, 11, -1, 1, 3, 2, 9, 4, 5, 6, 7, 8]
+    let split = d.counts["10"] > 0 || d.counts["11"] > 0
+    let ids = filter(order, id => id == 10 || id == 11 ? contains(d.ids, -1) && d.counts[str(id)] > 0
+        : contains(d.ids, id) && (id != -1 || !split) && (d.counts[str(id)] ?? 0) > 0)
+    let rows = d.visible ? map(ids, id => ["id": id, "total": d.counts[str(id)] ?? 0]) : []
+    let rowHeight = 42
+    let inset = 8
+    result = ["rows": rows, "bot": d.bot, "inset": inset, "rowHeight": rowHeight, "height": rows == [] ? 1 : 2 * inset + count(rows) * rowHeight]
+}
+
+Spacer()

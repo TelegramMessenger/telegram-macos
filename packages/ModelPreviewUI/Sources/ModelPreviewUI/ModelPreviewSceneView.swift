@@ -1,20 +1,24 @@
-import Cocoa
 import SceneKit
 import ModelPreviewCore
 
-public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
+final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
 
-    public var onClick: (() -> Void)?
-    public var onInteraction: ((Bool) -> Void)?
-    public var scrollZooms: Bool = false
-    public var rightDragPans: Bool = false
-    public var doubleClickResets: Bool = false
+    var onClick: (() -> Void)?
+    var onInteraction: ((Bool) -> Void)?
+    var scrollZooms: Bool = false
+    var rightDragPans: Bool = false
+    var doubleClickResets: Bool = false
+    var backgroundTint: CGColor? {
+        didSet {
+            guard backgroundTint != oldValue else { return }
+            backgroundColor = backgroundTint.flatMap(NSColor.init(cgColor:)) ?? .clear
+        }
+    }
 
-    public private(set) var model: ModelPreviewModel?
-    public private(set) var orbit: ModelPreviewOrbit?
-    public private(set) var isInteracting: Bool = false
-    public private(set) var lighting: ModelPreviewLighting = .studio
-    public private(set) var isDark: Bool = false
+    private(set) var orbit: ModelPreviewOrbit?
+    private(set) var isInteracting: Bool = false
+    private(set) var lighting: ModelPreviewLighting = .studio
+    private(set) var isDark: Bool = false
 
     private var stage: ModelPreviewStage?
     private var firstRenderHandler: (() -> Void)? {
@@ -28,7 +32,7 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
     private var waitsForFirstRender: Bool = false
     private let rotationKey = "autoRotate"
 
-    public var isWireframe: Bool = false {
+    var isWireframe: Bool = false {
         didSet {
             if isWireframe {
                 debugOptions.insert(.renderAsWireframe)
@@ -38,13 +42,13 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         }
     }
 
-    public var isAutoRotating: Bool = false {
+    var isAutoRotating: Bool = false {
         didSet {
             updateAutoRotation()
         }
     }
 
-    public override init(frame: NSRect, options: [String: Any]? = nil) {
+    override init(frame: NSRect, options: [String: Any]? = nil) {
         super.init(frame: frame, options: options)
         backgroundColor = .clear
         antialiasingMode = .multisampling4X
@@ -55,15 +59,14 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         delegate = self
     }
 
-    public required convenience init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    public func set(model: ModelPreviewModel?, orbit: ModelPreviewOrbit?, lighting: ModelPreviewLighting = .studio, isDark: Bool, onFirstRender: (() -> Void)? = nil) {
+    func set(model: ModelPreviewModel?, orbit: ModelPreviewOrbit?, lighting: ModelPreviewLighting = .studio, isDark: Bool, onFirstRender: (() -> Void)? = nil) {
         self.lighting = lighting
         self.isDark = isDark
         guard let model = model else {
-            self.model = nil
             self.orbit = nil
             self.stage = nil
             self.scene = nil
@@ -74,7 +77,6 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         var orbit = orbit ?? ModelPreviewOrbit(radius: model.radius, aspect: aspect)
         orbit.refit(aspect: aspect)
         let stage = ModelPreviewStage(model: model, orbit: orbit, lighting: lighting, isDark: isDark)
-        self.model = model
         self.orbit = orbit
         self.stage = stage
         self.firstRenderHandler = onFirstRender
@@ -83,13 +85,13 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         updateAutoRotation()
     }
 
-    public func update(lighting: ModelPreviewLighting, isDark: Bool) {
+    func update(lighting: ModelPreviewLighting, isDark: Bool) {
         self.lighting = lighting
         self.isDark = isDark
         stage?.update(lighting: lighting, isDark: isDark)
     }
 
-    public func resetCamera() {
+    func resetCamera() {
         guard var orbit = orbit else {
             return
         }
@@ -135,7 +137,7 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         }
     }
 
-    public override func setFrameSize(_ newSize: NSSize) {
+    override func setFrameSize(_ newSize: NSSize) {
         let changed = newSize != frame.size
         super.setFrameSize(newSize)
         if changed, var orbit = orbit, newSize.height > 0 {
@@ -144,7 +146,7 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         }
     }
 
-    public func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+    func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
         firstRenderLock.lock()
         let waits = waitsForFirstRender
         firstRenderLock.unlock()
@@ -199,7 +201,7 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         return dragged
     }
 
-    public override func mouseDown(with event: NSEvent) {
+    override func mouseDown(with event: NSEvent) {
         guard orbit != nil else {
             nextResponder?.mouseDown(with: event)
             return
@@ -215,13 +217,13 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         }
     }
 
-    public override func mouseDragged(with event: NSEvent) {
+    override func mouseDragged(with event: NSEvent) {
     }
 
-    public override func mouseUp(with event: NSEvent) {
+    override func mouseUp(with event: NSEvent) {
     }
 
-    public override func rightMouseDown(with event: NSEvent) {
+    override func rightMouseDown(with event: NSEvent) {
         if rightDragPans, orbit != nil {
             _ = track(event, pan: true, matching: [.rightMouseDragged, .rightMouseUp], upType: .rightMouseUp)
         } else {
@@ -229,13 +231,13 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         }
     }
 
-    public override func rightMouseUp(with event: NSEvent) {
+    override func rightMouseUp(with event: NSEvent) {
         if !rightDragPans {
             nextResponder?.rightMouseUp(with: event)
         }
     }
 
-    public override func scrollWheel(with event: NSEvent) {
+    override func scrollWheel(with event: NSEvent) {
         let modifierZoom = event.modifierFlags.contains(.command) || event.modifierFlags.contains(.option)
         guard var orbit = orbit, scrollZooms || modifierZoom else {
             nextResponder?.scrollWheel(with: event)
@@ -246,7 +248,7 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         update(orbit: orbit)
     }
 
-    public override func magnify(with event: NSEvent) {
+    override func magnify(with event: NSEvent) {
         guard var orbit = orbit else {
             nextResponder?.magnify(with: event)
             return
@@ -255,7 +257,7 @@ public final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate {
         update(orbit: orbit)
     }
 
-    public override func smartMagnify(with event: NSEvent) {
+    override func smartMagnify(with event: NSEvent) {
         resetCamera()
     }
 }

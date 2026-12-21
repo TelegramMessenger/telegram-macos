@@ -1,0 +1,322 @@
+test "items, the show-more button and the tail sit where the native strip put them" {
+    expect(element("reaction-stars").frame.x == 11 && element("reaction-stars").frame.y == 8)
+    expect(element("reaction-stars").frame.width == 37 && element("reaction-stars").frame.height == 34)
+    expect(element("reaction-b2").frame.x == 91 && element("reaction-b2").frame.y == 8)
+    expect(element("showMore").frame.x == 297 && element("showMore").frame.y == 12)
+    expect(element("showMore").frame.width == 26 && element("showMore").frame.height == 26)
+    expect(tailRect()[0] == 280 && tailRect()[1] == 35 && tailRect()[2] == 20)
+    expect(viewportX() == 10 && viewportWidth() == 320 && docWidth() == 400)
+}
+
+test "a right-to-left interface keeps the strip left to right, like the native one" {
+    scenario("rtl")
+    expect(element("reaction-stars").frame.x == 11 && element("reaction-b2").frame.x == 91)
+    expect(element("showMore").frame.x == 297)
+}
+
+test "a short list without reveal is centred in the bar" {
+    scenario("few")
+    expect(centred() && viewportX() == 20 && viewportWidth() == 120)
+    expect(element("reaction-b1").frame.x == 21)
+    expect(!element("showMore").exists)
+}
+
+test "the hint above the reactions moves the strip down" {
+    set(above: 36, aboveWidth: 300)
+    expect(itemY() == 41 && showMoreY() == 50)
+    expect(element("reaction-b1").frame.y == 46)
+}
+
+test "a click adds the reaction" {
+    tap("reaction-b3")
+    expectEvent("add", args: ["b3"])
+}
+
+test "holding a reaction for 0.8 s sends it large and the click that follows adds nothing" {
+    handle("pointer", args: ["b3", true])
+    expectEvent("hover", args: ["b3"])
+    handle("press", args: ["b3", true])
+    expect(state("holding") == "b3")
+    expect(pressScale(state("items")[3]) == 1.5 && pressDuration(state("items")[3]) == 0.8)
+    advance(799)
+    expectEvent("large", count: 0)
+    advance(1)
+    expectEvent("large", args: ["b3"])
+    handle("press", args: ["b3", false])
+    expect(state("holding") == "b3")
+    tap("reaction-b3")
+    expectEvent("add", count: 0)
+}
+
+test "a hold released early shrinks back and the click adds" {
+    handle("pointer", args: ["b3", true])
+    handle("press", args: ["b3", true])
+    advance(300)
+    handle("press", args: ["b3", false])
+    expect(state("holding") == "")
+    expect(pressDuration(state("items")[3]) == 0.2)
+    advance(600)
+    expectEvent("large", count: 0)
+    tap("reaction-b3")
+    expectEvent("add", args: ["b3"])
+}
+
+test "a hold that ends outside the reaction does not send it large" {
+    handle("pointer", args: ["b3", true])
+    handle("press", args: ["b3", true])
+    handle("pointer", args: ["b3", false])
+    advance(800)
+    expectEvent("large", count: 0)
+    expect(state("holding") == "")
+}
+
+test "a picker without a large reaction action treats a hold as a press" {
+    set(canAddLarge: false)
+    handle("pointer", args: ["b3", true])
+    handle("press", args: ["b3", true])
+    advance(1000)
+    expect(state("pressed") == "b3" && state("holding") == "")
+    expectEvent("large", count: 0)
+}
+
+test "selected and star reactions shrink while pressed instead of holding" {
+    handle("press", args: ["b2", true])
+    expect(state("pressed") == "b2" && state("holding") == "")
+    expect(pressScale(state("items")[2]) == 0.8)
+    handle("press", args: ["b2", false])
+    expect(state("pressed") == "" && pressScale(state("items")[2]) == 1)
+    handle("press", args: ["stars", true])
+    advance(1000)
+    expectEvent("large", count: 0)
+}
+
+test "stars open the paid reaction on a right click or a long press" {
+    menu("reaction-stars")
+    expectEvent("stars", args: ["stars"])
+    handle("longPress", args: ["stars"])
+    expectEvent("stars", count: 2)
+    handle("longPress", args: ["b1"])
+    expectEvent("stars", count: 2)
+}
+
+test "a right click offers the quick reaction" {
+    menu("reaction-b4")
+    expect(state("menuKey") == "b4")
+    expectCall("ui.menu", args: ["pickQuick", [["id": "quick", "title": "Set As Quick", "icon": "menu_add_to_favorites"]]], count: 1)
+    handle("pickQuick", args: ["other"])
+    expectEvent("quick", count: 0)
+    handle("pickQuick", args: ["quick"])
+    expectEvent("quick", args: ["b4"])
+}
+
+test "show more expands once and starts loading" {
+    tap("showMore")
+    expectEvent("expand", count: 1)
+    expect(state("loading") && !state("bubble"))
+    expect(element("showMore").disabled)
+}
+
+test "show more keeps the glass tail until it collapses" {
+    scenario("glass")
+    tap("showMore")
+    expectEvent("expand", count: 1)
+    expect(state("collapsing") && state("bubble"))
+}
+
+test "scrolling 30 points over a strip with reveal expands it" {
+    handle("wheel", args: [0, 10])
+    handle("wheel", args: [0, 10])
+    handle("wheel", args: [0, 10])
+    expectEvent("expand", count: 0)
+    expect(!state("wheelConsumed"))
+    handle("wheel", args: [0, -1])
+    expectEvent("expand", count: 1)
+    expect(state("wheelConsumed"))
+    handle("wheel", args: [0, 10])
+    expect(!state("wheelConsumed"))
+    expectEvent("expand", count: 1)
+}
+
+test "without reveal the wheel only scrolls" {
+    scenario("scroll")
+    handle("wheel", args: [0, 50])
+    expectEvent("expand", count: 0)
+    expect(!state("wheelConsumed"))
+}
+
+test "the visible width of a reaction follows the scroll position" {
+    scenario("scroll")
+    scroll(to: 20, id: "strip")
+    expect(state("offset") == 20)
+    expect(visibleWidth(0) == 18 && visibleWidth(1) == 37 && visibleWidth(8) == 19)
+}
+
+test "reactions outside the viewport get their media once they scroll into view and keep it" {
+    scenario("scroll")
+    handle("appear")
+    expect(hasMedia(state("items")[7], 7) && !hasMedia(state("items")[8], 8) && !hasMedia(state("items")[9], 9))
+    scroll(to: 80, id: "strip")
+    expect(hasMedia(state("items")[8], 8) && hasMedia(state("items")[9], 9))
+    scroll(to: 0, id: "strip")
+    expect(hasMedia(state("items")[9], 9) && hasMedia(state("items")[0], 0))
+}
+
+test "reactions that scroll into view play their appear animation" {
+    scenario("scroll")
+    handle("appear")
+    expect(count(state("seen")) == 8)
+    expectEvent("play", count: 0)
+    scroll(to: 80, id: "strip")
+    expectEvent("play", count: 2)
+    expectEvent("play", args: ["c7002"])
+}
+
+test "edge fades follow the scroll position" {
+    scenario("scroll")
+    expect(!element("fadeLeading").exists && element("fadeTrailing").exists)
+    scroll(to: 80, id: "strip")
+    expect(element("fadeLeading").exists && !element("fadeTrailing").exists)
+}
+
+test "accessibility labels name each reaction" {
+    expect(label(state("items")[0]) == "Stars")
+    expect(label(state("items")[1]) == "👍")
+    expect(label(state("items")[8]) == "✨")
+    expect(label(state("items")[9]) == "Emoji")
+}
+
+test "the reaction bubble rises from the cursor and reveals cells as it stretches" {
+    scenario("glass")
+    handle("appearFrom", args: [170, 80])
+    expect(element("reaction-stars").frame.x == 11 && element("reaction-b6").frame.x == 251)
+    expect(element("showMore").frame.x == 297 && !element("showMore").disabled)
+    expect(state("opening").widths[0] == 10 && state("opening").heights[0] == 10 && state("opening").y[0] == 51)
+    expect(abs(state("opening").widths[18] - 306.8283) < 0.001 && abs(state("opening").heights[18] - 40.2531) < 0.001)
+    expect(abs(state("opening").widths[36] - 320.5573) < 0.001)
+    expect(state("revealStarts")[3] < state("revealStarts")[0])
+    expect(state("opening").tailScale[0] == 0 && state("opening").tailScale[36] > 0.9)
+    expect(state("opening").cells[0].opacity[0] == 0 && last(state("opening").cells).opacity[36] == 1)
+    advance(1100)
+    expect(!state("appearing"))
+    expectEvent("appeared", count: 1)
+    expect(element("reaction-stars").exists && element("showMore").exists)
+}
+
+test "the glass tail overlaps the same pill throughout the cursor reveal" {
+    scenario("glass")
+    handle("appearFrom", args: [170, 80])
+    expect(element("glassPill").frame.width == 320 && element("glassTail").frame.width == 20)
+    expect(element("glassTail").frame.y == element("glassPill").frame.y + 30)
+    expect(abs(state("opening").tailY[0] + state("opening").y[0]) < 0.001)
+    advance(400)
+    expect(state("appearing") && element("glassTail").frame.y == 35)
+    expect(element("glassPill").frame.height == 40 && element("glassTail").frame.height == 20)
+    advance(700)
+    expect(!state("appearing") && element("glassTail").frame.y == 35)
+    expect(element("glassPill").frame.y == 5 && element("glassPill").frame.height == 40)
+}
+
+test "expanding during the opening animation does not restart it" {
+    scenario("glass")
+    handle("appearFrom", args: [20, 80])
+    expect(state("appearAt")[0] == 30 && state("opening").x[0] == -140)
+    advance(400)
+    tap("showMore")
+    expect(!state("appearing"))
+    expect(state("appearKey") == 1 && state("collapsing"))
+    expectEvent("expand", count: 1)
+    advance(1100)
+    expectEvent("appeared", count: 1)
+}
+
+test "a right-edge opening starts inside the capsule and reveals the arrow first" {
+    scenario("glass")
+    handle("appearFrom", args: [500, 150])
+    expect(state("appearAt")[0] == 310 && state("appearAt")[1] == 86)
+    expect(last(state("revealStarts")) < state("revealStarts")[0])
+    expect(state("opening").x[0] == 140)
+    expect(abs(last(state("opening").x)) < 0.01)
+}
+
+test "a short strip animates only its reactions and stays centred" {
+    scenario("few")
+    set(glass: true)
+    handle("appearFrom", args: [80, 65])
+    expect(count(state("opening").cells) == 3 && !element("showMore").exists)
+    expect(state("revealStarts")[1] < state("revealStarts")[2])
+    advance(1100)
+    expect(element("reaction-b1").frame.x == 21 && state("opening") == nil)
+}
+
+test "invokeFirst adds the first reaction and retire hides the strip" {
+    handle("invokeFirst")
+    expectEvent("add", args: ["stars"])
+    handle("retire")
+    expect(!element("reaction-b1").exists && element("showMore").exists)
+}
+
+test "with blur on and glass off the bar is a menu material masked to the bar and tail" {
+    scenario("blur")
+    expect(element("blurBar").exists)
+    expect(element("blurBar").frame.width == 340 && element("blurBar").frame.height == 60)
+    expect(!element("fadeLeading").exists && !element("fadeTrailing").exists)
+}
+
+test "the plain bar draws no material" {
+    expect(!element("blurBar").exists)
+}
+
+test "the glass bar draws no material" {
+    scenario("glass")
+    expect(!element("blurBar").exists)
+}
+
+test "show more drops the tail but keeps the backdrop blending the panel opened with" {
+    scenario("blur")
+    tap("showMore")
+    expectEvent("expand")
+    expect(!state("bubble") && state("behindWindow"))
+    expect(element("blurBar").exists)
+}
+
+test "compact message strip fits six reactions plus the expand cell without overlap" {
+    set(compact: true, size: [269, 60])
+    expect(barWidth() == 238 && barHeight() == 40)
+    expect(viewportWidth() == 192 && viewportX() == 17)
+    expect(visibleWidth(5) == 32 && visibleWidth(6) == 0)
+    expect(element("reaction-stars").frame.x == 17 && element("reaction-stars").frame.y == 6)
+    expect(element("showMore").frame.x == 212 && element("showMore").frame.y == 9)
+    expect(tailRect() == [207, 42, 21, 18])
+}
+
+test "compact tags keep the row below the hint and expose all seven cells without expand" {
+    set(compact: true, size: [269, 93], above: 28, aboveWidth: 214, reveal: false)
+    expect(itemY() == 37 && viewportWidth() == 224)
+    expect(visibleWidth(6) == 32 && visibleWidth(7) == 0)
+    expect(element("reaction-stars").frame.y == 39)
+    expect(tailRect()[1] + tailRect()[3] == 93)
+}
+
+test "wide message menus reserve whole columns" {
+    set(compact: true)
+    handle("measureMenu", args: [181])
+    expect(state("panelWidth") == 301)
+}
+
+test "small restricted sets align the strip to the trailing edge and keep seven points of inset" {
+    scenario("few")
+    set(compact: true, size: [269, 60])
+    handle("measureMenu", args: [178])
+    expect(state("panelWidth") == 269 && barWidth() == 110 && barX() == 138)
+    expect(viewportX() == 145 && viewportWidth() == 96)
+    set(above: 28, aboveWidth: 214, size: [269, 93])
+    expect(barWidth() == 238 && barX() == 10 && viewportX() == 81)
+}
+
+test "compact hover enlarges the icon without moving the cells and respects reduced motion" {
+    set(compact: true, size: [269, 60], reducedMotion: false)
+    handle("pointer", args: ["stars", true])
+    expect(pressScale(itemOf("stars")) == 1.24 && itemX(1) == 32)
+    set(reducedMotion: true)
+    expect(pressScale(itemOf("stars")) == 1)
+}

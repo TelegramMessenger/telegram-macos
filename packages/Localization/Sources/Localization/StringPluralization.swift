@@ -1,4 +1,3 @@
-import Foundation
 import NumberPluralization
 enum PluralizationForm {
     case zero

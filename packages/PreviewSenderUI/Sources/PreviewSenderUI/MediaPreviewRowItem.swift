@@ -1,337 +1,82 @@
-import Cocoa
-import TelegramCore
-import InAppSettings
-import HostedRows
-import TGUIKit
-import SwiftSignalKit
+import CoreGraphics
+import Foundation
 import Postbox
-import ChatHistoryModel
-import TelegramTheme
-import Localization
 import TelegramContext
-import TelegramUtils
+import TelegramCore
 import TelegramMediaResources
-import TelegramMediaImages
-import StickerPreview
-import MediaSenderTypes
-import LottiePlayer
-
-class MediaPreviewRowItem: HostedRowItem {
-
+struct PreviewAttachmentRow: Encodable {
+    let id: String
+    let key: String
+    let height: CGFloat?
+    let album: Bool
+    let canHaveCaption: Bool
+    let attachment: MediaPreviewRowItem.Facts?
+}
+protocol PreviewSenderItem: AnyObject {}
+final class MediaPreviewRowItem: PreviewSenderItem {
     let media: Media
-    fileprivate let context: any AccountContextProtocol
-    private let _stableId = arc4random()
-    fileprivate let parameters: (any PreviewSenderMediaParametersHost)?
-    fileprivate let edit:()->Void
-    fileprivate let paint:()->Void
-    fileprivate let delete: (()->Void)?
-    fileprivate let editedData: OpaqueEditedImageData?
-    fileprivate let theme: TelegramPresentationTheme
-    fileprivate let payAmount: Int64?
-    fileprivate let renderingPreview: CGImage?
+    private let context: any AccountContextProtocol
+    private let initialSize: CGSize
+    private let parameters: (any PreviewSenderMediaParametersHost)?
+    let edit: () -> Void
+    let paint: () -> Void
+    let delete: (() -> Void)?
+    let renderingPreview: CGImage?
+    let previewName: String?
     private let maxSingleHeight: CGFloat?
-    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, theme: TelegramPresentationTheme, editedData: OpaqueEditedImageData? = nil, isSpoiler: Bool, payAmount: Int64?, renderingPreview: CGImage? = nil, maxSingleHeight: CGFloat? = nil, edit:@escaping()->Void = {}, paint:@escaping()->Void = {}, delete: (()->Void)? = nil) {
+    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, isSpoiler: Bool, payAmount: Int64?, renderingPreview: CGImage? = nil, maxSingleHeight: CGFloat? = nil, edit: @escaping () -> Void = {}, paint: @escaping () -> Void = {}, delete: (() -> Void)? = nil) {
         self.renderingPreview = renderingPreview
+        previewName = renderingPreview.map { _ in "previewRendering:" + UUID().uuidString }
         self.maxSingleHeight = maxSingleHeight
         self.edit = edit
         self.paint = paint
         self.delete = delete
         self.media = media
         self.context = context
-        self.theme = theme
-        self.payAmount = payAmount
-        self.editedData = editedData
-        self.parameters = PreviewSenderChatHooks.shared.makeMediaParameters(media, context, theme, isSpoiler, payAmount)
-        
-        super.init(initialSize)
-        _ = makeSize(initialSize.width, oldWidth: 0)
+        self.parameters = PreviewSenderChatHooks.shared.makeMediaParameters(media, isSpoiler, payAmount)
+        self.initialSize = initialSize
     }
-    
-    
-    private var overSize: CGFloat? = nil
-    override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
-        let result = super.makeSize(width, oldWidth: oldWidth)
-        parameters?.makeLabelsForWidth(width - (media.isInteractiveMedia ? 20 : 60))
-        
-        if let maxSingleHeight, maxSingleHeight > 0 {
-            if contentSize.height > maxSingleHeight {
-                overSize = maxSingleHeight - 12
-            } else {
-                overSize = nil
-            }
-        }
-        
-        return result
+    struct Facts: Encodable {
+        let kind: String
+        let width: CGFloat, pixelWidth: Int32?, pixelHeight: Int32?
+        let maxHeight: CGFloat?
+        let interactive: Bool
+        let probablySticker: Bool
+        let sticker: Bool
+        let image: Bool
+        let video: Bool
+        let videoFile: Bool
+        let voice: Bool
+        let music: Bool
+        let fileName: String?, documentBytes: Int64?
+        let preview: String?
+        let deletable: Bool
     }
 
-    func makeStandaloneView() -> HostedRowView {
-        return MediaPreviewRowView(frame: .zero)
-    }
-    
-    override var stableId: AnyHashable {
-        return _stableId
-    }
-    
-    override var identifier: String {
-        return PreviewSenderChatHooks.shared.mediaContentIdentifier(media)
-    }
-    
-    override var height: CGFloat {
-        return contentSize.height + 12
-    }
-    
-    var contentSize: NSSize {
-        let contentSize = layoutSize
-        
-        let width = self.width - (media.isInteractiveMedia ? 20 : 40)
-        
-        var height: CGFloat = overSize ?? contentSize.height
-        if let media = media as? TelegramMediaFile {
-            if media.isSticker || media.isAnimatedSticker {
-                height = width
-            }
-        }
-        return NSMakeSize(width, height)
-    }
-    
-    override var layoutSize: NSSize {
-        return PreviewSenderChatHooks.shared.mediaContentSize(media, initialSize.width - (media.isInteractiveMedia ? 20 : 80))
-    }
-    
-    override func viewClass() -> AnyClass {
-        return MediaPreviewRowView.self
+    var facts: Facts {
+        let file = media as? TelegramMediaFile
+        let dimensions = (media as? TelegramMediaImage).flatMap { largestImageRepresentation($0.representations)?.dimensions } ?? file?.dimensions
+        return Facts(kind: PreviewSenderChatHooks.shared.mediaContentIdentifier(media), width: initialSize.width, pixelWidth: dimensions?.width, pixelHeight: dimensions?.height, maxHeight: maxSingleHeight, interactive: media.isInteractiveMedia,
+                     probablySticker: media.probablySticker, sticker: file?.isSticker == true || file?.isAnimatedSticker == true,
+                     image: media is TelegramMediaImage, video: canEditPreviewVideo(media), videoFile: file?.isVideo == true,
+                     voice: file?.isVoice == true, music: file?.isMusic == true, fileName: file?.fileName, documentBytes: file.flatMap { $0.previewRepresentations.isEmpty ? nil : $0.size ?? $0.resource.size ?? 0 }, preview: previewName, deletable: delete != nil)
     }
 
-    override var accessibilityLabel: String? {
-        return previewSenderAccessibilityLabel(for: media)
+    func makeContent() -> (any PreviewSenderMediaContentViewHost)? {
+        PreviewSenderChatHooks.shared.makeMediaContentView(media, context)
     }
 
-    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
-        var actions: [NSAccessibilityCustomAction] = []
-        if media is TelegramMediaImage {
-            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonEdit, handler: { [weak self] in
-                self?.edit()
-                return true
-            }))
-            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonDraw, handler: { [weak self] in
-                self?.paint()
-                return true
-            }))
-        } else if canEditPreviewVideo(media) {
-            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonEdit, handler: { [weak self] in
-                self?.edit()
-                return true
-            }))
-        }
-        if delete != nil {
-            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonDelete, handler: { [weak self] in
-                self?.delete?()
-                return true
-            }))
-        }
-        return actions.isEmpty ? nil : actions
-    }
-}
-
-fileprivate class MediaPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
-    
-    func fileAtPoint(_ point: NSPoint) -> (QuickPreviewMedia, NSView?)? {
-        return contentHost?.quickPreviewMedia(includeExtendedTypes: true)
-    }
-    
-    var contentHost: (any PreviewSenderMediaContentViewHost)?
-    let editControl: MediaPreviewEditControl = MediaPreviewEditControl()
-    override var needsDisplay: Bool {
-        get {
-            return super.needsDisplay
-        }
-        set {
-            super.needsDisplay = true
-            contentHost?.setNeedsDisplay(true)
-        }
-    }
-    
-    override func forceClick(in location: NSPoint) {
-        _ = contentHost?.previewMediaIfPossible()
-    }
-
-    override func showContextMenu(_ event: NSEvent) {
-        nextResponder?.rightMouseDown(with: event)
-    }
-    
-    override func updateMouse(animated: Bool) {
-        guard window != nil else {
-            editControl.isHidden = true
-            return
-        }
-        editControl.isHidden = !mouseInside()
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        super.mouseEntered(with: event)
-        updateMouse(animated: true)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        super.mouseExited(with: event)
-        updateMouse(animated: true)
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        super.mouseMoved(with: event)
-        updateMouse(animated: true)
-    }
-    
-    override func shakeView() {
-        contentHost?.shake()
-    }
-    override var backdorColor: NSColor {
-        return .clear
-    }
-    
-    override func set(item:HostedRowItem, animated:Bool = false) {
-        super.set(item: item, animated: animated)
-        guard let item = item as? MediaPreviewRowItem else { return }
-        
-        if contentHost == nil || contentHost?.contentIdentifier != item.identifier {
-            self.contentHost?.view.removeFromSuperview()
-            let host = PreviewSenderChatHooks.shared.makeMediaContentView(item.media)
-            self.contentHost = host
-            if let view = host?.view {
-                self.addSubview(view)
-            }
-            addSubview(editControl)
-            updateMouse(animated: animated)
-        }
-        
-        
-        editControl.isVideo = canEditPreviewVideo(item.media)
-        editControl.canEdit = item.media is TelegramMediaImage || editControl.isVideo
-        editControl.isInteractiveMedia = item.media.isInteractiveMedia || item.media.probablySticker
-        editControl.canDelete = item.delete != nil
-        editControl.set(edit: { [weak item] in
-            item?.edit()
-        }, paint: { [weak item] in
-            item?.paint()
-        }, delete: { [weak item] in
-            item?.delete?()
-        }, editedData: item.editedData)
-        
-        self.contentHost?.update(with: item.media, size: item.contentSize, context: item.context, parameters: item.parameters, animated: animated, positionFlags: nil)
-        if let contentView = contentHost?.view {
-            updateMediaPreviewRendering(item.renderingPreview, in: contentView, animated: animated)
-        }
-    }
-    
-    override func layout() {
-        super.layout()
-        guard let contentView = contentHost?.view else {return}
-        contentView.setFrameOrigin(12, 6)
-        if editControl.isInteractiveMedia {
-            editControl.setFrameOrigin(NSMakePoint(frame.width - editControl.frame.width - 20, frame.height - editControl.frame.height - 20))
+    func update(_ content: any PreviewSenderMediaContentViewHost, size: CGSize, thumbnail: Bool = false) {
+        if thumbnail, let file = media as? TelegramMediaFile, !file.previewRepresentations.isEmpty {
+            let image = TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: file.partialReference, flags: [])
+            content.update(with: image, size: size, parameters: nil)
         } else {
-            editControl.centerY(x: frame.width - editControl.frame.width - 10)
+            content.update(with: media, size: size, parameters: parameters)
         }
-    }
-    
-    open override func interactionContentView(for innerId: AnyHashable, animateIn: Bool ) -> NSView {
-        if let content = self.contentHost?.interactionContentView(for: innerId, animateIn: animateIn) {
-            return content
-        }
-        return self
-    }
-    
-    
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-    }
-    
-    override var backgroundColor: NSColor {
-        didSet {
-            contentHost?.setBackgroundColor(backdorColor)
-        }
-    }
-    
-    override func viewWillMove(toSuperview newSuperview: NSView?) {
-        if newSuperview == nil {
-            self.contentHost?.willRemove()
-        }
-    }
-    
-}
-
-final class MediaPreviewRenderingView: View {
-    private let imageView = ImageView()
-    private let progressBackground = View(frame: NSMakeRect(0, 0, 48, 48))
-    private let progress = ProgressIndicator(frame: NSMakeRect(0, 0, 28, 28))
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        imageView.contentGravity = .resizeAspectFill
-        imageView.isAccessibilityDecorative = true
-        addSubview(imageView)
-        progressBackground.backgroundColor = NSColor.black.withAlphaComponent(0.5)
-        progressBackground.layer?.cornerRadius = progressBackground.frame.height / 2
-        progress.progressColor = .white
-        progressBackground.addSubview(progress)
-        addSubview(progressBackground)
-        autoresizingMask = [.width, .height]
-        layer?.masksToBounds = true
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func update(image: CGImage) {
-        imageView.image = image
-    }
-
-    override func layout() {
-        super.layout()
-        imageView.frame = bounds
-        progressBackground.center()
-        progress.center()
-    }
-}
-
-func updateMediaPreviewRendering(_ image: CGImage?, in view: NSView, animated: Bool) {
-    let current = view.subviews.compactMap { $0 as? MediaPreviewRenderingView }.first
-    if let image {
-        let overlay = current ?? MediaPreviewRenderingView(frame: view.bounds)
-        overlay.frame = view.bounds
-        overlay.update(image: image)
-        view.addSubview(overlay)
-    } else if let current {
-        performSubviewRemoval(current, animated: animated)
     }
 }
 
 func canEditPreviewVideo(_ media: Media) -> Bool {
-    guard let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo else {
-        return false
-    }
+    guard let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo else { return false }
     return file.resource is LocalFileVideoMediaResource
-}
-
-func previewSenderAccessibilityLabel(for media: Media) -> String {
-    if media is TelegramMediaImage {
-        return L.voiceOver.commonPhoto
-    }
-    if let file = media as? TelegramMediaFile {
-        if file.isVideo {
-            return L.voiceOver.commonVideo
-        }
-        if file.isVoice {
-            return L.voiceOver.commonVoiceMessage
-        }
-        if file.isMusic {
-            return file.fileName ?? L.voiceOver.commonMusic
-        }
-        if file.isSticker || file.isAnimatedSticker {
-            return L.voiceOver.commonSticker
-        }
-        return file.fileName ?? L.voiceOver.commonFile
-    }
-    return L.voiceOver.commonFile
 }

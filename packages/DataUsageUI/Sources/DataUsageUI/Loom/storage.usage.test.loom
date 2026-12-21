@@ -1,0 +1,37 @@
+test "exceptionsTitle fixtures 1" {
+    expect(exceptionsTitle("privateChats") == "StorageExceptions.Title.Private")
+    expect(exceptionsTitle("groups") == "StorageExceptions.Title.Group")
+    expect(exceptionsTitle("channels") == "StorageExceptions.Title.Channel")
+    expect(exceptionsTitle("stories") == "StorageExceptions.Title.Stories")
+}
+
+test "chats and media tabs show the available tabs with a page for the picked one" {
+    set(width: 600, viewport: 800, data: ["ready": true, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 32, "keep": ["privateChats": 86400, "groups": 86400, "channels": 86400, "stories": 86400], "exceptions": [], "segments": true, "tabs": ["peers", "media", "files", "music", "voice"], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": true, "hasPeers": true])
+    expect(element("tabs").exists)
+    expect(element("page.peers").exists)
+    expect(!element("page.media").exists)
+    handle("select", args: [2])
+    expect(tab == "files")
+    expect(tabStep == 1)
+    expect(element("page.files").exists)
+    handle("select", args: [1])
+    expect(tabStep == -1)
+    expect(element("page.media").exists)
+    handle("select", args: [9])
+    expect(tab == "media")
+}
+
+test "a picked tab that disappears falls back to the first one" {
+    set(tab: "voice")
+    expect(shownTab(["media", "files"]) == "media")
+    expect(shownTab(["media", "voice"]) == "voice")
+    expect(shownTab([]) == "")
+    expect(tabTitle("peers") == "Chats")
+    expect(tabTitle("voice") == "Voice")
+}
+
+test "usage headers measure the visible runs without formatting delimiters" {
+    expect(boldRuns("Telegram uses **5.00%** of storage.") == [
+        ["text": "Telegram uses ", "weight": "regular"], ["text": "5.00%", "weight": "medium"], ["text": " of storage.", "weight": "regular"]])
+    expect(captionWidth("Telegram uses **5.00%** of storage.", 120) <= 120)
+}

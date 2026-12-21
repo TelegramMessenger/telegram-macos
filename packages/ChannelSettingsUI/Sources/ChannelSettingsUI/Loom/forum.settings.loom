@@ -1,0 +1,92 @@
+title "ForumSettings.Title"
+meta analytics = "peer_info.topics"
+meta ready = "data"
+meta priority = "medium"
+
+import peers
+import ui
+
+state peerId = ""
+state data = ["ready": false, "channel": nil] from peers.forum(peerId)
+state pending = nil
+state busy = ""
+
+func topicsEnabled() = data.channel?.isForum ?? false
+
+func settings() = pending == nil ? ["isForum": topicsEnabled(), "mode": displayMode()] : pending
+
+func displayMode() {
+    let channel = data.channel
+    return channel == nil ? "tabs" : (channel.displayForumAsSidebar ? "sidebar" : (channel.displayForumAsTabs ? "tabs" : "list"))
+}
+
+component DisplayChoice(id, title, mode, selected, waiting, inert) {
+    ZStack(alignment: .topLeading) {
+        ForumDisplayChoiceHighlight(selected: selected)
+        Grid(columns: 2) {
+            Spacer().frame(height: 0)
+            ZStack(alignment: .topLeading) {
+                ForumLayoutPreview(mode: mode).margin(leading: -50)
+            }
+        }.spacing(0).margin(top: 7)
+        Label(text: title, role: .calloutStrongSmooth, tone: selected ? "accent" : "primary").lineLimit(1)
+            .textAlign(.center).padding(top: 125).fillWidth().accessibility(role: "none")
+        if waiting { HStack(spacing: 0) { Spacer(); RowSpinner(size: 14) }.padding(top: 8, trailing: 8).fillWidth() }
+    }.frame(height: 150).pressOpacity(1).busy(inert).id(id)
+        .accessibility(title, role: "button", value: l10n(selected ? "VoiceOver.Common.Selected" : "VoiceOver.Common.NotSelected"))
+        .onTap { emit("chooseMode", id) }
+}
+
+on toggle(id) {
+    if id == "toggle" && data.ready && busy == "" { emit("save", "toggle", !topicsEnabled(), displayMode()) }
+}
+
+on chooseMode(mode) {
+    if topicsEnabled() && busy == "" { emit("save", mode, true, mode) }
+}
+
+on save(control, isForum, mode) {
+    if busy == "" {
+        busy = control
+        pending = ["isForum": isForum, "mode": mode]
+        try {
+            let original = peerId
+            if data.legacy && isForum {
+                if data.migrationId != nil { peerId = data.migrationId }
+                else { peerId = await peers.upgradeGroup(peerId) }
+            }
+            if original != peerId || data.channel != nil {
+                await peers.setForum(peerId, isForum, isForum && mode != "list", isForum && mode == "sidebar")
+                if original != peerId { ui.publish(peerId) }
+            } else { ui.info(l10n("UnknownError")) }
+        } catch err {
+            if err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
+            else if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        pending = nil
+        busy = ""
+    }
+}
+
+InfoColumn(ready: data.ready, blocks: [
+    ["kind": "lottie", "source": "lottie:topics", "text": l10n("ForumSettings.TopicInfo"), "gap": sectionGap],
+    ["kind": "sections", "gap": sectionGap],
+    ["kind": "gap", "gap": sectionGap]
+]) {
+    slot custom(b) {
+        VStack(spacing: 0, alignment: .leading) {
+            SettingsSection(section: ["rows": [["kind": "switch", "id": "toggle", "title": l10n("ForumSettings.Enable"), "on": settings().isForum, "pending": busy == "toggle"]]], gap: 0)
+            SettingsSection(section: ["id": "display", "header": l10n("ForumSettings.DisplayAs"), "footer": l10n("ForumSettings.DisplayAs.Info"), "hidden": !settings().isForum]) {
+                slot section(s) {
+                    Card(trailing: 0) {
+                        Grid(columns: 3) {
+                            DisplayChoice(id: "sidebar", title: l10n("VoiceOver.Forum.Sidebar"), mode: "sidebar", selected: settings().mode == "sidebar", waiting: busy == "sidebar", inert: busy != "")
+                            DisplayChoice(id: "tabs", title: l10n("ChatList.Monoforum.TabBar.Tabs"), mode: "tabs", selected: settings().mode == "tabs", waiting: busy == "tabs", inert: busy != "")
+                            DisplayChoice(id: "list", title: l10n("ChatList.Monoforum.TabBar.List"), mode: "list", selected: settings().mode == "list", waiting: busy == "list", inert: busy != "")
+                        }.spacing(8).padding(leading: 8, top: 12, bottom: 16, trailing: 8)
+                    }
+                }
+            }
+        }.frame(maxWidth: 640).alignSelf(.center)
+    }
+}

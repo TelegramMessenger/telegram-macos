@@ -1,0 +1,29 @@
+test "the selected pack does not start another download" {
+    handle("apply", args: ["en"])
+    expectCall("language.apply", count: 0)
+    handle("apply", args: ["de"])
+    expectCall("language.apply", args: ["de"], count: 1)
+    expect(downloading == "")
+}
+
+test "translation switches and ignored languages write preferences" {
+    handle("toggle", args: ["translateChats"])
+    handle("ignore", args: ["de"])
+    expectCall("language.toggleTranslateChats", count: 1)
+    expectCall("language.doNotTranslate", args: ["de"], count: 1)
+}
+
+test "language search filters localized names and restores all results on escape" {
+    set(packs: packSections(data), query: "DEUT", searchResponding: true)
+    expect(element("search").exists)
+    expect(element("pack.de").exists && !element("pack.en").exists)
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expect(element("pack.de").exists && element("pack.en").exists)
+    expectCall("language.apply", count: 0)
+}
+
+test "an empty language result keeps the search editor available" {
+    set(packs: packSections(data), query: "zz-no-match")
+    expect(element("search").exists && !element("pack.de").exists && !element("pack.en").exists)
+}

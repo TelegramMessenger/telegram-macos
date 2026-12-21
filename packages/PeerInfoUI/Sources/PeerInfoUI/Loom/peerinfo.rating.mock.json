@@ -1,0 +1,246 @@
+{
+  "width": 340,
+  "height": 300,
+  "state": {
+    "rating": {
+      "own": true,
+      "peer": {
+        "id": "42",
+        "kind": "user",
+        "title": "Alicia Flores",
+        "firstName": "Alicia",
+        "lastName": "Flores",
+        "phone": "",
+        "deleted": false,
+        "isSelf": true,
+        "avatar": "peer:42"
+      },
+      "level": 3,
+      "stars": 451,
+      "nextLevelStars": 800,
+      "pendingStars": null,
+      "formattedStars": "451",
+      "formattedNextLevelStars": "800",
+      "badge": {
+        "progress": 0.26526315789473687,
+        "caption": {
+          "stars": "451",
+          "next": " / 800"
+        },
+        "crown": "Icon_Rating_Crown",
+        "crownWidth": 24,
+        "crownHeight": 24,
+        "red": false,
+        "backingScale": 2
+      }
+    }
+  },
+  "scenarios": {
+    "small": {
+      "state": {
+        "rating": {
+          "own": true,
+          "peer": {
+            "id": "42",
+            "kind": "user",
+            "title": "Alicia Flores",
+            "firstName": "Alicia",
+            "lastName": "Flores",
+            "phone": "",
+            "deleted": false,
+            "isSelf": true,
+            "avatar": "peer:42"
+          },
+          "level": 1,
+          "stars": 5,
+          "nextLevelStars": 100,
+          "pendingStars": null,
+          "formattedStars": "5",
+          "formattedNextLevelStars": "100",
+          "badge": {
+            "progress": 0.05,
+            "caption": {
+              "stars": "5",
+              "next": " / 100"
+            },
+            "crown": "Icon_Rating_Crown",
+            "crownWidth": 24,
+            "crownHeight": 24,
+            "red": false,
+            "backingScale": 2
+          }
+        }
+      }
+    },
+    "next": {
+      "state": {
+        "rating": {
+          "own": true,
+          "peer": {
+            "id": "42",
+            "kind": "user",
+            "title": "Alicia Flores",
+            "firstName": "Alicia",
+            "lastName": "Flores",
+            "phone": "",
+            "deleted": false,
+            "isSelf": true,
+            "avatar": "peer:42"
+          },
+          "level": 3,
+          "stars": 785,
+          "nextLevelStars": 800,
+          "pendingStars": null,
+          "formattedStars": "785",
+          "formattedNextLevelStars": "800",
+          "badge": {
+            "progress": 0.968421052631579,
+            "caption": {
+              "stars": "785",
+              "next": " / 800"
+            },
+            "crown": "Icon_Rating_Crown",
+            "crownWidth": 24,
+            "crownHeight": 24,
+            "red": false,
+            "backingScale": 2
+          }
+        }
+      }
+    },
+    "negative": {
+      "state": {
+        "rating": {
+          "own": true,
+          "peer": {
+            "id": "42",
+            "kind": "user",
+            "title": "Alicia Flores",
+            "firstName": "Alicia",
+            "lastName": "Flores",
+            "phone": "",
+            "deleted": false,
+            "isSelf": true,
+            "avatar": "peer:42"
+          },
+          "level": -1,
+          "stars": -1250,
+          "nextLevelStars": null,
+          "pendingStars": null,
+          "formattedStars": "-1250",
+          "formattedNextLevelStars": null,
+          "badge": {
+            "progress": 0.5,
+            "caption": {
+              "stars": "-1250",
+              "next": null
+            },
+            "crown": "Icon_Rating_Alert",
+            "crownWidth": 24,
+            "crownHeight": 24,
+            "red": true,
+            "backingScale": 2
+          }
+        }
+      }
+    },
+    "maximum": {
+      "state": {
+        "rating": {
+          "own": false,
+          "peer": {
+            "id": "42",
+            "kind": "user",
+            "title": "Alicia Flores",
+            "firstName": "Alicia",
+            "lastName": "Flores",
+            "phone": "",
+            "deleted": false,
+            "isSelf": false,
+            "avatar": "peer:42"
+          },
+          "level": 100,
+          "stars": 24000,
+          "nextLevelStars": null,
+          "pendingStars": null,
+          "formattedStars": "24K",
+          "formattedNextLevelStars": null,
+          "badge": {
+            "progress": 1,
+            "caption": {
+              "stars": "24K",
+              "next": null
+            },
+            "crown": "Icon_Rating_Crown",
+            "crownWidth": 24,
+            "crownHeight": 24,
+            "red": false,
+            "backingScale": 2
+          }
+        }
+      }
+    },
+    "live": {
+      "state": {
+        "peerId": "42",
+        "backingScale": 2
+      },
+      "libraries": {
+        "peers.peer": {
+          "value": {
+            "id": "42",
+            "kind": "user",
+            "title": "Alicia Flores",
+            "firstName": "Alicia",
+            "lastName": "Flores",
+            "phone": "",
+            "deleted": false,
+            "isSelf": true,
+            "avatar": "peer:42"
+          }
+        },
+        "peers.starRating": {
+          "value": {
+            "level": 3,
+            "stars": 451,
+            "currentLevelStars": 325,
+            "nextLevelStars": 800,
+            "pendingStars": null,
+            "pendingAt": null
+          }
+        }
+      }
+    },
+    "liveNegative": {
+      "state": {
+        "peerId": "42",
+        "backingScale": 2
+      },
+      "libraries": {
+        "peers.peer": {
+          "value": {
+            "id": "42",
+            "kind": "user",
+            "title": "Alicia Flores",
+            "firstName": "Alicia",
+            "lastName": "Flores",
+            "phone": "",
+            "deleted": false,
+            "isSelf": false,
+            "avatar": "peer:42"
+          }
+        },
+        "peers.starRating": {
+          "value": {
+            "level": -1,
+            "stars": -1250,
+            "currentLevelStars": 0,
+            "nextLevelStars": null,
+            "pendingStars": null,
+            "pendingAt": null
+          }
+        }
+      }
+    }
+  }
+}

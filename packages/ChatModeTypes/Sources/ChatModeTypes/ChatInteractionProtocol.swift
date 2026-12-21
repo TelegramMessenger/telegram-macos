@@ -1,4 +1,4 @@
-import Foundation
+import InputView
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -6,16 +6,12 @@ import TelegramContext
 import TelegramUtils
 
 public struct ChatStickerPresentation {
-    public let hasPeer: Bool
     public let restriction: String?
     public let canSchedule: Bool
-    public let animated: Bool
 
-    public init(hasPeer: Bool, restriction: String?, canSchedule: Bool, animated: Bool) {
-        self.hasPeer = hasPeer
+    public init(hasPeer _: Bool, restriction: String?, canSchedule: Bool, animated _: Bool) {
         self.restriction = restriction
         self.canSchedule = canSchedule
-        self.animated = animated
     }
 }
 
@@ -29,12 +25,10 @@ public protocol ChatInteractionProtocol: AnyObject {
     var presentationSlowMode: SlowMode? { get }
     var presentationSendPaidMessageStars: StarsAmount? { get }
     var presentationIsNormalState: Bool { get }
-    var sendPlainText: (String) -> Void { get }
-    var sendInlineResult: (ChatContextResultCollection, ChatContextResult) -> Void { get }
-    var appendAttributedText: (NSAttributedString) -> Void { get }
+    var appendAttributedText: (Updated_ChatTextInputState) -> Void { get }
     var showEmojiUseTooltip: () -> Void { get }
     func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?)
-    @discardableResult func appendText(_ text: NSAttributedString, selectedRange: Range<Int>?) -> Range<Int>
+    @discardableResult func appendText(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>?) -> Range<Int>
     func setIsEmojiSection(_ value: Bool)
     var stickerPresentationUpdates: Signal<ChatStickerPresentation, NoError> { get }
 }

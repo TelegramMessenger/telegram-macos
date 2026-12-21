@@ -1,10 +1,9 @@
-import AVFoundation
 import BroadcastPlayback
 import QuartzCore
 import SwiftSignalKit
 import TelegramCore
 import MediaPlayerCore
-import ChunkMediaPlayer
+import TelegramMedia
 import func TelegramMediaPlayer.extractFFMpegMediaInfo
 import TelegramVoip
 
@@ -50,7 +49,7 @@ final class GroupCallStreamPlayer {
             return token
         }
 
-        func loadPart(_ request: BroadcastPartRequest, progress: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
+        func loadPart(_ request: BroadcastPartRequest, progress _: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
             let token = Token()
             if let owner = self.owner, let fetcher = owner.fetcher {
                 token.set(fetcher.load(request) { [weak owner] outcome, data in

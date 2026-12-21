@@ -18,13 +18,16 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
             ],
-            resources: [.copy("Resources/prelude.loom"), .copy("Resources/prelude.md"), .copy("Resources/design.md"), .copy("Resources/TelegramLibraries.json")]),
+            resources: [.copy("Resources/prelude.loom"), .copy("Resources/families"), .copy("Resources/prelude.md"), .copy("Resources/design.md"), .copy("Resources/skins.md"), .copy("Resources/contracts.json"), .copy("Resources/TelegramLibraries.json"), .copy("Resources/modules")]),
         .executableTarget(
             name: "loom-screens",
             dependencies: [
                 "LoomTelegram",
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
+            ],
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks"], .when(platforms: [.macOS])),
             ]),
         .plugin(
             name: "LoomScreensPlugin",
@@ -34,6 +37,8 @@ let package = Package(
             name: "LoomTelegramTests",
             dependencies: [
                 "LoomTelegram",
+                .product(name: "LoomAssetClient", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),

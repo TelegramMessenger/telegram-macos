@@ -1,0 +1,105 @@
+test "Nonpremium users keep builtin top reactions when no saved tag defaults are available" {
+    handle("defaults", args: [["tags": true, "premium": false, "defaults": [], "top": [
+        ["kind": "custom", "index": 0], ["kind": "builtin", "index": 1], ["kind": "stars", "index": 2]
+    ]]])
+    expect(state("output") == [1, 2])
+    handle("defaults", args: [["tags": true, "premium": false, "defaults": [["kind": "custom", "index": 3]], "top": [["kind": "builtin", "index": 1]]]])
+    expect(state("output") == [3])
+}
+
+test "Used tags keep frequency order with builtin then exact 64-bit custom ID ties" {
+    handle("order", args: [[
+        ["kind": "custom", "value": 9007199254740994, "count": 7, "index": 0],
+        ["kind": "builtin", "value": "B", "count": 7, "index": 1],
+        ["kind": "builtin", "value": "A", "count": 7, "index": 2],
+        ["kind": "custom", "value": 9007199254740992, "count": 7, "index": 3],
+        ["kind": "stars", "count": 20, "index": 4],
+        ["kind": "builtin", "value": "C", "count": 0, "index": 5],
+        ["kind": "custom", "value": 100, "count": 8, "index": 6]
+    ]])
+    expect(state("output") == [6, 2, 1, 3, 0])
+}
+
+test "Defaults fill in unresolved tags once in their input order" {
+    handle("merge", args: [["bA"], [["key": "bA", "index": 0], ["key": "c1", "index": 1], ["key": "c1", "index": 2], ["key": "bB", "index": 3]]])
+    expect(state("output") == [1, 3])
+}
+
+test "Limited reactions respect server ordering and omit unavailable builtins" {
+    handle("palette", args: [["tags": false, "channel": true, "premium": true, "catalog": true, "allowedKind": "limited",
+        "enabled": [["source": "enabled", "key": "bA"]],
+        "allowed": [["source": "allowed", "kind": "custom", "value": 2], ["kind": "builtin", "key": "bB"], ["kind": "builtin", "key": "bA"]],
+        "recent": [], "onMessage": nil, "limit": nil, "stars": true
+    ]])
+    expect(state("output").choices == [["source": "stars"], ["source": "allowed", "kind": "custom", "value": 2], ["source": "enabled", "key": "bA"]])
+    expect(!state("output").more)
+}
+
+test "Distinct-count limits show current reactions and keep custom assets for restricted peers" {
+    handle("palette", args: [["tags": false, "channel": true, "premium": true, "catalog": true, "allowedKind": "all",
+        "enabled": [["source": "enabled", "key": "bA"]],
+        "allowed": [], "recent": [],
+        "onMessage": [["source": "message", "kind": "custom", "value": 2], ["kind": "builtin", "key": "bA"]], "limit": 2, "stars": false
+    ]])
+    expect(state("output").choices == [["source": "message", "kind": "custom", "value": 2], ["source": "enabled", "key": "bA"]])
+    expect(!state("output").more)
+    handle("palette", args: [["tags": false, "channel": false, "premium": true, "catalog": true, "allowedKind": "all",
+        "enabled": [["source": "enabled", "key": "bA"]],
+        "allowed": [], "recent": [],
+        "onMessage": [["source": "message", "kind": "custom", "value": 2], ["kind": "builtin", "key": "bA"]], "limit": 2, "stars": false
+    ]])
+    expect(state("output").choices == [["source": "enabled", "key": "bA"]])
+    expect(!state("output").more)
+}
+
+test "Saved tag preview counts stars within seven slots and hides premium reveal" {
+    handle("palette", args: [["tags": true, "channel": true, "premium": false, "catalog": true, "allowedKind": "empty",
+        "enabled": [], "allowed": [], "recent": [
+            ["source": "recent", "kind": "custom", "index": 0], ["source": "recent", "kind": "custom", "index": 1],
+            ["source": "recent", "kind": "custom", "index": 2], ["source": "recent", "kind": "custom", "index": 3],
+            ["source": "recent", "kind": "custom", "index": 4], ["source": "recent", "kind": "custom", "index": 5],
+            ["source": "recent", "kind": "custom", "index": 6]
+        ], "onMessage": nil, "limit": nil, "stars": true
+    ]])
+    expect(count(state("output").choices) == 7)
+    expect(first(state("output").choices).source == "stars")
+    expect(last(state("output").choices).index == 5)
+    expect(!state("output").more)
+}
+
+test "Quick stars use the paid route and full-picker custom reactions use the ordinary route" {
+    expect(reactionAction(["source": "quick", "stars": true, "tags": false]) == "stars")
+    expect(reactionAction(["source": "quick", "custom": true, "premiumEmoji": true, "tags": false]) == "react")
+    expect(reactionAction(["source": "expanded", "custom": true, "premiumEmoji": false, "tags": false]) == "react")
+}
+
+test "Tag upsell takes priority and an already selected reaction can be removed" {
+    expect(reactionAction(["source": "quick", "tags": true, "premium": false, "selected": false, "stars": true]) == "savedTagPremium")
+    expect(reactionAction(["source": "expanded", "tags": true, "premium": false, "selected": false, "custom": true, "premiumEmoji": true, "recent": []]) == "savedTagPremium")
+    expect(reactionAction(["source": "expanded", "tags": true, "premium": false, "selected": true, "custom": true, "premiumEmoji": true, "recent": []]) == "react")
+}
+
+test "Premium custom stickers use the complete media identifier for the recent choice exemption" {
+    expect(reactionAction(["source": "expanded", "custom": true, "premiumEmoji": true, "premium": false, "selected": false, "stickerId": [1, 55], "recent": [[0, 55]]]) == "stickerPremium")
+    expect(reactionAction(["source": "expanded", "custom": true, "premiumEmoji": true, "premium": false, "selected": false, "stickerId": [1, 55], "recent": [[1, 55]]]) == "react")
+}
+
+test "Only ordinary reactions offer a large gesture" {
+    expect(reactionAction(["source": "large", "tags": false]) == "reactWithoutAnalytics")
+    expect(reactionAction(["source": "large", "tags": true]) == nil)
+    handle("format", args: [["tags": false, "premium": true]])
+    expect(state("output").allowLarge)
+    expect(state("output").tagHint == nil)
+}
+
+test "Expanded picker markers keep selected builtin and custom reactions in message order" {
+    handle("picker", args: [["tags": true, "reactions": [
+        ["kind": "builtin", "selected": false, "index": 0],
+        ["kind": "custom", "selected": true, "index": 1],
+        ["kind": "stars", "selected": true, "index": 2],
+        ["kind": "builtin", "selected": true, "index": 3]
+    ]]])
+    expect(state("output").selected == [1, 3])
+    expect(state("output").usesSavedTagDefaults)
+    expect(!state("output").allowLarge)
+}

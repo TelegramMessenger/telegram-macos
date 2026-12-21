@@ -1,0 +1,3 @@
+test "shows the page title" {
+    expect(element("title").text == "{{TITLE}}")
+}

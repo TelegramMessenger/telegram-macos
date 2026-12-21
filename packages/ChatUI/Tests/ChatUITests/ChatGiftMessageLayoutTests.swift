@@ -1,9 +1,11 @@
 import XCTest
 import AppKit
 import ChatHistoryModel
+import ChatModeTypes
 import Postbox
 import TelegramCore
-import TGUIKit
+import LoomAppKit; import Colors
+import LoomUI
 import TelegramTheme
 import LocalAnimations
 @testable import ChatUI
@@ -16,8 +18,12 @@ final class ChatGiftMessageLayoutTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    private func layout(_ text: String) -> TextViewLayout {
-        return TextViewLayout(.initialize(string: text, color: theme.colors.text, font: .normal(.text)))
+    private func spans(_ text: String) -> ChatTextSpans {
+        ChatTextSpans(text, color: theme.colors.text, font: .normal(.text))
+    }
+
+    private func label(_ text: String) -> LoomCoreTextBackend.Label {
+        LoomCoreTextBackend.Label(text, font: .normal(.text), color: theme.colors.text)
     }
 
     private func source(unique: Bool, refunded: Bool = false) -> ChatServicePayloads.GiftData.Source {
@@ -31,8 +37,8 @@ final class ChatGiftMessageLayoutTests: XCTestCase {
         return .starGift(amount: 0, date: 1, from: nil, to: nil, details: details)
     }
 
-    private func data(source: ChatServicePayloads.GiftData.Source, text: String = "Gift from Sender", info: TextViewLayout? = nil, attributes: ChatServicePayloads.GiftData.UniqueAttributes? = nil, message: ChatServicePayloads.GiftData.GiftMessage? = nil, author: TextViewLayout? = nil) -> ChatServicePayloads.GiftData {
-        return .init(from: peerId, to: peerId, text: layout(text), info: info, source: source, ribbon: nil, uniqueAttributes: attributes, giftMessage: message, authorLayout: author, author: nil, isPrepaidUpgrade: false)
+    private func data(source: ChatServicePayloads.GiftData.Source, text: String = "Gift from Sender", info: ChatTextSpans? = nil, attributes: ChatServicePayloads.GiftData.UniqueAttributes? = nil, message: ChatServicePayloads.GiftData.GiftMessage? = nil, author: LoomCoreTextBackend.Label? = nil) -> ChatServicePayloads.GiftData {
+        return .init(from: peerId, to: peerId, text: label(text), info: info, source: source, ribbon: nil, uniqueAttributes: attributes, giftMessage: message, authorTitle: author, author: nil, isPrepaidUpgrade: false)
     }
 
     func testCollectibleAndOrdinaryGiftArtworkUsesRequestedSize() {
@@ -57,32 +63,32 @@ final class ChatGiftMessageLayoutTests: XCTestCase {
     }
 
     func testCollectibleAttributesAndLongSenderRetainTheirSpace() {
-        let attributes = ChatServicePayloads.GiftData.UniqueAttributes(header: layout("Desk Calendar #96344"), attributes: [
-            .init(name: layout("Model"), value: layout("Cat Seasons")),
-            .init(name: layout("Symbol"), value: layout("Mannaz Rune")),
-            .init(name: layout("Backdrop"), value: layout("Cappuccino"))
+        let attributes = ChatServicePayloads.GiftData.UniqueAttributes(header: label("Desk Calendar #96344"), attributes: [
+            .init(name: label("Model"), value: label("Cat Seasons")),
+            .init(name: label("Symbol"), value: label("Mannaz Rune")),
+            .init(name: label("Backdrop"), value: label("Cappuccino"))
         ])
         let gift = data(source: source(unique: true), text: "Gift from a sender with a very long display name", attributes: attributes)
-        XCTAssertGreaterThan(gift.text.numberOfLines, 1)
+        XCTAssertGreaterThan(gift.text.lineCount, 1)
         XCTAssertEqual(gift.height, 140 + gift.text.layoutSize.height + 15 + attributes.height + 38)
         XCTAssertEqual(gift.stickerSize.width, gift.stickerSize.height)
     }
 
-    func testRefundedGiftWithoutAttributesStillUsesCompactArtwork() {
+    func testRefundedGiftWithoutAttributesStillUsesCompactArtwork() throws {
         for unique in [false, true] {
-            let info = layout("This gift was refunded.")
-            let gift = data(source: source(unique: unique, refunded: true), info: info)
+            let gift = data(source: source(unique: unique, refunded: true), info: spans("This gift was refunded."))
+            let info = try XCTUnwrap(gift.info)
             XCTAssertNil(gift.uniqueAttributes)
             XCTAssertEqual(gift.stickerSize, NSSize(width: 120, height: 120))
             XCTAssertEqual(gift.height, 140 + gift.text.layoutSize.height + 15 + 4 + info.layoutSize.height + 38)
         }
     }
 
-    func testGiftMessageAndAuthorRetainTheirSpace() {
-        let message = ChatServicePayloads.GiftData.GiftMessage(peer: nil, text: layout("A longer gift message that wraps onto several lines in the card."))
-        let author = layout("Sender")
-        let gift = data(source: source(unique: true), message: message, author: author)
-        XCTAssertGreaterThan(message.text.numberOfLines, 1)
-        XCTAssertEqual(gift.height, 140 + gift.text.layoutSize.height + 15 + message.height + author.layoutSize.height + 38)
+    func testGiftMessageAndAuthorRetainTheirSpace() throws {
+        let message = ChatServicePayloads.GiftData.GiftMessage(peer: nil, text: spans("A longer gift message that wraps onto several lines in the card."))
+        let gift = data(source: source(unique: true), message: message, author: label("Sender"))
+        let author = try XCTUnwrap(gift.authorBlock)
+        XCTAssertGreaterThan(message.text.lineCount, 1)
+        XCTAssertEqual(gift.height, 140 + gift.text.layoutSize.height + 15 + message.height + author.size.height + 38)
     }
 }

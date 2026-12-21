@@ -1,0 +1,44 @@
+title "BroadcastGroups.IntroTitle"
+meta presentation = "modal"
+meta button = "BroadcastGroups.Convert"
+meta buttonState = "button"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "peer_info.broadcast_group_intro"
+
+import chats
+import ui
+
+state peerId = nil
+state phase = "idle"
+state button = ["loading": false]
+
+on primary() {
+    if phase == "idle" {
+        ui.confirm("confirmed", l10n("BroadcastGroups.ConfirmationAlert.Title"), l10n("BroadcastGroups.ConfirmationAlert.Text"), l10n("BroadcastGroups.ConfirmationAlert.Convert"))
+    }
+}
+
+on confirmed() {
+    if phase == "idle" {
+        phase = "converting"
+        button = ["loading": true]
+        try {
+            await chats.convertToBroadcastGroup(peerId)
+            phase = "done"
+            ui.toast(l10n("BroadcastGroups.Success"))
+            ui.done()
+        } catch err {
+            if err != "cancelled" {
+                phase = "idle"
+                button = ["loading": false]
+                ui.info(l10n("UnknownError"))
+            }
+        }
+    }
+}
+
+InfoSheet(blocks: [
+    ["kind": "sticker", "source": "lottie:gigagroup", "size": 120, "gap": 10],
+    ["kind": "card", "text": l10n("BroadcastGroups.IntroText"), "gap": 40]
+])

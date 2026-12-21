@@ -1,0 +1,15 @@
+{
+  "height": 600,
+  "libraries": {
+    "storage.exceptions": {"ready": true, "items": [
+      {"id": "7", "avatar": "peer:7", "user": {"firstName": "Bob", "lastName": "Stone"}, "kind": "user", "timeout": 86400},
+      {"id": "8", "avatar": "peer:8", "user": {"firstName": "Carol"}, "kind": "user", "timeout": 2147483647},
+      {"id": "9", "avatar": "peer:9", "user": {}, "kind": "user", "timeout": 604800},
+      {"id": "20", "avatar": "peer:20", "title": "Book Club", "kind": "group", "timeout": 2678400}
+    ]}
+  },
+  "scenarios": {
+    "editing": {"state": {"editing": true}},
+    "groups": {"state": {"category": "groups"}}
+  }
+}

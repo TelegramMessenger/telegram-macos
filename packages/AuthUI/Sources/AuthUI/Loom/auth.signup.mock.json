@@ -1,0 +1,24 @@
+{
+  "width": 380,
+  "height": 600,
+  "state": {
+    "data": {
+      "ready": true,
+      "locked": false,
+      "error": null
+    }
+  },
+  "scenarios": {
+    "error": {
+      "state": {
+        "lastError": "firstNameInvalid",
+        "first": "Ann",
+        "data": {
+          "ready": true,
+          "locked": true,
+          "error": "firstNameInvalid"
+        }
+      }
+    }
+  }
+}

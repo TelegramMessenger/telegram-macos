@@ -1,0 +1,16 @@
+import telegram
+
+state context = [:]
+state messages = [] from telegram.chats.lastMessages(peerId: context.peerId, count: 40)
+
+Screen {
+    let incoming = count(filter(messages ?? [], "isIncoming"))
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card {
+        Row(id: "received") { RowTitle(text: "Received"); Spacer(); RowValue(text: "\(incoming)").contentTransition("numeric").id("incoming") }
+        RowSeparator()
+        Row(id: "sent") { RowTitle(text: "Sent"); Spacer(); RowValue(text: "\(count(messages ?? []) - incoming)").contentTransition("numeric").id("outgoing") }
+    }
+    Footer(text: "The last 40 messages of this chat.")
+}

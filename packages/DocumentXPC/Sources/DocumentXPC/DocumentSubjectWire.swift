@@ -1,4 +1,4 @@
-import AppKit
+import QuartzCore
 import IOSurface
 
 public struct DocumentSubject: Codable {

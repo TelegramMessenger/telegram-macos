@@ -1,0 +1,17 @@
+import telegram
+
+state context = [:]
+state messages = [] from telegram.chats.lastMessages(peerId: context.peerId, count: 20)
+
+Screen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card {
+        for item, i in slice(reverse(messages ?? []), 0, 50) key item.id {
+            VStack(spacing: 0) {
+                if i > 0 { RowSeparator() }
+                Row(id: "message:\(item.id)", height: 56) { RowTitleDesc(title: item.author.title ?? "", desc: item.text) }
+            }.transition("fade")
+        }
+    }
+}

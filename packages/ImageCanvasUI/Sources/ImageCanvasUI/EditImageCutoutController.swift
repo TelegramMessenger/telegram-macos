@@ -1,5 +1,5 @@
-import Cocoa
-import TextRecognizing
+import CoreGraphics
+import OnDeviceSpeech
 
 @available(macOS 14.0, *)
 func editImageCanvasCutoutImage(_ subject: TextRecognizing.Subject) -> CGImage? {

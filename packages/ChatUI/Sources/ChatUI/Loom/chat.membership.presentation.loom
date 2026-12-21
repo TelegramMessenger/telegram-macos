@@ -1,0 +1,23 @@
+state output = nil
+
+func deleteTimer(input) = input.canSet
+    ? ["action": "settings", "title": l10n("AutoremoveMessages.Title.DeleteOnly")]
+    : input.seconds == 86400
+        ? ["action": "tooltip", "text": l10n("Chat.Input.AutoDelete.1Day")]
+        : input.seconds == 604800
+            ? ["action": "tooltip", "text": l10n("Chat.Input.AutoDelete.7Days")]
+            : nil
+
+func groupCall(input) = input.active
+    ? ["action": input.stream ? "joinSelf" : input.hasIdentity ? "joinAs" : "pickIdentity"]
+    : input.canStart
+        ? ["action": "start", "spec": [
+            "title": nil, "text": l10n("VoiceChat.Chat.StartNew"), "ok": l10n("VoiceChat.Chat.StartNew.OK")
+        ]]
+        : nil
+
+on format(input) {
+    output = input.kind == "deleteTimer" ? deleteTimer(input) : groupCall(input)
+}
+
+Spacer()

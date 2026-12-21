@@ -1,0 +1,160 @@
+test "the main shell keeps the tab gutter and centers the update surface" {
+    set(width: 400)
+    set(height: 600)
+    set(mounted: true)
+    handle("overlays", args: [64, 0, true, ["width": 150, "height": 40, "screen": 400, "gap": 12], nil])
+    expect(state("updateRect").x == 125)
+    expect(state("updateRect").y == 484)
+    expect(state("settingsInset") == 128)
+    expect(element("connection-slot").frame.height == 80)
+    expect(element("update-slot").frame.height == 80)
+}
+test "compact connection and update buttons do not collide" {
+    set(width: 80)
+    set(height: 600)
+    handle("split", args: [true, false, nil])
+    expect(state("tabHidden"))
+    handle("overlays", args: [0, 0, true, ["width": 40, "height": 40, "screen": 400, "gap": 12], 600])
+    expect(state("updateRect").y == 496)
+    handle("overlays", args: [0, 0, false, nil, nil])
+    expect(state("updateRect") == nil)
+}
+test "a skin may hide tabs in a full size split" {
+    handle("split", args: [false, true, 0])
+    expect(state("tabHidden"))
+    expect(state("priority") == "medium")
+    handle("split", args: [false, false, nil])
+    expect(!state("tabHidden"))
+    handle("sidebar", args: [400, 700])
+    expectEvent("sidebar", args: [320])
+}
+
+test "Tab labels preserve plugin titles and follow the assistant replacement" {
+    handle("titles", args: [["contacts", "", "news"], true])
+    expectEvent("labels", args: [["AI Assistant", nil, "News"]])
+}
+
+test "global search splits hashtags and cashtags only for a complete ASCII handle" {
+    expect(searchParts("#mac_2@account") == ["query": "#mac_2", "username": "account"])
+    expect(searchParts("$ABC@Owner_3") == ["query": "$ABC", "username": "Owner_3"])
+    expect(searchParts("#tag@") == ["query": "#tag@"])
+    expect(searchParts("#@name") == ["query": "#@name"])
+    expect(searchParts("#one@two@three") == ["query": "#one@two@three"])
+    expect(searchParts("#ü@name") == ["query": "#ü@name"])
+    expect(searchParts("plain@name") == ["query": "plain@name"])
+    expect(searchParts("") == ["query": ""])
+}
+
+test "a tagged search resolves the username before opening the chat" {
+    scenario("tag")
+    handle("globalSearch", args: ["#news@owner", "12"])
+    expectCall("peers.resolve", args: ["owner"])
+    expectCall("peers.snapshot", args: ["42"])
+    expectEvent("openSearch", args: ["#news", "42", true])
+}
+
+test "an unknown username still opens the tag without a chat" {
+    scenario("missing")
+    handle("globalSearch", args: ["#news@missing", "12"])
+    expectCall("peers.snapshot", count: 0)
+    expectEvent("openSearch", args: ["#news", nil, true])
+}
+
+test "a late chat search cannot take focus from a newer query" {
+    scenario("slow")
+    handle("globalSearch", args: ["first", "42"])
+    handle("globalSearch", args: ["newer", nil])
+    advance(150)
+    expectEvent("openSearch", args: ["newer", nil, false])
+    expectEvent("openSearch", count: 1)
+}
+
+test "settings return follows the entry until the original chat is current" {
+    handle("settingsNavigation", args: [false, true, true, false])
+    handle("settingsNavigation", args: [true, false, true, false])
+    handle("settingsNavigation", args: [true, true, false, true])
+    expectEvent("returnSidebar", count: 0)
+    expectEvent("forgetSidebar", count: 0)
+    handle("settingsNavigation", args: [true, true, false, false])
+    expectEvent("forgetSidebar", count: 1)
+    handle("settingsNavigation", args: [true, true, true, false])
+    expectEvent("returnSidebar", count: 1)
+}
+
+test "assistant remembers history on reentry and consumes the destination once" {
+    handle("assistantEntered", args: [false, true, false])
+    handle("assistantEntered", args: [true, false, false])
+    handle("assistantLeft", args: [true])
+    expect(state("assistantAction") == "chat")
+    handle("assistantLeft", args: [true])
+    expect(state("assistantAction") == nil)
+    handle("assistantEntered", args: [false, false, true])
+    handle("assistantLeft", args: [true])
+    expect(state("assistantAction") == "close")
+    handle("assistantEntered", args: [false, true, false])
+    handle("assistantLeft", args: [false])
+    expect(state("assistantAction") == nil)
+    expect(state("assistantReturn") == nil)
+}
+
+test "a restored chat waits beneath another page and drops when removed" {
+    handle("restoreChat", args: [true, true, false])
+    expect(state("restoredChat") == "push")
+    handle("restoreChat", args: [false, true, false])
+    expect(state("restoredChat") == "wait")
+    handle("restoreChat", args: [false, true, true])
+    expect(state("restoredChat") == "insert")
+    handle("restoreChat", args: [false, false, true])
+    expect(state("restoredChat") == nil)
+}
+
+test "search uses the original stack depth and skips minimized layouts" {
+    handle("routeSearch", args: [true, false, 1, true, nil])
+    expectEvent("focusTab", count: 0)
+    handle("routeSearch", args: [false, true, 2, true, "tag"])
+    expectEvent("closeRoot", count: 1)
+    expectEvent("focusTab", args: [false, "tag"])
+    handle("routeSearch", args: [false, false, 2, true, nil])
+    expectEvent("focusTab", args: [true, nil])
+}
+
+test "chat shortcuts target only an active chat tab" {
+    handle("routeChat", args: [false, nil, false])
+    handle("routeChat", args: [false, 0, true])
+    expectEvent("downloadSearch", count: 0)
+    expectEvent("openChat", count: 0)
+    handle("routeChat", args: [true, 0, true])
+    handle("routeChat", args: [true, nil, false])
+    expectEvent("openChat", args: [0, true])
+    expectEvent("downloadSearch", count: 1)
+}
+
+test "settings and calls use the resulting split layout" {
+    handle("requestTab", args: ["calls", nil, true])
+    expectEvent("dual", count: 0)
+    expectEvent("checkLayout", count: 0)
+    handle("requestTab", args: ["settings", 4, true])
+    expectEvent("fullsize")
+    expectEvent("checkLayout", args: [4])
+    handle("routeTab", args: [4, true, false])
+    expectEvent("selectTab", count: 0)
+    handle("requestTab", args: ["calls", 1, false])
+    expectEvent("dual")
+    handle("routeTab", args: [1, false, true])
+    expectEvent("closeOwn", count: 1)
+    expectEvent("selectTab", args: [1])
+    handle("routeTab", args: [4, false, false])
+    expectEvent("selectTab", args: [4])
+    expectEvent("closeOwn", count: 1)
+}
+
+test "the split boundary tracks the tabs in compact and dual layouts and disappears in single column" {
+    set(mounted: true)
+    handle("split", args: [false, false, 0])
+    expect(element("pane-edge").exists)
+    expect(element("pane-edge").frame.x == element("main-tabs").frame.width)
+    handle("split", args: [true, false, 0])
+    expect(element("pane-edge").frame.x == element("main-tabs").frame.width)
+    handle("split", args: [false, true, 0])
+    expect(!element("pane-edge").exists)
+}

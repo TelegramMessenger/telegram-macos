@@ -1,0 +1,3 @@
+component ChatNavigationTarget() {
+    ZStack(alignment: .topLeading) { content }.hoverColor("#00000000").ripple("#00000000")
+}

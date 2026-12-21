@@ -1,0 +1,73 @@
+test "wordPrefix matches title start and space-delimited words ignoring case" {
+    set(
+        isChannel: true,
+        peerId: "100",
+        peerTitle: "Release Notes",
+        available: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+        linked: ["id": "", "channel": false, "mainCanPin": true, "linkedCanPin": false],
+        groups: [
+            ["id": "1", "title": "Design Workshop", "avatar": "peer:1", "group": true, "username": ""],
+            ["id": "2", "title": "Build Team", "avatar": "peer:2", "group": true, "username": ""],
+            ["id": "3", "title": "Support Desk", "avatar": "peer:3", "group": true, "username": ""],
+            ["id": "4", "title": "Photography", "avatar": "peer:4", "group": true, "username": ""],
+            ["id": "5", "title": "Release Readers", "avatar": "peer:5", "group": true, "username": ""]
+        ]
+    )
+    handle("boxMenu")
+    expect(state("searching") == true)
+
+    handle("search", args: ["WoRk"])
+    expect(element("1").exists)
+    expect(!element("2").exists)
+    expect(!element("3").exists)
+
+    handle("search", args: ["de"])
+    expect(element("1").exists)
+    expect(element("3").exists)
+    expect(!element("2").exists)
+
+    handle("search", args: ["shop"])
+    expect(!element("1").exists)
+
+    handle("search", args: ["photo"])
+    expect(element("4").exists)
+    key("return")
+    expectCall("ui.modal", count: 1)
+    expect(state("pendingGroup") == "4")
+}
+
+test "unlinking a linked group asks first" {
+    expect(element("9").exists)
+    tap("unlink")
+    expectCall("ui.confirm", count: 1)
+}
+
+test "a channel admin without pin rights cannot unlink" {
+    scenario("linkedNoUnlink")
+    expect(element("9").exists)
+    expect(!element("unlink").exists)
+}
+
+test "an unlinked channel offers to create a group" {
+    scenario("pick")
+    expect(element("1").exists)
+    tap("create")
+    expectCall("peers.createDiscussionGroup", count: 1)
+}
+
+test "a group without a channel shows only the description" {
+    scenario("groupUnset")
+    expect(!element("create").exists)
+    expect(!element("unlink").exists)
+}
+
+test "discussion search follows the picker threshold and clears on shrinking lists" {
+    set(isChannel: true, linked: ["id": ""], available: ["1", "2", "3", "4", "5"])
+    expect(canSearch() == !compactDiscussion)
+    set(available: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"])
+    handle("rightButton")
+    handle("search", args: ["foo"])
+    set(available: [])
+    handle("change", args: ["available"])
+    expect(!searching && query == "")
+}

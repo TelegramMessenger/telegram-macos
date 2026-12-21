@@ -3,15 +3,10 @@ import Postbox
 import TelegramCore
 import MtProtoKit
 import SwiftSignalKit
-import TGUIKit
-import Localization
 import TelegramTheme
 import TelegramContext
-import HiddenChatHooks
-import InputDataUI
-import BasicAlerts
+import FeatureNavigation
 import TelegramUtils
-import ColorPalette
 public struct ChatExportMediaTypes: OptionSet {
     public let rawValue: Int32
     public static let photos = ChatExportMediaTypes(rawValue: 1 << 0)
@@ -56,14 +51,14 @@ public struct ChatExportMediaProgress: Equatable {
     }
 }
 
-public enum ChatExportUpdate: Equatable {
+enum ChatExportUpdate: Equatable {
     case progress(processed: Int, total: Int, stage: String, media: ChatExportMediaProgress?)
     case encrypting(Float)
     case completed(URL, encrypted: Bool)
     case failed(String)
 }
 
-public func currentExportThemeColors() -> ExportThemeColors {
+func currentExportThemeColors() -> ExportThemeColors {
     func hex(_ color: NSColor) -> String {
         return String(format: "#%06x", color.argb & 0xffffff)
     }
@@ -143,7 +138,7 @@ private func chatExportSkipsMessage(_ message: Message) -> Bool {
     return false
 }
 
-public func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) -> Signal<ChatExportUpdate, NoError> {
+func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) -> Signal<ChatExportUpdate, NoError> {
     return Signal { subscriber in
         let queue = Queue(name: "org.telegram.chatExport")
         let cancelled = Atomic<Bool>(value: false)
@@ -220,6 +215,52 @@ private func sanitize(_ name: String) -> String {
     return result
 }
 
+private func colorIndexForInt(_ value: Int64) -> Int {
+    return Int(UInt64(bitPattern: value) % 8)
+}
+
+private func colorIndexFor(_ peerId: PeerId) -> Int {
+    return colorIndexForInt(peerId.toInt64())
+}
+
+private func isoDate(_ timestamp: Int32) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+    return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+}
+
+private func exportDestinationURL(rootPath: String, baseName: String) -> URL {
+    let root = URL(fileURLWithPath: rootPath, isDirectory: true)
+    var candidate = root.appendingPathComponent(baseName, isDirectory: true)
+    var index = 2
+    while FileManager.default.fileExists(atPath: candidate.path) {
+        candidate = root.appendingPathComponent("\(baseName)_\(index)", isDirectory: true)
+        index += 1
+    }
+    return candidate
+}
+
+private func exportBlockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double, isCancelled: () -> Bool) -> T? {
+    let semaphore = DispatchSemaphore(value: 0)
+    var result: T?
+    let disposable = signal.start(next: { value in
+        result = value
+        semaphore.signal()
+    }, completed: {
+        semaphore.signal()
+    })
+    let deadline = timeout > 0 ? Date().addingTimeInterval(timeout) : Date.distantFuture
+    while semaphore.wait(timeout: .now() + 0.2) == .timedOut {
+        if isCancelled() || Date() > deadline {
+            disposable.dispose()
+            return nil
+        }
+    }
+    disposable.dispose()
+    return result
+}
+
 private final class ChatExportRun {
     private let context: any AccountContextProtocol
     private let peerId: PeerId
@@ -240,10 +281,10 @@ private final class ChatExportRun {
     private var totalCount = 0
     private var mediaValue: ChatExportMediaProgress?
 
-    public private(set) var resultEntryURL: URL?
-    public private(set) var resultMessageCount: Int = 0
+    private(set) var resultEntryURL: URL?
+    private(set) var resultMessageCount: Int = 0
 
-    public init(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", emit: @escaping (ChatExportUpdate) -> Void) {
+    init(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", emit: @escaping (ChatExportUpdate) -> Void) {
         self.context = context
         self.peerId = peerId
         self.peerTitle = peerTitle
@@ -263,7 +304,7 @@ private final class ChatExportRun {
     // MARK: - Driver
 
     @discardableResult
-    public func run(isVerified: Bool = false) -> Bool {
+    func run(isVerified: Bool = false) -> Bool {
         if !isVerified {
             let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: context, peerId: peerId), timeout: 30.0) ?? nil
             if isRestricted != false {
@@ -428,15 +469,7 @@ private final class ChatExportRun {
     }
 
     private func destinationURL() -> URL {
-        let root = URL(fileURLWithPath: settings.path, isDirectory: true)
-        let base = chatExportFolderName(peerTitle)
-        var candidate = root.appendingPathComponent(base, isDirectory: true)
-        var index = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            candidate = root.appendingPathComponent("\(base)_\(index)", isDirectory: true)
-            index += 1
-        }
-        return candidate
+        return exportDestinationURL(rootPath: settings.path, baseName: chatExportFolderName(peerTitle))
     }
 
     private func loadPage(anchor: MessageHistoryAnchorIndex, afterIndex: MessageIndex?, holder: Atomic<ChatLocationContextHolder?>, input: ChatLocationInput) -> Signal<MessageHistoryView, NoError> {
@@ -762,7 +795,7 @@ private final class ChatExportRun {
 
     private func videoDuration(_ file: TelegramMediaFile) -> String? {
         for attribute in file.attributes {
-            if case let .Video(duration, _, _, _, _, _) = attribute {
+            if case let .Video(duration, _, _, _, _, _, _) = attribute {
                 return formatDuration(Int(duration))
             }
         }
@@ -771,7 +804,7 @@ private final class ChatExportRun {
 
     private func mediaDimensions(_ file: TelegramMediaFile) -> (Int, Int)? {
         for attribute in file.attributes {
-            if case let .Video(_, size, _, _, _, _) = attribute {
+            if case let .Video(_, size, _, _, _, _, _) = attribute {
                 return (Int(size.width), Int(size.height))
             }
             if case let .ImageSize(size) = attribute {
@@ -876,21 +909,7 @@ private final class ChatExportRun {
     }
 
     private func waitForResource(mediaBox: MediaBox, resource: MediaResource, timeout: Double) -> MediaResourceData? {
-        let semaphore = DispatchSemaphore(value: 0)
-        var result: MediaResourceData?
-        let disposable = (mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1)).start(next: { data in
-            result = data
-            semaphore.signal()
-        })
-        let deadline = Date().addingTimeInterval(timeout)
-        while semaphore.wait(timeout: .now() + 0.2) == .timedOut {
-            if isCancelled || Date() > deadline {
-                disposable.dispose()
-                return nil
-            }
-        }
-        disposable.dispose()
-        return result
+        return blockingFirst(mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1), timeout: timeout)
     }
 
     private func chatHeaderSubtitle(peer: Peer, cachedData: CachedPeerData?) -> String? {
@@ -917,10 +936,6 @@ private final class ChatExportRun {
             }
         }
         return nil
-    }
-
-    private func colorIndexFor(_ peerId: PeerId) -> Int {
-        return Int(UInt64(bitPattern: peerId.toInt64()) % 8)
     }
 
     // MARK: - JSON message model
@@ -1048,33 +1063,8 @@ private final class ChatExportRun {
         }
     }
 
-    private func isoDate(_ timestamp: Int32) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
-    }
-
-    // MARK: - Blocking signal helper
-
     private func blockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double) -> T? {
-        let semaphore = DispatchSemaphore(value: 0)
-        var result: T?
-        let disposable = signal.start(next: { value in
-            result = value
-            semaphore.signal()
-        }, completed: {
-            semaphore.signal()
-        })
-        let deadline = timeout > 0 ? Date().addingTimeInterval(timeout) : Date.distantFuture
-        while semaphore.wait(timeout: .now() + 0.2) == .timedOut {
-            if isCancelled || Date() > deadline {
-                disposable.dispose()
-                return nil
-            }
-        }
-        disposable.dispose()
-        return result
+        return exportBlockingFirst(signal, timeout: timeout, isCancelled: { self.isCancelled })
     }
 }
 
@@ -1106,21 +1096,19 @@ public struct FullExportSections: OptionSet {
     public static let publicChannels = FullExportSections(rawValue: 1 << 8)
     public static let stories = FullExportSections(rawValue: 1 << 9)
     public static let otherData = FullExportSections(rawValue: 1 << 10)
-
-    public static let defaultSections: FullExportSections = [.personalInfo, .contacts, .stories, .personalChats, .privateGroups]
     public init(rawValue: Int32) {
         self.rawValue = rawValue
     }
 }
 
-public struct FullExportSettings {
-    public var sections: FullExportSections
-    public var mediaTypes: ChatExportMediaTypes
-    public var sizeLimit: Int64
+struct FullExportSettings {
+    var sections: FullExportSections
+    var mediaTypes: ChatExportMediaTypes
+    var sizeLimit: Int64
     public var path: String
-    public var format: ExportFormat
-    public var encrypted: Bool
-    public init(sections: FullExportSections, mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, format: ExportFormat, encrypted: Bool = true) {
+    var format: ExportFormat
+    var encrypted: Bool
+    init(sections: FullExportSections, mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, format: ExportFormat, encrypted: Bool = true) {
         self.sections = sections
         self.mediaTypes = mediaTypes
         self.sizeLimit = sizeLimit
@@ -1158,20 +1146,20 @@ public struct FullExportProgress: Equatable {
     }
 }
 
-public enum FullExportUpdate: Equatable {
+enum FullExportUpdate: Equatable {
     case progress(FullExportProgress)
     case encrypting(Float)
     case completed(URL, failedChats: [FullExportChatFailure], encrypted: Bool)
     case failed(String)
 }
 
-public enum TakeoutSessionResult {
+enum TakeoutSessionResult {
     case ready(Int64)
     case delay(Int32)
     case failed(String)
 }
 
-public func requestTakeoutSession(context: any AccountContextProtocol, settings: FullExportSettings) -> Signal<TakeoutSessionResult, NoError> {
+func requestTakeoutSession(context: any AccountContextProtocol, settings: FullExportSettings) -> Signal<TakeoutSessionResult, NoError> {
     var contents: TakeoutSessionContents = []
     if settings.sections.contains(.contacts) {
         contents.insert(.contacts)
@@ -1208,11 +1196,11 @@ public func requestTakeoutSession(context: any AccountContextProtocol, settings:
     }
 }
 
-public func finishTakeoutSession(context: any AccountContextProtocol, success: Bool) {
+func finishTakeoutSession(context: any AccountContextProtocol, success: Bool) {
     _ = finishTakeoutSession(network: context.account.network, success: success).start()
 }
 
-public func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) -> Signal<FullExportUpdate, NoError> {
+func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) -> Signal<FullExportUpdate, NoError> {
     return Signal { subscriber in
         let queue = Queue(name: "org.telegram.fullExport")
         let cancelled = Atomic<Bool>(value: false)
@@ -1312,12 +1300,10 @@ private final class FullExportRun {
         public let initials: String
     }
     private struct StoryMeta {
-        public let id: Int32
         public let timestamp: Int32
         public let text: String
         public let mediaType: String
         public let mediaPath: String?
-        public let thumbPath: String?
     }
 
     private static let topAbout = "Machine-readable JSON export of your Telegram data."
@@ -1328,7 +1314,7 @@ private final class FullExportRun {
     private static let frequentAbout = "People and bots you interact with most often."
     private static let webSessionsAbout = "Websites and bots you have logged into with Telegram."
 
-    public init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, outputURL: URL? = nil, emit: @escaping (FullExportUpdate) -> Void) {
+    init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, outputURL: URL? = nil, emit: @escaping (FullExportUpdate) -> Void) {
         self.context = context
         self.settings = settings
         self.cancelled = cancelled
@@ -1344,7 +1330,7 @@ private final class FullExportRun {
 
     // MARK: - Driver
 
-    public func run() {
+    func run() {
         assert(!Queue.mainQueue().isCurrent())
         let baseURL = outputURL ?? destinationURL()
         self.baseURL = baseURL
@@ -1380,7 +1366,7 @@ private final class FullExportRun {
                 if let about = info.about, !about.isEmpty {
                     rows.append(ExportInfoRow(label: "Bio", value: about))
                 }
-                overview?.writePersonalInfo(fileName: "personal_information.html", title: "Personal information", name: name, colorIndex: colorIndex, initials: initialsFor(name), photoSrcs: photoSrcs, rows: rows)
+                overview?.writePersonalInfo(fileName: "personal_information.html", title: "Personal information", colorIndex: colorIndex, initials: initialsFor(name), photoSrcs: photoSrcs, rows: rows)
                 if overview != nil {
                     menu.append(ExportMenuItem(title: "Personal information", counter: nil, href: "personal_information.html"))
                 }
@@ -1462,7 +1448,7 @@ private final class FullExportRun {
                     mediaPath = paths.mediaPath
                     thumbPath = paths.thumbPath
                 }
-                metas.append(StoryMeta(id: item.id, timestamp: item.timestamp, text: item.text, mediaType: mediaType, mediaPath: mediaPath, thumbPath: thumbPath))
+                metas.append(StoryMeta(timestamp: item.timestamp, text: item.text, mediaType: mediaType, mediaPath: mediaPath))
                 gridItems.append(ExportStoryGridItem(mediaSrc: mediaPath, thumbSrc: thumbPath ?? mediaPath, isVideo: isVideo, caption: item.text, dateBadge: storyDateBadge(item.timestamp), colorIndex: colorIndexForInt(Int64(item.id))))
             }
             if overview != nil {
@@ -1804,7 +1790,7 @@ private final class FullExportRun {
                     continue
                 }
                 let title = peer.displayTitle
-                result.append(ChatEntry(peerId: id, peer: peer, title: title, typeLabel: categorized.label, jsonType: categorized.jsonType, bareId: id.toInt64(), colorIndex: self.colorIndexFor(id), initials: initialsFor(title)))
+                result.append(ChatEntry(peerId: id, peer: peer, title: title, typeLabel: categorized.label, jsonType: categorized.jsonType, bareId: id.toInt64(), colorIndex: colorIndexFor(id), initials: initialsFor(title)))
             }
             return result
         }
@@ -2013,13 +1999,6 @@ private final class FullExportRun {
         return state.sessions
     }
 
-    private func isoDate(_ timestamp: Int32) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
-    }
-
     // MARK: - Helpers
 
     static func folderName() -> String {
@@ -2030,33 +2009,11 @@ private final class FullExportRun {
     }
 
     private func destinationURL() -> URL {
-        let root = URL(fileURLWithPath: settings.path, isDirectory: true)
-        let base = FullExportRun.folderName()
-        var candidate = root.appendingPathComponent(base, isDirectory: true)
-        var index = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            candidate = root.appendingPathComponent("\(base)_\(index)", isDirectory: true)
-            index += 1
-        }
-        return candidate
+        return exportDestinationURL(rootPath: settings.path, baseName: FullExportRun.folderName())
     }
 
     private func waitForResource(mediaBox: MediaBox, resource: MediaResource, timeout: Double) -> MediaResourceData? {
-        let semaphore = DispatchSemaphore(value: 0)
-        var result: MediaResourceData?
-        let disposable = (mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1)).start(next: { data in
-            result = data
-            semaphore.signal()
-        })
-        let deadline = Date().addingTimeInterval(timeout)
-        while semaphore.wait(timeout: .now() + 0.2) == .timedOut {
-            if isCancelled || Date() > deadline {
-                disposable.dispose()
-                return nil
-            }
-        }
-        disposable.dispose()
-        return result
+        return blockingFirst(mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1), timeout: timeout)
     }
 
     private func formatDate(_ timestamp: Int32) -> String {
@@ -2066,31 +2023,7 @@ private final class FullExportRun {
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
     }
 
-    private func colorIndexFor(_ peerId: PeerId) -> Int {
-        return Int(UInt64(bitPattern: peerId.toInt64()) % 8)
-    }
-
-    private func colorIndexForInt(_ value: Int64) -> Int {
-        return Int(UInt64(bitPattern: value) % 8)
-    }
-
     private func blockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double) -> T? {
-        let semaphore = DispatchSemaphore(value: 0)
-        var result: T?
-        let disposable = signal.start(next: { value in
-            result = value
-            semaphore.signal()
-        }, completed: {
-            semaphore.signal()
-        })
-        let deadline = timeout > 0 ? Date().addingTimeInterval(timeout) : Date.distantFuture
-        while semaphore.wait(timeout: .now() + 0.2) == .timedOut {
-            if isCancelled || Date() > deadline {
-                disposable.dispose()
-                return nil
-            }
-        }
-        disposable.dispose()
-        return result
+        return exportBlockingFirst(signal, timeout: timeout, isCancelled: { self.isCancelled })
     }
 }

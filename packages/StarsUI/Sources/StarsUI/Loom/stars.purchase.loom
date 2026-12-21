@@ -4,19 +4,24 @@ meta height = 300
 meta analytics = "stars.payment"
 meta background = "card"
 meta modalBackground = "card"
+meta closable = "canClose"
 
 import format
 import navigate
-import starPurchase
+import payments
+import text
 import ui
+import "./stars.balance.loom"
 
-state checkout = nil from starPurchase.checkout()
+state checkout = nil from payments.starsInvoice()
 state merchantTitle = ""
 state attempt = ""
 state paymentDetails = nil
 state failed = false
 state detached = false
 state finished = false
+state canClose = true
+state paying = false
 
 func merchantName(merchant) {
     let first = merchant.firstName
@@ -25,23 +30,23 @@ func merchantName(merchant) {
     let name = (first ?? "") + separator + (last ?? "")
     let phone = merchant.phone ?? ""
     let title = merchant.title ?? ""
-    return merchant.kind != "user" ? (title == "" ? " " : title) :
-        merchant.isAnonymous ? l10n("ChatList.AuthorHidden") :
+    return !merchant.user ? (title == "" ? " " : title) :
+        merchant.anonymous ? l10n("ChatList.AuthorHidden") :
         first == nil && last == nil ? l10n("Peer.DeletedUser") :
         name != "" ? name : phone != "" ? phone : " "
 }
 
-func balanceText(p) {
-    let nanosPerStar = 1000000000.0
-    let total = p.balanceNanos == 0 ? p.balance : (p.balance * nanosPerStar + p.balanceNanos) / nanosPerStar
-    return fixed(total, total % 1 == 0 ? 0 : 2)
+func badgeSize(count) {
+    let measured = text.measure(str(count), ["size": 11, "weight": "bold", "design": "rounded"])
+    let height = measured[1] + 7
+    return ["width": max(measured[0] + 16, height), "height": height]
 }
 
-func inlineStarSpans(text, marker, image) {
+func inlineStarSpans(text, marker, star) {
     let at = indexOf(text, marker)
     return at < 0 ? [["text": text]] : [
         ["text": substring(text, 0, at)],
-        ["text": "🤡", "emoji": image],
+        star,
         ["text": substring(text, at + count(marker))]
     ]
 }
@@ -94,11 +99,13 @@ on primary() {
         failed = false
         if checkout.count > checkout.balance {
             attempt = "topUp"
-            starPurchase.topUp("topUpClosed")
+            navigate.topUpInvoice()
         } else {
             attempt = "pay"
+            canClose = false
+            paying = true
             paymentDetails = [...checkout, "merchantTitle": merchantTitle]
-            starPurchase.pay("payment")
+            payments.payStars()
         }
     }
 }
@@ -111,10 +118,12 @@ on payment(result) {
     if attempt == "pay" && !finished {
         let details = paymentDetails
         attempt = ""
+        canClose = true
+        paying = result.status == "paid"
         paymentDetails = nil
         if result.status == "paid" {
             ui.toast(successFor(details))
-            if details.kind == "paidMedia" || details.kind == "subscription" { starPurchase.celebrate() }
+            if details.kind == "paidMedia" || details.kind == "subscription" { ui.confetti(true) }
             emit("finish", result)
         } else if result.status == "failed" {
             failed = true
@@ -129,7 +138,7 @@ on payment(result) {
 
 on finish(result) {
     finished = true
-    if !detached { starPurchase.dismiss() }
+    if !detached { ui.publish("dismiss") }
     ui.done(result)
 }
 
@@ -137,7 +146,7 @@ on close() {
     if !finished && !detached {
         if attempt == "pay" {
             detached = true
-            starPurchase.dismiss()
+            ui.publish("dismiss")
             ui.done()
         } else {
             emit("finish", ["status": failed ? "failed" : "cancelled"])
@@ -148,42 +157,36 @@ on close() {
 on closed() { emit("close") }
 
 component PurchaseClose() {
-    ImageButton(image: "icon.glassClose", width: 36, height: 36, radius: 18, scale: 1.03)
-        .glass(radius: 18)
+    IconAction(variant: .dismiss)
         .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
         .id("close")
-        .onTap { emit("close") }
+        .onTap { if canClose { emit("close") } }
 }
 
 component PurchaseArtwork(p) {
     ZStack {
         if p.kind == "paidMedia" {
-            ZStack {
-                Image("media:starsPurchase").frame(width: 80, height: 80).cornerRadius(10)
-                Rect().frame(width: 80, height: 80).particles(style: "spoiler", stationary: true, revealed: false).id("paidArtworkParticles")
-                if p.photos + p.videos > 1 {
-                    Text(str(p.photos + p.videos)).font(size: 30, weight: .bold, design: .rounded).color(.white)
-                }
-            }.frame(width: 80, height: 80).cornerRadius(10).clip().pixelCenter("round")
+            PaidMediaArtwork(count: p.photos + p.videos).pixelCenter("round")
         } else {
-            Image(p.invoiceHasPhoto ? "media:starsPurchase" : p.avatar)
-                .frame(width: 80, height: 80).cornerRadius(p.invoiceHasPhoto ? 40 : 0, curve: "continuous")
+            InvoicePicture(name: p.invoiceHasPhoto ? "media:starsPurchase" : p.avatar, round: p.invoiceHasPhoto)
+                .frame(width: 80, height: 80)
             if p.kind == "subscription" {
-                Image("icon.starsPurchaseSubscription").offset(x: 30, y: 23)
+                Icon(name: "icon.starsPurchaseSubscription").offset(x: 30, y: 23)
             }
-            if p.kind == "botSubscription" && p.badgeSize != nil {
-                Image("starsPurchaseBadge:" + str(p.count)).frame(width: p.badgeSize.width, height: p.badgeSize.height)
-                    .offset(x: p.badgeSize.width % 2 == 1 ? 1 : 0, y: p.invoiceHasPhoto ? 40 - p.badgeSize.height / 2 : 40)
+            if p.kind == "botSubscription" {
+                let badge = badgeSize(p.count)
+                StarsPurchaseBadge(count: p.count, width: badge.width, height: badge.height)
+                    .offset(x: badge.width % 2 == 1 ? 1 : 0, y: p.invoiceHasPhoto ? 40 - badge.height / 2 : 40)
             }
         }
     }.frame(width: 80, height: 80)
 }
 
-FillScreen(bottom: 10) {
+ScrollPage(role: .card) {
     VStack(spacing: 0) {
         SectionGap().frame(height: 10)
         if checkout == nil {
-            ZStack { Spinner().frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading")) }
+            ZStack { BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading")) }
                 .frame(height: 219).fillWidth().pixelCenter("round").id("loading")
         } else if checkout.unavailable {
             ZStack(alignment: .topLeading) {
@@ -196,38 +199,41 @@ FillScreen(bottom: 10) {
                 PurchaseClose().offset(x: 10, y: -3)
                 HStack(spacing: 0) {
                     Spacer()
-                    Text(spans: inlineStarSpans(l10n("Star.Purchase.Balance", "🤡  " + balanceText(p)), "🤡", "starsPurchaseBalance"))
-                        .font(.body).textAlign(.trailing).id("balance")
+                    BodySpans(variant: .body, spans: inlineStarSpans(l10n("Star.Purchase.Balance", "🤡  " + starsBalanceText(p.balance, p.balanceNanos)), "🤡", ["text": "🤡", "emoji": "starsPurchaseBalance:" + (p.themeKey ?? "")]))
+                        .textAlign(.trailing).id("balance")
                 }.frame(height: 50).padding(trailing: 12).fillWidth().pixelCenter().offsetY(-10)
             }.frame(height: 100).fillWidth()
-            Text(titleFor(p)).font(size: 14, weight: .medium).textAlign(.center).padding(h: pageInset).fillWidth().id("title")
+            Label(text: titleFor(p), role: .title).textAlign(.center).padding(h: pageInset).fillWidth().id("title")
             SectionGap().frame(height: 10)
-            Text(descriptionFor(p, merchantTitle)).font(.body).markdown("medium").textAlign(.center).padding(h: pageInset).fillWidth().id("description")
+            Label(text: descriptionFor(p, merchantTitle)).markdown("medium").textAlign(.center).padding(h: pageInset).fillWidth().id("description")
             if p.kind == "botSubscription" {
                 SectionGap().frame(height: 10)
                 HStack(spacing: 0) {
-                    HStack(spacing: 10) {
-                        Image(p.avatar).frame(width: 26, height: 26)
-                        Text(merchantTitle).font(size: 14).lineLimit(1)
-                    }.frame(height: 26).padding(trailing: 10).background(.track).cornerRadius(12.5, curve: "continuous").pixelCenter("round")
+                    ContentPill(variant: .track) {
+                        Avatar(image: p.avatar, size: 26)
+                        Label(text: merchantTitle, role: .row).lineLimit(1)
+                    }.frame(height: 26).padding(trailing: 10).pixelCenter("round")
                 }.justify(.center).fillWidth().pixelCenter("round")
                 SectionGap().frame(height: 24)
             } else {
                 SectionGap().frame(height: 30)
             }
-            Button {
-                Text(spans: inlineStarSpans(payTitle(p, "⭐️"), "⭐️", "starsPurchasePay"))
-                    .font(size: 13, weight: .medium).color(.accentText).lineLimit(1)
+            let payLabel = payTitle(p, l10n("VoiceOver.Common.Stars") + " ")
+            AccentPayButton(title: payLabel, loading: paying) {
+                ButtonLoading(loading: paying) {
+                    RichLabel(spans: inlineStarSpans(payTitle(p, "⭐️"), "⭐️", ["text": "⭐️", "image": "theme:Icon_Peer_Premium:accentText"]), role: .textMedium, tone: .onAccent).lineLimit(1)
+                }
             }.frame(height: 40).fillWidth().justify(.center).pixelCenter("round")
-                .background(.accent).cornerRadius(20, curve: "continuous").pressScale(1.03).pressOpacity(1)
-                .accessibility(payTitle(p, l10n("VoiceOver.Common.Stars") + " "), role: "button")
+                .pressScale(1.03).pressOpacity(1)
+                .accessibility(payLabel, role: "button")
                 .onTap { emit("primary") }.id("pay").margin(h: pageInset)
             SectionGap().frame(height: 10)
             if p.kind == "botSubscription" {
-                Text(l10n("Star.Transaction.BotTos")).font(.caption).color(.listGray).markdown()
+                Label(text: l10n("Star.Transaction.BotTos"), role: .footnote).accessibility(role: "").markdown()
                     .textAlign(.center).padding(h: pageInset, v: 3).fillWidth()
                     .onLink { navigate.link(url) }.id("terms")
             }
         }
     }
-}.background(.card)
+    Spacer().frame(height: 10)
+}

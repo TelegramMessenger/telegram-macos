@@ -1,6 +1,8 @@
 #if DEBUG
 import Cocoa
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme
+import ApiCredentials
+import ChatUI
 import HiddenChats
 import InputDataUI
 import LoomCore
@@ -11,7 +13,7 @@ import SettingsUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMedia
 
 enum DevInspector {
     private static let enabledKey = "DevInspectorEnabled"
@@ -20,14 +22,17 @@ enum DevInspector {
     private static let peerDisposable = MetaDisposable()
 
     static var infoURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Telegram Desktop Dev/inspector.json")
+        let name = ApiEnvironment.isolatedTestProfile.map { "inspector-\($0).json" } ?? "inspector.json"
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Telegram Desktop Dev/" + name)
     }
 
     private static var socketPath: String {
-        (NSTemporaryDirectory() as NSString).appendingPathComponent("tgdev-\(getuid())/inspector.sock")
+        let name = ApiEnvironment.isolatedTestProfile.map { "\($0).sock" } ?? "inspector.sock"
+        return (NSTemporaryDirectory() as NSString).appendingPathComponent("tgdev-\(getuid())/" + name)
     }
 
     static func install() {
+        DeveloperLoomTools.stopRecording = { LoomAgentScreens.tools?.clearRecordings() }
         DeveloperLoomTools.inspector = {
             (UserDefaults.standard.bool(forKey: enabledKey), UserDefaults.standard.bool(forKey: inputKey))
         }
@@ -47,9 +52,7 @@ enum DevInspector {
         }
         guard server == nil else { return }
         let server = DevInspectorServer(socketPath: socketPath, infoURL: infoURL, handler: { request, reply in
-            do {
-                try perform(request, reply)
-            } catch let error as DevInspectorError {
+            do { try perform(request, reply) } catch let error as DevInspectorError {
                 reply(DevInspectorResponse.failure(error))
             } catch {
                 reply(DevInspectorResponse.failure(DevInspectorError("failed", "\(error)")))
@@ -64,9 +67,7 @@ enum DevInspector {
         }
     }
 
-    private static var context: AccountContext? {
-        appDelegate?.currentContext
-    }
+    private static var context: AccountContext? { appDelegate?.currentContext }
 
     private static func perform(_ request: DevInspectorRequest, _ reply: @escaping (Data) -> Void) throws {
         switch request.command {
@@ -76,6 +77,17 @@ enum DevInspector {
             reply(DevInspectorResponse.ok(["windows": visibleWindows().map(describe)]))
         case .screens:
             reply(DevInspectorResponse.ok(screens()))
+        case .record_start, .record_stop, .replay, .step:
+            try refuseHidden()
+            guard DeveloperLoomTools.recordingEnabled,
+                  appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked == false else {
+                throw DevInspectorError("disabled", "Enable local recording on an unlocked screen")
+            }
+            var args = request.args
+            args["mode"] = "live"
+            let result = LoomAgentScreens.call("loom_" + request.command.rawValue, args)
+            if let error = result["error"] as? String { throw DevInspectorError("recording", error) }
+            reply(DevInspectorResponse.ok(result))
         case .tree:
             reply(DevInspectorResponse.ok(try tree(request)))
         case .shot:
@@ -85,14 +97,12 @@ enum DevInspector {
             reply(DevInspectorResponse.ok())
         case .back:
             let window = try target(request)
-            if let modal = topModal(window) {
-                modal.close()
-            } else if let context {
+            if let window = window as? Window, let modal = LoomModals.controllers(in: window).last { modal.close() } else if let context {
                 context.bindings.rootNavigation().back()
             }
             reply(DevInspectorResponse.ok())
         case .close:
-            guard let modal = topModal(try target(request)) else { throw DevInspectorError.notFound("A modal") }
+            guard let window = try target(request) as? Window, let modal = LoomModals.controllers(in: window).last else { throw DevInspectorError.notFound("A modal") }
             modal.close()
             reply(DevInspectorResponse.ok())
         case .wait:
@@ -117,6 +127,12 @@ enum DevInspector {
             try fling(request, reply)
         case .mock:
             reply(DevInspectorResponse.ok(try Mockups.perform(request)))
+        case .stubs:
+            let limit = max(1, min(request.int("limit") ?? 50, LoomLiveStubs.historyLimit))
+            reply(DevInspectorResponse.ok([
+                "stubs": (LoomLiveStubs.shared?.events ?? []).suffix(limit).map(\.json),
+                "declarationsChanged": LoomLiveRegistry.shared?.declarationsChanged ?? false
+            ]))
         }
     }
 
@@ -150,21 +166,20 @@ enum DevInspector {
     }
 
     private static func hiddenChatOnScreen() -> Bool {
-        guard let context else { return false }
-        let visibility = HiddenChatsContext.context(for: context.account).current
-        if let peerId = context.globalLocationId?.peerId, !visibility.isVisible(peerId) {
-            return true
-        }
-        return false
+        guard let context, let peerId = context.globalLocationId?.peerId else { return false }
+        return !HiddenChatsContext.context(for: context.account).current.isVisible(peerId)
     }
 
     private static func refuseHidden() throws {
         if hiddenChatOnScreen() { throw DevInspectorError.hiddenChat }
     }
 
-    private static func topModal(_ window: NSWindow) -> ModalViewController? {
-        guard let window = window as? Window else { return nil }
-        return activeModalControllers(for: window).compactMap { $0 as? ModalViewController }.last
+    static func recordingView(_ id: String) throws -> LoomView? {
+        try refuseHidden()
+        guard DeveloperLoomTools.recordingEnabled, UserDefaults.standard.bool(forKey: enabledKey),
+              appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked == false,
+              context != nil else { return nil }
+        return LoomScreenController.visible.first(where: { $0.screenId == id })?.loomView
     }
 
     private static func screenIds() -> [ObjectIdentifier: String] {
@@ -179,14 +194,16 @@ enum DevInspector {
         var out: [String: Any] = [:]
         if let context {
             let navigation = context.bindings.rootNavigation()
-            out["navigation"] = ["depth": navigation.stackCount, "top": NSStringFromClass(type(of: navigation.controller))]
+            out["navigation"] = ["depth": navigation.stack.count, "top": NSStringFromClass(type(of: navigation.controller))]
         }
         out["loom"] = LoomScreenController.visible.compactMap { controller -> [String: Any]? in
             guard let view = controller.loomView, let window = view.window else { return nil }
-            return ["screen": controller.screenId ?? "", "window": window.windowNumber, "frame": DevInspectorTree.frameArray(DevInspectorTree.windowRect(view.bounds, in: view))]
+            let id = controller.screenId ?? ""
+            let skin = controller.environment.resolver.skinStatus(id: id, document: controller.document, origin: controller.origin)
+            return ["screen": id, "skin": skin, "window": window.windowNumber, "frame": DevInspectorTree.frameArray(DevInspectorTree.windowRect(view.bounds, in: view))]
         }
         out["modals"] = visibleWindows().compactMap { $0 as? Window }.flatMap { window in
-            activeModalControllers(for: window).map { ["class": NSStringFromClass(type(of: $0)), "window": window.windowNumber] }
+            LoomModals.controllers(in: window).map { ["class": NSStringFromClass(type(of: $0)), "window": window.windowNumber] }
         }
         out["hiddenChatOnScreen"] = hiddenChatOnScreen()
         if let context, let peerId = context.globalLocationId?.peerId, HiddenChatsContext.context(for: context.account).current.isVisible(peerId) {
@@ -202,20 +219,16 @@ enum DevInspector {
         let depth = min(max(request.int("depth") ?? 64, 0), 256)
         let limit = min(max(request.int("limit") ?? 2000, 1), 20000)
         let ids = screenIds()
-        let screens = DevInspectorTree.loomViews(in: content).map { DevInspectorTree.loom($0, screen: ids[ObjectIdentifier($0)], depth: depth, limit: limit) }
+        let screens = DevInspectorTree.loomViews(in: content).map { DevInspectorTree.loom($0, screen: ids[ObjectIdentifier($0)], depth: depth, limit: limit, element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000) }
         var out: [String: Any] = ["window": describe(window), "loom": screens]
-        if request.bool("legacy") || screens.isEmpty {
-            out["views"] = DevInspectorTree.legacy(content, depth: depth, limit: limit)
-        }
+        if request.bool("legacy") || screens.isEmpty { out["views"] = DevInspectorTree.legacy(content, depth: depth, limit: limit) }
         return out
     }
 
     private static func elementRect(_ id: String, in window: NSWindow) -> CGRect? {
         guard let content = window.contentView else { return nil }
         for view in DevInspectorTree.loomViews(in: content).reversed() {
-            if let rect = DevInspectorTree.element(id, in: view) {
-                return DevInspectorTree.windowRect(rect, in: view)
-            }
+            if let rect = DevInspectorTree.element(id, in: view) { return DevInspectorTree.windowRect(rect, in: view) }
         }
         return nil
     }
@@ -233,9 +246,8 @@ enum DevInspector {
     }
 
     private static func capture(_ window: NSWindow) -> CGImage? {
-        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-        guard let handle = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW), let symbol = dlsym(handle, "CGWindowListCreateImage") else { return nil }
-        return unsafeBitCast(symbol, to: Capture.self)(.null, 1 << 3, UInt32(window.windowNumber), 1)?.takeRetainedValue()
+        guard let id = CGWindowID(exactly: window.windowNumber), id != 0 else { return nil }
+        return CGWindowListCreateImage(.null, .optionIncludingWindow, id, .boundsIgnoreFraming)
     }
 
     private static func shot(_ request: DevInspectorRequest) throws -> [String: Any] {
@@ -295,13 +307,16 @@ enum DevInspector {
             let peerId = try peer(String(rest[..<split]))
             let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
             navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peerId), focusTarget: ChatFocusTarget(messageId: messageId))
+        } else if lower == "select" {
+            guard let chat = ChatController.binding(context.bindings.rootNavigation().controller) else { throw DevInspectorError("no_chat", "Open a chat before toggling message selection.") }
+            chat.toggleSelection()
         } else if lower.hasPrefix("profile:") {
             let peerId = try peer(String(route.dropFirst(8)))
             peerDisposable.set((context.account.postbox.loadedPeerWithId(peerId) |> take(1) |> deliverOnMainQueue).start(next: { peer in
-                context.bindings.rootNavigation().push(PeerInfoController(context: context, peer: peer))
+                context.bindings.rootNavigation().push(PeerInfoSession(context: context, peer: peer).makePage())
             }))
         } else {
-            throw DevInspectorError("unknown_route", "Use a tg:// or t.me link, @username, chat:<peer>, message:<peer>:<id>, profile:<peer> or settings[/section].")
+            throw DevInspectorError("unknown_route", "Use a tg:// or t.me link, @username, chat:<peer>, message:<peer>:<id>, profile:<peer>, select (toggles message selection in the open chat) or settings[/section].")
         }
     }
 
@@ -309,9 +324,7 @@ enum DevInspector {
         let visibility = HiddenChatsContext.context(for: context.account).current
         execute(inapp: inApp(for: link as NSString, context: context, openInfo: { peerId, _, _, _ in
             guard visibility.isVisible(peerId) else { return }
-            confirmLockdownChatNavigation(context: context, peerId: peerId) {
-                context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
-            }
+            openChatWithLockdown(context, peerId: peerId)
         }))
     }
 
@@ -330,9 +343,7 @@ enum DevInspector {
             }
         }
         func poll() {
-            if found() {
-                reply(DevInspectorResponse.ok(["found": true]))
-            } else if Date() >= deadline {
+            if found() { reply(DevInspectorResponse.ok(["found": true])) } else if Date() >= deadline {
                 reply(DevInspectorResponse.failure(DevInspectorError("timeout", "Nothing matched before the timeout.")))
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: poll)
@@ -343,9 +354,7 @@ enum DevInspector {
 
     private static func point(_ request: DevInspectorRequest, in window: NSWindow) throws -> NSPoint {
         let point: CGPoint
-        if let rect = try rect(request, in: window) {
-            point = CGPoint(x: rect.midX, y: rect.midY)
-        } else if let given = request.point("point") {
+        if let rect = try rect(request, in: window) { point = CGPoint(x: rect.midX, y: rect.midY) } else if let given = request.point("point") {
             point = given
         } else {
             throw DevInspectorError.badArgument("id, axid or point")
@@ -364,7 +373,7 @@ enum DevInspector {
         for click in 1 ... count {
             for type in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: click, pressure: 1) else { continue }
-                NSApp.postEvent(event, atStart: false)
+                Platform.current.input.postEvent(event, atStart: false)
             }
         }
     }
@@ -487,7 +496,7 @@ enum DevInspector {
     private static func post(code: UInt16, characters: String, ignoring: String, flags: NSEvent.ModifierFlags, window: NSWindow) {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: ignoring, isARepeat: false, keyCode: code) else { continue }
-            NSApp.postEvent(event, atStart: false)
+            Platform.current.input.postEvent(event, atStart: false)
         }
     }
 }
@@ -671,9 +680,7 @@ private final class DevInspectorScrollSampler {
         return p.convert(p.bounds, to: nil)
     }
 
-    private static func rounded(_ value: CGFloat) -> Double {
-        (Double(value) * 10).rounded() / 10
-    }
+    private static func rounded(_ value: CGFloat) -> Double { (Double(value) * 10).rounded() / 10 }
 
     private func id(_ layer: CALayer) -> Int {
         let key = ObjectIdentifier(layer)

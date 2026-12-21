@@ -1,12 +1,12 @@
 import AppKit
 import Carbon
-import TGUIKit
+import LoomAppKit; import Colors
 import XCTest
 @testable import SettingsUI
 
 final class SettingsSearchKeyboardTests: XCTestCase {
     func testFocusedSearchRoutesArrowsToEditorAndEscapeToSearchBeforeNavigation() throws {
-        let window = makeWindow()
+        let window = settingsTestWindow()
         let keyboard = SettingsSearchKeyboard()
         defer {
             keyboard.deactivate()
@@ -68,7 +68,7 @@ final class SettingsSearchKeyboardTests: XCTestCase {
     }
 
     func testMenuPasteStaysInSearchUntilItsResponderRegistrationEnds() {
-        let window = makeWindow()
+        let window = settingsTestWindow()
         defer { window.close() }
         let keyboard = SettingsSearchKeyboard()
         let search = PasteProbeEditor(frame: NSRect(x: 0, y: 0, width: 240, height: 30))
@@ -92,24 +92,12 @@ final class SettingsSearchKeyboardTests: XCTestCase {
         XCTAssertEqual(lower.pasteCount, 1)
     }
 
-    private func makeWindow() -> Window {
-        _ = NSApplication.shared
-        let window = EditingWindow(contentRect: NSRect(x: -19000, y: 0, width: 240, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.alphaValue = 0
-        window.orderBack(nil)
-        return window
-    }
-
     private func send(_ keyCode: Int, characters: String, modifiers: NSEvent.ModifierFlags = [], in window: Window) throws {
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(keyCode)))
+        let event = try XCTUnwrap(SettingsTestEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(keyCode)) as? SettingsTestEvent)
+        event.target = window
         XCTAssertTrue(event.window === window)
         window.sendEvent(event)
     }
-}
-
-private final class EditingWindow: Window {
-    override var isKeyWindow: Bool { true }
 }
 
 private final class PasteProbeEditor: NSTextView {

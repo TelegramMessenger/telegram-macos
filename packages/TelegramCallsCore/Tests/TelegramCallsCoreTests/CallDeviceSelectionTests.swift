@@ -1,5 +1,5 @@
 import XCTest
-import TelegramCallsCore
+@testable import TelegramCallsCore
 
 final class CallDeviceSelectionTests: XCTestCase {
     private let builtIn = CaptureDeviceCandidate(uniqueID: "BuiltInMicrophoneDevice", isAvailable: true)

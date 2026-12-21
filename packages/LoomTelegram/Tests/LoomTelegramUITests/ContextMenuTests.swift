@@ -99,6 +99,31 @@ final class ContextMenuTests: XCTestCase {
         _ = window
     }
 
+    func testMenuAlignsIconlessItemsWithImageIconItems() throws {
+        let menuSource = """
+        state items = [
+            ["title": "With Image", "image": "icon.menuSelected"],
+            ["title": "Plain Item"]
+        ]
+        Menu(items: items)
+        """
+        let doc = try Document(data: LoomCompiler.compile(menuSource, prelude: LoomPrelude.telegram).encoded())
+        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 240, height: 100))
+        view.updateNow()
+        var withImageX: CGFloat?
+        var plainItemX: CGFloat?
+        view.runtime.root.forEachDescendant { e in
+            if e.kind == .text, e.style.text == "With Image" {
+                withImageX = view.renderer.layerFrameInRoot(e)?.minX
+            } else if e.kind == .text, e.style.text == "Plain Item" {
+                plainItemX = view.renderer.layerFrameInRoot(e)?.minX
+            }
+        }
+        XCTAssertNotNil(withImageX)
+        XCTAssertNotNil(plainItemX)
+        XCTAssertEqual(withImageX ?? -1, plainItemX ?? -2, accuracy: 0.5)
+    }
+
     func testFrameInRootMatchesTheLayerFrame() throws {
         let (view, window) = try makeView()
         for title in ["Link", "Switch"] {

@@ -1,56 +1,31 @@
-import Cocoa
 import Foundation
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
 import Postbox
 import TgVoipWebrtc
-import LoomNative
 import TelegramVoip
-import Localization
-import ColorPalette
-import TelegramContext
 import TelegramUtils
-import AVFoundation
-import SystemPermissions
 
-
-
-
-
-
-private func callConnectionDescriptionsWebrtc(_ connection: CallSessionConnection, idMapping: [Int64: UInt8]) -> [OngoingCallConnectionDescriptionWebrtc] {
+func callConnectionDescriptionsWebrtc(_ connection: CallSessionConnection, idMapping: [Int64: UInt8]) -> [OngoingCallConnectionDescriptionWebrtc] {
+    let addresses: [String]
+    let credentials: (id: UInt8, stun: Bool, turn: Bool, port: Int32, user: String, password: String)
     switch connection {
     case let .reflector(reflector):
-        guard let id = idMapping[reflector.id] else {
-            return []
-        }
-        var result: [OngoingCallConnectionDescriptionWebrtc] = []
-        if !reflector.ip.isEmpty {
-            result.append(OngoingCallConnectionDescriptionWebrtc(reflectorId: id, hasStun: false, hasTurn: true, hasTcp: false, ip: reflector.ip, port: reflector.port, username: "reflector", password: hexString(reflector.peerTag)))
-        }
-        if !reflector.ipv6.isEmpty {
-            result.append(OngoingCallConnectionDescriptionWebrtc(reflectorId: id, hasStun: false, hasTurn: true, hasTcp: false, ip: reflector.ipv6, port: reflector.port, username: "reflector", password: hexString(reflector.peerTag)))
-        }
-        return result
+        guard let id = idMapping[reflector.id] else { return [] }
+        addresses = [reflector.ip, reflector.ipv6]
+        credentials = (id, false, true, reflector.port, "reflector", hexString(reflector.peerTag))
     case let .webRtcReflector(reflector):
-        var result: [OngoingCallConnectionDescriptionWebrtc] = []
-        if !reflector.ip.isEmpty {
-            result.append(OngoingCallConnectionDescriptionWebrtc(reflectorId: 0, hasStun: reflector.hasStun, hasTurn: reflector.hasTurn, hasTcp: false, ip: reflector.ip, port: reflector.port, username: reflector.username, password: reflector.password))
-        }
-        if !reflector.ipv6.isEmpty {
-            result.append(OngoingCallConnectionDescriptionWebrtc(reflectorId: 0, hasStun: reflector.hasStun, hasTurn: reflector.hasTurn, hasTcp: false, ip: reflector.ipv6, port: reflector.port, username: reflector.username, password: reflector.password))
-        }
-        return result
+        addresses = [reflector.ip, reflector.ipv6]
+        credentials = (0, reflector.hasStun, reflector.hasTurn, reflector.port, reflector.username, reflector.password)
+    }
+    return addresses.filter { !$0.isEmpty }.map { address in
+        OngoingCallConnectionDescriptionWebrtc(
+            reflectorId: credentials.id, hasStun: credentials.stun, hasTurn: credentials.turn, hasTcp: false,
+            ip: address, port: credentials.port, username: credentials.user, password: credentials.password
+        )
     }
 }
-
-
-
-
-/*private func callConnectionDescriptionWebrtcCustom(_ connection: CallSessionConnection) -> OngoingCallConnectionDescriptionWebrtcCustom {
- return OngoingCallConnectionDescriptionWebrtcCustom(connectionId: connection.id, ip: connection.ip, ipv6: connection.ipv6, port: connection.port, peerTag: connection.peerTag)
- }*/
 
 private let callLogsLimit = 20
 
@@ -91,11 +66,6 @@ private let setupLogs: Bool = {
             Logger.shared.log("TGVOIP", value)
         }
     })
-    /*OngoingCallThreadLocalContextWebrtcCustom.setupLoggingFunction({ value in
-     if let value = value {
-     Logger.shared.log("TGVOIP", value)
-     }
-     })*/
     return true
 }()
 
@@ -146,44 +116,31 @@ public struct OngoingCallContextState: Equatable {
     }
 }
 
-public final class OngoingCallThreadLocalContextQueueImpl: NSObject, OngoingCallThreadLocalContextQueueWebrtc {
+final class OngoingCallThreadLocalContextQueueImpl: NSObject, OngoingCallThreadLocalContextQueueWebrtc {
     
     
     private let queue: Queue
     
-    public init(queue: Queue) {
+    init(queue: Queue) {
         self.queue = queue
         
         super.init()
     }
     
-    public func dispatch(_ f: @escaping () -> Void) {
-        self.queue.async {
-            f()
-        }
+    func dispatch(_ f: @escaping () -> Void) {
+        self.queue.async(f)
     }
     
-    public func dispatch(after seconds: Double, block f: @escaping () -> Void) {
-        self.queue.after(seconds, f)
-    }
-    
-    public func isCurrent() -> Bool {
+    func isCurrent() -> Bool {
         return self.queue.isCurrent()
     }
     
-    public func scheduleBlock(_ f: @escaping () -> Void, after timeout: Double) -> GroupCallDisposable {
-        let timer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: {
-            f()
-        }, queue: self.queue)
+    func scheduleBlock(_ f: @escaping () -> Void, after timeout: Double) -> GroupCallDisposable {
+        let timer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: f, queue: self.queue)
         timer.start()
-        
-        return GroupCallDisposable(block: {
-            timer.invalidate()
-        })
+        return GroupCallDisposable(block: timer.invalidate)
     }
 }
-
-
 
 private func ongoingNetworkTypeForTypeWebrtc(_ type: NetworkType) -> OngoingCallNetworkTypeWebrtc {
     switch type {
@@ -193,26 +150,6 @@ private func ongoingNetworkTypeForTypeWebrtc(_ type: NetworkType) -> OngoingCall
         return .wifi
     }
 }
-
-/*private func ongoingNetworkTypeForTypeWebrtcCustom(_ type: NetworkType) -> OngoingCallNetworkTypeWebrtcCustom {
- switch type {
- case .none:
- return .wifi
- case .wifi:
- return .wifi
- case let .cellular(cellular):
- switch cellular {
- case .edge:
- return .cellularEdge
- case .gprs:
- return .cellularGprs
- case .thirdG, .unknown:
- return .cellular3g
- case .lte:
- return .cellularLte
- }
- }
- }*/
 
 private func ongoingDataSavingForTypeWebrtc(_ type: VoiceCallDataSaving) -> OngoingCallDataSavingWebrtc {
     switch type {
@@ -225,79 +162,9 @@ private func ongoingDataSavingForTypeWebrtc(_ type: VoiceCallDataSaving) -> Ongo
     }
 }
 
-
-private protocol OngoingCallThreadLocalContextProtocol: AnyObject {
-    func nativeSetNetworkType(_ type: NetworkType)
-    func nativeSetIsMuted(_ value: Bool)
-    func nativeSetIsLowBatteryLevel(_ value: Bool)
-    func nativeRequestVideo(_ capturer: OngoingCallVideoCapturer)
-    func nativeSetRequestedVideoAspect(_ aspect: Float)
-    func nativeDisableVideo()
-    func nativeStop(_ completion: @escaping (String?, Int64, Int64, Int64, Int64) -> Void)
-    func nativeDebugInfo() -> String
-    func nativeVersion() -> String
-    func nativeGetDerivedState() -> Data
-    func nativeSwitchAudioOutput(_ deviceId: String)
-    func nativeSwitchAudioInput(_ deviceId: String)
+private final class NativeCallContext {
+    var value: OngoingCallThreadLocalContextWebrtc?
 }
-
-
-private final class OngoingCallThreadLocalContextHolder {
-    public let context: OngoingCallThreadLocalContextProtocol
-    
-    public init(_ context: OngoingCallThreadLocalContextProtocol) {
-        self.context = context
-    }
-}
-
-extension OngoingCallThreadLocalContextWebrtc: OngoingCallThreadLocalContextProtocol {
-    public func nativeSetNetworkType(_ type: NetworkType) {
-        self.setNetworkType(ongoingNetworkTypeForTypeWebrtc(type))
-    }
-    
-    public func nativeStop(_ completion: @escaping (String?, Int64, Int64, Int64, Int64) -> Void) {
-        self.stop(completion)
-    }
-    
-    public func nativeSetIsMuted(_ value: Bool) {
-        self.setIsMuted(value)
-    }
-    
-    public func nativeSetIsLowBatteryLevel(_ value: Bool) {
-        self.setIsLowBatteryLevel(value)
-    }
-    
-    public func nativeSwitchAudioOutput(_ deviceId: String) {
-        self.switchAudioOutput(deviceId)
-    }
-    public func nativeSwitchAudioInput(_ deviceId: String) {
-        self.switchAudioInput(deviceId)
-    }
-    public func nativeRequestVideo(_ capturer: OngoingCallVideoCapturer) {
-        self.requestVideo(capturer.impl)
-    }
-    public func nativeSetRequestedVideoAspect(_ aspect: Float) {
-        self.setRequestedVideoAspect(aspect)
-    }
-    
-    public func nativeDisableVideo() {
-        self.disableVideo()
-    }
-    
-    public func nativeDebugInfo() -> String {
-        return self.debugInfo() ?? ""
-    }
-    
-    public func nativeVersion() -> String {
-        return self.version() ?? ""
-    }
-    
-    public func nativeGetDerivedState() -> Data {
-        return self.getDerivedState()
-    }
-    
-}
-
 
 private extension OngoingCallContextState.State {
     init(_ state: OngoingCallStateWebrtc) {
@@ -316,34 +183,14 @@ private extension OngoingCallContextState.State {
     }
 }
 
-/*private extension OngoingCallContextState {
- init(_ state: OngoingCallStateWebrtcCustom) {
- switch state {
- case .initializing:
- self = .initializing
- case .connected:
- self = .connected
- case .failed:
- self = .failed
- case .reconnecting:
- self = .reconnecting
- default:
- self = .failed
- }
- }
- }*/
-
 public final class OngoingCallContext {
     public static let supportsOpusDred = true
 
-    public let internalId: CallSessionInternalId
-    
     private let queue = Queue()
     private let account: Account
-    private let callSessionManager: CallSessionManager
     private let logPath: String
     
-    private var contextRef: Unmanaged<OngoingCallThreadLocalContextHolder>?
+    private let nativeContext = NativeCallContext()
     
     private let contextState = Promise<OngoingCallContextState?>(nil)
     public var state: Signal<OngoingCallContextState?, NoError> {
@@ -382,23 +229,16 @@ public final class OngoingCallContext {
         return referenceImplementationVersions.contains(version)
     }
     
-    public static func versions(includeExperimental: Bool, includeReference: Bool) -> [(version: String, supportsVideo: Bool)] {
-        var result: [(version: String, supportsVideo: Bool)] = []
-        result.append(contentsOf: OngoingCallThreadLocalContextWebrtc.versions(withIncludeReference: includeReference).map { version -> (version: String, supportsVideo: Bool) in
-            return (version, true)
-        })
-        return result
+    public static func versions(includeExperimental _: Bool, includeReference: Bool) -> [(version: String, supportsVideo: Bool)] {
+        OngoingCallThreadLocalContextWebrtc.versions(withIncludeReference: includeReference).map { (version: $0, supportsVideo: true) }
     }
-
 
     
     public init(account: Account, callSessionManager: CallSessionManager, internalId: CallSessionInternalId, proxyServer: ProxyServerSettings?, initialNetworkType: NetworkType, updatedNetworkType: Signal<NetworkType, NoError>, serializedData: String?, dataSaving: VoiceCallDataSaving, derivedState: VoipDerivedState, key: Data, isOutgoing: Bool, video: OngoingCallVideoCapturer?, connections: CallSessionConnectionSet, maxLayer: Int32, version: String, customParameters: String?, opusDnnWeights: Data?, allowP2P: Bool, enableTCP: Bool, enableStunMarking: Bool, logName: String, preferredVideoCodec: String?, inputDeviceId: String?, outputDeviceId: String?) {
         let _ = setupLogs
         OngoingCallThreadLocalContextWebrtc.applyServerConfig(serializedData)
         
-        self.internalId = internalId
         self.account = account
-        self.callSessionManager = callSessionManager
         self.logPath = logName.isEmpty ? "" : callLogsPath(account: self.account) + "/" + logName + ".log"
         _ = self.logPath
         self.tempLogFile = TempBox.shared.tempFile(fileName: "CallLog.txt")
@@ -408,15 +248,11 @@ public final class OngoingCallContext {
         self.tempStatsLogFile = TempBox.shared.tempFile(fileName: "CallStats.json")
         let tempStatsLogPath = self.tempStatsLogFile.path
 
-
         let queue = self.queue
         
         cleanupCallLogs(account: account)
         queue.sync {
             
-            let version = version
-            let allowP2P = allowP2P
-
             var voipProxyServer: VoipProxyServerWebrtc?
             if let proxyServer = proxyServer {
                 switch proxyServer.connection {
@@ -468,59 +304,39 @@ public final class OngoingCallContext {
             }, videoCapturer: video?.impl, preferredVideoCodec: preferredVideoCodec, inputDeviceId: inputDeviceId ?? "", outputDeviceId: outputDeviceId ?? "", customParameters: customParameters, opusDnnWeights: opusDnnWeights)
             
             
-            self.contextRef = Unmanaged.passRetained(OngoingCallThreadLocalContextHolder(context))
+            self.nativeContext.value = context
             context.stateChanged = { [weak self, weak callSessionManager] state, videoState, remoteVideoState, remoteAudioState, remoteBatteryLevel, remotePreferredAspectRatio in
                 queue.async {
-                    guard let strongSelf = self else {
-                        return
-                    }
+                    guard let self else { return }
                     
                     let mappedState = OngoingCallContextState.State(state)
-                    let mappedVideoState: OngoingCallContextState.VideoState
-                    switch videoState {
-                    case .inactive:
-                        mappedVideoState = .inactive
-                    case .active:
-                        mappedVideoState = .active
-                    case .paused:
-                        mappedVideoState = .paused
-                    @unknown default:
-                        mappedVideoState = .notAvailable
+                    let mappedVideoState: OngoingCallContextState.VideoState = switch videoState {
+                    case .inactive: .inactive
+                    case .active: .active
+                    case .paused: .paused
+                    @unknown default: .notAvailable
                     }
-                    let mappedRemoteVideoState: OngoingCallContextState.RemoteVideoState
-                    switch remoteVideoState {
-                    case .inactive:
-                        mappedRemoteVideoState = .inactive
-                    case .active:
-                        mappedRemoteVideoState = .active
-                    case .paused:
-                        mappedRemoteVideoState = .paused
-                    @unknown default:
-                        mappedRemoteVideoState = .inactive
+                    let mappedRemoteVideoState: OngoingCallContextState.RemoteVideoState = switch remoteVideoState {
+                    case .inactive: .inactive
+                    case .active: .active
+                    case .paused: .paused
+                    @unknown default: .inactive
                     }
-                    let mappedRemoteAudioState: OngoingCallContextState.RemoteAudioState
-                    switch remoteAudioState {
-                    case .active:
-                        mappedRemoteAudioState = .active
-                    case .muted:
-                        mappedRemoteAudioState = .muted
-                    @unknown default:
-                        mappedRemoteAudioState = .active
+                    let mappedRemoteAudioState: OngoingCallContextState.RemoteAudioState = switch remoteAudioState {
+                    case .active: .active
+                    case .muted: .muted
+                    @unknown default: .active
                     }
-                    let mappedRemoteBatteryLevel: OngoingCallContextState.RemoteBatteryLevel
-                    switch remoteBatteryLevel {
-                    case .normal:
-                        mappedRemoteBatteryLevel = .normal
-                    case .low:
-                        mappedRemoteBatteryLevel = .low
-                    @unknown default:
-                        mappedRemoteBatteryLevel = .normal
+                    let mappedRemoteBatteryLevel: OngoingCallContextState.RemoteBatteryLevel = switch remoteBatteryLevel {
+                    case .normal: .normal
+                    case .low: .low
+                    @unknown default: .normal
                     }
-                    if case .active = mappedVideoState, !strongSelf.didReportCallAsVideo {
-                        strongSelf.didReportCallAsVideo = true
+                    if case .active = mappedVideoState, !self.didReportCallAsVideo {
+                        self.didReportCallAsVideo = true
                         callSessionManager?.updateCallType(internalId: internalId, type: .video)
                     }
-                    strongSelf.contextState.set(.single(OngoingCallContextState(state: mappedState, videoState: mappedVideoState, remoteVideoState: mappedRemoteVideoState, remoteAudioState: mappedRemoteAudioState, remoteBatteryLevel: mappedRemoteBatteryLevel, remoteAspectRatio: remotePreferredAspectRatio)))
+                    self.contextState.set(.single(OngoingCallContextState(state: mappedState, videoState: mappedVideoState, remoteVideoState: mappedRemoteVideoState, remoteAudioState: mappedRemoteAudioState, remoteBatteryLevel: mappedRemoteBatteryLevel, remoteAspectRatio: remotePreferredAspectRatio)))
 
                 }
             }
@@ -536,7 +352,7 @@ public final class OngoingCallContext {
             self.networkTypeDisposable = (updatedNetworkType
                 |> deliverOn(queue)).start(next: { [weak self] networkType in
                     self?.withContext { context in
-                        context.nativeSetNetworkType(networkType)
+                        context.setNetworkType(ongoingNetworkTypeForTypeWebrtc(networkType))
                     }
                 })
         }
@@ -546,66 +362,47 @@ public final class OngoingCallContext {
         self.signalingDataDisposable = callSessionManager.beginReceivingCallSignalingData(internalId: internalId, { [weak self] dataList in
             queue.async {
                 self?.withContext { context in
-                    if let context = context as? OngoingCallThreadLocalContextWebrtc {
-                        for data in dataList {
-                            context.addSignaling(data)
-                        }
-                    }
+                    dataList.forEach(context.addSignaling)
                 }
             }
         })
     }
     
     deinit {
-        let contextRef = self.contextRef
+        let nativeContext = self.nativeContext
         self.queue.async {
-            contextRef?.release()
+            nativeContext.value = nil
         }
         self.signalingDataDisposable?.dispose()
         self.networkTypeDisposable?.dispose()
     }
-    
-    private func withContext(_ f: @escaping (OngoingCallThreadLocalContextProtocol) -> Void) {
+
+    private func withContext(releasing: Bool = false, _ f: @escaping (OngoingCallThreadLocalContextWebrtc) -> Void) {
         self.queue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
-                f(context.context)
-            }
-        }
-    }
-    
-    private func withContextThenDeallocate(_ f: @escaping (OngoingCallThreadLocalContextProtocol) -> Void) {
-        self.queue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
-                f(context.context)
-                
-                self.contextRef?.release()
-                self.contextRef = nil
+            guard let context = self.nativeContext.value else { return }
+            f(context)
+            if releasing {
+                self.nativeContext.value = nil
             }
         }
     }
 
-    
     func setCaptionAudioHandler(_ handler: CallIncomingAudioHandler?) {
         let nativeHandler = makeNativeIncomingAudioHandler(handler)
         self.withContext { context in
-            (context as? OngoingCallThreadLocalContextWebrtc)?.setIncomingAudioHandler(nativeHandler)
+            context.setIncomingAudioHandler(nativeHandler)
         }
     }
 
-    public func stop(callId: CallId? = nil, sendDebugLogs: Bool = false, debugLogValue: Promise<String?>) {
+    public func stop(callId: CallId? = nil, debugLogValue: Promise<String?>) {
         let account = self.account
         let logPath = self.logPath
-        var statsLogPath = ""
-        if !logPath.isEmpty {
-            statsLogPath = logPath + ".json"
-        }
+        let statsLogPath = logPath.isEmpty ? "" : logPath + ".json"
         let tempLogPath = self.tempLogFile.path
         let tempStatsLogPath = self.tempStatsLogFile.path
         
-        self.withContextThenDeallocate { context in
-            context.nativeStop { debugLog, bytesSentWifi, bytesReceivedWifi, bytesSentMobile, bytesReceivedMobile in
+        self.withContext(releasing: true) { context in
+            context.stop { debugLog, bytesSentWifi, bytesReceivedWifi, bytesSentMobile, bytesReceivedMobile in
                 let delta = NetworkUsageStatsConnectionsEntry(
                     cellular: NetworkUsageStatsDirectionsEntry(
                         incoming: bytesReceivedMobile,
@@ -616,25 +413,18 @@ public final class OngoingCallContext {
                 updateAccountNetworkUsageStats(account: self.account, category: .call, delta: delta)
                 
                 if !logPath.isEmpty {
-                    let logsPath = callLogsPath(account: account)
-                    let _ = try? FileManager.default.createDirectory(atPath: logsPath, withIntermediateDirectories: true, attributes: nil)
-                    let _ = try? FileManager.default.moveItem(atPath: tempLogPath, toPath: logPath)
-                }
-                
-                if !statsLogPath.isEmpty {
-                    let logsPath = callLogsPath(account: account)
-                    let _ = try? FileManager.default.createDirectory(atPath: logsPath, withIntermediateDirectories: true, attributes: nil)
-                    let _ = try? FileManager.default.moveItem(atPath: tempStatsLogPath, toPath: statsLogPath)
-                }
-                
-                if callId != nil, !statsLogPath.isEmpty, let data = try? Data(contentsOf: URL(fileURLWithPath: statsLogPath)), let dataString = String(data: data, encoding: .utf8) {
-                    debugLogValue.set(.single(dataString))
-                    if sendDebugLogs {
-//                        let _ = saveCallDebugLog(network: self.account.network, callId: callId, log: dataString).start()
+                    for (source, destination) in [(tempLogPath, logPath), (tempStatsLogPath, statsLogPath)] {
+                        let logsPath = callLogsPath(account: account)
+                        try? FileManager.default.createDirectory(atPath: logsPath, withIntermediateDirectories: true)
+                        try? FileManager.default.moveItem(atPath: source, toPath: destination)
                     }
                 }
+
+                if callId != nil, !statsLogPath.isEmpty, let data = try? Data(contentsOf: URL(fileURLWithPath: statsLogPath)), let dataString = String(data: data, encoding: .utf8) {
+                    debugLogValue.set(.single(dataString))
+                }
             }
-            let derivedState = context.nativeGetDerivedState()
+            let derivedState = context.getDerivedState()
             let _ = updateVoipDerivedStateInteractively(postbox: self.account.postbox, { _ in
                 return VoipDerivedState(data: derivedState)
             }).start()
@@ -644,76 +434,44 @@ public final class OngoingCallContext {
     
     public func setIsMuted(_ value: Bool) {
         self.withContext { context in
-            context.nativeSetIsMuted(value)
-        }
-    }
-    
-    public func setIsLowBatteryLevel(_ value: Bool) {
-        self.withContext { context in
-            context.nativeSetIsLowBatteryLevel(value)
+            context.setIsMuted(value)
         }
     }
     
     public func requestVideo(_ capturer: OngoingCallVideoCapturer) {
         self.withContext { context in
-            context.nativeRequestVideo(capturer)
-        }
-    }
-    
-    public func setRequestedVideoAspect(_ aspect: Float) {
-        self.withContext { context in
-            context.nativeSetRequestedVideoAspect(aspect)
+            context.requestVideo(capturer.impl)
         }
     }
     
     public func disableVideo() {
         self.withContext { context in
-            context.nativeDisableVideo()
+            context.disableVideo()
         }
     }
     
     public func switchAudioOutput(_ deviceId: String) {
         self.withContext { context in
-            context.nativeSwitchAudioOutput(deviceId)
+            context.switchAudioOutput(deviceId)
         }
     }
     public func switchAudioInput(_ deviceId: String) {
         self.withContext { context in
-            context.nativeSwitchAudioInput(deviceId)
+            context.switchAudioInput(deviceId)
         }
     }
-    public func debugInfo() -> Signal<(String, String), NoError> {
-        let poll = Signal<(String, String), NoError> { subscriber in
-            self.withContext { context in
-                let version = context.nativeVersion()
-                let debugInfo = context.nativeDebugInfo()
-                subscriber.putNext((version, debugInfo))
-                subscriber.putCompletion()
-            }
-            
-            return EmptyDisposable
-        }
-        return (poll |> then(.complete() |> delay(0.5, queue: Queue.concurrentDefaultQueue()))) |> restart
-    }
-    
     public func video(isIncoming: Bool) -> Signal<OngoingGroupCallContext.VideoFrameData, NoError> {
         let queue = self.queue
         return Signal { [weak self] subscriber in
             let disposable = MetaDisposable()
 
             queue.async {
-                guard let strongSelf = self else {
-                    return
-                }
-                strongSelf.withContext { context in
-                    if let context = context as? OngoingCallThreadLocalContextWebrtc {
-                        let innerDisposable = context.addVideoOutput(withIsIncoming: isIncoming, sink: { videoFrameData in
-                            subscriber.putNext(OngoingGroupCallContext.VideoFrameData(frameData: videoFrameData))
-                        })
-                        disposable.set(ActionDisposable {
-                            innerDisposable.dispose()
-                        })
-                    }
+                guard let self else { return }
+                self.withContext { context in
+                    let innerDisposable = context.addVideoOutput(withIsIncoming: isIncoming, sink: { videoFrameData in
+                        subscriber.putNext(OngoingGroupCallContext.VideoFrameData(frameData: videoFrameData))
+                    })
+                    disposable.set(ActionDisposable { innerDisposable.dispose() })
                 }
             }
 
@@ -725,51 +483,26 @@ public final class OngoingCallContext {
     
     public func makeIncomingVideoView(completion: @escaping (OngoingCallContextPresentationCallVideoView?) -> Void) {
         self.withContext { context in
-            if let context = context as? OngoingCallThreadLocalContextWebrtc {
-                context.makeIncomingVideoView { view in
-                    if let view = view {
-                        completion(OngoingCallContextPresentationCallVideoView(
-                            view: view,
-                            setOnFirstFrameReceived: { [weak view] f in
-                                view?.setOnFirstFrameReceived(f)
-                            },
-                            getOrientation: { [weak view] in
-                                if let view = view {
-                                    return OngoingCallVideoOrientation(view.orientation)
-                                } else {
-                                    return .rotation0
-                                }
-                            },
-                            getAspect: { [weak view] in
-                                if let view = view {
-                                    return view.aspect
-                                } else {
-                                    return 0.0
-                                }
-                            },
-                            setOnOrientationUpdated: { [weak view] f in
-                                view?.setOnOrientationUpdated { value, aspect in
-                                    f?(OngoingCallVideoOrientation(value), aspect)
-                                }
-                            }, setVideoContentMode: { [weak view] mode in
-                                view?.setVideoContentMode(mode)
-                            }, setOnIsMirroredUpdated: { [weak view] f in
-                                view?.setOnIsMirroredUpdated { value in
-                                    f?(value)
-                                }
-                            },
-                            setIsPaused: { [weak view] paused in
-                                view?.setIsPaused(paused)
-                            }, renderToSize: { [weak view] size, animated in
-                                view?.render(to: size, animated: animated)
-                            }
-                        ))
-                    } else {
-                        completion(nil)
-                    }
+            context.makeIncomingVideoView { view in
+                guard let view else {
+                    completion(nil)
+                    return
                 }
-            } else {
-                completion(nil)
+                completion(OngoingCallContextPresentationCallVideoView(
+                    view: view,
+                    setOnFirstFrameReceived: { [weak view] in view?.setOnFirstFrameReceived($0) },
+                    getOrientation: { [weak view] in view.map { OngoingCallVideoOrientation($0.orientation) } ?? .rotation0 },
+                    getAspect: { [weak view] in view?.aspect ?? 0 },
+                    setOnOrientationUpdated: { [weak view] handler in
+                        view?.setOnOrientationUpdated { handler?(OngoingCallVideoOrientation($0), $1) }
+                    },
+                    setVideoContentMode: { [weak view] in view?.setVideoContentMode($0) },
+                    setOnIsMirroredUpdated: { [weak view] handler in
+                        view?.setOnIsMirroredUpdated { handler?($0) }
+                    },
+                    setIsPaused: { [weak view] in view?.setIsPaused($0) },
+                    renderToSize: { [weak view] in view?.render(to: $0, animated: $1) }
+                ))
             }
         }
     }

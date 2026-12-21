@@ -1,0 +1,46 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state spec = nil
+
+func siteName(w) = w.type == "telegram_background" ? l10n("Chat.WP.BackgroundTitle")
+    : w.type == "telegram_voicechat" ? l10n("Chat.WP.VoiceChatTitle")
+    : w.website
+
+func peerAction(w) = w.type == "telegram_channel" ? l10n("Chat.Message.ViewChannel")
+    : w.type == "telegram_group" || w.type == "telegram_megagroup" || w.type == "telegram_gigagroup" ? l10n("Chat.Message.ViewGroup")
+    : w.type == "telegram_user" ? l10n("Chat.Message.SendMessage")
+    : nil
+
+func resolvedNameAction(w) = w.linkAction == "joinVoiceChat" ? (w.speaker ? l10n("Chat.Message.JoinVoiceChat.AsSpeaker") : l10n("Chat.Message.JoinVoiceChat.AsListener"))
+    : w.linkAction == "makeWebview" ? l10n("ChatMessage.OpenApp")
+    : (w.linkAction == "source" || w.linkAction == nil ? peerAction(w) : nil) ?? (w.post ? l10n("Chat.MessageAction.ShowMessage") : nil)
+
+func linkAction(w) = w.link == "followResolvedName" ? resolvedNameAction(w)
+    : w.link == "folder" ? l10n("ChatMessage.ViewChatList")
+    : w.link == "story" ? l10n("Chat.Message.OpenStory")
+    : w.link == "boost" ? l10n("ChatMessage.BoostChannel")
+    : w.link == "comments" ? l10n("Chat.MessageAction.ShowMessage")
+    : w.link == "botInvite" && w.type == "telegram_botinvite" ? l10n("WP.Layout.ViewBotInvitation")
+    : w.link == "joinchat" ? l10n("Chat.MessageAction.RequestToJoin")
+    : nil
+
+func fallbackAction(w) = w.wallpaper ? l10n("Chat.ViewBackground") : w.theme ? l10n("Chat.Action.ViewTheme") : nil
+
+func action(w) = w.isAd ? w.ad
+    : w.gift == "starGift" ? l10n("Chat.ViewCollectible")
+    : w.gift == "giftAuction" ? l10n("Chat.JoinAuction")
+    : w.type == "telegram_call" ? l10n("Chat.JoinGroupCall")
+    : w.type == "proxy" ? l10n("Chat.ApplyProxy")
+    : w.instantPage ? l10n("Chat.InstantView")
+    : linkAction(w) ?? fallbackAction(w)
+
+on texts(w) {
+    spec = [
+        "site": w.website == nil ? nil : siteName(w),
+        "title": w.upcomingAuction ? l10n("Chat.WP.Auction.Upcoming") : w.title,
+        "action": action(w)
+    ]
+}
+
+Spacer()

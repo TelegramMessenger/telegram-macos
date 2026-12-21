@@ -1,0 +1,7 @@
+component ArchiveSummary(title, badge = "") {
+    HStack(spacing: 6, alignment: .center) {
+        Text(title).font(size: 13, weight: .semibold).color("chatName").lineLimit(1)
+        Spacer()
+        if badge != "" { UnreadCount(variant: .dense, text: badge, state: .muted).priority(1) }
+    }.pixelCenter("floor").padding(leading: 18, trailing: 10).fillWidth().fillHeight().background("card").hoverColor("chatListHover").ripple("track")
+}

@@ -1,0 +1,26 @@
+component MusicToggleButton(image, on, palette = nil) {
+    let icons = ["backward.end.fill": "player_backward", "forward.end.fill": "player_forward", "play.fill": "player_play", "pause.fill": "player_pause",
+        "speaker.slash.fill": "player_mini_off", "speaker.wave.1.fill": "player_mini_half", "speaker.wave.2.fill": "player_mini_full", "xmark": "panel_close", "speed": "player_speed",
+        "shuffle": "player_shuffle", "repeat": "player_repeat", "repeat.1": "player_repeat_single"]
+    let volume = startsWith(image, "speaker.")
+    let skip = image == "backward.end.fill" || image == "forward.end.fill"
+    let transport = palette.transport == true
+    let playback = skip || image == "play.fill" || image == "pause.fill"
+    let repeatButton = image == "repeat" || image == "repeat.1"
+    let width = volume ? 34 : !transport || playback ? 24 : image == "xmark" ? 39 : 30
+    let inner = image == "speed" ? width : 24
+    let left = volume ? 5 : !transport || playback || image == "speed" ? 0 : image == "xmark" ? 4 : 2
+    let top = transport && (playback || repeatButton) ? 5 : transport || volume ? 6 : 0
+    let ink = on ? (image == "speed" ? "accent" : "accentFill") : skip ? "#E1EAEF|#364554" : "grayIcon"
+    let over = on || skip ? ink : "#8A8A8A|#ABB3BA"
+    PlainButton {
+        ZStack {
+            Image("td_audio_" + (icons[image] ?? "player_order")).tint(ink).hoverTint(over)
+                .contentMode("fit").frame(width: 24, height: 24).accessibility(role: "none")
+            if image == "speed" {
+                Text(palette.rate).font(size: 11, weight: .bold).color(ink).hoverTint(over).lineLimit(1)
+            }
+        }.frame(width: inner, height: 24)
+    }.spacing(0).padding(leading: left, trailing: width - inner - left, top: top, bottom: top == 5 ? 1 : 0)
+        .frame(width: width, height: transport || volume ? 30 : 24).cornerRadius(image == "speed" ? 4 : 12).ripple(on ? "buttonHover" : "highlight").pressScale(1)
+}

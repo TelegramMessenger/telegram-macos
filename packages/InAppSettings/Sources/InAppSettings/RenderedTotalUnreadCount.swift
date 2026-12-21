@@ -1,4 +1,3 @@
-import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -6,30 +5,6 @@ import TelegramCore
 public enum RenderedTotalUnreadCountType {
     case raw
     case filtered
-}
-
-public func renderedTotalUnreadCount(transaction: Transaction) -> (Int32, RenderedTotalUnreadCountType) {
-    let totalUnreadState = transaction.getTotalUnreadState(groupId: .root)
-    let inAppSettings: InAppNotificationSettings = transaction.getPreferencesEntry(key: ApplicationSharedPreferencesKeys.inAppNotificationSettings)?.get(InAppNotificationSettings.self) ?? .defaultSettings
-    let type: RenderedTotalUnreadCountType
-    switch inAppSettings.totalUnreadCountDisplayStyle {
-        case .raw:
-            type = .raw
-        case .filtered:
-            type = .filtered
-    }
-    return (totalUnreadState.count(for: inAppSettings.totalUnreadCountDisplayStyle.category, in: inAppSettings.totalUnreadCountDisplayCategory.statsType, with: inAppSettings.totalUnreadCountIncludeTags), type)
-}
-
-public func renderedTotalUnreadCount(inAppSettings: InAppNotificationSettings, totalUnreadState: ChatListTotalUnreadState) -> (Int32, RenderedTotalUnreadCountType) {
-    let type: RenderedTotalUnreadCountType
-    switch inAppSettings.totalUnreadCountDisplayStyle {
-    case .raw:
-        type = .raw
-    case .filtered:
-        type = .filtered
-    }
-    return (totalUnreadState.count(for: inAppSettings.totalUnreadCountDisplayStyle.category, in: inAppSettings.totalUnreadCountDisplayCategory.statsType, with: inAppSettings.totalUnreadCountIncludeTags), type)
 }
 
 public func renderedTotalUnreadCount(accountManager: AccountManager<TelegramAccountManagerTypes>, postbox: Postbox) -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> {

@@ -1,30 +1,25 @@
-import Cocoa
-import AppAnalytics
-import SwiftSignalKit
-import TelegramLinks
-import TGUIKit
+import Foundation
+import InputDataUI
 
-protocol PeerMediaProfileBlock: ViewController {
-    var profileBlockView: View { get }
+struct ProfileMediaSubtitle: Equatable {
+    let text: String
+    let size: CGFloat?
+    let tabId: Int32?
+    let tabIndex: Int?
+}
+
+protocol PeerMediaProfileBlock: AnyObject {
+    var profileBlockScreen: LoomScreenController { get }
+    var profileBlockFrame: NSRect { get set }
+    var paneOwner: ObjectIdentifier? { get set }
     func setAccessibilityHost(_ host: AnyObject?)
 
     var isProfileBlockVisible: Bool { get }
     func setProfileBlockVisible(_ visible: Bool)
-    func setProfileAppearance(_ appearance: PeerInfoCardAppearance?)
-    var stackedBarButtons: [ImageButton] { get }
-    var profileCenterBarView: BarView? { get }
-    var embeddedSubtitleChanged: (() -> Void)? { get set }
     var profileSubtitle: ProfileMediaSubtitle { get }
-    var tabsValue: Signal<PeerMediaTabsData, NoError> { get }
-
-    func setMode(_ mode: PeerMediaCollectionMode)
-    func selectStoryAlbum(_ album: Int32)
-    func selectGiftsAlbum(_ album: Int32)
-    func escapeSelection() -> KeyHandlerResult
-    func inheritAnalyticsContext(_ inherited: AnalyticsContext)
 
     var headerOverflow: CGFloat? { get set }
-    var mainTable: PageScrollable? { get }
-    var currentMainPage: ((PageScrollable?, Bool, Bool) -> Void)? { get set }
+    var mainTable: LoomScreenController? { get }
+    var currentMainPage: ((LoomScreenController?, Bool, Bool) -> Void)? { get set }
     var unableToHide: Bool { get }
 }

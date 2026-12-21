@@ -1,37 +1,59 @@
-import entertainmentSidebar
+import chats
 
 meta background = "clear"
 meta acceptsFocus = false
 
 state macOS26 = true
-state canSendMessages = nil from entertainmentSidebar.canSendMessages()
+state canSendMessages = nil from chats.canSend()
 state canShow = false
-
-func cornerRadius() = macOS26 ? 20 : 8
+state mounted = false
+state disappearing = nil
 
 on checkAvailability(chatEligible) {
     canShow = chatEligible && canSendMessages == true
 }
 
 on paneWillAppear(animated) {
-    entertainmentSidebar.pickerWillAppear(animated)
+    emit("prepare")
+    mounted = true
+    disappearing = nil
+}
+
+on paneMounted(animated) {
+    if mounted { emit("willAppear", animated) }
 }
 
 on paneDidAppear(animated) {
-    entertainmentSidebar.pickerDidAppear(animated)
+    if mounted { emit("didAppear", animated) }
 }
 
 on paneWillDisappear(animated) {
-    entertainmentSidebar.pickerWillDisappear(animated)
+    if mounted {
+        disappearing = animated
+        emit("willDisappear", animated)
+    }
+}
+
+func detachPicker(animated) {
+    mounted = false
+    disappearing = nil
+    emit("didDisappear", animated)
 }
 
 on paneDidDisappear(animated) {
-    entertainmentSidebar.pickerDidDisappear(animated)
+    if mounted { detachPicker(animated) }
 }
 
-ZStack {
-    ZStack {
+on pickerWillFloat() {
+    if mounted {
+        if disappearing == nil { emit("willDisappear", false) }
+        detachPicker(disappearing ?? false)
+    }
+}
+
+PickerGlassPanel(kind: "sidebar", legacy: !macOS26) {
+    if mounted {
         Media("entertainment:picker").fillWidth().fillHeight().id("picker")
-    }.fillWidth().fillHeight().cornerRadius(cornerRadius()).cornerRadius(curve: "continuous").clip()
+    }
 //TODOLOOM(K-004)
-}.fillWidth().fillHeight().glass(radius: cornerRadius(), tint: "background", tintAlpha: 0.55, shadow: true, border: true)
+}.fillWidth().fillHeight()

@@ -1,0 +1,85 @@
+meta sections = "tabs"
+meta done = "Modal.Apply"
+meta doneState = "bar"
+
+import selectColor
+import ui
+import purchase from "./settings.selectcolor.purchase.shared.loom"
+
+state tabs = ["titles": ["SelectColor.Tab.Profile", "SelectColor.Tab.Name"], "selected": 0, "label": "VoiceOver.Segment.ApplyColorTo"]
+state saving = false
+state bar = ["title": "Modal.Apply", "enabled": true, "loading": false]
+state offer = nil
+state buyCurrency = "stars"
+
+func applyBar() = ["title": "Modal.Apply", "enabled": true, "loading": saving]
+
+on done() {
+    if !saving {
+        saving = true
+        bar = applyBar()
+        try {
+            let result = await selectColor.apply()
+            if result == "gift" {
+                let loaded = await loadOffer()
+                saving = false
+                bar = applyBar()
+                if loaded != nil { await askToBuy(loaded) }
+            } else if result == "none" {
+                saving = false
+                bar = applyBar()
+            } else {
+                ui.done()
+            }
+        } catch err {
+            if err != "cancelled" {
+                saving = false
+                bar = applyBar()
+                ui.toast(l10n("UnknownError"))
+            }
+        }
+    }
+}
+
+async func loadOffer() {
+    try { return await selectColor.prepareBuy() } catch err { return nil }
+}
+
+async func askToBuy(loaded) {
+    offer = loaded
+    buyCurrency = loaded.onlyTon ? "ton" : "stars"
+    let answer = await ui.ask(purchase.buyAsk(loaded, buyCurrency))
+    offer = nil
+    if answer.ok {
+        let confirmed = await selectColor.confirmBuy(buyCurrency)
+        if confirmed { await payConfirmed() }
+    }
+}
+
+on purchaseHeader(name, args) {
+    let picked = purchase.headerCurrency(offer, buyCurrency, name, args)
+    if picked != nil {
+        buyCurrency = picked
+        ui.askUpdate(purchase.buyAsk(offer, buyCurrency))
+        if picked == "stars" { ui.tooltip("buy.ton", l10n("Star.Sell.Ton.Tooltip")) }
+    }
+}
+
+async func payConfirmed() {
+    if !saving {
+        saving = true
+        bar = applyBar()
+        try {
+            let notice = purchase.notice(await selectColor.pay())
+            if notice != nil { ui.toast(notice) }
+        } catch err {
+            if err != "cancelled" { ui.toast(purchase.failure(err)) }
+        }
+        saving = false
+        bar = applyBar()
+    }
+}
+
+Screen {
+    Spacer().frame(height: 0)
+}

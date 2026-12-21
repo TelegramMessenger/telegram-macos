@@ -1,3 +1,4 @@
+import PlatformServices
 import Cocoa
 import TelegramCore
 import Postbox
@@ -103,7 +104,7 @@ extension ChatController {
             imageDecodeVisibilityObservers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
                 self?.setImageDecodeVisible(false)
             })
-            for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification] {
+            for name in [Platform.current.application.notification(.didHide), Platform.current.application.notification(.didUnhide)] {
                 imageDecodeVisibilityObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                     self?.updateImageDecodeVisibility()
                 })
@@ -134,37 +135,6 @@ extension ChatController {
             }
         }
         return nil
-    }
-
-    func isSearchAvailable(_ presentation: ChatPresentationInterfaceState) -> Bool {
-        if presentation.reportMode != nil {
-            return false
-        }
-        if chatInteraction.mode == .preview {
-            return false
-        }
-        if presentation.chatMode.customChatContents != nil {
-            return false
-        }
-        if let user = presentation.mainPeer as? TelegramUser,
-           user.botInfo?.flags.contains(.hasForum) == true {
-            return ChatBotForumControls.navigationAction(
-                hasForum: true,
-                isPreview: chatInteraction.mode == .preview,
-                isPinned: chatInteraction.mode == .pinned,
-                historyCount: presentation.historyCount,
-                threadId: presentation.chatLocation.threadId
-            ) == .search
-        }
-        var isEmpty: Bool = genericView.history.isEmpty
-        if chatInteraction.mode.isThreadMode {
-            isEmpty = genericView.history.count == (theme.bubbled ? 4 : 3)
-        }
-        if chatInteraction.mode == .scheduled || isEmpty {
-            return false
-        } else {
-            return true
-        }
     }
 
     func immediateScrollState() -> ChatInterfaceHistoryScrollState? {

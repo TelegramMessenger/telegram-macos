@@ -1,4 +1,3 @@
-import Foundation
 
 public struct SlotMachineValue : Hashable {
     public enum ReelValue : Int32 {

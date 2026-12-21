@@ -1,0 +1,25 @@
+component ChatInputSendIconFace(s, flight, idp) {
+    let ink = "accentFill"
+    let iconX = s.iconX ?? (s.w - s.iconW) / 2
+    let iconY = s.iconY ?? (s.h - s.iconH) / 2
+    for k in [s.key] key k {
+        ZStack {
+            if s.key == "send" {
+                Path("M0 0 L0 0 M2.6 2.55 L21.2 11.45 Q21.9 12 21.2 12.55 L2.6 21.45 Q1.85 21.75 1.95 20.95 L3.5 12.75 L13.3 12 L3.6 11.2 L1.95 3.05 Q1.85 2.25 2.6 2.55 Z M24 24")
+                    .fill(ink)
+                    .hoverTint("filledButtonHover")
+                    .frame(width: 24, height: 24)
+            } else {
+                Image(s.icon).color(ink).hoverTint("filledButtonHover").frame(width: s.iconW, height: s.iconH)
+            }
+        }
+            .frame(width: s.iconW, height: s.iconH)
+            .margin(leading: iconX, top: iconY)
+            .keyframes(opacity: flight.o, times: flight.t, duration: flight.d, curve: "linear", since: flight.since)
+            .hidden(s.hidden)
+            .transition(s.morph ? "softGrow@0.3/0.15/easeOut|softShrink@0.3/0.15/easeOut" : "")
+            .animation(duration: s.morph ? 0.15 : 0, curve: "easeOut")
+            .accessibility(role: "none")
+            .id(idp + "icon." + k)
+    }
+}

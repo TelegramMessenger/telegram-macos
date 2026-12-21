@@ -1,0 +1,47 @@
+test "undo titles match the former Swift titles" {
+    handle("undo", args: ["saveScreen", "settings.general"])
+    expect(text == "Save settings.general")
+    handle("undo", args: ["discardDraft", "settings.general"])
+    expect(text == "Discard Changes to settings.general")
+    handle("undo", args: ["assistantScreen", "settings.general"])
+    expect(text == "Assistant changed settings.general.loom")
+    handle("undo", args: ["assistantFiles", ["pages/a.loom", "b.loom"]])
+    expect(text == "Assistant changed a.loom, b.loom")
+    handle("undo", args: ["assistantFiles", ["/"]])
+    expect(text == "Assistant changed /")
+    handle("undo", args: ["newProject", "My Add-on"])
+    expect(text == "New Project My Add-on")
+    handle("undo", args: ["openFolder", "Linked"])
+    expect(text == "Open Linked")
+    handle("undo", args: ["duplicateProject", "My Add-on copy"])
+    expect(text == "Duplicate My Add-on copy")
+    handle("undo", args: ["duplicateFile", "pages/main copy.loom"])
+    expect(text == "Duplicate main copy.loom")
+    handle("undo", args: ["duplicateFile", "dir/sub/"])
+    expect(text == "Duplicate sub")
+    handle("undo", args: ["newFile", "pages/page2.loom"])
+    expect(text == "New page2.loom")
+    handle("undo", args: ["newFile", "readme.md"])
+    expect(text == "New readme.md")
+}
+
+test "the assistant names the project or the edited copy it works on" {
+    handle("assistant", args: ["Weather", nil])
+    expect(state("text") == "Weather · Loom Developer" && state("greeting") == nil)
+    handle("assistant", args: ["copy", "Weather"])
+    expect(state("text") == "Edited copy of Weather · Loom Developer" && state("greeting") == "This is your edited copy of Weather; describe the bug or change.")
+}
+
+test "each receipt is worded from what happened" {
+    expect(saveMessage(["file": "main.loom", "failure": nil]) == "Saved main.loom" && saveMessage(["file": "main.loom", "failure": "disk full"]) == "Couldn't save main.loom: disk full")
+    expect(feedbackMessage("undo", "Delete file", nil) == "Undo: Delete file" && feedbackMessage("redo", "Delete file", nil) == "Redo: Delete file")
+    expect(feedbackMessage("deletedFile", "pages/main.loom", nil) == "Deleted main.loom")
+    expect(feedbackMessage("deletedProject", ["name": "My Add-on", "key": "/Users/me/Add-ons/x"], nil) == "Deleted My Add-on" && feedbackMessage("deletedProject", ["name": nil, "key": "/Users/me/Add-ons/x/"], nil) == "Deleted x")
+    expect(feedbackMessage("setupAdded", "", nil) == "Added to Claude. Quit and reopen Claude to use it." && feedbackMessage("setupAlreadyAdded", "", nil) == "Telegram is already added to Claude.")
+    expect(feedbackMessage("setupMissing", "", nil) == "Claude isn't installed. Get it from claude.ai/download." && startsWith(feedbackMessage("setupFailed", "", nil), "Couldn't update Claude's settings file."))
+    expect(feedbackMessage("assistantFiles", ["pages/a.loom", "b.loom", "assets/icons/c.png"], nil) == "Assistant changed a.loom, b.loom, c.png" && feedbackMessage("assistantScreen", "settings.general", nil) == "Assistant changed settings.general.loom")
+}
+
+test "the first assistant mount has a starting size" {
+    expect(assistantSize == [360, 400])
+}

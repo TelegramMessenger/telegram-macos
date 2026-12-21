@@ -5,29 +5,27 @@ meta width = 360
 meta analytics = "wallet.replace"
 
 import ui
-import wallet
+import payments
+import "./wallet.error.text.loom"
 
 state creating = false
 
 on open(id) {
-    if id == "create" && !creating { creating = true; wallet.createNew("createFailed") }
-    if id == "import" && !creating { ui.done(); wallet.importExisting() }
+    if id == "create" && !creating { creating = true; payments.createWallet() }
+    if id == "import" && !creating { ui.done("import") }
 }
-on createFailed() { creating = false }
-
-Screen {
-    SectionGap()
-    Header(text: l10n("Wallet.ReplaceController.Header"))
-    Card {
-        Row(id: "create", enabled: !creating) {
-            RowTitle(text: l10n("Wallet.ReplaceController.CreateNew"), color: "accent", enabled: !creating)
-            Spacer()
-            if creating { RowLoading() }
-        }
-        RowSeparator()
-        Row(id: "import", enabled: !creating) {
-            RowTitle(text: l10n("Wallet.ReplaceController.ImportExisting"), color: "accent", enabled: !creating)
-            Spacer()
-        }
+on walletCreated() { payments.resetWalletTooltip() }
+on walletTooltipReset() { ui.done("created") }
+on createFailed(error) {
+    creating = false
+    if error != nil {
+        let notice = walletErrorMessage(error) ?? ["title": l10n("Wallet.ReplaceController.ReplaceFailedTitle"), "text": l10n("Wallet.ReplaceController.CheckConnection")]
+        let answer = await ui.ask([...notice, "title": notice.title ?? "Telegram", "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
     }
 }
+
+FormPage(sections: [
+    ["gap": sectionGap, "header": l10n("Wallet.ReplaceController.Header"), "rows": [
+        ["kind": "action", "id": "create", "title": l10n("Wallet.ReplaceController.CreateNew"), "enabled": !creating, "loading": creating],
+        ["kind": "action", "id": "import", "title": l10n("Wallet.ReplaceController.ImportExisting"), "enabled": !creating]]]
+])

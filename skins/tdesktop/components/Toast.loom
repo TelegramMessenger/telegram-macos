@@ -1,0 +1,42 @@
+component Toast(title, text, button = "", chrome = nil, dark = false, titleWidth = 380, textWidth = 400, radius = 20) {
+    ViewThatFits {
+        HStack(spacing: 0, alignment: .center) {
+            VStack(spacing: 2, alignment: .leading) {
+                if title != "" {
+                    Text(title)
+                        .font(size: 13, weight: "semibold")
+                        .color("toastText")
+                        .lineLimit(1)
+                        .frame(maxWidth: max(160, titleWidth))
+                        .id("title")
+                }
+                Text(text)
+                    .markdown(["weight": "semibold", "color": "toastText", "linkColor": "accent"])
+                    .font(size: 13)
+                    .color("toastText")
+                    .lineLimit(16)
+                    .frame(maxWidth: max(160, textWidth))
+                    .onLink { emit("link", url) }
+                    .id("text")
+            }
+            if button != "" {
+                Button {
+                    Text(button).font(size: 13, weight: "semibold").color("accent").lineLimit(1)
+                }
+                    .justify(.center)
+                    .padding(leading: 19)
+                    .pressScale(1)
+                    .pressOpacity(0.7)
+                    .tapOnPress()
+                    .onTap { emit("action") }
+                    .accessibility(button, role: "button")
+                    .id("button")
+            }
+        }
+        .padding(leading: 19, trailing: 19, top: 13, bottom: 12)
+        .frame(minWidth: 39, maxWidth: 480)
+        .background("toast")
+        .cornerRadius(8)
+        Rect().frame(width: 0, height: 0)
+    }
+}

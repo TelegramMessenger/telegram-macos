@@ -1,0 +1,48 @@
+import Postbox
+import XCTest
+@testable import InAppSettings
+
+final class SettingsEqualityTests: XCTestCase {
+    func testMediaDownloadCategoryPeers() {
+        let peers = AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: 1024)
+        XCTAssertEqual(peers, AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: 1024))
+        XCTAssertNotEqual(peers, peers.withUpdatedPrivateChats(false))
+        XCTAssertNotEqual(peers, peers.withUpdatedGroupChats(false))
+        XCTAssertNotEqual(peers, peers.withUpdatedChannels(false))
+        XCTAssertNotEqual(peers, peers.withUpdatedSizeLimit(nil))
+        XCTAssertNotEqual(peers, peers.withUpdatedSizeLimit(2048))
+    }
+
+    func testMediaDownloadCategories() {
+        let settings = AutomaticMediaDownloadSettings.defaultSettings.categories
+        XCTAssertEqual(settings, AutomaticMediaDownloadCategories(photo: settings.photo, video: settings.video, files: settings.files))
+        XCTAssertNotEqual(settings, settings.withUpdatedPhoto(settings.photo.withUpdatedPrivateChats(false)))
+        XCTAssertNotEqual(settings, settings.withUpdatedVideo(settings.video.withUpdatedPrivateChats(false)))
+        XCTAssertNotEqual(settings, settings.withUpdatedFiles(settings.files.withUpdatedPrivateChats(true)))
+    }
+
+    func testMediaDownloadSettings() {
+        let settings = AutomaticMediaDownloadSettings.defaultSettings.withUpdatedDownloadFolder("/Downloads")
+        XCTAssertEqual(settings, AutomaticMediaDownloadSettings(categories: settings.categories, automaticDownload: true, downloadFolder: "/Downloads", automaticSaveDownloadedFiles: false))
+        XCTAssertNotEqual(settings, settings.withUpdatedCategories(settings.categories.withUpdatedFiles(settings.categories.files.withUpdatedChannels(true))))
+        XCTAssertNotEqual(settings, settings.withUpdatedAutomaticDownload(false))
+        XCTAssertNotEqual(settings, settings.withUpdatedDownloadFolder("/Other"))
+        XCTAssertNotEqual(settings, AutomaticMediaDownloadSettings(categories: settings.categories, automaticDownload: true, downloadFolder: "/Downloads", automaticSaveDownloadedFiles: true))
+    }
+
+    func testAdditionalSettings() {
+        let settings = AdditionalSettings(useTouchId: false, previewChats: false, alwaysDarkMode: nil)
+        XCTAssertEqual(settings, AdditionalSettings(useTouchId: false, previewChats: false, alwaysDarkMode: nil))
+        XCTAssertNotEqual(settings, settings.withUpdatedTouchId(true))
+        XCTAssertNotEqual(settings, settings.withUpdatedPreviewChats(true))
+        XCTAssertNotEqual(settings, AdditionalSettings(useTouchId: false, previewChats: false, alwaysDarkMode: false))
+    }
+
+    func testInstantViewAppearance() {
+        let id = MediaId(namespace: 0, id: 1)
+        let appearance = InstantViewAppearance(fontSerif: false, state: [id: IVReadState(blockId: 1, blockOffset: 2)])
+        XCTAssertEqual(appearance, InstantViewAppearance(fontSerif: false, state: [id: IVReadState(blockId: 1, blockOffset: 2)]))
+        XCTAssertNotEqual(appearance, appearance.withUpdatedFontSerif(true))
+        XCTAssertNotEqual(appearance, InstantViewAppearance(fontSerif: false, state: [id: IVReadState(blockId: 1, blockOffset: 3)]))
+    }
+}

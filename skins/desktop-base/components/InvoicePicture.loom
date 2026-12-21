@@ -1,0 +1,3 @@
+component InvoicePicture(name, round = false) {
+    Picture(name: name).cornerRadius(round ? 40 : 0, curve: "continuous")
+}

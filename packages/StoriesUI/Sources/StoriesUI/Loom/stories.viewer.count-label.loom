@@ -1,7 +1,0 @@
-meta background = "clear"
-meta acceptsFocus = false
-meta structuralAnimation = 0
-
-state content = []
-
-Text(spans: content).accessibility(role: "none")

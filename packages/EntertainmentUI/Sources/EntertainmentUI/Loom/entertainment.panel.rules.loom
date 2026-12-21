@@ -1,0 +1,6 @@
+func panelTabs() = ["emoji", "stickers", "gifs"]
+func initialTab(tabs, stored) = contains(tabs, stored) ? stored : (count(tabs) > 0 ? tabs[0] : nil)
+func material(shell) = !shell.floating ? "off" : shell.liteBlur ? "plain" : shell.liquidGlass ? "glass" : shell.blurEnabled ? "menu" : "plain"
+func tabsHeight() = 56
+func initialPanelSize(windowHeight) = ["width": 350, "height": min(max(windowHeight - 250, 300), 550)]
+func sidebarPane() = ["width": 358, "insets": ["top": 8, "left": 0, "bottom": 8, "right": 8]]

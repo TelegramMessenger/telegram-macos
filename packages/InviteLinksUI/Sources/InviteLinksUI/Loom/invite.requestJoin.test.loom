@@ -1,0 +1,34 @@
+test "request join renders supplied peer avatar state" {
+    set(avatar: "peer:4294967296", name: "Announcements", participants: 42, channel: true, broadcast: true)
+    expect(element("preview").exists && element("description").exists)
+}
+
+test "Request waits in the button, runs once and closes with the sent notice" {
+    handle("primary")
+    handle("primary")
+    expectCall("peers.joinInvite", args: ["builders"], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.toast", args: ["Join request sent"], count: 1)
+    expect(button.loading == true)
+}
+
+test "a joined request closes with the joined chat for the host" {
+    scenario("joined")
+    handle("primary")
+    expectCall("ui.done", args: [["status": "joined", "peer": "42"]], count: 1)
+}
+
+test "a flood error closes with the same notice" {
+    scenario("flood")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "closing while the request is pending closes the screen" {
+    scenario("pending")
+    handle("close")
+    expectCall("ui.done", count: 1)
+    expect(phase == "cancelled")
+}
+

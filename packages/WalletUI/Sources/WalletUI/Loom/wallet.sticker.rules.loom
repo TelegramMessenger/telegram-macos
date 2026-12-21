@@ -1,0 +1,12 @@
+func stickerArtInset() = 0.035
+func stickerFlight(stage, id) = first(filter(stage.carried ?? [], f => f.id == id))
+func stickerHeld(stage, id) = stage.dragging == id || (stickerFlight(stage, id) != nil && stickerFlight(stage, id).handedOff != true)
+func stickerPlaced(stage, id) = contains(stage.placed ?? [], id)
+func stickerTaken(stage, id) = stickerPlaced(stage, id) || stickerHeld(stage, id)
+func stickerCanPick(stage, id, gift, hasArt) = stage.canEdit == true && stage.dragging == nil && !stickerTaken(stage, id) && gift && hasArt
+func stickerMenu(stage, id, gift, hasArt, canStyle) = stage.canEdit == true && stage.dragging == nil && stage.editing != true && stickerFlight(stage, id) == nil && gift && hasArt
+    ? ["styled": contains(stage.styled ?? [], id), "canStyle": canStyle == true, "onCard": stickerPlaced(stage, id)]
+    : nil
+func stickerCanPlace(menu, color) = menu != nil && !menu.onCard && (!color || menu.canStyle)
+func stickerStylesAfter(styled, id, change) = change == "gain" ? [id] : (change == "drop" ? [] : styled)
+func stickerDropOutcome(spot, fromCard, onCard) = spot != nil ? ["kind": "place", "spot": spot] : (fromCard && onCard ? ["kind": "snapBack"] : ["kind": "return"])

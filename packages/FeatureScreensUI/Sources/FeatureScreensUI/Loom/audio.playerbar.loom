@@ -1,0 +1,382 @@
+import dates from "telegram:dates"
+import format
+import playlist from "./audio.playlist.presentation.loom"
+import text
+import store
+
+meta background = "clear"
+meta acceptsFocus = false
+meta chrome = true
+meta structuralAnimation = 0
+
+state compact = compactPlayer == 1
+state bar = ["title": "", "artist": "", "artistColor": "#808080", "canOpen": false, "playlist": false, "controls": [], "previous": 0, "next": 0, "dismiss": 0, "rate": 0, "volume": 0, "mode": 0, "playLabel": "", "fetchTint": "#808080", "rangeColor": "#808080", "previewColor": "#808080"]
+state geometry = ["width": 0, "height": 40, "lineY": 38, "lineHeight": 2, "thickness": 2, "expansion": 0]
+state artistFade = ["text": "", "color": "", "revision": 0]
+state transportHover = false
+state lastVolume = 1
+state previousRates = [:]
+state rateHeld = false
+state rateConsumed = false
+state dragOffset = 0
+state boost = nil
+state appliedBoost = nil
+state boostReady = false
+state volumeOpen = false
+state progress = 0
+state played = nil
+state progressAtResize = 0
+state clock = nil
+state fetching = false
+state ranges = []
+state preview = nil
+state tooltip = nil
+state smooth = false
+state scrubbing = false
+state animates = true
+
+func playerControl(id, image, w, h, label, value, enabled) = [
+    "id": id, "image": image, "w": w, "h": h, "label": label, "value": value, "enabled": enabled
+]
+
+func playerBar(raw) {
+    let playlist = raw.canRepeat && raw.hasList
+    let modeImage = playlist ? "theme:Icon_AudioPlayer_List:darkGrayText"
+        : raw.repeatMode == "one" ? "theme:Icon_InlinePlayer_RepeatOne:text"
+        : raw.repeatMode == "circle" ? "theme:Icon_InlinePlayer_Repeat:text" : "theme:Icon_InlinePlayer_Repeat:darkGrayText"
+    let modeValue = playlist ? "" : raw.repeatMode == "one" ? l10n("VoiceOver.Common.RepeatOne")
+        : raw.repeatMode == "circle" ? l10n("VoiceOver.Common.RepeatAll") : l10n("DateSelector.Schedule.Repeat.Never")
+    let modeLabel = playlist ? l10n("VoiceOver.Common.Playlist") : l10n("DateSelector.Schedule.Repeat")
+    let volumeImage = raw.muted ? "theme:Icon_InlinePlayer_VolumeOff:darkGrayText" : "theme:Icon_InlinePlayer_VolumeOn:text"
+    let volumeWidth = raw.muted ? 31 : 30
+    let nextImage = raw.nextEnabled ? "theme:Icon_InlinePlayerNext:text" : "theme:Icon_InlinePlayerNext:darkGrayText"
+    let controls = [
+        playerControl("previous", raw.previousImage, 30, 30, l10n("VoiceOver.Common.Previous"), "", raw.previousEnabled),
+        playerControl("next", nextImage, 30, 30, l10n("VoiceOver.Common.Next"), "", raw.nextEnabled),
+        playerControl("close", "theme:Icon_Pip_Close:text", 24, 24, l10n("VoiceOver.Common.Close"), "", true)
+    ] + (raw.canRepeat ? [playerControl("mode", modeImage, 30, 30, modeLabel, modeValue, true)] : []) + [
+        playerControl("volume", volumeImage, volumeWidth, 30, l10n("VoiceOver.Common.Volume"), raw.muted ? l10n("VoiceOver.Common.Muted") : "", true),
+        playerControl("rate", raw.rateImage, raw.rateWidth, raw.rateHeight, l10n("VoiceOver.Common.PlaybackSpeed"), "", true)
+    ]
+    return [...raw, "controls": controls, "playlist": playlist, "previous": 30, "next": 30, "dismiss": 24,
+        "mode": raw.canRepeat ? 30 : 0, "volume": volumeWidth, "rate": raw.rateWidth,
+        "playLabel": raw.playing ? l10n("VoiceOver.Common.Pause") : l10n("VoiceOver.Common.Play"),
+        "title": raw.title == "" ? raw.artist : raw.title, "artist": raw.title == "" ? "" : raw.artist]
+}
+
+func voiceDate(sentAt, current) {
+    let stamp = formatDate(sentAt, "time")
+    return dates.sameDay(dateParts(sentAt), dateParts(current)) ? l10n("Time.TodayAt", stamp)
+        : dates.isTomorrow(current, sentAt) ? l10n("Time.YesterdayAt", stamp) : dates.fullDate(sentAt)
+}
+
+func transportTitle(track) = track.voice == true || track.roundVideo == true
+    ? ((track.sentAt ?? 0) <= 0 || track.now == nil ? track.title : track.title + " " + voiceDate(track.sentAt, track.now))
+    : track.artist == "" ? track.title : track.artist + " – " + track.title
+
+func timeTip(duration, fraction) {
+    let current = format.duration(duration * min(1, max(0, fraction ?? 0)))
+    let total = "  " + format.duration(duration)
+    let spans = [["text": current, "weight": "medium", "color": "text"], ["text": total, "color": "grayText"]]
+    return fraction == nil || duration <= 0 ? nil : ["spans": spans, "width": text.measure(spans, 13, 160, 1)[0], "fraction": fraction, "label": current + total]
+}
+
+func speedAvailable(track) = track.canRepeat != true || (track.duration ?? 0) >= 1200
+func rateKey(track) = track.music == true ? "musicRate" : "voiceRate"
+
+on toggleRate() {
+    if !rateConsumed {
+        let saved = previousRates[rateKey(bar)] ?? store.get(rateKey(bar)) ?? 1.7
+        let next = (bar.rateValue ?? 1) == 1 ? saved : 1
+        emit("control", "setRate", next)
+    }
+    rateConsumed = false
+}
+
+on applyBoost() {
+    if boost != nil && appliedBoost != boost {
+        appliedBoost = boost
+        boostReady = false
+        emit("boostRate", boost)
+        debounce("boostReady", 0.2) { boostReady = true }
+    }
+}
+
+on cancelRate() {
+    if rateHeld {
+        rateConsumed = true
+        emit("ratePress", false)
+    }
+}
+
+on ratePress(down) {
+    if !down && !rateHeld { return }
+    rateHeld = down
+    if down {
+        dragOffset = 0
+        rateConsumed = false
+    } else if boost != nil {
+        boost = nil
+        appliedBoost = nil
+        emit("boostRate", nil)
+    }
+    debounce("boostHold", 0.2) {
+        if down && rateHeld {
+            rateConsumed = true
+            boost = 2
+            emit("applyBoost")
+        }
+    }
+}
+
+on rateMove(distance) {
+    if rateHeld {
+        let delta = distance - dragOffset
+        dragOffset = distance
+        if boost != nil {
+            boost = clamp(boost + delta / 300, 0.5, 2.5)
+            if boostReady { emit("applyBoost") }
+            debounce("boostSettle", 0.12) { emit("applyBoost") }
+        }
+    }
+}
+
+on volumeVisibility(visible) { volumeOpen = visible }
+on volumeWheel(dx, dy, precise) {
+    let current = bar.volumeLevel ?? (bar.muted ? 0 : 1)
+    let level = playlist.scrolledVolume(current, dx, dy, precise)
+    if compact && level != current {
+        bar = [...bar, "volumeLevel": level, "muted": level == 0]
+        if level > 0 { lastVolume = level }
+        emit("control", "setVolume", level)
+    }
+}
+on transportPointer(inside) {
+    if inside { transportHover = true }
+    debounce("transportExit", 0.016) { if !inside { transportHover = false } }
+}
+on playlistHover(inside) {
+    debounce("playlist", 0.3) { if inside && bar.playlist { emit("control", "mode") } }
+}
+on previewAt(fraction, duration) {
+    tooltip = compact ? nil : timeTip(duration, fraction)
+    preview = tooltip == nil ? nil : tooltip.fraction
+}
+on chrome(raw) {
+    if rateHeld && (rateKey(raw) != rateKey(bar) || !speedAvailable(raw)) { emit("cancelRate") }
+    if compact && raw.rateValue == 1 && (bar.rateValue ?? 1) != 1 && rateKey(raw) == rateKey(bar) {
+        previousRates[rateKey(bar)] = bar.rateValue
+        store.set(rateKey(bar), bar.rateValue)
+    }
+    if raw.volumeLevel != nil && raw.volumeLevel > 0 { lastVolume = raw.volumeLevel }
+    let value = playerBar(raw)
+    if value.animated && bar.artist != "" && value.artist == "" {
+        artistFade = ["text": bar.artist, "color": bar.artistColor, "revision": artistFade.revision + 1]
+        debounce("artistFade", 0.2) {
+            artistFade = ["text": "", "color": "", "revision": artistFade.revision]
+        }
+    }
+    bar = compact ? [...value, "displayName": transportTitle(value)] : value
+    tooltip = compact ? nil : timeTip(raw.duration, preview)
+    preview = tooltip == nil ? nil : tooltip.fraction
+}
+on size(width, height, expansion) {
+    progressAtResize = progress
+    let h = compact ? 36 : max(0, height - 12)
+    let lineHeight = compact ? 6 : 2 + 20 * expansion
+    geometry = ["width": max(0, width - (compact ? 0 : 24)), "height": h, "lineY": h - lineHeight, "lineHeight": lineHeight,
+        "thickness": 2 + 4 * expansion, "expansion": expansion]
+}
+
+component PlayerIcon(control, x) {
+    Icon(name: control.image)
+        .frame(width: control.w, height: control.h)
+        .pressScale(1.03).pressOpacity(1)
+        .accessibility(control.label, value: control.value, role: "button")
+        .disabled(!control.enabled)
+        .onTap { if control.enabled { emit("control", control.id) } }
+        .onHover { if hovering && control.id == "volume" { emit("hover", control.id) } }
+        .margin(leading: x, top: floor((40 - control.h) / 2))
+        .id(control.id)
+}
+
+component PlayerMenuIcon(control, x) {
+    Icon(name: control.image)
+        .frame(width: control.w, height: control.h)
+        .pressScale(1.03).pressOpacity(1)
+        .accessibility(control.label, value: control.value, role: "button")
+        .disabled(!control.enabled)
+        .onTap { if control.enabled { emit("control", control.id) } }
+        .margin(leading: x, top: floor((40 - control.h) / 2))
+        .onMenu { if control.enabled { emit("control", control.id) } }
+        .id(control.id)
+}
+
+component CompactTransport(bar, w) {
+    let skips = bar.previousEnabled != false || bar.nextEnabled != false
+    let nameX = skips ? 91 : 41
+    let name = bar.displayName ?? transportTitle(bar)
+    let speed = speedAvailable(bar)
+    let rateX = w - 69
+    let repeatX = w - 39 - (speed ? 30 : 0) - (bar.canRepeat ? 30 : 0)
+    let orderX = repeatX - (bar.canRepeat ? 30 : 0)
+    let volumeX = orderX - 34
+    let positions = ["previous": 9, "next": 59, "close": w - 39, "mode": repeatX, "volume": volumeX]
+    let expanded = w >= 460 || transportHover || volumeOpen || rateHeld
+    let controls = filter(bar.controls, c => (expanded || c.id == "close" || c.id == "previous" || c.id == "next") && c.id != "rate" && (skips || (c.id != "previous" && c.id != "next")))
+    let images = ["previous": "backward.end.fill", "next": "forward.end.fill", "close": "xmark", "mode": bar.repeatMode == "one" ? "repeat.1" : "repeat",
+        "volume": bar.muted ? "speaker.slash.fill" : (bar.volumeLevel ?? 1) < 0.66 ? "speaker.wave.1.fill" : "speaker.wave.2.fill"]
+    let rate = boost ?? bar.rateValue ?? 1
+    let rateText = str(round(rate * 10) / 10) + "X"
+    let time = fetching ? string(round(progress * 100)) + "%" : format.duration(scrubbing || played == nil ? (bar.duration ?? 0) * progress : played)
+    let timeWidth = expanded && volumeX - nameX >= 100 ? text.measure(time, 13, 80, 1)[0] + 12 : 0
+    let available = max(0, (expanded ? volumeX : w - 39) - nameX - 8 - timeWidth)
+    ZStack(alignment: .topLeading) {
+        for control in controls key control.id {
+            let active = control.id == "mode" ? bar.repeatMode != "none" : control.id != "close" && control.enabled
+            MusicToggleButton(image: images[control.id], on: active, palette: ["transport": true])
+                .accessibility(control.id == "mode" ? l10n("DateSelector.Schedule.Repeat") : control.label, value: control.value, role: "button")
+                .disabled(!control.enabled)
+                .onTap {
+                    if control.id == "volume" { emit("control", "volume", lastVolume) }
+                    else if control.enabled { emit("control", control.id == "mode" ? "repeat" : control.id) }
+                }
+                .onScroll { if control.id == "volume" { emit("volumeWheel", dx, dy, precise) } }
+                .onHover {
+                    emit("transportPointer", hovering)
+                    if hovering && control.id == "volume" { emit("hover", "volume") }
+                }
+                .margin(leading: positions[control.id]).id(control.id)
+        }
+        if speed && expanded {
+            MusicToggleButton(image: "speed", on: rate != 1, palette: ["transport": true, "rate": rateText])
+                .accessibility(l10n("VoiceOver.Common.PlaybackSpeed"), value: rateText, role: "button")
+                .onPress { emit("ratePress", pressed) }
+                .onDrag { if !ended { emit("rateMove", dx) } }.dragThreshold(boost == nil ? 4 : 0)
+                .onTap { emit("toggleRate") }
+                .onMenu { emit("control", "rate") }
+                .onHover {
+                    emit("transportPointer", hovering)
+                    if hovering && boost == nil { emit("hover", "rate") }
+                }
+                .margin(leading: rateX).id("rate")
+        }
+        MusicToggleButton(image: bar.playing ? "pause.fill" : "play.fill", on: true, palette: ["transport": true])
+            .accessibility(bar.playLabel, role: "button").onTap { emit("control", "play") }
+            .onHover { emit("transportPointer", hovering) }
+            .margin(leading: skips ? 34 : 9).id("play")
+        if expanded && bar.canRepeat {
+            MusicToggleButton(image: bar.order == "random" ? "shuffle" : "icon.playlist.order." + (bar.order ?? "normal"), on: bar.order == "random" || bar.order == "reversed", palette: ["transport": true])
+                .accessibility(l10n("VoiceOver.Common.PlaybackOrder"), role: "button").onTap { emit("control", "order") }
+                .onHover {
+                    emit("transportPointer", hovering)
+                    if hovering { emit("hover", "order") }
+                }
+                .margin(leading: orderX).id("order")
+        }
+        if available > 0 {
+            HStack(spacing: 0) {
+                Label(text: name, role: .textBold).lineLimit(1).grow()
+                if timeWidth > 0 {
+                    Label(text: time, role: .secondary).lineLimit(1).textAlign(.trailing).frame(width: timeWidth).id("elapsed")
+                }
+            }.frame(width: available + timeWidth, height: 34)
+                .accessibility(name, role: !bar.playlist && bar.canOpen ? "button" : "text")
+                .onTap { if !bar.playlist && bar.canOpen { emit("message") } }
+                .onHover {
+                    emit("transportPointer", hovering)
+                    if bar.playlist { emit("playlistHover", hovering) }
+                }.margin(leading: nameX).id("track")
+        }
+    }.frame(width: w, height: 36).layoutDirection(.leftToRight).onHover { emit("transportPointer", hovering) }
+}
+
+component PlayerBar(bar, geometry, artistFade) {
+    let w = geometry.width
+    let textX = 74 + bar.previous + bar.next
+    let textWidth = max(0, w - (124 + bar.previous + bar.next + bar.dismiss + bar.rate + 10 + bar.volume + bar.mode))
+    let volumeX = w - 22 - bar.dismiss - bar.volume
+    let rateX = volumeX - 10 - bar.rate
+    let positions = ["previous": 10, "next": 54 + bar.previous, "close": w - 12 - bar.dismiss, "mode": rateX - 10 - bar.mode, "volume": volumeX, "rate": rateX]
+    let inset = compact ? 0 : 20
+    let trackWidth = max(0, w - 2 * inset)
+    ZStack(alignment: .topLeading) {
+        PlayerBarGlass(width: w, height: geometry.height)
+        if compact {
+            CompactTransport(bar: bar, w: w)
+        } else {
+            for control in bar.controls key control.id {
+                let x = positions[control.id]
+                if control.id == "rate" {
+                    PlayerMenuIcon(control: control, x: x)
+                } else {
+                    PlayerIcon(control: control, x: x)
+                }
+            }
+            IconButtonFrame(image: "playerbar:play") {
+                Media("playerbar:play").frame(width: 34, height: 34).accessibility(role: "none")
+            }.frame(width: 34, height: 34).pressScale(1.03).pressOpacity(1)
+                .accessibility(bar.playLabel, role: "button")
+                .onTap { emit("control", "play") }
+                .margin(leading: 15 + bar.previous, top: 3).id("play")
+            if textWidth > 0 {
+                if artistFade.text != "" {
+                    PlayerArtistLine(text: artistFade.text, color: artistFade.color, textWidth: textWidth)
+                        .margin(leading: textX, top: 20).opacity(0)
+                        .keyframes(opacity: [1, 0], duration: 0.2, curve: "easeOut", restart: artistFade.revision)
+                        .accessibility(role: "none").id("outgoingArtist")
+                }
+                ZStack(alignment: .topLeading) {
+                    if bar.artist != "" {
+                        Label(text: bar.title).lineLimit(1).frame(maxWidth: textWidth).margin(top: 4)
+                        PlayerArtistLine(text: bar.artist, color: bar.artistColor, textWidth: textWidth).margin(top: 20)
+                    } else {
+                        HStack { Label(text: bar.title).lineLimit(1).frame(maxWidth: textWidth) }
+                            .frame(height: 40).pixelCenter("round")
+                    }
+                }
+                    .frame(height: 40)
+                    .accessibility(bar.artist == "" ? bar.title : bar.title + ", " + bar.artist, role: bar.playlist || bar.canOpen ? "button" : "text")
+                    .onTap {
+                        if bar.playlist { emit("control", "mode") }
+                        else if bar.canOpen { emit("message") }
+                    }
+                    .margin(leading: textX).id("track")
+            }
+        }
+        if !compact || (bar.voice != true && bar.roundVideo != true) {
+            PlayerProgressTrack(position: progress, lineWidth: geometry.thickness, ranges: ranges, preview: preview, rangeColor: bar.rangeColor, previewColor: bar.previewColor, fetching: fetching, fetchTint: bar.fetchTint, expansion: geometry.expansion)
+                .playback(scrubbing || (compact && fetching) ? nil : clock)
+                .disabled(compact && fetching)
+                .animation(duration: scrubbing || !animates || progress == progressAtResize ? 0 : 0.2, curve: "linear")
+                .frame(width: trackWidth, height: geometry.lineHeight)
+                .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(round(progress * 100))%")
+                .onScrub {
+                    if phase == "start" {
+                        scrubbing = true
+                    } else if phase == "end" {
+                        scrubbing = false
+                    } else if phase == "hover" && !compact {
+                        emit("scrub", value)
+                    }
+                }
+                .onChange {
+                    progress = newValue
+                    emit("seek", newValue)
+                }
+                .margin(leading: inset, top: geometry.lineY).id("progress")
+        }
+        if tooltip != nil {
+            let tooltipWidth = tooltip.width + 16
+            let tooltipX = min(max(inset + trackWidth * tooltip.fraction + 12, inset), max(inset, inset + trackWidth - tooltipWidth))
+            let tooltipY = compact ? 2 : geometry.lineY + geometry.lineHeight / 2 + geometry.thickness / 2 + 4
+            PlayerTimePill(spans: tooltip.spans, textWidth: tooltip.width, smooth: smooth)
+                .hitThrough().accessibility(role: "staticText", value: tooltip.label)
+                .margin(leading: tooltipX, top: tooltipY).id("tooltip")
+        }
+    }.frame(width: w, height: geometry.height).margin(leading: compact ? 0 : 12, top: compact ? 0 : 12)
+}
+
+ZStack(alignment: .topLeading) {
+    PlayerBar(bar: bar, geometry: geometry, artistFade: artistFade)
+}.fillWidth().fillHeight()

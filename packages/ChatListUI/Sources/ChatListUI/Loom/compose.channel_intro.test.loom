@@ -1,0 +1,6 @@
+test "both create actions advance the channel flow without popping the intro" {
+    tap("create")
+    handle("done")
+    expectEvent("next", count: 2)
+    expectCall("ui.done", count: 0)
+}

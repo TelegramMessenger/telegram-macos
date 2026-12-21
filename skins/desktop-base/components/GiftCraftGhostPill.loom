@@ -1,0 +1,3 @@
+component GiftCraftGhostPill() {
+    Rect().fill("#FFFFFF17").border("#FFFFFF2E", 1).cornerRadius(18).frame(width: 238, height: 36)
+}

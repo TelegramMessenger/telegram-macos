@@ -1,0 +1,73 @@
+import entities from "telegram:entities"
+import markdown from "telegram:markdown"
+import text
+
+func bannerTitle(d) {
+    let ink = d.kind == "hidden" || d.kind == "folder" ? "accent" : d.kind == "frozen" ? "red" : "text"
+    let base = ["color": ink, "size": d.kind == "deprecated" || d.kind == "folder" ? 14 : 13, "weight": "medium"]
+    return d.kind == "balance" ? [["text": "🤡", "size": 13, "emoji": "lottie:star_currency_new:loop:plain"], ["text": " " + d.title, "size": 13, "color": ink]]
+        : d.kind == "suggestion" ? entities.spans(d.title, d.titleEntities, ["base": ["size": 13, "color": ink], "inert": true])
+        : d.kind == "birthday" && d.avatars > 0 ? markdown.spans(d.title, ["base": base, "bold": ["color": "accent"]])
+        : [[...base, "text": d.title]]
+}
+
+func bannerInfo(d) {
+    let base = ["size": 13, "color": "grayText"]
+    return d.kind == "frozen" ? map(markdown.spans(d.info, ["base": base, "bold": ["weight": "medium"], "link": ["color": "accent"]]), s => [...s, "link": nil])
+        : entities.spans(d.info, d.infoEntities, ["base": base, "inert": true])
+}
+
+func bannerWidth(d, w) = d.kind == "birthday" ? (d.avatars == 0 ? max(1, w - 53) : max(1, w - 93 - (d.avatars - 1) * 20))
+    : d.kind == "deprecated" || d.kind == "folder" ? w - 40 : w - 35 - (d.icon == true ? 40 : 0)
+
+func bannerLine(spans, width, limit) {
+    let size = text.measure(spans, spans[0].size ?? 13, max(1, width), limit)
+    return ["spans": spans, "width": size[0], "height": size[1], "label": trim(join(map(spans, s => s.emoji == nil ? s.text : ""), ""))]
+}
+
+func bannerLayout(d, w) {
+    let width = bannerWidth(d, w)
+    let title = bannerLine(bannerTitle(d), width, d.kind == "deprecated" || d.kind == "folder" ? 0 : d.kind == "birthday" ? 2 : 1)
+    let info = bannerLine(bannerInfo(d), width, d.kind == "birthday" || d.kind == "grace" ? 2 : 0)
+    let padding = d.kind == "deprecated" ? 26 : d.kind == "folder" ? 20 : 24
+    return ["title": title, "info": info, "label": title.label, "value": info.label, "height": padding + title.height + info.height]
+}
+
+func birthdayCaption(n, name) {
+    return n == 0 ? ["title": l10n("ChatList.Birthday.Add.Title"), "info": l10n("ChatList.Birthday.Add.Info")] :
+        ["title": n == 1 ? l10n("ChatList.BirthdaySingleTitle", name) : l10n("ChatList.BirthdayMultipleTitle_other", n),
+         "info": l10n("ChatList.BirthdayInfoNew_other", n), "avatars": min(2, n)]
+}
+
+func birthdayLayout(row, width) {
+    let caption = birthdayCaption(row.birthdayCount ?? count(row.avatars), row.birthdayName ?? "")
+    return bannerLayout([...caption, "kind": "birthday", "avatars": count(row.avatars)], width)
+}
+
+func graceLayout(width) = bannerLayout(["kind": "grace", "title": l10n("ChatList.GracePeriod.Title"), "info": l10n("ChatList.GracePeriod.Info")], width)
+func deprecatedLayout(width) = bannerLayout(["kind": "deprecated", "title": l10n("Deprecated.Title"), "info": l10n("Deprecated.Text")], width)
+func folderTitle(count) = l10n("ChatList.FolderUpdates.Title_other", count)
+func folderLayout(count, width) = bannerLayout(["kind": "folder", "title": folderTitle(count), "info": ""], width)
+
+func auctionWon(a) = a.place != nil && a.place <= (a.perRound ?? 0)
+
+func auctionStatus(active, outbid) = count(active) == 1 ?
+    (outbid == 0 ? l10n("Star.Auction.Option.Info.YouAreWinning_other", active[0].place) : l10n("Star.Auction.Option.Info.Outbid")) :
+    outbid == 0 ? l10n("Star.Auction.Option.Info.YouAreWinningInAll") :
+    outbid == count(active) ? l10n("Star.Auction.Option.Info.YouHaveBeenOutbidInAll") :
+    l10n("Star.Auction.Option.Info.OutbidCountable_other", outbid)
+
+func auctionNotice(active, now, width) {
+    let upcoming = count(active) == 1 && (active[0].start ?? 0) > now
+    let title = count(active) == 1 ? l10n(upcoming ? "ChatList.UpcomingAuction" : "ChatList.ActiveAuction.Title_ZeroValueHolder")
+        : l10n("ChatList.ActiveAuction.Title_other", count(active))
+    let outbid = count(active, a => !auctionWon(a))
+    let status = auctionStatus(active, outbid)
+    let gifts = filter(slice(active, max(0, count(active) - 3), count(active)), a => a.sticker != nil)
+    let icons = map(gifts, a => ["text": "🤡", "emoji": a.sticker, "size": 13, "weight": "regular"])
+    let headline = bannerLine(icons + [["text": "  " + title, "size": 14, "weight": "medium"]], width - 40, 0)
+    let info = bannerLine([["text": status, "size": 13, "color": outbid == 0 ? "grayText" : "red"]], width - 40, 0)
+    let button = bannerLine([["text": l10n("ChatList.AuctionInfo.View"), "size": 13, "weight": "medium", "color": "accentText"]], width, 1)
+    return ["kind": "notice", "title": headline.spans, "info": info.spans, "titleHeight": headline.height,
+            "label": title, "auctionStatusValue": status, "auctionButton": button, "height": headline.height + info.height + 14]
+}

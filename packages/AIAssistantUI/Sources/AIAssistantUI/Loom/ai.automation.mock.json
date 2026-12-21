@@ -1,0 +1,60 @@
+{
+  "state": {
+    "automation": {
+      "id": 4,
+      "kind": "schedule",
+      "title": "Morning digest",
+      "everyMinutes": 1440,
+      "nextRun": 1765861200,
+      "instructions": "Summarise **unread** channels.",
+      "lastResult": "Three channels had news."
+    }
+  },
+  "libraries": {
+    "format.dateTime": {
+      "value": "Dec 16, 9:00 AM"
+    },
+    "ai.automationMarkdown": {
+      "value": {
+        "text": "Summarise unread channels and list what needs an answer.",
+        "spans": null
+      }
+    }
+  },
+  "width": 420,
+  "height": 620,
+  "scenarios": {
+    "paused": {
+      "state": {
+        "paused": true
+      }
+    },
+    "watch": {
+      "state": {
+        "automation": {
+          "id": 5,
+          "kind": "watch",
+          "title": "Design chat",
+          "everyMinutes": 0,
+          "nextRun": null,
+          "instructions": "",
+          "lastResult": ""
+        }
+      }
+    },
+    "dark": {
+      "theme": "dark",
+      "state": {
+        "automation": {
+          "id": 4,
+          "kind": "schedule",
+          "title": "Hourly check",
+          "everyMinutes": 120,
+          "nextRun": null,
+          "instructions": "Check the inbox.",
+          "lastResult": ""
+        }
+      }
+    }
+  }
+}

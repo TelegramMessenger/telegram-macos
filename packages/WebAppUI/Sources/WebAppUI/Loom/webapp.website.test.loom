@@ -1,0 +1,29 @@
+test "browser history uses the selected direction and index" {
+    handle("history", args: [false, 2])
+    expectCall("ui.publish", args: [["backHistory", 2]], count: 1)
+}
+
+test "only an issued login request can trigger authorization" {
+    set(source: "page")
+    handle("oauthRequest", args: [""])
+    expectCall("messages.authorizeLink", count: 0)
+    handle("oauthRequest", args: ["request"])
+    expectCall("messages.authorizeLink", args: ["page", "request"], count: 1)
+}
+
+test "navigation closes only after exhausting history" {
+    set(page: ["canGoBack": true])
+    handle("escape")
+    expectCall("ui.publish", args: [["back", nil]], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "home keeps the address from when the menu opened" {
+    set(page: ["url": "https://example.org/sub", "mainPage": "https://example.org", "canGoBack": true])
+    handle("menuRequested")
+    set(page: ["url": "https://example.com", "mainPage": "", "canGoBack": false])
+    handle("menuPicked", args: ["home"])
+    expectCall("ui.publish", args: [["address", "https://example.org"]], count: 1)
+    handle("webClosed")
+    expectCall("ui.done", count: 1)
+}

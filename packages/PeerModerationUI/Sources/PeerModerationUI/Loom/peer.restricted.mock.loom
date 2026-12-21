@@ -1,0 +1,38 @@
+scenario "default" {
+    width(350)
+    height(1200)
+    state(
+        peerId: "10", memberId: "1", participant: "member", reference: 1800000000,
+        chat: ["defaults": 8388608, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "1", "kind": "user", "title": "Member", "deleted": false, "presence": ["status": "online", "at": 4102444800]]
+    )
+}
+
+scenario "exception" {
+    width(350)
+    height(1200)
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 17, banUntil: 1800003600, bannedBy: "5", bannedAt: 1799996400,
+        chat: ["defaults": 131072, "isForum": true, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "bot", "title": "Bot", "deleted": false, "presence": nil],
+        author: ["id": "5", "kind": "user", "title": "Admin", "deleted": false]
+    )
+}
+
+scenario "stickers" {
+    width(350)
+    height(1200)
+    state(
+        peerId: "10", memberId: "3", participant: "member", reference: 1800000000,
+        banFlags: 524296, banUntil: 2147483647,
+        chat: ["defaults": 1024, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "3", "kind": "user", "title": "Member", "deleted": false, "presence": ["status": "online", "at": 4102444800]]
+    )
+}
+
+scenario "unavailable" {
+    width(350)
+    height(600)
+    state(peerId: "10", memberId: "1", chat: ["defaults": nil, "isForum": false, "isGroup": true, "isChannel": true])
+}

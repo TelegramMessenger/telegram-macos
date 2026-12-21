@@ -1,13 +1,29 @@
-import chatHeader
+import navigate
+import messages
+import peers
+import chats
+import text
+import ui
 import "./chat.header.part.common.loom"
 import "./chat.header.part.panelcontent.loom"
 import "./chat.header.part.paneldata.loom"
+import "./chat.header.part.groupcall.loom"
 
+func panelHeights(m) = mergeRecord([
+    "search": 40, "searchTags": 75, "report": 36, "reportStatus": 66, "paid": 40, "compact": 36, "manager": 40,
+    "pinned": m.pinnedPanelHeight ?? 40, "call": m.callPanelHeight ?? 40,
+    "requests": m.requestsPanelHeight ?? 36, "translate": m.translatePanelHeight ?? 36
+], m.panelInset == 0 ? ["stackedPin": m.pinnedPanelHeight ?? 40] : [:])
+func panelContentHeight(kind) = kind == "pinned" || kind == "groupcall" || kind == "botmanager" || kind == "removepaid" ? 40 :
+    kind == "translate" || kind == "pendingrequests" || kind == "promo" || kind == "requestchat" || kind == "restarttopic" ? 36 : nil
+func panelContentY(kind, height) = panelContentHeight(kind) == nil ? 0 : floor((height - panelContentHeight(kind)) / 2)
+
+func actionPending(p, id) = p.pending != nil && p.pending != "" && p.pending == (id == "blockBot" ? "block" : id)
 func actionsButtonWidth(width, p) = floor(max(0, width - p.areaInset) / max(1, count(p.buttons)))
 func pinnedDismissLabel(count) = count <= 1 ? l10n("VoiceOver.Common.Close") : l10nPlural("Chat.Title.PinnedMessages", count)
 func pinnedBannerLabel(p) {
     let current = last(filter(p.items, it => it.leaving == nil))
-    return current == nil ? (p.nativeLabel ?? "") : join(filter([current.headerLabel, current.messageLabel], label => label != ""), ". ")
+    return current == nil ? "" : join(filter([current.headerLabel, current.messageLabel], label => label != ""), ". ")
 }
 func translateWidth(width, p) = p.width > 0 ? p.width : width
 func translateMorph(p) = p.morph ?? 0
@@ -23,47 +39,49 @@ func promoLabel(p) = p.title == nil && p.text == nil
 
 component HeaderActions(p, width, ns) {
     ZStack(alignment: .topLeading) {
-        let data = headerActionsData(p)
+        let data = headerActionsData(p, width)
         HStack(spacing: 0) {
             for b in data.buttons key b.id {
                 if data.fit {
                     HStack(spacing: 0) {
-                        TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon)
-                            .id(ns + b.id)
+                        TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon, loading: actionPending(p, b.id))
+                            .id(ns + b.id).onPress {}
                             .accessibility(b.title, role: "button")
+                            .busy(actionPending(p, b.id))
                             .onTap {
                                 if b.id == "add" {
-                                    chatHeader.addContact(ns)
+                                    emit("addContact", ns)
                                 } else if b.id == "block" || b.id == "blockBot" {
-                                    chatHeader.blockContact(ns)
+                                    emit("blockContact", ns)
                                 } else if b.id == "unarchive" {
-                                    chatHeader.unarchive(ns)
+                                    emit("unarchive", ns)
                                 } else if b.id == "share" {
-                                    chatHeader.shareContact(ns)
+                                    emit("shareContact", ns)
                                 } else if b.id == "report" {
-                                    chatHeader.reportSpam(ns)
+                                    emit("reportSpam", ns)
                                 } else if b.id == "setPhoto" {
-                                    chatHeader.setBotPhoto(ns)
+                                    emit("setBotPhoto", ns)
                                 }
                             }
                     }.justify(.center).pixelCenter("round").frame(width: actionsButtonWidth(width, data), height: data.height)
                 } else {
-                    TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon, width: actionsButtonWidth(width, data), height: data.height)
-                        .id(ns + b.id)
+                    TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon, width: actionsButtonWidth(width, data), height: data.height, loading: actionPending(p, b.id))
+                        .id(ns + b.id).onPress {}
                         .accessibility(b.title, role: "button")
+                        .busy(actionPending(p, b.id))
                         .onTap {
                             if b.id == "add" {
-                                chatHeader.addContact(ns)
+                                emit("addContact", ns)
                             } else if b.id == "block" || b.id == "blockBot" {
-                                chatHeader.blockContact(ns)
+                                emit("blockContact", ns)
                             } else if b.id == "unarchive" {
-                                chatHeader.unarchive(ns)
+                                emit("unarchive", ns)
                             } else if b.id == "share" {
-                                chatHeader.shareContact(ns)
+                                emit("shareContact", ns)
                             } else if b.id == "report" {
-                                chatHeader.reportSpam(ns)
+                                emit("reportSpam", ns)
                             } else if b.id == "setPhoto" {
-                                chatHeader.setBotPhoto(ns)
+                                emit("setBotPhoto", ns)
                             }
                         }
                 }
@@ -71,63 +89,89 @@ component HeaderActions(p, width, ns) {
         }
         if count(data.status) > 0 {
             HStack(spacing: 0) {
-                Text(spans: data.status).font(size: 12).color(.secondary).textAlign(.center).frame(maxWidth: max(0, width - 80))
-                    .id(ns + "status")
-                    .onLink { if url == "premium" { chatHeader.profilePremium(ns) } }
+                TintedRichLabel(spans: data.status, font: 12, ink: "secondary").textAlign(.center).frame(maxWidth: max(0, width - 80))
+                    .id(ns + "status").onPress {}
+                    .onLink { if url == "premium" { emit("profilePremium", ns) } }
             }.justify(.center).pixelCenter("round").frame(width: width).margin(top: data.statusY)
         }
         if data.dismiss {
-            Image("icon.chatHeaderDismiss")
+            Picture(name: "icon.chatHeaderDismiss")
                 .margin(leading: width - 10 - data.dismissWidth, top: data.dismissY)
                 .pressOpacity(1)
-                .id(ns + "dismiss")
+                .id(ns + "dismiss").onPress {}
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                .onTap { chatHeader.dismiss() }
+                .onTap { emit("dismiss") }
         }
     }.fillWidth().fillHeight()
 }
 
 component HeaderRestartTopic(ns) {
     ZStack {
-        Text(l10n("ChatHeader.RestartTopic")).font(size: 13).color(.text).lineLimit(1).id(ns + "title")
+        Label(text: l10n("ChatHeader.RestartTopic"), role: .primary).lineLimit(1).id(ns + "title")
     }.pixelCenter("round").fillWidth().fillHeight().padding(h: pageInset)
         .pressOpacity(0.8)
         .id(ns + "restart-topic")
         .accessibility(l10n("ChatHeader.RestartTopic"), role: "button")
-        .onTap { chatHeader.restartTopic() }
+        .onTap { emit("restartTopic") }
 }
 
 component HeaderRequestChat(p, width, ns) {
     ZStack(alignment: .topLeading) {
-        let data = headerRequestData(p)
+        let data = headerRequestData(p, width)
         ZStack {
-            Text(spans: data.spans).font(size: 13).color(.text).frame(maxWidth: max(0, width - 60)).offset(y: data.overflowY)
+            TintedRichLabel(spans: data.spans, font: "body", ink: "text").frame(maxWidth: max(0, width - 60)).offset(y: data.overflowY)
         }.pixelCenter("round").frame(width: width, height: 36)
             .pressOpacity(1)
             .id(ns + "request")
             .accessibility(data.text, role: "button")
-            .onTap { chatHeader.requestChat(ns) }
-        Image("icon.chatHeaderDismiss")
+            .onTap {
+                if data.info != nil { ui.info(data.info) }
+                emit("requestChat", ns)
+            }
+        Picture(name: "icon.chatHeaderDismiss")
             .margin(leading: width - 10 - data.dismissWidth, top: data.dismissY)
             .pressOpacity(1)
-            .id(ns + "dismiss")
+            .id(ns + "dismiss").onPress {}
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-            .onTap { chatHeader.dismiss() }
+            .onTap { emit("dismiss") }
     }.fillWidth().fillHeight()
 }
 
-component HeaderRemovePaid(p, width, ns) {
+component HeaderRemovePaid(p, width, ns, feePhase) {
     ZStack(alignment: .topLeading) {
         let data = headerFeeData(p)
         HStack(spacing: 0) {
-            Text(spans: data.spans).font(size: 13).color(.secondary).textAlign(.center).frame(maxWidth: width)
+            TintedRichLabel(spans: data.spans, font: "body", ink: "secondary").textAlign(.center).frame(maxWidth: width)
         }.justify(.center).pixelCenter("round").frame(width: width).margin(top: 5)
             .accessibility(data.text, role: "text")
         ZStack(alignment: .bottom) {
-            TextButton(title: l10n("Chat.Header.RemoveFee"), weight: "medium", color: "text", scale: 1.03)
-                .id(ns + "removeFee")
+            TextButton(title: l10n("Chat.Header.RemoveFee"), weight: "medium", color: "text", scale: 1.03, loading: feePhase == "waiting")
+                .id(ns + "removeFee").onPress {}
                 .accessibility(l10n("Chat.Header.RemoveFee"), role: "button")
-                .onTap { chatHeader.removeFee(ns) }
+                .busy(feePhase == "waiting")
+                .onTap(exclusive: true) {
+                    if feePhase == "" && p.scopeId != nil && p.targetId != nil {
+                        feePhase = "loading"
+                        let spinner = after(0.1) { feePhase = "waiting" }
+                        try {
+                            let request = await peers.prepareFeeException(p.scopeId, p.targetId)
+                            spinner.cancel()
+                            feePhase = "confirming"
+                            if request != nil {
+                                try {
+                                    let answer = await ui.ask(headerRemoveFeeQuestion([...request, "title": p.title ?? p.peerTitle, "monoforum": p.monoforum]))
+                                    let confirmed = answer.button == "ok"
+                                    peers.finishFeeException(request.token, confirmed, confirmed && request.revenue > 0 && answer.checked)
+                                } catch err {
+                                    peers.finishFeeException(request.token, false, false)
+                                }
+                            }
+                        } catch err {
+                            spinner.cancel()
+                        }
+                        feePhase = ""
+                    }
+                }
         }.pixelCenter("round").padding(bottom: 5).frame(width: width, height: 40)
     }.fillWidth().fillHeight()
 }
@@ -136,49 +180,65 @@ component HeaderPendingRequests(p, width, ns) {
     ZStack(alignment: .topLeading) {
         let data = headerPendingData(p)
         for a in data.avatars key a.key {
-            Image(partImage(ns, a.name)).frame(width: 30, height: 30).margin(leading: 10 + a.x, top: 3).transition("springGrow|springShrink").animation(duration: 0.4, curve: "easeOut")
+            StackedAvatar(image: partImage(ns, a.name), size: 30, cut: 3, clipped: a.clipped).margin(leading: 10 + a.x, top: 3).transition("springGrow|springShrink").animation(duration: 0.4, curve: "easeOut")
         }
         HStack(spacing: 0) {
-            Text(data.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: max(0, width - 150))
+            TintedLabel(text: data.title, font: "body", ink: "text", weight: "medium").lineLimit(1).frame(maxWidth: max(0, width - 150))
         }.justify(.start).pixelCenter("round").padding(leading: pendingTextX(width, data)).frame(width: width, height: 36).accessibility(role: "none")
-        Image("icon.chatHeaderDismiss")
+        Picture(name: "icon.chatHeaderDismiss")
             .margin(leading: width - 10 - data.dismissWidth, top: data.dismissY)
             .pressOpacity(1)
-            .id(ns + "dismiss")
+            .id(ns + "dismiss").onPress {}
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-            .onTap { chatHeader.dismissPendingRequests(ns) }
+            .onTap { emit("dismissPendingRequests", ns, data.peerIds ?? []) }
     }.frame(width: width, height: 36)
         .pressOpacity(1)
         .id(ns + "open")
         .accessibility(headerPendingTitle(p), role: "groupWithChildren")
-        .onTap { chatHeader.openPendingRequests(ns) }
+        .onTap { emit("openPendingRequests", ns) }
 }
 
 component HeaderPromo(p, width, ns) {
     ZStack(alignment: .topLeading) {
+        let dismissWidth = p.dismissIcon == nil ? p.dismissWidth : p.dismissIcon.width
+        let dismissY = p.dismissIcon == nil ? p.dismissY : headerIconY(36, p.dismissIcon.height, p.dismissIcon.scale)
         PromoContent(p: p, width: width, ns: ns).accessibility(role: "none")
-        Image("icon.chatHeaderDismiss")
-            .margin(leading: width - 10 - p.dismissWidth, top: p.dismissY)
+        Picture(name: "icon.chatHeaderDismiss")
+            .margin(leading: width - 10 - dismissWidth, top: dismissY)
             .pressOpacity(1)
-            .id(ns + "dismiss")
+            .id(ns + "dismiss").onPress {}
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-            .onTap { chatHeader.dismissPromo(ns) }
+            .onTap { emit("dismissPromo", ns) }
     }.frame(width: width, height: 36)
         .pressOpacity(1)
         .id(ns + "open")
         .accessibility(promoLabel(p), role: "groupWithChildren")
-        .onTap { chatHeader.openPromo(ns) }
+        .onTap {
+            if p.promo == "proxy" {
+                let answer = await ui.ask(["title": l10n("Chat.ProxySponsored.AlertHeader"), "text": l10n("Chat.ProxySponsored.AlertText"), "third": l10n("Chat.ProxySponsored.AlertSettings")])
+                if answer.button == "third" { emit("openPromo", ns) }
+            } else if p.promo == "psa" && (p.learnMore ?? "") != "" {
+                let answer = await ui.ask(["title": p.title, "text": p.text, "third": p.learnMore])
+                if answer.button == "third" { emit("openPromo", ns) }
+            }
+        }
 }
 
-component HeaderTranslate(p, width, ns) {
+
+component HeaderTranslate(p, width, ns, flat = false) {
     ZStack(alignment: .topLeading) {
         let title = headerTranslateTitle(p)
         let actionsY = p.actionsHeight == nil ? p.actionsY : headerIconY(p.height, p.actionsHeight, p.backingScale)
         ZStack(alignment: .topLeading) {
             HStack(spacing: 6) {
-                Image("icon.chatHeaderTranslate")
-                Text(title).font(size: 13).color(.text).lineLimit(1).textAlign(.center).offset(y: -1)
-                    .animation(duration: translateMorph(p), curve: "easeOut").contentTransition("textMorph")
+                Picture(name: "icon.chatHeaderTranslate")
+                if flat {
+                    TintedLabel(text: title, font: "body", ink: "accent", weight: "semibold").lineLimit(1).textAlign(.center).offset(y: -1)
+                        .animation(duration: translateMorph(p), curve: "easeOut").contentTransition("textMorph")
+                } else {
+                    Label(text: title, role: .primary).lineLimit(1).textAlign(.center).offset(y: -1)
+                        .animation(duration: translateMorph(p), curve: "easeOut").contentTransition("textMorph")
+                }
             }.pixelCenter("round").frame(width: translateWidth(width, p), height: p.height)
                 .animation(duration: translateMorph(p) > 0 ? translateMorph(p) : p.resize, curve: translateMorph(p) > 0 ? "easeOut" : p.resizeCurve)
         }.frame(width: translateWidth(width, p), height: p.height)
@@ -186,82 +246,105 @@ component HeaderTranslate(p, width, ns) {
             .pressOpacity(0.8)
             .id(ns + "translate")
             .accessibility(title, role: "button")
-            .onTap { chatHeader.toggleTranslation(ns) }
-        Image("icon.chatHeaderTranslateActions")
+            .onTap { emit("toggleTranslation", ns) }
+        Picture(name: "icon.chatHeaderTranslateActions")
             .margin(leading: translateWidth(width, p) - 10 - p.actionsWidth, top: actionsY)
             .animation(duration: p.resize, curve: p.resizeCurve)
             .pressScale(1.03)
-            .id(ns + "options")
+            .id(ns + "options").onPress {}
             .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
-            .onTap { chatHeader.translationMenu(ns) }
-            .onMenu { chatHeader.translationMenu(ns) }
-            .onLongPress { chatHeader.translationMenu(ns) }
+            .onTap { emit("translationMenu", ns) }
+            .onMenu { emit("translationMenu", ns) }
+            .onLongPress { emit("translationMenu", ns) }
     }.fillWidth().fillHeight()
 }
+
+func botSettingsMenuItems() = [
+    ["title": l10n("Chat.BotManager.Context.Manage"), "id": "manage", "icon": "menu_gear"],
+    ["separator": true],
+    ["title": l10n("Chat.BotManager.Context.Revoke"), "id": "revoke", "icon": "menu_clear_history", "destructive": true]
+]
+
+func pinnedMenuItems() = [["title": l10n("Chat.Context.Pinned.Hide"), "id": "hide", "icon": "menu_unpin"]]
 
 component HeaderBotManager(p, width, ns) {
     ZStack(alignment: .topLeading) {
         let data = headerBotManagerData(p)
-        Image(partImage(ns, data.avatar)).frame(width: 30, height: 30).margin(leading: 25, top: 5).pressOpacity(1).id(ns + "avatar").onTap { chatHeader.botManagerAvatar(ns) }
-        Text(data.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: botManagerTextWidth(width, data)).margin(leading: 66, top: 6)
+        Picture(name: partImage(ns, data.avatar)).frame(width: 30, height: 30).margin(leading: 25, top: 5).pressOpacity(1).id(ns + "avatar").onPress {}.onTap { emit("botManagerAvatar", ns) }
+        TintedLabel(text: data.title, font: "body", ink: "text", weight: "medium").lineLimit(1).frame(maxWidth: botManagerTextWidth(width, data)).margin(leading: 66, top: 6)
         ZStack(alignment: .bottomLeading) {
-            Text(data.status).font(size: 13).color(.secondary).lineLimit(1).frame(maxWidth: botManagerTextWidth(width, data))
+            Label(text: data.status, role: .primary, tone: .secondary).lineLimit(1).frame(maxWidth: botManagerTextWidth(width, data))
         }.padding(leading: 66, bottom: 6).frame(width: width, height: 40)
         if data.showStop {
-            TextButton(title: data.stop, weight: "medium", color: "accentText", background: "accent", radius: data.stopHeight / 2, width: data.stopWidth, height: data.stopHeight, scale: 1.03)
+            ActionButton(variant: .pinned, title: data.stop, width: data.stopWidth, height: data.stopHeight)
                 .margin(leading: botManagerStopX(width, data), top: round((40 - data.stopHeight) / 2))
-                .id(ns + "stop")
+                .id(ns + "stop").onPress {}
                 .accessibility(data.stop, role: "button")
-                .onTap { chatHeader.toggleBotPaused(ns) }
+                .onTap { chats.toggleManagingBot(p.chatId) }
         }
-        Image("icon.chatHeaderBotSettings")
+        Picture(name: "icon.chatHeaderBotSettings")
             .margin(leading: botManagerSetupX(width, data), top: data.setupY)
             .pressScale(1.03)
-            .id(ns + "setup")
+            .id(ns + "setup").onPress {}
             .accessibility(l10n("VoiceOver.Common.Settings"), role: "button")
-            .onTap { chatHeader.botSettingsMenu(ns) }
-            .onMenu { chatHeader.botSettingsMenu(ns) }
-            .onLongPress { chatHeader.botSettingsMenu(ns) }
+            .onTap {
+                let picked = await ui.menu(botSettingsMenuItems())
+                if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" { chats.removeManagingBot(p.chatId) }
+            }
+            .onMenu {
+                let picked = await ui.menu(botSettingsMenuItems())
+                if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" { chats.removeManagingBot(p.chatId) }
+            }
+            .onLongPress {
+                let picked = await ui.menu(botSettingsMenuItems())
+                if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" { chats.removeManagingBot(p.chatId) }
+            }
     }.frame(width: width, height: 40)
         .pressOpacity(1)
         .id(ns + "manage")
         .accessibility(p.title, role: "button")
-        .onTap { chatHeader.manageBot(ns) }
+        .onTap { emit("manageBot", ns) }
 }
 
-component HeaderBotAd(p, width, ns) {
+component HeaderBotAd(p, status, width, ns) {
     ZStack(alignment: .topLeading) {
-        Text(p.ad).font(size: 13, weight: .medium).color(.text).lineLimit(1).margin(leading: 20, top: 10)
-        ZStack {
-            Text(p.what).font(size: 11).color(.text).textAlign(.center).lineLimit(1)
-        }.frame(width: p.whatWidth + 8, height: p.whatHeight + 4)
-            .background(.accent, opacity: 0.2)
-            .cornerRadius((p.whatHeight + 4) / 2)
+        TintedLabel(text: p.ad, font: "body", ink: "text", weight: "medium").lineLimit(1).margin(leading: 20, top: 10)
+        ContentPill(width: p.whatWidth + 8, height: p.whatHeight + 4, variant: .badge) {
+            TintedLabel(text: p.what, font: 11, ink: "text").textAlign(.center).lineLimit(1)
+        }
             .pressScale(1.03)
             .margin(leading: 20 + p.adWidth + 5, top: 10)
-            .id(ns + "what")
+            .id(ns + "what").onPress {}
             .accessibility(p.what, role: "button")
-            .onTap { chatHeader.botAdMenu(ns) }
-        Text(p.header).font(size: 13, weight: .medium).color(.text).frame(maxWidth: p.headerWidth).margin(leading: 20, top: botAdHeaderY(p))
+            .onTap { emit("botAdMenu", ns) }
+        TintedLabel(text: p.header, font: "body", ink: "text", weight: "medium").frame(maxWidth: p.headerWidth).margin(leading: 20, top: botAdHeaderY(p))
         BotAdText(p: p, ns: ns)
         if (p.mediaCount ?? 0) > 0 {
-            BotAdMedia(p: p, width: width, ns: ns)
+            BotAdMedia(p: p, status: status, width: width, ns: ns)
         } else {
             ZStack {
-                Image(partImage(ns, p.dismiss)).frame(width: p.dismissWidth, height: p.dismissHeight)
+                Picture(name: partImage(ns, p.dismiss)).frame(width: p.dismissWidth, height: p.dismissHeight)
             }.frame(width: 36, height: 36)
                 .pressScale(1.03)
                 .margin(leading: width - 40, top: floor((panelBotAdHeight(p) - 36) / 2))
-                .id(ns + "dismiss")
+                .id(ns + "dismiss").onPress {}
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                .onTap { chatHeader.dismissBotAd(ns) }
+                .onTap {
+                    if p.premium && p.hasAdId {
+                        messages.setSponsoredEnabled(false)
+                        emit("dismissBotAd", ns)
+                        ui.toast(l10n("Chat.DisableAd.Tooltip"))
+                    } else {
+                        navigate.premium("noAds", true)
+                    }
+                }
         }
     }.frame(width: width, height: panelBotAdHeight(p))
         .pressOpacity(1)
         .id(ns + "open")
         .accessibility(p.header, role: "button")
-        .onTap { chatHeader.openBotAd(ns) }
-        .onMenu { chatHeader.botAdMenu(ns) }
+        .onTap { emit("openBotAd", ns) }
+        .onMenu { emit("botAdMenu", ns) }
 }
 
 func groupCallDuration(seconds) {
@@ -292,8 +375,10 @@ func groupCallAvatars(avatars, width, backingScale, loom) {
     let n = count(avatars)
     let groupWidth = n * 30 - (n - 1) * 3
     let x = n == 3 ? round((width - 85) / 2) : groupCallPixelFloor((width - groupWidth) / 2, backingScale)
-    return map(reverse(avatars), (avatar, i) => [...avatar, "x": x + (n - i - 1) * 24, "clipped": i != n - 1,
-        "loom": loom, "name": "groupcall:" + avatar.key])
+    return map(reverse(avatars), (avatar, i) => [...avatar,
+        "image": avatar.image ?? ("peer:" + avatar.key + ":letters:" + str((38 / 3 + 3) * 30 / 38)),
+        "x": x + (n - i - 1) * 24, "clipped": i != n - 1,
+        "loom": loom ?? true, "name": "groupcall:" + avatar.key])
 }
 
 func groupCallGradientAxis(width, height) {
@@ -303,66 +388,123 @@ func groupCallGradientAxis(width, height) {
     return [w2 * k, h2 * k]
 }
 
-func groupCallPanel(p) {
+func groupCallSegments(text, rollingText) {
+    let pieces = rollingText == "" ? [] : split(text, rollingText)
+    let hasRollingText = count(pieces) > 1
+    let parts = hasRollingText
+        ? [pieces[0]] + map(range(count(rollingText)), i => substring(rollingText, i, i + 1)) + [headerAfterFirst(pieces, rollingText)]
+        : [text]
+    return map(filter(parts, part => part != ""), part => [
+        "text": part,
+        "digit": trim(part) == part && parseInt(part) != nil,
+        "fixedWidth": part == " " ? 4 : nil
+    ])
+}
+
+func groupCallTitleFont() = ["size": 13, "weight": "medium"]
+func groupCallMembersFont() = ["size": 12, "weight": "regular"]
+func groupCallTimerFont() = ["size": 13, "weight": "bold", "design": "rounded"]
+
+func groupCallLineSize(line, font, width) = text.measure(line, font, max(width, 0.000001), 1)
+
+func groupCallDigitWidth(font) = reduce(range(10), 0, (widest, digit) => max(widest, ceil(text.size(str(digit), font)[0])))
+
+func groupCallSegmentStep(acc, part, font, digitWidth) {
+    let size = groupCallLineSize(part.text, font, acc.remaining)
+    let measured = part.digit ? max(size[0], digitWidth) : size[0]
+    return [
+        "segments": acc.segments + [mergeRecord(part, ["w": part.fixedWidth ?? size[0]])],
+        "remaining": acc.remaining - (max(measured, 4) - 2),
+        "width": acc.width + (part.fixedWidth ?? measured),
+        "height": max(acc.height, size[1])
+    ]
+}
+
+func groupCallMeasureSegments(parts, font, width) {
+    let digitWidth = count(parts) == 0 ? 0 : groupCallDigitWidth(font)
+    return reduce(parts, ["segments": [], "remaining": width, "width": 0, "height": 0], (acc, part) => groupCallSegmentStep(acc, part, font, digitWidth))
+}
+
+func groupCallTextMetrics(title, join, members, timer, titleWidth, membersWidth) {
+    let titleSize = groupCallLineSize(title, groupCallTitleFont(), titleWidth)
+    let joinSize = groupCallLineSize(join, groupCallTitleFont(), 1000000)
+    let membersLayout = groupCallMeasureSegments(members, groupCallMembersFont(), membersWidth)
+    let timerLayout = groupCallMeasureSegments(timer, groupCallTimerFont(), 1000000)
+    return [
+        "titleHeight": titleSize[1], "joinWidth": joinSize[0], "joinHeight": joinSize[1],
+        "members": membersLayout.segments, "timerSegments": timerLayout.segments,
+        "timerWidth": timerLayout.width, "timerHeight": timerLayout.height
+    ]
+}
+
+func groupCallPanel(p, motion) {
     let count = p.participantCount ?? 0
     let scheduled = p.scheduledAt != nil
     let countdown = scheduled && count == 0
     let title = scheduled ? l10n("Chat.GroupCall.Scheduled.Title") : p.isLive ? l10n("Chat.GroupCall.Live.Title") : l10n("Chat.GroupCall.Title")
     let join = l10n("Chat.GroupCall.Join")
     let number = countdown ? "" : formatNumber(count) ?? ""
-    let members = countdown ? l10n("Chat.GroupCall.Scheduled.Status", p.scheduledDate) :
+    let date = motion == nil ? p.scheduledDate : motion.date
+    let remaining = motion == nil ? p.remainingSeconds : motion.remaining
+    let previous = motion == nil ? p.previousRemainingSeconds : motion.previousRemaining
+    let before = motion == nil ? p.countBeforeChange : motion.countBefore
+    let after = motion == nil ? p.countAfterChange : motion.countAfter
+    let tickAnimation = motion == nil ? p.timerTickAnimation : motion.tickAnimation
+    let members = countdown ? l10n("Chat.GroupCall.Scheduled.Status", date) :
         count == 0 ? replace(l10n("Chat.GroupCall.Members_ZeroValueHolder", count), str(count), number) :
         replace(l10nPlural("Chat.GroupCall.Members", count), str(count), number)
-    let timer = countdown ? groupCallDuration(p.remainingSeconds) : ""
-    let metrics = chatHeader.groupCallTextMetrics(title, join, members, number, timer,
+    let timer = countdown ? groupCallDuration(remaining) : ""
+    let metrics = groupCallTextMetrics(title, join, groupCallSegments(members, number), groupCallSegments(timer, timer),
         max(0, p.layoutWidth - 100), max(0, p.membersMeasurementWidth / 2))
     let joinHeight = metrics.joinHeight + 8
     let timerWidth = metrics.timerWidth + 10
     return [
         "title": title, "titleY": 20 - metrics.titleHeight,
         "members": metrics.members, "membersLabel": members, "membersY": 20,
-        "rollUp": p.countBeforeChange == nil || p.countAfterChange > p.countBeforeChange,
+        "rollUp": before == nil || after > before,
         "avatars": groupCallAvatars(p.avatars, p.layoutWidth, p.backingScale, p.loom),
         "avatarsShown": p.layoutWidth >= 300, "dim": p.dim,
         "joinShown": timer == "", "joinActive": !p.hasLocalCall, "join": join,
         "joinWidth": metrics.joinWidth + 14, "joinHeight": joinHeight,
         "joinY": groupCallPixelFloor((40 - joinHeight) / 2, p.textBackingScale),
         "timer": timer, "timerSegments": metrics.timerSegments, "timerWidth": timerWidth,
-        "timerGlyphTransition": groupCallGlyphTransition(timer, p.previousRemainingSeconds),
+        "timerGlyphTransition": groupCallGlyphTransition(timer, previous),
         "timerAxis": groupCallGradientAxis(timerWidth, 24),
         "timerTextY": round((24 - metrics.timerHeight) / 2),
-        "timerX": p.layoutWidth - (p.timerTickAnimation == nil ? 10 : 23) - timerWidth,
-        "animateTimer": p.timerTickAnimation ?? false,
+        "timerX": p.layoutWidth - (tickAnimation == nil ? 10 : 23) - timerWidth,
+        "animateTimer": tickAnimation ?? false,
     ]
 }
 
-component HeaderGroupCall(p, width, ns) {
+component HeaderGroupCall(p, width, ns, dim = false, motion = nil, audio = nil) {
     ZStack(alignment: .topLeading) {
-        let p = p.layoutWidth == nil ? p : groupCallPanel(p)
+        let p = p.layoutWidth == nil ? p : groupCallPanel(p, motion)
         ZStack(alignment: .topLeading) {
-            Text(p.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: max(0, width - 100)).margin(leading: 22, top: p.titleY)
+            TintedLabel(text: p.title, font: "body", ink: "text", weight: "medium").lineLimit(1).frame(maxWidth: max(0, width - 100)).margin(leading: 22, top: p.titleY)
             HStack(spacing: 0) {
                 for m, i in p.members key i {
-                    Text(m.text).font(size: 12).color(.secondary).lineLimit(1).textAlign(.center).frame(width: m.w).contentTransition(m.digit ? (p.rollUp ? "push" : "pushUp") : "")
+                    Label(text: m.text, role: .note, tone: .secondary).lineLimit(1).textAlign(.center).frame(width: m.w).contentTransition(m.digit ? (p.rollUp ? "push" : "pushUp") : "")
                 }
             }.margin(leading: 22, top: p.membersY).accessibility(p.membersLabel, role: "staticText")
         }.frame(width: width, height: 40)
             .id(ns + "open")
+            .onPress { emit("groupCallPressed", ns, pressed) }
             .accessibility(p.title, role: "button")
-            .onTap { chatHeader.joinGroupCall(ns) }
+            .onTap { emit("joinGroupCall", ns) }
         ZStack(alignment: .topLeading) {
             for a in p.avatars key a.key {
+                let visual = audio == nil ? a : groupCallAvatarVisual(audio, a.key)
                 if a.loom {
                     ZStack(alignment: .topLeading) {
                         ZStack(alignment: .topLeading) {
-                            if a.blob {
-                                VoiceBlob(level: a.level, max: 0.3, animated: a.speaking, blobs: [[0, 0], [0.7, 0.8], [0.8, 0.9]]).color(.accent).frame(width: 46, height: 46).offset(x: -4, y: -4)
+                            if visual.blob {
+                                VoiceLevel(level: visual.level, max: 0.3, animated: visual.speaking).frame(width: 46, height: 46).offset(x: -4, y: -4)
                             }
                             ZStack(alignment: .topLeading) {
-                                Image(partImage(ns, a.image)).frame(width: 30, height: 30).opacity(a.clipped ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
-                                Image(partImage(ns, a.clip)).frame(width: 30, height: 30).opacity(a.clipped ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
-                            }.frame(width: 30, height: 30).scale(a.scale).animation(duration: 0.1, curve: "easeOut").margin(leading: 4, top: 4)
-                        }.frame(width: 38, height: 38).opacity(p.dim ? 0.6 : 1).animation(duration: 0.2, curve: "easeOut")
+                                StackedAvatar(image: partImage(ns, a.image), size: 30, cut: 6 * 30 / 38, clipped: false).opacity(a.clipped ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+                                StackedAvatar(image: partImage(ns, a.image), size: 30, cut: 6 * 30 / 38).opacity(a.clipped ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+                            }.frame(width: 30, height: 30).scale(visual.scale).animation(duration: 0.1, curve: "easeOut").margin(leading: 4, top: 4)
+                        }.frame(width: 38, height: 38).opacity(dim || p.dim ? 0.6 : 1).animation(duration: 0.2, curve: "easeOut")
                     }.frame(width: 38, height: 38).margin(leading: a.x, top: 1).transition("springGrow|springShrink").animation(duration: 0.2, curve: "easeInOut")
                 } else {
                     Media(a.name).frame(width: 38, height: 38).margin(leading: a.x, top: 1).transition("springGrow|springShrink").animation(duration: 0.2, curve: "easeInOut")
@@ -370,54 +512,55 @@ component HeaderGroupCall(p, width, ns) {
             }
         }.frame(width: width, height: 40).opacity(p.avatarsShown ? 1 : 0)
         if p.timer != "" {
-            ZStack(alignment: .topLeading) {
-                HStack(spacing: 0) {
-                    for t, i in p.timerSegments key i {
-                        Text(t.text).font(size: 13, weight: .bold, design: .rounded).color("white").lineLimit(1).textAlign(.center).frame(width: t.w).contentTransition(t.digit ? p.timerGlyphTransition : (p.timerGlyphTransition == "" ? "" : "fade"))
-                    }
-                }.margin(leading: 7, top: p.timerTextY)
-            }.frame(width: p.timerWidth, height: 24)
-                .gradient(colors: ["#ef436c", "#3252ef", "#3252ef"], stops: [0, 0.85, 1], start: [0, 0], end: p.timerAxis)
-                .cornerRadius(12)
-                .animation(duration: p.animateTimer ? 0.2 : 0, curve: "easeOut")
+            GroupCallTimerPill(segments: p.timerSegments, width: p.timerWidth, axis: p.timerAxis, glyphTransition: p.timerGlyphTransition, textY: p.timerTextY, animated: p.animateTimer)
                 .margin(leading: p.timerX, top: 8)
                 .pressScale(1.03)
-                .id(ns + "timer")
+                .id(ns + "timer").onPress {}
                 .accessibility(p.timer, role: "button")
-                .onTap { chatHeader.joinGroupCall(ns) }
+                .onTap { emit("joinGroupCall", ns) }
         }
         if p.joinShown {
-            TextButton(title: p.join, weight: "medium", color: "accentText", background: "accent", highlight: "accentHighlight", radius: p.joinHeight / 2, width: p.joinWidth, height: p.joinHeight, scale: 1.03)
+            ActionButton(variant: .pinned, title: p.join, width: p.joinWidth, height: p.joinHeight)
                 .opacity(p.joinActive ? 1 : 0)
                 .animation(duration: 0.2)
                 .margin(leading: width - p.joinWidth - 10, top: p.joinY)
-                .id(ns + "join")
+                .id(ns + "join").onPress {}
                 .accessibility(p.join, role: "button")
-                .onTap { chatHeader.joinGroupCall(ns) }
+                .onTap { emit("joinGroupCall", ns) }
         }
     }.frame(width: width, height: 40)
 }
 
-component HeaderPinnedButton(title, width, height) {
-    TextButton(title: title, weight: "medium", color: "accentText", background: "accent", radius: height / 2, width: width, height: height, scale: 1.03)
-}
-
-component HeaderPinned(p, width, ns) {
+component HeaderPinned(p, width, ns, flat = false, textSize = 0, inset = 24) {
     let showDismiss = pinnedShowDismiss(p)
     let buttonTitle = pinnedButtonTitle(p)
     ZStack(alignment: .topLeading) {
-        PinnedContent(p: p, width: width, ns: ns).accessibility(role: "none")
+        PinnedContent(p: p, width: width, ns: ns, flat: flat, textSize: textSize, inset: inset).accessibility(role: "none")
         if showDismiss {
-            Image(partImage(ns, p.dismiss))
-                .frame(width: p.dismissWidth, height: p.dismissHeight)
-                .margin(leading: width - 10 - p.dismissWidth, top: pinnedCenterY(p.dismissHeight, p.scale))
+            let waiting = p.pending == "dismiss"
+            let dismissW = flat ? 49 : p.dismissWidth
+            let dismissH = flat ? 49 : p.dismissHeight
+            let dismissX = width - (flat ? 0 : 10) - dismissW
+            ZStack {
+                if flat {
+                    HeaderGlyph(variant: .action, id: p.totalCount > 1 ? "pinnedList" : "pinnedClose", icon: partImage(ns, p.dismiss), width: p.dismissWidth, height: p.dismissHeight)
+                } else {
+                    Picture(name: partImage(ns, p.dismiss)).frame(width: dismissW, height: dismissH)
+                }
+            }.frame(width: dismissW, height: dismissH)
+                .margin(leading: dismissX, top: flat ? 0 : pinnedCenterY(dismissH, p.scale)).offset(y: flat ? -panelContentY("pinned", dismissH) : 0)
+                .opacity(waiting ? 0 : 1).keyframes(opacity: waiting ? [1, 1, 0] : [], times: [0, 0.625, 1], duration: 0.4)
                 .pressOpacity(1)
-                .id(ns + "dismiss")
+                .id(ns + "dismiss").onPress {}
                 .accessibility(pinnedDismissLabel(p.totalCount), role: "button")
-                .onTap { chatHeader.dismissPinned(ns) }
+                .busy(waiting)
+                .onTap { emit("dismissPinned", ns) }
+            if waiting {
+                RowSpinner().margin(leading: dismissX + floor((dismissW - 16) / 2), top: pinnedCenterY(16, p.scale)).id(ns + "dismissWait")
+            }
         }
         for b in p.retiringButtons ?? [] key b.id {
-            HeaderPinnedButton(title: b.title, width: b.width, height: b.height)
+            ActionButton(variant: .pinned, title: b.title, width: b.width, height: b.height)
                 .margin(leading: b.x, top: b.y)
                 .opacity(0)
                 .keyframes(opacity: [b.opacity, 0], duration: 0.2, curve: "easeOut", since: b.startedAt)
@@ -427,19 +570,25 @@ component HeaderPinned(p, width, ns) {
                 .accessibility(role: "none")
         }
         if buttonTitle != "" {
-            HeaderPinnedButton(title: buttonTitle, width: p.buttonWidth, height: p.buttonHeight)
+            ActionButton(variant: .pinned, title: buttonTitle, width: p.buttonWidth, height: p.buttonHeight)
                 .margin(leading: width - 10 - p.buttonWidth, top: pinnedCenterY(p.buttonHeight, p.scale))
                 .transition("none|")
                 .keyframes(opacity: p.buttonAppearanceAt != nil ? [0, 1] : [], duration: 0.2, curve: "easeOut", since: p.buttonAppearanceAt)
-                .id(ns + "button")
+                .id(ns + "button").onPress {}
                 .accessibility(buttonTitle, role: "button")
-                .onTap { chatHeader.activatePinnedButton(ns) }
+                .onTap { emit("activatePinnedButton", ns) }
         }
     }.frame(width: width, height: 40)
         .pressOpacity(1)
         .id(ns + "open")
         .accessibility(pinnedBannerLabel(p), role: showDismiss || buttonTitle != "" ? "groupWithChildren" : "button")
-        .onTap { chatHeader.openPinned(ns) }
-        .onMenu { chatHeader.pinnedMenu(ns) }
-        .onLongPress { chatHeader.pinnedMenu(ns) }
+        .onTap { emit("openPinned", ns) }
+        .onMenu {
+            let picked = await ui.menu(pinnedMenuItems())
+            if picked == "hide" { emit("hidePinned", ns) }
+        }
+        .onLongPress {
+            let picked = await ui.menu(pinnedMenuItems())
+            if picked == "hide" { emit("hidePinned", ns) }
+        }
 }

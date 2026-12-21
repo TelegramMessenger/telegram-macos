@@ -1,9 +1,9 @@
-import Cocoa
-import TGUIKit
+import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import WalletContext
+import InputDataUI
 
 public struct WalletTonAddressActions {
     public let owner: EnginePeer?
@@ -25,15 +25,13 @@ public func walletTonAddressActions(context: any AccountContextProtocol, environ
             case .empty, .creating, .failed:
                 showWallet(context: context, environment: environment, walletContext: walletContext, for: window)
             case .restoring, .wallet:
+                var native: [String: Any] = ["wallet": walletContext, "environment": environment]
                 if let owner {
-                    if let controller = WalletSendController(context: context, environment: environment, walletContext: walletContext, peer: owner.peer._asPeer(), address: address, publicKey: owner.publicKey, completed: walletOpenRecipientChat(environment: environment, window: window, peerId: owner.peer.id)) {
-                        showModal(with: controller, for: window)
-                    }
-                } else {
-                    if let controller = WalletSendController(context: context, environment: environment, walletContext: walletContext, initialAddress: address) {
-                        showModal(with: controller, for: window)
-                    }
+                    native["peer"] = owner.peer._asPeer()
+                    native["publicKey"] = owner.publicKey
+                    native["completed"] = walletOpenRecipientChat(environment: environment, window: window, peerId: owner.peer.id)
                 }
+                LoomScreens.present(owner == nil ? WalletLoomScreens.transferScreen(address) : "wallet.send", context: context, state: ["initialAddress": .string(address)], native: native, window: window)
             }
         }, openExplorer: {
             let explorerUrl = WalletConfiguration.with(appConfiguration: context.appConfiguration).explorerUrl

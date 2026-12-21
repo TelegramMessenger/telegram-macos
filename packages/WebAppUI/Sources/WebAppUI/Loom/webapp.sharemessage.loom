@@ -6,10 +6,12 @@ meta returnKey = "primary"
 meta analytics = "bot.mini_app.share_message"
 meta ready = "preview"
 
+import theme
 import ui
-import webbotShareMessage
 
-state preview = nil from webbotShareMessage.preview()
+state preview = nil
+state surfaces = [] from theme.components([.card, .background])
+state messageBox = nil
 state sharing = false
 state result = nil
 
@@ -29,7 +31,7 @@ func botTitle(bot) = bot.user == nil ? nonemptyTitle(bot.title) : userTitle(bot.
 on primary() {
     if preview != nil && !sharing && result == nil {
         sharing = true
-        webbotShareMessage.pickChats("picked")
+        ui.publish("pick")
     }
 }
 
@@ -45,16 +47,18 @@ on close() {
     if result == nil {
         result = false
         sharing = false
-        webbotShareMessage.cancel()
+        ui.publish("cancel")
         ui.done(false)
     }
 }
 
-Screen {
-    if preview != nil {
-        SectionGap().frame(height: 10)
+InfoColumn(bottom: 20, ready: preview != nil, blocks: [
+    ["kind": "section", "gap": 10, "section": ["id": "preview", "footer": l10n("Webapp.ShareMessage.BotInfo", botTitle(preview)), "plain": true]]
+]) {
+    slot section(s) {
         Header(text: l10n("Webapp.ShareMessage.Preview")).markdown(false)
-        Media("prepared-share:message").fillWidth().id("preview")
-        Footer(text: l10n("Webapp.ShareMessage.BotInfo", botTitle(preview))).markdown(false)
+        PreparedMessagePreview(plain: surfaces[0] == surfaces[1], measured: (messageBox.height ?? 0) > 0) {
+            Media("prepared-share:message").fillWidth().geometry($messageBox).id("preview")
+        }
     }
 }

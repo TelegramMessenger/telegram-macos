@@ -1,12 +1,16 @@
-import TGUIKit
+import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import InAppSettings
-import AlertsUI
 import InputDataUI
-import LocalAnimations
+import LoomTelegram
 import TelegramContext
+
+private struct TopicMenu: LoomEncodableRecord {
+    let hasForum, managed, item, topic, user, owner, admin, unread: Bool
+    let paid, feeRemoved, current, pinned, canPin, muted, closed: Bool
+}
 
 extension ChatController {
     func installMonoforumActions() {
@@ -27,31 +31,14 @@ extension ChatController {
                 }
                 self.chatInteraction.saveState(scrollState: self.immediateScrollState())
                 
-                if peer._asPeer().groupAccess.canManageDirect {
-                    let location: ChatLocation = .makeSaved(peerId, peerId: context.peerId, isMonoforum: true)
-                    
-                    self.navigationController?.push(ChatAdditionController(context: context, chatLocation: location, mode: .history))
-
-                } else {
-                    self.navigationController?.push(ChatAdditionController(context: context, chatLocation: .peer(peerId), mode: .history))
-                }
+                let location: ChatLocation = peer._asPeer().groupAccess.canManageDirect ? .makeSaved(peerId, peerId: context.peerId, isMonoforum: true) : .peer(peerId)
+                self.navigationController?.push(ChatController.makePage(context: context, chatLocation: location, mode: .history))
 
             })
         }
 
-        chatInteraction.editPostSuggestion = { [weak self] data in
-            if let chatInteraction = self?.chatInteraction {
-                LoomScreens.open(
-                    "chat.edit_post_suggestion",
-                    context: chatInteraction.context,
-                    state: EditPostSuggestionLoomLibrary.state(context: chatInteraction.context, data: data),
-                    native: ["peerId": chatInteraction.peerId],
-                    presentation: .modal,
-                    onResult: { [weak chatInteraction] result in
-                        EditPostSuggestionLoomLibrary.apply(result, mode: data.mode, to: chatInteraction)
-                    }
-                )
-            }
+        chatInteraction.editPostSuggestion = { [weak chatInteraction] data in
+            if let chatInteraction { openEditPostSuggestion(chatInteraction, data) }
         }
 
         chatInteraction.toggleMonoforumState = { [weak self] in
@@ -61,134 +48,65 @@ extension ChatController {
             guard (self.chatInteraction.peer as? TelegramUser)?.botInfo?.flags.contains(.displayForumAsSidebar) != true else {
                 return
             }
-            self.updateState { current in
-                var current = current
+            self.mutateState { current in
                 current.monoforumState = current.monoforumState == .vertical ? .horizontal : .vertical
-                return current
             }
             FastSettings.setMonoforumState(peerId, state: self.uiState.with { $0.monoforumState ?? .vertical })
         }
 
-        chatInteraction.monoforumMenuItems = { [weak self] item in
-            var items: [ContextMenuItem] = []
-
-            let threadId = item.uniqueId
-
-            guard let peer = self?.chatInteraction.peer, peer.isForumOrMonoForum else {
-                return .single([])
-            }
-
-            if let user = peer as? TelegramUser, let botInfo = user.botInfo, botInfo.flags.contains(.hasForum), botInfo.flags.contains(.forumManagedByUser) {
-                items.append(ContextMenuItem(L.chatMonoforum.newChat, handler: { [weak self] in
-                    self?.chatInteraction.updateChatLocationThread(Message.newTopicThreadId)
-                }, itemImage: MenuAnimation.menu_create_group.value))
-                if item.item != nil {
-                    items.append(ContextSeparatorItem())
+        chatInteraction.monoforumMenuItems = { [weak chatInteraction] item in
+            guard let chatInteraction, let peer = chatInteraction.peer, peer.isForumOrMonoForum else { return [] }
+            let flags = (peer as? TelegramUser)?.botInfo?.flags
+            let thread = item?.threadData
+            let user = item?.renderedPeer.chatOrMonoforumMainPeer
+            let facts = TopicMenu(
+                hasForum: flags?.contains(.hasForum) == true, managed: flags?.contains(.forumManagedByUser) == true,
+                item: item != nil, topic: thread != nil, user: user != nil, owner: thread?.isOwnedByMe == true,
+                admin: peer.isAdmin, unread: item?.readCounters?.isUnread == true, paid: peer.sendPaidMessageStars != nil,
+                feeRemoved: chatInteraction.presentation.removePaidMessageFeeData != nil, current: user?.id.toInt64() == chatInteraction.chatLocation.threadId,
+                pinned: item?.chatListIndex.pinningIndex != nil, canPin: (peer as? TelegramChannel)?.hasPermission(.pinMessages) ?? peer.isBot,
+                muted: item?.isMuted == true, closed: thread?.isClosed == true
+            )
+            return LoomMenuHost.items("chat.actions.menu", bundle: .module, data: facts.loomValue, handler: "topicMenu") { [weak chatInteraction] action in
+                if action.text == "new" {
+                    chatInteraction?.updateChatLocationThread(Message.newTopicThreadId)
+                    return
                 }
-            }
-
-            if let item = item.item, let threadData = item.threadData {
-                
-                if threadData.isOwnedByMe || peer.isAdmin {
-                    items.append(ContextMenuItem(L.navigation.edit, handler: {
-                        ChatUIHooks.shared.editForumTopic(peer.id, threadData, threadId, context)
-                    }, itemImage: MenuAnimation.menu_edit.value))
-                }
-                
-                if let readCounters = item.readCounters, readCounters.isUnread {
-                    items.append(ContextMenuItem(L.chatList.contextMaskAsRead, handler: {
-                        _ = context.engine.messages.markForumThreadAsRead(peerId: peerId, threadId: threadId).start()
-                    }, itemImage: MenuAnimation.menu_read.value))
-                }
-                
-                let isPinned = item.chatListIndex.pinningIndex != nil
-                let isMuted = item.isMuted
-                let isClosedTopic = threadData.isClosed
-                
-                let canPin = (peer as? TelegramChannel)?.hasPermission(.pinMessages) ?? peer.isBot
-                
-                if canPin {
-                    items.append(ContextMenuItem(!isPinned ? L.chatList.contextPin : L.chatList.contextUnpin, handler: {
-                        let signal = context.engine.peers.toggleForumChannelTopicPinned(id: peerId, threadId: threadId) |> deliverOnMainQueue
-                        
-                        _ = signal.startStandalone(error: { error in
-                            switch error {
-                            case let .limitReached(count):
-                                alert(for: context.window, info: L.chatList.contextPinErrorTopics(count))
-                            default:
-                                alert(for: context.window, info: L.unscoped.unknownError)
-                            }
-                        })
-                    }, itemImage: !isPinned ? MenuAnimation.menu_pin.value : MenuAnimation.menu_unpin.value))
-                }
-                
-                items.append(ContextMenuItem(isMuted ? L.chatList.contextUnmute : L.chatList.contextMute, handler: {
-                    if isMuted, threadData.notificationSettings.muteState == .default {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: 0).startStandalone()
+                guard let item else { return }
+                let id = ChatHeaderState.MonoforumData.threadId(item)
+                switch action.text {
+                case "edit":
+                    if let thread { ChatUIHooks.shared.editForumTopic(peer.id, thread, id, context) }
+                case "read":
+                    if thread != nil {
+                        _ = context.engine.messages.markForumThreadAsRead(peerId: peerId, threadId: id).start()
                     } else {
-                        _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId).startStandalone()
+                        _ = context.engine.messages.togglePeerUnreadMarkInteractively(peerId: peerId, threadId: id, setToValue: true).startStandalone()
                     }
-                }, itemImage: isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value))
-        
-                
-                if threadData.isOwnedByMe || peer.isAdmin {
-                    items.append(ContextMenuItem(!isClosedTopic ? L.chatList.contextPause : L.chatList.contextStart, handler: {
-                        _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !isClosedTopic).startStandalone()
-                    }, itemImage: !isClosedTopic ? MenuAnimation.menu_pause.value : MenuAnimation.menu_play.value))
-                    
-                    items.append(ContextSeparatorItem())
-                    items.append(ContextMenuItem(L.chatList.contextDelete, handler: {
-                        _ = ChatUIHooks.shared.removeThreadInteractively(context, peerId, threadId, nil).startStandalone()
-                    }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
-                }
-            } else if let item = item.item, let user = item.renderedPeer.chatOrMonoforumMainPeer {
-                if let readCounters = item.readCounters, readCounters.isUnread {
-                    items.append(ContextMenuItem(L.chatList.contextMaskAsRead, handler: {
-                        _ = context.engine.messages.togglePeerUnreadMarkInteractively(peerId: peerId, threadId: threadId, setToValue: true).startStandalone()
-                    }, itemImage: MenuAnimation.menu_read.value))
-                }
-                
-                let isPinned = item.chatListIndex.pinningIndex != nil
-                let isMuted = item.isMuted
-                
-                if let _ = peer.sendPaidMessageStars, self?.chatInteraction.presentation.removePaidMessageFeeData == nil, user.id.toInt64() == self?.chatInteraction.chatLocation.threadId {
-                    items.append(ContextMenuItem(L.chat.contextReturnMessageFee, handler: {
-                        _ = context.engine.peers.reinstateNoPaidMessagesException(scopePeerId: peer.id, peerId: user.id).startStandalone()
-                    }, itemImage: MenuAnimation.menu_plus.value))
-                }
-                
-                items.append(ContextMenuItem(!isPinned ? L.chatList.contextPin : L.chatList.contextUnpin, handler: {
-                    let signal = context.engine.peers.toggleForumChannelTopicPinned(id: peerId, threadId: threadId) |> deliverOnMainQueue
-                    
+                case "fee":
+                    if let user { _ = context.engine.peers.reinstateNoPaidMessagesException(scopePeerId: peer.id, peerId: user.id).startStandalone() }
+                case "pin":
+                    let signal = context.engine.peers.toggleForumChannelTopicPinned(id: peerId, threadId: id) |> deliverOnMainQueue
                     _ = signal.startStandalone(error: { error in
-                        switch error {
-                        case let .limitReached(count):
-                            alert(for: context.window, info: L.chatList.contextPinErrorTopics(count))
-                        default:
-                            break
-//                            alert(for: context.window, info: strings().unknownError)
+                        if case let .limitReached(count) = error {
+                            LoomAppUI.info(L.chatList.contextPinErrorTopics(count), for: context.window)
+                        } else if thread != nil {
+                            LoomAppUI.info(L.unscoped.unknownError, for: context.window)
                         }
                     })
-                }, itemImage: !isPinned ? MenuAnimation.menu_pin.value : MenuAnimation.menu_unpin.value))
-                
-               
-                
-                items.append(ContextMenuItem(isMuted ? L.chatList.contextUnmute : L.chatList.contextMute, handler: {
-                    if isMuted, item.threadData?.notificationSettings.muteState == .default {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: 0).startStandalone()
+                case "mute":
+                    if item.isMuted, thread?.notificationSettings.muteState == .default {
+                        _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: id, muteInterval: 0).startStandalone()
                     } else {
-                        _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId).startStandalone()
+                        _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: id).startStandalone()
                     }
-                }, itemImage: isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value))
-        
-                items.append(ContextSeparatorItem())
-                items.append(ContextMenuItem(L.chatList.contextDelete, handler: {
-                    _ = ChatUIHooks.shared.removeThreadInteractively(context, peerId, threadId, nil).startStandalone()
-                }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
-
+                case "close":
+                    if let thread { _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: id, isClosed: !thread.isClosed).startStandalone() }
+                case "delete":
+                    _ = ChatUIHooks.shared.removeChatInteractively(context, peerId, id, nil).startStandalone()
+                default: break
+                }
             }
-                        
-            return .single(items)
         }
     }
 }

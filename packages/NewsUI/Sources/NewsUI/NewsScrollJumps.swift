@@ -1,8 +1,9 @@
 import Cocoa
 import LoomCore
 import LoomUI
+import PlatformMac
 
-#if DEBUG || LOOM_BENCH
+#if DEBUG
 final class NewsScrollJumps {
     static let shared = NewsScrollJumps()
 
@@ -22,7 +23,7 @@ final class NewsScrollJumps {
     private var entries: [Entry] = []
     private var events: [(seq: Int, text: String)] = []
     private(set) var sequence = 0
-    private var monitor: Any?
+    private var monitor: PlatformObservation?
     private(set) var lastWheel: CFTimeInterval = 0
     private(set) var wheelTotal: CGFloat = 0
     private(set) var wheelPhase = "none"
@@ -82,13 +83,6 @@ final class NewsScrollJumps {
         worstJump = max(worstJump, abs(size))
     }
 
-    func resetCounts() {
-        jumps = 0
-        worstJump = 0
-        visualJumps = 0
-        worstVisualJump = 0
-    }
-
     func tick() {
         guard !entries.isEmpty else { return }
         for entry in entries {
@@ -107,7 +101,7 @@ final class NewsScrollJumps {
 
     private func installWheelMonitor() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+        monitor = Platform.current.input.monitorLocal(matching: .scrollWheel) { [weak self] event in
             self?.noteWheel(event)
             return event
         }
@@ -116,13 +110,12 @@ final class NewsScrollJumps {
     func noteWheel(_ event: NSEvent) {
         lastWheel = CACurrentMediaTime()
         wheelTotal += -(event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 10)
-        if !event.momentumPhase.isEmpty {
-            wheelPhase = "momentum"
-        } else if event.phase.isEmpty {
-            wheelPhase = "wheel"
-        } else {
-            wheelPhase = "trackpad"
-        }
+        wheelPhase = Self.phase(of: event)
+    }
+
+    static func phase(of event: NSEvent) -> String {
+        if !event.momentumPhase.isEmpty { return "momentum" }
+        return event.phase.isEmpty ? "wheel" : "trackpad"
     }
 }
 
@@ -157,8 +150,9 @@ final class NewsScrollJumpProbe {
     private var bracket: String?
     private var userStep: (delta: CGFloat, at: CFTimeInterval)?
     private static let frameSpacing: CFTimeInterval = 0.012
-    private var shown: (time: CFTimeInterval, key: Value, screen: CGFloat, velocity: CGFloat?, seq: Int)?
-    private var tracked: (key: Value?, top: CGFloat?, visual: CGFloat)?
+    private static let presentedTolerance: CGFloat = 2
+    private var shown: (time: CFTimeInterval, key: Value, screen: CGFloat, path: LoomGlidePath?, seq: Int)?
+    private var tracked: (key: Value?, top: CGFloat?)?
 
     static func make(name: String) -> NewsScrollJumpProbe? {
         guard NewsFeedTrace.enabled else { return nil }
@@ -216,28 +210,52 @@ final class NewsScrollJumpProbe {
             shown = nil
             return
         }
-        var velocity: CGFloat?
-        let gliding = glides
         if let previous = shown, now.time - previous.time < NewsScrollJumpProbe.frameSpacing {
             return
         }
-        if gliding, let previous = shown, let tracked, tracked.key == previous.key, let top = tracked.top {
+        let path = glides ? glidePath() : nil
+        if path != nil, let previous = shown, let before = previous.path, let tracked, tracked.key == previous.key, let top = tracked.top {
             let interval = now.time - previous.time
-            let screen = top - tracked.visual
+            let screen = top - now.visual
             let step = screen - previous.screen
-            if interval > 0.001 {
-                velocity = step / CGFloat(interval)
-                if let speed = previous.velocity, interval < 0.25 {
-                    let expected = speed * CGFloat(interval)
-                    let deviation = step - expected
-                    if abs(deviation) > max(16, abs(expected) * 0.5) {
-                        NewsScrollJumps.shared.countVisual(deviation)
-                        NewsFeedTrace.log("VJUMP \(name) Δ\(signed(deviation)) shown step \(signed(step)) expected \(signed(expected)) in \(String(format: "%.1f", interval * 1000)) ms speed \(Int(speed)) pt/s anchor \(describe(previous.key)) screen \(f(previous.screen))->\(f(screen)) visual \(f(tracked.visual)) model \(f(now.offset)) glide \(NewsScrollJumps.shared.wheelPhase) ran [\(NewsScrollJumps.shared.events(after: previous.seq))]")
-                    }
-                }
+            let expected = NewsScrollJumpProbe.offset(before, at: previous.time) - NewsScrollJumpProbe.offset(before, at: now.time)
+            let deviation = step - expected
+            if interval < 0.25, abs(deviation) > NewsScrollJumpProbe.presentedTolerance {
+                let ended = before.content.convertTime(now.time, from: nil) > (before.times.last ?? 0) ? " after the glide path ended" : ""
+                NewsScrollJumps.shared.countVisual(deviation)
+                NewsFeedTrace.log("VJUMP \(name) Δ\(signed(deviation)) shown step \(signed(step)) glide path step \(signed(expected)) in \(String(format: "%.1f", interval * 1000)) ms\(ended) anchor \(describe(previous.key)) screen \(f(previous.screen))->\(f(screen)) visual \(f(now.visual)) model \(f(now.offset)) glide \(NewsScrollJumps.shared.wheelPhase) ran [\(NewsScrollJumps.shared.events(after: previous.seq))]")
             }
         }
-        shown = (now.time, key, now.top - now.visual, velocity, now.seq)
+        shown = (now.time, key, now.top - now.visual, path, now.seq)
+    }
+
+    private func glidePath() -> LoomGlidePath? {
+        guard let list, let view = list.view, let scroll = list.feedScroll else { return nil }
+        return view.glidePath(of: scroll)
+    }
+
+    private static func glideShownY(_ content: CALayer, keys: [String], at time: CFTimeInterval) -> CGFloat? {
+        guard keys == [LoomView.glideAnimationKey], let glide = content.animation(forKey: LoomView.glideAnimationKey) as? CAKeyframeAnimation,
+              glide.isAdditive, glide.calculationMode == .discrete, glide.duration > 0,
+              let values = glide.values?.compactMap({ ($0 as? NSValue)?.pointValue.y }), let keyTimes = glide.keyTimes, keyTimes.count >= values.count, !values.isEmpty else { return nil }
+        let progress = min(max((content.convertTime(time, from: nil) - glide.beginTime) / glide.duration, 0), 1)
+        var index = 0
+        while index + 1 < values.count, keyTimes[index + 1].doubleValue <= progress { index += 1 }
+        return content.position.y + values[index]
+    }
+
+    private static func offset(_ path: LoomGlidePath, at time: CFTimeInterval) -> CGFloat {
+        let local = path.content.convertTime(time, from: nil)
+        let times = path.times
+        guard let first = times.first, local >= first, let last = path.offsets.last else { return path.offsets.first ?? 0 }
+        if local >= times[times.count - 1] { return last }
+        var lo = 0
+        var hi = times.count - 1
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if times[mid] <= local { lo = mid } else { hi = mid }
+        }
+        return path.offsets[lo]
     }
 
     func activeDescription() -> String? {
@@ -247,7 +265,7 @@ final class NewsScrollJumpProbe {
 
     private var isUserActive: Bool {
         guard let list else { return false }
-        return NewsScrollJumps.shared.wheelActive || list.isUserScrolling || NSEvent.pressedMouseButtons != 0 || glides
+        return NewsScrollJumps.shared.wheelActive || list.isUserScrolling || Platform.current.input.pressedMouseButtons != 0 || glides
     }
 
     private var glides: Bool {
@@ -256,23 +274,12 @@ final class NewsScrollJumpProbe {
     }
 
     private func findLazyList(_ view: LoomView, _ scroll: Element) -> Element? {
-        if let cached = lazyList, NewsScrollJumpProbe.isInside(cached, scroll) {
+        if let cached = lazyList, newsIsInsideLayout(cached, scroll) {
             return cached
         }
-        let found = view.runtime.lazyForEaches.first { NewsScrollJumpProbe.isInside($0, scroll) }
+        let found = newsLazyList(in: view, scroll: scroll)
         lazyList = found
         return found
-    }
-
-    private static func isInside(_ element: Element, _ ancestor: Element) -> Bool {
-        var current = element.layoutParent
-        while let candidate = current {
-            if candidate === ancestor {
-                return true
-            }
-            current = candidate.layoutParent
-        }
-        return false
     }
 
     private static func key(at index: Int, slots: [Element?]?, records: [Value], view: LoomView) -> Value? {
@@ -294,9 +301,14 @@ final class NewsScrollJumpProbe {
         guard !offsets.isEmpty, offsets.count == heights.count else { return nil }
         let parent = lazy.layoutParent?.frame.minY ?? 0
         let offset = scroll.scrollOffset.y
+        let time = CACurrentMediaTime()
         var visual = offset
-        if let content = view.scrollContentLayers(of: scroll).first, content.animationKeys()?.isEmpty == false, let presented = content.presentation() {
-            visual = -presented.position.y
+        if let content = view.scrollContentLayers(of: scroll).first, let keys = content.animationKeys(), !keys.isEmpty {
+            if let shown = NewsScrollJumpProbe.glideShownY(content, keys: keys, at: time) {
+                visual = -shown
+            } else if let presented = content.presentation() {
+                visual = -presented.position.y
+            }
         }
         let records = list.publishedRecords
         let slots = lazy.lazyRows
@@ -307,17 +319,7 @@ final class NewsScrollJumpProbe {
             trackedIndex = index
         }
         let visibleTop = offset + list.contentInsets.top - parent
-        var low = 0
-        var high = offsets.count
-        while low < high {
-            let mid = (low + high) / 2
-            if offsets[mid] < visibleTop - 0.5 {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        var anchor = min(low, offsets.count - 1)
+        var anchor = min(newsPartitionIndex(count: offsets.count) { offsets[$0] < visibleTop - 0.5 }, offsets.count - 1)
         if anchor > 0, offsets[anchor] >= visibleTop + scroll.frame.height - list.contentInsets.top {
             anchor -= 1
         }
@@ -325,7 +327,7 @@ final class NewsScrollJumpProbe {
             anchor += 1
         }
         let anchorKey = NewsScrollJumpProbe.key(at: anchor, slots: slots, records: records, view: view)
-        let sample = Sample(time: CACurrentMediaTime(), offset: offset, visual: visual, key: anchorKey, index: anchor, top: parent + offsets[anchor],
+        let sample = Sample(time: time, offset: offset, visual: visual, key: anchorKey, index: anchor, top: parent + offsets[anchor],
                             content: scroll.contentSize.height, maxOffset: scroll.maxScrollOffset,
                             heights: heights, records: records, seq: NewsScrollJumps.shared.sequence, wheel: NewsScrollJumps.shared.wheelTotal)
         return (sample, trackedTop, trackedIndex)
@@ -337,12 +339,12 @@ final class NewsScrollJumpProbe {
             tracked = nil
             return
         }
-        tracked = (last?.key, current.trackedTop, current.sample.visual)
+        tracked = (last?.key, current.trackedTop)
         defer { last = current.sample }
         guard let previous = last, previous.key != nil else { return }
         let now = current.sample
         guard let trackedTop = current.trackedTop else {
-            if previous.key != nil, abs(now.offset - previous.offset) > NewsScrollJumps.tolerance || abs(now.content - previous.content) > NewsScrollJumps.tolerance {
+            if abs(now.offset - previous.offset) > NewsScrollJumps.tolerance || abs(now.content - previous.content) > NewsScrollJumps.tolerance {
                 NewsFeedTrace.log("\(name) anchor \(describe(previous.key)) gone, offset \(f(previous.offset))->\(f(now.offset)) content \(f(previous.content))->\(f(now.content)) ran [\(NewsScrollJumps.shared.events(after: previous.seq))]")
             }
             return
@@ -373,27 +375,23 @@ final class NewsScrollJumpProbe {
         }
         let intended = list?.recentProgrammaticScroll(within: 1.0)
         let isMove: Bool
-        switch interval {
-        case let .work(label):
-            isMove = label.hasPrefix("mode switch")
-        case .programmatic:
-            isMove = intended.map { NewsScrollJumpProbe.movesOnPurpose($0) } ?? false
-        case .user, .frame:
-            isMove = false
-        }
-        if !isMove {
-            NewsScrollJumps.shared.countJump(unexplained)
-        }
         let kind: String
         switch interval {
         case .user:
             kind = "user"
+            isMove = false
         case let .work(label):
             kind = label
+            isMove = label.hasPrefix("mode switch")
         case .frame:
             kind = "frame"
+            isMove = false
         case .programmatic:
             kind = "programmatic"
+            isMove = intended.map { NewsScrollJumpProbe.movesOnPurpose($0) } ?? false
+        }
+        if !isMove {
+            NewsScrollJumps.shared.countJump(unexplained)
         }
         var flags: [String] = []
         if previous.offset <= 0.5 || now.offset <= 0.5 {
@@ -495,7 +493,7 @@ final class NewsScrollJumpProbe {
 #endif
 
 @inline(__always) func newsJumpNote(_ text: @autoclosure () -> String) {
-    #if DEBUG || LOOM_BENCH
+    #if DEBUG
     guard NewsScrollJumps.shared.isActive else { return }
     NewsScrollJumps.shared.note(text())
     #endif

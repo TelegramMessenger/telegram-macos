@@ -10,6 +10,24 @@ public struct inAppSecureIdRequest {
     public let nonce: Data
     public let isModern: Bool
 
+    public var cancellationURL: String? {
+        guard !nonce.isEmpty, let callback, var url = URLComponents(string: callback) else { return nil }
+        switch url.scheme?.lowercased() {
+        case "http", "https":
+            guard url.host != nil else { return nil }
+            var query = url.percentEncodedQuery?.split(separator: "&").filter {
+                $0.prefix(while: { $0 != "=" }).removingPercentEncoding != "tg_passport"
+            } ?? []
+            query.append("tg_passport=cancel")
+            url.percentEncodedQuery = query.joined(separator: "&")
+            return url.string
+        case "tgbot\(peerId.id._internalGetInt64Value())":
+            return callback == "\(url.scheme ?? "")://passport" ? callback + "/cancel" : nil
+        default:
+            return nil
+        }
+    }
+
     public init(peerId: PeerId, scope: String, callback: String?, publicKey: String, nonce: Data, isModern: Bool) {
         self.peerId = peerId
         self.scope = scope
@@ -57,6 +75,7 @@ public enum ParsedInAppLink {
     case businessLink(link: String, slug: String)
     case starsTopup(link: String, amount: Int64, purpose: String)
     case multigift(link: String)
+    case giftMarket(link: String, parameters: [String: String])
     case nft(link: String, slug: String)
     case joinCall(link: String, slug: String)
     case starsInfo(link: String, isTon: Bool)

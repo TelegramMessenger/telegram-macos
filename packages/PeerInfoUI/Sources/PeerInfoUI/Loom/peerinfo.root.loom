@@ -1,0 +1,170 @@
+import account
+import "./peer.info.header-palette.loom"
+
+meta background = "listBackground"
+meta containerBackground = "listBackground"
+meta acceptsFocus = false
+meta containerCornerRadius = 0
+meta fitLayer = "inline"
+meta titleState = "managementTitle"
+meta childPagesState = "childPages"
+meta structuralAnimation = 0
+meta nativesFollowPaintOrder = true
+meta agentKind = "profile"
+meta extendsBehindNavigationHeaders = true
+meta replaceInSplit = true
+meta backKeyPassThroughState = "editing"
+meta ready = "ready"
+meta readyWithoutTimeout = true
+meta widthState = "width"
+meta heightState = "height"
+
+state width = 0
+state height = 0
+state ready = false
+state sidePanel = false
+state editing = false
+state editable = false
+state widget = false
+state management = nil
+state pushedManagement = false
+state managementTitle = ""
+state childPages = []
+state actions = []
+state barKey = ""
+state card = 0
+state header = 0
+state overflow = 0
+state barHeight = 0
+state leading = 0
+state mediaInset = 64
+state plan = [:]
+state mediaHeight = 0
+state geometry = [:]
+state backdrop = false
+state pinnedMedia = false
+state identity = [:]
+state shade = [:]
+state edge = [:]
+state navigation = [:]
+state navigationTint = nil
+
+func editAction() {
+    let label = editing ? l10n("Navigation.Done") : l10n("Navigation.Edit")
+    return ["id": "edit", "title": label, "label": label, "image": "", "enabled": editable, "hidden": !editable, "loading": false, "menu": false, "style": "plain", "editing": editing]
+}
+func moreAction() = ["id": "botMore", "title": "", "image": "icon.chatActions", "label": l10n("VoiceOver.Common.More"), "enabled": true, "hidden": false, "loading": false, "menu": true]
+func viewport() {
+    let x = max(card, leading)
+    let top = card + header
+    let w = max(0, width - 2 * card)
+    let h = max(0, height - top - card)
+    let cover = card > 0 || w <= 0 || barHeight <= 0 ? nil : ["x": 0, "y": overflow, "w": w, "h": barHeight / 2 + 58, "bar": barHeight]
+    return ["x": x, "y": top + overflow, "w": max(0, width - x - card), "h": barHeight, "contentW": w, "contentH": h, "top": top,
+            "cover": cover, "sampleY": top + overflow + barHeight / 2]
+}
+
+on appear() { emit("attach") }
+on setAccountPhoto() { account.pickAvatar("file", l10n("VideoAvatar.ChooseDesc.Profile")) }
+on willAppear() { emit("prepare") }
+on appeared() { emit("activate") }
+on reappear() { emit("activate") }
+on willDisappear() { emit("hide") }
+on disappear() { emit("suspend") }
+on hostResized() {
+    geometry = viewport()
+    mediaHeight = max(0, height - mediaInset)
+    emit("resize")
+}
+on mediaPane(viewport, shown, top, offset, navigationBottom) {
+    let target = top - mediaInset
+    plan = ["inset": mediaInset, "height": shown ? max(1, viewport - mediaInset) : 1, "target": target,
+            "pinned": top - offset <= (navigationBottom ?? (mediaInset + 0.5))]
+}
+on clearIdentity() { pinnedMedia = false }
+on placeIdentity(center, origin, back, actions, paneTop, animated) {
+    let available = max(1, 2 * (min(center - origin - (back ?? 52), origin + actions - center) - 8))
+    let pinned = paneTop != nil && (pinnedMedia ? paneTop < barHeight + 4 : paneTop <= barHeight)
+    identity = ["available": available, "media": pinned, "fade": animated && paneTop != nil && pinned != pinnedMedia]
+    pinnedMedia = pinned
+}
+on navigationEffect(cover, blur) {
+    let photo = shade.photo == true
+    let capture = blur ? [cover.x, cover.y, cover.w, cover.h - 10] : nil
+    edge = ["frame": [cover.x, cover.y, cover.w, cover.h], "capture": capture, "captureEdge": 62, "radius": 4,
+            "alpha": photo ? 0.18 : (blur ? 0.46 : 1), "color": photo ? "#000000" : nil, "fade": 72]
+}
+on scrollBackdrop(titleAlpha, pageIn, photoScroll, animated) {
+    let overPhoto = photoScroll > 0
+    let collapse = titleAlpha ?? (pageIn ? 1 : 0)
+    shade = ["photo": overPhoto, "refresh": overPhoto != (shade.photo ?? false), "alpha": max(collapse, min(1, photoScroll / 24)), "animated": animated && !overPhoto && titleAlpha == nil]
+}
+on glassTint(expanded, color) {
+    if expanded {
+        navigationTint = headerHex([0, 0, 0, 0.3])
+    } else if color != nil {
+        navigationTint = headerHex(headerControlTint(color))
+    } else {
+        navigationTint = nil
+    }
+}
+on navigationBar(backKind, backLabel, title, status, child, pill, media, pinned) {
+    let center = pill ? "widget" : (child != nil && child.slot == true ? "child" : "")
+    let owns = center == "" && (child == nil || (media && pinned))
+    let labels = center != "" ? [:] : ["title": owns ? title : child.title, "status": owns ? status : (child.hidden ? "" : child.status)]
+    let tint = navigationTint == nil ? [:] : ["colored": true, "tint": navigationTint]
+    let trailing = child == nil ? ["actions": actions] : (child.actions == nil ? [:] : ["actions": child.actions])
+    let bar = ["profileRoot": child == nil || owns, "back": ["kind": backKind, "label": backLabel], ...labels, ...trailing, ...tint]
+    let managed = ["title": management == "channel" ? l10n("PeerInfo.EditChannelTitle") : l10n("PeerInfo.EditGroupTitle"), "actions": []]
+    navigation = management == nil ? ["center": center, "owns": owns, "bar": bar] : ["center": "", "owns": false, "bar": managed]
+}
+on controls(isEditing, canEdit, hasWidget, chat) {
+    management = isEditing ? chat : nil
+    childPages = pushedManagement && isEditing ? ["channel.reactions", "channel.admin", "peer.restricted", "channel.eventfilter", "invite.details", "invite.edit", "invite.qr", "community.view", "community.requests", "community.admins.rights", "community.add"] : []
+    managementTitle = pushedManagement ? l10n(chat == "channel" ? "PeerInfo.EditChannelTitle" : "PeerInfo.EditGroupTitle") : ""
+    editing = isEditing
+    editable = canEdit
+    widget = hasWidget
+    actions = management != nil ? [] : [editAction()] + (widget ? [moreAction()] : [])
+}
+on action(id) {
+    if id == "edit" && editable { emit("edit", !editing) }
+    if id == "botMore" && widget { emit("more") }
+}
+on layout(inset, headerHeight, excess, reserved, navigationHeight) {
+    card = inset
+    header = headerHeight
+    overflow = excess
+    leading = reserved
+    barHeight = navigationHeight
+    geometry = viewport()
+    mediaHeight = max(0, height - mediaInset)
+}
+
+ZStack(alignment: .topLeading) {
+    if sidePanel || management != nil { ProfileSectionSurface(part: "section", height: height) }
+    if backdrop { HostedPane(source: "profile:backdrop").id("backdrop") }
+    let titleInset = pushedManagement ? max(0, modalHeaderHeight - header) : management == nil || sidePanel ? 0 : barHeight + overflow
+    VStack(spacing: 0) { HostedPane(source: "profile:list").id("profile-list") }
+        .frame(width: geometry.contentW ?? width, height: max(0, (geometry.contentH ?? height) - titleInset - (management == nil ? 0 : 59)))
+        .margin(leading: card, top: (geometry.top ?? 0) + titleInset)
+    if management != nil {
+        VStack(spacing: 0) {
+            ModalChromeFooter(f: ["height": 59, "accept": l10n("Modal.Save"), "label": l10n("Modal.Save"), "cancel": l10n("Modal.Cancel"),
+                "subtitle": "", "enabled": editable, "hidden": false, "extra": "", "loading": false, "destructive": false, "flowsBehind": false, "footerView": false],
+                width: geometry.contentW ?? width).aboveNatives()
+        }.frame(width: geometry.contentW ?? width, height: 59).margin(leading: card, top: max(0, height - card - 59))
+    }
+    for bar in (sidePanel || pushedManagement || barKey == "" ? [] : [barKey]) key bar {
+        VStack(spacing: 0) { HostedPane(source: bar).id(bar) }
+            .frame(width: geometry.w ?? width, height: barHeight)
+            .margin(leading: geometry.x ?? 0, top: geometry.y ?? 0)
+    }
+    if sidePanel {
+        SplitPaneDivider().id("profile-edge")
+        SheetIconButton(image: "icon.glassClose", tint: navigationTint, appearance: "profile")
+            .aboveNatives().accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { emit("closeSidebar") }.id("profile-close")
+            .alignSelf(.topTrailing).margin(top: 12, trailing: 12)
+    }
+}.fillWidth().fillHeight()

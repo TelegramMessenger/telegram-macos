@@ -1,0 +1,35 @@
+test "disabled lockdown hides rules and contacts row" {
+    set(lockdown: ["enabled": false, "rules": [["id": "bots", "supported": ["allow", "ask", "never"], "rule": "ask", "defaultRule": "allow"]]])
+    expect(element("enabled").exists)
+    expect(!element("bots").exists)
+    expect(!element("contactsOnly").exists)
+    tap("enabled")
+    expectCall("ui.open", args: ["settings.lockdown.intro", [:], "modal"])
+}
+
+test "enabled lockdown shows rules, falls back to default rule, and gates contactsOnly on privacy" {
+    set(lockdown: ["enabled": true, "rules": [
+        ["id": "bots", "supported": ["allow", "ask", "never"], "rule": "unknown", "defaultRule": "ask"],
+        ["id": "webEmbeds", "supported": ["allow", "never"], "rule": "allow", "defaultRule": "allow"]
+    ]], privacy: nil)
+    expect(element("bots").exists)
+    expect(element("webEmbeds").exists)
+    expect(element("contactsOnly").disabled)
+    handle("select", args: ["bots", 2])
+    expectCall("lockdown.setRule", args: ["bots", "never"])
+    set(privacy: ["voiceCallsEveryone": false, "groupInvitationsEveryone": false, "nonContactChatsEverybody": false])
+    expect(!element("contactsOnly").disabled)
+    tap("contactsOnly")
+    expectCall("lockdown.setContactsOnly", args: [false])
+    set(privacy: ["voiceCallsEveryone": true, "groupInvitationsEveryone": false, "nonContactChatsEverybody": false])
+    tap("contactsOnly")
+    expectCall("lockdown.setContactsOnly", args: [true])
+}
+
+test "turning Lockdown Mode off asks with the document's texts" {
+    set(lockdown: ["enabled": true, "rules": []])
+    tap("enabled")
+    expectCall("lockdown.disable", args: [disablePrompt()])
+    expectCall("ui.open", count: 0)
+    expect(disablePrompt().title == "Turn Off Lockdown Mode?" && disablePrompt().ok == "Turn Off")
+}

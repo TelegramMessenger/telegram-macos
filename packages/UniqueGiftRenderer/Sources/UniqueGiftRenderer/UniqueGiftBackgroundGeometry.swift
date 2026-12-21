@@ -1,4 +1,3 @@
-import Foundation
 import CoreGraphics
 import AppKit
 
@@ -225,7 +224,7 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
     }
 }
 
-public func uniqueGiftPatternScaleValue(fraction: CGFloat, t: CGFloat) -> CGFloat {
+func uniqueGiftPatternScaleValue(fraction: CGFloat, t: CGFloat) -> CGFloat {
     let windowSize: CGFloat = 0.8
     let windowStartOffset = -windowSize
     let windowEndOffset: CGFloat = 1.0

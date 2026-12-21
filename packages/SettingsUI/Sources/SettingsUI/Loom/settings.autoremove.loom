@@ -11,6 +11,18 @@ import navigate
 import ui
 
 state current = nil from globalAutoremove.current()
+state pendingSelect = nil
+
+state selectedSeconds = nil
+
+func timeout() = selectedSeconds ?? current.seconds
+
+func save() {
+    if selectedSeconds != nil {
+        globalAutoremove.commit(selectedSeconds)
+        selectedSeconds = nil
+    }
+}
 
 let day = 86400
 let customDays = [1, 2, 3, 4, 5, 6, 7, 14, 21, 30, 90, 180, 365]
@@ -30,36 +42,64 @@ func timerValues(seconds) {
 
 func customTimers() = map(customDays, days => ["title": duration(days * day), "id": str(days * day)])
 
-on open(id) { globalAutoremove.select(id) }
+func pick(id) {
+    let seconds = parseInt(id)
+    if seconds != nil {
+        if seconds > 0 && (timeout() ?? 0) == 0 {
+            pendingSelect = seconds
+            ui.confirm("confirmSelect", l10n("GlobalTimer.Confirm.Title"), l10n("GlobalTimer.Confirm.Text", duration(seconds)), l10n("GlobalTimer.Confirm.Ok"))
+        } else {
+            selectedSeconds = seconds
+        }
+    }
+}
+
+on open(id) { pick(id) }
 on select(id) { ui.menu("customPicked", customTimers()) }
 on menu(id) { if id == "custom" { ui.menu("customPicked", customTimers()) } }
-on customPicked(id) { globalAutoremove.select(id) }
-on link(url) { globalAutoremove.applyToExisting() }
+on customPicked(id) { pick(id) }
+on confirmSelect() {
+    if pendingSelect != nil {
+        selectedSeconds = pendingSelect
+        pendingSelect = nil
+    }
+}
+on link(url) {
+    let applied = await globalAutoremove.applyToExisting(timeout())
+    if applied { ui.success(1.5) }
+}
+on removed() { save() }
 on back() {
-    globalAutoremove.commit(false)
+    save()
     navigate.back()
 }
 
 component TimerRow(value, title, selected) {
-    Row(id: str(value)) { RowTitle(text: value == 0 ? l10n("GlobalTimer.Off") : title); Spacer(); if selected { Image("icon.generalSelect") } }
+    ChoiceRow(id: str(value), title: value == 0 ? l10n("GlobalTimer.Off") : title, on: selected, mark: "icon.generalSelect")
 }
 
 component CustomTimeRow(title, id) {
+    PressRow {
     HStack(spacing: 0) { RowTitle(text: title, color: "accent"); Spacer() }
-        .padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("select", id) }.onMenu { emit("menu", id) }
+        .padding(h: rowInset).frame(minHeight: 40).fillWidth()
+    }.fillWidth().tapOnPress().onTap { emit("select", id) }.onMenu { emit("menu", id) }
 }
 
-SettingsScreen {
-    SectionGap()
-    VStack(spacing: 0, alignment: .center) { Media("lottie:global_autoremove").frame(width: 120, height: 120) }.padding(top: 10, bottom: 20).fillWidth()
-    SectionGap()
-    Header(text: l10n("GlobalTimer.Block.Header"))
-    Card {
-        for value in timerValues(current.seconds) key value {
-            TimerRow(value: value, title: value > 0 ? duration(value) : "", selected: value == current.seconds)
-            RowSeparator()
+SettingsPage(sections: [
+    ["id": "hero"],
+    ["id": "timers", "header": l10n("GlobalTimer.Block.Header"), "footer": timeout() > 0 ? l10n("GlobalTimer.Block.Enabled.Info", duration(timeout())) : l10n("GlobalTimer.Block.Info")]
+]) {
+    slot section(s) {
+        if s.id == "hero" {
+            VStack(spacing: 0, alignment: .center) { Media("lottie:global_autoremove").frame(width: 120, height: 120) }.padding(top: 10, bottom: 20).fillWidth()
+        } else {
+            Card {
+                for value in timerValues(timeout()) key value {
+                    TimerRow(value: value, title: value > 0 ? duration(value) : "", selected: value == (timeout() ?? 0))
+                    RowSeparator()
+                }
+                CustomTimeRow(title: l10n("GlobalTimer.SetCustomTime"), id: "custom")
+            }
         }
-        CustomTimeRow(title: l10n("GlobalTimer.SetCustomTime"), id: "custom")
     }
-    if current.seconds > 0 { Footer(text: l10n("GlobalTimer.Block.Enabled.Info", duration(current.seconds))) } else { Footer(text: l10n("GlobalTimer.Block.Info")) }
 }

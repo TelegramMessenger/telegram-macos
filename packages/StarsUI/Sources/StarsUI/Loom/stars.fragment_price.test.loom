@@ -1,0 +1,20 @@
+test "configured limits apply only when they are whole positive nanotons" {
+    set(configMin: 2000000000, configMax: 50000000000)
+    expect(priceLimits() == ["min": 2000000000, "max": 50000000000])
+    set(configMin: 2.5)
+    expect(priceLimits().min == 10000000)
+    set(configMin: 60000000000)
+    expect(priceLimits() == ["min": 10000000, "max": 1000000000000000])
+}
+
+test "the initial amount fills the field on appear" {
+    set(initialAmount: 1234560000000, amountText: "")
+    handle("appear")
+    expect(amountText == "1234.56")
+}
+
+test "a valid amount closes with the nanotons" {
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], amountText: "12.5")
+    handle("primary")
+    expectCall("ui.done", args: [12500000000], count: 1)
+}

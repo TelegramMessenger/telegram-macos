@@ -1,0 +1,276 @@
+title "Telegram.RecentSessionsController"
+meta analytics = "settings.devices"
+meta commandBackKeyPassThrough = true
+
+import shared from "./sessions.shared.loom"
+import "./settings.date-format.loom"
+import app
+import sessions
+import session
+import time
+import ui
+
+state focus = ""
+state now = 0 from time.now(60000)
+state busy = ""
+state revokeId = ""
+let groupedDevices = accountInfoLayout == 1
+state data = ["loading": true, "sessions": [], "deviceModel": nil, "ttlDays": 0, "monochrome": false] from sessions.list()
+state titleTarget = nil
+state titleDisplayed = nil
+state titleFrom = ""
+state titleStep = 0
+state titleSeed = 0
+state titleTimer = nil
+
+func isLoaded() = !(isEmpty(data.sessions) && data.loading)
+func currentSession() = first(data.sessions, s => s.current)
+func currentTitle(s) = data.deviceModel ?? s.deviceModel
+func nonCurrentSessions() = sortBy(filter(data.sessions, s => !s.current), s => -s.activityDate)
+func incompleteSessions() = filter(nonCurrentSessions(), s => s.passwordPending)
+func otherSessions() = filter(nonCurrentSessions(), s => !s.passwordPending)
+func hasOtherSessions() = groupedDevices ? count(nonCurrentSessions()) > 0 : count(data.sessions) > 1
+func showOtherDevices() = !isLoaded() || (groupedDevices ? count(otherSessions()) > 0 : hasOtherSessions())
+func sessionIcon(s) = "theme:" + shared.deviceIcon(s.current, s.platform, s.deviceModel, s.systemVersion, data.monochrome).asset
+
+func ttlText(days) =
+    days >= 365 ? l10nPlural("Timer.Years", floor(days / 365)) :
+    days >= 28 ? l10nPlural("Timer.Months", floor(days / 28)) :
+    days >= 7 ? l10nPlural("Timer.Weeks", floor(days / 7)) :
+    days >= 1 ? l10nPlural("Timer.Days", days) :
+    l10nPlural("Timer.Seconds", days * 86400)
+
+on appear() { if focus != "" { ui.reveal(focus) } }
+
+on change(name) {
+    if name == "data" {
+        let cur = currentSession()
+        if cur == nil {
+            if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
+            titleTarget = nil
+            titleDisplayed = nil
+        } else {
+            let next = currentTitle(cur)
+            if next != titleTarget {
+                let prev = titleDisplayed
+                titleTarget = next
+                if prev == nil || next == "" {
+                    if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
+                    titleDisplayed = next
+                } else {
+                    if titleTimer != nil { titleTimer.cancel() }
+                    titleFrom = prev
+                    titleStep = 0
+                    titleSeed += 1
+                    titleDisplayed = shared.scrambleText(prev, next, 0, titleSeed)
+                    titleTimer = every(0.033) {
+                        titleStep += 1
+                        let progress = min(1, titleStep / 18)
+                        if progress >= 1 {
+                            if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
+                            titleDisplayed = titleTarget
+                        } else {
+                            titleDisplayed = shared.scrambleText(titleFrom, titleTarget, progress, titleSeed + titleStep)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+on loadMore(id) { sessions.loadMore() }
+
+on preview(id) {
+    let item = find(data.sessions, s => s.id == id)
+    if item != nil { app.presentModal("sessions.session", ["sessionId": id, "current": item.current], id) }
+}
+
+on revoke(id) {
+    if groupedDevices && busy == "" && any(data.sessions, s => !s.current && s.id == id) {
+        revokeId = id
+        ui.confirm("revokeConfirmed", nil, l10n("RecentSessions.Confirm.Revoke"), l10n("SessionPreview.TerminateSession"), false, l10n("Alert.Cancel"))
+    }
+}
+on revokeConfirmed() {
+    let id = revokeId
+    revokeId = ""
+    if busy == "" && id != "" && any(data.sessions, s => !s.current && s.id == id) {
+        busy = "revoke." + id
+        try {
+            await session.terminate(id)
+        } catch err {
+            if err == "freshReset" { ui.info(l10n("RecentSessions.Error.FreshReset")) }
+            if err == "error" { ui.info(l10n("UnknownError")) }
+        }
+        busy = ""
+    }
+}
+on select(id) {
+    if isLoaded() && id == "ttl" && busy == "" {
+        ui.menu("ttlPicked", map([7, 30, 90, 180, 365], days => ["title": ttlText(days), "id": days]))
+    }
+}
+
+on ttlPicked(days) {
+    if busy == "" {
+        busy = "ttl"
+        try {
+            await sessions.setTtl(days)
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        busy = ""
+    }
+}
+
+on open(id) { if isLoaded() && id == "terminateOthers" && busy == "" { ui.confirm("terminateOthersConfirmed", nil, l10n("RecentSessions.Confirm.TerminateOthers"), l10n("Alert.OK"), true) } }
+
+on terminateOthersConfirmed() {
+    if busy == "" {
+        busy = "terminateOthers"
+        try {
+            await sessions.terminateOthers()
+        } catch err {
+            if err == "freshReset" { ui.info(l10n("RecentSessions.Error.FreshReset")) }
+            if err == "error" { ui.info(l10n("UnknownError")) }
+        }
+        busy = ""
+    }
+}
+
+component SessionRow(s) {
+    let title = s.current ? currentTitle(s) : s.deviceModel
+    let shownTitle = s.current ? (titleDisplayed ?? title) : title
+    let app = shared.formatApp(s.appName, s.appVersion, s.platform, s.systemVersion)
+    let location = shared.formatLocation(s.ip, s.country)
+    let mark = s.simBindPrimary == true ? l10n("SimBinding.SessionMark") : ""
+    let date = s.current ? l10n("Peer.Status.online") : messageListDate(s.activityDate, now, nil, nil)
+    if groupedDevices {
+        let info = shared.joined(s.appName, s.appVersion)
+        let place = trim(s.country) == "" ? trim(s.ip) : trim(s.country)
+        let status = s.current ? place : join(filter([place, date], x => x != ""), " • ")
+        PressRow {
+            ZStack(alignment: .topTrailing) {
+                HStack(spacing: 15, alignment: .top) {
+                    RowIcon(name: "icon.device." + shared.sessionDevice(s.apiId, s.platform, s.deviceModel, s.systemVersion), tile: "deviceRow")
+                    VStack(spacing: 0, alignment: .leading) {
+                        Label(text: shownTitle, role: .title).lineLimit(1).frame(height: 21).id(s.current ? "currentTitle" : "\(s.id).title")
+                        Label(text: info, role: .row).lineLimit(1).frame(height: 22).id("\(s.id).app")
+                        if mark != "" { Label(text: mark, role: .primary, tone: "accent").lineLimit(1).frame(height: 21).id("\(s.id).simPrimary") }
+                        Label(text: status, role: .rowValue).lineLimit(1).frame(height: 21).id("\(s.id).location")
+                    }.fillWidth()
+                }.padding(leading: 21, top: 10, trailing: s.current ? 22 : 45).fillWidth()
+                if !s.current {
+                    HStack(spacing: 0) {
+                        Spacer()
+                        ButtonFrame {
+                            if busy == "revoke." + s.id { RowSpinner() }
+                            else { RowIcon(name: "icon.modalClose", tile: "deviceAction") }
+                        }.spacing(0).justify(.center).frame(width: 34, height: 34).disabled(busy != "")
+                            .accessibility(l10n("SessionPreview.TerminateSession"), role: "button").onTap { emit("revoke", s.id) }.id("revoke." + s.id)
+                            .margin(top: 8, trailing: 11)
+                    }.fillWidth()
+                }
+            }.fillWidth().frame(height: mark != "" ? 105 : 84, alignment: .top)
+        }.fillWidth().onTap { emit("preview", s.id) }.accessibility(title, help: "\(info), \(status) \(mark)").id(s.id)
+    } else {
+        PressRow(kind: .rounded) {
+            ZStack(alignment: .topTrailing) {
+                HStack(spacing: 0, alignment: .top) {
+                    ZStack(alignment: .topLeading) { Picture(name: sessionIcon(s)).grayscale(linear: data.monochrome).frame(width: 24, height: 24) }.frame(width: 38)
+                    VStack(spacing: 4, alignment: .leading) {
+                        Label(text: shownTitle, role: .row).lineLimit(1).padding(trailing: 62).offset(y: -2).id(s.current ? "currentTitle" : "\(s.id).title")
+                        VStack(spacing: 2, alignment: .leading) {
+                            Label(text: app, role: .primary).id("\(s.id).app")
+                            if mark != "" { Label(text: mark, role: .primary, tone: "accent").id("\(s.id).simPrimary") }
+                            if location != "" { Label(text: location, role: .secondary).id("\(s.id).location") }
+                        }.padding(trailing: 12).offset(y: -2)
+                    }.fillWidth()
+                }.fillWidth()
+                Label(text: date, role: .primary, tone: s.current ? "accent" : "secondary").lineLimit(1)
+            }.padding(h: rowInset, top: 12, bottom: 11).frame(minHeight: 75).fillWidth()
+            }.fillWidth()
+                .onTap { emit("preview", s.id) }
+                .accessibility(title, help: "\(app), \(location), \(date) \(mark)").id(s.id)
+    }
+}
+
+component SessionsCard(list, loadToken) {
+    Card {
+        List(spacing: 0) {
+            for s, i in list key s.id {
+                if i > 0 && !groupedDevices { RowSeparator() }
+                SessionRow(s: s)
+            }
+        }.loadMore(token: loadToken).padding(top: groupedDevices ? 4 : 0)
+    }
+}
+
+component SessionSkeletonRow(titleWidth, appWidth, locationWidth, id) {
+    ZStack(alignment: .topTrailing) {
+        HStack(spacing: 0, alignment: .top) {
+            ZStack(alignment: .topLeading) {
+                ShimmerBlock(radius: 6).frame(width: 24, height: 24)
+            }.frame(width: 38)
+            VStack(spacing: 6, alignment: .leading) {
+                ShimmerBlock(radius: 6).frame(width: titleWidth, height: 13)
+                ShimmerBlock(radius: 5).frame(width: appWidth, height: 11)
+                ShimmerBlock(radius: 5).frame(width: locationWidth, height: 11)
+            }.fillWidth()
+        }.fillWidth()
+        ShimmerBlock(radius: 5).frame(width: 44, height: 11)
+    }.padding(h: rowInset, top: 12, bottom: 12).frame(minHeight: 75).fillWidth().accessibility(role: "none").id(id)
+}
+
+SettingsPage(sections: [
+    ["id": "currentHeader"],
+    ["gap": 0, "tight": true, "footer": groupedDevices && isLoaded() && !hasOtherSessions() ? nil : l10n("Sessions.TerminateDescription"), "rows": [
+        ["kind": "current", "id": "current", "hidden": isLoaded() && currentSession() == nil],
+        ["kind": "action", "id": "terminateOthers", "hidden": groupedDevices && isLoaded() && !hasOtherSessions(), "title": l10n("Sessions.TerminateOthers"), "color": "red", "enabled": isLoaded(), "pending": busy == "terminateOthers"]]],
+    ["id": "incomplete", "hidden": !isLoaded() || !hasOtherSessions() || count(incompleteSessions()) == 0, "header": l10n("RecentSessions.IncompleteAttemptHeader"), "tight": true, "footer": l10n("RecentSessions.IncompleteAttemptDesc")],
+    ["id": "others", "hidden": !showOtherDevices(), "header": l10n("Sessions.ActiveSessionsHeader"), "tight": true],
+    ["hidden": !showOtherDevices(), "header": l10n("RecentSessions.TTL.Header"), "tight": true, "rows": [
+        ["kind": "ttlLoading", "id": "ttl", "hidden": isLoaded()],
+        ["kind": "selector", "id": "ttl", "title": l10n("RecentSessions.TTL.Text"), "value": ttlText(data.ttlDays), "hidden": !isLoaded(), "pending": busy == "ttl"]]]
+]) {
+    slot row(r) {
+        if r.kind == "current" {
+            if !isLoaded() {
+                SessionSkeletonRow(titleWidth: 136, appWidth: 196, locationWidth: 128, id: "session-skeleton-current")
+            } else {
+                SessionRow(s: currentSession())
+            }
+        } else {
+            Row(id: "ttl", enabled: false) {
+                RowTitle(text: l10n("RecentSessions.TTL.Text"))
+                Spacer()
+                ShimmerBlock(radius: 6).frame(width: 60, height: 13)
+                RowNext()
+            }
+        }
+    }
+    slot section(sec) {
+        if sec.id == "currentHeader" {
+            HStack(spacing: 0, alignment: .bottom) {
+                ListSectionCaption(text: l10n("Sessions.CurrentSessionHeader")).lineLimit(1)
+                Spacer()
+                Label(text: l10n("RecentSessions.Controller.Rename"), role: groupedDevices ? "row" : "badge", tone: .accent).lineLimit(1)
+                    .opacity(isLoaded() ? 1 : 0.4)
+                    .pressOpacity(0.7).onTap { if isLoaded() { app.presentModal("sessions.renamedevice", ["name": data.customName ?? "", "limit": data.limit ?? 32], "currentTitle") } }.accessibility(role: "button").id("rename")
+            }.padding(leading: groupedDevices ? 22 : headerInset, top: groupedDevices ? 15 : 0, bottom: groupedDevices ? 13 : 5, trailing: groupedDevices ? 22 : headerInset).fillWidth()
+        } else if sec.id == "incomplete" {
+            SessionsCard(list: incompleteSessions(), loadToken: count(otherSessions()))
+        } else if !isLoaded() {
+            Card {
+                SessionSkeletonRow(titleWidth: 124, appWidth: 184, locationWidth: 116, id: "session-skeleton-0")
+                RowSeparator()
+                SessionSkeletonRow(titleWidth: 152, appWidth: 204, locationWidth: 132, id: "session-skeleton-1")
+                RowSeparator()
+                SessionSkeletonRow(titleWidth: 112, appWidth: 172, locationWidth: 108, id: "session-skeleton-2")
+            }
+        } else if count(otherSessions()) > 0 {
+            SessionsCard(list: otherSessions(), loadToken: count(otherSessions()))
+        }
+    }
+}

@@ -1,9 +1,135 @@
-func feeText(data) {
-    let fiat = data.fiatFee == nil ? "" : " (" + data.fiatFee + ")"
-    return data.feeAmount == nil ? "" : l10n("Wallet.TransferPresentation.Fee") + ": " + data.feeAmount + fiat + "."
+import "./wallet.gram-format.loom"
+import "./wallet.fiat-format.loom"
+
+func connectHeaderIcon(d) = mergeRecord(["size": 36, "cornerRadius": 18, "plain": true], d.iconLoaded ? ["image": "walletTC:appIcon:" + str(d.iconVersion)] : ["letter": upper(substring(trim(d.applicationName ?? ""), 0, 1)), "color": "#2aabee"])
+
+func connectDigits(raw) {
+    let first = findIndex(codepoints(raw), digit => digit != 48)
+    return raw == "all" ? raw : !regexMatches(raw ?? "", "^[0-9]+$") ? ""
+        : first < 0 ? "0" : substring(raw, first)
 }
 
-func submissionText(data) = data.signing.kind != "message" ? "" : data.submissionDate == nil ? l10n("Wallet.TransferPresentation.WillSubmit") : l10n("Wallet.TransferPresentation.SubmitUntil", data.submissionDate)
+func connectActionAmount(action) {
+    let digits = connectDigits(action.amountNanograms)
+    return action.kind == "ton_transfer" && digits != "" && digits != "all" ? digits : nil
+}
+
+func fitsConnectAmount(digits) = count(digits) < 19 || (count(digits) == 19 && digits <= "9223372036854775807")
+
+func formattedConnectAmount(raw, data, unit) {
+    let digits = connectDigits(raw)
+    let fits = fitsConnectAmount(digits)
+    let amount = gramAmount(digits, data.decimalSeparator ?? ".", fits ? (data.groupingSeparator ?? ",") : "", 9)
+    return digits == "all" ? l10n("Wallet.TransferPresentation.AllBalance") :
+        digits == "" ? l10n("Wallet.TransferPresentation.Unavailable") :
+        fits || unit ? l10n(amount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", amount) : amount
+}
+
+func fiatFee(data) {
+    let fee = connectDigits(data.feeNanograms)
+    let valid = data.fiatRate != nil && fee != nil && fee != "" && fee != "all" && fitsConnectAmount(fee)
+    let value = valid ? parseDouble(fee) / 1000000000 * data.fiatRate : 0
+    let decimal = data.decimalSeparator ?? "."
+    return !valid ? nil : value > 0 && value < 0.01 ? "<" + data.fiatSymbol + "0" + decimal + "01"
+        : walletTonFiat(fee, data.fiatRate, data.fiatSymbol, decimal, data.groupingSeparator ?? ",", 2)
+}
+
+func feeText(data) {
+    let fee = fiatFee(data)
+    let fiat = fee == nil ? "" : " (" + fee + ")"
+    return data.feeNanograms == nil ? "" : l10n("Wallet.TransferPresentation.Fee") + ": " + formattedConnectAmount(data.feeNanograms, data, false) + fiat + "."
+}
+
+func submissionText(data) = data.signing.kind != "message" ? "" : data.signing.validUntil == nil ? l10n("Wallet.TransferPresentation.WillSubmit") : l10n("Wallet.TransferPresentation.SubmitUntil", formatDate(data.signing.validUntil, "dateTime", data.language))
 
 func footerText(data, explanation) = join(filter([explanation, submissionText(data), feeText(data)], part => part != ""), "\n\n")
 func canApprove(data) = data.inputOpen == true && data.processing == false
+
+func shortAddress(address) = count(address) > 8 ? substring(address, 0, 4) + "..." + substring(address, count(address) - 4) : address
+
+func fieldIndent(depth) = join(map(range(clamp(depth ?? 0, 0, 4)), _ => "  "), "")
+
+func groupSpans(group, firstGroup) = reduce(range(count(group)), [], (acc, idx) => acc + [
+    ["text": (idx == 0 ? (firstGroup ? "" : "\n\n") : "\n") + fieldIndent(group[idx].depth) + group[idx].name + ": ", "color": "secondary"],
+    ["text": group[idx].value]
+])
+
+func signingGroupsSpans(groups) = reduce(range(count(groups)), [], (acc, idx) => acc + groupSpans(groups[idx], idx == 0))
+
+func messageSigningGroup(m, index, total, data) {
+    let head = total > 1 ? [["name": "message", "value": str(index + 1), "depth": 0]] : []
+    let base = head + [["name": "address", "value": m.rawDestination, "depth": 0], ["name": "amount", "value": formattedConnectAmount(m.amountNanograms, data, true), "depth": 0]]
+    let payload = m.payloadKind == "comment" ? [["name": "comment", "value": m.payload, "depth": 0]] : m.payloadKind == "raw" ? [["name": "payload (BOC/Base64)", "value": m.payload, "depth": 0]] : []
+    let stateInit = m.stateInit != nil ? [["name": "stateInit (BOC/Base64)", "value": m.stateInit, "depth": 0]] : []
+    return base + payload + stateInit
+}
+
+func signingSpans(data) {
+    let validGroup = data.signing.validUntil != nil ? [[["name": "valid_until", "value": str(data.signing.validUntil), "depth": 0]]] : []
+    let messages = data.messages ?? []
+    let total = count(messages)
+    let messageGroups = map(range(total), i => messageSigningGroup(messages[i], i, total, data))
+    return data.signing.kind == "cell" ? signingGroupsSpans([data.signing.fields ?? []]) : signingGroupsSpans(validGroup + messageGroups)
+}
+
+func actionKind(raw) = raw == "ton_transfer" ? "transfer" : raw == "call_contract" ? "callContract" : (raw == "contract_deploy" || raw == "deploy_contract") ? "deployContract" : raw == "excess" ? "excess" : "unknown"
+
+func previewRowTitle(kind, direction, address, fallback) {
+    let short = address != nil ? shortAddress(address) : nil
+    return kind == "transfer"
+        ? (direction == "outgoing" ? (short ?? shortAddress(fallback ?? "")) : direction == "incoming" ? (short ?? l10n("Wallet.Controller.Transfer")) : l10n("Wallet.Controller.Transfer"))
+        : kind == "callContract" ? l10n("Wallet.Controller.CallContract")
+        : kind == "deployContract" ? l10n("Wallet.Controller.DeployContract")
+        : kind == "excess" ? l10n("Wallet.Controller.Excess")
+        : l10n("Wallet.Controller.UnknownOperation")
+}
+
+func previewRowSubtitle(kind, direction, address, succeeded) {
+    let base = kind != "transfer" ? nil : direction == "outgoing" ? l10n("Wallet.Controller.Withdrawal") : direction == "incoming" ? l10n("Wallet.Controller.Deposit") : address != nil ? shortAddress(address) : nil
+    return succeeded ? (base ?? "") : (base != nil ? l10n("Wallet.Controller.FailedSuffix", base) : l10n("Wallet.Controller.Failed"))
+}
+
+func previewRowIcon(kind, direction) = kind == "transfer" ? (direction ?? "transfer") : kind == "excess" ? "incoming" : "contract"
+
+func previewRowFromAction(action, walletAddress, fallback, data) {
+    let kind = actionKind(action.kind)
+    let direction = walletAddress != nil && action.source == walletAddress ? "outgoing" : walletAddress != nil && action.destination == walletAddress ? "incoming" : nil
+    let address = (direction == "incoming" ? action.source : action.destination) ?? action.account
+    let succeeded = action.succeeded == true
+    let amount = connectActionAmount(action)
+    return [
+        "id": "preview_" + action.id,
+        "icon": previewRowIcon(kind, direction),
+        "title": previewRowTitle(kind, direction, address, fallback),
+        "subtitle": previewRowSubtitle(kind, direction, address, succeeded),
+        "failed": !succeeded,
+        "amount": amount == nil ? nil : formattedConnectAmount(amount, data, false),
+        "direction": direction,
+        "comment": trim(action.comment ?? "")
+    ]
+}
+
+func previewRowFromMessage(m, fallback, data) {
+    let kind = m.payloadKind == "raw" ? "callContract" : "transfer"
+    let direction = "outgoing"
+    return [
+        "id": "preview_" + m.id,
+        "icon": previewRowIcon(kind, direction),
+        "title": previewRowTitle(kind, direction, m.destination, fallback),
+        "subtitle": previewRowSubtitle(kind, direction, m.destination, true),
+        "failed": false,
+        "amount": formattedConnectAmount(m.amountNanograms, data, false),
+        "direction": direction,
+        "comment": m.payloadKind == "comment" ? trim(m.payload ?? "") : ""
+    ]
+}
+
+func previewRows(data) {
+    let messages = data.messages ?? []
+    let actions = data.actions ?? []
+    let fallback = first(messages)?.rawDestination
+    return count(actions) == 0 ? map(messages, m => previewRowFromMessage(m, fallback, data)) : map(actions, a => previewRowFromAction(a, data.walletAddress, fallback, data))
+}
+
+func approvalNotices(data) = ["failed": l10n(data.kind == "connection" ? "Wallet.Controller.ConnectFailed" : "Wallet.Controller.RequestFailed"),
+    "connected": data.kind == "connection" ? l10n("Wallet.Controller.ConnectedTo", data.applicationName) : nil, "connectedTitle": l10n("Wallet.Controller.ConnectionSuccessful")]

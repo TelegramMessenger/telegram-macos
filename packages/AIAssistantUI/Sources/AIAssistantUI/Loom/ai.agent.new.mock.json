@@ -1,0 +1,7 @@
+{
+  "state": {"callNotesSupported": true},
+  "width": 400,
+  "scenarios": {
+    "noCalls": {"state": {"callNotesSupported": false}}
+  }
+}

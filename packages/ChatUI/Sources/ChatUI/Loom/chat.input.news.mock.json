@@ -1,0 +1,285 @@
+{
+  "width": 320,
+  "height": 46,
+  "state": {
+    "s": {
+      "accentOn": false,
+      "af": [],
+      "afd": 0.2,
+      "afs": 0,
+      "chevron": {
+        "key": 0,
+        "kind": "chevron",
+        "since": 0,
+        "size": 14,
+        "x": 83,
+        "y": 12.5
+      },
+      "chevronGhosts": [],
+      "cw": 230,
+      "cx": 31,
+      "fd": 0.2,
+      "glares": [],
+      "glyphs": [
+        {
+          "mode": "news",
+          "delay": 0,
+          "id": 1,
+          "ks": [],
+          "kt": [],
+          "ky": [],
+          "out": false,
+          "since": 0,
+          "text": "N",
+          "weight": "medium",
+          "x": 0
+        },
+        {
+          "mode": "news",
+          "delay": 0,
+          "id": 2,
+          "ks": [],
+          "kt": [],
+          "ky": [],
+          "out": false,
+          "since": 0,
+          "text": "e",
+          "weight": "medium",
+          "x": 10.373091220855713
+        },
+        {
+          "mode": "news",
+          "delay": 0,
+          "id": 3,
+          "ks": [],
+          "kt": [],
+          "ky": [],
+          "out": false,
+          "since": 0,
+          "text": "w",
+          "weight": "medium",
+          "x": 18.34733748435974
+        },
+        {
+          "mode": "news",
+          "delay": 0,
+          "id": 4,
+          "ks": [],
+          "kt": [],
+          "ky": [],
+          "out": false,
+          "since": 0,
+          "text": "s",
+          "weight": "medium",
+          "x": 29.284640550613403
+        },
+        {
+          "mode": "news",
+          "delay": 0,
+          "id": 5,
+          "ks": [],
+          "kt": [],
+          "ky": [],
+          "out": false,
+          "since": 0,
+          "text": " ",
+          "weight": "medium",
+          "x": 36.5804283618927
+        },
+        {
+          "mode": "news",
+          "delay": 0,
+          "id": 6,
+          "ks": [],
+          "kt": [],
+          "ky": [],
+          "out": false,
+          "since": 0,
+          "text": "1",
+          "weight": "medium",
+          "x": 40.247214555740356
+        },
+        {
+          "mode": "news",
+          "delay": 0,
+          "id": 7,
+          "ks": [],
+          "kt": [],
+          "ky": [],
+          "out": false,
+          "since": 0,
+          "text": "0",
+          "weight": "medium",
+          "x": 46.83662438392639
+        }
+      ],
+      "h": 40,
+      "icon": {
+        "key": 0,
+        "kind": "unmuted",
+        "since": 0,
+        "size": 15,
+        "x": 0,
+        "y": 12
+      },
+      "iconGhosts": [],
+      "motion": {
+        "duration": 0
+      },
+      "roll": {
+        "duration": 0
+      },
+      "th": 17,
+      "tw": 56,
+      "tx": 21,
+      "ty": 12,
+      "w": 320
+    }
+  },
+  "scenarios": {
+    "pending": {
+      "state": {
+        "s": {
+          "accentOn": false,
+          "af": [],
+          "afd": 0.2,
+          "afs": 0,
+          "chevron": {
+            "key": 0,
+            "kind": "chevron",
+            "since": 0,
+            "size": 14,
+            "x": 83,
+            "y": 12.5
+          },
+          "chevronGhosts": [],
+          "cw": 230,
+          "cx": 31,
+          "fd": 0.2,
+          "glares": [],
+          "glyphs": [
+            {
+              "mode": "news",
+              "delay": 0,
+              "id": 1,
+              "ks": [],
+              "kt": [],
+              "ky": [],
+              "out": false,
+              "since": 0,
+              "text": "N",
+              "weight": "medium",
+              "x": 0
+            },
+            {
+              "mode": "news",
+              "delay": 0,
+              "id": 2,
+              "ks": [],
+              "kt": [],
+              "ky": [],
+              "out": false,
+              "since": 0,
+              "text": "e",
+              "weight": "medium",
+              "x": 10.373091220855713
+            },
+            {
+              "mode": "news",
+              "delay": 0,
+              "id": 3,
+              "ks": [],
+              "kt": [],
+              "ky": [],
+              "out": false,
+              "since": 0,
+              "text": "w",
+              "weight": "medium",
+              "x": 18.34733748435974
+            },
+            {
+              "mode": "news",
+              "delay": 0,
+              "id": 4,
+              "ks": [],
+              "kt": [],
+              "ky": [],
+              "out": false,
+              "since": 0,
+              "text": "s",
+              "weight": "medium",
+              "x": 29.284640550613403
+            },
+            {
+              "mode": "news",
+              "delay": 0,
+              "id": 5,
+              "ks": [],
+              "kt": [],
+              "ky": [],
+              "out": false,
+              "since": 0,
+              "text": " ",
+              "weight": "medium",
+              "x": 36.5804283618927
+            },
+            {
+              "mode": "news",
+              "delay": 0,
+              "id": 6,
+              "ks": [],
+              "kt": [],
+              "ky": [],
+              "out": false,
+              "since": 0,
+              "text": "1",
+              "weight": "medium",
+              "x": 40.247214555740356
+            },
+            {
+              "mode": "news",
+              "delay": 0,
+              "id": 7,
+              "ks": [],
+              "kt": [],
+              "ky": [],
+              "out": false,
+              "since": 0,
+              "text": "0",
+              "weight": "medium",
+              "x": 46.83662438392639
+            }
+          ],
+          "h": 40,
+          "icon": {
+            "key": 0,
+            "kind": "unmuted",
+            "since": 0,
+            "size": 15,
+            "x": 0,
+            "y": 12
+          },
+          "iconGhosts": [],
+          "motion": {
+            "duration": 0
+          },
+          "roll": {
+            "duration": 0
+          },
+          "th": 17,
+          "tw": 56,
+          "tx": 21,
+          "ty": 12,
+          "w": 320,
+          "pending": true
+        }
+      }
+    },
+    "error": {
+      "state": {}
+    },
+    "done": {
+      "state": {}
+    }
+  }
+}

@@ -1,0 +1,21 @@
+component GiftConfirmButton(title, caption, color, width, primary, glassAppearance) {
+    ButtonFrame {
+        if caption != nil {
+            ZStack(alignment: .topLeading) {
+                Text(spans: caption.spans).lineLimit(1)
+                    .padding(h: 2, v: 3).frame(width: caption.width + 4, height: caption.height + 6)
+                    .margin(leading: round((width - caption.width) / 2) - 2, top: floor((42 - caption.height) / 2) - 3)
+                    .accessibility(role: "none")
+            }.frame(width: width, height: 42)
+        } else {
+            TintedLabel(text: title, font: 14, ink: primary ? "white" : "accent", weight: "semibold").lineLimit(1).textAlign(.center)
+                .accessibility(role: "none")
+        }
+    }.spacing(0).justify(.center).frame(width: width, maxWidth: width, height: 42)
+        .background(primary ? "filledButton" : "clear")
+        .hoverColor(primary ? "filledButtonHover" : "buttonHover")
+        .ripple(primary ? "accentHighlight" : "buttonRipple")
+        .cornerRadius(6).pressScale(1).pressOpacity(1)
+        .accessibility(title, role: "button")
+        .onTap { if primary { emit("primary") } else { emit("cancel") } }
+}

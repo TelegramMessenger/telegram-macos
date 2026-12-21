@@ -1,5 +1,5 @@
+import PlatformServices
 import Foundation
-import AppKit
 import Postbox
 import SwiftSignalKit
 import InputDataUI
@@ -25,8 +25,8 @@ final class LoomStorePostbox: LoomStoreBackend {
         guard let id else { return ItemCacheEntryId(collectionId: LoomStorePostbox.collectionId, key: registryKey) }
         let key = ValueBoxKey(length: 1 + id.count)
         key.setInt8(0, value: 1)
-        id.withUnsafeBytes { bytes in
-            if let base = bytes.baseAddress { memcpy(key.memory.advanced(by: 1), base, id.count) }
+        if !id.isEmpty {
+            key.setData(1, value: id)
         }
         return ItemCacheEntryId(collectionId: LoomStorePostbox.collectionId, key: key)
     }
@@ -64,10 +64,10 @@ final class LoomStorePostbox: LoomStoreBackend {
 
     static func makeStore(postbox: Postbox) -> LoomStore {
         let store = LoomStore(backend: LoomStorePostbox(postbox: postbox), isolatesPersistence: true)
-        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak store] _ in
+        observers.append(NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.willTerminate), object: nil, queue: nil) { [weak store] _ in
             store?.flushAndWait(timeout: 1)
         })
-        for name in [NSApplication.willResignActiveNotification, NSApplication.didHideNotification] {
+        for name in [Platform.current.application.notification(.willResignActive), Platform.current.application.notification(.didHide)] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak store] _ in
                 store?.flushNow {}
             })
@@ -82,6 +82,7 @@ func installLoomStoreHooks() {
         let namespace: LoomStoreNamespace
         switch controller.origin {
         case .override: namespace = .override(screen: id, signer: "local")
+        case .skin: return nil
         case .bundled, .rejectedOverride, .userPrelude, .userPreludeFallback: namespace = .app(screen: id)
         }
         let store = context.loomStore

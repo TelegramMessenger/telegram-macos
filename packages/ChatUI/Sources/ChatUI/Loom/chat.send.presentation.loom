@@ -1,0 +1,79 @@
+state output = nil
+
+func alert(text) = ["title": nil, "text": text, "ok": l10n("Modal.OK"), "single": true]
+
+func captionLimit(input) {
+    let message = l10nPlural("Chat.Input.Error.MessageTooLong", input.length - input.limit)
+    return input.premium || input.premiumBlocked ? alert(message) : [
+        "title": nil, "text": message, "ok": l10n("Alert.OK"), "third": l10n("Premium.GetPremium.Double")
+    ]
+}
+
+func paymentSpec(input) {
+    let count = input.count ?? 1
+    return [
+        "title": l10n("Chat.PayStars.Confirm.Title"),
+        "text": l10n("Chat.PayStars.Confirm.Text", input.peer, l10nPlural("Star.List.Item.Count", input.price), l10nPlural("Star.List.Item.Count", input.price * count), l10nPlural("Chat.PayStars.Confirm.Messages", count)),
+        "ok": l10nPlural("Chat.PayStars.Confirm.Pay", count),
+        "option": input.alwaysAsk ? nil : l10n("Chat.PayStars.Confirm.Checkbox"),
+        "checked": false
+    ]
+}
+
+func priceChangedSpec() = [
+    "title": l10n("ChatSend.PaymentConfirmation.PriceChanged"),
+    "text": l10n("ChatSend.PaymentConfirmation.PriceChangedInfo"),
+    "ok": l10n("Modal.OK"), "single": true
+]
+
+on format(input) {
+    if input.kind == "editorSeed" {
+        let merge = input.paste && (input.editing || !input.draft)
+        let source = input.paste ? "paste" : input.editing ? "edit" : input.draft ? "draft" : "text"
+        output = ["source": source, "merge": merge, "clear": source == "text" || (merge && !input.editing), "restore": merge && !input.editing]
+    } else if input.kind == "editorSend" {
+        if !input.content { output = input.editing ? "delete" : "empty" }
+        else if input.rich && input.secret { output = input.fallback ? "secretFallback" : "secretEmpty" }
+        else { output = input.rich && !input.premium ? "needsPremium" : "direct" }
+    } else if input.kind == "payment" {
+        if input.answer == nil && !input.skipConfirmation {
+            output = ["action": "ask", "spec": paymentSpec(input)]
+        } else if input.answer != nil && !input.priceIsCurrent {
+            output = ["action": "priceChanged", "spec": priceChangedSpec()]
+        } else if !input.canAfford {
+            output = ["action": "purchase"]
+        } else {
+            output = ["action": "send", "remember": input.answer]
+        }
+    } else if input.kind == "paidConfirm" {
+        output = paymentSpec(input)
+    } else if input.kind == "priceChanged" {
+        output = priceChangedSpec()
+    } else if input.kind == "captionLimit" {
+        output = captionLimit(input)
+    } else if input.kind == "editFailed" {
+        output = alert(l10n("UnknownError"))
+    } else if input.kind == "editAttachment" {
+        output = alert(l10n("Chat.Edit.Attach.Error"))
+    } else if input.kind == "emptyDraft" {
+        output = l10n("Chat.EmptyMessageError")
+    } else if input.kind == "secretRichText" {
+        output = input.hasPlainText ? [
+            "title": l10n("RichText.EditorWindowController.SendFormattedText"),
+            "text": l10n("RichText.EditorWindowController.SecretChatFormattedTextInfo"),
+            "ok": l10n("Modal.Send")
+        ] : alert(l10n("RichText.EditorWindowController.SecretChatEmptyDraft"))
+    } else if input.kind == "forwardPermission" {
+        output = alert(join(input.errors, "\n\n"))
+    } else if input.kind == "recordingPrivacy" {
+        output = l10n("Chat.SendVoice.PrivacyError", input.peer)
+    } else if input.kind == "recordingPermission" {
+        output = [
+            "title": nil,
+            "text": l10n(input.needsCamera ? "RequestAcces.Error.HaveNotAccess.VideoMessages" : "RequestAcces.Error.HaveNotAccess.VoiceMessages"),
+            "ok": l10n("Modal.OK"), "third": l10n("RequestAcces.Error.Conirm.Settings")
+        ]
+    }
+}
+
+VStack {}

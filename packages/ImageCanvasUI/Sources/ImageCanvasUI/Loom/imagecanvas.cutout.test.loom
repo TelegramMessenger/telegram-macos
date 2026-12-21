@@ -1,0 +1,35 @@
+test "Photo cutout starts recognition and restores the photo on undo" {
+    expect(element("photo").exists)
+    expect(element("hint").exists)
+    expect(!element("subject").exists)
+    tap("photo")
+    expectCall("ui.publish", args: [["action": "lift"]], count: 1)
+    expect(state("processing") == true)
+    expect(element("processing").exists)
+    handle("lifted", args: ["ready", ["x": 0.25, "y": 0.2, "w": 0.5, "h": 0.6, "plain": ["image": "subject", "width": 420, "height": 512], "outlined": ["image": "outline", "width": 430, "height": 512]]])
+    expect(state("processing") == false)
+    expect(element("subject").exists)
+    tap("outline")
+    expect(state("outlined") == true)
+    tap("undo")
+    expect(state("subject") == nil)
+    expect(element("photo").exists)
+}
+
+test "Only sticker cutout can submit the whole photo" {
+    handle("done")
+    expect(state("exporting") == false)
+    set(allowsWholeImage: true)
+    handle("done")
+    expect(state("exporting") == true)
+    handle("prepared", args: [nil])
+    expect(state("exporting") == false)
+    expect(state("closing") == false)
+}
+
+test "the modal fits the window less 80 pt, at least 113 x 169" {
+    expect(fitWindow(1200, 800) == [1120, 720])
+    expect(fitWindow(150, 200) == [113, 169])
+    handle("windowSize", args: [1000, 700])
+    expect(state("width") == 920 && state("height") == 620 && state("modalSize") == [920, 620])
+}

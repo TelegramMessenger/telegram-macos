@@ -3,10 +3,12 @@ meta ready = "data"
 meta background = "clear"
 meta widthState = "width"
 meta priority = "medium"
+meta liftsContentOverMedia = true
 
 import storageMedia
 import media
 import ui
+import byteSize from "./byte-size.loom"
 
 state tab = "files"
 state width = 600
@@ -23,8 +25,17 @@ func rowTitle(item) = item.name ?? (item.kind == "photo" ? l10n("StorageUsage.Me
     : item.kind == "videoMessage" ? l10n("StorageUsage.Media.VideoMessage")
     : item.kind == "video" ? l10n("StorageUsage.Media.Video") : l10n("StorageUsage.Media.File"))
 
+func dateLabel(item) = formatDate(item.timestamp, tab == "media" ? "longDateTime" : "shortDateTime") ?? ""
+
 func gridColumns(w) = max(1, min(4, floor(w / 92)))
 func gridTile(w, columns) = ceil(w / columns)
+func sizeLabel(bytes) = byteSize.label(bytes, 1000)
+func dragIndex(point, columns, tile) {
+    let valid = point != nil && point.x >= 0 && point.y >= 0 && columns >= 1 && columns <= 4 && tile > 0 && tile <= 600
+    let column = valid ? floor(point.x / tile) : columns
+    let row = valid ? floor(point.y / (tile + 1)) : 0
+    return valid && column < columns && point.y - row * (tile + 1) < tile ? row * columns + column : nil
+}
 func menuItem(item, action, title, icon, destructive) = [
     "id": ["action": action, "message": item.id],
     "title": l10n(title),
@@ -66,91 +77,111 @@ on menuPicked(item) {
 }
 
 on clearConfirmed() {
-    storageMedia.clear(pendingClear)
+    let target = pendingClear
     pendingClear = ""
+    if target != "" && any(data.items, item => item.id == target) {
+        storageMedia.clear(target)
+    }
 }
 
-on cleared(size) { ui.toast(l10n("StorageUsage.ClearedText", size)) }
+on cleared(bytes) {
+    if bytes > 0 { ui.toast(l10n("StorageUsage.ClearedText", sizeLabel(bytes))) }
+}
+
+on dragged(point) {
+    let columns = gridColumns(width)
+    emit("paintAt", point, columns, gridTile(width, columns))
+}
+
+on paintAt(point, columns, tile) {
+    let index = dragIndex(point, columns, tile)
+    if tab == "media" && data.editing && index != nil && index < count(data.items) {
+        storageMedia.select(data.items[index].id, "paint", paintSelected)
+    }
+}
 
 component AudioControl(item, interactive) {
     let playing = audio.id == item.id && audio.playing
-    RadialProgress("icon", image: playing ? "icon.storageMusicPause" : "icon.storageMusicPlay", iconOffset: [3, 3], animated: false)
-        .frame(width: 30, height: 30).background(item.instantVideo ? "#00000099" : "accent")
-        .color(item.instantVideo ? "white" : "accentText")
+    StorageAudioToggle(playing: playing, overlay: item.instantVideo)
         .accessibility(l10n(playing ? "VoiceOver.Common.Pause" : "VoiceOver.Common.Play"), role: interactive ? "button" : "none")
         .id("audio.\(item.id)")
 }
 
 component FileRow(item, separated) {
     let title = rowTitle(item)
-    ZStack(alignment: .leading) {
+    let size = sizeLabel(item.bytes)
+    let date = dateLabel(item)
+    ContentCard(variant: .pressable) {
         if data.editing {
             HStack {
                 Checkbox(selected: item.picked).transition("bounce")
-            }.padding(leading: 14).frame(height: 42).pixelCenter("round")
+            }.padding(leading: 14).frame(height: 42).pixelCenter("round").alignSelf(.leading)
         }
         HStack(spacing: 0) {
             Spacer().frame(width: data.editing ? 48 : 14)
             ZStack {
                 if item.audio {
                     if item.instantVideo {
-                        Media("storage-video:\(item.id)").frame(width: 30, height: 30).cornerRadius(15).clip()
+                        MediaTileClip(corners: [15, 15, 15, 15]) { Media("storage-video:\(item.id)").frame(width: 30, height: 30) }
                     }
-                    if data.editing {
-                        AudioControl(item: item, interactive: false)
-                    } else {
-                        AudioControl(item: item, interactive: true).pressScale(1.03).onTap { emit("preview", item.id) }
-                    }
+                    AudioControl(item: item, interactive: !data.editing).pressScale(data.editing ? 1 : 1.03)
+                        .onTap { if data.editing { storageMedia.select(item.id, "toggle") } else { emit("preview", item.id) } }
                 } else {
-                    Image(item.art).frame(width: 40, height: 40).cornerRadius(5).scale(0.75).offset(x: -5, y: -5).id("art.\(item.id)")
+                    RoundedPicture(name: item.art, radius: 5).frame(width: 40, height: 40).scale(0.75).offset(x: -5, y: -5).id("art.\(item.id)")
                 }
             }.frame(width: 30, height: 30).animation(duration: 0.2, curve: "easeInOut")
             Spacer().frame(width: 14)
             ZStack(alignment: .topLeading) {
-                Text(title).font(size: 13, weight: .medium).lineLimit(1).padding(top: 4)
-                Text(item.date).font(.body).color(.secondary).lineLimit(1).alignSelf(.bottomLeading).padding(bottom: 4)
+                Label(text: title, role: .headline).lineLimit(1).padding(top: 4)
+                Label(text: date, role: .secondary).lineLimit(1).alignSelf(.bottomLeading).padding(bottom: 4)
             }.frame(height: 42).grow().animation(duration: 0.2, curve: "easeInOut")
             Spacer().frame(width: data.editing ? 24 : 58)
-            Text(item.size).font(.body).color(.secondary).lineLimit(1).priority(1)
+            Label(text: size, role: .secondary).lineLimit(1).priority(1)
             Spacer().frame(width: 14)
-        }.frame(height: 42).fillWidth().pixelCenter("round")
+        }.frame(height: 42).fillWidth().pixelCenter("round").alignSelf(.leading)
         if separated {
-            Rect().background(.separator).frame(height: 1).fillWidth()
+            Separator(role: .standard).frame(height: 1).fillWidth()
                 .margin(leading: data.editing ? 92 : 58, trailing: 14).alignSelf(.bottom)
         }
-    }.frame(height: 42).fillWidth().background(.card).pressColor(.highlight)
-        .accessibility(title, value: data.editing ? item.picked : "\(item.size), \(item.date)",
-            role: data.editing ? "checkBox" : "button", help: data.editing ? "\(item.size), \(item.date)" : "")
+    }.frame(height: 42).fillWidth()
+    .accessibility(title, value: data.editing ? item.picked : "\(size), \(date)",
+            role: data.editing ? "checkBox" : "button", help: data.editing ? "\(size), \(date)" : "")
         .onTap { if data.editing { storageMedia.select(item.id, "toggle") } else { emit("menu", item) } }
         .onMenu { emit("menu", item) }.id(item.id)
 }
 
-component GridBadge(item) {
-    HStack(spacing: 0) {
-        if item.playable {
-            ZStack(alignment: .leading) { Image("icon.storageMediaPlay").offset(y: -13) }.frame(width: 9, height: 1)
-            Spacer().frame(width: 5)
-        }
-        Text(item.size).font(size: 10).color(.white).lineLimit(1)
-    }.pixelCenter("round").padding(h: 5, v: 3).background("#000000cc").cornerRadius(20)
+component SpoilerTile(item, size, bottomLeft, bottomRight) {
+    MediaTileClip(corners: [0, 0, bottomLeft, bottomRight]) {
+        ZStack {
+            if item.art == "" {
+                UnsupportedMediaNote(text: l10n("MediaCell.Unsupported"))
+                    .padding(h: 5).id("unsupported.\(item.id)")
+            } else {
+                Picture(name: item.art).contentMode("stretch").fillWidth().fillHeight().id("art.\(item.id)")
+                MediaSpoiler {
+                    if item.sensitive { SensitivePill(title: l10n("Chat.SensitiveContent")).id("sensitive.\(item.id)") }
+                }.id("dust.\(item.id)")
+            }
+        }.frame(width: size, height: size)
+    }
 }
 
 component Tile(item, tile, columns, bottomLeft, bottomRight) {
     ZStack(alignment: .topLeading) {
         if item.spoiler {
-            Media("storage-spoiler:\(item.id)").value(data.editing ? (item.picked ? 2 : 1) : 0)
-                .frame(width: tile, height: tile).cornerRadius(bottomLeading: bottomLeft, bottomTrailing: bottomRight).id("art.\(item.id)")
+            SpoilerTile(item: item, size: tile, bottomLeft: bottomLeft, bottomRight: bottomRight)
         } else {
-            Image(item.art).frame(width: tile - 1, height: tile)
-                .cornerRadius(bottomLeading: bottomLeft, bottomTrailing: bottomRight).id("art.\(item.id)")
-            GridBadge(item: item).alignSelf(.bottomTrailing).margin(bottom: 3, trailing: 3)
-            if data.editing {
-                Checkbox(selected: item.picked, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
-                    .alignSelf(.topTrailing).margin(top: 5, trailing: 5).transition("bounce")
+            MediaTileClip(corners: [0, 0, bottomLeft, bottomRight]) {
+                Picture(name: item.art).frame(width: tile - 1, height: tile).id("art.\(item.id)")
             }
         }
+        StorageGridSizeBadge(text: sizeLabel(item.bytes), playable: item.playable).alignSelf(.bottomTrailing).margin(bottom: 3, trailing: 3)
+        if data.editing {
+            Checkbox(selected: item.picked, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
+                .alignSelf(.topTrailing).margin(top: 5, trailing: 5).transition("bounce")
+        }
     }.frame(width: tile, height: tile).pressOpacity(1).tapOnPress(data.editing)
-        .accessibility(tileTitle(item), value: data.editing ? item.picked : item.date, role: data.editing ? "checkBox" : "button", help: data.editing ? item.date : "")
+        .accessibility(tileTitle(item), value: data.editing ? item.picked : dateLabel(item), role: data.editing ? "checkBox" : "button", help: data.editing ? dateLabel(item) : "")
         .onTap {
             if data.editing {
                 paintSelected = !item.picked
@@ -159,7 +190,7 @@ component Tile(item, tile, columns, bottomLeft, bottomRight) {
                 emit("menu", item)
             }
         }
-        .onDrag { if data.editing && !ended { storageMedia.dragSelection(columns, tile, paintSelected) } }
+        .onDrag { if data.editing && !ended { ui.dragPoint("grid", "dragged") } }
         .onMenu { emit("menu", item) }.id(item.id)
 }
 
@@ -169,24 +200,29 @@ ScrollView {
             let columns = gridColumns(width)
             let tile = gridTile(width, columns)
             let total = count(data.items)
-            List(spacing: 1) {
-                for line in range(ceil(total / columns)) key line {
-                    HStack(spacing: 0) {
-                        for item, column in slice(data.items, line * columns, (line + 1) * columns) key item.id {
-                            let lastRow = (line + 1) * columns >= total
-                            let left = lastRow && column == 0 ? 5 : 0
-                            let right = lastRow && column == columns - 1 && column != 0 ? 5 : 0
-                            Tile(item: item, tile: tile, columns: columns, bottomLeft: left, bottomRight: right)
-                        }
-                    }.justify(.start).frame(height: tile).fillWidth()
-                }
-            }.frame(minHeight: tile).fillWidth().background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().id("grid")
+            let rows = ceil(total / columns)
+            Surface(role: .card, shape: .cardBottom) {
+                List(spacing: 1) {
+                    for line in range(rows) key line {
+                        HStack(spacing: 0) {
+                            for item, column in slice(data.items, line * columns, (line + 1) * columns) key item.id {
+                                let lastRow = (line + 1) * columns >= total
+                                let left = lastRow && column == 0 ? 5 : 0
+                                let right = lastRow && column == columns - 1 && column != 0 ? 5 : 0
+                                Tile(item: item, tile: tile, columns: columns, bottomLeft: left, bottomRight: right)
+                            }
+                        }.justify(.start).frame(height: tile).fillWidth()
+                    }
+                }.frame(height: max(tile, rows * tile + max(0, rows - 1))).fillWidth().id("grid")
+            }.clip().fillWidth()
         } else {
-            List(spacing: 0) {
-                for item, index in data.items key item.id {
-                    FileRow(item: item, separated: index + 1 < count(data.items))
-                }
-            }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().fillWidth()
+            Surface(role: .card, shape: .cardBottom) {
+                List(spacing: 0) {
+                    for item, index in data.items key item.id {
+                        FileRow(item: item, separated: index + 1 < count(data.items))
+                    }
+                }.frame(height: count(data.items) * 42).fillWidth()
+            }.clip().fillWidth()
         }
         SectionGap().frame(height: data.editing ? 70 : 20)
     }.fillWidth()

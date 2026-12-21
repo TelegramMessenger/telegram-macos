@@ -1,12 +1,9 @@
-import Foundation
+import InputDataUI
 import TelegramCore
 import Postbox
-import Cocoa
-import TGUIKit
+import LoomAppKit
 import SwiftSignalKit
-import Localization
 import TelegramContext
-import BasicAlerts
 import ChatModeTypes
 
 final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
@@ -18,9 +15,7 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
 
         private(set) var currentHistoryView: MessageHistoryView?
         let historyViewStream = ValuePipe<(MessageHistoryView, ViewUpdateType)>()
-        private var observedMessageCount = 0
         private var reservedMessageCount = 0
-        private var hasObservedHistory = false
 
         private var historyViewDisposable: Disposable?
         private var refreshDisposable: Disposable?
@@ -37,11 +32,9 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
                     return
                 }
                 let updatedCount = view.entries.count
-                if self.hasObservedHistory, updatedCount > self.observedMessageCount {
-                    self.reservedMessageCount = max(0, self.reservedMessageCount - (updatedCount - self.observedMessageCount))
+                if let previousCount = self.currentHistoryView?.entries.count, updatedCount > previousCount {
+                    self.reservedMessageCount = max(0, self.reservedMessageCount - (updatedCount - previousCount))
                 }
-                self.hasObservedHistory = true
-                self.observedMessageCount = updatedCount
                 self.currentHistoryView = view
                 self.historyViewStream.putNext((view, update))
             })
@@ -55,14 +48,14 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
         }
 
         func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
-            let availableCount = max(0, self.messageLimit - self.observedMessageCount - self.reservedMessageCount)
+            let availableCount = max(0, self.messageLimit - (self.currentHistoryView?.entries.count ?? 0) - self.reservedMessageCount)
             let acceptedMessages = Array(messages.prefix(availableCount))
             let rejectedCount = messages.count - acceptedMessages.count
             self.reservedMessageCount += acceptedMessages.count
 
             if rejectedCount != 0 {
                 Queue.mainQueue().async {
-                    alert(for: self.context.window, info: L.welcomeMessage.limitReached(self.messageLimit))
+                    LoomAppUI.info(L.welcomeMessage.limitReached(self.messageLimit), for: self.context.window)
                 }
             }
 
@@ -104,7 +97,6 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
     let kind: ChatCustomContentsKind = .welcomeMessages
     let messageLimit: Int?
 
-    private let queue: Queue
     private let impl: QueueLocalObject<Impl>
 
     var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> {
@@ -121,7 +113,6 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
         self.messageLimit = messageLimit
 
         let queue = Queue()
-        self.queue = queue
         self.impl = QueueLocalObject(queue: queue, generate: {
             return Impl(queue: queue, context: context, peerId: peerId, messageLimit: messageLimit)
         })
@@ -142,9 +133,6 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
         }
     }
 
-    func editMessage(id: EngineMessage.Id, text: String, media: RequestEditMessageMedia, entities: TextEntitiesMessageAttribute?, webpagePreviewAttribute: WebpagePreviewMessageAttribute?, disableUrlPreview: Bool) {
-    }
-
     func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
         return self.impl.signalWith { impl, subscriber in
             return impl.messagesAtIds(ids, album: album).start(next: { messages in
@@ -154,13 +142,11 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
         }
     }
 
-    var hashtagSearchResultsUpdate: ((SearchMessagesResult, SearchMessagesState)) -> Void = { _ in }
-
     func loadMore() {
     }
 }
 
-public func WelcomeMessageController<Context: AccountContextProtocol>(context: Context, peerId: PeerId) -> ViewController {
+public func WelcomeMessageController<Context: AccountContextProtocol>(context: Context, peerId: PeerId) -> LoomScreenHost {
     let contents = WelcomeMessageSetupChatContents(context: context, peerId: peerId)
-    return AppActions.perform(.channelSettingsMakeCustomChatController, context, (peerId, contents)) ?? ViewController()
+    return AppActions.perform(.channelSettingsMakeCustomChatController, context, (peerId, contents)) ?? LoomScreenHost()
 }

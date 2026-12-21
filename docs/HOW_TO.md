@@ -1,38 +1,44 @@
 # How to
 
-Task recipes for coding agents. Each one lists the steps, the files to touch, the docs that hold the details and how to prove the change. `tools/tgdocs/tgdocs how "<task>"` prints the recipe that matches a task; `tools/tgdocs/tgdocs how` lists them all. The rules in [AGENTS.md](../AGENTS.md) apply to every recipe.
+Task recipes for coding agents. Each one lists the steps, the files to touch, the docs that hold the details and how to prove the change. `tools/tgdocs/tgdocs how "<task>"` prints the recipe that matches a task; `tools/tgdocs/tgdocs how` lists them all. The rules in [AGENTS.md](../AGENTS.md) apply to every recipe. Run commands from the root after the [quickstart](START_HERE.md#agent-quickstart). Replace angle-bracket placeholders with your own values.
 
 ## Add a screen, modal or panel
 
-1. Pick the package that owns the feature (`tgdocs modules <word>`, `tgdocs module <Name>`). Create a new package only for a standalone multi-file feature (see "Add a package").
-2. In `packages/<Pkg>/Sources/<Pkg>/Loom/`, run `loom new screen <area>.<name>`. It writes `<area>.<name>.loom` with its `.test.loom` and `.mock.json`. The file name is the screen id.
-3. Write the document with prelude components (`Card`, `Row`, `SwitchRow`, `Header`, `Footer`), theme tokens and `l10n("Key")` for every visible string. `meta presentation = "modal"` makes it a modal.
-4. If it needs app data, declare a library in `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` and implement it in a per-screen `<Feature>LoomLibrary.swift` (see "Add a Loom library function").
-5. Register the id in the package's `<Feature>LoomScreens` enum with `LoomScreenRegistry.register("<id>", bundle: .module) { context, _ in … }`. Callers open it with `LoomScreens.open("<id>", context:, presentation:)`. The host has no logic.
-6. Add strings, regenerate the accessors and add a flow test.
-
-Read: [START_HERE §5](START_HERE.md#5-creating-a-new-screen), [screens/cheatsheet.md](loom/screens/cheatsheet.md), [screens/registry.md](loom/screens/registry.md), [design/README.md](loom/design/README.md), `loom docs start`.
-Prove: a `<Screen>FlowTests.swift` in `packages/LoomTelegram/Tests/LoomTelegramTests` (copy `FrozenAccountFlowTests.swift`), `loom check <id>`, day and night shots (`loom shot <id> out.png --scenario dark`).
+1. Read [START_HERE §5](START_HERE.md#5-creating-a-new-screen), the [design guidelines](loom/design/guidelines.md) and [snippets](loom/design/snippets.md). Find the feature with `tools/tgdocs/tgdocs modules settings` and `tools/tgdocs/tgdocs module SettingsUI`, replacing the example names.
+2. From the root run `export PATH="$PWD/tools/loom:$PATH"`. Then run `loom new screen demo.send` in `packages/<Pkg>/Sources/<Pkg>/Loom/` with an unused ID. Replace the sample body, `.mock.json` data and `.test.loom` assertion. Return to the root.
+3. Compose skin contracts and prelude components. Keep state, formatting, bindings and actions in Loom. Use `meta presentation = "modal"` for a modal. Follow [Add or change a string](#add-or-change-a-string) for visible text.
+4. Reuse `app.*` and [shared data](loom/screens/app-data.md). For missing reads or effects use [generated bindings](#add-a-loom-library-function) from `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`. Existing screen libraries may only shrink.
+5. Register the ID with `LoomScreenRegistry` and open it with `LoomScreens.open`, `ui.open` or an existing `navigate.*` action. See the [frozen account example](START_HERE.md#worked-example-the-frozen-account-notice-settingsui).
+6. [Review live](#fix-a-ui-bug-in-a-loom-screen) with `tools/tgdev/tgdev shot --window <id> -o <file>.png` in day and night. For skin edits keep `python3 -B skins/pack.py skins/<skin> --watch` running. Test changed Swift bindings per [§7](START_HERE.md#7-testing) and run the [pre-commit checks](#check-a-change-before-committing).
 
 ## Add a setting or a toggle to a Settings page
 
-1. Find the page: `tgdocs where settings.general` (or the visible title: `tgdocs where "Check Spelling While Typing"`). The General page is `packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom`, its library is `generalSettings` (`GeneralSettingsLoomLibrary.swift`).
-2. Add a `SwitchRow(title: l10n("…"), on: data.<field>, id: "<field>")` in the right `Card`. The page routes taps through `on toggle(id) { generalSettings.toggle(id) }`.
-3. Add the field to the `state data = [...] from generalSettings.state()` default and to the record the source publishes in the library.
-4. Store the value: a preference of this Mac goes in `FastSettings` (`packages/InAppSettings/Sources/InAppSettings/FastSettings.swift`); an account-scoped one in the account's Postbox preferences (`InAppSettings`). Handle the new id in the library's `generalSettings.toggle` action.
-5. Update the function summaries in `TelegramLibraries.json` (they are the docs), add the string, and make it findable in settings search (`packages/SettingsUI/Sources/SettingsUI/SettingsSearchableItems.swift`) when users would search for it.
+1. Run `tools/tgdocs/tgdocs where "Check Spelling While Typing"` with a nearby title. In [settings.general.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom), trace `spellWhileTyping` from `settings.get("input.spell_check")` through `settingKeys`, `switches()` and the `SettingsPage` row to `on toggle(id)`.
+2. Check the [settings allow-list](loom/screens/app-data.md#settings-allow-list). For a new local key follow the matching storage helper in `LoomAppSettingsCatalog.make` in [LoomAppDataAppBackend.swift](../packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAppBackend.swift). Update the table and `documentedKeys` in [the backend tests](../packages/TelegramCoreBackend/Tests/TelegramCoreBackendTests/LoomAppDataAppBackendTests.swift). Use TelegramEngine for server settings.
+3. Add the localized row using the existing contracts. Include its state in the mock and check the expected write as in [settings.general.test.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.test.loom). Add searchable entries to [settings.search.catalog.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.search.catalog.loom) with a stable ID and route.
+4. [Verify live](START_HERE.md#4-fixing-a-ui-bug) in both themes, reopen the page to check persistence and follow the [pre-commit checks](#check-a-change-before-committing).
 
-Prove: extend `packages/LoomTelegram/Tests/LoomTelegramTests/GeneralSettingsFlowTests.swift` (the row exists, a tap calls `generalSettings.toggle` with the id). Other pages: `tgdocs module SettingsUI` lists every `settings.*` document and its library.
+## Build a settings page, info sheet or list with no Swift
+
+For an existing registration, use [shared sources and actions](loom/screens/app-data.md) with `SettingsPage`, `InfoSheet` or `ListPage`. Follow [settings.general](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom) or [passkeys.frozenaccount](../packages/SettingsUI/Sources/SettingsUI/Loom/passkeys.frozenaccount.loom) for state and events. New IDs still need [registration](START_HERE.md#5-creating-a-new-screen). Review [markup changes live](#fix-a-ui-bug-in-a-loom-screen).
+
+## Write a settings page or a form with page kits
+
+Use `SettingsPage` or `FormPage` with literal sections and rows. Give rows stable IDs. Follow `on toggle(id)` and `on open(id)` in [settings.general.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom). Use `hidden` for conditional rows. For custom row or section slots compose existing skin contracts. Run `tools/loom/loom docs prelude/page-kits` for the fields and events.
 
 ## Add a Loom library function
 
-1. Check that it doesn't exist: `tgdocs search "<what it does>"` ranks `library/<name>` sections, `loom docs libraries` lists every function.
-2. Add a function record to its library in `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`. Give it a `name`, `kind` (`source`, `action`, `async`, or `pure`), `access`, and `summary`. List any argument names in `parameters`, and use `optional` for the number of trailing arguments callers can omit. Add a new library as a top-level record and look it up in Swift with `LoomTelegramLibraries.library("name")`. Use the lowest access that works. Use `public` only for pure, data-free functions.
-3. Implement it: app-wide functions (`ui.*`, `navigate.*`, `account.*`) in `telegramLoomLibraries` in `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift`; per-screen ones in the feature's `<Feature>LoomLibrary.swift` with `libraries.implementSource/implementAction/implement("lib.fn")`. A source returns its cancel closure; per-screen state lives in the closures `make` captures (no globals).
-4. Call it from the document after `import <library>`.
+1. Check the [catalog](../packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json) and `tools/tgdocs/tgdocs where account.config` with the desired call. Reuse shared actions for navigation, copy, toast and premium. Keep presentation logic in Loom.
+2. For a missing operation, declare its `name`, `kind`, `access` and `summary` in `TelegramLibraries.json`. Supply `parameters` and `parameterTypes` for arguments and `optional` for a trailing optional count. Keep app-only calls at `app` access.
+3. Import the library in Loom. Write the typed Swift binding at its use site. Compare `app.paymentInfo` in [payments.checkout.loom](../packages/StarsUI/Sources/StarsUI/Loom/payments.checkout.loom) with `libraries.bind.app.paymentInfo` in [PaymentSheet.swift](../packages/StarsUI/Sources/StarsUI/PaymentsUI/PaymentSheet.swift).
+4. Run `python3 -B tools/loom-bindings gen` and `python3 -B tools/loom-bindings gen --check`. Include the generated file, as in [StarsUI](../packages/StarsUI/Sources/StarsUI/LoomBindings+StarsUI.generated.swift). Use shared record encoding and engine-call helpers. A source emits raw TelegramEngine values and disposes subscriptions on cancellation. Actions run side effects.
+5. Follow [Shrink a screen library](#shrink-a-screen-library), [test the interface](#write-a-flow-test-for-a-screen) and run the [checks](#check-a-change-before-committing).
 
-Read: [START_HERE §5](START_HERE.md#5-creating-a-new-screen) steps 2–3, [telegram-language-notes.md](loom/telegram-language-notes.md). Find existing ones: `tgdocs where <lib>.<fn>` shows the declaration, the implementation and the callers.
-Prove: a flow test that stubs the function and asserts the calls.
+## Shrink a screen library
+
+Move formatting, grouping, validation and UI decisions into Loom. Replace manual argument decoding, record construction and duplicate actions with [typed bindings and shared helpers](#add-a-loom-library-function). Never access Postbox from a screen library. Delete the Swift you replace.
+
+Run `python3 -B tools/lint-libraries --ci`. Existing libraries cannot grow. New libraries start with no banned patterns. A library over 500 lines needs a reason in `tools/lint-libraries.allow.json`. After shrinking, adding or deleting a library run `python3 -B tools/lint-libraries --update-baseline` and review the diff. After deleting Swift lower the size ceilings with `python3 -B tools/lint-swift-size --update-baseline`. Never raise a baseline to pass.
 
 ## Add a Telegram API read for Loom (`import telegram`)
 
@@ -44,46 +50,33 @@ Read: [engine/telegram-api.md](loom/engine/telegram-api.md) (delivery modes, sou
 
 ## Port a feature from telegram-ios
 
-1. Find both sides: `tgdocs ios "<feature words>"`, `tgdocs ios <iOS key or strings.X_Y accessor>` or `tgdocs ios <iOS type>`. It prints the iOS files and their nearest `CLAUDE.md` guide, every iOS string mapped to our key, and the macOS screens and modules that already cover the feature. Extend those; never build a second implementation.
-2. Read the iOS guide it names and [PORTING_FROM_IOS.md](PORTING_FROM_IOS.md): the concept map (screen patterns, chat bubbles, strings, signals, flags) and the "Don't port bugs" rules. Logic in TelegramCore is shared: call it, don't port it.
-3. Write down the state machine and the edge cases from the API before coding; check that the iOS path is the product default (killswitches, Debug Settings, v2 screens).
-4. Port the screen as a Loom document (see "Add a screen, modal or panel"), strings with our keys (plurals become `_one`/`_other`), animations with the exact curves from the translation table, and input for macOS (hover, right click, keyboard, resizable windows, 10.13).
-5. Write the tests from the spec, not from iOS behaviour.
-
-Read: [PORTING_FROM_IOS.md](PORTING_FROM_IOS.md). Prove: a flow test, day and night shots beside the iOS screenshots, recorded frames or lab numbers for motion.
+1. Run `git submodule update --init -- submodules/telegram-ios` to use the recorded pin. Run `tools/tgdocs/tgdocs ios "Frozen Account"` with your feature, key or type. Compare ranked sources, available iOS guides and existing macOS screens.
+2. Read [PORTING_FROM_IOS.md](PORTING_FROM_IOS.md). Check the active code path, server defaults, API edge cases and state transitions. Reuse shared TelegramEngine logic.
+3. Follow [Add a screen](#add-a-screen-modal-or-panel) for UI. Preserve motion timing and support macOS keyboard, pointer, resizing and 10.13 availability. Verify both themes and test the intended behavior per [§7](START_HERE.md#7-testing).
 
 ## Add or change a string
 
-1. Append the key to `Telegram-Mac/en.lproj/Localizable.strings`. The file is UTF-16 with a BOM: use the one-line Python append in [START_HERE §5](START_HERE.md#5-creating-a-new-screen) step 7, never `echo >>`.
-2. Use it: `l10n("Key")` in a `.loom`, `L.<group>.<name>` in Swift (the accessor is generated).
-3. Run `python3 -B tools/l10n gen` and commit the regenerated `Strings+<Target>.swift` files. CI runs `python3 -B tools/l10n gen --check --check-translations`.
-
-Read: [swift/LocalizationArchitecture.md](swift/LocalizationArchitecture.md). Find a string's uses: `tgdocs where "<visible text>"` or `tgdocs where <Key>`.
+1. Reuse an existing key when the meaning matches. Preserve the UTF-16 BOM in `Telegram-Mac/en.lproj/Localizable.strings`. See [LocalizationArchitecture.md](swift/LocalizationArchitecture.md) for the append command and accessor naming.
+2. Use `l10n("FreezeAccount.Title")` with your key in Loom or the matching typed `L` accessor in Swift. Supply `_one` and `_other` for plural counts.
+3. After changing keys or their uses run `python3 -B tools/l10n gen` and include changed `Strings+<Target>.swift` files. Verify with `python3 -B tools/l10n gen --check --check-translations`. English strings reload live.
 
 ## Fix a UI bug in a Loom screen
 
-1. Find the document: `tgdocs where "<text on screen>"`, `loom find "<text>"`, or `tools/tgdev/tgdev screens` in a running Debug app.
-2. Edit it live: copy it to the override folder (`~/Library/Application Support/Telegram Loom Screens/<id>.loom`) or edit the checkout file; the open screen reloads. Without the app: `loom shot <id> out.png`.
-3. Decide the layer: wrong markup → the `.loom`; wrong or stale data → the library or host Swift; correct markup rendering wrong on several screens → the engine (`packages/Loom`, see "Change the Loom engine").
-4. Copy the final source back into the package and commit it. Never commit `.loomb`.
-
-Read: [START_HERE §4](START_HERE.md#4-fixing-a-ui-bug) (layout traps included), [tools/live-reload.md](loom/tools/live-reload.md), `loom docs troubleshooting`.
-Prove: a flow-test case that failed before, shots in both themes.
+1. Read [START_HERE §4](START_HERE.md#4-fixing-a-ui-bug) and the [design guidelines](loom/design/guidelines.md). Use the same `TG_ISOLATED_PROFILE` for Debug and [Dev Inspector](loom/tools/dev-inspector.md). Run `tools/tgdev/tgdev screens` and `tools/tgdev/tgdev windows`.
+2. Edit the checkout document live using skin contracts. For skin edits select the skin and run `python3 -B skins/pack.py skins/<skin> --watch` while editing. Keep visual modifiers inside shared components.
+3. Capture before and after with `tools/tgdev/tgdev shot --window <id> -o <file>.png`. Review both themes. Markup alone needs no rebuild, relaunch, tests or `loom check`. See [§5](START_HERE.md#verify-before-committing) for Swift or contract changes and [pre-commit checks](#check-a-change-before-committing).
 
 ## Fix a crash from a crash report
 
-1. Get the symbolicated report: users send `.ips` files through the in-app crash card to the bot, and the crash service posts the symbolicated text to the crashes channel. For a raw `.ips`, symbolicate it yourself with the build's dSYMs ([CRASH_REPORTS.md](CRASH_REPORTS.md)).
+1. Use an anonymized local report and [matching symbols](CRASH_REPORTS.md).
 2. Read the crashed thread top down to the first frame in Telegram code. `tgdocs where <TypeOrFunction>` finds its file; `tgdocs where <path>:<line>` prints the lines around it and the owning module.
-3. Map the build: the report's version and build number match a beta tag; check out that commit when the lines moved (`git log --oneline -1 <build>`, `git tag --contains`).
+3. Confirm the report and code come from the same build.
 4. Typical causes: a background queue releasing UI objects, `inout` exclusivity traps after a move into a package, force unwraps of optional data, an API newer than macOS 10.13 without `#available`. See [START_HERE §9](START_HERE.md#9-common-bugs-and-how-to-avoid-them).
 5. Write a test that crashes before the fix (`tgdocs module <Name>` shows the test target and the command to run one class).
 
 ## Fix a crash or bug in Swift code
 
-1. `tgdocs where <Symbol>` prints the declaration, the owning module and the tests that mention it (for example `tgdocs where ChatLoomHistoryRowMotion` → `packages/ChatUI/Sources/ChatUI/ChatLoomHistoryRowMotion.swift`, `ChatLoomHistoryRowMotionTests`).
-2. `tgdocs module <Name>` gives the module's hooks, dependents and the exact test command.
-3. Legacy TGUIKit code gets only the smallest crash or security fix. Engine code (`packages/Loom`) gets a `LoomTests` or `LoomUITests` case.
-4. Before deleting "unused" code, grep the `.loom` files, `tools/`, the tests and string-based lookups ([START_HERE §9](START_HERE.md#9-common-bugs-and-how-to-avoid-them)).
+Find the symbol with `tools/tgdocs/tgdocs where LoomScreenRegistry`, substituting the frame or type. Check callers, Loom documents, tests and string-based lookups before deleting code. Cover legacy fixes with a test or measurement. For engine fixes add a `LoomTests` or `LoomUITests` case. See [§7](START_HERE.md#7-testing).
 
 ## Parse untrusted bytes or add an XPC service
 
@@ -95,7 +88,7 @@ Read: [START_HERE §10](START_HERE.md#10-untrusted-data-and-xpc-services), [engi
 
 ## Add a package
 
-1. Only for a standalone multi-file feature. Copy `packages/GroupsInCommonUI/Package.swift` (tools 5.9, `.macOS(.v10_13)`, `exclude: ["Loom"]`, the `LoomScreensPlugin`). A package that needs Loom and TGUIKit depends on `SharedCore`.
+1. Only for a standalone multi-file feature. Copy `packages/PremiumUI/Package.swift` (tools 5.9, `.macOS(.v10_13)`, `exclude: ["Loom"]`, the `LoomScreensPlugin`). A package that needs Loom and LoomNative depends on `SharedCore`.
 2. Declare only the modules whose symbols you use. No `*UI` package depends on another `*UI` package (only hubs and the shared components in `SHARED_COMPONENTS`); keep feature code out of the hubs.
 3. Add it to the `Packages` group of `Telegram.xcodeproj` and link its product to the `Telegram` target. A hot-path package goes in `buildbox/swift-optimization.xcconfig`.
 4. App-only code goes through a `<Name>Hooks` struct installed from `Telegram-Mac/packages-integration/hooks/` (see "Reach app-only code from a package").
@@ -105,7 +98,7 @@ Read: [AGENTS.md](../AGENTS.md) "Adding a feature" and "Dependencies", [ARCHITEC
 ## Add, remove or break a dependency
 
 1. **Before adding one**, ask whether the code belongs in your package at all. `tgdocs module <Name>` shows the module's kind (hub, screens, library, xpc) and its dependents. A screen package never depends on another screen package, a hub never depends on a feature, and foundation (`FoundationUtils`, `Strings`, `DateUtils`, `ObjcUtils`) and `*XPC` packages never pull in UI.
-2. **Declare only what a source file imports.** A manifest with a `deps` array takes one tuple `("Name", "../Name")`. Other manifests take `.package(name: "Name", path: "../Name")` plus `.product(name: "Name", package: "Name")` in the target that imports it. Modules inside `SharedCore` (TGUIKit, TelegramCore, Postbox, SwiftSignalKit, ColorPalette, Localization, ...) come through `SharedCore`: declare `SharedCore`, never the member.
+2. **Declare only what a source file imports.** A manifest with a `deps` array takes one tuple `("Name", "../Name")`. Other manifests take `.package(name: "Name", path: "../Name")` plus `.product(name: "Name", package: "Name")` in the target that imports it. Modules inside `SharedCore` (LoomNative, TelegramCore, Postbox, SwiftSignalKit, ColorPalette, Localization, ...) come through `SharedCore`: declare `SharedCore`, never the member.
 3. **Run `python3 -B tools/lint-deps`.** A new edge to anything other than a hub, `SharedCore`, Loom or a module the target already reaches fails until `tools/lint-deps.allow.json` has `"Target -> Product": "<one-line reason>"`. The reason says what the target uses and why it can't go through a hook. An import you don't declare fails too: declare the module it names (or `SharedCore` for its members) or drop the import.
 4. **Removing one:** delete the imports, run `python3 -B tools/lint-deps --fix-unused` (it edits literal entries only and prints the diff), then `--update-baseline` to drop the debt you fixed. It never removes C libraries or submodule packages (they may be there only for linking); a declaration kept only for linking needs an allow entry with that reason. Prove the removal with the package's tests or one Debug app build.
 5. **Breaking a dependency on another feature** instead of adding it:
@@ -127,25 +120,23 @@ Read: [screens/registry.md](loom/screens/registry.md) "App actions", [AGENTS.md]
 
 ## Open another feature's screen
 
-- From a document: `navigate.<x>()` or `ui.open("<id>")`.
-- From Swift: `LoomScreens.open("<id>", context:, presentation:)`, `FeatureNavigationHooks`, or the feature's hooks or app action. Never by importing the other screen package.
-
-Read: [screens/registry.md](loom/screens/registry.md), [START_HERE §5](START_HERE.md#5-creating-a-new-screen) step 6.
+Use an existing `navigate.*` action or `ui.open("settings.aitools", [:], "modal")` with the registered ID from Loom. In Swift call `LoomScreens.open` as in [START_HERE §5](START_HERE.md#5-creating-a-new-screen). Keep feature packages independent. See the [registry](loom/screens/registry.md) for arguments and results.
 
 ## Run a package's tests
 
-1. `tgdocs module <Name>` prints the test targets, their classes and the exact command, for example `tgdocs module ChatUI`. `tools/tgprecommit` lists the test commands for every module and screen a change touches (`--run-tests` runs the `swift test` and test-cache ones).
-2. Packages with `Tests/run-tests.sh` (ChatUI, ChatListUI, …) run through xcodebuild: `packages/ChatUI/Tests/run-tests.sh -only-testing:ChatUITests/<Class> -derivedDataPath <scratchpad>/dd-chatui`. They need the core artefacts: a warm slot or `tools/wt-warm.sh --link`.
-3. Loom and the flow tests run through the test cache: `../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter <Class>`, and `--affected` before pushing. Never a bare `swift test` on `packages/Loom` as a pre-push check.
-4. Other packages: `swift test --package-path packages/<Name> --filter <Class>`; packages that reach TelegramCore need `submodules/telegram-ios` (`tools/wt-warm.sh --link`).
+Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test classes. Apply [START_HERE §7](START_HERE.md#7-testing) to choose the suite.
 
-Read: [START_HERE §7](START_HERE.md#7-testing).
+- Use `tools/tgtest FrozenAccountFlowTests` with the relevant Swift package test class. To run the whole package use `tools/tgtest --package packages/<Name>`.
+- For Xcode suites prepare the [native build inputs](../INSTALL.md) at the current pins. Run one suite at a time using the package test script, as in [ChatUI](START_HERE.md#proving-a-history-fix).
+- For markup alone check live day and night shots and skip test runs.
 
 ## Check a change before committing
 
-1. **Typecheck in seconds:** `tools/tgcheck --changed` typechecks every Swift target you touched (or `tools/tgcheck <package|target|file>`) with `swiftc -typecheck` against the modules an earlier Debug build left in DerivedData: about 2 s for a small package, 25 s for SettingsUI, instead of an app build. It picks the newest DerivedData that has every dependency (`tools/tgcheck --list-dd`; `--dd <DerivedData>/Build` to choose). Errors about a dependency's API mean that DerivedData is older than the tree. `tools/tgcheck --app` typechecks the app target (`Telegram-Mac/`) in about 35 s with the command the last Debug build used, in the debug flavour and the release flavours CI compiles (beta, stable, appstore); `--changed` runs it when app files changed. Code under `#if !DEBUG`, `BETA`, `STABLE`, `APP_STORE` or `HARNESS` compiles only in CI, so a green Debug build doesn't prove it: `--flavour release` (or `all`, or a list such as `appstore,harness`) checks packages and the app with those conditions.
-2. **The pre-commit checklist:** `tools/tgprecommit` (staged files, else uncommitted ones; `--base origin/beta` for a branch) checks forbidden files (`.loomb`, symlinks, moved submodule pointers), comments in added Swift and `.loom` lines, the UTF-16 strings file, stale localization accessors, the dependency lint (lint-deps) when it exists, Loom host logic (`lint-hosts.py`), package manifests, markdown links and doc paths, then prints the tests that cover the change. `--typecheck`, `--1013` (the x86_64 macOS 10.13 build, `tools/tgcheck --1013 <package>`), `--run-tests` (the `swift test` and test-cache commands it lists) and `--quick` (skip the 20 s localization check).
-3. **Slash commands** in `.claude/commands`: `/check`, `/land`, `/port-from-ios`, `/fix-crash`, `/add-setting`, `/create-controller` (a screen) and `/localization` (`//TODOLANG` markers).
+1. Review [AGENTS.md](../AGENTS.md) and [START_HERE §7](START_HERE.md#7-testing). For Swift run `tools/tgcheck --changed` against an existing Debug build. Add `--base origin/loom` to include committed changes or `--flavour release` for beta, stable and App Store conditions. Check new API uses with `tools/tgcheck --1013 <package>`.
+2. For UI run `python3 -B tools/lint-skin-coverage --ci` and `python3 -B tools/lint-skin-branches --ci`. Fix new raw uses even on warnings. Run `python3 -B skins/pack.py skins/<skin> --check` for each changed skin and `tools/skins/verify` for shared contract or skin changes. Check both themes before updating references.
+3. For Swift run `python3 -B tools/lint-swift-size --ci`, `python3 -B tools/lint-platform --ci` and `tools/lint-native-ui --ci --base origin/loom`. Check [screen libraries](#shrink-a-screen-library) with `python3 -B tools/lint-libraries --ci`.
+4. Run `tools/tgprecommit` for staged files or, with nothing staged, uncommitted changes. Use `tools/tgprecommit --base origin/loom` for the branch. Review failures and skips. Add `--run-tests` to run supported tests. Run listed Xcode suites separately.
+
 
 ## Use tgdocs as tools (MCP)
 
@@ -159,37 +150,32 @@ The command line (`tools/tgdocs/tgdocs <command>`) gives the same answers; the s
 
 ## Write a flow test for a screen
 
-1. Copy `packages/LoomTelegram/Tests/LoomTelegramTests/FrozenAccountFlowTests.swift`. Its first lines list the behaviours it asserts.
-2. Compile the real `.loom` with `LoomTelegramLibraries.registry()` and `trust: .app`, stub every function, call `runtime.flush()` after a source update, find elements by `style.id`, call handlers, assert the calls and state.
-3. Lazy list rows exist only near the viewport: give the runtime a viewport or scroll before looking rows up.
-4. Quick checks without Swift: a `<id>.test.loom` fixture next to the screen, run by `loom test <id>` ([tools/cli.md](loom/tools/cli.md)).
+1. For changes to the interface between Loom and Swift follow [FrozenAccountFlowTests.swift](../packages/LoomTelegram/Tests/LoomTelegramTests/FrozenAccountFlowTests.swift). Compile the real document with `LoomTelegramLibraries.registry()` at `.app` trust. Stub the relevant sources and actions in the test.
+2. Activate sources, flush updates, trigger handlers and assert state and calls. Give lazy lists a viewport before looking up IDs.
+3. Run `tools/tgtest FrozenAccountFlowTests` with your test class. For markup alone use [live review](START_HERE.md#4-fixing-a-ui-bug).
 
 ## Profile scrolling or a slow screen
 
-1. Measure in Release labs, never Debug: `loom-bench` for engine changes, `screen-lab` for real hosts (chat history, chat list, members, gifts).
-2. A/B against the base with base-vs-base noise: `python3 -I tools/screen-lab/scroll-gate.py <base-bin> <new-bin> --noise aa.json …`.
-3. Record a Time Profiler trace of `screen-lab --listbench-side history1000 loom --wheel-scroll` and read what runs under `CA::Transaction::commit()`; `wheelCACommitsPerFrame` should be 1 or less.
-4. Read [engine/optimization-backlog.md](loom/engine/optimization-backlog.md) before trying an idea: rejected ones (Metal rendering, flattened rows) are listed with numbers.
+1. Measure in Release builds, never Debug, on an isolated run (`TG_ISOLATED_PROFILE=<name>`).
+2. Record a Time Profiler trace (`xcrun xctrace record --template 'Time Profiler' --output <scratchpad>/x.trace --attach <pid>`) and inspect what runs under `CA::Transaction::commit()`.
 
 Read: [START_HERE §8](START_HERE.md#8-performance-rules), [engine/performance.md](loom/engine/performance.md).
 
 ## Find a memory leak or growth
 
-1. `SCREENLAB_HOLD=<s>` pauses screen-lab at the measured point; run `leaks <pid> --outputGraph=<file>.memgraph`.
-2. In the app, `-PerfLab active-use` checks the 100 MB goal and `-PerfLab session-soak` finds growth over time ([perflab/README.md](perflab/README.md)).
-3. Typical causes: strong captures in signals, observers and timers never removed, unbounded caches ([swift/MemoryAndLifetimes.md](swift/MemoryAndLifetimes.md)).
+1. Run the app with `TG_ISOLATED_PROFILE=<name>`, capture `leaks <pid> --outputGraph=<file>.memgraph` and `footprint <pid>` before and after opening and closing the screen, and compare snapshots.
+2. Typical causes: strong captures in signals, observers and timers never removed, unbounded caches ([swift/MemoryAndLifetimes.md](swift/MemoryAndLifetimes.md)).
 
 ## Add a message kind to the chat history
 
-Extend the closest `ChatCompact*Item` factory or add a `ChatHistoryMessageRow`, add it to `prepareEntries` before the service and fallback steps, route it in `compactCandidate`, reuse a drawn `chat.history.drawn.*` component, add a `chatbubbles` variant to screen-lab and check `SCREENLAB_COMPACT_GOLDEN=check`.
+Extend the closest `ChatCompact*Item` factory or add a `ChatHistoryMessageRow`, add it to `prepareEntries` before the service and fallback steps, route it in `compactCandidate`, reuse a drawn `chat.history.drawn.*` component, add unit/snapshot tests in `ChatUITests`, and verify day and night shots with `tools/tgdev/tgdev shot` in an isolated Debug app (`TG_ISOLATED_PROFILE=<name>`).
 
 Read: [START_HERE §2](START_HERE.md#2-chat-history-and-message-bubbles). Module: `tgdocs module ChatUI`.
 
 ## Change the Loom engine
 
 1. Engine code is the `packages/Loom` submodule (`TelegramMessenger/Loom`). Commit inside it on a branch, push there, then stage `git add -- packages/Loom` in Telegram and commit the gitlink.
-2. Every engine fix comes with a `LoomTests` or `LoomUITests` case, an announcement in `../loom-ui-refactoring/announcements/` when shared behaviour changes, and the regression sentinel before pushing.
-3. Measure with loom-bench first.
+2. Cover every engine fix with a `LoomTests` or `LoomUITests` case. Document any shared behavior change.
 
 Read: [docs/loom/README.md](loom/README.md), [engine/architecture.md](loom/engine/architecture.md), [START_HERE §11](START_HERE.md#11-landing).
 
@@ -214,9 +200,7 @@ Read: [analytics/README.md](analytics/README.md), [analytics/IMPLEMENTING.md](an
 
 ## Add an icon or image for a Loom screen
 
-Documents name images; the app maps names to images in `loomNamedImages` in `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift` (`"icon.<name>": { icons.<theme_icon> }`, from `TelegramIconsTheme`). Add the name there, then use `Image("icon.<name>")`. Native content that is not an image comes from a `Media("<prefix>:…")` factory.
-
-Read: [START_HERE §1](START_HERE.md#1-architecture) "Context", [telegram-language-notes.md](loom/telegram-language-notes.md).
+Look for an existing theme icon and pass it through the appropriate skin contract. For a missing visual follow [START_HERE §5](START_HERE.md#5-creating-a-new-screen). Keep drawing, color and image modifiers in the shared component. Verify the result in both themes.
 
 ## Check macOS 10.13 availability
 
@@ -226,15 +210,7 @@ Read: [START_HERE §7](START_HERE.md#7-testing) "App builds", [XCODE27.md](../XC
 
 ## Land a change
 
-1. Work in your own worktree. Commit as `tmacos` with an empty email in Dubai time (`TZ=Asia/Dubai git -c user.name=tmacos -c user.email= commit`), explicit paths, no `.loomb`, no co-author lines.
-2. Check that no pin moved and no submodule became a symlink (the commands in START_HERE §11).
-3. Push through the queue: `TELEGRAMMACOS=<worktree> bash tools/push-worktree.sh <sha>…` from `../loom-ui-refactoring`. Never force-push.
-
-Read: [START_HERE §11](START_HERE.md#11-landing).
-
-## Ship a beta
-
-Follow [SHIPPING_BETA.md](SHIPPING_BETA.md): bump the build number with a `Changelog:`, show the notes from `python3 -I buildbox/beta-notes.py .` to the owner and push `beta` only after they confirm. A push that only edits `.loom` screens ships as a Loom update without an app build.
+Review the [contributor checklist](../CONTRIBUTING.md) and open a focused pull request against `loom`.
 
 ## Show a design mockup in the Debug app
 
@@ -242,7 +218,7 @@ Read [tools/mockups.md](loom/tools/mockups.md): mockups are Loom documents with 
 
 ## Drive the running Debug app
 
-`tools/tgdev/tgdev open/wait/click/type/shot/tree/screens` against a Debug build started with `TG_ISOLATED_PROFILE=<name>` ([tools/dev-inspector.md](loom/tools/dev-inspector.md)). Never run the app on the owner's profile.
+Start Debug with a dedicated `TG_ISOLATED_PROFILE`, enable [Dev Inspector](loom/tools/dev-inspector.md) and use the same profile in the shell. Run `tools/tgdev/tgdev screens`, `tools/tgdev/tgdev windows` and `tools/tgdev/tgdev shot --window <id> -o <file>.png`. Enable Allow Input only for interaction.
 
 ## Model a lifecycle or state machine
 
@@ -250,7 +226,7 @@ Start/stop, request/response, retry, timers, calls, recording, playback and paym
 
 ## Design a new or changed UI
 
-`loom docs design` prints the measured tokens and compiled snippets; [design/README.md](loom/design/README.md) covers modal anatomy, settings pages, empty states, colours and spacing. Use prelude components before custom layout.
+Read [design/guidelines.md](loom/design/guidelines.md) first: what good and bad UI look like here (layout, motion, glass), the anti-patterns with fixes, and the self-review checklist to run on day and night shots before showing UI to a person. Start from the closest recipe in [design/snippets.md](loom/design/snippets.md). `loom docs design` prints the measured tokens and compiled snippets; [design/README.md](loom/design/README.md) covers modal anatomy, settings pages, empty states, colours and spacing. Compose prelude components and skin contracts as in [START_HERE §5](START_HERE.md#5-creating-a-new-screen).
 
 ## Find the code behind something
 

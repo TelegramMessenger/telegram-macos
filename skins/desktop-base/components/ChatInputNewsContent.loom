@@ -1,0 +1,116 @@
+component ChatInputNewsContent(key, s) {
+    let idp = key == "" ? "" : key + "."
+    let accentHeight = s.ah ?? max(0, s.h - 4)
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Rect()
+                .frame(width: s.aw ?? max(0, s.w - 4), height: accentHeight)
+                .cornerRadius(accentHeight / 2, curve: "continuous")
+                .fill(s.accent)
+                .margin(leading: 2, top: 2)
+                .animation(s.motion)
+                .id(idp + "accent")
+        }
+            .frame(width: s.w, height: s.h)
+            .opacity(s.accentOn ? 1 : 0)
+            .keyframes(opacity: s.af, duration: s.afd, curve: "easeOut", since: s.afs)
+            .id(idp + "accentLayer")
+        for gl in s.glares key gl.key {
+            let band = gl.band ?? (s.h * 1.1)
+            ZStack(alignment: .topLeading) {
+                Rect()
+                    .frame(width: band, height: gl.bh ?? (s.h * 2.5))
+                    .gradient(colors: ["#ffffff00", "#ffffffe6", "#ffffff00"], angle: 0, stops: [0, 0.5, 1])
+                    .rotation(gl.angle ?? -25.783100780887047)
+                    .margin(leading: gl.bx ?? (gl.w + band - band / 2), top: gl.by ?? (s.h / 2 - s.h * 1.25))
+                    .keyframes(x: gl.sx ?? [-(gl.w + band * 2), 0], duration: gl.sd ?? (gl.wd + 0.1), curve: "easeInOut", since: gl.since)
+                    .id(idp + "glareBand")
+            }
+                .frame(width: gl.w, height: s.h)
+                .cornerRadius(s.h / 2)
+                .clip()
+                .keyframes(width: gl.ws, times: gl.wt, duration: gl.wd, curve: "linear", since: gl.since)
+                .id(idp + "glare")
+        }
+        ZStack(alignment: .topLeading) {
+            for g in s.iconGhosts key g.key {
+                ZStack {
+                    if g.plus {
+                        ChatInputNewsContentNewsPlus(ink: g.plus)
+                    } else {
+                        Icon(name: g.name, size: g.size)
+                    }
+                }.frame(width: g.size, height: g.size)
+                    .opacity(0)
+                    .keyframes(opacity: g.fo ?? (g.since > 0 ? [1, 0] : []), duration: s.fd, curve: "easeOut", since: g.since)
+                    .margin(leading: g.x, top: g.y)
+                    .id(idp + "iconGhost." + str(g.key))
+            }
+            for g in s.chevronGhosts key g.key {
+                Icon(name: g.name, size: g.size)
+                    .opacity(0)
+                    .keyframes(opacity: g.fo ?? (g.since > 0 ? [1, 0] : []), duration: s.fd, curve: "easeOut", since: g.since)
+                    .margin(leading: g.x, top: g.y)
+                    .id(idp + "chevronGhost." + str(g.key))
+            }
+            if s.icon {
+                ZStack(alignment: .topLeading) {
+                    if s.icon.plus {
+                        ChatInputNewsContentNewsPlus(ink: s.tint ?? s.icon.plus).id(idp + "iconImage")
+                    } else {
+                        Image(s.icon.name).tint(s.tint).contentMode("fit").frame(width: s.icon.size, height: s.icon.size).accessibility(role: "none")
+                            .id(idp + "iconImage")
+                    }
+                }
+                    .frame(width: s.icon.size, height: s.icon.size)
+                    .keyframes(opacity: s.icon.fo ?? (s.icon.since > 0 ? [0, 1] : []), duration: s.fd, curve: "easeOut", since: s.icon.since)
+                    .margin(leading: s.icon.x, top: s.icon.y)
+                    .animation(s.motion)
+                    .id(idp + "icon")
+            }
+            ZStack(alignment: .topLeading) {
+                for g in s.glyphs key g.id {
+                    let opacity = g.ko ?? (g.since <= 0 ? [] : (g.out ? [1, 0] : [0, 1]))
+                    let blur = g.kb ?? (g.since <= 0 ? [] : (g.out ? [0, 6] : [6, 0]))
+                    ZStack(alignment: .topLeading) {
+                        ZStack(alignment: .topLeading) {
+                            Text(g.text)
+                                .font(.chatInputStateAction).fontSize(14).fontWeight(g.weight)
+                                .color(g.color)
+                                .lineLimit(1)
+                                .opacity(g.out ? 0 : 1)
+                                .keyframes(opacity: opacity, duration: 0.18, curve: "easeInOut", since: g.since, delay: g.delay)
+                                .id(idp + "glyphText." + str(g.id))
+                        }
+                            .keyframes(blur: blur, duration: g.kbd ?? (g.out ? 0.18 : 0.2), curve: "easeInOut", since: g.since, delay: g.delay)
+                            .id(idp + "glyphBlur." + str(g.id))
+                    }
+                        .anchor(.topLeading)
+                        .keyframes(scale: g.ks, y: g.ky, times: g.kt, duration: 0.4, curve: "linear", since: g.since, delay: g.delay)
+                        .margin(leading: g.x)
+                        .animation(s.roll)
+                        .id(idp + "glyph." + str(g.id))
+                }
+            }
+                .frame(width: s.tw, height: s.th)
+                .margin(leading: s.tx, top: s.ty)
+                .animation(s.motion)
+                .id(idp + "title")
+            if s.pending && s.chevron {
+                RowSpinner(size: 14).margin(leading: s.chevron.x, top: s.chevron.y).id(idp + "pending")
+            } else if s.chevron {
+                Image(s.chevron.name).tint(s.tint).contentMode("fit").frame(width: 14, height: 14).accessibility(role: "none")
+                    .keyframes(opacity: s.chevron.fo ?? (s.chevron.since > 0 ? [0, 1] : []), duration: s.fd, curve: "easeOut", since: s.chevron.since)
+                    .margin(leading: s.chevron.x, top: s.chevron.y)
+                    .animation(s.motion)
+                    .id(idp + "chevron")
+            }
+        }
+            .frame(width: s.cw, height: s.h)
+            .margin(leading: s.cx)
+            .animation(s.motion)
+            .id(idp + "content")
+    }
+        .frame(width: s.w, height: s.h)
+        .accessibility(role: "none")
+}

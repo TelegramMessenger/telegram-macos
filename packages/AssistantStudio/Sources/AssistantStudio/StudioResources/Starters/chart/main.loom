@@ -1,0 +1,24 @@
+import telegram
+
+state context = [:]
+state messages = [] from telegram.chats.lastMessages(peerId: context.peerId, count: 50)
+
+func bars() = sortBy(map(groupBy(messages ?? [], m => m.author.title ?? "Unknown"), g => ["id": g.key, "count": count(g.value)]), b => 0 - b.count)
+
+Screen {
+    let top = max(1, first(bars()).count ?? 1)
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card {
+        VStack(spacing: 10, alignment: .leading) {
+            for bar in slice(bars(), 0, 8) key bar.id {
+                HStack(spacing: 8) {
+                    Text(bar.id).font(.body).color(.text).lineLimit(1).frame(width: 90)
+                    Rectangle().frame(width: 8 + 180 * bar.count / top, height: 14).background(.accent).cornerRadius(4, curve: "continuous").animation(duration: 0.2, curve: "easeOut")
+                    Text("\(bar.count)").font(.body).color(.secondary)
+                }.id("bar:\(bar.id)").transition("fade")
+            }
+        }.padding(h: 14, v: 12).fillWidth()
+    }
+    Footer(text: "Who wrote the last 50 messages.")
+}

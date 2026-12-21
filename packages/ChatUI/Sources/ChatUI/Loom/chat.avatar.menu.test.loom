@@ -1,0 +1,62 @@
+test "a private chat author offers profile, message and mention" {
+    handle("menu", args: [["hasStories": false, "hasMessage": true, "peerIsChannel": false, "peerHasUsername": false, "chatIsGroup": false, "chatIsSupergroup": false, "chatMonoForum": false, "log": false, "historyMode": true, "admin": nil]])
+    expect(state("items") == [
+        ["title": "Open Profile", "icon": "menu_open_profile", "id": "openInfo"],
+        ["title": "Send Message", "icon": "menu_read", "id": "sendMessage"],
+        ["title": "Mention", "icon": "menu_atsign", "id": "mention"],
+    ])
+}
+
+test "an author with stories in a group adds stories first and search last" {
+    handle("menu", args: [["hasStories": true, "hasMessage": true, "peerIsChannel": false, "peerHasUsername": false, "chatIsGroup": false, "chatIsSupergroup": true, "chatMonoForum": false, "log": false, "historyMode": true, "admin": nil]])
+    expect(state("items") == [
+        ["title": "Open Stories", "icon": "menu_stories", "id": "openStory"],
+        ["title": "Open Profile", "icon": "menu_open_profile", "id": "openInfo"],
+        ["title": "Send Message", "icon": "menu_read", "id": "sendMessage"],
+        ["title": "Mention", "icon": "menu_atsign", "id": "mention"],
+        ["title": "Search Messages", "icon": "menu_search", "id": "search"],
+    ])
+}
+
+test "a channel without a username can't be mentioned and a scheduled chat has no search" {
+    handle("menu", args: [["hasStories": false, "hasMessage": true, "peerIsChannel": true, "peerHasUsername": false, "chatIsGroup": true, "chatIsSupergroup": false, "chatMonoForum": false, "log": false, "historyMode": false, "admin": nil]])
+    expect(state("items") == [
+        ["title": "Open Profile", "icon": "menu_open_profile", "id": "openInfo"],
+        ["title": "Send Message", "icon": "menu_read", "id": "sendMessage"],
+    ])
+}
+
+test "a supergroup admin gets edit tag, restrict and promote after a separator" {
+    handle("menu", args: [["hasStories": false, "hasMessage": true, "peerIsChannel": false, "peerHasUsername": false, "chatIsGroup": false, "chatIsSupergroup": true, "chatMonoForum": false, "log": false, "historyMode": true, "admin": ["broadcast": false, "isSelf": false, "canEditRank": false, "canManageRanks": true, "canBan": true, "canAddAdmins": true]]])
+    expect(state("items") == [
+        ["title": "Open Profile", "icon": "menu_open_profile", "id": "openInfo"],
+        ["title": "Send Message", "icon": "menu_read", "id": "sendMessage"],
+        ["title": "Mention", "icon": "menu_atsign", "id": "mention"],
+        ["title": "Search Messages", "icon": "menu_search", "id": "search"],
+        ["separator": true],
+        ["title": "Edit Tag", "icon": "menu_tag_rename", "id": "editTag"],
+        ["title": "Restrict", "icon": "menu_restrict", "id": "restrict"],
+        ["title": "Promote", "icon": "menu_promote", "id": "promote"],
+    ])
+}
+
+test "the admin log swaps restrict for the moderation rows and drops search" {
+    handle("menu", args: [["hasStories": false, "hasMessage": true, "peerIsChannel": false, "peerHasUsername": false, "chatIsGroup": false, "chatIsSupergroup": true, "chatMonoForum": false, "log": true, "historyMode": true, "admin": ["broadcast": false, "isSelf": false, "canEditRank": false, "canManageRanks": false, "canBan": true, "canAddAdmins": false]]])
+    expect(state("items") == [
+        ["title": "Open Profile", "icon": "menu_open_profile", "id": "openInfo"],
+        ["title": "Send Message", "icon": "menu_read", "id": "sendMessage"],
+        ["title": "Mention", "icon": "menu_atsign", "id": "mention"],
+        ["separator": true],
+        ["custom": "moderation"],
+    ])
+}
+
+test "a broadcast channel never offers edit tag" {
+    handle("menu", args: [["hasStories": false, "hasMessage": true, "peerIsChannel": false, "peerHasUsername": false, "chatIsGroup": false, "chatIsSupergroup": false, "chatMonoForum": false, "log": false, "historyMode": true, "admin": ["broadcast": true, "isSelf": false, "canEditRank": false, "canManageRanks": true, "canBan": false, "canAddAdmins": false]]])
+    expect(state("items") == [
+        ["title": "Open Profile", "icon": "menu_open_profile", "id": "openInfo"],
+        ["title": "Send Message", "icon": "menu_read", "id": "sendMessage"],
+        ["title": "Mention", "icon": "menu_atsign", "id": "mention"],
+        ["separator": true],
+    ])
+}

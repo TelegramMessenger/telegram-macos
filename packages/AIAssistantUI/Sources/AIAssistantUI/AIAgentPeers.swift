@@ -1,21 +1,21 @@
-import Cocoa
+import Foundation
 import ImageIO
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LocalAgent
 
-public enum AIAgentPeers {
+enum AIAgentPeers {
     static let avatarSize: Int32 = 160
     private static let artworkVersion = 1
     private static let stored = Atomic<Set<String>>(value: Set())
 
-    public static func agentPeerId(_ agent: Int) -> PeerId {
+    static func agentPeerId(_ agent: Int) -> PeerId {
         let known = agent > 0 && agent <= AIAssistantRecord.Sender.maximumAgentId ? agent : 0
         return PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(9_992_000_000 + Int64(known)))
     }
 
-    public static func agentId(_ peerId: PeerId) -> Int? {
+    static func agentId(_ peerId: PeerId) -> Int? {
         guard peerId.namespace == Namespaces.Peer.CloudUser else {
             return nil
         }
@@ -23,19 +23,15 @@ public enum AIAgentPeers {
         return value > 0 && value < 1_000_000 ? Int(value) : nil
     }
 
-    public static func groupPeerId(_ conversation: Int32) -> PeerId {
+    static func groupPeerId(_ conversation: Int32) -> PeerId {
         return PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(9_993_000_000 + Int64(conversation)))
     }
 
-    public static func agentPeer(_ agent: LocalAgentCustomAgent, postbox: Postbox) -> Peer {
+    static func agentPeer(_ agent: LocalAgentCustomAgent, postbox: Postbox) -> Peer {
         return peer(agentPeerId(agent.id), name: agent.name, kind: "agent", id: agent.id, created: agent.created, avatar: agent.avatar, postbox: postbox)
     }
 
-    static func agentPeers(_ agents: [LocalAgentCustomAgent], postbox: Postbox) -> [Int: Peer] {
-        return Dictionary(agents.map { ($0.id, agentPeer($0, postbox: postbox)) }, uniquingKeysWith: { _, last in last })
-    }
-
-    public static func groupPeer(id: Int32, title: String, avatar: LocalAgentAvatar, created: Date? = nil, postbox: Postbox) -> Peer {
+    static func groupPeer(id: Int32, title: String, avatar: LocalAgentAvatar, created: Date? = nil, postbox: Postbox) -> Peer {
         return peer(groupPeerId(id), name: title, kind: "group", id: Int(id), created: created, avatar: avatar, postbox: postbox)
     }
 
@@ -75,5 +71,11 @@ public enum AIAgentPeers {
         }
         CGImageDestinationAddImage(destination, image, nil)
         return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+}
+
+extension TelegramEngine {
+    func agentPeers(_ agents: [LocalAgentCustomAgent]) -> [Int: Peer] {
+        Dictionary(agents.map { ($0.id, AIAgentPeers.agentPeer($0, postbox: account.postbox)) }, uniquingKeysWith: { _, last in last })
     }
 }

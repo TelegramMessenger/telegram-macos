@@ -1,0 +1,3 @@
+component ChatMutedGlyph(active) {
+    Icon(name: "symbol:bell.slash.fill:11:gray", size: 13).color(active ? "listSelectionText" : "secondary")
+}

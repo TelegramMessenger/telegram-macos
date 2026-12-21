@@ -2,229 +2,84 @@ import AppKit
 import LoomCore
 import LoomUI
 import SceneEffects
-import TelegramContext
-import TelegramTheme
-import LoomNative
-import TGUIKit
+import TelegramCore
 
-private protocol StarsSceneStar: AnyObject {
-    func showStar()
-    func hideStar()
-}
-
-extension GoldenStarSceneView: StarsSceneStar {}
-extension PremiumStarSceneView: StarsSceneStar {}
-
-final class StarsSceneView: NSView, LoomNativeControl {
-    enum Scene {
-        case goldenStar
-        case premiumStar
-        case diamond
-    }
-
-    enum Star {
-        case shown
-        case hidden
-        case byValue
-    }
-
-    enum Background {
-        case clear
-        case list
-        case token(String)
-    }
-
-    enum Placement {
-        case fit
-        case stretch
-        case anchored(CGSize)
-        case centered(CGSize)
-    }
-
-    private let kind: Scene
-    private let star: Star
-    private let sceneBackground: Background
-    private let placement: Placement
+final class StarsSceneView: LoomNativeControl {
+    let scene: PremiumRotatingSceneView
     private let interactive: Bool
-    private weak var fallbackContext: (any AccountContextProtocol)?
-    private var scene: NSView?
-    private var setSceneBackground: ((NSColor) -> Void)?
     private var appliedStar: Bool?
-    private var appliedBackground: NSColor?
-    private var lastTheme: LoomTheme?
-    private var lastValue: Bool?
+    private var appliedBackground: CGColor?
 
-    var view: NSView { self }
+    var view: NSView { scene.sceneView }
+    var hitPolicy: LoomNativeHitPolicy { interactive ? .view : .none }
 
-    override var isFlipped: Bool { true }
+    static func media(_ element: Element, _ _: @escaping (Value) -> Void) -> LoomNativeControl? {
+        guard element.kind == .media, let scene = mountScene(element.style.image, size: element.frame.size) else { return nil }
+        guard case let .record(options) = element.style.playback else { return StarsSceneView(scene: scene, interactive: false) }
+        if let scale = options["canvasScale"]?.asDouble, scale > 0 {
+            scene.setCanvasSize(CGSize(width: element.frame.width * scale, height: element.frame.height * scale))
+        }
+        return StarsSceneView(scene: scene, interactive: options["interactive"]?.isTruthy == true)
+    }
 
-    init(
-        scene kind: Scene,
-        star: Star = .shown,
-        background: Background,
-        placement: Placement,
-        interactive: Bool,
-        size: CGSize,
-        fallbackContext: (any AccountContextProtocol)? = nil
-    ) {
-        self.kind = kind
-        self.star = star
-        self.sceneBackground = background
-        self.placement = placement
+    private init(scene: PremiumRotatingSceneView, interactive: Bool) {
+        self.scene = scene
         self.interactive = interactive
-        self.fallbackContext = fallbackContext
-        super.init(frame: CGRect(origin: .zero, size: size))
-        wantsLayer = true
-        layer?.masksToBounds = false
-        layer?.isOpaque = false
-        mountScene()
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        interactive ? super.hitTest(point) : nil
-    }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        placeScene()
+        view.layer?.isOpaque = false
     }
 
     func update(_ element: Element, theme loomTheme: LoomTheme, animated: Bool) {
-        isHidden = element.style.opacity == 0
-        lastTheme = loomTheme
-        lastValue = element.style.value > 0
-        applyBackground(loomTheme)
-        applyConfiguredStar()
-    }
-
-    private func sceneFrame() -> CGRect? {
-        switch placement {
-        case .fit:
-            guard bounds.width > 0, bounds.height > 0 else { return nil }
-            return bounds
-        case .stretch:
-            return bounds
-        case let .anchored(size):
-            return CGRect(origin: .zero, size: size)
-        case let .centered(size):
-            return CGRect(origin: centeredOrigin(for: size), size: size)
-        }
-    }
-
-    private func centeredOrigin(for size: CGSize) -> CGPoint {
-        CGPoint(x: ((bounds.width - size.width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded())
-    }
-
-    private func mountScene() {
-        guard let frame = sceneFrame() else { return }
-        scene?.removeFromSuperview()
-        scene = nil
-        setSceneBackground = nil
-        appliedStar = nil
-        appliedBackground = nil
-        let origin = CGRect(origin: .zero, size: frame.size)
-        let mounted: NSView
-        let applyBg: (NSColor) -> Void
-        let updateLayout: (CGSize, ContainedViewLayoutTransition) -> Void
-        switch kind {
-        case .goldenStar:
-            let view = GoldenStarSceneView(frame: origin)
-            mounted = view
-            applyBg = { [weak view] in view?.sceneBackground = $0 }
-            updateLayout = { [weak view] in view?.updateLayout(size: $0, transition: $1) }
-        case .premiumStar:
-            let view = PremiumStarSceneView(frame: origin)
-            mounted = view
-            applyBg = { [weak view] in view?.sceneBackground = $0 }
-            updateLayout = { [weak view] in view?.updateLayout(size: $0, transition: $1) }
-        case .diamond:
-            guard let built = StarsHooks.installed?.makePremiumDiamondSceneView(origin, fallbackContext) else { return }
-            mounted = built.view
-            applyBg = built.setBackground
-            updateLayout = built.updateLayout
-        }
-        if case .centered = placement {
-            updateLayout(frame.size, .immediate)
-        }
-        mounted.layer?.isOpaque = false
-        mounted.setFrameOrigin(frame.origin)
-        addSubview(mounted)
-        scene = mounted
-        setSceneBackground = applyBg
-        applyConfiguredStar()
-        applyBackground(lastTheme)
-    }
-
-    private func applyConfiguredStar() {
-        switch star {
-        case .shown:
-            applyStar(true)
-        case .hidden:
-            applyStar(false)
-        case .byValue:
-            if let lastValue {
-                applyStar(lastValue)
+        view.isHidden = element.style.opacity == 0
+        let shown = element.style.value > 0
+        if shown != appliedStar {
+            appliedStar = shown
+            if shown {
+                scene.showStar()
+            } else {
+                scene.hideStar()
             }
         }
-    }
-
-    private func placeScene() {
-        guard let frame = sceneFrame() else { return }
-        switch placement {
-        case .fit:
-            if scene?.frame.size != frame.size {
-                mountScene()
-            }
-        case .stretch:
-            scene?.frame = frame
-        case .anchored:
-            break
-        case let .centered(size):
-            scene?.setFrameOrigin(centeredOrigin(for: size))
+        if let color = loomTheme.colorOrNil(element.style.tint), color != appliedBackground {
+            appliedBackground = color
+            scene.sceneBackground = NSColor(cgColor: color) ?? .clear
         }
     }
 
-    private func applyStar(_ shown: Bool) {
-        guard shown != appliedStar, let toggle = scene as? StarsSceneStar else { return }
-        appliedStar = shown
-        if shown {
-            toggle.showStar()
-        } else {
-            toggle.hideStar()
+    private static func mountScene(_ name: String, size: CGSize) -> PremiumRotatingSceneView? {
+        let origin = CGRect(origin: .zero, size: size)
+        let mounted: PremiumRotatingSceneView
+        switch name {
+        case "scene:goldenStar":
+            mounted = GoldenStarSceneView(frame: origin)
+        case "scene:premiumStar":
+            mounted = PremiumStarSceneView(frame: origin)
+        default:
+            return nil
         }
-    }
-
-    private func applyBackground(_ loomTheme: LoomTheme?) {
-        let color: NSColor
-        switch sceneBackground {
-        case .clear:
-            return
-        case .list:
-            color = theme.colors.listBackground
-        case let .token(name):
-            guard let resolved = loomTheme?.colors[name].flatMap(NSColor.init(cgColor:)) else { return }
-            color = resolved
-        }
-        guard let setSceneBackground, appliedBackground != color else { return }
-        appliedBackground = color
-        setSceneBackground(color)
+        return mounted
     }
 }
 
-extension StarsSceneView {
-    static func hiddenStar(size: CGSize) -> StarsSceneView {
-        StarsSceneView(scene: .goldenStar, star: .hidden, background: .list, placement: .fit, interactive: false, size: size)
+final class StarsDiamondSlot {
+    private weak var diamond: InteractiveDiamondHostedLayer?
+
+    func layer(_ element: Element, account: Account) -> LoomHostedLayer? {
+        switch element.style.image {
+        case "scene:diamond":
+            let layer = InteractiveDiamondHostedLayer()
+            diamond = layer
+            return layer
+        case "scene:diamondSticker":
+            return GiftStickerHost(account: account, file: starsBundleStickerFile("diamond"), playPolicy: .loop)
+        default:
+            return nil
+        }
     }
 
-    static func giftStar(size: CGSize) -> StarsSceneView {
-        StarsSceneView(scene: .goldenStar, star: .hidden, background: .list, placement: .centered(CGSize(width: 340, height: 180)), interactive: false, size: size)
-    }
-
-    static func premiumGift(size: CGSize) -> StarsSceneView {
-        StarsSceneView(scene: .premiumStar, star: .byValue, background: .clear, placement: .centered(CGSize(width: 340, height: 180)), interactive: false, size: size)
+    func implement(_ libraries: LoomLibraries) {
+        libraries.bind.app.diamondTap { [weak self] x, _ in self?.diamond?.tap(x: x) }
+        libraries.bind.app.diamondDrag { [weak self] dx, dy, vx, vy, began, ended, _ in
+            self?.diamond?.drag(dx: dx, dy: dy, vx: vx, vy: vy, began: began, ended: ended)
+        }
     }
 }

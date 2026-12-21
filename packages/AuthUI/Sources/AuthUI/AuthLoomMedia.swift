@@ -1,7 +1,10 @@
-import Cocoa
-import TGUIKit
+import QuartzCore
+import FeatureNavigation
+import ImageDecodeXPC
+import LoomAppKit
 import SwiftSignalKit
 import LottiePlayer
+import TelegramHelpers
 import TelegramMediaResources
 import TelegramTheme
 import ColorPalette
@@ -120,5 +123,58 @@ private final class AuthAnimationLayer: LoomHostedLayer {
                 self.layer.contents = image
             }
         }, release: {}, updateState: { _ in })
+    }
+}
+
+final class AuthQrImages: LoomImageSource {
+    private static let prefix = "authQr:"
+
+    func handles(_ name: String) -> Bool {
+        name.hasPrefix(Self.prefix)
+    }
+
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        guard handles(name), size.width > 0, size.height > 0, scale > 0 else { return nil }
+        let url = String(name.dropFirst(Self.prefix.count))
+        guard !url.isEmpty else { return nil }
+        let versions = qrCode(string: url, color: dayClassicPalette.text, backgroundColor: dayClassicPalette.background, icon: .custom(theme.icons[.login_qr_empty_cap]))
+        let disposable = versions.start(next: { _, generate in
+            let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 10), imageSize: size, boundingSize: size, scale: scale)
+            update(generate(arguments)?.makeImage(), true)
+        })
+        return LoomImageRequest(cancel: { disposable.dispose() })
+    }
+}
+
+final class AuthSignupPhotos {
+    let images = LoomPickedImages(limit: 1)
+    private var generation = 0
+
+    func clear() {
+        generation += 1
+        images.removeAll()
+    }
+
+    func pick(event: String, call: LoomCall) {
+        guard let window = (call.origin as? LoomView)?.window as? Window else { return }
+        let previewScale = min(2, max(1, window.backingScaleFactor))
+        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: window, completion: { [weak self] paths in
+            guard let self, let path = paths?.first else { return }
+            self.clear()
+            let generation = self.generation
+            call.send(event, [.string(path), .string("")])
+            isolatedImage(contentsOf: URL(fileURLWithPath: path)) { [weak self] image in
+                guard self?.generation == generation, let image = image?._cgImage else { return }
+                LoomImagePipeline.background { [weak self] in
+                    guard let preview = LoomImageTransform.apply(image, size: CGSize(width: 140, height: 140), scale: previewScale, options: .init()) else { return }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.generation == generation,
+                              let view = call.origin as? LoomView,
+                              view.runtime.value(of: "photo") == .string(path) else { return }
+                        call.send(event, [.string(path), .string(self.images.add(preview))])
+                    }
+                }
+            }
+        })
     }
 }

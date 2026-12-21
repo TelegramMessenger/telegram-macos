@@ -1,0 +1,63 @@
+// swift-tools-version:5.9
+import PackageDescription
+
+let package = Package(
+    name: "LoomApps",
+    platforms: [.macOS(.v10_13)],
+    products: [
+        .library(name: "LoomAppsCore", targets: ["LoomAppsCore"]),
+        .library(name: "LoomAppsHost", targets: ["LoomAppsHost"]),
+        .library(name: "LoomAppsBridge", targets: ["LoomAppsBridge"]),
+        .executable(name: "loom-app-host", targets: ["LoomAppHostCLI"]),
+    ],
+    dependencies: [
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomStore", path: "../LoomStore"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
+        .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
+    ],
+    targets: [
+        .target(
+            name: "LoomAppsCore",
+            dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomStore", package: "LoomStore"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+            ]),
+        .target(
+            name: "LoomAppsHost",
+            dependencies: [
+                .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                "LoomAppsCore",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+            ]),
+        .target(
+            name: "LoomAppsBridge",
+            dependencies: [
+                "LoomAppsCore",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+            ],
+            resources: [.copy("Demo")]),
+        .executableTarget(
+            name: "LoomAppHostCLI",
+            dependencies: ["LoomAppsHost"]),
+        .testTarget(
+            name: "LoomAppsTests",
+            dependencies: [
+                "LoomAppsCore",
+                "LoomAppsBridge",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+            ]),
+    ]
+)

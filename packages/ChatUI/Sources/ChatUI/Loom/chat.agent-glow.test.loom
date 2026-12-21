@@ -1,0 +1,17 @@
+test "the glow keeps its corner radius inside the rect and spreads 16 pt around it" {
+    expect(glowRadius(["w": 300, "h": 40, "r": 20]) == 20)
+    expect(glowRadius(["w": 300, "h": 20, "r": 20]) == 10)
+    expect(glowWidth(["w": 300, "h": 40]) == 332 && glowHeight(["w": 300, "h": 40]) == 72)
+    expect(glowOutline(["w": 100, "h": 40, "r": 0]) == "M16.000 16.000 L116.000 16.000 C116.000 16.000 116.000 16.000 116.000 16.000 L116.000 56.000 C116.000 56.000 116.000 56.000 116.000 56.000 L16.000 56.000 C16.000 56.000 16.000 56.000 16.000 56.000 L16.000 16.000 C16.000 16.000 16.000 16.000 16.000 16.000 Z")
+}
+
+test "finishing fades out and reports once the fade is over" {
+    set(g: ["w": 300, "h": 40, "r": 20, "dark": false, "reduced": false])
+    expect(state("phase") == 1)
+    handle("finish")
+    expect(state("phase") == 2)
+    advance(250)
+    expectEvent("finished", count: 0)
+    advance(100)
+    expectEvent("finished", count: 1)
+}

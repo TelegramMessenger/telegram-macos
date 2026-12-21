@@ -1,0 +1,101 @@
+test "group profile actions retain the group, member and lead IDs" {
+    set(id: 4, group: [
+        "ready": true, "name": "Crew", "avatar": "", "ids": [1, 2], "custom": [],
+        "maximum": 8, "discuss": false, "summary": false, "saving": false, "chat": true, "chatList": true,
+        "members": [
+            ["id": 1, "name": "A", "role": "", "avatar": "", "known": true],
+            ["id": 2, "name": "B", "role": "", "avatar": "", "known": true],
+        ],
+    ])
+    tap("action.bubble.left.fill")
+    tap("action.pencil")
+    tap("member.1")
+    menu("member.2")
+    handle("memberMenu", args: ["lead"])
+    handle("reappear")
+    expectCall("aiProfile.openGroupChat", args: [4])
+    expectCall("aiProfile.renameGroup", args: [4])
+    expectCall("aiProfile.openMember", args: [4, 1])
+    expectCall("aiProfile.setMembers", args: [4, [2, 1]])
+    expectCall("aiProfile.reloadGroup", args: [4])
+}
+
+test "pending member menus keep their original order after a source update" {
+    set(id: 4, group: ["ids": [10, 79, 10, 22], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [], "maximum": 8, "saving": false, "chatList": false, "summary": false, "discuss": false, "members": [
+            ["id": 10, "known": true, "name": "Last", "role": "", "avatar": ""],
+            ["id": 79, "known": false, "name": "", "role": "", "avatar": ""],
+            ["id": 10, "known": true, "name": "Last", "role": "", "avatar": ""],
+            ["id": 22, "known": true, "name": "", "role": "", "avatar": ""],
+        ]])
+    expect(contains(element("").text, "Last, Last, "))
+    menu("member.22")
+    set(group: ["ids": [50, 22], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [], "maximum": 8, "saving": false, "chatList": false, "summary": false, "discuss": false, "members": [
+            ["id": 50, "known": false, "name": "", "role": "", "avatar": ""],
+            ["id": 22, "known": true, "name": "", "role": "", "avatar": ""],
+        ]])
+    handle("memberMenu", args: ["lead"])
+    expectCall("aiProfile.setMembers", args: [4, [22, 10, 79, 10]])
+    handle("memberMenu", args: ["remove"])
+    expectCall("aiProfile.setMembers", args: [4, [10, 79, 10]])
+}
+
+test "unknown members use the member count in the header" {
+    set(id: 4, group: ["ids": [79, 50], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [], "maximum": 8, "saving": false, "chatList": false, "summary": false, "discuss": false, "members": [
+            ["id": 79, "known": false, "name": "", "role": "", "avatar": ""],
+            ["id": 50, "known": false, "name": "", "role": "", "avatar": ""],
+        ]])
+    expect(contains(element("").text, "2 agents"))
+}
+
+test "groupError formats LocalAgentError fixtures" {
+    handle("groupError", args: [["kind": "unavailable"]])
+    expectCall("ui.info", args: ["Dictator isn't running. Open it on this Mac and try again."])
+    handle("groupError", args: [["kind": "stopped"]])
+    expectCall("ui.info", args: ["Stopped."])
+    handle("groupError", args: [["kind": "transport", "message": "socket closed"]])
+    expectCall("ui.info", args: ["Could not reach the local agent: socket closed"])
+    handle("groupError", args: [["kind": "agent", "message": "connection to Hermes failed"]])
+    expectCall("ui.info", args: ["The answer was cut off: the agent's VM stopped or restarted while it worked. Send the request again."])
+    handle("groupError", args: [["kind": "agent", "message": "Your quota of AI requests is used up"]])
+    expectCall("ui.info", args: ["Dictator has used up its daily AI request limit. Raise it in Dictator → Model, or wait until it resets at midnight."])
+    handle("groupError", args: [["kind": "agent", "message": "تعذر الاتصال بالخادم – خطأ 999999999999"]])
+    expectCall("ui.info", args: ["تعذر الاتصال بالخادم – خطأ 999999999999"])
+}
+
+test "name, switches and delete reach the library" {
+    set(id: 4, group: ["ids": [1], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [], "maximum": 8, "saving": false, "chatList": false, "summary": true, "discuss": false, "members": [
+            ["id": 1, "known": true, "name": "Planner", "role": "", "avatar": ""],
+        ]])
+    tap("name")
+    expectCall("aiProfile.renameGroup", args: [4], count: 1)
+    tap("discuss")
+    expectCall("aiProfile.setDiscuss", args: [4, true], count: 1)
+    tap("summary")
+    expectCall("aiProfile.setSummary", args: [4, false], count: 1)
+    tap("chatList")
+    expectCall("aiProfile.setGroupChatList", args: [4, true], count: 1)
+    tap("delete")
+    expectCall("ui.confirm", count: 1)
+    handle("deleteGroup")
+    expectCall("aiProfile.deleteGroup", args: [4], count: 1)
+}
+
+test "saving blocks the discussion switches" {
+    set(id: 4, group: ["ids": [1], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [], "maximum": 8, "saving": true, "chatList": false, "summary": false, "discuss": false, "members": [
+            ["id": 1, "known": true, "name": "Planner", "role": "", "avatar": ""],
+        ]])
+    tap("discuss")
+    tap("summary")
+    expectCall("aiProfile.setDiscuss", count: 0)
+    expectCall("aiProfile.setSummary", count: 0)
+    tap("chatList")
+    expectCall("aiProfile.setGroupChatList", args: [4, true], count: 1)
+}
+
+test "members can be added from the custom agents outside the group" {
+    set(id: 4, group: ["ids": [1, 2], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [["id": 1, "name": "A"], ["id": 3, "name": "C"], ["id": 2, "name": "B"]], "maximum": 8, "saving": false, "chatList": false, "summary": false, "discuss": false, "members": [
+            ["id": 1, "name": "A", "role": "", "avatar": "", "known": true],
+            ["id": 2, "name": "B", "role": "", "avatar": "", "known": true]]])
+    expect(candidates() == [["title": "C", "id": 3]])
+    expect(canAdd())
+}

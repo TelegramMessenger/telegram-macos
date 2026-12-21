@@ -1,0 +1,3 @@
+component GiftSellFiatLabel(text) {
+    Text(text).font(.subheadline).color(.secondary)
+}

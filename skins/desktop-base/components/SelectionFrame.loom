@@ -1,0 +1,3 @@
+component SelectionFrame(selected, shape = "thumb") {
+    ZStack { content }.cornerRadius(surfaceShapeRadii[shape] ?? 0).border(selected ? "accent" : "grayIcon", selected ? 2 : 0)
+}

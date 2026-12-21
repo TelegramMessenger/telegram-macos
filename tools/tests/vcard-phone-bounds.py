@@ -5,7 +5,7 @@ import sys
 root = Path(__file__).resolve().parents[2]
 output = Path(sys.argv[1]).resolve()
 output.mkdir(parents=True, exist_ok=True)
-source = (root / 'packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberUtils.swift').read_text()
+source = (root / 'packages/TelegramHelpers/Sources/TelegramHelpers/PhoneNumberUtils/PhoneNumberUtils.swift').read_text()
 formatting = source[source.index('private let phoneNumberUtil'):source.index('private func removePlus')]
 parsing = source[source.index('public func isViablePhoneNumber'):]
 stubs = '''import Foundation

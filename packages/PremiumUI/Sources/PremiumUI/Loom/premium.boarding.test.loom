@@ -1,0 +1,271 @@
+test "periodDiscount fixtures 1" {
+    expect(periodDiscount(12, 3600, [["amount": 3600, "months": 12], ["amount": 500, "months": 1]]) == 40)
+    expect(periodDiscount(1, 500, [["amount": 3600, "months": 12], ["amount": 500, "months": 1]]) == 0)
+    expect(periodDiscount(12, 3600, [["amount": 3600, "months": 12], ["amount": 1200, "months": 3], ["amount": 500, "months": 1]]) == 40)
+    expect(periodDiscount(1, 500, [["amount": 3600, "months": 12], ["amount": 1200, "months": 3], ["amount": 500, "months": 1]]) == 0)
+    expect(periodDiscount(12, 3600, [["amount": 3600, "months": 12], ["amount": 1800, "months": 3], ["amount": 500, "months": 1]]) == 50)
+    expect(periodDiscount(1, 500, [["amount": 3600, "months": 12], ["amount": 1800, "months": 3], ["amount": 500, "months": 1]]) == 16)
+    expect(periodDiscount(1, 499, [["amount": 499, "months": 1], ["amount": 2399, "months": 6], ["amount": 3599, "months": 12], ["amount": 5999, "months": 24]]) == 0)
+    expect(periodDiscount(6, 2399, [["amount": 499, "months": 1], ["amount": 2399, "months": 6], ["amount": 3599, "months": 12], ["amount": 5999, "months": 24]]) == 20)
+    expect(periodDiscount(12, 3599, [["amount": 499, "months": 1], ["amount": 2399, "months": 6], ["amount": 3599, "months": 12], ["amount": 5999, "months": 24]]) == 40)
+    expect(periodDiscount(24, 5999, [["amount": 499, "months": 1], ["amount": 2399, "months": 6], ["amount": 3599, "months": 12], ["amount": 5999, "months": 24]]) == 50)
+    expect(periodDiscount(1, 500, [["amount": 500, "months": 1], ["amount": 3000, "months": 6], ["amount": 6000, "months": 12], ["amount": 12000, "months": 24]]) == 0)
+    expect(periodDiscount(6, 3000, [["amount": 500, "months": 1], ["amount": 3000, "months": 6], ["amount": 6000, "months": 12], ["amount": 12000, "months": 24]]) == 0)
+    expect(periodDiscount(12, 6000, [["amount": 500, "months": 1], ["amount": 3000, "months": 6], ["amount": 6000, "months": 12], ["amount": 12000, "months": 24]]) == 0)
+    expect(periodDiscount(24, 12000, [["amount": 500, "months": 1], ["amount": 3000, "months": 6], ["amount": 6000, "months": 12], ["amount": 12000, "months": 24]]) == 0)
+    expect(periodDiscount(1, 500, [["amount": 500, "months": 1]]) == 0)
+    expect(periodDiscount(12, 3600, [["amount": 3600, "months": 12]]) == 0)
+    expect(periodDiscount(1, 1, [["amount": 1, "months": 1], ["amount": 12, "months": 12]]) == 0)
+    expect(periodDiscount(12, 12, [["amount": 1, "months": 1], ["amount": 12, "months": 12]]) == 0)
+    expect(periodDiscount(1, 100, [["amount": 100, "months": 1], ["amount": 0, "months": 12]]) == 0)
+    expect(periodDiscount(12, 0, [["amount": 100, "months": 1], ["amount": 0, "months": 12]]) == 100)
+    expect(periodDiscount(1, 10, [["amount": 10, "months": 1], ["amount": 1, "months": 12]]) == 0)
+    expect(periodDiscount(12, 1, [["amount": 10, "months": 1], ["amount": 1, "months": 12]]) == 100)
+    expect(periodDiscount(1, 100000000, [["amount": 100000000, "months": 1], ["amount": 510000000, "months": 6], ["amount": 719999999, "months": 12], ["amount": 1234567890, "months": 24]]) == 0)
+    expect(periodDiscount(6, 510000000, [["amount": 100000000, "months": 1], ["amount": 510000000, "months": 6], ["amount": 719999999, "months": 12], ["amount": 1234567890, "months": 24]]) == 15)
+    expect(periodDiscount(12, 719999999, [["amount": 100000000, "months": 1], ["amount": 510000000, "months": 6], ["amount": 719999999, "months": 12], ["amount": 1234567890, "months": 24]]) == 40)
+    expect(periodDiscount(24, 1234567890, [["amount": 100000000, "months": 1], ["amount": 510000000, "months": 6], ["amount": 719999999, "months": 12], ["amount": 1234567890, "months": 24]]) == 48)
+    expect(periodDiscount(1, 999999999, [["amount": 999999999, "months": 1], ["amount": 12345678901, "months": 24]]) == 0)
+    expect(periodDiscount(24, 12345678901, [["amount": 999999999, "months": 1], ["amount": 12345678901, "months": 24]]) == 48)
+    expect(periodDiscount(1, 500, [["amount": 500, "months": 1], ["amount": 7200, "months": 12]]) == 16)
+    expect(periodDiscount(12, 7200, [["amount": 500, "months": 1], ["amount": 7200, "months": 12]]) == 0)
+    expect(periodDiscount(1, 1000, [["amount": 1000, "months": 1], ["amount": 8520, "months": 12]]) == 0)
+    expect(periodDiscount(12, 8520, [["amount": 1000, "months": 1], ["amount": 8520, "months": 12]]) == 29)
+    expect(periodDiscount(1, 1000, [["amount": 1000, "months": 1], ["amount": 8640, "months": 12]]) == 0)
+    expect(periodDiscount(12, 8640, [["amount": 1000, "months": 1], ["amount": 8640, "months": 12]]) == 28)
+    expect(periodDiscount(1, 1000, [["amount": 1000, "months": 1], ["amount": 8412, "months": 12]]) == 0)
+    expect(periodDiscount(12, 8412, [["amount": 1000, "months": 1], ["amount": 8412, "months": 12]]) == 29)
+    expect(periodDiscount(1, 300, [["amount": 300, "months": 1], ["amount": 1200, "months": 6], ["amount": 1200, "months": 12], ["amount": 24, "months": 24]]) == 0)
+    expect(periodDiscount(6, 1200, [["amount": 300, "months": 1], ["amount": 1200, "months": 6], ["amount": 1200, "months": 12], ["amount": 24, "months": 24]]) == 33)
+    expect(periodDiscount(12, 1200, [["amount": 300, "months": 1], ["amount": 1200, "months": 6], ["amount": 1200, "months": 12], ["amount": 24, "months": 24]]) == 66)
+    expect(periodDiscount(24, 24, [["amount": 300, "months": 1], ["amount": 1200, "months": 6], ["amount": 1200, "months": 12], ["amount": 24, "months": 24]]) == 99)
+    expect(periodDiscount(1, 700, [["amount": 700, "months": 1], ["amount": 3600, "months": 6], ["amount": 6000, "months": 12], ["amount": 2400, "months": 24]]) == 0)
+    expect(periodDiscount(6, 3600, [["amount": 700, "months": 1], ["amount": 3600, "months": 6], ["amount": 6000, "months": 12], ["amount": 2400, "months": 24]]) == 14)
+    expect(periodDiscount(12, 6000, [["amount": 700, "months": 1], ["amount": 3600, "months": 6], ["amount": 6000, "months": 12], ["amount": 2400, "months": 24]]) == 28)
+    expect(periodDiscount(24, 2400, [["amount": 700, "months": 1], ["amount": 3600, "months": 6], ["amount": 6000, "months": 12], ["amount": 2400, "months": 24]]) == 85)
+    expect(periodDiscount(1, 29900, [["amount": 29900, "months": 1], ["amount": 149000, "months": 6], ["amount": 199000, "months": 12], ["amount": 349000, "months": 24]]) == 0)
+    expect(periodDiscount(6, 149000, [["amount": 29900, "months": 1], ["amount": 149000, "months": 6], ["amount": 199000, "months": 12], ["amount": 349000, "months": 24]]) == 16)
+    expect(periodDiscount(12, 199000, [["amount": 29900, "months": 1], ["amount": 149000, "months": 6], ["amount": 199000, "months": 12], ["amount": 349000, "months": 24]]) == 44)
+    expect(periodDiscount(24, 349000, [["amount": 29900, "months": 1], ["amount": 149000, "months": 6], ["amount": 199000, "months": 12], ["amount": 349000, "months": 24]]) == 51)
+    expect(periodDiscount(12, 8400, [["amount": 1000, "months": 1], ["amount": 8400, "months": 12]]) == 30)
+    expect(periodDiscount(12, 8412, [["amount": 1000, "months": 1], ["amount": 8412, "months": 12]]) == 29)
+}
+
+test "periodDiscount fixtures 2" {
+    expect(periodDiscount(12, 8424, [["amount": 1000, "months": 1], ["amount": 8424, "months": 12]]) == 29)
+    expect(periodDiscount(12, 8436, [["amount": 1000, "months": 1], ["amount": 8436, "months": 12]]) == 29)
+    expect(periodDiscount(12, 8448, [["amount": 1000, "months": 1], ["amount": 8448, "months": 12]]) == 29)
+    expect(periodDiscount(12, 8460, [["amount": 1000, "months": 1], ["amount": 8460, "months": 12]]) == 29)
+    expect(periodDiscount(12, 8472, [["amount": 1000, "months": 1], ["amount": 8472, "months": 12]]) == 29)
+    expect(periodDiscount(12, 8484, [["amount": 1000, "months": 1], ["amount": 8484, "months": 12]]) == 29)
+    expect(periodDiscount(12, 8496, [["amount": 1000, "months": 1], ["amount": 8496, "months": 12]]) == 29)
+    expect(periodDiscount(12, 8508, [["amount": 1000, "months": 1], ["amount": 8508, "months": 12]]) == 29)
+    expect(periodDiscount(12, 8520, [["amount": 1000, "months": 1], ["amount": 8520, "months": 12]]) == 29)
+    expect(periodDiscount(12, 8532, [["amount": 1000, "months": 1], ["amount": 8532, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8544, [["amount": 1000, "months": 1], ["amount": 8544, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8556, [["amount": 1000, "months": 1], ["amount": 8556, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8568, [["amount": 1000, "months": 1], ["amount": 8568, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8580, [["amount": 1000, "months": 1], ["amount": 8580, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8592, [["amount": 1000, "months": 1], ["amount": 8592, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8604, [["amount": 1000, "months": 1], ["amount": 8604, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8616, [["amount": 1000, "months": 1], ["amount": 8616, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8628, [["amount": 1000, "months": 1], ["amount": 8628, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8640, [["amount": 1000, "months": 1], ["amount": 8640, "months": 12]]) == 28)
+    expect(periodDiscount(12, 8652, [["amount": 1000, "months": 1], ["amount": 8652, "months": 12]]) == 27)
+    expect(periodDiscount(12, 8664, [["amount": 1000, "months": 1], ["amount": 8664, "months": 12]]) == 27)
+    expect(periodDiscount(12, 8676, [["amount": 1000, "months": 1], ["amount": 8676, "months": 12]]) == 27)
+    expect(periodDiscount(12, 8688, [["amount": 1000, "months": 1], ["amount": 8688, "months": 12]]) == 27)
+    expect(periodDiscount(12, 8700, [["amount": 1000, "months": 1], ["amount": 8700, "months": 12]]) == 27)
+    expect(periodDiscount(12, 8712, [["amount": 1000, "months": 1], ["amount": 8712, "months": 12]]) == 27)
+    expect(periodDiscount(12, 8724, [["amount": 1000, "months": 1], ["amount": 8724, "months": 12]]) == 27)
+    expect(periodDiscount(12, 8736, [["amount": 1000, "months": 1], ["amount": 8736, "months": 12]]) == 27)
+    expect(periodDiscount(12, 8748, [["amount": 1000, "months": 1], ["amount": 8748, "months": 12]]) == 27)
+    expect(periodDiscount(12, 8760, [["amount": 1000, "months": 1], ["amount": 8760, "months": 12]]) == 27)
+}
+
+test "renders discount badge derived from optionPrices" {
+    set(data: [
+        "revision": 1, "source": "other", "isPremium": false, "canPay": true,
+        "premiumColor": "#7b61ffff", "palette": 0, "adsEnabled": false, "dim": "#00000066",
+        "header": ["emojiId": nil],
+        "periods": [
+            ["months": 12, "amount": 3600, "fullAmount": "$36"],
+            ["months": 1, "amount": 500, "fullAmount": "$5", "monthlyAmount": "$5"]
+        ],
+        "optionPrices": [
+            ["months": 12, "amount": 3600],
+            ["months": 3, "amount": 1800],
+            ["months": 1, "amount": 500]
+        ],
+        "perkOrder": [["id": "double_limits", "business": false]],
+        "newPerks": [],
+        "limits": ["channels": 1000, "folders": 20, "pins": 10, "publicLinks": 8, "uploadBytes": 2097152000],
+        "statusText": "", "statusEntities": []
+    ])
+    expect(element("period-12").exists)
+    expect(element("period-1").exists)
+    expect(periodDiscount(12, 3600, data.optionPrices) == 50)
+    expect(periodDiscount(1, 500, data.optionPrices) == 16)
+}
+
+test "perk icons are theme assets and perk colours are the document's" {
+    expect(perkIcon("double_limits") == "theme:Icon_Premium_Boarding_X2")
+    expect(perkIcon("more_upload") == "theme:Icon_Premium_Boarding_Files")
+    expect(perkIcon("faster_download") == "theme:Icon_Premium_Boarding_Speed")
+    expect(perkIcon("voice_to_text") == "theme:Icon_Premium_Boarding_Voice")
+    expect(perkIcon("no_ads") == "theme:Icon_Premium_Boarding_Ads")
+    expect(perkIcon("infinite_reactions") == "theme:Icon_Premium_Boarding_Reactions")
+    expect(perkIcon("emoji_status") == "theme:Icon_Premium_Boarding_Status")
+    expect(perkIcon("premium_stickers") == "theme:Icon_Premium_Boarding_Stickers")
+    expect(perkIcon("animated_emoji") == "theme:Icon_Premium_Boarding_Emoji")
+    expect(perkIcon("advanced_chat_management") == "theme:Icon_Premium_Boarding_Chats")
+    expect(perkIcon("profile_badge") == "theme:Icon_Premium_Boarding_Badge")
+    expect(perkIcon("animated_userpics") == "theme:Icon_Premium_Boarding_Profile")
+    expect(perkIcon("translations") == "theme:Icon_Premium_Boarding_Translations")
+    expect(perkIcon("stories") == "theme:Icon_Premium_Stories")
+    expect(perkIcon("wallpapers") == "theme:Icon_Premium_Wallpapers")
+    expect(perkIcon("peer_colors") == "theme:Icon_Premium_Peer_Colors")
+    expect(perkIcon("saved_tags") == "theme:Icon_Premium_Boarding_Tag")
+    expect(perkIcon("last_seen") == "theme:Icon_Premium_Boarding_LastSeen")
+    expect(perkIcon("message_privacy") == "theme:Icon_Premium_Boarding_MessagePrivacy")
+    expect(perkIcon("pm_noforwards") == "theme:Icon_PremiumBoarding_Noforward")
+    expect(perkIcon("business") == "theme:Icon_PremiumBoarding_Business")
+    expect(perkIcon("business_location") == "theme:Icon_Premium_Business_Location")
+    expect(perkIcon("business_hours") == "theme:Icon_Premium_Business_Hours")
+    expect(perkIcon("quick_replies") == "theme:Icon_Premium_Business_QuickReply")
+    expect(perkIcon("greeting_message") == "theme:Icon_Premium_Business_Greeting")
+    expect(perkIcon("away_message") == "theme:Icon_Premium_Business_Away")
+    expect(perkIcon("business_bots") == "theme:Icon_Premium_Business_Bot")
+    expect(perkIcon("business_intro") == "theme:Icon_Premium_Business_Intro")
+    expect(perkIcon("business_links") == "theme:Icon_Premium_Business_Links")
+    expect(perkIcon("folder_tags") == "theme:Icon_Premium_Boarding_Tag")
+    expect(perkIcon("todo") == "theme:Icon_Premium_Boarding_Todo")
+    expect(perkIcon("ai_compose") == "theme:Icon_PremiumBoarding_AI")
+    expect(perkIcon("rich_formatting") == "theme:Icon_Premium_Boarding_Article")
+    expect(perkIcon("unknown") == "")
+    expect(count(premiumPerkColors()) == 24)
+    expect(premiumPerkColors()[23] == "#5ed429ff")
+    expect(businessPerkColors(false)[0] == "#007affff")
+    expect(businessPerkColors(true)[0] == "#7c7c7cff")
+    expect(count(businessPerkColors(true)) == 8)
+}
+
+test "gift durations keep the shared timer boundaries" {
+    expect(boardingGiftDuration(1) == "1 days")
+    expect(boardingGiftDuration(7) == "1 weeks")
+    expect(boardingGiftDuration(29) == "4 weeks")
+    expect(boardingGiftDuration(30) == "1 months")
+    expect(boardingGiftDuration(359) == "11 months")
+    expect(boardingGiftDuration(360) == "1 years")
+    expect(boardingGiftDuration(730) == "2 years")
+}
+
+test "header plan keeps specialized and ordinary account headers distinct" {
+    expect(boardingHeaderPlan(["source": "business", "premium": true, "name": "MARKER"]) == nil)
+    expect(boardingHeaderPlan(["source": "limited_gift", "premium": true, "name": "MARKER"]) == nil)
+    expect(boardingHeaderPlan(["source": "grace_period", "premium": true]) == nil)
+    expect(boardingHeaderPlan(["source": "other", "premium": false]) == nil)
+    expect(boardingHeaderPlan(["source": "other", "premium": true]).kind == "account")
+    expect(boardingHeaderPlan(["source": "other", "name": "MARKER", "status": true]).kind == "defaultStatus")
+}
+
+test "gift title links the peer name without reading markdown in it" {
+    set(data: ["source": "gift", "isPremium": false, "header": ["emojiId": nil, "status": false, "name": "**A**[x](y){{pack}}", "days": 90, "sent": true]])
+    expect(linkedTitle(data.header)[0].text == "You gifted ")
+    expect(linkedTitle(data.header)[1].text == "**A**[x](y){{pack}}")
+    expect(linkedTitle(data.header)[1].link == "profile")
+    expect(linkedTitle(data.header)[1].color == "avatarViolet")
+    expect(contains(linkedTitle(data.header)[2].text, "3 months"))
+    set(data: ["source": "gift", "isPremium": false, "header": ["emojiId": nil, "status": false, "name": "Alice", "days": 180, "sent": false]])
+    expect(linkedTitle(data.header)[0].text == "Alice")
+    expect(contains(linkedTitle(data.header)[1].text, "6 months"))
+}
+
+test "status pack title links the pack and draws its emoji" {
+    set(data: ["source": "other", "isPremium": false, "header": ["emojiId": "42", "status": true, "name": "Alice", "pack": "Cats", "packEmoji": "42"]])
+    expect(count(where(linkedTitle(data.header), "emoji", "42")) == 1)
+    expect(first(where(linkedTitle(data.header), "link", "pack")).text == "Cats")
+    expect(contains(linkedTitle(data.header)[0].text, "Alice"))
+    set(data: ["source": "other", "isPremium": false, "header": ["emojiId": "42", "status": true, "name": "Alice"]])
+    expect(linkedTitle(data.header) == nil)
+    expect(headerTitle(data.header) == "This is Alice's current status.")
+    set(data: ["source": "other", "isPremium": true, "header": ["emojiId": nil, "status": false]])
+    expect(linkedTitle(data.header) == nil)
+    expect(headerPlan(data.header).kind == "account")
+}
+
+test "header uses shared sticker and emoji sources with exact file ids" {
+    expect(headerMedia(["giftId": "9223372036854775806"], false) == "sticker:9223372036854775806:inline")
+    expect(headerMedia(["emojiId": "42"], false) == "emoji:42")
+    expect(headerMedia(["emojiId": "42"], true) == "premiumBoarding:scene:coin")
+    expect(headerMedia([:], false) == "premiumBoarding:scene:star")
+}
+
+test "Prices use the selected currency and discard incomplete minor units" {
+    expect(periodPrice(["months": 12, "amount": 3599, "currency": "USD"]) == periodPrice(["months": 12, "fullAmount": "$35.99"]))
+    expect(periodPrice(["months": 6, "amount": 2399, "currency": "USD"]) == periodPrice(["months": 6, "monthlyAmount": "$3.99"]))
+    expect(periodPrice(["months": 12, "amount": 10, "currency": "JPY"]) == periodPrice(["months": 12, "fullAmount": "¥10"]))
+}
+
+test "Boarding opens only a supported perk for the entry source" {
+    expect(initialPerk("double_limits__channels") == "double_limits")
+    expect(initialPerk("stories__quality") == "stories")
+    expect(initialPerk("stories__stealth_mode") == "stories")
+    expect(initialPerk("premium_emoji") == "animated_emoji")
+    expect(initialPerk("noforwards") == "pm_noforwards")
+    expect(initialPerk("business_intro") == "business_intro")
+    expect(initialPerk("rich_formatting") == "rich_formatting")
+    expect(initialPerk("business") == nil)
+    expect(initialPerk("message_effects") == nil)
+    expect(initialPerk("other") == nil)
+}
+
+test "Business perks keep their order and the overview stays with Premium" {
+    set(data: ["perkOrder": [
+        ["id": "business_links", "business": true], ["id": "business", "business": false],
+        ["id": "business_location", "business": true], ["id": "folder_tags", "business": false],
+        ["id": "business_links", "business": true]
+    ]])
+    expect(perkIds(true) == ["business_links", "business_location"])
+    expect(perkIds(false) == ["business", "folder_tags"])
+}
+
+test "viewing a perk dismisses only its new badge across offer refreshes" {
+    set(data: ["source": "settings", "isPremium": true, "newPerks": ["stories", "wallpapers"],
+        "perkOrder": [["id": "stories", "business": false], ["id": "wallpapers", "business": false]],
+        "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
+    expect(newPerk("stories"))
+    tap("stories")
+    expectCall("ui.request", args: [["openFeature", "stories", 1, true]])
+    set(data: ["newPerks": ["stories", "wallpapers"], "revision": 2])
+    expect(!newPerk("stories"))
+    expect(newPerk("wallpapers"))
+}
+
+test "feature preserves the chosen offer until Back or Escape" {
+    set(data: ["source": "grace_period", "canPay": true, "isPremium": false,
+        "perkOrder": [["id": "stories", "business": false]],
+        "periods": [["months": 1, "amount": 499, "currency": "USD"], ["months": 12, "amount": 3600, "currency": "USD"]]])
+    set(months: 12)
+    tap("stories")
+    expect(pageOpen() && feature.animated)
+    expect(feature.button.kind == "subscribe")
+    expect(feature.button.offer == ["months": 12, "amount": 3600, "currency": "USD", "renewal": true, "canPay": true, "activateForFree": false])
+    handle("close")
+    expect(!pageOpen())
+    expectCall("ui.request", args: [["closeFeature"]], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "a directly opened feature keeps the displayed period when offers reorder" {
+    set(data: ["source": "stories__viewers", "isPremium": false, "canPay": true,
+        "periods": [["months": 12, "amount": 3600, "currency": "USD"], ["months": 1, "amount": 499, "currency": "USD"]]])
+    set(openInitialFeature: true)
+    handle("appear")
+    expectCall("ui.request", args: [["openFeature", "stories", 12, false]])
+    set(data: [...data, "periods": [data.periods[1], data.periods[0]]])
+    expect(feature.button.offer.months == 12)
+    expectCall("ui.request", args: [["openFeature", "stories", 12, false]], count: 1)
+}

@@ -1,0 +1,25 @@
+meta analytics = "news"
+meta background = "clear"
+meta column = true
+meta containerCornerRadius = 0
+meta acceptsFocus = false
+meta ready = "ready"
+meta readyWithoutTimeout = true
+meta structuralAnimation = 0
+meta containerBottomState = "bottom"
+
+state ready = false
+state mounted = false
+state bottom = 0
+
+on appear() { emit("attach") }
+on willAppear() { emit("prepare") }
+on appeared() { emit("activate") }
+on reappear() { emit("activate") }
+on willDisappear() { emit("hide") }
+on disappear() { emit("suspend") }
+on focusSearch(text) { emit("focusSearch", text) }
+on scrollToTop() { emit("scrollToTop") }
+on hostInsetsChanged() { emit("insets", bottom) }
+
+if mounted { HostedPane(source: "news:home") }

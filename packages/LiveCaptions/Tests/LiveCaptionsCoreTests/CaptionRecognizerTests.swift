@@ -1,6 +1,13 @@
 import XCTest
 @testable import LiveCaptionsCore
-import LiveCaptions
+@testable import LiveCaptions
+
+func littleEndianFloats(_ data: Data) -> [Float] {
+    let bytes = [UInt8](data)
+    return stride(from: 0, to: bytes.count - bytes.count % 4, by: 4).map { index in
+        Float(bitPattern: UInt32(bytes[index]) | UInt32(bytes[index + 1]) << 8 | UInt32(bytes[index + 2]) << 16 | UInt32(bytes[index + 3]) << 24)
+    }
+}
 
 final class CaptionRecognizerTests: XCTestCase {
     func testEventsDecodeEveryKindAndSkipUnknownOnes() {
@@ -22,21 +29,20 @@ final class CaptionRecognizerTests: XCTestCase {
             throw XCTSkip("LIVE_CAPTIONS_CORPUS is not set")
         }
         let root = URL(fileURLWithPath: directory)
-        let models = try CaptionModels(recognizer: Data(contentsOf: root.appendingPathComponent("en-ru-uk.tzf")), voiceDetector: Data(contentsOf: root.appendingPathComponent("silero_vad.onnx")), threads: 4)
-        XCTAssertEqual(CaptionModels.libraryVersion, 3)
+        let models = try CaptionModels(recognizer: [UInt8](Data(contentsOf: root.appendingPathComponent("en-ru-uk.tzf"))), voiceDetector: [UInt8](Data(contentsOf: root.appendingPathComponent("silero_vad.onnx"))), threads: 4)
         XCTAssertEqual(models.languages, ["en", "ru", "uk"])
         let expected = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("expected.json"))) as? [String: String] ?? [:]
         XCTAssertFalse(expected.isEmpty)
         for (name, text) in expected {
             let language = String(name.prefix(2))
-            let samples = try Data(contentsOf: root.appendingPathComponent("\(name).f32")).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            let samples = littleEndianFloats(try Data(contentsOf: root.appendingPathComponent("\(name).f32")))
             let session = try XCTUnwrap(CaptionSession(models: models, languages: [language]))
             var committed = ""
             var updates = 0
             var offset = 0
             while offset < samples.count {
                 let end = min(samples.count, offset + 3_200)
-                for event in samples[offset ..< end].withUnsafeBufferPointer({ session.push($0) }) {
+                for event in CaptionEvent.decodeList(session.pushRaw(Array(samples[offset ..< end]))) {
                     if case let .commit(words) = event {
                         CaptionText.append(words, to: &committed)
                     }
@@ -44,7 +50,7 @@ final class CaptionRecognizerTests: XCTestCase {
                 }
                 offset = end
             }
-            for event in session.finish() {
+            for event in CaptionEvent.decodeList(session.finishRaw()) {
                 if case let .commit(words) = event {
                     CaptionText.append(words, to: &committed)
                 }
@@ -52,9 +58,5 @@ final class CaptionRecognizerTests: XCTestCase {
             XCTAssertEqual(committed, text, name)
             XCTAssertGreaterThan(updates, 5, name)
         }
-    }
-
-    func testTheClientKnowsTheLibraryVersion() {
-        XCTAssertEqual(Int(LiveCaptionsXPCInterface.libraryVersion), CaptionModels.libraryVersion)
     }
 }

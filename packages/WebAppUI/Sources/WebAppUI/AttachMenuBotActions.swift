@@ -1,29 +1,14 @@
-import Cocoa
 import AppAnalytics
 import Foundation
-import WebKit
-import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import Localization
-import ColorPalette
-import InAppSettings
-import FoundationUtils
-import ObjcUtils
-import KeyboardKey
-import TelegramIconsTheme
+import Strings
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import ModalAlerts
 import Svg
-import LocalAuthentication
-
-public func installAttachMenuBot(context: (any AccountContextProtocol), peer: Peer, completion: @escaping(Bool)->Void) {
-    installAttachMenuBot(context: context, peer: peer, analyticsContext: nil, completion: completion)
-}
 
 public func installAttachMenuBot(context: any AccountContextProtocol, peer: Peer, analyticsContext: AnalyticsContext?, completion: @escaping (Bool) -> Void) {
     let origin = analyticsContext.map {
@@ -38,17 +23,10 @@ public func installAttachMenuBot(context: any AccountContextProtocol, peer: Peer
     })
 }
 
-public func openWebBot(_ bot: AttachMenuBot, context: (any AccountContextProtocol)) {
-    openWebBot(bot, context: context, analyticsContext: nil)
-}
-
 public func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, analyticsContext: AnalyticsContext?) {
     let tab: BrowserTabData.Data = .simple(bot: bot.peer, url: nil, buttonText: "", source: .settings)
     let origin = BrowserAnalyticsOrigin(account: context, data: tab, inherited: analyticsContext)
-    var opened = false
     let open: () -> Void = {
-        guard !opened else { return }
-        opened = true
         origin.perform {
             BrowserStateContext.get(context).open(tab: tab, analyticsContext: origin.context)
         }
@@ -65,10 +43,9 @@ public func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol
         showModalAlert(for: context.window, data: data, completion: { _ in
             decision.resolve {
                 _ = origin.preserving(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: bot.peer.id)).start()
-                installAttachMenuBot(context: context, peer: bot.peer._asPeer(), analyticsContext: origin.context, completion: { value in
-                    guard value else { return }
+                installAttachMenuBot(context: context, peer: bot.peer._asPeer(), analyticsContext: origin.context, completion: { _ in
                     if installBot {
-                        showModalText(for: context.window, text: L.webApp.attachSuccess(bot.peer._asPeer().displayTitle))
+                        LoomAppUI.toast(L.webApp.attachSuccess(bot.peer._asPeer().displayTitle), for: context.window)
                     }
                     open()
                 })
@@ -81,10 +58,6 @@ public func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol
     } else {
         open()
     }
-}
-
-public func openJoinChatBotWebView(context: (any AccountContextProtocol), botId: PeerId, url: String?, queryId: Int64, joinedPeerId: PeerId?) {
-    openJoinChatBotWebView(context: context, botId: botId, url: url, queryId: queryId, joinedPeerId: joinedPeerId, analyticsContext: nil)
 }
 
 public func openJoinChatBotWebView(context: any AccountContextProtocol, botId: PeerId, url: String?, queryId: Int64, joinedPeerId: PeerId?, analyticsContext: AnalyticsContext?) {

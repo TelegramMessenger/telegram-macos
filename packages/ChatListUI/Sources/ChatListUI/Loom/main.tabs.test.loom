@@ -1,0 +1,27 @@
+test "a returning tab stays above the outgoing page and below the bar" {
+    handle("show", args: ["chats"])
+    handle("show", args: ["news"])
+    handle("show", args: ["chats"])
+    expect(state("pages") == ["news", "chats"])
+    expect(element("page.chats").visible)
+    expect(element("page.news").visible)
+    handle("remove", args: ["news"])
+    expect(state("pages") == ["chats"])
+    expect(element("page.chats").visible)
+}
+
+test "the hidden bar releases its entire inset" {
+    expect(state("inset") == 64)
+    handle("visibility", args: [true])
+    expect(state("inset") == 0)
+    handle("visibility", args: [false])
+    expect(state("inset") == 64)
+}
+
+test "the tab bar receives the current host bounds together" {
+    set(width: 380, height: 700)
+    handle("hostResized")
+    expectEvent("size", args: [380, 700])
+    handle("hostInsetsChanged")
+    expectEvent("insets")
+}

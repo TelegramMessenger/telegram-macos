@@ -5,14 +5,10 @@ import PackageDescription
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
-    ("FeatureNavigation", "../FeatureNavigation"),
-    ("FilePanelHooks", "../FilePanelHooks"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
-    ("ShortPeerRow", "../ShortPeerRow"),
     ("AppAnalytics", "../AppAnalytics"),
-    ("QRCodeUtils", "../QRCodeUtils"),
 
 ]
 
@@ -31,7 +27,6 @@ let package = Package(
             name: "InviteLinksUI",
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/InviteLinksUI",

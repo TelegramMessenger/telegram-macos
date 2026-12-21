@@ -1,0 +1,35 @@
+import dates from "telegram:dates"
+state output = nil
+
+func peerKind(p) = p.isChannel ? "channel" : (p.isGroup || p.isSupergroup ? "group" : (p.isBot ? "bot" : "user"))
+
+func translationHiddenText(p) {
+    let kind = peerKind(p)
+    return kind == "channel" ? l10n("Chat.Translate.Menu.Hide.Channel.Tooltip")
+        : (kind == "group" ? l10n("Chat.Translate.Menu.Hide.Group.Tooltip")
+        : (kind == "bot" ? l10n("Chat.Translate.Menu.Hide.Bot.Tooltip") : l10n("Chat.Translate.Menu.Hide.User.Tooltip")))
+}
+
+func quoteUnavailableText(p) {
+    let kind = peerKind(p)
+    return kind == "channel" ? l10n("Chat.ToastQuoteChatUnavailbalePrivateChannel")
+        : (kind == "group" ? l10n("Chat.ToastQuoteChatUnavailbalePrivateGroup") : l10n("Chat.ToastQuoteChatUnavailbalePrivateChat"))
+}
+
+func transcriptionCooldownText(raw) = l10nPlural("Conversation.FreeTranscriptionCooldownTooltip", raw.trialCount) + " " + l10n("Conversation.FreeTranscriptionWaitOrSubscribe", dates.mediumDate(raw.until, raw.now, raw.dates))
+
+func transcriptionLimitText(raw) = l10nPlural("Conversation.FreeTranscriptionLimitTooltip", raw.remaining)
+
+func speedLimitToast(raw) = raw.event == "download"
+    ? ["seconds": 10, "title": l10n("Chat.DownloadLimit.Title"), "text": l10nPlural("Chat.DownloadLimit.Text", raw.factor)]
+    : ["seconds": 10, "title": l10n("Chat.UploadLimit.Title"), "text": l10nPlural("Chat.UploadLimit.Text", raw.factor)]
+
+on format(raw) {
+    output = raw.kind == "translationHidden" ? translationHiddenText(raw.peer)
+        : (raw.kind == "quoteUnavailable" ? quoteUnavailableText(raw.peer)
+        : (raw.kind == "transcriptionCooldown" ? transcriptionCooldownText(raw)
+        : (raw.kind == "transcriptionLimit" ? transcriptionLimitText(raw)
+        : (raw.kind == "speedLimit" ? speedLimitToast(raw) : nil))))
+}
+
+VStack {}

@@ -1,8 +1,8 @@
-import AppKit
 import InputTextView
 import LoomUI
 import TelegramContext
-import TGUIKit
+import LoomAppKit
+import InputView
 
 final class GalleryMessageCaption {
     final class Section {
@@ -17,8 +17,7 @@ final class GalleryMessageCaption {
         private(set) var size: CGSize = .zero
         private var disclosed = false
 
-        init(_ attributed: NSAttributedString, interactions: TextViewInteractions) {
-            let content = LoomCaptionContent(attributed)
+        init(_ content: LoomCaptionContent, interactions: TextViewInteractions) {
             self.content = content
             self.interactions = interactions
             allowsDisclosure = content.blockData.last?.collapsable == true
@@ -36,32 +35,25 @@ final class GalleryMessageCaption {
         }
 
         func inheritMenuSelection(from previous: Section) {
-            if menuSelection == nil, previous.content.original.string == content.original.string {
+            if menuSelection == nil, previous.content.text == content.text {
                 menuSelection = previous.menuSelection
             }
         }
 
-        func selectForMenu(_ proposed: NSRange?) -> NSAttributedString? {
-            let source = content.original
+        func selectForMenu(_ proposed: NSRange?) -> NSRange? {
+            let length = (content.text as NSString).length
             if menuSelection == nil, let proposed, proposed.length > 0,
-               proposed.location >= 0, proposed.location < source.length {
+               proposed.location >= 0, proposed.location < length {
                 var range = proposed
-                var quoteRange = NSRange()
-                let link = source.attribute(.link, at: proposed.location, effectiveRange: nil)
-                if link == nil,
-                   let quote = source.attribute(TextInputAttributes.quote, at: proposed.location, effectiveRange: &quoteRange) as? TextViewBlockQuoteData {
-                    source.enumerateAttribute(TextInputAttributes.quote, in: NSRange(location: 0, length: source.length)) { value, range, _ in
-                        if value as? TextViewBlockQuoteData === quote {
-                            quoteRange.location = min(range.location, quoteRange.location)
-                            quoteRange.length += range.length
-                        }
-                    }
-                    range = NSRange(location: max(0, quoteRange.location), length: min(source.length, quoteRange.length))
+                let onLink = content.links.contains { NSLocationInRange(proposed.location, $0.range) }
+                if !onLink, let quote = content.quotes.first(where: { NSLocationInRange(proposed.location, $0) }) {
+                    let run = content.runs.first { NSLocationInRange(proposed.location, $0.range) }?.range.length ?? 0
+                    range = NSRange(location: max(0, quote.location), length: min(length, run + quote.length))
                 }
                 menuSelection = range
             }
-            guard let menuSelection, menuSelection.length <= source.length - menuSelection.location else { return nil }
-            return source.attributedSubstring(from: menuSelection)
+            guard let menuSelection, menuSelection.length <= length - menuSelection.location else { return nil }
+            return menuSelection
         }
 
         func toggle(width: CGFloat) {
@@ -74,11 +66,9 @@ final class GalleryMessageCaption {
     let context: any AccountContextProtocol
     private var width: CGFloat = 0
 
-    init(_ attributed: NSAttributedString, context: any AccountContextProtocol, interactions: TextViewInteractions) {
+    init(_ source: [LoomCaptionContent], context: any AccountContextProtocol, interactions: TextViewInteractions) {
         self.context = context
-        sections = FoldingTextLayout.breakString(attributed).map { range in
-            Section(attributed.attributedSubstring(from: range), interactions: interactions)
-        }
+        sections = source.map { Section($0, interactions: interactions) }
     }
 
     var size: CGSize {

@@ -1,0 +1,8 @@
+component ChatListGlyphButton(label, id) {
+    let drawer = id == "folders.drawer"
+    Button { content }
+        .frame(width: drawer ? nil : 30, height: drawer ? nil : 30, maxWidth: drawer ? "infinity" : nil, maxHeight: drawer ? "infinity" : nil)
+        .justify(.center).cornerRadius(drawer ? 0 : 15)
+        .hoverColor(drawer ? "#293A4C|#0E1621" : "highlight").ripple(drawer ? "#1E2B38|#1E2733" : "track").pressScale(1).pressOpacity(1)
+        .id(id).accessibility(label, role: "button")
+}

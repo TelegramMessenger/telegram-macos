@@ -1,0 +1,96 @@
+import "./qr.noise.loom"
+
+state result = nil
+state qrFade = nil
+state qrReveal = nil
+
+on fade(label) {
+    result = ["transition": "fade", "duration": qrFade != nil ? qrFade / 1000 : label ? 0.2 : 0.25, "curve": label ? nil : "easeInOut"]
+}
+
+on frames(n, period, group, groups, epoch, now, paused, first) {
+    let animated = period > 0 && n > 1
+    let offset = period * group / max(groups, 1)
+    let cycles = animated ? (now - epoch + offset) / period : 0
+    let index = clamp(floor((cycles - floor(cycles)) * n), 0, n - 1)
+    result = ["frame": first && !paused ? 0 : index, "duration": animated && !paused ? period : 0,
+              "repeat": true, "since": first ? epoch - offset + ceil(cycles) * period : epoch, "offset": first ? 0 : offset]
+}
+
+on ink() {
+    result = ["duration": 0.5, "timelineCurve": "easeInOut", "params": ["color": map(range(16), i => i / 15)]]
+}
+
+func radiusAt(t, center, size, feather) {
+    let dx = max(center[0], size[0] - center[0])
+    let dy = max(center[1], size[1] - center[1])
+    return (sqrt(dx * dx + dy * dy) + feather) * t
+}
+
+func wave(t, center, size, feather, band) {
+    let u = 1 - (1 - t) * (1 - t)
+    let r = max(0.01, radiusAt(u, center, size, feather))
+    let peak = max(0.01, r - feather / 2)
+    let outer = peak + band
+    return ["radius": r, "outer": outer, "edge": [0, max(0, (r - feather) / r), 1],
+        "ring": [max(0, (peak - band) / outer), peak / outer, 1], "alpha": sin(3.141592653589793 * min(1, u * 1.15))]
+}
+
+func radial(clock, frames, center, size, radius, stops, colors) = [...clock,
+    "center": [center[0] / size[0], center[1] / size[1]], "colors": colors,
+    "params": ["endX": map(frames, f => (center[0] + f[radius]) / size[0]), "endY": map(frames, f => (center[1] + f[radius]) / size[1])],
+    "gradientStops": map(frames, f => f[stops])]
+
+on reveal(center, size, since) {
+    let clock = ["since": since, "duration": qrReveal == nil ? 0.9 : qrReveal / 1000, "curve": "linear"]
+    let frames = map(range(31), i => wave(i / 30, center, size, 70, 12))
+    let edge = radial(clock, frames, center, size, "radius", "edge", [1, 1, 0])
+    let ring = radial(clock, frames, center, size, "outer", "ring", [0, 0.5, 0])
+    let sides = map(frames, f => f.radius * 2 / 0.72)
+    result = ["mask": edge, "ring": [...ring, "opacity": map(frames, f => f.alpha)],
+              "disc": [...clock, "absolute": true, "width": sides, "height": sides, "side": last(sides)]]
+}
+
+func smoothStep(v) = v * v * (3 - 2 * v)
+func interpolatedNoise(x, y) {
+    let i = floor(x)
+    let j = floor(y)
+    let u = smoothStep(x - i)
+    let v = smoothStep(y - j)
+    let a = hashUnit(i, j) * (1 - u) + hashUnit(i + 1, j) * u
+    let b = hashUnit(i, j + 1) * (1 - u) + hashUnit(i + 1, j + 1) * u
+    return a * (1 - v) + b * v
+}
+
+func sweepFront(side, t) {
+    let p = clamp(t / 0.49, 0, 1)
+    let eased = p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p)
+    return side + 9 - (side + 74) * eased
+}
+
+func birth(side, y) {
+    let c = clamp((side + 9 - y) / (side + 74), 0, 1)
+    return (c < 0.5 ? sqrt(c / 2) : 1 - sqrt((1 - c) / 2)) * 0.49
+}
+
+func edgeY(x, front, t) = front + 9 * (0.6 * interpolatedNoise(x / 9 + 3, t * 3) + 0.4 * interpolatedNoise(x / 3.5 + 7, t * 6))
+func edgePoint(p, offset) = str(p[0]) + " " + str(p[1] + offset)
+
+func wipeFrame(side, t) {
+    let front = sweepFront(side, t)
+    let points = map(range(41), i => [side * i / 40, edgeY(side * i / 40, front, t)])
+    let stripe = "M" + join(map(points, p => edgePoint(p, 0)), "L")
+    let back = reverse(points)
+    return ["move": front + 65, "stripe": stripe,
+        "cut": "M-2 -2H" + str(side + 2) + "L" + join(map(back, p => edgePoint(p, 0)), "L") + "Z",
+        "ember": stripe + "L" + join(map(back, p => edgePoint(p, -9)), "L") + "Z"]
+}
+
+on sweep(side, modules) {
+    let frames = map(range(31), i => wipeFrame(side, 0.49 * i / 30))
+    result = ["duration": 0.49, "lifetime": 2.2, "offset": -side - 65, "motion": map(frames, f => f.move),
+        "stripe": map(frames, f => f.stripe), "cut": map(frames, f => f.cut), "ember": map(frames, f => f.ember),
+        "births": map(range(modules), i => birth(side, (i + 0.5) * side / modules - 4.5))]
+}
+
+Spacer()

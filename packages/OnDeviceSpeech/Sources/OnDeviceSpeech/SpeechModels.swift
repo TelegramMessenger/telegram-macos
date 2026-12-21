@@ -9,28 +9,44 @@ import Localization
 import libphonenumber
 import SpeechNative
 
+public enum SpeechModelState: Equatable {
+    case notDownloaded
+    case downloading(Double)
+    case paused(Double)
+    case downloaded
+    case updateAvailable
+}
+
 public struct SpeechLanguageStatus: Equatable {
     public let language: String
     public let modelLanguages: [String]
-    public let bytes: Int64?
-    public let selected: Bool
-    public let installed: Bool
-    public let downloading: Bool
-    public let updating: Bool
+    public let bytes: Int64
+    public let state: SpeechModelState
+    public let modelDownloading: Bool
+    public let downloadGivenUp: Bool
+    public let variants: [String]
 }
 
 public struct SpeechSettingsSnapshot: Equatable {
     public let available: Bool
     public let autoDetect: Bool
-    public let voiceOverride: Bool?
+    public let enabledLanguages: [String]
+    public let variants: [String: String]
+    public let liveText: Bool
+    public let localTranscriptionPremium: Bool?
+    public let localTranscriptionFree: Bool?
     public let languages: [SpeechLanguageStatus]
-    public let hasModels: Bool
+    public let hasDownloads: Bool
 }
 
 private struct SpeechModelEntry: Codable {
     let document: TelegramMediaFile
     let languages: [String]
     let version: Int32
+    var listing: [String]? = nil
+    var codes: [String]? = nil
+
+    var listedLanguages: [String] { listing ?? languages }
 
     var key: String { languages.joined(separator: ",") }
     var id: Int64 { document.fileId.id }
@@ -46,9 +62,76 @@ private struct SpeechCatalog: Codable {
 private struct SpeechPreferences: Codable {
     var autoDetect = true
     var languages: [String] = []
-    var voiceOverrides: [String: Bool] = [:]
     var remembered: String?
     var autoInstallPaused = false
+    var videoCaptions = false
+    var liveText = true
+    var localTranscriptionPremium: Bool?
+    var localTranscriptionFree: Bool?
+    var variants: [String: String] = [:]
+    var legacyVoiceOverrides: [String: Bool] = [:]
+
+    private enum CodingKeys: String, CodingKey {
+        case autoDetect, languages, remembered, autoInstallPaused, videoCaptions, liveText, localTranscriptionPremium, localTranscriptionFree, variants
+        case legacyVoiceOverrides = "voiceOverrides"
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        autoDetect = try container.decodeIfPresent(Bool.self, forKey: .autoDetect) ?? true
+        languages = try container.decodeIfPresent([String].self, forKey: .languages) ?? []
+        remembered = try container.decodeIfPresent(String.self, forKey: .remembered)
+        autoInstallPaused = try container.decodeIfPresent(Bool.self, forKey: .autoInstallPaused) ?? false
+        videoCaptions = try container.decodeIfPresent(Bool.self, forKey: .videoCaptions) ?? false
+        liveText = try container.decodeIfPresent(Bool.self, forKey: .liveText) ?? true
+        localTranscriptionPremium = try container.decodeIfPresent(Bool.self, forKey: .localTranscriptionPremium)
+        localTranscriptionFree = try container.decodeIfPresent(Bool.self, forKey: .localTranscriptionFree)
+        variants = try container.decodeIfPresent([String: String].self, forKey: .variants) ?? [:]
+        legacyVoiceOverrides = try container.decodeIfPresent([String: Bool].self, forKey: .legacyVoiceOverrides) ?? [:]
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(autoDetect, forKey: .autoDetect)
+        try container.encode(languages, forKey: .languages)
+        try container.encodeIfPresent(remembered, forKey: .remembered)
+        try container.encode(autoInstallPaused, forKey: .autoInstallPaused)
+        try container.encode(videoCaptions, forKey: .videoCaptions)
+        try container.encode(liveText, forKey: .liveText)
+        try container.encodeIfPresent(localTranscriptionPremium, forKey: .localTranscriptionPremium)
+        try container.encodeIfPresent(localTranscriptionFree, forKey: .localTranscriptionFree)
+        try container.encode(variants, forKey: .variants)
+        if !legacyVoiceOverrides.isEmpty {
+            try container.encode(legacyVoiceOverrides, forKey: .legacyVoiceOverrides)
+        }
+    }
+
+    var detectsAutomatically: Bool { autoDetect || languages.isEmpty }
+
+    var storesOnDeviceTranscription: Bool { localTranscriptionPremium == true || localTranscriptionFree == true }
+
+    func localTranscription(isPremium: Bool) -> Bool {
+        return isPremium ? (localTranscriptionPremium ?? false) : (localTranscriptionFree ?? true)
+    }
+
+    mutating func migrateLegacyVoiceOverrides(preferenceKey: String) -> Bool {
+        guard !legacyVoiceOverrides.isEmpty else { return false }
+        if localTranscriptionPremium == nil, localTranscriptionFree == nil,
+           let value = legacyVoiceOverrides[preferenceKey] ?? legacyVoiceOverrides.sorted(by: { $0.key < $1.key }).first?.value {
+            localTranscriptionPremium = value
+            localTranscriptionFree = value
+        }
+        legacyVoiceOverrides.removeAll()
+        return true
+    }
+}
+
+private struct SpeechPausedDownload {
+    let language: String
+    let progress: Double
+    let entryID: Int64
 }
 
 private enum SpeechAsset: Sendable {
@@ -66,14 +149,17 @@ private final class SpeechDownload: @unchecked Sendable {
     let entry: SpeechModelEntry
     let isUpdate: Bool
     var explicit: Bool
+    var language: String?
     var downloadedBytes: Int64 = 0
+    var publishedProgress = 0.0
     var unpacking = false
     let disposable = MetaDisposable()
 
-    init(entry: SpeechModelEntry, isUpdate: Bool, explicit: Bool) {
+    init(entry: SpeechModelEntry, isUpdate: Bool, explicit: Bool, language: String?) {
         self.entry = entry
         self.isUpdate = isUpdate
         self.explicit = explicit
+        self.language = language
     }
 }
 
@@ -105,13 +191,15 @@ public final class SpeechModels: @unchecked Sendable {
     private var account: Account?
     private var catalog: SpeechCatalog?
     private var entries: [String: SpeechModelEntry] = [:]
+    private var listing: [SpeechModelEntry] = []
     private var installed: [String: Int64] = [:]
     private var preferences: SpeechPreferences
     private var resident: [String: SpeechAsset] = [:]
     private var residentOrder: [String] = []
     private var failed: Set<String> = []
-    private var pending: [(key: String, explicit: Bool)] = []
+    private var pending: [(key: String, explicit: Bool, language: String?)] = []
     private var active: SpeechDownload?
+    private var paused: [String: SpeechPausedDownload] = [:]
     private var waiters: [String: [UUID: (SpeechAsset?) -> Void]] = [:]
     private var reading: [String: UUID] = [:]
     private var lastRequestUptime: TimeInterval?
@@ -132,8 +220,9 @@ public final class SpeechModels: @unchecked Sendable {
         preferences = Self.read(SpeechPreferences.self, from: directory.appendingPathComponent("preferences.json")) ?? SpeechPreferences()
         if let stored = Self.read(SpeechCatalog.self, from: directory.appendingPathComponent("catalog.json")),
            stored.version == libraryVersion {
+            refreshRequested = stored.entries.contains { Self.isRecognizer($0.key) && $0.codes == nil }
             catalog = stored
-            entries = Self.index(stored.entries)
+            setEntries(stored.entries)
         }
         installed = Self.read([String: Int64].self, from: directory.appendingPathComponent("installed.json")) ?? [:]
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -173,18 +262,17 @@ public final class SpeechModels: @unchecked Sendable {
     public var changes: Signal<Void, NoError> { revision.get() |> map { _ in () } }
     public var availability: Signal<Bool, NoError> { changes |> map { self.isAvailable } |> distinctUntilChanged }
     public var isAvailable: Bool { queue.sync { available } }
-    public var autoDetect: Bool { queue.sync { preferences.autoDetect } }
+    public var hasCaptionLanguageModel: Bool { queue.sync { resident[SpeechModelKeys.lid] != nil || installedURL(SpeechModelKeys.lid) != nil } }
+    public var autoDetect: Bool { queue.sync { preferences.detectsAutomatically } }
+    public var transcribesWhileRecording: Bool { queue.sync { preferences.liveText } }
     public var lastDictationLanguage: String? { queue.sync { preferences.remembered } }
 
-    public func localVoiceTranscription(isPremium: Bool, account: Account? = nil) -> Bool {
-        return queue.sync {
-            let key = account.map(Self.preferenceKey) ?? self.account.map(Self.preferenceKey)
-            return key.flatMap { preferences.voiceOverrides[$0] } ?? !isPremium
-        }
+    public func localVoiceTranscription(isPremium: Bool) -> Bool {
+        return queue.sync { preferences.localTranscription(isPremium: isPremium) }
     }
 
-    public func settings(account: Account) -> Signal<SpeechSettingsSnapshot, NoError> {
-        return changes |> map { self.snapshot(account: account) } |> distinctUntilChanged
+    public func settings() -> Signal<SpeechSettingsSnapshot, NoError> {
+        return changes |> map { self.snapshot() } |> distinctUntilChanged
     }
 
     public func refresh() {
@@ -194,30 +282,38 @@ public final class SpeechModels: @unchecked Sendable {
         }
     }
 
-    public func setAutoDetect(_ value: Bool) {
+    public func setSelection(autoDetect: Bool, languages: [String]) {
         queue.async {
-            self.preferences.autoDetect = value
-            if !value, self.preferences.languages.isEmpty,
-               let language = self.routing.starting(candidates: [appCurrentLanguage.languageCode] + Locale.preferredLanguages, fallback: true)?.languages.first {
-                self.preferences.languages = [language]
+            let wasDetectingAutomatically = self.preferences.detectsAutomatically
+            self.preferences.autoDetect = autoDetect
+            self.preferences.languages = Self.unique(languages)
+            if self.preferences.detectsAutomatically != wasDetectingAutomatically {
+                self.preferences.autoInstallPaused = false
             }
-            self.preferences.autoInstallPaused = false
             self.savePreferences()
             self.enqueueBackgroundModels()
         }
     }
 
-    public func setLanguage(_ language: String, enabled: Bool) {
+    public func setVariant(language: String, code: String) {
         queue.async {
-            guard self.available else { return }
-            if enabled {
-                if !self.preferences.languages.contains(language) {
-                    self.preferences.languages.append(language)
-                }
-                self.requestLanguageDownload(language)
-            } else if self.preferences.languages.count > 1 {
-                self.preferences.languages.removeAll { $0 == language }
-            }
+            self.preferences.variants[language] = code
+            self.savePreferences()
+        }
+    }
+
+    public var videoCaptions: Bool { queue.sync { preferences.videoCaptions } }
+
+    public func setVideoCaptions(_ enabled: Bool) {
+        queue.async {
+            self.preferences.videoCaptions = enabled
+            self.savePreferences()
+        }
+    }
+
+    public func setTranscribesWhileRecording(_ value: Bool) {
+        queue.async {
+            self.preferences.liveText = value
             self.savePreferences()
         }
     }
@@ -229,16 +325,37 @@ public final class SpeechModels: @unchecked Sendable {
         }
     }
 
-    public func setLocalVoiceTranscription(_ enabled: Bool, account: Account) {
+    public func pause(language: String) {
         queue.async {
-            self.preferences.voiceOverrides[Self.preferenceKey(account)] = enabled
+            guard let key = self.routing.starting(candidates: [language], fallback: false)?.key,
+                  self.waiters[key] == nil else { return }
+            if let job = self.active, job.entry.key == key {
+                guard !job.unpacking else { return }
+                self.paused[key] = SpeechPausedDownload(language: language, progress: self.downloadProgress(job), entryID: job.entry.id)
+                self.cancelActive()
+                self.startNext()
+            } else if let index = self.pending.firstIndex(where: { $0.key == key }), let entry = self.entries[key] {
+                self.pending.remove(at: index)
+                self.paused[key] = SpeechPausedDownload(language: language, progress: 0, entryID: entry.id)
+            }
+            self.publish()
+        }
+    }
+
+    public func setLocalTranscription(onDevice: Bool, isPremium: Bool) {
+        queue.async {
+            if isPremium {
+                self.preferences.localTranscriptionPremium = onDevice
+            } else {
+                self.preferences.localTranscriptionFree = onDevice
+            }
             self.savePreferences()
         }
     }
 
     public func rememberDictationLanguage(_ language: String) {
         queue.async {
-            guard self.preferences.autoDetect, self.preferences.remembered != language else { return }
+            guard self.preferences.detectsAutomatically, self.preferences.remembered != language else { return }
             self.preferences.remembered = language
             self.savePreferences()
         }
@@ -253,6 +370,7 @@ public final class SpeechModels: @unchecked Sendable {
             self.resident.removeAll()
             self.residentOrder.removeAll()
             self.pending.removeAll()
+            self.paused.removeAll()
             self.failed.removeAll()
             self.reading.removeAll()
             self.cancelActive()
@@ -267,7 +385,7 @@ public final class SpeechModels: @unchecked Sendable {
     public func startingRoute(account: Account, peerId: PeerId?, preferRemembered: Bool = false, allowFallback: Bool = false) async -> SpeechRoute? {
         guard isAvailable else { return nil }
         if !autoDetect {
-            return queue.sync { routing.starting(candidates: preferences.languages, fallback: preferences.languages.isEmpty || allowFallback) }
+            return queue.sync { routing.starting(candidates: preferences.languages, fallback: allowFallback) }
         }
         let engine = TelegramEngine(account: account)
         async let chat = first(engine.messages.getTranscriptionLanguages(peerId: peerId), fallback: [], seconds: 1.5)
@@ -280,8 +398,8 @@ public final class SpeechModels: @unchecked Sendable {
         let phoneLanguages = Self.phoneLanguages(await phone)
         return queue.sync {
             guard available else { return nil }
-            if !preferences.autoDetect {
-                return routing.starting(candidates: preferences.languages, fallback: preferences.languages.isEmpty || allowFallback)
+            if !preferences.detectsAutomatically {
+                return routing.starting(candidates: preferences.languages, fallback: allowFallback)
             }
             let remembered = preferRemembered ? preferences.remembered.map { [$0] } ?? [] : []
             return routing.starting(
@@ -291,8 +409,24 @@ public final class SpeechModels: @unchecked Sendable {
         }
     }
 
+    @available(macOS 10.15, *)
+    @MainActor func startingCaptions() -> SpeechRoute? {
+        let keyboards = queue.sync { keyboardLanguages }()
+        let languages = keyboards + [appCurrentLanguage.primaryLanguage.languageCode] + Locale.preferredLanguages
+        return queue.sync {
+            guard available else { return nil }
+            guard preferences.detectsAutomatically else { return routing.starting(candidates: preferences.languages, fallback: false) }
+            return routing.startingCaptions([preferences.remembered].compactMap { $0 } + languages)
+        }
+    }
+
+    public func callCaptionCodes(_ languages: [String], in codes: [String]) -> [String] {
+        let variants = queue.sync { preferences.variants }
+        return SpeechLanguageCodes.resolve(languages, in: codes, variants: variants)
+    }
+
     public func callCaptionRoute(language: String) -> SpeechRoute? {
-        return queue.sync { available ? routing.starting(candidates: [language], fallback: false) : nil }
+        return queue.sync { available ? routing.captionRoute(language: language) : nil }
     }
 
     @available(macOS 10.15, *)
@@ -353,6 +487,14 @@ public final class SpeechModels: @unchecked Sendable {
     }
 
     @available(macOS 10.15, *)
+    public func loadIfInstalled(_ route: SpeechRoute) async -> SpeechRecognizer? {
+        let installed = queue.sync {
+            resident[route.key] != nil || (installedURL(route.key) != nil && installedURL(SpeechModelKeys.vad) != nil)
+        }
+        return installed ? await load(route) : nil
+    }
+
+    @available(macOS 10.15, *)
     public func languageID(_ pcm: [Float], wait: Bool = false, explicit: Bool = false, alreadySpeech: Bool = false) async -> SpeechLanguageVerdict? {
         guard !Task.isCancelled, !pcm.isEmpty,
               case let .languageID(model)? = await asset(SpeechModelKeys.lid, explicit: explicit, wait: wait, seconds: 30),
@@ -372,7 +514,7 @@ public final class SpeechModels: @unchecked Sendable {
     private var routing: SpeechRouting {
         let languages = entries.filter { Self.isRecognizer($0.key) }.mapValues(\.languages)
         let keys = installed.keys.filter { installedURL($0) != nil }
-        return SpeechRouting(groups: languages, installed: Set(keys))
+        return SpeechRouting(groups: languages, installed: Set(keys), variants: preferences.variants)
     }
 
     private func setAccount(_ account: Account?) {
@@ -382,11 +524,15 @@ public final class SpeechModels: @unchecked Sendable {
         request.set(nil)
         cancelActive()
         pending.removeAll()
+        paused.removeAll()
         for key in Array(waiters.keys) { complete(key, asset: nil) }
         preferenceDisposable.set(nil)
         self.account = account
         downloadEnabled = false
         if let account = account {
+            if preferences.migrateLegacyVoiceOverrides(preferenceKey: Self.preferenceKey(account)) {
+                savePreferences()
+            }
             refreshRequested = refreshRequested || wasRefreshing
             preferenceDisposable.set(automaticDownloadSettings(postbox: account.postbox).start(next: { [weak self, weak account] settings in
                 self?.queue.async { [weak self, weak account] in
@@ -441,22 +587,23 @@ public final class SpeechModels: @unchecked Sendable {
                 }
                 if let value = value {
                     let normalized = value.compactMap { entry -> SpeechModelEntry? in
-                        let languages = Set(entry.languages.compactMap { raw in
-                            if raw == SpeechModelKeys.lid || raw == SpeechModelKeys.vad { return raw }
-                            return speechLanguageCode(raw) == raw ? raw : nil
-                        }).sorted()
-                        guard !languages.isEmpty, languages.count == Set(entry.languages).count,
-                              languages.count == 1 || !languages.contains(where: { $0 == SpeechModelKeys.lid || $0 == SpeechModelKeys.vad }) else { return nil }
-                        return SpeechModelEntry(document: entry.document, languages: languages, version: entry.version)
+                        let codes = Self.unique(entry.languages)
+                        if codes == [SpeechModelKeys.lid] || codes == [SpeechModelKeys.vad] {
+                            return SpeechModelEntry(document: entry.document, languages: codes, version: entry.version)
+                        }
+                        guard !codes.contains(SpeechModelKeys.vad), let listed = SpeechLanguageCodes.labels(codes) else { return nil }
+                        return SpeechModelEntry(document: entry.document, languages: listed.sorted(), version: entry.version, listing: listed, codes: codes)
                     }
-                    self.entries = Self.index(normalized)
+                    self.setEntries(normalized)
+                    self.paused = self.paused.filter { self.entries[$0.key]?.id == $0.value.entryID }
                     let catalog = SpeechCatalog(version: self.libraryVersion, appBuild: self.appBuild, lastSuccess: Date(),
-                                                entries: Array(self.entries.values))
+                                                entries: normalized)
                     self.catalog = catalog
                     try? self.write(catalog, name: "catalog.json")
                     self.failed.removeAll()
                 } else {
-                    self.entries.removeAll()
+                    self.setEntries([])
+                    self.paused.removeAll()
                 }
                 if let active = self.active, self.entries[active.entry.key]?.id != active.entry.id {
                     self.cancelActive()
@@ -489,43 +636,46 @@ public final class SpeechModels: @unchecked Sendable {
             return
         }
         if wifi {
-            for key in installed.keys.sorted() where entries[key]?.id != installed[key] {
+            for key in installed.keys.sorted() where entries[key]?.id != installed[key] && paused[key] == nil {
                 enqueue(key, explicit: false)
             }
         }
-        if preferences.autoDetect || preferences.voiceOverrides.values.contains(true) {
+        if preferences.detectsAutomatically || preferences.storesOnDeviceTranscription {
             enqueue(SpeechModelKeys.lid, explicit: false)
         }
         let candidates = [appCurrentLanguage.primaryLanguage.languageCode] + Locale.preferredLanguages
         let groups: [String]
-        if preferences.autoDetect {
+        if preferences.detectsAutomatically {
             groups = routing.starting(candidates: candidates, fallback: true).map { [$0.key] } ?? []
         } else {
             groups = preferences.languages.compactMap { routing.starting(candidates: [$0], fallback: false)?.key }
         }
-        for group in groups { enqueue(group, explicit: false) }
+        for group in groups where paused[group] == nil { enqueue(group, explicit: false) }
         startNext()
     }
 
     private func requestLanguageDownload(_ language: String) {
         guard available, let route = routing.starting(candidates: [language], fallback: false) else { return }
         preferences.autoInstallPaused = false
-        enqueue(SpeechModelKeys.lid, explicit: true)
-        enqueue(route.key, explicit: true)
+        enqueue(SpeechModelKeys.lid, explicit: installedURL(SpeechModelKeys.lid) == nil)
+        enqueue(route.key, explicit: true, language: language)
         startNext()
     }
 
-    private func enqueue(_ key: String, explicit: Bool) {
+    private func enqueue(_ key: String, explicit: Bool, language: String? = nil) {
         if Self.isRecognizer(key), installedURL(SpeechModelKeys.vad) == nil {
             enqueue(SpeechModelKeys.vad, explicit: explicit)
         }
         guard let entry = entries[key], installedURL(key, expected: entry.id) == nil, !failed.contains(key) else { return }
+        paused.removeValue(forKey: key)
         if let active = active, active.entry.key == key {
             active.explicit = active.explicit || explicit
+            active.language = active.language ?? language
         } else if let index = pending.firstIndex(where: { $0.key == key }) {
             pending[index].explicit = pending[index].explicit || explicit
+            pending[index].language = pending[index].language ?? language
         } else {
-            pending.append((key, explicit))
+            pending.append((key, explicit, language))
         }
     }
 
@@ -543,7 +693,7 @@ public final class SpeechModels: @unchecked Sendable {
                 complete(next.key, asset: nil)
                 continue
             }
-            let job = SpeechDownload(entry: entry, isUpdate: update, explicit: next.explicit)
+            let job = SpeechDownload(entry: entry, isUpdate: update, explicit: next.explicit, language: next.language)
             active = job
             publish()
             let document = entry.document
@@ -582,6 +732,7 @@ public final class SpeechModels: @unchecked Sendable {
                           data.size != job.downloadedBytes else { return }
                     job.downloadedBytes = data.size
                     self.publishPreparationProgress()
+                    self.publishDownloadProgress(of: job)
                 }
             }))
             job.disposable.set(subscriptions)
@@ -800,22 +951,71 @@ public final class SpeechModels: @unchecked Sendable {
         waiters.removeValue(forKey: key)?.values.forEach { $0(asset) }
     }
 
-    private func snapshot(account: Account) -> SpeechSettingsSnapshot {
+    private func snapshot() -> SpeechSettingsSnapshot {
         return queue.sync {
-            let routing = self.routing
-            let languages = Set(routing.groups.values.flatMap { $0 }).sorted()
-            let status = languages.compactMap { language -> SpeechLanguageStatus? in
-                guard let route = routing.starting(candidates: [language], fallback: false), let entry = entries[route.key] else { return nil }
-                let isInstalled = installedURL(route.key) != nil && installedURL(SpeechModelKeys.vad) != nil
-                let isDownloading = active?.entry.key == route.key || pending.contains { $0.key == route.key }
-                return SpeechLanguageStatus(language: language, modelLanguages: entry.languages, bytes: entry.document.size,
-                                            selected: preferences.languages.contains(language), installed: isInstalled,
-                                            downloading: isDownloading, updating: isInstalled && installed[route.key] != entry.id)
-            }
-            return SpeechSettingsSnapshot(available: available, autoDetect: preferences.autoDetect,
-                                          voiceOverride: preferences.voiceOverrides[Self.preferenceKey(account)],
-                                          languages: status, hasModels: !installed.isEmpty || active != nil)
+            SpeechSettingsSnapshot(available: available, autoDetect: preferences.detectsAutomatically,
+                                   enabledLanguages: preferences.languages, variants: preferences.variants,
+                                   liveText: preferences.liveText,
+                                   localTranscriptionPremium: preferences.localTranscriptionPremium,
+                                   localTranscriptionFree: preferences.localTranscriptionFree,
+                                   languages: languageStatuses(),
+                                   hasDownloads: !installed.isEmpty || active != nil || !paused.isEmpty)
         }
+    }
+
+    private func languageStatuses() -> [SpeechLanguageStatus] {
+        let routing = self.routing
+        let current = listing.filter { Self.isRecognizer($0.key) && entries[$0.key]?.id == $0.id }
+        return Self.unique(current.flatMap(\.listedLanguages)).compactMap { language in
+            guard let route = routing.starting(candidates: [language], fallback: false), let entry = entries[route.key] else { return nil }
+            let codes = SpeechLanguageCodes.ordered(language, in: entry.codes ?? entry.languages)
+            return SpeechLanguageStatus(language: language, modelLanguages: entry.languages, bytes: entry.document.size ?? 0,
+                                        state: modelState(of: entry, language: language),
+                                        modelDownloading: isDownloadingForRow(entry.key), downloadGivenUp: failed.contains(entry.key),
+                                        variants: codes.count > 1 ? codes : [])
+        }
+    }
+
+    private func modelState(of entry: SpeechModelEntry, language: String) -> SpeechModelState {
+        let key = entry.key
+        if installedURL(key, expected: entry.id) != nil && installedURL(SpeechModelKeys.vad) != nil {
+            return .downloaded
+        }
+        if let job = active, job.entry.key == key, job.language == language {
+            return .downloading(downloadProgress(job))
+        }
+        if pending.contains(where: { $0.key == key && $0.language == language }) {
+            return .downloading(0)
+        }
+        if let stopped = paused[key], stopped.language == language, stopped.entryID == entry.id {
+            return .paused(stopped.progress)
+        }
+        return installedURL(key) != nil && installed[key] != entry.id ? .updateAvailable : .notDownloaded
+    }
+
+    private func isDownloadingForRow(_ key: String) -> Bool {
+        if let active, active.entry.key == key, active.language != nil {
+            return true
+        }
+        return pending.contains { $0.key == key && $0.language != nil }
+    }
+
+    private func downloadProgress(_ job: SpeechDownload) -> Double {
+        guard !job.unpacking else { return 1 }
+        let size = job.entry.document.size ?? 0
+        return size > 0 ? min(1, Double(job.downloadedBytes) / Double(size)) : 0
+    }
+
+    private func publishDownloadProgress(of job: SpeechDownload) {
+        let progress = downloadProgress(job)
+        guard progress >= 1 || progress - job.publishedProgress >= 0.01 else { return }
+        job.publishedProgress = progress
+        publish()
+    }
+
+    private func setEntries(_ list: [SpeechModelEntry]) {
+        listing = list
+        entries = Self.index(list)
     }
 
     private func installedURL(_ key: String, expected: Int64? = nil) -> URL? {
@@ -850,6 +1050,11 @@ public final class SpeechModels: @unchecked Sendable {
 
     private static func index(_ entries: [SpeechModelEntry]) -> [String: SpeechModelEntry] {
         return Dictionary(entries.sorted { $0.version < $1.version }.map { ($0.key, $0) }, uniquingKeysWith: { $1 })
+    }
+
+    private static func unique(_ values: [String]) -> [String] {
+        var seen = Set<String>()
+        return values.filter { seen.insert($0).inserted }
     }
 
     private static func isRecognizer(_ key: String) -> Bool {

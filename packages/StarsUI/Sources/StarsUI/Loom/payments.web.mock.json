@@ -1,0 +1,16 @@
+{
+  "width": 380,
+  "height": 440,
+  "scenarios": {
+    "verification": {
+      "state": {
+        "intent": "externalVerification"
+      }
+    },
+    "blocked": {
+      "state": {
+        "blocked": true
+      }
+    }
+  }
+}

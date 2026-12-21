@@ -1,0 +1,12 @@
+component MessageVisibilityBadge(b, motion = nil) {
+    let ink = b.incoming ? "linkBubble_incoming" : "linkBubble_outgoing"
+    ZStack(alignment: .leading) {
+        Svg("""<svg viewBox="0 0 14 14" width="14" height="14"><path d="M2.25 2.25L11.75 11.75 M2.42 4.55Q1.4 5.55.7 7Q3.28 12.3 9.1 11 M4.9 3Q10.72 1.7 13.3 7Q12.6 8.45 11.58 9.45 M5.2 6.4A1.9 1.9 0 0 0 7.6 8.8 M8.8 7.6A1.9 1.9 0 0 0 6.4 5.2" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>""")
+            .color(ink).frame(width: b.icon, height: b.icon).offset(x: b.inset)
+        if b.textWidth > 0 {
+            Text(b.title).font(size: b.font, weight: b.weight).color(ink).lineLimit(1)
+                .frame(width: b.textWidth).offset(x: b.inset + b.icon + b.gap)
+        }
+    }.frame(width: b.width, height: b.h).clip().offset(x: b.x, y: b.y).animation(motion)
+        .id("message-visibility-\(b.key)").accessibility(b.title, role: "staticText")
+}

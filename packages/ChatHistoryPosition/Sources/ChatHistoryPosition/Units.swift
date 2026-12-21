@@ -1,5 +1,3 @@
-import Foundation
-
 public typealias Px = Int64
 
 public struct PixelScale: Hashable, Codable {
@@ -54,7 +52,6 @@ public struct PixelScale: Hashable, Codable {
 
     public static let factorRange: ClosedRange<Int64> = 1...64
     public static let limitPx: Px = 1 << 53
-    public static let one = PixelScale(factor: 1)
     public static let two = PixelScale(factor: 2)
 }
 
@@ -71,10 +68,6 @@ public struct PositionTime: Hashable, Comparable, Codable {
 
     public func adding(_ interval: Double) -> PositionTime {
         PositionTime(seconds: seconds + interval)
-    }
-
-    public func interval(since other: PositionTime) -> Double {
-        seconds - other.seconds
     }
 }
 

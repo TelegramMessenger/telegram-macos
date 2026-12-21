@@ -1,0 +1,3 @@
+component WalletConnectionLogo(loaded) {
+    ZStack { content }.frame(width: 30, height: 30).background(loaded ? "clear" : "#2aabee").cornerRadius(9).clip()
+}

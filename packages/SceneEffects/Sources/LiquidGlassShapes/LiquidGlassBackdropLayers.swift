@@ -1,23 +1,13 @@
 import Foundation
-import Cocoa
-import LoomNative
+import QuartzCore
+import LoomAppKit
+import LoomUI
 import MetalEngine
 
 private final class LiquidGlassNullActionDelegate: NSObject, CALayerDelegate {
     func action(for layer: CALayer, forKey event: String) -> CAAction? {
         return NSNull()
     }
-}
-
-private func makeLiquidGlassFilter(_ name: String) -> NSObject? {
-    guard let filterClass = NSClassFromString("CAFilter") as AnyObject as? NSObjectProtocol else {
-        return nil
-    }
-    let selector = NSSelectorFromString("filterWithName:")
-    guard filterClass.responds(to: selector) else {
-        return nil
-    }
-    return filterClass.perform(selector, with: name)?.takeUnretainedValue() as? NSObject
 }
 
 final class LiquidGlassBackdropLayers {
@@ -28,7 +18,7 @@ final class LiquidGlassBackdropLayers {
     private let backdropLayerDelegate: LiquidGlassNullActionDelegate
 
     init?(blurRadius: CGFloat, scale: CGFloat) {
-        guard let displacementMapFilter = makeLiquidGlassFilter("displacementMap"), let backdropLayer = ee2_createBackdropLayer() else {
+        guard let displacementMapFilter = LoomVariableBlur.filter("displacementMap"), let backdropLayer = LoomVariableBlur.backdropClass?.init() else {
             return nil
         }
         self.backdropLayer = backdropLayer
@@ -43,7 +33,7 @@ final class LiquidGlassBackdropLayers {
         backdropLayer.delegate = self.backdropLayerDelegate
         backdropLayer.setValue(scale as NSNumber, forKey: "scale")
         backdropLayer.rasterizationScale = scale
-        if let blurFilter = makeLiquidGlassFilter("gaussianBlur") {
+        if let blurFilter = LoomVariableBlur.filter("gaussianBlur") {
             blurFilter.setValue(blurRadius as NSNumber, forKey: "inputRadius")
             backdropLayer.filters = [blurFilter]
         }

@@ -2,8 +2,8 @@ import Foundation
 import LoomAssetServer
 import LoomAssetWire
 
-public enum WidgetRenderReplyEncoder {
-    public static func encode<T: Encodable>(_ value: T) -> Data {
+enum WidgetRenderReplyEncoder {
+    static func encode<T: Encodable>(_ value: T) -> Data {
         guard let data = try? JSONEncoder().encode(value) else { return Data() }
         return prepareJSON(data) ?? Data()
     }

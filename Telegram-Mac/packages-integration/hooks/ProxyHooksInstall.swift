@@ -1,14 +1,9 @@
-import Cocoa
-import TGUIKit
+import InputDataUI
 import Postbox
 import TelegramCore
-import SwiftSignalKit
-import ProxyUI
+import TelegramCoreBackend
 
-func installProxyUIHooks() {
-    installProxyHooks(.init(currentContext: {
-        return appDelegate?.currentContext
-    }, loomUI: {
-        return telegramLoomUI
-    }))
+func applyExternalProxy(_ server: ProxyServerSettings, accountManager _: AccountManager<TelegramAccountManagerTypes>) {
+    guard let context = appDelegate?.currentContext else { return }
+    LoomScreens.present("proxy.alert", context: context, state: ["server": LoomAppDataAccountBackend.proxyServerRecord(server)], style: .alert)
 }

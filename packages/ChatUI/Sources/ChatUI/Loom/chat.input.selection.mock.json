@@ -1,0 +1,178 @@
+{
+  "width": 600,
+  "height": 52,
+  "state": {
+    "s": {
+      "w": 600,
+      "h": 52,
+      "motion": {
+        "duration": 0
+      },
+      "delete": {
+        "x": 12,
+        "y": 0,
+        "w": 40,
+        "h": 40,
+        "icon": "icon.delete",
+        "iconX": 8,
+        "iconY": 8,
+        "iconW": 24,
+        "iconH": 24,
+        "alpha": 1,
+        "enabled": true,
+        "label": "Delete"
+      },
+      "forward": {
+        "x": 548,
+        "y": 0,
+        "w": 40,
+        "h": 40,
+        "icon": "icon.forward",
+        "iconX": 8,
+        "iconY": 8,
+        "iconW": 24,
+        "iconH": 24,
+        "alpha": 1,
+        "enabled": true,
+        "label": "Forward"
+      },
+      "count": {
+        "x": 230,
+        "y": 0,
+        "w": 140,
+        "h": 40,
+        "text": "1 message selected",
+        "muted": false,
+        "textX": 10,
+        "textY": 11,
+        "textW": 120,
+        "textH": 18,
+        "n": 1
+      }
+    },
+    "glass": {
+      "on": true,
+      "hidden": false,
+      "tint": [
+        1,
+        1,
+        1,
+        0.4
+      ],
+      "appearance": ""
+    }
+  },
+  "scenarios": {
+    "flat": {
+      "state": {
+        "flat": true
+      }
+    },
+    "flat-three": {
+      "state": {
+        "flat": true,
+        "s": {
+          "w": 600,
+          "h": 52,
+          "motion": {
+            "duration": 0
+          },
+          "delete": {
+            "x": 12,
+            "y": 0,
+            "w": 40,
+            "h": 40,
+            "icon": "icon.delete",
+            "iconX": 8,
+            "iconY": 8,
+            "iconW": 24,
+            "iconH": 24,
+            "alpha": 1,
+            "enabled": true,
+            "label": "Delete"
+          },
+          "forward": {
+            "x": 548,
+            "y": 0,
+            "w": 40,
+            "h": 40,
+            "icon": "icon.forward",
+            "iconX": 8,
+            "iconY": 8,
+            "iconW": 24,
+            "iconH": 24,
+            "alpha": 1,
+            "enabled": true,
+            "label": "Forward"
+          },
+          "count": {
+            "x": 230,
+            "y": 0,
+            "w": 140,
+            "h": 40,
+            "text": "3 messages selected",
+            "muted": false,
+            "textX": 10,
+            "textY": 11,
+            "textW": 120,
+            "textH": 18,
+            "n": 3
+          }
+        }
+      }
+    },
+    "flat-nodelete": {
+      "state": {
+        "flat": true,
+        "s": {
+          "w": 600,
+          "h": 52,
+          "motion": {
+            "duration": 0
+          },
+          "delete": {
+            "x": 12,
+            "y": 0,
+            "w": 40,
+            "h": 40,
+            "icon": "icon.delete",
+            "iconX": 8,
+            "iconY": 8,
+            "iconW": 24,
+            "iconH": 24,
+            "alpha": 1,
+            "enabled": false,
+            "label": "Delete"
+          },
+          "forward": {
+            "x": 548,
+            "y": 0,
+            "w": 40,
+            "h": 40,
+            "icon": "icon.forward",
+            "iconX": 8,
+            "iconY": 8,
+            "iconW": 24,
+            "iconH": 24,
+            "alpha": 1,
+            "enabled": true,
+            "label": "Forward"
+          },
+          "count": {
+            "x": 230,
+            "y": 0,
+            "w": 140,
+            "h": 40,
+            "text": "1 message selected",
+            "muted": false,
+            "textX": 10,
+            "textY": 11,
+            "textW": 120,
+            "textH": 18,
+            "n": 1
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,5 @@
-import instantView
+import articles
+import navigate
 import ui
 
 meta background = "clear"
@@ -9,15 +10,14 @@ meta structuralAnimation = 0
 state width = 720
 state height = 600
 state windowed = true
-state reader = ["id": "", "websiteName": nil, "stackDepth": 0, "scrolled": false, "progress": 0, "fullScreen": false, "spaceScroll": true] from instantView.reader()
-state pages = [] from instantView.pages()
-state serif = false from instantView.serif()
-state closing = false
+state reader = ["id": "", "websiteName": nil, "stackDepth": 0, "scrolled": false, "progress": 0, "fullScreen": false, "spaceScroll": true]
+state pages = []
+state serif = false from articles.serif()
 state findOpen = false
 state findQuery = ""
 state findFocused = false
 state findPage = ""
-state found = ["status": "idle", "index": nil, "count": 0] from instantView.findResult()
+state found = ["status": "idle", "index": nil, "count": 0]
 
 func contentWidth() = windowed ? min(width, 720) : width
 func contentHeight() = windowed ? max(0, height - 50) : height
@@ -34,38 +34,25 @@ func pageX(side) = side == 2 ? contentWidth() : (side == 1 ? -round(contentWidth
 func canGoBack() = reader.stackDepth > 1
 
 on fontPicked(id) {
-    if id == "sanFrancisco" { instantView.setSerif(false) }
-    if id == "georgia" { instantView.setSerif(true) }
+    if id == "sanFrancisco" || id == "sans" { articles.setSerif(false) }
+    if id == "georgia" || id == "serif" { articles.setSerif(true) }
 }
 
 on openPage(id) {
-    if !closing && id != reader.id { instantView.push(id) }
+    if id != reader.id { ui.publish(["push", id]) }
 }
 
 on dismiss() { ui.done() }
 
-on closeWindow() {
-    if reader.fullScreen {
-        if !closing {
-            closing = true
-            instantView.exitFullScreen()
-        }
-    } else {
-        ui.done()
-    }
-}
-
-on change(slot) {
-    if slot == "reader" && closing && !reader.fullScreen { ui.done() }
-    if slot == "reader" && findOpen && reader.id != findPage { emit("closeFind") }
+on readerChanged(value) {
+    reader = value
+    if findOpen && reader.id != findPage { emit("closeFind") }
 }
 
 on openFind() {
-    if !closing {
-        findOpen = true
-        findPage = reader.id
-        ui.focus("findField", true)
-    }
+    findOpen = true
+    findPage = reader.id
+    ui.focus("findField", true)
 }
 
 on findFocus(focused) {
@@ -77,13 +64,13 @@ on closeFind() {
         findOpen = false
         findQuery = ""
         findFocused = false
-        instantView.closeFind()
+        ui.publish(["closeFind"])
     }
 }
 
 on findMove(backwards) {
     if findOpen && findQuery != "" {
-        instantView.findNext(backwards)
+        ui.publish(["findNext", backwards])
     }
 }
 
@@ -99,136 +86,114 @@ on key(name) {
     } else if findFocused && (name == "space" || name == "shiftSpace" || name == "up" || name == "down") {
         ui.pass()
     } else if name == "up" || name == "down" {
-        instantView.scroll(name)
+        ui.publish(["scroll", name])
     } else if name == "escape" && !windowed {
-        if canGoBack() { instantView.back() }
+        if canGoBack() { ui.publish(["back"]) }
         else { ui.done() }
     } else if name == "escape" || (!reader.spaceScroll && (name == "space" || name == "shiftSpace")) {
-        if !closing {
-            if reader.fullScreen { instantView.exitFullScreen() }
-            else { ui.done() }
-        }
+        if reader.fullScreen { ui.publish(["exitFullScreen"]) }
+        else { ui.done() }
     } else if reader.spaceScroll && (name == "space" || name == "shiftSpace") {
-        instantView.scroll(name == "space" ? "down" : "up")
+        ui.publish(["scroll", name == "space" ? "down" : "up"])
     } else {
         ui.pass()
     }
 }
 
+on openBrowser() {
+    if reader.url != nil {
+        let id = reader.id
+        navigate.external(reader.url)
+        after(0) { emit("browserOpened", id) }
+    }
+}
+
 on browserOpened(id) {
-    if !closing && id == reader.id {
-        if canGoBack() { instantView.back() }
+    if id == reader.id {
+        if canGoBack() { ui.publish(["back"]) }
         else { ui.done() }
     }
 }
 
-component PageFindBar(query, searching, summary, canMove) {
-    VStack(spacing: 0) {
-        HStack(spacing: 4, alignment: .center) {
-            SearchField(l10n("SearchField.Search"), text: query)
-                .loading(searching)
-                .fillWidth()
-                .onChange { instantView.find(newValue) }
-                .onFocus { emit("findFocus", focused) }
-                .id("findField")
-            if summary != "" {
-                Text(summary).font(size: 12).color(.secondary).lineLimit(1).margin(leading: 6, trailing: 4).priority(1).contentTransition("textMorph").id("findSummary")
-            }
-            ImageButton(image: "icon.chatSearchUp", width: 30, height: 30)
-                .opacity(canMove ? 1 : 0.4)
-                .disabled(!canMove)
-                .pressScale(1.03)
-                .accessibility(l10n("VoiceOver.Common.Previous"), role: "button")
-                .onTap { emit("findMove", true) }
-                .id("findPrevious")
-            ImageButton(image: "icon.chatSearchDown", width: 30, height: 30)
-                .opacity(canMove ? 1 : 0.4)
-                .disabled(!canMove)
-                .pressScale(1.03)
-                .accessibility(l10n("VoiceOver.Common.Next"), role: "button")
-                .onTap { emit("findMove", false) }
-                .id("findNext")
-            ImageButton(image: "icon.chatInlineDismiss", width: 30, height: 30)
-                .pressScale(1.03)
-                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                .onTap { emit("closeFind") }
-                .id("findClose")
-        }.padding(leading: 10, trailing: 6).frame(height: 43).fillWidth()
-        Divider()
-    }.frame(height: 44).fillWidth().background(.background)
-}
-
-ZStack(alignment: .topLeading) {
+Surface(role: .page) {
     ZStack(alignment: .topLeading) {
-        for p in slice(pages, 0, 2) key p.key {
-            ZStack(alignment: .topLeading) {
-                Media("instantView:page:\(p.key)").frame(width: contentWidth(), height: pageHeight())
-            }.frame(width: 0, height: 0).offset(x: pageX(p.side))
-                .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4)
-                .id("page-\(p.key)")
-        }
-    }.frame(width: 0, height: 0).offset(x: windowed ? gutter() : 0, y: pageTop()).id("pages")
-
-    if windowed && width > 720 {
-        Rect().fill(.background).frame(width: gutter(), height: pageHeight())
-            .offset(y: pageTop()).aboveNatives().id("gutterLeading")
-        Rect().fill(.background).frame(width: width - contentWidth() - gutter(), height: pageHeight())
-            .offset(x: gutter() + contentWidth(), y: pageTop()).aboveNatives().id("gutterTrailing")
-    }
-
-    if findOpen {
-        PageFindBar(query: $findQuery, searching: found.status == "searching", summary: findSummary(), canMove: findHasMatches())
-            .offset(y: windowed ? 50 : 0)
-            .aboveNatives()
-            .transition(.fade)
-            .id("findBar")
-    }
-
-    if windowed {
         ZStack(alignment: .topLeading) {
-            ZStack {
-                Text(reader.websiteName ?? "").font(.row).color(.text).textAlign(.center)
-                    .lineLimit(2).frame(maxWidth: width - 280).offset(y: -1)
-                    .contentTransition("fade").id("title")
-
-                HStack(spacing: 0) {
-                    if canGoBack() {
-                        Image("icon.instantViewBack").frame(width: 30, height: 30)
-                            .id("back").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
-                            .onTap { instantView.back() }
-                    }
-                    Spacer()
-                    HStack(spacing: 10) {
-                        Image("icon.instantViewSafari").frame(width: 30, height: 30)
-                            .id("browser").accessibility(l10n("VoiceOver.Common.OpenInSafari"), role: "button")
-                            .onTap { instantView.openInBrowser("browserOpened") }
-                        Image("icon.instantViewShare").frame(width: 30, height: 30)
-                            .id("share").accessibility(l10n("VoiceOver.Common.Share"), role: "button")
-                            .onTap { instantView.share() }
-                        Image("icon.instantViewActions").frame(width: 30, height: 30)
-                            .pressImage("icon.instantViewActionsActive").id("options")
-                            .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
-                            .onTap {
-                                ui.menu("fontPicked", [
-                                    ["id": "sanFrancisco", "title": "San Francisco", "checked": !serif],
-                                    ["id": "georgia", "title": "Georgia", "checked": serif]
-                                ])
-                            }
-                    }
-                }.padding(leading: 86, trailing: 19).fillWidth()
-            }.frame(height: 50).fillWidth().background(.background).pixelCenter("round")
-
-            VStack(spacing: 0) {
-                Spacer()
-                Divider().opacity(reader.scrolled ? 1 : 0).animation(0.2).id("border")
-            }.frame(height: 50).fillWidth()
-
-            if reader.progress > 0 && reader.progress < 1 {
-                ZStack(alignment: .leading) {
-                    Rect().fill(.background).fillWidth().frame(height: 2)
-                    Rect().fill(.text).frame(width: width * reader.progress, height: 2).animation(0.2)
-                }.fillWidth().offset(y: 48).id("progress").transition(.fade).animation(0.2)
+            for p in slice(pages, 0, 2) key p.key {
+                ZStack(alignment: .topLeading) {
+                    Media("instantView:page:\(p.key)").frame(width: contentWidth(), height: pageHeight())
+                }.frame(width: 0, height: 0).offset(x: pageX(p.side))
+                    .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4)
+                    .id("page-\(p.key)")
             }
-        }.frame(height: 50).fillWidth()
-    }
-}.fillWidth().fillHeight().background(.background)
+        }.frame(width: 0, height: 0).offset(x: windowed ? gutter() : 0, y: pageTop()).id("pages")
+
+        if windowed && width > 720 {
+            Surface(role: .page).frame(width: gutter(), height: pageHeight())
+                .offset(y: pageTop()).aboveNatives().id("gutterLeading")
+            Surface(role: .page).frame(width: width - contentWidth() - gutter(), height: pageHeight())
+                .offset(x: gutter() + contentWidth(), y: pageTop()).aboveNatives().id("gutterTrailing")
+        }
+
+        if findOpen {
+            PageFindBar(summary: findSummary(), canMove: findHasMatches()) {
+                SearchInput(text: $findQuery, loading: found.status == "searching")
+                    .fillWidth()
+                    .onChange { ui.publish(["find", newValue]) }
+                    .onFocus { emit("findFocus", focused) }
+                    .id("findField")
+            }
+                .offset(y: windowed ? 50 : 0)
+                .aboveNatives()
+                .transition(.fade)
+                .id("findBar")
+        }
+
+        if windowed {
+            ZStack(alignment: .topLeading) {
+                Surface(role: .page) {
+                    Label(text: reader.websiteName ?? "", role: .row).textAlign(.center)
+                        .lineLimit(2).frame(maxWidth: width - 280).offset(y: -1)
+                        .contentTransition("fade").id("title")
+
+                    HStack(spacing: 0) {
+                        if canGoBack() {
+                            Icon(name: "icon.instantViewBack", size: 30).flipsForRightToLeft()
+                                .id("back").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
+                                .onTap { ui.publish(["back"]) }
+                        }
+                        Spacer()
+                        HStack(spacing: 10) {
+                            Icon(name: "icon.instantViewSafari", size: 30)
+                                .id("browser").accessibility(l10n("VoiceOver.Common.OpenInSafari"), role: "button")
+                                .onTap { emit("openBrowser") }
+                            Icon(name: "icon.instantViewShare", size: 30)
+                                .id("share").accessibility(l10n("VoiceOver.Common.Share"), role: "button")
+                                .onTap { if reader.url != nil { ui.share(reader.url) } }
+                            Icon(name: "icon.instantViewActions", size: 30)
+                                .pressImage("icon.instantViewActionsActive").id("options")
+                                .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
+                                .onTap {
+                                    ui.menu("fontPicked", [
+                                        ["id": "sanFrancisco", "title": "San Francisco", "checked": !serif],
+                                        ["id": "georgia", "title": "Georgia", "checked": serif]
+                                    ])
+                                }
+                        }
+                    }.padding(leading: 86, trailing: 19).fillWidth()
+                }.frame(height: 50).fillWidth().pixelCenter("round")
+
+                VStack(spacing: 0) {
+                    Spacer()
+                    Separator().opacity(reader.scrolled ? 1 : 0).animation(0.2).id("border")
+                }.frame(height: 50).fillWidth()
+
+                if reader.progress > 0 && reader.progress < 1 {
+                    ZStack(alignment: .leading) {
+                        Surface(role: .page).fillWidth().frame(height: 2)
+                        ProgressMeter(variant: .page, value: reader.progress, kind: .reader)
+                    }.fillWidth().offset(y: 48).id("progress").transition(.fade).animation(0.2)
+                }
+            }.frame(height: 50).fillWidth()
+        }
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

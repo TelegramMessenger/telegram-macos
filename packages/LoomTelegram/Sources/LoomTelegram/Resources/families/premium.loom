@@ -1,0 +1,475 @@
+component RowTitleDesc(title, desc, enabled = true, descColor = "text") { ListRowTitleDesc(title: title, desc: desc, enabled: enabled, detailRole: listTitleRoles[descColor] ?? "primary") }
+let premiumSweep = ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"]
+component PremiumButton(width = nil, height = 40, sweep = 330, shimmer = true) {
+    Button {
+        ZStack {
+            content
+            if shimmer {
+                Rect().frame(width: 320, height: 40).gradient(colors: premiumSweep, angle: 0)
+                    .keyframes(x: [0 - sweep, sweep, sweep], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
+            }
+        }.frame(width: width, maxWidth: width == nil ? "infinity" : nil, height: height).pixelCenter()
+    }.frame(width: width, maxWidth: width == nil ? "infinity" : nil, height: height).gradient(colors: premiumGradient, start: [0, shimmer ? 1 : 0], end: [1, 0])
+        .cornerRadius(20).clip().pressScale(1.03).pressOpacity(1)
+}
+component PremiumPerkRow(title, detail, icon, tint, isNew = false, separator = false) {
+    ZStack {
+        HStack(spacing: 0) {
+            Rect().background(.white).frame(width: 20, height: 20).margin(leading: 18, top: 14).accessibility(role: "none")
+            Spacer()
+        }.fillWidth().alignSelf(.top)
+        HStack(spacing: 0) {
+            Image(icon).tint(tint).frame(width: 24, height: 24).margin(leading: 16, top: 12, trailing: 10).alignSelf(.top)
+            VStack(spacing: 4, alignment: .leading) {
+                if isNew {
+                    HStack(spacing: 5, alignment: .top) {
+                        Label(text: title, role: .listMedium)
+                        Image("icon.newBadge").padding(top: 1).accessibility(role: "none")
+                    }
+                } else {
+                    Label(text: title, role: .listMedium)
+                }
+                Label(text: detail, role: .text, tone: .secondary)
+            }.padding(top: 10, bottom: 10, trailing: 1).fillWidth()
+            Image("icon.premiumGiftingPerkNext").flipsForRightToLeft().frame(width: 7, height: 12).margin(trailing: 20)
+        }.fillWidth().pixelCenter("round")
+        if separator { RowSeparator(inset: 36).alignSelf(.bottom) }
+    }.pressColor(.secondary, opacity: 0.1)
+}
+component PlanOption(title, price, selected, discount = "", badge = "accent", last = false) {
+    ZStack {
+        HStack(spacing: 0, alignment: .center) {
+            Radio(selected: selected, selectedImage: "premium-boarding:radio-on", unselectedImage: "premium-boarding:radio-off")
+                .frame(width: 20, height: 20).margin(leading: 15, trailing: 15).accessibility(role: "none")
+            Label(text: title, role: .list).lineLimit(1)
+            if discount != "" {
+                Label(text: discount, role: .badge).lineLimit(1).textAlign(.center)
+                    .padding(h: 4, v: 2).background(badge).cornerRadius(5).margin(leading: 5)
+            }
+            Spacer()
+            Label(text: price, role: .list, tone: .secondary).lineLimit(1).padding(trailing: 15)
+        }.frame(height: 40).fillWidth().pixelCenter("round")
+        if !last { Divider().padding(leading: 50).alignSelf(.bottom) }
+    }.fillWidth()
+}
+component LimitBar(freeTitle, free, premiumTitle, premium) {
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0) {
+            Rect().background(.track).frame(width: 155, height: 30)
+            Rect().gradient(colors: premiumGradient, start: [0, 1], end: [1, 0]).frame(width: 155, height: 30)
+        }
+        HStack(spacing: 0) {
+            Label(text: freeTitle, role: .textMedium).lineLimit(1)
+            Spacer()
+            Label(text: free, role: .textMedium).lineLimit(1)
+        }.pixelCenter().padding(leading: 10, trailing: 12).frame(width: 155, height: 30)
+        HStack(spacing: 0) {
+            Label(text: premiumTitle, role: .textMedium, tone: .onColor).lineLimit(1)
+            Spacer()
+            Label(text: premium, role: .textMedium, tone: .onColor).lineLimit(1)
+        }.pixelCenter().padding(h: 10).frame(width: 155, height: 30).offset(x: 155)
+    }.frame(width: 310, height: 30).cornerRadius(15).clip().accessibility("\(freeTitle) \(free), \(premiumTitle) \(premium)")
+}
+component BoostLevelBar(width, fraction, count, badgeWidth, level, next, levelInside, nextInside, colors) {
+    let fillWidth = width * fraction
+    let badgeX = max(0, min(fillWidth - badgeWidth / 2, width - badgeWidth))
+    VStack(spacing: 10, alignment: .leading) {
+        ZStack(alignment: .topLeading) {
+            Rect().frame(width: badgeWidth, height: 50).gradient(colors: colors, angle: 0)
+                .mask {
+                    VStack(spacing: 0) {
+                        Rect().frame(width: badgeWidth, height: 40).background(.white).cornerRadius(20, curve: "drawn")
+                        Path("M85.882251 0 C79.5170552 0 73.4125613 2.52817247 68.9116882 7.02834833 L51.4264069 24.5109211 C46.7401154 29.1964866 39.1421356 29.1964866 34.4558441 24.5109211 L16.9705627 7.02834833 C12.4696897 2.52817247 6.36519576 0 0 0 L85.882251 0 M90.09009 30.03003")
+                            .fill(.white).frame(width: 30, height: 10)
+                    }.pixelCenter("round").frame(width: badgeWidth, height: 50)
+                }
+            HStack(spacing: 0) {
+                Image("icon.boostLightning")
+                Text(count).font(size: 20, weight: .bold, design: .rounded).color(.white).counter()
+            }.justify(.start).pixelCenter("round").padding(leading: 7).frame(width: badgeWidth, height: 40)
+        }.frame(width: badgeWidth, height: 50).offsetX(badgeX).animation(duration: 0.2, curve: "easeOut")
+        ZStack(alignment: .topLeading) {
+            Rect().background(.card)
+            Rect().frame(width: fillWidth, height: 30).gradient(colors: colors, start: [0, 1], end: [1, 0]).animation(duration: 0.2, curve: "easeOut")
+            HStack(spacing: 0) {
+                Text(level).font(13).fontWeight("medium").color(levelInside ? "white" : "text").lineLimit(1)
+                Spacer()
+                if next != nil {
+                    Text(next).font(13).fontWeight("medium").color(nextInside ? "white" : "text").lineLimit(1)
+                }
+            }.pixelCenter("round").padding(h: 10).frame(width: width, height: 30)
+        }.frame(width: width, height: 30).cornerRadius(10, curve: "continuous").clip()
+    }.frame(width: width)
+}
+component PremiumLimitBadge(text, icon, iconSize, width, height, blocked = false) {
+    let x = round((width - 30) / 2)
+    let notch = "M\(x + 28.5988) 40 C\(x + 26.4792) 40 \(x + 24.4464) 40.8419 \(x + 22.9476) 42.3404 L\(x + 17.125) 48.1621 C\(x + 15.5645) 49.7224 \(x + 13.0343) 49.7224 \(x + 11.4738) 48.1621 L\(x + 5.6512) 42.3404 C\(x + 4.1524) 40.8419 \(x + 2.1196) 40 \(x + 0) 40 Z"
+    ZStack(alignment: .topLeading) {
+        if blocked {
+            Rect().background(.accent).frame(width: width, height: 40).cornerRadius(20)
+        } else {
+            Rect().gradient(colors: premiumGradient, angle: 0).frame(width: width, height: 50).mask(path: notch)
+            Rect().gradient(colors: premiumGradient, angle: 0).frame(width: width, height: 40).cornerRadius(20)
+        }
+        HStack(spacing: 10) {
+            Picture(name: icon).frame(width: iconSize, height: iconSize)
+            Text(text).font(size: 20, weight: .bold, design: .rounded).color(.white).lineLimit(1).offset(y: 1.5)
+        }.frame(width: width, height: 40)
+    }.frame(width: width, height: height).accessibility(role: "none")
+}
+component BoostLevelDivider(title, pillWidth) {
+    ZStack {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) { Divider().color("listGray@0.25") }.grow()
+            Spacer().frame(width: pillWidth + 40)
+            VStack(spacing: 0) { Divider().color("listGray@0.25") }.grow()
+        }.pixelCenter().padding(h: pageInset).frame(height: 50).fillWidth()
+        HStack(spacing: 0) {
+            Text(title).font(size: 13, weight: .medium).color(.white).lineLimit(1).padding(h: 12, v: 8)
+                .gradient(colors: ["#9076ff", "#bc6de8"], start: [0, 0.5], end: [1, 1]).cornerRadius(999, curve: "continuous")
+        }.justify(.center).pixelCenter("round").frame(height: 50).fillWidth()
+    }.frame(height: 50).fillWidth()
+}
+component PremiumStatusPickerTab(id, media, image, label, pack = false, activeTab) {
+    ZStack {
+        if activeTab == id {
+            Rect().frame(width: 36, height: 36).background(light: "#858e9933", dark: "#80808040").cornerRadius(10, curve: "continuous")
+        }
+        if media != "" {
+            Media(media).frame(width: 24, height: 24)
+        } else {
+            Picture(name: image).frame(width: 24, height: 24)
+        }
+    }.frame(width: 36, height: 36).pixelCenter().id("tab." + id)
+        .accessibility(label, role: "button")
+        .pressScale(0.92).onTap { emit("tab", id) }
+        .onMenu { if pack { emit("packMenu", id) } }
+}
+component BoostGiftLinkTableRow(title, titleHeight, width, column, last = false, columnMaxWidth) {
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Spacer().frame(width: 10)
+                if title != "" {
+                    Label(text: title, role: .primary).textAlign(.natural).frame(maxWidth: max(1, columnMaxWidth))
+                }
+                Spacer()
+                Surface(role: .rule, shape: .rectangle) {}.frame(width: 1).fillHeight()
+            }.frame(width: column).fillHeight().pixelCenter("round").background(color(.separator, opacity: 0.3))
+            HStack(spacing: 0) { content; Spacer() }.padding(leading: 10, trailing: 10).grow().pixelCenter("round")
+        }.frame(minHeight: titleHeight + 8)
+        if !last { Surface(role: .rule, shape: .rectangle) {}.frame(height: 1).fillWidth() }
+    }
+}
+component BoostGiveawayChoice(id, title, detail, selected, icon = "") {
+    Row(id: id, height: 48) {
+        Radio(selected: selected).accessibility(role: "none").offset(y: 1).margin(trailing: icon == "" ? 16 : 13)
+        if icon != "" { Picture(name: icon).frame(width: 35, height: 35).mask("thumb").margin(trailing: 13) }
+        RowTitleDesc(title: title, desc: detail, descColor: id == "stars" ? "secondary" : "accent")
+        Spacer()
+    }.pixelCenter("round").accessibility(title, role: "radioButton", help: detail, value: selected)
+}
+component PremiumBoardingTopBar(shown) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            ZStack {}.frame(height: 50).fillWidth()
+                .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 30)
+            BarFade(height: 50)
+            VStack(spacing: 0, alignment: .center) {
+                Label(text: l10n("Premium.Boarding.Title"), role: .listMedium).lineLimit(1)
+            }.pixelCenter().frame(height: 50).fillWidth()
+        }.frame(height: 50).fillWidth().opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+            .accessibility(role: "none").id("titlebar")
+        SheetIconButton(image: "icon.glassClose").margin(top: 7, leading: 10)
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
+            .onTap { emit("close") }
+    }.frame(height: 50).fillWidth()
+}
+component PremiumFeaturesBottomFade(width, height) {
+    Rect().frame(width: width, height: 24).gradient(colors: [color("background", opacity: 0), color("background", opacity: 1)], angle: 90)
+        .offset(y: height - 24).accessibility(role: "none")
+}
+component PremiumFeaturesHeader(title, width) {
+    ZStack(alignment: .topLeading) {
+        ZStack {}.frame(width: width, height: 50)
+            .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 30)
+        BarFade(height: 50)
+        HStack(spacing: 0) {
+            Label(text: title, role: .title).lineLimit(1)
+        }.justify(.center).pixelCenter("round").frame(width: width, height: 50)
+    }.frame(width: width, height: 50).accessibility(title, role: "text")
+}
+component PremiumFeaturesExtraListExtraRow(r, separator) {
+    ZStack {
+        HStack(spacing: 0) {
+            Picture(name: r.icon).frame(width: 24, height: 24).margin(leading: 16, top: 12, trailing: 10).alignSelf(.top).accessibility(role: "none")
+            VStack(spacing: 4, alignment: .leading) {
+                Label(text: r.title, role: .title)
+                Label(text: r.info, role: .secondary)
+            }.padding(top: 10, bottom: 10, trailing: 16).fillWidth()
+        }.fillWidth().pixelCenter("round")
+        if separator { RowSeparator(inset: 36).alignSelf(.bottom) }
+    }.accessibility(r.title, value: r.info)
+}
+component PremiumFeaturesExtraList(s, width, height, rows, featureTitle) {
+    let last = count(rows) - 1
+    ZStack(alignment: .topLeading) {
+        ScrollView {
+            VStack(spacing: 0, alignment: .leading) {
+                Rect().frame(width: width, height: 56)
+                VStack(spacing: 0, alignment: .leading) {
+                    for r, i in rows key r.title {
+                        PremiumFeaturesExtraListExtraRow(r: r, separator: i < last)
+                    }
+                }.frame(width: width - pageInset * 2).background("text@0.05").cornerRadius(cardCornerRadius).clip().margin(leading: pageInset)
+                Rect().frame(width: width, height: 24)
+            }
+        }.background(.background).frame(width: width, height: height).id("extra")
+        PremiumFeaturesHeader(title: featureTitle, width: width)
+        PremiumFeaturesBottomFade(width: width, height: height)
+    }.frame(width: width, height: height)
+}
+component PremiumFeaturesLimitLine(r, width) {
+    let half = width / 2
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0) {
+            ColorFill(color: "text@0.08") {}.frame(width: half, height: 32)
+            ColorFill(color: r.color) {}.frame(width: width - half, height: 32)
+        }
+        HStack(spacing: 0) {
+            Label(text: l10n("Premium.Limit.Free"), role: .headline).lineLimit(1)
+            Spacer()
+            Label(text: r.free, role: .textBold).lineLimit(1)
+        }.pixelCenter().padding(h: 12).frame(width: half, height: 32)
+        HStack(spacing: 0) {
+            Label(text: l10n("Premium.Limit.Premium"), role: .headline, tone: .onColor).lineLimit(1)
+            Spacer()
+            Label(text: r.premium, role: .textBold, tone: .onColor).lineLimit(1)
+        }.pixelCenter().padding(h: 12).frame(width: width - half, height: 32).offset(x: half)
+    }.frame(width: width, height: 32).cornerRadius(10, curve: "continuous").clip()
+}
+component PremiumFeaturesLimitCard(r, width, infoSpans) {
+    let inner = width - pageInset * 2
+    let text = inner - rowInset * 2
+    VStack(spacing: 0, alignment: .leading) {
+        Label(text: r.title, role: .title).frame(maxWidth: text)
+        if infoSpans != nil {
+            RichLabel(spans: infoSpans, role: .text, tone: .secondary).frame(maxWidth: text).margin(top: 3)
+        } else {
+            Label(text: r.info, role: .secondary).frame(maxWidth: text).margin(top: 3)
+        }
+        PremiumFeaturesLimitLine(r: r, width: text).margin(top: 10)
+    }.padding(leading: rowInset, top: 12, trailing: rowInset, bottom: rowInset).frame(width: inner)
+        .background("text@0.05").cornerRadius(16, curve: "continuous").margin(leading: pageInset)
+        .accessibility(r.title, value: r.info + ", " + l10n("Premium.Limit.Free") + " " + r.free + ", " + l10n("Premium.Limit.Premium") + " " + r.premium)
+}
+component BoostAcceptButton(status, group, boostGradient, applying) {
+    ButtonFrame {
+        if status.next != nil { Media("lottie:menu_lighting:once").color(.white).frame(width: 24, height: 24) }
+        Label(text: l10n(status.next == nil ? "Modal.OK" : group ? "ChannelBoost.BoostGroup" : "ChannelBoost.BoostChannel"), role: .textMedium, tone: .onColor).lineLimit(1)
+    }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth()
+        .gradient(colors: boostGradient, start: [0, 1], end: [1, 0])
+        .cornerRadius(20, curve: "continuous").pressScale(1.03).pressOpacity(1)
+        .disabled(applying).margin(h: pageInset, v: 20).id("accept").onTap { emit("accept") }
+}
+component BoostPeerChip(avatar, peerTitle) {
+    ButtonFrame {
+        Picture(name: avatar).frame(width: 30, height: 30)
+        Label(text: peerTitle, role: .textMedium).lineLimit(1).frame(maxWidth: 300)
+    }.spacing(10).padding(trailing: 10).frame(height: 30).pixelCenter("round").background(.card)
+        .cornerRadius(15, curve: "continuous").pressScale(1.03).pressOpacity(1).id("peer")
+        .onTap { emit("boostsOverviewPeerTap") }
+}
+component BoostFeaturesIntro() {
+    Text {
+        Span(l10n("ChannelBoost.AdditionalFeatures.Title") + "\n").font(size: 15, weight: .medium)
+        Span(l10n("ChannelBoost.AdditionalFeatures.Text")).font(size: 13)
+    }.textAlign(.center).color(.text).lineHeight(points: 19).padding(top: 8.5, bottom: 1.5).fillWidth()
+}
+component BoostGiftLinkNotUsedInfo() {
+    Text(l10n("GiftLink.Info.NotUsed.Info")).font(.body).markdown().textAlign(.center).padding(h: 30, top: 15, bottom: 15).fillWidth().onLink { emit("link", url) }.id("info")
+}
+component BoostGiftLinkUsedInfo(data) {
+    Text(l10n("GiftLink.Info.Used.Info", data.usedDate)).font(.body).markdown().textAlign(.center).padding(h: 30, top: 15, bottom: 15).fillWidth().onLink { emit("link", url) }.id("info")
+}
+component BoostGiftLinkUrl(data) {
+    Text(data.linkBase + data.slug).font(.body).lineLimit(1).grow()
+}
+component BoostGiftLinkHeader(headerText) {
+    Text(headerText).font(.body).markdown().textAlign(.center).padding(h: 30, top: 15, bottom: 15).fillWidth().id("header")
+}
+component PremiumStatusCategory(group, category) {
+    Text(group.emoji).font(size: 16).frame(width: 30, height: 30).id("category." + group.id)
+        .background(category == group.id ? "accent@0.12" : "clear").cornerRadius(15)
+        .accessibility(group.title, role: "button")
+        .onTap { emit("categoryPicked", group.id) }
+}
+component BoostGiveawayPrepaidIcon(prepaid) {
+    ZStack {
+        Glyph(name: prepaid.icon, color: .white).frame(width: prepaid.glyphWidth, height: prepaid.glyphHeight)
+    }.frame(width: 35, height: 35).gradient(colors: [prepaid.bottom, prepaid.top], start: [0, 0.2], end: [0, 1]).cornerRadius(17.5).margin(trailing: 10).id("prepaid.icon")
+}
+component BoostGiveawayPrepaidPicture(prepaid) {
+    Picture(name: prepaid.icon).frame(width: 35, height: 35).mask("thumb").margin(trailing: 10)
+}
+component PrivacyUpsellButton(subscribeTitle, animateShimmer) {
+    TextButtonFrame(title: subscribeTitle) {
+        ZStack {
+            Label(text: subscribeTitle, role: .headline, tone: .onAccent).lineLimit(1).textAlign(.center).fillWidth()
+            if animateShimmer {
+                Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
+                    .keyframes(x: [-310, 310, 310], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
+            }
+        }.frame(height: 40).fillWidth()
+    }.frame(height: 40).fillWidth().background("#6B93FF").cornerRadius(20, curve: "continuous").clip()
+        .pressScale(1.03).pressOpacity(1).margin(h: pageInset).onTap { emit("subscribe") }.id("premium")
+}
+component PremiumFeaturesBackdrop(data) {
+    Rect().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0]).frame(width: data.width, height: data.height - 174)
+}
+component PremiumHelloPhrase(text, opacity, from, to, duration) {
+    ZStack(alignment: .topLeading) {
+        Text(text).font(size: 24, weight: .bold, design: .rounded).color("#ffffff").padding(trailing: 10, bottom: 1)
+            .opacity(0).blend("softLightBlendMode")
+            .keyframes(opacity: [0, opacity, 0], times: [0, 0.3425, 1], curves: [cubicBezier(0, 0, 0.4233576642335766, 0.5), cubicBezier(0.30038022813688225, 0.5, 0.6806083650190116, 1)], duration: duration)
+    }.scale(to).keyframes(scale: [from, to], duration: duration, curve: "easeInOut").accessibility(role: "none")
+}
+component PremiumLimitPointer(text, ratio, colors) {
+    HStack(spacing: 0) {
+        Spacer().grow(ratio)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Icon(name: "theme:Icon_Premium_Limit_Chats:white", size: 24)
+                //TODOLOOM(E-103) Use the rounded system font for the membership count.
+                Label(text: text, role: .display, tone: .onColor).lineLimit(1)
+            }.padding(h: pageInset).frame(height: 40).pixelCenter("round")
+            Spacer().frame(height: 10)
+        }.gradient(colors: colors, angle: 0).mask {
+            VStack(spacing: 0) {
+                Rect().fill(.white).frame(height: 40).fillWidth().cornerRadius(20)
+                Svg("<svg viewBox='0 0 30 10'><path d='M0 0 H28.6 C26.5 0 24.4 .84 22.95 2.34 L17.12 8.16 C15.57 9.72 13.04 9.72 11.47 8.16 L5.65 2.34 C4.15 .84 2.12 0 0 0 Z' fill='white'/></svg>")
+                    .frame(width: 30, height: 10)
+            }.fillWidth()
+        }
+        Spacer().grow(1 - ratio)
+    }.fillWidth()
+}
+component PremiumLimitScale(freeTitle, free, premiumTitle, premium, colors) {
+    HStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Label(text: freeTitle, role: .headline).lineLimit(1)
+            Spacer()
+            Label(text: free, role: .headline).lineLimit(1)
+        }.padding(leading: 10, trailing: 12).frame(width: 160, height: 30).background(.track).pixelCenter("round")
+        HStack(spacing: 0) {
+            Label(text: premiumTitle, role: .headline, tone: .onColor).lineLimit(1)
+            Spacer()
+            Label(text: premium, role: .headline, tone: .onColor).lineLimit(1)
+        }.padding(h: 10).frame(width: 160, height: 30).gradient(colors: colors, angle: 45).pixelCenter("round")
+    }.cornerRadius(15, curve: "continuous").clip().fillWidth()
+}
+component PremiumShimmerButton(title, colors) {
+    TextButtonFrame(title: title) {
+        ZStack {
+            ZStack(alignment: .leading) {
+                Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
+                    .keyframes(x: [-480, 160, 160], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
+            }.frame(width: 0, height: 40)
+            HStack(spacing: 10) {
+                Label(text: title, role: .headline, tone: .onColor).lineLimit(1)
+                Media("lottie:premium_double").frame(width: 24, height: 24).color(.white)
+            }.padding(h: 50).frame(height: 40).pixelCenter("round")
+        }
+    }.frame(height: 40).gradient(colors: colors, angle: 45).cornerRadius(20, curve: "continuous").clip()
+}
+component GiftRecipientsMoreBadge(text) {
+    ZStack {
+        Text(text).font(size: 11, weight: "bold", design: "rounded").color(.accentText).lineLimit(1)
+            .padding(h: 6, v: 1.5).background(.accent).cornerRadius(999)
+    }.padding(2).background("background").cornerRadius(999).accessibility(role: "none")
+}
+component LimitPointerBubble(ratio, colors) {
+    HStack(spacing: 0) {
+        Spacer().grow(ratio)
+        VStack(spacing: 0) {
+            content
+            Spacer().frame(height: 10)
+        }.gradient(colors: colors, angle: 0).mask {
+            VStack(spacing: 0) {
+                Rect().fill(.white).frame(height: 40).fillWidth().cornerRadius(20)
+                Svg("<svg viewBox='0 0 30 10'><path d='M0 0 H28.6 C26.5 0 24.4 .84 22.95 2.34 L17.12 8.16 C15.57 9.72 13.04 9.72 11.47 8.16 L5.65 2.34 C4.15 .84 2.12 0 0 0 Z' fill='white'/></svg>")
+                    .frame(width: 30, height: 10)
+            }.fillWidth()
+        }
+        Spacer().grow(1 - ratio)
+    }.fillWidth()
+}
+component PremiumLimitAcceptButton(title, media, width) {
+    ButtonFrame {
+        ZStack(alignment: .leading) {
+            HStack(spacing: 10) {
+                Label(text: title, role: .headline, tone: .onColor).lineLimit(1)
+                Media(media).frame(width: 24, height: 24).color(.white).accessibility(role: "none")
+            }.pixelCenter().frame(width: width, height: 40)
+            Rect().frame(width: 320, height: 40).gradient(colors: premiumSweep, angle: 0)
+                .keyframes(x: [-320, width, width], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
+        }.frame(width: width, height: 40)
+    }.frame(width: width, height: 40).gradient(colors: premiumGradient, start: [0, 1], end: [1, 0])
+        .cornerRadius(20).clip().pressScale(1.03).pressOpacity(1)
+}
+component PublicLinkLimitButton(title, colors) {
+    TextButtonFrame(title: title) {
+        HStack(spacing: 10) {
+            Label(text: title, role: .headline, tone: .onColor).lineLimit(1)
+            Media("lottie:premium_double").frame(width: 24, height: 24).color(.white)
+        }.padding(h: 50).frame(height: 40).pixelCenter("round")
+    }.frame(height: 40).gradient(colors: colors, angle: 45).cornerRadius(20, curve: "continuous").clip()
+}
+component GiftBoostsLine(before, after) {
+    Text {
+        Span(before)
+        Span("#").image("theme:Icon_Boost_Lighting_Small:accent")
+        Span(after).weight(.medium)
+    }.font(size: 13).color(.text).lineLimit(1).textAlign(.center).fillWidth()
+}
+component PremiumStickerCarousel(width, height, items, position, selected, label) {
+    let side = 220
+    let turn = 6.283185307179586
+    ZStack(alignment: .topLeading) {
+        for effect in [false, true] key effect {
+            let size = effect ? side * 1.3 : side
+            for i in range(items) key i {
+                let angle = (i / items - position) * turn
+                let distance = min(abs(angle), turn - abs(angle))
+                let x = -width - side / 2 - 30 + cos(angle) * floor(width * 4) / 2
+                let y = height / 2 + sin(angle) * height * 1.1
+                if x > -side / 2 && x < width + side / 2 && y > -side / 2 && y < height + side / 2 {
+                    Media((effect ? "premiumFeatures:effect:" : "premiumFeatures:sticker:") + str(i))
+                        .frame(width: size, height: size).scale(1 - distance * 0.75)
+                        .opacity(effect ? 1 : 1 - distance * 0.6).value(effect && i == selected ? 1 : 0)
+                        .offset(x: x - size / 2, y: y - size / 2).accessibility(role: "none")
+                }
+            }
+        }
+    }.frame(width: width, height: height).clip().accessibility(label, role: "image")
+}
+component PremiumPhoneDemo(width, height, phone, outline, video, decoration, position = "top", effect = nil, clock = false) {
+    let w = phone.width ?? 0
+    let h = phone.height ?? 0
+    let x = round((width - w) / 2)
+    let y = position == "bottom" ? height - h - 20 : 20
+    let ratio = min((w - 22) / 1170, (h - 22) / 1754)
+    let vw = floor(1170 * ratio)
+    let vh = floor(1754 * ratio)
+    ZStack(alignment: .topLeading) {
+        if decoration != "" {
+            Media(decoration).frame(width: width, height: height).playback(["effect": effect]).accessibility(role: "none")
+        }
+        if vw > 0 && vh > 0 {
+            Media(video).frame(width: vw, height: vh).playback(["clock": clock])
+                .offset(x: x + 11, y: position == "bottom" ? y + h - vh - 11 : y + 11)
+                .accessibility(role: "none").onChange { emit("demoPlayback", newValue) }
+            Picture(name: outline).frame(width: w, height: h).offset(x: x, y: y).aboveNatives().accessibility(role: "none")
+        }
+    }.frame(width: width, height: height).clip()
+}

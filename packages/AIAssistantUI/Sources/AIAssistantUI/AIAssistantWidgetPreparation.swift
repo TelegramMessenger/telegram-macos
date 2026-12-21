@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatModeTypes
 import LocalAgent
 import Localization

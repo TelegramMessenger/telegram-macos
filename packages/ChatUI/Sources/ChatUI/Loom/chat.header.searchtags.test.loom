@@ -4,7 +4,7 @@ test "without Premium and without tags the Unlock chip is first" {
     expect(element("unlock").frame == ["x": 5.0, "y": 7.0, "width": 88.0, "height": 26.0])
     expect(!element("premium").exists)
     tap("unlock")
-    expectCall("chatHeader.unlockSearchTags", args: [""])
+    expectCall("navigate.premium", args: ["savedTags", true])
 }
 
 test "with Premium and without tags the localized entry opens the Premium screen" {
@@ -13,7 +13,7 @@ test "with Premium and without tags the localized entry opens the Premium screen
     expect(element("premium").text == "Add Tags to your Saved Messages")
     expect(element("premium").frame == ["x": 0.0, "y": 0.0, "width": 900.0, "height": 40.0])
     tap("premium")
-    expectCall("chatHeader.searchTagsPremium", args: [""])
+    expectCall("navigate.premium", args: ["savedTags", true, "", "premium"])
 }
 
 test "a free account can open the tag menu and cannot select a tag" {
@@ -23,22 +23,88 @@ test "a free account can open the tag menu and cannot select a tag" {
     expect(!element("premium").exists)
     tap("tag.44")
     menu("tag.44")
-    expectCall("chatHeader.selectSearchTag", count: 0)
-    expectCall("chatHeader.searchTagMenu", args: ["", "44"])
+    advance(25)
+    expectEvent("selectSearchTag", count: 0)
+    expectCall("ui.menu", args: [[["title": "Edit Name", "id": "label", "icon": "menu_tag_rename"]]], count: 1)
+    expectCall("navigate.editSavedTag", args: [["custom": 44], "Work with a long title", "searchTagMenu"], count: 1)
 }
 
-test "many tags retain incoming order and exact tag action IDs" {
+test "many tags follow incoming order from the right and retain exact action IDs" {
     fixture("many-rtl")
     expect(!element("unlock").exists && !element("premium").exists)
-    expect(element("tag.44").frame.x == 5 && element("tag.44").text == "Work with a long title 12345")
-    expect(element("tag.91").frame.x == 227 && element("tag.91").text == "")
-    expect(element("tag.5").frame.x == 272 && element("tag.5").text == "")
-    expect(element("tag.10").frame.x == 312 && element("tag.10").text == "علامة 2")
-    expect(element("tag.11").frame.x == 403 && element("tag.11").text == "1")
+    expect(element("tag.44").frame == ["x": 683.0, "y": 7.0, "width": 212.0, "height": 26.0] && element("tag.44").text == "Work with a long title 12345")
+    expect(element("tag.91").frame == ["x": 638.0, "y": 7.0, "width": 35.0, "height": 26.0] && element("tag.91").text == "")
+    expect(element("tag.5").frame == ["x": 598.0, "y": 7.0, "width": 30.0, "height": 26.0] && element("tag.5").text == "")
+    expect(element("tag.10").frame == ["x": 507.0, "y": 7.0, "width": 81.0, "height": 26.0] && element("tag.10").text == "علامة 2")
+    expect(element("tag.11").frame == ["x": 451.0, "y": 7.0, "width": 46.0, "height": 26.0] && element("tag.11").text == "1")
     tap("tag.10")
     tap("tag.44")
     menu("tag.5")
-    expectCall("chatHeader.selectSearchTag", args: ["", "10"])
-    expectCall("chatHeader.selectSearchTag", args: ["", "44"])
-    expectCall("chatHeader.searchTagMenu", args: ["", "5"])
+    advance(25)
+    expectEvent("selectSearchTag", args: ["", ""])
+    expectEvent("selectSearchTag", args: ["", "44"])
+    expectCall("ui.menu", args: [[["title": "Add Name", "id": "label", "icon": "menu_tag_rename"]]], count: 1)
+    expectCall("navigate.editSavedTag", args: [["custom": 5], "", "searchTagMenu"], count: 1)
+}
+
+
+test "measured tags preserve widths and identifiers from the native panel" {
+    set(width: 300, panel: ["isPremium": true, "tagTextHeight": 16, "tagLabel": "Tag", "selectedLabel": "Selected",
+        "tags": [
+            ["key": "44", "bg": "", "w": 116, "title": "Work", "titleWidth": 32, "count": "12345", "selected": true, "emojiLabel": "📚"],
+            ["key": "91", "bg": "", "w": 35, "title": "", "titleWidth": 0, "count": nil, "selected": false, "emojiLabel": "🎯"],
+            ["key": "5", "reaction": ["custom": 5], "bg": "", "w": 30, "title": "", "count": nil, "selected": true],
+            ["key": "10", "bg": "", "w": 81, "title": "علامة", "titleWidth": 28, "count": "2", "selected": false]
+        ]])
+    expect(element("tag.44").frame == ["x": 5.0, "y": 7.0, "width": 116.0, "height": 26.0])
+    expect(element("tag.44").text == "Work 12345")
+    expect(element("tag.91").frame.x == 131 && element("tag.91").text == "")
+    expect(element("tag.5").frame.x == 176 && element("tag.5").text == "")
+    expect(element("tag.10").frame.x == 216 && element("tag.10").text == "علامة 2")
+    tap("tag.44")
+    expectEvent("selectSearchTag", args: ["", ""])
+    menu("tag.5")
+    advance(25)
+    expectCall("navigate.editSavedTag", args: [["custom": 5], "", "searchTagMenu"], count: 1)
+}
+
+test "numeric counts render without host strings" {
+    set(width: 300, panel: ["isPremium": true, "tagTextHeight": 16,
+        "tags": [
+            ["key": "44", "bg": "", "w": 116, "title": "Work", "titleWidth": 32, "count": 12345, "selected": true, "emojiLabel": ""],
+            ["key": "5", "reaction": ["custom": 5], "bg": "", "w": 30, "title": "", "count": nil, "selected": true, "emojiLabel": "", "fileEmojiLabel": ""]
+        ]])
+    expect(element("tag.44").text == "Work 12345")
+    expect(element("tag.5").text == "")
+    tap("tag.44")
+    expectEvent("selectSearchTag", args: ["", ""])
+}
+
+test "raw tags are measured in the document: emoji, title and count widths" {
+    set(width: 900, panel: ["isPremium": true, "unlock": ["lock": "", "lockW": 24, "lockH": 24], "addTags": ["chevron": "", "chevronW": 7, "chevronH": 12],
+        "tags": [
+            ["key": "1", "title": "Work", "titled": true, "count": 3, "selected": false, "emojiLabel": "", "fileEmojiLabel": ""],
+            ["key": "2", "title": "", "titled": false, "count": 0, "selected": false, "emojiLabel": "", "fileEmojiLabel": ""]
+        ]])
+    expect(element("tag.1").frame.width == 30 + searchTagTextSize("Work")[0] + 5 + searchTagTextSize("3")[0] + 10)
+    expect(element("tag.2").frame.width == 30)
+    expect(searchTagChip(panel, panel.tags[0]).countX == 31 + searchTagTextSize("Work")[0])
+    expect(searchTagChip(panel, panel.tags[1]).count == "")
+    expect(!element("premium").exists && !element("unlock").exists)
+}
+
+test "the unlock chip and the add tags line size themselves to their localized text" {
+    fixture("empty-free")
+    expect(element("unlock").frame.width == 88 && searchUnlockChip(panel.unlock).w == searchTagTextSize("Unlock")[0] + 45)
+    expect(searchAddTagsMeasured(["chevron": ""], "Add", "Tags").secondWidth == searchTagTextSize("Tags")[0])
+}
+
+test "The active tag toggles off and untitled tags keep their native emoji label" {
+    set(panel: ["isPremium": true, "selected": ["custom": 55], "assets": [:], "tags": [
+        ["key": "55", "reaction": ["custom": 55], "emojiLabel": "📚", "count": 2, "title": nil]
+    ]])
+    expect(searchRowTags(panel).tags[0].selected)
+    expect(!searchRowTags(panel).tags[0].titled)
+    tap("tag.55")
+    expectEvent("selectSearchTag", args: ["", ""])
 }

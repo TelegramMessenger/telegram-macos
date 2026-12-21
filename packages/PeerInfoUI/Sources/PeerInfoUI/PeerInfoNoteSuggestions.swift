@@ -6,12 +6,11 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import TGUIKit
 
 final class PeerInfoNoteSuggestions {
     struct Context {
         let account: any AccountContextProtocol
-        let viewport: PeerInfoScrollHost
+        let viewport: PeerInfoLoomPage
         let content: NSView
     }
 
@@ -35,7 +34,7 @@ final class PeerInfoNoteSuggestions {
     }
 
     private let request = MetaDisposable()
-    private weak var editor: UITextView?
+    private weak var editor: InputEditingSession?
     private var context: (() -> Context?)?
     private var query: Query?
     private var generation = 0
@@ -49,7 +48,7 @@ final class PeerInfoNoteSuggestions {
         panel?.removeFromSuperview()
     }
 
-    func update(editor: UITextView, state: Updated_ChatTextInputState, context: @escaping () -> Context?) {
+    func update(editor: InputEditingSession, state: Updated_ChatTextInputState, context: @escaping () -> Context?) {
         guard let contextNow = context(), let query = Query.from(state),
               Self.isVisible(editor, query: query, viewport: contextNow.viewport) else {
             reset()
@@ -83,7 +82,7 @@ final class PeerInfoNoteSuggestions {
         panel?.updateRect(transition: .immediate)
     }
 
-    func responderDidChange(_ editor: UITextView) {
+    func responderDidChange(_ editor: InputEditingSession) {
         guard self.editor === editor else { return }
         updateLayout()
     }
@@ -99,7 +98,7 @@ final class PeerInfoNoteSuggestions {
         panel = nil
     }
 
-    private func begin(editor: UITextView, query: Query, context: @escaping () -> Context?, viewport: PeerInfoScrollHost) {
+    private func begin(editor: InputEditingSession, query: Query, context: @escaping () -> Context?, viewport: PeerInfoLoomPage) {
         reset()
         self.editor = editor
         self.query = query
@@ -109,7 +108,7 @@ final class PeerInfoNoteSuggestions {
             self?.updateLayout()
         }
         observers = [
-            center.addObserver(forName: NSWindow.didResignKeyNotification, object: editor.window, queue: nil) { [weak self] _ in
+            center.addObserver(forName: NSWindow.didResignKeyNotification, object: editor.editorWindow, queue: nil) { [weak self] _ in
                 self?.reset()
             },
         ]
@@ -122,14 +121,13 @@ final class PeerInfoNoteSuggestions {
         viewportObserver = nil
     }
 
-    private static func isVisible(_ editor: UITextView, query: Query, viewport host: PeerInfoScrollHost) -> Bool {
-        let viewport = host.peerInfoHostView
-        guard let window = editor.window, window.isKeyWindow,
-              window.firstResponder === editor.inputView, editor.interactions.canMutateContent else { return false }
+    private static func isVisible(_ editor: InputEditingSession, query: Query, viewport: PeerInfoLoomPage) -> Bool {
+        guard let window = editor.editorWindow, window.isKeyWindow,
+              window.firstResponder === editor.responder, editor.interactions.canMutateContent else { return false }
         let anchor = editor.highlight(for: query.range, whole: false)
         let point = NSPoint(x: anchor.midX, y: anchor.midY)
-        return !anchor.isEmpty && editor.inputView.visibleRect.contains(point)
-            && viewport.visibleRect.contains(viewport.convert(point, from: editor.inputView))
+        return !anchor.isEmpty && editor.visibleEditorRect.contains(point)
+            && viewport.visibleRect.contains(viewport.convert(editor.windowPoint(fromEditor: point), from: nil))
     }
 
     private func present(_ files: [TelegramMediaFile], animated: Bool) {
@@ -139,11 +137,11 @@ final class PeerInfoNoteSuggestions {
             return
         }
         let panel = self.panel ?? InputSwapSuggestionsPanel(
-            inputView: editor, textContent: editor.scrollView.contentView, relativeView: context.content,
+            inputView: editor, anchorView: editor.scrollView, textContent: editor.scrollView.contentView, relativeView: context.content,
             window: context.account.window, context: context.account, presentation: theme,
             highlightRect: { [weak editor] range, whole in
                 guard let editor else { return .zero }
-                return editor.convert(editor.highlight(for: range, whole: whole), from: editor.inputView)
+                return editor.scrollView.convert(editor.windowRect(fromEditor: editor.highlight(for: range, whole: whole)), from: nil)
             }
         )
         let isNew = self.panel == nil

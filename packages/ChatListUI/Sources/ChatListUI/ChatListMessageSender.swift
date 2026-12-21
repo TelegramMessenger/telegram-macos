@@ -1,10 +1,19 @@
 import Postbox
 import TelegramCore
-import MessageUtils
 
 struct ChatListMessageSender {
     let peer: Peer
     let importedSignature: String?
+
+    static func previewSender(_ message: Message, in peer: Peer) -> ChatListMessageSender? {
+        guard !(peer is TelegramUser), !peer.isChannel else { return nil }
+        return author(of: message)
+    }
+
+    static func author(of message: Message) -> ChatListMessageSender? {
+        guard !(message.extendedMedia is TelegramMediaAction) else { return nil }
+        return resolve(message)
+    }
 
     static func resolve(_ message: Message) -> ChatListMessageSender? {
         guard message.isImported, let forward = message.forwardInfo else {

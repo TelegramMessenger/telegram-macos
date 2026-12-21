@@ -60,10 +60,10 @@ test "diagnostics keep their original indexes in sorted issue groups" {
     set(navigator: "issues", ws: [
         "project": ["key": "screen:active", "kind": "screen", "name": "active", "file": "active.loom", "phase": "failed", "access": "full"],
         "diagnostics": [
-            ["index": 0, "file": "documents/long اسم ملف بالعربية.test.loom", "line": 4, "column": 7, "message": "First"],
-            ["index": 1, "file": "plugin.json", "line": 0, "column": 0, "message": "Unknown location"],
-            ["index": 2, "file": "documents/long اسم ملف بالعربية.test.loom", "line": 2, "column": 1, "message": "Second"],
-            ["index": 3, "file": "", "line": -1, "column": 3, "message": "Unknown file"]
+            ["file": "documents/long اسم ملف بالعربية.test.loom", "line": 4, "column": 7, "message": "First"],
+            ["file": "plugin.json", "line": 0, "column": 0, "message": "Unknown location"],
+            ["file": "documents/long اسم ملف بالعربية.test.loom", "line": 2, "column": 1, "message": "Second"],
+            ["file": "", "line": -1, "column": 3, "message": "Unknown file"]
         ],
         "runnerPhase": "failed",
         "log": [
@@ -90,25 +90,9 @@ test "diagnostics keep their original indexes in sorted issue groups" {
 
 test "file rows retain path order, shared directories, the dirty marker and original tap paths" {
     set(ws: [
-        "project": ["key": "/tmp/addon", "kind": "addon", "name": "Long name with العربية", "file": "documents/عربي.test.loom", "tree": [
-            ["depth": 1, "id": "file:plugin.json", "kind": "file", "name": "plugin.json", "path": "plugin.json"],
-            ["depth": 1, "id": "group:documents", "kind": "group", "name": "documents", "path": "documents"],
-            ["depth": 2, "id": "group:documents/z", "kind": "group", "name": "z", "path": "documents/z"],
-            ["depth": 3, "id": "file:documents/z/main.loom", "kind": "file", "name": "main.loom", "path": "documents/z/main.loom"],
-            ["depth": 2, "id": "file:documents/عربي.test.loom", "kind": "file", "name": "عربي.test.loom", "path": "documents/عربي.test.loom"],
-            ["depth": 3, "id": "file:documents/z/data.mock.json", "kind": "file", "name": "data.mock.json", "path": "documents/z/data.mock.json"],
-            ["depth": 1, "id": "group:assets", "kind": "group", "name": "assets", "path": "assets"],
-            ["depth": 2, "id": "group:assets/deep", "kind": "group", "name": "deep", "path": "assets/deep"],
-            ["depth": 3, "id": "file:assets/deep/icon.png", "kind": "file", "name": "icon.png", "path": "assets/deep/icon.png"],
-            ["depth": 2, "id": "file:assets/data.json", "kind": "file", "name": "data.json", "path": "assets/data.json"],
-            ["depth": 1, "id": "group:l10n", "kind": "group", "name": "l10n", "path": "l10n"],
-            ["depth": 2, "id": "file:l10n/English.json", "kind": "file", "name": "English.json", "path": "l10n/English.json"],
-            ["depth": 1, "id": "file:a.unknown", "kind": "file", "name": "a.unknown", "path": "a.unknown"],
-            ["depth": 0, "id": "file:", "kind": "file", "name": "", "path": ""],
-            ["depth": 0, "id": "file:/", "kind": "file", "name": "/", "path": "/"],
-            ["depth": 1, "id": "group:nested", "kind": "group", "name": "nested", "path": "nested"],
-            ["depth": 2, "id": "group:nested/deep", "kind": "group", "name": "deep", "path": "nested/deep"],
-            ["depth": 3, "id": "file:nested//deep///file.loom", "kind": "file", "name": "file.loom", "path": "nested//deep///file.loom"]
+        "project": ["key": "/tmp/addon", "kind": "addon", "name": "Long name with العربية", "file": "documents/عربي.test.loom", "paths": [
+            "plugin.json", "documents/z/main.loom", "documents/عربي.test.loom", "documents/z/data.mock.json",
+            "assets/deep/icon.png", "assets/data.json", "l10n/English.json", "a.unknown", "", "/", "nested//deep///file.loom"
         ], "dirty": true, "access": "full"],
         "diagnostics": [], "log": [], "journal": [], "notice": ""
     ])
@@ -240,7 +224,131 @@ test "manifest permission menus omit declared values and preserve grant argument
         ["title": "chats.read", "id": "grant:chats.read", "checked": false]
     ]])
     handle("scheme", args: ["grant:chats.read"])
-    expectCall("loomdev.setGrant", args: ["chats.read", true])
+    expectCall("loomdev.setGrant", args: ["chats.read", true, "Change chats.read"])
     handle("scheme", args: ["grant:contacts.read"])
-    expectCall("loomdev.setGrant", args: ["contacts.read", false])
+    expectCall("loomdev.setGrant", args: ["contacts.read", false, "Change contacts.read"])
+}
+
+
+test "timestamped notices expire independently and a newer toast outlives the previous timer" {
+    set(ws: [
+        "observedAt": 100,
+        "toast": ["outcome": "deletedFile", "value": "pages/file", "revision": 1, "time": 96],
+        "flash": ["file": "file", "revision": 1, "time": 99]
+    ])
+    handle("change", args: ["ws"])
+    expect(element("toastText").text == "Deleted file" && element("toastUndo").exists)
+    expect(element("flash").text == "Saved file")
+    advance(550)
+    expect(!element("flash").exists && element("toastText").exists)
+    set(ws: [
+        "observedAt": 100,
+        "toast": ["outcome": "undo", "value": "edit", "revision": 2, "time": 100],
+        "flash": ["file": "file", "failure": "disk full", "revision": 2, "time": 98]
+    ])
+    handle("change", args: ["ws"])
+    expect(element("toastText").text == "Undo: edit" && !element("toastUndo").exists)
+    expect(element("flash").text == "Couldn't save file: disk full")
+    advance(500)
+    expect(element("toastText").exists && element("flash").exists)
+    advance(1550)
+    expect(element("toastText").exists && !element("flash").exists)
+    advance(3000)
+    expect(!element("toast").exists)
+}
+
+test "expired notifications stay hidden when the workspace opens" {
+    set(ws: [
+        "observedAt": 100,
+        "toast": ["outcome": "deletedFile", "value": "pages/file", "revision": 1, "time": 95],
+        "flash": ["file": "file", "failure": "disk full", "revision": 1, "time": 96]
+    ])
+    handle("change", args: ["ws"])
+    expect(!element("toast").exists && !element("flash").exists)
+}
+
+test "save failure detail stays visible after the transient toolbar message expires" {
+    set(ws: [
+        "observedAt": 100, "notice": ["file": "settings.root.loom", "failure": "disk full"],
+        "flash": ["file": "settings.root.loom", "failure": "disk full", "revision": 1, "time": 98]
+    ])
+    handle("change", args: ["ws"])
+    expect(element("flash").text == "Couldn't save settings.root.loom: disk full")
+    expect(element("notice").text == "Couldn't save settings.root.loom: disk full")
+    advance(2050)
+    expect(!element("flash").exists)
+    expect(element("notice").text == "Couldn't save settings.root.loom: disk full")
+}
+
+test "undo appears for assistant changes and not setup results" {
+    set(ws: ["observedAt": 100, "toast": ["outcome": "assistantFiles", "value": ["pages/a.loom", "b.loom"], "revision": 1, "time": 100]])
+    handle("change", args: ["ws"])
+    expect(element("toastText").text == "Assistant changed a.loom, b.loom")
+    expect(element("toastUndo").exists)
+    set(ws: ["observedAt": 101, "toast": ["outcome": "setupAlreadyAdded", "value": "", "revision": 2, "time": 101]])
+    handle("change", args: ["ws"])
+    expect(element("toastText").text == "Telegram is already added to Claude.")
+    expect(!element("toastUndo").exists)
+}
+
+test "logs, events and frames read as clock times and whole points" {
+    expect(isoTime(1764789120) == "2025-12-03T19:12:00Z" && count(clockWithSeconds(1765886441)) == 8 && endsWith(clockWithSeconds(1765886441), ":41"))
+    expect(endsWith(clockWithMilliseconds(1765886441.25), ":41.250") && endsWith(clockWithMilliseconds(1765886441), ":41.000"))
+    expect(frameText([0.5, 1.5, 320.4, -2.5]) == "0, 2  320×-2")
+}
+
+test "a failed save stays below the editor until something else replaces it" {
+    expect(noticeLine("bad project") == "bad project" && noticeLine(nil) == "" && noticeLine(["file": "a.loom", "failure": "disk full"]) == "Couldn't save a.loom: disk full")
+}
+
+test "the notice line words coded notices, save failures and plain errors" {
+    expect(noticeLine(["code": "changes", "value": "Weather"]) == "Changes in Weather (read-only)")
+    expect(startsWith(noticeLine(["code": "appAccess", "value": nil]), "App access: for your own testing on this Mac only."))
+    expect(noticeLine(["file": "main.loom", "failure": "disk full"]) == "Couldn't save main.loom: disk full")
+    expect(noticeLine("disk full") == "disk full" && noticeLine("") == "")
+}
+
+test "the screen trims typed names, suggests the export file name and names a new document page" {
+    set(menuKey: "/tmp/a", ws: [
+        "projects": [["key": "/tmp/a", "kind": "addon", "name": " Ünïcode  Plugin! "], ["key": "/tmp/b", "kind": "addon", "name": "!!!"], ["key": "/tmp/c", "kind": "addon", "name": "عربي-1"]],
+        "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": ""
+    ])
+    handle("picked", args: ["export"])
+    expectCall("loomdev.export", args: ["/tmp/a", "Ünïcode--Plugin.loomplugin"])
+    set(menuKey: "/tmp/b")
+    handle("picked", args: ["export"])
+    expectCall("loomdev.export", args: ["/tmp/b", "plugin.loomplugin"])
+    set(menuKey: "/tmp/c")
+    handle("picked", args: ["export"])
+    expectCall("loomdev.export", args: ["/tmp/c", "عربي-1.loomplugin"])
+    set(renamingFile: "documents/a.loom", fileName: "   ")
+    handle("renameFile")
+    expectCall("loomdev.renameFile", count: 0)
+    set(renamingFile: "documents/a.loom", fileName: "  b.loom ")
+    handle("renameFile")
+    expectCall("loomdev.renameFile", args: ["documents/a.loom", "b.loom", "Rename a.loom"])
+    handle("add", args: ["document"])
+    expectCall("loomdev.addDocument", args: ["page"])
+    set(navFilter: "home")
+    handle("add", args: ["document"])
+    expectCall("loomdev.addDocument", args: ["home"])
+    set(renaming: "field:version", fieldText: " 1.2 ")
+    handle("commitField")
+    expectCall("loomdev.setManifestField", args: ["version", "1.2", "Change Version"])
+    set(docQuery: "  glass  ")
+    handle("navigator", args: ["docs"])
+    expectCall("loomdev.searchDocs", args: ["glass"])
+}
+
+test "a skin has an editable source tree, Save and MCP setup without the add-on runner" {
+    scenario("skin")
+    expect(element("schemeName").text == "Paper")
+    expect(element("schemeLevel").text == "Skin")
+    expect(element("save").exists && !element("run").exists)
+    tap("save")
+    expectCall("loomdev.save")
+    tap("status")
+    expectCall("ui.copy", args: ["paper", "Copied to Clipboard"])
+    tap("pairedTools")
+    expect(element("aiToolsSheet").exists)
 }

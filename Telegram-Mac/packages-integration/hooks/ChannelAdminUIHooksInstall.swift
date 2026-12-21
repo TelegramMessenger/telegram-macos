@@ -1,33 +1,21 @@
-import Cocoa
-import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import ChannelAdminUI
-import AudioPlayerUI
-import SelectPeersUI
-import TelegramMediaUtils
+import TelegramCoreBackend
+import TelegramMedia
 
 func installChannelAdminUIHooks() {
-    var hooks = ChannelAdminUIHooks(messageWithUpdatedTimestamp: channelEventLogMessageWithTimestamp, getAudioPlayer: { context in
-        return (context as! AccountContext).sharedContext.getAudioPlayer()
-    }, makeInlineAudioPlayerContextObject: { controller, context in
-        return InlineAudioPlayerView.ContextObject(controller: controller, context: context as! AccountContext)
-    }, showInlineAudioPlayer: { controller, context in
-        let context = context as! AccountContext
-        let object = InlineAudioPlayerView.ContextObject(controller: controller, context: context)
-        context.sharedContext.showInlinePlayer(object)
-    })
-    hooks.selectAdminCandidate = { context, peerId, title in
-        let behavior = peerId.namespace == Namespaces.Peer.CloudGroup ? SelectGroupMembersBehavior(peerId: peerId, limit: 1) : SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, limit: 1)
-        return selectModalPeers(window: context.window, context: context, title: title, limit: 1, behavior: behavior) |> map { peerIds in
+    AppActions.register(.channelAdminPlayAudio) { context, audio in showInlineAudioPlayer(audio, context) }
+    AppActions.register(.channelAdminCandidate) { context, request in
+        let (peerId, title) = request
+        let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
+        let source: PeerPickerSource = peerId.namespace == Namespaces.Peer.CloudGroup
+            ? .groupMembers(peerId: peerId, participants: participants)
+            : .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, participants: participants)
+        return LoomPeerPicker.present(window: context.window, context: context, title: title, source: source, limit: 1) |> map { peerIds in
             guard let adminId = peerIds.first else { return nil }
-            return (adminId, behavior.participants[adminId]?.participant)
+            return (adminId, participants.with { $0[adminId]?.participant })
         }
     }
-    hooks.chatMessagePhoto = { account, imageReference, size, scale in
-        return chatMessagePhoto(account: account, imageReference: imageReference, toRepresentationSize: size, scale: scale)
-    }
-    ChannelAdminUIHooks.install(hooks)
 }

@@ -84,7 +84,7 @@ final class TextMenuTests: XCTestCase {
         XCTAssertNil(recorded.shown.last?.selectionRange)
         XCTAssertFalse(view.textSelection.hasSelection)
 
-        view.nativeParagraphAttributedText = NSAttributedString(string: sentence)
+        view.nativeParagraphText = LoomCoreTextBackend.Label(input: NSAttributedString(string: sentence))
         view.rightMouseDown(with: event(.rightMouseDown, view, target))
         XCTAssertEqual(recorded.shown.last?.selectionRange, (sentence as NSString).range(of: "Premium", options: .backwards))
         XCTAssertFalse(view.textSelection.hasSelection)
@@ -411,7 +411,7 @@ final class TextMenuTests: XCTestCase {
         let original = NSMutableAttributedString(attributedString: text)
         let color = NSColor(displayP3Red: 0.72, green: 0.44, blue: 0.21, alpha: 1)
         original.addAttributes([.link: opaqueLink, .foregroundColor: color, .underlineStyle: NSUnderlineStyle.single.rawValue], range: link)
-        view.nativeParagraphAttributedText = original
+        view.nativeParagraphText = LoomCoreTextBackend.Label(input: original)
         view.rightMouseDown(with: event(.rightMouseDown, view, outside))
         XCTAssertEqual(recordedMenu.shown.count, 2)
         XCTAssertEqual(recordedMenu.shown.last?.text, contents)
@@ -451,7 +451,7 @@ final class TextMenuTests: XCTestCase {
             XCTAssertTrue(selection.attribute(.link, at: 0, effectiveRange: nil) as? NSObject === opaqueLink)
         }
 
-        view.nativeParagraphAttributedText = nil
+        view.nativeParagraphText = nil
         XCTAssertNil(view.link(at: linkEdge))
         XCTAssertNil(view.nativeParagraphLink(at: linkEdge))
         XCTAssertNil(view.selectedAttributedText?.attribute(.foregroundColor, at: 0, effectiveRange: nil))

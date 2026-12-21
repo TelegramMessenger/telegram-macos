@@ -1,0 +1,296 @@
+test "The focus flash keeps the sampled opacity and timing" {
+    expect(state("focusKeyframes").duration == 1.0)
+    expect(state("focusKeyframes").times == [
+        0.0, 0.05, 0.1, 0.15,
+        0.2, 0.25, 0.3, 0.35,
+        0.4, 0.45, 0.5, 0.55,
+        0.6, 0.65, 0.7, 0.75,
+        0.8, 0.85, 0.9, 0.95,
+        1.0
+    ])
+    expect(state("focusKeyframes").opacity == [
+        -0.00000000000000011102230246251565, 0.04251323317647032, 0.08655607969554235, 0.12636021551046384,
+        0.1623322256088146, 0.19484104585374024, 0.22422009336384585, 0.25077068566766136,
+        0.27476513107781114, 0.29644952154084125, 0.31604625660662644, 0.29644952154084125,
+        0.27476513107781114, 0.25077068566766136, 0.22422009336384585, 0.19484104585374024,
+        0.1623322256088146, 0.12636021551046384, 0.08655607969554235, 0.04251323317647032,
+        -0.00000000000000011102230246251565
+    ])
+}
+
+test "Group checks follow the media corner or the file thumbnail" {
+    set(ix: ["x": 12, "y": 8, "w": 105, "h": 82, "uw": 18, "uh": 18, "sw": 22, "sh": 22, "files": false])
+    expect(groupCheckFrame(state("ix")) == ["x": 89, "y": 14, "w": 22, "h": 22])
+    expect(groupCheckFrame([...state("ix"), "files": true]) == ["x": 38, "y": 26, "w": 22, "h": 22])
+    expect(groupCheckFrame([...state("ix"), "files": true, "preview": true]) == ["x": 52, "y": 14, "w": 22, "h": 22])
+    expect(groupCheckFrame([...state("ix"), "files": true, "preview": true, "music": true]).x == 38)
+    expect(groupCheckFrame([...state("ix"), "files": true, "preview": true, "voice": true]).y == 26)
+    expect(checkInset(22, 18, 2, nil) == 2)
+    expect(checkInset(22, 19, 2, nil) == 1.5)
+    expect(checkInset(22, 19, 1, nil) == 1)
+    expect(checkInset(22, 19, nil, 1.5) == 1.5)
+}
+
+test "topic icons retain static artwork and choose a tint only for animated templates" {
+    expect(topicEmojiMedia(["animated": false, "template": true, "image": "topic-still"]) == nil)
+    expect(topicEmojiMedia(["animated": true, "template": false, "media": "chatservice-topic-icon:3:9223372036854775807:4280295456"]) == "chatservice-topic-icon:3:9223372036854775807:4280295456:original")
+    expect(topicEmojiMedia(["animated": true, "template": true, "media": "chatservice-topic-icon:3:9223372036854775807:4280295456"]) == "chatservice-topic-icon:3:9223372036854775807:4280295456:template")
+}
+
+test "Voice playback derives its icon, pixel-aligned progress and elapsed text" {
+    expect(audioClock(0) == "00:00")
+    expect(audioClock(59.49) == "00:59")
+    expect(audioClock(59.5) == "01:00")
+    expect(audioClock(3599.5) == "1:00:00")
+    expect(audioClock(3607) == "1:00:07")
+    expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "playing", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 2]]).w == 40.5)
+    expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "playing", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 2]]).ic == "pause")
+    expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "paused", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 1]]).w == 40)
+    expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "paused", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 1]]).ic == "play")
+    expect(audioVoicePresentation([], ["transfer": ["state": "local"], "playback": ["state": "fetching", "progress": 0, "width": 120, "scale": 1, "consumed": true]]).d == nil)
+    expect(audioVoicePresentation([], ["transfer": ["state": "local"], "playback": ["state": "fetching", "progress": 0, "width": 120, "scale": 1, "consumed": true]]).cur)
+    expect(!audioVoicePresentation([], ["transfer": ["state": "local"], "playback": ["width": 120, "scale": 1, "consumed": true]]).cur)
+    expect(audioVoicePresentation([], ["transfer": ["state": "unknown", "sending": true], "playback": ["width": 120, "scale": 1]]).st == "fetching")
+    expect(audioVoicePresentation([], ["transfer": ["state": "unknown", "sending": true, "failed": true], "playback": ["width": 120, "scale": 1]]).st == "icon")
+}
+
+test "Album completion and outgoing music preserve transfer precedence" {
+    expect(audioTransfer(["grouped": true, "sending": true, "progress": 1], "paused", 0)[0] == "success")
+    expect(audioTransfer(["grouped": true, "unsent": true, "progress": 1], "fetching", 0)[0] == "success")
+    expect(audioTransfer(["grouped": true, "progress": 1], "fetching", 0)[0] == "fetching")
+    expect(audioTransfer(["sending": true, "progress": 1], "fetching", 0)[0] == "fetching")
+    expect(audioMusicPresentation(["bars": "playing", "transfer": ["state": "fetching", "progress": 0.4]]).prog == nil)
+    expect(audioMusicPresentation(["bars": "playing", "transfer": ["state": "fetching", "progress": 0.4, "unsent": true]]).p == 0.4)
+    expect(audioMusicPresentation(["bars": "paused", "transfer": ["state": "paused", "progress": 0.5, "unsent": true, "failed": true]]).prog == nil)
+    expect(audioMusicPresentation(["transfer": ["state": "paused", "progress": 0.5]]).prog)
+    expect(audioMusicPresentation(["transfer": ["state": "remote"]]).prog == nil)
+}
+
+test "Documents keep thumb and non-thumb progress, archive text and action rules" {
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "remote"]]).a == "download")
+    expect(audioFilePresentation(["thumb": true], ["transfer": ["state": "local"]]).a == "finder")
+    expect(audioFilePresentation(["thumb": true], ["transfer": ["state": "local"]]).tst == nil)
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "local"], "archive": ["state": "done"]]).at == "archived folder")
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "local"], "archive": ["state": "done"]]).a == "text")
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "fetching", "progress": 0.04], "size": 1048576]).p == 0.1)
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "fetching", "progress": 0.5], "size": 1048576]).at == "512.0 KB / 1 MB")
+    expect(audioFilePresentation(["thumb": true], ["transfer": ["state": "fetching", "progress": 0.04], "size": 1048576]).tp == 0.04)
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "fetching", "progress": 0.9], "archive": ["state": "progress", "progress": 0.9]]).p == 0.1)
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "fetching", "progress": 0.9], "archive": ["state": "progress", "progress": 0.9]]).at == "90% archived")
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "fetching", "progress": 0.9], "archive": ["state": "progress", "progress": 0]]).at == "preparing archive")
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "paused", "progress": 0.5], "archive": ["state": "progress", "progress": 0.4], "size": 1024]).at == "512 B / 1 KB")
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "paused", "progress": 0.5], "archive": ["state": "progress", "progress": 0.4], "size": 1024]).p == 0.5)
+    expect(audioFilePresentation(["thumb": true], ["transfer": ["state": "fetching", "progress": 0.9], "archive": ["state": "progress", "progress": 0.9]]).tp == 0.9)
+    expect(audioFilePresentation(["thumb": true], ["transfer": ["state": "remote"], "archive": ["state": "waiting"]]).a == "text")
+    expect(audioFilePresentation(["thumb": true], ["transfer": ["state": "remote"], "archive": ["state": "none"]]).at == "preparing archive")
+    expect(audioFilePresentation(["thumb": true], ["transfer": ["state": "remote"], "archive": ["state": "waiting"]]).tst == "remote")
+    expect(audioFilePresentation(["thumb": true], ["transfer": ["state": "remote"], "archive": ["state": "fail"]]).a == "download")
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "fetching", "progress": 0.28999999165534973, "unsent": true]]).at == "29% uploaded")
+    expect(audioFilePresentation(["thumb": false], ["transfer": ["state": "fetching", "progress": 0.28999999165534973, "unsent": true, "failed": true], "size": 1024]).at == "296 B / 1 KB")
+}
+
+test "Transfer text matches the single precision percent and byte counts of the legacy status line" {
+    expect(floor(audioSingle(0.009999999776482582 * 100)) == 1 && floor(audioSingle(0.019999999552965164 * 100)) == 2 && floor(audioSingle(0.029999999329447746 * 100)) == 3 && floor(audioSingle(0.03999999910593033 * 100)) == 4)
+    expect(floor(audioSingle(0.05999999865889549 * 100)) == 6 && floor(audioSingle(0.07999999821186066 * 100)) == 8 && floor(audioSingle(0.10999999940395355 * 100)) == 11 && floor(audioSingle(0.11999999731779099 * 100)) == 12)
+    expect(floor(audioSingle(0.12999999523162842 * 100)) == 13 && floor(audioSingle(0.1599999964237213 * 100)) == 16 && floor(audioSingle(0.1899999976158142 * 100)) == 19 && floor(audioSingle(0.20999999344348907 * 100)) == 21)
+    expect(floor(audioSingle(0.2199999988079071 * 100)) == 22 && floor(audioSingle(0.23999999463558197 * 100)) == 24 && floor(audioSingle(0.25999999046325684 * 100)) == 26 && floor(audioSingle(0.28999999165534973 * 100)) == 29)
+    expect(floor(audioSingle(0.3199999928474426 * 100)) == 32 && floor(audioSingle(0.3499999940395355 * 100)) == 35 && floor(audioSingle(0.3799999952316284 * 100)) == 38 && floor(audioSingle(0.38999998569488525 * 100)) == 39)
+    expect(floor(audioSingle(0.4099999964237213 * 100)) == 41 && floor(audioSingle(0.41999998688697815 * 100)) == 42 && floor(audioSingle(0.4399999976158142 * 100)) == 44 && floor(audioSingle(0.44999998807907104 * 100)) == 45)
+    expect(floor(audioSingle(0.4699999988079071 * 100)) == 47 && floor(audioSingle(0.47999998927116394 * 100)) == 48 && floor(audioSingle(0.5099999904632568 * 100)) == 51 && floor(audioSingle(0.5199999809265137 * 100)) == 52)
+    expect(floor(audioSingle(0.5699999928474426 * 100)) == 57 && floor(audioSingle(0.5799999833106995 * 100)) == 58 && floor(audioSingle(0.6299999952316284 * 100)) == 63 && floor(audioSingle(0.6399999856948853 * 100)) == 64)
+    expect(floor(audioSingle(0.6499999761581421 * 100)) == 65 && floor(audioSingle(0.6899999976158142 * 100)) == 69 && floor(audioSingle(0.699999988079071 * 100)) == 70 && floor(audioSingle(0.7099999785423279 * 100)) == 71)
+    expect(floor(audioSingle(0.7599999904632568 * 100)) == 76 && floor(audioSingle(0.7699999809265137 * 100)) == 77 && floor(audioSingle(0.7799999713897705 * 100)) == 78 && floor(audioSingle(0.8199999928474426 * 100)) == 82)
+    expect(floor(audioSingle(0.03999999910593033 * 100)) == 4 && floor(audioSingle(1.0 * 100)) == 100 && floor(audioSingle(0.0 * 100)) == 0)
+    expect(audioFileTransferText(["progress": 0.0], 1023) == "0 B / 1023 B" && audioFileTransferText(["progress": 0.10000000149011612], 1023) == "102 B / 1023 B")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 1023) == "296 B / 1023 B" && audioFileTransferText(["progress": 0.33329999446868896], 1023) == "340 B / 1023 B")
+    expect(audioFileTransferText(["progress": 0.5], 1023) == "511 B / 1023 B" && audioFileTransferText(["progress": 0.5699999928474426], 1023) == "583 B / 1023 B")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 1023) == "1021 B / 1023 B" && audioFileTransferText(["progress": 1.0], 1023) == "1023 B / 1023 B")
+    expect(audioFileTransferText(["progress": 0.0], 1024) == "0 B / 1 KB" && audioFileTransferText(["progress": 0.10000000149011612], 1024) == "102 B / 1 KB")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 1024) == "296 B / 1 KB" && audioFileTransferText(["progress": 0.33329999446868896], 1024) == "341 B / 1 KB")
+    expect(audioFileTransferText(["progress": 0.5], 1024) == "512 B / 1 KB" && audioFileTransferText(["progress": 0.5699999928474426], 1024) == "583 B / 1 KB")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 1024) == "1022 B / 1 KB" && audioFileTransferText(["progress": 1.0], 1024) == "1.0 KB / 1 KB")
+    expect(audioFileTransferText(["progress": 0.0], 1536) == "0 B / 1.5 KB" && audioFileTransferText(["progress": 0.10000000149011612], 1536) == "153 B / 1.5 KB")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 1536) == "445 B / 1.5 KB" && audioFileTransferText(["progress": 0.33329999446868896], 1536) == "511 B / 1.5 KB")
+    expect(audioFileTransferText(["progress": 0.5], 1536) == "768 B / 1.5 KB" && audioFileTransferText(["progress": 0.5699999928474426], 1536) == "875 B / 1.5 KB")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 1536) == "1.5 KB / 1.5 KB" && audioFileTransferText(["progress": 1.0], 1536) == "1.5 KB / 1.5 KB")
+    expect(audioFileTransferText(["progress": 0.0], 1048576) == "0 B / 1 MB" && audioFileTransferText(["progress": 0.10000000149011612], 1048576) == "102.4 KB / 1 MB")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 1048576) == "297.0 KB / 1 MB" && audioFileTransferText(["progress": 0.33329999446868896], 1048576) == "341.3 KB / 1 MB")
+    expect(audioFileTransferText(["progress": 0.5], 1048576) == "512.0 KB / 1 MB" && audioFileTransferText(["progress": 0.5699999928474426], 1048576) == "583.7 KB / 1 MB")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 1048576) == "1023.0 KB / 1 MB" && audioFileTransferText(["progress": 1.0], 1048576) == "1.0 MB / 1 MB")
+    expect(audioFileTransferText(["progress": 0.0], 16777217) == "0 B / 16.0 MB" && audioFileTransferText(["progress": 0.10000000149011612], 16777217) == "1.6 MB / 16.0 MB")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 16777217) == "4.6 MB / 16.0 MB" && audioFileTransferText(["progress": 0.33329999446868896], 16777217) == "5.3 MB / 16.0 MB")
+    expect(audioFileTransferText(["progress": 0.5], 16777217) == "8.0 MB / 16.0 MB" && audioFileTransferText(["progress": 0.5699999928474426], 16777217) == "9.1 MB / 16.0 MB")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 16777217) == "16.0 MB / 16.0 MB" && audioFileTransferText(["progress": 1.0], 16777217) == "16.0 MB / 16.0 MB")
+    expect(audioFileTransferText(["progress": 0.0], 100000001) == "0 B / 95.4 MB" && audioFileTransferText(["progress": 0.10000000149011612], 100000001) == "9.5 MB / 95.4 MB")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 100000001) == "27.7 MB / 95.4 MB" && audioFileTransferText(["progress": 0.33329999446868896], 100000001) == "31.8 MB / 95.4 MB")
+    expect(audioFileTransferText(["progress": 0.5], 100000001) == "47.7 MB / 95.4 MB" && audioFileTransferText(["progress": 0.5699999928474426], 100000001) == "54.4 MB / 95.4 MB")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 100000001) == "95.3 MB / 95.4 MB" && audioFileTransferText(["progress": 1.0], 100000001) == "95.4 MB / 95.4 MB")
+    expect(audioFileTransferText(["progress": 0.0], 123456789) == "0 B / 117.7 MB" && audioFileTransferText(["progress": 0.10000000149011612], 123456789) == "11.8 MB / 117.7 MB")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 123456789) == "34.1 MB / 117.7 MB" && audioFileTransferText(["progress": 0.33329999446868896], 123456789) == "39.2 MB / 117.7 MB")
+    expect(audioFileTransferText(["progress": 0.5], 123456789) == "58.9 MB / 117.7 MB" && audioFileTransferText(["progress": 0.5699999928474426], 123456789) == "67.1 MB / 117.7 MB")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 123456789) == "117.6 MB / 117.7 MB" && audioFileTransferText(["progress": 1.0], 123456789) == "117.7 MB / 117.7 MB")
+    expect(audioFileTransferText(["progress": 0.0], 2147483648) == "0 B / 2 GB" && audioFileTransferText(["progress": 0.10000000149011612], 2147483648) == "204.8 MB / 2 GB")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 2147483648) == "593.9 MB / 2 GB" && audioFileTransferText(["progress": 0.33329999446868896], 2147483648) == "682.6 MB / 2 GB")
+    expect(audioFileTransferText(["progress": 0.5], 2147483648) == "1.0 GB / 2 GB" && audioFileTransferText(["progress": 0.5699999928474426], 2147483648) == "1.1 GB / 2 GB")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 2147483648) == "2.0 GB / 2 GB" && audioFileTransferText(["progress": 1.0], 2147483648) == "2.0 GB / 2 GB")
+    expect(audioFileTransferText(["progress": 0.0], 4294967297) == "0 B / 4.0 GB" && audioFileTransferText(["progress": 0.10000000149011612], 4294967297) == "409.6 MB / 4.0 GB")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 4294967297) == "1.2 GB / 4.0 GB" && audioFileTransferText(["progress": 0.33329999446868896], 4294967297) == "1.3 GB / 4.0 GB")
+    expect(audioFileTransferText(["progress": 0.5], 4294967297) == "2.0 GB / 4.0 GB" && audioFileTransferText(["progress": 0.5699999928474426], 4294967297) == "2.3 GB / 4.0 GB")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 4294967297) == "4.0 GB / 4.0 GB" && audioFileTransferText(["progress": 1.0], 4294967297) == "4.0 GB / 4.0 GB")
+    expect(audioFileTransferText(["progress": 0.0], 3298534883328) == "0 B / 3 TB" && audioFileTransferText(["progress": 0.10000000149011612], 3298534883328) == "307.2 GB / 3 TB")
+    expect(audioFileTransferText(["progress": 0.28999999165534973], 3298534883328) == "890.9 GB / 3 TB" && audioFileTransferText(["progress": 0.33329999446868896], 3298534883328) == "1023.9 GB / 3 TB")
+    expect(audioFileTransferText(["progress": 0.5], 3298534883328) == "1.5 TB / 3 TB" && audioFileTransferText(["progress": 0.5699999928474426], 3298534883328) == "1.7 TB / 3 TB")
+    expect(audioFileTransferText(["progress": 0.9990000128746033], 3298534883328) == "3.0 TB / 3 TB" && audioFileTransferText(["progress": 1.0], 3298534883328) == "3.0 TB / 3 TB")
+    expect(audioSingle(16777217) == 16777216)
+    expect(audioSingle(0) == 0)
+    expect(audioSingle(0.0000001) == 0.00000010000000116860974 && audioSingle(3298534883329) == 3298534883328)
+}
+
+test "Round videos derive status, ring, duration and mute from raw playback" {
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).st == nil)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).d == "01:15")
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).mute)
+    expect(!audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).unread)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).ring == nil)
+    expect(!audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).ringForce)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "spoiler": true, "cloud": true]).st == "play")
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "spoiler": true, "cloud": true]).badge)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "spoiler": true, "cloud": true]).unread)
+    expect(!audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "spoiler": true]).badge)
+    expect(audioRoundPresentation(["transfer": ["state": "paused", "progress": 0.25], "duration": 5, "completeAt": 9]).st == "fetching")
+    expect(audioRoundPresentation(["transfer": ["state": "paused", "progress": 0.25], "duration": 5, "completeAt": 9]).p == 0.25)
+    expect(audioRoundPresentation(["transfer": ["state": "paused", "progress": 0.25], "duration": 5, "completeAt": 9]).completeAt == nil)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "completeAt": 9]).st == "fetching")
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "completeAt": 9]).p == 1)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "completeAt": 9]).completeAt == 9)
+    expect(!audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "completeAt": 9, "spoiler": true, "cloud": true]).badge)
+    expect(audioRoundPresentation(["transfer": ["state": "remote"], "duration": 5]).st == "remote")
+    expect(audioRoundPresentation(["transfer": ["state": "unknown"], "duration": 5]).st == nil)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "playback": ["state": "playing", "time": 3661.9, "progress": 0.4]]).d == "1:01:01")
+    expect(!audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "playback": ["state": "playing", "time": 3661.9, "progress": 0.4]]).mute)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "playback": ["state": "playing", "time": 3661.9, "progress": 0.4]]).ring == 0.4)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "playback": ["state": "paused", "time": 59.99, "progress": 0.7]]).d == "00:59")
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "playback": ["state": "paused", "time": 59.99, "progress": 0.7]]).ringForce)
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 5, "playback": ["state": "paused", "time": 59.99, "progress": 0.7]]).mute)
+    expect(audioRoundPresentation([]) == [])
+}
+
+test "a skin's selectionCheckBottom aligns the round check with the bubble's bottom instead of centring it" {
+    expect(checkPlace(["x": 300, "y": 40, "w": 22, "h": 22, "bb": 102, "cb": 5]).y == 75)
+    expect(checkPlace(["x": 300, "y": 40, "w": 22, "h": 22, "bb": 102, "cb": 5]).x == 300)
+    expect(checkPlace(["x": 300, "y": 40, "w": 22, "h": 22, "bb": 102, "cb": 0]).y == 40)
+    expect(checkPlace(["x": 300, "y": 3, "w": 22, "h": 22]).y == 3)
+}
+
+test "An edited row morphs over the history update time with easeOut" {
+    expect(historyRowMorph(true).duration == 0.2)
+    expect(historyRowMorph(true).curve == "easeOut")
+    expect(historyRowMorph(nil) == nil)
+    expect(historyRowMorph(false) == nil)
+}
+
+test "Send targets follow the media frame or the offset text baseline" {
+    expect(sendTarget(["dx": -10, "visual": [20, 20, 100, 80], "bubble": [0, 0, 20, 20]]).c == [10, 20, 100, 80])
+    expect(sendTarget(["dx": 5, "origin": [31, 11], "first": [2, 12], "bubble": [10, 10, 50, 40]]).bl == [38, 23])
+    expect(sendTarget(["dx": 0, "sticker": [5, 4, 60, 80], "bubble": [0, 0, 1, 1]]).c == [5, 4, 60, 80])
+    expect(sendTarget(["dx": 0, "visual": [0, 0, 0, 0]]) == nil)
+}
+
+test "Service headers follow the applicable blur preference" {
+    expect(!headerPresentation(["kind": "comments", "serviceBlur": true, "lite": true]).blur)
+    expect(headerPresentation(["kind": "newThread", "serviceBlur": true, "lite": true, "interactionLite": false]).blur)
+    expect(!headerPresentation(["kind": "newThread", "serviceBlur": false]).blur)
+}
+
+test "Message progress uses the bubble or an inset plain row" {
+    expect(messageWaitLayout(["row": ["w": 240, "h": 32], "ink": "text", "alpha": 1]).w == 224)
+    expect(messageWaitLayout(["row": ["w": 12, "h": 32]]) == nil)
+    expect(messageWaitLayout(["bubbled": true, "bubble": ["w": 400, "h": 32], "ink": "text", "alpha": 1, "radius": 20]).tint == "text")
+}
+
+test "Only a trailing comments band inherits the bubble mask" {
+    expect(commentsPressLayout(["area": ["x": 4, "y": 80, "w": 100, "h": 20], "bubble": ["x": 2, "y": 8, "w": 110, "h": 92], "style": ["bubbled": true, "hasBubble": true, "radius": 16, "small": 8, "tail": "ios"]]).by == 72)
+    expect(commentsPressLayout(["area": ["y": 30, "w": 100, "h": 20], "bubble": ["y": 8, "w": 110, "h": 92], "style": ["bubbled": true]]).d == nil)
+    expect(contains(pressBubblePath(120, 60, ["incoming": true, "radius": 16, "small": 8, "tail": "ios"]), "Q5.5 59 0 60"))
+    expect(!contains(pressBubblePath(120, 60, ["below": true, "radius": 16, "small": 8, "tail": "ios"]), "Q"))
+}
+
+test "Only newly visible delivery marks scale on retained bubbles" {
+    expect(deliveryCheckScale(0, nil, "state") == [])
+    expect(deliveryCheckScale(1, ["state": false], "state") == [])
+    expect(deliveryCheckScale(0, ["state": true], "state") == [])
+    expect(deliveryCheckScale(0, ["state": true, "read": false], "read") == [0.1, 1])
+}
+
+test "Date pills and counters animate together without animating topics" {
+    expect(servicePresentation(["kind": "date", "layers": [["k": "fill.0"], ["k": "text.d"], ["k": "text.c"]]]).layers == [
+        ["k": "fill.0", "an": 0.25], ["k": "text.d", "an": 0.25], ["k": "text.c", "an": 0.25]])
+    expect(servicePresentation(["kind": "topic", "layers": [["k": "fill.0"]]]).layers == [["k": "fill.0"]])
+    expect(servicePresentation(["kind": "date", "layers": []]).layers == [])
+}
+
+test "Reply drag tracks the finger and pixel aligns the centered icon" {
+    set(ix: ["width": 400, "height": 52, "pixels": 2, "delta": -50, "iw": 17, "ih": 15, "p": 0.5, "ok": false])
+    expect(swipeArrowLayout(state("ix")).x == 354 && swipeArrowLayout(state("ix")).y == 9.5)
+    expect(swipeArrowLayout(state("ix")).ix == 8 && swipeArrowLayout(state("ix")).iy == 9)
+    expect(swipeArrowLayout(state("ix")).fp == 0.6 && abs(swipeArrowLayout(state("ix")).s - 0.86) < 0.0001)
+    expect(swipeArrowLayout(state("ix")).ra == nil && swipeArrowLayout(state("ix")).fa == nil)
+}
+
+test "Reply success expands the ring, settles, and respects release" {
+    set(ix: ["width": 400, "height": 51, "pixels": 1, "delta": -100, "iw": 17, "ih": 15, "p": 1, "ok": true])
+    expect(abs(replySpring(0.25) - 0.38968209) < 0.000001)
+    expect(swipeArrowLayout([...state("ix"), "phase": 0]).ra == replyRing(16.5, 1))
+    expect(swipeArrowLayout([...state("ix"), "phase": 0.2]).s == 1.1)
+    expect(swipeArrowLayout([...state("ix"), "phase": 0.2]).rao > 0 && swipeArrowLayout([...state("ix"), "phase": 0.2]).rao < 1)
+    expect(swipeArrowLayout(state("ix")).ra == nil && swipeArrowLayout(state("ix")).fa == replyRing(7.5, 9) && swipeArrowLayout(state("ix")).s == 1)
+    expect(swipeArrowLayout([...state("ix"), "phase": 0.2, "releaseScale": 0.2]).s == 0.2)
+}
+
+test "Selection check position follows bubble baseline, sticker timestamp or list edge" {
+    expect(checkPlace(["rowWidth": 320, "bb": 101, "scale": 2, "w": 22, "h": 22, "enter": true]).x == 283)
+    expect(checkPlace(["rowWidth": 320, "bb": 101, "scale": 2, "w": 22, "h": 22]).y == 39.5)
+    expect(checkPlace(["rowWidth": 320, "bb": 101, "scale": 1, "w": 22, "h": 22]).y == 39)
+    expect(checkPlace(["rowWidth": 320, "bb": 101, "scale": 2, "w": 22, "h": 22, "enter": true]).in == 37)
+    expect(checkPlace(["rowWidth": 320, "stamp": 142, "top": 12, "w": 22, "h": 22]).x == 146)
+    expect(checkPlace(["rowWidth": 320, "stamp": 142, "top": 12, "w": 22, "h": 22]).y == 9)
+    expect(checkPlace(["rowWidth": 320, "w": 22, "h": 22]).x == 280)
+    expect(checkPlace(["rowWidth": 320, "w": 22, "h": 22]).y == 3)
+}
+
+test "Service selection surrounds the card and caps the corner radius" {
+    expect(serviceSelectionFrame(["frame": ["x": 6, "y": 20, "w": 100, "h": 24], "c": "fill", "b": "border"])
+        == ["x": 4, "y": 18, "w": 104, "h": 28, "r": 14, "c": "fill", "b": "border"])
+    expect(serviceSelectionFrame(["frame": ["x": 0, "y": 0, "w": 100, "h": 100]]).r == 20)
+}
+
+test "Video messages choose the same camera across file trades and replay layout events" {
+    set(live: ["video": [["map", true, [0.083333, 0.083333, 0.833333], [1.04, 0.04, 0.39]], ["layout", true, false, true], ["layout", false, true, true], ["map", true, [1.04, 0.04, 0.39], [0.083333, 0.083333, 0.833333]], ["shape", false, 1], ["move", false, 0.5, 0.5], ["corner", false, true, true], ["layout", true, true, false]]])
+    expect(videoMessageLayout(state("live").video, 1, 1.472).pip == nil)
+    expect(videoMessageLayout(state("live").video, 2, 1.472).pip.x > 0.6)
+    expect(videoMessageLayout(state("live").video, 2, 1.472).other.x < 0)
+    expect(videoMessageLayout(state("live").video, 3, 1.472).main.x < 0)
+    expect(videoMessageLayout(state("live").video, 4, 1.472).main.x > -0.001)
+    expect(videoMessageLayout(state("live").video, 4, 1.472).shape == 0)
+    expect(videoMessageLayout(state("live").video, 5, 1.472).shape == 1)
+    expect(videoMessageLayout(state("live").video, 6, 1.472).pip.x > 0.31)
+    expect(videoMessageLayout(state("live").video, 6, 1.472).pip.y < 0.33)
+    expect(videoMessageLayout(state("live").video, 7, 1.472).pip.x == 0)
+    expect(videoMessageLayout(state("live").video, 7, 1.472).pip.y > 0.6)
+    expect(videoMessageLayout(state("live").video, 8, 1.472).pip == nil)
+    expect(videoMessageLayout([["map", true, [0.083333, 0.083333, 0.833333], nil], ["layout", true, true, true]], 2, 1).pip == nil)
+}
+
+test "Transcript preview chips fit the voice message and grow with the translated label" {
+    expect(transcriptChipWidth("Show transcript", 64) == 64)
+    expect(transcriptChipWidth("Show transcript", 240) > transcriptChipWidth("Show", 240))
+    expect(transcriptChipWidth("Show transcript", 240) < 240)
+}
+
+test "Wide history pins selection checks to the message column and narrow history to the edge" {
+    expect(checkPlace(["metrics": ["historyWideWidth": 880, "avatarColumn": 40, "bubbleMaxWidth": 430, "selectionCheckOffset": 30, "bubblePadding": 11], "rowWidth": 1109, "bb": 35, "cb": 5]).x == 497)
+    expect(checkPlace(["metrics": ["historyWideWidth": 880, "avatarColumn": 40, "bubbleMaxWidth": 430, "selectionCheckOffset": 30, "bubblePadding": 11], "rowWidth": 1109, "bb": 35, "cb": 5]).y == 10)
+    expect(checkPlace(["metrics": ["historyWideWidth": 880, "avatarColumn": 40, "bubbleMaxWidth": 430, "selectionCheckOffset": 30, "bubblePadding": 11], "rowWidth": 880, "bb": 35, "cb": 5]).x == 497)
+    expect(checkPlace(["metrics": ["historyWideWidth": 880, "avatarColumn": 40, "bubbleMaxWidth": 430, "selectionCheckOffset": 30, "bubblePadding": 11], "rowWidth": 879, "bb": 35, "cb": 5]).x == 845)
+    expect(checkPlace(["metrics": ["historyWideWidth": 880, "avatarColumn": 40, "bubbleMaxWidth": 430, "selectionCheckOffset": 30, "bubblePadding": 11], "rowWidth": 320, "bb": 35, "cb": 5]).x == 286)
+}

@@ -34,7 +34,6 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
         case failed
     }
 
-    public let kind = LoomDeveloperKind.addon
     public private(set) var phase: Phase = .stopped
     public private(set) var runningKey: String?
     public private(set) var log: [LoomDeveloperLogLine] = []
@@ -119,7 +118,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     public func access(_ key: String) -> LoomDeveloperAccess {
-        isEditedCopy(key) ? .user : settings(key).access
+        isEditedCopy(key) ? .user : projects.runSettings(key).access
     }
 
     public func editedCopy(_ key: String) -> LoomPluginRecord? {
@@ -135,11 +134,11 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     public func deniedGrants(_ key: String) -> Set<String> {
-        settings(key).denied
+        projects.runSettings(key).denied
     }
 
     public func setAccess(_ access: LoomDeveloperAccess, for key: String) {
-        var current = settings(key)
+        var current = projects.runSettings(key)
         current.access = access
         guard save(current, for: key) else { return }
         if runningKey == key { install(key, opening: false, reason: "Reinstalled with \(access.rawValue) access") }
@@ -147,7 +146,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     public func setGrant(_ grant: String, allowed: Bool, for key: String) {
-        var current = settings(key)
+        var current = projects.runSettings(key)
         if allowed { current.denied.remove(grant) } else { current.denied.insert(grant) }
         guard save(current, for: key) else { return }
         if let record = record(key) {
@@ -166,7 +165,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     public func apply(_ settings: LoomDeveloperProjects.RunSettings, for key: String) {
-        let previous = self.settings(key)
+        let previous = projects.runSettings(key)
         guard save(settings, for: key) else { return }
         if let record = record(key) {
             for grant in settings.denied.subtracting(previous.denied).sorted() where record.grants.contains(grant) {
@@ -177,10 +176,6 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
             install(key, opening: false, reason: "Reinstalled with \(settings.access.rawValue) access")
         }
         onChange?()
-    }
-
-    func settings(_ key: String) -> LoomDeveloperProjects.RunSettings {
-        projects.runSettings(key)
     }
 
     private func save(_ settings: LoomDeveloperProjects.RunSettings, for key: String) -> Bool {

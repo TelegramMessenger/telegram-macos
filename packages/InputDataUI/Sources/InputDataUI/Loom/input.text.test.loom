@@ -1,0 +1,61 @@
+test "the prompt keeps the field aligned to the modal inset" {
+    expect(element("text").frame.x >= 20)
+    expect(element("text").frame.width == 340 - 2 * element("text").frame.x)
+}
+
+test "empty and unavailable names cannot submit from the keyboard or primary button" {
+    handle("appear")
+    expect(!valid)
+    key("return")
+    type("text", "   ")
+    expect(!valid)
+    handle("submit", args: ["text"])
+    type("text", "  dEsKtOp ")
+    expect(!valid && edited && taken(text))
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}
+
+test "editing a duplicate enables Return once and a second submit cannot repeat it" {
+    scenario("duplicate")
+    handle("appear")
+    expect(!valid)
+    set(text: "")
+    type("text", "Aurora")
+    expect(valid)
+    focus("text")
+    key("return")
+    expectCall("ui.done", args: ["Aurora"], count: 1)
+    handle("submit", args: ["text"])
+    expectCall("ui.done", args: ["Aurora"], count: 1)
+}
+
+test "overlong input is blocked and an accepted initial value enables the button" {
+    scenario("over")
+    handle("appear")
+    expect(!valid)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    set(text: "")
+    type("text", "Blue")
+    expect(valid)
+    handle("primary")
+    expectCall("ui.done", args: ["Blue"])
+}
+
+test "Escape closes without returning the text" {
+    scenario("typed")
+    handle("appear")
+    expect(valid)
+    key("escape")
+    expectCall("navigate.back", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "an optional folder link name can still be cleared" {
+    set(allowEmpty: true)
+    handle("appear")
+    expect(valid)
+    handle("primary")
+    expectCall("ui.done", args: [""])
+}

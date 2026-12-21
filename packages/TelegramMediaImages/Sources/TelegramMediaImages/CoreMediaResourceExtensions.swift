@@ -1,8 +1,6 @@
 import Foundation
-import Cocoa
 import TelegramCore
 import Postbox
-import TGUIKit
 import TelegramTheme
 import TelegramMediaResources
 
@@ -36,21 +34,25 @@ public func mediaResourceMIMEType(from media:Media?) -> String? {
     return nil
 }
 
-public func mediaResourceName(from media:Media?, ext:String?) -> String {
-    
-    let dateFormatter = DateFormatter()
-    dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-    let ext = ext ?? ".file"
-    if let media = media as? TelegramMediaFile {
-        return media.fileName ?? "FILE " + dateFormatter.string(from: Date()) + "." + ext
-    } else if media is TelegramMediaImage {
-        return "IMAGE " + dateFormatter.string(from: Date())  + "." + ext
-    }
-    return "FILE " + dateFormatter.string(from: Date())  + "." + ext
-}
+private let mediaResourceNameDateFormatterLock = NSLock()
+private let mediaResourceNameDateFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+    return formatter
+}()
 
-public func fileExtenstion(_ file: TelegramMediaFile) -> String {
-    return fileExt(file.mimeType) ?? file.fileName?.nsstring.pathExtension ?? ""
+public func mediaResourceName(from media:Media?, ext:String?) -> String {
+    if let media = media as? TelegramMediaFile, let fileName = media.fileName {
+        return fileName
+    }
+    mediaResourceNameDateFormatterLock.lock()
+    let timestamp = mediaResourceNameDateFormatter.string(from: Date())
+    mediaResourceNameDateFormatterLock.unlock()
+    let resolvedExt = ext ?? "file"
+    if media is TelegramMediaImage {
+        return "IMAGE " + timestamp + "." + resolvedExt
+    }
+    return "FILE " + timestamp + "." + resolvedExt
 }
 
 public protocol LocalMediaBoxResource: TelegramMediaResource {}

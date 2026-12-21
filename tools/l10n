@@ -10,11 +10,11 @@ import tempfile
 sys.dont_write_bytecode = True
 
 from l10n_catalog import Catalog, CatalogError, ENGLISH_CATALOG, LEGACY_POSITION_LAYOUTS, parameter_types, read_catalog
-from l10n_generate import PLURAL_FORMS, is_generated, render, render_loom_keys
+from l10n_generate import PLURAL_FORMS, is_generated, render
 from l10n_source import find_targets, rewrite, scan_file
 
 
-OWNED_ROOTS = ("packages", "tools/agent-harness/Packages", "Telegram-Mac", "TelegramShare", "tools/screen-lab", "tools/perflab/LockdownConfirmationLab")
+OWNED_ROOTS = ("packages", "tools/agent-harness/Packages", "Telegram-Mac", "TelegramShare")
 
 
 def target_picker(root, found, requested):
@@ -46,7 +46,8 @@ def _scan_files(paths):
 
 
 def collect(targets, catalog, root):
-    entries = defaultdict(dict)
+    accessors = defaultdict(dict)
+    used_keys = set()
     references = {}
     issues = set()
     tables = {"key": catalog.entries, "legacy": catalog.legacy, "typed": catalog.typed}
@@ -69,10 +70,12 @@ def collect(targets, catalog, root):
                 if ref.required:
                     issues.add(f"{ref.file.relative_to(root)}:{ref.line}: unknown localization {ref.kind} {ref.spelling!r}")
             else:
-                entries[target][entry.key] = entry
+                used_keys.add(entry.key)
+                if ref.kind in ("typed", "legacy"):
+                    accessors[target][entry.key] = entry
     if issues:
         raise CatalogError("\n".join(sorted(issues)))
-    return entries, references
+    return accessors, used_keys, references
 
 
 def output_for(target):
@@ -104,18 +107,14 @@ def apply_changes(changes):
                     temporary.unlink(missing_ok=True)
 
 
-def generated_changes(root, targets, entries, references):
+def generated_changes(root, targets, accessors):
     changes = {}
     for target in targets:
         path = output_for(target)
         if require_workspace_file(root, path) != path:
             raise ValueError(f"generated output must have its own path: {path.relative_to(root)}")
-        used = entries[target]
-        expected = None
-        if used:
-            has_swift_access = any(ref.file.suffix == ".swift" and ref.required for ref in references[target])
-            source = render(used.values(), import_runtime=target.name != "Localization") if has_swift_access else render_loom_keys(used.values())
-            expected = source.encode()
+        entries = accessors[target].values()
+        expected = render(entries, import_runtime=target.name != "Localization").encode() if entries else None
         actual = path.read_bytes() if path.is_file() else None
         if actual != expected:
             if actual is not None and not is_generated(actual):
@@ -176,10 +175,9 @@ def translation_issues(root, catalog):
     return issues, missing
 
 
-def lint(root, catalog, entries, show_all):
+def lint(root, catalog, used, show_all):
     issues, missing = translation_issues(root, catalog)
     issues.extend(catalog.placeholder_issues)
-    used = {key for target_entries in entries.values() for key in target_entries}
     related = {f"{key.removesuffix('_other')}_{suffix}" for key in used if key.endswith("_other") for suffix in PLURAL_FORMS.values()}
     unused = sorted(set(catalog.entries) - used - related)
     for issue in issues:
@@ -222,9 +220,9 @@ def main(argv=None):
                 print(f"{target.package_dir.relative_to(root)}:{target.name}\t{output_for(target).relative_to(root)}")
             return 0
         catalog = Catalog.load(root / ENGLISH_CATALOG)
-        entries, references = collect(targets, catalog, root)
+        accessors, used_keys, references = collect(targets, catalog, root)
         if args.command == "lint":
-            return int(lint(root, catalog, entries, args.all))
+            return int(lint(root, catalog, used_keys, args.all))
         issues = list(catalog.placeholder_issues)
         if getattr(args, "check_translations", False):
             translation_errors, _ = translation_issues(root, catalog)
@@ -238,11 +236,11 @@ def main(argv=None):
                 path.resolve() in migrated for path in target.sources if path.suffix == ".swift"
             )]
             if added_owners:
-                owner_entries, owner_references = collect(added_owners, catalog, root)
-                entries.update(owner_entries)
+                owner_accessors, _, owner_references = collect(added_owners, catalog, root)
+                accessors.update(owner_accessors)
                 references.update(owner_references)
                 targets.extend(added_owners)
-        generated = generated_changes(root, targets, entries, references)
+        generated = generated_changes(root, targets, accessors)
         if not selectors:
             generated.update((path, None) for path in orphaned_outputs(root, known_targets))
         if getattr(args, "check", False):

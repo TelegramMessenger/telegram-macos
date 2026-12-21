@@ -1,0 +1,22 @@
+test "import without a choice beeps and reveals the first account" {
+    handle("primary")
+    expectCall("ui.beep", count: 1)
+    expectCall("ui.revealMinimal", args: ["account-0", "top"], count: 1)
+    expectCall("ui.publish", count: 0)
+}
+
+test "a chosen account is imported once" {
+    tap("account-1")
+    expect(state("selected") == 1)
+    handle("primary")
+    expectCall("ui.publish", args: [1], count: 1)
+    expectCall("ui.done", count: 1)
+    handle("primary")
+    expectCall("ui.publish", count: 1)
+}
+
+test "tapping the chosen account again clears it" {
+    tap("account-0")
+    tap("account-0")
+    expect(state("selected") == -1)
+}

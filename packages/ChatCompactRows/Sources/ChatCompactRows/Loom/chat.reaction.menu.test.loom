@@ -1,0 +1,25 @@
+test "Quick reaction and removal for a non-premium tag" {
+    handle("quick", args: [nil])
+    expect(state("items") == [["title": "Set As Quick", "icon": "menu_add_to_favorites", "id": "quick"]])
+    handle("tag", args: [["current": false, "premium": false]])
+    expect(state("items") == [["title": "Remove Tag", "icon": "menu_tag_remove", "id": "remove", "destructive": true]])
+}
+
+test "Filter and label actions follow selection and premium status" {
+    handle("tag", args: [["current": false, "premium": true]])
+    expect(state("items") == [["title": "Filter by Tag", "icon": "menu_tag_filter", "id": "filter"],
+        ["title": "Add Name", "icon": "menu_tag_rename", "id": "rename"], ["separator": true],
+        ["title": "Remove Tag", "icon": "menu_tag_remove", "id": "remove", "destructive": true]])
+    handle("tag", args: [["current": true, "premium": true, "label": "Work"]])
+    expect(state("items") == [["title": "Edit Name", "icon": "menu_tag_rename", "id": "rename"], ["separator": true],
+        ["title": "Remove Tag", "icon": "menu_tag_remove", "id": "remove", "destructive": true]])
+}
+
+test "Reactors preserve order and custom emoji packs follow a divider" {
+    handle("people", args: [["names": ["Ab", "Cd"], "pack": false]])
+    expect(state("items") == [["custom": "peer", "index": 0, "title": "Ab"], ["custom": "peer", "index": 1, "title": "Cd"]])
+    handle("people", args: [["names": ["abcdefghijklmnopqrstuvwxyz"], "pack": true]])
+    expect(state("items")[0].title == "abcdefghijklmnopqrstuv...")
+    expect(state("items")[1].separator)
+    expect(state("items")[2].custom == "pack")
+}

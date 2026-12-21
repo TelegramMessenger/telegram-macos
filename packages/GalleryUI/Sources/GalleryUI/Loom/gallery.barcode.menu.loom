@@ -1,0 +1,12 @@
+state items = []
+
+on menu(hasLink) {
+    items = hasLink ? [
+        ["title": l10n("Chat.Message.OpenLink"), "icon": "menu_open_with", "id": "openLink"],
+        ["title": l10n("Text.Context.Copy.Link"), "icon": "menu_copy_link", "id": "copyLink"]
+    ] : [
+        ["title": l10n("Context.Copy"), "icon": "menu_copy", "id": "copyPayload"]
+    ]
+}
+
+VStack {}

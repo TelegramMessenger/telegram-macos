@@ -1,0 +1,120 @@
+test "media expansion, dependency toggles, disabled voice toast and normalize match base fixtures" {
+    expect(element("right_4").text == "Send Media 9/10")
+    expect(!element("right_128").exists)
+
+    tap("right_4")
+    expect(element("right_128").exists)
+
+    tap("right_128")
+    expect(state("editedFlags") == 41943168)
+    expect(element("right_4").text == "Send Media 8/10")
+
+    tap("right_8388608")
+    expectCall("ui.toast", count: 1)
+
+    handle("toggleRight", args: [4, false])
+    expect(state("editedFlags") == 200802708)
+
+    handle("primary")
+    expectCall("ui.done", args: [["flags": 200802812, "until": 2147483647]])
+}
+
+test "exception normalizes banReadMessages and gif flags with defaults and checks duration boundaries" {
+    scenario("exception")
+    set(durationChoices: false)
+    expect(element("right_262144").exists)
+    expect(contains(element("timeout").text, "1 hour"))
+    expect(element("delete").exists)
+
+    handle("durationPicked", args: [86400])
+    expect(contains(element("timeout").text, "1 day"))
+    handle("durationPicked", args: [604800])
+    expect(contains(element("timeout").text, "1 week"))
+    handle("durationPicked", args: [2592000])
+    expect(contains(element("timeout").text, "1 month"))
+    handle("durationPicked", args: [2147483647])
+    expect(contains(element("timeout").text, "Forever"))
+
+    handle("primary")
+    expectCall("ui.done", args: [["flags": 131192, "until": 2147483647]])
+}
+
+test "stray stickers flag clears when gifs is not banned" {
+    scenario("stickers")
+    tap("right_33554432")
+    tap("right_33554432")
+    handle("primary")
+    expectCall("ui.done", args: [["flags": 525312, "until": 2147483647]])
+}
+
+test "delete exception returns zero flags and zero until" {
+    scenario("exception")
+    tap("delete")
+    expectCall("ui.done", args: [["flags": 0, "until": 0]])
+}
+
+test "submit unedited fixtures 1" {
+    expect(submitsUnedited("", true, nil) == true)
+    expect(submitsUnedited("creator", true, nil) == false)
+    expect(submitsUnedited("creator", true, nil) == false)
+    expect(submitsUnedited("member", true, nil) == true)
+    expect(submitsUnedited("member", true, nil) == true)
+    expect(submitsUnedited("member", true, 4) == false)
+    expect(submitsUnedited("", true, nil) == true)
+    expect(submitsUnedited("creator", true, nil) == false)
+    expect(submitsUnedited("creator", true, nil) == false)
+    expect(submitsUnedited("member", true, nil) == true)
+    expect(submitsUnedited("member", true, nil) == true)
+    expect(submitsUnedited("member", true, 4) == false)
+    expect(submitsUnedited("", false, nil) == false)
+    expect(submitsUnedited("creator", false, nil) == false)
+    expect(submitsUnedited("creator", false, nil) == false)
+    expect(submitsUnedited("member", false, nil) == true)
+    expect(submitsUnedited("member", false, nil) == true)
+    expect(submitsUnedited("member", false, 4) == false)
+}
+
+test "the member's presence is worded in the document" {
+    expect(memberStatus(["kind": "user", "presence": ["status": "lastWeek", "at": 0]]) == "last seen within a week")
+    expect(memberStatus(["kind": "bot", "presence": ["status": "longAgo", "at": 0]]) == "bot")
+    expect(memberStatus(["kind": "user", "presence": nil]) == "last seen recently")
+    expect(memberStatus(["kind": "user", "presence": ["status": "longAgo", "at": 0]]) == "last seen a long time ago")
+    expect(memberStatus(["kind": "user", "presence": ["status": "online", "at": 4102444800]]) == "online")
+    expect(!memberOnline(["kind": "user", "presence": ["status": "lastWeek", "at": 0]]))
+}
+
+test "the attribution names the admin who added the exception" {
+    scenario("exception")
+    expect(attribution().author == "Admin")
+    set(author: ["id": "5", "kind": "user", "title": "", "deleted": true])
+    expect(attribution().author == "Deleted Account")
+    set(bannedAt: nil)
+    expect(attribution() == nil)
+    expect(!element("delete").exists)
+}
+
+test "a chat without default rights stays unavailable" {
+    scenario("unavailable")
+    expect(!available())
+    handle("primary")
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "duration choices support a custom expiry and a return to forever" {
+    set(durationChoices: true)
+    tap("duration_604800")
+    expect(until() == 1800604800)
+    tap("duration_custom")
+    expectCall("ui.pickDate", count: 1)
+    handle("customUntil", args: [1799999999])
+    expect(until() == 1800604800)
+    handle("customUntil", args: [1800007200])
+    expect(until() == 1800007200)
+    tap("duration_2147483647")
+    expect(until() == forever)
+}
+
+test "the restriction editor presents exactly one duration control" {
+    expect(element("timeout").exists != state("durationChoices"))
+    expect(element("duration_custom").exists == state("durationChoices"))
+}

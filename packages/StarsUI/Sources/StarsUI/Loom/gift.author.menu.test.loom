@@ -1,0 +1,7 @@
+test "Gift author with and without optional details" {
+    handle("menu", args: [["name": "Owner", "avatar": true, "username": "handle", "bio": "Owner bio"]])
+    expect(state("items") == [["custom": "avatar"], ["title": "Owner", "icon": "menu_open_profile", "id": "open"],
+        ["title": "handle", "icon": "menu_atsign", "id": "open"], ["title": "Owner bio", "icon": "menu_bio", "id": "open", "tail": false, "wrap": 200]])
+    handle("menu", args: [["name": "Owner", "avatar": false, "bio": ""]])
+    expect(state("items") == [["title": "Owner", "icon": "menu_open_profile", "id": "open"]])
+}

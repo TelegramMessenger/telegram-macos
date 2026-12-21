@@ -1,16 +1,13 @@
 import Cocoa
 import InlineStickerLayer
-import InlineStickers
 import LocalAnimations
-import Postbox
-import Reactions
 import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramUtils
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 
 public enum NewsReactionEffects {
     public static func play(context: any AccountContextProtocol, landing: NewsReactionLanding) {
@@ -25,7 +22,7 @@ public enum NewsReactionEffects {
             source = window.convertFromScreen(context.window.convertToScreen(from))
         }
         landing.conceal(true)
-        parabollicReactionAnimation(layer, fromPoint: NSPoint(x: source.midX, y: source.midY), toPoint: NSPoint(x: landing.icon.midX, y: landing.icon.midY), window: window, completion: { _ in
+        LoomParabola.animate(layer, fromPoint: NSPoint(x: source.midX, y: source.midY), toPoint: NSPoint(x: landing.icon.midX, y: landing.icon.midY), in: window, completion: { _ in
             land(context: context, landing: landing, flew: true)
         }, duration: 0.2)
     }
@@ -50,17 +47,17 @@ public enum NewsReactionEffects {
             return
         }
         if flew {
-            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .default)
+            Platform.current.haptics.perform(.levelChange, performanceTime: .default)
         }
         playCenter(context: context, landing: landing, content: content)
         playAround(context: context, landing: landing, content: content)
     }
 
-    private static func place(_ view: EmojiAnimationEffectView, icon: NSRect) {
-        var point = view.convert(NSMakePoint(icon.minX, icon.maxY), from: nil)
-        point.x -= (view.animationSize.width - icon.width) / 2
-        point.y -= (view.animationSize.height - icon.height) / 2
-        view.updatePoint(point, transition: .immediate)
+    private static func place(_ effect: EmojiAnimationEffect, icon: NSRect) {
+        var point = effect.view.convert(NSMakePoint(icon.minX, icon.maxY), from: nil)
+        point.x -= (effect.animationSize.width - icon.width) / 2
+        point.y -= (effect.animationSize.height - icon.height) / 2
+        effect.updatePoint(point)
     }
 
     private static func playCenter(context: any AccountContextProtocol, landing: NewsReactionLanding, content: NSView) {
@@ -81,8 +78,12 @@ public enum NewsReactionEffects {
                 landing.conceal(false)
                 return
             }
-            let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("drawn-reaction-center-\(value)"), size: size), cachePurpose: .none, playPolicy: .once, metalSupport: false)
-            let view = EmojiAnimationEffectView(animation: .builtin(animation), animationSize: size, animationPoint: .zero, frameRect: content.bounds)
+            let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("drawn-reaction-center-\(value)"), size: size), cachePurpose: .none, playPolicy: .once)
+            guard let effect = EmojiAnimationEffect(context: context, animation: .builtin(animation), animationSize: size, animationPoint: .zero, frameRect: content.bounds) else {
+                landing.conceal(false)
+                return
+            }
+            let view = effect.view
             var finished = false
             let finish: () -> Void = { [weak view] in
                 guard !finished else { return }
@@ -92,13 +93,13 @@ public enum NewsReactionEffects {
             }
             animation.triggerOn = (LottiePlayerTriggerFrame.last, finish, {})
             content.addSubview(view)
-            place(view, icon: landing.icon)
+            place(effect, icon: landing.icon)
             landing.conceal(true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: finish)
         })
     }
 
-    private static func playStarsAround(landing: NewsReactionLanding, content: NSView, animationSize: NSSize) {
+    private static func playStarsAround(context: any AccountContextProtocol, landing: NewsReactionLanding, content: NSView, animationSize: NSSize) {
         let effects: [LocalAnimatedSticker] = [.premium_reaction_effect_1, .premium_reaction_effect_2, .premium_reaction_effect_3, .premium_reaction_effect_4, .premium_reaction_effect_5]
         guard let effect = effects.randomElement() else { return }
         Queue.concurrentDefaultQueue().async {
@@ -106,12 +107,19 @@ public enum NewsReactionEffects {
             Queue.mainQueue().async { [weak content] in
                 guard let content, content.window != nil else { return }
                 let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("_reaction_e_\(effect.rawValue)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
-                let view = EmojiAnimationEffectView(animation: .builtin(animation), animationSize: animationSize, animationPoint: .zero, frameRect: content.bounds)
-                animation.triggerOn = (LottiePlayerTriggerFrame.last, { [weak view] in view?.removeFromSuperview() }, {})
-                content.addSubview(view)
-                place(view, icon: landing.icon)
+                playOnce(context: context, animation, size: animationSize, icon: landing.icon, content: content)
             }
         }
+    }
+
+    private static func playOnce(context: any AccountContextProtocol, _ animation: LottieAnimation, size: NSSize, icon: NSRect, content: NSView) {
+        guard let effect = EmojiAnimationEffect(context: context, animation: .builtin(animation), animationSize: size, animationPoint: .zero, frameRect: content.bounds) else {
+            return
+        }
+        let view = effect.view
+        animation.triggerOn = (LottiePlayerTriggerFrame.last, { [weak view] in view?.removeFromSuperview() }, {})
+        content.addSubview(view)
+        place(effect, icon: icon)
     }
 
     private static func playAround(context: any AccountContextProtocol, landing: NewsReactionLanding, content: NSView) {
@@ -127,7 +135,7 @@ public enum NewsReactionEffects {
                 state?.reactions.first(where: { $0.value.string == file?.customEmojiText })
             }
         case .stars:
-            playStarsAround(landing: landing, content: content, animationSize: animationSize)
+            playStarsAround(context: context, landing: landing, content: content, animationSize: animationSize)
             return
         }
         let animation = reaction |> mapToSignal { reaction -> Signal<LottieAnimation?, NoError> in
@@ -142,17 +150,19 @@ public enum NewsReactionEffects {
         _ = animation.startStandalone(next: { [weak content] animation in
             guard let content, content.window != nil else { return }
             if let animation {
-                let view = EmojiAnimationEffectView(animation: .builtin(animation), animationSize: animationSize, animationPoint: .zero, frameRect: content.bounds)
-                animation.triggerOn = (LottiePlayerTriggerFrame.last, { [weak view] in view?.removeFromSuperview() }, {})
-                content.addSubview(view)
-                place(view, icon: landing.icon)
+                playOnce(context: context, animation, size: animationSize, icon: landing.icon, content: content)
             } else if case let .custom(fileId) = value {
                 let size = NSMakeSize(animationSize.width * 2, animationSize.height * 2)
-                let effect = CustomReactionEffectView(frame: size.bounds, context: context, fileId: fileId, style: .inlinePattern(mirrored: mirrored))
-                let view = EmojiAnimationEffectView(animation: .custom(effect), animationSize: size, animationPoint: .zero, frameRect: content.bounds)
+                guard let effect = CustomReactionEffect(frame: size.bounds, context: context, fileId: fileId, style: .inlinePattern(mirrored: mirrored)) else {
+                    return
+                }
+                guard let emoji = EmojiAnimationEffect(context: context, animation: .custom(effect), animationSize: size, animationPoint: .zero, frameRect: content.bounds) else {
+                    return
+                }
+                let view = emoji.view
                 effect.triggerOnFinish = { [weak view] in view?.removeFromSuperview() }
                 content.addSubview(view)
-                place(view, icon: landing.icon)
+                place(emoji, icon: landing.icon)
             }
         })
     }

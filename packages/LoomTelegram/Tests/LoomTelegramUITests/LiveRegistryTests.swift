@@ -77,15 +77,14 @@ final class LiveRegistryTests: XCTestCase {
     }
 
     func testSidebarEditKeepsTheNavigationStackAndTrailingPane() throws {
-        let split = LoomSplitView(frame: NSRect(x: 0, y: 0, width: 1_200, height: 500))
+        let split = LoomSplit(frame: NSRect(x: 0, y: 0, width: 1_200, height: 500))
         let sidebar = SplitTestPane(width: 300)
         let main = SplitTestPane(width: 900)
         let topics = SplitTestPane(width: 400)
-        let rootPage = NSView()
-        let pushedPage = NSView()
-        let navigation = LoomNavigationView(frame: main.view.bounds, root: rootPage)
-        navigation.push(pushedPage, animated: false)
-        main.view.addSubview(navigation)
+        let rootPage = NSView(frame: main.view.bounds)
+        let pushedPage = NSView(frame: main.view.bounds)
+        main.view.addSubview(rootPage)
+        main.view.addSubview(pushedPage)
         split.setProportion(LoomSplitProportion(min: 650, max: 1_250), state: .dual)
         split.add(pane: sidebar, proportion: LoomSplitProportion(min: 300, max: 300))
         split.add(pane: main, proportion: LoomSplitProportion(min: 380, max: .greatestFiniteMagnitude))
@@ -102,11 +101,10 @@ final class LiveRegistryTests: XCTestCase {
         try write(layout("trailing"))
         XCTAssertTrue(waitUntil { split.sidebarSide == .trailing })
         XCTAssertGreaterThan(sidebar.view.frame.minX, oldSidebarX)
-        XCTAssertTrue(navigation.top === pushedPage)
+        XCTAssertTrue(main.view.subviews.last === pushedPage)
+        XCTAssertTrue(rootPage.superview === main.view)
         XCTAssertEqual(main.events, lifecycle)
         XCTAssertNotNil(topics.view.superview)
-        XCTAssertTrue(navigation.pop(animated: false) === pushedPage)
-        XCTAssertTrue(navigation.top === rootPage)
         withExtendedLifetime(subscription) {}
     }
 
@@ -127,8 +125,9 @@ final class LiveRegistryTests: XCTestCase {
 
     func testCheckoutPreludeMatchesBundledPrelude() throws {
         let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: package.appendingPathComponent("Sources/LoomTelegram/Resources/prelude.loom"), encoding: .utf8)
-        XCTAssertTrue(LoomPrelude.expand(source) == LoomPrelude.telegram)
+        let resources = package.appendingPathComponent("Sources/LoomTelegram/Resources")
+        let source = try String(contentsOf: resources.appendingPathComponent("prelude.loom"), encoding: .utf8)
+        XCTAssertTrue(LoomPrelude.expand(LoomPrelude.assemble(source, families: resources.appendingPathComponent("families"))) == LoomPrelude.telegram)
     }
 }
 #endif

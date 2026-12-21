@@ -1,0 +1,9 @@
+component ToastBadge(icon, chrome = nil) {
+    ZStack {
+        Icon(icon.name).frame(width: icon.width, height: icon.height).id("icon")
+    }
+    .pixelCenter("round")
+    .frame(width: 80, height: 80)
+    .background("toast")
+    .cornerRadius(8)
+}

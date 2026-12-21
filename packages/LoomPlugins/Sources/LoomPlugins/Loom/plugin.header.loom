@@ -4,7 +4,6 @@ state buttons = []
 
 HStack(spacing: 4) {
     for button in buttons key button.id {
-        Button(button.title) { emit("pick", button.id) }
-            .font(size: 12, weight: .semibold).lineLimit(1).padding(h: 6)
+        PluginBarButton(title: button.title).onTap { emit("pick", button.id) }
     }
 }.padding(h: 4, v: 3).fillWidth().fillHeight()

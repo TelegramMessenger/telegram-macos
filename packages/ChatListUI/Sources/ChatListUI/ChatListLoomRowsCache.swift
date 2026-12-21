@@ -1,5 +1,6 @@
-import Cocoa
-import DateUtils
+import InputDataUI
+import Foundation
+import ObjcUtils
 import Localization
 import LoomCore
 import Postbox
@@ -8,13 +9,14 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 
 extension ChatListLoomRows {
     final class DateCache {
         private var dayStart: Double = 0
         private var todayStart: Int32 = 0
         private var todayEnd: Int32 = 0
+        private(set) var refreshAt: Double = 0
         private var gmtOffset: Int32 = 0
         private var timeZoneId = ""
         private var language: TelegramLocalization?
@@ -22,9 +24,9 @@ extension ChatListLoomRows {
         private var days: [Int32: (start: Int32, end: Int32, text: String)] = [:]
         private var lastDay: (start: Int32, end: Int32, text: String) = (0, 0, "")
 
-        func prepare(now: Date, dayStart: Double) {
+        func prepare(now: Date, dayStart: Double, calendar: Calendar = .current) {
             let lang = appCurrentLanguage
-            let tz = TimeZone.current
+            let tz = calendar.timeZone
             let offset = Int32(tz.secondsFromGMT(for: now))
             let tzId = tz.identifier
             if self.dayStart == dayStart && self.language === lang && self.gmtOffset == offset && self.timeZoneId == tzId { return }
@@ -33,8 +35,9 @@ extension ChatListLoomRows {
             self.gmtOffset = offset
             self.timeZoneId = tzId
             self.todayStart = Int32(clamping: Int64(dayStart))
-            let next = Calendar.current.date(byAdding: .day, value: 1, to: Date(timeIntervalSince1970: dayStart))?.timeIntervalSince1970 ?? (dayStart + 86_400)
+            let next = calendar.dateInterval(of: .day, for: now)?.end.timeIntervalSince1970 ?? (dayStart + 86_400)
             self.todayEnd = Int32(clamping: Int64(next))
+            self.refreshAt = next + 1
             minutes.removeAll(keepingCapacity: true)
             days.removeAll(keepingCapacity: true)
             lastDay = (0, 0, "")
@@ -97,6 +100,27 @@ extension ChatListLoomRows {
         var orderOps: [OrderOp]
         var pinnedKeys: [String]?
         var preload: [ChatHistoryPreloadItem]?
+
+        mutating func append(_ next: Delta) {
+            if !upsertedEntries.isEmpty && !next.removedKeys.isEmpty {
+                let removed = Set(next.removedKeys)
+                upsertedEntries.removeAll { removed.contains($0.0) }
+            }
+            if !upsertedLegacy.isEmpty && !next.removedLegacy.isEmpty {
+                let removed = Set(next.removedLegacy)
+                upsertedLegacy.removeAll { removed.contains($0.0) }
+            }
+            headOps.append(contentsOf: next.headOps)
+            pinnedOps.append(contentsOf: next.pinnedOps)
+            restOps.append(contentsOf: next.restOps)
+            removedKeys.append(contentsOf: next.removedKeys)
+            upsertedEntries.append(contentsOf: next.upsertedEntries)
+            upsertedLegacy.append(contentsOf: next.upsertedLegacy)
+            removedLegacy.append(contentsOf: next.removedLegacy)
+            orderOps.append(contentsOf: next.orderOps)
+            if let keys = next.pinnedKeys { pinnedKeys = keys }
+            if let items = next.preload { preload = items }
+        }
     }
 
     static func apply(_ delta: Delta, entries: inout [String: AppearanceWrapperEntry<UIChatListEntry>], legacy: inout [String: ChatListRow], order: inout [String]) {
@@ -163,7 +187,6 @@ extension ChatListLoomRows {
         var records: [String: (AppearanceWrapperEntry<UIChatListEntry>, Value)] = [:]
         var stale: [String: Value] = [:]
         var legacy: [String: (AppearanceWrapperEntry<UIChatListEntry>, ChatListRow, CGFloat)] = [:]
-        let auctionGiftFiles = AuctionGiftFiles()
         var presenceExpiries: [String: Double] = [:]
         var dayStart: Double = 0
         var compact = false
@@ -216,15 +239,6 @@ extension ChatListLoomRows {
             if evicted > 0 { clearOps() }
             return evicted
         }
-
-        var recordCount: Int { records.count }
-
-        func hasRecord(for key: String) -> Bool { records[key] != nil }
-
-        func storePending(_ entry: AppearanceWrapperEntry<UIChatListEntry>, key: String, expiresAt: Double? = nil) {
-            records[key] = (entry, ChatListLoomRows.pendingRecord(key: key))
-            if let expiresAt { presenceExpiries[key] = expiresAt }
-        }
     }
 
     static func presenceOfflineAt(_ presence: TelegramUserPresence?, timeDifference: TimeInterval, now: Double) -> Double? {
@@ -235,22 +249,38 @@ extension ChatListLoomRows {
         return nil
     }
 
+    private static func presenceExpiry(for entry: UIChatListEntry, context: any AccountContextProtocol, now: Double) -> Double? {
+        guard case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry,
+              let presence = item.presence?._asPresence(), item.storyStats?.hasLiveItems != true,
+              context.peerId != item.renderedPeer.peerId, item.renderedPeer.peerId != servicePeerId else { return nil }
+        return presenceOfflineAt(presence, timeDifference: context.timeDifference, now: now)
+    }
+
     static let rowHeight: CGFloat = 70
     static let deferThreshold = 8
+    private static let preloadLimit = 30
+    private static let pendingShape = LoomShape.of(sorted: ["height", "id", "kind", "next"])
 
-    static func pendingRecord(key: String) -> Value {
-        .record(LoomRecord(shape: stubRecordShape, values: [.double(Double(rowHeight)), .string(key), .string("pending")]))
+    static func pendingRecord(key: String, next: String = "") -> Value {
+        .record(LoomRecord(shape: pendingShape, values: [.double(Double(rowHeight)), .string(key), .string("pending"), .string(next)]))
+    }
+
+    private static func sameRow(_ lhs: AppearanceWrapperEntry<UIChatListEntry>, _ rhs: AppearanceWrapperEntry<UIChatListEntry>) -> Bool {
+        if lhs === rhs, case .chat = lhs.entry { return true }
+        return lhs.entry == rhs.entry && lhs.appearance == rhs.appearance
     }
 
     static func deferrable(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], cache: Cache, window: Int) -> Bool {
         guard entries.count > window + deferThreshold else { return false }
+        let hasRecords = !cache.records.isEmpty
         var count = 0
         for entry in entries[window...] where entry.entry.index.pinningIndex == nil {
-            let key = self.key(entry.entry.stableId)
-            if cache.records[key]?.0 != entry {
-                count += 1
-                if count >= deferThreshold { return true }
+            if hasRecords {
+                let key = self.key(entry.entry.stableId)
+                if let cached = cache.records[key], sameRow(cached.0, entry) { continue }
             }
+            count += 1
+            if count >= deferThreshold { return true }
         }
         return false
     }
@@ -267,8 +297,8 @@ extension ChatListLoomRows {
                 guard case var .record(fields) = list[i] else { continue }
                 if fields.shape !== lastShape {
                     lastShape = fields.shape
-                    idAt = fields.keys.firstIndex(of: "id") ?? -1
-                    nextAt = fields.keys.firstIndex(of: "next") ?? -1
+                    idAt = fields.shape.index(of: "id") ?? -1
+                    nextAt = fields.shape.index(of: "next") ?? -1
                 }
                 guard idAt >= 0, case let .string(id) = fields.values[idAt] else { continue }
                 defer { next = id }
@@ -276,10 +306,11 @@ extension ChatListLoomRows {
                 let value: Value
                 if nextAt >= 0 {
                     list[i] = .null
-                    let entry = cache.records.removeValue(forKey: id)?.0
+                    let index = cache.records.index(forKey: id)
+                    if let index { cache.records.values[index].1 = .null }
                     fields["next"] = .string(next)
                     value = .record(fields)
-                    if let entry { cache.records[id] = (entry, value) }
+                    if let index { cache.records.values[index].1 = value }
                 } else {
                     let source = ObjectIdentifier(fields.shape)
                     let target: (shape: LoomShape, at: Int)
@@ -309,7 +340,13 @@ extension ChatListLoomRows {
         pass(&head)
     }
 
-    static func prepare(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], cache: Cache, width: CGFloat, groupId: EngineChatList.Group, context: any AccountContextProtocol, window: Int = .max, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow, seedOps: Bool = false) -> Prepared {
+    static func dependsOnWidth(_ entry: UIChatListEntry, record: Value) -> Bool {
+        if case let .chat(_, _, _, _, _, _, _, _, folders, _, _, _) = entry, folders?.showTags == true { return true }
+        guard case let .record(fields) = record else { return false }
+        return fields["topic"]?.text.isEmpty == false || fields["chips"] != nil
+    }
+
+    static func prepare(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], cache: Cache, width: CGFloat, groupId: EngineChatList.Group, context: any AccountContextProtocol, window: Int = .max, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow, seedOps: Bool = false, unchangedKeys: [String] = []) -> Prepared {
         var head: [Value] = []
         var pinned: [Value] = []
         var rest: [Value] = []
@@ -325,32 +362,6 @@ extension ChatListLoomRows {
                 if zone == 1 { zone = 2 }
                 if zone == 0 { head.append(record) } else { rest.append(record) }
             }
-        }
-        func remainingViewportFields() -> (heightBefore: Double, followsSpace: Bool, sessionHeight: Double?, deprecatedHeight: Double?, birthdayHeight: Double?) {
-            var heightBefore = 0.0
-            var followsSpace = false
-            var sessionHeight: Double?
-            var deprecatedHeight: Double?
-            var birthdayHeight: Double?
-            for section in [head, pinned, rest] {
-                for case let .record(record) in section {
-                    let kind = record["kind"]?.asString
-                    if kind == "space" {
-                        followsSpace = true
-                    } else {
-                        let height = record["height"]?.asDouble ?? Double(rowHeight)
-                        heightBefore += height
-                        if kind == "session" {
-                            sessionHeight = height
-                        } else if kind == "deprecated" {
-                            deprecatedHeight = height
-                        } else if kind == "birthday" {
-                            birthdayHeight = height
-                        }
-                    }
-                }
-            }
-            return (heightBefore, followsSpace, sessionHeight, deprecatedHeight, birthdayHeight)
         }
         let compact = context.layout == .minimisize
         if cache.compact != compact {
@@ -371,9 +382,10 @@ extension ChatListLoomRows {
         }
         let nowDate = Date()
         let now = nowDate.timeIntervalSince1970
-        let dayStart = Calendar.current.startOfDay(for: nowDate).timeIntervalSince1970
+        let calendar = Calendar.current
+        let dayStart = calendar.startOfDay(for: nowDate).timeIntervalSince1970
         cache.invalidateExpired(now: now, dayStart: dayStart)
-        cache.dates.prepare(now: nowDate, dayStart: dayStart)
+        cache.dates.prepare(now: nowDate, dayStart: dayStart, calendar: calendar)
         var tagged: Set<String> = []
         var byKey: [String: AppearanceWrapperEntry<UIChatListEntry>] = [:]
         byKey.reserveCapacity(entries.count)
@@ -384,21 +396,34 @@ extension ChatListLoomRows {
         var nextPresenceExpiries: [String: Double] = [:]
         var nextStale: [String: Value] = [:]
         var peers: [Peer] = []
-        var keys: [String] = []
         var preload: [ChatHistoryPreloadItem] = []
-        var refreshAt = dayStart + 86_401
-        keys.reserveCapacity(entries.count)
+        var refreshAt = cache.dates.refreshAt
         var pending = false
         var hideContent = false
         var autohide: Autohide?
-        var auctionTitle: NSAttributedString?
+        lazy var topicCache = TopicPreviewCache()
+        lazy var activityCache = ActivityCache()
         let hasPinned = entries.contains { $0.entry.index.pinningIndex != nil && !isAd($0.entry) && route($0.entry) == .chat }
+        var keys = unchangedKeys
+        if keys.isEmpty {
+            keys.reserveCapacity(entries.count)
+            if cache.records.isEmpty || window < entries.count {
+                for entry in entries {
+                    keys.append(key(entry.entry.stableId))
+                }
+            }
+        }
         for (position, entry) in entries.enumerated() {
-            let key = self.key(entry.entry.stableId)
+            let key: String
+            if position < keys.count {
+                key = keys[position]
+            } else {
+                key = self.key(entry.entry.stableId)
+                keys.append(key)
+            }
             if zone == 0, !hasPinned, case .chat = entry.entry { zone = 2 }
             if !hideContent, case let .chat(_, _, _, _, _, _, _, hidden, _, _, _, _) = entry.entry, hidden { hideContent = true }
-            keys.append(key)
-            if preload.count < 30, case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
+            if preload.count < preloadLimit, case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
                 preload.append(ChatHistoryPreloadItem(index: entry.entry.index, threadId: nil, isMuted: item.isMuted, hasUnread: !badgeText(item, messages: item.messages.map { $0._asMessage() }, context: context).isEmpty))
             }
             byKey[key] = entry
@@ -412,38 +437,36 @@ extension ChatListLoomRows {
                 }
             }
             if isNative(entry.entry) {
-                if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry,
-                   let presence = item.presence?._asPresence(),
-                   item.storyStats?.hasLiveItems != true,
-                   context.peerId != item.renderedPeer.peerId,
-                   item.renderedPeer.peerId != servicePeerId,
-                   let offlineAt = presenceOfflineAt(presence, timeDifference: context.timeDifference, now: now) {
+                if let offlineAt = presenceExpiry(for: entry.entry, context: context, now: now) {
                     refreshAt = min(refreshAt, offlineAt)
                     nextPresenceExpiries[key] = offlineAt
                 }
                 let pinnedChat = entry.entry.index.pinningIndex != nil && !isAd(entry.entry)
-                if let cached = cache.records[key], cached.0 == entry {
+                if let cached = cache.records[key], sameRow(cached.0, entry) {
                     place(cached.1, key: key, pinnedChat: pinnedChat)
                     nextRecords[key] = cached
+                    if cache.tagged.contains(key) { tagged.insert(key) }
                 } else if position >= window && !pinnedChat {
                     if let shown = cache.records[key]?.1 ?? cache.stale[key] {
                         place(shown, key: key, pinnedChat: false)
                         nextStale[key] = shown
                     } else {
-                        place(pendingRecord(key: key), key: key, pinnedChat: false)
+                        place(pendingRecord(key: key, next: position + 1 < keys.count ? keys[position + 1] : ""), key: key, pinnedChat: false)
                     }
                     pending = true
                     continue
                 } else {
                     let previous = cache.previousFolderTagTopicWidths.removeValue(forKey: key)
                     let previousTopicWidth = previous.flatMap { $0.entry == entry ? $0.width : nil } ?? 0
-                    if let record = record(entry.entry, key: key, groupId: groupId, savedMessages: cache.savedMessages, context: context,
-                                           width: width, dates: cache.dates, previousFolderTagTopicWidth: previousTopicWidth) {
+                    let next = position + 1 < keys.count ? keys[position + 1] : ""
+                    if let record = record(entry.entry, key: key, next: next, groupId: groupId, savedMessages: cache.savedMessages, context: context,
+                                           width: width, dates: cache.dates, previousFolderTagTopicWidth: previousTopicWidth,
+                                           topicCache: topicCache, activityCache: activityCache) {
                         place(record, key: key, pinnedChat: pinnedChat)
                         nextRecords[key] = (entry, record)
+                        if dependsOnWidth(entry.entry, record: record) { tagged.insert(key) }
                         if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
-                            peers.append(contentsOf: avatarPeers(item))
-                            peers.append(contentsOf: embeddedAuthors(item))
+                            appendRowPeers(item, to: &peers)
                         }
                     }
                 }
@@ -457,7 +480,7 @@ extension ChatListLoomRows {
                     item = cached.1
                 } else {
                     item = makeItem(entry)
-                    _ = item.makeSize(width, oldWidth: 0)
+                    item.makeSize(width)
                 }
                 legacy[key] = item
                 nextLegacy[key] = (entry, item, width)
@@ -467,47 +490,20 @@ extension ChatListLoomRows {
                     if let synthetic = synthesized(entry.entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [$0] } ?? [] }), let record = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: cache.dates) {
                         row = applySynthetic(record, synthetic.synthetic)
                         if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
-                            peers.append(contentsOf: avatarPeers(chat))
+                            appendRowPeers(chat, to: &peers, includeAuthors: false)
                         }
                     }
                 case .archive:
-                    row = archiveRecord(entry.entry, key: key, item: item, width: width, context: context, dates: cache.dates)
+                    row = archiveRecord(entry.entry, key: key, item: item, context: context, dates: cache.dates)
                 case .state:
-                    if var state = ChatListChromeLoomLibrary.stateRecord(entry: entry.entry, item: item, key: key) {
-                        if case let .birthdays(birthdays) = entry.entry {
-                            peers.append(contentsOf: birthdays.prefix(2).map { $0.peer._asPeer() })
-                        }
-                        if let auction = item as? ChatListAuctionInfoItem {
-                            auctionTitle = auction.title
-                        }
-                        switch entry.entry {
-                        case .empty, .loading:
-                            let fields = remainingViewportFields()
-                            state["heightBefore"] = .double(fields.heightBefore)
-                            state["followsSpace"] = .bool(fields.followsSpace)
-                            if let sessionHeight = fields.sessionHeight {
-                                state["sessionHeightBefore"] = .double(sessionHeight)
-                            }
-                            if let deprecatedHeight = fields.deprecatedHeight {
-                                state["deprecatedHeightBefore"] = .double(deprecatedHeight)
-                            }
-                            if let birthdayHeight = fields.birthdayHeight {
-                                state["birthdayHeightBefore"] = .double(birthdayHeight)
-                            }
-                        default:
-                            break
-                        }
-                        state["id"] = .string(key)
-                        state["height"] = .double(Double(item.height))
-                        state["compact"] = .bool(width <= 70)
-                        row = .record(state)
-                    }
+                    row = notice(entry.entry, key: key, height: item.height, width: width, peers: &peers)
                 case .chat, .space, .none:
                     row = nil
                 }
                 if let row {
                     place(row, key: key, pinnedChat: false)
                     nextRecords[key] = (entry, row)
+                    if dependsOnWidth(entry.entry, record: row) { tagged.insert(key) }
                 }
             }
         }
@@ -515,12 +511,7 @@ extension ChatListLoomRows {
         cache.previousFolderTagTopicWidths = cache.previousFolderTagTopicWidths.filter { byKey[$0.key] == $0.value.entry }
         cache.stale = nextStale
         cache.presenceExpiries = nextPresenceExpiries
-        for (key, value) in nextRecords {
-            if case let .chat(_, _, _, _, _, _, _, _, folders, _, _, _) = value.0.entry, folders?.showTags == true { tagged.insert(key) }
-            else if case let .record(fields) = value.1, fields["topic"]?.text.isEmpty == false || fields["chips"] != nil { tagged.insert(key) }
-        }
         cache.tagged = tagged
-        cache.auctionGiftFiles.update(title: auctionTitle)
         cache.legacy = nextLegacy
         nextRecords.removeAll()
         link(&head, &pinned, &rest, cache: cache)
@@ -565,32 +556,21 @@ extension ChatListLoomRows {
         groupId: EngineChatList.Group,
         context: any AccountContextProtocol,
         now: Double,
+        activityCache: @autoclosure () -> ActivityCache,
         makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow,
         peers: inout [Peer],
         upsertedLegacy: inout [(String, ChatListRow)],
         removedLegacy: inout [String]
     ) -> Value? {
         if isNative(entry.entry) {
-            if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry,
-               let presence = item.presence?._asPresence(),
-               item.storyStats?.hasLiveItems != true,
-               context.peerId != item.renderedPeer.peerId,
-               item.renderedPeer.peerId != servicePeerId,
-               let offlineAt = presenceOfflineAt(presence, timeDifference: context.timeDifference, now: now) {
-                cache.presenceExpiries[key] = offlineAt
-            } else {
-                cache.presenceExpiries.removeValue(forKey: key)
-            }
-            guard let rec = record(entry.entry, key: key, groupId: groupId, savedMessages: cache.savedMessages, context: context, width: width, dates: cache.dates) else { return nil }
+            cache.presenceExpiries[key] = presenceExpiry(for: entry.entry, context: context, now: now)
+            guard let rec = record(entry.entry, key: key, groupId: groupId, savedMessages: cache.savedMessages, context: context, width: width, dates: cache.dates, activityCache: activityCache()) else { return nil }
             if cache.legacy.removeValue(forKey: key) != nil {
                 removedLegacy.append(key)
             }
-            if case let .chat(item, _, _, _, _, _, _, _, folders, _, _, _) = entry.entry {
-                peers.append(contentsOf: avatarPeers(item))
-                peers.append(contentsOf: embeddedAuthors(item))
-                var isTagged = folders?.showTags == true
-                if !isTagged, case let .record(fields) = rec, fields["topic"]?.text.isEmpty == false || fields["chips"] != nil { isTagged = true }
-                if isTagged { cache.tagged.insert(key) } else { cache.tagged.remove(key) }
+            if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
+                appendRowPeers(item, to: &peers)
+                if dependsOnWidth(entry.entry, record: rec) { cache.tagged.insert(key) } else { cache.tagged.remove(key) }
             }
             return rec
         }
@@ -607,7 +587,7 @@ extension ChatListLoomRows {
             item = cached.1
         } else {
             item = makeItem(entry)
-            _ = item.makeSize(width, oldWidth: 0)
+            item.makeSize(width)
         }
         cache.legacy[key] = (entry, item, width)
         upsertedLegacy.append((key, item))
@@ -616,83 +596,141 @@ extension ChatListLoomRows {
             guard let synthetic = synthesized(entry.entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [$0] } ?? [] }),
                   let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: cache.dates) else { return nil }
             if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
-                peers.append(contentsOf: avatarPeers(chat))
+                appendRowPeers(chat, to: &peers, includeAuthors: false)
             }
             return applySynthetic(rec, synthetic.synthetic)
         case .archive:
-            return archiveRecord(entry.entry, key: key, item: item, width: width, context: context, dates: cache.dates)
+            return archiveRecord(entry.entry, key: key, item: item, context: context, dates: cache.dates)
         case .state:
-            guard var state = ChatListChromeLoomLibrary.stateRecord(entry: entry.entry, item: item, key: key) else { return nil }
-            if case let .birthdays(birthdays) = entry.entry {
-                peers.append(contentsOf: birthdays.prefix(2).map { $0.peer._asPeer() })
-            }
-            state["id"] = .string(key)
-            state["height"] = .double(Double(item.height))
-            state["compact"] = .bool(width <= 70)
-            return .record(state)
+            return notice(entry.entry, key: key, height: item.height, width: width, peers: &peers)
         case .chat, .space, .none:
             return nil
         }
+    }
+
+    private static func notice(_ entry: UIChatListEntry, key: String, height: CGFloat, width: CGFloat, peers: inout [Peer]) -> Value? {
+        var fields: [String: Value] = ["id": .string(key), "height": .double(Double(height)), "compact": .bool(width <= 70)]
+        switch entry {
+        case let .empty(filter, mode, layout, peer, hidden):
+            fields["kind"] = "empty"
+            fields["isFolder"] = .bool(filter != .allChats)
+            fields["isForum"] = .bool(mode.isForum)
+            fields["forumId"] = peer.map { .string(String($0.peer.id.toInt64())) } ?? .null
+            fields["isCreator"] = .bool(peer?.peer.groupAccess.isCreator == true)
+            fields["compactLayout"] = .bool(layout == .minimisize)
+            fields["hideContent"] = .bool(hidden)
+        case let .loading(filter):
+            fields["kind"] = "loading"
+            fields["isFolder"] = .bool(filter != .allChats)
+        case let .grace(canClose):
+            fields["kind"] = "graceBanner"
+            fields["close"] = .bool(canClose)
+        case let .custom(action):
+            fields["kind"] = "banner"
+            fields["data"] = action.bannerData
+            fields["close"] = .bool(action.canDismiss)
+            fields["icon"] = .string(action.icon.map { bannerIcon(key, image: $0) } ?? "")
+        case let .birthdays(items):
+            let visible = items.prefix(2).map { $0.peer._asPeer() }
+            peers.append(contentsOf: visible)
+            fields["kind"] = "birthday"
+            fields["avatars"] = .list(visible.map { .string(LoomPeerAvatars.name($0.id)) })
+            fields["birthdayCount"] = .int(items.count)
+            fields["birthdayName"] = .string(visible.first?.compactDisplayTitle ?? "")
+        case let .suspicious(review):
+            fields["kind"] = "session"
+            fields["reviewId"] = .string(String(review.id))
+            fields["device"] = .string(review.device)
+            fields["location"] = .string(review.location)
+        case let .sharedFolderUpdated(folder):
+            fields["kind"] = "notice"
+            fields["folderUpdate"] = true
+            fields["folderId"] = .int(Int(folder.folderId))
+            fields["updateCount"] = .int(folder.availableChatsToJoin)
+        case .systemDeprecated: fields["kind"] = "deprecated"
+        case .auction: fields["kind"] = "activeBids"
+        default: return nil
+        }
+        return .record(fields)
     }
 
     static func spaceRecord(key: String) -> Value {
         .record(LoomRecord(shape: spaceRecordShape, values: [.string(key), .string("space")]))
     }
 
-    static func prepareOps(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], cache: Cache, width: CGFloat, groupId: EngineChatList.Group, context: any AccountContextProtocol, window: Int = .max, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow) -> Prepared {
+    static func deltaSections(_ entries: [AppearanceWrapperEntry<UIChatListEntry>]) -> (headEnd: Int, pinnedEnd: Int, preloadEnd: Int, hideContent: Bool, autohide: Autohide?)? {
+        var firstChat: Int?
+        var firstPinned: Int?
+        var pinnedEnd = 0
+        var preloadEnd = preloadLimit
+        var hideContent = false
+        var autohide: Autohide?
+        for (i, row) in entries.enumerated() {
+            switch row.entry {
+            case let .chat(_, _, addition, _, status, _, _, hidden, _, _, _, _):
+                guard status == nil else { return nil }
+                if hidden { hideContent = true }
+                if firstChat == nil { firstChat = i }
+                if firstPinned == nil || pinnedEnd == i, addition == nil, row.entry.index.pinningIndex != nil {
+                    if firstPinned == nil { firstPinned = i }
+                    pinnedEnd = i + 1
+                }
+            case .auction, .empty, .loading:
+                return nil
+            default:
+                guard route(row.entry) != .none else { return nil }
+                if i < preloadEnd { preloadEnd += 1 }
+                if autohide == nil, let status = hideStatus(row.entry) {
+                    autohide = Autohide(key: key(row.entry.stableId), hidden: status == .hidden(true), untilOverscroll: status.isHidden, archive: true)
+                }
+            }
+        }
+        let headEnd = firstPinned ?? firstChat ?? entries.count
+        return (headEnd, max(headEnd, pinnedEnd), preloadEnd, hideContent, autohide)
+    }
+
+    static func mergeReusedChats(
+        _ previous: ArraySlice<AppearanceWrapperEntry<UIChatListEntry>>,
+        _ current: ArraySlice<AppearanceWrapperEntry<UIChatListEntry>>,
+        identity: (AppearanceWrapperEntry<UIChatListEntry>) -> UIChatListEntryId
+    ) -> LoomListMerge.Result<AppearanceWrapperEntry<UIChatListEntry>>? {
+        guard previous.count == current.count else { return nil }
+        var updates: [(Int, AppearanceWrapperEntry<UIChatListEntry>, Int)] = []
+        for offset in 0..<current.count {
+            let old = previous[previous.startIndex + offset]
+            let new = current[current.startIndex + offset]
+            guard case let .chat(oldItem, _, nil, oldFilter, _, _, _, _, _, _, _, _) = old.entry else { return nil }
+            if old === new { continue }
+            guard case let .chat(newItem, _, nil, newFilter, _, _, _, _, _, _, _, _) = new.entry else { return nil }
+            if oldItem === newItem {
+                guard oldFilter.folderSharingId == newFilter.folderSharingId else { return nil }
+            } else {
+                guard offset > 0, old.entry.index == new.entry.index, identity(old) == identity(new) else { return nil }
+            }
+            if !sameRow(old, new) { updates.append((offset, new, offset)) }
+        }
+        return LoomListMerge.Result(removed: [], inserted: [], updated: updates)
+    }
+
+    static func prepareOps(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], cache: Cache, width: CGFloat, groupId: EngineChatList.Group, context: any AccountContextProtocol, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow) -> Prepared {
+        func rebuild(unchangedKeys: [String] = []) -> Prepared {
+            cache.clearOps()
+            return prepare(entries, cache: cache, width: width, groupId: groupId, context: context, makeItem: makeItem, seedOps: true, unchangedKeys: unchangedKeys)
+        }
+
         let compact = context.layout == .minimisize
         let nowDate = Date()
         let now = nowDate.timeIntervalSince1970
-        let dayStart = Calendar.current.startOfDay(for: nowDate).timeIntervalSince1970
+        let calendar = Calendar.current
+        let dayStart = calendar.startOfDay(for: nowDate).timeIntervalSince1970
         let pinnedWasDirty = cache.pinnedDirty.swap(false)
         if !cache.opsReady || entries.isEmpty || cache.compact != compact || cache.width != width || pinnedWasDirty || (cache.dayStart != 0 && cache.dayStart != dayStart) || cache.invalidateExpired(now: now, dayStart: dayStart) > 0 {
-            cache.clearOps()
-            return prepare(entries, cache: cache, width: width, groupId: groupId, context: context, window: window, makeItem: makeItem, seedOps: true)
+            return rebuild()
         }
-        cache.dates.prepare(now: nowDate, dayStart: dayStart)
+        cache.dates.prepare(now: nowDate, dayStart: dayStart, calendar: calendar)
 
-        var zone = 0
-        var headEnd = 0
-        var pinnedEnd = 0
-        var hideContent = false
-        var autohide: Autohide?
-        var canDelta = true
-        let hasPinned = entries.contains { $0.entry.index.pinningIndex != nil && !isAd($0.entry) && route($0.entry) == .chat }
-        entries.withUnsafeBufferPointer { buf in
-            let n = buf.count
-            var i = 0
-            while i < n {
-                let e = buf[i].entry
-                switch e {
-                case let .chat(_, _, addition, _, status, _, _, hidden, _, _, _, _):
-                    if status != nil { canDelta = false; return }
-                    if hidden { hideContent = true }
-                    if zone == 0 && !hasPinned { zone = 2 }
-                    let pinnedChat = e.index.pinningIndex != nil && addition == nil
-                    if pinnedChat && zone < 2 {
-                        zone = 1
-                        pinnedEnd = i + 1
-                    } else {
-                        if zone == 1 { zone = 2 }
-                        if zone == 0 { headEnd = i + 1; pinnedEnd = i + 1 }
-                    }
-                case .auction, .empty, .loading:
-                    canDelta = false
-                    return
-                default:
-                    if route(e) == .none { canDelta = false; return }
-                    if autohide == nil, let status = hideStatus(e) {
-                        autohide = Autohide(key: key(e.stableId), hidden: status == .hidden(true), untilOverscroll: status.isHidden, archive: true)
-                    }
-                    if zone == 1 { zone = 2 }
-                    if zone == 0 { headEnd = i + 1; pinnedEnd = i + 1 }
-                }
-                i += 1
-            }
-        }
-        guard canDelta, autohide == cache.lastAutohide else {
-            cache.clearOps()
-            return prepare(entries, cache: cache, width: width, groupId: groupId, context: context, window: window, makeItem: makeItem, seedOps: true)
+        guard let (headEnd, pinnedEnd, preloadEnd, hideContent, autohide) = deltaSections(entries), autohide == cache.lastAutohide else {
+            return rebuild()
         }
 
         let oldHeadEnd = cache.lastHeadCount
@@ -704,19 +742,26 @@ extension ChatListLoomRows {
         let pinnedSlice = entries[headEnd..<pinnedEnd]
         let restSlice = entries[pinnedEnd..<entries.count]
 
+        func identity(_ row: AppearanceWrapperEntry<UIChatListEntry>) -> UIChatListEntryId {
+            row.entry.stableId
+        }
+
         @inline(__always)
         func diffSection(_ left: ArraySlice<AppearanceWrapperEntry<UIChatListEntry>>, _ right: ArraySlice<AppearanceWrapperEntry<UIChatListEntry>>, assumeLeftSorted: Bool) -> (result: LoomListMerge.Result<AppearanceWrapperEntry<UIChatListEntry>>, sorted: Bool) {
+            if assumeLeftSorted, let result = mergeReusedChats(left, right, identity: identity) {
+                return (result, true)
+            }
             if let sorted = LoomListMerge.mergeSorted(
                 left: left,
                 right: right,
-                id: { $0.entry.stableId },
-                isEqual: { $0 == $1 },
+                id: identity,
+                isEqual: sameRow,
                 comesBefore: { $0.entry.index > $1.entry.index },
                 assumeLeftSorted: assumeLeftSorted
             ) {
                 return (sorted, true)
             }
-            return (LoomListMerge.mergeKeyed(left: left, right: right, id: { $0.entry.stableId }, isEqual: { $0 == $1 }), false)
+            return (LoomListMerge.mergeKeyed(left: left, right: right, id: identity, isEqual: sameRow), false)
         }
 
         let headRes = diffSection(oldHeadSlice, headSlice, assumeLeftSorted: false).result
@@ -731,8 +776,9 @@ extension ChatListLoomRows {
         let totalChanges = headChanges + pinnedChanges + restChanges
 
         if totalChanges > max(64, entries.count / 4) {
-            cache.clearOps()
-            return prepare(entries, cache: cache, width: width, groupId: groupId, context: context, window: window, makeItem: makeItem, seedOps: true)
+            let updatesOnly = totalChanges == headRes.updated.count + pinnedRes.updated.count + restRes.updated.count
+            let keys = updatesOnly && entries.count == cache.lastKeys.count ? cache.lastKeys : []
+            return rebuild(unchangedKeys: keys)
         }
 
         if totalChanges == 0 && hideContent == cache.lastHideContent {
@@ -838,7 +884,7 @@ extension ChatListLoomRows {
                     if target > 0 { plan.linkChecks.append((cache.lastKeys[sectionOffset + target - 1], target - 1)) }
                     plan.linkChecks.append((movedKey, target))
                     for k in pendingMoves.indices where pendingMoves[k].curPos >= target { pendingMoves[k].curPos += 1 }
-                    if oldEntry != item {
+                    if !sameRow(oldEntry, item) {
                         cache.lastEntries[sectionOffset + target] = item
                         plan.pendingUpdates.append((finalIdx: newIdx, key: movedKey, entry: item))
                     }
@@ -900,9 +946,10 @@ extension ChatListLoomRows {
             return global + 1 < cache.lastKeys.count ? cache.lastKeys[global + 1] : ""
         }
 
+        lazy var activityCache = ActivityCache()
         func phaseB(section: Int, sectionOffset: Int, sectionCount: Int, plan: inout SectionPlan) -> Bool {
             for ins in plan.pendingInserts {
-                guard let built = buildDeltaRow(ins.entry, key: ins.key, cache: cache, width: width, groupId: groupId, context: context, now: now, makeItem: makeItem, peers: &peers, upsertedLegacy: &upsertedLegacy, removedLegacy: &removedLegacy) else {
+                guard let built = buildDeltaRow(ins.entry, key: ins.key, cache: cache, width: width, groupId: groupId, context: context, now: now, activityCache: activityCache, makeItem: makeItem, peers: &peers, upsertedLegacy: &upsertedLegacy, removedLegacy: &removedLegacy) else {
                     return false
                 }
                 let finalRec = withNext(built, expectedNext(section: section, index: ins.finalIdx))
@@ -913,7 +960,7 @@ extension ChatListLoomRows {
                 upsertedEntries.append((ins.key, ins.entry))
             }
             for upd in plan.pendingUpdates {
-                guard let built = buildDeltaRow(upd.entry, key: upd.key, cache: cache, width: width, groupId: groupId, context: context, now: now, makeItem: makeItem, peers: &peers, upsertedLegacy: &upsertedLegacy, removedLegacy: &removedLegacy) else {
+                guard let built = buildDeltaRow(upd.entry, key: upd.key, cache: cache, width: width, groupId: groupId, context: context, now: now, activityCache: activityCache, makeItem: makeItem, peers: &peers, upsertedLegacy: &upsertedLegacy, removedLegacy: &removedLegacy) else {
                     return false
                 }
                 let finalRec = withNext(built, expectedNext(section: section, index: upd.finalIdx))
@@ -947,20 +994,19 @@ extension ChatListLoomRows {
         if !phaseB(section: 0, sectionOffset: 0, sectionCount: headCount, plan: &headPlan)
             || !phaseB(section: 1, sectionOffset: headCount, sectionCount: pinnedCount, plan: &pinnedPlan)
             || !phaseB(section: 2, sectionOffset: headCount + pinnedCount, sectionCount: restCount, plan: &restPlan) {
-            cache.clearOps()
-            return prepare(entries, cache: cache, width: width, groupId: groupId, context: context, window: window, makeItem: makeItem, seedOps: true)
+            return rebuild()
         }
 
-        let topBound = 30
+        let topBound = preloadEnd - pinnedEnd
         let restTopTouched = restRes.removed.contains(where: { $0 < topBound })
             || restRes.inserted.contains(where: { $0.newIndex < topBound })
             || restRes.updated.contains(where: { $0.newIndex < topBound })
         var preload: [ChatHistoryPreloadItem]? = nil
         if headChanges > 0 || pinnedChanges > 0 || restTopTouched {
             var nextPreload: [ChatHistoryPreloadItem] = []
-            nextPreload.reserveCapacity(30)
+            nextPreload.reserveCapacity(preloadLimit)
             for entry in entries {
-                if nextPreload.count >= 30 { break }
+                if nextPreload.count >= preloadLimit { break }
                 if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
                     nextPreload.append(ChatHistoryPreloadItem(index: entry.entry.index, threadId: nil, isMuted: item.isMuted, hasUnread: !badgeText(item, messages: item.messages.map { $0._asMessage() }, context: context).isEmpty))
                 }
@@ -968,7 +1014,7 @@ extension ChatListLoomRows {
             preload = nextPreload
         }
 
-        var refreshAt = dayStart + 86_401
+        var refreshAt = cache.dates.refreshAt
         if !cache.presenceExpiries.isEmpty {
             for exp in cache.presenceExpiries.values { refreshAt = min(refreshAt, exp) }
         }

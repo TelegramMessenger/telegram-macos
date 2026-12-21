@@ -1,0 +1,94 @@
+func videoBounds(width, height, context) =
+    context == nil ? ["w": max(120, width - 40), "h": max(200, height - 380)] :
+    context.fullscreen || context.stream ?
+        ["w": max(120, width - (context.hideParticipants || context.stream ? 10 : 215)), "h": max(120, height - 59)] :
+        ["w": max(120, min(width - 40, 600)), "h": max(200, height - 380) - (context.conference ? 40 : 0)]
+
+func grid(w, h, cols, rows) = ["w": w, "h": h, "cols": cols, "rows": rows]
+
+func fitGrid(count, w, h, previous) {
+    let ratio = previous.w / previous.h
+    let cols = previous.cols + (ratio > 2 ? floor(ratio / 3) : 0)
+    let rows = ceil(count / cols)
+    let cell = grid(w / cols, h / rows, cols, rows)
+    let overflowCols = max(floor(w / 240), 2)
+    let overflowRows = ceil(count / overflowCols)
+    return floor(cell.h) <= 135 ?
+        grid(w / overflowCols, max(135, h / overflowRows), overflowCols, overflowRows) :
+        floor(rows * previous.h) > floor(h) ? fitGrid(count, w, h, cell) : cell
+}
+
+func videoGrid(count, w, h, fullscreen) =
+    count <= 1 ? grid(w, h, 1, 1) :
+    count == 2 ? (fullscreen ? grid(w, h / 2, 1, 2) : grid(w / 2, h, 2, 1)) :
+    fitGrid(count, w, h, grid(w, h, 2, 0))
+
+func tilePosition(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+
+func videoTile(index, w, cell, cols, featured) {
+    let offset = featured ? index - 1 : index
+    let row = floor(offset / cols) + (featured ? 1 : 0)
+    return featured && index == 0 ? tilePosition(0, 0, w, cell.h) :
+        tilePosition((offset % cols) * (cell.w + 5), row * (cell.h + 5), cell.w, cell.h)
+}
+
+func stagedPosition(index, cols, incomplete) {
+    let row = floor(index / cols)
+    let col = incomplete && cols <= 2 ? (index - 1) % cols : index % cols
+    return index == 0 ? ["col": 0, "row": 0] : ["col": col, "row": row + (incomplete && cols <= 2 && col == 0 ? 1 : 0)]
+}
+
+func stagedTile(index, pinned, w, h, cols, incomplete) {
+    let pin = stagedPosition(pinned, cols, incomplete)
+    let tile = stagedPosition(index, cols, incomplete)
+    let col = tile.col - pin.col
+    let row = tile.row - pin.row
+    let x = index == 0 && incomplete && cols == 2 ? 0 : col * w + max(0, col - 1) * 5
+    return index == pinned ? tilePosition(0, 0, w, h) : tilePosition(x, row * h + max(0, row - 1) * 5, w, h)
+}
+
+func videoTiles(count, w, h, fullscreen, pinned) {
+    let grid = videoGrid(count, w, h, fullscreen)
+    let incomplete = grid.rows * grid.cols > count
+    let cell = ["w": floor(grid.w) - floor((grid.cols - 1) * 5 / grid.cols),
+                "h": floor(grid.h) - floor((grid.rows - 1) * 5 / grid.rows)]
+    return pinned == nil ?
+        map(range(count), index => videoTile(index, w, cell, grid.cols, incomplete && grid.cols == 2)) :
+        map(range(count), index => stagedTile(index, pinned, w, h, grid.cols, incomplete))
+}
+
+func tileLayout(count, width, height, context, pinned) {
+    let bounds = videoBounds(width, height, context)
+    let fullscreen = context.fullscreen || context.stream
+    let tiles = videoTiles(count, bounds.w, bounds.h, fullscreen, pinned)
+    let bottom = last(tiles).y + last(tiles).h
+    let areaHeight = fullscreen ? bounds.h : (count == 0 ? 200 :
+        (pinned != nil || bottom - bounds.h < 4 ? bounds.h : bottom))
+    return ["tiles": tiles, "height": areaHeight]
+}
+
+func preferredQuality(tile) {
+    let length = max(tile.w, tile.h)
+    return tile == nil ? "medium" : (length > 500 ? "full" : (length > 160 ? "medium" : "thumbnail"))
+}
+
+func hasEndpoint(member, endpoint) = member.video == endpoint || member.presentation == endpoint
+
+func videoRequest(member, tile, onlyRemote, dominant, stream) {
+    let minVideo = stream ? "full" : "thumbnail"
+    let maxVideo = stream ? "full" : (dominant != nil ?
+        (hasEndpoint(member, dominant) ? "full" : "thumbnail") :
+        (onlyRemote ? "full" : preferredQuality(tile)))
+    let maxPresentation = maxVideo == "medium" ? "full" : maxVideo
+    let minPresentation = maxPresentation == "full" ? "full" : "thumbnail"
+    return ["id": member.id, "minVideo": minVideo, "maxVideo": maxVideo, "minPresentation": minPresentation, "maxPresentation": maxPresentation]
+}
+
+func videoRequests(width, height, context, fullscreen, members, candidate, stream) {
+    let onlyRemote = count(members, member => !member.local) == 1
+    let dominant = candidate != nil && any(members, member => hasEndpoint(member, candidate)) ? candidate : nil
+    let bounds = videoBounds(width, height, context)
+    let tiles = stream || onlyRemote || dominant != nil ? [] :
+        videoTiles(count(members), bounds.w, bounds.h, fullscreen, nil)
+    return map(members, (member, index) => videoRequest(member, tiles[index], onlyRemote, dominant, stream))
+}

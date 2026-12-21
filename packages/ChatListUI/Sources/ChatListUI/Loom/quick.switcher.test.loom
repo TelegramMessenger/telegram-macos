@@ -1,0 +1,80 @@
+test "repeated activation keeps the same topic request" {
+    handle("activate", args: ["40"])
+    handle("activate", args: ["40"])
+    expect(state("forumGeneration") == 1)
+}
+
+test "recent chats come first under their header, without duplicates" {
+    set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "me": nil,
+        "recent": [["id": "1", "peerId": "1", "title": "Ann", "avatar": "a1", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],
+            ["id": "90", "peerId": "2", "title": "Bob", "avatar": "a2", "savedAvatar": "", "isSelf": false, "secret": true, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],
+            ["id": "1", "peerId": "1", "title": "Ann", "avatar": "a1", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false]],
+        "peers": [["id": "2", "peerId": "2", "title": "Bob", "avatar": "a2", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],
+            ["id": "3", "peerId": "3", "title": "Cat", "avatar": "a3", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],
+            ["id": "7", "peerId": "7", "title": "Me", "avatar": "a7", "savedAvatar": "saved7", "isSelf": true, "secret": false, "premium": true, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": true, "hasVerificationIcon": true]]])
+    expect(count(listItems()) == 6)
+    expect(listItems()[0].kind == "header" && listItems()[0].id == "recently")
+    expect(listItems()[1].id == "1" && listItems()[1].separator == false)
+    expect(listItems()[2].id == "90" && listItems()[2].secret && listItems()[2].separator)
+    expect(listItems()[3].kind == "header" && listItems()[3].id == "popular")
+    expect(listItems()[4].id == "3" && listItems()[4].separator && listItems()[4].mark == "")
+    expect(listItems()[5].saved && listItems()[5].avatar == "saved7" && listItems()[5].mark == "" && listItems()[5].leftMark == "")
+    handle("change", args: ["list"])
+    expect(highlighted == "1")
+}
+
+test "saved messages leads the search results when its name starts with the query" {
+    set(query: "SAV")
+    set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [],
+        "me": ["id": "7", "peerId": "7", "title": "Me", "avatar": "a7", "savedAvatar": "saved7", "isSelf": true, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],
+        "peers": [["id": "3", "peerId": "3", "title": "Savva", "avatar": "a3", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": true, "isScam": false, "isFake": false, "hasEmojiStatus": true, "hasVerificationIcon": false],
+            ["id": "7", "peerId": "7", "title": "Me", "avatar": "a7", "savedAvatar": "saved7", "isSelf": true, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false]]])
+    expect(count(listItems()) == 2)
+    expect(listItems()[0].id == "7" && listItems()[0].saved)
+    expect(listItems()[1].mark == "peerStatus:3" && listItems()[1].markWidth == 34)
+    set(query: "bob")
+    expect(count(listItems()) == 2 && listItems()[0].id == "3")
+}
+
+test "status marks follow the peer's badges" {
+    set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil,
+        "peers": [["id": "5", "peerId": "5", "title": "Scam", "avatar": "", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": true, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": true],
+            ["id": "6", "peerId": "6", "title": "Plain", "avatar": "", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false]]])
+    expect(listItems()[0].mark == "peerStatus:5" && listItems()[0].markWidth == 36 && listItems()[0].leftMark == "peerStatus:5:left")
+    expect(listItems()[1].mark == "" && listItems()[1].leftMark == "" && listItems()[1].markWidth == 16)
+}
+
+test "no results show the empty item" {
+    set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil, "peers": []])
+    expect(count(listItems()) == 1 && listItems()[0].kind == "empty")
+}
+
+test "the account switcher lists the active account first and offers another while there is room" {
+    set(mode: "accounts")
+    set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil,
+        "peers": [["id": "11", "peerId": "11", "title": "Work", "avatar": "w", "savedAvatar": "sw", "isSelf": true, "primary": false, "account": "1", "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],
+            ["id": "12", "peerId": "12", "title": "Home", "avatar": "h", "savedAvatar": "sh", "isSelf": true, "primary": true, "account": "2", "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false]]])
+    expect(count(listItems()) == 3)
+    expect(listItems()[0].id == "12" && listItems()[0].saved == false && listItems()[0].avatar == "h")
+    expect(listItems()[1].id == "11" && listItems()[2].kind == "addAccount")
+    set(query: "wo")
+    expect(count(listItems()) == 2 && listItems()[0].id == "11" && listItems()[1].kind == "addAccount")
+    set(query: "")
+    set(list: ["ready": true, "accountsLimit": 2, "premiumBlocked": true, "recent": [], "me": nil,
+        "peers": [["id": "11", "peerId": "11", "title": "Work", "avatar": "w", "savedAvatar": "", "isSelf": true, "primary": false, "account": "1", "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],
+            ["id": "12", "peerId": "12", "title": "Home", "avatar": "h", "savedAvatar": "", "isSelf": true, "primary": true, "account": "2", "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false]]])
+    expect(count(listItems()) == 2)
+}
+
+test "topics list the newest first and filter by title" {
+    set(forum: "40", forumGeneration: 1)
+    set(topics: ["ready": true, "generation": 1, "peer": "40", "items": [
+        ["id": "1", "title": "General", "icon": "", "avatar": "t1"],
+        ["id": "5", "title": "Design", "icon": "", "avatar": "t5"],
+        ["id": "9", "title": "Releases", "icon": "", "avatar": "t9"]]])
+    expect(count(visibleTopics()) == 3 && visibleTopics()[0].id == "9" && visibleTopics()[1].id == "5" && visibleTopics()[2].id == "1")
+    set(query: "e")
+    expect(count(visibleTopics()) == 3 && visibleTopics()[0].id == "9" && visibleTopics()[2].id == "1")
+    set(query: "gen")
+    expect(count(visibleTopics()) == 1 && visibleTopics()[0].id == "1")
+}

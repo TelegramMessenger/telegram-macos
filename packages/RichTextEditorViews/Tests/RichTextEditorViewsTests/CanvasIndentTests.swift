@@ -1,4 +1,3 @@
-#if canImport(AppKit)
 import XCTest
 import AppKit
 @testable import RichTextEditorViews
@@ -6,9 +5,8 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasIndentTests: XCTestCase {
-    /// [ bullet "Item" (level 0), plain "Plain" ]
-    func canvas() -> DocumentCanvasView {
-        let v = DocumentCanvasView()
+    func canvas() -> DocumentCanvasSession {
+        let v = DocumentCanvasSession()
         v.setBlocks([
             .paragraph(ParagraphBlock(id: BlockID("li"), list: ListMembership(marker: .bullet, level: 0),
                                       runs: [TextRun(text: "Item")])),
@@ -17,11 +15,11 @@ final class CanvasIndentTests: XCTestCase {
         v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
         return v
     }
-    func level(_ v: DocumentCanvasView, _ id: String) -> Int? {
+    func level(_ v: DocumentCanvasSession, _ id: String) -> Int? {
         for b in v.currentBlocks() { if case .paragraph(let p) = b, p.id == BlockID(id) { return p.list?.level } }
         return nil
     }
-    func caretIn(_ v: DocumentCanvasView, _ id: String) {
+    func caretIn(_ v: DocumentCanvasSession, _ id: String) {
         let r = v.allLeafRegions().first { $0.ref == .paragraph(BlockID(id)) }!
         v.anchor = r.globalStart; v.head = r.globalStart
     }
@@ -67,7 +65,7 @@ final class CanvasIndentTests: XCTestCase {
     }
 
     func test_indent_multiParagraphSelection_bumpsAllTouchedListItems() {
-        let v = DocumentCanvasView()
+        let v = DocumentCanvasSession()
         v.setBlocks([
             .paragraph(ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .bullet, level: 0), runs: [TextRun(text: "One")])),
             .paragraph(ParagraphBlock(id: BlockID("b"), list: ListMembership(marker: .bullet, level: 0), runs: [TextRun(text: "Two")])),
@@ -75,7 +73,7 @@ final class CanvasIndentTests: XCTestCase {
         v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
         let a = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("a")) }!
         let b = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("b")) }!
-        v.anchor = a.globalStart; v.head = b.globalStart + b.length   // span both list items
+        v.anchor = a.globalStart; v.head = b.globalStart + b.length
         v.indent()
         XCTAssertEqual(level(v, "a"), 1)
         XCTAssertEqual(level(v, "b"), 1)
@@ -95,5 +93,20 @@ final class CanvasIndentTests: XCTestCase {
         v.outdent()
         XCTAssertNil(level(v, "pl"), "outdent on a non-list paragraph stays non-list")
     }
+
+    func test_indentAndOutdent_preserveChecklistCheckedState() {
+        let v = DocumentCanvasSession()
+        v.setBlocks([
+            .paragraph(ParagraphBlock(id: BlockID("c"), list: ListMembership(marker: .checklist, level: 0, checked: true), runs: [TextRun(text: "Done")])),
+        ], width: 320)
+        v.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
+        v.layoutSubtreeIfNeeded()
+        caretIn(v, "c")
+        v.indent()
+        XCTAssertEqual(v.currentParagraphs()[0].list?.level, 1)
+        XCTAssertEqual(v.currentParagraphs()[0].list?.checked, true)
+        v.outdent()
+        XCTAssertEqual(v.currentParagraphs()[0].list?.level, 0)
+        XCTAssertEqual(v.currentParagraphs()[0].list?.checked, true)
+    }
 }
-#endif

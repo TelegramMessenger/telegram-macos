@@ -1,0 +1,175 @@
+{
+  "height": 1500,
+  "libraries": {
+    "business.chatbot": {
+      "value": {
+        "bot": null,
+        "connected": null
+      }
+    },
+    "account.config": {
+      "value": null
+    },
+    "peers.searchBots": {
+      "value": null
+    },
+    "business.recipients": {
+      "value": []
+    },
+    "peers.get": []
+  },
+  "scenarios": {
+    "searching": {
+      "state": {
+        "username": "loom"
+      },
+      "libraries": {
+        "peers.searchBots": {
+          "value": null
+        }
+      }
+    },
+    "notFound": {
+      "state": {
+        "username": "zzz"
+      },
+      "libraries": {
+        "peers.searchBots": {
+          "value": []
+        }
+      }
+    },
+    "found": {
+      "state": {
+        "username": "loom"
+      },
+      "libraries": {
+        "peers.searchBots": {
+          "value": [
+            {
+              "id": "42",
+              "title": "Loom Helper",
+              "username": "loomhelperbot",
+              "avatar": "",
+              "business": true
+            },
+            {
+              "id": "43",
+              "title": "Other Bot",
+              "username": "otherbot",
+              "avatar": "",
+              "business": false
+            }
+          ]
+        }
+      }
+    },
+    "connected": {
+      "libraries": {
+        "business.chatbot": {
+          "value": {
+            "bot": {
+              "id": "42",
+              "title": "Loom Helper",
+              "username": "loomhelperbot",
+              "avatar": "",
+              "business": true
+            },
+            "connected": {
+              "bot": "42",
+              "exclude": true,
+              "categories": [
+                "existingChats"
+              ],
+              "peers": [
+                "100"
+              ],
+              "excludePeers": [],
+              "rightsMask": 15
+            }
+          }
+        },
+        "account.config": {
+          "value": null
+        },
+        "business.recipients": {
+          "value": [
+            {
+              "id": "existingChats",
+              "title": "Existing Chats",
+              "avatar": "",
+              "category": true,
+              "isContact": null
+            },
+            {
+              "id": "100",
+              "category": false,
+              "isContact": true
+            }
+          ]
+        },
+        "peers.get": [
+          {
+            "id": "100",
+            "title": "Alice",
+            "avatar": ""
+          }
+        ]
+      }
+    },
+    "selected": {
+      "state": {
+        "expanded": [
+          "message",
+          "gifts"
+        ]
+      },
+      "libraries": {
+        "business.chatbot": {
+          "value": {
+            "bot": {
+              "id": "42",
+              "title": "Loom Helper",
+              "username": "loomhelperbot",
+              "avatar": "",
+              "business": true
+            },
+            "connected": {
+              "bot": "42",
+              "exclude": false,
+              "categories": [
+                "contacts"
+              ],
+              "peers": [
+                "100"
+              ],
+              "excludePeers": [
+                "200"
+              ],
+              "rightsMask": 16383
+            }
+          }
+        },
+        "account.config": {
+          "value": null
+        },
+        "business.recipients": {
+          "value": [
+            {
+              "id": "100",
+              "category": false,
+              "isContact": false
+            }
+          ]
+        },
+        "peers.get": [
+          {
+            "id": "100",
+            "title": "Alice",
+            "avatar": ""
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,11 +1,22 @@
 import XCTest
 import Postbox
 import TelegramCore
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 @testable import TelegramUtils
 
 final class MediaDecodeIdentityTests: XCTestCase {
     private let data = Data(repeating: 7, count: 1024)
+
+    func testTinyThumbnailRetainsTheSizeBytesAndPayload() throws {
+        XCTAssertNil(decodeTinyThumbnail(data: Data([1, 47])))
+        XCTAssertNil(decodeTinyThumbnail(data: Data([2, 47, 29])))
+        let payload: [UInt8] = [4, 7, 9, 11]
+        let result = try XCTUnwrap(decodeTinyThumbnail(data: Data([1, 47, 29] + payload)))
+        XCTAssertEqual(Array(result.prefix(2)), [0xff, 0xd8])
+        XCTAssertEqual(result[164], 47)
+        XCTAssertEqual(result[166], 29)
+        XCTAssertEqual(Array(result.suffix(6)), payload + [0xff, 0xd9])
+    }
 
     func testCloudResourcesGetAnIdentityWithTheirIdAndByteCount() throws {
         let resource = CloudDocumentMediaResource(datacenterId: 2, fileId: 42, accessHash: 1, size: 1024, fileReference: nil, fileName: nil)
@@ -66,5 +77,25 @@ final class MediaDecodeIdentityTests: XCTestCase {
         let plain = ImageRenderData(data, data, true)
         XCTAssertNil(plain.thumbnailIdentity)
         XCTAssertNil(plain.fullSizeIdentity)
+    }
+
+    func testRepresentationDimensionsTruncateOnlyInTheCacheKey() {
+        let fraction = CGSize(width: 12.5, height: 9.75)
+        let whole = CGSize(width: 12, height: 9)
+        let cases: [(String, (CGSize) -> CachedMediaResourceRepresentation)] = [
+            ("sticker-v3-png-12x9", { CachedStickerAJpegRepresentation(size: $0) }),
+            ("scaled-image-12x9", CachedScaledImageRepresentation.init),
+            ("scaled-frame-12x9", CachedScaledVideoFirstFrameRepresentation.init),
+            ("-------pattern-wallpaper-mask-12x9", { CachedPatternWallpaperMaskRepresentation(size: $0) })
+        ]
+        for (key, make) in cases {
+            XCTAssertEqual(make(fraction).uniqueId, key)
+            XCTAssertEqual(make(whole).uniqueId, key)
+            XCTAssertTrue(make(fraction).isEqual(to: make(fraction)))
+            XCTAssertFalse(make(fraction).isEqual(to: make(whole)))
+            XCTAssertFalse(make(fraction).isEqual(to: CachedVideoFirstFrameRepresentation()))
+        }
+        XCTAssertTrue(CachedStickerAJpegRepresentation(size: nil).isEqual(to: CachedStickerAJpegRepresentation(size: nil)))
+        XCTAssertEqual(CachedPatternWallpaperMaskRepresentation().uniqueId, "-------pattern-wallpaper-mask-")
     }
 }

@@ -1,7 +1,6 @@
 import Foundation
 import Postbox
 import TelegramCore
-import SwiftSignalKit
 
 public protocol ChatLocationContextHolder: AnyObject {
 }
@@ -25,15 +24,6 @@ extension ChatLocation {
     
     public static func makeSaved(_ accountPeerId: PeerId, threadId: Int64, isMonoforum: Bool = false) -> ChatLocation {
         return .thread(.init(peerId: accountPeerId, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: false, isMonoforumPost: isMonoforum, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false))
-    }
-    
-    public var pinnedItemId: PinnedItemId {
-        switch self {
-        case let .peer(peerId):
-            return .peer(peerId)
-        case let .thread(data):
-            return .peer(data.peerId)
-        }
     }
     
     public var peerId: PeerId {

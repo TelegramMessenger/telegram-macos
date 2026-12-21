@@ -1,43 +1,24 @@
-import Foundation
-import TGUIKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-import FetchManager
-import Cocoa
-import Localization
+import TelegramMedia
 import TelegramContext
 import TelegramUtils
 import TelegramMediaImages
-import MediaFetchPolicy
-import MediaFileSaving
+
 import InputDataUI
 import LoomCore
 import LoomUI
 
 
-public final class DownloadsControlArguments {
-    public let open:()->Void
-    public let navigate:(MessageId)->Void
-    public init(open: @escaping()->Void, navigate: @escaping(MessageId)->Void) {
-        self.open = open
-        self.navigate = navigate
-    }
-}
-
 final class DownloadsControl {
-    private let screen: LoomEmbeddedScreen
     private let unseenDisposable = MetaDisposable()
-    private var open: (() -> Void)?
 
-    var view: LoomView { screen.view }
-
-    init?(frame: NSRect, context: any AccountContextProtocol) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-              let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.downloads-capsule", bundle: .module), environment: environment, account: context, frame: frame) else { return nil }
-        self.screen = screen
-        screen.onEvent = { [weak self] event, _ in
-            if event == "open" { self?.open?() }
+    func markSeen(context: any AccountContextProtocol, wait: Double?) {
+        if let wait {
+            unseenDisposable.set((context.engine.markRecentDownloadsSeen() |> delay(wait, queue: .mainQueue())).start())
+        } else {
+            unseenDisposable.set(nil)
         }
     }
 
@@ -45,32 +26,21 @@ final class DownloadsControl {
         unseenDisposable.dispose()
     }
 
-    func update(_ state: DownloadsSummary.State, context: any AccountContextProtocol, arguments: DownloadsControlArguments, animated: Bool) {
-        open = arguments.open
-        let status: String
-        let downloading: Bool
+    func update(_ state: DownloadsSummary.State, context: any AccountContextProtocol, screen: LoomEmbeddedScreen, animated: Bool) {
+        let snapshot: Value
         switch state {
-        case let .downloading(bytesLoaded, totalBytes, _):
-            status = String.prettySized(with: Int(bytesLoaded), forceDecimal: true) + " / " + String.prettySized(with: Int(totalBytes))
-            downloading = true
-            unseenDisposable.set(nil)
+        case let .downloading(loaded, total, messages):
+            snapshot = .record(["mode": "active", "count": .int(messages.count), "loaded": .double(loaded), "total": .double(total)])
         case let .hasUnseen(messages):
-            let size = messages.reduce(Int64(0)) { $0 + (($1.anyMedia as? TelegramMediaFile)?.size ?? 0) }
-            status = String.prettySized(with: size)
-            downloading = false
-            unseenDisposable.set((markAllRecentDownloadItemsAsSeen(postbox: context.account.postbox) |> delay(5.0, queue: .mainQueue())).start())
+            let sizes = messages.map { Value.int(Int(($0.anyMedia as? TelegramMediaFile)?.size ?? 0)) }
+            snapshot = .record(["mode": "unseen", "count": .int(messages.count), "sizes": .list(sizes)])
         case .empty:
-            status = ""
-            downloading = false
-            unseenDisposable.set(nil)
+            snapshot = .record(["mode": "empty", "count": 0])
         }
-        let title = L.downloadsManager.controlTitle(state.messages.count)
-        let scale = (view.window ?? context.window).backingScaleFactor
-        screen.handle("update", [
-            .string(title), .string(status), .double(state.totalProgress),
-            .bool(downloading), .double(Double(scale)), .bool(animated),
-        ])
+        let scale = (screen.view.window ?? context.window).backingScaleFactor
+        screen.view.runtime.handle("update", [snapshot, .double(Double(scale)), .bool(animated)])
     }
+
 }
 
 public final class DownloadsSummary {
@@ -82,33 +52,6 @@ public final class DownloadsSummary {
         case empty
         case downloading(bytesLoaded: Double, totalBytes: Double, messages: [Message])
         case hasUnseen([Message])
-        
-        public var totalProgress: Double {
-            switch self {
-            case let .downloading(bytesLoaded, totalBytes, _):
-                if totalBytes.isZero {
-                    return 0.0
-                } else {
-                    return bytesLoaded / totalBytes
-                }
-            case .hasUnseen:
-                return 0
-            default:
-                return 0
-            }
-        }
-        
-        
-        public var messages: [Message] {
-            switch self {
-            case .empty:
-                return []
-            case let .downloading(_, _, msgs):
-                return msgs
-            case let .hasUnseen(msgs):
-                return msgs
-            }
-        }
         
         public var isEmpty: Bool {
             switch self {
@@ -203,7 +146,7 @@ public final class DownloadsSummary {
                             }
                             
                             if context.statusDisposable == nil {
-                                context.statusDisposable = (engine.account.postbox.mediaBox.resourceStatus(context.entry.resourceReference.resource)
+                                context.statusDisposable = (engine.downloadResourceStatus(context.entry.resourceReference.resource)
                                 |> deliverOn(self.queue)).start(next: { [weak self, weak context] status in
                                     guard let strongSelf = self, let context = context else {
                                         return
@@ -269,48 +212,33 @@ public final class DownloadsSummary {
         let entries = Promise<[(entry: FetchManagerEntrySummary, progress: Double)]>()
         entries.set(entriesWithFetchStatuses)
 
-        let postbox = context.account.postbox
-        let downloadingMessages: Signal<(ids: Set<MessageId>, messages: [MessageId: Message]), NoError> = entries.get()
-        |> map { entries -> Set<MessageId> in
-            return Set(entries.compactMap { DownloadsSummary.messageId($0.entry) })
-        }
+        let source = LoomScreenSource.bundled(id: "chatlist.downloads-policy", bundle: .module)
+        guard let document = try? source.bundledDocument() else { return }
+        let policy = LoomRuntime(document: document, trust: .app)
+        let downloadingMessages = entries.get()
+        |> map { Set($0.compactMap { DownloadsSummary.messageId($0.entry) }) }
         |> distinctUntilChanged
-        |> mapToSignal { ids -> Signal<(ids: Set<MessageId>, messages: [MessageId: Message]), NoError> in
-            if ids.isEmpty {
-                return .single((ids, [:]))
-            }
-            let key: PostboxViewKey = .messages(ids)
-            return postbox.combinedView(keys: [key])
-            |> map { views -> (ids: Set<MessageId>, messages: [MessageId: Message]) in
-                return (ids, (views.views[key] as? MessagesView)?.messages ?? [:])
-            }
-        }
+        |> mapToSignal { ids in engine.downloadMessages(ids) |> map { (ids: ids, messages: $0) } }
 
-        let recentDownload = recentDownloadItems(postbox: context.account.postbox)
-        let combined = combineLatest(queue: .mainQueue(), entries.get(), recentDownload, downloadingMessages)
-        let stateSignal: Signal<State, NoError> = (combined |> map { entries, recentDownloadItems, downloading -> State? in
-            if !entries.isEmpty {
-                var totalBytes = 0.0
-                var totalProgressInBytes = 0.0
-                for (entry, progress) in entries {
-                    var size = Int64(1024 * 1024 * 1024)
-                    if let sizeValue = entry.resourceReference.resource.size {
-                        size = sizeValue
-                    }
-                    totalBytes += Double(size)
-                    totalProgressInBytes += Double(size) * progress
+        let combined = combineLatest(queue: .mainQueue(), entries.get(), engine.recentDownloadSnapshot(), downloadingMessages)
+        let stateSignal: Signal<State, NoError> = (combined |> map { entries, recent, downloading -> State? in
+            let resources: [Value] = entries.map { item in
+                ["size": item.entry.resourceReference.resource.size.map { .int(Int($0)) } ?? .null, "progress": .double(item.progress)]
+            }
+            policy.handle("summary", [.list(resources), .list(recent.map { .bool($0.isSeen) })])
+            guard case let .record(summary) = policy.value(of: "result") else { return nil }
+            switch summary["mode"]?.asString {
+            case "active":
+                let ids = entries.compactMap { DownloadsSummary.messageId($0.entry) }
+                guard Set(ids) == downloading.ids, let loaded = summary["loaded"]?.asDouble, let total = summary["total"]?.asDouble else { return nil }
+                return .downloading(bytesLoaded: loaded, totalBytes: total, messages: ids.compactMap { downloading.messages[$0] })
+            case "unseen":
+                let messages = (summary["indices"]?.asList ?? []).compactMap { value -> Message? in
+                    guard let index = value.asInt, recent.indices.contains(index) else { return nil }
+                    return recent[index].message
                 }
-                
-                let ids: [MessageId] = entries.compactMap { DownloadsSummary.messageId($0.entry) }
-                guard Set(ids) == downloading.ids else {
-                    return nil
-                }
-                return .downloading(bytesLoaded: totalProgressInBytes, totalBytes: totalBytes, messages: ids.compactMap { downloading.messages[$0] })
-            } else {
-                let unseen = recentDownloadItems.filter { !$0.isSeen }.map { $0.message }
-                if !unseen.isEmpty {
-                    return .hasUnseen(unseen)
-                }
+                return .hasUnseen(messages)
+            default:
                 return .empty
             }
         }

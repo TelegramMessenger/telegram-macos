@@ -1,0 +1,197 @@
+func mediaRect(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+
+func mediaGrid(f) {
+    let bubble = !f.list && (f.count == 1 || f.caption || f.forward || f.comments == true)
+    let width = clamp(f.block, 100, f.m.albumMaxWidth)
+    let grid = ["bubble": bubble, "width": width, "height": min(width, f.m.albumMaxHeight),
+            "spacing": bubble ? f.m.albumGap : f.m.albumBareGap]
+    return f.m.mediaAdaptiveWidth == 1 && f.count == 1 && f.caption && !f.list && !f.forward && !f.comments
+        ? [...grid, "fitCaption": true] : grid
+}
+
+func mediaWidths(f) {
+    let inner = f.m.bubblePadding * 2 + 6
+    let content = f.width - (f.list ? 0 : inner)
+    let caption = content - (f.grid ? 0 : f.m.mediaCaptionGap)
+    return ["caption": max(1, caption), "forward": f.width - inner,
+            "badge": f.list ? f.block : f.width - f.m.bubblePadding * 2,
+            "reactions": f.list ? f.block : f.caption ? max(1, caption) : f.width + 40]
+}
+
+func listContent(f) {
+    let header = (f.author ?? 0) + f.forward
+    let gap = f.media && f.author != nil && f.reply != nil ? f.m.mediaCaptionGap - 2 : 0
+    let y = f.top + header + (f.author == nil ? 0 : 2) + (f.reply ?? 0) + gap
+    return ["frame": mediaRect(f.x, y, f.size[0], f.size[1]), "header": header]
+}
+
+func listStamp(f) = mediaRect(f.width - f.right[0] - f.trailing, f.top, f.right[0], f.right[1])
+
+func listHeight(f, bottom, extra) = max(f.right[1] + 8, bottom + f.top + extra)
+
+func mediaDetails(frame, caption, reactions, gap) {
+    let bottom = frame.y + frame.h
+    let label = caption == nil ? nil : mediaRect(frame.x, bottom + gap, caption[0], caption[1])
+    let y = label == nil ? bottom : max(bottom, label.y + label.h)
+    return ["caption": label, "reactions": reactions == nil ? nil : mediaRect(frame.x, y + gap, reactions[0], reactions[1])]
+}
+
+func listMediaRow(f) {
+    let content = listContent(f)
+    let frame = content.frame
+    let gap = f.attachmentGap ?? f.m.mediaCaptionGap
+    let above = f.invert && f.caption != nil
+    let y = frame.y + (f.badge[1] ?? 0)
+    let label = f.caption == nil ? 0 : f.caption[1] + gap
+    let media = mediaRect(frame.x, y + (above ? label : 0), frame.w, frame.h)
+    let details = mediaDetails(media, above ? nil : f.caption, f.reactions, gap)
+    let extra = label + f.comments + (f.reactions == nil ? 0 : gap + f.reactions[1]) + (f.markup == nil ? 0 : gap + f.markup)
+    return [...content, "stamp": listStamp(f), "media": media, "height": listHeight(f, media.y + media.h, extra),
+            "caption": above ? mediaRect(frame.x, y, f.caption[0], f.caption[1]) : details.caption,
+            "badge": f.badge == nil ? nil : mediaRect(frame.x, frame.y, f.badge[0], f.badge[1]),
+            "reactions": details.reactions]
+}
+
+func audioRow(f, stamps) {
+    let m = f.m
+    let video = f.roundVideo
+    let wide = m.historyWideWidth > 0 && f.width >= m.historyWideWidth
+    let leading = f.incoming || wide
+    let gap = m.mediaCaptionGap
+    let top = video ? 2 : m.rowTopOffset
+    let header = f.header + (f.header > 0 ? gap : 0) + (video || f.reply == nil ? 0 : f.reply + (f.header > 0 ? 0 : gap))
+    let comments = f.comments[1] ?? 0
+    let reactions = f.reactions == nil ? 0 : (video ? m.mediaReactionGap : gap) + f.reactions[1]
+    let body = f.size[1] + top * 2 + header + (f.dateBelow ? f.height : 0)
+        + (f.caption == nil ? 0 : f.caption[1] + gap) + comments + (video ? 0 : reactions)
+    let height = f.replyBottom == nil ? body : max(max(body, 48), f.replyBottom + top)
+    let contentWidth = video ? f.size[0] : max(f.size[0], f.replyWidth ?? 0)
+    let padding = video ? 0 : m.bubblePadding
+    let width = max(max(f.bubbleWidth ?? 0, f.comments[0] ?? 0), max(contentWidth, f.name) + 6 + padding * 2)
+    let x = f.centered ? round((f.width - (width + m.centeredThreadTailInset)) / 2)
+        : leading ? m.historyInset + f.avatar + (wide ? f.wideAvatar : 0) : f.width - width - m.historyInset
+    let media = mediaRect(x + padding + (leading ? 6 : 0), top + header, f.size[0], f.size[1])
+    let details = mediaDetails(media, f.caption, f.reactions, gap)
+    let end = media.x + media.w
+    let right = video ? stamps.overlay : stamps.normal
+    let stampX = !video ? x + width - right.stampWidth - padding - (leading ? 0 : 6)
+        : !leading ? end - right.stampWidth : f.transcribe ? end + m.timestampTranscriptionGap : end - m.timestampIncomingVideoTrailingInset
+    let stampY = (video ? media.y + media.h : height - 2 - m.timestampBottomInset) - f.height - comments
+    let outside = video && f.reactions != nil ? mediaRect(leading ? x + 6 : end - f.reactions[0],
+        height - 2 + m.mediaReactionGap, f.reactions[0], f.reactions[1]) : nil
+    return ["height": height + (video ? reactions : 0), "leading": leading, "top": top, "right": right,
+        "bubble": mediaRect(x, 2, width, height - 4), "media": media, "rightX": stampX + (video ? 4 : 0),
+        "stamp": mediaRect(stampX, stampY, right.stampWidth, f.height), "caption": details.caption,
+        "reactions": video ? outside : details.reactions, "measureX": leading ? m.bubblePadding : -m.bubblePadding,
+        "fillWidth": f.size[0] - 2 * m.bubblePadding]
+}
+
+func mediaRow(f, stamps) {
+    let m = f.m
+    let wide = m.historyWideWidth > 0 && f.width >= m.historyWideWidth
+    let leading = f.incoming || wide
+    let above = f.invert && f.caption != nil
+    let overlay = f.caption == nil || above
+    let right = overlay ? stamps.overlay : stamps.normal
+    let stampW = right.stampWidth
+    let stampH = f.height
+    let inside = f.inside && f.reactions != nil
+    let inset = f.bubble ? m.mediaCornerInset : 0
+    let gap = m.mediaCaptionGap
+    let top = f.bubble ? m.rowTopOffset : 2
+    let header = f.header + (f.badge[1] ?? 0)
+    let bleed = header > 0 || f.reply != nil ? 2 : -gap
+    let y = top + header + (f.bubble ? (f.reply ?? 0) + bleed : 0) + (above ? f.caption[1] + gap * 2 : 0)
+    let available = f.size[0] - m.bubblePadding * 2 - stampW - m.mediaDateGap
+    let captionH = above || f.caption == nil || f.empty ? 0 : f.caption[1] + gap + (!inside && f.last > available ? stampH : 0)
+    let flushBottom = inset == 0 && !inside && (f.comments[1] ?? 0) == 0
+    let bottom = f.bubble && overlay ? (flushBottom ? 2 : gap - inset * 2 - 2) : top
+    let reactionH = f.reactions == nil ? 0 : m.mediaReactionGap + f.reactions[1]
+    let insideH = inside ? reactionH + (f.reactions[0] > available ? stampH : 0) : 0
+    let body = max(stampH + 8, f.size[1] + y + bottom + captionH + insideH) + (f.comments[1] ?? 0)
+    let width = max(f.size[0] + 6 + inset * 2, f.comments[0] ?? 0)
+    let x = f.centered ? round((f.width - (width + m.centeredThreadTailInset)) / 2)
+        : leading ? m.historyInset + f.avatar + (wide ? f.wideAvatar : 0) : f.width - width - m.historyInset
+    let mediaX = x + (leading ? 6 : 0) + inset
+    let end = mediaX + f.size[0]
+    let caption = f.caption == nil ? nil : mediaRect(mediaX + m.bubblePadding, above ? y - gap - f.caption[1] : y + f.size[1] + gap, f.caption[0], f.caption[1])
+    let badge = f.badge == nil ? nil : mediaRect(mediaX + m.bubblePadding, top + f.header, f.badge[0], f.badge[1])
+    let stampLeft = (f.bubble ? x + width : end) - stampW - m.bubblePadding - (leading ? 0 : 6)
+    let stampTop = body - 2 - stampH - m.timestampBottomInset - (overlay && !f.bubble ? m.timestampBareOverlayInset : 0)
+    let overlayX = m.mediaOverlayInset == nil ? max(m.timestampOverlayMinimumX, stampLeft + m.timestampOverlayTrailingOffset)
+        : max(mediaX, end - stampW - m.mediaOverlayInset)
+    let stampX = !overlay ? stampLeft : f.left ? mediaX + end - overlayX - stampW : overlayX
+    let stampY = (overlay && m.mediaOverlayInset != nil ? y + f.size[1] - stampH - m.mediaOverlayInset
+        : stampTop - (overlay ? m.timestampOverlayBottomOffset : 0) - (f.comments[1] ?? 0))
+    let anchor = above || caption == nil ? mediaRect(mediaX, y, f.size[0], f.size[1]) : caption
+    let rx = inside ? anchor.x : leading ? x + 6 : end - f.reactions[0]
+    let ry = (inside ? anchor.y + anchor.h : body - 2) + m.mediaReactionGap
+    return ["height": body + (inside ? 0 : reactionH) + f.bottom, "leading": leading, "overlay": overlay,
+        "bubble": mediaRect(x, 2, width, body - 4), "media": mediaRect(mediaX, y, f.size[0], f.size[1]),
+        "caption": caption, "badge": badge, "reactions": f.reactions == nil ? nil : mediaRect(rx, ry, f.reactions[0], f.reactions[1]),
+        "stamp": mediaRect(stampX, stampY, stampW, stampH), "right": right, "rightX": stampX + (overlay ? 4 : 0),
+        "header": header, "top": top, "elements": f.bubble ? m.bubblePadding : 0]
+}
+
+func mediaFit(size, side) {
+    let first = size[0] > side ? [side, ceil(size[1] * side / max(size[0], 1))] : size
+    return first[1] > side ? [ceil(first[0] * side / max(first[1], 1)), side] : first
+}
+
+func mediaScale(size, w, h) {
+    let scale = min(w / max(1, size[0]), h / max(1, size[1]))
+    return [floor(size[0] * scale), floor(size[1] * scale)]
+}
+
+func mediaAdaptiveSize(f, side) {
+    let raw = f.size
+    let source = raw == nil || raw[0] <= 0 || raw[1] <= 0 ? [side, side] : raw
+    let scale = min(1, side / max(1, max(source[0], source[1])))
+    let minimum = f.bubble ? f.m.photoBubbleMinimum : 100
+    let caption = !f.caption ? 0 : f.captionWidth == nil ? side : ceil(f.captionWidth) + 2 * f.m.bubblePadding
+    let width = min(side, max(max(minimum, caption), round(source[0] * scale)))
+    return [width, max(f.m.photoMinimumHeight, round(source[1] * scale))]
+}
+
+func mediaPhoto(f, side) = f.m.mediaAdaptiveWidth == 1 ? mediaAdaptiveSize(f, side) : mediaFixedPhoto(f, side)
+
+func mediaFixedPhoto(f, side) {
+    let fitted = mediaFit(f.size ?? [side, side], side)
+    let size = fitted[0] < 100 && fitted[1] < 100 ? mediaScale(fitted, 200, 200) : fitted
+    let minimum = f.bubble ? min(f.width, f.m.photoBubbleMinimum) : 100
+    return [max(max(100, minimum), max(f.caption ? side : 0, size[0])), max(f.m.photoMinimumHeight, size[1])]
+}
+
+func mediaVideo(f, side) = f.m.mediaAdaptiveWidth == 1 && f.video
+    ? mediaAdaptiveSize(f, min(f.width, f.m.videoMaxWidth)) : mediaFixedVideo(f, side)
+
+func mediaFixedVideo(f, side) {
+    let raw = f.size ?? [0, 0]
+    let size = f.video && raw[0] < 50 && raw[1] < 50 ? [side, side] : raw
+    let source = size[0] == 0 || size[1] == 0 ? [300, 300] : size
+    let extra = max(0, 300 - min(source[0], source[1]))
+    let scaled = [source[0] + extra * (source[0] / source[1]), source[1] + extra]
+    let result = f.video && scaled[0] > scaled[1] ? mediaScale(scaled, min(f.m.videoMaxWidth, f.width), scaled[1]) : mediaFit(scaled, side)
+    return [max(f.caption ? side : 0, result[0]), result[1]]
+}
+
+func mediaSticker(f) {
+    let side = f.emoji ? 112 : f.m.stickerSize
+    let size = f.size ?? [0, 0]
+    let fitted = mediaScale(size, side, side)
+    let missing = f.animated ? size[0] <= 0 || size[1] <= 0 : size[0] == 0 && size[1] == 0
+    return missing ? [side, side] : f.animated ? fitted : [max(fitted[0], 40), max(fitted[1], 40)]
+}
+
+func mediaDimensions(f) {
+    let side = min(f.width, f.m.mediaMaxSize)
+    let size = f.kind == "photo" ? mediaPhoto(f, side)
+        : f.kind == "video" ? mediaVideo(f, side)
+        : f.kind == "round" ? [f.m.roundVideoSize, f.m.roundVideoSize]
+        : f.kind == "sticker" ? mediaSticker(f)
+        : f.kind == "map" ? [side, 120]
+        : f.kind == "venue" ? [f.width, 60]
+        : f.kind == "dice" ? [128, 128]
+        : [f.width, f.preview ? 70 : 40]
+    return ["width": size[0], "height": size[1]]
+}

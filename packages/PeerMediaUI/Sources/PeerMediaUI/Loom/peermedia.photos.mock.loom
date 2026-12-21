@@ -1,0 +1,88 @@
+scenario "downloaded" {
+    library("media.save", ["value": "downloaded"])
+}
+scenario "downloading" {
+    library("media.save", ["value": "downloading"])
+}
+scenario "saved" {
+    library("media.save", ["value": ""])
+}
+scenario "grid" {
+    width(368)
+    height(280)
+    state(width: 368, data: [
+        "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
+        "tile": 92, "columns": 4, "embedded": false, "dateColor": nil,
+        "rows": [
+            ["id": "date.nov", "timestamp": 1794744000, "gap": 0, "items": []],
+            ["id": "line.1", "gap": 0, "items": [
+                ["id": "g1", "thumbnail": true, "seconds": 65, "streamable": true, "animated": false, "video": true, "timestamp": 1795262400, "sensitive": false],
+                ["id": "g2", "thumbnail": true, "seconds": 3661, "streamable": false, "animated": false, "video": true, "timestamp": 1795176000, "sensitive": false],
+                ["id": "g3", "thumbnail": true, "imageVideo": true, "secret": false, "animated": false, "video": false, "timestamp": 1795089600, "sensitive": false],
+                ["id": "g4", "thumbnail": true, "animated": false, "video": false, "timestamp": 1795003200, "sensitive": false]
+            ]],
+            ["id": "date.oct", "timestamp": 1792065600, "gap": 0, "items": []],
+            ["id": "line.2", "gap": 1, "items": [
+                ["id": "g5", "thumbnail": false, "animated": false, "video": false, "timestamp": 1790942400, "sensitive": false],
+                ["id": "g6", "thumbnail": true, "missingPreview": true, "seconds": 7, "streamable": true, "animated": true, "video": false, "timestamp": 1790856000, "sensitive": false]
+            ]]
+        ]
+    ])
+}
+scenario "tinted" {
+    width(368)
+    height(280)
+    state(width: 368, data: [
+        "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
+        "tile": 92, "columns": 4, "embedded": false, "dateColor": "#4f7a99ff",
+        "rows": [
+            ["id": "date.nov", "timestamp": 1794744000, "gap": 0, "items": []],
+            ["id": "line.1", "gap": 0, "items": [
+                ["id": "g1", "thumbnail": true, "seconds": 65, "streamable": true, "animated": false, "video": true, "timestamp": 1795262400, "sensitive": false],
+                ["id": "g2", "thumbnail": true, "seconds": 3661, "streamable": false, "animated": false, "video": true, "timestamp": 1795176000, "sensitive": false],
+                ["id": "g3", "thumbnail": true, "imageVideo": true, "secret": false, "animated": false, "video": false, "timestamp": 1795089600, "sensitive": false],
+                ["id": "g4", "thumbnail": true, "animated": false, "video": false, "timestamp": 1795003200, "sensitive": false]
+            ]],
+            ["id": "date.oct", "timestamp": 1792065600, "gap": 0, "items": []],
+            ["id": "line.2", "gap": 1, "items": [
+                ["id": "g5", "thumbnail": false, "animated": false, "video": false, "timestamp": 1790942400, "sensitive": false],
+                ["id": "g6", "thumbnail": true, "blackPlaceholder": true, "seconds": 7, "streamable": true, "animated": true, "video": false, "timestamp": 1790856000, "sensitive": false]
+            ]]
+        ]
+    ])
+}
+scenario "selecting" {
+    width(368)
+    height(160)
+    state(width: 368, data: [
+        "ready": true, "loading": false, "query": "", "external": false,
+        "selected": ["s1": true, "s3": true],
+        "tile": 92, "columns": 4, "embedded": false, "dateColor": nil,
+        "rows": [
+            ["id": "date.dec", "timestamp": 1797336000, "gap": 0, "items": []],
+            ["id": "line.s", "gap": 0, "items": [
+                ["id": "s1", "thumbnail": true, "seconds": 42, "streamable": true, "animated": false, "video": true, "timestamp": 1796299200, "sensitive": false],
+                ["id": "s2", "thumbnail": true, "animated": false, "video": false, "timestamp": 1796212800, "sensitive": false],
+                ["id": "s3", "thumbnail": true, "imageVideo": true, "secret": false, "animated": false, "video": false, "timestamp": 1796126400, "sensitive": false],
+                ["id": "s4", "thumbnail": true, "animated": false, "video": false, "timestamp": 1796126400, "sensitive": false]
+            ]]
+        ]
+    ])
+}
+scenario "obscured" {
+    width(368)
+    height(160)
+    state(width: 368, data: [
+        "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
+        "tile": 92, "columns": 4, "embedded": false, "dateColor": nil,
+        "rows": [
+            ["id": "date.jan", "timestamp": 1800014400, "gap": 0, "items": []],
+            ["id": "line.o", "gap": 0, "items": [
+                ["id": "o1", "thumbnail": false, "inked": false, "seconds": 3, "streamable": false, "animated": true, "video": true, "timestamp": 1799064000, "sensitive": false],
+                ["id": "o2", "thumbnail": false, "inked": true, "spoilerWidth": 1280, "spoilerHeight": 960, "animated": false, "video": false, "timestamp": 1798977600, "sensitive": false],
+                ["id": "o3", "thumbnail": false, "inked": true, "seconds": 75, "streamable": true, "animated": false, "video": true, "timestamp": 1798891200, "sensitive": true],
+                ["id": "o4", "thumbnail": false, "inked": true, "seconds": 2, "streamable": false, "animated": true, "video": true, "timestamp": 1798804800, "sensitive": true]
+            ]]
+        ]
+    ])
+}

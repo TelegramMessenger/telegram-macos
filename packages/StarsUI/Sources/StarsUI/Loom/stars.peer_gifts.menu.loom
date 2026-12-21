@@ -1,0 +1,49 @@
+state items = []
+
+func giftKinds() = ["unlimited", "limitedUpgradable", "limitedNonUpgradable", "unique"]
+
+func kindsOn(flags) = count(filter(giftKinds(), kind => flags[kind] == true))
+
+func flipped(flags, kind, key) = kind == key ? flags[key] != true : flags[key] == true
+
+func onlyKind(flags, kind) = mergeRecord(flags, [
+    "unlimited": kind == "unlimited", "limitedUpgradable": kind == "limitedUpgradable",
+    "limitedNonUpgradable": kind == "limitedNonUpgradable", "unique": kind == "unique"
+])
+
+func toggled(flags, kind) = mergeRecord(flags, [
+    "unlimited": flipped(flags, kind, "unlimited"), "limitedUpgradable": flipped(flags, kind, "limitedUpgradable"),
+    "limitedNonUpgradable": flipped(flags, kind, "limitedNonUpgradable"), "unique": flipped(flags, kind, "unique"),
+    "displayed": flipped(flags, kind, "displayed"), "hidden": flipped(flags, kind, "hidden")
+])
+
+func withKind(flags) = kindsOn(flags) == 0 ? mergeRecord(flags, ["unlimited": true]) : flags
+
+func withVisibility(flags, kind) = flags.displayed == true || flags.hidden == true ? flags
+    : mergeRecord(flags, kind == "displayed" ? ["hidden": true] : ["displayed": true])
+
+func nextFilter(flags, kind) = kindsOn(flags) == 4 && kind != "displayed" && kind != "hidden" ? onlyKind(flags, kind)
+    : withVisibility(withKind(toggled(flags, kind)), kind)
+
+func filterItem(flags, kind, key) = ["id": ["action": "filter", "flags": nextFilter(flags, kind)], "title": l10n(key), "checked": flags[kind] == true]
+
+func sortItem(sorting) = ["id": ["action": "sort", "value": sorting == "value" ? "date" : "value"],
+    "title": l10n(sorting == "value" ? "PeerInfo.Gifts.SortByDate" : "PeerInfo.Gifts.SortByValue")]
+
+func filterItems(m) = (m.selectedCollection == -1 ? [sortItem(m.sorting), ["separator": true]] : [])
+    + [filterItem(m.filter, "unlimited", "PeerInfo.Gifts.Unlimited"), filterItem(m.filter, "limitedNonUpgradable", "PeerInfo.Gifts.Limited"),
+       filterItem(m.filter, "limitedUpgradable", "SelectGifts.Filter.Upgradable"), filterItem(m.filter, "unique", "PeerInfo.Gifts.Unique")]
+    + (m.canManageGifts || m.own ? [["separator": true], filterItem(m.filter, "displayed", "PeerInfo.Gifts.Displayed"),
+       filterItem(m.filter, "hidden", "PeerInfo.Gifts.Hidden")] : [])
+
+func notifyItem(enabled) = ["id": ["action": "notify", "enabled": !enabled,
+    "toast": l10n(enabled ? "PeerInfo.Gifts.ChannelNotifyDisabledTooltip" : "PeerInfo.Gifts.ChannelNotifyTooltip")],
+    "title": l10n("PeerInfo.Gifts.ChannelNotify"), "checked": enabled]
+
+on menu(m) {
+    items = (m.own || m.creator ? [["id": ["action": "addCollection"], "title": l10n("PeerMedia.Gifts.Collection.Context.AddCollection"), "icon": "menu_add"], ["separator": true]] : [])
+        + (m.channel && m.notify != nil ? [notifyItem(m.notify), ["separator": true]] : [])
+        + (m.filter == nil ? [] : filterItems(m))
+}
+
+VStack {}

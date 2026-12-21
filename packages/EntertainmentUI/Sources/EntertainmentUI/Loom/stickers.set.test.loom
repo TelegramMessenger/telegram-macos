@@ -1,0 +1,169 @@
+test "premium preview defaults to a square and omits the missing effect" {
+    set(premium: ["preview": "packPremium:1/10", "effect": "packEffect:1/10"])
+    expect(element("premiumSticker").frame.width == 159 && element("premiumSticker").frame.height == 159)
+    expect(!element("premiumEffect").exists)
+}
+
+test "premium preview fits a landscape sticker and a portrait effect" {
+    set(premium: ["preview": "packPremium:1/11", "effect": "packEffect:1/11", "dimensions": ["width": 512, "height": 256], "effectDimensions": ["width": 100, "height": 200]])
+    expect(element("premiumSticker").frame.width == 159 && element("premiumSticker").frame.height == 79)
+    expect(element("premiumEffect").frame.width == 59 && element("premiumEffect").frame.height == 118)
+}
+
+test "premium preview fits a portrait sticker and a landscape effect" {
+    set(premium: ["preview": "packPremium:1/12", "effect": "packEffect:1/12", "dimensions": ["width": 256, "height": 512], "effectDimensions": ["width": 511, "height": 311]])
+    expect(element("premiumSticker").frame.width == 79 && element("premiumSticker").frame.height == 159)
+    expect(element("premiumEffect").frame.width == 118 && element("premiumEffect").frame.height == 72)
+}
+
+test "an effect with zero width retains its fitted height" {
+    set(premium: ["preview": "packPremium:1/13", "effect": "packEffect:1/13", "dimensions": ["width": 73, "height": 313], "effectDimensions": ["width": 0, "height": 22]])
+    expect(element("premiumSticker").frame.width == 37 && element("premiumSticker").frame.height == 159)
+    expect(element("premiumEffect").frame.width == 0 && element("premiumEffect").frame.height == 238)
+}
+
+test "a zero width sticker keeps its fitted height" {
+    set(premium: ["preview": "packPremium:1/14", "effect": "packEffect:1/14", "dimensions": ["width": 0, "height": 1]])
+    expect(element("premiumSticker").frame.width == 0 && element("premiumSticker").frame.height == 159)
+    expect(!element("premiumEffect").exists)
+}
+
+test "grid cells derive media names and aspect-fitted offsets from raw dimensions" {
+    set(
+        requested: 1, presented: ["id": 1, "packs": [[
+            "id": "1", "title": "Pack", "name": "pack1", "installed": false, "own": false,
+            "files": [
+                ["id": "7", "stickerText": "🦊", "premium": false, "mask": false, "dimensions": ["width": 512, "height": 256], "effectDimensions": nil]
+            ]
+        ]]]
+    )
+    handle("change", args: ["presented"])
+    expect(element("sticker.1.7").exists)
+    expect(element("sticker.1.7").frame.width == 60 && element("sticker.1.7").frame.height == 60)
+}
+
+test "repeated pack and file IDs keep their first records" {
+    set(requested: 1, presented: ["id": 1, "packs": [
+        ["id": "1", "title": "First", "files": [["id": "7", "stickerText": "🦊"], ["id": "7", "stickerText": "🐶"], ["id": "8", "stickerText": "🐱"]]],
+        ["id": "1", "title": "Duplicate", "files": [["id": "9"]]],
+        ["id": "2", "title": "Second", "files": [["id": "7", "stickerText": "🐰"]]]
+    ]])
+    handle("change", args: ["presented"])
+    expect(count(state("packs")) == 2 && state("packs")[0].title == "First" && state("packs")[1].title == "Second")
+    expect(state("packs")[0].files == [["id": "7", "stickerText": "🦊"], ["id": "8", "stickerText": "🐱"]])
+    expect(state("packs")[1].files[0].stickerText == "🐰")
+}
+
+test "preview label chooses the raw text for its picker mode" {
+    expect(previewLabel(["stickerText": "🦊", "emojiText": "🐱"]) == "🦊")
+    expect(previewLabel(["emojiText": "🐱"]) == "")
+    set(emoji: true)
+    expect(previewLabel(["stickerText": "🦊", "emojiText": "🐱"]) == "🐱")
+    expect(previewLabel(["stickerText": "🦊"]) == "")
+}
+
+test "badge preserves the sampled contrast and draws only while its current edit is active" {
+    expect(editBadgeColor(["r": 0, "g": 0, "b": 0]) == "#1a1a1a")
+    expect(editBadgeColor(["r": 1, "g": 1, "b": 1]) == "#cccccc")
+    expect(editBadgeColor(["r": 1, "g": 0, "b": 0]) == "#ff1a1a")
+    set(requested: 1, presented: ["id": 1, "packs": [["id": "1", "title": "Mine", "installed": true, "own": true,
+        "files": [["id": "7", "stickerText": "🦊", "dimensions": ["width": 256, "height": 512]]]
+    ]]])
+    handle("change", args: ["presented"])
+    handle("primary")
+    expect(state("badgeRevision") == 2 && state("editing"))
+    expect(!element("editBadge.1.7").exists)
+    handle("editBadgeSample", args: ["packFile:1/7", 2, ["r": 1, "g": 0, "b": 0]])
+    expect(state("badgeColors")["packFile:1/7"] == "#ff1a1a")
+    expect(element("editBadge.1.7").frame.width == 20 && element("editBadge.1.7").frame.height == 20)
+    handle("primary")
+    expect(!element("editBadge.1.7").exists && state("badgeColors") == [:])
+    handle("primary")
+    handle("editBadgeSample", args: ["packFile:1/7", 2, ["r": 1, "g": 0, "b": 0]])
+    expect(!element("editBadge.1.7").exists)
+    handle("editBadgeSample", args: ["packFile:1/7", 4, ["r": 1, "g": 1, "b": 1]])
+    expect(element("editBadge.1.7").exists && state("badgeColors")["packFile:1/7"] == "#cccccc")
+}
+
+test "a refresh waits for all requests and preserves the visible snapshot" {
+    set(didResolve: false, loaded: ["id": 1, "statuses": ["found", "fetching"]])
+    handle("change", args: ["loaded"])
+    expect(state("requested") == nil && !state("didResolve"))
+    set(loaded: ["id": 2, "statuses": ["found", "missing"]])
+    handle("change", args: ["loaded"])
+    expect(state("requested") == 2 && !state("didResolve"))
+    set(presented: ["id": 2, "packs": [["id": "1", "title": "Current", "files": []]]])
+    handle("change", args: ["presented"])
+    expect(state("didResolve") && state("header") == "Current")
+    set(loaded: ["id": 3, "statuses": ["fetching"]])
+    handle("change", args: ["loaded"])
+    expect(state("requested") == 2 && state("didResolve") && state("header") == "Current")
+    set(loaded: ["id": 4, "statuses": ["found"]])
+    handle("change", args: ["loaded"])
+    expect(state("requested") == 4 && state("header") == "Current")
+    set(presented: ["id": 2, "packs": [["id": "2", "title": "Stale", "files": []]]])
+    handle("change", args: ["presented"])
+    expect(state("header") == "Current")
+}
+
+
+test "pack playback uses the active Lite Mode preference and keeps Premium looping" {
+    expect(mediaPlayback(true) == ["liteMode": "stickers", "fetchWhileVisible": false])
+    expect(mediaPlayback(false) == ["liteMode": nil, "fetchWhileVisible": false])
+    set(emoji: true)
+    expect(mediaPlayback(true) == ["liteMode": "emoji", "fetchWhileVisible": true])
+    expect(mediaPlayback(false) == ["liteMode": nil, "fetchWhileVisible": true])
+}
+
+test "installing an emoji pack replaces its button and keeps the grid in place" {
+    set(emoji: true, didResolve: true, packs: [["id": "1", "title": "Animals", "installed": false, "files": [["id": "7", "emojiText": "🐱"]]]])
+    expect(element("emoji.1.7").frame.y == 34)
+    tap("install.1")
+    expectCall("stickers.install", args: [["1"]], count: 1)
+    expect(!element("install.1").exists && element("emoji.1.7").frame.y == 34)
+}
+
+test "unlock opens Premium once and closes the preview" {
+    set(premium: ["preview": "packPremium:1/10"])
+    tap("unlockPremium")
+    expectCall("navigate.premium", args: ["premiumStickers"], count: 1)
+    expect(state("premium") == nil && !element("unlockPremium").exists)
+}
+
+test "stickers send only into a chat, never masks or locked premium, and schedule only without paid messages" {
+    set(chat: ["hasChat": true, "paidMessageStars": nil], isPremium: false)
+    expect(canSendSticker(["mask": false, "premium": false], false))
+    expect(!canSendSticker(["mask": true, "premium": false], false))
+    expect(!canSendSticker(["mask": false, "premium": true], false))
+    expect(canSendSticker(["mask": false, "premium": false], true))
+    set(chat: ["hasChat": true, "paidMessageStars": 5], isPremium: true)
+    expect(canSendSticker(["mask": false, "premium": true], false))
+    expect(!canSendSticker(["mask": false, "premium": false], true))
+    set(chat: ["hasChat": false])
+    expect(!canSendSticker(["mask": false, "premium": false], false))
+    handle("sendSticker", args: [["id": "1"], ["id": "7", "mask": true, "premium": false], false, false])
+    expectCall("ui.commitMedia", count: 0)
+}
+
+test "custom emoji insert needs Premium and a chat in its normal state" {
+    set(chat: ["hasChat": true, "normalState": true], isPremium: true)
+    expect(canInsertEmoji())
+    set(chat: ["hasChat": true, "normalState": false], isPremium: true)
+    expect(!canInsertEmoji())
+    set(chat: ["hasChat": true, "normalState": true], isPremium: false)
+    expect(!canInsertEmoji())
+    set(chat: ["hasChat": true, "normalState": false], isPremium: true)
+    handle("emojiPressed", args: [["id": "1"], ["id": "7"]])
+    expectCall("ui.commitMedia", count: 0)
+}
+
+test "an own pack accepts new stickers until it holds 120" {
+    set(mode: "install", emoji: false, packs: [["id": "1", "own": true, "files": range(0, 119)]])
+    expect(addable(packs[0]))
+    handle("addSticker", args: ["create"])
+    expectCall("stickers.editFile", args: ["editedFile", "1", "create", ""])
+    set(packs: [["id": "1", "own": true, "files": range(0, 120)]])
+    expect(!addable(packs[0]))
+    handle("addSticker", args: ["create"])
+    expectCall("stickers.editFile", count: 1)
+}

@@ -1,0 +1,16 @@
+{
+  "width": 400,
+  "height": 520,
+  "libraries": {
+    "gifts.checkLock": {"value": "locked"},
+    "gifts.bidStatus": {"value": {"giftId": 25, "active": true, "hasVariants": true, "bidPeerId": "7"}},
+    "peers.snapshot": {"value": {"id": "7", "title": "Bob", "avatar": "peer:7"}},
+    "gifts.prepareUpgrade": {"value": true},
+    "navigate.giftAuction": {"value": null}
+  },
+  "scenarios": {
+    "pending": {"state": {"catalog": {"ready": true, "gifts": [{"id": "gift.auction", "key": "auction", "surface": "card", "label": "Gift", "backdrop": "", "locked": true}], "collectibles": [], "products": [], "peerName": "Alice"}, "checking": "auction"}},
+    "error": {"state": {"catalog": {"ready": true, "gifts": [{"id": "gift.auction", "key": "auction", "surface": "card", "label": "Gift", "backdrop": "", "locked": true}], "collectibles": [], "products": [], "peerName": "Alice"}}},
+    "done": {"state": {"catalog": {"ready": true, "gifts": [{"id": "gift.auction", "key": "auction", "surface": "card", "label": "Gift", "backdrop": "", "locked": true}], "collectibles": [], "products": [], "peerName": "Alice"}}}
+  }
+}

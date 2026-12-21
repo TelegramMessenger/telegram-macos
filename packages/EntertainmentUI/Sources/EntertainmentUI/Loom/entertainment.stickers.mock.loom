@@ -1,0 +1,140 @@
+scenario "panel-card" {
+    width(350)
+    height(500)
+    state(menuPanel: false, mode: "common", canCreate: false, offset: 0, selected: "saved", packs: ["installed": [["packId": "p1", "title": "Sample Pack One", "shortName": "one", "items": [["id": "a1", "label": "A", "premium": false, "w": 512, "h": 512], ["id": "a2", "label": "B", "premium": false, "w": 512, "h": 512], ["id": "a3", "label": "C", "premium": false, "w": 512, "h": 256]]], ["packId": "p2", "title": "Sample Pack Two", "shortName": "two", "items": [["id": "b1", "label": "D", "premium": false, "w": 512, "h": 512], ["id": "b2", "label": "E", "premium": false, "w": 512, "h": 512]]]], "saved": [["id": "s1", "label": "S", "premium": false, "w": 512, "h": 512], ["id": "s2", "label": "T", "premium": false, "w": 512, "h": 512]], "recent": [["id": "r1", "label": "R", "premium": false, "w": 512, "h": 512]], "favLimit": 5, "favPremiumLimit": 10], featured: ["count": 1, "loaded": true, "unread": false], chat: ["banned": nil])
+}
+
+scenario "panel-menu" {
+    width(350)
+    height(500)
+    state(menuPanel: true, mode: "common", canCreate: false, offset: 0, selected: "pack.p1", packs: ["installed": [["packId": "p1", "title": "Sample Pack One", "shortName": "one", "items": [["id": "a1", "label": "A", "premium": false, "w": 512, "h": 512], ["id": "a2", "label": "B", "premium": false, "w": 512, "h": 512], ["id": "a3", "label": "C", "premium": false, "w": 512, "h": 256]]], ["packId": "p2", "title": "Sample Pack Two", "shortName": "two", "items": [["id": "b1", "label": "D", "premium": false, "w": 512, "h": 512], ["id": "b2", "label": "E", "premium": false, "w": 512, "h": 512]]]], "saved": [["id": "s1", "label": "S", "premium": false, "w": 512, "h": 512]], "recent": [["id": "r1", "label": "R", "premium": false, "w": 512, "h": 512]], "favLimit": 5, "favPremiumLimit": 10], featured: ["count": 1, "loaded": true, "unread": false], chat: ["banned": nil])
+}
+
+scenario "panel-initial" {
+    width(350)
+    height(520)
+}
+
+scenario "packs" {
+    width(350)
+    height(520)
+    state(
+        packs: ["installed": [["packId": "p1", "title": "Cats", "shortName": "cats", "items": [["id": "s10", "premium": false, "w": 512, "h": 512, "label": "", "token": 10], ["id": "s11", "premium": false, "w": 512, "h": 512, "label": "", "token": 11], ["id": "s12", "premium": false, "w": 512, "h": 512, "label": "", "token": 12], ["id": "s13", "premium": false, "w": 512, "h": 512, "label": "", "token": 13], ["id": "s14", "premium": false, "w": 512, "h": 512, "label": "", "token": 14], ["id": "s15", "premium": false, "w": 512, "h": 512, "label": "", "token": 15]]], ["packId": "p2", "title": "", "shortName": "dogs", "items": [["id": "s20", "premium": false, "w": 512, "h": 512, "label": "", "token": 20], ["id": "s21", "premium": false, "w": 512, "h": 512, "label": "", "token": 21], ["id": "s22", "premium": false, "w": 512, "h": 512, "label": "", "token": 22], ["id": "s23", "premium": false, "w": 512, "h": 512, "label": "", "token": 23]]]], "recent": [["id": "s1", "premium": false, "w": 512, "h": 512, "label": "", "token": 1], ["id": "s2", "premium": false, "w": 512, "h": 512, "label": "", "token": 2], ["id": "s3", "premium": false, "w": 512, "h": 512, "label": "", "token": 3]], "saved": [["id": "s5", "premium": false, "w": 512, "h": 512, "label": "", "token": 5], ["id": "s6", "premium": false, "w": 512, "h": 512, "label": "", "token": 6]], "favLimit": 5, "favPremiumLimit": 10],
+        featured: ["count": 3, "loaded": true, "unread": true],
+        categories: [["id": "love", "title": "Love", "identifiers": ["❤️"], "premium": false, "greeting": false, "icon": "icon.stickerPanelCategory"], ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil]],
+        canCreate: true
+    )
+}
+
+scenario "panel-packs" {
+    width(350)
+    height(520)
+    state(
+        bottomInset: 56,
+        packs: ["installed": [["packId": "p1", "title": "Cats", "shortName": "cats", "items": [["id": "s10", "premium": false, "w": 512, "h": 512, "label": "", "token": 10], ["id": "s11", "premium": false, "w": 512, "h": 512, "label": "", "token": 11], ["id": "s12", "premium": false, "w": 512, "h": 512, "label": "", "token": 12], ["id": "s13", "premium": false, "w": 512, "h": 512, "label": "", "token": 13], ["id": "s14", "premium": false, "w": 512, "h": 512, "label": "", "token": 14], ["id": "s15", "premium": false, "w": 512, "h": 512, "label": "", "token": 15]]], ["packId": "p2", "title": "", "shortName": "dogs", "items": [["id": "s20", "premium": false, "w": 512, "h": 512, "label": "", "token": 20], ["id": "s21", "premium": false, "w": 512, "h": 512, "label": "", "token": 21], ["id": "s22", "premium": false, "w": 512, "h": 512, "label": "", "token": 22], ["id": "s23", "premium": false, "w": 512, "h": 512, "label": "", "token": 23]]]], "recent": [["id": "s1", "premium": false, "w": 512, "h": 512, "label": "", "token": 1], ["id": "s2", "premium": false, "w": 512, "h": 512, "label": "", "token": 2], ["id": "s3", "premium": false, "w": 512, "h": 512, "label": "", "token": 3]], "saved": [["id": "s5", "premium": false, "w": 512, "h": 512, "label": "", "token": 5], ["id": "s6", "premium": false, "w": 512, "h": 512, "label": "", "token": 6]], "favLimit": 5, "favPremiumLimit": 10],
+        featured: ["count": 3, "loaded": true, "unread": true],
+        categories: [["id": "love", "title": "Love", "identifiers": ["❤️"], "premium": false, "greeting": false, "icon": "icon.stickerPanelCategory"], ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil]],
+        canCreate: true
+    )
+}
+
+scenario "menu" {
+    width(350)
+    height(520)
+    state(
+        packs: ["installed": [["packId": "p1", "title": "Cats", "shortName": "cats", "items": [["id": "s10", "premium": false, "w": 512, "h": 512, "label": "", "token": 10], ["id": "s11", "premium": false, "w": 512, "h": 512, "label": "", "token": 11], ["id": "s12", "premium": false, "w": 512, "h": 512, "label": "", "token": 12], ["id": "s13", "premium": false, "w": 512, "h": 512, "label": "", "token": 13], ["id": "s14", "premium": false, "w": 512, "h": 512, "label": "", "token": 14], ["id": "s15", "premium": false, "w": 512, "h": 512, "label": "", "token": 15]]], ["packId": "p2", "title": "", "shortName": "dogs", "items": [["id": "s20", "premium": false, "w": 512, "h": 512, "label": "", "token": 20], ["id": "s21", "premium": false, "w": 512, "h": 512, "label": "", "token": 21], ["id": "s22", "premium": false, "w": 512, "h": 512, "label": "", "token": 22], ["id": "s23", "premium": false, "w": 512, "h": 512, "label": "", "token": 23]]]], "recent": [["id": "s1", "premium": false, "w": 512, "h": 512, "label": "", "token": 1], ["id": "s2", "premium": false, "w": 512, "h": 512, "label": "", "token": 2], ["id": "s3", "premium": false, "w": 512, "h": 512, "label": "", "token": 3]], "saved": [["id": "s5", "premium": false, "w": 512, "h": 512, "label": "", "token": 5], ["id": "s6", "premium": false, "w": 512, "h": 512, "label": "", "token": 6]], "favLimit": 5, "favPremiumLimit": 10],
+        featured: ["count": 3, "loaded": true, "unread": true],
+        categories: [["id": "love", "title": "Love", "identifiers": ["❤️"], "premium": false, "greeting": false, "icon": "icon.stickerPanelCategory"], ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil]],
+        canCreate: true,
+        menuPanel: true,
+        selected: "pack.p1"
+    )
+}
+
+scenario "scrolled" {
+    width(350)
+    height(520)
+    state(
+        packs: ["installed": [["packId": "p1", "title": "Cats", "shortName": "cats", "items": [["id": "s10", "premium": false, "w": 512, "h": 512, "label": "", "token": 10], ["id": "s11", "premium": false, "w": 512, "h": 512, "label": "", "token": 11], ["id": "s12", "premium": false, "w": 512, "h": 512, "label": "", "token": 12], ["id": "s13", "premium": false, "w": 512, "h": 512, "label": "", "token": 13], ["id": "s14", "premium": false, "w": 512, "h": 512, "label": "", "token": 14], ["id": "s15", "premium": false, "w": 512, "h": 512, "label": "", "token": 15]]], ["packId": "p2", "title": "", "shortName": "dogs", "items": [["id": "s20", "premium": false, "w": 512, "h": 512, "label": "", "token": 20], ["id": "s21", "premium": false, "w": 512, "h": 512, "label": "", "token": 21], ["id": "s22", "premium": false, "w": 512, "h": 512, "label": "", "token": 22], ["id": "s23", "premium": false, "w": 512, "h": 512, "label": "", "token": 23]]]], "recent": [["id": "s1", "premium": false, "w": 512, "h": 512, "label": "", "token": 1], ["id": "s2", "premium": false, "w": 512, "h": 512, "label": "", "token": 2], ["id": "s3", "premium": false, "w": 512, "h": 512, "label": "", "token": 3]], "saved": [["id": "s5", "premium": false, "w": 512, "h": 512, "label": "", "token": 5], ["id": "s6", "premium": false, "w": 512, "h": 512, "label": "", "token": 6]], "favLimit": 5, "favPremiumLimit": 10],
+        featured: ["count": 3, "loaded": true, "unread": true],
+        categories: [["id": "love", "title": "Love", "identifiers": ["❤️"], "premium": false, "greeting": false, "icon": "icon.stickerPanelCategory"], ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil]],
+        canCreate: true,
+        offset: 20,
+        selected: "recent"
+    )
+}
+
+scenario "found" {
+    width(350)
+    height(520)
+    state(
+        packs: ["installed": [["packId": "p1", "title": "Cats", "shortName": "cats", "items": [["id": "s10", "premium": false, "w": 512, "h": 512, "label": "", "token": 10], ["id": "s11", "premium": false, "w": 512, "h": 512, "label": "", "token": 11], ["id": "s12", "premium": false, "w": 512, "h": 512, "label": "", "token": 12], ["id": "s13", "premium": false, "w": 512, "h": 512, "label": "", "token": 13], ["id": "s14", "premium": false, "w": 512, "h": 512, "label": "", "token": 14], ["id": "s15", "premium": false, "w": 512, "h": 512, "label": "", "token": 15]]], ["packId": "p2", "title": "", "shortName": "dogs", "items": [["id": "s20", "premium": false, "w": 512, "h": 512, "label": "", "token": 20], ["id": "s21", "premium": false, "w": 512, "h": 512, "label": "", "token": 21], ["id": "s22", "premium": false, "w": 512, "h": 512, "label": "", "token": 22], ["id": "s23", "premium": false, "w": 512, "h": 512, "label": "", "token": 23]]]], "recent": [["id": "s1", "premium": false, "w": 512, "h": 512, "label": "", "token": 1], ["id": "s2", "premium": false, "w": 512, "h": 512, "label": "", "token": 2], ["id": "s3", "premium": false, "w": 512, "h": 512, "label": "", "token": 3]], "saved": [["id": "s5", "premium": false, "w": 512, "h": 512, "label": "", "token": 5], ["id": "s6", "premium": false, "w": 512, "h": 512, "label": "", "token": 6]], "favLimit": 5, "favPremiumLimit": 10],
+        featured: ["count": 3, "loaded": true, "unread": true],
+        categories: [["id": "love", "title": "Love", "identifiers": ["❤️"], "premium": false, "greeting": false, "icon": "icon.stickerPanelCategory"], ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil]],
+        canCreate: true,
+        query: "dog",
+        searchFocused: true,
+        search: ["request": "dog", "loading": false, "categorySearch": false, "relatedFinal": true, "remoteReady": true, "entryCount": 6, "relatedCount": 0, "premiumCount": 0, "related": nil, "premium": nil, "found": [["packId": "f1", "title": "Dogs", "installed": false, "count": 12, "items": [["id": "s40", "premium": false, "w": 512, "h": 512, "label": "", "token": 40], ["id": "s41", "premium": false, "w": 512, "h": 512, "label": "", "token": 41], ["id": "s42", "premium": false, "w": 512, "h": 512, "label": "", "token": 42], ["id": "s43", "premium": false, "w": 512, "h": 512, "label": "", "token": 43]]], ["packId": "f2", "title": "Puppies", "installed": true, "count": 3, "items": [["id": "s50", "premium": false, "w": 512, "h": 512, "label": "", "token": 50], ["id": "s51", "premium": false, "w": 512, "h": 512, "label": "", "token": 51], ["id": "s52", "premium": false, "w": 512, "h": 512, "label": "", "token": 52]]]]]
+    )
+}
+
+scenario "found-menu" {
+    width(350)
+    height(520)
+    state(
+        packs: ["installed": [["packId": "p1", "title": "Cats", "shortName": "cats", "items": [["id": "s10", "premium": false, "w": 512, "h": 512, "label": "", "token": 10], ["id": "s11", "premium": false, "w": 512, "h": 512, "label": "", "token": 11], ["id": "s12", "premium": false, "w": 512, "h": 512, "label": "", "token": 12], ["id": "s13", "premium": false, "w": 512, "h": 512, "label": "", "token": 13], ["id": "s14", "premium": false, "w": 512, "h": 512, "label": "", "token": 14], ["id": "s15", "premium": false, "w": 512, "h": 512, "label": "", "token": 15]]], ["packId": "p2", "title": "", "shortName": "dogs", "items": [["id": "s20", "premium": false, "w": 512, "h": 512, "label": "", "token": 20], ["id": "s21", "premium": false, "w": 512, "h": 512, "label": "", "token": 21], ["id": "s22", "premium": false, "w": 512, "h": 512, "label": "", "token": 22], ["id": "s23", "premium": false, "w": 512, "h": 512, "label": "", "token": 23]]]], "recent": [["id": "s1", "premium": false, "w": 512, "h": 512, "label": "", "token": 1], ["id": "s2", "premium": false, "w": 512, "h": 512, "label": "", "token": 2], ["id": "s3", "premium": false, "w": 512, "h": 512, "label": "", "token": 3]], "saved": [["id": "s5", "premium": false, "w": 512, "h": 512, "label": "", "token": 5], ["id": "s6", "premium": false, "w": 512, "h": 512, "label": "", "token": 6]], "favLimit": 5, "favPremiumLimit": 10],
+        featured: ["count": 3, "loaded": true, "unread": true],
+        categories: [["id": "love", "title": "Love", "identifiers": ["❤️"], "premium": false, "greeting": false, "icon": "icon.stickerPanelCategory"], ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil]],
+        canCreate: true,
+        menuPanel: true,
+        query: "dog",
+        search: ["request": "dog", "loading": false, "categorySearch": false, "relatedFinal": true, "remoteReady": true, "entryCount": 6, "relatedCount": 0, "premiumCount": 0, "related": nil, "premium": nil, "found": [["packId": "f1", "title": "Dogs", "installed": false, "count": 12, "items": [["id": "s40", "premium": false, "w": 512, "h": 512, "label": "", "token": 40], ["id": "s41", "premium": false, "w": 512, "h": 512, "label": "", "token": 41], ["id": "s42", "premium": false, "w": 512, "h": 512, "label": "", "token": 42], ["id": "s43", "premium": false, "w": 512, "h": 512, "label": "", "token": 43]]], ["packId": "f2", "title": "Puppies", "installed": true, "count": 3, "items": [["id": "s50", "premium": false, "w": 512, "h": 512, "label": "", "token": 50], ["id": "s51", "premium": false, "w": 512, "h": 512, "label": "", "token": 51], ["id": "s52", "premium": false, "w": 512, "h": 512, "label": "", "token": 52]]]]]
+    )
+}
+
+scenario "category" {
+    width(350)
+    height(520)
+    state(
+        packs: ["installed": [["packId": "p1", "title": "Cats", "shortName": "cats", "items": [["id": "s10", "premium": false, "w": 512, "h": 512, "label": "", "token": 10], ["id": "s11", "premium": false, "w": 512, "h": 512, "label": "", "token": 11], ["id": "s12", "premium": false, "w": 512, "h": 512, "label": "", "token": 12], ["id": "s13", "premium": false, "w": 512, "h": 512, "label": "", "token": 13], ["id": "s14", "premium": false, "w": 512, "h": 512, "label": "", "token": 14], ["id": "s15", "premium": false, "w": 512, "h": 512, "label": "", "token": 15]]], ["packId": "p2", "title": "", "shortName": "dogs", "items": [["id": "s20", "premium": false, "w": 512, "h": 512, "label": "", "token": 20], ["id": "s21", "premium": false, "w": 512, "h": 512, "label": "", "token": 21], ["id": "s22", "premium": false, "w": 512, "h": 512, "label": "", "token": 22], ["id": "s23", "premium": false, "w": 512, "h": 512, "label": "", "token": 23]]]], "recent": [["id": "s1", "premium": false, "w": 512, "h": 512, "label": "", "token": 1], ["id": "s2", "premium": false, "w": 512, "h": 512, "label": "", "token": 2], ["id": "s3", "premium": false, "w": 512, "h": 512, "label": "", "token": 3]], "saved": [["id": "s5", "premium": false, "w": 512, "h": 512, "label": "", "token": 5], ["id": "s6", "premium": false, "w": 512, "h": 512, "label": "", "token": 6]], "favLimit": 5, "favPremiumLimit": 10],
+        featured: ["count": 3, "loaded": true, "unread": true],
+        categories: [["id": "love", "title": "Love", "identifiers": ["❤️"], "premium": false, "greeting": false, "icon": "icon.stickerPanelCategory"], ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil]],
+        canCreate: true,
+        category: ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil],
+        search: ["request": "dog", "loading": false, "categorySearch": false, "relatedFinal": true, "remoteReady": true, "entryCount": 6, "relatedCount": 0, "premiumCount": 0, "related": nil, "premium": nil, "found": [["packId": "f1", "title": "Dogs", "installed": false, "count": 12, "items": [["id": "s40", "premium": false, "w": 512, "h": 512, "label": "", "token": 40], ["id": "s41", "premium": false, "w": 512, "h": 512, "label": "", "token": 41], ["id": "s42", "premium": false, "w": 512, "h": 512, "label": "", "token": 42], ["id": "s43", "premium": false, "w": 512, "h": 512, "label": "", "token": 43]]], ["packId": "f2", "title": "Puppies", "installed": true, "count": 3, "items": [["id": "s50", "premium": false, "w": 512, "h": 512, "label": "", "token": 50], ["id": "s51", "premium": false, "w": 512, "h": 512, "label": "", "token": 51], ["id": "s52", "premium": false, "w": 512, "h": 512, "label": "", "token": 52]]]]]
+    )
+}
+
+scenario "search-loading" {
+    width(350)
+    height(520)
+    state(
+        packs: ["installed": [["packId": "p1", "title": "Cats", "shortName": "cats", "items": [["id": "s10", "premium": false, "w": 512, "h": 512, "label": "", "token": 10], ["id": "s11", "premium": false, "w": 512, "h": 512, "label": "", "token": 11], ["id": "s12", "premium": false, "w": 512, "h": 512, "label": "", "token": 12], ["id": "s13", "premium": false, "w": 512, "h": 512, "label": "", "token": 13], ["id": "s14", "premium": false, "w": 512, "h": 512, "label": "", "token": 14], ["id": "s15", "premium": false, "w": 512, "h": 512, "label": "", "token": 15]]], ["packId": "p2", "title": "", "shortName": "dogs", "items": [["id": "s20", "premium": false, "w": 512, "h": 512, "label": "", "token": 20], ["id": "s21", "premium": false, "w": 512, "h": 512, "label": "", "token": 21], ["id": "s22", "premium": false, "w": 512, "h": 512, "label": "", "token": 22], ["id": "s23", "premium": false, "w": 512, "h": 512, "label": "", "token": 23]]]], "recent": [["id": "s1", "premium": false, "w": 512, "h": 512, "label": "", "token": 1], ["id": "s2", "premium": false, "w": 512, "h": 512, "label": "", "token": 2], ["id": "s3", "premium": false, "w": 512, "h": 512, "label": "", "token": 3]], "saved": [["id": "s5", "premium": false, "w": 512, "h": 512, "label": "", "token": 5], ["id": "s6", "premium": false, "w": 512, "h": 512, "label": "", "token": 6]], "favLimit": 5, "favPremiumLimit": 10],
+        featured: ["count": 3, "loaded": true, "unread": true],
+        categories: [["id": "love", "title": "Love", "identifiers": ["❤️"], "premium": false, "greeting": false, "icon": "icon.stickerPanelCategory"], ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil]],
+        canCreate: true,
+        query: "cat",
+        search: ["request": "dog", "loading": true, "categorySearch": false, "relatedFinal": true, "remoteReady": true, "entryCount": 0, "relatedCount": 0, "premiumCount": 0, "related": nil, "premium": nil, "found": []]
+    )
+}
+
+scenario "search-empty" {
+    width(350)
+    height(520)
+    state(
+        packs: ["installed": [["packId": "p1", "title": "Cats", "shortName": "cats", "items": [["id": "s10", "premium": false, "w": 512, "h": 512, "label": "", "token": 10], ["id": "s11", "premium": false, "w": 512, "h": 512, "label": "", "token": 11], ["id": "s12", "premium": false, "w": 512, "h": 512, "label": "", "token": 12], ["id": "s13", "premium": false, "w": 512, "h": 512, "label": "", "token": 13], ["id": "s14", "premium": false, "w": 512, "h": 512, "label": "", "token": 14], ["id": "s15", "premium": false, "w": 512, "h": 512, "label": "", "token": 15]]], ["packId": "p2", "title": "", "shortName": "dogs", "items": [["id": "s20", "premium": false, "w": 512, "h": 512, "label": "", "token": 20], ["id": "s21", "premium": false, "w": 512, "h": 512, "label": "", "token": 21], ["id": "s22", "premium": false, "w": 512, "h": 512, "label": "", "token": 22], ["id": "s23", "premium": false, "w": 512, "h": 512, "label": "", "token": 23]]]], "recent": [["id": "s1", "premium": false, "w": 512, "h": 512, "label": "", "token": 1], ["id": "s2", "premium": false, "w": 512, "h": 512, "label": "", "token": 2], ["id": "s3", "premium": false, "w": 512, "h": 512, "label": "", "token": 3]], "saved": [["id": "s5", "premium": false, "w": 512, "h": 512, "label": "", "token": 5], ["id": "s6", "premium": false, "w": 512, "h": 512, "label": "", "token": 6]], "favLimit": 5, "favPremiumLimit": 10],
+        featured: ["count": 3, "loaded": true, "unread": true],
+        categories: [["id": "love", "title": "Love", "identifiers": ["❤️"], "premium": false, "greeting": false, "icon": "icon.stickerPanelCategory"], ["id": "happy", "title": "Happy", "identifiers": ["😀"], "premium": false, "greeting": false, "icon": nil]],
+        canCreate: true,
+        query: "zzzz",
+        search: ["request": "zzzz", "loading": false, "categorySearch": false, "relatedFinal": true, "remoteReady": true, "entryCount": 0, "relatedCount": 0, "premiumCount": 0, "related": nil, "premium": nil, "found": []]
+    )
+}
+
+scenario "restriction" {
+    width(350)
+    height(520)
+    state(
+        chat: ["banned": ["until": 2147483647, "personal": true]]
+    )
+}

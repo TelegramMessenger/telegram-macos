@@ -1,0 +1,403 @@
+meta presentation = "modal"
+meta analytics = "app.alert"
+meta ready = "data"
+meta widthState = "width"
+meta richField = true
+meta headerContentInset = modalHeaderHeight
+meta modalWidthState = "modalWidth"
+meta modalBackgroundState = "modalBackground"
+meta borderState = "modalBorder"
+meta headerState = "modalHeader"
+meta closeButtonState = "modalClose"
+
+import entities from "telegram:entities"
+import text
+import ui
+
+state width = 280
+state appliedRevision = 0
+state selected = []
+state finished = false
+state fieldRevision = -1
+state fieldText = ""
+state fieldEntities = []
+state modalWidth = 0
+state modalBackground = ""
+state modalBorder = false
+state modalHeader = false
+state modalClose = false
+state data = ["ready": false]
+
+func buttonTextWidth(title) = title == "" ? nil : text.measure(title, ["size": 13, "weight": "medium"], 0, 1)[0]
+func actionEnabled() = all(data.options, (option, index) => !option.mandatory || selected[index])
+
+func textAlignment(cocoaAlignment) {
+    let left = 0
+    let right = 2
+    return cocoaAlignment == left ? "leading" : (cocoaAlignment == right ? "trailing" : "center")
+}
+func glassAppearance() = data.usesFullHeaderInset ? (data.dark ? "dark" : "light") : nil
+func richFooterField() = data.supportsRichField && data.footerKey != "" ? data.richField : nil
+func visibleField() = data.plainField ?? richFooterField()
+func fieldPlaceholder(field) = field.placeholderKey == nil ? field.placeholder : l10n(field.placeholderKey)
+func fontWeight(w) =
+    w >= 0.61 ? "black" :
+    w >= 0.55 ? "heavy" :
+    w >= 0.39 ? "bold" :
+    w >= 0.29 ? "semibold" :
+    w >= 0.22 ? "medium" :
+    w <= -0.79 ? "ultraLight" :
+    w <= -0.59 ? "thin" :
+    w <= -0.39 ? "light" : "regular"
+func resolvedSpans(list) = list == nil ? nil : map(list, span =>
+    span.weight != nil ? span : [...span, "weight": fontWeight(span.weightTrait ?? 0)])
+
+func unescapeMarkdown(s) {
+    let parts = split(s, "\\")
+    let last = count(parts) - 1
+    return last <= 0 ? s : reduce(parts, ["out": "", "bs": false], (acc, part, idx) =>
+        idx == 0 ? ["out": part, "bs": false]
+        : acc.bs ? ["out": acc.out + part, "bs": false]
+        : part == "" && idx < last ? ["out": acc.out + "\\", "bs": true]
+        : ["out": acc.out + part, "bs": false]
+    ).out
+}
+
+func nextUnescaped(text, delim, from) {
+    let idx = indexOf(text, delim, from)
+    return idx < 0 ? -1
+        : (idx > 0 && substring(text, idx - 1, idx) == "\\"
+            ? nextUnescaped(text, delim, idx + 1)
+            : idx)
+}
+
+func parseLinkAt(text, len, open, runs) {
+    let close = nextUnescaped(text, "]", open + 1)
+    let hasParen = close >= 0 && close + 1 < len && substring(text, close + 1, close + 2) == "("
+    let paren = hasParen ? nextUnescaped(text, ")", close + 2) : -1
+    let label = paren >= 0 ? unescapeMarkdown(substring(text, open + 1, close)) : ""
+    let target = paren >= 0 ? unescapeMarkdown(substring(text, close + 2, paren)) : ""
+    return paren < 0
+        ? ["pos": open + 1, "runs": runs]
+        : ["pos": paren + 1, "runs": label != "" ? runs + [["text": label, "link": target]] : runs]
+}
+
+func parseLinkStep(text, len, acc) {
+    let open = indexOf(text, "[", acc.pos)
+    let prefix = open < 0 ? substring(text, acc.pos) : substring(text, acc.pos, open)
+    let withPrefix = prefix != "" ? acc.runs + [["text": prefix, "link": nil]] : acc.runs
+    return open < 0 ? ["pos": len, "runs": withPrefix] : parseLinkAt(text, len, open, withPrefix)
+}
+
+func parseMarkdownLinks(text) {
+    let parts = split(text, "[")
+    let len = count(text)
+    return count(parts) <= 1 ? (len > 0 ? [["text": text, "link": nil]] : [])
+        : reduce(parts, ["pos": 0, "runs": []], (acc, _, i) => acc.pos >= len ? acc : parseLinkStep(text, len, acc)).runs
+}
+
+func appendMergedSpan(spans, span) {
+    let n = count(spans)
+    let prev = n > 0 ? spans[n - 1] : nil
+    let same = prev != nil && prev.size == span.size && prev.weight == span.weight && prev.color == span.color && prev.link == span.link
+    return same
+        ? slice(spans, 0, n - 1) + [[...prev, "text": prev.text + span.text]]
+        : spans + [span]
+}
+
+func markdownPieceSpan(piece, isBold, link, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix) {
+    let isLink = link != nil
+    let base = [
+        "text": piece,
+        "size": isBold ? emphasisSize : 13,
+        "weight": isBold ? emphasisWeight : (isLink ? "medium" : "regular"),
+        "color": isLink ? linkColor : bodyColor
+    ]
+    return isLink ? [...base, "link": linkPrefix + link] : base
+}
+
+func markdownPieceStep(inner, piece, idx, last, pairedStars, link, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix) {
+    let isBold = inner.star % 2 == 1 && inner.star < pairedStars
+    let nextSpans = piece != ""
+        ? appendMergedSpan(inner.spans, markdownPieceSpan(piece, isBold, link, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix))
+        : inner.spans
+    return ["star": idx < last ? inner.star + 1 : inner.star, "spans": nextSpans]
+}
+
+func markdownRunStep(acc, r, pairedStars, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix) {
+    let pieces = split(r.text, "**")
+    let last = count(pieces) - 1
+    return reduce(pieces, acc, (inner, piece, idx) =>
+        markdownPieceStep(inner, piece, idx, last, pairedStars, r.link, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix)
+    )
+}
+
+func markdownSpans(text, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix) {
+    let runs = parseMarkdownLinks(text)
+    let totalStars = reduce(runs, 0, (n, r) => n + count(split(r.text, "**")) - 1)
+    let pairedStars = totalStars - (totalStars % 2)
+    return reduce(runs, ["star": 0, "spans": []], (acc, r) =>
+        markdownRunStep(acc, r, pairedStars, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix)
+    ).spans
+}
+
+func richStyle(color, size, linkPrefix) = ["base": ["size": size, "weight": "regular", "color": color], "linkPrefix": linkPrefix,
+    "medium": ["weight": "medium"], "code": ["mono": true, "color": data.monospacedCode], "pre": ["mono": true, "color": data.monospacedPre],
+    "customEmoji": [:], "quote": [:]]
+
+func richSpans(rich, color, linkPrefix) = rich.markdown
+    ? markdownSpans(rich.text, color, rich.size, rich.emphasis, data.accentColor ?? "accent", linkPrefix)
+    : entities.spans(rich.text, rich.marks, richStyle(color, rich.size, linkPrefix))
+
+func optionSpans(opt) = opt.spans != nil
+    ? resolvedSpans(opt.spans)
+    : markdownSpans(opt.text ?? "", data.textColor ?? "text", 13.0, "medium", data.accentColor ?? "accent", "ext:")
+
+func alertLayoutWidth(content) = text.size(content, ["size": 13])[0] + 10
+func alertButtonWidth(title) = text.size(title, ["size": 13, "weight": "medium"])[0] + 10
+func alertOptionWidth(option) = alertLayoutWidth(markdownSpans(option.text ?? "", "text", 13.0, "bold", "accent", "ext:"))
+
+func alertModalWidth(d) = alertMeasuredWidth(d, alertWidth, alertOptionsWidth)
+
+func alertMeasuredWidth(d, minimum, optionsCap) {
+    let ok = alertButtonWidth(d.ok ?? "") + 40
+    let cancel = d.confirm == nil ? 0 : max(alertButtonWidth(d.confirm.text) + 40, ok - 80)
+    let buttons = d.stacksButtons ? max(cancel, ok) : cancel + ok + 10
+    let base = max(buttons + 40, 260)
+    let options = reduce(d.options ?? [], 0, (widest, option) => max(widest, alertOptionWidth(option)))
+    return max(d.fixedWidth ?? round(min(max(base, optionsCap), max(options + 80, base))), minimum)
+}
+
+func alertMonochrome(d) = d.monochrome == true && d.backgroundColor == nil
+func alertModalBackground(d) = alertMonochrome(d) ? (d.dark ? "surface" : "card") : "background"
+func alertHasHeader(d) = (d.title ?? "") != ""
+
+func applyModalChrome() {
+    modalWidth = alertModalWidth(data)
+    modalBackground = alertModalBackground(data)
+    modalBorder = alertMonochrome(data)
+    modalHeader = alertHasHeader(data)
+    modalClose = alertHasHeader(data) && data.hasClose == true
+}
+
+func ownershipUserTitle(user) {
+    let firstName = user.firstName
+    let lastName = user.lastName
+    let separator = firstName != nil && lastName != nil ? " " : ""
+    let name = (firstName ?? "") + separator + (lastName ?? "")
+    let phone = user.phone ?? ""
+    return user.anonymous ? l10n("ChatList.AuthorHidden")
+        : firstName == nil && lastName == nil ? l10n("Peer.DeletedUser")
+        : name != "" ? name
+        : phone != "" ? phone : " "
+}
+
+func ownershipPeerTitle(peer) {
+    let title = peer.title ?? ""
+    return peer.user != nil ? ownershipUserTitle(peer.user) : (peer.repost || title != "" ? title : " ")
+}
+
+func syncData() {
+    if data.ready {
+        applyModalChrome()
+    }
+    if data.revision != appliedRevision {
+        appliedRevision = data.revision
+        selected = map(data.options, "selected")
+    }
+    if data.fieldRevision != fieldRevision {
+        let current = visibleField()
+        if current != nil {
+            fieldRevision = data.fieldRevision
+            fieldText = current.text
+            fieldEntities = current.entities
+        }
+    }
+}
+
+on appear() {
+    syncData()
+}
+
+on change(name) {
+    if name == "data" {
+        syncData()
+    }
+}
+
+on input(id, raw, list) {
+    if richFooterField() != nil && id == "footer1Field" {
+        fieldEntities = list
+    }
+}
+
+on submit(id) {
+    emit("primary")
+}
+
+on toggleOption(index) {
+    let next = !selected[index]
+    if data.options[index].uncheckEverything && !next {
+        selected = map(selected, _ => false)
+    } else {
+        selected[index] = next
+    }
+}
+
+on key(name) {
+    if name == "return" {
+        emit("primary")
+    } else {
+        ui.pass()
+    }
+}
+
+on primary() {
+    if data.ready && !finished {
+        if data.plainField != nil && fieldText == "" {
+            ui.shake("footerField")
+        } else if actionEnabled() {
+            finished = true
+            if visibleField() != nil {
+                ui.done(["action": "confirm", "selected": selected, "fieldText": fieldText, "fieldEntities": fieldEntities])
+            } else {
+                ui.done(["action": "confirm", "selected": selected])
+            }
+        } else {
+            ui.beep()
+        }
+    }
+}
+
+on secondary() {
+    if data.ready && data.confirm != nil && !finished {
+        finished = true
+        if data.confirm.isThird {
+            ui.done(["action": "third"])
+        } else {
+            ui.done(["action": "cancel"])
+        }
+    }
+}
+
+on cancel() { emit("secondary") }
+
+on dismiss() {
+    if data.ready && !finished {
+        finished = true
+        ui.done(["action": "cancel"])
+    }
+}
+
+on link(url) {
+    try { await ui.request(["openLink", url]) } catch _ {}
+    if data.richInfo == nil {
+        ui.closeModals()
+    }
+}
+
+on optionLink(url) {
+    try { await ui.request(["openLink", url]) } catch _ {}
+}
+
+AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark: data.dark == true) {
+    VStack(spacing: 0, alignment: .leading) {
+        if data.ready {
+            let enabled = actionEnabled()
+            let infoSpans = data.richInfo != nil
+                ? richSpans(data.richInfo, data.darkGrayText ?? "secondary", "rich:")
+                : markdownSpans(data.info ?? "", data.darkGrayText ?? "secondary", 13.0, "medium", data.accentColor ?? "accent", "md:")
+            let hasInfo = count(infoSpans) > 0
+            let hasOptions = count(data.options) > 0
+            let descSpans = data.description == nil ? []
+                : (data.description.spans != nil
+                    ? resolvedSpans(data.description.spans)
+                    : markdownSpans(data.description.text ?? "", data.textColor ?? "text", 13.0, "medium", data.accentColor ?? "accent", "ext:"))
+            let hasDesc = count(descSpans) > 0 && (!data.description.onlyWhenEnabled || enabled)
+            let hasDisclaimer = (data.disclaimer ?? "") != ""
+            let hasRowContent = hasInfo || hasOptions || hasDesc || hasDisclaimer
+
+            if data.ownershipTransfer {
+                let peers = data.ownershipTransfer
+                HStack(spacing: 0) {
+                    HStack(spacing: 12, alignment: .center) {
+                        Avatar(image: peers.from.image ?? "", size: 45).accessibility(role: "none")
+                        Icon(name: "theme:Icon_Affiliate_Chevron:grayIcon").flipsForRightToLeft()
+                        Avatar(image: peers.to.image ?? "", size: 45).accessibility(role: "none")
+                    }.frame(height: 55).pixelCenter("round").offsetY(-5)
+                }.justify(.center).fillWidth().accessibility(ownershipPeerTitle(peers.from) + " → " + ownershipPeerTitle(peers.to)).id("header")
+            } else if data.headerKey != "" {
+                for mediaKey in [data.headerKey] key mediaKey {
+                    EmbeddedScreenSlot(source: mediaKey, id: "header")
+                }
+            }
+
+            if hasInfo {
+                AlertMessage(spans: infoSpans, color: data.darkGrayText, alignment: textAlignment(data.alignment), titled: (data.title ?? "") != "",
+                             round: data.usesFullHeaderInset, beforeOptions: hasOptions)
+            }
+
+            if hasOptions {
+                AlertOptions(options: map(data.options, opt => [...opt, "spans": optionSpans(opt)]), selected: selected, width: width,
+                             titled: (data.title ?? "") != "", afterMessage: hasInfo)
+            }
+
+            if hasDesc {
+                VStack(spacing: 0, alignment: .center) {
+                    VStack(spacing: 0, alignment: .center) {
+                        RichLabel(spans: descSpans)
+                            .textAlign(.center)
+                            .disabled(true)
+                            .id("description")
+                    }.pixelCenter().padding(h: pageInset).fillWidth()
+                    Spacer().frame(height: 10)
+                }.fillWidth().transition(.bounce)
+            }
+
+            if hasDisclaimer {
+                VStack(spacing: 0, alignment: .center) {
+                    VStack(spacing: 0, alignment: .center) {
+                        AlertDisclaimer(text: data.disclaimer)
+                    }.pixelCenter().padding(h: 25).fillWidth()
+                    Spacer().frame(height: 20)
+                }.fillWidth().transition(.bounce)
+            }
+
+            if !hasRowContent {
+                Spacer().frame(height: 1)
+            }
+
+            if data.footerKey != "" || data.plainField != nil || data.footerNote != nil {
+                if data.footerKey != "" {
+                    for mediaKey in [data.footerKey] key (mediaKey) {
+                        EmbeddedScreenSlot(source: mediaKey, id: "footer")
+                    }
+                }
+                if data.footerKey != "" && data.footer1Key != "" && richFooterField() == nil {
+                    for mediaKey in [data.footer1Key] key (mediaKey) {
+                        EmbeddedScreenSlot(source: mediaKey, id: "footer1")
+                    }
+                }
+                if data.plainField != nil {
+                    Card(trailing: 0) {
+                        InputRow(text: $fieldText, id: "footerField", placeholder: fieldPlaceholder(data.plainField), limit: data.plainField.limit)
+                    }
+                } else if richFooterField() != nil {
+                    Card(trailing: 0) {
+                        RichInputRow(text: $fieldText, id: "footer1Field", entities: fieldEntities, placeholder: fieldPlaceholder(data.richField), limit: data.richField.limit, counter: data.richField.limit > 5, transforms: data.richField.transforms, emoji: data.richField.emoji)
+                    }
+                }
+                if data.footerNote != nil {
+                    MeasuredText(spans: richSpans(data.footerNote.rich, data.textColor ?? "text", "note:")).textAlign(textAlignment(data.footerNote.alignment)).fillWidth()
+                        .padding(leading: 20, trailing: 20, top: data.footerNote.top, bottom: data.footerNote.bottom)
+                        .id("footerNote")
+                }
+                Spacer().frame(height: data.footerBottomInset)
+            }
+
+            AlertActions(ok: data.ok, confirm: data.confirm == nil ? nil : [...data.confirm, "textWidth": buttonTextWidth(data.confirm.text)], enabled: enabled, destructive: data.destructive, monochrome: data.monochrome,
+                         destructiveTint: data.destructiveTint, glass: glassAppearance(), secondaryColor: data.darkGrayText, stacks: data.stacksButtons,
+                         width: width, okTextWidth: buttonTextWidth(data.ok), exactWidePrimary: data.exactWidePrimaryActionWidth, cancel: l10n("Modal.Cancel"))
+        }
+    }.fillWidth()
+}

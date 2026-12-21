@@ -1,0 +1,38 @@
+import ui
+
+meta background = "clear"
+meta size = "fixed"
+meta acceptsFocus = false
+
+state dismissed = false
+state data = ["mode": "pending", "cancellable": false, "hairline": 0.5]
+
+func chrome() = [
+    "isDark": false,
+    "forceDark": false,
+    "tint": "card",
+    "rim": color(light: "text@0.12", dark: "#00000000"),
+    "shadowColor": color(light: "text", dark: "#00000000"),
+    "hairline": data.hairline
+]
+
+on cancel() {
+    if !dismissed {
+        dismissed = true
+        ui.done("cancel")
+    }
+}
+
+on dismiss() {
+    if !dismissed {
+        dismissed = true
+        ui.done("dismiss")
+    }
+}
+
+ZStack {
+    PendingBadge(chrome: chrome(), cancellable: data.cancellable)
+        .accessibility(l10n("VoiceOver.Common.Loading"), role: "button", help: data.cancellable ? l10n("Modal.Cancel") : "")
+        .onTap { if data.cancellable { emit("cancel") } }
+        .id("pending")
+}

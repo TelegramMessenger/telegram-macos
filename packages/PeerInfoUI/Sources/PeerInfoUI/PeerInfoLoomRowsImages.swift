@@ -1,59 +1,32 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit; import ColorEquality
 import SwiftSignalKit
 import Postbox
-import TelegramCore
 import TelegramTheme
 import TelegramContext
-import InlineStickers
+import InlineStickerLayer
 import TelegramUtils
 import TelegramMediaImages
 import InputDataUI
 import LoomCore
 import LoomUI
-import InlineStickerLayer
-import ShortPeerRow
 
 final class PeerInfoLoomRowsImages: LoomImageSource {
     static let prefix = "peerRows:"
     private static let mapPrefix = prefix + "locationMap:"
     private static let locationPinPrefix = prefix + "locationPin:"
     private static let balancePrefix = prefix + "balance:"
-    static let secretKeyPrefix = prefix + "secretKey:"
     static let communityNext = prefix + "communityNext"
-    static let communityStackSize: CGSize = {
-        let fallback = CGSize(width: 1.5, height: 1.5)
-        guard let data = NSImage(named: "Icon_Community_AvatarStack")?.tiffRepresentation,
-              let image = NSBitmapImageRep(data: data), image.pixelsWide > 1, image.pixelsHigh > 1 else { return fallback }
-        let samples = stride(from: 0, to: image.pixelsHigh, by: 2).flatMap { y in
-            stride(from: 0, to: image.pixelsWide, by: 2).map { x in
-                (x: x, y: y, alpha: image.colorAt(x: x, y: y)?.alphaComponent ?? 0)
-            }
-        }
-        guard let maxAlpha = samples.map(\.alpha).max(), maxAlpha > 0 else { return fallback }
-        let front = samples.filter { $0.alpha >= maxAlpha * 0.9 }
-        guard let left = front.map(\.x).min(), let right = front.map(\.x).max(), right > left,
-              let top = front.map(\.y).min(), let bottom = front.map(\.y).max(), bottom > top else { return fallback }
-        return CGSize(width: CGFloat(image.pixelsWide) / CGFloat(right - left), height: CGFloat(image.pixelsHigh) / CGFloat(bottom - top))
-    }()
+    let agentIcons = AgentIconDelivery()
+    private var themeKey: ObjectIdentifier?
     private var actionImages: [String: CGImage] = [:]
     private var cache: [String: CGImage] = [:]
     private static let shared = Atomic<(accent: String, images: [String: CGImage])>(value: ("", [:]))
     private weak var context: (any AccountContextProtocol)?
     private var inlineStickers: [Int64: (item: InlineStickerItem, textColor: NSColor)] = [:]
     private var profileLabelTint: NSColor?
-    private var warningIconColor: NSColor?
     private weak var locationRow: PeerInfoLocationRowItem?
     private let mapImages = LoomMediaImages()
-
-    private weak var avatars: LoomPeerAvatars?
-
-    func withAvatars(for item: PeerInfoLoomRowsItem) -> LoomPeerAvatars {
-        let avatars = LoomPeerAvatars(account: item.context.account, fallback: self, placeholderFont: { size in .avatar(size.width == 36 ? 14 : 22) })
-        self.avatars = avatars
-        if let peer = item.avatarPeer { avatars.update([peer]) }
-        return avatars
-    }
 
     static func mapName(_ row: PeerInfoLocationRowItem) -> String? {
         row.resource.map { mapPrefix + $0.id.stringRepresentation }
@@ -64,27 +37,19 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         return locationPinPrefix + PeerInfoLoomRowsItem.hex(colors.accentIcon) + ":" + PeerInfoLoomRowsItem.hex(colors.underSelectedColor)
     }
 
-    private static let warningPrefix = prefix + "warning:"
-
-    static func warningName(_ color: NSColor) -> String {
-        warningPrefix + PeerInfoLoomRowsItem.hex(color)
-    }
-
     static func hoursName(revealed: Bool, tint: NSColor?) -> String {
         let direction = revealed ? "hoursUp" : "hoursDown"
         return prefix + direction + "." + (tint.map(PeerInfoLoomRowsItem.hex) ?? "theme")
     }
 
-    private static let agentIconPrefix = prefix + "agentIcon:"
+    static let agentIconPrefix = prefix + "agentIcon:"
 
-    static func agentIconName(_ row: AgentIconRowItem) -> String {
-        agentIconPrefix + "\(row.iconEmojiId ?? 0):\(Int(row.iconSize.width)):" + PeerInfoLoomRowsItem.hex(theme.colors.accent) + ":" + row.name
+    static func agentIconName(_ provider: LoomRecord, width: CGFloat) -> String {
+        agentIconPrefix + "\(provider["icon"]?.asString ?? "0"):\(Int(width)):" + PeerInfoLoomRowsItem.hex(theme.colors.accent) + ":" + (provider["title"]?.asString ?? "")
     }
 
-    static let personalChannelStatusPrefix = "peerRowsStatus:"
-
     static func personalChannelStatus(_ peerId: PeerId) -> String {
-        personalChannelStatusPrefix + "\(peerId.toInt64())"
+        "peerStatus:\(peerId.toInt64()):big:tint=accent"
     }
 
     static func actionName(_ id: Int) -> String {
@@ -97,37 +62,34 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         name.hasSuffix(Self.rasterMarker)
     }
 
-    static func balanceName(_ id: Int, text: String) -> String {
-        balancePrefix + "\(id):" + PeerInfoLoomRowsItem.hex(theme.colors.grayText) + ":" + text
-    }
-
-    func update(_ item: PeerInfoLoomRowsItem) {
-        if let peer = item.avatarPeer { avatars?.update([peer]) }
+    func update(_ items: [PeerInfoLoomRowsItem]) {
+        let currentTheme = ObjectIdentifier(theme)
+        if themeKey != currentTheme { themeKey = currentTheme; cache.removeAll() }
         actionImages.removeAll(keepingCapacity: true)
-        for (index, id) in item.legacyActionIds.enumerated() {
-            guard let row = item.rows[index] as? PeerInfoActionRowItem else { continue }
-            if let icon = row.icon {
-                actionImages[Self.actionName(id)] = icon
+        inlineStickers.removeAll(keepingCapacity: true)
+        profileLabelTint = nil
+        locationRow = nil
+        for item in items {
+            for (index, id) in item.legacyActionIds.enumerated() {
+                guard let row = item.rows[index] as? PeerInfoActionRowItem else { continue }
+                if case let .balance(parts) = row.type { for part in parts { actionImages[part.imageName] = part.currency.icon._cgImage } }
+                if let icon = row.icon { actionImages[Self.actionName(id)] = icon }
+            }
+            if profileLabelTint == nil { profileLabelTint = item.appearance?.label }
+            if locationRow == nil { locationRow = item.locationRow }
+            context = item.context
+            for segments in item.inlineStickerTexts {
+                let color = PeerInfoLoomRowsItem.inlineStickerTextColor(segments)
+                for sticker in segments.compactMap(\.sticker) {
+                    if let emoji = sticker.customEmojiAttribute { inlineStickers[emoji.fileId] = (sticker, color) }
+                }
+            }
+            let channel = item.personalChannelEmoji
+            for sticker in channel.items {
+                if let emoji = sticker.customEmojiAttribute { inlineStickers[emoji.fileId] = (sticker, channel.color) }
             }
         }
-        for (index, name) in item.valueImageNames where index < item.rows.count {
-            if let row = item.rows[index] as? PeerInfoActionRowItem, case let .nextImage(image) = row.type {
-                actionImages[name] = image
-            }
-        }
-        profileLabelTint = item.appearance?.label
-        locationRow = item.locationRow
-        warningIconColor = item.warningRow?.iconColor
         updateMap()
-        inlineStickers.removeAll()
-        context = item.context
-        for text in item.inlineStickerTexts {
-            let color = PeerInfoLoomRowsItem.inlineStickerTextColor(text)
-            text.enumerateAttribute(TextInputAttributes.embedded, in: NSRange(location: 0, length: text.length)) { value, _, _ in
-                guard let sticker = value as? InlineStickerItem, let emoji = sticker.customEmojiAttribute else { return }
-                inlineStickers[emoji.fileId] = (sticker, color)
-            }
-        }
     }
 
     func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
@@ -136,84 +98,29 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
                                            emoji: emoji, size: size, playPolicy: sticker.item.playPolicy ?? .loop, textColor: sticker.textColor,
                                            isSelected: profileLabelTint != nil && emoji.file?.mimeType == "bundle/jpeg")
-        return RowStickerMedia(layer, context: context)
-    }
-
-    private final class RowStickerMedia: LoomInlineMedia {
-        private let sticker: InlineStickerItemLayer
-        private weak var context: (any AccountContextProtocol)?
-
-        init(_ sticker: InlineStickerItemLayer, context: any AccountContextProtocol) {
-            self.sticker = sticker
-            self.context = context
-            sticker.isPlayable = false
-        }
-
-        var layer: CALayer { sticker }
-
-        func setPlayable(_ playable: Bool) {
-            sticker.isPlayable = playable && context?.isLite(.emoji) == false
-        }
-
-        func hosted(in view: NSView?) {
-            sticker.superview = view
-        }
-    }
-
-    func warningLayer(_ element: Element) -> LoomHostedLayer? {
-        guard let color = warningIconColor, element.style.image == Self.warningName(color) else { return nil }
-        return WarningIconLayer(color: color)
-    }
-
-    private final class WarningIconLayer: LoomHostedLayer {
-        let layer: CALayer = SimpleLayer()
-        private let color: NSColor
-        private var rasterScale: CGFloat?
-
-        init(color: NSColor) {
-            self.color = color
-            layer.contentsGravity = .center
-        }
-
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-            guard rasterScale != scale else { return }
-            rasterScale = scale
-            layer.contentsScale = scale
-            layer.contents = TelegramThemeHooks.shared.image(.iconDialogSendingError).precomposed(color, scale: scale)
-        }
+        return LoomAnimatedEmoji(layer)
     }
 
     func handles(_ name: String) -> Bool {
         name.hasPrefix(Self.prefix)
     }
 
-    func owns(_ name: String) -> Bool {
-        if actionImages[name] != nil { return true }
-        if name.hasSuffix(Self.rasterMarker), actionImages[String(name.dropLast(Self.rasterMarker.count))] != nil { return true }
-        if let row = locationRow, name == Self.mapName(row) { return true }
-        return false
-    }
-
-    func reset() {
-        cache.removeAll()
-    }
-
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == Self.communityNext {
-            update(theme.icons.generalNext, false)
+            update(theme.icons[.generalNext], false)
             return nil
         }
         if name.hasPrefix(Self.mapPrefix) {
             return loadMap(name, size: size, scale: scale, update: update)
         }
         if name.hasPrefix(Self.locationPinPrefix) {
-            update(theme.icons.locationPin, false)
+            update(theme.icons[.locationPin], false)
             return nil
         }
         if name.hasPrefix(Self.agentIconPrefix) {
-            return loadAgentIcon(name, size: size, scale: scale, update: update)
+            return loadAgentIcon(name, size: size, scale: scale, update: agentIcons.receiver(name, update: update))
         }
-        if name.hasPrefix(Self.balancePrefix) || name.hasPrefix(Self.secretKeyPrefix) {
+        if name.hasPrefix(Self.balancePrefix) {
             update(actionImages[name], false)
             return nil
         }
@@ -230,7 +137,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
             let parts = key.split(separator: ".")
             if parts.count == 2 {
                 let revealed = parts[0] == "hoursUp"
-                let arrow = revealed ? theme.icons.general_chevron_up : theme.icons.general_chevron_down
+                let arrow = revealed ? theme.icons[.general_chevron_up] : theme.icons[.general_chevron_down]
                 if parts[1] != "theme", let color = profileLabelTint {
                     update(TelegramThemeHooks.shared.image(.iconHorizontalChevron).precomposed(color, flipVertical: revealed, scale: scale), false)
                 } else {
@@ -252,15 +159,14 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
     static func upright(_ image: CGImage) -> CGImage? {
         guard let data = image.dataProvider?.data as Data?, let space = image.colorSpace else { return image }
         let row = image.bytesPerRow
-        var flipped = Data(count: data.count)
-        flipped.withUnsafeMutableBytes { out in
-            data.withUnsafeBytes { input in
-                for y in 0 ..< image.height {
-                    out.baseAddress!.advanced(by: y * row).copyMemory(from: input.baseAddress!.advanced(by: (image.height - 1 - y) * row), byteCount: row)
-                }
-            }
+        let input = [UInt8](data)
+        guard row > 0, input.count / row >= image.height else { return image }
+        var flipped = [UInt8](repeating: 0, count: input.count)
+        for y in 0 ..< image.height {
+            let source = (image.height - 1 - y) * row
+            flipped.replaceSubrange(y * row ..< y * row + row, with: input[source ..< source + row])
         }
-        guard let provider = CGDataProvider(data: flipped as CFData) else { return image }
+        guard let provider = CGDataProvider(data: Data(flipped) as CFData) else { return image }
         return CGImage(width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: image.bitsPerPixel,
                        bytesPerRow: row, space: space, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil,
                        shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent) ?? image
@@ -268,21 +174,14 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
 
     private func loadAgentIcon(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         let fields = name.dropFirst(Self.agentIconPrefix.count).split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
-        guard fields.count == 4, let fileId = Int64(fields[0]), let side = Int(fields[1]) else { return nil }
-        let fallback = agentFallbackIcon(name: String(fields[3]), dimensions: NSMakeSize(CGFloat(side), CGFloat(side)))
-        update(fallback, false)
-        guard fileId != 0, let emoji = (context as? LoomUIContextProviding)?.loomImages else { return nil }
-        return emoji.loadImage("emoji:\(fileId)", size: size, scale: scale) { image, final in
-            update(image ?? fallback, final)
-        }
+        guard fields.count == 4, let fileId = Int64(fields[0]), fileId != 0,
+              let emoji = (context as? LoomUIContextProviding)?.loomImages else { update(nil, false); return nil }
+        return emoji.loadImage("emoji:\(fileId)", size: size, scale: scale, update: update)
     }
 
     private func loadMap(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let row = locationRow, name == Self.mapName(row) else { return nil }
-        var radius: CGFloat = 0
-        if case let .Corner(value)? = row.arguments?.corners.topLeft {
-            radius = value
-        }
+        let radius = row.arguments?.corners.topLeft ?? 0
         let options = LoomImageOptions(topLeft: radius, topRight: radius, bottomLeft: radius, bottomRight: radius)
         return mapImages.loadImage(LoomMediaImages.name(String(name.dropFirst(Self.mapPrefix.count))), size: size, scale: scale, options: options, update: update)
     }

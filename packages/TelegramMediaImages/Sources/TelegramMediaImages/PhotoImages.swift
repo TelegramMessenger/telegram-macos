@@ -2,20 +2,15 @@ import ImageDecodeXPC
 import Cocoa
 import SwiftSignalKit
 import TelegramCore
-import FastBlur
+import ObjcUtils
 import Postbox
-import TGUIKit
-import AVFoundation
+import LoomAppKit; import Colors
 import Accelerate
-import ColorPalette
-import ThemeSettings
 import RangeSet
 import ImageIO
 import FoundationUtils
 import TelegramMediaResources
-import Localization
 import TelegramUtils
-import TelegramContext
 import TelegramTheme
 
 private final class ProgressiveEmissionState {
@@ -23,7 +18,7 @@ private final class ProgressiveEmissionState {
     private var imageBytes: Int = 0
     private var miniThumbnail: Bool = false
 
-    public func shouldEmitImage(byteCount: Int) -> Bool {
+    func shouldEmitImage(byteCount: Int) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard byteCount > imageBytes else {
@@ -33,7 +28,7 @@ private final class ProgressiveEmissionState {
         return true
     }
 
-    public func shouldEmitMiniThumbnail() -> Bool {
+    func shouldEmitMiniThumbnail() -> Bool {
         lock.lock()
         defer { lock.unlock() }
         if miniThumbnail {
@@ -44,7 +39,7 @@ private final class ProgressiveEmissionState {
     }
 }
 
-public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0), autoFetchFullSize: Bool = false, tryAdditionalRepresentations: Bool = false, synchronousLoad: Bool = false, secureIdAccessContext: SecureIdAccessContext? = nil, peer: Peer? = nil, useMiniThumbnailIfAvailable: Bool = false, onlyThumbnail: Bool = false) -> Signal<ImageRenderData, NoError> {
+public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0), autoFetchFullSize: Bool = false, tryAdditionalRepresentations: Bool = false, synchronousLoad: Bool = false, peer: Peer? = nil, useMiniThumbnailIfAvailable: Bool = false, onlyThumbnail: Bool = false) -> Signal<ImageRenderData, NoError> {
     
     if let progressiveRepresentation = progressiveImageRepresentation(imageReference.media.representations), progressiveRepresentation.progressiveSizes.count > 1, !onlyThumbnail {
         enum SizeSource {
@@ -105,9 +100,10 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                     case let .image(size):
                         if let data = results[i].1, data.count != 0 {
                             foundData = true
+                            let isComplete = isLastSize || (size == largestByteSize && Int64(data.count) >= size)
                             if emission.shouldEmitImage(byteCount: data.count) {
-                                subscriber.putNext(ImageRenderData(nil, data, isLastSize, fullSizeIdentity: mediaDecodeIdentity(progressiveRepresentation.resource, data: data, complete: Int64(data.count) == size)))
-                                if isLastSize {
+                                subscriber.putNext(ImageRenderData(nil, data, isComplete, fullSizeIdentity: mediaDecodeIdentity(progressiveRepresentation.resource, data: data, complete: Int64(data.count) >= size)))
+                                if isComplete {
                                     subscriber.putCompletion()
                                 }
                             }
@@ -158,12 +154,7 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
             |> take(1)
             |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
                 if maybeData.complete && !onlyThumbnail {
-                    let loadedData: Data?
-                    if largestRepresentation.resource is EncryptedMediaResource, let secureIdAccessContext = secureIdAccessContext {
-                        loadedData = decryptedResourceData(data: maybeData, resource: largestRepresentation.resource, params: secureIdAccessContext)
-                    } else {
-                        loadedData = maybeData.read()
-                    }
+                    let loadedData = maybeData.read()
                     return .single(ImageRenderData(nil, loadedData, true, fullSizeIdentity: mediaDecodeIdentity(largestRepresentation.resource, data: loadedData)))
                 } else {
 
@@ -213,6 +204,8 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                                 if next.complete {
                                     let data = next.size == 0 ? nil : next.read()
                                     subscriber.putNext((data, mediaDecodeIdentity(smallestRepresentation.resource, data: data)))
+                                } else if !onlyThumbnail {
+                                    subscriber.putNext((nil, nil))
                                 }
                             }, error: subscriber.putError, completed: subscriber.putCompletion)
 
@@ -231,6 +224,12 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                                 }
                             }
                             return mainThumbnail
+                    }
+
+                    if onlyThumbnail {
+                        return thumbnail |> map { data, identity in
+                            ImageRenderData(data, nil, false, thumbnailIdentity: identity)
+                        }
                     }
 
                     let fullSizeData: Signal<ImageRenderData, NoError>
@@ -256,33 +255,15 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                         }
                     }
 
-                    return thumbnail
-                        |> mapToSignal { thumbnailData, thumbnailIdentity in
-                            if let _ = thumbnailData {
-                                return fullSizeData
-                                    |> map { fullSizeData in
-                                        return ImageRenderData(thumbnailData, fullSizeData.fullSizeData, fullSizeData.fullSizeComplete, thumbnailIdentity: thumbnailIdentity, fullSizeIdentity: fullSizeData.fullSizeIdentity)
-                                }
-                            } else {
-                                return .single(ImageRenderData(nil, nil, false))
-                            }
+                    return combineLatest(thumbnail, fullSizeData) |> map { thumbnail, full in
+                        ImageRenderData(thumbnail.0, full.fullSizeData, full.fullSizeComplete, thumbnailIdentity: thumbnail.1, fullSizeIdentity: full.fullSizeIdentity)
                     }
-//
-//                    return combineLatest(thumbnail, fullSizeData)
-//                        |> map { thumbnailData, fullSizeData -> ImageRenderData in
-//                            return ImageRenderData(fullSizeData.fullSizeComplete ? nil : thumbnailData, fullSizeData.fullSizeData, fullSizeData.fullSizeComplete)
-//                    }
                 }
             }
-            |> distinctUntilChanged(isEqual: { lhs, rhs in
-                if (lhs.thumbnailData == nil && lhs.fullSizeData == nil) && (rhs.thumbnailData == nil && rhs.fullSizeData == nil) {
-                    return true
-                } else {
-                    return false
-                }
-            })
 
-        return signal
+        return signal |> distinctUntilChanged(isEqual: { lhs, rhs in
+            lhs.thumbnailData == nil && lhs.fullSizeData == nil && rhs.thumbnailData == nil && rhs.fullSizeData == nil
+        })
     } else if let immediateThumbnailData = imageReference.media.immediateThumbnailData {
         return Signal { subscriber in
             let decodedThumbnailData = decodeTinyThumbnail(data: immediateThumbnailData)
@@ -320,92 +301,46 @@ private func chatMessageWebFilePhotoDatas(account: Account, photo: TelegramMedia
     return signal
 }
 
-private func galleryViewerImage(_ data: Data, identity: String?, maxPixelSize: CGFloat, client: ImageDecodeClient = .shared) -> (image: CGImage, opaque: Bool)? {
+private func galleryViewerImage(_ data: Data, identity: String?, maxPixelSize: CGFloat) -> CGImage? {
     guard var options = ImageDecodeOptions(displayThumbnail: maxPixelSize, colorSpace: currentDisplayColorSpace(.viewer) ?? deviceColorSpace) else {
         return nil
     }
     options.sourceIdentity = identity
-    guard let image = client.decodeSynchronously(data, options: options)?.image else {
-        return nil
-    }
-    switch image.alphaInfo {
-    case .none, .noneSkipFirst, .noneSkipLast:
-        return (image, true)
-    default:
-        return (image, false)
-    }
+    return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
 }
 
-public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize:NSSize = NSMakeSize(1280, 1280), peer: Peer? = nil, scale:CGFloat, secureIdAccessContext: SecureIdAccessContext? = nil, synchronousLoad: Bool = false, drawChessboard: Bool = true) -> Signal<(TransformImageArguments) -> CGImage?, NoError> {
-    let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize:toRepresentationSize, synchronousLoad: synchronousLoad, secureIdAccessContext: secureIdAccessContext, peer: peer)
-    
+func drawGalleryPhoto(_ image: CGImage?, size: CGSize, drawChessboard: Bool) -> CGImage? {
+    if !drawChessboard, let image, image.size == size, currentDisplayColorSpace(.viewer) == nil,
+       let space = image.colorSpace, CFEqual(space, deviceColorSpace), image.bitsPerComponent == 8,
+       image.bitmapInfo == CGBitmapInfo(rawValue: LoomBitmap.bgra) {
+        return image
+    }
+    guard size.width > 0, size.height > 0 else { return nil }
+    let ctx = CGContext.bitmap(size: size, scale: 1, clear: true)
+    if drawChessboard || image == nil {
+        ctx.setFillColor(theme.colors.transparentBackground.cgColor)
+        ctx.fill(size.bounds)
+    }
+    if let image { ctx.draw(image, in: size.bounds) }
+    return ctx.displayImage(target: .viewer)
+}
+
+public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize: NSSize = NSMakeSize(1280, 1280), peer: Peer? = nil, scale: CGFloat, synchronousLoad: Bool = false, drawChessboard: Bool = true) -> Signal<(TransformImageArguments) -> CGImage?, NoError> {
+    let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: toRepresentationSize, synchronousLoad: synchronousLoad, peer: peer)
     return signal |> map { data in
         return { arguments in
-            
             let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
-            
-            let fullSizeData = data.fullSizeData
-            let thumbnailData = data.thumbnailData
-            
-            let options = NSMutableDictionary()
-            let maxPixelSize = min(max(fittedSize.width * scale, fittedSize.height * scale), CGFloat(ImageDecodeLimits.maximumSide))
-            
-            options.setValue(maxPixelSize as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-            options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-            options.setValue(false as NSNumber, forKey: kCGImageSourceShouldCache as String)
-            options.setValue(false as NSNumber, forKey: kCGImageSourceShouldCacheImmediately as String)
-            options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-
-            
-            
-            if let fullSizeData = fullSizeData {
-                if data.fullSizeData != nil {
-                    let decoded = galleryViewerImage(fullSizeData, identity: data.fullSizeIdentity, maxPixelSize: maxPixelSize)
-                    if let decoded, decoded.opaque {
-                        return decoded.image
-                    }
-                    if let image = decoded?.image ?? remoteImageSourceCreateWithData(fullSizeData as CFData, options, sourceIdentity: data.fullSizeIdentity).flatMap({ remoteImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }) {
-                        return generateDisplayImage(image.size, contextGenerator: { (size, ctx) in
-                            ctx.clear(size.bounds)
-                            if drawChessboard {
-                                ctx.setFillColor(theme.colors.transparentBackground.cgColor)
-                                ctx.fill(NSMakeRect(0, 0, size.width, size.height))
-                            }
-                            ctx.draw(image, in: NSMakeRect(0, 0, size.width, size.height))
-                        }, scale: 1.0, target: .viewer)
-                        
-                    }
-                    
+            if let fullSizeData = data.fullSizeData {
+                let maxPixelSize = min(max(fittedSize.width * scale, fittedSize.height * scale), CGFloat(ImageDecodeLimits.maximumSide))
+                let decoded = galleryViewerImage(fullSizeData, identity: data.fullSizeIdentity, maxPixelSize: maxPixelSize)
+                if let decoded, isOpaque(decoded) { return decoded }
+                if let image = decoded ?? decodeMediaImage(fullSizeData, identity: data.fullSizeIdentity, complete: true, maxPixelSize: maxPixelSize, transform: true) {
+                    return drawGalleryPhoto(image, size: image.size, drawChessboard: drawChessboard)
                 }
             }
-            
-            options.setValue(150 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-
-            var thumbnailImage: CGImage?
-            if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options, sourceIdentity: data.thumbnailIdentity), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
-                thumbnailImage = image
-            }
-            
-            if let thumbnailImage = thumbnailImage {
-                let thumbnailSize = CGSize(width: thumbnailImage.width, height: thumbnailImage.height)
-                let thumbnailContextSize = thumbnailSize.aspectFitted(CGSize(width: 150.0, height: 150.0))
-                let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0, clear: true)
-                thumbnailContext.withContext { c in
-                    c.interpolationQuality = .none
-                    c.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
-                }
-                telegramFastBlurMore(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
-                
-                return generateDisplayImage(fittedSize, contextGenerator: { size, ctx in
-                    ctx.draw(thumbnailContext.generateImage()!, in: NSMakeRect(0, 0, size.width, size.height))
-                }, scale: 1.0, target: .viewer)
-                
-            }
-            return generateDisplayImage(fittedSize, contextGenerator: { (size, ctx) in
-                ctx.setFillColor(theme.colors.transparentBackground.cgColor)
-                ctx.fill(NSMakeRect(0, 0, size.width, size.height))
-            }, scale: 1.0, target: .viewer)
-            
+            let thumbnail = data.thumbnailData.flatMap { decodeMediaImage($0, identity: data.thumbnailIdentity, complete: true, maxPixelSize: 150, transform: true) }
+            let blurred = thumbnail.flatMap { blurredMediaThumbnail($0, flipped: false, strong: true) }
+            return drawGalleryPhoto(blurred, size: fittedSize, drawChessboard: false)
         }
     }
 }
@@ -430,7 +365,7 @@ public func chatMessagePhoto(account: Account, imageReference: ImageMediaReferen
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: toRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, peer: peer)
     
     return signal |> map { data in
-        return ImageDataTransformation(data: data, reloadable: true, prepare: { arguments, data, completion in
+        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
             var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
             switch arguments.resizeMode {
             case .none:
@@ -445,11 +380,11 @@ public func chatMessagePhoto(account: Account, imageReference: ImageMediaReferen
     }
 }
 
-func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> DrawingContext? {
-    let context = DrawingContext(size: arguments.drawingSize, scale:scale, clear: true)
-
+func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
     let fullSizeData = data.fullSizeData
     let thumbnailData = data.thumbnailData
+    guard fullSizeData != nil || thumbnailData != nil else { return nil }
+    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
 
     let drawingRect = arguments.drawingRect
     var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
@@ -459,15 +394,13 @@ func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderD
     default:
         fittedSize = fittedSize.fitted(arguments.imageSize)
     }
-    let fittedRect = CGRect(origin: CGPoint(x: floorToScreenPixels(System.backingScale, drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0)), y: floorToScreenPixels(System.backingScale, drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0))), size: fittedSize)
+    let fittedRect = CGRect(origin: CGPoint(x: floorToScreenPixels(scale, drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0)), y: floorToScreenPixels(scale, drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0))), size: fittedSize)
 
     let fullSizeImage = fullSizeData.flatMap { decodeMediaImage($0, identity: data.fullSizeIdentity, complete: data.fullSizeComplete, maxPixelSize: mediaDecodePixelSize(fittedSize, context)) }
 
     let thumbnailCovered = data.fullSizeComplete && fullSizeImage.map(isOpaque) == true && !(arguments.boundingSize != arguments.imageSize && arguments.resizeMode == .blurBackground)
     let thumbnailImage = thumbnailCovered ? nil : decodeMediaThumbnail(thumbnailData, identity: data.thumbnailIdentity)
-    if fullSizeImage == nil, thumbnailImage == nil, data.fullSizeComplete || fullSizeData != nil || thumbnailData != nil {
-        return nil
-    }
+    guard fullSizeImage != nil || thumbnailImage != nil else { return nil }
 
     let fullCoversBlurred: Bool
     if let fullSizeImage, data.fullSizeComplete {
@@ -488,11 +421,11 @@ func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderD
         let initialThumbnailContextFittingSize = fittedSize.fitted(CGSize(width: 90.0, height: 90.0))
 
         let thumbnailContextSize = thumbnailSize.aspectFitted(initialThumbnailContextFittingSize)
-        let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0, clear: true)
+        let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
         thumbnailContext.withFlippedContext { c in
             c.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
         }
-        telegramFastBlurMore(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+        telegramFastBlurMore(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
 
         var thumbnailContextFittingSize = CGSize(width: floor(arguments.drawingSize.width * 0.5), height: floor(arguments.drawingSize.width * 0.5))
         if thumbnailContextFittingSize.width < 150.0 || thumbnailContextFittingSize.height < 150.0 {
@@ -501,17 +434,17 @@ func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderD
 
         if thumbnailContextFittingSize.width > thumbnailContextSize.width {
             let additionalContextSize = thumbnailContextFittingSize
-            let additionalBlurContext = DrawingContext(size: additionalContextSize, scale: 1.0, clear: true)
+            let additionalBlurContext = CGContext.bitmap(size: additionalContextSize, scale: 1.0, clear: true)
             additionalBlurContext.withFlippedContext { c in
                 c.interpolationQuality = .default
-                if let image = thumbnailContext.generateImage() {
+                if let image = thumbnailContext.makeImage() {
                     c.draw(image, in: CGRect(origin: CGPoint(), size: additionalContextSize))
                 }
             }
-            telegramFastBlur(Int32(additionalContextSize.width), Int32(additionalContextSize.height), Int32(additionalBlurContext.bytesPerRow), additionalBlurContext.bytes)
-            blurredThumbnailImage = additionalBlurContext.generateImage()
+            telegramFastBlur(Int32(additionalContextSize.width), Int32(additionalContextSize.height), Int32(additionalBlurContext.bytesPerRow), additionalBlurContext.data!)
+            blurredThumbnailImage = additionalBlurContext.makeImage()
         } else {
-            blurredThumbnailImage = thumbnailContext.generateImage()
+            blurredThumbnailImage = thumbnailContext.makeImage()
         }
     }
 
@@ -526,15 +459,14 @@ func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderD
                 if let fullSizeImage = blurSourceImage {
                     let thumbnailSize = CGSize(width: fullSizeImage.width, height: fullSizeImage.height)
                     let thumbnailContextSize = thumbnailSize.aspectFitted(CGSize(width: 74.0, height: 74.0))
-                    let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0, clear: true)
+                    let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
                     thumbnailContext.withFlippedContext { c in
                         c.interpolationQuality = .none
                         c.draw(fullSizeImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
                     }
-                    // telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
-                    telegramFastBlurMore(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+                    telegramFastBlurMore(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
 
-                    if let blurredImage = thumbnailContext.generateImage() {
+                    if let blurredImage = thumbnailContext.makeImage() {
                         let filledSize = thumbnailSize.aspectFilled(arguments.drawingRect.size)
                         c.interpolationQuality = .medium
                         c.draw(blurredImage, in: CGRect(origin: CGPoint(x: arguments.drawingRect.minX + (arguments.drawingRect.width - filledSize.width) / 2.0, y: arguments.drawingRect.minY + (arguments.drawingRect.height - filledSize.height) / 2.0), size: filledSize))
@@ -589,7 +521,7 @@ func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderD
     return context
 }
 
-public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFile, toRepresentationSize:NSSize = NSMakeSize(1280, 1280), scale:CGFloat, useActualDimensions: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
+public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFile, scale:CGFloat, useActualDimensions: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessageWebFilePhotoDatas(account: account, photo: photo, synchronousLoad: synchronousLoad)
     
     return signal |> map { data in
@@ -611,8 +543,8 @@ public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFil
     }
 }
 
-func drawChatMessageWebFilePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, useActualDimensions: Bool) -> DrawingContext? {
-    let context = DrawingContext(size: arguments.drawingSize, scale:scale, clear: true)
+func drawChatMessageWebFilePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, useActualDimensions: Bool) -> CGContext? {
+    let context = CGContext.bitmap(size: arguments.drawingSize, scale:scale, clear: true)
 
     let drawingRect = arguments.drawingRect
     var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
@@ -657,7 +589,7 @@ func drawChatMessageWebFilePhoto(arguments: TransformImageArguments, data: Image
 
 
 
-    context.withContext(isHighQuality: fullSizeImage != nil, { c in
+    context.withContext(isHighQuality: data.fullSizeComplete && fullSizeImage != nil, { c in
         c.setBlendMode(.copy)
         if arguments.boundingSize != arguments.imageSize {
            // c.setFillColor(theme.colors.grayBackground.cgColor)
@@ -706,8 +638,9 @@ public func chatWebpageSnippetPhotoData(account: Account, imageRefence: ImageMed
     }
 }
 
-public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, small:Bool, synchronousLoad: Bool = false, secureIdAccessContext: SecureIdAccessContext? = nil, autoFetchFullSize: Bool = true, applyOrientation: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, secureIdAccessContext: secureIdAccessContext)
+public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, small:Bool, synchronousLoad: Bool = false, autoFetchFullSize: Bool = true, applyOrientation: Bool = false) -> Signal<ImageDataTransformation, NoError> {
+    let fullRepresentationSize = small ? CGSize(width: 240.0, height: 240.0) : CGSize(width: 1280.0, height: 1280.0)
+    let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: fullRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad)
     return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
             var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
@@ -724,8 +657,8 @@ public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMedia
     }
 }
 
-func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, applyOrientation: Bool) -> DrawingContext? {
-    let context = DrawingContext(size: arguments.drawingSize, scale:scale, clear: true)
+func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, applyOrientation: Bool) -> CGContext? {
+    let context = CGContext.bitmap(size: arguments.drawingSize, scale:scale, clear: true)
 
     let fullSizeData = data.fullSizeData
     let thumbnailData = data.thumbnailData
@@ -738,7 +671,7 @@ func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: Image
     default:
         fittedSize = fittedSize.fitted(arguments.imageSize)
     }
-    var fittedRect = CGRect(origin: CGPoint(x: floorToScreenPixels(System.backingScale, drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0)), y: floorToScreenPixels(System.backingScale, drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0))), size: fittedSize)
+    var fittedRect = CGRect(origin: CGPoint(x: floorToScreenPixels(scale, drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0)), y: floorToScreenPixels(scale, drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0))), size: fittedSize)
     //
     //            let drawingRect = arguments.drawingRect
     //            var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
@@ -760,7 +693,7 @@ func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: Image
     let thumbnailImage = fullCoversThumbnail ? nil : decodeMediaThumbnail(thumbnailData, identity: data.thumbnailIdentity)
     let blurredThumbnailImage = thumbnailImage.flatMap { blurredMediaThumbnail($0, flipped: false, strong: true) }
 
-    context.withFlippedContext(isHighQuality: data.fullSizeData != nil, { c in
+    context.withFlippedContext(isHighQuality: data.fullSizeComplete && fullSizeImage != nil, { c in
         c.setBlendMode(.copy)
 
         if arguments.boundingSize != arguments.imageSize {
@@ -771,14 +704,14 @@ func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: Image
                 if let fullSizeImage = blurSourceImage {
                     let thumbnailSize = CGSize(width: fullSizeImage.width, height: fullSizeImage.height)
                     let thumbnailContextSize = thumbnailSize.aspectFitted(CGSize(width: 74.0, height: 74.0))
-                    let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0, clear: true)
+                    let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
                     thumbnailContext.withFlippedContext { c in
                         c.interpolationQuality = .none
                         c.draw(fullSizeImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
                     }
-                    telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+                    telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
 
-                    if let blurredImage = thumbnailContext.generateImage() {
+                    if let blurredImage = thumbnailContext.makeImage() {
                         let filledSize = thumbnailSize.aspectFilled(arguments.drawingRect.size)
                         c.interpolationQuality = .low
                         c.draw(blurredImage, in: CGRect(origin: CGPoint(x: arguments.drawingRect.minX + (arguments.drawingRect.width - filledSize.width) / 2.0, y: arguments.drawingRect.minY + (arguments.drawingRect.height - filledSize.height) / 2.0), size: filledSize))
@@ -857,9 +790,9 @@ public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaRe
     }
 }
 
-func drawMediaGridMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, drawsPlaceholder: Bool = true) -> DrawingContext? {
-    assertNotOnMainThread()
-    let context = DrawingContext(size: arguments.drawingSize, scale:scale, clear: true)
+func drawMediaGridMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, drawsPlaceholder: Bool = true) -> CGContext? {
+    assert(!Thread.isMainThread)
+    let context = CGContext.bitmap(size: arguments.drawingSize, scale:scale, clear: true)
 
     let thumbnailData = data.thumbnailData
     let fullSizeData = data.fullSizeData
@@ -876,7 +809,7 @@ func drawMediaGridMessagePhoto(arguments: TransformImageArguments, data: ImageRe
     guard drawsPlaceholder || fullSizeImage != nil || thumbnailImage != nil else { return nil }
     let blurredThumbnailImage = thumbnailImage.flatMap { blurredMediaThumbnail($0, flipped: false, strong: true) }
 
-    context.withContext(isHighQuality: fullSizeImage != nil, { c in
+    context.withContext(isHighQuality: fullSizeComplete && fullSizeImage != nil, { c in
         c.setBlendMode(.copy)
      //   c.setFillColor(theme.colors.grayBackground.cgColor)
         if arguments.boundingSize != arguments.imageSize {
@@ -922,8 +855,8 @@ public func chatSecretPhoto(account: Account, imageReference: ImageMediaReferenc
     }
 }
 
-func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, onlyThumbnail: Bool) -> DrawingContext? {
-    let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
+func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, onlyThumbnail: Bool) -> CGContext? {
+    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
 
     let fullSizeData: Data? = data.fullSizeData
     let thumbnailData = data.thumbnailData
@@ -943,24 +876,24 @@ func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderDa
             if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options, sourceIdentity: data.fullSizeIdentity), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
                 let thumbnailSize = CGSize(width: image.width, height: image.height)
                 let thumbnailContextSize = thumbnailSize.aspectFilled(CGSize(width: 20.0, height: 20.0))
-                let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0, clear: true)
+                let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
                 thumbnailContext.withContext { c in
                     c.interpolationQuality = .none
                     c.draw(image, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
                 }
-                telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+                telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
 
                 let thumbnailContext2Size = thumbnailSize.aspectFitted(CGSize(width: 100.0, height: 100.0))
-                let thumbnailContext2 = DrawingContext(size: thumbnailContext2Size, scale: 1.0, clear: true)
+                let thumbnailContext2 = CGContext.bitmap(size: thumbnailContext2Size, scale: 1.0, clear: true)
                 thumbnailContext2.withContext { c in
                     c.interpolationQuality = .none
-                    if let image = thumbnailContext.generateImage() {
+                    if let image = thumbnailContext.makeImage() {
                         c.draw(image, in: CGRect(origin: CGPoint(), size: thumbnailContext2Size))
                     }
                 }
-                telegramFastBlur(Int32(thumbnailContext2Size.width), Int32(thumbnailContext2Size.height), Int32(thumbnailContext2.bytesPerRow), thumbnailContext2.bytes)
+                telegramFastBlur(Int32(thumbnailContext2Size.width), Int32(thumbnailContext2Size.height), Int32(thumbnailContext2.bytesPerRow), thumbnailContext2.data!)
 
-                blurredImage = thumbnailContext2.generateImage()
+                blurredImage = thumbnailContext2.makeImage()
             }
         }/* else {
          let imageSource = remoteImageSourceCreateIncremental(nil)
@@ -981,24 +914,24 @@ func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderDa
         if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options, sourceIdentity: data.thumbnailIdentity), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options) {
             let thumbnailSize = CGSize(width: image.width, height: image.height)
             let thumbnailContextSize = thumbnailSize.aspectFilled(CGSize(width: 20.0, height: 20.0))
-            let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0, clear: true)
+            let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
             thumbnailContext.withFlippedContext { c in
                 c.interpolationQuality = .none
                 c.draw(image, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
             }
-            telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+            telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
 
             let thumbnailContext2Size = thumbnailSize.aspectFitted(CGSize(width: 100.0, height: 100.0))
-            let thumbnailContext2 = DrawingContext(size: thumbnailContext2Size, scale: 1.0, clear: true)
+            let thumbnailContext2 = CGContext.bitmap(size: thumbnailContext2Size, scale: 1.0, clear: true)
             thumbnailContext2.withFlippedContext { c in
                 c.interpolationQuality = .none
-                if let image = thumbnailContext.generateImage() {
+                if let image = thumbnailContext.makeImage() {
                     c.draw(image, in: CGRect(origin: CGPoint(), size: thumbnailContext2Size))
                 }
             }
-            telegramFastBlur(Int32(thumbnailContext2Size.width), Int32(thumbnailContext2Size.height), Int32(thumbnailContext2.bytesPerRow), thumbnailContext2.bytes)
+            telegramFastBlur(Int32(thumbnailContext2Size.width), Int32(thumbnailContext2Size.height), Int32(thumbnailContext2.bytesPerRow), thumbnailContext2.data!)
 
-            blurredImage = thumbnailContext2.generateImage()
+            blurredImage = thumbnailContext2.makeImage()
         }
     }
 
@@ -1014,13 +947,6 @@ func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderDa
             c.interpolationQuality = .low
             c.draw(cgImage, in: fittedRect)
         }
-
-        if !arguments.insets.left.isEqual(to: 0.0) {
-            c.clear(CGRect(origin: CGPoint(), size: CGSize(width: arguments.insets.left, height: context.size.height)))
-        }
-        if !arguments.insets.right.isEqual(to: 0.0) {
-            c.clear(CGRect(origin: CGPoint(x: context.size.width - arguments.insets.right, y: 0.0), size: CGSize(width: arguments.insets.right, height: context.size.height)))
-        }
     }
 
     addCorners(context, arguments: arguments, scale:scale)
@@ -1028,7 +954,7 @@ func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderDa
     return context
 }
 
-private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: ImageMediaReference, synchronousLoad: Bool = false, secureIdAccessContext: SecureIdAccessContext? = nil) -> Signal<ImageRenderData, NoError> {
+private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: ImageMediaReference, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
     let fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0)
     if let smallestRepresentation = firstImageRepresentation(imageReference.media.representations), let largestRepresentation = imageReference.media.representationForDisplayAtSize(PixelDimensions(fullRepresentationSize)) {
         
@@ -1044,14 +970,9 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
         let firstFullSize: Signal<MediaResourceData, NoError> = maybeFullSize |> take(1)
         let mapped: Signal<ImageRenderData, NoError> = firstFullSize |> mapToSignal { (maybeData: MediaResourceData) -> Signal<ImageRenderData, NoError> in
             if maybeData.complete {
-                if largestRepresentation.resource is EncryptedMediaResource, let secureIdAccessContext = secureIdAccessContext {
-                    let loadedData: Data? = decryptedResourceData(data: maybeData, resource: largestRepresentation.resource, params: secureIdAccessContext)
-                    return .single(ImageRenderData(nil, loadedData, true))
-                } else {
-                    let loadedData: Data? = maybeData.read()
-                    let identity = mediaDecodeIdentity(largestRepresentation.resource, representation: CachedScaledImageRepresentation(size: size), data: loadedData)
-                    return .single(ImageRenderData(nil, loadedData, true, fullSizeIdentity: identity))
-                }
+                let loadedData: Data? = maybeData.read()
+                let identity = mediaDecodeIdentity(largestRepresentation.resource, representation: CachedScaledImageRepresentation(size: size), data: loadedData)
+                return .single(ImageRenderData(nil, loadedData, true, fullSizeIdentity: identity))
             } else {
                 let fetchedThumbnail: Signal<FetchResourceSourceType, FetchResourceError> = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: imageReference.resourceReference(smallestRepresentation.resource), statsCategory: .image)
                 
@@ -1078,9 +999,12 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
                 
                 let fullSizeData: Signal<ImageRenderData, NoError> = maybeFullData
                     |> map { (next: MediaResourceData) -> ImageRenderData in
-                        let data: Data? = !next.complete ? nil : next.read()
-                        let identity: String? = largestRepresentation.resource is EncryptedMediaResource ? nil : mediaDecodeIdentity(largestRepresentation.resource, representation: CachedScaledImageRepresentation(size: size), data: data, complete: next.complete)
-                        return ImageRenderData(nil, data, next.complete, fullSizeIdentity: identity)
+                        if !next.complete {
+                            return ImageRenderData(nil, nil, false)
+                        }
+                        let data: Data? = next.read()
+                        let identity: String? = largestRepresentation.resource is EncryptedMediaResource ? nil : mediaDecodeIdentity(largestRepresentation.resource, representation: CachedScaledImageRepresentation(size: size), data: data, complete: true)
+                        return ImageRenderData(nil, data, true, fullSizeIdentity: identity)
                     }
                 
                 return thumbnail |> mapToSignal { (pair: (Data?, String?)) -> Signal<ImageRenderData, NoError> in
@@ -1102,12 +1026,13 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
     }
 }
 
-public func chatMessagePhotoThumbnail(account: Account,  imageReference: ImageMediaReference, scale: CGFloat = System.backingScale, synchronousLoad: Bool = false, secureIdAccessContext: SecureIdAccessContext? = nil) -> Signal<ImageDataTransformation, NoError> {
-    let signal = chatMessagePhotoThumbnailDatas(account: account, imageReference: imageReference, synchronousLoad: synchronousLoad, secureIdAccessContext: secureIdAccessContext)
+public func chatMessagePhotoThumbnail(account: Account,  imageReference: ImageMediaReference, scale: CGFloat = System.backingScale, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
+    let signal = chatMessagePhotoThumbnailDatas(account: account, imageReference: imageReference, synchronousLoad: synchronousLoad)
     
     return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { _, data, completion in
-            let inputs = [(data.thumbnailData, data.thumbnailIdentity), (data.fullSizeComplete ? data.fullSizeData : nil, data.fullSizeIdentity)]
+            let needsThumbnail = !(data.fullSizeComplete && data.fullSizeData != nil)
+            let inputs = [(needsThumbnail ? data.thumbnailData : nil, data.thumbnailIdentity), (data.fullSizeComplete ? data.fullSizeData : nil, data.fullSizeIdentity)]
             let requests = inputs.compactMap { input -> (Data, ImageDecodeOptions)? in
                 guard let bytes = input.0, !bytes.isEmpty else { return nil }
                 var options = ImageDecodeOptions(thumbnail: false, transform: false)
@@ -1121,8 +1046,8 @@ public func chatMessagePhotoThumbnail(account: Account,  imageReference: ImageMe
     }
 }
 
-func drawChatMessagePhotoThumbnail(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> DrawingContext? {
-    let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
+func drawChatMessagePhotoThumbnail(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
+    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
 
     let fullSizeData = data.fullSizeData
     let thumbnailData = data.thumbnailData

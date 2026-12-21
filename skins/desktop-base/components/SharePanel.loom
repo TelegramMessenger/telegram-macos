@@ -1,0 +1,3 @@
+component SharePanel(caption, destination, selected, link) {
+    slot body(["footer": false, "fieldInset": 10, "commentInset": 10, "commentMax": 180]) {}
+}

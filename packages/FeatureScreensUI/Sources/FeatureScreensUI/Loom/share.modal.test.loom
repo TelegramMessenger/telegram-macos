@@ -1,0 +1,157 @@
+test "only badged assistants get the avatar overlay" {
+    scenario("assistants")
+    expect(element("aiBadge.ai:7").frame.width == 18)
+    expect(element("aiBadge.ai:7").frame.height == 18)
+    expect(!element("aiBadge.ai:8").exists)
+    expect(element("ai:8").frame.y - element("ai:7").frame.y == 48)
+}
+
+test "the auto-delete picker words each row's timer and the apply button" {
+    scenario("autoremove")
+    expect(rowStatus(items.rows[0]) == "auto-delete after 2 days")
+    expect(rowStatusColor(items.rows[0]) == "accent")
+    expect(rowStatus(items.rows[1]) == "auto-delete disabled")
+    expect(rowStatusColor(items.rows[1]) == "secondary")
+    expect(rowStatus(items.rows[2]) == "auto-delete after 2 weeks")
+    expect(rowStatusColor(items.rows[2]) == "accent")
+    expect(searchPlaceholder() == "Select chats...")
+    handle("appear")
+    expect(buttonState.title == "Apply a 2 days self-destruct timer")
+}
+
+test "other pickers highlight active peers except Saved Messages" {
+    expect(rowStatus(items.rows[0]) == items.rows[0].status)
+    expect(rowStatusColor(items.rows[0]) == "secondary")
+    expect(rowStatusColor(["statusActive": true, "isSelf": false]) == "accent")
+    expect(rowStatusColor(["statusActive": true, "isSelf": true]) == "secondary")
+    expect(searchPlaceholder() == "Share to...")
+    handle("appear")
+    expect(buttonState == [:])
+}
+
+test "peer badges, status marks and trust labels come from raw peer flags" {
+    expect(rowBadge(["isSelf": false, "isScam": true, "isFake": true, "hasEmojiStatus": true, "isVerified": true, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "icon.peerScam")
+    expect(rowBadge(["isSelf": false, "isScam": false, "isFake": true, "hasEmojiStatus": true, "isVerified": true, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "icon.peerFake")
+    expect(rowBadge(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": true, "isVerified": true, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "")
+    expect(rowBadge(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": true, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "icon.peerVerified")
+    expect(rowBadge(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": false, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "icon.peerPremium")
+    expect(rowBadge(["isSelf": true, "isScam": true, "isFake": false, "hasEmojiStatus": false, "isVerified": true, "isPremium": true, "hasVerificationIcon": true, "peerId": "1"]) == "")
+    expect(rowMark(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": true, "isVerified": true, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == "peerStatus:7")
+    expect(rowMarkWidth(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": true, "isVerified": true, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == 34)
+    expect(rowMark(["isSelf": false, "isScam": true, "isFake": false, "hasEmojiStatus": true, "isVerified": false, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == "")
+    expect(rowMarkWidth(["isSelf": true, "isScam": false, "isFake": false, "hasEmojiStatus": true, "isVerified": true, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == 16)
+    expect(rowLeftMark(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": false, "isPremium": false, "hasVerificationIcon": true, "peerId": "7"]) == "peerStatus:7:left")
+    expect(rowLeftMark(["isSelf": true, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": false, "isPremium": false, "hasVerificationIcon": true, "peerId": "7"]) == "")
+    expect(trustLabel(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": false, "isPremium": false, "hasVerificationIcon": true, "peerId": "7"]) == "Verified")
+    expect(trustLabel(["isSelf": true, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": true, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == "")
+}
+
+test "topics and community chats are filtered by the query in the document" {
+    set(destinations: [["kind": "forum", "peerId": "200", "monoforum": false, "title": "Lab Forum"]], query: "", items: ["ready": true, "scope": "forum:200", "communityChildren": [:], "rows": [
+        ["id": "topic:1", "kind": "topic", "peerId": "200", "threadId": "1", "title": "General", "selectable": false, "separator": true],
+        ["id": "topic:2", "kind": "topic", "peerId": "200", "threadId": "2", "title": "Lab Notes", "selectable": false, "separator": true]
+    ]])
+    expect(count(listRows()) == 2)
+    set(query: "lab")
+    expect(count(listRows()) == 1 && listRows()[0].id == "topic:2")
+    set(destinations: [])
+    expect(count(listRows()) == 2)
+}
+
+test "the focused list gets its Popular and Recent headers and row separators from the document" {
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true, "section": "", "selectable": true, "separator": true],
+        ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "A", "section": "popular", "selectable": true, "separator": true],
+        ["id": "peer:3", "kind": "peer", "peerId": "3", "title": "B", "section": "popular", "selectable": true, "separator": true],
+        ["id": "peer:4", "kind": "peer", "peerId": "4", "title": "C", "section": "popular", "selectable": true, "separator": true],
+        ["id": "peer:5", "kind": "peer", "peerId": "5", "title": "D", "section": "popular", "selectable": true, "separator": true],
+        ["id": "peer:6", "kind": "peer", "peerId": "6", "title": "E", "section": "popular", "selectable": true, "separator": true],
+        ["id": "peer:7", "kind": "peer", "peerId": "7", "title": "F", "section": "recent", "selectable": true, "separator": true]
+    ]])
+    expect(count(listRows()) == 9)
+    expect(listRows()[0].id == "peer:1" && listRows()[0].separator == false)
+    expect(listRows()[1].id == "sep:1" && listRows()[1].kind == "separator" && listRows()[1].section == "popular")
+    expect(listRows()[2].separator && listRows()[5].separator && listRows()[6].separator == false)
+    expect(listRows()[7].id == "sep:2" && listRows()[7].section == "recent" && listRows()[8].id == "peer:7" && listRows()[8].separator)
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true, "section": "", "selectable": true, "separator": true],
+        ["id": "peer:7", "kind": "peer", "peerId": "7", "title": "F", "section": "recent", "selectable": true, "separator": true]
+    ]])
+    expect(count(listRows()) == 3 && listRows()[1].id == "sep:1" && listRows()[1].section == "recent")
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true, "section": "", "selectable": true, "separator": true]
+    ]])
+    expect(count(listRows()) == 1 && listRows()[0].separator)
+}
+
+test "the search field's focus ends a beat after it blurs, so a tap on a focused-list row lands first" {
+    handle("searchFocus", args: [true])
+    expect(searchFocused == true)
+    handle("searchFocus", args: [false])
+    expect(searchFocused == true)
+    advance(400)
+    expect(searchFocused == false)
+    handle("searchFocus", args: [true])
+    handle("searchFocus", args: [false])
+    advance(200)
+    handle("searchFocus", args: [true])
+    advance(400)
+    expect(searchFocused == true)
+}
+
+test "typing sets the query, and clearing the search empties the bound field" {
+    handle("searchChanged", args: ["  cats "])
+    expect(query == "cats")
+    handle("clearSearch")
+    expect(query == "")
+    expect(searchText == "")
+}
+
+test "the first available folder replaces a stale selection" {
+    set(folderId: 42, foldersData: ["ready": true, "folders": [["id": 3], ["id": 7]]])
+    handle("change", args: ["foldersData"])
+    expect(folderId == 3)
+    set(folderId: 7)
+    handle("change", args: ["foldersData"])
+    expect(folderId == 7)
+}
+
+test "saved messages uses the skin bookmark and other recipients keep their avatar" {
+    expect(recipientAvatar(["isSelf": true, "avatar": "photo"]) == "peerLook:saved")
+    expect(recipientAvatar(["isSelf": false, "avatar": "photo"]) == "photo")
+}
+
+test "delivery and premium notices use the document strings" {
+    handle("premiumRequired", args: [["peerId": "28", "tokenTitle": "Sam"]])
+    expectCall("share.premiumRequired", count: 1)
+    handle("recipientDone", args: ["incomplete"])
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", args: [false], count: 1)
+}
+
+test "recent duplicates are suppressed only for popular rows that are visible" {
+    set(items: ["rows": [
+        ["id": "0", "peerId": "0", "section": "popular"],
+        ["id": "1", "peerId": "1", "section": "popular"],
+        ["id": "2", "peerId": "2", "section": "popular"],
+        ["id": "3", "peerId": "3", "section": "popular"],
+        ["id": "4", "peerId": "4", "section": "popular"],
+        ["id": "5", "peerId": "5", "section": "popular"],
+        ["id": "0", "peerId": "0", "section": "recent"], ["id": "5", "peerId": "5", "section": "recent"]]])
+    expect(count(listRows()) == 8 && listRows()[6].section == "recent" && listRows()[7].id == "5")
+}
+
+test "the payment prompt uses the quoted user, star and message counts" {
+    handle("paymentQuote", args: [3, 72, 4])
+    expect(paymentHeader != "" && contains(paymentInfo, "3") && contains(paymentInfo, "72") && contains(paymentInfo, "4"))
+    expect(paymentButton != "")
+}
+
+test "denied destinations leave the picker open for another recipient" {
+    set(submitting: true)
+    handle("recipientDone", args: ["restricted"])
+    expect(!submitting)
+    expectCall("share.resetPending", count: 1)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+}

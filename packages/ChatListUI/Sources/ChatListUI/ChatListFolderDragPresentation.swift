@@ -1,4 +1,10 @@
 import Cocoa
+import InputDataUI
+import LoomCore
+import TelegramTheme
+import LoomUI
+import SwiftSignalKit
+import PlatformServices
 
 struct ChatListFolderDragCompletion {
     private(set) var accepted = false
@@ -30,6 +36,20 @@ struct ChatListFolderDragCompletion {
 }
 
 struct ChatListFolderDragMotion {
+    enum Phase: String {
+        case returning
+        case landing
+        case reappearing
+    }
+
+    private static let runtime: Atomic<LoomRuntime> = {
+        let source = LoomScreenSource.bundled(id: "chatlist.folder-drag-motion", bundle: .module)
+        guard let document = try? source.bundledDocument() else {
+            preconditionFailure("Missing folder drag motion")
+        }
+        return Atomic(value: LoomRuntime(document: document, trust: .app))
+    }()
+
     let frame: NSRect
     let alpha: CGFloat
     let transform: CATransform3D
@@ -40,98 +60,66 @@ struct ChatListFolderDragMotion {
         self.transform = transform
     }
 
-    var visualFrame: NSRect {
-        let width = abs(transform.m11) * frame.width + abs(transform.m21) * frame.height
-        let height = abs(transform.m12) * frame.width + abs(transform.m22) * frame.height
-        return NSRect(x: frame.midX - width / 2, y: frame.midY - height / 2, width: width, height: height)
+    static func pickupFrame(anchor: NSRect, reduced: Bool) -> NSRect {
+        ChatListSlots(result("pickup", rectValue(anchor), .bool(reduced))).rect("frame")
     }
 
-    static func settlingTransform(_ transform: CATransform3D, progress: CGFloat) -> CATransform3D {
-        var result = CATransform3DIdentity
-        result.m11 += (transform.m11 - 1) * (1 - progress)
-        result.m12 = transform.m12 * (1 - progress)
-        result.m21 = transform.m21 * (1 - progress)
-        result.m22 += (transform.m22 - 1) * (1 - progress)
-        return result
+    static func targetFrame(anchor: NSRect, size: NSSize, added: Bool) -> NSRect {
+        let value = result("target", rectValue(anchor), [.double(size.width), .double(size.height)], .bool(added))
+        return ChatListSlots(value).rect("frame")
     }
 
-    static func returnDuration(from start: NSRect, to target: NSRect) -> TimeInterval {
-        return 0.68 + 0.12 * min(1, hypot(target.midX - start.midX, target.midY - start.midY) / 600)
+    func value(to target: NSRect, progress: CGFloat, phase: Phase, reducedMotion: Bool, settling: Bool) -> ChatListFolderDragMotion {
+        decode(Self.result("motion", record, Self.rectValue(target), .double(progress), .string(phase.rawValue), .bool(reducedMotion), .bool(settling)))
     }
 
-    static func reappearance(at target: NSRect, progress: CGFloat, reducedMotion: Bool) -> ChatListFolderDragMotion {
-        let progress = min(1, max(0, progress))
-        if reducedMotion {
-            return ChatListFolderDragMotion(frame: target, alpha: progress * progress * (3 - 2 * progress))
-        }
-        let remaining = 1 - progress
-        let scale = 1 + remaining * remaining * remaining * (5.285043430570758 * progress - 0.96)
-        let size = NSSize(width: target.width * scale, height: target.height * scale)
-        let opacity = min(1, progress / 0.12)
-        return ChatListFolderDragMotion(frame: NSRect(x: target.midX - size.width / 2, y: target.midY - size.height / 2, width: size.width, height: size.height), alpha: opacity * opacity * (3 - 2 * opacity))
+    func duration(to target: NSRect, phase: Phase, reduced: Bool, remaining: TimeInterval?) -> TimeInterval {
+        Self.result("duration", Self.rectValue(frame), Self.rectValue(target), .string(phase.rawValue), .bool(reduced), remaining.map(Value.double) ?? .null).asDouble ?? 0
     }
 
-    static func value(from start: NSRect, to target: NSRect, progress: CGFloat, added: Bool, reducedMotion: Bool) -> ChatListFolderDragMotion {
-        let progress = min(1, max(0, progress))
-        func ease(_ value: CGFloat) -> CGFloat {
-            let value = min(1, max(0, value))
-            return value * value * (3 - 2 * value)
+    func animation(to target: NSRect, phase: Phase, reducedMotion: Bool, settling: Bool, duration: TimeInterval) -> (ChatListFolderDragMotion, NSRect, Value)? {
+        let sampled = Self.result("playback", record, Self.rectValue(target), .string(phase.rawValue), .bool(reducedMotion), .bool(settling), .double(duration))
+        guard case let .record(plan) = sampled, let final = plan["final"], let motion = plan["motion"] else { return nil }
+        return (decode(final), ChatListSlots(sampled).rect("panel"), motion)
+    }
+
+    private static func result(_ event: String, _ values: Value...) -> Value {
+        runtime.with { runtime in
+            runtime.handle(event, values)
+            return runtime.value(of: "result") ?? .null
         }
-        if reducedMotion {
-            return ChatListFolderDragMotion(frame: start, alpha: 1 - ease(progress))
+    }
+
+    private static func rectValue(_ rect: CGRect) -> Value {
+        [.double(rect.minX), .double(rect.minY), .double(rect.width), .double(rect.height)]
+    }
+
+    private var record: Value {
+        .record([
+            "frame": Self.rectValue(frame), "alpha": .double(alpha),
+            "transform": [.double(transform.m11), .double(transform.m12), .double(transform.m21), .double(transform.m22)],
+        ])
+    }
+
+    private func decode(_ value: Value) -> ChatListFolderDragMotion {
+        guard case let .record(sample) = value, let alpha = sample["alpha"]?.asDouble,
+              let matrix = sample["transform"]?.asList, matrix.count == 4 else { return self }
+        var layerTransform = CATransform3DIdentity
+        if sample["keepsNativeTransform"]?.isTruthy == true {
+            layerTransform = transform
+        } else {
+            layerTransform.m11 = matrix[0].asDouble ?? 1
+            layerTransform.m12 = matrix[1].asDouble ?? 0
+            layerTransform.m21 = matrix[2].asDouble ?? 0
+            layerTransform.m22 = matrix[3].asDouble ?? 1
         }
-        let dx = target.midX - start.midX
-        let dy = target.midY - start.midY
-        if added {
-            let travel = ease(progress) * progress
-            let lift = min(40, max(18, start.height * 0.48)) * 16 * progress * progress * (1 - progress) * (1 - progress)
-            let resize = ease((progress - 0.28) / 0.72)
-            let size = NSSize(width: start.width + (target.width - start.width) * resize, height: start.height + (target.height - start.height) * resize)
-            let center = NSPoint(x: start.midX + dx * travel, y: start.midY + dy * travel + lift)
-            let turn = sin(.pi * progress) * sin(.pi * progress)
-            let direction: CGFloat = dx < 0 ? -1 : 1
-            var transform = CATransform3DMakeRotation(direction * 0.14 * turn, 0, 0, 1)
-            transform = CATransform3DScale(transform, 1 - 0.12 * turn, 1, 1)
-            return ChatListFolderDragMotion(frame: NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height), alpha: 1 - ease((progress - 0.68) / 0.32), transform: transform)
-        }
-        let damping: CGFloat = 0.64
-        let frequency: CGFloat = 8.0
-        let oscillation = frequency * sqrt(1 - damping * damping)
-        let decay = exp(-damping * frequency * progress)
-        let response = 1 - decay * (cos(oscillation * progress) + damping * frequency / oscillation * sin(oscillation * progress))
-        let velocity = decay * frequency * frequency / oscillation * sin(oscillation * progress)
-        let settling = min(1, max(0, (progress - 0.78) / 0.22))
-        let settle = settling * settling * settling * (10 + settling * (-15 + 6 * settling))
-        let distance = hypot(dx, dy)
-        let excess = max(0, response - 1)
-        let limit = distance > 480 ? 1 + pow(excess * distance / 78, 4) : 1
-        let bounded = response > 1 ? 1 + excess / pow(limit, 0.25) : response
-        let travel = bounded + (1 - bounded) * settle
-        let boundedVelocity = velocity / pow(limit, 1.25)
-        let stretch = 1 + 0.22 * min(1, abs(boundedVelocity) * distance / 1100) * (1 - settle)
-        let ux = dx / max(1, distance)
-        let uy = dy / max(1, distance)
-        var transform = CATransform3DIdentity
-        transform.m11 = 1 + (stretch - 1) * ux * ux + (1 / stretch - 1) * uy * uy
-        transform.m22 = 1 + (stretch - 1) * uy * uy + (1 / stretch - 1) * ux * ux
-        transform.m12 = (stretch - 1 / stretch) * ux * uy
-        transform.m21 = transform.m12
-        let center = NSPoint(x: start.midX + dx * travel, y: start.midY + dy * travel)
-        let sizeProgress = ease(min(1, progress / 0.55))
-        let size = NSSize(width: start.width + (target.width - start.width) * sizeProgress, height: start.height + (target.height - start.height) * sizeProgress)
-        return ChatListFolderDragMotion(frame: NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height), alpha: 1, transform: transform)
+        return ChatListFolderDragMotion(frame: ChatListSlots(value).rect("frame"), alpha: alpha, transform: layerTransform)
     }
 }
 
-final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
-    private enum Phase {
-        case returning
-        case landing
-        case reappearing
-    }
-
+final class ChatListFolderDragPresentation: NSObject {
     private struct Playback {
-        let phase: Phase
+        let phase: ChatListFolderDragMotion.Phase
         let from: ChatListFolderDragMotion
         let target: NSRect
         let started: TimeInterval
@@ -140,31 +128,24 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
         let settling: Bool
 
         func value(at progress: CGFloat) -> ChatListFolderDragMotion {
-            let progress = min(1, max(0, progress))
-            let eased = progress * progress * (3 - 2 * progress)
-            if reducedMotion {
-                if phase == .reappearing {
-                    return ChatListFolderDragMotion(frame: target, alpha: from.alpha + (1 - from.alpha) * eased)
-                }
-                return ChatListFolderDragMotion(frame: from.frame, alpha: from.alpha * (1 - eased), transform: from.transform)
-            }
-            if settling {
-                let frame = NSRect(x: from.frame.minX + (target.minX - from.frame.minX) * eased, y: from.frame.minY + (target.minY - from.frame.minY) * eased, width: from.frame.width + (target.width - from.frame.width) * eased, height: from.frame.height + (target.height - from.frame.height) * eased)
-                return ChatListFolderDragMotion(frame: frame, alpha: from.alpha + ((phase == .landing ? 0 : 1) - from.alpha) * eased, transform: ChatListFolderDragMotion.settlingTransform(from.transform, progress: eased))
-            }
-            if phase == .reappearing {
-                return ChatListFolderDragMotion.reappearance(at: target, progress: progress, reducedMotion: false)
-            }
-            return ChatListFolderDragMotion.value(from: from.frame, to: target, progress: progress, added: phase == .landing, reducedMotion: false)
+            from.value(to: target, progress: progress, phase: phase, reducedMotion: reducedMotion, settling: settling)
+        }
+
+        init(phase: ChatListFolderDragMotion.Phase, from: ChatListFolderDragMotion, target: NSRect, reducedMotion: Bool, remaining: TimeInterval? = nil) {
+            self.phase = phase
+            self.from = from
+            self.target = target
+            self.reducedMotion = reducedMotion
+            settling = remaining != nil
+            duration = from.duration(to: target, phase: phase, reduced: reducedMotion, remaining: remaining)
+            started = CACurrentMediaTime()
         }
     }
 
     private let origin: ChatListFolderLoomSurface
-    private var destination: (() -> NSView?)?
+    private var destination: (() -> CGRect?)?
     private var hiddenSurfaces: [ChatListFolderLoomSurface]
-    private let image: NSImage
-    private let shadowColor: NSColor
-    private let backgroundColor: NSColor
+    let draggingImage: NSImage
     private let size: NSSize
     var dragFrame: NSRect = .zero
     private var screenPoint: NSPoint = .zero
@@ -181,29 +162,19 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
     var isPresenting: Bool { !invalidated }
     private var completed: ((Bool) -> Void)?
 
-    init?(origin: ChatListFolderLoomSurface, decorations: [ChatListFolderLoomSurface], shadowColor: NSColor, backgroundColor: NSColor) {
-        guard let frame = origin.frame, let image = origin.snapshot() else { return nil }
+    init?(origin: ChatListFolderLoomSurface, decorations: [ChatListFolderLoomSurface], ink: CGColor) {
+        guard let frame = origin.frame, frame.width > 0, let image = origin.snapshot() else { return nil }
+        let images = LoomSnapshotImages()
+        images.set(image, for: "preview")
+        let scale = CGFloat(image.width) / frame.width
+        guard let preview = LoomArtwork.image("chatlist.folder-drag-motion", bundle: .module,
+            state: ["previewSize": [.double(frame.width), .double(frame.height)]], colors: ["dragInk": ink],
+            images: images, scale: scale, space: CGColorSpaceCreateDeviceRGB()) else { return nil }
+        draggingImage = NSImage(cgImage: preview, size: NSSize(width: CGFloat(preview.width) / scale, height: CGFloat(preview.height) / scale))
         self.origin = origin
-        self.shadowColor = shadowColor
-        self.backgroundColor = backgroundColor
-        self.image = NSImage(cgImage: image, size: frame.size)
         self.size = frame.size
         self.hiddenSurfaces = [origin] + decorations
         super.init()
-    }
-
-    var draggingImage: NSImage {
-        let inset: CGFloat = 8
-        let result = NSImage(size: NSSize(width: size.width + inset * 2, height: size.height + inset * 2))
-        result.lockFocus()
-        let shadow = NSShadow()
-        shadow.shadowColor = shadowColor
-        shadow.shadowBlurRadius = 5
-        shadow.shadowOffset = NSSize(width: 0, height: -2)
-        shadow.set()
-        image.draw(in: NSRect(origin: NSPoint(x: inset, y: inset), size: size))
-        result.unlockFocus()
-        return result
     }
 
     func lift() {
@@ -216,7 +187,7 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
         screenPoint = point
     }
 
-    func accept(destination: (() -> NSView?)?) {
+    func accept(destination: (() -> CGRect?)?) {
         self.destination = destination
         state.accept()
     }
@@ -272,13 +243,12 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
     }
 
     private func showPreview() {
-        guard panel == nil else { return }
         let previewImage = draggingImage
         let fallback = NSRect(x: screenPoint.x - previewImage.size.width / 2, y: screenPoint.y - previewImage.size.height / 2, width: previewImage.size.width, height: previewImage.size.height)
         let panel = NSPanel(contentRect: dragFrame.isEmpty ? fallback : dragFrame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
-        panel.backgroundColor = backgroundColor
+        panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.level = .floating
@@ -296,16 +266,8 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
     }
 
     private func targetFrame(added: Bool) -> NSRect? {
-        let rect: NSRect
-        if added {
-            guard let target = destination?(), let window = target.window, window.isVisible, !target.isHiddenOrHasHiddenAncestor, !target.visibleRect.isEmpty else { return nil }
-            rect = window.convertToScreen(target.convert(target.bounds, to: nil))
-        } else {
-            guard let frame = origin.screenFrame else { return nil }
-            rect = frame
-        }
-        let targetSize = added ? NSSize(width: 12, height: 12) : NSSize(width: rect.width * (size.width + 16) / max(1, size.width), height: rect.height * (size.height + 16) / max(1, size.height))
-        return NSRect(x: rect.midX - targetSize.width / 2, y: rect.midY - targetSize.height / 2, width: targetSize.width, height: targetSize.height)
+        guard let rect = added ? destination?() : origin.screenFrame else { return nil }
+        return ChatListFolderDragMotion.targetFrame(anchor: rect, size: size, added: added)
     }
 
     private func visibleMotion() -> ChatListFolderDragMotion? {
@@ -322,43 +284,31 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
 
     private func animate(_ playback: Playback) {
         guard let panel, let layer = previewLayer else { return }
+        guard let (final, frame, motion) = playback.from.animation(to: playback.target, phase: playback.phase, reducedMotion: playback.reducedMotion, settling: playback.settling, duration: playback.duration) else {
+            invalidate()
+            return
+        }
         animationId += 1
         let id = animationId
         self.playback = playback
         animationTimer?.invalidate()
-        let values = (0...60).map { playback.value(at: CGFloat($0) / 60) }
-        let frame = values.reduce(NSRect.null) { $0.union($1.visualFrame) }.insetBy(dx: -4, dy: -4)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.removeAllAnimations()
         panel.setFrame(frame, display: false)
         panel.contentView?.frame = NSRect(origin: .zero, size: frame.size)
-        let final = values[60]
         layer.bounds = NSRect(origin: .zero, size: final.frame.size)
         layer.position = NSPoint(x: final.frame.midX - frame.minX, y: final.frame.midY - frame.minY)
         layer.opacity = Float(final.alpha)
         layer.transform = final.transform
-        let position = CAKeyframeAnimation(keyPath: "position")
-        position.values = values.map { NSValue(point: NSPoint(x: $0.frame.midX - frame.minX, y: $0.frame.midY - frame.minY)) }
-        let bounds = CAKeyframeAnimation(keyPath: "bounds")
-        bounds.values = values.map { NSValue(rect: NSRect(origin: .zero, size: $0.frame.size)) }
-        let opacity = CAKeyframeAnimation(keyPath: "opacity")
-        opacity.values = values.map { NSNumber(value: Double($0.alpha)) }
-        let transform = CAKeyframeAnimation(keyPath: "transform")
-        transform.values = values.map { NSValue(caTransform3D: $0.transform) }
-        for animation in [position, bounds, opacity, transform] {
-            animation.keyTimes = (0...60).map { NSNumber(value: Double($0) / 60) }
-            animation.duration = playback.duration
-            animation.calculationMode = .linear
+        let played = LoomHostedKeyframes.run(motion, on: layer, key: animationKey) { [weak self] in
+            self?.animationFinished(id)
         }
-        let group = CAAnimationGroup()
-        group.animations = [position, bounds, opacity, transform]
-        group.duration = playback.duration
-        group.timingFunction = CAMediaTimingFunction(name: .linear)
-        group.delegate = self
-        group.setValue(NSNumber(value: id), forKey: "chatFolderDragId")
-        layer.add(group, forKey: animationKey)
         CATransaction.commit()
+        guard played else {
+            animationFinished(id)
+            return
+        }
         let timer = Foundation.Timer(timeInterval: 1.0 / 30.0, repeats: true, block: { [weak self] _ in
             self?.validateAnimation()
         })
@@ -369,7 +319,7 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
     private func validateAnimation() {
         guard !invalidated, let playback else { return }
         let target = targetFrame(added: playback.phase == .landing)
-        let reducedMotion = playback.reducedMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reducedMotion = playback.reducedMotion || Platform.current.accessibility.reduceMotion
         if target == nil && playback.phase == .reappearing {
             invalidate()
             return
@@ -388,13 +338,12 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
         if fade && playback.phase == .returning {
             restore()
         }
-        let remaining = max(0.12, min(0.20, playback.duration - (CACurrentMediaTime() - playback.started)))
-        animate(Playback(phase: playback.phase, from: current, target: target ?? current.frame, started: CACurrentMediaTime(), duration: fade ? 0.15 : remaining, reducedMotion: fade, settling: true))
+        let remaining = playback.duration - (CACurrentMediaTime() - playback.started)
+        animate(Playback(phase: playback.phase, from: current, target: target ?? current.frame, reducedMotion: fade, remaining: remaining))
     }
 
-    func animationDidStop(_ anim: CAAnimation, finished flag: Bool) {
-        guard flag, !invalidated, (anim.value(forKey: "chatFolderDragId") as? NSNumber)?.intValue == animationId, let playback else { return }
-        let id = animationId
+    private func animationFinished(_ id: Int) {
+        guard !invalidated, id == animationId, let playback else { return }
         validateAnimation()
         guard id == animationId, !invalidated else { return }
         self.playback = nil
@@ -409,9 +358,9 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
                 invalidate()
                 return
             }
-            let reducedMotion = playback.reducedMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            let initial = ChatListFolderDragMotion.reappearance(at: target, progress: 0, reducedMotion: reducedMotion)
-            animate(Playback(phase: .reappearing, from: initial, target: target, started: CACurrentMediaTime(), duration: reducedMotion ? 0.18 : 0.40, reducedMotion: reducedMotion, settling: false))
+            let reducedMotion = playback.reducedMotion || Platform.current.accessibility.reduceMotion
+            let initial = ChatListFolderDragMotion(frame: target, alpha: 0)
+            animate(Playback(phase: .reappearing, from: initial, target: target, reducedMotion: reducedMotion))
         } else {
             restore()
             let timer = Foundation.Timer(timeInterval: 1.0 / 60.0, repeats: false, block: { [self] _ in
@@ -430,19 +379,17 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
         guard !invalidated, let added = state.finish() else { return }
         timeout?.invalidate()
         timeout = nil
-        showPreview()
         guard let current = visibleMotion() else {
             restore()
             return
         }
         let target = targetFrame(added: added)
         destinationUnavailable = added && target == nil
-        let reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || target == nil
+        let reducedMotion = Platform.current.accessibility.reduceMotion || target == nil
         if !added && reducedMotion {
             restore()
         }
-        let duration = reducedMotion ? 0.15 : (added ? 0.60 : ChatListFolderDragMotion.returnDuration(from: current.frame, to: target ?? current.frame))
-        animate(Playback(phase: added ? .landing : .returning, from: current, target: target ?? current.frame, started: CACurrentMediaTime(), duration: duration, reducedMotion: reducedMotion, settling: false))
+        animate(Playback(phase: added ? .landing : .returning, from: current, target: target ?? current.frame, reducedMotion: reducedMotion))
     }
 
     deinit {

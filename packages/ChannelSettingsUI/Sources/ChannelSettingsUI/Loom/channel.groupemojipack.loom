@@ -4,31 +4,43 @@ meta search = "searching"
 meta rightButton = "searchButton"
 meta priority = "medium"
 
-import groupEmojiPack
-import stickerPreview
+import account
+import navigate
+import stickers
 import ui
 
 state searchButton = ["image": "icon.chatSearch", "label": "VoiceOver.Common.Search"]
 state searching = false
 state query = ""
 state input = ""
-state prefix = ""
-state pastePrefix = ""
 state shortName = ""
+state selected = nil
 state applied = nil
+state seeded = false
 state published = nil
-state configuration = nil from groupEmojiPack.configuration()
-state installed = [] from groupEmojiPack.installed()
-state initial = nil from groupEmojiPack.initial()
-state results = nil from groupEmojiPack.search(searching ? query : "")
-state resolution = nil from groupEmojiPack.resolve(shortName)
+state meUrlPrefix = nil from account.config("me_url_prefix")
+state installed = [] from stickers.packs("emoji")
+state initial = nil from stickers.pack(selected.id ?? "", selected.accessHash ?? "")
+state results = nil from stickers.searchEmojiPacks(searching ? query : "")
+state resolution = nil from stickers.resolve(shortName)
 
-func thumbnailName(pack) = "groupEmojiPack:\(pack.id):\(pack.thumbnailResource)"
+func urlPrefix() = (meUrlPrefix ?? "https://t.me/") + "addstickers/"
+func pastePrefix() {
+    let p = meUrlPrefix ?? "https://t.me/"
+    let i = indexOf(p, "://")
+    return (i >= 0 ? substring(p, i + 3) : p) + "addstickers/"
+}
+func packShortName(text, prefix) {
+    let parts = prefix == "" ? [text] : split(text, prefix)
+    let name = count(parts) > 1 ? join(slice(parts, 1), prefix) : text
+    return regexExtract(name, "[\\p{L}\\p{M}\\p{N}_/]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_/])?") ?? ""
+}
 func searchingPacks() = searching && query != ""
 func searchLoading() = results.query != query
 func linkLoading() = shortName != "" && (resolution.shortName != shortName || resolution.status == "fetching")
 func appliedPack() = applied != nil && applied.id == initial.id ? initial : applied
-func shownPack() = shortName == "" ? appliedPack() : (linkLoading() ? nil : resolution.pack)
+func resolvedPack() = resolution.pack != nil && resolution.pack.stored > 0 ? resolution.pack : nil
+func shownPack() = shortName == "" ? appliedPack() : (linkLoading() ? nil : resolvedPack())
 func listedPack() = linkLoading() ? appliedPack() : shownPack()
 func localPacks() {
     let listed = listedPack()
@@ -36,18 +48,17 @@ func localPacks() {
 }
 func visiblePacks() = searchingPacks() ? results.items : localPacks()
 
-on change(slot) {
-    if slot == "configuration" {
-        prefix = configuration.urlPrefix + "addstickers/"
-        pastePrefix = configuration.displayUrlPrefix + "addstickers/"
-        applied = configuration.selected
+on appear() {
+    if !seeded && selected != nil {
+        seeded = true
+        applied = selected
         input = applied.shortName ?? ""
     }
 }
 
 on input(id, text) {
     if id == "packLink" {
-        let name = groupEmojiPack.shortName(text, pastePrefix)
+        let name = packShortName(text, pastePrefix())
         input = name
         shortName = name == applied.shortName ? "" : name
     }
@@ -68,13 +79,13 @@ on key(name) {
     }
 }
 
-on link(url) { stickerPreview.openBot() }
+on link(url) { navigate.username("stickers") }
 
 on open(id) {
     if id == "currentPack" && shownPack() != nil {
-        groupEmojiPack.preview(shownPack().id, shownPack().id == applied.id)
+        stickers.previewEmojiPack(shownPack().id, shownPack().id == applied.id)
     } else if any(visiblePacks(), pack => pack.id == id) {
-        groupEmojiPack.preview(id, id == applied.id)
+        stickers.previewEmojiPack(id, id == applied.id)
     }
 }
 
@@ -82,6 +93,7 @@ on removePack() {
     if shownPack() != nil && shownPack().id == applied.id {
         applied = nil
         published = ["id": ""]
+        ui.publish("")
     }
     shortName = ""
     input = applied.shortName ?? ""
@@ -94,12 +106,13 @@ on previewApplied(pack, remove) {
     searching = false
     query = ""
     published = ["id": remove ? "" : pack.id]
+    ui.publish(remove ? "" : pack.shortName)
 }
 
 component PackLink(separator) {
     ZStack(alignment: .bottomLeading) {
-        InputRow(text: $input, id: "packLink", limit: 30, prefix: prefix)
-        if separator { Divider().padding(leading: 16, trailing: 14) }
+        InputRow(text: $input, id: "packLink", limit: 30, prefix: urlPrefix())
+        if separator { RowSeparator(inset: 2) }
     }.fillWidth()
 }
 
@@ -107,15 +120,15 @@ component PackRow(pack, id, checked = false, removable = false, separator = fals
     ZStack(alignment: .bottomLeading) {
         Row(id: id, height: 50) {
             HStack(spacing: 0) {
-                if pack.thumbnailResource != nil {
-                    Media(thumbnailName(pack)).frame(width: 35, height: 35)
+                if (pack.thumbnail ?? "") != "" {
+                    Media(pack.thumbnail).frame(width: 35, height: 35)
                 } else {
                     Spacer().frame(width: 35)
                 }
                 VStack(spacing: 0, alignment: .leading) {
-                    Text(pack.title).font(.row).color(.text).lineLimit(1)
+                    Label(text: pack.title, role: .row).lineLimit(1)
                     Spacer()
-                    Text(l10n("Stickers.Set.Count1_other", pack.count)).font(.body).color(.secondary).lineLimit(1)
+                    Label(text: l10n("Stickers.Set.Count1_other", pack.count), role: .secondary).lineLimit(1)
                 }.padding(leading: 15, top: 7, bottom: 7).frame(height: 50).fillWidth()
                 HStack(spacing: 0) {
                     Spacer()
@@ -123,7 +136,7 @@ component PackRow(pack, id, checked = false, removable = false, separator = fals
                         ImageButton(image: "icon.stickerPackDelete").accessibility(l10n("VoiceOver.Common.Remove") + ", " + pack.title)
                             .id("removePack").onTap { emit("removePack") }
                     } else if checked {
-                        Image("icon.generalSelect").accessibility(role: "radioButton", value: true)
+                        Icon(name: "icon.generalSelect").accessibility(role: "radioButton", value: true)
                     }
                 }.pixelCenter("round").frame(width: 30, height: 50)
             }.pixelCenter("round").fillWidth()
@@ -134,11 +147,11 @@ component PackRow(pack, id, checked = false, removable = false, separator = fals
 
 component LinkNotFound() {
     HStack(spacing: 0) {
-        Image("icon.groupStickerNotFound").frame(width: 40, alignment: .leading)
+        Icon(name: "icon.groupStickerNotFound").frame(width: 40, alignment: .leading)
         VStack(spacing: 0, alignment: .leading) {
-            Text(l10n("GroupStickers.EmptyHeader.Emoji")).font(size: 13, weight: .medium).color(.red).lineLimit(1)
+            Label(text: l10n("GroupStickers.EmptyHeader.Emoji"), role: .headline, tone: .destructive).lineLimit(1)
             Spacer()
-            Text(l10n("GroupStickers.EmptyDesc.Emoji")).font(.body).color(.secondary).lineLimit(1)
+            Label(text: l10n("GroupStickers.EmptyDesc.Emoji"), role: .secondary).lineLimit(1)
         }.padding(v: 8).frame(height: 50).fillWidth()
     }.pixelCenter("round").padding(h: rowInset).frame(height: 50).fillWidth().id("linkNotFound")
 }
@@ -146,16 +159,18 @@ component LinkNotFound() {
 component PackList(packs) {
     VStack(spacing: 0, alignment: .leading) {
         Header(text: l10n("Group.EmojiPack.Header"))
-        let installedCount = count(installed)
+        let packCount = count(packs)
         let listedId = listedPack().id
         List(spacing: 0) {
             for pack, i in packs key pack.id {
-                let top = installedCount <= 1 || i == 0 ? 20 : 0
-                let bottom = installedCount <= 1 || i == installedCount - 1 ? 20 : 0
-                PackRow(pack: pack, id: pack.id, checked: pack.id == listedId, separator: bottom == 0)
-                    .background(.card).cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom).clip()
+                let isFirst = packCount <= 1 || i == 0
+                let isLast = packCount <= 1 || i == packCount - 1
+                let packShape = isFirst && isLast ? "card" : (isFirst ? "cardTop" : (isLast ? "cardBottom" : "rectangle"))
+                Surface(role: "card", shape: packShape) {
+                    PackRow(pack: pack, id: pack.id, checked: pack.id == listedId, separator: !isLast)
+                }.fillWidth().clip()
             }
-        }.padding(h: pageInset).fillWidth()
+        }.frame(height: packCount * 50).padding(h: pageInset).fillWidth()
     }.frame(maxWidth: 640)
 }
 

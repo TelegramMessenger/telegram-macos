@@ -1,0 +1,24 @@
+import telegram
+state out = nil
+state errCode = ""
+on doDraft() {
+    out = nil; errCode = ""
+    try { out = await telegram.write.saveDraft("peer:2:42", "Narrow draft") }
+    catch e { errCode = e.code }
+}
+on doSend() {
+    out = nil; errCode = ""
+    try { out = await telegram.write.sendText("peer:2:42", "Denied send") }
+    catch e { errCode = e.code }
+}
+on doMarkRead() {
+    out = nil; errCode = ""
+    try { out = await telegram.write.markRead("peer:2:42") }
+    catch e { errCode = e.code }
+}
+on doMute(peer) {
+    out = nil; errCode = ""
+    try { out = await telegram.write.mute(peer, 3600) }
+    catch e { errCode = e.code }
+}
+Text("")

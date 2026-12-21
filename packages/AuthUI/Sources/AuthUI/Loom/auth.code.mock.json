@@ -1,0 +1,59 @@
+{
+  "width": 380,
+  "height": 600,
+  "state": {
+    "data": {
+      "ready": true,
+      "locked": false,
+      "error": null,
+      "errorRevision": 0,
+      "kind": "sms",
+      "length": 5,
+      "number": "+971 50 123 4567",
+      "emailPattern": null,
+      "fragmentUrl": null,
+      "nextType": "call",
+      "countdownStart": 0,
+      "timeout": 90
+    }
+  },
+  "scenarios": {
+    "otherSession": {
+      "state": {
+        "data": {
+          "ready": true,
+          "locked": false,
+          "error": null,
+          "errorRevision": 0,
+          "kind": "otherSession",
+          "length": 5,
+          "number": "+971 50 123 4567",
+          "emailPattern": null,
+          "fragmentUrl": null,
+          "nextType": "sms",
+          "countdownStart": 0,
+          "timeout": 0
+        }
+      }
+    },
+    "fragment": {
+      "state": {
+        "lastError": "invalidCode",
+        "data": {
+          "ready": true,
+          "locked": true,
+          "error": "invalidCode",
+          "errorRevision": 0,
+          "kind": "fragment",
+          "length": 5,
+          "number": "+888 0000 1234",
+          "emailPattern": null,
+          "fragmentUrl": "https://fragment.com",
+          "nextType": null,
+          "countdownStart": 0,
+          "timeout": null
+        }
+      }
+    }
+  }
+}

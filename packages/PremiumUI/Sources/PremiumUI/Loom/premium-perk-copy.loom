@@ -1,4 +1,6 @@
-func perkTitle(id) = l10n([
+import format
+
+let perkTitles = [
     "double_limits": "Premium.Boarding.Double.Title",
     "more_upload": "Premium.Boarding.FileSize.Title",
     "faster_download": "Premium.Boarding.Download.Title",
@@ -32,9 +34,9 @@ func perkTitle(id) = l10n([
     "todo": "PremiumBoarding.Todo",
     "ai_compose": "PremiumBoarding.AIToolsTitle",
     "rich_formatting": "PremiumBoarding.RichFormattingTitle"
-][id])
+]
 
-func simplePerkInfo(id) = l10n([
+let simplePerkInfos = [
     "faster_download": "Premium.Boarding.Download.Info",
     "voice_to_text": "Premium.Boarding.Voice.Info",
     "no_ads": "Premium.Boarding.NoAds.Info",
@@ -66,20 +68,28 @@ func simplePerkInfo(id) = l10n([
     "todo": "PremiumBoarding.Todo.Info",
     "ai_compose": "PremiumBoarding.AIToolsInfo",
     "rich_formatting": "PremiumBoarding.RichFormattingInfo"
-][id])
+]
+
+let uploadUnits = ["B", "KB", "MB", "GB", "TB"]
+
+func perkTitle(id) = l10n(perkTitles[id])
+func simplePerkInfo(id) = l10n(simplePerkInfos[id])
 
 func uploadSize(bytes, unit) = bytes >= 1000 && unit < 4 ? uploadSize(bytes / 1000.0, unit + 1) :
-    fixed(bytes, 0) + " " + ["B", "KB", "MB", "GB", "TB"][unit]
+    fixed(bytes, 0) + " " + uploadUnits[unit]
 
 func perkInfo(id, limits) =
     id == "double_limits" ? l10n("Premium.Boarding.Double.Info", str(limits.channels), str(limits.folders), str(limits.pins), str(limits.publicLinks)) :
     id == "more_upload" ? l10n("Premium.Boarding.FileSize.Info", uploadSize(limits.uploadBytes, 0)) : simplePerkInfo(id)
+
+func fullAmount(p) = p.fullAmount ?? format.currency(p.amount, p.currency)
+func monthlyAmount(p) = p.monthlyAmount ?? format.currency(floor(p.amount / p.months), p.currency)
 
 func paymentTitle(p, activate, canPay, renewal) =
     p == nil ? "" :
     activate ? l10n("PremiumBoarding.ActivateForFree") :
     !canPay ? l10n("Premium.Boarding.Payment.NotAvailalbe") :
     renewal ? l10n(p.months == 1 ? "Premium.Boarding.Renew.Month" : p.months == 6 ? "Premium.Boarding.Renew.SixMonth" :
-        p.months == 12 ? "Premium.Boarding.Renew.Year" : "Premium.Boarding.Renew.TwoYears", p.fullAmount) :
+        p.months == 12 ? "Premium.Boarding.Renew.Year" : "Premium.Boarding.Renew.TwoYears", fullAmount(p)) :
     l10n(p.months == 1 ? "Premium.Boarding.Subscribe.Month" : p.months == 6 ? "Premium.Boarding.Subscribe.SixMonth" :
-        p.months == 12 ? "Premium.Boarding.Subscribe.Year" : "Premium.Boarding.Subscribe.TwoYears", p.fullAmount)
+        p.months == 12 ? "Premium.Boarding.Subscribe.Year" : "Premium.Boarding.Subscribe.TwoYears", fullAmount(p))

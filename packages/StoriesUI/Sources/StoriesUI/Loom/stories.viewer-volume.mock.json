@@ -1,0 +1,17 @@
+{
+  "width": 200,
+  "height": 38,
+  "scenarios": {
+    "default": {
+      "state": {
+        "volume": 0.6
+      }
+    },
+    "muted": {
+      "state": {
+        "volume": 0,
+        "speakerHovered": true
+      }
+    }
+  }
+}

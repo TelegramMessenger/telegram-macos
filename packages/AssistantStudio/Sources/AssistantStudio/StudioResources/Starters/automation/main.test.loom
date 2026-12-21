@@ -1,0 +1,7 @@
+test "notifies about unread chats" {
+    expectCall("plugin.notify", args: ["You have 2 chats with unread messages"])
+}
+test "stays quiet when everything is read" {
+    scenario("quiet")
+    expectCall("plugin.notify", count: 0)
+}

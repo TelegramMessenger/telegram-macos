@@ -1,11 +1,16 @@
 meta presentation = "modal"
 meta closeButton = true
+meta titleState = "promptTitle"
+meta button = "Modal.OK"
+meta buttonState = "button"
 meta width = 300
 meta returnKey = "primary"
 meta analytics = "app.option_picker"
 
 import ui
 
+state promptTitle = ""
+state button = [:]
 state options = []
 state selection = []
 state selectOne = false
@@ -30,29 +35,30 @@ on primary() {
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    if heading != nil {
-        Header(text: heading)
-    }
-    if description != nil {
-        Card(trailing: 0) {
-            Text(description).font(.body).color(.text).markdown().padding(h: rowInset, top: 12, bottom: 12).fillWidth()
-        }
-        SectionGap()
-    }
-    if count(options) > 0 {
-        Card {
-            for option, index in options key index {
-                if index > 0 { RowSeparator() }
-                Row(id: "option-" + index, enabled: option.editable) {
-                    Text(option.title).font(.row).color(option.editable ? "text" : "secondary").lineLimit(1).padding(bottom: 1)
-                    Spacer()
-                    HStack(spacing: 0) {
+FormPage(sections: [
+    ["id": "description", "header": heading],
+    ["id": "options", "gap": description != nil ? sectionGap : 0]
+]) {
+    slot section(s) {
+        if s.id == "description" {
+            if description != nil {
+                Card(trailing: 0) {
+                    Label(text: description, role: .primary).markdown().padding(h: rowInset, top: 12, bottom: 12).fillWidth()
+                }
+            }
+        } else if count(options) > 0 {
+            Card {
+                for option, index in options key index {
+                    if index > 0 { RowSeparator() }
+                    Row(id: "option-" + index, enabled: option.editable) {
+                        Label(text: option.title, role: .row, tone: option.editable ? "primary" : "secondary").lineLimit(1).padding(bottom: 1)
                         Spacer()
-                        Image("check").opacity(selection[index] ? (option.editable ? 1 : 0.7) : 0)
-                    }.frame(width: 40)
-                }.onTap { emit("choose", index) }.accessibility(role: "radioButton", value: selection[index])
+                        HStack(spacing: 0) {
+                            Spacer()
+                            Icon("check").opacity(selection[index] ? (option.editable ? 1 : 0.7) : 0)
+                        }.frame(width: 40)
+                    }.onTap { emit("choose", index) }.accessibility(role: "radioButton", value: selection[index])
+                }
             }
         }
     }

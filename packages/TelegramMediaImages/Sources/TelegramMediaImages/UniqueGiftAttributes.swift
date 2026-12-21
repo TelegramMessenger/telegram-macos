@@ -1,8 +1,7 @@
 import Cocoa
 import TelegramCore
 import Postbox
-import ColorPalette
-import TGUIKit
+import LoomAppKit; import TelegramTheme; import Colors
 
 public extension StarGift.UniqueGift {
     var file: TelegramMediaFile? {
@@ -23,17 +22,6 @@ public extension StarGift.UniqueGift {
                 return file
             default:
                 break
-            }
-        }
-        return nil
-    }
-    var patternColor: NSColor? {
-        for attribute in self.attributes {
-            inner: switch attribute {
-            case let .backdrop(_, _, _, _, patternColor, _, _):
-                return presentation.contentFilter.apply(NSColor(UInt32(patternColor)))
-            default:
-                break inner
             }
         }
         return nil

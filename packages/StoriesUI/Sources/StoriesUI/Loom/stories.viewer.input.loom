@@ -2,20 +2,20 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+import "./stories.viewer.clock.loom"
+import motion
+import text
+import ui
+
 state bar = [
     "kind": "",
     "ready": false,
-    "reactionIcons": [:],
-    "notice": ["w": 0, "h": 0],
+    "notice": ["title": ""],
     "mine": [
         "hasStory": false,
         "seenCount": nil,
         "reactedCount": nil,
-        "avatars": "",
-        "avatarsW": 0,
-        "more": ["name": "", "w": 0, "h": 0],
-        "delete": ["name": "", "w": 0, "h": 0],
-        "likeIcon": ["name": "", "w": 0, "h": 0]
+        "seen": []
     ],
     "reply": [
         "w": 0,
@@ -25,19 +25,19 @@ state bar = [
         "bg": "#00000099",
         "attach": ["x": 0, "y": 0, "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0]],
         "field": ["x": 0, "y": 0, "w": 0, "h": 0],
-        "like": ["x": 0, "y": 0, "hasReaction": false, "wideInput": false, "emojiState": 0],
-        "action": ["x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "dyn": ["name": "", "w": 0, "h": 0], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]]
+        "like": ["x": 0, "y": 0, "hasReaction": false, "reaction": nil, "reactionAnimated": false, "wideInput": false, "emojiState": 0],
+        "action": ["x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "stars": ["on": false, "w": 0, "h": 0, "circle": false, "bg": "", "text": "", "star": ["name": "", "w": 0, "h": 0], "count": ["on": false, "text": "", "w": 0, "bg": "", "star": ["name": "", "w": 0, "h": 0]]], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]]
     ],
     "live": [
         "w": 0,
         "h": 0,
         "bg": "#00000000",
-        "toggle": ["on": false, "x": 0, "y": 0, "bg": "", "label": "", "value": "", "icon": ["name": "", "w": 0, "h": 0]],
+        "toggle": ["on": false, "x": 0, "y": 0, "bg": "", "label": "", "value": "", "unread": false, "dot": "", "icon": ["name": "", "w": 0, "h": 0]],
         "container": ["x": 0, "y": 0, "w": 0, "h": 0],
         "sendAs": ["on": false, "x": 0, "y": 0, "w": 0, "h": 0],
         "field": ["x": 0, "y": 0, "w": 0, "h": 0],
-        "like": ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "dyn": ["name": "", "w": 0, "h": 0], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]],
-        "action": ["x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "dyn": ["name": "", "w": 0, "h": 0], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]]
+        "like": ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "stars": ["on": false, "w": 0, "h": 0, "circle": false, "bg": "", "text": "", "star": ["name": "", "w": 0, "h": 0], "count": ["on": false, "text": "", "w": 0, "bg": "", "star": ["name": "", "w": 0, "h": 0]]], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]],
+        "action": ["x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "stars": ["on": false, "w": 0, "h": 0, "circle": false, "bg": "", "text": "", "star": ["name": "", "w": 0, "h": 0], "count": ["on": false, "text": "", "w": 0, "bg": "", "star": ["name": "", "w": 0, "h": 0]]], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]]
     ],
     "channel": [
         "hasStory": false,
@@ -47,17 +47,319 @@ state bar = [
         "decimalSeparator": ".",
         "sharable": false,
         "hasOwnReaction": false,
-        "hasReaction": false,
+        "reaction": nil,
+        "reactionAnimated": false,
         "wideInput": false,
-        "emojiState": 0,
-        "viewsIcon": ["name": "", "w": 0, "h": 0],
-        "share": ["name": "", "w": 0, "h": 0],
-        "repost": ["name": "", "w": 0, "h": 0]
+        "emojiState": 0
     ]
 ]
 
-on update(v) {
-    bar = v
+state placeholder = nil
+state placeholderTimer = nil
+
+func composerPlaceholder(v) {
+    if v.live && !v.enabled { return l10n("Story.LiveStream.Input.CommentsDisabled") }
+    if v.slow != nil { return l10n("Story.SlowMode.Placeholder", timeLeft(v.slow)) }
+    if v.live { return l10n("Messages.Placeholder.SentMessage.Small") }
+    if v.stealth != nil { return l10n("Story.StealthMode.Placeholder", timeLeft(v.stealth)) }
+    return l10n(v.channel ? "Story.Input.Group.Placeholder" : "Story.Input.Placeholder")
+}
+
+on refreshPlaceholder(v) {
+    placeholderTimer.cancel()
+    let remaining = v.until == nil ? nil : max(0, v.until - v.now)
+    placeholder = composerPlaceholder([...v, "stealth": remaining])
+    if !v.live && v.slow == nil && remaining != nil && remaining > 0 {
+        placeholderTimer = after(0.3) { ui.publish(["refreshHint"]) }
+    }
+}
+
+state likeLeaving = []
+state appearMotion = ["key": 0, "y": []]
+state likeLeavingJob = nil
+
+func composerAspectScale(v) = min(
+    (v.windowWidth - (v.live ? 150 : 100)) / max(1, v.storyWidth),
+    (v.windowHeight - 110) / max(1, v.storyHeight)
+)
+
+func composerSize(v) {
+    let wide = v.live ? v.wide && v.enabled : v.wide || v.recording
+    let storyWidth = floor(v.storyWidth * composerAspectScale(v))
+    return [
+        "width": min(storyWidth + (wide ? 60 : 0), v.windowWidth - 20),
+        "wide": wide,
+        "editable": !v.transition && (!v.live || v.enabled)
+    ]
+}
+
+func composerPosition(v, width, height, focused, suggestionsHeight) {
+    let hostHeight = 480
+    let barHeight = height + (!v.live && focused ? suggestionsHeight : 0)
+    return [
+        "width": width,
+        "hostHeight": hostHeight,
+        "hostY": floor(v.storyHeight * composerAspectScale(v)) + 60 - hostHeight,
+        "barHeight": barHeight,
+        "barY": hostHeight - barHeight
+    ]
+}
+
+func composerActionKind(input) {
+    if input.live && input.starPrice != nil && !input.presentationEmpty { return "starPrice" }
+    if input.live && input.fieldEmpty { return "starReactions" }
+    if !input.live && !input.focused && input.sharable { return "share" }
+    if !input.live && input.fieldEmpty { return input.voice ? "empty.voice" : "empty.video" }
+    return input.price != nil ? "paid" : "text"
+}
+
+on actionGesture(action, gesture, anchor) {
+    let stars = startsWith(action.key, "starReactions.")
+    let price = startsWith(action.key, "starPrice.")
+    let record = startsWith(action.key, "empty.")
+    let copy = action.key == "share" && action.forwardingDisabled && action.canCopyLink
+    if gesture == "tap" {
+        if action.key == "text" || startsWith(action.key, "paid.") {
+            emit("send")
+        } else if action.key == "share" && !action.forwardingDisabled {
+            emit("shareStory")
+        } else if stars {
+            emit("reactStars", true)
+        } else if action.key == "setPrice" {
+            emit("setPrice")
+        } else if action.key == "emoji" {
+            emit("emoji", anchor)
+        } else if record {
+            emit("toggleRecordType")
+        }
+    } else if stars {
+        emit("reactStars", false)
+    } else if gesture == "long" && record {
+        emit("startRecording")
+    }
+    if price {
+        emit("starPriceMenu", anchor)
+    } else if copy {
+        emit("copyLinkMenu", anchor)
+    }
+}
+
+func storyInputIconAsset(key) = [
+    "more": "Icon_StoryMore:white", "delete": "Icon_StoryDelete:white", "likeCount": "Icon_StoryLike_Count",
+    "viewers": "Icon_Story_Viewers:white", "share": "Icon_StoryShare:white", "repost": "Icon_StoryInputRepost:white",
+    "like": "Icon_StoryLike:white", "likePressed": "Icon_StoryLike:white:0.8",
+    "emoji": "Icon_Entertainments:white", "emojiPressed": "Icon_Entertainments:white:0.8",
+    "stickers": "Icon_ChatEntertainmentSticker:white", "stickersPressed": "Icon_ChatEntertainmentSticker:white:0.8",
+    "attach": "Icon_ChatAttach:white", "attachPressed": "Icon_ChatAttach:white:0.8",
+    "toggleConceal": "Icon_LiveStream_Message_Conceal:white", "toggleReveal": "Icon_LiveStream_Message_Reveal:white",
+    "voice": "Icon_RecordVoice:white", "voicePressed": "Icon_RecordVoice:white:0.8",
+    "videoMessage": "Icon_RecordVideoMessage:white", "videoMessagePressed": "Icon_RecordVideoMessage:white:0.8",
+    "sharePressed": "Icon_StoryShare:white:0.8",
+    "setPrice": "Icon_Input_Suggest_Post:white", "setPricePressed": "Icon_Input_Suggest_Post:white:0.8",
+    "starSmall": "star_small:white", "starPremium": "Icon_Peer_Premium:white"
+][key] ?? ""
+
+func storyInputIconSide(key) = key == "likeCount" ? 14 : key == "starSmall" ? 12 : key == "starPremium" ? 16
+    : key == "more" || key == "delete" || key == "viewers" || startsWith(key, "toggle") ? 24 : 30
+
+func storyInputIcon(key) {
+    let name = "theme:" + storyInputIconAsset(key)
+    let size = imageSize(name) ?? [storyInputIconSide(key), storyInputIconSide(key)]
+    return ["name": name, "w": size[0], "h": size[1]]
+}
+
+func storyInputSendIcon(a, pressed) {
+    let name = a.glassAvailable ? "theme:Icon_SendMessage_Small:accentText" : "theme:Icon_SendMessage:" + (pressed ? darker(a.tint ?? "") ?? "" : a.tint ?? "")
+    let size = imageSize(name) ?? (a.glassAvailable ? [26, 26] : [25, 25])
+    return ["name": name, "w": size[0], "h": size[1]]
+}
+
+func storyInputActionIconKey(key) = key == "empty.voice" ? "voice" : key == "empty.video" ? "videoMessage"
+    : key == "share" || key == "emoji" || key == "setPrice" ? key : ""
+
+func storyInputActionIcon(a, pressed) {
+    let base = storyInputActionIconKey(a.key)
+    return a.key == "text" ? storyInputSendIcon(a, pressed)
+        : base == "" ? ["name": "", "w": 0, "h": 0]
+        : storyInputIcon(pressed ? base + "Pressed" : base)
+}
+
+let storyInputStarFont = ["size": 13, "weight": "bold", "design": "rounded"]
+let storyInputPendingStars = "#ffac04ff"
+let storyInputNoStars = ["on": false, "w": 0, "h": 0, "circle": false, "bg": "", "text": "", "count": ["on": false, "text": "", "w": 0, "bg": ""]]
+let storyInputNoPaid = ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]
+
+func storyInputStarTier(amount) = amount >= 10000 ? "#7c8695" : amount >= 2000 ? "#e6514e" : amount >= 500 ? "#ee7e20"
+    : amount >= 250 ? "#e4a20a" : amount >= 100 ? "#5ab03d" : amount >= 50 ? "#3e9cdf" : "#985fdc"
+
+func storyInputAmountText(amount) = formatCompactNumber(amount) ?? str(amount)
+
+func storyInputPriceBadge(amount) {
+    let label = storyInputAmountText(amount)
+    return [...storyInputNoStars, "on": true, "h": 40, "bg": storyInputStarTier(amount), "text": label,
+        "w": max(40, text.measure(label, storyInputStarFont)[0] + 19 + storyInputIcon("starSmall").w)]
+}
+
+func storyInputReactionsBadge(amount, pending, idle) {
+    let label = storyInputAmountText(amount)
+    let countWidth = text.measure(label, storyInputStarFont)[0] + 14 + storyInputIcon("starSmall").w
+    let bg = pending ? storyInputPendingStars : idle
+    return amount <= 0 ? [...storyInputNoStars, "on": true, "w": 40, "h": 40, "circle": true, "bg": idle]
+        : [...storyInputNoStars, "on": true, "w": max(countWidth * 0.8, 40), "h": 50, "circle": true, "bg": bg,
+            "count": ["on": true, "text": label, "w": countWidth, "bg": bg]]
+}
+
+func storyInputPaidStar(fg) {
+    let name = "theme:star_small:" + fg
+    let size = imageSize(name) ?? [12, 12]
+    return ["name": name, "w": size[0], "h": size[1]]
+}
+
+func storyInputPaidBadge(a) {
+    let price = storyInputAmountText(a.amount ?? 0)
+    let star = storyInputPaidStar(a.paidFg ?? "white")
+    return ["on": true, "price": price, "bg": a.paidBg ?? "", "fg": a.paidFg ?? "", "star": star,
+        "w": max(40, star.w + 4 + text.measure(price, ["size": 13, "weight": "medium"])[0] + 16)]
+}
+
+func storyInputActionBadges(a) {
+    let badge = a.badge ?? ""
+    let paid = badge == "paid" ? storyInputPaidBadge(a) : storyInputNoPaid
+    let stars = badge == "starPrice" ? storyInputPriceBadge(a.amount ?? 0)
+        : badge == "starReactions" ? storyInputReactionsBadge(a.amount ?? 0, a.pending ?? false, a.idleBg ?? "")
+        : storyInputNoStars
+    return ["paid": paid, "stars": stars, "w": paid.on ? paid.w : stars.on ? stars.w : 46]
+}
+
+func storyInputStars(s) = s == nil || !s.on ? s : [...s, "star": storyInputIcon(s.circle ? "starPremium" : "starSmall"), "count": [...s.count, "star": storyInputIcon("starSmall")]]
+
+func inputFrame(x, y, w, h) = ["x": min(x, x + w), "y": min(y, y + h), "w": abs(w), "h": abs(h)]
+
+func inputActionLabel(key) =
+    key == "empty.voice" ? l10n("VoiceOver.Chat.RecordModeVoiceMessage")
+    : key == "empty.video" ? l10n("VoiceOver.Chat.RecordModeVideoMessage")
+    : key == "text" || startsWith(key, "paid.") ? l10n("VoiceOver.MessageContextSend")
+    : key == "share" ? l10n("VoiceOver.Common.Share")
+    : key == "setPrice" ? l10n("VoiceOver.Common.SetPrice")
+    : key == "emoji" ? l10n("VoiceOver.Common.Emoji")
+    : startsWith(key, "starPrice.") || startsWith(key, "starReactions.") ? l10n("VoiceOver.Common.Stars") : ""
+
+func placeInputAction(a, frame) {
+    let badges = storyInputActionBadges(a)
+    return [...a, ...frame,
+        "icon": storyInputActionIcon(a, false), "press": storyInputActionIcon(a, true),
+        "stars": storyInputStars(badges.stars), "paid": badges.paid,
+        "label": a.label ?? inputActionLabel(a.key),
+        "tooltip": a.tooltip ?? (a.key == "share" && a.forwardingDisabled && !a.canCopyLink ? l10n("Story.Input.CantShare") : ""),
+        "glass": a.glass ?? (a.key == "text" && a.glassAvailable)]
+}
+
+func placeInputToggle(t, frame) = [...t, ...frame,
+    "icon": storyInputIcon(t.hidden ? "toggleReveal" : "toggleConceal"),
+    "label": t.label ?? (t.hidden ? l10n("VoiceOver.Common.Show") : l10n("VoiceOver.Common.Hide")),
+    "value": t.value ?? (t.unread ? l10n("VoiceOver.Common.Unread") : "")]
+
+state composerField = nil
+state composerLayout = nil
+
+on prepareField(v) {
+    let size = composerSize(v)
+    let kind = composerActionKind(v)
+    let pending = (v.pendingStars ?? 0) > 0
+    let amount = kind == "starReactions" ? (v.totalStars ?? 0) + (v.pendingStars ?? 0) : kind == "starPrice" ? v.starPrice : kind == "paid" ? v.price : nil
+    let key = amount == nil ? kind : kind + "." + str(amount) + (kind == "starReactions" ? (pending ? ".true" : ".false") : "")
+    let badge = ["badge": kind, "amount": amount, "pending": pending]
+    let action = [...v.ink, ...badge, "key": key, "w": storyInputActionBadges(badge).w, "h": v.live ? 40 : 50,
+        "glassAvailable": v.glass, "forwardingDisabled": v.forwardingDisabled, "canCopyLink": v.canCopyLink]
+    let toggle = !v.inputInFocus && !v.messagesEmpty
+    let extra = !v.presentationEmpty
+    let fieldWidth = v.live ? size.width - (toggle ? 50 : 0) - (extra ? 46 : 0) - action.w - 10 - (v.sendAs.w ?? 0) : size.width - 150
+    composerField = [...size, "fieldWidth": fieldWidth, "action": action,
+        "toggle": ["on": toggle, "hidden": v.hidden, "unread": v.unread, "bg": v.ink.idleBg, "dot": v.dot],
+        "like": v.live ? [...v.ink, "key": v.starPrice == nil ? "setPrice" : "emoji", "on": extra, "w": 46, "h": 40, "glassAvailable": false] : v.like]
+}
+
+on finishField(v, measured, single, minimum, maximum, suggestions) {
+    let f = composerField
+    let height = single ? (v.live ? 40 : 50) : min(maximum, max(minimum, measured)) + (v.live ? 6 : 16)
+    let pos = composerPosition(v, f.width, v.live || f.wide ? height : 50, v.focused, suggestions ?? 0)
+    let contextH = suggestions ?? 1
+    composerLayout = [
+        "host": inputFrame(0, pos.hostY, f.width, pos.hostHeight),
+        "bar": inputFrame(0, pos.barY, f.width, pos.barHeight),
+        "context": inputFrame(0, pos.hostHeight - height - contextH, f.width, contextH),
+        "relative": inputFrame(0, contextH, f.width, 1),
+        "textHeight": single ? 26 : measured,
+        "value": ["w": f.width, "h": pos.hostHeight, "barH": pos.barHeight, "fieldHeight": height, "fieldWidth": f.fieldWidth,
+            "action": f.action, "like": f.like, "toggle": f.toggle, "sendAs": v.sendAs ?? ["on": false], "bg": v.live ? v.ink.idleBg : v.background]
+    ]
+}
+
+func placeReply(r) {
+    let rowY = r.h - 50
+    let actionX = r.w - r.action.w
+    return [...r, "top": r.h - r.barH,
+        "attach": [...inputFrame(0, rowY, 50, 50), "icon": storyInputIcon("attach"), "press": storyInputIcon("attachPressed")],
+        "field": inputFrame(50, r.h - r.fieldHeight, r.w - 150, r.fieldHeight),
+        "like": [...r.like, ...inputFrame(actionX - 50, rowY, 50, 50)],
+        "action": placeInputAction(r.action, inputFrame(actionX, rowY, r.action.w, 50))]
+}
+
+func placeLive(l) {
+    let textX = l.toggle.on ? 50 : 0
+    let textY = l.h - l.fieldHeight
+    let hasSendAs = l.sendAs.on
+    let sendAsWidth = hasSendAs ? l.sendAs.w : 0
+    let extraWidth = l.like.on ? l.like.w : 0
+    let container = inputFrame(textX, textY, l.fieldWidth + sendAsWidth + extraWidth, l.fieldHeight)
+    let fieldX = container.x + (hasSendAs ? sendAsWidth : 10)
+    return [...l, "container": container,
+        "field": inputFrame(fieldX, textY, l.fieldWidth, l.fieldHeight),
+        "toggle": placeInputToggle(l.toggle, inputFrame(0, l.h - 40, 40, 40)),
+        "sendAs": hasSendAs ? [...l.sendAs, ...inputFrame(container.x, textY + l.barH - l.sendAs.h, l.sendAs.w, l.sendAs.h)] : l.sendAs,
+        "like": l.like.on ? placeInputAction(l.like, inputFrame(container.x + container.w - extraWidth, textY + l.barH - 40, extraWidth, 40)) : l.like,
+        "action": placeInputAction(l.action, inputFrame(l.w - l.action.w, l.h - 40, l.action.w, 40))]
+}
+
+let storyInputAppearRise = 40.0
+let storyInputAppearOmega = 21.0
+let storyInputAppearDamping = 0.84
+let storyInputAppearDuration = 0.40416666666666584
+let storyInputAppearSamples = 50
+
+on actionError(reason, name) {
+    ui.tooltip("reply.action", reason == "voice" ? l10n("Chat.SendVoice.PrivacyError", name) : l10n("Story.ListView.CannotBeShared"))
+}
+
+on appear() {
+    appearMotion = ["key": appearMotion.key + 1, "y": motion.springSamples(storyInputAppearRise, 0.0, storyInputAppearOmega, storyInputAppearDamping, storyInputAppearSamples, storyInputAppearDuration)]
+}
+
+func storyInputBar(kind, data) {
+    if kind == "reply" { return ["kind": kind, "ready": data != nil, "reply": data] }
+    if kind == "live" { return ["kind": kind, "ready": data != nil, "live": data] }
+    if kind == "mine" { return ["kind": kind, "ready": true, "mine": data] }
+    if kind == "channel" { return ["kind": kind, "ready": true, "channel": data] }
+    return ["kind": kind, "ready": data != nil, "notice": ["title": data]]
+}
+
+on update(kind, data) {
+    let v = storyInputBar(kind, data)
+    let shown = storyInputLikeReaction(bar)
+    let next = storyInputLikeReaction(v)
+    if shown != nil && storyInputLikeAnimated(v) && (next == nil ? true : next.key != shown.key) {
+        likeLeavingJob.cancel()
+        let gone = [...shown, "exit": next == nil ? "fade" : "shrink"]
+        likeLeaving = slice(likeLeaving, max(0, count(likeLeaving) - 2), count(likeLeaving)) + [gone]
+        likeLeavingJob = after(0.2) { likeLeaving = [] }
+    }
+    if v.kind == "reply" && v.reply.fieldHeight != nil {
+        bar = [...v, "reply": placeReply(v.reply)]
+    } else if v.kind == "live" && v.live.fieldHeight != nil {
+        bar = [...v, "live": placeLive(v.live)]
+    } else {
+        bar = v
+    }
 }
 
 func storyInputCompactCount(n, decimalSeparator, unit) {
@@ -68,36 +370,57 @@ func storyInputCompactCount(n, decimalSeparator, unit) {
         : str(whole) + (tenths == 0 ? "" : decimalSeparator + str(tenths)) + ["K", "M", "B", "T"][unit]
 }
 
+func storyInputLikeReaction(b) = b.kind == "reply" ? b.reply.like.reaction : b.kind == "channel" ? b.channel.reaction : nil
+
+func storyInputLikeAnimated(b) = b.kind == "reply" ? b.reply.like.reactionAnimated : b.kind == "channel" ? b.channel.reactionAnimated : false
+
+func storyInputLikeEntrance(r, animated) = !animated ? "" : r.appear ? "grow@0.1/0.2/easeInOut" : "softGrow@0.1/0.35"
+
+component StoryInputLikeReaction(reaction, animated, leaving, id) {
+    ZStack {
+        for r in slice(leaving + (reaction == nil ? [] : [reaction]), 0, 4) key r.key {
+            ZStack {
+                Media(r.media).frame(width: 50, height: 50).accessibility(role: "none")
+            }
+                .frame(width: 50, height: 50)
+                .opacity(r.exit == nil ? 1 : 0)
+                .scale(r.exit == "shrink" ? 0.01 : 1)
+                .transition(storyInputLikeEntrance(r, animated))
+                .animation(duration: 0.2, curve: "easeOut")
+                .id(id + "." + r.key)
+        }
+    }.frame(width: 50, height: 50).id(id)
+}
+
 func storyInputReactionGlyph(wideInput, emojiState) = wideInput ? (emojiState == 0 ? "emoji" : "stickers") : "like"
 
 component StoryInputIconButton(icon) {
     ZStack {
-        Image(icon.name).frame(width: icon.w, height: icon.h)
+        Icon(name: icon.name).contentMode("").frame(width: icon.w, height: icon.h)
             .offset(x: min(0, (24 - icon.w) / 2), y: min(0, (24 - icon.h) / 2))
     }.frame(width: 24, height: 24).pixelCenter("round").pressScale(1.03).pressOpacity(1)
 }
 
+func storyInputOpensViewers(seenCount) = seenCount != nil && (seenCount > 3 || seenCount == 0)
+
 component StoryInputMine(m) {
+    let likeIcon = storyInputIcon("likeCount")
     let views = m.hasStory ? l10n("Story.MyInput.Views_other", m.seenCount ?? 0) : ""
     let reacted = m.reactedCount ?? 0
     let likes = reacted != 0 ? l10n("Story.MyInput.Likes_other", reacted) : ""
     HStack(spacing: 0) {
         ZStack {
             HStack(spacing: 5) {
-                if m.avatarsW > 0 {
-                    if m.avatars != "" {
-                        Image(m.avatars).frame(width: m.avatarsW, height: 24)
-                            .transition("fade").animation(duration: 0.2, curve: "easeOut")
-                            .id("mine.avatars")
-                    } else {
-                        Spacer().frame(width: m.avatarsW, height: 24)
-                    }
+                if count(m.seen) > 0 {
+                    StorySeenAvatars(seen: m.seen)
+                        .transition("fade").animation(duration: 0.2, curve: "easeOut")
+                        .id("mine.avatars")
                 }
-                Text(views).font(size: 12).color(.text).lineLimit(1).accessibility(role: "none").id("mine.viewsText")
+                Label(text: views, role: .callout).lineLimit(1).accessibility(role: "none").id("mine.viewsText")
                 if likes != "" {
                     HStack(spacing: 5) {
-                        Image(m.likeIcon.name).frame(width: m.likeIcon.w, height: m.likeIcon.h)
-                        Text(likes).font(size: 12).color(.text).lineLimit(1)
+                        Icon(name: likeIcon.name).contentMode("").frame(width: likeIcon.w, height: likeIcon.h)
+                        Label(text: likes, role: .callout).lineLimit(1)
                     }
                     .pixelCenter("round")
                     .accessibility(role: "none")
@@ -110,19 +433,19 @@ component StoryInputMine(m) {
         }
         .fillHeight()
         .pressScale(1.03).pressOpacity(1)
-        .onTap { emit("views") }
+        .onTap { if storyInputOpensViewers(m.seenCount) { emit("viewers") } else { emit("viewsMenu") } }
         .onMenu { emit("viewsMenu") }
         .accessibility(l10n("StoryViewers.Viewers"), role: "button", value: views)
         .margin(leading: 16)
         .id("mine.views")
         Spacer()
         HStack(spacing: 10) {
-            StoryInputIconButton(icon: m.more)
+            StoryInputIconButton(icon: storyInputIcon("more"))
                 .onTap { emit("more") }
                 .onMenu { emit("more") }
                 .accessibility(l10n("VoiceOver.Common.More"), role: "button")
                 .id("mine.more")
-            StoryInputIconButton(icon: m.delete)
+            StoryInputIconButton(icon: storyInputIcon("delete"))
                 .onTap { emit("delete") }
                 .accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
                 .id("mine.delete")
@@ -130,21 +453,22 @@ component StoryInputMine(m) {
     }.pixelCenter("round").fillWidth().fillHeight()
 }
 
-component StoryInputLikeButton(c, reactionIcons) {
+component StoryInputLikeButton(c) {
     let glyph = storyInputReactionGlyph(c.wideInput, c.emojiState)
-    let icon = reactionIcons[glyph]
-    let pressed = reactionIcons[glyph + "Pressed"]
+    let icon = storyInputIcon(glyph)
+    let pressed = storyInputIcon(glyph + "Pressed")
     ZStack {
         ZStack {
-            if !c.hasReaction {
-                Image(icon.name).frame(width: icon.w, height: icon.h).pressImage(pressed.name)
+            if c.reaction == nil {
+                Picture(name: icon.name).frame(width: icon.w, height: icon.h).pressImage(pressed.name)
             }
-            Media("storyInput:like").frame(width: 50, height: 50).id("channel.likeLayer")
+            StoryInputLikeReaction(reaction: c.reaction, animated: c.reactionAnimated, leaving: likeLeaving, id: "channel.likeLayer")
         }.frame(width: 50, height: 50).offset(y: -10)
     }.frame(width: 50, height: 30).pixelCenter("round").pressOpacity(1)
 }
 
-component StoryInputChannel(c, reactionIcons) {
+component StoryInputChannel(c) {
+    let viewsIcon = storyInputIcon("viewers")
     let views = c.hasStory ? storyInputCompactCount(c.seenCount ?? 0, c.decimalSeparator, 0) : ""
     let reacted = c.reactedCount ?? 0
     let likes = c.hasOwnReaction && reacted == 0 ? 1 : reacted
@@ -153,40 +477,40 @@ component StoryInputChannel(c, reactionIcons) {
     let shareCount = c.sharable && forwards > 0 ? storyInputCompactCount(forwards, c.decimalSeparator, 0) : ""
     HStack(spacing: 0) {
         HStack(spacing: 4) {
-            Image(c.viewsIcon.name).frame(width: c.viewsIcon.w, height: c.viewsIcon.h).accessibility(role: "none")
-            Text(views).font(size: 15).color(.text).lineLimit(1)
+            Icon(name: viewsIcon.name).contentMode("").frame(width: viewsIcon.w, height: viewsIcon.h)
+            Label(text: views, role: "lead").lineLimit(1)
                 .pressOpacity(1)
                 .onTap { emit("viewers") }
                 .id("channel.views")
         }.pixelCenter("round").margin(leading: 16)
         Spacer()
         if c.sharable {
-            StoryInputIconButton(icon: c.share)
+            StoryInputIconButton(icon: storyInputIcon("share"))
                 .onTap { emit("share") }
                 .accessibility(l10n("VoiceOver.Common.Share"), role: "button")
                 .margin(trailing: 10)
                 .id("channel.share")
-            StoryInputIconButton(icon: c.repost)
+            StoryInputIconButton(icon: storyInputIcon("repost"))
                 .onTap { emit("repost") }
                 .accessibility(l10n("VoiceOver.Common.Repost"), role: "button")
                 .margin(trailing: shareCount != "" ? 5 : 0)
                 .id("channel.repost")
             if shareCount != "" {
-                Text(shareCount).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
+                MediaCounter(text: shareCount)
                     .accessibility(role: "staticText")
                     .transition("fade").animation(duration: 0.2, curve: "easeOut")
                     .margin(trailing: -5)
                     .id("channel.shareCount")
             }
         }
-        StoryInputLikeButton(c: c, reactionIcons: reactionIcons)
+        StoryInputLikeButton(c: c)
             .onTap { emit("like") }
             .onMenu { emit("likePanel") }
             .accessibility(l10n("VoiceOver.Common.Like"), role: "button")
             .margin(trailing: likeCount != "" ? -5 : 0)
             .id("channel.like")
         if likeCount != "" {
-            Text(likeCount).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
+            MediaCounter(text: likeCount)
                 .accessibility(role: "staticText")
                 .transition("fade").animation(duration: 0.2, curve: "easeOut")
                 .margin(trailing: 16)
@@ -195,46 +519,18 @@ component StoryInputChannel(c, reactionIcons) {
     }.pixelCenter("round").animation(duration: 0.2, curve: "easeOut").fillWidth().fillHeight()
 }
 
-component StoryInputPaid(p) {
-    ZStack {
-        HStack(spacing: 4) {
-            Image(p.star.name).frame(width: p.star.w, height: p.star.h)
-            Text(p.price).font(size: 13, weight: .medium).color(p.fg).lineLimit(1)
-        }.pixelCenter("round")
-    }.frame(width: p.w, height: 32).background(p.bg).cornerRadius(16)
-}
-
-component StoryInputActionContent(a) {
-    ZStack {
-        if a.paid.on {
-            StoryInputPaid(p: a.paid)
-        }
-        if !a.paid.on && a.dyn.name != "" {
-            Image(a.dyn.name).frame(width: a.dyn.w, height: a.dyn.h)
-        }
-        if !a.paid.on && a.dyn.name == "" && a.glass {
-            ZStack {
-                Image(a.icon.name).frame(width: a.icon.w, height: a.icon.h).pressImage(a.press.name)
-            }.frame(width: 26, height: 26).pixelCenter("round").glass(radius: 13, tint: a.tint, interactive: true)
-        }
-        if !a.paid.on && a.dyn.name == "" && !a.glass {
-            Image(a.icon.name).frame(width: a.icon.w, height: a.icon.h).pressImage(a.press.name)
-        }
-    }.frame(width: a.w, height: a.h).pixelCenter("round")
-}
-
-component StoryInputAction(a) {
+component StoryInputAction(a, anchor) {
     ZStack {
         for k in [a.key] key k {
-            StoryInputActionContent(a: a)
+            StoryReplyAction(a: a)
                 .transition("grow|shrink").animation(duration: 0.2, curve: "easeInOut")
         }
     }
     .frame(width: a.w, height: a.h)
     .pressScale(1.03).pressOpacity(1)
-    .onTap { emit("actionTap") }
-    .onMenu { emit("actionMenu") }
-    .onLongPress { emit("actionLong") }
+    .onTap { emit("actionGesture", a, "tap", anchor) }
+    .onMenu { emit("actionGesture", a, "menu", anchor) }
+    .onLongPress { emit("actionGesture", a, "long", anchor) }
     .tooltip(a.tooltip)
     .accessibility(a.label, role: "button")
 }
@@ -242,31 +538,31 @@ component StoryInputAction(a) {
 component StoryInputExtraAction(a) {
     ZStack {
         for k in [a.key] key k {
-            StoryInputActionContent(a: a)
+            StoryReplyAction(a: a)
                 .transition("grow|shrink").animation(duration: 0.2, curve: "easeInOut")
         }
     }
     .frame(width: a.w, height: a.h)
     .pressScale(1.03).pressOpacity(1)
-    .onTap { emit("extraTap") }
-    .onMenu { emit("extraMenu") }
-    .onLongPress { emit("extraLong") }
+    .onTap { emit("actionGesture", a, "tap", "live.like") }
+    .onMenu { emit("noop") }
+    .onLongPress { emit("noop") }
     .tooltip(a.tooltip)
     .accessibility(a.label, role: "button")
 }
 
-component StoryInputReply(r, reactionIcons) {
+component StoryInputReply(r) {
     let glyph = storyInputReactionGlyph(r.like.wideInput, r.like.emojiState)
-    let icon = reactionIcons[glyph]
-    let pressed = reactionIcons[glyph + "Pressed"]
+    let icon = storyInputIcon(glyph)
+    let pressed = storyInputIcon(glyph + "Pressed")
     ZStack(alignment: .topLeading) {
-        Rect().fill(r.bg).cornerRadius(25).frame(width: r.w, height: r.barH)
+        MediaPlate(fill: r.bg, radius: 25) {}.frame(width: r.w, height: r.barH)
             .offset(y: r.top)
             .pressOpacity(1)
             .onTap { emit("focus") }
             .animation(duration: 0.2, curve: "easeOut").id("reply.bg")
         ZStack {
-            Image(r.attach.icon.name).frame(width: r.attach.icon.w, height: r.attach.icon.h).pressImage(r.attach.press.name)
+            Picture(name: r.attach.icon.name).frame(width: r.attach.icon.w, height: r.attach.icon.h).pressImage(r.attach.press.name)
         }
             .frame(width: 50, height: 50).pixelCenter("round").pressOpacity(1)
             .onTap { emit("attach") }
@@ -281,18 +577,18 @@ component StoryInputReply(r, reactionIcons) {
             .id("reply.field")
         ZStack {
             if !r.like.hasReaction {
-                Image(icon.name).frame(width: icon.w, height: icon.h).pressImage(pressed.name)
+                Picture(name: icon.name).frame(width: icon.w, height: icon.h).pressImage(pressed.name)
             }
-            Media("storyInput:like").frame(width: 50, height: 50).id("reply.likeLayer")
+            StoryInputLikeReaction(reaction: r.like.reaction, animated: r.like.reactionAnimated, leaving: likeLeaving, id: "reply.likeLayer")
         }
             .frame(width: 50, height: 50).pixelCenter("round").pressOpacity(1)
-            .onTap { emit("like") }
+            .onTap { if r.like.wideInput { emit("replyEmoji") } else { emit("like") } }
             .onMenu { emit("likePanel") }
             .accessibility(l10n("VoiceOver.Common.Like"), role: "button")
             .offset(x: r.like.x, y: r.like.y)
             .animation(duration: 0.2, curve: "easeOut")
             .id("reply.like")
-        StoryInputAction(a: r.action)
+        StoryInputAction(a: r.action, anchor: "reply.action")
             .offset(x: r.action.x, y: r.action.y)
             .animation(duration: 0.2, curve: "easeOut")
             .id("reply.action")
@@ -302,17 +598,19 @@ component StoryInputReply(r, reactionIcons) {
 component StoryInputLive(l) {
     ZStack(alignment: .topLeading) {
         if l.toggle.on {
-            ZStack {
-                Image(l.toggle.icon.name).frame(width: l.toggle.icon.w, height: l.toggle.icon.h)
+            MediaPlate(fill: l.toggle.bg, radius: 20) {
+                ZStack {
+                    StoryReplyToggle(t: l.toggle)
+                }.frame(width: 40, height: 40).pixelCenter("round")
             }
-                .frame(width: 40, height: 40).pixelCenter("round").background(l.toggle.bg).cornerRadius(20)
+                .frame(width: 40, height: 40)
                 .pressScale(1.03).pressOpacity(1)
                 .onTap { emit("toggle") }
                 .accessibility(l.toggle.label, role: "button", value: l.toggle.value)
                 .offset(x: l.toggle.x, y: l.toggle.y)
                 .id("live.toggle")
         }
-        Rect().fill(l.bg).cornerRadius(20).frame(width: l.container.w, height: l.container.h)
+        MediaPlate(fill: l.bg, radius: 20) {}.frame(width: l.container.w, height: l.container.h)
             .offset(x: l.container.x, y: l.container.y)
             .pressOpacity(1)
             .onTap { emit("focus") }
@@ -333,38 +631,42 @@ component StoryInputLive(l) {
                 .animation(duration: 0.2, curve: "easeOut")
                 .id("live.like")
         }
-        StoryInputAction(a: l.action)
+        StoryInputAction(a: l.action, anchor: "live.action")
             .offset(x: l.action.x, y: l.action.y)
             .animation(duration: 0.2, curve: "easeOut")
             .id("live.action")
     }.frame(width: l.w, height: l.h)
 }
 
+func literalMarkdown(text) = replace(replace(text, "*", "*\u{2060}"), "](", "]\u{2060}(")
+
 ZStack(alignment: .topLeading) {
     let kind = bar.ready == false ? "" : bar.kind
     if kind == "unavailable" {
         ZStack {
-            Text(l10n("Story.NoReplyInput.NoReply"))
-                .font(size: 13)
-                .color(.secondary)
+            Label(text: l10n("Story.NoReplyInput.NoReply"), role: .secondary)
                 .id("unavailable")
         }.fillWidth().fillHeight().pixelCenter("round")
     }
     if kind == "premium" {
         ZStack {
-            Media("storyInput:notice").frame(width: bar.notice.w, height: bar.notice.h).id("notice")
+            Label(text: l10n("StoryInput.PremiumRequiredState", literalMarkdown(bar.notice.title)))
+                .markdown(["weight": "medium", "link": "medium"])
+                .onLink { if url == "premium" { emit("premium") } }
+                .id("notice")
         }.fillWidth().fillHeight().pixelCenter("round")
     }
     if kind == "mine" {
         StoryInputMine(m: bar.mine)
     }
     if kind == "channel" {
-        StoryInputChannel(c: bar.channel, reactionIcons: bar.reactionIcons)
+        StoryInputChannel(c: bar.channel)
     }
     if kind == "reply" {
-        StoryInputReply(r: bar.reply, reactionIcons: bar.reactionIcons)
+        StoryInputReply(r: bar.reply)
     }
     if kind == "live" {
         StoryInputLive(l: bar.live)
     }
 }.fillWidth().fillHeight()
+    .keyframes(y: appearMotion.y, duration: storyInputAppearDuration, curve: "linear", restart: appearMotion.key)

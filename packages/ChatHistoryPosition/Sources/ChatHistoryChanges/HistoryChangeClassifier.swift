@@ -1,45 +1,50 @@
-import Foundation
-
 public enum HistoryChangeClassifier {
     public static let heightTolerance: Double = 0.5
 
+    @inlinable
     public static func classify<ID: Hashable>(previous: [HistoryChangeRow<ID>], next: [HistoryChangeRow<ID>],
                                               viewport: HistoryChangeViewport<ID>) -> HistoryChanges<ID> {
+        if previous.isEmpty || next.isEmpty {
+            if previous.isEmpty && next.isEmpty { return HistoryChanges() }
+            return HistoryChanges(events: [.windowReplaced(removed: previous.count, inserted: next.count)])
+        }
         var builder = Builder(previous: previous, next: next, viewport: viewport)
         return builder.run()
     }
 
-    private struct Builder<ID: Hashable> {
-        typealias Row = HistoryChangeRow<ID>
+    @usableFromInline
+    struct Builder<ID: Hashable> {
+        @usableFromInline typealias Row = HistoryChangeRow<ID>
 
-        let previous: [Row]
-        let next: [Row]
-        let viewport: HistoryChangeViewport<ID>
-        var previousIndex: [ID: Int] = [:]
-        var matchedPrevious: [Bool]
-        var nextPrevious: [Int]
-        var replacedPrevious: [Int]
-        var consumedPrevious: [Bool]
-        var newestVisible = Int.max
-        var oldestVisible = Int.min
-        var anchorIndex: Int?
-        var changes = HistoryChanges<ID>()
+        @usableFromInline let previous: [Row]
+        @usableFromInline let next: [Row]
+        @usableFromInline let viewport: HistoryChangeViewport<ID>
+        @usableFromInline var previousIndex: [ID: Int] = [:]
+        @usableFromInline var previousUnique = true
+        @usableFromInline var matchedPrevious: [Bool]
+        @usableFromInline var nextPrevious: [Int]
+        @usableFromInline var replacements: [Bool] = []
+        @usableFromInline var newestVisible = Int.max
+        @usableFromInline var oldestVisible = Int.min
+        @usableFromInline var anchorIndex: Int?
+        @usableFromInline var changes = HistoryChanges<ID>()
 
+        @inlinable
         init(previous: [Row], next: [Row], viewport: HistoryChangeViewport<ID>) {
             self.previous = previous
             self.next = next
             self.viewport = viewport
             self.matchedPrevious = [Bool](repeating: false, count: previous.count)
-            self.consumedPrevious = [Bool](repeating: false, count: previous.count)
             self.nextPrevious = [Int](repeating: -1, count: next.count)
-            self.replacedPrevious = [Int](repeating: -1, count: next.count)
         }
 
+        @inlinable
         mutating func run() -> HistoryChanges<ID> {
             previousIndex.reserveCapacity(previous.count)
             for index in previous.indices {
                 previousIndex[previous[index].id] = index
             }
+            previousUnique = previousIndex.count == previous.count
             for id in viewport.visible {
                 guard let index = previousIndex[id] else { continue }
                 newestVisible = min(newestVisible, index)
@@ -48,11 +53,8 @@ public enum HistoryChangeClassifier {
             anchorIndex = viewport.anchor.flatMap { previousIndex[$0] }
             matchDirect()
             matchReplacements()
-            if previous.isEmpty || changes.commonCount == 0 {
-                if !previous.isEmpty || !next.isEmpty {
-                    changes.events.append(.windowReplaced(removed: previous.count, inserted: next.count))
-                }
-                return changes
+            if changes.commonCount == 0 {
+                return HistoryChanges(events: [.windowReplaced(removed: previous.count, inserted: next.count)])
             }
             var replaced: [HistoryChangeEvent<ID>] = []
             var completed: [ID] = []
@@ -60,39 +62,32 @@ public enum HistoryChangeClassifier {
             var updates: [HistoryChangeEvent<ID>] = []
             var moved: [ID] = []
             var highestPrevious = -1
+            let hasReplacements = !replacements.isEmpty
             for index in next.indices {
-                let row = next[index]
-                if nextPrevious[index] >= 0 {
-                    let p = nextPrevious[index]
-                    let old = previous[p]
+                let p = nextPrevious[index]
+                guard p >= 0 else { continue }
+                let oldDelivery = previous[p].delivery
+                let newDelivery = next[index].delivery
+                let isReplacement = hasReplacements && replacements[index]
+                if !isReplacement {
                     if p < highestPrevious {
-                        moved.append(row.id)
+                        moved.append(next[index].id)
                     } else {
                         highestPrevious = p
                     }
-                    if old.delivery == .sending, row.delivery == .sent {
-                        completed.append(row.id)
-                    } else if old.delivery == .sending, row.delivery == .failed {
-                        failed.append(row.id)
+                }
+                if oldDelivery == .sending, newDelivery != .sending {
+                    if newDelivery == .failed {
+                        failed.append(next[index].id)
+                    } else if isReplacement || newDelivery == .sent {
+                        completed.append(next[index].id)
                     }
-                    if let update = update(old, row, location: location(previous: p)) {
-                        updates.append(update)
-                    }
-                } else if replacedPrevious[index] >= 0 {
-                    let p = replacedPrevious[index]
-                    let old = previous[p]
-                    if old.delivery == .sending, row.delivery != .sending {
-                        if row.delivery == .failed {
-                            failed.append(row.id)
-                        } else {
-                            completed.append(row.id)
-                        }
-                        if let update = update(old, row, location: location(previous: p)) {
-                            updates.append(update)
-                        }
-                    } else {
-                        replaced.append(.replaced(old: old.id, new: row.id, location(previous: p)))
-                    }
+                } else if isReplacement {
+                    replaced.append(.replaced(old: previous[p].id, new: next[index].id, location(previous: p)))
+                    continue
+                }
+                if let update = update(previousIndex: p, nextIndex: index) {
+                    updates.append(update)
                 }
             }
             let insertions = classifyRuns(into: &replaced)
@@ -100,12 +95,8 @@ public enum HistoryChangeClassifier {
             var events: [HistoryChangeEvent<ID>] = []
             events.reserveCapacity(insertions.count + deletions.count + updates.count + replaced.count + 4)
             events.append(contentsOf: insertions.live)
-            if !completed.isEmpty {
-                events.append(.ownSendCompleted(completed))
-            }
-            if !failed.isEmpty {
-                events.append(.ownSendFailed(failed))
-            }
+            appendEvent(completed, to: &events, as: HistoryChangeEvent.ownSendCompleted)
+            appendEvent(failed, to: &events, as: HistoryChangeEvent.ownSendFailed)
             events.append(contentsOf: insertions.pages)
             events.append(contentsOf: insertions.middle)
             events.append(contentsOf: replaced)
@@ -116,33 +107,49 @@ public enum HistoryChangeClassifier {
                 events.append(.dateHeaderChanged(removed: headersRemoved, inserted: headersInserted))
             }
             events.append(contentsOf: updates)
-            if !moved.isEmpty {
-                events.append(.moved(moved))
-            }
+            appendEvent(moved, to: &events, as: HistoryChangeEvent.moved)
             changes.events = events
             return changes
         }
 
+        @inlinable
         mutating func matchDirect() {
+            let unique = previousUnique
+            var expected = unique ? 0 : previous.count
             for index in next.indices {
-                guard let p = previousIndex[next[index].id], !matchedPrevious[p] else { continue }
+                let p: Int
+                if unique, expected < previous.count, previous[expected].id == next[index].id {
+                    p = expected
+                } else if let found = previousIndex[next[index].id] {
+                    p = found
+                } else {
+                    expected = previous.count
+                    continue
+                }
+                guard !matchedPrevious[p] else { continue }
+                expected = p + 1
                 matchedPrevious[p] = true
                 nextPrevious[index] = p
                 changes.commonCount += 1
             }
         }
 
+        @inlinable
         mutating func matchReplacements() {
+            guard changes.commonCount < next.count else { return }
             for index in next.indices where nextPrevious[index] < 0 {
                 guard let replaces = next[index].replaces, let p = previousIndex[replaces], !matchedPrevious[p] else { continue }
                 matchedPrevious[p] = true
-                replacedPrevious[index] = p
+                nextPrevious[index] = p
+                if replacements.isEmpty { replacements = [Bool](repeating: false, count: next.count) }
+                replacements[index] = true
                 changes.commonCount += 1
             }
         }
 
+        @inlinable
         func location(previous p: Int) -> HistoryChangeLocation {
-            if viewport.visible.contains(previous[p].id) {
+            if !previousUnique && viewport.visible.contains(previous[p].id) {
                 return .visible
             }
             if newestVisible <= oldestVisible {
@@ -156,61 +163,58 @@ public enum HistoryChangeClassifier {
             return .above
         }
 
-        func update(_ old: Row, _ new: Row, location: HistoryChangeLocation) -> HistoryChangeEvent<ID>? {
-            if old.groupKey != new.groupKey {
-                return .regrouped(removed: [], inserted: [new.id], location)
+        @inlinable
+        func update(previousIndex p: Int, nextIndex n: Int) -> HistoryChangeEvent<ID>? {
+            if previous[p].groupKey != next[n].groupKey {
+                return .regrouped(removed: [], inserted: [next[n].id], location(previous: p))
             }
-            if old.contentRevision != new.contentRevision {
-                return .edited(new.id, location)
+            if previous[p].contentRevision != next[n].contentRevision {
+                return .edited(next[n].id, location(previous: p))
             }
-            if abs(old.height - new.height) > HistoryChangeClassifier.heightTolerance {
-                return .resized(new.id, location)
+            if abs(previous[p].height - next[n].height) > HistoryChangeClassifier.heightTolerance {
+                return .resized(next[n].id, location(previous: p))
             }
-            if old.attributeRevision != new.attributeRevision {
-                return .attributesChanged(new.id, location)
+            if previous[p].attributeRevision != next[n].attributeRevision {
+                return .attributesChanged(next[n].id, location(previous: p))
             }
             return nil
         }
 
+        @usableFromInline
         struct Insertions {
-            var live: [HistoryChangeEvent<ID>] = []
-            var pages: [HistoryChangeEvent<ID>] = []
-            var middle: [HistoryChangeEvent<ID>] = []
-            var headers: [ID] = []
+            @usableFromInline var live: [HistoryChangeEvent<ID>] = []
+            @usableFromInline var pages: [HistoryChangeEvent<ID>] = []
+            @usableFromInline var middle: [HistoryChangeEvent<ID>] = []
+            @usableFromInline var headers: [ID] = []
 
-            var count: Int { live.count + pages.count + middle.count + 1 }
+            @inlinable init() {}
+
+            @inlinable var count: Int { live.count + pages.count + middle.count + 1 }
         }
 
+        @usableFromInline
         struct Deletions {
-            var events: [HistoryChangeEvent<ID>] = []
-            var headers: [ID] = []
+            @usableFromInline var events: [HistoryChangeEvent<ID>] = []
+            @usableFromInline var headers: [ID] = []
 
-            var count: Int { events.count + 1 }
+            @inlinable init() {}
+
+            @inlinable var count: Int { events.count + 1 }
         }
 
+        @inlinable
         func isMatched(_ index: Int) -> Bool {
-            nextPrevious[index] >= 0 || replacedPrevious[index] >= 0
+            nextPrevious[index] >= 0
         }
 
-        func matchedPreviousIndex(_ index: Int) -> Int {
-            nextPrevious[index] >= 0 ? nextPrevious[index] : replacedPrevious[index]
-        }
-
+        @inlinable
         mutating func classifyRuns(into replaced: inout [HistoryChangeEvent<ID>]) -> Insertions {
             var result = Insertions()
-            var newestContent = Int.max
-            var oldestContent = Int.min
-            for index in next.indices where isMatched(index) && next[index].isContent {
-                newestContent = min(newestContent, index)
-                oldestContent = max(oldestContent, index)
-            }
-            if newestContent > oldestContent {
-                for index in next.indices where isMatched(index) {
-                    newestContent = min(newestContent, index)
-                    oldestContent = max(oldestContent, index)
-                }
-            }
-            var consumedNext = [Bool](repeating: false, count: next.count)
+            guard changes.commonCount < next.count else { return result }
+            let contentStart = next.indices.first { isMatched($0) && next[$0].isContent }
+            let newestContent = contentStart ?? next.indices.first(where: isMatched) ?? Int.max
+            let oldestContent = next.indices.reversed().first { isMatched($0) && (contentStart == nil || next[$0].isContent) } ?? Int.min
+            var consumedNext: [Bool] = []
             var incoming: [ID] = []
             var outgoing: [ID] = []
             var sending: [ID] = []
@@ -227,24 +231,26 @@ public enum HistoryChangeClassifier {
                     cursor += 1
                 }
                 let end = cursor - 1
-                let newer = start > 0 ? matchedPreviousIndex(start - 1) : -1
-                let older = cursor < next.count ? matchedPreviousIndex(cursor) : previous.count
+                let newer = start > 0 ? nextPrevious[start - 1] : -1
+                let older = cursor < next.count ? nextPrevious[cursor] : previous.count
                 swapPlaceholders(start: start, end: end, newer: newer, older: older, consumedNext: &consumedNext, into: &replaced)
+                let hasConsumed = !consumedNext.isEmpty
                 var ids: [ID] = []
-                for index in start ... end where !consumedNext[index] {
-                    let row = next[index]
-                    if row.kind == .dateHeader {
-                        result.headers.append(row.id)
+                for index in start ... end where !hasConsumed || !consumedNext[index] {
+                    if next[index].kind == .dateHeader {
+                        result.headers.append(next[index].id)
                         continue
                     }
-                    ids.append(row.id)
+                    let id = next[index].id
+                    ids.append(id)
                     guard start < newestContent, viewport.containsNewest else { continue }
-                    if row.direction == .outgoing, row.delivery == .sending {
-                        sending.append(row.id)
-                    } else if row.direction == .outgoing {
-                        outgoing.append(row.id)
+                    let direction = next[index].direction
+                    if direction == .outgoing, next[index].delivery == .sending {
+                        sending.append(id)
+                    } else if direction == .outgoing {
+                        outgoing.append(id)
                     } else {
-                        incoming.append(row.id)
+                        incoming.append(id)
                     }
                 }
                 guard !ids.isEmpty else { continue }
@@ -258,26 +264,21 @@ public enum HistoryChangeClassifier {
                     result.middle.append(.inserted(ids, runLocation(newer: newer, older: older)))
                 }
             }
-            if !sending.isEmpty {
-                result.live.append(.ownSendStarted(sending))
-            }
-            if !outgoing.isEmpty {
-                result.live.append(.appendedAtBottom(outgoing, .outgoing))
-            }
-            if !incoming.isEmpty {
-                result.live.append(.appendedAtBottom(incoming, .incoming))
-            }
-            if !below.isEmpty {
-                result.pages.append(.insertedBelow(below))
-            }
-            if !above.isEmpty {
-                result.pages.append(.insertedAbove(above))
-            }
+            appendEvent(sending, to: &result.live, as: HistoryChangeEvent.ownSendStarted)
+            appendEvent(outgoing, to: &result.live) { .appendedAtBottom($0, .outgoing) }
+            appendEvent(incoming, to: &result.live) { .appendedAtBottom($0, .incoming) }
+            appendEvent(below, to: &result.pages, as: HistoryChangeEvent.insertedBelow)
+            appendEvent(above, to: &result.pages, as: HistoryChangeEvent.insertedAbove)
             changes.arrivals = sending + outgoing + incoming
-            changes.ownSends = sending
             return result
         }
 
+        @inlinable
+        func appendEvent(_ ids: [ID], to events: inout [HistoryChangeEvent<ID>], as makeEvent: ([ID]) -> HistoryChangeEvent<ID>) {
+            if !ids.isEmpty { events.append(makeEvent(ids)) }
+        }
+
+        @inlinable
         func runLocation(newer: Int, older: Int) -> HistoryChangeLocation {
             let newerLocation = newer >= 0 && newer < previous.count ? location(previous: newer) : nil
             let olderLocation = older >= 0 && older < previous.count ? location(previous: older) : nil
@@ -293,6 +294,7 @@ public enum HistoryChangeClassifier {
             return .visible
         }
 
+        @inlinable
         mutating func swapPlaceholders(start: Int, end: Int, newer: Int, older: Int, consumedNext: inout [Bool], into replaced: inout [HistoryChangeEvent<ID>]) {
             let lower = newer + 1
             let upper = older - 1
@@ -302,30 +304,31 @@ public enum HistoryChangeClassifier {
             var groupKeys = Set<Int64>()
             var groupLocation: HistoryChangeLocation?
             var candidate = start
-            for p in lower ... upper where !matchedPrevious[p] && !consumedPrevious[p] {
-                let old = previous[p]
-                if old.kind == .placeholder {
-                    while candidate <= end, consumedNext[candidate] || next[candidate].kind == .dateHeader {
+            for p in lower ... upper where !matchedPrevious[p] {
+                if previous[p].kind == .placeholder {
+                    while candidate <= end, (!consumedNext.isEmpty && consumedNext[candidate]) || next[candidate].kind == .dateHeader {
                         candidate += 1
                     }
                     guard candidate <= end else { continue }
-                    consumedPrevious[p] = true
+                    matchedPrevious[p] = true
+                    if consumedNext.isEmpty { consumedNext = [Bool](repeating: false, count: next.count) }
                     consumedNext[candidate] = true
-                    replaced.append(.replaced(old: old.id, new: next[candidate].id, location(previous: p)))
+                    replaced.append(.replaced(old: previous[p].id, new: next[candidate].id, location(previous: p)))
                     candidate += 1
                     continue
                 }
-                guard let key = old.groupKey else { continue }
+                guard let key = previous[p].groupKey else { continue }
                 if !groupKeys.contains(key) {
-                    for index in start ... end where !consumedNext[index] && next[index].groupKey == key {
+                    for index in start ... end where (consumedNext.isEmpty || !consumedNext[index]) && next[index].groupKey == key {
+                        if consumedNext.isEmpty { consumedNext = [Bool](repeating: false, count: next.count) }
                         consumedNext[index] = true
                         insertedGroup.append(next[index].id)
                         groupKeys.insert(key)
                     }
                 }
                 guard groupKeys.contains(key) else { continue }
-                consumedPrevious[p] = true
-                removedGroup.append(old.id)
+                matchedPrevious[p] = true
+                removedGroup.append(previous[p].id)
                 groupLocation = groupLocation ?? location(previous: p)
             }
             if !removedGroup.isEmpty {
@@ -333,35 +336,30 @@ public enum HistoryChangeClassifier {
             }
         }
 
+        @inlinable
         mutating func classifyDeletions() -> Deletions {
             var result = Deletions()
+            guard changes.commonCount < previous.count else { return result }
             var visible: [ID] = []
             var above: [ID] = []
             var below: [ID] = []
-            for p in previous.indices where !matchedPrevious[p] && !consumedPrevious[p] {
-                let row = previous[p]
-                if row.kind == .dateHeader {
-                    result.headers.append(row.id)
+            for p in previous.indices where !matchedPrevious[p] {
+                if previous[p].kind == .dateHeader {
+                    result.headers.append(previous[p].id)
                     continue
                 }
                 switch location(previous: p) {
                 case .visible:
-                    visible.append(row.id)
+                    visible.append(previous[p].id)
                 case .above:
-                    above.append(row.id)
+                    above.append(previous[p].id)
                 case .below:
-                    below.append(row.id)
+                    below.append(previous[p].id)
                 }
             }
-            if !visible.isEmpty {
-                result.events.append(.deleted(visible, .visible))
-            }
-            if !below.isEmpty {
-                result.events.append(.deleted(below, .below))
-            }
-            if !above.isEmpty {
-                result.events.append(.deleted(above, .above))
-            }
+            appendEvent(visible, to: &result.events) { .deleted($0, .visible) }
+            appendEvent(below, to: &result.events) { .deleted($0, .below) }
+            appendEvent(above, to: &result.events) { .deleted($0, .above) }
             return result
         }
     }

@@ -1,0 +1,113 @@
+{
+  "state": {
+    "initialTask": {"id": 7, "title": "Summarize the release notes and draft a reply to the team", "status": "running", "seconds": 65, "chat": "c1", "result": null},
+    "detail": {
+      "task": {
+        "id": 7,
+        "title": "Summarize the release notes and draft a reply to the team",
+        "status": "running",
+        "seconds": 65,
+        "chat": "c1",
+        "result": null
+      },
+      "prompt": "Summarize the **release notes** and draft a reply.",
+      "transcript": [
+        {"kind": "text", "text": "I will read the notes first."},
+        {"kind": "tool", "emoji": "🔍", "title": "Search messages", "text": "release notes 12.4", "seconds": 3, "started": 1010, "ended": 1013},
+        {"kind": "tool", "emoji": "📄", "title": "Read document", "text": "", "seconds": 0.4, "started": 1014, "ended": 1014.4},
+        {"kind": "status", "emoji": "⏳", "title": "Thinking", "text": "", "started": 1050, "ended": null}
+      ],
+      "started": 1000,
+      "now": 1065,
+      "ended": null,
+      "attempts": 1
+    },
+    "stepCount": 2
+  },
+  "libraries": {
+    "ai.taskMarkdown": {
+      "value": [
+        {"text": "Summarize the release notes and draft a reply."},
+        {"text": "Here is the summary: three fixes and one new feature."},
+        {"text": "I will read the notes first."},
+        {"text": ""},
+        {"text": ""},
+        {"text": ""}
+      ]
+    },
+    "format.duration": {"value": "1:05"}
+  },
+  "scenarios": {
+    "finished": {
+      "state": {
+        "detail": {
+          "task": {
+            "id": 7,
+            "title": "Summarize the release notes and draft a reply to the team",
+            "status": "finished",
+            "seconds": 65,
+            "chat": "c1",
+            "result": "Here is the summary"
+          },
+          "prompt": "Summarize the **release notes** and draft a reply.",
+          "transcript": [
+            {"kind": "text", "text": "I will read the notes first."},
+            {"kind": "tool", "emoji": "🔍", "title": "Search messages", "text": "release notes 12.4", "seconds": 3, "started": 1010, "ended": 1013},
+            {"kind": "tool", "emoji": "📄", "title": "Read document", "text": "", "seconds": 0.4, "started": 1014, "ended": 1014.4}
+          ],
+          "started": 1000,
+          "now": 1065,
+          "ended": 1070,
+          "attempts": 2
+        }
+      }
+    },
+    "failed": {
+      "state": {
+        "detail": {
+          "task": {
+            "id": 7,
+            "title": "Summarize the release notes and draft a reply to the team",
+            "status": "failed",
+            "seconds": 65,
+            "chat": "c1",
+            "result": "The agent stopped"
+          },
+          "prompt": "",
+          "transcript": [
+            {"kind": "text", "text": "I will read the notes first."},
+            {"kind": "tool", "emoji": "🔍", "title": "Search messages", "text": "release notes 12.4", "seconds": 3, "started": 1010, "ended": 1013}
+          ],
+          "started": 1000,
+          "now": 1065,
+          "ended": 1070,
+          "attempts": 1
+        },
+        "stepCount": 1
+      }
+    },
+    "empty": {
+      "state": {
+        "detail": {
+          "task": {
+            "id": 7,
+            "title": "Summarize the release notes and draft a reply to the team",
+            "status": "running",
+            "seconds": 65,
+            "chat": "c1",
+            "result": null
+          },
+          "prompt": "",
+          "transcript": [],
+          "started": 1000,
+          "now": 1065,
+          "ended": null,
+          "attempts": 1
+        },
+        "stepCount": 0
+      }
+    },
+    "loading": {"state": {"detail": null, "stepCount": 0}},
+    "error": {"state": {"detail": null, "stepCount": 0, "error": "Could not reach the local agent: *connection refused*"}}
+  }
+}

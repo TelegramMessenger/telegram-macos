@@ -1,0 +1,27 @@
+test "Cocoon links can dismiss when handled internally" {
+    expect(element("header").exists && element("footer").exists)
+    handle("linked")
+    expectCall("ui.done")
+}
+
+test "only premium sharing accepts" {
+    scenario("premium")
+    handle("primary")
+    expectCall("ui.publish", args: [true])
+    expectCall("ui.done")
+}
+
+test "locked sharing opens its premium perk" {
+    scenario("sharing")
+    handle("primary")
+    expectCall("navigate.premium", args: ["noforwards", true])
+    expectCall("ui.publish", count: 0)
+}
+
+test "Grams uses the sticker and truncates the rate" {
+    scenario("grams")
+    expect(element("sticker").exists && !element("footer").exists)
+    expect(rateText(2.737) == "2.73" && rateText(2.009) == "2" && rateText(1.209) == "1.2")
+    tap("dismiss")
+    expectCall("ui.done")
+}

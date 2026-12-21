@@ -1,0 +1,17 @@
+component ComposerButtonGlyph(icon, hover, width, height, picture = false) {
+    let selected = icon == "icon.chatEntertainment.hover" || icon == "icon.chatEntertainmentSticker.hover"
+    let glyph = selected ? "smile_face" : ["icon.chatInputSendGift": "gift", "icon.chatEntertainment": "smile_face",
+        "icon.chatEntertainmentSticker": "smile_face", "icon.chatInputAttach": "attach",
+        "icon.chatDisabledReplyMarkup": "bot_keyboard", "icon.chatActiveReplyMarkup": "bot_keyboard_hide",
+        "icon.inputChannelUnmute": "silent_on", "icon.inputChannelMute": "silent", "icon.chatInputScheduled": "scheduled"][icon]
+    ZStack {
+        if glyph != nil {
+            Image("td_composer_input_" + glyph).tint(selected ? "accent" : "grayIcon").hoverTint(selected ? "accent" : "#8A8A8A|#ABB3BA")
+                .contentMode("fit").frame(width: 40, height: 40).accessibility(role: "none")
+        } else if picture {
+            Picture(name: icon).frame(width: width, height: height)
+        } else {
+            Icon(name: icon).hoverImage(hover).frame(width: width, height: height)
+        }
+    }.frame(width: glyph == nil ? width : 40, height: glyph == nil ? height : 40)
+}

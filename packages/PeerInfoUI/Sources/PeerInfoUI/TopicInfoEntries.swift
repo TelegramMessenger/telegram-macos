@@ -1,320 +1,93 @@
 import Foundation
 import TelegramCore
 import HostedRows
-import TGUIKit
 import Postbox
 import SwiftSignalKit
-import Localization
 import TelegramContext
 import TelegramUtils
+import InputDataUI
 
-final class TopicInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Context> {
-    
+func topicShareLink(prefix: String, publicAddress: String?, groupId: Int64, threadId: Int64) -> String {
+    PeerInfoRowPolicy.shareLink(prefix: prefix, address: publicAddress, peer: String(groupId), thread: String(threadId))
+}
+
+final class TopicInfoArguments<Context: AccountContextProtocol>: PeerInfoArguments<Context> {
     fileprivate(set) var threadData: MessageHistoryThreadData?
-    
-    override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoController<Context>) -> Bool {
-        
-        if let threadData = threadData, let state = state as? TopicInfoState, let controller = AppActions.perform(.peerInfoMakeForumTopicEditController, context, (peerId, threadData, state.threadId)) {
-            self.pullNavigation()?.push(controller)
+
+    override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool {
+        if let threadData, let state = state as? TopicInfoState, let controller = AppActions.perform(.peerInfoMakeForumTopicEditController, context, (peerId, threadData, state.threadId)) {
+            pushViewController(controller)
         }
-        
         return false
     }
-    
+
     func share() {
-        let peer = getPeerView(peerId: peerId, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue
         let context = self.context
-        let state = self.state as! TopicInfoState
-        let threadId = state.threadId
-        _ = peer.start(next: { peer in
-            if let peer = peer {
-                var link: String = context.meUrlPrefix + "c/\(peer.id.id._internalGetInt64Value())"
-                if let address = peer.addressName, !address.isEmpty {
-                    link = context.meUrlPrefix + "\(address)"
-                }
-                link += "/\(threadId)"
-                
-                if let modal = PeerInfoUIHooks.shared.makeShareLinkModal(context, link) {
-                    showModal(with: modal, for: context.window)
-                }
-            }
-           
+        let threadId = (state as! TopicInfoState).threadId
+        let peerData = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
+        _ = peerData.start(next: { peer in
+            guard let peer = peer?._asPeer() else { return }
+            let link = topicShareLink(prefix: context.meUrlPrefix, publicAddress: peer.addressName, groupId: peer.id.id._internalGetInt64Value(), threadId: threadId)
+            LoomScreens.present("share.modal", context: context, state: ["link": .string(link)])
         })
     }
-    
+
     override func toggleNotifications(_ currentlyMuted: Bool) {
-        let state = state as! TopicInfoState
-        
-        toggleNotificationsDisposable.set(context.engine.peers.togglePeerMuted(peerId: peerId, threadId: state.threadId).start())
-        
-        showModalText(for: context.window, text: currentlyMuted ? L.toast.unmuted : L.toast.muted)
+        toggleNotificationsDisposable.set(context.engine.peers.togglePeerMuted(peerId: peerId, threadId: (state as! TopicInfoState).threadId).start())
+        notice("muted", [.bool(!currentlyMuted)])
     }
 }
 
-class TopicInfoState: PeerInfoState {
-    
-    struct EditingState: Equatable {
-        
-    }
-    
-    var editingState: EditingState?
+struct TopicInfoState: PeerInfoState {
     let threadId: Int64
-    init(threadId: Int64) {
-        self.editingState = nil
-        self.threadId = threadId
-    }
-    
-    func isEqual(to: PeerInfoState) -> Bool {
-        if let to = to as? TopicInfoState {
-            return false
-        }
-        return false
-    }
 }
 
+struct TopicInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
+    enum Content: Equatable {
+        case info(view: PeerInfoEntryHeader, threadPeer: EnginePeer?, editing: Bool, threadData: MessageHistoryThreadData, threadId: Int64)
+        case shareLink(String)
+        case media(PeerInfoEntryMedia)
+        case section
+    }
 
+    let placement: PeerInfoPlacement
+    let content: Content
 
-enum TopicInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
-    case info(section:Int, view: PeerView, threadPeer: EnginePeer?, editingState: Bool, threadData: MessageHistoryThreadData, threadId: Int64, viewType: PeerInfoViewType)
-    case addressName(section:Int, name:String, viewType: PeerInfoViewType)
-    case media(section:Int, controller: PeerMediaControllerHandle, isVisible: Bool, viewType: PeerInfoViewType)
-    case section(Int)
-    
-    func withUpdatedViewType(_ viewType: PeerInfoViewType) -> TopicInfoEntry {
-        switch self {
-        case let .info(section, view, threadPeer, editingState, threadData, threadId, _): return .info(section: section, view: view, threadPeer: threadPeer, editingState: editingState, threadData: threadData, threadId: threadId, viewType: viewType)
-        case let .addressName(section, name, _): return .addressName(section: section, name: name, viewType: viewType)
-        case let .media(section, controller, isVisible, _): return  .media(section: section, controller: controller, isVisible: isVisible, viewType: viewType)
-        case .section: return self
-        }
-    }
-    
-    func isEqual(to: PeerInfoEntry) -> Bool {
-        guard let entry = to as? TopicInfoEntry else {
-            return false
-        }
-        
-        switch self {
-        case let .info(lhsSection, lhsPeerView, lhsThreadPeer, lhsEditingState, lhsThreadData, lhsThreadId, lhsViewType):
-            switch entry {
-            case let .info(rhsSection, rhsPeerView, rhsThreadPeer, rhsEditingState, rhsThreadData, rhsThreadId, rhsViewType):
-                
-                if lhsThreadPeer != rhsThreadPeer {
-                    return false
-                }
-                
-                if lhsThreadData != rhsThreadData {
-                    return false
-                }
-                if lhsThreadId != rhsThreadId {
-                    return false
-                }
-                if lhsSection != rhsSection {
-                    return false
-                }
-                if lhsViewType != rhsViewType {
-                    return false
-                }
-                
-                if lhsEditingState != rhsEditingState {
-                    return false
-                }
-                
-                let lhsPeer = peerViewMainPeer(lhsPeerView)
-                let lhsCachedData = lhsPeerView.cachedData
-                let lhsNotificationSettings = lhsPeerView.notificationSettings
-                
-                let rhsPeer = peerViewMainPeer(rhsPeerView)
-                let rhsCachedData = rhsPeerView.cachedData
-                let rhsNotificationSettings = rhsPeerView.notificationSettings
-                if let lhsPeer = lhsPeer, let rhsPeer = rhsPeer {
-                    if !lhsPeer.isEqual(rhsPeer) {
-                        return false
-                    }
-                } else if (lhsPeer == nil) != (rhsPeer != nil) {
-                    return false
-                }
-                
-                if let lhsNotificationSettings = lhsNotificationSettings, let rhsNotificationSettings = rhsNotificationSettings {
-                    if !lhsNotificationSettings.isEqual(to: rhsNotificationSettings) {
-                        return false
-                    }
-                } else if (lhsNotificationSettings == nil) != (rhsNotificationSettings == nil) {
-                    return false
-                }
-                if let lhsCachedData = lhsCachedData, let rhsCachedData = rhsCachedData {
-                    if !lhsCachedData.isEqual(to: rhsCachedData) {
-                        return false
-                    }
-                } else if (lhsCachedData != nil) != (rhsCachedData != nil) {
-                    return false
-                }
-                return true
-            default:
-                return false
-            }
-        case let .addressName(section, addressName, viewType):
-            if case .addressName(section, addressName, viewType) = entry {
-                return true
-            } else {
-                return false
-            }
-        case let .media(sectionId, _, isVisible, viewType):
-            if case .media(sectionId, _, isVisible, viewType) = entry {
-                return true
-            } else {
-                return false
-            }
-        case let .section(lhsId):
-            switch entry {
-            case let .section(rhsId):
-                return lhsId == rhsId
-            default:
-                return false
-            }
-        }
-    }
-    
-    var stableId: PeerInfoEntryStableId {
-        switch self {
-        default:
-            return IntPeerInfoEntryStableId(value: stableIndex)
-        }
-    }
-    
-    private var stableIndex: Int {
-        switch self {
-        case .info:
-            return 0
-        case .addressName:
-            return 1
-        case .media:
-            return 2
-        case let .section(id):
-            return (id + 1) * 100000 - id
-        }
-    }
-    
-    var sectionId: Int {
-        switch self {
-        case let .info(sectionId, _, _, _, _, _, _):
-            return sectionId
-        case let .addressName(sectionId, _, _):
-            return sectionId
-        case let .media(sectionId, _, _, _):
-            return sectionId
-        case let .section(sectionId):
-            return sectionId
-        }
-    }
-    
-    var sortIndex: Int {
-        switch self {
-        case let .info(sectionId, _, _, _, _, _, _):
-            return (sectionId * 100000) + stableIndex
-        case let .addressName(sectionId, _, _):
-            return (sectionId * 100000) + stableIndex
-        case let .media(sectionId, _, _, _):
-            return (sectionId * 100000) + stableIndex
-        case let .section(sectionId):
-            return (sectionId + 1) * 100000 - sectionId
-        }
-    }
-    
-    func isOrderedBefore(_ entry: PeerInfoEntry) -> Bool {
-        guard let other = entry as? TopicInfoEntry else {
-            return false
-        }
-        
-        return self.sortIndex < other.sortIndex
-    }
-    
-    func item<C: AccountContextProtocol>(initialSize:NSSize, arguments:PeerInfoArguments<C>) -> HostedRowItem {
+    func item<C: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<C>) -> HostedRowItem {
         let arguments = arguments as! TopicInfoArguments<Context>
-        switch self {
-        case let .info(_, peerView, threadPeer, editable, threadData, threadId, viewType):
-            return PeerInfoProfileHeader(initialSize, stableId: stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView, threadData: threadData, threadId: threadId, viewType: viewType, editing: editable, threadPeer: threadPeer)
-        case let .addressName(_, value, viewType):
-            let link = arguments.context.meUrlPrefix + "c/\(value)"
-            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: L.peerInfo.sharelink, copyMenuText: L.text.copyLabelShareLink, text: link, context: arguments.context, viewType: viewType, isTextSelectable: false, callback:{
-                if let modal = PeerInfoUIHooks.shared.makeShareLinkModal(arguments.context, link) {
-                    showModal(with: modal, for: arguments.context.window)
-                }
-            }, selectFullWord: true, _copyToClipboard: {
-                arguments.copy(link)
-            })
-        case let .media(_, controller, isVisible, viewType):
-            return PeerMediaBlockRowItem<Context>(initialSize, stableId: stableId.hashValue, controller: controller.controller, isVisible: isVisible, viewType: viewType)
+        switch content {
+        case let .info(peerView, threadPeer, editable, threadData, threadId):
+            return PeerInfoProfileHeader(initialSize, stableId: stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView.view, threadData: threadData, threadId: threadId, viewType: viewType, editing: editable, threadPeer: threadPeer)
+        case let .shareLink(link):
+            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: L.peerInfo.sharelink, copyMenuText: L.text.copyLabelShareLink, text: link, context: arguments.context, viewType: viewType, isTextSelectable: false, callback: { [weak arguments] in
+                arguments?.showShareLink(link)
+            }, selectFullWord: true, _copyToClipboard: { [weak arguments] in arguments?.copy(link) })
+        case let .media(media):
+            return PeerInfoSharedRows.media(initialSize, stableId: stableId.hashValue, media: media, viewType: viewType, arguments: arguments)
         case .section:
             return PeerInfoRowItem(initialSize, height: 20, stableId: stableId.hashValue, viewType: .separator)
         }
     }
 }
 
-enum TopicInfoSection : Int {
-    case header = 1
-    case info = 2
-    case desc = 3
-    case media = 4
-}
-
-
-func topicInfoEntries<Context: AccountContextProtocol>(view: PeerView, threadData: MessageHistoryThreadData, threadPeer: EnginePeer?, arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData) -> [PeerInfoEntry] {
-    var entries: [TopicInfoEntry<Context>] = []
-    var addressBlock: [TopicInfoEntry<Context>] = []
-    if let group = peerViewMainPeer(view), let arguments = arguments as? TopicInfoArguments<Context>, let state = arguments.state as? TopicInfoState {
-        
-        arguments.threadData = threadData
-                
-        var infoBlock: [TopicInfoEntry<Context>] = []
-        func applyBlock(_ block:[TopicInfoEntry<Context>]) {
-            var block = block
-            for (i, item) in block.enumerated() {
-                block[i] = item.withUpdatedViewType(bestPeerInfoViewType(block, for: i))
-            }
-            entries.append(contentsOf: block)
+func topicInfoEntries<Context: AccountContextProtocol>(
+    view: PeerView, threadData: MessageHistoryThreadData, threadPeer: EnginePeer?,
+    arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData
+) -> [PeerInfoEntry] {
+    guard let group = peerViewMainPeer(view), let arguments = arguments as? TopicInfoArguments<Context>,
+          let state = arguments.state as? TopicInfoState else { return [] }
+    typealias Entry = TopicInfoEntry<Context>
+    arguments.threadData = threadData
+    let link = topicShareLink(prefix: arguments.context.meUrlPrefix, publicAddress: group.addressName, groupId: group.id.id._internalGetInt64Value(), threadId: state.threadId)
+    let controller = arguments.mediaController()
+    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && controller != nil), "collections": .int(mediaTabsData.collections.count)])
+    return Entry.entries(plan) { key in
+        switch key {
+        case "header": return .info(view: .init(view: view, matchesSingleMissingPeer: true), threadPeer: threadPeer, editing: false, threadData: threadData, threadId: state.threadId)
+        case "shareLink": return .shareLink(link)
+        case "gap": return .section
+        case "media": return controller.map { .media(.init(controller: $0, isVisible: true, tabs: mediaTabsData)) }
+        default: return nil
         }
-        
-        infoBlock.append(.info(section: TopicInfoSection.header.rawValue, view: view, threadPeer: threadPeer, editingState: false, threadData: threadData, threadId: state.threadId, viewType: .singleItem))
-        
-        
-        applyBlock(infoBlock)
-        
-        
-        
-        let addressName: String = group.addressName ?? "\(group.id.id._internalGetInt64Value())"
-        
-        if !addressName.isEmpty {
-            addressBlock.append(.addressName(section: TopicInfoSection.desc.rawValue, name: "\(addressName)/\(state.threadId)", viewType: .singleItem))
-        }
-        
-        applyBlock(addressBlock)
-
-        if mediaTabsData.loaded && !mediaTabsData.collections.isEmpty, let controller = arguments.mediaController() {
-            entries.append(.media(section: TopicInfoSection.media.rawValue, controller: PeerMediaControllerHandle(controller), isVisible: state.editingState == nil, viewType: .singleItem))
-        }
-        
-        var items:[TopicInfoEntry<Context>] = []
-        var sectionId:Int = 0
-        for (i, entry) in entries.enumerated() {
-            if entry.sectionId != sectionId, i != 0 {
-                if case .media(_, _, true, _) = entry {
-                } else {
-                    items.append(.section(sectionId))
-                }
-                sectionId = entry.sectionId
-            }
-            items.append(entry)
-        }
-        
-        entries = items
     }
-    
-    let sorted: [PeerInfoEntry] = entries.sorted(by: { p1, p2 -> Bool in
-        return p1.isOrderedBefore(p2)
-    })
-    return PeerInfoLoomRowsEntry.replaceProfileSections(in: sorted, infoBlock: addressBlock, infoBlockId: -3, descriptionSectionId: TopicInfoSection.desc.rawValue, arguments: arguments, sectionId: {
-        if case .section = $0 { return nil }
-        return $0.sectionId
-    }, supports: { PeerInfoLoomRowsEntry.supports($0, kinds: .all) })
 }

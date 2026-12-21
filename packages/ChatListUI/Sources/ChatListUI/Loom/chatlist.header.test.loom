@@ -1,0 +1,341 @@
+test "plain list with folders, proxy and stories places every piece of the header" {
+    handle("configure", args: [["mode": "plain", "folders": true, "servers": true, "otherStories": true, "single": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2])
+    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": false])
+    set(facts: ["connecting": false, "proxy": true, "retina": true, "forum": false, "folders": true])
+    expect(element("header-compose").frame.x == 276 && element("header-compose").frame.y == 10)
+    expect(element("header-proxy").frame.x == 246 && element("header-proxy").frame.y == 10)
+    expect(element("header-search").frame.x == 10 && element("header-search").frame.y == 50 && element("header-search").frame.width == 300)
+    expect(element("header-folders").frame.y == 80 && element("header-folders").frame.height == 40 && element("header-folders").frame.width == 320)
+    expect(element("header-border").frame.y == 119)
+    expect(element("header-border").frame.width == 320 && element("header-border").frame.height == 1)
+    expect(element("header-stories").exists && element("header-title").frame.y == 13)
+    expect(!element("header-back").exists && !element("header-apps").exists && !element("header-skin").exists)
+}
+
+test "revealed stories push the search row and the folders down" {
+    handle("configure", args: [["mode": "plain", "folders": true, "otherStories": true, "single": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": true])
+    expect(element("header-stories").frame.y == 50 && element("header-stories").frame.height == 66)
+    expect(element("header-search").frame.y == 125)
+    expect(element("header-folders").frame.y == 155)
+    expect(element("header-border").frame.y == 194)
+}
+
+test "archive shows back beside search and the archive options in the title row" {
+    handle("configure", args: [["mode": "archive"]])
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": false])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    expect(element("header-back").frame.x == 10 && element("header-back").frame.y == 50)
+    expect(element("header-search").frame.x == 50 && element("header-search").frame.width == 260)
+    expect(element("header-archive").frame.x == 276 && element("header-archive").frame.y == 10)
+    expect(!element("header-proxy").exists && !element("header-folders").exists)
+}
+
+test "search activation drops the folders, the mini apps button and the border" {
+    handle("configure", args: [["mode": "plain", "folders": true, "apps": true, "search": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2])
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": false])
+    expect(!element("header-folders").exists && !element("header-apps").exists)
+    expect(element("header-search").frame.width == 300)
+    expect(element("header-border").exists)
+    handle("configure", args: [["mode": "plain", "folders": true, "apps": true]])
+    expect(element("header-apps").frame.x == 276 && element("header-apps").frame.y == 50)
+    expect(element("header-search").frame.width == 256)
+}
+
+test "the collapsed sidebar keeps only the centred back button" {
+    handle("configure", args: [["mode": "archive", "mini": true]])
+    set(metrics: ["width": 90, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    expect(element("header-back").frame.x == 30 && element("header-back").frame.y == 30)
+    expect(!element("header-title").exists && !element("header-archive").exists && !element("header-compose").exists)
+    expect(element("header-border").frame.y == 65)
+}
+
+test "a swipe fades the title row out and the back button in" {
+    handle("configure", args: [["mode": "forum", "full": false, "swipe": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": true, "folders": false])
+    set(swipe: 0.25)
+    expect(element("header-forum").exists && element("header-separator").exists)
+    expect(element("header-separator").frame.width == 1 && element("header-separator").frame.height == 700)
+    handle("configure", args: [["mode": "plain", "short": true]])
+    set(swipe: 0)
+    expect(element("header-back").exists && element("header-back").frame.y == 50 && element("header-forum").exists)
+}
+
+test "a full forum puts its title over the header and its back button beside search" {
+    handle("configure", args: [["mode": "forum", "full": true, "single": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": true, "folders": false])
+    expect(element("header-forum").frame.width == 320 && element("header-forum").frame.height == 50)
+    expect(element("header-back").frame.x == 10 && element("header-back").frame.y == 50)
+    expect(element("header-search").frame.x == 50)
+    expect(!element("header-separator").exists && !element("header-title").exists)
+}
+
+test "a skin's title buttons put the drawer and back in the title row and give search the full width" {
+    handle("configure", args: [["mode": "plain", "skin": true, "titleActionWidth": 38, "apps": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2])
+    expect(element("header-skin").frame.x == 10 && element("header-skin").frame.y == 10)
+    expect(element("header-apps").frame.x == 48 && element("header-apps").frame.y == 10)
+    expect(element("header-search").frame.x == 10 && element("header-search").frame.width == 300)
+    handle("configure", args: [["mode": "archive", "titleActionWidth": 38]])
+    expect(element("header-back").frame.x == 10 && element("header-back").frame.y == 10)
+    expect(element("header-search").frame.x == 10 && element("header-search").frame.width == 300)
+}
+
+test "without title buttons the drawer sits beside the search field" {
+    handle("configure", args: [["mode": "plain", "skin": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    expect(element("header-skin").frame.x == 10 && element("header-skin").frame.y == 50)
+    expect(element("header-search").frame.x == 48 && element("header-search").frame.width == 262)
+}
+
+test "the scroll button shares the header and releases its hit region on dismissal" {
+    handle("configure", args: [["mode": "plain"]])
+    set(metrics: ["width": 320, "height": 220, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(bottom: ["button": [246, 146, 64, 64]])
+    expect(element("scroll-up").frame.width == 64 && element("scroll-up").frame.height == 64)
+    tap("scroll-up")
+    expectEvent("activate", args: ["scrollUp"], count: 1)
+    set(bottom: [:])
+    expect(!element("scroll-up").exists)
+}
+
+test "the title sits centred between the stories and the trailing buttons" {
+    handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": false])
+    set(stories: ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0])
+    expect(element("header-title").frame.x == 140 && element("header-title").frame.width == 40)
+}
+
+test "A folder menu frees the entire search row and keeps the stories clear of the editor" {
+    handle("configure", args: [["mode": "plain", "sidebar": true, "folders": true, "skin": true, "tokens": ["chatListBarHeight": 59], "otherStories": true]])
+    set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    expect(!element("header-skin").exists && !element("header-title").exists && !element("header-compose").exists)
+    expect(element("search-pill").frame.x == 12 && element("search-pill").frame.width == 304)
+    expect(element("search-pill").frame.y == 10 && element("search-pill").frame.height == 38)
+    expect(element("header-search").frame.x == 16 && element("header-search").frame.width == 220)
+    expect(element("header-stories").frame.x == 250 && element("header-stories").frame.y == 14)
+    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    expect(element("header-stories").frame.x == 0 && element("search-pill").frame.y == 85)
+    handle("configure", args: [["mode": "plain", "sidebar": true, "folders": true, "skin": true, "tokens": ["chatListBarHeight": 59], "search": true]])
+    set(stories: ["shown": false, "progress": 1, "offset": 0])
+    expect(element("header-search").frame.width == 296 && !element("header-stories").exists)
+    handle("configure", args: [["mode": "plain", "skin": true, "tokens": ["chatListBarHeight": 59]]])
+    expect(element("header-skin").exists && !element("header-compose").exists)
+    expect(element("search-pill").exists)
+}
+
+test "Without the folder column the drawer button leads the one-row search" {
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "tokens": ["chatListBarHeight": 59]]])
+    expect(element("header-skin").frame.x == 9 && element("header-skin").frame.y == 14)
+    expect(element("search-pill").frame.x == 48 && !element("header-compose").exists)
+    menu("header-skin")
+    expectEvent("menu", args: ["skin"], count: 1)
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true]])
+    expect(element("header-compose").exists && !element("search-pill").exists)
+}
+
+test "Skin tokens size the one-row header, and a proxy sits inside the search pill" {
+    set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    expect(state("panels").navigation == 54 && !element("header-skin").exists && !element("header-title").exists)
+    expect(element("search-pill").frame.x == 11 && element("search-pill").frame.y == 9)
+    expect(element("search-pill").frame.width == 306 && element("search-pill").frame.height == 35)
+    expect(element("header-search").frame.x == 15 && element("header-search").frame.y == 11 && element("header-search").frame.width == 298)
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    expect(element("header-skin").frame.x == 12 && element("header-skin").frame.y == 12)
+    expect(element("search-pill").frame.x == 54 && element("search-pill").frame.width == 263)
+    expect(element("header-proxy").frame.x == 283 && element("header-proxy").frame.y == 11)
+    expect(element("header-search").frame.width == 225 && !element("header-compose").exists)
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "servers": true, "search": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    expect(!element("header-proxy").exists && element("header-search").frame.width == 255)
+}
+
+test "buttons report what they do" {
+    handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "servers": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2])
+    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": false])
+    tap("header-compose")
+    expectEvent("menu", args: ["compose"], count: 1)
+    tap("header-proxy")
+    expectEvent("activate", args: ["proxy"], count: 1)
+    tap("header-skin")
+    expectEvent("activate", args: ["skin"], count: 1)
+    tap("header-apps")
+    expectEvent("activate", args: ["apps"], count: 1)
+    tap("header-title")
+    expectEvent("title", count: 1)
+}
+
+test "An archive without a search field takes the skin bar height and centres its buttons" {
+    set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(title: ["text": "Archive", "spans": [], "width": 52, "height": 17, "status": false])
+    handle("configure", args: [["mode": "archive", "skin": true, "tokens": ["chatListBarHeight": 54, "archiveSearch": 0, "headerTitleLeading": 1]]])
+    expect(state("panels").navigation == 54 && !state("panels").search)
+    expect(element("header-back").frame.x == 10 && element("header-back").frame.y == 12)
+    expect(element("header-archive").frame.y == 12 && element("header-title").frame.x == 48)
+    expect(element("header-border").frame.y == 53)
+    expect(state("panels").menu == "archiveMenu")
+    handle("configure", args: [["mode": "archive", "skin": true, "search": true, "tokens": ["chatListBarHeight": 54, "archiveSearch": 0, "chatListSearchHeight": 35]]])
+    expect(state("panels").navigation == 54 && state("panels").search && state("panels").oneRow)
+    expect(!state("panels").title && !state("panels").back && state("panels").compose == "")
+    expect(element("search-pill").frame.y == 9)
+}
+
+test "A skin can keep the one-row search on top and reveal the stories under it" {
+    set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "otherStories": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "storiesBelowSearch": 1]]])
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": false])
+    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    expect(state("panels").storiesBelow)
+    expect(element("header-stories").frame.y == 11 && element("search-pill").frame.y == 9)
+    set(stories: ["shown": true, "count": 3, "progress": 0.5, "height": 48, "offset": 37.5])
+    expect(element("header-stories").frame.y == 35 && element("search-pill").frame.y == 9)
+    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    expect(element("header-stories").frame.x == 0 && element("header-stories").frame.y == 59)
+    expect(element("search-pill").frame.y == 9 && element("header-search").frame.y == 11)
+    expect(element("header-proxy").frame.y == 11)
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35]]])
+    expect(!state("panels").storiesBelow && element("search-pill").frame.y == 84 && element("header-stories").frame.y == 11)
+}
+
+test "the emoji status sits after the title, centres its badge and opens the status picker" {
+    handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(stories: ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0])
+    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": true, "statusKey": "chatlist.header.status:1", "statusWidth": 16, "statusHeight": 16])
+    expect(element("header-title").frame.x == 128 && element("header-title").frame.width == 64)
+    expect(element("header-status").frame.x == 172 && element("header-status").frame.y == 14)
+    expect(element("header-status").frame.width == 20 && element("header-status").frame.height == 20)
+    expect(element("chatlist.header.status:1").frame.x == 174 && element("chatlist.header.status:1").frame.width == 16)
+    tap("header-status")
+    expectEvent("status", count: 1)
+    expectEvent("title", count: 0)
+    set(title: ["text": "Chats", "spans": [], "width": 40, "height": 17, "status": true, "statusKey": "chatlist.header.status:1", "statusWidth": 0, "statusHeight": 0])
+    expect(element("header-status").exists && !element("chatlist.header.status:1").exists)
+}
+
+test "full forum captions leave room for titlebar controls and truncate within the existing width" {
+    expect(forumHeaderPlacement(180, 50, nil, false, 70, 2).textWidth == 50)
+    expect(forumHeaderPlacement(180, 50, nil, false, 70, 2).options == [140, 10, 30, 30])
+    expect(forumCaptionFrames(forumHeaderPlacement(180, 50, nil, false, 70, 2), [53, 16], [30, 15]) == [
+        "title": [85, 10, 53, 16], "status": [85, 27, 30, 15]
+    ])
+}
+
+test "sidebar captions can use the centerline and tolerate an empty status" {
+    expect(forumCaptionFrames(forumHeaderPlacement(180, 50, nil, true, 70, 1), [53, 16], [0, 0]) == [
+        "title": [64, 10, 53, 16], "status": [90, 27, 0, 0]
+    ])
+}
+
+test "explicit side insets center both captions using backing pixels" {
+    expect(forumHeaderPlacement(64, 48.5, 40, false, 70, 2).textWidth == 1)
+    expect(forumCaptionFrames(forumHeaderPlacement(181, 48.5, 40, false, 70, 2), [25, 16], [20, 15]) == [
+        "title": [78, 8, 25, 16], "status": [81, 25, 20, 15]
+    ])
+    expect(forumCaptionFrames(forumHeaderPlacement(181, 49.5, 40, false, 70, 2), [25, 16], [20, 15]).title[1] == 8.5)
+    expect(forumCaptionFrames(forumHeaderPlacement(181, 49.5, 40, false, 70, 1), [25, 16], [20, 15]).title[1] == 8)
+}
+
+test "the forum header draws its captions, opens the profile and the forum menu" {
+    handle("configure", args: [["mode": "forum", "full": true, "single": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": true, "folders": false])
+    set(forum: ["title": "Lab Forum", "status": "3 members", "controlsInset": 72])
+    expect(forumHeaderPlacement(320, 50, 48, false, 72, 2).textWidth == 224)
+    expect(element("forum-header-profile").frame.width == 320 && element("forum-header-profile").frame.height == 50)
+    expect(element("forum-header-status").exists)
+    expect(element("header-more").frame.x == 280 && element("header-more").frame.y == 10)
+    tap("forum-header-profile")
+    expectEvent("profile", count: 1)
+    tap("header-more")
+    expectEvent("menu", args: ["more"], count: 1)
+    set(forum: ["title": "Lab Forum", "status": "", "controlsInset": 72])
+    expect(!element("forum-header-status").exists)
+}
+
+test "overlay search retires the avatar hit target without moving the editor during focus reversal" {
+    set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    handle("configure", args: [["mode": "plain", "skin": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
+    expect(element("header-stories").frame.x == 221 && element("header-search").frame.width == 255)
+    handle("configure", args: [["mode": "plain", "skin": true, "servers": true, "search": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
+    expect(!element("header-stories").exists && !element("header-proxy").exists)
+    expect(element("header-search").frame.width == 255)
+    handle("configure", args: [["mode": "plain", "skin": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
+    expect(element("header-stories").frame.x == 221 && element("header-search").frame.width == 255)
+}
+
+test "Top folder tabs follow the story strip throughout expansion and disappear in search" {
+    set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": true])
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "storiesBelowSearch": 1]]])
+    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    expect(element("header-folders").frame.y == 54 && element("header-plate").frame.height == 94)
+    set(stories: ["shown": true, "count": 3, "progress": 0.5, "height": 48, "offset": 37.5])
+    expect(element("header-folders").frame.y == 91.5)
+    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    expect(element("header-stories").frame.y == 59 && element("header-folders").frame.y == 129)
+    expect(element("header-plate").frame.height == 169 && element("search-pill").frame.y == 9)
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "storiesBelowSearch": 1], "search": true]])
+    expect(!element("header-folders").exists && !element("header-stories").exists && element("header-plate").frame.height == 54)
+}
+
+test "archive actions keep search and help separate from the default menu" {
+    expect(composeItems(["kind": "archiveMenu"])[0].id == ["archiveSearch"])
+    expect(composeItems(["kind": "archiveMenu"])[1].separator)
+    expect(composeItems(["kind": "archiveMenu"])[2].id == ["archiveSettings"])
+    expect(composeItems(["kind": "archiveMenu"])[3].id == ["archiveGuide"])
+    expect(count(composeItems(["kind": "archive"])) == 1)
+}
+
+test "forum list owns its heading and back, profile and options actions" {
+    handle("configure", args: [["mode": "forum", "forumPeer": true, "skin": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59]]])
+    set(metrics: ["width": 270, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(facts: ["forum": true])
+    set(forum: ["title": "Group_Forum", "status": "4 members", "controlsInset": 0])
+    expect(state("panels").stake == 0 && state("panels").menu == "forum")
+    expect(element("forum-header-profile").frame.height == 59 && element("forum-header-status").frame.x == 60)
+    expect(element("header-back").frame.x == 15 && element("header-more").frame.x == 231)
+    tap("header-back")
+    expectEvent("activate", args: ["back"], count: 1)
+    tap("forum-header-profile")
+    expectEvent("profile", count: 1)
+    tap("header-more")
+    expectEvent("menu", args: ["more"], count: 1)
+}
+
+test "a retained rail exposes search and restores the original header on return" {
+    set(metrics: ["width": 346, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    handle("configure", args: [["mode": "plain", "short": true, "forumPeer": true, "skin": true, "otherStories": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59, "chatListBarHeight": 54]]])
+    expect(!state("panels").hasStories && !state("panels").search && !element("header-back").exists)
+    expect(element("forum-rail-search").frame.x == 23)
+    tap("forum-rail-search")
+    expectEvent("activate", args: ["railSearch"], count: 1)
+    handle("configure", args: [["mode": "plain", "skin": true, "swipe": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59, "chatListBarHeight": 54]]])
+    expect(!element("forum-rail-search").exists && state("panels").navigation == 54 && state("panels").search)
+}
+
+test "the topic menu offers scoped search for multiple topics" {
+    expect(composeItems(["kind": "forum", "topicCount": 2, "createsTopics": true])[0].id == ["forumNewTopic"])
+    expect(composeItems(["kind": "forum", "topicCount": 2])[2].id == ["forumSearch"])
+    set(facts: ["kind": "forum", "topicCount": 1, "creator": true, "member": true, "invite": true, "video": true])
+    expect(composeItems(state("facts"))[2].id == ["forumAction", "manage"] && composeItems(state("facts"))[3].id == ["forumAction", "invite"])
+    expect(composeItems(state("facts"))[4].id == ["forumAction", "boost"] && composeItems(state("facts"))[5].id == ["forumAction", "video"])
+    expect(composeItems(state("facts"))[6].separator && composeItems(state("facts"))[7].id == ["forumAction", "leave"] && composeItems(state("facts"))[7].destructive)
+    set(facts: ["kind": "forum", "topicCount": 1, "left": true])
+    expect(composeItems(state("facts"))[2].id == ["forumAction", "boost"] && composeItems(state("facts"))[3].separator)
+    expect(composeItems(state("facts"))[4].id == ["forumAction", "report"] && composeItems(state("facts"))[5].id == ["forumAction", "join"])
+    handle("configure", args: [["mode": "forum", "search": true, "skin": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59, "chatListBarHeight": 54]]])
+    expect(state("panels").search && state("panels").stake == 0 && state("panels").navigation == 59)
+    expect(!element("header-back").exists && !element("forum-header-profile").exists)
+}

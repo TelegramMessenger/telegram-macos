@@ -158,3 +158,26 @@ swift test --filter UnsafeInventoryTests
 ```
 
 The script counts every line that matches `Unsafe*Pointer`, `withUnsafe`, `unsafeBitCast`, `unsafeDowncast`, `Unmanaged`, memory rebinding, `unsafeAddress`, `unsafelyUnwrapped`, `.allocate(`, `ManagedBuffer`, `nonisolated(unsafe)`, `@exclusivity(unchecked)`, `loadUnaligned`, `storeBytes`, `copyMemory`, `withContiguous(Mutable)StorageIfAvailable` and `.baseAddress`, then checks that no module uses unchecked exclusivity, `unsafeFlags` or `-Ounchecked`.
+
+## Telegram packages
+
+Telegram's own packages follow the same rule: no unsafe Swift. Where a system API only hands out memory through a pointer, a small C or Objective-C helper does the pointer work. A helper is allowed only when Swift has no safe way to reach that memory (IOSurface, CVPixelBuffer and CGBitmapContext storage, `mmap`, C callback contexts, signal handlers, and C APIs that take or return raw buffers). It must take explicit lengths, check every range against the owning allocation, and stay small. Logic that Swift can run over `Data` or arrays stays in Swift, unless a Release measurement shows a cost on a hot path. Bytes handed to Swift are wrapped with `-[NSData initWithBytesNoCopy:]` only after they are written: Swift `Data(bytesNoCopy:)` copies 14 bytes or fewer into inline storage and frees the buffer at once.
+
+Lines these helpers add (`.c`, `.m`, `.mm` and `.cpp`, headers excluded), as of the unsafe-removal landing on beta 283821:
+
+| Module | Lines | What they reach |
+|---|---:|---|
+| `BoundedMemoryNative` (`packages/BoundedInflate`) | 355 | Board words and the crash marker on an IOSurface, IOSurface byte ranges, heap bytes handed to `NSData` without a copy, drawing into owned bytes, row copies out of `CGDataProvider` data, file reads, SHA-256, callback-context tokens |
+| `MediaDecodeTransport`, `MediaDecodeFFmpeg` | 353 | The IOSurface audio ring, plane offsets, CVPixelBuffer row copies and data providers, the NV12 thumbnail resample, the WebM vImage conversion, FFmpeg input sinks, decoded audio |
+| `DocumentNative` | 172 | CGBitmapContext storage (fill, row padding, row copies, digests), one mask byte from a CVPixelBuffer, the sqlite blob bind, the UTType check, crash lanes and signal stacks |
+| `ImageDecodeNative`, `ImageDecodeTransportNative` | 139 | vImage conversion of a CGBitmapContext in place, CGPDF name and string out-parameters, the dictionary apply callback, the home-directory probe, read-only IOSurface bytes |
+| `AudioDecodeNative`, `CodeHighlightNative`, `TLottie` (`packages/TelegramXPC`) | 112 | AudioFile read callbacks over `CFData` and `AudioBufferList` planes, integer tokens for C++ highlighters, Lottie frames rendered into a checked IOSurface range |
+| `SpeechNative` (`packages/OnDeviceSpeech`) | 88 | Mapping speech model files for the duration of the load |
+| `HiddenSpaceArgon2` (`packages/HiddenChats`) | 30 | Filling `argon2_context` from explicit lengths |
+| `WidgetRenderNative` | 16 | vImage colour matrix over a validated IOSurface |
+
+The NV12 thumbnail resample (`MDPixelBufferResampleYUV`) is logic, not memory access, but it stays in C because the safe Swift version over plane copies was 1.9 times slower in Release (1080p 5.6 to 10.8 ms, 12.3 ms at `-Osize`) with byte-identical output. It checks plane geometry, strides against the surface limit and the output size, and every size product for overflow.
+
+Unsafe Swift left in those packages' `Sources`: LoomNative 21, NeuralActivityViews 15, LottiePlayer 12, AIAssistantUI 8, MediaPlayerCore 8, LiveCaptions 4, PerfLab 3, SceneEffects 3, TelegramXPC 3, TelegramMedia 2, MediaRecorder 1, OnDeviceSpeech 1. Each site has no pointer-free API (zlib streams, socket address structs, vImage and CVPixelBuffer memory, `DrawingContext` bytes, AudioUnit callbacks, AppKit signatures, the public Lottie `renderFrame(into:)` APIs), or the safe version was slower on a per-frame path: the audio renderer's frame fill (+23%) and overflow copy (+65%), the video chunk read (+17.5% per 512 KB chunk) and the NeuralActivity raster (+2 to 4%, mosaic +17 to 20%).
+
+The feature packages that were left out of that landing keep: CallVideoLayer 7 (the per-frame libyuv I420 to NV12 write into `CVPixelBuffer` planes, checked by `i420PlanesCover`), ChatUI 5 (the bench's `thread_selfcounts`, which the SDK doesn't declare; the history lab's private `CGEventSetWindowLocation`; reading converted samples out of an `AVAudioPCMBuffer`), RichTextEditorViews 5 and InstantPageRendering 5 (the `CTRunDelegate` extent context), PeerInfoUI 2 (the expanded photo's vImage blur over its bitmap context) and ChatInputPanel 1 (`AVAudioPCMBuffer` samples). `AVAudioPCMBuffer` channels have a span API only from macOS 27, and `vImage_CGImageFormat` takes a colour space without `Unmanaged` only from macOS 10.15. `CallbackContexts` in `BoundedMemory` can replace the two run delegate contexts.

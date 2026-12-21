@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import AVFoundation
 import Postbox
 import SwiftSignalKit
@@ -14,6 +14,10 @@ final class StoryDraftFile {
         self.owned = owned
     }
 
+    static func temporary(_ fileExtension: String) -> StoryDraftFile {
+        StoryDraftFile(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(fileExtension), owned: true)
+    }
+
     deinit {
         if owned {
             try? FileManager.default.removeItem(at: url)
@@ -26,7 +30,7 @@ public struct StoryCreationSubmission {
     let render: () -> Signal<[StoryCreationMedia]?, NoError>
 }
 
-public struct StoryCreationMedia {
+struct StoryCreationMedia {
     enum Content {
         case photo
         case video(StoryDraftFile, duration: Double, coverTime: Double?)

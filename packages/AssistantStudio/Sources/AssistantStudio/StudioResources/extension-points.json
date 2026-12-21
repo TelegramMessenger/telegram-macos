@@ -1,0 +1,122 @@
+[
+  {
+    "point": "floatingPanel",
+    "place": "A floating window the user can pin, resize, snap or dock beside a chat. Opened from the chat menu or with plugin.openPanel(entry).",
+    "context": "peerId when opened from a chat",
+    "asks": "\"a panel that shows…\", \"a window with…\", dashboards"
+  },
+  {
+    "point": "sidePanel",
+    "place": "A panel docked at the right/trailing edge beside the selected chat, opened from the chat menu.",
+    "context": "peerId",
+    "asks": "\"next to the chat show…\", \"put it on the right\", \"can it be on the right?\", per-chat tools"
+  },
+  {
+    "point": "messageMenu",
+    "place": "An item in a message's context menu; opens its document for that message.",
+    "context": "peerId, messageId",
+    "asks": "\"a button on messages that translates/summarizes/explains/saves/reacts…\""
+  },
+  {
+    "point": "chatMenu",
+    "place": "An item in the chat or chat-list context menu.",
+    "context": "peerId",
+    "asks": "\"in the chat menu add…\""
+  },
+  {
+    "point": "chatHeader",
+    "place": "Up to two buttons in a chat's header.",
+    "context": "peerId",
+    "asks": "\"a button at the top of the chat\""
+  },
+  {
+    "point": "chatInputAccessory",
+    "place": "A compact strip (max 44 pt, <= 64 live elements) directly above the chat composer.",
+    "context": "peerId, inputPrefix",
+    "asks": "\"quick reply chips above the input bar\""
+  },
+  {
+    "point": "chatListBadge",
+    "place": "A short label (24 characters max title) on chat-list rows, with an action in the chat menu.",
+    "context": "peerId when opened",
+    "asks": "\"mark chats that…\", \"tag work chats\""
+  },
+  {
+    "point": "widget",
+    "place": "A card in the app's widget carousel (size: compact or medium).",
+    "context": "peerId if the host supplies one, widgetSize",
+    "asks": "\"a widget with…\""
+  },
+  {
+    "point": "message",
+    "place": "A live card or game inside the assistant's chat message, shown with send_widget name assistant.<name> and updated by sending again. Runs in the sandboxed game profile without permissions: format, text, time, motion, p2d and g3d only, procedural art, paused off screen. The message has an Install button that opens the install sheet.",
+    "context": "none",
+    "asks": "\"play a game here\", \"make a calculator in the chat\", \"show it right in the chat\""
+  },
+  {
+    "point": "page",
+    "place": "A full page that replaces the chat area in the main window, with Back, under an app-drawn orange Plugin badge; for full-screen content such as games. Opened from the chat menu or with plugin.openPage(entry, payload) on a click in a panel, side panel or widget. Needs ui.page.",
+    "context": "peerId when opened from a chat, payload",
+    "asks": "\"open it as a full page\", \"a screen with…\""
+  },
+  {
+    "point": "modal",
+    "place": "One plugin window centred over Telegram under an app-drawn orange Plugin badge. Opened from the chat menu or with plugin.openModal(entry) on a click. Needs ui.modal.",
+    "context": "peerId when opened from a chat, payload",
+    "asks": "\"a popup with…\", \"show it in a window\""
+  },
+  {
+    "point": "overlay",
+    "place": "Effects drawn over a Telegram area without changing it: snow, confetti, glow, something running across the screen. Set \"target\": window (the whole main window), leftColumn (the chat list side), rightColumn (whatever is open on the right), chatList, chat, profile or screen:<screen id> (screen:audio.profileplayer is the music player). Transparent; clicks pass through except on small painted views with .onTap or .onDrag; installs and updates show at once, never ask to reopen a screen. A click can open a message with plugin.openChat(peerId, messageId); plugin.remember(key, value) and plugin.recall(key, fallback) keep a dragged position. To react to events, a background entry of the same add-on (newMessage, reaction, call) calls plugin.overlay(name, payload) and the overlay handles on overlay(name, payload); animate with .keyframes(x: [...], y: [...], duration:, restart: counter). Needs ui.overlay.",
+    "context": "target, screen, peerId (chat, profile), payload (screen data, needs messages.read), on overlay(name, payload) signals",
+    "asks": "\"snow in the music player\", \"confetti over the chat\", seasonal effects, \"something runs across the window when a message arrives\""
+  },
+  {
+    "point": "settings",
+    "place": "A page under the add-on in Settings → Loom Plugins.",
+    "context": "none",
+    "asks": "\"a settings page where I can set…\""
+  },
+  {
+    "point": "command",
+    "place": "/trigger arguments typed in a regular chat with a person or group.",
+    "context": "name, arguments, peerId",
+    "asks": "\"when I type /todo…\""
+  },
+  {
+    "point": "link",
+    "place": "tg://plugin?id=<id>&route=<trigger>&payload=… links, after the user confirms.",
+    "context": "route, payload",
+    "asks": "links that open a tool"
+  },
+  {
+    "point": "timer",
+    "place": "Runs in the background on a schedule, every 60–86,400 seconds while the account is open; no view.",
+    "context": "none; must implement on invoke(input)",
+    "asks": "\"every hour check…\", \"remind me…\", automations"
+  },
+  {
+    "point": "newMessage",
+    "place": "Runs in the background for incoming notification messages (needs messages.read).",
+    "context": "peerId, messageId, event",
+    "asks": "\"when someone writes… notify me\""
+  },
+  {
+    "point": "messageDelete",
+    "place": "Runs in the background for deletions with a known chat (needs messages.read).",
+    "context": "peerId, event",
+    "asks": "message deletions"
+  },
+  {
+    "point": "reaction",
+    "place": "Runs in the background for reaction notifications (needs messages.read).",
+    "context": "peerId, messageId, event",
+    "asks": "message reactions"
+  },
+  {
+    "point": "call",
+    "place": "Runs in the background for incoming calls (needs calls.read).",
+    "context": "event",
+    "asks": "incoming calls"
+  }
+]

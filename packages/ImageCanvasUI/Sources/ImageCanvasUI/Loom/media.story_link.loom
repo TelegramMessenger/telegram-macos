@@ -8,21 +8,23 @@ meta height = 240
 meta returnKey = "primary"
 meta analytics = "stories.link"
 
-import storyLink
+import messages
 import ui
 
+state source = ""
+state image = nil
 state address = ""
 state label = ""
-state preview = nil from storyLink.preview(storyLink.url(address))
+state preview = nil from messages.linkPreview(source, messages.linkAddress(address))
 state shownUrl = ""
 state visible = true
 state below = false
 state large = true
 state valid = false
 
-func url() = storyLink.url(address)
+func url() = messages.linkAddress(address)
 func loaded() = preview != nil && preview.url == url() && url() != ""
-func card() = loaded() && preview.page != nil && visible ? storyLink.image(address, label, visible, below, large, preview.revision) : nil
+func link() = ["address": address, "title": label, "visible": visible, "below": below, "large": large]
 func previewLabel(image) = join(filter([image.site, image.headline, image.summary], part => part != ""), ". ")
 
 on change(name) {
@@ -32,14 +34,22 @@ on change(name) {
         below = preview.page.below
         large = preview.page.large
     }
+    if name == "preview" || name == "address" || name == "label" { emit("renderPreview") }
 }
+
+on renderPreview() {
+    if loaded() && preview.page != nil && visible { ui.publish([link(), preview.revision]) }
+    else { image = nil }
+}
+
+on rendered(card) { image = card }
 
 on appear() { valid = url() != "" }
 
 on input(id, text) {
     if id == "address" {
-        valid = storyLink.url(text) != ""
-        if storyLink.url(text) != shownUrl { shownUrl = "" }
+        valid = messages.linkAddress(text) != ""
+        if messages.linkAddress(text) != shownUrl { shownUrl = "" }
     }
 }
 
@@ -47,49 +57,42 @@ on toggle(id) {
     if id == "visibility" { visible = !visible }
     if id == "position" { below = !below }
     if id == "media" { large = !large }
+    emit("renderPreview")
 }
 
 on primary() {
     if valid {
-        storyLink.done(address, label, visible, below, large)
-        ui.done()
+        ui.done(link())
     } else {
         ui.shake("address")
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card {
-        InputRow(text: $address, id: "address", placeholder: l10n("StoriesHooksInstall.AddressPlaceholder"), limit: 4096)
-        RowSeparator()
-        InputRow(text: $label, id: "label", placeholder: l10n("StoriesHooksInstall.LinkLabelPlaceholder"), limit: 80)
-    }
-    SectionGap().frame(height: 10)
-    if loaded() && preview.page != nil {
-        let image = card()
-        if image != nil {
-            let width = floor(image.pixelWidth / 2)
-            let height = floor(image.pixelHeight / 2)
-            HStack(spacing: 0) {
-                Spacer()
-                Image(image.name).frame(width: width, height: height)
-                Spacer()
-            }.frame(height: height + 12).fillWidth().id("preview").accessibility(previewLabel(image), role: "image")
-        }
-        Card {
-            SwitchRow(title: l10n("StoriesHooksInstall.ShowWebpagePreview"), on: visible, id: "visibility")
-            if visible {
-                RowSeparator()
-                SwitchRow(title: l10n("StoriesHooksInstall.PreviewBelowLink"), on: below, id: "position")
-                if preview.page.hasImage {
-                    RowSeparator()
-                    SwitchRow(title: l10n("StoriesHooksInstall.LargeThumbnail"), on: large, id: "media")
-                }
+FormPage(sections: [
+    ["rows": [
+        ["kind": "input", "id": "address", "value": $address, "placeholder": l10n("StoriesHooksInstall.AddressPlaceholder"), "limit": 4096],
+        ["kind": "input", "id": "label", "value": $label, "placeholder": l10n("StoriesHooksInstall.LinkLabelPlaceholder"), "limit": 80]]],
+    ["id": "preview", "gap": 10],
+    ["gap": 0, "hidden": !(loaded() && preview.page != nil), "rows": [
+        ["kind": "switch", "id": "visibility", "title": l10n("StoriesHooksInstall.ShowWebpagePreview"), "on": visible],
+        ["kind": "switch", "id": "position", "title": l10n("StoriesHooksInstall.PreviewBelowLink"), "on": below, "hidden": !visible],
+        ["kind": "switch", "id": "media", "title": l10n("StoriesHooksInstall.LargeThumbnail"), "on": large, "hidden": !visible || !preview.page.hasImage]]],
+    ["id": "loading", "gap": 0, "hidden": !valid || loaded()]
+]) {
+    slot section(s) {
+        if s.id == "loading" {
+            Header(text: l10n("StoriesHooksInstall.LoadingPreview")).id("loading")
+        } else if loaded() && preview.page != nil {
+            if visible && image != nil {
+                let width = floor(image.pixelWidth / 2)
+                let height = floor(image.pixelHeight / 2)
+                HStack(spacing: 0) {
+                    Spacer()
+                    Picture(name: image.name).frame(width: width, height: height)
+                    Spacer()
+                }.frame(height: height + 12).fillWidth().id("preview").accessibility(previewLabel(image), role: "image")
             }
         }
-    } else if valid && !loaded() {
-        Header(text: l10n("StoriesHooksInstall.LoadingPreview")).id("loading")
     }
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
 }

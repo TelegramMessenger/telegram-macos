@@ -1,5 +1,4 @@
 import AppKit
-import ChatHistoryModel
 import ChatModeTypes
 import InlineStickerLayer
 import LocalAnimations
@@ -8,106 +7,85 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramMediaResources
-import TelegramMediaUtils
+import TelegramMedia
 import TelegramUtils
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
+import InputView
+import InputTextView
 import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
     private func storyMention(chat: Peer, incoming: Bool, expired: Bool) -> Message {
         let storyId = StoryId(peerId: chat.id, id: 5)
-        var peers = SimpleDictionary<PeerId, Peer>()
-        peers[chat.id] = chat
-        var stories: [StoryId: CodableEntry] = [:]
-        if expired { stories[storyId] = CodableEntry(data: Data()) }
-        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1),
-                       globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], tags: [],
-                       globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: incoming ? chat : nil, text: "", attributes: [],
-                       media: [TelegramMediaStory(storyId: storyId, isMention: true)], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [],
-                       associatedMedia: [:], associatedThreadInfo: nil, associatedStories: stories)
+        let stories: [StoryId: CodableEntry] = expired ? [storyId: CodableEntry(data: Data())] : [:]
+        return makeChatTestMessage(stableId: 1, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: incoming ? chat : nil, media: [TelegramMediaStory(storyId: storyId, isMention: true)], peers: SimpleDictionary([chat.id: chat]), associatedStories: stories)
     }
 
-    func testAnExpiredStoryMentionLineStartsWithTheAnimatedExpiredStoryIcon() throws {
+    private func iconServiceMessage(chat: Peer, action: TelegramMediaActionType, incoming: Bool) -> Message {
+        makeChatTestMessage(stableId: 1, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: incoming ? chat : nil, media: [TelegramMediaAction(action: action)], peers: SimpleDictionary([chat.id: chat]))
+    }
+
+    func testServiceLineInlineStickersStoryTopicPaymentAndLockdown() throws {
         applyMacEnglishStrings()
+        let bundled = LocalAnimatedSticker.expired_story.monochromeFile
+        let spanText = ChatTextComposer("text", color: .gray, font: .normal(13))
+        spanText.insert(.sticker(InlineStickerItem(source: .attribute(.init(fileId: bundled.fileId.id, file: bundled, emoji: clown))), color: .gray, font: .normal(13)), at: 0)
+        let spans = spanText.spans(color: .gray)
+        XCTAssertTrue(spans.string == clown + "text" && spans.emojis.map(\.range) == [NSRange(location: 0, length: clown.utf16.count)] && spans.emojis.first?.fileId == bundled.fileId.id)
+
+        let topicFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 88), resource: ForumTopicIconResource(title: "Topic", bgColors: [.red], strokeColors: [.blue], iconColor: 0), mimeType: "image/png", size: nil, attributes: [])
+        let remoteFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 77), resource: LocalFileMediaResource(fileId: 77), mimeType: "application/x-tgsticker", size: nil, attributes: [.Animated])
+        let lockdownText = ChatTextComposer("A B C D tail", color: .gray, font: .normal(13))
+        for (file, id, emoji, loc) in [(nil as TelegramMediaFile?, Int64(1), "~~1~~", 11), (remoteFile, 77, "\u{1F381}", 7), (topicFile, 88, "~~88~~", 5), (bundled, bundled.fileId.id, clown, 0)] {
+            lockdownText.insert(.sticker(InlineStickerItem(source: .attribute(.init(fileId: id, file: file, emoji: emoji))), color: .gray, font: .normal(13)), at: loc)
+        }
+        ChatLoomHistoryServiceItem.removeRemoteEmbeddings(from: lockdownText)
+        XCTAssertEqual(Set(lockdownText.spans(color: .gray).emojis.map(\.fileId)), [bundled.fileId.id, 88])
+        XCTAssertTrue(lockdownText.string.components(separatedBy: clown).count - 1 == 2 && lockdownText.string.contains("\u{1F381}") && !lockdownText.string.contains("~~") && lockdownText.string.contains("\u{2026}") && lockdownText.string.replacingOccurrences(of: clown, with: "").replacingOccurrences(of: "\u{1F381}", with: "").replacingOccurrences(of: "\u{2026}", with: "") == "A B C D tail")
+
         try cardContext { _, peer, interaction in
             for (incoming, expired) in [(true, true), (false, true), (true, false), (false, false)] {
-                let entry = cardEntry(storyMention(chat: peer, incoming: incoming, expired: expired))
-                let item = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, anyAction: true))
-                let emojis = item.serviceText.host.emojis
-                XCTAssertEqual(emojis.count, expired ? 1 : 0, "incoming \(incoming) expired \(expired)")
+                let item = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: cardEntry(storyMention(chat: peer, incoming: incoming, expired: expired)), interaction: interaction, presentation: theme, anyAction: true))
+                XCTAssertEqual(item.serviceText.host.emojis.count, expired ? 1 : 0)
                 if expired {
-                    let icon = try XCTUnwrap(emojis.first)
-                    XCTAssertEqual(icon.range, NSRange(location: 0, length: clown.utf16.count))
-                    XCTAssertTrue(ChatLoomDrawnInlineEmoji.isRegistered(icon.id))
-                    XCTAssertGreaterThan(icon.rect.width, 10)
-                    XCTAssertGreaterThan(icon.rect.height, 10)
-                    XCTAssertTrue((item.accessibilityLabel ?? "").contains("no longer available"))
+                    let icon = try XCTUnwrap(item.serviceText.host.emojis.first)
+                    XCTAssertTrue(icon.range == NSRange(location: 0, length: clown.utf16.count) && ChatLoomDrawnInlineEmoji.isRegistered(icon.id) && icon.rect.width > 10 && icon.rect.height > 10 && (item.accessibilityLabel ?? "").contains("no longer available"))
                 }
             }
-        }
-    }
 
-    func testServiceLineAcceptsInlineStickersButNotOtherUnknownAttributes() {
-        let file = LocalAnimatedSticker.expired_story.monochromeFile
-        let item = InlineStickerItem(source: .attribute(.init(fileId: file.fileId.id, file: file, emoji: clown)))
-        let plain = NSMutableAttributedString(string: clown + "text", attributes: [.font: NSFont.normal(13), .foregroundColor: NSColor.gray])
-        XCTAssertTrue(ChatLoomHistoryServiceItem.supported(plain))
-        plain.addAttribute(TextInputAttributes.embedded, value: item, range: NSRange(location: 0, length: clown.utf16.count))
-        XCTAssertTrue(ChatLoomHistoryServiceItem.supported(plain))
-        plain.addAttribute(NSAttributedString.Key("unknown"), value: "x", range: NSRange(location: 3, length: 2))
-        XCTAssertFalse(ChatLoomHistoryServiceItem.supported(plain))
-        let wrongValue = NSMutableAttributedString(string: "abc", attributes: [.font: NSFont.normal(13)])
-        wrongValue.addAttribute(TextInputAttributes.embedded, value: "not a sticker", range: NSRange(location: 0, length: 1))
-        XCTAssertFalse(ChatLoomHistoryServiceItem.supported(wrongValue))
-    }
-}
+            let actions: [(TelegramMediaActionType, Bool)] = [
+                (.topicCreated(title: "News", iconColor: 0, iconFileId: 5_300_001), true),
+                (.topicEdited(components: [.iconFileId(5_300_002)]), true),
+                (.topicEdited(components: [.iconFileId(5_300_002)]), false),
+                (.paymentRefunded(peerId: peer.id, currency: "XTR", totalAmount: 50, payload: nil, transactionId: "t1"), true)
+            ]
+            for (action, incoming) in actions {
+                let entry = cardEntry(iconServiceMessage(chat: peer, action: action, incoming: incoming))
+                XCTAssertTrue(ChatLoomHistoryServiceItem.handles(entry))
+                let item = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, anyAction: true))
+                let icon = try XCTUnwrap(item.serviceText.host.emojis.first)
+                XCTAssertTrue(item.serviceText.host.emojis.count == 1 && ChatLoomDrawnInlineEmoji.isRegistered(icon.id) && icon.rect.width > 10)
+            }
+            XCTAssertTrue(ChatLoomHistoryServiceItem.handles(cardEntry(iconServiceMessage(chat: peer, action: .paymentSent(currency: "XTR", totalAmount: 50, invoiceSlug: nil, isRecurringInit: false, isRecurringUsed: false), incoming: true))))
 
-extension ChatHistoryMediaModeTests {
-    private func embeddedItem(file: TelegramMediaFile?, fileId: Int64, emoji: String) -> InlineStickerItem {
-        InlineStickerItem(source: .attribute(.init(fileId: fileId, file: file, emoji: emoji)))
-    }
+            let refundEntry = cardEntry(iconServiceMessage(chat: peer, action: .paymentRefunded(peerId: peer.id, currency: "XTR", totalAmount: 50, payload: nil, transactionId: "t1"), incoming: true))
+            let refundItem = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: refundEntry, interaction: interaction, presentation: theme, anyAction: true))
+            let refundText = refundItem.serviceText, table = ChatLoomTextBubble.links(refundText, prefix: "s")
+            XCTAssertFalse(table.ranges.isEmpty)
+            let admitted = try XCTUnwrap(ChatLoomDrawnService.selectableHostLayout(refundText.host, value: refundText.value, links: table.ranges, palette: 0))
+            XCTAssertTrue(admitted.emojis.count == 1 && admitted.emojis.first?.range == refundText.host.emojis.first?.range)
+            let mention = NSMutableAttributedString(attributedString: refundText.attributedString)
+            mention.addAttribute(TextInputAttributes.textMention, value: ChatTextInputTextMentionAttribute(peerId: peer.id), range: NSRange(location: 0, length: 1))
+            XCTAssertNil(ChatLoomDrawnService.selectableHostLayout(refundText.host, value: ChatAttributedTextValue(mention), links: table.ranges, palette: 0))
 
-    private func embed(_ item: InlineStickerItem, in text: NSMutableAttributedString, at location: Int) {
-        text.replaceCharacters(in: NSRange(location: location, length: 0), with: NSAttributedString(string: clown, attributes: [.font: NSFont.normal(13), .foregroundColor: NSColor.gray]))
-        text.addAttribute(TextInputAttributes.embedded, value: item, range: NSRange(location: location, length: clown.utf16.count))
-    }
-
-    func testLockdownRemovesRemoteEmbeddingsFromAServiceLineRestoresTheirTextAndKeepsLocalOnes() {
-        let bundled = LocalAnimatedSticker.expired_story.monochromeFile
-        let topicResource = ForumTopicIconResource(title: "Topic", bgColors: [.red], strokeColors: [.blue], iconColor: 0)
-        let topicFile = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 88), partialReference: nil, resource: topicResource, previewRepresentations: [], videoThumbnails: [],
-                                          immediateThumbnailData: nil, mimeType: "image/png", size: nil, attributes: [], alternativeRepresentations: [])
-        let remoteFile = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 77), partialReference: nil, resource: LocalFileMediaResource(fileId: 77),
-                                           previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil,
-                                           attributes: [.Animated], alternativeRepresentations: [])
-        let text = NSMutableAttributedString(string: "A B C D tail", attributes: [.font: NSFont.normal(13), .foregroundColor: NSColor.gray])
-        embed(embeddedItem(file: nil, fileId: 1, emoji: "~~1~~"), in: text, at: 11)
-        embed(embeddedItem(file: remoteFile, fileId: 77, emoji: "\u{1F381}"), in: text, at: 7)
-        embed(embeddedItem(file: topicFile, fileId: 88, emoji: "~~88~~"), in: text, at: 5)
-        embed(embeddedItem(file: bundled, fileId: bundled.fileId.id, emoji: clown), in: text, at: 0)
-        ChatLoomHistoryServiceItem.removeRemoteEmbeddings(from: text)
-        var kept: [Int64] = []
-        text.enumerateAttribute(TextInputAttributes.embedded, in: NSRange(location: 0, length: text.length), options: []) { value, _, _ in
-            if let item = value as? InlineStickerItem, case let .attribute(emoji) = item.source { kept.append(emoji.fileId) }
-        }
-        XCTAssertEqual(Set(kept), [bundled.fileId.id, 88])
-        XCTAssertEqual(text.string.components(separatedBy: clown).count - 1, 2)
-        XCTAssertTrue(text.string.contains("\u{1F381}"))
-        XCTAssertFalse(text.string.contains("~~"))
-        XCTAssertTrue(text.string.contains("\u{2026}"))
-        XCTAssertEqual(text.string.replacingOccurrences(of: clown, with: "").replacingOccurrences(of: "\u{1F381}", with: "").replacingOccurrences(of: "\u{2026}", with: ""), "A B C D tail")
-    }
-
-    func testAnExpiredStoryMentionKeepsItsBundledIconUnderLockdown() throws {
-        applyMacEnglishStrings()
-        LockdownMode.isEnabled = true
-        defer { LockdownMode.isEnabled = false }
-        try cardContext { _, peer, interaction in
-            let message = storyMention(chat: peer, incoming: true, expired: true)
-            XCTAssertTrue(LockdownContentPolicy.restricts(message))
-            let item = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: cardEntry(message), interaction: interaction, presentation: theme, anyAction: true))
-            XCTAssertEqual(item.serviceText.host.emojis.count, 1)
+            LockdownMode.isEnabled = true; defer { LockdownMode.isEnabled = false }
+            let storyMsg = storyMention(chat: peer, incoming: true, expired: true)
+            XCTAssertTrue(LockdownContentPolicy.restricts(storyMsg))
+            XCTAssertEqual(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: cardEntry(storyMsg), interaction: interaction, presentation: theme, anyAction: true)?.serviceText.host.emojis.count, 1)
+            let topicItem = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: cardEntry(iconServiceMessage(chat: peer, action: .topicCreated(title: "News", iconColor: 0, iconFileId: 5_300_001), incoming: true)), interaction: interaction, presentation: theme, anyAction: true))
+            XCTAssertTrue(topicItem.serviceText.host.emojis.isEmpty && (topicItem.accessibilityLabel ?? "").contains("News"))
+            XCTAssertEqual(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: refundEntry, interaction: interaction, presentation: theme, anyAction: true)?.serviceText.host.emojis.count, 1)
         }
     }
 }

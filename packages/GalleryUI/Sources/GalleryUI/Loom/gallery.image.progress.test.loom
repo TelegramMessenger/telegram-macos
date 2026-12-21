@@ -1,0 +1,32 @@
+test "Remote media has a forty point download indicator" {
+    handle("update", args: [nil, nil, false])
+    expect(element("galleryImageProgress").exists && element("galleryImageProgress").text == "remote")
+    expect(element("galleryImageProgress").frame.width == 40 && element("galleryImageProgress").frame.height == 40)
+}
+
+test "Fetching and paused progress use the non-cancellable indicator" {
+    handle("update", args: [0.2, 20, true])
+    expect(element("galleryImageProgress").text == "impossible")
+    handle("update", args: [0.48, 48, true])
+    expect(element("galleryImageProgress").text == "impossible")
+    handle("update", args: [nil, nil, true])
+    expect(element("galleryImageProgress").text == "remote")
+}
+
+test "Repeated progress still reaches the renderer" {
+    expect(state("updateID") == 0)
+    handle("update", args: [0.48, 48, true])
+    expect(state("updateID") == 1)
+    handle("update", args: [0.48, 48, true])
+    expect(state("updateID") == 2)
+    expect(element("galleryImageProgress").text == "impossible")
+}
+
+test "Finished download fills the ring, fades out and reports when gone" {
+    handle("update", args: [0.48, 48, true])
+    handle("finish")
+    expect(state("progress") == 1 && state("percent") == 100 && state("done"))
+    expect(element("galleryImageProgress").text == "impossible")
+    handle("update", args: [0.2, 20, false])
+    expect(!state("done"))
+}

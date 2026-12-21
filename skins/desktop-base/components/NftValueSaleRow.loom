@@ -1,0 +1,29 @@
+component NftValueSaleRow(entry, labelWidth, separator) {
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0) {
+            Rect().fill(.separator, opacity: 0.3).frame(width: labelWidth - 1).fillHeight()
+            Surface(role: .rule, shape: .rectangle) {}.frame(width: 1).fillHeight()
+            Spacer()
+        }.fillWidth().fillHeight()
+        HStack(spacing: 0) {
+            Text(entry.label).font(.body).lineLimit(1).padding(leading: 10, trailing: 10).frame(width: labelWidth)
+            HStack(spacing: 0) {
+                if entry.stars {
+                    Picture(name: "icon.starCurrency").contentMode("center").frame(width: 20, height: 20)
+                        .accessibility(l10n("VoiceOver.Common.Stars")).margin(trailing: 5)
+                }
+                Text(entry.value).font(.body).padding(v: 12).id(entry.id + "_value")
+                if entry.badge != nil && entry.badge != "" {
+                    TintedLabel(text: entry.badge, font: 11, ink: "accent").lineLimit(1)
+                        .padding(h: 5, v: 2).background(.accent, opacity: 0.2).cornerRadius(999, curve: "continuous")
+                        .accessibility(entry.help ?? "\(entry.label), \(entry.badge)").id(entry.id + "_badge")
+                        .onTap { if entry.help != nil { emit("priceHelp", entry.help) } }.margin(leading: 6)
+                }
+                Spacer()
+            }.pixelCenter("round").padding(leading: 10, trailing: 20)
+        }.pixelCenter("round").frame(minHeight: 40).fillWidth()
+        if separator {
+            VStack(spacing: 0) { Spacer(); Separator().frame(height: 1) }.fillWidth().fillHeight()
+        }
+    }.id(entry.id)
+}

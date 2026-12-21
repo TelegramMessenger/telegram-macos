@@ -13,17 +13,15 @@ state offline = false
 on primary() { emit("file") }
 
 component ResultIcon(entry) {
-    ZStack(alignment: .center) {
-        Image("puzzlepiece.extension.fill").font(size: 18, weight: .medium).color(.accent).frame(width: 20, height: 20)
-    }.frame(width: 36, height: 36).background(color(.accent, 0.12)).cornerRadius(10, curve: "continuous").accessibility(role: "none")
+    PluginTile(kind: .result).accessibility(role: "none")
 }
 
 component ResultRow(entry) {
     Row(id: "review:\(entry.id)", height: 52) {
         ResultIcon(entry: entry)
         VStack(spacing: 2, alignment: .leading) {
-            Text(entry.name).font(.row).color(.text).lineLimit(1).fillWidth()
-            Text(entry.publisher).font(size: 12).color(.secondary).lineLimit(1).fillWidth()
+            Label(text: entry.name, role: .row).lineLimit(1).fillWidth()
+            Label(text: entry.publisher, role: .callout, tone: .secondary).lineLimit(1).fillWidth()
         }.padding(leading: 10).grow(1)
         RowNext()
     }.onTap { emit("choose", entry.id) }
@@ -32,19 +30,19 @@ component ResultRow(entry) {
 component InlineState(title, text = "", loading = false) {
     VStack(spacing: 0, alignment: .center) {
         if loading {
-            Spinner().frame(width: 28, height: 28)
+            BusyIndicator(variant: .standard).frame(width: 28, height: 28)
         } else {
             Media("lottie:duck_empty").frame(width: 100, height: 100).accessibility(role: "none")
         }
-        Text(title).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(h: 24, top: 14).fillWidth()
-        if text != "" { Text(text).font(.body).color(.secondary).textAlign(.center).padding(h: 32, top: 6).fillWidth() }
+        Label(text: title, role: .heading).textAlign(.center).padding(h: 24, top: 14).fillWidth()
+        if text != "" { Label(text: text, role: .secondary).textAlign(.center).padding(h: 32, top: 6).fillWidth() }
     }.justify(.center).frame(minHeight: 300).fillWidth().id("state")
 }
 
 Screen {
     if !offline {
         HStack(spacing: 0) {
-            SearchField(l10n("Plugins.SearchPlaceholder"), text: $query).id("query").fillWidth()
+            SearchInput(text: $query, placeholder: l10n("Plugins.SearchPlaceholder")).id("query").fillWidth()
                 .onChange { emit("search", newValue) }.onTap { emit("search", query) }
         }.padding(h: pageInset, top: 4, bottom: 4).fillWidth()
     }

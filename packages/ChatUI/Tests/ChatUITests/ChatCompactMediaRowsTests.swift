@@ -1,0 +1,209 @@
+import AppKit
+import ChatHistoryModel
+import FoundationUtils
+import Postbox
+import TelegramCore
+import TelegramMedia
+import TelegramTheme
+import TelegramUtils
+import LoomAppKit; import Colors
+import XCTest
+@testable import ChatUI
+
+extension ChatHistoryMediaModeTests {
+    func testGameMessagePreviewsEligibilityAndButtonRows() throws {
+        try cardContext { context, peer, interaction in
+            installPreviewHooks()
+            let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 9_300_001),
+                                           representations: [.init(dimensions: PixelDimensions(width: 640, height: 360), resource: LocalFileMediaResource(fileId: 9_300_001), progressiveSizes: [], immediateThumbnailData: nil)],
+                                           immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let anim = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_300_020), resource: LocalFileMediaResource(fileId: 9_300_020), mimeType: "video/mp4", size: 2048,
+                                             attributes: [.Animated, .Video(duration: 2, size: PixelDimensions(width: 400, height: 300), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+            let imgGame = TelegramMediaGame(gameId: 9_300_010, accessHash: 1, name: "labgame", title: "Lab Game", description: "Tap bars", image: photo, file: nil)
+            let bareGame = TelegramMediaGame(gameId: 9_300_011, accessHash: 1, name: "labgame", title: "Lab Game", description: "Tap bars", image: nil, file: nil)
+            let animGame = TelegramMediaGame(gameId: 9_300_012, accessHash: 1, name: "animgame", title: "Anim Game", description: "Animated", image: nil, file: anim)
+
+            func gameMsg(_ game: TelegramMediaGame, text: String = "", action: ReplyMarkupButtonAction = .callback(requiresPassword: false, data: MemoryBuffer())) -> Message {
+                let play = ReplyMarkupMessageAttribute(rows: [.init(buttons: [.init(title: "Play", titleWhenForwarded: nil, action: action, style: nil)])], flags: [.inline], placeholder: nil)
+                return makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+                                           flags: [.Incoming], author: peer, text: text, attributes: [play], media: [game], peers: SimpleDictionary([peer.id: peer]))
+            }
+            guard case let .content(content)? = ChatCompactTextEntry.webpage(gameMsg(imgGame), allowsPreview: true) else { return XCTFail("game has preview") }
+            XCTAssertTrue(content.title == "labgame" && content.text == "Tap bars" && content.image != nil)
+            guard case .ignored? = ChatCompactTextEntry.webpage(gameMsg(imgGame), allowsPreview: false) else { return XCTFail("preview ignored when off") }
+
+            for (game, text) in [(imgGame, ""), (bareGame, ""), (imgGame, "Lab Game"), (bareGame, "Lab Game")] {
+                let msg = gameMsg(game, text: text)
+                XCTAssertTrue(ChatCompactTextEntry.eligible(cardEntry(msg), interaction: interaction, context: context))
+                guard case let .content(c)? = ChatCompactTextEntry.webpage(msg, allowsPreview: true) else { return XCTFail("missing preview") }
+                XCTAssertNotNil(ChatWebpagePreview(c, message: msg).kind)
+            }
+            for game in [imgGame, bareGame, animGame] {
+                for action in [ReplyMarkupButtonAction.callback(requiresPassword: false, data: MemoryBuffer()), .openWebApp] {
+                    let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(gameMsg(game, action: action)), interaction: interaction, presentation: theme, channelCommentButton: nil))
+                    _ = item.makeSize(460, oldWidth: 0)
+                    let preview = try XCTUnwrap(item.webpageLayout)
+                    XCTAssertTrue(item.markup != nil && item.height > 0 && item.body == nil)
+                    XCTAssertEqual(item.geometry?.contentSize.height, preview.size.height + ChatCompactRowGeometry.webpageInset)
+                }
+            }
+        }
+    }
+
+    func testSlotMachineDecodingAndDiceStickerRows() throws {
+        let decodeCases: [(Int32?, [SlotMachineValue.ReelValue], [Int]?, Bool, Bool)] = [
+            (nil, [.rolling, .rolling, .rolling], [8, 14, 20], false, false), (1, [.bar, .bar, .bar], [5, 11, 17], true, false),
+            (22, [.berries, .berries, .berries], [6, 12, 18], true, false), (43, [.lemon, .lemon, .lemon], nil, true, false),
+            (64, [.sevenWin, .sevenWin, .sevenWin], [3, 9, 15], true, true), (2, [.berries, .bar, .bar], nil, false, false)
+        ]
+        for (raw, reels, pack, jackpot, is777) in decodeCases {
+            let v = SlotMachineValue(rawValue: raw)
+            XCTAssertEqual([v.left, v.center, v.right], reels)
+            if let pack { XCTAssertEqual(v.packIndex, pack) }
+            XCTAssertTrue(v.jackpot == jackpot && v.is777 == is777)
+        }
+        XCTAssertEqual(Set((1 ... 64).map { SlotMachineValue(rawValue: Int32($0)) }).count, 64)
+
+        try cardContext { _, peer, interaction in
+            func diceMsg(_ emoji: String, _ value: Int32?) -> Message {
+                makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [TelegramMediaDice(emoji: emoji, value: value)], peers: SimpleDictionary([peer.id: peer]))
+            }
+            for value in [nil, 1, 64] as [Int32?] {
+                let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: cardEntry(diceMsg(slotsEmoji, value)), interaction: interaction, presentation: theme))
+                _ = item.makeSize(460, oldWidth: 0)
+                XCTAssertTrue(ChatLoomDrawnStickerPlayer.kind(of: item.media) == .slots && item.drawnStickerPlays && item.staticSticker == nil && item.geometry.content.size == CGSize(width: 128, height: 128))
+            }
+            let dice = diceMsg("\u{1F3B2}", 3)
+            let diceItem = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: cardEntry(dice), interaction: interaction, presentation: theme))
+            XCTAssertTrue(ChatLoomDrawnStickerPlayer.kind(of: diceItem.media) == .dice && diceItem.drawnStickerPlays)
+            XCTAssertEqual(ChatLoomDrawnDicePlay(message: dice, played: false), .end(animated: true))
+            XCTAssertEqual(ChatLoomDrawnDicePlay(message: dice, played: true), .end(animated: false))
+            XCTAssertEqual(ChatLoomDrawnDicePlay(message: diceMsg("\u{1F3B2}", 0), played: false), .idle)
+            XCTAssertEqual(ChatLoomDrawnDicePlay.side(3), "3\u{20E3}")
+            XCTAssertEqual(ChatLoomDrawnDicePlay.side(nil), diceIdle)
+        }
+    }
+
+    func testMusicAndFileAlbumsKeepCaptionsRepliesAndHitTesting() throws {
+        try cardContext { _, peer, interaction in
+            let size = CGSize(width: 460, height: 0)
+            let target = bubbleMessage(id: 5, flags: [.Incoming], peer: peer, author: peer, media: [])
+            func groupMsg(_ id: Int32, info: MessageGroupInfo, media: Media, text: String, reply: Bool = false) -> Message {
+                let attrs: [MessageAttribute] = reply ? [ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)] : []
+                return makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: Int64(info.stableId), groupInfo: info,
+                                           timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: text, attributes: attrs, media: [media], peers: SimpleDictionary([peer.id: peer]),
+                                           associatedMessages: reply ? SimpleDictionary([target.id: target]) : SimpleDictionary(), associatedMessageIds: reply ? [target.id] : [])
+            }
+            func grouped(_ msgs: [Message], info: MessageGroupInfo, render: ChatItemRenderType) -> ChatHistoryEntry {
+                .groupedPhotos(msgs.map { .MessageEntry($0, $0.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()) }, groupInfo: info)
+            }
+            let (musicInfo, fileInfo) = (MessageGroupInfo(stableId: 31), MessageGroupInfo(stableId: 41))
+            func musicAlbum(caption: Bool, reply: Bool, render: ChatItemRenderType) -> ChatHistoryEntry {
+                let m0 = groupMsg(20, info: musicInfo, media: localTestFile(20, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track 20", performer: "Band", waveform: nil), .FileName(fileName: "t20.mp3")]), text: "", reply: reply)
+                let m1 = groupMsg(21, info: musicInfo, media: localTestFile(21, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track 21", performer: "Band", waveform: nil), .FileName(fileName: "t21.mp3")]), text: caption ? "Album caption" : "")
+                return grouped([m0, m1], info: musicInfo, render: render)
+            }
+            func fileAlbum(_ texts: [String], _ render: ChatItemRenderType) -> ChatHistoryEntry {
+                grouped(texts.enumerated().map { idx, text in groupMsg(Int32(30 + idx), info: fileInfo, media: localTestFile(Int64(30 + idx), mime: "application/pdf", attributes: [.FileName(fileName: "r\(idx).pdf")]), text: text) }, info: fileInfo, render: render)
+            }
+
+            for render: ChatItemRenderType in [.bubble, .list] {
+                let plainM = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: musicAlbum(caption: false, reply: false, render: render), interaction: interaction, presentation: theme))
+                let capM = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: musicAlbum(caption: true, reply: false, render: render), interaction: interaction, presentation: theme))
+                let repM = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: musicAlbum(caption: false, reply: true, render: render), interaction: interaction, presentation: theme))
+                XCTAssertTrue(plainM.captions.isEmpty && plainM.compactReply == nil && capM.captions.first?.menuText?.attributedString.string == "Album caption")
+                let capFrame = try XCTUnwrap(capM.geometry.caption)
+                XCTAssertTrue(capFrame.minY >= capM.geometry.media.maxY && capM.height > plainM.height && repM.compactReply != nil && repM.height > plainM.height)
+
+                let plainF = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: fileAlbum(["", "", ""], render), interaction: interaction, presentation: theme))
+                let singleF = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: fileAlbum(["", "", "Only caption"], render), interaction: interaction, presentation: theme))
+                XCTAssertTrue(plainF.captions.isEmpty && singleF.captions.count == 1 && !singleF.inlineCaptions)
+                XCTAssertTrue(singleF.menuCaption(for: nil) === singleF.captions.first?.menuText && singleF.menuCaption(for: singleF.messages[2]) === singleF.captions.first?.menuText && singleF.menuCaption(for: singleF.messages[0]) == nil)
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(singleF.geometry.caption).minY, singleF.geometry.media.maxY - 0.5)
+
+                let twoF = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: fileAlbum(["First", "", "Third"], render), interaction: interaction, presentation: theme))
+                XCTAssertTrue(twoF.captions.count == 2 && twoF.inlineCaptions && twoF.geometry.caption == nil && twoF.trackFrames.count == 3 && twoF.captionFrames.count == 2)
+                XCTAssertTrue(twoF.menuCaption(for: twoF.messages[0]) === twoF.captions[0].menuText && twoF.menuCaption(for: twoF.messages[1]) == nil && twoF.menuCaption(for: twoF.messages[2]) === twoF.captions[1].menuText)
+                XCTAssertTrue(twoF.captionFrames[0].minY >= twoF.trackFrames[0].maxY - 0.5 && twoF.captionFrames[0].maxY <= twoF.trackFrames[1].minY + 0.5 && twoF.captionFrames[1].minY >= twoF.trackFrames[2].maxY - 0.5)
+                XCTAssertEqual(twoF.message(at: CGPoint(x: twoF.geometry.media.minX + 5, y: twoF.geometry.media.minY + twoF.trackFrames[2].midY))?.id, twoF.messages[2].id)
+            }
+            let first = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: fileAlbum(["a", "", ""], .bubble), interaction: interaction, presentation: theme))
+            XCTAssertEqual(ChatLoomRefusedRows.version(first), first.messages.reduce(0) { $0 &* 31 &+ Int($1.stableVersion) &+ Int(truncatingIfNeeded: $1.id.id) })
+        }
+    }
+
+    func testMediaStickerAlbumLocationAndAttachmentRowsShowReactions() throws {
+        try cardContext { context, peer, interaction in
+            TelegramUtilsHooks.install(.init(isLite: { _ in false }))
+            context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
+            let size = CGSize(width: 460, height: 0)
+            let reactionAttrs: [MessageAttribute] = [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .custom(1), count: 1, chosenOrder: 0)], recentPeers: [], topPeers: [])]
+            func entry(_ msg: Message, _ render: ChatItemRenderType = .bubble) -> ChatHistoryEntry {
+                .MessageEntry(msg, msg.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+            }
+
+            let author = user(context.peerId, name: "Me")
+            let target = bubbleMessage(id: 5, flags: [.Incoming], peer: peer, author: peer, media: [])
+            let dims = PixelDimensions(width: 512, height: 288)
+            let sticker = localTestFile(11, mime: "video/webm", attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: dims), .Video(duration: 2, size: dims, flags: [], preloadSize: nil, coverTime: nil, videoCodec: "vp9")])
+            let replyAttr = ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
+            func stickerRow(_ reacted: Bool) throws -> ChatCompactStickerItem {
+                let msg = makeChatTestMessage(stableId: 6, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 6), timestamp: 1_800_000_000, author: author,
+                                              attributes: [replyAttr] + (reacted ? reactionAttrs : []), media: [sticker], peers: SimpleDictionary([peer.id: peer, author.id: author]),
+                                              associatedMessages: SimpleDictionary([target.id: target]), associatedMessageIds: [target.id])
+                let item = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(msg), interaction: interaction, presentation: theme))
+                _ = item.makeSize(460, oldWidth: 0)
+                return item
+            }
+            let (plainSticker, reactedSticker) = (try stickerRow(false), try stickerRow(true))
+            let sFrame = try XCTUnwrap(reactedSticker.reactionsFrame)
+            XCTAssertTrue((try XCTUnwrap(reactedSticker.compactReply).model.isSideAccessory) && !reactedSticker.isIncoming)
+            XCTAssertEqual(reactedSticker.geometry.stamp, plainSticker.geometry.stamp)
+            XCTAssertTrue(reactedSticker.geometry.stamp.maxY <= sFrame.minY && sFrame.maxY <= reactedSticker.height)
+
+            let music = localTestFile(1, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
+            let round = localTestFile(2, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+            for (media, isRound) in [(music as Media, false), (round as Media, true)] {
+                for render: ChatItemRenderType in [.bubble, .list] {
+                    let base = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media]), render), interaction: interaction, presentation: theme))
+                    let row = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media], attributes: reactionAttrs), render), interaction: interaction, presentation: theme))
+                    let frame = try XCTUnwrap(row.reactionsFrame)
+                    XCTAssertTrue(base.reactionsLayout == nil && frame.size == row.reactionsLayout?.size && frame.minY >= row.geometry.media.maxY && frame.maxY <= row.height + 0.5 && row.height > base.height)
+                    XCTAssertEqual(frame.minY - (isRound && render == .bubble ? row.geometry.bubble.maxY : row.geometry.media.maxY), (isRound && render == .bubble) ? 4 : ChatCompactRowGeometry.reactionsInset, accuracy: 0.5)
+                }
+            }
+
+            let info = MessageGroupInfo(stableId: 9)
+            func album(_ reacted: Bool) -> ChatHistoryEntry {
+                let msgs = [20, 21].map { id in
+                    let f = localTestFile(Int64(id) + 10, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "T\(id)", performer: "B", waveform: nil), .FileName(fileName: "t\(id).mp3")])
+                    return makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), groupingKey: Int64(info.stableId), groupInfo: info,
+                                               timestamp: 1_800_000_000, flags: [.Incoming], author: peer, attributes: (reacted && id == 20) ? reactionAttrs : [], media: [f], peers: SimpleDictionary([peer.id: peer]))
+                }
+                return .groupedPhotos(msgs.map { entry($0) }, groupInfo: info)
+            }
+            let (plainAlbum, reactedAlbum) = (try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: album(false), interaction: interaction, presentation: theme)),
+                                              try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: album(true), interaction: interaction, presentation: theme)))
+            let reactedFrame = try XCTUnwrap(reactedAlbum.reactionsFrame)
+            XCTAssertTrue(plainAlbum.reactionsLayout == nil && reactedFrame.minY >= reactedAlbum.geometry.media.maxY && reactedAlbum.height > plainAlbum.height)
+
+            let map = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)
+            let venue = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: MapVenue(title: "Cafe", address: "1 St", provider: nil, id: nil, type: nil))
+            for media in [map, venue] {
+                let base = try XCTUnwrap(ChatCompactLocationItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media])), interaction: interaction, presentation: theme))
+                let row = try XCTUnwrap(ChatCompactLocationItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media], attributes: reactionAttrs)), interaction: interaction, presentation: theme))
+                _ = base.makeSize(460, oldWidth: 0); _ = row.makeSize(460, oldWidth: 0)
+                let frame = try XCTUnwrap(row.reactionsFrame)
+                XCTAssertTrue(base.reactionsLayout == nil && frame.minY >= row.geometry.content.maxY && frame.maxY <= row.height + 0.5 && row.height > base.height)
+            }
+
+            let voice = localTestFile(3, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
+            let doc = localTestFile(4, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
+            for media in [voice as Media, doc as Media] {
+                let base = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media]), .list), interaction: interaction, presentation: theme))
+                let row = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media], attributes: reactionAttrs), .list), interaction: interaction, presentation: theme))
+                XCTAssertGreaterThan(row.height, base.height)
+            }
+        }
+    }
+}

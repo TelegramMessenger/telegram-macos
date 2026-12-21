@@ -8,9 +8,11 @@ let package = Package(
     products: [
         .library(name: "NeuralActivityViews", targets: ["NeuralActivityViews"]),
     ],
+    dependencies: [],
     targets: [
         .target(
             name: "NeuralActivityViews",
+            dependencies: [],
             path: "Sources/NeuralActivityViews",
             swiftSettings: [
                 .unsafeFlags(["-O"], .when(configuration: .debug)),

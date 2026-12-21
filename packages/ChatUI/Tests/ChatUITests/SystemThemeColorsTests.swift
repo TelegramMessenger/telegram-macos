@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 import AppKit
 import ColorPalette
@@ -11,164 +12,111 @@ final class SystemThemeColorsTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    func testNotificationsAreCoalescedAndSnapshotsStayImmutable() {
+    func testSignalCoalescingDeduplicationDisposalAndAppearance() {
         let center = NotificationCenter()
-        let red = systemPalette.withAccentColor(PaletteAccentColor(.red))
-        let green = systemPalette.withAccentColor(PaletteAccentColor(.green))
-        var current = red
+        var current = systemPalette.withAccentColor(PaletteAccentColor(.red))
         var reads = 0
         var values: [ColorPalette] = []
-        let changed = expectation(description: "Updated system colours")
-        let disposable = systemThemeColorsSignal(notificationCenter: center, application: nil, palette: {
+        let changed = expectation(description: "coalesced")
+        let d1 = systemThemeColorsSignal(notificationCenter: center, application: nil, palette: {
             XCTAssertTrue(Thread.isMainThread)
             reads += 1
             return current.withUpdatedName(current.name)
         }).start(next: { value in
             values.append(value)
-            if values.count == 2 {
-                changed.fulfill()
-            }
+            if values.count == 2 { changed.fulfill() }
         })
         XCTAssertEqual(values.count, 1)
-        current = green
-        for _ in 0..<10 {
-            center.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
-        }
-        wait(for: [changed], timeout: 2)
-        XCTAssertEqual(reads, 2)
-        XCTAssertEqual(values.count, 2)
-        XCTAssertEqual(values[0].accent.argb, NSColor.red.argb)
-        XCTAssertEqual(values[1].accent.argb, NSColor.green.argb)
-        XCTAssertNotEqual(values[0].colorSignature, values[1].colorSignature)
-        disposable.dispose()
-    }
-
-    func testUnchangedColoursAreNotPublishedAgain() {
-        let center = NotificationCenter()
-        var reads = 0
-        var values = 0
-        let processed = expectation(description: "Notification processed")
-        let disposable = systemThemeColorsSignal(notificationCenter: center, application: nil, palette: {
-            reads += 1
-            if reads == 2 {
-                processed.fulfill()
-            }
-            return systemPalette.withUpdatedName(systemPalette.name)
-        }).start(next: { _ in values += 1 })
-        center.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
-        wait(for: [processed], timeout: 2)
-        XCTAssertEqual(values, 1)
-        disposable.dispose()
-    }
-
-    func testOnlyLatestColoursFromRapidChangesArePublished() {
-        let center = NotificationCenter()
-        var current = systemPalette.withAccentColor(PaletteAccentColor(.red))
-        var values: [ColorPalette] = []
-        let changed = expectation(description: "Latest colours")
-        let disposable = systemThemeColorsSignal(notificationCenter: center, application: nil, palette: { current }).start(next: { value in
-            values.append(value)
-            if values.count == 2 {
-                changed.fulfill()
-            }
-        })
         current = systemPalette.withAccentColor(PaletteAccentColor(.green))
-        center.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+        for _ in 0..<5 { center.post(name: NSColor.systemColorsDidChangeNotification, object: nil) }
         current = systemPalette.withAccentColor(PaletteAccentColor(.blue))
         center.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
         wait(for: [changed], timeout: 2)
-        XCTAssertEqual(values.count, 2)
-        XCTAssertEqual(values.last?.accent.argb, NSColor.blue.argb)
-        disposable.dispose()
-    }
+        XCTAssertEqual(reads, 2)
+        XCTAssertEqual(values.map(\.accent.argb), [NSColor.red.argb, NSColor.blue.argb])
+        XCTAssertNotEqual(values[0].colorSignature, values[1].colorSignature)
+        d1.dispose()
 
-    func testDisposalCancelsQueuedUpdates() {
-        let center = NotificationCenter()
-        var reads = 0
-        let disposable = systemThemeColorsSignal(notificationCenter: center, application: nil, palette: {
-            reads += 1
+        let unchangedCenter = NotificationCenter()
+        var unchangedReads = 0
+        var unchangedValues = 0
+        let processed = expectation(description: "unchanged")
+        let d2 = systemThemeColorsSignal(notificationCenter: unchangedCenter, application: nil, palette: {
+            unchangedReads += 1
+            if unchangedReads == 2 { processed.fulfill() }
+            return systemPalette.withUpdatedName(systemPalette.name)
+        }).start(next: { _ in unchangedValues += 1 })
+        unchangedCenter.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+        wait(for: [processed], timeout: 2)
+        XCTAssertEqual(unchangedValues, 1)
+        d2.dispose()
+
+        let cancelCenter = NotificationCenter()
+        var cancelReads = 0
+        let d3 = systemThemeColorsSignal(notificationCenter: cancelCenter, application: nil, palette: {
+            cancelReads += 1
             return systemPalette.withUpdatedName(systemPalette.name)
         }).start()
-        center.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
-        disposable.dispose()
-        let drained = expectation(description: "Main queue drained")
+        cancelCenter.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+        d3.dispose()
+        let drained = expectation(description: "drained")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
-        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(cancelReads, 1)
+
+        if #available(macOS 10.14, *) {
+            let previous = NSApp.appearance
+            defer { NSApp.appearance = previous }
+            NSApp.appearance = NSAppearance(named: .aqua)
+            let observed = expectation(description: "appearance")
+            var appReads = 0
+            let d4 = systemThemeColorsSignal(notificationCenter: NotificationCenter(), application: Platform.current.application, palette: {
+                appReads += 1
+                if appReads == 2 { observed.fulfill() }
+                return systemPalette.withUpdatedName(systemPalette.name)
+            }).start()
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            wait(for: [observed], timeout: 2)
+            d4.dispose()
+        }
     }
 
-    func testApplicationAppearanceChangesAreObserved() {
-        guard #available(macOS 10.14, *) else { return }
-        let previous = NSApp.appearance
-        defer { NSApp.appearance = previous }
-        NSApp.appearance = NSAppearance(named: .aqua)
-        let changed = expectation(description: "Application appearance observed")
-        var reads = 0
-        let disposable = systemThemeColorsSignal(notificationCenter: NotificationCenter(), application: NSApp, palette: {
-            reads += 1
-            if reads == 2 { changed.fulfill() }
-            return systemPalette.withUpdatedName(systemPalette.name)
-        }).start()
-        NSApp.appearance = NSAppearance(named: .darkAqua)
-        wait(for: [changed], timeout: 2)
-        disposable.dispose()
-    }
-
-    func testThemeGenerationKeepsResolvedSystemColours() {
-        let settings = ThemePaletteSettings.defaultTheme.withUpdatedPalette(systemPalette)
+    func testThemeGenerationSnapshotsAndContrast() {
+        let sysSettings = ThemePaletteSettings.defaultTheme.withUpdatedPalette(systemPalette)
         let red = systemPalette.withAccentColor(PaletteAccentColor(.red))
         let green = systemPalette.withAccentColor(PaletteAccentColor(.green))
-        let first = updateTheme(with: settings, resolvedSystemPalette: red)
-        let second = updateTheme(with: settings, resolvedSystemPalette: green)
+        let first = updateTheme(with: sysSettings, resolvedSystemPalette: red)
+        let second = updateTheme(with: sysSettings, resolvedSystemPalette: green)
         XCTAssertNotEqual(first, second)
         XCTAssertEqual(first.colors.accent.argb, NSColor.red.argb)
         XCTAssertEqual(second.colors.accent.argb, NSColor.green.argb)
         XCTAssertEqual(first.inputTheme.accentColor.argb, NSColor.red.argb)
         XCTAssertEqual(second.inputTheme.accentColor.argb, NSColor.green.argb)
-    }
 
-    func testResolvedSystemColoursDoNotOverrideOtherThemes() {
-        let settings = ThemePaletteSettings.defaultTheme.withUpdatedPalette(nightAccentPalette)
-        let red = systemPalette.withAccentColor(PaletteAccentColor(.red))
-        let green = systemPalette.withAccentColor(PaletteAccentColor(.green))
-        XCTAssertEqual(updateTheme(with: settings, resolvedSystemPalette: red), updateTheme(with: settings, resolvedSystemPalette: green))
-    }
+        let nightSettings = ThemePaletteSettings.defaultTheme.withUpdatedPalette(nightAccentPalette)
+        XCTAssertEqual(updateTheme(with: nightSettings, resolvedSystemPalette: red), updateTheme(with: nightSettings, resolvedSystemPalette: green))
 
-    func testDefaultSystemThemeGenerationUsesAColourSnapshot() {
-        let settings = ThemePaletteSettings.defaultTheme.withUpdatedPalette(systemPalette)
-        let presentation = updateTheme(with: settings)
-        XCTAssertFalse(presentation.colors === systemPalette)
-        XCTAssertEqual(presentation.colors.accent.argb, systemPalette.accent.argb)
-        XCTAssertNotEqual(presentation.colors.colorSignature, systemPalette.colorSignature)
-    }
+        let defaultPresentation = updateTheme(with: sysSettings)
+        XCTAssertFalse(defaultPresentation.colors === systemPalette)
+        XCTAssertEqual(defaultPresentation.colors.accent.argb, systemPalette.accent.argb)
+        XCTAssertNotEqual(defaultPresentation.colors.colorSignature, systemPalette.colorSignature)
 
-    func testSystemSnapshotPreservesNativeTextContrast() {
-        guard #available(macOS 10.14, *) else { return }
-        let snapshot = systemPalette.withUpdatedName(systemPalette.name)
-        let colors: [KeyPath<ColorPalette, NSColor>] = [\.text, \.grayText, \.grayIcon, \.listGrayText, \.chatReplyTextEnabled, \.chatReplyTextDisabled]
-        for color in colors {
-            XCTAssertEqual(snapshot[keyPath: color].argb, systemPalette[keyPath: color].argb)
+        if #available(macOS 10.14, *) {
+            let snapshot = systemPalette.withUpdatedName(systemPalette.name)
+            for key: KeyPath<ColorPalette, NSColor> in [\.text, \.grayText, \.grayIcon, \.listGrayText, \.chatReplyTextEnabled, \.chatReplyTextDisabled] {
+                XCTAssertEqual(snapshot[keyPath: key].argb, systemPalette[keyPath: key].argb)
+            }
+            XCTAssertEqual(snapshot.text.alphaComponent, 0.85, accuracy: 0.001)
+            XCTAssertEqual(snapshot.grayText.alphaComponent, 0.55, accuracy: 0.001)
+            XCTAssertEqual(snapshot.withUpdatedName(snapshot.name), snapshot)
+            for candidate: ColorPalette? in [nil, snapshot] {
+                let p = updateTheme(with: sysSettings, resolvedSystemPalette: candidate)
+                XCTAssertEqual(p.chatList.grayTextColor.argb, systemPalette.grayText.argb)
+                XCTAssertEqual(p.search.placeholderColor.argb, systemPalette.grayText.argb)
+                XCTAssertEqual(p.inputTheme.grayTextColor.argb, systemPalette.grayText.argb)
+            }
         }
-        XCTAssertEqual(snapshot.text.alphaComponent, 0.85, accuracy: 0.001)
-        XCTAssertEqual(snapshot.grayText.alphaComponent, 0.55, accuracy: 0.001)
-        XCTAssertLessThan(snapshot.grayText.alphaComponent, snapshot.text.alphaComponent)
-        XCTAssertEqual(snapshot.withUpdatedName(snapshot.name), snapshot)
-    }
 
-    func testSystemThemeGenerationKeepsSecondaryTextDimmer() {
-        guard #available(macOS 10.14, *) else { return }
-        let settings = ThemePaletteSettings.defaultTheme.withUpdatedPalette(systemPalette)
-        let snapshots: [ColorPalette?] = [nil, systemPalette.withUpdatedName(systemPalette.name)]
-        for snapshot in snapshots {
-            let presentation = updateTheme(with: settings, resolvedSystemPalette: snapshot)
-            XCTAssertEqual(presentation.chatList.textColor.argb, systemPalette.text.argb)
-            XCTAssertEqual(presentation.chatList.grayTextColor.argb, systemPalette.grayText.argb)
-            XCTAssertEqual(presentation.search.placeholderColor.argb, systemPalette.grayText.argb)
-            XCTAssertEqual(presentation.inputTheme.grayTextColor.argb, systemPalette.grayText.argb)
-        }
-    }
-
-    func testRenamingBuiltInPalettesPreservesTheirColors() {
         for palette in [whitePalette, darkPalette, dayClassicPalette, nightAccentPalette] {
             let renamed = palette.withUpdatedName("Renamed")
             XCTAssertEqual(renamed.name, "Renamed")

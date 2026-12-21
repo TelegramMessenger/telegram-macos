@@ -1,4 +1,3 @@
-import Foundation
 
 final class RunningExport {
     private(set) var session: AnyObject?

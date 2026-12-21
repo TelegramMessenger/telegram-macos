@@ -1,23 +1,48 @@
 func spokenOverviewRow(row, titles) = join(map(row.tiles, tile => trim(titles[tile.title] ?? tile.title) + ": " + tile.spokenValue), ", ")
 
-component OverviewPill(tile) {
-    HStack(spacing: 0) {
-        Text(tile.detail).font(size: 11, weight: "semibold").monospaced("digits").color(tile.tint == "" ? "secondary" : tile.tint).lineLimit(1).contentTransition("textMorph")
-    }.padding(h: tile.tint == "" ? 0 : 7).frame(height: 18)
-        .background(tile.tint == "" ? "clear" : color(light: tile.tint + "@0.13", dark: tile.tint + "@0.2"))
-        .cornerRadius(9)
-        .offset(y: 1)
-        .transition("softGrow@0.7|fade").animation(duration: 0.3, curve: "easeInOut")
+func compactOverviewNumber(number, locale) {
+    let integer = number == nil ? 0 : number >= 0 ? floor(number) : -floor(-number)
+    return number == nil || integer >= 1000000000000000 || integer < -9007199254740991 ? ""
+        : integer < 1000 ? str(integer)
+        : formatCompactNumber(integer, locale) ?? ""
+}
+
+func overviewInks(inks) = inks == nil || count(inks) < 3 ? [:]
+    : ["textMatchesGreen": inks[0] == inks[1], "textMatchesRed": inks[0] == inks[2], "redMatchesGreen": inks[2] == inks[1]]
+
+func overviewTile(item, index, colors) {
+    let value = item.value
+    let change = value.current - value.previous
+    let displayValue = value.value ?? compactOverviewNumber(value.current, nil)
+    let deltaMagnitude = value.deltaMagnitude ?? compactOverviewNumber(abs(change), nil)
+    let percentage = value.previous > 0 && change != 0 ? " (" + fixed(abs(change / value.previous) * 100, 2) + "%)" : ""
+    let detail = change == 0 ? "" : (change > 0 ? "+" : "-") + deltaMagnitude + percentage
+    let spoken = detail == "" ? displayValue : displayValue + " " + detail
+    let merged = change < 0 ? colors.textMatchesRed == true : colors.textMatchesGreen == true
+    let tint = detail == "" || merged ? "" : change < 0 && colors.redMatchesGreen != true ? "red" : "green"
+    return ["id": index, "title": item.title, "value": merged ? spoken : displayValue, "spokenValue": spoken,
+            "detail": merged ? "" : detail, "tint": tint]
+}
+
+func percentOverviewTile(title, percent, index) {
+    let text = fixed(abs(percent.value / percent.total) * 100, 2) + "%"
+    return ["id": index, "title": title, "value": text, "spokenValue": text, "detail": "", "tint": ""]
+}
+
+func overviewModel(tiles, loading, skeletonCount) {
+    let items = loading ? map(range(skeletonCount), index => ["id": index, "title": "0", "value": "0", "spokenValue": "0", "detail": "", "tint": ""]) : tiles
+    return ["id": "overview", "state": loading ? "skeleton" : "overview",
+            "rows": map(chunk(items, 2), (row, index) => ["id": index * 2, "tiles": row])]
 }
 
 component OverviewTile(tile, title, skeleton) {
-    ZStack(alignment: .topLeading) {
+    Surface(shape: .card) { ZStack(alignment: .topLeading) {
         VStack(spacing: 3, alignment: .leading) {
-            Text(title).font(size: 12).color(.secondary).lineLimit(1)
+            Label(text: title, role: .callout, tone: .secondary).lineLimit(1)
             Wrap(spacing: 8) {
-                Text(tile.value).font(size: 20, weight: "semibold").monospaced("digits").color(.text).lineLimit(1).contentTransition("textMorph")
+                StatsValue(text: tile.value, kind: .live)
                 if tile.detail != "" {
-                    ZStack { OverviewPill(tile: tile) }.frame(minHeight: 25)
+                    ZStack { StatsDelta(text: tile.detail, tint: tile.tint).offset(y: 1).transition("softGrow@0.7|fade").animation(duration: 0.3, curve: "easeInOut") }.frame(minHeight: 25)
                 }
             }.frame(minHeight: 18)
         }.padding(top: 11, leading: 14, bottom: 12, trailing: 14)
@@ -28,22 +53,82 @@ component OverviewTile(tile, title, skeleton) {
                 ShimmerBlock(radius: 7, color: color(light: "#0000000f", dark: "#ffffff12"), shine: color(light: "#ffffffbf", dark: "#ffffff29")).frame(width: 118, height: 18).margin(top: 9)
             }.padding(top: 14, leading: 14).transition(.fade).animation(duration: 0.22, curve: "easeOut")
         }
-    }.fillWidth().background(.card).cornerRadius(cardCornerRadius).accessibility(role: "none").id("overviewTile" + str(tile.id))
+    }.fillWidth() }.fillWidth().accessibility(role: "none").id("overviewTile" + str(tile.id))
 }
 
 component StatisticsOverview(overview, titles = [:]) {
-    let skeleton = overview.state == "skeleton"
-    let spoken = skeleton ? "" : join(map(overview.rows, row => spokenOverviewRow(row, titles)), ", ")
+    let model = overview
+    let labels = titles
+    let skeleton = model.state == "skeleton"
     VStack(spacing: 0) {
         VStack(spacing: 8) {
-            for row in overview.rows key row.id {
+            for row in model.rows key row.id {
                 HStack(spacing: 8, alignment: .top) {
                     for tile in row.tiles key tile.id {
-                        OverviewTile(tile: tile, title: titles[tile.title] ?? tile.title, skeleton: skeleton).fillWidth()
+                        OverviewTile(tile: tile, title: labels[tile.title] ?? tile.title, skeleton: skeleton).fillWidth()
                     }
                     if count(row.tiles) == 1 { Spacer().fillWidth() }
                 }.fillWidth()
             }
         }.frame(maxWidth: 600)
-    }.padding(h: pageInset).fillWidth().accessibility(skeleton ? l10n("VoiceOver.Common.Loading") : l10n("ChannelStats.Overview"), value: spoken)
+    }.padding(h: pageInset).fillWidth()
+        .accessibility(skeleton ? l10n("VoiceOver.Common.Loading") : l10n("ChannelStats.Overview"),
+            value: skeleton ? "" : join(map(model.rows, row => spokenOverviewRow(row, labels)), ", "))
+}
+
+func statsChartType(kind) = ["lines": "line", "twoAxis": "line", "pie": "percent", "area": "percent", "bars": "stackedBars", "currency": "stackedBars", "step": "step", "twoAxisStep": "step", "hourlyStep": "step", "twoAxisHourlyStep": "step", "twoAxis5MinStep": "step"][kind] ?? "line"
+
+func statsChartRange(kind, x, zoomed) {
+    let type = statsChartType(kind)
+    let n = count(x)
+    let interval = n > 1 && (type == "stackedBars" || type == "step") ? x[1] - x[0] : 0
+    let span = (n > 0 ? x[n - 1] - x[0] : 0) + interval
+    let start = span > 0 && !zoomed ? max(interval / span, 1 - 60 * 86400 / span) : 0
+    return [start, 1]
+}
+
+func statsChartOptions(kind, x, currency, rate, zoomable, zoomed) {
+    let type = statsChartType(kind)
+    let n = count(x)
+    let xFormat = zoomed
+        ? (n > 1 && x[1] - x[0] <= 300 ? "minutes5" : "hour")
+        : (["hourlyStep": "timeOfDay", "twoAxisHourlyStep": "hour", "twoAxis5MinStep": "minutes5"][kind] ?? "day")
+    return [
+        "dualAxis": kind == "twoAxis" || kind == "twoAxisStep" || kind == "twoAxisHourlyStep" || kind == "twoAxis5MinStep",
+        "xFormat": xFormat,
+        "currency": currency ?? "",
+        "rate": rate ?? 1,
+        "zoomable": zoomable == true,
+        "zoomed": zoomed == true,
+        "zoomToPie": type == "percent",
+        "minRange": (kind == "pie" || kind == "area" || kind == "bars" || kind == "currency" || kind == "step" || kind == "hourlyStep") ? 0.05 : 0.085
+    ]
+}
+
+component GrowthChart(chart, detail = nil) {
+    let active = detail.source == chart.source && detail.source != nil ? detail.data : chart
+    let chartType = active.kind == nil ? active.type : statsChartType(active.kind)
+    let chartRange = active.kind == nil ? active.range : statsChartRange(active.kind, active.x ?? [], active.zoomed == true)
+    let chartOptions = active.kind == nil ? active.options : statsChartOptions(active.kind, active.x ?? [], active.currency, active.rate, active.zoomable, active.zoomed)
+    let failed = chart.state == "error"
+    let singleSeriesHeight = 308
+    Card(trailing: 0) {
+        VStack(spacing: 0) {
+            if failed && chart.error == "" {
+                VStack(alignment: .center) { BusyIndicator(variant: .standard).frame(width: 30, height: 30) }.justify(.center).frame(height: singleSeriesHeight).fillWidth().id(chart.source)
+            } else if failed || chart.state == "skeleton" || chart.state == "chart" {
+                let strings = ["zoomOut": l10n("Graph.ZoomOut"), "total": l10n("Graph.Total")]
+                Chart(type: chartType, series: active.series, x: active.x, range: chartRange, options: chartOptions, strings: strings,
+                      loading: chart.state == "skeleton", skeletonSeries: chart.seriesCount, error: failed ? (chart.error ?? " ") : "")
+                    .onZoom { emit("statsChartZoom", chart.source, x) }
+                    .onZoomOut { emit("statsChartZoomOut", chart.id) }
+                    .frame(height: failed ? singleSeriesHeight : nil).fillWidth().id(chart.source)
+            }
+            if chart.state == "chart" {
+                ChartPreview(type: chartType, series: active.series, x: active.x, range: chartRange, options: chartOptions).fillWidth().id(chart.source + ":range")
+                Spacer().frame(height: 10)
+                ChartLegend(series: active.series).fillWidth()
+            }
+        }.padding(h: rowInset, v: 12)
+    }
 }

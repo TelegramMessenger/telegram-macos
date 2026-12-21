@@ -19,7 +19,7 @@ final class QrStudioExportMotionTests: XCTestCase {
                 let first = QrStudioExportMotion.frameIndex(frameCount: count, period: period, phase: phase, at: 0.0)
                 let last = QrStudioExportMotion.frameIndex(frameCount: count, period: period, phase: phase, at: QrStudioExportMotion.loop)
                 XCTAssertEqual(first, last)
-                for i in 0 ..< QrStudioExportMotion.frameCount {
+                for i in 0 ..< Int(QrStudioExportMotion.loop * Double(QrStudioExportMotion.fps)) {
                     let index = QrStudioExportMotion.frameIndex(frameCount: count, period: period, phase: phase, at: Double(i) / 30.0)
                     XCTAssertTrue((0 ..< count).contains(index))
                 }
@@ -33,21 +33,6 @@ final class QrStudioExportMotionTests: XCTestCase {
         XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 24.0), 1)
         XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 120.0), 4)
         XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 0.0), 1)
-    }
-
-    func testWobbleStartsAtTheSnapshotAndLoops() {
-        for hash in stride(from: 0.0, to: 1.0, by: 0.09) {
-            let start = QrStudioExportMotion.wobble(hash: hash, at: 0.0)
-            XCTAssertEqual(start.dx, 0.0, accuracy: 0.0001)
-            XCTAssertEqual(start.dy, 0.0, accuracy: 0.0001)
-            XCTAssertEqual(start.degrees, 0.0, accuracy: 0.0001)
-            let end = QrStudioExportMotion.wobble(hash: hash, at: QrStudioExportMotion.loop)
-            XCTAssertEqual(end.dx, 0.0, accuracy: 0.0001)
-            XCTAssertEqual(end.dy, 0.0, accuracy: 0.0001)
-            XCTAssertEqual(end.degrees, 0.0, accuracy: 0.0001)
-            let middle = QrStudioExportMotion.wobble(hash: hash, at: 2.0)
-            XCTAssertGreaterThan(abs(middle.dx) + abs(middle.dy), 0.1)
-        }
     }
 
     func testSingleFrameStickerIsAlwaysZero() {

@@ -1,0 +1,106 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state configuration = nil
+state placement = nil
+state source = nil
+state target = nil
+state frame = nil
+state frames = []
+state duration = 0.3
+state parentInteracted = false
+state dismissFromParent = false
+state reveal = nil
+state revealRun = 0
+state closing = false
+state carries = []
+
+func rect(x, y, width, height) = ["x": x, "y": y, "width": width, "height": height]
+func blend(a, b, t) = a + (b - a) * t
+func blendRect(a, b, t) = rect(blend(a.x, b.x, t), blend(a.y, b.y, t), blend(a.width, b.width, t), blend(a.height, b.height, t))
+
+func pickerPlacement(screen, anchorWidth, anchorHeight, rowY, moveTop) {
+    let extra = anchorHeight == 60 ? 0 : anchorHeight - 60 + ((rowY ?? 8) - 8) + (moveTop ? 46 : 0)
+    let raise = screen.y < 200
+    return [
+        "window": rect(screen.x - 10, screen.y + screen.height - 320 + (screen.height + 20) - 32 + 36 - extra, 360, 340),
+        "inset": 20,
+        "bar": rect(10, 5, anchorWidth - 20, anchorHeight - 20),
+        "raiseBy": raise ? 100 : 0,
+        "animateNew": !raise,
+        "moveMenuBy": moveTop ? -216 : 0
+    ]
+}
+
+func frameAt(elapsed, start, end) {
+    let expanded = rect(start.x - 2, start.y - 1.5, start.width + 4, start.height + 3)
+    let anticipation = sin(min(1, elapsed / 0.05) * 1.5707963267948966)
+    let swollen = blendRect(start, expanded, anticipation)
+    let progress = 1 - pow(1 - clamp((elapsed - 0.03) / 0.25, 0, 1), 3)
+    return blendRect(swollen, end, progress)
+}
+
+on configure(mode, ownPeer, glass, blur) {
+    let pickerMode = ownPeer ? "defaultTags" : mode
+    configuration = [
+        "mode": pickerMode,
+        "analytics": pickerMode == "messageEffects" ? "chat.message_effect_picker" : (pickerMode == "reactions" || pickerMode == "defaultTags") ? "chat.reaction_picker" : "",
+        "material": glass ? "glass" : blur ? "blur" : "plain"
+    ]
+}
+
+on place(screen, anchorWidth, anchorHeight, rowY, moveTop) {
+    placement = pickerPlacement(screen, anchorWidth, anchorHeight, rowY, moveTop)
+}
+
+func revealMask(frames, end, radius) = [
+    "width": map(frames, f => f.width), "height": map(frames, f => f.height),
+    "x": map(frames, f => f.x + f.width / 2 - end.x - end.width / 2),
+    "y": map(frames, f => f.y + f.height / 2 - end.y - end.height / 2),
+    "radius": [radius, radius]
+]
+
+on startReveal(start, end, keyframes, radius) {
+    source = start
+    target = end
+    frames = keyframes ? map(range(37), step => frameAt(step / 36 * duration, start, end)) : []
+    if keyframes && radius != nil {
+        revealRun += 1
+        reveal = revealMask(frames, end, radius)
+    }
+}
+
+func carryMotion(c) = [
+    "id": c.id,
+    "x": [c.start.x + c.start.width / 2 - c.end.x - c.end.width / 2, 0],
+    "y": [c.start.y + c.start.height / 2 - c.end.y - c.end.height / 2, 0],
+    "scaleX": [c.start.width / c.end.width, 1],
+    "scaleY": [c.start.height / c.end.height, 1]
+]
+
+on carry(items) {
+    carries = map(filter(items, c => c.start != c.end && c.end.width > 0 && c.end.height > 0), c => carryMotion(c))
+}
+
+on close() {
+    closing = true
+}
+
+on sample(elapsed) {
+    frame = frameAt(elapsed, source, target)
+}
+
+on parentPointer(pressed) {
+    dismissFromParent = !pressed && parentInteracted
+    parentInteracted = true
+}
+
+ZStack {
+    ZStack {}.id("reveal")
+        .keyframes(maskWidth: reveal?.width ?? [], maskHeight: reveal?.height ?? [], maskX: reveal?.x ?? [], maskY: reveal?.y ?? [],
+            maskRadius: reveal?.radius ?? [], maskCurve: "continuous", duration: duration, restart: revealRun)
+    ZStack {}.id("dismiss").keyframes(opacity: closing ? [1, 0] : [], opacityCurve: "easeOut", duration: 0.2)
+    for c in carries key c.id {
+        ZStack {}.id("carry." + c.id).keyframes(x: c.x, y: c.y, scaleX: c.scaleX, scaleY: c.scaleY, curve: "easeInOut", duration: duration)
+    }
+}.fillWidth().fillHeight().onTap {}.onMenu {}.cursor("arrow").accessibility(role: "none").id("parentShield")

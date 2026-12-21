@@ -1,0 +1,5 @@
+component SuggestionsGlass(radius) {
+    ZStack {
+        content
+    }.glass(radius: radius, tintAlpha: 1, shadow: true, border: true)
+}

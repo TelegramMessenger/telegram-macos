@@ -3,8 +3,8 @@ import SceneKit
 import SwiftSignalKit
 import TelegramMediaResources
 
-public enum BundledScene {
-    public static func scene(at url: URL, assets: URL? = Bundle.main.resourceURL) -> SCNScene? {
+enum BundledScene {
+    static func scene(at url: URL, assets: URL? = Bundle.main.resourceURL) -> SCNScene? {
         guard let scene = try? SCNScene(url: url, options: nil) else {
             return nil
         }
@@ -45,7 +45,7 @@ public enum BundledScene {
         }
     }
 
-    public static func load(_ name: String, apply: @escaping (SCNScene) -> Void) -> Disposable {
+    static func load(_ name: String, apply: @escaping (SCNScene) -> Void) -> Disposable {
         if let path = LocalBundleResources.path(name: name, ext: "scn") {
             if let scene = scene(at: URL(fileURLWithPath: path)) {
                 apply(scene)

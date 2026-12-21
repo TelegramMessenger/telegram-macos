@@ -1,0 +1,6 @@
+test "proposes saving a draft with confirmation" {
+    tap("propose")
+    expectCall("telegram.write.saveDraft", args: ["peer:2:42", "Thanks! Looking into this now."])
+    expect(element("status").text == "executed")
+    expect(element("undo").exists)
+}

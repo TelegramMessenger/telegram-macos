@@ -1,0 +1,3 @@
+component GiftMessagePreviewTitle(draft) {
+    Text(spans: draft.titleCaption.spans).textAlign(.center).frame(width: draft.titleCaption.width, height: draft.titleCaption.height).accessibility(role: "none").id("previewTitle")
+}

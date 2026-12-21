@@ -1,0 +1,7 @@
+test "an empty name shakes, a name finishes trimmed" {
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    type("name", "  Notes ")
+    handle("primary")
+    expectCall("ui.done", args: ["Notes"], count: 1)
+}

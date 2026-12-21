@@ -1,30 +1,136 @@
-meta ready = "data"
+meta ready = "cacheRead"
+meta readyWithoutTimeout = true
+meta navigationTitleState = "titleKey"
 meta background = "clear"
 meta structuralAnimation = 0
 meta acceptsFocus = false
 meta widthState = "width"
+meta heightState = "viewportHeight"
 meta lazyMargin = 0.5
 
-import storyMedia
+import format
+import dates from "telegram:dates"
+import stories
 import ui
 
+state session = ""
 state width = 600
-state data = ["standalone": false, "transparent": true, "albums": false, "showArchiveHeader": false, "top": 0, "bottom": 0, "empty": "", "selecting": false, "selected": [:], "block": 600, "left": 0, "tileWidth": 100, "tileHeight": 136, "columns": 4, "loading": false, "radius": 20, "ink": "text", "gray": "secondary", "accent": "accent", "fill": "card", "accentText": "accentText", "rows": []] from storyMedia.grid()
+state viewportHeight = 0
+state gridOffset = 0
+state accountPage = false
+state cacheRead = false
+state titleKey = ""
+state own = false
+state archived = false
+state panelMounted = false
+state panelVisible = false
+state panelRevision = 0
+let panelHeight = 50
+
+on appear() {
+    titleKey = archived ? "StoryMedia.Title.Archive" : (own ? "StoryMedia.Title.MyStories" : "")
+    emit("attach")
+}
+on total(value) {
+    emit("status", value > 0 ? lower(l10nPlural("ChatList.ArchiveStory.Count", value)) : nil)
+}
+on willAppear() { emit("resume") }
+on willDisappear() { emit("suspend") }
+on key(name) {
+    if name == "escape" && data.selecting { ui.publish(["action": "toggleSelection"]) }
+    else { ui.pass() }
+}
+on panelVisibility(visible) {
+    if panelVisible != visible {
+        panelVisible = visible
+        panelRevision = panelRevision + 1
+        let revision = panelRevision
+        emit("bottomInset", visible ? panelHeight + 10 : 0)
+        if visible { panelMounted = true }
+        else { after(0.2) { if panelRevision == revision { panelMounted = false } } }
+    }
+}
+
+state mutation = nil from stories.mediaPending(session)
+state pendingDelete = ""
+state data = ["standalone": false, "transparent": true, "albums": false, "isMy": false, "archive": false, "album": false, "isChannel": false, "pinnedIds": [], "pinLimit": 3, "selecting": false, "selected": [:], "loading": false, "plain": false, "theme": nil, "items": []] from stories.mediaGrid(session)
 
 func card() = min(600, width - 40)
 
 func cardLeft() = floor((width - card()) / 2 * 2) / 2
 
+func fitColumns(block, start, minimum) {
+    let fits = filter([6, 5, 4, 3, 2], c => c <= start && (block - c * 2) / c >= minimum)
+    return count(fits) > 0 ? fits[0] : 1
+}
+func gridLayout(w, standalone) {
+    let block = standalone ? min(600, w - 40) : w
+    let columns = fitColumns(block, fitColumns(w, 6, 100), 90)
+    let side = (block - columns * 2) / columns
+    return ["block": block, "left": standalone ? floor((w - block) / 2 * 2) / 2 : 0, "columns": columns, "tileWidth": ceil(side) + 2, "tileHeight": ceil(side * 1.36) + 2]
+}
+func postedGrid(w) {
+    let columns = fitColumns(w - 4, 6, 90)
+    let stride = max(3, floor((w - 4) / columns))
+    return ["block": stride * columns - 2, "left": floor((w - stride * columns + 2) / 2), "columns": columns, "tileWidth": stride, "tileHeight": round((stride - 2) * 1.46), "gap": 2]
+}
+func mediaGrid(w, standalone) = profileMediaList == 1 && !standalone ? postedGrid(w) : gridLayout(w, standalone)
+func rowPosition(i, n) = n <= 1 ? "single" : (i == 0 ? "first" : (i == n - 1 ? "last" : "inner"))
+func cellCorners(position, j, n, columns) = position != "last" && position != "single" ? [0, 0, 0, 0]
+    : (j == 0 ? [position == "single" ? 5 : 0, 0, 5, 0]
+    : (n == columns && j == n - 1 ? [0, position == "single" ? 5 : 0, 0, 5] : [0, 0, 0, 0]))
+func gridRow(items, i, n, next, g) {
+    let position = rowPosition(i, n)
+    let framed = !data.standalone && !data.plain && g.gap == nil
+    let top = g.gap == nil && !data.plain && (position == "first" || position == "single") ? 20 : 0
+    let bottom = g.gap == nil && !data.plain && (position == "last" || position == "single") ? 20 : 0
+    let tail = framed && next != nil && next < count(items) ? 20 : bottom
+    return ["id": "row." + items[0].id, "width": framed ? min(g.block, count(items) * g.tileWidth - 1) : g.block,
+        "height": framed || g.gap != nil ? g.tileHeight : g.tileHeight + 1, "tl": top, "tr": top, "bl": bottom, "br": tail,
+        "cells": map(items, (item, j) => ["item": item, "corners": g.gap != nil ? [0, 0, 0, 0] : cellCorners(position, j, count(items), g.columns)])]
+}
+func gridRows(g) {
+    let chunks = chunk(data.items, g.columns)
+    return map(chunks, (items, i) => gridRow(items, i, count(chunks), i + 1 < count(chunks) ? count(chunks[i + 1]) : nil, g))
+}
+func ink() = data.theme == nil ? "text" : data.theme.text
+func gray() = data.theme == nil ? "secondary" : data.theme.grayText
+func accent() = data.theme == nil ? "accent" : data.theme.accent
+func fill() = data.theme == nil ? "card" : data.theme.background
+func accentText() = data.theme == nil ? "accentText" : data.theme.background
+func radius() = data.plain ? 0 : 20
+func views(item) = item.seenCount == nil ? "" : formatCompactNumber(item.seenCount)
+func spokenDuration(item) = item.seconds == nil || item.seconds < 1 ? nil : formatDuration(item.seconds, "full")
+
+func hasRows() = count(data.items) > 0
+func showArchiveHeader() = data.standalone && hasRows() && data.archive && data.isMy
+func gapTop() = !data.standalone ? 0 : (!hasRows() || (data.isMy && !data.archive) ? 20 : 0)
+func gapBottom() = !data.standalone || !hasRows() ? 0 : (data.archive && data.isMy ? 40 : 20)
+func emptyKind() = hasRows() || !data.isMy || data.loading ? "" : (data.album ? "album" : (data.archive ? "archive" : "self"))
+
+func privacyIcon(audience) = audience == "closeFriends" ? "theme:Icon_PeerStory_CloseFriends:white"
+    : audience == "contacts" ? "theme:Icon_PeerStory_Contacts:white"
+    : audience == "nobody" ? "theme:Icon_PeerStory_SomeUsers:white"
+    : ""
+func tilePrivacy(item) = !item.own || item.audience == nil || data.selecting ? nil
+    : (item.pinned ? "theme:Icon_PeerStory_Pinned:white" : privacyIcon(item.audience))
+func durationText(item) = item.seconds == nil ? "" : padStart(format.duration(item.seconds), 5, "0")
+
+func archiveToast() = data.archive
+    ? l10n(data.isChannel ? "Story.Tooltip.SavedToProfile.Channel" : "Story.Tooltip.SavedToProfile")
+    : l10n(data.isChannel ? "Story.Tooltip.RemovedFromProfile.Channel" : "Story.Tooltip.RemovedFromProfile")
+func togglePinned(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : ids + [id]
+
 on scrollEnd() {
-    storyMedia.loadMore()
+    stories.mediaLoadMore(session)
 }
 
-func albumItems(menu) = (menu.newAlbum ? [["title": l10n("StoryMedia.Album.ContextMenu.NewAlbum"), "id": ["new", menu.id], "icon": "menu_folder_add"], ["separator": true]] : [])
+func albumItems(menu) = (count(menu.albums) < menu.albumsLimit ? [["title": l10n("StoryMedia.Album.ContextMenu.NewAlbum"), "id": ["new", menu.id], "icon": "menu_folder_add"], ["separator": true]] : [])
     + map(menu.albums, a => ["title": a.title, "id": ["album", menu.id, a.id], "checked": a.contains, "image": a.image])
 
 func storyItems(menu) = (count(albumItems(menu)) > 0 ? [["title": l10n("StoryMedia.Album.ContextMenu.AddToAlbum"), "icon": "menu_add_to_folder", "items": albumItems(menu)], ["separator": true]] : [])
     + [menu.inProfile ? ["title": l10n("StoryMedia.Archive"), "id": ["archive", menu.id], "icon": "menu_archive"] : ["title": l10n("StoryMedia.Unarchive"), "id": ["archive", menu.id], "icon": "menu_save_to_profile"]]
-    + [["title": l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), "id": ["pin", menu.id], "icon": menu.pinned ? "menu_unpin" : "menu_pin"]]
+    + [["title": l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), "id": ["pin", menu.id, menu.storyId], "icon": menu.pinned ? "menu_unpin" : "menu_pin"]]
     + [["title": l10n("Message.Context.Select"), "id": ["select", menu.id], "icon": "menu_check_selected"], ["separator": true]]
     + [["title": l10n("Message.Context.Delete"), "id": ["delete", menu.id], "icon": "menu_delete", "destructive": true]]
 
@@ -34,104 +140,157 @@ on storyMenu(menu) {
 
 on storyPick(pick) {
     if pick[0] == "album" {
-        storyMedia.storyAction("album", pick[1], pick[2])
+        ui.publish(["action": "album", "key": pick[1], "id": pick[2]])
+    } else if pick[0] == "pin" {
+        emit("togglePin", pick[2])
+    } else if pick[0] == "delete" {
+        pendingDelete = pick[1]
+        ui.confirm("deleteConfirmed", nil, l10n("Story.Confirm.Delete"), l10n("Modal.Delete"))
+    } else if pick[0] == "archive" {
+        stories.mediaStoryAction(session, "archive", pick[1])
     } else {
-        storyMedia.storyAction(pick[0], pick[1])
+        ui.publish(["action": pick[0], "key": pick[1]])
+    }
+}
+
+on deleteConfirmed() {
+    if pendingDelete != "" {
+        stories.mediaStoryAction(session, "delete", pendingDelete)
+        pendingDelete = ""
+    }
+}
+
+on togglePin(id) {
+    let next = togglePinned(data.pinnedIds, id)
+    if count(next) > data.pinLimit {
+        ui.toast(l10n("StoryMedia.Tooltip.Limit_other", data.pinLimit))
+    } else {
+        stories.mediaSetPinned(session, contains(data.pinnedIds, id) ? "unpinned" : "pinned", next, [])
+    }
+}
+
+on pinned() {
+    ui.toast(l10n("StoryMedia.Tooltip.Pinned_other", 1))
+}
+
+on unpinned() {
+    ui.toast(l10n("StoryMedia.Tooltip.Unpinned_other", 1))
+}
+
+on archived() {
+    ui.toast(archiveToast(), l10n(data.archive ? "Story.Tooltip.Saved.Title" : "Story.Tooltip.Removed.Title"))
+}
+
+on albumAdded(title) {
+    ui.toast(l10n("StoryMedia.Album.Alert.Added", title))
+}
+
+on albumRemoved(title) {
+    ui.toast(l10n("StoryMedia.Album.Alert.Removed", title))
+}
+
+on notice(kind) {
+    if kind == "error" {
+        ui.info(l10n("UnknownError"))
+    } else if kind == "deleted" {
+        ui.success(3)
     }
 }
 
 on press(item) {
     if data.selecting {
-        storyMedia.toggleStory(item.id)
+        ui.publish(["action": "toggleStory", "key": item.id])
     } else {
-        storyMedia.openStory(item.id)
+        ui.publish(["action": "openStory", "key": item.id])
     }
 }
 
-func spokenValue(story) = story.seenCount == nil ? (story.spokenDuration ?? "")
-    : (story.spokenDuration == nil ? "" : story.spokenDuration + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
+func spokenValue(story) = story.seenCount == nil ? (spokenDuration(story) ?? "")
+    : (spokenDuration(story) == nil ? "" : spokenDuration(story) + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
 
 component Duration(item) {
-    Text(item.duration).font(size: 10).color(.white).lineLimit(1)
-        .padding(leading: 6, trailing: 6, top: 3.5, bottom: 2.5).background(.black, opacity: 0.6)
-        .cornerRadius(item.streamable ? 8 : 9.5).margin(leading: 5, top: 5)
+    StoryGridDuration(text: durationText(item), live: item.streamable)
 }
 
-component Tile(item) {
+component Tile(item, corners, g) {
+    let pending = mutation != nil && mutation.story == item.storyId
+    let viewsText = views(item)
     ZStack(alignment: .topLeading) {
         if item.art != "" {
-            Image(item.art).frame(width: data.tileWidth - 1, height: data.tileHeight)
-                .cornerRadius(topLeading: item.tl, topTrailing: item.tr, bottomLeading: item.bl, bottomTrailing: item.br).clip()
-                .id("art.\(item.id)")
-            if item.duration != "" { Duration(item: item) }
+            MediaTileClip(corners: corners) {
+                Picture(name: item.art).frame(width: g.tileWidth - (g.gap ?? 1), height: g.tileHeight)
+            }.frame(width: g.tileWidth - (g.gap ?? 1), height: g.tileHeight).id("art.\(item.id)")
+            if item.seconds != nil { Duration(item: item) }
         } else {
-            Text(l10n("MediaCell.Unsupported")).font(size: 12, weight: .italic).color(.listGray).lineLimit(1)
-                .frame(maxWidth: data.tileWidth - 10).alignSelf(.center)
+            TintedLabel(text: l10n("MediaCell.Unsupported"), font: "callout", ink: "listGray", weight: "italic").lineLimit(1)
+                .frame(maxWidth: g.tileWidth - 10).alignSelf(.center)
         }
-        if item.views != "" {
-            HStack(spacing: 5) {
-                Image("icon.storySearchViews")
-                Text(item.views).font(size: 11).color(.white).lineLimit(1)
-            }.justify(.start).padding(leading: 10).frame(height: 20).fillWidth().pixelCenter("round").alignSelf(.bottomLeading)
-                .gradient(colors: [color("black@0.25", opacity: 0), "black@0.25", "black@0.25"], angle: 90, stops: [0, 0.7, 1])
+        if viewsText != "" {
+            MediaInfoStrip {
+                Icon("theme:Icon_ChannelViews:white")
+                Label(text: viewsText, role: .small, tone: .onColor).lineLimit(1)
+            }.alignSelf(.bottomLeading)
         }
-        if item.privacy != nil {
+        let privacy = tilePrivacy(item)
+        if privacy != nil {
             EdgeShadow(color: "black@0.25", edge: "top").frame(height: 20).fillWidth().alignSelf(.topLeading)
-            if item.privacy != "" {
-                Image(item.privacy).alignSelf(.topTrailing).margin(trailing: 5).offsetY(-5).id("privacy.\(item.id)")
+            if privacy != "" {
+                Icon(privacy).alignSelf(.topTrailing).margin(trailing: 5).offsetY(-5).id("privacy.\(item.id)")
             }
         }
-        if item.live { Image("icon.storySearchLivePhoto").margin(leading: 5, top: 5) }
+        if item.live { Icon("icon.storySearchLivePhoto").margin(leading: 5, top: 5) }
         if data.selecting {
             Checkbox(selected: data.selected[item.id] == true, selectedImage: data.selectedImage ?? "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
                 .alignSelf(.topTrailing).margin(top: 5, trailing: 5).transition("bounce")
         }
-    }.frame(width: data.tileWidth, height: data.tileHeight).pressOpacity(1)
-        .accessibility(l10n("VoiceOver.Common.Story") + ", " + item.date, role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : spokenValue(item))
+        if pending {
+            BusyIndicator(variant: .thumbnail).alignSelf(.center).id("busy." + item.id)
+        }
+    }.frame(width: g.tileWidth, height: g.tileHeight).pressOpacity(1).busy(pending)
+        .accessibility(l10n("VoiceOver.Common.Story") + ", " + dates.fullDate(item.timestamp), role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : spokenValue(item))
         .onTap { emit("press", item) }
-        .onMenu { storyMedia.storyMenu(item.id) }
+        .onMenu { if mutation == nil && data.isMy && !data.selecting { ui.publish(["action": "storyMenu", "key": item.id]) } }
         .id(item.id)
 }
 
-component GridRow(row) {
+component GridRow(row, g) {
     ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
+        MediaTileClip(corners: [row.tl, row.tr, row.bl, row.br]) {
             HStack(spacing: 0) {
-                for item in row.items key item.id {
-                    Tile(item: item)
+                for cell in slice(row.cells, 0, 6) key cell.item.id {
+                    Tile(item: cell.item, corners: cell.corners, g: g)
                 }
             }.justify(.start).align(.top)
-            if data.standalone && data.radius > 0 && row.bl == 0 {
-                Divider().fillWidth().alignSelf(.bottomLeading)
+            if data.standalone && radius() > 0 && row.bl == 0 {
+                Separator().fillWidth().alignSelf(.bottomLeading)
             }
         }.frame(width: row.width, height: row.height)
-            .cornerRadius(topLeading: row.tl, topTrailing: row.tr, bottomLeading: row.bl, bottomTrailing: row.br).clip()
-    }.padding(leading: data.left).frame(height: data.tileHeight + 1).fillWidth()
+    }.padding(leading: g.left).frame(height: g.tileHeight + (g.gap ?? 1)).fillWidth()
 }
 
-component HeaderCard(text) {
+component HeaderCard(text, g) {
     HStack(spacing: 0) {
-        VStack(spacing: 0) {
-            Text(text).font(size: 13).color(data.ink).padding(h: rowInset, v: 12).fillWidth()
-        }.frame(width: data.block).background(data.fill).cornerRadius(data.radius).clip()
+        StoryGridCard(width: g.block, fill: fill(), radius: radius()) {
+            TintedLabel(text: text, font: 13, ink: ink()).padding(h: rowInset, v: 12).fillWidth()
+        }
         Spacer()
-    }.padding(leading: data.left).fillWidth().id("header")
+    }.padding(leading: g.left).fillWidth().id("header")
 }
 
 component OwnEmpty(archive) {
     HStack(spacing: 0) {
-        VStack(spacing: 0) {
+        StoryGridCard(width: card(), fill: fill(), radius: radius()) {
             Media("lottie:stories_archive").frame(width: 120, height: 120).id("sticker")
-            Text(l10n(archive ? "StoryMedia.Archive.Empty.Title" : "StoryMedia.Empty.Title")).font(size: 15, weight: .medium).color(data.ink)
+            TintedLabel(text: l10n(archive ? "StoryMedia.Archive.Empty.Title" : "StoryMedia.Empty.Title"), font: "title", ink: ink(), weight: nil)
                 .textAlign(.center).frame(maxWidth: card() - 28).padding(top: 20).id("emptyTitle")
-            Text(l10n(archive ? "StoryMedia.Archive.Empty.Text" : "StoryMedia.Empty.Text")).font(size: 13).color(data.gray)
+            TintedLabel(text: l10n(archive ? "StoryMedia.Archive.Empty.Text" : "StoryMedia.Empty.Text"), font: "body", ink: gray(), weight: nil)
                 .textAlign(.center).frame(maxWidth: card() - 28).id("emptyText")
             if !archive {
-                TextButton(title: l10n("StoryMedia.Empty.Open"), size: 14, weight: "medium", color: data.accentText, background: data.accent, radius: 10, padH: 13, height: 40, scale: 1.03)
-                    .margin(top: 13).id("openArchive").onTap { storyMedia.openArchive() }
+                TextButton(title: l10n("StoryMedia.Empty.Open"), size: 14, weight: "medium", color: accentText(), background: accent(), radius: 10, padH: 13, height: 40, scale: 1.03)
+                    .margin(top: 13).id("openArchive").onTap { ui.publish(["action": "openArchive"]) }
             }
             Spacer().frame(height: archive ? 26 : 16)
-        }.padding(top: 12).frame(width: card()).background(data.fill).cornerRadius(data.radius).clip()
+        }.padding(top: 12)
         Spacer()
     }.padding(leading: cardLeft()).fillWidth().id("empty")
 }
@@ -139,61 +298,98 @@ component OwnEmpty(archive) {
 component AlbumEmpty() {
     VStack(spacing: 0) {
         Spacer()
-        Text(l10n("StoryMedia.Album.Empty.Header")).font(size: 15).color(data.ink).textAlign(.center).frame(maxWidth: width - 60).id("albumHeader")
-        Text(l10n("StoryMedia.Album.Empty.Text")).font(size: 14).color(data.gray).textAlign(.center).frame(maxWidth: width - 60).padding(top: 10).id("albumText")
-        TextButton(title: l10n("StoryMedia.Album.Empty.Action"), size: 13, color: "accentText", background: "accent", radius: 20, width: min(260, width - 40), height: 40, scale: 1.03)
-            .margin(top: 15).id("addStories").onTap { storyMedia.addStories() }
+        TintedLabel(text: l10n("StoryMedia.Album.Empty.Header"), font: 15, ink: ink()).textAlign(.center).frame(maxWidth: width - 60).id("albumHeader")
+        TintedLabel(text: l10n("StoryMedia.Album.Empty.Text"), font: 14, ink: gray()).textAlign(.center).frame(maxWidth: width - 60).padding(top: 10).id("albumText")
+        TextButton(title: l10n("StoryMedia.Album.Empty.Action"), size: 13, color: "accentText", background: "accent", radius: 20, width: min(260, width - 40), height: 40, scale: 1.03, loading: mutation != nil && mutation.action == "addStories")
+            .margin(top: 15).id("addStories").onTap { if mutation == nil { ui.publish(["action": "addStories"]) } }
         Spacer()
     }.fillWidth().id("empty")
 }
 
-component SkeletonGrid() {
-    let cols = max(1, data.columns ?? 4)
-    let w = data.tileWidth
-    let h = data.tileHeight
+component SkeletonGrid(g) {
+    let cols = g.columns
+    let w = g.tileWidth
+    let h = g.tileHeight
+    let gap = g.gap ?? 1
     let rowW = cols * w
-    let totalH = 2 * (h + 1)
+    let totalH = 2 * (h + gap)
     VStack(spacing: 0) {
         for r in [0, 1] key r {
             ZStack(alignment: .topLeading) {
-                HStack(spacing: 0) {
-                    for c in slice([0, 1, 2, 3, 4, 5], 0, cols) key c {
-                        ShimmerBlock(radius: 0, background: "clear", within: [rowW, totalH], at: [c * w, r * (h + 1)])
-                            .frame(width: w - 1, height: h).margin(trailing: 1)
-                    }
-                }.justify(.start).align(.top).frame(width: min(data.block, rowW - 1), height: h)
-                    .cornerRadius(topLeading: r == 0 ? data.radius : 0, topTrailing: r == 0 ? data.radius : 0, bottomLeading: 0, bottomTrailing: 0).clip()
-            }.padding(leading: data.left).frame(height: h + 1).fillWidth()
+                MediaTileClip(corners: [r == 0 && g.gap == nil ? radius() : 0, r == 0 && g.gap == nil ? radius() : 0, 0, 0]) {
+                    HStack(spacing: 0) {
+                        for c in slice([0, 1, 2, 3, 4, 5], 0, cols) key c {
+                            ShimmerBlock(radius: 0, background: "clear", within: [rowW, totalH], at: [c * w, r * (h + gap)])
+                                .frame(width: w - gap, height: h).margin(trailing: gap)
+                        }
+                    }.justify(.start).align(.top).frame(width: min(g.block, rowW - gap), height: h)
+                }.frame(width: min(g.block, rowW - gap), height: h)
+            }.padding(leading: g.left).frame(height: h + gap).fillWidth()
         }
     }.fillWidth().id("skeleton")
 }
 
-ScrollView {
-    if data.albums {
-        Media("storyMedia:albums").frame(height: 40).fillWidth().id("albums")
-        Spacer().frame(height: 12)
-    }
-    let header = data.showArchiveHeader ? l10n("StoryMedia.ArchiveText") : ""
-    if header != "" {
-        HeaderCard(text: header)
-    }
-    if data.top > 0 {
-        Spacer().frame(height: data.top)
-    }
-    if count(data.rows) > 0 {
-        List(spacing: 0) {
-            for row in data.rows key row.id {
-                GridRow(row: row).id(row.id)
-            }
-        }.fillWidth()
-        if data.bottom > 0 {
-            Spacer().frame(height: data.bottom)
+func showStoryAction() {
+    let g = mediaGrid(width, false)
+    let rows = ceil(count(data.items) / g.columns)
+    return accountPage && !data.selecting && !data.album && !data.loading && viewportHeight > 0 && gridOffset + viewportHeight + 120 >= 48 + rows * (g.tileHeight + (g.gap ?? 1))
+}
+
+component StoryGrid() {
+    StoryGridScroll(surface: data.transparent ? "plain" : (data.standalone ? "card" : "page")) {
+        let g = mediaGrid(width, data.standalone)
+        if data.albums {
+            Media("storyMedia:albums").frame(height: 40).fillWidth().id("albums")
+            if g.gap == nil { Spacer().frame(height: 12) }
         }
-    } else if data.loading == true {
-        SkeletonGrid()
-    } else if data.empty == "album" {
-        AlbumEmpty().fillHeight()
-    } else if data.empty != "" {
-        OwnEmpty(archive: data.empty == "archive")
+        if accountPage && !data.albums {
+            StoryAlbumBar(ink: "text", fill: "highlight") {
+                slot albums(selected, normal, fill, font) {
+                    Label(text: "+" + l10n("StoryMedia.Album.Add"), role: .headline, tone: .secondary)
+                }
+            }.fillWidth().frame(height: 40).onTap { ui.publish(["action": "newAlbum"]) }
+                .accessibility(l10n("StoryMedia.Album.Add"), role: "button").id("account-album")
+        }
+        if g.gap != nil { Spacer().frame(height: 8) }
+        if showArchiveHeader() {
+            HeaderCard(text: l10n("StoryMedia.ArchiveText"), g: g)
+        }
+        if gapTop() > 0 {
+            Spacer().frame(height: gapTop())
+        }
+        if hasRows() {
+            List(spacing: 0) {
+                for row in gridRows(g) key row.id {
+                    GridRow(row: row, g: g).id(row.id)
+                }
+            }.fillWidth()
+            if gapBottom() > 0 {
+                Spacer().frame(height: gapBottom())
+            }
+        } else if data.loading == true {
+            SkeletonGrid(g: g)
+        } else if emptyKind() == "album" {
+            AlbumEmpty().fillHeight()
+        } else if emptyKind() != "" {
+            OwnEmpty(archive: emptyKind() == "archive")
+        }
+    }.fillWidth().id("grid")
+}
+
+ZStack(alignment: .bottom) {
+    StoryGrid()
+    if showStoryAction() {
+        let title = l10n("StoryChatListView.AddStory")
+        Surface(role: .card, shape: .capsule) {
+            ButtonFrame(kind: .primary, shape: .capsule) {
+                HStack(spacing: 6) {
+                    TintedIcon(name: "td_profile_add_story", ink: "accentText", size: 23)
+                    TintedLabel(text: title, font: 14, ink: "accentText", weight: "semibold").lineLimit(1)
+                }.padding(h: 20).frame(height: 40)
+            }.onTap { ui.publish(["action": "addStory"]) }.accessibility(title, role: "button").id("account-story").margin(4)
+        }.aboveNatives().margin(bottom: 8)
     }
-}.fillWidth().fillHeight().background(data.transparent ? "clear" : (data.standalone ? "card" : "background")).id("grid")
+    if panelMounted {
+        VStack(spacing: 0) { HostedPane(source: "storyMedia:panel").id("story-panel") }.frame(height: panelHeight).fillWidth()
+    }
+}.fillWidth().fillHeight()

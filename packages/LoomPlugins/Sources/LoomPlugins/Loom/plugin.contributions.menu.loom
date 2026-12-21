@@ -1,0 +1,23 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state items = []
+
+func contributionRows(titles) = map(range(0, min(8, count(titles))), i => ["title": titles[i], "id": i])
+
+on rows(titles) {
+    items = contributionRows(titles)
+}
+
+on menu(titles) {
+    ui.menu("picked", contributionRows(titles))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

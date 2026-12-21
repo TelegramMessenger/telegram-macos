@@ -1,0 +1,126 @@
+test "the full player shows every control at the top of the playlist" {
+    set(compact: false)
+    expect(element("albumCover").frame.width == 172 && element("albumCover").frame.y == 21)
+    expect(element("volume").visible && element("shuffle").visible && element("repeat").visible && element("saveCurrent").visible)
+    expect(element("t0").frame.y == 435)
+    tap("shuffle")
+    expectCall("audioPlaylist.control", args: ["shuffle", false])
+    tap("artist")
+    expectCall("audioPlaylist.searchArtist", args: ["M83"])
+}
+
+test "scrolling the playlist collapses the player into a bar with its transport" {
+    set(compact: false)
+    scroll(172, id: "playlist")
+    expect(state("scrollY") == 172)
+    expect(!element("volume").visible && !element("shuffle").visible && !element("progress").visible)
+    scroll(400, id: "playlist")
+    expect(state("scrollY") > 344)
+    expect(element("barTitle").text == "Midnight City" && element("barArtist").text == "M83")
+    expect(element("playlistHeading").frame.y < 58)
+    tap("playPause")
+    expectCall("audioPlaylist.control", args: ["playPause", false])
+    tap("previous")
+    expectCall("audioPlaylist.control", args: ["previous", true])
+    tap("next")
+    expectCall("audioPlaylist.control", args: ["next", true])
+    tap("t9")
+    expectCall("audioPlaylist.control", args: ["track", "t9"])
+    tap("barLabel")
+    expect(state("scrollY") == 0)
+}
+
+test "track rows show their length, built in the document from the raw duration" {
+    set(tracks: ["mode": "profile", "title": "", "anchor": "a", "movable": false, "hasEarlier": false, "hasLater": false, "items": [
+        ["id": "a", "saveId": "1", "title": "Midnight City", "artist": "M83", "duration": 180, "artwork": ""],
+        ["id": "b", "saveId": "2", "title": "Long Mix", "artist": "M83", "duration": 3725, "artwork": ""],
+        ["id": "c", "saveId": "3", "title": "voice.ogg", "artist": "", "size": 5300000, "artwork": ""],
+        ["id": "d", "saveId": "4", "title": "exact.mp3", "artist": "", "size": 5242880, "artwork": ""],
+        ["id": "e", "saveId": "5", "title": "bare.mp3", "artist": "", "artwork": ""]]])
+    expect(element("a").text == (compact ? "M83 – Midnight City 03:00" : "Midnight City M83 03:00"))
+    expect(element("b").text == (compact ? "M83 – Long Mix 1:02:05" : "Long Mix M83 01:02:05"))
+    expect(element("e").text == "bare.mp3")
+}
+
+test "chat queues use message index order while profile queues keep source order" {
+    expect(count(trackQueue(["mode": "chat", "items": [["id": "b", "timestamp": 42, "namespace": 0, "message": 3], ["id": "a", "timestamp": 42, "namespace": 0, "message": 2, "hasArtwork": true], ["id": "d", "music": false], ["id": "c", "timestamp": 40], ["id": "c", "timestamp": 41]]]).items) == 3)
+    expect(trackQueue(["mode": "chat", "items": [["id": "b", "timestamp": 42, "namespace": 0, "message": 3], ["id": "a", "timestamp": 42, "namespace": 0, "message": 2, "hasArtwork": true], ["id": "d", "music": false], ["id": "c", "timestamp": 40], ["id": "c", "timestamp": 41]]]).items[0].id == "c" && trackQueue(["mode": "chat", "items": [["id": "b", "timestamp": 42, "namespace": 0, "message": 3], ["id": "a", "timestamp": 42, "namespace": 0, "message": 2, "hasArtwork": true], ["id": "d", "music": false], ["id": "c", "timestamp": 40], ["id": "c", "timestamp": 41]]]).items[0].timestamp == 40 && trackQueue(["mode": "chat", "items": [["id": "b", "timestamp": 42, "namespace": 0, "message": 3], ["id": "a", "timestamp": 42, "namespace": 0, "message": 2, "hasArtwork": true], ["id": "d", "music": false], ["id": "c", "timestamp": 40], ["id": "c", "timestamp": 41]]]).items[0].artwork == "")
+    expect(trackQueue(["mode": "chat", "items": [["id": "b", "timestamp": 42, "namespace": 0, "message": 3], ["id": "a", "timestamp": 42, "namespace": 0, "message": 2, "hasArtwork": true], ["id": "d", "music": false], ["id": "c", "timestamp": 40], ["id": "c", "timestamp": 41]]]).items[1].id == "a" && trackQueue(["mode": "chat", "items": [["id": "b", "timestamp": 42, "namespace": 0, "message": 3], ["id": "a", "timestamp": 42, "namespace": 0, "message": 2, "hasArtwork": true], ["id": "d", "music": false], ["id": "c", "timestamp": 40], ["id": "c", "timestamp": 41]]]).items[1].artwork == "playlist-artwork:a")
+    expect(trackQueue(["mode": "chat", "items": [["id": "b", "timestamp": 42, "namespace": 0, "message": 3], ["id": "a", "timestamp": 42, "namespace": 0, "message": 2, "hasArtwork": true], ["id": "d", "music": false], ["id": "c", "timestamp": 40], ["id": "c", "timestamp": 41]]]).items[2].id == "b")
+    expect(trackQueue(["mode": "profile", "items": [["id": "b", "timestamp": 42, "hasArtwork": true], ["id": "a", "timestamp": 41]]]).items[0].artwork == "profile-artwork:b")
+    expect(trackQueue(nil) == nil)
+}
+
+test "profile gradient prefers gifts then profile colours then status colours" {
+    expect(shownPalette(nil) == nil)
+    expect(shownPalette(["nameMain": 255, "status": "17"]).top == "#0000ff")
+    expect(shownPalette(["main": 255, "secondary": 65535, "nameMain": 0]).top == "#00ffff")
+    expect(shownPalette(["main": 255, "gift": ["inner": 16777217, "outer": 255, "pattern": "1"]]).top == "#000001")
+}
+
+test "compact playlist opens on tracks without a cover or collapsing controls" {
+    set(compact: true, inlinePanel: true)
+    expect(!element("albumCover").exists && !element("playPause").exists)
+    expect(element("t0").visible && !element("close").exists)
+    tap("t0")
+    expectCall("audioPlaylist.control", args: ["track", "t0"])
+}
+
+test "inline queue starts on the current track and keeps the user scroll on refresh" {
+    set(compact: true, inlinePanel: true, anchored: false, playback: ["trackId": "t4"])
+    handle("change", args: ["queueData"])
+    expectCall("scroll.toOffset", args: ["playlist", 196, false], count: 1)
+    expect(state("anchored"))
+    handle("change", args: ["queueData"])
+    expectCall("scroll.toOffset", count: 1)
+}
+
+test "inline queue waits for a matching track when playback arrives after the list" {
+    set(compact: true, inlinePanel: true, anchored: false, playback: ["trackId": "missing"])
+    handle("change", args: ["queueData"])
+    handle("playlistScrolled", args: [0, 0])
+    expect(!state("anchored"))
+    set(playbackData: ["trackId": "t1", "played": 27, "playing": true])
+    handle("change", args: ["playbackData"])
+    expectCall("scroll.toOffset", args: ["playlist", 49, false], count: 1)
+}
+
+test "inline queue fits the list once loading finishes and skips a lone song" {
+    expect(panelHeight(0) == 0 && panelHeight(1) == 0)
+    expect(panelHeight(2) == 116 && panelHeight(5) == 263)
+    expect(panelHeight(6) == 290 && panelHeight(50) == 290)
+    set(inlinePanel: true, queueData: ["mode": "chat", "anchor": "", "items": []])
+    handle("change", args: ["queueData"])
+    expect(state("queueHeight") == nil)
+    set(queueData: ["mode": "chat", "anchor": "a", "items": [["id": "a"], ["id": "a"], ["id": "b", "music": false]]])
+    handle("change", args: ["queueData"])
+    expect(state("queueHeight") == 0)
+}
+
+test "open queue height tracks music rows across reloads and closes on a single track" {
+    set(inlinePanel: true, queueData: ["mode": "chat", "anchor": "a", "items": [["id": "a"], ["id": "b"]]])
+    handle("change", args: ["queueData"])
+    expect(state("queueHeight") == 116)
+    set(queueData: ["mode": "chat", "anchor": "", "items": []])
+    handle("change", args: ["queueData"])
+    expect(state("queueHeight") == 116)
+    set(queueData: ["mode": "chat", "anchor": "a", "items": [["id": "a"], ["id": "b"], ["id": "c"], ["id": "d"], ["id": "e"], ["id": "f"]]])
+    handle("change", args: ["queueData"])
+    expect(state("queueHeight") == 290)
+    set(queueData: ["mode": "chat", "anchor": "a", "items": [["id": "a"], ["id": "b"], ["id": "c"]]])
+    handle("change", args: ["queueData"])
+    expect(state("queueHeight") == 165)
+    set(queueData: ["mode": "chat", "anchor": "a", "items": [["id": "a"]]])
+    handle("change", args: ["queueData"])
+    expect(state("queueHeight") == 0)
+}
+
+test "standalone player does not request popover sizing" {
+    set(inlinePanel: false)
+    handle("change", args: ["queueData"])
+    expect(state("queueHeight") == nil)
+}
+
+test "compact queue keeps the panel shadow in its hover area" {
+    expect(compact ? panelHover.margin == 10 && panelHover.delay == 0.3 : panelHover == nil)
+}

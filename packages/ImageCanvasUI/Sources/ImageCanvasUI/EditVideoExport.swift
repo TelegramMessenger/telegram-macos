@@ -15,25 +15,9 @@ public enum EditVideoTool: String, CaseIterable, Equatable {
     case highlights
     case shadows
     case vignette
-
-    public var minimum: Int {
-        switch self {
-        case .enhance, .fade, .vignette:
-            return 0
-        default:
-            return -100
-        }
-    }
-
-    public var maximum: Int {
-        return 100
-    }
 }
 
 public struct EditVideoTint: Equatable {
-    public static let shadowsColors: [UInt32] = [0xff4d4d, 0xf48022, 0xffcd00, 0x81d281, 0x71c5d6, 0x0072bc, 0x662d91]
-    public static let highlightsColors: [UInt32] = [0xef9286, 0xeacea2, 0xf2e17c, 0xa4edae, 0x89dce5, 0x2e8bc8, 0xcd98e5]
-
     public var shadowsColor: UInt32?
     public var shadowsIntensity: Int
     public var highlightsColor: UInt32?
@@ -58,71 +42,21 @@ public enum EditVideoQuality: Int, CaseIterable, Equatable {
     case high
     case veryHigh
 
-    public var maxSide: CGFloat {
+    private var profile: (maxSide: CGFloat, videoBitrate: Int, resolution: Int) {
         switch self {
-        case .veryLow:
-            return 480
-        case .low:
-            return 640
-        case .medium:
-            return 848
-        case .high:
-            return 1280
-        case .veryHigh:
-            return 1920
+        case .veryLow: return (480, 400_000, 240)
+        case .low: return (640, 700_000, 360)
+        case .medium: return (848, 1_600_000, 480)
+        case .high: return (1280, 3_000_000, 720)
+        case .veryHigh: return (1920, 6_600_000, 1080)
         }
     }
 
-    public var videoBitrate: Int {
-        switch self {
-        case .veryLow:
-            return 400_000
-        case .low:
-            return 700_000
-        case .medium:
-            return 1_600_000
-        case .high:
-            return 3_000_000
-        case .veryHigh:
-            return 6_600_000
-        }
-    }
-
-    public var audioBitrate: Int {
-        switch self {
-        case .veryLow, .low:
-            return 32_000
-        default:
-            return 64_000
-        }
-    }
-
-    public var audioChannels: Int {
-        switch self {
-        case .veryLow, .low:
-            return 1
-        default:
-            return 2
-        }
-    }
-
-    var resolution: Int {
-        switch self {
-        case .veryLow: return 240
-        case .low: return 360
-        case .medium: return 480
-        case .high: return 720
-        case .veryHigh: return 1080
-        }
-    }
-
-    public var title: String {
-        "\(resolution)p"
-    }
-
-    public var shortTitle: String {
-        self == .veryHigh ? "HD" : String(resolution)
-    }
+    public var maxSide: CGFloat { profile.maxSide }
+    public var videoBitrate: Int { profile.videoBitrate }
+    public var audioChannels: Int { self == .veryLow || self == .low ? 1 : 2 }
+    public var audioBitrate: Int { audioChannels == 1 ? 32_000 : 64_000 }
+    var resolution: Int { profile.resolution }
 
     public static func bestAvailable(for size: CGSize) -> EditVideoQuality {
         let side = max(size.width, size.height)
@@ -151,20 +85,20 @@ public struct EditVideoOrientation: Equatable {
     }
 }
 
-public struct EditVideoRenderSpec {
+struct EditVideoRenderSpec {
     public var url: URL
-    public var trimStart: Double
-    public var trimEnd: Double
-    public var isMuted: Bool
-    public var tools: [EditVideoTool: Int]
-    public var tint: EditVideoTint
-    public var orientation: EditVideoOrientation
-    public var crop: CGRect?
-    public var overlay: CGImage?
-    public var overlayAtTime: ((Double) -> CGImage?)?
-    public var quality: EditVideoQuality?
+    var trimStart: Double
+    var trimEnd: Double
+    var isMuted: Bool
+    var tools: [EditVideoTool: Int]
+    var tint: EditVideoTint
+    var orientation: EditVideoOrientation
+    var crop: CGRect?
+    var overlay: CGImage?
+    var overlayAtTime: ((Double) -> CGImage?)?
+    var quality: EditVideoQuality?
 
-    public init(url: URL, trimStart: Double, trimEnd: Double, isMuted: Bool, tools: [EditVideoTool: Int] = [:], tint: EditVideoTint = EditVideoTint(), orientation: EditVideoOrientation = .up, crop: CGRect? = nil, overlay: CGImage? = nil, quality: EditVideoQuality? = nil, overlayAtTime: ((Double) -> CGImage?)? = nil) {
+    init(url: URL, trimStart: Double, trimEnd: Double, isMuted: Bool, tools: [EditVideoTool: Int] = [:], tint: EditVideoTint = EditVideoTint(), orientation: EditVideoOrientation = .up, crop: CGRect? = nil, overlay: CGImage? = nil, quality: EditVideoQuality? = nil, overlayAtTime: ((Double) -> CGImage?)? = nil) {
         self.url = url
         self.trimStart = trimStart
         self.trimEnd = trimEnd
@@ -178,16 +112,16 @@ public struct EditVideoRenderSpec {
         self.quality = quality
     }
 
-    public var hasAdjustments: Bool {
+    var hasAdjustments: Bool {
         return tools.values.contains(where: { $0 != 0 }) || !tint.isDefault
     }
 
-    public var needsRender: Bool {
+    var needsRender: Bool {
         return hasAdjustments || orientation != .up || crop != nil || overlay != nil || overlayAtTime != nil || quality != nil
     }
 }
 
-public enum EditVideoRenderer {
+enum EditVideoRenderer {
     private static let source = """
     float editSigmoid(float value, float strength) {
         float t = 1.0 / (1.0 - strength);
@@ -273,7 +207,7 @@ public enum EditVideoRenderer {
 
     private static let kernel: CIColorKernel? = CIColorKernel(source: source)
 
-    public static let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+    static let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
 
     static func components(_ hex: UInt32?) -> CIVector {
         guard let hex = hex else {
@@ -286,7 +220,7 @@ public enum EditVideoRenderer {
         return CGFloat(tools[tool] ?? 0) / 100.0
     }
 
-    public static func adjust(_ image: CIImage, tools: [EditVideoTool: Int], tint: EditVideoTint, enhance: [CIFilter]) -> CIImage {
+    static func adjust(_ image: CIImage, tools: [EditVideoTool: Int], tint: EditVideoTint, enhance: [CIFilter]) -> CIImage {
         var result = image
         let extent = image.extent
         let enhanceValue = value(.enhance, in: tools)
@@ -317,7 +251,7 @@ public enum EditVideoRenderer {
         return output.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
     }
 
-    public static func orient(_ image: CIImage, _ orientation: EditVideoOrientation) -> CIImage {
+    static func orient(_ image: CIImage, _ orientation: EditVideoOrientation) -> CIImage {
         let extent = image.extent
         let width = extent.width
         let height = extent.height
@@ -333,7 +267,7 @@ public enum EditVideoRenderer {
         return moved.transformed(by: transform).cropped(to: CGRect(x: 0, y: 0, width: outWidth, height: outHeight))
     }
 
-    public static func cropRect(_ crop: CGRect?, in size: CGSize) -> CGRect {
+    static func cropRect(_ crop: CGRect?, in size: CGSize) -> CGRect {
         guard let crop = crop else {
             return CGRect(origin: .zero, size: size)
         }
@@ -343,13 +277,13 @@ public enum EditVideoRenderer {
         return rect.intersection(CGRect(origin: .zero, size: size))
     }
 
-    public static func croppedSize(display: CGSize, spec: EditVideoRenderSpec) -> CGSize {
+    static func croppedSize(display: CGSize, spec: EditVideoRenderSpec) -> CGSize {
         let oriented = spec.orientation.swapsSides ? CGSize(width: display.height, height: display.width) : display
         let rect = cropRect(spec.crop, in: oriented)
         return CGSize(width: max(1, rect.width), height: max(1, rect.height))
     }
 
-    public static func outputSize(display: CGSize, spec: EditVideoRenderSpec) -> CGSize {
+    static func outputSize(display: CGSize, spec: EditVideoRenderSpec) -> CGSize {
         let cropped = croppedSize(display: display, spec: spec)
         let quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
         let scale = min(1.0, quality.maxSide / max(cropped.width, cropped.height))
@@ -358,7 +292,7 @@ public enum EditVideoRenderer {
         return CGSize(width: width, height: height)
     }
 
-    public static func render(_ source: CIImage, spec: EditVideoRenderSpec, enhance: [CIFilter], outputSize: CGSize?, time: Double = 0) -> CIImage {
+    static func render(_ source: CIImage, spec: EditVideoRenderSpec, enhance: [CIFilter], outputSize: CGSize?, time: Double = 0) -> CIImage {
         var image = adjust(source, tools: spec.tools, tint: spec.tint, enhance: enhance)
         if let overlay = spec.overlayAtTime?(time) ?? spec.overlay {
             let extent = image.extent
@@ -377,7 +311,7 @@ public enum EditVideoRenderer {
         return image
     }
 
-    public static func enhanceFilters(for asset: AVAsset, at seconds: Double) -> [CIFilter] {
+    static func enhanceFilters(for asset: AVAsset, at seconds: Double) -> [CIFilter] {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 512, height: 512)
@@ -387,7 +321,7 @@ public enum EditVideoRenderer {
         return CIImage(cgImage: frame).autoAdjustmentFilters(options: [.redEye: false])
     }
 
-    public static func videoComposition(for asset: AVAsset, spec: EditVideoRenderSpec, outputSize: CGSize?, enhanceAt seconds: Double = 0) -> AVMutableVideoComposition {
+    static func videoComposition(for asset: AVAsset, spec: EditVideoRenderSpec, outputSize: CGSize?, enhanceAt seconds: Double = 0) -> AVMutableVideoComposition {
         let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhanceFilters(for: asset, at: seconds) : []
         let composition = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
             let output = render(request.sourceImage, spec: spec, enhance: enhance, outputSize: outputSize, time: request.compositionTime.seconds)
@@ -402,21 +336,12 @@ public enum EditVideoRenderer {
     }
 }
 
-public enum EditVideoExport {
-    public static let minimumTrimDuration: Double = 1.0
-    public static let minimumTrimmableDuration: Double = 1.5
+enum EditVideoExport {
+    static let minimumTrimDuration: Double = 1.0
+    static let minimumTrimmableDuration: Double = 1.5
     static let epsilon: Double = 0.01
 
-    public static func duration(of url: URL) -> Double {
-        let seconds = CMTimeGetSeconds(AVURLAsset(url: url).duration)
-        return seconds.isFinite ? max(0, seconds) : 0
-    }
-
-    public static func hasAudio(_ url: URL) -> Bool {
-        return !AVURLAsset(url: url).tracks(withMediaType: .audio).isEmpty
-    }
-
-    public static func displaySize(of url: URL) -> CGSize {
+    static func displaySize(of url: URL) -> CGSize {
         guard let track = AVURLAsset(url: url).tracks(withMediaType: .video).first else {
             return CGSize(width: 16, height: 9)
         }
@@ -468,21 +393,25 @@ public enum EditVideoExport {
         return composition
     }
 
-    public static func outputDimensions(_ spec: EditVideoRenderSpec, display: CGSize) -> CGSize {
+    static func outputDimensions(_ spec: EditVideoRenderSpec, display: CGSize) -> CGSize {
         if spec.needsRender {
             return EditVideoRenderer.outputSize(display: display, spec: spec)
         }
         return CGSize(width: floor(display.width), height: floor(display.height))
     }
 
-    public static func frame(_ spec: EditVideoRenderSpec, maxSide: CGFloat) -> CGImage? {
-        let asset = AVURLAsset(url: spec.url)
+    static func still(_ asset: AVAsset, at seconds: Double) -> CGImage? {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         generator.maximumSize = CGSize(width: 1920, height: 1920)
-        guard let still = try? generator.copyCGImage(at: CMTime(seconds: spec.trimStart, preferredTimescale: 600), actualTime: nil) else {
+        return try? generator.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil)
+    }
+
+    static func frame(_ spec: EditVideoRenderSpec, maxSide: CGFloat) -> CGImage? {
+        let asset = AVURLAsset(url: spec.url)
+        guard let still = still(asset, at: spec.trimStart) else {
             return nil
         }
         let enhance = (spec.tools[.enhance] ?? 0) > 0 ? EditVideoRenderer.enhanceFilters(for: asset, at: spec.trimStart) : []
@@ -497,21 +426,7 @@ public enum EditVideoExport {
         return EditVideoRenderer.context.createCGImage(image, from: CGRect(origin: .zero, size: target))
     }
 
-    public static func export(_ spec: EditVideoRenderSpec, to url: URL) -> Signal<Bool, NoError> {
-        return export(spec) |> map { result in
-            guard let result = result else {
-                return false
-            }
-            try? FileManager.default.removeItem(at: url)
-            if (try? FileManager.default.moveItem(at: result, to: url)) != nil {
-                return true
-            }
-            try? FileManager.default.removeItem(at: result)
-            return false
-        }
-    }
-
-    public static func exportProgressively(_ spec: EditVideoRenderSpec, to url: URL, useStreamingWriter: Bool = true) -> Signal<PendingVideoRenderEvent, NoError> {
+    static func exportProgressively(_ spec: EditVideoRenderSpec, to url: URL, useStreamingWriter: Bool = true) -> Signal<PendingVideoRenderEvent, NoError> {
         return Signal { subscriber in
             guard url.standardizedFileURL != spec.url.standardizedFileURL else {
                 subscriber.putNext(.completed(false))
@@ -535,7 +450,7 @@ public enum EditVideoExport {
                     return .single(value)
                 }
             } else {
-                result = export(spec)
+                result = spec.needsRender ? reencode(spec) : passthrough(spec)
             }
             let disposable = result.start(next: { result in
                 guard !cancelled.with({ $0 }) else {
@@ -568,13 +483,6 @@ public enum EditVideoExport {
         }
     }
 
-    static func export(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
-        if spec.needsRender {
-            return reencode(spec)
-        }
-        return passthrough(spec)
-    }
-
     static func passthrough(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
         return Signal { subscriber in
             guard let composition = trimmedComposition(spec), let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
@@ -604,6 +512,52 @@ public enum EditVideoExport {
         } |> runOn(.concurrentDefaultQueue())
     }
 
+    private struct ReencodeFormat {
+        let spec: EditVideoRenderSpec
+        let outputSize: CGSize
+        let quality: EditVideoQuality
+
+        init(_ spec: EditVideoRenderSpec) {
+            let display = displaySize(of: spec.url)
+            self.spec = spec
+            outputSize = EditVideoRenderer.outputSize(display: display, spec: spec)
+            quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
+        }
+
+        func videoOutput(for composition: AVMutableComposition) -> AVAssetReaderVideoCompositionOutput {
+            let rendered = EditVideoRenderer.videoComposition(for: composition, spec: spec, outputSize: outputSize)
+            let output = AVAssetReaderVideoCompositionOutput(videoTracks: composition.tracks(withMediaType: .video),
+                videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+            output.videoComposition = rendered
+            output.alwaysCopiesSampleData = false
+            return output
+        }
+
+        func audioOutput(for composition: AVMutableComposition) -> AVAssetReaderAudioMixOutput? {
+            let tracks = composition.tracks(withMediaType: .audio)
+            guard !spec.isMuted, !tracks.isEmpty else { return nil }
+            return AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: linearPCMAudioSettings(channelCount: quality.audioChannels))
+        }
+
+        var videoSettings: [String: Any] {
+            [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: Int(outputSize.width),
+                AVVideoHeightKey: Int(outputSize.height),
+                AVVideoCompressionPropertiesKey: [
+                    AVVideoAverageBitRateKey: quality.videoBitrate,
+                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                    AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC
+                ]
+            ]
+        }
+
+        var audioSettings: [String: Any] {
+            [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100,
+             AVNumberOfChannelsKey: quality.audioChannels, AVEncoderBitRateKey: quality.audioBitrate]
+        }
+    }
+
     static func streamingReencode(_ spec: EditVideoRenderSpec, fileGrowth: @escaping (String, Int64, Int64) -> Void) -> Signal<URL?, NoError> {
         return Signal { subscriber in
             let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_video_stream_\(Int64.random(in: 0 ... Int64.max)).mp4")
@@ -619,33 +573,24 @@ public enum EditVideoExport {
                 fail()
                 return EmptyDisposable
             }
-            let display = displaySize(of: spec.url)
-            let outputSize = EditVideoRenderer.outputSize(display: display, spec: spec)
-            let quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
-            let videoComposition = EditVideoRenderer.videoComposition(for: composition, spec: spec, outputSize: outputSize)
-            let videoOutput = AVAssetReaderVideoCompositionOutput(videoTracks: composition.tracks(withMediaType: .video), videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
-            videoOutput.videoComposition = videoComposition
-            videoOutput.alwaysCopiesSampleData = false
+            let format = ReencodeFormat(spec)
+            let videoOutput = format.videoOutput(for: composition)
             guard reader.canAdd(videoOutput) else { fail(); return EmptyDisposable }
             reader.add(videoOutput)
-            let audioTracks = composition.tracks(withMediaType: .audio)
-            let audioOutput: AVAssetReaderAudioMixOutput?
-            var audioSettings: [String: Any] = [:]
-            if !spec.isMuted, !audioTracks.isEmpty {
-                let output = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: linearPCMAudioSettings(channelCount: quality.audioChannels))
-                guard reader.canAdd(output) else { fail(); return EmptyDisposable }
-                reader.add(output)
-                audioOutput = output
-                audioSettings = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: quality.audioChannels, AVEncoderBitRateKey: quality.audioBitrate]
-            } else {
-                audioOutput = nil
+            let audioOutput = format.audioOutput(for: composition)
+            if let audioOutput {
+                guard reader.canAdd(audioOutput) else { fail(); return EmptyDisposable }
+                reader.add(audioOutput)
             }
             let sourceRate = composition.tracks(withMediaType: .video).first?.nominalFrameRate ?? 30
-            let configuration = EditVideoStreamingConfiguration(videoSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: Int(outputSize.width), AVVideoHeightKey: Int(outputSize.height), AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: quality.videoBitrate, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel, AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC]], audioSettings: audioSettings, dimensions: outputSize, frameRate: Int32(max(1, sourceRate.rounded())))
+            let configuration = EditVideoStreamingConfiguration(
+                videoSettings: format.videoSettings, audioSettings: audioOutput == nil ? [:] : format.audioSettings,
+                dimensions: format.outputSize, frameRate: Int32(max(1, sourceRate.rounded()))
+            )
             let writer = EditVideoStreamingWriter(expectedDuration: composition.duration.seconds)
             writer.setup(configuration: configuration, outputPath: url.path)
-            writer.setupVideoInput(configuration: configuration, preferredTransform: nil, sourceFrameRate: sourceRate)
-            if audioOutput != nil { writer.setupAudioInput(configuration: configuration) }
+            writer.setupVideoInput(configuration: configuration, sourceFrameRate: sourceRate)
+            if audioOutput != nil { writer.enableAudio() }
             writer.onFileGrowth = { size, headerSize in
                 if !stopped.with({ $0 }), !finished.with({ $0 }) {
                     fileGrowth(url.path, size, headerSize)
@@ -674,40 +619,35 @@ public enum EditVideoExport {
                     subscriber.putCompletion()
                 }
             }
-            writer.requestVideoDataWhenReady(on: queue) {
-                while writer.isReadyForMoreVideoData {
-                    if !stopped.with({ $0 }), reader.status == .reading, let buffer = videoOutput.copyNextSampleBuffer() {
-                        if !writer.appendVideoBuffer(buffer) {
-                            _ = stopped.swap(true)
-                            reader.cancelReading()
-                            writer.cancelWriting()
-                            fail()
-                            return
-                        }
-                    } else {
-                        writer.markVideoAsFinished()
+            func drain(
+                _ output: AVAssetReaderOutput,
+                ready: () -> Bool,
+                append: (CMSampleBuffer) -> Bool,
+                markFinished: () -> Void
+            ) {
+                while ready() {
+                    guard !stopped.with({ $0 }), reader.status == .reading, let buffer = output.copyNextSampleBuffer() else {
+                        markFinished()
                         if remaining.modify({ $0 - 1 }) == 0 { finish() }
+                        return
+                    }
+                    guard append(buffer) else {
+                        _ = stopped.swap(true)
+                        reader.cancelReading()
+                        writer.cancelWriting()
+                        fail()
                         return
                     }
                 }
             }
+            writer.requestVideoDataWhenReady(on: queue) {
+                drain(videoOutput, ready: { writer.isReadyForMoreVideoData }, append: writer.appendVideoBuffer,
+                      markFinished: writer.markVideoAsFinished)
+            }
             if let audioOutput {
                 writer.requestAudioDataWhenReady(on: queue) {
-                    while writer.isReadyForMoreAudioData {
-                        if !stopped.with({ $0 }), reader.status == .reading, let buffer = audioOutput.copyNextSampleBuffer() {
-                            if !writer.appendAudioBuffer(buffer) {
-                                _ = stopped.swap(true)
-                                reader.cancelReading()
-                                writer.cancelWriting()
-                                fail()
-                                return
-                            }
-                        } else {
-                            writer.markAudioAsFinished()
-                            if remaining.modify({ $0 - 1 }) == 0 { finish() }
-                            return
-                        }
-                    }
+                    drain(audioOutput, ready: { writer.isReadyForMoreAudioData }, append: writer.appendAudioBuffer,
+                          markFinished: writer.markAudioAsFinished)
                 }
             }
             return ActionDisposable {
@@ -734,30 +674,15 @@ public enum EditVideoExport {
                 fail()
                 return EmptyDisposable
             }
-            let display = displaySize(of: spec.url)
-            let outputSize = EditVideoRenderer.outputSize(display: display, spec: spec)
-            let quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
-            let videoComposition = EditVideoRenderer.videoComposition(for: composition, spec: spec, outputSize: outputSize)
-
-            let videoOutput = AVAssetReaderVideoCompositionOutput(videoTracks: composition.tracks(withMediaType: .video), videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
-            videoOutput.videoComposition = videoComposition
-            videoOutput.alwaysCopiesSampleData = false
+            let format = ReencodeFormat(spec)
+            let videoOutput = format.videoOutput(for: composition)
             guard reader.canAdd(videoOutput) else {
                 fail()
                 return EmptyDisposable
             }
             reader.add(videoOutput)
 
-            let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: Int(outputSize.width),
-                AVVideoHeightKey: Int(outputSize.height),
-                AVVideoCompressionPropertiesKey: [
-                    AVVideoAverageBitRateKey: quality.videoBitrate,
-                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-                    AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC
-                ]
-            ])
+            let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: format.videoSettings)
             videoInput.expectsMediaDataInRealTime = false
             guard writer.canAdd(videoInput) else {
                 fail()
@@ -766,15 +691,8 @@ public enum EditVideoExport {
             writer.add(videoInput)
 
             var pairs: [(AVAssetReaderOutput, AVAssetWriterInput, String)] = [(videoOutput, videoInput, "video")]
-            let audioTracks = composition.tracks(withMediaType: .audio)
-            if !spec.isMuted, !audioTracks.isEmpty {
-                let output = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: linearPCMAudioSettings(channelCount: quality.audioChannels))
-                let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC,
-                    AVSampleRateKey: 44100,
-                    AVNumberOfChannelsKey: quality.audioChannels,
-                    AVEncoderBitRateKey: quality.audioBitrate
-                ])
+            if let output = format.audioOutput(for: composition) {
+                let input = AVAssetWriterInput(mediaType: .audio, outputSettings: format.audioSettings)
                 input.expectsMediaDataInRealTime = false
                 if reader.canAdd(output), writer.canAdd(input) {
                     reader.add(output)

@@ -1,0 +1,3 @@
+component PickerPages(material) {
+    ZStack { content }.clip()
+}

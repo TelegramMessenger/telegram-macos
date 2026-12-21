@@ -1,0 +1,18 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state size = [0, 0]
+state origin = 0
+
+func fadeBand(height, origin) {
+    let top = max(0, min(origin, height))
+    return ["y": top, "height": height - top]
+}
+
+ZStack(alignment: .topLeading) {
+    let band = fadeBand(size[1], origin)
+    QuoteFadeMask()
+        .frame(width: size[0], height: band.height).offset(y: band.y).pixelSnap(false)
+}.frame(width: size[0], height: size[1]).pixelSnap(false).accessibility(role: "none")

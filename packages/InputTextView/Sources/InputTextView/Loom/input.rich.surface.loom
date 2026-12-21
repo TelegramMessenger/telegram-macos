@@ -1,0 +1,38 @@
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state editorSize = [0, 0]
+state emoji = nil
+state emojiOrigin = [0, 0]
+state emojiHovered = false
+state fade = ["o": 1, "from": nil, "d": 0, "c": "easeOut", "k": 0]
+
+func pickerDelay(hovered) = hovered ? 0.015 : 0
+
+on configureEmoji(asset) {
+    emoji = asset
+    if asset == nil {
+        emojiOrigin = [0, 0]
+        emojiHovered = false
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    Media("rich-input-editor").frame(width: editorSize[0], height: editorSize[1]).pixelSnap(false).id("rich-input-editor")
+    if emoji != nil {
+        ImageButton(image: emoji.image, width: emoji.width, height: emoji.height, scale: 1.03, hardImage: true, animated: false)
+            .offset(x: emojiOrigin[0], y: emojiOrigin[1])
+            .pixelSnap(false)
+            .aboveNatives(emojiOrigin[0] < editorSize[0] && emojiOrigin[1] < editorSize[1])
+            .takesFocus(false)
+            .accessibility(emoji.label, role: "button")
+            .onHover { emojiHovered = hovering }
+            .onTap { emit("rich-input-emoji", pickerDelay(emojiHovered)) }
+            .id("rich-input-emoji")
+    }
+}
+    .fillWidth()
+    .fillHeight()
+    .opacity(fade.o)
+    .animation(duration: fade.from == nil ? fade.d : 0, curve: fade.c)
+    .keyframes(opacity: fade.from == nil ? [] : [fade.from, fade.o], duration: fade.d, curve: fade.c, restart: fade.k)

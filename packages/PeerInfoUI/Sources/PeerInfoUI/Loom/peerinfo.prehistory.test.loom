@@ -1,0 +1,199 @@
+test "unchanged hidden channel closes" {
+    set(peerId: "42", group: false, history: ["visible": false])
+    expect(element("visibilityFooter").text == "New members won't see earlier messages.")
+    handle("done")
+    expectCall("ui.done", args: [], count: 1)
+    expectEvent("save", count: 0)
+}
+
+test "unchanged visible channel closes" {
+    set(peerId: "42", group: false, history: ["visible": true])
+    expect(element("visibilityFooter").text == "New Members will see messages that were sent before they joined.")
+    handle("done")
+    expectCall("ui.done", args: [], count: 1)
+    expectEvent("save", count: 0)
+}
+
+test "unchanged hidden group uses the group explanation" {
+    set(peerId: "42", group: true, history: ["visible": false])
+    expect(element("visibilityFooter").text == "New members won't see more than 100 previous messages.")
+    handle("done")
+    expectCall("ui.done", args: [], count: 1)
+    expectEvent("save", count: 0)
+}
+
+test "switching to visible in a group converts it with the spinner in Done" {
+    scenario("convertSucceeds")
+    set(peerId: "42", group: true, history: ["visible": false])
+    tap("visible")
+    expect(element("visibilityFooter").text == "New Members will see messages that were sent before they joined.")
+    handle("done")
+    expectCall("peers.upgradeGroup", args: ["42"], count: 1)
+    expectCall("peers.setHistoryVisible", count: 0)
+    expectEvent("save", count: 0)
+    expect(state("bar").loading == true)
+    expect(state("saving") == true)
+    handle("done")
+    tap("hidden")
+    expectCall("peers.upgradeGroup", count: 1)
+    expect(state("selection") == true)
+}
+
+test "a failed conversion gives Done back with the unknown error" {
+    scenario("convertFails")
+    set(peerId: "42", group: true, history: ["visible": false])
+    tap("visible")
+    handle("done")
+    advance(25)
+    expect(state("bar").loading == false)
+    expect(state("saving") == false)
+    expectCall("ui.info", count: 1)
+    handle("done")
+    expectCall("peers.upgradeGroup", count: 2)
+}
+
+test "too many channels gives Done back without another alert" {
+    scenario("convertTooMany")
+    set(peerId: "42", group: true, history: ["visible": false])
+    tap("visible")
+    handle("done")
+    advance(25)
+    expect(state("bar").loading == false)
+    expectCall("ui.open", count: 1)
+    expectCall("ui.info", count: 0)
+}
+
+test "switching to hidden with a linked discussion group asks, then unlinks with the spinner in Done" {
+    scenario("unlinkConfirmed")
+    set(peerId: "42", group: false, history: ["visible": true, "linked": true, "title": "Daily News", "canUnlink": true])
+    tap("hidden")
+    expect(element("visibilityFooter").text == "New members won't see earlier messages.")
+    handle("done")
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.info", count: 0)
+    expectCall("peers.unlinkDiscussion", args: ["42"], count: 1)
+    expectCall("peers.setHistoryVisible", count: 0)
+    expectEvent("save", count: 0)
+    expect(state("bar").loading == true)
+}
+
+test "declining the unlink question gives Done back and writes nothing" {
+    scenario("unlinkDeclined")
+    set(peerId: "42", group: false, history: ["visible": true, "linked": true])
+    tap("hidden")
+    handle("done")
+    advance(25)
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.unlinkDiscussion", count: 0)
+    expect(state("bar").loading == false)
+    expect(state("saving") == false)
+}
+
+test "agreeing without the rights to unlink says so and writes nothing" {
+    scenario("unlinkConfirmed")
+    set(peerId: "42", group: false, history: ["visible": true, "linked": true, "title": "Daily News", "canUnlink": false])
+    tap("hidden")
+    handle("done")
+    advance(25)
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.info", count: 1)
+    expectCall("peers.unlinkDiscussion", count: 0)
+    expect(state("saving") == false)
+}
+
+test "selecting visible again closes without submitting" {
+    set(peerId: "42", group: false, history: ["visible": true])
+    tap("visible")
+    expect(element("visibilityFooter").text == "New Members will see messages that were sent before they joined.")
+    handle("done")
+    expectCall("ui.done", args: [], count: 1)
+    expectEvent("save", count: 0)
+}
+
+test "selecting hidden again closes without submitting" {
+    set(peerId: "42", group: false, history: ["visible": false])
+    tap("hidden")
+    expect(element("visibilityFooter").text == "New members won't see earlier messages.")
+    handle("done")
+    expectCall("ui.done", args: [], count: 1)
+    expectEvent("save", count: 0)
+}
+
+test "the live default can catch up with the local choice" {
+    set(peerId: "42", group: false, history: ["visible": false])
+    tap("visible")
+    set(peerId: "42", history: ["visible": true])
+    expect(element("visibilityFooter").text == "New Members will see messages that were sent before they joined.")
+    handle("done")
+    expectCall("ui.done", args: [], count: 1)
+    expectEvent("save", count: 0)
+}
+
+test "an explicit hidden choice survives a live default update" {
+    scenario("convertSucceeds")
+    set(peerId: "42", group: true, history: ["visible": false])
+    tap("hidden")
+    set(peerId: "42", history: ["visible": true])
+    expect(element("visibilityFooter").text == "New members won't see more than 100 previous messages.")
+    handle("done")
+    expectCall("peers.upgradeGroup", args: ["42"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a channel saves in place with the spinner in Done and closes when Telegram accepts it" {
+    scenario("saveSucceeds")
+    set(peerId: "42", group: false, history: ["visible": false])
+    tap("visible")
+    handle("done")
+    expectCall("peers.setHistoryVisible", args: ["42", true], count: 1)
+    expectEvent("save", count: 0)
+    expectCall("ui.done", args: [], count: 1)
+    expect(state("bar").loading == true)
+    expect(state("saving") == true)
+}
+
+test "reverting the local choice closes without submitting" {
+    set(peerId: "42", group: true, history: ["visible": false])
+    tap("visible")
+    tap("hidden")
+    expect(element("visibilityFooter").text == "New members won't see more than 100 previous messages.")
+    handle("done")
+    expectCall("ui.done", args: [], count: 1)
+    expectEvent("save", count: 0)
+}
+
+test "a failed save gives Done back without an alert, as before" {
+    scenario("saveFails")
+    set(peerId: "42")
+    tap("visible")
+    handle("done")
+    advance(25)
+    expectCall("peers.setHistoryVisible", args: ["42", true], count: 1)
+    expect(state("bar").loading == false)
+    expect(state("saving") == false)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    expectCall("peers.setHistoryVisible", count: 2)
+}
+
+test "a converted group saves on the upgraded id and returns it" {
+    scenario("upgraded")
+    set(peerId: "42", group: true)
+    tap("visible")
+    handle("done")
+    advance(25)
+    expectCall("peers.setHistoryVisible", args: ["84", true], count: 1)
+    expectCall("ui.done", args: ["84"], count: 1)
+}
+
+test "a confirmed unlink saves the choice on the original group" {
+    scenario("unlinked")
+    set(peerId: "42", history: ["visible": true, "linked": true, "canUnlink": true])
+    tap("hidden")
+    handle("done")
+    advance(25)
+    expectCall("peers.unlinkDiscussion", args: ["42"], count: 1)
+    expectCall("peers.setHistoryVisible", args: ["42", false], count: 1)
+    expectCall("ui.done", args: [], count: 1)
+}

@@ -1,0 +1,26 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state line = nil
+
+func storyMention(a) = a.expired && !a.loading
+    ? (a.incoming ? l10n("Chat.Service.StoryExpiredMentionTextIncoming") : l10n("Chat.Service.StoryExpiredMentionTextOutgoing", a.name))
+    : (a.incoming ? l10n("Chat.Service.StoryMentioned", a.name) : l10n("Chat.Service.StoryMentioned.You", a.name))
+
+func expiredMedia(kind) = [
+    "image": l10n("ServiceMessage.ExpiredPhoto"),
+    "file": l10n("ServiceMessage.ExpiredVideo"),
+    "voiceMessage": l10n("ServiceMessage.ExpiredVoiceMessage"),
+    "videoMessage": l10n("ServiceMessage.ExpiredVideoMessage")
+][kind]
+
+func selfDestructing(a) = a.author == nil ? nil
+    : a.authorIsYou ? (a.photo ? l10n("ServiceMessage.DesturctingPhoto.You", a.author) : l10n("ServiceMessage.DesturctingVideo.You", a.author))
+    : (a.photo ? l10n("ServiceMessage.DesturctingPhoto", a.author) : l10n("ServiceMessage.DesturctingVideo", a.author))
+
+func lifetime(a) = a.expired != nil ? expiredMedia(a.expired) : selfDestructing(a)
+
+on storyMention(a) { line = storyMention(a) }
+on lifetime(a) { line = lifetime(a) }
+
+Spacer()

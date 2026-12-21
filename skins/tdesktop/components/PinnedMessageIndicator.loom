@@ -1,0 +1,23 @@
+component PinnedMessageIndicator(animated, ns, flat = false, layout) {
+    let count = layout.count ?? 1
+    let selected = max(0, min(count - 1, count - 1 - (layout.index ?? 0)))
+    let step = 38 / min(4, count)
+    let height = step - 2
+    let first = count <= 4 || selected < 2 ? 0 : (selected >= count - 2 ? count - 4 : selected - 1.5)
+    let start = floor(first)
+    let duration = animated ? 0.15 : 0
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            for i in range(start, min(count, start + 5)) key i {
+                let y = (i - first) * step
+                let above = first > 0 ? min(1, (6 + y + height / 2) / 19) : 1
+                let below = first + 4 < count ? min(1, (42 - y - height / 2) / 19) : 1
+                Rect().background("accent").frame(width: 2, height: height).cornerRadius(1)
+                    .opacity(min(above, below) / 3).offset(y: y).animation(duration: duration)
+            }
+        }.frame(width: 2, height: 36).id(ns + "indicator-track")
+        Rect().background("accent").frame(width: 2, height: height).cornerRadius(1)
+            .offset(y: (selected - first) * step).animation(duration: duration)
+            .id(ns + "indicator-selection")
+    }.frame(width: 2, height: 36).clip().offset(x: -11, y: -3)
+}

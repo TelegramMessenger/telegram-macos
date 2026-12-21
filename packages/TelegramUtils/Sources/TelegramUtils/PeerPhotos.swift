@@ -1,33 +1,21 @@
-import Cocoa
-import TelegramContext
 import Foundation
 import Postbox
 import SwiftSignalKit
-import TelegramApi
+import TelegramContext
 import TelegramCore
 
-
 private struct PeerPhotos {
-    public let photos: [TelegramPeerPhotoHolder]
-    public let time: TimeInterval
+    let photos: [TelegramPeerPhoto]
+    let time: TimeInterval
 }
 
-public struct TelegramPeerPhotoHolder {
-    public let value: TelegramPeerPhoto
-    public let caption: String?
-    public init(value: TelegramPeerPhoto, caption: String?) {
-        self.value = value
-        self.caption = caption
-    }
+private let peerAvatars: Atomic<[PeerId: PeerPhotos]> = Atomic(value: [:])
+private let maxCachedPeerPhotos = 200
+
+public func syncPeerPhotos(peerId: PeerId) -> [TelegramPeerPhoto] {
+    peerAvatars.with { $0[peerId]?.photos ?? [] }
 }
 
-private var peerAvatars:Atomic<[PeerId: PeerPhotos]> = Atomic(value: [:])
-private let maxCachedPeerPhotos: Int = 200
-
-
-public func syncPeerPhotos(peerId: PeerId) -> [TelegramPeerPhotoHolder] {
-    return peerAvatars.with { $0[peerId].map { $0.photos } ?? [] }
-}
 public func resetPeerPhotos(peerId: PeerId) {
     _ = peerAvatars.modify { current in
         var current = current
@@ -36,51 +24,35 @@ public func resetPeerPhotos(peerId: PeerId) {
     }
 }
 
-private func updateCachedPeerPhotos(peerId: PeerId, photos: [TelegramPeerPhoto], cachedData: CachedPeerData?) -> [TelegramPeerPhotoHolder] {
-    let modified = peerAvatars.modify { value in
+private func updateCachedPeerPhotos(peerId: PeerId, photos: [TelegramPeerPhoto], cachedData: CachedPeerData?) -> [TelegramPeerPhoto] {
+    peerAvatars.modify { value in
         var value = value
-        var holders: [TelegramPeerPhotoHolder] = photos.map {
-            return TelegramPeerPhotoHolder(value: $0, caption: nil)
+        var photos = photos
+        if let photo = cachedData?.personalPhoto ?? cachedData?.photo, !photos.contains(where: { $0.image.id == photo.id }) {
+            photos.insert(TelegramPeerPhoto(image: photo, reference: nil, date: 0, index: 0, totalCount: photos.first?.totalCount ?? 0, messageId: nil), at: 0)
         }
-        let cachedPhoto = cachedData?.personalPhoto ?? cachedData?.photo
-        if let photo = cachedPhoto {
-            if holders.firstIndex(where: { $0.value.image.id == photo.id }) == nil {
-                let totalCount = holders.first?.value.totalCount ?? 0
-                let entry = TelegramPeerPhoto(image: photo, reference: nil, date: 0, index: 0, totalCount: totalCount, messageId: nil)
-                holders.insert(TelegramPeerPhotoHolder(value: entry, caption: nil), at: 0)
-            }
-        }
-        value[peerId] = PeerPhotos(photos: holders, time: Date().timeIntervalSince1970 + 5 * 60)
-        if value.count > maxCachedPeerPhotos {
-            let evicted = value.filter { $0.key != peerId }.sorted(by: { $0.value.time < $1.value.time }).prefix(value.count - maxCachedPeerPhotos)
-            for (key, _) in evicted {
-                value.removeValue(forKey: key)
-            }
+        value[peerId] = PeerPhotos(photos: photos, time: Date().timeIntervalSince1970 + 5 * 60)
+        if value.count > maxCachedPeerPhotos,
+           let oldest = value.filter({ $0.key != peerId }).min(by: { $0.value.time < $1.value.time }) {
+            value.removeValue(forKey: oldest.key)
         }
         return value
-    }
-    return modified[peerId]?.photos ?? []
+    }[peerId]?.photos ?? []
 }
 
-public func peerPhotos(context: (any AccountContextProtocol), peerId: PeerId, force: Bool = false) -> Signal<[TelegramPeerPhotoHolder], NoError> {
-    let photos = peerAvatars.with { $0[peerId] }
-    if let photos = photos, photos.time > Date().timeIntervalSince1970, !force {
-        return .single(photos.photos)
-    } else {
-        let initialPhotos: [TelegramPeerPhotoHolder] = peerAvatars.with { $0[peerId]?.photos } ?? []
-        let initialSignal: Signal<[TelegramPeerPhotoHolder], NoError> = .single(initialPhotos)
-        let requestSignal = context.engine.peers.requestPeerPhotos(peerId: peerId)
-        let cachedDataSignal: Signal<CachedPeerData?, NoError> = getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> take(1)
-        let peerSignal: Signal<Peer?, NoError> = getPeerView(peerId: peerId, postbox: context.account.postbox) |> take(1)
-        let combined = combineLatest(requestSignal, cachedDataSignal, peerSignal)
-        let delayed = combined |> delay(0.4, queue: .concurrentDefaultQueue())
-        let updated: Signal<[TelegramPeerPhotoHolder], NoError> = delayed |> map { photos, cachedData, _ -> [TelegramPeerPhotoHolder] in
-            return updateCachedPeerPhotos(peerId: peerId, photos: photos, cachedData: cachedData)
-        }
-        return initialSignal |> then(updated)
+public func peerPhotos(context: any AccountContextProtocol, peerId: PeerId, force: Bool = false) -> Signal<[TelegramPeerPhoto], NoError> {
+    let cached = peerAvatars.with { $0[peerId] }
+    let initial = Signal<[TelegramPeerPhoto], NoError>.single(cached?.photos ?? [])
+    if !force, let cached, cached.time > Date().timeIntervalSince1970 { return initial }
+    let updated = combineLatest(
+        context.engine.peers.requestPeerPhotos(peerId: peerId),
+        getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> take(1)
+    ) |> delay(0.4, queue: .concurrentDefaultQueue()) |> map { photos, cachedData in
+        updateCachedPeerPhotos(peerId: peerId, photos: photos, cachedData: cachedData)
     }
+    return initial |> then(updated)
 }
 
 public func hasCachedPeerPhotos(peerId: PeerId) -> Bool {
-    return peerAvatars.with { $0[peerId] != nil }
+    peerAvatars.with { $0[peerId] != nil }
 }

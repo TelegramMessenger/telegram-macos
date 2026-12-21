@@ -1,0 +1,178 @@
+state width = 320
+state height = 240
+state sampling = false
+state overlay = false
+state revision = 0
+state painted = false
+state draft = nil
+state items = []
+state editing = nil
+
+func xy(x, y) = str(x) + " " + str(y)
+func coordPair(p) = xy(p[0], p[1])
+func shiftPoint(p, x, y) = [p[0] + x, p[1] + y]
+func pointDelta(a, b, k) = [(b[0] - a[0]) * k, (b[1] - a[1]) * k]
+func along(a, b, k) = shiftPoint(a, (b[0] - a[0]) * k, (b[1] - a[1]) * k)
+
+func penPath(points) {
+    let n = count(points)
+    let startPoint = "M" + coordPair(first(points))
+    let curve = map(range(max(0, n - 2)), j => "Q" + coordPair(points[j + 1]) + " " + coordPair(along(points[j + 1], points[j + 2], 0.5)))
+    return startPoint + join(curve, "") + "L" + coordPair(last(points))
+}
+
+func box(item) {
+    let k = width / max(1, item.reference[0])
+    let z = item.zoom * k
+    let pad = item.kind == "text" ? 20 * max(item.reference[0], item.reference[1]) / 1920 : item.kind == "bubble" ? max(1, item.tail) + weight(item) : item.kind == "reaction" ? item.size[0] * 0.1 : 0
+    let w = (item.size[0] + 2 * pad) * z
+    let h = (item.size[1] + 2 * pad) * z
+    return ["w": w, "h": h, "x": item.x * k - w / 2, "y": item.y * k - h / 2, "z": z,
+        "angle": item.rotation * 180 / 3.141592653589793, "mirror": item.mirror]
+}
+
+func weight(item) {
+    let d = max(item.reference[0], item.reference[1])
+    let a = max(10, d * 0.01)
+    return a + (max(10, d * 0.05) - a) * item.weight
+}
+
+func shapePath(e, b) {
+    let margin = max(10, max(e.reference[0], e.reference[1]) * 0.05) * b.z / 2
+    let w = b.w - margin * 2
+    let h = b.h - margin * 2
+    let r = w / 2
+    let arc = "a" + xy(r, h / 2) + " 0 1 0 "
+    if e.type == 0 {
+        return "M" + xy(margin, margin) + "h" + str(w) + "v" + str(h) + "h" + str(-w) + "Z"
+    }
+    if e.type == 1 {
+        return "M" + xy(margin, b.h / 2) + arc + xy(w, 0) + arc + xy(-w, 0) + "Z"
+    }
+    return "M" + join(map(range(10), i => starPoint(i, b.w / 2, b.h / 2 + h * 0.05, r, b.w * 0.2)), "L") + "Z"
+}
+
+func starPoint(i, x, y, outer, inner) {
+    let angle = 3.141592653589793 * i / 5
+    let radius = i % 2 == 0 ? outer : inner
+    return xy(x + radius * sin(angle), y - radius * cos(angle))
+}
+
+func bubblePath(e, b) {
+    let d = max(e.reference[0], e.reference[1]) * b.z
+    let w = e.size[0] * b.z
+    let h = e.size[1] * b.z
+    let x = (b.w - w) / 2
+    let y = (b.h - h) / 2
+    let right = x + w
+    let bottom = y + h
+    let r = min(max(10 * b.z, d * 0.045), min(w, h) / 3)
+    let s = min(max(5 * b.z, d * 0.01), min(w, h) / 10)
+    let tail = max(1, e.tail) * b.z
+    let a = e.tailX * w
+    let tipX = x + a
+    let t = min(max(max(5 * b.z, d * 0.1), tail / 2), w / 4)
+    let angle = atan2(tail, t)
+    let k = s / tan(angle / 2)
+    let corner = max(0, min(r, min(w - a, a) / 2))
+    let joinR = max(0, min(s, min(w - a, a) / 5))
+    let head = "M" + xy(x, y + r) + arcTo(r, 1, x + r, y) + "H" + str(right - r) + arcTo(r, 1, right, y + r)
+    let point = "L" + xy(tipX, bottom + tail)
+    let elbowRight = a < w - b.z ? "V" + str(bottom - corner) + arcTo(corner, 1, right - corner, bottom) +
+        "H" + str(tipX + joinR) + arcTo(joinR, 0, tipX, bottom + joinR) : ""
+    let left = tipX - t - s
+    let rightTail = elbowRight + point + "L" + xy(left + sin(angle) * k, bottom + k * (1 - cos(angle))) + arcTo(k, 0, left, bottom) +
+        "H" + str(x + r) + arcTo(r, 1, x, bottom - r) + "Z"
+    let elbow = a > b.z ? "V" + str(bottom + joinR) + arcTo(joinR, 0, tipX - joinR, bottom) +
+        "H" + str(x + corner) + arcTo(corner, 1, x, bottom - corner) : ""
+    let cx = tipX + t + s
+    let leftTail = "V" + str(bottom - r) + arcTo(r, 1, right - r, bottom) +
+        "H" + str(cx) + arcTo(k, 0, cx - sin(angle) * k, bottom + k * (1 - cos(angle))) + point + elbow + "Z"
+    return head + (a > w / 2 ? rightTail : leftTail)
+}
+
+func arcTo(r, sweep, x, y) = "A" + xy(r, r) + " 0 0 " + str(sweep) + " " + xy(x, y)
+
+func midPoint(a, b, m) {
+    let v = pointDelta(a, b, 1)
+    return shiftPoint(a, v[0] * m[0] - v[1] * m[1], v[1] * m[0] + v[0] * m[1])
+}
+
+func tip(p, c, w) {
+    let v = pointDelta(p, c, 1)
+    let norm = max(0.00001, sqrt(v[0] * v[0] + v[1] * v[1]))
+    let d = pointDelta(p, c, 1.5 * w / norm)
+    let base = shiftPoint(p, 2 * d[0], 2 * d[1])
+    return ["shaft": shiftPoint(p, d[0], d[1]),
+        "head": "M" + coordPair(p) + "L" + coordPair(shiftPoint(base, -d[1], d[0])) + "L" + coordPair(shiftPoint(base, d[1], -d[0])) + "Z"]
+}
+
+func vectorPath(e) {
+    let scale = width / max(1, e.reference[0])
+    let a = pointDelta([0, 0], e.start, scale)
+    let b = pointDelta([0, 0], e.end, scale)
+    let m = midPoint(a, b, e.mid)
+    let d = pointDelta(a, b, 1 / 6)
+    let outgoing = shiftPoint(m, d[0], d[1])
+    let incoming = shiftPoint(m, -d[0], -d[1])
+    let c = along(a, incoming, 0.5)
+    let f = along(b, outgoing, 0.5)
+    let w = weight(e) * scale
+    let left = tip(a, c, w)
+    let right = tip(b, outgoing, w)
+    let from = e.type == 1 ? left.shaft : a
+    let to = e.type == 2 ? b : right.shaft
+    return ["w": w, "heads": (e.type == 1 ? left.head : "") + (e.type == 2 ? "" : right.head),
+        "path": "M" + coordPair(from) + "C" + coordPair(c) + " " + coordPair(incoming) + " " + coordPair(m) + "C" + coordPair(outgoing) + " " + coordPair(f) + " " + coordPair(to)]
+}
+
+func direct(t) = t != nil && t.action == "draw" && t.alpha == 1 && count(t.points) > 0
+func visible(e) = sampling || e.id != editing
+
+component PaintedPhoto() {
+    Picture(name: "photo").frame(width: width, height: height)
+    if draft != nil && !direct(draft) {
+        Picture(name: "combined." + str(draft.sequence)).frame(width: width, height: height)
+    } else {
+        if painted {
+            Picture(name: "paint." + str(revision)).frame(width: width, height: height)
+        }
+        if direct(draft) {
+            let k = width / max(1, draft.width)
+            let points = map(draft.points, p => [p[0] * k, p[1] * height / max(1, draft.height)])
+            let w = draft.weight * (k + height / max(1, draft.height)) / 2
+            if count(points) == 1 {
+                FilledCircle(fill: draft.ink, size: w).offset(x: points[0][0] - w / 2, y: points[0][1] - w / 2)
+            } else {
+                CanvasInk(path: penPath(points), ink: draft.ink, width: width, height: height, stroke: w)
+            }
+        }
+    }
+}
+
+component Artwork() {
+    for item in filter(items, e => visible(e)) key item.id {
+        if item.kind == "vector" {
+            let v = vectorPath(item)
+            CanvasInk(path: v.path, ink: item.ink, width: width, height: height, stroke: v.w, heads: v.heads, cap: "square").opacity(item.alpha)
+        } else {
+            let b = box(item)
+            CanvasPlacement(box: b) {
+                if item.kind == "shape" || item.kind == "bubble" {
+                    CanvasInk(path: item.kind == "bubble" ? bubblePath(item, b) : shapePath(item, b), ink: item.ink, width: b.w, height: b.h, stroke: item.stroke ? weight(item) * b.z : 0).opacity(item.alpha)
+                } else {
+                    Picture(name: item.image + ":" + str(b.z)).frame(width: b.w, height: b.h)
+                }
+            }.id("item." + str(item.id))
+        }
+    }
+}
+
+if overlay {
+    ZStack(alignment: .topLeading) { Artwork() }.frame(width: width, height: height)
+} else {
+    CanvasSurface(width: width, height: height, sampling: sampling) {
+        PaintedPhoto()
+        Artwork()
+    }
+}

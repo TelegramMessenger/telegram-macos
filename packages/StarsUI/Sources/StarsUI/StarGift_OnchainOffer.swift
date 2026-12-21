@@ -1,10 +1,11 @@
-import Cocoa
+import Foundation
+import InputDataUI
+import LoomCore
+import LoomAppKit
 import CurrencyFormat
-import Localization
 import Postbox
 import TelegramCore
 import TelegramContext
-import UniqueGiftBackground
 
 public enum StarGiftOnchainOfferDecision {
     case accept
@@ -42,10 +43,6 @@ public enum StarGiftOnchainOfferRequestFailure: Equatable {
 }
 
 public struct StarGiftOnchainOfferCard {
-    public static let artworkSize = OnchainGiftArtwork.size
-    public static let artworkStickerSize = OnchainGiftArtwork.stickerSize
-    public static let artworkCornerRadius = OnchainGiftArtwork.cornerRadius
-
     public let offer: StarGiftOnchainOffer
     public let messageId: MessageId
     private let replyMessageId: MessageId?
@@ -144,36 +141,53 @@ public func starGiftOnchainPlatformFee(_ grossAmount: Int64, basisPoints: Int32)
     return grossAmount / 10_000 * rate + grossAmount % 10_000 * rate / 10_000
 }
 
-public func starGiftOnchainOfferFiatEstimate(_ amount: Int64, context: any AccountContextProtocol) -> String? {
-    let rate = context.appConfiguration.getGeneralValueDouble("ton_usd_rate", orElse: 0)
-    guard rate.isFinite, rate > 0, (Double(amount) / 1_000_000_000 * rate).isFinite else { return nil }
-    return formatTonFiatValue(amount, rate: rate, currencySymbol: "$", maxDecimalPositions: 0)
-}
-
-let starGiftOnchainOfferDurations: [Int32] = [21600, 43200, 86400, 129600, 172800, 259200]
-
-private let starGiftOnchainOfferDefaultMinimum: Int64 = 1_000_000_000
-let starGiftOnchainOfferMaximum: Int64 = 1_000_000_000_000_000
-
-func starGiftOnchainOfferMinimum(_ giftMinimum: Int64?) -> Int64 {
-    let minimum = max(starGiftOnchainOfferDefaultMinimum, giftMinimum ?? 0)
-    guard minimum < starGiftOnchainOfferMaximum else {
-        return minimum
-    }
-    let step: Int64 = 100_000_000
-    return (minimum + step - 1) / step * step
-}
-
-func starGiftOnchainOfferAmount(_ text: String, minimum: Int64 = starGiftOnchainOfferDefaultMinimum) -> Int64? {
-    guard let amount = fragmentGiftPriceNanotons(text), amount >= minimum, amount <= starGiftOnchainOfferMaximum else {
-        return nil
-    }
-    return amount
-}
-
 public struct StarGiftOnchainOfferFundingForm {
     public let close: () -> Void
     public let reopen: () -> Void
     public let isCurrent: () -> Bool
     public let finishPreparation: () -> Void
+
+    static func present(_ context: any AccountContextProtocol, _ window: Window, _ gift: StarGift.UniqueGift, text: String = "", duration: Int32 = 172800) {
+        guard let modal = LoomScreens.modal("stars.onchain_offer", context: context, state: [
+            "giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),
+            "giftMinimum": gift.minOfferNanotons.map { .int(Int($0)) } ?? .null,
+            "giftFeeBasisPoints": gift.feeBps.map { .int(Int($0)) } ?? .null,
+            "amountText": .string(text), "duration": .int(Int(duration)),
+        ]) else { return }
+        let screen = modal.screen
+        screen.onPublish = { [weak screen, weak window] value in
+            guard let screen, let window else { return }
+            if value == "deposit" {
+                AppActions.perform(.starsDepositForOnchainGiftOffer, context, (context.window, 0))
+                return
+            }
+            guard let fields = value.asList, fields.count == 3, let amount = fields[0].asInt, amount > 0,
+                  let duration = fields[1].asInt.flatMap(Int32.init(exactly:)), let text = fields[2].asString else { return }
+            let draft: Value = .list([fields[0], fields[1]])
+            var handedOff = false
+            let form = StarGiftOnchainOfferFundingForm(
+                close: { [weak screen] in
+                    guard !handedOff, let screen else { return }
+                    handedOff = true
+                    if let modal = screen.hostModal?.modal { modal.close(animationType: .noneDelayed(duration: 0)) }
+                    else { screen.finish(.null) }
+                },
+                reopen: { [weak window] in
+                    guard handedOff, let window, window.isVisible else { return }
+                    handedOff = false
+                    present(context, window, gift, text: text, duration: duration)
+                },
+                isCurrent: { [weak screen] in
+                    if handedOff { return true }
+                    guard let view = screen?.loomView, view.window != nil else { return false }
+                    return view.runtime.value(of: "draft") == draft
+                },
+                finishPreparation: { [weak screen] in _ = screen?.handle("offerSettled") }
+            )
+            if AppActions.perform(.starsSendOnchainGiftOffer, context, (window, gift, Int64(amount), duration, form)) == nil {
+                form.finishPreparation()
+            }
+        }
+        LoomScreens.present(modal, for: window)
+    }
 }

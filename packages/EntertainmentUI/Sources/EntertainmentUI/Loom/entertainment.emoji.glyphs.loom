@@ -1,0 +1,56 @@
+import text
+
+func searchQuery(value) = lower(join(splitWhitespace(value), " "))
+
+func toneCodes() = [127995, 127996, 127997, 127998, 127999]
+func isGlyphModifier(point) = point == 65039 || point == 65038 || (point >= 127995 && point <= 127999)
+func glyphKey(value) = fromCodepoints(filter(codepoints(value), point => !isGlyphModifier(point))) ?? ""
+func glyphFirst(value) {
+    let points = codepoints(value)
+    if count(points) == 0 || isGlyphModifier(points[0]) {
+        return nil
+    }
+    return points[0]
+}
+func glyphRecord(value) = ["raw": value, "normalized": glyphKey(value), "first": glyphFirst(value)]
+
+func glyphToken(base, presentation, tone, toned) = fromCodepoints(reduce(range(count(base)), [], (points, i) =>
+    points + [base[i]] + (tone != nil && contains(toned, i) ? [tone] : contains(presentation, i) ? [65039] : [])))
+
+func toneTokens(base) {
+    let eligible = filter(range(count(base)), i => base[i] != 8205)
+    let presentations = [[]] + map(eligible, i => [i]) + [eligible]
+    let persons = filter(eligible, i => i == eligible[0] || (i > 0 && base[i - 1] == 8205))
+    let placements = [["tone": nil, "at": []]] + reduce(toneCodes(), [], (all, tone) =>
+        all + [["tone": tone, "at": [eligible[0]]], ["tone": tone, "at": persons]])
+    return [fromCodepoints(base)] + reduce(presentations, [], (all, presentation) =>
+        all + map(placements, placement => glyphToken(base, presentation, placement.tone, placement.at)))
+}
+
+func glyphSearchTokens(value) {
+    let base = codepoints(glyphKey(value))
+    if count(base) == 0 {
+        return [value]
+    }
+    return [value] + toneTokens(base)
+}
+
+func skinTones() = ["🏻", "🏼", "🏽", "🏾", "🏿"]
+func supportsSkinTone(base) = base != "" && text.glyphCount(emojiWithSkinTone(base, "🏻")) == 1
+
+func skinVariants(emoji) {
+    let base = emojiStripSkinTone(emoji)
+    if !supportsSkinTone(base) {
+        return []
+    }
+    return [["emoji": emojiNormalize(base), "modifier": ""]] + map(skinTones(), tone =>
+        ["emoji": emojiNormalize(emojiWithSkinTone(base, tone)), "modifier": tone])
+}
+
+func dyedGlyph(base, modifier) {
+    let display = emojiNormalize(emojiWithSkinTone(base, modifier))
+    if !supportsSkinTone(base) {
+        return nil
+    }
+    return ["emoji": display, "unmodified": emojiStripSkinTone(display)]
+}

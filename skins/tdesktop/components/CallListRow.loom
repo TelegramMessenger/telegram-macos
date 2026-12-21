@@ -1,0 +1,27 @@
+component CallListRow(id, call, avatar, title, status, date, failed = false, outgoing = true, statusIcon = "icon.callOutgoing", pending = false, divider = false, leftMark = "", leftMarkWidth = 0, mark = "", markWidth = 16, trust = "", deleteLabel = "", when = "") {
+    HStack(spacing: 0) {
+        Avatar(image: avatar, size: pickerRowPhoto)
+        VStack(spacing: 3, alignment: .leading) {
+            HStack(spacing: 0, alignment: .top) {
+                if leftMark != "" { Media(leftMark).frame(width: leftMarkWidth, height: 16).margin(top: 1, trailing: 2) }
+                Text(title).font(size: 13, weight: "semibold").color("text").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
+                if mark != "" { Media(mark).frame(width: markWidth, height: 16).margin(leading: 2, top: 1) }
+            }
+            HStack(spacing: 4) {
+                Image("call_direction").frame(width: 12, height: 12).tint(failed ? "red" : "green").rotation(outgoing ? 0 : 180).accessibility(role: "none")
+                Text(when != "" ? when : date).font(size: 13).color("secondary").lineLimit(1).accessibility(status)
+            }
+        }.padding(leading: pickerRowInset)
+        Spacer()
+        ZStack {
+            if pending {
+                RowSpinner()
+            } else {
+                Image("profile_phone").frame(width: 24, height: 24).tint("grayIcon").accessibility(role: "none")
+            }
+        }.frame(width: 40, height: 40)
+    }.padding(leading: pickerRowInset, trailing: 6).frame(height: pickerRowHeight).fillWidth()
+        .hoverColor("highlight").ripple("track").busy(pending)
+        .onTap { emit("open", id) }.onMenu { emit("menu", call) }.id(id)
+        .accessibilityAction(deleteLabel) { emit("deleteGroup", call) }
+}

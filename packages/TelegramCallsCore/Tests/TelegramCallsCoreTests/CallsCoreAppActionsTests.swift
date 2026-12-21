@@ -1,5 +1,5 @@
 import XCTest
-import LoomAppKit
+import LoomAppKit; import Colors
 import TelegramContext
 @testable import TelegramCallsCore
 

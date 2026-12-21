@@ -1,62 +1,55 @@
-import Foundation
 import LoomCore
 import LoomPlugins
 import LoomTelegramAPI
 
-public final class StudioFixtureBackend: TelegramReadBackend {
-    public struct Call: Equatable {
-        public let source: String
-        public let arguments: [String]
+final class StudioFixtureBackend: TelegramReadBackend {
+    struct Call: Equatable {
+        let source: String
+        let arguments: [String]
     }
 
-    public static let selfPeer = "peer:0:1000"
-    public static let workChat = "peer:2:42"
-    public static let backendChat = "peer:2:43"
-    public static let friendChat = "peer:0:7"
-    public static let familyChat = "peer:0:8"
-    public static let newsChannel = "peer:2:50"
-    public static let fixtureMessage = "message:2:42:0:7"
+    static let selfPeer = "peer:0:1000"
+    static let workChat = "peer:2:42"
+    static let friendChat = "peer:0:7"
+    static let familyChat = "peer:0:8"
+    static let fixtureMessage = "message:2:42:0:7"
 
-    public private(set) var calls: [Call] = []
-    public var overrides: [String: Value]
+    private(set) var calls: [Call] = []
+    var overrides: [String: Value]
     private let fallbackMock = TelegramReadMockBackend(mode: .populated)
 
-    public init(overrides: [String: Value] = [:]) {
+    init(overrides: [String: Value] = [:]) {
         self.overrides = overrides
     }
 
-    struct Chat {
+    struct Chat: Decodable {
         let peer: String
         let kind: String
         let title: String
         let unread: Int
         let muted: Bool
         let work: Bool
+        let stageText: String
     }
 
-    static let chats: [Chat] = [
-        Chat(peer: workChat, kind: "group", title: "Design Team", unread: 5, muted: false, work: true),
-        Chat(peer: backendChat, kind: "group", title: "Backend", unread: 2, muted: false, work: true),
-        Chat(peer: friendChat, kind: "user", title: "Anna", unread: 1, muted: false, work: false),
-        Chat(peer: familyChat, kind: "user", title: "Mom", unread: 0, muted: false, work: false),
-        Chat(peer: newsChannel, kind: "channel", title: "Rust News", unread: 12, muted: true, work: false)
-    ]
+    struct Message: Decodable {
+        let peer: String
+        let id: Int
+        let author: String
+        let text: String
+        let offset: Int
+        let incoming: Bool
+    }
 
+    private struct PreviewAccount: Decodable {
+        let chats: [Chat]
+        let messages: [Message]
+    }
+
+    private static let account = StudioResources.decode(PreviewAccount.self, "preview-account.json")
+    static let chats = account.chats
+    static let messages = account.messages
     static let base = 1_795_219_200
-
-    static let messages: [(peer: String, id: Int, author: String, text: String, offset: Int, incoming: Bool)] = [
-        (workChat, 3, "Max", "Kickoff notes are in the doc", -86_400, true),
-        (workChat, 4, "You", "Thanks, reading now", -86_000, false),
-        (workChat, 5, "Lena", "@you can you review the onboarding flow?", -7_200, true),
-        (workChat, 6, "Max", "Standup moved to 11:00", -3_600, true),
-        (workChat, 7, "Lena", "Bonjour ! Ready for review", -600, true),
-        (backendChat, 11, "Igor", "@you the deploy is blocked on your approval", -5_400, true),
-        (backendChat, 12, "You", "Looking", -5_000, false),
-        (backendChat, 13, "Igor", "Invoice from the hosting provider attached", -1_800, true),
-        (friendChat, 21, "Anna", "Dinner on Friday?", -900, true),
-        (familyChat, 31, "Mom", "Call me when you can", -172_800, true),
-        (newsChannel, 41, "Rust News", "Rust 2.0 released", -300, true)
-    ]
 
     static func messageID(_ peer: String, _ id: Int) -> String {
         "message:" + peer.dropFirst("peer:".count) + ":0:\(id)"
@@ -66,7 +59,7 @@ public final class StudioFixtureBackend: TelegramReadBackend {
         TelegramReadRecords.peer(id: .string(chat.peer), kind: chat.kind, title: chat.title)
     }
 
-    static func messageRecord(_ item: (peer: String, id: Int, author: String, text: String, offset: Int, incoming: Bool)) -> Value {
+    static func messageRecord(_ item: Message) -> Value {
         TelegramReadRecords.message(id: .string(messageID(item.peer, item.id)), peerId: .string(item.peer),
                                     author: .record(LoomRecord(["title": .string(item.author)])), text: item.text,
                                     timestamp: base + item.offset, isIncoming: item.incoming)
@@ -78,12 +71,19 @@ public final class StudioFixtureBackend: TelegramReadBackend {
                                         lastMessageTimestamp: last, unreadCount: chat.unread, isUnread: chat.unread > 0, isMuted: chat.muted)
     }
 
+    private static func chatPage(_ chats: [Chat], count: Int, cursor: Bool = true) -> Value {
+        var fields: [String: Value] = ["items": .list(chats.prefix(count).map(chatRecord)), "hasEarlier": .bool(false),
+                                       "hasLater": .bool(false), "isLoading": .bool(false)]
+        if cursor { fields["nextCursor"] = .null }
+        return .record(LoomRecord(fields))
+    }
+
     static func event(_ kind: TelegramEventKind, chat: LoomPluginPeer, message: LoomPluginMessage) -> TelegramEvent {
-        let fixtureMessage = messages.first { messageID($0.peer, $0.id) == message.id }
+        let fixtureMessage = Self.message(message.id)
         let record = fixtureMessage.map(messageRecord) ?? .null
         let chatKind = chats.first { $0.peer == chat.id }?.kind
         let payload: Value
-        let metadata: TelegramEventMetadata
+        var metadata = TelegramEventMetadata(chatKind: chatKind)
         switch kind {
         case .newMessage:
             let text = fixtureMessage?.text ?? ""
@@ -97,17 +97,13 @@ public final class StudioFixtureBackend: TelegramReadBackend {
             metadata = TelegramEventMetadata(chatKind: chatKind, text: fixtureMessage?.text)
         case .delete:
             payload = TelegramEventRecords.delete(timestamp: base, peerId: chat.id, messageIds: [message.id])
-            metadata = TelegramEventMetadata(chatKind: chatKind)
         case .reaction:
             payload = TelegramEventRecords.reaction(timestamp: base, peerId: chat.id, messageId: message.id, reactions: .list([]))
-            metadata = TelegramEventMetadata(chatKind: chatKind)
         case .readState:
             payload = TelegramEventRecords.readState(timestamp: base, peerId: chat.id, maxIncomingReadId: 7, maxOutgoingReadId: 6, unreadCount: 0)
-            metadata = TelegramEventMetadata(chatKind: chatKind)
         case .typing:
             let activity = TelegramEventRecords.typingActivity(peerId: friendChat, activity: "typing")
             payload = TelegramEventRecords.typing(timestamp: base, peerId: chat.id, activities: [activity])
-            metadata = TelegramEventMetadata(chatKind: chatKind)
         case .chatListChange:
             payload = TelegramEventRecords.chatListChange(timestamp: base, folder: "root", changeKind: "updated", peerIds: [chat.id])
             metadata = TelegramEventMetadata(folder: "root")
@@ -117,7 +113,6 @@ public final class StudioFixtureBackend: TelegramReadBackend {
             metadata = TelegramEventMetadata(isIncoming: true, callScope: "incoming")
         case .storyPosted:
             payload = TelegramEventRecords.storyPosted(timestamp: base, peerId: chat.id, storyId: 1, story: .null)
-            metadata = TelegramEventMetadata(chatKind: chatKind)
         }
         let messageId: TelegramReadMessageID?
         if case let .record(fields) = payload {
@@ -129,7 +124,11 @@ public final class StudioFixtureBackend: TelegramReadBackend {
                              messageId: messageId, payload: payload, metadata: metadata)
     }
 
-    public func start(_ source: TelegramReadSource, arguments: TelegramReadArguments, emit: @escaping (Value) -> Void,
+    private static func message(_ id: String) -> Message? {
+        messages.first { messageID($0.peer, $0.id) == id }
+    }
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments, emit: @escaping (Value) -> Void,
                       complete: @escaping () -> Void) -> () -> Void {
         var shown: [String] = []
         for index in 0..<8 where arguments.contains(index) {
@@ -152,8 +151,7 @@ public final class StudioFixtureBackend: TelegramReadBackend {
         case .chatsList:
             let folder = arguments.string(0) ?? "root"
             let count = arguments.integer(1) ?? 30
-            let items = folder == "archive" ? [] : Self.chats.prefix(count).map(Self.chatRecord)
-            return .record(LoomRecord(["items": .list(Array(items)), "hasEarlier": .bool(false), "hasLater": .bool(false), "isLoading": .bool(false)]))
+            return Self.chatPage(folder == "archive" ? [] : Self.chats, count: folder == "archive" ? 0 : count, cursor: false)
         case .chatsFolderChats:
             let folderId = arguments.integer(0) ?? 2
             let count = arguments.integer(1) ?? 30
@@ -163,7 +161,7 @@ public final class StudioFixtureBackend: TelegramReadBackend {
             case 3: filtered = Self.chats.filter { $0.peer == Self.familyChat }
             default: filtered = Self.chats
             }
-            return .record(LoomRecord(["items": .list(filtered.prefix(count).map(Self.chatRecord)), "hasEarlier": .bool(false), "hasLater": .bool(false), "isLoading": .bool(false), "nextCursor": .null]))
+            return Self.chatPage(filtered, count: count)
         case .chatsFiltered:
             let filter = arguments.string(0) ?? "all"
             let count = arguments.integer(2) ?? 30
@@ -178,7 +176,7 @@ public final class StudioFixtureBackend: TelegramReadBackend {
             case "archived": filtered = []
             default: filtered = Self.chats
             }
-            return .record(LoomRecord(["items": .list(filtered.prefix(count).map(Self.chatRecord)), "hasEarlier": .bool(false), "hasLater": .bool(false), "isLoading": .bool(false), "nextCursor": .null]))
+            return Self.chatPage(filtered, count: count)
         case .chatsUnreadSummary:
             let unreadChats = Self.chats.filter { $0.unread > 0 }.count
             let unreadMessages = Self.chats.reduce(0) { $0 + $1.unread }
@@ -207,7 +205,7 @@ public final class StudioFixtureBackend: TelegramReadBackend {
             return .list(Self.messages.filter { $0.peer == peer }.suffix(count).map(Self.messageRecord))
         case .messagesGet:
             let id = arguments.messageId(0)?.string ?? Self.fixtureMessage
-            return Self.messages.first { Self.messageID($0.peer, $0.id) == id }.map(Self.messageRecord) ?? .null
+            return Self.message(id).map(Self.messageRecord) ?? .null
         case .messagesPinned:
             let peer = arguments.peerId(0)?.string ?? Self.workChat
             let items = Self.messages.filter { $0.peer == peer }.suffix(2).map(Self.messageRecord)
@@ -217,21 +215,19 @@ public final class StudioFixtureBackend: TelegramReadBackend {
             let date = arguments.dayDate(1)?.string ?? "2026-11-23"
             let items = Self.messages.filter { $0.peer == peer }.map(Self.messageRecord)
             return .record(LoomRecord(["date": .string(date), "items": .list(items), "hasEarlier": .bool(false), "hasLater": .bool(false), "nextCursor": .null]))
-        case .messagesTranslate:
+        case .messagesTranslate, .messagesSummarize:
             let id = arguments.messageId(0)?.string ?? Self.fixtureMessage
+            let original = Self.message(id)?.text ?? "Bonjour ! Ready for review"
+            if source == .messagesSummarize {
+                return TelegramPowerQueryRecords.messageSummarizeResult(
+                    messageId: id, toLang: arguments.string(1), summaryText: "Summary: \(original)", fromLang: "en", cached: true, available: true
+                )
+            }
             let toLang = arguments.string(1) ?? "en"
             let tone = arguments.string(2) ?? "neutral"
-            let original = Self.messages.first { Self.messageID($0.peer, $0.id) == id }?.text ?? "Bonjour ! Ready for review"
             return TelegramPowerQueryRecords.messageTranslation(
                 messageId: id, toLang: toLang, tone: tone, originalText: original,
                 translatedText: "[\(toLang)] \(original)", cached: false, available: true
-            )
-        case .messagesSummarize:
-            let id = arguments.messageId(0)?.string ?? Self.fixtureMessage
-            let toLang = arguments.string(1)
-            let original = Self.messages.first { Self.messageID($0.peer, $0.id) == id }?.text ?? "Bonjour ! Ready for review"
-            return TelegramPowerQueryRecords.messageSummarizeResult(
-                messageId: id, toLang: toLang, summaryText: "Summary: \(original)", fromLang: "en", cached: true, available: true
             )
         case .messagesSearch:
             let peer = arguments.peerId(0)?.string

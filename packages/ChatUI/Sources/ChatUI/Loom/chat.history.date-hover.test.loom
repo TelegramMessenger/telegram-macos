@@ -1,0 +1,109 @@
+test "A matching fresh cached count expands immediately and does not fetch after the dwell" {
+    set(cache: [["key": 10, "source": ["peer", nil, 100, 199], "count": 3, "at": 80]])
+    handle("hover", args: [10, ["peer", nil, 100, 199], 100])
+    expect(hovered == 10 && expanded == 10 && displayed.count == 3)
+    expectEvent("redraw", args: [10], count: 1)
+    advance(299)
+    expectEvent("probe", count: 0)
+    advance(1)
+    expectEvent("probe", args: [10], count: 1)
+    handle("probeChecked", args: [10, ["peer", nil, 100, 199], 100.3])
+    expect(!fetch && expanded == 10 && displayed.count == 3)
+    expectEvent("redraw", args: [10], count: 1)
+}
+
+test "The 30 second boundary is stale and positive replacements evict expired counts" {
+    set(cache: [["key": 20, "source": "scope", "count": 1, "at": 70], ["key": 21, "source": "older", "count": 4, "at": 71],
+                ["key": 22, "source": "newer", "count": 5, "at": 72]])
+    handle("hover", args: [20, "scope", 100])
+    expect(expanded == nil)
+    advance(300)
+    handle("probeChecked", args: [20, "scope", 100.3])
+    expect(fetch)
+    handle("reply", args: [20, "scope", 0, 101])
+    handle("reply", args: [20, "scope", nil, 101])
+    expect(expanded == nil && count(cache) == 3)
+    handle("reply", args: [20, "scope", 8, 101])
+    expect(expanded == 20 && displayed.count == 8)
+    expect(cache == [["key": 22, "source": "newer", "count": 5, "at": 72], ["key": 20, "source": "scope", "count": 8, "at": 101]])
+    expectEvent("redraw", args: [20], count: 1)
+}
+
+test "The late dwell rechecks freshness without collapsing the visible count" {
+    set(cache: [["key": 30, "source": "scope", "count": 6, "at": 70]])
+    handle("hover", args: [30, "scope", 99.9])
+    expect(expanded == 30)
+    advance(300)
+    handle("probeChecked", args: [30, "scope", 100.2])
+    expect(fetch && expanded == 30 && displayed.count == 6)
+    handle("reply", args: [30, "scope", 7, 100.3])
+    expect(displayed.count == 7)
+    expectEvent("redraw", args: [30], count: 1)
+}
+
+test "Moving to another row cancels the old dwell and ignores its late reply" {
+    handle("hover", args: [40, "scope", 200])
+    advance(200)
+    handle("hover", args: [41, "scope", 200.2])
+    advance(100)
+    expectEvent("probe", count: 0)
+    advance(200)
+    handle("probeChecked", args: [41, "scope", 200.5])
+    handle("reply", args: [40, "scope", 9, 201])
+    expect(fetch && expanded == nil && count(cache) == 0)
+    expectEvent("probe", args: [41], count: 1)
+}
+
+test "Cancelling the current hover collapses it and inhibits work until the pointer moves" {
+    set(cache: [["key": 50, "source": "scope", "count": 7, "at": 300]])
+    handle("hover", args: [50, "scope", 308])
+    expect(expanded == 50)
+    handle("cancel")
+    handle("reply", args: [50, "scope", 8, 308])
+    advance(300)
+    expect(hovered == 50 && expanded == nil && displayed == nil && !active && dwell == nil)
+    expectEvent("invalidate", count: 2)
+    expectEvent("redraw", args: [50], count: 2)
+    expectEvent("probe", count: 0)
+    expect(count(cache) == 1)
+    handle("hover", args: [nil, nil, 309])
+    expect(hovered == nil)
+}
+
+test "A reply after the pointer exits never expands a collapsed date" {
+    handle("hover", args: [60, "scope", 400])
+    advance(300)
+    handle("probeChecked", args: [60, "scope", 400.3])
+    expect(fetch)
+    handle("hover", args: [nil, nil, 400.4])
+    handle("reply", args: [60, "scope", 99, 400.5])
+    expect(hovered == nil && expanded == nil && !fetch && count(cache) == 0)
+}
+
+test "A reused row must match the full search source to display or replace a count" {
+    set(cache: [["key": 70, "source": ["peer", "thread A", 100, 199], "count": 2, "at": 500]])
+    handle("hover", args: [70, ["peer", "thread B", 100, 199], 501])
+    expect(displayed == nil)
+    handle("probeChecked", args: [70, ["peer", "thread B", 100, 199], 501.3])
+    expect(fetch)
+    handle("reply", args: [70, ["peer", "thread A", 100, 199], 89, 502])
+    expect(displayed == nil && first(cache).count == 2)
+    handle("reply", args: [70, ["peer", "thread B", 100, 199], 5, 502])
+    expect(displayed.source == ["peer", "thread B", 100, 199] && displayed.count == 5 && count(cache) == 1)
+    handle("hover", args: [70, nil, 503])
+    handle("probeChecked", args: [70, nil, 503.3])
+    expect(!fetch && displayed == nil)
+}
+
+test "Drawn count shaping keeps the original width, vertical inset and collapse" {
+    set(cache: [["key": 80, "source": "scope", "count": 4, "at": 600]])
+    handle("hover", args: [80, "scope", 603])
+    handle("prepareCounter", args: [400, 62, false, ["dateInset": 40, "verticalDateInset": 120, "counterGap": 6]])
+    expect(counterPlan.width == 292 && startsWith(counterPlan.label, "(") && endsWith(counterPlan.label, ")"))
+    handle("prepareCounter", args: [400, 62, true, ["dateInset": 40, "verticalDateInset": 120, "counterGap": 6]])
+    expect(counterPlan.width == 212)
+    handle("prepareCounter", args: [60, 62, true, ["dateInset": 40, "verticalDateInset": 120, "counterGap": 6]])
+    expect(counterPlan.width == -6)
+    handle("cancel")
+    expect(counterPlan == nil)
+}

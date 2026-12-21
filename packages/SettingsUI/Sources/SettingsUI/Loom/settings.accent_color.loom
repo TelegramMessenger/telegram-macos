@@ -2,7 +2,9 @@ meta presentation = "modal"
 meta size = "fixed"
 meta header = false
 meta border = true
-meta modalBackground = "accentModalBackground"
+meta modalBackground = "card"
+meta tokens = ["accentModalBackground": "card", "accentStrip": "surface"]
+meta tokensState = "tokens"
 meta background = "accentModalBackground"
 meta width = 350
 meta height = 380
@@ -13,61 +15,104 @@ meta ready = "data"
 
 import time
 import ui
-import customAccentColor
+import "./settings.color.shared.loom"
+import chatPreview from "./appearance.chatpreview.shared.loom"
 
-state data = ["ready": false, "bubbled": false, "supportsTransparentFontDrawing": false, "selected": 0, "revision": 0, "backdrop": nil, "colors": [], "index": 0] from customAccentColor.state()
+state data = ["ready": false, "bubbled": false, "supportsTransparentFontDrawing": false, "revision": 0, "backdrop": nil, "accent": [1, 1, 1], "outgoing": []]
+state revision = 0
+state selected = 0
+state colors = []
+state index = 0
 state hexText = "#"
-state hexFor = nil
+state tokens = [:]
 
 func modes(messages) = messages ? [l10n("Appearance.Theme.Accent"), l10n("Appearance.Theme.Accent.Messages")] : [l10n("Appearance.Theme.Accent")]
 
-func selectedIndex() = max(0, min(data.index, count(data.colors) - 1))
 func rgbComponent(value) = padStart(upper(hex(round(value * 255))), 2, "0")
 func swatchColor(rgb) = "#" + rgbComponent(rgb[0]) + rgbComponent(rgb[1]) + rgbComponent(rgb[2])
-func selectedColor() = count(data.colors) == 0 ? "#ffffff" : swatchColor(data.colors[selectedIndex()])
+func selectedColor() = count(colors) == 0 ? "#ffffff" : swatchColor(colors[index])
+func messagesAvailable(data) = data.bubbled && data.supportsTransparentFontDrawing
+func replacedColor(colors, index, rgb) = map(colors, (color, i) => i == index ? rgb : color)
+func duplicatedColor(colors, index) = slice(colors, 0, index + 1) + slice(colors, index, count(colors))
+func removedColor(colors, index) = count(colors) == 1 ? colors : slice(colors, 0, index) + slice(colors, index + 1, count(colors))
+func paletteTokens(palette) = palette == nil ? [:] : [
+    "card": palette.background, "separator": palette.border, "text": palette.text,
+    "listGray": palette.listGrayText, "accentStrip": palette.grayBackground
+]
 func backdropColor(argb) = argb == nil ? "" : "#" + padStart(hex(argb % 16777216), 6, "0") + padStart(hex(floor(argb / 16777216)), 2, "0")
 
-on select(id, index) {
-    if id == "mode" { customAccentColor.select(index) } else { customAccentColor.swatch(index) }
+async func tint() {
+    hexText = selectedColor()
+    ui.publish([selected == 1, colors])
+    revision += 1
 }
-on add(id) { customAccentColor.add() }
-on remove(id) { customAccentColor.remove() }
+
+on select(id, next) {
+    if id == "mode" {
+        if next != selected && (next == 0 || (next == 1 && messagesAvailable(data))) {
+            selected = next
+            colors = next == 1 ? data.outgoing : [data.accent]
+            index = 0
+            hexText = selectedColor()
+        }
+    } else if next >= 0 && next < count(colors) {
+        index = next
+        await tint()
+    }
+}
+on add(id) {
+    if count(colors) < 4 {
+        colors = duplicatedColor(colors, index)
+        index += 1
+        await tint()
+    }
+}
+on remove(id) {
+    colors = removedColor(colors, index)
+    index = min(index, count(colors) - 1)
+    await tint()
+}
 on hex(id, text) {
     let up = upper(text)
     let next = up == "" ? "#" : (startsWith(up, "#") ? up : "#" + up)
     if next != text { hexText = next }
-    if utf16(next) == 7 { customAccentColor.pick(next) }
+    if regexMatches(next, "^#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]$") { emit("pick", next) }
 }
+on appear() { emit("change", "data") }
 on change(name) {
     if name == "data" {
-        if data.revision != hexFor {
-            hexFor = data.revision
-            hexText = selectedColor()
-        }
+        tokens = paletteTokens(data.palette)
+    }
+    if name == "data" && data.ready && count(colors) == 0 {
+        colors = [data.accent]
+        hexText = selectedColor()
     }
 }
-on pick(color) { customAccentColor.pick(color) }
+on pick(color) {
+    colors = replacedColor(colors, index, hexComponents(color))
+    await tint()
+}
 on primary() {
-    customAccentColor.save()
+    ui.publish("save")
     await time.sleep(100)
     ui.done()
 }
 on willDisappear() { time.cancelAwaits() }
 
 VStack(spacing: 0) {
-    ZStack(alignment: .topLeading) {
+    PageLayer(role: "card") {
         HStack(spacing: 0) {
-            SegmentBar(titles: modes(data.bubbled && data.supportsTransparentFontDrawing), selected: data.selected, width: 290, height: 30, id: "mode")
+            SegmentBar(titles: modes(messagesAvailable(data)), selected: selected, width: 290, height: 30, id: "mode")
         }.justify(.center).frame(height: 50).fillWidth().accessibility(l10n("VoiceOver.Segment.ApplyColorTo"))
-        VStack(spacing: 0) { Spacer(); Rect().background(.separator).frame(height: 1).fillWidth() }.fillWidth().fillHeight()
-    }.frame(height: 50).fillWidth().background(.card).aboveNatives().id("segment")
+        VStack(spacing: 0) { Spacer(); Separator() }.fillWidth().fillHeight()
+    }.frame(height: 50).fillWidth().aboveNatives().id("segment")
     ZStack(alignment: .topLeading) {
         if data.bubbled { Wallpaper().frame(height: 220).fillWidth() }
-        else { Rect().background(backdropColor(data.backdrop)).frame(height: 220).fillWidth() }
-        Media("appearance.preview:" + str(data.revision)).frame(height: 170).fillWidth()
+        else { AccentPreviewBackdrop(color: backdropColor(data.backdrop)).frame(height: 220).fillWidth() }
+        Media("appearance.preview:" + str((data.revision ?? 0) + revision), state: chatPreview.sample()).frame(height: 170).fillWidth()
     }.frame(height: 170).fillWidth().id("preview").accessibility(l10n("AppearanceSettings.ChatPreview.Header"))
-    VStack(spacing: 0) {
-        ColorStrip(colors: map(data.colors, rgb => swatchColor(rgb)), selected: selectedIndex(), hex: $hexText, add: data.selected == 1, id: "colors", band: "accentStrip", ring: "accentStrip")
-        ColorPicker(color: selectedColor()).fillWidth().frame(height: 122).onChange { emit("pick", newValue) }.accessibility(l10n("VoiceOver.Common.Color")).id("colorPicker")
-    }.background(.card).cornerRadius(topLeading: 20, topTrailing: 20).clip().fillWidth().frame(height: 160).id("picker")
+    AccentPickerSheet {
+        ColorStrip(colors: map(colors, rgb => swatchColor(rgb)), selected: index, hex: $hexText, add: selected == 1, id: "colors", band: "accentStrip", ring: "accentStrip")
+        AccentColorWell(selection: selectedColor()).onChange { emit("pick", newValue) }.accessibility(l10n("VoiceOver.Common.Color")).id("colorPicker")
+    }.fillWidth().frame(height: 160).id("picker")
 }.fillWidth().fillHeight()

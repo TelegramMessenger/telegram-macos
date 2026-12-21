@@ -1,8 +1,7 @@
 import Cocoa
 import HostedRows
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 import Postbox
-import TelegramCore
 import ChatHistoryModel
 import LoomCore
 import LoomUI
@@ -28,6 +27,7 @@ enum ChatFloatingAvatarRuns {
     }
 
     static func make(count: Int, covering window: ClosedRange<Int>, row: (Int) -> Row) -> (runs: [ChatFloatingAvatarRun], covered: ClosedRange<Int>) {
+        guard count > 0 else { return ([], 0 ... 0) }
         let last = count - 1
         var lo = min(max(0, window.lowerBound), last)
         var hi = min(max(lo, window.upperBound), last)
@@ -38,6 +38,7 @@ enum ChatFloatingAvatarRuns {
             hi += 1
         }
         var runs: [ChatFloatingAvatarRun] = []
+        runs.reserveCapacity(min(hi - lo + 1, 16))
         var open = false
         for index in lo ... hi {
             let value = row(index)
@@ -66,21 +67,19 @@ enum ChatFloatingAvatarRuns {
 }
 
 enum ChatFloatingAvatarGeometry {
-    static let size: CGFloat = ChatFloatingAvatarNode.size.height
+    static var size: CGFloat { ChatHistoryMetrics.current.avatarSize }
     static let inset: CGFloat = 3
-    static let duration: Double = ChatLoomHistoryRowMotion.duration
+
+    static func bottomInset(_ item: HostedRowItem) -> CGFloat {
+        guard let row = item as? any ChatHistoryMessageRow, row.isBubbled else { return inset }
+        return row.bubbleGapDelta + ChatHistoryMetrics.bubbleRowMargins / 2 + ChatHistoryMetrics.current.avatarLift
+    }
+    static let duration: Double = LoomRowMotion.Policy.chatHistory.duration
 
     struct Span: Equatable {
         var top: CGFloat
         var bottom: CGFloat
         var line: CGFloat
-
-        func interpolated(to target: Span, progress: CGFloat) -> Span {
-            let rest = 1 - progress
-            return Span(top: target.top + (top - target.top) * rest,
-                        bottom: target.bottom + (bottom - target.bottom) * rest,
-                        line: target.line + (line - target.line) * rest)
-        }
     }
 
     static func bottom(_ span: Span) -> CGFloat {
@@ -91,73 +90,38 @@ enum ChatFloatingAvatarGeometry {
         span.line < span.bottom && span.line > span.top + size
     }
 
-    static func path(from start: Span, to end: Span) -> [(progress: CGFloat, offset: CGFloat)] {
-        let pairs: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            (start.top + size, end.top + size, start.bottom, end.bottom),
-            (start.top + size, end.top + size, start.line, end.line),
-            (start.bottom, end.bottom, start.line, end.line)
-        ]
-        var cuts: [CGFloat] = [0, 1]
-        for (a0, a1, b0, b1) in pairs {
-            let slope = (a0 - a1) - (b0 - b1)
-            guard abs(slope) > 0.0001 else { continue }
-            let progress = 1 - (b1 - a1) / slope
-            if progress > 0, progress < 1 {
-                cuts.append(progress)
-            }
-        }
-        cuts.sort()
-        cuts = cuts.enumerated().filter { $0.offset == 0 || $0.element > cuts[$0.offset - 1] }.map(\.element)
-        let final = bottom(end)
-        return cuts.map { ($0, bottom(start.interpolated(to: end, progress: $0)) - final) }
+    private static let motionRuntime = ChatFloatingAvatarSurface.document.map { LoomRuntime(document: $0, trust: .app) }
+
+    private static func value(_ span: Span) -> Value {
+        .list([.double(Double(span.top)), .double(Double(span.bottom)), .double(Double(span.line))])
+    }
+
+    private static func move(from start: Span, to end: Span, scrollShift: CGFloat, inContent: Bool, duration: Double) -> Bool {
+        motionRuntime?.handle("floatingAvatarMove", [value(start), value(end), .double(Double(size)), .double(Double(scrollShift)), .bool(inContent), .double(duration)]) == true
+    }
+
+    @discardableResult
+    static func run(_ handler: String, _ arguments: [Value], on layer: CALayer, key: String, timing: CAMediaTimingFunction? = nil, completion: (() -> Void)? = nil) -> Bool {
+        guard let motionRuntime, motionRuntime.handle(handler, arguments), let motion = motionRuntime.value(of: "motion"), motion != .null else { return false }
+        return LoomHostedKeyframes.run(motion, on: layer, key: key, timing: timing, completion: completion)
+    }
+
+    @discardableResult
+    static func animateMove(_ layer: CALayer, from start: Span, to end: Span, scrollShift: CGFloat, inContent: Bool, duration: Double, timing: CAMediaTimingFunction?, key: String) -> Bool {
+        guard let motionRuntime, move(from: start, to: end, scrollShift: scrollShift, inContent: inContent, duration: duration),
+              let motion = motionRuntime.value(of: "motion"), motion != .null else { return false }
+        return LoomHostedKeyframes.run(motion, on: layer, key: key, timing: timing)
     }
 
     static func followBase(top: CGFloat, bottom: CGFloat, line: CGFloat, offset: CGFloat) -> CGFloat {
         min(bottom, max(top + size, offset + line))
     }
 
-    static func glideKeyframes(top: CGFloat, bottom: CGFloat, line: CGFloat, offset: CGFloat, times pathTimes: [CFTimeInterval], offsets pathOffsets: [CGFloat]) -> (times: [CFTimeInterval], values: [CGFloat]) {
-        func avatarBottom(_ viewportTop: CGFloat) -> CGFloat {
-            min(bottom, max(top + size, viewportTop + line))
+    static func glideKeyframes(top: CGFloat, bottom: CGFloat, line: CGFloat, offset: CGFloat, times: [CFTimeInterval], offsets: [CGFloat]) -> (times: [CFTimeInterval], values: [CGFloat]) {
+        LoomGlideFollow.keyframes(times: times, offsets: offsets, origin: offset, kinks: [top + size - line, bottom - line],
+                                  base: followBase(top: top, bottom: bottom, line: line, offset: offset)) { viewportTop in
+            followBase(top: top, bottom: bottom, line: line, offset: viewportTop)
         }
-        let base = avatarBottom(offset)
-        let runTopCut = top + size - line
-        let runBottomCut = bottom - line
-        var times: [CFTimeInterval] = []
-        var values: [CGFloat] = []
-        times.reserveCapacity(pathTimes.count + 4)
-        values.reserveCapacity(pathTimes.count + 4)
-        for (index, time) in pathTimes.enumerated() {
-            let viewportTop = offset + pathOffsets[index]
-            if index > 0 {
-                let previousTop = offset + pathOffsets[index - 1]
-                let previousTime = pathTimes[index - 1]
-                func crossing(_ cut: CGFloat) -> CGFloat? {
-                    (previousTop - cut) * (viewportTop - cut) < 0 ? (cut - previousTop) / (viewportTop - previousTop) : nil
-                }
-                func append(_ progress: CGFloat) {
-                    times.append(previousTime + (time - previousTime) * Double(progress))
-                    values.append(avatarBottom(previousTop + (viewportTop - previousTop) * progress) - base)
-                }
-                switch (crossing(runTopCut), crossing(runBottomCut)) {
-                case let (first?, second?):
-                    append(min(first, second))
-                    append(max(first, second))
-                case let (only?, nil), let (nil, only?):
-                    append(only)
-                case (nil, nil):
-                    break
-                }
-            }
-            times.append(time)
-            values.append(avatarBottom(viewportTop) - base)
-        }
-        return (times, values)
-    }
-
-    static func thresholds(top: CGFloat, bottom: CGFloat, line: CGFloat) -> [CGFloat] {
-        guard bottom - top > size else { return [] }
-        return [bottom - line, top + size - line]
     }
 }
 
@@ -198,15 +162,18 @@ final class ChatHistoryFloatingAvatars {
     weak var pinnedContainer: NSView? {
         didSet {
             guard oldValue !== pinnedContainer else { return }
-            pinnedScene?.removeFromSuperview()
+            pinnedScene?.reset()
+            pinnedScene?.view.removeFromSuperview()
             pinnedScene = nil
-            contentScene?.removeFromSuperview()
+            contentScene?.reset()
+            contentScene?.view.mountRenderedLayers(in: nil)
+            contentScene?.view.removeFromSuperview()
             contentScene = nil
             invalidate(animated: false)
         }
     }
-    private var pinnedScene: ChatFloatingAvatarScene?
-    private var contentScene: ChatFloatingAvatarScene?
+    private var pinnedScene: ChatFloatingAvatarSurface?
+    private var contentScene: ChatFloatingAvatarSurface?
     private var slots: [Slot] = []
     private var runs: [ChatFloatingAvatarRun] = []
     private var classified: [(item: ObjectIdentifier, row: ChatFloatingAvatarRuns.Row)?] = []
@@ -222,28 +189,11 @@ final class ChatHistoryFloatingAvatars {
     private var lastLine: CGFloat = 0
     private var recycled: [ChatFloatingAvatarNode] = []
     private var animationKey = 0
+    private weak var queuedContentRelease: ChatFloatingAvatarSurface?
     private var toolTipsArmed = false
     private var toolTipOffset: CGFloat = .nan
     private var glideRelayoutScheduled = false
-    private static let residualPrefix = "loom.scroll."
-    private static let glideKey = "floatingAvatar.glide"
-    private static let glideShiftKey = "floatingAvatar.glideShift"
-
-    private struct GlideFollow {
-        let times: [CFTimeInterval]
-        let bottoms: [CGFloat]
-        let base: CGFloat
-
-        func matches(_ times: [CFTimeInterval], _ values: [CGFloat], base: CGFloat) -> Bool {
-            guard times.count == self.times.count, values.count == bottoms.count else { return false }
-            for index in times.indices where abs(times[index] - self.times[index]) > 0.000001 || abs(values[index] + base - bottoms[index]) > 0.001 {
-                return false
-            }
-            return true
-        }
-    }
-
-    private var glideFollows: [ObjectIdentifier: GlideFollow] = [:]
+    private let glideFollower = LoomGlideFollower(key: "floatingAvatar.glide")
     private let contentHost: CALayer = {
         let layer = CALayer()
         layer.anchorPoint = .zero
@@ -274,80 +224,6 @@ final class ChatHistoryFloatingAvatars {
     }
 
     var avatarCount: Int { slots.count }
-
-    func rebuild() {
-        removeAll()
-        recycled.removeAll()
-        classified = []
-        band = nil
-        layout(motion: nil, animated: false)
-    }
-
-    #if LOOM_BENCH
-    static var benchmarkLayouts = 0
-    static var benchmarkFollows = 0
-    static var benchmarkInstalls = 0
-    static var benchmarkShifts = 0
-    static var benchmarkMInstr: Double = 0
-    static var benchmarkMeter: (() -> Double)?
-    static var benchmarkMissDetail = ""
-
-    private func metered(_ body: () -> Void) {
-        let start = Self.benchmarkMeter?()
-        body()
-        if let start, let end = Self.benchmarkMeter?() {
-            Self.benchmarkMInstr += end - start
-        }
-    }
-
-    var benchmarkBottomInset: CGFloat { bottomInset }
-
-    var benchmarkPinnedCount: Int { slots.filter { $0.pinned }.count }
-
-    func benchmarkLayer(of item: HostedRowItem) -> CALayer? {
-        guard let host else { return nil }
-        let items = host.list.presentedItems
-        for slot in slots where slot.oldest < items.count && items[slot.newest ... slot.oldest].contains(where: { $0 === item }) {
-            return slot.avatar.node?.layer ?? slot.avatar.view?.layer
-        }
-        return nil
-    }
-
-    var benchmarkLayers: [CALayer] {
-        var layers: [CALayer] = []
-        for scene in [pinnedScene, contentScene] {
-            guard let scene, scene.superview != nil else { continue }
-            layers += scene.avatars.map { $0.layer }
-        }
-        for slot in slots {
-            if let layer = slot.avatar.view?.layer, slot.avatar.view?.superview != nil {
-                layers.append(layer)
-            }
-        }
-        return layers
-    }
-
-    func benchmarkHitMisses(viewport: CGRect) -> Int {
-        var misses = 0
-        for scene in [pinnedScene, contentScene] {
-            guard let scene, let container = scene.superview, let contentView = scene.window?.contentView, let frameView = contentView.superview else { continue }
-            for node in scene.avatars {
-                let rect = scene.windowRect(fromScene: node.control.frame)
-                let center = NSPoint(x: rect.midX, y: rect.midY)
-                guard viewport.insetBy(dx: 1, dy: 1).contains(center) else { continue }
-                let hit = contentView.hitTest(frameView.convert(center, from: nil))
-                if let hit, hit !== scene, !hit.isDescendant(of: container), host?.list.loomView.map({ hit.isDescendant(of: $0) }) != true {
-                    continue
-                }
-                if hit !== scene || scene.hitNode(at: scene.scenePoint(fromWindow: center)) !== node.control {
-                    misses += 1
-                    Self.benchmarkMissDetail = "scene=\(scene === pinnedScene ? "pinned" : "content") hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") node=\(scene.hitNode(at: scene.scenePoint(fromWindow: center)) === node.control) point=\(scene.scenePoint(fromWindow: center)) bounds=\(scene.sceneBounds) frame=\(node.control.frame) root=\(scene.root.layer.frame)"
-                }
-            }
-        }
-        return misses
-    }
-    #endif
 
     func itemsDidChange() {
         classified = []
@@ -384,17 +260,13 @@ final class ChatHistoryFloatingAvatars {
     }
 
     func beginMotion() {
-        #if LOOM_BENCH
-        metered { capture() }
-        #else
         capture()
-        #endif
     }
 
     private func capture() {
         motionDepth += 1
         guard motionDepth == 1, isEnabled, before == nil, let host, let scroll = host.list.scrollElement else { return }
-        let items = host.list.presentedItems
+        let items = host.list.lastList
         guard let rows = host.list.historyRows, rows.count == items.count else {
             before = Before(offset: scroll.scrollOffset.y, line: lineFrom ?? currentLine(height: scroll.frame.height), rows: [:])
             return
@@ -448,20 +320,9 @@ final class ChatHistoryFloatingAvatars {
         }
     }
 
-    func scrolled(to target: CGFloat, from: CGFloat, duration: Double, timing: CAMediaTimingFunction) {
+    func scrolled(from start: CGFloat, duration: Double, timing: CAMediaTimingFunction) {
         band = nil
-        guard isEnabled, !inMotion, let host, let loomView = host.list.loomView, let scroll = host.list.scrollElement else { return }
-        var start = from
-        if let content = loomView.scrollContentLayers(of: scroll).first {
-            var serial = -1
-            for key in content.animationKeys() ?? [] where key.hasPrefix(Self.residualPrefix) {
-                guard let value = Int(key.dropFirst(Self.residualPrefix.count)), value > serial,
-                      let animation = content.animation(forKey: key) as? CABasicAnimation,
-                      let delta = (animation.fromValue as? NSValue)?.pointValue.y else { continue }
-                serial = value
-                start = target - delta
-            }
-        }
+        guard isEnabled, !inMotion else { return }
         layout(motion: nil, animated: true, scroll: .init(from: start, duration: duration, timing: timing))
     }
 
@@ -496,18 +357,22 @@ final class ChatHistoryFloatingAvatars {
         releasesReveal = false
     }
 
-    func storyControl(for messageId: MessageId?) -> NSView? {
+    func storySlot(for messageId: MessageId?) -> ObjectIdentifier? {
         guard let messageId, let host else { return nil }
-        let items = host.list.presentedItems
-        for slot in slots where slot.avatar.storyControl != nil {
+        let items = host.list.lastList
+        for slot in slots where slot.avatar.view != nil {
             guard slot.oldest < items.count else { continue }
             for row in items[slot.newest ... slot.oldest] {
                 if let row = row as? ChatHistoryMessageRow, row.messages.contains(where: { $0.id == messageId }) {
-                    return slot.avatar.storyControl
+                    return slot.avatar.storyControl.map(ObjectIdentifier.init)
                 }
             }
         }
         return nil
+    }
+
+    var avatarLayers: [CALayer] {
+        (pinnedScene?.avatars.map(\.layer) ?? []) + (contentScene?.avatars.map(\.layer) ?? [])
     }
 
     private func currentLine(height: CGFloat) -> CGFloat {
@@ -530,35 +395,63 @@ final class ChatHistoryFloatingAvatars {
             armToolTips()
             return
         }
-        contentScene?.refreshHostedToolTips()
+        contentScene?.view.refreshProjectedTooltips()
     }
 
-    private func scene(pinned: Bool) -> ChatFloatingAvatarScene? {
+    private func physicalX(_ x: CGFloat) -> CGFloat {
+        guard LoomView.interfaceRightToLeft, let width = pinnedContainer?.bounds.width else { return x }
+        return width - x - ChatFloatingAvatarNode.size.width
+    }
+
+    private func pinnedAvatarScene() -> ChatFloatingAvatarSurface? {
         guard let container = pinnedContainer else { return nil }
-        let existing = pinned ? pinnedScene : contentScene
-        if let existing, existing.superview === container {
-            if existing.frame != container.bounds {
-                existing.frame = container.bounds
-            }
-            return existing
+        if let pinnedScene {
+            if pinnedScene.view.superview !== container { container.addSubview(pinnedScene.view) }
+            if pinnedScene.view.frame != container.bounds { pinnedScene.view.frame = container.bounds }
+            return pinnedScene
         }
-        existing?.removeFromSuperview()
-        let scene = ChatFloatingAvatarScene(frame: container.bounds, flipped: true, rootHost: pinned ? nil : contentHost)
-        scene.autoresizingMask = [.width, .height]
-        scene.recycle = { [weak self] node in
-            self?.recycle(node)
-        }
-        if !pinned, let pinnedScene, pinnedScene.superview === container {
-            container.addSubview(scene, positioned: .below, relativeTo: pinnedScene)
-        } else {
-            container.addSubview(scene)
-        }
-        if pinned {
-            pinnedScene = scene
-        } else {
-            contentScene = scene
-        }
+        guard let scene = ChatFloatingAvatarSurface(frame: container.bounds) else { return nil }
+        scene.recycle = { [weak self] node in self?.recycle(node) }
+        container.addSubview(scene.view)
+        pinnedScene = scene
         return scene
+    }
+
+    private func contentAvatarScene() -> ChatFloatingAvatarSurface? {
+        guard let container = pinnedContainer else { return nil }
+        if let contentScene, contentScene.view.superview === container {
+            if contentScene.view.frame != container.bounds { contentScene.view.frame = container.bounds }
+            return contentScene
+        }
+        contentScene?.reset()
+        contentScene?.view.mountRenderedLayers(in: nil)
+        contentScene?.view.removeFromSuperview()
+        guard let scene = ChatFloatingAvatarSurface(frame: container.bounds, contentLayer: contentHost) else { return nil }
+        scene.recycle = { [weak self, weak scene] node in
+            guard let self else { return }
+            self.recycle(node)
+            if let scene { self.releaseContentSceneWhenIdle(scene) }
+        }
+        if let pinned = pinnedScene?.view, pinned.superview === container {
+            container.addSubview(scene.view, positioned: .below, relativeTo: pinned)
+        } else {
+            container.addSubview(scene.view)
+        }
+        contentScene = scene
+        return scene
+    }
+
+    private func releaseContentSceneWhenIdle(_ scene: ChatFloatingAvatarSurface) {
+        guard scene.isEmpty, contentScene === scene, queuedContentRelease !== scene else { return }
+        queuedContentRelease = scene
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak scene] in
+            guard let self, let scene, self.queuedContentRelease === scene else { return }
+            self.queuedContentRelease = nil
+            guard self.contentScene === scene, scene.isEmpty else { return }
+            scene.view.mountRenderedLayers(in: nil)
+            scene.view.removeFromSuperview()
+            self.contentScene = nil
+        }
     }
 
     private func reusableNode(for peerId: PeerId) -> ChatFloatingAvatarNode? {
@@ -569,8 +462,10 @@ final class ChatHistoryFloatingAvatars {
     }
 
     private func recycle(_ node: ChatFloatingAvatarNode) {
-        guard node.scene == nil, recycled.count < 8, !recycled.contains(where: { $0 === node }) else { return }
+        guard node.surface == nil, recycled.count < 8, !recycled.contains(where: { $0 === node }) else { return }
         node.layer.removeAllAnimations()
+        node.item = nil
+        node.contextMenu = nil
         recycled.append(node)
     }
 
@@ -585,18 +480,17 @@ final class ChatHistoryFloatingAvatars {
     }
 
     private func remove(_ slot: Slot, animated: Bool) {
-        #if DEBUG
-        ChatFloatingDebug.removes += 1
-        #endif
         if let node = slot.avatar.node {
-            if let scene = node.scene as? ChatFloatingAvatarScene {
+            if let scene = node.surface {
                 scene.remove(node, animated: animated)
             } else {
                 recycle(node)
             }
         } else if let view = slot.avatar.view {
             if animated, view.superview != nil {
-                performSubviewRemoval(view, animated: true, timingFunction: .easeOut)
+                performSubviewRemoval(view, animated: true, timingFunction: .easeOut) { [avatar = slot.avatar] _ in
+                    withExtendedLifetime(avatar) {}
+                }
             } else {
                 view.removeFromSuperview()
             }
@@ -609,12 +503,7 @@ final class ChatHistoryFloatingAvatars {
         before = nil
         lineFrom = nil
         guard isEnabled else { return }
-        #if LOOM_BENCH
-        Self.benchmarkLayouts += 1
-        metered { place(motion: motion, animated: animated, scroll: scrollMotion, previous: previous, fromLine: fromLine) }
-        #else
         place(motion: motion, animated: animated, scroll: scrollMotion, previous: previous, fromLine: fromLine)
-        #endif
     }
 
     private func place(motion: ChatLoomHistoryMotion?, animated: Bool, scroll scrollMotion: ScrollMotion?, previous: Before?, fromLine: CGFloat?) {
@@ -622,7 +511,7 @@ final class ChatHistoryFloatingAvatars {
             band = nil
             return
         }
-        let items = host.list.presentedItems
+        let items = host.list.lastList
         guard rows.count == items.count else {
             band = nil
             return
@@ -636,7 +525,6 @@ final class ChatHistoryFloatingAvatars {
         let height = rows.viewportHeight
         let line = currentLine(height: height)
         let margin = height / 2
-        let oldOffset = scrollMotion?.from ?? previous?.offset ?? offset
         let oldLine = fromLine ?? previous?.line ?? line
         lastOffset = offset
         lastLine = line
@@ -671,25 +559,33 @@ final class ChatHistoryFloatingAvatars {
         }
         var claimed = [Bool](repeating: false, count: slots.count)
         var placed: [Slot] = []
+        placed.reserveCapacity(runs.count)
         var lower = offset - margin / 2
         var upper = offset + margin / 2
-        var pinnedNodes: [ChatFloatingAvatarNode] = []
-        var contentNodes: [ChatFloatingAvatarNode] = []
+        var pinnedNodes: [ChatFloatingAvatarSurface.Placement] = []
+        var contentNodes: [ChatFloatingAvatarSurface.Placement] = []
+        contentNodes.reserveCapacity(runs.count)
         var transitions: [(slot: Slot, old: ChatFloatingAvatarGeometry.Span?, new: ChatFloatingAvatarGeometry.Span, isNew: Bool, inContent: Bool)] = []
+        transitions.reserveCapacity(runs.count)
         var tracking = false
 
         for run in runs where visible.length > 0 {
             guard run.oldest < items.count, run.oldest >= visible.location, run.newest < visible.location + visible.length else { continue }
             let top = rows.contentTop(loomRow: rows.loomRow(newest: run.oldest)) + ChatFloatingAvatarGeometry.inset
-            let bottom = rows.contentTop(loomRow: rows.loomRow(newest: run.newest)) + rows.height(newest: run.newest) - ChatFloatingAvatarGeometry.inset
+            let bottom = rows.contentTop(loomRow: rows.loomRow(newest: run.newest)) + rows.height(newest: run.newest) - ChatFloatingAvatarGeometry.bottomInset(items[run.newest])
             guard bottom > visibleLow, top < visibleHigh else { continue }
             if bottom - top > ChatFloatingAvatarGeometry.size {
-                for value in [bottom - line, top + ChatFloatingAvatarGeometry.size - line] {
-                    if value <= offset {
-                        lower = max(lower, value)
-                    } else {
-                        upper = min(upper, value)
-                    }
+                let firstThreshold = bottom - line
+                if firstThreshold <= offset {
+                    lower = max(lower, firstThreshold)
+                } else {
+                    upper = min(upper, firstThreshold)
+                }
+                let secondThreshold = top + ChatFloatingAvatarGeometry.size - line
+                if secondThreshold <= offset {
+                    lower = max(lower, secondThreshold)
+                } else {
+                    upper = min(upper, secondThreshold)
                 }
             }
             guard let item = items[run.newest] as? any ChatFloatingAvatarRow, let peer = item.peer else { continue }
@@ -707,8 +603,6 @@ final class ChatHistoryFloatingAvatars {
             }
             let slot: Slot
             var isNew = found == nil
-            let previousTop = existing(found)?.top
-            let previousBottom = existing(found)?.bottom
             if let found {
                 claimed[found] = true
                 slot = slots[found]
@@ -722,41 +616,47 @@ final class ChatHistoryFloatingAvatars {
             } else {
                 let reusable = ChatFloatingAvatar.prefersNode(item) ? reusableNode(for: peer.id) : nil
                 slot = Slot(avatar: ChatFloatingAvatar(item, reusing: reusable), author: run.author)
-                #if DEBUG
-                ChatFloatingDebug.creates += 1
-                if reusable != nil { ChatFloatingDebug.reuses += 1 }
-                #endif
             }
             slot.item = item
             slot.newestId = newestId
             slot.oldestId = oldestId
             slot.newest = run.newest
             slot.oldest = run.oldest
-            slot.top = top
-            slot.bottom = bottom
             slot.marks.removeAll(keepingCapacity: true)
-            for index in [run.newest - 1, run.newest, run.newest + 1, run.oldest - 1, run.oldest, run.oldest + 1] where index >= 0 && index < items.count {
-                let rowTop = rows.contentTop(loomRow: rows.loomRow(newest: index))
-                slot.marks.append((items[index].stableId, rowTop + ChatFloatingAvatarGeometry.inset, rowTop + rows.height(newest: index) - ChatFloatingAvatarGeometry.inset))
+            func addMarks(_ lower: Int, _ upper: Int) {
+                guard lower <= upper else { return }
+                for index in lower ... upper {
+                    let rowTop = rows.contentTop(loomRow: rows.loomRow(newest: index))
+                    slot.marks.append((items[index].stableId, rowTop + ChatFloatingAvatarGeometry.inset, rowTop + rows.height(newest: index) - ChatFloatingAvatarGeometry.bottomInset(items[index])))
+                }
             }
+            let lastItem = items.count - 1
+            let firstLo = max(0, run.newest - 1)
+            let firstHi = min(lastItem, run.newest + 1)
+            addMarks(firstLo, firstHi)
+            let secondLo = max(firstHi + 1, run.oldest - 1)
+            let secondHi = min(lastItem, run.oldest + 1)
+            addMarks(secondLo, secondHi)
 
             let span = ChatFloatingAvatarGeometry.Span(top: top - offset, bottom: bottom - offset, line: line)
             var old: ChatFloatingAvatarGeometry.Span?
             if let scrollMotion {
                 old = .init(top: top - scrollMotion.from, bottom: bottom - scrollMotion.from, line: oldLine)
             } else if let previous {
-                let oldTop = previous.rows[oldestId]?.top ?? motion?.enterOffset[oldestId].map { span.top + $0 } ?? (isNew ? nil : previousTop.map { $0 - oldOffset })
-                let oldBottom = previous.rows[newestId]?.bottom ?? motion?.enterOffset[newestId].map { span.bottom + $0 } ?? (isNew ? nil : previousBottom.map { $0 - oldOffset })
+                let oldTop = previous.rows[oldestId]?.top ?? motion?.enterOffset[oldestId].map { span.top + $0 } ?? (isNew ? nil : slot.top - previous.offset)
+                let oldBottom = previous.rows[newestId]?.bottom ?? motion?.enterOffset[newestId].map { span.bottom + $0 } ?? (isNew ? nil : slot.bottom - previous.offset)
                 if let oldTop, let oldBottom {
                     old = .init(top: oldTop, bottom: oldBottom, line: oldLine)
                 }
             } else if !isNew {
                 old = .init(top: span.top, bottom: span.bottom, line: oldLine)
             }
+            slot.top = top
+            slot.bottom = bottom
             let pinned = ChatFloatingAvatarGeometry.isPinned(span)
             slot.pinned = pinned
             let avatarBottom = ChatFloatingAvatarGeometry.bottom(span)
-            let x = item.leftInset + revealOffset(run: run, items: items, rows: rows, list: host.list, avatarBottom: avatarBottom + offset)
+            let x = physicalX(item.leftInset + ChatHistoryMetrics.current.avatarShift + revealOffset(run: run, items: items, rows: rows, list: host.list, avatarBottom: avatarBottom + offset))
             if releasesReveal, !isNew, abs(slot.x - x) > 0.25, let layer = slot.avatar.node?.layer ?? slot.avatar.view?.layer {
                 shifts.append((layer, slot.x - x))
             }
@@ -765,27 +665,21 @@ final class ChatHistoryFloatingAvatars {
             if let node = slot.avatar.node {
                 inContent = !pinned || glide != nil
                 let origin = NSMakePoint(x, (inContent ? avatarBottom + offset : scrollTop + avatarBottom) - ChatFloatingAvatarGeometry.size)
-                guard let scene = scene(pinned: !inContent) else { continue }
-                if node.scene !== scene {
-                    #if DEBUG
-                    if node.scene != nil { ChatFloatingDebug.transitions += 1 }
-                    #endif
-                    (node.scene as? ChatFloatingAvatarScene)?.detach(node)
+                let frame = NSRect(origin: origin, size: ChatFloatingAvatarNode.size)
+                guard let scene = inContent ? contentAvatarScene() : pinnedAvatarScene() else { continue }
+                if node.surface !== scene {
+                    node.surface?.detach(node, updateImmediately: false)
                     node.layer.removeAnimation(forKey: "opacity")
                 }
-                let frame = NSRect(origin: origin, size: ChatFloatingAvatarNode.size)
-                if node.control.frame != frame {
-                    node.control.frame = frame
-                }
-                if let glide {
+                if let glide, inContent {
                     follow(node.layer, top: top, bottom: bottom, line: line, offset: offset, path: glide)
                 } else {
                     stopFollowing(node.layer)
                 }
                 if inContent {
-                    contentNodes.append(node)
+                    contentNodes.append(.init(node: node, frame: frame))
                 } else {
-                    pinnedNodes.append(node)
+                    pinnedNodes.append(.init(node: node, frame: frame))
                 }
             } else if let view = slot.avatar.view {
                 guard let container = pinnedContainer else { continue }
@@ -803,54 +697,41 @@ final class ChatHistoryFloatingAvatars {
             placed.append(slot)
         }
         for (index, slot) in slots.enumerated() where !claimed[index] {
+            if glide == nil, let layer = slot.avatar.node?.layer ?? slot.avatar.view?.layer {
+                stopFollowing(layer)
+            }
             remove(slot, animated: animates && scrollMotion == nil)
         }
         slots = placed
         tracksScroll = tracking
-        if let pinnedScene {
-            pinnedScene.place(pinnedNodes)
-            pinnedScene.releaseWhenIdle()
-        } else if !pinnedNodes.isEmpty {
-            scene(pinned: true)?.place(pinnedNodes)
-        }
+        pinnedScene?.place(pinnedNodes)
         if let contentScene {
             contentScene.place(contentNodes)
-            contentScene.releaseWhenIdle()
-        } else if !contentNodes.isEmpty {
-            scene(pinned: false)?.place(contentNodes)
+            releaseContentSceneWhenIdle(contentScene)
         }
 
         band = glide == nil ? lower ..< upper : nil
-        if glide == nil, !glideFollows.isEmpty { glideFollows.removeAll() }
+        if glide == nil { glideFollower.forgetAll() }
         toolTipOffset = .nan
         armToolTips()
         for shift in shifts where loomView.window != nil {
-            let animation = CABasicAnimation(keyPath: "position.x")
-            animation.fromValue = shift.delta
-            animation.toValue = 0
-            animation.isAdditive = true
-            animation.duration = ChatFloatingAvatarGeometry.duration
-            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animation.isRemovedOnCompletion = true
             animationKey &+= 1
-            shift.layer.add(animation, forKey: "floatingAvatar.\(animationKey)")
+            ChatFloatingAvatarGeometry.run("floatingAvatarShift", [.double(Double(shift.delta)), .double(ChatFloatingAvatarGeometry.duration)],
+                                           on: shift.layer, key: "floatingAvatar.\(animationKey)")
         }
         guard animates else { return }
         let duration = scrollMotion?.duration ?? ChatFloatingAvatarGeometry.duration
-        let timing = scrollMotion?.timing ?? CAMediaTimingFunction(name: .easeOut)
         let shift = scrollMotion.map { $0.from - offset } ?? 0
         for transition in transitions {
             let slot = transition.slot
             guard let layer = slot.avatar.node?.layer ?? slot.avatar.view?.layer else { continue }
             if let old = transition.old {
-                var path = ChatFloatingAvatarGeometry.path(from: old, to: transition.new)
-                if shift != 0, transition.inContent {
-                    path = path.map { ($0.progress, $0.offset + shift * (1 - $0.progress)) }
-                }
-                animate(layer, path: path, duration: duration, timing: timing)
+                animationKey &+= 1
+                ChatFloatingAvatarGeometry.animateMove(layer, from: old, to: transition.new, scrollShift: shift, inContent: transition.inContent,
+                                                       duration: duration, timing: scrollMotion?.timing, key: "floatingAvatar.\(animationKey)")
             }
             if transition.isNew, scrollMotion == nil {
-                layer.animateAlpha(from: 0, to: 1, duration: ChatFloatingAvatarGeometry.duration, timingFunction: .easeOut)
+                ChatFloatingAvatarGeometry.run("floatingAvatarEnter", [.double(ChatFloatingAvatarGeometry.duration)], on: layer, key: "opacity")
             }
         }
     }
@@ -858,10 +739,10 @@ final class ChatHistoryFloatingAvatars {
     private func revealOffset(run: ChatFloatingAvatarRun, items: [HostedRowItem], rows: ChatLoomHistoryRows, list: ChatLoomHistoryList, avatarBottom: CGFloat) -> CGFloat {
         guard list.hasDrawnReveals else { return 0 }
         for index in run.newest ... run.oldest {
-            guard let item = items[index] as? any ChatFloatingAvatarRow, let reveal = list.drawnReveal(among: [item]) else { continue }
+            guard let item = items[index] as? any ChatFloatingAvatarRow, let revealX = list.drawnRevealOffset(for: item) else { continue }
             let top = rows.contentTop(loomRow: rows.loomRow(newest: index))
             if top < avatarBottom, top + rows.height(newest: index) > avatarBottom - ChatFloatingAvatarGeometry.size {
-                return reveal.x
+                return revealX
             }
         }
         return 0
@@ -882,76 +763,13 @@ final class ChatHistoryFloatingAvatars {
     }
 
     private func stopFollowing(_ layer: CALayer) {
-        layer.removeAnimation(forKey: Self.glideKey)
-        layer.removeAnimation(forKey: Self.glideShiftKey)
-        glideFollows[ObjectIdentifier(layer)] = nil
+        glideFollower.stop(layer)
     }
 
     private func follow(_ layer: CALayer, top: CGFloat, bottom: CGFloat, line: CGFloat, offset: CGFloat, path: LoomGlidePath) {
-        #if LOOM_BENCH
-        Self.benchmarkFollows += 1
-        #endif
         let (times, values) = ChatFloatingAvatarGeometry.glideKeyframes(top: top, bottom: bottom, line: line, offset: offset, times: path.times, offsets: path.offsets)
-        guard let first = times.first, let last = times.last, values.contains(where: { abs($0) > 0.01 }) else {
-            stopFollowing(layer)
-            return
-        }
-        let span = max(last - first, 1.0 / 240)
         let base = ChatFloatingAvatarGeometry.followBase(top: top, bottom: bottom, line: line, offset: offset)
-        let id = ObjectIdentifier(layer)
-        if let installed = glideFollows[id], installed.matches(times, values, base: base), layer.animation(forKey: Self.glideKey) != nil {
-            let shift = installed.base - base
-            if shift == 0 {
-                if layer.animation(forKey: Self.glideShiftKey) != nil { layer.removeAnimation(forKey: Self.glideShiftKey) }
-            } else {
-                #if LOOM_BENCH
-                Self.benchmarkShifts += 1
-                #endif
-                let value = NSValue(point: NSMakePoint(0, shift))
-                let animation = CABasicAnimation(keyPath: "position")
-                animation.fromValue = value
-                animation.toValue = value
-                animation.isAdditive = true
-                animation.fillMode = .both
-                animation.isRemovedOnCompletion = false
-                animation.beginTime = installed.times[0]
-                animation.duration = max((installed.times.last ?? installed.times[0]) - installed.times[0], 1.0 / 240)
-                layer.add(animation, forKey: Self.glideShiftKey)
-            }
-            return
-        }
-        #if LOOM_BENCH
-        Self.benchmarkInstalls += 1
-        #endif
-        layer.removeAnimation(forKey: Self.glideShiftKey)
-        glideFollows[id] = GlideFollow(times: times, bottoms: values.map { $0 + base }, base: base)
-        let animation = CAKeyframeAnimation(keyPath: "position")
-        animation.values = values.map { NSValue(point: NSMakePoint(0, $0)) }
-        animation.keyTimes = times.map { NSNumber(value: ($0 - first) / span) }
-        animation.calculationMode = .linear
-        animation.isAdditive = true
-        animation.fillMode = .both
-        animation.isRemovedOnCompletion = false
-        animation.beginTime = first
-        animation.duration = span
-        layer.add(animation, forKey: Self.glideKey)
-    }
-
-    private func existing(_ index: Int?) -> Slot? {
-        index.map { slots[$0] }
-    }
-
-    private func animate(_ layer: CALayer, path: [(progress: CGFloat, offset: CGFloat)], duration: Double, timing: CAMediaTimingFunction) {
-        guard path.contains(where: { abs($0.offset) > 0.01 }) else { return }
-        let animation = CAKeyframeAnimation(keyPath: "position")
-        animation.values = path.map { NSValue(point: NSMakePoint(0, $0.offset)) }
-        animation.keyTimes = path.map { NSNumber(value: Double($0.progress)) }
-        animation.calculationMode = .linear
-        animation.timingFunction = timing
-        animation.duration = duration
-        animation.isAdditive = true
-        animation.isRemovedOnCompletion = true
-        animationKey &+= 1
-        layer.add(animation, forKey: "floatingAvatar.\(animationKey)")
+        let outcome = glideFollower.follow(layer, times: times, values: values, base: base, content: path.content)
+        _ = outcome
     }
 }

@@ -1,0 +1,207 @@
+import AppKit
+import IOKit.ps
+import PlatformServices
+
+final class MacRunningApplication: PlatformRunningApplication {
+    let application: NSRunningApplication
+
+    init(_ application: NSRunningApplication) { self.application = application }
+
+    var localizedName: String? { application.localizedName }
+    var bundleIdentifier: String? { application.bundleIdentifier }
+    var canActivate: Bool { application.activationPolicy != .prohibited }
+
+    var isTerminated: Bool { application.isTerminated }
+    var isCurrent: Bool { application == NSRunningApplication.current }
+    func activate() {
+        if #available(macOS 14.0, *) {
+            application.activate(from: NSRunningApplication.current, options: [])
+        } else {
+            application.activate(options: [])
+        }
+    }
+}
+
+final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
+    func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
+        NSRunningApplication(processIdentifier: processIdentifier).map(MacRunningApplication.init)
+    }
+
+    var frontmostApplication: PlatformRunningApplication? { workspace.frontmostApplication.map(MacRunningApplication.init) }
+    private var workspace: NSWorkspace { NSWorkspace.shared }
+    func open(_ url: URL) -> Bool { workspace.open(url) }
+    func open(_ urls: [URL], withApplicationAt application: URL) {
+        if #available(macOS 10.15, *) {
+            workspace.open(urls, withApplicationAt: application, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+        } else {
+            _ = try? workspace.open(urls, withApplicationAt: application, options: [], configuration: [:])
+        }
+    }
+
+    func openFile(_ path: String) -> Bool { workspace.openFile(path) }
+    func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool {
+        workspace.setIcon(image?.nativeImage, forFile: path, options: [])
+    }
+
+    func activateFileViewerSelecting(_ urls: [URL]) { workspace.activateFileViewerSelecting(urls) }
+    func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { workspace.urlForApplication(withBundleIdentifier: bundleIdentifier) }
+
+    func urlForApplication(toOpen url: URL) -> URL? { workspace.urlForApplication(toOpen: url) }
+    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? {
+        return MacWorkspace.cgImage(workspace.icon(forFile: path), pixelSize: pixelSize)
+    }
+
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage? {
+        return MacWorkspace.cgImage(workspace.icon(forFileType: fileExtension), pixelSize: pixelSize)
+    }
+
+    private static func cgImage(_ icon: NSImage, pixelSize: CGSize) -> CGImage? {
+        var rect = CGRect(origin: .zero, size: pixelSize)
+        return icon.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    }
+
+    func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {
+        workspace.recycle(urls, completionHandler: { moved, error in completion?(moved, error) })
+    }
+
+    func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
+        if #available(macOS 10.15, *) {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = activates
+            configuration.addsToRecentItems = addsToRecentItems
+            workspace.openApplication(at: url, configuration: configuration)
+        } else {
+            var options: NSWorkspace.LaunchOptions = [.async]
+            if !activates {
+                options.insert(.withoutActivation)
+            }
+            if !addsToRecentItems {
+                options.insert(.withoutAddingToRecents)
+            }
+            _ = try? workspace.launchApplication(at: url, options: options, configuration: [:])
+        }
+    }
+
+    func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
+        workspace.notificationCenter.observe([MacWorkspace.name(of: event)], handler)
+    }
+
+    static func name(of event: PlatformWorkspaceEvent) -> Notification.Name {
+        switch event {
+        case .willSleep: return NSWorkspace.willSleepNotification
+        case .didWake: return NSWorkspace.didWakeNotification
+        case .screensDidSleep: return NSWorkspace.screensDidSleepNotification
+        case .screensDidWake: return NSWorkspace.screensDidWakeNotification
+        case .sessionDidResignActive: return NSWorkspace.sessionDidResignActiveNotification
+        case .sessionDidBecomeActive: return NSWorkspace.sessionDidBecomeActiveNotification
+        }
+    }
+
+    var reduceMotion: Bool { workspace.accessibilityDisplayShouldReduceMotion }
+    var reduceTransparency: Bool { workspace.accessibilityDisplayShouldReduceTransparency }
+    func announce(_ text: String) {
+        guard voiceOverEnabled else { return }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: text,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
+
+    var voiceOverEnabled: Bool { workspace.isVoiceOverEnabled }
+    var switchControlEnabled: Bool { workspace.isSwitchControlEnabled }
+    func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation {
+        workspace.notificationCenter.observe([NSWorkspace.accessibilityDisplayOptionsDidChangeNotification], handler)
+    }
+
+    func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation {
+        let observations = [
+            workspace.observe(\.isVoiceOverEnabled) { _, _ in handler() },
+            workspace.observe(\.isSwitchControlEnabled) { _, _ in handler() },
+        ]
+        return PlatformBlockObservation { observations.forEach { $0.invalidate() } }
+    }
+}
+
+extension MacWorkspace {
+    func readingOrder(_ children: [Any], header: (items: [Any], frame: CGRect)?) -> [Any] {
+        if let header {
+            let inline = Set(children.indices.filter { index in
+                guard let frame = (children[index] as? NSAccessibilityProtocol)?.accessibilityFrame() else { return false }
+                return frame.height > 0 && frame.height <= header.frame.height + 4 && header.frame.minY...header.frame.maxY ~= frame.midY
+            })
+            guard !inline.isEmpty else { return header.items + children }
+            func x(_ item: Any) -> CGFloat { (item as? NSAccessibilityProtocol)?.accessibilityFrame().minX ?? 0 }
+            return (header.items + inline.sorted().map { children[$0] }).sorted { x($0) < x($1) } + children.indices.compactMap { inline.contains($0) ? nil : children[$0] }
+        }
+        guard Platform.accessibilityTreeEnabled, (2...64).contains(children.count),
+              let elements = children as? [NSAccessibilityProtocol] else { return children }
+        let panes: Set<NSAccessibility.Role> = [.list, .table, .outline, .scrollArea, .browser, .splitGroup, .init(rawValue: "AXWebArea")]
+        let frames = elements.map { $0.accessibilityFrame() }
+        let containers = elements.indices.filter { panes.contains(elements[$0].accessibilityRole() ?? .unknown) }
+        if !containers.isEmpty {
+            var order = Array(elements.indices)
+            for i in containers {
+                let frame = frames[i].insetBy(dx: -1, dy: -1)
+                let headers = order.filter { j in
+                    let child = frames[j]
+                    return j > i && !containers.contains(j) && !child.isEmpty && child.height <= 80
+                        && frame.contains(child) && frames[i].maxY - child.maxY <= 80
+                }
+                order.removeAll(where: headers.contains)
+                if let index = order.firstIndex(of: i) { order.insert(contentsOf: headers, at: index) }
+            }
+            return order.map { children[$0] }
+        }
+        guard frames.allSatisfy({ $0.width >= 1 && $0.height >= 1 }), frames.indices.contains(where: { i in
+            frames.dropFirst(i + 1).contains {
+                $0.minY >= frames[i].maxY + 2 && min($0.maxX, frames[i].maxX) - max($0.minX, frames[i].minX) >= min($0.width, frames[i].width) / 2
+            }
+        }) else { return children }
+        var remaining = frames.indices.sorted { frames[$0].midY > frames[$1].midY }
+        var order = [Int]()
+        while let first = remaining.first {
+            let row = remaining.filter {
+                let a = frames[first], b = frames[$0]
+                return first == $0 || min(a.maxY, b.maxY) - max(a.minY, b.minY) >= min(a.height, b.height) / 2
+            }
+            order += row.sorted { (frames[$0].minX, $0) < (frames[$1].minX, $1) }
+            remaining.removeAll(where: row.contains)
+        }
+        return order.map { children[$0] }
+    }
+
+    func audit(_ root: AnyObject) -> [String] {
+        let controls: Set<NSAccessibility.Role> = [.button, .checkBox, .radioButton, .popUpButton, .menuButton, .link, .slider,
+                                                  .incrementor, .disclosureTriangle, .textField, .textArea, .comboBox]
+        var visited = Set<ObjectIdentifier>(), issues = [String]()
+        func visit(_ node: NSAccessibilityProtocol, _ path: String, _ depth: Int) {
+            guard depth < 64, visited.insert(ObjectIdentifier(node as AnyObject)).inserted else { return }
+            let role = node.accessibilityRole() ?? .unknown
+            let label = node.accessibilityLabel()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let name = path + String(describing: type(of: node)) + (label.isEmpty ? "" : "(\(label))")
+            if node.isAccessibilityElement(), label.isEmpty, node.accessibilityTitle()?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+                if controls.contains(role) { issues.append("unlabeledControl: " + name) }
+                if role == .image { issues.append("unlabeledImage: " + name) }
+                if role == .staticText, (node.accessibilityValue() as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+                    issues.append("emptyText: " + name)
+                }
+            }
+            guard role != .scrollBar, node.responds(to: #selector(NSAccessibilityProtocol.accessibilityChildren)) else { return }
+            for case let child as NSAccessibilityProtocol in node.accessibilityChildren() ?? [] { visit(child, name + " > ", depth + 1) }
+        }
+        if let element = root as? NSAccessibilityProtocol { visit(element, "", 0) }
+        return issues
+    }
+}
+
+public func internalBatteryLevel() -> Double? {
+    let service = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("AppleSmartBattery"))
+    guard service != 0 else { return nil }
+    defer { IOObjectRelease(service) }
+    func capacity(_ key: String) -> Double? {
+        let value = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)
+        return (value?.takeRetainedValue() as? NSNumber)?.doubleValue
+    }
+    guard let current = capacity("CurrentCapacity"), let maximum = capacity("MaxCapacity"), maximum > 0 else { return 100 }
+    return current / maximum * 100
+}

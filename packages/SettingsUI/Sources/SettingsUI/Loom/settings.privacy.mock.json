@@ -1,0 +1,324 @@
+{
+  "height": 2048,
+  "state": {
+    "data": {
+      "loaded": true,
+      "twoStepSet": true,
+      "appStore": true,
+      "passkeyOptions": {
+        "settingsDisplayPasskeys": true,
+        "iosDisplayPasskeys": true,
+        "dev": 0
+      },
+      "passkeyCount": 1,
+      "emailPattern": "a***@example.com",
+      "phonePrefix": "1",
+      "languageCode": "en",
+      "debug": false,
+      "canAdjustSensitiveContent": true,
+      "sensitiveContentEnabled": false,
+      "privacy": {
+        "messageAutoremoveTimeout": 86400,
+        "accountRemovalTimeout": 15552000,
+        "phoneNumber": {
+          "mode": "nobody"
+        },
+        "presence": {
+          "mode": "contacts",
+          "allowed": [2],
+          "denied": [1]
+        },
+        "groupInvitations": {
+          "mode": "everybody"
+        },
+        "voiceCalls": {
+          "mode": "everybody",
+          "denied": [3]
+        },
+        "profilePhoto": {
+          "mode": "contacts",
+          "premium": true
+        },
+        "bio": {
+          "mode": "nobody",
+          "allowed": [4]
+        },
+        "gifts": {
+          "mode": "everybody"
+        },
+        "birthday": {
+          "mode": "contacts"
+        },
+        "savedMusic": {
+          "mode": "everybody"
+        },
+        "forwards": {
+          "mode": "contacts",
+          "denied": [2]
+        },
+        "voiceMessages": {
+          "mode": "nobody",
+          "premium": true
+        },
+        "messages": {
+          "mode": "paid",
+          "price": 25
+        }
+      },
+      "passcode": false,
+      "blocked": 3,
+      "suggestions": true,
+      "webSessions": true,
+      "secretPreview": true
+    }
+  },
+  "scenarios": {
+    "loading": {
+      "state": {
+        "data": {
+          "loaded": false,
+          "appStore": true,
+          "webSessions": false,
+          "secretPreview": null,
+          "emailPattern": null,
+          "phonePrefix": "1",
+          "languageCode": "en",
+          "debug": false,
+          "suggestions": false,
+          "blocked": 0
+        }
+      }
+    },
+    "web-only": {
+      "theme": "dark",
+      "state": {
+        "data": {
+          "loaded": true,
+          "twoStepSet": false,
+          "appStore": false,
+          "passkeyOptions": {
+            "settingsDisplayPasskeys": true,
+            "iosDisplayPasskeys": true,
+            "dev": 0
+          },
+          "passkeyCount": 1,
+          "emailPattern": null,
+          "phonePrefix": "1",
+          "languageCode": "en",
+          "debug": false,
+          "canAdjustSensitiveContent": true,
+          "sensitiveContentEnabled": true,
+          "privacy": {
+            "messageAutoremoveTimeout": 86400,
+            "accountRemovalTimeout": 15552000,
+            "phoneNumber": {
+              "mode": "nobody"
+            },
+            "presence": {
+              "mode": "contacts",
+              "allowed": [2],
+              "denied": [1]
+            },
+            "groupInvitations": {
+              "mode": "everybody"
+            },
+            "voiceCalls": {
+              "mode": "everybody",
+              "denied": [3]
+            },
+            "profilePhoto": {
+              "mode": "contacts",
+              "premium": true
+            },
+            "bio": {
+              "mode": "nobody",
+              "allowed": [4]
+            },
+            "gifts": {
+              "mode": "everybody"
+            },
+            "birthday": {
+              "mode": "contacts"
+            },
+            "savedMusic": {
+              "mode": "everybody"
+            },
+            "forwards": {
+              "mode": "contacts",
+              "denied": [2]
+            },
+            "voiceMessages": {
+              "mode": "nobody",
+              "premium": true
+            },
+            "messages": {
+              "mode": "paid",
+              "price": 25
+            }
+          },
+          "passcode": true,
+          "blocked": 0,
+          "suggestions": true,
+          "webSessions": true,
+          "secretPreview": null,
+          "accountTimeout": 31536000
+        },
+        "defaultTimer": {
+          "seconds": 0
+        }
+      }
+    },
+    "secret-only": {
+      "state": {
+        "data": {
+          "loaded": true,
+          "twoStepSet": true,
+          "appStore": false,
+          "passkeyOptions": {
+            "settingsDisplayPasskeys": true,
+            "iosDisplayPasskeys": true,
+            "dev": 0
+          },
+          "passkeyCount": 1,
+          "emailPattern": "a b",
+          "phonePrefix": "1",
+          "languageCode": "en",
+          "debug": false,
+          "canAdjustSensitiveContent": true,
+          "sensitiveContentEnabled": false,
+          "privacy": {
+            "messageAutoremoveTimeout": 86400,
+            "accountRemovalTimeout": 15552000,
+            "phoneNumber": {
+              "mode": "nobody"
+            },
+            "presence": {
+              "mode": "contacts",
+              "allowed": [2],
+              "denied": [1]
+            },
+            "groupInvitations": {
+              "mode": "everybody"
+            },
+            "voiceCalls": {
+              "mode": "everybody",
+              "denied": [3]
+            },
+            "profilePhoto": {
+              "mode": "contacts",
+              "premium": true
+            },
+            "bio": {
+              "mode": "nobody",
+              "allowed": [4]
+            },
+            "gifts": {
+              "mode": "everybody"
+            },
+            "birthday": {
+              "mode": "contacts"
+            },
+            "savedMusic": {
+              "mode": "everybody"
+            },
+            "forwards": {
+              "mode": "contacts",
+              "denied": [2]
+            },
+            "voiceMessages": {
+              "mode": "nobody",
+              "premium": true
+            },
+            "messages": {
+              "mode": "contacts"
+            }
+          },
+          "passcode": false,
+          "blocked": 3,
+          "suggestions": true,
+          "webSessions": false,
+          "secretPreview": false,
+          "sensitiveOverride": true
+        }
+      }
+    },
+    "neither": {
+      "state": {
+        "data": {
+          "loaded": true,
+          "twoStepSet": true,
+          "appStore": true,
+          "passkeyOptions": {
+            "settingsDisplayPasskeys": true,
+            "iosDisplayPasskeys": true,
+            "dev": 0
+          },
+          "passkeyCount": 1,
+          "emailPattern": null,
+          "phonePrefix": "1",
+          "languageCode": "ru",
+          "debug": false,
+          "canAdjustSensitiveContent": true,
+          "sensitiveContentEnabled": false,
+          "privacy": {
+            "messageAutoremoveTimeout": 86400,
+            "accountRemovalTimeout": 15552000,
+            "phoneNumber": {
+              "mode": "nobody"
+            },
+            "presence": {
+              "mode": "contacts",
+              "allowed": [2],
+              "denied": [1]
+            },
+            "groupInvitations": {
+              "mode": "everybody"
+            },
+            "voiceCalls": {
+              "mode": "everybody",
+              "denied": [3]
+            },
+            "profilePhoto": {
+              "mode": "contacts",
+              "premium": true
+            },
+            "bio": {
+              "mode": "nobody",
+              "allowed": [4]
+            },
+            "gifts": {
+              "mode": "everybody"
+            },
+            "birthday": {
+              "mode": "contacts"
+            },
+            "savedMusic": {
+              "mode": "everybody"
+            },
+            "forwards": {
+              "mode": "contacts",
+              "denied": [2]
+            },
+            "voiceMessages": {
+              "mode": "nobody",
+              "premium": true
+            },
+            "messages": {
+              "mode": "everyone"
+            }
+          },
+          "passcode": false,
+          "blocked": 3,
+          "suggestions": false,
+          "webSessions": false,
+          "secretPreview": null
+        }
+      }
+    },
+    "clearDraftsPending": {
+      "state": {
+        "busy": "cloudDraft"
+      }
+    }
+  }
+}

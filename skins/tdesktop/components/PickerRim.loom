@@ -1,0 +1,5 @@
+component PickerRim(material, dark = false) {
+    if material == "menu" {
+        Rect().frame(width: 0, height: 0).opacity(0).hitThrough().accessibility(role: "none").id("rim")
+    }
+}

@@ -19,9 +19,3 @@ public enum StickerPackPreviewSource : Hashable {
         }
     }
 }
-
-public enum StickerPackPreviewModalSource {
-    case install
-    case installGroupEmojiPack
-    case removeGroupEmojiPack
-}

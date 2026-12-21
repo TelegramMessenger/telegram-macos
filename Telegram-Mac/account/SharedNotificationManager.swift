@@ -2,30 +2,24 @@ import Cocoa
 import SwiftSignalKit
 import Postbox
 import TelegramCore
+import TelegramContext
 import BuildConfig
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 import LoomUI
 import ObjcUtils
-import InAppSettings
-import NotificationsCore
+import FeatureScreensUI
 import PasscodeCore
 import WalletContext
 import LocalAgent
 import GalleryUI
-import InstantPageUI
-import PasscodeUI
-import TelegramUtils
+import InputDataUI
+import TelegramTheme
 
 struct LockNotificationsData : Equatable {
     let screenLock:Bool
     let passcodeLock:Bool
     
-    init() {
-        self.screenLock = false
-        self.passcodeLock = false
-    }
-    
-    init(screenLock: Bool, passcodeLock: Bool) {
+    init(screenLock: Bool = false, passcodeLock: Bool = false) {
         self.screenLock = screenLock
         self.passcodeLock = passcodeLock
     }
@@ -43,20 +37,16 @@ struct LockNotificationsData : Equatable {
 }
 
 final class SharedNotificationBindings {
-    let navigateToChat:(Account, PeerId) -> Void
-    let navigateToThread:(Account, MessageId, MessageId?, MessageHistoryThreadData?) -> Void // threadId, fromId
-    let navigateToStory:(Account, PeerId) -> Void
+    let navigate: (AccountRecordId, LaunchNavigation) -> Void
     let applyMaxReadIndexInteractively:(MessageIndex)->Void
-    init(navigateToChat: @escaping(Account, PeerId) -> Void, navigateToThread: @escaping(Account, MessageId, MessageId?, MessageHistoryThreadData?) -> Void, navigateToStory: @escaping(Account, PeerId) -> Void, applyMaxReadIndexInteractively:@escaping(MessageIndex)->Void) {
-        self.navigateToChat = navigateToChat
-        self.navigateToThread = navigateToThread
-        self.navigateToStory = navigateToStory
+    init(navigate: @escaping (AccountRecordId, LaunchNavigation) -> Void, applyMaxReadIndexInteractively: @escaping (MessageIndex) -> Void) {
+        self.navigate = navigate
         self.applyMaxReadIndexInteractively = applyMaxReadIndexInteractively
     }
 }
 
 
-final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelegate {
+final class SharedNotificationManager : NSObject {
 
     private let screenLocked: Promise<LockNotificationsData>
     private(set) var _lockedValue:LockNotificationsData = LockNotificationsData() {
@@ -142,7 +132,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     }
     let bindings: SharedNotificationBindings
     
-    private var lockers:[ModalViewController] = []
+    private var lockers:[ModalPresentable] = []
     private var localWipeOutcome: Signal<Bool, NoError>?
     
     init(activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>, accountManager: AccountManager<TelegramAccountManagerTypes>, bindings: SharedNotificationBindings) {
@@ -166,14 +156,14 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
             self?.requestUserAttention = inAppSettings.requestUserAttention
         }))
 
-        UNUserNotifications.current?.authorize(completion: { value in
-            
-        })
+        Platform.current.notifications.requestAuthorization { _ in }
         
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsLocked), name: NSNotification.Name(rawValue: "com.apple.screenIsLocked"), object: nil)
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsUnlocked), name: NSNotification.Name(rawValue: "com.apple.screenIsUnlocked"), object: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenIsLocked), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(sessionDidBecomeActive), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        self.workspaceObservations = [
+            Platform.current.workspace.observe(.sessionDidResignActive) { [weak self] in self?.screenIsLocked() },
+            Platform.current.workspace.observe(.sessionDidBecomeActive) { [weak self] in self?.sessionDidBecomeActive() },
+        ]
         if LocalAgentScreenLock.isCurrentSessionLocked {
             updateLocked { $0.withUpdatedScreenLock(true) }
             _isLockedValue.set(true)
@@ -191,32 +181,30 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         _ = (passlockTrigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0) }} |> deliverOnMainQueue |> mapToSignal { show, settings -> Signal<Bool, NoError> in
             if show {
                 LocalAgentPasscodeGate.shared.setLocked(true)
-                closeInstantView()
                 closeGalleryViewer(false)
                 closePipVideo()
                 
                 var signals:[Signal<Bool, NoError>] = []
 
                 let lock: (AccountContext)->Void = { context in
-                    closeAllModals(window: context.window)
+                    LoomModals.closeAll(in: context.window)
                     context.sharedContext.closeCallWindowModals()
                     _ = context.sharedContext.getAudioPlayer()?.pause()
                     let unlocked = ValuePromise<Bool>(false)
-                    guard let controller = PasscodeLockController(accountManager, useTouchId: settings.useTouchId, logoutImpl: {
-                        return self.logout()
-                    }, onUnlock: {
-                        unlocked.set(true)
-                    }) else {
+                    PasscodeLoomScreens.ensureRegistered()
+                    let session = PasscodeLock(accountManager, useTouchId: settings.useTouchId, logoutImpl: self.logout)
+                    guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+                          let controller = LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session], onResult: { if $0 == .bool(true) { unlocked.set(true) } }) else {
                         Logger.shared.log("PasscodeLock", "the lock screen could not be loaded")
                         signals.append(.single(false))
                         return
                     }
 
                     self.lockers.append(controller)
-                    showModal(with: controller, for: context.window, isOverlay: true)
+                    LoomScreens.present(controller, for: context.window, style: .overlay)
                     signals.append(unlocked.get())
                 }
-                appDelegate?.enumerateExternalChatContexts(lock)
+                appDelegate?.supportAccountContextValue?.enumerateExternalChatContext(lock)
                 appDelegate?.enumerateAccountContexts(lock)
                 let signal: Signal<Bool, NoError> = combineLatest(signals)
                 |> map { values in
@@ -287,17 +275,11 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
             |> deliverOnMainQueue
     }
     
-    func updatePasslock(_ signal: Signal<Bool, NoError>) {
-        guard !_lockedValue.passcodeLock else {
-            return
-        }
-        passlockTrigger.trigger(signal)
+    func updatePasslock() {
+        guard !_lockedValue.passcodeLock else { return }
+        passlockTrigger.trigger(accountManager.transaction { $0.getAccessChallengeData() != .none })
     }
-    
-    func find(_ id: AccountRecordId?) -> AccountContext? {
-        return appDelegate?.activeContext(for: id)
-    }
-    
+
     func logout() -> Signal<Bool, NoError> {
         if let localWipeOutcome = self.localWipeOutcome {
             return localWipeOutcome
@@ -357,23 +339,12 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         } catch {
             Logger.shared.log("LocalWipe", "relaunch failed: \(error)")
         }
-        NSApp.terminate(nil)
+        Platform.current.application.terminate()
     }
     
     
     @objc func screenIsLocked() {
-        
-        if !_lockedValue.passcodeLock {
-            passlockTrigger.trigger(accountManager.transaction { transaction -> Bool in
-                switch transaction.getAccessChallengeData() {
-                case .none:
-                    return false
-                default:
-                    return true
-                }
-            })
-        }
-        
+        updatePasslock()
         updateLocked { (previous) -> LockNotificationsData in
             return previous.withUpdatedScreenLock(true)
         }
@@ -407,16 +378,13 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     }
     
     private(set) var requestUserAttention: Bool = false
+    private var workspaceObservations: [PlatformObservation] = []
 }
 
 func setRootSplitHidden(_ hidden: Bool, in window: NSWindow) {
     for subview in window.contentView?.subviews ?? [] {
-        if let container = subview as? ApplicationContainerView {
-            container.setSplitHidden(hidden)
-            break
-        }
-        if let subview = subview as? LoomSplitView {
-            subview.isHidden = hidden
+        if let split = LoomSplit.hosting(subview) {
+            split.isHidden = hidden
             break
         }
     }

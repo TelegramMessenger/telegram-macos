@@ -1,4 +1,5 @@
 import XCTest
+@testable import ChatCore
 @testable import ChatUI
 
 final class PairedInlineBotMentionTests: XCTestCase {

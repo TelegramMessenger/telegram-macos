@@ -1,0 +1,45 @@
+{
+  "state": {"name": "Design News", "about": "Daily links about interface design."},
+  "libraries": {
+    "peers.publicChannels": {"value": {"ready": true, "requiresUsername": false, "prefix": "t.me/", "channels": []}},
+    "peers.checkPublicName": {"value": {"username": "designnews", "availability": "available"}}
+  },
+  "scenarios": {
+    "pending": {"state": {"creating": true, "bar": {"loading": true}}},
+    "error": {"state": {"creating": false, "bar": {"loading": false}}},
+    "done": {"state": {"creating": true, "bar": {"loading": true}}},
+    "empty": {"state": {"name": "", "about": ""}},
+    "longName": {"state": {"name": "A channel name that keeps going and going until it is long enough to show the character counter"}},
+    "username": {
+      "state": {"username": "designnews"},
+      "libraries": {"peers.publicChannels": {"value": {"ready": true, "requiresUsername": true, "prefix": "t.me/", "channels": []}}}
+    },
+    "usernameTaken": {
+      "state": {"username": "designnews"},
+      "libraries": {
+        "peers.publicChannels": {"value": {"ready": true, "requiresUsername": true, "prefix": "t.me/", "channels": []}},
+        "peers.checkPublicName": {"value": {"username": "designnews", "availability": "taken"}}
+      }
+    },
+    "usernameEmpty": {"libraries": {"peers.publicChannels": {"value": {"ready": true, "requiresUsername": true, "prefix": "t.me/", "channels": []}}}},
+    "revoke": {
+      "height": 900,
+      "state": {"revoking": "501"},
+      "libraries": {
+        "peers.publicChannels": {
+          "value": {
+            "ready": true,
+            "requiresUsername": true,
+            "prefix": "t.me/",
+            "channels": [
+              {"id": "502", "avatar": "peer:502", "title": "Travel Notes", "username": "travelnotes", "created": 1600000000},
+              {"id": "500", "avatar": "peer:500", "title": "Design Weekly", "username": "designweekly", "created": 1700000000},
+              {"id": "501", "avatar": "peer:501", "title": "Old Shop", "username": "oldshop", "created": 1650000000}
+            ]
+          }
+        }
+      }
+    },
+    "loading": {"libraries": {"peers.publicChannels": {"value": {"ready": false, "requiresUsername": false, "prefix": "t.me/", "channels": []}}}}
+  }
+}

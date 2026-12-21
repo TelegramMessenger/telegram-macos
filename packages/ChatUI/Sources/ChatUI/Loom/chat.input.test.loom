@@ -1,0 +1,1440 @@
+test "Voice, draft, editing and link modes choose the expected send action" {
+    expect(composerSendState(["text": false]).kind == "voice")
+    expect(composerSendState(["text": true]).kind == "send")
+    expect(composerSendState(["draft": true]).kind == "send")
+    expect(composerSendState(["draft": true, "restricted": true]).kind == "voice")
+    expect(composerSendState(["forwards": true, "restricted": true]).kind == "send")
+    expect(composerSendState(["editing": true, "edit": true, "timeout": 15]).kind == "send")
+    expect(composerSendState(["link": true, "text": false]).kind == "send")
+    expect(!composerSendState(["link": true, "text": false]).enabled)
+    expect(composerSendState(["link": true, "text": true]).enabled)
+}
+
+test "Composer visibility and opacity follow input, recording and panel transitions" {
+    expect(!composerTransition(["kind": "normal", "animated": true]).hidden &&
+        !composerTransition(["kind": "normal", "animated": true]).contentHidden &&
+        composerTransition(["kind": "normal", "animated": true]).opacity == 1 &&
+        composerTransition(["kind": "normal", "animated": true]).fade == ["duration": 0.2, "curve": "easeOut"])
+    expect(composerTransition(["kind": "selecting", "animated": false]).hidden &&
+        composerTransition(["kind": "selecting", "animated": false]).contentHidden &&
+        composerTransition(["kind": "selecting", "animated": false]).opacity == 0 &&
+        composerTransition(["kind": "selecting", "animated": false]).fade == nil)
+    expect(composerTransition(["kind": "recording", "starts": false, "transcribing": false]).hidden &&
+        composerTransition(["kind": "recording", "starts": false, "transcribing": false]).fieldHidden &&
+        composerTransition(["kind": "recording", "starts": false, "transcribing": false]).contentHidden == nil &&
+        composerTransition(["kind": "recording", "starts": false, "transcribing": false]).opacity == nil)
+    expect(!composerTransition(["kind": "recording", "starts": true, "animated": true]).hidden &&
+        !composerTransition(["kind": "recording", "starts": true, "animated": true]).fieldHidden &&
+        composerTransition(["kind": "recording", "starts": true, "animated": true]).attach &&
+        composerTransition(["kind": "recording", "starts": true, "animated": true]).opacity == 1 &&
+        composerTransition(["kind": "recording", "starts": true, "animated": true]).fade == nil)
+}
+
+test "Composer appearance maps the platform timing names to the previous Loom easing" {
+    expect(composerOpacityCurve("linear") == "linear")
+    expect(composerOpacityCurve("easeIn") == "easeIn")
+    expect(composerOpacityCurve("easeOut") == "easeOut")
+    expect(composerOpacityCurve("easeInEaseOut") == "easeInOut")
+    expect(composerOpacityCurve("default") == "easeOut")
+    expect(composerOpacityCurve("CAAnimationUtilsSpringCurve") == "cubic-bezier(0.5, 1.133333, 1, 1)")
+    handle("composerOpacityStart", args: [["event": "appear", "ticket": 4, "duration": 0.25, "timing": "easeInEaseOut", "from": 0.1]])
+    expectEvent("screenResult", args: [["ticket": 5, "opacity": 1, "from": 0.1,
+        "fade": ["duration": 0.25, "curve": "easeInOut"], "delay": 0.25, "completion": "settle"]])
+}
+
+test "Composer morph out waits for the whole transition while morph in settles at its fade end" {
+    handle("composerOpacityStart", args: [["event": "morphOut", "ticket": 5, "duration": 0.22, "fadeOut": 0.08]])
+    expectEvent("screenResult", args: [["ticket": 6, "opacity": 0, "from": nil,
+        "fade": ["duration": 0.08, "curve": "linear"], "delay": 0.22, "completion": "complete"]])
+    handle("composerOpacityStart", args: [["event": "morphIn", "ticket": 6, "duration": 0.12]])
+    expectEvent("screenResult", args: [["ticket": 7, "opacity": 1, "from": 0,
+        "fade": ["duration": 0.12, "curve": "easeOut"], "delay": 0.12, "completion": "settle"]])
+}
+
+test "Clearing composer motion resets opacity and older tickets cannot settle or complete" {
+    handle("composerOpacityStart", args: [["event": "clear", "ticket": 8]])
+    expectEvent("screenResult", args: [["ticket": 9, "opacity": 1, "from": nil, "fade": nil, "delay": nil, "completion": nil]])
+    handle("composerOpacityFinish", args: [9, 8, "complete"])
+    expectEvent("screenResult", args: [["action": nil]])
+    handle("composerOpacityFinish", args: [9, 8, "settle"])
+    expectEvent("screenResult", args: [["action": nil]], count: 2)
+    handle("composerOpacityFinish", args: [9, 9, "settle"])
+    expectEvent("screenResult", args: [["action": "settle"]])
+    handle("composerOpacityFinish", args: [9, 9, "complete"])
+    expectEvent("screenResult", args: [["action": "complete"]])
+}
+
+test "Composer coordinate conversion preserves flipped and signed native rectangles" {
+    expect(placementContainer([10, 12, -6, -5], 64) == [4, 52, 6, 5])
+    expect(placementOffset([10, 12, -6, -5], 3, 4) == [7, 11, 6, 5])
+    expect(placementContainer(nil, 64) == nil && placementOffset(nil, 3, 4) == nil)
+}
+
+test "A composer part inherits the main fade and relative opacity" {
+    expect(composerPlacement([1, 2, 3, 4], ["hidden": false, "opacity": 0.5, "from": 0],
+        ["hidden": true, "opacity": 0.5, "from": 1, "fade": ["duration": 0.2, "curve": "linear"]]) ==
+        ["frame": [1, 2, 3, 4], "clip": nil, "radius": 0, "hidden": true, "opacity": 0.25,
+         "fade": ["duration": 0.2, "curve": "linear"], "from": 0, "start": nil, "motion": nil, "contentHeight": nil])
+    expect(composerPlacement([1, 2, 3, 4], ["hidden": true, "opacity": 1, "fade": ["duration": 0.08, "curve": "easeIn"]],
+        ["fade": ["duration": 0.2, "curve": "linear"]]).fade == ["duration": 0.08, "curve": "easeIn"])
+}
+
+test "Composer field children keep their clipping, shifted start and field visibility" {
+    expect(composerFieldPlacement([4, 8, 100, 24], [50, 7, 220, 58], ["fieldHidden": true, "opacity": 1],
+        ["start": [4, 2, 100, 24], "opacity": 0]).frame == [54, 15, 100, 24])
+    expect(composerFieldPlacement([4, 8, 100, 24], [50, 7, 220, 58], ["fieldHidden": true, "opacity": 1],
+        ["start": [4, 2, 100, 24], "opacity": 0]) == ["frame": [54, 15, 100, 24], "clip": [50, 7, 220, 58],
+        "radius": 20, "hidden": true, "opacity": 0, "fade": nil, "from": nil, "start": [54, 9, 100, 24],
+        "motion": nil, "contentHeight": nil])
+    expect(composerFieldPlacement(nil, [50, 7, 220, 58], ["opacity": 1], [:]) == nil)
+}
+
+test "Composer presentation updates are scoped to each changed input" {
+    expect(!composerPresentationUpdate([:]).refreshInput && !composerPresentationUpdate([:]).refreshAdditions)
+    expect(composerPresentationUpdate(["input": true]).refreshInput)
+    expect(composerPresentationUpdate(["inputText": true, "pluginAvailable": true]).refreshPlugin)
+    expect(!composerPresentationUpdate(["inputText": true]).refreshPlugin)
+    expect(composerPresentationUpdate(["restricted": true, "allowedKinds": true]).refreshState)
+    expect(composerPresentationUpdate(["restricted": true, "allowedKinds": true, "pluginMounted": true]).refreshPlugin)
+    expect(!composerPresentationUpdate(["allowedKinds": true]).textPermission)
+    expect(composerPresentationUpdate(["previewMedia": true]).refreshAdditions)
+    expect(composerPresentationUpdate(["stars": true]).refreshPlaceholder)
+    expect(!composerPresentationUpdate(["previewMedia": true, "stars": true]).refreshInput)
+}
+
+test "Changing composer location reroutes draft effects without treating every location refresh as a switch" {
+    expect(composerPresentationUpdate(["location": true]).rebindLocation && !composerPresentationUpdate(["location": true]).switchLocation)
+    expect(composerPresentationUpdate(["location": true, "pluginMounted": true]).refreshPlugin)
+    expect(!composerPresentationUpdate(["location": true]).refreshEffect)
+    expect(composerPresentationUpdate(["threadLocation": true]).switchLocation && composerPresentationUpdate(["threadLocation": true]).refreshEffect)
+    expect(composerPresentationUpdate(["peerLocation": true]).switchLocation && composerPresentationUpdate(["peerLocation": true]).refreshEffect)
+    expect(composerPresentationUpdate(["keyboardMessage": true]).refreshKeyboard)
+    expect(composerPresentationUpdate(["keyboardVisibility": true]).refreshKeyboard)
+    expect(composerPresentationUpdate(["effect": true]).refreshEffect && !composerPresentationUpdate(["effect": true]).switchLocation)
+}
+
+test "Stop outranks slow mode, paid messages and inline requests outside active custom composition" {
+    expect(composerSendState(["canStop": true, "text": true, "timeout": 60, "stars": 8]).kind == "stop")
+    expect(composerSendState(["canStop": true, "request": ["name": "bot", "data": true]]).kind == "stop")
+    expect(composerSendState(["canStop": true, "custom": true]).kind == "stop")
+    expect(composerSendState(["canStop": true, "custom": true, "text": true]).kind == "send")
+    expect(composerSendState(["canStop": true, "custom": true, "draft": true, "timeout": 30]).kind == "slow")
+}
+
+test "Slow mode formatting preserves negative, zero and long timeouts" {
+    expect(composerSendState(["timeout": -1, "text": true]).kind == "slow")
+    expect(composerSendState(["timeout": -1]).clock == "")
+    expect(composerSendState(["timeout": 0]).clock == "00:00")
+    expect(composerSendState(["timeout": 65]).clock == "01:05")
+    expect(composerSendState(["timeout": 6000]).clock == "100:00")
+    expect(composerSendState(["timeout": 55, "boostRestricted": true]).kind == "voice")
+    expect(composerSendState(["timeout": 55, "boostRestricted": true, "boosts": 2]).kind == "slow")
+    expect(composerSendState(["timeout": 55, "boosts": 2]).boost)
+}
+
+test "Inline cancellation and loading bypass slow mode and respect text restriction" {
+    expect(composerSendState(["timeout": 30, "request": ["name": "bot", "text": "@bot"]]).kind == "cancel")
+    expect(composerSendState(["request": ["name": "bot", "text": "@bot hello", "data": true]]).kind == "cancel")
+    expect(composerSendState(["request": ["text": "@bot hello", "data": false]]).kind == "cancel")
+    expect(composerSendState(["request": ["name": "bot", "text": "@bot hello", "data": false], "text": true, "timeout": 12]).loading)
+    expect(composerSendState(["request": ["name": "bot", "text": "@bot hello"], "text": true, "timeout": 12]).kind == "send")
+    expect(composerSendState(["request": ["name": "bot"], "restricted": true, "timeout": 12]).kind == "slow")
+}
+
+test "Paid send amount counts only allowed typed input plus the actual forwarded messages" {
+    expect(composerSendState(["stars": 5, "text": false]).kind == "voice")
+    expect(composerSendState(["stars": 5, "text": true, "typed": true, "forwardCount": 2]).amount == 15)
+    expect(composerSendState(["stars": 5, "typed": true, "forwards": true, "forwardCount": 2, "restricted": true]).amount == 10)
+    expect(composerSendState(["stars": 5, "forwards": true, "forwardCount": 3]).kind == "paid")
+    expect(composerSendState(["stars": 5, "draft": true, "forwardCount": 0]).amount == 0)
+    expect(composerSendState(["stars": 5, "text": true, "typed": true, "timeout": 60]).kind == "slow")
+}
+
+test "The send-as avatar enters immediately and animates when returning from selection" {
+    handle("attachments", args: [true, true, true, false, true, true])
+    expectEvent("screenResult", args: [["menu": true, "show": true, "change": true, "animate": false, "duration": 0, "photo": 34, "hidden": false]])
+    handle("attachments", args: [true, true, false, true, true, true])
+    expect(sendAsHiddenByState)
+    handle("attachments", args: [false, true, true, false, true, true])
+    expect(!sendAsHiddenByState)
+    expectEvent("screenResult", args: [["menu": false, "show": true, "change": true, "animate": true, "duration": 0.2, "photo": 34, "hidden": false]])
+}
+
+test "Keyboard crossfades only for changed visible rows" {
+    expect(keyboardChange(true, true, true, true, true, true).fade == 0.2)
+    expect(keyboardChange(true, true, true, false, true, true).fade == 0)
+    expect(keyboardChange(false, true, true, true, true, true).fade == 0)
+    expect(keyboardChange(true, false, true, true, true, true).load)
+    expect(!keyboardChange(true, false, false, true, true, true).load)
+    expect(composerKeyboard(320) == 288)
+    handle("editorHeight", args: [601, 2])
+    expectEvent("screenResult", args: [["max": 350.5]])
+}
+
+test "Send button spring runs only for an animated field merge" {
+    expect(composerSendMotion(false, true, true, true, true, true, true).spring)
+    expect(composerSendMotion(false, true, true, true, true, true, true).duration == 0.22)
+    expect(!composerSendMotion(false, true, true, false, true, true, true).spring)
+    expect(!composerSendMotion(true, false, true, true, true, true, true).spring)
+    expect(composerSendMotion(false, false, true, true, true, true, true).duration == 0.2)
+}
+
+test "Recording glass resizes around deletion and trim controls" {
+    expect(recordingBar(400, 40, 0, 52, false, false, 368).glass == [0, 0, 348, 40])
+    expect(recordingBar(400, 40, 0, 52, true, false, 368).trim == [53, 3, 282, 34])
+    expect(recordingBar(400, 96, 0, 0, false, true, 380).delete == [0, 56, 40, 40])
+    expect(recordingBar(400, 96, 0, 0, false, true, 380).glass == [50, 0, 350, 96])
+    expect(recordingDescriptionWidth(400, false, 56) == 268)
+}
+
+test "Recording hints follow lock and transcription state" {
+    expect(recordingHint(400, false, false, false, 56) == ["mode": "plain", "text": "Release outside of circle to cancel", "width": 268])
+    expect(recordingHint(400, false, false, true, 56).text == "← Swipe to dictate")
+    expect(recordingHint(400, true, false, true, 56).text == "Click outside of circle to cancel")
+    expect(recordingHint(400, true, true, true, 56) == ["mode": "transcribing", "text": "Click anywhere to edit", "width": 240])
+}
+
+test "Recording mouse release prioritizes editing, sending, then video preview" {
+    expect(recordingReleaseAction(true, true, true, true) == "edit")
+    expect(recordingReleaseAction(false, true, true, true) == "send")
+    expect(recordingReleaseAction(false, false, true, true) == "preview")
+    expect(recordingReleaseAction(false, false, false, true) == "preview")
+    expect(recordingReleaseAction(false, false, true, false) == "cancel")
+}
+
+test "Recording feedback confirms trimmed resume and locked discard and reports failure" {
+    expect(recordingPrompt("resume", false) == nil)
+    expect(recordingPrompt("discard", false) == nil)
+    expect(recordingPrompt("resume", true) == ["title": nil, "text": "Resuming will permanently discard the trimmed part of your recording.", "ok": "Resume", "cancel": "Cancel"])
+    expect(recordingPrompt("discard", true) == ["title": nil, "text": "Are you sure you want to stop recording and discard\nyour voice message?", "ok": "Discard", "cancel": "No"])
+    expect(recordingPrompt("failure", true) == ["title": nil, "text": "An error occurred, please try again later.", "ok": "OK", "single": true])
+}
+
+test "Composer preserves editor state for a blocked chat and dictates over a recording" {
+    expect(composerEditor("block", false, false, false).editable == nil)
+    expect(composerEditor("block", false, false, false).hidden == true)
+    expect(composerEditor("recording", true, true, false).editable == true)
+    expect(composerEditor("normal", false, true, true).editable == false)
+    expect(composerTransition(["kind": "recording", "starts": true, "glass": true, "animated": true]).dictation)
+    expect(!composerTransition(["kind": "recording", "starts": true, "glass": true, "animated": true]).morphOut)
+    expect(composerTransition(["kind": "selecting", "glass": true, "animated": true]).morphOut)
+    expect(composerTransition(["kind": "selecting", "glass": true, "animated": true]).selection)
+    set(stripMetrics: ["tokens": ["selectionInHeader": 1]])
+    expect(composerTransition(["kind": "reporting"]).selection && !composerTransition(["kind": "reporting"]).input)
+    expect(!composerEditor("reporting", false, false, false).editable)
+    expect(composerTransition(["kind": "selecting", "animated": true]).input && !composerTransition(["kind": "selecting", "animated": true]).selection)
+    expect(composerEditor("selecting", false, false, false).editable && composerContent(["kind": "selecting", "draft": 0, "minimum": 34, "measured": 50, "accessory": 0, "chips": 0, "lines": 1]).height == 50)
+    set(stripMetrics: [:])
+    expect(!composerTransition(["kind": "botStart", "glass": true, "animated": true]).morphOut)
+    expect(composerTransition(["kind": "block", "emptyBlock": true, "animated": true]).hidden == nil)
+    expect(composerTransition(["kind": "normal", "wasRecording": true, "animated": true]).resume)
+}
+
+test "Composer reserves only the tallest overlay and pins recording to the field" {
+    expect(composerOverhang(false, true, nil, false, true, 14, true).height == 42)
+    expect(composerOverhang(false, true, nil, false, false, 14, true).height == 36)
+    expect(composerOverhang(false, false, nil, false, false, 14, true).height == 30)
+    expect(composerOverhang(false, false, nil, false, true, 8, false).height == 36)
+    expect(composerRecording(0, 132, 480, 72, false, 40, 12).frame == [12, 132, 456, 40])
+    expect(composerRecording(0, 132, 480, 72, true, 40, 12).centerY == 52)
+    expect(composerRecording(0, 132, 480, 72, true, 40, 12).centerX == 436)
+    expect(composerOverlays(480, 204, [62, 132, 356, 72], false, false, [12, 132, 456, 40]).recording == [12, 32, 456, 40])
+}
+
+test "The embedded send button centers its icon and routes its tap" {
+    handle("document", args: [["on": true, "w": 400, "h": 52]])
+    handle("parts", args: [[[
+        "key": "slot", "kind": "sendcluster", "x": 348, "y": 0, "w": 40, "h": 40, "o": 1,
+        "st": [
+            "c": ["w": 40, "h": 40, "doc": true, "se": true, "lSend": "Send",
+                  "send": ["built": true, "on": true, "vis": true, "x": 0, "y": 4, "w": 40, "h": 32]],
+            "s": ["icon": "send", "key": "send", "w": 40, "h": 32, "iconW": 40, "iconH": 40, "sparkles": true],
+            "capsule": ["visible": true, "fill": "accent", "pressedFill": "accent", "radius": 16],
+            "shown": true
+        ]
+    ]]])
+    expect(element("slot.icon.send").frame.y - element("slot.field").frame.y == -4)
+    expect(element("slot.spark.3").exists)
+    tap("slot.send.tap")
+    expectEvent("partTap", args: ["slot", "send"], count: 1)
+}
+
+test "Composer slot frames with default" {
+    handle("update", args: [["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 68, "edge": 12, "fieldH": 32, "fieldInset": 4, "gap": 10, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600]])
+    expect(element("attach").frame.x == 12 && element("attach").frame.y == 0 && element("attach").frame.width == 40 && element("attach").frame.height == 40)
+    expect(!element("botMenu").exists)
+    expect(element("bottom").frame.x == 16 && element("bottom").frame.y == 0 && element("bottom").frame.width == 568 && element("bottom").frame.height == 0)
+    expect(element("content").frame.x == 0 && element("content").frame.y == 12 && element("content").frame.width == 600 && element("content").frame.height == 68)
+    expect(element("field").frame.x == 62 && element("field").frame.y == 12 && element("field").frame.width == 476 && element("field").frame.height == 68)
+    expect(element("glass.attach").frame.x == 12 && element("glass.attach").frame.y == 12 && element("glass.attach").frame.width == 40 && element("glass.attach").frame.height == 40)
+    expect(!element("glass.botMenu").exists)
+    expect(element("glass.keyboard").frame.x == 13 && element("glass.keyboard").frame.y == 0 && element("glass.keyboard").frame.width == 574 && element("glass.keyboard").frame.height == 0)
+    expect(element("glass.text").frame.x == 62 && element("glass.text").frame.y == 12 && element("glass.text").frame.width == 476 && element("glass.text").frame.height == 68)
+    expect(element("glass.voice").frame.x == 548 && element("glass.voice").frame.y == 12 && element("glass.voice").frame.width == 40 && element("glass.voice").frame.height == 40)
+    expect(element("keyboardGlass").frame.x == 13 && element("keyboardGlass").frame.y == 0 && element("keyboardGlass").frame.width == 574 && element("keyboardGlass").frame.height == 0)
+    expect(element("send").frame.x == 548 && element("send").frame.y == 12 && element("send").frame.width == 40 && element("send").frame.height == 40)
+}
+
+test "Composer slot frames with expanded keyboard" {
+    handle("update", args: [["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 132, "botW": 0, "chipsH": 40, "contentHeight": 68, "edge": 12, "fieldH": 32, "fieldInset": 4, "gap": 10, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": true, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600]])
+    expect(element("attach").frame.x == 12 && element("attach").frame.y == 0 && element("attach").frame.width == 40 && element("attach").frame.height == 40)
+    expect(!element("botMenu").exists)
+    expect(element("bottom").frame.x == 16 && element("bottom").frame.y == 15 && element("bottom").frame.width == 568 && element("bottom").frame.height == 114)
+    expect(element("content").frame.x == 0 && element("content").frame.y == 144 && element("content").frame.width == 600 && element("content").frame.height == 68)
+    expect(element("field").frame.x == 62 && element("field").frame.y == 144 && element("field").frame.width == 476 && element("field").frame.height == 68)
+    expect(element("glass.attach").frame.x == 12 && element("glass.attach").frame.y == 144 && element("glass.attach").frame.width == 40 && element("glass.attach").frame.height == 40)
+    expect(!element("glass.botMenu").exists)
+    expect(element("glass.keyboard").frame.x == 13 && element("glass.keyboard").frame.y == 12 && element("glass.keyboard").frame.width == 574 && element("glass.keyboard").frame.height == 120)
+    expect(element("glass.text").frame.x == 62 && element("glass.text").frame.y == 144 && element("glass.text").frame.width == 476 && element("glass.text").frame.height == 68)
+    expect(element("glass.voice").frame.x == 548 && element("glass.voice").frame.y == 144 && element("glass.voice").frame.width == 40 && element("glass.voice").frame.height == 40)
+    expect(element("keyboardGlass").frame.x == 13 && element("keyboardGlass").frame.y == 12 && element("keyboardGlass").frame.width == 574 && element("keyboardGlass").frame.height == 120)
+    expect(element("send").frame.x == 548 && element("send").frame.y == 144 && element("send").frame.width == 40 && element("send").frame.height == 40)
+}
+
+test "Composer slot frames with hidden keyboard" {
+    handle("update", args: [["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 132, "botW": 0, "chipsH": 40, "contentHeight": 68, "edge": 12, "fieldH": 32, "fieldInset": 4, "gap": 10, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600]])
+    expect(element("attach").frame.x == 12 && element("attach").frame.y == 0 && element("attach").frame.width == 40 && element("attach").frame.height == 40)
+    expect(!element("botMenu").exists)
+    expect(element("bottom").frame.x == 16 && element("bottom").frame.width == 568 && element("bottom").frame.height == 114)
+    expect(element("content").frame.x == 0 && element("content").frame.y == 12 && element("content").frame.width == 600 && element("content").frame.height == 68)
+    expect(element("field").frame.x == 62 && element("field").frame.y == 12 && element("field").frame.width == 476 && element("field").frame.height == 68)
+    expect(element("glass.attach").frame.x == 12 && element("glass.attach").frame.y == 12 && element("glass.attach").frame.width == 40 && element("glass.attach").frame.height == 40)
+    expect(!element("glass.botMenu").exists)
+    expect(element("glass.keyboard").frame.x == 13 && element("glass.keyboard").frame.width == 574 && element("glass.keyboard").frame.height == 120)
+    expect(element("glass.text").frame.x == 62 && element("glass.text").frame.y == 12 && element("glass.text").frame.width == 476 && element("glass.text").frame.height == 68)
+    expect(element("glass.voice").frame.x == 548 && element("glass.voice").frame.y == 12 && element("glass.voice").frame.width == 40 && element("glass.voice").frame.height == 40)
+    expect(element("keyboardGlass").frame.x == 13 && element("keyboardGlass").frame.width == 574 && element("keyboardGlass").frame.height == 120)
+    expect(element("send").frame.x == 548 && element("send").frame.y == 12 && element("send").frame.width == 40 && element("send").frame.height == 40)
+}
+
+test "Composer slot frames with keyboard below its content inset" {
+    handle("update", args: [["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 15, "botW": 0, "chipsH": 40, "contentHeight": 68, "edge": 12, "fieldH": 32, "fieldInset": 4, "gap": 10, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": true, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600]])
+    expect(element("attach").frame.x == 12 && element("attach").frame.y == 0 && element("attach").frame.width == 40 && element("attach").frame.height == 40)
+    expect(!element("botMenu").exists)
+    expect(element("bottom").frame.x == 16 && element("bottom").frame.y == 12 && element("bottom").frame.width == 568 && element("bottom").frame.height == 0)
+    expect(element("content").frame.x == 0 && element("content").frame.y == 27 && element("content").frame.width == 600 && element("content").frame.height == 68)
+    expect(element("field").frame.x == 62 && element("field").frame.y == 27 && element("field").frame.width == 476 && element("field").frame.height == 68)
+    expect(element("glass.attach").frame.x == 12 && element("glass.attach").frame.y == 27 && element("glass.attach").frame.width == 40 && element("glass.attach").frame.height == 40)
+    expect(!element("glass.botMenu").exists)
+    expect(element("glass.keyboard").frame.x == 13 && element("glass.keyboard").frame.y == 12 && element("glass.keyboard").frame.width == 574 && element("glass.keyboard").frame.height == 3)
+    expect(element("glass.text").frame.x == 62 && element("glass.text").frame.y == 27 && element("glass.text").frame.width == 476 && element("glass.text").frame.height == 68)
+    expect(element("glass.voice").frame.x == 548 && element("glass.voice").frame.y == 27 && element("glass.voice").frame.width == 40 && element("glass.voice").frame.height == 40)
+    expect(element("keyboardGlass").frame.x == 13 && element("keyboardGlass").frame.y == 12 && element("keyboardGlass").frame.width == 574 && element("keyboardGlass").frame.height == 3)
+    expect(element("send").frame.x == 548 && element("send").frame.y == 27 && element("send").frame.width == 40 && element("send").frame.height == 40)
+}
+
+test "Composer slot frames with bot menu" {
+    handle("update", args: [["attachH": 40, "attachW": 40, "botH": 40, "botPillH": 34, "botPillW": 80, "botPillX": 2, "botPillY": 3, "bottomHeight": 0, "botW": 90, "chipsH": 40, "contentHeight": 68, "edge": 12, "fieldH": 32, "fieldInset": 4, "gap": 10, "glassBottomMargin": 12, "hasBotMenu": true, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600]])
+    expect(element("attach").frame.x == 102 && element("attach").frame.y == 0 && element("attach").frame.width == 40 && element("attach").frame.height == 40)
+    expect(element("botMenu").frame.x == 10 && element("botMenu").frame.y == 0 && element("botMenu").frame.width == 90 && element("botMenu").frame.height == 40)
+    expect(element("bottom").frame.x == 16 && element("bottom").frame.y == 0 && element("bottom").frame.width == 568 && element("bottom").frame.height == 0)
+    expect(element("content").frame.x == 0 && element("content").frame.y == 12 && element("content").frame.width == 600 && element("content").frame.height == 68)
+    expect(element("field").frame.x == 152 && element("field").frame.y == 12 && element("field").frame.width == 386 && element("field").frame.height == 68)
+    expect(element("glass.attach").frame.x == 102 && element("glass.attach").frame.y == 12 && element("glass.attach").frame.width == 40 && element("glass.attach").frame.height == 40)
+    expect(element("glass.botMenu").frame.x == 12 && element("glass.botMenu").frame.y == 15 && element("glass.botMenu").frame.width == 80 && element("glass.botMenu").frame.height == 34)
+    expect(element("glass.keyboard").frame.x == 13 && element("glass.keyboard").frame.y == 0 && element("glass.keyboard").frame.width == 574 && element("glass.keyboard").frame.height == 0)
+    expect(element("glass.text").frame.x == 152 && element("glass.text").frame.y == 12 && element("glass.text").frame.width == 386 && element("glass.text").frame.height == 68)
+    expect(element("glass.voice").frame.x == 548 && element("glass.voice").frame.y == 12 && element("glass.voice").frame.width == 40 && element("glass.voice").frame.height == 40)
+    expect(element("keyboardGlass").frame.x == 13 && element("keyboardGlass").frame.y == 0 && element("keyboardGlass").frame.width == 574 && element("keyboardGlass").frame.height == 0)
+    expect(element("send").frame.x == 548 && element("send").frame.y == 12 && element("send").frame.width == 40 && element("send").frame.height == 40)
+}
+
+test "Composer slot frames with chips" {
+    handle("update", args: [["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 68, "edge": 12, "fieldH": 32, "fieldInset": 4, "gap": 10, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": true, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600]])
+    expect(element("attach").frame.x == 12 && element("attach").frame.y == 0 && element("attach").frame.width == 40 && element("attach").frame.height == 40)
+    expect(!element("botMenu").exists)
+    expect(element("bottom").frame.x == 16 && element("bottom").frame.y == 0 && element("bottom").frame.width == 568 && element("bottom").frame.height == 0)
+    expect(element("content").frame.x == 0 && element("content").frame.y == 12 && element("content").frame.width == 600 && element("content").frame.height == 68)
+    expect(element("field").frame.x == 12 && element("field").frame.y == 12 && element("field").frame.width == 576 && element("field").frame.height == 68)
+    expect(!element("glass.attach").exists)
+    expect(!element("glass.botMenu").exists)
+    expect(element("glass.keyboard").frame.x == 13 && element("glass.keyboard").frame.y == 0 && element("glass.keyboard").frame.width == 574 && element("glass.keyboard").frame.height == 0)
+    expect(element("glass.text").frame.x == 12 && element("glass.text").frame.y == 12 && element("glass.text").frame.width == 576 && element("glass.text").frame.height == 68)
+    expect(!element("glass.voice").exists)
+    expect(element("keyboardGlass").frame.x == 13 && element("keyboardGlass").frame.y == 0 && element("keyboardGlass").frame.width == 574 && element("keyboardGlass").frame.height == 0)
+    expect(element("send").frame.x == 544 && element("send").frame.y == 12 && element("send").frame.width == 40 && element("send").frame.height == 40)
+}
+
+test "Composer slot frames with send inside the field" {
+    handle("update", args: [["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 68, "edge": 12, "fieldH": 32, "fieldInset": 4, "gap": 10, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": true, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600]])
+    expect(element("attach").frame.x == 12 && element("attach").frame.y == 0 && element("attach").frame.width == 40 && element("attach").frame.height == 40)
+    expect(!element("botMenu").exists)
+    expect(element("bottom").frame.x == 16 && element("bottom").frame.y == 0 && element("bottom").frame.width == 568 && element("bottom").frame.height == 0)
+    expect(element("content").frame.x == 0 && element("content").frame.y == 12 && element("content").frame.width == 600 && element("content").frame.height == 68)
+    expect(element("field").frame.x == 62 && element("field").frame.y == 12 && element("field").frame.width == 526 && element("field").frame.height == 68)
+    expect(element("glass.attach").frame.x == 12 && element("glass.attach").frame.y == 12 && element("glass.attach").frame.width == 40 && element("glass.attach").frame.height == 40)
+    expect(!element("glass.botMenu").exists)
+    expect(element("glass.keyboard").frame.x == 13 && element("glass.keyboard").frame.y == 0 && element("glass.keyboard").frame.width == 574 && element("glass.keyboard").frame.height == 0)
+    expect(element("glass.text").frame.x == 62 && element("glass.text").frame.y == 12 && element("glass.text").frame.width == 526 && element("glass.text").frame.height == 68)
+    expect(element("glass.voice").frame.x == 544 && element("glass.voice").frame.y == 16 && element("glass.voice").frame.width == 40 && element("glass.voice").frame.height == 32)
+    expect(element("keyboardGlass").frame.x == 13 && element("keyboardGlass").frame.y == 0 && element("keyboardGlass").frame.width == 574 && element("keyboardGlass").frame.height == 0)
+    expect(element("send").frame.x == 544 && element("send").frame.y == 12 && element("send").frame.width == 40 && element("send").frame.height == 40)
+}
+
+test "Composer slot frames with chips with send inside the field" {
+    handle("update", args: [["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 68, "edge": 12, "fieldH": 32, "fieldInset": 4, "gap": 10, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": true, "inField": true, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600]])
+    expect(element("attach").frame.x == 12 && element("attach").frame.y == 0 && element("attach").frame.width == 40 && element("attach").frame.height == 40)
+    expect(!element("botMenu").exists)
+    expect(element("bottom").frame.x == 16 && element("bottom").frame.y == 0 && element("bottom").frame.width == 568 && element("bottom").frame.height == 0)
+    expect(element("content").frame.x == 0 && element("content").frame.y == 12 && element("content").frame.width == 600 && element("content").frame.height == 68)
+    expect(element("field").frame.x == 12 && element("field").frame.y == 12 && element("field").frame.width == 576 && element("field").frame.height == 68)
+    expect(!element("glass.attach").exists)
+    expect(!element("glass.botMenu").exists)
+    expect(element("glass.keyboard").frame.x == 13 && element("glass.keyboard").frame.y == 0 && element("glass.keyboard").frame.width == 574 && element("glass.keyboard").frame.height == 0)
+    expect(element("glass.text").frame.x == 12 && element("glass.text").frame.y == 12 && element("glass.text").frame.width == 576 && element("glass.text").frame.height == 68)
+    expect(element("glass.voice").frame.x == 544 && element("glass.voice").frame.y == 16 && element("glass.voice").frame.width == 40 && element("glass.voice").frame.height == 32)
+    expect(element("keyboardGlass").frame.x == 13 && element("keyboardGlass").frame.y == 0 && element("keyboardGlass").frame.width == 574 && element("keyboardGlass").frame.height == 0)
+    expect(element("send").frame.x == 544 && element("send").frame.y == 12 && element("send").frame.width == 40 && element("send").frame.height == 40)
+}
+
+test "The composer expand button centers its icon and routes its tap" {
+    handle("document", args: [["on": true, "w": 400, "h": 52]])
+    handle("parts", args: [[[
+        "key": "expand", "kind": "iconbutton", "x": 348, "y": 0, "w": 24, "h": 24, "o": 1,
+        "st": ["s": ["icon": "expand", "iw": 14, "ih": 16, "tap": true, "press": 1.03, "label": "Expand", "role": "expand"]]
+    ]]])
+    expect(element("expand.button").frame.width == 24 && element("expand.button").frame.height == 24)
+    expect(element("expand.icon").frame.x - element("expand.button").frame.x == 5)
+    expect(element("expand.icon").frame.y - element("expand.button").frame.y == 4)
+    tap("expand.button")
+    expectEvent("partTap", args: ["expand"], count: 1)
+    expect(iconButtonIcon(["role": "expand"]) == "theme:Icon_ExpandRichText:text")
+    expect(iconButtonIcon(["role": "ai"]) == "icon.chatInputAi" && iconButtonIcon(["role": "attach"]) == "icon.chatInputAttach")
+    expect(iconButtonIcon(["role": "attach", "icon": "custom"]) == "custom")
+}
+
+test "The embedded bot menu opens and hides" {
+    handle("document", args: [["on": true, "w": 400, "h": 52]])
+    handle("parts", args: [[["key": "bot-slot", "kind": "botmenu", "x": 12, "y": 0, "w": 120, "h": 40, "o": 1, "st": ["s": ["w": 120, "h": 40, "fill": "accent", "title": "Open", "fg": "white", "lottie": true, "label": "Bot menu", "off": false, "anim": false, "titleHeight": 17]]]]])
+    expect(element("bot-slot.title").text == "Open")
+    tap("bot-slot.botmenu")
+    expectEvent("partTap", args: ["bot-slot"], count: 1)
+    handle("parts", args: [[["key": "bot-slot", "kind": "botmenu", "x": 12, "y": 0, "w": 120, "h": 40, "o": 1, "st": ["s": ["w": 120, "h": 40, "fill": "accent", "title": "Open", "fg": "white", "lottie": true, "label": "Bot menu", "off": true, "anim": false, "titleHeight": 17]]]]])
+    expect(!element("bot-slot.botmenu").exists)
+}
+
+test "Composer slot frames as a desktop bar" {
+    handle("update", args: [["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 68, "edge": 12, "fieldH": 32, "fieldInset": 4, "gap": 10, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600, "stripMetrics": ["composer": "bar"]]])
+    expect(element("attach").frame.x == 2 && element("attach").frame.y == 0 && element("attach").frame.width == 40 && element("attach").frame.height == 40)
+    expect(element("content").frame.x == 0 && element("content").frame.y == 6 && element("content").frame.width == 600 && element("content").frame.height == 68)
+    expect(element("field").frame.x == 44 && element("field").frame.y == 6 && element("field").frame.width == 512 && element("field").frame.height == 68)
+    expect(element("send").frame.x == 558 && element("send").frame.y == 6 && element("send").frame.width == 40 && element("send").frame.height == 40)
+    expect(!element("glass.attach").exists && !element("glass.voice").exists)
+    expect(rootPlan(g).bar == true)
+}
+
+test "The desktop bar composer draws a flat band and hides the glass" {
+    handle("document", args: [["on": true, "w": 600, "h": 64, "top": 12]])
+    set(glass: ["on": true, "w": 600, "h": 64, "tint": [1, 1, 1, 0.4], "appearance": "", "members": []])
+    expect(element("glass.group").exists && !element("bar.band").exists)
+    set(stripMetrics: ["composer": "bar"])
+    expect(element("bar.strip").frame.y == 12 && element("bar.strip").frame.width == 600 && element("bar.strip").frame.height == 52)
+    expect(element("bar.band").exists && element("bar.line").frame.height == 1)
+    handle("document", args: [["on": true, "w": 600, "h": 64, "top": 4, "d": 0.2, "c": "easeOut"]])
+    expect(element("bar.strip").frame.y == 4 && element("bar.strip").frame.height == 60)
+    expect(!element("glass.group").exists)
+}
+
+test "Composer placeholders prioritize paid, custom and keyboard input" {
+    expect(composerPlaceholder(["mode": "comments", "stars": 2]) == "Message for 2 Stars...")
+    expect(composerPlaceholder(["mode": "welcome", "history": 4, "limit": 4]) == "You can add up to 4 welcome messages.")
+    expect(composerPlaceholder(["mode": "welcome", "limit": 4]) == (compactWelcomeEditor() ? "Add a Welcome Message" : "Add a message…"))
+    expect(composerPlaceholder(["mode": "assistant", "lockedReason": "locked", "customPlaceholder": "ask"]) == "locked")
+    expect(composerPlaceholder(["peer": true, "keyboard": "answer", "channel": true]) == "answer")
+    expect(composerPlaceholder(["peer": true, "normal": true, "restricted": true, "document": true, "keyboard": "answer"]) == "")
+    expect(composerPlaceholder(["peer": true, "forum": true, "asMessages": true, "topic": "A", "reply": true, "edit": true]) == "Reply to A...")
+    expect(composerPlaceholder(["peer": true, "forum": true, "asMessages": true, "reply": true, "edit": true]) == "Edit Message...")
+}
+
+test "Composer measures keyboard and text at different insets" {
+    expect(composerHeight(40, true, 200, 100, 12, 12).height == 164)
+    expect(composerHeight(40, false, 200, 100, 12, 12).height == 52)
+    expect(composerHeight(40, true, nil, 100, 12, 12).bottom == 0)
+    expect(composerMeasure(["w": 600, "edge": 12, "gap": 10, "attach": 40, "send": 40, "actions": 52]).text == 414)
+    expect(composerMeasure(["w": 600, "edge": 12, "gap": 10, "menu": 80, "chips": true, "sendAs": true]).text == 439)
+    expect(composerMeasure(["w": 120, "edge": 12, "gap": 10, "attach": 40, "send": 32, "inField": true, "inset": 4, "textGap": 6, "actions": 40]).text == 0)
+    expect(composerMeasure(["w": 600, "edge": 12, "gap": 10, "attach": 40, "send": 40, "actions": 52, "textInset": 0]).text == 426)
+    expect(composerField(["textInset": 0, "textW": 380, "textH": 40, "accessory": 0]).text[0] == 0 && composerField(["textW": 380, "textH": 40, "accessory": 0]).text[0] == 12)
+    expect(composerTextInset([:]) == 12 && composerTextInset(["tokens": ["composerTextInset": 0]]) == 0)
+}
+
+test "Draft expansion leaves room for the embedded send control" {
+    expect(composerField(["w": 460, "contentW": 418, "contentH": 40, "textW": 380, "textH": 40, "accessory": 0, "draft": 64, "slot": 40, "inField": true, "sendH": 32, "expand": true, "expandW": 24, "expandH": 24, "entertainmentW": 40, "entertainmentH": 40]).expand == [386, 8, 24, 24])
+    expect(draftFrame(49, 46, 380, 40, 60) == [49, 36, 380, 60])
+}
+
+test "Selected message effect tracks composer resize and waits for flight" {
+    handle("document", args: [["on": true, "w": 560, "h": 120]])
+    handle("selectEffect", args: ["effect:1", false, false, true, false])
+    expect(effectInFlight)
+    handle("effectLanded")
+    expect(!effectInFlight && effectVisible)
+    expect(element("chat.input.effect").frame.x == 534 && element("chat.input.effect").frame.y == 95)
+    handle("document", args: [["on": true, "w": 320, "h": 52]])
+    expect(element("chat.input.effect").frame.x == 294 && element("chat.input.effect").frame.y == 27)
+    handle("effectInput", args: [false, true, true])
+    expect(!effectVisible)
+    handle("selectEffect", args: ["", true, false, false, true])
+    expect(!element("chat.input.effect").exists)
+}
+
+test "edit loading blocks typing and editing an existing message bypasses the welcome limit" {
+    handle("inputAccess", args: ["editing", true, false, false, false, nil, nil])
+    expectEvent("screenResult", args: [["enabled": false]])
+    handle("inputAccess", args: ["editing", false, false, true, true, 1, 1])
+    expectEvent("screenResult", args: [["enabled": true]])
+}
+
+test "a full welcome list blocks input even when transcribing" {
+    handle("inputAccess", args: ["recording", false, true, false, true, 2, 2])
+    expectEvent("screenResult", args: [["enabled": false]])
+}
+
+test "missing welcome history does not disable an otherwise writable field" {
+    handle("inputAccess", args: ["normal", false, false, false, true, 2, nil])
+    expectEvent("screenResult", args: [["enabled": true]])
+}
+
+test "selected messages lock the field unless the skin moves the selection into the header" {
+    handle("inputAccess", args: ["selecting", false, false, false, false, nil, nil])
+    expectEvent("screenResult", args: [["enabled": false]])
+    set(stripMetrics: ["tokens": ["selectionInHeader": 1]])
+    handle("inputAccess", args: ["selecting", false, false, false, false, nil, nil])
+    expectEvent("screenResult", args: [["enabled": true]])
+    expect(composerMeasure(["w": 400, "edge": 12, "attach": 30, "gap": 8, "send": 30, "inset": 6, "textGap": 4, "actions": 0, "chips": false, "inField": false, "kind": "selecting", "loading": false]).lines)
+}
+
+test "transcribing allows text unless restricted" {
+    handle("inputAccess", args: ["recording", false, true, false, false, nil, nil])
+    expectEvent("screenResult", args: [["enabled": true]])
+    handle("inputAccess", args: ["recording", false, true, true, false, nil, nil])
+    expectEvent("screenResult", args: [["enabled": false]])
+}
+
+test "multiline tools follow loading, editing, privacy and editor availability" {
+    expect(measureLines("editing", false) && !measureLines("editing", true) && !measureLines("recording", false))
+    set(g: ["kind": "normal", "draft": 0, "minimum": 40, "measured": 76, "accessory": 22, "chips": 38, "lines": 4, "editor": true])
+    expect(composerContent(state("g")).height == 136 && composerContent(state("g")).ai && composerContent(state("g")).expand)
+    expect(!composerContent(mergeRecord(state("g"), ["secret": true])).ai)
+    expect(!composerContent(mergeRecord(state("g"), ["loading": true])).ai)
+    expect(!composerContent(mergeRecord(state("g"), ["kind": "selecting"])).ai)
+    expect(!composerContent(mergeRecord(state("g"), ["lines": 3])).expand)
+    expect(!composerContent(mergeRecord(state("g"), ["kind": "editing"])).expand)
+    expect(!composerContent(mergeRecord(state("g"), ["assistant": true])).expand)
+    expect(!composerContent(mergeRecord(state("g"), ["editor": false])).expand)
+    expect(composerContent(mergeRecord(state("g"), ["preview": true, "lines": 0])).expand)
+}
+
+test "Composer holds only the natural text height during dictation" {
+    handle("fitComposerText", args: [17, 40, 160, 0, 72, true])
+    expectEvent("screenResult", args: [["natural": 40, "hold": 40, "height": 72]])
+    handle("fitComposerText", args: [205, 40, 160, 40, 0, true])
+    expectEvent("screenResult", args: [["natural": 160, "hold": 160, "height": 160]])
+    handle("fitComposerText", args: [96, 40, 160, 160, 0, true])
+    expectEvent("screenResult", args: [["natural": 96, "hold": 160, "height": 160]])
+    handle("fitComposerText", args: [96, 40, 160, 160, 0, false])
+    expectEvent("screenResult", args: [["natural": 96, "hold": 160, "height": 96]])
+    expect(composerTextHeight(26, 40, 160, 0, 0, true).height == 40)
+}
+
+test "Composer text anchors only inside a taller fitted field" {
+    expect(composerField(["naturalTextH": 48.5, "textH": 73]).textAnchor == 48.5)
+    expect(composerField(["naturalTextH": 48.5, "textH": 48.5]).textAnchor == nil)
+    expect(composerField(["naturalTextH": 48.5, "textH": 39]).textAnchor == nil)
+    expect(composerField(["textH": 73]).textAnchor == nil)
+}
+
+test "selection skips measurement while rich drafts reserve a clamped slot" {
+    set(g: ["kind": "selecting", "draft": 0, "minimum": 40, "accessory": 22, "chips": 38, "lines": 0])
+    expect(composerContent(state("g")).height == 40)
+    expect(composerContent(mergeRecord(state("g"), ["draft": 58])).height == 112)
+    expect(composerContent(mergeRecord(state("g"), ["kind": "normal"])).height == nil)
+    expect(draftSlot(18, 6, 40) == 40 && draftSlot(90, 6, 40) == 90)
+}
+
+test "Return keeps IME and newline keys, edits transcription, and validates length before sending" {
+    expect(composerReturnKey(["silent": true, "marked": true]) == "pass")
+    expect(composerReturnKey(["silent": true, "repeating": true, "silentAvailable": true]) == "ignore")
+    expect(composerReturnKey(["silent": true, "silentAvailable": false]) == "ignore")
+    expect(composerReturnKey(["silent": false, "sendShortcut": false, "transcribing": true]) == "pass")
+    expect(composerReturnKey(["sendShortcut": true, "transcribing": true, "length": 200, "limit": 100]) == "editTranscript")
+    expect(composerReturnKey(["sendShortcut": true, "length": 200, "limit": 100, "premium": true]) == "limit")
+    expect(composerReturnKey(["sendShortcut": true, "length": 200, "limit": 100, "premiumBlocked": true]) == "limit")
+    expect(composerReturnKey(["sendShortcut": true, "length": 200, "limit": 100]) == "premiumLimit")
+    expect(composerReturnKey(["sendShortcut": true, "length": 0, "limit": 100, "files": true]) == "send")
+    expect(composerReturnKey(["sendShortcut": true, "length": 0, "limit": 100, "editing": true]) == "send")
+    expect(composerReturnKey(["sendShortcut": true, "length": 0, "limit": 100]) == "latest")
+}
+
+test "Composer actions keep hidden icon slots from reserving width" {
+    handle("fieldButtonsLayout", args: [300, 52, [:], [
+        "shortcuts": ["height": 40, "shown": false],
+        "keyboard": ["height": 24, "shown": true],
+        "gift": ["height": 22, "shown": true],
+        "secretTimer": ["height": 20, "shown": false]
+    ]])
+    expectEvent("screenResult", args: [[
+        "buttons": [
+            fieldButtonData("entertainments", [260, 12, 40, 40], true, [:]),
+            fieldButtonData("shortcuts", [220, 12, 40, 40], false, [:]),
+            fieldButtonData("keyboard", [220, 20, 40, 24], true, [:]),
+            fieldButtonData("gift", [180, 21, 40, 22], true, [:]),
+            fieldButtonData("secretTimer", [140, 22, 40, 20], false, [:])
+        ],
+        "width": 120
+    ]])
+}
+
+test "Assistant composer removes entertainment and keeps the trailing inset" {
+    handle("fieldButtonsLayout", args: [200, 40, ["assistant": true], ["hideEntertainment": true, "keyboard": ["height": 40, "shown": true]]])
+    expectEvent("screenResult", args: [["buttons": [fieldButtonData("keyboard", [168, 0, 40, 40], true, ["assistant": true, "hideEntertainment": true])], "width": 32]])
+    handle("fieldButtonsLayout", args: [200, 40, ["assistant": true], ["hideEntertainment": true, "timerMenu": false]])
+    expectEvent("screenResult", args: [["buttons": [], "width": 0]])
+}
+
+test "Composer actions adapt to draft, channel and edit state" {
+    handle("fieldButtonsVisibility", args: [[
+        "empty": true, "editing": false, "keyboard": true, "gift": true, "custom": false, "allowSuggestion": true,
+        "suggestion": false, "scheduled": true, "channel": true, "canSend": true, "hasPeer": true,
+        "timer": true, "effect": false, "secret": true, "assistant": false, "sidebar": true
+    ], [:]])
+    expectEvent("screenResult", args: [[
+        "keyboard": ["shown": true], "gift": ["shown": true], "suggestPost": ["shown": true],
+        "scheduled": ["shown": true], "mute": ["shown": true], "secretTimer": ["shown": true],
+        "timerMenu": true, "hideEntertainment": false, "selectEntertainment": true
+    ]])
+    handle("fieldButtonsVisibility", args: [[
+        "empty": false, "editing": true, "keyboard": true, "gift": true, "custom": true, "allowSuggestion": true,
+        "suggestion": true, "scheduled": true, "channel": true, "canSend": true, "hasPeer": true,
+        "timer": true, "effect": true, "secret": nil, "assistant": true, "sidebar": true
+    ], ["timerMenu": true, "suggestPost": ["shown": true], "mute": ["shown": true]]])
+    expectEvent("screenResult", args: [[
+        "keyboard": ["shown": true], "gift": ["shown": false], "suggestPost": ["shown": false],
+        "scheduled": nil, "mute": ["shown": false], "secretTimer": nil,
+        "timerMenu": true, "hideEntertainment": true, "selectEntertainment": false
+    ]])
+    expect(fieldButtonSlots(["hasPeer": false], ["mute": ["shown": true]]).mute.shown)
+    expect(fieldButtonSlots(["hasPeer": false], [:]).mute == nil)
+    expect(fieldButtonSlots(["allowSuggestion": false], [:]).suggestPost == nil)
+    expect(fieldButtonVisibility(["hasPeer": false]).mute == nil)
+    expect(fieldButtonVisibility(["empty": true, "editing": true, "gift": true]).gift)
+    expect(!fieldButtonVisibility(["empty": true, "editing": true, "scheduled": true]).scheduled)
+}
+
+test "Composer actions preserve hold behavior, press feedback and accessibility labels" {
+    expect(fieldButtonHold("secretTimer", ["timerMenu": true]) == "menu")
+    expect(fieldButtonHold("keyboard", [:]) == "activateOnRelease")
+    expect(fieldButtonHold("entertainments", [:]) == "suppressTap")
+    expect(fieldButtonPress("mute") == 1.03)
+    expect(fieldButtonPress("scheduled") == 1)
+    expect(fieldButtonLabel("entertainments", ["emoji": true]) == "Emoji")
+    expect(fieldButtonLabel("entertainments", ["emoji": false]) == "Stickers")
+    expect(fieldButtonHelp("shortcuts", ["shortcuts": true]) == "Hide Shortcuts")
+    expect(fieldButtonHelp("shortcuts", ["shortcuts": false]) == "Show Shortcuts")
+}
+
+test "Attachment menu keeps action order, labels and animations for a private reply" {
+    handle("attachmentMenu", args: [[
+        "photos": true, "videos": true, "shortcuts": true, "premium": true, "history": true,
+        "interactionUser": true, "giftMenu": true, "mainUser": true, "wallet": true, "walletSupported": true,
+        "moneyRecipient": true, "files": true, "music": true, "polls": true, "location": true,
+        "editor": true, "editorSupported": true, "peer": ["user": true, "saved": true]
+    ], [
+        ["index": 0, "title": "Allowed Bot", "inMenu": true, "user": true],
+        ["index": 1, "title": "Other Bot", "inMenu": true, "channel": true],
+        ["index": 2, "title": "Uninstalled Bot", "inMenu": false, "all": true]
+    ]])
+    expectEvent("screenResult", args: [[
+        "slowMode": false,
+        "rows": [
+            ["id": "photosAndVideos", "title": "Photo Or Video", "icon": "menu_shared_media"],
+            ["id": "quickReply", "title": "Quick Reply", "icon": "menu_reply"],
+            ["id": "gift", "title": "Gift Premium", "icon": "menu_gift"],
+            ["id": "money", "title": "Money", "icon": "menu_gram"],
+            ["id": "bot", "title": "Allowed Bot", "icon": "menu_folder_bot", "index": 0],
+            ["id": "files", "title": "File", "icon": "menu_file"],
+            ["id": "picture", "title": "Camera", "icon": "menu_camera"],
+            ["id": "poll", "title": "Poll", "icon": "menu_poll"],
+            ["id": "audio", "title": "Audio", "icon": "menu_music"],
+            ["id": "checklist", "title": "Checklist", "icon": "menu_list"],
+            ["id": "location", "title": "Location", "icon": "menu_location"],
+            ["id": "article", "title": "Article", "icon": "menu_article"]
+        ]
+    ]])
+}
+
+test "Attachment special modes respect slow mode, the assistant and platform capabilities" {
+    expect(attachmentMenu(["slow": true, "photos": true, "files": true, "peer": ["saved": true]], []).rows == [])
+    expect(attachmentMenu(["slow": true], []).slowMode)
+    expect(!attachmentMenu(["slow": true, "edit": ["empty": true]], []).slowMode)
+    expect(attachmentNormalRows(["photos": true], [])[0].id == "photos")
+    expect(attachmentNormalRows(["videos": true], [])[0].id == "videos")
+    expect(attachmentNormalRows(["assistant": true, "giftMenu": true, "mainUser": true, "wallet": true, "walletSupported": true,
+        "moneyRecipient": true, "peer": ["saved": true]], []) == [])
+    expect(attachmentNormalRows(["scheduled": true, "wallet": true, "walletSupported": true, "moneyRecipient": true], []) == [])
+    expect(attachmentNormalRows(["wallet": true, "walletSupported": false, "moneyRecipient": true], []) == [])
+    expect(attachmentNormalRows(["editor": true, "editorSupported": false], []) == [])
+    expect(attachmentNormalRows(["editor": true, "editorSupported": true, "assistantLayout": true], []) == [])
+    expect(attachmentNormalRows(["editor": true, "editorSupported": true, "restricted": true], []) == [])
+    expect(attachmentNormalRows(["polls": true, "premium": true, "peer": ["channel": true]], []) == [])
+    expect(attachmentNormalRows(["polls": true, "premium": false], []) == [])
+    expect(attachmentNormalRows(["shortcuts": true, "premium": true, "history": true, "interactionUser": true, "interactionBot": true], []) == [])
+}
+
+test "Attachment edit rows distinguish replacement, album file types and pending work" {
+    expect(attachmentEditRows(["processing": true, "empty": true]) == [])
+    expect(attachmentEditRows(["originalImage": true])[0].id == "editMedia")
+    expect(attachmentEditRows(["originalImage": true])[1].id == "editFile")
+    expect(attachmentEditRows(["originalImage": true])[2].id == "editCurrentPhoto")
+    expect(count(attachmentEditRows(["originalFile": true])) == 2)
+    expect(count(attachmentEditRows(["empty": true])) == 2)
+    expect(attachmentEditRows(["originalImage": true, "grouped": true, "image": true])[0].id == "editGalleryMedia")
+    expect(attachmentEditRows(["originalImage": true, "grouped": true, "image": true])[0].icon == "menu_edit")
+    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true, "video": true])[0].icon == "menu_shared_media")
+    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true, "video": true])[1].id == "editFile")
+    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true, "music": true])[0].id == "editAudio")
+    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true])[0].id == "editFile")
+    expect(attachmentEditRows(["originalFile": true, "grouped": true]) == [])
+    expect(attachmentEditRows([:]) == [])
+}
+
+test "Bot attach rows enforce per-peer type flags and preserve installed order" {
+    expect(attachmentBotAllowed(["inMenu": true, "all": true], ["user": true]))
+    expect(attachmentBotAllowed(["inMenu": true, "sameBot": true, "matchesPeer": true], ["bot": true]))
+    expect(!attachmentBotAllowed(["inMenu": true, "sameBot": true, "matchesPeer": false], ["bot": true]))
+    expect(attachmentBotAllowed(["inMenu": true, "bot": true], ["bot": true]))
+    expect(attachmentBotAllowed(["inMenu": true, "group": true], ["supergroup": true]))
+    expect(attachmentBotAllowed(["inMenu": true, "channel": true], ["channel": true]))
+    expect(!attachmentBotAllowed(["inMenu": true, "channel": true], ["channel": true, "channelBansText": true]))
+    expect(!attachmentBotAllowed(["all": true], ["group": true]))
+    expect(attachmentBotRows([["inMenu": true, "all": true, "index": 2]], ["thread": true, "peer": ["bot": true]])[0].index == 2)
+    expect(attachmentBotRows([["inMenu": true, "all": true, "index": 3]], ["topic": true, "peer": ["group": true]])[0].index == 3)
+    expect(attachmentBotRows([["inMenu": true, "all": true]], ["scheduled": true, "peer": ["group": true]]) == [])
+    expect(attachmentBotRows([["inMenu": true, "all": true]], ["history": true, "assistant": true, "peer": ["group": true]]) == [])
+}
+
+test "Poll eligibility preserves Saved Messages and checks channel and group rights" {
+    expect(attachmentPollAllowed(["saved": true]))
+    expect(!attachmentPollAllowed(["saved": true, "pollBanned": true]))
+    expect(attachmentPollAllowed(["group": true]))
+    expect(attachmentPollAllowed(["supergroup": true]))
+    expect(!attachmentPollAllowed(["supergroup": true, "monoforum": true]))
+    expect(!attachmentPollAllowed(["user": true]))
+    expect(attachmentPollAllowed(["mainBot": true]))
+    expect(attachmentPollAllowed(["channelCanPost": true]))
+    expect(!attachmentPollAllowed(["channel": true]))
+    expect(!attachmentPollAllowed(["channelCanPost": true, "pollBanned": true]))
+}
+
+test "Selection counts and buttons preserve normal, restricted and empty presentation" {
+    handle("selectionPresentation", args: [true, true, 12, nil])
+    expectEvent("screenResult", args: [[
+        "text": "12 messages selected", "muted": false, "forwardEnabled": true, "deleteAlpha": 1, "forwardAlpha": 1,
+        "deleteLabel": "Delete", "forwardLabel": "Forward"
+    ]])
+    handle("selectionPresentation", args: [false, false, 3, "Restricted"])
+    expectEvent("screenResult", args: [[
+        "text": "3 messages selected", "muted": true, "forwardEnabled": true, "deleteAlpha": 0.3, "forwardAlpha": 0.3,
+        "deleteLabel": "Delete", "forwardLabel": "Forward"
+    ]])
+    expect(selectionPresentation(false, false, 0, "Restricted").text == "Select messages")
+    expect(selectionPresentation(false, false, 0, "Restricted").forwardEnabled == false)
+    expect(selectionPresentation(true, false, 1, nil).muted == false)
+    expect(selectionPresentation(false, false, 1, nil).forwardEnabled == false)
+}
+
+test "Selection forward rechecks permission and routes restricted picks without a send" {
+    handle("selectionAction", args: ["forward", false, true, false, "Restricted"])
+    expectEvent("screenResult", args: [["kind": "restriction", "text": "Restricted"]])
+    expect(selectionAction("forward", false, true, true, "Restricted").kind == "forward")
+    expect(selectionAction("forward", false, true, false, nil).kind == "forward")
+    expect(selectionAction("forward", false, false, true, "Restricted").kind == "none")
+    expect(selectionAction("delete", true, false, false, nil).kind == "delete")
+    expect(selectionAction("delete", false, true, true, nil).kind == "none")
+    expect(selectionAction("unexpected", true, true, true, nil).kind == "none")
+}
+
+test "Selection forwarding restrictions retain peer-specific wording" {
+    handle("selectionRestriction", args: ["channel"])
+    expectEvent("screenResult", args: [["text": "Forwards from this channel are restricted"]])
+    expect(selectionRestriction("group") == "Forwards from this group are restricted")
+    expect(selectionRestriction("bot") == "Forwards from this bot are restricted")
+    expect(selectionRestriction("secret") == "Forwarding is restricted")
+}
+
+test "Selection anchors and text match the existing spacing and rounding" {
+    handle("selectionFrames", args: [600, 52, 12])
+    expectEvent("screenResult", args: [["delete": [12, 0, 40, 40], "forward": [548, 0, 40, 40], "textWidth": 456, "contentHeight": 40]])
+    handle("selectionCountFrames", args: [600, 40, "2 messages selected", 456])
+    expect(str(selectionCountFrames(600, 40, "2 messages selected", 456).box) == "[220, 0, 160, 40]")
+    expect(str(selectionCountFrames(600, 40, "2 messages selected", 456).text) == "[10, 12, 140, 17]")
+    expect(selectionCountFrames(140, 40, "2 messages selected", 40).text[2] <= 40)
+    expect(selectionCountFrames(140, 40, "2 messages selected", -4).text[2] < 20)
+    expect(selectionFrames(140, 52, 12).textWidth == -4)
+}
+
+test "Checklist selection routes using the current Premium permission" {
+    handle("attachmentChecklistPick", args: [false])
+    expectEvent("screenResult", args: [["action": "premium"]])
+    handle("attachmentChecklistPick", args: [true])
+    expectEvent("screenResult", args: [["action": "checklist"]])
+}
+
+test "Link previews without resizable media show both positions and Remove Link Preview" {
+    handle("accessoryLinkMenu", args: [false, true, nil])
+    expectEvent("screenResult", args: [["rows": [
+        ["title": "Above the Message", "action": "position", "value": false, "icon": "menu_check_selected"],
+        ["title": "Below the Message", "action": "position", "value": true, "icon": nil],
+        ["separator": true],
+        ["title": "Remove Link Preview", "action": "remove", "destructive": true, "icon": "menu_delete"]
+    ]]])
+}
+
+test "Link preview position and effective size each show one animated check" {
+    handle("accessoryLinkMenu", args: [true, false, true])
+    expectEvent("screenResult", args: [["rows": [
+        ["title": "Above the Message", "action": "position", "value": false, "icon": nil],
+        ["title": "Below the Message", "action": "position", "value": true, "icon": "menu_check_selected"],
+        ["separator": true],
+        ["title": "Larger Media", "action": "size", "value": true, "icon": nil],
+        ["title": "Smaller Media", "action": "size", "value": false, "icon": "menu_check_selected"],
+        ["separator": true],
+        ["title": "Remove Link Preview", "action": "remove", "destructive": true, "icon": "menu_delete"]
+    ]]])
+}
+
+test "Link previews fall back to either default size only without an override" {
+    expect(linkPreviewMenuRows(false, nil, true)[3].icon == "menu_check_selected")
+    expect(linkPreviewMenuRows(false, nil, true)[4].icon == nil)
+    expect(linkPreviewMenuRows(false, nil, false)[3].icon == nil)
+    expect(linkPreviewMenuRows(false, nil, false)[4].icon == "menu_check_selected")
+    expect(linkPreviewMenuRows(false, true, false)[3].icon == "menu_check_selected")
+}
+
+test "Send As promotes only the first match and preserves the order of other peers" {
+    expect(sendAsMenuPlan(["10", "20", "30", "20", "40"], "20").header == "SEND MESSAGE AS...")
+    expect(sendAsMenuPlan(["10", "20", "30", "20", "40"], "20").rows == [["index": 1, "selected": true], ["index": 0, "selected": false], ["index": 2, "selected": false], ["index": 3, "selected": false], ["index": 4, "selected": false]])
+    expect(sendAsMenuPlan(["10", "20"], "10").rows == [["index": 0, "selected": true], ["index": 1, "selected": false]])
+}
+
+test "The missing or unset Send As identity still gives the first menu row the ring" {
+    expect(sendAsMenuPlan(["10", "20"], "30").rows == [["index": 0, "selected": true], ["index": 1, "selected": false]])
+    expect(sendAsMenuPlan(["10", "20"], nil).rows == [["index": 0, "selected": true], ["index": 1, "selected": false]])
+    expect(sendAsMenuPlan([], "10").rows == [])
+}
+
+test "The Send As control exposes the full matched name and reuses the identity" {
+    handle("sendAsControl", args: [[["id": "10", "title": "Me"], ["id": "8589934602", "title": "The full name of this long channel"]], "8589934602", "10"])
+    expectEvent("screenResult", args: [["index": 1, "label": "Send As, The full name of this long channel", "changed": true]])
+    expect(sendAsControl([["id": "10", "title": "Me"]], "10", "10").changed == false)
+    expect(sendAsControl([["id": "10", "title": "Me"]], "30", "10") == ["index": -1, "label": "Send As", "changed": true])
+    expect(sendAsControl([["id": "10", "title": ""]], "10", nil).label == "Send As, ")
+}
+
+test "Send As routes from the entitlement at pick time" {
+    handle("sendAsPicked", args: [true, false])
+    expectEvent("screenResult", args: [["destination": "premium"]])
+    handle("sendAsPicked", args: [true, true])
+    expectEvent("screenResult", args: [["destination": "select"]])
+    handle("sendAsPicked", args: [false, false])
+    expectEvent("screenResult", args: [["destination": "select"]], count: 2)
+}
+
+test "The composer returns the trailing message effect frame without a native badge size" {
+    handle("effectBadge", args: [560])
+    expectEvent("screenResult", args: [["frame": [534, 5, 16, 20]]])
+    handle("effectBadge", args: [320])
+    expectEvent("screenResult", args: [["frame": [294, 5, 16, 20]]])
+}
+
+test "The composer returns bot menu geometry and the requested command reveal" {
+    handle("botMenuPresentation", args: [["webTitle": "Open", "hasInput": true, "transcribing": false, "revealed": false, "previous": nil, "animated": false]])
+    expectEvent("screenResult", args: [["title": nil, "label": "Open", "compact": true, "sticker": "bot_menu_web_app", "play": false]])
+    handle("botMenuGeometry", args: [["compact": false, "titleWidth": 70, "animated": true, "laidOut": false]])
+    expectEvent("screenResult", args: [["desiredWidth": 137, "pill": [17, 0, 120, 40], "seed": [97, 0, 40, 40]]])
+    handle("botMenuCommand", args: [["web": false, "revealed": true]])
+    expectEvent("screenResult", args: [["action": "commands", "revealed": false]])
+}
+
+test "The composer plans both sides of a send transition" {
+    handle("sendClusterTransition", args: [
+        ["kind": "voice", "editing": false, "loading": false],
+        ["kind": "send", "editing": false, "loading": false], "voice", false, true
+    ])
+    expectEvent("screenResult", args: [[
+        "next": "send", "inside": true, "update": true, "animated": true,
+        "morph": false, "releaseDrag": true, "mountSend": true,
+        "appear": "fieldIn", "disappear": "fieldOut", "hideDelay": 0.08, "sendMotion": "fly", "showSend": true, "animatePaid": false
+    ]])
+    expect(sendActivation(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true), true, 8).incoming.fo == [0, 1])
+    expect(sendActivation(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true), true, 8).outgoing.vis)
+    expect(!sendActivation(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, false), true, 8).outgoing.vis)
+    expect(sendActivation(sendClusterTransition(["kind": "send"], ["kind": "send"], "send", false, true), false, 8).outgoing == nil)
+    expect(sendActivation(sendClusterTransition(["kind": "send"], ["kind": "send"], "send", false, true), false, 8).incoming == ["on": true, "built": true, "vis": true])
+}
+
+test "The reply keyboard shows in normal chats and persistent keyboards omit the toggle" {
+    expect(replyKeyboardAppearance(0, false, nil, nil, true) == ["shown": false, "toggle": false, "height": 0])
+    expect(replyKeyboardAppearance(1, false, "new", nil, true) == ["shown": true, "toggle": true, "height": 34])
+    expect(replyKeyboardAppearance(2, true, "new", "older", true) == ["shown": true, "toggle": false, "height": 70])
+    expect(replyKeyboardAppearance(3, false, "same", "same", true) == ["shown": false, "toggle": true, "height": 106])
+    expect(replyKeyboardAppearance(3, true, "new", nil, false) == ["shown": false, "toggle": false, "height": 106])
+    expect(replyKeyboardAppearance(3, false, "new", nil, false) == ["shown": false, "toggle": true, "height": 106])
+}
+
+test "The composer clamps the available keyboard viewport while reserving its bottom inset" {
+    handle("planHeight", args: [40, true, 400, 12, 12])
+    expectEvent("screenResult", args: [["height": 261, "bottom": 209]])
+    handle("planHeight", args: [40, true, 70, 12, 12])
+    expectEvent("screenResult", args: [["height": 140, "bottom": 88]])
+    handle("planHeight", args: [40, false, 70, 12, 12])
+    expectEvent("screenResult", args: [["height": 52, "bottom": 88]])
+    handle("planHeight", args: [40, true, nil, 12, 12])
+    expectEvent("screenResult", args: [["height": 52, "bottom": 0]])
+}
+
+test "The reply keyboard reuses a loaded host unless visible content crossfades" {
+    handle("replyMarkup", args: [true, true, false, true, true, true, true])
+    expectEvent("screenResult", args: [["load": true, "fade": 0.2, "reuse": false]])
+    handle("replyMarkup", args: [true, true, false, false, true, true, true])
+    expectEvent("screenResult", args: [["load": true, "fade": 0, "reuse": true]], count: 1)
+    handle("replyMarkup", args: [true, true, false, true, true, false, true])
+    expectEvent("screenResult", args: [["load": true, "fade": 0, "reuse": true]], count: 2)
+    handle("replyMarkup", args: [true, true, false, false, true, true, false])
+    expectEvent("screenResult", args: [["load": true, "fade": 0, "reuse": false]])
+    handle("replyMarkup", args: [true, false, true, true, true, true, true])
+    expectEvent("screenResult", args: [["load": true, "fade": 0, "reuse": true]], count: 3)
+    handle("replyMarkup", args: [true, false, false, false, true, true, true])
+    expectEvent("screenResult", args: [["load": false, "fade": 0, "reuse": false]])
+}
+
+test "Forward accessory text counts albums once and lists each sender once" {
+    expect(forwardAccessoryText(["hidden": false, "messages": [
+        ["group": "7", "authorId": "1", "author": "Anna Lee", "compactAuthor": "Anna", "text": false, "media": true],
+        ["group": "7", "authorId": "1", "author": "Anna Lee", "compactAuthor": "Anna", "text": false, "media": true],
+        ["group": nil, "authorId": "2", "author": "Paul Smith", "compactAuthor": "Paul", "text": true, "media": false],
+        ["group": nil, "authorId": nil, "author": "", "compactAuthor": "", "text": true, "media": false],
+        ["group": nil, "authorId": "1", "author": "Anna Lee", "compactAuthor": "Anna", "text": true, "media": false]
+    ]]) == ["title": "Forward 4 Messages", "single": false, "prefix": "", "text": "From: Anna, Paul"])
+    expect(forwardAccessoryText(["hidden": true, "messages": [
+        ["group": "7", "authorId": "1", "compactAuthor": "Anna", "text": true, "media": true],
+        ["group": "7", "authorId": "2", "compactAuthor": "Paul", "text": false, "media": true],
+        ["group": "8", "authorId": "3", "compactAuthor": "Kate", "text": false, "media": true]
+    ]]).title == "Forward 2 Messages (senders' names hidden)")
+    expect(forwardAccessoryText(["hidden": true, "messages": [
+        ["group": "7", "authorId": "1", "compactAuthor": "Anna", "text": true, "media": true],
+        ["group": "7", "authorId": "2", "compactAuthor": "Paul", "text": false, "media": true],
+        ["group": "8", "authorId": "3", "compactAuthor": "Kate", "text": false, "media": true]
+    ]]).text == "From: Anna, Kate")
+    expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": "1", "author": "Anna Lee", "you": false, "text": true, "media": false]]]).prefix == "Anna Lee: ")
+    expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": "1", "author": "Me", "you": true, "text": true, "media": false]]]).prefix == "You: ")
+    expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": nil, "author": "", "you": false, "text": true, "media": false]]]).prefix == "")
+    expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": nil, "author": "", "you": false, "text": true, "media": false]]]).single)
+    expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": "1", "compactAuthor": "Anna", "text": true, "media": true]]]).text == "From: Anna")
+}
+
+test "Link and suggested post accessory text follow the preview and offer state" {
+    expect(linkAccessoryText(["pending": true, "url": "t.me/x"]) == ["title": "Loading...", "text": "t.me/x", "empty": false])
+    expect(linkAccessoryText(["pending": false, "website": "Telegram", "displayUrl": "telegram.org", "text": nil, "pageTitle": "Title"]) == ["title": "Telegram", "text": "Title", "empty": false])
+    expect(linkAccessoryText(["pending": false, "website": nil, "displayUrl": "telegram.org", "text": "Body", "pageTitle": "Title"]) == ["title": "telegram.org", "text": "Body", "empty": false])
+    expect(linkAccessoryText(["pending": false, "website": nil, "displayUrl": "telegram.org", "text": nil, "pageTitle": nil]) == ["title": "telegram.org", "text": "Link Preview", "empty": true])
+    expect(suggestAccessoryText(["mode": "edit", "amount": "50 Stars", "currency": "ton", "date": nil]) == ["title": "Edit the Post Below", "text": "50 Stars 📅 Anytime", "glyph": "ton"])
+    expect(suggestAccessoryText(["mode": "new", "amount": "50 Stars", "currency": "stars", "date": 1797435130]).text == "50 Stars 📅 " + "Dec " + str(dateParts(1797435130).day) + ",  at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute))
+    expect(suggestAccessoryText(["mode": "suggest", "amount": nil, "currency": "stars", "date": 1797435130]) == ["title": "Suggest Changes", "text": "Free 📅 " + "Dec " + str(dateParts(1797435130).day) + ",  at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute), "glyph": "stars"])
+    expect(suggestAccessoryText(["mode": "new", "amount": nil, "currency": "stars", "date": nil]) == ["title": "Suggest a Post Below", "text": "Click to offer a price for publishing", "glyph": nil])
+}
+
+test "composer panel insets are independent of the input band" {
+    set(stripMetrics: ["composerPanelInset": 0])
+    expect(panelState(["s": "selection"]).flat)
+    expect(composerRule(stripMetrics) == 0)
+    set(stripMetrics: ["composer": "bar"])
+    expect(panelState(["s": "selection"]).flat == nil)
+    expect(composerRule(stripMetrics) == 1)
+}
+
+test "the send-as avatar keeps the skin's gap before the text" {
+    set(stripMetrics: [:])
+    expect(composerInset(true) == 37 && composerInset(false) == 0)
+    set(stripMetrics: ["composer": "bar", "tokens": ["composerTextInset": 0, "composerSendAsGap": 8]])
+    expect(composerInset(true) == 45 && composerInset(false) == 0)
+}
+
+test "a bar composer clips its field to a flat rectangle" {
+    set(stripMetrics: [:])
+    expect(composerFieldPlacement([0, 0, 100, 24], [46, 3, 508, 58], ["opacity": 1], [:]).radius == 20)
+    set(stripMetrics: ["composer": "bar"])
+    expect(composerFieldRadius(stripMetrics) == 0)
+    expect(composerFieldPlacement([0, 0, 100, 24], [46, 3, 508, 58], ["opacity": 1], [:]).radius == 0)
+}
+
+test "skin tokens size the desktop bar composer" {
+    expect(rootPlan(["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 40, "fieldH": 32, "fieldInset": 4, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]]]).attach == [4, 0, 40, 40])
+    expect(rootPlan(["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 40, "fieldH": 32, "fieldInset": 4, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]]]).content == [0, 3, 600, 40])
+    expect(rootPlan(["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 40, "fieldH": 32, "fieldInset": 4, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]]]).field == [46, 3, 508, 40])
+    expect(rootPlan(["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 40, "fieldH": 32, "fieldInset": 4, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]]]).send == [556, 3, 40, 40])
+    expect(rootPlan(["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 40, "fieldH": 32, "fieldInset": 4, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600, "stripMetrics": [:]]).field == [62, 12, 476, 40] && rootPlan(["attachH": 40, "attachW": 40, "botH": 0, "botPillH": 0, "botPillW": 0, "botPillX": 0, "botPillY": 0, "bottomHeight": 0, "botW": 0, "chipsH": 40, "contentHeight": 40, "fieldH": 32, "fieldInset": 4, "glassBottomMargin": 12, "hasBotMenu": false, "hasChips": false, "inField": false, "inputBottomInset": 12, "keyboardInset": 3, "keyboardShown": false, "keyboardSide": 13, "sendH": 40, "sendW": 40, "w": 600, "stripMetrics": [:]]).attachGlass == [12, 12, 40, 40])
+    expect(composerVerticalInset(["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]], 12) == 6 && composerVerticalInset(["composer": "bar"], 12) == 12 && composerVerticalInset([:], 12) == 12)
+    expect(composerHeight(40, false, nil, 100, 12, composerVerticalInset(["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]], 12)).height == 46)
+    set(stripMetrics: ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]])
+    expect(barIconOpacity("icon") == 1 && barIconOpacity("send") == 1)
+    set(stripMetrics: ["composer": "bar"])
+    expect(barIconOpacity("fieldbuttons") == 0.4 && barIconOpacity("send") == 1)
+    set(stripMetrics: [:])
+    expect(barIconOpacity("icon") == 1)
+    expect(composerRule(["composer": "bar", "tokens": ["composerRule": 2]]) == 2 && composerRule(["tokens": ["composerRule": 2]]) == 0)
+    handle("measureComposer", args: [["w": 600, "attach": 40, "send": 40, "actions": 52]])
+    expectEvent("screenResult", args: [["text": 414, "inside": 0, "lines": false]])
+}
+
+test "The dictation pill measures its label and sizes itself" {
+    handle("dictationPill", args: [nil, "show", 2, nil, nil])
+    expectEvent("screenResult", args: [dictationPill(nil, "show", 2, nil, nil)])
+    expect(dictationPill(nil, "show", 2, nil, nil).ar == 1)
+    expect(dictationPill(nil, "work", 2, nil, nil).working)
+    expect(dictationPill(["working": true, "ar": 1], "theme", 2, nil, nil).working)
+    expect(dictationPill(nil, "remove", 2, nil, nil).detachAfter == 0.2)
+    expect(dictationPill(nil, "flow", 2, [12, 38, 134, 28], [9, 70, 370, 66]).flow.target.w == 370)
+    expect(dictationPill(nil, "flow", 2, [12, 38, 134, 28], [9, 70, 370, 66]).impact == 0.52 * 0.6)
+    expect(dictationPill(["flow": ["on": true, "d": 0.52, "landing": 0.6]], "hide", 2, nil, nil).pill == false)
+    expect(str(enhancePillSize("Enhance")) == "{h: 28, lh: 15, lw: 52, w: 119}")
+}
+
+test "The paid send button takes its star size from the paidStarSize token" {
+    set(g: sendClusterMetrics(["kind": "paid", "amount": 5], 2, [], 12))
+    expect(g.width == sendClusterPaidWidth(12, "5") && g.paid.iconW == 12 && g.paid.iconH == 12 && g.slow == nil)
+    set(stripMetrics: ["tokens": ["paidStarSize": 16]])
+    handle("sendClusterMetrics", args: [["kind": "paid", "amount": 1599], 2, []])
+    expectEvent("screenResult", args: [sendClusterMetrics(["kind": "paid", "amount": 1599], 2, [], 16)])
+    set(g: sendClusterMetrics(["kind": "paid", "amount": 1599], 2, [], 16))
+    expect(g.paid.price == formatCompactNumber(1500) && g.width == 16 + 4 + paidPriceSize(g.paid.price)[0] + 16)
+    expect(sendClusterMetrics(["kind": "paid", "amount": 1599, "loading": true], 2, [], 16).width == 40)
+}
+
+test "Slow mode gives the current timer and boost tint to the send button" {
+    set(g: sendClusterMetrics(["kind": "slow", "clock": "10:42", "boost": true], 1, [1, 0, 0, 1], 12))
+    expect(g.width == slowTimerSize("10:42")[0] + 20 && g.paid == nil)
+    expect(g.slow == ["text": "10:42", "boost": true, "tint": [1, 0, 0, 1]])
+    expect(sendClusterMetrics(["kind": "slow", "clock": "1", "boost": false], 1, [1], 12).slow.tint == [])
+}
+
+test "Selection uses the same permission facts for the buttons, glass slots and clicks" {
+    set(g: ["count": 2, "canDelete": false, "canForward": false, "peerKind": "channel"])
+    handle("selectionTap", args: ["forward", g, false])
+    expectEvent("screenResult", args: [["kind": "restriction", "text": selectionRestriction("channel")]])
+    handle("selectionTap", args: ["forward", g, true])
+    expectEvent("screenResult", args: [["kind": "forward"]])
+    set(g: selectionPanel(g, 600, 52, 12, [18, 19], [20, 21], ["duration": 0]))
+    expect(g.attach == nil && g.voice[0] == 548 && g.text[3] == 40)
+    expect(g.panel.count.n == 2 && g.panel.count.muted && !g.panel.delete.enabled)
+    expect(g.panel.forward.enabled && g.panel.forward.alpha == 0.3 && g.panel.forward.iconH == 21)
+    set(g: selectionPanel(["report": true, "count": 1], 600, 52, 12, [18, 19], [20, 21], ["duration": 0]))
+    expect(g.attach[0] == 12 && g.panel.delete.enabled && g.panel.forward.alpha == 1)
+}
+
+test "News keeps shared glyphs and expires only completed transitions" {
+    set(g: newsPlaced(newsChange([:], "add", false, 0, 0), newsBarLayout("add", 600, 52, 2), ["duration": 0]))
+    expect(g.icon.kind == "plus" && g.chevron == nil && g.glyphs[0].since == 0)
+    set(g: newsPlaced(newsChange(g, "news", false, 2, g.w), newsBarLayout("news", 600, 52, 2), recordingSpringMotion(0.35)))
+    expect(g.icon == nil && g.chevron.kind == "chevron" && g.iconGhosts[0].kind == "plus")
+    expect(where(g.glyphs, "out", false)[0].id == 1)
+    expect(count(g.glares) == 1 && count(g.glares[0].ws) == 41)
+    set(g: newsExpired(newsChange(g, "add", false, 3, g.w), 2))
+    expect(count(g.iconGhosts) == 0 && count(g.chevronGhosts) == 1)
+    set(g: newsExpired(g, 3))
+    expect(count(g.chevronGhosts) == 0 && count(where(g.glyphs, "out", true)) == 0)
+    expect(newsChange(g, "chats", true, 0, 0).icon.kind == "muted")
+}
+
+test "News relayout and delayed expiry preserve the latest change" {
+    set(g: newsPanelUpdate([:], ["member": false, "muted": false, "scale": 2, "time": 1], ["width": 600, "height": 52]))
+    expect(g.mode.kind == "add" && g.content.icon.kind == "plus" && g.delay == nil)
+    set(g: newsPanelUpdate(g, ["adding": true, "scale": 2, "time": 2], ["width": 600, "height": 52]))
+    expect(g.mode.kind == "offer" && g.delay == 3 && g.content.motion.duration == 0.35)
+    expect(g.content.label == "Add to Chats" && g.content.icon.kind == "plus" && g.content.accentOn)
+    set(g: newsPanelUpdate(g, ["inNews": true, "time": 2.2], ["width": 600, "height": 52]))
+    expect(g.mode.kind == "offer" && g.delay == nil)
+    set(g: newsPanelUpdate(g, ["inNews": true, "expired": 2, "scale": 2, "time": 2.9], ["width": 600, "height": 52]))
+    expect(g.mode.kind == "news" && !g.content.accentOn)
+    set(g: newsPanelUpdate(g, ["scale": 2, "time": 3], ["width": 600, "height": 52]))
+    set(g: newsPanelUpdate(g, ["expired": 2, "time": 0], ["width": 600, "height": 52]))
+    expect(g.mode.kind == "add" && g.delay == nil && count(g.content.chevronGhosts) == 1)
+    set(g: newsPanelUpdate(g, ["expired": 3, "time": 0, "scale": 2, "motion": ["duration": 0]], ["width": 400, "height": 66]))
+    expect(g.content.h == 54 && count(g.content.chevronGhosts) == 0 && g.content.motion.duration == 0)
+}
+
+test "Composer replacement panels share transition and chrome policy" {
+    expect(!composerTransition(["kind": "block", "emptyBlock": true]).panel)
+    expect(!composerTransition(["kind": "selecting"]).panel && composerTransition(["kind": "restricted"]).panel)
+    set(g: ["width": 600, "height": 52, "accent": "accent", "standard": true])
+    expect(statePanelLayout(["kind": "botStart", "title": "Start"], g, [], [:], []).panel.mode == "bot")
+    expect(statePanelLayout(["kind": "botStart", "title": "Start"], g, [], [:], []).panel.chrome.w == 580)
+    expect(statePanelLayout(["kind": "setup", "title": "Title", "text": "Detail"], g, [], [:], []).panel.chrome.tooltip == "Title\nDetail")
+    expect(statePanelLayout(["kind": "action"], g, [["side": "right", "kind": "gift"]], [:], []).panel.chrome.additions[0].x == 548)
+    set(g: statePanelChange(["kind": "setup", "title": "Title", "fraction": 0], ["kind": "setup", "title": "Next"], true))
+    expect(g.reuse && g.key == 1 && g.progress)
+    set(g: ["kind": "action", "title": "Join", "right": "gift", "accent": false])
+    expect(!statePanelChange(g, [...g, "right": "help"], true).reuse)
+    expect(statePanelChange(g, [...g, "title": "Mute"], true).motion.duration == 0.2)
+}
+
+test "Send, dictation and send-as share the spring and reveal timing" {
+    set(g: sendFlight(-22, 18, 7, "dictation"))
+    expect(g.send.since == 7 && g.send.x[0] == -22 && g.send.y[0] == 18 && count(g.send.t) == 61)
+    expect(abs(sendDisplacement(0.39)) > 0.001 && abs(sendDisplacement(g.send.d)) <= 0.001)
+    expect(g.send.o[0] == 1 && g.wave.o[0] == 0 && g.wave.o[60] == 1)
+    expect(g.icon.o[0] == 1 && g.icon.o[60] == 0 && g.send.d == g.wave.d)
+    expect(sendFlight(-22, 18, 1, "finish").send.o[3] == 0)
+    expect(sendFlight(-22, 18, 1, "finish").send.o[60] == 1)
+    expect(sendVisibility(false, "fieldOut", false, 8).fd == 0.08)
+    expect(sendVisibility(true, "bounceIn", false, 8).bs[20] == sendAsItem(["since": 8, "leaving": false]).ks[20])
+    expect(count(composerBounce(0.3, 1, 0.45, 40)) == 41)
+}
+
+test "Composer previews share edit, link and price label bindings" {
+    handle("accessoryText", args: ["edit", [:]])
+    expectEvent("screenResult", args: [["title": "Edit Message", "single": true, "label": "", "secondary": false, "glyph": nil]])
+    handle("accessoryText", args: ["link", ["pending": true, "url": "t.me/x"]])
+    expectEvent("screenResult", args: [["title": "Loading...", "single": false, "label": "t.me/x", "secondary": false, "glyph": nil]])
+    expect(suggestAccessoryText(["mode": "new", "positive": false, "amount": "0 Stars"]).glyph == nil)
+}
+
+test "Recording scrubber clamps the playhead at snapped trim handles" {
+    expect(recordingSeek(["start": 2, "end": 8, "duration": 10, "w": 232, "scale": 2], 0) == 2)
+    expect(recordingSeek(["start": 2, "end": 8, "duration": 10, "w": 232, "scale": 2], 232) == 8)
+    expect(recordingSeek(["start": 2, "end": 8, "duration": 10, "w": 232, "scale": 2], 116) == 5)
+    expect(recordingSeek(["start": 2, "end": 8, "duration": 10, "w": 30, "scale": 2], 12) == nil)
+    expect(recordingPillText(["start": 2, "end": 65.5, "playing": false]) == "01:04")
+    expect(recordingPillText(["start": 2, "position": 65.9, "playing": true]) == "01:03")
+    expect(recordingClock(3601) == "1:00:01")
+    expect(recordingScrubber([53, 3, 282, 34], ["start": 0, "end": 2, "playing": false, "thumbs": ["a", "b"]], 2).thumbs[1].x == 141)
+    expect(recordingDelete(["tm": ["duration": 0.3], "transcribing": true], [0, 56, 40, 40], nil).s0 == 0.85)
+    expect(recordingDelete(["transcribing": false], nil, nil).tip == "")
+}
+
+test "The recording delete control animates once when dictation reveals it" {
+    expect(recordingDelete(["transcribing": false], nil, nil).on == false)
+    expect(recordingDelete(["transcribing": false], [0, 0, 40, 40], nil).on)
+    expect(recordingDelete(["tm": ["duration": 0.22], "transcribing": true], [0, 56, 40, 40], nil).appear == 1)
+    expect(recordingDelete(["tm": ["duration": 0.22], "transcribing": true], [0, 56, 40, 40], ["on": true, "appear": 1, "duration": 0.22]).appear == 1)
+    expect(recordingDelete(["tm": ["duration": 0.22], "transcribing": true], [0, 56, 40, 40], ["on": true, "duration": 0]).s0 == 1)
+    expect(recordingDelete(["tm": ["duration": 0], "transcribing": true], [0, 56, 40, 40], nil).appear == 0)
+    expect(recordingDelete(["transcribing": false], [0, 0, 40, 40], ["showTip": true]).tip == "Delete")
+}
+
+test "Recording and attachment placement use the current container" {
+    expect(composerRecording(0, 132, 600, 40, true, 0, 12).frame == [12, 132, 576, 40])
+    expect(placementContainer(composerRecording(0, 132, 480, 96, true, 0, 12).frame, 228) == [12, 0, 456, 96])
+    expect(composerPlacements(120, 40, ["content": [0, 0, 600, 120], "attach": [12, 12, 40, 74], "field": [62, 12, 464, 40]], [:], [:], [:]).ai.frame == [12, 34, 40, 40])
+    expect(recordingPanel(recordingBar(400, 40, 0, 52, false, false, 368), ["width": 348, "hold": true, "attached": true, "duration": 0], nil, ["mode": "plain", "fade": 2]).bar.s.fade == 3)
+}
+
+test "Dictation pulse ends at its full spread with no residual opacity" {
+    expect(dictationPulse(3, 10, 1, true).pulse.blur == 0)
+    expect(dictationPulse(3, 10, 1, false).pulse.blur == 0.8)
+    expect(dictationPulse(3, 10, 1, false).pulse.lws[0] == 3)
+    expect(dictationPulse(3, 10, 1, false).pulse.lws[16] == 1.5)
+    expect(dictationPulse(3, 10, 1, false).frames[16].expansion == 20)
+    expect(dictationPulse(3, 10, 1, false).pulse.ops[16] == 0)
+}
+
+test "Boost taps keep the count and paste stays on the restriction hint" {
+    set(doc: ["on": true, "w": 300, "h": 40])
+    handle("disallow", args: [["boosts": 3, "allowed": ["photo"]], 0, 0, 200, 40])
+    tap("chat.input.disallow")
+    expectEvent("boost", args: [3])
+    handle("disallow", args: [nil, 0, 0, 0, 0])
+    expect(!disallow.on)
+}
+
+test "Send As retains outgoing avatars only across animated changes" {
+    set(g: sendAsPanel(["items": [], "off": true, "interactiveStandalone": true], ["off": false], 1))
+    expect(g.interactiveStandalone && !g.off)
+    set(g: sendAsPanel(g, ["peers": [["id": "11", "title": "Me"]], "current": "11", "side": 30, "animated": true], 2))
+    expect(g.items[0].avatar == "peer:11" && g.items[0].since == 0)
+    set(g: sendAsPanel(g, ["peers": [["id": "12", "title": "Team"]], "current": "12", "side": 34, "animated": true], 3))
+    expect(g.expire == 1 && g.items[1].since == 3)
+    set(g: sendAsPanel(g, ["remove": g.expire], 4))
+    expect(g.interactiveStandalone && !g.off && g.label == "Send As, Team")
+    expect(count(g.items) == 1 && g.items[0].avatar == "peer:12")
+    expect(sendAsTransition([:], ["avatar": "first", "side": 30], 3).items[0].since == 0)
+    expect(sendAsTransition(["key": 1, "items": [["key": 1]]], ["animated": true, "animatesIn": true], 4).expire == 1)
+    expect(sendAsTransition(["key": 1, "items": [["key": 1]]], ["animated": true, "animatesIn": true], 4).items[1].key == 2)
+    expect(count(sendAsTransition(["key": 2, "items": [["key": 1], ["key": 2]]], ["animated": false], 5).items) == 2)
+}
+
+test "Composer rows keep the previous clip only when both frames are clipped" {
+    expect(composerClipStart(["cl": true, "cx": 20], ["cl": true, "cx": 31, "cy": 32, "cw": 33, "ch": 34, "cr": 35], [10, 11, 12, 13], 2)
+        == ["cl": true, "cx": 31, "cy": 32, "cw": 33, "ch": 34, "cr": 35, "x": 10, "y": 13, "w": 12, "h": 13, "d": 0])
+    expect(composerClipStart(["cl": true, "cx": 20], ["cx": 31], [10, 11, 12, 13], 0)
+        == ["cl": true, "cx": 20, "x": 10, "y": 11, "w": 12, "h": 13, "d": 0])
+}
+
+test "Composer appearances override opacity only on the initial frame" {
+    expect(composerPartStart(["o": 1, "od": 0.2, "other": 42], nil, "chips", nil, nil, 0, true, 0, 0.4)
+        == ["o": 0.4, "od": 0, "other": 42])
+    expect(composerPartStart(["o": 1], nil, "chips", nil, nil, 0, true, 0, nil) == nil)
+    expect(composerPartStart(["cl": false], nil, "keyboard", [12, 20, 40, 60], nil, 3, true, 0, nil).y == 23)
+}
+
+test "Send starts centered on the previous size and accessories fold to their lower edge" {
+    expect(composerPartStart(["x": 50, "y": 20, "w": 40, "h": 40], ["w": 30, "h": 32], "send", [42, 10], [50, 20], 0, true, 0.2, nil)
+        == ["x": 47, "y": 14, "w": 30, "h": 32, "d": 0, "exit": nil])
+    expect(composerPartCollapse(["cy": 21, "ch": 34, "o": 1], nil) == ["cy": 55, "ch": 0, "o": 1, "exit": nil])
+    expect(composerPartCollapse(["cy": 21, "ch": 34], 0.15)
+        == ["cy": 55, "ch": 0, "exit": nil, "d": 0.15, "c": "easeOut", "o": 0, "od": 0.15, "oc": "easeOut"])
+}
+
+test "A batched field change retains a disappearing control and cancels removal if it returns" {
+    set(g: fieldButtonUpdate(["buttons": [["id": "scheduled", "state": "shown"]]], ["buttons": []], true, false, 1))
+    expect(g.buttons[0].state == "gone" && g.departure == 1)
+    set(g: fieldButtonUpdate(g, ["buttons": []], false, true, 2))
+    expect(g.anim && count(g.buttons) == 1 && count(fieldButtonExpiry(g, 1).buttons) == 0)
+    set(g: fieldButtonUpdate(g, ["buttons": [["id": "scheduled", "state": "shown"]]], true, false, 3))
+    expect(count(g.buttons) == 1 && g.buttons[0].state == "shown")
+    set(g: fieldButtonUpdate(g, ["buttons": []], true, false, 4))
+    expect(fieldButtonExpiry(g, 1) == g && count(fieldButtonExpiry(g, 4).buttons) == 0)
+}
+
+test "Joining news is optimistic and chat membership wins when it arrives" {
+    expect(newsMode(false, false, false, false).kind == "add")
+    expect(newsMode(false, false, false, true).kind == "news")
+    expect(newsMode(false, true, true, false).kind == "news")
+    expect(newsMode(true, true, true, true) == ["kind": "chats", "muted": true])
+    expect(newsMode(true, false, false, false) == ["kind": "chats", "muted": false])
+}
+
+test "Root geometry keeps keyboard, bot menu and in-field controls aligned" {
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "keyboardShown": true, "bottomHeight": 120]).keyboardGlass == [13, 12, 574, 108])
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "keyboardShown": true, "bottomHeight": 120]).bottom == [16, 15, 568, 102])
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "keyboardShown": true, "bottomHeight": 120]).content == [0, 132, 600, 40])
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "keyboardShown": false, "bottomHeight": 120]).keyboardGlass == [13, -108, 574, 108])
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "keyboardShown": false, "bottomHeight": 120]).content[1] == 12)
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "bottomHeight": 0, "hasBotMenu": true, "botPillX": 0, "botPillY": 0, "botPillW": 80, "botPillH": 40, "botW": 90, "botH": 40]).botMenu == [12, 0, 90, 40])
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "bottomHeight": 0, "hasBotMenu": true, "botPillX": 0, "botPillY": 0, "botPillW": 80, "botPillH": 40, "botW": 90, "botH": 40]).attach[0] == 102)
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "bottomHeight": 0, "hasBotMenu": true, "botPillX": 0, "botPillY": 0, "botPillW": 80, "botPillH": 40, "botW": 90, "botH": 40]).botMenuGlass == [12, 12, 80, 40])
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "bottomHeight": 0, "hasChips": true, "inField": true]).attachGlass == nil)
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "bottomHeight": 0, "hasChips": true, "inField": true]).send == [544, 11, 40, 40])
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "bottomHeight": 0, "hasChips": true, "inField": true]).voiceGlass == [544, 15, 40, 32])
+    expect(rootPlan(["w": 600, "inputBottomInset": 12, "glassBottomMargin": 12, "contentHeight": 40, "attachW": 40, "attachH": 40, "sendW": 40, "sendH": 40, "fieldH": 32, "fieldInset": 4, "chipsH": 38, "bottomHeight": 0, "hasChips": true, "inField": true]).textGlass == [12, 12, 576, 40])
+}
+
+test "Parts use local coordinates, keyboard clipping and independent entrance fades" {
+    expect(composerPart("k", "keyboard", "keyboard", [:], ["frame": [2, 3, 30, 90], "clip": [2, 3, 30, 40], "contentHeight": 90], nil, 6, [:], false, nil, nil, false).row.vh == 90)
+    expect(composerPart("k", "keyboard", "keyboard", [:], ["frame": [2, 3, 30, 90], "clip": [2, 3, 30, 40]], nil, 6, [:], false, nil, nil, false).row.h == 40)
+    expect(composerPart("k", "keyboard", "keyboard", [:], ["frame": [2, 3, 30, 90], "clip": [2, 3, 30, 40]], nil, 6, [:], false, nil, nil, false).row.cl == false)
+    expect(composerPart("a", "accessory", "accessory", [:], ["frame": [10, 5, 180, 50]], [1, 3, 80, 20], 7, [:], true, nil, nil, false).row.y == 15)
+    expect(composerPart("a", "accessory", "accessory", [:], ["frame": [10, 5, 180, 50]], nil, 0, [:], true, nil, nil, false).seed.o == 0)
+    expect(composerPart("a", "accessory", "accessory", [:], ["frame": [10, 5, 180, 50]], nil, 0, [:], true, nil, nil, false).row.cl)
+    expect(composerPart("s", "sendcluster", "send", [:], ["frame": [0, 0, 40, 40], "fade": ["duration": 0.5, "curve": "spring"]], nil, 0, [:], false, ["o": 1, "od": 0.3], nil, true).row.od == 0.3)
+}
+
+test "Forward menu counts actual senders and individual captions independently of grouped preview authors" {
+    expect(forwardAccessoryMenu(["hidden": true, "another": true, "captionsHidden": false, "messages": [
+        ["senderId": "a", "group": "g", "authorId": "x", "caption": true],
+        ["senderId": "a", "group": "g", "authorId": "y", "caption": true],
+        ["senderId": "b", "caption": false], ["caption": true]
+    ]]) == ["kind": "forward", "authors": 2, "captions": 3, "hidden": true, "another": true, "captionsHidden": false])
+}
+
+test "Dictation keeps seven samples and falls more slowly than it rises" {
+    set(g: dictationWave(nil, ["since": 42], 2, true, true, true))
+    expect(g.samples == [0, 0, 0, 0, 0, 0, 0.65] && g.ad == 0.1 && g.since == 42)
+    set(g: dictationWave(g, [:], -1, true, true, false))
+    expect(count(g.samples) == 7 && g.samples[5] == 0.65 && abs(g.samples[6] - 0.468) < 0.00001 && g.ad == 0)
+    expect(dictationWave(g, [:], nil, false, false, false).samples == g.samples)
+    expect(dictationWave(nil, [:], nil, true, false, false).samples == [0, 0, 0, 0, 0, 0, 0])
+}
+
+test "The keyboard enters only from a closed viewport, accounting for composer growth" {
+    expect(keyboardEntrance([16, 12, 568, 0], [16, 15, 568, 120], 132) == [16, 144, 568, 0])
+    expect(keyboardEntrance(nil, [16, 15, 568, 120], 0) == nil)
+    expect(keyboardEntrance([16, -135, 568, 120], [16, 15, 568, 120], 0) == nil)
+    expect(keyboardEntrance([16, 15, 568, 120], [16, 12, 568, 0], 0) == nil)
+    expect(composerEntrance(64, ["send": [60, 0, 40, 40]], ["accessory": [0, 8, 40, 36]], ["accessoryShown": true, "entrance": ["spring": true, "accessoryY": 6]]).send == [52, 0, 40, 40])
+    expect(composerEntrance(64, [:], ["accessory": [0, 8, 40, 36]], ["accessoryShown": true, "entrance": ["accessoryY": 6]]).accessory == [0, 8, 40, 36])
+    expect(composerEntrance(64, [:], ["accessory": [0, 8, 40, 36]], ["accessoryShown": false, "entrance": ["accessoryY": 6]]).accessory == nil)
+}
+
+test "Dictation bubble responds to sound, resumes and settles in its pinned box" {
+    set(g: bubbleMotion(nil, "start", 100, 0))
+    expect(g.box == [0, 0, 56, 48] && count(g.points) == 40 && g.state.energy == 1)
+    set(g: bubbleMotion(g.state, "level", 100, 0.5))
+    set(g: bubbleMotion(g.state, "tick", 100.016, 0))
+    expect(abs(g.state.level - 0.144) < 0.00001 && g.state.energy < 1)
+    set(g: bubbleMotion(g.state, "stop", 100.02, 0))
+    expect(bubbleMotion(g.state, "tick", 100.27, 0).state == nil)
+    set(g: bubbleMotion(g.state, "start", 100.1, 0))
+    expect(g.state.origin == 100 && g.state.stop == nil && g.state.energy == 1)
+}
+
+test "Listening controls aura smoothing, pulse cadence, reduced motion and hiding" {
+    set(g: auraStep([:], "listen", 0, true, false, false).state)
+    expect(g.flow && g.od == 0.22 && g.level == 0)
+    set(g: auraStep(g, "level", 1, false, false, false).state)
+    expect(g.level == 0 && g.target == 1)
+    set(g: auraStep(g, "tick", 0.1, false, false, false))
+    expect(g.state.level == 0.65 && g.pulse.pulse.id == 1 && g.state.clock == 0)
+    expect(auraStep(g.state, "tick", 0.03, false, false, false).pulse == nil)
+    expect(auraStep(g.state, "hide", 0, true, false, false).state.level == 0.65)
+    expect(auraStep(g.state, "stop", 0, true, false, false).state.level == 0)
+    set(g: auraStep([:], "listen", 0, true, true, true).state)
+    expect(!g.flow && !g.glowsOn && g.od == 0)
+    expect(auraStep(g, "level", 2, false, true, true).state.level == 1)
+}
+
+test "Shimmer blends completion into a looping highlight and settles without a jump" {
+    set(g: shimmerTransition(nil, "finish", 0, 0, 8))
+    expect(!shimmerBand(g, 0).started && shimmerBand(g, 0.3).depth == 0.65)
+    set(g: shimmerTransition(g, "loop", 0.3, 0, 8))
+    expect(shimmerBand(g, 0.3).depth == 0.65 && shimmerBand(g, 0.65).depth == 0.5)
+    set(g: shimmerTransition(g, "settle", 1, 0, 8))
+    expect(shimmerBand(g, 1.25).depth == 0.25 && shimmerBand(g, 1.5).finished)
+}
+
+test "Arriving glyphs stagger, settle at full opacity and leave no layers" {
+    set(g: dictationGlyphPlan(true, 2, 16, [[0, 0], [1, 1]]))
+    expect(dictationGlyphs(g, 0, nil, 0)[0][3] == 0)
+    expect(dictationGlyphs(g, 0.02, nil, 0)[0][3] > 0 && dictationGlyphs(g, 0.02, nil, 0)[1][3] == 0)
+    expect(dictationGlyphs(g, 0.47, nil, 0)[1][3] == 1 && dictationGlyphs(g, 1, nil, 0) == [])
+    set(g: dictationGlyphPlan(false, 2, 16, [[0, 0], [2, 1]]))
+    expect(dictationGlyphs(g, 0, nil, 0)[0][0] < 0 && dictationGlyphs(g, 0, nil, 0)[0][1] == 1.16)
+}
+
+test "Root glass slots retain individual motion, use composer height and respect holds" {
+    set(g: composerGlass([], "layout", ["root": ["attachGlass": [12, 12, 40, 40], "textGlass": [13, -108, 574, 108]],
+        "motion": ["duration": 0.2, "curve": "easeOut"], "spring": true]).members)
+    expect(g[0].on && g[1].on && !g[2].on && !g[3].on && !g[4].on)
+    expect(g[0].d == 0.2 && g[1].d == 0.5)
+    expect(composerGlassMembers(["bottom": 52, "root": g, "members": []])[1].y == 52)
+    expect(composerGlassMembers(["bottom": 52, "root": g, "members": []])[0].y == 0)
+    expect(!composerGlassMembers(["bottom": 52, "root": g, "hidden": true, "members": []])[0].on)
+    set(g: composerGlass(g, "hold", true).members)
+    expect(!g[0].on && g[1].on)
+    set(g: composerGlass(g, "hold", false).members)
+    expect(g[0].on && g[0].d == 0)
+    set(g: composerGlass(g, "start", [nil, [12, 12, 40, 40], nil, nil, nil]).members)
+    expect(g[1].frame == [12, 12, 40, 40] && g[1].d == 0)
+}
+
+test "Bot glass enters from a circle and hidden slots reuse their last position" {
+    set(g: composerGlass([], "layout", ["root": ["botMenuGlass": [12, 12, 80, 40], "voiceGlass": [544, 15, 40, 32]],
+        "motion": ["duration": 0.3, "curve": "spring"]]))
+    expect(g.seed[3].frame == [12, 12, 40, 40] && g.members[3].frame == [12, 12, 80, 40])
+    set(g: composerGlass(g.members, "layout", ["root": [:], "motion": ["duration": 0, "curve": "easeOut"]]))
+    expect(!g.members[2].on && g.members[2].frame == [544, 15, 40, 32])
+    set(g: composerGlass(g.members, "layout", ["root": ["voiceGlass": [520, 20, 40, 40]], "motion": ["duration": 0.3, "curve": "spring"]]))
+    expect(g.seed[2].frame == [544, 15, 40, 32] && g.members[2].frame == [520, 20, 40, 40])
+}
+
+test "The recorder glass follows the bar and the delete button while the chips fade separately" {
+    set(g: [
+        "recording": ["geometry": recordingBar(300, 50, 12, 12, true, false, 260), "x": 2, "y": 9, "motion": ["duration": 0.3, "curve": "easeOut"]],
+        "chips": ["prefix": "k1.", "x": 10, "y": 5, "fade": 0.2, "slots": [["id": "chip", "frame": [0, 4, 60, 24], "radius": 12]]]
+    ])
+    expect(!composerRecordingGlass([...g.recording, "hidden": true])[0].on)
+    expect(!composerRecordingGlass([...g.recording, "transcribing": true])[1].on)
+    expect(count(composerGlassMembers(["bottom": 80, "root": [["frame": [2, 10, 20, 30], "on": true]], "extra": g])) == 4)
+    set(g: composerGlassMembers(["overhang": 2, "extra": g]))
+    expect(count(g) == 3)
+    expect(g[0].x == 64 && g[0].y == 21 && g[0].r == 20 && g[0].on)
+    expect(g[1].id == "glass.delete" && g[1].tr == "grow@0.85|" && g[1].d == 0.3)
+    expect(g[2].id == "k1.chip" && g[2].tr == "|fade/0.2" && g[2].y == 11)
+}
+
+test "Editor fades restart only after a new target or an immediate placement" {
+    set(g: composerEditorFade(["opacity": 0.5, "from": 1, "fade": ["duration": 0.2]], nil))
+    expect(g.o == 0.5 && g.from == 1 && g.d == 0.2 && g.k == 1 && g.c == "easeOut")
+    expect(composerEditorFade(["opacity": 0.5, "fade": ["duration": 0.4]], g) == g)
+    expect(composerEditorFade(["fade": ["duration": 0.1]], g).k == 2)
+    set(g: composerEditorFade([:], g))
+    expect(g.o == 1 && g.from == nil && g.d == 0 && g.k == 1)
+    expect(composerEditorFade(["fade": ["duration": 0.1]], g).k == 2)
+}
+
+test "Glass presses reach the visible control for each composer role" {
+    expect(glassPressTargets.attach == "glass.attach")
+    expect(glassPressTargets.ai == glassPressTargets.attach)
+    expect(glassPressTargets.send == "glass.voice")
+    expect(glassPressTargets.botmenu == "glass.botMenu")
+    expect(glassPressTargets.accessory == nil)
+}
+
+test "Bar previews span the composer and clear the attach and send columns" {
+    set(stripMetrics: ["composer": "bar", "tokens": ["composerHeight": 46]])
+    expect(composerAccessoryPlacement(["content": [0, 3, 600, 90], "bar": true], [92, 3, 464, 90], [5, 5, 456, 40], ["opacity": 1, "hidden": false, "fieldHidden": false], [5, 5, 456, 40], true).frame == [0, 0, 600, 49])
+    expect(composerAccessoryPlacement(["content": [0, 3, 600, 90], "bar": true], [92, 3, 464, 90], [5, 5, 456, 40], ["opacity": 1, "hidden": false, "fieldHidden": false], [5, 5, 456, 40], true).start == [0, 0, 600, 49])
+    expect(composerAccessoryPlacement(["content": [0, 3, 600, 90], "bar": true], [92, 3, 464, 90], [5, 5, 456, 40], ["opacity": 1, "hidden": false, "fieldHidden": false], nil, false).frame == [0, -49, 600, 49])
+    expect(composerAccessoryPlacement([:], [92, 3, 464, 90], [5, 5, 456, 40], ["opacity": 1, "hidden": false, "fieldHidden": false], nil, true).frame == [97, 8, 456, 40])
+}
+
+test "reporting requires a nonempty selection and active report mode" {
+    handle("selectionTap", args: ["report", ["count": 1, "report": true], false])
+    expectEvent("screenResult", args: [["kind": "report"]])
+    handle("selectionTap", args: ["report", ["count": 0, "report": true], true])
+    handle("selectionTap", args: ["report", ["count": 1, "report": false], true])
+    expectEvent("screenResult", args: [["kind": "none"]], count: 2)
+}
+
+test "Bar composer centers field actions on the same 44 point pitch as record" {
+    set(stripMetrics: ["composer": "bar"])
+    handle("fieldButtonsLayout", args: [508, 40, [:], ["gift": ["shown": true, "height": 24]]])
+    expectEvent("screenResult", args: [[
+        "buttons": [
+            fieldButtonData("entertainments", [466, 0, 40, 40], true, ["bar": true]),
+            fieldButtonData("gift", [422, 0, 40, 40], true, ["bar": true])
+        ],
+        "width": 88
+    ]])
+    expect(fieldButtonData("gift", [422, 0, 40, 40], true, ["bar": true]).ih == 40)
+    handle("editorAppearance", args: [stripMetrics])
+    expectEvent("screenResult", args: [["alignCaret": true, "placeholder": "grayText"]])
+}
+
+test "Bar typing preserves the editor and record slot when send replaces record" {
+    set(stripMetrics: ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerTextInset": 2]])
+    set(g: [...g, "w": 600, "stripMetrics": stripMetrics, "inField": true])
+    expect(rootPlan(g).field == [46, 3, 508, 40])
+    expect(rootPlan(g).send == [556, 3, 40, 40])
+    handle("measureComposer", args: [["w": 600, "attach": 40, "send": 40, "actions": 44, "inField": true, "inset": 4, "textGap": 6]])
+    expectEvent("screenResult", args: [["text": 464, "inside": 0, "lines": false]])
+    set(g: [...g, "inField": false])
+    expect(rootPlan(g).field == [46, 3, 508, 40])
+    expect(rootPlan(g).send == [556, 3, 40, 40])
+}
+
+test "bar actions ignore hidden drafts, accessories and chips and fill the same frame as the editor" {
+    set(stripMetrics: ["composer": "bar", "tokens": ["composerHeight": 46]])
+    set(g: ["kind": "action", "minimum": 36, "measured": 76, "draft": 128, "accessory": 48, "chips": 32])
+    expect(composerContent(g).height == 40)
+    expect(composerContent(mergeRecord(g, ["kind": "newsChannel"])).height == 40)
+    expect(composerContent(mergeRecord(g, ["kind": "botStart"])).height == 40)
+    handle("planHeight", args: [composerContent(g).height, false, nil, 12, 12])
+    expectEvent("screenResult", args: [["bottom": 0, "height": 46]])
+    expect(statePanelLayout(["kind": "action"], ["width": 600, "height": 46], [], [:], []).container == [0, 0, 600, 46])
+    expect(statePanelLayout(["kind": "newsChannel"], ["width": 320, "height": 46], [], [:], [30, 0, 260, 34]).panel.h == 46)
+}
+
+test "Reply preview leaves the text, attachment and send button on one desktop baseline" {
+    set(stripMetrics: ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerTextInset": 2]])
+    set(g: [...g, "w": 600, "stripMetrics": stripMetrics, "contentHeight": 89])
+    set(field: composerPlacements(95, 40, rootPlan(g), ["text": [2, 49, 464, 40], "actions": [0, 49, 508, 40]], [:], [:]))
+    expect(field.attach.frame == [4, 52, 40, 40])
+    expect(field.text.frame == [48, 52, 464, 40])
+    expect(field.fieldbuttons.frame == [46, 52, 508, 40])
+    expect(field.send.frame == [556, 52, 40, 40])
+    handle("editorAppearance", args: [[:]])
+    expectEvent("screenResult", args: [["alignCaret": false, "placeholder": "darkGrayText"]])
+}
+
+test "Desktop bar aligns bot pill, attach, text, emoji and mic on one center across single-line, multi-line and reply states" {
+    set(stripMetrics: ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerTextInset": 2]])
+    set(g: [...g, "w": 600, "stripMetrics": stripMetrics, "contentHeight": 40, "hasBotMenu": true, "botW": 110, "botH": 40, "botPillX": 0, "botPillY": 0, "botPillW": 110, "botPillH": 40])
+    set(field: composerPlacements(46, 40, rootPlan(g), ["text": [2, 0, 352, 40], "actions": [0, 0, 396, 40]], [:], [:]))
+    expect(field.botmenu.frame[1] == 3 && field.attach.frame[1] == 3 && field.text.frame[1] == 3 && field.fieldbuttons.frame[1] == 3 && field.send.frame[1] == 3)
+    set(field: composerPlacements(86, 40, rootPlan([...g, "contentHeight": 80]), ["text": [2, 0, 352, 80], "actions": [0, 0, 396, 80]], [:], [:]))
+    expect(field.botmenu.frame[1] == 43 && field.attach.frame[1] == 43 && field.send.frame[1] == 43)
+    expect(field.fieldbuttons.frame[1] + field.fieldbuttons.frame[3] - 40 == 43)
+    set(field: composerPlacements(95, 40, rootPlan([...g, "contentHeight": 89]), ["text": [2, 49, 352, 40], "actions": [0, 49, 396, 40]], [:], [:]))
+    expect(field.botmenu.frame[1] == 52 && field.attach.frame[1] == 52 && field.text.frame[1] == 52 && field.fieldbuttons.frame[1] == 52 && field.send.frame[1] == 52)
+}

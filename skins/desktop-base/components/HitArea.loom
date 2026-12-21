@@ -1,0 +1,3 @@
+component HitArea(width, height) {
+    Rect().frame(width: width, height: height)
+}

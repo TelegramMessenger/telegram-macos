@@ -1,0 +1,194 @@
+test "under the window buttons the list starts below the buttons" {
+    expect(element("folders.list").frame.y == 38)
+    expect(element("folder.-1").frame.y == 38)
+    expect(paneTop() == 0)
+}
+
+test "a skin with its own title bar leaves no window-buttons gap" {
+    scenario("skin")
+    expect(element("folders.list").frame.y == 8)
+    expect(paneTop() == 0)
+}
+
+test "A folder drawer opens on click and keeps the full compose menu on secondary click" {
+    handle("update", args: [["scale": 2, "rows": [], "premium": false, "editIcon": "", "edge": true, "under": true, "full": false, "skinBar": true, "drawer": true, "tokens": ["chatListBarHeight": 54], "animated": false]])
+    expect(element("folders.list").frame.y == 54)
+    expect(element("folders.drawer").visible && element("folders.edit").visible)
+    tap("folders.drawer")
+    expectEvent("drawer", count: 1)
+    menu("folders.drawer")
+    expectEvent("compose", count: 1)
+    tap("folders.edit")
+    expectCall("foldersSidebar.edit", count: 1)
+}
+
+test "full screen leaves no window-buttons gap" {
+    scenario("fullscreen")
+    expect(element("folders.list").frame.y == 8)
+    expect(paneTop() == 0)
+}
+
+test "below the window buttons the pane moves down and the list keeps the normal padding" {
+    scenario("below")
+    expect(element("folders.list").frame.y == 8)
+    expect(paneTop() == 30)
+}
+
+test "away from the window's leading edge there is no gap" {
+    scenario("trailing")
+    expect(element("folders.list").frame.y == 8)
+    expect(paneTop() == 0)
+}
+
+test "the host learns the pane offset when it changes" {
+    handle("update", args: [["scale": 2, "rows": [], "premium": false, "editIcon": "", "edge": true, "under": false, "full": false, "skinBar": false, "animated": true]])
+    expectEvent("pane", args: [30], count: 1)
+    handle("update", args: [["scale": 2, "rows": [], "premium": false, "editIcon": "", "edge": true, "under": false, "full": false, "skinBar": true, "animated": true]])
+    expectEvent("pane", args: [0], count: 1)
+    handle("update", args: [["scale": 2, "rows": [], "premium": false, "editIcon": "", "edge": true, "under": false, "full": false, "skinBar": true, "animated": false]])
+    expectEvent("pane", count: 2)
+    expect(element("folders.list").frame.y == 8)
+}
+
+test "rows centre the icon and title and size to the title" {
+    expect(element("folder.icon.-1").frame.x + element("folder.icon.-1").frame.width / 2 == pw / 2)
+    expect(element("folder.title.-1").frame.x + element("folder.title.-1").frame.width / 2 == pw / 2)
+    expect(element("folder.title.-1").frame.y >= element("folder.icon.-1").frame.y + element("folder.icon.-1").frame.height)
+    expect(element("folder.-1").frame.y + element("folder.-1").frame.height >= element("folder.title.-1").frame.y + element("folder.title.-1").frame.height)
+    expect(element("folder.2").frame.y == element("folder.-1").frame.y + element("folder.-1").frame.height)
+    expect(element("folder.3").frame.y == element("folder.2").frame.y + element("folder.2").frame.height)
+}
+
+test "collapsed width recentres the icons" {
+    scenario("collapsed")
+    expect(element("folder.icon.2").frame.x == 18)
+    expect(element("folder.-1").frame.width == 72)
+}
+
+test "plain and masked folder icons keep their rectangular drag frames" {
+    expect(element("folder.icon.-1").frame.width == 36 && element("folder.icon.-1").frame.height == 30)
+    expect(element("folder.icon.2").frame.width == 36 && element("folder.icon.2").frame.height == 30)
+    tap("folder.2", x: 48, y: 12)
+    expectCall("foldersSidebar.select", args: ["2"], count: 1)
+}
+
+test "badges sit over the icon's top trailing half, inside the column, on whole device pixels" {
+    expect(!element("folder.badge.-1").exists)
+    expect(element("folder.badge.2").text == "334" && element("folder.badge.3").text == "3")
+    expect(element("folder.badge.2").frame.x + element("folder.badge.2").frame.width > element("folder.icon.2").frame.x + element("folder.icon.2").frame.width / 2 && element("folder.badge.2").frame.y < element("folder.icon.2").frame.y + element("folder.icon.2").frame.height / 2)
+    expect(element("folder.badge.2").frame.x + element("folder.badge.2").frame.width <= pw)
+    expect(element("folder.badge.2").frame.x * m.scale == floor(element("folder.badge.2").frame.x * m.scale) && element("folder.badge.2").frame.y * m.scale == floor(element("folder.badge.2").frame.y * m.scale))
+    expect(element("folder.badge.3").frame.x + element("folder.badge.3").frame.width > element("folder.icon.3").frame.x + element("folder.icon.3").frame.width / 2 && element("folder.badge.3").frame.y < element("folder.icon.3").frame.y + element("folder.icon.3").frame.height / 2)
+    expect(element("folder.badge.3").frame.x + element("folder.badge.3").frame.width <= pw)
+    expect(element("folder.badge.3").frame.x * m.scale == floor(element("folder.badge.3").frame.x * m.scale) && element("folder.badge.3").frame.y * m.scale == floor(element("folder.badge.3").frame.y * m.scale))
+}
+
+test "selection and unread counts reach VoiceOver" {
+    expect(rowLabel(m.rows[0]) == "All Chats")
+    expect(rowLabel(m.rows[1]) == "Unread\n334 unread messages")
+    expect(rowLabel(m.rows[2]) == "macOS\n3 unread messages")
+}
+
+test "tapping a folder selects it" {
+    tap("folder.2")
+    expectCall("foldersSidebar.select", args: ["2"], count: 1)
+}
+
+test "without premium All Chats stays first and the rest reorder" {
+    move("folder.3", to: 0)
+    expectCall("foldersSidebar.move", args: [2, 1], count: 1)
+}
+
+test "with premium every folder reorders" {
+    scenario("premium")
+    move("folder.3", to: 0)
+    expectCall("foldersSidebar.move", args: [2, 0], count: 1)
+}
+
+test "the folder menu lists only the actions the folder allows" {
+    expect(count(folderMenu(m.rows[0], false)) == 1 && folderMenu(m.rows[0], false)[0].id == "editFolders")
+    expect(count(folderMenu(m.rows[1], false)) == 5)
+    expect(folderMenu(m.rows[1], false)[2].id == "markRead" && folderMenu(m.rows[1], false)[4].id == "delete")
+    expect(count(folderMenu(m.rows[2], true)) == 7)
+    expect(folderMenu(m.rows[2], true)[3].id == "unmute" && folderMenu(m.rows[2], false)[3].id == "mute")
+    expect(folderMenu(m.rows[2], true)[4].id == "share" && folderMenu(m.rows[2], true)[6].destructive == true)
+}
+
+test "a folder menu pick runs on that folder" {
+    menu("folder.2")
+    advance(10)
+    expectCall("foldersSidebar.allMuted", count: 0)
+    expectCall("ui.menu", count: 1)
+    expectCall("foldersSidebar.perform", args: ["2", "markRead"], count: 1)
+}
+
+test "a folder of listed chats asks whether they are all muted before its menu" {
+    scenario("menuUnmute")
+    menu("folder.3")
+    advance(10)
+    expectCall("foldersSidebar.allMuted", args: ["3"], count: 1)
+    expectCall("foldersSidebar.perform", args: ["3", "unmute"], count: 1)
+}
+
+test "a dismissed menu does nothing" {
+    scenario("menuDismissed")
+    menu("folder.3")
+    advance(10)
+    expectCall("ui.menu", count: 1)
+    expectCall("foldersSidebar.perform", count: 0)
+}
+
+test "the column menu opens the folder settings" {
+    scenario("menuEdit")
+    menu("folders.edit")
+    advance(10)
+    expectCall("foldersSidebar.edit", count: 1)
+}
+
+test "edit button opens folders settings and shows top border when overflowing" {
+    expect(element("folders.edit").visible && !element("folders.edit.border").exists)
+    expect(element("folders.edit").frame.y == 650 && element("folders.edit").frame.height == 50)
+    tap("folders.edit")
+    expectCall("foldersSidebar.edit", count: 1)
+}
+
+test "the footer shows a border when the folders overflow" {
+    scenario("overflow")
+    expect(element("folders.edit.border").visible)
+    expect(element("folders.list").frame.height == 92)
+}
+
+test "the document measures raw folder titles and formats badge counts" {
+    handle("update", args: [[...m, "rows": [
+        ["id": "-1", "title": "All Chats", "spans": [["text": "All Chats"]], "unread": 0, "iw": 36, "ih": 30],
+        ["id": "2", "title": "Unread", "spans": [["text": "Unread"]], "unread": 334, "iw": 36, "ih": 30],
+        ["id": "3", "title": "Food and Beverages", "spans": [["text": "Food and Beverages"]], "unread": 1000000, "iw": 36, "ih": 30]
+    ]]])
+    expect(m.rows[0].tw == 45 && m.rows[0].th == 12)
+    expect(m.rows[0].badge == "" && !element("folder.badge.-1").exists)
+    expect(m.rows[1].badge == "334" && m.rows[1].bw == 32 && m.rows[1].bh == 20)
+    expect(m.rows[2].badge == "1M" && m.rows[2].th > m.rows[0].th)
+    set(pw: 180)
+    handle("hostResized")
+    expect(m.rows[2].th == m.rows[0].th)
+}
+
+test "drag feedback reuses the row title, icon cutout and all three tints without moving the badge" {
+    set(preview: m.rows[1])
+    expect(!element("folders.list").exists)
+    expect(element("folder.title.idle").text == m.rows[1].title)
+    expect(element("folder.title.accent").frame.height == m.rows[1].th)
+    expect(element("folder.icon.hover").frame.width == m.rows[1].iw)
+    expect(!element("folder.badge.accent").exists)
+}
+
+test "folder names preserve adjacent emoji and their animation policy" {
+    handle("update", args: [[...m, "rows": [
+        ["id": "1", "title": "Hi😀🎉!", "entities": [["offset": 2, "length": 2, "fileId": "101"], ["offset": 4, "length": 2, "fileId": "202"]], "animated": true, "unread": 0],
+        ["id": "2", "title": "😀", "entities": [["offset": 0, "length": 2, "fileId": "101"]], "animated": false, "unread": 0]
+    ]]])
+    expect(count(m.rows[0].spans) == 4)
+    expect(m.rows[0].spans[0].text == "Hi" && m.rows[0].spans[3].text == "!")
+    expect(m.rows[0].spans[1].emoji == "101" && m.rows[0].spans[2].emoji == "202")
+    expect(m.rows[1].spans[0].emoji == "101:still")
+}

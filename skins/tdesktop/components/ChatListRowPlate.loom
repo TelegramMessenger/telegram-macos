@@ -1,0 +1,3 @@
+component ChatListRowPlate(fill) {
+    HStack(spacing: 0) { Spacer() }.background(fill).hoverColor(fill == "card" ? "chatListHover" : fill).ripple(fill == "listSelection" ? "accentHighlight" : "track").accessibility(role: "none")
+}

@@ -1,0 +1,308 @@
+test "collection picker receives the catalogue with prices, artwork and selection limit" {
+    set(data: ["market": true, "collections": [
+        ["id": "collection:1", "name": "Moon", "count": 12, "floorStars": 1000, "image": "art:1"],
+        ["id": "collection:2", "name": "Sun", "count": 4, "floorStars": nil, "image": "art:2"]
+    ], "selectedCollections": ["collection:2"], "glass": true, "textInk": "white", "groupingSeparator": "."])
+    handle("openFilter", args: ["collection", false])
+    expectCall("navigate.giftFilter", args: ["picked", [
+        "kind": "collection", "title": "Collections", "items": data.collections,
+        "checked": ["collection:2"], "limit": 5, "price": true, "glass": true, "ink": "white", "groupingSeparator": "."
+    ]], count: 1)
+}
+
+test "model picker preserves the matching traits and excludes other groups" {
+    set(data: ["market": true, "attributes": [
+        ["id": "model:1", "name": "Gold", "count": 1000, "rarity": 15],
+        ["id": "symbol:1", "name": "Sun", "count": 4, "rarity": "rare"],
+        ["id": "modelExtra:5", "name": "Cloud", "count": 5, "rarity": nil],
+        ["id": "model:2", "name": "Silver", "count": 2, "rarity": nil]
+    ], "selected": ["symbol:1", "modelExtra:5", "model:2"], "glass": false, "textInk": "black", "groupingSeparator": ","])
+    handle("openFilter", args: ["model", false])
+    expectCall("navigate.giftFilter", args: ["picked", [
+        "kind": "model", "title": "Models", "items": [data.attributes[0], data.attributes[3]],
+        "checked": ["model:2"], "limit": 0, "price": false, "glass": false, "ink": "black", "groupingSeparator": ","
+    ]], count: 1)
+}
+
+test "picking one collection remembers the current name once and ignores a missing collection" {
+    set(data: ["collections": [["id": "collection:1", "name": "Moon"], ["id": "collection:2", "name": "Sun"]]],
+        recents: [["kind": "query", "id": "query:sun", "name": "Sun"], ["kind": "collection", "id": "collection:2", "name": "Sunset"]])
+    handle("picked", args: ["collection", ["collection:2"]])
+    expectCall("gifts.resaleCollections", args: [["collection:2"]], count: 1)
+    expectCall("store.set", args: ["recentSearches", [["kind": "collection", "id": "collection:2", "name": "Sun"], recents[0]]], count: 1)
+    handle("picked", args: ["collection", ["collection:1", "collection:2"]])
+    handle("picked", args: ["collection", ["collection:missing"]])
+    expectCall("store.set", count: 1)
+}
+
+test "losing focus during the search debounce cannot save the previous query's result count" {
+    set(data: ["market": true, "query": "Moon", "listingCount": 5, "loading": false], query: "Sun")
+    set(searchFocused: true)
+    handle("queryChanged")
+    handle("submitSearch")
+    expectCall("store.set", count: 0)
+    advance(350)
+    expectCall("gifts.resaleQuery", args: ["Sun"], count: 1)
+    set(data: ["market": true, "query": "Sun", "listingCount": 0, "loading": false])
+    handle("rememberQuery")
+    expectCall("store.set", count: 0)
+}
+
+test "Return only remembers a matching completed search with results" {
+    set(data: ["market": true, "query": "", "listingCount": 12, "loading": false], query: "  Moon  ")
+    set(searchFocused: true)
+    handle("fieldKey", args: ["return", "search", true, []])
+    expectCall("store.set", count: 0)
+    set(data: ["market": true, "query": "Moon", "listingCount": 12, "loading": true])
+    set(searchFocused: true)
+    handle("fieldKey", args: ["return", "search", true, []])
+    expectCall("store.set", count: 0)
+    set(data: ["market": true, "query": "Moon", "listingCount": 2, "loading": false])
+    set(searchFocused: true)
+    handle("fieldKey", args: ["return", "search", true, []])
+    expectCall("store.set", args: ["recentSearches", [["kind": "query", "id": "query:moon", "name": "Moon"]]], count: 1)
+}
+
+test "Clear removes only the applied search and cancels pending edits" {
+    set(data: ["market": true, "selectedCollections": ["collection:1"], "selected": ["model:2"], "selectedCurrencies": ["stars"]])
+    handle("activateSearch")
+    set(query: "  Moon  ")
+    handle("queryChanged")
+    handle("submitSearch")
+    expect(!searchFocused && appliedQuery == "Moon")
+    handle("activateSearch")
+    expect(searchFocused && query == "Moon")
+    set(query: "Sun")
+    handle("queryChanged")
+    handle("submitSearch")
+    handle("clearSearch")
+    advance(350)
+    expect(!searchFocused && query == "" && appliedQuery == "")
+    expectCall("gifts.resaleQuery", args: ["Sun"], count: 1)
+    expectCall("gifts.resaleQuery", args: [""], count: 1)
+    expectCall("gifts.resaleCollections", count: 0)
+    expectCall("gifts.resaleAttributes", count: 0)
+    expectCall("gifts.resaleCurrencies", count: 0)
+}
+
+test "tapping a demo listing selects it directly without opening a purchase" {
+    set(craft: true, craftPickerMode: "demo")
+    handle("gift", args: ["DeskCalendar-230527"])
+    expectCall("app.acceptGift", args: ["giftPicked", "DeskCalendar-230527"], count: 1)
+    expectCall("navigate.giftListing", count: 0)
+    expectCall("navigate.buyGiftListing", count: 0)
+}
+
+test "the owned-only picker ignores resale listings" {
+    set(craft: true, craftPickerMode: "owned")
+    handle("gift", args: ["DeskCalendar-230527"])
+    expect(!picking && marketSel == "")
+    expectCall("app.acceptGift", count: 0)
+}
+
+test "owned filters combine traits without changing suitable gifts" {
+    set(craft: true, data: ["ready": true, "hasListingState": true, "selected": ["model:9"],
+        "ownedAttributes": [["id": "model:1", "name": "Gold"]], "attributes": [["id": "model:9", "name": "Silver"]],
+        "listings": [["id": "gift.sale", "key": "sale", "sticker": "", "backdrop": "", "avatar": "", "premiumBorder": ""]],
+        "owned": [
+        ["id": "owned.a", "card": ["id": "gift.a", "key": "owned.a", "sticker": "", "backdrop": "", "avatar": "", "premiumBorder": ""], "date": 3, "number": 8, "traits": ["model:1", "symbol:1"]],
+        ["id": "owned.b", "card": ["id": "gift.b", "key": "owned.b", "sticker": "", "backdrop": "", "avatar": "", "premiumBorder": ""], "date": 1, "number": 2, "traits": ["model:2", "symbol:1"]],
+        ["id": "owned.c", "card": ["id": "gift.c", "key": "owned.c", "sticker": "", "backdrop": "", "avatar": "", "premiumBorder": ""], "date": 2, "number": 4, "traits": ["model:2", "symbol:2"]]
+    ]])
+    expect(element("gift.sale").frame.y > element("gift.a").frame.y)
+    expect(element("gift.sale").frame.height == element("gift.a").frame.height)
+    tap("owned.filter.model")
+    expect(ownedFilter)
+    expectCall("navigate.giftFilter", count: 1)
+    handle("picked", args: ["model", ["model:1", "model:2"]])
+    handle("picked", args: ["symbol", ["symbol:1"]])
+    expect(element("owned.filter.sort").exists && element("filter.sort").exists)
+    expect(!element("gift.c").exists && element("gift.a").frame.x < element("gift.b").frame.x)
+    handle("sortPicked", args: ["number"])
+    expect(element("gift.b").frame.x < element("gift.a").frame.x)
+    expectCall("gifts.resaleSort", count: 0)
+    expectCall("gifts.resaleAttributes", count: 0)
+    tap("filter.model")
+    expect(!ownedFilter)
+    expectCall("navigate.giftFilter", count: 2)
+    handle("picked", args: ["symbol", ["symbol:2"]])
+    expectCall("gifts.resaleAttributes", args: [["model:9", "symbol:2"]], count: 1)
+}
+
+test "owned cards respect the crafting cooldown in demo mode" {
+    set(craft: true, craftPickerMode: "demo", now: 100, data: ["owned": [["id": "owned.a", "unlockAt": 110]]])
+    handle("gift", args: ["owned.a"])
+    expectCall("app.acceptGift", count: 0)
+    set(now: 111)
+    handle("gift", args: ["owned.a"])
+    expectCall("app.acceptGift", args: ["giftPicked", "owned.a"], count: 1)
+}
+
+test "clearing an empty owned section leaves suitable gifts filtered" {
+    set(craft: true, ownedSelected: ["model:2"], data: [
+        "ready": true, "hasListingState": true, "selected": ["symbol:1"],
+        "ownedAttributes": [], "attributes": [], "listings": [],
+        "owned": [["id": "owned.a", "traits": ["model:1"], "card": ["id": "gift.a", "key": "owned.a", "sticker": "", "backdrop": "", "avatar": "", "premiumBorder": ""]]]
+    ])
+    expect(element("owned.clear").exists && element("clear").exists)
+    tap("owned.clear")
+    expect(ownedSelected == [] && element("gift.a").exists)
+    expectCall("gifts.resaleAttributes", count: 0)
+}
+
+test "Resale locks dismissal while a payment is in flight and releases on error" {
+    handle("resaleState", args: ["paying", nil])
+    expect(!state("closable") && state("resalePending"))
+    handle("close")
+    expectCall("ui.done", count: 0)
+    handle("resaleState", args: ["failed", "Failed"])
+    expect(state("closable") && !state("resalePending"))
+    expectCall("ui.toast", args: ["Failed"])
+}
+
+test "completed counts follow server then collection availability then the catalogue" {
+    set(data: ["market": true, "hasListingState": true, "loading": false,
+        "collections": [["id": "collection:1", "count": 1500], ["id": "collection:2", "count": 25]],
+        "groupingSeparator": "."])
+    handle("change", args: ["data"])
+    expect(marketCountText == "1.525")
+    set(data: [...data, "collectionListingCount": 3005])
+    handle("change", args: ["data"])
+    expect(marketCountText == "3.005")
+    set(data: [...data, "listingCount": 0])
+    handle("change", args: ["data"])
+    expect(marketCountText == "0")
+    set(data: [...data, "loading": true, "listingCount": 45])
+    handle("change", args: ["data"])
+    expect(marketCountText == "0")
+    set(data: [...data, "loading": false])
+    handle("change", args: ["data"])
+    expect(marketCountText == "45")
+}
+
+test "balance menu receives localized Stars and very small Grams from raw balances" {
+    set(data: ["ready": true, "stars": 1250, "grams": 1, "groupingSeparator": ".", "decimalSeparator": ","])
+    handle("openBalance")
+    expectCall("ui.menu", count: 1)
+    expect(call("balanceMenu")[0].detail == "1.250")
+    expect(call("balanceMenu")[1].detail == "0,000000001")
+    expect(call("balanceMenu")[0].image == "theme:Icon_Menu_Star_Outline:text")
+    expect(call("balanceMenu")[1].icon == "menu_gram")
+    expect(call("balanceMenu")[0].id == "stars" && call("balanceMenu")[1].id == "ton")
+    set(data: [...data, "grams": 0])
+    handle("openBalance")
+    expectCall("ui.menu", count: 2)
+    expect(call("balanceMenu")[1].detail == "0")
+    set(data: [...data, "grams": nil])
+    handle("openBalance")
+    expectCall("ui.menu", count: 2)
+    expectCall("navigate.giftBalance", args: ["stars"], count: 1)
+}
+
+test "a removed craft listing clears the idle buy bar but keeps an active purchase" {
+    set(craft: true, data: ["ready": true, "listingCount": 2, "hasListingState": true, "loading": false, "listings": [
+        ["id": "gift.other", "key": "other", "height": 135, "label": "Other", "sticker": "", "backdrop": "", "premiumBorder": "", "avatar": "", "price": ["spans": [["text": "10"]]]],
+        ["id": "gift.target", "key": "target", "height": 135, "label": "Target", "sticker": "", "backdrop": "", "premiumBorder": "", "avatar": "", "price": ["spans": [["text": "20"]]]]
+    ]])
+    handle("gift", args: ["target"])
+    expect(element("craftBuy").visible)
+    set(data: [...data, "listings": [data.listings[0]]])
+    handle("change", args: ["data"])
+    expect(marketSel == "")
+    advance(450)
+    expect(!element("craftBuy").visible)
+    handle("buySelected")
+    expectCall("navigate.buyGiftListing", count: 0)
+
+    set(data: [...data, "listings": [data.listings[0],
+        ["id": "gift.target", "key": "target", "height": 135, "label": "Target", "sticker": "", "backdrop": "", "premiumBorder": "", "avatar": "", "price": ["spans": [["text": "20"]]]]
+    ]])
+    handle("gift", args: ["target"])
+    handle("buySelected")
+    handle("resaleState", args: ["paying", nil])
+    set(data: [...data, "listings": [data.listings[0]]])
+    handle("change", args: ["data"])
+    expect(marketSel == "target" && element("craftBuy").visible)
+    handle("resaleState", args: ["failed", "Listing unavailable"])
+    expect(marketSel == "")
+    advance(450)
+    expect(!element("craftBuy").visible)
+    expectCall("navigate.buyGiftListing", count: 1)
+}
+
+test "balance and chip widths are measured in the document, an exhausted limit leaving only the ellipsis" {
+    expect(textWidth("", 12, "medium") == 0)
+    expect(textWidth("1,250", 12, "medium") > textWidth("12", 12, "medium"))
+    expect(limitedTextWidth("1,250", 12, "medium", 0) == textWidth("…", 12, "medium"))
+    expect(limitedTextWidth("", 12, "regular", 0) == 0)
+    expect(limitedTextWidth("1,250,000,000", 12, "medium", 20) <= 20)
+}
+
+test "collection picks keep known ids once, newest first, at most five" {
+    set(data: ["market": true, "selectedCollections": [], "collections": [
+        ["id": "collection:1"], ["id": "collection:2"], ["id": "collection:3"],
+        ["id": "collection:4"], ["id": "collection:5"], ["id": "collection:6"]]])
+    expect(knownCollections(["collection:6", "collection:9", "collection:6", "collection:1"]) == ["collection:6", "collection:1"])
+    expect(knownCollections(["collection:6", "collection:5", "collection:4", "collection:3", "collection:2", "collection:1"]) == ["collection:6", "collection:5", "collection:4", "collection:3", "collection:2"])
+    handle("picked", args: ["collection", ["collection:2", "collection:7", "collection:2"]])
+    expectCall("gifts.resaleCollections", args: [["collection:2"]], count: 1)
+}
+
+test "search sends the trimmed query cut to 64 characters and the chips default to the text ink" {
+    expect(queryText("  moon  ") == "moon")
+    expect(count(queryText(" abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij")) == 64)
+    expect(textInk() == "text" && chipArrow()[0] == 16)
+}
+
+test "owned trait options are listed by id" {
+    set(ownedFilter: true, data: ["market": false, "owned": [], "ownedAttributes": [["id": "model:2", "name": "B"], ["id": "model:1", "name": "A"]]])
+    expect(pickerItems("model")[0].id == "model:1" && pickerItems("model")[1].id == "model:2")
+}
+
+test "off-market results are available only at the end of a non-crafting listing" {
+    set(data: ["unlistedCount": 3, "loading": false, "canLoadMore": false, "listings": []])
+    expect(canViewUnlisted())
+    set(data: ["unlistedCount": 3, "loading": false, "canLoadMore": true])
+    expect(!canViewUnlisted())
+    set(data: ["unlistedCount": 3, "loading": true, "canLoadMore": false])
+    expect(!canViewUnlisted())
+    set(data: ["unlistedCount": 3, "loading": false, "canLoadMore": false, "listings": []], craft: true)
+    expect(!canViewUnlisted())
+}
+
+test "market links restore names, numeric ids, sort direction and encoded query" {
+    expect(linkIds("collection", [["name": "Durov's Cap", "id": "collection:1"], ["name": "Moon", "id": "collection:2"]], "durovs_cap,MOON,moon,missing") == ["collection:1", "collection:2"])
+    expect(linkIds("model", [["name": "Green Light", "id": "model:55"], ["name": "Silver", "id": "symbol:22"]], "Green_Light") == ["model:55"])
+    expect(linkIds("symbol", [["name": "Green Light", "id": "model:55"], ["name": "Silver", "id": "symbol:22"]], "22") == ["symbol:22"])
+    set(query: "Ice & Fire", data: ["selectedCollections": ["collection:1"], "collections": [["name": "Durov's Cap", "id": "collection:1"], ["name": "Moon", "id": "collection:2"]], "selected": ["model:55"], "attributes": [["name": "Green Light", "id": "model:55"], ["name": "Silver", "id": "symbol:22"]], "sorting": "value", "sortDescending": true, "selectedCurrencies": ["stars"]])
+    expect(marketUrl() == "tg://gifts?collection=Durovs_Cap&model=Green_Light&sort=price_desc&currency=stars&q=Ice%20%26%20Fire")
+}
+
+test "view anyway loads each offer section and returns to the same filters" {
+    fixture("unlisted")
+    tap("viewUnlisted")
+    advance(25)
+    advance(25)
+    expectCall("gifts.unlisted", args: [true, ""], count: 1)
+    expectCall("gifts.unlisted", args: [false, ""], count: 1)
+    expect(offers[0].key == "sun")
+    expect(unavailable[0].key == "moon")
+    expect(nextUnlisted == nil)
+    handle("gift", args: ["sun"])
+    expectCall("navigate.giftListing", args: ["purchased", "sun"])
+    handle("close")
+    expect(!offMarket)
+    expect(element("viewUnlisted").exists)
+}
+
+test "a market link waits for its collection before applying the matching model" {
+    set(marketLink: ["collection": "Desk_Calendar", "model": "Green_Light", "sort": "price_desc", "q": "Cold"], data: ["market": true, "hasListingState": true, "loading": false, "collections": [["id": "collection:1", "name": "Desk Calendar"]], "selectedCollections": [], "attributes": []])
+    handle("applyMarketLink")
+    expectCall("gifts.resaleCollections", args: [["collection:1"]], count: 1)
+    expectCall("gifts.resaleAttributes", count: 0)
+    set(data: ["market": true, "hasListingState": true, "loading": false, "selectedCollections": ["collection:1"], "attributes": [["id": "model:55", "name": "Green Light"]]])
+    handle("applyMarketLink")
+    expectCall("gifts.resaleAttributes", args: [["model:55"]], count: 1)
+    expectCall("gifts.resaleSort", args: ["value", true], count: 1)
+    expectCall("gifts.resaleQuery", args: ["Cold"], count: 1)
+}

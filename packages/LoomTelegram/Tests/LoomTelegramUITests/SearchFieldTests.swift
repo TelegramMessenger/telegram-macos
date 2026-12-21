@@ -25,7 +25,7 @@ final class SearchFieldTests: XCTestCase {
         libraries.implementAction("settingsRoot.search") { args, _ in
             onSearch(args[0].isTruthy, args[1].asString ?? "", args[2].isTruthy)
         }
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: LoomScreenBuild.moduleFiles(root: directory.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom")))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         var context = LoomUIContext(theme: .light, localize: { $0 == "SearchField.Search" ? "Search" : $0 })
@@ -36,7 +36,7 @@ final class SearchFieldTests: XCTestCase {
         return (window, view)
     }
 
-    func search(_ view: LoomView, _ id: String = "q") -> LoomSearchView? {
+    func search(_ view: LoomView, _ id: String = "q") -> LoomSearchField? {
         guard let e = view.element(id: id) else { return nil }
         return (view.nativeControl(for: e) as? LoomSearchFieldControl)?.search
     }
@@ -122,7 +122,7 @@ final class SearchFieldTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === field.textInput)
     }
 
-    func testCompilesToANativeSearchViewWithThePlaceholder() throws {
+    func testCompilesToASearchFieldLayerWithThePlaceholder() throws {
         let (w, view) = try make("""
         state q = ""
         VStack(spacing: 0, alignment: .leading) { SearchField("Find", text: $q).id("q").frame(width: 300); Spacer() }
@@ -132,7 +132,8 @@ final class SearchFieldTests: XCTestCase {
         XCTAssertEqual(s.frame.height, 30)
         XCTAssertEqual(s.frame.width, 300)
         XCTAssertEqual(s.style.background, LoomTheme.light.colors["surface"])
-        XCTAssertTrue(s.superview === view)
+        XCTAssertTrue(s.host === view)
+        XCTAssertTrue(s.layer.superlayer === view.element(id: "q")?.renderObject as? CALayer)
         w.close()
     }
 
@@ -341,8 +342,8 @@ final class SearchFieldTests: XCTestCase {
         """)
         let s = try XCTUnwrap(search(view))
         XCTAssertFalse(s.isLoading)
-        XCTAssertEqual(s.layer?.borderWidth, 1)
-        XCTAssertEqual(s.layer?.borderColor?.alpha ?? 0, 0.75, accuracy: 0.001)
+        XCTAssertEqual(s.layer.borderWidth, 1)
+        XCTAssertEqual(s.layer.borderColor?.alpha ?? 0, 0.75, accuracy: 0.001)
         view.runtime.set("busy", .bool(true))
         view.updateNow()
         XCTAssertTrue(s.isLoading)

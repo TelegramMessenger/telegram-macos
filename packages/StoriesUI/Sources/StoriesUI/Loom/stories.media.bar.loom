@@ -1,10 +1,13 @@
-import storyMedia
+import stories
 import ui
 
+meta width = 70
+meta height = 50
 meta background = "clear"
 meta acceptsFocus = false
 
-state data = ["selecting": false, "archived": false, "itemCount": 0] from storyMedia.bar()
+state session = ""
+state data = ["selecting": false, "archived": false, "itemCount": 0] from stories.mediaBar(session)
 
 func archiveItem() = ["title": l10n("StoryMedia.Context.Archive"), "id": "archive", "icon": "menu_archive"]
 func selectItem() = ["title": l10n(data.selecting ? "StoryMedia.Done" : "StoryMedia.Select"), "id": "select", "icon": "menu_select_multiple"]
@@ -13,16 +16,16 @@ func moreMenu() = data.archived ? (hasItems() ? [selectItem()] : []) : (hasItems
 
 on more(id) {
     if id == "archive" {
-        storyMedia.openArchive()
+        ui.publish(["action": "openArchive"])
     } else if id == "select" {
-        storyMedia.toggleSelection()
+        ui.publish(["action": "toggleSelection"])
     }
 }
 
 ZStack {
     if data.selecting {
         TextButton(title: l10n("Navigation.Done"), size: 13, weight: "medium", color: "accent")
-            .id("done").onTap { storyMedia.toggleSelection() }
+            .id("done").onTap { ui.publish(["action": "toggleSelection"]) }
     } else {
         ImageButton(image: "icon.chatActions", highlightImage: "icon.chatActionsActive", width: 70, height: 50)
             .accessibility(l10n("VoiceOver.Common.More"), role: "button")

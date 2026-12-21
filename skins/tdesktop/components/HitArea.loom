@@ -1,0 +1,4 @@
+component HitArea(width, height) {
+    Rect().frame(width: width, height: height)
+        .hoverColor("#00000000").ripple("#00000000").pressScale(1).pressOpacity(1)
+}

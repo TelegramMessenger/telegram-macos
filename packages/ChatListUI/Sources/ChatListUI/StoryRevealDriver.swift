@@ -1,5 +1,6 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit
+import LoomUI
 
 protocol StoryRevealScrollTarget: AnyObject {
     var revealOffset: CGFloat { get }
@@ -14,7 +15,7 @@ protocol StoryRevealBody: StoryRevealScrollTarget {
 final class StoryRevealDriver {
     let model: StoryRevealModel
     weak var table: StoryRevealScrollTarget?
-    private var link: SharedDisplayLinkDriver.Link?
+    private var link: LoomFrameLink?
     private let now: () -> Double
 
     var didChange: (_ previousFraction: CGFloat, _ tracking: Bool) -> Void = { _, _ in }
@@ -27,15 +28,6 @@ final class StoryRevealDriver {
 
     deinit {
         self.link?.invalidate()
-    }
-
-    var isTicking: Bool {
-        return self.link != nil
-    }
-
-    func handle(_ event: NSEvent) -> Bool {
-        let now = self.now()
-        return self.handle(StoryRevealModel.input(event, time: StoryRevealDriver.eventTime(event, now: now)))
     }
 
     private struct Snapshot: Equatable {
@@ -111,7 +103,7 @@ final class StoryRevealDriver {
         }
         if self.model.isAnimating {
             if self.link == nil {
-                self.link = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, { [weak self] _ in
+                self.link = LoomScreenFrames.shared.link(maxFps: 0, { [weak self] _ in
                     self?.tick()
                 })
             }

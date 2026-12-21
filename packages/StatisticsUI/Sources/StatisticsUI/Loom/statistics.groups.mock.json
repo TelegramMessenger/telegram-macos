@@ -1,0 +1,63 @@
+{
+  "width": 480,
+  "height": 800,
+  "state": {
+    "peerId": "-100"
+  },
+  "scenarios": {
+    "ready": {},
+    "loading": {
+      "libraries": {
+        "stats.group": {
+          "value": {
+            "overview": {},
+            "charts": {},
+            "posters": [],
+            "admins": [],
+            "inviters": []
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "stats.group": {
+      "value": {
+        "dates": {
+          "start": "Nov 1",
+          "end": "Nov 30"
+        },
+        "overview": {
+          "members": {
+            "current": 1200,
+            "previous": 1000,
+            "value": "1.2K",
+            "deltaMagnitude": "200"
+          },
+          "messages": {
+            "current": 950,
+            "previous": 1000,
+            "value": "950",
+            "deltaMagnitude": "50"
+          },
+          "viewers": {
+            "current": 500,
+            "previous": 500,
+            "value": "500",
+            "deltaMagnitude": "0"
+          },
+          "posters": {
+            "current": 0,
+            "previous": 3,
+            "value": "0",
+            "deltaMagnitude": "3"
+          }
+        },
+        "charts": {},
+        "posters": [],
+        "admins": [],
+        "inviters": []
+      }
+    }
+  }
+}

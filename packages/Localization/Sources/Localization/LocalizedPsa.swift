@@ -1,4 +1,3 @@
-import Foundation
 
 public func localizedPsa(_ key: String, type: String, args: [CVarArg] = []) -> String {
     let fullKey = key + "." + type

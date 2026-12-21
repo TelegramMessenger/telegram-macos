@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+BASELINE = ROOT / "tools/lint-skin-branches.baseline.json"
+
+USAGE = """tools/lint-skin-branches: core code must not branch on the active skin (docs/loom/skins/architecture.md).
+
+A skin changes a screen through tokens, theme roles and contract components. A .loom screen or Swift host that
+reads a skin layout choice (skin.panels, skin.header, composerPanels, meta boxState, a skinned row height) or a host
+switch (LoomSkinHost.chatListButtons, tabBarHidden, classicChrome, deprecatedBox, chrome(screen:)) is a skin branch.
+
+  tools/lint-skin-branches                    list the branches per file
+  tools/lint-skin-branches --ci               fail when a file has more branches than tools/lint-skin-branches.baseline.json
+  tools/lint-skin-branches --update-baseline  record the current counts; it only shrinks"""
+
+LOOM = [
+    (re.compile(r"\bskin\.(?:header|panels|composer|composerPanels|headerAvatar|layout|modal|tabBar|buttons|glass)\b"), "reads a skin layout choice"),
+    (re.compile(r"\.composerPanels\b"), "reads the composer panel style"),
+    (re.compile(r"^\s*meta\s+boxState\b", re.M), "asks the host for the box flag"),
+    (re.compile(r"\bskinHeight\s*!=\s*\d+"), "branches on a skinned row height"),
+]
+SWIFT = [
+    (re.compile(r"LoomSkinHost\.(?:chatListButtons|tabBarHidden|classicChrome|deprecatedBox)\b"), "reads a host skin switch"),
+    (re.compile(r"LoomSkinHost\.chrome\(screen:"), "passes skin layout choices to a document"),
+    (re.compile(r"LoomSkinHost\.chat\??\.(?:header|panels|composer|composerPanels|headerAvatar)\b"), "reads a skin layout choice"),
+]
+SKIN_LAYER = (
+    "packages/InputDataUI/Sources/InputDataUI/LoomSkinHost.swift",
+    "packages/SettingsUI/Sources/SettingsUI/Skin",
+    "packages/SettingsUI/Sources/SettingsUI/Loom/settings.skins",
+)
+
+
+def files():
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", "*.loom", "*.swift"], stdout=subprocess.PIPE, text=True, check=True).stdout
+    for path in listed.splitlines():
+        if path.startswith(("packages/Loom/", "skins/", "docs/")) or path.startswith(SKIN_LAYER):
+            continue
+        if path.endswith((".test.loom", ".mock.loom")) or "/Tests/" in path:
+            continue
+        yield path
+
+
+def scan():
+    found = {}
+    for path in files():
+        patterns = LOOM if path.endswith(".loom") else SWIFT
+        try:
+            text = (ROOT / path).read_text()
+        except (OSError, UnicodeDecodeError):
+            continue
+        hits = []
+        for pattern, reason in patterns:
+            for match in pattern.finditer(text):
+                line = text.count("\n", 0, match.start()) + 1
+                hits.append((line, match.group(0).strip(), reason))
+        if hits:
+            found[path] = sorted(hits)
+    return found
+
+
+def main():
+    parser = argparse.ArgumentParser(usage=USAGE)
+    parser.add_argument("--ci", action="store_true")
+    parser.add_argument("--update-baseline", action="store_true")
+    args = parser.parse_args()
+    found = scan()
+    counts = {path: len(hits) for path, hits in found.items()}
+    baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
+    if args.update_baseline:
+        grown = [path for path, count in counts.items() if count > baseline.get(path, 0)]
+        if grown and BASELINE.exists():
+            print("The baseline only shrinks. Remove these branches instead: " + ", ".join(sorted(grown)))
+            return 1
+        BASELINE.write_text(json.dumps(dict(sorted(counts.items())), indent=2) + "\n")
+        print(f"Recorded {sum(counts.values())} skin branches in {len(counts)} files")
+        return 0
+    failed = False
+    for path, hits in sorted(found.items()):
+        allowed = baseline.get(path, 0)
+        over = len(hits) > allowed
+        failed = failed or over
+        if over or not args.ci:
+            print(f"{path}: {len(hits)} skin branch(es){'' if not over else f', baseline {allowed}'}")
+            for line, text, reason in hits:
+                print(f"  {path}:{line}: {text} ({reason})")
+    stale = [path for path, allowed in baseline.items() if counts.get(path, 0) < allowed]
+    total = sum(counts.values())
+    if failed:
+        print("New skin branches. Give the screen a contract component, a token or a theme role instead (docs/loom/skins/architecture.md).")
+        return 1
+    if stale:
+        print("Fewer skin branches than the baseline in " + ", ".join(sorted(stale)) + ": run tools/lint-skin-branches --update-baseline")
+    print(f"skin branches: {total} in {len(counts)} files (baseline {sum(baseline.values())})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

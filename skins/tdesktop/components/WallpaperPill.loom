@@ -1,0 +1,22 @@
+component WallpaperPill(title, icon, colors, tint, tintAlpha, check = nil) {
+    HStack(spacing: 8) {
+        if check != nil {
+            WallpaperCheck(checked: check)
+        } else if icon == "" {
+            WallpaperSwatch(colors: colors)
+        } else {
+            Image(icon)
+                .frame(width: 16, height: 16)
+                .accessibility(role: "none")
+        }
+        Text(title).font(size: 13, weight: .semibold).color("#FFFFFF")
+            .lineLimit(1)
+    }
+        .pixelCenter()
+        .padding(h: 10)
+        .frame(height: 28)
+        .background(color(tint ?? "#000000", tintAlpha ?? 0.24))
+        .cornerRadius(6)
+        .pressScale(1)
+        .pressOpacity(0.8)
+}

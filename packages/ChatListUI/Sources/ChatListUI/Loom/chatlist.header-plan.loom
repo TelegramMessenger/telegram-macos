@@ -1,0 +1,127 @@
+func headerComposeKind(s) = s.mini ? "" : s.contacts ? "contacts" :
+    s.mode == "plain" ? "compose" : contains(["saved", "archive", "community"], s.mode) ? s.mode : ""
+
+export func folderStripHeight() = 40
+
+export func headerExtent(p, sidebar, offset) = (sidebar > 0 ? p.underButtons : p.navigation)
+    + (p.storiesBelow && p.folders ? folderStripHeight() : 0)
+    + (p.stories && !(p.storiesBelow && p.searching) ? offset : 0)
+
+export func headerPanels(s) {
+    let archive = s.mode == "archive"
+    let archiveMenu = archive && (s.tokens.archiveSearch ?? 1) == 0
+    let archiveField = !archiveMenu || s.search
+    let community = s.mode == "community"
+    let forum = s.mode == "forum"
+    let full = !s.mini && s.full
+    let topics = forum || s.mode == "saved"
+    let wide = s.mode == "plain" || archive || community || topics
+    let sidebar = s.sidebar && s.folders
+    let hidden = s.mini && s.sidebar
+    let folders = s.folders && !s.sidebar && !s.mini && s.mode == "plain" && !s.search
+    let back = !hidden && (sidebar || archive || community || full || s.short) && (!s.search || (sidebar && !archiveMenu))
+    let inline = !s.mini && !sidebar && (community || full || !s.single)
+    let titled = (s.titleActionWidth ?? 0) > 0 && !s.mini
+    let expanded = !s.mini && !s.short
+    let mainActions = expanded && s.mode == "plain" && !s.contacts && !s.search
+    let bar = s.skin ? (s.tokens.chatListBarHeight ?? 0) : 0
+    let menuHeight = sidebar ? bar : 0
+    let topicSearch = s.tokens.forumRailWidth != nil && forum && !s.mini && s.search
+    let oneRow = topicSearch || bar > 0 && expanded && ((s.mode == "plain" && !s.contacts && (!s.swipe || s.tokens.forumRailWidth != nil) && !s.apps) || (archiveMenu && s.search))
+    let railWidth = s.tokens.forumRailWidth
+    let rail = railWidth != nil && s.short && !s.mini && !forum && !s.search
+    let topicBar = railWidth != nil && forum && !s.mini && !s.search
+    let forumHeight = s.tokens.forumBarHeight ?? (bar > 0 ? bar : 50)
+    let navigation = rail || topicBar || topicSearch ? forumHeight : oneRow ? bar : hidden ? 0 : s.mini ? (archive || community ? 66 : 36) :
+        forum && !full ? 0 : wide && archiveField ? (folders ? 120 : 90) : archive && bar > 0 ? bar : 50
+    let hasStories = !rail && !s.mini && !s.contacts && !topics && (s.otherStories || (s.ownStories && !archive))
+    return [
+        "hasStories": hasStories, "addStory": s.mode == "plain", "archive": archive,
+        "overscroll": expanded && !s.forumPeer, "premium": s.premium && s.mode == "plain" && !s.contacts,
+        "paging": folders && expanded && !s.forumPeer && s.multiple,
+        "fadeStories": oneRow && s.tokens.searchOverlay == 1,
+        "oneRow": oneRow, "storiesBelow": oneRow && (s.tokens.storiesBelowSearch ?? 0) == 1, "searching": s.search,
+        "railWidth": railWidth, "rail": rail, "topicBar": topicBar,
+        "stake": topicBar || topicSearch ? 0 : oneRow ? bar : s.folders && !s.sidebar && !s.mini && !s.parentArchive ? 126 : 90,
+        "menu": s.mode == "saved" ? "empty" : s.forumPeer ? "forum" : s.contacts ? "contacts" : archiveMenu ? "archiveMenu" : archive ? "archive" : "chats",
+        "mini": s.mini, "status": rail || topicBar ? forumHeight : oneRow ? 0 : archive && bar > 0 && !archiveField ? bar : wide ? 50 : 10, "navigation": navigation,
+        "underButtons": hidden ? 36 : navigation, "stories": !rail && !topicBar && !s.mini && wide,
+        "folders": folders, "sidebar": sidebar, "compose": rail || topicBar || oneRow || (bar > 0 && s.mode == "plain" && !s.contacts) ? "" : headerComposeKind(s),
+        "inlineCompose": community && s.single, "back": !topicSearch && !rail && (topicBar || back), "inlineBack": back && inline && !titled && archiveField, "titled": titled,
+        "titleActionWidth": titled ? s.titleActionWidth : 0, "titleLeading": (s.tokens.headerTitleLeading ?? 0) == 1,
+        "fixedBack": topicBar || s.mini || inline || archive || s.mode == "saved" || community || full,
+        "full": full, "forumTitle": topicBar || (railWidth == nil && !s.mini && (s.swipe || s.short || full)),
+        "title": !rail && !oneRow && !s.mini && wide && !topics, "contacts": s.contacts && s.mode != "saved",
+        "separator": topics && !full, "search": !rail && !topicBar && !s.mini && (!topics || full || topicSearch) && archiveField,
+        "proxy": !rail && !s.mini && s.mode == "plain" && !s.contacts && s.servers,
+        "apps": mainActions && s.apps, "skin": !topicSearch && (mainActions || (oneRow && s.search && !archiveMenu)) && s.skin && menuHeight == 0 ? "skin" : "",
+        "undo": expanded, "downloads": expanded && !s.search, "border": !oneRow && !s.search,
+        "scroll": !s.contacts && (!s.atTop || s.away), "mode": s.mode,
+        "field": ["height": s.tokens.chatListSearchHeight ?? 38, "inset": s.tokens.chatListSearchInset ?? 12,
+            "lead": s.tokens.chatListSearchLead ?? 48]
+    ]
+}
+
+export func headerFrames(p, w, buttons, sidebar, header, stories, scale) {
+    let width = p.mini ? 90 : w
+    let field = p.field ?? ["height": 38, "inset": 12, "lead": 48]
+    let y = (p.oneRow ? floor((p.navigation - field.height) / 2) : p.status) + stories
+    let center = (p.status - 30) / 2
+    let backX = p.topicBar ? 15 : p.mini ? floor((w - 30) * scale / 2) / scale : !p.titled && p.full && !p.inlineBack ? header + 10 : 10
+    let start = p.inlineBack ? backX + 40 : 10
+    let drawer = p.skin == "skin"
+    let leading = p.oneRow ? (drawer ? field.lead : field.inset) : p.titled ? 10 : start + (drawer ? 38 : 0)
+    let lead = 10
+    let appsInTitle = p.titled || buttons <= 0
+    let actionWidth = p.titleActionWidth ?? 38
+    let appsX = p.titled ? lead + (drawer ? actionWidth : 0) : 10
+    let trailing = p.oneRow ? field.inset : p.inlineCompose || (p.apps && !appsInTitle) ? 54 : 10
+    let topLeft = p.titled && (drawer || p.apps || p.back) ? max(appsX + (p.apps ? actionWidth : 0), p.back ? backX + actionWidth : 0) : 0
+    let reserve = p.titled ? topLeft : p.apps && buttons <= 0 ? 48 : 0
+    let inset = max(sidebar, reserve)
+    return [
+        "composeStart": [w - 40, center, 30, 30], "appsStart": [0, 0, 30, 30],
+        "skin": p.oneRow ? [floor(field.lead / 2) - 15, floor((p.navigation - 30) / 2) + stories, 30, 30] : p.titled ? [lead, center, 30, 30] : [start, y, 30, 30], "skinInTitle": p.titled,
+        "width": width, "search": [leading, y, max(0, w - leading - trailing), p.oneRow ? field.height : 30],
+        "back": [backX, p.topicBar ? center : p.mini ? 30 : p.inlineBack ? y : max(10, center), 30, 30],
+        "apps": appsInTitle ? [appsX, center, 30, 30] : [w - 44, y, 30, 30],
+        "appsInTitle": appsInTitle, "compose": [width - 44, p.inlineCompose ? y : center, 30, 30],
+        "proxy": p.oneRow ? [w - trailing - 34, y + floor((field.height - 30) / 2), 30, 30] : [width - 74, center, 30, 30], "forum": [0, 0, w, p.topicBar ? p.navigation : 50],
+        "forumInset": max(max(48, header + 10), p.inlineBack ? 0 : backX + 38),
+        "maxTitle": max(w, 300) - 60 - inset - (p.compose != "" ? 30 : 0) - (p.proxy ? 30 : 0),
+        "titleInset": inset, "appsReserve": reserve, "right": width - (p.proxy ? 78 : 48)
+    ]
+}
+
+export func titleHeading(p, f, w, left, compact, smallWidth, withStatus, withoutStatus) {
+    let shift = max(0, 3 - compact) * smallWidth / 2
+    let start = max(left, f.appsReserve) + 8 - shift
+    let show = compact < 0 || start + 59 + withStatus <= f.right
+    let size = show ? withStatus : withoutStatus
+    let group = size + 59
+    let lead = p.back ? f.back[0] + f.back[2] + 8 : start
+    let x = (p.titleLeading ?? false) ? max(start, lead) : min(f.right - group, max(start, (w - group) / 2))
+    return ["show": show, "title": x + 59, "strip": x - 10 + shift,
+        "center": (p.titleLeading ?? false) ? max(f.titleInset, lead) : max(f.titleInset, (w - size) / 2), "y": (p.status - 20) / 2 - 2]
+}
+
+export func forumHeaderPlacement(width, height, titleInset, sidebar, controlsInset, scale) = [
+    "width": width,
+    "height": height,
+    "scale": scale,
+    "hasTitleInset": titleInset != nil,
+    "minimumX": titleInset == nil && !sidebar ? controlsInset + 15 : 0,
+    "textWidth": max(1, width - 2 * (titleInset ?? 65)),
+    "options": [width - 40, round((height - 30) / 2), 30, 30],
+]
+
+func forumCaptionFrame(size, top, width, minimumX) = [max(minimumX, round((width - size[0]) / 2)), top, size[0], size[1]]
+
+export func forumCaptionFrames(layout, titleSize, statusSize) {
+    let labelsHeight = titleSize[1] + (statusSize[1] > 0 ? statusSize[1] + 1 : 0)
+    let titleTop = layout.hasTitleInset ? floor(max(0, (layout.height - labelsHeight) / 2) * layout.scale) / layout.scale : 10
+    return [
+        "title": forumCaptionFrame(titleSize, titleTop, layout.width, layout.minimumX),
+        "status": forumCaptionFrame(statusSize, titleTop + titleSize[1] + 1, layout.width, layout.minimumX),
+    ]
+}

@@ -1,0 +1,13 @@
+{
+  "width": 360,
+  "height": 200,
+  "scenarios": {
+    "tabs": {
+      "state": {
+        "catalog": {"ready": true, "premium": true, "selectedId": null, "recent": [], "collectibles": [], "packs": [], "categories": [], "focusFilter": false, "recentTab": true},
+        "tabs": [{"id": "pack1", "media": "", "title": "Animals", "installed": true}, {"id": "pack2", "media": "", "title": "Faces", "installed": false}],
+        "activeTab": "recent"
+      }
+    }
+  }
+}

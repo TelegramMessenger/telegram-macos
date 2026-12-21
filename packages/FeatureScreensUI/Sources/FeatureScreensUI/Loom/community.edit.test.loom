@@ -1,0 +1,74 @@
+test "peerAvatar fixtures 1" {
+    expect(peerAvatar(nil) == "")
+    expect(peerAvatar(["id": "0"]) == "peer:0")
+    expect(peerAvatar(["id": "0"]) == "peer:0")
+    expect(peerAvatar(["avatar": "peer:0", "id": "0"]) == "peer:0")
+    expect(peerAvatar(["id": "1"]) == "peer:1")
+    expect(peerAvatar(["id": "1"]) == "peer:1")
+    expect(peerAvatar(["avatar": "peer:1", "id": "1"]) == "peer:1")
+    expect(peerAvatar(["id": "2666000"]) == "peer:2666000")
+    expect(peerAvatar(["id": "2666000"]) == "peer:2666000")
+    expect(peerAvatar(["avatar": "peer:2666000", "id": "2666000"]) == "peer:2666000")
+    expect(peerAvatar(["id": "4294967338"]) == "peer:4294967338")
+    expect(peerAvatar(["id": "4294967338"]) == "peer:4294967338")
+    expect(peerAvatar(["avatar": "peer:4294967338", "id": "4294967338"]) == "peer:4294967338")
+    expect(peerAvatar(["id": "8589934693"]) == "peer:8589934693")
+    expect(peerAvatar(["id": "8589934693"]) == "peer:8589934693")
+    expect(peerAvatar(["avatar": "peer:8589934693", "id": "8589934693"]) == "peer:8589934693")
+    expect(peerAvatar(["id": "10589934591"]) == "peer:10589934591")
+    expect(peerAvatar(["id": "10589934591"]) == "peer:10589934591")
+    expect(peerAvatar(["avatar": "peer:10589934591", "id": "10589934591"]) == "peer:10589934591")
+    expect(peerAvatar(["id": "8774618185727"]) == "peer:8774618185727")
+    expect(peerAvatar(["id": "8774618185727"]) == "peer:8774618185727")
+    expect(peerAvatar(["avatar": "peer:8774618185727", "id": "8774618185727"]) == "peer:8774618185727")
+    expect(peerAvatar(["id": "12885889542"]) == "peer:12885889542")
+    expect(peerAvatar(["id": "12885889542"]) == "peer:12885889542")
+    expect(peerAvatar(["avatar": "peer:12885889542", "id": "12885889542"]) == "peer:12885889542")
+    expect(peerAvatar(["id": ""]) == "")
+}
+
+test "community edit renders avatars and titles from raw peer ids" {
+    set(data: [
+        "community": [
+            "id": "8589934693",
+            "title": "مجتمع التصميم",
+            "photoCount": 1,
+            "adminRights": nil,
+            "isCreator": true,
+            "banManageLinkedPeers": false
+        ],
+        "cached": [
+            "adminsCount": 3,
+            "pendingRequests": 0,
+            "kickedCount": 0,
+            "links": [
+                ["id": "1", "user": ["firstName": "Ada", "lastName": "Lovelace", "phone": nil, "anonymous": false], "visible": true, "memberCount": 0],
+                ["id": "2", "title": "المجموعة الخاصة", "visible": false, "memberCount": 1000000],
+                ["id": "2666000", "user": ["firstName": nil, "lastName": nil, "phone": nil, "anonymous": true], "visible": nil, "memberCount": nil]
+            ]
+        ],
+        "upload": nil,
+        "limit": 100,
+        "localizationRevision": 1
+    ])
+    expect(element("photo_stack").exists)
+    expect(element("1").exists)
+    expect(element("2").exists)
+    expect(element("2666000").exists)
+    expect(element("delete").exists)
+    expect(!element("pending").exists)
+    expect(chatTitle(["user": ["firstName": "Ada", "lastName": "Lovelace", "phone": nil, "anonymous": false]], ["anonymous": "Hidden", "deleted": "Deleted"]) == "Ada Lovelace")
+    expect(chatTitle(["user": ["firstName": nil, "lastName": nil, "phone": nil, "anonymous": true]], ["anonymous": "Hidden", "deleted": "Deleted"]) == "Hidden")
+    expect(chatTitle(["user": ["firstName": nil, "lastName": nil, "phone": nil, "anonymous": false]], ["anonymous": "Hidden", "deleted": "Deleted"]) == "Deleted")
+    expect(chatTitle(["title": "المجموعة الخاصة"], ["anonymous": "Hidden", "deleted": "Deleted"]) == "المجموعة الخاصة")
+
+    set(data: [
+        "community": nil,
+        "cached": nil,
+        "upload": nil,
+        "limit": 100,
+        "localizationRevision": 1
+    ])
+    expect(!element("photo_stack").exists)
+    expect(!element("delete").exists)
+}

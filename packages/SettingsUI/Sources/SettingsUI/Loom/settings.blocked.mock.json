@@ -1,0 +1,9 @@
+{
+  "state": {"data": {"loading": false, "canLoadMore": true, "ids": ["42", "99"], "peers": [{"id": "42", "title": "Maya"}, {"id": "99", "title": "Kai"}]}},
+  "libraries": {"blockedPeers.unblock": {"value": null}},
+  "scenarios": {
+    "editing": {"width": 320, "state": {"editing": true}},
+    "empty": {"width": 900, "state": {"data": {"loading": false, "canLoadMore": false, "ids": []}}},
+    "failure": {"libraries": {"blockedPeers.unblock": {"error": "failed"}}}
+  }
+}

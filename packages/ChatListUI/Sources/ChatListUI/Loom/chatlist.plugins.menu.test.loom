@@ -1,0 +1,9 @@
+test "Visible actions and overflow stay in their own plugin groups" {
+    handle("menu", args: [[["visible": [["title": "One", "index": 0]], "more": [["title": "Two", "index": 1]], "title": "More"], ["visible": [["title": "Three", "index": 2]], "more": []]]])
+    expect(state("items") == [
+        ["title": "One", "id": 0, "icon": "menu_apps"],
+        ["title": "More", "icon": "menu_apps", "items": [["title": "Two", "id": 1, "icon": "menu_apps"]]],
+        ["title": "Three", "id": 2, "icon": "menu_apps"]])
+    handle("menu", args: [[]])
+    expect(state("items") == [])
+}

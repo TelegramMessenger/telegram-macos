@@ -1,0 +1,3 @@
+component ProfileSectionSurface(part, height, first = false, colored = false) {
+    Spacer().frame(height: height).fillWidth()
+}

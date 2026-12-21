@@ -1,0 +1,120 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state statsHeight = 64
+state scrollInset = 8
+state placeholderHeight = 60
+state placeholder = false
+state directRenderer = false
+state renderer = ""
+state backoff = false
+state webKit = false
+state attached = false
+state ready = false
+state snapshot = false
+state frozen = false
+state statsEnabled = false
+state sampling = null
+state viewport = ["width": 0, "height": 0]
+state ink = ["width": 0]
+state previous = null
+state stats = null
+state scrollDecided = false
+
+func showSnapshot() = frozen || (!ready && snapshot)
+func unavailable() = placeholder || (backoff && !webKit && !attached)
+func percent(seconds, elapsed) = fixed(seconds * 100 / elapsed, 1) + "%"
+func megabytes(bytes) = fixed(bytes / 1048576, 0) + " MB"
+func kilobytes(bytes) = fixed(bytes / 1024, bytes < 10240 ? 1 : 0) + " KB"
+
+func statsText(s, p) {
+    let elapsed = s.time - p.time
+    let js = percent((s.js - p.js) / 1000, elapsed)
+    let engine = webKit ? l10n("HTMLRender.Engine.WebKit") : l10n("HTMLRender.Engine.Twidget")
+    let heap = s.heap == null ? "" : " · heap " + megabytes(s.heap)
+    let pool = webKit ? "\nWebKit pool \(s.pool) ready · \(s.recycled) reused" : ""
+    let draw = s.render == null || p.render == null ? "" : "\nlitehtml " + percent((s.render - p.render) / 1000, elapsed) + " · \(s.layers) layers"
+    let share = s.zlib > 0 ? min(100, s.images / s.zlib * 100) : 0
+    let sizes = "\nzlib " + kilobytes(s.zlib) + " (raw " + kilobytes(s.raw) + ") · images " + kilobytes(s.images) + " (" + fixed(share, 0) + "%)"
+    let app = webKit ? "\nApp only (excludes WebKit)" : "\nApp"
+    return engine + "  Nova " + js + heap + pool + draw + sizes + app + " " + percent(s.cpu - p.cpu, elapsed) + " · " + megabytes(s.memory)
+}
+
+on observe(enabled, mounted) {
+    sampling.cancel()
+    sampling = null
+    statsEnabled = enabled
+    if mounted && enabled {
+        sampling = every(1) { emit("measure") }
+    } else {
+        previous = null
+        stats = null
+    }
+}
+
+on sample(s) {
+    previous = stats
+    stats = s
+}
+
+on reset() {
+    previous = null
+    stats = null
+    scrollDecided = false
+    attached = false
+    renderer = ""
+    ready = false
+    snapshot = false
+    frozen = false
+}
+
+on wheel(dx, dy, single, start, finish) {
+    let horizontal = abs(dx) > abs(dy)
+    if single {
+        emit("route", horizontal ? "horizontal" : "parent")
+    } else if scrollDecided && !start {
+        emit("route", "continue")
+    } else if dx == 0 && dy == 0 && !finish {
+        scrollDecided = false
+        emit("route", "wait")
+    } else {
+        scrollDecided = true
+        emit("route", !finish && horizontal ? "horizontal" : "parent")
+    }
+}
+
+ZStack {
+    if !placeholder {
+        VStack(spacing: 0, alignment: .leading) {
+            ZStack {
+                if showSnapshot() {
+                    Media("html.snapshot").fillWidth().fillHeight().id("snapshot")
+                }
+                if directRenderer {
+                    for key in (renderer == "" ? [] : [renderer]) key key {
+                        Media("html.surface").fillWidth().fillHeight().id(key)
+                    }
+                } else {
+                    Media("html.surface").fillWidth().fillHeight().id("surface")
+                }
+            }.fillWidth().grow().id("surfaceViewport")
+            if statsEnabled {
+                ZStack(alignment: .topLeading) {
+                    if previous != null && stats != null && stats.time - previous.time > 0.2 {
+                        let summary = statsText(stats, previous)
+                        let lines = count(split(summary, "\n"))
+                        let panelHeight = min(statsHeight - 4, 8 + 13 * lines)
+                        HTMLStatsPanel(width: min(viewport.width, ink.width + 12), textWidth: max(512, viewport.width), height: panelHeight) {
+                            HTMLStatsText(summary: summary).geometry($ink).margin(h: 6, top: 4).id("statistics")
+                        }
+                    }
+                }.fillWidth().frame(height: statsHeight).geometry($viewport)
+            }
+        }.fillWidth().fillHeight()
+    }
+    if unavailable() {
+        TintedLabel(text: l10n("HTMLWidget.Store.WidgetUnavailable"), ink: "text@0.75|text@0.796").accessibility(role: "staticText").lineLimit(1)
+            .margin(h: 8).offset(x: 0.5).aboveNatives().id("unavailable")
+    }
+}.fillWidth().fillHeight().clip()

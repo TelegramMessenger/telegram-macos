@@ -1,133 +1,101 @@
 import AppKit
 import XCTest
-import TGUIKit
-@testable import PhoneInputComponents
+import InputDataUI
+import LoomCompiler
+import LoomCore
+import LoomTelegram
+@testable import LoomUI
+import LoomAppKit; import Colors
+@testable import AuthUI
 
 final class AuthPhoneGhostRenderingTests: XCTestCase {
-    private final class Backdrop: NSView {
-        let color: NSColor
-
-        init(frame: NSRect, color: NSColor) {
-            self.color = color
-            super.init(frame: frame)
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        override var isFlipped: Bool { true }
-
-        override func draw(_ dirtyRect: NSRect) {
-            color.setFill()
-            dirtyRect.fill()
-        }
-    }
-
-    private final class SmoothedText: NSView {
-        let text: NSAttributedString
-        let smooth: Bool
-
-        init(frame: NSRect, text: NSAttributedString, smooth: Bool) {
-            self.text = text
-            self.smooth = smooth
-            super.init(frame: frame)
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        override var isFlipped: Bool { true }
-
-        override func draw(_ dirtyRect: NSRect) {
-            guard let context = NSGraphicsContext.current?.cgContext else { return }
-            context.setAllowsFontSmoothing(smooth)
-            context.setShouldSmoothFonts(smooth)
-            text.draw(at: .zero)
-        }
-    }
-
-    private let background = NSColor(deviceRed: 0.1, green: 0.1, blue: 0.1, alpha: 1)
-
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
     }
 
-    private func ghostText(_ string: String, hidden: Int = 0) -> NSAttributedString {
-        let text = NSMutableAttributedString(string: string, attributes: [
-            .font: NSFont.code(.title),
-            .foregroundColor: NSColor(deviceRed: 0.7, green: 0.7, blue: 0.7, alpha: 1),
-        ])
-        if hidden > 0 {
-            text.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: 0, length: hidden))
+    private func hint(pattern: String?, length: Int) throws -> Element {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<3 { root.deleteLastPathComponent() }
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/AuthUI/Loom/auth.phone.loom"), encoding: .utf8)
+        let libraries = LoomTelegramLibraries.registry()
+        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let base = LoomUIEnvironment {
+            LoomUIContext(theme: .dark, localize: { $0 == "Login.phoneFieldPlaceholder" ? "phone number" : $0 })
         }
-        return text
+        let context = AuthPhoneFieldLoomControl.environment(base, fields: AuthPhoneFields()).context
+        let data: Value = .record(["ready": .bool(true), "codeWidth": .int(24), "numberPattern": pattern.map(Value.string) ?? .null, "numberLength": .int(length)])
+        let view = LoomView(document: document, context: context, initialState: ["data": data], frame: NSRect(x: 0, y: 0, width: 380, height: 600), trust: .app)
+        view.updateNow()
+        return try XCTUnwrap(view.element(id: "phoneHint"))
     }
 
-    private func ink(of content: (NSRect) -> NSView, scale: Int) throws -> Double {
-        let bounds = NSRect(x: 0, y: 0, width: 220, height: 30)
-        let backdrop = Backdrop(frame: bounds, color: background)
-        backdrop.addSubview(content(NSRect(x: 2, y: 2, width: 216, height: 22)))
-        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width) * scale, pixelsHigh: Int(bounds.height) * scale, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-        rep.size = bounds.size
-        backdrop.cacheDisplay(in: bounds, to: rep)
-        let corner = try XCTUnwrap(rep.colorAt(x: 0, y: 0)?.usingColorSpace(.deviceRGB))
+    private func ink(scale: Int, draw: (CGContext) -> Void) throws -> Double {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 220 * scale, pixelsHigh: 30 * scale, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: rep)).cgContext
+        context.translateBy(x: 0, y: CGFloat(rep.pixelsHigh))
+        context.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
+        context.setFillColor(NSColor(deviceWhite: 0.1, alpha: 1).cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 220, height: 30))
+        context.translateBy(x: 2, y: 2)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        draw(context)
+        NSGraphicsContext.restoreGraphicsState()
+        let background = try XCTUnwrap(rep.colorAt(x: 0, y: 0)).redComponent
         var total = 0.0
         for y in 0..<rep.pixelsHigh {
             for x in 0..<rep.pixelsWide {
-                let color = try XCTUnwrap(rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
-                total += abs(Double(color.redComponent) - Double(corner.redComponent))
+                let red = try XCTUnwrap(rep.colorAt(x: x, y: y)).redComponent
+                total += abs(Double(red - background))
             }
         }
         return total
     }
 
-    private func ghost(_ text: NSAttributedString) -> (NSRect) -> NSView {
-        { frame in
-            let view = AuthPhoneGhostView(frame: frame)
-            view.text = text
-            return view
+    private func checkInk(_ box: TextBox, text: String, hidden: Int = 0) throws {
+        let color = NSColor(deviceWhite: 0.7, alpha: 1)
+        let reference = NSMutableAttributedString(string: text, attributes: [.font: NSFont.code(.title), .foregroundColor: color])
+        if hidden > 0 {
+            reference.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: 0, length: hidden))
+        }
+        for scale in 1...2 {
+            let expected = try ink(scale: scale) { context in
+                context.setAllowsFontSmoothing(scale == 1)
+                context.setShouldSmoothFonts(scale == 1)
+                reference.draw(at: .zero)
+            }
+            let actual = try ink(scale: scale) { context in
+                box.draw(in: context, color: color.cgColor, height: box.size.height, backingScale: CGFloat(scale))
+            }
+            XCTAssertGreaterThan(expected, 0)
+            XCTAssertEqual(actual, expected, accuracy: expected * 0.005)
         }
     }
 
-    private func reference(_ text: NSAttributedString, smooth: Bool) -> (NSRect) -> NSView {
-        { SmoothedText(frame: $0, text: text, smooth: smooth) }
+    func testThePatternLeavesSpaceForDigitsAndUsesTheEditorsFontAndSmoothing() throws {
+        let element = try hint(pattern: "XXX XXX XXXX", length: 2)
+        XCTAssertEqual(element.style.text, "  - --- ----")
+        let box = try XCTUnwrap(element.textLayout as? TextBox)
+        XCTAssertTrue(box.smoothFonts(at: 1))
+        XCTAssertFalse(box.smoothFonts(at: 2))
+        let attributes = try XCTUnwrap(box.attributed(NSRange(location: 0, length: 12)))
+        XCTAssertEqual(attributes.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, .code(.title))
+        try checkInk(box, text: "--- --- ----", hidden: 2)
     }
 
-    func testThePlaceholderGhostIsDrawnWithoutFontSmoothingOnARetinaBacking() throws {
-        let text = ghostText("phone number")
-        let ghostInk = try ink(of: ghost(text), scale: 2)
-        let unsmoothedInk = try ink(of: reference(text, smooth: false), scale: 2)
-        let smoothedInk = try ink(of: reference(text, smooth: true), scale: 2)
-        XCTAssertGreaterThan(unsmoothedInk, 0)
-        try XCTSkipUnless(smoothedInk > unsmoothedInk * 1.1)
-        XCTAssertEqual(ghostInk, unsmoothedInk, accuracy: unsmoothedInk * 0.005)
+    func testCompleteAndLongerNumbersHideTheHint() throws {
+        XCTAssertEqual(try hint(pattern: "XXX XXX XXXX", length: 12).style.text, "")
+        XCTAssertEqual(try hint(pattern: "XXX XXX XXXX", length: 13).style.text, "")
     }
 
-    func testThePatternGhostIsDrawnWithoutFontSmoothingOnARetinaBacking() throws {
-        let text = ghostText("--- --- ----", hidden: 2)
-        let ghostInk = try ink(of: ghost(text), scale: 2)
-        let unsmoothedInk = try ink(of: reference(text, smooth: false), scale: 2)
-        XCTAssertGreaterThan(unsmoothedInk, 0)
-        XCTAssertEqual(ghostInk, unsmoothedInk, accuracy: unsmoothedInk * 0.005)
-    }
-
-    func testTheGhostKeepsFontSmoothingOnAOneXBacking() throws {
-        let text = ghostText("phone number")
-        let ghostInk = try ink(of: ghost(text), scale: 1)
-        let smoothedInk = try ink(of: reference(text, smooth: true), scale: 1)
-        let unsmoothedInk = try ink(of: reference(text, smooth: false), scale: 1)
-        XCTAssertGreaterThan(smoothedInk, 0)
-        try XCTSkipUnless(smoothedInk > unsmoothedInk * 1.05)
-        XCTAssertEqual(ghostInk, smoothedInk, accuracy: smoothedInk * 0.005)
-    }
-
-    func testTheHiddenPrefixOfTheGhostDrawsNothing() throws {
-        let text = ghostText("--- --- ----", hidden: 12)
-        XCTAssertEqual(try ink(of: ghost(text), scale: 2), 0, accuracy: 0.001)
-    }
-
-    func testTheGhostNeverTakesClicksAndIsNotAnAccessibilityElement() {
-        let view = AuthPhoneGhostView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
-        XCTAssertNil(view.hitTest(NSPoint(x: 10, y: 10)))
-        XCTAssertFalse(view.isAccessibilityElement())
+    func testTheLocalizedPlaceholderOnlyAppearsWhenEmptyWithoutAPattern() throws {
+        let element = try hint(pattern: nil, length: 0)
+        XCTAssertEqual(element.style.text, "phone number")
+        let box = try XCTUnwrap(element.textLayout as? TextBox)
+        XCTAssertTrue(box.smoothFonts(at: 1))
+        XCTAssertFalse(box.smoothFonts(at: 2))
+        try checkInk(box, text: "phone number")
+        XCTAssertEqual(try hint(pattern: nil, length: 1).style.text, "")
     }
 }

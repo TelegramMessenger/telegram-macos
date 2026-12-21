@@ -1,15 +1,12 @@
-#if canImport(AppKit)
 import AppKit
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
-/// Applying a list to a paragraph carrying interior soft "\n"s splits it into one item per line
-/// (blank lines dropped) instead of making one tall multi-line item.
 @available(macOS 12, *)
 final class CanvasListNormalizeTests: AppKitTestCase {
     func test_setListOnMultilineParagraph_splitsIntoOneItemPerLine() {
-        let v = DocumentCanvasView()
+        let v = DocumentCanvasSession()
         v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "one\ntwo\n\nthree")]))], width: 400)
         _ = hostInWindow(v)
         v.layoutSubtreeIfNeeded()
@@ -24,7 +21,7 @@ final class CanvasListNormalizeTests: AppKitTestCase {
     }
 
     func test_setListOnSingleLineParagraph_keepsOneItem() {
-        let v = DocumentCanvasView()
+        let v = DocumentCanvasSession()
         v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "solo")]))], width: 400)
         _ = hostInWindow(v)
         v.layoutSubtreeIfNeeded()
@@ -35,4 +32,3 @@ final class CanvasListNormalizeTests: AppKitTestCase {
         XCTAssertEqual(items[0].listMembership?.marker, .bullet)
     }
 }
-#endif

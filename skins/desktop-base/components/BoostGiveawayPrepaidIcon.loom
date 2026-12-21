@@ -1,0 +1,5 @@
+component BoostGiveawayPrepaidIcon(prepaid) {
+    ZStack {
+        Glyph(name: prepaid.icon, color: .white).frame(width: prepaid.glyphWidth, height: prepaid.glyphHeight)
+    }.frame(width: 35, height: 35).gradient(colors: [prepaid.bottom, prepaid.top], start: [0, 0.2], end: [0, 1]).cornerRadius(17.5).margin(trailing: 10).id("prepaid.icon")
+}

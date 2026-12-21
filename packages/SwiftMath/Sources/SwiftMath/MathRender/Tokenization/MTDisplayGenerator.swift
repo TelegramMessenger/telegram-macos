@@ -1,4 +1,3 @@
-import Cocoa
 import Foundation
 import CoreGraphics
 import CoreText
@@ -51,20 +50,14 @@ class MTDisplayGenerator {
         return allDisplays
     }
 
-    /// Line metrics for spacing calculation
     struct LineMetrics {
-        let ascent: CGFloat
         let descent: CGFloat
-        var height: CGFloat { ascent + descent }
     }
 
-    /// Generate displays for a single line
     private func generateLine(_ elements: [MTBreakableElement], at position: CGPoint) -> ([MTDisplay], LineMetrics) {
         var displays: [MTDisplay] = []
         var xOffset: CGFloat = 0
 
-        // Calculate line metrics
-        let lineAscent = elements.map { $0.ascent }.max() ?? 0
         let lineDescent = elements.map { $0.descent }.max() ?? 0
 
         // Baseline y position
@@ -133,7 +126,7 @@ class MTDisplayGenerator {
             }
         }
 
-        return (displays, LineMetrics(ascent: lineAscent, descent: lineDescent))
+        return (displays, LineMetrics(descent: lineDescent))
     }
 
     /// Render a group of elements (base + scripts) and return the horizontal advance
@@ -166,14 +159,14 @@ class MTDisplayGenerator {
 
                 switch element.content {
                 case .text(let text):
-                    let display = createTextDisplay(text, at: basePosition, element: element, hasScript: hasScripts)
+                    let display = createTextDisplay(text, at: basePosition, element: element)
                     displays.append(display)
                 case .display(let preRenderedDisplay):
                     let mutableDisplay = preRenderedDisplay
                     mutableDisplay.position = basePosition
                     displays.append(mutableDisplay)
                 case .operator(let op, _):
-                    let display = createTextDisplay(op, at: basePosition, element: element, hasScript: hasScripts)
+                    let display = createTextDisplay(op, at: basePosition, element: element)
                     displays.append(display)
                 default:
                     break
@@ -291,12 +284,9 @@ class MTDisplayGenerator {
         for element in groupElements {
             if case .script(let scriptDisplay, let isSuper) = element.content {
                 let scriptShift = isSuper ? superScriptShiftUp : -subscriptShiftDown
-                let scriptType: MTMathListDisplay.LinePosition = isSuper ? .superscript : .ssubscript
-                // Superscripts get delta added, subscripts don't (matches MTTypesetter line 622, 624)
                 let deltaOffset = isSuper ? delta : 0
                 let scriptPosition = CGPoint(x: position.x + baseWidth + deltaOffset, y: position.y + scriptShift)
 
-                // Reset the scriptDisplay's position to (0, 0) since it will be positioned by the wrapper
                 let mutableScript = scriptDisplay
                 mutableScript.position = CGPoint.zero
 
@@ -304,9 +294,7 @@ class MTDisplayGenerator {
                     withDisplays: [mutableScript],
                     range: scriptDisplay.range
                 )
-                wrappedScript.type = scriptType
                 wrappedScript.position = scriptPosition
-                wrappedScript.index = 0  // Index of the base atom this script belongs to
 
                 displays.append(wrappedScript)
             }
@@ -348,16 +336,7 @@ class MTDisplayGenerator {
     }
 
     /// Create a text display for a character or string
-    private func createTextDisplay(_ text: String, at position: CGPoint, element: MTBreakableElement, hasScript: Bool = false) -> MTDisplay {
-        let attrString = NSMutableAttributedString(string: text)
-        attrString.addAttribute(
-            NSAttributedString.Key(kCTFontAttributeName as String),
-            value: font.ctFont as Any,
-            range: NSMakeRange(0, attrString.length)
-        )
-
-        // If the atom was fused (multiple ordinary chars combined), use fusedAtoms
-        // Otherwise, use the original atom
+    private func createTextDisplay(_ text: String, at position: CGPoint, element: MTBreakableElement) -> MTDisplay {
         let atoms: [MTMathAtom]
         if !element.originalAtom.fusedAtoms.isEmpty {
             atoms = element.originalAtom.fusedAtoms
@@ -366,15 +345,12 @@ class MTDisplayGenerator {
         }
 
         let display = MTCTLineDisplay(
-            withString: attrString,
+            text: text,
             position: position,
             range: element.indexRange,
             font: font,
             atoms: atoms
         )
-
-        // Mark if this base element has associated scripts
-        display.hasScript = hasScript
 
         return display
     }

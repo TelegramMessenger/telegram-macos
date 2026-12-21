@@ -1,0 +1,18 @@
+import loginWidget
+
+state codes = ["12", "34"]
+state accounts = nil from loginWidget.accounts()
+state emoji = nil from loginWidget.emoji(codes)
+state refreshed = nil
+state verified = nil
+state accepted = nil
+
+on choose() { loginWidget.chooseAccount("picked", "1") }
+on decline() { loginWidget.decline("1") }
+on refresh() { refreshed = await loginWidget.refresh("1") }
+on verify() { verified = await loginWidget.verify("1", "34") }
+on accept() { accepted = await loginWidget.accept("1", true, false, "34") }
+
+VStack {
+    Text(accounts == nil ? "" : accounts.preferred)
+}

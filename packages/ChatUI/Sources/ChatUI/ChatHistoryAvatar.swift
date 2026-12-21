@@ -1,16 +1,11 @@
-import Cocoa
-import TGUIKit
-import ChatHistoryModel
+import LoomCore
+import Postbox
 
 enum ChatHistoryAvatar {
-    static func makePhotoView(_ item: any ChatFloatingAvatarRow) -> ChatAvatarView {
-        let avatar = ChatAvatarView(frame: NSMakeSize(36, 36).bounds)
-        avatar.setFrameSize(36,36)
-        
-        if let peer = item.peer {
-            avatar.setPeer(item: item, peer: peer, storyStats: item.entry.additionalData.authorStoryStats, message: item.message)
-        }
+    static func makeLoomAvatar(_ item: any ChatFloatingAvatarRow, peer: Peer, videoEnabled: Bool, document: Document) -> ChatLoomAvatar {
+        let avatar = ChatLoomAvatar(document, placement: .floating)
+        avatar.view.setFrameSize(ChatFloatingAvatarNode.size)
+        avatar.update(item, peer: peer, videoEnabled: videoEnabled)
         return avatar
     }
 }
-

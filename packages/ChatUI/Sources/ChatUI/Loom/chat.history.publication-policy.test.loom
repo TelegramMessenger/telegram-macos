@@ -1,0 +1,29 @@
+test "The first message selection is read only for an empty list, explicit refresh, or unknown state" {
+    expect(state("selectionReads") == [false, true, true, true, true, true, true, true])
+}
+
+test "Leaving selection holds the exit and animates even without a requested animation" {
+    expect(selectionDirective(2) == 7)
+    expect(selectionDirective(5) == 7)
+    expect(selectionDirective(7) == 5)
+    expect(selectionDirective(8) == 0)
+    expect(selectionDirective(17) == 4)
+}
+
+test "Identity checking can be skipped for invalidation or signals, and refresh blocks a clear-only shortcut" {
+    expect(publicationDirective(0) == 0)
+    expect(publicationDirective(8) == 1)
+    expect(publicationDirective(16) == 2)
+    expect(publicationDirective(24) == 3)
+    expect(publicationDirective(17) == 1)
+    expect(publicationDirective(18) == 1)
+    expect(publicationDirective(20) == 1)
+}
+
+test "Flight return wins over insertion, insertion wins over morph, and only ordinary signals request a clear" {
+    expect(state("rowSignalDirectives") == [8, 1, 5, 1, 6, 1, 5, 1])
+}
+
+test "A deferred clear shortcuts only with no queued publication and both row-publisher inputs" {
+    expect(state("clearDirectives") == [false, false, false, false, false, false, true, false])
+}

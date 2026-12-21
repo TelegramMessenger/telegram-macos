@@ -1,0 +1,4 @@
+test "Folder menu applies custom emoji at UTF-16 offsets and honors animation" {
+    expect(foldersItem([["title": "😀 x", "id": 24, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "123"]]]])[0].items[0].spans[1].emoji == "123")
+    expect(foldersItem([["title": "😀 x", "id": 24, "animated": false, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "123"]]]])[0].items[0].spans[1].emoji == "123:still")
+}

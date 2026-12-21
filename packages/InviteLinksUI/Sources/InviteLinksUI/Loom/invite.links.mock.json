@@ -1,0 +1,439 @@
+{
+    "width": 400,
+    "height": 1400,
+    "state": {
+        "width": 400
+    },
+    "libraries": {
+        "time.now": {
+            "value": 1765800000
+        },
+        "peers.inviteLinks": {
+            "value": {
+                "ready": true,
+                "isAdmin": false,
+                "isChannel": false,
+                "primary": {
+                    "url": "https://t.me/+AbCdEfGhIjK",
+                    "revoked": false,
+                    "permanent": true,
+                    "approval": false,
+                    "joined": 3
+                },
+                "publicURL": null,
+                "joined": [
+                    "peer:5",
+                    "peer:6",
+                    "peer:7"
+                ],
+                "active": [
+                    {
+                        "url": "https://t.me/+First",
+                        "revoked": false,
+                        "permanent": false,
+                        "approval": false,
+                        "title": "Newsletter",
+                        "joined": 12,
+                        "expires": 1765818000,
+                        "start": 1765796400
+                    },
+                    {
+                        "url": "https://t.me/+Second",
+                        "revoked": false,
+                        "permanent": false,
+                        "approval": false,
+                        "limit": 10,
+                        "joined": 10
+                    },
+                    {
+                        "url": "https://t.me/+Third",
+                        "revoked": false,
+                        "permanent": false,
+                        "approval": true,
+                        "joined": 2,
+                        "requested": 4,
+                        "expires": 1765799900
+                    }
+                ],
+                "revoked": [
+                    {
+                        "url": "https://t.me/+Old",
+                        "revoked": true,
+                        "permanent": false,
+                        "approval": false,
+                        "joined": 0
+                    },
+                    {
+                        "url": "https://t.me/+Older",
+                        "revoked": true,
+                        "permanent": false,
+                        "approval": false,
+                        "joined": 7,
+                        "title": "Spring campaign"
+                    }
+                ],
+                "creators": [
+                    {
+                        "id": "1",
+                        "title": "Alice Cooper",
+                        "avatar": "peer:1",
+                        "count": 4
+                    },
+                    {
+                        "id": "2",
+                        "title": "Bob",
+                        "avatar": "peer:2",
+                        "count": 1
+                    }
+                ],
+                "canLoadMore": false,
+                "totalCount": 5,
+                "peer": {
+                    "id": "100",
+                    "title": "Design Chat"
+                },
+                "admin": null
+            }
+        }
+    },
+    "scenarios": {
+        "channelEmpty": {
+            "libraries": {
+                "peers.inviteLinks": {
+                    "value": {
+                        "ready": true,
+                        "isAdmin": false,
+                        "isChannel": true,
+                        "primary": {
+                            "url": "https://t.me/+Chan",
+                            "revoked": false,
+                            "permanent": true,
+                            "approval": false,
+                            "joined": 0
+                        },
+                        "publicURL": null,
+                        "joined": [],
+                        "active": [],
+                        "revoked": [],
+                        "creators": [],
+                        "canLoadMore": false,
+                        "totalCount": 5,
+                        "peer": {
+                            "id": "100",
+                            "title": "Design Chat"
+                        },
+                        "admin": null
+                    }
+                }
+            }
+        },
+        "loading": {
+            "libraries": {
+                "peers.inviteLinks": {
+                    "value": {
+                        "ready": true,
+                        "isAdmin": false,
+                        "isChannel": false,
+                        "primary": {
+                            "url": "https://t.me/+AbCdEfGhIjK",
+                            "revoked": false,
+                            "permanent": true,
+                            "approval": false,
+                            "joined": 3
+                        },
+                        "publicURL": null,
+                        "joined": [
+                            "peer:5",
+                            "peer:6",
+                            "peer:7"
+                        ],
+                        "active": null,
+                        "revoked": [],
+                        "creators": [],
+                        "canLoadMore": false,
+                        "totalCount": 5,
+                        "peer": {
+                            "id": "100",
+                            "title": "Design Chat"
+                        },
+                        "admin": null
+                    }
+                }
+            }
+        },
+        "admin": {
+            "libraries": {
+                "peers.inviteLinks": {
+                    "value": {
+                        "ready": true,
+                        "isAdmin": true,
+                        "isChannel": false,
+                        "primary": {
+                            "url": "https://t.me/+AbCdEfGhIjK",
+                            "revoked": false,
+                            "permanent": true,
+                            "approval": false,
+                            "joined": 3
+                        },
+                        "publicURL": null,
+                        "joined": [
+                            "peer:5",
+                            "peer:6",
+                            "peer:7"
+                        ],
+                        "active": [
+                            {
+                                "url": "https://t.me/+First",
+                                "revoked": false,
+                                "permanent": false,
+                                "approval": false,
+                                "title": "Newsletter",
+                                "joined": 12,
+                                "expires": 1765818000,
+                                "start": 1765796400
+                            }
+                        ],
+                        "revoked": [
+                            {
+                                "url": "https://t.me/+Old",
+                                "revoked": true,
+                                "permanent": false,
+                                "approval": false,
+                                "joined": 0
+                            }
+                        ],
+                        "creators": [],
+                        "canLoadMore": false,
+                        "totalCount": 5,
+                        "peer": {
+                            "id": "100",
+                            "title": "Design Chat"
+                        },
+                        "admin": {
+                            "id": "9",
+                            "title": "Bob",
+                            "bot": false
+                        }
+                    }
+                }
+            }
+        },
+        "adminNoActive": {
+            "libraries": {
+                "peers.inviteLinks": {
+                    "value": {
+                        "ready": true,
+                        "isAdmin": true,
+                        "isChannel": false,
+                        "primary": {
+                            "url": "https://t.me/+AbCdEfGhIjK",
+                            "revoked": false,
+                            "permanent": true,
+                            "approval": false,
+                            "joined": 3
+                        },
+                        "publicURL": null,
+                        "joined": [
+                            "peer:5",
+                            "peer:6",
+                            "peer:7"
+                        ],
+                        "active": [],
+                        "revoked": [
+                            {
+                                "url": "https://t.me/+Old",
+                                "revoked": true,
+                                "permanent": false,
+                                "approval": false,
+                                "joined": 0
+                            },
+                            {
+                                "url": "https://t.me/+Older",
+                                "revoked": true,
+                                "permanent": false,
+                                "approval": false,
+                                "joined": 7,
+                                "title": "Spring campaign"
+                            }
+                        ],
+                        "creators": [
+                            {
+                                "id": "1",
+                                "title": "Alice Cooper",
+                                "avatar": "peer:1",
+                                "count": 4
+                            }
+                        ],
+                        "canLoadMore": false,
+                        "totalCount": 5,
+                        "peer": {
+                            "id": "100",
+                            "title": "Design Chat"
+                        },
+                        "admin": {
+                            "id": "9",
+                            "title": "Bob",
+                            "bot": false
+                        }
+                    }
+                }
+            }
+        },
+        "adminLoading": {
+            "libraries": {
+                "peers.inviteLinks": {
+                    "value": {
+                        "ready": true,
+                        "isAdmin": true,
+                        "isChannel": false,
+                        "primary": {
+                            "url": "https://t.me/+AbCdEfGhIjK",
+                            "revoked": false,
+                            "permanent": true,
+                            "approval": false,
+                            "joined": 3
+                        },
+                        "publicURL": null,
+                        "joined": [
+                            "peer:5",
+                            "peer:6",
+                            "peer:7"
+                        ],
+                        "active": null,
+                        "revoked": [],
+                        "creators": [],
+                        "canLoadMore": false,
+                        "totalCount": 5,
+                        "peer": {
+                            "id": "100",
+                            "title": "Design Chat"
+                        },
+                        "admin": null
+                    }
+                }
+            }
+        },
+        "adminNothing": {
+            "libraries": {
+                "peers.inviteLinks": {
+                    "value": {
+                        "ready": true,
+                        "isAdmin": true,
+                        "isChannel": false,
+                        "primary": {
+                            "url": "https://t.me/+AbCdEfGhIjK",
+                            "revoked": false,
+                            "permanent": true,
+                            "approval": false,
+                            "joined": 3
+                        },
+                        "publicURL": null,
+                        "joined": [
+                            "peer:5",
+                            "peer:6",
+                            "peer:7"
+                        ],
+                        "active": [],
+                        "revoked": [],
+                        "creators": [],
+                        "canLoadMore": false,
+                        "totalCount": 5,
+                        "peer": {
+                            "id": "100",
+                            "title": "Design Chat"
+                        },
+                        "admin": null
+                    }
+                }
+            }
+        },
+        "public": {
+            "libraries": {
+                "peers.inviteLinks": {
+                    "value": {
+                        "ready": true,
+                        "isAdmin": false,
+                        "isChannel": false,
+                        "primary": null,
+                        "publicURL": "https://t.me/designchat",
+                        "joined": [
+                            "peer:5",
+                            "peer:6",
+                            "peer:7"
+                        ],
+                        "active": [
+                            {
+                                "url": "https://t.me/+First",
+                                "revoked": false,
+                                "permanent": false,
+                                "approval": false,
+                                "title": "Newsletter",
+                                "joined": 12,
+                                "expires": 1765818000,
+                                "start": 1765796400
+                            },
+                            {
+                                "url": "https://t.me/+Second",
+                                "revoked": false,
+                                "permanent": false,
+                                "approval": false,
+                                "limit": 10,
+                                "joined": 10
+                            },
+                            {
+                                "url": "https://t.me/+Third",
+                                "revoked": false,
+                                "permanent": false,
+                                "approval": true,
+                                "joined": 2,
+                                "requested": 4,
+                                "expires": 1765799900
+                            }
+                        ],
+                        "revoked": [],
+                        "creators": [],
+                        "canLoadMore": false,
+                        "totalCount": 5,
+                        "peer": {
+                            "id": "100",
+                            "title": "Design Chat"
+                        },
+                        "admin": null
+                    }
+                }
+            }
+        },
+        "wide": {
+            "width": 900,
+            "height": 1400,
+            "state": {
+                "width": 900
+            }
+        },
+        "notReady": {
+            "libraries": {
+                "peers.inviteLinks": {
+                    "value": {
+                        "ready": false,
+                        "peer": {
+                            "id": "100",
+                            "title": null
+                        },
+                        "admin": null
+                    }
+                }
+            }
+        },
+        "revokePending": {
+            "state": {
+                "busy": "https://t.me/+First"
+            }
+        },
+        "primaryRevokePending": {
+            "theme": "dark",
+            "state": {
+                "busy": "https://t.me/+AbCdEfGhIjK"
+            }
+        }
+    }
+}

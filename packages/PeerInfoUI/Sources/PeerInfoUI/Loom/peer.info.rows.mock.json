@@ -1,0 +1,112 @@
+{
+ "scenarios": {
+  "ownPhone": {
+   "state": {"data": {"rows": [{"id": "p", "index": 0, "info": true, "profileStyle": true, "field": "phone", "kind": "ownPhone", "label": "Phone", "labelColor": "secondary", "plain": "+1 555 0105", "spans": [{"text": "+1 555 0105"}], "position": "single", "canCopy": true}]}}
+  }
+ },
+ "width": 380,
+ "height": 308,
+ "state": {
+  "data": {
+   "rows": [
+    {
+     "id": "c2/r0",
+     "index": 0,
+     "field": "phone",
+     "label": "mobile",
+     "labelColor": "secondary",
+     "spans": [
+      {
+       "text": "+1 555 0105"
+      }
+     ],
+     "border": true,
+     "button": "",
+     "qr": false,
+     "selectable": true,
+     "plain": "+1 555 0105",
+     "buttonX": 350,
+     "buttonY": 18,
+     "buttonW": 20,
+     "buttonH": 20,
+     "buttonLabel": "Copy",
+     "qrX": 326,
+     "qrY": 18,
+     "qrW": 20,
+     "qrH": 20,
+     "desc": "",
+     "card": "c2/",
+     "info": true
+    },
+    {
+     "id": "c2/r1",
+     "index": 1,
+     "field": "username",
+     "label": "username",
+     "labelColor": "secondary",
+     "spans": [
+      {
+       "text": "@ada"
+      }
+     ],
+     "border": true,
+     "button": "",
+     "qr": false,
+     "selectable": true,
+     "plain": "@ada",
+     "buttonX": 350,
+     "buttonY": 18,
+     "buttonW": 20,
+     "buttonH": 20,
+     "buttonLabel": "Copy",
+     "qrX": 326,
+     "qrY": 18,
+     "qrW": 20,
+     "qrH": 20,
+     "desc": "",
+     "card": "c2/",
+     "info": true
+    },
+    {
+     "id": "c2/r2",
+     "index": 2,
+     "field": "bio",
+     "label": "bio",
+     "labelColor": "secondary",
+     "spans": [
+      {
+       "text": "Mathematician and writer"
+      }
+     ],
+     "border": false,
+     "button": "",
+     "qr": false,
+     "selectable": true,
+     "plain": "Mathematician and writer",
+     "buttonX": 350,
+     "buttonY": 18,
+     "buttonW": 20,
+     "buttonH": 20,
+     "buttonLabel": "Copy",
+     "qrX": 326,
+     "qrY": 18,
+     "qrW": 20,
+     "qrH": 20,
+     "desc": "",
+     "kind": "about",
+     "hasMenu": true,
+     "launchTitle": "",
+     "card": "c2/",
+     "info": true
+    }
+   ],
+   "separator": "separator",
+   "icon": "",
+   "fill": "card",
+   "fillClear": "#ffffff00",
+   "width": 380,
+   "resizeDuration": 0,
+   "key": "c2/"
+  }
+ }
+}

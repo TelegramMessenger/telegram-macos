@@ -3,8 +3,6 @@
 import PackageDescription
 import Foundation
 
-let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
-
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
@@ -12,17 +10,11 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("LottiePlayer", "../LottiePlayer"),
-    ("SoftwareVideoPlayer", "../SoftwareVideoPlayer"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("InlineStickers", "../InlineStickers"),
-    ("InlineMediaGrid", "../InlineMediaGrid"),
+    ("TelegramMedia", "../TelegramMedia"),
+    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
-    ("FilePanelHooks", "../FilePanelHooks"),
-    ("ShortPeerRow", "../ShortPeerRow"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("PerfLab", "../PerfLab"),
 ]
 
 let package = Package(
@@ -34,6 +26,7 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -42,11 +35,11 @@ let package = Package(
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/EntertainmentUI",
-            exclude: ["Loom"],
-            swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "EntertainmentUITests",
             dependencies: [

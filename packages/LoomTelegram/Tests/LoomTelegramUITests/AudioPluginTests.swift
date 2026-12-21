@@ -359,13 +359,20 @@ final class AudioGalleryTests: XCTestCase {
         Loom3D.install()
         Loom3D.headless = true
         let pages = LoomGallery.sections.first { $0.title == "Audio" }?.pages ?? []
-        XCTAssertEqual(pages.map(\.id), ["audio-effects", "audio-music", "audio-2d", "audio-3d", "audio-pause"])
+        XCTAssertEqual(pages.map(\.id), ["audio-effects", "audio-music", "audio-2d", "audio-3d", "audio-pause", "haptics"])
         for page in pages {
             let doc = try LoomCompiler.compile(page.source, prelude: LoomPrelude.telegram)
-            XCTAssertTrue(LoomAudioPlugin.applies(to: doc), page.id)
             let v = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 640, height: 720), trust: .app)
             v.startSources()
             v.updateNow()
+            if page.id == "haptics" {
+                XCTAssertTrue(doc.functions.contains("haptic.tap"))
+                XCTAssertTrue(doc.functions.contains("haptic.pattern"))
+                XCTAssertFalse(LoomAudioPlugin.applies(to: doc))
+                XCTAssertNil(v.plugin(LoomAudioPlugin.self))
+                continue
+            }
+            XCTAssertTrue(LoomAudioPlugin.applies(to: doc), page.id)
             let p = try XCTUnwrap(v.plugin(LoomAudioPlugin.self), page.id)
             p.tick()
             switch page.id {

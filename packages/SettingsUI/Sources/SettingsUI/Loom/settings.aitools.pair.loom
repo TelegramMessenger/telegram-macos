@@ -1,0 +1,37 @@
+meta presentation = "modal"
+meta width = 380
+meta height = 420
+meta size = "fixed"
+meta border = true
+meta background = "clear"
+meta single = true
+meta modalBackground = "card"
+meta acceptsFocus = false
+meta analytics = "settings.general.ai_tools.pair"
+
+state name = ""
+state replacing = false
+state ready = false
+
+func requestText() = l10n("LoomDeveloper.ToolPairRequest", name) + (replacing ? " " + l10n("LoomDeveloper.ToolPairReplacement") : "")
+
+component PairButton(title, event, enabled, primary = false) {
+    PairingAction(title: title, primary: primary, enabled: enabled)
+        .onTap { if enabled { emit("decide", event) } }
+        .accessibility(title, role: "button")
+        .id(event)
+}
+
+Surface(role: .card) {
+    VStack(spacing: 0, alignment: .center) {
+        ToolPairHeading(icon: "link", title: l10n("LoomDeveloper.ToolPairTitle"))
+        Label(text: requestText(), role: .primary).textAlign(.center).frame(maxWidth: 330).margin(top: 6).id("request")
+        Label(text: l10n("LoomDeveloper.ToolPairSession"), role: .callout, tone: .secondary).textAlign(.center).frame(maxWidth: 330).margin(top: 8).id("session")
+        Spacer()
+        VStack(spacing: 10) {
+            PairButton(title: l10n("LoomDeveloper.ToolAllow"), event: "allow", enabled: ready, primary: true)
+            PairButton(title: l10n("LoomDeveloper.ToolAlwaysAllow"), event: "always", enabled: ready)
+            PairButton(title: l10n("LoomDeveloper.ToolDeny"), event: "deny", enabled: true)
+        }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+    }.frame(width: 380, height: 420)
+}

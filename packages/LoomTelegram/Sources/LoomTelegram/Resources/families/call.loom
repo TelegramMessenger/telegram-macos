@@ -1,0 +1,197 @@
+let callControlFills = ["standard": "surface", "destructive": "red@0.3"]
+let callRingInks = ["speaking": "green", "mutedByYou": "red"]
+let callClipRadii = ["tile": 20, "list": 20, "area": 10, "bar": 17.5]
+component VoiceLevel(level, max = 1, animated = false, color = "accent", blobs = [[0, 0], [0.7, 0.8], [0.8, 0.9]]) {
+    VoiceBlob(level: level, max: max, animated: animated, blobs: blobs).color(color)
+}
+component CallControlButton(image, kind = "standard", enabled = true) {
+    Button { slot content() { Icon(image, size: 48).contentMode("stretch") } }.spacing(0).frame(width: 48, height: 48).justify(.center).pixelCenter()
+        .background(callControlFills[kind] ?? "surface").cornerRadius(24).pressScale(0.95)
+        .glass(radius: 24, tint: callControlFills[kind] ?? "surface", appearance: "dark", shadow: true, border: true, interactive: true)
+}
+component CallPillButton(kind = "key") {
+    if kind == "tooltip" {
+        Button { content }.background("card").cornerRadius(21)
+    } else if kind == "mic" {
+        Button { content }.background("#000000b3").pressColor("#000000cc").cornerRadius(20)
+    } else {
+        Button { content }.background("card@0.85").cornerRadius(15).glass(radius: 15, appearance: "dark", shadow: true, border: true, interactive: true)
+    }
+}
+let callPanelFills = ["participants": "card@0.5", "keyCard": "card", "hint": "separator", "notice": "black", "plain": "#00000000"]
+let callPanelRadii = ["participants": 20, "controls": 20, "keyCard": 15, "hint": 999, "notice": 10]
+let callPanelBackdrops = [
+    "participants": ["material": "glass", "radius": 20, "tint": "card@0.35", "appearance": "dark", "shadow": false, "border": false, "forceBlur": true],
+    "controls": ["material": "glass", "radius": 20, "appearance": "dark", "shadow": true, "border": true],
+    "keyCard": ["material": "glass", "radius": 15, "appearance": "dark", "shadow": true, "border": true],
+    "message": ["material": "glass", "radius": 15, "appearance": "dark", "shadow": true, "border": true],
+    "composer": ["material": "glass", "radius": 20, "appearance": "dark", "shadow": true, "border": true],
+    "glassCapsule": ["material": "glass", "radius": 999, "appearance": "dark", "interactive": true],
+    "shareBackdrop": ["material": "ultraDark"],
+    "dimBlur": ["material": "window", "tint": "#00000099"],
+    "glassButton": ["material": "glass", "radius": 999, "interactive": true],
+    "picker": ["material": "glass", "radius": 16]
+]
+component CallPanel(kind = "plain") {
+    ZStack { content }.background(callPanelFills[kind]).cornerRadius(callPanelRadii[kind] ?? 0, curve: kind == "hint" ? "continuous" : nil)
+        .clip(kind == "keyCard").backdrop(callPanelBackdrops[kind])
+}
+component CallClip(shape = "tile", rounded = true) {
+    if shape == "smoothArea" {
+        ZStack(alignment: .topLeading) { content }.cornerRadius(rounded ? 10 : 0, curve: "continuous").clip()
+    } else if shape == "photo" {
+        ZStack(alignment: .topLeading) { content }.cornerRadius(topLeading: 16, topTrailing: 16, bottomLeading: 4, bottomTrailing: 4).clip()
+    } else if shape == "preview" {
+        ZStack(alignment: .topLeading) { content }.cornerRadius(bottomLeading: 20, bottomTrailing: 20, curve: "path").clip()
+    } else {
+        ZStack(alignment: .topLeading) { content }.cornerRadius(rounded ? (callClipRadii[shape] ?? 0) : 0).clip()
+    }
+}
+component CallTileRing(kind = "speaking") {
+    Rect().border(callRingInks[kind] ?? "green", 2).cornerRadius(20)
+}
+component CallBackdrop(kind = "dim") {
+    if kind == "window" {
+        Rect().glass(radius: 0, tint: "background@0.6", tintAlpha: 0.5, customTint: true, appearance: "dark", shadow: true, border: true)
+    } else if kind == "tint" {
+        Rect().background("background@0.4")
+    } else if kind == "scrim" {
+        Rect().background("#00000099")
+    } else {
+        Rect().background("#000000cc")
+    }
+}
+component CallSpeakRim() {
+    ZStack(alignment: .center) {
+        ZStack(alignment: .center) {
+            Circle().frame(width: 96, height: 96).border("black", 24)
+                .shadow(color: "black", radius: 12, x: 10, y: -10, opacity: 0.035, path: false)
+            Circle().frame(width: 96, height: 96).border("white", 24)
+                .shadow(color: "white", radius: 12, x: -10, y: 10, opacity: 0.035, path: false)
+        }.frame(width: 48, height: 48).alignsOverflow().cornerRadius(24).clip()
+        HStack(spacing: 0) {
+            Rect().frame(width: 24, height: 48)
+                .gradient(colors: ["#ffffff@0.9", "#ffffff@0.9", "#ffffff@0", "#ffffff@0", "#ffffff@0.9"], locations: [0, 0.5, 0.7, 0.9, 1], start: [0, 1], end: [0, 0])
+            Rect().frame(width: 24, height: 48)
+                .gradient(colors: ["#ffffff@0.9", "#ffffff@0", "#ffffff@0", "#ffffff@0.9", "#ffffff@0.9"], locations: [0, 0.1, 0.3, 0.5, 1], start: [0, 1], end: [0, 0])
+        }.frame(width: 48, height: 48).mask {
+            Circle().frame(width: 48, height: 48).border("white", 0.66)
+        }
+    }.frame(width: 48, height: 48)
+}
+component CallSpeakButton(colors, connecting = false) {
+    ZStack(alignment: .center) {
+        Circle().frame(width: connecting ? 46 : 48, height: connecting ? 46 : 48).clip()
+            .gradient(colors: colors, start: [0, 1], end: [1, 0])
+            .id("speak-background").accessibility(role: "none")
+        if connecting {
+            CallProgress(tone: "speak").frame(width: 48, height: 48)
+                .id("speak-progress").accessibility(role: "none")
+        }
+        CallSpeakRim()
+            .blend("overlayBlendMode").opacity(0.8).accessibility(role: "none").id("speak-rim")
+    }
+}
+component CallSchedule(title, timer, date, width) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(title).font(size: 26, weight: .bold, design: .rounded).color("white").textAlign(.center).frame(maxWidth: width - 60)
+        Text(timer).font(size: 50, weight: .bold, design: .rounded).monospaced().color("white").counter(count: timer, reversed: true)
+            .id("schedule-timer")
+        Text(date).font(size: 26, weight: .bold, design: .rounded).color("white").textAlign(.center).frame(maxWidth: width - 60)
+    }
+}
+component CallCaption(spans, text, width, height) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: width, height: height)
+            .color("#111111@0.92").cornerRadius(12, curve: "continuous").border("#ffffff@0.16", 1).clip()
+            .accessibility(role: "none")
+        Text(spans: spans).font(size: 15, weight: .medium).color("#ffffff").smoothFonts()
+            .frame(width: width, height: height)
+            .accessibility(role: "staticTextValue", value: text).id("caption-text")
+    }
+}
+component CallHintArrow() {
+    Svg("""
+        <svg width="30" height="12" viewBox="0 0 30 12">
+          <path transform="scale(0.333)" d="M85.882251,0 C79.5170552,0 73.4125613,2.52817247 68.9116882,7.02834833 L51.4264069,24.5109211 C46.7401154,29.1964866 39.1421356,29.1964866 34.4558441,24.5109211 L16.9705627,7.02834833 C12.4696897,2.52817247 6.36519576,0 0,0 Z"/>
+        </svg>
+        """).frame(width: 30, height: 12).tint("separator")
+}
+component CallBarWaves(flat, colors, level, tone = "", audio = 0) {
+    GlassWave(level: audio, max: 1.5, rest: level, colors: colors, flat: flat)
+}
+component CallSourceTile(title, available, selected, highlighted) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Rect().background(available ? color(.black, opacity: 0.9) : "#000000e6").fillWidth().fillHeight()
+            if available {
+                content
+            } else {
+                Rect().gradient(colors: ["#00000000", "#00000099", "#00000099"], start: [0, 0], end: [0, 1], stops: [0, 0.7, 1]).fillWidth().fillHeight()
+                VStack(spacing: 0, alignment: .center) {
+                    Spacer()
+                    Text(title).font(size: 12).color("white").lineLimit(1).lineBreak(.middle).frame(maxWidth: 115).padding(bottom: 8)
+                }.fillWidth().fillHeight().pixelCenter("round")
+            }
+        }.frame(width: 127, height: 82).cornerRadius(6).clip().margin(leading: 4, top: 4)
+        Rect().frame(width: 135, height: 90).border(selected ? "accent" : "secondary", 2.5).cornerRadius(10)
+            .opacity(selected || highlighted ? 1 : 0).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
+    }.frame(width: 135, height: 90).cornerRadius(10)
+}
+component CallLayoutPreview(portrait, selected) {
+    ZStack {
+        if portrait {
+            VStack(spacing: 1, alignment: .leading) {
+                Image("theme:Icon_GroupCall_Record_Avatar1").cornerRadius(2)
+                HStack(spacing: 1) {
+                    for i in range(3) key i { Image("icon.groupCallRecordAvatar" + str(i + 2)).frame(width: 19, height: 19).cornerRadius(2) }
+                }
+            }.frame(width: 60, height: 81)
+        } else {
+            HStack(spacing: 1, alignment: .top) {
+                Image("theme:Icon_GroupCall_Record_Avatar1").cornerRadius(2)
+                VStack(spacing: 1) {
+                    for i in range(3) key i { Image("icon.groupCallRecordAvatar" + str(i + 2)).frame(width: 19, height: 19).cornerRadius(2) }
+                }
+            }.frame(width: 80, height: 60)
+        }
+    }.frame(width: 120, height: 100).background(.background).cornerRadius(4).borderColor(selected ? "#3252ef" : "clear").borderWidth(selected ? 2 : 0)
+}
+component GroupCallTimerPill(segments, width, axis, glyphTransition, textY, animated) {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            for t, i in segments key i {
+                Text(t.text).font(size: 13, weight: .bold, design: .rounded).color("white").lineLimit(1).textAlign(.center).frame(width: t.w).contentTransition(t.digit ? glyphTransition : (glyphTransition == "" ? "" : "fade"))
+            }
+        }.margin(leading: 7, top: textY)
+    }.frame(width: width, height: 24)
+        .gradient(colors: ["#ef436c", "#3252ef", "#3252ef"], stops: [0, 0.85, 1], start: [0, 0], end: axis)
+        .cornerRadius(12)
+        .animation(duration: animated ? 0.2 : 0, curve: "easeOut")
+}
+component RecordingBlinkDot() {
+    Spacer().frame(width: 8, height: 8).background(.red).cornerRadius(4)
+        .keyframes(opacity: [0.5, 1], duration: 1, repeat: true, autoreverse: true, curve: "easeInEaseOut")
+}
+component StreamCredentialRow(id) {
+    Row(id: id, height: 0) { content }.pixelCenter("round").pressColor(.clear)
+}
+component CallVideoMedia(source, fill) {
+    Media(source).fillWidth().fillHeight().background(fill).cornerRadius(20)
+}
+component CallHidePeersButton(image) {
+    IconButtonFrame(image: image) {
+        Image(image).hardEdges().scale(x: -1, y: 1).crossfade(0.2)
+    }.spacing(0).justify(.center).pixelCenter().frame(width: 36, height: 36).pressOpacity(1).clip()
+        .glass(radius: 999, appearance: "dark", interactive: true).pressScale(1.03)
+}
+component CallCaptionPlate(width, height) {
+    Rect().frame(width: width, height: height)
+        .color("#111111@0.92").cornerRadius(12, curve: "continuous").border("#ffffff@0.16", 1).clip()
+}
+component CallCaptionLine(text) {
+    Text(text).font(size: 15, weight: .medium).color("#ffffff").smoothFonts().lineLimit(1).pixelSnap(false)
+}
+component CallSourcePreview() {
+    ZStack(alignment: .topLeading) { content }.cornerRadius(10).clip().background("black")
+}

@@ -1,0 +1,11 @@
+{
+  "state": {"name": "Farm", "publisher": "Telegram · 1.0.12", "downloads": true, "stage": "verify"},
+  "width": 360,
+  "height": 330,
+  "scenarios": {
+    "download": {"state": {"stage": "download"}},
+    "review": {"state": {"stage": "review"}},
+    "local": {"state": {"name": "My Plugin", "publisher": "", "downloads": false, "stage": "verify"}},
+    "dark": {"theme": "dark"}
+  }
+}

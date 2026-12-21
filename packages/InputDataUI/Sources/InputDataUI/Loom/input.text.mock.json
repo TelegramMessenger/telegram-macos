@@ -1,0 +1,11 @@
+{
+  "width": 340,
+  "height": 76,
+  "state": {"placeholder": "Skin name", "limit": 48, "unavailable": ["Built-in", "Desktop", "Paper"], "promptTitle": "Appearance.Skin.Create", "button": {"title": "Modal.Create"}},
+  "scenarios": {
+    "typed": {"state": {"text": "Aurora"}},
+    "duplicate": {"state": {"text": " Paper ", "edited": true}},
+    "short": {"width": 280, "state": {"limit": 12, "text": "Family"}},
+    "over": {"width": 420, "state": {"limit": 40, "text": "A name that is longer than the forty character limit"}}
+  }
+}

@@ -11,22 +11,21 @@ final class DocumentContactBoundaryTests: XCTestCase {
         XCTAssertNil(DocumentContactParser.parse(Data(repeating: 65, count: DocumentLimits.maximumContactBytes + 1)) { _ in nil })
         XCTAssertNil(DocumentContactParser.parse(Data()) { _ in nil })
         XCTAssertEqual(entries, 0)
-        let marker = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
-        marker.initialize(to: DocumentLimits.boardSlotIdle)
-        defer { marker.deinitialize(count: 1); marker.deallocate() }
+        let marker = DocumentMarker(DocumentLimits.makeBoard()!)!
+        marker.value = DocumentLimits.boardSlotIdle
         let session = DocumentSession(sandboxed: true)
         session.testMarker = marker
         DocumentContactLab.parserEntered = { _ in
             entries += 1
-            XCTAssertEqual(marker.pointee, DocumentLimits.boardSlotBusy)
+            XCTAssertEqual(marker.value, DocumentLimits.boardSlotBusy)
             DocumentCrashMarker.markCurrentAsCulprit()
-            XCTAssertEqual(marker.pointee, DocumentLimits.boardSlotCulprit)
+            XCTAssertEqual(marker.value, DocumentLimits.boardSlotCulprit)
         }
         let done = expectation(description: "guarded parser entry")
         session.parseNative(Data("invalid vcard".utf8), request: 1, kind: DocumentNativeKind.contact.rawValue, surface: nil) { _ in done.fulfill() }
         wait(for: [done], timeout: 2)
         XCTAssertEqual(entries, 1)
-        XCTAssertEqual(marker.pointee, DocumentLimits.boardSlotCulprit)
+        XCTAssertEqual(marker.value, DocumentLimits.boardSlotCulprit)
     }
     #endif
 
@@ -114,5 +113,69 @@ final class DocumentContactBoundaryTests: XCTestCase {
         XCTAssertNil(DocumentContactParser.parse(Data(String(repeating: card, count: 17).utf8)) { _ in formats += 1; return nil })
         XCTAssertEqual(formats, 0)
         XCTAssertNil(DocumentNativeParser.parseContact(Data()))
+    }
+
+    func testContactCacheBoundsExpiryValidationAndConcurrency() {
+        let contact = DocumentContact(fields: [], organizationName: "Example", jobTitle: "", birthday: nil, givenName: "Alice")
+        let cache = DocumentContactCache(capacity: 2, maximumBytes: 3, lifetime: 10)
+        let first = Data([1]), second = Data([2]), third = Data([3, 3])
+        cache.store(contact, for: first, now: 0)
+        cache.store(contact, for: second, now: 1)
+        XCTAssertNotNil(cache.value(for: first, now: 2))
+        cache.store(contact, for: third, now: 3)
+        XCTAssertNil(cache.value(for: second, now: 3))
+        XCTAssertNotNil(cache.value(for: first, now: 3))
+        XCTAssertNotNil(cache.value(for: third, now: 3))
+        XCTAssertNil(cache.value(for: third, now: 13))
+        XCTAssertNil(cache.value(for: first, now: 13))
+
+        let strict = DocumentContactCache(capacity: 1)
+        strict.store(DocumentContact(fields: [], organizationName: String(repeating: "x", count: 1025), jobTitle: "", birthday: nil), for: first)
+        strict.store(nil, for: first)
+        XCTAssertNil(strict.value(for: first))
+        strict.store(contact, for: first)
+        for data in [Data(), Data(repeating: 65, count: DocumentLimits.maximumContactBytes + 1)] {
+            strict.store(contact, for: data)
+            XCTAssertNil(strict.value(for: data))
+        }
+        XCTAssertNotNil(strict.value(for: first))
+
+        let accounting = DocumentContactCache(capacity: 2, maximumBytes: 2)
+        for _ in 0..<10 { accounting.store(contact, for: first) }
+        accounting.store(contact, for: second)
+        XCTAssertEqual(accounting.value(for: first)?.givenName, "Alice")
+        XCTAssertEqual(accounting.value(for: second)?.givenName, "Alice")
+        XCTAssertNil(accounting.value(for: Data([3])))
+
+        let concurrent = DocumentContactCache()
+        DispatchQueue.concurrentPerform(iterations: 128) { index in
+            let data = Data([UInt8(index % 8)])
+            concurrent.store(contact, for: data)
+            XCTAssertEqual(concurrent.value(for: data)?.givenName, "Alice")
+        }
+    }
+
+    func testPhoneFormatterCachesWithinInputOutputAndAggregateBounds() {
+        var calls = 0
+        let cached = DocumentContactPhoneFormatter { calls += 1; return "+" + $0 }
+        for _ in 0..<50 { XCTAssertEqual(cached.format("14155552671")?.formatted, "+14155552671") }
+        XCTAssertEqual(calls, 1)
+
+        var rejected = 0
+        let bounded = DocumentContactPhoneFormatter { _ in rejected += 1; return String(repeating: "x", count: 4097) }
+        XCTAssertNil(bounded.format(String(repeating: "😀", count: 2049)))
+        XCTAssertEqual(rejected, 0)
+        XCTAssertNil(bounded.format("1"))
+        XCTAssertNil(bounded.format("1"))
+        XCTAssertEqual(rejected, 2)
+
+        var evicted = 0
+        let small = DocumentContactPhoneFormatter(capacity: 2, maximumUnits: 4) { evicted += 1; return $0 }
+        for input in ["1", "2", "1"] { XCTAssertNotNil(small.format(input)) }
+        XCTAssertEqual(evicted, 2)
+        for input in ["3", "2"] { XCTAssertNotNil(small.format(input)) }
+        XCTAssertEqual(evicted, 4)
+        for _ in 0..<2 { XCTAssertNotNil(small.format("12345")) }
+        XCTAssertEqual(evicted, 6)
     }
 }

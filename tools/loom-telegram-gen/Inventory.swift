@@ -98,7 +98,7 @@ final class Inventory: SyntaxVisitor {
     }
 }
 
-let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true).resolvingSymlinksInPath()
 guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { exit(1) }
 let methods = try files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }.sorted { $0.path < $1.path }.flatMap { url in
     let tree = Parser.parse(source: try String(contentsOf: url, encoding: .utf8))

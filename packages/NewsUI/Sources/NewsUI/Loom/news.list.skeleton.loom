@@ -10,6 +10,7 @@ component NewsSkeleton(s) {
     let nameWidth = min(s.name, maxX - nameX)
     let area = [cw, s.height]
     ZStack(alignment: .topLeading) {
+        Surface(role: .card) {
         ZStack(alignment: .topLeading) {
             for i in range(ceil(s.height / s.step)) key i {
                 let headerY = i * s.step + s.top
@@ -25,6 +26,54 @@ component NewsSkeleton(s) {
                     }
                 }
             }
-        }.frame(width: cw, height: s.height).background(.card).clip().offset(x: 1).id("news_skeleton_body")
+        }.frame(width: cw, height: s.height)
+        }.frame(width: cw, height: s.height).clip().offset(x: 1).id("news_skeleton_body")
     }.frame(width: s.width, height: s.height).accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText")
+}
+
+func newsGlyphR(i, g) = [1.7, 2.3, 1.9, 3.8, 2.1, 1.8, 2.6, 3.4, 2.0, 2.4, 1.6, 3.0][(i * 7 + g * 5) % 12]
+func newsGlyphGap(i, g) = g > 1 && (i * 5 + g * 7) % 8 == 0
+func newsHandX(i, k) = k * 0.6 + newsGlyphR(i, floor(k / 12)) * sin(k * 0.5236) + 2 + (newsGlyphR(i, floor(k / 12)) * (1 - cos(k * 0.5236))) * 0.32
+func newsHandY(i, k) = 10 - newsGlyphR(i, floor(k / 12)) * (1 - cos(k * 0.5236)) * 0.95
+func newsHandCmd(i, k) = k == 0 || newsGlyphGap(i, floor(k / 12)) || newsGlyphGap(i, floor((k - 1) / 12)) && k % 12 == 0 ? "M" : "L"
+func newsScribble(i, w) = "M0 0 L0 0 " + join(map(range(floor((w - 6) / 0.6)), k => newsHandCmd(i, k) + fixed(newsHandX(i, k), 1) + " " + fixed(newsHandY(i, k), 1)), " ") + " M" + str(w) + " 14"
+func newsWaveArea(w) = [max(300, w) + 360, 60]
+func newsWaveAt(i, x) = [x + (i % 16) * 22, 0]
+func newsTitleWidth(i, w) = min(max(40, w - 140), [150, 120, 170, 110, 140, 160, 125, 150, 135, 115, 165, 130][i % 12])
+func newsSubWidth(i, w) = min(max(30, w - 120), [70, 60, 80, 55, 75, 65, 70, 85, 60, 75, 55, 80][i % 12])
+func newsPenDelay(i) = i <= 0 ? 0 : 0.12 * pow(i, 0.75)
+func newsPenDuration(i) = max(0.35, 0.65 - i * 0.03)
+func newsPenTotal(i) = newsPenDelay(i) + newsPenDuration(i)
+func newsPenTimes(i) = [0, newsPenDelay(i) / newsPenTotal(i), 1]
+func newsRect(x0, x1) = "M" + str(x0) + " 0 H" + str(x1) + " V60 H" + str(x0) + " Z"
+func newsBrush() = "M4 5 C14 2 24 7 33 4 C24 10 12 10 4 15 C14 12 24 17 33 14 C24 20 12 20 4 25 C14 22 24 27 33 24 C24 30 12 31 4 34"
+
+component NewsScribble(i, w, top, row, width) {
+    NewsInkLine(path: newsScribble(i, w), width: w, within: newsWaveArea(width), at: newsWaveAt(row, 62))
+        .margin(leading: 62, top: top).accessibility(role: "none")
+}
+
+component NewsSkeletonAvatar(i, width) {
+    NewsInkAvatar(within: newsWaveArea(width), at: newsWaveAt(i, 16))
+        .margin(leading: 16, top: 7).accessibility(role: "none")
+}
+
+component NewsChannelInk(i, width) {
+    ZStack(alignment: .topLeading) {
+        NewsScribble(i: i, w: newsTitleWidth(i, width), top: 10, row: i, width: width)
+        NewsScribble(i: i + 3, w: newsSubWidth(i, width), top: 30, row: i, width: width)
+    }.frame(height: 50).fillWidth()
+}
+
+component NewsChannelsSkeleton(width, height) {
+    VStack(spacing: 0, alignment: .leading) {
+        for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] {
+            if i * 50 < height {
+                ZStack(alignment: .topLeading) {
+                    NewsSkeletonAvatar(i: i, width: width)
+                    NewsChannelInk(i: i, width: width)
+                }.frame(height: 50).fillWidth().opacity(max(0.3, 1 - i * 0.05)).id("news-skeleton-" + str(i))
+            }
+        }
+    }.padding(top: 4).fillWidth().disabled(true).accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText")
 }

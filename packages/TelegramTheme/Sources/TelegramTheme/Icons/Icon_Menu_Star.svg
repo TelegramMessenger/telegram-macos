@@ -1,0 +1,6 @@
+<svg data-loom-scaling="raster" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+<defs>
+<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="4.17" y1="12.81" x2="14.17" y2="5.31"><stop offset="0" stop-color="#807bff"/><stop offset="1" stop-color="#b468f1"/></linearGradient>
+</defs>
+<path fill-rule="evenodd" fill="url(#g0)" d="M9.19 9.25C6.6 10.61 4.93 10.62 4.84 13.3C4.82 13.79 4.51 14.74 5.25 14.92C5.94 15.08 8.1 13.45 8.88 13.41C9.97 13.35 11.65 15.29 12.81 14.93C13.89 14.6 12.59 11.55 12.95 10.44C13.36 9.2 16.17 8.12 15.71 6.63C14.47 6.06 11.74 6.3 11.25 5.64C10.58 4.74 9.76 1.47 8.75 2C7.9 2.44 7.05 5.66 6.25 5.98C5.41 6.32 1.43 5.84 2.35 7.75C2.46 7.98 2.11 7.27 3.28 8.48C5.34 10.6 7.54 8.18 9.19 9.25Z"/>
+</svg>

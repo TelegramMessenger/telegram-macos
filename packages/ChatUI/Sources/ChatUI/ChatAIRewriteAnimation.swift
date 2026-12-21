@@ -1,12 +1,10 @@
 import AppKit
 import QuartzCore
-import TGUIKit
-
-struct ChatAIRewriteSendAnchor {
-    let view: NSView
-    let icon: CGImage
-    let setIconHidden: (Bool) -> Void
-}
+import LoomUI
+import InputDataUI
+import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import ChatInputPanel
+import InputTextView
 
 final class ChatAIRewriteAnimation {
     private struct Word {
@@ -17,32 +15,31 @@ final class ChatAIRewriteAnimation {
     }
 
     private weak var field: NSView?
-    private weak var send: NSView?
+    private let sendRect: () -> NSRect?
     private let setIconHidden: (Bool) -> Void
-    private weak var text: NSTextView?
+    private weak var editor: InputEditingSession?
     private let light: ChatAIRewriteLight
     private let plane: ChatAIRewritePlane
-    private var ticker: ChatDictationRevealTicker?
+    private var ticker: LoomFrameLink?
     private let start = CACurrentMediaTime()
     private var revealStart: CFTimeInterval?
     private var words: [Word] = []
     private var originalCaretColor: NSColor?
-    private let hiddenCaretViews = NSHashTable<NSView>.weakObjects()
+    private let hiddenCaretIndicators = EditorHiddenCaretIndicators()
     private let wordTint: NSColor
     private var dissolvedText: CALayer?
 
-    init?(field: NSView, send anchor: ChatAIRewriteSendAnchor, text: NSTextView) {
-        let send = anchor.view
+    init?(field: NSView, send anchor: ChatInputSendAnchor, editor: InputEditingSession) {
         let icon = anchor.icon
         guard let fieldLayer = field.layer, let fieldParent = fieldLayer.superlayer,
-              let buttonLayer = send.layer, let window = text.window else {
+              let buttonLayer = anchor.screen.presenter?.view.layer, let window = editor.editorWindow else {
             return nil
         }
         self.field = field
-        self.send = send
+        self.sendRect = anchor.rect
         self.setIconHidden = anchor.setIconHidden
-        self.text = text
-        let appearance = text.effectiveAppearance
+        self.editor = editor
+        let appearance = editor.editorEffectiveAppearance
         let dark: Bool
         if #available(macOS 10.14, *) {
             dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -56,10 +53,10 @@ final class ChatAIRewriteAnimation {
         fieldParent.insertSublayer(light.layer, below: fieldLayer)
         buttonLayer.addSublayer(plane.layer)
         anchor.setIconHidden(true)
-        originalCaretColor = text.insertionPointColor
-        text.insertionPointColor = .clear
+        originalCaretColor = editor.caretColor
+        editor.caretColor = .clear
         step()
-        ticker = ChatDictationRevealTicker(view: text, tick: { [weak self] in
+        ticker = LoomScreenFrames.shared.link(maxFps: 120, { [weak self] _ in
             self?.step()
         })
     }
@@ -73,36 +70,16 @@ final class ChatAIRewriteAnimation {
     }
 
     func dissolveDraft() {
-        guard let text, let parent = text.layer,
-              let layout = text.layoutManager, let container = text.textContainer else { return }
-        let visible = text.visibleRect
-        let glyphs = layout.glyphRange(forBoundingRect: visible.offsetBy(dx: -text.textContainerOrigin.x, dy: -text.textContainerOrigin.y), in: container)
-        guard let image = image(of: glyphs, in: visible) else { return }
+        guard let editor, let parent = editor.effectHostLayer else { return }
+        let visible = editor.visibleEditorRect
+        guard let image = image(in: visible, draw: { editor.drawText(visibleIn: visible) }) else { return }
         let layer = CALayer()
         layer.contents = image
         layer.frame = visible
-        layer.opacity = 0
         parent.addSublayer(layer)
         dissolvedText = layer
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 1
-        fade.toValue = 0
-        fade.duration = 0.28
-        layer.add(fade, forKey: "rewriteDissolve")
-        let lift = CABasicAnimation(keyPath: "position.y")
-        lift.fromValue = layer.position.y
-        lift.toValue = layer.position.y + (text.isFlipped ? -5 : 5)
-        lift.duration = fade.duration
-        layer.add(lift, forKey: "rewriteLift")
-        if let blur = ee2_makeBlurFilter() {
-            blur.setValue(5.0, forKey: "inputRadius")
-            layer.filters = [blur]
-            let defocus = CABasicAnimation(keyPath: "filters.gaussianBlur.inputRadius")
-            defocus.fromValue = 0
-            defocus.toValue = 5
-            defocus.duration = fade.duration
-            layer.add(defocus, forKey: "rewriteDefocus")
-        }
+        LoomHostMotion.host.play("dissolve", [], [.play("dissolve", on: layer, flippedParent: editor.isEditorFlipped)])
+        layer.opacity = 0
     }
 
     func revealWords() {
@@ -110,20 +87,14 @@ final class ChatAIRewriteAnimation {
             revealStart = CACurrentMediaTime()
             step()
         }
-        guard let text, let layout = text.layoutManager, let container = text.textContainer,
-              let parent = text.layer else { return }
-        layout.ensureLayout(for: container)
-        let origin = text.textContainerOrigin
-        let visible = text.visibleRect
-        let visibleGlyphs = layout.glyphRange(forBoundingRect: visible.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
-        let visibleText = layout.characterRange(forGlyphRange: visibleGlyphs, actualGlyphRange: nil)
-        for wordRange in ChatAIRewriteMotion.wordRanges(in: text.string, within: visibleText, limit: 160) {
-            let glyphs = layout.glyphRange(forCharacterRange: wordRange, actualCharacterRange: nil)
-            layout.enumerateLineFragments(forGlyphRange: glyphs) { [self] _, _, _, lineRange, _ in
-                let lineGlyphs = NSIntersectionRange(glyphs, lineRange)
-                guard lineGlyphs.length > 0 else { return }
-                let rect = layout.boundingRect(forGlyphRange: lineGlyphs, in: container).offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -4, dy: -3).integral
-                guard rect.intersects(visible), let image = image(of: lineGlyphs, in: rect) else { return }
+        guard let editor, let parent = editor.effectHostLayer else { return }
+        editor.ensureTextLayout()
+        let visible = editor.visibleEditorRect
+        guard let visibleText = editor.characterRange(intersecting: visible) else { return }
+        for wordRange in ChatAIRewriteMotion.wordRanges(in: editor.editorString, within: visibleText, limit: 160) {
+            for line in editor.lineTextRects(forCharacterRange: wordRange) {
+                let rect = line.rect.insetBy(dx: -4, dy: -3).integral
+                guard rect.intersects(visible), let image = image(in: rect, draw: { editor.drawText(characterRange: line.characterRange, relativeTo: rect) }) else { continue }
                 let layer = CALayer()
                 layer.frame = rect
                 layer.contents = image
@@ -138,18 +109,17 @@ final class ChatAIRewriteAnimation {
                 tint.mask = mask
                 layer.addSublayer(tint)
 
-                let blur = ee2_makeBlurFilter()
+                let blur = LoomVariableBlur.filter("gaussianBlur")
                 if let blur {
                     blur.setValue(5.0, forKey: "inputRadius")
                     layer.filters = [blur]
                 }
                 parent.insertSublayer(layer, below: dissolvedText)
-                let range = layout.characterRange(forGlyphRange: lineGlyphs, actualGlyphRange: nil)
-                words.append(Word(range: range, layer: layer, tint: tint, blur: blur))
+                words.append(Word(range: line.characterRange, layer: layer, tint: tint, blur: blur))
             }
         }
         for word in words {
-            layout.addTemporaryAttribute(.foregroundColor, value: NSColor.clear, forCharacterRange: word.range)
+            editor.setEffectColor(NSColor.clear, forCharacterRange: word.range)
         }
     }
 
@@ -158,40 +128,34 @@ final class ChatAIRewriteAnimation {
         self.originalCaretColor = nil
         ticker?.invalidate()
         ticker = nil
-        clearWords()
-        dissolvedText?.removeFromSuperlayer()
-        dissolvedText = nil
+        clearTextLayers()
         light.layer.removeFromSuperlayer()
         plane.layer.removeFromSuperlayer()
         setIconHidden(false)
-        text?.insertionPointColor = originalCaretColor
-        hiddenCaretViews.allObjects.forEach { $0.isHidden = false }
-        hiddenCaretViews.removeAllObjects()
+        editor?.caretColor = originalCaretColor
+        hiddenCaretIndicators.restore()
     }
 
     private func hideCaretIndicators() {
-        if #available(macOS 14.0, *), let text {
-            for indicator in text.subviews where indicator is NSTextInsertionIndicator && !indicator.isHidden {
-                hiddenCaretViews.add(indicator)
-                indicator.isHidden = true
-            }
-        }
+        editor?.hideCaretIndicators(into: hiddenCaretIndicators)
     }
 
-    private func clearWords() {
-        let length = text?.string.utf16.count ?? 0
+    private func clearTextLayers() {
+        let length = editor?.editorString.utf16.count ?? 0
         for word in words {
             let range = NSIntersectionRange(word.range, NSRange(location: 0, length: length))
             if range.length > 0 {
-                text?.layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+                editor?.clearEffectColor(forCharacterRange: range)
             }
             word.layer.removeFromSuperlayer()
         }
         words.removeAll()
+        dissolvedText?.removeFromSuperlayer()
+        dissolvedText = nil
     }
 
     private func step() {
-        guard originalCaretColor != nil, let field, let send else { return }
+        guard originalCaretColor != nil, let field else { return }
         hideCaretIndicators()
         let now = CACurrentMediaTime()
         let elapsed = now - start
@@ -199,12 +163,12 @@ final class ChatAIRewriteAnimation {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         light.update(frame: field.frame, cornerRadius: field.layer?.cornerRadius ?? 20, elapsed: elapsed, revealElapsed: reveal)
-        plane.update(frame: send.bounds, elapsed: elapsed, revealElapsed: reveal)
+        if let rect = sendRect() {
+            plane.update(frame: rect, elapsed: elapsed, revealElapsed: reveal)
+        }
         if let reveal {
             if reveal >= ChatAIRewriteMotion.revealDuration {
-                clearWords()
-                dissolvedText?.removeFromSuperlayer()
-                dissolvedText = nil
+                clearTextLayers()
             } else {
                 for (index, word) in words.enumerated() {
                     let progress = ChatAIRewriteMotion.wordProgress(index: index, count: words.count, elapsed: reveal)
@@ -219,19 +183,10 @@ final class ChatAIRewriteAnimation {
         CATransaction.commit()
     }
 
-    private func image(of glyphs: NSRange, in rect: NSRect) -> CGImage? {
-        guard let text, let layout = text.layoutManager, rect.width > 0, rect.height > 0 else { return nil }
-        let scale = text.window?.backingScaleFactor ?? 2
-        guard let context = CGContext(data: nil, width: Int(ceil(rect.width * scale)), height: Int(ceil(rect.height * scale)),
-                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: 0, y: rect.height)
-        context.scaleBy(x: 1, y: -1)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        layout.drawGlyphs(forGlyphRange: glyphs, at: CGPoint(x: text.textContainerOrigin.x - rect.minX, y: text.textContainerOrigin.y - rect.minY))
-        NSGraphicsContext.restoreGraphicsState()
-        return context.makeImage()
+    private func image(in rect: NSRect, draw: () -> Void) -> CGImage? {
+        guard let editor else { return nil }
+        return LoomRaster.image(in: CGRect(origin: .zero, size: rect.size), scale: editor.editorWindow?.backingScaleFactor ?? 2) { context in
+            ChatDictationTextEffect.drawGlyphs(in: context, flipped: true, draw)
+        }
     }
 }

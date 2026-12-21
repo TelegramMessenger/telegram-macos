@@ -7,18 +7,64 @@ meta priority = "medium"
 
 import ui
 import business
+import format
+import time
 
-state hours = ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil] from business.hours()
-state zones = ["ready": false, "items": [], "local": ""] from business.timezones()
+state loaded = nil from business.hours()
+state hours = ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil]
+state zones = nil from business.timezones()
+state openDay = -1
 state changed = false
 
 func dayTitle(i) = [l10n("Weekday.Monday"), l10n("Weekday.Tuesday"), l10n("Weekday.Wednesday"), l10n("Weekday.Thursday"), l10n("Weekday.Friday"), l10n("Weekday.Saturday"), l10n("Weekday.Sunday")][i]
-func opening(d) = !d.open ? l10n("Business.Hours.Closed") : count(d.hours) == 0 || (d.hours[0].from == 0 && d.hours[0].to == 1440) ? l10n("Business.Hours.24Hours") : join(map(d.hours, h => business.time(h.from) + " - " + business.time(h.to)), ", ")
-func zoneId() = hours.timezone != "" ? hours.timezone : zones.local
+func timeTimestamp(m, offset) = 1705276800 + (((m % 1440) + 1440) % 1440) * 60 - offset
+func formatTime(m) {
+    let t0 = timeTimestamp(m, time.tzOffset(1705276800))
+    return format.time(timeTimestamp(m, time.tzOffset(t0))) ?? ""
+}
+func opening(d) = !d.open ? l10n("Business.Hours.Closed") : count(d.hours) == 0 || (d.hours[0].from == 0 && d.hours[0].to == 1440) ? l10n("Business.Hours.24Hours") : join(map(d.hours, h => formatTime(h.from) + " - " + formatTime(h.to)), ", ")
+func localZone(items, offset) = find(items, z => z.offset == offset)?.id ?? ""
+func zoneId() = hours.timezone != "" ? hours.timezone : localZone(zones ?? [], time.tzOffset())
+func coalesceRanges(list) = reduce(sortBy(filter(list, r => r[0] < r[1]), r => r[0]), [], (acc, r) => count(acc) > 0 && last(acc)[1] >= r[0] ? slice(acc, 0, count(acc) - 1) + [[last(acc)[0], max(last(acc)[1], r[1])]] : acc + [r])
+func clipDay(st, dayStart) {
+    let dayEnd = dayStart + 1440
+    let res = reduce(st.rest, ["day": [], "rest": []], (a, r) => r[0] >= dayEnd ? ["day": a.day, "rest": a.rest + [r]] : (r[0] == dayStart ? (r[1] > dayEnd ? ["day": a.day + [[0, 1440]], "rest": a.rest + [[dayEnd, r[1]]]] : ["day": a.day + [[0, r[1] - dayStart]], "rest": a.rest]) : (r[1] > dayEnd + 720 ? ["day": a.day + [[r[0] - dayStart, 2160]], "rest": a.rest + [[dayEnd + 720, r[1]]]] : ["day": a.day + [[r[0] - dayStart, r[1] - dayStart]], "rest": a.rest])))
+    let d = res.day
+    let item = count(d) == 0 ? ["open": false, "hours": []] : count(d) == 1 && d[0][0] == 0 && (d[0][1] == 1440 || d[0][1] == 1439) ? ["open": true, "hours": []] : ["open": true, "hours": map(d, (r, j) => ["id": j, "from": r[0], "to": r[1]])]
+    return ["days": st.days + [item], "rest": res.rest]
+}
+func editable(saved) {
+    let split = reduce([0, 1440, 2880, 4320, 5760, 7200, 8640], ["days": [], "rest": saved == nil ? [] : coalesceRanges(saved.intervals ?? [])], (st, ds) => clipDay(st, ds))
+    return ["ready": true, "enabled": saved != nil, "timezone": saved?.timezone ?? "", "days": split.days, "saved": saved]
+}
 func utc(o) = l10n("Business.Hours.UTC") + (o >= 0 ? "+" : "-") + str((abs(o) - abs(o) % 3600) / 3600) + (abs(o) % 3600 == 0 ? "" : ":" + padStart(str(abs(o) % 3600 / 60), 2, "0"))
-func schedule() = business.schedule(hours.enabled, zoneId(), hours.days)
+let weekMinutes = 10080
+func wrapPieces(s, e) = s >= e ? [] : e > weekMinutes ? (s < weekMinutes ? [[s, weekMinutes], [0, e - weekMinutes]] : [[0, e - weekMinutes]]) : [[s, e]]
+func overlapsFilled(filled, pieces) = any(pieces, p => any(filled, f => f[0] < p[1] && p[0] < f[1]))
+func addSet(st, r) {
+    let pieces = wrapPieces(r[0], r[1])
+    let bad = st.invalid || overlapsFilled(st.filled, pieces)
+    return bad ? ["invalid": true, "filled": st.filled, "intervals": st.intervals] : ["invalid": false, "filled": st.filled + pieces, "intervals": st.intervals + [r]]
+}
+func addDay(st, day, i) {
+    let sets = day.open ? map(filter(day.hours ?? [], h => h.from != nil && h.to != nil && h.from <= h.to), h => [i * 1440 + h.from, i * 1440 + h.to]) : []
+    return !day.open || st.invalid ? st : count(sets) == 0 ? ["invalid": false, "filled": st.filled, "intervals": st.intervals + [[i * 1440, i * 1440 + 1440]]] : reduce(sets, st, (s, r) => addSet(s, r))
+}
+func mergeIntervals(list) = reduce(list, [], (acc, cur) => count(acc) > 0 && last(acc)[1] >= cur[0] ? slice(acc, 0, count(acc) - 1) + [[last(acc)[0], cur[1]]] : acc + [cur])
+func schedule() {
+    let tz = zoneId()
+    let st = !hours.enabled || tz == "" ? nil : reduce(slice(hours.days, 0, 7), ["invalid": false, "filled": [], "intervals": []], (acc, day, i) => addDay(acc, day, i))
+    return st == nil ? nil : st.invalid ? "invalid" : ["timezone": tz, "intervals": mergeIntervals(st.intervals)]
+}
 
 on edited() { changed = schedule() != hours.saved }
+on change(name) {
+    if name == "loaded" && loaded != nil && !hours.ready {
+        hours = editable(loaded.enabled ? ["timezone": loaded.timezone, "intervals": loaded.intervals] : nil)
+    } else if name == "zones" && hours.enabled && hours.timezone == "" {
+        emit("edited")
+    }
+}
 on daySwitch(i) {
     hours["days"] = map(hours.days, (d, j) => j == i ? ["open": !d.open, "hours": []] : d)
     emit("edited")
@@ -36,7 +82,7 @@ on done() {
     if s == "invalid" {
         ui.info(l10n("Business.Hours.IntersectionError"))
     } else {
-        business.save(s)
+        business.setHours(s)
         ui.toast(l10n("Business.Updated"))
         ui.done()
     }
@@ -49,30 +95,50 @@ component DayRow(title, desc, on, id, index) {
     }
 }
 
-SettingsScreen {
-    SectionGap()
-    StickerHeader(source: "lottie:business_hours", text: l10n("Business.Hours.Header"))
-    SectionGap()
-    Card {
-        SwitchRow(title: l10n("Business.Hours.ShowHours"), on: hours.enabled, id: "enabled").onTap {
-            hours["enabled"] = !hours.enabled
-            emit("edited")
-        }
+func zone() = find(zones ?? [], z => z.id == zoneId())
+
+on toggle(id) {
+    if id == "enabled" {
+        hours["enabled"] = !hours.enabled
+        emit("edited")
     }
-    if hours.enabled {
-        SectionGap()
-        Header(text: l10n("Business.Hours.BusinessHours"))
-        Card {
-            for day, i in hours.days key i {
-                if i > 0 { RowSeparator() }
-                DayRow(title: dayTitle(i), desc: opening(day), on: day.open, id: "day.\(i)", index: i).onTap { business.openDay("dayChanged", i, day, dayTitle(i)) }
-            }
-        }
-        let zone = find(zones.items, z => z.id == zoneId())
-        if zone != nil {
-            SectionGap()
+}
+on open(id) {
+    if id == "timezone" { pickTimezone() }
+}
+func pickerZone(z) = ["id": z.id, "title": z.title, "utcOffset": z.offset]
+func pickTimezone() {
+    let selected = zone()
+    if selected != nil {
+        ui.modal("business.timezones", ["data": ["ready": true, "timezones": map(zones, z => pickerZone(z)), "selected": pickerZone(selected)]], "zoneResult")
+    }
+}
+on zoneResult(r) {
+    if r != nil && r.utc != nil && any(zones ?? [], z => z.id == r.id && z.title == r.title && z.offset == r.offset) { emit("zonePicked", r.id) }
+}
+on dayOpened(day) {
+    if openDay >= 0 { emit("dayChanged", openDay, day) }
+}
+
+SettingsPage(sections: [
+    ["id": "header"],
+    ["rows": [["kind": "switch", "id": "enabled", "title": l10n("Business.Hours.ShowHours"), "on": hours.enabled]]],
+    ["id": "days", "header": l10n("Business.Hours.BusinessHours"), "hidden": !hours.enabled],
+    ["hidden": !hours.enabled || zone() == nil, "rows": [
+        ["kind": "link", "id": "timezone", "title": l10n("Business.Hours.Timezone"), "value": zone() == nil ? "" : zone().title + ", " + utc(zone().offset)]]]
+]) {
+    slot section(s) {
+        if s.id == "header" {
+            StickerHeader(source: "lottie:business_hours", text: l10n("Business.Hours.Header"))
+        } else {
             Card {
-                LinkRow(title: l10n("Business.Hours.Timezone"), id: "timezone", value: zone.title + ", " + utc(zone.offset)).onTap { business.pickTimezone("zonePicked", zoneId()) }
+                for day, i in slice(hours.days, 0, 7) key i {
+                    if i > 0 { RowSeparator() }
+                    DayRow(title: dayTitle(i), desc: opening(day), on: day.open, id: "day.\(i)", index: i).onTap {
+                        openDay = i
+                        ui.push("business.hours.day", ["day": day, "title": dayTitle(i)], "dayOpened")
+                    }
+                }
             }
         }
     }

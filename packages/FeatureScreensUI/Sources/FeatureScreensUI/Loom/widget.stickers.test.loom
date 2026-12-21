@@ -1,0 +1,26 @@
+test "each suggestion pill saves its mode" {
+    expect(element("installed").exists)
+    tap("none")
+    expectCall("stickers.setSuggest", args: ["none"])
+    tap("installed")
+    expectCall("stickers.setSuggest", args: ["installed"])
+    tap("all")
+    expectCall("stickers.setSuggest", args: ["all"])
+}
+
+test "featured packs stay put through a refresh until a preview adds one" {
+    expect(count(sample([1, 2, 3, 4], 20)) == 3)
+    expect(count(sample([1], 20)) == 1)
+    tap("pack.2")
+    expectCall("ui.publish", args: ["pack2"])
+    set(packs: [["id": "5", "shortName": "pack5", "title": "New pack", "thumbnail": "new"]])
+    expect(element("pack.2").exists && !element("pack.5").exists)
+    handle("packAdded", args: ["pack2"])
+    expect(!element("pack.2").exists && element("pack.5").exists)
+    expect(element("pack.1").exists && element("pack.3").exists)
+}
+
+test "trending opens the featured packs screen" {
+    handle("link", args: ["trending"])
+    expectCall("ui.open", args: ["stickers.featured", nil, "push"])
+}

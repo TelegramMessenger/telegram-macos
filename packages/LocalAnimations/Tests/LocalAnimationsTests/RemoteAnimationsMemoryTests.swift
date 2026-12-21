@@ -32,7 +32,6 @@ final class RemoteAnimationsMemoryTests: XCTestCase {
         var memory = RemoteAnimationsMemory(byteLimit: 100)
         memory.insert(self.data(40), for: "a")
         memory.insert(self.data(300), for: "big")
-        XCTAssertEqual(memory.count, 1)
         XCTAssertEqual(memory.byteCount, 300)
         XCTAssertTrue(memory.contains("big"))
     }
@@ -41,7 +40,6 @@ final class RemoteAnimationsMemoryTests: XCTestCase {
         var memory = RemoteAnimationsMemory(byteLimit: 100)
         memory.insert(self.data(40), for: "a")
         memory.insert(self.data(60), for: "a")
-        XCTAssertEqual(memory.count, 1)
         XCTAssertEqual(memory.byteCount, 60)
     }
 }

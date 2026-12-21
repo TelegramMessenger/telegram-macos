@@ -1,0 +1,3 @@
+component InputContextLine(text, weight, color, limit, role = "primary") {
+    Label(text, role: role).fontWeight(weight).color(color).lineLimit(1).frame(maxWidth: max(0, limit))
+}

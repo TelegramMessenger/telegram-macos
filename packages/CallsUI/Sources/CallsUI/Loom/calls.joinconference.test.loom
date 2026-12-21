@@ -1,0 +1,45 @@
+test "joining returns true once" {
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "the close button closes without joining" {
+    expect(element("avatars").exists)
+    tap("close")
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "names prefer first name then last name then phone" {
+    expect(participantName(["user": ["firstName": "A", "lastName": "B"]]) == "A")
+    expect(participantName(["user": ["lastName": "B", "phone": "123"]]) == "B")
+    expect(participantName(["user": ["phone": "123"]]) == "123")
+    expect(participantName(["title": "Group"]) == "Group")
+}
+
+test "no avatars hides the avatar stack" {
+    scenario("none")
+    expect(!element("avatars").exists)
+    expect(element("close").exists)
+}
+
+test "nothing is drawn without an inviter" {
+    scenario("noInviter")
+    expect(!element("close").exists)
+}
+
+test "only the first three participants draw avatars and the cut starts at the second" {
+    expect(element("avatars").frame.width == 35 + 2 * 15)
+    expect(participantAvatars() == ["peer:1" + ":letters:" + str(35 / 3 + 3), "peer:2" + ":letters:" + str(35 / 3 + 3), "peer:3" + ":letters:" + str(35 / 3 + 3)])
+    expect(participantNames() == ["Anna", "Boris", "Carla", "Dmitry"])
+}
+
+test "two participants draw two avatars" {
+    scenario("double")
+    expect(element("avatars").frame.width == 35 + 15)
+    expect(participantAvatars() == ["peer:1" + ":letters:" + str(35 / 3 + 3), "peer:2" + ":letters:" + str(35 / 3 + 3)])
+}
+
+test "participant avatars ask for letters a third of the 35 point side plus 3, as the legacy stack drew them" {
+    expect(endsWith(participantAvatars()[0], ":letters:" + str(35 / 3 + 3)) && 35 / 3 + 3 > 14.66 && 35 / 3 + 3 < 14.67)
+}

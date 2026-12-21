@@ -1,0 +1,374 @@
+component NewsInterestSection(key, title, icon, header, layout = nil) {
+    ZStack(alignment: .bottomLeading) {
+        VStack(spacing: 0, alignment: .leading) {
+            HStack(spacing: 0, alignment: .center) {
+                ZStack(alignment: .topLeading) {
+                    TintedLabel(text: icon, font: 14, ink: "text").offset(x: -1, y: 0.5)
+                }.frame(width: 18, height: 18)
+                TintedLabel(text: title, font: 13, ink: "text", weight: "medium").lineLimit(1).counter().margin(leading: 6).id("news_interests_title_\(key)")
+            }.pixelCenter().frame(height: header)
+            VStack(spacing: 6, alignment: .leading) { content }
+                .margin(top: layout.gap ?? 11).fillWidth().id("news_interests_chips_\(key)")
+        }.padding(horizontal: layout.inset ?? 14, top: layout.padding ?? 12, bottom: layout.padding ?? 12).fillWidth()
+        Surface(role: .rule).frame(height: 1).fillWidth().margin(horizontal: 14)
+    }.fillWidth()
+}
+component NewsCompactBody(spans, size, lines, active = false) {
+    TintedRichLabel(spans: spans, font: size, ink: active ? "listSelectionGray" : "secondary").lineLimit(lines)
+}
+component NewsMediaBadge(text) {
+    HStack(spacing: 2, alignment: .center) {
+        Image("icon.newsThumbPlay")
+        Text(text).font(size: 10, weight: "medium").color("#ffffff").lineLimit(1)
+    }.padding(horizontal: 5).frame(height: 16).background("#00000066").cornerRadius(8)
+}
+component NewsRowPlate(active = false, filled = false) {
+    ZStack(alignment: .topLeading) { content }
+        .background(active ? "listSelection" : (filled ? "card" : "clear")).cornerRadius(14, curve: "continuous")
+        .hoverColor(active ? "listSelection" : "highlight@0.5").pressColor(active ? "listSelection" : "highlight")
+}
+component NewsSidebarTabs() {
+    NewsPanel { content }.margin(leading: 10, trailing: 10, top: 6, bottom: 6).fillWidth()
+}
+component NewsPanel() {
+    ZStack(alignment: .topLeading) { content }.background(.surface).cornerRadius(18, curve: "continuous")
+}
+component NewsMediaFrame(kind = "tile") {
+    ZStack(alignment: .bottomLeading) { content }
+        .background(kind == "grid" ? "clear" : "surface").cornerRadius(kind == "thumb" ? 10 : (kind == "flat" ? 0 : 14), curve: kind == "thumb" ? nil : "continuous").clip()
+        .border(.separator, kind == "tile" || kind == "grid" ? 1 : 0).cornerRadius(kind == "thumb" ? 10 : (kind == "flat" ? 0 : 14), curve: kind == "thumb" ? nil : "continuous")
+}
+component NewsDoneCheck(size = 26) {
+    ZStack(alignment: .topLeading) {
+        Circle().fill(.green).frame(width: size, height: size)
+        if size == 18 {
+            Svg("""<svg viewBox="0 0 26 26" width="18" height="18"><path d="M7.54 13.52 L11.44 17.42 L18.72 9.36" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>""").frame(width: 18, height: 18)
+        } else {
+            Svg("""<svg viewBox="0 0 26 26" width="26" height="26"><path d="M7.54 13.52 L11.44 17.42 L18.72 9.36" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>""").frame(width: size, height: size)
+        }
+    }.frame(width: size, height: size)
+}
+component NewsReactionChip(key, c, enabled, pulse = nil, motion = false) {
+    let gold = color(light: "#d2720b", dark: "#f5c555")
+    let h = c.h ?? 28
+    let big = h >= 28
+    let icon = big ? 20 : 16
+    let pulsed = pulse != nil && pulse.id == c.id
+    let selection = c.selection ?? (c.stars ? gold : "accent")
+    let chipBg = c.chipBg ?? (c.stars ? color(light: "#d2720b", dark: "#f5c555", opacity: 0.2) : "accent@0.15")
+    let chipFg = c.chipFg ?? (c.stars ? gold : color(light: .accent, dark: .text))
+    let fgSelected = c.fgSelected ?? (c.stars ? "#ffffff" : "accentText")
+    let starIcon = c.starIcon ?? (c.stars ? "theme:Icon_Star_Currency" : nil)
+    let anchorX = c.w > 0 ? (big ? 19 : 18) / c.w : 0.2
+    ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(chipBg).frame(width: c.w, height: h)
+        if c.chosen {
+            Rect().fill(selection).frame(width: c.w, height: h).cornerRadius(h / 2).anchor(x: anchorX, y: 0.5)
+                .keyframes(scale: pulsed && motion ? [0.12, 1.03, 1] : [], times: [0, 0.65, 1], duration: 0.35, since: pulsed ? pulse.at : 0, curve: "easeOut")
+                .id("news_reaction_fill_\(key)_\(c.id)")
+        } else if pulsed && motion {
+            Rect().fill(selection).frame(width: c.w, height: h).cornerRadius(h / 2).anchor(x: anchorX, y: 0.5).opacity(0)
+                .keyframes(opacity: [1, 1, 0], scale: [1, 0.4, 0.12], times: [0, 0.6, 1], duration: 0.3, since: pulse.at, curve: "easeIn")
+        }
+        if pulsed && motion && c.chosen {
+            Rect().gradient(colors: ["#ffffff@0", "#ffffff@0.3", "#ffffff@0"], stops: [0, 0.5, 1], start: [0, 0.5], end: [1, 0.5]).frame(width: 28, height: h).opacity(0)
+                .keyframes(opacity: [0, 1, 1, 0], x: [-28, c.w * 0.3, c.w * 0.7, c.w], times: [0, 0.25, 0.75, 1], duration: 0.4, delay: 0.3, since: pulse.at, curve: "easeInOut")
+                .hitThrough().id("news_reaction_sweep_\(key)_\(c.id)")
+        }
+        HStack(spacing: 0, alignment: .center) {
+            ZStack(alignment: .center) {
+                if c.file != nil {
+                    Media(c.file).frame(width: icon, height: icon)
+                } else if c.stars && starIcon != nil {
+                    Image(starIcon).contentMode("fit").frame(width: icon, height: icon)
+                } else if c.stars {
+                    Text("⭐️").font(size: big ? 16 : 13).lineLimit(1)
+                } else {
+                    Text(c.emoji).font(size: big ? 17 : 14).lineLimit(1)
+                }
+            }.frame(width: icon, height: icon).opacity(c.concealed == true ? 0 : 1)
+                .keyframes(scale: pulsed && motion && c.chosen ? [1, 1.3, 0.92, 1] : [], times: [0, 0.4, 0.75, 1], duration: 0.4, since: pulsed ? pulse.at : 0, curve: "easeOut")
+                .id("news_reaction_icon_\(key)_\(c.id)")
+            Text(c.count).font(size: 13).color(c.chosen ? fgSelected : chipFg).counter().lineLimit(1).margin(leading: big ? 6 : 5)
+        }.pixelCenter().padding(leading: big ? 9 : 10, trailing: big ? 11 : 10).frame(width: c.w, height: h)
+    }.frame(width: c.w, height: h).cornerRadius(h / 2).clip()
+        if c.stars {
+            Particles(birthRate: 20, lifetime: 1.5, velocity: 10, velocityRange: 3, direction: 0, emissionRange: 360,
+                      image: "theme:star_reaction_particle:white", scale: 0.2, scaleRange: 0.16, shape: "circle", mode: "surface",
+                      width: 0.7, height: 0.7, colors: ["#ffbe2700", "#ffbe27", "#ffbe27", "#ffbe2700"], times: [0, 1 / 3, 2 / 3, 1])
+                .frame(width: c.w + 10, height: h + 10).offset(x: -5, y: -5).hitThrough().accessibility(role: "none")
+        }
+    }.frame(width: c.w, height: h)
+        .pressScale(c.stars || enabled ? 0.96 : 1).pressOpacity(1)
+        .accessibility(c.emoji != nil ? "\(c.emoji) \(c.count)" : c.count, role: c.stars || enabled ? "button" : "staticText", value: c.chosen ? "1" : "0")
+        .onTap {
+            if c.stars {
+                emit("postMenu", ["stars:send", key])
+            } else if enabled {
+                emit("postMenu", ["react:" + c.id, key])
+            }
+        }
+        .onLongPress {
+            if c.stars {
+                emit("postMenu", ["stars:sheet", key])
+            }
+        }
+        .transition("springGrow@0.2/0.2|shrink@0.1/0.2").animation(0.2)
+}
+component NewsPreviewShape(e) {
+    if e.k == "rb" {
+        ZStack(alignment: .topLeading) {
+            if e.bar {
+                QuoteBar(bar: e.bar, rounded: e.r >= 5)
+            }
+        }.frame(width: e.w, height: e.h).background(e.c).cornerRadius(e.r, curve: "continuous").clip().offset(x: e.x, y: e.y).id(e.i)
+    } else if e.k == "i" {
+        if e.u {
+            Image(e.n).contentMode(e.m).preventsCapture(e.pc ?? false).frame(width: e.w, height: e.h)
+                .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+        } else {
+            Image(e.n).contentMode(e.m).preventsCapture(e.pc ?? false).frame(width: e.w, height: e.h).cornerRadius(e.r).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+        }
+    } else if e.u {
+        Rect().background(e.c).frame(width: e.w, height: e.h)
+            .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br).border(e.bc, e.bw).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+    } else if e.cv {
+        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r, curve: "continuous").border(e.bc, e.bw).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+    } else {
+        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r).border(e.bc, e.bw).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+    }
+}
+component NewsFileIcon(key, id, glyph, kind = "document", thumb = nil, progress = nil) {
+    ZStack {
+        Rect().fill("accent@0.12").cornerRadius(10, curve: "continuous").frame(width: 40, height: 40)
+        if thumb != nil && thumb != "" {
+            Image(thumb).contentMode("fill").frame(width: 40, height: 40).cornerRadius(10, curve: "continuous").clip().id("news_post_file_thumb_\(key)_\(id)")
+        } else {
+            Text(glyph).font(size: kind == "document" ? 10 : 16, weight: "semibold").color(.accent).lineLimit(1)
+        }
+        if progress != nil && progress >= 0 {
+            RadialProgress("fetching", progress: progress).frame(width: 40, height: 40).id("news_post_file_ring_\(key)_\(id)")
+        }
+    }.frame(width: 40, height: 40)
+}
+component NewsInterestLabel(c, on, motion) {
+    HStack(spacing: 0, alignment: .center) {
+        if c.emoji != nil || c.image != nil {
+            ZStack(alignment: .topLeading) {
+                if c.image != nil {
+                    Image(c.image).frame(width: 20, height: 20)
+                } else {
+                    ZStack(alignment: .center) {
+                        Text(c.emoji).font(size: 17).color(on ? .accentText : .accent)
+                    }.frame(width: 34, height: 34).offset(x: -7, y: -7)
+                }
+            }.frame(width: 20, height: 20).margin(trailing: 6)
+                .keyframes(scale: c.at > 0 ? motion.scale : [], rotation: c.at > 0 ? motion.rotation : [], duration: motion.duration, since: c.at, curve: "linear")
+        }
+        Text(c.title).font(size: 13, weight: "medium").color(on ? .accentText : .accent).lineLimit(1)
+        Spacer()
+    }.padding(horizontal: 12).frame(width: c.w, height: 28)
+}
+component NewsBarButton(icon, tint, title = nil, pad = 12, pop = [], shake = [], since = 0) {
+    HStack(spacing: 5, alignment: .center) {
+        Image(icon).contentMode("fit").frame(width: 14, height: 14).hoverTint(tint).pressTint(tint).crossfade(0.2)
+            .keyframes(scale: pop, rotation: shake, duration: 0.5, since: since, curve: "easeOut")
+        if title != nil {
+            Text(title).font(size: 12, weight: "medium").color(.secondary).lineLimit(1)
+        }
+    }.pixelCenter().padding(horizontal: pad).frame(height: 28)
+        .hoverColor("text@0.06").pressColor("text@0.1").pressScale(0.94).cornerRadius(14, curve: "continuous")
+}
+component NewsFeedbackChoice(avatar, icon, title, textId = nil, interactive = false) {
+    HStack(spacing: 0, alignment: .center) {
+        ZStack {
+            if avatar != nil {
+                Image(avatar).frame(width: 22, height: 22)
+            } else {
+                Icon(name: icon)
+            }
+        }.frame(width: 24, height: 24).margin(leading: 12)
+        Label(text: title, role: .primary).lineLimit(1).margin(leading: 10, trailing: 12).id(textId)
+        Spacer()
+    }.frame(height: 36).fillWidth().background("text@0.045").cornerRadius(10, curve: "continuous")
+        .hoverColor(interactive ? "text@0.08" : nil).pressColor(interactive ? "text@0.12" : nil)
+}
+component NewsEdgeFade(height, blur = true) {
+    let fade = 30
+    let colors = map(range(33), i => color(.background, opacity: 0.85 * (1 - (i / 32) * (i / 32) * (i / 32) * ((i / 32) * ((i / 32) * 6 - 15) + 10))))
+    let stops = map(range(33), i => i / 32)
+    ZStack(alignment: .topLeading) {
+        if blur {
+            ZStack {}.frame(height: height).fillWidth()
+                .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: fade)
+        }
+        ZStack {}.frame(height: height - fade).fillWidth().background(color(.background, opacity: 0.85))
+        ZStack {}.frame(height: fade).fillWidth().margin(top: height - fade)
+            .gradient(colors: colors, stops: stops, start: [0.5, 0], end: [0.5, 1])
+    }.frame(height: height).fillWidth()
+}
+component NewsFloatingGlass(radius = 999) {
+    ZStack(alignment: .topLeading) { content }.glass(radius: radius, shadow: true, border: true)
+}
+component NewsPullRing(r, progress) {
+    let burst = r.phase == "loading"
+    let pulling = r.phase == "pull"
+    let radii = [18.5, 19.438, 20.454, 21.388, 22.246, 23.035, 23.761, 24.427, 25.04, 25.603, 26.12, 26.596, 27.033]
+    let paths = map(radii, radius => "M22 \(22 - radius) C\(22 + radius * 0.5523) \(22 - radius) \(22 + radius) \(22 - radius * 0.5523) \(22 + radius) 22 C\(22 + radius) \(22 + radius * 0.5523) \(22 + radius * 0.5523) \(22 + radius) 22 \(22 + radius) C\(22 - radius * 0.5523) \(22 + radius) \(22 - radius) \(22 + radius * 0.5523) \(22 - radius) 22 C\(22 - radius) \(22 - radius * 0.5523) \(22 - radius * 0.5523) \(22 - radius) 22 \(22 - radius) Z")
+    let widths = map(range(13), i => 1.5 * (1 - i / 12))
+    ZStack(alignment: .topLeading) {
+        Path(paths[0])
+            .frame(width: 37, height: 37).border(.accent, 1.5, opacity: 0.15)
+            .opacity(pulling ? 1 : 0)
+            .keyframes(opacity: burst ? [1, 0] : [], duration: 0.15, delay: 0.12, since: r.at, curve: "easeOut")
+            .offset(x: 3.5, y: 3.5)
+        ZStack(alignment: .topLeading) {
+            Path(paths[0])
+                .frame(width: 37, height: 37).border(.accent, 1.5).lineCap("round")
+                .stroke(start: 0, end: progress)
+                .animation(duration: 0.12, curve: "easeOut")
+                .keyframes(path: burst ? paths : [], lineWidth: burst ? widths : [], duration: 0.3, delay: 0.12, since: r.at, curve: "linear")
+                .offset(x: 3.5, y: 3.5)
+        }.frame(width: 44, height: 44)
+            .opacity(pulling ? 1 : 0)
+            .keyframes(opacity: burst ? [1, 0] : [], duration: 0.3, delay: 0.12, since: r.at, curve: "easeOut")
+    }.frame(width: 44, height: 44)
+        .opacity(r.phase == "finishing" ? 0 : (burst ? 1 : clamp((progress - 0.05) / 0.2, 0, 1)))
+}
+component NewsReadingRail(progress, track, jump = false) {
+    ZStack(alignment: .top) {
+        Rect().fill("secondary@0.12").cornerRadius(1.5).frame(width: 3, height: track)
+        Rect().fill("accent").cornerRadius(1.5).frame(width: 3, height: max(3, track * progress))
+            .animation(duration: jump ? 0.25 : 0, curve: "easeInOut").id("news_reading_global")
+    }.frame(width: 3, height: track)
+}
+component NewsInterestTag(on = false, height = 28) {
+    ZStack(alignment: .topLeading) { content }.background(on ? "accent" : "accent@0.1").cornerRadius(height / 2, curve: "continuous")
+}
+component NewsInkLine(path, width, within, at) {
+    Rect().frame(width: width, height: 14)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95)], band: 180, duration: 2.0, within: within, at: at)
+        .mask { Path(path).border("white", 1.5).frame(width: width, height: 14) }
+}
+component NewsInkAvatar(within, at) {
+    Rect().cornerRadius(18).frame(width: 36, height: 36)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45)], band: 180, duration: 2.0, within: within, at: at)
+}
+component NewsLikeGlow(at) {
+    Rect().fill("accent@0.08").border(.accent, 1.5).cornerRadius(14, curve: "continuous").opacity(0)
+        .keyframes(opacity: [0, 1, 0], times: [0, 0.25, 1], duration: 0.65, since: at, curve: "easeOut")
+}
+component NewsFreshWash(height, top, bottom, at, opacity, times, duration) {
+    Rect().fill("accent@0.06").frame(height: height)
+        .cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom)
+        .opacity(0)
+        .keyframes(opacity: opacity, times: times, duration: duration, since: at, curves: ["easeOut", "linear", "easeInOut"])
+}
+component NewsLandingGlow(key, width, height, at, gentle = false) {
+    let w = width
+    let h = height
+    let band = w * 0.7
+    let path = "M\(14) 0 H\(w - 14) C\(w - 14 * 0.448) 0 \(w) \(14 * 0.448) \(w) \(14) V\(h - 14) C\(w) \(h - 14 * 0.448) \(w - 14 * 0.448) \(h) \(w - 14) \(h) H\(14) C\(14 * 0.448) \(h) 0 \(h - 14 * 0.448) 0 \(h - 14) V\(14) C0 \(14 * 0.448) \(14 * 0.448) 0 \(14) 0 Z"
+    let times = map(range(25), i => i / 24 * 0.9 / 1.3) + [1]
+    let eased = map(range(25), i => i / 24 < 0.5 ? 2 * (i / 24) * (i / 24) : 1 - 2 * (1 - i / 24) * (1 - i / 24))
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Rect().fill("accent@0.08").fillWidth().frame(height: h).opacity(0)
+                .keyframes(opacity: gentle ? [0, 1, 0] : [0, 1, 0], times: gentle ? [0, 0.3, 1] : [0, 0.538, 1], duration: gentle ? 0.6 : 1.3, since: at, curves: ["easeInOut", "easeOut"])
+                .id("news_post_landing_wash_\(key)")
+            if !gentle && w > 0 {
+                Rect().gradient(colors: ["accent@0", "accent@0.18", "accent@0"], angle: 0, stops: [0, 0.5, 1]).frame(width: band, height: h).offset(x: -band)
+                    .keyframes(x: [-band, w, w], times: [0, 0.538, 1], duration: 1.3, since: at, curves: ["easeInOut", "linear"])
+                    .id("news_post_landing_wave_\(key)")
+            }
+        }.fillWidth().frame(height: h).cornerRadius(14, curve: "continuous").clip()
+        if w > 0 {
+            Path(path).border(.accent, 1.5).frame(width: w, height: h).opacity(0)
+                .shadow(color: .accent, radius: 6, x: 0, y: 0, opacity: 0.35, path: false)
+                .keyframes(opacity: gentle ? [0, 0.3, 0] : [0, 0.3, 0.3, 0], times: gentle ? [0, 0.3, 1] : [0, 0.115, 0.692, 1], duration: gentle ? 0.6 : 1.3, since: at, curves: gentle ? ["easeOut", "easeOut"] : ["easeOut", "linear", "easeOut"])
+                .hitThrough().accessibility(role: "none").id("news_post_landing_border_\(key)")
+            if !gentle {
+                ZStack(alignment: .topLeading) {
+                    Path(path).border(.accent, 1.5).lineCap("round").stroke(start: 0, end: 0).opacity(0.1).frame(width: w, height: h)
+                        .keyframes(strokeStart: map(eased, e => clamp(e * (1 + 0.25) - 0.25, 0, 1)) + [1], strokeEnd: map(eased, e => min(1, e * (1 + 0.25))) + [1], times: times, duration: 1.3, since: at, curve: "linear").hitThrough().accessibility(role: "none")
+                    Path(path).border(.accent, 1.5).lineCap("round").stroke(start: 0, end: 0).opacity(0.14).frame(width: w, height: h)
+                        .keyframes(strokeStart: map(eased, e => clamp(e * (1 + 0.19) - 0.19, 0, 1)) + [1], strokeEnd: map(eased, e => min(1, e * (1 + 0.19))) + [1], times: times, duration: 1.3, since: at, curve: "linear").hitThrough().accessibility(role: "none")
+                    Path(path).border(.accent, 1.5).lineCap("round").stroke(start: 0, end: 0).opacity(0.2).frame(width: w, height: h)
+                        .keyframes(strokeStart: map(eased, e => clamp(e * (1 + 0.13) - 0.13, 0, 1)) + [1], strokeEnd: map(eased, e => min(1, e * (1 + 0.13))) + [1], times: times, duration: 1.3, since: at, curve: "linear").hitThrough().accessibility(role: "none")
+                    Path(path).border(.accent, 1.5).lineCap("round").stroke(start: 0, end: 0).opacity(0.28).frame(width: w, height: h)
+                        .keyframes(strokeStart: map(eased, e => clamp(e * (1 + 0.08) - 0.08, 0, 1)) + [1], strokeEnd: map(eased, e => min(1, e * (1 + 0.08))) + [1], times: times, duration: 1.3, since: at, curve: "linear").hitThrough().accessibility(role: "none")
+                    Path(path).border(.accent, 1.5).lineCap("round").stroke(start: 0, end: 0).opacity(0.42).frame(width: w, height: h)
+                        .keyframes(strokeStart: map(eased, e => clamp(e * (1 + 0.04) - 0.04, 0, 1)) + [1], strokeEnd: map(eased, e => min(1, e * (1 + 0.04))) + [1], times: times, duration: 1.3, since: at, curve: "linear").hitThrough().accessibility(role: "none")
+                    Path(path).border(.accent, 1.5).lineCap("round").stroke(start: 0, end: 0).opacity(1).frame(width: w, height: h)
+                        .keyframes(strokeStart: map(eased, e => clamp(e * (1 + 0.015) - 0.015, 0, 1)) + [1], strokeEnd: map(eased, e => min(1, e * (1 + 0.015))) + [1], times: times, duration: 1.3, since: at, curve: "linear").hitThrough().accessibility(role: "none")
+                }.frame(width: w, height: h).shadow(color: .accent, radius: 6, x: 0, y: 0, opacity: 0.35, path: false).hitThrough().id("news_post_landing_comet_\(key)")
+            }
+        }
+    }
+}
+component NewsReadingHighlight() {
+    Rect().fill("accent@0.07").cornerRadius(10, curve: "continuous")
+}
+component NewsPostBackground(filled = false) {
+    ZStack(alignment: .topLeading) { content }.background(filled ? "card" : "clear")
+}
+component NewsChipSweep(width, shine, at) {
+    ZStack(alignment: .topLeading) {
+        Rect().gradient(colors: ["#ffffff@0", "#ffffff@0.55", "#ffffff@0"], stops: [0, 0.5, 1], start: shine.start, end: shine.end)
+            .frame(width: width, height: 28).blend("linearDodge").opacity(0)
+            .keyframes(opacity: [1, 1], x: shine.x, duration: 0.8, delay: 0.12, since: at, curve: "easeInOut")
+    }.frame(width: width, height: 28).cornerRadius(14).clip()
+}
+component NewsBurstDrop(size) {
+    Circle().fill("secondary").frame(width: size, height: size)
+}
+component NewsInterestSpark(symbol, size) {
+    ZStack {
+        Text(symbol).font(size: size)
+    }.frame(width: 20, height: 20).margin(leading: 12, top: 4).opacity(0)
+}
+component NewsInterestInkFill(d, x, y, scale, duration, at, curve) {
+    NewsInterestTag(on: true) { content }
+        .mask {
+            ZStack(alignment: .topLeading) {
+                Circle().fill(.white).frame(width: d, height: d).offset(x: x, y: y)
+                    .keyframes(scale: scale, duration: duration, since: at, curve: curve)
+            }
+        }
+}
+component NewsInterestRipple(width, opacity, widths, heights, duration, at) {
+    Rect().frame(width: width, height: 28).cornerRadius(14).border(.accent, 1.5).anchor(x: 0.5, y: 0.5).opacity(0)
+        .keyframes(opacity: opacity, width: widths, height: heights, duration: duration, delay: 0.02, since: at, curve: "linear")
+}
+component NewsFeedClip(modern = false) {
+    ZStack(alignment: .topLeading) { content }.cornerRadius(topLeading: modern ? 20 : 8, topTrailing: modern ? 20 : 8).clip()
+}
+component NewsReaderTabs(titles, selected, position) {
+    Segments(titles: titles, selected: selected, position: position)
+}
+component NewsReaderPages() {
+    ZStack(alignment: .topLeading) { content }.cornerRadius(cardCornerRadius).clip()
+}
+component NewsReactionStrip() {
+    HStack(spacing: 0, alignment: .center) { content }.frame(height: 28).glass(radius: 999, shadow: false, border: true)
+}
+component NewsPostFrame(height, hiding) {
+    ZStack(alignment: .topLeading) { content }.frame(height: height)
+        .blur(6 * hiding)
+}
+component NewsChannelAvatar(image, reveal, path) {
+    Picture(name: image).frame(width: 36, height: 36)
+        .mask(reveal ? ["path": path, "stroke": 16, "cap": "round", "join": "round"] : "")
+}
+component NewsChannelText(reveal, path) {
+    VStack(spacing: 2, alignment: .leading) { content }.padding(leading: 10).fillWidth()
+        .mask(reveal ? ["path": path] : "")
+}
+component NewsChannelWriting(path) {
+    ZStack(alignment: .topLeading) { content }.frame(height: 50).fillWidth().margin(top: -1).mask(["path": path])
+}
+component NewsPagePicker(titles, selected, position) {
+    NewsReaderTabs(titles: titles, selected: selected, position: position)
+        .padding(horizontal: 10, vertical: 10).frame(height: 56).fillWidth().background("clear")
+}

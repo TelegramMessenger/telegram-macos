@@ -9,9 +9,12 @@ meta widthState = "width"
 meta scrollState = "offset"
 meta structuralAnimation = 0
 
-import stickerPanel
+import stickers
+import chats
 import account
+import app
 import ui
+import glyphs from "./entertainment.emoji.glyphs.loom"
 
 state mode = "common"
 state canCreate = false
@@ -26,29 +29,81 @@ state category = nil
 state search = nil
 state generation = 0
 state selected = ""
+state topRow = nil
+state topSection = ""
+state scrollRequest = 0
+state scrollPin = nil
+state savedPosition = nil
 state picked = nil
 state pickedPack = ""
 state favReached = false
-state favoriteNotice = nil
-state packs = ["installed": [], "savedIds": [], "favLimit": 0, "favPremiumLimit": 0] from stickerPanel.packs(live, 20)
-state featured = ["count": 0, "loaded": true, "unread": false] from stickerPanel.featured(live)
-state categories = [] from stickerPanel.categories()
-state chat = ["restriction": ""] from stickerPanel.chat()
-state released = false from stickerPanel.released()
-state topSection = "" from stickerPanel.topSection(offset)
+state packPending = []
+state packs = ["installed": []] from stickers.grid(live)
+state favoriteFree = nil from account.config("stickers_faved_limit_default")
+state favoritePremium = nil from account.config("stickers_faved_limit_premium")
+state featured = ["count": 0, "loaded": true, "unread": false] from stickers.featuredState(live && mode == "common")
+state categories = [] from stickers.categories()
+state chat = ["banned": nil] from chats.stickerRestriction()
+state released = ["active": false] from app.mediaReleased()
+state viewport = nil from app.mediaViewport(offset, scrollPin != nil)
 state isPremium = false from account.isPremium()
 
-func request() = category != nil ? (category.premium ? "premium" : join(category.identifiers, "")) : lower(trim(query))
+func restriction() = (
+    chat.banned == nil ? "" :
+    chat.banned.personal && chat.banned.until != 0 && chat.banned.until != 2147483647 ? l10n("Channel.Persmission.Denied.SendStickers.Until", app.fullDate(chat.banned.until)) :
+    chat.banned.personal ? l10n("Channel.Persmission.Denied.SendStickers.Forever") :
+    l10n("Channel.Persmission.Denied.SendStickers.DefaultRestrictedText")
+)
+
+func request() = category != nil ? (category.premium ? "premium" : join(category.identifiers, "")) : glyphs.searchQuery(query)
 func searching() = request() != ""
+func searchPreviewLimit() = mode == "common" ? 5 : 0
 func categoryOrder() {
     let index = mode == "intro" ? findIndex(categories, c => c.greeting) : -1
     return index > 0 ? [categories[index]] + removeAt(categories, index) : categories
 }
 
+func fittedSize(w, h) {
+    let scale = min(60 / max(1, w), 60 / max(1, h))
+    return ["w": floor(w * scale), "h": floor(h * scale)]
+}
+func cellFitted(item) = item.w != nil && item.h != nil ? fittedSize(item.w, item.h) : ["w": 60, "h": 60]
+func cellMedia(section, item) = "stickerPanel:c:" + section.id + ":" + item.id
 func packTitle(pack) = pack.title == "" ? pack.shortName : pack.title
+func uniqueById(items) {
+    let byId = groupBy(items, x => x.id)
+    return map(unique(map(items, x => x.id)), id => byId[id][0])
+}
+func browseSticker(entry) = (entry.staticSticker ?? true) || (entry.animatedSticker ?? false)
+func browsable(items) = filter(items, entry => browseSticker(entry))
+func installedCover(cover) = cover.resource ? "resource" : cover.fileId ? "fileId" : cover.firstItem ? "firstItem" : ""
+func packCover(pack) = "stickerPanel:t:" + pack.packId + ":" + installedCover(pack.cover)
 func premiumLast(items) = filterEq(items, "premium", false) + filterEq(items, "premium", true)
-func orderedFiles(items) = items.regular + items.premium
-func hasGroupFiles() = count(packs.group.items.regular) > 0 || count(packs.group.items.premium) > 0
+func animatedFirst(items) = filterEq(items, "animated", true) + filterEq(items, "animated", false)
+func relatedOrder(items) {
+    let deduped = uniqueById(items)
+    return animatedFirst(filterEq(deduped, "premium", false)) + animatedFirst(filterEq(deduped, "premium", true))
+}
+func relatedOrderIds(items) = map(relatedOrder(items), x => x.id)
+func premiumLastIds(items) = map(premiumLast(items), x => x.id)
+func eligible(items, blocked) = blocked ? filterEq(items, "premium", false) : items
+func resolvePacks(raw) {
+    let blocked = raw.premiumBlocked ?? false
+    let saved = raw.saved != nil ? uniqueById(eligible(raw.saved, blocked)) : nil
+    let savedIds = groupBy(saved ?? [], x => x.id)
+    let recent = raw.recent != nil ? slice(uniqueById(filter(eligible(browsable(raw.recent), blocked), x => savedIds[x.id] == nil)), 0, 20) : nil
+    let seenIds = groupBy((saved ?? []) + (recent ?? []), x => x.id)
+    let specific = raw.group != nil ? premiumLast(uniqueById(filter(eligible(browsable(raw.group.items ?? []), blocked), x => seenIds[x.id] == nil))) : nil
+    return ["saved": saved, "recent": recent, "specific": specific]
+}
+func resolvedPackIds(raw) {
+    let r = resolvePacks(raw)
+    return [
+        "saved": r.saved != nil ? map(r.saved, x => x.id) : nil,
+        "recent": r.recent != nil ? map(r.recent, x => x.id) : nil,
+        "specific": r.specific != nil ? map(r.specific, x => x.id) : nil,
+    ]
+}
 func headerHeight(kind) = kind == "saved" || kind == "related" ? 5 : 35
 func gridSection(id, kind, packId, title, installed, items, createId) {
     let create = id == createId
@@ -61,31 +116,61 @@ func foundSection(pack) {
     let id = "found." + pack.packId
     let header = ["id": id, "cellPrefix": "cell." + id + ".", "kind": "found", "packId": pack.packId, "title": packTitle(pack),
                   "installed": pack.installed, "count": pack.count]
-    return ["header": header, "height": 55, "items": orderedFiles(pack.items)]
+    return ["header": header, "height": 55, "items": premiumLast(pack.items)]
 }
 func firstInstalledId() {
-    let pack = first(packs.installed ?? [], p => count(p.items) > 0)
+    let pack = first(packs.installed ?? [], p => count(eligible(p.items, packs.premiumBlocked ?? false)) > 0)
     return pack != nil ? "pack." + pack.packId : ""
 }
-func firstCreatable() = count(packs.recent) > 0 ? "recent" : hasGroupFiles() ? "specific" : firstInstalledId()
+func firstCreatable(resolved) = count(resolved.recent) > 0 ? "recent" : count(resolved.specific) > 0 ? "specific" : firstInstalledId()
 func packSections() {
-    let createId = canCreate && mode == "common" ? firstCreatable() : ""
-    let saved = count(packs.saved) > 0 ? [stickerSection("saved", packs.saved, "")] : []
-    let recent = count(packs.recent) > 0 ? [stickerSection("recent", packs.recent, createId)] : []
+    let resolved = resolvePacks(packs)
+    let createId = canCreate && mode == "common" ? firstCreatable(resolved) : ""
+    let saved = count(resolved.saved) > 0 ? [stickerSection("saved", resolved.saved, "")] : []
+    let recent = count(resolved.recent) > 0 ? [stickerSection("recent", resolved.recent, createId)] : []
     let group = packs.group
-    let specific = hasGroupFiles() ? [gridSection("specific", "specific", group.packId, group.title, false, orderedFiles(group.items), createId)] : []
-    let installed = map(filter(packs.installed, p => count(p.items) > 0), p => gridSection("pack." + p.packId, "pack", p.packId, packTitle(p), true, p.items, createId))
+    let specific = count(resolved.specific) > 0 ? [gridSection("specific", "specific", group.packId, group.title, false, resolved.specific, createId)] : []
+    let eligiblePacks = map(packs.installed, pack => mergeRecord(pack, ["items": eligible(pack.items, packs.premiumBlocked ?? false)]))
+    let installed = map(filter(eligiblePacks, p => count(p.items) > 0), p => gridSection("pack." + p.packId, "pack", p.packId, packTitle(p), true, premiumLast(p.items), createId))
     return saved + recent + specific + installed
 }
 func searchSections() {
-    let matches = search.related
-    let related = matches != nil ? [gridSection("related", "related", "", "", false,
-        matches.regular.animated + matches.regular.other + matches.premium.animated + matches.premium.other, "")] : []
+    let related = search.related != nil ? [gridSection("related", "related", "", "", false, relatedOrder(search.related), "")] : []
     let found = map(search.found ?? [], p => foundSection(p))
-    let premium = search.premium != nil ? [gridSection("premium", "premium", "", "", false, orderedFiles(search.premium), "")] : []
+    let premium = search.premium != nil ? [gridSection("premium", "premium", "", "", false, premiumLast(search.premium), "")] : []
     return related + found + premium
 }
+func searchResult(raw) {
+    let limit = searchPreviewLimit()
+    let infos = (raw.local.infos ?? []) + (raw.remote.infos ?? [])
+    let infoByPack = groupBy(infos, info => info.packId)
+    let entriesByPack = groupBy((raw.local.entries ?? []) + (raw.remote.entries ?? []), entry => entry.packId)
+    let foundIds = limit > 0 ? filter(unique(map(infos, "packId")), id => count(entriesByPack[id]) > 0) : []
+    let found = map(foundIds, id => mergeRecord(infoByPack[id][0], ["items": map(slice(entriesByPack[id], 0, limit), "file")]))
+    let related = raw.relatedCount > 0 ? raw.related : nil
+    let premium = limit > 0 && count(raw.premium) > 0 ? raw.premium : nil
+    return ["categorySearch": raw.categorySearch, "relatedFinal": raw.relatedFinal, "remoteReady": raw.remote != nil,
+        "entryCount": (raw.local.entryCount ?? 0) + (raw.remote.entryCount ?? 0), "relatedCount": raw.relatedCount,
+        "premiumCount": count(raw.premium), "related": related, "found": found, "premium": premium]
+}
+func searchFiles(result) {
+    let found = reduce(result.found, [], (tokens, pack) => tokens + map(pack.items, "token"))
+    return map(result.related ?? [], "token") + found + map(result.premium ?? [], "token")
+}
 func searchEmpty() = search.related == nil && count(search.found) == 0 && search.premium == nil
+func gridColumns() = ceil((max(width, 350) - 65) / 70)
+func sectionRows(group, columns) {
+    let header = group.header
+    let lines = chunk(group.items, columns)
+    return [["id": "h." + header.id, "height": group.height, "section": header]] + map(lines, (cells, index) => ["id": "l." + header.id + "." + str(index), "height": 65, "section": header, "cells": cells])
+}
+func sectionRowRange(groups, columns, start, end) {
+    let group = groups[start]
+    let middle = floor((start + end) / 2)
+    return start >= end ? [] : start + 1 == end ? (count(group.items) > 0 ? sectionRows(group, columns) : [])
+        : sectionRowRange(groups, columns, start, middle) + sectionRowRange(groups, columns, middle, end)
+}
+func gridRows(groups, columns) = sectionRowRange(groups, columns, 0, count(groups))
 func searchLoading() {
     let pending = !search.relatedFinal || (!search.categorySearch && !search.remoteReady)
     return search.loading || (pending && search.entryCount == 0 && search.relatedCount == 0 && search.premiumCount == 0)
@@ -99,11 +184,24 @@ func fixedTabs() {
     return trending + saved + recent + (group != nil ? [tab("specific", "specific", group.packId, group.title, group.avatar)] : [])
 }
 func defaultTab(id) = id != "" ? id : "saved"
-func activeTab() = selected != "" ? selected : count(packs.saved) > 0 ? "saved" : defaultTab(firstCreatable())
-func isFavorite(id) = contains(packs.savedIds, id)
-func favoriteLimit() = isPremium ? packs.favPremiumLimit : packs.favLimit
+func sectionOfRow(key) {
+    let parts = split(key, ".")
+    return parts[0] == "h" ? join(slice(parts, 1, count(parts)), ".")
+        : parts[0] == "l" && count(parts) > 2 ? join(slice(parts, 1, count(parts) - 1), ".") : ""
+}
+func keepViewport(position) {
+    let section = sectionOfRow(position.key ?? "")
+    return position != nil && section != "related" && section != "premium" && !startsWith(section, "found.")
+}
+func activeTab() {
+    let resolved = resolvePacks(packs)
+    return selected != "" ? selected : count(resolved.saved) > 0 ? "saved" : defaultTab(firstCreatable(resolved))
+}
+func isFavorite(id) = contains(map(packs.saved ?? [], "id"), id)
+func favoritePremiumLimit() = favoritePremium ?? packs.favPremiumLimit ?? 200
+func favoriteLimit() = isPremium ? favoritePremiumLimit() : (favoriteFree ?? packs.favLimit ?? 5)
 func scrolled() = min(max(offset, 0), 46)
-func bandY() = searching() ? 0 : scrolled() > 0 ? -46 : 46
+func bandY(footer) = searching() ? 0 : scrolled() > 0 ? -46 : footer ? 0 : 46
 func bandAlpha() = searching() ? 1 : 1 - scrolled() / 46
 func chrome() = color(.grayIcon, opacity: 0.1)
 func selectionFill() = menuPanel ? color(light: "#858e9933", dark: "#80808040") : color(.surface)
@@ -129,44 +227,85 @@ func cellMenu(section, item) = mode != "common" || (item.premium && !isPremium) 
 
 on change(name) {
     if name == "released" {
-        if released {
+        if released.active {
+            savedPosition = keepViewport(released.position) ? released.position : nil
+            emit("clearScrollPin")
             live = false
-            stickerPanel.cancelSearch()
+            stickers.cancelSearch()
             if search != nil {
                 search = ["request": search.request, "loading": true]
             }
         } else if !live {
             live = true
+            app.restoreMedia(savedPosition)
+            savedPosition = nil
             if search != nil {
-                stickerPanel.search("searched", generation, search.request, category != nil ? category.id : "")
+                stickers.search("searched", generation, search.request, category != nil ? category.id : "", searchPreviewLimit())
             }
         }
-    } else if name == "topSection" {
-        if topSection != "" && !searching() {
-            selected = topSection
+    } else if name == "viewport" && viewport != nil {
+        if scrollPin != nil && scrollPin.offset != nil && viewport.offset != nil && abs(viewport.offset - scrollPin.offset) >= 1 {
+            emit("clearScrollPin")
+        }
+        if scrollPin == nil && viewport.key != nil && viewport.key != topRow {
+            topRow = viewport.key
+            topSection = sectionOfRow(topRow)
+        }
+        let section = scrollPin != nil ? scrollPin.section : topSection
+        if section != "" && section != selected && !searching() {
+            selected = section
         }
     }
+}
+
+on clearScrollPin() {
+    scrollRequest += 1
+    scrollPin = nil
+}
+
+on scrollToSection(section) {
+    scrollRequest += 1
+    scrollPin = ["section": section, "offset": nil]
+    selected = section
+    app.scrollMedia("h." + section, section, scrollRequest, "scrollPositioned")
+}
+
+on scrollPositioned(request, offset) {
+    if request == scrollRequest && scrollPin != nil {
+        scrollPin = offset != nil ? ["section": scrollPin.section, "offset": offset] : nil
+    }
+}
+
+on scrollToGridTop() {
+    emit("clearScrollPin")
+    app.mediaToTop()
 }
 
 on runSearch() {
     let current = search != nil ? search.request : ""
     if current != request() {
-        stickerPanel.cancelSearch()
+        stickers.cancelSearch()
         generation += 1
         if request() == "" {
             search = nil
         } else {
             search = ["request": request(), "loading": true]
-            stickerPanel.search("searched", generation, request(), category != nil ? category.id : "")
+            stickers.search("searched", generation, request(), category != nil ? category.id : "", searchPreviewLimit())
         }
-        stickerPanel.scrollToTop()
+        emit("scrollToGridTop")
     }
 }
 
-on searched(requested, result) {
+on searched(requested, raw, revision) {
     if requested == generation && search != nil {
+        let result = searchResult(raw)
+        stickers.retainSearch(revision, searchFiles(result), map(result.found, "packId"))
         search = mergeRecord(result, ["request": search.request])
     }
+}
+
+on searchFocus(focused, responder) {
+    searchFocused = focused
 }
 
 on queryChanged(text) {
@@ -195,7 +334,7 @@ on toggleSearch() {
 on scrollup() {
     emit("closeSearch")
     selected = ""
-    stickerPanel.scrollToTop()
+    emit("scrollToGridTop")
 }
 
 on key(name) {
@@ -210,15 +349,17 @@ on selectTab(id) {
     if id == "featured" {
         emit("toggleSearch")
     } else {
-        selected = id
-        stickerPanel.scrollTo(id)
+        emit("scrollToSection", id)
     }
 }
+
+func reordered(items, from, to) = from < to ? slice(items, 0, from) + slice(items, from + 1, to + 1) + [items[from]] + slice(items, to + 1, count(items)) : slice(items, 0, to) + [items[from]] + slice(items, to, from) + slice(items, from + 1, count(items))
+func collectionId(key) = count(split(key, "_")) == 2 ? split(key, "_")[1] : key
 
 on movePack(from, to) {
     let list = packs.installed
     if from != to && from < count(list) && to < count(list) {
-        stickerPanel.movePack(list[from].packId, list[to].packId, from < to)
+        stickers.reorder("stickers", map(reordered(list, from, to), pack => collectionId(pack.packId)))
     }
 }
 
@@ -229,60 +370,60 @@ on tabMenu(packId) {
 
 on tabMenuPicked(action) {
     if action == "remove" {
-        stickerPanel.archivePack(pickedPack)
+        stickers.remove("stickers", collectionId(pickedPack), true)
     }
 }
 
 on tapCell(section, item) {
     if section.kind == "found" {
-        stickerPanel.showPack(section.packId)
+        app.openStickerSet(section.packId)
     } else {
-        emit("send", item, false, false)
+        emit("send", section, item, false, false)
     }
 }
 
-on send(item, silent, schedule) {
+on send(section, item, silent, schedule) {
+    let media = cellMedia(section, item)
     if item.premium && !isPremium {
-        stickerPanel.premiumPreview(item.media)
+        app.previewPremiumSticker(media)
     } else {
-        stickerPanel.send(item.media, silent, schedule)
+        app.sendSticker(media, section.packId, silent, schedule)
     }
 }
 
 on cellMenu(section, item) {
     let choices = cellMenu(section, item)
     if count(choices) > 0 {
-        stickerPanel.pinMenu(item.media)
-        picked = item
+        let media = cellMedia(section, item)
+        app.pinMedia(media)
+        picked = ["section": section, "item": item, "media": media]
         ui.menu("cellMenuPicked", choices)
     }
 }
 
 on cellMenuPicked(action) {
     if action == "viewSet" {
-        stickerPanel.showFileSet(picked.media)
+        app.openMediaSet(picked.media)
     } else if action == "unfavorite" {
         ui.toast(l10n("Chat.Context.Sticker.RemovedFromFavorites"))
-        stickerPanel.removeFavorite(picked.media)
+        stickers.removeFavorite(picked.media)
     } else if action == "favorite" {
-        favReached = !isPremium && count(packs.savedIds) >= favoriteLimit()
+        favReached = !isPremium && count(packs.saved ?? []) >= favoriteLimit()
         if favReached {
-            stickerPanel.favoriteLimitNotice()
+            ui.toast(l10n("Chat.Context.FavoriteStickers.Limit.Info", str(favoritePremiumLimit())), l10n("Chat.Context.FavoriteStickers.Limit.Title"), ["link": "favoriteLimitLink"])
         }
-        stickerPanel.addFavorite("favoriteAdded", picked.media, favoriteLimit())
+        stickers.addFavorite("favoriteAdded", picked.media, favoriteLimit())
     } else if action == "silent" {
-        emit("send", picked, true, false)
+        emit("send", picked.section, picked.item, true, false)
     } else if action == "schedule" {
-        emit("send", picked, false, true)
+        emit("send", picked.section, picked.item, false, true)
     } else if action == "removeRecent" {
-        stickerPanel.removeRecent(picked.media)
+        stickers.removeRecent(picked.media)
     }
-    stickerPanel.pinMenu("")
+    app.pinMedia("")
 }
 
-on formatFavoriteNotice(limit) {
-    favoriteNotice = ["title": l10n("Chat.Context.FavoriteStickers.Limit.Title"), "text": l10n("Chat.Context.FavoriteStickers.Limit.Info", str(limit))]
-}
+on favoriteLimitLink(url) { app.favoriteLimit() }
 
 on favoriteAdded(ok) {
     if !ok {
@@ -294,7 +435,7 @@ on favoriteAdded(ok) {
 
 on headerTap(section) {
     if section.packId != "" {
-        stickerPanel.showPack(section.packId)
+        app.openStickerSet(section.packId)
     }
 }
 
@@ -303,89 +444,74 @@ on clearRecent() {
 }
 
 on clearRecentConfirmed() {
-    stickerPanel.clearRecent()
+    stickers.clearRecent()
 }
 
 on addPack(packId) {
-    stickerPanel.addPack("packAdded", packId)
-}
-
-on packAdded(packId) {
-    if searching() {
-        stickerPanel.cancelSearch()
-        generation += 1
-        category = nil
-        query = ""
-        search = nil
-        selected = "pack." + packId
-        stickerPanel.scrollTo("pack." + packId)
+    if !contains(packPending, packId) {
+        packPending = packPending + [packId]
+        try {
+            let added = await stickers.installSet(packId)
+            packPending = filter(packPending, p => p != packId)
+            if added != nil && searching() {
+                stickers.cancelSearch()
+                generation += 1
+                category = nil
+                query = ""
+                search = nil
+                emit("scrollToSection", "pack." + added)
+            }
+        } catch e {
+            packPending = filter(packPending, p => p != packId)
+        }
     }
 }
 
 on removePack(packId) {
-    stickerPanel.removePack(packId)
+    if !contains(packPending, packId) {
+        packPending = packPending + [packId]
+        try {
+            await stickers.remove("stickers", collectionId(packId))
+        } catch e { }
+        packPending = filter(packPending, p => p != packId)
+    }
 }
 
-on willAppear() { stickerPanel.visibility("willAppear") }
-on willDisappear() { stickerPanel.visibility("willDisappear") }
-on hostWillAppear() { stickerPanel.visibility("hostWillAppear") }
-on hostWillDisappear() { stickerPanel.visibility("hostWillDisappear") }
-on prepare() { stickerPanel.visibility("prepare") }
+on willAppear() { app.mediaVisibility("willAppear") }
+on willDisappear() { app.mediaVisibility("willDisappear") }
+on hostWillAppear() { app.mediaVisibility("hostWillAppear") }
+on hostWillDisappear() { app.mediaVisibility("hostWillDisappear") }
+on prepare() { app.mediaVisibility("prepare") }
 
 component StickerCell(section, item, column) {
-    Media(item.media)
+    let size = cellFitted(item)
+    let media = cellMedia(section, item)
+    Media(media)
         .frame(width: 60, height: 60)
-        .margin(leading: 5 + 70 * column + floor((60 - item.w) / 2), top: floor((60 - item.h) / 2))
+        .margin(leading: 5 + 70 * column + floor((60 - size.w) / 2), top: floor((60 - size.h) / 2))
         .id(section.cellPrefix + item.id)
         .accessibility(item.label != "" ? item.label : l10n("VoiceOver.Common.Sticker"), role: "button")
         .pressScale(0.95).pressOpacity(1)
         .onTap { emit("tapCell", section, item) }
         .onMenu { emit("cellMenu", section, item) }
-        .onLongPress { stickerPanel.peek() }
-        .onDrag { if !item.premium || isPremium { stickerPanel.drag(item.media, ended) } }
+        .onLongPress { ui.peekMedia() }
+        .onDrag { if !item.premium || isPremium { app.dragMedia(media, ended) } }
 }
 
 component CreateTile(cell) {
-    ZStack {
-        Rect().fill(.accent).frame(width: 16, height: 2).cornerRadius(1)
-        Rect().fill(.accent).frame(width: 2, height: 16).cornerRadius(1)
-    }.frame(width: 60, height: 60).background(.surface).cornerRadius(10)
+    Surface(role: "surface", shape: "tile") {
+        Surface(role: "accent", shape: "capsule") {}.frame(width: 16, height: 2)
+        Surface(role: "accent", shape: "capsule") {}.frame(width: 2, height: 16)
+    }.frame(width: 60, height: 60)
         .margin(leading: 5, top: 0)
         .id(cell.id)
         .accessibility(l10n("Stickers.ViewController.CreateSticker"), role: "button")
         .pressScale(0.95).pressOpacity(1)
-        .onTap { stickerPanel.createSticker() }
+        .onTap { app.createSticker() }
 }
 
 component SectionHeader(section, height) {
-    ZStack(alignment: .topLeading) {
-        if section.kind == "found" {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(upper(sectionTitle(section))).font(size: 14, weight: .medium).color(.text).lineLimit(1)
-                Text(l10nPlural("Stickers.Count", section.count)).font(size: 12).color(.secondary).lineLimit(1)
-            }.frame(maxWidth: width - 100).margin(leading: 10, top: 9).id("title." + section.id).onTap { emit("headerTap", section) }
-            HStack(spacing: 0) {
-                Spacer()
-                Button {
-                    Text(l10n(section.installed ? "Stickers.SearchAdded" : "Stickers.SearchAdd")).font(size: 13, weight: .medium).color(.accentText)
-                }.padding(h: 7, v: 4).background(section.installed ? "track" : "accentSelect").cornerRadius(5)
-                    .id("packAction." + section.id)
-                    .accessibility(l10n(section.installed ? "Stickers.SearchAdded" : "Stickers.SearchAdd"), role: "button")
-                    .onTap { if section.installed { emit("removePack", section.packId) } else { emit("addPack", section.packId) } }
-            }.fillWidth().padding(trailing: 10, top: 13)
-        } else if sectionTitle(section) != "" {
-            Text(upper(sectionTitle(section))).font(size: 13, weight: .medium).color(.secondary).lineLimit(1)
-                .frame(maxWidth: width - 60).margin(leading: 10, top: 7).id("title." + section.id).onTap { emit("headerTap", section) }
-            if section.kind == "recent" && mode == "common" {
-                HStack(spacing: 0) {
-                    Spacer()
-                    Image("icon.stickerPanelClear").frame(width: 20, height: 20).pixelCenter()
-                        .id("clearRecent").accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
-                        .onTap { emit("clearRecent") }
-                }.fillWidth().padding(trailing: 14, top: 4)
-            }
-        }
-    }.frame(height: height).fillWidth()
+    StickerSectionHeader(section: section, height: height, sectionTitle: sectionTitle(section), width: width, packPending: packPending, mode: mode)
 }
 
 component GridRow(row) {
@@ -405,54 +531,32 @@ component GridRow(row) {
 }
 
 component TabItem(tab, active) {
-    ZStack(alignment: .topLeading) {
-        Rect().fill(selectionFill()).frame(width: 36, height: 36).cornerRadius(5)
-            .opacity(active ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
-        if tab.kind == "pack" {
-            Media(tab.media).frame(width: 26, height: 26).margin(leading: 5, top: 5)
-        } else if tab.kind == "specific" {
-            Image(tab.media).frame(width: 30, height: 30).cornerRadius(15).margin(leading: 3, top: 3)
-        } else {
-            Image(tabIcon(tab, active)).frame(width: 30, height: 30).margin(leading: 3, top: 3)
-        }
-    }.frame(width: 36, height: 36).id("tab." + tab.id)
-        .accessibility(tabLabel(tab), role: "button")
-        .pressOpacity(1)
-        .onTap { emit("selectTab", tab.id) }
-        .onMenu { if tab.kind == "pack" { emit("tabMenu", tab.packId) } }
+    StickerPanelTab(tab: tab, active: active, selectionFill: selectionFill(), tabIcon: tabIcon(tab, active), tabLabel: tabLabel(tab))
 }
 
-component Tabs() {
+component Tabs(footer) {
     let selectedId = activeTab()
     ZStack(alignment: .topLeading) {
+        if !menuPanel {
+            Surface(role: "card") {}.frame(height: footer ? 37 : 46).fillWidth()
+        }
         ScrollView(.horizontal, reveal: "tab." + selectedId, justify: .center, wheel: "horizontal") {
             for tab in fixedTabs() key tab.id {
                 TabItem(tab: tab, active: selectedId == tab.id)
             }
             for pack in packs.installed key "pack." + pack.packId {
                 let id = "pack." + pack.packId
-                TabItem(tab: tab("pack", id, pack.packId, pack.title, "stickerPanel:t:" + pack.packId), active: selectedId == id)
+                TabItem(tab: tab("pack", id, pack.packId, pack.title, packCover(pack)), active: selectedId == id)
             }.onMove(hold: true) { emit("movePack", from, to) }
-        }.frame(height: 36).fillWidth().margin(top: 5)
+        }.frame(height: 36).fillWidth().margin(top: footer ? 1 : 5)
         if !menuPanel {
-            Rect().fill(chrome()).frame(height: 1).fillWidth().margin(top: 45)
+            ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: footer ? 0 : 45)
         }
-    }.frame(height: 46).fillWidth().background(menuPanel ? "clear" : "card").id("tabs")
+    }.frame(height: footer ? 37 : 46).fillWidth().id("tabs")
 }
 
 component Categories() {
-    ScrollView(.horizontal, reveal: category != nil ? "category." + category.id : "", wheel: "horizontal") {
-        for item in categoryOrder() key item.id {
-            let active = category != nil && category.id == item.id
-            ZStack {
-                Circle().fill(selectionFill()).frame(width: 25, height: 25).opacity(active ? 1 : 0)
-                Media("stickerPanel:g:" + item.id).frame(width: 23, height: 23)
-            }.frame(width: 30, height: 30).id("category." + item.id)
-                .accessibility(item.title, role: "button")
-                .pressOpacity(1)
-                .onTap { emit("selectCategory", item.id) }
-        }
-    }.frame(height: 30)
+    StickerCategories(category: category, categoryOrder: categoryOrder(), selectionFill: selectionFill())
 }
 
 component SearchBand() {
@@ -460,87 +564,76 @@ component SearchBand() {
     let showCategories = count(categories) > 0 && query == "" && (category != nil || !searchFocused)
     ZStack(alignment: .topLeading) {
         if !menuPanel {
-            Rect().fill(color(.card, opacity: 0.85)).frame(height: 46).fillWidth().opacity(bordered ? 1 : 0)
+            ColorFill(color: color(.card, opacity: 0.85)) {}.frame(height: 46).fillWidth().opacity(bordered ? 1 : 0)
         }
-        ZStack(alignment: .topLeading) {
-            if menuPanel {
-                Rect().backdrop(material: "window", tint: "clear").frame(height: 30).fillWidth().cornerRadius(15)
+        PickerSearchPill(fill: menuPanel ? "window" : "surface") {
+            if category != nil {
+                ZStack {
+                    TintedMedia(name: "lottie:emoji_category_search_to_arrow:once", ink: "grayIcon@0.8").frame(width: 18, height: 18)
+                }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter()
+                    .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
+                    .onTap { emit("closeSearch") }
+            } else {
+                ZStack(alignment: .leading) {
+                    Label(l10n("SearchField.Search")).lineLimit(1).padding(leading: 25).opacity(0).accessibility(role: "none")
+                    PickerSearchInput(text: $query).id("search").frame(width: 0).fillWidth().fillHeight()
+                }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1)
             }
-            HStack(spacing: 0) {
-                if category != nil {
-                    ZStack {
-                        Media("lottie:emoji_category_search_to_arrow:once").frame(width: 18, height: 18).color(.grayIcon, opacity: 0.8)
-                    }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter()
-                        .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
-                        .onTap { emit("closeSearch") }
-                } else {
-                    ZStack(alignment: .leading) {
-                        Text(l10n("SearchField.Search")).font(size: 13).lineLimit(1).padding(leading: 25).opacity(0).accessibility(role: "none")
-                        SearchField(l10n("SearchField.Search"), text: $query).id("search").frame(width: 0).fillWidth().fillHeight()
-                            .background("#00000000")
-                            .onChange { emit("queryChanged", newValue) }
-                            .onFocus { searchFocused = focused }
-                    }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1)
-                }
-                if showCategories {
-                    Categories().grow(1)
-                }
-            }.frame(height: 30).fillWidth().background(menuPanel ? "clear" : "surface").cornerRadius(15).clip()
+            if showCategories {
+                Categories().grow(1)
+            }
         }.frame(height: 30).fillWidth().margin(leading: 8, top: 8, trailing: 8)
-        Rect().fill(chrome()).frame(height: 1).fillWidth().margin(top: 45).opacity(bordered ? 1 : 0)
+        ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: 45).opacity(bordered ? 1 : 0)
     }.frame(height: 46).fillWidth().id("searchBand")
 }
 
-component SearchStatus() {
-    if searchLoading() {
-        VStack(spacing: 10) {
-            for line in range(3) key line {
-                HStack(spacing: 10) {
-                    for column in range(4) key column {
-                        Rect().frame(width: 60, height: 60).cornerRadius(10)
-                            .gradient(type: "shimmer", colors: [color(.secondary, opacity: 0.08), color(.secondary, opacity: 0.2)])
-                    }
-                }
-            }
-        }.padding(top: 20).fillWidth().fillHeight().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText").id("searchLoading")
-    } else {
+component Page(footer) {
+    ZStack(alignment: .topLeading) {
+        if !menuPanel {
+            Surface(role: "card") {}.fillWidth().fillHeight()
+        }
         VStack(spacing: 0) {
-            Spacer()
-            Media("lottie:duck_empty:once").frame(width: 120, height: 120)
-            Text(l10n("RequestJoin.List.SearchEmpty.Header")).font(size: 15, weight: .medium).color(.text).textAlign(.center).lineLimit(2).padding(h: 24, top: 16)
-            if search.request != "" && category == nil {
-                Text(l10n("RequestJoin.List.SearchEmpty", substring(search.request, 0, 80))).font(size: 13).color(.secondary).textAlign(.center).lineLimit(3).padding(h: 24, top: 8)
-            }
-            Spacer()
-        }.fillWidth().fillHeight().id("searchEmpty")
-    }
-}
-
-ZStack(alignment: .topLeading) {
-    if chat.restriction != "" {
-        ZStack {
-            Text(chat.restriction).font(size: 13).color(.secondary).textAlign(.center).padding(h: pageInset)
-        }.fillWidth().fillHeight().background(.card).pressOpacity(1).onTap { }.id("restriction")
-    } else {
-        VStack(spacing: 0) {
-            Spacer().frame(height: searching() ? 0 : 46).animation(duration: 0.2, curve: "easeOut")
+            Spacer().frame(height: footer || searching() ? 0 : 46).animation(duration: 0.2, curve: "easeOut")
             ScrollView {
                 Spacer().frame(height: 46).fillWidth()
                 if live {
                     let groups = searching() ? searchSections() : packSections()
                     List(spacing: 0) {
-                        for row in stickerPanel.rows(groups, ceil((max(width, 350) - 65) / 70), 65) key row.id {
+                        for row in gridRows(groups, gridColumns()) key row.id {
                             GridRow(row: row)
                         }
                     }
                 }
-                Spacer().frame(height: bottomInset).fillWidth()
+                Spacer().frame(height: footer ? 8 : bottomInset).fillWidth()
             }.fillWidth().fillHeight().id("grid")
-        }.fillWidth().fillHeight().background(menuPanel ? "clear" : "card")
-        SearchBand().margin(top: bandY()).opacity(bandAlpha())
+            if footer {
+                Tabs(footer: true)
+            }
+        }.fillWidth().fillHeight()
+        SearchBand().margin(top: bandY(footer)).opacity(bandAlpha())
         if search != nil && searchEmpty() {
-            SearchStatus().padding(top: 46, bottom: 56).fillWidth().fillHeight()
+            ZStack(alignment: .topLeading) {
+                SearchStatus()
+            }.padding(top: 46, bottom: footer ? 37 : 56).fillWidth().fillHeight()
         }
-        Tabs().margin(top: searching() ? -46 : 0).animation(duration: 0.2, curve: "easeOut")
+        if !footer {
+            Tabs(footer: false).margin(top: searching() ? -46 : 0).animation(duration: 0.2, curve: "easeOut")
+        }
+    }.fillWidth().fillHeight()
+}
+
+component SearchStatus() {
+    StickerSearchStatus(searchLoading: searchLoading(), search: search, category: category, columns: gridColumns())
+}
+
+ZStack(alignment: .topLeading) {
+    if restriction() != "" {
+        Surface(role: "card") {
+            Label(restriction(), role: "secondary").textAlign(.center).padding(h: pageInset)
+        }.fillWidth().fillHeight().pressOpacity(1).onTap { }.id("restriction")
+    } else {
+        PickerPacksDock(tabbed: bottomInset > 0) {
+            slot page(footer) { Page(footer: footer) }
+        }
     }
 }.fillWidth().fillHeight()

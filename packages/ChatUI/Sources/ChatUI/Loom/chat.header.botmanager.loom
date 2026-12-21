@@ -1,4 +1,5 @@
-import chatHeader
+import chats
+import ui
 import "./chat.header.part.panels.loom"
 
 meta background = "clear"
@@ -7,6 +8,6 @@ meta structuralAnimation = 0
 meta widthState = "width"
 
 state width = 380
-state panel = ["avatar": "", "title": "", "status": "", "stop": "", "showStop": false, "stopWidth": 0, "stopHeight": 0, "setupWidth": 0, "setupY": 0] from chatHeader.panel()
+state panel = ["avatar": "", "title": "", "status": "", "stop": "", "showStop": false, "stopWidth": 0, "stopHeight": 0, "setupWidth": 0, "setupY": 0]
 
 HeaderBotManager(p: panel, width: width, ns: "")

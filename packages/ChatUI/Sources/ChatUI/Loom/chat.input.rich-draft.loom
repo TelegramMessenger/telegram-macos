@@ -1,0 +1,36 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state verticalInset = 6
+state viewport = nil
+state seedSize = nil
+state seed = "keep"
+state seeded = false
+state reseedRequested = false
+
+let horizontalInset = 4
+
+func editorWidth(width) = max(40, width - horizontalInset * 2)
+func editorViewport(width, full, limit) = [
+    "editorWidth": editorWidth(width),
+    "editorHeight": max(1, min(full, limit - verticalInset * 2)),
+    "height": min(full + verticalInset * 2, limit)
+]
+
+on prepareSeed(width, currentHeight) { seedSize = [editorWidth(width), max(1, currentHeight)] }
+on layoutDraft(width, full, limit) { viewport = editorViewport(width, full, limit) }
+on requestReseed() { reseedRequested = true }
+on receiveDraft(focused) {
+    seed = reseedRequested ? "reset" : (!seeded || !focused ? "replace" : "keep")
+    seeded = true
+    reseedRequested = false
+}
+
+if viewport {
+    ZStack(alignment: .topLeading) {
+        Media("chat.rich-draft.editor").frame(width: viewport.editorWidth, height: viewport.editorHeight)
+            .margin(top: verticalInset, leading: horizontalInset).pixelSnap(false).id("rich-draft-editor")
+    }.fillWidth().fillHeight().layoutDirection(.leftToRight).clip()
+}

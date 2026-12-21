@@ -1,0 +1,11 @@
+component PickerShell(material, backing = "#ffffff", appearance = "") {
+    if material == "glass" {
+        ZStack {
+            Rect().fillWidth().fillHeight().background(.card).cornerRadius(8).id("veil")
+        }.fillWidth().fillHeight().id("glass")
+    } else if material == "menu" {
+        Rect().fillWidth().fillHeight().background(.card).cornerRadius(8).id("menu")
+    } else if material == "plain" {
+        Rect().fillWidth().fillHeight().background(.card).cornerRadius(8).id("plain")
+    }
+}

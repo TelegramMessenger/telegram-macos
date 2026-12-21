@@ -1,0 +1,101 @@
+test "nothing is drawn without media" {
+    expect(!element("mediaPreviewTitle").exists)
+    expect(!element("mediaPreviewSticker").exists)
+}
+
+test "a file without a thumbnail puts its name and size beside the icon" {
+    set(media: ["kind": "file", "w": 340, "h": 40, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "", "performer": "", "duration": 0, "size": 2400000, "name": "report.pdf", "icon": "", "a": [["name": "report.pdf"]]])
+    expect(element("mediaPreviewIcon").exists)
+    expect(!element("mediaPreviewThumb").exists)
+    expect(element("mediaPreviewTitle").text == "report.pdf")
+    expect(element("mediaPreviewSubtitle").text == "2.3 MB")
+}
+
+test "a file with a thumbnail moves the text right of the 70 pt preview" {
+    set(media: ["kind": "file", "w": 340, "h": 70, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "thumb", "performer": "", "duration": 0, "size": 1024, "name": "photo.png", "icon": "", "a": [["name": "photo.png"]]])
+    expect(element("mediaPreviewThumb").frame.width == 70)
+    expect(!element("mediaPreviewIcon").exists)
+}
+
+test "music shows the performer, or the duration when there is none" {
+    set(media: ["kind": "music", "w": 340, "h": 40, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "", "performer": "Lab Ensemble", "duration": 215, "size": 0, "trackTitle": "Night Drive", "name": "demo.m4a", "icon": "", "a": [["music": true]]])
+    expect(element("mediaPreviewTitle").text == "Night Drive")
+    expect(element("mediaPreviewSubtitle").text == "Lab Ensemble")
+    set(media: ["kind": "music", "w": 340, "h": 40, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "", "performer": "", "duration": 215, "size": 0, "trackTitle": "Night Drive", "name": "demo.m4a", "icon": "", "a": [["music": true]]])
+    expect(element("mediaPreviewSubtitle").text == "3:35")
+}
+
+test "voice draws its waveform and duration beside the play button" {
+    set(media: ["kind": "voice", "w": 340, "h": 40, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "", "peaks": [0, 0.5, 1], "waveColor": "#8197ac", "performer": "", "duration": 23, "size": 0, "icon": "", "a": [["voice": true]]])
+    expect(element("mediaPreviewWave").frame.width == 200)
+    expect(element("mediaPreviewWave").frame.height == 20)
+    expect(element("mediaPreviewSubtitle").text == "0:23")
+}
+
+test "a sticker fills its fitted frame" {
+    set(media: ["kind": "sticker", "s": "chatmediapreview.sticker:1/0_1", "w": 340, "h": 340, "a": [["sticker": true]]])
+    expect(element("mediaPreviewSticker").frame.width == 340)
+    expect(element("mediaPreviewSticker").frame.height == 340)
+}
+
+test "voice waveforms use the same width for the peak request and vector layer" {
+    handle("measureWaveform", args: [180])
+    expect(state("waveWidth") == 120)
+    set(media: ["kind": "voice", "w": 180, "h": 40, "waveColor": "#668899", "duration": 23])
+    expect(element("mediaPreviewWave").frame.width == 120)
+    handle("measureWaveform", args: [55])
+    expect(state("waveWidth") == 0)
+    set(media: ["kind": "voice", "w": 55, "h": 40, "duration": 23])
+    expect(!element("mediaPreviewWave").exists)
+}
+
+test "wave bars keep their four point pitch and the legacy peak scale" {
+    expect(waveformBar(3, 0).x == 12)
+    expect(waveformBar(0, 0.5).adjusted == 3)
+    expect(waveformBar(0, 1).adjusted == 9)
+}
+
+test "track title fallback preserves the empty metadata case" {
+    expect(musicTitle(["name": "demo.m4a"]) == "demo.m4a")
+    expect(musicTitle(["trackTitle": "", "name": "demo.m4a"]) == "")
+    expect(musicTitle([]) == "")
+}
+
+test "accessibility labels preserve media type priority and use descriptive filenames" {
+    expect(tileLabel(["photo": true, "video": true]) == "Photo")
+    expect(tileLabel(["video": true, "voice": true]) == "Video")
+    expect(tileLabel(["voice": true, "music": true]) == "Voice Message")
+    expect(tileLabel(["music": true, "name": "Demo.m4a"]) == "Demo.m4a")
+    expect(tileLabel(["animatedSticker": true]) == "Sticker")
+    expect(tileLabel(["name": "report.pdf"]) == "report.pdf")
+}
+
+test "the Stars badge appears on visual previews with an amount" {
+    set(media: ["kind": "visual", "w": 100, "h": 100, "amount": 25])
+    expect(element("mediaPreviewPaid").exists)
+    set(media: ["kind": "visual", "w": 100, "h": 100])
+    expect(!element("mediaPreviewPaid").exists)
+    set(media: ["kind": "round", "w": 100, "h": 100, "amount": 25])
+    expect(!element("mediaPreviewPaid").exists)
+}
+
+test "Editor reuses a visual media block on width changes when it is neither a map nor a spoiler" {
+    handle("resolveEditorResize", args: ["visual", false, false])
+    expect(state("editorCanResize") == true)
+    handle("resolveEditorResize", args: ["visual", true, false])
+    expect(state("editorCanResize") == false)
+    handle("resolveEditorResize", args: ["visual", false, true])
+    expect(state("editorCanResize") == false)
+    handle("resolveEditorResize", args: ["file", false, false])
+    expect(state("editorCanResize") == false)
+    handle("resolveEditorResize", args: ["voice", false, false])
+    expect(state("editorCanResize") == false)
+    handle("resolveEditorResize", args: ["music", false, false])
+    expect(state("editorCanResize") == false)
+    handle("resolveEditorResize", args: ["sticker", false, false])
+    expect(state("editorCanResize") == false)
+    handle("resolveEditorResize", args: ["round", false, false])
+    expect(state("editorCanResize") == false)
+    handle("resolveEditorResize", args: ["none", false, false])
+    expect(state("editorCanResize") == false)
+}

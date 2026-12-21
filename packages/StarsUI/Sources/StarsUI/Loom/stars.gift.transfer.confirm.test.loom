@@ -1,0 +1,56 @@
+test "transfer labels and rarity are derived from the gift and recipient" {
+    set(giftRecord: [
+        "name": "Desk Calendar", "number": 234,
+        "attributes": [
+            ["id": "model", "value": "Pepe", "rarity": "rare"],
+            ["id": "pattern", "value": "Star", "rarity": 15],
+            ["id": "backdrop", "value": "Black", "rarity": 20],
+            ["id": "other", "value": "", "rarity": 0]
+        ],
+        "value": ["amount": 1200, "currency": "USD"]
+    ], stars: 25, peer: ["id": "42", "title": "Alice", "avatar": "peer:42", "deleted": false, "isSelf": false])
+    expect(contains(element("info").text, "Desk Calendar #234") && contains(element("info").text, "25 Stars"))
+    expect(contains(element("row.model").text, "rare"))
+    expect(contains(element("row.pattern").text, "1.5%"))
+    expect(contains(element("row.backdrop").text, "2%"))
+    expect(contains(element("row.value").text, "12"))
+    expect(transfer().attributes[0].rarityColor == "#25a3b9ff" && transfer().header.avatar == "peer:42" && transfer().header.withdraw == false)
+    expect(!element("row.other").exists)
+    handle("done")
+    expectCall("ui.publish", args: [true], count: 1)
+}
+
+test "sending a gift to yourself withdraws it to Fragment" {
+    set(giftRecord: ["name": "Desk Calendar", "number": 1, "attributes": [], "sticker": "sticker:7", "backdrop": ["center": 1, "edge": 2, "pattern": 3, "patternId": "9"]], stars: 0, peer: ["id": "1", "title": "Me", "avatar": "peer:1", "deleted": false, "isSelf": true])
+    expect(transfer().header.withdraw && transfer().header.avatar == "peerLook:fragment")
+    expect(transfer().header.sticker == "sticker:7:play:once")
+    expect(transfer().header.backdrop == "uniqueGiftBackdrop:1,2,3,9,,i,30,10,0")
+    expect(contains(element("header.title").text, "Fragment"))
+}
+
+test "a zero rarity is distinct from a value row without a rarity" {
+    expect(transferRarity(0) == "<0.1%")
+    expect(transferRarity(nil) == "")
+    expect(transferRarity(9) == "0.9%")
+    expect(transferRarity(110) == "11%")
+}
+
+test "attribute labels, values and rarity badges are measured in the document" {
+    expect(transferTextSize(["text": ""]) == ["width": 0, "height": 0])
+    expect(transferTextSize(["text": nil, "badge": true]) == ["width": 0, "height": 0])
+    expect(transferTextSize(["text": "Model", "width": 186]).height == 16)
+    expect(transferTextSize(["text": "Model", "width": 186]).width > 0)
+    expect(transferTextSize(["text": "rare", "badge": true]).height < transferTextSize(["text": "rare"]).height)
+    expect(transferTextSize(["text": "Calendar of the Very Long Collectible Model", "width": 60]).height > 16)
+    expect(count(measureTransferRows([["text": "Model"], ["text": ""], ["text": "rare", "badge": true]])) == 3)
+}
+
+test "a transfer checks the balance again after a top-up" {
+    set(stars: 50, starFunds: ["available": true, "balance": 49])
+    handle("done")
+    expectCall("ui.publish", args: ["topup"])
+    expectCall("ui.publish", args: [true], count: 0)
+    set(starFunds: ["available": true, "balance": 50])
+    handle("done")
+    expectCall("ui.publish", args: [true])
+}

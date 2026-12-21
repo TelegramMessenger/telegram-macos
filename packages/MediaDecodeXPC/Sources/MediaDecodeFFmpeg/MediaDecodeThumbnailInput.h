@@ -271,7 +271,7 @@ static int32_t thumbnail_source_read(MDThumbnailInput *input, int64_t offset, ui
     if (offset == input->size) return 0;
     if (offset < input->cacheOffset || offset >= input->cacheOffset + input->cacheCount) {
         int32_t requested = (int32_t)((input->size - offset) < 65536 ? input->size - offset : 65536);
-        int32_t amount = input->read(input->context, offset, input->cache, requested);
+        int32_t amount = MDInputReadBytes(input->read, input->context, offset, input->cache, requested);
         if (amount <= 0 || amount > requested) return -1;
         input->cacheOffset = offset; input->cacheCount = amount;
     }
@@ -308,9 +308,6 @@ static MDThumbnailInput *thumbnail_input_create(void *context, int64_t size, MDI
             if (size - offset < 16 || !thumbnail_read_exact(input, offset + 8, header + 8, 8)) goto failed;
             length = thumbnail_u64(header + 8); headerBytes = 16;
         } else if (length == 0) length = size - offset;
-#if defined(MEDIA_DECODE_LAB_FAULTS)
-        if (size - offset == 17 && memcmp(header, "MEDIA-LA", 8) == 0) break;
-#endif
         if (type == MD_BOX('m','d','a','t') && length > (uint64_t)(size - offset)) length = size - offset;
         if (length < headerBytes || length > (uint64_t)(size - offset) || input->count == 256) goto failed;
         bool fileType = type == MD_BOX('f','t','y','p');
@@ -338,7 +335,7 @@ failed:
     return NULL;
 }
 
-static int32_t thumbnail_input_read(void *context, int64_t offset, uint8_t *bytes, int32_t count) {
+static int32_t thumbnail_input_read_bytes(void *context, int64_t offset, uint8_t *bytes, int32_t count) {
     MDThumbnailInput *input = context;
     if (offset < 0 || offset > input->size || count <= 0) return -1;
     if (count > input->size - offset) count = (int32_t)(input->size - offset);
@@ -353,4 +350,11 @@ static int32_t thumbnail_input_read(void *context, int64_t offset, uint8_t *byte
         if (offset < region->offset && region->offset - offset < count) count = (int32_t)(region->offset - offset);
     }
     return thumbnail_source_read(input, offset, bytes, count);
+}
+
+static int32_t thumbnail_input_read(void *context, int64_t offset, MDInputSink *sink, int32_t count) {
+    if (!sink || sink->written != 0 || count < 0 || count > sink->capacity) return -1;
+    int32_t result = thumbnail_input_read_bytes(context, offset, sink->bytes, count);
+    if (result > 0) sink->written = result;
+    return result;
 }

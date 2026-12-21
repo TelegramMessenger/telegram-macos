@@ -1,0 +1,32 @@
+test "a suggested program opens with the current sort" {
+    tap("601")
+    expectCall("ui.modal", args: ["affiliate.program", ["peerId": "", "botId": "601"], "", ["source": "601"]], count: 1)
+}
+
+test "a connected program opens its link" {
+    tap("connected:https://t.me/weatherbot?start=_tgr_a")
+    expectCall("ui.modal", args: ["affiliate.link", ["peerId": "", "botId": "501", "bot": "Weather Bot", "commission": 150, "months": 12,
+        "link": ["url": "https://t.me/weatherbot?start=_tgr_a", "participants": 3]], "", ["source": "connected:https://t.me/weatherbot?start=_tgr_a"]], count: 1)
+}
+
+test "sorting by revenue shows the empty text" {
+    expect(!element("empty").exists)
+    handle("sorted", args: ["revenue"])
+    expect(element("empty").exists)
+    expect(!element("601").exists)
+}
+
+test "demo mode hides the sort menu and opens the app" {
+    scenario("demo")
+    expect(!element("sort").exists)
+    expect(!element("connected:https://t.me/weatherbot?start=_tgr_a").exists)
+    tap("601")
+    expectCall("navigate.peer", args: ["601"], count: 1)
+}
+
+test "leaving a connected program confirms first" {
+    handle("programAction", args: [["action": "leave", "peerId": "501", "linkId": "connected:https://t.me/weatherbot?start=_tgr_a"]])
+    expectCall("ui.confirm", count: 1)
+    handle("leaveConfirmed")
+    expectCall("peers.leaveAffiliateProgram", args: ["", "https://t.me/weatherbot?start=_tgr_a"], count: 1)
+}

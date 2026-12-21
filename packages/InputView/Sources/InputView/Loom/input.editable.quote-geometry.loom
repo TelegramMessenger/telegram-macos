@@ -1,0 +1,29 @@
+state fragments = []
+state bottomInsets = []
+
+let baseInset = 5
+let quoteLeading = 9
+let quoteTrailing = 7
+let firstLineDisclosure = 18
+let paragraphGap = 8
+let initialQuoteInset = 7
+let finalQuoteInset = 8
+
+func fragment(quoted, atBoundary) {
+    let insets = quoted ? [-quoteLeading, -quoteTrailing] : []
+    return [
+        "x": [-baseInset] + (quoted ? [quoteLeading] : []),
+        "width": [-baseInset] + insets + (atBoundary ? [-firstLineDisclosure] : []),
+        "spacing": atBoundary ? paragraphGap : 0
+    ]
+}
+
+func edgeInsets(first, last) =
+    (first ? [initialQuoteInset] : []) + (last ? [finalQuoteInset] : [])
+
+on prepare() {
+    fragments = [fragment(false, false), fragment(true, false), fragment(true, true)]
+    bottomInsets = [edgeInsets(false, false), edgeInsets(false, true), edgeInsets(true, false), edgeInsets(true, true)]
+}
+
+Spacer().hidden()

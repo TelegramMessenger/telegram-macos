@@ -1,0 +1,43 @@
+meta sensitive = true
+meta minimumHeight = 1
+meta heightStep = 1
+meta initialWidth = 100
+meta initialHeight = 100
+meta prewarmDelay = 0.5
+meta createMargin = 0
+meta keepMargin = 240
+
+func publicationFlag(bits, place) = floor(bits / place) % 2 == 1
+
+func observesSelection(bits) =
+    publicationFlag(bits, 1) || publicationFlag(bits, 2) || publicationFlag(bits, 4)
+
+func selectionDirective(code) {
+    let previous = code % 3
+    let next = floor(code / 3) % 3
+    let changed = previous != next
+    let holdsExit = previous == 2 && next != 2
+    let animates = code >= 9 || changed
+    return (changed ? 1 : 0) + (holdsExit ? 2 : 0) + (animates ? 4 : 0)
+}
+
+func publicationDirective(bits) {
+    let refresh = publicationFlag(bits, 1) || publicationFlag(bits, 2) || publicationFlag(bits, 4)
+    let publishes = refresh || publicationFlag(bits, 8)
+    let clears = !refresh && publicationFlag(bits, 16)
+    return (publishes ? 1 : 0) + (clears ? 2 : 0)
+}
+
+func rowSignalDirective(bits) =
+    publicationFlag(bits, 1) ? 1 : publicationFlag(bits, 2) ? 5 : publicationFlag(bits, 4) ? 6 : 8
+
+func clearsNow(bits) =
+    !publicationFlag(bits, 1) && publicationFlag(bits, 2) && publicationFlag(bits, 4)
+
+state selectionReads = map(range(8), bits => observesSelection(bits))
+state selectionDirectives = map(range(18), code => selectionDirective(code))
+state publicationDirectives = map(range(32), bits => publicationDirective(bits))
+state rowSignalDirectives = map(range(8), bits => rowSignalDirective(bits))
+state clearDirectives = map(range(8), bits => clearsNow(bits))
+
+Spacer()

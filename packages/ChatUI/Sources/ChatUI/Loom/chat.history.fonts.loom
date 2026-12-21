@@ -1,0 +1,9 @@
+meta nameFontSize = 13
+meta nameFontWeight = 500
+meta forwardFontSize = 12
+meta commentsFontSize = 14
+meta commentsCountFontSize = 12
+meta metaFontSize = 11
+meta rankFontSize = 12
+
+Spacer()

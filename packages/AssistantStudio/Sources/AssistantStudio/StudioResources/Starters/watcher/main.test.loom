@@ -1,0 +1,7 @@
+test "notifies about a matching message" {
+    expectCall("plugin.notify", args: ["Invoice: Invoice attached"])
+}
+test "ignores other messages" {
+    scenario("other")
+    expectCall("plugin.notify", count: 0)
+}

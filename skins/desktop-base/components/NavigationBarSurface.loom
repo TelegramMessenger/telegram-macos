@@ -1,0 +1,3 @@
+component NavigationBarSurface(width, height, inset, blur = false) {
+    EdgeFade(width: width, height: height, fill: "listBackground", fade: max(1, height * 0.6), blur: blur ? 1 : 0).id("navigation.edge")
+}

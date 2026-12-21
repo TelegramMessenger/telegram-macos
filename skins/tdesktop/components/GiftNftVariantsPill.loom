@@ -1,0 +1,12 @@
+component GiftNftVariantsPill(h, variantSpans) {
+    ButtonFrame {
+        Text(spans: variantSpans).lineLimit(1).padding(h: 8, v: 4)
+    }.spacing(0).justify(.center).pixelCenter("round")
+        .background("#00000033|#00000048")
+        .hover(background: "#00000048|#0000005E")
+        .cornerRadius(999)
+        .ripple("#0000005A|#00000072")
+        .pressOpacity(1)
+        .onTap { emit("giftNftVariantsPillTap") }
+        .id("variantsPill")
+}

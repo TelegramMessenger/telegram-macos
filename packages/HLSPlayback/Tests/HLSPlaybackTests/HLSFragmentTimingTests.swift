@@ -279,4 +279,19 @@ final class HLSFragmentTimingTests: XCTestCase {
         // A channel configuration of 0 (a program config element follows).
         XCTAssertNil(HLSFragmentTiming.parse(self.part([self.video(), self.primedAudio(config: [0x11, 0x80])])))
     }
+
+    func testTruncatedChildBoxesDoNotReadIntoSiblingBoxes() {
+        let spec = self.video()
+        let truncatedTfdt = self.fullBox("tfdt", version: 1, self.u32(0))
+        let siblingTrun = self.fullBox("trun", flags: 0x1, self.u32(1) + self.u32(0))
+        let tfhd = self.fullBox("tfhd", flags: 0x20008, self.u32(spec.trackId) + self.u32(spec.defaultDuration))
+        let moov = self.box("moov", self.trak(spec) + self.box("mvex", self.fullBox("trex", self.u32(spec.trackId) + self.u32(1) + self.u32(spec.defaultDuration) + self.u32(0) + self.u32(0))))
+        let moof = self.box("moof", self.box("traf", tfhd + truncatedTfdt + siblingTrun))
+        XCTAssertNil(HLSFragmentTiming.parse(moov + moof))
+
+        let truncatedTrex = self.fullBox("trex", self.u32(spec.trackId) + self.u32(1))
+        let validTraf = self.traf(spec)
+        let moovBadTrex = self.box("moov", self.trak(spec) + self.box("mvex", truncatedTrex + self.box("free", Data(count: 16))))
+        XCTAssertNil(HLSFragmentTiming.parse(moovBadTrex + self.box("moof", validTraf)))
+    }
 }

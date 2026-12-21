@@ -1,507 +1,323 @@
-#if canImport(AppKit)
 import XCTest
 import AppKit
 @testable import RichTextEditorViews
 @testable import RichTextEditorCore
 
-/// The code block's language line as an editable leaf region: spans, geometry, regions, read-back.
-/// Port of the UIKit editor's `CodeLanguageRegionTests`, adapted to the AppKit canvas (no
-/// `UITextInputTraits` / spell-check machinery here — those tests have no macOS analog).
 @available(macOS 12, *)
 final class CodeLanguageRegionTests: XCTestCase {
-    private func makeMapper() -> AttributedStringMapper { AttributedStringMapper() }
-
-    func makeCanvas(_ blocks: [Block]) -> DocumentCanvasView {
-        let c = DocumentCanvasView()
-        c.setBlocks(blocks, width: 320)
-        return c
-    }
-
     private func makeBox(language: String?, code: String, width: CGFloat = 300) -> CodeBlockBox {
         let box = CodeBlockBox(code: CodeBlock(id: BlockID("c"), language: language, runs: [TextRun(text: code)]),
-                               mapper: makeMapper(), width: width)
+                               mapper: AttributedStringMapper(), width: width)
         box.frame = CGRect(x: 0, y: 0, width: width, height: box.height)
         return box
     }
 
-    // The box's token contribution must equal what DocumentTree computes for the same block, or the
-    // canvas's span math and the model's position math disagree and every caret past this block is off.
-    func test_nodeSize_matchesDocumentTree() {
-        let block = CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])
-        let box = CodeBlockBox(code: block, mapper: makeMapper(), width: 300)
-        XCTAssertEqual(box.nodeSize, DocumentTree.documentSize(Document(blocks: [.code(block)])))
+    private func codeBox(_ box: any CanvasBlock) -> CodeBlockBox { box as! CodeBlockBox }
+
+    private func paragraphText(_ box: any CanvasBlock) -> String {
+        (box as! BlockBox).currentParagraph().runs.map(\.text).joined()
     }
 
-    // The canvas's whole position axis must agree with Core's `PositionResolver` for a document holding
-    // a code block: same document size, and the box's language/code region starts land exactly where
-    // Core resolves `.codeLanguage` / `.code` offset 0.
-    func test_canvasAxis_alignsWithCorePositionResolver() {
-        let code = CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])
-        let doc = Document(blocks: [
-            .paragraph(ParagraphBlock(id: BlockID("p"), style: .body, runs: [TextRun(text: "before")])),
-            .code(code),
-        ])
-        let v = makeCanvas(doc.blocks)
-        let tree = DocumentTree.build(from: doc)
-        XCTAssertEqual(v.documentSize, DocumentTree.documentSize(doc))
-        let box = v.boxes[1] as! CodeBlockBox
-        XCTAssertEqual(box.textStart,
-                       PositionResolver.globalPosition(of: .code(BlockID("c")), offset: 0, in: tree))
-        XCTAssertEqual(box.leafRegions()[0].globalStart,
-                       PositionResolver.globalPosition(of: .codeLanguage(BlockID("c")), offset: 0, in: tree))
-    }
-
-    // Regions are in DOCUMENT order — navigation walks allLeafRegions() in order, so the language line
-    // (which is drawn above the code) must be index 0.
-    func test_leafRegions_areLanguageThenCodeInDocumentOrder() {
-        let box = makeBox(language: "swift", code: "ab")
+    func test_boxGeometryRegionsFontAndResolverAlignment() {
+        let box = makeBox(language: "Swift", code: "ab")
         box.nodeStart = 0
+        XCTAssertEqual(box.nodeSize, DocumentTree.documentSize(Document(blocks: [box.currentBlock()])))
+        XCTAssertEqual(box.textLength, 2)
         let regions = box.leafRegions()
         XCTAssertEqual(regions.count, 2)
         XCTAssertEqual(regions[0].ref, .codeLanguage(BlockID("c")))
-        XCTAssertEqual(regions[0].globalStart, box.nodeStart + 1)   // the container's first child's text
+        XCTAssertEqual(regions[0].globalStart, 1)
         XCTAssertEqual(regions[0].length, 5)
         XCTAssertEqual(regions[1].ref, .code(BlockID("c")))
-        // language text (lang) + its close token + the code paragraph's open token → +3, mirroring
-        // the pull quote's author region derivation.
-        XCTAssertEqual(regions[1].globalStart, box.nodeStart + box.languageLength + 3)
         XCTAssertEqual(regions[1].globalStart, box.textStart)
-    }
-
-    // textStart/textLength/textRef stay the CODE region — the activeStack guard depends on it.
-    func test_primaryRegionIsStillTheCode() {
-        let box = makeBox(language: "swift", code: "ab")
-        box.nodeStart = 0
-        XCTAssertEqual(box.textRef, .code(BlockID("c")))
-        XCTAssertEqual(box.textLength, 2)
-    }
-
-    // The line is ALWAYS shown: an empty language still reserves its line, so the box is taller than the
-    // code alone. (Consequence: a language-less block is ~1 line taller in the editor than the rendered
-    // message, which draws no language line. Accepted — mirrors the UIKit editor.)
-    func test_emptyLanguage_stillReservesItsLine() {
-        let withLanguage = makeBox(language: "swift", code: "ab")
-        let without = makeBox(language: nil, code: "ab")
-        XCTAssertEqual(without.height, withLanguage.height, accuracy: 0.5)
-        XCTAssertGreaterThan(without.languageLineExtent, 0)
-        XCTAssertEqual(without.textOrigin.y - without.frame.minY,
-                       without.topInset + without.languageLineExtent, accuracy: 0.01)
-    }
-
-    // A click on the language line resolves into the language region, so the "Language" placeholder is
-    // directly clickable; a click on the code resolves into the code.
-    func test_clickRoutesToTheRegionUnderThePointer() {
-        let box = makeBox(language: "swift", code: "ab")
-        box.nodeStart = 0
-        let inLanguage = CGPoint(x: box.languageOrigin.x + 1, y: box.languageOrigin.y + 1)
-        let inCode = CGPoint(x: box.textOrigin.x + 1, y: box.textOrigin.y + 1)
-        XCTAssertLessThan(box.closestPosition(toCanvasPoint: inLanguage), box.textStart)
-        XCTAssertGreaterThanOrEqual(box.closestPosition(toCanvasPoint: inCode), box.textStart)
-    }
-
-    // Read-back: as-typed casing survives, surrounding whitespace is trimmed, empty becomes nil.
-    func test_currentCode_readsTheLanguageBackAsTyped() {
-        let box = makeBox(language: "Swift", code: "ab")
+        let font = box.languageLayout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
         XCTAssertEqual(box.currentCode().language, "Swift")
+        XCTAssertNil(makeBox(language: "  ", code: "ab").currentCode().language)
+
+        let empty = makeBox(language: nil, code: "ab")
+        XCTAssertEqual(empty.height, box.height, accuracy: 0.5)
+        XCTAssertGreaterThan(empty.languageLineExtent, CodeBlockBox.languageSpacing)
+        XCTAssertEqual(empty.textOrigin.y - empty.frame.minY, BlockBox.defaultVerticalInset + empty.languageLineExtent, accuracy: 0.01)
+
+        XCTAssertLessThan(box.closestPosition(toCanvasPoint: CGPoint(x: box.languageOrigin.x + 1, y: box.languageOrigin.y + 1)), box.textStart)
+        XCTAssertGreaterThanOrEqual(box.closestPosition(toCanvasPoint: CGPoint(x: box.textOrigin.x + 1, y: box.textOrigin.y + 1)), box.textStart)
+
+        let doc = Document(blocks: [para("p", "before"), codeBlock("c", language: "swift", "let x = 1")])
+        let v = makeCanvas(doc.blocks)
+        let tree = DocumentTree.build(from: doc)
+        XCTAssertEqual(v.documentSize, DocumentTree.documentSize(doc))
+        let cb = codeBox(v.boxes[1])
+        XCTAssertEqual(cb.textStart, PositionResolver.globalPosition(of: .code(BlockID("c")), offset: 0, in: tree))
+        XCTAssertEqual(cb.leafRegions()[0].globalStart, PositionResolver.globalPosition(of: .codeLanguage(BlockID("c")), offset: 0, in: tree))
+        XCTAssertNil(v.activeStack(at: cb.nodeStart + 2))
+        XCTAssertNotNil(v.activeStack(at: cb.textStart + 1))
+
+        let qv = makeCanvas([.blockQuote(BlockQuote(id: BlockID("q"), children: [para("p", "hi")]))])
+        XCTAssertNil(qv.activeStack(at: qv.boxes[0].nodeStart))
     }
 
-    func test_currentCode_trimsAndNilsAnEmptyLanguage() {
-        let box = makeBox(language: "  ", code: "ab")
+    func test_typingNewlineReturnAndAttributesInCodeAndLanguage() {
+        let v = makeCanvas([codeBlock("c", language: nil, "x")])
+        v.setCaret(global: v.boxes[0].nodeStart + 1)
+        XCTAssertTrue(v.isCaretInCodeBlock())
+        v.commitText("s")
+        let box = codeBox(v.boxes[0])
+        XCTAssertEqual(box.languageLayout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as? NSFont,
+                       CodeBlockBox.languageAttributes(appearance: box.mapper.appearance)[.font] as? NSFont)
+        v.commitText("h")
+        XCTAssertEqual(box.currentCode().language, "sh")
+        XCTAssertEqual(box.currentCode().text, "x")
+
+        v.setCaret(global: box.textStart + 1)
+        v.commitText("z"); v.commitText("\n")
+        XCTAssertEqual(box.currentCode().text, "xz\n")
+        XCTAssertEqual(box.currentCode().language, "sh")
+        XCTAssertEqual(v.boxes.count, 1)
+
+        v.setCaret(global: box.nodeStart + 2)
+        v.insertNewline(nil)
+        XCTAssertEqual(v.head, box.textStart)
+        XCTAssertEqual(box.currentCode().language, "sh")
+
+        v.setCaret(global: box.textStart)
+        v.setCodeBlockLanguage("Swift")
+        XCTAssertEqual(v.caretCodeBlockLanguage(), "Swift")
+        v.setCaret(global: box.nodeStart + 1)
+        v.setCodeBlockLanguage(nil)
+        XCTAssertNil(v.caretCodeBlockLanguage())
         XCTAssertNil(box.currentCode().language)
+
+        let v2 = makeCanvas([para("p", "a"), codeBlock("c", language: nil, "x")])
+        let next = v2.nextTextPosition(after: v2.boxes[0].textStart + v2.boxes[0].textLength)
+        XCTAssertEqual(next, v2.boxes[1].nodeStart + 1)
+        XCTAssertLessThan(next, v2.boxes[1].textStart)
     }
 
-    // THE SILENT-CORRUPTION GUARD. `activeStack` resolves a box by its PRIMARY region; a code box's
-    // primary region is its CODE text. A caret in the LANGUAGE line must therefore resolve to nil, exactly
-    // as a quote-author caret already does — otherwise every `box is CodeBlockBox` branch would run with a
-    // language-relative offset against the code layout.
-    func test_caretInLanguageRegion_doesNotResolveToAnActiveStack() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])),
-        ])
-        let languageStart = canvas.boxes[0].nodeStart + 1
-        XCTAssertNil(canvas.activeStack(at: languageStart + 1))
-        // …while a caret in the CODE text still resolves.
-        XCTAssertNotNil(canvas.activeStack(at: canvas.boxes[0].textStart + 1))
-    }
+    func test_backspaceReplaceToggleAndUndoInLanguage() {
+        let vStep = makeCanvas([para("p", "before"), codeBlock("c", language: "swift", "let x = 1")])
+        vStep.setCaret(global: vStep.boxes[1].nodeStart + 1)
+        vStep.performDeleteBackward()
+        XCTAssertEqual(vStep.boxes.count, 2)
+        XCTAssertEqual(codeBox(vStep.boxes[1]).currentCode().language, "swift")
+        XCTAssertEqual(vStep.head, vStep.boxes[0].textStart + vStep.boxes[0].textLength)
 
-    // A container box must NOT start matching at its own nodeStart: the naive `pos >= textStart,
-    // pos <= textStart + textLength` form would, because containers report a degenerate
-    // `textStart == nodeStart, textLength == 0`, and that position must keep falling through.
-    func test_blockQuoteContainer_stillDoesNotResolveAtItsNodeStart() {
-        let canvas = makeCanvas([
-            .blockQuote(BlockQuote(id: BlockID("q"), children: [
-                .paragraph(ParagraphBlock(id: BlockID("p"), style: .body, runs: [TextRun(text: "hi")])),
-            ])),
-        ])
-        XCTAssertNil(canvas.activeStack(at: canvas.boxes[0].nodeStart))
-    }
+        let vEmpty = makeCanvas([codeBlock("c", language: nil, "")])
+        vEmpty.setCaret(global: vEmpty.boxes[0].nodeStart + 1)
+        vEmpty.performDeleteBackward()
+        if case .paragraph = vEmpty.boxes[0].currentBlock() {} else { XCTFail() }
 
-    // The caret is still "in a code block" for menu purposes while it sits in the language line.
-    func test_isCodeBlock_isTrueInTheLanguageRegion() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: nil, runs: [TextRun(text: "x")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 1)
-        XCTAssertTrue(canvas.isCaretInCodeBlock())
-    }
-
-    func test_typingIntoAnEmptyLanguageLine_landsInTheLanguageNotTheCode() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: nil, runs: [TextRun(text: "x")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 1)
-        canvas.commitText("s")
-        canvas.commitText("h")
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "sh")
-        XCTAssertEqual(code.text, "x")
-    }
-
-    // Typing into the code text with a language present must land at the caret's CODE offset — the
-    // position-axis regression the primary-region resolution guards against (a language-relative offset
-    // applied to the code layout spliced text at the wrong place).
-    func test_typingIntoTheCode_landsAtTheCodeOffset() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "ab")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].textStart + 1)   // between "a" and "b"
-        canvas.commitText("z")
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.text, "azb")
-        XCTAssertEqual(code.language, "swift")
-        XCTAssertEqual(canvas.head, canvas.boxes[0].textStart + 2)
-    }
-
-    // A soft line break in the code region inserts a "\n" into the code text and does not split the block.
-    func test_newlineInCode_insertsIntoTheCodeText() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "ab")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].textStart + 1)
-        canvas.commitText("\n")
-        XCTAssertEqual(canvas.boxes.count, 1)
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.text, "a\nb")
-        XCTAssertEqual(code.language, "swift")
-    }
-
-    // The first character typed into an EMPTY language line must inherit the language line's own
-    // attributes (the bold header font), not the body default — otherwise the read-back writes a
-    // differently-styled string back into the model.
-    func test_firstCharacterInAnEmptyLanguageLine_usesLanguageAttributes() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: nil, runs: [TextRun(text: "x")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 1)
-        canvas.commitText("s")
-        let box = canvas.boxes[0] as! CodeBlockBox
-        let typed = box.languageLayout.attributedString.attributes(at: 0, effectiveRange: nil)
-        let expected = CodeBlockBox.languageAttributes(appearance: box.mapper.appearance)
-        XCTAssertEqual(typed[.font] as? NSFont, expected[.font] as? NSFont)
-    }
-
-    // A multi-line paste into the language line arrives flattened; interior newlines must not survive
-    // into the model (`currentCode()` only trims the edges).
-    func test_pastingMultipleLinesIntoTheLanguageKeepsItOneLine() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: nil, runs: [TextRun(text: "x")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 1)
-        canvas.commitText("obj\nc")
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "obj c")
-        XCTAssertEqual(code.text, "x")
-    }
-
-    // Return in the language line moves to the code text. A `.Pre` language has no second line, so it
-    // must not insert a newline and must not split the block (this is where it diverges from the quote
-    // author, which splits — the author is trailing, the language is leading).
-    func test_returnInTheLanguageLineMovesToTheCodeStart() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 3)     // mid-"swift"
-        canvas.insertNewline(nil)
-        XCTAssertEqual(canvas.head, canvas.boxes[0].textStart)
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "swift")
-        XCTAssertEqual(code.text, "let x = 1")
-        XCTAssertEqual(canvas.boxes.count, 1)
-    }
-
-    // Backspace at the START of the language line steps OUT of the block. It must never merge the
-    // language into the previous block and never delete a block that still has content.
-    func test_backspaceAtLanguageStartStepsOutWithoutDeleting() {
-        let canvas = makeCanvas([
-            .paragraph(ParagraphBlock(id: BlockID("p"), style: .body, runs: [TextRun(text: "before")])),
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[1].nodeStart + 1)
-        canvas.performDeleteBackward()
-        XCTAssertEqual(canvas.boxes.count, 2)
-        guard case let .code(code) = canvas.boxes[1].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "swift")
-        XCTAssertEqual(canvas.head, canvas.boxes[0].textStart + canvas.boxes[0].textLength)
-    }
-
-    // A wholly-empty code block (no language, no code) is still un-made by Backspace at its start —
-    // the empty-code rule, relocated to the block's new FIRST position.
-    func test_backspaceAtLanguageStartOfAWhollyEmptyBlockUnmakesIt() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: nil, runs: [])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 1)
-        canvas.performDeleteBackward()
-        guard case .paragraph = canvas.boxes[0].currentBlock() else {
-            return XCTFail("a wholly-empty code block should un-make to a body paragraph")
-        }
-    }
-
-    // A code block that is the document's FIRST block has nowhere to step out to — a no-op, not a delete.
-    func test_backspaceAtLanguageStartOfALeadingBlockIsANoOp() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 1)
-        canvas.performDeleteBackward()
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "swift")
-        XCTAssertEqual(code.text, "x")
-    }
-
-    // Backspace with text before the caret deletes inside the language line, not in the code.
-    func test_backspaceInsideTheLanguageDeletesThere() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 1 + 5)   // end of "swift"
-        canvas.performDeleteBackward()
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "swif")
-        XCTAssertEqual(code.text, "let x = 1")
-    }
-
-    func test_characterFormatsAreInertInTheLanguageLine() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x")])),
-        ])
-        let box = canvas.boxes[0] as! CodeBlockBox
-        canvas.selectedGlobalRange = (box.nodeStart + 1, box.nodeStart + 1 + 5)   // all of "swift"
-        // COPY: `attributedString` hands back the LIVE storage, so holding the reference and comparing it
-        // after the toggle compares the object with itself and passes no matter what happened.
-        let before = NSAttributedString(attributedString: box.languageLayout.attributedString)
-        canvas.toggleBold()
-        canvas.toggleItalic()
-        canvas.toggleUnderline()
-        canvas.toggleStrikethrough()
-        canvas.toggleSpoiler()
-        canvas.toggleInlineCode()
-        XCTAssertEqual(box.languageLayout.attributedString, before)
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "swift")
-    }
-
-    func test_linkIsInertInTheLanguageLine() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x")])),
-        ])
-        let box = canvas.boxes[0] as! CodeBlockBox
-        canvas.selectedGlobalRange = (box.nodeStart + 1, box.nodeStart + 1 + 5)
-        canvas.setLink("https://example.org")
-        XCTAssertNil(box.languageLayout.attributedString.attribute(.link, at: 0, effectiveRange: nil))
-    }
-
-    func test_emojiInsertionIsInertInTheLanguageLine() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x")])),
-        ])
-        let box = canvas.boxes[0] as! CodeBlockBox
-        canvas.setCaret(global: box.nodeStart + 1 + 5)
-        canvas.insertEmoji(id: "1", altText: "🙂")
+        let v = makeCanvas([codeBlock("c", language: "swift", "let x = 1")])
+        let box = codeBox(v.boxes[0])
+        v.setCaret(global: box.nodeStart + 1)
+        v.performDeleteBackward()
         XCTAssertEqual(box.currentCode().language, "swift")
-        XCTAssertEqual(box.languageLayout.attributedString.string, "swift")
+
+        v.setCaret(global: box.nodeStart + 6)
+        let um = withUndo(v) { v.performDeleteBackward() }
+        XCTAssertEqual(codeBox(v.boxes[0]).currentCode().language, "swif")
+        um.undo()
+        XCTAssertEqual(codeBox(v.boxes[0]).currentCode().language, "swift")
+
+        let b2 = codeBox(v.boxes[0])
+        v.selectedGlobalRange = (b2.nodeStart + 5, b2.nodeStart + 6)
+        v.performDeleteBackward()
+        XCTAssertEqual(codeBox(v.boxes[0]).currentCode().language, "swif")
+        XCTAssertEqual(v.selFrom, v.selTo)
+
+        v.selectedGlobalRange = (b2.nodeStart + 1, b2.nodeStart + 5)
+        v.commitText("rb")
+        XCTAssertEqual(codeBox(v.boxes[0]).currentCode().language, "rb")
+
+        v.replace(globalRange: (b2.nodeStart + 1, b2.nodeStart + 3), withText: "kotlin")
+        XCTAssertEqual(codeBox(v.boxes[0]).currentCode().language, "kotlin")
+        XCTAssertEqual(codeBox(v.boxes[0]).currentCode().text, "let x = 1")
+
+        v.setCaret(global: v.boxes[0].textStart)
+        v.makeCodeBlock()
+        XCTAssertFalse(v.boxes.contains { if case .code = $0.currentBlock() { return true }; return false })
+
+        let vPara = makeCanvas([para("p", "let x = 1")])
+        vPara.setCaret(global: vPara.boxes[0].textStart)
+        vPara.makeCodeBlock()
+        XCTAssertGreaterThanOrEqual(vPara.head, vPara.boxes[0].textStart)
     }
 
-    func test_formulaInsertionIsInertInTheLanguageLine() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x")])),
-        ])
-        let box = canvas.boxes[0] as! CodeBlockBox
-        canvas.setCaret(global: box.nodeStart + 1 + 5)
-        canvas.insertFormula(latex: "x^2")
-        XCTAssertEqual(box.languageLayout.attributedString.string, "swift")
+    func test_formatsLinksAndAtomsAreInertInCodeAndLanguage() {
+        let v = makeCanvas([codeBlock("c", language: "swift", "let x")])
+        let box = codeBox(v.boxes[0])
+        v.selectedGlobalRange = (box.nodeStart + 1, box.nodeStart + 6)
+        let before = NSAttributedString(attributedString: box.languageLayout.attributedString)
+        v.toggleBold(); v.toggleItalic(); v.toggleUnderline(); v.toggleStrikethrough(); v.toggleSpoiler(); v.toggleInlineCode()
+        v.setLink("https://example.org")
+        XCTAssertEqual(box.languageLayout.attributedString, before)
+        XCTAssertNil(box.languageLayout.attributedString.attribute(.link, at: 0, effectiveRange: nil))
+
+        v.setCaret(global: box.nodeStart + 6)
+        v.insertEmoji(id: "1", altText: "🙂"); v.insertFormula(latex: "x^2")
+        XCTAssertEqual(box.currentCode().language, "swift")
+
+        v.setCaret(global: box.textStart + 2)
+        v.insertEmoji(id: "1", altText: "🙂"); v.insertFormula(latex: "x^2")
+        XCTAssertEqual(box.currentCode().text, "let x")
+
+        v.selectedGlobalRange = (box.textStart + 1, box.textStart + 3)
+        v.insertFormula(latex: "x^2")
+        XCTAssertEqual(box.currentCode().text, "let x")
+
+        let vp = makeCanvas([para("p", "ab")])
+        vp.selectedGlobalRange = (vp.boxes[0].textStart, vp.boxes[0].textStart + 2)
+        vp.toggleBold()
+        XCTAssertTrue(runs(vp, "p").first?.attributes.bold == true)
+        vp.setCaret(global: vp.boxes[0].textStart + 1)
+        vp.insertEmoji(id: "1", altText: "🙂"); vp.insertFormula(latex: "x^2")
+        XCTAssertEqual(vp.boxes[0].textLayout.attributedString.string, "a\u{FFFC}\u{FFFC}b")
     }
 
-    // CONTROL for the lock-out tests above: the same gesture on a BODY paragraph must actually change the
-    // layout. Without this, a lock-out test that passes proves nothing — the selection could simply not
-    // be taking effect.
-    func test_control_characterFormatDoesChangeABodyParagraph() {
-        let canvas = makeCanvas([
-            .paragraph(ParagraphBlock(id: BlockID("p"), style: .body, runs: [TextRun(text: "hello")])),
-        ])
-        let box = canvas.boxes[0]
-        canvas.selectedGlobalRange = (box.textStart, box.textStart + 5)
-        let before = NSAttributedString(attributedString: box.textLayout.attributedString)
-        canvas.toggleBold()
-        XCTAssertNotEqual(box.textLayout.attributedString, before)
+    func test_clipboardCopyCutPasteInLanguageAndCode() {
+        let v = makeCanvas([codeBlock("c", language: "swift", "let x = 1"), para("p", "ab")])
+        let pb = FakePasteboard()
+        v.pasteboard = pb
+        let box = codeBox(v.boxes[0])
+
+        v.selectedGlobalRange = (box.nodeStart + 2, box.nodeStart + 4)
+        v.copy(nil)
+        XCTAssertEqual(pb.string, "wi")
+        v.cut(nil)
+        XCTAssertEqual(pb.string, "wi")
+        XCTAssertEqual(box.currentCode().language, "sft")
+
+        v.selectedGlobalRange = (box.nodeStart + 1, box.nodeStart + 4)
+        v.cut(nil)
+        XCTAssertEqual(pb.string, "sft")
+        XCTAssertNil(box.currentCode().language)
+        XCTAssertEqual(box.currentCode().text, "let x = 1")
+        v.setCaret(global: box.nodeStart + 1)
+        v.paste(nil)
+        XCTAssertEqual(box.currentCode().language, "sft")
+
+        v.selectedGlobalRange = (box.nodeStart + 1, box.nodeStart + 4)
+        v.copy(nil)
+        v.setCaret(global: v.boxes[1].textStart + 1)
+        v.paste(nil)
+        XCTAssertEqual(v.boxes[1].textLayout.attributedString.string, "asftb")
+
+        v.selectedGlobalRange = (box.textStart, box.textStart + 3)
+        v.copy(nil)
+        XCTAssertEqual(pb.string, "let")
+        XCTAssertNotNil(pb.richFragment)
     }
 
-    // An EMPTY language line stays navigable: it is always present and always visible, so skipping it
-    // would leave it reachable only by clicking.
-    func test_arrowKeysEnterAnEmptyLanguageLine() {
-        let canvas = makeCanvas([
-            .paragraph(ParagraphBlock(id: BlockID("p"), style: .body, runs: [TextRun(text: "a")])),
-            .code(CodeBlock(id: BlockID("c"), language: nil, runs: [TextRun(text: "x")])),
-        ])
-        let codeBox = canvas.boxes[1]
-        // Stepping right from the end of the paragraph lands in the (empty) language line, not the code.
-        let next = canvas.nextTextPosition(after: canvas.boxes[0].textStart + canvas.boxes[0].textLength)
-        XCTAssertEqual(next, codeBox.nodeStart + 1)
-        XCTAssertLessThan(next, codeBox.textStart)
-    }
-
-    // Select-All → Backspace over a lone code block clears the code AND the language: the same-box
-    // replace collapses both endpoints onto the code region, so without the covering-range guard the
-    // language would survive a selection the user made over it. (Unlike the UIKit editor, the macOS
-    // engine has no whole-document reset — the emptied block legitimately stays a code block.)
-    func test_selectAllThenDeleteClearsTheCodeAndItsLanguage() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])),
-        ])
-        canvas.selectedGlobalRange = (0, canvas.documentSize)
-        canvas.performDeleteBackward()
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.text, "")
-        XCTAssertNil(code.language, "the selection covered the language line, so it must not survive")
-    }
-
-    // A selection covering a code block ENTIRELY, in a multi-block document, drops the whole block —
-    // language included — on the cross-block path, where the block is a covered MIDDLE box.
-    func test_coveringSelectionDropsTheWholeCodeBlockIncludingItsLanguage() {
-        let canvas = makeCanvas([
-            .paragraph(ParagraphBlock(id: BlockID("p1"), style: .body, runs: [TextRun(text: "before")])),
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])),
-            .paragraph(ParagraphBlock(id: BlockID("p2"), style: .body, runs: [TextRun(text: "after")])),
-        ])
-        let from = canvas.boxes[0].textStart + canvas.boxes[0].textLength   // end of "before"
-        let to = canvas.boxes[2].textStart                                  // start of "after"
-        canvas.selectedGlobalRange = (from, to)
-        canvas.performDeleteBackward()
-        for box in canvas.boxes {
-            if case .code = box.currentBlock() { return XCTFail("the covered code block should be gone") }
+    func test_selectAllCoveringAndCrossRegionLanguageEdits() {
+        for (blocks, codeIdx, insertText) in [
+            ([codeBlock("c", language: "swift", "let x = 1")], 0, nil),
+            ([codeBlock("c", language: "swift", "let x = 1")], 0, "z"),
+            ([para("p", "before"), codeBlock("c", language: "swift", "let x = 1")], 1, nil),
+            ([codeBlock("c", language: "swift", "let x = 1"), para("p", "after")], 0, nil),
+            ([para("p", "before"), codeBlock("c", language: "swift", "let x = 1")], 1, "Z"),
+        ] as [([Block], Int, String?)] {
+            let v = makeCanvas(blocks, width: 400)
+            v.selectAllText()
+            if let insertText { v.commitText(insertText) } else { v.performDeleteBackward() }
+            XCTAssertNil(codeBox(v.boxes[codeIdx]).currentCode().language)
         }
-    }
 
-    // Typing OVER an entire code block — the selection covers its language line as well as its code —
-    // must not leave the old language behind on the block. (The block itself survives, exactly as a
-    // heading survives being typed over; it is the language, which the user's selection included, that
-    // must go.)
-    func test_typingOverAnEntireCodeBlockClearsItsLanguage() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])),
-        ])
-        canvas.selectedGlobalRange = (0, canvas.documentSize)
-        canvas.commitText("z")
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.text, "z")
-        XCTAssertNil(code.language, "the selection covered the language line, so it must not survive")
-    }
+        let vCover = makeCanvas([para("p1", "before"), codeBlock("c", language: "swift", "let x = 1"), para("p2", "after")])
+        vCover.selectedGlobalRange = (vCover.boxes[0].textStart + vCover.boxes[0].textLength, vCover.boxes[2].textStart)
+        vCover.performDeleteBackward()
+        XCTAssertFalse(vCover.boxes.contains { if case .code = $0.currentBlock() { return true }; return false })
 
-    // Toggling Code OFF drops the language: it is block metadata with no paragraph to live on. The
-    // existing `makeCodeBlock` toggle-off path rebuilds paragraphs from `currentCode().text` alone, so
-    // this should pass unchanged — the test exists to keep it that way.
-    func test_toggleCodeOffDropsTheLanguage() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].textStart)
-        canvas.makeCodeBlock()
-        for box in canvas.boxes {
-            if case .code = box.currentBlock() { return XCTFail("the code block should have become paragraphs") }
+        enum Op { case delete, type, paste }
+        for op in [Op.delete, .type, .paste] {
+            let suffix = op == .delete ? "" : (op == .type ? "Z" : "P")
+            func apply(_ v: DocumentCanvasSession) {
+                switch op {
+                case .delete: v.performDeleteBackward()
+                case .type: v.commitText("Z")
+                case .paste:
+                    let pb = FakePasteboard(); pb.string = "P"; v.pasteboard = pb; v.pasteFromPasteboard()
+                }
+            }
+
+            let v1 = makeCanvas([codeBlock("c", language: "swift", "abcd")], width: 400)
+            let b1 = codeBox(v1.boxes[0])
+            v1.selectedGlobalRange = (b1.nodeStart + 3, b1.textStart + 2)
+            apply(v1)
+            XCTAssertEqual(b1.currentCode().language, "sw" + suffix)
+            XCTAssertEqual(b1.currentCode().text, "cd")
+            XCTAssertEqual(v1.selFrom, v1.selTo)
+
+            let v2 = makeCanvas([codeBlock("c", language: "swift", "abc"), para("p", "after")], width: 400)
+            let b2 = codeBox(v2.boxes[0])
+            v2.selectedGlobalRange = (b2.nodeStart + 4, v2.boxes[1].textStart + 2)
+            apply(v2)
+            XCTAssertEqual(b2.currentCode().language, "swi" + suffix)
+            XCTAssertEqual(b2.currentCode().text, "")
+            XCTAssertEqual(paragraphText(v2.boxes[1]), "ter")
+
+            let v3 = makeCanvas([para("p", "before"), codeBlock("c", language: "swift", "let x")], width: 400)
+            let b3 = codeBox(v3.boxes[1])
+            v3.selectedGlobalRange = (v3.boxes[0].textStart + 3, b3.nodeStart + 4)
+            apply(v3)
+            XCTAssertEqual(paragraphText(v3.boxes[0]), "bef" + suffix)
+            XCTAssertEqual(b3.currentCode().language, "ft")
+            XCTAssertEqual(b3.currentCode().text, "let x")
         }
+
+        let vParaCode = makeCanvas([para("p", "before"), codeBlock("c", language: "swift", "let x")], width: 400)
+        let bpc = codeBox(vParaCode.boxes[1])
+        vParaCode.selectedGlobalRange = (vParaCode.boxes[0].textStart + 3, bpc.textStart + 3)
+        vParaCode.performDeleteBackward()
+        XCTAssertEqual(paragraphText(vParaCode.boxes[0]), "bef")
+        XCTAssertEqual(bpc.currentCode().language, "swift")
+        XCTAssertEqual(bpc.currentCode().text, " x")
     }
 
-    // Toggling Code ON leaves the caret in the CODE text, not in the new (empty) language line — you
-    // asked for a code block to type code in. `makeCodeBlock` parks the caret at
-    // `codeBox.textStart + codeBox.textLength`, and `textStart` is the code region, so this holds.
-    func test_toggleCodeOnLeavesTheCaretInTheCodeText() {
-        let canvas = makeCanvas([
-            .paragraph(ParagraphBlock(id: BlockID("p"), style: .body, runs: [TextRun(text: "let x = 1")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].textStart)
-        canvas.makeCodeBlock()
-        let box = canvas.boxes[0]
-        XCTAssertGreaterThanOrEqual(canvas.head, box.textStart)
-        XCTAssertEqual(box.textRef, .code(box.id))
-    }
+    func test_nestedLanguageStraddleFlatteningAndMarkedText() {
+        for insert in [nil, "Z"] as [String?] {
+            let v = makeCanvas([.blockQuote(BlockQuote(id: BlockID("q"), children: [codeBlock("c", language: "swift", "abc")])), para("p", "after")], width: 400)
+            let quote = v.boxes[0] as! BlockQuoteBox
+            let inner = codeBox(quote.children.boxes[0])
+            let langStart = inner.nodeStart + 1
+            XCTAssertNil(v.activeStack(at: langStart))
+            XCTAssertTrue(v.owningStack(at: langStart + 3) === quote.children)
+            XCTAssertFalse(v.sameOwningStack(langStart + 3, v.boxes[1].textStart + 2))
+            v.selectedGlobalRange = (langStart + 3, v.boxes[1].textStart + 2)
+            if let insert { v.commitText(insert) } else { v.performDeleteBackward() }
+            XCTAssertEqual(inner.currentCode().language, "swi" + (insert ?? ""))
+            XCTAssertEqual(inner.currentCode().text, "")
+            XCTAssertEqual(paragraphText(v.boxes[1]), "ter")
+        }
 
-    // A backspace delivered as a RANGE covering the character to remove (system word/range edits arrive
-    // this way). That range resolves to no `activeStack` (the language is a second region on its box, off
-    // that engine's radar, by design), so the top-level replace engine would silently no-op —
-    // `applySelectionReplace`'s region-aware routing is what deletes it.
-    func test_rangeBackspaceInsideTheLanguageDeletesTheCharacter() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")])),
-        ])
-        let languageStart = canvas.boxes[0].nodeStart + 1
-        canvas.selectedGlobalRange = (languageStart + 4, languageStart + 5)   // the trailing "t"
-        canvas.performDeleteBackward()
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "swif")
-        XCTAssertEqual(code.text, "let x = 1", "the code text must be untouched")
-        XCTAssertEqual(canvas.selFrom, canvas.selTo, "and the selection must collapse, not linger")
-    }
+        for sep in ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}"] {
+            let text = "x" + sep + "y"
+            let flat = "x" + String(repeating: " ", count: sep.utf16.count) + "y"
+            let v = makeCanvas([codeBlock("c", language: "swift", "abcd")], width: 400)
+            let box = codeBox(v.boxes[0])
+            let from = box.nodeStart + 3
+            v.replace(globalRange: (from, from + 1), withText: text)
+            XCTAssertEqual(box.currentCode().language, "sw" + flat + "ft")
+            XCTAssertEqual(v.view.selectedRange(), NSMakeRange(from + text.utf16.count, 0))
+            v.selectedGlobalRange = (from + text.utf16.count, from)
+            v.commitText(text)
+            XCTAssertEqual(box.currentCode().language, "sw" + flat + "ft")
+            v.setCaret(global: from); v.commitText(text)
+            XCTAssertEqual(box.currentCode().language, "sw" + flat + flat + "ft")
+            v.replace(globalRange: (from, box.textStart + 2), withText: text)
+            XCTAssertEqual(box.currentCode().language, "sw" + flat)
+            XCTAssertEqual(box.currentCode().text, "cd")
+        }
 
-    // The same routing gap for a selection REPLACE (type-over) inside the field.
-    func test_typingOverASelectionInsideTheLanguageReplacesIt() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x")])),
-        ])
-        let languageStart = canvas.boxes[0].nodeStart + 1
-        canvas.selectedGlobalRange = (languageStart, languageStart + 5)   // all of "swift"
-        canvas.commitText("rb")
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "rb")
-    }
-
-    // The system replace path (`replace(globalRange:withText:)` — autocorrect/dictation analog) routes
-    // region-aware through `applySelectionReplace` too.
-    func test_systemReplaceInsideTheLanguageRoutesRegionAware() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x")])),
-        ])
-        let languageStart = canvas.boxes[0].nodeStart + 1
-        canvas.replace(globalRange: (languageStart, languageStart + 5), withText: "kotlin")
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertEqual(code.language, "kotlin")
-        XCTAssertEqual(code.text, "x")
-    }
-
-    // `setCodeBlockLanguage` (the programmatic façade write) targets the caret's block from BOTH regions.
-    func test_setCodeBlockLanguage_writesTheLanguageLine() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: nil, runs: [TextRun(text: "x")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].textStart)
-        canvas.setCodeBlockLanguage("Swift")
-        XCTAssertEqual(canvas.caretCodeBlockLanguage(), "Swift")
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 1)
-        canvas.setCodeBlockLanguage(nil)
-        XCTAssertNil(canvas.caretCodeBlockLanguage())
-        guard case let .code(code) = canvas.boxes[0].currentBlock() else { return XCTFail("expected a code block") }
-        XCTAssertNil(code.language)
-    }
-
-    // Undo restores the language line along with everything else (it round-trips through the model).
-    func test_undoRestoresTheLanguage() {
-        let canvas = makeCanvas([
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x")])),
-        ])
-        canvas.setCaret(global: canvas.boxes[0].nodeStart + 1 + 5)
-        canvas.performDeleteBackward()   // "swif"
-        XCTAssertEqual((canvas.boxes[0] as! CodeBlockBox).currentCode().language, "swif")
-        canvas.effectiveUndoManager?.undo()
-        XCTAssertEqual((canvas.boxes[0] as! CodeBlockBox).currentCode().language, "swift")
+        let vm = makeCanvas([codeBlock("c", language: "swift", "abcd")], width: 400)
+        let bm = codeBox(vm.boxes[0])
+        let start = bm.nodeStart + 3
+        vm.setCaret(global: start)
+        let marked = "x\r\n😀\u{2028}y"
+        vm.view.setMarkedText(marked, selectedRange: NSMakeRange(marked.utf16.count, 0), replacementRange: NSMakeRange(NSNotFound, 0))
+        XCTAssertEqual(bm.currentCode().language, "swx  😀 yift")
+        XCTAssertEqual(vm.view.markedRange(), NSMakeRange(start, marked.utf16.count))
+        vm.view.insertText("z", replacementRange: NSMakeRange(NSNotFound, 0))
+        XCTAssertEqual(bm.currentCode().language, "swzift")
+        XCTAssertEqual(bm.currentCode().text, "abcd")
     }
 }
-#endif

@@ -1,19 +1,15 @@
 import Cocoa
 import FoundationUtils
-import AlertsUI
-import ShortPeerRow
 import InputDataUI
 import LoomCore
 import LoomUI
-import TGUIKit
+import LoomAppKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import Localization
-import InAppSettings
 
 final class NewsFeedModel {
     struct SearchLink {
@@ -21,275 +17,216 @@ final class NewsFeedModel {
         let tracking: (Bool, Bool) -> Void
         let closeReveal: () -> Void
     }
-
+    var standalone = false
     let context: any AccountContextProtocol
     let feedService: any NewsFeedService
     let surface = NewsLoomSurface()
-    let forYouList: NewsListLoomLibrary.Page
-    let addedList: NewsListLoomLibrary.Page
-    let avatars: LoomPeerAvatars
+    let forYouList: NewsFeedPage
+    let addedList: NewsFeedPage
+    let avatars: any LoomPeerAvatarSource
     let images: NewsRowImages
     let statePromise: ValuePromise<NewsState>
     let stateValue: Atomic<NewsState>
     let preloader: NewsContentPreloader
     let forYouScrolledToTop = Atomic<Bool>(value: true)
-    let forYouTransitionDisposable = MetaDisposable()
-    let addedTransitionDisposable = MetaDisposable()
-    let forYouDisposable = MetaDisposable()
-    let addedDisposable = MetaDisposable()
-    let interestsDisposable = MetaDisposable()
-    let settingsDisposable = MetaDisposable()
-    let translationDisposable = MetaDisposable()
-    var feedSettings: EngineFeedSettings?
-    var startTabResolved = false
-    var requestedTranslations: [MessageId: String] = [:]
-    let translationQueue = Queue(name: "org.telegram.news.translation", qos: .utility)
-    var onStartTab: ((Int) -> Void)?
+    let transitionsDisposable = MetaDisposable()
+    let feedsDisposable = MetaDisposable()
     let saveInterestsDisposable = MetaDisposable()
     let modeStageDisposable = MetaDisposable()
     let actionsDisposable = DisposableSet()
-    let feedbackDisposable = DisposableSet()
+    lazy var feedInteraction = NewsFeedInteractionDriver(model: self)
+    let translationQueue = Queue(name: "org.telegram.news.translation", qos: .utility)
+
+    var feedSettings: EngineFeedSettings?
+    var startTabResolved = false
+    var requestedTranslations: [MessageId: String] = [:]
+    var onStartTab: ((Int) -> Void)?
     var voteQueue = NewsPostVoteQueue()
     var dislikedMessageIds: [String: MessageId] = [:]
     var forYouRevealScrollOffset: CGFloat = 0
-    var forYouOpening = NewsForYouOpening()
-    var forYouOpenRefresh: (knownPosts: Set<AnyHashable>, sawRefreshing: Bool)?
-    var forYouUnseenPosts = NewsForYouUnseenPosts()
-    var readerForYouUnseenPosts = NewsForYouUnseenPosts()
-    var forYouPendingUnseen: [Int: Set<AnyHashable>] = [:]
+    var offerFresh = false
+    var replacing = false
+    var forYouVisible = false
+    var pendingDislikes = 0
+    let replacementTimeout = MetaDisposable()
     var forYouRetryLoadMore = false
     var tabsWithContent: Set<NewsTab> = []
     var addedJumpInFlight = false
     var addedSlideAwaitingSkeleton = false
-    var reloadGeneration = 0
     var reloadSawRefreshing = false
-    var forYouFeed: (any NewsForYouFeedSource)?
-    var addedFeed: (any NewsAddedFeedSource)?
-    var appliedAddedGeneration: Int = -1
+    var forYouFeed: ForYouFeedContext?
+    var addedFeed: AddedFeedContext?
+    var appliedAddedGeneration = -1
     var addedRepositionOffset: CGFloat?
-    var addedRepositionPending: Bool = true
-    var addedAwaitingReposition: Bool = false
+    var addedRepositionPending = true
+    var addedAwaitingReposition = false
     var previousItemCounts: [NewsTab: Int] = [:]
-    var interestsTimer: SwiftSignalKit.Timer?
     var timeTimer: SwiftSignalKit.Timer?
-    var activeObserver: NSObjectProtocol?
-    var occlusionObserver: NSObjectProtocol?
+    var lastClockNow: Int32 = 0
+    var clockUpdated: ((Int32) -> Void)?
+    var observers: [NSObjectProtocol] = []
     var forYouReadTracking: NewsReadTracking?
     var addedReadTracking: NewsReadTracking?
-    var readObservers: [NSObjectProtocol] = []
     var arguments: NewsArguments?
     var pullToRefresh: NewsPullToRefresh?
     var pendingTransitions: [NewsTab: [(NewsFeedUpdate, NewsModeStage?)]] = [:]
     var transitionInputs: (initialSize: Atomic<NSSize>, arguments: NewsArguments)?
-    private(set) var transitionsStopped = false
     private(set) var feedsSuspended = false
     var nextModeStageId = 0
     var isAttached = false
-    var isShown = false
-    var searchLink: SearchLink?
-    weak var readerPane: NewsListLoomLibrary.Page?
-    weak var readerBackPane: NewsListLoomLibrary.Page?
+    var isShown = false { didSet { if oldValue != isShown { updateState { $0.shown = isShown } } } }
+    var searchLink: SearchLink? { didSet { if searchLink != nil { stopShowingForYou() } } }
+    weak var readerPane: NewsFeedPage?
     var readerPage: Int?
     var readerPullImpact: ((NewsFeedList) -> Void)?
     var onContent: (() -> Void)?
-    lazy var feedAccess = NewsFeedAccessCoordinator(effects: NewsFeedAccessEffects(startFeeds: { [weak self] in
-        self?.startFeeds()
-    }, retryForYou: { [weak self] in
-        self?.forYouFeed?.loadMore()
-    }, retryAdded: { [weak self] in
-        self?.addedFeed?.reload()
-    }))
+    lazy var feedAccess = NewsFeedAccessCoordinator(effects: NewsFeedAccessEffects(
+        startFeeds: { [weak self] in self?.startFeeds() },
+        retryForYou: { [weak self] in self?.loadMoreForYou() },
+        retryAdded: { [weak self] in self?.addedFeed?.reload() }
+    ))
 
     init(context: any AccountContextProtocol, service: any NewsFeedService) {
         self.context = context
-        self.feedService = service
-        let avatars = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: NewsFeedRows.avatarFont)
+        feedService = service
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: NewsFeedRows.avatarFont)
         avatars.loadsPlaceholdersSynchronously = true
         let images = NewsRowImages(fallback: avatars)
         self.avatars = avatars
         self.images = images
-        self.forYouList = NewsListLoomLibrary.Page(tab: 0, surface: surface)
-        self.addedList = NewsListLoomLibrary.Page(tab: 1, surface: surface)
+        forYouList = NewsFeedPage(tab: 0, surface: surface)
+        addedList = NewsFeedPage(tab: 1, surface: surface)
         for page in [forYouList, addedList] {
             page.feed.rows.share(avatars: avatars, images: images)
             page.feed.rows.accountMedia = (context as? LoomUIContextProviding)?.loomMedia
         }
-        let initialState = NewsState(
-            tab: .recommended,
-            modeStage: nil,
-            forYou: nil,
-            added: nil,
-            addedReadMark: nil,
-            addedReposition: 0,
-            interests: nil,
-            pendingInterests: nil,
-            interestsTouched: false,
-            selectedPostId: nil,
-            addedJumping: false,
-            reloading: nil,
-            feedback: NewsPostFeedbackState(),
-            postAppearTimes: [:],
-            panelAppearTimes: [:]
-        )
-        self.statePromise = ValuePromise(initialState, ignoreRepeated: true)
-        self.stateValue = Atomic(value: initialState)
-        self.preloader = NewsContentPreloader(context: context)
+        let initialState = NewsState()
+        statePromise = ValuePromise(initialState, ignoreRepeated: true)
+        stateValue = Atomic(value: initialState)
+        preloader = NewsContentPreloader(context: context)
     }
 
     deinit {
-        for observer in readObservers {
-            NotificationCenter.default.removeObserver(observer)
-        }
+        replacementTimeout.dispose()
+        observers.forEach(NotificationCenter.default.removeObserver)
         forYouReadTracking?.finish()
         addedReadTracking?.finish()
-        forYouTransitionDisposable.dispose()
-        addedTransitionDisposable.dispose()
-        forYouDisposable.dispose()
-        addedDisposable.dispose()
-        interestsDisposable.dispose()
-        settingsDisposable.dispose()
-        translationDisposable.dispose()
+        transitionsDisposable.dispose()
+        feedsDisposable.dispose()
         saveInterestsDisposable.dispose()
         modeStageDisposable.dispose()
         actionsDisposable.dispose()
-        feedbackDisposable.dispose()
-        interestsTimer?.invalidate()
         timeTimer?.invalidate()
-        if let activeObserver = activeObserver {
-            NotificationCenter.default.removeObserver(activeObserver)
-        }
-        if let occlusionObserver = occlusionObserver {
-            NotificationCenter.default.removeObserver(occlusionObserver)
-        }
     }
 
-    var currentPage: Int {
-        return stateValue.with { $0.tab == .added ? 1 : 0 }
+    var currentPage: Int { stateValue.with(\.tab.index) }
+    var lists: [NewsFeedPage] { [forYouList, addedList] }
+    var activeFeedTable: NewsFeedList { tableView(stateValue.with(\.tab)) }
+    var readerList: NewsFeedList? { readerPane?.feed }
+    var addedUserScrolled: Bool { isAttached && addedRepositionOffset.map { abs(addedList.feed.documentOffset.y - $0) > 1 } == true }
+
+    func list(_ tab: NewsTab) -> NewsFeedPage { tab == .recommended ? forYouList : addedList }
+    func tableView(_ tab: NewsTab) -> NewsFeedList { list(tab).feed }
+    func isAtTop(_ tableView: NewsFeedList) -> Bool { tableView.documentOffset.y <= -tableView.contentInsets.top }
+    func visibleViewport(of table: NewsFeedList, clampingHeight: Bool = false) -> CGRect {
+        let topInset = table.contentInsets.top
+        let height = table.frame.height - topInset
+        return CGRect(x: 0, y: table.documentOffset.y + topInset, width: table.frame.width, height: clampingHeight ? max(0, height) : height)
     }
 
     func isActiveSurface(_ scope: Int) -> Bool {
         let state = stateValue.with { $0 }
-        if state.searchVisible {
-            return scope == 2
-        }
-        return scope == (state.tab == .added ? 1 : 0)
+        return state.searchVisible ? scope == 2 : scope == state.tab.index
     }
 
     var displayModeState: Signal<Value, NoError> {
-        return statePromise.get()
-        |> map { NewsHomeLoomLibrary.record(mode: $0.sidebarMode, hasReader: $0.hasReader, readerMode: $0.readerMode) }
+        statePromise.get()
+        |> map { NewsHomeChrome.record(mode: $0.sidebarMode, hasReader: $0.hasReader, readerMode: $0.readerMode) }
         |> distinctUntilChanged
     }
 
-    func updateState(_ f: (NewsState) -> NewsState) {
-        let state = stateValue.modify(f)
+    func updateState(_ update: (inout NewsState) -> Void) {
+        let state = stateValue.modify { var s = $0; update(&s); return s }
         NewsFeedTrace.section("state.promise") { statePromise.set(state) }
-        NewsFeedTrace.section("state.search") { searchLink?.presentation(NewsSearchLoomLibrary.presentationArguments(state: state)) }
+        NewsFeedTrace.section("state.search") { searchLink?.presentation(NewsSearchFeed.presentationArguments(state: state)) }
     }
 
     func setHasReader(_ hasReader: Bool) {
-        guard stateValue.with({ $0.hasReader }) != hasReader else { return }
+        guard stateValue.with(\.hasReader) != hasReader else { return }
         modeStageDisposable.set(nil)
-        forYouList.feed.clearQuietRows()
-        addedList.feed.clearQuietRows()
-        updateState { current in
-            var state = current
-            state.hasReader = hasReader
-            state.modeStage = nil
-            state.selectedPostId = nil
-            return state
-        }
+        clearQuietRows()
+        updateState { $0.hasReader = hasReader; $0.modeStage = nil; $0.selectedPostId = nil }
     }
 
+    private func clearQuietRows() { lists.forEach { $0.feed.clearQuietRows() } }
+
     func setReaderMode(_ mode: NewsDisplayMode) {
-        guard stateValue.with({ $0.readerMode }) != mode else { return }
-        updateState { current in
-            var state = current
-            state.readerMode = mode
-            return state
-        }
+        guard stateValue.with(\.readerMode) != mode else { return }
+        updateState { $0.readerMode = mode }
     }
 
     func setBottomInset(_ inset: CGFloat) {
-        forYouList.feed.contentInsets.bottom = inset
-        addedList.feed.contentInsets.bottom = inset
+        lists.forEach { $0.feed.contentInsets.bottom = inset }
     }
 
     func changeDisplayMode(_ mode: NewsDisplayMode) {
-        guard !stateValue.with({ $0.hasReader }) else { return }
+        guard !stateValue.with(\.hasReader) else { return setReaderMode(mode) }
         let current = stateValue.with { $0 }
         guard current.displayMode != mode || !current.rowModes.isEmpty else { return }
         mode.save()
         let table = tableView(current.tab)
         let anchor = modeSwitchAnchor(table)
         let reach = mode == .compact ? table.frame.height * 3 : table.frame.height
-        let viewport = CGRect(x: 0, y: table.liveDocumentOffset.y, width: table.frame.width, height: reach)
+        let viewport = CGRect(x: 0, y: table.documentOffset.y, width: table.frame.width, height: reach)
         let visiblePosts = table.allItems.compactMap { item -> NewsPostRowItem? in
             guard let post = item as? NewsPostRowItem, table.rectOf(item: item).intersects(viewport) else { return nil }
             return post
         }
-        let visible = Set(visiblePosts.map { $0.post.identity })
-        let visibleChanges = Set(visiblePosts.filter { $0.post.displayMode != mode }.map { $0.post.identity })
+        let visible = Set(visiblePosts.map(\.post.identity))
+        let visibleChanges = Set(visiblePosts.filter { $0.post.displayMode != mode }.map(\.post.identity))
         let canStage = !current.searchVisible && !visibleChanges.isEmpty && pullToRefresh?.holds(table) != true
         var displayedModes: [Int: [String: NewsDisplayMode]] = [:]
         var remainingPosts: [NewsScopedPost] = []
+        let scope = current.tab.index
         if canStage {
-            let activeScope = current.tab == .recommended ? 0 : 1
             let lists = current.tab == .recommended ? [(0, forYouList.feed), (1, addedList.feed)] : [(1, addedList.feed), (0, forYouList.feed)]
-            for (scope, list) in lists {
+            for (listScope, list) in lists {
                 var waiting: [(post: NewsScopedPost, distance: CGFloat, order: Int)] = []
-                for item in list.allItems {
-                    if let post = item as? NewsPostRowItem {
-                        displayedModes[scope, default: [:]][post.post.identity] = post.post.displayMode
-                        if scope != activeScope || !visible.contains(post.post.identity) {
-                            let rect = scope == activeScope ? list.rectOf(item: post) : viewport
-                            let distance = max(0, viewport.minY - rect.maxY, rect.minY - viewport.maxY)
-                            waiting.append((NewsScopedPost(scope: scope, identity: post.post.identity), distance, waiting.count))
-                        }
+                for case let post as NewsPostRowItem in list.allItems {
+                    displayedModes[listScope, default: [:]][post.post.identity] = post.post.displayMode
+                    if listScope != scope || !visible.contains(post.post.identity) {
+                        let rect = listScope == scope ? list.rectOf(item: post) : viewport
+                        waiting.append((NewsScopedPost(scope: listScope, identity: post.post.identity), max(0, viewport.minY - rect.maxY, rect.minY - viewport.maxY), waiting.count))
                     }
                 }
                 waiting.sort { $0.distance != $1.distance ? $0.distance < $1.distance : $0.order < $1.order }
                 remainingPosts.append(contentsOf: waiting.map(\.post))
             }
             nextModeStageId += 1
-        }
-        if canStage {
-            let top = table.liveDocumentOffset.y + table.contentInsets.top
+            let top = table.documentOffset.y + table.contentInsets.top
             let covered = Set(visiblePosts.filter { table.rectOf(item: $0).maxY <= top + 0.5 }.map(\.stableId))
             table.quietRows(adding: covered, removing: Set(visiblePosts.map(\.stableId)))
         } else {
-            forYouList.feed.clearQuietRows()
-            addedList.feed.clearQuietRows()
+            clearQuietRows()
         }
-        let scope = current.tab == .recommended ? 0 : 1
         let stage = canStage ? NewsModeStage(id: nextModeStageId, tab: current.tab, visiblePostIds: visibleChanges, anchor: anchor, previousMode: current.displayMode, previousOverrides: current.rowModes, displayedModes: displayedModes, readyPostIds: [scope: visible], remainingPosts: remainingPosts) : nil
-        updateState { value in
-            var state = value
-            state.displayMode = mode
-            state.rowModes.removeAll()
-            state.modeStage = stage
-            return state
-        }
+        updateState { $0.displayMode = mode; $0.rowModes.removeAll(); $0.modeStage = stage }
     }
 
     private func appliesVisibleModes(_ transition: NewsFeedUpdate, stage: NewsModeStage) -> Bool {
-        let targetMode = stateValue.with { $0.displayMode }
+        let targetMode = stateValue.with(\.displayMode)
         return transition.updated.contains { _, item in
-            guard let post = item as? NewsPostRowItem else { return false }
-            return stage.visiblePostIds.contains(post.post.identity) && post.post.displayMode == targetMode
+            (item as? NewsPostRowItem).map { stage.visiblePostIds.contains($0.post.identity) && $0.post.displayMode == targetMode } ?? false
         }
     }
 
     private func modeSwitchAnchor(_ table: NewsFeedList) -> AnyHashable? {
-        let top = table.liveDocumentOffset.y + table.contentInsets.top
+        let top = table.documentOffset.y + table.contentInsets.top
         var covered: AnyHashable?
         for item in table.allItems {
             let rect = table.rectOf(item: item)
             guard rect.maxY > top + 0.5 else { continue }
-            if covered == nil, rect.maxY - top < min(48, rect.height / 3) {
-                covered = item.stableId
-                continue
-            }
+            if covered == nil, rect.maxY - top < min(48, rect.height / 3) { covered = item.stableId; continue }
             return item.stableId
         }
         return covered
@@ -302,43 +239,22 @@ final class NewsFeedModel {
 
     func preload() {
         let context = self.context
-        feedAccess.preload(fallback: { isNewsFeedEnabled(context: context) })
+        feedAccess.preload { isNewsFeedEnabled(context: context) }
     }
 
     func startFeeds() {
-        let forYou = self.feedService.makeForYouFeed()
-        let added = self.feedService.makeAddedFeed()
-        self.forYouFeed = forYou
-        self.addedFeed = added
+        forYouFeed = feedService.makeForYouFeed()
+        addedFeed = feedService.makeAddedFeed()
         subscribeFeeds()
-
         startSettings()
-
-        interestsDisposable.set((self.feedService.interestCategories() |> deliverOnMainQueue).startStrict(next: { [weak self] interests in
-            self?.updateState { current in
-                var current = current
-                current.interests = interests
-                return current
-            }
+        actionsDisposable.add((feedService.interestCategories() |> deliverOnMainQueue).startStrict(next: { [weak self] interests in
+            self?.updateState { $0.interests = interests }
         }))
-
         let preloadPosts = statePromise.get()
         |> deliverOn(translationQueue)
-        |> map { state -> [NewsPost] in
-            var posts: [NewsPost] = []
-            for item in state.forYou?.items ?? [] {
-                if case let .post(post) = item {
-                    posts.append(post)
-                    if posts.count >= newsPreloadPostsLimit {
-                        break
-                    }
-                }
-            }
-            return posts + Array((state.added?.posts ?? []).prefix(newsPreloadPostsLimit))
-        }
+        |> map { $0.leadingPosts(newsPreloadPostsLimit) }
         |> distinctUntilChanged
         |> deliverOnMainQueue
-
         actionsDisposable.add(preloadPosts.startStrict(next: { [weak self] posts in
             NewsFeedTrace.section("state.preload") { self?.preloader.update(posts: posts) }
         }))
@@ -347,125 +263,102 @@ final class NewsFeedModel {
     private func subscribeFeeds() {
         guard let forYou = forYouFeed, let added = addedFeed else { return }
         feedsSuspended = false
-        forYouDisposable.set((newsForYouFeed(service: self.feedService, feed: forYou) |> deliverOnMainQueue).startStrict(next: { [weak self] feed in
-            self?.applyForYouFeed(feed)
-        }))
-
-        addedDisposable.set((newsAddedFeed(service: self.feedService, feed: added) |> deliverOnMainQueue).startStrict(next: { [weak self] feed in
-            self?.applyAddedFeed(feed)
-        }))
+        let set = DisposableSet()
+        set.add((newsForYouFeed(service: feedService, feed: forYou, firstRead: stateValue.with { $0.forYou == nil }) |> deliverOnMainQueue).startStrict(next: { [weak self] in self?.applyForYouFeed($0) }))
+        set.add((newsAddedFeed(service: feedService, feed: added) |> deliverOnMainQueue).startStrict(next: { [weak self] in self?.applyAddedFeed($0) }))
+        feedsDisposable.set(set)
     }
 
-    func suspendFeeds() {
-        guard forYouFeed != nil, !feedsSuspended else { return }
-        feedsSuspended = true
-        forYouDisposable.set(nil)
-        addedDisposable.set(nil)
+    func suspendFeeds(_ lists: [NewsFeedList], snapshots: [NewsFeedListSnapshot?]) {
+        if !lists.isEmpty { stopTransitions() }
+        if forYouFeed != nil, !feedsSuspended {
+            feedsSuspended = true
+            feedsDisposable.set(nil)
+        }
+        for (list, snapshot) in zip(lists, snapshots) {
+            list.unload(retaining: snapshot?.retained ?? [:])
+            list.restore(snapshot)
+        }
+        images.purge()
     }
 
-    func resumeFeeds() {
-        guard feedsSuspended else { return }
-        subscribeFeeds()
+    func resumeFeeds() { if feedsSuspended { subscribeFeeds() } }
+
+    func stopShowingForYou() {
+        guard forYouVisible else { return }
+        forYouVisible = false
+        forYouFeed?.noteShown(at: Date().timeIntervalSince1970)
     }
 
-    func refreshForYouOnOpen() {
+    func refreshForYouOnOpen(returning: Bool = false, snapshot: NewsForYouFeed? = nil) {
         let state = stateValue.with { $0 }
-        guard isShown, searchLink == nil, state.tab == .recommended, state.reloading != .recommended,
-              let feed = state.forYou, feed.state.didLoadSnapshot, let source = forYouFeed,
-              forYouOpenRefresh == nil, !pullHolds(.recommended) else { return }
-        guard forYouOpening.shouldRefresh(hasPosts: feed.hasPosts, isRefreshing: feed.state.isRefreshing, now: Date().timeIntervalSince1970) else { return }
-        forYouOpenRefresh = (Set(forYouPostIds(feed)), false)
-        source.refresh()
-    }
-
-    func forYouPostIds(_ feed: NewsForYouFeed) -> [AnyHashable] {
-        feed.items.compactMap { item -> AnyHashable? in
-            if case let .post(post) = item { return post.identity }
-            return nil
+        guard isShown, Platform.current.application.isActive, !forYouVisible, searchLink == nil, state.tab == .recommended,
+              let source = forYouFeed, source.currentState.didLoadSnapshot, let feed = snapshot ?? state.forYou, feed.state.didLoadSnapshot else { return }
+        forYouVisible = true
+        guard feed.hasPosts, state.reloading != .recommended, !pullHolds(.recommended) else { return }
+        switch NewsForYouOpening.action(lastShown: source.currentState.lastShownTime, now: Date().timeIntervalSince1970, returning: returning) {
+        case .keep: break
+        case .offer: offerFresh = true; updatePill(animated: true)
+        case .replace: replaceForYou()
         }
     }
 
-    func loadMoreForYou() {
-        if forYouOpenRefresh != nil {
-            forYouRetryLoadMore = true
-        } else {
-            forYouFeed?.loadMore()
+    func replaceForYou() {
+        guard !replacing, !pullHolds(.recommended), let source = forYouFeed else { return }
+        replacing = true
+        reloadSawRefreshing = false
+        setReloading(.recommended)
+        updatePill(animated: true)
+        replacementTimeout.set((context.account.network.connectionStatus |> map { status -> Bool in
+            if case .online = status { return true }
+            return false
+        } |> distinctUntilChanged |> mapToSignal { online in
+            Signal<Void, NoError>.single(()) |> delay(online ? 30 : 5, queue: .mainQueue())
+        } |> take(1)).start(next: { [weak source] in source?.cancelReplacingRefresh() }))
+        source.refreshReplacing { [weak self] result in
+            guard let self else { return }
+            self.replacementTimeout.set(nil)
+            self.replacing = false
+            self.offerFresh = result == .kept
+            if result == .kept {
+                if self.stateValue.with(\.reloading) == .recommended { self.setReloading(nil) }
+            } else {
+                self.reloadSawRefreshing = true
+                self.forYouList.feed.scrollToTop(animated: false)
+                if self.readerPage == 0 { self.readerList?.scrollToTop(animated: false) }
+            }
+            self.updatePill(animated: true)
+            self.loadMoreForYou(retrying: true)
         }
+    }
+
+    func loadMoreForYou(retrying: Bool = false) {
+        if retrying && !forYouRetryLoadMore { return }
+        guard pendingDislikes == 0, !replacing, stateValue.with({ $0.forYou?.readingHead }) != true, forYouFeed?.currentState.isRefreshing != true else { forYouRetryLoadMore = true; return }
+        guard let source = forYouFeed, !retrying || source.currentState.acceptsLoadMoreBesidesRefresh else { return }
+        if retrying { forYouRetryLoadMore = false }
+        source.loadMore()
+    }
+
+    func shownForYouRows() -> [NewsRow] {
+        Array(forYouList.feed.visibleItems()) + (readerPage == 0 ? readerList.map { Array($0.visibleItems()) } ?? [] : [])
     }
 
     func applyForYouFeed(_ feed: NewsForYouFeed) {
         let firstSnapshot = feed.state.didLoadSnapshot && stateValue.with { $0.forYou?.state.didLoadSnapshot } != true
-        var insertedPosts: Set<AnyHashable> = []
-        if var refresh = forYouOpenRefresh {
-            if feed.state.isRefreshing {
-                refresh.sawRefreshing = true
-                forYouOpenRefresh = refresh
-            } else if refresh.sawRefreshing {
-                forYouOpenRefresh = nil
-                insertedPosts = newsForYouPrependedPostIds(forYouPostIds(feed), known: refresh.knownPosts)
-            }
-        }
-
-        if !insertedPosts.isEmpty {
-            let batch = stateValue.with { $0.forYouOpenBatch + 1 }
-            forYouPendingUnseen[batch] = insertedPosts
-        }
-
+        if firstSnapshot { refreshForYouOnOpen(snapshot: feed) }
         let loadsAfterRefresh = newsForYouLoadsAfterRefresh(wasRefreshing: stateValue.with { $0.forYou?.state.isRefreshing == true }, isRefreshing: feed.state.isRefreshing, isLoadingMore: feed.state.isLoadingMore, hasPosts: feed.hasPosts, hasError: feed.state.hasError, isExhausted: feed.state.isExhausted)
-
         var endsReload = false
-        if stateValue.with({ $0.reloading }) == .recommended {
-            if feed.state.isRefreshing {
-                reloadSawRefreshing = true
-            } else if reloadSawRefreshing || feed.state.hasError {
-                endsReload = true
-            }
+        if !replacing, stateValue.with(\.reloading) == .recommended {
+            if feed.state.isRefreshing { reloadSawRefreshing = true }
+            else if reloadSawRefreshing || feed.state.hasError { endsReload = true }
         }
         updateState { current in
-            var current = current
             current.forYou = feed
-            if !insertedPosts.isEmpty {
-                current.forYouOpenBatch += 1
-            }
-            if endsReload {
-                current.reloading = nil
-            }
-            return current
+            if endsReload { current.reloading = nil }
         }
-        if firstSnapshot {
-            DispatchQueue.main.async { [weak self] in self?.refreshForYouOnOpen() }
-        }
-        if loadsAfterRefresh {
-            DispatchQueue.main.async { [weak self] in self?.forYouFeed?.loadMore() }
-        }
-        if forYouRetryLoadMore, forYouOpenRefresh == nil, !feed.state.isRefreshing {
-            forYouRetryLoadMore = false
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.isShown, self.searchLink == nil,
-                      self.stateValue.with({ $0.tab }) == .recommended else { return }
-                self.checkEdges(.recommended, force: true)
-            }
-        }
-    }
-
-    var addedUserScrolled: Bool {
-        guard isAttached, let offset = addedRepositionOffset else {
-            return false
-        }
-        return abs(addedList.feed.documentOffset.y - offset) > 1
-    }
-
-    func tableView(_ tab: NewsTab) -> NewsFeedList {
-        switch tab {
-        case .recommended:
-            return forYouList.feed
-        case .added:
-            return addedList.feed
-        }
-    }
-
-    var activeFeedTable: NewsFeedList {
-        return tableView(stateValue.with { $0.tab })
+        if loadsAfterRefresh { DispatchQueue.main.async { [weak self] in self?.loadMoreForYou() } }
+        loadMoreForYou(retrying: true)
     }
 
     func applyAddedFeed(_ feed: NewsAddedFeed) {
@@ -478,39 +371,21 @@ final class NewsFeedModel {
         }
         let endsReload = replaced || feed.state.hasError
         updateState { current in
-            var current = current
             var displayedFeed = feed
-            if !feed.isResolved, let previous = current.added, !previous.posts.isEmpty {
-                displayedFeed.posts = previous.posts
-            }
+            if !feed.isResolved, let previous = current.added, !previous.posts.isEmpty { displayedFeed.posts = previous.posts }
             current.added = displayedFeed
-            if replaced {
-                current.addedReadMark = feed.state.windowReadMarkPosition
-                current.addedJumping = false
-            }
-            if endsReload, current.reloading == .added {
-                current.reloading = nil
-            }
-            return current
+            if replaced { current.addedReadMark = feed.state.windowReadMarkPosition; current.addedJumping = false }
+            if endsReload, current.reloading == .added { current.reloading = nil }
         }
-        if reposition {
-            requestAddedReposition()
-        }
+        if reposition { requestAddedReposition() }
     }
 
     func requestAddedReposition() {
         let state = stateValue.with { $0 }
-        guard state.tab == .added, state.added != nil else {
-            addedRepositionPending = true
-            return
-        }
+        guard state.tab == .added, state.added != nil else { addedRepositionPending = true; return }
         addedRepositionPending = false
         addedAwaitingReposition = true
-        updateState { current in
-            var current = current
-            current.addedReposition += 1
-            return current
-        }
+        updateState { $0.addedReposition += 1 }
     }
 
     func checkEdges(force: Bool) {
@@ -519,377 +394,210 @@ final class NewsFeedModel {
     }
 
     func checkEdges(_ tab: NewsTab, force: Bool) {
-        guard isAttached else {
-            return
-        }
-        let tableView = self.tableView(tab)
-        guard !tableView.isRestoring, !tableView.isUnloaded else {
-            return
-        }
+        guard isAttached else { return }
+        let tableView = tableView(tab)
+        guard !tableView.isRestoring, !tableView.isUnloaded else { return }
         let count = tableView.count
         let grew = count > (previousItemCounts[tab] ?? 0)
         previousItemCounts[tab] = count
-        guard isShown, grew || force, searchLink == nil else {
-            return
-        }
-        let offset = tableView.documentOffset.y
-        let atTop = isAtTop(tableView)
-        let atBottom = offset + tableView.frame.height >= tableView.documentSize.height - 1
+        guard isShown, grew || force, searchLink == nil else { return }
+        let atBottom = tableView.documentOffset.y + tableView.frame.height >= tableView.documentSize.height - 1
         switch tab {
-        case .recommended:
-            if atBottom {
-                loadMoreForYou()
-            }
+        case .recommended: if atBottom { loadMoreForYou() }
         case .added:
-            if atBottom {
-                addedFeed?.loadOlder()
-            }
-            if atTop {
-                addedFeed?.loadNewer()
-            }
+            if atBottom { addedFeed?.loadOlder() }
+            if isAtTop(tableView) { addedFeed?.loadNewer() }
         }
-    }
-
-    func fadeOutShimmer(frame: NSRect, in tableView: NewsFeedList) {
-        (tableView === addedList.feed ? addedList : forYouList).fadeOutSkeleton(frame: frame)
     }
 
     func reloadFeed() {
-        guard isAttached else {
-            return
-        }
+        guard isAttached else { return }
         let state = stateValue.with { $0 }
         let tab = state.tab
+        guard !replacing || tab != .recommended else { return }
         switch tab {
         case .recommended:
-            guard state.forYou?.state.didLoadSnapshot == true, let forYouFeed = forYouFeed else {
-                return
-            }
+            guard state.forYou?.state.didLoadSnapshot == true, let forYouFeed else { return }
             reloadSawRefreshing = state.forYou?.state.isRefreshing == true
             resetForYouOpeningForManualRefresh()
             setReloading(tab)
             forYouFeed.refresh()
         case .added:
-            guard state.added != nil, let addedFeed = addedFeed else {
-                return
-            }
-            if addedJumpInFlight {
-                endAddedJump()
-            }
+            guard state.added != nil, let addedFeed else { return }
+            if addedJumpInFlight { endAddedJump() }
             addedRepositionOffset = nil
             setReloading(tab)
             addedFeed.reload()
         }
         activeFeedTable.scrollToTop(animated: false)
-        reloadGeneration += 1
-        let generation = reloadGeneration
-        afterFeedbackDelay(newsReloadTimeout, { [weak self] in
-            guard let self = self, self.reloadGeneration == generation else {
-                return
-            }
-            self.setReloading(nil)
-        })
+        feedInteraction?.reloadStarted()
     }
 
     func setReloading(_ tab: NewsTab?) {
-        guard stateValue.with({ $0.reloading }) != tab else {
-            return
-        }
-        updateState { current in
-            var current = current
-            current.reloading = tab
-            return current
-        }
+        if stateValue.with(\.reloading) != tab { updateState { $0.reloading = tab } }
     }
 
     func addedJumpCut() -> CGFloat {
         let tableView = addedList.feed
         let topInset = tableView.contentInsets.top
         let offset = tableView.documentOffset.y
-        var cut = topInset
-        tableView.enumerateVisibleItems(with: { item in
-            let rect = tableView.rectOf(item: item)
-            if rect.maxY > offset + topInset + 1 {
-                cut = max(topInset, rect.minY - offset)
-                return false
-            }
-            return true
-        })
+        let first = tableView.visibleItems().first { tableView.rectOf(item: $0).maxY > offset + topInset + 1 }
+        let cut = first.map { max(topInset, tableView.rectOf(item: $0).minY - offset) } ?? topInset
         return min(cut, tableView.frame.height)
     }
 
     @discardableResult func beginAddedJump() -> Bool {
         let state = stateValue.with { $0 }
-        guard !addedJumpInFlight, state.reloading != .added, let feed = state.added, feed.state.hasNewer, !feed.state.isLoadingInitial, let addedFeed = addedFeed else {
-            return false
-        }
+        guard !addedJumpInFlight, state.reloading != .added, let feed = state.added, feed.state.hasNewer, !feed.state.isLoadingInitial, let addedFeed else { return false }
         addedJumpInFlight = true
         updatePill(animated: true)
         if isAttached, isShown, state.tab == .added, !feed.posts.isEmpty {
-            addedList.slideForJump(cut: addedJumpCut(), completion: { [weak self] in
-                guard let self = self else {
-                    return
-                }
+            addedList.slideForJump(cut: addedJumpCut()) { [weak self] in
+                guard let self else { return }
                 if self.addedJumpInFlight {
                     self.addedSlideAwaitingSkeleton = true
-                    self.updateState { current in
-                        var current = current
-                        current.addedJumping = true
-                        return current
-                    }
+                    self.updateState { $0.addedJumping = true }
                 } else {
                     self.addedList.endJumpSlide()
                 }
-            })
+            }
         } else {
-            updateState { current in
-                var current = current
-                current.addedJumping = true
-                return current
-            }
+            updateState { $0.addedJumping = true }
         }
-        addedFeed.jumpToNewest(completion: { [weak self] success in
-            guard let self = self, !success, self.addedJumpInFlight else {
-                return
-            }
+        addedFeed.jumpToNewest { [weak self] success in
+            guard let self, !success, self.addedJumpInFlight else { return }
             self.endAddedJump()
-            if self.isAttached {
-                self.addedList.feed.scrollToTop(animated: true)
-            }
-        })
+            if self.isAttached { self.addedList.feed.scrollToTop(animated: true) }
+        }
         return true
     }
 
     func endAddedJump() {
         addedJumpInFlight = false
-        if stateValue.with({ $0.addedJumping }) {
-            updateState { current in
-                var current = current
-                current.addedJumping = false
-                return current
-            }
-        }
+        if stateValue.with(\.addedJumping) { updateState { $0.addedJumping = false } }
         updatePill(animated: true)
     }
 
     func goToTopOfAdded() {
-        guard !addedJumpInFlight, !beginAddedJump(), isAttached else {
-            return
-        }
+        guard !addedJumpInFlight, !beginAddedJump(), isAttached else { return }
         addedList.feed.scrollToTop(animated: true)
     }
 
     func scrollActiveListToTop() {
-        guard isAttached else {
-            return
-        }
-        switch stateValue.with({ $0.tab }) {
-        case .recommended:
-            forYouList.feed.scrollToTop(animated: true)
-        case .added:
-            goToTopOfAdded()
-        }
-    }
-
-    var readerList: NewsFeedList? {
-        return readerPane?.feed
-    }
-
-    func isAtTop(_ tableView: NewsFeedList) -> Bool {
-        return tableView.documentOffset.y <= -tableView.contentInsets.top
+        guard isAttached else { return }
+        if stateValue.with(\.tab) == .recommended { forYouList.feed.scrollToTop(animated: true) } else { goToTopOfAdded() }
     }
 
     func tab(of tableView: NewsFeedList) -> NewsTab {
-        if let readerList, tableView === readerList {
-            return readerPage == 1 ? .added : .recommended
-        }
+        if let readerList, tableView === readerList { return readerPage == 1 ? .added : .recommended }
         return tableView === addedList.feed ? .added : .recommended
     }
 
     func pullHolds(_ tab: NewsTab) -> Bool {
-        guard let pullToRefresh else {
-            return false
-        }
-        if pullToRefresh.holds(tableView(tab)) {
-            return true
-        }
-        if let readerList, readerPage == (tab == .added ? 1 : 0) {
-            return pullToRefresh.holds(readerList)
-        }
+        guard let pullToRefresh else { return false }
+        if pullToRefresh.holds(tableView(tab)) { return true }
+        if let readerList, readerPage == tab.index { return pullToRefresh.holds(readerList) }
         return false
     }
 
     func canPullToRefresh(_ tableView: NewsFeedList) -> Bool {
-        let showsCurrentFeed = tableView === activeFeedTable || (tableView === readerList && readerPage == currentPage)
-        guard isShown, searchLink == nil, showsCurrentFeed else {
-            return false
-        }
+        guard isShown, !replacing, searchLink == nil, tableView === activeFeedTable || (tableView === readerList && readerPage == currentPage) else { return false }
         let state = stateValue.with { $0 }
-        switch tab(of: tableView) {
-        case .recommended:
-            return state.forYou?.hasPosts == true
-        case .added:
-            return state.added?.posts.isEmpty == false
-        }
+        return tab(of: tableView) == .recommended ? state.forYou?.hasPosts == true : state.added?.posts.isEmpty == false
     }
 
     func resetForYouOpeningForManualRefresh() {
-        forYouOpening.noteRefresh(now: Date().timeIntervalSince1970)
-        forYouOpenRefresh = nil
-        forYouUnseenPosts.clear()
-        readerForYouUnseenPosts.clear()
-        forYouPendingUnseen.removeAll()
+        offerFresh = false
+        updatePill(animated: true)
     }
 
     func pullRefresh(_ tableView: NewsFeedList) {
-        switch tab(of: tableView) {
-        case .recommended:
-            resetForYouOpeningForManualRefresh()
-            forYouFeed?.refresh()
-        case .added:
-            addedFeed?.loadNewer(force: true)
-        }
+        if tab(of: tableView) == .recommended { resetForYouOpeningForManualRefresh(); forYouFeed?.refresh() }
+        else { addedFeed?.loadNewer(force: true) }
     }
 
     func pullRefreshing(_ tableView: NewsFeedList) -> Signal<Bool, NoError> {
-        let tab = self.tab(of: tableView)
+        let tab = tab(of: tableView)
         return statePromise.get()
-        |> map { state -> Bool in
-            switch tab {
-            case .recommended:
-                return state.forYou?.state.isRefreshing == true
-            case .added:
-                return state.added?.state.isLoadingNewer == true || state.added?.state.isLoadingInitial == true
-            }
-        }
+        |> map { tab == .recommended ? $0.forYou?.state.isRefreshing == true : ($0.added?.state.isLoadingNewer == true || $0.added?.state.isLoadingInitial == true) }
         |> distinctUntilChanged
     }
 
     func pullImpact(_ tableView: NewsFeedList) {
-        if let readerList, tableView === readerList {
-            readerPullImpact?(tableView)
-            return
+        defer {
+            if self.tab(of: tableView) == .recommended {
+                forYouFeed?.replaceWithLastRefresh(shownMessageIds: Set(shownForYouRows().compactMap { $0.feedPost?.messageId }))
+            }
         }
+        if let readerList, tableView === readerList { readerPullImpact?(tableView); return }
         let tab = self.tab(of: tableView)
         let transitions = pendingTransitions.removeValue(forKey: tab) ?? []
         var fresh: [AnyHashable] = []
         for (transition, stage) in transitions {
-            for (_, item) in transition.inserted where item is NewsPostRowItem {
-                fresh.append(item.stableId)
-            }
-            apply(NewsFeedUpdate(deleted: transition.deleted, inserted: transition.inserted, updated: transition.updated, scroll: .keep), tab: tab, stage: stage)
+            fresh.append(contentsOf: transition.inserted.compactMap { $0.1 is NewsPostRowItem ? $0.1.stableId : nil })
+            apply(transition.keepingScroll(), tab: tab, stage: stage)
         }
         newsLensIn(tableView, stableIds: fresh)
     }
 
-    func apply(_ transition: NewsFeedUpdate, tab: NewsTab, stage: NewsModeStage?, openBatch: Int? = nil) {
-        NewsFeedTrace.section("apply") { applyNow(transition, tab: tab, stage: stage, openBatch: openBatch) }
+    func apply(_ transition: NewsFeedUpdate, tab: NewsTab, stage: NewsModeStage?) {
+        NewsFeedTrace.section("apply") { applyNow(transition, tab: tab, stage: stage) }
     }
 
-    private func applyNow(_ transition: NewsFeedUpdate, tab: NewsTab, stage: NewsModeStage?, openBatch: Int?) {
-        let tableView = self.tableView(tab)
-        if let pullToRefresh = pullToRefresh, pullToRefresh.holds(tableView) {
-            if let openBatch {
-                forYouPendingUnseen.removeValue(forKey: openBatch)
-            }
+    private func applyNow(_ transition: NewsFeedUpdate, tab: NewsTab, stage: NewsModeStage?) {
+        let tableView = tableView(tab)
+        if let pullToRefresh, pullToRefresh.holds(tableView) {
             pendingTransitions[tab, default: []].append((transition, stage))
             return
         }
-        var previousShimmerFrame: NSRect?
-        var previousShimmerFills = false
-        if let item = tableView.item(stableId: NewsEntry.loadingStableId) as? NewsShimmerRowItem, tableView.isVisible(item) {
-            previousShimmerFrame = tableView.rectOf(index: item.index)
-            previousShimmerFills = item.fills
-        }
-        let hadContent = (tableView.count > 0 || tableView.isRestoring) && !previousShimmerFills
+        let previousShimmer = tableView.shimmer.flatMap { tableView.isVisible($0) ? (frame: tableView.rectOf(index: $0.index), fills: $0.fills) : nil }
+        let hadContent = (tableView.count > 0 || tableView.isRestoring) && previousShimmer?.fills != true
         let mergeStarted = CACurrentMediaTime()
-        let revealed = stage.flatMap { stage in
-            tab == stage.tab && stage.phase == .visible && stateValue.with({ $0.modeStage == stage }) && appliesVisibleModes(transition, stage: stage) ? stage.anchor : nil
+        let revealed = stage.flatMap { s in
+            tab == s.tab && s.phase == .visible && stateValue.with({ $0.modeStage == s }) && appliesVisibleModes(transition, stage: s) ? s.anchor : nil
         }
         if stage?.phase == .remaining, !transition.updated.isEmpty {
-            tableView.quietRows(adding: Set(transition.updated.map { $0.1.stableId }), removing: [])
+            tableView.quietRows(adding: Set(transition.updated.map(\.1.stableId)), removing: [])
         }
-        (tab == .recommended ? forYouList : addedList).merge(transition, revealing: revealed)
-        NewsFeedTrace.log("apply \(tab) stage \(stage.map { "\($0.phase) left \($0.remainingPosts.count)" } ?? "none") updated \(transition.updated.count) inserted \(transition.inserted.count) deleted \(transition.deleted.count) \(String(format: "%.2f", (CACurrentMediaTime() - mergeStarted) * 1000)) ms")
-        if let openBatch, let ids = forYouPendingUnseen.removeValue(forKey: openBatch) {
-            forYouUnseenPosts.add(ids)
-            readerForYouUnseenPosts.add(ids)
+        list(tab).merge(transition, revealing: revealed)
+        NewsFeedTrace.log("apply \(tab) stage \(stage.map { "\($0.phase) left \($0.remainingPosts.count)" } ?? "none") updated \(transition.updated.count) inserted \(transition.inserted.count) deleted \(transition.deleted.count) \(NewsFeedTrace.ms(from: mergeStarted, digits: 2)) ms")
+        let shimmer = tableView.shimmer
+        if let shimmer, shimmer.fills { tableView.noteHeightOfRow(shimmer.index) }
+        if let previousShimmer, previousShimmer.frame != shimmer.map({ tableView.rectOf(index: $0.index) }) {
+            list(tab).fadeOutSkeleton(frame: previousShimmer.frame)
         }
-        var shimmerFrame: NSRect?
-        var shimmerFills = false
-        if let item = tableView.item(stableId: NewsEntry.loadingStableId) as? NewsShimmerRowItem {
-            if item.fills {
-                tableView.noteHeightOfRow(item.index, false)
-            }
-            shimmerFrame = tableView.rectOf(index: item.index)
-            shimmerFills = item.fills
-        }
-        if let previousShimmerFrame, previousShimmerFrame != shimmerFrame {
-            fadeOutShimmer(frame: previousShimmerFrame, in: tableView)
-        }
-        if tableView.count > 0 {
-            let isFirstContent = tabsWithContent.insert(tab).inserted
-            if !isFirstContent, !hadContent, !shimmerFills {
-                newsCascadeIn(tableView)
-            }
-        }
-        switch tab {
-        case .recommended:
+        if tableView.count > 0, !tabsWithContent.insert(tab).inserted, !hadContent, shimmer?.fills != true { newsCascadeIn(tableView) }
+        if tab == .recommended {
             _ = forYouScrolledToTop.swap(isAtTop(tableView))
-        case .added:
-            switch transition.scroll {
-            case .bottom, .top:
-                addedRepositionOffset = tableView.documentOffset.y
-                addedAwaitingReposition = false
-            default:
-                break
-            }
+        } else if !transition.scroll.keepsPosition {
+            addedRepositionOffset = tableView.documentOffset.y
+            addedAwaitingReposition = false
         }
-        if tab == .added, addedSlideAwaitingSkeleton {
-            let showsSkeleton = (tableView.item(stableId: NewsEntry.loadingStableId) as? NewsShimmerRowItem)?.fills == true
-            if showsSkeleton || !stateValue.with({ $0.addedJumping }) {
-                addedSlideAwaitingSkeleton = false
-                addedList.endJumpSlide()
-            }
+        if tab == .added, addedSlideAwaitingSkeleton, tableView.shimmer?.fills == true || !stateValue.with(\.addedJumping) {
+            addedSlideAwaitingSkeleton = false
+            addedList.endJumpSlide()
         }
         updateHistoryPreload()
         trackAddedReading()
         checkEdges(tab, force: false)
         updatePill(animated: true)
-        if tableView.count > 0, tab == stateValue.with({ $0.tab }) {
-            onContent?()
-        }
+        if tableView.count > 0, tab == stateValue.with(\.tab) { onContent?() }
         if let stage, tab == stage.tab, stateValue.with({ $0.modeStage == stage }) {
             switch stage.phase {
             case .visible:
                 if appliesVisibleModes(transition, stage: stage) {
                     let morph = NewsMorphMotion.reducesMotion ? 0 : NewsMorphMotion.duration + 0.15
-                    modeStageDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(morph, queue: .mainQueue())).startStrict(next: { [weak self] _ in
-                        self?.updateState { value in
-                            var state = value
-                            if state.modeStage == stage { state.modeStage?.advance() }
-                            return state
-                        }
-                    }))
+                    modeStageDisposable.set(newsAfter(morph) { [weak self] in
+                        self?.updateState { if $0.modeStage == stage { $0.modeStage?.advance() } }
+                    })
                 }
             case .remaining:
                 var finished = false
-                updateState { value in
-                    var state = value
-                    if state.modeStage == stage {
-                        if stage.remainingPosts.isEmpty {
-                            state.modeStage = nil
-                            finished = true
-                        } else {
-                            state.modeStage?.advance()
-                        }
-                    }
-                    return state
+                updateState { state in
+                    guard state.modeStage == stage else { return }
+                    if stage.remainingPosts.isEmpty { state.modeStage = nil; finished = true } else { state.modeStage?.advance() }
                 }
-                if finished {
-                    forYouList.feed.clearQuietRows()
-                    addedList.feed.clearQuietRows()
-                }
+                if finished { clearQuietRows() }
             }
         }
     }
@@ -897,56 +605,47 @@ final class NewsFeedModel {
     func attach(atomicSize initialSize: Atomic<NSSize>, bottomInset: CGFloat, onContent: @escaping () -> Void) {
         isAttached = true
         self.onContent = onContent
-        self.forYouReadTracking = NewsReadTracking(context: self.context, service: self.feedService, surface: .feed)
-        self.addedReadTracking = NewsReadTracking(context: self.context, service: self.feedService, surface: .feed)
-        let notifications: [(Notification.Name, AnyObject?)] = [
-            (NSApplication.didResignActiveNotification, nil),
-            (NSWindow.didResignKeyNotification, self.context.window),
-            (NSWindow.didBecomeKeyNotification, self.context.window)
+        forYouReadTracking = NewsReadTracking(context: context, service: feedService, surface: .feed)
+        addedReadTracking = NewsReadTracking(context: context, service: feedService, surface: .feed)
+        let center = NotificationCenter.default
+        let readNotifs: [(Notification.Name, AnyObject?)] = [
+            (Platform.current.application.notification(.didResignActive), nil),
+            (NSWindow.didResignKeyNotification, context.window),
+            (NSWindow.didBecomeKeyNotification, context.window),
         ]
-        self.readObservers = notifications.map { name, object in
-            NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
-                self?.trackNewsReading()
-            }
+        observers = readNotifs.map { name, object in
+            center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in self?.trackNewsReading() }
         }
+        observers.append(center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: nil) { [weak self] _ in self?.stopShowingForYou() })
+        observers.append(center.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: nil) { [weak self] _ in
+            guard let self, self.isShown else { return }
+            self.addedFeed?.revalidate()
+            self.refreshForYouOnOpen()
+            self.trackAddedReading()
+        })
+        observers.append(center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: context.window, queue: nil) { [weak self] _ in
+            self?.updateTimeTimer()
+            self?.trackAddedReading()
+        })
 
-        let context = self.context
-
-        for list in [forYouList, addedList] {
-            list.topInset = NewsHomeLoomLibrary.headerHeight
+        let pullToRefresh = NewsPullToRefresh()
+        pullToRefresh?.canPull = { [weak self] in self?.canPullToRefresh($0) ?? false }
+        pullToRefresh?.refresh = { [weak self] in self?.pullRefresh($0) }
+        pullToRefresh?.refreshing = { [weak self] in self?.pullRefreshing($0) ?? .single(false) }
+        pullToRefresh?.impact = { [weak self] in self?.pullImpact($0) }
+        self.pullToRefresh = pullToRefresh
+        for list in lists {
+            list.topInset = NewsHomeChrome.headerHeight(standalone)
             list.feed.contentInsets.bottom = bottomInset
+            pullToRefresh?.attach(list, baseInset: list.topInset)
+            list.feed.addVisibleRangeListener { [weak self] in self?.updateHistoryPreload() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.onContent?() }
-        let pullToRefresh = NewsPullToRefresh()
-        pullToRefresh.canPull = { [weak self] tableView in
-            return self?.canPullToRefresh(tableView) ?? false
-        }
-        pullToRefresh.refresh = { [weak self] tableView in
-            self?.pullRefresh(tableView)
-        }
-        pullToRefresh.refreshing = { [weak self] tableView in
-            return self?.pullRefreshing(tableView) ?? .single(false)
-        }
-        pullToRefresh.impact = { [weak self] tableView in
-            self?.pullImpact(tableView)
-        }
-        for list in [forYouList, addedList] {
-            pullToRefresh.attach(list, baseInset: NewsHomeLoomLibrary.headerHeight)
-        }
-        self.pullToRefresh = pullToRefresh
         preload()
         let arguments = makeArguments()
 
-        for list in [forYouList, addedList] {
-            list.feed.addVisibleRangeListener { [weak self] in
-                self?.updateHistoryPreload()
-            }
-        }
-
         forYouList.feed.addScroll { [weak self] in
-            guard let self = self else {
-                return
-            }
+            guard let self else { return }
             self.trackNewsReading(activity: true)
             _ = self.forYouScrolledToTop.swap(self.isAtTop(self.forYouList.feed))
             self.updatePill(animated: true)
@@ -956,153 +655,79 @@ final class NewsFeedModel {
                 self.closeRevealedRows()
             }
         }
-
         addedList.feed.addScroll { [weak self] in
             self?.trackAddedReading(activity: true)
             self?.updatePill(animated: true)
         }
-
         forYouList.feed.setEdgeHandler { [weak self] edge in
-            guard let self = self, self.searchLink == nil else {
-                return
-            }
-            if edge == .bottom {
-                self.loadMoreForYou()
-            }
+            if self?.searchLink == nil, edge == .bottom { self?.loadMoreForYou() }
         }
-
         addedList.feed.setEdgeHandler { [weak self] edge in
-            guard let self = self, self.searchLink == nil else {
-                return
-            }
-            switch edge {
-            case .bottom:
-                self.addedFeed?.loadOlder()
-            case .top:
-                self.addedFeed?.loadNewer()
-            }
+            guard let self, self.searchLink == nil else { return }
+            if edge == .bottom { self.addedFeed?.loadOlder() } else { self.addedFeed?.loadNewer() }
         }
-
         actionsDisposable.add((context.globalPeerHandler.get() |> deliverOnMainQueue).startStrict(next: { [weak self] location in
-            self?.updateState { current in
-                var current = current
-                if let selected = current.selectedPostId, location?.peerId != selected.peerId {
-                    current.selectedPostId = nil
-                }
-                return current
-            }
+            self?.updateState { if let selected = $0.selectedPostId, location?.peerId != selected.peerId { $0.selectedPostId = nil } }
         }))
-
-        activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil, using: { [weak self] _ in
-            guard let self = self, self.isShown else {
-                return
-            }
-            self.addedFeed?.revalidate()
-            self.refreshForYouOnOpen()
-            self.trackAddedReading()
-        })
-
-        occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: context.window, queue: nil, using: { [weak self] _ in
-            self?.updateTimeTimer()
-            self?.trackAddedReading()
-        })
-
         transitionInputs = (initialSize, arguments)
         startTransitions(restoring: false)
     }
 
     func stopTransitions() {
-        forYouTransitionDisposable.set(nil)
-        addedTransitionDisposable.set(nil)
+        transitionsDisposable.set(nil)
         pendingTransitions.removeAll()
-        transitionsStopped = true
+    }
+
+    private func makeTransition(tab: NewsTab, initialSize: Atomic<NSSize>, arguments: NewsArguments, restoring: Bool, releasesFar: Bool,
+                                plan: @escaping (NewsState, [AppearanceWrapperEntry<NewsEntry>]?, Bool) -> (scroll: NewsScroll, preservesPrepends: Bool)) -> Signal<(NewsFeedUpdate, NewsModeStage?), NoError> {
+        let previous = Atomic<[AppearanceWrapperEntry<NewsEntry>]?>(value: nil)
+        let isRestoring = Atomic<Bool>(value: restoring)
+        return combineLatest(queue: prepareQueue, statePromise.get(), appearanceSignal)
+        |> map { [standalone] state, appearance in
+            let entries = newsEntries(state, tab: tab, sidebar: standalone).map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
+            let left = previous.swap(entries)
+            let p = plan(state, left, isRestoring.swap(false))
+            let update = prepareTransition(left: left ?? [], right: entries, initialSize: initialSize.with { $0 }, arguments: arguments, scroll: p.scroll, preservesPrepends: p.preservesPrepends, releasesFar: releasesFar)
+            return (update, state.modeStage)
+        }
+        |> deliverOnMainQueue
     }
 
     func startTransitions(restoring: Bool) {
         guard let (initialSize, arguments) = transitionInputs else { return }
-        transitionsStopped = false
         let current = stateValue.with { $0 }
-        let forYouPrevious = Atomic<[AppearanceWrapperEntry<NewsEntry>]?>(value: nil)
-        let addedPrevious = Atomic<[AppearanceWrapperEntry<NewsEntry>]?>(value: nil)
-        let addedPreviousReposition = Atomic<Int?>(value: restoring ? current.addedReposition : nil)
         let forYouPreviousSkeleton = Atomic<Bool>(value: restoring && current.reloading == .recommended)
-        let forYouPreviousOpenBatch = Atomic<Int>(value: restoring ? current.forYouOpenBatch : 0)
+        let addedPreviousReposition = Atomic<Int?>(value: restoring ? current.addedReposition : nil)
         let addedPreviousSkeleton = Atomic<Bool>(value: restoring && (current.addedJumping || current.reloading == .added))
-        let forYouRestoring = Atomic<Bool>(value: restoring)
-        let addedRestoring = Atomic<Bool>(value: restoring)
         let forYouScrolledToTop = self.forYouScrolledToTop
 
-        let forYouTransition: Signal<(NewsFeedUpdate, NewsModeStage?, Int?), NoError> = combineLatest(queue: prepareQueue, statePromise.get(), appearanceSignal)
-        |> map { state, appearance -> (NewsFeedUpdate, NewsModeStage?, Int?) in
-            let entries = newsEntries(state, tab: .recommended).map {
-                AppearanceWrapperEntry(entry: $0, appearance: appearance)
-            }
-            let previous = forYouPrevious.swap(entries)
-            let skeleton = state.reloading == .recommended
-            let showsSkeleton = skeleton && !forYouPreviousSkeleton.swap(skeleton)
-            let restores = forYouRestoring.swap(false)
-            let scroll: NewsScroll = restores ? .keep : (previous?.isEmpty != false ? .initial : (showsSkeleton ? .top : .keep))
-            let openBatchChanged = forYouPreviousOpenBatch.swap(state.forYouOpenBatch) != state.forYouOpenBatch
-            return (prepareTransition(left: previous ?? [], right: entries, initialSize: initialSize.with { $0 }, arguments: arguments, scroll: scroll, preservesPrepends: openBatchChanged || !forYouScrolledToTop.with { $0 }), state.modeStage, openBatchChanged ? state.forYouOpenBatch : nil)
+        let forYou = makeTransition(tab: .recommended, initialSize: initialSize, arguments: arguments, restoring: restoring, releasesFar: true) { state, left, restores in
+            let showsSkeleton = (state.reloading == .recommended) && !forYouPreviousSkeleton.swap(state.reloading == .recommended)
+            let scroll: NewsScroll = restores ? .keep : (left?.isEmpty != false ? .initial : (showsSkeleton ? .top : .keep))
+            return (scroll, !forYouScrolledToTop.with { $0 })
         }
-        |> deliverOnMainQueue
-
-        let addedTransition: Signal<(NewsFeedUpdate, NewsModeStage?), NoError> = combineLatest(queue: prepareQueue, statePromise.get(), appearanceSignal)
-        |> map { state, appearance -> (NewsFeedUpdate, NewsModeStage?) in
-            let entries = newsEntries(state, tab: .added).map {
-                AppearanceWrapperEntry(entry: $0, appearance: appearance)
-            }
-            let previous = addedPrevious.swap(entries)
-            let previousReposition = addedPreviousReposition.swap(state.addedReposition)
+        let added = makeTransition(tab: .added, initialSize: initialSize, arguments: arguments, restoring: restoring, releasesFar: false) { state, left, restores in
+            let prevReposition = addedPreviousReposition.swap(state.addedReposition)
             let skeleton = state.addedJumping || state.reloading == .added
             let showsSkeleton = skeleton && !addedPreviousSkeleton.swap(skeleton)
-            let scroll: NewsScroll
-            if addedRestoring.swap(false) {
-                scroll = .keep
-            } else if previous?.isEmpty != false {
-                scroll = newsAddedScroll(state)
-            } else if previousReposition != state.addedReposition {
-                scroll = newsAddedScroll(state)
-            } else if showsSkeleton {
-                scroll = .top
-            } else {
-                scroll = .keep
-            }
-            return (prepareTransition(left: previous ?? [], right: entries, initialSize: initialSize.with { $0 }, arguments: arguments, scroll: scroll, preservesPrepends: true, releasesFar: false), state.modeStage)
+            let scroll: NewsScroll = restores ? .keep : (left?.isEmpty != false || prevReposition != state.addedReposition ? newsAddedScroll(state) : (showsSkeleton ? .top : .keep))
+            return (scroll, true)
         }
-        |> deliverOnMainQueue
-
-        forYouTransitionDisposable.set(forYouTransition.startStrict(next: { [weak self] transition, stage, openBatch in
-            self?.apply(transition, tab: .recommended, stage: stage, openBatch: openBatch)
-        }))
-
-        addedTransitionDisposable.set(addedTransition.startStrict(next: { [weak self] transition, stage in
-            self?.apply(transition, tab: .added, stage: stage)
-        }))
+        let set = DisposableSet()
+        set.add(forYou.startStrict(next: { [weak self] transition, stage in self?.apply(transition, tab: .recommended, stage: stage) }))
+        set.add(added.startStrict(next: { [weak self] transition, stage in self?.apply(transition, tab: .added, stage: stage) }))
+        transitionsDisposable.set(set)
     }
 
-    func selectPage(_ index: Int, pageChanged: (_ previous: Int, _ next: Int) -> Void) {
+    func selectPage(_ index: Int) {
         let tab: NewsTab = index == 0 ? .recommended : .added
-        guard tab != stateValue.with({ $0.tab }) else {
-            return
-        }
+        guard tab != stateValue.with(\.tab) else { return }
+        stopShowingForYou()
         closeRevealedRows()
-        let previousPage = currentPage
-        NewsFeedTrace.section("tab.state") {
-            updateState { current in
-                var current = current
-                current.tab = tab
-                return current
-            }
-        }
-        if isShown {
-            pageChanged(previousPage, index)
-        }
+        NewsFeedTrace.section("tab.state") { updateState { $0.tab = tab } }
         NewsFeedTrace.section("tab.feed") {
             if tab == .added {
-                if addedRepositionPending {
-                    requestAddedReposition()
-                }
+                if addedRepositionPending { requestAddedReposition() }
                 addedFeed?.revalidate()
             } else {
                 refreshForYouOnOpen()
@@ -1110,9 +735,7 @@ final class NewsFeedModel {
         }
         NewsFeedTrace.section("tab.preload") { updateHistoryPreload() }
         NewsFeedTrace.section("tab.times") { updateVisibleTimes() }
-        DispatchQueue.main.async { [weak self] in
-            NewsFeedTrace.section("tab.reading") { self?.trackAddedReading() }
-        }
+        DispatchQueue.main.async { [weak self] in NewsFeedTrace.section("tab.reading") { self?.trackAddedReading() } }
         NewsFeedTrace.section("tab.edges") { checkEdges(tab, force: true) }
     }
 
@@ -1128,6 +751,7 @@ final class NewsFeedModel {
 
     func willDisappear() {
         closeRevealedRows()
+        stopShowingForYou()
         isShown = false
         trackNewsReading()
     }
@@ -1137,17 +761,29 @@ final class NewsFeedModel {
         preloader.clearHistory()
     }
 
-    func setSearchVisible(_ visible: Bool) {
-        updateState { value in var state = value; state.searchVisible = visible; return state }
+    func readerSearch(_ query: String, update: @escaping (Value) -> Void, receive: @escaping ([NewsPost]) -> Void) -> () -> Void {
+        update(.null)
+        guard !query.isEmpty else { return {} }
+        let search = newsSearchResults(service: feedService, query: query, limit: 50, delay: 0.3)
+        let disposable = (search |> deliverOnMainQueue).startStrict(next: { [weak self] result in
+            switch result {
+            case let .posts(term, posts):
+                self?.setSearchVisible(true)
+                receive(posts.map { var post = $0; post.searchQuery = term; return post })
+                update(.list([.string(term), .int(posts.count)]))
+            case let .failed(term):
+                update(.list([.string(term), .null]))
+            }
+        })
+        return { disposable.dispose() }
     }
+
+    func setSearchVisible(_ visible: Bool) { updateState { $0.searchVisible = visible } }
+    func markAllRead() { addedFeed?.markAllRead() }
 
     func searchDidClose() {
-        refreshForYouOnOpen()
+        refreshForYouOnOpen(returning: true)
         trackAddedReading()
         checkEdges(force: true)
-    }
-
-    func markAllRead() {
-        addedFeed?.markAllRead()
     }
 }

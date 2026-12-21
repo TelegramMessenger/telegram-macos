@@ -1,0 +1,25 @@
+{
+  "state": {"peer": "100"},
+  "libraries": {
+    "boosts.mine": {"value": {"ready": true, "slots": [
+      {"slot": 1, "peerId": "201", "avatar": "peer:201", "title": "Cats_and_Dogs", "expires": 1799740800},
+      {"slot": 2, "peerId": "202", "avatar": "peer:202", "title": "A channel with a rather long title that does not fit", "expires": 1801641600, "cooldownUntil": 1765803600},
+      {"slot": 3},
+      {"slot": 4, "peerId": "201", "avatar": "peer:201", "title": "Cats_and_Dogs", "expires": 1805587200}
+    ]}},
+    "peers.peer": {"value": {"title": "Daily_News *Channel*", "avatar": "peer:100"}},
+    "account.config": {"value": 3},
+    "boosts.apply": {"value": true},
+    "time.now": {"value": 1765800000},
+    "format.duration": "1:00:00"
+  },
+  "width": 380,
+  "height": 420,
+  "scenarios": {
+    "picked": {"actions": [{"tap": "boost.1"}, {"tap": "boost.4"}]},
+    "single": {"libraries": {"boosts.mine": {"value": {"ready": true, "slots": [{"slot": 9, "peerId": "301", "avatar": "peer:301", "title": "Only one", "expires": 1798761600}]}}, "peers.peer": {"value": {"title": "Shop", "avatar": "peer:7"}}, "account.config": {"value": 1}}},
+    "empty": {"libraries": {"boosts.mine": {"value": {"ready": true, "slots": [{"slot": 1}]}}, "peers.peer": {"value": {"title": "Shop", "avatar": "peer:7"}}, "account.config": {"value": 1}}},
+    "loading": {"libraries": {"boosts.mine": {"value": null}, "peers.peer": {"value": null}, "account.config": {"value": null}}},
+    "failed": {"libraries": {"boosts.apply": {"value": false}}}
+  }
+}

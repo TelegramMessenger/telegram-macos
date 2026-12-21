@@ -1,130 +1,154 @@
-import groupMembers
+import "./peer.info.member-rows.loom"
+import peers
 import ui
+import presence from "telegram:presence"
+import peerStatus from "telegram:peerStatus"
 
 meta analytics = "peer_info.media.members"
 meta background = "clear"
 meta ready = "data"
 meta priority = "medium"
 
-state data = ["rows": [], "editing": false, "radius": 0] from groupMembers.state()
+state source = ""
+state data = ["rows": [], "editing": false, "radius": 0] from peers.memberList(source)
 state basicMembers = []
+state channelSource = []
+state channelMembers = []
 state memberStyles = []
 state expanded = false
-state menuPeer = ""
 state visible = []
-state viewport = ["offset": 0, "height": 0]
+state visibleStart = 0
+state visibleEnd = 0
+state storyLoading = ""
+state storyLoadingShown = ""
+let collapsedCount = 50
 
-func stylePageSize() = 256
 func collapsed() = !expanded && (data.memberCount ?? 0) > 100
-func members() = data.basicGroup ? basicMembers : data.rows
-func shown() = collapsed() ? slice(data.rows, 0, 50) : members()
+func members() = data.basicGroup ? basicMembers : channelMembers
+func shown() = collapsed() ? slice(members(), 0, collapsedCount) : members()
 func more() = collapsed() && (data.isAdmin || !data.membersHidden)
 func cardRadius() = data.radius ?? (data.plainBackground ? 0 : 20)
 func member(id) = find(members(), row => row.id == id)
-func peerIdLowWord(row) = row.peerNumber % 4294967296
-func peerIdHighWord(row) = (row.peerNumber - peerIdLowWord(row)) / 4294967296
 
-func orderBasicMembers(rows) {
-    let presenceOrder = ["present": 0, "recently": 1, "lastWeek": 2, "lastMonth": 3, "none": 4]
-    let present = filter(rows, row => row.presence != nil)
-    let byExpiry = sortBy(present, row => -(row.until ?? 0))
-    let byPresence = sortBy(byExpiry, row => presenceOrder[row.presence])
-    let invited = filter(rows, row => row.presence == nil && row.role != "owner")
-    let byId = sortBy(sortBy(invited, row => peerIdLowWord(row)), row => peerIdHighWord(row))
-    let byInvitation = sortBy(byId, row => -row.joinedAt)
-    let owners = filter(rows, row => row.presence == nil && row.role == "owner")
-    return sortBy(byPresence + byInvitation + owners, row => row.activity ? 0 : 1)
+component RankLabel(text, tint, pill) {
+    if pill {
+        RankPill(text: text, tint: tint)
+    } else {
+        TintedLabel(text: text, font: 12.5, ink: tint).lineLimit(1)
+    }
 }
 
 func rankText(role, rank) = rank != nil ? rank : (role == "member" ? "" : l10n(role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge"))
 func trustLabel(title, trust) = trust == "" ? "" : title + ", " + trust
-func menuItem(id, title, icon, destructive) = ["id": id, "title": l10n(title), "icon": icon, "destructive": destructive]
-func editItem() = menuItem("editTag", "Channel.Member.EditTag", "menu_tag_rename", false)
+func leftMark(row) = peerStatus.markWidth(row, true)
+func rightMark(row) = peerStatus.markWidth(row, false)
+func lastSeen(row) = row.botAccess == nil && row.presence != nil
+    ? presence.status(["kind": row.presence, "until": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], data.now ?? 0, data.timeDifference ?? 0) : nil
+func menuItem(peer, action, title, icon, destructive) = ["id": ["peer": peer, "action": action], "title": l10n(title), "icon": icon, "destructive": destructive]
+func editItem(peer) = menuItem(peer, "editTag", "Channel.Member.EditTag", "menu_tag_rename", false)
 func canEditTag(row) = row.channelParticipant && (data.channelRights.manageRanks || (row.id == data.accountId && data.channelRights.editRank))
 func canRemoveBasic(row) = row.id != data.accountId && (data.basicRole == "owner"
     || (row.role == "member" && (data.basicRole == "admin" || row.invitedBy == data.accountId)))
+func canRestrict(row) = row.channelParticipant && row.id != data.accountId && row.role != "owner" && data.channelRights.banMembers
+    && (row.role == "member" || data.channelRights.isCreator || row.promotedBy == data.accountId)
+func canPromote(row) = row.channelParticipant && row.id != data.accountId && row.role != "owner" && data.channelRights.addAdmins && row.role == "member"
+func canRemove(row) = data.basicGroup ? canRemoveBasic(row) : canRestrict(row)
+func canPerform(row, action) = action == "editTag" ? canEditTag(row)
+    : action == "restrict" ? canRestrict(row)
+    : action == "promote" ? canPromote(row)
+    : action == "remove" ? canRemove(row)
+    : false
 func memberMenu(row) {
-    let otherChannelMember = row.channelParticipant && row.id != data.accountId && row.role != "owner"
-    let restrict = otherChannelMember && data.channelRights.banMembers
-        && (row.role == "member" || data.channelRights.isCreator || row.promotedBy == data.accountId)
-    let promote = otherChannelMember && data.channelRights.addAdmins && row.role == "member"
-    let remove = data.basicGroup ? canRemoveBasic(row) : restrict
-    return (canEditTag(row) ? [editItem()] : [])
-        + (restrict ? [menuItem("restrict", "Channel.Member.Restrict", "menu_restrict", false)] : [])
-        + (promote ? [menuItem("promote", "Channel.Member.Promote", "menu_promote", false)] : [])
+    let restrict = canRestrict(row)
+    let promote = canPromote(row)
+    let remove = canRemove(row)
+    return (canEditTag(row) ? [editItem(row.id)] : [])
+        + (restrict ? [menuItem(row.id, "restrict", "Channel.Member.Restrict", "menu_restrict", false)] : [])
+        + (promote ? [menuItem(row.id, "promote", "Channel.Member.Promote", "menu_promote", false)] : [])
         + (restrict ? [["separator": true]] : [])
-        + (remove ? [menuItem("remove", "PeerInfo.Group.Menu.Delete", "menu_delete", true)] : [])
+        + (remove ? [menuItem(row.id, "remove", "PeerInfo.Group.Menu.Delete", "menu_delete", true)] : [])
 }
 
-func memberStyle(row) {
-    let hasAccess = row.botAccess || (data.highlightAdmins && row.role != "member")
-    let status = row.botAccess == nil ? "Peer.Status.recently" : (hasAccess ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess")
-    let trust = row.scam ? "VoiceOver.Common.Scam" : (row.fake ? "VoiceOver.Common.Fake" : (row.verified || row.leftMarkWidth ? "VoiceOver.Common.Verified" : ""))
+func storyColors(mono, colors) = mono ? colors : nil
+
+func storyActiveColors(story, mono) = story.live ? (mono ? ["accent", "accent"] : ["#FF3777", "#FF2D55"])
+    : (story.close ? (mono ? ["darkGrayText", "accent"] : ["#7CD636", "#26B470"]) : (mono ? ["accent", "darkGrayText"] : ["#34C76F", "#3DA1FD"]))
+
+component MemberStory(row, opacity) {
+    let story = row.story
+    let mono = data.monochrome
+    ZStack(alignment: .topLeading) {
+        StoryRing(count: story.count, unseen: story.unseen, active: story.active, close: story.close, live: story.live, rounded: story.rounded,
+                  colors: storyColors(mono, ["accent", "darkGrayText"]), closeColors: storyColors(mono, ["darkGrayText", "accent"]),
+                  liveColors: storyColors(mono, ["accent", "accent"]), lineWidth: 2, seenWidth: 1, spacing: 1,
+                  loading: storyLoadingShown == row.id, loadingColors: story.live || story.active ? storyActiveColors(story, mono) : nil)
+            .frame(width: 36, height: 36).accessibility(role: "none")
+        Avatar(image: row.avatar + ":letters:10.8333", size: 30).margin(leading: 3, top: 3).id("storyAvatar:" + row.id)
+    }.frame(width: 36, height: 36).opacity(opacity).pressScale(1.03)
+        .id("story:" + row.id).onTap { ui.publish([row.id, "story"]) }
+}
+
+component MemberRow(row) {
     let enabled = !data.removing[row.id]
-    let rank = data.highlightAdmins ? (row.role == "member" ? (row.rank ?? "") : row.rank) : ""
-    return ["enabled": enabled, "opacity": enabled ? 1 : 0.8, "titleColor": enabled ? data.text : data.secondary,
-            "statusColor": enabled ? (row.presenceColor ?? data.secondary) : data.secondary,
-            "rank": rank, "statusKey": status, "trustKey": trust]
-}
-
-component MemberRow(row, index) {
-    let style = memberStyles[floor(index / stylePageSize())][index % stylePageSize()]
-    let enabled = style.enabled
-    let rank = style.rank != nil ? style.rank : l10n(row.role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge")
+    let style = memberStyles[enabled ? 0 : 1]
+    let rank = data.highlightAdmins ? rankText(row.role, row.rank) : ""
+    let trust = row.scam ? "VoiceOver.Common.Scam" : (row.fake ? "VoiceOver.Common.Fake" : (row.verified || leftMark(row) ? "VoiceOver.Common.Verified" : ""))
+    let hasAccess = row.botAccess || (data.highlightAdmins && row.role != "member")
+    let seen = lastSeen(row)
+    let status = row.botAccess == nil ? "Peer.Status.recently" : (hasAccess ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess")
     let secondary = data.secondary
     HStack(spacing: 0) {
         if data.editing {
             ZStack(alignment: .leading) {
                 if row.deletable {
                     ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled", enabled: enabled)
-                        .onTap { groupMembers.perform(row.id, "remove") }
+                        .onTap { peers.removeMember(source, row.id, "removeFailed") }
                         .accessibility(l10n("VoiceOver.Common.Remove")).id("remove:" + row.id).transition("slideLeading")
                 }
             }.frame(width: 42)
         }
         if row.story {
-            Media("groupMemberStory:" + row.id).frame(width: 36, height: 36).opacity(style.opacity)
-                .id("story:" + row.id).onChange { groupMembers.perform(row.id, "story") }
+            MemberStory(row: row, opacity: style.opacity)
         } else {
-            Image(row.avatar).frame(width: 36, height: 36).opacity(style.opacity)
+            Picture(name: row.avatar).frame(width: 36, height: 36).opacity(style.opacity)
         }
         ZStack(alignment: .leading) {
             VStack(spacing: 1, alignment: .leading) {
                 ZStack(alignment: .leading) {
                     HStack(spacing: 2, alignment: .center) {
-                        if row.leftMarkWidth { Media("peerStatus:" + row.id + ":left").frame(width: row.leftMarkWidth, height: 16) }
-                        Text(row.title).font(size: 12.5, weight: .medium).color(style.titleColor).lineLimit(1)
-                            .accessibility(style.trustKey == "" ? "" : trustLabel(row.title, l10n(style.trustKey)))
-                        if row.markWidth { Media("peerStatus:" + row.id).frame(width: row.markWidth, height: 16) }
+                        if leftMark(row) { Media("peerStatus:" + row.id + ":left").frame(width: leftMark(row), height: 16) }
+                        TintedLabel(text: row.title, font: 12.5, ink: style.titleColor, weight: "medium").lineLimit(1)
+                            .accessibility(trust == "" ? "" : trustLabel(row.title, l10n(trust)))
+                        if rightMark(row) { Media("peerStatus:" + row.id).frame(width: rightMark(row), height: 16) }
                     }.pixelCenter()
                 }.frame(height: 15)
-                Text(row.presenceText != nil ? row.presenceText : l10n(style.statusKey)).font(size: 12.5).color(style.statusColor).lineLimit(1).opacity(row.activity ? 0 : 1)
+                TintedLabel(text: seen != nil ? seen.text : l10n(status), font: 12.5, ink: enabled && seen != nil && seen.online ? data.accent : secondary).lineLimit(1).opacity(row.activity ? 0 : 1)
             }.pixelCenter()
             if row.activity {
-                Media("groupMemberActivity:" + row.id).frame(height: 16).fillWidth().offset(x: -2, y: 9)
+                let kind = row.activity.animation
+                HStack(spacing: 0, alignment: .top) {
+                    ActivityIndicator(kind: kind, color: data.accent, base: data.background).offset(y: kind == 4 ? -1 : -4)
+                    TintedLabel(text: row.activity.text, font: 13, ink: data.accent).lineLimit(1).grow().margin(trailing: kind == 4 ? 6 : 4)
+                }.frame(height: 16).fillWidth().offset(x: -2, y: 9).id("activity-" + row.id)
             }
         }.padding(leading: 10, trailing: rank != "" ? 8 : 0).fillWidth().grow()
         if rank != "" {
             let pill = row.role != "member"
-            let rankColor = row.role == "owner" ? data.ownerColor : (row.role == "admin" ? data.adminColor : secondary)
+            let rankColor = row.role == "owner" ? "premiumViolet" : (row.role == "admin" ? "green" : secondary)
             if row.channelParticipant {
-                Button {
-                    Text(rank).font(size: 12.5).color(rankColor).lineLimit(1)
-                }.spacing(0).padding(h: pill ? 5 : 0, v: pill ? 1 : 0)
-                    .background(pill ? color(rankColor, 0.2) : "clear")
-                    .cornerRadius(12).pressScale(1.03).pressOpacity(1).pixelCenter()
+                ButtonFrame {
+                    RankLabel(text: rank, tint: rankColor, pill: pill)
+                }.spacing(0).pressScale(1.03).pressOpacity(1).pixelCenter()
                     .id("tag:" + row.id).onTap { emit("tag", row.id) }
             } else {
-                Text(rank).font(size: 12.5).color(rankColor).lineLimit(1)
-                    .padding(h: pill ? 5 : 0, v: pill ? 1 : 0)
-                    .background(pill ? color(rankColor, 0.2) : "clear").cornerRadius(12)
+                RankLabel(text: rank, tint: rankColor, pill: pill)
             }
         }
     }.padding(h: 18).pixelCenter().frame(height: 52).fillWidth().id(row.id)
-        .onTap { if enabled && !(data.editing && row.deletable) { groupMembers.perform(row.id, "profile") } }
-        .onMenu { let items = memberMenu(row); if count(items) > 0 { menuPeer = row.id; ui.menu("picked", items) } }
+        .onTap { if enabled && !(data.editing && row.deletable) { ui.publish([row.id, "profile"]) } }
+        .onMenu { if enabled { let items = memberMenu(row); if count(items) > 0 { ui.menu("picked", items) } } }
         .accessibilityAction(data.editing && row.deletable && enabled ? l10n("VoiceOver.Common.Remove") : "") {
-            if data.editing && row.deletable && enabled { groupMembers.perform(row.id, "remove") }
+            if data.editing && row.deletable && enabled { peers.removeMember(source, row.id, "removeFailed") }
         }
 }
 
@@ -133,69 +157,100 @@ ScrollView {
         let rows = shown()
         let showMore = more()
         let dividerCount = count(rows) - (showMore ? 0 : 1)
-        VStack(spacing: 0) {
+        BottomRoundedStack(fill: data.background, radius: cardRadius()) {
             List(spacing: 0) {
                 for row, index in rows key row.id {
                     ZStack(alignment: .bottomLeading) {
-                        MemberRow(row: row, index: index)
+                        MemberRow(row: row)
                         if index < dividerCount {
-                            Divider().color(data.border).padding(leading: (data.editing ? 106 : 64) + (row.leftMarkWidth ? row.leftMarkWidth + 2 : 0))
+                            TintedDivider(ink: data.border).padding(leading: (data.editing ? 106 : 64) + (leftMark(row) ? leftMark(row) + 2 : 0))
                         }
                     }.frame(height: 52).fillWidth()
                 }
-            }.loadMore(token: count(data.rows)).fillWidth()
+            }.frame(height: count(rows) * 52).loadMore(token: count(data.rows)).fillWidth()
             if showMore {
                 HStack(spacing: 0) {
                     ZStack(alignment: .leading) {
-                        Image("icon.chatSearchUp").mask("thumb").tint(data.accent).padding(leading: 22)
+                        Glyph(name: "icon.chatSearchUp", color: data.accent).padding(leading: 22)
                     }.frame(width: 70)
-                    Text(l10n("PeerInfo.ShowMore")).font(.row).color(data.accent).lineLimit(1)
+                    TintedLabel(text: l10n("PeerInfo.ShowMore"), font: "row", ink: data.accent).lineLimit(1)
+
                     Spacer()
                 }.pixelCenter().padding(v: 16).fillWidth()
                     .onTap { expanded = true; emit("updateVisible") }.id("showMore")
             }
-        }.fillWidth().frame(maxWidth: data.maxWidth).background(data.background)
-            .cornerRadius(bottomLeading: cardRadius(), bottomTrailing: cardRadius()).clip()
+        }.fillWidth().frame(maxWidth: data.maxWidth)
             .margin(h: data.horizontalInset ?? 0)
         SectionGap()
     }.fillWidth()
 }.fillHeight()
 
-on picked(action) {
-    if menuPeer != "" { groupMembers.perform(menuPeer, action); menuPeer = "" }
+on removeFailed() { ui.info(l10n("UnknownError")) }
+
+on storyLoading(id, on) {
+    if on {
+        storyLoading = id
+        storyLoadingShown = ""
+        after(0.2) { if storyLoading == id { storyLoadingShown = id } }
+    } else if storyLoading == id {
+        storyLoading = ""
+        storyLoadingShown = ""
+    }
+}
+
+on picked(choice) {
+    let peer = choice.peer
+    let action = choice.action
+    let row = member(peer)
+    if row != nil && !data.removing[peer] && canPerform(row, action) {
+        if action == "remove" { peers.removeMember(source, peer, "removeFailed") }
+        else { ui.publish([peer, action]) }
+    }
 }
 
 on tag(id) {
     let row = member(id)
-    if canEditTag(row) {
-        menuPeer = id
-        ui.menu("picked", [editItem()])
-    } else if row.channelParticipant && data.highlightAdmins && rankText(row.role, row.rank) != "" {
-        groupMembers.perform(id, "tagInfo")
+    if row != nil && !data.removing[id] {
+        if canEditTag(row) {
+            ui.menu("picked", [editItem(id)])
+        } else if row.channelParticipant && data.highlightAdmins && rankText(row.role, row.rank) != "" {
+            ui.publish([id, "tagInfo", rankText(row.role, row.rank)])
+        }
     }
 }
 
-on loadMore(id) { groupMembers.loadMore() }
+on loadMore(id) { peers.loadMoreMembers(source) }
 
 on viewportChanged(offset, height, topInset) {
-    viewport = ["offset": offset - topInset, "height": height]
-    emit("updateVisible")
+    let top = offset - topInset
+    let start = floor(top / 52)
+    let end = height > 0 ? ceil((top + height) / 52) : start
+    if start != visibleStart || end != visibleEnd {
+        visibleStart = start
+        visibleEnd = end
+        emit("updateVisible")
+    }
 }
 
 on change(name) {
     if name == "data" {
-        if data.basicGroup { basicMembers = orderBasicMembers(data.rows) }
-        let rows = members()
-        memberStyles = []
-        for page in range(ceil(count(rows) / stylePageSize())) {
-            memberStyles.append(map(slice(rows, page * stylePageSize(), (page + 1) * stylePageSize()), row => memberStyle(row)))
+        memberStyles = [["opacity": 1, "titleColor": data.text], ["opacity": 0.8, "titleColor": data.secondary]]
+        if data.basicGroup {
+            basicMembers = orderBasicMembers(data.rows)
+        } else if data.rows != channelSource {
+            channelSource = data.rows
+            channelMembers = sortBy(data.rows, row => channelMemberOrder(row))
         }
         emit("updateVisible")
     }
 }
 
 on updateVisible() {
-    let start = max(0, floor(viewport.offset / 52))
-    let end = max(start, ceil((viewport.offset + viewport.height) / 52))
-    visible = viewport.height > 0 ? map(slice(shown(), start, end), "id") : []
+    if visibleStart < visibleEnd {
+        let rows = collapsed() ? slice(members(), visibleStart, min(visibleEnd, collapsedCount)) : slice(members(), visibleStart, visibleEnd)
+        visible = map(rows, "id")
+    } else {
+        visible = []
+    }
+    peers.refreshMemberStories(source, visible)
 }

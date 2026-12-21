@@ -1,0 +1,3 @@
+component EditorTableKnob(size) {
+    Circle().frame(width: size, height: size).background(.editorTableSelection)
+}

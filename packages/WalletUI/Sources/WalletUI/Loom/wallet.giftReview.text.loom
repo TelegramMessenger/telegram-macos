@@ -1,0 +1,45 @@
+import "./wallet.gram-format.loom"
+
+func reviewGrams(r, value) = l10n("TonAmountFormat.Gram", gramAmount(value, r.decimal, r.grouping, 9))
+func reviewPrice(r) = gramAmount(r.listingAmount, r.decimal, r.grouping, 9) + " TON"
+func reviewGiftName(r) = r.giftTitle + " #" + str(r.giftNumber)
+func reviewNetworkFee(r) = r.fee > 0 || r.gasless == nil ? l10n("WalletUI.Integration.NetworkFee", reviewGrams(r, r.fee)) : nil
+func reviewNote(text, size, color) = text == nil ? [] : [["text": text, "size": size, "color": color]]
+func spansOrNil(spans) = count(spans) == 0 ? nil : spans
+
+func onchainTitle(r) = r.action == "list" ? l10n(r.hasSaleAddress ? "WalletUI.Integration.ConfirmSale" : "WalletUI.Integration.ListOnFragment")
+    : r.action == "changePrice" ? l10n("WalletUI.Integration.ChangePrice")
+    : r.action == "cancel" ? l10n("WalletUI.Integration.UnlistTitle", r.giftTitle, formatNumber(r.giftNumber))
+    : l10n(r.hasSaleAddress ? "WalletUI.Integration.BuyOnBlockchain" : "WalletUI.Integration.BuyFromFragment")
+
+func onchainSummary(r) = r.action == "list" ? l10n("WalletUI.Integration.ListGiftConfirmation", reviewGiftName(r), reviewPrice(r))
+    : r.action == "changePrice" ? l10n("WalletUI.Integration.ChangePriceConfirmation", reviewGiftName(r), reviewPrice(r))
+    : r.action == "cancel" ? l10n("WalletUI.Integration.UnlistSummary")
+    : l10n(r.forOther ? "WalletUI.Integration.BuyGiftForRecipient" : "WalletUI.Integration.BuyGift", reviewGiftName(r))
+
+func onchainExplanation(r) = r.action == "cancel" ? reviewNetworkFee(r)
+    : (r.action == "list" || r.action == "changePrice") && r.hasSaleAddress ? reviewNetworkFee(r)
+    : r.action == "buy" && r.hasSaleAddress ? l10n("WalletUI.Integration.ContractPaymentIncludesFees")
+    : !r.hasSaleAddress && r.gaslessAvailable ? l10n("WalletUI.Integration.WalletMayCoverFee") : nil
+
+func offerFine(r) = r.decision == "cancel" && r.fine != nil && r.fine > 0 ? reviewGrams(r, r.fine) : nil
+
+func offerTitle(r) = l10n(r.decision == "accept" ? "WalletUI.Integration.ConfirmSale" : r.decision == "cancel" ? "WalletUI.Integration.WithdrawOffer" : "StarGift.Offer.ConfirmTitle")
+
+func offerSummary(r) = r.decision == "accept" ? l10n("WalletUI.Integration.SellGiftConfirmation", reviewGiftName(r), reviewGrams(r, r.amount))
+    : r.decision == "cancel" ? (offerFine(r) != nil ? l10n("WalletUI.Integration.EarlyWithdrawalCost", offerFine(r), l10n("WalletUI.Integration.RefundAfterConfirmation")) : l10n("WalletUI.Integration.WithdrawOfferConfirmation", reviewGrams(r, r.amount), reviewGiftName(r)))
+    : l10n("WalletUI.Integration.OfferGiftConfirmation", reviewGrams(r, r.amount), reviewGiftName(r))
+
+func offerConfirm(r) = r.decision == "accept" ? l10n("Star.Nft.Sell.Button.Sell")
+    : r.decision == "cancel" ? (offerFine(r) != nil ? l10n("WalletUI.Integration.WithdrawForFee", offerFine(r)) : l10n("Fragment.Star.Withdraw"))
+    : l10n("WalletUI.Integration.Confirm")
+
+func offerNote(r) = (r.decision == "offer" ? reviewNote(l10n("WalletUI.Integration.OfferRefundNote") + "\n", 13, "text")
+    : r.decision == "cancel" ? reviewNote(l10n("WalletUI.Integration.ContractPayment") + ": " + reviewGrams(r, r.prepared) + "\n", 12, "secondary") : [])
+    + reviewNote(reviewNetworkFee(r), 12, "secondary")
+
+func reviewCloses(r) = r.flow != "offer" || r.decision != "accept"
+
+func reviewTexts(r) = r.flow == "offer"
+    ? ["title": offerTitle(r), "summary": offerSummary(r), "confirm": offerConfirm(r), "note": spansOrNil(offerNote(r))]
+    : ["title": onchainTitle(r), "summary": onchainSummary(r), "confirm": l10n(r.action == "cancel" ? "Gift.Unlist.Confirm.Ok" : "Wallet.Controller.Confirm"), "note": spansOrNil(reviewNote(onchainExplanation(r), 12, "secondary"))]

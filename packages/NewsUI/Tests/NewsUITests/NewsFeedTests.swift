@@ -4,27 +4,19 @@ import XCTest
 #endif
 
 final class NewsFeedTests: XCTestCase {
-    func testAnEmptyFinishedRefreshAsksForOneBatch() {
-        XCTAssertTrue(newsForYouLoadsAfterRefresh(wasRefreshing: true, isRefreshing: false, isLoadingMore: false, hasPosts: false, hasError: false, isExhausted: false))
+    func testOnlyAnEmptySuccessfulRefreshAsksForOneMoreBatch() {
+        for mask in 0..<64 {
+            let requestsBatch = newsForYouLoadsAfterRefresh(wasRefreshing: mask & 1 != 0, isRefreshing: mask & 2 != 0,
+                isLoadingMore: mask & 4 != 0, hasPosts: mask & 8 != 0, hasError: mask & 16 != 0, isExhausted: mask & 32 != 0)
+            XCTAssertEqual(requestsBatch, mask == 1, "Refresh state flags \(mask)")
+        }
     }
 
-    func testOnlyTheEndOfARefreshAsks() {
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: false, isRefreshing: false, isLoadingMore: false, hasPosts: false, hasError: false, isExhausted: false))
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: false, isRefreshing: true, isLoadingMore: false, hasPosts: false, hasError: false, isExhausted: false))
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: true, isRefreshing: true, isLoadingMore: false, hasPosts: false, hasError: false, isExhausted: false))
-    }
-
-    func testARefreshThatSettledTheFeedAsksNothing() {
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: true, isRefreshing: false, isLoadingMore: true, hasPosts: false, hasError: false, isExhausted: false))
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: true, isRefreshing: false, isLoadingMore: false, hasPosts: true, hasError: false, isExhausted: false))
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: true, isRefreshing: false, isLoadingMore: false, hasPosts: false, hasError: true, isExhausted: false))
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: true, isRefreshing: false, isLoadingMore: false, hasPosts: false, hasError: false, isExhausted: true))
-    }
-
-    func testTheFollowUpBatchNeverAsksAgain() {
-        XCTAssertTrue(newsForYouLoadsAfterRefresh(wasRefreshing: true, isRefreshing: false, isLoadingMore: false, hasPosts: false, hasError: false, isExhausted: false))
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: false, isRefreshing: false, isLoadingMore: true, hasPosts: false, hasError: false, isExhausted: false))
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: false, isRefreshing: false, isLoadingMore: false, hasPosts: false, hasError: true, isExhausted: false))
-        XCTAssertFalse(newsForYouLoadsAfterRefresh(wasRefreshing: false, isRefreshing: false, isLoadingMore: false, hasPosts: false, hasError: false, isExhausted: true))
+    func testOpeningByTimeAwayAndReturningFromAnotherScreen() {
+        for (last, expected) in [(Optional(10000.0), NewsForYouOpening.keep), (9401, .keep), (9400, .offer), (6401, .offer),
+                                 (6400, .replace), (10001, .replace), (nil, .replace)] {
+            XCTAssertEqual(NewsForYouOpening.action(lastShown: last, now: 10000, returning: false), expected)
+            XCTAssertEqual(NewsForYouOpening.action(lastShown: last, now: 10000, returning: true), expected == .replace ? .offer : expected)
+        }
     }
 }

@@ -1,0 +1,57 @@
+{
+  "state": {
+    "hash": "builders",
+    "avatar": "peer:4294967296",
+    "name": "Loom Builders",
+    "participants": 1240
+  },
+  "libraries": {
+    "peers.joinInvite": {
+      "value": {
+        "status": "requestSent"
+      }
+    }
+  },
+  "scenarios": {
+    "pending": {
+      "state": {
+        "phase": "submitted",
+        "button": {
+          "loading": true
+        }
+      }
+    },
+    "flood": {
+      "libraries": {
+        "peers.joinInvite": {
+          "value": {
+            "status": "flood"
+          }
+        }
+      }
+    },
+    "joined": {
+      "libraries": {
+        "peers.joinInvite": {
+          "value": {
+            "status": "joined",
+            "peer": "42"
+          }
+        }
+      }
+    },
+    "channel": {
+      "state": {
+        "channel": true,
+        "broadcast": true,
+        "verified": true,
+        "about": "News about the Loom engine and its tools."
+      }
+    },
+    "scam": {
+      "state": {
+        "scam": true
+      }
+    }
+  }
+}

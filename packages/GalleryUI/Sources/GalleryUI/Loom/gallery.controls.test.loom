@@ -1,0 +1,160 @@
+test "restores image controls for instant media after an ad" {
+    set(data: ["phase": "in", "entry": ["kind": "message", "ad": true]])
+    handle("controlsChanged", args: [data])
+    expect(!element("zoomIn").exists)
+    expect(!element("rotate").exists)
+    expect(!element("fastSave").exists)
+    set(data: ["phase": "in", "entry": ["kind": "instantMedia", "media": ["kind": "image"]]])
+    handle("controlsChanged", args: [data])
+    expect(element("zoomIn").exists)
+    expect(element("rotate").exists)
+    expect(element("fastSave").exists)
+}
+
+test "More menu matches native direct rows" {
+    handle("prepareMoreMenu", args: [["protected": false]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "save", "title": "Save As...", "icon": "menu_save_as"],
+        ["id": "copy", "title": "Copy Media", "icon": "menu_copy"]
+    ]])
+}
+
+test "More menu matches native gif rows" {
+    handle("prepareMoreMenu", args: [["protected": false, "savedGif": false]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "save", "title": "Save As...", "icon": "menu_save_as"],
+        ["id": "changeGif", "title": "Save GIF", "icon": "menu_add_gif"],
+        ["id": "copy", "title": "Copy Media", "icon": "menu_copy"]
+    ]])
+}
+
+test "More menu matches native protected rows" {
+    handle("prepareMoreMenu", args: [["protected": true, "delete": ["count": 0, "thisIsPhoto": true]]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "deleteMessage", "title": "Delete", "icon": "menu_delete", "destructive": true]
+    ]])
+}
+
+test "More menu matches native album rows" {
+    handle("prepareMoreMenu", args: [["protected": false, "delete": ["count": 2, "thisIsPhoto": true, "allPhotos": false, "allFiles": false]]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "save", "title": "Save As...", "icon": "menu_save_as"],
+        ["id": "copy", "title": "Copy Media", "icon": "menu_copy"],
+        ["separator": true],
+        ["id": "deleteMessage", "title": "Delete", "icon": "menu_delete", "destructive": true, "items": [["id": "deleteMessage", "title": "This Photo", "icon": "menu_select_messages"], ["id": "deleteAlbum", "title": "All 2 Items", "icon": "menu_select_multiple"]]]
+    ]])
+}
+
+test "More menu matches native history rows" {
+    handle("prepareMoreMenu", args: [["protected": false, "showMessage": true, "showGallery": true, "delete": ["count": 2, "thisIsPhoto": true, "allPhotos": false, "allFiles": false]]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "save", "title": "Save As...", "icon": "menu_save_as"],
+        ["id": "copy", "title": "Copy Media", "icon": "menu_copy"],
+        ["id": "message", "title": "Show Message", "icon": "menu_show_message"],
+        ["id": "gallery", "title": "Shared Media", "icon": "menu_shared_media"],
+        ["separator": true],
+        ["id": "deleteMessage", "title": "Delete", "icon": "menu_delete", "destructive": true, "items": [["id": "deleteMessage", "title": "This Photo", "icon": "menu_select_messages"], ["id": "deleteAlbum", "title": "All 2 Items", "icon": "menu_select_multiple"]]]
+    ]])
+}
+
+test "Context menu matches native direct rows" {
+    handle("prepareContextMenu", args: [["copy", "save"]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "save", "title": "Save As...", "icon": "menu_save_as"],
+        ["id": "copy", "title": "Copy Media", "icon": "menu_copy_media"]
+    ]])
+}
+
+test "Context menu matches native history rows" {
+    handle("prepareContextMenu", args: [["copy", "message", "save"]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "save", "title": "Save As...", "icon": "menu_save_as"],
+        ["id": "message", "title": "Show Message", "icon": "menu_show_message"],
+        ["id": "copy", "title": "Copy Media", "icon": "menu_copy_media"]
+    ]])
+}
+
+test "Context menu matches native protected rows" {
+    handle("prepareContextMenu", args: [["message"]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "message", "title": "Show Message", "icon": "menu_show_message"]
+    ]])
+}
+
+test "Share menu matches the native photo and graphic album" {
+    handle("prepareShareMenu", args: [[
+        "current": ["photo": true, "video": false, "graphic": false],
+        "members": [["photo": true, "video": false, "graphic": false], ["photo": false, "video": false, "graphic": true]]
+    ]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "shareItem", "title": "This Photo", "icon": "menu_share"],
+        ["id": "shareAlbum", "title": "All 2 Items", "icon": "menu_share"]
+    ]])
+}
+
+test "viewer notices show the GIF toasts and the wait-for-download alert" {
+    handle("notice", args: ["gifRemoved"])
+    expectCall("ui.toast", args: ["GIF Removed"])
+    handle("notice", args: ["waitDownloadVideo"])
+    expectCall("ui.info", args: ["Please wait for the video to be fully downloaded."])
+}
+
+test "video downloads open a submenu from a row that has no action of its own" {
+    handle("prepareMoreMenu", args: [["protected": false, "downloads": [["id": "download:0", "height": nil, "size": "12 MB"], ["id": "download:1", "height": 720, "size": "4 MB"]]]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["title": "Save Video", "icon": "menu_save_as", "items": [
+            ["id": "download:0", "title": "Original (12 MB)"],
+            ["id": "download:1", "title": "720p (4 MB)"],
+        ], "picks": false],
+    ]])
+}
+
+test "a menu pick runs the viewer's action with that id" {
+    handle("controlsMenuPick", args: ["download:1"])
+    expectCall("ui.publish", args: [["perform": "download:1"]])
+}
+
+test "gallery formats the adjusted timestamp and leaves missing dates blank" {
+    expect(authorDate(["timestamp": 0, "timeDifference": 60]) == "")
+    expect(authorDate(["timestamp": 1800086400, "timeDifference": 86400]) == authorDate(["timestamp": 1800000000]))
+    expect(authorDate(["timestamp": 1800086400]) != authorDate(["timestamp": 1800000000]))
+    set(data: ["chrome": ["height": 160]])
+    expect(barHeight() == 160)
+}
+
+test "the bar stays visible by default and only hides after uninterrupted inactivity" {
+    set(data: ["phase": "in", "chrome": ["idle": 0, "fade": 0.2]])
+    handle("controlsChanged", args: [data])
+    handle("pointerMoved", args: [false])
+    advance(4000)
+    expect(!idle && barDuration() == 0.2)
+    set(data: ["phase": "in", "chrome": ["idle": 1.1, "hide": 0.6, "show": 0.2]])
+    handle("pointerMoved", args: [false])
+    advance(1000)
+    handle("pointerMoved", args: [false])
+    advance(1000)
+    expect(!idle)
+    advance(101)
+    expect(idle && barDuration() == 0.6)
+    handle("pointerMoved", args: [true])
+    advance(2000)
+    expect(!idle && barDuration() == 0.2)
+    set(reduceMotion: true)
+    expect(barDuration() == 0)
+}
+
+test "the viewer heading counts the entire gallery and preserves file names" {
+    expect(mediaTitle(["kind": "message", "media": ["kind": "image"]], 1, 4) == "2 of 4")
+    expect(mediaTitle(["kind": "media", "media": ["kind": "file", "fileName": "map.pdf"]], 2, 6) == "map.pdf · 3 of 6")
+    expect(mediaTitle(["kind": "media", "media": ["kind": "file", "fileName": "map.pdf"]], 2, 2) == "map.pdf")
+    expect(mediaTitle(["kind": "photo"], 0, 1) == "Profile Photo")
+    expect(mediaTitle(["kind": "message", "ad": true], 1, 3) == "")
+    expect(mediaTitle(nil, 0, 0) == "")
+}
+
+test "the author date is the relative medium date and short time of the server timestamp" {
+    expect(authorDate(nil) == "")
+    expect(authorDate(["timestamp": 0]) == "")
+    expect(authorDate(["timestamp": 1773312060, "timeDifference": 0]) != "")
+    expect(authorDate(["timestamp": 1773312060, "timeDifference": 60]) == authorDate(["timestamp": 1773312000, "timeDifference": 0]))
+}

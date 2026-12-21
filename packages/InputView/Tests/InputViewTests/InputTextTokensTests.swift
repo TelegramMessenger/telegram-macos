@@ -28,6 +28,16 @@ final class InputTextTokensTests: XCTestCase {
         XCTAssertEqual(InputTextTokenRanges.selection(NSRange(location: 30, length: 2), from: NSRange(location: 30, length: 0), tokens: tokens), NSRange(location: 30, length: 2))
     }
 
+    func testOverlappingProposalsKeepTheEstablishedSelectionAndEditOrder() {
+        let ranges = [NSRange(location: 40, length: 20), NSRange(location: 20, length: 22), NSRange(location: 5, length: 25)]
+        XCTAssertEqual(InputTextTokenRanges.edit(NSRange(location: 28, length: 3), tokens: ranges),
+                       NSRange(location: 5, length: 55))
+        XCTAssertEqual(InputTextTokenRanges.selection(NSRange(location: 22, length: 0), from: NSRange(location: 23, length: 0), tokens: ranges),
+                       NSRange(location: 20, length: 0))
+        XCTAssertEqual(InputTextTokenRanges.selection(NSRange(location: NSNotFound, length: 0), from: NSRange(location: 22, length: 0), tokens: ranges).location,
+                       NSNotFound)
+    }
+
     func testOnlyTokensTheOwnerKnowsCountAndCopyExpandsThem() {
         let pattern = try! NSRegularExpression(pattern: "\\[Pasted #([0-9]{1,6})\\]")
         let known = InputTextTokens(pattern: pattern, title: { $0 == "[Pasted #1]" ? "Pasted" : nil }, accessibilityLabel: { _ in nil }, expanded: { $0 == "[Pasted #1]" ? "FULL\nTEXT" : nil })
@@ -43,11 +53,11 @@ final class InputTextTokensTests: XCTestCase {
         let pattern = try NSRegularExpression(pattern: "\\[Pasted" + space + "#([0-9]{1,6})" + space + "·" + space + "[^\\]\\s]{1,12}(?:" + space + "[^\\]\\s]{1,12}){0,2}\\]")
         let known = InputTextTokens(pattern: pattern, title: { _ in "Pasted · 44 lines" }, accessibilityLabel: { _ in nil }, expanded: { _ in nil })
         let text = "look at " + token + " please"
-        let typed = Updated_ChatTextInputState(inputText: NSAttributedString(string: text))
+        let typed = Updated_ChatTextInputState(string: text)
         let stored = try JSONEncoder().encode(typed.textInputState())
         let restored = try JSONDecoder().decode(ChatTextInputState.self, from: stored).textInputState()
-        XCTAssertEqual(restored.inputText.string, text)
-        XCTAssertEqual(known.ranges(in: restored.inputText.string), known.ranges(in: text))
+        XCTAssertEqual(restored.string, text)
+        XCTAssertEqual(known.ranges(in: restored.string), known.ranges(in: text))
         XCTAssertEqual(known.ranges(in: text), [NSRange(location: 8, length: (token as NSString).length)])
     }
 }

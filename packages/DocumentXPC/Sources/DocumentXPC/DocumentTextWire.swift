@@ -4,28 +4,38 @@ enum DocumentWireError: Error { case invalid }
 
 struct DocumentWireReader {
     let data: Data
-    let bytes: UnsafeRawBufferPointer
     var offset = 8
 
     mutating func integer() throws -> Int {
-        guard bytes.count - offset >= 4 else { throw DocumentWireError.invalid }
-        var value: UInt32 = 0
-        memcpy(&value, bytes.baseAddress!.advanced(by: offset), 4)
-        offset += 4
-        return Int(UInt32(littleEndian: value))
+        Int(try word(4))
     }
 
     mutating func number() throws -> Double {
-        guard bytes.count - offset >= 8 else { throw DocumentWireError.invalid }
+        Double(bitPattern: try word(8))
+    }
+
+    private mutating func word(_ width: Int) throws -> UInt64 {
+        guard offset >= 0, data.count - offset >= width else { throw DocumentWireError.invalid }
+        let start = offset
+        offset += width
         var value: UInt64 = 0
-        memcpy(&value, bytes.baseAddress!.advanced(by: offset), 8)
-        offset += 8
-        return Double(bitPattern: UInt64(littleEndian: value))
+        if #available(macOS 26.0, iOS 26.0, *) {
+            let bytes = data.span
+            for index in (start ..< start + width).reversed() {
+                value = value << 8 | UInt64(bytes[index])
+            }
+        } else {
+            let first = data.startIndex + start
+            for index in (first ..< first + width).reversed() {
+                value = value << 8 | UInt64(data[index])
+            }
+        }
+        return value
     }
 
     mutating func content(limit: Int) throws -> Data {
         let count = try integer()
-        guard count <= limit, count <= bytes.count - offset else { throw DocumentWireError.invalid }
+        guard count <= limit, count <= data.count - offset else { throw DocumentWireError.invalid }
         let start = data.startIndex + offset
         offset += count
         return data[start ..< start + count]
@@ -45,13 +55,13 @@ struct DocumentWireWriter {
     var data: Data
 
     mutating func integer(_ value: Int) {
-        var value = UInt32(value).littleEndian
-        withUnsafeBytes(of: &value) { data.append(contentsOf: $0) }
+        data.append(contentsOf: [UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8),
+                                 UInt8(truncatingIfNeeded: value >> 16), UInt8(truncatingIfNeeded: value >> 24)])
     }
 
     mutating func number(_ value: Double) {
-        var value = value.bitPattern.littleEndian
-        withUnsafeBytes(of: &value) { data.append(contentsOf: $0) }
+        integer(Int(value.bitPattern & 0xffffffff))
+        integer(Int(value.bitPattern >> 32))
     }
 
     mutating func content(_ value: Data) {
@@ -133,8 +143,8 @@ enum DocumentTextWire {
 
     static func decode(_ data: Data) -> DocumentAttributedText? {
         guard data.count <= DocumentLimits.maximumReplyBytes, data.starts(with: magic) else { return nil }
-        return try? data.withUnsafeBytes { bytes in
-            var reader = DocumentWireReader(data: data, bytes: bytes)
+        do {
+            var reader = DocumentWireReader(data: data)
             let text = try reader.string(limit: DocumentLimits.maximumTextUnits * 4)
             let count = try reader.integer()
             guard count <= DocumentLimits.maximumRuns, count <= (data.count - reader.offset) / 12 else { throw DocumentWireError.invalid }
@@ -175,6 +185,6 @@ enum DocumentTextWire {
             let value = DocumentAttributedText(text: text, runs: runs)
             guard reader.offset == data.count, value.isValid else { throw DocumentWireError.invalid }
             return value
-        }
+        } catch { return nil }
     }
 }

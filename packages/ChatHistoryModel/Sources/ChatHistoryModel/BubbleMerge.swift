@@ -1,24 +1,27 @@
-import Foundation
 import Postbox
 import TelegramCore
-import MessageUtils
 import TelegramUtils
 
-private func mediaBreaksBubbleMerge(_ media: Media) -> Bool {
-    if let story = media as? TelegramMediaStory {
-        return story.isMention
+public struct BubbleRunRule: Equatable {
+    public let window: Int32
+    public let joinsRoundVideos: Bool
+
+    public init(window: Int32, joinsRoundVideos: Bool) {
+        self.window = window
+        self.joinsRoundVideos = joinsRoundVideos
     }
+
+    public static let standard = BubbleRunRule(window: simpleDif, joinsRoundVideos: false)
+}
+
+private func mediaBreaksBubbleMerge(_ media: Media, rule: BubbleRunRule) -> Bool {
+    if let story = media as? TelegramMediaStory { return story.isMention }
     if let file = media as? TelegramMediaFile {
         for attribute in file.attributes {
             switch attribute {
-            case .Sticker:
-                return false
-            case let .Video(_, _, flags, _, _, _):
-                if flags.contains(.instantRoundVideo) {
-                    return true
-                }
-            default:
-                break
+            case .Sticker: return false
+            case let .Video(_, _, flags, _, _, _, _) where flags.contains(.instantRoundVideo): return !rule.joinsRoundVideos
+            default: break
             }
         }
         return false
@@ -26,102 +29,144 @@ private func mediaBreaksBubbleMerge(_ media: Media) -> Bool {
     return media is TelegramMediaAction || media is TelegramMediaExpiredContent
 }
 
-private func bubbleMergeAuthorId(_ message: Message, useRawAuthor: Bool) -> PeerId? {
-    if useRawAuthor {
-        return message.author?.id
-    }
-    var authorId = message.author?.id
-    for attribute in message.attributes {
-        if let attribute = attribute as? SourceReferenceMessageAttribute {
-            if message.id.peerId == TelegramUtilsHooks.shared.repliesPeerId() {
-                authorId = message.forwardInfo?.author?.id ?? authorId
-            } else {
-                authorId = message.peers[attribute.messageId.peerId]?.id
+private struct BubbleMergeAttributes {
+    var sourceRefPeerId: PeerId?
+    var sourceAuthor: SourceAuthorInfoMessageAttribute?
+    var authorSignature: String?
+    var hasPaidStars = false
+    var hasInlineMarkup = false
+
+    init(_ message: Message, needSourceRef: Bool, needInlineMarkup: Bool) {
+        guard !message.attributes.isEmpty else { return }
+        var sawMarkup = false
+        for attribute in message.attributes {
+            if needSourceRef, sourceRefPeerId == nil, let attr = attribute as? SourceReferenceMessageAttribute {
+                sourceRefPeerId = attr.messageId.peerId
+            } else if sourceAuthor == nil, let attr = attribute as? SourceAuthorInfoMessageAttribute {
+                sourceAuthor = attr
+            } else if authorSignature == nil, let attr = attribute as? AuthorSignatureMessageAttribute {
+                authorSignature = attr.signature
+            } else if !hasPaidStars, attribute is PaidStarsMessageAttribute {
+                hasPaidStars = true
+            } else if needInlineMarkup, !sawMarkup, let attr = attribute as? ReplyMarkupMessageAttribute {
+                sawMarkup = true
+                hasInlineMarkup = attr.flags.contains(.inline) && !attr.rows.isEmpty
             }
-            break
         }
     }
-    if let originalAuthor = message.sourceAuthorInfo?.originalAuthor {
-        authorId = message.peers[originalAuthor]?.id
-    }
-    return authorId
 }
 
-private func anonymousAdminSignature(_ message: Message, authorId: PeerId?) -> String? {
-    guard let channel = message.peers[message.id.peerId] as? TelegramChannel, case .group = channel.info, authorId == channel.id else {
-        return nil
+private func resolvedAuthorId(_ message: Message, useRawAuthor: Bool, sourceRefPeerId: PeerId?, sourceAuthor: SourceAuthorInfoMessageAttribute?) -> PeerId? {
+    if useRawAuthor { return message.author?.id }
+    var authorId = message.author?.id
+    if let sourceRefPeerId {
+        authorId = message.id.peerId == repliesPeerId
+            ? (message.forwardInfo?.author?.id ?? authorId)
+            : message.peers[sourceRefPeerId]?.id
     }
-    if let signature = message.authorSignatureAttribute?.signature, !signature.isEmpty {
-        return signature
-    }
-    return nil
+    return sourceAuthor?.originalAuthor.map { message.peers[$0]?.id } ?? authorId
 }
 
-private func isEphemeralOrWelcome(_ message: Message) -> Bool {
-    return Namespaces.Message.allEphemeral.contains(message.id.namespace) || Namespaces.Message.allWelcomeMessages.contains(message.id.namespace)
+private func bubbleEffectivelyIncoming(_ message: Message, accountPeerId: PeerId, channel: TelegramChannel?, sourceAuthor: SourceAuthorInfoMessageAttribute?) -> Bool {
+    if message.id.peerId == accountPeerId {
+        if let sourceAuthor {
+            if sourceAuthor.originalOutgoing || sourceAuthor.originalAuthor == accountPeerId { return false }
+        } else if message.forwardInfo?.author?.id == accountPeerId {
+            return false
+        }
+        return message.forwardInfo != nil
+    }
+    let isBroadcast: Bool = {
+        if let channel, case .broadcast = channel.info { return true }
+        return false
+    }()
+    if message.author?.id == accountPeerId { return isBroadcast }
+    return message.flags.contains(.Incoming) || isBroadcast
 }
 
-public func shouldMergeBubbles(upper: Message, lower: Message, accountPeerId: PeerId) -> Bool {
-    if isEphemeralOrWelcome(upper) != isEphemeralOrWelcome(lower) {
+private func resolvedAnonymousAdminSignature(_ channel: TelegramChannel?, authorId: PeerId?, authorSignature: String?) -> String? {
+    guard let channel, case .group = channel.info, authorId == channel.id, let signature = authorSignature, !signature.isEmpty else { return nil }
+    return signature
+}
+
+func isSameListAuthor(upper: Message, lower: Message, accountPeerId: PeerId?) -> Bool {
+    let authorId = upper.author?.id
+    guard authorId == lower.author?.id else { return false }
+    let upperIncoming = accountPeerId.map(upper.effectivelyIncoming) ?? upper.flags.contains(.Incoming)
+    let lowerIncoming = accountPeerId.map(lower.effectivelyIncoming) ?? lower.flags.contains(.Incoming)
+    guard upperIncoming == lowerIncoming else { return false }
+    func signature(_ msg: Message) -> String? {
+        guard msg.id.peerId.namespace == Namespaces.Peer.CloudChannel else { return nil }
+        return resolvedAnonymousAdminSignature(msg.peers[msg.id.peerId] as? TelegramChannel, authorId: authorId, authorSignature: msg.authorSignatureAttribute?.signature)
+    }
+    return signature(upper) == signature(lower)
+}
+
+func shouldMergeBubbles(upper: Message, lower: Message, accountPeerId: PeerId, rule: BubbleRunRule = .standard) -> Bool {
+    let peerId = upper.id.peerId
+    guard peerId == lower.id.peerId else { return false }
+
+    let upperWelcome = Namespaces.Message.allWelcomeMessages.contains(upper.id.namespace)
+    let lowerWelcome = Namespaces.Message.allWelcomeMessages.contains(lower.id.namespace)
+    guard (upperWelcome || Namespaces.Message.allEphemeral.contains(upper.id.namespace)) == (lowerWelcome || Namespaces.Message.allEphemeral.contains(lower.id.namespace)) else {
         return false
     }
 
-    let upperChannel = upper.peers[upper.id.peerId] as? TelegramChannel
+    let upperForward = upper.forwardInfo
+    let lowerForward = lower.forwardInfo
+    let bothImported = upperForward?.flags.contains(.isImported) == true && lowerForward?.flags.contains(.isImported) == true
+    if !(upperWelcome && lowerWelcome) {
+        let upperTimestamp = bothImported ? upperForward!.date : upper.timestamp
+        let lowerTimestamp = bothImported ? lowerForward!.date : lower.timestamp
+        if abs(Int64(upperTimestamp) - Int64(lowerTimestamp)) >= Int64(rule.window) { return false }
+    }
+
+    let isChannelPeer = peerId.namespace == Namespaces.Peer.CloudChannel
+    let upperChannel = isChannelPeer ? (upper.peers[peerId] as? TelegramChannel) : nil
     var useRawAuthors = false
     if let upperChannel, case let .broadcast(info) = upperChannel.info {
         useRawAuthors = info.flags.contains(.messagesShouldHaveProfiles)
     }
-    let upperAuthorId = bubbleMergeAuthorId(upper, useRawAuthor: useRawAuthors)
-    let lowerAuthorId = bubbleMergeAuthorId(lower, useRawAuthor: useRawAuthors)
-    let upperIncoming = upper.effectivelyIncoming(accountPeerId)
 
-    var sameAuthor = upperAuthorId == lowerAuthorId && upperIncoming == lower.effectivelyIncoming(accountPeerId)
+    let upperAttrs = BubbleMergeAttributes(upper, needSourceRef: !useRawAuthors, needInlineMarkup: true)
+    let upperIncoming = bubbleEffectivelyIncoming(upper, accountPeerId: accountPeerId, channel: upperChannel, sourceAuthor: upperAttrs.sourceAuthor)
+    let lowerChannel = isChannelPeer ? (lower.peers[peerId] as? TelegramChannel) : nil
+    let lowerAttrs = BubbleMergeAttributes(lower, needSourceRef: !useRawAuthors, needInlineMarkup: false)
+    let lowerIncoming = bubbleEffectivelyIncoming(lower, accountPeerId: accountPeerId, channel: lowerChannel, sourceAuthor: lowerAttrs.sourceAuthor)
+    if !bothImported, upperIncoming != lowerIncoming { return false }
 
-    let upperSource = upper.sourceAuthorInfo
-    let lowerSource = lower.sourceAuthorInfo
-    if let upperSource, let lowerSource {
-        if upperSource.originalAuthor != lowerSource.originalAuthor || upperSource.originalAuthorName != lowerSource.originalAuthorName {
+    let upperAuthorId = resolvedAuthorId(upper, useRawAuthor: useRawAuthors, sourceRefPeerId: upperAttrs.sourceRefPeerId, sourceAuthor: upperAttrs.sourceAuthor)
+    let lowerAuthorId = resolvedAuthorId(lower, useRawAuthor: useRawAuthors, sourceRefPeerId: lowerAttrs.sourceRefPeerId, sourceAuthor: lowerAttrs.sourceAuthor)
+
+    var sameAuthor = upperAuthorId == lowerAuthorId && upperIncoming == lowerIncoming
+    if sameAuthor {
+        let (uSrc, lSrc) = (upperAttrs.sourceAuthor, lowerAttrs.sourceAuthor)
+        if let uSrc, let lSrc {
+            sameAuthor = uSrc.originalAuthor == lSrc.originalAuthor && uSrc.originalAuthorName == lSrc.originalAuthorName
+        } else if (uSrc == nil) != (lSrc == nil) {
             sameAuthor = false
         }
-    } else if (upperSource == nil) != (lowerSource == nil) {
+    }
+    if sameAuthor, isChannelPeer,
+       resolvedAnonymousAdminSignature(upperChannel, authorId: upperAuthorId, authorSignature: upperAttrs.authorSignature) !=
+       resolvedAnonymousAdminSignature(lowerChannel, authorId: lowerAuthorId, authorSignature: lowerAttrs.authorSignature) {
         sameAuthor = false
     }
 
-    if sameAuthor, anonymousAdminSignature(upper, authorId: upperAuthorId) != anonymousAdminSignature(lower, authorId: lowerAuthorId) {
-        sameAuthor = false
-    }
-
-    var upperTimestamp = upper.timestamp
-    var lowerTimestamp = lower.timestamp
-    if let upperForward = upper.forwardInfo, upperForward.flags.contains(.isImported), let lowerForward = lower.forwardInfo, lowerForward.flags.contains(.isImported) {
-        upperTimestamp = upperForward.date
-        lowerTimestamp = lowerForward.date
-        if (upperForward.author != nil) == (lowerForward.author != nil) && (upperForward.authorSignature != nil) == (lowerForward.authorSignature != nil) {
-            if let upperAuthor = upperForward.author, let lowerAuthor = lowerForward.author {
-                sameAuthor = upperAuthor.id == lowerAuthor.id
-            } else if let upperSignature = upperForward.authorSignature, let lowerSignature = lowerForward.authorSignature {
-                sameAuthor = upperSignature == lowerSignature
-            }
+    if bothImported, let upperForward, let lowerForward {
+        if (upperForward.author != nil) == (lowerForward.author != nil), (upperForward.authorSignature != nil) == (lowerForward.authorSignature != nil) {
+            if let ua = upperForward.author, let la = lowerForward.author { sameAuthor = ua.id == la.id }
+            else if let us = upperForward.authorSignature, let ls = lowerForward.authorSignature { sameAuthor = us == ls }
         } else {
             sameAuthor = false
         }
     }
 
-    var isPaid = upper.paidStarsAttribute != nil && lower.paidStarsAttribute != nil
-    if isPaid, upperChannel?.flags.contains(.isMonoforum) == true {
-        isPaid = false
-    }
-
-    let isWelcomePair = Namespaces.Message.allWelcomeMessages.contains(upper.id.namespace) && Namespaces.Message.allWelcomeMessages.contains(lower.id.namespace)
-    guard (isWelcomePair || abs(upperTimestamp - lowerTimestamp) < simpleDif), upper.id.peerId == lower.id.peerId, sameAuthor, !isPaid else {
-        return false
-    }
-
-    if let upperChannel, case .group = upperChannel.info, upperAuthorId == upperChannel.id, !upperIncoming {
-        return false
-    }
-    if let markup = upper.replyMarkup, markup.flags.contains(.inline), !markup.rows.isEmpty {
-        return false
-    }
-    return !upper.media.contains(where: mediaBreaksBubbleMerge) && !lower.media.contains(where: mediaBreaksBubbleMerge)
+    guard sameAuthor else { return false }
+    if upperAttrs.hasPaidStars && lowerAttrs.hasPaidStars && upperChannel?.flags.contains(.isMonoforum) != true { return false }
+    if let upperChannel, case .group = upperChannel.info, upperAuthorId == upperChannel.id, !upperIncoming { return false }
+    if upperAttrs.hasInlineMarkup { return false }
+    if !upper.media.isEmpty && upper.media.contains(where: { mediaBreaksBubbleMerge($0, rule: rule) }) { return false }
+    if !lower.media.isEmpty && lower.media.contains(where: { mediaBreaksBubbleMerge($0, rule: rule) }) { return false }
+    return true
 }

@@ -1,19 +1,18 @@
-import Foundation
 import SwiftSignalKit
 import InputView
-import TGUIKit
+import InputTextView
 
 public final class ChatDocumentPasteCoordinator {
     private final class Entry {
         var position: Int
         var replacements: [Range<Int>]
         let action: ChatDeferredSendAction
-        let completion: (NSAttributedString, (NSAttributedString) -> Void) -> Void
+        let completion: (RichTextPaste, (Updated_ChatTextInputState) -> Void) -> Void
         let disposable = MetaDisposable()
         var ready = false
-        var value: NSAttributedString?
+        var value: RichTextPaste?
 
-        init(range: Range<Int>, action: ChatDeferredSendAction, completion: @escaping (NSAttributedString, (NSAttributedString) -> Void) -> Void) {
+        init(range: Range<Int>, action: ChatDeferredSendAction, completion: @escaping (RichTextPaste, (Updated_ChatTextInputState) -> Void) -> Void) {
             position = range.lowerBound
             replacements = range.isEmpty ? [] : [range]
             self.action = action
@@ -47,7 +46,7 @@ public final class ChatDocumentPasteCoordinator {
 
     public init() {}
 
-    public func paste(_ signal: Signal<NSAttributedString, NoError>, interaction: ChatInteraction, completion: @escaping (NSAttributedString, (NSAttributedString) -> Void) -> Void) {
+    public func paste(_ signal: Signal<RichTextPaste, NoError>, interaction: ChatInteraction, completion: @escaping (RichTextPaste, (Updated_ChatTextInputState) -> Void) -> Void) {
         if self.interaction !== interaction {
             dispose()
             self.interaction = interaction
@@ -146,13 +145,13 @@ public final class ChatDocumentPasteCoordinator {
             entry.disposable.dispose()
             guard entry.action.takeIfCurrent(), let value = entry.value else { continue }
             var inserted = false
-            entry.completion(value) { [self] attributed in
+            entry.completion(value) { [self] text in
                 guard !inserted else { return }
                 inserted = true
                 applying = true
                 defer { applying = false }
                 var selection = interaction.presentation.effectiveInput.selectionRange
-                func apply(_ text: NSAttributedString, replacing range: Range<Int>, advance: Bool) {
+                func apply(_ text: Updated_ChatTextInputState, replacing range: Range<Int>, advance: Bool) {
                     let result = interaction.appendText(text, selectedRange: range)
                     let delta = result.count - range.count
                     for pending in entries { pending.transform(replacing: range, insertedCount: result.count, advanceAtInsertion: advance) }
@@ -163,8 +162,8 @@ public final class ChatDocumentPasteCoordinator {
                     }
                     selection = mapped(selection.lowerBound)..<mapped(selection.upperBound)
                 }
-                for range in entry.replacements.reversed() { apply(NSAttributedString(string: ""), replacing: range, advance: false) }
-                apply(attributed, replacing: entry.position..<entry.position, advance: true)
+                for range in entry.replacements.reversed() { apply(Updated_ChatTextInputState(), replacing: range, advance: false) }
+                apply(text, replacing: entry.position..<entry.position, advance: true)
                 interaction.update { current in
                     let state = current.effectiveInput
                     return current.withUpdatedEffectiveInputState(ChatTextInputState(inputText: state.inputText, selectionRange: selection, attributes: state.attributes))

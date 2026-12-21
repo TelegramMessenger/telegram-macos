@@ -1,0 +1,138 @@
+{
+  "scenarios": {
+    "error": {
+      "libraries": {
+        "gifts.premiumOptions": {
+          "value": {
+            "ready": true,
+            "recipients": [
+              {
+                "id": "1",
+                "user": {
+                  "firstName": "Ada"
+                }
+              }
+            ],
+            "products": [
+              {
+                "months": 12,
+                "amount": 4000,
+                "currency": "USD",
+                "storeTotal": null
+              },
+              {
+                "months": 3,
+                "amount": 1000,
+                "currency": "USD",
+                "storeTotal": null
+              }
+            ],
+            "storeMonthlyAmount": 500,
+            "boostsPerGift": 4,
+            "perks": []
+          }
+        },
+        "gifts.buyPremium": {
+          "value": "invoiceMissing"
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "done": {
+      "libraries": {
+        "gifts.premiumOptions": {
+          "value": {
+            "ready": true,
+            "recipients": [
+              {
+                "id": "1",
+                "user": {
+                  "firstName": "Ada"
+                }
+              }
+            ],
+            "products": [
+              {
+                "months": 12,
+                "amount": 4000,
+                "currency": "USD",
+                "storeTotal": null
+              },
+              {
+                "months": 3,
+                "amount": 1000,
+                "currency": "USD",
+                "storeTotal": null
+              }
+            ],
+            "storeMonthlyAmount": 500,
+            "boostsPerGift": 4,
+            "perks": []
+          }
+        },
+        "gifts.buyPremium": {
+          "value": "paid"
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "perks": {
+      "libraries": {
+        "gifts.premiumOptions": {
+          "value": {
+            "ready": true,
+            "recipients": [
+              {
+                "id": "1",
+                "user": {
+                  "firstName": "Ada"
+                }
+              }
+            ],
+            "products": [
+              {
+                "months": 12,
+                "amount": 4000,
+                "currency": "USD",
+                "storeTotal": null
+              },
+              {
+                "months": 3,
+                "amount": 1000,
+                "currency": "USD",
+                "storeTotal": null
+              }
+            ],
+            "storeMonthlyAmount": 500,
+            "boostsPerGift": 4,
+            "perks": [
+              {
+                "id": "double_limits"
+              },
+              {
+                "id": "no_ads"
+              },
+              {
+                "id": "voice_to_text"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

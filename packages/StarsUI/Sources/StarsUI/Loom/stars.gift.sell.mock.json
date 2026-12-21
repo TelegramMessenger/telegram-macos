@@ -1,0 +1,214 @@
+{
+  "scenarios": {
+    "ready": {
+      "libraries": {
+        "gifts.resaleFloor": {
+          "value": 250
+        },
+        "ui.confirmGiftSale": {
+          "reply": {
+            "handler": "$event",
+            "args": [
+              500,
+              "stars"
+            ]
+          }
+        }
+      },
+      "state": {
+        "amountText": "500",
+        "currency": "stars"
+      },
+      "actions": [
+        {
+          "handle": "appear"
+        }
+      ]
+    },
+    "saving": {
+      "libraries": {
+        "gifts.resaleFloor": {
+          "value": 250
+        },
+        "ui.confirmGiftSale": {
+          "reply": {
+            "handler": "$event",
+            "args": [
+              500,
+              "stars"
+            ]
+          }
+        }
+      },
+      "state": {
+        "amountText": "500",
+        "currency": "stars",
+        "submitted": true,
+        "canClose": false
+      },
+      "actions": [
+        {
+          "handle": "appear"
+        }
+      ]
+    },
+    "error": {
+      "libraries": {
+        "gifts.resaleFloor": {
+          "value": 250
+        },
+        "ui.confirmGiftSale": {
+          "reply": {
+            "handler": "$event",
+            "args": [
+              500,
+              "stars"
+            ]
+          }
+        },
+        "gifts.listForSale": {
+          "error": "failed"
+        }
+      },
+      "state": {
+        "amountText": "500",
+        "currency": "stars",
+        "confirmsListing": true,
+        "notice": "listed"
+      },
+      "actions": [
+        {
+          "handle": "appear"
+        },
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "too-early": {
+      "libraries": {
+        "gifts.resaleFloor": {
+          "value": 250
+        },
+        "ui.confirmGiftSale": {
+          "reply": {
+            "handler": "$event",
+            "args": [
+              500,
+              "stars"
+            ]
+          }
+        },
+        "gifts.listForSale": {
+          "error": {
+            "tooEarly": 1809129600
+          }
+        }
+      },
+      "state": {
+        "amountText": "500",
+        "currency": "stars",
+        "confirmsListing": true,
+        "notice": "listed"
+      },
+      "actions": [
+        {
+          "handle": "appear"
+        },
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "done": {
+      "libraries": {
+        "gifts.resaleFloor": {
+          "value": 250
+        },
+        "ui.confirmGiftSale": {
+          "reply": {
+            "handler": "$event",
+            "args": [
+              500,
+              "stars"
+            ]
+          }
+        },
+        "gifts.listForSale": {
+          "value": null
+        }
+      },
+      "state": {
+        "amountText": "500",
+        "currency": "stars",
+        "confirmsListing": true,
+        "notice": "listed"
+      },
+      "actions": [
+        {
+          "handle": "appear"
+        },
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "price-updated": {
+      "libraries": {
+        "gifts.resaleFloor": {
+          "value": 250
+        },
+        "ui.confirmGiftSale": {
+          "reply": {
+            "handler": "$event",
+            "args": [
+              500,
+              "stars"
+            ]
+          }
+        },
+        "gifts.listForSale": {
+          "value": null
+        }
+      },
+      "state": {
+        "amountText": "500",
+        "currency": "stars",
+        "sale": {"title": "Rose", "prices": [{"currency": "stars", "amount": 500}]},
+        "notice": "priceUpdated"
+      },
+      "actions": [
+        {
+          "handle": "appear"
+        },
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        },
+        {
+          "advance": 25
+        }
+      ]
+    }
+  }
+}

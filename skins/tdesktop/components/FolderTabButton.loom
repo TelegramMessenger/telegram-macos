@@ -1,0 +1,8 @@
+component FolderTabButton(id, label, selected = false, pending = false) {
+    Button { content }.spacing(0).frame(height: 40)
+        .hoverColor(selected ? "buttonHover" : "chatListHover")
+        .ripple(selected ? "buttonRipple" : "track")
+        .pressScale(1).pressOpacity(1).busy(pending)
+        .animation(duration: 0.15, curve: "easeOut")
+        .id(id).accessibility(label, role: "radioButton", value: selected)
+}

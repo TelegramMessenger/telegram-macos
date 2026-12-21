@@ -1,16 +1,11 @@
-import AppKit
-import SwiftSignalKit
+import CoreGraphics
 import Postbox
 import TelegramCore
-import TGUIKit
-import LoomCore
-import LoomTelegram
 import LoomUI
-import PeerAvatarHooks
-import InputDataUI
+import FeatureNavigation
 
 protocol PeerCallAvatarImages: LoomImageSource {
-    func update(_ peer: Peer)
+    func update(_ peers: [Peer])
     func imageName(_ peerId: PeerId) -> String
 }
 
@@ -27,13 +22,13 @@ final class PeerCallLoomAvatar: PeerCallAvatarImages {
         if let current, current.id == account.id {
             return current.avatars
         }
-        let avatars = FeaturePeerAvatars.make(account: account, fallback: nil, placeholderFont: { _ in .avatar(17) })
+        let avatars = FeaturePeerAvatars.make(account: account, fallback: nil)
         current = (account.id, avatars)
         return avatars
     }
 
-    func update(_ peer: Peer) {
-        avatars?.update([peer])
+    func update(_ peers: [Peer]) {
+        avatars?.update(peers)
     }
 
     func imageName(_ peerId: PeerId) -> String {
@@ -46,34 +41,5 @@ final class PeerCallLoomAvatar: PeerCallAvatarImages {
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         avatars?.loadImage(name, size: size, scale: scale, update: update)
-    }
-}
-
-final class PeerCallAvatarImageSource: LoomImageSource {
-    private let source: (any PeerCallAvatarImages)?
-    private var name: String?
-
-    init(source: (any PeerCallAvatarImages)?) {
-        self.source = source
-    }
-
-    func update(_ peer: Peer?) -> String {
-        guard let peer, let source else {
-            name = nil
-            return ""
-        }
-        source.update(peer)
-        let name = source.imageName(peer.id)
-        self.name = name
-        return name
-    }
-
-    func handles(_ name: String) -> Bool {
-        name == self.name
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name == self.name, let source else { return nil }
-        return source.loadImage(name, size: size, scale: scale, update: update)
     }
 }

@@ -3,7 +3,7 @@ import Foundation
 import ObjectiveC
 import SwiftSignalKit
 import TelegramContext
-import TGUIKit
+import LoomAppKit; import TelegramTheme
 
 private var browserAnalyticsOriginKey: UInt8 = 0
 
@@ -36,7 +36,7 @@ final class BrowserAnalyticsOrigin {
         self.presentation = presentation
     }
 
-    func bind(_ controller: ViewController) {
+    func bind(_ controller: LoomScreenHost) {
         objc_setAssociatedObject(controller, &browserAnalyticsOriginKey, self, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         controller.analyticsContext = context
     }

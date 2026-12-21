@@ -1,12 +1,9 @@
-import Cocoa
 import OpusBinding
 import Foundation
 import SwiftSignalKit
-import CoreMedia
-import AVFoundation
 import TelegramCore
 
-import AudioRecording
+import OnDeviceSpeech
 
 private let kOutputBus: UInt32 = 0
 
@@ -42,16 +39,11 @@ public func trimOpusFile(_ path: String, to outputPath: String, start: Double, e
 
     let readCapacity = opusFrameSamples * 8
 
-    let readBuffer = UnsafeMutablePointer<Int16>.allocate(capacity: readCapacity)
-    let frame = UnsafeMutablePointer<Int16>.allocate(capacity: opusFrameSamples)
-    defer {
-        readBuffer.deallocate()
-        frame.deallocate()
-    }
-    frame.initialize(repeating: 0, count: opusFrameSamples)
+    var readBuffer = [UInt8](repeating: 0, count: readCapacity * 2)
+    var frame = [UInt8](repeating: 0, count: opusFrameSamples * 2)
 
     func writeFrame(samples: Int) -> Bool {
-        return writer.writeFrame(UnsafeMutableRawPointer(frame).assumingMemoryBound(to: UInt8.self), frameByteCount: UInt(samples * 2))
+        return writer.writeFrame(&frame, frameByteCount: UInt(samples * 2))
     }
 
     var framePos = 0
@@ -59,30 +51,30 @@ public func trimOpusFile(_ path: String, to outputPath: String, start: Double, e
     var copiedSamples = 0
 
     decoding: while cursor < endSample {
-        let decoded = reader.read(UnsafeMutableRawPointer(readBuffer), bufSize: Int32(readCapacity))
+        let decoded = Int(reader.read(&readBuffer, bufSize: Int32(readCapacity)))
         if decoded < 0 || decoded > readCapacity {
             return false
         }
         if decoded == 0 {
             break
         }
-        for i in 0 ..< Int(decoded) {
-            let index = cursor + i
-            if index < startSample {
-                continue
-            }
-            if index >= endSample {
-                break decoding
-            }
-            frame[framePos] = readBuffer[i]
-            framePos += 1
-            copiedSamples += 1
+        let available = min(decoded, endSample - cursor)
+        var index = max(0, startSample - cursor)
+        while index < available {
+            let count = min(available - index, opusFrameSamples - framePos)
+            frame.replaceSubrange(2 * framePos ..< 2 * (framePos + count), with: readBuffer[2 * index ..< 2 * (index + count)])
+            framePos += count
+            copiedSamples += count
+            index += count
             if framePos == opusFrameSamples {
                 guard writeFrame(samples: opusFrameSamples) else { return false }
                 framePos = 0
             }
         }
-        cursor += Int(decoded)
+        if available < decoded {
+            break decoding
+        }
+        cursor += decoded
     }
 
     if framePos > 0 {
@@ -109,16 +101,11 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     private let queue: Queue
     private var oggWriter: TGOggOpusWriter
     private var dataItem: DataItem
-    private var audioBuffer = Data()
-    
+    private var pendingEncoderPacket: [UInt8] = []
+
     private let audioUnit = Atomic<AudioUnit?>(value: nil)
-    
-    private var waveformSamples = Data()
-    private var waveformPeak: Int16 = 0
-    private var waveformPeakCount: Int = 0
-    
-    private var micLevelPeak: Int16 = 0
-    private var micLevelPeakCount: Int = 0
+
+    private var waveformMeter = RecorderWaveformMeter()
     private var sampleRate: Int32 = 0
     private var resampler: LinearPCM16Resampler?
     
@@ -414,173 +401,55 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     }
     
     private func trimWaveformSamples(from start: Double, to end: Double) {
-        guard !self.waveformSamples.isEmpty else {
+        guard !self.waveformMeter.samples.isEmpty else {
             return
         }
-        self.waveformSamples = AudioWaveform(samples: self.waveformSamples, peak: 0).subwaveform(from: start, to: end).samples
-        self.waveformPeak = 0
-        self.waveformPeakCount = 0
+        self.waveformMeter.samples = recorderPCM16Samples(AudioWaveform(samples: recorderPCM16Data(self.waveformMeter.samples), peak: 0).subwaveform(from: start, to: end).samples)
+        self.waveformMeter.peak = 0
+        self.waveformMeter.peakCount = 0
     }
     
-//                    break
-//                }
-//            }
-//
-//            if currentEncoderPacketSize < encoderPacketSizeInBytes {
-//                self.audioBuffer.append(currentEncoderPacket.assumingMemoryBound(to: UInt8.self), count: currentEncoderPacketSize)
-//                break
-//            } else {
-//
-//
-//                self.processWaveformPreview(samples: currentEncoderPacket.assumingMemoryBound(to: Int16.self), count: currentEncoderPacketSize / 2)
-//
-//                self.oggWriter.writeFrame(currentEncoderPacket.assumingMemoryBound(to: UInt8.self), frameByteCount: UInt(currentEncoderPacketSize))
-//                liveUploading?.fileDidChangedSize(false)
-//                let timestamp = CACurrentMediaTime()
-//                if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! < timestamp + 0.1 {
-//                    self.recordingStateUpdateTimestamp = timestamp
-//                    self.recordingState.set(.recording(duration: oggWriter.encodedDuration(), durationMediaTimestamp: timestamp))
-//                }
-//
-//            }
-//        }
-//    }
-    
     func processAndDisposeAudioBuffer(_ buffer: AudioBuffer) {
-            assert(self.queue.isCurrent())
+        assert(self.queue.isCurrent())
 
-            if self.paused {
-                free(buffer.mData)
-                return
-            }
-
-            var buffer = buffer
-            
-            if var resampler = self.resampler, let data = buffer.mData {
-                let resampled = resampler.resample(pcm16: Data(bytes: data, count: Int(buffer.mDataByteSize)))
-                self.resampler = resampler
-                self.audioBuffer.append(resampled)
-                buffer.mDataByteSize = 0
-            } else if(sampleRate == 16000 || sampleRate == 24000) {
-                let ratio = UInt32(48000.0 / Float(sampleRate))
-                let initialBuffer=malloc(Int(buffer.mDataByteSize+(ratio - 1)));
-                memcpy(initialBuffer, buffer.mData, Int(buffer.mDataByteSize));
-                buffer.mData=realloc(buffer.mData, Int(buffer.mDataByteSize*ratio))
-                let values = initialBuffer!.assumingMemoryBound(to: Int16.self)
-                let resampled = buffer.mData!.assumingMemoryBound(to: Int16.self)
-                values[Int(buffer.mDataByteSize/2)]=values[Int(buffer.mDataByteSize/2)-1]
-                for i: Int in 0 ..< Int(buffer.mDataByteSize/2) {
-                    let intRatio = Int(ratio)
-                    if sampleRate == 16000 {
-                        resampled[i*intRatio]=values[i]
-                        resampled[i*intRatio+1]=values[i]/3+values[i+1]/3*2
-                        resampled[i*intRatio+2]=values[i]/3*2+values[i+1]/3
-                    } else {
-                        resampled[i*intRatio]=values[i]
-                        resampled[i*intRatio+1]=values[i]/2+values[i+1]/2
-                    }
-                }
-                free(initialBuffer)
-                buffer.mDataByteSize*=ratio
-            }
-            
-            defer {
-                free(buffer.mData)
-            }
-            
-            let millisecondsPerPacket = 60
-            let encoderPacketSizeInBytes = 16000 / 1000 * millisecondsPerPacket * 2
-            
-            let currentEncoderPacket = malloc(encoderPacketSizeInBytes)!
-            defer {
-                free(currentEncoderPacket)
-            }
-            
-            var bufferOffset = 0
-            
-            while true {
-                var currentEncoderPacketSize = 0
-                
-                while currentEncoderPacketSize < encoderPacketSizeInBytes {
-                    if audioBuffer.count != 0 {
-                        let takenBytes = min(self.audioBuffer.count, encoderPacketSizeInBytes - currentEncoderPacketSize)
-                        if takenBytes != 0 {
-                            self.audioBuffer.withUnsafeBytes { (bytes: UnsafePointer<Int8>) -> Void in
-                                memcpy(currentEncoderPacket.advanced(by: currentEncoderPacketSize), bytes, takenBytes)
-                            }
-                            self.audioBuffer.replaceSubrange(0 ..< takenBytes, with: Data())
-                            currentEncoderPacketSize += takenBytes
-                        }
-                    } else if bufferOffset < Int(buffer.mDataByteSize) {
-                        let takenBytes = min(Int(buffer.mDataByteSize) - bufferOffset, encoderPacketSizeInBytes - currentEncoderPacketSize)
-                        if takenBytes != 0 {
-                            self.audioBuffer.withUnsafeBytes { (bytes: UnsafePointer<Int8>) -> Void in
-                                memcpy(currentEncoderPacket.advanced(by: currentEncoderPacketSize), buffer.mData?.advanced(by: bufferOffset), takenBytes)
-                            }
-                            bufferOffset += takenBytes
-                            currentEncoderPacketSize += takenBytes
-                        }
-                    } else {
-                        break
-                    }
-                }
-                
-                if currentEncoderPacketSize < encoderPacketSizeInBytes {
-                    self.audioBuffer.append(currentEncoderPacket.assumingMemoryBound(to: UInt8.self), count: currentEncoderPacketSize)
-                    break
-                } else {
-                    
-                    self.processWaveformPreview(samples: currentEncoderPacket.assumingMemoryBound(to: Int16.self), count: currentEncoderPacketSize / 2)
-                    
-                    self.oggWriter.writeFrame(currentEncoderPacket.assumingMemoryBound(to: UInt8.self), frameByteCount: UInt(currentEncoderPacketSize))
-                    self.pcmTap?.consume(Data(bytes: currentEncoderPacket, count: currentEncoderPacketSize))
-                    liveUploading?.fileDidChangedSize(false)
-                    let timestamp = CACurrentMediaTime()
-                    if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! + 0.1 < timestamp {
-                        self.recordingStateUpdateTimestamp = timestamp
-                        self.recordingState.set(.recording(duration: oggWriter.encodedDuration(), durationMediaTimestamp: timestamp))
-                    }
-                    
-                }
-            }
+        if self.paused {
+            free(buffer.mData)
+            return
         }
 
-    
-    func processWaveformPreview(samples: UnsafePointer<Int16>, count: Int) {
-        for i in 0 ..< count {
-            var sample = samples.advanced(by: i).pointee
-            if sample < 0 {
-                if sample == Int16.min {
-                    sample = Int16.max
-                } else {
-                    sample = -sample
-                }
-            }
-            if self.waveformPeak < sample {
-                self.waveformPeak = sample
-            }
-            self.waveformPeakCount += 1
-            
-            if self.waveformPeakCount >= 100 {
-                var waveformPeak = self.waveformPeak
-                withUnsafeBytes(of: &waveformPeak, { bytes -> Void in
-                    self.waveformSamples.append(bytes.baseAddress!.assumingMemoryBound(to: UInt8.self), count: 2)
-                })
-                self.waveformPeak = 0
-                self.waveformPeakCount = 0
-            }
-            
-            if self.micLevelPeak < sample {
-                self.micLevelPeak = sample
-            }
-            self.micLevelPeakCount += 1
-            
-            if self.micLevelPeakCount >= 1200 {
-                let level = Float(self.micLevelPeak) / 4000.0
-                self.micLevel.set(level)
-                self.micLevelPeak = 0
-                self.micLevelPeakCount = 0
-            }
+        let received = recorderPCMBytes(in: buffer)
+        free(buffer.mData)
+
+        let pcm: [UInt8]
+        if var resampler = self.resampler {
+            pcm = resampler.resample(pcm16Bytes: received)
+            self.resampler = resampler
+        } else if self.sampleRate == 16000 || self.sampleRate == 24000 {
+            pcm = recorderUpsampledPCM16(received, sampleRate: self.sampleRate)
+        } else {
+            pcm = received
+        }
+
+        var packet = self.pendingEncoderPacket
+        self.pendingEncoderPacket = []
+        var offset = 0
+        while recorderFillEncoderPacket(&packet, from: pcm, offset: &offset) {
+            self.encodePacket(&packet)
+            packet.removeAll(keepingCapacity: true)
+        }
+        self.pendingEncoderPacket = packet
+    }
+
+    private func encodePacket(_ packet: inout [UInt8]) {
+        let micLevel = self.micLevel
+        self.waveformMeter.consume(packet, reportMicLevel: { micLevel.set($0) })
+        self.oggWriter.writeFrame(&packet, frameByteCount: UInt(packet.count))
+        self.pcmTap?.consume(Data(packet))
+        liveUploading?.fileDidChangedSize(false)
+        let timestamp = CACurrentMediaTime()
+        if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! + 0.1 < timestamp {
+            self.recordingStateUpdateTimestamp = timestamp
+            self.recordingState.set(.recording(duration: oggWriter.encodedDuration(), durationMediaTimestamp: timestamp))
         }
     }
     
@@ -589,46 +458,10 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     }
 
     private func makeDisplayWaveform(buckets: Int = 400) -> AudioWaveform? {
-        let sourceCount = self.waveformSamples.count / 2
-        guard sourceCount > 0 else {
+        guard let waveform = recorderDisplayWaveform(self.waveformMeter.samples, buckets: buckets) else {
             return nil
         }
-        let count = min(buckets, sourceCount)
-        var result = Data(count: count * 2)
-        var sumSamples: Int64 = 0
-
-        self.waveformSamples.withUnsafeBytes { (samples: UnsafePointer<Int16>) -> Void in
-            result.withUnsafeMutableBytes { (destination: UnsafeMutablePointer<Int16>) -> Void in
-                for i in 0 ..< count {
-                    let start = i * sourceCount / count
-                    let end = min(sourceCount, max(start + 1, (i + 1) * sourceCount / count))
-                    var bucketPeak: Int16 = 0
-                    for j in start ..< end {
-                        bucketPeak = max(bucketPeak, samples[j])
-                    }
-                    destination[i] = bucketPeak
-                    sumSamples += Int64(bucketPeak)
-                }
-            }
-        }
-
-        guard sumSamples > 0 else {
-            return nil
-        }
-
-        var calculatedPeak = UInt16(Double(sumSamples) * 1.8 / Double(count))
-        if calculatedPeak < 2500 {
-            calculatedPeak = 2500
-        }
-        let ceiling = Int16(clamping: Int64(calculatedPeak))
-
-        result.withUnsafeMutableBytes { (destination: UnsafeMutablePointer<Int16>) -> Void in
-            for i in 0 ..< count {
-                destination[i] = min(destination[i], ceiling)
-            }
-        }
-
-        return AudioWaveform(samples: result, peak: Int32(ceiling))
+        return AudioWaveform(samples: waveform.samples, peak: waveform.peak)
     }
 
     func compressedSnapshot() -> Data {
@@ -653,7 +486,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         assert(self.queue.isCurrent())
         guard self.pcmTap?.id == id else { return Data() }
         self.pcmTap = nil
-        return self.audioBuffer
+        return Data(self.pendingEncoderPacket)
     }
 
     func takeData() -> RecordedAudioData? {
@@ -679,38 +512,50 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
 }
 
 
-public final class ManagedAudioRecorder {
+private final class RecorderContextHandoff {
+    private var context: ManagedAudioRecorderContext?
+
+    init(_ context: ManagedAudioRecorderContext?) {
+        self.context = context
+    }
+
+    func release() {
+        self.context = nil
+    }
+}
+
+final class ManagedAudioRecorder {
     private let queue = Queue()
-    private var contextRef: Unmanaged<ManagedAudioRecorderContext>?
+    private var context: ManagedAudioRecorderContext?
     private let micLevelValue = ValuePromise<Float>(0.0)
     private let recordingStateValue = ValuePromise<AudioRecordingState>(.paused(duration: 0.0))
-    public var micLevel: Signal<Float, NoError> {
+    var micLevel: Signal<Float, NoError> {
         return self.micLevelValue.get()
     }
     
-    public var recordingState: Signal<AudioRecordingState, NoError> {
+    var recordingState: Signal<AudioRecordingState, NoError> {
         return self.recordingStateValue.get()
     }
     
-    public init(liveUploading: PreUploadManager?, dataItem: DataItem) {
+    init(liveUploading: PreUploadManager?, dataItem: DataItem) {
         
         self.queue.async {
             let context = ManagedAudioRecorderContext(queue: self.queue, micLevel: self.micLevelValue, recordingState: self.recordingStateValue, liveUploading: liveUploading, dataItem: dataItem)
-            self.contextRef = Unmanaged.passRetained(context)
+            self.context = context
         }
     }
     
-    public func start() {
+    func start() {
         self.queue.async {
-            if let context = self.contextRef?.takeUnretainedValue() {
+            if let context = self.context {
                 context.start()
             }
         }
     }
     
-    public func stop() {
+    func stop() {
         self.queue.async {
-            if let context = self.contextRef?.takeUnretainedValue() {
+            if let context = self.context {
                 context.stop()
             }
         }
@@ -718,7 +563,7 @@ public final class ManagedAudioRecorder {
     
     private func perform(_ f: @escaping (ManagedAudioRecorderContext) -> Void) {
         self.queue.async {
-            if let context = self.contextRef?.takeUnretainedValue() {
+            if let context = self.context {
                 f(context)
             }
         }
@@ -727,7 +572,7 @@ public final class ManagedAudioRecorder {
     private func query<T>(_ fallback: T, _ f: @escaping (ManagedAudioRecorderContext) -> T) -> Signal<T, NoError> {
         return Signal { subscriber in
             self.queue.async {
-                if let context = self.contextRef?.takeUnretainedValue() {
+                if let context = self.context {
                     subscriber.putNext(f(context))
                 } else {
                     subscriber.putNext(fallback)
@@ -738,46 +583,46 @@ public final class ManagedAudioRecorder {
         }
     }
 
-    public func pause() {
+    func pause() {
         self.perform { $0.pause() }
     }
     
-    public func resume() {
+    func resume() {
         self.perform { $0.resume() }
     }
     
-    public func discard() {
+    func discard() {
         self.perform { $0.discard() }
     }
 
-    public func applyTrim(_ range: Range<Double>) -> Signal<Bool, NoError> {
+    func applyTrim(_ range: Range<Double>) -> Signal<Bool, NoError> {
         return self.query(false) { $0.applyTrim(range) }
     }
     
-    public func compressedSnapshot() -> Signal<Data?, NoError> {
+    func compressedSnapshot() -> Signal<Data?, NoError> {
         return self.query(nil) { $0.compressedSnapshot() }
     }
 
-    public func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
+    func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
         return self.query(nil) { $0.beginPCMTap(id: id, tap) }
     }
 
-    public func finishPCMTap(id: UUID) -> Signal<Data, NoError> {
+    func finishPCMTap(id: UUID) -> Signal<Data, NoError> {
         return self.query(Data()) { $0.endPCMTap(id: id) }
     }
 
-    public func endPCMTap(id: UUID) {
+    func endPCMTap(id: UUID) {
         self.perform { _ = $0.endPCMTap(id: id) }
     }
 
-    public func previewData() -> Signal<RecordedAudioData?, NoError> {
+    func previewData() -> Signal<RecordedAudioData?, NoError> {
         return self.query(nil) { $0.takePreviewData() }
     }
     
-    public func takenRecordedData() -> Signal<RecordedAudioData?, NoError> {
+    func takenRecordedData() -> Signal<RecordedAudioData?, NoError> {
         return Signal { subscriber in
             self.queue.async {
-                if let context = self.contextRef?.takeUnretainedValue() {
+                if let context = self.context {
                     subscriber.putNext(context.takeData())
                     subscriber.putCompletion()
                 } else {
@@ -790,9 +635,10 @@ public final class ManagedAudioRecorder {
     }
     
     deinit {
-        let contextRef = self.contextRef
+        let handoff = RecorderContextHandoff(self.context)
+        self.context = nil
         self.queue.async {
-            contextRef?.release()
+            handoff.release()
         }
     }
 }
@@ -826,8 +672,7 @@ struct LinearPCM16Resampler {
         return output
     }
 
-    mutating func resample(pcm16 data: Data) -> Data {
-        let bytes = [UInt8](data)
+    mutating func resample(pcm16Bytes bytes: [UInt8]) -> [UInt8] {
         var input = [Int16](repeating: 0, count: bytes.count / 2)
         for i in 0 ..< input.count {
             input[i] = Int16(bitPattern: UInt16(bytes[2 * i]) | UInt16(bytes[2 * i + 1]) << 8)
@@ -840,6 +685,6 @@ struct LinearPCM16Resampler {
             result.append(UInt8(value & 0xff))
             result.append(UInt8(value >> 8))
         }
-        return Data(result)
+        return result
     }
 }

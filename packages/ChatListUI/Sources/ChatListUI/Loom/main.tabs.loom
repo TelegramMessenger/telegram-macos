@@ -1,0 +1,41 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta nativesFollowPaintOrder = true
+meta containerCornerRadius = 0
+meta widthState = "width"
+meta heightState = "height"
+meta containerBottomState = "bottom"
+
+state width = 0
+state height = 0
+state bottom = 0
+state inset = 64
+state chrome = false
+state pages = []
+
+on appear() { emit("size", width, height) }
+
+on show(page) {
+    pages = filter(pages, key => key != page) + [page]
+}
+
+on remove(page) {
+    pages = filter(pages, key => key != page)
+}
+
+on visibility(hidden) {
+    inset = hidden ? 0 : 64
+}
+
+on hostResized() { emit("size", width, height) }
+on hostInsetsChanged() { emit("insets") }
+
+ZStack(alignment: .topLeading) {
+    for page in pages key page {
+        HostedPane(source: page).id("page." + page)
+    }
+    if chrome {
+        HostedPane(source: "tabbar").id("tabbar")
+    }
+}.fillWidth().fillHeight()

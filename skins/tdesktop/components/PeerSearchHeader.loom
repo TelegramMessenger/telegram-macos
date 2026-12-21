@@ -1,0 +1,24 @@
+component PeerSearchHeader(title, status, image, measured, width, height, leading, back, searching) {
+    let left = leading + (back ? 52 : 22)
+    let available = max(0, width - left - 48)
+    let compact = searching ? min(clamp(measured + 62, 220, 260), max(0, available - 170)) : available
+    let field = max(0, available - compact - 10)
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 10) {
+            if compact >= 90 {
+                Avatar(image: image, size: 32).accessibility(role: "none")
+            }
+            VStack(spacing: 1, alignment: .leading) {
+                Text(title).font(size: 16, weight: "semibold").color("boxTitle").lineLimit(1)
+                Text(status).font(size: 13).color("grayIcon").lineLimit(1)
+            }.justify(.start).pixelCenter("round").fillWidth()
+        }.frame(width: compact, height: 40).clip()
+            .margin(leading: left, top: (height - 40) / 2)
+            .accessibility(title, role: "staticTextValue", value: status).id("peerHeader")
+        ZStack(alignment: .leading) {
+            if searching { content }
+        }.frame(width: field, height: 40)
+            .margin(leading: left + compact + 10, top: (height - 40) / 2)
+            .opacity(searching ? 1 : 0).id("peerSearch")
+    }.frame(width: width, height: height).hitThrough()
+}

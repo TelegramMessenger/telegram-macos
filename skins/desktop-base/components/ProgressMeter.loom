@@ -1,0 +1,25 @@
+component ProgressMeter(value = 0, kind = "standard", variant = "track") {
+    if variant == "page" {
+        ZStack(alignment: .topLeading) {
+            Rect()
+                .background(kind == "reader" ? "text" : "accent")
+                .frame(width: "\(value * 100)%", height: 2)
+                .animation(duration: 0.2, curve: "linear")
+        }.frame(height: 2).fillWidth()
+    } else if variant == "download" {
+        HStack(spacing: 0) {
+            Rect().background(.accent).frame(width: "\(value * 100)%", height: 4).cornerRadius(2).animation(duration: 0.2, curve: "linear")
+            Spacer()
+        }.padding(leading: 60, trailing: 10).frame(height: 4).fillWidth().transition(.fade)
+    } else if variant == "highlight" {
+        Rect().fill("accent@0.6")
+    } else {
+        ZStack(alignment: .leading) {
+            Rect().background(kind == "subtle" ? "progressTrack" : "track").frame(height: 6).cornerRadius(3).fillWidth()
+            HStack(spacing: 0) {
+                Rect().background(.accent).frame(width: "\(value * 100)%", height: 6).cornerRadius(3).animation(duration: 0.2, curve: "linear")
+                Spacer()
+            }.frame(height: 6).fillWidth()
+        }.frame(height: 6).fillWidth()
+    }
+}

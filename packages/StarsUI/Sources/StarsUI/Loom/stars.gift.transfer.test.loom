@@ -1,0 +1,32 @@
+test "birthdays include frequent contacts and nonletters follow the alphabetical sections" {
+    set(recipients: ["ready": true, "frequent": [["id": "1", "title": "Amy"]], "contacts": [
+        ["id": "2", "title": "123", "initial": "", "birthday": false, "frequent": false],
+        ["id": "1", "title": "Amy", "initial": "A", "birthday": true, "frequent": true],
+        ["id": "3", "title": "Bob", "initial": "B", "birthday": true, "frequent": false],
+        ["id": "4", "title": "Cara", "initial": "C", "birthday": false, "frequent": false]
+    ]])
+    expect(element("birthday.1").frame.y < element("birthday.3").frame.y)
+    expect(element("birthday.3").frame.y < element("frequent.1").frame.y)
+    expect(!element("contact.1").exists && !element("birthday.4").exists)
+    expect(element("contact.3").frame.y < element("contact.4").frame.y)
+    expect(element("contact.4").frame.y < element("contact.2").frame.y)
+    tap("contact.3")
+    expectCall("ui.publish", args: ["3"])
+}
+
+test "only active users and broadcast channels can receive a gift" {
+    expect(eligible(["kind": "user"]))
+    expect(eligible(["kind": "channel"]))
+    expect(!eligible(["kind": "bot"]))
+    expect(!eligible(["kind": "group"]))
+    expect(!eligible(["kind": "user", "isSelf": true]))
+    expect(!eligible(["kind": "user", "deleted": true]))
+}
+
+test "a stale recipient cannot start a confirmation" {
+    set(query: "new")
+    set(search: ["query": "old", "peers": [["id": "3", "kind": "user"]]])
+    handle("open", args: ["3"])
+    expect(!confirming)
+    expectCall("ui.publish", args: ["3"], count: 0)
+}

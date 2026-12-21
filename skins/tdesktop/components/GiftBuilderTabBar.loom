@@ -1,0 +1,3 @@
+component GiftBuilderTabBar() {
+    HStack(spacing: 0) { content }.padding(h: 3).frame(height: 38).background("chatListHover").cornerRadius(8)
+}

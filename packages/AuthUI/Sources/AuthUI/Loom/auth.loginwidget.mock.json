@@ -1,0 +1,158 @@
+{
+  "width": 340,
+  "height": 640,
+  "state": {
+    "prompt": {
+      "avatar": "",
+      "bot": "Example Bot",
+      "domain": "example.com",
+      "codes": [],
+      "codeFirst": false,
+      "phone": true,
+      "write": true,
+      "client": {
+        "isApp": false,
+        "appName": null,
+        "platform": "macOS",
+        "browser": "Safari 18",
+        "ip": "192.0.2.1",
+        "region": "Dubai, UAE"
+      }
+    },
+    "accounts": {
+      "items": [
+        {
+          "id": "1",
+          "avatar": "",
+          "name": "Ann"
+        },
+        {
+          "id": "2",
+          "avatar": "",
+          "name": "Bob"
+        }
+      ]
+    },
+    "accountId": "1",
+    "emoji": {}
+  },
+  "scenarios": {
+    "codes": {
+      "state": {
+        "prompt": {
+          "avatar": "",
+          "bot": "Example Bot",
+          "domain": "example.com",
+          "codes": [
+            "12",
+            "34",
+            "56"
+          ],
+          "codeFirst": false,
+          "phone": true,
+          "write": true,
+          "client": {
+            "isApp": false,
+            "appName": null,
+            "platform": "macOS",
+            "browser": "Safari 18",
+            "ip": "192.0.2.1",
+            "region": "Dubai, UAE"
+          }
+        },
+        "accounts": {
+          "items": [
+            {
+              "id": "1",
+              "avatar": "",
+              "name": "Ann"
+            },
+            {
+              "id": "2",
+              "avatar": "",
+              "name": "Bob"
+            }
+          ]
+        },
+        "accountId": "1",
+        "emoji": {}
+      }
+    },
+    "app": {
+      "state": {
+        "prompt": {
+          "avatar": "",
+          "bot": "Example Bot",
+          "domain": "example.com",
+          "codes": [],
+          "codeFirst": false,
+          "phone": false,
+          "write": false,
+          "client": {
+            "isApp": true,
+            "appName": "Example",
+            "platform": "macOS",
+            "browser": "Safari 18",
+            "ip": "192.0.2.1",
+            "region": "Dubai, UAE"
+          }
+        },
+        "accounts": {
+          "items": [
+            {
+              "id": "1",
+              "avatar": "",
+              "name": "Ann"
+            }
+          ]
+        },
+        "accountId": "1",
+        "emoji": {}
+      }
+    },
+    "emojiCodes": {
+      "state": {
+        "prompt": {
+          "avatar": "",
+          "bot": "Example Bot",
+          "domain": "example.com",
+          "codes": [
+            "12",
+            "34",
+            "56"
+          ],
+          "codeFirst": false,
+          "phone": true,
+          "write": true,
+          "client": {
+            "isApp": false,
+            "appName": null,
+            "platform": "macOS",
+            "browser": "Safari 18",
+            "ip": "192.0.2.1",
+            "region": "Dubai, UAE"
+          }
+        },
+        "accounts": {
+          "items": [
+            {
+              "id": "1",
+              "avatar": "",
+              "name": "Ann"
+            },
+            {
+              "id": "2",
+              "avatar": "",
+              "name": "Bob"
+            }
+          ]
+        },
+        "accountId": "1",
+        "emoji": {
+          "12": "loginWidgetEmoji:1",
+          "56": "loginWidgetEmoji:3"
+        }
+      }
+    }
+  }
+}

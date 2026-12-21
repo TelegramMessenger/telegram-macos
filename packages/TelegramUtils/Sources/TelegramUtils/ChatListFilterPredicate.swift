@@ -1,121 +1,58 @@
-import Cocoa
-import TGUIKit
-import SwiftSignalKit
+import Foundation
 import Postbox
+import SwiftSignalKit
 import TelegramCore
-import Localization
+import LoomAppKit
 
-
-public enum ChatListIndexRequest :Equatable {
+public enum ChatListIndexRequest: Equatable {
     case Initial(Int, TableScrollState?)
     case Index(EngineChatList.Item.Index, TableScrollState?)
 }
 
-
 extension ChatListFilter {
     public var data: ChatListFilterData? {
-        switch self {
-        case .allChats:
-            return nil
-        case let .filter(_, _, _, data):
-            return data
-        }
+        if case let .filter(_, _, _, data) = self { return data }
+        return nil
     }
-    
+
     public var isAllChats: Bool {
-        switch self {
-        case .allChats:
-            return true
-        case .filter:
-            return false
-        }
+        if case .allChats = self { return true }
+        return false
     }
-    
+
     public var title: String {
-        switch self {
-        case .allChats:
-            return L.chatList.filterAllChats
-        case let .filter(_, title, _, _):
-            return title.text
-        }
+        if case let .filter(_, title, _, _) = self { return title.text }
+        return L.chatList.filterAllChats
     }
-    
-    public var entities: [MessageTextEntity] {
-        switch self {
-        case .allChats:
-            return []
-        case let .filter(_, title, _, _):
-            return title.entities
-        }
-    }
-    
+
     public var enableAnimations: Bool {
-        switch self {
-        case .allChats:
-            return false
-        case let .filter(_, title, _, _):
-            return title.enableAnimations
-        }
+        if case let .filter(_, title, _, _) = self { return title.enableAnimations }
+        return false
     }
-    
+
     public var emoticon: String? {
-        switch self {
-        case .allChats:
-            return nil
-        case let .filter(_, _, emoticon, _):
-            return emoticon
-        }
+        if case let .filter(_, _, emoticon, _) = self { return emoticon }
+        return nil
     }
-    
-    public func withUpdatedTitle(string: String, entities: [MessageTextEntity], enableAnimations: Bool) -> ChatListFilter {
-        switch self {
-        case .allChats:
-            return self
-        case let .filter(id, _, emoticon, data):
-            return .filter(id: id, title: .init(text: string, entities: entities, enableAnimations: enableAnimations), emoticon: emoticon, data: data)
-        }
-    }
-    
-    public func withUpdatedTitle(_ title: ChatFolderTitle) -> ChatListFilter {
-        switch self {
-        case .allChats:
-            return self
-        case let .filter(id, _, emoticon, data):
-            return .filter(id: id, title: title, emoticon: emoticon, data: data)
-        }
-    }
-    
+
     public func withUpdatedData(_ data: ChatListFilterData) -> ChatListFilter {
-        switch self {
-        case .allChats:
-            return self
-        case let .filter(id, title, emoticon, _):
+        if case let .filter(id, title, emoticon, _) = self {
             return .filter(id: id, title: title, emoticon: emoticon, data: data)
         }
+        return self
     }
 }
 
-
-
 private func communityFilterCategories(view: PeerView?) -> ChatListFilterPeerCategories {
     let fallback: ChatListFilterPeerCategories = [.groups, .channels]
-    guard let view, let cachedData = view.cachedData as? CachedCommunityData, cachedData.about != nil else {
-        return fallback
-    }
+    guard let view, let cachedData = view.cachedData as? CachedCommunityData, cachedData.about != nil else { return fallback }
     var result: ChatListFilterPeerCategories = []
     for linkedPeer in cachedData.linkedPeers {
-        guard let peer = view.peers[linkedPeer.peerId] else {
-            return fallback
-        }
+        guard let peer = view.peers[linkedPeer.peerId] else { return fallback }
         if peer is TelegramGroup {
             result.insert(.groups)
         } else if let channel = peer as? TelegramChannel {
-            switch channel.info {
-            case .group:
-                result.insert(.groups)
-            case .broadcast:
-                result.insert(.channels)
-            }
+            result.insert(channel.isChannel ? .channels : .groups)
         } else {
             return fallback
         }
@@ -124,121 +61,59 @@ private func communityFilterCategories(view: PeerView?) -> ChatListFilterPeerCat
 }
 
 public func communityFilterCategories(account: Account) -> Signal<[PeerId: ChatListFilterPeerCategories], NoError> {
-    return TelegramEngine(account: account).peers.updatedCommunitiesState()
-    |> mapToSignal { state -> Signal<[PeerId: ChatListFilterPeerCategories], NoError> in
-        guard let communityIds = state.communityIds, !communityIds.isEmpty else {
-            return .single([:])
-        }
-        let keys: [PostboxViewKey] = communityIds.map { communityId in
-            return .peer(peerId: communityId, components: [.cachedData])
-        }
-        return account.postbox.combinedView(keys: keys)
-        |> take(1)
-        |> mapToSignal { views -> Signal<CombinedView, NoError> in
-            for communityId in communityIds {
-                let key = PostboxViewKey.peer(peerId: communityId, components: [.cachedData])
-                let cachedData = (views.views[key] as? PeerView)?.cachedData as? CachedCommunityData
-                if cachedData?.about == nil {
-                    account.viewTracker.forceUpdateCachedPeerData(peerId: communityId)
-                }
-            }
+    TelegramEngine(account: account).peers.updatedCommunitiesState()
+        |> mapToSignal { state in
+            guard let communityIds = state.communityIds, !communityIds.isEmpty else { return .single([:]) }
+            let keys = communityIds.map { PostboxViewKey.peer(peerId: $0, components: [.cachedData]) }
             return account.postbox.combinedView(keys: keys)
+                |> take(1)
+                |> mapToSignal { views in
+                    for (communityId, key) in zip(communityIds, keys) {
+                        if ((views.views[key] as? PeerView)?.cachedData as? CachedCommunityData)?.about == nil {
+                            account.viewTracker.forceUpdateCachedPeerData(peerId: communityId)
+                        }
+                    }
+                    return account.postbox.combinedView(keys: keys)
+                }
+                |> map { views in
+                    Dictionary(zip(communityIds, keys).map { communityId, key in
+                        (communityId, communityFilterCategories(view: views.views[key] as? PeerView))
+                    }, uniquingKeysWith: { _, last in last })
+                }
+                |> distinctUntilChanged
         }
-        |> map { views -> [PeerId: ChatListFilterPeerCategories] in
-            var result: [PeerId: ChatListFilterPeerCategories] = [:]
-            for communityId in communityIds {
-                let key = PostboxViewKey.peer(peerId: communityId, components: [.cachedData])
-                result[communityId] = communityFilterCategories(view: views.views[key] as? PeerView)
-            }
-            return result
-        }
-        |> distinctUntilChanged
-    }
 }
 
 public func chatListFilterPredicate(for filter: ChatListFilter?, communityCategories: [PeerId: ChatListFilterPeerCategories]) -> ChatListFilterPredicate? {
-    
-    guard let filter = filter?.data else {
-        return nil
-    }
-    let includePeers = Set(filter.includePeers.peers)
-    let excludePeers = Set(filter.excludePeers)
-    var includeAdditionalPeerGroupIds: [PeerGroupId] = []
-    if !filter.excludeArchived {
-        includeAdditionalPeerGroupIds.append(Namespaces.PeerGroup.archive)
-    }
-    let messageCounterKind: MessageCounterKind? = filter.excludeRead || filter.excludeMuted ? .mention : nil
-
-    return ChatListFilterPredicate(includePeerIds: includePeers, excludePeerIds: excludePeers, pinnedPeerIds: filter.includePeers.pinnedPeers, messageCounterKind: messageCounterKind, includeAdditionalPeerGroupIds: includeAdditionalPeerGroupIds, include: { peer, isMuted, isUnread, isContact, messageCounterResult in
-        if filter.excludeRead {
-            var effectiveUnread = isUnread
-            if let messageCounterResult = messageCounterResult, messageCounterResult {
-                effectiveUnread = true
-            }
-            if !effectiveUnread {
+    guard let filter = filter?.data else { return nil }
+    let categories = filter.categories
+    return ChatListFilterPredicate(
+        includePeerIds: Set(filter.includePeers.peers),
+        excludePeerIds: Set(filter.excludePeers),
+        pinnedPeerIds: filter.includePeers.pinnedPeers,
+        messageCounterKind: filter.excludeRead || filter.excludeMuted ? .mention : nil,
+        includeAdditionalPeerGroupIds: filter.excludeArchived ? [] : [Namespaces.PeerGroup.archive],
+        include: { peer, isMuted, isUnread, isContact, messageCounterResult in
+            if messageCounterResult != true && ((filter.excludeRead && !isUnread) || (filter.excludeMuted && isMuted)) {
                 return false
             }
-        }
-        if filter.excludeMuted {
-            if isMuted {
-                if let messageCounterResult = messageCounterResult, messageCounterResult {
-                } else {
-                    return false
-                }
-            }
-
-        }
-        if !filter.categories.contains(.contacts) && isContact {
-            if let user = peer as? TelegramUser {
-                if user.botInfo == nil {
-                    return false
-                }
-            } else if let _ = peer as? TelegramSecretChat {
-                return false
+            switch peer {
+            case let user as TelegramUser:
+                return categories.contains(user.botInfo != nil ? .bots : (isContact ? .contacts : .nonContacts))
+            case is TelegramSecretChat:
+                return categories.contains(isContact ? .contacts : .nonContacts)
+            case is TelegramGroup:
+                return categories.contains(.groups)
+            case let channel as TelegramChannel:
+                if case .group = channel.info { return categories.contains(.groups) }
+                return categories.contains(.channels)
+            case is TelegramCommunity:
+                return !(communityCategories[peer.id] ?? [.groups, .channels]).isDisjoint(with: categories)
+            default:
+                return true
             }
         }
-        if !filter.categories.contains(.nonContacts) && !isContact {
-            if let user = peer as? TelegramUser {
-                if user.botInfo == nil {
-                    return false
-                }
-            } else if let _ = peer as? TelegramSecretChat {
-                return false
-            }
-        }
-        if !filter.categories.contains(.bots) {
-            if let user = peer as? TelegramUser {
-                if user.botInfo != nil {
-                    return false
-                }
-            }
-        }
-        if peer is TelegramCommunity {
-            let categories = communityCategories[peer.id] ?? [.groups, .channels]
-            if categories.intersection(filter.categories).isEmpty {
-                return false
-            }
-        }
-        if !filter.categories.contains(.groups) {
-            if let _ = peer as? TelegramGroup {
-                return false
-            } else if let channel = peer as? TelegramChannel {
-                if case .group = channel.info {
-                    return false
-                }
-            }
-        }
-        if !filter.categories.contains(.channels) {
-            if let channel = peer as? TelegramChannel {
-                if case .broadcast = channel.info {
-                    return false
-                }
-            }
-        }
-        return true
-    })
-
-
+    )
 }
 
 public enum ChatListControllerLocation {
@@ -249,28 +124,19 @@ public enum ChatListControllerLocation {
 
 public struct ChatListViewUpdate {
     public var list: EngineChatList
-    public let type: ViewUpdateType
     public let scroll: TableScrollState?
-    public var removeNextAnimation: Bool
     public var communityCategories: [PeerId: ChatListFilterPeerCategories] = [:]
 }
 
-
-
 private func applyCommunityChatListSummaries(_ list: EngineChatList, account: Account) -> Signal<EngineChatList, NoError> {
     let communityIds = list.items.compactMap { item -> PeerId? in
-        if let peer = item.renderedPeer.peer, case .community = peer {
-            return item.renderedPeer.peerId
-        }
+        if case .community = item.renderedPeer.peer { return item.renderedPeer.peerId }
         return nil
     }
-    if communityIds.isEmpty {
-        return .single(list)
-    }
-    return communityChatListItemSummaries(postbox: account.postbox, communityIds: communityIds)
-    |> map { summaries -> EngineChatList in
+    guard !communityIds.isEmpty else { return .single(list) }
+    return communityChatListItemSummaries(postbox: account.postbox, communityIds: communityIds) |> map { summaries in
         let newItems = list.items.map { item -> EngineChatList.Item in
-            if let peer = item.renderedPeer.peer, case .community = peer, let summary = summaries[item.renderedPeer.peerId], summary.hasLinkedPeers {
+            if case .community = item.renderedPeer.peer, let summary = summaries[item.renderedPeer.peerId], summary.hasLinkedPeers {
                 return item.withUpdatedCommunitySummary(messages: summary.topMessage.map { [$0] } ?? item.messages, readCounters: summary.readCounters ?? item.readCounters)
             }
             return item
@@ -282,228 +148,132 @@ private func applyCommunityChatListSummaries(_ list: EngineChatList, account: Ac
 public func chatListViewForLocation(chatListLocation: ChatListControllerLocation, location: ChatListIndexRequest, filter: ChatListFilter?, account: Account) -> Signal<ChatListViewUpdate, NoError> {
     switch chatListLocation {
     case let .chatList(groupId):
-        return communityFilterCategories(account: account)
-        |> mapToSignal { communityCategories -> Signal<ChatListViewUpdate, NoError> in
-            let filterPredicate = chatListFilterPredicate(for: filter, communityCategories: communityCategories)
+        return communityFilterCategories(account: account) |> mapToSignal { communityCategories in
+            let predicate = chatListFilterPredicate(for: filter, communityCategories: communityCategories)
+            let signal: Signal<(ChatListView, ViewUpdateType), NoError>
+            let scroll: TableScrollState?
             switch location {
-            case let .Initial(count, st):
-                let signal = account.viewTracker.tailChatListView(groupId: groupId, filterPredicate: filterPredicate, count: count)
-                return signal
-                |> mapToSignal { view, updateType -> Signal<ChatListViewUpdate, NoError> in
-                    return applyCommunityChatListSummaries(EngineChatList(view, accountPeerId: account.peerId), account: account)
-                    |> map { list -> ChatListViewUpdate in
-                        return ChatListViewUpdate(list: list, type: updateType, scroll: st, removeNextAnimation: false, communityCategories: communityCategories)
-                    }
-                }
-            case let .Index(index, st):
-                guard case let .chatList(index) = index else {
-                    return .never()
-                }
-                var first = true
-                return account.viewTracker.aroundChatListView(groupId: groupId, filterPredicate: filterPredicate, index: index, count: 100)
-                |> mapToSignal { view, updateType -> Signal<ChatListViewUpdate, NoError> in
-                    let genericType: ViewUpdateType
-                    if first {
-                        first = false
-                        genericType = ViewUpdateType.UpdateVisible
-                    } else {
-                        genericType = updateType
-                    }
-                    return applyCommunityChatListSummaries(EngineChatList(view, accountPeerId: account.peerId), account: account)
-                    |> map { list -> ChatListViewUpdate in
-                        return ChatListViewUpdate(list: list, type: genericType, scroll: st, removeNextAnimation: st != nil, communityCategories: communityCategories)
-                    }
+            case let .Initial(count, state):
+                signal = account.viewTracker.tailChatListView(groupId: groupId, filterPredicate: predicate, count: count)
+                scroll = state
+            case let .Index(index, state):
+                guard case let .chatList(index) = index else { return .never() }
+                signal = account.viewTracker.aroundChatListView(groupId: groupId, filterPredicate: predicate, index: index, count: 100)
+                scroll = state
+            }
+            return signal |> mapToSignal { view, _ in
+                return applyCommunityChatListSummaries(EngineChatList(view, accountPeerId: account.peerId), account: account) |> map {
+                    ChatListViewUpdate(list: $0, scroll: scroll, communityCategories: communityCategories)
                 }
             }
         }
     case let .forum(peerId):
-        let viewKey: PostboxViewKey = .messageHistoryThreadIndex(
-                   id: peerId,
-                   summaryComponents: ChatListEntrySummaryComponents(counterKinds: [.mention, .reaction, .pollVote])
-               )
-        var isFirst = false
-        return account.postbox.combinedView(keys: [viewKey])
-        |> map { views -> ChatListViewUpdate in
-            guard let view = views.views[viewKey] as? MessageHistoryThreadIndexView else {
-                preconditionFailure()
+        let viewKey: PostboxViewKey = .messageHistoryThreadIndex(id: peerId, summaryComponents: ChatListEntrySummaryComponents(counterKinds: [.mention, .reaction, .pollVote]))
+        return account.postbox.combinedView(keys: [viewKey]) |> map { views in
+            guard let view = views.views[viewKey] as? MessageHistoryThreadIndexView else { preconditionFailure() }
+            let defaultMuted: Bool
+            if case .muted = ((view.peerNotificationSettings as? TelegramPeerNotificationSettings) ?? .defaultSettings).muteState {
+                defaultMuted = true
+            } else {
+                defaultMuted = false
             }
-            
-            var items: [EngineChatList.Item] = []
-            for item in view.items {
-                guard let peer = view.peer else {
-                    continue
-                }
-                guard let data = item.info.get(MessageHistoryThreadData.self) else {
-                    continue
-                }
-                
-                let defaultPeerNotificationSettings: TelegramPeerNotificationSettings = (view.peerNotificationSettings as? TelegramPeerNotificationSettings) ?? .defaultSettings
-
-                var hasUnseenMentions = false
-                               
-                var isMuted = false
+            let items: [EngineChatList.Item] = view.items.compactMap { item in
+                guard let peer = view.peer, let data = item.info.get(MessageHistoryThreadData.self) else { return nil }
+                let isMuted: Bool
                 switch data.notificationSettings.muteState {
-                case .muted:
-                    isMuted = true
-                case .unmuted:
-                    isMuted = false
-                case .default:
-                    if case .default = data.notificationSettings.muteState {
-                        if case .muted = defaultPeerNotificationSettings.muteState {
-                            isMuted = true
-                        }
-                    }
+                case .muted: isMuted = true
+                case .unmuted: isMuted = false
+                case .default: isMuted = defaultMuted
                 }
-
-                
-                hasUnseenMentions = (item.messageCounters[.mention]?.count ?? 0) > 0
-                let hasUnseenReactions = (item.messageCounters[.reaction]?.count ?? 0) > 0
-                let hasUnseenVotes = (item.messageCounters[.pollVote]?.count ?? 0) > 0
-
-                let pinnedIndex: EngineChatList.Item.PinnedIndex
-                if let index = item.pinnedIndex {
-                    pinnedIndex = .index(index)
-                } else {
-                    pinnedIndex = .none
-                }
-                
                 let readCounters = EnginePeerReadCounters(state: CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 1, maxOutgoingReadId: 1, maxKnownId: 1, count: data.incomingUnreadCount, markedUnread: false))]), isMuted: false)
-                               
-                var draft: EngineChatList.Draft?
-                if let embeddedState = item.embeddedInterfaceState, let _ = embeddedState.overrideChatTimestamp {
-                    if let opaqueState = _internal_decodeStoredChatInterfaceState(state: embeddedState) {
-                        if let text = opaqueState.synchronizeableInputState?.text {
-                            draft = EngineChatList.Draft(text: text, entities: opaqueState.synchronizeableInputState?.entities ?? [])
-                        }
-                    }
-                }
-                               
-                items.append(EngineChatList.Item(
+                return projectedChatListItem(
                     id: .forum(item.id),
-                    index: .forum(pinnedIndex: pinnedIndex, timestamp: item.index.timestamp, threadId: item.id, namespace: item.index.id.namespace, id: item.index.id.id),
-                    messages: item.topMessage.flatMap { [EngineMessage($0)] } ?? [],
+                    index: .forum(pinnedIndex: item.pinnedIndex.map(EngineChatList.Item.PinnedIndex.index) ?? .none, timestamp: item.index.timestamp, threadId: item.id, namespace: item.index.id.namespace, id: item.index.id.id),
+                    topMessage: item.topMessage,
                     readCounters: readCounters,
                     isMuted: isMuted,
-                    draft: draft,
+                    draft: chatListDraft(item.embeddedInterfaceState),
                     threadData: data,
-                    renderedPeer: EngineRenderedPeer(peer: EnginePeer(peer)),
-                    presence: nil,
-                    hasUnseenMentions: hasUnseenMentions,
-                    hasUnseenReactions: hasUnseenReactions,
-                    hasUnseenPollVotes: hasUnseenVotes,
-                    forumTopicData: nil,
-                    topForumTopicItems: [],
-                    hasFailed: false,
-                    isContact: false,
-                    autoremoveTimeout: nil,
-                    storyStats: nil,
-                    displayAsTopicList: false,
-                    isPremiumRequiredToMessage: false,
-                    mediaDraftContentType: nil
-                ))
-
+                    peer: peer,
+                    unseen: ((item.messageCounters[.mention]?.count ?? 0) > 0, (item.messageCounters[.reaction]?.count ?? 0) > 0, (item.messageCounters[.pollVote]?.count ?? 0) > 0)
+                )
             }
-            
-            let list = EngineChatList(
-                items: items.reversed(),
-                groupItems: [],
-                additionalItems: [],
-                hasEarlier: false,
-                hasLater: false,
-                isLoading: view.isLoading
-            )
-            
-            let type: ViewUpdateType
-            if isFirst {
-                type = .Initial
-            } else {
-                type = .Generic
-            }
-            isFirst = false
-            return ChatListViewUpdate(list: list, type: type, scroll: nil, removeNextAnimation: false)
+            return projectedChatListUpdate(items, isLoading: view.isLoading)
         }
     case let .savedMessagesChats(peerId):
         let viewKey: PostboxViewKey = .savedMessagesIndex(peerId: peerId)
         let interfaceStateKey: PostboxViewKey = .chatInterfaceState(peerId: peerId)
-
-
-        var isFirst = true
-        return account.postbox.combinedView(keys: [viewKey, interfaceStateKey])
-        |> map { views -> ChatListViewUpdate in
-            guard let view = views.views[viewKey] as? MessageHistorySavedMessagesIndexView else {
-                preconditionFailure()
-            }
-            
-            var draft: EngineChatList.Draft?
-            if let interfaceStateView = views.views[interfaceStateKey] as? ChatInterfaceStateView {
-                if let embeddedState = interfaceStateView.value, let _ = embeddedState.overrideChatTimestamp {
-                    if let opaqueState = _internal_decodeStoredChatInterfaceState(state: embeddedState) {
-                        if let text = opaqueState.synchronizeableInputState?.text {
-                            draft = EngineChatList.Draft(text: text, entities: opaqueState.synchronizeableInputState?.entities ?? [])
-                        }
-                    }
-                }
-            }
-
-            
-            var items: [EngineChatList.Item] = []
-            for item in view.items {
-                guard let sourcePeer = item.peer else {
-                    continue
-                }
-                
+        return account.postbox.combinedView(keys: [viewKey, interfaceStateKey]) |> map { views in
+            guard let view = views.views[viewKey] as? MessageHistorySavedMessagesIndexView else { preconditionFailure() }
+            let draft = chatListDraft((views.views[interfaceStateKey] as? ChatInterfaceStateView)?.value)
+            let items: [EngineChatList.Item] = view.items.compactMap { item in
+                guard let sourcePeer = item.peer else { return nil }
                 let sourceId = PeerId(item.id)
-                
-                var messages: [EngineMessage] = []
-                if let topMessage = item.topMessage {
-                    messages.append(EngineMessage(topMessage))
-                }
-                
                 let mappedMessageIndex = MessageIndex(id: MessageId(peerId: sourceId, namespace: item.index.id.namespace, id: item.index.id.id), timestamp: item.index.timestamp)
-                
-                items.append(EngineChatList.Item(
+                return projectedChatListItem(
                     id: .chatList(sourceId),
                     index: .chatList(ChatListIndex(pinningIndex: item.pinnedIndex.flatMap(UInt16.init), messageIndex: mappedMessageIndex)),
-                    messages: messages,
-                    readCounters: EnginePeerReadCounters(
-                        incomingReadId: 0, outgoingReadId: 0, count: Int32(item.unreadCount), markedUnread: false),
-                    isMuted: false,
+                    topMessage: item.topMessage,
+                    readCounters: EnginePeerReadCounters(incomingReadId: 0, outgoingReadId: 0, count: Int32(item.unreadCount), markedUnread: false),
                     draft: sourceId == account.peerId ? draft : nil,
-                    threadData: nil,
-                    renderedPeer: EngineRenderedPeer(peer: EnginePeer(sourcePeer)),
-                    presence: nil,
-                    hasUnseenMentions: false,
-                    hasUnseenReactions: false,
-                    hasUnseenPollVotes: false,
-                    forumTopicData: nil,
-                    topForumTopicItems: [],
-                    hasFailed: false,
-                    isContact: false,
-                    autoremoveTimeout: nil,
-                    storyStats: nil,
-                    displayAsTopicList: false,
-                    isPremiumRequiredToMessage: false,
-                    mediaDraftContentType: nil
-                ))
+                    peer: sourcePeer
+                )
             }
-            
-            let list = EngineChatList(
-                items: items.reversed(),
-                groupItems: [],
-                additionalItems: [],
-                hasEarlier: false,
-                hasLater: false,
-                isLoading: view.isLoading
-            )
-            
-            let type: ViewUpdateType
-            if isFirst {
-                type = .Initial
-            } else {
-                type = .Generic
-            }
-            isFirst = false
-            return ChatListViewUpdate(list: list, type: type, scroll: nil, removeNextAnimation: false)
+            return projectedChatListUpdate(items, isLoading: view.isLoading)
         }
     }
+}
+
+private func chatListDraft(_ state: StoredPeerChatInterfaceState?) -> EngineChatList.Draft? {
+    guard let state, state.overrideChatTimestamp != nil,
+          let input = _internal_decodeStoredChatInterfaceState(state: state)?.synchronizeableInputState else { return nil }
+    return EngineChatList.Draft(text: input.text, entities: input.entities)
+}
+
+private func projectedChatListItem(
+    id: EngineChatList.Item.Id,
+    index: EngineChatList.Item.Index,
+    topMessage: Message?,
+    readCounters: EnginePeerReadCounters,
+    isMuted: Bool = false,
+    draft: EngineChatList.Draft?,
+    threadData: MessageHistoryThreadData? = nil,
+    peer: Peer,
+    unseen: (mentions: Bool, reactions: Bool, pollVotes: Bool) = (false, false, false)
+) -> EngineChatList.Item {
+    EngineChatList.Item(
+        id: id,
+        index: index,
+        messages: topMessage.map { [EngineMessage($0)] } ?? [],
+        readCounters: readCounters,
+        isMuted: isMuted,
+        draft: draft,
+        threadData: threadData,
+        renderedPeer: EngineRenderedPeer(peer: EnginePeer(peer)),
+        presence: nil,
+        hasUnseenMentions: unseen.mentions,
+        hasUnseenReactions: unseen.reactions,
+        hasUnseenPollVotes: unseen.pollVotes,
+        forumTopicData: nil,
+        topForumTopicItems: [],
+        hasFailed: false,
+        isContact: false,
+        autoremoveTimeout: nil,
+        storyStats: nil,
+        displayAsTopicList: false,
+        isPremiumRequiredToMessage: false,
+        mediaDraftContentType: nil
+    )
+}
+
+private func projectedChatListUpdate(_ items: [EngineChatList.Item], isLoading: Bool) -> ChatListViewUpdate {
+    let list = EngineChatList(
+        items: items.reversed(),
+        groupItems: [],
+        additionalItems: [],
+        hasEarlier: false,
+        hasLater: false,
+        isLoading: isLoading
+    )
+    return ChatListViewUpdate(list: list, scroll: nil)
 }

@@ -1,18 +1,24 @@
 title "ApplyLanguage.ChangeLanguageTitle"
 meta presentation = "modal"
 meta button = "ApplyLanguage.ApplyLanguageAction"
+meta buttonState = "button"
 meta closeButton = true
 meta headerContentInset = 56
+meta keepsHeaderEdgeVisible = true
 meta analytics = "settings.language.preview"
 
 import language
+import navigate
 import ui
 
 state code = ""
 state name = ""
+state platformUrl = ""
 state official = true
 state totalStringCount = nil
 state translatedStringCount = nil
+state applying = false
+state button = ["loading": false]
 
 func roundToFloat32(value) {
     let magnitude = abs(value)
@@ -32,9 +38,25 @@ func translatedPercent(translated, total) {
 
 func translationProgress(translated, total) = total == nil || translated == nil ? "" : (total > 0 ? translatedPercent(translated, total) : "0")
 
-on primary() { ui.done(); language.apply(code) }
+on primary() {
+    if !applying {
+        applying = true
+        button = ["loading": true]
+        try {
+            await language.apply(code)
+            ui.done()
+        } catch err {
+            if err != "cancelled" {
+                applying = false
+                button = ["loading": false]
+                ui.info(l10n("UnknownError"))
+            }
+        }
+    }
+}
 
-Screen {
-    SectionGap().frame(height: 10)
-    Text(official ? l10n("ApplyLanguage.ChangeLanguageOfficialText", name) : l10n("ApplyLanguage.ChangeLanguageUnofficialText1", name, translationProgress(translatedStringCount, totalStringCount))).font("languagePreviewBody").fontSize(11.5).color(.text).markdown("bold").textAlign(.center).onLink { language.openPlatform(code) }.padding(h: 27, top: 6, bottom: 5).fillWidth()
+FormPage(sections: [["id": "text"]]) {
+    slot section(s) {
+        LanguagePreviewText(text: official ? l10n("ApplyLanguage.ChangeLanguageOfficialText", name) : l10n("ApplyLanguage.ChangeLanguageUnofficialText1", name, translationProgress(translatedStringCount, totalStringCount))).markdown("semibold").textAlign(.center).onLink { navigate.url(platformUrl) }.padding(h: 27, top: 6, bottom: 5).fillWidth()
+    }
 }

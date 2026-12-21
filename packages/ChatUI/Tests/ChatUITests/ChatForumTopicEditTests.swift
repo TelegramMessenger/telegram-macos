@@ -4,6 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 import XCTest
+@testable import ChatHeaderPanels
 @testable import ChatUI
 
 private struct LoadedForumTopicList: Codable {
@@ -12,11 +13,10 @@ private struct LoadedForumTopicList: Codable {
 
 extension ChatHistoryMediaModeTests {
     private func forumChannel(_ id: Int64) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: .personal(1), title: "Forum", username: nil,
-                        photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum],
-                        restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
-                        nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil,
-                        approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        makeChatTestChannel(
+            id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: .personal(1),
+            title: "Forum", info: .group(.init(flags: [])), flags: [.isForum]
+        )
     }
 
     private func topicData(title: String, icon: Int64?, messageId: Int32) -> MessageHistoryThreadData {
@@ -96,16 +96,16 @@ extension ChatHistoryMediaModeTests {
 
     func testADefaultTopicTabIconFollowsARenameOrRecolour() throws {
         let context = try sharedCardAccount()
-        let images = ChatHeaderMonoforumImages(context: context, fallback: nil)
+        let images = ChatHeaderPanelContentImages(fallback: nil, context: context)
         func generated(_ id: Int64) -> TelegramMediaFile {
             TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id),
                               previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/topic", size: nil,
                               attributes: [], alternativeRepresentations: [])
         }
-        let before = images.topic(generated(11), key: 5)
-        let renamed = images.topic(generated(12), key: 5)
+        let before = images.topic(id: 5, file: generated(11), context: context)
+        let renamed = images.topic(id: 5, file: generated(12), context: context)
         XCTAssertNotEqual(before, renamed, "the tab's inline media is keyed by the topic's generated icon, so a renamed or recoloured topic gets a new one")
-        XCTAssertEqual(images.topic(generated(11), key: 5), before)
-        XCTAssertNotEqual(images.topic(generated(11), key: 6), before)
+        XCTAssertEqual(images.topic(id: 5, file: generated(11), context: context), before)
+        XCTAssertNotEqual(images.topic(id: 6, file: generated(11), context: context), before)
     }
 }

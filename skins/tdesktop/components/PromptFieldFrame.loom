@@ -1,0 +1,11 @@
+component PromptFieldFrame(label, focused, detail, error) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 6) {
+            Text(label).font(size: 13, weight: "semibold").color(error ? "red" : focused ? "accent" : "secondary").lineLimit(1).accessibility(role: "none")
+            Spacer()
+            if detail != "" { Text(detail).font(size: 11).color(error ? "red" : "secondary").lineLimit(1) }
+        }.fillWidth()
+        content
+        Rect().frame(height: 2).fillWidth().hardEdges().background(error ? "red" : focused ? "accent" : "separator").accessibility(role: "none")
+    }.padding(h: infoInset, top: 4, bottom: 6).fillWidth()
+}

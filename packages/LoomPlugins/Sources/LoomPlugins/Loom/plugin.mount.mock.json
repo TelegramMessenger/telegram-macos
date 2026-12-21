@@ -1,0 +1,8 @@
+{
+  "width": 320, "height": 480, "state": {"height": 480, "active": true},
+  "scenarios": {
+    "tab": {"state": {"kind": "tab", "tabInset": 64}},
+    "emptyChat": {"state": {"kind": "emptyChat", "active": false}},
+    "widget": {"width": 320, "height": 320, "state": {"height": 320, "kind": "widget"}}
+  }
+}

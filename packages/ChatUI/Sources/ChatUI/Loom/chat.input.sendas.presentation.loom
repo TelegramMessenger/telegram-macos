@@ -1,0 +1,18 @@
+func sendAsControl(peers, currentId, previousId) {
+    let index = findIndex(peers, peer => peer.id == currentId)
+    let title = index >= 0 ? peers[index].title : nil
+    let label = l10n("VoiceOver.Chat.SendAs")
+    return ["index": index, "label": title == nil ? label : label + ", " + title, "changed": currentId != previousId]
+}
+
+func sendAsMenuPlan(ids, currentId) {
+    let index = indexOf(ids, currentId)
+    let positions = range(count(ids))
+    let ordered = index > 0 ? [index] + removeAt(positions, index) : positions
+    let rows = map(positions, position => ["index": ordered[position], "selected": position == 0])
+    return ["header": l10n("Chat.SendAs.Header"), "rows": rows]
+}
+
+func sendAsLocked(requiresPremium, isPremium) = requiresPremium && !isPremium
+
+func sendAsMenuTitle(name) = count(name) > 20 ? substring(name, 0, 17) + "..." : name

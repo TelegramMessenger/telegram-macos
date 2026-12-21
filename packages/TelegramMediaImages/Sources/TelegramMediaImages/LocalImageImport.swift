@@ -2,7 +2,6 @@ import AppKit
 import FoundationUtils
 import CoreServices
 import ImageIO
-import TelegramTheme
 import TelegramUtils
 import ImageDecodeXPC
 import SwiftSignalKit
@@ -17,7 +16,7 @@ public func isolatedImageSignal(_ url: URL) -> Signal<NSImage?, NoError> {
     }
 }
 
-public func isolatedImageSignal(_ data: Data) -> Signal<NSImage?, NoError> {
+func isolatedImageSignal(_ data: Data) -> Signal<NSImage?, NoError> {
     return Signal { subscriber in
         isolatedImage(data: data) { image in
             subscriber.putNext(image)

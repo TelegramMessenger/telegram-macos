@@ -2,101 +2,87 @@ import AppKit
 import LoomCore
 import LoomUI
 
-final class LoomPluginComposerHostView: NSView {
-    override var isFlipped: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard !isHidden, let hit = super.hitTest(point), hit !== self else { return nil }
-        return hit
+extension LoomPluginInterface {
+    static func overlay(theme: LoomTheme) -> LoomView {
+        let overlay = view("plugin.overlay", theme: theme, state: [:], size: .zero)
+        overlay.backgroundToken = "clear"
+        overlay.acceptsFocus = false
+        overlay.passesThroughUnpainted = true
+        return overlay
     }
 }
 
-public final class LoomPluginSurfaceView: NSView {
-    public static let chromeHeight: CGFloat = 44
+public final class LoomPluginSurfaceView {
     static let sampleInterval: TimeInterval = 3
-    let chrome: LoomView?
+    let root: LoomView
     let content = NSView()
-    let composerHost = LoomPluginComposerHostView()
+    private(set) lazy var composerHost = LoomPluginInterface.overlay(theme: pluginView.theme)
     public let pluginView: LoomView
     let session: LoomPluginSession
-    var onClose: (() -> Void)?
     var onBack: (() -> Void)?
-    public internal(set) var floatingChrome: LoomPluginFloatingChrome? {
-        didSet {
-            oldValue?.host.removeFromSuperview()
-            if let floatingChrome {
-                floatingChrome.host.wantsLayer = true
-                addSubview(floatingChrome.host, positioned: .above, relativeTo: composerHost)
-            }
-            session.hostChrome = floatingChrome
-            needsLayout = true
-        }
-    }
+    public private(set) var floatingChrome: LoomPluginFloatingChrome?
+    public private(set) var composer: LoomPluginComposer?
     private var laying = false
     private var sampledSlot: (slot: LoomPluginComposerSlot, frame: CGRect, at: TimeInterval, colors: LoomPluginComposerColors)?
-    public internal(set) var composer: LoomPluginComposer? {
-        didSet {
-            oldValue?.view.removeFromSuperview()
-            oldValue?.embeddedView.removeFromSuperview()
-            if let composer {
-                addSubview(composer.view)
-                composerHost.addSubview(composer.embeddedView)
-                composer.onVisibilityChange = { [weak self] in
-                    guard let self, !self.laying else { return }
-                    self.needsLayout = true
-                    self.layoutSubtreeIfNeeded()
-                }
-                composer.resync = { [weak self] in self?.syncEmbeddedComposer() }
-                composer.onLeave = { [weak self] in self?.composerLeft() }
-                let previous = pluginView.onUpdate
-                pluginView.onUpdate = { [weak self] metrics in
-                    previous?(metrics)
-                    self?.syncEmbeddedComposer()
-                }
-                syncEmbeddedComposer()
-            }
-            needsLayout = true
-        }
+
+    func attachFloatingChrome(_ chrome: LoomPluginFloatingChrome) {
+        floatingChrome = chrome
+        chrome.host.wantsLayer = true
+        root.addSubview(chrome.host, positioned: .above, relativeTo: content)
+        session.hostChrome = chrome
+        root.needsLayout = true
     }
 
-    init(session: LoomPluginSession, pluginView: LoomView, chrome: LoomView?) {
+    func attachComposer(_ composer: LoomPluginComposer) {
+        self.composer = composer
+        composerHost.wantsLayer = true
+        composerHost.layer?.masksToBounds = true
+        root.addSubview(composerHost, positioned: .above, relativeTo: content)
+        root.addSubview(composer.view)
+        composerHost.addSubview(composer.embeddedView)
+        composer.onVisibilityChange = { [weak self] in
+            guard let self, !self.laying else { return }
+            self.root.needsLayout = true
+            self.root.layoutSubtreeIfNeeded()
+        }
+        composer.resync = { [weak self] in self?.syncEmbeddedComposer() }
+        composer.onLeave = { [weak self] in self?.composerLeft() }
+        let previous = pluginView.onUpdate
+        pluginView.onUpdate = { [weak self] metrics in
+            previous?(metrics)
+            self?.syncEmbeddedComposer()
+        }
+        syncEmbeddedComposer()
+        root.needsLayout = true
+    }
+
+    init(session: LoomPluginSession, pluginView: LoomView, root: LoomView) {
         self.session = session
         self.pluginView = pluginView
-        self.chrome = chrome
-        super.init(frame: NSRect(x: 0, y: 0, width: pluginView.frame.width, height: pluginView.frame.height + (chrome == nil ? 0 : Self.chromeHeight)))
+        self.root = root
         content.wantsLayer = true
         content.layer?.masksToBounds = true
         content.addSubview(pluginView)
-        addSubview(content)
-        composerHost.wantsLayer = true
-        composerHost.layer?.masksToBounds = true
-        addSubview(composerHost, positioned: .above, relativeTo: content)
-        if let chrome {
-            addSubview(chrome)
-            chrome.onEmit = { [weak self] action, _ in
-                if action == "close" { self?.onClose?() }
-            }
+        root.addSubview(content)
+        root.onEmit = { [weak session] action, _ in
+            if action == "close" { session?.cancel() }
         }
+        root.claimsHitBeforeSubviews = { [weak root] point in
+            guard let root, let chrome = root.element(id: "surfaceChrome") else { return false }
+            return root.rect(of: chrome).contains(point)
+        }
+        root.onHostLayout = { [weak self] in self?.layout() }
+        root.onFrameSizeChange = { [weak root] _, _ in root?.needsLayout = true }
+        root.onWindowChange = { [weak self] change in
+            if case .attachment = change, let self, self.composer != nil { self.session.composerLayoutChanged() }
+        }
+        root.needsLayout = true
     }
 
-    required init?(coder: NSCoder) { nil }
-
-    public override var isFlipped: Bool { false }
-
-    public override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        needsLayout = true
-    }
-
-    public override func didAddSubview(_ subview: NSView) {
-        super.didAddSubview(subview)
-        if let chrome, subview !== chrome, chrome.superview === self { addSubview(chrome, positioned: .above, relativeTo: nil) }
-    }
-
-    public override func layout() {
+    private func layout() {
+        guard !laying else { return }
         laying = true
         defer { laying = false }
-        super.layout()
         var strip = placeSubviews()
         guard let composer else { return }
         for _ in 0..<3 {
@@ -107,16 +93,14 @@ public final class LoomPluginSurfaceView: NSView {
         session.composerLayoutChanged()
     }
 
-    @discardableResult
     private func placeSubviews() -> Bool {
         let strip = composer?.isShown == true
-        let height = chrome == nil ? 0 : min(Self.chromeHeight, bounds.height)
-        let composerHeight = strip ? min(LoomPluginComposer.height, max(0, bounds.height - height)) : 0
-        chrome?.frame = NSRect(x: 0, y: bounds.maxY - height, width: bounds.width, height: height)
-        composer?.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: composerHeight)
-        content.frame = NSRect(x: 0, y: composerHeight, width: bounds.width, height: max(0, bounds.height - height - composerHeight))
+        root.runtime.set("strip", .bool(strip))
+        root.updateNow()
+        composer?.view.frame = root.element(id: "surfaceComposer").map { root.rect(of: $0) } ?? .zero
+        content.frame = root.element(id: "surfaceContent").map { root.rect(of: $0) } ?? .zero
         pluginView.frame = content.bounds
-        composerHost.frame = content.frame
+        if composer != nil { composerHost.frame = content.frame }
         if let floatingChrome {
             floatingChrome.host.frame = content.frame
             let insets = floatingChrome.layout(width: content.bounds.width, leadingObstruction: trafficLightsEdge())
@@ -126,15 +110,15 @@ public final class LoomPluginSurfaceView: NSView {
     }
 
     func trafficLightsEdge() -> CGFloat {
-        guard let window else { return 0 }
-        let band = convert(NSRect(x: content.frame.minX, y: content.frame.maxY - LoomPluginFloatingChrome.band,
+        guard let window = root.window else { return 0 }
+        let band = root.convert(NSRect(x: content.frame.minX, y: content.frame.minY,
                                   width: content.frame.width, height: LoomPluginFloatingChrome.band), to: nil)
         var edge: CGFloat = 0
         for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             guard let button = window.standardWindowButton(kind), !button.isHidden, let superview = button.superview else { continue }
             let frame = superview.convert(button.frame, to: nil)
             guard frame.intersects(band) else { continue }
-            edge = max(edge, convert(frame, from: nil).maxX - content.frame.minX)
+            edge = max(edge, root.convert(frame, from: nil).maxX - content.frame.minX)
         }
         return edge
     }
@@ -170,11 +154,11 @@ public final class LoomPluginSurfaceView: NSView {
 
     func syncEmbeddedComposer() {
         guard let composer else { return }
+        defer { if !laying { session.composerLayoutChanged() } }
         guard let element = Self.composerSlot(in: pluginView), let slot = LoomPluginComposerSlot.parse(element.style.image) else {
             sampledSlot = nil
             composer.updateSlot(nil, frame: .zero, problem: nil, colors: nil)
             composerHost.isHidden = true
-            session.composerLayoutChanged()
             return
         }
         let frame = pluginView.absoluteFrame(element)
@@ -182,7 +166,7 @@ public final class LoomPluginSurfaceView: NSView {
         var colors: LoomPluginComposerColors?
         if slot.style == .plain, problem == nil {
             let now = ProcessInfo.processInfo.systemUptime
-            let visible = window?.occlusionState.contains(.visible) == true
+            let visible = root.window?.occlusionState.contains(.visible) == true
             if let cached = sampledSlot, cached.slot == slot, cached.frame == frame, !visible || now - cached.at < Self.sampleInterval {
                 colors = cached.colors
             } else {
@@ -194,33 +178,26 @@ public final class LoomPluginSurfaceView: NSView {
         composer.updateSlot(slot, frame: frame, problem: problem, colors: colors)
         composer.embeddedView.frame = problem == .hidden ? .zero : frame
         composerHost.isHidden = !composer.showsEmbedded
-        session.composerLayoutChanged()
     }
 
     private func composerLeft() {
         session.composerDidLeave()
         syncEmbeddedComposer()
-        guard let window else { return }
+        guard let window = root.window else { return }
         window.makeFirstResponder(pluginView.firstTextInputResponder() ?? pluginView)
     }
 
-    public override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if composer != nil { session.composerLayoutChanged() }
-    }
-
-    func retheme(_ theme: LoomTheme) {
+    func retheme(_ context: LoomUIContext) {
+        let theme = context.theme
         pluginView.update(theme: session.uiContext(theme: theme))
-        chrome?.update(theme: LoomUIContext(theme: theme, localize: { $0 }))
+        root.update(theme: context)
         composer?.retheme(theme)
         floatingChrome?.retheme(theme)
     }
 
-    public var badgeText: String? { chrome?.element(id: "badge-text")?.style.text }
-
     public func routeArrow(_ event: NSEvent) -> Bool {
-        guard let window, let name = LoomView.keyName(event), ["up", "down", "left", "right"].contains(name),
-              let focused = window.firstResponder as? NSView, focused.isDescendant(of: self) else { return false }
+        guard let window = root.window, let name = LoomView.keyName(event), ["up", "down", "left", "right"].contains(name),
+              let focused = window.firstResponder as? NSView, focused.isDescendant(of: root) else { return false }
         if let composer, focused.isDescendant(of: composer.activeView) {
             return (name == "up" || name == "down") && composer.routeKey(name)
         }
@@ -228,8 +205,8 @@ public final class LoomPluginSurfaceView: NSView {
     }
 
     public func takeTyping() -> Bool {
-        guard let window else { return false }
-        if let focused = window.firstResponder as? NSView, focused.isDescendant(of: self) { return true }
+        guard let window = root.window else { return false }
+        if let focused = window.firstResponder as? NSView, focused.isDescendant(of: root) { return true }
         if let composer, composer.focusForTyping() { return true }
         guard let responder = pluginView.firstTextInputResponder() else { return false }
         return window.makeFirstResponder(responder)
@@ -240,42 +217,31 @@ public final class LoomPluginPage {
     static let badgeSize = NSSize(width: 180, height: 50)
 
     public let title: String
-    public let view: LoomPluginSurfaceView
+    public let surface: LoomPluginSurfaceView
+    public var view: LoomView { surface.root }
     public let badge: LoomView?
     public let keepsInNavigation: Bool
     public var onDismiss: (() -> Void)?
     public var onBack: (() -> Void)?
-    private(set) var closed = false
 
-    init(title: String, view: LoomPluginSurfaceView, badge: LoomView? = nil, keepsInNavigation: Bool = false) {
-        self.title = title
-        self.view = view
-        self.badge = badge
-        self.keepsInNavigation = keepsInNavigation
-        view.onBack = { [weak self] in self?.onBack?() }
+    init(title: String, surface: LoomPluginSurfaceView, badge: LoomView? = nil, keepsInNavigation: Bool = false) {
+        self.title = title; self.surface = surface; self.badge = badge; self.keepsInNavigation = keepsInNavigation
+        surface.onBack = { [weak self] in self?.onBack?() }
     }
 
-    public var ownsHeader: Bool { view.floatingChrome != nil }
+    public var ownsHeader: Bool { surface.floatingChrome != nil }
+    public func close() { surface.session.cancel() }
+    public func takeTyping() -> Bool { surface.takeTyping() }
+    public func routeArrow(_ event: NSEvent) -> Bool { surface.routeArrow(event) }
 
-    public func close() { view.onClose?() }
-
-    public func takeTyping() -> Bool { view.takeTyping() }
-
-    public func routeArrow(_ event: NSEvent) -> Bool { view.routeArrow(event) }
-
-    func retheme(_ theme: LoomTheme, localize: @escaping (String) -> String) {
-        view.retheme(theme)
-        badge?.update(theme: LoomUIContext(theme: theme, localize: localize))
+    func retheme(_ context: LoomUIContext) {
+        surface.retheme(context)
+        badge?.update(theme: context)
     }
 
     func finish() {
-        guard !closed else { return }
-        closed = true
-        view.onClose = nil
         view.removeFromSuperview()
-        let dismiss = onDismiss
-        onDismiss = nil
-        dismiss?()
+        let dismiss = onDismiss; onDismiss = nil; dismiss?()
     }
 }
 
@@ -286,7 +252,6 @@ final class LoomPluginModal: NSObject, NSWindowDelegate {
     let window: LoomPluginModalWindow
     let surface: LoomPluginSurfaceView
     private weak var parent: NSWindow?
-    var onClose: (() -> Void)?
 
     static func size(within parent: NSRect) -> NSSize {
         NSSize(width: max(320, min(preferred.width, maximum.width, parent.width * 0.9)).rounded(),
@@ -294,67 +259,37 @@ final class LoomPluginModal: NSObject, NSWindowDelegate {
     }
 
     init(surface: LoomPluginSurfaceView, title: String, parent: NSWindow) {
-        self.surface = surface
-        self.parent = parent
-        let size = surface.frame.size
+        self.surface = surface; self.parent = parent
+        let size = surface.root.frame.size
         let origin = NSPoint(x: (parent.frame.midX - size.width / 2).rounded(), y: (parent.frame.midY - size.height / 2).rounded())
         window = LoomPluginModalWindow(contentRect: NSRect(origin: origin, size: size), styleMask: [.titled, .closable],
                                        backing: .buffered, defer: false)
         super.init()
-        window.title = title
-        window.isReleasedWhenClosed = false
-        window.hidesOnDeactivate = false
-        window.contentMinSize = size
-        window.contentMaxSize = Self.maximum
-        window.delegate = self
-        window.contentView = surface
-        window.onEscape = { [weak self] in self?.onClose?() }
-        surface.onClose = { [weak self] in self?.onClose?() }
-        let centered = NSPoint(x: (parent.frame.midX - window.frame.width / 2).rounded(),
-                               y: (parent.frame.midY - window.frame.height / 2).rounded())
-        window.setFrameOrigin(centered)
+        window.title = title; window.isReleasedWhenClosed = false; window.hidesOnDeactivate = false
+        window.contentMinSize = size; window.contentMaxSize = Self.maximum; window.delegate = self; window.contentView = surface.root
+        window.onEscape = { [weak surface] in surface?.session.cancel() }
+        window.setFrameOrigin(NSPoint(x: (parent.frame.midX - window.frame.width / 2).rounded(),
+                                      y: (parent.frame.midY - window.frame.height / 2).rounded()))
     }
 
-    func show() {
-        parent?.addChildWindow(window, ordered: .above)
-        window.makeKeyAndOrderFront(nil)
-    }
-
-    func close() {
-        if let onClose { onClose() } else { finish() }
-    }
+    func show() { parent?.addChildWindow(window, ordered: .above); window.makeKeyAndOrderFront(nil) }
 
     func finish() {
-        onClose = nil
-        surface.onClose = nil
-        window.onEscape = nil
-        window.delegate = nil
-        window.parent?.removeChildWindow(window)
-        window.orderOut(nil)
-        window.contentView = nil
-        window.close()
+        window.onEscape = nil; window.delegate = nil
+        window.parent?.removeChildWindow(window); window.orderOut(nil); window.contentView = nil; window.close()
     }
 
-    func windowShouldClose(_ sender: NSWindow) -> Bool { onClose?(); return false }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { surface.session.cancel(); return false }
 }
 
-final class LoomPluginModalWindow: NSPanel {
+final class LoomPluginModalWindow: LoomPluginWindow {
     var onEscape: (() -> Void)?
-
     override var canBecomeKey: Bool { true }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, event.keyCode == 53, let onEscape {
-            onEscape()
-            return
-        }
+        if event.type == .keyDown, event.keyCode == 53, let onEscape { onEscape(); return }
         super.sendEvent(event)
     }
 
     override func cancelOperation(_ sender: Any?) { onEscape?() }
-
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
-        guard screen != nil || !NSScreen.screens.isEmpty else { return frameRect }
-        return super.constrainFrameRect(frameRect, to: screen)
-    }
 }

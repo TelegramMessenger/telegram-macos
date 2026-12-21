@@ -1,0 +1,9 @@
+test "Debug mockups offer automatic, modal and page presentation" {
+    handle("menu", args: [["names": ["Demo"]]])
+    expect(state("items") == [["title": "Demo", "icon": "menu_edit", "items": [
+        ["title": "Open", "id": ["Demo", nil], "icon": "menu_open_with"],
+        ["title": "As Modal", "id": ["Demo", "modal"], "icon": "menu_view_replies"],
+        ["title": "As Page", "id": ["Demo", "page"], "icon": "menu_forward"]]]])
+    handle("menu", args: [["names": []]])
+    expect(state("items") == [["title": "No mockups in the checkout"]])
+}

@@ -1,0 +1,13 @@
+test "layout accepts either side and bounded chat list widths" {
+    handle("resolveMainSplit", args: [["layout": "trailing", "sidebarWidth": 280, "foldersSide": "leading", "foldersWidth": 72]])
+    expectEvent("mainSplitLayout", args: [["navigationTabHeight": nil, "layout": "trailing", "sidebarWidth": 280, "foldersSide": "leading", "foldersWidth": 72, "foldersCollapsedWidth": 72, "foldersUnderWindowButtons": true]])
+}
+test "invalid column width keeps the hosts preferred width" {
+    handle("resolveMainSplit", args: [["layout": "top", "sidebarWidth": 12, "foldersSide": "bad", "foldersWidth": 1]])
+    expectEvent("mainSplitLayout", args: [["navigationTabHeight": nil, "layout": "leading", "sidebarWidth": nil, "foldersSide": "leading", "foldersWidth": 90, "foldersCollapsedWidth": 90, "foldersUnderWindowButtons": true]])
+}
+
+test "navigation can leave the whole column to the chat list" {
+    expect(splitLayout(["navigationTabHeight": 0]).navigationTabHeight == 0)
+    expect(splitLayout([:]).navigationTabHeight == nil)
+}

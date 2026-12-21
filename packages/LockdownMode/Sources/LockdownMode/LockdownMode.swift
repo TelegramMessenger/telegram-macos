@@ -75,19 +75,6 @@ public enum LockdownMode {
         }
     }
 
-    public static var confirmNonContactChats: Bool {
-        get { rule(for: .nonContactChats) != .allow }
-        set { setRule(newValue ? .ask : .allow, for: .nonContactChats) }
-    }
-
-    public static var requiresNonContactChatConfirmation: Bool {
-        return effectiveRule(for: .nonContactChats) == .ask
-    }
-
-    public static var requiresChatAuthorization: Bool {
-        return requiresChatAuthorization(scope: .baseline)
-    }
-
     public static func requiresChatAuthorization(scope: Scope) -> Bool {
         return effectiveRule(for: .nonContactChats, scope: scope) != .allow || effectiveRule(for: .bots, scope: scope) != .allow
     }

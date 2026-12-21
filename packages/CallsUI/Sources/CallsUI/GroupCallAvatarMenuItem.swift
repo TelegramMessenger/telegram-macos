@@ -1,218 +1,147 @@
 import AppKit
 import InputDataUI
-import Localization
 import LoomCore
-import LoomNative
+import LoomAppKit; import FoundationUtils
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import MediaPlayerCore
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-private final class ParticipantPhotoMediaView: View {
-    private let imageView: TransformImageView
-    private let videoView: MediaPlayerView?
+private final class ParticipantPhotoLayer: LoomHostedLayer {
+    let layer: CALayer = SimpleLayer()
+    private let imageLayer = LoomImageLoad()
+    private let videoSurface: MediaPlayerSurface?
     private let player: MediaPlayer?
     private let fetch = MetaDisposable()
 
     init(size: NSSize, peer: Peer, photo: TelegramPeerPhoto?, account: Account) {
-        imageView = TransformImageView(frame: size.bounds)
+        imageLayer.layer.frame = size.bounds
+        layer.addSublayer(imageLayer.layer)
         if let video = photo?.image.videoRepresentations.last {
-            videoView = MediaPlayerView(backgroundThread: true)
+            let surface = MediaPlayerSurface()
             let player = MediaPlayer(postbox: account.postbox, userLocation: .peer(peer.id), userContentType: .avatar, reference: .standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
-            self.player = player
             player.actionAtEnd = .loop(nil)
-            if let start = video.startTimestamp {
-                player.seek(timestamp: start)
-            }
-        } else {
-            videoView = nil
-            player = nil
-        }
-        super.init(frame: size.bounds)
-        addSubview(imageView)
-        if let videoView, let player {
-            videoView.isEventLess = true
-            videoView.frame = imageView.frame
-            addSubview(videoView, positioned: .above, relativeTo: imageView)
-            player.attachPlayerView(videoView)
+            if let start = video.startTimestamp { player.seek(timestamp: start) }
+            videoSurface = surface
+            self.player = player
+            surface.layer.frame = size.bounds
+            surface.bounds = size.bounds
+            layer.addSublayer(surface.layer)
+            player.attachPlayerSurface(surface)
             player.play()
         } else {
-            setPhoto(photo, peer: peer, account: account)
+            (videoSurface, player) = (nil, nil)
+            setPhoto(photo, peer: peer, account: account, size: size)
         }
     }
 
-    required init(frame: NSRect) {
-        fatalError("init(frame:) has not been implemented")
+    deinit { fetch.dispose() }
+
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        imageLayer.layer.frame = size.bounds
+        videoSurface?.layer.frame = size.bounds
+        videoSurface?.bounds = size.bounds
     }
 
-    required init?(coder: NSCoder) { nil }
-
-    deinit {
-        fetch.dispose()
+    func hosted(in view: NSView?) {
+        imageLayer.didDisplay = { [weak host = view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
-    override func layout() {
-        super.layout()
-        imageView.frame = bounds
-        videoView?.frame = bounds
-    }
-
-    private func setPhoto(_ photo: TelegramPeerPhoto?, peer: Peer, account: Account) {
-        let representations: [TelegramMediaImageRepresentation]
-        if let user = peer as? TelegramUser {
-            representations = user.profileImageRepresentations
-        } else if let channel = peer as? TelegramChannel {
-            representations = channel.profileImageRepresentations
-        } else if let group = peer as? TelegramGroup {
-            representations = group.profileImageRepresentations
-        } else {
-            representations = []
-        }
-
+    private func setPhoto(_ photo: TelegramPeerPhoto?, peer: Peer, account: Account, size: CGSize) {
+        let representations = (peer as? TelegramUser)?.profileImageRepresentations
+            ?? (peer as? TelegramChannel)?.profileImageRepresentations
+            ?? (peer as? TelegramGroup)?.profileImageRepresentations ?? []
         guard let dimensions = representations.last?.dimensions.size else {
-            imageView.setSignal(signal: generateEmptyRoundAvatar(imageView.frame.size, font: .avatar(90), account: account, peer: peer) |> map { TransformImageResult($0, true) })
+            imageLayer.display(generateEmptyRoundAvatar(size, peer: peer))
             return
         }
-
         let id = representations.first?.resource.id.hashValue ?? Int(peer.id.toInt64())
         let image = photo?.image ?? TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(id)), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: dimensions, boundingSize: frame.size, intrinsicInsets: NSEdgeInsets())
-        imageView.setSignal(signal: cachedMedia(media: image, arguments: arguments, scale: backingScaleFactor), clearInstantly: false)
-        imageView.setSignal(CallSettingsHooks.shared.chatMessagePhoto(account, ImageMediaReference.standalone(media: image), peer, backingScaleFactor), clearInstantly: false, animate: true, cacheImage: { result in
-            cacheMedia(result, media: image, arguments: arguments, scale: System.backingScale)
+        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: dimensions, boundingSize: size)
+        let scale = System.backingScale
+        imageLayer.display(chatMessagePhoto(account: account, imageReference: .standalone(media: image), peer: peer, scale: scale), arguments: arguments, cached: cachedMedia(media: image, arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: {
+            cacheMedia($0, media: image, arguments: arguments, scale: scale)
         })
-        imageView.set(arguments: arguments)
         if let reference = PeerReference(peer), let resource = image.representations.last?.resource {
             fetch.set(fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .image, reference: .avatar(peer: reference, resource: resource)).start())
         }
     }
 }
 
-private final class ParticipantPhotoMediaSurface: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-}
-
-private final class ParticipantPhotoMedia: LoomNativeControl {
-    let view: NSView = ParticipantPhotoMediaSurface(frame: .zero)
-    private let fallback: NSView
-    private var pages: [NSView]
-    private weak var visible: NSView?
-
-    init(fallback: NSView) {
-        view.wantsLayer = true
-        self.fallback = fallback
-        pages = [fallback]
-    }
-
-    var count: Int { pages.count }
-
-    func setPhotos(_ photos: [TelegramPeerPhotoHolder], make: (TelegramPeerPhoto) -> NSView) {
-        let limited = photos.prefix(10)
-        guard let first = limited.first else { return }
-        if first.value.image.videoRepresentations.isEmpty {
-            pages = [fallback] + limited.dropFirst().map { make($0.value) }
-        } else {
-            pages = limited.map { make($0.value) }
-        }
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let source = element.style.image.split(separator: ":")
-        guard source.count == 4, let index = Int(source[1]), pages.indices.contains(index) else { return }
-        let next = pages[index]
-        guard next !== visible else { return }
-        if animated, visible != nil {
-            let transition = CATransition()
-            if source[2] == "fade" {
-                transition.type = .fade
-            } else {
-                transition.type = .push
-                transition.subtype = source[2] == "pushFromLeft" ? .fromLeft : .fromRight
-            }
-            transition.duration = 0.18
-            transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            view.layer?.add(transition, forKey: kCATransition)
-        }
-        visible?.removeFromSuperview()
-        next.frame = view.bounds
-        next.autoresizingMask = [.width, .height]
-        view.addSubview(next)
-        visible = next
-    }
-}
-
-private final class GroupCallAvatarMenuView: NSView {
-    static let size = NSSize(width: 190, height: 194)
-    private static let source = LoomScreenSource.bundled(id: "calls.participant.photos", bundle: .module)
+private final class ParticipantPhotoGallery {
+    private let fallback: ParticipantPhotoLayer
+    private var layers: [Int: ParticipantPhotoLayer] = [:]
     private let request = MetaDisposable()
 
-    init(peer: Peer, context: any AccountContextProtocol, label: String) {
-        super.init(frame: Self.size.bounds)
-        #if DEBUG
-        let document = try? Self.source.developmentDocument()
-        #else
-        let document = try? Self.source.bundledDocument()
-        #endif
-        guard let document, let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
-        let initialSize = NSSize(width: Self.size.width + 2, height: Self.size.height + 2)
-        let fallback = ParticipantPhotoMediaView(size: initialSize, peer: peer, photo: nil, account: context.account)
-        let media = ParticipantPhotoMedia(fallback: fallback)
-        let cached = syncPeerPhotos(peerId: peer.id)
-        media.setPhotos(cached) { ParticipantPhotoMediaView(size: initialSize, peer: peer, photo: $0, account: context.account) }
-        let loom = LoomView(document: document, context: environment.context, initialState: [
-            "title": .string(label),
-            "gallery": .record(["count": .int(media.count), "loaded": .bool(!cached.isEmpty)]),
-        ], frame: bounds, media: { _, _ in media }, trust: .app)
-        loom.backgroundToken = "clear"
-        loom.acceptsFocus = false
-        loom.autoresizingMask = [.width, .height]
-        addSubview(loom)
-
-        if cached.isEmpty {
-            let photos = peerPhotos(context: context, peerId: peer.id, force: true)
-                |> filter { !$0.isEmpty }
-                |> take(1)
-                |> deliverOnMainQueue
-            let account = context.account
-            request.set(photos.start(next: { [weak loom, weak media] photos in
-                guard let loom, let media else { return }
-                media.setPhotos(photos) { ParticipantPhotoMediaView(size: loom.bounds.size, peer: peer, photo: $0, account: account) }
-                loom.runtime.set("gallery", .record(["count": .int(media.count), "loaded": .bool(true)]))
-            }))
-        }
+    init(fallback: ParticipantPhotoLayer) {
+        self.fallback = fallback
     }
 
-    required init?(coder: NSCoder) {
-        nil
+    deinit { request.dispose() }
+
+    func setPhotos(_ photos: [TelegramPeerPhoto], in loom: LoomView, make: (TelegramPeerPhoto) -> ParticipantPhotoLayer) {
+        guard !photos.isEmpty else { return }
+        loom.runtime.handle("photosLoaded", [.list(photos.map { .bool(!$0.image.videoRepresentations.isEmpty) })])
+        guard let indices = loom.runtime.value(of: "photoIndices")?.asList else { return }
+        layers = Dictionary(uniqueKeysWithValues: indices.compactMap { value in
+            guard let index = value.asInt, photos.indices.contains(index) else { return nil }
+            return (index, make(photos[index]))
+        })
     }
 
-    deinit {
-        request.dispose()
+    func loadPhotos(peer: Peer, context: any AccountContextProtocol, in loom: LoomView) {
+        let account = context.account
+        request.set((peerPhotos(context: context, peerId: peer.id, force: true) |> filter { !$0.isEmpty } |> take(1) |> deliverOnMainQueue).start(next: { [weak loom, weak self] photos in
+            guard let loom, let self else { return }
+            self.setPhotos(photos, in: loom) { ParticipantPhotoLayer(size: loom.bounds.size, peer: peer, photo: $0, account: account) }
+        }))
+    }
+
+    func layer(for element: Element) -> LoomHostedLayer? {
+        let prefix = "participantPhoto:"
+        let source = element.style.image
+        guard source.hasPrefix(prefix), let index = Int(source.dropFirst(prefix.count)) else { return nil }
+        return index == -1 ? fallback : layers[index]
     }
 }
 
 public final class GroupCallAvatarMenuItem: ContextMenuItem {
-    private let label: String
-    private let media: ContextMenuRowView
-
+    private static let size = NSSize(width: 190, height: 194)
+    private static let source = LoomScreenSource.bundled(id: "calls.participant.photos", bundle: .module)
+    private let name: String
+    private let makeMedia: () -> LoomViewSlot
+    private lazy var media = makeMedia()
     public init(_ peer: Peer, context: any AccountContextProtocol) {
-        let label = L.voiceOver.commonPhotoOf(peer.displayTitle)
-        self.label = label
-        self.media = ContextMenuRowView(size: GroupCallAvatarMenuView.size, interactive: true) {
-            GroupCallAvatarMenuView(peer: peer, context: context, label: label)
-        }
+        name = peer.displayTitle
+        makeMedia = { LoomViewSlot(Self.makeView(peer: peer, context: context)) }
         super.init("")
     }
 
-    required public init(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    private static func makeView(peer: Peer, context: any AccountContextProtocol) -> NSView {
+        #if DEBUG
+        let document = try? source.developmentDocument()
+        #else
+        let document = try? source.bundledDocument()
+        #endif
+        guard let document, let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return NSView(frame: size.bounds) }
+        let initialSize = NSSize(width: size.width + 2, height: size.height + 2)
+        let gallery = ParticipantPhotoGallery(fallback: ParticipantPhotoLayer(size: initialSize, peer: peer, photo: nil, account: context.account))
+        let loom = LoomView(document: document, context: environment.context, initialState: ["name": .string(peer.displayTitle)],
+                            frame: size.bounds, layers: gallery.layer(for:), trust: .app, rendersInitially: false)
+        loom.backgroundToken = "clear"
+        loom.acceptsFocus = false
+        loom.autoresizingMask = [.width, .height]
+        let cached = syncPeerPhotos(peerId: peer.id)
+        gallery.setPhotos(cached, in: loom) { ParticipantPhotoLayer(size: initialSize, peer: peer, photo: $0, account: context.account) }
+        loom.updateNow()
+        if cached.isEmpty { gallery.loadPhotos(peer: peer, context: context, in: loom) }
+        return loom
     }
 
-    public override var rowFields: [String: Any] {
-        ["row": "media", "inert": true, "label": label, "media": ["view": media, "fillsWidth": true]]
-    }
+    public override var rowFields: [String: Any] { ["row": "media", "inert": true, "labelKey": "VoiceOver.Common.PhotoOf", "labelArgs": [name], "media": ["view": media, "fillsWidth": true]] }
 }

@@ -1,16 +1,11 @@
-import Cocoa
-import IdentifiedEquatable
-import TGUIKit
+import Foundation
+import Strings
 import Postbox
-import SwiftSignalKit
 import TelegramCore
 import InputView
 import TelegramContext
 import TelegramUtils
 import TelegramMediaImages
-import MediaFetchPolicy
-import MediaSenderTypes
-import MessageUtils
 
 public struct ChatInterfaceSelectionState: Equatable {
     public let selectedIds: Set<MessageId>
@@ -20,15 +15,17 @@ public struct ChatInterfaceSelectionState: Equatable {
         self.selectedIds = selectedIds
         self.lastSelectedId = lastSelectedId
     }
+
     public func withUpdatedSelectedIds(_ ids: Set<MessageId>) -> ChatInterfaceSelectionState {
-        return ChatInterfaceSelectionState(selectedIds: ids, lastSelectedId: self.lastSelectedId)
+        ChatInterfaceSelectionState(selectedIds: ids, lastSelectedId: lastSelectedId)
     }
+
     public func withUpdatedLastSelected(_ lastSelectedId: MessageId?) -> ChatInterfaceSelectionState {
-        return ChatInterfaceSelectionState(selectedIds: self.selectedIds, lastSelectedId: lastSelectedId)
+        ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: lastSelectedId)
     }
 }
 
-public struct ChatInterfaceMessageEffect : Equatable, Codable {
+public struct ChatInterfaceMessageEffect: Equatable, Codable {
     public var effect: AvailableMessageEffects.MessageEffect
     public var fromRect: NSRect?
 
@@ -39,78 +36,61 @@ public struct ChatInterfaceMessageEffect : Equatable, Codable {
 }
 
 public struct ChatInterfaceMessageActionsState: Codable, Equatable {
+    private typealias MessageIdKeys = (peer: StringCodingKey, namespace: StringCodingKey, id: StringCodingKey)
+    private static let closedKeyboardKeys: MessageIdKeys = ("cb.p", "cb.n", "cb.i")
+    private static let processedReplyKeys: MessageIdKeys = ("pb.p", "pb.n", "pb.i")
+
     public let closedButtonKeyboardMessageId: MessageId?
     public let processedSetupReplyMessageId: MessageId?
 
-    public var isEmpty: Bool {
-        return self.closedButtonKeyboardMessageId == nil && self.processedSetupReplyMessageId == nil
-    }
+    public var isEmpty: Bool { closedButtonKeyboardMessageId == nil && processedSetupReplyMessageId == nil }
 
-    public init() {
-        self.closedButtonKeyboardMessageId = nil
-        self.processedSetupReplyMessageId = nil
-    }
-
-    public init(closedButtonKeyboardMessageId: MessageId?, processedSetupReplyMessageId: MessageId?) {
+    public init(closedButtonKeyboardMessageId: MessageId? = nil, processedSetupReplyMessageId: MessageId? = nil) {
         self.closedButtonKeyboardMessageId = closedButtonKeyboardMessageId
         self.processedSetupReplyMessageId = processedSetupReplyMessageId
     }
 
     public init(from decoder: Decoder) throws {
-        
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-        
-        if let closedMessageIdPeerId = (try? container.decodeIfPresent(Int64.self, forKey: "cb.p")), let closedMessageIdNamespace = (try? container.decodeIfPresent(Int32.self, forKey: "cb.n")), let closedMessageIdId = (try? container.decodeIfPresent(Int32.self, forKey: "cb.i")) {
-            self.closedButtonKeyboardMessageId = MessageId(peerId: PeerId(closedMessageIdPeerId), namespace: closedMessageIdNamespace, id: closedMessageIdId)
-        } else {
-            self.closedButtonKeyboardMessageId = nil
-        }
-
-        if let processedMessageIdPeerId = (try? container.decodeIfPresent(Int64.self, forKey: "pb.p")), let processedMessageIdNamespace = (try? container.decodeIfPresent(Int32.self, forKey: "pb.n")), let processedMessageIdId = (try? container.decodeIfPresent(Int32.self, forKey: "pb.i")) {
-            self.processedSetupReplyMessageId = MessageId(peerId: PeerId(processedMessageIdPeerId), namespace: processedMessageIdNamespace, id: processedMessageIdId)
-        } else {
-            self.processedSetupReplyMessageId = nil
-        }
+        closedButtonKeyboardMessageId = Self.decodeMessageId(from: container, keys: Self.closedKeyboardKeys)
+        processedSetupReplyMessageId = Self.decodeMessageId(from: container, keys: Self.processedReplyKeys)
     }
 
     public func encode(to encoder: Encoder) throws {
-        
         var container = encoder.container(keyedBy: StringCodingKey.self)
-        
-        
-        
-        if let id = self.closedButtonKeyboardMessageId {
-            try container.encode(id.peerId.toInt64(), forKey: "cb.p")
-            try container.encode(id.namespace, forKey: "cb.n")
-            try container.encode(id.id, forKey: "cb.i")
-        } else {
-            try container.encodeNil(forKey: "cb.p")
-            try container.encodeNil(forKey: "cb.n")
-            try container.encodeNil(forKey: "cb.i")
-        }
+        try Self.encodeMessageId(closedButtonKeyboardMessageId, to: &container, keys: Self.closedKeyboardKeys)
+        try Self.encodeMessageId(processedSetupReplyMessageId, to: &container, keys: Self.processedReplyKeys)
+    }
 
-        if let processedSetupReplyMessageId = self.processedSetupReplyMessageId {
-            try container.encode(processedSetupReplyMessageId.peerId.toInt64(), forKey: "pb.p")
-            try container.encode(processedSetupReplyMessageId.namespace, forKey: "pb.n")
-            try container.encode(processedSetupReplyMessageId.id, forKey: "pb.i")
+    private static func decodeMessageId(from container: KeyedDecodingContainer<StringCodingKey>, keys: MessageIdKeys) -> MessageId? {
+        guard let peerId = try? container.decodeIfPresent(Int64.self, forKey: keys.peer),
+              let namespace = try? container.decodeIfPresent(Int32.self, forKey: keys.namespace),
+              let id = try? container.decodeIfPresent(Int32.self, forKey: keys.id) else { return nil }
+        return MessageId(peerId: PeerId(peerId), namespace: namespace, id: id)
+    }
+
+    private static func encodeMessageId(_ id: MessageId?, to container: inout KeyedEncodingContainer<StringCodingKey>, keys: MessageIdKeys) throws {
+        if let id {
+            try container.encode(id.peerId.toInt64(), forKey: keys.peer)
+            try container.encode(id.namespace, forKey: keys.namespace)
+            try container.encode(id.id, forKey: keys.id)
         } else {
-            try container.encodeNil(forKey: "pb.p")
-            try container.encodeNil(forKey: "pb.n")
-            try container.encodeNil(forKey: "pb.i")
+            try container.encodeNil(forKey: keys.peer)
+            try container.encodeNil(forKey: keys.namespace)
+            try container.encodeNil(forKey: keys.id)
         }
     }
 
-
-    public func withUpdatedClosedButtonKeyboardMessageId(_ closedButtonKeyboardMessageId: MessageId?) -> ChatInterfaceMessageActionsState {
-        return ChatInterfaceMessageActionsState(closedButtonKeyboardMessageId: closedButtonKeyboardMessageId, processedSetupReplyMessageId: self.processedSetupReplyMessageId)
+    public func withUpdatedClosedButtonKeyboardMessageId(_ id: MessageId?) -> ChatInterfaceMessageActionsState {
+        ChatInterfaceMessageActionsState(closedButtonKeyboardMessageId: id, processedSetupReplyMessageId: processedSetupReplyMessageId)
     }
 
-    public func withUpdatedProcessedSetupReplyMessageId(_ processedSetupReplyMessageId: MessageId?) -> ChatInterfaceMessageActionsState {
-        return ChatInterfaceMessageActionsState(closedButtonKeyboardMessageId: self.closedButtonKeyboardMessageId, processedSetupReplyMessageId: processedSetupReplyMessageId)
+    public func withUpdatedProcessedSetupReplyMessageId(_ id: MessageId?) -> ChatInterfaceMessageActionsState {
+        ChatInterfaceMessageActionsState(closedButtonKeyboardMessageId: closedButtonKeyboardMessageId, processedSetupReplyMessageId: id)
     }
 }
 
-public struct ChatInterfaceHistoryScrollState: Codable, ValueEquatable {
+public struct ChatInterfaceHistoryScrollState: Codable, Equatable {
     public let messageIndex: MessageIndex
     public let relativeOffset: Double
 
@@ -121,41 +101,26 @@ public struct ChatInterfaceHistoryScrollState: Codable, ValueEquatable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-        
-        let peerId = PeerId(try container.decode(Int64.self, forKey: "m.p"))
-        let namespace = try container.decode(Int32.self, forKey: "m.n")
-        let id = try container.decode(Int32.self, forKey: "m.i")
-        let messageId = MessageId(peerId: peerId, namespace: namespace, id: id)
-        let timestamp = try container.decode(Int32.self, forKey: "m.t")
-        
-        self.messageIndex = MessageIndex(id: messageId, timestamp: timestamp)
+        let messageId = MessageId(
+            peerId: PeerId(try container.decode(Int64.self, forKey: "m.p")),
+            namespace: try container.decode(Int32.self, forKey: "m.n"),
+            id: try container.decode(Int32.self, forKey: "m.i")
+        )
+        self.messageIndex = MessageIndex(id: messageId, timestamp: try container.decode(Int32.self, forKey: "m.t"))
         self.relativeOffset = try container.decode(Double.self, forKey: "ro")
     }
 
     public func encode(to encoder: Encoder) throws {
-        
         var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        
-        try container.encode(self.messageIndex.timestamp, forKey: "m.t")
-        try container.encode(self.messageIndex.id.peerId.toInt64(), forKey: "m.p")
-        try container.encode(self.messageIndex.id.namespace, forKey: "m.n")
-        try container.encode(self.messageIndex.id.id, forKey: "m.i")
-        try container.encode(self.relativeOffset, forKey: "ro")
-    }
-
-    public func isValueEqual(to other: ChatInterfaceHistoryScrollState) -> Bool {
-        if self.messageIndex != other.messageIndex {
-            return false
-        }
-        if !self.relativeOffset.isEqual(to: other.relativeOffset) {
-            return false
-        }
-        return true
+        try container.encode(messageIndex.timestamp, forKey: "m.t")
+        try container.encode(messageIndex.id.peerId.toInt64(), forKey: "m.p")
+        try container.encode(messageIndex.id.namespace, forKey: "m.n")
+        try container.encode(messageIndex.id.id, forKey: "m.i")
+        try container.encode(relativeOffset, forKey: "ro")
     }
 }
 
-public enum EditStateLoading : Equatable {
+public enum EditStateLoading: Equatable {
     case none
     case loading
     case progress(Float)
@@ -167,25 +132,17 @@ public struct OpaqueEditedImageData: ValueEquatable {
 
     public init<T: Equatable>(_ value: T) {
         self.value = value
-        self.isEqual = { other in
-            guard let other = other as? T else { return false }
-            return value == other
-        }
+        self.isEqual = { ($0 as? T) == value }
     }
 
-    public func unwrap<T>(as _: T.Type = T.self) -> T? {
-        return value as? T
-    }
-
-    public func isValueEqual(to other: OpaqueEditedImageData) -> Bool {
-        return self.isEqual(other.value)
-    }
+    public func unwrap<T>(as _: T.Type = T.self) -> T? { value as? T }
+    public func isValueEqual(to other: OpaqueEditedImageData) -> Bool { isEqual(other.value) }
 }
 
-public final class ChatEditState : ValueEquatable {
-    public let inputState:ChatTextInputState
+public final class ChatEditState: ValueEquatable {
+    public let inputState: ChatTextInputState
     public let originalMedia: Media?
-    public let message:Message
+    public let message: Message
     public let editMedia: RequestEditMessageMedia
     public let loadingState: EditStateLoading
     public let editedData: OpaqueEditedImageData?
@@ -193,41 +150,22 @@ public final class ChatEditState : ValueEquatable {
     public let addedMedia: Bool
     public let disableUrlPreview: String?
 
-    public init(message:Message, originalMedia: Media? = nil, state:ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil) {
+    public init(message: Message, originalMedia: Media? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil) {
         self.message = message
-        if originalMedia == nil {
-            self.originalMedia = message.anyMedia
-        } else {
-            self.originalMedia = originalMedia
-        }
-        if let state = state {
+        self.originalMedia = originalMedia ?? message.anyMedia
+        if let state {
             self.inputState = state
         } else {
-            var attribute:TextEntitiesMessageAttribute?
-            for attr in message.attributes {
-                if let attr = attr as? TextEntitiesMessageAttribute {
-                    attribute = attr
-                }
-            }
-            var attributes:[ChatTextInputAttribute] = []
-            if let attribute = attribute {
-                let textRange = 0 ..< message.text.length
-                attributes = chatTextAttributes(from: attribute).compactMap { value in
+            let textRange = 0 ..< message.text.length
+            let attributes = (message.attributes.last { $0 is TextEntitiesMessageAttribute } as? TextEntitiesMessageAttribute).map {
+                chatTextAttributes(from: $0).compactMap { value -> ChatTextInputAttribute? in
                     let range = value.range.clamped(to: textRange)
                     return range.isEmpty ? nil : value.updateRange(range)
                 }
-            }
-            
-            let newText = ChatTextInputState(inputText:message.text, selectionRange: message.text.length ..< message.text.length, attributes: attributes).makeAttributeString(addPreAsBlock: true)
-
-            self.inputState = .init(inputText: newText.string, selectionRange: newText.length ..< newText.length, attributes: chatTextAttributes(from: newText))
-
+            } ?? []
+            self.inputState = Updated_ChatTextInputState(string: message.text, attributes: attributes).fencingPreBlocks.textInputState()
         }
-        if let invertMedia {
-            self.invertMedia = invertMedia
-        } else {
-            self.invertMedia = message.invertMedia
-        }
+        self.invertMedia = invertMedia ?? message.invertMedia
         self.loadingState = loadingState
         self.editMedia = editMedia
         self.editedData = editedData
@@ -236,56 +174,55 @@ public final class ChatEditState : ValueEquatable {
     }
 
     public var canEditMedia: Bool {
-        return !message.media.isEmpty && (message.media[0] is TelegramMediaImage || message.media[0] is TelegramMediaFile) && message.pendingProcessingAttribute == nil
-    }
-    public func withUpdatedMedia(_ media: Media) -> ChatEditState {
-        return ChatEditState(message: self.message.withUpdatedMedia([media]).withUpdatedStableVersion(stableVersion: self.message.stableVersion + 1), originalMedia: self.originalMedia ?? self.message.anyMedia, state: self.inputState, loadingState: loadingState, editMedia: .update(AnyMediaReference.standalone(media: media)), editedData: self.editedData, invertMedia: self.invertMedia, addedMedia: self.message.media.isEmpty || self.addedMedia, disableUrlPreview: self.disableUrlPreview)
-    }
-    public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState {
-        return ChatEditState(message: self.message, originalMedia: self.originalMedia, state: self.inputState, loadingState: loadingState, editMedia: self.editMedia, editedData: self.editedData, invertMedia: self.invertMedia, addedMedia: self.addedMedia, disableUrlPreview: self.disableUrlPreview)
-    }
-    public func withUpdated(state:ChatTextInputState) -> ChatEditState {
-        return ChatEditState(message: self.message, originalMedia: self.originalMedia, state: state, loadingState: loadingState, editMedia: self.editMedia, editedData: self.editedData, invertMedia: self.invertMedia, addedMedia: self.addedMedia, disableUrlPreview: self.disableUrlPreview)
+        !message.media.isEmpty && (message.media[0] is TelegramMediaImage || message.media[0] is TelegramMediaFile) && message.pendingProcessingAttribute == nil
     }
 
-    public func withUpdatedEditedData(_ editedData: OpaqueEditedImageData?) -> ChatEditState {
-        return ChatEditState(message: self.message, originalMedia: self.originalMedia, state: self.inputState, loadingState: self.loadingState, editMedia: self.editMedia, editedData: editedData, invertMedia: self.invertMedia, addedMedia: self.addedMedia, disableUrlPreview: self.disableUrlPreview)
+    private func copy(message: Message? = nil, originalMedia: Media?? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading? = nil, editMedia: RequestEditMessageMedia? = nil, editedData: OpaqueEditedImageData?? = nil, invertMedia: Bool? = nil, addedMedia: Bool? = nil, disableUrlPreview: String?? = nil) -> ChatEditState {
+        ChatEditState(
+            message: message ?? self.message, originalMedia: originalMedia ?? self.originalMedia,
+            state: state ?? self.inputState, loadingState: loadingState ?? self.loadingState,
+            editMedia: editMedia ?? self.editMedia, editedData: editedData ?? self.editedData,
+            invertMedia: invertMedia ?? self.invertMedia, addedMedia: addedMedia ?? self.addedMedia,
+            disableUrlPreview: disableUrlPreview ?? self.disableUrlPreview
+        )
     }
-    public func withUpdatedDisableUrlPreview(_ disableUrlPreview: String?) -> ChatEditState {
-        return ChatEditState(message: self.message, originalMedia: self.originalMedia, state: self.inputState, loadingState: self.loadingState, editMedia: self.editMedia, editedData: self.editedData, invertMedia: self.invertMedia, addedMedia: self.addedMedia, disableUrlPreview: disableUrlPreview)
+
+    public func withUpdatedMedia(_ media: Media) -> ChatEditState {
+        copy(
+            message: message.withUpdatedMedia([media]).withUpdatedStableVersion(stableVersion: message.stableVersion + 1),
+            originalMedia: originalMedia ?? message.anyMedia,
+            editMedia: .update(AnyMediaReference.standalone(media: media)),
+            addedMedia: message.media.isEmpty || addedMedia
+        )
     }
-    public func withUpdatedInvertMedia(_ invertMedia: Bool) -> ChatEditState {
-        return ChatEditState(message: self.message, originalMedia: self.originalMedia, state: self.inputState, loadingState: self.loadingState, editMedia: self.editMedia, editedData: self.editedData, invertMedia: invertMedia, addedMedia: self.addedMedia, disableUrlPreview: self.disableUrlPreview)
-    }
+
+    public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState { copy(loadingState: loadingState) }
+    public func withUpdated(state: ChatTextInputState) -> ChatEditState { copy(state: state) }
+    public func withUpdatedEditedData(_ editedData: OpaqueEditedImageData?) -> ChatEditState { copy(editedData: .some(editedData)) }
+    public func withUpdatedDisableUrlPreview(_ disableUrlPreview: String?) -> ChatEditState { copy(disableUrlPreview: .some(disableUrlPreview)) }
+    public func withUpdatedInvertMedia(_ invertMedia: Bool) -> ChatEditState { copy(invertMedia: invertMedia) }
 
     public func isValueEqual(to other: ChatEditState) -> Bool {
         let lhs = self
         let rhs = other
-        return lhs.message.id == rhs.message.id && lhs.message.stableId == rhs.message.stableId && lhs.inputState == rhs.inputState && lhs.loadingState == rhs.loadingState && lhs.editMedia == rhs.editMedia && lhs.editedData == rhs.editedData && lhs.invertMedia == rhs.invertMedia && lhs.addedMedia == rhs.addedMedia && lhs.disableUrlPreview == rhs.disableUrlPreview
+        return lhs.message.id == rhs.message.id && lhs.message.stableId == rhs.message.stableId && lhs.inputState == rhs.inputState
+            && lhs.loadingState == rhs.loadingState && lhs.editMedia == rhs.editMedia && lhs.editedData == rhs.editedData
+            && lhs.invertMedia == rhs.invertMedia && lhs.addedMedia == rhs.addedMedia && lhs.disableUrlPreview == rhs.disableUrlPreview
     }
-
 }
-
 
 public struct ChatInterfaceTempState: Equatable {
     public let editState: ChatEditState?
-
-    public init(editState: ChatEditState?) {
-        self.editState = editState
-    }
+    public init(editState: ChatEditState?) { self.editState = editState }
 }
 
-
 public struct ChatInterfaceState: Codable, ValueEquatable {
-    
     public struct ChannelSuggestPost: Equatable {
-        
-        public enum Mode : Equatable {
+        public enum Mode: Equatable {
             case new
             case suggest(MessageId)
             case edit(MessageId)
         }
-        
         public var amount: CurrencyAmount?
         public var date: Int32?
         public var mode: Mode
@@ -295,189 +232,72 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
             self.date = date
             self.mode = mode
         }
-        
+
         public var attribute: SuggestedPostMessageAttribute {
-            return SuggestedPostMessageAttribute(amount: amount, timestamp: date, state: nil)
+            SuggestedPostMessageAttribute(amount: amount, timestamp: date, state: nil)
         }
     }
-    
-    
-    public func isValueEqual(to other: ChatInterfaceState) -> Bool {
-        let lhs = self
-        let rhs = other
-        return lhs.associatedMessageIds == rhs.associatedMessageIds && lhs.historyScrollMessageIndex == rhs.historyScrollMessageIndex && lhs.historyScrollState == rhs.historyScrollState && lhs.editState == rhs.editState && lhs.timestamp == rhs.timestamp && lhs.inputState == rhs.inputState && lhs.replyMessageId == rhs.replyMessageId && lhs.forwardMessageIds == rhs.forwardMessageIds && lhs.dismissedPinnedMessageId == rhs.dismissedPinnedMessageId && lhs.composeDisableUrlPreview == rhs.composeDisableUrlPreview && lhs.dismissedForceReplyId == rhs.dismissedForceReplyId && lhs.messageActionsState == rhs.messageActionsState && isEqualMessageList(lhs: lhs.forwardMessages, rhs: rhs.forwardMessages) && lhs.hideSendersName == rhs.hideSendersName && lhs.themeEditing == rhs.themeEditing && lhs.hideCaptions == rhs.hideCaptions && lhs.revealedSpoilers == rhs.revealedSpoilers && lhs.tempSenderName == rhs.tempSenderName && lhs.linkBelowMessage == rhs.linkBelowMessage && lhs.largeMedia == rhs.largeMedia && lhs.messageEffect == rhs.messageEffect && lhs.suggestPost == rhs.suggestPost
+
+    public private(set) var historyScrollState: ChatInterfaceHistoryScrollState?
+    public private(set) var editState: ChatEditState?
+    public private(set) var timestamp: Int32
+    public private(set) var inputState: ChatTextInputState
+    public private(set) var replyMessageId: EngineMessageReplySubject?
+    public private(set) var replyMessage: Message?
+    public private(set) var themeEditing: Bool
+    public private(set) var forwardMessageIds: [MessageId]
+    public private(set) var hideSendersName: Bool
+    public private(set) var hideCaptions: Bool
+    public private(set) var suggestPost: ChannelSuggestPost?
+    public private(set) var linkBelowMessage: Bool
+    public private(set) var largeMedia: Bool?
+    public private(set) var tempSenderName: Bool?
+    public private(set) var forwardMessages: [Message]
+    public private(set) var dismissedPinnedMessageId: [MessageId]
+    public private(set) var composeDisableUrlPreview: String?
+    public private(set) var dismissedForceReplyId: MessageId?
+    public private(set) var revealedSpoilers: Set<MessageId>
+    public private(set) var messageActionsState: ChatInterfaceMessageActionsState
+    public private(set) var messageEffect: ChatInterfaceMessageEffect?
+
+    public var historyScrollMessageIndex: MessageIndex? { historyScrollState?.messageIndex }
+    public var effectiveComposeDisableUrlPreview: String? { editState != nil ? editState?.disableUrlPreview : composeDisableUrlPreview }
+
+    public func isValueEqual(to rhs: ChatInterfaceState) -> Bool {
+        historyScrollState == rhs.historyScrollState && editState == rhs.editState && timestamp == rhs.timestamp
+            && inputState == rhs.inputState && replyMessageId == rhs.replyMessageId && forwardMessageIds == rhs.forwardMessageIds
+            && dismissedPinnedMessageId == rhs.dismissedPinnedMessageId && composeDisableUrlPreview == rhs.composeDisableUrlPreview
+            && dismissedForceReplyId == rhs.dismissedForceReplyId && messageActionsState == rhs.messageActionsState
+            && isEqualMessageList(lhs: forwardMessages, rhs: rhs.forwardMessages) && hideSendersName == rhs.hideSendersName
+            && themeEditing == rhs.themeEditing && hideCaptions == rhs.hideCaptions && revealedSpoilers == rhs.revealedSpoilers
+            && tempSenderName == rhs.tempSenderName && linkBelowMessage == rhs.linkBelowMessage && largeMedia == rhs.largeMedia
+            && messageEffect == rhs.messageEffect && suggestPost == rhs.suggestPost
     }
 
-    public var associatedMessageIds: [MessageId] {
-        return []
-    }
-
-
-
-    public var historyScrollMessageIndex: MessageIndex? {
-        return self.historyScrollState?.messageIndex
-    }
-
-    public let historyScrollState: ChatInterfaceHistoryScrollState?
-    public let editState:ChatEditState?
-    public let timestamp: Int32
-    public let inputState: ChatTextInputState
-    public let replyMessageId: EngineMessageReplySubject?
-    public let replyMessage: Message?
-    public let themeEditing: Bool
-
-    public let forwardMessageIds: [MessageId]
-    public let hideSendersName: Bool
-    public let hideCaptions: Bool
-    
-    public let suggestPost: ChannelSuggestPost?
-    
-    public let linkBelowMessage: Bool
-    public let largeMedia: Bool?
-
-    public let tempSenderName: Bool?
-    public let forwardMessages: [Message]
-    public let dismissedPinnedMessageId:[MessageId]
-    public let composeDisableUrlPreview: String?
-    public let dismissedForceReplyId: MessageId?
-    public let revealedSpoilers:Set<MessageId>
-
-    public let messageActionsState: ChatInterfaceMessageActionsState
-    public let messageEffect: ChatInterfaceMessageEffect?
-    
     public static func parse(_ state: OpaqueChatInterfaceState?, peerId: PeerId?, threadId: Int64?, context: (any AccountContextProtocol)?) -> ChatInterfaceState? {
-        guard let state = state else {
-            return nil
-        }
-        guard let opaqueData = state.opaqueData else {
-            return ChatInterfaceState().withUpdatedSynchronizeableInputState(state.synchronizeableInputState).updatedEditState({ _ in
-                return ChatHistoryModelHooks.shared.getChatInterfaceTempState(context, peerId, threadId)?.editState
-            })
-        }
-        guard var decodedState = try? EngineDecoder.decode(ChatInterfaceState.self, from: opaqueData) else {
-            return ChatInterfaceState().withUpdatedSynchronizeableInputState(state.synchronizeableInputState).updatedEditState({ _ in
-                return ChatHistoryModelHooks.shared.getChatInterfaceTempState(context, peerId, threadId)?.editState
-            })
-        }
-        decodedState = decodedState
+        guard let state else { return nil }
+        let decoded = state.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) } ?? ChatInterfaceState()
+        return decoded
             .withUpdatedSynchronizeableInputState(state.synchronizeableInputState)
-            .updatedEditState({ _ in
-                return ChatHistoryModelHooks.shared.getChatInterfaceTempState(context, peerId, threadId)?.editState
-            })
-        return decodedState
-
+            .updatedEditState { _ in ChatHistoryModelHooks.shared.getChatInterfaceTempState(context, peerId, threadId)?.editState }
     }
 
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
+    public init() { self.init(timestamp: 0) }
 
-        try container.encode(self.timestamp, forKey: "ts")
-        try container.encode(self.inputState, forKey: "is")
-        if let reply = self.replyMessageId {
-            try container.encode(reply, forKey: "reply")
-        }
-
-        try container.encode(EngineMessage.Id.encodeArrayToData(self.forwardMessageIds), forKey: "fm")
-        try container.encode(self.hideCaptions, forKey: "f.hc")
-        try container.encode(self.hideSendersName, forKey: "f.sn")
-
-
-        if self.messageActionsState.isEmpty {
-            try container.encodeNil(forKey: "as")
-        } else {
-            try container.encode(self.messageActionsState, forKey: "as")
-        }
-
-        try container.encode(EngineMessage.Id.encodeArrayToData(dismissedPinnedMessageId), forKey: "dpl")
-
-
-        if let composeDisableUrlPreview = self.composeDisableUrlPreview {
-            try container.encode(composeDisableUrlPreview, forKey: "dup")
-        } else {
-            try container.encodeNil(forKey: "dup")
-        }
-
-        if let historyScrollState = self.historyScrollState {
-            try container.encode(historyScrollState, forKey: "hss")
-        } else {
-            try container.encodeNil(forKey: "hss")
-        }
-
-        if let dismissedForceReplyId = self.dismissedForceReplyId {
-            try container.encode(dismissedForceReplyId, forKey: "dismissed_force_reply")
-        }
-        
-        if let messageEffect {
-            try container.encode(messageEffect, forKey: "me")
-        }
-    }
-    
-
-    public var synchronizeableInputState: SynchronizeableChatInputState? {
-        if self.inputState.inputText.isEmpty && self.replyMessageId == nil {
-            return nil
-        } else {
-            return SynchronizeableChatInputState(replySubject: self.replyMessageId, text: self.inputState.inputText, entities: self.inputState.messageTextEntities(), timestamp: self.timestamp, textSelection: self.inputState.selectionRange, messageEffectId: self.messageEffect?.effect.id, suggestedPost: self.suggestPost.flatMap { value in
-                switch value.mode {
-                case .new:
-                    return .init(price: value.amount, timestamp: value.date)
-                default:
-                    return nil
-                }
-            })
-        }
-    }
-
-    public func withUpdatedSynchronizeableInputState(_ state: SynchronizeableChatInputState?) -> ChatInterfaceState {
-        var result = self
-        if let state = state {
-            let selectRange = state.textSelection ?? state.text.length ..< state.text.length
-            let inputState: ChatTextInputState
-            if self.inputState.inputText == state.text && self.inputState.messageTextEntities() == state.entities {
-                inputState = self.inputState.withUpdatedRange(selectRange)
-            } else {
-                let restored = ChatTextInputState(inputText: state.text, selectionRange: selectRange, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: state.entities)))
-                inputState = ChatTextInputState(attributedText: chatInputTextExcludingAnalytics(restored.attributedString()), selectionRange: selectRange)
-            }
-            result = result.withUpdatedInputState(inputState)
-                .withUpdatedReplyMessageId(state.replySubject)
-                .withUpdatedTimestamp(timestamp)
-        } else {
-            result = result.withUpdatedInputState(.init()).withUpdatedHistoryScrollState(self.historyScrollState)
-        }
-        return result
-    }
-
-
-    public init() {
-        self.timestamp = 0
-        self.inputState = ChatTextInputState()
-        self.replyMessageId = nil
-        self.replyMessage = nil
-        self.forwardMessageIds = []
-        self.forwardMessages = []
-        self.messageActionsState = ChatInterfaceMessageActionsState()
-        self.dismissedPinnedMessageId = []
-        self.composeDisableUrlPreview = nil
-        self.historyScrollState = nil
-        self.dismissedForceReplyId = nil
-        self.editState = nil
-        self.hideSendersName = false
-        self.themeEditing = false
-        self.hideCaptions = false
-        self.tempSenderName = nil
-        self.revealedSpoilers = Set()
-        self.linkBelowMessage = true
-        self.largeMedia = nil
-        self.messageEffect = nil
-        self.suggestPost = nil
-    }
-
-    public init(timestamp: Int32, inputState: ChatTextInputState, replyMessageId: EngineMessageReplySubject?, replyMessage: Message?, forwardMessageIds: [MessageId], messageActionsState:ChatInterfaceMessageActionsState, dismissedPinnedMessageId: [MessageId], composeDisableUrlPreview: String?, historyScrollState: ChatInterfaceHistoryScrollState?, dismissedForceReplyId: MessageId?, editState: ChatEditState?, forwardMessages:[Message], hideSendersName: Bool, themeEditing: Bool, hideCaptions: Bool, revealedSpoilers: Set<MessageId>, tempSenderName: Bool?, linkBelowMessage: Bool, largeMedia: Bool?, messageEffect: ChatInterfaceMessageEffect?, suggestPost: ChannelSuggestPost?) {
+    public init(timestamp: Int32, inputState: ChatTextInputState = ChatTextInputState(),
+                replyMessageId: EngineMessageReplySubject? = nil, replyMessage: Message? = nil,
+                forwardMessageIds: [MessageId] = [], messageActionsState: ChatInterfaceMessageActionsState = ChatInterfaceMessageActionsState(),
+                dismissedPinnedMessageId: [MessageId] = [], composeDisableUrlPreview: String? = nil,
+                historyScrollState: ChatInterfaceHistoryScrollState? = nil, dismissedForceReplyId: MessageId? = nil,
+                editState: ChatEditState? = nil, forwardMessages: [Message] = [],
+                hideSendersName: Bool = false, themeEditing: Bool = false, hideCaptions: Bool = false,
+                revealedSpoilers: Set<MessageId> = [], tempSenderName: Bool? = nil,
+                linkBelowMessage: Bool = true, largeMedia: Bool? = nil,
+                messageEffect: ChatInterfaceMessageEffect? = nil, suggestPost: ChannelSuggestPost? = nil) {
         self.timestamp = timestamp
         self.inputState = inputState
         self.replyMessageId = replyMessageId
+        self.replyMessage = replyMessage
         self.forwardMessageIds = forwardMessageIds
         self.messageActionsState = messageActionsState
         self.dismissedPinnedMessageId = dismissedPinnedMessageId
@@ -485,7 +305,6 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         self.historyScrollState = historyScrollState
         self.dismissedForceReplyId = dismissedForceReplyId
         self.editState = editState
-        self.replyMessage = replyMessage
         self.forwardMessages = forwardMessages
         self.hideSendersName = hideSendersName
         self.themeEditing = themeEditing
@@ -499,190 +318,117 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     }
 
     public init(from decoder: Decoder) throws {
-        
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-
-
-        
-        self.timestamp = (try? container.decode(Int32.self, forKey: "ts")) ?? 0
-        if let inputState = try? container.decode(ChatTextInputState.self, forKey: "is") {
-            self.inputState = inputState
-        } else {
-            self.inputState = ChatTextInputState()
-        }
-
-        self.replyMessageId = try container.decodeIfPresent(EngineMessageReplySubject.self, forKey: "reply")
-
-        if let forwardMessageIdsData = try container.decodeIfPresent(Data.self, forKey: "fm") {
-            self.forwardMessageIds = EngineMessage.Id.decodeArrayFromData(forwardMessageIdsData)
-        } else {
-            self.forwardMessageIds = []
-        }
-        if let hideCaptions = try container.decodeIfPresent(Bool.self, forKey: "f.hc") {
-            self.hideCaptions = hideCaptions
-        } else {
-            self.hideCaptions = false
-        }
-        if let hideSendersName = try container.decodeIfPresent(Bool.self, forKey: "f.sn") {
-            self.hideSendersName = hideSendersName
-        } else {
-            self.hideSendersName = false
-        }
-
-        if let messageActionsState = try container.decodeIfPresent(ChatInterfaceMessageActionsState.self, forKey: "as") {
-            self.messageActionsState = messageActionsState
-        } else {
-            self.messageActionsState = ChatInterfaceMessageActionsState()
-        }
-
-
-        if let dismissedPinnedData = try container.decodeIfPresent(Data.self, forKey: "dpl") {
-            self.dismissedPinnedMessageId = EngineMessage.Id.decodeArrayFromData(dismissedPinnedData)
-        } else {
-            self.dismissedPinnedMessageId = []
-        }
-
-        self.composeDisableUrlPreview = try container.decodeIfPresent(String.self, forKey: "dup")
-        
-
-        self.historyScrollState = try container.decodeIfPresent(ChatInterfaceHistoryScrollState.self, forKey: "hss")
-
-
-        self.dismissedForceReplyId = try container.decodeIfPresent(MessageId.self, forKey: "dismissed_force_reply")
-        self.messageEffect = try container.decodeIfPresent(ChatInterfaceMessageEffect.self, forKey: "me")
-        
-        self.editState = nil
-        self.replyMessage = nil
-        self.forwardMessages = []
-        self.themeEditing = false
-        self.revealedSpoilers = Set()
-        self.tempSenderName = nil
-        self.linkBelowMessage = true
-        self.largeMedia = nil
-        self.suggestPost = nil
+        let c = try decoder.container(keyedBy: StringCodingKey.self)
+        self.init(
+            timestamp: (try? c.decode(Int32.self, forKey: "ts")) ?? 0,
+            inputState: (try? c.decode(ChatTextInputState.self, forKey: "is")) ?? ChatTextInputState(),
+            replyMessageId: try c.decodeIfPresent(EngineMessageReplySubject.self, forKey: "reply"),
+            forwardMessageIds: try c.decodeIfPresent(Data.self, forKey: "fm").map(EngineMessage.Id.decodeArrayFromData) ?? [],
+            messageActionsState: try c.decodeIfPresent(ChatInterfaceMessageActionsState.self, forKey: "as") ?? ChatInterfaceMessageActionsState(),
+            dismissedPinnedMessageId: try c.decodeIfPresent(Data.self, forKey: "dpl").map(EngineMessage.Id.decodeArrayFromData) ?? [],
+            composeDisableUrlPreview: try c.decodeIfPresent(String.self, forKey: "dup"),
+            historyScrollState: try c.decodeIfPresent(ChatInterfaceHistoryScrollState.self, forKey: "hss"),
+            dismissedForceReplyId: try c.decodeIfPresent(MessageId.self, forKey: "dismissed_force_reply"),
+            hideSendersName: try c.decodeIfPresent(Bool.self, forKey: "f.sn") ?? false,
+            hideCaptions: try c.decodeIfPresent(Bool.self, forKey: "f.hc") ?? false,
+            messageEffect: try c.decodeIfPresent(ChatInterfaceMessageEffect.self, forKey: "me")
+        )
     }
 
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: StringCodingKey.self)
+        try c.encode(timestamp, forKey: "ts")
+        try c.encode(inputState, forKey: "is")
+        try c.encodeIfPresent(replyMessageId, forKey: "reply")
+        try c.encode(EngineMessage.Id.encodeArrayToData(forwardMessageIds), forKey: "fm")
+        try c.encode(hideCaptions, forKey: "f.hc")
+        try c.encode(hideSendersName, forKey: "f.sn")
+        if messageActionsState.isEmpty { try c.encodeNil(forKey: "as") } else { try c.encode(messageActionsState, forKey: "as") }
+        try c.encode(EngineMessage.Id.encodeArrayToData(dismissedPinnedMessageId), forKey: "dpl")
+        if let composeDisableUrlPreview { try c.encode(composeDisableUrlPreview, forKey: "dup") } else { try c.encodeNil(forKey: "dup") }
+        if let historyScrollState { try c.encode(historyScrollState, forKey: "hss") } else { try c.encodeNil(forKey: "hss") }
+        try c.encodeIfPresent(dismissedForceReplyId, forKey: "dismissed_force_reply")
+        try c.encodeIfPresent(messageEffect, forKey: "me")
+    }
+
+    public var synchronizeableInputState: SynchronizeableChatInputState? {
+        guard !inputState.inputText.isEmpty || replyMessageId != nil else { return nil }
+        return SynchronizeableChatInputState(
+            replySubject: replyMessageId, text: inputState.inputText, entities: inputState.messageTextEntities(),
+            timestamp: timestamp, textSelection: inputState.selectionRange, messageEffectId: messageEffect?.effect.id,
+            suggestedPost: suggestPost.flatMap { $0.mode == .new ? .init(price: $0.amount, timestamp: $0.date) : nil }
+        )
+    }
+
+    public func withUpdatedSynchronizeableInputState(_ state: SynchronizeableChatInputState?) -> ChatInterfaceState {
+        guard let state else { return withUpdatedInputState(.init()) }
+        let selectRange = state.textSelection ?? state.text.length ..< state.text.length
+        let updatedInput: ChatTextInputState
+        if inputState.inputText == state.text && inputState.messageTextEntities() == state.entities {
+            updatedInput = inputState.withUpdatedRange(selectRange)
+        } else {
+            let restored = ChatTextInputState(inputText: state.text, selectionRange: selectRange, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: state.entities)))
+            updatedInput = restored.textInputState().excludingAnalytics.textInputState()
+        }
+        return withUpdatedInputState(updatedInput).withUpdatedReplyMessageId(state.replySubject).withUpdatedTimestamp(state.timestamp)
+    }
+
+    private func updating(_ modify: (inout Self) -> Void) -> Self {
+        var copy = self
+        modify(&copy)
+        return copy
+    }
 
     public func withUpdatedInputState(_ inputState: ChatTextInputState) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.editState == nil ? inputState : self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState?.withUpdated(state: inputState), forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func withAddedDismissedPinnedIds(_ dismissedPinnedId: [MessageId]) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: (self.dismissedPinnedMessageId + dismissedPinnedId).uniqueElements, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func withUpdatedDismissedForceReplyId(_ dismissedId: MessageId?) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: dismissedId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func updatedEditState(_ f:(ChatEditState?)->ChatEditState?) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: f(self.editState), forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func withEditMessage(_ message:Message) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: ChatEditState(message: message), forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func withoutEditMessage() -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: nil, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost.flatMap { $0.mode == .new ? $0 : nil })
-    }
-
-    public func withUpdatedReplyMessageId(_ replyMessageId: EngineMessageReplySubject?) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: replyMessageId, replyMessage: nil, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func withUpdatedReplyMessage(_ replyMessage: Message?) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func withUpdatedForwardMessageIds(_ forwardMessageIds: [MessageId]) -> ChatInterfaceState {
-        let keepOptions = !forwardMessageIds.isEmpty && !self.forwardMessageIds.isEmpty
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: keepOptions ? self.hideSendersName : false, themeEditing: self.themeEditing, hideCaptions: keepOptions ? self.hideCaptions : false, revealedSpoilers: self.revealedSpoilers, tempSenderName: keepOptions ? self.tempSenderName : nil,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func withUpdatedForwardMessages(_ forwardMessages: [Message]) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: forwardMessages, hideSendersName: hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-    
-   
-
-    public func withoutForwardMessages() -> ChatInterfaceState {
-        return self.withUpdatedForwardMessageIds([])
-    }
-
-    public func withUpdatedTimestamp(_ timestamp: Int32) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-
-    public func withUpdatedMessageActionsState(_ f: (ChatInterfaceMessageActionsState) -> ChatInterfaceMessageActionsState) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:f(self.messageActionsState), dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public var effectiveComposeDisableUrlPreview: String? {
-        if let editState = self.editState {
-            return editState.disableUrlPreview
+        updating {
+            if $0.editState == nil { $0.inputState = inputState }
+            $0.editState = $0.editState?.withUpdated(state: inputState)
         }
-        return self.composeDisableUrlPreview
+    }
+
+    public func withAddedDismissedPinnedIds(_ ids: [MessageId]) -> ChatInterfaceState { updating { $0.dismissedPinnedMessageId = ($0.dismissedPinnedMessageId + ids).uniqueElements } }
+    public func withUpdatedDismissedForceReplyId(_ id: MessageId?) -> ChatInterfaceState { updating { $0.dismissedForceReplyId = id } }
+    public func updatedEditState(_ f: (ChatEditState?) -> ChatEditState?) -> ChatInterfaceState { updating { $0.editState = f($0.editState) } }
+    public func withEditMessage(_ message: Message) -> ChatInterfaceState { updating { $0.editState = ChatEditState(message: message) } }
+    public func withoutEditMessage() -> ChatInterfaceState { updating { $0.editState = nil; $0.suggestPost = $0.suggestPost.flatMap { $0.mode == .new ? $0 : nil } } }
+    public func withUpdatedReplyMessageId(_ id: EngineMessageReplySubject?) -> ChatInterfaceState { updating { $0.replyMessageId = id; $0.replyMessage = nil } }
+    public func withUpdatedReplyMessage(_ message: Message?) -> ChatInterfaceState { updating { $0.replyMessage = message } }
+    public func withUpdatedForwardMessages(_ messages: [Message]) -> ChatInterfaceState { updating { $0.forwardMessages = messages } }
+    public func withoutForwardMessages() -> ChatInterfaceState { withUpdatedForwardMessageIds([]) }
+    public func withUpdatedTimestamp(_ timestamp: Int32) -> ChatInterfaceState { updating { $0.timestamp = timestamp } }
+    public func withUpdatedMessageActionsState(_ f: (ChatInterfaceMessageActionsState) -> ChatInterfaceMessageActionsState) -> ChatInterfaceState { updating { $0.messageActionsState = f($0.messageActionsState) } }
+    public func withUpdatedHistoryScrollState(_ state: ChatInterfaceHistoryScrollState?) -> ChatInterfaceState { updating { $0.historyScrollState = state } }
+    public func withUpdatedThemeEditing(_ editing: Bool) -> ChatInterfaceState { updating { $0.themeEditing = editing } }
+    public func withRevealedSpoiler(_ messageId: MessageId) -> ChatInterfaceState { updating { $0.revealedSpoilers.insert(messageId) } }
+    public func withUpdatedHideCaption(_ hideCaption: Bool) -> ChatInterfaceState { updating { $0.hideCaptions = hideCaption } }
+    public func withUpdatedLinkBelowMessage(_ value: Bool) -> ChatInterfaceState { updating { $0.linkBelowMessage = value } }
+    public func withUpdatedLargeMedia(_ value: Bool) -> ChatInterfaceState { updating { $0.largeMedia = value } }
+    public func withUpdatedMessageEffect(_ effect: ChatInterfaceMessageEffect?) -> ChatInterfaceState { updating { $0.messageEffect = effect } }
+    public func withRemovedEffectRect() -> ChatInterfaceState { updating { $0.messageEffect = $0.messageEffect.map { .init(effect: $0.effect, fromRect: nil) } } }
+    public func withUpdatedSuggestPost(_ post: ChannelSuggestPost?) -> ChatInterfaceState { updating { $0.suggestPost = post } }
+
+    public func withUpdatedForwardMessageIds(_ ids: [MessageId]) -> ChatInterfaceState {
+        let keep = !ids.isEmpty && !forwardMessageIds.isEmpty
+        return updating {
+            $0.forwardMessageIds = ids
+            if !keep {
+                $0.hideSendersName = false
+                $0.hideCaptions = false
+                $0.tempSenderName = nil
+            }
+        }
     }
 
     public func withUpdatedEffectiveComposeDisableUrlPreview(_ disableUrlPreview: String?) -> ChatInterfaceState {
-        if self.editState != nil {
-            return self.updatedEditState { $0?.withUpdatedDisableUrlPreview(disableUrlPreview) }
-        }
-        return self.withUpdatedComposeDisableUrlPreview(disableUrlPreview)
+        editState != nil
+            ? updatedEditState { $0?.withUpdatedDisableUrlPreview(disableUrlPreview) }
+            : updating { $0.composeDisableUrlPreview = disableUrlPreview }
     }
 
-    public func withUpdatedComposeDisableUrlPreview(_ disableUrlPreview: String?) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState: self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: disableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func withUpdatedHistoryScrollState(_ historyScrollState: ChatInterfaceHistoryScrollState?) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState: self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-    
-    public func withUpdatedThemeEditing(_ themeEditing: Bool) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState: self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-    
-    public func withRevealedSpoiler(_ messageId: MessageId) -> ChatInterfaceState {
-        var set = self.revealedSpoilers
-        set.insert(messageId)
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState: self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: set, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-
-    public func withUpdatedHideCaption(_ hideCaption: Bool) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState: self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: hideCaption, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-    
     public func withUpdatedHideSendersName(_ hideSendersName: Bool, saveTempValue: Bool) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: saveTempValue ? hideSendersName : self.tempSenderName, linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-    
-    public func withUpdatedLinkBelowMessage(_ linkBelowMessage: Bool) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName, linkBelowMessage: linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-    
-    public func withUpdatedLargeMedia(_ largeMedia: Bool) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName, linkBelowMessage: self.linkBelowMessage, largeMedia: largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
-    }
-    
-    public func withUpdatedMessageEffect(_ messageEffect: ChatInterfaceMessageEffect?) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName, linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: messageEffect, suggestPost: self.suggestPost)
-    }
-    
-    public func withRemovedEffectRect() -> ChatInterfaceState {
-        let messageEffect: ChatInterfaceMessageEffect?
-        if let effect = self.messageEffect {
-            messageEffect = .init(effect: effect.effect, fromRect: nil)
-        } else {
-            messageEffect = nil
+        updating {
+            $0.hideSendersName = hideSendersName
+            if saveTempValue { $0.tempSenderName = hideSendersName }
         }
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName, linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: messageEffect, suggestPost: self.suggestPost)
-    }
-    
-    
-    public func withUpdatedSuggestPost(_ suggestPost: ChannelSuggestPost?) -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: self.editState, forwardMessages: self.forwardMessages, hideSendersName: hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName, linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: suggestPost)
     }
 }

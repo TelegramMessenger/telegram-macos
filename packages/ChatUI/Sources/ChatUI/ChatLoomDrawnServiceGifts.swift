@@ -1,57 +1,48 @@
 import Cocoa
-import ChatHistoryModel
 import HostedRows
 import LoomCore
 import LoomUI
-import TGUIKit
 
 extension ChatLoomDrawnService {
-    static func appendServiceBlock(_ image: CGImage?, origin: CGPoint, frame: CGRect, blur: Bool, tint: @autoclosure () -> NSColor, into result: inout Self) {
-        if blur {
-            result.layers.append(.blur(frame, tint: tint(), radius: 0, material: materialWindow, mask: image))
-        } else if let image {
-            let size = image.backingSize
-            result.layers.append(.picture(image, CGRect(x: frame.minX + origin.x, y: frame.minY + origin.y,
-                                                        width: size.width, height: size.height), flipped: true))
-        }
-    }
-
+    @available(macOS 10.15, *)
     final class WalletRows {
         private struct Entry {
             weak var item: HostedRowItem?
-            weak var view: NSView?
+            weak var surface: ChatWalletTransferSurface?
         }
 
         private var entries: [ObjectIdentifier: Entry] = [:]
 
-        func register(_ view: NSView, item: HostedRowItem) {
-            entries = entries.filter { $0.value.item != nil && $0.value.view != nil && $0.value.view !== view }
-            entries[ObjectIdentifier(item)] = Entry(item: item, view: view)
+        func register(_ surface: ChatWalletTransferSurface, item: HostedRowItem) {
+            entries = entries.filter { $0.value.item != nil && $0.value.surface != nil && $0.value.surface !== surface }
+            entries[ObjectIdentifier(item)] = Entry(item: item, surface: surface)
         }
 
-        func view(for item: HostedRowItem) -> NSView? {
+        func surface(for item: HostedRowItem) -> ChatWalletTransferSurface? {
             guard let entry = entries[ObjectIdentifier(item)], entry.item === item else { return nil }
-            return entry.view
+            return entry.surface
         }
 
-        func rows(in history: NSView, visibleOnly: Bool = false) -> [(item: HostedRowItem, view: NSView)] {
+        func rows<Result>(in history: NSView, visibleOnly: Bool = false, transform: ((item: HostedRowItem, surface: ChatWalletTransferSurface)) -> Result?) -> [Result] {
             guard let window = history.window else { return [] }
             return entries.values.compactMap { entry in
-                guard let item = entry.item, let view = entry.view,
-                      view.window === window, view.isDescendant(of: history),
+                guard let item = entry.item, let surface = entry.surface else { return nil }
+                let view = surface.view
+                guard view.window === window, view.isDescendant(of: history),
                       !visibleOnly || !view.visibleRect.isEmpty else { return nil }
-                return (item, view)
+                return transform((item, surface))
             }
         }
     }
 
+    @available(macOS 10.15, *)
     static let walletRows = WalletRows()
 
     @available(macOS 10.15, *)
-    static func walletTransferEntries(in history: NSView, visibleOnly: Bool = false) -> [(item: ChatHistoryMessageRow, view: ChatWalletTransferView)] {
-        walletRows.rows(in: history, visibleOnly: visibleOnly).compactMap { entry in
-            guard let item = entry.item as? ChatHistoryMessageRow, let view = entry.view as? ChatWalletTransferView else { return nil }
-            return (item, view)
+    static func walletTransferEntries(in history: NSView, visibleOnly: Bool = false) -> [(item: ChatHistoryMessageRow, view: NSView, surface: ChatWalletTransferSurface)] {
+        walletRows.rows(in: history, visibleOnly: visibleOnly) { entry in
+            guard let item = entry.item as? ChatHistoryMessageRow else { return nil }
+            return (item, entry.surface.view, entry.surface)
         }
     }
 }
@@ -60,41 +51,36 @@ extension ChatLoomDrawnService {
 final class ChatLoomWalletTransferControl: LoomNativeControl {
     private weak var owner: ChatLoomDrawnRows?
     private let key: Int
-    private let card: ChatWalletTransferView
+    private let card: ChatWalletTransferSurface
     private weak var displayedItem: ChatLoomHistoryServiceItem?
 
-    var view: NSView { card }
+    var view: NSView { card.view }
 
-    init(owner: ChatLoomDrawnRows, key: Int, item: ChatLoomHistoryServiceItem,
-         data: ChatServicePayloads.WalletTransferData, size: NSSize) {
+    init?(owner: ChatLoomDrawnRows, key: Int, item: ChatLoomHistoryServiceItem,
+          data: ChatServicePayloads.WalletTransferData, size: NSSize) {
+        guard let card = ChatWalletTransferSurface(frame: CGRect(origin: .zero, size: size)) else { return nil }
         self.owner = owner
         self.key = key
-        self.card = ChatWalletTransferView(frame: CGRect(origin: .zero, size: size))
-        card.set(handler: { [weak owner] control in
+        self.card = card
+        card.openTransfer = { [weak owner] decrypt in
             guard let item = owner?.rowItem?(key) as? ChatLoomHistoryServiceItem,
                   let data = item.walletTransferData, !item.chatInteraction.presentation.isSelecting else { return }
-            let decrypt = data.hasEncryptedComment && (control as? ChatWalletTransferView)?.isMouseInsideCaption == true
-            item.openWalletTransfer(decryptComment: decrypt, morphSource: { [weak owner] in
-                guard let current = owner?.rowItem?(key),
-                      let view = ChatLoomDrawnService.walletRows.view(for: current) as? ChatWalletTransferView,
-                      view.window != nil else { return nil }
-                return view.morphSourceView
+            item.openWalletTransfer(decryptComment: decrypt && data.hasEncryptedComment, morphRegion: { [weak owner] in
+                guard let current = owner?.rowItem?(key) else { return nil }
+                return ChatLoomDrawnService.walletRows.surface(for: current)?.morphRegion
             })
-        }, for: .Click)
+        }
         apply(item, data: data, animated: false)
     }
-
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let item = owner?.rowItem?(key) as? ChatLoomHistoryServiceItem,
               let data = item.walletTransferData else { return }
-        if card.frame.size != element.frame.size {
-            card.setFrameSize(element.frame.size)
-        }
+        card.updateSize(element.frame.size)
         apply(item, data: data, animated: animated)
     }
 
     private func apply(_ item: ChatLoomHistoryServiceItem, data: ChatServicePayloads.WalletTransferData, animated: Bool) {
-        card.isEventLess = item.chatInteraction.presentation.isSelecting
+        card.setSelecting(item.chatInteraction.presentation.isSelecting)
         guard displayedItem !== item else { return }
         displayedItem = item
         ChatLoomDrawnService.walletRows.register(card, item: item)

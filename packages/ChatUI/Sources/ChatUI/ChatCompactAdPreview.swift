@@ -1,10 +1,9 @@
-import Cocoa
+import Foundation
 import ChatHistoryModel
-import Localization
 import Postbox
 import TelegramCore
 import TelegramTheme
-import TGUIKit
+import InputDataUI
 
 struct ChatCompactAdPreview {
     let ad: AdMessageAttribute
@@ -34,9 +33,9 @@ struct ChatCompactAdPreview {
         let context = interaction.interactionContext
         let content = content(message, ad: ad)
         let chat = presentation.chat
-        let wp = WPLayoutPresentation(text: chat.textColor(true, isBubbled),
+        let wp = WPLayoutPresentation(text: chat.bubble(true, isBubbled).text,
                                       activity: chat.webPreviewActivity(context.peerNameColors, message: message, account: context.account, bubbled: isBubbled),
-                                      link: chat.linkColor(true, isBubbled), selectText: chat.selectText(true, isBubbled),
+                                      link: chat.bubble(true, isBubbled).link, selectText: chat.bubble(true, isBubbled).selectText,
                                       ivIcon: chat.instantPageIcon(true, isBubbled, presentation: presentation), renderType: isBubbled ? .bubble : .list,
                                       pattern: chat.webPreviewPattern(message))
         let downloadSettings = entry.additionalData.automaticDownload.settings
@@ -77,12 +76,12 @@ struct ChatCompactAdPreview {
         return chrome.bubble(body: body)
     }
 
-    func activate(_ anchor: String, message: Message, interaction: ChatInteraction, morph: (() -> NSView?)?) -> Bool {
+    func activate(_ anchor: String, message: Message, interaction: ChatInteraction, morph: (() -> ModalMorphRegion?)?) -> Bool {
         switch anchor {
         case "webpage:whatThis", "webpage:adHide":
             return ChatLoomDrawnWebpage.activateAd(anchor, ad: ad, message: message, interaction: interaction, morph: morph)
         default:
-            return ChatLoomDrawnRichActions.webpage(anchor, layout: layout, morph: morph ?? { nil })
+            return ChatLoomDrawnRichActions.webpage(anchor, layout: layout, morph: morph)
         }
     }
 }

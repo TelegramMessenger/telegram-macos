@@ -1,0 +1,18 @@
+component PillLabel(text, variant = "floating") {
+    if variant == "overlay" {
+        Label(text)
+            .fontWeight(.medium).lineLimit(1)
+            .padding(h: 10, v: 10).background("#00000099").cornerRadius(18)
+    } else if variant == "hint" {
+        Label(text: text, role: .headline).textAlign(.center)
+            .frame(maxWidth: 250).padding(h: 10, v: 10)
+            .background("card")
+            .border("separator", 1)
+            .cornerRadius(8)
+            .shadow(color: "#00000024|#00000044", radius: 6, y: 2)
+    } else {
+        Label(text: text, role: .textMedium).lineLimit(1)
+            .padding(h: 14, v: 8).background("panelBackground").border("separator", 1).cornerRadius(999)
+            .shadow(color: "#00000020|#0000003C", radius: 4, y: 1)
+    }
+}

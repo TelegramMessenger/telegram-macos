@@ -1,0 +1,40 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state isPageDocument = false
+state viewport = nil
+state widths = nil
+state verticalInset = 6
+
+let horizontalInset = 8
+let baselinePad = 3
+let scrollerReserve = 14
+
+on measureDraft(width) {
+    widths = [max(40, width - horizontalInset * 2), max(40, width - horizontalInset * 2 - scrollerReserve)]
+}
+
+on fitDraft(width, pageWidth, pageHeight, bottom, cap, reservesScroller) {
+    let documentHeight = bottom + baselinePad * 2
+    let height = documentHeight + verticalInset * 2
+    viewport = [
+        "height": min(height, cap), "documentWidth": width, "documentHeight": documentHeight,
+        "pageWidth": pageWidth, "pageHeight": pageHeight, "left": horizontalInset, "top": baselinePad,
+        "scrollInset": verticalInset, "needsReserve": !reservesScroller && height > cap
+    ]
+}
+
+if isPageDocument {
+    if viewport {
+        ZStack(alignment: .topLeading) {
+            Media("chat.rich-draft.readonly.page").frame(width: viewport.pageWidth, height: viewport.pageHeight)
+                .margin(leading: viewport.left, top: viewport.top).pixelSnap(false).id("rich-draft-readonly-page")
+        }.fillWidth().fillHeight().layoutDirection(.leftToRight)
+    }
+} else {
+    ZStack(alignment: .topLeading) {
+        Media("chat.rich-draft.readonly.scroll").fillWidth().fillHeight().pixelSnap(false).id("rich-draft-readonly-scroll")
+    }.fillWidth().fillHeight().clip()
+}

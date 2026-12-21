@@ -1,0 +1,6 @@
+test "unavailable owner closes without messaging" {
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}

@@ -1,0 +1,45 @@
+{
+  "state": {"data": {
+    "source": "settings", "isPremium": false, "canPay": true, "revision": 1, "adsEnabled": false, "dim": null,
+    "gift": {"sent": false, "unclaimed": false, "hasCode": false, "recipient": false},
+    "statusText": "Telegram Premium is a paid option for users who want more.", "statusEntities": [],
+    "premiumColor": "#976FFF", "palette": "default", "limits": {}, "newPerks": ["more_upload"], "optionPrices": null,
+    "perkOrder": [{"id": "double_limits", "business": false}, {"id": "more_upload", "business": false}, {"id": "faster_download", "business": false}, {"id": "no_ads", "business": false}],
+    "perkColors": ["#ef6922", "#d6593e", "#e95a2c", "#e74e33", "#e54837"], "businessColors": [],
+    "periods": [
+      {"months": 12, "amount": 3599, "currency": "USD"},
+      {"months": 6, "amount": 2399, "currency": "USD"},
+      {"months": 1, "amount": 499, "currency": "USD"}
+    ],
+    "header": {"emojiId": null}
+  }},
+  "scenarios": {
+    "premium": {"state": {"data": {
+      "source": "settings", "isPremium": true, "canPay": true, "revision": 1, "adsEnabled": false, "dim": null,
+      "gift": {"sent": false, "unclaimed": false, "hasCode": false, "recipient": false},
+      "statusText": "", "statusEntities": [], "premiumColor": "#976FFF", "palette": "default", "limits": {}, "newPerks": [], "optionPrices": null,
+      "perkOrder": [{"id": "double_limits", "business": false}, {"id": "no_ads", "business": false}],
+      "perkColors": ["#ef6922", "#d6593e"], "businessColors": [],
+      "periods": [{"months": 1, "amount": 499, "currency": "USD"}],
+      "header": {"emojiId": null}
+    }}},
+    "gift": {"state": {"data": {
+      "source": "gift", "isPremium": false, "canPay": true, "revision": 1, "adsEnabled": false, "dim": null,
+      "statusText": "", "statusEntities": [], "premiumColor": "#976FFF", "palette": "default", "limits": {}, "newPerks": [], "optionPrices": null,
+      "perkOrder": [{"id": "double_limits", "business": false}, {"id": "no_ads", "business": false}],
+      "perkColors": ["#ef6922", "#d6593e"], "businessColors": [],
+      "periods": [{"months": 1, "amount": 499, "currency": "USD"}],
+      "gift": {"sent": false, "unclaimed": false, "hasCode": false, "recipient": true},
+      "header": {"emojiId": null, "status": false, "name": "Alice Moore", "days": 90, "sent": false}
+    }}},
+    "pack": {"state": {"data": {
+      "source": "other", "isPremium": false, "canPay": true, "revision": 1, "adsEnabled": false, "dim": null,
+      "statusText": "", "statusEntities": [], "premiumColor": "#976FFF", "palette": "default", "limits": {}, "newPerks": [], "optionPrices": null,
+      "perkOrder": [{"id": "double_limits", "business": false}, {"id": "no_ads", "business": false}],
+      "perkColors": ["#ef6922", "#d6593e"], "businessColors": [],
+      "periods": [{"months": 1, "amount": 499, "currency": "USD"}],
+      "gift": null,
+      "header": {"emojiId": "42", "status": true, "name": "Alice Moore", "pack": "Cat Faces", "packEmoji": "1"}
+    }}}
+  }
+}

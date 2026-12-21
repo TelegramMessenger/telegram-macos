@@ -1,0 +1,53 @@
+test "The draft keeps the composer inset and measures its text at the intended width" {
+    handle("prepareSeed", args: [320, 0])
+    expect(state("seedSize") == [312, 1])
+    handle("layoutDraft", args: [320, 24, 180])
+    expect(state("viewport").height == 36)
+    expect(element("rich-draft-editor").frame.x == 4)
+    expect(element("rich-draft-editor").frame.y == 6)
+    expect(element("rich-draft-editor").frame.width == 312)
+    expect(element("rich-draft-editor").frame.height == 24)
+}
+
+test "A long draft scrolls within the same composer cap and a narrow draft retains the editor minimum" {
+    handle("layoutDraft", args: [38, 500, 180])
+    expect(state("viewport").height == 180)
+    expect(element("rich-draft-editor").frame.width == 40)
+    expect(element("rich-draft-editor").frame.height == 168)
+    handle("layoutDraft", args: [38, 0, 40])
+    expect(state("viewport").height == 12)
+    expect(element("rich-draft-editor").frame.height == 1)
+}
+
+test "Self-sync does not reset a focused caret, and external drafts still replace the editor" {
+    handle("receiveDraft", args: [true])
+    expect(state("seed") == "replace")
+    handle("receiveDraft", args: [true])
+    expect(state("seed") == "keep")
+    handle("receiveDraft", args: [false])
+    expect(state("seed") == "replace")
+}
+
+test "A thread change reseeds a focused draft and clears undo once" {
+    handle("receiveDraft", args: [false])
+    handle("requestReseed")
+    handle("layoutDraft", args: [320, 24, 180])
+    expect(state("reseedRequested"))
+    handle("receiveDraft", args: [true])
+    expect(state("seed") == "reset")
+    handle("receiveDraft", args: [true])
+    expect(state("seed") == "keep")
+}
+
+test "The editor retains its physical inset in an RTL composer" {
+    scenario("rtl")
+    handle("layoutDraft", args: [320, 24, 180])
+    expect(element("rich-draft-editor").frame.x == 4)
+    expect(element("rich-draft-editor").frame.width == 312)
+}
+
+test "Native editor heights preserve fractional text measurements" {
+    handle("layoutDraft", args: [600, 69.4, 180])
+    expect(state("viewport").height == 81.4)
+    expect(element("rich-draft-editor").frame.height == 69.4)
+}

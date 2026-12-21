@@ -1,0 +1,85 @@
+test "Pending, hidden read date and a private receipt update in place" {
+    handle("menu", args: [["pending": true, "direct": true, "initial": 0, "width": 90, "readers": [], "reactions": []]])
+    expect(state("items")[0].loading == "read.placeholder")
+    expect(state("items")[0].title == "")
+    handle("menu", args: [["direct": true, "hasPeer": true, "readers": [], "reactions": []]])
+    expect(state("items")[0].title == "Show Read Date")
+    expect(state("items")[0].id == "premium")
+    handle("menu", args: [["direct": true, "now": 1797435130, "readers": [["time": 1797435130, "index": 0]], "reactions": []]])
+    expect(state("items")[0].title == "today at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute))
+    expect(state("items")[0].items == [])
+    expect(state("items")[0].id == 0)
+}
+
+test "Reactors come first, keep repeated reactions, deduplicate readers and page" {
+    handle("menu", args: [["initial": 2, "hasReactions": true, "total": 2, "more": true, "packs": 2, "reactions": [["peer": 1, "index": 0, "name": "A"], ["peer": 1, "index": 1, "name": "A"]], "readers": [["peer": 1, "index": 2], ["peer": 2, "index": 3, "name": "B"], ["peer": 3, "index": 4, "name": "C"]]]])
+    expect(state("items")[0].title == "2/3 Reacted")
+    expect(state("items")[0].photos == [1])
+    expect(state("items")[0].loadMore)
+    expect(state("items")[0].items == [
+        ["custom": "peer", "index": 0, "title": "A"], ["custom": "peer", "index": 1, "title": "A"],
+        ["custom": "peer", "index": 3, "title": "B"], ["custom": "peer", "index": 4, "title": "C"],
+        ["separator": true], ["title": "This message contains\nemoji from [2 packs]()", "icon": "menu_smile", "tail": false, "height": 39, "textTop": 4, "id": "packs"]])
+    handle("menu", args: [["initial": 2, "total": 2, "more": false, "packs": 0, "reactions": [["peer": 1, "index": 0, "name": "A"], ["peer": 2, "index": 1, "name": "B"]], "readers": []]])
+    expect(state("items")[0].title == "2 Reacted")
+    expect(!state("items")[0].loadMore)
+    expect(state("items")[0].photos == [1, 2])
+}
+
+test "One reader opens directly unless the time is available" {
+    handle("menu", args: [["initial": 0, "readers": [["peer": 1, "index": 0, "shortName": "Alex"]], "reactions": []]])
+    expect(state("items")[0].title == "Alex")
+    expect(state("items")[0].id == 0)
+    handle("menu", args: [["initial": 0, "readers": [["peer": 1, "index": 0, "name": "Alex", "time": "Yesterday"]], "reactions": []]])
+    expect(state("items")[0].items == [["custom": "peer", "index": 0, "title": "Alex"]])
+    handle("measure", args: [["initial": 0, "direct": true, "sent": 1797435130, "now": 1797435130]])
+    expect(state("items")[1] == "today at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute))
+    expect(state("items")[2] == state("items")[1])
+    handle("measure", args: [["initial": 0, "video": true]])
+    expect(state("items") == ["99 Viewed", "Nobody Viewed"])
+    handle("measure", args: [["initial": 0, "voice": true]])
+    expect(state("items") == ["99 Listened", "Nobody Viewed"])
+}
+
+test "Moderation keeps the disabled timestamp after destructive deletion" {
+    handle("moderation", args: [["time": "Yesterday"]])
+    expect(state("items") == [
+        ["title": "Open Profile", "icon": "menu_open_profile", "id": "profile"],
+        ["title": "Delete All Reactions", "icon": "menu_delete", "id": "delete", "destructive": true],
+        ["separator": true], ["title": "Yesterday", "icon": "menu_reactions", "tail": false, "enabled": false]])
+}
+
+test "A group with visible reactions allows incoming messages even over the limits" {
+    handle("visibility", args: [["group": true, "reactions": 1, "canView": true, "incoming": true, "size": 51, "sent": 0, "now": 604801]])
+    expect(state("items") == [["custom": "read"]])
+    handle("visibility", args: [["group": true, "reactions": 1, "canView": false, "size": 1, "sent": 0, "now": 1]])
+    expect(state("items") == [])
+    handle("visibility", args: [["supergroup": true, "reactions": 1, "canView": true, "scheduled": true]])
+    expect(state("items") == [])
+    handle("visibility", args: [["group": true, "reactions": 0, "size": 50, "sent": 0, "now": 604800]])
+    expect(state("items") == [["custom": "read"]])
+    handle("visibility", args: [["group": true, "reactions": 0, "size": 51, "sent": 0, "now": 604800]])
+    expect(state("items") == [])
+    handle("visibility", args: [["group": true, "reactions": 0, "size": 1, "sent": 0, "now": 604801]])
+    expect(state("items") == [])
+}
+
+test "Direct read dates respect cached privacy, incoming authors, expiry and bots" {
+    handle("visibility", args: [["user": true, "privateDates": false, "reactions": 0, "sent": 1, "now": 10, "expiry": 9]])
+    expect(state("items") == [["custom": "read"]])
+    handle("visibility", args: [["user": true, "privateDates": false, "reactions": 0, "sent": 1, "now": 10, "expiry": 8]])
+    expect(state("items") == [])
+    handle("visibility", args: [["user": true, "privateDates": true, "reactions": 0, "sent": 1, "now": 10]])
+    expect(state("items") == [])
+    handle("visibility", args: [["user": true, "reactions": 0, "sent": 1, "now": 10]])
+    expect(state("items") == [])
+    handle("visibility", args: [["user": true, "privateDates": false, "bot": true, "reactions": 0, "sent": 1, "now": 10]])
+    expect(state("items") == [])
+    handle("visibility", args: [["user": true, "privateDates": false, "incoming": true, "own": false, "reactions": 0, "sent": 1, "now": 10]])
+    expect(state("items") == [])
+}
+
+test "Avatar refresh only replaces display fields" {
+    handle("avatars", args: [["width": 91, "initial": 2, "total": 2, "reactions": [["peer": 1], ["peer": 2]], "readers": []]])
+    expect(state("items") == [["minTitle": 91, "fixedTitle": true, "arrowSpace": true, "accessory": ["slot": 35, "height": 18, "gap": 4, "view": "read.avatars", "count": 2]]])
+}

@@ -1,0 +1,18 @@
+import entities from "telegram:entities"
+
+state post = nil
+
+func newsTextOverlaps(a, b) = a.offset < b.offset + b.length && b.offset < a.offset + a.length
+
+func newsTextShown(list) = filter(list ?? [], e => e.type != "customEmoji"
+    || count(filter(list ?? [], s => s.type == "spoiler" && newsTextOverlaps(e, s))) == 0)
+
+func newsTextMarks(p) = entities.marks(newsTextShown(p.entities), ["only": ["strikethrough", "underline", "spoiler", "customEmoji"]])
+    + map(p.matches ?? [], m => ["offset": m.offset, "length": m.length, "color": "text"])
+
+func newsTextSpans(p) = p == nil || (p.text ?? "") == "" ? [] : textRuns(p.text, newsTextMarks(p), nil) ?? []
+
+VStack(spacing: 0) {
+    let spans = newsTextSpans(post)
+    MeasuredText(spans: spans).id("text")
+}

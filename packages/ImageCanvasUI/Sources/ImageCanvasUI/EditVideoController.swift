@@ -1,12 +1,4 @@
-import Cocoa
 import AVFoundation
-import TGUIKit
-
-public enum EditVideoIcons {
-    public static var edit: NSImage {
-        return NSImage(resource: .iconEditVideoCrop)
-    }
-}
 
 public struct EditedVideoData: Equatable {
     public let originalUrl: URL
@@ -56,28 +48,6 @@ public struct EditedVideoData: Equatable {
     }
 }
 
-final class EditVideoPlayerView: View {
-    let playerLayer = AVPlayerLayer()
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        playerLayer.videoGravity = .resizeAspect
-        layer?.addSublayer(playerLayer)
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        playerLayer.frame = bounds
-        CATransaction.commit()
-    }
-}
-
 func editedVideoFrameData(_ image: CGImage) -> Data? {
     let data = NSMutableData()
     guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else {
@@ -88,32 +58,4 @@ func editedVideoFrameData(_ image: CGImage) -> Data? {
         return nil
     }
     return data as Data
-}
-
-let editVideoPlayButtonImage: CGImage = generateImage(NSMakeSize(60, 60), rotatedContext: { size, context in
-    context.clear(size.bounds)
-    context.setFillColor(NSColor.black.withAlphaComponent(0.5).cgColor)
-    context.fillEllipse(in: size.bounds)
-    context.setFillColor(NSColor.white.cgColor)
-    context.move(to: CGPoint(x: 24, y: 18))
-    context.addLine(to: CGPoint(x: 24, y: 42))
-    context.addLine(to: CGPoint(x: 43, y: 30))
-    context.closePath()
-    context.fillPath()
-})!
-
-func editVideoQualityIcon(_ text: String, color: NSColor) -> CGImage {
-    return generateImage(NSMakeSize(30, 30), contextGenerator: { size, context in
-        context.clear(size.bounds)
-        let rect = NSMakeRect(1, 4, 28, 22).insetBy(dx: 1, dy: 1)
-        context.setStrokeColor(color.cgColor)
-        context.setLineWidth(2.0 - 1.0 / System.backingScale)
-        context.addPath(CGPath(roundedRect: rect, cornerWidth: 5, cornerHeight: 5, transform: nil))
-        context.strokePath()
-        let font = NSFont.themed(11, weight: .bold)
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
-        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        context.textPosition = CGPoint(x: rect.midX - bounds.width / 2.0 - bounds.minX, y: rect.midY - bounds.height / 2.0 - bounds.minY)
-        CTLineDraw(line, context)
-    })!
 }

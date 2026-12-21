@@ -1,0 +1,147 @@
+meta sensitive = true
+state plan = nil
+state starting = []
+state appeared = []
+state warmed = []
+state visible = false
+state waiting = nil
+
+func step(action, page, animated) {
+    plan = ["steps": plan.steps + [["action": action, "page": page, "animated": animated]]]
+}
+
+func begin(page, animated) {
+    if !contains(starting, page) {
+        starting = starting + [page]
+        step("willShow", page, animated)
+    }
+}
+
+func show(page, animated) {
+    begin(page, animated)
+    if !contains(appeared, page) {
+        appeared = appeared + [page]
+        step("didShow", page, animated)
+    }
+}
+
+func hide(page, animated, finish) {
+    let active = contains(starting, page)
+    if active { step("willHide", page, animated) }
+    starting = filter(starting, i => i != page)
+    if finish && (active || contains(appeared, page)) {
+        step("didHide", page, animated)
+        appeared = filter(appeared, i => i != page)
+    }
+}
+
+func clearWarm() {
+    for i in warmed { step("clear", i, false) }
+    warmed = []
+}
+
+func warm(page) {
+    if !contains(warmed, page) {
+        warmed = warmed + [page]
+        step("load", page, false)
+        step("warm", page, false)
+    }
+}
+
+func cancelSelection(attached) {
+    if waiting != nil {
+        step("cancel", waiting, false)
+        if !attached { hide(waiting, false, true) }
+        waiting = nil
+    }
+}
+
+on section(event, page, selected, total, reuse, attached, pendingAttached, animated) {
+    plan = ["steps": []]
+    if event == "mount" {
+        step("load", page, false)
+        if contains(warmed, page) {
+            warmed = filter(warmed, i => i != page)
+            step("restore", page, false)
+        }
+        begin(page, true)
+        step("mount", page, false)
+    }
+    if event == "warm" && !attached { warm(page) }
+    if event == "willShow" { begin(selected, animated) }
+    if event == "visible" {
+        visible = true
+        show(selected, animated)
+    }
+    if event == "commit" {
+        step("notify", selected, false)
+        if visible && reuse {
+            for i in starting { if i != selected { hide(i, true, true) } }
+            show(selected, true)
+        }
+    }
+    if event == "detach" {
+        hide(page, true, true)
+        if visible {
+            show(selected, true)
+            if reuse && abs(page - selected) == 1 {
+                clearWarm()
+                warm(page)
+            }
+        }
+    }
+    if event == "selectNow" && page >= 0 && page < total {
+        cancelSelection(pendingAttached)
+        if page != selected { step("select", page, animated) }
+    }
+    if event == "select" || event == "tab" {
+        let target = event == "tab" ? (selected + 1) % total : page
+        if target >= 0 && target < total && target != waiting {
+            cancelSelection(pendingAttached)
+            if target == selected {
+                step("stop", selected, false)
+            } else {
+                waiting = target
+                step("load", target, false)
+                begin(target, animated)
+                step("wait", target, animated)
+            }
+        }
+    }
+    if event == "cancel" { cancelSelection(pendingAttached) }
+    if event == "leaving" {
+        visible = false
+        cancelSelection(pendingAttached)
+        step("stop", selected, false)
+        clearWarm()
+        hide(selected, animated, false)
+    }
+    if event == "hidden" { hide(selected, animated, true) }
+}
+
+on sectionReady(page, animated, reduceMotion, reuse, shown) {
+    plan = ["steps": []]
+    if waiting == page {
+        waiting = nil
+        step("select", page, animated && !reduceMotion && (!reuse || shown))
+    }
+}
+
+on sectionReset(selected, requested, total, kept, pendingAttached) {
+    plan = ["steps": []]
+    cancelSelection(pendingAttached)
+    clearWarm()
+    let target = clamp(requested, 0, total - 1)
+    let initial = kept ?? target
+    for i in starting { if kept == nil || i != selected { hide(i, false, true) } }
+    starting = kept == nil ? [] : [kept]
+    appeared = contains(appeared, selected) ? starting : []
+    step("reset", initial, false)
+    if kept == nil {
+        if visible { show(target, false) }
+        step("notify", target, false)
+    }
+    step(initial == target ? "position" : "request", target, false)
+}
+
+Spacer()

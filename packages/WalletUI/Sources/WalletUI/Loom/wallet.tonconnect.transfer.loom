@@ -1,0 +1,52 @@
+import "./wallet.tonconnect.text.loom"
+import "./wallet.gram-format.loom"
+
+func connectAddDigit(acc, lhs, rhs, offset) {
+    let l = count(lhs) - offset - 1
+    let r = count(rhs) - offset - 1
+    let digit = (l < 0 ? 0 : parseInt(substring(lhs, l, l + 1))) +
+        (r < 0 ? 0 : parseInt(substring(rhs, r, r + 1))) + acc.carry
+    return ["digits": str(digit % 10) + acc.digits, "carry": floor(digit / 10)]
+}
+
+func connectAddAmounts(lhs, rhs) {
+    let total = reduce(range(max(count(lhs), count(rhs))), ["digits": "", "carry": 0],
+        (acc, offset) => connectAddDigit(acc, lhs, rhs, offset))
+    return (total.carry > 0 ? str(total.carry) : "") + total.digits
+}
+
+func connectAccumulate(total, amount) = total == "all" || total == nil ? total
+    : amount == "all" ? "all" : amount == "" ? nil : connectAddAmounts(total, amount)
+
+func connectTransferTotal(messages) = reduce(messages ?? [], "0", (total, message) =>
+    connectAccumulate(total, connectDigits(message.amountNanograms)))
+
+func connectAddressLine(groups) = join(groups, " ")
+
+func connectRecipient(messages) {
+    let destinations = unique(map(messages ?? [], message => message.destination))
+    let address = first(destinations) ?? ""
+    let groups = map(range(ceil(count(address) / 4)), index => substring(address, index * 4, index * 4 + 4))
+    let text = connectAddressLine(slice(groups, 0, 6))
+    return count(messages) > 1 && count(destinations) != 1 ? l10nPlural("Wallet.TransferPresentation.Recipients", count(destinations)) :
+        count(groups) > 6 ? text + "\n" + connectAddressLine(slice(groups, 6)) : text
+}
+
+func connectTransferLayout(width) {
+    let cardWidth = clamp(width - 2 * pageInset, 0, 361)
+    return ["width": cardWidth, "height": ceil(cardWidth * 220 / 361)]
+}
+
+func connectWalletCard(width) = ["width": max(0, width - 2 * pageInset), "height": ceil(max(0, width - 2 * pageInset) * 220 / 370)]
+
+func connectTransferSummary(data, total, fiat) {
+    let normal = total != nil && total != "all" && fitsConnectAmount(total)
+    let amount = normal ? gramAmount(total, data.decimalSeparator ?? ".", data.groupingSeparator ?? ",", 9) :
+        formattedConnectAmount(total ?? "", data, false)
+    let recipient = connectRecipient(data.messages)
+    let details = join(filter([fiat, recipient], part => (part ?? "") != ""), ", ")
+    return ["amount": amount, "recipient": recipient, "details": details, "fiat": fiat,
+        "spoken": normal ? amount + " " + l10n("StarList.Ton") : amount,
+        "fraction": !normal || total != "0", "decimal": data.decimalSeparator ?? ".",
+        "textual": total == nil || total == "all"]
+}

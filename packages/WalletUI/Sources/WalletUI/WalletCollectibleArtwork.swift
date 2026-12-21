@@ -1,15 +1,51 @@
-import Cocoa
-import TGUIKit
+import QuartzCore
+import ColorPalette
+import LoomAppKit; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramTheme
 import TelegramUtils
+import UniqueGiftRenderer
 import WalletContext
+import LoomUI
+import LoomCore
+import InputDataUI
+
+private let walletCollectibleLottieMaximumSize = 5 * 1024 * 1024
+
+func walletCollectibleLottieData(_ data: Data) -> Data? {
+    guard data.count <= walletCollectibleLottieMaximumSize else { return nil }
+    guard data.starts(with: [0x1f, 0x8b]) || data.first(where: { ![UInt8(9), 10, 13, 32].contains($0) }) == 123 else { return nil }
+    return data
+}
+
+func walletCollectibleLottieContents(context: any AccountContextProtocol, file: TelegramMediaWebFile, synchronous: Bool, next: @escaping (Data) -> Void) -> Disposable {
+    let mediaBox = context.account.postbox.mediaBox
+    let disposable = DisposableSet()
+    disposable.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.standalone(resource: file.resource)).start())
+    disposable.add((mediaBox.resourceData(file.resource, attemptSynchronously: synchronous)
+    |> filter { $0.complete }
+    |> take(1)
+    |> deliverOnMainQueue).start(next: { data in
+        guard data.size <= Int64(walletCollectibleLottieMaximumSize), let fileData = data.read(), let contents = walletCollectibleLottieData(fileData) else { return }
+        next(contents)
+    }))
+    return disposable
+}
+
+func walletCollectibleWebFile(_ file: WalletNftFile?) -> TelegramMediaWebFile? {
+    guard let file else {
+        return nil
+    }
+    return TelegramMediaWebFile(resource: file.resource, mimeType: file.mimeType, size: file.size, attributes: [])
+}
 
 struct WalletCollectibleArtwork {
     var gift: StarGift.UniqueGift?
     var art: CGImage?
+    var artInset: Double?
     var modelFile: Data?
     var styleSource: (inner: Int32, outer: Int32, pattern: Int32, patternFile: Data?)?
     var pattern: CGImage?
@@ -42,16 +78,27 @@ private func walletCollectibleFileReference(_ file: TelegramMediaFile) -> FileMe
     return .standalone(media: file)
 }
 
-private func walletCollectibleCanvas(_ image: CGImage, side: Int, inset: CGFloat) -> CGImage? {
-    guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-        return nil
+func walletCollectiblePhoto(_ file: TelegramMediaWebFile, context: any AccountContextProtocol, environment: WalletUIEnvironment, size: CGSize, scale: CGFloat, corners: LoomImageOptions, actualDimensions: Bool, deliver: @escaping LoomImagePipeline.Deliver) -> () -> Void {
+    let arguments = TransformImageArguments(corners: corners, imageSize: size, boundingSize: size, scale: scale)
+    let fetch = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.standalone(resource: file.resource)).start()
+    let disposable = (environment.webFilePhoto(photo: file, scale: scale, useActualDimensions: actualDimensions)
+    |> deliverOnMainQueue).start(next: { data in
+        deliver(data.execute(arguments, data.data)?.makeImage(), data.data.fullSizeComplete)
+    })
+    return {
+        disposable.dispose()
+        fetch.dispose()
     }
-    let box = CGFloat(side) * (1 - inset * 2)
-    let fit = min(box / CGFloat(image.width), box / CGFloat(image.height))
-    let size = CGSize(width: CGFloat(image.width) * fit, height: CGFloat(image.height) * fit)
-    context.interpolationQuality = .high
-    context.draw(image, in: CGRect(x: (CGFloat(side) - size.width) / 2, y: (CGFloat(side) - size.height) / 2, width: size.width, height: size.height))
-    return context.makeImage()
+}
+
+func walletCollectibleBackdropImage(artwork: WalletCollectibleArtwork, centerY: CGFloat, size: CGSize, scale: CGFloat) -> CGImage? {
+    guard let source = artwork.styleSource, size.width > 0, size.height > 0 else { return nil }
+    return UniqueGiftBackgroundRenderer.makeImage(
+        geometry: .header(size: size, patternCenterY: centerY),
+        colors: UniqueGiftColors(center: source.inner, edge: source.outer, pattern: source.pattern).mapped { theme.contentFilter.apply(rgb: $0) },
+        glyph: artwork.pattern.flatMap { UniqueGiftGlyph(image: $0)?.mask },
+        scale: scale
+    )
 }
 
 func walletEncodedMediaFile(_ file: TelegramMediaFile) -> Data {
@@ -67,7 +114,7 @@ func walletDecodedMediaFile(_ data: Data) -> TelegramMediaFile? {
 final class WalletCollectibleArtworks {
     static let shared = WalletCollectibleArtworks()
     static let artSide: Int = 320
-    static let artInset: CGFloat = 0.035
+    static let documentArtInset = LoomDocumentValue(document: { try? LoomScreenSource.bundled(id: "wallet.sticker-stage", bundle: .module).bundledDocument() }, handler: "measureArt", value: "artInset") { $0?.asDouble }
     static let patternSide: Int = 160
 
     private let queue = Queue(name: "org.telegram.walletCollectibleArtworks", qos: .userInitiated)
@@ -75,6 +122,8 @@ final class WalletCollectibleArtworks {
     private var promises: [String: Promise<WalletCollectibleArtwork>] = [:]
     private var requested: Set<String> = []
     private var requestedModels: [String: MediaId] = [:]
+    private var requestedInsets: [String: Double] = [:]
+    private var postboxes: [String: Postbox] = [:]
     private var requestedPatterns: [String: MediaId] = [:]
     private var disposableSets: [String: DisposableSet] = [:]
     private let retention = WalletCollectibleArtworkRetention<String>(imageIdleTimeout: 60.0, entryIdleTimeout: 30.0 * 60.0)
@@ -83,6 +132,18 @@ final class WalletCollectibleArtworks {
     func current(_ address: String) -> WalletCollectibleArtwork {
         return values[address] ?? WalletCollectibleArtwork()
     }
+
+    func art(_ address: String, inset: Double) -> CGImage? {
+        let value = current(address)
+        if value.artInset == inset {
+            return value.art
+        }
+        if let file = value.modelFile.flatMap(walletDecodedMediaFile), let postbox = postboxes[address] {
+            loadModel(file, address: address, postbox: postbox, inset: inset)
+        }
+        return nil
+    }
+
 
     @available(macOS 10.15, *)
     func artwork(_ collectible: WalletContext.Collectible, context: any AccountContextProtocol, modelFile: Data? = nil) -> Signal<WalletCollectibleArtwork, NoError> {
@@ -125,6 +186,7 @@ final class WalletCollectibleArtworks {
             values.removeValue(forKey: address)
             promises.removeValue(forKey: address)
             requested.remove(address)
+            postboxes.removeValue(forKey: address)
             disposableSets.removeValue(forKey: address)?.dispose()
         }
         if retention.isEmpty {
@@ -135,6 +197,7 @@ final class WalletCollectibleArtworks {
 
     private func releaseImages(_ address: String) {
         requestedModels.removeValue(forKey: address)
+        requestedInsets.removeValue(forKey: address)
         requestedPatterns.removeValue(forKey: address)
         if var value = values[address], value.art != nil || value.pattern != nil {
             value.art = nil
@@ -144,8 +207,6 @@ final class WalletCollectibleArtworks {
         if let promise = promises[address] {
             promise.set(.single(current(address)))
         }
-        WalletCollectableImages.forget(address)
-        WalletStickerWaveTextures.forget(address)
     }
 
     private func startSweepTimerIfNeeded() {
@@ -269,19 +330,27 @@ final class WalletCollectibleArtworks {
         }
     }
 
-    private func loadModel(_ file: TelegramMediaFile, address: String, postbox: Postbox) {
-        guard requestedModels[address] != file.fileId else {
+    private func loadModel(_ file: TelegramMediaFile, address: String, postbox: Postbox, inset requested: Double? = nil) {
+        postboxes[address] = postbox
+        guard let inset = requested ?? current(address).artInset ?? WalletCollectibleArtworks.documentArtInset.value else {
+            return
+        }
+        guard requestedModels[address] != file.fileId || requestedInsets[address] != inset else {
             return
         }
         requestedModels[address] = file.fileId
+        requestedInsets[address] = inset
         update(address) { $0.modelFile = walletEncodedMediaFile(file) }
         let side = WalletCollectibleArtworks.artSide
-        let box = CGFloat(side) * (1 - WalletCollectibleArtworks.artInset * 2)
+        let box = CGFloat(side) * (1 - CGFloat(inset) * 2)
         disposables(address).add(frame(file, box: box, postbox: postbox).start(next: { [weak self] image in
-            guard let canvas = walletCollectibleCanvas(image, side: side, inset: WalletCollectibleArtworks.artInset) else {
+            guard let canvas = TelegramThemeInk.collectible.bitmap(image, state: ["side": .int(side), "inset": .double(inset)]) else {
                 return
             }
-            self?.update(address) { $0.art = canvas }
+            self?.update(address) {
+                $0.art = canvas
+                $0.artInset = inset
+            }
         }))
     }
 
@@ -292,7 +361,7 @@ final class WalletCollectibleArtworks {
         requestedPatterns[address] = file.fileId
         let side = WalletCollectibleArtworks.patternSide
         disposables(address).add(frame(file, box: CGFloat(side), postbox: postbox).start(next: { [weak self] image in
-            guard let canvas = walletCollectibleCanvas(image, side: side, inset: 0) else {
+            guard let canvas = TelegramThemeInk.collectible.bitmap(image, state: ["side": .int(side)]) else {
                 return
             }
             self?.update(address) { $0.pattern = canvas }
@@ -301,11 +370,11 @@ final class WalletCollectibleArtworks {
 
     private func frame(_ file: TelegramMediaFile, box: CGFloat, postbox: Postbox) -> Signal<CGImage, NoError> {
         let size = file.dimensions?.size.aspectFitted(NSMakeSize(box, box)) ?? NSMakeSize(box, box)
-        let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: size, boundingSize: size, intrinsicInsets: NSEdgeInsets(), scale: 1.0)
+        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: 1.0)
         return chatMessageAnimatedSticker(postbox: postbox, file: walletCollectibleFileReference(file), small: false, scale: 1.0, size: size, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker)
         |> deliverOn(queue)
         |> mapToSignal { data -> Signal<CGImage, NoError> in
-            guard data.data.fullSizeComplete, let frame = data.execute(arguments, data.data)?.generateImage() else {
+            guard data.data.fullSizeComplete, let frame = data.execute(arguments, data.data)?.makeImage() else {
                 return .complete()
             }
             return .single(frame)
@@ -323,4 +392,13 @@ extension WalletCollectibleArtwork {
         }
         return WalletContext.CardGiftStyle(innerColor: styleSource.inner, outerColor: styleSource.outer, patternColor: styleSource.pattern, patternFile: styleSource.patternFile)
     }
+}
+
+func walletCollectibleStyleColors(_ artwork: WalletCollectibleArtwork) -> Value {
+    guard let source = artwork.styleSource else { return .null }
+    return .record(["outer": .int(Int(source.outer)), "inner": .int(Int(source.inner))])
+}
+
+func walletContentFilterRecord(_ filter: ContentFilter) -> Value {
+    return .record(["saturation": .double(filter.saturation), "tint": filter.tint.map { .int(Int($0)) } ?? .null])
 }

@@ -1,0 +1,35 @@
+test "Verification picks peer-specific text and offers a description only while adding" {
+    handle("verification", args: [["bot": true]])
+    expect(result.title == "Verify Bot" && contains(result.info, "verify this bot") && result.ok == "Verify" && result.descriptionField)
+    handle("verification", args: [["channel": true, "removing": true]])
+    expect(result.title == "Remove Verification" && contains(result.info, "channel is already verified") && result.ok == "Remove" && !result.descriptionField)
+    handle("verification", args: [["supergroup": true]])
+    expect(result.title == "Verify Group" && contains(result.info, "verify this group") && result.descriptionField)
+    handle("verification", args: [[:]])
+    expect(result.title == "Verify User" && contains(result.info, "verify this user"))
+}
+
+test "Verification draft keeps whitespace and omits entities only when there is no description or no entities" {
+    handle("verificationDraft", args: [["text": "", "entities": [["type": "customEmoji", "offset": 5, "length": 2, "fileId": "5368324170671202286"]]]])
+    expect(result.description == nil && result.entities == [])
+    handle("verificationDraft", args: [["text": " Note ", "entities": []]])
+    expect(result.description == " Note " && result.entities == [])
+    handle("verificationDraft", args: [["text": "Team 🙂", "entities": [["type": "customEmoji", "offset": 5, "length": 2, "fileId": "5368324170671202286"]]]])
+    expect(result.description == "Team 🙂" && result.entities == [["type": "customEmoji", "offset": 5, "length": 2, "fileId": "5368324170671202286"]])
+    handle("verificationDraft", args: [["text": "Second", "entities": []]])
+    expect(result.description == "Second" && result.entities == [])
+}
+
+test "Verification completion captions retain the peer name for add and remove" {
+    handle("verificationNotice", args: [["title": "Sample Account"]])
+    expect(contains(result, "**Sample Account**") && contains(result, "upon accepting"))
+    handle("verificationNotice", args: [["title": "Sample Account", "removing": true]])
+    expect(contains(result, "**Sample Account's**") && contains(result, "removed"))
+}
+
+test "Blocking prompts with the target name while unblocking needs no confirmation" {
+    handle("block", args: [["blocked": true, "title": "Sample Account"]])
+    expect(result.confirm && result.title == "Block User" && result.button == "Block" && contains(result.body, "Sample Account"))
+    handle("block", args: [["blocked": false, "title": "Sample Account"]])
+    expect(!result.confirm && result.title == nil)
+}

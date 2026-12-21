@@ -1,0 +1,46 @@
+title "PeerInfo.Notifications"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 300
+meta button = "Chat.Input.Mute"
+meta returnKey = "primary"
+meta analytics = "app.option_picker"
+
+import ui
+
+state duration = 2147483647
+state submitted = false
+
+on primary() {
+    if !submitted {
+        submitted = true
+        ui.done(duration)
+    }
+}
+
+FormPage(sections: [["id": "durations"]]) {
+    slot section(s) {
+        let durations = [
+            ["seconds": 3600, "title": l10n("ChatList.Mute.1Hour")],
+            ["seconds": 14400, "title": l10n("ChatList.Mute.4Hours")],
+            ["seconds": 28800, "title": l10n("ChatList.Mute.8Hours")],
+            ["seconds": 86400, "title": l10n("ChatList.Mute.1Day")],
+            ["seconds": 259200, "title": l10n("ChatList.Mute.3Days")],
+            ["seconds": 2147483647, "title": l10n("ChatList.Mute.Forever")]
+        ]
+        Card {
+            for option, index in durations key option.seconds {
+                if index > 0 { RowSeparator() }
+                Row(id: "option-" + index) {
+                    ListRowTitle(text: option.title).lineLimit(1)
+                    Spacer()
+                    HStack(spacing: 0) {
+                        Spacer()
+                        Icon(name: "check").opacity(duration == option.seconds ? 1 : 0)
+                    }.frame(width: 40)
+                }.onTap { if !submitted { duration = option.seconds } }
+                    .accessibility(role: "radioButton", value: duration == option.seconds)
+            }
+        }
+    }
+}

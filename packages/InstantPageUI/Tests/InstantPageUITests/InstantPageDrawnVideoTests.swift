@@ -1,6 +1,6 @@
 import Cocoa
 import XCTest
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import ColorPalette
 import InAppSettings
 import LoomCore
@@ -15,7 +15,7 @@ final class InstantPageDrawnVideoTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         let image = NSImage(size: NSMakeSize(16, 16), flipped: false, drawingHandler: { _ in true })
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) }, chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) }, chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }, liveStreamBadgeColor: { .systemRed }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false)
         telegramUpdateTheme(presentation, window: nil, animated: false)
     }
@@ -37,13 +37,11 @@ final class InstantPageDrawnVideoTests: XCTestCase {
             pageTheme: instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings),
             appTheme: theme,
             boundingWidth: 320,
-            webEmbedHeights: [:],
             storedDetails: [:],
             initialAnchor: "",
             savedScrollBlockId: "",
             savedScrollOffset: 0,
-            highlightVersion: 0,
-            audioIconRevision: 0
+            highlightVersion: 0
         ).build()
     }
 

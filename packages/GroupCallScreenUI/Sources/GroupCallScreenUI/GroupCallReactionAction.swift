@@ -1,7 +1,7 @@
-import Cocoa
+import Foundation
 import TelegramCore
 
-public struct GroupCallReactionAction {
-    public let item: UpdateMessageReaction
-    public let fromRect: CGRect?
+struct GroupCallReactionAction {
+    let item: UpdateMessageReaction
+    let fromRect: CGRect?
 }

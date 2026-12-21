@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import LoomCore
 
 struct StoryCreationDrafts {
     struct Adjustments: Codable {
@@ -21,10 +22,26 @@ struct StoryCreationDrafts {
         var caption: String?
         var sourceLocation: StoryCreationSourceLocation?
 
-        var hasUserEdits: Bool {
-            zoom != 1 || offset != .zero || (framing?.angle ?? 0) != 0 || enhance != 0
-                || trimStart != nil || trimEnd != nil || coverTime != nil || muted == true || link != nil
-                || !(caption ?? "").isEmpty || colors?.hasUserEdits == true
+        func presentationFacts(hasNote: Bool, hasCanvas: Bool, hasSoundtrack: Bool) -> Value {
+            let tints = [colors?.shadowsTint, colors?.highlightsTint].map { tint -> Value in
+                guard let tint else { return .null }
+                return .record(["color": tint.color.map { .int(Int($0)) } ?? .null, "intensity": .double(tint.intensity)])
+            }
+            let color: Value = .record([
+                "values": .record(colors?.values.mapValues(Value.double) ?? [:]),
+                "curves": .record(colors?.curves.mapValues { .list($0.map(Value.double)) } ?? [:]),
+                "tints": .list(tints),
+                "blur": colors?.blur.map { .record(["mode": .int($0.mode.rawValue), "intensity": .double($0.intensity)]) } ?? .null
+            ])
+            let fields: [String: Value] = [
+                "zoom": .double(zoom), "x": .double(offset.x), "y": .double(offset.y), "angle": .double(Double(framing?.angle ?? 0)),
+                "enhance": .double(enhance), "trimStart": trimStart.map(Value.double) ?? .null,
+                "trimEnd": trimEnd.map(Value.double) ?? .null, "coverTime": coverTime.map(Value.double) ?? .null,
+                "muted": .bool(muted == true), "link": .bool(link != nil), "caption": .string(caption ?? ""),
+                "hasNote": .bool(hasNote), "hasCanvas": .bool(hasCanvas), "hasSoundtrack": .bool(hasSoundtrack),
+                "colors": color
+            ]
+            return .record(fields)
         }
     }
 
@@ -72,7 +89,7 @@ struct StoryCreationDrafts {
                   FileManager.default.isReadableFile(atPath: file(draft).url.path)
             else { return nil }
             return draft
-        }.sorted { $0.createdAt > $1.createdAt }
+        }
     }
 
     func file(_ draft: Draft) -> StoryDraftFile {

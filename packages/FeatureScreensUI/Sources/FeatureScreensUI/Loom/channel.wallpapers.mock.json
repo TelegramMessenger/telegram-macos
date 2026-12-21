@@ -1,0 +1,66 @@
+{
+  "width": 370,
+  "height": 320,
+  "state": {
+    "customWallpaperLevel": 3,
+    "data": {
+      "ready": true,
+      "loaded": true,
+      "boostLevel": 1,
+      "iconWidth": 24,
+      "custom": null,
+      "installedTheme": "theme-B",
+      "dark": false,
+      "tiles": [
+        {
+          "id": "theme-A",
+          "emoji": "🌊",
+          "sticker": "",
+          "image": "",
+          "colors": [
+            5949690,
+            3438838
+          ],
+          "rotation": 45,
+          "phase": 0
+        },
+        {
+          "id": "theme-B",
+          "emoji": "🌲",
+          "sticker": "",
+          "image": "icon.newChatCamera",
+          "colors": [
+            3458905,
+            16763904
+          ],
+          "rotation": 0,
+          "phase": 0,
+          "imageWidth": 100,
+          "imageHeight": 1000,
+          "intensity": 40
+        },
+        {
+          "id": "theme-C",
+          "emoji": "🍊",
+          "sticker": "",
+          "image": "",
+          "colors": [
+            16749824
+          ],
+          "rotation": 0,
+          "phase": 0
+        },
+        {
+          "id": "theme-D",
+          "emoji": "🌙",
+          "sticker": "",
+          "image": "",
+          "colors": [],
+          "rotation": 0,
+          "phase": 0,
+          "plain": true
+        }
+      ]
+    }
+  }
+}

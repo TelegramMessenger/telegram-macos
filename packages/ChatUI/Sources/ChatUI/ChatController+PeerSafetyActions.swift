@@ -1,13 +1,32 @@
-import TGUIKit
+import LoomCore
+import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import AlertsUI
 import LockdownDialogs
-import FeatureNavigation
 import InputDataUI
 import TelegramContext
 import TelegramTheme
+
+private extension TelegramEngine {
+    func clearArchivedChatStatus(_ id: PeerId) -> Signal<Void, NoError> {
+        account.postbox.transaction { transaction in
+            transaction.updatePeerCachedData(peerIds: [id]) { _, data in
+                func cleared(_ status: PeerStatusSettings?, keepDetails: Bool = false) -> PeerStatusSettings {
+                    var result = keepDetails ? status ?? PeerStatusSettings() : PeerStatusSettings(flags: status?.flags ?? [], managingBot: nil)
+                    result.flags.subtract([.autoArchived, .canBlock, .canReport])
+                    return result
+                }
+                switch data {
+                case let user as CachedUserData: return user.withUpdatedPeerStatusSettings(cleared(user.peerStatusSettings, keepDetails: true))
+                case let channel as CachedChannelData: return channel.withUpdatedPeerStatusSettings(cleared(channel.peerStatusSettings))
+                case let group as CachedGroupData: return group.withUpdatedPeerStatusSettings(cleared(group.peerStatusSettings))
+                default: return data
+                }
+            }
+        }
+    }
+}
 
 extension ChatController {
     func installPeerSafetyActions() {
@@ -21,47 +40,38 @@ extension ChatController {
         }
 
         chatInteraction.blockContact = { [weak self] in
+            let progress = LoomSpinnerBinding.current
             if let chatInteraction = self?.chatInteraction, let peer = chatInteraction.presentation.mainPeer {
                 if peer.isUser || peer.isBot {
                     if peer.isBot, chatInteraction.presentation.peerStatus?.peerStatusSettings?.botInviterId != nil {
-                        self?.reportPeerDisposable.set((verifyAlertSignal(for: context.window, header: L.chat.controllerBlockBot, information: L.blockContact.title(peer.compactDisplayTitle), ok: L.chat.controllerBlockBot, cancel: L.modal.cancel)
-                        |> filter { $0 == .basic }
+                        self?.reportPeerDisposable.set((chatAsk(L.blockContact.title(peer.compactDisplayTitle), title: L.chat.controllerBlockBot, ok: L.chat.controllerBlockBot, cancel: L.modal.cancel, for: context.window)
+                        |> filter { $0.ok }
                         |> mapToSignal { _ -> Signal<Never, NoError> in
-                            return context.blockedPeersContext.add(peerId: peer.id) |> `catch` { _ in .complete() }
+                            return withLoomSpinner(context.blockedPeersContext.add(peerId: peer.id) |> `catch` { _ in .complete() }, progress: progress, window: nil)
                         }).start())
                         return
                     }
-                    let options: [ModalOptionSet] = [ModalOptionSet(title: L.blockContact.optionsReport, selected: true, editable: true), ModalOptionSet(title: L.blockContact.optionsDeleteChat, selected: true, editable: true)]
-                    
-                    showModal(with: ModalOptionSetController(context: chatInteraction.interactionContext, options: options, actionText: (L.blockContact.optionsAction(peer.compactDisplayTitle), theme.colors.redUI), desc: L.blockContact.title(peer.compactDisplayTitle), title: L.blockContact.optionsTitle, result: { result in
+                    let options: [Value] = [.record(["title": .string(L.blockContact.optionsReport), "editable": .bool(true)]), .record(["title": .string(L.blockContact.optionsDeleteChat), "editable": .bool(true)])]
+                    LoomScreens.present("input.options", context: chatInteraction.interactionContext, state: ["promptTitle": .record(["text": .string(L.blockContact.optionsTitle)]), "button": .record(["title": .string(L.blockContact.optionsAction(peer.compactDisplayTitle))]), "description": .string(L.blockContact.title(peer.compactDisplayTitle)), "options": .list(options), "selection": .list([.bool(true), .bool(true)])], window: context.window) { value in
+                        guard let result = value.asList, result.count == 2 else { return }
+                        let report = result[0] == .bool(true), deleteChat = result[1] == .bool(true)
                         let perform = {
-                            var signals:[Signal<Never, NoError>] = []
-                        
-                        
-                            signals.append(context.blockedPeersContext.add(peerId: peer.id) |> `catch` { _ in return .complete() })
-                        
-                            if result[1] == .selected {
-                                signals.append(context.engine.peers.removePeerChat(peerId: chatInteraction.peerId, reportChatSpam: result[0] == .selected) |> ignoreValues)
-                            } else if result[0] == .selected {
-                            
+                            var signals:[Signal<Never, NoError>] = [context.blockedPeersContext.add(peerId: peer.id) |> `catch` { _ in return .complete() }]
+                            if deleteChat {
+                                signals.append(context.engine.peers.removePeerChat(peerId: chatInteraction.peerId, reportChatSpam: report) |> ignoreValues)
+                            } else if report {
                                 signals.append(context.engine.peers.reportPeer(peerId: peer.id) |> ignoreValues)
                             }
-                            let closeChat = result[1] == .selected
-                        
-                            _ = showModalProgress(signal: combineLatest(signals), for: context.window).start(completed: {
-                                if closeChat {
-                                    context.bindings.rootNavigation().back()
-                                }
+                            _ = withLoomSpinner(combineLatest(signals), progress: progress, window: context.window).start(completed: {
+                                if deleteChat { context.bindings.rootNavigation().back() }
                             })
                         }
-                        if result[1] == .selected {
-                            confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.confirm.delete, information: peer.compactDisplayTitle, action: L.confirm.delete) { confirmed in
-                                if confirmed { perform() }
-                            }
+                        if deleteChat {
+                            confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.confirm.delete, information: peer.compactDisplayTitle, action: L.confirm.delete) { if $0 { perform() } }
                         } else {
                             perform()
                         }
-                    }), for: context.window)
+                    }
                 } else {
                     chatInteraction.reportSpamAndClose()
                 }
@@ -72,50 +82,24 @@ extension ChatController {
 
         chatInteraction.unarchive = { [weak self] in
             _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .root).start()
-            let removeFlagsSignal = context.account.postbox.transaction { transaction in
-                transaction.updatePeerCachedData(peerIds: [peerId], update: { peerId, cachedData in
-                    if let cachedData = cachedData as? CachedUserData {
-                        var settings = cachedData.peerStatusSettings ?? PeerStatusSettings()
-                        settings.flags.subtract([.autoArchived, .canBlock, .canReport])
-                        return cachedData.withUpdatedPeerStatusSettings(settings)
-                    }
-                    if let cachedData = cachedData as? CachedChannelData {
-                        let current = cachedData.peerStatusSettings
-                        var flags = current?.flags ?? []
-                        flags.remove(.autoArchived)
-                        flags.remove(.canBlock)
-                        flags.remove(.canReport)
-                        return cachedData.withUpdatedPeerStatusSettings(PeerStatusSettings(flags: flags, managingBot: nil))
-                    }
-                    if let cachedData = cachedData as? CachedGroupData {
-                        let current = cachedData.peerStatusSettings
-                        var flags = current?.flags ?? []
-                        flags.remove(.autoArchived)
-                        flags.remove(.canBlock)
-                        flags.remove(.canReport)
-                        return cachedData.withUpdatedPeerStatusSettings(PeerStatusSettings(flags: flags, managingBot: nil))
-                    }
-                    return cachedData
-                })
-            }
+            let removeFlagsSignal = context.engine.clearArchivedChatStatus(peerId)
             let unmuteSignal = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: self?.chatLocation.threadId, muteInterval: nil)
             
             _ = combineLatest(unmuteSignal, removeFlagsSignal).start()
         }
 
         chatInteraction.boostToUnrestrict = { source in
-            let signal: Signal<(Peer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { value in
+            let progress = LoomSpinnerBinding.current
+            let signal: Signal<(Peer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = context.engine.loadedChatPeer(peerId) |> mapToSignal { value in
                 return combineLatest(context.engine.peers.getChannelBoostStatus(peerId: value.id), context.engine.peers.getMyBoostStatus()) |> map {
                     (value, $0, $1)
                 }
             }
-            _ = showModalProgress(signal: signal, for: context.window).start(next: { value in
+            _ = withLoomSpinner(signal |> take(1), progress: progress, window: context.window).start(next: { value in
                 if let value = value, let boosts = value.1 {
-                    if let controller = AppActions.perform(.featureMakeBoostChannelModal, context, (value.0, boosts, value.2, source)) ?? nil {
-                        showModal(with: controller, for: context.window)
-                    }
+                    LoomScreens.present("boosts.overview", context: context, native: ["peer": value.0, "boosts": boosts, "myStatus": value.2 as Any, "source": source])
                 } else {
-                    alert(for: context.window, info: L.unscoped.unknownError)
+                    LoomAppUI.info(L.unscoped.unknownError, for: context.window)
                 }
             })
         }
@@ -124,38 +108,36 @@ extension ChatController {
             if let strongSelf = self {
                 let presentation = strongSelf.chatInteraction.presentation
                 if let peer = presentation.mainPeer {
-                    strongSelf.unblockDisposable.set(context.blockedPeersContext.remove(peerId: peer.id).start())
+                    strongSelf.unblockDisposable.set(withLoomSpinner(context.blockedPeersContext.remove(peerId: peer.id), progress: LoomSpinnerBinding.current, window: nil).start())
                 }
             }
         }
 
         chatInteraction.reportBotInvitationSpam = { [weak self] in
-            self?.reportPeerDisposable.set((verifyAlertSignal(for: context.window, header: L.chat.confirmReportSpamHeader, information: L.chat.controllerReportThePersonWhoInvitedYouToThisBot, ok: L.message.contextReport, cancel: L.modal.cancel)
-            |> filter { $0 == .basic }
+            let progress = LoomSpinnerBinding.current
+            self?.reportPeerDisposable.set((chatAsk(L.chat.controllerReportThePersonWhoInvitedYouToThisBot, title: L.chat.confirmReportSpamHeader, ok: L.message.contextReport, cancel: L.modal.cancel, for: context.window)
+            |> filter { $0.ok }
             |> mapToSignal { _ in
-                return showModalProgress(signal: context.engine.peers.reportBotInvitationSpam(botPeerId: peerId), for: context.window)
+                return withLoomSpinner(context.engine.peers.reportBotInvitationSpam(botPeerId: peerId), progress: progress, window: context.window)
             }).start(next: { accepted in
-                showModalText(for: context.window, text: accepted ? L.chat.controllerInvitationReported : L.unscoped.unknownError)
+                LoomAppUI.toast(accepted ? L.chat.controllerInvitationReported : L.unscoped.unknownError, for: context.window)
             }))
         }
 
         chatInteraction.reportSpamAndClose = { [weak self] in
             let title: String
-            if let peer = self?.chatInteraction.peer {
-                if peer.isUser {
-                    title = L.chat.confirmReportSpamUser
-                } else if peer.isChannel {
-                    title = L.chat.confirmReportSpamChannel
-                } else if peer.isGroup || peer.isSupergroup {
-                    title = L.chat.confirmReportSpamGroup
-                } else {
-                    title = L.chat.confirmReportSpam
-                }
+            let peer = self?.chatInteraction.peer
+            if peer?.isUser == true {
+                title = L.chat.confirmReportSpamUser
+            } else if peer?.isChannel == true {
+                title = L.chat.confirmReportSpamChannel
+            } else if peer?.isGroup == true || peer?.isSupergroup == true {
+                title = L.chat.confirmReportSpamGroup
             } else {
                 title = L.chat.confirmReportSpam
             }
             
-            self?.reportPeerDisposable.set((verifyAlertSignal(for: context.window, header: L.chat.confirmReportSpamHeader, information: title, ok: L.message.contextReport, cancel: L.modal.cancel) |> filter { $0 == .basic }
+            self?.reportPeerDisposable.set((chatAsk(title, title: L.chat.confirmReportSpamHeader, ok: L.message.contextReport, cancel: L.modal.cancel, for: context.window) |> filter { $0.ok }
             |> mapToSignal { _ in
                 return confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: L.chat.confirmReportSpamHeader, information: title, action: L.message.contextReport)
             }

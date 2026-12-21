@@ -1,0 +1,17 @@
+import telegram
+import plugin
+
+state context = [:]
+state unread = nil from telegram.chats.unreadPeerIds(folder: "root")
+state notified = false
+
+on invoke(input) {}
+
+on change(name) {
+    if name == "unread" && count(unread ?? []) > 0 && !notified {
+        notified = true
+        plugin.notify("You have \(count(unread)) chats with unread messages")
+    }
+}
+
+Text("")

@@ -1,25 +1,25 @@
-import Cocoa
-import TGUIKit
-import Localization
+import InputDataUI
+import Foundation
+import LoomAppKit
 import TelegramUtils
 import LocalAgent
 
 extension AIAssistantService {
     public static func openHarness(section: String?) {
-        if let section, NSWorkspace.shared.urlForApplication(withBundleIdentifier: harnessBundleIdentifier) != nil, let url = URL(string: "agent-harness://open/\(section)") {
-            NSWorkspace.shared.open(url)
+        if let section, Platform.current.workspace.urlForApplication(withBundleIdentifier: harnessBundleIdentifier) != nil, let url = URL(string: "agent-harness://open/\(section)") {
+            Platform.current.workspace.open(url)
         } else {
             openHarness()
         }
     }
 
     public static func openHarness(connect: Bool = false) {
-        if connect, NSWorkspace.shared.urlForApplication(withBundleIdentifier: harnessBundleIdentifier) != nil, let url = URL(string: "agent-harness://connect") {
-            NSWorkspace.shared.open(url)
-        } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: harnessBundleIdentifier) {
-            NSWorkspace.shared.open(url)
+        if connect, Platform.current.workspace.urlForApplication(withBundleIdentifier: harnessBundleIdentifier) != nil, let url = URL(string: "agent-harness://connect") {
+            Platform.current.workspace.open(url)
+        } else if let url = Platform.current.workspace.urlForApplication(withBundleIdentifier: harnessBundleIdentifier) {
+            Platform.current.workspace.open(url)
         } else {
-            showModalText(for: mainWindow, text: L.aiAssistant.settingsControllerDictatorNotInstalled)
+            LoomAppUI.toast(L.aiAssistant.settingsControllerDictatorNotInstalled, for: mainWindow)
         }
     }
 }

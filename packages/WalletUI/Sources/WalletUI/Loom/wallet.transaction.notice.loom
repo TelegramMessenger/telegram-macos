@@ -1,0 +1,36 @@
+import ui
+import "./wallet.error.text.loom"
+
+state result = nil
+
+func notice(title, text) = ["title": l10n("Wallet.TransactionController." + title), "text": l10n("Wallet.TransactionController." + text)]
+func question(title, text, ok) = [...notice(title, text), "ok": l10n("Wallet.TransactionController." + ok), "cancel": l10n("Wallet.TransactionController.Cancel")]
+
+func transferFailure(code, collectible) = code == "insufficientBalance" && collectible ? question("NotEnoughGramsTitle", "CollectibleTopUpInfo", "TopUp")
+    : code == "commentTooLong" ? notice("CommentTooLongTitle", "CommentTooLongInfo")
+    : code == "encryptionRecipientUnavailable" ? notice("EncryptFailedTitle", "EncryptRecipientUnavailableInfo")
+    : code == "encryptionFailed" ? notice("EncryptFailedTitle", "EncryptFailedInfo")
+    : notice("TransferFailedTitle", "TransferFailedInfo")
+
+func shortAddress(address) = count(address) > 8 ? substring(address, 0, 4) + "…" + substring(address, count(address) - 4) : address
+func collectibleSent(r) = ["text": l10n("Wallet.SendController.CollectibleSent", r.name ?? shortAddress(r.address)), "button": l10n("Wallet.SendController.OpenChat")]
+
+func transactionNotice(kind, r) = kind == "collectibleSent" ? collectibleSent(r)
+    : kind == "transferFailed" ? transferFailure(r.code, r.collectible)
+    : kind == "phraseRequired" ? question("SecretPhraseRequiredTitle", "SecretPhraseRequiredInfo", "Proceed")
+    : walletErrorMessage(r) ?? notice("DecryptFailedTitle", "DecryptFailedInfo")
+
+func noticeQuestion(notice) = notice.cancel == nil ? [...notice, "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"] : [...notice, "palette": "wallet"]
+
+on show(kind, r) {
+    let notice = transactionNotice(kind, r)
+    let answer = await ui.ask(noticeQuestion(notice))
+    ui.done(notice.cancel != nil && answer.ok)
+}
+on resolve(kind, r) { result = transactionNotice(kind, r) }
+on toast(kind, r, chat) {
+    let notice = transactionNotice(kind, r)
+    ui.toast(notice.text, nil, chat ? ["button": notice.button, "answer": true] : ["answer": true])
+}
+
+Group {}

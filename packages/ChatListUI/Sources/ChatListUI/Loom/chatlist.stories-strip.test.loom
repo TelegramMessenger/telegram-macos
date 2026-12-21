@@ -1,0 +1,123 @@
+test "my stories" {
+    handle("storyMenuItems", args: [["archived": false, "channel": false, "owner": true, "service": false, "supergroup": false]])
+    expectCall("ui.menu", args: ["storyMenuPick", [
+        ["icon": "menu_add", "id": 0, "title": "New Story"],
+        ["icon": "menu_stories", "id": 1, "title": "Posted Stories"],
+        ["icon": "menu_archive", "id": 2, "title": "Archived Stories"],
+    ]])
+    handle("storyMenuPick", args: [0])
+    expectEvent("storyMenuSelection", args: ["newStory"])
+    handle("storyMenuPick", args: [1])
+    expectEvent("storyMenuSelection", args: ["savedStories"])
+    handle("storyMenuPick", args: [2])
+    expectEvent("storyMenuSelection", args: ["archivedStories"])
+}
+
+test "service account" {
+    handle("storyMenuItems", args: [["archived": false, "channel": false, "owner": false, "service": true, "supergroup": false]])
+    expectCall("ui.menu", count: 0)
+    handle("storyMenuPick", args: [0])
+    expectEvent("storyMenuSelection", count: 0)
+}
+
+test "user" {
+    handle("storyMenuItems", args: [["archived": false, "channel": false, "owner": false, "service": false, "supergroup": false]])
+    expectCall("ui.menu", args: ["storyMenuPick", [
+        ["icon": "menu_read", "id": 0, "title": "Send Message"],
+        ["icon": "menu_open_profile", "id": 1, "title": "View Profile"],
+        ["icon": "menu_eye_slash", "id": 2, "title": "Hide My View"],
+        ["icon": "menu_archive", "id": 3, "title": "Hide Stories"],
+    ]])
+    handle("storyMenuPick", args: [0])
+    expectEvent("storyMenuSelection", args: ["openChat"])
+    handle("storyMenuPick", args: [1])
+    expectEvent("storyMenuSelection", args: ["openProfile"])
+    handle("storyMenuPick", args: [2])
+    expectEvent("storyMenuSelection", args: ["stealth"])
+    handle("storyMenuPick", args: [3])
+    expectEvent("storyMenuSelection", args: ["archive"])
+}
+
+test "archived user" {
+    handle("storyMenuItems", args: [["archived": true, "channel": false, "owner": false, "service": false, "supergroup": false]])
+    expectCall("ui.menu", args: ["storyMenuPick", [
+        ["icon": "menu_read", "id": 0, "title": "Send Message"],
+        ["icon": "menu_open_profile", "id": 1, "title": "View Profile"],
+        ["icon": "menu_eye_slash", "id": 2, "title": "Hide My View"],
+        ["icon": "menu_unarchive", "id": 3, "title": "Unhide Stories"],
+    ]])
+    handle("storyMenuPick", args: [0])
+    expectEvent("storyMenuSelection", args: ["openChat"])
+    handle("storyMenuPick", args: [1])
+    expectEvent("storyMenuSelection", args: ["openProfile"])
+    handle("storyMenuPick", args: [2])
+    expectEvent("storyMenuSelection", args: ["stealth"])
+    handle("storyMenuPick", args: [3])
+    expectEvent("storyMenuSelection", args: ["unarchive"])
+}
+
+test "channel" {
+    handle("storyMenuItems", args: [["archived": false, "channel": true, "owner": false, "service": false, "supergroup": false]])
+    expectCall("ui.menu", args: ["storyMenuPick", [
+        ["icon": "menu_channel", "id": 0, "title": "Open Channel"],
+        ["icon": "menu_eye_slash", "id": 1, "title": "Hide My View"],
+        ["icon": "menu_archive", "id": 2, "title": "Hide Stories"],
+    ]])
+    handle("storyMenuPick", args: [0])
+    expectEvent("storyMenuSelection", args: ["openChat"])
+    handle("storyMenuPick", args: [1])
+    expectEvent("storyMenuSelection", args: ["stealth"])
+    handle("storyMenuPick", args: [2])
+    expectEvent("storyMenuSelection", args: ["archive"])
+}
+
+test "archived supergroup" {
+    handle("storyMenuItems", args: [["archived": true, "channel": false, "owner": false, "service": false, "supergroup": true]])
+    expectCall("ui.menu", args: ["storyMenuPick", [
+        ["icon": "menu_read", "id": 0, "title": "Send Message"],
+        ["icon": "menu_create_group", "id": 1, "title": "View Profile"],
+        ["icon": "menu_eye_slash", "id": 2, "title": "Hide My View"],
+        ["icon": "menu_unarchive", "id": 3, "title": "Unhide Stories"],
+    ]])
+    handle("storyMenuPick", args: [0])
+    expectEvent("storyMenuSelection", args: ["openChat"])
+    handle("storyMenuPick", args: [1])
+    expectEvent("storyMenuSelection", args: ["openProfile"])
+    handle("storyMenuPick", args: [2])
+    expectEvent("storyMenuSelection", args: ["stealth"])
+    handle("storyMenuPick", args: [3])
+    expectEvent("storyMenuSelection", args: ["unarchive"])
+}
+
+test "story captions preserve upload activity, accessibility, and pixel-aligned offsets" {
+    set(progress: 0.4, backingScale: 2, systemScale: 1, uploadingTitleWidth: 42)
+    expect(storyTitleX(["width": 50, "titleWidth": 32]) == 18.5)
+    expect(storyTitleX(["width": 50, "titleWidth": 32, "uploadPercent": "75%"]) == 16.5)
+    expect(storyTitleY(["avatarY": 2.5, "avatarSize": 44]) == 51)
+    expect(storyLabel(["title": "My Story", "opensComposer": true]) == "My Story, Add Story")
+    expect(storyLabel(["title": "Maya"]) == "Maya, Story")
+    expect(storyLabel(["title": "My Story", "opensComposer": true, "uploadPercent": "75%"]) == "My Story")
+    expect(storyValue(["unseen": true]) == "Unread")
+    expect(storyValue(["uploadPercent": "٧٥٪", "unseen": true]) == "٧٥٪")
+    expect(storyRing(["opensComposer": false]))
+}
+
+test "story clicks open the composer before upload and the viewer during upload" {
+    set(progress: 1, stripWidth: 150, stripHeight: 66,
+        stories: [["id": "own", "title": "My Story", "titleWidth": 40, "mine": true, "opensComposer": true, "focused": true,
+                   "x": 10, "y": 0, "width": 50, "height": 66, "avatarX": 3, "avatarY": 3, "avatarSize": 44, "storyCount": 0, "unseenCount": 0]])
+    expect(element("story-title-own").text == "My Story")
+    expect(!element("story-ring-own").exists)
+    tap("story-card-own")
+    expectEvent("compose", args: ["own"])
+    set(stories: [["id": "own", "title": "My Story", "titleWidth": 40, "mine": true, "opensComposer": true, "focused": true,
+                   "x": 10, "y": 0, "width": 50, "height": 66, "avatarX": 3, "avatarY": 3, "avatarSize": 44, "storyCount": 0, "unseenCount": 0,
+                   "uploadPercent": "75%"]], uploadingTitleWidth: 43)
+    expect(element("story-title-own").text == "Uploading…")
+    expect(element("story-ring-own").exists)
+    tap("story-card-own")
+    expectEvent("open", args: ["own"])
+    set(progress: 0)
+    tap("stories-expand")
+    expectEvent("reveal")
+}

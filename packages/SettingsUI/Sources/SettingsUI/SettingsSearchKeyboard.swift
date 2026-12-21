@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit
 
 final class SettingsSearchKeyboard: NSObject {
     private weak var window: Window?

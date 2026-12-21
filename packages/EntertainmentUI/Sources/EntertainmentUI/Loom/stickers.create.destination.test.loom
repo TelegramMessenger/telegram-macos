@@ -1,0 +1,29 @@
+test "destination routing respects the write gate and the existing pack limit" {
+    expect(destinationChoice("send", true, true, nil) == "send")
+    expect(destinationChoice("send", false, false, nil) == nil)
+    expect(destinationChoice("favorites", true, true, nil) == nil)
+    expect(destinationChoice("newPack", true, false, nil) == "newPack")
+    expect(destinationChoice("existingPack", true, false, nil) == nil)
+    expect(destinationChoice("existingPack", true, true, 119) == nil)
+    expect(destinationChoice("existingPack", true, false, 119) == "existingPack")
+    expect(destinationChoice("existingPack", true, false, 120) == "fullPack")
+}
+
+test "favorite outcomes close only on success and route the limit notice to Premium" {
+    handle("feedback", args: ["favoriteAdded", "", 314])
+    expect(state("output").close == true && state("output").premium == nil)
+    handle("feedback", args: ["favoriteLimit", "", 314])
+    expect(state("output").close == true && state("output").premium == true)
+    expect(state("output").title != "" && contains(state("output").text, "314"))
+    handle("feedback", args: ["failed", "", 314])
+    expect(state("output").close == nil && state("output").premium == nil)
+    expect(state("output").text != "")
+}
+
+test "pack feedback keeps the title and leaves the editor open for a full pack" {
+    handle("feedback", args: ["packAdded", "Our pack", 314])
+    expect(contains(state("output").text, "Our pack"))
+    handle("feedback", args: ["fullPack", "Our pack", 314])
+    expect(state("output").close == nil && state("output").premium == nil)
+    expect(!contains(state("output").text, "Our pack"))
+}

@@ -20,7 +20,7 @@ extension TelegramEngine {
                     }
                     updatedPeers.append(SelectivePrivacyPeer(peer: peer, participantCount: participantCount))
                 } else if peerId.namespace._internalGetInt32Value() == ChatListFilterPeerCategories.Namespace {
-                    updatedPeers.insert(SelectivePrivacyPeer(peer: TelegramFilterCategory(category: .init(rawValue: Int32(peerId.id._internalGetInt64Value()))), participantCount: nil), at: 0)
+                    updatedPeers.append(SelectivePrivacyPeer(peer: TelegramFilterCategory(category: .init(rawValue: Int32(peerId.id._internalGetInt64Value()))), participantCount: nil))
                 }
             }
             return updatedPeers

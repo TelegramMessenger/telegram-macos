@@ -1,0 +1,3 @@
+component MediaBlur(x) {
+    Rect().frame(width: x.w, height: x.h).background("#00000054").cornerRadius(x.r)
+}

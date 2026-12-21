@@ -1,9 +1,19 @@
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <Accelerate/Accelerate.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
-void ImageDecodeTraceFrameworkLoads(void);
+vImageConverterRef _Nullable ImageDecodeCreateDisplayConverter(CGColorSpaceRef source, CGColorSpaceRef destination) CF_RETURNS_RETAINED;
+bool ImageDecodeConvertBitmapContextInPlace(vImageConverterRef converter, CGContextRef context);
+
+CFDataRef _Nullable ImageDecodePDFDictionaryCopyName(CGPDFDictionaryRef dictionary, const char *key) CF_RETURNS_RETAINED;
+CFDataRef _Nullable ImageDecodePDFArrayCopyName(CGPDFArrayRef array, size_t index) CF_RETURNS_RETAINED;
+CFDataRef _Nullable ImageDecodePDFObjectCopyName(CGPDFObjectRef object) CF_RETURNS_RETAINED;
+CFDataRef _Nullable ImageDecodePDFStringCopyBytes(CGPDFStringRef string) CF_RETURNS_RETAINED;
+bool ImageDecodeUserHomeIsUnreadable(void);
+void ImageDecodePDFDictionaryApply(CGPDFDictionaryRef dictionary, void (^CF_NOESCAPE body)(CFDataRef key, CGPDFObjectRef object));
+
 NSArray<NSString *> *ImageDecodeLoadedFrameworks(void);
 NSArray<NSString *> *ImageDecodeAppKitLoadBacktrace(void);
 

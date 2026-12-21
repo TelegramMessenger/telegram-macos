@@ -10,7 +10,7 @@ import LoomCompilerXPC
 import LoomCore
 @testable import LoomWidgets
 
-private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
+final class WidgetCompilerListenerDelegate: NSObject, NSXPCListenerDelegate {
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = LoomCompilerXPCInterface.service()
         connection.exportedObject = LoomCompileSession()
@@ -20,7 +20,7 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
 }
 
 final class LoomWidgetsTests: XCTestCase {
-    private let delegate = ListenerDelegate()
+    private let delegate = WidgetCompilerListenerDelegate()
     private var listener: NSXPCListener!
     private var compiler: LoomWidgetCompiler!
 
@@ -392,7 +392,6 @@ final class LoomWidgetsTests: XCTestCase {
         }
         wait(for: [done], timeout: 5)
         let view = LoomWidgetSession(document: document, state: ["city": .string("Paris")], theme: .dark, locale: "en", canRequest: true, ask: { _ in }, request: { _, _ in }).makeView(width: 320)
-        view.updateNow()
         XCTAssertEqual(view.element(id: "city")?.style.text, "Paris")
     }
 

@@ -1,35 +1,30 @@
-import AppKit
 import AppAnalytics
 import TelegramContext
-import MediaSenderTypes
-import TGUIKit
-
-public protocol VideoRecorderPreviewProviding: AnyObject {
-    var previewView: NSView? { get }
-}
+import ChatModeTypes
+import InputDataUI
 
 public struct VideoRecorderPresentationHooks {
-    public typealias MakeModal = (
+    public typealias Present = (
         any AccountContextProtocol,
         ChatRecordingVideoState,
         @escaping ([MediaSenderContainer]) -> Void,
         (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)?,
         @escaping () -> Void
-    ) -> (ModalViewController & VideoRecorderPreviewProviding)?
+    ) -> LoomScreenModal?
 
-    public let makeModal: MakeModal
+    public let present: Present
     public let closeModal: () -> Void
-    public let isMouseInsideModal: () -> Bool
+    public let currentModal: () -> LoomScreenModal?
 
-    public init(makeModal: @escaping MakeModal, closeModal: @escaping () -> Void, isMouseInsideModal: @escaping () -> Bool) {
-        self.makeModal = makeModal
+    public init(present: @escaping Present, closeModal: @escaping () -> Void, currentModal: @escaping () -> LoomScreenModal?) {
+        self.present = present
         self.closeModal = closeModal
-        self.isMouseInsideModal = isMouseInsideModal
+        self.currentModal = currentModal
     }
 
     public static var shared = VideoRecorderPresentationHooks(
-        makeModal: { _, _, _, _, _ in nil },
+        present: { _, _, _, _, _ in nil },
         closeModal: {},
-        isMouseInsideModal: { false }
+        currentModal: { nil }
     )
 }

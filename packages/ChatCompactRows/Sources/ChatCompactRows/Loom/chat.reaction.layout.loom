@@ -1,0 +1,41 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+
+on order(items) {
+    let byOrder = sortBy(items, r => r.order ?? 0)
+    let chosen = sortBy(byOrder, r => r.order == nil ? 1 : 0)
+    let ranked = sortBy(chosen, r => (r.order == nil ? 0 : 1) - r.count)
+    let star = findIndex(ranked, r => r.stars)
+    let indices = map(ranked, r => r.index)
+    let earlier = slice(indices, 0, max(0, star))
+    plan = star <= 0 ? indices : filter(earlier, i => i < indices[star]) + [indices[star]]
+        + filter(earlier, i => i > indices[star]) + slice(indices, star + 1, len(indices))
+}
+
+func chipWidth(f, m) {
+    let inner = f.text != nil ? f.text : f.avatars == 0 ? nil
+        : f.avatars == 1 ? m.icon + (f.builtin ? -2 : 1) : 12 * f.avatars + 4
+    let tail = f.tag ? (f.text == nil ? 22 : 16) : 0
+    return f.empty ? 34 : m.edge + m.icon + (inner == nil ? 0 : m.gap + inner + m.edge) + tail
+}
+
+func appendChip(previous, f, m) {
+    let w = chipWidth(f, m)
+    let wrap = previous.n > 0 && (previous.n == previous.limit || previous.x + w > m.width)
+    let x = wrap ? 0 : previous.x
+    let y = previous.y + (wrap ? m.height + m.gap : 0)
+    return ["x": x + w + m.gap, "y": y, "n": wrap ? 1 : previous.n + 1,
+            "limit": wrap ? previous.n : previous.limit, "widest": max(previous.widest, x + w),
+            "frames": previous.frames + [["x": x, "y": y, "w": w, "h": m.height]]]
+}
+
+on measure(chips, m) {
+    let start = ["x": 0, "y": 0, "n": 0, "limit": nil, "widest": 0, "frames": []]
+    let end = reduce(chips, start, (p, f) => appendChip(p, f, m))
+    plan = ["frames": end.frames, "oneLine": end.limit == nil && end.n > 0,
+            "w": end.widest, "h": end.n == 0 ? 0 : end.y + m.height]
+}
+
+Spacer()

@@ -1,0 +1,3 @@
+component AvatarPreviewSticker(source, width, height) {
+    ZStack { Media(source).frame(width: width, height: height).accessibility(role: "none") }.frame(width: width, height: height)
+}

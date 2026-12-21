@@ -2,44 +2,148 @@ meta background = "clear"
 meta acceptsFocus = false
 meta heightState = "viewportHeight"
 
+
+state sidebar = false
+state hostsResults = false
 state viewportHeight = 30
 state tabs = []
 state selected = ""
 state icons = []
 state selectedIcon = ""
+state resultsTop = 30
+state topics = false
+state overlay = false
+state entering = false
+state leaving = false
 
-VStack(spacing: 0) {
-    ZStack(alignment: .bottomLeading) {
-        Rect().background("separator").fillWidth().frame(height: 1)
-        ScrollView(.horizontal, reveal: "search-tab." + selected, justify: .center) {
-            for tab in tabs key tab.id {
-                ZStack(alignment: .topLeading) {
-                    Text(tab.title).font(size: 13).color(tab.id == selected ? "text" : "secondary").lineLimit(1)
-                        .padding(h: 10).frame(height: 40).margin(top: -10)
-                    if tab.id == selected {
-                        HStack(spacing: 0) {
-                            Rect().background(.accent).cornerRadius(2, curve: "drawn").hardEdges().fillWidth().frame(height: 6)
-                                .matchedGeometry("searchTabSelection").animation(duration: 0.2, curve: "easeOut")
-                        }.padding(h: 10, top: 27)
-                    }
-                }.frame(height: 30).pressOpacity(1).id("search-tab." + tab.id).onTap { emit("selectTab", tab.id) }
-                    .accessibility(tab.title, role: "radioButton", value: tab.id == selected ? "1" : "0")
-            }
-        }.frame(height: 30).fillWidth()
-    }.frame(height: 30).fillWidth().clip().id("search-tabs")
-        .accessibility(l10n("VoiceOver.Search.Filters"), role: "tabGroup")
-    if viewportHeight > 30 {
-        ScrollView(.horizontal) {
-            HStack(spacing: 9) {
-                for icon in icons key icon.id {
-                    ZStack(alignment: .leading) {
-                        Image(icon.id == selectedIcon ? "icon.chatListForumTopicTagSelected" : "icon.chatListForumTopicTag")
-                            .contentMode("nine 3 5 3 15").frame(width: 30, height: 26).accessibility(role: "none")
-                        Media(icon.media).frame(width: 16, height: 16).margin(leading: 5).disabled(true).accessibility(role: "none")
-                    }.frame(width: 30, height: 40).id("search-icon." + icon.id).onTap { emit("selectIcon", icon.id) }.pressScale(0.95)
-                        .accessibility(icon.label, role: "radioButton", value: icon.id == selectedIcon ? "1" : "0")
+func springRemaining(t) {
+    let omega = sqrt(1000 / 3)
+    return t >= 0.6 ? 0 : (1 + omega * t) * pow(2.718281828459045, -omega * t)
+}
+func springTrack(from, to) = map(range(61), i => to + (from - to) * springRemaining(i / 60 * 0.6))
+
+func easeOutProgress(x) = reduce(range(4), sqrt(x), (s, i) => s - (1.74 * s * s - 0.74 * s * s * s - x) / (3.48 * s - 2.22 * s * s))
+
+func easeOutValue(s) = 3 * s * s - 2 * s * s * s
+
+func easeOut(x) = x <= 0 ? 0 : (x >= 1 ? 1 : easeOutValue(easeOutProgress(x)))
+
+func enterOpacity() = map(range(61), i => easeOut(min(1, i / 60 * 0.4 / 0.25)))
+
+func leaveOpacity() = map(range(61), i => i / 60 * 0.4 <= 0.25 ? springRemaining(i / 60 * 0.4 / 0.25 * 0.6) : 0)
+
+on enter(tokens) {
+    overlay = tokens?.searchOverlay == 1
+    if overlay { emit("mountOverlay") }
+    entering = true
+    after(overlay ? 0.24 : 0.25) { if !overlay || !leaving { emit("entered") } }
+}
+
+on leave() {
+    entering = false
+    leaving = true
+}
+
+func resultInset() = (sidebar ? 0 : 30) + ((sidebar || topics) && count(icons) > 0 ? 40 : 0)
+
+on sidebarResults(active) {
+    hostsResults = active
+    icons = []
+    selectedIcon = ""
+    resultsTop = resultInset()
+}
+
+on receiveIcons(ids) {
+    let unique = reduce(ids, [], (kept, id) => count(kept) == 5 || contains(kept, id) ? kept : kept + [id])
+    icons = map(unique, (id, index) => [
+        "id": id, "media": "chatlist-topic:0:" + id + ":0:0:",
+        "label": l10n("ChatList.TopicsTag") + " " + str(index + 1)
+    ])
+    resultsTop = resultInset()
+}
+
+func tab(id, title) = ["id": id, "title": title]
+
+func regularTabs(input) {
+    let chats = input.hasForumPeer ? l10n("ChatList.TopicsTag") : (input.hasPeerTag ? l10n("ChatList.MessagesTag") : l10n("ChatList.ChatsTag"))
+    let posts = input.hasHashtag ? [tab("-5", l10n("Chat.Hashtag.PublicPosts"))] : []
+    let showsDirectory = !input.hasPeerTag && !input.hasForumPeer && !input.isForumLike && !input.isCommunity
+    let directory = showsDirectory ? (input.hasDownloads ? [tab("-3", l10n("ChatList.DownloadsTag"))] : []) + [
+        tab("-2", l10n("ChatList.ChannelsTag")),
+        tab("-1", l10n("ChatList.AppsTag")),
+        tab("0", l10n("ChatList.Posts.Tag")),
+    ] : []
+    return [tab("-4", chats)] + posts + directory + [
+        tab("256", l10n("Search.Filter.Photos")),
+        tab("512", l10n("Search.Filter.Videos")),
+        tab("8", l10n("Search.Filter.Links")),
+        tab("4", l10n("Search.Filter.Music")),
+        tab("16", l10n("Search.Filter.Voice")),
+        tab("128", l10n("Search.Filter.GIFs")),
+        tab("2", l10n("Search.Filter.Files")),
+    ]
+}
+
+on configureTabs(input) {
+    let items = input.hashtagPeer != nil ? [
+        tab("-7", input.hashtagPeer),
+        tab("-6", l10n("Chat.Hashtag.MyMessages")),
+        tab("-5", l10n("Chat.Hashtag.PublicPosts")),
+    ] : regularTabs(input)
+    topics = input.selected == "-4"
+    resultsTop = resultInset()
+    tabs = items
+    selected = any(items, item => item.id == input.selected) ? input.selected : ""
+}
+
+component TopicIconTags() {
+    HStack(spacing: 9) {
+        for icon in slice(icons, 0, 5) key icon.id {
+            ZStack(alignment: .leading) {
+                TopicIconFilterTag(selected: icon.id == selectedIcon)
+                TopicIconMedia(name: icon.media, size: 16).margin(leading: 5)
+            }.frame(width: 30, height: 40).id("search-icon." + icon.id).onTap {
+                selectedIcon = selectedIcon == icon.id ? "" : icon.id
+                emit("selectIcon", selectedIcon)
+            }.pressScale(sidebar ? 1.03 : 0.95).cursor(sidebar ? "pointingHand" : "")
+                .accessibility(icon.label, role: "radioButton", value: icon.id == selectedIcon ? "1" : "0")
+        }
+    }.padding(h: 10).frame(height: 40)
+}
+
+SearchTabsReveal(entering: entering, leaving: leaving,
+                 opacity: overlay ? [] : entering ? enterOpacity() : (leaving ? leaveOpacity() : []),
+                 scale: overlay ? [] : entering ? springTrack(1.05, 1) : (leaving ? springTrack(1, 1.05) : []),
+                 y: overlay ? [] : entering ? springTrack(15, 0) : []) {
+    if !sidebar {
+        ZStack(alignment: .bottomLeading) {
+            Separator()
+            ScrollView(.horizontal, reveal: "search-tab." + selected, justify: .center, wheel: "horizontal") {
+                for tab in tabs key tab.id {
+                    SearchTabSurface(selected: tab.id == selected) {
+                        SearchTabLabel(title: tab.title, selected: tab.id == selected)
+                            .padding(h: 10).frame(height: 40).margin(top: -10)
+                        if tab.id == selected {
+                            HStack(spacing: 0) {
+                                FolderTabIndicator().fillWidth().frame(height: 6)
+                                    .matchedGeometry("searchTabSelection").animation(duration: 0.15, curve: "easeOut")
+                            }.padding(h: 10, top: 27)
+                        }
+                    }.frame(height: 30).pressOpacity(1).id("search-tab." + tab.id).onTap { emit("selectTab", tab.id) }
+                        .accessibility(tab.title, role: "radioButton", value: tab.id == selected ? "1" : "0")
                 }
-            }.padding(h: 10).frame(height: 40)
-        }.frame(height: 40).fillWidth()
+            }.frame(height: 30).fillWidth()
+        }.frame(height: 30).fillWidth().clip().id("search-tabs")
+            .accessibility(l10n("VoiceOver.Search.Filters"), role: "tabGroup")
     }
-}.fillWidth()
+    if sidebar ? count(icons) > 0 : (hostsResults ? resultsTop : viewportHeight) > 30 {
+        if sidebar {
+            ScrollView(.horizontal) { TopicIconTags() }.frame(height: 40).fillWidth().clip().id("sidebar-topic-icons")
+        } else {
+            ScrollView(.horizontal, wheel: "horizontal") { TopicIconTags() }.frame(height: 40).fillWidth()
+        }
+    }
+    if hostsResults {
+        Media("chatlist.search.results").fillWidth().grow().id("search-results")
+    }
+}

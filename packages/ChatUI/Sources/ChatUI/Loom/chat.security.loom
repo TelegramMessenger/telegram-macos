@@ -1,0 +1,59 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state facts = ["service": false, "call": false, "capture": false]
+state size = ["w": 0, "h": 0]
+state shownAnyway = false
+state revision = 0
+
+func hidden(f) = f.service && (f.call || f.capture)
+
+on security(service, call, capture) {
+    let next = ["service": service, "call": call, "capture": capture]
+    let before = hidden(facts) && !shownAnyway
+    if next != facts {
+        revision = revision + 1
+        shownAnyway = false
+    }
+    facts = next
+    let after = hidden(next) && !shownAnyway
+    if after != before { emit("visible", after) }
+}
+
+on done() {
+    emit("back")
+}
+
+on showChat(confirmedRevision) {
+    if hidden(facts) && confirmedRevision == revision {
+        shownAnyway = true
+        emit("visible", false)
+    }
+}
+
+on layout(w, h) {
+    size = ["w": w, "h": h]
+}
+
+if hidden(facts) && !shownAnyway {
+    ZStack(alignment: .center) {
+        WindowBackdrop(width: max(0, size.w), height: max(0, size.h))
+        VStack(spacing: 0, alignment: .center) {
+            Spacer()
+            SecurityAlertGlyph()
+            TintedLabel(text: l10n("Chat.SecurityAlert.Title"), font: 24, ink: "text", weight: "bold").textAlign(.center).fillWidth().margin(top: 18)
+            SecurityAlertText(key: "Chat.SecurityAlert.Hidden")
+            SecurityAlertText(key: "Chat.SecurityAlert.Code")
+            SecurityAlertText(key: "Chat.SecurityAlert.Scam")
+            SecurityAlertText(key: "Chat.SecurityAlert.Never", bold: true)
+            Spacer()
+            GlassWideButton(title: l10n("Chat.SecurityAlert.Back"), color: "accentText", height: 44, action: "done", tint: .accent).id("security.back")
+        }.frame(width: min(max(0, size.w - pageInset * 2), 420), height: max(0, size.h - pageInset * 2)).accessibility(role: "group")
+        VStack(spacing: 0, alignment: .trailing) {
+            PillLabel(variant: .floating, text: l10n("Chat.SecurityAlert.Dismiss"))
+                .onTap { emit("dismiss", l10n("Chat.SecurityAlert.ShowTitle"), l10n("Chat.SecurityAlert.ShowText"), l10n("Chat.SecurityAlert.ShowButton"), revision) }
+                .accessibility(role: "button").id("security.dismiss")
+            Spacer()
+        }.padding(pageInset).frame(width: max(0, size.w), height: max(0, size.h))
+    }.frame(width: max(0, size.w), height: max(0, size.h)).onScroll { }.id("security.alert")
+}

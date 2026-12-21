@@ -1,7 +1,5 @@
-import Cocoa
 import WebKit
-import TelegramCore
-import Postbox
+import InputDataUI
 
 public struct MiniAppAgentInfo {
     public let id: Int
@@ -9,7 +7,6 @@ public struct MiniAppAgentInfo {
     public let title: String
     public let url: String
     public let bot: String?
-    public let botId: PeerId?
     public let mainButton: String?
     public let secondaryButton: String?
     public let hasBackButton: Bool
@@ -28,14 +25,17 @@ public enum MiniAppAgentControl: String {
 
 protocol MiniAppAgentPage: AnyObject {
     var agentWebView: WKWebView? { get }
-    var agentView: NSView? { get }
+    var agentScreen: LoomScreenController? { get }
     func agentInfo(id: Int) -> MiniAppAgentInfo
     func agentPress(_ control: MiniAppAgentControl) -> Bool
     func agentText(limit: Int) -> String?
 }
 
 extension MiniAppAgentPage {
+    var agentScreen: LoomScreenController? { nil }
+
     var agentView: NSView? {
+        if let screen = agentScreen, screen.isLoaded() { return screen.view }
         return agentWebView
     }
 

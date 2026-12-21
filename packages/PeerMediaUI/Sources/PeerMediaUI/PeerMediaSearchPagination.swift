@@ -13,7 +13,7 @@ private struct PeerMediaSearchPaginationState {
     }
 }
 
-func peerMediaSearchMessages(loadMore: Signal<Void, NoError>, request: @escaping (SearchMessagesState?) -> Signal<(SearchMessagesResult, SearchMessagesState), NoError>) -> Signal<[Message]?, NoError> {
+public func peerMediaSearchMessages(loadMore: Signal<Void, NoError>, request: @escaping (SearchMessagesState?) -> Signal<(SearchMessagesResult, SearchMessagesState), NoError>) -> Signal<[Message]?, NoError> {
     peerMediaPaginate(
         loadMore: loadMore,
         initialState: PeerMediaSearchPaginationState(),

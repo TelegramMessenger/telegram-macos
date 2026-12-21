@@ -3,7 +3,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import Strings
-import IdentifiedEquatable
 
 public let diceSymbol: String = "🎲"
 public let dartSymbol: String = "🎯"
@@ -29,12 +28,9 @@ public struct EmojiSkinModifier : Codable, Equatable {
     }
 }
 
-private func recentEmojiLineWidth(_ string: String) -> CGFloat {
-    let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: 26)]))
-    return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-}
+private let recentEmojiFont = NSFont.systemFont(ofSize: 26)
 
-private let recentSingleEmojiWidth = recentEmojiLineWidth("😀")
+private let recentSingleEmojiWidth = "😀".typographicWidth(font: recentEmojiFont)
 
 public extension String {
     var recentEmojiCandidates: [String] {
@@ -92,7 +88,7 @@ private extension String {
         if glyphCount == 1 {
             return true
         }
-        return recentEmojiLineWidth(self) <= recentSingleEmojiWidth * 1.5
+        return typographicWidth(font: recentEmojiFont) <= recentSingleEmojiWidth * 1.5
     }
     
     var isRecentEmojiCandidate: Bool {

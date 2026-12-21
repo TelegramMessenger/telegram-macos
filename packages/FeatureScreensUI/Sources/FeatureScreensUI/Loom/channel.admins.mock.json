@@ -1,0 +1,350 @@
+{
+ "state": {
+  "data": {
+   "kind": "channel",
+   "broadcast": false,
+   "forum": true,
+   "memberCount": 200,
+   "antispamMinSize": 100,
+   "antispamOn": true,
+   "canAdd": true,
+   "canChangeInfo": false,
+   "creator": true,
+   "accountId": "1",
+   "signed": false,
+   "showProfile": false,
+   "admins": [
+    {
+     "id": "1",
+     "title": "Alice Owner",
+     "isOwner": true,
+     "promotedBy": null,
+     "promotedById": null
+    },
+    {
+     "id": "2",
+     "title": "Bob",
+     "isOwner": false,
+     "promotedBy": "Alice",
+     "promotedById": "1"
+    },
+    {
+     "id": "3",
+     "title": "Carol",
+     "isOwner": false,
+     "promotedBy": null,
+     "promotedById": null
+    }
+   ]
+  }
+ },
+ "scenarios": {
+  "channel": {
+   "state": {
+    "data": {
+     "kind": "channel",
+     "broadcast": true,
+     "forum": false,
+     "memberCount": null,
+     "antispamMinSize": 100,
+     "antispamOn": false,
+     "canAdd": false,
+     "canChangeInfo": true,
+     "creator": true,
+     "accountId": "1",
+     "signed": true,
+     "showProfile": false,
+     "admins": [
+      {
+       "id": "1",
+       "title": "Alice Owner",
+       "isOwner": true,
+       "promotedBy": null,
+       "promotedById": null
+      },
+      {
+       "id": "2",
+       "title": "Bob",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      }
+     ]
+    }
+   }
+  },
+  "unsigned": {
+   "state": {
+    "data": {
+     "kind": "channel",
+     "broadcast": true,
+     "forum": false,
+     "memberCount": null,
+     "antispamMinSize": 100,
+     "antispamOn": false,
+     "canAdd": false,
+     "canChangeInfo": true,
+     "creator": true,
+     "accountId": "1",
+     "signed": false,
+     "showProfile": false,
+     "admins": [
+      {
+       "id": "1",
+       "title": "Alice Owner",
+       "isOwner": true,
+       "promotedBy": null,
+       "promotedById": null
+      },
+      {
+       "id": "2",
+       "title": "Bob",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      }
+     ]
+    }
+   }
+  },
+  "editing": {
+   "state": {
+    "data": {
+     "kind": "channel",
+     "broadcast": false,
+     "forum": true,
+     "memberCount": 200,
+     "antispamMinSize": 100,
+     "antispamOn": true,
+     "canAdd": true,
+     "canChangeInfo": false,
+     "creator": true,
+     "accountId": "1",
+     "signed": false,
+     "showProfile": false,
+     "admins": [
+      {
+       "id": "1",
+       "title": "Alice Owner",
+       "isOwner": true,
+       "promotedBy": null,
+       "promotedById": null
+      },
+      {
+       "id": "2",
+       "title": "Bob",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "3",
+       "title": "Carol",
+       "isOwner": false,
+       "promotedBy": null,
+       "promotedById": null
+      }
+     ]
+    },
+    "editing": true
+   }
+  },
+  "minimal": {
+   "state": {
+    "data": {
+     "kind": "group",
+     "broadcast": false,
+     "forum": false,
+     "memberCount": null,
+     "antispamMinSize": 100,
+     "antispamOn": true,
+     "canAdd": false,
+     "canChangeInfo": false,
+     "creator": true,
+     "accountId": "1",
+     "signed": false,
+     "showProfile": false,
+     "admins": [
+      {
+       "id": "1",
+       "title": "Alice Owner",
+       "isOwner": true,
+       "promotedBy": null,
+       "promotedById": null
+      }
+     ]
+    }
+   }
+  },
+  "many": {
+   "state": {
+    "data": {
+     "kind": "channel",
+     "broadcast": false,
+     "forum": false,
+     "memberCount": null,
+     "antispamMinSize": 100,
+     "antispamOn": true,
+     "canAdd": true,
+     "canChangeInfo": false,
+     "creator": true,
+     "accountId": "1",
+     "signed": false,
+     "showProfile": false,
+     "admins": [
+      {
+       "id": "1",
+       "title": "Alice Owner",
+       "isOwner": true,
+       "promotedBy": null,
+       "promotedById": null
+      },
+      {
+       "id": "10",
+       "title": "Admin 0",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "11",
+       "title": "Admin 1",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "12",
+       "title": "Admin 2",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "13",
+       "title": "Admin 3",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "14",
+       "title": "Admin 4",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "15",
+       "title": "Admin 5",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "16",
+       "title": "Admin 6",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "17",
+       "title": "Admin 7",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "18",
+       "title": "Admin 8",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "19",
+       "title": "Admin 9",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "20",
+       "title": "Admin 10",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "21",
+       "title": "Admin 11",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      },
+      {
+       "id": "22",
+       "title": "Admin 12",
+       "isOwner": false,
+       "promotedBy": "Alice",
+       "promotedById": "1"
+      }
+     ]
+    }
+   }
+  },
+  "noadmins": {
+   "state": {
+    "data": {
+     "kind": "group",
+     "broadcast": false,
+     "forum": true,
+     "memberCount": 200,
+     "antispamMinSize": 100,
+     "antispamOn": true,
+     "canAdd": true,
+     "canChangeInfo": true,
+     "creator": true,
+     "accountId": "1",
+     "signed": false,
+     "showProfile": false,
+     "admins": []
+    }
+   }
+  },
+  "bare": {
+   "state": {
+    "data": {
+     "kind": "group",
+     "broadcast": false,
+     "forum": true,
+     "memberCount": 200,
+     "antispamMinSize": 100,
+     "antispamOn": true,
+     "canAdd": false,
+     "canChangeInfo": false,
+     "creator": true,
+     "accountId": "1",
+     "signed": false,
+     "showProfile": false,
+     "admins": []
+    }
+   }
+  },
+  "loading": {
+   "state": {
+    "data": {
+     "kind": null,
+     "admins": []
+    }
+   }
+  },
+  "antispamPending": {
+   "state": {
+    "localAntispam": false,
+    "antispamBusy": true
+   }
+  }
+ }
+}

@@ -1,0 +1,3 @@
+component PreviewDialogCheckbox(selected) {
+    Checkbox(selected: selected)
+}

@@ -8,15 +8,24 @@ meta buttonState = "button"
 meta ready = "data"
 meta analytics = "wallet.recovery_phrase.entry"
 meta sensitive = true
+meta headerContentInset = 56
+meta activePageChrome = true
+meta focusState = "focused"
+meta insetsState = "insets"
 
 import ui
-import walletImport
-import wallet
+import payments
+import app
+import "./wallet.backup.failure.loom"
+import "./wallet.error.text.loom"
 
-state data = ["ready": false, "mode": "importWallet", "words": [], "suggestions": nil] from walletImport.state()
-state button = ["title": "Wallet.ImportController.Import", "enabled": false]
+state data = ["ready": false, "mode": "importWallet", "words": [], "suggestions": nil, "pending": false] from app.secretWords()
+state button = ["title": "Wallet.ImportController.Import", "enabled": false, "loading": false]
 state backupVerification = false
+state invalidAt = -1
+state announcesImport = false
 state insets = ["top": 0, "bottom": 0]
+state focused = ""
 state rootBox = ["width": 0, "height": 0]
 state scrollY = 0
 state activeRow = ["rootY": 0, "height": 0]
@@ -26,7 +35,9 @@ func rowTop() = activeRow.rootY - scrollY
 func rowBottom() = rowTop() + activeRow.height
 func viewportBottom() = rootBox.height - insets.bottom
 func rowVisible() = rowBottom() > insets.top && rowTop() < viewportBottom()
-func hasSuggestions() = data.suggestions != nil && (data.suggestions.invalid || data.suggestions.chips > 0)
+func panelRow() = invalidAt >= 0 ? invalidAt : data.suggestions == nil ? -1 : data.suggestions.index
+func panelChips() = invalidAt >= 0 || data.suggestions == nil ? 0 : data.suggestions.chips
+func hasSuggestions() = panelRow() >= 0
 func suggestionsShown() = hasSuggestions() && rowVisible()
 func panelFitsBelow() = rowBottom() + 42 <= viewportBottom()
 func panelX() = max(8, min(rootBox.width - panelBox.width - 8, 46))
@@ -35,49 +46,147 @@ func panelY() = min(max(panelFitsBelow() ? rowBottom() + 4 : rowTop() - 42, inse
 func buttonTitle() = data.mode == "importWallet" ? "Wallet.ImportController.Import" : (data.mode == "enableBackup" ? "Wallet.ImportController.EnableBackup" : "Wallet.ImportController.Continue")
 func isVerification() = data.mode == "verify"
 func wordNumber(i) = (isVerification() ? data.verificationIndices[i] : i) + 1
+func suggesting(index) = invalidAt < 0 && data.suggestions.index == index && data.suggestions.chips > 0
 func wordIndex(id) = findIndex(data.words, (word, i) => "word_" + str(i) == id)
 func showsPaste() = !isVerification() && data.hasPasteboardText && all(data.words, w => w == "empty")
 func verificationReady() = !data.didCompleteVerification && all(data.words, w => w != "empty" && w != "whitespace")
 func importReady() = !data.isImporting && !data.hasActiveOperation && contains(["empty", "wallet", "failed"], data.phase) && all(data.words, w => w == "mnemonic")
+func submitting() = data.pending == true && data.authorizationPrompt != true
 func canSubmit() = count(data.words) > 0 && (isVerification() ? verificationReady() : importReady())
 
 on change(name) {
     if name == "data" {
-        button = ["title": buttonTitle(), "enabled": canSubmit()]
+        button = ["title": buttonTitle(), "enabled": canSubmit() || submitting(), "loading": submitting()]
     }
 }
 
-on appear() { walletImport.refreshPasteboard() }
-on reappear() { walletImport.refreshPasteboard() }
+on appear() { app.wordClipboard() }
+on reappear() { app.wordClipboard() }
 
 on select(id, index) {
     if id == "word_count" {
-        walletImport.setWordCount(index == 1 ? 24 : 12)
+        app.wordCount(index == 1 ? 24 : 12)
     }
 }
 
-on wordInput(index) { walletImport.editWord(index) }
-on wordSubmit(index) { walletImport.submitWord(index) }
-on pickSuggestion(index, position) { walletImport.applySuggestion(index, position) }
-on insetsChanged(top, bottom) { insets = ["top": top, "bottom": bottom] }
-on primary() { walletImport.submit() }
-
-on focusWord(index) {
-    ui.focus("word_" + str(index))
+on wordInput(index) {
+    invalidAt = -1
+    app.editWord(index)
 }
 
-on focusWordSelected(index) {
-    ui.focus("word_" + str(index), true)
+on wordFocused(index) {
+    invalidAt = -1
+    app.wordSuggestions(index)
 }
 
-on blur() {
-    ui.unfocus()
+on wordSubmit(index) {
+    let word = data.words[index]
+    let isLast = index == count(data.words) - 1
+    if word != nil {
+        if suggesting(index) && word != "empty" {
+            app.applySuggestion(index, 1)
+            if isLast { app.submitWords() }
+        } else if word == "empty" {
+            shakeWords([index])
+        } else if word == "unknown" && !(isVerification() && isLast) {
+            markInvalid(index)
+        } else if isLast {
+            ui.unfocus()
+            app.submitWords()
+        } else {
+            ui.focus("word_" + str(index + 1))
+        }
+    }
 }
 
-on shakeWords(indices) {
+on pickSuggestion(index, position) { app.applySuggestion(index, position) }
+on primary() { if !submitting() { app.submitWords() } }
+
+func markInvalid(index) {
+    invalidAt = index
+    shakeWords([index])
+}
+
+func shakeWords(indices) {
     if count(indices) > 0 { ui.shakeWhole("row_" + str(indices[0])) }
     if count(indices) > 1 { ui.shakeWhole("row_" + str(indices[1])) }
     if count(indices) > 2 { ui.shakeWhole("row_" + str(indices[2])) }
+}
+
+func reviewWord(index) {
+    app.wordSuggestions(index)
+    ui.focus("word_" + str(index), true)
+}
+
+on wordsResized() {
+    invalidAt = -1
+    let empty = findIndex(data.words, word => word == "empty")
+    if empty >= 0 { ui.focus("word_" + str(empty)) }
+}
+
+on wordFilled(index) {
+    invalidAt = -1
+    if index + 1 < count(data.words) { ui.focus("word_" + str(index + 1)) } else { ui.unfocus() }
+}
+
+on wordsInserted(from, to) {
+    invalidAt = -1
+    let unknown = findIndex(data.words, (word, i) => i >= from && i < to && word == "unknown")
+    if unknown >= 0 { reviewWord(unknown) } else if to < count(data.words) { ui.focus("word_" + str(to)) } else { ui.unfocus() }
+}
+
+on wordPasted() {
+    invalidAt = -1
+    ui.focus("word_0")
+}
+
+on verificationFailed() {
+    let mismatched = sortBy(data.mismatchedIndices, index => index)
+    if count(mismatched) > 0 {
+        invalidAt = -1
+        reviewWord(mismatched[0])
+        shakeWords(mismatched)
+    }
+}
+
+func notice(title, text, ok) = ["title": title, "text": text, "ok": ok, "single": true, "palette": "wallet"]
+
+on wordCountInvalid(words) {
+    let answer = await ui.ask(notice(l10n("Wallet.ImportController.InvalidPhraseTitle"), l10n(data.mode == "enableBackup" ? "Wallet.ImportController.InvalidWordCountCurrent_other" : "Wallet.ImportController.InvalidWordCount_other", words), l10n("Modal.OK")))
+}
+
+func addressLines(address) = join(map(chunk(map(range(ceil(count(address) / 4)), i => substring(address, i * 4, min(count(address), i * 4 + 4))), 6), line => join(line, " ")), "\n")
+
+func importFailure(failure, mode) {
+    let restoring = mode == "enterRecoveryPhrase"
+    let message = walletErrorMessage(failure)
+    return failure.code == "invalidPhrase" ? notice(l10n("Wallet.ImportController.InvalidPhraseTitle"), l10n("Wallet.ImportController.InvalidPhraseInfo"), l10n("Wallet.ImportController.Ok"))
+        : failure.code == "phraseOutdated" ? notice(l10n("Wallet.ImportController.PhraseChangedTitle"), l10n("Wallet.ImportController.PhraseChangedInfo"), l10n("Wallet.ImportController.Proceed"))
+        : failure.code == "storage" || failure.code == "identityMismatch" ? notice(l10n("Wallet.ImportController.SaveFailedTitle"), l10n("Wallet.ImportController.SaveFailedInfo"), l10n("Modal.OK"))
+        : failure.code == "wrongPhrase" ? notice(l10n("Wallet.ImportController.WrongPhraseTitle"), l10n("Wallet.ImportController.WrongPhraseInfo") + (failure.address == "" ? "" : "\n\n" + addressLines(failure.address)), l10n("Wallet.ImportController.Ok"))
+        : notice(message.title ?? l10n(restoring ? "Wallet.ImportController.RestoreFailedTitle" : "Wallet.ImportController.ImportFailedTitle"), message.text ?? l10n("Wallet.ImportController.ImportFailedInfo"), l10n("Modal.OK"))
+}
+
+on importFailed(failure) {
+    let answer = await ui.ask(importFailure(failure, data.mode))
+    if failure.code == "phraseOutdated" { startOver(24) }
+}
+
+func startOver(words) {
+    invalidAt = -1
+    app.clearWords(words)
+    ui.focus("word_0")
+}
+
+on backupFailed(failure) {
+    let answer = await ui.ask(backupFailureSpec(failure))
+    let choice = backupFailureChoice(failure.code)
+    if answer.ok && choice == "retry" { app.submitWords() }
+    if answer.ok && choice == "enterPhrase" { startOver(0) }
+}
+
+func explainPhrase() {
+    let answer = await ui.ask(["text": l10n("Wallet.ImportController.BackupDisabledInfo"), "ok": l10n("Wallet.ImportController.Ok"), "single": true, "palette": "wallet"])
 }
 
 on fieldKey(name, id, send) {
@@ -86,10 +195,10 @@ on fieldKey(name, id, send) {
         ui.pass()
     } else if name == "delete" && idx > 0 && data.words[idx] == "empty" {
         ui.focus("word_" + str(idx - 1))
-    } else if name == "tab" && data.words[idx] != "empty" && data.suggestions.index == idx && data.suggestions.chips > 0 {
-        walletImport.applySuggestion(idx, 1)
+    } else if name == "tab" && data.words[idx] != "empty" && suggesting(idx) {
+        app.applySuggestion(idx, 1)
     } else if name == "tab" && data.words[idx] == "unknown" {
-        walletImport.markInvalid(idx)
+        markInvalid(idx)
     } else {
         ui.pass()
     }
@@ -97,63 +206,65 @@ on fieldKey(name, id, send) {
 
 on paste(id, text) {
     let idx = wordIndex(id)
-    if idx >= 0 && walletImport.clipboardIsPhrase() {
-        walletImport.pasteIntoWord(idx)
+    if idx >= 0 && app.clipboardIsPhrase() {
+        app.pasteIntoWord(idx)
     } else {
         ui.pass()
     }
 }
 
+on imported() { payments.resetWalletTooltip() }
+on walletTooltipReset() { ui.done("imported") }
+
 on completed(shouldClose) {
-    if shouldClose { ui.done("imported") }
+    if shouldClose {
+        if data.mode == "enableBackup" { ui.toast(l10n("Wallet.SettingsController.BackupEnabledNotice"), l10n("Wallet.SettingsController.BackupEnabled")) }
+        if announcesImport { ui.toast(l10n("Wallet.SettingsController.WalletImportedInfo"), l10n("Wallet.SettingsController.WalletImported")) }
+        ui.done("imported")
+    }
 }
 
 on close() {
     if backupVerification {
-        wallet.cancelBackup()
+        let answer = await ui.ask(["title": l10n("Wallet.WordsController.CancelDisablingTitle"), "text": l10n("Wallet.WordsController.CancelDisablingInfo"), "ok": l10n("Wallet.WordsController.CancelDisabling"), "cancel": l10n("Wallet.WordsController.Continue"), "palette": "wallet"])
+        if answer.ok { app.cancelSecret() }
     } else {
-        walletImport.cancel()
+        app.cancelWords()
         ui.done()
     }
 }
 
 component SuggestionBadge() {
-    HStack(spacing: 0) {
-        Text(l10n("Wallet.ImportController.InvalidWord")).font(size: 13, weight: "medium").color("red").lineLimit(1)
-    }.padding(h: 10).frame(height: 26).background("red@0.1").cornerRadius(13).takesFocus(false).id("suggestion_invalid")
+    WordSuggestionInvalid()
 }
 
 component SuggestionChip(position, index) {
-    HStack(spacing: 0) {
-        Text("").secretText("walletImport.suggestion." + str(position - 1)).font(size: 13, weight: "medium").color("accent").lineLimit(1)
-    }.padding(h: 10).frame(height: 26).background("accent@0.1").cornerRadius(13).pressColor("accent@0.2").pressScale(1.03)
-        .accessibility(role: "button").takesFocus(false).id("suggestion_" + str(position - 1)).onTap { emit("pickSuggestion", index, position) }
+    WordSuggestionChip(position: position, index: index)
 }
 
 component SuggestionsPanel() {
-    HStack(spacing: 6) {
-        if data.suggestions.invalid {
+    WalletSuggestionsPanelFrame {
+        if panelChips() == 0 {
             SuggestionBadge()
         }
-        for i in slice(range(data.suggestions.chips), 0, 3) key i {
+        for i in slice(range(panelChips()), 0, 3) key i {
             SuggestionChip(position: i + 1, index: data.suggestions.index)
         }
-    }.padding(6).glass(radius: 19, appearance: "chrome", shadow: true, border: true).geometry($panelBox).offset(x: panelX(), y: panelY()).aboveNatives().takesFocus(false).id("suggestions")
+    }.geometry($panelBox).offset(x: panelX(), y: panelY()).aboveNatives().takesFocus(false).id("suggestions")
 }
 
 component WordFieldRow(index, number, showPaste, mismatched, active) {
     VStack(spacing: 0) {
-        ZStack(alignment: .trailing) {
+        WalletWordRowFrame(mismatched: mismatched) {
             if active {
-                Rect().fill(.clear).fillWidth().fillHeight().geometry($activeRow).accessibility(role: "none")
+                ColorFill(color: .clear) {}.fillWidth().fillHeight().geometry($activeRow).accessibility(role: "none")
             }
             HStack(spacing: 0, alignment: .top) {
                 HStack(spacing: 0) {
-                    Text(str(number)).font(.body).color(.text).lineLimit(1)
+                    Label(text: str(number), role: .primary).lineLimit(1)
                     Spacer()
                 }.frame(width: 32).accessibility(role: "none")
-                TextField(" ")
-                    .secretField("walletImport.word." + str(index))
+                WalletWordField(secret: "walletImport.word." + str(index))
                     .limit(300)
                     .id("word_" + str(index))
                     .accessibility(l10n("VoiceOver.Wallet.Word", number))
@@ -165,13 +276,13 @@ component WordFieldRow(index, number, showPaste, mismatched, active) {
                 TextButton(title: l10n("Wallet.ImportController.Paste"), size: 13, weight: "medium", color: "accent", background: "card", radius: 11, height: 22, padH: 20)
                     .margin(trailing: 14)
                     .id("paste")
-                    .onTap { walletImport.paste() }
+                    .onTap { app.pasteWords() }
             }
-        }.background(.surface).cornerRadius(20, curve: "continuous").border(mismatched ? "red" : "clear", mismatched ? 1 : 0).clip().fillWidth().id("row_" + str(index))
+        }.fillWidth().id("row_" + str(index))
     }.padding(h: pageInset).fillWidth().id("word_anchor_" + str(index))
 }
 
-ZStack(alignment: .topLeading) {
+PageLayer(role: .card) {
 ScrollView(offset: $scrollY) { VStack(spacing: 0, alignment: .leading) {
     if data.ready {
         let sticker = (data.mode == "importWallet" || data.mode == "enterRecoveryPhrase") ? "lottie:wallet_word_list" : "lottie:wallet_word_check"
@@ -180,28 +291,17 @@ ScrollView(offset: $scrollY) { VStack(spacing: 0, alignment: .leading) {
         Spacer().frame(height: 10)
         VStack(spacing: 0, alignment: .center) {
             Media(sticker).frame(width: 100, height: 100)
-            Text(headerTitle).font(size: 15, weight: "medium").color(.text).textAlign(.center).padding(top: 10).fillWidth()
+            Label(text: headerTitle, role: .leadMedium).textAlign(.center).padding(top: 10).fillWidth()
             if data.mode == "importWallet" {
-                Text(l10n("Wallet.ImportController.ImportWalletInfo")).font(.body).color(.listGray).textAlign(.center).padding(top: 10).fillWidth()
+                Label(text: l10n("Wallet.ImportController.ImportWalletInfo"), role: .primary, tone: .muted).textAlign(.center).padding(top: 10).fillWidth()
             } else if data.mode == "enterRecoveryPhrase" {
-                Text {
-                    Span(l10n("Wallet.ImportController.SecretPhraseInfo")).color(.listGray)
-                    Span(l10n("Wallet.ImportController.Why")).color(.accent).link("wallet://secret-phrase-why")
-                }.font(.body).textAlign(.center).onLink { if url == "wallet://secret-phrase-why" { walletImport.showSecretPhraseReason() } }.padding(top: 10).fillWidth().id("why_link")
+                WalletImportWhyLink()
             } else if data.mode == "enableBackup" {
-                Text(l10n("Wallet.ImportController.EnableBackupInfo")).font(.body).color(.listGray).textAlign(.center).padding(top: 10).fillWidth()
+                Label(text: l10n("Wallet.ImportController.EnableBackupInfo"), role: .primary, tone: .muted).textAlign(.center).padding(top: 10).fillWidth()
             } else if count(data.verificationIndices) == 3 {
-                Text {
-                    Span(l10n("Wallet.ImportController.TestTimeInfoPrefix")).color(.listGray)
-                    Span(str(wordNumber(0))).font(size: 13, weight: "medium").color(.text)
-                    Span(l10n("Wallet.ImportController.TestTimeWordsSeparator")).color(.listGray)
-                    Span(str(wordNumber(1))).font(size: 13, weight: "medium").color(.text)
-                    Span(l10n("Wallet.ImportController.TestTimeWordsAnd")).color(.listGray)
-                    Span(str(wordNumber(2))).font(size: 13, weight: "medium").color(.text)
-                    Span(l10n("Wallet.ImportController.TestTimeInfoSuffix")).color(.listGray)
-                }.font(.body).textAlign(.center).padding(top: 10).fillWidth()
+                WalletImportTestInfo(wordNumber: wordNumber(0), wordNumber2: wordNumber(1), wordNumber3: wordNumber(2))
             } else {
-                Text(l10n("Wallet.ImportController.TestTimeInfo")).font(.body).color(.listGray).textAlign(.center).padding(top: 10).fillWidth()
+                Label(text: l10n("Wallet.ImportController.TestTimeInfo"), role: .primary, tone: .muted).textAlign(.center).padding(top: 10).fillWidth()
             }
         }.padding(leading: 20, top: 10, trailing: 20).fillWidth().id("header")
 
@@ -210,9 +310,7 @@ ScrollView(offset: $scrollY) { VStack(spacing: 0, alignment: .leading) {
         if !isVerification() {
             HStack(spacing: 0) {
                 Spacer()
-                SegmentBar(titles: [l10n("Wallet.ImportController.TwelveWords"), l10n("Wallet.ImportController.TwentyFourWords")], selected: count(data.words) == 24 ? 1 : 0, width: 320, height: 30, id: "word_count")
-                    .background(.surface)
-                    .accessibility(l10n("VoiceOver.Segment.RecoveryPhraseLength"), role: "tabGroup")
+                WalletImportWordCount(data: data)
                 Spacer()
             }.frame(height: 42).fillWidth().id("word_count_row")
         }
@@ -222,13 +320,15 @@ ScrollView(offset: $scrollY) { VStack(spacing: 0, alignment: .leading) {
             if i > 0 {
                 Spacer().frame(height: 10)
             }
-            WordFieldRow(index: i, number: wordNumber(i), showPaste: i == 0 && pasteVisible, mismatched: contains(data.mismatchedIndices, i), active: hasSuggestions() && data.suggestions.index == i)
+            WordFieldRow(index: i, number: wordNumber(i), showPaste: i == 0 && pasteVisible, mismatched: contains(data.mismatchedIndices, i), active: panelRow() == i)
         }
 
         Spacer().frame(height: 20)
     }
-} }.background(.card).fillWidth().fillHeight().onChange { if hasSuggestions() { walletImport.dismissSuggestions() } }
+} }.fillWidth().fillHeight().onChange { if hasSuggestions() { emit("wordFocused", -1) } }
 if suggestionsShown() {
     SuggestionsPanel()
 }
-}.fillWidth().fillHeight().geometry($rootBox)
+}.fillWidth().fillHeight().geometry($rootBox).onChange(of: focused) { emit("wordFocused", wordIndex(focused)) }
+
+on walletImportWhyLinkLink(url) { if url == "wallet://secret-phrase-why" { explainPhrase() } }

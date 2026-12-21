@@ -12,52 +12,37 @@ final class DocumentPassportDateTests: XCTestCase {
         return try action()
     }
 
-    func testHelperDatesMatchUnchangedParserInHostTimeZone() throws {
+    func testHelperDatesMatchHostTimeZonesAreZoneIndependentAndRejectInvalidDates() throws {
         for helperZone in ["GMT", "Asia/Kolkata"] {
-            let data = try inTimeZone(helperZone) {
-                let passport = try XCTUnwrap(DocumentNativeParser.parsePassportText(mrz))
-                return try XCTUnwrap(DocumentWire.encode(DocumentPassportResult(passport: passport)))
-            }
+            let data = try inTimeZone(helperZone) { try XCTUnwrap(DocumentWire.encode(DocumentPassportResult(passport: DocumentNativeParser.parsePassportText(mrz)))) }
             for hostZone in ["GMT", "Asia/Dubai", "America/Los_Angeles", "Pacific/Chatham", "Pacific/Apia"] {
                 try inTimeZone(hostZone) {
                     let baseline = try XCTUnwrap(DocumentNativeParser.parsePassportText(mrz))
                     let reply = try XCTUnwrap(DocumentWire.decode(DocumentPassportResult.self, data: data))
                     XCTAssertTrue(reply.isValid)
                     let actual = try XCTUnwrap(reply.passport)
-                    XCTAssertEqual(actual.birthDate, baseline.birthDate, "\(helperZone) → \(hostZone)")
-                    XCTAssertEqual(actual.expiryDate, baseline.expiryDate, "\(helperZone) → \(hostZone)")
+                    XCTAssertEqual(actual.birthDate, baseline.birthDate, "\(helperZone) -> \(hostZone)")
+                    XCTAssertEqual(actual.expiryDate, baseline.expiryDate, "\(helperZone) -> \(hostZone)")
                     XCTAssertEqual(actual.firstName, baseline.firstName)
                     XCTAssertEqual(actual.documentNumber, baseline.documentNumber)
                 }
             }
         }
-    }
 
-    func testDateOnlyWireDoesNotDependOnHelperZone() throws {
         func wire(_ zone: String) throws -> Data {
             try inTimeZone(zone) {
-                let passport = try XCTUnwrap(DocumentNativeParser.parsePassportText(mrz))
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = .sortedKeys
-                return try encoder.encode(DocumentPassportResult(passport: passport))
+                let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
+                return try encoder.encode(DocumentPassportResult(passport: try XCTUnwrap(DocumentNativeParser.parsePassportText(mrz))))
             }
         }
         XCTAssertEqual(try wire("GMT"), try wire("Asia/Dubai"))
         XCTAssertEqual(try wire("GMT"), try wire("America/Los_Angeles"))
-    }
 
-    func testMissingPassportRemainsSuccessfulEmptyRecognition() throws {
-        let data = try XCTUnwrap(DocumentWire.encode(DocumentPassportResult(passport: nil)))
-        let reply = try XCTUnwrap(DocumentWire.decode(DocumentPassportResult.self, data: data))
-        XCTAssertTrue(reply.isValid)
-        XCTAssertNil(reply.passport)
-    }
+        let empty = try XCTUnwrap(DocumentWire.decode(DocumentPassportResult.self, data: DocumentWire.encode(DocumentPassportResult(passport: nil))))
+        XCTAssertTrue(empty.isValid); XCTAssertNil(empty.passport)
 
-    func testSkippedAndRepeatedMidnightsMatchNativeDateFormatter() throws {
         func date(_ text: String) -> Date? {
-            let formatter = DateFormatter()
-            formatter.dateFormat = "YYMMdd"
-            formatter.locale = Locale(identifier: "en_US_POSIX")
+            let formatter = DateFormatter(); formatter.dateFormat = "YYMMdd"; formatter.locale = Locale(identifier: "en_US_POSIX")
             return formatter.date(from: text)
         }
         for (zone, text) in [("Pacific/Apia", "111230"), ("America/Sao_Paulo", "181104"), ("America/Havana", "201101")] {
@@ -73,20 +58,14 @@ final class DocumentPassportDateTests: XCTestCase {
                 XCTAssertEqual(reply.passport?.expiryDate, date(text), zone)
             }
         }
-    }
 
-    func testReplyRejectsNonMidnightOrOutOfRangeDates() throws {
-        let data = try inTimeZone("GMT") {
-            try XCTUnwrap(DocumentWire.encode(DocumentPassportResult(passport: DocumentNativeParser.parsePassportText(mrz))))
-        }
-        for date in [633916801.0, 300000000000.0] {
-            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let gmt = try inTimeZone("GMT") { try XCTUnwrap(DocumentWire.encode(DocumentPassportResult(passport: DocumentNativeParser.parsePassportText(mrz)))) }
+        for badDate in [633916801.0, 300000000000.0] {
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: gmt) as? [String: Any])
             var passport = try XCTUnwrap(json["passport"] as? [String: Any])
-            passport["birthDate"] = date
-            json["passport"] = passport
+            passport["birthDate"] = badDate; json["passport"] = passport
             let reply = try XCTUnwrap(DocumentWire.decode(DocumentPassportResult.self, data: JSONSerialization.data(withJSONObject: json)))
-            XCTAssertFalse(reply.isValid)
-            XCTAssertNil(reply.passport)
+            XCTAssertFalse(reply.isValid); XCTAssertNil(reply.passport)
         }
     }
 }

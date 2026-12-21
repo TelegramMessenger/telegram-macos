@@ -1,0 +1,3 @@
+component StoryTipBadge(width, ratio, tint) {
+    StarsAmountPlate(width: width, tail: ratio, tint: tint, height: 60)
+}

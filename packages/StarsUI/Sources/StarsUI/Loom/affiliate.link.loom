@@ -1,0 +1,139 @@
+meta presentation = "modal"
+meta width = 340
+meta height = 300
+meta background = "card"
+meta modalBackground = "card"
+meta ready = "targets"
+meta analytics = "affiliate.link"
+
+import format
+import navigate
+import peers
+import text
+import ui
+
+state bot = ""
+state commission = 0
+state months = 0
+state link = nil
+state peerId = ""
+state botId = ""
+state targets = nil from peers.affiliateTargets()
+state owner = nil from peers.peer(peerId)
+state selected = nil
+state connecting = false
+
+func recipient() = selected ?? owner
+func canPickRecipient() = any(targets ?? [], t => t.id != recipient().id)
+func targetTitle(title) = count(title) > 20 ? substring(title, 0, 17) + "..." : title
+func targetStatus(peer) = peer.kind == "user" || peer.kind == "bot" ? l10n("Chat.SendAs.PersonalAccount") : peer.kind == "group" ? l10n("Peer.Status.group") : l10n("Peer.Status.channel")
+func targetRow(peer) = ["title": targetTitle(peer.title), "id": peer.id, "avatar": peer.avatar, "status": targetStatus(peer), "ring": peer.id == recipient().id]
+func commissionText() = format.percent(commission / 1000.0, 1)
+func substitute(template, placeholder, value) = text.replacing(template, placeholder, value) ?? template
+func displayLink(url) = utf16(url) <= 16384 ? url : substring(url, 0, 16384)
+func linkText(template, fee) = substitute(substitute(template, "{commission}", fee), "{bot}", bot)
+func subtitleTemplate() = months == 2147483647 ? l10n("AffiliateProgram.LinkSubtitleLifetime") :
+    (months == 1 ? l10n("AffiliateProgram.LinkSubtitleMonths_1") :
+    (months == 12 ? l10n("AffiliateProgram.LinkSubtitleYears_1") :
+    (months < 12 || months % 12 != 0 ? l10n("AffiliateProgram.LinkSubtitleMonths_any", months) :
+    l10n("AffiliateProgram.LinkSubtitleYears_any", floor(months / 12)))))
+func openedText(n) = n == 0 ? l10n("AffiliateProgram.UserCountFooter_ZeroValueHolder", bot) :
+    (n == 1 ? linkText(l10n("AffiliateProgram.UserCountFooter_1"), "") :
+    l10n("AffiliateProgram.UserCountFooter_other", n, bot))
+
+on openRecipientMenu() {
+    if !connecting && canPickRecipient() {
+        ui.menu("recipientPicked", map(targets, t => targetRow(t)))
+    }
+}
+on recipientPicked(id) {
+    let peer = first(targets ?? [], t => t.id == id)
+    if !connecting && id != recipient().id && peer != nil {
+        connecting = true
+        try {
+            let joined = await peers.connectAffiliate(id, botId)
+            connecting = false
+            if joined != nil && joined.url != "" {
+                selected = peer
+                link = ["url": joined.url, "participants": joined.participants]
+            } else {
+                ui.info(l10n("UnknownError"))
+            }
+        } catch err {
+            connecting = false
+            ui.info(l10n("UnknownError"))
+        }
+    }
+}
+func linkShown() = recipient() != nil && link != nil
+
+on copy() {
+    if !connecting && link != nil && link.url != "" {
+        ui.copy(link.url, "")
+        ui.toast(l10n("AffiliateProgram.ToastLinkCopied.Text", commissionText(), bot), l10n("AffiliateProgram.ToastLinkCopied.Title"))
+        ui.done()
+    }
+}
+
+on link(url) { navigate.link(url) }
+
+component RecipientPill(peer, selectable) {
+    ContentPill(selectable: selectable, variant: .recipient) {
+        Avatar(image: peer.avatar, size: 26).accessibility(role: "none")
+        ListRowTitle(text: peer.title, role: selectable ? .accent : .primary).lineLimit(1)
+            .padding(leading: 10, top: 1).offsetY(-1)
+        if selectable {
+            HStack(spacing: 0) {
+                Icon(name: "theme:Icon_Affiliate_Expand:accent")
+                Spacer()
+            }.frame(width: 16, height: 26).padding(leading: 4).pixelCenter("round")
+        }
+        Spacer().frame(width: 10)
+    }
+}
+
+InfoSheet(card: true, blocks: [
+    ["kind": "hero"],
+    ["kind": "section", "gap": sectionGap, "hidden": !linkShown(), "section": ["id": "link"]],
+    ["kind": "copy", "gap": sectionGap, "hidden": !linkShown()],
+    ["kind": "text", "id": "opened", "text": openedText(link.participants), "font": "caption", "color": "listGray", "top": 3, "bottom": 4, "hidden": !linkShown()]
+]) {
+    slot custom(b) {
+        if b.kind == "hero" {
+            ZStack(alignment: .topLeading) {
+                if linkShown() {
+                    VStack(spacing: 0, alignment: .center) {
+                        AffiliateLinkHero(participants: link.participants).padding(top: 20)
+                        Label(text: l10n("AffiliateProgram.LinkTitle"), role: .heading).lineLimit(1)
+                            .textAlign(.center).padding(h: 40, top: 20, bottom: 1)
+                        Label(text: linkText(subtitleTemplate(), commissionText())).markdown("medium")
+                            .textAlign(.center).padding(h: 40, top: 11, bottom: 1)
+                        VStack(spacing: 0) {
+                            if canPickRecipient() {
+                                RecipientPill(peer: recipient(), selectable: true).id("recipient")
+                                    .pressScale(1.03).tapOnPress()
+                                    .onTap { emit("openRecipientMenu") }.onMenu { emit("openRecipientMenu") }
+                            } else {
+                                RecipientPill(peer: recipient(), selectable: false).id("recipient")
+                            }
+                        }.padding(top: 10)
+                    }.fillWidth().pixelCenter("round")
+                }
+                SheetIconButton(image: "icon.glassClose").margin(top: 10, leading: 10).id("dismiss")
+                    .accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }
+            }.fillWidth()
+        } else {
+            ActionButton(title: l10n("AffiliateProgram.ActionCopyLink"), enabled: !connecting && link.url != "", variant: .cta)
+                .margin(h: pageInset, v: 10).id("copy").onTap { emit("copy") }
+        }
+    }
+    slot section(s) {
+        Card(trailing: 0) {
+            Surface(role: .track) {
+                VStack(spacing: 0) {
+                    Label(text: displayLink(link.url)).selectable().padding(top: 1, bottom: 1).id("url")
+                }.padding(h: rowInset, top: 11, bottom: 12).fillWidth().pixelCenter("round")
+            }.fillWidth()
+        }
+    }
+}

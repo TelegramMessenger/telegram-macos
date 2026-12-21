@@ -1,0 +1,41 @@
+let scrambleAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+func scrambleGlyph(place, tick) {
+    let index = bitAnd(bitXor(wrapMul(place, 2654435761), wrapMul(tick, 40503)), 2147483647) % 62
+    return substring(scrambleAlphabet, index, index + 1)
+}
+
+func scrambleText(text, place, tick) = join(map(range(count(text)), index => contains([" ", "\n"], substring(text, index, index + 1))
+    ? substring(text, index, index + 1) : scrambleGlyph(place + index, tick)), "")
+
+func scrambleSpan(span, place, tick, settled) {
+    let lead = startsWith(span.text, "\n") ? 1 : 0
+    let cut = max(0, min(count(span.text), settled - place + lead))
+    let rest = scrambleText(substring(span.text, cut), place + cut - lead, tick)
+    return (cut == 0 ? [] : [[...span, "text": substring(span.text, 0, cut)]]) + (rest == "" ? [] : [[...span, "text": rest, "color": (span.color ?? "text") + "@0.35"]])
+}
+
+func scrambleLength(text) = count(replace(text, "\n", ""))
+
+func addressScramble(spans, tick, reveal) {
+    let total = reduce(spans, 0, (sum, span) => sum + scrambleLength(span.text))
+    let settled = reveal < 0 ? 0 : floor(reveal * max(total - 1, 1) + 0.000000001) + 1
+    return reduce(spans, [[], 0], (state, span) => [state[0] + scrambleSpan(span, state[1], tick, settled), state[1] + scrambleLength(span.text)])[0]
+}
+
+let scrambleLoading = 0.08
+let scrambleSpeed = 1.5
+let scrambleFlip = 0.14
+let scrambleSweep = 0.4
+let scrambleSettle = 0.546
+
+func scrambleClock(milliseconds, pace) {
+    let stretch = max(0.001, pace)
+    let elapsed = max(0, milliseconds) / 1000
+    let speed = scrambleSpeed / stretch
+    let reveal = (elapsed - scrambleLoading * stretch) * speed
+    let tick = floor(elapsed * speed / scrambleFlip)
+    return elapsed < scrambleLoading * stretch ? ["phase": "reveal", "tick": tick, "reveal": -1]
+        : reveal < scrambleSettle ? ["phase": "reveal", "tick": tick, "reveal": reveal / scrambleSweep]
+        : ["phase": "", "tick": tick, "reveal": 2]
+}

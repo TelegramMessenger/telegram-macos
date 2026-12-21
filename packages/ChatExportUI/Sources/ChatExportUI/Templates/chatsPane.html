@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{{title}}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="css/style.css" rel="stylesheet">
+</head>
+<body class="chats_body">
+<div class="chats_layout">
+<div class="chats_sidebar">
+<a class="chats_sidebar_header bold back_link" href="export_results.html">{{title}}</a>
+{{sidebar}}</div>
+<div class="chat_pane">
+<iframe id="chat_frame" name="chat_frame" src="{{initialPage}}"></iframe>
+</div>
+</div>
+<script>
+(function () {
+    var frame = document.getElementById('chat_frame');
+    var dialogs = document.querySelectorAll('.dialog');
+    for (var i = 0; i < dialogs.length; i++) {
+        dialogs[i].addEventListener('click', function (e) {
+            e.preventDefault();
+            var src = this.getAttribute('data-src');
+            if (src) { if (window.TGXFrame) { window.TGXFrame(frame, src); } else { frame.src = src; } }
+            for (var j = 0; j < dialogs.length; j++) { dialogs[j].classList.remove('active'); }
+            this.classList.add('active');
+        });
+    }
+})();
+</script>
+</body>
+</html>

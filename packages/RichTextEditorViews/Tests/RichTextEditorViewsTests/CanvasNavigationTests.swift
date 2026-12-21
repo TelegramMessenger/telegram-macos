@@ -1,4 +1,3 @@
-#if canImport(AppKit)
 import XCTest
 import AppKit
 @testable import RichTextEditorViews
@@ -6,14 +5,43 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasNavigationTests: XCTestCase {
-    private func canvas() -> DocumentCanvasView {
-        let v = DocumentCanvasView()
+    private func canvas() -> DocumentCanvasSession {
+        let v = DocumentCanvasSession()
         v.setParagraphs([
             ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")]),
             ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "Beta")]),
         ], width: 300)
         v.frame = CGRect(x: 0, y: 0, width: 300, height: 200); v.layoutSubtreeIfNeeded()
         return v
+    }
+
+    func testHorizontalMovementAcrossGraphemesAndQuoteAuthor() throws {
+        let view = DocumentCanvasSession()
+        view.setBlocks([
+            .paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "a😀")])),
+            .pullQuote(PullQuote(id: BlockID("q"), runs: [TextRun(text: "b")], author: [TextRun(text: "👩‍💻c")])),
+            .paragraph(ParagraphBlock(id: BlockID("end"), runs: [TextRun(text: "d")]))
+        ], width: 320)
+        let regions = view.allLeafRegions()
+        XCTAssertEqual(regions.count, 4)
+        let positions = regions.flatMap { region -> [Int] in
+            var result = [region.globalStart]
+            var offset = region.globalStart
+            for character in region.layout.attributedString.string {
+                offset += String(character).utf16.count
+                result.append(offset)
+            }
+            return result
+        }
+        view.setCaret(global: try XCTUnwrap(positions.first))
+        for position in positions.dropFirst() {
+            view.moveRight(nil)
+            XCTAssertEqual(view.view.selectedRange(), NSRange(location: position, length: 0))
+        }
+        for position in positions.reversed().dropFirst() {
+            view.moveLeft(nil)
+            XCTAssertEqual(view.view.selectedRange(), NSRange(location: position, length: 0))
+        }
     }
 
     func test_rightAtBlockEnd_jumpsToNextBlockStart() {
@@ -27,6 +55,63 @@ final class CanvasNavigationTests: XCTestCase {
         let v = canvas()
         let prev = v.prevTextPosition(before: v.boxes[1].textStart)
         XCTAssertEqual(prev, v.boxes[0].textStart + v.boxes[0].textLength)
+    }
+
+    func testHorizontalArrowsCollapseSelectionToItsEdgesInEitherDirection() {
+        let view = canvas()
+        let start = view.boxes[0].textStart + 1
+        for end in [start + 2, view.boxes[1].textStart + 2] {
+            for (anchor, head) in [(start, end), (end, start)] {
+                view.setCaret(global: anchor)
+                view.setSelectionHead(global: head)
+                view.moveLeft(nil)
+                XCTAssertEqual(view.view.selectedRange(), NSRange(location: start, length: 0))
+                view.setCaret(global: anchor)
+                view.setSelectionHead(global: head)
+                view.moveRight(nil)
+                XCTAssertEqual(view.view.selectedRange(), NSRange(location: end, length: 0))
+            }
+        }
+    }
+
+    func testCharacterMovementAndSelectionSkipWholeGraphemes() {
+        for character in ["😀", "👩🏽‍🚀", "🇦🇪", "e\u{301}", "1️⃣"] {
+            let view = canvas()
+            view.setCaret(global: view.boxes[0].textStart + 1)
+            let start = view.head
+            view.commitText(character)
+            let end = start + character.utf16.count
+            view.moveLeft(nil)
+            XCTAssertEqual(view.head, start, character)
+            view.setCaret(global: start)
+            view.moveRight(nil)
+            XCTAssertEqual(view.head, end, character)
+            view.setCaret(global: end)
+            view.moveLeftAndModifySelection(nil)
+            XCTAssertEqual(view.view.selectedRange(), NSRange(location: start, length: end - start), character)
+            view.moveRightAndModifySelection(nil)
+            XCTAssertEqual(view.view.selectedRange(), NSRange(location: end, length: 0), character)
+        }
+    }
+
+    func testBackspaceRemovesOneGraphemeAndUndoRestoresTheCaret() {
+        for character in ["😀", "👩🏽‍🚀", "🇦🇪", "e\u{301}", "1️⃣"] {
+            let view = canvas()
+            let start = view.boxes[0].textStart + 1
+            view.setCaret(global: start)
+            view.commitText(character)
+            let manager = UndoManager()
+            manager.groupsByEvent = false
+            view.undoManagerOverride = manager
+            manager.beginUndoGrouping()
+            view.deleteBackward(nil)
+            manager.endUndoGrouping()
+            XCTAssertEqual(view.boxes[0].textLayout.attributedString.string, "Alpha")
+            XCTAssertEqual(view.head, start)
+            manager.undo()
+            XCTAssertEqual(view.boxes[0].textLayout.attributedString.string, "A\(character)lpha")
+            XCTAssertEqual(view.head, start + character.utf16.count)
+        }
     }
 
     func test_downFromFirstBlock_landsInSecondBlock() {
@@ -43,11 +128,8 @@ final class CanvasNavigationTests: XCTestCase {
         XCTAssertTrue((v.boxes[0] as! BlockBox).currentParagraph().runs.allSatisfy { $0.attributes.bold })
     }
 
-    // MARK: Up at the top of a trapped leading block inserts a body paragraph above (the only way to type
-    // a normal paragraph above a leading quote / heading — which is otherwise a dead end).
-
-    private func leadingQuoteDoc() -> DocumentCanvasView {
-        let v = DocumentCanvasView()
+    private func leadingQuoteDoc() -> DocumentCanvasSession {
+        let v = DocumentCanvasSession()
         v.setParagraphs([
             ParagraphBlock(id: BlockID("q"), style: .heading2, runs: [TextRun(text: "quote line")]),
             ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "body")]),
@@ -58,7 +140,7 @@ final class CanvasNavigationTests: XCTestCase {
 
     func test_upAtTopOfLeadingQuote_insertsBodyParagraphAbove() {
         let v = leadingQuoteDoc()
-        v.setCaret(global: v.boxes[0].textStart)        // start of the quote
+        v.setCaret(global: v.boxes[0].textStart)
         v.moveUp(nil)
         XCTAssertEqual(v.boxes.count, 3, "a new paragraph was inserted above the quote")
         let top = v.boxes[0] as? BlockBox
@@ -71,14 +153,14 @@ final class CanvasNavigationTests: XCTestCase {
     func test_upAgainAfterEscape_doesNotStackMoreEmptyLines() {
         let v = leadingQuoteDoc()
         v.setCaret(global: v.boxes[0].textStart)
-        v.moveUp(nil)                                   // escapes above → now a body first block
+        v.moveUp(nil)
         XCTAssertEqual(v.boxes.count, 3)
-        v.moveUp(nil)                                   // body first block is not trapped → no-op
+        v.moveUp(nil)
         XCTAssertEqual(v.boxes.count, 3, "a second Up does not insert another empty line")
     }
 
     func test_upAtTopOfLeadingHeading_insertsBodyParagraphAbove() {
-        let v = DocumentCanvasView()
+        let v = DocumentCanvasSession()
         v.setParagraphs([
             ParagraphBlock(id: BlockID("h"), style: .heading1, runs: [TextRun(text: "Title")]),
         ], width: 300)
@@ -91,7 +173,7 @@ final class CanvasNavigationTests: XCTestCase {
     }
 
     func test_upAtTopOfBodyParagraph_doesNotInsert() {
-        let v = canvas()                                // two plain body paragraphs
+        let v = canvas()
         v.setCaret(global: v.boxes[0].textStart)
         let count = v.boxes.count
         v.moveUp(nil)
@@ -100,7 +182,7 @@ final class CanvasNavigationTests: XCTestCase {
 
     func test_upFromSecondBlock_navigatesIntoQuote_doesNotInsert() {
         let v = leadingQuoteDoc()
-        v.setCaret(global: v.boxes[1].textStart + 1)    // in the body block below the quote
+        v.setCaret(global: v.boxes[1].textStart + 1)
         let count = v.boxes.count
         v.moveUp(nil)
         XCTAssertEqual(v.boxes.count, count, "Up from a lower block navigates up, it doesn't insert")
@@ -108,10 +190,8 @@ final class CanvasNavigationTests: XCTestCase {
         XCTAssertEqual(v.box(containingGlobal: v.head)!.box.id, BlockID("q"), "caret moved into the quote")
     }
 
-    // MARK: Down at the bottom of a trapped trailing block appends a body paragraph below (mirror of Up).
-
-    private func trailingQuoteDoc() -> DocumentCanvasView {
-        let v = DocumentCanvasView()
+    private func trailingQuoteDoc() -> DocumentCanvasSession {
+        let v = DocumentCanvasSession()
         v.setParagraphs([
             ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "body")]),
             ParagraphBlock(id: BlockID("q"), style: .heading2, runs: [TextRun(text: "quote line")]),
@@ -122,7 +202,7 @@ final class CanvasNavigationTests: XCTestCase {
 
     func test_downAtBottomOfTrailingQuote_appendsBodyParagraphBelow() {
         let v = trailingQuoteDoc()
-        v.setCaret(global: v.boxes[1].textStart + v.boxes[1].textLength)   // end of the quote (last line)
+        v.setCaret(global: v.boxes[1].textStart + v.boxes[1].textLength)
         v.moveDown(nil)
         XCTAssertEqual(v.boxes.count, 3, "a new paragraph was appended below the quote")
         let bottom = v.boxes[2] as? BlockBox
@@ -135,18 +215,17 @@ final class CanvasNavigationTests: XCTestCase {
     func test_downAgainAfterEscapeBelow_doesNotStackMoreEmptyLines() {
         let v = trailingQuoteDoc()
         v.setCaret(global: v.boxes[1].textStart + v.boxes[1].textLength)
-        v.moveDown(nil)                                 // escapes below → now a body last block
+        v.moveDown(nil)
         XCTAssertEqual(v.boxes.count, 3)
-        v.moveDown(nil)                                 // body last block is not trapped → no-op
+        v.moveDown(nil)
         XCTAssertEqual(v.boxes.count, 3, "a second Down does not append another empty line")
     }
 
     func test_downAtBottomOfBodyParagraph_doesNotInsert() {
-        let v = canvas()                                // two plain body paragraphs; last is body
+        let v = canvas()
         v.setCaret(global: v.boxes[1].textStart + v.boxes[1].textLength)
         let count = v.boxes.count
         v.moveDown(nil)
         XCTAssertEqual(v.boxes.count, count, "no paragraph is appended below a plain body last block")
     }
 }
-#endif

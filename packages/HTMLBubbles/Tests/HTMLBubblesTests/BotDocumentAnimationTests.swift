@@ -60,7 +60,7 @@ final class BotDocumentAnimationTests: NovaTestCase {
         window.orderFrontRegardless()
         defer { window.close() }
 
-        let state = HTMLDocumentBubbles.makeState(html: try chartHTML(name))
+        let state = HTMLBubbleState(html: try chartHTML(name), outgoing: false, engine: .twidget, selfContained: true)
         let appearance = HTMLBubbleAppearance(key: "test", css: "", dark: false, incoming: true)
         if prepare {
             let done = expectation(description: "prepare")

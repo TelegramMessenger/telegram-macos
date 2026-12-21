@@ -1,0 +1,14 @@
+test "Retracting a poll tracks each pending row independently" {
+    handle("pollRetraction", args: [17, true])
+    handle("pollRetraction", args: [22, true])
+    handle("pollRetraction", args: [17, false])
+    expect(state("retracting") == [22])
+    handle("pollRetraction", args: [22, false])
+    expect(count(state("retracting")) == 0)
+}
+
+test "vote restriction countries are named in the locale from their codes" {
+    expect(countryNames(["DE", "XX1"])[1] == "XX1")
+    expect(countryNames(["DE"])[0] != "DE")
+    expect(countryList(countryNames(["DE"])) == countryNames(["DE"])[0])
+}

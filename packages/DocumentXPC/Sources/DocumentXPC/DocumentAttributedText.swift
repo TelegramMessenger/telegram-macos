@@ -125,31 +125,61 @@ public struct DocumentAttributedText: Codable {
         return true
     }
 
-    public func makeAttributedString() -> NSAttributedString? {
+    public func mapSpans<T>(_ transform: (DocumentTextSpan) -> T) -> [T]? {
         guard isValid else { return nil }
-        let result = NSMutableAttributedString(string: text)
+        let source = text as NSString
+        var result: [T] = []
+        result.reserveCapacity(runs.count)
+        var start = 0
         for run in runs {
-            var attributes: [NSAttributedString.Key: Any] = [:]
-            if run.fontName != nil || run.fontSize != nil || run.bold || run.italic {
-                let size = CGFloat(run.fontSize ?? 12)
-                var font = run.fontName.flatMap { NSFont(name: $0, size: size) } ?? NSFont.systemFont(ofSize: size)
-                if run.bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
-                if run.italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
-                attributes[.font] = font
+            if start < run.location {
+                result.append(transform(DocumentTextSpan(source, NSRange(start..<run.location))))
             }
-            if let value = run.underline { attributes[.underlineStyle] = value }
-            if let value = run.strikethrough { attributes[.strikethroughStyle] = value }
-            if let value = run.foreground { attributes[.foregroundColor] = NSColor(deviceRed: value[0], green: value[1], blue: value[2], alpha: value[3]) }
-            if let value = run.background { attributes[.backgroundColor] = NSColor(deviceRed: value[0], green: value[1], blue: value[2], alpha: value[3]) }
-            if let value = run.link { attributes[.link] = value }
-            if let value = run.attachment { attributes[.attachment] = DocumentOpaqueAttachment(value) }
-            if let value = run.alignment, let alignment = NSTextAlignment(rawValue: value) {
-                let paragraph = NSMutableParagraphStyle()
-                paragraph.alignment = alignment
-                attributes[.paragraphStyle] = paragraph
-            }
-            result.setAttributes(attributes, range: NSRange(location: run.location, length: run.length))
+            let range = NSRange(location: run.location, length: run.length)
+            result.append(transform(DocumentTextSpan(source, range, run)))
+            start = NSMaxRange(range)
+        }
+        if start < source.length {
+            result.append(transform(DocumentTextSpan(source, NSRange(start..<source.length))))
         }
         return result
+    }
+}
+
+public struct DocumentTextSpan {
+    public let text: String
+    public let font: NSFont?
+    public let foreground: NSColor?
+    public let background: NSColor?
+    public let underline: Int?
+    public let strikethrough: Int?
+    public let link: String?
+    public let alignment: NSTextAlignment?
+    public let attachment: NSTextAttachment?
+
+    fileprivate init(_ source: NSString, _ range: NSRange, _ run: DocumentTextRun? = nil) {
+        func color(_ value: [Double]) -> NSColor {
+            NSColor(deviceRed: value[0], green: value[1], blue: value[2], alpha: value[3])
+        }
+        text = source.substring(with: range)
+        font = run?.resolvedFont
+        foreground = run?.foreground.map(color)
+        background = run?.background.map(color)
+        underline = run?.underline
+        strikethrough = run?.strikethrough
+        link = run?.link
+        alignment = run?.alignment.flatMap(NSTextAlignment.init(rawValue:))
+        attachment = run?.attachment.map(DocumentOpaqueAttachment.init)
+    }
+}
+
+extension DocumentTextRun {
+    fileprivate var resolvedFont: NSFont? {
+        guard fontName != nil || fontSize != nil || bold || italic else { return nil }
+        let size = CGFloat(fontSize ?? 12)
+        var font = fontName.flatMap { NSFont(name: $0, size: size) } ?? NSFont.systemFont(ofSize: size)
+        if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
+        if italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+        return font
     }
 }

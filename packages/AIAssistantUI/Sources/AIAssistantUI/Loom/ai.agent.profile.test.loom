@@ -1,0 +1,122 @@
+test "blank instructions and groups with zero or one member" {
+    scenario("blank-instructions")
+    expect(contains(element("instructions").text, state("data").expectedPreview))
+    expect(contains(element("group.1").text, "0 members"))
+    expect(contains(element("group.2").text, "Lead · 1 members"))
+    handle("confirmDeleteAgent")
+    expectCall("ui.confirm", args: ["deleteAgentConfirmed", "Delete Agent", "Delete \"Reviewer\", its chat and its memory? It will leave 2 groups. Groups left without members are deleted.", "Delete"])
+}
+
+test "multiline instructions and a group led by this agent" {
+    scenario("multiline-instructions")
+    expect(contains(element("instructions").text, state("data").expectedPreview))
+    expect(contains(element("group.1").text, "Lead · 2 members"))
+    tap("instructions")
+    expectCall("aiAgentProfile.editInstructions")
+    tap("group.1")
+    expectCall("aiAgentProfile.openGroup", args: [1])
+}
+
+test "an emoji at the preview boundary and a group led by another agent" {
+    scenario("unicode-boundary")
+    expect(contains(element("instructions").text, state("data").expectedPreview))
+    expect(contains(element("group.1").text, "2 members"))
+}
+
+test "instructions preview preserves a whole grapheme at the trim boundary" {
+    set(data: [
+        "ready": true, "animation": "", "accessLevel": "full", "folderCount": 0,
+        "chatList": false, "loaded": true, "routines": [], "groups": [], "loadError": "",
+        "agent": [
+            "id": 10, "name": "Fox", "role": "", "speed": "auto",
+            "avatar": ["emoji": "🦊", "palette": 5, "shape": 3],
+            "instructions": " \naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩🏽‍💻é\n ",
+        ],
+    ])
+    expect(contains(element("instructions").text, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩🏽‍💻"))
+}
+
+test "profile animation follows the sticker throughout its full ID range" {
+    set(data: [
+        "ready": true, "accessLevel": "full", "folderCount": 0, "chatList": false, "loaded": true,
+        "routines": [], "groups": [],
+        "agent": ["id": 10, "name": "Fox", "role": "", "speed": "auto", "instructions": "",
+            "avatar": ["emoji": "👩🏽‍💻", "palette": 9, "shape": 3]],
+        "animationFile": "0",
+    ])
+    expect(element("avatar-animation").frame.width == 96 && element("avatar-animation").frame.height == 96)
+    set(data: [
+        "ready": true, "accessLevel": "full", "folderCount": 0, "chatList": false, "loaded": true,
+        "routines": [], "groups": [],
+        "agent": ["id": 10, "name": "Fox", "role": "", "speed": "auto", "instructions": "",
+            "avatar": ["emoji": "👩🏽‍💻", "palette": 9, "shape": 3]],
+        "animationFile": "-1",
+    ])
+    expect(element("avatar-animation").frame.width == 96 && element("avatar-animation").frame.height == 96)
+    set(data: [
+        "ready": true, "accessLevel": "full", "folderCount": 0, "chatList": false, "loaded": true,
+        "routines": [], "groups": [],
+        "agent": ["id": 10, "name": "Fox", "role": "", "speed": "auto", "instructions": "",
+            "avatar": ["emoji": "👩🏽‍💻", "palette": 9, "shape": 3]],
+        "animationFile": "9223372036854775807",
+    ])
+    expect(element("avatar-animation").frame.width == 96 && element("avatar-animation").frame.height == 96)
+    set(data: [
+        "ready": true, "accessLevel": "full", "folderCount": 0, "chatList": false, "loaded": true,
+        "routines": [], "groups": [],
+        "agent": ["id": 10, "name": "Fox", "role": "", "speed": "auto", "instructions": "",
+            "avatar": ["emoji": "👩🏽‍💻", "palette": 9, "shape": 3]],
+        "animationFile": "-9223372036854775808",
+    ])
+    expect(element("avatar-animation").frame.width == 96 && element("avatar-animation").frame.height == 96)
+    set(data: [
+        "ready": true, "accessLevel": "full", "folderCount": 0, "chatList": false, "loaded": true,
+        "routines": [], "groups": [],
+        "agent": ["id": 10, "name": "Fox", "role": "", "speed": "auto", "instructions": "",
+            "avatar": ["emoji": "👩🏽‍💻", "palette": 9, "shape": 3]],
+        "animationFile": nil,
+    ])
+    expect(!element("avatar-animation").exists)
+}
+
+test "routine and settings rows reach the library" {
+    scenario("routines")
+    tap("routine.r1")
+    expectCall("aiAgentProfile.openRoutine", args: ["r1"], count: 1)
+    tap("routine.r2.switch")
+    expectCall("aiAgentProfile.toggleRoutine", args: ["actionFailed", "r2"], count: 1)
+    tap("add_routine")
+    expectCall("aiAgentProfile.addRoutine", args: ["Every day at 9:00, "], count: 1)
+    tap("access")
+    expectCall("aiAgentProfile.openAccess", count: 1)
+    tap("chat_list")
+    expectCall("aiAgentProfile.toggleChatList", count: 1)
+    tap("delete")
+    expectCall("ui.confirm", count: 1)
+    expect(!element("group.3").exists)
+}
+
+test "speed opens its menu and a new speed is saved" {
+    scenario("agent")
+    tap("speed")
+    expectCall("ui.menu", count: 1)
+    handle("speedPicked", args: ["fast"])
+    expectCall("aiAgentProfile.setSpeed", count: 0)
+    handle("speedPicked", args: ["deep"])
+    expectCall("aiAgentProfile.setSpeed", args: ["actionFailed", "deep"], count: 1)
+    expect(contains(element("group.3").text, "Lead · 3 members"))
+}
+
+test "routine rows pick their symbol, next run text and separator inset in the document" {
+    expect(routineIcon(["kind": "hook"]) == "symbol:bolt:15:accent:row")
+    expect(routineIcon(["kind": "watch"]) == "symbol:bell:15:accent:row")
+    expect(routineIcon(["kind": "schedule"]) == "symbol:clock:15:accent:row")
+    expect(routineNextRun(["kind": "schedule", "everyMinutes": 60, "nextRun": 1798534800]) == nil)
+    expect(routineNextRun(["kind": "schedule", "everyMinutes": 1440]) == nil)
+    expect(routineNextRun(["kind": "schedule", "everyMinutes": 2880, "nextRun": 1798534800]) == formatDate(1798534800, "time"))
+    expect(routineNextRun(["kind": "schedule", "everyMinutes": 0, "nextRun": 1798534800]) != nil)
+    expect(routineNextRun(["kind": "schedule", "everyMinutes": 0, "nextRun": 1798534800]) != formatDate(1798534800, "time"))
+    expect(routineSeparatorInset(["kind": "hook"]) == (imageSize("symbol:bolt:15:accent:row") ?? [16])[0] + 10)
+    expect(hookChats(3, ["A", "B", "C"]) == "3 chats")
+    expect(hookChats(2, ["A", "B"]) == "A and B")
+}

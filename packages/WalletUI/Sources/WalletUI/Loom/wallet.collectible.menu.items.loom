@@ -1,0 +1,8 @@
+func collectibleMenuItems(data) = (data.canStyle || data.styled
+    ? [["title": data.styled ? l10n("Wallet.Collectables.RemoveColor") : l10n("Wallet.Collectables.ApplyColor"), "id": "color", "icon": "menu_change_colors"]]
+    : []) + [
+    ["title": data.onCard ? l10n("Wallet.Collectables.RemoveFromCard") : l10n("Wallet.Collectables.AddToCard"), "id": "card", "icon": data.onCard ? "menu_hide" : "menu_add"],
+]
+
+func tileMenu(t) = t.menu == nil ? [] : collectibleMenuItems(t.menu)
+func tileTitles(t) = map(tileMenu(t), item => item.title)

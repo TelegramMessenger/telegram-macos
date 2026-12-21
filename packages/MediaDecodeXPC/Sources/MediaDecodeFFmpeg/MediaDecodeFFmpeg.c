@@ -19,6 +19,29 @@
 #include <libavutil/hwcontext.h>
 #include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
+#include "MediaDecodeTransport.h"
+
+struct MDInputSink {
+    uint8_t *bytes;
+    int32_t capacity;
+    int32_t written;
+};
+
+int32_t MDInputSinkWrite(MDInputSink *sink, CFDataRef data, int64_t offset, int32_t count) {
+    CFIndex length = CFDataGetLength(data);
+    if (!sink || sink->written != 0 || offset < 0 || count < 0 || count > sink->capacity || offset > length || count > length - offset) return -1;
+    if (count > 0) CFDataGetBytes(data, CFRangeMake((CFIndex)offset, count), sink->bytes);
+    sink->written = count;
+    return count;
+}
+
+static int32_t MDInputReadBytes(MDInputRead read, void *context, int64_t offset, uint8_t *bytes, int32_t count) {
+    MDInputSink sink = { bytes, count, 0 };
+    int32_t result = read(context, offset, &sink, count);
+    if (result < 0) return result;
+    return result <= sink.written ? result : -1;
+}
+
 #include "MediaDecodeThumbnailInput.h"
 
 static _Thread_local bool MDMissingTrack;
@@ -33,10 +56,6 @@ struct MDDecoder {
     int fd;
     MDThumbnailInput *thumbnailInput;
     bool thumbnailPacketSent;
-#if defined(MEDIA_DECODE_LAB_FAULTS)
-    int labFaultCountdown;
-    bool labHang;
-#endif
     void *inputContext;
     MDInputRead inputRead;
     void *executionContext;
@@ -101,7 +120,7 @@ static int read_bytes(void *opaque, uint8_t *buffer, int count) {
     if (decoder->inputRead) count = FFMIN(count, MDMaximumInputReadBytes);
     ssize_t result;
     do {
-        result = decoder->inputRead ? decoder->inputRead(decoder->inputContext, decoder->offset, buffer, count) : pread(decoder->fd, buffer, count, decoder->offset);
+        result = decoder->inputRead ? MDInputReadBytes(decoder->inputRead, decoder->inputContext, decoder->offset, buffer, count) : pread(decoder->fd, buffer, count, decoder->offset);
     } while (!decoder->inputRead && result < 0 && errno == EINTR);
     if (result < 0) return decoder->inputRead ? AVERROR(EIO) : AVERROR(errno);
     if (result > count) return AVERROR(EIO);
@@ -551,19 +570,6 @@ static MDDecoder *open_decoder(int fd, void *context, int64_t size, MDInputRead 
     decoder->size = size;
     decoder->budgetContext = budgetContext;
     decoder->reserveWorking = reserveWorking;
-#if defined(MEDIA_DECODE_LAB_FAULTS)
-    static const char faultMarker[] = "MEDIA-LAB-SIGSEGV";
-    static const char firstFrameMarker[] = "MEDIA-LAB-FRAME01";
-    static const char hangMarker[] = "MEDIA-LAB-HANG001";
-    char trailer[sizeof(faultMarker) - 1];
-    if (size >= (int64_t)sizeof(trailer)) {
-        int64_t offset = size - sizeof(trailer);
-        int count = fd >= 0 ? (int)pread(fd, trailer, sizeof(trailer), offset) : (read ? read(context, offset, (uint8_t *)trailer, sizeof(trailer)) : -1);
-        if (count == sizeof(trailer) && memcmp(trailer, faultMarker, sizeof(trailer)) == 0) decoder->labFaultCountdown = 4;
-        if (count == sizeof(trailer) && memcmp(trailer, firstFrameMarker, sizeof(trailer)) == 0) decoder->labFaultCountdown = 1;
-        if (count == sizeof(trailer) && memcmp(trailer, hangMarker, sizeof(trailer)) == 0) { decoder->labFaultCountdown = 1; decoder->labHang = true; }
-    }
-#endif
     decoder->inputContext = context;
     decoder->inputRead = read;
     if (thumbnail) {
@@ -698,32 +704,6 @@ MDDecoder *MDDecoderOpenInputWithOptions(void *context, int64_t size, MDInputRea
     MDMissingTrack = false;
     if (!context || !read || size <= 0 || size > INT64_C(68719476736)) return NULL;
     return open_decoder(-1, context, size, read, video, hardware, ignoreEditList, NULL, NULL, NULL, false, NULL, NULL, NULL);
-}
-
-MDDecoder *MDDecoderOpenScoped(int fd, bool video, bool hardware, void *context, MDExecutionCallback enter, MDExecutionCallback leave) {
-    return MDDecoderOpenScopedWithOptions(fd, video, hardware, false, context, enter, leave);
-}
-
-MDDecoder *MDDecoderOpenScopedWithOptions(int fd, bool video, bool hardware, bool ignoreEditList, void *context, MDExecutionCallback enter, MDExecutionCallback leave) {
-    MDMissingTrack = false;
-    struct stat status;
-    int flags = fcntl(fd, F_GETFL);
-    if (!enter || !leave || flags < 0 || (flags & O_ACCMODE) != O_RDONLY || fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size <= 0 || status.st_size > INT64_C(68719476736)) return NULL;
-    return open_decoder(fd, NULL, status.st_size, NULL, video, hardware, ignoreEditList, context, enter, leave, false, NULL, NULL, NULL);
-}
-
-MDDecoder *MDDecoderOpenInputScoped(void *context, int64_t size, MDInputRead read, bool video, bool hardware, void *executionContext, MDExecutionCallback enter, MDExecutionCallback leave) {
-    return MDDecoderOpenInputScopedWithOptions(context, size, read, video, hardware, false, executionContext, enter, leave);
-}
-
-MDDecoder *MDDecoderOpenInputScopedWithOptions(void *context, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, void *executionContext, MDExecutionCallback enter, MDExecutionCallback leave) {
-    MDMissingTrack = false;
-    if (!context || !read || !enter || !leave || size <= 0 || size > INT64_C(68719476736)) return NULL;
-    return open_decoder(-1, context, size, read, video, hardware, ignoreEditList, executionContext, enter, leave, false, NULL, NULL, NULL);
-}
-
-MDDecoder *MDDecoderOpenThumbnailInput(void *context, int64_t size, MDInputRead read) {
-    return MDDecoderOpenThumbnailInputWithBudget(context, size, read, NULL);
 }
 
 MDDecoder *MDDecoderOpenThumbnailInputWithBudget(void *context, int64_t size, MDInputRead read, MDThumbnailReserve reserve) {
@@ -1125,6 +1105,39 @@ void MDDecodedFrameRelease(MDDecodedFrame *frame) {
     memset(frame, 0, sizeof(*frame));
 }
 
+void MDDecodedFrameSetPixelBuffer(MDDecodedFrame *frame, CVPixelBufferRef buffer) {
+    CVPixelBufferRef previous = frame->pixelBuffer;
+    frame->pixelBuffer = CVPixelBufferRetain(buffer);
+    if (previous) CVPixelBufferRelease(previous);
+}
+
+bool MDDecodedFrameSetAudio(MDDecodedFrame *frame, CMBlockBufferRef block, CFMutableDataRef storage, size_t count) {
+    CFIndex length = CFDataGetLength(storage);
+    if (count == 0 || count > INT32_MAX || length < 0 || count > (size_t)length || CMBlockBufferGetDataLength(block) < count) return false;
+    uint8_t *bytes = CFDataGetMutableBytePtr(storage);
+    if (!bytes || CMBlockBufferCopyDataBytes(block, 0, count, bytes) != kCMBlockBufferNoErr) return false;
+    frame->audioBytes = bytes;
+    frame->audioByteCount = (int32_t)count;
+    return true;
+}
+
+bool MDDecodedFrameHasAudio(const MDDecodedFrame *frame) {
+    return frame->audioBytes != NULL;
+}
+
+CFDataRef MDDecodedFrameCopyAudio(const MDDecodedFrame *frame) {
+    if (!frame->audioBytes || frame->audioByteCount <= 0) return NULL;
+    uint8_t *bytes = malloc((size_t)frame->audioByteCount);
+    if (!bytes) return NULL;
+    memcpy(bytes, frame->audioBytes, (size_t)frame->audioByteCount);
+    return MDDataCreateTakingBytes(bytes, (size_t)frame->audioByteCount);
+}
+
+size_t MDDecodedFrameWriteAudio(const MDDecodedFrame *frame, IOSurfaceRef ring, size_t capacity) {
+    if (!frame->audioBytes || frame->audioByteCount <= 0) return 0;
+    return MDRingWriteBytes(ring, capacity, frame->audioBytes, (size_t)frame->audioByteCount);
+}
+
 static int read_thumbnail_packet(MDDecoder *decoder) {
     int result;
     int skipped = 0;
@@ -1160,12 +1173,6 @@ int32_t MDDecoderRead(MDDecoder *decoder, MDDecodedFrame *output) {
     for (int attempt = 0; attempt < 16384; attempt++) {
         enter_execution(decoder);
         int result = decoder->pendingFrame ? 0 : (decoder->professionalSession ? professional_receive(decoder) : avcodec_receive_frame(decoder->codec, decoder->frame));
-#if defined(MEDIA_DECODE_LAB_FAULTS)
-        if (result == 0 && decoder->labFaultCountdown > 0 && --decoder->labFaultCountdown == 0) {
-            if (decoder->labHang) { for (;;) pause(); }
-            *(volatile uint8_t *)(uintptr_t)1 = 0;
-        }
-#endif
         leave_execution(decoder);
         if (result == 0) {
             if (decoder->video) {

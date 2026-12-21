@@ -1,14 +1,13 @@
 import Cocoa
-import Foundation
-import TGUIKit
+import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import InAppSettings
 import QuartzCore
 import Strings
-import Localization
 import TelegramContext
+import InputView
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
@@ -64,18 +63,16 @@ final class LoomAnimatedClueLayer: LoomHostedLayer {
     }
 }
 
-public final class InputSwapSuggestionsPanel: View {
+public final class InputSwapSuggestionsPanel {
 
     private static let mediaPrefix = "swapClue:"
 
-    private let inputView: UITextView
+    private let inputView: InputEditingSession
     private let textContent: NSClipView
     private let context: any AccountContextProtocol
-    private let containerView = View()
     private var screen: LoomEmbeddedScreen?
+    private weak var anchorView: NSView?
     private weak var relativeView: NSView?
-    private let presentation: TelegramPresentationTheme
-    private let backgroundLayer = SimpleShapeLayer()
     private let highlightRect: (NSRange, Bool) -> NSRect
     public var allowsSelection: ((NSRange, String) -> Bool)?
 
@@ -83,29 +80,19 @@ public final class InputSwapSuggestionsPanel: View {
     private var filesById: [String: TelegramMediaFile] = [:]
     private var filesByMedia: [String: TelegramMediaFile] = [:]
     private var pushed: Value?
+    private var placement: LoomRecord?
+    private var scrollObserver: NSObjectProtocol?
 
-    public init(inputView: UITextView, textContent: NSClipView, relativeView: NSView, window: Window, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange, Bool) -> NSRect) {
+    public init(inputView: InputEditingSession, anchorView: NSView, textContent: NSClipView, relativeView: NSView, window _: Window, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange, Bool) -> NSRect) {
         self.textContent = textContent
         self.highlightRect = highlightRect
         self.inputView = inputView
+        self.anchorView = anchorView
         self.context = context
         self.relativeView = relativeView
-        self.presentation = presentation
-        super.init(frame: .zero)
-        addSubview(containerView)
-
-        self.layer?.addSublayer(backgroundLayer)
-        let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(updateAfterScroll), name: NSView.boundsDidChangeNotification, object: textContent)
-
-        containerView.layer?.cornerRadius = 10
-        containerView.layer?.backgroundColor = .clear
-
-        self.backgroundLayer.shadowColor = NSColor(white: 0.0, alpha: 1.0).cgColor
-        self.backgroundLayer.shadowOffset = CGSize(width: 0.0, height: 2.0)
-        self.backgroundLayer.shadowRadius = 3
-        self.backgroundLayer.shadowOpacity = 0.15
-        self.backgroundLayer.fillColor = presentation.colors.background.cgColor
+        scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: textContent, queue: nil) { [weak self] _ in
+            self?.updateRect(transition: .immediate)
+        }
 
         if let environment = (context as? LoomUIContextProviding)?.loomUI,
            let source = LoomScreenRegistry.entry("input.swap.suggestions")?.source,
@@ -122,78 +109,69 @@ public final class InputSwapSuggestionsPanel: View {
            ) {
             screen.presentationOverride = presentation
             screen.onEvent = { [weak self] name, args in
-                guard name == "select", let id = args.first?.asString else { return }
-                self?.select(id: id)
+                switch (name, args.first) {
+                case ("select", .string(let id)?): self?.select(id: id)
+                case ("placement", .record(let placement)?): self?.placement = placement
+                default: break
+                }
             }
-            containerView.addSubview(screen.view)
+            screen.view.layer?.masksToBounds = true
+            if #available(macOS 14.0, *) {
+                screen.view.clipsToBounds = true
+            }
             self.screen = screen
         }
     }
 
     private func select(id: String) {
         guard let file = filesById[id] else { return }
-        let textInputState = inputView.interactions.presentation.textInputState()
-        if let stringRange = AppActions.perform(.inputTextViewContextQueryRange, context, (textInputState, false)) ?? nil {
-            let inputText = textInputState.inputText
+        let draft = inputView.interactions.presentation
+        let textInputState = draft.textInputState()
+        guard let stringRange = AppActions.perform(.inputTextViewContextQueryRange, context, (textInputState, false)) ?? nil else { return }
 
-            var range = NSRange(string: inputText, range: stringRange)
+        let query = NSRange(string: textInputState.inputText, range: stringRange)
+        let text = textInputState.inputText as NSString
+        guard query.location <= text.length, query.length <= text.length - query.location else { return }
+        let replacementText = text.substring(with: query)
+        let allowed = allowsSelection?(query, replacementText) != false
+        func draftIsCurrent() -> Bool {
+            let current = inputView.interactions.presentation
+            return current == draft && NSMaxRange(query) <= current.length
+        }
+        guard let screen, draftIsCurrent() else { return }
 
-            let attach = NSMutableAttributedString()
-
-            let replacementText = inputText.nsstring.substring(with: range)
-            guard allowsSelection?(range, replacementText) != false else { return }
-
-            let symbolLength = range.length
-            var acceptedLast: Bool = false
-            while range.location >= 0 {
-                let previous = NSMakeRange(max(0, range.location), symbolLength)
-                let isAnimated = textInputState.isAnimatedEmoji(at: previous)
-                if inputText.nsstring.substring(with: previous) == replacementText, !isAnimated {
-                    attach.append(.makeAnimated(file, text: replacementText))
-                    range.location -= previous.length
-                    range.length += previous.length
-                    acceptedLast = true
-                } else {
-                    break
-                }
+        let runtime = LoomRuntime(document: screen.view.runtime.document, lazy: true, trust: screen.trust)
+        guard runtime.handle("beginReplacement", [.int(query.location), .int(query.length), .bool(allowed)]) else { return }
+        while case let .record(step)? = runtime.value(of: "replacementRun") {
+            if case let .int(location)? = step["next"] {
+                guard location >= 0, location <= query.location, query.length <= text.length - location else { return }
+                let candidate = NSRange(location: location, length: query.length)
+                let animated = textInputState.isAnimatedEmoji(at: candidate)
+                let matches = text.substring(with: candidate) == replacementText
+                guard runtime.handle("replacementCandidate", [.bool(matches), .bool(animated)]) else { return }
+                continue
             }
-            if acceptedLast {
-                range.location += symbolLength
-                range.length -= symbolLength
+
+            guard case let .int(start)? = step["start"], start >= 0, start <= query.location,
+                  case let .int(count)? = step["count"], count >= 0, draftIsCurrent() else { return }
+            var replacement = Updated_ChatTextInputState()
+            for _ in 0 ..< count {
+                replacement = replacement.appending(.animated(file, text: replacementText))
             }
-            inputView.insertText(attach, range: range.lowerBound ..< range.upperBound)
+            inputView.insertText(replacement, range: start ..< NSMaxRange(query))
+            return
         }
     }
 
     deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-
-    public override func cursorUpdate(with event: NSEvent) {
-        super.cursorUpdate(with: event)
-        NSCursor.arrow.set()
-    }
-
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    public required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
+        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
     }
 
     public func apply(_ items: [TelegramMediaFile], range: NSRange, animated: Bool, isNew: Bool) {
-        guard let relativeView = relativeView else {
-            return
-        }
+        guard let relativeView, let screen else { return }
 
         self.range = range
-
-        relativeView.addSubview(self)
-        let size = NSMakeSize(min(40 * 5 + 20, CGFloat(items.count) * 40) + 10, 55)
-        let rect = self.highlightRect(range, false)
-
-        let convert = inputView.convert(rect, to: relativeView)
+        relativeView.addSubview(screen.view)
 
         var seen: [Int64: Int] = [:]
         var nextById: [String: TelegramMediaFile] = [:]
@@ -208,187 +186,105 @@ public final class InputSwapSuggestionsPanel: View {
             let media = Self.mediaPrefix + id + ":" + file.resource.id.stringRepresentation
             nextById[id] = file
             nextByMedia[media] = file
-            let label = customEmojiAltText(file) ?? file.stickerText ?? L.voiceOver.commonEmoji
             records.append(.record([
                 "id": .string(id),
                 "media": .string(media),
-                "label": .string(label),
+                "alt": customEmojiAltText(file).map(Value.string) ?? .null,
+                "stickerText": file.stickerText.map(Value.string) ?? .null,
             ]))
         }
         filesById = nextById
         filesByMedia = nextByMedia
 
         let value = Value.list(records)
-        if let screen, value != pushed {
-            pushed = value
-            let duration = screen.view.structuralAnimation
-            if !animated { screen.view.structuralAnimation = 0 }
-            CATransaction.begin()
-            CATransaction.setDisableActions(!animated)
-            _ = screen.handle("update", [value])
-            screen.view.updateNow()
-            CATransaction.commit()
-            screen.view.structuralAnimation = duration
-        }
-
-        var frame = CGRect(origin: NSMakePoint(convert.midX - size.width / 2, convert.minY - size.height), size: size)
-
-        frame.origin.x = min(max(10, frame.origin.x), relativeView.frame.width - size.width - 10)
-
-        let transition: ContainedViewLayoutTransition
-        if animated && !isNew {
-            transition = .animated(duration: 0.2, curve: .easeOut)
-        } else {
-            transition = .immediate
-        }
-        if isNew {
-            self.frame = frame
-            if animated {
-                self.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-            }
-        } else {
-            transition.updateFrame(view: self, frame: frame)
-        }
-        self.updateLayout(size: size, transition: transition)
-        self.updateRect(transition: transition)
-    }
-
-    @objc private func updateAfterScroll() {
-        self.updateRect(transition: .immediate)
+        let nextRows = value != pushed ? value : .null
+        pushed = value
+        let structuralAnimation = screen.view.structuralAnimation
+        if !animated { screen.view.structuralAnimation = 0 }
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
+        place(transition: transition, first: isNew, nextRows: nextRows)
+        CATransaction.commit()
+        screen.view.structuralAnimation = structuralAnimation
     }
 
     public func updateRect(transition: ContainedViewLayoutTransition) {
-        guard let relativeView = relativeView, let range = self.range else {
-            return
-        }
-
-        let size = self.frame.size
-        let rect = self.highlightRect(range, false)
-        let convert = inputView.convert(rect, to: relativeView)
-
-        let mid = convert.midX - size.width / 2
-
-        var frame = CGRect(origin: NSMakePoint(mid, convert.minY - size.height), size: self.frame.size)
-        frame.origin.x = min(max(10, frame.origin.x), relativeView.frame.width - size.width - 10)
-        transition.updateFrame(view: self, frame: frame)
-        updateLayout(size: size, transition: transition)
-
-        let x = containerView.frame.width / 2 - (frame.minX - mid)
-
-        self.isHidden = !NSPointInRect(NSMakePoint(rect.midX, rect.midY), textContent.documentVisibleRect)
-
-        adjustBackground(relativePositionX: x, animated: transition.isAnimated)
+        place(transition: transition, first: false, nextRows: .null)
     }
 
-    public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        containerView.setFrameSize(NSMakeSize(size.width - 10, size.height - 15))
-        transition.updateFrame(view: containerView, frame: CGRect(origin: NSMakePoint(5, 5), size: containerView.frame.size))
-        if let screenView = screen?.view {
-            screenView.setFrameSize(containerView.frame.size)
-            transition.updateFrame(view: screenView, frame: containerView.bounds)
-        }
+    private func place(transition: ContainedViewLayoutTransition, first: Bool, nextRows: Value) {
+        guard let anchorView, let relativeView, let range, let screen else { return }
+        let rect = highlightRect(range, false)
+        let anchor = anchorView.convert(rect, to: relativeView)
+        let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), textContent.documentVisibleRect)
+        placement = nil
+        screen.view.runtime.handle("place", [
+            .double(Double(anchor.midX)), .double(Double(anchor.minY)), .double(Double(relativeView.frame.width)),
+            .bool(visible), .bool(transition.isAnimated), .bool(first), nextRows,
+        ])
+        if let placement { applyPlacement(placement, to: screen.view, transition: transition) }
+        screen.view.updateNow()
+    }
+
+    private func applyPlacement(_ placement: LoomRecord, to view: LoomView, transition: ContainedViewLayoutTransition) {
+        guard let x = placement["x"]?.asFiniteDouble, let y = placement["y"]?.asFiniteDouble,
+              let width = placement["w"]?.asFiniteDouble, let height = placement["h"]?.asFiniteDouble else { return }
+        let transition: ContainedViewLayoutTransition = placement["move"]?.isTruthy == true ? transition : .immediate
+        view.isHidden = placement["visible"]?.isTruthy != true
+        transition.updateFrame(view: view, frame: NSRect(x: x, y: y, width: width, height: height))
+    }
+
+    public func removeFromSuperview() {
+        screen?.view.removeFromSuperview()
     }
 
     public func close(animated: Bool) {
-        performSubviewRemoval(self, animated: animated)
+        guard let view = screen?.view else { return }
+        performSubviewRemoval(view, animated: animated, completed: { [self] _ in
+            withExtendedLifetime(self) {}
+        })
     }
+}
+private let emojiSwapQueue = Queue(name: "EmojiSwapSuggestions", qos: .utility)
 
-    public func adjustBackground(relativePositionX: CGFloat, animated: Bool) {
-        let size = NSMakeSize(containerView.frame.width, frame.height - 10)
-        if size.width.isZero {
-            return
+private extension TelegramEngine {
+    func emojiSwapCandidates(_ query: String) -> Signal<([StickerPackItem], [StickerPackItem], RecentUsedEmoji), NoError> {
+        let installed = account.postbox.transaction { transaction in
+            transaction.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: .exact(ValueBoxKey(query)))
+                .compactMap { $0 as? StickerPackItem }
         }
-
-        let radius: CGFloat = 10.0
-        let notchSize = CGSize(width: 19.0, height: 7.5)
-
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: radius, y: 0.0))
-        path.addArc(tangent1End: CGPoint(x: 0.0, y: 0.0), tangent2End: CGPoint(x: 0.0, y: radius), radius: radius)
-        path.addLine(to: CGPoint(x: 0.0, y: size.height - notchSize.height - radius))
-        path.addArc(tangent1End: CGPoint(x: 0.0, y: size.height - notchSize.height), tangent2End: CGPoint(x: radius, y: size.height - notchSize.height), radius: radius)
-
-        let notchBase = CGPoint(x: min(size.width - radius - notchSize.width, max(radius, floor(relativePositionX - notchSize.width / 2.0))), y: size.height - notchSize.height)
-        path.addLine(to: notchBase)
-        path.addCurve(to: CGPoint(x: notchBase.x + 7.49968, y: notchBase.y + 5.32576), control1: CGPoint(x: notchBase.x + 2.10085, y: notchBase.y + 0.0), control2: CGPoint(x: notchBase.x + 5.41005, y: notchBase.y + 3.11103))
-        path.addCurve(to: CGPoint(x: notchBase.x + 8.95665, y: notchBase.y + 6.61485), control1: CGPoint(x: notchBase.x + 8.2352, y: notchBase.y + 6.10531), control2: CGPoint(x: notchBase.x + 8.60297, y: notchBase.y + 6.49509))
-        path.addCurve(to: CGPoint(x: notchBase.x + 9.91544, y: notchBase.y + 6.61599), control1: CGPoint(x: notchBase.x + 9.29432, y: notchBase.y + 6.72919), control2: CGPoint(x: notchBase.x + 9.5775, y: notchBase.y + 6.72953))
-        path.addCurve(to: CGPoint(x: notchBase.x + 11.3772, y: notchBase.y + 5.32853), control1: CGPoint(x: notchBase.x + 10.2694, y: notchBase.y + 6.49707), control2: CGPoint(x: notchBase.x + 10.6387, y: notchBase.y + 6.10756))
-        path.addCurve(to: CGPoint(x: notchBase.x + 19.0, y: notchBase.y + 0.0), control1: CGPoint(x: notchBase.x + 13.477, y: notchBase.y + 3.11363), control2: CGPoint(x: notchBase.x + 16.817, y: notchBase.y + 0.0))
-
-        path.addLine(to: CGPoint(x: size.width - radius, y: size.height - notchSize.height))
-        path.addArc(tangent1End: CGPoint(x: size.width, y: size.height - notchSize.height), tangent2End: CGPoint(x: size.width, y: size.height - notchSize.height - radius), radius: radius)
-        path.addLine(to: CGPoint(x: size.width, y: radius))
-        path.addArc(tangent1End: CGPoint(x: size.width, y: 0.0), tangent2End: CGPoint(x: size.width - radius, y: 0.0), radius: radius)
-        path.addLine(to: CGPoint(x: radius, y: 0.0))
-
-        CATransaction.begin()
-        self.backgroundLayer.frame = CGRect(origin: CGPoint(x: 5, y: 5), size: size)
-        self.backgroundLayer.path = path
-        self.backgroundLayer.shadowPath = path
-
-        if animated {
-            self.backgroundLayer.animateFrameFast()
-            self.backgroundLayer.animatePath()
-            self.backgroundLayer.animateShadow()
-        }
-        CATransaction.commit()
+        let featured = account.viewTracker.featuredEmojiPacks() |> map { $0.flatMap(\.topItems) }
+        return combineLatest(queue: emojiSwapQueue, installed, featured, recentUsedEmoji(postbox: account.postbox))
     }
 }
 
+private func swapIdentity(_ id: MediaId) -> Value {
+    .string("\(id.namespace):\(id.id)")
+}
+
 public func InputSwapSuggestionsPanelItems(_ query: String, peerId: PeerId, context: any AccountContextProtocol, ignorePremium: Bool = false) -> Signal<[TelegramMediaFile], NoError> {
+    guard let source = LoomScreenRegistry.entry("input.swap.suggestions")?.source,
+          let document = try? source.bundledDocument() else { return .single([]) }
+    let runtime = LoomRuntime(document: document, lazy: true, trust: .app)
+    runtime.handle("eligibility", [.bool(ignorePremium), .bool(peerId == context.peerId), .bool(context.isPremium), .bool(FastSettings.suggestSwapEmoji)])
+    guard runtime.value(of: "permitted")?.isTruthy == true else { return .single([]) }
 
     let query = query.emojiUnmodified
-
-    if !ignorePremium {
-        if (peerId != context.peerId && !context.isPremium) || !FastSettings.suggestSwapEmoji {
-            return .single([])
+    return context.engine.emojiSwapCandidates(query) |> map { installed, featured, recent in
+        let local = installed.map { swapIdentity($0.file.fileId) }
+        let other: [Value] = featured.map { item in
+            .record([
+                "id": swapIdentity(item.file.fileId),
+                "alt": customEmojiAltText(item.file._parse()).map(Value.string) ?? .null,
+            ])
         }
-    }
-
-    let boxKey = ValueBoxKey(query)
-    let searchQuery: ItemCollectionSearchQuery = .exact(boxKey)
-
-    let animated = context.account.postbox.transaction { transaction in
-        return transaction.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: searchQuery)
-    } |> map {
-        $0.compactMap({ $0 as? StickerPackItem })
-    }
-
-    let featured: Signal<[StickerPackItem], NoError> = context.account.viewTracker.featuredEmojiPacks() |> map {
-        $0.reduce([], { current, value in
-            return current + value.topItems
-        })
-    }
-    let recentlyUsed = recentUsedEmoji(postbox: context.account.postbox)
-
-    return combineLatest(animated, featured, recentlyUsed) |> map { animated, featured, recentlyUsed in
-
-        var foundItems: [StickerPackItem] = []
-
-        foundItems.append(contentsOf: animated)
-        foundItems.append(contentsOf: featured.filter { item in
-            return customEmojiAltText(item.file._parse())?.fixed == query.fixed
-        })
-        foundItems = foundItems.reduce([], { current, value in
-            if !current.contains(where: { $0.file.fileId == value.file.fileId }) {
-                return current + [value]
-            } else {
-                return current
-            }
-        }).sorted(by: { lhs, rhs in
-            let lhsIndex = recentlyUsed.animated.firstIndex(where: { $0 == lhs.file.fileId })
-            let rhsIndex = recentlyUsed.animated.firstIndex(where: { $0 == rhs.file.fileId })
-
-            if let lhsIndex = lhsIndex, let rhsIndex = rhsIndex {
-                return lhsIndex < rhsIndex
-            } else if lhsIndex != nil {
-                return true
-            } else {
-                return false
-            }
-        })
-
-        return foundItems.map { $0.file._parse() }
+        runtime.handle("rank", [.list(local), .list(other), .list(recent.animated.map(swapIdentity)), .string(query)])
+        guard case let .list(indices)? = runtime.value(of: "ranked") else { return [] }
+        let items = installed + featured
+        return indices.compactMap { position in
+            guard case let .int(index) = position, items.indices.contains(index) else { return nil }
+            return items[index].file._parse()
+        }
     }
 }

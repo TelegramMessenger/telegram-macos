@@ -1,52 +1,116 @@
 test "missing media and an empty audio list use the video presentation" {
-    set(audioVoiceFlags: nil, incoming: true)
+    set(attachment: ["authorized": true, "audioVoiceFlags": nil, "incoming": true])
     expect(element("media").frame.width == 250 && element("media").frame.height == 250)
     expect(element("close").text == "Delete and Close")
-    set(audioVoiceFlags: [], incoming: false)
+    set(attachment: ["authorized": true, "audioVoiceFlags": [], "incoming": false])
     expect(element("media").frame.width == 250 && element("media").frame.height == 250)
     expect(element("close").text == "Close")
 }
 
 test "music and round video use the video presentation" {
-    set(audioVoiceFlags: [false], incoming: true)
+    set(attachment: ["authorized": true, "audioVoiceFlags": [false], "incoming": true])
     expect(element("media").frame.width == 250 && element("media").frame.height == 250)
     expect(element("close").text == "Delete and Close")
-    set(audioVoiceFlags: [], incoming: false)
+    set(attachment: ["authorized": true, "audioVoiceFlags": [], "incoming": false])
     expect(element("media").frame.width == 250 && element("media").frame.height == 250)
     expect(element("close").text == "Close")
 }
 
 test "one voice attribute and a voice attribute after other audio both use the voice presentation" {
-    set(audioVoiceFlags: [true], incoming: true)
+    set(attachment: ["authorized": true, "audioVoiceFlags": [true], "incoming": true])
     expect(element("media").frame.width == 220 && element("media").frame.height == 60)
     expect(element("close").text == "Delete and Close")
-    set(audioVoiceFlags: [false, true], incoming: false)
+    set(attachment: ["authorized": true, "audioVoiceFlags": [false, true], "incoming": false])
     expect(element("media").frame.width == 220 && element("media").frame.height == 60)
     expect(element("close").text == "Close")
 }
 
 test "opening consumes, the close pill stops, and playback finishes once" {
-    set(audioVoiceFlags: [false, true], incoming: false)
+    set(attachment: ["authorized": true, "audioVoiceFlags": [false, true], "incoming": false])
     handle("appear")
-    expectCall("viewOnce.consume", args: [])
+    expectCall("app.playMedia", args: [])
+    expectCall("messages.consumeMedia", args: [])
     tap("close")
-    expectCall("viewOnce.stop", args: [])
-    handle("media", args: ["unknown"])
-    expectCall("viewOnce.dust", count: 0)
+    expectCall("app.stopMedia", args: [])
+    set(playback: ["phase": "other"])
+    handle("change", args: ["playback"])
+    expectCall("app.dissolveMedia", count: 0)
     expectCall("ui.done", count: 0)
-    handle("media", args: ["finished"])
+    set(playback: ["phase": "finished"])
+    handle("change", args: ["playback"])
     handle("close")
-    expectCall("viewOnce.dust", args: [])
+    expectCall("app.dissolveMedia", args: ["media", "close"])
+    expectCall("app.releaseMedia", args: [], count: 1)
     expectCall("ui.done")
+}
+
+test "incoming video keeps the close target below the countdown and waits for playback to finish" {
+    set(attachment: ["authorized": true, "audioVoiceFlags": [false], "incoming": true], playback: ["phase": "playing", "duration": 75, "current": 13])
+    handle("change", args: ["playback"])
+    expect(element("duration").text == "01:02")
+    expect(element("close").frame.y >= element("media").frame.y + element("media").frame.height)
+    tap("close", x: 8, y: 16)
+    expectCall("app.stopMedia", count: 1)
+    expectCall("app.releaseMedia", count: 0)
+    expectCall("ui.done", count: 0)
+    set(playback: ["phase": "finished"])
+    handle("change", args: ["playback"])
+    expectCall("app.releaseMedia", count: 1)
+    expectCall("ui.done", count: 1)
 }
 
 test "deleting the watched message closes the player once" {
     set(exists: true)
     expect(state("closing") == false)
     set(exists: false)
-    handle("media", args: ["finished"])
+    handle("change", args: ["exists"])
+    set(playback: ["phase": "finished"])
+    handle("change", args: ["playback"])
     expect(state("closing") == true)
-    expectCall("viewOnce.dust", args: [])
+    expectCall("app.dissolveMedia", args: ["media", "close"])
+    expectCall("app.releaseMedia", args: [], count: 1)
     expectCall("ui.done")
-    expectCall("viewOnce.stop", count: 0)
+    expectCall("app.stopMedia", count: 0)
+}
+
+test "voice keeps downward-rolling duration, fixed layout and a timed waveform reveal" {
+    set(attachment: ["authorized": true, "audioVoiceFlags": [true], "incoming": false], waveform: [0, 0.5, 1], heldDeadline: 3000)
+    set(playback: ["phase": "ready", "duration": 75])
+    handle("change", args: ["playback"])
+    expect(element("duration").text == "01:15")
+    expect(element("voice.hood").frame.width == 40 && element("voice.ring").frame.width == 45)
+    expect(element("voice.waveform").frame.width == 150)
+    set(playback: ["phase": "playing", "duration": 75, "current": 13])
+    handle("change", args: ["playback"])
+    expect(element("duration").text == "01:02")
+    expect(state("timerDeadline") == 3000)
+    set(playback: ["phase": "paused", "duration": 75, "current": 21, "time": 1000])
+    handle("change", args: ["playback"])
+    expect(element("duration").text == "00:54")
+    expect(state("timerDeadline") == 1075)
+    set(frame: 15000)
+    handle("change", args: ["frame"])
+    expect(state("progress") == 0.2)
+    expect(element("voice.sparks").frame.width == 150 && element("voice.sparks").frame.height == 20)
+    expect(waveformRemaining() == 120 && count(sparkFade()) == 9)
+}
+
+test "round video keeps a 250 point circular surface and a 4 point timer stroke" {
+    set(attachment: ["authorized": true, "audioVoiceFlags": [false], "incoming": false], playback: ["phase": "ready", "duration": 3661])
+    handle("change", args: ["playback"])
+    expect(element("video.surface").frame.width == 250 && element("video.surface").frame.height == 250)
+    expect(element("video.ring").frame.width == 250 && !element("voice.ring").exists)
+    expect(element("duration").text == "1:01:01")
+}
+
+test "blocked voice has no media, ring or waveform and disappearance releases playback" {
+    set(attachment: ["authorized": false, "audioVoiceFlags": [true]])
+    expect(element("media").exists && !element("voice.waveform").exists && !element("voice.ring").exists)
+    handle("disappear")
+    expectCall("app.releaseMedia", args: [])
+}
+
+test "A supergroup message by this account has the outgoing close action" {
+    set(attachment: ["incoming": true, "supergroup": true, "own": true, "audioVoiceFlags": []])
+    expect(element("close").text == "Close")
 }

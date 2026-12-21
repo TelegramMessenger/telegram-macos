@@ -1,0 +1,15 @@
+state continuesQuote = false
+state appliesQuote = false
+
+let lineFeed = 10
+
+on resolveContinuation(selectionLength, previousUnit, nextUnit, hasQuote) {
+    continuesQuote = selectionLength == 0 && hasQuote && previousUnit != lineFeed &&
+        (nextUnit == nil || nextUnit == lineFeed)
+}
+
+on resolvePendingQuote(pendingLocation, selectionLocation, selectionLength) {
+    appliesQuote = selectionLength == 0 && selectionLocation == pendingLocation
+}
+
+Spacer().hidden()

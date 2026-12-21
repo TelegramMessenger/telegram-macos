@@ -1,0 +1,68 @@
+meta presentation = "modal"
+meta button = "UserTag.Info.Understood"
+meta returnKey = "primary"
+meta width = 340
+meta analytics = "chat.member_tag_info"
+
+import ui
+
+state tag = ""
+state authorName = ""
+state groupName = ""
+state badge = "member"
+state canEditRank = false
+
+on primary() { ui.done() }
+
+component TagPreviewBubble(label, fill = "", highlighted = false) {
+    ZStack(alignment: .topTrailing) {
+        MemberTagPreviewBubble(highlighted: highlighted).id(highlighted ? "tag-bubble-example" : "tag-bubble-member")
+        if highlighted {
+            RankPill(text: label, tint: fill).frame(maxWidth: 140).margin(top: 6, trailing: 6)
+        } else {
+            Label(text: label, role: .callout, tone: .secondary).lineLimit(1).frame(maxWidth: 140)
+                .margin(top: 8, trailing: 8)
+        }
+        Label(text: "9:41", role: .callout, tone: .secondary).margin(trailing: 8, bottom: 7).alignSelf(.bottomTrailing)
+    }.frame(width: 150, height: 72).accessibility(role: "none")
+}
+
+func isOwner() = badge == "owner"
+func isAdmin() = badge == "admin"
+func badgeColor() = isOwner() ? "premiumViolet" : isAdmin() ? "darkenedGreen" : "secondary"
+func circleColor() = isOwner() ? "premiumViolet" : isAdmin() ? "green" : "grayIcon"
+
+on dismiss() { emit("primary") }
+
+InfoSheet(close: "icon.glassClose", blocks: [
+    ["kind": "tag", "gap": 20],
+    ["kind": "title", "id": "badge-title", "title": l10n(isOwner() ? "UserTag.Info.Owner" : isAdmin() ? "UserTag.Info.Admin" : "UserTag.Info.Member"), "size": 18, "weight": "semibold", "top": 3, "bottom": 3, "gap": 15],
+    ["kind": "description"],
+    ["kind": "preview", "gap": 10],
+    ["kind": "text", "id": "own-tag-hint", "text": l10n("UserTag.Info.SetOwnTag"), "font": "caption", "color": "secondary", "markdown": false, "top": 3, "bottom": 4, "gap": 10, "hidden": !canEditRank]
+]) {
+    slot custom(b) {
+        if b.kind == "tag" {
+            VStack(spacing: 0, alignment: .center) {
+                ColorDisc(color: circleColor(), size: 100) {
+                    Icon(name: "theme:Icon_UserTag:white")
+                }.accessibility(l10n("VoiceOver.Common.TagInfo"), role: "image")
+            }.fillWidth()
+        } else if b.kind == "description" {
+            let strong = isOwner() || isAdmin()
+            RichLabel(spans: [
+                ["text": l10n(isOwner() ? "UserTag.Info.ThisRedTag" : isAdmin() ? "UserTag.Info.ThisGreenTag" : "UserTag.Info.TheTag")],
+                ["text": " " + tag, "size": 12, "weight": strong ? "medium" : "regular", "color": strong ? "white" : badgeColor(), "background": color(circleColor(), opacity: strong ? 0.55 : 0), "badge": true],
+                ["text": l10n(isOwner() ? "UserTag.Info.OwnerTagDesc" : isAdmin() ? "UserTag.Info.AdminTagDesc" : "UserTag.Info.CustomTagDesc", authorName, groupName)]
+            ], role: .secondary).textAlign(.center).padding(h: pageInset, top: 2, bottom: 1).fillWidth().id("description")
+        } else {
+            let memberTag = l10n("UserTag.Info.MemberTag")
+            let exampleTag = l10n(isOwner() ? "UserTag.Info.OwnerTag" : "UserTag.Info.AdminTag")
+            HStack(spacing: 10) {
+                TagPreviewBubble(label: memberTag)
+                TagPreviewBubble(label: exampleTag, fill: circleColor(), highlighted: true)
+            }.justify(.center).frame(height: 92).fillWidth()
+                .accessibility(memberTag + ", " + exampleTag, role: "staticText").id("preview")
+        }
+    }
+}

@@ -1,0 +1,13 @@
+component ChatListDelivery(image, active) {
+    ZStack(alignment: .topLeading) {
+        if image == "icon.chatListRead" {
+            Svg("<svg viewBox='0 0 51 30'><path d='M2.5 17.5 L11 26.5 L33.5 5 M20.5 24.5 L24.5 28 L48.5 5' stroke='currentColor' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>")
+                .color(active ? "listSelectionText" : "delivery").frame(width: 17, height: 10)
+        } else if image == "icon.chatListSent" {
+            Svg("<svg viewBox='0 0 36 30'><path d='M2.5 17.5 L11 26.5 L33.5 5' stroke='currentColor' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>")
+                .color(active ? "listSelectionText" : "delivery").frame(width: 12, height: 10)
+        } else {
+            BuiltIn()
+        }
+    }.layoutDirection(.leftToRight)
+}

@@ -1,30 +1,83 @@
 test "a long RTL name and an integer fee" {
-    set(width: 380, panel: ["amount": 1234, "peerTitle": "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡", "monoforum": false])
+    set(width: 380, panel: ["scopeId": "1", "targetId": "2", "amount": 1234, "peerTitle": "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡", "monoforum": false])
     expect(element("").text == "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra ... must pay 🤡  1234 for each message to you. Remove Fee")
     expect(element("removeFee").text == "Remove Fee")
     tap("removeFee")
-    expectCall("chatHeader.removeFee", args: [""])
+    expectCall("peers.prepareFeeException", args: ["1", "2"])
 }
 
 test "a marker in the name and a fractional fee" {
-    set(width: 380, panel: ["amount": 0.123, "peerTitle": "🤡שלום🤡", "monoforum": false])
+    set(width: 380, panel: ["scopeId": "1", "targetId": "2", "amount": 0.123, "peerTitle": "🤡שלום🤡", "monoforum": false])
     expect(element("").text == "🤡שלום🤡 must pay 🤡  0.12 for each message to you. Remove Fee")
     expect(element("removeFee").text == "Remove Fee")
     tap("removeFee")
-    expectCall("chatHeader.removeFee", args: [""])
+    expectCall("peers.prepareFeeException", args: ["1", "2"])
 }
 
 test "a channel fee with a marker in the name" {
-    set(width: 380, panel: ["amount": 1, "peerTitle": "🤡שלום🤡", "monoforum": true])
+    set(width: 380, panel: ["scopeId": "1", "targetId": "2", "amount": 1, "peerTitle": "🤡שלום🤡", "monoforum": true])
     expect(element("").text == "🤡שלום🤡 must pay 🤡  1 for each message to your channel. Remove Fee")
     expect(element("removeFee").text == "Remove Fee")
     tap("removeFee")
-    expectCall("chatHeader.removeFee", args: [""])
+    expectCall("peers.prepareFeeException", args: ["1", "2"])
 }
 
 test "missing fee data leaves the same remove fee button" {
     set(width: 380, panel: nil)
     expect(element("").text == "Remove Fee")
     tap("removeFee")
-    expectCall("chatHeader.removeFee", args: [""])
+    expectCall("peers.prepareFeeException", count: 0)
+    expectCall("ui.ask", count: 0)
+    expectCall("peers.finishFeeException", count: 0)
+}
+
+test "A busy lookup ignores taps and a later confirmation may request a refund" {
+    scenario("refund")
+    set(removeFeePhase: "waiting")
+    tap("removeFee")
+    expectCall("peers.prepareFeeException", count: 0)
+    set(removeFeePhase: "")
+    tap("removeFee")
+    advance(1)
+    expectCall("peers.prepareFeeException", args: ["1", "2"], count: 1)
+    expectCall("ui.ask", args: [[
+        "title": "Remove Fee",
+        "text": "Are you sure you want to allow **Ada** to message you for free?",
+        "ok": "Yes",
+        "option": "Refund already paid **7 Stars**?",
+        "checked": false
+    ]])
+    expect(removeFeePhase == "")
+    expectCall("peers.finishFeeException", args: ["direct", true, true])
+}
+
+test "A confirmed channel exception cannot refund absent revenue" {
+    scenario("noRevenue")
+    tap("removeFee")
+    advance(1)
+    expectCall("ui.ask", args: [[
+        "title": "Remove Fee",
+        "text": "Are you sure you want to allow **Ada** to message your channel for free?",
+        "ok": "Yes",
+        "option": nil,
+        "checked": false
+    ]])
+    expectCall("peers.finishFeeException", args: ["channel", true, false])
+    expect(removeFeePhase == "")
+}
+
+test "Cancelling the confirmation discards a checked refund" {
+    scenario("cancel")
+    tap("removeFee")
+    advance(1)
+    expectCall("peers.finishFeeException", args: ["cancel", false, false])
+    expect(removeFeePhase == "")
+}
+
+test "A dismissed confirmation releases its token" {
+    scenario("dismissed")
+    tap("removeFee")
+    advance(1)
+    expectCall("peers.finishFeeException", args: ["dismissed", false, false])
+    expect(removeFeePhase == "")
 }

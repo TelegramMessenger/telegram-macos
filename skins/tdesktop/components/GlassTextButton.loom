@@ -1,0 +1,8 @@
+component GlassTextButton(title, ink = "text", tint = nil, size = 13, width = 0, height = 34, radius = 999, appearance = nil, enabled = true, loading = false) {
+    let filled = tint != nil
+    let bg = filled ? (tint == "accent" ? "filledButton" : tint) : ""
+    let hover = filled ? (tint == "accent" ? "filledButtonHover" : tint) : "buttonHover"
+    let fg = filled ? ink : (ink == "text" ? "accent" : ink)
+    TextButton(title: title, size: size, weight: "semibold", color: fg, background: bg, hover: hover, radius: filled ? 6 : 4, width: width, height: height, padH: width == 0 ? 15 : 0, scale: 1, enabled: enabled, loading: loading)
+        .ripple(filled ? "accentHighlight" : "buttonRipple")
+}

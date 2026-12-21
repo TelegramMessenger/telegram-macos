@@ -1,14 +1,11 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import ChatModeTypes
 import Postbox
 import TelegramCore
-import InputView
-import InlineStickerLayer
-import TelegramMediaResources
-import TelegramMediaUtils
+import TelegramMedia
 
 enum ChatListLockdownPreview {
-    static func text(_ text: NSAttributedString, message: Message?, draft: EngineChatList.Draft? = nil, restricts: (Message) -> Bool = LockdownContentPolicy.restricts) -> NSAttributedString {
+    static func text(_ text: ChatListPreviewText, message: Message?, draft: EngineChatList.Draft? = nil, restricts: (Message) -> Bool = LockdownContentPolicy.restricts) -> ChatListPreviewText {
         if let draft, !draft.text.isEmpty {
             return text
         }
@@ -18,31 +15,22 @@ enum ChatListLockdownPreview {
         return removingRemoteEmoji(from: text)
     }
 
-    static func removingRemoteEmoji(from text: NSAttributedString) -> NSAttributedString {
-        var remote: [(range: NSRange, text: String)] = []
-        text.enumerateAttribute(TextInputAttributes.embedded, in: NSRange(location: 0, length: text.length), options: []) { value, range, _ in
-            guard let item = value as? InlineStickerItem, case let .attribute(emoji) = item.source, !isLocal(emoji) else { return }
-            remote.append((range, originalText(of: emoji)))
-        }
+    static func removingRemoteEmoji(from text: ChatListPreviewText) -> ChatListPreviewText {
+        let remote = text.marks.compactMap { mark -> (range: NSRange, text: String)? in
+            guard case let .emoji(_, original, _) = mark.style, !mark.style.isLocalEmoji else { return nil }
+            let isPlaceholder = original.hasPrefix("~~") && original.hasSuffix("~~")
+            return (NSRange(location: mark.location, length: mark.length), isPlaceholder ? "\u{2026}" : original)
+        }.sorted { $0.range.location > $1.range.location }
         guard !remote.isEmpty else {
             return text
         }
-        let result = NSMutableAttributedString(attributedString: text)
-        for item in remote.reversed() {
-            var attributes = result.attributes(at: item.range.location, effectiveRange: nil)
-            attributes.removeValue(forKey: TextInputAttributes.embedded)
-            result.replaceCharacters(in: item.range, with: NSAttributedString(string: item.text, attributes: attributes))
+        var result = text
+        for item in remote {
+            result.replace(item.range, with: item.text, keeping: { mark in
+                guard case .emoji = mark.style else { return true }
+                return false
+            })
         }
         return result
-    }
-
-    private static func originalText(of emoji: TextInputTextCustomEmojiAttribute) -> String {
-        let isPlaceholder = emoji.emoji.hasPrefix("~~") && emoji.emoji.hasSuffix("~~")
-        return isPlaceholder ? "\u{2026}" : emoji.emoji
-    }
-
-    private static func isLocal(_ emoji: TextInputTextCustomEmojiAttribute) -> Bool {
-        guard let resource = emoji.file?.resource else { return false }
-        return resource is LocalBundleResource || resource is ForumTopicIconResource
     }
 }

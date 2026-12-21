@@ -1,11 +1,10 @@
 import Cocoa
 import ChatPermissions
 import FoundationUtils
-import TGUIKit
+import LoomAppKit; import Colors
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import Localization
 import InAppSettings
 import TelegramThemeShare
 import TelegramUtilsShare
@@ -73,7 +72,7 @@ private func seGenerateTopicIcon(size: NSSize, backgroundColors: [NSColor], stro
     let letter = title.isEmpty ? "A" : String(title.prefix(1)).uppercased()
     let side = max(1, min(size.width, size.height))
     let realSize = NSMakeSize(side, side)
-    let context = DrawingContext(size: realSize, scale: scale, clear: true)
+    let context = CGContext.bitmap(size: realSize, scale: scale, clear: true)
     context.withFlippedContext(isHighQuality: true, horizontal: false, vertical: true, { ctx in
         ctx.clear(CGRect(origin: .zero, size: realSize))
         ctx.saveGState()
@@ -84,8 +83,9 @@ private func seGenerateTopicIcon(size: NSSize, backgroundColors: [NSColor], stro
         ctx.translateBy(x: baseSize.width / 2.0, y: baseSize.height / 2.0)
         ctx.translateBy(x: -15.0, y: -15.0)
 
-        let _ = try? drawSvgPath(ctx, path: "M24.1835,4.71703 C21.7304,2.42169 18.2984,0.995605 14.5,0.995605 C7.04416,0.995605 1.0,6.49029 1.0,13.2683 C1.0,17.1341 2.80572,20.3028 5.87839,22.5523 C6.27132,22.84 6.63324,24.4385 5.75738,25.7811 C5.39922,26.3301 5.00492,26.7573 4.70138,27.0861 C4.26262,27.5614 4.01347,27.8313 4.33716,27.967 C4.67478,28.1086 6.66968,28.1787 8.10952,27.3712 C9.23649,26.7392 9.91903,26.1087 10.3787,25.6842 C10.7588,25.3331 10.9864,25.1228 11.187,25.1688 C11.9059,25.3337 12.6478,25.4461 13.4075,25.5015 C13.4178,25.5022 13.4282,25.503 13.4386,25.5037 C13.7888,25.5284 14.1428,25.5411 14.5,25.5411 C21.9558,25.5411 28.0,20.0464 28.0,13.2683 C28.0,9.94336 26.5455,6.92722 24.1835,4.71703 ")
+        if let shape = LoomEffects.vectorPath("M24.1835,4.71703 C21.7304,2.42169 18.2984,0.995605 14.5,0.995605 C7.04416,0.995605 1.0,6.49029 1.0,13.2683 C1.0,17.1341 2.80572,20.3028 5.87839,22.5523 C6.27132,22.84 6.63324,24.4385 5.75738,25.7811 C5.39922,26.3301 5.00492,26.7573 4.70138,27.0861 C4.26262,27.5614 4.01347,27.8313 4.33716,27.967 C4.67478,28.1086 6.66968,28.1787 8.10952,27.3712 C9.23649,26.7392 9.91903,26.1087 10.3787,25.6842 C10.7588,25.3331 10.9864,25.1228 11.187,25.1688 C11.9059,25.3337 12.6478,25.4461 13.4075,25.5015 C13.4178,25.5022 13.4282,25.503 13.4386,25.5037 C13.7888,25.5284 14.1428,25.5411 14.5,25.5411 C21.9558,25.5411 28.0,20.0464 28.0,13.2683 C28.0,9.94336 26.5455,6.92722 24.1835,4.71703 ") { ctx.addPath(shape) }
         ctx.closePath()
+        let path = ctx.path
         ctx.clip()
 
         let bgArray = backgroundColors.map { $0.cgColor } as NSArray
@@ -96,9 +96,7 @@ private func seGenerateTopicIcon(size: NSSize, backgroundColors: [NSColor], stro
 
         ctx.resetClip()
 
-        let _ = try? drawSvgPath(ctx, path: "M24.1835,4.71703 C21.7304,2.42169 18.2984,0.995605 14.5,0.995605 C7.04416,0.995605 1.0,6.49029 1.0,13.2683 C1.0,17.1341 2.80572,20.3028 5.87839,22.5523 C6.27132,22.84 6.63324,24.4385 5.75738,25.7811 C5.39922,26.3301 5.00492,26.7573 4.70138,27.0861 C4.26262,27.5614 4.01347,27.8313 4.33716,27.967 C4.67478,28.1086 6.66968,28.1787 8.10952,27.3712 C9.23649,26.7392 9.91903,26.1087 10.3787,25.6842 C10.7588,25.3331 10.9864,25.1228 11.187,25.1688 C11.9059,25.3337 12.6478,25.4461 13.4075,25.5015 C13.4178,25.5022 13.4282,25.503 13.4386,25.5037 C13.7888,25.5284 14.1428,25.5411 14.5,25.5411 C21.9558,25.5411 28.0,20.0464 28.0,13.2683 C28.0,9.94336 26.5455,6.92722 24.1835,4.71703 ")
-        ctx.closePath()
-        if let path = ctx.path {
+        if let path {
             let strokePath = path.copy(strokingWithWidth: 1.0, lineCap: .round, lineJoin: .round, miterLimit: 0.0)
             ctx.beginPath()
             ctx.addPath(strokePath)
@@ -132,14 +130,13 @@ private func seGenerateTopicIcon(size: NSSize, backgroundColors: [NSColor], stro
         CTLineDraw(line, ctx)
         ctx.translateBy(x: -lineOrigin.x, y: -lineOrigin.y)
     })
-    return context.generateImage()
+    return context.makeImage()
 }
 
 struct ShareExtensionTopicIconSpec {
     let fileId: Int64?
     let title: String
     let iconColor: Int32
-    let isGeneral: Bool
 }
 
 final class ShareExtensionImages: LoomImageSource {
@@ -268,8 +265,7 @@ final class ShareExtensionImages: LoomImageSource {
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == Self.topicGeneral {
-            let image = NSImage(resource: .iconTopicGeneral).precomposed(theme.chatList.badgeMutedBackgroundColor)
-            update(image, false)
+            update(shareNamedImage("Icon_Topic_General")?.precomposed(theme.chatList.badgeMutedBackgroundColor), false)
             return nil
         }
         if name.hasPrefix(Self.topicLetterPrefix) {
@@ -301,13 +297,13 @@ final class ShareExtensionImages: LoomImageSource {
             let inset: CGFloat
             switch look {
             case "anonymous":
-                icon = theme.icons.chat_hidden_author
+                icon = theme.icons[.chat_hidden_author]
                 inset = 5
             case "saved":
-                icon = theme.icons.searchSaved
+                icon = theme.icons[.searchSaved]
                 inset = 15
             case "replies":
-                icon = theme.icons.chat_replies_avatar
+                icon = theme.icons[.chat_replies_avatar]
                 inset = 17
             default:
                 return nil
@@ -319,7 +315,7 @@ final class ShareExtensionImages: LoomImageSource {
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, targetSize.width - inset), max(1, targetSize.height - inset))),
                 cornerRadius: nil
             )
-            let signal = generateEmptyPhoto(targetSize, type: type, bubble: false) |> map { ($0, false) } |> deliverOnImageDisplayQueue
+            let signal = Signal<(CGImage?, Bool), NoError>.single((renderEmptyPhoto(targetSize, type: type, bubble: false), false)) |> deliverOnImageDisplayQueue
             let disposable = signal.start(next: { image, animated in
                 update(image, animated)
             })
@@ -391,10 +387,10 @@ final class ShareExtensionImages: LoomImageSource {
 
     private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: NSFont) -> Signal<(CGImage?, Bool), NoError> {
         if let emptyAvatar = peer.emptyAvatar {
-            return generateEmptyPhoto(size, type: emptyAvatar, bubble: false) |> map { ($0, false) }
+            return .single((renderEmptyPhoto(size, type: emptyAvatar, bubble: false), false))
         }
         if let user = peer as? TelegramUser, user.firstName == nil && user.lastName == nil {
-            let icon = theme.icons.deletedAccount
+            let icon = theme.icons[.deletedAccount]
             let index = Int(abs(peer.id.id._internalGetInt64Value() % 7))
             let type: EmptyAvatartType = .icon(
                 colors: theme.colors.peerColors(index),
@@ -402,12 +398,12 @@ final class ShareExtensionImages: LoomImageSource {
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, min(50, size.width - 20)), max(1, min(50, size.height - 20)))),
                 cornerRadius: nil
             )
-            return generateEmptyPhoto(size, type: type, bubble: peer.isMonoForum) |> map { ($0, false) }
+            return .single((renderEmptyPhoto(size, type: type, bubble: peer.isMonoForum), false))
         }
         let isForum = peer.isForumOrMonoForum || peer is TelegramCommunity
         let look = main ?? peer
         let representation = look.smallProfileImage
-        let photo: PeerPhoto = .peer(peer, representation, look.namePeerColor, look.displayLetters, nil, nil)
+        let photo: PeerPhoto = .peer(peer, representation, look.namePeerColor, peerDisplayLetters(look), nil, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: font, synchronousLoad: false, disableForum: !isForum)
     }
 }
@@ -438,7 +434,7 @@ private final class ShareExtensionTopicMediaControl: LoomNativeControl {
                     let type: SE_LottieAnimationType = file.mimeType == "image/webp" ? .webp : .lottie
                     let animation = SE_LottieAnimation(
                         compressed: data,
-                        key: SE_LottieAnimationEntryKey(key: .media(file.id), size: size, fitzModifier: nil, mirror: false),
+                        key: SE_LottieAnimationEntryKey(key: .media(file.id), size: size),
                         type: type,
                         playPolicy: .playCount(2),
                         maximumFps: 30,
@@ -454,6 +450,8 @@ private final class ShareExtensionTopicMediaControl: LoomNativeControl {
         }))
     }
 
+    var followsAncestorOpacity: Bool { true }
+
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
     }
 
@@ -463,48 +461,14 @@ private final class ShareExtensionTopicMediaControl: LoomNativeControl {
     }
 }
 
-private final class ShareExtensionCommentContainerView: View {
-    let textView: SE_UITextView
-
-    init(textView: SE_UITextView) {
-        self.textView = textView
-        super.init(frame: NSMakeRect(0, 0, 240, 50))
-        addSubview(textView)
-    }
-
-    required init(frame frameRect: NSRect) {
-        self.textView = SE_UITextView(frame: frameRect.size.bounds)
-        super.init(frame: frameRect)
-        addSubview(textView)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func layoutTextView(transition: ContainedViewLayoutTransition) {
-        let width = max(1, bounds.width)
-        let textHeight = textView.height(for: width)
-        let size = NSMakeSize(width, bounds.height)
-        textView.frame = CGRect(origin: .zero, size: size)
-        textView.updateLayout(size: size, textHeight: textHeight, transition: transition)
-    }
-
-    override func layout() {
-        super.layout()
-        layoutTextView(transition: .immediate)
-    }
-}
-
 final class ShareExtensionCommentControl: LoomNativeControl {
     let textView: SE_UITextView
-    private let container: ShareExtensionCommentContainerView
     private var appliedThemeIdentity: Int?
     private(set) var commentText: String = ""
     var onHeightChange: (() -> Void)?
     var onReturn: (() -> Bool)?
 
-    var view: NSView { container }
+    var view: NSView { textView }
 
     init() {
         let tv = SE_UITextView(frame: NSMakeRect(0, 0, 240, 50))
@@ -513,12 +477,11 @@ final class ShareExtensionCommentControl: LoomNativeControl {
         tv.placeholder = L.previewSender.commentPlaceholder
         tv.inputTheme = theme.inputTheme
         self.textView = tv
-        self.container = ShareExtensionCommentContainerView(textView: tv)
 
         tv.interactions.inputDidUpdate = { [weak self] state in
             guard let self else { return }
-            self.commentText = state.inputText.string
-            self.container.layoutTextView(transition: .animated(duration: 0.2, curve: .easeOut))
+            self.commentText = state.string
+            self.textView.layoutText(transition: .animated(duration: 0.2, curve: .easeOut))
             self.onHeightChange?()
         }
         tv.interactions.processEnter = { [weak self] _ in
@@ -539,6 +502,8 @@ final class ShareExtensionCommentControl: LoomNativeControl {
         return CGSize(width: width, height: clamped)
     }
 
+    var followsAncestorOpacity: Bool { true }
+
     func update(_ element: Element, theme loomTheme: LoomTheme, animated: Bool) {
         if appliedThemeIdentity != loomTheme.identity {
             appliedThemeIdentity = loomTheme.identity
@@ -552,7 +517,6 @@ final class ShareExtensionLoomLibrary {
     private let context: AccountContext
     let images: ShareExtensionImages
     let commentControl: ShareExtensionCommentControl
-    weak var hostView: NSView?
     weak var loomView: LoomView?
     private let onReady: () -> Void
 
@@ -658,7 +622,7 @@ final class ShareExtensionLoomLibrary {
             self.applyThreadIds(args[1])
         }
         libraries.implementAction("shareExtension.send") { [weak self] args, _ in
-            guard let self, let view = self.hostView else { return }
+            guard let self, let view = self.loomView?.superview else { return }
             let peerIds = (args[0].asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }
             guard !peerIds.isEmpty else { return }
             self.selectedPeerIds = peerIds
@@ -681,8 +645,8 @@ final class ShareExtensionLoomLibrary {
         libraries.implementAction("shareExtension.clearSearchField") { [weak self] args, call in
             let view = (call.origin as? LoomView) ?? self?.loomView
             let animated = args.first?.isTruthy ?? true
-            if let view, let element = view.element(id: "search"), let searchView = view.nativeView(for: element) as? LoomSearchView {
-                searchView.cancel(animated)
+            if let view, let element = view.element(id: "search") {
+                view.searchField(for: element)?.cancel(animated)
             }
         }
         libraries.implementAction("shareExtension.ready") { [weak self] _, _ in
@@ -1029,7 +993,7 @@ final class ShareExtensionLoomLibrary {
                 if let info = item.threadData?.info {
                     let isGeneral = threadId == 1
                     let token = String(peerId.toInt64()) + "_" + String(threadId) + "_" + String(info.icon ?? 0) + "_" + String(info.iconColor)
-                    let spec = ShareExtensionTopicIconSpec(fileId: info.icon, title: info.title, iconColor: info.iconColor, isGeneral: isGeneral)
+                    let spec = ShareExtensionTopicIconSpec(fileId: info.icon, title: info.title, iconColor: info.iconColor)
                     self.topicSpecs[token] = spec
                     self.images.setTopicSpec(spec, for: token)
                     if info.icon != nil {

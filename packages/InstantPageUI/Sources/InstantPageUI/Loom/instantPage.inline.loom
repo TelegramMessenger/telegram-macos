@@ -1,0 +1,269 @@
+import ui
+
+meta background = "clear"
+meta structuralAnimation = 0
+meta widthState = "width"
+
+state width = 320
+state page = ["rtl": false, "colors": [:], "fonts": [:], "blocks": []]
+state expanded = [:]
+
+func lineBox(f) {
+    let fontHeight = floor(f.ascender + f.descender)
+    let spacing = floor(fontHeight * f.factor)
+    let below = max(0, 0 - f.descender)
+    let inset = max(0, f.ascender - fontHeight)
+    let advance = fontHeight + spacing
+    let top = inset + fontHeight - (advance - f.ascender - below) / 2 - f.ascender
+    return [
+        "height": advance,
+        "top": top,
+        "bottom": inset - spacing + below - top,
+        "baseline": inset + fontHeight,
+        "overTop": max(0, f.ascender - f.capHeight),
+        "overBottom": below
+    ]
+}
+
+func fontDesign(f) = f.serif ? "serif" : "default"
+func textAlign() = page.rtl ? "trailing" : "leading"
+
+func span(s, f) {
+    let base = [
+        "text": s.text,
+        "weight": s.bold == true ? "bold" : f.weight,
+        "italic": s.italic == true,
+        "mono": s.mono == true,
+        "underline": s.underline == true,
+        "strike": s.strike == true
+    ]
+    let sized = s.sub == true || s.sup == true ? ["size": round(f.size * 0.85)] : [:]
+    let linked = s.link != nil ? ["color": page.colors.link, "link": s.link] : [:]
+    let marked = s.marked == true ? ["background": page.colors.marker] : (s.instant == true ? ["background": page.colors.linkBackground] : [:])
+    let emoji = s.emoji != nil ? ["emoji": s.emoji] : [:]
+    let spoiler = s.spoiler == true ? ["spoiler": true] : [:]
+    return mergeRecord(mergeRecord(mergeRecord(mergeRecord(mergeRecord(base, sized), linked), marked), emoji), spoiler)
+}
+
+func styled(spans, f) = map(spans, s => span(s, f))
+func forced(spans, extra) = map(spans, s => mergeRecord(s, extra))
+func plainOf(spans) = join(map(spans, s => s.text), "")
+
+func padding(type) = type == "anchor" ? 0 : (type == "heading" ? 8 : 4)
+
+func blockGap(upper, lower) {
+    let above = padding(upper)
+    let below = padding(lower)
+    let pair = "\(upper)>\(lower)"
+    return upper == "" && lower == ""
+        ? 0
+        : (upper == ""
+            ? (lower == "paragraph" ? below + 2 : (lower == "anchor" ? 0 : below))
+            : (pair == "heading>heading"
+                ? above
+                : (pair == "buttonRow>buttonRow" || pair == "list>list" || pair == "list>paragraph" || pair == "paragraph>list" || pair == "heading>paragraph" || pair == "heading>list" || pair == "details>details"
+                    ? above + below
+                    : (pair == "paragraph>paragraph"
+                        ? 1
+                        : (upper == "details" ? above + 4 + below : above + 8 + below)))))
+}
+
+func isOpen(index, initial) = expanded["\(index)"] == nil ? initial : expanded["\(index)"]
+
+on link(target) {
+    emit("openUrl", target)
+}
+
+on toggle(index, initial) {
+    expanded["\(index)"] = !isOpen(index, initial)
+}
+
+component BodyText(spans, f, color, align) {
+    let box = lineBox(f)
+    ArticleRichParagraph(spans: styled(spans, f), size: f.size, weight: f.weight, design: fontDesign(f),
+        lineHeight: box.height, ink: color, align: align)
+        .fillWidth()
+        .margin(top: box.top, bottom: box.bottom)
+        .onLink { emit("link", url) }
+}
+
+component ListBlock(b) {
+    let f = page.fonts.paragraph
+    let box = lineBox(f)
+    VStack(spacing: 4, alignment: .leading) {
+        for item in b.items key item.id {
+            HStack(spacing: 0, alignment: .top) {
+                ArticleListMarker(checked: item.checked, ordered: b.ordered, number: item.number ?? "",
+                    size: f.size, design: fontDesign(f), ink: f.color, box: box, ascender: f.ascender,
+                    descender: f.descender, xHeight: f.xHeight, accent: page.colors.panelAccent,
+                    foreground: page.colors.checkboxForeground, outline: page.colors.checklistBorder)
+                VStack(spacing: 0, alignment: .leading) {
+                    BodyText(spans: item.spans, f: f, color: f.color, align: textAlign())
+                }.grow()
+            }.fillWidth()
+        }
+    }.fillWidth()
+}
+
+component CodeBlock(b) {
+    let f = page.fonts.mono
+    let box = lineBox(f)
+    let accent = page.colors.accent
+    ArticleCodeFrame(accent: accent) {
+        VStack(spacing: 0, alignment: .leading) {
+            if b.language != "" {
+                ArticleCodeHeader(language: b.language, accent: accent)
+                    .id("\(b.id)_copy")
+                    .onTap { ui.copy(plainOf(b.spans), l10n("Share.Link.Copied")) }
+            }
+            ArticleCodeListing(spans: forced(styled(b.spans, f), ["mono": true]), size: f.size,
+                ink: page.fonts.paragraph.color, box: box)
+                .onLink { emit("link", url) }
+        }.fillWidth()
+    }
+}
+
+component QuoteBlock(b) {
+    let f = page.fonts.paragraph
+    let box = lineBox(f)
+    let accent = page.colors.accent
+    let collapsible = b.collapsible == true
+    let open = !collapsible || isOpen(b.detailsIndex, false)
+    let rtl = b.rtl
+    let captionFont = mergeRecord(page.fonts.caption, ["size": f.size, "weight": "bold", "ascender": f.ascender, "descender": f.descender, "capHeight": f.capHeight])
+    let hasCaption = open && count(b.caption) > 0
+    ArticleQuoteFrame(accent: accent, rtl: rtl, collapsible: collapsible) {
+        VStack(spacing: 0, alignment: .leading) {
+            if !open {
+                ArticleQuoteSummary(text: join(map(b.paragraphs, p => plainOf(p)), "\n"),
+                    size: f.size, weight: f.weight, design: fontDesign(f), ink: f.color, box: box, rtl: rtl)
+            } else if count(b.paragraphs) == 1 {
+                VStack(spacing: 0, alignment: .leading) {
+                    BodyText(spans: b.paragraphs[0], f: f, color: f.color, align: rtl ? "trailing" : "leading")
+                }.fillWidth().padding(top: max(0, 6 - box.overTop), bottom: hasCaption ? 0 : max(0, 6 - box.overBottom))
+            } else {
+                VStack(spacing: 10, alignment: .leading) {
+                    for p, i in b.paragraphs key "\(b.id)_\(i)" {
+                        BodyText(spans: p, f: f, color: f.color, align: rtl ? "trailing" : "leading")
+                    }
+                }.fillWidth().padding(top: 6, bottom: hasCaption ? 0 : 6)
+            }
+            if hasCaption {
+                VStack(spacing: 0, alignment: .leading) {
+                    BodyText(spans: forced(b.caption, ["bold": true]), f: captionFont, color: accent, align: rtl ? "trailing" : "leading")
+                }.fillWidth().padding(top: 3, bottom: max(0, 6 - box.overBottom))
+            }
+        }
+            .fillWidth()
+            .padding(leading: rtl ? (collapsible ? 26 : 16) : 9, trailing: rtl ? 9 : (collapsible ? 26 : 16))
+            .frame(minHeight: collapsible ? 24 : 0)
+        if collapsible {
+            HStack(spacing: 0) {
+                if !rtl { Spacer() }
+                PlainButton {
+                    ArticleDisclosureGlyph(open: open, color: accent).frame(width: 22, height: 22)
+                }
+                    .frame(width: 22, height: 22)
+                    .pressOpacity(1)
+                    .accessibility(l10n(open ? "VoiceOver.Common.Collapse" : "VoiceOver.Common.Expand"), role: "button")
+                    .id("\(b.id)_toggle")
+                    .onTap { emit("toggle", b.detailsIndex, false) }
+                if rtl { Spacer() }
+            }.fillWidth().padding(leading: 2, top: 1, trailing: 2)
+        }
+    }
+        .id(b.id)
+}
+
+component PullQuoteBlock(b) {
+    let f = page.fonts.pullQuote
+    let box = lineBox(f)
+    let accent = page.colors.accent
+    let captionFont = mergeRecord(f, ["weight": "bold"])
+    HStack(spacing: 0) {
+        Spacer()
+        ArticlePullQuote(accent: accent) {
+            VStack(spacing: 0, alignment: .center) {
+                ArticleRichParagraph(spans: forced(styled(b.spans, f), ["italic": true]),
+                    size: f.size, weight: "regular", design: fontDesign(f), lineHeight: box.height,
+                    ink: page.fonts.paragraph.color, align: "center")
+                    .margin(top: box.top + max(0, 10.5 - box.overTop), bottom: box.bottom + (count(b.caption) > 0 ? 0 : max(0, 10.5 - box.overBottom)))
+                    .onLink { emit("link", url) }
+                if count(b.caption) > 0 {
+                    ArticleRichParagraph(spans: forced(styled(b.caption, captionFont), ["italic": true, "weight": "bold", "color": accent]),
+                        size: f.size, weight: "bold", design: fontDesign(f), lineHeight: box.height,
+                        ink: accent, align: "center")
+                        .margin(top: box.top + 2.5, bottom: box.bottom + max(0, 10.5 - box.overBottom))
+                }
+            }.padding(leading: 26, trailing: 26)
+        }
+        Spacer()
+    }.fillWidth().id(b.id)
+}
+
+component LeafBlock(b) {
+    if b.kind == "text" {
+        let f = page.fonts[b.style]
+        BodyText(spans: b.spans, f: f, color: f.color, align: textAlign()).id(b.id)
+    } else if b.kind == "divider" {
+        ArticleDivider(available: width, separator: page.colors.separator).id(b.id)
+    } else if b.kind == "anchor" {
+        InkRect(ink: "clear").frame(height: 0).fillWidth().id(b.id)
+    } else if b.kind == "list" {
+        ListBlock(b: b).id(b.id)
+    } else if b.kind == "code" {
+        CodeBlock(b: b).id(b.id)
+    } else if b.kind == "quote" {
+        QuoteBlock(b: b)
+    } else if b.kind == "pullQuote" {
+        PullQuoteBlock(b: b)
+    }
+}
+
+component DetailsBlock(b) {
+    let f = mergeRecord(page.fonts.paragraph, ["weight": "semibold"])
+    let open = isOpen(b.detailsIndex, b.expanded)
+    let rtl = page.rtl
+    VStack(spacing: 0, alignment: .leading) {
+        ArticlePressButton {
+            ZStack(alignment: rtl ? .trailing : .leading) {
+                VStack(spacing: 0, alignment: .leading) {
+                    BodyText(spans: b.spans, f: f, color: f.color, align: textAlign())
+                }.fillWidth().padding(leading: rtl ? 32 : 23, top: 7.5, trailing: rtl ? 23 : 32, bottom: 7.5)
+                ArticleDisclosureGlyph(open: open, color: f.color)
+            }
+                .frame(minHeight: 36)
+                .fillWidth()
+        }
+            .accessibility(plainOf(b.spans), role: "button", value: open ? "1" : "0")
+            .id("details_toggle_\(b.detailsIndex)")
+            .onTap { emit("toggle", b.detailsIndex, b.expanded) }
+        if open {
+            VStack(spacing: 0, alignment: .leading) {
+                for child, i in b.blocks key child.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        LeafBlock(b: child)
+                    }.fillWidth().padding(top: blockGap(i == 0 ? "" : b.blocks[i - 1].type, child.type))
+                }
+            }
+                .fillWidth()
+                .padding(bottom: count(b.blocks) > 0 ? blockGap(b.blocks[count(b.blocks) - 1].type, "") : 0)
+                .id("\(b.id)_body")
+        }
+    }.fillWidth().id(b.id)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    for b, i in page.blocks key b.id {
+        VStack(spacing: 0, alignment: .leading) {
+            if b.kind == "details" {
+                DetailsBlock(b: b)
+            } else {
+                LeafBlock(b: b)
+            }
+        }.fillWidth().padding(top: blockGap(i == 0 ? "" : page.blocks[i - 1].type, b.type))
+    }
+}
+    .fillWidth()
+    .layoutDirection(page.rtl ? .rightToLeft : .leftToRight)
+    .id("instantPageInline")

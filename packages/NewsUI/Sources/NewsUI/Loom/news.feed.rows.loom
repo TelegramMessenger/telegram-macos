@@ -1,0 +1,44 @@
+state rows = []
+state searchPlan = nil
+
+func feedbackKind(post) =
+    post.panel != nil ? "panel" :
+    !post.lingering && (post.hiddenPost || (post.hiddenChannel && !post.restored)) ? "hidden" : "post"
+
+func feedRow(post, next, context, index) {
+    let locked = context.reader || context.hasReader
+    let mode = context.reader ? context.readerMode : context.hasReader ? 0 :
+        context.previousMode != nil && !post.transitionReady ?
+            (post.displayedMode ?? post.previousOverride ?? context.previousMode) :
+            (post.overrideMode ?? context.displayMode)
+    let kind = post.interests ? (context.hasInterests ? "interests" : "hidden") :
+        context.recommended ? feedbackKind(post) : "post"
+    return [
+        "index": index, "kind": kind, "mode": mode,
+        "locksMode": locked, "expanded": post.textExpanded,
+        "animates": !locked && !context.searchVisible && context.selectedTab && !context.transitionRemaining,
+        "active": post.active, "hidesSeparator": (post.active ?? false) || (next.active ?? false),
+        "panel": post.panel, "panelTime": post.panelTime,
+        "fading": kind == "panel" ? post.panelFading : post.fading,
+        "feedback": context.recommended, "swipes": !post.lingering && !post.fading,
+        "liked": post.liked, "appearTime": context.reader && post.morphRestored ? nil : post.appearTime
+    ]
+}
+
+on project(items, context) {
+    rows = filter(map(items, (item, index) => feedRow(item, items[index + 1], context, index)), row => row.kind != "hidden")
+}
+
+on related(items, id, channel) {
+    rows = map(filter(items, item => item.id != id && item.channel == channel &&
+        item.visible && feedbackKind(item) == "post" && !item.fading), item => item.id)
+}
+
+on search(ids, context, query, previousQuery) {
+    searchPlan = ["scrollToTop": count(ids) > 0 && query != previousQuery,
+        "rows": map(ids ?? [], (id, index) => ["index": index, "scope": context.scope,
+            "mode": context.overrides[id] ?? context.mode, "locked": context.locked,
+            "expanded": context.expanded[id] ?? false, "query": query])]
+}
+
+Group {}

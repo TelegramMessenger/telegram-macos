@@ -3,7 +3,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMedia
 
 let newsPreloadPostsLimit: Int = 20
 private let newsPreloadHistoryLimit: Int = 20

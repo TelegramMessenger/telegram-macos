@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+ROOT = Path(__file__).resolve().parent.parent
+CATALOG = ROOT / "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
+GENERATED_PREFIX = "LoomBindings+"
+USE = re.compile(r"\bbind\.([A-Za-z_]\w*)\.([A-Za-z_]\w*)\b")
+ARITY = {"action": 7, "async": 6, "source": 4, "pure": 4}
+BIND = {"action": "bindAction", "async": "bindAsync", "source": "bindSource", "pure": "bindPure"}
+RAW = {"action": "implementAction", "async": "implementAsync", "source": "implementSource", "pure": "implement"}
+SCALARS = {
+    "string": "String",
+    "bool": "Bool",
+    "int": "Int",
+    "int32": "Int32",
+    "int64": "Int64",
+    "number": "Double",
+    "record": "LoomRecord",
+    "list": "[Value]",
+    "any": "Value",
+    "value": "Value",
+    "peerId": "PeerId",
+}
+KEYWORDS = {
+    "as", "associatedtype", "break", "case", "catch", "class", "continue", "default", "defer", "deinit", "do",
+    "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard", "if", "import",
+    "in", "init", "inout", "internal", "is", "let", "nil", "operator", "private", "protocol", "public", "repeat",
+    "rethrows", "return", "self", "Self", "static", "struct", "subscript", "super", "switch", "throw", "throws",
+    "true", "try", "typealias", "var", "where", "while", "Type", "Protocol",
+}
+
+
+def swift_name(name):
+    return f"`{name}`" if name in KEYWORDS else name
+
+
+def swift_type(declared, optional):
+    text = (declared or "any").strip()
+    nullable = text.endswith("?")
+    if nullable:
+        text = text[:-1]
+    depth = 0
+    while text.startswith("[") and text.endswith("]"):
+        text = text[1:-1]
+        depth += 1
+    base = SCALARS.get(text, "Value")
+    for _ in range(depth):
+        base = f"[{base}]"
+    if (nullable or optional) and base != "Value":
+        base += "?"
+    return base
+
+
+def library_type(name):
+    return name[0].upper() + name[1:] + "Library"
+
+
+def method_name(library, function):
+    short = function["name"].split(".")[-1]
+    if function.get("kind") == "async" and sum(1 for f in library["functions"] if f["name"].split(".")[-1] == short) > 1:
+        return short + "Async"
+    return short
+
+
+def render_function(library, function, twins):
+    kind = function.get("kind", "pure")
+    full = function["name"] if function["name"].startswith(library + ".") else f"{library}.{function['name']}"
+    short = full[len(library) + 1:]
+    if "." in short or not re.fullmatch(r"[A-Za-z_]\w*", short):
+        return None
+    method = short + "Async" if kind == "async" and short in twins else short
+    parameters = function.get("parameters", [])
+    types = function.get("parameterTypes", [])
+    optional = function.get("optional", 0)
+    arguments = []
+    for index, parameter in enumerate(parameters):
+        declared = types[index] if index < len(types) else None
+        label = parameter if re.fullmatch(r"[A-Za-z_]\w*", parameter) else f"p{index}"
+        arguments.append(f"_ {swift_name(label)}: {swift_type(declared, index >= len(parameters) - optional)}")
+    if len(parameters) > ARITY[kind]:
+        raw = {
+            "action": "([Value], LoomCall) -> Void",
+            "async": "([Value], LoomCall) -> Void",
+            "source": "([Value], LoomCall, @escaping (Value) -> Void) -> () -> Void",
+            "pure": "([Value]) -> Value",
+        }[kind]
+        return f"        func {swift_name(method)}(_ body: @escaping {raw}) {{ libraries.{RAW[kind]}(\"{full}\", body) }}\n"
+    if kind == "pure":
+        signature = ", ".join(arguments)
+        return f"        func {swift_name(method)}<R: LoomValueConvertible>(_ body: @escaping ({signature}) -> R) {{ libraries.bindPure(\"{full}\", body) }}\n"
+    tail = "_ emit: LoomEmit" if kind == "source" else "_ call: LoomCall"
+    result = "() -> Void" if kind == "source" else "Void"
+    signature = ", ".join(arguments + [tail])
+    return f"        func {swift_name(method)}(_ body: @escaping ({signature}) -> {result}) {{ libraries.{BIND[kind]}(\"{full}\", body) }}\n"
+
+
+def render(libraries, used=None):
+    if used is not None:
+        libraries = [dict(library, functions=[f for f in library["functions"] if method_name(library, f) in used.get(library["name"], set())]) for library in libraries]
+    needs_postbox = any("peerId" in t for library in libraries for f in library["functions"] for t in f.get("parameterTypes", []))
+    out = ["import LoomCore\n", "import LoomTelegram\n"]
+    if needs_postbox:
+        out.append("import Postbox\n")
+    out.append("\nextension LoomBind {\n")
+    for index, library in enumerate(libraries):
+        name = library["name"]
+        kinds = {}
+        for function in library["functions"]:
+            short = function["name"].split(".")[-1]
+            kinds.setdefault(short, set()).add(function.get("kind", "pure"))
+        twins = {short for short, found in kinds.items() if "async" in found and len(found) > 1}
+        if index:
+            out.append("\n")
+        out.append(f"    var {swift_name(name)}: {library_type(name)} {{ {library_type(name)}(libraries: libraries) }}\n\n")
+        out.append(f"    struct {library_type(name)} {{\n        let libraries: LoomLibraries\n\n")
+        for function in library["functions"]:
+            line = render_function(name, function, twins)
+            if line:
+                out.append(line)
+        out.append("    }\n")
+    out.append("}\n")
+    return "".join(out)
+
+
+def generated_path(target):
+    return target.swift_dir / f"{GENERATED_PREFIX}{target.name}.generated.swift"
+
+
+def plan(root):
+    from l10n_source import find_targets
+    catalog = {library["name"]: library for library in json.loads(CATALOG.read_text())}
+    outputs = {}
+    stale = []
+    for target in find_targets(root):
+        used = {}
+        for source in target.sources:
+            if source.name.startswith(GENERATED_PREFIX):
+                continue
+            try:
+                text = source.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if "bind." not in text:
+                continue
+            for library, function in USE.findall(text):
+                if library in catalog:
+                    used.setdefault(library, set()).add(function)
+        path = generated_path(target)
+        if used:
+            outputs[path] = render([catalog[name] for name in sorted(used)], used)
+        elif path.exists():
+            stale.append(path)
+    return outputs, stale
+
+
+def main():
+    if sys.argv[1:2] == ["--app-data"]:
+        from loom_app_data import generate
+        generate(Path(sys.argv[2]), Path(sys.argv[3]), swift_name, swift_type)
+        return 0
+    parser = argparse.ArgumentParser(description="Generate typed Loom library bindings from TelegramLibraries.json for every target that uses `libraries.bind.<library>`.")
+    parser.add_argument("command", nargs="?", default="gen", choices=["gen"])
+    parser.add_argument("--check", action="store_true", help="fail when a generated file is missing, stale or orphaned")
+    args = parser.parse_args()
+    outputs, stale = plan(ROOT)
+    problems = []
+    for path, text in sorted(outputs.items()):
+        current = path.read_text() if path.exists() else None
+        if current == text:
+            continue
+        if args.check:
+            problems.append(str(path.relative_to(ROOT)))
+        else:
+            path.write_text(text)
+            print("wrote", path.relative_to(ROOT))
+    for path in stale:
+        if args.check:
+            problems.append(str(path.relative_to(ROOT)) + " (no longer used)")
+        else:
+            path.unlink()
+            print("removed", path.relative_to(ROOT))
+    if problems:
+        print("Stale Loom bindings; run python3 -B tools/loom-bindings gen:\n  " + "\n  ".join(problems))
+        return 1
+    if args.check:
+        print(f"Loom bindings are current ({len(outputs)} targets)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

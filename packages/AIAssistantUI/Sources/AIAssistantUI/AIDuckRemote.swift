@@ -2,7 +2,6 @@ import Accelerate
 import CoreGraphics
 import Darwin
 import Foundation
-import QuartzCore
 
 struct AIDuckFrameRequest: Equatable {
     var pose: String
@@ -32,7 +31,6 @@ struct AIDuckFrameRequest: Equatable {
 
 struct AIDuckRemoteFrame {
     let request: AIDuckFrameRequest
-    let sequence: UInt32
     let image: CGImage?
     let beak: SIMD2<Float>?
 }
@@ -153,16 +151,14 @@ final class AIDuckRemote {
 
     private final class Connection {
         let fd: Int32
-        let base: UnsafeRawPointer
-        let bytes: Int
+        let memory: NSData
         let welcome: DuckWire.Welcome
         var framer = DuckWire.Framer()
         var source: DispatchSourceRead?
 
-        init(fd: Int32, base: UnsafeRawPointer, bytes: Int, welcome: DuckWire.Welcome) {
+        init(fd: Int32, memory: NSData, welcome: DuckWire.Welcome) {
             self.fd = fd
-            self.base = base
-            self.bytes = bytes
+            self.memory = memory
             self.welcome = welcome
         }
     }
@@ -243,9 +239,13 @@ final class AIDuckRemote {
         return made.takeRetainedValue()
     }
 
-    static func convert(_ converter: vImageConverter, from source: UnsafeRawPointer, to destination: UnsafeMutableRawPointer, width: Int, height: Int) -> Bool {
-        var input = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: source), height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width * 4)
-        var output = vImage_Buffer(data: destination, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width * 4)
+    static func convert(_ converter: vImageConverter, from source: NSMutableData, to destination: NSMutableData, width: Int, height: Int) -> Bool {
+        let rowBytes = width * 4
+        guard width > 0, height > 0, source.length >= rowBytes * height, destination.length >= rowBytes * height else {
+            return false
+        }
+        var input = vImage_Buffer(data: source.mutableBytes, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
+        var output = vImage_Buffer(data: destination.mutableBytes, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
         return vImageConvert_AnyToAny(converter, &input, &output, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError
     }
 
@@ -591,7 +591,7 @@ final class AIDuckRemote {
             }
             report(.unavailable)
         }
-        let frame = AIDuckRemoteFrame(request: request, sequence: reply.sequence, image: image, beak: AIDuckRemote.saneBeak(reply.beak))
+        let frame = AIDuckRemoteFrame(request: request, image: image, beak: AIDuckRemote.saneBeak(reply.beak))
         deliver { [weak self] in
             self?.onFrame?(frame)
         }
@@ -629,30 +629,33 @@ final class AIDuckRemote {
         } else {
             Darwin.close(connection.fd)
         }
-        munmap(UnsafeMutableRawPointer(mutating: connection.base), connection.bytes)
     }
 
     private static func copyImage(_ reply: DuckWire.Rendered, connection: Connection, source: CGColorSpace, target: CGColorSpace?, converter: vImageConverter?) -> CGImage? {
         let welcome = connection.welcome
         let bytes = reply.width * reply.height * 4
-        guard DuckWire.validSize(reply.width, reply.height), reply.slot >= 0, reply.slot < welcome.slots, bytes <= welcome.slotBytes, (reply.slot + 1) * welcome.slotBytes <= connection.bytes else {
+        guard DuckWire.validSize(reply.width, reply.height), reply.slot >= 0, reply.slot < welcome.slots, bytes <= welcome.slotBytes, (reply.slot + 1) * welcome.slotBytes <= connection.memory.length else {
             return nil
         }
-        let copy = UnsafeMutableRawPointer.allocate(byteCount: bytes, alignment: 16)
-        let slot = connection.base + reply.slot * welcome.slotBytes
-        var space = source
-        if let converter, let target, convert(converter, from: slot, to: copy, width: reply.width, height: reply.height) {
-            space = target
-        } else {
-            memcpy(copy, slot, bytes)
+        let start = reply.slot * welcome.slotBytes
+        let slot = Data(referencing: connection.memory)[start ..< start + bytes]
+        if let converter, let target, let input = NSMutableData(capacity: bytes), let output = NSMutableData(capacity: bytes) {
+            input.append(slot)
+            output.length = bytes
+            if convert(converter, from: input, to: output, width: reply.width, height: reply.height) {
+                return makeImage(output as CFData, width: reply.width, height: reply.height, space: target)
+            }
         }
-        guard let provider = CGDataProvider(dataInfo: nil, data: copy, size: bytes, releaseData: { _, data, _ in
-            UnsafeMutableRawPointer(mutating: data).deallocate()
-        }) else {
-            copy.deallocate()
+        var frame = Data(capacity: bytes)
+        frame.append(slot)
+        return makeImage(frame as CFData, width: reply.width, height: reply.height, space: source)
+    }
+
+    private static func makeImage(_ pixels: CFData, width: Int, height: Int, space: CGColorSpace) -> CGImage? {
+        guard let provider = CGDataProvider(data: pixels) else {
             return nil
         }
-        return CGImage(width: reply.width, height: reply.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: reply.width * 4, space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     enum OpenFailure: Error {
@@ -713,10 +716,7 @@ final class AIDuckRemote {
             Darwin.close(fd)
             return .failure(.socket)
         }
-        withUnsafeMutableBytes(of: &address.sun_path) { raw in
-            raw.copyBytes(from: pathBytes)
-            raw[pathBytes.count] = 0
-        }
+        memcpy(&address.sun_path, pathBytes + [0], pathBytes.count + 1)
         let connected = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
@@ -779,6 +779,9 @@ final class AIDuckRemote {
         Darwin.close(memory)
         var forever = timeval(tv_sec: 0, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &forever, socklen_t(MemoryLayout<timeval>.size))
-        return .success(Connection(fd: fd, base: UnsafeRawPointer(mapped), bytes: bytes, welcome: welcome))
+        let shared = NSData(bytesNoCopy: mapped, length: bytes, deallocator: { start, length in
+            _ = munmap(start, length)
+        })
+        return .success(Connection(fd: fd, memory: shared, welcome: welcome))
     }
 }

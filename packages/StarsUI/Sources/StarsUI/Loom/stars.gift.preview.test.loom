@@ -1,0 +1,184 @@
+test "a two-year Premium gift keeps both years in its preview" {
+    set(live: ["kind": "premium", "premiumMonths": 24, "premiumCurrency": "USD", "premiumAmount": 8000, "myName": "Mia"])
+    expect(contains(element("preview").text, "2 years Premium"))
+    expect(contains(element("preview").text, "$80"))
+}
+
+test "a Premium gift with a partial year keeps the full number of months" {
+    set(live: ["kind": "premium", "premiumMonths": 18, "premiumCurrency": "USD", "premiumAmount": 6000, "myName": "Mia"])
+    expect(contains(element("preview").text, "18 months Premium"))
+}
+
+test "an annual Premium gift shows one year" {
+    set(live: ["kind": "premium", "premiumMonths": 12, "premiumCurrency": "USD", "premiumAmount": 4000, "myName": "Mia"])
+    expect(contains(element("preview").text, "1 Year Premium"))
+}
+
+test "a quarterly Premium gift keeps the original number of months" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000, "myName": "Mia"])
+    expect(contains(element("preview").text, "3 months Premium"))
+}
+
+test "auction rounds tick on whole seconds even when the clock fires late" {
+    set(live: ["kind": "starGift", "isAuction": true, "timeDifference": 2, "auction": ["phase": "ongoing", "giftsLeft": 75, "currentRound": 1, "totalRounds": 4, "nextDropDate": 1127]], now: 1000.25)
+    handle("change", args: ["now"])
+    expect(state("button").subtext == "next round in 02:05")
+    set(now: 1001.75)
+    handle("change", args: ["now"])
+    expect(state("button").subtext == "next round in 02:04")
+    set(now: 1125.25)
+    handle("change", args: ["now"])
+    expect(state("button").subtext == "next round in 00:00")
+}
+
+test "gift messages drop leading newlines and keep at most two in a row, with UTF-16 entity ranges" {
+    handle("input", args: ["message", "\n\nhi", [["length": 2, "offset": 2, "type": "bold"]]])
+    expect(messageText == "hi")
+    expect(messageEntities == [["length": 2, "offset": 0, "type": "bold"]])
+    expect(filteredMessage("\n\n🎁\n\n\né", [["offset": 2, "length": 2, "type": "bold"], ["offset": 5, "length": 3, "type": "bold"], ["offset": 6, "length": 1, "type": "bold"], ["offset": 7, "length": 2, "type": "bold"]]) == ["text": "🎁\n\né", "entities": [["offset": 0, "length": 2, "type": "bold"], ["offset": 3, "length": 2, "type": "bold"]]])
+    expect(filteredMessage("🎁", [["offset": 2, "length": 2, "type": "bold"], ["offset": 5, "length": 3, "type": "bold"], ["offset": 6, "length": 1, "type": "bold"], ["offset": 7, "length": 2, "type": "bold"]]) == ["text": "🎁", "entities": [["offset": 2, "length": 2, "type": "bold"], ["offset": 5, "length": 3, "type": "bold"], ["offset": 6, "length": 1, "type": "bold"], ["offset": 7, "length": 2, "type": "bold"]]])
+    expect(filteredMessage("\n\n", [["offset": 2, "length": 2, "type": "bold"], ["offset": 5, "length": 3, "type": "bold"], ["offset": 6, "length": 1, "type": "bold"], ["offset": 7, "length": 2, "type": "bold"]]) == ["text": "", "entities": []])
+    expect(isMediaId("5368324170671202286") && isMediaId("-42") && !isMediaId("") && !isMediaId("12a"))
+}
+
+test "the limited badge outline is the tail capsule over its bounding box" {
+    expect(tailBadgePath(59, 30, 0.42) == "M0 -24 L0 -24 A15 15 0 0 0 9.7294 -9.9565 L12.9133 -9 A1.8667 1.8667 0 0 1 14.2333 -8.4533 L20.78 0 L21.9516 0.8284 A4 4 0 0 0 27.6084 0.8284 L28.78 0 L35.9516 -7.8284 A4 4 0 0 1 38.78 -9 L44 -9 A15 15 0 0 0 59 -24 L59 -24 L59 -24 A15 15 0 0 0 44 -39 L15 -39 L15 -39 A15 15 0 0 0 0 -24 Z")
+}
+
+test "the balance line turns its stars into the star image and its Markdown link into buyStars" {
+    expect(balanceSpans("Your balance is 🤡 5. [Get More >]()") == [["size": 13, "weight": "regular", "color": "listGray", "text": "Your balance is "], ["size": 13, "weight": "regular", "color": "listGray", "text": "🤡", "emoji": "lottie:star_currency_new:plain"], ["size": 13, "weight": "regular", "color": "listGray", "text": " 5. "], ["size": 13, "weight": "regular", "color": "link", "link": "buyStars", "text": "Get More >"]])
+    expect(upgradeInfoSpans("A [b](c)") == [["size": 11.5, "weight": "regular", "color": "listGray", "text": "Enable this to let A [b](c) turn your gift into a unique collectible. "], ["size": 11.5, "weight": "regular", "color": "link", "link": "previewUpgrade", "text": "Learn More >"]])
+    expect(draftSpans("hi there", [["type": "bold", "offset": 0, "length": 2], ["type": "code", "offset": 3, "length": 5]], "#ffffffff") == [["size": 13, "weight": "semibold", "color": "#ffffffff", "text": "hi"], ["size": 13, "weight": "regular", "color": "#ffffffff", "text": " "], ["size": 13, "weight": "regular", "color": "monospacedCode", "mono": true, "text": "there"]])
+}
+
+test "shows a whole balance" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000, "premiumStarOptionAmount": 100])
+    set(starFunds: ["available": true, "balance": 500, "nanos": 0])
+    expect(element("balanceInfo").text == "Your balance is 🤡 500. Get More Stars >")
+}
+
+test "shows a fractional balance" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000, "premiumStarOptionAmount": 100])
+    set(starFunds: ["available": true, "balance": 500, "nanos": 125000000])
+    expect(element("balanceInfo").text == "Your balance is 🤡 500.12. Get More Stars >")
+}
+
+test "shows a negative fractional balance" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000, "premiumStarOptionAmount": 100])
+    set(starFunds: ["available": true, "balance": 0, "nanos": -250000000])
+    expect(element("balanceInfo").text == "Your balance is 🤡 -0.25. Get More Stars >")
+}
+
+test "shows a fraction rounding to a whole number" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000, "premiumStarOptionAmount": 100])
+    set(starFunds: ["available": true, "balance": 8, "nanos": 999000000])
+    expect(element("balanceInfo").text == "Your balance is 🤡 9.00. Get More Stars >")
+}
+
+test "shows a balance above the exact double integer range" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000, "premiumStarOptionAmount": 100])
+    set(starFunds: ["available": true, "balance": parseInt("9007199254740993"), "nanos": 0])
+    expect(element("balanceInfo").text == "Your balance is 🤡 9007199254740992. Get More Stars >")
+}
+
+test "Purchase remains locked until the result" {
+    scenario("pending")
+    handle("confirmPremStars")
+    expect(!state("canClose"))
+    expectCall("gifts.buyPremiumWithStars", count: 0)
+}
+
+test "a failed gift purchase gives the Send title back and shows the alert" {
+    scenario("error")
+    expectCall("gifts.send", count: 1)
+    expect(state("sending") == false)
+    expect(state("button").loading == false)
+    expect(state("canClose") == true)
+    expectCall("ui.info", count: 1)
+}
+
+test "a sent gift closes the modals with the spinner still in Send" {
+    scenario("done")
+    expectCall("gifts.send", count: 1)
+    expectCall("ui.closeModals", count: 1)
+    expect(state("button").loading == true)
+}
+
+test "Learn More loads the upgrade preview once and comes back" {
+    set(starFunds: ["available": true, "balance": 500, "nanos": 0])
+    set(live: ["kind": "starGift", "stars": 100, "upgradeStars": 25, "peerTitle": "Alex", "myName": "Mia"])
+    handle("link", args: ["previewUpgrade"])
+    advance(25)
+    expectCall("gifts.previewUpgrade", count: 1)
+    expect(state("previewing") == false)
+    handle("link", args: ["previewUpgrade"])
+    expectCall("gifts.previewUpgrade", count: 2)
+}
+
+test "a waiting Learn More ignores another tap and leaves the other links alone" {
+    set(previewing: true)
+    handle("link", args: ["previewUpgrade"])
+    expectCall("gifts.previewUpgrade", count: 0)
+    handle("link", args: ["buyStars"])
+    expectCall("navigate.buyStars", count: 1)
+}
+
+test "preview captions take the service ink for buttons and the inventory inks when limited" {
+    expect(previewCaptions(["serviceTextColor": "#ffffffff", "isAuction": false, "availability": nil]).view.spans[0].color == "#ffffffff")
+    expect(previewCaptions(["serviceTextColor": "#ffffffff", "isAuction": false, "availability": nil]).view.width > 38)
+    expect(previewCaptions(["serviceTextColor": "#ffffffff", "isAuction": false, "availability": nil]).badge == nil)
+    expect(previewCaptions(["serviceTextColor": "#ffffffff", "isAuction": false, "availability": ["remains": 120, "total": 1000]]).badge.spans[0].color == "accentText")
+    expect(previewCaptions(["serviceTextColor": "#ffffffff", "isAuction": false, "availability": ["remains": 120, "total": 1000]]).badge.spans[0].size == 16)
+    expect(previewCaptions(["serviceTextColor": "#ffffffff", "isAuction": false, "availability": ["remains": 120, "total": 1000]]).labels.left.width > 0)
+    expect(count(previewCaption("", 13, "medium", "white", 38).spans) == 0)
+}
+
+test "the draft measures the styled text, retains custom emoji and grows for new lines" {
+    expect(wishPreview("", [], "Add", "text").accessibility == "Add")
+    expect(wishPreview("a", [], "Add", "text").bubbleHeight == 36)
+    expect(wishPreview("a\nb\nc", [], "Add", "text").bubbleHeight > 36)
+    expect(wishPreview("🎁", [["type": "customEmoji", "fileId": "42", "offset": 0, "length": 2]], "", "text").spans[0].emoji == "42")
+}
+
+test "auction info receives the current sticker and round size" {
+    set(live: ["auctionSticker": "sticker:19", "auctionDropSize": 42])
+    handle("link", args: ["auctionInfo"])
+    expectCall("ui.modal", args: ["stars.auction.info", ["gift": "sticker:19", "roundSize": 42], "", ["stickers": ["sticker:19"]]], count: 1)
+}
+
+test "the picker appends custom emoji with UTF-16 offsets and respects the message limit" {
+    set(commentLimit: 5, messageText: "🎁", messageEntities: [])
+    handle("pickEmoji")
+    expectCall("ui.insertEmoji", args: ["message", "emojiButton", "emojiPicked"])
+    handle("emojiPicked", args: ["🎂", "5368324170671202286"])
+    expect(state("messageText") == "🎁🎂")
+    expect(state("messageEntities")[0].offset == 2 && state("messageEntities")[0].length == 2)
+    expect(state("messageEntities")[0].fileId == "5368324170671202286")
+    handle("emojiPicked", args: ["🎂", nil])
+    expect(state("messageText") == "🎁🎂")
+    handle("emojiPicked", args: ["❤", nil])
+    expect(state("messageText") == "🎁🎂❤" && count(state("messageEntities")) == 1)
+}
+
+test "top up only when both the offer and balance are available" {
+    set(starFunds: ["available": true, "balance": 0])
+    handle("primary")
+    expectCall("gifts.send", count: 0)
+    set(starFunds: ["available": false, "balance": 0])
+    set(live: ["kind": "starGift", "giftStars": 100, "peerTitle": "Alex"])
+    handle("primary")
+    expectCall("navigate.buyStars", count: 0)
+    set(starFunds: ["available": true, "balance": 0])
+    handle("primary")
+    expectCall("navigate.buyStars", args: [100])
+}
+
+test "fees hide gift comments and leave Premium messages available" {
+    set(fee: ["value": 5, "nanos": 0])
+    expect(!canComment(["kind": "starGift"]) && canComment(["kind": "premium"]))
+    set(fee: nil, commentLimit: nil)
+    expect(canComment(["kind": "starGift"]))
+    expect(messageLimit(["kind": "starGift"]) == 200 && messageLimit(["kind": "premium"]) == 256)
+    set(commentLimit: 120)
+    expect(messageLimit(["kind": "starGift"]) == 120 && messageLimit(["kind": "premium"]) == 120)
+}

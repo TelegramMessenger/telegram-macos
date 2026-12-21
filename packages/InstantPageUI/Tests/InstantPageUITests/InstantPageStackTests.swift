@@ -88,7 +88,7 @@ final class InstantPageStackTests: XCTestCase {
         })
         stack.start(observing: nil)
         stack.viewWillAppear(false)
-        stack.viewDidAppear(false)
+        stack.viewDidAppear()
         return Harness(stack: stack, log: log, published: box)
     }
 
@@ -201,7 +201,7 @@ final class InstantPageStackTests: XCTestCase {
         let stack = InstantPageStack(root: root.article, controller: root.controller, values: [:])
         stack.start(observing: nil)
         stack.viewWillAppear(false)
-        stack.viewDidAppear(false)
+        stack.viewDidAppear()
         XCTAssertEqual(log.events, ["c1.willAppear"])
         (root.controller as? FakeController)?.inWindow = true
         stack.rendered()

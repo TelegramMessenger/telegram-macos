@@ -1,0 +1,60 @@
+meta presentation = "modal"
+meta header = false
+meta width = 400
+meta height = 270
+meta size = "fixed"
+meta background = "card"
+meta modalBackground = "card"
+meta structuralAnimation = 0
+meta returnKey = "primary"
+meta focusState = "focused"
+
+import account
+import ui
+
+state firstName = ""
+state lastName = ""
+state first = ""
+state last = ""
+state saving = false
+state invalid = false
+state focused = ""
+
+on appear() {
+    first = firstName
+    last = lastName
+}
+on appeared() { ui.focus("firstName") }
+on cancel() { if !saving { ui.done() } }
+on primary() {
+    if saving { return }
+    let a = trim(first)
+    let b = trim(last)
+    invalid = a == "" && b == ""
+    if invalid { ui.focus("firstName"); return }
+    let given = a == "" ? b : a
+    let family = a == "" ? "" : b
+    if given == firstName && family == lastName { ui.done(); return }
+    saving = true
+    try {
+        await account.updateProfile(given, family, nil)
+        ui.done(["firstName": given, "lastName": family])
+    } catch err {
+        saving = false
+        if err != "cancelled" { ui.alert(l10n("UnknownError")) }
+    }
+}
+
+ProfileNameDialog(title: l10n("EditAccount.NameTitle"),
+                  labels: ["firstName": l10n("ContactEditor.FirstName"), "lastName": l10n("ContactEditor.LastName")],
+                  focused: focused, filled: ["firstName": first != "", "lastName": last != ""], invalid: invalid, saving: saving) {
+    slot field(id, size) {
+        if id == "firstName" {
+            TextInput(size: size, text: $first, fill: "#00000000").limit(64).id("firstName").fillWidth().disabled(saving)
+                .onChange { invalid = false }.onTap { ui.focus("lastName") }
+        } else {
+            TextInput(size: size, text: $last, fill: "#00000000").limit(64).id("lastName").fillWidth().disabled(saving)
+                .onChange { invalid = false }.onTap { emit("primary") }
+        }
+    }
+}

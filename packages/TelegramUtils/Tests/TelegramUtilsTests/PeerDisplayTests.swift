@@ -28,9 +28,39 @@ final class PeerDisplayTests: XCTestCase {
         XCTAssertFalse(peerIsChannelForum(user(firstName: "Bot", lastName: nil, botInfo: BotUserInfo(flags: [.hasForum], inlinePlaceholder: nil))))
     }
 
-    private func user(firstName: String?, lastName: String?, botInfo: BotUserInfo? = nil) -> TelegramUser {
+    func testCompleteAndRawTitlesKeepTheOriginalNameSpacingAndFallbacks() {
+        let samples: [(String?, String?, String?, String, String)] = [
+            ("Ada", "Lovelace", nil, "Ada Lovelace", "Ada Lovelace"),
+            ("", "Lovelace", nil, " Lovelace", " Lovelace"),
+            ("Ada", "", nil, "Ada ", "Ada "),
+            ("", "", "1555", " ", " "),
+            ("", nil, "1555", "", "1555"),
+            (nil, "", nil, "", " "),
+            (nil, nil, "1555", "", TelegramUtils.L.peer.deletedUser),
+        ]
+        for (first, last, phone, raw, displayed) in samples {
+            let peer: Peer = user(firstName: first, lastName: last, phone: phone)
+            XCTAssertEqual(peer.rawDisplayTitle, raw)
+            XCTAssertEqual(peer.displayTitle, displayed)
+        }
+    }
+
+    func testFilterCategoryTitlesAreAvailableOnlyForSingleCategories() {
+        XCTAssertEqual(TelegramFilterCategory(category: .contacts).displayTitle, TelegramUtils.L.chatList.filterContacts)
+        XCTAssertEqual(TelegramFilterCategory(category: .premiumUsers).displayTitle, TelegramUtils.L.chatList.filterPremiumUsers)
+        XCTAssertNil(TelegramFilterCategory(category: [.contacts, .bots]).displayTitle)
+        XCTAssertNil(TelegramFilterCategory(category: []).icon)
+    }
+
+    func testUniquePeersKeepFirstOccurrencesInOrder() {
+        let first = user(firstName: "Ada", lastName: nil)
+        let second = channel(flags: [])
+        XCTAssertEqual(uniquePeers(from: [first, second, first]).map(\.id), [first.id, second.id])
+    }
+
+    private func user(firstName: String?, lastName: String?, botInfo: BotUserInfo? = nil, phone: String? = nil) -> TelegramUser {
         return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)),
-                            accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil,
+                            accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: phone,
                             photo: [], botInfo: botInfo, restrictionInfo: nil, flags: [], emojiStatus: nil,
                             usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
                             profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)

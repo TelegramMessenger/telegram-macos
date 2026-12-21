@@ -1,0 +1,14 @@
+state target = nil
+
+on reveal(g) {
+    let top = max(g.viewportTop, g.clipTop ?? (g.canvasTop + g.offset))
+    let bottom = g.viewportTop + g.viewportHeight
+    let maxOffset = max(0, g.contentHeight - g.viewportHeight)
+    let belowTop = g.caretTop < top
+    let pastBottom = g.caretBottom > bottom
+    let delta = belowTop ? g.caretTop - top : g.caretBottom - bottom
+    let next = clamp(g.offset + delta, 0, maxOffset)
+    target = bottom > top && (belowTop || pastBottom) && next != g.offset ? next : nil
+}
+
+Spacer().hidden()

@@ -6,10 +6,10 @@ meta priority = "medium"
 
 import ui
 import format
-import networkUsage
+import network
 import byteSize from "./byte-size.loom"
 
-state data = ["ready": false, "since": "", "items": []] from networkUsage.stats()
+state data = ["ready": false, "since": 0, "items": []] from network.usage()
 state revealed = []
 state chartParticles = true
 
@@ -25,7 +25,7 @@ func pieItem(x, total) = ["id": x.id, "count": max(x.count, 1), "color": tint(x.
 func rows(items) = reduce(items, [], (acc, x) => acc + (contains(revealed, x.id) ? [["key": x.id, "item": x, "kind": "category", "inset": 34], ["key": x.id + ".sent", "item": x, "kind": "sent", "inset": 62], ["key": x.id + ".received", "item": x, "kind": "received", "inset": 62]] : [["key": x.id, "item": x, "kind": "category", "inset": 34]]))
 
 on toggle(id) { revealed = contains(revealed, id) ? filter(revealed, x => x != id) : revealed + [id] }
-on resetConfirmed() { networkUsage.reset() }
+on resetConfirmed() { network.resetUsage() }
 
 SettingsScreen {
     SectionGap()
@@ -36,17 +36,17 @@ SettingsScreen {
         let list = rows(items)
         if total != 0 {
             let totalSize = sizeLabel(total)
-            PieChart(map(items, x => pieItem(x, total)), text: totalSize).borderColor(.background).lineWidth(1).color(.text).tint(.white).fillWidth().accessibility(totalSize)
+            UsagePie(items: map(items, x => pieItem(x, total)), text: totalSize).fillWidth().accessibility(totalSize)
         } else {
             ZStack {
-                Image("icon.networkUsage.clearedCircle").frame(width: 100, height: 100).transition(.bounce)
-                Image("icon.networkUsage.clearedCheck").frame(width: 100, height: 100).transition(.bounce)
+                Surface(role: .success, shape: .capsule) {}.frame(width: 95, height: 95).transition(.bounce)
+                Icon(name: "icon.networkUsage.clearedCheck").frame(width: 100, height: 100).transition(.bounce)
             }.frame(height: 100).fillWidth().accessibility(l10n("StorageUsage.Cleared"))
         }
         SectionGap().frame(height: 10)
         VStack(spacing: 0, alignment: .center) {
-            Text(total == 0 ? l10n("NetworkUsage.NetworkUsage.Reset") : l10n("NetworkUsage.NetworkUsage")).font(size: 15, weight: .medium).color(.text).padding(leading: 1, top: 3, bottom: 3)
-            Text(data.since == "" ? l10n("NetworkUsage.NetworkUsageSinceNever") : l10n("NetworkUsage.NetworkUsageSince", data.since)).font(.caption).color(.listGray).padding(leading: 1)
+            Label(text: total == 0 ? l10n("NetworkUsage.NetworkUsage.Reset") : l10n("NetworkUsage.NetworkUsage"), role: .heading).padding(leading: 1, top: 3, bottom: 3)
+            Label(text: data.since == 0 ? l10n("NetworkUsage.NetworkUsageSinceNever") : l10n("NetworkUsage.NetworkUsageSince", formatDatePattern(data.since, "E, d MMM yyyy HH:mm")), role: .footnote).padding(leading: 1)
         }.padding(h: pageInset).fillWidth()
         SectionGap()
         Card {
@@ -57,14 +57,14 @@ SettingsScreen {
                         RowTitle(text: title(r.item.id))
                         Spacer()
                         RowValue(text: r.item.size).lineLimit(1).padding(leading: 16)
-                        Image(contains(revealed, r.item.id) ? "icon.networkUsage.chevronUp" : "icon.networkUsage.chevronDown").padding(leading: 6)
+                        Icon(name: contains(revealed, r.item.id) ? "icon.networkUsage.chevronUp" : "icon.networkUsage.chevronDown").padding(leading: 6)
                     }.onTap { emit("toggle", r.item.id) }
                 } else {
                     Row(id: r.key) {
-                        RowIcon(name: r.kind == "sent" ? "icon.networkUsage.sent" : "icon.networkUsage.received")
+                        Icon(name: r.kind == "sent" ? "icon.networkUsage.sent" : "icon.networkUsage.received", role: .primary).frame(width: 18, height: 18).margin(leading: 34, trailing: 10, top: 5, bottom: 3)
                         RowTitle(text: r.kind == "sent" ? l10n("NetworkUsage.BytesSent") : l10n("NetworkUsage.BytesReceived"))
                         Spacer()
-                        Text(sizeLabel(r.kind == "sent" ? r.item.outgoing : r.item.incoming)).font(.row).color(.secondary).lineLimit(1).padding(leading: 16, top: 1)
+                        Label(text: sizeLabel(r.kind == "sent" ? r.item.outgoing : r.item.incoming), role: .rowValue).lineLimit(1).padding(leading: 16, top: 1)
                     }
                 }
                 if i < count(list) - 1 { RowSeparator(inset: r.inset) }

@@ -1,0 +1,10 @@
+{
+  "state": {"text": "Link copied to clipboard."},
+  "scenarios": {
+    "title": {"state": {"title": "Saved Messages", "text": "The message was **forwarded** to your [Saved Messages](tg://saved)."}},
+    "button": {"state": {"text": "Chat archived.", "button": "Undo", "hasCallback": true}},
+    "long": {"state": {"text": "You can't send messages in this group because the admins restricted it. Ask an admin to give you permission, or try again later when slow mode ends."}},
+    "forceDark": {"state": {"text": "Story quality: 1080p", "forceDark": true, "chrome": {"isDark": true, "tint": "#212121ff", "rim": "#ffffff1f", "shadowColor": "#ffffffff"}}},
+    "success": {"state": {"kind": "success", "icon": {"name": "icon.successModalProgress", "width": 44, "height": 44}}}
+  }
+}

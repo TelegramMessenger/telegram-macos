@@ -4,9 +4,11 @@ title "Plugins.Title"
 meta analytics = "settings.plugins"
 
 state plugins = []
+state copyingPlugins = []
 state journal = []
+state journalLabels = ["allowed": "", "denied": ""]
 state journalLimit = 10
-state selected = null
+state selectedID = ""
 state busy = false
 state available = true
 state requiresNewerOS = false
@@ -18,8 +20,8 @@ state updatable = false
 component PluginEmptyState() {
     VStack(spacing: 0, alignment: .center) {
         Media("lottie:duck_empty").frame(width: 120, height: 120).accessibility(role: "none")
-        Text(l10n("Plugins.EmptyTitle")).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(top: 16).fillWidth()
-        Text(l10n("Plugins.EmptyDescription")).font(.body).color(.listGray).textAlign(.center).padding(top: 6).frame(maxWidth: 340)
+        Label(text: l10n("Plugins.EmptyTitle"), role: .heading).textAlign(.center).padding(top: 16).fillWidth()
+        Label(text: l10n("Plugins.EmptyDescription"), role: .primary, tone: .muted).textAlign(.center).padding(top: 6).frame(maxWidth: 340)
     }.padding(h: 40, top: 30, bottom: 24).frame(minHeight: 250).fillWidth().id("empty")
 }
 
@@ -46,12 +48,12 @@ func pluginWithRow(id) = find(plugins, p => id == "open:\(p.id)")
 
 on more(id) {
     let plugin = find(plugins, p => p.id == id)
-    if plugin != nil { ui.menu("pluginMenu", pluginMenu(plugin)) }
+    if plugin != nil && !contains(copyingPlugins, plugin.id) { ui.menu("pluginMenu", pluginMenu(plugin)) }
 }
 
 on menu(id) {
     let plugin = pluginWithRow(id)
-    if plugin != nil { ui.menu("pluginMenu", pluginMenu(plugin)) }
+    if plugin != nil && !contains(copyingPlugins, plugin.id) { ui.menu("pluginMenu", pluginMenu(plugin)) }
 }
 
 on pluginMenu(pick) {
@@ -63,32 +65,38 @@ on pluginMenu(pick) {
     if action == "reviewUpdate" { emit("reviewUpdate", id) }
     if action == "updateApp" { emit("updateApp", id) }
     if action == "keepEditing" { emit("keepEditing", id) }
-    if action == "edit" { emit("edit", id) }
+    if action == "edit" && !contains(copyingPlugins, id) { emit("edit", id) }
     if action == "restore" { emit("restore", id) }
     if action == "remove" { emit("remove", id) }
 }
 
 component PluginCard(plugin) {
+    let copying = contains(copyingPlugins, plugin.id)
     Card {
         VStack(spacing: 10, alignment: .leading) {
             HStack(spacing: 12, alignment: .top) {
                 PluginIcon(plugin: plugin)
                 PluginTitleLines(plugin: plugin).grow(1)
                 HStack(spacing: 12, alignment: .center) {
-                    Toggle(value: plugin.enabled).onChange { emit("enable", plugin.id) }.onTap { emit("enable", plugin.id) }.id("enable:\(plugin.id)").accessibility(l10n("Plugins.Enabled"))
-                    ImageButton(image: "icon.inviteLinkMore", width: 20, height: 20, highlightImage: "icon.inviteLinkMoreActive")
-                        .accessibility(l10n("VoiceOver.Common.More")).tapOnPress().onTap { emit("more", plugin.id) }.id("more:\(plugin.id)")
+                    Switch(on: plugin.enabled).onChange { emit("enable", plugin.id) }.onTap { emit("enable", plugin.id) }.id("enable:\(plugin.id)").accessibility(l10n("Plugins.Enabled"))
+                    ZStack {
+                        if copying {
+                            RowSpinner(size: 18)
+                        } else {
+                            MoreActionsButton(press: 0.8)
+                        }
+                    }.frame(width: 20, height: 20).busy(copying).accessibility(l10n("VoiceOver.Common.More")).tapOnPress().onTap { emit("more", plugin.id) }.id("more:\(plugin.id)")
                 }
             }.fillWidth()
-            if plugin.notice != "" && plugin.enabled { Text(plugin.notice).font(size: 12).color(.secondary).fillWidth() }
-            if plugin.notice != "" && !plugin.enabled { Text(plugin.notice).font(size: 12).color(.red).fillWidth() }
+            if plugin.notice != "" && plugin.enabled { Label(text: plugin.notice, role: .callout, tone: .secondary).fillWidth() }
+            if plugin.notice != "" && !plugin.enabled { Label(text: plugin.notice, role: .callout, tone: .destructive).fillWidth() }
             if plugin.pendingUpdate != "" && !plugin.updateDismissed {
-                Text(plugin.pendingUpdate).font(size: 12, weight: .semibold).color(.accent).fillWidth().id("copyUpdate:\(plugin.id)")
+                Label(text: plugin.pendingUpdate, role: "calloutBold", tone: "accent").fillWidth().id("copyUpdate:\(plugin.id)")
             }
             if plugin.availableUpdate != "" {
-                Text(pluginUpdateNotice(plugin)).font(size: 12, weight: .semibold).color(.accent).fillWidth().id("availableUpdate:\(plugin.id)")
+                Label(text: pluginUpdateNotice(plugin), role: "calloutBold", tone: "accent").fillWidth().id("availableUpdate:\(plugin.id)")
             }
-            Text(plugin.granted).font(size: 12).color(.secondary).fillWidth()
+            Label(text: plugin.granted, role: .callout, tone: .secondary).fillWidth()
         }.padding(h: rowInset, v: 14).fillWidth()
         if plugin.enabled && plugin.opens != "" {
             RowSeparator()
@@ -98,22 +106,23 @@ component PluginCard(plugin) {
 }
 
 SettingsScreen {
+    let selected = showHeading ? selectedPlugin(plugins, selectedID) : null
     if showHeading {
         HStack(spacing: 12, alignment: .center) {
             if selected == null {
-                Text(l10n("Plugins.Title")).font(size: 20, weight: .semibold).color(.text)
+                Label(text: l10n("Plugins.Title"), role: "displaySemibold")
                 Spacer()
             } else {
-                Button(l10n("Plugins.Back")) { emit("details", "") }.id("back")
+                PushButton(title: l10n("Plugins.Back")).onTap { emit("details", "") }.id("back")
                 Spacer()
-                Button(l10n("Plugins.Uninstall")) { emit("remove", selected.id) }.id("uninstall")
+                PushButton(title: l10n("Plugins.Uninstall")).onTap { emit("remove", selected.id) }.id("uninstall")
             }
         }.padding(h: pageInset, top: 20, bottom: 0).fillWidth()
     }
     SectionGap()
     if !available {
         Card(trailing: 0) {
-            Text(requiresNewerOS ? l10n("Plugins.RequiresNewerMacOS") : l10n("Plugins.Unavailable")).font(.body).color(.secondary).padding(h: rowInset, v: 14).fillWidth()
+            Label(text: requiresNewerOS ? l10n("Plugins.RequiresNewerMacOS") : l10n("Plugins.Unavailable"), role: .secondary).padding(h: rowInset, v: 14).fillWidth()
         }
     } else {
         if !(showHeading && selected != null) {
@@ -121,7 +130,7 @@ SettingsScreen {
             SectionGap()
         }
         if showHeading && selected != null {
-            PluginDetails(plugin: selected, journal: journal, uninstall: false, limit: journalLimit) {
+            PluginDetails(plugin: selected, journal: journal, journalLabels: journalLabels, uninstall: false, limit: journalLimit) {
             slot journalMore { ActionRow(title: l10n("Plugins.JournalShowMore"), id: "journalMore").onTap { journalLimit = journalLimit + 30 } }
         }
         } else if plugins.count == 0 {
@@ -137,7 +146,7 @@ SettingsScreen {
                     HStack(spacing: 10, alignment: .center) {
                         RowTitle(text: l10n("Plugins.AutoUpdates"))
                         Spacer()
-                        Toggle(value: autoUpdates).onChange { emit("autoUpdates") }.onTap { emit("autoUpdates") }.id("autoUpdates").accessibility(l10n("Plugins.AutoUpdates"))
+                        Switch(on: autoUpdates).onChange { emit("autoUpdates") }.onTap { emit("autoUpdates") }.id("autoUpdates").accessibility(l10n("Plugins.AutoUpdates"))
                     }.padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth()
                 }
                 Footer(text: l10n("Plugins.AutoUpdatesFooter"))

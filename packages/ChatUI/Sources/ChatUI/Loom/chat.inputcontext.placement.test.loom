@@ -1,0 +1,57 @@
+test "New result sets reset scrolling while shared rows and inline pages keep it" {
+    handle("prepare", args: [nil, false, false])
+    handle("finish", args: [nil, [20, 30, 40, 50]])
+    expect(resetTop && boundary == 90)
+    handle("prepare", args: [nil, true, false])
+    expect(!resetTop)
+    handle("prepare", args: [nil, false, true])
+    handle("finish", args: [nil, [20]])
+    expect(!resetTop && boundary == 0)
+}
+
+test "Placement publishes one notification for a changed offset and takes the boundary from the rendered row heights" {
+    handle("scrollChanged", args: [20, true, [0, 500, 300, 600], 1, true])
+    handle("prepare", args: [20, true, false])
+    handle("scrollChanged", args: [0, true, [0, 500, 300, 600], 2, true])
+    expect(!notify && !requestPage)
+    handle("finish", args: [nil, [178, 44]])
+    expect(notify && boundary == 178)
+    handle("finish", args: [nil, nil])
+    expect(!notify)
+    handle("clear")
+    handle("finish", args: [10, []])
+    expect(!notify && boundary == nil && lastOffset == 10)
+}
+
+test "Only downward pointer scroll beyond the boundary can page" {
+    handle("prepare", args: [0, false, false])
+    handle("finish", args: [nil, [44, 44, 44, 44, 44, 44]])
+    expect(boundary == 176)
+    handle("scrollChanged", args: [1, true, [0, 176, 300, 600], 1, true])
+    expect(notify && !requestPage)
+    handle("scrollChanged", args: [2, false, [0, 177, 300, 600], 2, true])
+    expect(notify && !requestPage)
+    handle("scrollChanged", args: [3, true, [0, 178, 300, 600], 3, false])
+    expect(notify && !requestPage)
+    handle("scrollChanged", args: [4, true, [0, 179, 300, 600], 4, true])
+    expect(notify && requestPage)
+    handle("scrollChanged", args: [3, true, [0, 180, 300, 600], 5, true])
+    expect(notify && !requestPage)
+}
+
+test "Pagination debounces fresh viewports and remembers the last one before requesting" {
+    handle("prepare", args: [0, false, false])
+    handle("finish", args: [nil, [44, 44]])
+    handle("scrollChanged", args: [1, true, [0, 200, 300, 600], 1, true])
+    expect(requestPage)
+    handle("scrollChanged", args: [2, true, [0, 201, 300, 600], 1.01, true])
+    expect(!requestPage)
+    handle("scrollChanged", args: [3, true, [0, 201, 300, 600], 2, true])
+    expect(!requestPage)
+    handle("scrollChanged", args: [4, true, [0, 202, 300, 600], 2.1, true])
+    expect(requestPage)
+    handle("prepare", args: [4, false, false])
+    handle("finish", args: [nil, [44, 44]])
+    handle("scrollChanged", args: [5, true, [0, 202, 300, 600], 2.11, true])
+    expect(requestPage)
+}

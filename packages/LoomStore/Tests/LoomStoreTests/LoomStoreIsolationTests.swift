@@ -1,11 +1,58 @@
 import Foundation
 import XCTest
 import LoomCore
-import LoomCompiler
 import LoomTelegram
 @testable import LoomStore
 
 final class LoomStoreIsolationTests: XCTestCase {
+    func testRestoredUsageCountsUTF8KeysAndCanonicalValuesAtTheLimit() throws {
+        let values: [String: Value] = ["é": .int(128), "🍎": .list([.string("A"), .bool(true)])]
+        let sizes = try values.mapValues { try XCTUnwrap(LoomStoreCodec.encode($0)) }
+        let bytes = sizes.reduce(0) { $0 + $1.key.utf8.count + $1.value.count }
+        func load(_ limit: Int) -> LoomStore.LoadedEntries? {
+            LoomStore.canonicalEntries(.record(["é": .int(128), "🍎": .list([.string("A"), .bool(true)])]), limits: LoomStoreLimits(maxBytes: limit, maxKeys: 2))
+        }
+        let restored = try XCTUnwrap(load(bytes))
+        XCTAssertEqual(restored.entries.mapValues { $0.value }, values)
+        XCTAssertEqual(restored.entries.mapValues { $0.data }, sizes)
+        XCTAssertEqual(restored.bytes, bytes)
+        XCTAssertNil(load(bytes - 1))
+        XCTAssertNil(LoomStore.canonicalEntries(.record(["": .int(1)]), limits: LoomStoreLimits()))
+        XCTAssertNil(LoomStore.canonicalEntries(.record(["a": .int(1)]), limits: LoomStoreLimits(maxKeys: 0)))
+        XCTAssertEqual(LoomStore.canonicalEntries(.record([:]), limits: LoomStoreLimits(maxBytes: 0))?.bytes, 0)
+    }
+
+    func testRegistryRejectsMalformedHexWithoutIndexingPastTheLastCharacter() throws {
+        let prefix = String(repeating: "a0", count: LoomStoreNamespace.idLength - 1)
+        func decode(_ suffix: String) throws -> [LoomStoreRow]? {
+            let data = try XCTUnwrap(LoomStoreCodec.encode(.list([.list([.string(prefix + suffix), .string("app"), .string("A"), .int(5), .int(1), .int(7)])])))
+            return LoomStore.decodeRegistry(data, max: 1)
+        }
+        XCTAssertEqual(try decode("F9")?.first?.id.last, 249)
+        XCTAssertEqual(try decode("bC")?.first?.id.last, 188)
+        for suffix in ["0G", " 5", "f", "ff0", "+1", "-0", "é"] { XCTAssertNil(try decode(suffix), suffix) }
+    }
+
+    func testRegistryPreservesSortedOrderAcrossAllByteBoundaries() throws {
+        let allBytes = stride(from: 0, to: 256, by: 32).map { start in
+            LoomStoreRow(id: Data((start..<(start + 32)).map { UInt8($0) }), kind: .app, label: "A", bytes: 5, keys: 1, updated: 7)
+        }
+        let expected = allBytes.map { row -> Value in
+            .list([.string(row.id.map { String(format: "%02x", $0) }.joined()), .string("app"), .string("A"), .int(5), .int(1), .int(7)])
+        }
+        let encoded = LoomStore.encodeRegistry(allBytes.reversed())
+        XCTAssertEqual(encoded, try XCTUnwrap(LoomStoreCodec.encode(.list(expected))))
+        XCTAssertEqual(LoomStore.decodeRegistry(encoded, max: allBytes.count), allBytes)
+        let prefixed = (0..<300).map { index -> LoomStoreRow in
+            var bytes = Data(repeating: 0xa0, count: LoomStoreNamespace.idLength + 3)
+            bytes.append(contentsOf: [UInt8(index >> 8), UInt8(index & 255)])
+            return LoomStoreRow(id: bytes.dropFirst(5), kind: .document, label: "é🌳\(index)", bytes: index, keys: 1, updated: 1700000000 + index)
+        }
+        let shuffled = prefixed.enumerated().map { prefixed[($0.offset * 137) % prefixed.count] }
+        XCTAssertEqual(LoomStore.decodeRegistry(LoomStore.encodeRegistry(shuffled), max: prefixed.count), prefixed)
+        XCTAssertEqual(LoomStore.encodeRegistry([]), try XCTUnwrap(LoomStoreCodec.encode(.list([]))))
+    }
+
     func testNamespaceKindsAndPartsNeverCollide() {
         let ids: [LoomStoreNamespace] = [
             .app(screen: "settings.archive"),
@@ -24,7 +71,27 @@ final class LoomStoreIsolationTests: XCTestCase {
         XCTAssertTrue(ids.allSatisfy { $0.id.count == 32 })
     }
 
-    func testLabelsAreBoundedAndClean() {
+    func testKeyAndLabelScalarRulesAndByteBoundaries() throws {
+        for byte in 0...127 {
+            let text = String(try XCTUnwrap(Unicode.Scalar(byte)))
+            let printable = (32...126).contains(byte)
+            XCTAssertEqual(LoomStoreKey.isValid(text), printable)
+            XCTAssertEqual(LoomStoreNamespace.cleanLabel("a" + text + "b"), printable ? "a" + text + "b" : "ab")
+        }
+        for forbidden in ["\u{85}", "\u{200d}", "\u{2028}", "\u{2029}", "\u{e000}", "\u{f0000}", "\u{10ffff}"] {
+            XCTAssertFalse(LoomStoreKey.isValid("κ" + forbidden + "🍐"))
+            XCTAssertEqual(LoomStoreNamespace.cleanLabel("κ" + forbidden + "🍐"), "κ🍐")
+        }
+        XCTAssertFalse(LoomStoreKey.isValid(""))
+        XCTAssertEqual(LoomStoreNamespace.cleanLabel(""), "")
+        let prefix = String(repeating: "a", count: 124)
+        let label = prefix + "🍐"
+        XCTAssertTrue(LoomStoreKey.isValid(label, maxBytes: 128))
+        XCTAssertFalse(LoomStoreKey.isValid(label, maxBytes: 127))
+        XCTAssertEqual(LoomStoreNamespace.cleanLabel(prefix + "\u{0}🍐a"), label)
+        XCTAssertEqual(LoomStoreNamespace.cleanLabel(prefix + "b🍐a"), prefix + "b")
+        let decomposed = String(repeating: "e\u{301}", count: 42) + "я"
+        XCTAssertEqual(Array(LoomStoreNamespace.cleanLabel(decomposed).utf8), Array(decomposed.utf8))
         let ns = LoomStoreNamespace.widget(id: String(repeating: "é", count: 500) + "\u{7}\u{202e}", publisher: .signer("s"))
         XCTAssertLessThanOrEqual(ns.label.utf8.count, 128)
         XCTAssertFalse(ns.label.unicodeScalars.contains { $0.value == 7 || $0.value == 0x202e })
@@ -37,7 +104,7 @@ final class LoomStoreIsolationTests: XCTestCase {
         loaded(store, a, b)
         XCTAssertNil(store.apply(a, [.set("secret", .string("a-data")), .set("shared", .int(1))]))
         XCTAssertNil(store.apply(b, [.set("shared", .int(2))]))
-        XCTAssertEqual(store.get(b, "secret"), nil)
+        XCTAssertNil(store.get(b, "secret"))
         XCTAssertEqual(store.keys(b), ["shared"])
         XCTAssertEqual(store.get(a, "shared"), .int(1))
         XCTAssertNil(store.apply(b, [.clear]))
@@ -45,26 +112,14 @@ final class LoomStoreIsolationTests: XCTestCase {
         XCTAssertEqual(store.usage(b).keys, 0)
     }
 
-    func testLibraryReachesOnlyItsNamespace() throws {
+    func testLibraryReachesOnlyItsNamespaceAndUnboundGetsNothing() throws {
         let store = LoomStore(backend: LoomStoreMemoryBackend())
         let mine = LoomStoreNamespace.document(id: "doc", publisher: .content(hash: "1", scope: ""))
         let other = LoomStoreNamespace.app(screen: "settings.privacy")
         loaded(store, mine, other)
         store.apply(other, [.set("pin", .string("1234"))])
-        let source = """
-        import store
-        state seen = "none"
-        state list = []
-        on probe() {
-            seen = store.get("pin") ?? "none"
-            list = store.keys()
-            store.set("mine", 1)
-        }
-        Text("\\(seen)")
-        """
-        let libraries = LoomTelegramLibraries.registry().merged(with: LoomStoreLibrary.make(store.session(mine)))
-        let doc = try LoomCompiler.compile(source, libraries: libraries, trust: .untrusted)
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .untrusted)
+        let source = "import store\nstate seen = \"none\"\nstate list = []\non probe() { seen = store.get(\"pin\") ?? \"none\"\n list = store.keys()\n store.set(\"mine\", 1) }\nText(\"\\(seen)\")"
+        let runtime = try makeRuntime(source, session: store.session(mine))
         _ = runtime.flush()
         XCTAssertTrue(runtime.handle("probe"))
         _ = runtime.flush()
@@ -72,6 +127,10 @@ final class LoomStoreIsolationTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "list"), .list([]))
         XCTAssertEqual(store.get(mine, "mine"), .int(1))
         XCTAssertEqual(store.keys(other), ["pin"])
+        let unbound = try makeRuntime("import store\nstate v = 7\non probe() { store.set(\"k\", 1)\n v = store.get(\"k\") }\nText(\"x\")")
+        XCTAssertTrue(unbound.handle("probe"))
+        _ = unbound.flush()
+        XCTAssertEqual(unbound.value(of: "v"), .null)
     }
 
     func testStoreFunctionsTakeNoNamespaceAndAreDocumented() {
@@ -84,15 +143,6 @@ final class LoomStoreIsolationTests: XCTestCase {
         }
     }
 
-    func testUnboundDocumentGetsNothing() throws {
-        let libraries = LoomTelegramLibraries.registry()
-        let doc = try LoomCompiler.compile("import store\nstate v = 7\non probe() { store.set(\"k\", 1)\n v = store.get(\"k\") }\nText(\"x\")", libraries: libraries, trust: .untrusted)
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .untrusted)
-        XCTAssertTrue(runtime.handle("probe"))
-        _ = runtime.flush()
-        XCTAssertEqual(runtime.value(of: "v"), .null)
-    }
-
     func testPackageSourcesReachNoDatabaseOrFiles() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let sources = root.appendingPathComponent("Sources/LoomStore")
@@ -103,9 +153,7 @@ final class LoomStoreIsolationTests: XCTestCase {
             for forbidden in ["import Postbox", "import TelegramCore", "import SwiftSignalKit", "ItemCacheEntryId", "Process(", "URLSession"] {
                 XCTAssertFalse(text.contains(forbidden), "\(file) uses \(forbidden)")
             }
-            if file != "LoomStoreBackend.swift" {
-                XCTAssertFalse(text.contains("FileManager"), "\(file) touches files")
-            }
+            if file != "LoomStoreBackend.swift" { XCTAssertFalse(text.contains("FileManager"), "\(file) touches files") }
         }
     }
 

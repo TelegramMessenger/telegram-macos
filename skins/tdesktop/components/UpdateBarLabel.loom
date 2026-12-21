@@ -1,0 +1,11 @@
+component UpdateBarLabel(title, ink, icon) {
+    HStack(spacing: 7, alignment: .center) {
+        Svg("<svg viewBox='0 0 20 20'><path fill='currentColor' fill-rule='evenodd' d='M10 0a10 10 0 1 0 0 20a10 10 0 1 0 0-20Z M10 2L7 5L10 8V6A4 4 0 0 1 13.759 11.368A1 1 0 0 0 15.638 12.052A6 6 0 0 0 10 4Z M10 18L13 15L10 12V14A4 4 0 0 1 6.241 8.632A1 1 0 0 0 4.362 7.948A6 6 0 0 0 10 16Z'/></svg>")
+            .color("#FFFFFF|#0DCC39").frame(width: 20, height: 20).accessibility(role: "none")
+        if title != "" {
+            ZStack { Text(title).font(size: 13, weight: .semibold).lineLimit(1).opacity(0) }
+                .gradient(colors: ["#FFFFFF|#0DCC39", "#FFFFFF|#0BB6BD"], start: [0, 0.5], end: [1, 0.5])
+                .mask { Text(title).font(size: 13, weight: .semibold).lineLimit(1).color("white") }
+        }
+    }
+}

@@ -1,0 +1,5 @@
+component WallpaperPanel() {
+    ZStack(alignment: .topLeading) { content }
+        .background("panelBackground@0.9")
+        .cornerRadius(20)
+}

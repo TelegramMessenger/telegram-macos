@@ -2,10 +2,9 @@ import AppKit
 import CoreText
 import LoomUI
 import SwiftSignalKit
-import TGUIKit
+import LoomAppKit; import Colors; import FoundationUtils
 
 private let extensionImageCache = Atomic<[String: CGImage]>(value: [:])
-private let extensionImageCacheLimit = 64
 
 private let redColors: (UInt32, UInt32) = (0xf0625d, 0xde524e)
 private let greenColors: (UInt32, UInt32) = (0x72ce76, 0x54b658)
@@ -29,10 +28,11 @@ private let extensionColorsMap: [String: (UInt32, UInt32)] = [
 ]
 
 private func generateExtensionImage(colors: (UInt32, UInt32), ext: String) -> CGImage? {
-    return generateImage(CGSize(width: 42.0, height: 42.0), contextGenerator: { size, context in
+    return LoomRaster.image(in: CGSize(width: 42.0, height: 42.0).bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [size = CGSize(width: 42.0, height: 42.0)] context in
         context.clear(CGRect(origin: CGPoint(), size: size))
 
-        context.round(CGRect(origin: CGPoint(), size: size), flags: [.left, .bottom, .right])
+        context.addPath(LoomImageOptions(topLeft: .cornerRadius, topRight: .cornerRadius).cornerPath(in: size.bounds))
+        context.clip()
 
         context.translateBy(x: size.width / 2.0, y: size.height / 2.0)
         context.scaleBy(x: 1.0, y: -1.0)
@@ -75,9 +75,7 @@ private func generateExtensionImage(colors: (UInt32, UInt32), ext: String) -> CG
         context.closePath()
         context.fillPath()
 
-        let text = NSAttributedString.initialize(string: ext, color: .white, font: .medium(.short))
-        guard let layout = TextSystem.shapeAttributedText(text, maxWidth: size.width - 4, alignment: .leading,
-                                                          lineLimit: 1, truncation: .middle),
+        guard let layout = LoomCoreTextBackend.Label(ext, font: .medium(.short), color: .white).layout(width: size.width - 4, lineLimit: 1, truncation: .middle),
               let line = layout.lines.first else { return }
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         context.textPosition = NSMakePoint(
@@ -103,7 +101,7 @@ public func extensionImage(fileExtension: String) -> CGImage? {
     } else if let image = generateExtensionImage(colors: colors, ext: fileExtension) {
         let _ = extensionImageCache.modify { dict in
             var dict = dict
-            if dict[fileExtension] == nil, dict.count >= extensionImageCacheLimit {
+            if dict[fileExtension] == nil, dict.count >= 64 {
                 dict.removeAll()
             }
             dict[fileExtension] = image

@@ -1,4 +1,3 @@
-import Foundation
 
 public final class AnalyticsPreparedShareJourney: AnalyticsRevocable {
     public typealias Spec = AnalyticsFlows.BotPreparedShare
@@ -68,10 +67,6 @@ public final class AnalyticsPreparedShareJourney: AnalyticsRevocable {
             flow?.step(.metadataUnavailable)
             finish(.fail)
         }
-    }
-
-    public func pickerFinished(accepted: Bool) {
-        pickerFinished(result: accepted ? .accepted : .notAccepted)
     }
 
     public func pickerFinished(result: PickerResult) {

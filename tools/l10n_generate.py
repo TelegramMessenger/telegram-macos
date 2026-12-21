@@ -67,11 +67,6 @@ def render(entries, *, import_runtime=True):
     return includes + ACCESSOR_DECLARATION + "\n".join(lines) + "\n"
 
 
-def render_loom_keys(entries):
-    keys = (f"    {swift_string(key)},\n" for key in sorted(entry.key for entry in entries))
-    return LOOM_KEYS_DECLARATION + "".join(keys) + "]\n"
-
-
 def is_generated(content):
     if content.startswith(LOOM_KEYS_DECLARATION.encode()):
         return True

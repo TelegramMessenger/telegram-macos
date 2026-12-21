@@ -57,14 +57,6 @@ struct WebAppBiometricTokenStore {
         return Self.account(accountId: accountId, botId: botId, testingEnvironment: testingEnvironment)
     }
 
-    func contains(accountId: Int64, botId: Int64) -> Bool {
-        return keychain.contains(service: Self.service, account: account(accountId: accountId, botId: botId), store: .dataProtection)
-    }
-
-    func containsLegacy(accountId: Int64, botId: Int64) -> Bool {
-        return legacyPending(accountId: accountId, botId: botId) ?? false
-    }
-
     private func legacyPending(accountId: Int64, botId: Int64) -> Bool? {
         do {
             guard try keychain.read(service: Self.migrationService, account: account(accountId: accountId, botId: botId)) == nil else { return false }

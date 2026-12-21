@@ -1,0 +1,23 @@
+test "A snapshot stays visible until the passive renderer is ready" {
+    set(snapshot: true)
+    expect(element("snapshot").exists)
+    set(renderer: "first")
+    expect(element("first").exists && element("snapshot").exists)
+    expect(element("first").frame == element("snapshot").frame)
+    set(ready: true)
+    expect(!element("snapshot").exists && element("first").exists)
+    set(renderer: "second", ready: false)
+    expect(!element("first").exists && element("second").exists && element("snapshot").exists)
+}
+
+test "Only a missing Twidget renderer during service backoff shows unavailable" {
+    expect(!element("unavailable").exists)
+    set(backoff: true)
+    expect(element("unavailable").exists)
+    set(renderer: "loading")
+    expect(!element("unavailable").exists)
+    set(renderer: "", webKit: true)
+    expect(!element("unavailable").exists)
+    set(webKit: false, backoff: false)
+    expect(!element("unavailable").exists)
+}

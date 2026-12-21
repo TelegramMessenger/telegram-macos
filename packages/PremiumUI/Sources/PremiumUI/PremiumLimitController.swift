@@ -1,291 +1,88 @@
-import Cocoa
-import AppAnalytics
-import Foundation
-import TGUIKit
-import TelegramCore
-import Postbox
-import SwiftSignalKit
-import Localization
-import ColorPalette
+import FeatureNavigation
 import InAppSettings
-import TelegramTheme
+import InputDataUI
+import LoomCore
 import TelegramContext
 import TelegramUtils
-import InputDataUI
-import BasicAlerts
-import CurrencyFormat
-import SceneEffects
-import InAppPurchaseManager
-import InlineStickers
-import ObjcUtils
-extension PremiumLimitController.LimitType {
-    public var icon: CGImage {
-        switch self {
-        case .pin:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitPin).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .pinInArchive:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitPin).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .chatInFolders:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitChats).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .channels:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitChats).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .pinInFolders:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitPin).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .faveStickers:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitSticker).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .folders:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitFolders).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .publicLink:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitLink).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .savedGifs:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitGIF).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .uploadFile:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitFile).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .caption:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitChats).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .about:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitChats).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .accounts:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitAccounts).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .sharedInvites:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitLink).precomposed(NSColor(hexString: "#FFFFFF"))
-        case .sharedFolders:
-            return TelegramThemeHooks.shared.image(.iconPremiumLimitFolders).precomposed(NSColor(hexString: "#FFFFFF"))
-        }
+
+private struct LimitSpec {
+    let subsource: PremiumLogEventsSource.Subsource
+    let locked: (String) -> String
+    let def: KeyPath<PremiumLimitConfig, Int>?
+    let prem: KeyPath<PremiumLimitConfig, Int>?
+
+    init(_ subsource: PremiumLogEventsSource.Subsource, _ locked: @escaping (String) -> String, _ def: KeyPath<PremiumLimitConfig, Int>? = nil, _ prem: KeyPath<PremiumLimitConfig, Int>? = nil) {
+        self.subsource = subsource; self.locked = locked
+        self.def = def; self.prem = prem
     }
-    fileprivate func lockedDescription(_ limits: PremiumLimitConfig) -> String {
+}
+
+extension PremiumLimitController.LimitType {
+    private var spec: LimitSpec {
         switch self {
-        case .pin:
-            return L.premium.limitLockedPinInfo(defaultLimit(limits))
-        case .pinInArchive:
-            return L.premium.limitLockedPinInArchiveInfo(defaultLimit(limits))
-        case .savedGifs:
-            return L.premium.limitLockedSavedGifsInfo(defaultLimit(limits))
-        case .publicLink:
-            return L.premium.limitLockedPublicLinkInfo
-        case .folders:
-            return L.premium.limitLockedFoldersInfo(defaultLimit(limits))
-        case .faveStickers:
-            return L.premium.limitLockedFaveStickersInfo(defaultLimit(limits))
-        case .chatInFolders:
-            return L.premium.limitLockedChatInFoldersInfo(defaultLimit(limits))
-        case .pinInFolders:
-            return L.premium.limitLockedPinInFoldersInfo(defaultLimit(limits))
-        case .channels:
-            return L.premium.limitLockedChannelsInfo(defaultLimit(limits))
-        case .uploadFile:
-            return L.premium.limitLockedFileSizeInfo(defaultLimit(limits))
-        case .caption:
-            return L.premium.limitLockedCaptionInfo(defaultLimit(limits))
-        case .about:
-            return L.premium.limitLockedAboutInfo(defaultLimit(limits))
-        case .accounts:
-            return L.premium.limitLockedAccountsInfo(defaultLimit(limits))
-        case .sharedFolders:
-            return L.premium.limitLockedSharedFoldersInfo(defaultLimit(limits))
-        case .sharedInvites:
-            return L.premium.limitLockedSharedFoldersInvitesInfo(defaultLimit(limits))
+        case .pin: return .init(.dialog_pinned, L.premium.limitLockedPinInfo, \.dialog_pinned_limit_default, \.dialog_pinned_limit_premium)
+        case .pinInArchive: return .init(.dialogs_folder_pinned, L.premium.limitLockedPinInArchiveInfo, \.dialogs_folder_pinned_limit_default, \.dialogs_folder_pinned_limit_premium)
+        case .savedGifs: return .init(.saved_gifs, L.premium.limitLockedSavedGifsInfo, \.saved_gifs_limit_default, \.saved_gifs_limit_premium)
+        case .publicLink: return .init(.channels_public, { _ in L.premium.limitLockedPublicLinkInfo }, \.channels_public_limit_default, \.channels_public_limit_premium)
+        case .folders: return .init(.dialog_filters, L.premium.limitLockedFoldersInfo, \.dialog_filters_limit_default, \.dialog_filters_limit_premium)
+        case .faveStickers: return .init(.stickers_faved, L.premium.limitLockedFaveStickersInfo, \.stickers_faved_limit_default, \.stickers_faved_limit_premium)
+        case .chatInFolders: return .init(.dialog_filters_chats, L.premium.limitLockedChatInFoldersInfo, \.dialog_filters_chats_limit_default, \.dialog_filters_chats_limit_premium)
+        case .pinInFolders: return .init(.dialog_filters_pinned, L.premium.limitLockedPinInFoldersInfo, \.dialog_filters_pinned_limit_default, \.dialog_filters_pinned_limit_premium)
+        case .channels: return .init(.channels, L.premium.limitLockedChannelsInfo, \.channels_limit_default, \.channels_limit_premium)
+        case .caption: return .init(.caption_length, L.premium.limitLockedCaptionInfo, \.caption_length_limit_default, \.caption_length_limit_premium)
+        case .about: return .init(.about, L.premium.limitLockedAboutInfo, \.about_length_limit_default, \.about_length_limit_premium)
+        case .accounts: return .init(.accounts, L.premium.limitLockedAccountsInfo)
+        case .sharedFolders: return .init(.communities_joined, L.premium.limitLockedSharedFoldersInfo, \.communities_joined_limit_default, \.communities_joined_limit_premium)
+        case .sharedInvites: return .init(.community_invites, L.premium.limitLockedSharedFoldersInvitesInfo, \.community_invites_limit_default, \.community_invites_limit_premium)
+        case .uploadFile: return .init(.upload_max_fileparts, L.premium.limitLockedFileSizeInfo, \.upload_max_fileparts_default, \.upload_max_fileparts_premium)
         }
     }
 
-    public func percent(_ limits: PremiumLimitConfig, counts: PremiumLimitController.Counts? = nil) -> CGFloat {
+    public var eventSource: PremiumLogEventsSource { .double_limits(subsource) }
+    var subsource: PremiumLogEventsSource.Subsource { spec.subsource }
+    fileprivate func lockedDescription(_ limits: PremiumLimitConfig) -> String { spec.locked(defaultLimit(limits)) }
+
+    func rawLimits(_ limits: PremiumLimitConfig) -> (free: Int, premium: Int) {
+        if case .accounts = self { return (normalAccountsLimit, normalAccountsLimit + 1) }
+        return (limits[keyPath: spec.def!], limits[keyPath: spec.prem!])
+    }
+
+    var suppliedCount: Int? {
         switch self {
-        case .pin:
-            return CGFloat(counts?.pinnedCount ?? limits.dialog_pinned_limit_default) / CGFloat(limits.dialog_pinned_limit_premium)
-        case .pinInArchive:
-            return CGFloat(counts?.pinnedCount ?? limits.dialogs_folder_pinned_limit_default) / CGFloat(limits.dialogs_folder_pinned_limit_premium)
-        case .savedGifs:
-            return CGFloat(counts?.savedGifsCount ?? limits.saved_gifs_limit_default) / CGFloat(limits.saved_gifs_limit_premium)
-        case .publicLink:
-            return CGFloat(counts?.publicLinksCount ?? limits.channels_public_limit_default) / CGFloat(limits.channels_public_limit_premium)
-        case .folders:
-            return CGFloat(counts?.foldersCount ?? limits.dialog_filters_limit_default) / CGFloat(limits.dialog_filters_limit_premium)
-        case .faveStickers:
-            return CGFloat(counts?.savedStickersCount ?? limits.stickers_faved_limit_default) / CGFloat(limits.stickers_faved_limit_premium)
-        case .chatInFolders:
-            return CGFloat(limits.dialog_filters_chats_limit_default) / CGFloat(limits.dialog_filters_chats_limit_premium)
-        case .pinInFolders:
-            return CGFloat(counts?.pinnedCount ?? limits.dialog_filters_pinned_limit_default) / CGFloat(limits.dialog_filters_pinned_limit_premium)
-        case .channels:
-            return CGFloat(limits.channels_limit_default) / CGFloat(limits.channels_limit_premium)
-        case let .caption(count):
-            return CGFloat(counts != nil ? count : limits.caption_length_limit_default) / CGFloat(limits.caption_length_limit_premium)
-        case let .about(count):
-            return CGFloat(counts != nil ? count : limits.about_length_limit_default) / CGFloat(limits.about_length_limit_premium)
-        case let .accounts(count):
-            if count == 3 {
-                return 0.5
-            } else if count == 2 {
-                return 0.3
-            } else if count == 1 {
-                return 0
-            } else {
-                return 1
-            }
-        case let .uploadFile(count):
-            if counts != nil, let count = count {
-                return CGFloat(count) / CGFloat(limits.upload_max_fileparts_premium)
-            } else {
-                return CGFloat(limits.upload_max_fileparts_default) / CGFloat(limits.upload_max_fileparts_premium)
-            }
-        case .sharedFolders:
-            return 0.5
-        case .sharedInvites:
-            return 0.5
+        case let .caption(count), let .about(count), let .accounts(count): return count
+        case let .uploadFile(count): return count
+        default: return nil
         }
     }
-    
-    public func defaultLimit(_ limits: PremiumLimitConfig, counts: PremiumLimitController.Counts? = nil) -> String {
-        switch self {
-        case .pin:
-            return "\(counts?.pinnedCount ?? limits.dialog_pinned_limit_default)"
-        case .pinInArchive:
-            return "\(counts?.pinnedCount ?? limits.dialogs_folder_pinned_limit_default)"
-        case .savedGifs:
-            return "\(counts?.savedGifsCount ?? limits.saved_gifs_limit_default)"
-        case .publicLink:
-            return "\(counts?.publicLinksCount ?? limits.channels_public_limit_default)"
-        case .folders:
-            return "\(counts?.foldersCount ?? limits.dialog_filters_limit_default)"
-        case .faveStickers:
-            return "\(counts?.savedStickersCount ?? limits.stickers_faved_limit_default)"
-        case .chatInFolders:
-            return "\(counts?.pinnedCount ?? limits.dialog_filters_chats_limit_default)"
-        case .pinInFolders:
-            return "\(limits.dialog_filters_pinned_limit_default)"
-        case .accounts:
-            return "\(normalAccountsLimit)"
-        case .channels:
-            return "\(limits.channels_limit_default)"
-        case let .caption(count):
-            return "\(counts != nil ? count : limits.caption_length_limit_default)"
-        case let .about(count):
-            return "\(counts != nil ? count : limits.about_length_limit_default)"
-        case .sharedFolders:
-            return "\(limits.communities_joined_limit_default)"
-        case .sharedInvites:
-            return "\(limits.community_invites_limit_default)"
-        case let .uploadFile(count):
-            if counts != nil, let count = count {
-                return String.prettySized(with: count, afterDot: 1)
-            } else {
-                return String.prettySized(with: limits.upload_max_fileparts_default, afterDot: 0, round: true)
-            }
+
+    public func defaultLimit(_ limits: PremiumLimitConfig) -> String {
+        let free = rawLimits(limits).free
+        if case .uploadFile = self {
+            return String.prettySized(with: free, afterDot: 0, round: true)
         }
-    }
-    public func premiumLimit(_ limits: PremiumLimitConfig) -> String {
-        switch self {
-        case .pin:
-            return "\(limits.dialog_pinned_limit_premium)"
-        case .pinInArchive:
-            return "\(limits.dialogs_folder_pinned_limit_premium)"
-        case .savedGifs:
-            return "\(limits.saved_gifs_limit_premium)"
-        case .publicLink:
-            return "\(limits.channels_public_limit_premium)"
-        case .folders:
-            return "\(limits.dialog_filters_limit_premium)"
-        case .faveStickers:
-            return "\(limits.stickers_faved_limit_premium)"
-        case .chatInFolders:
-            return "\(limits.dialog_filters_chats_limit_premium)"
-        case .pinInFolders:
-            return "\(limits.dialog_filters_pinned_limit_premium)"
-        case .channels:
-            return "\(limits.channels_limit_premium)"
-        case .caption:
-            return "\(limits.caption_length_limit_premium)"
-        case .accounts:
-            return "\(normalAccountsLimit + 1)"
-        case .sharedFolders:
-            return "\(limits.communities_joined_limit_premium)"
-        case .sharedInvites:
-            return "\(limits.community_invites_limit_premium)"
-        case .uploadFile:
-            return "\(String.prettySized(with: limits.upload_max_fileparts_premium, afterDot: 0, round: true))"
-        case .about:
-            return "\(limits.about_length_limit_premium)"
-        }
+        return String(free)
     }
 }
 
 public enum PremiumLimitController {
-    
-    public enum LimitType {
-        case pin
-        case pinInArchive
-        case savedGifs
-        case folders
-        case chatInFolders
-        case pinInFolders(PeerGroupId)
-        case faveStickers
-        case publicLink
-        case channels
-        case uploadFile(Int?)
-        case caption(Int)
-        case about(Int)
-        case accounts(Int)
-        case sharedFolders
-        case sharedInvites
-        public var eventSource: PremiumLogEventsSource {
-            .double_limits(subsource)
-        }
-
-        var subsource: PremiumLogEventsSource.Subsource {
-            switch self {
-            case .pin:
-                return .dialog_pinned
-            case .pinInArchive:
-                return .dialogs_folder_pinned
-            case .savedGifs:
-                return .saved_gifs
-            case .folders:
-                return .dialog_filters
-            case .chatInFolders:
-                return .dialog_filters_chats
-            case .pinInFolders:
-                return .dialog_filters_pinned
-            case .faveStickers:
-                return .stickers_faved
-            case .publicLink:
-                return .channels_public
-            case .channels:
-                return .channels
-            case .uploadFile:
-                return .upload_max_fileparts
-            case .caption:
-                return .caption_length
-            case .accounts:
-                return .accounts
-            case .about:
-                return .about
-            case .sharedFolders:
-                return .communities_joined
-            case .sharedInvites:
-                return .community_invites
-            }
-        }
-    }
-    
-    public struct Counts : Equatable {
-        public let pinnedCount: Int?
-        public let foldersCount: Int?
-        public let savedGifsCount: Int?
-        public let savedStickersCount: Int?
-        public let publicLinksCount: Int?
-        public init(pinnedCount: Int? = nil, foldersCount: Int? = nil, savedGifsCount: Int? = nil, savedStickersCount: Int? = nil, publicLinksCount: Int? = nil) {
-            self.pinnedCount = pinnedCount
-            self.foldersCount = foldersCount
-            self.savedGifsCount = savedGifsCount
-            self.savedStickersCount = savedStickersCount
-            self.publicLinksCount = publicLinksCount
-        }
-    }
+    public typealias LimitType = PremiumLimitKind
 }
 
-public func showPremiumLimit(context: (any AccountContextProtocol), type: PremiumLimitController.LimitType) {
+func premiumLimitState(_ type: PremiumLimitController.LimitType, context: any AccountContextProtocol) -> Value {
+    let group: Int
+    if case let .pinInFolders(id) = type { group = Int(id.rawValue) } else { group = 0 }
+    let limits = context.premiumLimits
+    let raw = type.rawLimits(limits)
+    return [
+        "blocked": .bool(context.premiumIsBlocked), "locked": .bool(limits.premium_purchase_blocked), "kind": .string(type.subsource.rawValue),
+        "freeLimit": .int(raw.free), "premiumLimit": .int(raw.premium), "suppliedCount": type.suppliedCount.map(Value.int) ?? .null,
+        "group": .int(group),
+    ]
+}
+
+public func showPremiumLimit(context: any AccountContextProtocol, type: PremiumLimitController.LimitType) {
     if context.isPremium {
-        alert(for: context.window, info: type.lockedDescription(context.premiumLimits))
+        LoomAppUI.info(type.lockedDescription(context.premiumLimits), for: context.window)
     } else {
         LoomScreens.open("premium.limit", context: context, native: ["type": type], presentation: .modal)
     }

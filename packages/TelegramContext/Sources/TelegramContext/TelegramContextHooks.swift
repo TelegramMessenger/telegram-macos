@@ -1,6 +1,4 @@
-import Foundation
 import Postbox
-import TelegramCore
 
 public struct TelegramContextHooks {
     public let peerTitle: (Peer) -> String

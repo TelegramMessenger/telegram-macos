@@ -4,19 +4,23 @@ meta closeButton = true
 meta width = 340
 meta height = 300
 meta returnKey = "primary"
+meta titleState = "heading"
 meta analytics = "settings.business.quick_replies.name"
 
 import ui
-import quickReplies
 
 state name = ""
 state initial = ""
+state heading = "Business.QuickReply.Add.Info"
 state names = []
 state error = ""
 state submitted = false
 
+func cleanName(text) = regexExtract(text, "[\\p{L}\\p{M}\\p{N}]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}])?") ?? ""
+
+on appear() { heading = initial == "" ? "Business.QuickReply.Add.Info" : "Business.QuickReply.Edit.Info" }
 on input(id, raw) {
-    name = quickReplies.cleanName(raw)
+    name = cleanName(raw)
     error = ""
 }
 on submit(id) { emit("primary") }
@@ -34,11 +38,7 @@ on primary() {
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Header(text: l10n(initial == "" ? "Business.QuickReply.Add.Info" : "Business.QuickReply.Edit.Info"))
-    Card {
-        InputRow(text: $name, id: "name", placeholder: l10n("Business.QuickReply.Add.Placeholder"), limit: 40)
-    }
-    if error != "" { InputError(text: error) }
-}
+FormPage(sections: [
+    ["header": l10n(initial == "" ? "Business.QuickReply.Add.Info" : "Business.QuickReply.Edit.Info"), "error": error != "" ? error : nil, "rows": [
+        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("Business.QuickReply.Add.Placeholder"), "limit": 40]]]
+])

@@ -1,0 +1,9 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state fill = "clear"
+
+ColorFill(color: fill) {}.fillWidth().fillHeight()
+    .onMenu { emit("menu") }
+    .accessibility("", role: "none")

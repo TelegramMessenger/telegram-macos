@@ -1,0 +1,23 @@
+scenario "refund" {
+    state(panel: ["scopeId": "1", "targetId": "2", "amount": 1, "peerTitle": "Ada", "monoforum": false])
+    library("peers.prepareFeeException", ["value": ["token": "direct", "title": "Ada", "monoforum": false, "revenue": 7]])
+    library("ui.ask", ["value": ["button": "ok", "checked": true]])
+}
+
+scenario "noRevenue" {
+    state(panel: ["scopeId": "1", "targetId": "2", "amount": 1, "peerTitle": "Ada", "monoforum": true])
+    library("peers.prepareFeeException", ["value": ["token": "channel", "title": "Ada", "monoforum": true, "revenue": 0]])
+    library("ui.ask", ["value": ["button": "ok", "checked": true]])
+}
+
+scenario "cancel" {
+    state(panel: ["scopeId": "1", "targetId": "2", "amount": 1, "peerTitle": "Ada", "monoforum": false])
+    library("peers.prepareFeeException", ["value": ["token": "cancel", "title": "Ada", "monoforum": false, "revenue": 7]])
+    library("ui.ask", ["value": ["button": "cancel", "checked": true]])
+}
+
+scenario "dismissed" {
+    state(panel: ["scopeId": "1", "targetId": "2", "amount": 1, "peerTitle": "Ada", "monoforum": false])
+    library("peers.prepareFeeException", ["value": ["token": "dismissed", "title": "Ada", "monoforum": false, "revenue": 7]])
+    library("ui.ask", ["error": "cancelled"])
+}

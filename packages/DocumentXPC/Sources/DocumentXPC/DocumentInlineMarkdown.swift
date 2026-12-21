@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 public struct DocumentInlineMarkdown: Codable {
     public struct Entity: Codable {
@@ -47,23 +47,5 @@ public struct DocumentInlineMarkdown: Codable {
             end = entity.range.upperBound
         }
         return true
-    }
-
-    public func makeAttributedString() -> NSAttributedString? {
-        guard isValid else { return nil }
-        let result = NSMutableAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 14)])
-        for entity in entities {
-            var attributes: [NSAttributedString.Key: Any] = [:]
-            switch entity.type {
-            case .Bold: attributes[.font] = NSFont.boldSystemFont(ofSize: 14)
-            case .Italic: attributes[.font] = NSFontManager.shared.convert(NSFont.systemFont(ofSize: 14), toHaveTrait: .italicFontMask)
-            case .Code, .Pre: attributes[.font] = NSFont.userFixedPitchFont(ofSize: 14)
-            case .Strikethrough: attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
-            case let .TextUrl(url): attributes[.link] = url
-            case .Spoiler, .BlockQuote: break
-            }
-            result.addAttributes(attributes, range: NSRange(location: entity.range.lowerBound, length: entity.range.count))
-        }
-        return result
     }
 }

@@ -1,0 +1,50 @@
+{
+  "width": 340,
+  "height": 300,
+  "scenarios": {
+    "offer": {
+      "state": {
+        "mode": "new",
+        "amountText": "5"
+      },
+      "libraries": {
+        "chats.mainPeer": {
+          "title": "Garden Journal"
+        },
+        "account.stars": {
+          "ready": true,
+          "balance": 2000,
+          "nanos": 0
+        },
+        "account.ton": {
+          "ready": true,
+          "balance": 12000000000
+        }
+      }
+    },
+    "edit": {
+      "state": {
+        "mode": "edit",
+        "currency": "TON",
+        "amountText": "1"
+      },
+      "libraries": {
+        "chats.mainPeer": {
+          "title": "Garden Journal"
+        },
+        "account.stars": {
+          "ready": true,
+          "balance": 500,
+          "nanos": 0
+        },
+        "account.ton": {
+          "ready": true,
+          "balance": 500000000
+        }
+      }
+    }
+  },
+  "state": {
+    "peerId": "42"
+  }
+}

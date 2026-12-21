@@ -1,0 +1,9 @@
+component MenuRowFrame(title, pick = -1, enabled = true, selected = false, height = 26, wrap = 0, value = "", plain = nil) {
+    VStack(spacing: 0) {
+        Button { content }.spacing(0).padding(leading: 9, trailing: 9).frame(height: wrap > 0 ? nil : height, minHeight: height).fillWidth()
+            .background(selected ? "grayIcon@0.15" : "clear").hoverColor(enabled ? "grayIcon@0.15" : "").pressColor(enabled ? "grayIcon@0.15" : "")
+            .pressScale(1.03).pressOpacity(1).cornerRadius(7, curve: "continuous").clip().disabled(!enabled)
+            .onTap { if pick >= 0 { emit("menuPick", pick) } }
+            .accessibility(title, role: "menuItem", value: value)
+    }.padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
+}

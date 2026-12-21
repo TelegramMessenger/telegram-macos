@@ -1,54 +1,42 @@
 import InputDataUI
-import LoomCore
 import Postbox
 import TelegramContext
 import TelegramCore
-import TGUIKit
-
-public extension AppAction where Input == (String, Window), Output == Void {
-    static var inviteLinksShareLink: Self { .init("inviteLinks.shareLink") }
-}
-
-public extension AppAction where Input == PeerId, Output == Void {
-    static var inviteLinksOpenPeerInfo: Self { .init("inviteLinks.openPeerInfo") }
-}
-
-public extension AppAction where Input == (String, String, Window), Output == Void {
-    static var inviteLinksShareQrImage: Self { .init("inviteLinks.shareQrImage") }
-}
 
 public enum InviteLinksLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("invite.permanent", bundle: .module) { context, arguments in
-            guard let peerId = Self.peerId(from: arguments) else { return nil }
-            return InvitePermanentLoomLibrary.make(context: context, peerId: peerId)
+        LoomScreenRegistry.register("invite.qr", bundle: .module)
+        LoomScreenRegistry.registerScreen("invite.requestJoin", bundle: .module, requiresAccount: true) { _, arguments in
+            guard let invite = arguments.native("invite", as: ExternalJoiningChatState.Invite.self) else { return nil }
+            return InviteJoinScreens.configuration(arguments, invite: invite, title: invite.title, state: InviteJoinScreens.request(invite))
         }
-        LoomScreenRegistry.register("invite.privacyLimited", bundle: .module) { context, arguments in
+        LoomScreenRegistry.registerScreen("invite.joinPreview", bundle: .module, requiresAccount: true) { _, arguments in
+            guard let invite = arguments.native("invite", as: ExternalJoiningChatState.Invite.self) else { return nil }
+            return InviteJoinScreens.configuration(arguments, invite: invite, title: " ", state: ["preview": InviteJoinScreens.preview(invite)])
+        }
+        LoomScreenRegistry.registerScreen("invite.privacyLimited", bundle: .module, requiresAccount: true) { _, arguments in
             guard let peerId = Self.peerId(from: arguments) else { return nil }
-            let ids = arguments.native("ids", as: [PeerId].self)
-                ?? (arguments.state["ids"]?.asList ?? []).compactMap { value in
-                    value.asInt.map { PeerId(Int64($0)) } ?? value.asString.flatMap(Int64.init).map { PeerId($0) }
-                }
             let forbidden = arguments.native("forbidden", as: [TelegramForbiddenInvitePeer].self) ?? []
-            return InvitePrivacyLimitedLoomLibrary.make(context: context, peerId: peerId, ids: ids, forbidden: forbidden)
+            return LoomScreenConfiguration(state: [
+                "peerId": .string(String(peerId.toInt64())),
+                "ids": .list((arguments.native("ids", as: [PeerId].self) ?? []).map { .string(String($0.toInt64())) }),
+                "forbidden": .list(forbidden.map { ["id": .string(String($0.peer.id.toInt64())), "canInviteWithPremium": .bool($0.canInviteWithPremium), "premiumRequiredToContact": .bool($0.premiumRequiredToContact)] }),
+            ])
         }
-        LoomScreenRegistry.register("invite.edit", bundle: .module) { context, arguments in
-            guard let peerId = Self.peerId(from: arguments) else { return nil }
-            return ClosureInviteLinkLoomLibrary.make(context: context, peerId: peerId)
-        }
-        LoomScreenRegistry.register("invite.links", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("invite.edit", bundle: .module)
+        LoomScreenRegistry.register("invite.details", bundle: .module)
+        LoomScreenRegistry.registerScreen("invite.links", bundle: .module, requiresAccount: true) { _, arguments in
             guard let peerId = Self.peerId(from: arguments) else { return nil }
             let isChannel = arguments.native("isChannel", as: Bool.self) ?? arguments.state["isChannel"]?.isTruthy ?? false
-            let manager = arguments.native("manager", as: InviteLinkPeerManager.self)
-            return InviteLinksLoomLibrary.make(context: context, peerId: peerId, isChannel: isChannel, manager: manager)
+            return LoomScreenConfiguration(state: ["peerId": .string(String(peerId.toInt64())), "isChannel": .bool(isChannel)])
         }
-        LoomScreenRegistry.register("invitelinks.joinrequests", bundle: .module) { context, arguments in
-            guard let peerId = Self.peerId(from: arguments),
-                  let manager = arguments.native("manager", as: PeerInvitationImportersContext.self) else {
-                return nil
+        LoomScreenRegistry.registerScreen("invitelinks.joinrequests", bundle: .module, requiresAccount: true) { _, arguments in
+            guard let context = arguments.account as? any AccountContextProtocol, let peerId = Self.peerId(from: arguments) else { return nil }
+            if let manager = arguments.native("manager", as: PeerInvitationImportersContext.self) {
+                InviteLinkShares.share(manager, account: context.account.id, peerId: peerId)
             }
-            let openInviteLinks = arguments.native("openInviteLinks", as: (() -> Void).self) ?? {}
-            return RequestJoinMemberListLoomLibrary.make(context: context, peerId: peerId, manager: manager, openInviteLinks: openInviteLinks)
+            let openInviteLinks = arguments.native("openInviteLinks", as: (() -> Void).self)
+            return LoomScreenConfiguration(state: ["peerId": .string(String(peerId.toInt64()))], onResult: { if $0.asString == "inviteLinks" { openInviteLinks?() } })
         }
     }
 

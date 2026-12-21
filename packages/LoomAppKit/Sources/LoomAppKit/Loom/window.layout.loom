@@ -1,0 +1,22 @@
+meta sensitive = true
+
+state plan = nil
+state tokens = nil
+
+on controls() {
+    plan = ["inset": tokens.windowControlsInset ?? 70,
+        "mainX": tokens.windowControlsX ?? 15, "mainY": tokens.windowControlsY ?? 8,
+        "panelX": tokens.panelControlsX ?? 10, "panelY": tokens.panelControlsY ?? 6]
+}
+
+func windowLeading(x, w, bar, trailing) = trailing && bar != nil ? bar - x - w : x
+
+on button(x, y, width, bar, dx, dy, trailing) {
+    plan = ["x": windowLeading(x + dx, width, bar, trailing), "y": y - dy]
+}
+
+on title(x, width, bar, trailing) {
+    plan = ["x": windowLeading(x, width, bar, trailing)]
+}
+
+Spacer()

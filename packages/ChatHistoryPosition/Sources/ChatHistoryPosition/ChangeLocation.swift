@@ -1,5 +1,3 @@
-import Foundation
-
 public enum ChangeLocation: Hashable, Codable {
     case end
     case start
@@ -10,27 +8,26 @@ public enum ChangeLocation: Hashable, Codable {
     public func map(pointPx p: Px, oldHeightPx h: Px, newHeightPx h2: Px) -> Px {
         let newHeight = max(0, h2)
         let delta = newHeight - h
+        let point: Px
         switch self {
         case .end, .whole:
-            return min(max(p, 0), newHeight)
+            point = p
         case .start:
-            return min(max(p + delta, 0), newHeight)
+            point = p + delta
         case .at(let y):
             if p < y {
-                return min(max(p, 0), newHeight)
+                point = p
+            } else if delta < 0 && p < y - delta {
+                point = y
+            } else {
+                point = p + delta
             }
-            if delta >= 0 {
-                return min(p + delta, newHeight)
-            }
-            if p < y - delta {
-                return min(max(y, 0), newHeight)
-            }
-            return min(max(p + delta, 0), newHeight)
         case .reflow:
             guard h > 0 else { return 0 }
             let scaled = (max(p, 0) * newHeight + h / 2) / h
             return min(scaled, newHeight)
         }
+        return min(max(point, 0), newHeight)
     }
 
     public func mapIntoRegroup(memberOffsetPx: Px, pointPx: Px, runHeightPx: Px, newHeightPx: Px) -> Px {

@@ -1,0 +1,9 @@
+component ProfileSolidAction(width, height, fill, radius) {
+    let tinted = count(fill) == 9 && !endsWith(lower(fill), "ff")
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height)
+        .background(radius == 0 ? fill : tinted ? "#00000029" : "card@0.84")
+        .hoverColor(radius == 0 ? "" : tinted ? "#FFFFFF20" : "chatListHover")
+        .ripple(radius == 0 ? "" : tinted ? "#FFFFFF30" : "track")
+        .cornerRadius(radius).clip()
+        .animation(duration: 0.12, curve: "easeOut")
+}

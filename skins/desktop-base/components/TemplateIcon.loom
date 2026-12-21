@@ -1,0 +1,3 @@
+component TemplateIcon(name, ink, width = nil, height = nil) {
+    ZStack { Image(name).opacity(0) }.frame(width: width, height: height).background(ink).mask(image: name).accessibility(role: "none")
+}

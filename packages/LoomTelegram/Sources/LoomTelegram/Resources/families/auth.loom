@@ -1,0 +1,183 @@
+component HeroGlow(colors, animated = false) {
+    if animated {
+        Rect().gradient(colors: colors, type: "radial", start: [0.5, 0.5], end: [1, 1])
+            .frame(width: 340, height: 340).keyframes(opacity: [0.55, 1], duration: 1.6, repeat: true, autoreverse: true, curve: "easeInOut")
+            .accessibility(role: "none")
+    } else {
+        Rect().gradient(colors: colors, type: "radial", start: [0.5, 0.5], end: [1, 1])
+            .frame(width: 340, height: 340).accessibility(role: "none")
+    }
+}
+component GlassStatusCard(appearance = nil) {
+    ZStack(alignment: .leading) { content }.glass(radius: 18, tintAlpha: 0.12, appearance: appearance, shadow: false, border: true)
+}
+component AuthHeader(title, animation = "", size = 140, centered = false) {
+    VStack(spacing: 0) {
+        if animation != "" { Media(animation).frame(width: size, height: size).accessibility(role: "none") }
+        Text(title).font(size: 22, weight: .medium).color(.text).textAlign(centered ? "center" : nil).padding(top: 20)
+    }.pixelCenter("round")
+}
+component AuthPhotoPicker(photo = "") {
+    ZStack {
+        Circle().fill(.accent).frame(width: 140, height: 140)
+        Image("theme:Icon_Register_AddPhoto:accentText").opacity(photo == "" ? 1 : 0)
+        Image(photo).contentMode("fill").frame(width: 140, height: 140).cornerRadius(70).id("photoImage")
+    }.pixelCenter("round").frame(width: 140, height: 140).cornerRadius(70)
+}
+component AuthUpdateBar(tint) {
+    ZStack { content }.fillWidth().frame(height: 40).glass(radius: 0, tint: tint, interactive: true)
+}
+component AuthProxyButton(image, connecting = false) {
+    Button {
+        ZStack {
+            Icon(name: image)
+            if connecting {
+                BusyIndicator(variant: .standard, tone: "primary").frame(width: 12, height: 12).offset(y: -1)
+            }
+        }.frame(width: 36, height: 36)
+    }.spacing(0).justify(.center).pixelCenter().frame(width: 36, height: 36).glass(radius: 18, interactive: true)
+}
+component AuthAccountPill(avatar) {
+    Button {
+        Picture(name: avatar).frame(width: 26, height: 26)
+        Icon(name: "theme:Icon_Double_Chevron:grayIcon")
+        Spacer()
+    }.spacing(2).padding(leading: 2).pixelCenter().frame(width: 60, height: 30).glass(radius: 15).pressScale(1.03).pressOpacity(1)
+}
+component AuthCodeTile(emoji = false) {
+    Button { content }.spacing(0).justify(.center).pixelCenter(emoji ? "round" : "floor").frame(width: 60, height: 60).glass(radius: 30)
+        .pressScale(1.03).pressOpacity(1)
+}
+component DatabaseUpgradeBar(width, fraction) {
+    ZStack(alignment: .leading) {
+        Rect().background("secondary@0.2").cornerRadius(2).frame(width: width, height: 4)
+        Rect().background(.accent).cornerRadius(2).frame(width: width * fraction, height: 4)
+    }.frame(width: width, height: 4).accessibility(role: "none")
+}
+component DatabaseUpgradePercent(value, smooth = false) {
+    ZStack(alignment: .center) {
+        Text("\(value)%").font(size: 12, weight: .medium).monospaced().smoothFonts(smooth).color(.secondary).textAlign(.end).lineLimit(1)
+            .frame(width: 44)
+    }.frame(width: 44, height: 4).accessibility(role: "none")
+}
+component RecoveryProgress(value) {
+    Progress(value).frame(height: 4).tint("accent").background("secondary@0.2")
+}
+component InvoicePhoto(image, width, height) {
+    Picture(name: image).frame(width: width, height: height).cornerRadius(5)
+}
+component TipChip(title, width, selected = false) {
+    Label(text: title, role: "textMedium", tone: selected ? "onColor" : "positive")
+        .padding(v: 10).frame(width: width).pixelCenter()
+        .background(selected ? "green" : "green@0.4").cornerRadius(5)
+}
+component AuthButton(title, enabled = true, loading = nil, variant = "primary") {
+    if variant == "next" {
+        Button {
+            Label(text: title, role: "listMedium", tone: "onAccent").lineLimit(1).textAlign(.center)
+        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(enabled ? .accent : .secondary)
+            .cornerRadius(18).pressScale(1.03).pressOpacity(1).disabled(!enabled)
+    } else {
+        Button {
+            if loading == nil {
+                Text(title).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
+            } else {
+                ButtonLoading(loading: loading, color: "accentText", size: 18) {
+                    Text(title).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
+                }
+            }
+        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(enabled ? "accent" : "secondary")
+            .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(!enabled)
+    }
+}
+component AuthField(lines = 1) {
+    ZStack(alignment: .topLeading) {
+        content
+        if lines > 1 { Rect().background(.separator).frame(width: 260, height: 1).margin(leading: 10, top: 40) }
+    }.frame(width: 280, height: lines * 40).background(.surface).cornerRadius(10, curve: "continuous")
+}
+component PhoneInput(country, separator = 0.5) {
+    ZStack(alignment: .top) {
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    Text(country).font(size: 15).color(.text).lineLimit(1)
+                    Spacer()
+                }.padding(leading: 10, top: 12, trailing: 24).fillWidth()
+                HStack(spacing: 0) {
+                    Spacer()
+                    Image("theme:Icon_GeneralNext:grayIcon").flipsForRightToLeft().frame(width: 7, height: 12).accessibility(role: "none")
+                }.padding(top: 14, trailing: 10).fillWidth()
+            }.frame(height: 40).fillWidth().id("country")
+                .accessibility(l10n("Login.countryLabel"), role: "button", value: country)
+                .pressOpacity(1)
+                .onTap { emit("country") }
+                .onMenu { emit("country") }
+                .onLongPress { emit("country") }
+            content
+        }
+        Divider().frame(width: 260, height: separator).margin(top: 40)
+    }.frame(width: 280, height: 80).background(.surface).cornerRadius(10)
+}
+component QrLoginCard(image, cycle, revealed, matrix, loading, title, steps) {
+    VStack(spacing: 0) {
+        ZStack {
+            for c in [cycle] key c {
+                ZStack {
+                    Image(image).frame(width: 210, height: 210)
+                        .opacity(revealed ? 1 : 0).animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 1.2)
+                        .accessibility(revealed ? l10n("VoiceOver.Login.QRCode") : "", role: revealed ? "image" : "none").id("qr-image")
+                    if matrix {
+                        ZStack {
+                            Media("auth:qr-matrix").frame(width: 186, height: 186).accessibility(role: "none")
+                            if loading {
+                                InfiniteProgress(nil, lineWidth: 1.5).color("#000000").frame(width: 40, height: 40)
+                                    .accessibility(role: "none").transition("|fade").animation(duration: 0.2, curve: "easeOut").id("qr-progress")
+                            }
+                        }.pixelCenter("round").frame(width: 210, height: 210).background("#ffffff").cornerRadius(10, curve: "continuous")
+                            .opacity(revealed ? 0 : 1).animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 1.2).id("qr-matrix")
+                    }
+                }.transition(.none)
+            }
+            Media("auth:qr-airplane").frame(width: 40, height: 40).accessibility(role: "none").id("qr-airplane")
+        }.frame(width: 210, height: 210).clip().id("qr")
+        Text(title).font(size: 18, weight: .medium).color(.text).lineLimit(2).textAlign(.center).padding(top: 20)
+        VStack(spacing: 10, alignment: .leading) {
+            for step, index in steps key index {
+                HStack(spacing: 10, alignment: .top) {
+                    ZStack(alignment: .topLeading) {
+                        Text(str(index + 1)).font(size: 13, weight: .medium).monospaced().color(.accentText).lineLimit(2).padding(leading: 6, top: 2)
+                    }.frame(width: 20, height: 20).background(.accent).cornerRadius(10).layoutDirection(.leftToRight)
+                    Text(step).font(size: 13).color(.text).markdown("medium").lineLimit(2).padding(top: 2, bottom: 6).frame(maxWidth: 350)
+                }
+            }
+        }.margin(top: 20).id("help")
+    }
+}
+component PasscodeField(verifying) {
+    HStack(spacing: 8) {
+        content
+        Button {
+            if verifying {
+                Spinner().frame(width: 18, height: 18).color(.accentIcon)
+            } else {
+                Image("icon.passcodeLogin")
+            }
+        }.spacing(0).justify(.center).pixelCenter().frame(width: 26, height: 26).background(verifying ? "#00000000" : "accentIcon").cornerRadius(13).pressScale(1.03).pressOpacity(1).disabled(verifying).id("submit")
+            .accessibility(l10n(verifying ? "Passcode.LockController.CheckingPasscode" : "VoiceOver.Common.Unlock"))
+            .onTap { emit("unlock") }
+    }.padding(leading: 14, trailing: 5).frame(width: 240, height: 36).glass(radius: 18)
+}
+component LockButton(title, icon = "") {
+    Button {
+        if icon != "" { Image(icon) }
+        Text(title).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(icon == "" ? "center" : nil)
+    }.justify(.center).pixelCenter("round").padding(h: 16).frame(height: 36).background(.accent)
+        .cornerRadius(18).pressScale(1.03).pressOpacity(1)
+}
+component FieldUnderline(error = false) {
+    Rect().background(error ? "red" : "separator")
+}
+component ServicePill(visible = true) {
+    ZStack { content }.background(visible ? "emptyChatService" : "#00000000").cornerRadius(10.5)
+}

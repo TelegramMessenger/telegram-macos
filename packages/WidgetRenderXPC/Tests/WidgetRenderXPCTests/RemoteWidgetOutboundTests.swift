@@ -31,51 +31,19 @@ final class RemoteWidgetOutboundTests: XCTestCase {
         func close() { closed = true }
     }
 
-    private final class Service: NSObject, NSXPCListenerDelegate, WidgetRenderServiceXPC {
-        private let lock = NSLock()
-        private var received: [String] = []
-        var messages: [String] { lock.lock(); defer { lock.unlock() }; return received }
-        func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-            connection.exportedInterface = WidgetRenderXPCInterface.service()
-            connection.exportedObject = self
-            connection.resume()
-            return true
-        }
-        func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void) { reply(nil) }
-        func prewarm(width: Double, scale: Double) {}
-        func load() {}
-        func send(_ json: String) { lock.lock(); received.append(json); lock.unlock() }
-        func setTheme(_ theme: String) {}
-        func setVisible(_ visible: Bool) {}
-        func setSize(width: Double, height: Double, scale: Double) {}
-        func setViewport(top: Double, height: Double) {}
-        func update(settings: Data) {}
-        func input(_ event: Data) {}
-        func ask(_ request: Data, reply: @escaping (Data) -> Void) { reply(Data()) }
-        func shown(frame: Int) {}
-        func destroy() {}
-    }
-
     private func drain(until condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(3)
-        while !condition(), Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.001))
-        }
-        XCTAssertTrue(condition())
+        XCTAssertTrue(spinMain(until: condition, timeout: 3, step: 0.001))
     }
 
-    private func withHost(asyncValidation: Bool = false, _ body: (Channel, WidgetHost, SandboxEngine, RemoteWidgetRenderer, DispatchQueue, Service) throws -> Void) throws {
+    private func withHost(asyncValidation: Bool = false, _ body: (Channel, WidgetHost, SandboxEngine, RemoteWidgetRenderer, DispatchQueue, StubRenderService) throws -> Void) throws {
         _ = NSApplication.shared
         QuickJSBackend.useNovaEverywhere()
         let channel = Channel()
         SandboxEngine.remoteChannelFactory = { _, _ in channel }
         defer { SandboxEngine.remoteChannelFactory = nil }
-        let service = Service()
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        defer { listener.invalidate() }
-        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: listener.endpoint), theme: "light", width: 320, selectsTextByDefault: false)
+        let service = StubRenderService()
+        defer { service.listener.invalidate() }
+        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: service.listener.endpoint), theme: "light", width: 320, selectsTextByDefault: false)
         var options = WidgetHost.Options()
         options.asyncValidation = asyncValidation
         let host = try WidgetHost(html: "<p>x</p>", options: options, rendererFactory: { _, _, _ in renderer })

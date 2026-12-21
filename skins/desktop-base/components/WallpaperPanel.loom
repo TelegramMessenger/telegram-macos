@@ -1,0 +1,4 @@
+component WallpaperPanel() {
+    ZStack(alignment: .topLeading) { content }
+        .glass(radius: 20, tint: "#292b36", tintAlpha: 0.3, appearance: "dark")
+}

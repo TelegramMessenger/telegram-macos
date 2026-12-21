@@ -1,0 +1,103 @@
+test "grouped attachments center in the row and hit the same half-open tile bounds" {
+    handle("configure", args: [["tiles": [["x": 0, "y": 0, "w": 100, "h": 100], ["x": 104, "y": 0, "w": 100, "h": 100]],
+        "width": 224, "height": 112, "albumWidth": 204]])
+    expect(state("frames")[0].x == 10 && state("frames")[0].y == 6)
+    expect(state("frames")[1].x == 114)
+    handle("pick", args: [["x": 10, "y": 6], 2])
+    expect(state("picked") == 0)
+    handle("pick", args: [["x": 110, "y": 6], 2])
+    expect(state("picked") == nil)
+    handle("pick", args: [["x": 114, "y": 6], 2])
+    expect(state("picked") == 1)
+    handle("pick", args: [["x": 114, "y": 6], 1])
+    expect(state("picked") == nil)
+    handle("pick", args: [["x": 114, "y": 106], 2])
+    expect(state("picked") == nil)
+    handle("placeEdit", args: [1, ["w": 60, "h": 30]])
+    expect(state("editPosition").x == 149 && state("editPosition").y == 71)
+}
+
+test "dragging keeps the cursor anchored when a tile shrinks and reclamps at release" {
+    handle("configure", args: [["tiles": [["x": 0, "y": 0, "w": 300, "h": 150], ["x": 0, "y": 154, "w": 300, "h": 146]],
+        "width": 324, "height": 312, "albumWidth": 300]])
+    handle("hover", args: [["x": 87, "y": 56]])
+    expect(state("hovered") == 0)
+    handle("beginDrag", args: [["x": 87, "y": 56], 2])
+    expect(state("dragIndex") == 0)
+    handle("hover", args: [["x": 117, "y": 76]])
+    expect(state("hovered") == nil)
+    handle("moveDrag", args: [["x": 117, "y": 76], ["x": 12, "y": 6, "w": 300, "h": 150]])
+    expect(state("dragFrame").x == 94.5 && state("dragFrame").y == 61)
+    expect(state("dragFrame").w == 150 && state("dragFrame").h == 75)
+    handle("moveDrag", args: [["x": 127, "y": 72], ["x": 94.5, "y": 61, "w": 150, "h": 75]])
+    expect(state("dragFrame").x == 104.5 && state("dragFrame").y == 57)
+    handle("endDrag", args: [["x": -5, "y": 190]])
+    expect(state("target") == 1)
+    expect(state("dragIndex") == nil && state("dragFrame") == nil)
+}
+
+test "a release on the source tile or a gap is cancelled" {
+    handle("configure", args: [["tiles": [["x": 0, "y": 0, "w": 100, "h": 100], ["x": 104, "y": 0, "w": 100, "h": 100]],
+        "width": 224, "height": 112, "albumWidth": 204]])
+    handle("beginDrag", args: [["x": 20, "y": 10], 2])
+    handle("endDrag", args: [["x": 20, "y": 10]])
+    expect(state("target") == nil && state("dragIndex") == nil)
+    handle("beginDrag", args: [["x": 20, "y": 10], 2])
+    handle("endDrag", args: [["x": 102, "y": 10]])
+    expect(state("target") == nil && state("dragIndex") == nil)
+}
+
+test "keyboard reorder stays in bounds and does not interrupt a pointer drag" {
+    handle("configure", args: [["tiles": [["x": 0, "y": 0, "w": 100, "h": 100], ["x": 104, "y": 0, "w": 100, "h": 100]],
+        "width": 224, "height": 112, "albumWidth": 204]])
+    handle("moveByKey", args: [0, 1, 2])
+    expect(state("target") == 1)
+    handle("moveByKey", args: [1, 1, 2])
+    expect(state("target") == nil)
+    handle("moveByKey", args: [1, -1, 2])
+    expect(state("target") == 0)
+    handle("beginDrag", args: [["x": 20, "y": 10], 2])
+    handle("moveByKey", args: [0, 1, 2])
+    expect(state("target") == nil && state("dragIndex") == 0)
+}
+
+test "the album mounts two keyed media surfaces and moves the selected URL" {
+    handle("configure", args: [["tiles": [
+        ["key": "a", "facts": ["kind": "photo", "image": true, "deletable": true], "x": 0, "y": 0, "w": 100, "h": 100],
+        ["key": "b", "facts": ["kind": "video", "video": true, "videoFile": true, "deletable": true], "x": 104, "y": 0, "w": 100, "h": 100]
+    ], "width": 224, "height": 112, "albumWidth": 204, "amount": 25]])
+    expect(element("tile.a").frame.x == 10 && element("tile.a").frame.y == 6)
+    expect(element("tile.b").frame.x == 114 && element("tile.b").frame.width == 100)
+    expect(element("paidPillText").text == "🤡 25")
+    handle("hover", args: [["x": 120, "y": 24]])
+    expect(element("bbar").frame.width == (persistentControls ? 48 : 60) && !element("bpaint").exists)
+    expect(!persistentControls || element("bmore").frame.y == 11)
+    tap(persistentControls ? "bmore" : "bcrop")
+    expectEvent("edit", args: ["b"], count: persistentControls ? 0 : 1)
+    expectEvent("showEditMenu", args: ["b", attachmentActions(["video": true, "deletable": true], 0, 1)], count: persistentControls ? 1 : 0)
+    handle("tileMenu", args: [120, 30])
+    expectEvent("attachmentMenu", args: ["b", 120, 30], count: 1)
+    handle("tileDrag", args: [30, 30, 20, 0, true, false])
+    expect(!element("bbar").exists && state("dragIndex") == 0)
+    handle("tileDrag", args: [30, 30, 100, 0, false, true])
+    expectEvent("albumMove", args: ["a", "b"], count: 1)
+    handle("tileAction", args: [1, "earlier"])
+    expectEvent("albumMove", args: ["b", "a"], count: 1)
+    handle("tileAction", args: [0, "paint"])
+    expectEvent("paint", args: ["a"], count: 1)
+}
+
+test "the album clears the rendering overlay when an edit completes" {
+    handle("configure", args: [["width": 140, "height": 112, "albumWidth": 120, "tiles": [["key": "a", "x": 0, "y": 0, "w": 120, "h": 100, "facts": ["kind": "photo", "preview": "previewRendering:a"]]]]])
+    expect(element("renderingOverlay").exists && element("renderingOverlay").frame.width == 120)
+    expect(element("renderingBackdrop").frame.width == 48)
+    handle("configure", args: [["width": 140, "height": 112, "albumWidth": 120, "tiles": [["key": "a", "x": 0, "y": 0, "w": 120, "h": 100, "facts": ["kind": "photo"]]]]])
+    expect(!element("renderingOverlay").exists)
+}
+
+test "album buttons center on narrow tiles and hide on tiny ones" {
+    expect(albumButtons(["x": 5, "y": 7, "w": 100, "h": 100]).x == 52)
+    expect(albumButtons(["x": 5, "y": 7, "w": 37, "h": 60]).vertical)
+    expect(albumButtons(["x": 5, "y": 7, "w": 37, "h": 60]).x == 8)
+    expect(!albumButtons(["x": 5, "y": 7, "w": 37, "h": 28]).visible)
+}

@@ -1,0 +1,79 @@
+test "usage hides at or below 1 MiB and formats prettySized rounded above it" {
+    expect(contains(element("storage").text, "2.1 GB"))
+    expect(!contains(element("network").text, "MB"))
+
+    set(data: ["ready": true, "storage": 1048577, "network": 2560000000, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": nil], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 10485760], "file": ["privateChats": false, "groups": false, "channels": false, "fileSize": nil], "resetEnabled": false, "folder": "~/Downloads", "autoplayGifs": true, "autoplayVideos": true, "proxy": "disabled", "canSensitive": false, "sensitive": false])
+    expect(contains(element("storage").text, "1.0 MB"))
+    expect(contains(element("network").text, "2.6 GB"))
+
+    set(data: ["ready": true, "storage": 12345678, "network": 1000000000000, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": nil], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 10485760], "file": ["privateChats": false, "groups": false, "channels": false, "fileSize": nil], "resetEnabled": false, "folder": "~/Downloads", "autoplayGifs": true, "autoplayVideos": true, "proxy": "disabled", "canSensitive": false, "sensitive": false])
+    expect(contains(element("storage").text, "12.3 MB"))
+    expect(contains(element("network").text, "1 TB"))
+}
+
+test "autodownload size labels match Swift fixtures across all boundaries" {
+    expect(contains(element("video").text, "Up to 10 MB for all chats"))
+
+    set(data: ["ready": true, "storage": nil, "network": nil, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": 512], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1536], "file": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1048575], "resetEnabled": false, "folder": "", "autoplayGifs": false, "autoplayVideos": false, "proxy": "disabled", "canSensitive": false, "sensitive": false])
+    expect(contains(element("photo").text, "Up to 512 B for all chats"))
+    expect(contains(element("video").text, "Up to 1 KB for all chats"))
+    expect(contains(element("file").text, "Up to 1023 KB for all chats"))
+
+    set(data: ["ready": true, "storage": nil, "network": nil, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1048576], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1572864], "file": ["privateChats": true, "groups": true, "channels": true, "fileSize": 10485759], "resetEnabled": false, "folder": "", "autoplayGifs": false, "autoplayVideos": false, "proxy": "disabled", "canSensitive": false, "sensitive": false])
+    expect(contains(element("photo").text, "Up to 1,0 MB for all chats"))
+    expect(contains(element("video").text, "Up to 1,5 MB for all chats"))
+    expect(contains(element("file").text, "Up to 9,10 MB for all chats"))
+
+    set(data: ["ready": true, "storage": nil, "network": nil, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1073741824], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 2147483647], "file": ["privateChats": true, "groups": true, "channels": true, "fileSize": 2097152000], "resetEnabled": false, "folder": "", "autoplayGifs": false, "autoplayVideos": false, "proxy": "disabled", "canSensitive": false, "sensitive": false])
+    expect(contains(element("photo").text, "Up to 1 GB for all chats"))
+    expect(contains(element("video").text, "Up to 1,5 GB for all chats"))
+    expect(contains(element("file").text, "Up to 1,9 GB for all chats"))
+}
+
+test "rows open their pages and write their settings" {
+    scenario("everything")
+    tap("storage")
+    expectCall("ui.open", args: ["storage.usage", [:], "push"], count: 1)
+    tap("network")
+    expectCall("ui.open", args: ["settings.network_usage", [:], "push"], count: 1)
+    tap("photo")
+    expectCall("ui.open", args: ["settings.auto_download", ["category": "photo", "heading": "DataAndStorage.AutomaticDownload.Photo"], "push"], count: 1)
+    tap("folder")
+    expectCall("ui.pickFolder", args: ["folderPicked"], count: 1)
+    tap("proxy")
+    expectCall("ui.open", args: ["proxy.list", [:], "push"], count: 1)
+    tap("export")
+    expectCall("navigate.export", count: 1)
+    scroll(to: 120)
+    tap("transcription")
+    expectCall("ui.open", args: ["settings.transcription", [:], "push"], count: 1)
+    scroll(to: 0)
+    tap("autoDownload")
+    expectCall("dataStorage.setAutoDownload", args: [false], count: 1)
+    tap("autoplayVideos")
+    expectCall("dataStorage.setAutoplayVideos", args: [true], count: 1)
+    tap("sensitive")
+    expectCall("dataStorage.setSensitive", args: [false, false], count: 1)
+}
+
+test "categories and reset do nothing while auto-download is off" {
+    scenario("off")
+    tap("video")
+    expectCall("ui.open", count: 0)
+    tap("reset")
+    expectCall("ui.confirm", count: 0)
+}
+
+test "the export row is always offered with its explanation" {
+    expect(contains(element("export").text, "Export Telegram Data"))
+}
+
+test "the export row stays when auto-download is off" {
+    scenario("off")
+    expect(contains(element("export").text, "Export Telegram Data"))
+}
+
+test "the age verification cooldown names its end in the app language" {
+    expect(verifyAgainText(["until": 1767225660, "now": 1767225600, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "You will be able to verify yourself again today at " + padStart(str(dateParts(1767225660).hour), 2, "0") + ":" + padStart(str(dateParts(1767225660).minute), 2, "0"))
+    expect(contains(verifyAgainText(["until": 1767225600 + 86400 * 3, "now": 1767225600, "dates": ["h12": false, "monthFirst": false, "separator": "."]]), "again Jan "))
+}

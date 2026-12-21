@@ -1,0 +1,7 @@
+meta artwork = "PollPercentage"
+
+state percent = 0
+state incoming = false
+state bubbled = false
+
+PollPercentage(percent: percent, incoming: incoming, bubbled: bubbled)

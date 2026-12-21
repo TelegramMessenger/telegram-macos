@@ -1,43 +1,56 @@
 import ui
-import chatStaged
+import format
+
+func stagedCaption(f) {
+    let details = filter([f.duration > 0 ? format.duration(round(f.duration)) : "", f.sizeText ?? ""], field => field != "")
+    let ext = upper(f.extension ?? "")
+    return f.coordinates != nil ? (f.address != "" ? f.address : fixed(f.coordinates[0], 5) + ", " + fixed(f.coordinates[1], 5))
+        : f.itemCount != nil ? l10nPlural("Chat.InputStagedFilesView.ItemCount", f.itemCount)
+        : join((ext != "" ? [ext] : (count(details) == 0 ? [l10n("Chat.InputStagedFilesView.File")] : [])) + details, " · ")
+}
+
+func stagedReveal(s, prefix) = count(s.files) > (s.previousCount ?? 0) ? prefix + "tile." + str(s.files[count(s.files) - 1].id) : ""
+
+func stagedMenuItems(f) = (f.image ? [["title": l10n("Chat.InputStagedFilesView.Edit"), "id": "edit", "icon": "menu_edit"]] : [])
+    + (f.local ? [["title": l10n("Chat.InputStagedFilesView.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"], ["separator": true]] : [])
+    + [["title": l10n("Chat.InputStagedFilesView.Remove"), "id": "remove", "icon": "menu_delete", "destructive": true]]
 
 component ChatInputStagedPart(key, st) {
     let idp = key == "" ? "" : key + "."
     let s = st.s
-    ScrollView(.horizontal, reveal: s.reveal) {
+    ScrollView(.horizontal, reveal: stagedReveal(s, idp)) {
         HStack(alignment: .top, spacing: 8) {
             for f in s.files key f.id {
-                ZStack(alignment: .topLeading) {
+                let width = f.image ? 64 : 200
+                ChatInputStagedTile(s: s, id: idp + "tile." + str(f.id), width: width) {
                     if f.image {
-                        Image(f.thumb).frame(width: 64, height: 64).contentMode("fill").cornerRadius(12, curve: "continuous").clip()
+                        ChatInputStagedThumb(name: f.thumb)
                     } else {
-                        Image(f.thumb).frame(width: 40, height: 40).contentMode("fit").margin(leading: 12, top: 12)
-                        Text(f.name).font(size: 13, weight: .medium).color(.text).lineLimit(1).lineBreak(.middle).frame(maxWidth: 112).margin(leading: 62, top: f.nameY)
-                        Text(f.info).font(size: 11).color(f.infoColor).lineLimit(1).frame(maxWidth: 132).margin(leading: 62, top: f.infoY)
+                        Picture(name: f.thumb).frame(width: 40, height: 40).contentMode("fit").margin(leading: 12, top: 12)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(text: f.name, role: .textMedium).lineLimit(1).lineBreak(.middle).frame(maxWidth: 112).id(idp + "fileName." + str(f.id))
+                            TintedLabel(text: stagedCaption(f), font: 11, ink: s.infoColor).lineLimit(1).frame(maxWidth: 132).id(idp + "fileInfo." + str(f.id))
+                        }.frame(height: 64).justify(.center).margin(leading: 62)
                     }
-                    ZStack(alignment: .center) {
-                        Image(s.remove).frame(width: s.removeW, height: s.removeH)
-                    }
-                        .id(idp + "remove." + str(f.id))
-                        .frame(width: 20, height: 20)
-                        .background("#0000008c")
-                        .cornerRadius(10, curve: "continuous")
+                    ChatInputStagedRemove(s: s, id: idp + "remove." + str(f.id))
                         .pressScale(1.03)
-                        .margin(leading: f.w - 24, top: 4)
-                        .accessibility(s.removeLabel, role: "button")
-                        .onTap { chatStaged.remove(f.id) }
+                        .margin(leading: width - 24, top: 4)
+                        .accessibility(l10n("Chat.InputStagedFilesView.Remove"), role: "button")
+                        .onTap { emit("partRemove", key, f.id) }
                 }
-                    .id(idp + "tile." + str(f.id))
-                    .frame(width: f.w, height: 64)
-                    .background(s.bg)
-                    .cornerRadius(12, curve: "continuous")
                     .clip()
                     .pressScale(1.03)
                     .accessibility(f.name, role: "button")
                     .tooltip(f.name)
-                    .onTap { if f.image { chatStaged.edit(f.id) } }
-                    .onMenu { ui.menu("stagedPicked", chatStaged.menu(f.id)) }
-                    .onLongPress { ui.menu("stagedPicked", chatStaged.menu(f.id)) }
+                    .onTap { if f.image { emit("partEdit", key, f.id) } }
+                    .onMenu {
+                        let picked = await ui.menu(stagedMenuItems(f))
+                        if picked == "edit" { emit("partEdit", key, f.id) } else if picked == "finder" { emit("partFinder", key, f.id) } else if picked == "remove" { emit("partRemove", key, f.id) }
+                    }
+                    .onLongPress {
+                        let picked = await ui.menu(stagedMenuItems(f))
+                        if picked == "edit" { emit("partEdit", key, f.id) } else if picked == "finder" { emit("partFinder", key, f.id) } else if picked == "remove" { emit("partRemove", key, f.id) }
+                    }
                     .transition("springGrow@0.5|shrink@0")
                     .animation(duration: 0.2, curve: "easeOut")
             }

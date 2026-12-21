@@ -1,0 +1,109 @@
+test "seed 0 retains its original suggestion" {
+    set(suggestedName: ["adjectiveSeed": 0, "accent": ["r": 12, "g": 12, "b": 12], "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Ancient Jet")
+}
+
+test "seed 1 retains its original suggestion" {
+    set(suggestedName: ["adjectiveSeed": 1, "accent": ["r": 12, "g": 12, "b": 12], "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Antique Jet")
+}
+
+test "seed 12 retains its original suggestion" {
+    set(suggestedName: ["adjectiveSeed": 12, "accent": ["r": 12, "g": 12, "b": 12], "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Classic Jet")
+}
+
+test "seed 43 retains its original suggestion" {
+    set(suggestedName: ["adjectiveSeed": 43, "accent": ["r": 12, "g": 12, "b": 12], "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Frozen Jet")
+}
+
+test "seed 83 retains its original suggestion" {
+    set(suggestedName: ["adjectiveSeed": 83, "accent": ["r": 12, "g": 12, "b": 12], "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Sunny Jet")
+}
+
+test "seed 106 retains its original suggestion" {
+    set(suggestedName: ["adjectiveSeed": 106, "accent": ["r": 12, "g": 12, "b": 12], "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Winsome Jet")
+}
+
+test "seed 107 retains its original suggestion" {
+    set(suggestedName: ["adjectiveSeed": 107, "accent": ["r": 12, "g": 12, "b": 12], "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Ancient Jet")
+}
+
+test "seed 4294967295 retains its original suggestion" {
+    set(suggestedName: ["adjectiveSeed": 4294967295, "accent": ["r": 12, "g": 12, "b": 12], "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Divine Jet")
+}
+
+
+test "a supplied adjective still supplies the initial name" {
+    set(suggestedName: ["adjective": "Classic", "accent": ["r": 12, "g": 12, "b": 12],
+        "colors": [["name": "Jet", "r": 12, "g": 12, "b": 12]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Classic Jet")
+}
+test "suggestion matches native palette 0" {
+    set(suggestedName: ["adjective": "Ancient", "accent": ["b": 204, "g": 129, "r": 36], "colors": [["b": 198, "g": 105, "name": "Indigo", "r": 79], ["b": 161, "g": 91, "name": "Azure", "r": 49], ["b": 158, "g": 81, "name": "Sapphire", "r": 47]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Ancient Indigo")
+}
+
+test "suggestion matches native palette 3" {
+    set(suggestedName: ["adjective": "Ancient", "accent": ["b": 66, "g": 66, "r": 66], "colors": [["b": 79, "g": 69, "name": "Charcoal", "r": 54], ["b": 81, "g": 64, "name": "Eggplant", "r": 97], ["b": 53, "g": 35, "name": "Steel", "r": 38]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Ancient Charcoal")
+}
+
+test "suggestion matches native palette 5" {
+    set(suggestedName: ["adjective": "Ancient", "accent": ["b": 194, "g": 198, "r": 169], "colors": [["b": 194, "g": 198, "name": "Opal", "r": 169], ["b": 192, "g": 192, "name": "Silver", "r": 192], ["b": 173, "g": 223, "name": "Moss", "r": 173]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Ancient Opal")
+}
+
+test "suggestion matches a tied distance keeps the first native candidate" {
+    set(suggestedName: ["adjective": "Ancient", "accent": ["r": 128, "g": 23, "b": 16], "colors": [["b": 23, "g": 45, "name": "Sienna", "r": 136], ["b": 9, "g": 1, "name": "Maple", "r": 120], ["b": 25, "g": 45, "name": "Mocha", "r": 120]]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Ancient Sienna")
+}
+
+test "the original theme color catalog keeps all entries" {
+    expect(count(themeColorCatalog) == 99)
+    expect(themeColorCatalog[0][0] == "8e0000" && themeColorCatalog[0][1] == "Berry")
+    expect(themeColorCatalog[98][0] == "54a5f8" && themeColorCatalog[98][1] == "Blue")
+}
+
+test "omitting colors decodes themeColorCatalog hex values in the document" {
+    set(suggestedName: ["adjectiveSeed": 0, "accent": ["r": 142, "g": 0, "b": 0]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Ancient Berry")
+}
+
+test "catalog matching picks the nearest named color for day classic accent" {
+    set(suggestedName: ["adjectiveSeed": 12, "accent": ["r": 36, "g": 129, "b": 204]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Classic Indigo")
+}
+
+test "catalog matching picks exact last catalog entry" {
+    set(suggestedName: ["adjectiveSeed": 1, "accent": ["r": 84, "g": 165, "b": 248]])
+    handle("change", args: ["suggestedName"])
+    expect(name == "Antique Blue")
+}
+
+test "the app accent suggests the name" {
+    set(appearance: ["accent": "#2481CC"])
+    handle("change", args: ["appearance"])
+    expect(suggestedName.accent == ["r": 36, "g": 129, "b": 204])
+    expect(endsWith(name, " Indigo"))
+}

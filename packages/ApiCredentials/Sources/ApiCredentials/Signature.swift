@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import Security
 import CommonCrypto
 
@@ -40,9 +40,8 @@ internal func evaluateApiData() -> String? {
         }
     }
     var digest = [UInt8](repeating: 0, count:Int(CC_SHA1_DIGEST_LENGTH))
-    certsData.withUnsafeBytes {
-        _ = CC_SHA1($0, CC_LONG(certsData.count), &digest)
-    }
+    let certsBytes = [UInt8](certsData)
+    _ = CC_SHA1(certsBytes, CC_LONG(certsBytes.count), &digest)
     let hexBytes = digest.map { String(format: "%02hhx", $0) }
     return hexBytes.joined()
 }

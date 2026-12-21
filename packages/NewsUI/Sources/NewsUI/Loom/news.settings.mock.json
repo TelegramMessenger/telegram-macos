@@ -1,0 +1,36 @@
+{
+  "width": 400,
+  "height": 1000,
+  "libraries": {
+    "newsSettings.languages": {
+      "value": [
+        {"code": "en", "title": "English"},
+        {"code": "de", "title": "German"},
+        {"code": "ru", "title": "Russian"}
+      ]
+    }
+  },
+  "scenarios": {
+    "full": {
+      "state": {
+        "settings": {"excludeArchive": true, "filterIds": [3], "openAdded": false, "translateTo": "en", "doNotTranslate": ["ru"]},
+        "folders": [{"id": 2, "title": "Work"}, {"id": 3, "title": "News"}],
+        "interests": {"loaded": true, "failed": false, "categories": [
+          {"id": 1, "title": "Tech", "emoji": "💻", "selected": true},
+          {"id": 2, "title": "Art", "emoji": "", "selected": true},
+          {"id": 3, "title": "Sports", "emoji": "", "selected": false}
+        ]},
+        "mode": 1,
+        "hiddenPage": {"count": 4}
+      }
+    },
+    "failed": {
+      "state": {
+        "settings": {"excludeArchive": false, "filterIds": [2, 3], "openAdded": false, "translateTo": "de", "doNotTranslate": ["en", "ru"]},
+        "interests": {"loaded": true, "failed": true, "categories": []},
+        "mode": 0,
+        "hiddenPage": {"count": 0}
+      }
+    }
+  }
+}

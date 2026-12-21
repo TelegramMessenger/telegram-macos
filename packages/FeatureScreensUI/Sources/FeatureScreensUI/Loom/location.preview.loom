@@ -1,0 +1,93 @@
+meta presentation = "modal"
+meta background = "card"
+meta modalBackground = "card"
+meta width = 420
+meta height = 560
+
+import app
+import navigate
+import ui
+
+state venue = ["latitude": 0, "longitude": 0, "title": nil, "address": nil]
+state userLocation = nil
+state locateButton = ["image": "icon.locationMapLocated", "label": "VoiceOver.Common.Location"]
+state focus = nil
+state span = 0.05
+state focusRevision = 0
+
+func mapRequest() {
+    let center = focus ?? venue
+    return "venue-preview:\(center.latitude),\(center.longitude),\(span),\(focusRevision)"
+}
+func centerMap(target, delta) {
+    focus = target
+    span = delta
+    focusRevision += 1
+}
+func radians(degrees) = degrees * 3.141592653589793 / 180
+func metersBetween(from, to) {
+    let h = pow(sin(radians(to.latitude - from.latitude) / 2), 2) + cos(radians(from.latitude)) * cos(radians(to.latitude)) * pow(sin(radians(to.longitude - from.longitude) / 2), 2)
+    return 2 * 6371008.8 * atan2(sqrt(h), sqrt(1 - h))
+}
+func coordinateText() = "\(venue.latitude), \(venue.longitude)"
+func distanceText() = userLocation == nil ? coordinateText() : l10n("LocationPreview.DistanceAway", app.formatDistance(metersBetween(venue, userLocation)))
+func details() = venue.address == nil ? distanceText() : "\(venue.address) \(l10n("bullet")) \(distanceText())"
+
+on open(id) {
+    if id == "map_data" {
+        centerMap(venue, 0.005)
+    }
+}
+
+on rightButton() {
+    if userLocation != nil {
+        centerMap(userLocation, 0.005)
+    }
+}
+
+on primary() {
+    let url = "https://maps.google.com/maps?q=\(fixed(venue.latitude, 6)),\(fixed(venue.longitude, 6))"
+    ui.done()
+    navigate.link(url)
+}
+
+component MapCircleButton(image, label, id) {
+    IconAction(variant: .map, image: image)
+        .id(id).accessibility(l10n(label), role: "button")
+}
+
+component VenuePill() {
+    MapPill(title: venue.title ?? l10n("LocationPreview.Location"), detail: details())
+        .id("map_data")
+        .accessibility(venue.title ?? l10n("LocationPreview.Location"), role: "button", value: venue.address)
+        .onTap { emit("open", "map_data") }
+}
+
+LocationPreviewPage {
+    ZStack(alignment: .topLeading) {
+        Media(mapRequest())
+            .fillWidth().fillHeight().id("map")
+            .onChange {
+                if newValue == "pin" {
+                    centerMap(venue, 0.05)
+                } else {
+                    userLocation = newValue
+                }
+            }
+        VStack(spacing: 0) {
+            HStack(spacing: 10, alignment: .center) {
+                MapCircleButton(image: "icon.modalClose", label: "Navigation.Close", id: "close").onTap { ui.done() }
+                Spacer()
+                VenuePill().frame(maxWidth: 260)
+                Spacer()
+                MapCircleButton(image: locateButton.image, label: locateButton.label, id: "locate").onTap { emit("rightButton") }
+                    .opacity(userLocation == nil ? 0.5 : 1)
+            }.padding(h: 14, top: 14)
+            Spacer()
+            ActionButton(variant: .prominent, title: l10n("LocationPreview.OpenInMaps"))
+                .id("open-maps").accessibility(l10n("LocationPreview.OpenInMaps"), role: "button")
+                .onTap { emit("primary") }
+                .alignSelf(.center).margin(bottom: 44)
+        }.fillWidth().fillHeight().aboveNatives()
+    }.fillWidth().fillHeight()
+}

@@ -1,0 +1,21 @@
+test "Disconnect asks first, then removes that session once" {
+    tap("logout-1")
+    expectCall("ui.confirm", count: 1)
+    expectCall("webSessions.remove", args: ["1"], count: 1)
+    expect(pending == [])
+}
+
+test "a pending Disconnect ignores another tap on it" {
+    set(pending: ["1"])
+    handle("logout", args: ["1"])
+    expectCall("ui.confirm", count: 0)
+    expectCall("webSessions.remove", count: 0)
+}
+
+test "a failed Disconnect gives the button back with the error" {
+    scenario("removeFails")
+    tap("logout-2")
+    expectCall("webSessions.remove", args: ["2"], count: 1)
+    expect(pending == [])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}

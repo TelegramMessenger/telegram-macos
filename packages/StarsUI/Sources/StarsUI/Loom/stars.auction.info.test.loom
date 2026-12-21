@@ -1,0 +1,11 @@
+test "the drop size comes from the host and falls back to 50" {
+    set(roundSize: 20)
+    expect(giftsPerRound() == 20)
+    set(roundSize: nil)
+    expect(giftsPerRound() == 50)
+}
+
+test "Understood closes the sheet" {
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}

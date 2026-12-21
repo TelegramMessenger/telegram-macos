@@ -1,0 +1,292 @@
+{
+  "width": 340,
+  "height": 160,
+  "scenarios": {
+    "default": {
+      "state": {
+        "rec": {
+          "part": "hud",
+          "w": 340,
+          "h": 50,
+          "hud": {
+            "accent": "#ff3b30",
+            "text": "#ffffffff",
+            "duration": 12.37,
+            "hint": "Release outside to cancel",
+            "statusWidth": 60,
+            "scale": 2,
+            "hintW": 180,
+            "hintWrap": 180
+          },
+          "overlay": {
+            "circle": "#00000000",
+            "level": 0,
+            "label": "",
+            "icon": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            }
+          },
+          "lock": {
+            "progress": 0,
+            "scale": 1,
+            "bg": "#00000000",
+            "border": "#00000000",
+            "head": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            },
+            "body": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            },
+            "arrow": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      }
+    },
+    "hudLong": {
+      "state": {
+        "rec": {
+          "part": "hud",
+          "w": 340,
+          "h": 50,
+          "hud": {
+            "accent": "#ff3b30",
+            "text": "#ffffffff",
+            "duration": 3725.5,
+            "hint": "Release outside to cancel",
+            "statusWidth": 60,
+            "scale": 2,
+            "hintW": 180,
+            "hintWrap": 180
+          },
+          "overlay": {
+            "circle": "#00000000",
+            "level": 0,
+            "label": "",
+            "icon": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            }
+          },
+          "lock": {
+            "progress": 0,
+            "scale": 1,
+            "bg": "#00000000",
+            "border": "#00000000",
+            "head": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            },
+            "body": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            },
+            "arrow": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      }
+    },
+    "overlay": {
+      "state": {
+        "rec": {
+          "part": "overlay",
+          "w": 160,
+          "h": 160,
+          "hud": {
+            "accent": "#ff3b30",
+            "text": "#ffffffff",
+            "duration": 12.37,
+            "hint": "Release outside to cancel",
+            "statusWidth": 60,
+            "scale": 2,
+            "hintW": 180,
+            "hintWrap": 180
+          },
+          "overlay": {
+            "inside": true,
+            "accent": "#3390ec",
+            "red": "#ff3b30",
+            "level": 0.2,
+            "state": "voice",
+            "icon": {
+              "name": "icon.mic",
+              "w": 24,
+              "h": 24
+            }
+          },
+          "lock": {
+            "progress": 0,
+            "scale": 1,
+            "bg": "#00000000",
+            "border": "#00000000",
+            "head": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            },
+            "body": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            },
+            "arrow": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      }
+    },
+    "overlayRed": {
+      "state": {
+        "rec": {
+          "part": "overlay",
+          "w": 160,
+          "h": 160,
+          "hud": {
+            "accent": "#ff3b30",
+            "text": "#ffffffff",
+            "duration": 12.37,
+            "hint": "Release outside to cancel",
+            "statusWidth": 60,
+            "scale": 2,
+            "hintW": 180,
+            "hintWrap": 180
+          },
+          "overlay": {
+            "inside": false,
+            "accent": "#3390ec",
+            "red": "#ff3b30",
+            "level": 0.2,
+            "state": "video",
+            "icon": {
+              "name": "icon.mic",
+              "w": 24,
+              "h": 24
+            }
+          },
+          "lock": {
+            "progress": 0,
+            "scale": 1,
+            "bg": "#00000000",
+            "border": "#00000000",
+            "head": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            },
+            "body": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            },
+            "arrow": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      }
+    },
+    "lock": {
+      "state": {
+        "rec": {
+          "part": "lock",
+          "w": 40,
+          "h": 80,
+          "hud": {
+            "accent": "#ff3b30",
+            "text": "#ffffffff",
+            "duration": 12.37,
+            "hint": "Release outside to cancel",
+            "statusWidth": 60,
+            "scale": 2,
+            "hintW": 180,
+            "hintWrap": 180
+          },
+          "overlay": {
+            "circle": "#00000000",
+            "level": 0,
+            "label": "",
+            "icon": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            }
+          },
+          "lock": {
+            "progress": 0.3,
+            "scale": 2,
+            "bg": "#1c1c1e",
+            "border": "#3a3a3c",
+            "ink": "#8e8e93",
+            "arrow": {
+              "name": "icon.arrow",
+              "w": 10,
+              "h": 6
+            }
+          }
+        }
+      }
+    },
+    "lockDone": {
+      "state": {
+        "rec": {
+          "part": "lock",
+          "w": 40,
+          "h": 80,
+          "hud": {
+            "accent": "#ff3b30",
+            "text": "#ffffffff",
+            "duration": 12.37,
+            "hint": "Release outside to cancel",
+            "statusWidth": 60,
+            "scale": 2,
+            "hintW": 180,
+            "hintWrap": 180
+          },
+          "overlay": {
+            "circle": "#00000000",
+            "level": 0,
+            "label": "",
+            "icon": {
+              "name": "",
+              "w": 0,
+              "h": 0
+            }
+          },
+          "lock": {
+            "progress": 1,
+            "scale": 1,
+            "bg": "#1c1c1e",
+            "border": "#3a3a3c",
+            "ink": "#8e8e93",
+            "arrow": {
+              "name": "icon.arrow",
+              "w": 10,
+              "h": 6
+            }
+          }
+        }
+      }
+    }
+  }
+}

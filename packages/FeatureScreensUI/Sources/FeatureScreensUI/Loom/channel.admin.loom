@@ -1,0 +1,376 @@
+title "Channel.AddBot.AdminRights"
+meta titleState = "heading"
+meta presentation = "modal"
+meta button = "Modal.Save"
+meta buttonState = "button"
+meta cancelButton = "Modal.Cancel"
+meta returnKey = "primary"
+meta width = 364
+meta height = 360
+meta ready = "loaded"
+meta analytics = "peer_info.admins.rights"
+
+import ui
+import text
+import peers
+import channelAdmin
+import "./channel.admin.errors.loom"
+import "./channel.admin.labels.loom"
+
+state heading = ""
+state peerId = ""
+state adminId = ""
+state participant = ["kind": "none", "admin": false, "rights": nil, "editable": false]
+state rank = nil
+state initialRank = nil
+state rankText = ""
+state info = ["ready": false, "kind": "", "creator": false, "canAddAdmins": false, "mine": nil, "mask": [], "baseMask": [], "groupMask": [], "inviteRestricted": false, "title": "", "guardBot": false, "admin": ["id": "", "title": "", "bot": false, "guardBot": false, "deleted": false, "me": false]] from channelAdmin.info(peerId, adminId)
+state admins = nil from peers.get(info.admin.id == "" ? [] : [info.admin.id])
+state edits = nil
+state expanded = []
+state joinRequests = nil
+state updating = false
+state pending = nil
+state loaded = false
+state busy = ""
+state button = ["title": "Modal.Save", "enabled": false, "loading": false]
+
+func isGroup() = info.kind != "broadcast"
+func minus(list, ids) = filter(list, r => !contains(ids, r))
+func within(list, mask) = filter(list, r => contains(mask, r))
+func setAll(list, ids, on) = on ? list + filter(ids, r => !contains(list, r)) : minus(list, ids)
+func sameSet(a, b) = count(a) == count(b) && all(a, r => contains(b, r))
+func myRights() = info.creator ? info.mask : (info.mine != nil ? within(info.mask, info.mine) : [])
+func channelRights() = edits != nil ? edits
+    : participant.kind == "member" && participant.rights != nil ? participant.rights
+    : info.mine != nil ? minus(info.mine, ["addAdmins"])
+    : minus(myRights(), ["addAdmins"])
+func groupRights() = edits != nil ? edits
+    : participant.kind == "member" && participant.rights != nil ? minus(participant.rights, ["addAdmins"])
+    : minus(info.mask, ["addAdmins", "anonymous"])
+func rights() = info.kind == "group" ? groupRights() : channelRights()
+func canEditRights() = info.kind == "group" ? info.creator
+    : info.creator ? true
+    : participant.kind == "creator" ? false
+    : participant.kind == "member" && participant.admin ? participant.editable
+    : info.canAddAdmins
+func editable() = known() && canEditRights()
+func canDismiss() = editable() && participant.kind == "member" && participant.admin
+func known() = info.kind != "" && info.admin.id != ""
+func joinRequestsOn() = joinRequests ?? info.guardBot
+func guardBotOn() = joinRequestsOn() && info.admin.guardBot
+func one(id) = ["id": id, "subs": []]
+func group(id, subs) = ["id": id, "subs": subs]
+func messages() = group("messages", ["postMessages", "editMessages", "deleteMessages"])
+func stories() = group("stories", ["postStories", "editStories", "deleteStories"])
+func order() = info.kind == "broadcast" ? [one("changeInfo"), messages(), stories(), one("manageDirect"), one("inviteUsers"), one("manageCalls"), one("manageWelcomeMessages"), one("addAdmins")]
+    : info.kind == "forum" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("pinMessages"), one("manageTopics"), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
+    : info.kind == "supergroup" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("pinMessages"), stories(), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
+    : [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("manageCalls"), one("manageWelcomeMessages"), one("pinMessages"), one("anonymous"), one("addAdmins")]
+func visible() = info.kind == "group" ? filter(order(), x => contains(info.mask, x.id))
+    : filter(order(), x => count(x.subs) == 0 ? contains(myRights(), x.id) : any(x.subs, s => contains(myRights(), s)))
+func label(id) = permissionTitle(id, isGroup(), info.inviteRestricted, info.admin.bot)
+func transferError(e) = e == "generic" ? l10n("UnknownError")
+    : e == "tooMuchJoined" ? l10n("Invite.ChannelsTooMuch")
+    : e == "authSessionTooFresh" || e == "twoStepAuthMissing" || e == "twoStepAuthTooFresh" ? l10n("Channel.TransferOwner.Error.Text")
+    : e == "restricted" || e == "userBlocked" ? l10n(isGroup() ? "Group.TransferOwner.ErrorPrivacyRestricted" : "Channel.TransferOwner.ErrorPrivacyRestricted")
+    : e == "adminsTooMuch" ? l10n(isGroup() ? "Group.TransferOwner.ErrorAdminsTooMuch" : "Channel.TransferOwner.ErrorAdminsTooMuch")
+    : e == "userPublicChannelsTooMuch" ? l10n("Channel.TransferOwner.ErrorPublicChannelsTooMuch")
+    : e == "limitExceeded" ? l10n("Login.FloodWait")
+    : e == "userLocatedGroupsTooMuch" ? l10n("Group.OwnershipTransfer.ErrorLocatedGroupsTooMuch")
+    : ""
+func transferErrors() = ["generic": transferError("generic"), "tooMuchJoined": transferError("tooMuchJoined"), "authSessionTooFresh": transferError("authSessionTooFresh"), "twoStepAuthMissing": transferError("twoStepAuthMissing"), "twoStepAuthTooFresh": transferError("twoStepAuthTooFresh"), "restricted": transferError("restricted"), "userBlocked": transferError("userBlocked"), "adminsTooMuch": transferError("adminsTooMuch"), "userPublicChannelsTooMuch": transferError("userPublicChannelsTooMuch"), "limitExceeded": transferError("limitExceeded"), "userLocatedGroupsTooMuch": transferError("userLocatedGroupsTooMuch")]
+func canTransfer() = info.kind == "group"
+    ? info.creator && !info.admin.bot && !info.admin.me && all(info.mask, r => contains(rights(), r))
+    : info.creator && !info.admin.bot && !info.admin.me && !info.admin.deleted && all(minus(info.mask, ["anonymous"]), r => contains(rights(), r))
+func baseRights(drop) = minus(info.creator ? info.baseMask : (info.mine != nil ? within(info.baseMask, info.mine) : []), drop)
+func primaryButton() = ["title": editable() ? "Modal.Save" : "Modal.OK", "enabled": known(), "loading": busy == "save"]
+
+component RightRow(id, title, count, on, enabled, sub) {
+    PermissionSettingRow {
+        if count == "" {
+            RowTitle(text: title)
+        } else {
+            RichLabel(spans: [["text": title, "role": "list"], ["text": " " + count, "role": "count"]]).lineLimit(1).padding(top: 2, bottom: 1)
+        }
+        Spacer()
+        HStack(spacing: 0) { PermissionSettingSwitch(on: on, enabled: enabled) }.onTap { if !enabled { emit("disabled", id) } else if sub { emit("rightGroup", id) } else { emit("right", id) } }.id(id + ".switch")
+    }.disabled(!enabled).onTap { if !enabled { emit("disabled", id) } else if sub { emit("expand", id) } else { emit("right", id) } }.id(id)
+}
+
+component SubRightRow(id, title, on, enabled) {
+    PermissionSettingRow {
+        HStack(spacing: 0) { Checkbox(selected: on).opacity(enabled ? 1 : 0.7); Spacer() }.padding(top: 2).frame(width: 38)
+        RowTitle(text: title, enabled: enabled)
+        Spacer()
+    }.disabled(!enabled).onTap { if enabled { emit("right", id) } else { emit("disabled", id) } }.id("sub." + id)
+}
+
+component TransferRow(title) {
+    Row(id: "transfer") { RowTitle(text: title, color: "accent"); Spacer(); RowTrailing(pending: busy == "transfer") { RowNext() } }.busy(busy == "transfer")
+}
+
+component AdminRow(avatar, title, status, statusColor) {
+    HStack(spacing: 0) {
+        Avatar(image: avatar, size: max(40, pickerRowPhoto))
+        VStack(spacing: 1, alignment: .leading) {
+            Label(text: title, role: .title).lineLimit(1)
+            Label(text: status, role: .row, tone: statusColor).lineLimit(1)
+        }.padding(leading: 10)
+        Spacer()
+    }.pixelCenter().padding(leading: max(14, pickerRowInset), top: 2, bottom: 1, trailing: max(14, pickerRowInset)).frame(height: 59).fillWidth().id("admin")
+}
+
+component Rights(list, current, enabled, all, guardRow) {
+    Card {
+        for x, i in list key x.id {
+            if count(x.subs) == 0 {
+                RightRow(id: x.id, title: label(x.id), count: "", on: all || contains(current, x.id), enabled: enabled, sub: false)
+            } else {
+                RightRow(id: x.id, title: label(x.id), count: str(count(within(x.subs, current))) + "/" + str(count(x.subs)), on: all || all(x.subs, s => contains(current, s)), enabled: enabled, sub: true)
+            }
+            if i < count(list) - 1 || guardRow { RowSeparator() }
+            if count(x.subs) > 0 && contains(expanded, x.id) {
+                for s in x.subs key s {
+                    SubRightRow(id: s, title: label(s), on: all || contains(current, s), enabled: enabled)
+                    RowSeparator(inset: 38)
+                }
+            }
+        }
+        if guardRow {
+            SwitchRow(title: l10n("Channel.Admin.ProcessJoinRequests"), on: joinRequestsOn(), id: "joinRequests")
+        }
+    }
+}
+
+component RankField() {
+    SectionGap()
+    Header(text: l10n("Channel.Admin.Role.Header"))
+    Card { InputRow(text: $rankText, id: "rank", placeholder: l10n(participant.kind == "creator" ? "Channel.Admin.Role.Placeholder.Owner" : "Channel.Admin.Role.Placeholder.Admin"), limit: 16) }
+    Footer(text: l10n(participant.kind == "creator" ? "Channel.Admin.Role.Owner.Desc" : "Channel.Admin.Role.Admin.Desc"))
+}
+
+on change(name) {
+    if name == "info" || name == "participant" {
+        heading = l10n(participant.admin || participant.kind == "creator" ? "Channel.AddBot.AdminRights" : "Admins.AddAdmin")
+        button = primaryButton()
+    }
+    if name == "info" && info.ready && info.admin.id == "" { loaded = true }
+    if name == "admins" && info.ready { loaded = true }
+}
+
+on input(id, raw) {
+    if id == "rank" {
+        rankText = text.withoutEmoji(raw)
+        rank = rankText
+    }
+}
+
+on right(id) {
+    if !updating { edits = setAll(rights(), [id], !contains(rights(), id)) }
+}
+
+on rightGroup(id) {
+    if !updating {
+        let subs = first(filter(order(), x => x.id == id)).subs
+        edits = setAll(rights(), subs, !all(subs, s => contains(rights(), s)))
+    }
+}
+
+on expand(id) {
+    expanded = contains(expanded, id) ? filter(expanded, x => x != id) : expanded + [id]
+}
+
+on disabled(id) { ui.toast(l10n("Channel.Admin.CantEdit")) }
+
+on toggle(id) {
+    if id == "joinRequests" {
+        if joinRequestsOn() {
+            joinRequests = false
+            channelAdmin.joinRequests(peerId, adminId, "", false)
+        } else {
+            ui.confirm("approveMembers", l10n("Channel.Admin.ApproveMembersHeader"), l10n("Channel.Admin.ApproveMembersInfo", info.admin.title), l10n("Channel.Admin.ApproveMembersEnable"))
+        }
+    }
+}
+
+on approveMembers() {
+    joinRequests = true
+    channelAdmin.joinRequests(peerId, adminId, "", true)
+}
+
+on open(id) {
+    if id == "dismiss" && canDismiss() && !updating && busy == "" {
+        updating = true
+        if info.kind == "group" { channelAdmin.removeGroupAdmin(peerId, adminId, "dismissed") } else { channelAdmin.update(peerId, adminId, "dismissed", nil, rank, false) }
+    }
+    if id == "transfer" && busy == "" && !updating {
+        ui.confirm("transferConfirmed", l10n(info.kind == "broadcast" ? "Channel.Admin.TransferOwnership.Confirm.Channel.Title" : "Channel.Admin.TransferOwnership.Confirm.Group.Title"), l10n(info.kind == "broadcast" ? "Channel.Admin.TransferOwnership.Confirm.Channel.Text" : "Channel.Admin.TransferOwnership.Confirm.Group.Text", info.title, info.admin.title), l10n("Channel.Admin.TransferOwnership.Confirm.OK"))
+    }
+}
+
+on dismissed(e) {
+    if e == "" { ui.done() } else {
+        updating = false
+        if e != "failed" { ui.info(adminRightsError(e, isGroup())) }
+    }
+}
+
+on transferConfirmed() {
+    if busy == "" && !updating {
+        busy = "transfer"
+        try {
+            await channelAdmin.checkTransfer(adminId)
+            busy = ""
+        } catch e {
+            if e != "cancelled" { emit("transferChecked", e) } else { busy = "" }
+        }
+    }
+}
+
+on transferChecked(e) {
+    if transferError(e) != "" {
+        busy = ""
+        ui.choose("transferChoice", transferError(e), e == "twoStepAuthMissing" ? l10n("Channel.TransferOwner.Error.Enable2FA") : "", l10n("Channel.TransferOwner.Error.Title"))
+    } else if info.kind == "group" {
+        busy = "transfer"
+        channelAdmin.upgradeForTransfer(peerId, "transferUpgraded")
+    } else {
+        busy = ""
+        channelAdmin.transfer(peerId, adminId, "transferred", l10n("Channel.Admin.TransferOwnership.Password.Title"), l10n("Channel.Admin.TransferOwnership.Password.Desc"), transferErrors())
+    }
+}
+
+on transferChoice(choice) {
+    if choice == 1 {
+        ui.done()
+        channelAdmin.twoStep()
+    }
+}
+
+on transferUpgraded(e, upgradedId) {
+    busy = ""
+    if e == "" {
+        if upgradedId != nil { peerId = upgradedId }
+        channelAdmin.transfer(peerId, adminId, "transferred", l10n("Channel.Admin.TransferOwnership.Password.Title"), l10n("Channel.Admin.TransferOwnership.Password.Desc"), transferErrors())
+    } else if e == "convert.tooManyChannels" { ui.open("channel.inactive", ["mode": "upgrade"], "modal") }
+    else { ui.info(l10n("UnknownError")) }
+}
+
+on transferred() {
+    ui.success(2)
+    ui.done()
+}
+
+on primary() {
+    if known() && !updating && busy == "" {
+        if !editable() { ui.done() } else if info.kind == "group" { emit("saveGroup") } else if info.kind != "" { emit("saveChannel") }
+    }
+}
+
+on saveChannel() {
+    if participant.kind != "none" {
+        var flags = edits
+        if flags == nil && participant.kind == "creator" && rank != initialRank { flags = participant.rights ?? info.groupMask }
+        if flags == nil && participant.kind == "member" && !participant.admin { flags = baseRights(["addAdmins", "anonymous"]) }
+        if flags == nil && rank != initialRank { flags = participant.rights }
+        if flags != nil {
+            updating = true
+            busy = "save"
+            button = primaryButton()
+            channelAdmin.update(peerId, adminId, "saved", flags, rank, guardBotOn())
+        } else if guardBotOn() {
+            updating = true
+            busy = "save"
+            button = primaryButton()
+            channelAdmin.joinRequests(peerId, adminId, "saved", true)
+        } else {
+            ui.done()
+        }
+    } else if canEditRights() && info.admin.id != "" {
+        updating = true
+        busy = "save"
+        button = primaryButton()
+        pending = edits ?? baseRights(["addAdmins"])
+        if info.admin.bot { channelAdmin.update(peerId, adminId, "saved", pending, rank, guardBotOn()) } else { channelAdmin.addMember(peerId, adminId, "memberAdded") }
+    }
+}
+
+on memberAdded(e) {
+    if e == "" { channelAdmin.update(peerId, adminId, "saved", pending, rank, guardBotOn()) } else {
+        busy = ""
+        button = primaryButton()
+        ui.done()
+    }
+}
+
+on saveGroup() {
+    let flags = edits ?? minus(info.mask, ["addAdmins"])
+    let isDefault = sameSet(flags, minus(info.mask, ["addAdmins"]))
+    if !guardBotOn() && !participant.admin && isDefault && rank == initialRank {
+        updating = true
+        busy = "save"
+        button = primaryButton()
+        channelAdmin.addGroupAdmin(peerId, adminId, "saved")
+    } else if guardBotOn() || !isDefault || rank != initialRank {
+        updating = true
+        busy = "save"
+        button = primaryButton()
+        channelAdmin.upgrade(peerId, adminId, "saved", flags, rank, guardBotOn())
+    } else {
+        ui.done()
+    }
+}
+
+on saved(e) {
+    if e == "" { ui.done() } else {
+        updating = false
+        busy = ""
+        button = primaryButton()
+        if e == "convert.tooManyChannels" { ui.open("channel.inactive", ["mode": "upgrade"], "modal") }
+        else if e == "convert.generic" { ui.info(l10n("UnknownError")) }
+        else if e != "failed" { ui.info(adminRightsError(e, isGroup())) }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if known() && admins != nil && count(admins) > 0 {
+        let admin = first(admins)
+        Card { AdminRow(avatar: admin.avatar, title: admin.title, status: admin.status, statusColor: admin.statusColor) }
+    }
+    if editable() {
+        let owner = participant.kind == "creator"
+        let guardRow = isGroup() && info.admin.guardBot
+        if !owner || info.kind != "group" {
+            SectionGap()
+            if !owner || !isGroup() { Header(text: l10n("Channel.Admin.WhatCanAdminDo")) }
+            Rights(list: visible(), current: rights(), enabled: !updating, all: false, guardRow: guardRow)
+            if guardRow {
+                Footer(text: l10n("Channel.Admin.ProcessJoinRequestsInfo"))
+            } else if !owner || !isGroup() {
+                Footer(text: l10n(contains(myRights(), "addAdmins") && contains(rights(), "addAdmins") ? "Channel.Admin.AdminAccess" : "Channel.Admin.AdminRestricted"))
+            }
+        }
+        if isGroup() { RankField() }
+        if !owner && canTransfer() {
+            SectionGap()
+            Card { TransferRow(title: l10n(isGroup() ? "Channel.Admin.TransferOwnership.Group" : "Channel.Admin.TransferOwnership.Channel")) }
+        }
+    } else if known() && (participant.kind == "creator" || participant.admin) {
+        let owner = participant.kind == "creator"
+        SectionGap()
+        Header(text: l10n("Channel.Admin.WhatCanAdminDo"))
+        Rights(list: order(), current: owner ? info.mask : participant.rights ?? [], enabled: false, all: owner, guardRow: false)
+        Footer(text: l10n("Channel.Admin.CantEditRights"))
+        if rank != nil && rank != "" {
+            SectionGap()
+            Header(text: l10n("Channel.Admin.Role.Header"))
+            Card { Label(text: rank, role: .row).padding(h: rowInset, v: 10) }
+        }
+    }
+    if canDismiss() {
+        SectionGap()
+        Card { Row(id: "dismiss") { RowTitle(text: l10n("Channel.Admin.Dismiss"), color: "red"); Spacer(); RowNext() } }
+    }
+}

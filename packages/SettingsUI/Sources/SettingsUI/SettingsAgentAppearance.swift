@@ -1,15 +1,13 @@
 import Cocoa
 import SwiftSignalKit
-import TGUIKit
+import LoomAppKit; import Colors; import FoundationUtils
 import ColorPalette
 import ThemeSettings
-import InAppSettings
 import TelegramTheme
 import TelegramContext
 import TelegramCore
 import Postbox
-import Localization
-import TelegramMediaUtils
+import TelegramMedia
 
 public struct SettingsAgentAccent: Equatable {
     public let color: String
@@ -45,11 +43,7 @@ public enum SettingsAgentAppearance {
                 settings = settings.withUpdatedPalette(clearPalette.withAccentColor(color))
             }
             let defaultTheme = DefaultTheme(local: settings.palette.parent, cloud: nil)
-            if settings.palette.isDark {
-                settings = settings.withUpdatedDefaultDark(defaultTheme)
-            } else {
-                settings = settings.withUpdatedDefaultDay(defaultTheme)
-            }
+            settings = settings.updatingDefaultTheme(defaultTheme, isDark: settings.palette.isDark)
             return settings.withUpdatedCloudTheme(nil).saveDefaultAccent(color: color).installDefaultWallpaper().withSavedAssociatedTheme()
         }) |> map { _ in true }
     }
@@ -101,8 +95,6 @@ extension SettingsAgentAppearance {
         return [("classic", dayClassicPalette), ("day", whitePalette), ("night", nightAccentPalette), ("system", systemPalette), ("dictator", monochromePalette), ("dictator_dark", monochromeDarkPalette)]
     }
 
-    private static let nightIds: Set<String> = ["night", "system", "dictator_dark"]
-
     public static let localThemeIds: [String] = ["classic", "day", "night", "system", "dictator", "dictator_dark"]
     public static let nightThemeIds: [String] = ["night", "system", "dictator_dark"]
 
@@ -123,12 +115,7 @@ extension SettingsAgentAppearance {
     }
 
     public static func paletteColorKeys(_ palette: ColorPalette = dayClassicPalette) -> [String] {
-        return palette.listProperties().compactMap { property in
-            guard palette.colorFromStringVariable(property) != nil else {
-                return nil
-            }
-            return String(property.dropFirst())
-        }
+        return palette.namedColors.map(\.name)
     }
 
     private static func cloudThemeList<Context: AccountContextProtocol>(context: Context) -> Signal<[TelegramTheme], NoError> {
@@ -140,7 +127,7 @@ extension SettingsAgentAppearance {
         return combineLatest(cloudThemeList(context: context), autoNightSettings(accountManager: context.sharedContext.accountManager) |> take(1)) |> deliverOnMainQueue |> map { cloudThemes, night in
             let current = theme
             var result: [SettingsAgentTheme] = locals.map { local in
-                SettingsAgentTheme(id: local.id, name: localizedString("AppearanceSettings.ColorTheme.\(local.palette.name)"), dark: local.palette.isDark, link: nil, mine: false, selected: current.cloudTheme == nil && current.colors.parent == local.palette.parent, night: nightIds.contains(local.id), nightSelected: night.theme.cloud == nil && night.theme.local == local.palette.parent)
+                SettingsAgentTheme(id: local.id, name: localizedString("AppearanceSettings.ColorTheme.\(local.palette.name)"), dark: local.palette.isDark, link: nil, mine: false, selected: current.cloudTheme == nil && current.colors.parent == local.palette.parent, night: nightThemeIds.contains(local.id), nightSelected: night.theme.cloud == nil && night.theme.local == local.palette.parent)
             }
             var all = cloudThemes
             if let active = current.cloudTheme, !all.contains(where: { $0.id == active.id }) {
@@ -192,16 +179,7 @@ extension SettingsAgentAppearance {
         if palette.parent.isMonochrome {
             MonochromeThemeIntroStore.markTried()
         }
-        return updateThemeInteractivetly(accountManager: accountManager, f: { settings in
-            var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(nil)
-            let defaultTheme = DefaultTheme(local: palette.parent, cloud: nil)
-            if palette.isDark {
-                settings = settings.withUpdatedDefaultDark(defaultTheme)
-            } else {
-                settings = settings.withUpdatedDefaultDay(defaultTheme)
-            }
-            return settings.installDefaultWallpaper().installDefaultAccent().withUpdatedDefaultIsDark(palette.isDark).withSavedAssociatedTheme()
-        })
+        return updateThemeInteractivetly(accountManager: accountManager, f: { $0.selectingLocalPalette(palette) })
     }
 
     private static func settled(_ predicate: @escaping (TelegramPresentationTheme) -> Bool) -> Signal<Void, NoError> {
@@ -268,7 +246,7 @@ extension SettingsAgentAppearance {
         let accountManager = context.sharedContext.accountManager
         let account = context.account
         let install: (Wallpaper, TelegramWallpaper?) -> Signal<String?, NoError> = { value, cloud in
-            return moveWallpaperToCache(postbox: account.postbox, wallpaper: value) |> take(1) |> mapToSignal { cached in
+            return context.engine.cacheThemeWallpaper(value) |> take(1) |> mapToSignal { cached in
                 updateThemeInteractivetly(accountManager: accountManager, f: { settings in
                     settings.updateWallpaper { $0.withUpdatedWallpaper(cached) }.saveDefaultWallpaper().withSavedAssociatedTheme().withUpdatedBubbled(true)
                 }) |> mapToSignal { _ in
@@ -301,7 +279,7 @@ extension SettingsAgentAppearance {
             let cloud: TelegramWallpaper = colors.count == 1 ? .color(first) : .gradient(.init(id: nil, colors: colors, settings: WallpaperSettings(colors: colors)))
             return install(Wallpaper(cloud), nil)
         case let .image(data, blur):
-            return SettingsHooks.shared.importWallpaperImage(account.postbox, data) |> mapToSignal { representations -> Signal<String?, NoError> in
+            return SettingsHooks.shared.importWallpaperImage(account, data) |> mapToSignal { representations -> Signal<String?, NoError> in
                 guard let representations else {
                     return .single("The image didn't open; use a JPEG or PNG larger than 500×500 and under 10 MB") //TODOLANG
                 }
@@ -335,7 +313,7 @@ extension SettingsAgentAppearance {
     }
 
     public static func setNightTheme<Context: AccountContextProtocol>(context: Context, id: String) -> Signal<String?, NoError> {
-        guard nightIds.contains(id), let local = locals.first(where: { $0.id == id }) else {
+        guard nightThemeIds.contains(id), let local = locals.first(where: { $0.id == id }) else {
             return .single("night_theme is one of \(nightThemeIds.joined(separator: ", "))") //TODOLANG
         }
         return updateAutoNightSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0.withUpdatedTheme(DefaultTheme(local: local.palette.parent, cloud: nil)) }) |> map { _ in nil }
@@ -374,12 +352,9 @@ extension SettingsAgentAppearance {
         }
     }
 
-    private static func mimeType(_ postbox: Postbox, _ resource: MediaResource) -> String {
-        guard let path = postbox.mediaBox.completedResourcePath(resource), let handle = FileHandle(forReadingAtPath: path) else {
-            return "image/jpeg"
-        }
-        defer { handle.closeFile() }
-        return handle.readData(ofLength: 4) == Data([0x89, 0x50, 0x4E, 0x47]) ? "image/png" : "image/jpeg"
+    private static func mimeType(_ engine: TelegramEngine, _ resource: MediaResource) -> String {
+        guard let path = engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(resource.id)) else { return "image/jpeg" }
+        return MediaBoxContent.read(path: path, offset: 0, count: 4) == Data([0x89, 0x50, 0x4E, 0x47]) ? "image/png" : "image/jpeg"
     }
 
     public static func createTheme<Context: AccountContextProtocol>(context: Context, spec: SettingsAgentNewTheme) -> Signal<(theme: SettingsAgentTheme?, error: String?), NoError> {
@@ -437,7 +412,7 @@ extension SettingsAgentAppearance {
             switch wallpaper {
             case let .image(representations, settings):
                 if let largest = largestImageRepresentation(representations) {
-                    line = uploadWallpaper(account: account, resource: largest.resource, mimeType: mimeType(account.postbox, largest.resource), settings: settings, forChat: false)
+                    line = uploadWallpaper(account: account, resource: largest.resource, mimeType: mimeType(context.engine, largest.resource), settings: settings, forChat: false)
                         |> map { status -> String? in
                             if case let .complete(uploaded) = status, case let .file(file) = uploaded, !file.slug.isEmpty {
                                 return "https://t.me/bg/\(file.slug)" + (settings.blur ? "?mode=blur" : "")
@@ -473,23 +448,12 @@ extension SettingsAgentAppearance {
             return .single((nil, "The theme file couldn't be written. Try again.")) //TODOLANG
         }
         let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: true, size: (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value)
-        var thumbnail: Data?
-        let preview = SettingsHooks.shared.generateThemePreview(palette, wallpaper, current.backgroundMode)
-        if let data = CFDataCreateMutable(nil, 0), let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) {
-            CGImageDestinationAddImage(destination, preview, nil)
-            if CGImageDestinationFinalize(destination) {
-                thumbnail = data as Data
-            }
-        }
+        let thumbnail = SettingsHooks.shared.themePreviewPNG(palette, wallpaper, current.backgroundMode)
         let record: (TelegramTheme?) -> Signal<Void, NoError> = { cloud in
             updateThemeInteractivetly(accountManager: accountManager, f: { settings in
                 var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloud)
                 let defaultTheme = DefaultTheme(local: palette.parent, cloud: cloud.map { DefaultCloudTheme(cloud: $0, palette: palette, wallpaper: AssociatedWallpaper(cloud: nil, wallpaper: settings.wallpaper.wallpaper)) })
-                if palette.isDark {
-                    settings = settings.withUpdatedDefaultDark(defaultTheme)
-                } else {
-                    settings = settings.withUpdatedDefaultDay(defaultTheme)
-                }
+                settings = settings.updatingDefaultTheme(defaultTheme, isDark: palette.isDark)
                 settings = settings.withUpdatedDefaultIsDark(palette.isDark)
                 return cloud == nil ? settings : settings.withSavedAssociatedTheme()
             })
@@ -519,30 +483,21 @@ extension SettingsAgentAppearance {
         guard let slug = themeSlug(id), !localThemeIds.contains(id) else {
             return .single((nil, "Only themes from Telegram's cloud can be removed; app_appearance lists them")) //TODOLANG
         }
-        let accountManager = context.sharedContext.accountManager
         return cloudThemeList(context: context) |> deliverOnMainQueue |> mapToSignal { themes -> Signal<(name: String?, error: String?), NoError> in
             guard let cloud = themes.first(where: { $0.slug == slug }) ?? (theme.cloudTheme?.slug == slug ? theme.cloudTheme : nil) else {
                 return .single((nil, "\(slug) is not one of the installed themes")) //TODOLANG
             }
-            var signals: [Signal<Void, NoError>] = []
-            if theme.cloudTheme?.id == cloud.id {
-                signals.append(updateThemeInteractivetly(accountManager: accountManager, f: { settings in
-                    var settings = settings.withUpdatedCloudTheme(nil).withUpdatedToDefault(dark: settings.defaultIsDark, onlyLocal: true)
-                    let defaultTheme = DefaultTheme(local: settings.palette.parent, cloud: nil)
-                    if settings.defaultIsDark {
-                        settings = settings.withUpdatedDefaultDark(defaultTheme)
-                    } else {
-                        settings = settings.withUpdatedDefaultDay(defaultTheme)
-                    }
-                    return settings.withSavedAssociatedTheme()
-                }))
-            }
-            signals.append(deleteThemeInteractively(account: context.account, accountManager: accountManager, theme: cloud))
-            return combineLatest(signals.map { $0 |> then(.single(Void())) |> take(1) }) |> take(1) |> timeout(30, queue: .mainQueue(), alternate: .single([])) |> map { _ in (cloud.title, nil) }
+            return removeCloudTheme(context: context, cloud: cloud) |> timeout(30, queue: .mainQueue(), alternate: .single([])) |> map { _ in (cloud.title, nil) }
         }
     }
 
-    public static func themeName(_ id: String) -> String? {
-        return locals.first(where: { $0.id == id }).map { localizedString("AppearanceSettings.ColorTheme.\($0.palette.name)") }
+    static func removeCloudTheme(context: any AccountContextProtocol, cloud: TelegramTheme) -> Signal<[Void], NoError> {
+        let manager = context.sharedContext.accountManager
+        var signals: [Signal<Void, NoError>] = []
+        if theme.cloudTheme?.id == cloud.id {
+            signals.append(updateThemeInteractivetly(accountManager: manager, f: { $0.restoringLocalPalette() }))
+        }
+        signals.append(deleteThemeInteractively(account: context.account, accountManager: manager, theme: cloud))
+        return combineLatest(signals.map { $0 |> then(.single(Void())) |> take(1) }) |> take(1)
     }
 }

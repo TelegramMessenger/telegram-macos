@@ -1,163 +1,85 @@
-import IdentifiedEquatable
-import Cocoa
+import Strings
+import Foundation
 import TelegramCore
 
 import Postbox
 
 public struct GroupAccess {
-    public let highlightAdmins:Bool
-    public let canEditGroupInfo:Bool
-    public let canEditMembers:Bool
-    public let canAddMembers: Bool
-    public let isPublic:Bool
-    public let isCreator:Bool
-    public let canCreateInviteLink: Bool
-    public let canReport: Bool
-    public let canMakeVoiceChat: Bool
-    public let canEditMessages: Bool
-    public let canManageGifts: Bool
-    public let canPostMessages: Bool
-    public let canManageDirect: Bool
-    public let canManageStories: Bool
-    public init(highlightAdmins: Bool, canEditGroupInfo: Bool, canEditMembers: Bool, canAddMembers: Bool, isPublic: Bool, isCreator: Bool, canCreateInviteLink: Bool, canReport: Bool, canMakeVoiceChat: Bool, canEditMessages: Bool, canManageGifts: Bool, canPostMessages: Bool, canManageDirect: Bool, canManageStories: Bool) {
-        self.highlightAdmins = highlightAdmins
-        self.canEditGroupInfo = canEditGroupInfo
-        self.canEditMembers = canEditMembers
-        self.canAddMembers = canAddMembers
-        self.isPublic = isPublic
-        self.isCreator = isCreator
-        self.canCreateInviteLink = canCreateInviteLink
-        self.canReport = canReport
-        self.canMakeVoiceChat = canMakeVoiceChat
-        self.canEditMessages = canEditMessages
-        self.canManageGifts = canManageGifts
-        self.canPostMessages = canPostMessages
-        self.canManageDirect = canManageDirect
-        self.canManageStories = canManageStories
-    }
+    public fileprivate(set) var highlightAdmins = false
+    public fileprivate(set) var canEditGroupInfo = false
+    public fileprivate(set) var canEditMembers = false
+    public fileprivate(set) var canAddMembers = false
+    public fileprivate(set) var isPublic = false
+    public fileprivate(set) var isCreator = false
+    public fileprivate(set) var canCreateInviteLink = false
+    public fileprivate(set) var canReport = true
+    public fileprivate(set) var canMakeVoiceChat = false
+    public fileprivate(set) var canManageGifts = false
+    public fileprivate(set) var canPostMessages = false
+    public fileprivate(set) var canManageDirect = false
+    public fileprivate(set) var canManageStories = false
 }
 
 extension Peer {
-    
-    public var groupAccess:GroupAccess {
-        var highlightAdmins = false
-        var canEditGroupInfo = false
-        var canEditMembers = false
-        var canAddMembers = false
-        var isPublic = false
-        var isCreator = false
-        var canReport = true
-        var canMakeVoiceChat = false
-        var canPostMessages = false
-        var canManageDirect = false
-        var canEditMessages = false
-        var canManageGifts = false
-        var canManageStories = false
+    public var groupAccess: GroupAccess {
+        var access = GroupAccess()
         if let group = self as? TelegramGroup {
+            access.highlightAdmins = true
             if case .creator = group.role {
-                isCreator = true
-                canReport = false
-                canMakeVoiceChat = true
-                canEditMessages = true
-                canPostMessages = true
+                access.isCreator = true
+                access.canCreateInviteLink = true
             }
-            highlightAdmins = true
             switch group.role {
             case .admin, .creator:
-                canEditGroupInfo = true
-                canEditMembers = true
-                canAddMembers = true
-                canReport = false
-                canMakeVoiceChat = true
-                canEditMessages = true
-                canPostMessages = true
+                access.canEditGroupInfo = true
+                access.canEditMembers = true
+                access.canAddMembers = true
+                access.canReport = false
+                access.canMakeVoiceChat = true
+                access.canPostMessages = true
             case .member:
                 break
             }
             if !group.hasBannedPermission(.banChangeInfo) {
-                canEditGroupInfo = true
+                access.canEditGroupInfo = true
             }
             if !group.hasBannedPermission(.banAddMembers) {
-                canAddMembers = true
+                access.canAddMembers = true
             }
         } else if let channel = self as? TelegramChannel {
-            highlightAdmins = true
-            isPublic = channel.username != nil
-            isCreator = channel.flags.contains(.isCreator)
-            canReport = !channel.flags.contains(.isCreator) && channel.adminRights == nil
-            canManageStories = channel.flags.contains(.isCreator)
-            canPostMessages = channel.flags.contains(.isCreator)
-            canManageDirect = channel.flags.contains(.isCreator)
-            if channel.hasPermission(.changeInfo) {
-                canEditGroupInfo = true
-            }
-            if channel.hasPermission(.banMembers) {
-                canEditMembers = true
-            }
-            if channel.hasPermission(.inviteMembers) || isCreator || channel.adminRights?.rights.contains(.canInviteUsers) == true {
-                canAddMembers = true
-            }
-            canManageGifts = isCreator || channel.adminRights?.rights.contains(.canPostMessages) == true
+            let creator = channel.flags.contains(.isCreator)
+            let rights = channel.adminRights?.rights
+            access.highlightAdmins = true
+            access.isPublic = channel.username != nil
+            access.isCreator = creator
+            access.canReport = !creator && rights == nil
+            access.canEditGroupInfo = channel.hasPermission(.changeInfo)
+            access.canEditMembers = channel.hasPermission(.banMembers)
+            access.canAddMembers = channel.hasPermission(.inviteMembers) || creator || rights?.contains(.canInviteUsers) == true
+            access.canManageGifts = creator || rights?.contains(.canPostMessages) == true
+            access.canCreateInviteLink = rights?.contains(.canInviteUsers) == true
+            access.canMakeVoiceChat = channel.hasPermission(.manageCalls)
+            access.canManageStories = channel.hasPermission(.editStories) || creator
+            access.canPostMessages = rights?.contains(.canPostMessages) ?? creator
+            access.canManageDirect = rights?.contains(.canManageDirect) ?? creator
         }
-        
-        var canCreateInviteLink = false
-        if let group = self as? TelegramGroup {
-            if case .creator = group.role {
-                canCreateInviteLink = true
-            }
-        } else if let channel = self as? TelegramChannel {
-            if let adminRights = channel.adminRights, adminRights.rights.contains(.canInviteUsers) {
-                canCreateInviteLink = true
-            }
-            if channel.hasPermission(.manageCalls) {
-                canMakeVoiceChat = true
-            }
-            if channel.hasPermission(.editStories) {
-                canManageStories = true
-            }
-            if channel.hasPermission(.editAllMessages) {
-                canEditMessages = true
-            }
-            if let adminRights = channel.adminRights {
-                canPostMessages = adminRights.rights.contains(.canPostMessages)
-                canManageDirect = adminRights.rights.contains(.canManageDirect)
-            }
-        }
-        
-
-
-        return GroupAccess(highlightAdmins: highlightAdmins, canEditGroupInfo: canEditGroupInfo, canEditMembers: canEditMembers, canAddMembers: canAddMembers, isPublic: isPublic, isCreator: isCreator, canCreateInviteLink: canCreateInviteLink, canReport: canReport, canMakeVoiceChat: canMakeVoiceChat, canEditMessages: canEditMessages, canManageGifts: canManageGifts, canPostMessages: canPostMessages, canManageDirect: canManageDirect, canManageStories: canManageStories)
+        return access
     }
-    
-    public var canInviteUsers:Bool {
-        if let peer = self as? TelegramChannel {
-            return peer.hasPermission(.inviteMembers)
-        } else if let group = self as? TelegramGroup {
-            return !group.hasBannedRights(.banAddMembers)
+
+    public var canInviteUsers: Bool {
+        switch self {
+        case let channel as TelegramChannel: return channel.hasPermission(.inviteMembers)
+        case let group as TelegramGroup: return !group.hasBannedRights(.banAddMembers)
+        default: return false
         }
-        
-        
-        return false
     }
 }
 
 extension TelegramGroup {
     public func canRemoveParticipant(_ participant: GroupParticipant) -> Bool {
-        switch role {
-        case .creator:
-            switch participant {
-            case .admin, .member:
-                return true
-            default :
-                return false
-            }
-        case .admin:
-            switch participant {
-            case .member:
-                return true
-            default:
-                return false
-            }
+        switch (role, participant) {
+        case (.creator, .admin), (.creator, .member), (.admin, .member):
+            return true
         default:
             return false
         }
@@ -165,59 +87,27 @@ extension TelegramGroup {
 }
 
 extension TelegramChannel {
-    public func canRemoveParticipant(_ participant: ChannelParticipant, accountId:PeerId) -> Bool {
-        let hasRight = hasPermission(.banMembers)
-        if accountId == participant.peerId {
+    public func canRemoveParticipant(_ participant: ChannelParticipant, accountId: PeerId) -> Bool {
+        guard accountId != participant.peerId,
+              case let .member(_, _, adminInfo, _, _, _) = participant else {
             return false
         }
-        switch participant {
-        case let .member(_, _,  adminInfo, _, _, _):
-            if let adminInfo = adminInfo {
-                return accountId == adminInfo.promotedBy || flags.contains(.isCreator)
-            } else {
-                return hasRight
-            }
-        default:
-            return false
-        }
+        guard let adminInfo else { return hasPermission(.banMembers) }
+        return accountId == adminInfo.promotedBy || flags.contains(.isCreator)
     }
 }
 
 extension GroupParticipant : @retroactive ValueComparable {
     public func isValueLess(than rhs: GroupParticipant) -> Bool {
-        let lhs = self
-        switch lhs {
+        switch self {
         case .creator:
             return false
-        case let .admin(lhsId, _, lhsInvitedAt, _):
+        case let .admin(lhsId, _, lhsTimestamp, _), let .member(lhsId, _, lhsTimestamp, _):
             switch rhs {
             case .creator:
                 return true
-            case let .admin(rhsId, _, rhsInvitedAt, _):
-                if lhsInvitedAt == rhsInvitedAt {
-                    return lhsId.id < rhsId.id
-                }
-                return lhsInvitedAt > rhsInvitedAt
-            case let .member(rhsId, _, rhsInvitedAt, _):
-                if lhsInvitedAt == rhsInvitedAt {
-                    return lhsId.id < rhsId.id
-                }
-                return lhsInvitedAt > rhsInvitedAt
-            }
-        case let .member(lhsId, _, lhsInvitedAt, _):
-            switch rhs {
-            case .creator:
-                return true
-            case let .admin(rhsId, _, rhsInvitedAt, _):
-                if lhsInvitedAt == rhsInvitedAt {
-                    return lhsId.id < rhsId.id
-                }
-                return lhsInvitedAt > rhsInvitedAt
-            case let .member(rhsId, _, rhsInvitedAt, _):
-                if lhsInvitedAt == rhsInvitedAt {
-                    return lhsId.id < rhsId.id
-                }
-                return lhsInvitedAt > rhsInvitedAt
+            case let .admin(rhsId, _, rhsTimestamp, _), let .member(rhsId, _, rhsTimestamp, _):
+                return lhsTimestamp == rhsTimestamp ? lhsId.id < rhsId.id : lhsTimestamp > rhsTimestamp
             }
         }
     }
@@ -225,18 +115,13 @@ extension GroupParticipant : @retroactive ValueComparable {
 
 extension ChannelParticipant : @retroactive ValueComparable {
     public func isValueLess(than rhs: ChannelParticipant) -> Bool {
-        let lhs = self
-        switch lhs {
-        case .creator:
+        switch (self, rhs) {
+        case (.creator, _):
             return false
-        case let .member(_, lhsInvitedAt, _, _, _, _):
-            switch rhs {
-            case .creator:
-                return true
-            case let .member(_, rhsInvitedAt, _, _, _, _):
-                return lhsInvitedAt < rhsInvitedAt
-            }
+        case (.member, .creator):
+            return true
+        case let (.member(_, lhsInvitedAt, _, _, _, _), .member(_, rhsInvitedAt, _, _, _, _)):
+            return lhsInvitedAt < rhsInvitedAt
         }
-
     }
 }

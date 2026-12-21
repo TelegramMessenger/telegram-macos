@@ -1,0 +1,12 @@
+import "./chat.history.drawn.poll.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state options = []
+
+on place(items, metrics) {
+    options = map(items, item => pollOptionChrome(item, metrics))
+}
+
+Spacer()

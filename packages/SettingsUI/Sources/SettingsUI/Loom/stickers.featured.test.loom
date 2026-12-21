@@ -1,0 +1,5 @@
+test "a featured pack opens its short name even when installed" {
+    set(packs: [["id": "19", "title": "Ava", "shortName": "ava", "count": 5, "thumbnail": "", "installed": true]])
+    tap("pack-19")
+    expectCall("navigate.url", args: ["https://t.me/addstickers/ava"])
+}

@@ -3,25 +3,20 @@
 import PackageDescription
 
 let deps: [(String, String)] = [
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
-    ("HostedRows", "../HostedRows"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
-    ("InlineStickers", "../InlineStickers"),
+    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("LottiePlayer", "../LottiePlayer"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
-    ("StickerPreview", "../StickerPreview"),
-    ("MediaSenderTypes", "../MediaSenderTypes"),
+    ("TelegramMedia", "../TelegramMedia"),
+    ("ChatModeTypes", "../ChatModeTypes"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
-    ("FilePanelHooks", "../FilePanelHooks"),
-    ("BasicAlerts", "../BasicAlerts"),
     ("InputTextView", "../InputTextView"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("ShortPeerRow", "../ShortPeerRow"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
 
 let package = Package(
@@ -31,10 +26,9 @@ let package = Package(
         .library(name: "PreviewSenderUI", targets: ["PreviewSenderUI"]),
     ],
     dependencies: [
-        .package(path: "../ChatModeTypes"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "LottiePlayer", path: "../LottiePlayer"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -49,15 +43,11 @@ let package = Package(
             exclude: ["Loom"],
             sources: [
                 "CanCollage.swift",
-                "CollageHooks.swift",
                 "MediaGroupPreviewRowItem.swift",
-                "MediaPaidPriceLoomLibrary.swift",
-                "MediaPreviewEditControl.swift",
                 "MediaPreviewRowItem.swift",
                 "PreviewSenderAttachmentEdits.swift",
                 "PreviewSenderChildAction.swift",
-                "PreviewSenderController.swift",
-                "PreviewSenderLoomLibrary.swift",
+                "PreviewSenderSession.swift",
                 "PreviewSenderLoomScreens.swift",
                 "PreviewSenderPendingActions.swift",
                 "Strings+PreviewSenderUI.swift",
@@ -74,7 +64,7 @@ let package = Package(
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "rnoise", package: "rnoise"),
+                .product(name: "LoomUI", package: "Loom"),
             ]),
     ]
 )

@@ -1,0 +1,82 @@
+state quotes = []
+state palette = [:]
+state controls = false
+state hasDisclosures = false
+
+func quotePresentation(raw, width, icons) {
+    let rect = raw.rect
+    let w = max(0, min(rect.w + 27, width - 18))
+    let h = rect.h + 8
+    let x = rect.x - 3
+    let y = rect.y - 4
+    let disclosure = raw.pasted || raw.lineHeight * 3 < rect.h
+    let icon = !disclosure ? "quote" : raw.collapsed ? "collapse" : "expand"
+    let size = icons[icon]
+    return [
+        "id": raw.id, "x": x, "y": y, "width": w, "height": h, "disclosure": disclosure,
+        "buttonX": x + w - 25, "buttonY": y, "buttonWidth": 25, "buttonHeight": 20,
+        "label": l10n(raw.collapsed ? "VoiceOver.Common.Expand" : "VoiceOver.Common.Collapse"),
+        "icon": icon, "iconX": w - 4 - size.w, "iconY": 4, "iconWidth": size.w, "iconHeight": size.h
+    ]
+}
+
+func quoteStripe(secondary, tertiary, alpha) {
+    let monochrome = secondary && alpha == 0.2
+    return [
+        "dash": tertiary ? 6 : 9,
+        "offset": tertiary ? (monochrome ? -2 : 0) : (monochrome ? -4 : 5),
+        "base": monochrome ? color(.quoteMain, 0.2) : .quoteMain,
+        "secondary": secondary ? (monochrome ? .quoteMain : .quoteSecondary) : nil,
+        "tertiary": secondary && tertiary ? (monochrome ? color(.quoteMain, 0.4) : .quoteTertiary) : nil
+    ]
+}
+
+on configure(raw, width, icons, hasSecondary, hasTertiary, secondaryAlpha) {
+    quotes = map(raw, quote => quotePresentation(quote, width, icons))
+    palette = quoteStripe(hasSecondary, hasTertiary, secondaryAlpha)
+    hasDisclosures = any(quotes, quote => quote.disclosure)
+}
+
+func dashSegment(y, height) = "M0 \(y + 3)L3 \(y)L3 \(y + height)L0 \(y + height + 3)Z"
+
+func dashPath(count, height, bottom) {
+    let parts = map(range(count), i => dashSegment(i * 18, height))
+    return "M0 0L0 0" + join(parts, "") + "M3 \(bottom)L3 \(bottom)"
+}
+
+component QuoteStripeDashes(height, offset, ink, dash) {
+    let count = ceil(height / 18)
+    for batch in range(ceil(count / 64)) key batch {
+        let length = min(64, count - batch * 64)
+        let bottom = (length - 1) * 18 + dash + 3
+        InkPath(path: dashPath(length, dash, bottom), ink: ink).frame(width: 3, height: bottom)
+            .offset(y: batch * 64 * 18 + offset)
+    }
+}
+
+component EditableQuoteChrome(quote, stripe) {
+    EditableQuoteFrame(width: quote.width, height: quote.height, x: quote.x, y: quote.y, frameId: "quote-\(quote.id)",
+                       icon: quote.icon, iconWidth: quote.iconWidth, iconHeight: quote.iconHeight, iconX: quote.iconX, iconY: quote.iconY) {
+        QuoteStripe(height: quote.height, ink: stripe.base) {
+            if stripe.secondary != nil {
+                QuoteStripeDashes(height: quote.height, offset: stripe.offset, ink: stripe.secondary, dash: stripe.dash)
+            }
+            if stripe.tertiary != nil {
+                QuoteStripeDashes(height: quote.height, offset: stripe.offset + stripe.dash, ink: stripe.tertiary, dash: stripe.dash)
+            }
+        }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    for quote in quotes key quote.id {
+        if !controls {
+            EditableQuoteChrome(quote: quote, stripe: palette)
+        } else if quote.disclosure {
+            HitArea(width: quote.buttonWidth, height: quote.buttonHeight)
+                .offset(x: quote.buttonX, y: quote.buttonY)
+                .accessibility(role: "button", label: quote.label)
+                .focusable(false).onTap { emit("toggleQuote", quote.id) }.id("quote-disclosure-\(quote.id)")
+        }
+    }
+}.fillWidth().fillHeight()

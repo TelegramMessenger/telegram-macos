@@ -33,15 +33,13 @@ public struct ContentFilter: Hashable, Codable {
 
     public static let none = ContentFilter()
     public static let monochrome = ContentFilter(saturation: 0)
-
-    public var isIdentity: Bool {
-        return saturation >= 1 && tint == nil
+    private static let currentLock = NSLock()
+    private static var currentValue = ContentFilter.none
+    public static var current: ContentFilter {
+        get { currentLock.lock(); defer { currentLock.unlock() }; return currentValue }
+        set { currentLock.lock(); currentValue = newValue; currentLock.unlock() }
     }
-
-    public var removesColor: Bool {
-        return saturation <= 0 && tint == nil
-    }
-
+    public var isIdentity: Bool { saturation >= 1 && tint == nil }
     private static let luma: [Double] = [0.299, 0.587, 0.114]
 
     public var matrix: [[Double]] {
@@ -59,23 +57,15 @@ public struct ContentFilter: Hashable, Codable {
         return rows
     }
 
-    public var flatMatrix: [Double]? {
-        return isIdentity ? nil : matrix.flatMap { $0 }
-    }
-
+    public var flatMatrix: [Double]? { isIdentity ? nil : matrix.flatMap { $0 } }
     public func apply(_ color: NSColor) -> NSColor {
-        guard !isIdentity, let rgb = color.usingColorSpace(.sRGB) else {
-            return color
-        }
+        guard !isIdentity, let rgb = color.usingColorSpace(.sRGB) else { return color }
         let input = [Double(rgb.redComponent), Double(rgb.greenComponent), Double(rgb.blueComponent)]
         let output = matrix.map { row in min(1, max(0, zip(row, input).reduce(0) { $0 + $1.0 * $1.1 })) }
         return NSColor(srgbRed: CGFloat(output[0]), green: CGFloat(output[1]), blue: CGFloat(output[2]), alpha: rgb.alphaComponent)
     }
-
     public func apply(rgb: UInt32) -> UInt32 {
-        guard !isIdentity else {
-            return rgb
-        }
+        guard !isIdentity else { return rgb }
         let input = [Double((rgb >> 16) & 0xff) / 255, Double((rgb >> 8) & 0xff) / 255, Double(rgb & 0xff) / 255]
         let output = matrix.map { row in UInt32(min(255, max(0, (zip(row, input).reduce(0) { $0 + $1.0 * $1.1 } * 255).rounded()))) }
         return (output[0] << 16) | (output[1] << 8) | output[2]
@@ -90,12 +80,12 @@ public struct ContentFilter: Hashable, Codable {
             return image
         }
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        applyBGRA(data, width: image.width, height: image.height, bytesPerRow: context.bytesPerRow)
+        applyBGRA(bytes: data, width: image.width, height: image.height, bytesPerRow: context.bytesPerRow)
         return context.makeImage() ?? image
     }
 
-    public func applyBGRA(_ data: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int) {
-        apply(data, width: width, height: height, bytesPerRow: bytesPerRow, channels: [2, 1, 0])
+    public func applyBGRA(bytes data: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int) {
+        apply(data, width: width, height: height, bytesPerRow: bytesPerRow, bitsPerPixel: 32, bitsPerComponent: 8, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
     }
 
     @discardableResult
@@ -107,23 +97,27 @@ public struct ContentFilter: Hashable, Codable {
         let littleEndian = bitmapInfo.rawValue & CGBitmapInfo.byteOrderMask.rawValue == CGBitmapInfo.byteOrder32Little.rawValue
         let alphaFirst = alpha == .premultipliedFirst || alpha == .first || alpha == .noneSkipFirst
         let alphaLast = alpha == .premultipliedLast || alpha == .last || alpha == .noneSkipLast
+        let channels: [Int]
         if littleEndian && alphaFirst {
-            apply(data, width: width, height: height, bytesPerRow: bytesPerRow, channels: [2, 1, 0])
+            channels = [2, 1, 0]
+        } else if !littleEndian && alphaLast {
+            channels = [0, 1, 2]
+        } else {
+            return false
+        }
+        guard !isIdentity, width > 0, height > 0, bytesPerRow >= width * 4 else {
             return true
         }
-        if !littleEndian && alphaLast {
-            apply(data, width: width, height: height, bytesPerRow: bytesPerRow, channels: [0, 1, 2])
-            return true
-        }
-        return false
+        let coefficients = self.coefficients(channels: channels)
+        var buffer = vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
+        let flags = width * height > 256 * 256 ? vImage_Flags(kvImageNoFlags) : vImage_Flags(kvImageDoNotTile)
+        vImageMatrixMultiply_ARGB8888(&buffer, &buffer, coefficients, ContentFilter.divisor, nil, nil, flags)
+        return true
     }
 
     private static let divisor: Int32 = 1024
 
-    private func apply(_ data: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int, channels: [Int]) {
-        guard !isIdentity, width > 0, height > 0, bytesPerRow >= width * 4 else {
-            return
-        }
+    private func coefficients(channels: [Int]) -> [Int16] {
         let rows = matrix
         var coefficients = [Int16](repeating: 0, count: 16)
         for source in 0 ..< 3 {
@@ -132,9 +126,40 @@ public struct ContentFilter: Hashable, Codable {
             }
         }
         coefficients[15] = Int16(ContentFilter.divisor)
-        var buffer = vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
-        let flags = width * height > 256 * 256 ? vImage_Flags(kvImageNoFlags) : vImage_Flags(kvImageDoNotTile)
-        vImageMatrixMultiply_ARGB8888(&buffer, &buffer, coefficients, ContentFilter.divisor, nil, nil, flags)
+        return coefficients
+    }
+
+    public func applyBGRA(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
+        guard !isIdentity, width > 0, height > 0 else {
+            return
+        }
+        let rowLength = width.multipliedReportingOverflow(by: 4)
+        let lastRowStart = (height - 1).multipliedReportingOverflow(by: bytesPerRow)
+        guard !rowLength.overflow, !lastRowStart.overflow, bytesPerRow >= rowLength.partialValue else {
+            return
+        }
+        let end = lastRowStart.partialValue.addingReportingOverflow(rowLength.partialValue)
+        guard !end.overflow, end.partialValue <= pixels.count else {
+            return
+        }
+        let weights = coefficients(channels: [2, 1, 0]).map { Int32($0) }
+        for row in 0 ..< height {
+            var index = row * bytesPerRow
+            for _ in 0 ..< width {
+                let first = Int32(pixels[index])
+                let second = Int32(pixels[index + 1])
+                let third = Int32(pixels[index + 2])
+                for destination in 0 ..< 3 {
+                    let sum = first * weights[destination] + second * weights[4 + destination] + third * weights[8 + destination]
+                    pixels[index + destination] = ContentFilter.channel(sum)
+                }
+                index += 4
+            }
+        }
+    }
+
+    private static func channel(_ sum: Int32) -> UInt8 {
+        return UInt8(clamping: (sum + divisor / 2) / divisor)
     }
 }
 
@@ -145,6 +170,7 @@ public enum ThemeFontFamily: String, CaseIterable {
     case monospaced
     case helveticaNeue
     case avenirNext
+    case openSans
 }
 
 public extension PeerNameColors.Colors {

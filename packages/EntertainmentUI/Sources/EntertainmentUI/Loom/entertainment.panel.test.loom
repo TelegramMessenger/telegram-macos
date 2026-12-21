@@ -1,0 +1,37 @@
+test "shell settings select the panel material" {
+    set(shell: ["blurEnabled": true, "floating": true, "liquidGlass": true, "liteBlur": false])
+    expect(element("glass").exists)
+    set(shell: ["blurEnabled": true, "floating": true, "liquidGlass": false, "liteBlur": false])
+    expect(element("menu").exists && element("rim").exists)
+    set(shell: ["blurEnabled": true, "floating": true, "liquidGlass": true, "liteBlur": true])
+    expect(element("plain").exists && !element("rim").exists)
+    set(shell: ["blurEnabled": false, "floating": false, "liquidGlass": false, "liteBlur": false])
+    expect(!element("glass").exists && !element("menu").exists && !element("plain").exists)
+}
+
+test "Tab waits for the requested page and wraps in both picker modes" {
+    handle("nextTab")
+    expectEvent("show", args: ["stickers"])
+    expect(page == 0 && swipe == nil)
+    handle("pick", args: [2])
+    expect(page == 2 && swipe == 2)
+    expectEvent("selected", args: [2])
+    handle("nextTab")
+    expectEvent("show", args: ["emoji"])
+    set(data: ["tabs": ["stickers", "gifs"], "dark": false], page: 1)
+    handle("nextTab")
+    expectEvent("show", args: ["stickers"], count: 2)
+}
+
+test "the panel transfers visibility to its pager on first open and reuse" {
+    handle("willAppear")
+    handle("appeared")
+    handle("willDisappear")
+    handle("disappear")
+    handle("willAppear")
+    handle("reappear")
+    expectEvent("showPages", count: 2)
+    expectEvent("activate", count: 2)
+    expectEvent("hidePages", count: 1)
+    expectEvent("deactivate", count: 1)
+}

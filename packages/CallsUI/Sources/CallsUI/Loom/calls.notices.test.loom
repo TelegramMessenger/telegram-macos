@@ -1,0 +1,65 @@
+test "a failed call names the person, repeats the server or stays silent" {
+    expect(callErrorText("privacyRestricted", "Alex", nil) == "Sorry, you cannot call Alex because of their privacy settings. You can ask them to modify their setting or to call you instead.")
+    expect(callErrorText("notSupportedByPeer", "Alex", nil) == "Alex's app does not support calls. They need to update their app before you can call them.")
+    expect(callErrorText("serverProvided", "Alex", "Custom error") == "Custom error")
+    expect(callErrorText("generic", "Alex", nil) == "Undefined error, please try later.")
+    expect(callErrorText("disconnected", "Alex", nil) == nil)
+    handle("callFailed", args: ["disconnected", "Alex", nil])
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.done", count: 1)
+    handle("callFailed", args: ["serverProvided", "Alex", "Custom error"])
+    expectCall("ui.ask", args: [["title": nil, "text": "Custom error", "ok": "OK", "single": true]], count: 1)
+    expectCall("ui.done", count: 2)
+}
+
+test "replacing a call asks with the kinds and names of both calls" {
+    expect(replacesCallHeader("call") == "Call in Progress")
+    expect(replacesCallHeader("voiceChat") == "Video Chat in Progress")
+    expect(replacesCallText("call", "call", "A", "B") == "End call with \"A\" and start a video chat in \"B\"?")
+    expect(replacesCallText("call", "voiceChat", "A", "B") == "End call with \"A\" and start a video chat in \"B\"?")
+    expect(replacesCallText("voiceChat", "call", "A", "B") == "Leave video chat in \"A\" and start a call with \"B\"?")
+    expect(replacesCallText("voiceChat", "voiceChat", "A", "B") == "Leave video chat in \"A\" and start a new one in \"B\"?")
+    handle("replaceCall", args: ["call", "call", "A", "B"])
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "an unanswered or refused replacement keeps the running call" {
+    scenario("refused")
+    handle("replaceCall", args: ["voiceChat", "call", "A", "B"])
+    expectCall("ui.done", args: [false], count: 1)
+    handle("microphoneDenied")
+    expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "a denied microphone hangs up after OK and leaves the call ringing when dismissed" {
+    handle("microphoneDenied")
+    expectCall("ui.done", args: ["hangUp"], count: 1)
+}
+
+test "a denied microphone can open the system settings" {
+    scenario("settings")
+    handle("microphoneDenied")
+    expectCall("ui.done", args: ["settings"], count: 1)
+}
+
+test "a failed new call shows a toast and a failed join an alert" {
+    handle("createFailed")
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.ask", count: 0)
+    handle("joinFailed")
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.done", count: 2)
+}
+
+test "a call action under a passcode lock only shows a toast" {
+    handle("passcodeLocked")
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a refused group join names the reason in an alert" {
+    handle("groupJoinFailed", args: ["anonymousNotAllowed"])
+    expectCall("ui.ask", args: [["title": nil, "text": "Sorry, you can't join video chats as an anonymous admin.", "ok": "OK", "single": true]], count: 1)
+    expectCall("ui.done", count: 1)
+}

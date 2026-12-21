@@ -1,9 +1,8 @@
-#if canImport(AppKit)
-import AppKit
+import CoreGraphics
+import Foundation
+import LoomUI
 import RichTextEditorCore
 
-/// A vertical run of `CanvasBlock`s — the shared engine for the document body and for each table
-/// cell. Owns span math (relative to a `baseOffset`) and vertical layout (relative to an origin).
 @available(macOS 12, *)
 final class BlockStack {
     var boxes: [CanvasBlock]
@@ -12,8 +11,6 @@ final class BlockStack {
 
     init(boxes: [CanvasBlock] = []) { self.boxes = boxes }
 
-    /// Assigns each box's `nodeStart` (= running tokens + 1, relative to `baseOffset`) and returns
-    /// the stack's total token size.
     @discardableResult
     func recompute(baseOffset: Int) -> Int {
         self.baseOffset = baseOffset
@@ -25,28 +22,14 @@ final class BlockStack {
         return pos - baseOffset
     }
 
-    /// Extra inset a block reserves on the side facing a block that draws its own bounded background or
-    /// border — a quote's fill, a code block's fill, a pull quote's pill, or a table's grid — so that
-    /// framed block has visible separation from its neighbors. Lives on the neighbor (external to the
-    /// framed block), since a framed block fills its own frame; its own inset is internal padding.
     private static let framedNeighborMargin: CGFloat = 8
 
-    /// A block that draws its own bounded fill and is NOT a `BlockBox`, so `facingInset` never runs for
-    /// it: a code block, a table, a pull quote, or a block-quote container. Its own top/bottom insets are
-    /// INTERNAL padding (fill→text), not external margin — so two of these adjacent would sit flush.
     private static func isFramedAtom(_ box: CanvasBlock) -> Bool {
         box is CodeBlockBox || box is TableBlockBox || box is PullQuoteBox || box is BlockQuoteBox || box is ButtonRowBox
     }
 
-    /// The base inter-block vertical inset (each side; two facing insets make a gap). Defaults to the
-    /// document metric; a `BlockQuoteBox`'s child stack sets 0 so the container's own top/bottom padding
-    /// is the sole outer padding (an empty one-child quote stays one line tall).
     var verticalInsetBase: CGFloat = BlockBox.defaultVerticalInset
 
-    /// The inset for `box` on the side facing `neighbor` (or the stack edge, when nil). The facing
-    /// insets of two adjacent blocks together make their gap: list items stack tight (0); two body
-    /// paragraphs sit at half the default; a block facing a framed atom reserves extra margin;
-    /// otherwise the default.
     private func facingInset(of box: BlockBox, toward neighbor: CanvasBlock?) -> CGFloat {
         let base = verticalInsetBase
         if let n = neighbor, BlockStack.isFramedAtom(n) { return base + BlockStack.framedNeighborMargin }
@@ -56,21 +39,12 @@ final class BlockStack {
         return base
     }
 
-    /// Bare space laid down ABOVE `boxes[i]` that belongs to no box frame: two adjacent framed atoms
-    /// both fill their whole frames, so neither's internal padding separates the fills — an external
-    /// gap is inserted between them. One expression of the ownership rule, read by BOTH `layout` and
-    /// `currentHeight` so measure and commit cannot disagree.
     private func bareGapAbove(_ i: Int) -> CGFloat {
         guard i > 0, BlockStack.isFramedAtom(boxes[i - 1]), BlockStack.isFramedAtom(boxes[i]) else { return 0 }
-        // Two adjacent button rows stack tight: the V2 renderer separates them by their own padding
-        // only (4+4), not the framed-atom margin — mirrored here so stacked rows read like the message.
         if boxes[i - 1] is ButtonRowBox, boxes[i] is ButtonRowBox { return verticalInsetBase }
         return verticalInsetBase + BlockStack.framedNeighborMargin
     }
 
-    /// The live laid-out extent: box heights PLUS the bare inter-atom gaps `layout` lays down. A sum
-    /// of box heights alone under-reports by one gap per framed-atom adjacency, stranding trailing
-    /// content outside the host's scroll range.
     var currentHeight: CGFloat {
         var total: CGFloat = 0
         for i in boxes.indices {
@@ -80,7 +54,6 @@ final class BlockStack {
         return total
     }
 
-    /// Lays boxes out top-to-bottom from `origin` at the given content `width`; returns total height.
     @discardableResult
     func layout(origin: CGPoint, width: CGFloat) -> CGFloat {
         var y = origin.y
@@ -94,20 +67,112 @@ final class BlockStack {
             }
             box.setWidth(width)
             y += bareGapAbove(i)
-            box.frame = CGRect(x: origin.x, y: y, width: width, height: box.height)
-            y += box.height
+            let h = box.height
+            box.frame = CGRect(x: origin.x, y: y, width: width, height: h)
+            y += h
         }
         contentHeight = y - origin.y
         return contentHeight
     }
 
+    private func partitionIndex(upTo end: Int, while precedes: (CanvasBlock) -> Bool) -> Int {
+        var lower = 0
+        var upper = end
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if precedes(boxes[middle]) {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower
+    }
+
+    func lastNodeIndex(startingAtOrBefore position: Int) -> Int? {
+        let end = partitionIndex(upTo: boxes.count) { $0.nodeStart <= position }
+        return end > 0 ? end - 1 : nil
+    }
+
+    func firstResultInTree<Result>(includingTables: Bool = true, includingCollapsedQuotes: Bool = true,
+                                   _ visit: (BlockStack, Int, CanvasBlock) -> Result?) -> Result? {
+        for (index, box) in boxes.enumerated() {
+            if let result = visit(self, index, box) { return result }
+            if let quote = box as? BlockQuoteBox, includingCollapsedQuotes || !quote.collapsed,
+               let result = quote.children.firstResultInTree(includingTables: includingTables,
+                                                             includingCollapsedQuotes: includingCollapsedQuotes, visit) {
+                return result
+            }
+            if includingTables, let table = box as? TableBlockBox {
+                for row in table.cells {
+                    for cell in row {
+                        if let result = cell.firstResultInTree(includingCollapsedQuotes: includingCollapsedQuotes, visit) {
+                            return result
+                        }
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    func containsTextLayout(where matches: (BlockLayout) -> Bool) -> Bool {
+        boxes.contains { box in
+            switch box {
+            case let paragraph as BlockBox:
+                return matches(paragraph.layout)
+            case let table as TableBlockBox:
+                return table.cells.contains { $0.contains { $0.containsTextLayout(where: matches) } }
+            case let quote as BlockQuoteBox:
+                return !quote.collapsed && quote.children.containsTextLayout(where: matches)
+            default:
+                return box.leafRegions().contains { matches($0.layout) }
+            }
+        }
+    }
+
+    func forEachVisibleTextLayout(_ visit: (BlockLayout, Int, TextNodeRef, CGPoint) -> Void) {
+        for box in boxes {
+            switch box {
+            case let paragraph as BlockBox:
+                visit(paragraph.layout, paragraph.globalStart, .paragraph(paragraph.id), paragraph.textOrigin)
+            case let table as TableBlockBox:
+                for row in table.cells {
+                    for cell in row { cell.forEachVisibleTextLayout(visit) }
+                }
+            case let quote as BlockQuoteBox:
+                if !quote.collapsed { quote.children.forEachVisibleTextLayout(visit) }
+            default:
+                for region in box.leafRegions() {
+                    visit(region.layout, region.globalStart, region.ref, region.canvasOrigin)
+                }
+            }
+        }
+    }
+
     func leafRegions() -> [LeafTextRegion] { boxes.flatMap { $0.leafRegions() } }
-    func draw(in ctx: CGContext, imageProvider: (String) -> NSImage?) { for b in boxes { b.draw(in: ctx, imageProvider: imageProvider) } }
+    func contextualPaint() -> [LoomContextPaint] { boxes.flatMap { $0.contextualPaint() } }
+
+    func visibleRange(in dirtyRect: NSRect) -> Range<Int> {
+        let start = partitionIndex(upTo: boxes.count) { $0.frame.maxY < dirtyRect.minY }
+        var end = start
+        while end < boxes.count && boxes[end].frame.minY <= dirtyRect.maxY {
+            end += 1
+        }
+        return start..<end
+    }
+
+    func contextualPaint(in viewport: CGRect) -> [LoomContextPaint] {
+        visibleRange(in: viewport).map { index in
+            let box = boxes[index]
+            let frame = CGRect(x: viewport.minX, y: box.frame.minY, width: viewport.width, height: box.frame.height)
+            return .culled(frame, box.contextualPaint())
+        }
+    }
 
     func closestPosition(toCanvasPoint point: CGPoint) -> Int {
         guard !boxes.isEmpty else { return baseOffset }
-        let box = boxes.first(where: { point.y < $0.frame.maxY }) ?? boxes[boxes.count - 1]
-        return box.closestPosition(toCanvasPoint: point)
+        let index = partitionIndex(upTo: boxes.count - 1) { !(point.y < $0.frame.maxY) }
+        return boxes[index].closestPosition(toCanvasPoint: point)
     }
 }
-#endif

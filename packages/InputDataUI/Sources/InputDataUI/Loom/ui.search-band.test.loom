@@ -1,0 +1,19 @@
+test "search keeps the cancel action outside the editor" {
+    set(width: 380, height: 50)
+    expect(element("field").frame.x == 10 && element("field").frame.y == 10)
+    expect(element("field").frame.height == 30)
+    expect(element("field").frame.width + 20 == element("cancel").frame.x)
+    expect(element("cancel").frame.x + element("cancel").frame.width == 370)
+    expect(element("separator").exists)
+    tap("cancel")
+    expectEvent("cancel", count: 1)
+}
+
+test "profile search centers the editor inside the tab strip" {
+    set(width: 240, height: 40, embedded: true, ink: "accent")
+    expect(element("field").frame.y == 5)
+    expect(!element("separator").exists)
+    expect(element("cancel").frame.x + element("cancel").frame.width == 230)
+    tap("cancel")
+    expectEvent("cancel", count: 1)
+}

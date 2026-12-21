@@ -1,4 +1,7 @@
 import AppKit
+import LoomCompiler
+import LoomCore
+import LoomUI
 import Postbox
 import TelegramCore
 import XCTest
@@ -28,22 +31,48 @@ final class NewsTelemetryTests: XCTestCase {
         )
     }
 
-    func testMountedNativePostRebuildsActionHandlerWhenRecommendationChanges() {
+    func testMountedNativePostRebuildsActionHandlerWhenRecommendationChanges() throws {
         let id = self.message(12)
-        let slot = NewsNativePostSlot(frame: .zero)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let component = try String(contentsOf: root.appendingPathComponent("Sources/NewsUI/Loom/news.post.slot.loom"), encoding: .utf8)
+        let document = try LoomCompiler.compile(component + """
+
+        state item = nil
+        if item != nil { NewsPostSlot(body: item, key: 5) }
+        """, trust: .app)
         var reports: [Int64] = []
         var click: (() -> Void)?
-        func content(response: Int64) -> NewsNativePostContent {
-            return NewsNativePostContent(key: "same rendered post", size: .zero, textOrigin: .zero, fontSize: 12, collapsedHeight: nil, makeView: {
+        var content: NewsNativePostContent?
+        let crop = CGRect(x: -12, y: -4, width: 300, height: 220)
+        let slot = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 245, height: 60), media: { _, _ in
+            content.map(NewsPostSlotControl.init)
+        }, trust: .app)
+        func update(response: Int64, recommendation: Int64, surface: EngineFeedSurface = .feed) {
+            let post = NewsNativePostContent(key: "same rendered post", size: crop.size, textOrigin: .zero, collapsedHeight: nil, makeView: {
                 click = { reports.append(response) }
-                return NSView()
+                return NSView(frame: crop)
             })
+            content = post
+            let mount = post.mountKey(recommendation: .init(messageId: id, id: recommendation, rank: 3), surface: surface)
+            slot.runtime.set("item", .record(["source": .string("news-body:5"), "mount": .string(mount), "w": .int(245), "h": .int(60)]))
+            slot.updateNow()
         }
-        slot.update(content(response: 551), recommendation: .init(messageId: id, id: 551, rank: 3), surface: .feed)
+        update(response: 551, recommendation: 551)
+        let first = try XCTUnwrap(slot.element(id: "news_post_native_5").flatMap { slot.nativeView(for: $0) })
+        XCTAssertEqual(first.frame, crop)
+        XCTAssertNotNil(first.layer?.mask)
+        update(response: 999, recommendation: 551)
+        XCTAssertTrue(first.superview === slot)
         click?()
-        slot.update(content(response: 552), recommendation: .init(messageId: id, id: 552, rank: 1), surface: .feed)
+        update(response: 552, recommendation: 552)
         click?()
-        XCTAssertEqual(reports, [551, 552])
+        XCTAssertNil(first.superview)
+        update(response: 553, recommendation: 552, surface: .added)
+        click?()
+        XCTAssertEqual(reports, [551, 552, 553])
+        slot.runtime.set("item", .null)
+        slot.updateNow()
+        XCTAssertNil(slot.element(id: "news_post_native_5"))
     }
 
     func testAlbumMemberRangesUseOnlyVisibleParts() {

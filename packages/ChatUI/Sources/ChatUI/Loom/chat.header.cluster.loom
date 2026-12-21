@@ -1,4 +1,3 @@
-import chatHeader
 import "./chat.header.part.bar.loom"
 
 meta background = "clear"
@@ -7,6 +6,6 @@ meta structuralAnimation = 0
 meta widthState = "width"
 
 state width = 40
-state panel = ["buttons": [], "done": false, "duration": 0.2] from chatHeader.panel()
+state panel = ["buttons": [], "done": false, "duration": 0.2]
 
 HeaderCluster(p: panel, width: width, ns: "")

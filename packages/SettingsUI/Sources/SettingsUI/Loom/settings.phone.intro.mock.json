@@ -1,0 +1,40 @@
+{
+  "width": 480,
+  "height": 520,
+  "libraries": {
+    "account.me": {
+      "value": {
+        "id": "777000",
+        "kind": "user",
+        "title": "Ann Lee",
+        "firstName": "Ann",
+        "lastName": "Lee",
+        "username": "ann",
+        "usernames": [
+          "ann"
+        ],
+        "phone": "14155550100",
+        "avatar": "",
+        "photo": false,
+        "premium": false,
+        "verified": false,
+        "scam": false,
+        "fake": false,
+        "deleted": false,
+        "isSelf": true,
+        "presence": {
+          "status": "online",
+          "at": 0
+        }
+      }
+    },
+    "app.formatPhone": {
+      "value": "+1 415 555 0100"
+    }
+  },
+  "scenarios": {
+    "dark": {
+      "theme": "dark"
+    }
+  }
+}

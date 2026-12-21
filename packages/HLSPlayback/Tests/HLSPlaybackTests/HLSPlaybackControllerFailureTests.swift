@@ -456,4 +456,80 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         h.play(to: 3.5, step: 0.1)
         XCTAssertFalse(h.logLines.contains(where: { $0.contains("abandon") }))
     }
+
+    func testAbandonTimerDoesNotPollWhilePausedOrBeforeHalfDuration() {
+        let paused = ControllerHarness()
+        paused.environment.bandwidth = 10_000_000.0
+        paused.environment.stalledLoadIndices = [0]
+        paused.cache(level: 2, seconds: 5.0)
+        paused.setPlaylists()
+        paused.controller.start()
+        XCTAssertEqual(paused.appendedKeys, [HLSSegmentKey(level: 2, index: 0)])
+        XCTAssertEqual(paused.segmentLoads.count, 1)
+
+        let beforePaused = paused.environment.scheduledCount
+        paused.environment.advance(by: 5.0)
+        XCTAssertEqual(paused.environment.scheduledCount - beforePaused, 0)
+
+        let playing = ControllerHarness()
+        playing.environment.bandwidth = 10_000_000.0
+        playing.environment.stalledLoadIndices = [0]
+        playing.cache(level: 2, seconds: 5.0)
+        playing.setPlaylists()
+        playing.controller.updatePlayback(position: 0.0, isPlaying: true, rate: 1.0)
+        let beforePlay = playing.environment.scheduledCount
+        playing.controller.start()
+        playing.environment.advance(by: 2.0)
+        XCTAssertEqual(playing.environment.scheduledCount - beforePlay, 1)
+    }
+
+    func testCancelAllLoadsDoesNotLeakInitLoadWhenCancellingPipelinedLoads() {
+        var config = HLSPlaybackController.Configuration()
+        config.maxSegmentLoadsInFlight = 2
+        config.pipelineWindowBytes = 10_000_000
+        let h = ControllerHarness(configuration: config, priorEstimate: 10_000_000.0)
+        h.environment.bandwidth = 10_000_000.0
+        h.environment.markOnDisk(level: 1, range: h.playlists[1].initSegment)
+        h.environment.markOnDisk(level: 1, range: h.playlists[1].segments[4].byteRange)
+        h.controller.seek(to: 20.0)
+        h.setPlaylists()
+        h.controller.setManualLevel(1)
+        h.controller.start()
+        XCTAssertEqual(h.appendedKeys, [HLSSegmentKey(level: 1, index: 4)])
+
+        h.controller.seek(to: 0.0)
+        h.environment.stalledLoadIndices = [h.environment.loads.count]
+        h.controller.setManualLevel(2)
+        h.environment.advance(by: 2.0)
+        let level2Loads = h.segmentLoads.filter { $0.level == 2 }
+        XCTAssertEqual(level2Loads.count, 2)
+        guard level2Loads.count == 2 else { return }
+        XCTAssertFalse(level2Loads[0].completed)
+        XCTAssertTrue(level2Loads[1].completed)
+
+        let oldInitRange = h.playlists[2].initSegment
+        h.controller.setManualLevel(3)
+        let leakedInitLoads = h.environment.loads.filter { $0.level == 2 && $0.range == oldInitRange }
+        XCTAssertTrue(leakedInitLoads.isEmpty)
+        h.assertInvariants()
+    }
+
+    func testSeekCancelsRetryTimerAndLoadsCachedTargetImmediately() {
+        let h = ControllerHarness()
+        h.environment.bandwidth = 2_000_000.0
+        h.cache(level: 2, seconds: 5.0)
+        let failingRange = h.playlists[2].segments[1].byteRange
+        h.environment.failingLoads = 4
+        h.environment.failingLoadFilter = { level, range in level == 2 && range == failingRange }
+        h.environment.markOnDisk(level: 2, range: h.playlists[2].segments[6].byteRange)
+        h.setPlaylists()
+        h.controller.start()
+        h.environment.advance(by: 8.0)
+        XCTAssertEqual(h.environment.loads.filter { $0.failed }.count, 4)
+
+        h.controller.seek(to: 30.0)
+        h.environment.advance(by: 0.1)
+        XCTAssertTrue(h.appendedKeys.contains(HLSSegmentKey(level: 2, index: 6)))
+        h.assertInvariants()
+    }
 }

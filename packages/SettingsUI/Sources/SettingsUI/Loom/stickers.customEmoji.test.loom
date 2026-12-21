@@ -1,0 +1,24 @@
+test "reordering uses actual pack identifiers after hiding empty packs" {
+    set(snapshot: [["id": "19", "stored": 7], ["id": "33", "stored": 0], ["id": "27", "stored": 2]])
+    handle("change", args: ["snapshot"])
+    expect(count(packs.items) == 2)
+    handle("reorder", args: [1, 0])
+    expect(packs.items[0].id == "27" && count(snapshot) == 3)
+    expectCall("stickers.reorder", args: ["emoji", ["27", "19", "33"]])
+}
+test "a pack opens its emoji link and removal waits for confirmation" {
+    set(snapshot: [["id": "19", "stored": 7, "shortName": "cats", "title": "Cats", "count": 7, "thumbnail": ""]])
+    handle("change", args: ["snapshot"])
+    tap("pack-19")
+    expectCall("navigate.url", args: ["https://t.me/addemoji/cats"])
+    handle("removePack", args: ["19"])
+    handle("removeConfirmed")
+    handle("removeConfirmed")
+    expectCall("stickers.remove", args: ["emoji", "19"])
+    expectCall("stickers.remove", count: 1)
+}
+test "the suggestion switch writes its setting" {
+    set(suggest: false)
+    handle("toggle", args: ["suggest"])
+    expectCall("settings.set", args: ["emoji.suggest_custom", true])
+}

@@ -7,8 +7,8 @@ Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"
 | Visible text from a screenshot or bug report | `tgdocs where "Your Account is Frozen"` (or `loom find "<text>"`) | The string key, the `.loom` files that use it, the generated Swift accessor (`L.freezeAccount.title`) and its uses |
 | A string key | `tgdocs where FreezeAccount.Title` | The same, starting from the key |
 | A screen id | `tgdocs where passkeys.frozenaccount` | The `.loom` file, its fixtures, the registration and callers, the libraries it imports with their declarations and implementations, its flow tests |
-| A Loom library or function | `tgdocs where generalSettings` / `tgdocs where generalSettings.toggle` | The declaration in `TelegramLibraries.json`, the Swift implementation, the documents that call it |
-| A type, function or property | `tgdocs where ChatLoomHistoryRowMotion` | Its declarations (app, Loom engine, Dictator, telegram-ios when checked out), the owning module and the tests that mention it |
+| A Loom library or function | `tgdocs where aiTools` / `tgdocs where aiTools.setEnabled` | The declaration in `TelegramLibraries.json`, the Swift implementation, the documents that call it |
+| A type, function or property | `tgdocs where ChatLoomHistoryListHost` | Its declarations (app, Loom engine, Dictator, telegram-ios when checked out), the owning module and the tests that mention it |
 | A hook set or app action | `tgdocs where BoostHooks` / `tgdocs where chatList.crashReportCard` | The declaration and where `Telegram-Mac` installs or registers it |
 | A `Media("prefix:…")` element | `tgdocs where chathistory:` | The Swift factory that draws it and the documents that use it |
 | A file and line from a stack | `tgdocs where packages/ChatUI/Sources/ChatUI/ChatController.swift:120` | The lines around it and the owning module |
@@ -41,8 +41,8 @@ Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"
 | Settings pages | `packages/SettingsUI/Sources/SettingsUI/Loom/settings.*.loom` with `*LoomLibrary.swift` next to them |
 | App-wide Loom functions (`ui`, `navigate`, `account`), colours, fonts, images | `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift` |
 | Library declarations | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` |
-| Telegram components (`Card`, `Row`, …) | `packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom` and `prelude.md` |
-| Screen hosts | `packages/InputDataUI/Sources/InputDataUI/` (`LoomScreens`, `LoomScreenRegistry`, `LoomScreenController`, `LoomModalController`) |
+| Telegram components (`Card`, `Row`, …) | `packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom` (the core), `families/<family>.loom` (contracts by family) and `prelude.md` |
+| Screen hosts | `packages/InputDataUI/Sources/InputDataUI/` (`LoomScreens`, `LoomScreenRegistry`, `LoomScreenController`, `LoomScreenModal`) |
 | Hook installers and app actions | `Telegram-Mac/packages-integration/hooks/` |
 | XPC services and clients | `Telegram-Mac/<Name>Service/`, `packages/<Name>XPC` |
 | Preferences | `packages/InAppSettings` (`FastSettings`) |

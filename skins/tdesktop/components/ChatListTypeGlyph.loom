@@ -1,0 +1,17 @@
+component ChatListTypeGlyph(kind, active) {
+    ZStack(alignment: .leading) {
+        if kind == "group" {
+            Svg("<svg viewBox='0 0 48 30' fill='currentColor'><circle cx='18.5' cy='9.5' r='6.8'/><circle cx='36.5' cy='11' r='5.3'/><path d='M4 27 C4 21.5 10.5 18 18 18 C25.5 18 32 21.5 32 27 V27.5 C32 28.9 30.9 30 29.5 30 H6.5 C5.1 30 4 28.9 4 27.5 Z'/><path d='M34 19 C41 19 48 22 48 27 C48 28.7 46.7 30 45 30 H38 V25 C38 22.5 36.5 20.3 34 19 Z'/></svg>")
+                .color(active ? "listSelectionText" : "chatName").frame(width: 16, height: 10).margin(leading: 1)
+        } else if kind == "channel" {
+            Svg("<svg viewBox='0 0 36 33' fill='currentColor'><path d='M3 11 C3 8.8 4.8 7 7 7 H19 V20.5 H7 C4.8 20.5 3 18.7 3 16.5 Z'/><path d='M22 7.5 L29.5 1.5 C31.8 -0.3 35 1.3 35 4.2 V23.3 C35 26.2 31.8 27.8 29.5 26 L22 20 Z'/><path d='M10 22.5 H19.5 V30.5 C19.5 31.9 18.4 33 17 33 C15.8 33 14.8 32.2 14.5 31 Z'/></svg>")
+                .color(active ? "listSelectionText" : "chatName").frame(width: 12, height: 11).margin(leading: 3)
+        } else if kind == "bot" {
+            Svg("<svg viewBox='0 0 48 33' fill='currentColor' fill-rule='evenodd'><path d='M12 12 A12 12 0 0 1 36 12 V25 C36 29.4 32.4 33 28 33 H20 C15.6 33 12 29.4 12 25 Z M16 12.5 A8 8 0 0 1 32 12.5 V15.5 Q24 19.5 16 15.5 Z'/><path d='M2 17.5 A3.5 3.5 0 0 1 9 17.5 V24.5 A3.5 3.5 0 0 1 2 24.5 Z M39 17.5 A3.5 3.5 0 0 1 46 17.5 V24.5 A3.5 3.5 0 0 1 39 24.5 Z'/></svg>")
+                .color(active ? "listSelectionText" : "chatName").frame(width: 16, height: 11).margin(leading: 1)
+        } else if kind == "forum" {
+            Svg("<svg viewBox='0 0 57 30' fill='currentColor'><circle cx='30.2' cy='7' r='7'/><circle cx='13.5' cy='9.3' r='5.3'/><circle cx='46.5' cy='9.3' r='5.3'/><path d='M14 26 C14 21 21 18 27.5 18 C34 18 41 21 41 26 V27 C41 28.7 39.7 30 38 30 H17 C15.3 30 14 28.7 14 27 Z'/><path d='M14.5 18.5 C13 20 11 22 11 25 V30 H4 C2.3 30 1 28.7 1 27 V26 C1 22 7 18.5 14.5 18.5 Z'/><path d='M42.5 18.5 C44 20 46 22 46 25 V30 H53 C54.7 30 56 28.7 56 27 V26 C56 22 50 18.5 42.5 18.5 Z'/></svg>")
+                .color(active ? "listSelectionText" : "chatName").frame(width: 19, height: 10).margin(leading: 1)
+        }
+    }.frame(width: kind == "group" || kind == "bot" ? 20 : (kind == "channel" ? 18 : (kind == "forum" ? 23 : 0)), height: 11).accessibility(role: "none")
+}

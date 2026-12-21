@@ -1,11 +1,9 @@
-import Foundation
-import IdentifiedEquatable
+import Strings
 import Cocoa
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import TGUIKit
-import Localization
+import LoomAppKit
 import TelegramUtils
 import InputView
 
@@ -51,31 +49,20 @@ public enum ChatCustomContentsKind: Equatable {
             return L.welcomeMessage.title
         case let .searchHashtag(hashtag, _):
             return "#\(hashtag)"
-        case let .htmlDemo(title, _):
-            return title
-        case let .aiAssistant(title, _):
+        case let .htmlDemo(title, _), let .aiAssistant(title, _):
             return title
         }
     }
 
     public var status: String {
         switch self {
-        case let .htmlDemo(_, status):
-            return status
-        case let .aiAssistant(_, status):
+        case let .htmlDemo(_, status), let .aiAssistant(_, status):
             return status
         default:
             return ""
         }
     }
 
-    public var isHTMLDemo: Bool {
-        if case .htmlDemo = self {
-            return true
-        }
-        return false
-    }
-    
     public var isAIAssistant: Bool {
         if case .aiAssistant = self {
             return true
@@ -84,16 +71,19 @@ public enum ChatCustomContentsKind: Equatable {
     }
 
     public var isLocalConversation: Bool {
-        return isHTMLDemo || isAIAssistant
+        switch self {
+        case .htmlDemo, .aiAssistant:
+            return true
+        default:
+            return false
+        }
     }
 
     public var hashtag: String? {
-        switch self {
-        case let .searchHashtag(hashtag, _):
-            return "#\(hashtag)"
-        default:
-            return nil
+        if case .searchHashtag = self {
+            return text
         }
+        return nil
     }
 }
 
@@ -145,12 +135,9 @@ public protocol ChatCustomContentsProtocol: AnyObject {
 
     func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?],NoError>
     func deleteMessages(ids: [EngineMessage.Id])
-    func editMessage(id: EngineMessage.Id, text: String, media: RequestEditMessageMedia, entities: TextEntitiesMessageAttribute?, webpagePreviewAttribute: WebpagePreviewMessageAttribute?, disableUrlPreview: Bool)
+    func editMessage(id: EngineMessage.Id, text: String)
     
     func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError>
-
-    
-    var hashtagSearchResultsUpdate: ((SearchMessagesResult, SearchMessagesState)) -> Void { get set }
 
     func loadMore()
 
@@ -158,8 +145,7 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     var avatarPeer: Peer? { get }
     var companionPeer: Peer? { get }
     var headerAgentPeers: [Peer] { get }
-    func openHeaderProfile(in navigation: NavigationViewController?) -> Bool
-    func authorAvatarPeers(_ message: Message) -> [Peer]
+    func openHeaderProfile(in navigation: LoomNavigationHost?) -> Bool
     func showsAuthor(_ message: Message) -> Bool
     func openAuthor(_ peerId: PeerId) -> Bool
     func messageMenuItems(_ message: Message) -> [ContextMenuItem]
@@ -207,7 +193,6 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     func keyboardCallback(messageId: MessageId, data: MemoryBuffer?) -> Bool
     var actionChips: Signal<[ChatCustomActionChip], NoError> { get }
     func messageActionChips(_ message: Message) -> [ChatCustomActionChip]
-    var actionChipsToggle: Signal<ChatCustomActionChipsToggle?, NoError> { get }
     var inputCommands: Signal<[BotCommand], NoError>? { get }
 }
 
@@ -257,23 +242,6 @@ public struct ChatCustomLoomWidget: Equatable {
     }
 }
 
-public struct ChatCustomActionChipsToggle: ValueEquatable {
-    public let isShown: Bool
-    public let tap: (NSView) -> Void
-    public let menu: (NSView) -> [ContextMenuItem]
-
-    public init(isShown: Bool, tap: @escaping (NSView) -> Void, menu: @escaping (NSView) -> [ContextMenuItem] = { _ in [] }) {
-        self.isShown = isShown
-        self.tap = tap
-        self.menu = menu
-    }
-
-    public func isValueEqual(to rhs: ChatCustomActionChipsToggle) -> Bool {
-        let lhs = self
-        return lhs.isShown == rhs.isShown
-    }
-}
-
 public struct ChatCustomActionChip: ValueEquatable {
     public enum Style: Equatable {
         case pinned
@@ -287,10 +255,10 @@ public struct ChatCustomActionChip: ValueEquatable {
     public let iconFileId: Int64?
     public let style: Style
     public let isRunning: Bool
-    public let tap: (NSView) -> Void
-    public let menu: (NSView) -> [ContextMenuItem]
+    public let tap: (InteractionContentAnchor.Region) -> Void
+    public let menu: (InteractionContentAnchor.Region) -> [ContextMenuItem]
 
-    public init(id: String, title: String, icon: String, iconFileId: Int64? = nil, style: Style, isRunning: Bool = false, tap: @escaping (NSView) -> Void, menu: @escaping (NSView) -> [ContextMenuItem] = { _ in [] }) {
+    public init(id: String, title: String, icon: String, iconFileId: Int64? = nil, style: Style, isRunning: Bool = false, tap: @escaping (InteractionContentAnchor.Region) -> Void, menu: @escaping (InteractionContentAnchor.Region) -> [ContextMenuItem] = { _ in [] }) {
         self.id = id
         self.title = title
         self.icon = icon
@@ -448,13 +416,11 @@ public struct ChatCustomSideAction {
     }
 
     public struct Button {
-        public let symbol: String
         public let state: State
         public let label: String
         public let invoke: () -> Void
 
-        public init(symbol: String, state: State, label: String, invoke: @escaping () -> Void) {
-            self.symbol = symbol
+        public init(symbol _: String, state: State, label: String, invoke: @escaping () -> Void) {
             self.state = state
             self.label = label
             self.invoke = invoke
@@ -462,11 +428,9 @@ public struct ChatCustomSideAction {
     }
 
     public let buttons: [Button]
-    public let menu: () -> [ContextMenuItem]
 
-    public init(buttons: [Button], menu: @escaping () -> [ContextMenuItem] = { [] }) {
+    public init(buttons: [Button], menu _: () -> [ContextMenuItem] = { [] }) {
         self.buttons = buttons
-        self.menu = menu
     }
 }
 
@@ -514,9 +478,9 @@ public enum ChatCustomWidgetRequestError: Error {
 }
 
 public extension ChatCustomContentsProtocol {
-    var maxReadIndex: MessageIndex? {
-        return nil
-    }
+    func editMessage(id: EngineMessage.Id, text: String) {}
+
+    var maxReadIndex: MessageIndex? { nil }
 
     var emptyNote: (title: String, text: String)? {
         return nil
@@ -678,20 +642,12 @@ public extension ChatCustomContentsProtocol {
         return []
     }
 
-    var actionChipsToggle: Signal<ChatCustomActionChipsToggle?, NoError> {
-        return .single(nil)
-    }
-
     var kindUpdated: Signal<Void, NoError> {
         return .never()
     }
 
     var avatarPeer: Peer? {
         return nil
-    }
-
-    func authorAvatarPeers(_ message: Message) -> [Peer] {
-        return []
     }
 
     func showsAuthor(_ message: Message) -> Bool {
@@ -730,7 +686,7 @@ public extension ChatCustomContentsProtocol {
         return []
     }
 
-    func openHeaderProfile(in navigation: NavigationViewController?) -> Bool {
+    func openHeaderProfile(in navigation: LoomNavigationHost?) -> Bool {
         return false
     }
 

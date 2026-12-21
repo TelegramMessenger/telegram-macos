@@ -1,0 +1,128 @@
+test "row tap checks a not downloaded language and downloads it" {
+    tap("language.fr")
+    expectCall("transcription.setSelection", args: [false, ["en", "uz", "fr"]])
+    expectCall("transcription.download", args: ["fr"])
+}
+test "unchecking keeps rest and no download" {
+    tap("language.en")
+    expectCall("transcription.setSelection", args: [false, ["uz"]])
+    expectCall("transcription.download", count: 0)
+}
+test "auto detect" {
+    tap("autoDetect")
+    expectCall("transcription.setSelection", args: [true, []])
+}
+test "status pauses" {
+    tap("status.de")
+    expectCall("transcription.pause", args: ["de"])
+}
+test "status downloads update" {
+    tap("status.es")
+    expectCall("transcription.download", args: ["es"])
+}
+test "status of downloaded toggles" {
+    tap("status.en")
+    expectCall("transcription.setSelection", args: [false, ["uz"]])
+}
+test "cloud without premium" {
+    tap("cloud")
+    expectCall("ui.toast", count: 1)
+    expectCall("transcription.setLocalTranscription", count: 0)
+}
+test "on device" {
+    tap("onDevice")
+    expectCall("transcription.setLocalTranscription", args: [true, false])
+}
+test "delete all confirms" {
+    tap("deleteAll")
+    expectCall("transcription.deleteModels", count: 0)
+}
+test "live text" {
+    tap("liveText")
+    expectCall("transcription.setLiveText", args: [false])
+}
+test "a long language list loads distant rows on scroll and keeps their actions" {
+    scenario("compact")
+    expect(!element("language.ja").exists)
+    scroll(960)
+    expect(element("language.pl").visible)
+    expect(element("language.pl").frame.y - element("language.no").frame.y == 49)
+    expect(element("language.ja").visible)
+    expect(element("language.ja").frame.y - element("language.ko").frame.y == 49)
+    tap("status.ja")
+    expectCall("transcription.download", args: ["ja"])
+}
+test "the language name opens variants and a new script keeps the language checked" {
+    tap("name.uz")
+    expectCall("ui.menu", args: ["variantPicked", [
+        ["title": "Uzbek (Latin)", "id": ["language": "uz", "code": "uz-Latn"], "checked": true],
+        ["title": "Uzbek (Cyrillic)", "id": ["language": "uz", "code": "uz-Cyrl"], "checked": false]
+    ]])
+    handle("variantPicked", args: [["language": "uz", "code": "uz-Cyrl"]])
+    expectCall("transcription.setVariant", args: ["uz", "uz-Cyrl"])
+    expectCall("transcription.setSelection", count: 0)
+    expectCall("transcription.download", args: ["uz"])
+}
+
+test "variantName fixtures 1" {
+    expect(variantName("", ["code": "", "systemNames": nil]) == "")
+    expect(variantName("English", ["code": "", "systemNames": nil]) == "English")
+    expect(variantName("", ["code": "en-US", "systemNames": ["United States"]]) == " (United States)")
+    expect(variantName("english", ["code": "en", "systemNames": nil]) == "english")
+    expect(variantName("日本語", ["code": "ja", "systemNames": nil]) == "日本語")
+    expect(variantName("English", ["code": "en-", "systemNames": nil]) == "English")
+    expect(variantName("English", ["code": "-en", "systemNames": nil]) == "English")
+    expect(variantName("English", ["code": "en_", "systemNames": nil]) == "English")
+    expect(variantName("English", ["code": "---", "systemNames": nil]) == "English")
+    expect(variantName("English", ["code": "___", "systemNames": nil]) == "English")
+    expect(variantName("English", ["code": "en--US", "systemNames": ["United States"]]) == "English (United States)")
+    expect(variantName("English", ["code": "en__US", "systemNames": ["United States"]]) == "English (United States)")
+    expect(variantName("English", ["code": "en-_US", "systemNames": ["United States"]]) == "English (United States)")
+    expect(variantName("Russian", ["code": "ru-latin-russian", "systemNames": nil]) == "Russian (Mixed)")
+    expect(variantName("Russian", ["code": "ru_latin_russian", "systemNames": nil]) == "Russian (Mixed)")
+    expect(variantName("Russian", ["code": "ru-LATIN-RUSSIAN", "systemNames": nil]) == "Russian (Mixed)")
+    expect(variantName("Tatar", ["code": "tt-Latin_Russian", "systemNames": nil]) == "Tatar (Mixed)")
+    expect(variantName("Russian", ["code": "ru-latin-russian-extra", "systemNames": nil]) == "Russian (Latin, Russian, Extra)")
+    expect(variantName("Russian", ["code": "ru-russian-latin", "systemNames": nil]) == "Russian (Russian, Latin)")
+    expect(variantName("Russian", ["code": "ru-latin", "systemNames": nil]) == "Russian (Latin)")
+    expect(variantName("uzbek", ["code": "uz-Latn", "systemNames": ["Latin"]]) == "uzbek (Latin)")
+    expect(variantName("uzbek", ["code": "uz-Cyrl", "systemNames": ["Cyrillic"]]) == "uzbek (Cyrillic)")
+    expect(variantName("Chinese", ["code": "zh-hans", "systemNames": ["Simplified Han"]]) == "Chinese (Simplified Han)")
+    expect(variantName("Chinese", ["code": "zh-HANS", "systemNames": ["Simplified Han"]]) == "Chinese (Simplified Han)")
+    expect(variantName("Chinese", ["code": "zh-Hant", "systemNames": ["Traditional Han"]]) == "Chinese (Traditional Han)")
+    expect(variantName("Azerbaijani", ["code": "az-Arab", "systemNames": ["Arabic"]]) == "Azerbaijani (Arabic)")
+    expect(variantName("English", ["code": "en-US", "systemNames": ["United States"]]) == "English (United States)")
+    expect(variantName("English", ["code": "en-GB", "systemNames": ["United Kingdom"]]) == "English (United Kingdom)")
+    expect(variantName("English", ["code": "en-us", "systemNames": ["United States"]]) == "English (United States)")
+    expect(variantName("Portuguese", ["code": "pt-BR", "systemNames": ["Brazil"]]) == "Portuguese (Brazil)")
+    expect(variantName("German", ["code": "de-CH", "systemNames": ["Switzerland"]]) == "German (Switzerland)")
+    expect(variantName("Spanish", ["code": "es-419", "systemNames": ["Latin America"]]) == "Spanish (Latin America)")
+    expect(variantName("English", ["code": "en-001", "systemNames": ["world"]]) == "English (world)")
+    expect(variantName("Chinese", ["code": "zh-Hans-CN", "systemNames": ["Simplified Han", "China mainland"]]) == "Chinese (Simplified Han, China mainland)")
+    expect(variantName("English", ["code": "en_Latn_US", "systemNames": ["Latin", "United States"]]) == "English (Latin, United States)")
+    expect(variantName("Uzbek", ["code": "uz-Latn-UZ", "systemNames": ["Latin", "Uzbekistan"]]) == "Uzbek (Latin, Uzbekistan)")
+    expect(variantName("English", ["code": "en-custom", "systemNames": nil]) == "English (Custom)")
+    expect(variantName("Russian", ["code": "ru-old_ortho", "systemNames": nil]) == "Russian (Old, Ortho)")
+    expect(variantName("German", ["code": "de-1996", "systemNames": nil]) == "German (1996)")
+    expect(variantName("French", ["code": "fr-x-private", "systemNames": nil]) == "French (X, Private)")
+    expect(variantName("uzbek", ["code": "uz-cyrillic", "systemNames": nil]) == "uzbek (Cyrillic)")
+    expect(variantName("English", ["code": "en-a", "systemNames": nil]) == "English (A)")
+    expect(variantName("English", ["code": "en-12345", "systemNames": nil]) == "English (12345)")
+    expect(variantName("English", ["code": "en-12", "systemNames": nil]) == "English (12)")
+    expect(variantName("English", ["code": "en-abc", "systemNames": nil]) == "English (Abc)")
+    expect(variantName("English", ["code": "en-US-custom", "systemNames": nil]) == "English (US, Custom)")
+    expect(variantName("Chinese", ["code": "zh-Hans-unknown", "systemNames": nil]) == "Chinese (Hans, Unknown)")
+    expect(variantName("العربية", ["code": "ar-EG", "systemNames": ["Egypt"]]) == "العربية (Egypt)")
+    expect(variantName("العربية", ["code": "ar-custom", "systemNames": nil]) == "العربية (Custom)")
+    expect(variantName("العربية", ["code": "ar-latin-russian", "systemNames": nil]) == "العربية (Mixed)")
+}
+
+test "variantName fixtures 2" {
+    expect(variantName("עברית", ["code": "he-IL", "systemNames": ["Israel"]]) == "עברית (Israel)")
+    expect(variantName("עברית", ["code": "he-ancient", "systemNames": nil]) == "עברית (Ancient)")
+    expect(variantName("español", ["code": "es-MX", "systemNames": ["Mexico"]]) == "español (Mexico)")
+    expect(variantName("français", ["code": "fr-québec", "systemNames": nil]) == "français (Québec)")
+    expect(variantName("中文", ["code": "zh-Hant-TW", "systemNames": ["Traditional Han", "Taiwan"]]) == "中文 (Traditional Han, Taiwan)")
+    expect(variantName("LongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguage", ["code": "en-US", "systemNames": ["United States"]]) == "LongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguage (United States)")
+    expect(variantName("English", ["code": "en-a-b-c-d-e-f", "systemNames": nil]) == "English (A, B, C, D, E, F)")
+}

@@ -24,6 +24,19 @@ public final class ImageDecodeServiceTransport: NSObject, ImageDecodeServiceXPC 
         }
     }
 
+    public func skipSequence(_ sequence: UInt64, reply: @escaping () -> Void) {
+        guard sequence >= nextSequence, sequence - nextSequence < UInt64(ImageDecodeLimits.maximumPending), pending[sequence] == nil else {
+            reply()
+            return
+        }
+        pending[sequence] = {}
+        while let send = pending.removeValue(forKey: nextSequence) {
+            nextSequence &+= 1
+            send()
+        }
+        reply()
+    }
+
     public func ping(reply: @escaping (Bool) -> Void) { service.ping(reply: reply) }
     public func pingProgress(reply: @escaping (Bool, UInt64) -> Void) {
         service.ping { sandboxed in

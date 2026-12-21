@@ -1,0 +1,17 @@
+test "enable finishes when the cooldown is over" {
+    tap("stealthAction")
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "a free account opens Premium" {
+    scenario("free")
+    tap("stealthAction")
+    expectCall("navigate.premium", args: ["storiesStealthMode", false, "dark"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "close dismisses once" {
+    tap("dismiss")
+    tap("dismiss")
+    expectCall("ui.done", count: 1)
+}

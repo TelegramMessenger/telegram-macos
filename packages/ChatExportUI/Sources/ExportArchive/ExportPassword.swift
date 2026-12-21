@@ -17,31 +17,9 @@ public enum ExportPassword {
         return 256 - 256 % alphabet.count
     }
 
-    public static var validPasswordCount: Double {
-        let sizes = classes.map { $0.count }
-        var total = 0.0
-        for mask in 0 ..< (1 << sizes.count) {
-            var excluded = 0
-            var bits = 0
-            for (index, size) in sizes.enumerated() where mask & (1 << index) != 0 {
-                excluded += size
-                bits += 1
-            }
-            let term = pow(Double(alphabet.count - excluded), Double(length))
-            total += bits % 2 == 0 ? term : -term
-        }
-        return total
-    }
-
-    public static var entropyBits: Double {
-        return log2(validPasswordCount)
-    }
-
     public static func secureRandomBytes(_ count: Int) throws -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: count)
-        let status = bytes.withUnsafeMutableBytes { buffer -> Int32 in
-            return SecRandomCopyBytes(kSecRandomDefault, buffer.count, buffer.baseAddress!)
-        }
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         guard status == errSecSuccess else {
             throw ExportArchiveError.randomUnavailable(status)
         }
@@ -81,10 +59,5 @@ public enum ExportPassword {
 
     static func containsEveryClass(_ bytes: [UInt8]) -> Bool {
         return classes.allSatisfy { group in bytes.contains(where: { group.contains($0) }) }
-    }
-
-    public static func isWellFormed(_ password: String) -> Bool {
-        let bytes = Array(password.utf8)
-        return bytes.count == length && bytes.allSatisfy { alphabet.contains($0) } && containsEveryClass(bytes)
     }
 }

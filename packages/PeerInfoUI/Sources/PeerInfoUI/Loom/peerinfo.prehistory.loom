@@ -1,16 +1,82 @@
+import peers
+import ui
+
+title "PeerInfo.PreHistory"
 meta priority = "medium"
+meta done = "Navigation.Done"
+meta analytics = "peer_info.history_visibility"
+meta removeAfterDisappear = true
+meta doneState = "bar"
 
-state visible = false
+state peerId = ""
+state history = nil from peers.historyVisibility(peerId)
 state group = false
+state selection = nil
+state saving = false
+state bar = ["loading": false]
 
-Screen {
-    SectionGap()
-    Header(text: l10n("PreHistorySettings.Header"))
-    Card {
-        Row(id: "visible") { RowTitle(text: l10n("PeerInfo.PreHistory.Visible")); Spacer(); RowCheck(on: visible) }
-        RowSeparator()
-        Row(id: "hidden") { RowTitle(text: l10n("PeerInfo.PreHistory.Hidden")); Spacer(); RowCheck(on: !visible) }
+on open(id) {
+    if !saving {
+        if id == "visible" {
+            selection = true
+        } else if id == "hidden" {
+            selection = false
+        }
     }
-    Footer(text: visible ? l10n("PreHistorySettings.Description.Visible") : (group ? l10n("PreHistorySettings.Description.Group.Hidden") : l10n("PreHistorySettings.Description.Hidden")))
+}
+
+on done() {
+    if !saving {
+        if selection == nil || selection == historyVisible() {
+            ui.done()
+        } else {
+            saving = true
+            try {
+                if group {
+                    bar = ["loading": true]
+                    let upgraded = await peers.upgradeGroup(peerId)
+                    await peers.setHistoryVisible(upgraded, selection)
+                    ui.done(upgraded)
+                } else if history.linked == true {
+                    let answer = await ui.ask(["title": nil, "text": l10n("PreHistory.Confirm.Unlink", history.title ?? "")])
+                    if answer.ok && history.canUnlink != true { ui.info(l10n("Channel.Error.DontHavePermissions")) }
+                    if answer.ok && history.canUnlink == true {
+                        bar = ["loading": true]
+                        try { await peers.unlinkDiscussion(peerId) } catch unlinkError {
+                            if unlinkError == "cancelled" { return }
+                        }
+                        await peers.setHistoryVisible(peerId, selection)
+                        ui.done()
+                    } else {
+                        saving = false
+                    }
+                } else {
+                    bar = ["loading": true]
+                    await peers.setHistoryVisible(peerId, selection)
+                    ui.done()
+                }
+            } catch err {
+                if err != "cancelled" {
+                    saving = false
+                    bar = ["loading": false]
+                    if group && err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
+                    else if group {
+                        ui.info(l10n("UnknownError"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+func historyVisible() = history.visible == true
+func shown() = selection ?? historyVisible()
+
+SettingsPage(sections: [
+    ["header": l10n("PreHistorySettings.Header"), "footerId": "visibilityFooter",
+     "footer": shown() ? l10n("PreHistorySettings.Description.Visible") : (group ? l10n("PreHistorySettings.Description.Group.Hidden") : l10n("PreHistorySettings.Description.Hidden")), "rows": [
+        ["kind": "check", "id": "visible", "title": l10n("PeerInfo.PreHistory.Visible"), "on": shown()],
+        ["kind": "check", "id": "hidden", "title": l10n("PeerInfo.PreHistory.Hidden"), "on": !shown()]]]
+]) {
     SectionGap()
 }

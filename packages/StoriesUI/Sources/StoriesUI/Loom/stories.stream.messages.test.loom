@@ -1,0 +1,106 @@
+test "live reactions stay in the trailing column and start below the viewport" {
+    set(w: 320, h: 400, bubbles: [[
+        "id": "ssr.1", "av": "", "star": "icon.star", "text": "5", "w": 40, "h": 16, "x": 30, "y": 400,
+        "dx": [0, 4, 0], "dy": [0, -200, -400], "t": [0, 0.5, 1],
+        "op": [0.5, 1, 0], "sc": [0.9, 1.05, 1], "dur": 6
+    ]])
+    expect(element("ssm.reactions").frame.x == 220)
+    expect(element("ssm.reactions").frame.width == 100)
+    expect(element("ssr.1").frame.x == 250)
+    expect(element("ssr.1").frame.y == 400)
+    expect(element("ssr.1").frame.width == 40 && element("ssr.1").frame.height == 16)
+}
+
+test "Single and multiline bodies set bubble geometry and crown positions" {
+    expect(call("streamBubble", [["name": ["w": 40, "h": 16], "body": ["w": 80, "h": 16, "lines": 1]]]).bw == 120)
+    expect(call("streamBubble", [["name": ["w": 40, "h": 16], "body": ["w": 80, "h": 16, "lines": 1]]]).texts[1].y == 5)
+    expect(call("streamBubble", [["name": ["w": 40, "h": 16], "body": ["w": 150, "h": 48, "lines": 3]]]).h == 58)
+    expect(call("streamBubble", [["name": ["w": 40, "h": 16], "body": ["w": 150, "h": 48, "lines": 3]]]).av.y == 2)
+    expect(call("streamBubble", [["name": ["w": 40, "h": 16], "body": ["lines": 1], "crown": ["w": 10, "h": 12]]]).icons[0].y == 4)
+    expect(call("streamBubble", [["name": ["w": 40, "h": 16], "body": ["lines": 2], "crown": ["w": 10, "h": 12]]]).icons[0].y == 1)
+}
+
+test "Admin messages stack the author above the body and reserve both badges" {
+    expect(call("streamBubble", [["name": ["w": 40, "h": 16], "body": ["w": 80, "h": 16], "blur": true, "live": ["w": 20], "admin": ["w": 30]]]).bw == 140)
+    expect(call("streamBubble", [["name": ["w": 40, "h": 16], "body": ["w": 80, "h": 16], "blur": true, "live": ["w": 20], "admin": ["w": 30]]]).texts[1].y == 24)
+    expect(call("streamBubble", [["name": ["w": 40, "h": 16], "body": ["w": 80, "h": 16], "blur": true, "live": ["w": 20], "admin": ["w": 30]]]).labels[0].x == 104)
+}
+
+test "Paid messages place an amount chip or a trailing stars badge and speak both fields" {
+    expect(call("streamBubble", [["name": ["w": 40], "body": ["w": 80, "h": 16], "amount": ["w": 30, "h": 16]]]).chips[0].x == 76)
+    expect(call("streamBubble", [["name": ["w": 40], "body": ["w": 80, "h": 16], "amount": ["w": 30, "h": 16]]]).chips[0].y == 3)
+    expect(call("streamBubble", [["name": ["w": 40], "body": ["w": 80, "h": 16], "badge": ["w": 28, "h": 12]]]).labels[0].x == 114)
+    expect(call("streamBubble", [["name": ["w": 40], "message": "Hi", "stars": "10 Stars"]]).value == "Hi\n10 Stars")
+}
+
+test "A pinned message drains from its remaining lifetime" {
+    expect(call("streamPinned", [["title": "Ada", "date": 100, "lifetime": 60, "now": 130, "scale": 2]]).remain == 30)
+    expect(call("streamPinned", [["title": "Ada", "date": 100, "lifetime": 60, "now": 130, "scale": 2]]).pw * 2 == call("streamPinned", [["title": "Ada", "date": 100, "lifetime": 60, "now": 130, "scale": 2]]).cw)
+    expect(call("streamPinned", [["title": "Ada", "date": 100, "lifetime": 60, "now": 200, "scale": 2]]).pw == 0)
+}
+
+test "Reaction keyframes keep their endpoints and stay inside the column" {
+    set(bubbles: [], streamPlan: ["rows": [], "fixed": [], "reactions": [["author": "a", "stars": 5]]])
+    handle("commitStream", args: [["w": 320, "h": 400, "rows": [], "fixed": [], "star": "icon.star"]])
+    expect(count(bubbles[0].t) == 51)
+    expect(bubbles[0].dx[0] == 0 && bubbles[0].dy[50] == -400)
+    expect(bubbles[0].op[0] == 0.5 && bubbles[0].op[50] == 0)
+    expect(call("streamScale", [0.25]) == 1.05)
+    expect(call("streamOpacity", [0.15]) == 1)
+    expect(call("streamDrift", [["start": 24, "cycles": 0.8, "phase": 0.5, "drift": -2], 0.75]) == 0)
+}
+
+test "Only current paid pins compete and equal winners keep the first author order" {
+    handle("prepareStream", args: [["now": 1000, "messages": [], "pinned": [
+        ["id": "ssf.1", "author": "alice", "stars": 50, "date": 1000, "lifetime": 60],
+        ["id": "ssf.2", "author": "bob", "stars": 100, "date": 1000, "lifetime": 60],
+        ["id": "ssf.3", "author": "alice", "stars": 100, "date": 1000, "lifetime": 60],
+        ["id": "ssf.4", "author": "alice", "stars": 100, "date": 1000, "lifetime": 60],
+        ["id": "ssf.5", "author": "eve", "stars": 500, "date": 900, "lifetime": 100],
+        ["id": "ssf.6", "author": "dan", "date": 1000, "lifetime": 60],
+        ["id": "ssf.7", "author": "jim", "stars": 200, "date": 1000, "lifetime": 60]]]])
+    expect(count(streamPlan.fixed) == 3 && streamPlan.fixed[0].id == "ssf.7" && streamPlan.fixed[1].id == "ssf.3" && streamPlan.fixed[2].id == "ssf.2")
+}
+
+test "Price, rank and pinned spacer affect the initial stagger" {
+    handle("prepareStream", args: [["time": 10, "animated": true, "now": 1000, "me": "a", "minimum": 10, "top": ["b", "a"],
+        "messages": [["id": "ssm.1", "author": "a"], ["id": "ssm.2", "author": "b", "stars": 10], ["id": "ssm.3", "author": "a", "stars": 30]],
+        "pinned": [["id": "ssf.3", "author": "a", "stars": 30, "date": 1000, "lifetime": 60]]]])
+    expect(count(streamPlan.rows) == 2 && streamPlan.rows[0].id == "ssm.2" && streamPlan.rows[1].id == "ssm.3")
+    expect(count(streamPlan.rows) == 2 && streamPlan.rows[0].position == 1 && streamPlan.rows[1].position == 2)
+    expect(count(streamPlan.rows) == 2 && streamPlan.rows[0].d == 0.1 && streamPlan.rows[1].d == 0.05)
+    expect(streamPlan.scroll && count(streamPlan.reactions) == 0)
+    handle("commitStream", args: [["w": 320, "h": 400, "rows": [], "fixed": [["id": "ssf.3", "title": "Ada", "date": 1000, "lifetime": 60, "now": 1000, "scale": 2]]]])
+    expect(rows[0].id == "ssm.-1" && rows[0].h == 40 && fixed[0].it0 == 10)
+}
+
+test "New paid messages react before increases while unchanged and falling amounts stay silent" {
+    set(bubbles: [])
+    handle("prepareStream", args: [["time": 10, "me": "a", "top": [], "pinned": [], "messages": [
+        ["id": "1", "author": "a", "stars": 10], ["id": "2", "author": "b", "stars": 20], ["id": "3", "author": "c", "stars": 30]]]])
+    handle("prepareStream", args: [["time": 11, "me": "a", "top": [], "pinned": [], "messages": [
+        ["id": "1", "author": "a", "stars": 10], ["id": "2", "author": "b", "stars": 50], ["id": "3", "author": "c", "stars": 5],
+        ["id": "4", "author": "d", "stars": 7], ["id": "5", "author": "d"]]]])
+    expect(!streamPlan.scroll)
+    expect(count(streamPlan.reactions) == 2 && streamPlan.reactions[0].stars == 7 && streamPlan.reactions[1].stars == 30)
+    handle("commitStream", args: [["w": 320, "h": 400, "star": "icon.star", "rows": [], "fixed": []]])
+    expect(count(bubbles) == 2 && bubbles[0].text == "7" && bubbles[1].text == "30" && count(rows) == 0)
+    advance(8300)
+    expect(count(bubbles) == 0)
+}
+
+test "Insert timing and flashes survive reordering until a row leaves" {
+    handle("prepareStream", args: [["time": 5, "animated": true, "top": [], "pinned": [], "messages": [
+        ["id": "1", "author": "a"], ["id": "2", "author": "b"], ["id": "3", "author": "c"]]]])
+    expect(count(streamPlan.rows) == 3 && streamPlan.rows[0].d == 0.1 && streamPlan.rows[1].d == 0.05 && streamPlan.rows[2].d == 0)
+    handle("flashRow", args: ["2", 6])
+    handle("prepareStream", args: [["time": 7, "animated": false, "top": ["b"], "pinned": [], "messages": [
+        ["id": "2", "author": "b"], ["id": "3", "author": "c"]]]])
+    expect(streamPlan.rows[0].ins && streamPlan.rows[0].d == 0.05 && streamPlan.rows[0].it0 == 5)
+    expect(streamPlan.rows[0].flash == 6 && streamPlan.rows[0].position == 1)
+    handle("prepareStream", args: [["time": 9, "me": "a", "animated": false, "top": [], "pinned": [], "messages": [
+        ["id": "1", "author": "a"], ["id": "1", "author": "a"], ["id": "2", "author": "b"]]]])
+    expect(streamPlan.scroll && count(streamPlan.rows) == 2)
+    expect(!streamPlan.rows[0].ins && streamPlan.rows[0].it0 == 9 && streamPlan.rows[0].d == 0)
+    expect(streamPlan.rows[1].it0 == 5 && streamPlan.rows[1].position == nil)
+}

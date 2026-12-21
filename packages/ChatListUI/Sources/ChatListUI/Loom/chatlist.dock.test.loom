@@ -1,0 +1,202 @@
+test "empty" {
+    handle("update", args: [["mode": "empty", "count": 0], 2, true])
+    expect(state("title") == "0 Files")
+    expect(state("status") == "")
+    expect(state("progress") == 0)
+    expect(state("downloading") == false)
+    expect(state("scale") == 2)
+    expect(state("duration") == 0.2)
+    set(dock: ["showDownloads": true, "downloads": [20, 100, 280, 30], "downloadsExit": [20, 150, 280, 30]])
+    tap("downloads")
+    expectEvent("open", count: 1)
+}
+
+test "one download" {
+    handle("update", args: [["mode": "active", "count": 1, "loaded": 1024, "total": 4096], 2, true])
+    expect(state("title") == "1 Files")
+    expect(state("status") == "1.0 KB / 4 KB")
+    expect(state("progress") == 0.25)
+    expect(state("downloading") == true)
+    expect(state("scale") == 2)
+    expect(state("duration") == 0.2)
+    set(dock: ["showDownloads": true, "downloads": [20, 100, 280, 30], "downloadsExit": [20, 150, 280, 30]])
+    tap("downloads")
+    expectEvent("open", count: 1)
+}
+
+test "multiple downloads" {
+    handle("update", args: [["mode": "active", "count": 4, "loaded": 1572864, "total": 2097152], 2, true])
+    expect(state("title") == "4 Files")
+    expect(state("status") == "1.5 MB / 2 MB")
+    expect(state("progress") == 0.75)
+    expect(state("downloading") == true)
+    expect(state("scale") == 2)
+    expect(state("duration") == 0.2)
+    set(dock: ["showDownloads": true, "downloads": [20, 100, 280, 30], "downloadsExit": [20, 150, 280, 30]])
+    tap("downloads")
+    expectEvent("open", count: 1)
+}
+
+test "zero-byte download" {
+    handle("update", args: [["mode": "active", "count": 1, "loaded": 0, "total": 0], 2, true])
+    expect(state("title") == "1 Files")
+    expect(state("status") == "0 B / 0 B")
+    expect(state("progress") == 0)
+    expect(state("downloading") == true)
+    expect(state("scale") == 2)
+    expect(state("duration") == 0.2)
+    set(dock: ["showDownloads": true, "downloads": [20, 100, 280, 30], "downloadsExit": [20, 150, 280, 30]])
+    tap("downloads")
+    expectEvent("open", count: 1)
+}
+
+test "unseen non-file" {
+    handle("update", args: [["mode": "unseen", "count": 4, "sizes": [0, 0, 0, 0]], 2, true])
+    expect(state("title") == "4 Files")
+    expect(state("status") == "0 B")
+    expect(state("progress") == 0)
+    expect(state("downloading") == false)
+    expect(state("scale") == 2)
+    expect(state("duration") == 0.2)
+    set(dock: ["showDownloads": true, "downloads": [20, 100, 280, 30], "downloadsExit": [20, 150, 280, 30]])
+    tap("downloads")
+    expectEvent("open", count: 1)
+}
+
+test "unseen downloads sum files and schedule marking them seen" {
+    handle("update", args: [["mode": "unseen", "count": 2, "sizes": [2048, 1024]], 2, true])
+    expect(state("title") == "2 Files")
+    expectEvent("markSeen", args: [5])
+    expect(state("status") == "3 KB")
+    expect(state("progress") == 0)
+    expect(state("downloading") == false)
+    expect(state("scale") == 2)
+    expect(state("duration") == 0.2)
+    set(dock: ["showDownloads": true, "downloads": [20, 100, 280, 30], "downloadsExit": [20, 150, 280, 30]])
+    tap("downloads")
+    expectEvent("open", count: 1)
+}
+
+test "an active download cancels the unseen timer" {
+    handle("update", args: [["mode": "active", "count": 1, "loaded": 33, "total": 99], 0, false])
+    expectEvent("markSeen", args: [nil])
+    expect(state("scale") == 1 && state("duration") == 0)
+}
+
+test "capsule formatting keeps fractional progress, power-of-two units and ties-to-even rounding" {
+    expect(capsuleSize(1023.99, true) == "1023 B")
+    expect(capsuleSize(1024.99, true) == "1.0 KB")
+    expect(capsuleSize(1280, true) == "1.2 KB")
+    expect(capsuleSize(1792, false) == "1.8 KB")
+    expect(capsuleSize(1048575, false) == "1024.0 KB")
+    expect(capsuleSize(1099511627776, true) == "1.0 TB")
+}
+
+test "unseen media sum and whole-unit progress decimals" {
+    handle("update", args: [["mode": "unseen", "count": 3, "sizes": [1024, 512, 0]], 2, false])
+    expect(state("status") == "1.5 KB")
+    handle("update", args: [["mode": "active", "count": 1, "loaded": 1048576, "total": 2097152], 2, false])
+    expect(state("status") == "1.0 MB / 2 MB")
+}
+
+test "countdown and toast replacement" {
+    handle("toast", args: ["Chat deleted", "#55AAFF", 105, 5, 100])
+    expect(state("deadline") == 105)
+    expect(state("remaining") == 5)
+    expect(state("fraction") == 1)
+    expect(state("seconds") == 5)
+    expect(state("previousSeconds") == 0)
+    expect(state("tickTime") == 100)
+
+    handle("tick", args: [101.25])
+    expect(state("deadline") == 105)
+    expect(state("remaining") == 5)
+    expect(state("fraction") == 1)
+    expect(state("seconds") == 4)
+    expect(state("previousSeconds") == 5)
+    expect(state("tickTime") == 101.25)
+
+    handle("tick", args: [101.5])
+    expect(state("deadline") == 105)
+    expect(state("remaining") == 5)
+    expect(state("fraction") == 1)
+    expect(state("seconds") == 4)
+    expect(state("previousSeconds") == 5)
+    expect(state("tickTime") == 101.25)
+
+    handle("tick", args: [102])
+    expect(state("deadline") == 105)
+    expect(state("remaining") == 5)
+    expect(state("fraction") == 1)
+    expect(state("seconds") == 3)
+    expect(state("previousSeconds") == 4)
+    expect(state("tickTime") == 102)
+
+    handle("toast", args: ["Chat deleted", "#55AAFF", 107.5, 5, 102.5])
+    expect(state("deadline") == 107.5)
+    expect(state("remaining") == 5)
+    expect(state("fraction") == 1)
+    expect(state("seconds") == 5)
+    expect(state("previousSeconds") == 3)
+    expect(state("tickTime") == 102.5)
+
+    handle("tick", args: [106.5])
+    expect(state("deadline") == 107.5)
+    expect(state("remaining") == 5)
+    expect(state("fraction") == 1)
+    expect(state("seconds") == 1)
+    expect(state("previousSeconds") == 5)
+    expect(state("tickTime") == 106.5)
+
+    handle("tick", args: [107])
+    expect(state("deadline") == 107.5)
+    expect(state("remaining") == 5)
+    expect(state("fraction") == 1)
+    expect(state("seconds") == 1)
+    expect(state("previousSeconds") == 5)
+    expect(state("tickTime") == 106.5)
+
+    handle("toast", args: ["Chat deleted", "#55AAFF", 107.5, 5, 108])
+    expect(state("deadline") == 107.5)
+    expect(state("remaining") == 0)
+    expect(state("fraction") == 0)
+    expect(state("seconds") == 1)
+    expect(state("previousSeconds") == 1)
+    expect(state("tickTime") == 108)
+
+    set(dock: ["showUndo": true, "undo": [12, 100, 296, 44], "undoExit": [12, 150, 296, 44]])
+    tap("undo")
+    expectEvent("undo", count: 1)
+}
+
+test "stacked controls have separate actions and remove their hit regions with the dock" {
+    handle("update", args: [["mode": "active", "count": 1, "loaded": 1024, "total": 4096], 2, true])
+    handle("toast", args: ["Chat deleted", "accent", 105, 5, 100])
+    handle("place", args: [["showDownloads": true, "showUndo": true, "downloads": [20, 208, 280, 30], "downloadsExit": [20, 300, 280, 30], "undo": [12, 152, 296, 44], "undoExit": [12, 300, 296, 44]], 0.2])
+    expect(element("downloads").frame.x == 20 && element("downloads").frame.y == 208)
+    expect(element("undo-panel").frame.x == 12 && element("undo-panel").frame.y == 152)
+    tap("undo")
+    expectEvent("undo", count: 1)
+    expectEvent("open", count: 0)
+    tap("downloads")
+    expectEvent("open", count: 1)
+    handle("place", args: [["showDownloads": false, "showUndo": true, "undo": [12, 194, 296, 44], "undoExit": [12, 300, 296, 44]], 0.2])
+    expect(!element("downloads").exists && element("undo-panel").frame.y == 194)
+    handle("place", args: [["showDownloads": false, "showUndo": false], 0])
+    expect(!element("undo").exists && state("seconds") == 0 && state("previousSeconds") == 0)
+}
+
+test "countdown reads the clock at digit boundaries and cancels when removed" {
+    handle("toast", args: ["Chat deleted", "accent", 104.75, 5, 100])
+    advance(749)
+    expectEvent("countdownClock", count: 0)
+    advance(1)
+    expectEvent("countdownClock", count: 1)
+    handle("tick", args: [100.75])
+    expect(seconds == 4)
+    handle("place", args: [["showUndo": false], 0.2])
+    advance(1000)
+    expectEvent("countdownClock", count: 1)
+    handle("tick", args: [102])
+    expect(seconds == 0)
+}

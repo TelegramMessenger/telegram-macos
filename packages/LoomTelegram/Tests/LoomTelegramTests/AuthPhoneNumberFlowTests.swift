@@ -30,15 +30,13 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("AuthUI/Sources/AuthUI/Loom/auth.phone.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("authPhone.state") { [unowned self] _, _, update in
-            self.update = update
-            update(initial)
-            return {}
+        libraries.implementSource("auth.step") { [unowned self] args, _, update in
+            XCTAssertEqual(args.first, .string("phone")); self.update = update; update(initial); return {}
         }
-        libraries.implementAction("authPhone.submit") { [unowned self] _, _ in self.calls.append("submit") }
-        libraries.implementAction("authPhone.qr") { [unowned self] _, _ in self.calls.append("qr") }
-        libraries.implementAction("authPhone.passkey") { [unowned self] _, _ in self.calls.append("passkey") }
-        libraries.implementAction("authPhone.selectCountry") { [unowned self] args, _ in self.calls.append("country:" + (args.first?.text ?? "")) }
+        libraries.implementAction("auth.submitPhone") { [unowned self] _, _ in self.calls.append("submit") }
+        libraries.implementAction("auth.useQr") { [unowned self] _, _ in self.calls.append("qr") }
+        libraries.implementAction("auth.passkey") { [unowned self] _, _ in self.calls.append("passkey") }
+        libraries.implementAction("auth.selectCountry") { [unowned self] args, _ in self.calls.append("country:" + (args.first?.text ?? "")) }
         libraries.implementAction("ui.menu") { [unowned self] args, call in
             self.menu = args[1]
             self.pick = { call.send(args[0].text, [$0]) }

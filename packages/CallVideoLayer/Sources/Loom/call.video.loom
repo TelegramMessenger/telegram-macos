@@ -1,0 +1,4 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+Media("video").fillWidth().fillHeight().accessibility(role: "none").id("video")

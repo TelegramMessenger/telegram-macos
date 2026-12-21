@@ -1,0 +1,303 @@
+title "SessionPreview.Title"
+meta presentation = "modal"
+meta headerContentInset = 56
+meta button = "Modal.OK"
+meta buttonState = "primaryButton"
+meta buttonHeightState = "buttonHeight"
+meta closeButton = true
+meta ready = "details"
+meta width = 440
+meta modalWidthState = "sessionWidth"
+meta height = 300
+meta analytics = "settings.devices.session"
+
+import shared from "./sessions.shared.loom"
+import "./settings.date-format.loom"
+import app
+import sessions
+import motion
+import session
+import time
+import ui
+
+let groupedDeviceInfo = accountInfoLayout == 1
+state sessionWidth = 440
+state sessionId = "0"
+state current = false
+state reducedMotion = false from motion.reduced()
+state now = 0 from time.now(60000)
+state primaryButton = ["title": "Modal.OK", "destructive": false, "loading": false]
+state details = nil from session.details(sessionId)
+state buttonHeight = nil
+state openedName = nil
+state renamedHere = false
+state updating = ""
+state locating = false
+state terminating = false
+state closed = false
+state titleTarget = nil
+state titleDisplayed = nil
+state titleFrom = ""
+state titleStep = 0
+state titleSeed = 0
+state titleTimer = nil
+
+func deviceName(details) = details.renamedDevice == nil ? details.device : details.renamedDevice
+func sessionIcon(details) = shared.deviceIcon(current, details.platform, details.device, details.system, details.monochrome ?? false)
+func stickerSource(icon) = icon.sticker == nil ? "" :
+    join(["lottie", icon.sticker, "recolor", str(icon.rgb)] + icon.keyPaths, ":")
+func stickerBackground(rgb) = "#" + padStart(hex(rgb), 6, "0")
+func primaryState() = ["title": current ? "Modal.OK" : "SessionPreview.TerminateSession", "destructive": !current, "loading": terminating]
+
+on appear() {
+    if groupedDeviceInfo { sessionWidth = 364 }
+    primaryButton = primaryState()
+    buttonHeight = current ? 50 : nil
+}
+
+on change(name) {
+    if name == "details" && details != nil {
+        if openedName == nil { openedName = [details.renamedDevice] }
+        else if details.renamedDevice != openedName[0] { renamedHere = true }
+    }
+    if name == "details" && current {
+        if details == nil {
+            if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
+            titleTarget = nil
+            titleDisplayed = nil
+        } else {
+            let next = deviceName(details)
+            if next != titleTarget {
+                let prev = titleDisplayed
+                titleTarget = next
+                if prev == nil || next == "" {
+                    if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
+                    titleDisplayed = next
+                } else {
+                    if titleTimer != nil { titleTimer.cancel() }
+                    titleFrom = prev
+                    titleStep = 0
+                    titleSeed += 1
+                    titleDisplayed = shared.scrambleText(prev, next, 0, titleSeed)
+                    titleTimer = every(0.033) {
+                        titleStep += 1
+                        let progress = min(1, titleStep / 18)
+                        if progress >= 1 {
+                            if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
+                            titleDisplayed = titleTarget
+                        } else {
+                            titleDisplayed = shared.scrambleText(titleFrom, titleTarget, progress, titleSeed + titleStep)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+on toggle(id) {
+    if !closed && updating == "" && details != nil && (id == "secret" || id == "calls") {
+        updating = id
+        try {
+            await session.setAcceptance(sessionId, id, id == "secret" ? !details.secret : !details.calls)
+            if !closed && updating != "" { updating = "" }
+        } catch err {
+            if !closed && updating != "" {
+                updating = ""
+                sessions.loadMore()
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+        }
+    }
+}
+
+on location(address) {
+    if !closed && !locating && address != "" {
+        locating = true
+        try {
+            let found = await app.previewLocation(address)
+            if !closed && !found { ui.info(l10n("SessionModal.Controller.LocationNotFound")) }
+        } catch err {
+            if !closed && err != "cancelled" { ui.info(l10n("SessionModal.Controller.LocationNotFound")) }
+        }
+        locating = false
+    }
+}
+
+on rename() {
+    if current && !closed { app.presentModal("sessions.renamedevice", ["name": details.customName ?? "", "limit": details.limit ?? 32], "device-name") }
+}
+
+on primary() {
+    if !closed && !terminating {
+        if current {
+            emit("close")
+        } else {
+            ui.confirm("terminateConfirmed", nil, l10n("RecentSessions.Confirm.Revoke"), l10n("Alert.OK"), false, l10n("Alert.Cancel"))
+        }
+    }
+}
+
+on terminateConfirmed() {
+    if !closed && !current && !terminating {
+        terminating = true
+        primaryButton = primaryState()
+        try {
+            await session.terminate(sessionId)
+            if !closed && terminating {
+                terminating = false
+                emit("close")
+            }
+        } catch err {
+            if !closed && terminating {
+                terminating = false
+                primaryButton = primaryState()
+                if err == "freshReset" { ui.info(l10n("RecentSessions.Error.FreshReset")) }
+                if err == "error" { ui.info(l10n("UnknownError")) }
+            }
+        }
+    }
+}
+
+on close() {
+    if !closed {
+        closed = true
+        if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
+        time.cancelAwaits()
+        if updating != "" { sessions.loadMore() }
+        updating = ""
+        locating = false
+        terminating = false
+        app.closeModal(renamedHere)
+    }
+}
+
+component SessionDetail(title, value, id, accessory = "", help = "", loading = false, lines = 0) {
+    HStack(spacing: 0) {
+        RowTitle(text: title).lineLimit(1)
+        Spacer().frame(minWidth: 10)
+        Label(text: value, role: .rowValue).textAlign(lines == 1 ? .leading : .trailing).lineLimit(lines).padding(top: 1)
+        if accessory == "official" {
+            Icon(name: "icon.verifyDialog").padding(leading: 10)
+        }
+        if accessory == "location" {
+            ButtonFrame {
+                if loading {
+                    BusyIndicator(variant: .standard, tone: .accent).frame(width: 20, height: 20)
+                } else {
+                    Icon(name: "icon.chatAttachLocation")
+                }
+            }.spacing(0).justify(.center).frame(width: 40, height: 38)
+                .padding(leading: 6, trailing: -4).disabled(loading)
+                .id("location-preview").accessibility(help)
+                .onTap { emit("location", value) }
+        }
+    }.padding(h: rowInset).frame(minHeight: 40).fillWidth().id(id).accessibility(title, role: "group", value: value, help: help)
+}
+
+func ip() = trim(details.ip)
+func address() = shared.joined(details.country, details.region)
+
+component DeviceInfoValue(title, value, icon) {
+    HStack(spacing: 0, alignment: .top) {
+        ZStack {
+            if icon == "location" {
+                if locating { RowSpinner() }
+                else { RowIcon(name: "icon.session.location") }
+            } else {
+                RowIcon(name: icon)
+            }
+        }.frame(width: 38).padding(top: 9)
+        VStack(spacing: 0, alignment: .leading) {
+            Label(text: value, role: .row).selectable(icon != "location")
+            Label(text: title, role: .rowValue)
+        }.fillWidth()
+    }.padding(leading: 23, top: 5, bottom: 8, trailing: 24).fillWidth()
+}
+
+FormPage(ready: details != nil, sections: [
+    ["id": "hero", "gap": groupedDeviceInfo ? 0 : 10],
+    ["hidden": !groupedDeviceInfo, "header": l10n("Chat.Context.Info"), "footer": address() != "" ? l10n("SessionPreview.IpDesc") : nil, "rows": [
+        ["kind": "info", "id": "application", "title": l10n("SessionPreview.App"), "value": shared.joined(details.app, details.version), "option": "icon.session.application"],
+        ["kind": "info", "id": "os", "title": l10n("SessionPreview.SystemVersion"), "value": details.system, "hidden": trim(details.system) == "", "option": "icon.session.system"],
+        ["kind": "info", "id": "ip", "title": l10n("SessionPreview.IpAddress"), "value": ip(), "hidden": ip() == "", "option": "icon.session.ip"],
+        ["kind": "info", "id": "location", "title": l10n("SessionPreview.Location"), "value": address(), "hidden": address() == "", "option": "location"]
+    ]],
+    ["hidden": groupedDeviceInfo, "header": l10n("SessionModal.Controller.DeviceHeader"), "rows": [
+        ["kind": "detail", "id": "application", "title": l10n("SessionPreview.App"), "value": details.app],
+        ["kind": "detail", "id": "version", "title": l10n("SessionModal.Controller.Version"), "value": details.version],
+        ["kind": "detail", "id": "os", "title": l10n("SessionModal.Controller.OS"), "value": shared.joined(details.platform, details.system)]
+    ]],
+    ["hidden": groupedDeviceInfo, "header": l10n("SessionModal.Controller.ConnectionHeader"), "footer": address() != "" ? l10n("SessionPreview.IpDesc") : nil, "rows": [
+        ["kind": "detail", "id": "ip", "title": l10n("SessionPreview.Ip"), "value": ip(), "hidden": ip() == ""],
+        ["kind": "detail", "id": "location", "title": l10n("SessionPreview.Location"), "value": address(), "hidden": address() == ""],
+        ["kind": "detail", "id": "first-signed-at", "title": l10n("SessionModal.Controller.FirstSignedAt"), "value": timestampWithSeconds(details.creationDate, details.languageCode, nil)],
+        ["kind": "detail", "id": "last-active", "title": l10n("SessionModal.Controller.LastActive"), "value": timestampWithSeconds(details.activityDate, details.languageCode, nil)]
+    ]],
+    ["hidden": groupedDeviceInfo, "header": l10n("SessionPreview.AcceptHeader"), "rows": [
+        ["kind": "switch", "id": "secret", "title": l10n("SessionPreview.Accept.Secret"), "on": details.secret, "pending": updating == "secret"],
+        ["kind": "switch", "id": "calls", "title": l10n("SessionPreview.Accept.Calls"), "on": details.calls, "pending": updating == "calls"]
+    ]]
+]) {
+    slot row(r) {
+        if r.kind == "info" {
+            if r.id == "location" {
+                PressRow {
+                    DeviceInfoValue(title: r.title, value: r.value, icon: r.option)
+                }.onTap { emit("location", r.value) }.id("location-preview").accessibility(l10n("LocationPreview.Title"), role: "button", value: r.value)
+            } else {
+                DeviceInfoValue(title: r.title, value: r.value, icon: r.option).id(r.id).accessibility(r.title, role: "group", value: r.value)
+            }
+        } else if r.id == "application" {
+            SessionDetail(title: r.title, value: r.value, id: r.id, accessory: details.official ? "official" : "", help: details.official ? l10n("SessionModal.Controller.OfficialApp") : "")
+        } else if r.id == "location" {
+            SessionDetail(title: r.title, value: r.value, id: r.id, accessory: "location", help: locating ? l10n("VoiceOver.Common.Loading") : l10n("LocationPreview.Title"), loading: locating)
+        } else if r.id == "version" || r.id == "os" {
+            SessionDetail(title: r.title, value: r.value, id: r.id, lines: 1)
+        } else {
+            SessionDetail(title: r.title, value: r.value, id: r.id)
+        }
+    }
+    slot section(s) {
+        let icon = sessionIcon(details)
+        if groupedDeviceInfo {
+            let device = shared.sessionDevice(details.apiId, details.platform, details.device, details.system)
+            let sticker = reducedMotion ? nil : ["Windows": "device_windows", "Mac": "device_mac", "Ubuntu": "device_ubuntu", "Linux": "device_linux",
+                "Phone": "device_iphone", "Tablet": "device_ipad", "Android": "device_android", "Chrome": "device_chrome",
+                "Safari": "device_safari", "Firefox": "device_firefox"][device]
+            VStack(spacing: 0, alignment: .center) {
+                ZStack {
+                    RowIcon(name: "icon.device." + device, tile: sticker == nil ? "deviceFallback" : "deviceCover")
+                    if sticker != nil { Media("lottie:" + sticker + ":once").frame(width: 52, height: 52).accessibility(role: "none") }
+                }.margin(bottom: 7)
+                if current {
+                    SessionDeviceName(text: titleDisplayed ?? deviceName(details))
+                        .id("device-name").accessibility(deviceName(details), role: "button", help: l10n("RenameDevice.Controller.Title")).onTap { emit("rename") }
+                } else {
+                    Label(text: details.device, role: .displaySemibold).textAlign(.center).lineLimit(1)
+                }
+                Label(text: timestampWithSeconds(details.activityDate, details.languageCode, nil), role: .rowValue).lineLimit(1)
+                if details.simBindPrimary == true { Label(text: l10n("SimBinding.SessionMark"), role: .primary, tone: "accent").textAlign(.center).id("simPrimary") }
+            }.padding(h: 20, top: 18, bottom: 19).fillWidth()
+        } else {
+            for sticker in filter([stickerSource(icon)], asset => asset != "") key sticker {
+                VStack(spacing: 0, alignment: .center) {
+                    ColorFill(color: stickerBackground(icon.rgb), shape: "tile") { Media(sticker) }.frame(width: 60, height: 60)
+                    VStack(spacing: 0, alignment: .center) {
+                        if current {
+                            SessionDeviceName(text: titleDisplayed ?? deviceName(details))
+                                .id("device-name").accessibility(deviceName(details), role: "button", help: l10n("RenameDevice.Controller.Title")).onTap { emit("rename") }
+                            Label(text: lastSeenDate(details.activityDate, now, nil, nil), role: .primary, tone: .muted).textAlign(.center).lineLimit(1).padding(top: 1)
+                        } else {
+                            VStack(spacing: 0, alignment: .center) {
+                                Label(text: details.device, role: .title).textAlign(.center).padding(top: 10)
+                                Label(text: lastSeenDate(details.activityDate, now, nil, nil), role: .primary, tone: .muted).textAlign(.center).padding(top: 1)
+                            }.pixelCenter()
+                        }
+                        if details.simBindPrimary == true { Label(text: l10n("SimBinding.SessionMark"), role: .primary, tone: "accent").textAlign(.center).id("simPrimary") }
+                    }.pixelCenter(current ? true : "round").fillWidth()
+                }.padding(leading: 20, top: 10, bottom: 10, trailing: 20).fillWidth()
+            }
+        }
+    }
+}

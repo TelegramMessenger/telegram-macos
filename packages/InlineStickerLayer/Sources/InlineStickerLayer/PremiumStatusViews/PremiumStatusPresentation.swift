@@ -1,0 +1,65 @@
+import Foundation
+import LoomCore
+import Postbox
+
+struct PremiumStatusPresentation {
+    enum Label: String {
+        case none = ""
+        case scam, fake, verified, emojiStatus, premium
+
+        var localized: String? {
+            switch self {
+            case .none: return nil
+            case .scam: return L.voiceOver.commonScam
+            case .fake: return L.voiceOver.commonFake
+            case .verified: return L.voiceOver.commonVerified
+            case .emojiStatus: return L.voiceOver.commonEmojiStatus
+            case .premium: return L.voiceOver.commonPremium
+            }
+        }
+    }
+
+    let shown: Bool
+    let smallSize: CGSize
+    let bigSize: CGSize
+    let trust: Label
+    let label: Label
+
+    func size(big: Bool) -> CGSize? {
+        guard shown else { return nil }
+        return big ? bigSize : smallSize
+    }
+
+    private init(_ value: Value = .null) {
+        func field(_ name: String) -> Value {
+            guard case let .record(fields) = value else { return .null }
+            return fields[name] ?? .null
+        }
+        shown = field("shown").isTruthy
+        smallSize = CGSize(width: field("smallWidth").asInt ?? 0, height: field("smallHeight").asInt ?? 0)
+        bigSize = CGSize(width: field("bigWidth").asInt ?? 0, height: field("bigHeight").asInt ?? 0)
+        trust = Label(rawValue: field("trust").text) ?? .none
+        label = Label(rawValue: field("label").text) ?? .none
+    }
+
+    static let document = bundledStatusDocument("peer.status.presentation")
+
+    private static let table = LoomDocumentValue(document: { document }, handler: "load", value: "presentations") { presentations in
+        (presentations?.asList ?? []).map { Self($0) }
+    }
+
+    static func prefetch() {
+        table.prefetch()
+    }
+
+    static func mask(_ peer: Peer, left: Bool) -> Int {
+        (peer.isVerified ? 1 : 0) | (peer.isScam ? 2 : 0) | (peer.isFake ? 4 : 0) | (peer.isPremium ? 8 : 0)
+            | (peer.emojiStatus == nil ? 0 : 16) | (peer.verificationIconFileId == nil ? 0 : 32) | (left ? 64 : 0)
+    }
+
+    static func forPeer(_ peer: Peer, left: Bool) -> Self {
+        let mask = mask(peer, left: left)
+        let presentations = table.value
+        return presentations.indices.contains(mask) ? presentations[mask] : Self()
+    }
+}

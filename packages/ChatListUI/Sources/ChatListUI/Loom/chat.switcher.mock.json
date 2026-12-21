@@ -1,0 +1,87 @@
+{
+ "width": 320,
+ "height": 175,
+ "state": {
+  "peers": {
+   "ready": true,
+   "items": [
+    {
+     "id": "0",
+     "index": 0,
+     "title": "Saved",
+     "avatar": "icon.newChatCamera",
+     "saved": true
+    },
+    {
+     "id": "1",
+     "index": 1,
+     "title": "Anna Smith",
+     "avatar": "icon.newChatCamera",
+     "saved": false
+    },
+    {
+     "id": "2",
+     "index": 2,
+     "title": "Design team with a long name",
+     "avatar": "icon.newChatCamera",
+     "saved": false
+    },
+    {
+     "id": "3",
+     "index": 3,
+     "title": "Bob",
+     "avatar": "icon.newChatCamera",
+     "saved": false
+    },
+    {
+     "id": "4",
+     "index": 4,
+     "title": "Telegram News",
+     "avatar": "icon.newChatCamera",
+     "saved": false
+    },
+    {
+     "id": "5",
+     "index": 5,
+     "title": "Carol",
+     "avatar": "icon.newChatCamera",
+     "saved": false
+    }
+   ]
+  },
+  "selected": 1
+ },
+ "scenarios": {
+  "single": {
+   "state": {
+    "peers": {
+     "ready": true,
+     "items": [
+      {
+       "id": "0",
+       "index": 0,
+       "title": "Saved",
+       "avatar": "icon.newChatCamera",
+       "saved": true
+      },
+      {
+       "id": "1",
+       "index": 1,
+       "title": "Anna Smith",
+       "avatar": "icon.newChatCamera",
+       "saved": false
+      },
+      {
+       "id": "2",
+       "index": 2,
+       "title": "Design team with a long name",
+       "avatar": "icon.newChatCamera",
+       "saved": false
+      }
+     ]
+    },
+    "selected": 2
+   }
+  }
+ }
+}

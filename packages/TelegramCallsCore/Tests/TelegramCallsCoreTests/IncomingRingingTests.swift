@@ -44,4 +44,17 @@ final class IncomingRingingTests: XCTestCase {
         XCTAssertEqual(incomingRingingTimeout(isIncomingConference: true), 90)
         XCTAssertNil(incomingRingingTimeout(isIncomingConference: false))
     }
+
+    func testConferenceInviteReadsTheFirstActionAndPrioritizesEndMarkers() {
+        func invite(_ flags: TelegramMediaActionType.ConferenceCall.Flags = [], duration: Int32? = nil) -> TelegramMediaAction {
+            .init(action: .conferenceCall(.init(callId: 1, duration: duration, flags: flags, otherParticipants: [])))
+        }
+        XCTAssertEqual(ConferenceInvitationStatus(media: []), .ended)
+        XCTAssertEqual(ConferenceInvitationStatus(media: [invite()]), .ringing)
+        XCTAssertEqual(ConferenceInvitationStatus(media: [invite(.isVideo)]), .ringing)
+        XCTAssertEqual(ConferenceInvitationStatus(media: [invite(.isActive)]), .accepted)
+        XCTAssertEqual(ConferenceInvitationStatus(media: [invite([.isActive, .isMissed])]), .ended)
+        XCTAssertEqual(ConferenceInvitationStatus(media: [invite(.isActive, duration: 0)]), .ended)
+        XCTAssertEqual(ConferenceInvitationStatus(media: [invite(.isMissed), invite()]), .ended)
+    }
 }

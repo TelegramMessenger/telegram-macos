@@ -1,0 +1,126 @@
+test "every wallet error with its own words has a title and a text" {
+    expect(walletErrorMessage(["code": "phraseOutdated"]).title == "Secret Phrase Has Changed" && walletErrorMessage(["code": "phraseOutdated"]).text == "The key for this wallet has changed. Enter the current 24-word secret phrase.")
+    expect(walletErrorMessage(["code": "twoStepMissing"]).title == "Two-Step Verification Required" && walletErrorMessage(["code": "twoStepMissing"]).text == "Set up a Telegram password before changing this wallet.")
+    expect(walletErrorMessage(["code": "backupDisabled"]).title == "Backup Is Disabled" && walletErrorMessage(["code": "backupUnavailable"]).title == "Backup Unavailable")
+    expect(walletErrorMessage(["code": "keyRotationFailed"]).title == "Couldn’t Update Secret Phrase" && walletErrorMessage(["code": "proofInvalid"]).title == "Couldn’t Verify Wallet")
+    expect(walletErrorMessage(["code": "proofExpired"]).title == "Verification Expired" && walletErrorMessage(["code": "rotationPending"]).title == "Secret Phrase Update Pending")
+    expect(walletErrorMessage(["code": "commentTooLong"]).title == "Comment Too Long" && walletErrorMessage(["code": "keyMismatch"]).title == "Wallet Key Changed")
+    expect(walletErrorMessage(["code": "encryptionRecipientUnavailable"]).title == "Couldn’t Encrypt Comment" && walletErrorMessage(["code": "encryptionRecipientUnavailable"]).text == "This wallet can’t receive encrypted comments now.")
+    expect(walletErrorMessage(["code": "encryptionFailed"]).title == "Couldn’t Encrypt Comment" && walletErrorMessage(["code": "decryptionFailed"]).text == "The comment could not be decrypted.")
+}
+
+test "errors without their own words leave the words to the caller" {
+    expect(walletErrorMessage(["code": "network"]) == nil && walletErrorMessage(["code": "other"]) == nil && walletErrorMessage([:]) == nil)
+    expect(walletErrorMessage(["code": "identityMismatch"]) == nil && walletErrorMessage(["code": "invalidPhrase"]) == nil)
+}
+
+test "a wait is written in its largest whole unit" {
+    expect(walletErrorMessage(["code": "passwordTooNew", "seconds": 30]).text == "Try again in 30 seconds.")
+    expect(walletErrorMessage(["code": "sessionTooNew", "seconds": 7200]).text == "For your security, try again in 2 hours.")
+    expect(walletWait(59) == "59 seconds" && walletWait(60) == "1 minute" && walletWait(3599) == "59 minutes" && walletWait(3600) == "1 hour")
+    expect(walletWait(86399) == "23 hours" && walletWait(2 * 86400) == "2 days" && walletWait(7 * 86400 - 1) == "6 days" && walletWait(14 * 86400) == "2 weeks")
+    expect(walletWait(30 * 86400 - 1) == "4 weeks" && walletWait(60 * 86400) == "2 months" && walletWait(360 * 86400 - 1) == "11 months")
+    expect(walletWait(360 * 86400) == "1 years" && walletWait(364 * 86400) == "1 years" && walletWait(729 * 86400) == "1 years" && walletWait(730 * 86400) == "2 years")
+}
+
+test "a failed operation uses the error's words, or its own when it has none" {
+    handle("resolve", args: ["phraseFailed", ["code": "network"]])
+    expect(result.title == "Couldn’t Show Secret Phrase" && result.text == "Check the network connection and try again." && result.cancel == nil && result.style == nil)
+    handle("resolve", args: ["phraseFailed", ["code": "backupDisabled"]])
+    expect(result.title == "Backup Is Disabled")
+    handle("resolve", args: ["restoreFailed", ["code": "other"]])
+    expect(result.title == "Couldn’t Restore Wallet" && result.ok == "Retry" && result.cancel == "Cancel")
+    handle("resolve", args: ["restoreFailed", ["code": "proofExpired"]])
+    expect(result.title == "Verification Expired" && result.ok == "Retry" && result.cancel == "Cancel")
+}
+
+test "the secret phrase question keeps the words it shares with TON Connect" {
+    handle("resolve", args: ["phraseRequired", [:]])
+    expect(result.text == "Enter your secret phrase to restore access to this wallet and connect the app." && result.ok == "Proceed" && result.cancel == "Cancel")
+}
+
+test "wallet changes are toasts" {
+    handle("resolve", args: ["walletCreated", [:]])
+    expect(result.style == "toast" && result.title != nil && result.text != "")
+    handle("resolve", args: ["walletImported", [:]])
+    expect(result.style == "toast" && result.title != nil)
+}
+
+test "an unknown notice is nothing" {
+    handle("resolve", args: ["unknown", [:]])
+    expect(result == nil)
+}
+
+test "a failed transfer says what is missing, uses the error's words, or names the checks to make" {
+    handle("resolve", args: ["transferFailed", ["code": "insufficientBalance", "required": 1234567890123]])
+    expect(result.title == "Insufficient Funds" && result.text == "You need 1,234.567890123 Grams including the network fee to send this transfer.")
+    set(locale: ["decimalSeparator": ",", "groupingSeparator": "."])
+    handle("resolve", args: ["transferFailed", ["code": "insufficientBalance", "required": 1234567890123]])
+    expect(result.text == "You need 1.234,567890123 Grams including the network fee to send this transfer.")
+    handle("resolve", args: ["transferFailed", ["code": "insufficientBalance", "required": 1000000000]])
+    expect(result.text == "You need 1 Gram including the network fee to send this transfer.")
+    handle("resolve", args: ["transferFailed", ["code": "commentTooLong"]])
+    expect(result.title == walletErrorMessage(["code": "commentTooLong"]).title && result.text == walletErrorMessage(["code": "commentTooLong"]).text)
+    handle("resolve", args: ["transferFailed", ["code": "network"]])
+    expect(result.title == "Transfer Failed" && result.text == "The transfer could not be prepared or sent. Check the address, balance and network connection, then try again.")
+    handle("resolve", args: ["sendFailed", ["code": "insufficientBalance", "required": 1000000000]])
+    expect(result.title == "Transfer Failed" && result.text == "The transfer could not be sent. Check the balance and network connection, then try again.")
+    handle("resolve", args: ["transferPending", [:]])
+    expect(result.title == "Transfer Pending" && result.text == "The transfer may have been sent. Don’t send it again while its status is being checked." && result.cancel == nil)
+}
+
+test "a native alert asks for the notice as a question with its title and OK" {
+    handle("question", args: ["transferPending", [:]])
+    expect(result.title == "Transfer Pending" && result.ok == "OK" && result.single == true)
+    handle("question", args: ["unknownError", [:]])
+    expect(result.title == "Telegram" && result.ok == "OK")
+}
+
+test "the password toast waits for its sheet to leave before it shows and ends the notice" {
+    handle("show", args: ["accountProtected", [:]])
+    advance(390)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    advance(20)
+    expectCall("ui.toast", args: ["Your account is now protected.", "Password set"], count: 1)
+    expectCall("ui.done", args: [false], count: 1)
+}
+
+test "an unknown notice is refused at once" {
+    handle("show", args: ["unknown", [:]])
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", args: [false], count: 1)
+}
+
+test "an alert has one button and a question keeps its two" {
+    expect(noticeQuestion(walletNotice("phraseFailed", ["code": "network"])).title == "Couldn’t Show Secret Phrase")
+    expect(noticeQuestion(walletNotice("restoreFailed", ["code": "other"])).single == nil)
+    expect(noticeQuestion(walletNotice("restoreFailed", ["code": "other"])).ok == "Retry" && noticeQuestion(walletNotice("restoreFailed", ["code": "other"])).palette == "wallet")
+    handle("show", args: ["phraseFailed", ["code": "network"]])
+    expectCall("ui.ask", count: 1)
+}
+
+test "a wallet that cannot open says whether its data or the keychain is at fault" {
+    expect(walletNotice("openFailed", ["code": "mismatch"]) == ["text": "This wallet’s stored data doesn’t match the wallet on the server, so it can’t be opened. You can delete this wallet and restore it from your secret phrase."])
+    expect(walletNotice("openFailed", ["code": "unreadable"]) == ["text": "The stored wallet data can’t be read. You can delete this wallet and restore it from your secret phrase."])
+    expect(walletNotice("openFailed", ["code": "storage"]) == ["text": "The wallet storage is unavailable. Please restart the app and try again."])
+}
+
+test "an unknown error is the shared one-button alert" {
+    expect(noticeQuestion(walletNotice("unknownError", [:])) == ["text": "An error occurred, please try again later.", "title": "Telegram", "ok": "OK", "single": true, "palette": "wallet"])
+    handle("show", args: ["unknownError", [:]])
+    expectCall("ui.ask", count: 1)
+}
+
+test "a connected app is a toast a quarter second later, a failed approval an alert with the app's words" {
+    expect(walletNotice("appConnected", ["connected": "You are now connected to Fragment.", "connectedTitle": "Connection Successful", "failed": "F"]) == ["style": "toast", "text": "You are now connected to Fragment.", "title": "Connection Successful", "wait": 0.25])
+    expect(walletNotice("appConnected", ["connected": nil, "connectedTitle": "Connection Successful", "failed": "F"]) == nil)
+    expect(noticeQuestion(walletNotice("approvalFailed", ["connected": nil, "failed": "Unable to connect this app. Please try again."])) == ["text": "Unable to connect this app. Please try again.", "title": "Telegram", "ok": "OK", "single": true, "palette": "wallet"])
+    handle("show", args: ["appConnected", ["connected": "C", "connectedTitle": "T"]])
+    advance(240)
+    expectCall("ui.toast", count: 0)
+    advance(20)
+    expectCall("ui.toast", args: ["C", "T"], count: 1)
+    expectCall("ui.done", args: [false], count: 1)
+}

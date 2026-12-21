@@ -1,11 +1,12 @@
 import Cocoa
 import HostedRows
-import TGUIKit
+import LoomAppKit; import FoundationUtils
+import InputDataUI
 import LoomUI
 import Postbox
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMedia
 import TelegramUtils
 
 struct ChatLoomDrawnDustSnapshot {
@@ -15,12 +16,12 @@ struct ChatLoomDrawnDustSnapshot {
 
     init?(frame: CGRect, in root: NSView, layers: [CALayer]) {
         guard let window = root.window, let rootLayer = root.layer,
-              let reference = layers.first(where: { ChatLoomLayerSnapshot.opacity(of: $0, relativeTo: rootLayer) > 0 }) else { return nil }
+              let reference = layers.first(where: { LoomLayerSnapshot.opacity(of: $0, relativeTo: rootLayer) > 0 }) else { return nil }
         let model = reference.convert(reference.bounds, to: rootLayer)
-        let displayed = ChatLoomLayerSnapshot.frame(of: reference, relativeTo: rootLayer)
+        let displayed = LoomLayerSnapshot.frame(of: reference, relativeTo: rootLayer)
         let visible = root.bounds.intersection(root.visibleRect)
         let rect = frame.offsetBy(dx: displayed.minX - model.minX, dy: displayed.minY - model.minY).intersection(visible)
-        guard let image = ChatLoomLayerSnapshot.image(of: layers, in: rect, relativeTo: rootLayer, scale: window.backingScaleFactor) else { return nil }
+        guard let image = LoomLayerSnapshot.image(of: layers, in: rect, relativeTo: rootLayer, scale: window.backingScaleFactor) else { return nil }
         self.windowFrame = root.convert(rect, to: nil)
         self.image = NSImage(cgImage: image, size: rect.size)
         self.layers = layers
@@ -37,32 +38,16 @@ struct ChatLoomDrawnDustSnapshot {
     }
 }
 
-final class ChatLoomDrawnOverlayAnchor: NSView {
-    static let glowLifetime: Double = 3
-    var stamp = 0
-
-    override var isFlipped: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    override func isAccessibilityElement() -> Bool { false }
-}
-
-struct ChatLoomDrawnPreview: Equatable {
-    let media: QuickPreviewMedia
-    let frame: CGRect
-
-    init(_ media: QuickPreviewMedia, _ frame: CGRect) {
-        self.media = media
-        self.frame = frame
-    }
-}
-
 extension ChatLoomHistoryList {
+    private static let filePreviewKinds: [QuickPreviewMedia.Kind?] = {
+        let source = LoomScreenSource.bundled(id: "chat.history.row-routing", bundle: .module)
+        let document = try? source.bundledDocument()
+        let kinds = document?.state.first { $0.name == "filePreviewKinds" }?.initial.asList ?? []
+        return kinds.map { $0.asString.flatMap(QuickPreviewMedia.Kind.init(rawValue:)) }
+    }()
+
     func drawnRootRect(_ rect: CGRect, target: ChatLoomDrawnRowTarget) -> CGRect {
-        rect.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY)
+        target.rootRect(rect)
     }
 
     private func drawnContentFrame(_ target: ChatLoomDrawnRowTarget) -> (frame: CGRect, bubbled: Bool) {
@@ -71,28 +56,18 @@ extension ChatLoomHistoryList {
         return (drawnRootRect(target.bubble, target: target), bubbled)
     }
 
-    func drawnGlow(for item: HostedRowItem) -> (host: CALayer, rect: NSRect, radius: CGFloat)? {
+    func drawnGlow(for item: HostedRowItem) -> (host: LoomView, rect: NSRect, radius: CGFloat)? {
         guard let root = loomView, root.window != nil, let target = drawnTarget(for: item) else { return nil }
         let content = drawnContentFrame(target)
         let rect = content.bubbled ? content.frame : content.frame.insetBy(dx: -6, dy: -4)
         guard rect.width > 0, rect.height > 0, rect.intersects(root.bounds) else { return nil }
-        let anchor = ChatLoomDrawnOverlayAnchor(frame: root.bounds)
-        anchor.wantsLayer = true
-        root.addSubview(anchor)
-        guard let host = anchor.layer else {
-            anchor.removeFromSuperview()
-            return nil
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + ChatLoomDrawnOverlayAnchor.glowLifetime) { [weak anchor] in
-            anchor?.removeFromSuperview()
-        }
-        return (host, rect, content.bubbled ? 16 : 10)
+        return (root, rect, content.bubbled ? 16 : 10)
     }
 
     func drawnDustSnapshot(for item: HostedRowItem) -> ChatLoomDrawnDustSnapshot? {
         guard let root = loomView, let target = drawnTarget(for: item), let row = realizedRowElement(key: target.key) else { return nil }
-        let renderLayers = ChatLoomHistoryRowMotion.renderLayers(in: row)
-        let layers = renderLayers + ChatLoomHistoryRowMotion.nativeLayers(in: row, view: root, rowLayers: renderLayers)
+        let renderLayers = LoomRowMotion.renderLayers(in: row)
+        let layers = renderLayers + LoomRowMotion.nativeLayers(in: row, view: root, rowLayers: renderLayers)
         return ChatLoomDrawnDustSnapshot(frame: drawnContentFrame(target).frame, in: root, layers: layers)
     }
 
@@ -118,10 +93,18 @@ extension ChatLoomHistoryList {
         }
     }
 
-    func drawnStickerContent(for item: HostedRowItem) -> ChatMediaContentView? {
-        guard let owner = drawnOwner, let key = drawnKey(for: item),
-              let view = owner.stickerContents.object(forKey: NSNumber(value: key)), view.window != nil, view.parent?.stableId == (item as? ChatHistoryMessageRow)?.message?.stableId else { return nil }
-        return view
+    func drawnStickerPlayer(for item: HostedRowItem) -> (any ChatDrawnStickerPlayer)? {
+        guard let owner = drawnOwner, let key = drawnKey(for: item), let player = owner.stickerPlayer(for: key),
+              player.layer.superlayer != nil, loomView?.window != nil else { return nil }
+        return player
+    }
+
+    func drawnMediaAnchor(for item: HostedRowItem) -> (view: NSView, rect: NSRect)? {
+        guard let root = loomView, root.window != nil, let target = drawnTarget(for: item),
+              let frame = target.regions.last(where: { $0.region == .media })?.frame else { return nil }
+        let rect = drawnRootRect(frame, target: target)
+        guard rect.width > 0, rect.height > 0, rect.intersects(root.visibleRect) else { return nil }
+        return (root, rect)
     }
 
     func drawnScreenEffectRect(for item: HostedRowItem) -> NSRect? {
@@ -135,44 +118,18 @@ extension ChatLoomHistoryList {
         return root.convert(rect, to: nil)
     }
 
-    func drawnFile(atWindow point: NSPoint) -> (QuickPreviewMedia, NSView?)? {
+    func drawnFile(atWindow point: NSPoint) -> QuickPreviewTarget? {
         guard let root = loomView, root.window != nil else { return nil }
         let rootPoint = root.convert(point, from: nil)
         guard let target = drawnTarget(atRoot: rootPoint), let preview = drawnPreview(target, atRoot: rootPoint) else { return nil }
-        return (preview.media, previewAnchor(preview.frame, root: root))
-    }
-
-    private func previewAnchor(_ frame: CGRect, root: LoomView) -> NSView {
-        let anchor: ChatLoomDrawnOverlayAnchor
-        if let current = root.subviews.first(where: { ($0 as? ChatLoomDrawnOverlayAnchor)?.isHidden == true }) as? ChatLoomDrawnOverlayAnchor {
-            anchor = current
-        } else {
-            anchor = ChatLoomDrawnOverlayAnchor(frame: frame)
-            anchor.isHidden = true
-            root.addSubview(anchor)
-        }
-        anchor.frame = frame
-        anchor.stamp += 1
-        let stamp = anchor.stamp
-        DispatchQueue.main.asyncAfter(deadline: .now() + ChatLoomDrawnRowActions.proxyLifetime) { [weak anchor] in
-            guard let anchor, anchor.stamp == stamp else { return }
-            anchor.removeFromSuperview()
-        }
-        return anchor
+        return (preview.media, QuickPreviewAnchor(view: root, rect: preview.frame))
     }
 
     func previewDrawnMedia(_ preview: ChatLoomDrawnPreview, target: ChatLoomDrawnRowTarget) -> Bool {
         guard let root = loomView, let window = root.window as? Window, window.isKeyWindow,
               let model = root.enclosingChatHistoryModel else { return false }
         return startModalPreviewHandle(model, window: window, context: target.item.context,
-                                       initial: preview.media, anchor: previewAnchor(preview.frame, root: root))
-    }
-
-    func isDrawnPreviewContent(_ view: NSView, target: ChatLoomDrawnRowTarget, atRoot point: NSPoint) -> Bool {
-        if let content = drawnStickerContent(for: target.item), view === content || view.isDescendant(of: content) {
-            return true
-        }
-        return false
+                                       initial: preview.media, anchor: QuickPreviewAnchor(view: root, rect: preview.frame))
     }
 
     func drawnPreview(_ target: ChatLoomDrawnRowTarget, atRoot rootPoint: NSPoint) -> ChatLoomDrawnPreview? {
@@ -186,16 +143,10 @@ extension ChatLoomHistoryList {
            let preview = Self.quickPreview(media, message: parent) {
             return ChatLoomDrawnPreview(preview, drawnRootRect(region.frame, target: target))
         }
-        if let sticker = item as? ChatCompactStickerItem, let file = sticker.staticSticker,
+        if let sticker = item as? ChatCompactStickerItem, !sticker.isLockdownPlaceholder, let file = sticker.media as? TelegramMediaFile, file.probablySticker,
            let frame = target.regions.first(where: { $0.region == .media && $0.frame.contains(local) })?.frame,
            let preview = Self.quickPreview(file, message: message) {
             return ChatLoomDrawnPreview(preview, drawnRootRect(frame, target: target))
-        }
-        if let content = drawnStickerContent(for: item), content.bounds.contains(content.convert(rootPoint, from: root)),
-           let file = content.media as? TelegramMediaFile, file.probablySticker,
-           let preview = Self.quickPreview(file, message: message) {
-            let frame = root.convert(content.bounds, from: content)
-            return ChatLoomDrawnPreview(preview, frame)
         }
         if let attachment = item as? ChatCompactAttachmentItem, attachment.contentFrame.contains(local),
            let preview = Self.graphicFilePreview(attachment.file, message: message, context: item.context) {
@@ -223,22 +174,13 @@ extension ChatLoomHistoryList {
         guard allowsPreview(message) else { return nil }
         let reference = MessageReference(message)
         if let image = media as? TelegramMediaImage {
-            return .image(ImageMediaReference.message(message: reference, media: image), ImagePreviewModalView.self)
+            return .image(ImageMediaReference.message(message: reference, media: image))
         }
-        guard let file = media as? TelegramMediaFile else { return nil }
+        guard let file = media as? TelegramMediaFile, filePreviewKinds.count == 64 else { return nil }
         let fileReference = FileMediaReference.message(message: reference, media: file)
-        if file.isVideoSticker && !file.isWebm {
-            return .file(fileReference, GifPreviewModalView.self)
-        }
-        if file.isAnimatedSticker || file.isWebm {
-            return .file(fileReference, AnimatedStickerPreviewModalView.self)
-        }
-        if file.isChatStaticSticker {
-            return .file(fileReference, StickerPreviewModalView.self)
-        }
-        if file.isVideo || file.isAnimated {
-            return .file(fileReference, VideoPreviewModalView.self)
-        }
-        return nil
+        let flags = (file.isVideoSticker ? 1 : 0) | (file.isWebm ? 2 : 0) | (file.isAnimatedSticker ? 4 : 0)
+            | (file.isChatStaticSticker ? 8 : 0) | (file.isVideo ? 16 : 0) | (file.isAnimated ? 32 : 0)
+        guard let kind = filePreviewKinds[flags], kind != .image else { return nil }
+        return .file(fileReference, kind)
     }
 }

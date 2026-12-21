@@ -1,0 +1,15 @@
+{
+  "state": {"selected": ["en"]},
+  "libraries": {
+    "newsSettings.languages": {"value": [
+      {"code": "en", "title": "English"}, {"code": "de", "title": "German"}, {"code": "fr", "title": "French"},
+      {"code": "es", "title": "Spanish"}, {"code": "it", "title": "Italian"}, {"code": "ar", "title": "Arabic"}
+    ]}
+  },
+  "scenarios": {
+    "search": {"state": {"query": "ger"}},
+    "code": {"state": {"query": "AR"}},
+    "multiple": {"state": {"multiple": true, "selected": ["en", "fr"], "excluded": ["it"]}},
+    "nomatch": {"state": {"query": "zzz"}}
+  }
+}

@@ -1,26 +1,22 @@
 import AppAnalytics
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import PeerMediaUI
-import AudioPlayerCore
-import AudioPlayerUI
+import TelegramMedia
 import ChatHistoryModel
 import ChatModeTypes
 import ChatUI
-import FilePanels
 import GalleryUI
 import InputView
 import LoomCore
-import LoomTelegram
-import LoomUI
+import InputDataUI
 import TelegramContext
 import TelegramTheme
 
-extension ChatMediaLayoutParameters: @retroactive GalleryContentInteractions {
-}
+extension ChatMediaLayoutParameters: @retroactive GalleryContentInteractions {}
 
 private func mapPeerMediaPresentation(_ presentation: ChatPresentationInterfaceState) -> PeerMediaChatPresentation {
     PeerMediaChatPresentation(
@@ -31,64 +27,51 @@ private func mapPeerMediaPresentation(_ presentation: ChatPresentationInterfaceS
     )
 }
 
-private final class PeerMediaChatInteractionAdapter: PeerMediaChatInteraction {
-    private let chatInteraction: ChatInteraction
+extension ChatInteraction: @retroactive PeerMediaChatInteraction {}
 
-    init(_ chatInteraction: ChatInteraction) {
-        self.chatInteraction = chatInteraction
-    }
-
-    var permissionMode: ChatMode { chatInteraction.permissionMode }
-    var permissionCachedData: CachedPeerData? { chatInteraction.permissionCachedData }
-    var permissionContext: any AccountContextProtocol { chatInteraction.permissionContext }
-    var peerId: PeerId { chatInteraction.peerId }
-    var chatLocation: ChatLocation { chatInteraction.chatLocation }
-    var presentation: PeerMediaChatPresentation { mapPeerMediaPresentation(chatInteraction.presentation) }
+public extension PeerMediaChatInteraction where Self: ChatInteraction {
+    var presentation: PeerMediaChatPresentation { mapPeerMediaPresentation(self.presentation) }
     var presentationUpdates: Signal<PeerMediaChatPresentation, NoError> {
-        chatInteraction.presentationUpdates |> map { mapPeerMediaPresentation($0.value) }
+        self.presentationUpdates |> map { mapPeerMediaPresentation($0.value) }
     }
     var selectionUpdates: Signal<PeerMediaChatSelectionState?, NoError> {
-        chatInteraction.selectionUpdates |> map { $0.value.map { PeerMediaChatSelectionState(selectedIds: $0.selectedIds) } }
+        self.selectionUpdates |> map { $0.value.map { PeerMediaChatSelectionState(selectedIds: $0.selectedIds) } }
     }
 
     func toggleSelectedMessage(_ id: MessageId) {
-        chatInteraction.update { $0.withToggledSelectedMessage(id) }
+        self.update { $0.withToggledSelectedMessage(id) }
     }
 
     func setSelectedMessage(_ id: MessageId, selected: Bool) {
-        chatInteraction.update { selected ? $0.withUpdatedSelectedMessage(id) : $0.withRemovedSelectedMessage(id) }
+        self.update { selected ? $0.withUpdatedSelectedMessage(id) : $0.withRemovedSelectedMessage(id) }
     }
 
     func forwardMessages(_ messages: [Message]) {
-        chatInteraction.forwardMessages(messages)
+        self[keyPath: \ChatInteraction.forwardMessages](messages)
     }
 
     func deleteMessages(_ messageIds: [MessageId]) {
-        chatInteraction.deleteMessages(messageIds, nil)
+        self.deleteMessages(messageIds, nil)
     }
 
     func focusMessageId(_ messageId: MessageId, state: TableScrollState) {
-        chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), state)
+        self.focusMessageId(nil, .init(messageId: messageId, string: nil), state)
     }
 
     func inlineAudioPlayer(_ controller: APController) {
-        chatInteraction.inlineAudioPlayer(controller)
+        self[keyPath: \ChatInteraction.inlineAudioPlayer](controller)
     }
 
     func openInfo(_ peerId: PeerId, _ toChat: Bool, _ postId: MessageId?, _ action: ChatInitialAction?) {
-        chatInteraction.openInfo(peerId, toChat, postId, action)
+        self[keyPath: \ChatInteraction.openInfo](peerId, toChat, postId, action)
     }
 
-    func applyProxy(_ settings: ProxyServerSettings) {
-        chatInteraction.applyProxy(settings)
+    func showPreviewSender(_ urls: [URL], _ asMedia: Bool) {
+        self.showPreviewSender(urls, asMedia, nil)
     }
 
-    func showPreviewSender(_ urls: [URL], _ asMedia: Bool, _ attributedString: NSAttributedString?) {
-        chatInteraction.showPreviewSender(urls, asMedia, attributedString)
-    }
-
-    func sendMedias(_ medias: [Media]) {
-        chatInteraction.sendMedias(medias, ChatTextInputState(), false, nil, false, nil, false, nil, false)
+    func sendMedias(_ medias: [Media], caption: String, silent: Bool) {
+        self.sendMedias(medias, ChatTextInputState(inputText: caption), medias.count > 1, nil, silent, nil, false, nil, false)
     }
 }
 
@@ -100,48 +83,37 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
     private var reactionEffects: EmojiScreenEffect?
     private var reactionScroll: AnyObject?
 
-    init(context: any AccountContextProtocol, chatLocation: ChatLocation, mode: ChatMode, isPeerSavedMessages: Bool, drawn: Bool, origin: AnalyticsContext) {
+    init(context: any AccountContextProtocol, chatLocation: ChatLocation, mode: ChatMode, isPeerSavedMessages: Bool, origin: AnalyticsContext) {
         self.context = context
         let interaction = ChatInteraction(chatLocation: chatLocation, context: context, mode: mode, isPeerSavedMessages: isPeerSavedMessages)
         interaction.inheritedAnalyticsContext = origin
         let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { peerId, toChat, postId, action, analyticsContext in
-            let navigation = context.bindings.rootNavigation()
             if toChat {
-                ChatUIHooks.shared.navigateToChatObserved(navigation, context, .peer(peerId), .init(messageId: postId), action, false, analyticsContext: analyticsContext)
+                ChatUIHooks.shared.navigateToChatObserved(nil, context, .peer(peerId), .init(messageId: postId), action, true, analyticsContext: analyticsContext)
             } else {
-                ChatUIHooks.shared.pushPeerInfoObserved(navigation, context, peerId, nil, nil, nil, nil, analyticsContext: analyticsContext)
+                ChatUIHooks.shared.pushPeerInfoObserved(nil, context, peerId, nil, nil, nil, nil, analyticsContext: analyticsContext)
             }
         }
         interaction.openInfoWithAnalytics = openInfo
-        interaction.openInfo = { id, toChat, postId, action in
-            openInfo(id, toChat, postId, action, Analytics.shared.unresolvedContext())
-        }
+        interaction.openInfo = { id, toChat, postId, action in openInfo(id, toChat, postId, action, Analytics.shared.unresolvedContext()) }
         interaction.focusMessageId = { _, target, _ in
             let targetOrigin = origin.restricting(peerId: target.messageId.peerId)
             let presentation = targetOrigin.beginPresentation()
             defer { presentation.end() }
-            let controller = ChatAdditionController(context: context as! AccountContext, chatLocation: .peer(target.messageId.peerId), focusTarget: target)
-            controller.inheritAnalyticsContext(targetOrigin)
+            let controller = ChatController.makePage(context: context as! AccountContext, chatLocation: .peer(target.messageId.peerId), focusTarget: target, additional: true)
+            ChatController.binding(controller)?.inheritAnalyticsContext(targetOrigin)
             context.bindings.rootNavigation().push(controller)
         }
         self.interaction = interaction
-        self.rows = LoomChatRows(interaction: interaction, drawn: drawn)
+        self.rows = LoomChatRows(interaction: interaction)
     }
 
-    var view: LoomView? {
-        get { rows.view }
-        set { rows.view = newValue }
-    }
+    func makeScreen(_ id: String) -> LoomScreenController? { rows.makeScreen(id) }
 
     var referencePresentation: TelegramPresentationTheme? {
         get { rows.referencePresentation }
         set { rows.referencePresentation = newValue }
     }
-
-    var media: LoomNativeControlFactory { rows.media }
-    var measure: LoomNativeControlMeasure { rows.measure }
-    var drawnLibraries: LoomLibraries? { rows.drawnLibraries }
-    var hostTextRegistry: LoomHostText? { rows.hostTextRegistry }
 
     func attach(
         window: Window,
@@ -150,6 +122,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         revealMedia: @escaping (Message) -> Void,
         takeReactionEntry: ((MessageId) -> ChatHistoryEntry?)?
     ) {
+        rows.setActive(true)
         let selectText = ChatSelectText(source: rows)
         selectText.initializeHandlers(for: window, chatInteraction: interaction)
         self.selectText = selectText
@@ -158,9 +131,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
                 takeReactionEntry(id).flatMap { rows?.rowView($0)?.item }
             })
             self.reactionEffects = effects
-            self.reactionScroll = rows.selectionAddScrollListener { [weak effects] in
-                effects?.scrollUpdater.handler(ScrollPosition())
-            }
+            self.reactionScroll = rows.selectionAddScrollListener { [weak effects] in effects?.scrollUpdater.handler(ScrollPosition()) }
             interaction.runReactionEffect = { [weak effects, weak window] value, messageId, isLarge in
                 guard let window, let contentView = window.contentView else { return }
                 effects?.addReactionAnimation(value, index: nil, messageId: messageId, animationSize: NSMakeSize(80, 80), isLarge: isLarge, viewFrame: window.bounds, for: contentView)
@@ -172,59 +143,38 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
     }
 
     func detach(window: Window?) {
-        if let window {
-            selectText?.removeHandlers(for: window)
-        }
+        if let window { selectText?.removeHandlers(for: window) }
         selectText = nil
-        if let token = reactionScroll {
-            rows.selectionRemoveScrollListener(token)
-        }
+        if let token = reactionScroll { rows.selectionRemoveScrollListener(token) }
         reactionScroll = nil
         reactionEffects = nil
         interaction.runReactionEffect = { _, _, _ in }
         interaction.vote = { _, _, _ in }
         interaction.closePoll = { _ in }
         interaction.revealMedia = { _ in }
-        rows.view = nil
+        rows.setActive(false)
     }
 
-    func updateMainPeer(_ peer: Peer?) {
-        interaction.update { $0.updatedMainPeer(peer) }
-    }
+    func updateMainPeer(_ peer: Peer?) { interaction.update { $0.updatedMainPeer(peer) } }
 
-    func update(_ entries: [ChatHistoryEntry]) -> [Value] {
-        rows.update(entries)
-    }
+    func update(_ entries: [ChatHistoryEntry]) -> [Value] { rows.update(entries) }
 
-    func givePollVoteFeedback(_ message: Message) {
-        ChatPollVoteFeedback.give(message, interaction: interaction)
-    }
+    func givePollVoteFeedback(_ message: Message) { ChatPollVoteFeedback.give(message, interaction: interaction) }
 
-    func clean() {
-        interaction.clean()
-    }
+    func clean() { interaction.endEmbeddedSession() }
 }
 
 func installPeerMediaUIHooks() {
-    var hooks = PeerMediaUIHooks(getAudioPlayer: { context in
-        return (context as! AccountContext).sharedContext.getAudioPlayer()
-    }, showInlineAudioPlayer: { controller, context in
-        let context = context as! AccountContext
-        let object = InlineAudioPlayerView.ContextObject(controller: controller, context: context)
-        context.sharedContext.showInlinePlayer(object)
-    })
+    var hooks = PeerMediaUIHooks(getAudioPlayer: appAudioPlayer, showInlineAudioPlayer: showInlineAudioPlayer)
     hooks.showChatGallery = { context, message, delegate, contentInteractions, type, reversed, chatMode, chatLocation, contextHolder, cachedPeerData in
         let appearType: GalleryAppearType
         switch type {
-        case .history:
-            appearType = .history
-        case let .messages(messages):
-            appearType = .messages(messages)
+        case .history: appearType = .history
+        case let .directory(tags): appearType = .directory(tags)
+        case let .messages(messages): appearType = .messages(messages)
         }
         showChatGallery(
-            context: context,
-            message: message,
-            delegate,
+            context: context, message: message, delegate,
             contentInteractions as? any GalleryContentInteractions,
             type: appearType,
             reversed: reversed,
@@ -237,23 +187,28 @@ func installPeerMediaUIHooks() {
     hooks.showQuickLook = { context, file, stableId, content in
         QuickLookPreview.current.show(context: context, with: file, stableId: stableId, content)
     }
-    hooks.openAudioFilesPanel = { exts, allowMultiple, window, completion in
-        filePanel(with: exts, allowMultiple: allowMultiple, for: window, completion: completion)
+    hooks.sharedMedia = { context, input in
+        guard let context = context as? AccountContext else { return nil }
+        return context.loomAppData.sharedMedia(settings: context.mediaContentSettings.get(), state: input.state, page: input.page,
+                                              fetch: input.fetch, cancel: input.cancel, save: input.save)
+    }
+    hooks.searchMedia = { context, location, query, requests, delay in
+        (context as? AccountContext)?.loomAppData.searchMedia(peerMediaSearchMessages, location: location, query: query, loadMore: requests, pageDelay: delay) ?? .single([])
+    }
+    hooks.audioTracks = { context in
+        guard let context = context as? AccountContext else { return nil }
+        return context.loomAppData.audioTracks(messages: peerMediaSearchMessages, results: sendAudioBotSearchResults, bot: { [weak context] in
+            context?.appConfiguration.data?["music_search_username"] as? String
+        }, artwork: { peerMediaMusicArtworkResource($0)?.id.stringRepresentation })
     }
     hooks.adaptChatInteraction = { interaction, context, peerId in
-        if let adapted = interaction as? any PeerMediaChatInteraction {
-            return adapted
-        }
-        if let chatInteraction = interaction as? ChatInteraction {
-            return PeerMediaChatInteractionAdapter(chatInteraction)
-        }
-        return PlaceholderPeerMediaChatInteraction(context: context, peerId: peerId)
+        interaction as? any PeerMediaChatInteraction ?? PlaceholderPeerMediaChatInteraction(context: context, peerId: peerId)
     }
-    hooks.makeChatRowsHost = { context, chatLocation, mode, isPeerSavedMessages, drawn, origin in
-        PeerMediaChatRowsHostAdapter(context: context, chatLocation: chatLocation, mode: mode, isPeerSavedMessages: isPeerSavedMessages, drawn: drawn, origin: origin)
+    hooks.mediaHistory = { context, peerId, saved, input in
+        (context as? AccountContext)?.loomAppData.mediaHistory(peerId: peerId, saved: saved, observe: input.observe, page: input.page, vote: input.vote, close: input.close, reveal: input.reveal, search: input.search)
     }
-    hooks.loomChatRowsBundle = {
-        LoomChatRows.loomBundle
+    hooks.makeChatRowsHost = { context, chatLocation, mode, isPeerSavedMessages, origin in
+        PeerMediaChatRowsHostAdapter(context: context, chatLocation: chatLocation, mode: mode, isPeerSavedMessages: isPeerSavedMessages, origin: origin)
     }
     hooks.makeGalleryParameters = { media, showMessage in
         ChatMediaGalleryParameters(showMedia: { _ in }, showMessage: showMessage, isWebpage: false, media: media, automaticDownload: true)
@@ -264,33 +219,22 @@ func installPeerMediaUIHooks() {
         parameters.showMessage = showMessage
         return parameters
     }
-    hooks.roundToStandardQuality = { height in
-        ChatNavigationHooks.shared.roundToStandardQuality(height)
-    }
-    hooks.makeDownloadSearch = { context in
-        ChatHistoryUIHooks.shared.makeDownloadSearch(context)
-    }
+    hooks.makeDownloadSearch = { context in ChatHistoryUIHooks.shared.makeDownloadSearch(context) }
     hooks.inAppLink = { url, context, peerId, openInfo, applyProxy in
         let link = ChatHistoryLink.inApp(for: url as NSString, context: context, peerId: peerId, openInfo: openInfo, applyProxy: applyProxy, confirm: false)
         let externalUrl: String?
         if case let .external(address, _) = link.chatHistoryInAppLink {
             externalUrl = address
-        } else {
-            externalUrl = nil
+        } else { externalUrl = nil }
+        return PeerMediaInAppLink(externalUrl: externalUrl, raw: link)
+    }
+    hooks.previewLinks = { text, context, openInfo in
+        detectedTextLinks(in: text).map { match in
+            let link = ChatHistoryLink.inApp(for: match.text as NSString, context: context, openInfo: openInfo)
+            let entity = MessageTextEntity(range: match.range.location ..< NSMaxRange(match.range), type: .TextUrl(url: link.link))
+            return (entity, link.link, link)
         }
-        return PeerMediaInAppLink(link: link.link, externalUrl: externalUrl, raw: link)
     }
-    hooks.detectLinks = { attributed, type, context, openInfo in
-        ChatHistoryLink.detectLinks(attributed, type: type, context: context, openInfo: openInfo)
-    }
-    hooks.linkString = { value in
-        (value as? any ChatHistoryInAppLinkValue)?.link
-    }
-    hooks.executeLink = { value in
-        ChatHistoryLink.execute(inapp: value)
-    }
-    hooks.pollVoteRestrictionText = { poll, peer in
-        pollVoteRestrictionText(poll: poll, chatPeer: peer)
-    }
+    hooks.executeLink = { value in ChatHistoryLink.execute(inapp: value) }
     PeerMediaUIHooks.install(hooks)
 }

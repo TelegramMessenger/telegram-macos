@@ -7,6 +7,13 @@ import Darwin
 import MediaDecodeXPC
 import MediaDecodeFFmpeg
 import MediaDecodeTransport
+import BoundedMemory
+
+private final class WeakCallbackContext<Value: AnyObject> {
+    weak var value: Value?
+
+    init(_ value: Value) { self.value = value }
+}
 
 public final class MediaDecodeService: NSObject, NSXPCListenerDelegate {
     public static func run() -> Never {
@@ -45,10 +52,10 @@ public final class MediaDecodeService: NSObject, NSXPCListenerDelegate {
 
 private final class MediaDecodeInputReader {
     let input: MediaDecodeInputXPC
-    let marker: UnsafeMutableRawPointer
+    let marker: MediaDecodeLimits.Marker
     var willRead: (() -> Void)?
     var reserveThumbnailMemory: ((Int64) -> Bool)?
-    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled || MDAtomicLoad32(marker.advanced(by: 4)) != 0 }
+    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled || marker.cancelled }
     private let lock = NSLock()
     private let size: Int64
     private var completeData: Data?
@@ -56,11 +63,23 @@ private final class MediaDecodeInputReader {
     private var cancelled = false
     private var cancelPending: (() -> Void)?
 
-    init(input: MediaDecodeInputXPC, marker: UnsafeMutableRawPointer, size: Int64 = 0) {
+    static let contexts = CallbackContexts<WeakCallbackContext<MediaDecodeInputReader>>()
+    private(set) var contextToken: UInt = 0
+
+    init(input: MediaDecodeInputXPC, marker: MediaDecodeLimits.Marker, size: Int64 = 0) {
         self.input = input; self.marker = marker; self.size = size
+        contextToken = Self.contexts.register(WeakCallbackContext(self))
     }
 
-    func read(offset: Int64, destination: UnsafeMutablePointer<UInt8>, count: Int32) -> Int32 {
+    deinit {
+        Self.contexts.remove(contextToken)
+    }
+
+    static func reader(_ token: UInt) -> MediaDecodeInputReader? {
+        contexts.value(token)?.value
+    }
+
+    func read(offset: Int64, sink: OpaquePointer, count: Int32) -> Int32 {
         guard offset >= 0, count > 0, count <= 512 * 1024 else { return -1 }
         self.lock.lock()
         let cancelled = self.cancelled
@@ -70,8 +89,7 @@ private final class MediaDecodeInputReader {
         if let cached {
             guard offset < cached.count else { return 0 }
             let length = min(Int(count), cached.count - Int(offset))
-            cached.copyBytes(to: destination, from: Int(offset) ..< Int(offset) + length)
-            return Int32(length)
+            return MDInputSinkWrite(sink, cached as CFData, offset, Int32(length))
         }
         let semaphore = DispatchSemaphore(value: 0)
         let lock = NSLock()
@@ -110,8 +128,7 @@ private final class MediaDecodeInputReader {
         if offset == 0, size > 0, size <= 65536, response.count == size {
             self.lock.lock(); completeData = response; self.lock.unlock()
         }
-        response.copyBytes(to: destination, count: response.count)
-        return Int32(response.count)
+        return MDInputSinkWrite(sink, response as CFData, 0, Int32(response.count))
     }
 
     func cancel() {
@@ -200,11 +217,23 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
         var pendingAudio: MediaDecodeAudioRecord?
         var audioEnd: Int32?
 
+        static let contexts = CallbackContexts<WeakCallbackContext<Entry>>()
+        private(set) var contextToken: UInt = 0
+
         init(board: IOSurface, slot: Int32, ring: IOSurface?, budget: MediaDecodeSurfaceBudget) {
             self.board = board; self.slot = slot; self.ring = ring; self.budget = budget
+            contextToken = Self.contexts.register(WeakCallbackContext(self))
         }
 
-        var marker: UnsafeMutableRawPointer { MediaDecodeLimits.marker(board, slot: slot)! }
+        deinit {
+            Self.contexts.remove(contextToken)
+        }
+
+        static func entry(_ token: UInt) -> Entry? {
+            contexts.value(token)?.value
+        }
+
+        var marker: MediaDecodeLimits.Marker { MediaDecodeLimits.marker(board, slot: slot)! }
     }
 
     private static let audioBudget = MediaDecodeSurfaceBudget(maximumBytes: 128 * 1024 * 1024, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
@@ -258,8 +287,10 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
     private func open(board: IOSurface, slot: Int32, audio: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void, create: @escaping (Entry) -> Bool) {
         guard sandboxed, MediaDecodeLimits.marker(board, slot: slot) != nil, audio == (ring != nil) else { reply(0, nil, nil); return }
         if let ring, ring.allocationSize < MDRingSize(MediaDecodeLimits.audioCapacity) || ring.allocationSize > MDRingSize(MediaDecodeLimits.audioCapacity) + 16384 { reply(0, nil, nil); return }
+        guard MDCrashInstall() else { _exit(EXIT_FAILURE) }
         lock.lock()
-        guard !invalidated, Self.streamBudget.reserve(audio: audio) else { lock.unlock(); reply(0, nil, nil); return }
+        guard !invalidated else { lock.unlock(); reply(0, nil, nil); return }
+        guard Self.streamBudget.reserve(audio: audio) else { lock.unlock(); reply(MediaDecodeLimits.busy, nil, nil); return }
         var id = Int64.random(in: 1 ... Int64.max)
         while entries[id] != nil { id = Int64.random(in: 1 ... Int64.max) }
         let entry = Entry(board: board, slot: slot, ring: ring, budget: ring != nil ? Self.audioBudget : Self.surfaceBudget)
@@ -273,9 +304,8 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
             MediaDecodeWatchdog.shared.guarded(marker: entry.marker) {
                 guard create(entry) else { self.destroy(entry); self.remove(id); reply(entry.openFailure, nil, nil); return }
                 if let decoder = entry.decoder {
-                    MDDecoderSetOutputBudget(decoder, Unmanaged.passUnretained(entry).toOpaque(), { context, surface, bytes in
-                        guard let context, bytes > 0, bytes <= MediaDecodeLimits.maximumSurfaceBytes else { return false }
-                        let entry = Unmanaged<Entry>.fromOpaque(context).takeUnretainedValue()
+                    MDDecoderSetOutputBudget(decoder, BMContextFromToken(entry.contextToken), { context, surface, bytes in
+                        guard bytes > 0, bytes <= MediaDecodeLimits.maximumSurfaceBytes, let entry = Entry.entry(BMContextToken(context)) else { return false }
                         if !entry.workingMaterialized {
                             entry.workingMaterialized = true
                             entry.budget.materializeWorking(owner: entry.reservation)
@@ -283,8 +313,7 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
                         if surface == 0 { return entry.budget.reserveAllocation(owner: entry.reservation, bytes: Int(bytes)) }
                         return entry.budget.reserve(owner: entry.reservation, surface: surface, bytes: Int(bytes))
                     }, { context, surface in
-                        guard let context else { return }
-                        let entry = Unmanaged<Entry>.fromOpaque(context).takeUnretainedValue()
+                        guard let entry = Entry.entry(BMContextToken(context)) else { return }
                         if surface == 0 { entry.budget.releaseAllocation(owner: entry.reservation) }
                         else { entry.budget.release(owner: entry.reservation, surface: surface) }
                     })
@@ -332,9 +361,8 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
 
     func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
         open(board: board, slot: slot, audio: audio, ring: ring, reply: reply) { entry in
-            entry.decoder = MDDecoderOpenWithBudget(file.fileDescriptor, !audio, hardware, ignoreEditList, Unmanaged.passUnretained(entry).toOpaque(), { context, bytes in
-                guard let context, bytes > 0 else { return false }
-                let entry = Unmanaged<Entry>.fromOpaque(context).takeUnretainedValue()
+            entry.decoder = MDDecoderOpenWithBudget(file.fileDescriptor, !audio, hardware, ignoreEditList, BMContextFromToken(entry.contextToken), { context, bytes in
+                guard bytes > 0, let entry = Entry.entry(BMContextToken(context)) else { return false }
                 let accepted = entry.budget.resizeWorking(owner: entry.reservation, bytes: Int(bytes), outputHeadroom: Int(MDDecoderReservingOutputBytes()))
                 if accepted {
                     entry.budget.materializeWorking(owner: entry.reservation)
@@ -360,12 +388,11 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
         open(board: board, slot: slot, audio: audio, ring: ring, reply: reply) { entry in
             let reader = MediaDecodeInputReader(input: input, marker: entry.marker, size: size)
             entry.input = reader
-            entry.decoder = MDDecoderOpenInputWithBudget(Unmanaged.passUnretained(reader).toOpaque(), size, { context, offset, destination, count in
-                guard let context, let destination else { return -1 }
-                return Unmanaged<MediaDecodeInputReader>.fromOpaque(context).takeUnretainedValue().read(offset: offset, destination: destination, count: count)
-            }, !audio, hardware, ignoreEditList, Unmanaged.passUnretained(entry).toOpaque(), { context, bytes in
-                guard let context, bytes > 0 else { return false }
-                let entry = Unmanaged<Entry>.fromOpaque(context).takeUnretainedValue()
+            entry.decoder = MDDecoderOpenInputWithBudget(BMContextFromToken(reader.contextToken), size, { context, offset, sink, count in
+                guard let sink, let reader = MediaDecodeInputReader.reader(BMContextToken(context)) else { return -1 }
+                return reader.read(offset: offset, sink: sink, count: count)
+            }, !audio, hardware, ignoreEditList, BMContextFromToken(entry.contextToken), { context, bytes in
+                guard bytes > 0, let entry = Entry.entry(BMContextToken(context)) else { return false }
                 let accepted = entry.budget.resizeWorking(owner: entry.reservation, bytes: Int(bytes), outputHeadroom: Int(MDDecoderReservingOutputBytes()))
                 if accepted {
                     entry.budget.materializeWorking(owner: entry.reservation)
@@ -380,9 +407,16 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
     }
 
     func read(_ id: Int64, reply: @escaping (Int32, IOSurface?) -> Void) {
+        read(id, releasingFrame: 0, reply: reply)
+    }
+
+    func read(_ id: Int64, releasingFrame: Int64, reply: @escaping (Int32, IOSurface?) -> Void) {
         guard let entry = entry(id) else { reply(-1, nil); return }
         entry.lane.perform({ reply(-2, nil) }) {
             guard entry.decoder != nil || entry.assetReader != nil else { reply(-1, nil); return }
+            if releasingFrame > 0 {
+                self.releaseFrame(entry, frame: releasingFrame)
+            }
             guard entry.frames.count < 16 else { reply(-2, nil); return }
             MediaDecodeWatchdog.shared.guarded(marker: entry.marker) {
                 if let decoder = entry.decoder, entry.ring != nil {
@@ -410,14 +444,14 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
                     frameID = entry.nextFrame; entry.nextFrame += 1
                     entry.frames[frameID] = value
                     surface = valueSurface
-                } else if let ring = entry.ring, let bytes = frame.audioBytes, frame.audioByteCount > 0, frame.audioByteCount <= MediaDecodeLimits.audioCapacity {
+                } else if let ring = entry.ring, MDDecodedFrameHasAudio(&frame), frame.audioByteCount > 0, frame.audioByteCount <= MediaDecodeLimits.audioCapacity {
                     let expected = entry.info
                     guard MediaDecodeAudioFormat.accepts(sampleRate: frame.sampleRate, channels: frame.channels, expectedRate: expected.sampleRate, expectedChannels: expected.channels) else {
                         self.destroy(entry); self.remove(id); reply(-1, nil); return
                     }
-                    guard MDRingWrite(ring.baseAddress, ring.allocationSize, MediaDecodeLimits.audioCapacity, bytes, Int(frame.audioByteCount)) == frame.audioByteCount else { reply(-1, nil); return }
+                    guard MDDecodedFrameWriteAudio(&frame, ring, MediaDecodeLimits.audioCapacity) == frame.audioByteCount else { reply(-1, nil); return }
                 } else { reply(-1, nil); return }
-                let values = [frame.pts, frame.duration, Int64(frame.timescale), Int64(frame.sampleCount), Int64(frame.audioByteCount), frameID, Int64(frame.audioBytes == nil ? frame.colorMatrix : frame.audioFormat), Int64(frame.colorPrimaries), Int64(frame.transferFunction), frame.fullRange ? 1 : 0, frame.hardwareAccelerated ? 1 : 0, Int64(frame.durationTimescale), Int64(frame.durationFlags), frame.explicitDuration ? 1 : 0]
+                let values = [frame.pts, frame.duration, Int64(frame.timescale), Int64(frame.sampleCount), Int64(frame.audioByteCount), frameID, Int64(MDDecodedFrameHasAudio(&frame) ? frame.audioFormat : frame.colorMatrix), Int64(frame.colorPrimaries), Int64(frame.transferFunction), frame.fullRange ? 1 : 0, frame.hardwareAccelerated ? 1 : 0, Int64(frame.durationTimescale), Int64(frame.durationFlags), frame.explicitDuration ? 1 : 0]
                 guard MediaDecodeLimits.writeMetadata(values, board: entry.board, slot: entry.slot) else { self.releaseFrame(entry, frame: frameID); reply(-1, nil); return }
                 reply(1, surface)
                 if entry.decoder != nil, entry.ring == nil, entry.pendingVideo == nil { entry.readAhead.prefetch() }
@@ -433,7 +467,8 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
                 reply(2, nil)
                 return
             }
-            guard data.withUnsafeBytes({ MDRingWrite(ring.baseAddress, ring.allocationSize, MediaDecodeLimits.audioCapacity, $0.baseAddress, data.count) }) == data.count,
+            let written = MDRingWrite(ring, MediaDecodeLimits.audioCapacity, data as CFData, 0, data.count)
+            guard written == data.count,
                   MediaDecodeLimits.writeMetadata([Int64(count), Int64(data.count), ended ? 1 : 0], board: entry.board, slot: entry.slot) else {
                 entry.audioEnd = -1
                 reply(-1, nil)
@@ -483,17 +518,18 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
                     if records.isEmpty { reply(status, nil); return }
                     break
                 }
-                guard frame.pixelBuffer == nil, let bytes = frame.audioBytes, frame.timescale > 0,
+                guard frame.pixelBuffer == nil, MDDecodedFrameHasAudio(&frame), frame.timescale > 0,
                       frame.sampleCount > 0, frame.audioByteCount > 0,
                       frame.audioByteCount <= MediaDecodeLimits.audioCapacity - MediaDecodeAudioBatch.headerSize,
                       Int(frame.audioByteCount) == Int(frame.sampleCount) * Int(info.channels) * 2,
-                      MediaDecodeAudioFormat.accepts(sampleRate: frame.sampleRate, channels: frame.channels, expectedRate: info.sampleRate, expectedChannels: info.channels) else {
+                      MediaDecodeAudioFormat.accepts(sampleRate: frame.sampleRate, channels: frame.channels, expectedRate: info.sampleRate, expectedChannels: info.channels),
+                      let audio = MDDecodedFrameCopyAudio(&frame) as Data? else {
                     entry.audioEnd = -1
                     if replied { return }
                     if records.isEmpty { reply(-1, nil); return }
                     break
                 }
-                record = MediaDecodeAudioRecord(data: Data(bytes: bytes, count: Int(frame.audioByteCount)), pts: CMTime(value: frame.pts, timescale: frame.timescale), sampleCount: Int(frame.sampleCount))
+                record = MediaDecodeAudioRecord(data: audio, pts: CMTime(value: frame.pts, timescale: frame.timescale), sampleCount: Int(frame.sampleCount))
             }
             if replied {
                 if entry.audioEnd == nil { entry.pendingAudio = record }
@@ -621,12 +657,12 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
                 return
             }
             let surface = autoreleasepool { MediaDecodeWatchdog.shared.guarded(marker: marker) { () -> IOSurface? in
-                guard let decoder = MDDecoderOpenThumbnailInputWithBudget(Unmanaged.passUnretained(reader).toOpaque(), size, { context, offset, destination, count in
-                    guard let context, let destination else { return -1 }
-                    return Unmanaged<MediaDecodeInputReader>.fromOpaque(context).takeUnretainedValue().read(offset: offset, destination: destination, count: count)
+                guard let decoder = MDDecoderOpenThumbnailInputWithBudget(BMContextFromToken(reader.contextToken), size, { context, offset, sink, count in
+                    guard let sink, let reader = MediaDecodeInputReader.reader(BMContextToken(context)) else { return -1 }
+                    return reader.read(offset: offset, sink: sink, count: count)
                 }, { context, bytes in
-                    guard let context else { return false }
-                    return Unmanaged<MediaDecodeInputReader>.fromOpaque(context).takeUnretainedValue().reserveThumbnailMemory?(bytes) ?? false
+                    guard let reader = MediaDecodeInputReader.reader(BMContextToken(context)) else { return false }
+                    return reader.reserveThumbnailMemory?(bytes) ?? false
                 }) else { return nil }
                 return withExtendedLifetime((reader, activity)) {
                     MediaDecodeThumbnail.renderFirstFrame(decoder: decoder, maximumSize: CGSize(width: Int(width), height: Int(height))) { colorSpace, sourceSize in

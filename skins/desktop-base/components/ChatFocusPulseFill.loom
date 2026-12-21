@@ -1,0 +1,3 @@
+component ChatFocusPulseFill() {
+    Rect().background("chatFocusPulse")
+}

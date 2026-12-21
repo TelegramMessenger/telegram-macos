@@ -1,0 +1,9 @@
+{
+  "height": 800,
+  "state": {"ready": true, "intro": {"enabled": false, "title": "", "text": "", "sticker": ""}, "greeting": ""},
+  "scenarios": {
+    "loading": {"state": {"ready": false, "intro": null, "greeting": null}},
+    "custom": {"state": {"title": "Welcome to Loom Shop", "message": "Ask us anything about the engine.", "sticker": "sticker:1"}},
+    "longLimits": {"state": {"configTitleLimit": 20, "configMessageLimit": 20, "title": "Hi", "sticker": "sticker:2"}}
+  }
+}

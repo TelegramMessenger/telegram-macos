@@ -1,0 +1,3 @@
+component EditorChecklistCheck(path) {
+    Path(path).border(.white, width: 1.5).lineCap("round").lineJoin("round")
+}

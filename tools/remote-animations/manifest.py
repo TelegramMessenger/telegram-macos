@@ -33,7 +33,7 @@ REMOTE_FILES = {
     'swirl.scn': 'Resources/premium/swirl.scn',
 }
 
-NEVER_REMOTE_PACKAGES = ('packages/AuthUI', 'TelegramShare', 'packages/PasscodeUI', 'packages/CrashRecoveryUI')
+NEVER_REMOTE_PACKAGES = ('packages/AuthUI', 'TelegramShare', 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI', 'packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI')
 
 
 def bundled_files():
@@ -56,7 +56,9 @@ def is_remote(name, path):
     rel = os.path.relpath(path, ROOT)
     if not rel.startswith('Resources/tgs/'):
         return False
-    if name.startswith('menu_') or name == 'banned':
+    if name.startswith('menu_'):
+        return False
+    if name == 'banned':
         return os.path.isdir(os.path.join(ASSETS, name + '.imageset'))
     return name in REMOTE_STICKERS
 

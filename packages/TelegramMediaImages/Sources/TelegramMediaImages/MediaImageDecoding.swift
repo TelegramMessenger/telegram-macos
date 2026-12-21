@@ -1,8 +1,7 @@
-import Cocoa
 import ImageIO
 import ImageDecodeXPC
-import TGUIKit
-import FastBlur
+import LoomAppKit; import FoundationUtils
+import ObjcUtils
 
 func decodeMediaThumbnail(_ data: Data?, identity: String? = nil, maxPixelSize: Int = 150) -> CGImage? {
     guard let data, let source = remoteImageSourceCreateWithData(data as CFData, nil, sourceIdentity: identity) else {
@@ -37,7 +36,7 @@ func decodeFullMediaImage(_ data: Data, identity: String? = nil) -> CGImage? {
     return remoteImageSourceCreateImageAtIndex(source, 0, nil)
 }
 
-func mediaDecodePixelSize(_ fittedSize: CGSize, _ context: DrawingContext) -> CGFloat {
+func mediaDecodePixelSize(_ fittedSize: CGSize, _ context: CGContext) -> CGFloat {
     return max(fittedSize.width * context.scale, fittedSize.height * context.scale)
 }
 
@@ -63,7 +62,7 @@ func isOpaque(_ image: CGImage) -> Bool {
 
 func blurredMediaThumbnail(_ image: CGImage, flipped: Bool, strong: Bool) -> CGImage? {
     let thumbnailContextSize = CGSize(width: image.width, height: image.height).aspectFitted(CGSize(width: 150.0, height: 150.0))
-    let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0, clear: true)
+    let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
     let draw: (CGContext) -> Void = { c in
         c.interpolationQuality = .none
         c.draw(image, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
@@ -74,11 +73,11 @@ func blurredMediaThumbnail(_ image: CGImage, flipped: Bool, strong: Bool) -> CGI
         thumbnailContext.withContext(draw)
     }
     if strong {
-        telegramFastBlurMore(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+        telegramFastBlurMore(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
     } else {
-        telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+        telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
     }
-    return thumbnailContext.generateImage()
+    return thumbnailContext.makeImage()
 }
 
 func prefetchNeedsThumbnail(_ data: ImageRenderData, _ arguments: TransformImageArguments) -> Bool {

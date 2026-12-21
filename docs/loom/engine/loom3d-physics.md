@@ -130,7 +130,7 @@ Every buffer is a `P3Buffer`: a contiguous `UnsafeMutablePointer` arena that dou
 ## Bench
 
 ```
-swift build -c release --product loom3dphysbench && .build/release/loom3dphysbench [--threads N] [--only <name>] [--phases] [--memory] [--trace N] [--steps N] [--solve-min N] [--quick]
+LOOM_BENCH=1 swift build -c release --product loom3dphysbench && .build/release/loom3dphysbench [--threads N] [--only <name>] [--phases] [--memory] [--trace N] [--steps N] [--solve-min N] [--quick]
 ```
 
 The scenes:

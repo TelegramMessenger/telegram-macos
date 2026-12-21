@@ -1,4 +1,4 @@
-import NotificationsCore
+import FeatureScreensUI
 
 func installNotificationListenerHooks() {
     NotificationListenerHooks.install(.init(

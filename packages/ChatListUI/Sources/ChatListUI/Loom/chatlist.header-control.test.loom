@@ -1,0 +1,6 @@
+test "the skin button activates the header slot" {
+    set(presentation: ["kind": "skin"])
+    tap("header-control")
+    expectEvent("activate", count: 1)
+    expectEvent("menu", count: 0)
+}

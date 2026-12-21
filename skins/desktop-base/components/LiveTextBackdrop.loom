@@ -1,0 +1,3 @@
+component LiveTextBackdrop(path) {
+    Path(path).fill("#F2F2F2")
+}

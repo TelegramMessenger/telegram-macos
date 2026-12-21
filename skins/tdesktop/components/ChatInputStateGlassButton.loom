@@ -1,0 +1,14 @@
+component ChatInputStateGlassButton(c) {
+    PlainButton {
+        if c.addition == "channel_gift" || c.addition == "monoforum_suggestion" {
+            TintedIcon(name: c.addition == "channel_gift" ? "td_profile_row_gift_premium" : "td_menu_chat_discuss", ink: "accent", size: 32)
+        } else {
+            content
+        }
+    }
+    .spacing(0)
+    .frame(width: 40, height: 40)
+    .ripple("shadowLine")
+    .pressScale(1)
+    .cornerRadius(20)
+}

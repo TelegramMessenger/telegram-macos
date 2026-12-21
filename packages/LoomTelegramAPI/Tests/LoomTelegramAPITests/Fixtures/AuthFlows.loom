@@ -1,0 +1,59 @@
+import app
+import auth
+
+state shell = nil from auth.state()
+state phone = nil from auth.step("phone")
+state code = nil from auth.step("code")
+state password = nil from auth.step("password")
+state qr = nil from auth.step("qr")
+state signup = nil from auth.step("signup")
+state langApplied = false
+
+on appear() { app.activate() }
+on runPhone() {
+    auth.selectCountry("US")
+    auth.submitPhone()
+    auth.sendCode("+15550100")
+    auth.useQr()
+    auth.passkey()
+}
+on runCode() {
+    auth.submitSecret("code")
+    auth.clearSecret("code")
+    auth.clearError("code")
+    auth.changeNumber()
+    auth.resendCode()
+}
+on runPassword() {
+    auth.submitSecret("password")
+    auth.clearError("password")
+    auth.forgotPassword("recoveryFailed", false)
+    auth.performAccountReset()
+}
+on runQr() {
+    auth.cancelQr()
+    auth.passkey()
+}
+on runSignup() {
+    auth.pickSignupPhoto("photoPicked")
+    auth.removeSignupPhoto()
+    auth.submitSignup("Ann", "Lee", "/tmp/a.jpg")
+}
+on runOther() {
+    auth.openProxy()
+    auth.switchToAccount("switch-1")
+    auth.cancelLogin()
+    auth.removeAuth()
+    auth.requestReset()
+    auth.submitEmail("a@b.com")
+    auth.clearError("emailSetup")
+    auth.requestEmailReset()
+    auth.checkWord()
+}
+on applyLang() {
+    langApplied = await auth.applyLanguage("en")
+}
+
+VStack {
+    Text(shell == nil ? "" : shell.stage)
+}

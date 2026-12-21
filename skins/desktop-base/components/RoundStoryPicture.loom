@@ -1,0 +1,3 @@
+component RoundStoryPicture(name, size, clipped = false, mask = nil) {
+    Picture(name: name).frame(width: size, height: size).cornerRadius(size / 2).clip(clipped).mask(mask)
+}

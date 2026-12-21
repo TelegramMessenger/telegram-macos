@@ -1,24 +1,16 @@
 import ImageDecodeXPC
-import Cocoa
 import SwiftSignalKit
 import TelegramCore
-import FastBlur
-import Postbox
-import TGUIKit
-import AVFoundation
+import LoomAppKit
 import Accelerate
-import ColorPalette
-import ThemeSettings
 import RangeSet
 import ImageIO
 import FoundationUtils
 import TelegramMediaResources
-import Localization
 import TelegramUtils
-import TelegramContext
 import TelegramTheme
 
-public func chatMapSnapshotData(account: Account, resource: MapSnapshotMediaResource) -> Signal<Data?, NoError> {
+func chatMapSnapshotData(account: Account, resource: MapSnapshotMediaResource) -> Signal<Data?, NoError> {
     return Signal<Data?, NoError> { subscriber in
         let dataDisposable = account.postbox.mediaBox.cachedResourceRepresentation(resource, representation: MapSnapshotMediaResourceRepresentation(), complete: true).start(next: { next in
             if next.size != 0 {
@@ -42,11 +34,11 @@ public func chatMapSnapshotImage(account: Account, resource: MapSnapshotMediaRes
     }
 }
 
-func drawChatMapSnapshotImage(arguments: TransformImageArguments, data: ImageRenderData) -> DrawingContext? {
+func drawChatMapSnapshotImage(arguments: TransformImageArguments, data: ImageRenderData) -> CGContext? {
 
     let fullSizeData = data.fullSizeData
 
-    let context = DrawingContext(size: arguments.drawingSize, scale: arguments.scale, clear: true)
+    let context = CGContext.bitmap(size: arguments.drawingSize, scale: arguments.scale, clear: true)
 
     var fullSizeImage: CGImage?
     if let fullSizeData = fullSizeData {

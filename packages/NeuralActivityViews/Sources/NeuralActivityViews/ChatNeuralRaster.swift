@@ -14,16 +14,8 @@ final class ChatNeuralMask {
         context.scaleBy(x: scale, y: scale)
         let viewHeight = CGFloat(height) / scale
         context.draw(glyph, in: CGRect(x: rect.minX, y: viewHeight - rect.maxY, width: rect.width, height: rect.height))
-        guard let data = context.data else {
+        guard context.height == height, let bytes = ChatNeuralBitmap.packedRows(of: context, rowLength: width) else {
             return nil
-        }
-        let rowBytes = context.bytesPerRow
-        var bytes = [UInt8](repeating: 0, count: width * height)
-        let source = data.assumingMemoryBound(to: UInt8.self)
-        bytes.withUnsafeMutableBufferPointer { target in
-            for row in 0 ..< height {
-                (target.baseAddress! + row * width).update(from: source + row * rowBytes, count: width)
-            }
         }
         self.width = width
         self.height = height
@@ -76,6 +68,27 @@ struct ChatNeuralTint {
 struct ChatNeuralRasterOutput {
     let image: CGImage?
     let rect: NSRect
+}
+
+enum ChatNeuralBitmap {
+    static func packedRows(of context: CGContext, rowLength: Int) -> [UInt8]? {
+        let height = context.height, rowBytes = context.bytesPerRow
+        guard let data = context.data, rowLength > 0, height > 0, rowBytes >= rowLength else {
+            return nil
+        }
+        let source = [UInt8](Data(bytes: data, count: rowBytes * height))
+        guard source.count == rowBytes * height else {
+            return nil
+        }
+        if rowBytes == rowLength {
+            return source
+        }
+        var packed = [UInt8](repeating: 0, count: rowLength * height)
+        for row in 0 ..< height {
+            packed[row * rowLength ..< (row + 1) * rowLength] = source[row * rowBytes ..< row * rowBytes + rowLength]
+        }
+        return packed
+    }
 }
 
 final class ChatNeuralRaster {

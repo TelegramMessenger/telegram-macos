@@ -1,0 +1,57 @@
+test "opening and repeating a status preserve the original dot phase" {
+    handle("update", args: [nil, "Thinking", 10, 0.3, ["+", "x"]])
+    expect(!showGlyphs && plan.ends == nil && plan.dotsSince == 10)
+    expect(count(plan.dots) == 3 && plan.dots[0].keys == nil)
+    expect(plan.dots[1].keys.rep && plan.dots[1].keys.since == 10)
+    expect(abs(plan.dots[1].keys.od - 1.26) < 0.000001)
+    expect(abs(plan.dots[1].keys.ot[2] - 1 / 3) < 0.000001)
+    expect(abs(plan.dots[2].keys.ot[2] - 2 / 3) < 0.000001)
+    handle("update", args: [plan, "Thinking", 11, 0.3, ["+", "x"]])
+    expect(!showGlyphs && plan.dotsSince == 10)
+    handle("tick", args: [plan, "Thinking", 11])
+    expect(tickValue == "Thinking|0")
+}
+
+test "a new status staggers graphemes and cycles the symbols until the text settles" {
+    handle("update", args: [nil, "Thinking", 10, 0.3, ["+", "x", "•"]])
+    handle("update", args: [plan, "🧑🏽‍💻́ Go", 12, 0.3, ["+", "x", "•"]])
+    expect(showGlyphs && plan.dotsSince == 10 && count(plan.glyphs) == 4)
+    expect(abs(plan.ends - 12.39) < 0.000001)
+    expect(plan.glyphs[0].id == "thk.g0" && plan.glyphs[3].id == "thk.g3")
+    expect(plan.glyphs[0].keys.o == [0, 0, 1, 1])
+    expect(plan.glyphs[0].keys.ot == [0, 0.9999, 1, 1])
+    expect(plan.glyphs[0].keys.since == 12 && !plan.glyphs[0].keys.rep)
+    expect(abs(plan.glyphs[3].keys.od - 0.39) < 0.000001)
+    expect(plan.glyphs[2].symbols[1].id == "thk.s2.1" && plan.glyphs[2].symbols[1].text == "+")
+    expect(count(plan.glyphs[0].symbols[0].keys.o) == 13)
+    expect(plan.glyphs[0].symbols[0].keys.o == [1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0])
+    expect(plan.glyphs[0].symbols[0].keys.ot[12] == 1)
+    handle("tick", args: [plan, "🧑🏽‍💻́ Go", 12.38])
+    expect(tickValue == "🧑🏽‍💻́ Go|1")
+    handle("tick", args: [plan, "🧑🏽‍💻́ Go", 12.39])
+    expect(tickValue == "🧑🏽‍💻́ Go|0")
+    handle("update", args: [plan, "🧑🏽‍💻́ Go", 12.5, 0.3, ["+", "x", "•"]])
+    expect(!showGlyphs && plan.dotsSince == 10)
+}
+
+test "short transitions tolerate empty symbols and leave only the used symbol layers" {
+    handle("update", args: [nil, "Thinking", 0, 0.05, []])
+    handle("update", args: [plan, "A", 1, 0.05, []])
+    expect(showGlyphs && count(plan.glyphs[0].symbols) == 0)
+    handle("update", args: [plan, "B", 2, 0.05, ["+"]])
+    expect(count(plan.glyphs[0].symbols) == 1)
+    expect(plan.glyphs[0].symbols[0].keys.o == [1, 1, 0])
+    expect(plan.dotsSince == 0 && plan.dots[1].keys.since == 0)
+}
+
+test "the maximum per-glyph transition is bounded and longer text still settles" {
+    handle("update", args: [nil, "Thinking", 10, 0.3, ["+"]])
+    handle("update", args: [plan, "0123456789012345678901234567890123456789012345678901234567890123", 11, 0.3, ["+"]])
+    expect(showGlyphs && count(plan.glyphs) == 64)
+    expect(plan.glyphs[63].id == "thk.g63" && plan.glyphs[63].keys.od == 0.75)
+    expect(count(plan.glyphs[63].symbols[2].keys.ot) == 29)
+    handle("update", args: [plan, "01234567890123456789012345678901234567890123456789012345678901234", 12, 0.3, ["+"]])
+    expect(!showGlyphs && count(plan.glyphs) == 0 && plan.ends == 12.75)
+    handle("tick", args: [plan, "01234567890123456789012345678901234567890123456789012345678901234", 12.75])
+    expect(tickValue == "01234567890123456789012345678901234567890123456789012345678901234|0")
+}

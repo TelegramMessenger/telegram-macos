@@ -1,15 +1,15 @@
 import Cocoa
 import HostedRows
-import TGUIKit
+import LoomAppKit
 import LoomUI
 import InputDataUI
 import ChatHistoryModel
 import TelegramContext
 import TelegramTheme
 
-public final class ChatEventLogHistory {
-    public let view: NSView
-    public var nearTop: (() -> Void)?
+final class ChatEventLogHistory {
+    let view: NSView
+    var nearTop: (() -> Void)?
     private let host: ChatLoomHistoryListHost
     private let interaction: ChatInteraction
     private var current: [(id: AnyHashable, row: LoomChatRows.Row, item: HostedRowItem)] = []
@@ -21,13 +21,8 @@ public final class ChatEventLogHistory {
     private var pending: (rows: [LoomChatRows.Row], invalidate: Bool)?
     private var scrollsOnNextUpdate = false
 
-    public static func isEnabled(for interaction: ChatInteraction) -> Bool {
-        ChatLoomHistoryListHost.isEnabled(for: interaction)
-    }
-
-    public init?(context: any AccountContextProtocol, interaction: ChatInteraction, environment: LoomUIEnvironment? = nil, frame: NSRect? = nil, insets: NSEdgeInsets = NSEdgeInsets(), compact: Bool = true) {
-        let model = ChatLoomHistoryModel()
-        if let frame { model.container.frame = frame }
+    init?(context: any AccountContextProtocol, interaction: ChatInteraction, environment: LoomUIEnvironment? = nil, frame: NSRect? = nil, insets: NSEdgeInsets = NSEdgeInsets(), compact: Bool = true) {
+        let model = ChatLoomHistoryModel(frame: frame ?? ChatLoomHistoryModel.defaultViewportFrame)
         guard let host = ChatLoomHistoryListHost(model: model, context: context, environment: environment, bubbleShape: .direct,
                                                  drawnOptions: .init(showsHostedBackdrops: true)) else { return nil }
         self.host = host
@@ -38,10 +33,10 @@ public final class ChatEventLogHistory {
         self.awaitsSize = frame == nil
         model.container.layer?.masksToBounds = true
         model.contentInsets = insets
-        model.container.onFrameSize = { [weak self] size in
+        model.onFrameSize = { [weak self] size in
             self?.sizeChanged(size)
         }
-        model.container.onWindowChange = { [weak self] window in
+        model.onWindowChange = { [weak self] window in
             self?.windowChanged(window)
         }
         interaction.getGradientOffsetRect = { [weak model] in
@@ -87,7 +82,7 @@ public final class ChatEventLogHistory {
         }
     }
 
-    public static func makeItem(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, compact: Bool) -> HostedRowItem {
+    static func makeItem(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, compact: Bool) -> HostedRowItem {
         let item = (compact ? compactItem(size, entry: entry, interaction: interaction, presentation: presentation) : nil)
             ?? ChatLoomHistoryItems.item(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: nil)
         _ = item.makeSize(size.width)
@@ -117,7 +112,7 @@ public final class ChatEventLogHistory {
         }
     }
 
-    public func update(_ rows: [LoomChatRows.Row], invalidate: Bool = false) {
+    func update(_ rows: [LoomChatRows.Row], invalidate: Bool = false) {
         if awaitsSize {
             pending = (rows, invalidate || pending?.invalidate == true)
             return
@@ -161,10 +156,10 @@ public final class ChatEventLogHistory {
             if scrollsDown && !first { scrollToLatest() }
             return
         }
-        host.model.merge(with: ChatHistoryTransition(deleted: deleted, inserted: inserted, updated: [], animated: !first, state: scrollsDown ? .down(false) : .none(nil)))
+        host.model.merge(with: ChatHistoryTransition(deleted: deleted, inserted: inserted, updated: [], animated: !first, state: scrollsDown ? .down(false) : .none(liveUpdate: false)))
     }
 
-    public func scrollToLatestOnNextUpdate() {
+    func scrollToLatestOnNextUpdate() {
         scrollsOnNextUpdate = true
     }
 
@@ -172,20 +167,12 @@ public final class ChatEventLogHistory {
         host.model.scroll(to: .down(false))
     }
 
-    public var isReady: Bool {
+    var isReady: Bool {
         let states = current.filter { Self.isCompact($0.item) }.map { host.list.isDrawn($0.item) }
         return !states.contains(false) && (states.isEmpty || states.contains(true))
     }
 
     static func isCompact(_ item: HostedRowItem) -> Bool {
         item is ChatHistoryMessageRow || item is ChatCompactEventLogServiceItem
-    }
-
-    public var items: [HostedRowItem] {
-        current.map(\.item)
-    }
-
-    public var compactCount: Int {
-        current.filter { Self.isCompact($0.item) }.count
     }
 }

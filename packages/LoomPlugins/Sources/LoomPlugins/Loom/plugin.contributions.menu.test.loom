@@ -1,0 +1,17 @@
+test "Plugin contributions preserve registration order, duplicate titles and the eight-action limit" {
+    handle("rows", args: [[]])
+    expect(state("items") == [])
+    handle("rows", args: [["Entry"]])
+    expect(state("items") == [["title": "Entry", "id": 0]])
+    handle("rows", args: [["A", "A", "C", "D", "E", "F", "G", "H", "I"]])
+    expect(state("items") == [
+        ["title": "A", "id": 0], ["title": "A", "id": 1], ["title": "C", "id": 2], ["title": "D", "id": 3],
+        ["title": "E", "id": 4], ["title": "F", "id": 5], ["title": "G", "id": 6], ["title": "H", "id": 7]])
+}
+
+test "The side panel menu opens the same contributions and reports the picked index" {
+    handle("menu", args: [["Notes", "Notes", "Board"]])
+    expectCall("ui.menu", args: ["picked", [["title": "Notes", "id": 0], ["title": "Notes", "id": 1], ["title": "Board", "id": 2]]], count: 1)
+    handle("picked", args: [1])
+    expectEvent("pick", args: [1], count: 1)
+}

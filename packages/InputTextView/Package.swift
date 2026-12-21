@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -9,47 +9,57 @@ let package = Package(
         .library(name: "InputTextView", targets: ["InputTextView"]),
     ],
     dependencies: [
+        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
+        .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "LoomNativeShimmer", path: "../LoomNativeShimmer"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "InlineStickers", path: "../InlineStickers"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
+        .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "TGModernGrowingTextView", path: "../TGModernGrowingTextView"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ],
     targets: [
         .target(
+            name: "TGModernGrowingTextView",
+            dependencies: [],
+            path: "Sources/TGModernGrowingTextView",
+            publicHeadersPath: "."),
+        .target(
             name: "InputTextView",
             dependencies: [
+                "TGModernGrowingTextView",
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
+                .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "LoomNativeShimmer", package: "LoomNativeShimmer"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
                 .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "InlineStickers", package: "InlineStickers"),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
+                .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "TGModernGrowingTextView", package: "TGModernGrowingTextView"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ],
-            path: "Sources/InputTextView"),
+            path: "Sources/InputTextView",
+            exclude: ["Loom"],
+            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "InputTextViewTests",
             dependencies: [
                 "InputTextView",
+                "TGModernGrowingTextView",
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
-                .product(name: "TGModernGrowingTextView", package: "TGModernGrowingTextView"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ]),

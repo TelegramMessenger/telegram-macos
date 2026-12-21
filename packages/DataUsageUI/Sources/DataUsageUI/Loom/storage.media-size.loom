@@ -1,8 +1,0 @@
-meta background = "clear"
-meta acceptsFocus = false
-meta structuralAnimation = 0
-
-state content = []
-state smoothText = false
-
-Text(spans: content).lineLimit(1).smoothFonts(smoothText).accessibility(role: "none")

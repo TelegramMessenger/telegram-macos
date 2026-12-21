@@ -1,0 +1,77 @@
+func unescape(s) {
+    let parts = split(s, "\\")
+    let last = count(parts) - 1
+    return last <= 0 ? s : reduce(parts, ["out": "", "bs": false], (acc, part, idx) =>
+        idx == 0 ? ["out": part, "bs": false]
+        : acc.bs ? ["out": acc.out + part, "bs": false]
+        : part == "" && idx < last ? ["out": acc.out + "\\", "bs": true]
+        : ["out": acc.out + part, "bs": false]).out
+}
+
+func nextUnescaped(text, delim, from) {
+    let idx = indexOf(text, delim, from)
+    return idx < 0 ? -1
+        : (idx > 0 && substring(text, idx - 1, idx) == "\\"
+            ? nextUnescaped(text, delim, idx + 1)
+            : idx)
+}
+
+func linkAt(text, len, open, runs) {
+    let close = nextUnescaped(text, "]", open + 1)
+    let hasParen = close >= 0 && close + 1 < len && substring(text, close + 1, close + 2) == "("
+    let paren = hasParen ? nextUnescaped(text, ")", close + 2) : -1
+    let label = paren >= 0 ? unescape(substring(text, open + 1, close)) : ""
+    let target = paren >= 0 ? unescape(substring(text, close + 2, paren)) : ""
+    return paren < 0
+        ? ["pos": open + 1, "runs": runs + [["text": "[", "link": nil]]]
+        : ["pos": paren + 1, "runs": label != "" ? runs + [["text": label, "link": target]] : runs]
+}
+
+func linkStep(text, len, acc) {
+    let open = indexOf(text, "[", acc.pos)
+    let prefix = open < 0 ? substring(text, acc.pos) : substring(text, acc.pos, open)
+    let withPrefix = prefix != "" ? acc.runs + [["text": prefix, "link": nil]] : acc.runs
+    return open < 0 ? ["pos": len, "runs": withPrefix] : linkAt(text, len, open, withPrefix)
+}
+
+func links(text) {
+    let parts = split(text, "[")
+    let len = count(text)
+    return count(parts) <= 1 ? (len > 0 ? [["text": text, "link": nil]] : [])
+        : reduce(parts, ["pos": 0, "runs": []], (acc, _, i) => acc.pos >= len ? acc : linkStep(text, len, acc)).runs
+}
+
+func merged(spans, span) {
+    let n = count(spans)
+    let prev = n > 0 ? spans[n - 1] : nil
+    let same = prev != nil && str([...prev, "text": ""]) == str([...span, "text": ""])
+    return same ? slice(spans, 0, n - 1) + [[...prev, "text": prev.text + span.text]] : spans + [span]
+}
+
+func piece(text, bold, link, style) {
+    let base = mergeRecord(style.base ?? [:], bold ? style.bold ?? ["weight": "semibold"] : [:])
+    let styled = link == nil ? base : mergeRecord(mergeRecord(base, style.link ?? ["color": "link"]), ["link": (style.linkPrefix ?? "") + link])
+    return mergeRecord(styled, ["text": text])
+}
+
+func pieceStep(inner, text, idx, last, paired, link, style) {
+    let bold = inner.star % 2 == 1 && inner.star < paired
+    let literal = idx > 0 && inner.star > paired ? "**" + text : text
+    let next = literal != "" ? merged(inner.spans, piece(literal, bold, link, style)) : inner.spans
+    return ["star": idx < last ? inner.star + 1 : inner.star, "spans": next]
+}
+
+func runStep(acc, r, paired, style) {
+    let pieces = split(r.text, "**")
+    let last = count(pieces) - 1
+    return reduce(pieces, acc, (inner, text, idx) => pieceStep(inner, text, idx, last, paired, r.link, style))
+}
+
+func spans(text, style) {
+    let runs = links(text ?? "")
+    let stars = reduce(runs, 0, (n, r) => n + count(split(r.text, "**")) - 1)
+    let paired = stars - (stars % 2)
+    return reduce(runs, ["star": 0, "spans": []], (acc, r) => runStep(acc, r, paired, style)).spans
+}
+
+func plain(text) = join(map(spans(text, [:]), s => s.text), "")

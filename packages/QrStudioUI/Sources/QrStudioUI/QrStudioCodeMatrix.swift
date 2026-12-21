@@ -1,6 +1,5 @@
 import Foundation
 import CoreImage
-import CoreGraphics
 
 struct QrCodeMatrix: Equatable {
     let size: Int
@@ -16,10 +15,6 @@ struct QrCodeMatrix: Equatable {
 
     subscript(x: Int, y: Int) -> Bool {
         return x >= 0 && y >= 0 && x < self.size && y < self.size && self.bits[y * self.size + x]
-    }
-
-    func isEye(x: Int, y: Int) -> Bool {
-        return QrCodeMatrix.isEye(x: x, y: y, size: self.size)
     }
 
     static func isEye(x: Int, y: Int, size: Int) -> Bool {
@@ -49,11 +44,7 @@ func qrCodeMatrix(string: String, ecl: String) -> QrCodeMatrix? {
     }
     let bytesPerRow = width * 4
     var pixels = [UInt8](repeating: 255, count: bytesPerRow * height)
-    pixels.withUnsafeMutableBytes { buffer in
-        if let baseAddress = buffer.baseAddress {
-            matrixContext.render(output, toBitmap: baseAddress, rowBytes: bytesPerRow, bounds: output.extent, format: .RGBA8, colorSpace: nil)
-        }
-    }
+    matrixContext.render(output, toBitmap: &pixels, rowBytes: bytesPerRow, bounds: output.extent, format: .RGBA8, colorSpace: nil)
     func isDark(_ x: Int, _ y: Int) -> Bool {
         return pixels[y * bytesPerRow + x * 4] < 128
     }

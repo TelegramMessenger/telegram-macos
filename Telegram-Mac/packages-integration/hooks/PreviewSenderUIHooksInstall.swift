@@ -1,13 +1,12 @@
+import ChatCore
 import Cocoa
 import AppAnalytics
-import ArchiveUtils
+import TelegramHelpers
 import ChatHistoryModel
-import FoundationUtils
-import InAppSettings
 import InputDataUI
 import InputView
-import ShortPeerRow
-import TGUIKit
+import InputTextView
+import LoomAppKit; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -15,17 +14,15 @@ import PreviewSenderUI
 import ImageCanvasUI
 import EntertainmentUI
 import ChatUI
-import AlertsUI
-import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMedia
 
 private final class ImageCanvasEntertainment {
     private static var cached: ImageCanvasEntertainment?
 
-    let entertainment: EntertainmentViewController
+    let entertainment: LoomScreenHost
     let chatInteraction: ChatInteraction
     private weak var context: AccountContext?
     private let accountsDisposable = MetaDisposable()
@@ -33,8 +30,8 @@ private final class ImageCanvasEntertainment {
     private init(context: AccountContext) {
         self.context = context
         self.chatInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
-        self.entertainment = EntertainmentViewController(size: NSMakeSize(350, 350), context: context, mode: .common)
-        self.entertainment.update(with: chatInteraction)
+        self.entertainment = EntertainmentPanel.make(size: NSMakeSize(350, 350), context: context, mode: .common)
+        EntertainmentPanel.binding(self.entertainment)?.update(with: chatInteraction)
     }
 
     deinit {
@@ -59,7 +56,7 @@ private final class ImageCanvasEntertainment {
 
 final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
     private let context: AccountContext
-    private let entertainment: EntertainmentViewController
+    private let entertainment: LoomScreenHost
     private let disposable = MetaDisposable()
     private let dragDisposable = MetaDisposable()
     private let visibilityDisposable = MetaDisposable()
@@ -77,7 +74,7 @@ final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
         disposable.dispose()
         dragDisposable.dispose()
         visibilityDisposable.dispose()
-        let interactions = entertainment.interactions
+        let interactions = EntertainmentPanel.binding(entertainment)?.interactions
         interactions?.sendSticker = { _, _, _, _ in }
         interactions?.sendAnimatedEmoji = { _, _, _, _, _ in }
         interactions?.sendEmoji = { _, _ in }
@@ -85,24 +82,17 @@ final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
         interactions?.dragItem = nil
     }
 
-    func show(for control: Control, select: @escaping (EditImageCanvasStickerPick) -> Void, drag: @escaping (EditImageCanvasStickerDrag) -> Void) {
-        let interactions = entertainment.interactions
-        interactions?.sendSticker = { [weak self] file, _, _, _ in
-            self?.pick(.file(file), disposable: self?.disposable, select: select)
-            self?.entertainment.closePopover()
+    func show(for control: LoomPresentationHost, select: @escaping (EditImageCanvasStickerPick) -> Void, drag: @escaping (EditImageCanvasStickerDrag) -> Void) {
+        let interactions = EntertainmentPanel.binding(entertainment)?.interactions
+        let pick: (EntertainmentDragItem) -> Void = { [weak self] item in
+            guard let self else { return }
+            self.pick(item, disposable: self.disposable, select: select)
+            self.entertainment.closePopover()
         }
-        interactions?.sendAnimatedEmoji = { [weak self] item, _, _, _, _ in
-            self?.pick(.file(item.file._parse()), disposable: self?.disposable, select: select)
-            self?.entertainment.closePopover()
-        }
-        interactions?.sendEmoji = { [weak self] emoji, _ in
-            self?.pick(.emoji(emoji), disposable: self?.disposable, select: select)
-            self?.entertainment.closePopover()
-        }
-        interactions?.sendGIF = { [weak self] file, _, _ in
-            self?.pick(.file(file), disposable: self?.disposable, select: select)
-            self?.entertainment.closePopover()
-        }
+        interactions?.sendSticker = { file, _, _, _ in pick(.file(file)) }
+        interactions?.sendAnimatedEmoji = { item, _, _, _, _ in pick(.file(item.file._parse())) }
+        interactions?.sendEmoji = { emoji, _ in pick(.emoji(emoji)) }
+        interactions?.sendGIF = { file, _, _ in pick(.file(file)) }
         var dragImage: CGImage?
         var isDragging = false
         interactions?.dragItem = { [weak self] item, image, phase in
@@ -137,14 +127,14 @@ final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
             }
         }
         let inset = NSMakePoint(floor((control.bounds.width - entertainment.frame.width) / 2) - 7, 0)
-        showPopover(for: control, with: entertainment, inset: inset, static: true)
+        LoomPopovers.show(entertainment, for: control, inset: inset, isStatic: true)
     }
 
     func close() {
         entertainment.closePopover()
     }
 
-    private func pick(_ item: EntertainmentDragItem, disposable: MetaDisposable?, select: @escaping (EditImageCanvasStickerPick) -> Void) {
+    private func pick(_ item: EntertainmentDragItem, disposable: MetaDisposable, select: @escaping (EditImageCanvasStickerPick) -> Void) {
         switch item {
         case let .emoji(emoji):
             if let image = editImageCanvasEmojiImage(emoji) {
@@ -159,7 +149,7 @@ final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
         }
     }
 
-    private func renderGif(_ file: TelegramMediaFile, disposable: MetaDisposable?, select: @escaping (EditImageCanvasStickerPick) -> Void) {
+    private func renderGif(_ file: TelegramMediaFile, disposable: MetaDisposable, select: @escaping (EditImageCanvasStickerPick) -> Void) {
         let fileId = file.fileId.id
         let fetch = freeMediaFileInteractiveFetched(context: context, fileReference: .standalone(media: file)).start()
         let signal = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> deliverOn(resourcesQueue) |> map { data -> EditImageCanvasStickerPick? in
@@ -175,10 +165,10 @@ final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
                 select(pick)
             }
         }))
-        disposable?.set(disposableSet)
+        disposable.set(disposableSet)
     }
 
-    private func render(_ file: TelegramMediaFile, disposable: MetaDisposable?, select: @escaping (EditImageCanvasStickerPick) -> Void) {
+    private func render(_ file: TelegramMediaFile, disposable: MetaDisposable, select: @escaping (EditImageCanvasStickerPick) -> Void) {
         let fileId = file.fileId.id
         let isVideo = file.fileName == "webm-preview" || file.isVideoSticker
         let animationKind: EditImageCanvasStickerAnimation.Kind? = file.mimeType == "image/webp" ? nil : (isVideo ? .webm : .lottie)
@@ -191,7 +181,7 @@ final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
         } else {
             animation = .single(nil)
         }
-        disposable?.set((combineLatest(image, animation) |> take(1) |> deliverOnMainQueue).start(next: { image, animation in
+        disposable.set((combineLatest(image, animation) |> take(1) |> deliverOnMainQueue).start(next: { image, animation in
             if let image = image {
                 select(EditImageCanvasStickerPick(image: image, fileId: fileId, animation: animation))
             }
@@ -205,153 +195,40 @@ func imageCanvasStickerPreview(account: Account, file: TelegramMediaFile,
     let reference = FileMediaReference.standalone(media: file)
     let signal: Signal<ImageDataTransformation, NoError>
     if file.mimeType == "image/webp" {
-        signal = chatMessageSticker(postbox: account.postbox, file: reference, small: false, scale: 1.0, fetched: true, onlyFullSize: true)
+        signal = chatMessageSticker(postbox: account.postbox, file: reference, small: false, scale: 1.0, fetched: true)
     } else {
         let isVideo = file.fileName == "webm-preview" || file.isVideoSticker
         signal = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: false, scale: 1.0, size: aspectSize,
-            fetched: true, onlyFullSize: true, thumbAtFrame: 0, isVideo: isVideo)
+            fetched: true, thumbAtFrame: 0, isVideo: isVideo)
     }
-    let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: aspectSize, boundingSize: aspectSize,
-        intrinsicInsets: NSEdgeInsets(), scale: 1.0)
+    let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: aspectSize, scale: 1.0)
     return signal |> filter { $0.data.fullSizeComplete } |> map { data -> CGImage? in
-        return data.execute(arguments, data.data)?.generateImage()
+        return data.execute(arguments, data.data)?.makeImage()
     } |> filter { $0 != nil } |> take(1)
 }
 
-private final class PreviewSenderAgentGlowAdapter: PreviewSenderAgentGlowHost {
-    private let glow: ChatAgentGlow
-
-    init(host: CALayer, rect: CGRect, cornerRadius: CGFloat) {
-        self.glow = ChatAgentGlow(host: host, rect: rect, cornerRadius: cornerRadius)
-    }
-
-    func show() {
-        glow.show()
-    }
-
-    func finish() {
-        glow.finish()
-    }
+extension ChatAgentGlow: @retroactive PreviewSenderAgentGlowHost {
+    public func show() {}
 }
 
-private final class PreviewSenderDocumentPasteCoordinatorAdapter: PreviewSenderDocumentPasteCoordinator {
-    private let coordinator = ChatDocumentPasteCoordinator()
-
-    func paste(_ signal: Signal<NSAttributedString, NoError>, chatSession: any PreviewSenderChatSession, completion: @escaping (NSAttributedString, (NSAttributedString) -> Void) -> Void) {
+extension ChatDocumentPasteCoordinator: @retroactive PreviewSenderDocumentPasteCoordinator {
+    public func paste(_ signal: Signal<RichTextPaste, NoError>, chatSession: any PreviewSenderChatSession, completion: @escaping (RichTextPaste, (Updated_ChatTextInputState) -> Void) -> Void) {
         guard let interaction = chatSession.contextUnderlyingObject as? ChatInteraction else { return }
-        coordinator.paste(signal, interaction: interaction, completion: completion)
-    }
-
-    func dispose() {
-        coordinator.dispose()
+        paste(signal, interaction: interaction, completion: completion)
     }
 }
 
-private final class PreviewSenderMediaParametersAdapter: PreviewSenderMediaParametersHost {
-    let parameters: ChatMediaLayoutParameters
-    private let chatInteraction: ChatInteraction?
+extension ChatMediaLayoutParameters: @retroactive PreviewSenderMediaParametersHost {}
 
-    init(parameters: ChatMediaLayoutParameters, chatInteraction: ChatInteraction? = nil) {
-        self.parameters = parameters
-        self.chatInteraction = chatInteraction
-    }
-
-    func makeLabelsForWidth(_ width: CGFloat) {
-        parameters.makeLabelsForWidth(width)
+extension ChatLoomAttachmentPreview: @retroactive PreviewSenderMediaContentViewHost {
+    public func update(with media: Media, size: NSSize, parameters: (any PreviewSenderMediaParametersHost)?) {
+        update(media: media, size: size, parameters: parameters as? ChatMediaLayoutParameters)
     }
 }
 
-private final class PreviewSenderMediaContentViewAdapter: PreviewSenderMediaContentViewHost {
-    let contentView: ChatMediaContentView
-    let contentIdentifier: String
-
-    var view: NSView { contentView }
-
-    init(contentView: ChatMediaContentView, contentIdentifier: String) {
-        self.contentView = contentView
-        self.contentIdentifier = contentIdentifier
-    }
-
-    func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parameters: (any PreviewSenderMediaParametersHost)?, animated: Bool, positionFlags: LayoutPositionFlags?) {
-        let params = (parameters as? PreviewSenderMediaParametersAdapter)?.parameters
-        contentView.update(with: media, size: size, context: context, parent: nil, parameters: params, animated: animated, positionFlags: positionFlags)
-    }
-
-    func previewMediaIfPossible() -> Bool {
-        contentView.previewMediaIfPossible()
-    }
-
-    func interactionContentView(for innerId: AnyHashable, animateIn: Bool) -> NSView {
-        contentView.interactionContentView(for: innerId, animateIn: animateIn)
-    }
-
-    func willRemove() {
-        contentView.willRemove()
-    }
-
-    func shake() {
-        contentView.shake()
-    }
-
-    func quickPreviewMedia(includeExtendedTypes: Bool) -> (QuickPreviewMedia, NSView?)? {
-        if contentView is VideoStickerContentView {
-            if let file = contentView.media as? TelegramMediaFile {
-                let reference = contentView.parent != nil ? FileMediaReference.message(message: MessageReference(contentView.parent!), media: file) : FileMediaReference.standalone(media: file)
-                return (.file(reference, GifPreviewModalView.self), contentView)
-            }
-        } else if contentView is ChatInteractiveContentView {
-            if let image = contentView.media as? TelegramMediaImage {
-                let reference = contentView.parent != nil ? ImageMediaReference.message(message: MessageReference(contentView.parent!), media: image) : ImageMediaReference.standalone(media: image)
-                return (.image(reference, ImagePreviewModalView.self), contentView)
-            }
-        } else if includeExtendedTypes, contentView is MediaAnimatedStickerView {
-            if let file = contentView.media as? TelegramMediaFile {
-                let reference = contentView.parent != nil ? FileMediaReference.message(message: MessageReference(contentView.parent!), media: file) : FileMediaReference.standalone(media: file)
-                return (.file(reference, AnimatedStickerPreviewModalView.self), contentView)
-            }
-        } else if includeExtendedTypes, contentView is ChatFileContentView {
-            if let file = contentView.media as? TelegramMediaFile, file.isGraphicFile, let mediaId = file.id, let dimension = file.dimensions {
-                var representations: [TelegramMediaImageRepresentation] = []
-                representations.append(contentsOf: file.previewRepresentations)
-                representations.append(TelegramMediaImageRepresentation(dimensions: dimension, resource: file.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-                let image = TelegramMediaImage(imageId: mediaId, representations: representations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: file.partialReference, flags: [])
-                let reference = contentView.parent != nil ? ImageMediaReference.message(message: MessageReference(contentView.parent!), media: image) : ImageMediaReference.standalone(media: image)
-                return (.image(reference, ImagePreviewModalView.self), contentView)
-            }
-        }
-        return nil
-    }
-
-    func setBackgroundColor(_ color: NSColor) {
-        contentView.backgroundColor = color
-    }
-
-    func setNeedsDisplay(_ value: Bool) {
-        contentView.needsDisplay = value
-    }
-}
-
-private final class PreviewSenderGroupedLayoutAdapter: PreviewSenderGroupedLayoutHost {
-    let layout: GroupedLayout
-
-    init(_ messages: [Message]) {
-        self.layout = GroupedLayout(messages)
-    }
-
-    var count: Int { layout.count }
-    var messages: [Message] { layout.messages }
-    var dimensions: NSSize { layout.dimensions }
-
-    func measure(_ size: NSSize, preview: Bool) {
-        layout.measure(size, preview: preview)
-    }
-
-    func frame(at index: Int) -> NSRect {
-        layout.frame(at: index)
-    }
-
-    func moveItemIfNeeded(at index: Int, point: NSPoint) -> Int? {
-        layout.moveItemIfNeeded(at: index, point: point)
+extension GroupedLayout: @retroactive PreviewSenderGroupedLayoutHost {
+    public func measure(_ size: NSSize, preview: Bool) {
+        measure(size, spacing: 4, preview: preview)
     }
 }
 
@@ -359,7 +236,7 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
     let chatInteraction: ChatInteraction
     let contextChatInteraction: ChatInteraction
     let inputContextHelper: InputContextHelper
-    private var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
+    private let contextQuery = ChatContextQuerySubscription()
     private var lastQueryResult: ChatPresentationInputQueryResult?
 
     init(_ chatInteraction: ChatInteraction) {
@@ -367,10 +244,6 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
         let contextInteraction = ChatInteraction(chatLocation: chatInteraction.chatLocation, context: chatInteraction.interactionContext)
         self.contextChatInteraction = contextInteraction
         self.inputContextHelper = InputContextHelper(chatInteraction: contextInteraction)
-    }
-
-    deinit {
-        contextQueryState?.1.dispose()
     }
 
     var context: any AccountContextProtocol { chatInteraction.interactionContext }
@@ -386,14 +259,6 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
         }
     }
     var hasCustomChatContents: Bool { chatInteraction.mode.customChatContents != nil }
-    var canScheduleInMenu: Bool {
-        switch chatInteraction.mode {
-        case .history, .thread:
-            return chatInteraction.peer?.isSecretChat != true
-        default:
-            return false
-        }
-    }
     var sendMode: PreviewSenderSendMode {
         switch chatInteraction.mode {
         case .scheduled: return .scheduled
@@ -415,7 +280,6 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
     var chatMessageEffect: ChatInterfaceMessageEffect? { chatInteraction.presentation.interfaceState.messageEffect }
     var contextMessageEffect: ChatInterfaceMessageEffect? { contextChatInteraction.presentation.interfaceState.messageEffect }
     var contextMessageEffectValue: AvailableMessageEffects.MessageEffect? { contextChatInteraction.presentation.messageEffect }
-    var contextEffectiveInput: ChatTextInputState { contextChatInteraction.presentation.effectiveInput }
     var hasContextQueryResult: Bool { lastQueryResult != nil }
 
     func setInheritedAnalyticsContext(_ analyticsContext: AnalyticsContext) {
@@ -481,27 +345,14 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
         contextChatInteraction.update { $0.withUpdatedEffectiveInputState(input) }
     }
 
-    func appendContextAttributedText(_ text: NSAttributedString) {
+    func appendContextText(_ text: Updated_ChatTextInputState) {
         _ = contextChatInteraction.appendText(text)
     }
 
     func replaceContextMention(peer: Peer, in textInputState: ChatTextInputState) {
-        contextChatInteraction.update { $0.withUpdatedEffectiveInputState(textInputState) }
-        if let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) {
-            let inputText = textInputState.inputText
-            let name = peer.addressName ?? peer.compactDisplayTitle
-            let distance = inputText.utf16.distance(from: range.lowerBound, to: range.upperBound)
-            let replacementText = name + " "
-            let atLength = peer.addressName != nil ? 0 : 1
-            let appended = contextChatInteraction.appendText(replacementText, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-            if peer.addressName == nil {
-                let state = contextChatInteraction.presentation.effectiveInput
-                var attributes = state.attributes
-                attributes.append(.uid(appended.lowerBound ..< appended.upperBound - 1, peer.id.id._internalGetInt64Value()))
-                let updatedState = ChatTextInputState(inputText: state.inputText, selectionRange: state.selectionRange, attributes: attributes)
-                contextChatInteraction.update { $0.withUpdatedEffectiveInputState(updatedState) }
-            }
-        }
+        let state = contextChatInteraction.presentation.state
+        let updated = state == .normal || state == .editing ? textInputState.replacingMention(with: peer) : nil
+        setContextEffectiveInput(updated ?? textInputState)
     }
 
     func setContextMovePeerToInput(_ handler: @escaping (Peer) -> Void) {
@@ -510,7 +361,8 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
 
     func observeContextUpdates(_ handler: @escaping (ChatTextInputState, ChatTextInputState, Bool, Bool) -> Void) -> Disposable {
         var previousContext = contextChatInteraction.presentation
-        let contextUpdates = contextChatInteraction.presentationUpdates |> distinctUntilChanged(isEqual: {
+        let updates: Signal<ChatPresentationUpdate, NoError> = contextChatInteraction.presentationUpdates
+        let contextUpdates = updates |> distinctUntilChanged(isEqual: {
             $0.value.effectiveInput == $1.value.effectiveInput && $0.value.interfaceState.messageEffect == $1.value.interfaceState.messageEffect
         }) |> deliverOnMainQueue
         return contextUpdates.start(next: { update in
@@ -522,7 +374,8 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
 
     func observeChatRestrictions(_ handler: @escaping (Bool, Bool, Bool) -> Void) -> Disposable {
         var previousChat = chatInteraction.presentation
-        let chatUpdates = chatInteraction.presentationUpdates |> distinctUntilChanged(isEqual: {
+        let updates: Signal<ChatPresentationUpdate, NoError> = chatInteraction.presentationUpdates
+        let chatUpdates = updates |> distinctUntilChanged(isEqual: {
             $0.value.slowMode == $1.value.slowMode && $0.value.sendPaidMessageStars == $1.value.sendPaidMessageStars
                 && $0.value.effectiveInput == $1.value.effectiveInput
         }) |> deliverOnMainQueue
@@ -542,40 +395,24 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
     }
 
     func updateContextQuery(state: ChatTextInputState, hostView: @escaping () -> NSView?, anchorView: @escaping (NSView) -> NSView) {
-        if let peer = chatInteraction.peer, let (possibleQueryRange, possibleTypes, _) = textInputStateContextQueryRangeAndType(state, includeContext: false) {
-            if (possibleTypes.contains(.mention) && (peer.isGroup || peer.isSupergroup)) || possibleTypes.contains(.emoji) || possibleTypes.contains(.emojiFast) {
-                let query = String(state.inputText[possibleQueryRange])
-                if let (updatedContextQueryState, updatedContextQuerySignal) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], possibleTypes.contains(.emoji) ? .emoji(query, firstWord: false) : possibleTypes.contains(.emojiFast) ? .emoji(query, firstWord: true) : .mention(query: query, includeRecent: false), currentQuery: contextQueryState?.0, context: context, filter: .filterSelf(includeNameless: true, includeInlineBots: false)) {
-                    contextQueryState?.1.dispose()
-                    var inScope = true
-                    var inScopeResult: ((ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?)?
-                    contextQueryState = (updatedContextQueryState, (updatedContextQuerySignal |> deliverOnMainQueue).start(next: { [weak self] result in
-                        guard let self else { return }
-                        if Thread.isMainThread && inScope {
-                            inScope = false
-                            inScopeResult = result
-                        } else {
-                            self.applyQueryResult(result(self.lastQueryResult), animated: true, hostView: hostView, anchorView: anchorView)
-                        }
-                    }))
-                    inScope = false
-                    if let inScopeResult {
-                        applyQueryResult(inScopeResult(lastQueryResult), animated: true, hostView: hostView, anchorView: anchorView)
-                    }
-                }
-            } else {
-                contextQueryState?.1.dispose()
-                applyQueryResult(nil, animated: true, hostView: hostView, anchorView: anchorView)
-            }
-        } else {
-            contextQueryState?.1.dispose()
+        guard let peer = chatInteraction.peer, let (range, types, _) = textInputStateContextQueryRangeAndType(state, includeContext: false),
+              types.contains(.emoji) || types.contains(.emojiFast) || (types.contains(.mention) && (peer.isGroup || peer.isSupergroup)) else {
+            disposeContextQuery()
             applyQueryResult(nil, animated: true, hostView: hostView, anchorView: anchorView)
+            return
+        }
+        let text = String(state.inputText[range])
+        let input: ChatPresentationInputQuery = types.contains(.emoji) || types.contains(.emojiFast)
+            ? .emoji(text, firstWord: !types.contains(.emoji)) : .mention(query: text, includeRecent: false)
+        let query = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], input, currentQuery: contextQuery.current, context: context, filter: .filterSelf(includeNameless: true, includeInlineBots: false))
+        contextQuery.subscribe(query) { [weak self] transform in
+            guard let self else { return }
+            self.applyQueryResult(transform(self.lastQueryResult), animated: true, hostView: hostView, anchorView: anchorView)
         }
     }
 
     func disposeContextQuery() {
-        contextQueryState?.1.dispose()
-        contextQueryState = nil
+        contextQuery.cancel()
     }
 
     func launchMediaSendFlight(view: NSView, rect: NSRect) {
@@ -614,64 +451,30 @@ func installPreviewSenderChatHooks() {
         guard let interaction = interaction as? ChatInteraction else { return nil }
         return PreviewSenderChatSessionAdapter(interaction)
     }
-    hooks.makeMediaContentView = { media in
-        let node = ChatLayoutUtils.contentNode(for: media)
-        return PreviewSenderMediaContentViewAdapter(contentView: node.init(frame: .zero), contentIdentifier: "\(node)")
-    }
-    hooks.makeInteractiveContentView = {
-        let view = ChatInteractiveContentView(frame: .zero)
-        view.userInteractionEnabled = false
-        return PreviewSenderMediaContentViewAdapter(contentView: view, contentIdentifier: "\(ChatInteractiveContentView.self)")
+    hooks.makeMediaContentView = { media, context in
+        ChatLoomAttachmentPreview.forSender(context: context, kind: ChatLoomMediaView.kind(for: media))
     }
     hooks.mediaContentIdentifier = { media in
-        "\(ChatLayoutUtils.contentNode(for: media))"
+        ChatLoomMediaView.kind(for: media).rawValue
     }
     hooks.mediaContentSize = { media, width in
         ChatLayoutUtils.contentSize(for: media, with: width)
     }
-    hooks.makeMediaParameters = { media, context, presentation, isSpoiler, payAmount in
-        let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
-        let parameters: ChatMediaLayoutParameters
-        if let file = media as? TelegramMediaFile {
-            parameters = ChatMediaLayoutParameters.layout(for: file, isWebpage: false, chatInteraction: interaction, presentation: .make(theme: presentation), automaticDownload: true, isIncoming: false, autoplayMedia: AutoplayMediaPreferences.defaultSettings)
-        } else {
-            parameters = ChatMediaLayoutParameters(presentation: .make(theme: presentation), media: media)
-        }
+    hooks.makeMediaParameters = { media, isSpoiler, payAmount in
+        let parameters = ChatMediaLayoutParameters(presentation: .empty, media: media)
         parameters.forceSpoiler = isSpoiler || payAmount != nil
         parameters.payAmount = payAmount
-        return PreviewSenderMediaParametersAdapter(parameters: parameters, chatInteraction: interaction)
-    }
-    hooks.makeGroupMediaParameters = { media, forceSpoiler in
-        let parameters = ChatMediaLayoutParameters(presentation: .empty, media: media)
-        parameters.forceSpoiler = forceSpoiler
-        return PreviewSenderMediaParametersAdapter(parameters: parameters)
+        return parameters
     }
     hooks.makeGroupedLayout = { messages in
-        PreviewSenderGroupedLayoutAdapter(messages)
-    }
-    hooks.isMediaContentView = { view in
-        view is ChatMediaContentView
-    }
-    hooks.makeMessageEffectView = { account, file, size in
-        let view = InputMessageEffectView(account: account, file: file, size: size)
-        view.userInteractionEnabled = false
-        return view
+        GroupedLayout(messages)
     }
     hooks.makeMessageEffectsPanel = { context, peerId, reactions, selectedItems, current, resolvedTheme, aboveText, openPremium, updateEffect in
         let width = ContextAddReactionsListView.width(for: reactions.count, maxCount: 7, allowToAll: true)
         let w_width = width + 20
-        let color = resolvedTheme.colors.darkGrayText.withAlphaComponent(0.8)
-        let link = resolvedTheme.colors.link.withAlphaComponent(0.8)
-        let attributed = parseMarkdownIntoAttributedString(aboveText, attributes: .init(body: .init(font: .normal(.text), textColor: color), bold: .init(font: .medium(.text), textColor: color), link: .init(font: .normal(.text), textColor: link), linkAttribute: { _ in
-            (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
-                openPremium()
-            }))
-        })).detectBold(with: .medium(.text))
-        let aboveLayout = TextViewLayout(attributed, maximumNumberOfLines: 2, alignment: .center)
-        aboveLayout.measure(width: w_width - 24)
-        aboveLayout.interactions = LinkHooks.shared.globalLinkExecutor()
+        let aboveText = ContextAddReactionsListView.premiumHint(aboveText, width: w_width, presentation: resolvedTheme, openPremium: openPremium)
 
-        let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveLayout.layoutSize.height + 4)
+        let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveText.frame.height + 4)
         let panel = MenuPanelWindow(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
         panel._canBecomeMain = false
         panel._canBecomeKey = false
@@ -680,49 +483,45 @@ func installPreviewSenderChatHooks() {
         panel.isOpaque = false
         panel.hasShadow = false
 
-        let reveal: (ContextAddReactionsListView & StickerFramesCollector) -> Void = { view in
-            AppActions.perform(.previewSenderShowMessageEffectsWindow, context, (peerId, selectedItems, { sticker, fromRect in
+        let reveal: (StickerFrameSource) -> Void = { view in
+            ReactionsWindowController(context as! AccountContext, peerId: peerId, selectedItems: selectedItems.map { .init(source: $0.source, style: $0.type) }, react: { sticker, fromRect in
                 updateEffect(sticker.file.fileId.id, fromRect)
-            }, view))
+            }, moveTop: true, mode: .messageEffects).show(view)
         }
 
         let available: [ContextReaction] = Array(reactions.map { value in
             .custom(value: .custom(value.effectSticker.fileId.id), fileId: value.effectSticker.fileId.id, value.effectSticker._parse(), isSelected: current?.effect.effectSticker.fileId.id == value.effectSticker.fileId.id)
         }.prefix(7))
 
-        let reactionsView = ContextAddReactionsListView(frame: rect, context: context, list: available, add: { value, _, fromRect in
+        let reactionsView = ContextAddReactionsListView.make(frame: rect, context: context, list: available, add: { value, _, fromRect in
             if case let .custom(fileId) = value {
                 updateEffect(fileId, fromRect)
             }
-        }, radiusLayer: nil, revealReactions: reveal, aboveText: aboveLayout)
+        }, revealReactions: reveal, aboveText: aboveText)
         panel.contentView?.addSubview(reactionsView)
         panel.contentView?.wantsLayer = true
         reactionsView.autoresizingMask = [.width, .height]
         return panel
     }
     hooks.makeDocumentPasteCoordinator = {
-        PreviewSenderDocumentPasteCoordinatorAdapter()
+        ChatDocumentPasteCoordinator()
     }
     hooks.canProcessPasteboard = InputPasteboardParser.canProccessPasteboard(_:context:)
-    hooks.pasteboardAttributedText = InputPasteboardParser.attributedText
+    hooks.pasteboardRichText = InputPasteboardParser.richText
     hooks.pasteboardUrls = InputPasteboardParser.getPasteboardUrls(_:context:)
-    hooks.swapEmojiQueryRange = { input in
-        guard let state = textInputStateContextQueryRangeAndType(input, includeContext: false),
-              state.1.contains(.swapEmoji) else { return nil }
-        return state.0
-    }
+    hooks.swapEmojiQueryRange = swapEmojiQueryRange
     hooks.verifyChatSendPayment = verifyChatSendPayment(for:header:information:ok:option:analyticsContext:successHandler:cancelHandler:dismissed:)
-    hooks.transformAgentCaption = { peerId, state in
+    hooks.transformAgentCaption = { account, peerId, state in
         guard let marked = ChatAgentMarkup.encode(state),
-              let hook = ChatAgentHooks.shared.transform,
-              let signal = hook(peerId, .caption, marked) else {
+              let hook = ChatAgentHooks.shared.transformInAccount,
+              let signal = hook(account, peerId, .caption, marked) else {
             return nil
         }
         return (marked, signal)
     }
     hooks.decodeAgentCaption = ChatAgentMarkup.decode(_:original:)
     hooks.makeAgentGlow = { host, rect, cornerRadius in
-        PreviewSenderAgentGlowAdapter(host: host, rect: rect, cornerRadius: cornerRadius)
+        ChatAgentGlow(layer: host, rect: rect, cornerRadius: cornerRadius, environment: telegramLoomUI)
     }
     hooks.archiveResourceReady = { resource in
         archiver.archive(.resource(resource)) |> map { status in

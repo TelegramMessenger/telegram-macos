@@ -5,9 +5,11 @@ case "$(basename "$0")" in
 esac
 output=
 previous=
+prelink_flags="-Xlinker -keep_private_externs"
 for arg in "$@"; do
     case "$arg" in
         -emit-library|-emit-executable) driver=swiftc ;;
+        x86_64-apple-*) [ "$previous" = "-target" ] && prelink_flags= ;;
     esac
     [ "$previous" = "-o" ] && output="$arg"
     previous="$arg"
@@ -15,7 +17,7 @@ done
 real="$(xcrun -f "$driver")" || exit 1
 for arg in "$@"; do
     if [ "$arg" = "-r" ]; then
-        exec "$real" "$@" -Xlinker -keep_private_externs
+        exec "$real" "$@" $prelink_flags
     fi
 done
 case "$output" in

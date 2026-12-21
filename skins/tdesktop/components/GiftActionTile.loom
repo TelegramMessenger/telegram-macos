@@ -1,0 +1,13 @@
+component GiftActionTile(id, icon, title, label, glass = true, tint = nil, fill = "", busy = false) {
+    ButtonFrame {
+        GiftActionTileContent(icon: icon, title: title, busy: busy)
+    }.spacing(0).grow().frame(height: 58)
+        .background(fill != "" ? fill : (tint != nil ? tint : "chatListHover"))
+        .hoverColor(fill != "" ? fill : (tint != nil ? tint : "track"))
+        .ripple("separator")
+        .cornerRadius(10)
+        .pressScale(1).pressOpacity(1)
+        .accessibility(label, role: "button")
+        .busy(busy).onTap { emit("tileAction", id) }
+        .id("action." + id)
+}

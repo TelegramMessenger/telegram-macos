@@ -1,0 +1,3 @@
+component AccountHeaderTitle(title, smooth) {
+    Label(text: title, role: .title).lineLimit(1).smoothFonts(smooth)
+}

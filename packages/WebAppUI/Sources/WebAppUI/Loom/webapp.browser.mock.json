@@ -1,0 +1,168 @@
+{
+  "width": 720,
+  "height": 480,
+  "state": {
+    "width": 720,
+    "data": {
+      "fullscreen": false,
+      "shakeId": "",
+      "shakeSeq": 0,
+      "tabs": [
+        {
+          "id": "bot",
+          "selected": true,
+          "origin": {"kind": "bot", "peer": {"user": {"firstName": "Example Bot"}}},
+          "subtitle": "mini app",
+          "peer": {"id": "101", "emojiStatus": false, "verified": true, "scam": false, "fake": false, "premium": false, "verificationWidth": null, "statusWidth": null},
+          "siteIcon": "",
+          "isSite": false,
+          "loadingState": "none",
+          "pageLoading": false,
+          "pageError": false,
+          "pageReady": true,
+          "isBackButton": false,
+          "needConfirmation": false
+        },
+        {
+          "id": "site",
+          "selected": false,
+          "origin": {"kind": "straight", "title": "Docs"},
+          "pageTitle": "Docs",
+          "pageURL": {"host": "core.telegram.org", "path": "", "query": "", "fragment": ""},
+          "siteIcon": "",
+          "isSite": true,
+          "loadingState": "none",
+          "pageLoading": false,
+          "pageError": false,
+          "pageReady": true,
+          "isBackButton": false,
+          "needConfirmation": false
+        },
+        {
+          "id": "iv",
+          "selected": false,
+          "origin": {"kind": "instantView"},
+          "siteIcon": "",
+          "isSite": true,
+          "loadingState": "none",
+          "pageLoading": false,
+          "pageError": false,
+          "pageReady": true,
+          "isBackButton": false,
+          "needConfirmation": false
+        },
+        {
+          "id": "loading",
+          "selected": false,
+          "origin": {"kind": "bot", "peer": {"user": {"firstName": "Loading Bot"}}},
+          "peer": {"id": "102", "emojiStatus": false, "verified": false, "scam": false, "fake": false, "premium": false},
+          "siteIcon": "",
+          "isSite": false,
+          "loadingState": "loading",
+          "pageLoading": false,
+          "pageError": false,
+          "pageReady": false,
+          "isBackButton": false,
+          "needConfirmation": false
+        }
+      ]
+    }
+  },
+  "scenarios": {
+    "site": {
+      "state": {
+        "width": 720,
+        "data": {
+          "fullscreen": false,
+          "shakeId": "",
+          "shakeSeq": 0,
+          "tabs": [
+            {
+              "id": "bot",
+              "selected": false,
+              "origin": {"kind": "bot", "peer": {"user": {"firstName": "Example Bot"}}},
+              "peer": {"id": "101", "emojiStatus": false, "verified": false, "scam": false, "fake": false, "premium": true},
+              "siteIcon": "",
+              "isSite": false,
+              "loadingState": "none",
+              "pageReady": true
+            },
+            {
+              "id": "site",
+              "selected": true,
+              "origin": {"kind": "straight", "title": "Docs"},
+              "pageTitle": "Telegram APIs",
+              "pageURL": {"host": "core.telegram.org", "path": "/api", "query": "", "fragment": ""},
+              "siteIcon": "",
+              "isSite": true,
+              "loadingState": "loading",
+              "pageLoading": true,
+              "pageError": false,
+              "pageReady": false,
+              "isBackButton": true,
+              "backgroundColor": "#f2f2e6"
+            },
+            {
+              "id": "broken",
+              "selected": false,
+              "origin": {"kind": "straight", "title": "Broken"},
+              "siteIcon": "",
+              "isSite": true,
+              "loadingState": "none",
+              "pageError": true,
+              "pageReady": false
+            }
+          ]
+        },
+        "findOpen": true,
+        "findQuery": "query",
+        "found": {"status": "notFound"}
+      }
+    },
+    "fullscreen": {
+      "state": {
+        "width": 720,
+        "data": {
+          "fullscreen": true,
+          "shakeId": "",
+          "shakeSeq": 0,
+          "tabs": [
+            {
+              "id": "bot",
+              "selected": true,
+              "origin": {"kind": "bot", "peer": {"user": {"firstName": "Example Bot"}}},
+              "peer": {"id": "101", "emojiStatus": true, "verified": false, "scam": false, "fake": false, "premium": false, "statusWidth": 16},
+              "siteIcon": "",
+              "isSite": false,
+              "loadingState": "none",
+              "pageReady": true
+            }
+          ]
+        }
+      }
+    },
+    "error": {
+      "state": {
+        "width": 720,
+        "data": {
+          "fullscreen": false,
+          "shakeId": "",
+          "shakeSeq": 0,
+          "tabs": [
+            {
+              "id": "url",
+              "selected": true,
+              "origin": {"kind": "tonsite", "url": "ton://example.ton", "host": "example.ton"},
+              "pageURL": {"host": "example.ton", "path": "/path", "query": "", "fragment": ""},
+              "siteIcon": "",
+              "isSite": true,
+              "loadingState": "error",
+              "pageError": true,
+              "pageReady": false
+            }
+          ]
+        }
+      }
+    }
+  }
+}

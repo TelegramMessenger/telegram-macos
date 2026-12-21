@@ -1,0 +1,876 @@
+test "my phone is concealed until revealed and resets on leaving" {
+    set(data: ["fill": "background", "icon": "", "width": 360, "resizeDuration": 0, "rows": [["id": "p", "index": 0, "profileStyle": true, "field": "phone", "kind": "ownPhone", "label": "Phone", "info": true, "plain": "123456", "spans": [["text": "123456"]], "position": "single", "canCopy": true]]])
+    expect(element("concealed:p").exists && !element("value:p").exists)
+    tap("togglePhone:p")
+    expect(!element("concealed:p").exists && element("value:p").exists)
+    handle("willDisappear")
+    expect(element("concealed:p").exists)
+}
+
+test "profile row controls use the Swift fixture positions" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "rows": [["border": false, "button": "copy", "buttonH": 24, "buttonLabel": "VoiceOver.Common.Copy, Username", "buttonW": 24, "canCopy": true, "cardRadius": 20, "desc": "", "descColor": "#999999ff", "descH": 0, "descSize": 12, "descW": 0, "height": 57, "id": "r0", "index": 0, "isTextSelectable": true, "label": "Username", "labelColor": "#2481ccff", "labelHeight": 16, "labelY": 10, "more": false, "moreH": 0, "moreLeadingInset": 10, "moreSpans": [], "plain": "@tester", "qr": true, "qrH": 24, "qrW": 24, "selectAll": true, "spans": [["color": "#000000ff", "text": "@tester"]], "textHeight": 17, "textWidth": 51, "textY": 30, "valueTint": "#000000ff", "moreCaptionWidth": 0], ["border": false, "button": "", "buttonH": 0, "buttonLabel": "VoiceOver.Common.Copy, Share link", "buttonW": 0, "canCopy": true, "cardRadius": 20, "desc": "", "descColor": "#999999ff", "descH": 0, "descSize": 12, "descW": 0, "height": 57, "id": "r1", "index": 1, "isTextSelectable": true, "label": "Share link", "labelColor": "#2481ccff", "labelHeight": 16, "labelY": 10, "more": false, "moreH": 0, "moreLeadingInset": 10, "moreSpans": [], "plain": "@channel", "qr": true, "qrH": 24, "qrW": 24, "selectAll": true, "spans": [["color": "#000000ff", "text": "@channel"]], "textHeight": 17, "textWidth": 64, "textY": 30, "valueTint": "#000000ff", "moreCaptionWidth": 0], ["border": false, "button": "", "buttonH": 0, "buttonLabel": "VoiceOver.Common.Copy, About", "buttonW": 0, "canCopy": true, "cardRadius": 20, "desc": "Additional details", "descColor": "#999999ff", "descH": 15, "descSize": 12, "descW": 98, "hasLaunch": false, "hasMenu": true, "height": 90, "id": "r2", "index": 2, "isTextSelectable": true, "kind": "about", "label": "About", "labelColor": "#2481ccff", "labelHeight": 16, "labelY": 10, "launchOnly": false, "more": true, "moreH": 17, "moreLeadingInset": 10, "moreSpans": [["color": "#000000ff", "text": "PeerInfo.ShowMoreText"]], "plain": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry.", "qr": false, "qrH": 0, "qrW": 0, "selectAll": true, "spans": [["color": "#000000ff", "text": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This "]], "textHeight": 50, "textWidth": 352, "textY": 30, "valueTint": "#000000ff", "moreCaptionWidth": 152]], "separator": "#eaeaeaff", "width": 384])
+    expect(element("copy:r0").frame.x - element("r0").frame.x == 346)
+    expect(element("copy:r0").frame.y - element("r0").frame.y == ceil((element("r0").frame.height - 24) / 2))
+    expect(element("qr:r0").frame.x - element("r0").frame.x == 318)
+    expect(element("qr:r0").frame.y - element("r0").frame.y == 17)
+    expect(element("qr:r1").frame.x - element("r1").frame.x == 342)
+    expect(element("qr:r1").frame.y - element("r1").frame.y == 17)
+    expect(element("more:background:r2").frame.x - element("r2").frame.x == 208)
+    expect(element("more:background:r2").frame.y - element("value:r2").frame.y == 34)
+    expect(element("more:shadow:r2").frame.x - element("r2").frame.x == 270)
+    expect(element("more:shadow:r2").frame.y - element("value:r2").frame.y == 31)
+}
+
+test "profile map and pin retain measured placement" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "rows": [["accessibilityLabel": "peerinfo.business.location", "accessibilityValue": "1 Main Street", "address": ["height": 17, "spans": [["gen": 8, "host": "location/address", "text": "1 Main Street"]], "text": "1 Main Street", "width": 85, "x": 14, "y": 30], "border": false, "height": 70, "id": "r0", "index": 0, "kind": "location", "map": "peerRows:locationMap:map-25.0-55.0-640x240-15", "mapH": 50, "mapW": 50, "pin": "peerRows:locationPin:#2481ccff:#ffffffff", "pressColor": "", "title": ["height": 16, "spans": [["gen": 7, "host": "location/title", "text": "peerinfo.business.location"]], "text": "peerinfo.business.location", "width": 159, "x": 14, "y": 10], "layoutWidth": 384, "rightInset": 14]], "separator": "#eaeaeaff", "width": 384])
+    expect(element("map:r0").frame.x - element("r0").frame.x == 320)
+    expect(element("map:r0").frame.y - element("r0").frame.y == 10)
+    expect(element("pin:r0").frame.x - element("map:r0").frame.x == 13)
+    expect(element("pin:r0").frame.y - element("map:r0").frame.y == 13)
+}
+
+test "profile actions keep the measured accessory positions" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "rows": [
+        ["border": true, "bottomRadius": 0, "height": 41, "id": "r0", "index": 0, "kind": "action", "leadingIcon": ["height": 12, "image": "peerRows:action:0:#2481ccff@window", "width": 7], "next": ["height": 12, "image": "next", "width": 7], "pressColor": "highlight", "title": [
+            ["color": "#000000ff", "size": 14, "text": "Links"],
+        ], "titleH": 17, "titleW": 34, "titleX": 31, "titleY": 11, "topRadius": 26, "value": ["color": "#999999ff", "height": 17, "size": 14, "text": "12", "width": 15, "x": 342, "y": 11], "rightEdge": 370, "leadingInset": 14],
+        ["border": true, "bottomRadius": 0, "height": 41, "id": "r1", "index": 1, "kind": "action", "next": ["height": 12, "image": "next", "width": 7], "pressColor": "highlight", "title": [
+            ["color": "#000000ff", "size": 14, "text": "Icon"],
+        ], "titleH": 17, "titleW": 28, "titleX": 14, "titleY": 11, "topRadius": 0, "valueImage": ["height": 12, "image": "next", "width": 7, "lift": 2], "rightEdge": 370, "leadingInset": 14],
+        ["accessibilityRole": "radioButton", "accessibilityValue": true, "border": true, "bottomRadius": 0, "check": ["height": 20, "on": true, "width": 20], "height": 41, "id": "r2", "index": 2, "kind": "action", "next": nil, "pressColor": "highlight", "title": [
+            ["color": "#000000ff", "size": 14, "text": "Check"],
+        ], "titleH": 17, "titleW": 41, "titleX": 14, "titleY": 11, "topRadius": 0, "rightEdge": 370, "leadingInset": 14],
+        ["border": true, "bottomRadius": 0, "height": 41, "id": "r3", "index": 3, "kind": "action", "loading": ["color": "#9e9e9eff"], "next": nil, "pressColor": "highlight", "title": [
+            ["color": "#000000ff", "size": 14, "text": "Loading"],
+        ], "titleH": 17, "titleW": 52, "titleX": 14, "titleY": 11, "topRadius": 0, "rightEdge": 370, "leadingInset": 14],
+        ["border": false, "bottomRadius": 26, "height": 41, "id": "r4", "index": 4, "kind": "action", "next": nil, "permissionSwitch": ["on": true, "width": 44, "height": 24], "pressColor": "highlight", "title": [
+            ["color": "#000000ff", "size": 14, "text": "Switch"],
+        ], "titleH": 17, "titleW": 44, "titleX": 14, "titleY": 11, "topRadius": 0, "rightEdge": 370, "leadingInset": 14],
+    ], "separator": "#eaeaeaff", "width": 384])
+    expect(element("icon:r0").frame.x - element("r0").frame.x == 14)
+    expect(element("icon:r0").frame.y - element("r0").frame.y == 15)
+    expect(element("next:r0").frame.x - element("r0").frame.x == 363)
+    expect(element("next:r0").frame.y - element("r0").frame.y == 14)
+    expect(element("value:r1").frame.x - element("r1").frame.x == 350)
+    expect(element("value:r1").frame.y - element("r1").frame.y == 13)
+    expect(element("check:r2").frame.x - element("r2").frame.x == 350)
+    expect(element("check:r2").frame.y - element("r2").frame.y == 10)
+    expect(element("loading:r3").frame.x - element("r3").frame.x == 350)
+    expect(element("loading:r3").frame.y - element("r3").frame.y == 10)
+    expect(element("permissionSwitch:r4").frame.x - element("r4").frame.x == 326)
+    expect(element("permissionSwitch:r4").frame.y - element("r4").frame.y == 8)
+    tap("r2")
+    expectCall("ui.request", args: [["rowPress", 2, "row", nil]], count: 1)
+}
+
+test "business hours keeps the chevron attachment" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "rows": [
+        ["accessibilityLabel": "peerinfo.business.hours", "accessibilityValue": "PeerInfo.Business.Hours.Current.Open, 22:10 - 23:30\n00:00 - 02:00, Weekday.Tuesday 23:20 - 02:00, 06:40 - 07:00, Weekday.Wednesday PeerInfo.Business.Hours.Closed, Weekday.Thursday PeerInfo.Business.Hours.Closed, Weekday.Friday PeerInfo.Business.Hours.Closed, Weekday.Saturday PeerInfo.Business.Hours.Closed, Weekday.Sunday PeerInfo.Business.Hours.Closed", "arrow": "peerRows:hoursUp.theme", "arrowH": 16, "arrowW": 16, "border": false, "daysHeight": 164, "daysWidth": 334, "daysX": 14, "daysY": 115, "height": 289, "id": "r0", "index": 0, "kind": "hours", "pressColor": "", "status": ["color": "#63da6eff", "height": 17, "id": 0, "size": 14, "text": "PeerInfo.Business.Hours.Current.Open", "width": 249, "x": 14, "y": 30], "title": ["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "peerinfo.business.hours", "width": 146, "x": 14, "y": 10], "today": ["color": "#999999ff", "height": 64, "id": 0, "size": 13, "text": "22:10 - 23:30\n00:00 - 02:00", "width": 46, "x": 302, "y": 30], "rightEdge": 370, "days": [], "zones": []],
+    ], "separator": "#eaeaeaff", "width": 384])
+    expect(element("arrow:r0").frame.x - element("r0").frame.x == 354)
+    expect(element("arrow:r0").frame.y - element("r0").frame.y == floor(30.5))
+}
+
+test "legacy action aligns the value with the chevron" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 384, "rows": [[
+        "border": false, "height": 40, "id": "r0", "index": 0, "kind": "action", "pressColor": "highlight", "rightEdge": 384,
+        "titleH": 17, "titleInset": 0, "titleW": 32,
+        "next": ["height": 12, "image": "next", "width": 7],
+        "title": [["color": "#000000ff", "text": "Sites"]],
+        "value": ["backgroundFill": "#ffffffff", "color": "#999999ff", "height": 17, "size": 14, "text": "12", "width": 15],
+    ]]])
+    expect(element("value:r0").frame.x - element("r0").frame.x == 356)
+    expect(element("value:r0").frame.y - element("r0").frame.y == 11)
+    expect(element("next:r0").frame.x - element("r0").frame.x == 377)
+}
+
+test "profile action preserves the title inset and next caption" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 384, "rows": [[
+        "border": false, "bottomRadius": 26, "height": 41, "id": "r101", "index": 0, "kind": "action", "leadingInset": 14,
+        "pressColor": "highlight", "rightEdge": 370, "titleH": 17, "titleInset": 14, "titleTopInset": 12, "titleW": 34,
+        "topRadius": 26,
+        "leadingIcon": ["height": 24, "image": "peerRows:action:101:#2481ccff@window", "width": 24],
+        "next": ["height": 12, "image": "next", "width": 7],
+        "title": [["color": "#000000ff", "size": 14, "text": "Links"]],
+        "value": ["backgroundFill": "#ffffffff", "color": "#999999ff", "height": 17, "size": 14, "text": "98", "width": 18],
+    ]]])
+    expect(element("value:r101").frame.x - element("r101").frame.x == 339)
+    expect(element("value:r101").frame.y - element("r101").frame.y == 11)
+    expect(element("next:r101").frame.x - element("r101").frame.x == 363)
+}
+
+test "profile action reserves the measured caption over a long title" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 245, "rows": [[
+        "border": false, "bottomRadius": 26, "height": 37, "id": "r102", "index": 0, "kind": "action", "leadingInset": 24,
+        "pressColor": "highlight", "rightEdge": 229, "titleH": 17, "titleInset": 24, "titleTopInset": 13, "titleW": 158,
+        "topRadius": 26,
+        "leadingIcon": ["height": 24, "image": "peerRows:action:102:#2481ccff@window", "width": 24],
+        "next": ["height": 12, "image": "next", "width": 7],
+        "title": [["color": "#000000ff", "size": 14, "text": "Description that fills the title column"]],
+        "value": ["backgroundFill": "#ffffffff", "color": "#999999ff", "height": 17, "size": 14, "text": "98 links", "width": 40],
+    ]]])
+    expect(element("value:r102").frame.x - element("r102").frame.x == 176)
+    expect(element("value:r102").frame.y - element("r102").frame.y == 9)
+    expect(element("next:r102").frame.x - element("r102").frame.x == 222)
+}
+
+test "agent provider keeps its vendor subtitle attached to the title" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 384, "rows": [[
+        "accessibilityHelp": "Anthropic", "border": false, "bottomRadius": 26, "hasAgentSubtitle": true, "height": 49,
+        "id": "r103", "index": 0, "kind": "action", "leadingInset": 14, "pressColor": "highlight", "rightEdge": 370,
+        "titleH": 17, "titleInset": 14, "titleW": 46, "topRadius": 26,
+        "agentName": "Claude", "leadingIcon": ["height": 30, "image": "peerRows:agentIcon:0:30:#2481ccff:Claude", "width": 30],
+        "next": ["height": 12, "image": "next", "width": 7],
+        "subtitle": ["height": 16, "spans": [["color": "#999999ff", "size": 13, "text": "Anthropic"]], "width": 59],
+        "title": [["color": "#000000ff", "size": 14, "text": "Claude"]],
+    ]]])
+    expect(element("subtitle:r103").frame.x - element("r103").frame.x == 54)
+    expect(element("subtitle:r103").frame.y - element("r103").frame.y == 28)
+    expect(element("next:r103").frame.x - element("r103").frame.x == 363)
+}
+
+test "expanded business hours preserve day and interval positions" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 350, "rows": [[
+        "accessibilityLabel": "peerinfo.business.hours",
+        "accessibilityValue": "PeerInfo.Business.Hours.Current.Closed, PeerInfo.Business.Hours.Current.OpenInMinutes_other, Weekday.Monday 10:10 PM - 11:30 PM, 12:00 AM - 2:00 AM, Weekday.Tuesday 11:20 PM - 12:00 AM, Weekday.Wednesday PeerInfo.Business.Hours.Closed, Weekday.Thursday PeerInfo.Business.Hours.Closed, Weekday.Friday PeerInfo.Business.Hours.Closed, Weekday.Saturday PeerInfo.Business.Hours.Closed",
+        "arrow": "peerRows:hoursUp.theme", "arrowH": 16, "arrowW": 16, "border": false, "daysHeight": 164, "daysX": 14,
+        "daysY": 243, "height": 417, "id": "r0", "index": 0, "kind": "hours", "pressColor": "", "daysWidth": 300,
+        "rightEdge": 336,
+        "days": [
+            ["height": 44, "id": 0, "y": 0, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "10:10 PM - 11:30 PM", "width": 120, "x": 180, "y": 8], ["color": "#999999ff", "height": 16, "id": 1, "size": 13, "text": "12:00 AM - 2:00 AM", "width": 119, "x": 181, "y": 28]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Monday", "width": 106, "x": 0, "y": 8]],
+            ["height": 24, "id": 1, "y": 44, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "11:20 PM - 12:00 AM", "width": 122, "x": 178, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Tuesday", "width": 108, "x": 0, "y": 8]],
+            ["height": 24, "id": 2, "y": 68, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Closed", "width": 162, "x": 138, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Wednesday", "width": 127, "x": 0, "y": 8]],
+            ["height": 24, "id": 3, "y": 92, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Closed", "width": 174, "x": 126, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Thursday", "width": 114, "x": 0, "y": 8]],
+            ["height": 24, "id": 4, "y": 116, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Closed", "width": 194, "x": 106, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Friday", "width": 95, "x": 0, "y": 8]],
+            ["height": 24, "id": 5, "y": 140, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Closed", "width": 174, "x": 126, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Saturday", "width": 112, "x": 0, "y": 8]],
+        ],
+        "status": ["color": "#ff3b30ff", "height": 17, "id": 0, "size": 14, "text": "PeerInfo.Business.Hours.Current.Closed", "width": 259, "x": 14, "y": 30],
+        "title": ["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "peerinfo.business.hours", "width": 146, "x": 14, "y": 10],
+        "today": ["color": "#999999ff", "height": 192, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Current.OpenInMinutes_other", "width": 33, "x": 281, "y": 30],
+        "zone": ["axText": "PeerInfo.Business.Hours.local", "background": "accent@0.1", "height": 17, "id": 0, "label": ["color": "#2481ccff", "height": 13, "id": 0, "size": 11, "text": "PeerInfo.Business.Hours.local", "width": 157, "x": 5, "y": 2], "registration": "hours/0/zone/0", "width": 167, "x": 147, "y": 226],
+        "zones": [["axText": "PeerInfo.Business.Hours.local", "background": "accent@0.1", "height": 17, "id": 0, "label": ["color": "#2481ccff", "height": 13, "id": 0, "size": 11, "text": "PeerInfo.Business.Hours.local", "width": 157, "x": 5, "y": 2], "registration": "hours/0/zone/0", "width": 167, "x": 147, "y": 226]],
+    ]]])
+    expect(element("today:r0").frame.x - element("r0").frame.x == 281)
+    expect(element("today:r0").frame.y - element("r0").frame.y == 30)
+    expect(element("zone:r0").frame.x - element("r0").frame.x == 147)
+    expect(element("zone:r0").frame.y - element("r0").frame.y == 226)
+    expect(element("weekday:r0:0").frame.x - element("r0").frame.x == 14)
+    expect(element("weekday:r0:0").frame.y - element("r0").frame.y == 251)
+    expect(element("interval:r0:0:0").frame.x - element("r0").frame.x == 194)
+    expect(element("interval:r0:0:0").frame.y - element("r0").frame.y == 251)
+    expect(element("interval:r0:0:1").frame.x - element("r0").frame.x == 195)
+    expect(element("interval:r0:0:1").frame.y - element("r0").frame.y == 271)
+    expect(element("weekday:r0:1").frame.x - element("r0").frame.x == 14)
+    expect(element("weekday:r0:1").frame.y - element("r0").frame.y == 295)
+    expect(element("interval:r0:1:0").frame.x - element("r0").frame.x == 192)
+    expect(element("interval:r0:1:0").frame.y - element("r0").frame.y == 295)
+    expect(element("weekday:r0:2").frame.x - element("r0").frame.x == 14)
+    expect(element("weekday:r0:2").frame.y - element("r0").frame.y == 319)
+    expect(element("interval:r0:2:0").frame.x - element("r0").frame.x == 152)
+    expect(element("interval:r0:2:0").frame.y - element("r0").frame.y == 319)
+    expect(element("weekday:r0:3").frame.x - element("r0").frame.x == 14)
+    expect(element("weekday:r0:3").frame.y - element("r0").frame.y == 343)
+    expect(element("interval:r0:3:0").frame.x - element("r0").frame.x == 140)
+    expect(element("interval:r0:3:0").frame.y - element("r0").frame.y == 343)
+    expect(element("weekday:r0:4").frame.x - element("r0").frame.x == 14)
+    expect(element("weekday:r0:4").frame.y - element("r0").frame.y == 367)
+    expect(element("interval:r0:4:0").frame.x - element("r0").frame.x == 120)
+    expect(element("interval:r0:4:0").frame.y - element("r0").frame.y == 367)
+    expect(element("weekday:r0:5").frame.x - element("r0").frame.x == 14)
+    expect(element("weekday:r0:5").frame.y - element("r0").frame.y == 391)
+    expect(element("interval:r0:5:0").frame.x - element("r0").frame.x == 140)
+    expect(element("interval:r0:5:0").frame.y - element("r0").frame.y == 391)
+}
+
+test "collapsed business hours preserve the summary position" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 674, "rows": [[
+        "accessibilityLabel": "peerinfo.business.hours",
+        "accessibilityValue": "PeerInfo.Business.Hours.Current.Closed, PeerInfo.Business.Hours.Current.OpenInMinutes_other",
+        "arrow": "peerRows:hoursDown.theme", "arrowH": 16, "arrowW": 16, "border": false, "daysHeight": 0, "daysX": 14,
+        "daysY": 47, "height": 57, "id": "r0", "index": 0, "kind": "hours", "pressColor": "", "daysWidth": 624,
+        "rightEdge": 660, "zone": nil,
+        "days": [
+            ["height": 44, "id": 0, "y": 0, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "12:10 AM - 1:30 AM", "width": 115, "x": 509, "y": 8], ["color": "#999999ff", "height": 16, "id": 1, "size": 13, "text": "2:00 AM - 4:00 AM", "width": 113, "x": 511, "y": 28]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Monday", "width": 106, "x": 0, "y": 8]],
+            ["height": 24, "id": 1, "y": 44, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "1:20 AM - 2:00 AM", "width": 111, "x": 513, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Tuesday", "width": 108, "x": 0, "y": 8]],
+            ["height": 24, "id": 2, "y": 68, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Closed", "width": 194, "x": 430, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Wednesday", "width": 127, "x": 0, "y": 8]],
+            ["height": 24, "id": 3, "y": 92, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Closed", "width": 194, "x": 430, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Thursday", "width": 114, "x": 0, "y": 8]],
+            ["height": 24, "id": 4, "y": 116, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Closed", "width": 194, "x": 430, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Friday", "width": 95, "x": 0, "y": 8]],
+            ["height": 24, "id": 5, "y": 140, "lines": [["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Closed", "width": 194, "x": 430, "y": 8]], "name": ["color": "#000000ff", "height": 16, "id": 0, "size": 13, "text": "Weekday.Saturday", "width": 112, "x": 0, "y": 8]],
+        ],
+        "status": ["color": "#ff3b30ff", "height": 17, "id": 0, "size": 14, "text": "PeerInfo.Business.Hours.Current.Closed", "width": 259, "x": 14, "y": 30],
+        "title": ["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "peerinfo.business.hours", "width": 146, "x": 14, "y": 10],
+        "today": ["color": "#999999ff", "height": 16, "id": 0, "size": 13, "text": "PeerInfo.Business.Hours.Current.OpenInMinutes_other", "width": 331, "x": 307, "y": 30],
+        "zones": [],
+    ]]])
+    expect(element("today:r0").frame.x - element("r0").frame.x == 307)
+    expect(element("today:r0").frame.y - element("r0").frame.y == 30)
+}
+
+test "Location captions keep the Swift title and multiline address positions" {
+    set(data: [
+        "key": "fixture/", "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 380, "rows": [[
+            "accessibilityLabel": "peerinfo.business.location",
+            "accessibilityValue": "175 Albany Street\nBoston, MA",
+            "address": ["height": 34, "spans": [["gen": 14, "host": "location/address", "text": "175 Albany Street\nBoston, MA"]], "text": "175 Albany Street\nBoston, MA", "width": 114],
+            "border": true,
+            "height": 74,
+            "id": "fixture/r0",
+            "index": 0,
+            "kind": "location",
+            "layoutWidth": 380,
+            "leftInset": 14,
+            "map": "peerRows:locationMap:map-42.34--71.06-640x240-15",
+            "mapH": 50,
+            "mapW": 50,
+            "pin": "peerRows:locationPin:#2481ccff:#ffffffff",
+            "pressColor": "",
+            "rightInset": 14,
+            "title": ["height": 16, "spans": [["gen": 13, "host": "location/title", "text": "peerinfo.business.location"]], "text": "peerinfo.business.location", "width": 159],
+            "topInset": 10,
+        ]]
+    ])
+    expect(element("title:fixture/r0").frame.x - element("fixture/r0").frame.x == 14)
+    expect(element("title:fixture/r0").frame.y - element("fixture/r0").frame.y == 10)
+    expect(element("title:fixture/r0").frame.width == 159)
+    expect(element("address:fixture/r0").frame.x - element("fixture/r0").frame.x == 14)
+    expect(element("address:fixture/r0").frame.y - element("fixture/r0").frame.y == 30)
+    expect(element("address:fixture/r0").frame.width == 114)
+    tap("fixture/r0")
+    expectCall("ui.request", args: [["rowPress", 0, "row", "fixture/"]], count: 1)
+}
+
+test "Community keeps the Swift avatar, stack, arrow and labels" {
+    set(data: [
+        "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 380, "rows": [[
+            "avatar": ["image": "peer:8589938715", "stack": true],
+            "avatarSize": 36,
+            "border": true,
+            "bottomRadius": 0,
+            "height": 50,
+            "id": "r0",
+            "index": 0,
+            "kind": "community",
+            "layoutWidth": 380,
+            "leftInset": 14,
+            "next": ["height": 12, "image": "peerRows:communityNext", "width": 7],
+            "rightInset": 14,
+            "scale": 2,
+            "subtitle": ["height": 16, "spans": [["gen": 2, "host": "community/subtitle", "text": "CommunityInfo.CommunityWithChats_other"]], "text": "CommunityInfo.CommunityWithChats_other", "width": 266],
+            "title": ["height": 16, "spans": [["gen": 1, "host": "community/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
+            "topRadius": 26,
+        ]]
+    ])
+    expect(element("avatar:r0").frame.x - element("r0").frame.x == 14)
+    expect(element("avatar:r0").frame.y - element("r0").frame.y == 7)
+    expect(element("avatar:r0").frame.width == 36)
+    expect(element("stack:r0").exists)
+    expect(element("stack:r0").frame.width == 55 && element("stack:r0").frame.height == 55)
+    expect(element("title:r0").frame.x - element("r0").frame.x == 60)
+    expect(element("title:r0").frame.y - element("r0").frame.y == 8)
+    expect(element("title:r0").frame.width == 111)
+    expect(element("subtitle:r0").frame.x - element("r0").frame.x == 60)
+    expect(element("subtitle:r0").frame.y - element("r0").frame.y == 26)
+    expect(element("subtitle:r0").frame.width == 266)
+    expect(element("next:r0").frame.x - element("r0").frame.x == 359)
+    expect(element("next:r0").frame.y - element("r0").frame.y == 19)
+    expect(element("next:r0").frame.width == 7)
+}
+
+test "Community labels keep their Swift position at 1x" {
+    set(data: [
+        "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 380, "rows": [[
+            "avatar": nil,
+            "border": true,
+            "bottomRadius": 0,
+            "height": 51,
+            "id": "r0",
+            "index": 0,
+            "kind": "community",
+            "next": ["height": 12, "image": "peerRows:communityNext", "width": 7],
+            "subtitle": ["height": 16, "spans": [["gen": 17, "host": "community/subtitle", "text": "Community · 3 chats"]], "text": "Community · 3 chats", "width": 125],
+            "title": ["height": 16, "spans": [["gen": 16, "host": "community/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
+            "topRadius": 26,
+            "layoutWidth": 380,
+            "leftInset": 15,
+            "rightInset": 14,
+            "avatarSize": 36,
+            "scale": 1,
+        ]]
+    ])
+    expect(!element("avatar:r0").exists)
+    expect(element("title:r0").frame.x - element("r0").frame.x == 61)
+    expect(element("title:r0").frame.y - element("r0").frame.y == 8)
+    expect(element("title:r0").frame.width == 111)
+    expect(element("subtitle:r0").frame.x - element("r0").frame.x == 61)
+    expect(element("subtitle:r0").frame.y - element("r0").frame.y == 26)
+    expect(element("subtitle:r0").frame.width == 125)
+    expect(element("next:r0").frame.x - element("r0").frame.x == 359)
+    expect(element("next:r0").frame.y - element("r0").frame.y == 20)
+    expect(element("next:r0").frame.width == 7)
+}
+
+test "Community labels keep their Swift position at 2x" {
+    set(data: [
+        "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 380, "rows": [[
+            "avatar": nil,
+            "border": true,
+            "bottomRadius": 0,
+            "height": 51,
+            "id": "r0",
+            "index": 0,
+            "kind": "community",
+            "next": ["height": 12, "image": "peerRows:communityNext", "width": 7],
+            "subtitle": ["height": 16, "spans": [["gen": 17, "host": "community/subtitle", "text": "Community · 3 chats"]], "text": "Community · 3 chats", "width": 125],
+            "title": ["height": 16, "spans": [["gen": 16, "host": "community/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
+            "topRadius": 26,
+            "layoutWidth": 380,
+            "leftInset": 15,
+            "rightInset": 14,
+            "avatarSize": 36,
+            "scale": 2,
+        ]]
+    ])
+    expect(!element("avatar:r0").exists)
+    expect(element("title:r0").frame.x - element("r0").frame.x == 61)
+    expect(element("title:r0").frame.y - element("r0").frame.y == 8.5)
+    expect(element("title:r0").frame.width == 111)
+    expect(element("subtitle:r0").frame.x - element("r0").frame.x == 61)
+    expect(element("subtitle:r0").frame.y - element("r0").frame.y == 26.5)
+    expect(element("subtitle:r0").frame.width == 125)
+    expect(element("next:r0").frame.x - element("r0").frame.x == 359)
+    expect(element("next:r0").frame.y - element("r0").frame.y == 20)
+    expect(element("next:r0").frame.width == 7)
+}
+
+test "Loading personal channel keeps the Swift preview and date shimmer positions" {
+    set(data: [
+        "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 380, "rows": [[
+            "avatar": ["image": "peer:8589938716"],
+            "background": "#ffffffff",
+            "cardHeight": 69,
+            "cardY": 29,
+            "date": nil,
+            "header": ["height": 14, "spans": [["gen": 4, "host": "personal-channel/header", "text": "PEERINFO.PERSONALCHANNEL.TITLE"]], "text": "PEERINFO.PERSONALCHANNEL.TITLE", "width": 178],
+            "height": 98,
+            "id": "r0",
+            "index": 0,
+            "kind": "personalChannel",
+            "layoutWidth": 380,
+            "leftInset": 14,
+            "loading": true,
+            "pressColor": "#f8f8f8ff",
+            "preview": nil,
+            "radius": 26,
+            "rightInset": 14,
+            "status": ["height": 20, "image": "peerRowsStatus:8589938716:#2481ccff", "width": 20],
+            "subscribers": ["height": 13, "spans": [["gen": 3, "host": "personal-channel/subscribers", "text": "Peer.Status.Subscribers_other"]], "text": "Peer.Status.Subscribers_other", "width": 160],
+            "title": ["height": 16, "spans": [["gen": 5, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
+        ]]
+    ])
+    expect(element("header:r0").frame.x - element("r0").frame.x == personalChannelLeading(["width": 380]))
+    expect(element("header:r0").frame.y - element("r0").frame.y == 4)
+    expect(element("header:r0").frame.width == 178)
+    expect(element("subscribers:r0").frame.x - element("r0").frame.x == 380 - personalChannelTrailing(["width": 380]) - 160)
+    expect(element("subscribers:r0").frame.y - element("r0").frame.y == 4)
+    expect(element("subscribers:r0").frame.width == 160)
+    expect(element("avatar:r0").frame.x - element("r0").frame.x == (personalChannelLeading(["width": 380]) > 14 ? personalChannelLeading(["width": 380]) : 12))
+    expect(element("avatar:r0").frame.y - element("r0").frame.y == 39)
+    expect(element("avatar:r0").frame.width == 50)
+    expect(element("title:r0").frame.x - element("avatar:r0").frame.x == 60)
+    expect(element("title:r0").frame.y - element("r0").frame.y == 39)
+    expect(element("title:r0").frame.width == 111)
+    expect(element("status:r0").frame.x - element("title:r0").frame.x == 113)
+    expect(element("status:r0").frame.y - element("r0").frame.y == 38)
+    expect(element("status:r0").frame.width == 20)
+    expect(!element("preview:r0").exists)
+    expect(!element("date:r0").exists)
+    expect(element("loadingText:r0").frame.x == element("title:r0").frame.x)
+    expect(element("loadingText:r0").frame.y - element("r0").frame.y == 61)
+    expect(element("loadingText:r0").frame.width == 200)
+    expect(element("loadingDate:r0").frame.x - element("r0").frame.x == 380 - (personalChannelTrailing(["width": 380]) > 14 ? personalChannelTrailing(["width": 380]) : 11) - 50)
+    expect(element("loadingDate:r0").frame.y - element("r0").frame.y == 39)
+    expect(element("loadingDate:r0").frame.width == 50)
+}
+
+test "Empty personal channel keeps the Swift title and hides subscribers and shimmer" {
+    set(data: [
+        "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 280, "rows": [[
+            "avatar": ["image": "peer:8589938716"],
+            "background": "#ffffffff",
+            "cardHeight": 69,
+            "cardY": 29,
+            "date": nil,
+            "header": ["height": 14, "spans": [["gen": 6, "host": "personal-channel/header", "text": "PEERINFO.PERSONALCHANNEL.TITLE"]], "text": "PEERINFO.PERSONALCHANNEL.TITLE", "width": 209],
+            "height": 98,
+            "id": "r0",
+            "index": 0,
+            "kind": "personalChannel",
+            "layoutWidth": 280,
+            "leftInset": 14,
+            "loading": false,
+            "pressColor": "#f8f8f8ff",
+            "preview": nil,
+            "radius": 26,
+            "rightInset": 14,
+            "status": ["height": 20, "image": "peerRowsStatus:8589938716:#2481ccff", "width": 20],
+            "subscribers": nil,
+            "title": ["height": 16, "spans": [["gen": 7, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
+        ]]
+    ])
+    expect(element("header:r0").frame.x - element("r0").frame.x == personalChannelLeading(["width": 280]))
+    expect(element("header:r0").frame.y - element("r0").frame.y == 4)
+    expect(element("header:r0").frame.width == 209)
+    expect(!element("subscribers:r0").exists)
+    expect(element("avatar:r0").frame.x - element("r0").frame.x == (personalChannelLeading(["width": 280]) > 14 ? personalChannelLeading(["width": 280]) : 12))
+    expect(element("avatar:r0").frame.y - element("r0").frame.y == 39)
+    expect(element("avatar:r0").frame.width == 50)
+    expect(element("title:r0").frame.x - element("avatar:r0").frame.x == 60)
+    expect(element("title:r0").frame.y - element("r0").frame.y == 39)
+    expect(element("title:r0").frame.width == 111)
+    expect(element("status:r0").frame.x - element("title:r0").frame.x == 113)
+    expect(element("status:r0").frame.y - element("r0").frame.y == 38)
+    expect(element("status:r0").frame.width == 20)
+    expect(!element("preview:r0").exists)
+    expect(!element("date:r0").exists)
+    expect(!element("loadingText:r0").exists)
+    expect(!element("loadingDate:r0").exists)
+}
+
+test "Personal channel keeps the Swift verified mark, post preview and date" {
+    set(data: [
+        "fill": "#0071ecff", "icon": "white", "resizeDuration": 0, "separator": "#ffffff26", "width": 280, "rows": [[
+            "avatar": ["image": "peer:8589938716"],
+            "background": "#00000000",
+            "cardHeight": 69,
+            "cardY": 29,
+            "date": ["height": 15, "spans": [["gen": 11, "host": "personal-channel/date", "text": "1.10.26"]], "text": "1.10.26", "width": 40],
+            "header": ["height": 14, "spans": [["gen": 9, "host": "personal-channel/header", "text": "PEERINFO.PERSONALCHANNEL.TITLE"]], "text": "PEERINFO.PERSONALCHANNEL.TITLE", "width": 115],
+            "height": 98,
+            "id": "r0",
+            "index": 0,
+            "kind": "personalChannel",
+            "layoutWidth": 280,
+            "leftInset": 14,
+            "loading": false,
+            "pressColor": "#ffffff1a",
+            "preview": ["model": ["text": "The weekly update covers the new document format.", "marks": []], "plain": true, "tint": "#b3fbffff", "width": 181],
+            "radius": 26,
+            "rightInset": 14,
+            "status": ["height": 20, "image": "peerRowsStatus:8589938716:#2481ccff", "width": 20],
+            "subscribers": ["height": 13, "spans": [["gen": 8, "host": "personal-channel/subscribers", "text": "Peer.Status.Subscribers_other"]], "text": "Peer.Status.Subscribers_other", "width": 119],
+            "title": ["height": 16, "spans": [["gen": 10, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
+        ]]
+    ])
+    expect(element("header:r0").frame.x - element("r0").frame.x == personalChannelLeading(["width": 280]))
+    expect(element("header:r0").frame.y - element("r0").frame.y == 4)
+    expect(element("header:r0").frame.width == 115)
+    expect(element("subscribers:r0").frame.x - element("r0").frame.x == 280 - personalChannelTrailing(["width": 280]) - 119)
+    expect(element("subscribers:r0").frame.y - element("r0").frame.y == 4)
+    expect(element("subscribers:r0").frame.width == 119)
+    expect(element("avatar:r0").frame.x - element("r0").frame.x == (personalChannelLeading(["width": 280]) > 14 ? personalChannelLeading(["width": 280]) : 12))
+    expect(element("avatar:r0").frame.y - element("r0").frame.y == 39)
+    expect(element("avatar:r0").frame.width == 50)
+    expect(element("title:r0").frame.x - element("avatar:r0").frame.x == 60)
+    expect(element("title:r0").frame.y - element("r0").frame.y == 39)
+    expect(element("title:r0").frame.width == 111)
+    expect(element("status:r0").frame.x - element("title:r0").frame.x == 113)
+    expect(element("status:r0").frame.y - element("r0").frame.y == 38)
+    expect(element("status:r0").frame.width == 20)
+    expect(element("preview:r0").frame.x == element("title:r0").frame.x)
+    expect(element("preview:r0").frame.y - element("r0").frame.y == 58)
+    expect(element("preview:r0").frame.width <= 181)
+    expect(element("preview:r0").frame.width > 150)
+    expect(element("date:r0").frame.x - element("r0").frame.x == 280 - personalChannelTrailing(["width": 280]) - 40)
+    expect(element("date:r0").frame.y - element("r0").frame.y == 39)
+    expect(element("date:r0").frame.width == 40)
+    expect(!element("loadingText:r0").exists)
+    expect(!element("loadingDate:r0").exists)
+}
+
+test "hosted profile footer keeps its selection identity" {
+    set(data: ["key": "fixture/", "width": 384, "resizeDuration": 0, "rows": [[
+        "kind": "footer", "id": "fixture/r0", "index": 0, "height": 32, "hosted": true,
+        "fontSize": 13, "textX": 14, "textY": 6, "textWidth": 110, "textHeight": 16, "spoken": "Profile caption",
+        "spans": [["text": "Profile caption"]],
+    ]]])
+    expect(element("section-text:fixture/0").exists)
+}
+
+test "minimal row records derive button labels, icon offsets, shimmers and corners" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 380, "rows": [
+        [
+            "id": "r0", "index": 0, "kind": "unofficialWarning", "text": "Warning",
+            "left": 14, "right": 14, "top": 12, "bottom": 12,
+        ],
+        [
+            "id": "r1", "index": 1, "kind": "personalChannel", "height": 98, "cardY": 29,
+            "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
+            "subscribers": nil, "leftInset": 14, "rightInset": 14, "layoutWidth": 380,
+            "avatar": ["image": "peer:99"],
+            "title": ["height": 16, "spans": [["text": "Channel"]], "text": "Channel", "width": 80],
+            "status": nil, "preview": nil, "date": nil, "isLoading": true,
+        ],
+        [
+            "id": "r2", "index": 2, "kind": "location", "height": 70, "border": false,
+            "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "topInset": 10,
+            "map": "peerRows:locationMap:m1", "mapW": 50, "mapH": 50, "pin": "peerRows:locationPin:p1",
+            "title": ["height": 16, "spans": [["text": "  location  "]], "text": "  location  ", "width": 80],
+            "address": ["height": 17, "spans": [["text": "  1 Main St  "]], "text": "  1 Main St  ", "width": 90],
+        ],
+        [
+            "id": "r3", "index": 3, "kind": "community", "height": 50, "border": false,
+            "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "scale": 2,
+            "avatar": ["image": "peer:100", "stack": false],
+            "title": ["height": 16, "spans": [["text": "Group"]], "text": "Group", "width": 60],
+            "subtitle": ["height": 16, "spans": [["text": "2 chats"]], "text": "2 chats", "width": 60],
+            "next": ["image": "peerRows:communityNext", "width": 7, "height": 12],
+            "roundTop": true, "roundBottom": true,
+        ],
+        [
+            "id": "r4", "index": 4, "kind": "action", "height": 41, "border": false,
+            "enabled": true, "isActionRow": true, "leadingInset": 14, "rightEdge": 366,
+            "title": [["text": "Links"]], "titleW": 40, "titleH": 17, "next": nil,
+            "roundTop": true, "roundBottom": false,
+        ],
+    ]])
+    expect(element("warning:r0").frame.x - element("r0").frame.x == 14)
+    expect(element("warning:r0").frame.y - element("r0").frame.y == 12)
+    expect(element("r0").frame.height == element("text:r0").frame.height + 24)
+    expect(element("warning:r0").frame.width == 16 && element("warning:r0").frame.height == 16)
+    expect(element("card:r1").frame.height == 69)
+    expect(element("loadingText:r1").exists)
+    expect(element("loadingDate:r1").exists)
+    expect(element("map:r2").frame.x - element("r2").frame.x == 316)
+    expect(element("avatar:r3").frame.width == 36)
+    expect(!element("stack:r3").exists)
+    tap("r4")
+    expectCall("ui.request", args: [["rowPress", 4, "row", nil]], count: 1)
+}
+
+test "makeRecord decisions fixtures 1" {
+    expect(rowButtonLabel(["button": "", "label": ""]) == "Copy")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "copy", "label": ""]) == "Copy")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "gift", "label": ""]) == "Gift")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowFieldName(["label": ""]) == "")
+    expect(rowButtonLabel(["button": "", "label": "   \n\t  "]) == "Copy")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "copy", "label": "   \n\t  "]) == "Copy")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "gift", "label": "   \n\t  "]) == "Gift")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowFieldName(["label": "   \n\t  "]) == "")
+    expect(rowButtonLabel(["button": "", "label": "  username \n "]) == "Copy, username")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "copy", "label": "  username \n "]) == "Copy, username")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "gift", "label": "  username \n "]) == "Gift, username")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowFieldName(["label": "  username \n "]) == "username")
+    expect(rowButtonLabel(["button": "", "label": "share link"]) == "Copy, share link")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "copy", "label": "share link"]) == "Copy, share link")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "gift", "label": "share link"]) == "Gift, share link")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowFieldName(["label": "share link"]) == "share link")
+    expect(rowButtonLabel(["button": "", "label": "Username"]) == "Copy, Username")
+    expect(rowCardRadius(["profileStyle": false]) == 20)
+    expect(rowButtonLabel(["button": "copy", "label": "Username"]) == "Copy, Username")
+    expect(rowCardRadius(["profileStyle": false]) == 20)
+    expect(rowButtonLabel(["button": "gift", "label": "Username"]) == "Gift, Username")
+    expect(rowCardRadius(["profileStyle": false]) == 20)
+    expect(rowFieldName(["label": "Username"]) == "Username")
+    expect(rowButtonLabel(["button": "", "label": "  اسم المستخدم  "]) == "Copy, اسم المستخدم")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "copy", "label": "  اسم المستخدم  "]) == "Copy, اسم المستخدم")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "gift", "label": "  اسم المستخدم  "]) == "Gift, اسم المستخدم")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowFieldName(["label": "  اسم المستخدم  "]) == "اسم المستخدم")
+    expect(rowButtonLabel(["button": "", "label": " 🎂 Birthday "]) == "Copy, 🎂 Birthday")
+    expect(rowCardRadius(["profileStyle": false]) == 20)
+    expect(rowButtonLabel(["button": "copy", "label": " 🎂 Birthday "]) == "Copy, 🎂 Birthday")
+    expect(rowCardRadius(["profileStyle": false]) == 20)
+    expect(rowButtonLabel(["button": "gift", "label": " 🎂 Birthday "]) == "Gift, 🎂 Birthday")
+    expect(rowCardRadius(["profileStyle": false]) == 20)
+    expect(rowFieldName(["label": " 🎂 Birthday "]) == "🎂 Birthday")
+    expect(rowButtonLabel(["button": "", "label": "long field label long field label long field label long field label long field label long field label long field label long field label "]) == "Copy, long field label long field label long field label long field label long field label long field label long field label long field label")
+}
+
+test "makeRecord decisions fixtures 2" {
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "copy", "label": "long field label long field label long field label long field label long field label long field label long field label long field label "]) == "Copy, long field label long field label long field label long field label long field label long field label long field label long field label")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowButtonLabel(["button": "gift", "label": "long field label long field label long field label long field label long field label long field label long field label long field label "]) == "Gift, long field label long field label long field label long field label long field label long field label long field label long field label")
+    expect(rowCardRadius(["profileStyle": true]) == 26)
+    expect(rowFieldName(["label": "long field label long field label long field label long field label long field label long field label long field label long field label "]) == "long field label long field label long field label long field label long field label long field label long field label long field label")
+    expect(rowButtonLabel(["button": "", "label": "Line 1\nLine 2\n"]) == "Copy, Line 1\nLine 2")
+    expect(rowCardRadius(["profileStyle": false]) == 20)
+    expect(rowButtonLabel(["button": "copy", "label": "Line 1\nLine 2\n"]) == "Copy, Line 1\nLine 2")
+    expect(rowCardRadius(["profileStyle": false]) == 20)
+    expect(rowButtonLabel(["button": "gift", "label": "Line 1\nLine 2\n"]) == "Gift, Line 1\nLine 2")
+    expect(rowCardRadius(["profileStyle": false]) == 20)
+    expect(rowFieldName(["label": "Line 1\nLine 2\n"]) == "Line 1\nLine 2")
+    expect(rowHasMenu(["canCopy": true]) == true)
+    expect(rowHasMenu(["canCopy": false]) == false)
+    expect(rowHasMenu(["canCopy": true]) == true)
+    expect(rowHasMenu(["canCopy": false]) == false)
+    expect(rowHasMenu(["canCopy": true]) == true)
+    expect(rowHasMenu(["canCopy": false]) == false)
+}
+
+test "row record decisions fixtures 1" {
+    expect(cardPressColor(["icon": ""]) == "")
+    expect(locationAccessibilityLabel(["title": ["text": "location"]]) == "location")
+    expect(locationAccessibilityValue(["address": ["text": "  175 Albany Street\nBoston, MA  "]]) == "175 Albany Street\nBoston, MA")
+    expect(cardPressColor(["icon": "white"]) == "#ffffff1a")
+    expect(locationAccessibilityLabel(["title": ["text": "location"]]) == "location")
+    expect(locationAccessibilityValue(["address": ["text": "1 Main Street"]]) == "1 Main Street")
+    expect(cardPressColor(["icon": ""]) == "")
+    expect(locationAccessibilityLabel(["title": ["text": "location"]]) == "location")
+    expect(locationAccessibilityValue(["address": ["text": ""]]) == "")
+    expect(cardPressColor(["icon": "white"]) == "#ffffff1a")
+    expect(locationAccessibilityLabel(["title": ["text": "location"]]) == "location")
+    expect(locationAccessibilityValue(["address": ["text": "   \n  "]]) == "")
+    expect(cardPressColor(["icon": ""]) == "")
+    expect(locationAccessibilityLabel(["title": ["text": "location"]]) == "location")
+    expect(locationAccessibilityValue(["address": ["text": "  ساحة البلدية، الرياض  "]]) == "ساحة البلدية، الرياض")
+    expect(cardPressColor(["icon": "white"]) == "#ffffff1a")
+    expect(locationAccessibilityLabel(["title": ["text": "location"]]) == "location")
+    expect(locationAccessibilityValue(["address": ["text": "Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, "]]) == "Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345, Long street address 12345,")
+    expect(cardPressColor(["icon": ""]) == "")
+    expect(cardPressColor(["icon": "white"]) == "#ffffff1a")
+    expect(warningMeasured(["text": "Warning", "left": 14, "right": 14, "top": 12, "bottom": 12], ["width": 380, "icon": ""]).spans[1].color == "text")
+    expect(warningMeasured(["text": "Warning", "left": 14, "right": 14, "top": 12, "bottom": 12], ["width": 380, "icon": "white"]).spans[1].color == "white")
+    expect(warningMeasured(["text": "An unofficial client", "left": 14, "right": 14, "top": 12, "bottom": 12], ["width": 110, "icon": ""]).height > 44)
+    expect(personalChannelCardHeight(["cardY": 29, "height": 98]) == 69)
+    expect(personalChannelRadius([:]) == 26)
+    expect(personalChannelBackground([:], ["fill": "#ffffffff", "icon": ""]) == "#ffffffff")
+    expect(personalChannelLoading(["date": nil, "isLoading": true]) == true)
+    expect(personalChannelPressColor([:], ["icon": ""]) == "highlight")
+    expect(personalChannelCardHeight(["cardY": 29, "height": 98]) == 69)
+    expect(personalChannelRadius([:]) == 26)
+    expect(personalChannelBackground([:], ["fill": "#ffffffff", "icon": ""]) == "#ffffffff")
+    expect(personalChannelLoading(["date": ["text": "1.10.26"], "isLoading": true]) == false)
+    expect(personalChannelPressColor([:], ["icon": ""]) == "highlight")
+    expect(personalChannelCardHeight(["cardY": 29, "height": 98]) == 69)
+    expect(personalChannelRadius([:]) == 26)
+    expect(personalChannelBackground([:], ["fill": "#ffffffff", "icon": ""]) == "#ffffffff")
+    expect(personalChannelLoading(["date": nil, "isLoading": false]) == false)
+    expect(personalChannelPressColor([:], ["icon": ""]) == "highlight")
+    expect(personalChannelCardHeight(["cardY": 29, "height": 98]) == 69)
+    expect(personalChannelRadius([:]) == 26)
+    expect(personalChannelBackground([:], ["fill": "#ffffffff", "icon": ""]) == "#ffffffff")
+    expect(personalChannelLoading(["date": ["text": "1.10.26"], "isLoading": false]) == false)
+    expect(personalChannelPressColor([:], ["icon": ""]) == "highlight")
+    expect(personalChannelCardHeight(["cardY": 29, "height": 98]) == 69)
+    expect(personalChannelRadius([:]) == 26)
+    expect(personalChannelBackground([:], ["fill": "#465baaff", "icon": "white"]) == "#00000000")
+    expect(personalChannelLoading(["date": nil, "isLoading": true]) == true)
+    expect(personalChannelPressColor([:], ["icon": "white"]) == "#ffffff1a")
+    expect(personalChannelCardHeight(["cardY": 29, "height": 98]) == 69)
+}
+
+test "row record decisions fixtures 2" {
+    expect(personalChannelRadius([:]) == 26)
+    expect(personalChannelBackground([:], ["fill": "#465baaff", "icon": "white"]) == "#00000000")
+    expect(personalChannelLoading(["date": ["text": "1.10.26"], "isLoading": false]) == false)
+    expect(personalChannelPressColor([:], ["icon": "white"]) == "#ffffff1a")
+    expect(personalChannelCardHeight(["cardY": 29, "height": 150]) == 121)
+    expect(personalChannelRadius([:]) == 26)
+    expect(personalChannelBackground([:], ["fill": "#ffffffff", "icon": ""]) == "#ffffffff")
+    expect(personalChannelLoading(["date": nil, "isLoading": false]) == false)
+    expect(personalChannelPressColor([:], ["icon": ""]) == "highlight")
+    expect(personalChannelCardHeight(["cardY": 0, "height": 69]) == 69)
+    expect(personalChannelRadius([:]) == 26)
+    expect(personalChannelBackground([:], ["fill": "#465baaff", "icon": "white"]) == "#00000000")
+    expect(personalChannelLoading(["date": nil, "isLoading": true]) == true)
+    expect(personalChannelPressColor([:], ["icon": "white"]) == "#ffffff1a")
+    expect(rowCornerRadius(nil, true) == 26)
+    expect(rowCornerRadius(nil, false) == 0)
+    expect(rowCornerRadius(nil, false) == 0)
+    expect(rowCornerRadius(nil, false) == 0)
+    expect(rowCornerRadius(nil, false) == 0)
+    expect(rowCornerRadius(nil, true) == 26)
+    expect(rowCornerRadius(nil, true) == 26)
+    expect(rowCornerRadius(nil, true) == 26)
+    expect(rowCornerRadius(nil, false) == 0)
+    expect(rowCornerRadius(nil, false) == 0)
+    expect(actionPressColor(["enabled": true, "isActionRow": true], ["icon": ""]) == "highlight")
+    expect(actionPressColor(["enabled": true, "isActionRow": false], ["icon": ""]) == "highlight")
+    expect(actionPressColor(["enabled": true, "isActionRow": true], ["icon": "white"]) == "#ffffff1a")
+    expect(actionPressColor(["enabled": true, "isActionRow": false], ["icon": "white"]) == "highlight")
+    expect(actionPressColor(["enabled": false, "isActionRow": true], ["icon": ""]) == "")
+    expect(actionPressColor(["enabled": false, "isActionRow": false], ["icon": ""]) == "")
+    expect(actionPressColor(["enabled": false, "isActionRow": true], ["icon": "white"]) == "")
+    expect(actionPressColor(["enabled": false, "isActionRow": false], ["icon": "white"]) == "")
+}
+
+test "The gift button takes precedence over Copy and keeps the QR button beside it" {
+    set(data: ["fill": "#ffffffff", "icon": "", "width": 384, "resizeDuration": 0, "rows": [
+        ["height": 57, "id": "date", "index": 0, "kind": "birthday", "label": "Birthday",
+            "giftButton": ["kind": "gift", "w": 24, "h": 24],
+            "copyButton": ["kind": "copy", "w": 20, "h": 20], "qr": true, "qrW": 16, "qrH": 16],
+        ["height": 57, "id": "name", "index": 1, "label": "Username",
+            "copyButton": ["kind": "copy", "w": 20, "h": 20], "qr": true, "qrW": 16, "qrH": 16],
+        ["height": 57, "id": "link", "index": 2, "label": "Link", "qr": true, "qrW": 16, "qrH": 16]
+    ]])
+    expect(!element("copy:date").exists)
+    expect(element("birthday:gift").frame.x - element("date").frame.x == 346)
+    expect(element("qr:date").frame.x - element("date").frame.x == 326)
+    expect(element("copy:name").frame.x - element("name").frame.x == 350)
+    expect(element("qr:name").frame.x - element("name").frame.x == 330)
+    expect(element("qr:link").frame.x - element("link").frame.x == 350)
+    tap("birthday:gift")
+    expectCall("ui.request", args: [["rowPress", 0, "gift", nil]], count: 1)
+    tap("copy:name")
+    expectCall("ui.request", args: [["rowPress", 1, "copy", nil]], count: 1)
+}
+
+test "A selectable action exposes its checked state with the radio button role" {
+    expect(actionAccessibilityRole(["check": ["on": true]]) == "radioButton")
+    expect(actionAccessibilityValue(["check": ["on": false]]) == false)
+    expect(actionAccessibilityRole(["permissionSwitch": ["on": true]]) == "checkBox")
+    expect(actionAccessibilityValue(["permissionSwitch": ["on": true]]) == true)
+    expect(actionAccessibilityRole(["value": ["text": "Option"]]) == "button")
+    expect(actionAccessibilityValue(["value": ["text": "Option"]]) == "Option")
+}
+
+test "agent initials use the first character and handle missing names" {
+    expect(agentInitial("Claude") == "C")
+    expect(agentInitial("январь") == "Я")
+    expect(agentInitial("") == "")
+}
+
+test "managed balances keep the amount pair two points apart and six points before disclosure" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 384, "rows": [[
+        "id": "r9", "index": 0, "kind": "action", "leadingInset": 14, "pressColor": "highlight", "rightEdge": 370,
+        "border": false, "height": 42, "titleH": 17, "titleW": 46, "title": [["text": "Balance"]],
+        "balanceColor": "#999999ff", "balance": [
+            ["image": "ton", "text": "1.50", "spacing": 2, "width": 18, "height": 18],
+            ["image": "stars", "text": "300", "spacing": 1, "width": 18, "height": 18],
+        ],
+        "next": ["height": 12, "image": "next", "width": 7],
+    ]]])
+    expect(element("balance:r9:stars").frame.x - element("balance:r9:ton").frame.x - element("balance:r9:ton").frame.width == 2)
+    expect(element("next:r9").frame.x - element("balance:r9:stars").frame.x - element("balance:r9:stars").frame.width == 6)
+}
+
+test "Info rows measure their text in the document, fold it after three lines and place More over the third" {
+    set(data: ["fill": "#ffffffff", "icon": "", "width": 384, "resizeDuration": 0, "rows": [
+        ["id": "r0", "index": 0, "info": true, "label": "username", "labelColor": "#999999ff", "spans": [["text": "@tester"]],
+            "copyButton": ["kind": "copy", "w": 24, "h": 24], "qr": true, "qrW": 24, "qrH": 24, "canCopy": true,
+            "isTextSelectable": true, "selectAll": true, "plain": "@tester", "border": true, "desc": ""],
+        ["id": "r1", "index": 1, "info": true, "kind": "about", "label": "about", "labelColor": "#999999ff", "spans": [["text": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry."]],
+            "hasLaunch": false, "launchOnly": false, "canCopy": true, "isTextSelectable": true, "plain": "long", "border": true, "desc": ""],
+        ["id": "r2", "index": 2, "info": true, "label": "bio", "labelColor": "#999999ff", "spans": [["text": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry."]], "expanded": true,
+            "canCopy": true, "isTextSelectable": true, "plain": "long", "border": false, "desc": "only visible to you"]
+    ]])
+    expect(element("r0").frame.height == element("value:r0").frame.height + 40)
+    expect(element("value:r0").frame.x - element("r0").frame.x == call("infoLeading", [data]))
+    expect(min(element("value:r0").frame.y, element("field-label:r0").frame.y) - element("r0").frame.y == 10)
+    expect(abs(element("value:r0").frame.y - element("field-label:r0").frame.y) >= 17)
+    expect(element("value:r0").frame.height == (call("infoValueSize", [data.rows[0]]) == 13 ? 16 : call("infoValueSize", [data.rows[0]]) == 15 ? 19 : 17))
+    expect(element("copy:r0").frame.y - element("r0").frame.y == ceil((element("r0").frame.height - 24) / 2))
+    expect(element("r1").frame.y == element("r0").frame.y + element("r0").frame.height)
+    expect(element("r1").frame.height == element("value:r1").frame.height + 40)
+    expect(element("value:r1").frame.height == (call("infoValueSize", [data.rows[1]]) == 13 ? 47 : call("infoValueSize", [data.rows[1]]) == 15 ? 53 : 50))
+    expect(element("more:r1").exists)
+    expect(element("more:shadow:r1").frame.y - element("value:r1").frame.y == element("value:r1").frame.height - 19)
+    expect(element("more:r1").frame.y - element("value:r1").frame.y == element("value:r1").frame.height - 16)
+    expect(element("r2").frame.y == element("r1").frame.y + element("r1").frame.height)
+    expect(element("r2").frame.height == element("value:r2").frame.height + 40)
+    expect(element("value:r2").frame.height > 50)
+    expect(!element("more:r2").exists)
+    expect(infoCardHeight(data) == element("r0").frame.height + element("r1").frame.height + element("r2").frame.height)
+}
+
+test "An expanded or short info row draws no More and a launch row keeps its button below the text" {
+    set(data: ["fill": "#ffffffff", "icon": "", "width": 384, "resizeDuration": 0, "rows": [
+        ["id": "r0", "index": 0, "info": true, "kind": "about", "label": "about", "labelColor": "#999999ff", "spans": [["text": "Bot information"]],
+            "hasLaunch": true, "launchOnly": false, "launchAppTitle": "Open App", "canCopy": true, "isTextSelectable": true,
+            "plain": "Bot information", "border": false, "desc": ""],
+        ["id": "r1", "index": 1, "info": true, "kind": "about", "label": "", "labelColor": "#999999ff", "spans": [],
+            "hasLaunch": true, "launchOnly": true, "launchAppTitle": "Open App", "canCopy": false, "isTextSelectable": true,
+            "plain": "", "border": false, "desc": ""]
+    ]])
+    expect(element("r0").frame.height == element("value:r0").frame.height + 90)
+    expect(min(element("value:r0").frame.y, element("field-label:r0").frame.y) - element("r0").frame.y == 8)
+    expect(abs(element("value:r0").frame.y - element("field-label:r0").frame.y) >= 17)
+    expect(element("launch:r0").frame.y - element("r0").frame.y == element("r0").frame.height - 50)
+    expect(!element("more:r0").exists)
+    expect(element("r1").frame.height == 60)
+}
+
+test "Notes pre blocks become code quotes with the language header, the copy glyph and a copy link" {
+    expect(call("codeBlockSpan", [["text": "let x", "pre": ["index": 1, "language": "swift"]], ["icon": ""]]).quote.header == "swift")
+    expect(call("codeBlockSpan", [["text": "let x", "pre": ["index": 1, "language": "swift"]], ["icon": ""]]).quote.link == "code:1")
+    expect(call("codeBlockSpan", [["text": "let x", "pre": ["index": 1, "language": "swift"]], ["icon": ""]]).quote.code == true)
+    expect(call("codeBlockSpan", [["text": "let x", "pre": ["index": 1, "language": "swift"]], ["icon": "white"]]).quote.color == "white")
+    expect(call("codeBlockSpan", [["text": "plain"], ["icon": ""]]).quote == nil)
+    expect(call("codeBlockTitle", ["objective-c-plus-plus"]) == "objective-c-...")
+    expect(call("codeBlockTitle", [""]) == "copy")
+    expect(call("rowLabel", [["label": "Username", "profileStyle": true]]) == (call("stackedField", [["profileStyle": true]]) ? "Username" : "username"))
+    expect(call("rowLabel", [["label": "Share Link", "profileStyle": false]]) == "Share Link")
+}
+
+test "provider details wrap and action values keep their trailing space" {
+    set(data: ["icon": "", "width": 260, "fill": "card", "rows": [
+        ["id": "a", "index": 0, "kind": "action", "enabled": true, "name": "Provider", "nameSize": 14, "nameColor": "text", "nameWidth": 120, "vendor": "Provider with a long vendor description", "titleTopInset": 12, "titleBottomInset": 12, "rightEdge": 246, "outerInset": 20],
+        ["id": "b", "index": 1, "kind": "action", "enabled": true, "name": "Model", "nameSize": 14, "nameColor": "text", "nameWidth": 210, "context": "Active", "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "rightEdge": 246, "outerInset": 20]
+    ]])
+    expect(element("subtitle:a").frame.height > 16)
+    expect(element("a").frame.height > element("b").frame.height)
+    expect(element("value:b").frame.width > 0)
+    expect(element("value:b").frame.x + element("value:b").frame.width <= element("next:b").frame.x)
+}
+
+test "Raw profile labels reserve room for a date, subscriber count, community arrow and map" {
+    set(data: ["width": 260, "icon": "", "fill": "card", "rows": [
+        ["id": "c", "index": 0, "kind": "personalChannel", "layoutWidth": 260, "height": 98, "cardY": 29,
+            "name": "A very long channel name goes here", "heading": "PERSONAL CHANNEL", "countLabel": "150 subscribers",
+            "timestamp": "12:00", "headerColor": "secondary", "dateColor": "secondary", "leftInset": 14, "rightInset": 14],
+        ["id": "g", "index": 1, "kind": "community", "layoutWidth": 260, "height": 56,
+            "name": "Community", "detail": "56 members", "leftInset": 14, "rightInset": 14, "scale": 2],
+        ["id": "l", "index": 2, "kind": "location", "layoutWidth": 260, "mapW": 50, "mapH": 50,
+            "name": "location", "labelColor": "secondary", "detail": "North Square\nTown Hall\n19 Maple St.\nThird floor",
+            "topInset": 10, "leftInset": 14, "rightInset": 14]
+    ]])
+    expect(element("header:c").frame.x + element("header:c").frame.width < element("subscribers:c").frame.x)
+    expect(element("title:c").frame.x + element("title:c").frame.width < element("date:c").frame.x)
+    expect(element("title:g").frame.y < element("subtitle:g").frame.y)
+    expect(element("l").frame.height > 70 && element("address:l").frame.width <= 172)
+}
+
+test "Profile field presentation preserves the original phone and username actions" {
+    set(data: ["fill": "background", "icon": "", "width": 380, "resizeDuration": 0, "rows": [
+        ["id": "p", "index": 0, "info": true, "profileStyle": true, "field": "phone", "label": "phone", "labelColor": "grayText", "spans": [["text": "+123"]], "plain": "+123", "copyButton": ["kind": "copy", "w": 24, "h": 24], "canCopy": true, "desc": ""],
+        ["id": "u", "index": 1, "info": true, "profileStyle": true, "field": "username", "label": "username", "labelColor": "grayText", "spans": [["text": "@sample"]], "plain": "@sample", "qr": true, "qrW": 24, "qrH": 24, "desc": ""],
+        ["id": "b", "index": 2, "info": true, "profileStyle": true, "field": "bio", "label": "bio", "labelColor": "grayText", "spans": [["text": "Hello"]], "plain": "Hello", "desc": ""]
+    ]])
+    expect(element("field-label:b").text == (call("stackedField", [data.rows[0]]) ? "Bio" : "bio"))
+    expect(element("copy:p").exists == !call("stackedField", [data.rows[0]]))
+    tap("p")
+    expectCall("ui.request", args: [["rowPress", 0, call("stackedField", [data.rows[0]]) ? "copy" : "row", nil]], count: 1)
+    tap("qr:u")
+    expectCall("ui.request", args: [["rowPress", 1, "qr", nil]], count: 1)
+}
+
+test "Business hours local time pill right-aligns with today hours and keeps 4 pt spacing in active skin font" {
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 392, "rows": [[
+        "id": "h0", "index": 0, "kind": "hours", "border": false, "pressColor": "",
+        "arrow": "peerRows:hoursDown.theme", "arrowW": 10, "arrowH": 9, "rightEdge": 373,
+        "days": [], "daysX": 25, "daysY": 68, "daysWidth": 332, "daysHeight": 0, "height": 78,
+        "title": ["id": 0, "text": "opening hours", "spans": [["text": "opening hours", "size": 13, "color": "#828282ff"]], "x": 25, "y": 10, "width": 84, "height": 16],
+        "status": ["id": 0, "text": "Open", "spans": [["text": "Open", "size": 14, "color": "#31a859ff"]], "x": 25, "y": 30, "width": 36, "height": 17],
+        "today": ["id": 0, "text": "6:00 am - 4:00 pm", "spans": [["text": "6:00 am - 4:00 pm", "size": 13, "color": "#828282ff"]], "x": 247, "y": 30, "width": 110, "height": 16],
+        "zone": ["id": 1, "x": 280, "y": 51, "width": 62, "height": 17,
+            "label": ["id": 0, "text": "local time", "spans": [["text": "local time", "size": 11, "color": "#2481ccff"]], "x": 5, "y": 2, "width": 52, "height": 13]]
+    ]]])
+    expect(abs((element("zone:h0").frame.x + element("zone:h0").frame.width) - (element("today:h0").frame.x + element("today:h0").frame.width)) <= 0.5)
+    expect(abs((element("arrow:h0").frame.x - 6) - (element("today:h0").frame.x + element("today:h0").frame.width)) <= 0.5)
+    expect(element("zone:h0").frame.y - (element("today:h0").frame.y + element("today:h0").frame.height) >= 4)
+}

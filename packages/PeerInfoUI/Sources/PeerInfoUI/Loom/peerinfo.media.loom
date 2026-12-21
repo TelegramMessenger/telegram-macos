@@ -1,58 +1,115 @@
-import peerMedia
+import "./peer.info.media-labels.loom"
+import text
+import media
+import "./peer.info.media-policy.loom"
 import ui
 
 meta sections = "tabs"
 meta reuseAdjacentSections = true
+meta sectionsPaging = "paging"
 meta ready = "loaded"
 meta barButtons = "bar"
 meta search = "searching"
 meta sectionsBottom = "bottom"
 meta widthState = "width"
+meta heightState = "directoryHeight"
+meta navigationTitleState = "barTitle"
+meta boxMenu = "directoryMenu"
 
-state model = nil from peerMedia.tabs()
-state data = ["ids": [], "loaded": false, "bot": false, "channel": false, "initial": nil, "profile": false, "myStoriesOnly": false, "fallback": nil, "canMore": false, "canSearch": false, "searching": false, "selecting": false, "panel": false, "selected": 0, "canDelete": false, "canForward": false, "selectionIcons": nil, "surface": nil]
+state sidePanel = false
+state session = ""
+state directoryId = nil
+state directoryMenu = ["hidden": true, "image": "icon.chatActions", "label": "VoiceOver.Common.More"]
+state model = nil from media.profile(session)
+state data = ["ids": [], "loaded": false, "bot": false, "channel": false, "initial": nil, "profile": false, "myStoriesOnly": false, "opening": nil, "fallback": nil, "canMore": false, "canSearch": false, "searching": false, "selecting": false, "panel": false, "selected": 0, "canDelete": false, "canForward": false, "surface": nil]
 state tabs = ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"]
 state tabInputs = nil
 state picked = false
 state loaded = false
+state selectionMode = nil
 state searching = false
 state bottom = 0
 state width = 600
+state directoryHeight = 0
+state barTitle = ""
+state paging = true
+state neighbors = []
+state subtitle = nil
+state counters = []
+state counterInputs = nil
 state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true], ["id": "more", "image": "icon.chatActions", "label": "VoiceOver.Common.More", "menu": true, "hidden": true]]
-
-let fallbackOrder = [-4, -3, -6, -2, -1, 0, 1, 2, 3, 4, 5, 9, 6, 7, 8, -5]
-
-func initialTab(request, observedAt, loaded, ids) = (
-    request == nil ? nil :
-    !loaded || (observedAt <= request.deadline && contains(ids, request.id)) ? request.id : nil
-)
-
-func fallbackTab(request, ids) {
-    let index = indexOf(fallbackOrder, request)
-    let predecessors = index < 0 ? [] : slice(fallbackOrder, 0, index + 1)
-    return request == nil ? first(ids) : last(filter(predecessors, id => contains(ids, id))) ?? last(ids)
-}
 
 func presentation(model) {
     let stories = model.myStoriesOnly
     let mode = model.mode
     let count = model.selected ?? 0
     let candidates = model.tabCandidates ?? []
-    let ids = map(filter(candidates, tab => tab.exists), tab => tab.id)
-    let loaded = first(candidates).loaded ?? false
+    let directoryMode = directoryId == 10 || directoryId == 11 ? -1 : directoryId
+    let ids = directoryMode == nil ? map(filter(candidates, tab => tab.exists), tab => tab.id)
+        : contains(model.directoryIds ?? [], directoryMode) ? [directoryMode] : []
+    let loaded = directoryMode == nil ? first(candidates).loaded ?? false : model.directoryIds != nil
     return [
         "ids": stories ? [mode] : ids, "loaded": stories || loaded,
-        "initial": stories ? mode : initialTab(model.openingTab, model.observedAt, loaded, ids),
-        "fallback": fallbackTab(model.requestedTab, ids),
-        "bot": model.bot, "channel": model.channel, "profile": model.profile, "myStoriesOnly": stories,
+        "initial": stories ? mode : mediaInitialTab(model.openingTab, model.observedAt, loaded, ids),
+        "fallback": mediaFallbackTab(model.requestedTab, ids),
+        "bot": model.bot, "channel": model.channel, "profile": model.profile, "myStoriesOnly": stories, "opening": model.opening,
         "canSearch": mode == -3 || model.hasSearchablePage, "searching": model.searching,
-        "canMore": stories || (model.canMore ?? true),
+        "canMore": stories || mediaHasMoreMenu(mode),
         "selecting": stories ? model.storySelecting : model.selected != nil,
         "panel": model.hasMessageSelection && mode != -3 && mode != -6 && mode != -2,
         "selected": count, "canDelete": model.reporting || model.canDelete,
         "canForward": model.reporting ? count > 0 : model.canForward,
-        "surface": model.surface, "selectionIcons": model.selectionIcons
+        "surface": model.surface == nil ? nil : [
+            "background": model.surface.background, "foreground": model.surface.foreground, "secondary": model.surface.secondary,
+            "ink": mediaSurfaceInk(model.surface.foreground)
+        ]
     ]
+}
+
+func titleKey(model) = directoryId == 10 ? "Search.Filter.Photos" : directoryId == 11 ? "Search.Filter.Videos"
+    : directoryId == 2 ? "PeerInfo.MediaList.SharedLinks" : directoryId == 6 ? "PeerInfo.MediaList.CommonGroups"
+    : directoryId == -6 ? "StoryList.Context.SavedStories" : directoryId != nil ? tabTitle(directoryId)
+    : model.myStoriesOnly ? "StoryMedia.Title.MyStories" : model.own ? "Peer.SavedMessages" : "PeerMedia.SharedMedia"
+
+func profileCounter(label) {
+    let size = text.measure(label, ["style": "body"], nil, 1)
+    return ["label": label, "w": size[0], "h": size[1]]
+}
+
+func nextSubtitle(model) {
+    let mode = model.mode
+    let total = model.storiesTotal ?? 0
+    let selected = first(filter(counters, c => c.id == mode))
+    let text = directoryId == nil ? selected.text : counterText(mode, model.directoryCount ?? 0, model.bot)
+    if model.myStoriesOnly {
+        return ["text": total > 0 ? lower(l10n("ChatList.ArchiveStory.Count_other", total)) : nil, "mode": mode, "member": false, "revision": model.revision]
+    } else if !model.profile && data.loaded && count(data.ids) == 0 {
+        return ["text": nil, "mode": nil, "member": false]
+    } else if mode == nil {
+        return nil
+    } else if model.profile && mode == -3 {
+        return ["text": nil, "mode": mode, "member": true]
+    }
+    if selected.counter != nil { return ["text": text, "mode": mode, "member": false, "counter": selected.counter] }
+    return text == nil ? nil : ["text": text, "mode": mode, "member": false]
+}
+
+func updateCounters(model) {
+    let inputs = [model.counts, model.bot, model.profile]
+    if inputs != counterInputs {
+        counterInputs = inputs
+        let labels = filter(map(model.counts ?? [], c => ["id": c.id, "text": counterText(c.id, c.count, model.bot)]), c => c.text != nil)
+        counters = model.profile ? map(labels, c => [...c, "counter": profileCounter(c.text)]) : labels
+    }
+}
+
+func updateSubtitle(model) {
+    updateCounters(model)
+    let next = nextSubtitle(model)
+    if next != nil && next != subtitle {
+        subtitle = next
+        emit("subtitle", next)
+    }
 }
 
 func selectionText(count) = count == 0 ? l10n("Message.ActionsPanel.EmptySelected") : l10n("Message.ActionsPanel.SelectedCount_other", count)
@@ -83,6 +140,11 @@ func updateChrome() {
         data.selecting ? ["id": "select", "title": "Navigation.Done", "hidden": count(data.ids) == 0] : ["id": "more", "image": "icon.chatActions", "label": "VoiceOver.Common.More", "menu": true, "hidden": count(data.ids) == 0 || !data.canMore]
     ]
     bottom = data.panel ? 70 : 0
+    paging = !data.selecting && !data.searching
+    let nextNeighbors = data.myStoriesOnly ? [] : map(data.ids, id => ["id": "\(id)", "next": mediaPrewarmTarget(id, data.ids, data.opening)])
+    if nextNeighbors != neighbors {
+        neighbors = nextNeighbors
+    }
     if searching != data.searching {
         searching = data.searching
     }
@@ -105,11 +167,17 @@ func updateChrome() {
                     "label": "PeerMedia.SharedMedia"
                 ]
                 if !data.profile {
-                    peerMedia.select(data.ids[tabs.selected])
+                    ui.publish(["select", data.ids[tabs.selected]])
                 }
             }
         }
     }
+}
+
+on setMainTab(id) {
+    let tabs = ["-6": "posts", "-5": "gifts", "-1": "media", "1": "files", "2": "links", "3": "music", "4": "voice", "5": "gifs"]
+    let tab = tabs[str(id)]
+    if tab != nil { media.setMainTab(session, tab) }
 }
 
 on change(name) {
@@ -119,38 +187,64 @@ on change(name) {
             data = next
             updateChrome()
         }
+        if directoryId == -5 && directoryMenu.hidden { directoryMenu = [...directoryMenu, "hidden": false] }
+        let title = titleKey(model)
+        if title != barTitle {
+            barTitle = title
+        }
+        updateSubtitle(model)
+        if model.mode != selectionMode {
+            selectionMode = model.mode
+            if model.hasMessageSelection && !model.myStoriesOnly && model.mode != nil && !mediaSupportsSelection(model.mode) {
+                ui.publish(["toggleSelection"])
+            }
+        }
     }
 }
 
+func openSearch() {
+    if model.mode == -3 {
+        ui.publish(["searchMembers"])
+    } else {
+        ui.publish(["toggleSearch"])
+    }
+}
+
+on boxMenu() { if directoryId == -5 { ui.publish(["more"]) } }
+
 on barButton(id) {
     if id == "search" && data.canSearch {
-        peerMedia.toggleSearch()
+        openSearch()
     } else if id == "select" {
-        peerMedia.toggleSelection()
+        ui.publish(["toggleSelection"])
     } else if id == "more" {
-        peerMedia.more()
+        ui.publish(["more"])
     }
 }
 
 on willAppear() {
-    peerMedia.visible(true)
+    ui.publish(["visible", true])
 }
 
 on disappear() {
-    peerMedia.visible(false)
+    ui.publish(["visible", false])
 }
 
-on key(name) {
+on key(name, modifiers) {
     if name == "escape" && data.myStoriesOnly {
         emit("myStoriesEscape")
     } else if name == "escape" && data.searching {
-        peerMedia.toggleSearch()
+        ui.publish(["toggleSearch"])
     } else if name == "escape" && data.selecting {
-        peerMedia.toggleSelection()
+        ui.publish(["toggleSelection"])
     } else if name == "search" && data.canSearch {
-        peerMedia.toggleSearch()
+        openSearch()
+    } else if name == "tab" && contains(modifiers ?? [], "ctrl") {
+        ui.pass()
     } else if name == "tab" {
-        emit("tab", searching)
+        if searching {
+            emit("searchTab")
+        }
     } else if !(name == "search" && data.myStoriesOnly) {
         ui.pass()
     }
@@ -158,16 +252,16 @@ on key(name) {
 
 on search(query) {
     if searching {
-        peerMedia.search(query)
+        ui.publish(["search", query])
     } else if data.searching {
-        peerMedia.toggleSearch()
+        ui.publish(["toggleSearch"])
     }
 }
 
 on section(index) {
     if index >= 0 && index < count(data.ids) && "\(data.ids[index])" == tabs.ids[index] {
         picked = true
-        peerMedia.select(data.ids[index])
+        ui.publish(["select", data.ids[index]])
     }
 }
 
@@ -180,53 +274,37 @@ on profileMode(id) {
 }
 
 ZStack(alignment: .bottom) {
+    if directoryId == 2 || directoryId == 6 { ProfileSectionSurface(part: "section", height: directoryHeight) }
     if !data.profile && loaded && count(data.ids) == 0 {
-        VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                Spacer()
-                Image("icon.peerMediaEmpty").offset(x: 1)
-            }.fillWidth().grow()
-            VStack(spacing: 0) {
-                Text(l10n("Peer.Media.ShareMedia.SavedMessages")).font(size: 15).color("secondary")
-                    .textAlign(.center).frame(maxWidth: width - 60).padding(top: 16).offset(x: 1)
-                Spacer()
-            }.fillWidth().grow()
-        }.fillWidth().fillHeight().id("empty")
+        EmptyState(variant: .media, icon: "icon.peerMediaEmpty", text: l10n("Peer.Media.ShareMedia.SavedMessages"), width: width).id("empty")
     }
     if data.panel {
-        ZStack(alignment: .center) {
+        PeerMediaSelectionBar(surface: data.surface, countText: selectionText(data.selected), countDimmed: data.selected == 0 || (!data.canDelete && !data.canForward), width: width) {
             HStack(spacing: 0, alignment: .center) {
-                ZStack {
-                    Image(data.selectionIcons.delete.name ?? "icon.storyMediaDelete")
-                        .frame(width: data.selectionIcons.delete.width, height: data.selectionIcons.delete.height)
-                }.frame(width: 40, height: 40)
-                    .glass(radius: 20, tint: data.surface == nil ? "background@0.4" : data.surface.background + [0.4], shadow: true, border: true)
+                PeerMediaSelectionPill(surface: data.surface) {
+                    ZStack {
+                        Icon(name: "theme:Icon_MessageActionPanelDelete:" + (data.surface.ink ?? "text"))
+                    }.frame(width: 40, height: 40)
+                }
                     .opacity(data.canDelete ? 1 : 0.3)
                     .disabled(!data.canDelete).pressScale(1.03)
                     .accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
-                    .onTap { peerMedia.deleteSelected() }.id("deleteSelected")
+                    .onTap { ui.publish(["deleteSelected"]) }.id("deleteSelected")
                 Spacer()
-                ZStack {
-                    Image(data.selectionIcons.forward.name ?? "icon.messageActionForward")
-                        .frame(width: data.selectionIcons.forward.width, height: data.selectionIcons.forward.height)
-                }.frame(width: 40, height: 40)
-                    .glass(radius: 20, tint: data.surface == nil ? "background@0.4" : data.surface.background + [0.4], shadow: true, border: true)
+                PeerMediaSelectionPill(surface: data.surface) {
+                    ZStack {
+                        Icon(name: "theme:Icon_MessageActionPanelForward:" + (data.surface.ink ?? "text"))
+                    }.frame(width: 40, height: 40)
+                }
                     .opacity(data.canForward ? 1 : 0.3)
                     .disabled(!data.canForward && data.selected == 0).pressScale(1.03)
                     .accessibility(l10n("VoiceOver.Common.Forward"), role: "button")
-                    .onTap { peerMedia.forwardSelected() }.id("forwardSelected")
+                    .onTap { ui.publish(["forwardSelected"]) }.id("forwardSelected")
             }.padding(h: 12).fillWidth()
-            HStack(spacing: 0) {
-                Text(selectionText(data.selected)).font(size: 14, weight: .medium)
-                    .color(data.selected == 0 || (!data.canDelete && !data.canForward) ? (data.surface.secondary ?? "secondary") : (data.surface.foreground ?? "text"))
-                    .lineLimit(1).lineBreak(.middle)
-                    .frame(maxWidth: width - 144).padding(h: 10).frame(height: 40)
-                    .glass(radius: 20, tint: data.surface == nil ? "background@0.4" : data.surface.background + [0.4], shadow: true, border: true).id("selectedCount")
-            }.fillWidth().pixelCenter()
         }
-        .glassGroup(spacing: 0).padding(bottom: 14).frame(height: 54).fillWidth()
         .transition(.move(edge: .bottom)).animation(0.2)
         .id("selectionPanel")
     }
+    if sidePanel { SplitPaneDivider().alignSelf(.topLeading).id("media-edge") }
 }
 .fillWidth().fillHeight()

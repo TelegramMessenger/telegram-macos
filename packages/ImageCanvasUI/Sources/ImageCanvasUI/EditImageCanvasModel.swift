@@ -1,5 +1,4 @@
 import Cocoa
-import TGUIKit
 import TelegramCore
 
 public struct EditImageCanvasColor: Hashable, Codable {
@@ -56,24 +55,11 @@ public struct EditImageCanvasColor: Hashable, Codable {
         return EditImageCanvasColor(red: red + (other.red - red) * f, green: green + (other.green - green) * f, blue: blue + (other.blue - blue) * f, alpha: alpha + (other.alpha - alpha) * f)
     }
 
-    public func multipliedBrightness(_ factor: CGFloat) -> EditImageCanvasColor {
-        var hue: CGFloat = 0
-        var saturation: CGFloat = 0
-        var brightness: CGFloat = 0
-        var a: CGFloat = 0
-        nsColor.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &a)
-        return EditImageCanvasColor(NSColor(hue: hue, saturation: saturation, brightness: max(0, min(1, brightness * factor)), alpha: alpha))
-    }
-
-    public func isSameRGB(_ other: EditImageCanvasColor) -> Bool {
-        return rgb == other.rgb
-    }
-
     public static let white = EditImageCanvasColor(rgb: 0xffffff)
     public static let black = EditImageCanvasColor(rgb: 0x000000)
 }
 
-public enum EditImageCanvasTool: Int, CaseIterable {
+enum EditImageCanvasTool: Int, CaseIterable {
     case pen
     case arrow
     case marker
@@ -81,40 +67,11 @@ public enum EditImageCanvasTool: Int, CaseIterable {
     case blur
     case eraser
 
-    var action: EditImageDrawTouch.Action {
-        switch self {
-        case .pen:
-            return .draw
-        case .arrow:
-            return .drawArrow
-        case .marker:
-            return .marker
-        case .neon:
-            return .neon
-        case .blur:
-            return .blur
-        case .eraser:
-            return .clear
-        }
-    }
+    private static let actions: [EditImageDrawTouch.Action] = [.draw, .drawArrow, .marker, .neon, .blur, .clear]
 
-    var hasColor: Bool {
-        switch self {
-        case .blur, .eraser:
-            return false
-        default:
-            return true
-        }
-    }
-
-    var filterDistance: CGFloat {
-        switch self {
-        case .marker, .neon:
-            return 3.0
-        default:
-            return 2.0
-        }
-    }
+    var action: EditImageDrawTouch.Action { Self.actions[rawValue] }
+    var hasColor: Bool { self != .blur && self != .eraser }
+    var filterDistance: CGFloat { self == .marker || self == .neon ? 3 : 2 }
 }
 
 struct EditImageCanvasToolState: Equatable {
@@ -125,12 +82,6 @@ struct EditImageCanvasToolState: Equatable {
 enum EditImageCanvasToolSettings {
     private static let toolsKey = "editImageCanvasTools"
     private static let selectedKey = "editImageCanvasSelectedTool"
-
-    private static let presetValues: [UInt32] = [0xFF453A, 0xFF8A00, 0xFFD60A, 0x34C759, 0x63E6E2, 0x0A84FF, 0xBF5AF2, 0xFFFFFF]
-
-    static let presets: [EditImageCanvasColor] = presetValues.map {
-        EditImageCanvasColor(rgb: $0)
-    }
 
     static func defaults() -> [EditImageCanvasTool: EditImageCanvasToolState] {
         return [
@@ -185,19 +136,12 @@ enum EditImageCanvasMetrics {
     static func entityLineWidth(_ value: CGFloat, referenceSize: CGSize) -> CGFloat {
         let longSide = max(referenceSize.width, referenceSize.height)
         let minWidth = max(10.0, longSide * 0.01)
-        let maxWidth = max(10.0, longSide * 0.05)
+        let maxWidth = shapeMaxLineWidth(referenceSize: referenceSize)
         return minWidth + (maxWidth - minWidth) * value
     }
 
     static func shapeMaxLineWidth(referenceSize: CGSize) -> CGFloat {
         return max(10.0, max(referenceSize.width, referenceSize.height) * 0.05)
-    }
-
-    static func fontSize(_ value: CGFloat, referenceSize: CGSize) -> CGFloat {
-        let longSide = max(referenceSize.width, referenceSize.height)
-        let minSize = max(10.0, longSide * 0.025)
-        let maxSize = max(10.0, longSide * 0.25)
-        return minSize + (maxSize - minSize) * value
     }
 
     static func unit(_ referenceSize: CGSize) -> CGFloat {
@@ -210,17 +154,6 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         case regular
         case filled
         case semi
-
-        var next: TextStyle {
-            switch self {
-            case .regular:
-                return .filled
-            case .filled:
-                return .semi
-            case .semi:
-                return .regular
-            }
-        }
     }
 
     public enum TextAlignment: Int, CaseIterable, Codable {
@@ -228,27 +161,8 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         case center
         case right
 
-        var next: TextAlignment {
-            switch self {
-            case .left:
-                return .center
-            case .center:
-                return .right
-            case .right:
-                return .left
-            }
-        }
-
-        var nsAlignment: NSTextAlignment {
-            switch self {
-            case .left:
-                return .left
-            case .center:
-                return .center
-            case .right:
-                return .right
-            }
-        }
+        private static let nativeAlignments: [NSTextAlignment] = [.left, .center, .right]
+        var nsAlignment: NSTextAlignment { Self.nativeAlignments[rawValue] }
     }
 
     public enum TextFont: Int, CaseIterable, Codable {
@@ -261,50 +175,21 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         case papyrus
         case snellRoundhand
 
-        public var title: String {
-            switch self {
-            case .sanFrancisco:
-                return "San Francisco"
-            case .typewriter:
-                return "Typewriter"
-            case .avenirNext:
-                return "Avenir Next"
-            case .courierNew:
-                return "Courier New"
-            case .noteworthy:
-                return "Noteworthy"
-            case .georgia:
-                return "Georgia"
-            case .papyrus:
-                return "Papyrus"
-            case .snellRoundhand:
-                return "Snell Roundhand"
-            }
-        }
+        private static let names: [(title: String, postScript: String?)] = [
+            ("San Francisco", nil),
+            ("Typewriter", "AmericanTypewriter"),
+            ("Avenir Next", "AvenirNext-DemiBoldItalic"),
+            ("Courier New", "CourierNewPS-BoldMT"),
+            ("Noteworthy", "Noteworthy-Bold"),
+            ("Georgia", "Georgia-Bold"),
+            ("Papyrus", "Papyrus"),
+            ("Snell Roundhand", "SnellRoundhand-Bold"),
+        ]
 
-        private var postScriptName: String? {
-            switch self {
-            case .sanFrancisco:
-                return nil
-            case .typewriter:
-                return "AmericanTypewriter"
-            case .avenirNext:
-                return "AvenirNext-DemiBoldItalic"
-            case .courierNew:
-                return "CourierNewPS-BoldMT"
-            case .noteworthy:
-                return "Noteworthy-Bold"
-            case .georgia:
-                return "Georgia-Bold"
-            case .papyrus:
-                return "Papyrus"
-            case .snellRoundhand:
-                return "SnellRoundhand-Bold"
-            }
-        }
+        public var title: String { Self.names[rawValue].title }
 
         public func font(size: CGFloat) -> NSFont {
-            if let name = postScriptName, let font = NSFont(name: name, size: size) {
+            if let name = Self.names[rawValue].postScript, let font = NSFont(name: name, size: size) {
                 return font
             }
             return NSFont.systemFont(ofSize: size, weight: .semibold)
@@ -326,17 +211,6 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         case oneSidedArrow
         case twoSidedArrow
         case line
-
-        var next: VectorType {
-            switch self {
-            case .oneSidedArrow:
-                return .twoSidedArrow
-            case .twoSidedArrow:
-                return .line
-            case .line:
-                return .oneSidedArrow
-            }
-        }
     }
 
     public struct Text: Hashable, Codable {
@@ -471,29 +345,15 @@ public struct EditImageCanvasEntity: Equatable, Codable {
     }
 
     public func transformed(angle: CGFloat, flipped: Bool) -> EditImageCanvasEntity {
-        let theta = angle * .pi / 180.0
-        let original = referenceSize
-        let rotated = NSMakeSize(abs(original.width * cos(theta)) + abs(original.height * sin(theta)), abs(original.width * sin(theta)) + abs(original.height * cos(theta)))
-        let transformPoint: (CGPoint) -> CGPoint = { point in
-            var x = point.x
-            let y = point.y
-            if flipped {
-                x = original.width - x
-            }
-            let tempX = x - original.width / 2.0
-            let tempY = y - original.height / 2.0
-            let rotatedX = tempX * cos(theta) - tempY * sin(theta)
-            let rotatedY = tempX * sin(theta) + tempY * cos(theta)
-            return NSMakePoint(rotatedX + rotated.width / 2.0, rotatedY + rotated.height / 2.0)
-        }
+        let transform = EditImageCanvasTransform(size: referenceSize, angle: angle, flipped: flipped)
         var result = self
-        result.referenceSize = NSMakeSize(round(rotated.width), round(rotated.height))
-        result.position = transformPoint(position)
-        result.rotation = (flipped ? -rotation : rotation) + theta
+        result.referenceSize = NSMakeSize(round(transform.size.width), round(transform.size.height))
+        result.position = transform.apply(position)
+        result.rotation = (flipped ? -rotation : rotation) + transform.radians
         result.mirrored = flipped ? !mirrored : mirrored
         if case var .vector(vector) = content {
-            vector.start = transformPoint(vector.start)
-            vector.end = transformPoint(vector.end)
+            vector.start = transform.apply(vector.start)
+            vector.end = transform.apply(vector.end)
             if flipped {
                 vector.mid.y = -vector.mid.y
             }
@@ -523,6 +383,12 @@ public struct EditImageCanvasEntity: Equatable, Codable {
             return text
         }
         return nil
+    }
+
+    mutating func updateText(_ update: (inout Text) -> Void) {
+        guard case var .text(text) = content else { return }
+        update(&text)
+        content = .text(text)
     }
 
     var sticker: Sticker? {
@@ -555,7 +421,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
     public var storyMediaArea: MediaArea? {
         switch content {
         case let .location(location):
-            let layout = location.layout(referenceSize: referenceSize)
+            let layout = location.badge.layout(referenceSize: referenceSize)
             return .venue(coordinates: badgeCoordinates(size: layout.size, radius: layout.radius), venue: location.venue)
         case let .link(link):
             let geometry = link.geometry(referenceSize: referenceSize)
@@ -565,9 +431,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
             if reaction.isDark { flags.insert(.isDark) }
             if mirrored { flags.insert(.isFlipped) }
             let size = EditImageCanvasReaction.size(in: referenceSize)
-            let coordinates = MediaArea.Coordinates(x: position.x / referenceSize.width * 100, y: position.y / referenceSize.height * 100,
-                width: size.width * scale / referenceSize.width * 100, height: size.height * scale / referenceSize.height * 100,
-                rotation: rotation / .pi * 180, cornerRadius: nil)
+            let coordinates = badgeCoordinates(size: size, radius: nil)
             return .reaction(coordinates: coordinates, reaction: reaction.reaction, flags: flags)
         case let .weather(weather):
             let layout = weather.layout(referenceSize: referenceSize)
@@ -578,11 +442,12 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         }
     }
 
-    private func badgeCoordinates(size: CGSize, radius: CGFloat) -> MediaArea.Coordinates {
+    private func badgeCoordinates(size: CGSize, radius: CGFloat?) -> MediaArea.Coordinates {
+        let cornerRadius: Double? = radius.map { Double($0 / size.width * 100) }
         return MediaArea.Coordinates(x: position.x / referenceSize.width * 100,
             y: position.y / referenceSize.height * 100, width: size.width * scale / referenceSize.width * 100,
             height: size.height * scale / referenceSize.height * 100, rotation: rotation / .pi * 180,
-            cornerRadius: radius / size.width * 100)
+            cornerRadius: cornerRadius)
     }
 
     func nextBadgeStyle() -> Content? {
@@ -606,85 +471,55 @@ public struct EditImageCanvasEntity: Equatable, Codable {
 
     var color: EditImageCanvasColor? {
         switch content {
-        case let .text(text):
-            return text.color
-        case let .location(location):
-            return location.color
-        case let .link(link):
-            return link.visiblePreview == nil ? link.color : nil
-        case let .weather(weather):
-            return weather.color
-        case .sticker, .reaction:
-            return nil
-        case let .shape(shape):
-            return shape.color
-        case let .bubble(bubble):
-            return bubble.color
-        case let .vector(vector):
-            return vector.color
+        case let .text(value): return value.color
+        case let .location(value): return value.color
+        case let .link(value): return value.visiblePreview == nil ? value.color : nil
+        case let .weather(value): return value.color
+        case .sticker, .reaction: return nil
+        case let .shape(value): return value.color
+        case let .bubble(value): return value.color
+        case let .vector(value): return value.color
         }
+    }
+
+    private static func replacing<Payload, Field>(_ payload: Payload, _ field: WritableKeyPath<Payload, Field>,
+                                                   with value: Field, wrap: (Payload) -> Content) -> Content {
+        var payload = payload
+        payload[keyPath: field] = value
+        return wrap(payload)
     }
 
     mutating func setColor(_ color: EditImageCanvasColor) {
         switch content {
-        case var .text(text):
-            text.color = color
-            content = .text(text)
-        case var .location(location):
-            location.setColor(color)
-            content = .location(location)
-        case var .link(link):
-            link.setColor(color)
-            content = .link(link)
-        case var .weather(weather):
-            weather.setColor(color)
-            content = .weather(weather)
-        case .sticker, .reaction:
-            break
-        case var .shape(shape):
-            shape.color = color
-            content = .shape(shape)
-        case var .bubble(bubble):
-            bubble.color = color
-            content = .bubble(bubble)
-        case var .vector(vector):
-            vector.color = color
-            content = .vector(vector)
+        case let .text(value): content = Self.replacing(value, \.color, with: color, wrap: Content.text)
+        case let .location(value): content = Self.replacing(value, \.color, with: color, wrap: Content.location)
+        case let .link(value): content = Self.replacing(value, \.color, with: color, wrap: Content.link)
+        case let .weather(value): content = Self.replacing(value, \.color, with: color, wrap: Content.weather)
+        case .sticker, .reaction: break
+        case let .shape(value): content = Self.replacing(value, \.color, with: color, wrap: Content.shape)
+        case let .bubble(value): content = Self.replacing(value, \.color, with: color, wrap: Content.bubble)
+        case let .vector(value): content = Self.replacing(value, \.color, with: color, wrap: Content.vector)
         }
     }
 
     var sizeValue: CGFloat? {
         switch content {
-        case let .text(text):
-            return text.fontSize
-        case .sticker, .location, .link, .reaction, .weather:
-            return nil
-        case let .shape(shape):
-            return shape.drawType == .stroke ? shape.lineWidth : nil
-        case let .bubble(bubble):
-            return bubble.drawType == .stroke ? bubble.lineWidth : nil
-        case let .vector(vector):
-            return vector.lineWidth
+        case let .text(value): return value.fontSize
+        case let .shape(value): return value.drawType == .stroke ? value.lineWidth : nil
+        case let .bubble(value): return value.drawType == .stroke ? value.lineWidth : nil
+        case let .vector(value): return value.lineWidth
+        case .sticker, .location, .link, .reaction, .weather: return nil
         }
     }
 
-    mutating func setSizeValue(_ value: CGFloat) {
-        let value = max(0, min(1, value))
+    mutating func setSizeValue(_ size: CGFloat) {
+        let size = max(0, min(1, size))
         switch content {
-        case var .text(text):
-            text.fontSize = value
-            content = .text(text)
-        case .sticker, .location, .link, .reaction, .weather:
-            break
-        case var .shape(shape):
-            shape.lineWidth = value
-            content = .shape(shape)
-        case var .bubble(bubble):
-            bubble.lineWidth = value
-            content = .bubble(bubble)
-        case var .vector(vector):
-            vector.lineWidth = value
-            content = .vector(vector)
+        case let .text(value): content = Self.replacing(value, \.fontSize, with: size, wrap: Content.text)
+        case let .shape(value): content = Self.replacing(value, \.lineWidth, with: size, wrap: Content.shape)
+        case let .bubble(value): content = Self.replacing(value, \.lineWidth, with: size, wrap: Content.bubble)
+        case let .vector(value): content = Self.replacing(value, \.lineWidth, with: size, wrap: Content.vector)
+        case .sticker, .location, .link, .reaction, .weather: break
         }
     }
 
@@ -702,7 +537,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         case let .sticker(sticker):
             return sticker.baseSize
         case let .location(location):
-            return location.layout(referenceSize: referenceSize).size
+            return location.badge.layout(referenceSize: referenceSize).size
         case let .link(link):
             return link.geometry(referenceSize: referenceSize).size
         case .reaction:
@@ -719,14 +554,12 @@ public struct EditImageCanvasEntity: Equatable, Codable {
     }
 
     func selectionLocalRect(textSize: (Text, CGSize) -> CGSize) -> CGRect {
-        let size = localSize(textSize: textSize)
-        switch content {
-        case .sticker:
+        var size = localSize(textSize: textSize)
+        if case .sticker = content {
             let side = max(size.width, size.height)
-            return NSMakeRect(-side / 2.0, -side / 2.0, side, side)
-        default:
-            return NSMakeRect(-size.width / 2.0, -size.height / 2.0, size.width, size.height)
+            size = CGSize(width: side, height: side)
         }
+        return NSMakeRect(-size.width / 2.0, -size.height / 2.0, size.width, size.height)
     }
 
     func contains(_ point: CGPoint, tolerance: CGFloat, textSize: (Text, CGSize) -> CGSize) -> Bool {
@@ -751,6 +584,35 @@ public struct EditImageCanvasEntity: Equatable, Codable {
             }
             return target.contains(local)
         }
+    }
+}
+
+struct EditImageCanvasTransform {
+    let size: CGSize
+    let radians: CGFloat
+    private let original: CGSize
+    private let flipped: Bool
+    private let cosine: CGFloat
+    private let sine: CGFloat
+
+    init(size original: CGSize, angle: CGFloat, flipped: Bool) {
+        let radians = angle * .pi / 180
+        let cosine = cos(radians)
+        let sine = sin(radians)
+        self.radians = radians
+        self.original = original
+        self.flipped = flipped
+        self.cosine = cosine
+        self.sine = sine
+        size = CGSize(width: abs(original.width * cosine) + abs(original.height * sine),
+                      height: abs(original.width * sine) + abs(original.height * cosine))
+    }
+
+    func apply(_ point: CGPoint) -> CGPoint {
+        let centeredX = (flipped ? original.width - point.x : point.x) - original.width / 2
+        let centeredY = point.y - original.height / 2
+        return CGPoint(x: centeredX * cosine - centeredY * sine + size.width / 2,
+                       y: centeredX * sine + centeredY * cosine + size.height / 2)
     }
 }
 

@@ -1,16 +1,10 @@
 import Foundation
-import LoomCompilerXPC
 import LoomCore
 import LoomUI
 
 public struct LoomPluginUpdateSource: Codable, Equatable {
     public let repository: String
     public let path: String?
-
-    public init(repository: String, path: String? = nil) {
-        self.repository = repository
-        self.path = path
-    }
 
     static let repositoryPrefix = "https://github.com/"
     static let hosts: Set<String> = ["github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]
@@ -95,8 +89,7 @@ public struct LoomPluginAvailableUpdate: Codable, Equatable {
     public let minimumEngineVersion: LoomPluginVersion?
 
     public init(version: LoomPluginVersion, minimumEngineVersion: LoomPluginVersion? = nil) {
-        self.version = version
-        self.minimumEngineVersion = minimumEngineVersion
+        self.version = version; self.minimumEngineVersion = minimumEngineVersion
     }
 
     public var needsNewerApp: Bool { minimumEngineVersion.map { $0 > .current } ?? false }
@@ -151,14 +144,9 @@ struct LoomPluginUpdateFeed: Equatable {
     let overridden: Bool
 
     init?(source: LoomPluginUpdateSource?, override: URL?) {
-        if let override {
-            url = override
-            overridden = true
-        } else {
-            guard let feed = source?.feedURL else { return nil }
-            url = feed
-            overridden = false
-        }
+        if let override { url = override; overridden = true }
+        else if let feed = source?.feedURL { url = feed; overridden = false }
+        else { return nil }
         self.source = source
     }
 
@@ -183,15 +171,9 @@ struct LoomPluginUpdateCatalog {
     let index: Index
     let archive: Archive
     let build: Build
+}
 
-    init(signer: String, name: String, index: @escaping Index, archive: @escaping Archive, build: @escaping Build) {
-        self.signer = signer
-        self.name = name
-        self.index = index
-        self.archive = archive
-        self.build = build
-    }
-
+extension LoomPluginUpdateCatalog {
     init?(repository: LoomPluginRepository, compile: @escaping LoomPluginPackage.Compile, importModel: LoomPluginPackage.ImportModel?) {
         guard let signer = repository.signer else { return nil }
         self.init(signer: signer, name: repository.displayName,
@@ -258,21 +240,11 @@ public final class LoomPluginUpdater {
          importModel: LoomPluginPackage.ImportModel?, catalog: LoomPluginUpdateCatalog? = nil, fetch: @escaping Fetch = LoomPluginUpdater.download,
          after: @escaping After = LoomPluginUpdater.wallClockAfter, now: @escaping () -> Date = Date.init,
          feedOverride: URL? = LoomPluginUpdater.environmentFeed(ProcessInfo.processInfo.environment)) {
-        self.runtime = runtime
-        self.verifier = verifier
-        self.compile = compile
-        self.importModel = importModel
-        self.catalog = catalog
-        self.fetch = fetch
-        self.after = after
-        self.now = now
-        self.feedOverride = feedOverride
+        self.runtime = runtime; self.verifier = verifier; self.compile = compile; self.importModel = importModel
+        self.catalog = catalog; self.fetch = fetch; self.after = after; self.now = now; self.feedOverride = feedOverride
     }
 
-    deinit {
-        timer?()
-        for cancel in transfers.values { cancel() }
-    }
+    deinit { timer?(); for cancel in transfers.values { cancel() } }
 
     static func environmentFeed(_ environment: [String: String]) -> URL? {
         #if DEBUG
@@ -334,23 +306,21 @@ public final class LoomPluginUpdater {
         let files = try LoomPluginArchive.files(bytes)
         guard files["signature.json"] != nil else { throw LoomPluginError.denied("The update isn't signed") }
         let package = try LoomPluginPackage(files: files, verifier: verifier, compile: compile, importModel: importModel)
-        guard package.signer == signer, package.trust == .user else {
-            throw LoomPluginError.denied("The update isn't signed by the plugin's publisher")
-        }
-        guard package.manifest.id == entry.id, package.manifest.version == entry.version else {
-            throw LoomPluginError.invalid("The update's id or version differs from index.json")
-        }
-        return package
+        return try validate(package, signer: signer, id: entry.id, version: entry.version, source: "index.json")
     }
 
     static func catalogPackage(_ bytes: Data, entry: LoomPluginRepository.Entry, signer: String,
                                build: LoomPluginUpdateCatalog.Build) throws -> LoomPluginPackage {
-        let package = try build(bytes, entry)
+        try validate(build(bytes, entry), signer: signer, id: entry.id, version: entry.version, source: "the catalog")
+    }
+
+    private static func validate(_ package: LoomPluginPackage, signer: String, id: String,
+                                 version: LoomPluginVersion, source: String) throws -> LoomPluginPackage {
         guard package.signer == signer, package.trust == .user else {
             throw LoomPluginError.denied("The update isn't signed by the plugin's publisher")
         }
-        guard package.manifest.id == entry.id, package.manifest.version == entry.version else {
-            throw LoomPluginError.invalid("The update's id or version differs from the catalog")
+        guard package.manifest.id == id, package.manifest.version == version else {
+            throw LoomPluginError.invalid("The update's id or version differs from \(source)")
         }
         return package
     }
@@ -377,12 +347,9 @@ public final class LoomPluginUpdater {
 
     public func sourceName(_ record: LoomPluginRecord) -> String {
         switch channel(record) {
-        case let .feed(feed)?:
-            return feed.overridden ? feed.url.absoluteString : feed.source?.displayName ?? ""
-        case .catalog?:
-            return catalog?.name ?? ""
-        case nil:
-            return ""
+        case let .feed(feed)?: return feed.overridden ? feed.url.absoluteString : feed.source?.displayName ?? ""
+        case .catalog?: return catalog?.name ?? ""
+        case nil: return ""
         }
     }
 
@@ -391,14 +358,8 @@ public final class LoomPluginUpdater {
         schedule(Self.firstDelay(now: now(), lastCheck: registry.lastUpdateCheck))
     }
 
-    public func stop() {
-        timer?()
-        timer = nil
-    }
-
     func automaticUpdatesChanged() {
-        guard timer != nil, registry?.automaticUpdates == true else { return }
-        schedule(Self.launchDelay)
+        if timer != nil, registry?.automaticUpdates == true { schedule(Self.launchDelay) }
     }
 
     private func schedule(_ delay: TimeInterval) {
@@ -408,71 +369,52 @@ public final class LoomPluginUpdater {
 
     private func tick() {
         timer = nil
-        guard let registry, registry.automaticUpdates else {
-            schedule(Self.interval)
-            return
-        }
-        guard canReachNetwork, checking.isEmpty else {
-            schedule(Self.retryDelay)
-            return
-        }
+        guard let registry, registry.automaticUpdates else { schedule(Self.interval); return }
+        guard canReachNetwork, checking.isEmpty else { schedule(Self.retryDelay); return }
         registry.noteUpdateCheck(now())
         schedule(Self.interval)
-        check(nil, manual: false) { [weak self] outcomes in
-            self?.automaticResults?(outcomes)
-        }
+        check(nil, manual: false) { [weak self] in self?.automaticResults?($0) }
+    }
+
+    private func noteAvailableUpdate(_ update: LoomPluginAvailableUpdate?, for record: LoomPluginRecord) {
+        try? registry?.setAvailableUpdate(update, plugin: record.manifest.id, digest: record.digest)
     }
 
     public func check(_ only: String?, manual: Bool, completion: @escaping ([String: Outcome]) -> Void) {
-        guard canReachNetwork, let registry else {
-            completion(only.map { [$0: .unavailable] } ?? [:])
-            return
-        }
+        guard canReachNetwork, let registry else { completion(only.map { [$0: .unavailable] } ?? [:]); return }
         let candidates = registry.records.filter { record in
             let id = record.manifest.id
             return (only == nil || only == id) && !checking.contains(id) && (manual || record.autoUpdate != false)
         }.compactMap { record in channel(record).map { (channel: $0, record: record) } }
-        guard !candidates.isEmpty else {
-            completion(only.map { [$0: .unavailable] } ?? [:])
-            return
-        }
+        guard !candidates.isEmpty else { completion(only.map { [$0: .unavailable] } ?? [:]); return }
         var groups: [(channel: LoomPluginUpdateChannel, records: [LoomPluginRecord])] = []
         for candidate in candidates {
-            if let index = groups.firstIndex(where: { $0.channel == candidate.channel }) {
-                groups[index].records.append(candidate.record)
-            } else {
-                groups.append((candidate.channel, [candidate.record]))
-            }
+            if let index = groups.firstIndex(where: { $0.channel == candidate.channel }) { groups[index].records.append(candidate.record) }
+            else { groups.append((candidate.channel, [candidate.record])) }
         }
         let ids = Set(candidates.map(\.record.manifest.id))
         checking.formUnion(ids)
         didChange?()
         run(groups[...], outcomes: [:]) { [weak self] outcomes in
-            self?.checking.subtract(ids)
-            self?.didChange?()
-            completion(outcomes)
+            self?.checking.subtract(ids); self?.didChange?(); completion(outcomes)
         }
     }
 
     public func reviewPackage(_ id: String, completion: @escaping (Result<LoomPluginPackage, Error>) -> Void) {
         guard canReachNetwork, let registry, let record = registry.record(id), let channel = channel(record), let signer = record.signer else {
-            completion(.failure(LoomPluginError.unavailable("Updates are unavailable for this plugin right now")))
-            return
+            completion(.failure(LoomPluginError.unavailable("Updates are unavailable for this plugin right now"))); return
         }
         loadOffers(channel) { [weak self] result in
             guard let self else { return }
             switch result {
-            case let .failure(error):
-                completion(.failure(error))
+            case let .failure(error): completion(.failure(error))
             case let .success(offers):
                 guard let offer = offers[id], offer.version > record.manifest.version else {
-                    try? self.registry?.setAvailableUpdate(nil, plugin: id, digest: record.digest)
-                    completion(.failure(LoomPluginError.unavailable("No newer version is published")))
-                    return
+                    self.noteAvailableUpdate(nil, for: record)
+                    completion(.failure(LoomPluginError.unavailable("No newer version is published"))); return
                 }
                 if let engine = offer.minimumEngineVersion, engine > .current {
-                    try? self.registry?.setAvailableUpdate(LoomPluginAvailableUpdate(version: offer.version, minimumEngineVersion: engine),
-                                                           plugin: id, digest: record.digest)
+                    self.noteAvailableUpdate(LoomPluginAvailableUpdate(version: offer.version, minimumEngineVersion: engine), for: record)
                     completion(.failure(LoomPluginEngineTooOld(required: engine, engine: .current,
                                                                plugin: record.manifest.name + " " + offer.version.description)))
                     return
@@ -484,10 +426,7 @@ public final class LoomPluginUpdater {
 
     private func run(_ groups: ArraySlice<(channel: LoomPluginUpdateChannel, records: [LoomPluginRecord])>, outcomes: [String: Outcome],
                      completion: @escaping ([String: Outcome]) -> Void) {
-        guard let group = groups.first else {
-            completion(outcomes)
-            return
-        }
+        guard let group = groups.first else { completion(outcomes); return }
         loadOffers(group.channel) { [weak self] result in
             guard let self else { return }
             switch result {
@@ -496,8 +435,8 @@ public final class LoomPluginUpdater {
                 for record in group.records { next[record.manifest.id] = .failed(error.localizedDescription) }
                 self.run(groups.dropFirst(), outcomes: next, completion: completion)
             case let .success(offers):
-                self.evaluate(group.records[...], offers: offers, outcomes: outcomes) { next in
-                    self.run(groups.dropFirst(), outcomes: next, completion: completion)
+                self.evaluate(group.records[...], offers: offers, outcomes: outcomes) {
+                    self.run(groups.dropFirst(), outcomes: $0, completion: completion)
                 }
             }
         }
@@ -505,65 +444,43 @@ public final class LoomPluginUpdater {
 
     private func evaluate(_ records: ArraySlice<LoomPluginRecord>, offers: [String: LoomPluginUpdateOffer],
                           outcomes: [String: Outcome], completion: @escaping ([String: Outcome]) -> Void) {
-        guard let record = records.first else {
-            completion(outcomes)
-            return
-        }
+        guard let record = records.first else { completion(outcomes); return }
         update(record, offer: offers[record.manifest.id]) { [weak self] outcome in
-            var next = outcomes
-            next[record.manifest.id] = outcome
+            var next = outcomes; next[record.manifest.id] = outcome
             self?.evaluate(records.dropFirst(), offers: offers, outcomes: next, completion: completion)
         }
     }
 
     private func update(_ record: LoomPluginRecord, offer: LoomPluginUpdateOffer?, completion: @escaping (Outcome) -> Void) {
-        let id = record.manifest.id
         guard let offer, offer.version > record.manifest.version else {
-            try? registry?.setAvailableUpdate(nil, plugin: id, digest: record.digest)
-            completion(.upToDate)
-            return
+            noteAvailableUpdate(nil, for: record); completion(.upToDate); return
         }
         if let engine = offer.minimumEngineVersion, engine > .current {
-            try? registry?.setAvailableUpdate(LoomPluginAvailableUpdate(version: offer.version, minimumEngineVersion: engine),
-                                              plugin: id, digest: record.digest)
-            completion(.needsNewerApp(version: offer.version, engine: engine))
-            return
+            noteAvailableUpdate(LoomPluginAvailableUpdate(version: offer.version, minimumEngineVersion: engine), for: record)
+            completion(.needsNewerApp(version: offer.version, engine: engine)); return
         }
         if let waiting = record.availableUpdate, waiting.version == offer.version {
             if let engine = waiting.minimumEngineVersion, waiting.needsNewerApp {
-                completion(.needsNewerApp(version: offer.version, engine: engine))
-                return
+                completion(.needsNewerApp(version: offer.version, engine: engine)); return
             }
-            if waiting.minimumEngineVersion == nil {
-                completion(.needsReview(offer.version))
-                return
-            }
+            if waiting.minimumEngineVersion == nil { completion(.needsReview(offer.version)); return }
         }
-        guard let signer = record.signer else {
-            completion(.unavailable)
-            return
-        }
+        guard let signer = record.signer else { completion(.unavailable); return }
         download(offer, signer: signer) { [weak self] result in
             guard let self else { return }
             switch result {
             case let .failure(tooOld as LoomPluginEngineTooOld):
-                try? self.registry?.setAvailableUpdate(LoomPluginAvailableUpdate(version: offer.version, minimumEngineVersion: tooOld.required),
-                                                       plugin: id, digest: record.digest)
+                self.noteAvailableUpdate(LoomPluginAvailableUpdate(version: offer.version, minimumEngineVersion: tooOld.required), for: record)
                 completion(.needsNewerApp(version: offer.version, engine: tooOld.required))
-            case let .failure(error):
-                completion(.failed(error.localizedDescription))
-            case let .success(package):
-                completion(self.conclude(package, snapshot: record))
+            case let .failure(error): completion(.failed(error.localizedDescription))
+            case let .success(package): completion(self.conclude(package, snapshot: record))
             }
         }
     }
 
     private func conclude(_ package: LoomPluginPackage, snapshot: LoomPluginRecord) -> Outcome {
-        let id = snapshot.manifest.id
-        let version = package.manifest.version
-        guard canReachNetwork, let registry, let current = registry.record(id), current.sameIdentity(as: snapshot) else {
-            return .unavailable
-        }
+        let id = snapshot.manifest.id, version = package.manifest.version
+        guard canReachNetwork, let registry, let current = registry.record(id), current.sameIdentity(as: snapshot) else { return .unavailable }
         do {
             let plan = try registry.prepare(package)
             if Self.needsReview(plan) {
@@ -580,16 +497,13 @@ public final class LoomPluginUpdater {
     private func loadOffers(_ channel: LoomPluginUpdateChannel, completion: @escaping (Result<[String: LoomPluginUpdateOffer], Error>) -> Void) {
         switch channel {
         case let .feed(feed):
-            loadIndex(feed) { result in
-                completion(result.map { entries in
-                    entries.mapValues { LoomPluginUpdateOffer(version: $0.version, minimumEngineVersion: $0.minimumEngineVersion, origin: .feed($0, feed)) }
-                })
-            }
+            transfer(feed.url, limit: LoomPluginUpdateIndex.byteLimit, timeout: Self.feedTimeout, completion: decodeTransfer(completion) { data in
+                try LoomPluginUpdateIndex.entries(data, feed: feed).mapValues {
+                    LoomPluginUpdateOffer(version: $0.version, minimumEngineVersion: $0.minimumEngineVersion, origin: .feed($0, feed))
+                }
+            })
         case .catalog:
-            guard let catalog else {
-                completion(.failure(LoomPluginError.unavailable("The plugin catalog is unavailable")))
-                return
-            }
+            guard let catalog else { completion(.failure(LoomPluginError.unavailable("The plugin catalog is unavailable"))); return }
             track(catalog.index) { result in
                 completion(result.map { entries in
                     Dictionary(entries.map { ($0.id, LoomPluginUpdateOffer(version: $0.version, minimumEngineVersion: nil, origin: .catalog($0))) },
@@ -602,46 +516,26 @@ public final class LoomPluginUpdater {
     private func download(_ offer: LoomPluginUpdateOffer, signer: String, completion: @escaping (Result<LoomPluginPackage, Error>) -> Void) {
         switch offer.origin {
         case let .feed(entry, feed):
-            download(entry, feed: feed, signer: signer, completion: completion)
+            guard let url = feed.packageURL(entry.url) else {
+                completion(.failure(LoomPluginError.invalid("The update's url isn't a release asset of the plugin's repository"))); return
+            }
+            transfer(url, limit: entry.size, timeout: Self.packageTimeout, completion: decodeTransfer(completion) { [verifier, compile, importModel] data in
+                try Self.verifiedPackage(data, entry: entry, signer: signer, verifier: verifier, compile: compile, importModel: importModel)
+            })
         case let .catalog(entry):
-            guard let catalog else {
-                completion(.failure(LoomPluginError.unavailable("The plugin catalog is unavailable")))
-                return
-            }
-            track({ catalog.archive(entry, $0) }) { [queue] result in
-                queue.async {
-                    let package = result.flatMap { bytes in
-                        Result { try Self.catalogPackage(bytes, entry: entry, signer: signer, build: catalog.build) }
-                    }
-                    DispatchQueue.main.async { completion(package) }
-                }
-            }
+            guard let catalog else { completion(.failure(LoomPluginError.unavailable("The plugin catalog is unavailable"))); return }
+            track({ catalog.archive(entry, $0) }, completion: decodeTransfer(completion) { bytes in
+                try Self.catalogPackage(bytes, entry: entry, signer: signer, build: catalog.build)
+            })
         }
     }
 
-    private func loadIndex(_ feed: LoomPluginUpdateFeed, completion: @escaping (Result<[String: LoomPluginUpdateIndex.Entry], Error>) -> Void) {
-        transfer(feed.url, limit: LoomPluginUpdateIndex.byteLimit, timeout: Self.feedTimeout) { [queue] result in
+    private func decodeTransfer<Output>(_ completion: @escaping (Result<Output, Error>) -> Void,
+                                        _ decode: @escaping (Data) throws -> Output) -> (Result<Data, Error>) -> Void {
+        { [queue] result in
             queue.async {
-                let entries = result.flatMap { data in Result { try LoomPluginUpdateIndex.entries(data, feed: feed) } }
-                DispatchQueue.main.async { completion(entries) }
-            }
-        }
-    }
-
-    private func download(_ entry: LoomPluginUpdateIndex.Entry, feed: LoomPluginUpdateFeed, signer: String,
-                          completion: @escaping (Result<LoomPluginPackage, Error>) -> Void) {
-        guard let url = feed.packageURL(entry.url) else {
-            completion(.failure(LoomPluginError.invalid("The update's url isn't a release asset of the plugin's repository")))
-            return
-        }
-        transfer(url, limit: entry.size, timeout: Self.packageTimeout) { [queue, verifier, compile, importModel] result in
-            queue.async {
-                let package = result.flatMap { bytes in
-                    Result {
-                        try Self.verifiedPackage(bytes, entry: entry, signer: signer, verifier: verifier, compile: compile, importModel: importModel)
-                    }
-                }
-                DispatchQueue.main.async { completion(package) }
+                let decoded = result.flatMap { data in Result { try decode(data) } }
+                DispatchQueue.main.async { completion(decoded) }
             }
         }
     }

@@ -1,0 +1,585 @@
+{
+  "width": 340,
+  "height": 680,
+  "state": {
+    "blocks": [
+      {
+        "kind": "code",
+        "index": 0,
+        "x": 10,
+        "y": 10,
+        "w": 300,
+        "h": 70,
+        "ink": "#2481cc",
+        "fill": "#2481cc22",
+        "radius": 6,
+        "header": "swift",
+        "headerHeight": 22
+      },
+      {
+        "kind": "quote",
+        "x": 10,
+        "y": 90,
+        "w": 300,
+        "h": 40,
+        "ink": "#ff5a7a",
+        "bar": 3,
+        "radius": 6,
+        "rtl": false,
+        "icon": true
+      },
+      {
+        "kind": "quote",
+        "index": 2,
+        "x": 10,
+        "y": 140,
+        "w": 300,
+        "h": 40,
+        "ink": "#56ab2f",
+        "bar": 3,
+        "radius": 6,
+        "rtl": false,
+        "expanded": false
+      },
+      {
+        "kind": "details",
+        "index": 3,
+        "x": 10,
+        "y": 190,
+        "w": 300,
+        "h": 30,
+        "ink": "#000000",
+        "inset": 4,
+        "rtl": false,
+        "expanded": true,
+        "title": {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 24
+        }
+      },
+      {
+        "kind": "mark",
+        "open": true,
+        "x": 10,
+        "y": 230,
+        "w": 12,
+        "h": 10,
+        "ink": "#2481cc"
+      },
+      {
+        "kind": "bullet",
+        "x": 30,
+        "y": 232,
+        "w": 6,
+        "h": 6,
+        "ink": "#000000"
+      },
+      {
+        "kind": "number",
+        "text": "12.",
+        "x": 50,
+        "y": 226,
+        "w": 18,
+        "h": 18,
+        "ink": "#555555"
+      },
+      {
+        "kind": "check",
+        "checked": true,
+        "x": 80,
+        "y": 226,
+        "w": 16,
+        "h": 16,
+        "ink": "#ffffff",
+        "fill": "#2481cc"
+      },
+      {
+        "kind": "check",
+        "checked": false,
+        "x": 100,
+        "y": 226,
+        "w": 16,
+        "h": 16,
+        "border": "#999999"
+      },
+      {
+        "kind": "formula",
+        "index": 9,
+        "image": "icon.newsThumbPlay",
+        "x": 130,
+        "y": 222,
+        "w": 60,
+        "h": 24,
+        "clip": true,
+        "placement": {
+          "x": 0,
+          "y": 0,
+          "w": 60,
+          "h": 24
+        }
+      },
+      {
+        "kind": "media",
+        "x": 200,
+        "y": 222,
+        "w": 60,
+        "h": 40,
+        "radius": 8
+      },
+      {
+        "kind": "rule",
+        "x": 10,
+        "y": 270,
+        "w": 300,
+        "h": 1,
+        "ink": "#cccccc"
+      }
+    ],
+    "buttonPalette": {
+      "inlineInk": "#2481cc",
+      "link": "#2481cc",
+      "primaryInk": "#ffffff",
+      "danger": "#ff3b30",
+      "success": "#34c759",
+      "ink": "#2481cc",
+      "primaryFill": "#2481cc",
+      "inlineFill": "#2481cc22",
+      "fill": "#2481cc1a"
+    },
+    "articleButtons": [
+      {
+        "id": "btn1",
+        "x": 10,
+        "y": 280,
+        "w": 100,
+        "h": 32,
+        "spans": [
+          {
+            "text": "Button 1",
+            "size": 14,
+            "color": "#2481cc",
+            "weight": "medium"
+          }
+        ],
+        "enabled": true,
+        "inline": false,
+        "plain": false,
+        "link": false,
+        "style": null,
+        "emojiOnly": false,
+        "labelPad": 8,
+        "labelWidth": 60,
+        "labelHeight": 18,
+        "ascent": 13,
+        "strike": [],
+        "icon": null,
+        "iconWidth": 10,
+        "iconHeight": 10,
+        "label": "Button 1"
+      },
+      {
+        "id": "btn2",
+        "x": 120,
+        "y": 280,
+        "w": 100,
+        "h": 32,
+        "spans": [
+          {
+            "text": "Button 2",
+            "size": 14,
+            "color": "#2481cc",
+            "weight": "medium"
+          }
+        ],
+        "enabled": true,
+        "inline": false,
+        "plain": false,
+        "link": false,
+        "style": "primary",
+        "emojiOnly": false,
+        "labelPad": 8,
+        "labelWidth": 60,
+        "labelHeight": 18,
+        "ascent": 13,
+        "strike": [],
+        "icon": null,
+        "iconWidth": 10,
+        "iconHeight": 10,
+        "label": "Button 2"
+      },
+      {
+        "id": "btn3",
+        "x": 230,
+        "y": 280,
+        "w": 90,
+        "h": 32,
+        "spans": [
+          {
+            "text": "Button 3",
+            "size": 14,
+            "color": "#2481cc",
+            "weight": "medium"
+          }
+        ],
+        "enabled": true,
+        "inline": false,
+        "plain": false,
+        "link": false,
+        "style": "danger",
+        "emojiOnly": false,
+        "labelPad": 8,
+        "labelWidth": 60,
+        "labelHeight": 18,
+        "ascent": 13,
+        "strike": [
+          [
+            10,
+            50
+          ]
+        ],
+        "icon": null,
+        "iconWidth": 10,
+        "iconHeight": 10,
+        "label": "Button 3"
+      },
+      {
+        "id": "btn4",
+        "x": 10,
+        "y": 320,
+        "w": 100,
+        "h": 32,
+        "spans": [
+          {
+            "text": "Button 4",
+            "size": 14,
+            "color": "#2481cc",
+            "weight": "medium"
+          }
+        ],
+        "enabled": false,
+        "inline": false,
+        "plain": false,
+        "link": false,
+        "style": null,
+        "emojiOnly": false,
+        "labelPad": 8,
+        "labelWidth": 60,
+        "labelHeight": 18,
+        "ascent": 13,
+        "strike": [],
+        "icon": null,
+        "iconWidth": 10,
+        "iconHeight": 10,
+        "label": "Button 4"
+      },
+      {
+        "id": "btn5",
+        "x": 120,
+        "y": 320,
+        "w": 100,
+        "h": 32,
+        "spans": [
+          {
+            "text": "Button 5",
+            "size": 14,
+            "color": "#2481cc",
+            "weight": "medium"
+          }
+        ],
+        "enabled": true,
+        "inline": false,
+        "plain": false,
+        "link": false,
+        "style": null,
+        "emojiOnly": false,
+        "labelPad": 8,
+        "labelWidth": 60,
+        "labelHeight": 18,
+        "ascent": 13,
+        "strike": [],
+        "icon": "Icon_CopyCode",
+        "iconWidth": 12,
+        "iconHeight": 12,
+        "label": "Button 5"
+      }
+    ],
+    "paragraphs": [
+      {
+        "id": "p1",
+        "kind": "text",
+        "x": 10,
+        "y": 360,
+        "w": 300,
+        "h": 40,
+        "spans": [
+          {
+            "text": "Plain paragraph text that the host measured.",
+            "size": 15,
+            "color": "#000000"
+          }
+        ],
+        "marks": [],
+        "buttons": [],
+        "formulas": []
+      },
+      {
+        "id": "p2",
+        "kind": "text",
+        "x": 10,
+        "y": 400,
+        "w": 300,
+        "h": 60,
+        "spans": [
+          {
+            "text": "Marked words and a formula",
+            "size": 15,
+            "color": "#000000"
+          }
+        ],
+        "marks": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 60,
+            "h": 18,
+            "color": "#ffeb3b88"
+          }
+        ],
+        "buttons": [
+          {
+            "id": "btn6",
+            "x": 0,
+            "y": 24,
+            "w": 80,
+            "h": 32,
+            "spans": [
+              {
+                "text": "Button 6",
+                "size": 14,
+                "color": "#2481cc",
+                "weight": "medium"
+              }
+            ],
+            "enabled": true,
+            "inline": true,
+            "plain": false,
+            "link": false,
+            "style": null,
+            "emojiOnly": false,
+            "labelPad": 8,
+            "labelWidth": 60,
+            "labelHeight": 18,
+            "ascent": 13,
+            "strike": [],
+            "icon": null,
+            "iconWidth": 10,
+            "iconHeight": 10,
+            "label": "Button 6"
+          }
+        ],
+        "formulas": [
+          {
+            "source": "icon.newsThumbPlay",
+            "x": 200,
+            "y": 0,
+            "w": 30,
+            "h": 18
+          }
+        ]
+      },
+      {
+        "id": "unsupported",
+        "kind": "unsupported",
+        "x": 10,
+        "y": 470,
+        "w": 300,
+        "h": 56,
+        "row": {
+          "y": 0,
+          "h": 56
+        },
+        "icon": {
+          "x": 8,
+          "y": 12,
+          "w": 32,
+          "h": 32
+        },
+        "labelGap": 10,
+        "lineGap": 2,
+        "title": {
+          "spans": [
+            {
+              "text": "Unsupported block",
+              "size": 14,
+              "color": "#000000",
+              "weight": "semibold"
+            }
+          ],
+          "color": "#000000",
+          "h": 18
+        },
+        "subtitle": {
+          "spans": [
+            {
+              "text": "Open in browser",
+              "size": 12,
+              "color": "#777777"
+            }
+          ],
+          "color": "#777777",
+          "h": 15
+        },
+        "pill": {
+          "x": 220,
+          "y": 14,
+          "w": 70,
+          "h": 28
+        },
+        "action": {
+          "spans": [
+            {
+              "text": "Open",
+              "size": 13,
+              "color": "#ffffff",
+              "weight": "medium"
+            }
+          ],
+          "color": "#ffffff",
+          "w": 34,
+          "h": 16
+        },
+        "iconBackground": "#2481cc33",
+        "iconForeground": "#2481cc",
+        "background": "#2481cc"
+      }
+    ],
+    "tables": [
+      {
+        "index": 0,
+        "x": 10,
+        "y": 540,
+        "w": 300,
+        "h": 110,
+        "contentWidth": 450,
+        "scrolls": true,
+        "bordered": true,
+        "titleHeight": 0,
+        "title": {
+          "x": 0,
+          "y": 0
+        },
+        "outer": {
+          "x": 0,
+          "y": 0,
+          "w": 450,
+          "h": 90
+        },
+        "ink": "#cccccc",
+        "radius": 6,
+        "cells": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 150,
+            "h": 30,
+            "fill": "#eeeeee"
+          },
+          {
+            "x": 150,
+            "y": 0,
+            "w": 150,
+            "h": 30,
+            "fill": "#eeeeee"
+          },
+          {
+            "x": 300,
+            "y": 0,
+            "w": 150,
+            "h": 30,
+            "fill": "#eeeeee"
+          }
+        ],
+        "lines": [
+          {
+            "x": 0,
+            "y": 30,
+            "w": 450,
+            "h": 1
+          },
+          {
+            "x": 150,
+            "y": 0,
+            "w": 1,
+            "h": 90
+          },
+          {
+            "x": 300,
+            "y": 0,
+            "w": 1,
+            "h": 90
+          }
+        ]
+      }
+    ],
+    "tableText": [
+      {
+        "title": [],
+        "cells": [
+          {
+            "index": 0,
+            "x": 0,
+            "y": 0,
+            "w": 150,
+            "h": 30,
+            "paragraphs": [
+              {
+                "id": "c0",
+                "kind": "text",
+                "x": 6,
+                "y": 6,
+                "w": 140,
+                "h": 18,
+                "spans": [
+                  {
+                    "text": "Header A",
+                    "size": 13,
+                    "color": "#000000",
+                    "weight": "semibold"
+                  }
+                ],
+                "marks": [],
+                "buttons": [],
+                "formulas": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "highlights": [
+      {
+        "key": 1,
+        "rect": {
+          "x": 14,
+          "y": 362,
+          "w": 80,
+          "h": 18
+        },
+        "ink": "#2481cc"
+      }
+    ],
+    "placeholder": "#e0e0e0",
+    "foreground": "#000000",
+    "scale": 2
+  },
+  "scenarios": {
+    "article": {},
+    "pressed": {
+      "state": {
+        "pressedButton": "btn1"
+      }
+    }
+  }
+}

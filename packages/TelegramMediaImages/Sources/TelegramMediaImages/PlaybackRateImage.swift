@@ -1,24 +1,21 @@
 import AppKit
 import CoreText
 import LoomUI
-import TGUIKit
+import LoomAppKit; import FoundationUtils
+import TelegramTheme
 
 public func optionsRateImage(rate: String, color: NSColor, isLarge: Bool) -> CGImage {
     let dimension: CGFloat = isLarge ? 30 : 24
-    return generateImage(CGSize(width: dimension, height: dimension), rotatedContext: { size, context in
+    return LoomRaster.image(in: CGSize(width: dimension, height: dimension).bounds, scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { [size = CGSize(width: dimension, height: dimension)] context in
         context.clear(size.bounds)
         let imageName = isLarge ? "playspeed_30" : "playspeed_24"
-        if let image = NSImage(named: imageName)?.precomposed(color) {
+        if let image = TelegramVectorIcons.named(imageName)?.precomposed(color) {
             context.draw(image, in: size.bounds)
         }
 
-        let text = NSMutableAttributedString(string: rate, font: .semibold(isLarge ? 11 : 10), textColor: color)
-        if rate.count >= 3 {
-            let kern: CGFloat = rate == "0.5x" ? -0.8 : -0.5
-            text.addAttribute(.kern, value: kern as NSNumber, range: NSRange(location: 0, length: text.length))
-        }
-
-        guard let layout = TextSystem.shapeAttributedText(text, maxWidth: size.width, alignment: .natural, lineLimit: 1, truncation: .middle),
+        let kern: CGFloat? = rate.count >= 3 ? (rate == "0.5x" ? -0.8 : -0.5) : nil
+        let text = LoomCoreTextBackend.Label(rate, font: .semibold(isLarge ? 11 : 10), color: color, kern: kern)
+        guard let layout = text.layout(width: size.width, lineLimit: 1, alignment: .natural, truncation: .middle),
               let line = layout.lines.first else { return }
         let lineSize = CGSize(width: layout.size.width, height: layout.lineHeight)
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)

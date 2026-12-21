@@ -26,9 +26,8 @@ final class ComposerCodeBlockTests: XCTestCase {
     }
 
     private func editAndSave(_ state: ChatTextInputState) -> ChatTextInputState {
-        let box = state.makeAttributeString(addPreAsBlock: true)
-        let edited = ChatTextInputState(inputText: box.string, selectionRange: 0 ..< 0, attributes: chatTextAttributes(from: box))
-        return edited.subInputState(from: NSMakeRange(0, box.length))
+        let box = state.textInputState().fencingPreBlocks.textInputState()
+        return box.subInputState(from: NSMakeRange(0, box.inputText.utf16.count))
     }
 
     private func send(_ text: String) -> ChatTextInputState {
@@ -57,6 +56,17 @@ final class ComposerCodeBlockTests: XCTestCase {
         assertRoundTrip(code, [.pre(0 ..< code.utf16.count, "python")])
         assertRoundTrip("x", [.pre(0 ..< 1, "swift")])
         assertRoundTrip("one line", [.pre(0 ..< 8, nil)])
+    }
+
+    func testEditingLongUnicodeCodeUsesOneMoreBacktickThanTheLongestRun() {
+        let code = String(repeating: "👩‍💻 e\u{301} `` value\n", count: 160) + "`````😀```"
+        let text = "✍️ " + code + " done"
+        let start = "✍️ ".utf16.count
+        let attributes: [ChatTextInputAttribute] = [.pre(start ..< start + code.utf16.count, "swift")]
+        let original = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: attributes)
+        let box = original.textInputState().fencingPreBlocks
+        XCTAssertEqual(box.string, "✍️ ``````swift\n" + code + "`````` done")
+        assertRoundTrip(text, attributes)
     }
 
     func testEditingKeepsEveryBacktick() {
@@ -115,6 +125,24 @@ final class ComposerCodeBlockTests: XCTestCase {
         XCTAssertEqual(entities(two), [Entity(kind: "pre", range: 0 ..< 1, value: ""), Entity(kind: "pre", range: 3 ..< 4, value: "")])
     }
 
+    func testEntityImmediatelyAfterATypedFenceUsesTheSentRange() {
+        let text = "```a```bold"
+        let draft = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [.bold(7 ..< 11)])
+        let sent = draft.subInputState(from: NSRange(location: 0, length: text.utf16.count))
+        XCTAssertEqual(sent.inputText, "abold")
+        XCTAssertEqual(sent.attributes, [.bold(1 ..< 5), .pre(0 ..< 1, "")])
+    }
+
+    func testLinkAfterTwoTypedFencesUsesSentUTF16Offsets() {
+        let prefix = "```swift\n😀``` and ```x```"
+        let text = prefix + "link"
+        let url = "https://example.org"
+        let draft = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [.url(prefix.utf16.count ..< text.utf16.count, url)])
+        let sent = draft.subInputState(from: NSRange(location: 0, length: text.utf16.count))
+        XCTAssertEqual(sent.inputText, "😀 and xlink")
+        XCTAssertEqual(sent.attributes, [.pre(0 ..< 2, "swift"), .pre(7 ..< 8, ""), .url(8 ..< 12, url)])
+    }
+
     func testTypedFencesOfDifferentLengthKeepTheExtraBackticks() {
         let longer = send("```a````")
         XCTAssertEqual(longer.inputText, "a`")
@@ -122,6 +150,131 @@ final class ComposerCodeBlockTests: XCTestCase {
         let long = send("`````\na ``` b\n`````")
         XCTAssertEqual(long.inputText, "a ``` b")
         XCTAssertEqual(entities(long), [Entity(kind: "pre", range: 0 ..< 7, value: "")])
+    }
+
+    func testListContinuationDistinguishesCodeFromOtherMarkdown() {
+        let paragraph = "Try **this** plan and see __emphasis__ works.\n"
+        let prefix = String(repeating: paragraph, count: 70)
+        let item = NSAttributedString(string: prefix + "8. Task 😀")
+        let next = continueBulletListIfNeeded(text: item, insertionPoint: item.length)
+        XCTAssertEqual(next?.0.string, item.string + "\n9. ")
+        XCTAssertEqual(next?.1, item.length + 4)
+        let fenced = NSAttributedString(string: "```\n" + item.string)
+        XCTAssertNil(continueBulletListIfNeeded(text: fenced, insertionPoint: fenced.length))
+        let inline = NSAttributedString(string: "word `code --")
+        XCTAssertTrue(isInsideCode(inline, range: NSRange(location: inline.length - 2, length: 2)))
+        let plain = NSAttributedString(string: "word **bold** --")
+        XCTAssertFalse(isInsideCode(plain, range: NSRange(location: plain.length - 2, length: 2)))
+    }
+
+    func testListAndDashConversionAfterManyMarkdownRanges() throws {
+        let line = "Try **this** plan and `code` __now__ ☕️.\u{2028}"
+        let prefix = String(repeating: line, count: 90)
+        let list = NSAttributedString(string: prefix + "3. Task 😀")
+        let next = try XCTUnwrap(continueBulletListIfNeeded(text: list, insertionPoint: list.length))
+        XCTAssertEqual(next.0.string, list.string + "\n4. ")
+        XCTAssertEqual(next.1, next.0.length)
+
+        let fenced = NSAttributedString(string: prefix + "```swift\u{fffc}value\n3. Task 😀")
+        XCTAssertNil(continueBulletListIfNeeded(text: fenced, insertionPoint: fenced.length))
+        for (suffix, inCode) in [("plain --", false), ("`code --", true), ("||hidden|| --", false), ("```\ncode\n``` --", false)] {
+            let draft = NSAttributedString(string: prefix + suffix)
+            XCTAssertEqual(isInsideCode(draft, range: NSMakeRange(draft.length - 2, 2)), inCode)
+        }
+    }
+
+    func testSendingMarkdownTrimsFormattingToTheRemainingText() {
+        let empty = send("**   **")
+        XCTAssertEqual(empty.inputText, "")
+        XCTAssertTrue(empty.attributes.isEmpty)
+        XCTAssertTrue(empty.messageTextEntities([]).isEmpty)
+
+        let surrounded = send("** \t ** __🚉__ ||  ||")
+        XCTAssertEqual(surrounded.inputText, "🚉")
+        XCTAssertEqual(surrounded.attributes, [.italic(0 ..< 2)])
+        XCTAssertEqual(surrounded.messageTextEntities([]).map(\.range), [0 ..< 2])
+
+        let padded = send("**\u{3000}Hi** __👩‍💻\u{a0}__")
+        XCTAssertEqual(padded.inputText, "Hi 👩‍💻")
+        XCTAssertEqual(padded.attributes, [.bold(0 ..< 2), .italic(3 ..< 8)])
+
+        let joined = send("**\u{600} **")
+        XCTAssertEqual(joined.inputText, "\u{600}")
+        XCTAssertEqual(joined.attributes, [.bold(0 ..< 1)])
+    }
+
+    func testSendingInterleavedMarkdownKeepsLinksAndEnclosingQuotesAtTheirUTF16Offsets() {
+        let inputRow = "😀 **one** __two__ ```swift\nx``` end"
+        let sentRow = "😀 one __two__ x end"
+        let count = 24
+        let text = Array(repeating: inputRow, count: count).joined(separator: "\n")
+        let expected = Array(repeating: sentRow, count: count).joined(separator: "\n")
+        func span(_ token: String, in row: String, at index: Int) -> Range<Int> {
+            let range = (row as NSString).range(of: token)
+            let start = index * (row.utf16.count + 1) + range.location
+            return start ..< start + range.length
+        }
+        for quoted in [false, true] {
+            var input = [ChatTextInputAttribute]()
+            var output = [ChatTextInputAttribute]()
+            for i in 0 ..< count {
+                let url = "https://example.org/\(i)"
+                input.append(.url(span("two", in: inputRow, at: i), url))
+                input.append(.underline(span("end", in: inputRow, at: i)))
+                output.append(.bold(span("one", in: sentRow, at: i)))
+                output.append(.url(span("two", in: sentRow, at: i), url))
+                output.append(.pre(span("x", in: sentRow, at: i), "swift"))
+                output.append(.underline(span("end", in: sentRow, at: i)))
+                if quoted {
+                    input.append(.quote(span("```swift\nx```", in: inputRow, at: i), true))
+                    output.append(.quote(span("x", in: sentRow, at: i), true))
+                }
+            }
+            if quoted {
+                input.append(.analyticsExcluded(0 ..< 2))
+                output.append(.analyticsExcluded(0 ..< expected.utf16.count))
+            }
+            let draft = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: input)
+            let sent = draft.subInputState(from: NSMakeRange(0, text.utf16.count))
+            XCTAssertEqual(sent.inputText, expected)
+            XCTAssertEqual(sent.attributes, output.sorted())
+        }
+    }
+
+    func testExplicitLinkInsideSecondMarkdownSpanSurvivesSending() {
+        let text = "**one** __two__"
+        let url = "https://example.org"
+        let draft = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [.url(10 ..< 13, url)])
+        let sent = draft.subInputState(from: NSRange(location: 0, length: text.utf16.count))
+        XCTAssertEqual(sent.inputText, "one __two__")
+        XCTAssertEqual(sent.attributes, [.bold(0 ..< 3), .url(6 ..< 9, url)])
+        XCTAssertTrue(sent.attributes.allSatisfy { $0.range.upperBound <= sent.inputText.utf16.count })
+    }
+
+    func testOnlyTheLinkedSpanIsExcludedFromConsecutiveMarkdown() {
+        let text = "**😀** __two__ ~~three~~"
+        let url = "https://example.org"
+        let draft = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [.url(17 ..< 22, url)])
+        let sent = draft.subInputState(from: NSRange(location: 0, length: text.utf16.count))
+        XCTAssertEqual(sent.inputText, "😀 two ~~three~~")
+        XCTAssertEqual(sent.attributes, [.bold(0 ..< 2), .italic(3 ..< 6), .url(9 ..< 14, url)])
+    }
+
+    func testFormattingOnSeparatorDoesNotCancelNeighboringMarkdown() {
+        let text = "**😀** __two__"
+        let draft = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [.underline(6 ..< 7)])
+        let sent = draft.subInputState(from: NSRange(location: 0, length: text.utf16.count))
+        XCTAssertEqual(sent.inputText, "😀 two")
+        XCTAssertEqual(sent.attributes.sorted { $0.range.lowerBound < $1.range.lowerBound }, [.bold(0 ..< 2), .underline(2 ..< 3), .italic(3 ..< 6)])
+    }
+
+    func testLinkOnPunctuationAfterTypedFenceKeepsItsSentPosition() {
+        let text = "```\nabc```. More"
+        let url = "https://example.org"
+        let draft = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [.url(10 ..< 16, url)])
+        let sent = draft.subInputState(from: NSRange(location: 0, length: text.utf16.count))
+        XCTAssertEqual(sent.inputText, "abc. More")
+        XCTAssertEqual(sent.attributes, [.pre(0 ..< 3, ""), .url(3 ..< 9, url)])
     }
 
     func testDraftWithoutBackticksKeepsExplicitLiteralRanges() {
@@ -138,6 +291,36 @@ final class ComposerCodeBlockTests: XCTestCase {
         XCTAssertEqual(draft.literalRanges, normalized.literalRanges)
     }
 
+    func testSendingLongPlainTextKeepsFormattingAndFindsEachTrailingDelimiter() {
+        let prefix = String(repeating: "🌏 hello ", count: 400)
+        let start = prefix.utf16.count
+        let span = start ..< start + 2
+        let cases: [(String, ChatTextInputAttribute)] = [
+            ("**", .bold(span)), ("__", .italic(span)), ("~~", .strikethrough(span)),
+            ("||", .spoiler(span)), ("`", .code(span))
+        ]
+        for (marker, attribute) in cases {
+            let sent = send(prefix + marker + "😀" + marker)
+            XCTAssertEqual(sent.inputText, prefix + "😀")
+            XCTAssertEqual(sent.attributes, [attribute])
+        }
+        let text = " " + prefix + "\u{2028}😀  "
+        let draft = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [.underline(1 ..< 3)])
+        let plain = draft.subInputState(from: NSRange(location: 0, length: text.utf16.count))
+        XCTAssertEqual(plain.inputText, prefix + "\n😀")
+        XCTAssertEqual(plain.attributes, [.underline(0 ..< 2)])
+    }
+
+    func testUnformattedASCIISlicesTrimOnlyOuterWhitespace() {
+        let whitespace = " \t\n\u{b}\u{c}\r\n"
+        let text = whitespace + "a" + whitespace + "b" + whitespace
+        XCTAssertEqual(send(text).inputText, "a" + whitespace + "b")
+        XCTAssertEqual(send(whitespace).inputText, "")
+        let marked = send(whitespace + "**abc**" + whitespace)
+        XCTAssertEqual(marked.inputText, "abc")
+        XCTAssertEqual(marked.attributes, [.bold(0 ..< 3)])
+    }
+
     func testPlainAndAttributedDraftsProjectTheSameUTF16Selection() {
         let sample = "  🌎 **bold** \u{2028}Cafe\u{301}  "
         let end = sample.utf16.count
@@ -152,6 +335,22 @@ final class ComposerCodeBlockTests: XCTestCase {
                 XCTAssertEqual(actual.attributes, expected.attributes)
                 XCTAssertEqual(actual.selectionRange, expected.selectionRange)
             }
+        }
+    }
+
+    func testUnformattedUnicodeMatchesAttributedTrimmingAtGraphemeEdges() {
+        let samples = [
+            "  中文  ", "🌏\u{2028}東京\u{fffc}niño", " \u{301}a \u{301} ", " \u{fe0f}x\r\n",
+            "\u{3000}☕️\u{a0}", "אבגד\u{200b}\u{205f}", " \u{301}**hi**\u{2009}", "x\u{fffc}\u{301}",
+            "  👩‍💻\t", "\u{2028}\u{fffc}\u{2028}", "  \u{301} ", "𝄞\u{0000}text"
+        ]
+        for sample in samples {
+            let end = sample.utf16.count
+            let rich = ChatTextInputState(inputText: sample + "x", selectionRange: 0 ..< 0, attributes: [.bold(end ..< end + 1)])
+            let expected = rich.subInputState(from: NSRange(location: 0, length: end))
+            let plain = send(sample)
+            XCTAssertEqual(Array(plain.inputText.utf16), Array(expected.inputText.utf16), sample.debugDescription)
+            XCTAssertEqual(plain.attributes, expected.attributes)
         }
     }
 

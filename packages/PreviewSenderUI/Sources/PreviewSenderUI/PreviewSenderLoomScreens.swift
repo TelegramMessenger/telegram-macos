@@ -1,19 +1,17 @@
-import BasicAlerts
 import AppAnalytics
 import ChatHistoryModel
 import Cocoa
 import InputDataUI
 import InputView
+import InputTextView
 import Postbox
+import TelegramMedia
 import SwiftSignalKit
-import TGUIKit
+import LoomAppKit
+import LoomUI
 import TelegramContext
 import TelegramCore
 import TelegramMediaResources
-import TelegramMediaImages
-import StickerPreview
-import MediaSenderTypes
-import LottiePlayer
 import TelegramTheme
 import TelegramUtils
 
@@ -64,17 +62,12 @@ public struct PreviewSenderPaintRequest {
 }
 
 public struct PreviewSenderImageEditorHooks {
-    public var videoEditIcon: () -> NSImage? = { nil }
     public var originalUrl: (OpaqueEditedImageData) -> URL? = { _ in nil }
-    public var makePaintCanvasModal: (PreviewSenderPaintRequest) -> ModalViewController? = { _ in nil }
 
     public init() {}
 
     private static var _shared: PreviewSenderImageEditorHooks?
-
-    public static var shared: PreviewSenderImageEditorHooks {
-        _shared ?? PreviewSenderImageEditorHooks()
-    }
+    public static var shared: PreviewSenderImageEditorHooks { _shared ?? PreviewSenderImageEditorHooks() }
 
     public static func install(_ hooks: PreviewSenderImageEditorHooks) {
         assert(Thread.isMainThread, "PreviewSenderImageEditorHooks.install must be called on the main thread")
@@ -82,16 +75,11 @@ public struct PreviewSenderImageEditorHooks {
     }
 }
 
-public struct PreviewSenderEmojiSelectedItem : Equatable {
-    public enum Selection : Equatable {
-        case normal
-        case transparent
-    }
-    public enum Source : Equatable {
-        case builtin(String)
-        case custom(Int64)
-    }
-    public let source : Source
+public struct PreviewSenderEmojiSelectedItem: Equatable {
+    public typealias Source = ChatEmojiSelection.Source
+    public typealias Selection = ChatEmojiSelection.Style
+
+    public let source: Source
     public let type: Selection
     public init(source: Source, type: Selection) {
         self.source = source
@@ -100,10 +88,10 @@ public struct PreviewSenderEmojiSelectedItem : Equatable {
 }
 
 public struct PreviewSenderEmojies {
-    public let controller: ViewController
+    public let controller: LoomScreenHost
     public let update: (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, AnyObject) -> Void
 
-    public init(controller: ViewController, update: @escaping (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, AnyObject) -> Void) {
+    public init(controller: LoomScreenHost, update: @escaping (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, AnyObject) -> Void) {
         self.controller = controller
         self.update = update
     }
@@ -112,7 +100,6 @@ public struct PreviewSenderEmojies {
 public struct PreviewSenderSchedule {
     public let date: Date
     public let repeatPeriod: Int32?
-
     public init(date: Date, repeatPeriod: Int32? = nil) {
         self.date = date
         self.repeatPeriod = repeatPeriod
@@ -122,17 +109,14 @@ public struct PreviewSenderSchedule {
 public struct PreviewSenderDeferredSendAction {
     public let isAvailable: () -> Bool
     public let takeIfCurrent: () -> Bool
-
     public init(isAvailable: @escaping () -> Bool, takeIfCurrent: @escaping () -> Bool) {
         self.isAvailable = isAvailable
         self.takeIfCurrent = takeIfCurrent
     }
 }
 
-public enum PreviewSenderSendMode {
-    case scheduled
-    case normal
-    case disabled
+public enum PreviewSenderSendMode: String {
+    case scheduled, normal, disabled
 }
 
 public protocol PreviewSenderAgentGlowHost: AnyObject {
@@ -141,25 +125,15 @@ public protocol PreviewSenderAgentGlowHost: AnyObject {
 }
 
 public protocol PreviewSenderDocumentPasteCoordinator: AnyObject {
-    func paste(_ signal: Signal<NSAttributedString, NoError>, chatSession: any PreviewSenderChatSession, completion: @escaping (NSAttributedString, (NSAttributedString) -> Void) -> Void)
+    func paste(_ signal: Signal<RichTextPaste, NoError>, chatSession: any PreviewSenderChatSession, completion: @escaping (RichTextPaste, (Updated_ChatTextInputState) -> Void) -> Void)
     func dispose()
 }
 
-public protocol PreviewSenderMediaParametersHost: AnyObject {
-    func makeLabelsForWidth(_ width: CGFloat)
-}
+public protocol PreviewSenderMediaParametersHost: AnyObject {}
 
 public protocol PreviewSenderMediaContentViewHost: AnyObject {
-    var view: NSView { get }
-    var contentIdentifier: String { get }
-    func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parameters: (any PreviewSenderMediaParametersHost)?, animated: Bool, positionFlags: LayoutPositionFlags?)
-    func previewMediaIfPossible() -> Bool
-    func interactionContentView(for innerId: AnyHashable, animateIn: Bool) -> NSView
-    func willRemove()
-    func shake()
-    func quickPreviewMedia(includeExtendedTypes: Bool) -> (QuickPreviewMedia, NSView?)?
-    func setBackgroundColor(_ color: NSColor)
-    func setNeedsDisplay(_ value: Bool)
+    var view: LoomView { get }
+    func update(with media: Media, size: NSSize, parameters: (any PreviewSenderMediaParametersHost)?)
 }
 
 public protocol PreviewSenderGroupedLayoutHost: AnyObject {
@@ -168,7 +142,6 @@ public protocol PreviewSenderGroupedLayoutHost: AnyObject {
     var dimensions: NSSize { get }
     func measure(_ size: NSSize, preview: Bool)
     func frame(at index: Int) -> NSRect
-    func moveItemIfNeeded(at index: Int, point: NSPoint) -> Int?
 }
 
 public protocol PreviewSenderChatSession: AnyObject {
@@ -180,7 +153,6 @@ public protocol PreviewSenderChatSession: AnyObject {
     var isThreadMode: Bool { get }
     var isHistoryOrThreadMode: Bool { get }
     var hasCustomChatContents: Bool { get }
-    var canScheduleInMenu: Bool { get }
     var sendMode: PreviewSenderSendMode { get }
     var cachedData: CachedPeerData? { get }
     var threadInfo: MessageHistoryThreadData? { get }
@@ -196,7 +168,6 @@ public protocol PreviewSenderChatSession: AnyObject {
     var chatMessageEffect: ChatInterfaceMessageEffect? { get }
     var contextMessageEffect: ChatInterfaceMessageEffect? { get }
     var contextMessageEffectValue: AvailableMessageEffects.MessageEffect? { get }
-    var contextEffectiveInput: ChatTextInputState { get }
     var hasContextQueryResult: Bool { get }
 
     func setInheritedAnalyticsContext(_ analyticsContext: AnalyticsContext)
@@ -209,7 +180,7 @@ public protocol PreviewSenderChatSession: AnyObject {
     func setContextMessageEffect(_ effect: ChatInterfaceMessageEffect?)
     func removeContextMessageEffectRect()
     func setContextEffectiveInput(_ input: ChatTextInputState)
-    func appendContextAttributedText(_ text: NSAttributedString)
+    func appendContextText(_ text: Updated_ChatTextInputState)
     func replaceContextMention(peer: Peer, in textInputState: ChatTextInputState)
     func setContextMovePeerToInput(_ handler: @escaping (Peer) -> Void)
     func observeContextUpdates(_ handler: @escaping (ChatTextInputState, ChatTextInputState, Bool, Bool) -> Void) -> Disposable
@@ -225,29 +196,25 @@ public protocol PreviewSenderChatSession: AnyObject {
 }
 
 private final class PlaceholderPreviewSenderDocumentPasteCoordinator: PreviewSenderDocumentPasteCoordinator {
-    func paste(_ signal: Signal<NSAttributedString, NoError>, chatSession: any PreviewSenderChatSession, completion: @escaping (NSAttributedString, (NSAttributedString) -> Void) -> Void) {}
+    func paste(_ signal: Signal<RichTextPaste, NoError>, chatSession: any PreviewSenderChatSession, completion: @escaping (RichTextPaste, (Updated_ChatTextInputState) -> Void) -> Void) {}
     func dispose() {}
 }
 
 public struct PreviewSenderChatHooks {
     public var makeChatSession: (AnyObject) -> (any PreviewSenderChatSession)? = { _ in nil }
-    public var makeMediaContentView: (Media) -> (any PreviewSenderMediaContentViewHost)? = { _ in nil }
-    public var makeInteractiveContentView: () -> (any PreviewSenderMediaContentViewHost)? = { nil }
+    public var makeMediaContentView: (Media, any AccountContextProtocol) -> (any PreviewSenderMediaContentViewHost)? = { _, _ in nil }
     public var mediaContentIdentifier: (Media) -> String = { _ in "" }
     public var mediaContentSize: (Media, CGFloat) -> NSSize = { _, width in NSMakeSize(width, width) }
-    public var makeMediaParameters: (Media, any AccountContextProtocol, TelegramPresentationTheme, Bool, Int64?) -> (any PreviewSenderMediaParametersHost)? = { _, _, _, _, _ in nil }
-    public var makeGroupMediaParameters: (Media, Bool) -> (any PreviewSenderMediaParametersHost)? = { _, _ in nil }
+    public var makeMediaParameters: (Media, Bool, Int64?) -> (any PreviewSenderMediaParametersHost)? = { _, _, _ in nil }
     public var makeGroupedLayout: ([Message]) -> (any PreviewSenderGroupedLayoutHost)? = { _ in nil }
-    public var isMediaContentView: (NSView) -> Bool = { _ in false }
-    public var makeMessageEffectView: (Account, TelegramMediaFile, NSSize) -> NSView? = { _, _, _ in nil }
     public var makeMessageEffectsPanel: (any AccountContextProtocol, PeerId, [AvailableMessageEffects.MessageEffect], [PreviewSenderEmojiSelectedItem], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> Window? = { _, _, _, _, _, _, _, _, _ in nil }
     public var makeDocumentPasteCoordinator: () -> any PreviewSenderDocumentPasteCoordinator = { PlaceholderPreviewSenderDocumentPasteCoordinator() }
-    public var canProcessPasteboard: (NSPasteboard, any AccountContextProtocol) -> Bool = { _, _ in false }
-    public var pasteboardAttributedText: (NSPasteboard) -> Signal<NSAttributedString, NoError>? = { _ in nil }
-    public var pasteboardUrls: (NSPasteboard, any AccountContextProtocol) -> Signal<[URL], NoError> = { _, _ in .single([]) }
+    public var canProcessPasteboard: (PlatformPasteboard, any AccountContextProtocol) -> Bool = { _, _ in false }
+    public var pasteboardRichText: (PlatformPasteboard) -> Signal<RichTextPaste, NoError>? = { _ in nil }
+    public var pasteboardUrls: (PlatformPasteboard, any AccountContextProtocol) -> Signal<[URL], NoError> = { _, _ in .single([]) }
     public var swapEmojiQueryRange: (ChatTextInputState) -> Range<String.Index>? = { _ in nil }
     public var verifyChatSendPayment: (Window, String, String, String, String?, AnalyticsContext, @escaping (ConfirmResult) -> Void, @escaping () -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _, dismissed in dismissed() }
-    public var transformAgentCaption: (PeerId, ChatTextInputState) -> (marked: String, signal: Signal<String, NoError>)? = { _, _ in nil }
+    public var transformAgentCaption: (Int64, PeerId, ChatTextInputState) -> (marked: String, signal: Signal<String, NoError>)? = { _, _, _ in nil }
     public var decodeAgentCaption: (String, ChatTextInputState) -> ChatTextInputState? = { _, _ in nil }
     public var makeAgentGlow: (CALayer, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
     public var archiveResourceReady: (LocalFileArchiveMediaResource) -> Signal<Bool, NoError> = { _ in .single(false) }
@@ -256,10 +223,7 @@ public struct PreviewSenderChatHooks {
     public init() {}
 
     private static var _shared: PreviewSenderChatHooks?
-
-    public static var shared: PreviewSenderChatHooks {
-        _shared ?? PreviewSenderChatHooks()
-    }
+    public static var shared: PreviewSenderChatHooks { _shared ?? PreviewSenderChatHooks() }
 
     public static func install(_ hooks: PreviewSenderChatHooks) {
         assert(Thread.isMainThread, "PreviewSenderChatHooks.install must be called on the main thread")
@@ -270,32 +234,16 @@ public struct PreviewSenderChatHooks {
 public extension AppAction where Input == TelegramPresentationTheme, Output == PreviewSenderEmojies? {
     static var previewSenderMakeEmojies: Self { .init("previewSender.makeEmojies") }
 }
-
-public extension AppAction where Input == (PeerId, [PreviewSenderEmojiSelectedItem], (StickerPackItem, NSRect?) -> Void, NSView & StickerFramesCollector), Output == Void {
-    static var previewSenderShowMessageEffectsWindow: Self { .init("previewSender.showMessageEffectsWindow") }
-}
-
-public extension AppAction where Input == (URL, SelectionRectDimensions?, AnalyticsContext?, (URL, OpaqueEditedImageData?) -> Void, () -> Void, () -> Void, (ModalViewController?) -> Void), Output == Void {
+public extension AppAction where Input == (URL, CGSize?, AnalyticsContext?, (URL, OpaqueEditedImageData?) -> Void, () -> Void, () -> Void, (ModalPresentable?) -> Void), Output == Void {
     static var previewSenderLoadEditImageModal: Self { .init("previewSender.loadEditImageModal") }
 }
-
-public extension AppAction where Input == (URL, OpaqueEditedImageData?, Bool, Bool, CGImage, AnalyticsContext?, (URL, OpaqueEditedImageData?) -> Void, () -> Void, () -> Void), Output == ModalViewController? {
-    static var previewSenderMakeEditImageModal: Self { .init("previewSender.makeEditImageModal") }
-}
-
-public extension AppAction where Input == (URL, Any?, Bool, AnalyticsContext, () -> Void, (URL, Any?) -> Void), Output == ModalViewController? {
-    static var previewSenderMakeVideoEditorModal: Self { .init("previewSender.makeVideoEditorModal") }
-}
-
 public extension AppAction where Input == Void, Output == Signal<[AvailableMessageEffects.MessageEffect], NoError> {
     static var previewSenderAvailableMessageEffects: Self { .init("previewSender.availableMessageEffects") }
 }
 
 public enum PreviewSenderLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("media.paidprice", bundle: .module) { context, arguments in
-            let cancelled = arguments.native("cancelled", as: (() -> Void).self)
-            return MediaPaidPriceLoomLibrary.make(context: context, cancelled: cancelled)
-        }
+        LoomScreenRegistry.registerScreen("media.preview_sender", bundle: .module, requiresAccount: true) { _, args in AttachmentComposer.configuration(args) }
+        LoomScreenRegistry.register("media.paidprice", bundle: .module)
     }
 }

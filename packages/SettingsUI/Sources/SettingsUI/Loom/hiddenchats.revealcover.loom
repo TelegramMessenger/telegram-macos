@@ -1,0 +1,15 @@
+meta background = "clear"
+meta sensitive = true
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state particlesStarted = false
+
+on particlesStarted() { particlesStarted = true }
+
+ZStack {
+    if !particlesStarted {
+        Picture(name: "hidden-space.snapshot").contentMode("stretch").fillWidth().fillHeight().id("snapshot")
+    }
+    Surface(role: .plain) {}.fillWidth().fillHeight().onTap { }.onMenu { }.accessibility(role: "none").id("transition-shield")
+}.fillWidth().fillHeight().accessibility(role: "none")

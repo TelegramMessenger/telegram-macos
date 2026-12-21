@@ -1,54 +1,17 @@
-import Cocoa
+import InputDataUI; import ChatCore
+import QuartzCore
 import HostedRows
-import TGUIKit
+import LoomAppKit
+import LoomUI
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
-import TelegramTheme
-import Localization
 import ChatModeTypes
-import AlertsUI
 import LockdownDialogs
 import LockdownMode
 
-enum BotProfileWidgetMenuItem: Equatable {
-    case viewInfo
-    case viewWidget
-    case openChat
-    case search
-    case mute(isMuted: Bool)
-    case invite
-    case share
-    case stopBot(isBlocked: Bool)
-    case privacyPolicy
-    case report
-}
-
 public enum BotProfileWidgetPolicy {
-    static func menuItems(isSelf: Bool, isMuted: Bool, isBlocked: Bool, hasUsername: Bool, showsInfo: Bool = false) -> [BotProfileWidgetMenuItem] {
-        var items: [BotProfileWidgetMenuItem] = [showsInfo ? .viewWidget : .viewInfo, .openChat, .search]
-        guard !isSelf else {
-            return items
-        }
-        items.append(.mute(isMuted: isMuted))
-        items.append(.invite)
-        if hasUsername {
-            items.append(.share)
-        }
-        items.append(.privacyPolicy)
-        items.append(.report)
-        items.append(.stopBot(isBlocked: isBlocked))
-        return items
-    }
-
-    static func needsNewHost(previous: BotProfileWidget?, next: BotProfileWidget) -> Bool {
-        guard let previous else {
-            return true
-        }
-        return previous.payload != next.payload || previous.canQuery != next.canQuery || previous.backgroundQuery != next.backgroundQuery
-    }
-
     static func privacyPolicyURL(_ value: String?) -> URL? {
         guard let value, let url = URL(string: value), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
             return nil
@@ -56,7 +19,7 @@ public enum BotProfileWidgetPolicy {
         return url
     }
 
-    public static let navigationBarHeight = NavigationBarStyle.defaultHeight
+    public static let navigationBarHeight = ContainerLayout.metric("bar")
     public static let cardInset: CGFloat = 8
     public static let cardCornerRadius: CGFloat = 20
 
@@ -117,6 +80,9 @@ public final class BotProfileWidgetHeight {
 
 public protocol PeerInfoBotProfileWidgetRow: AnyObject {
     func updateViewport(height: CGFloat)
+    func mountWidget() -> LoomNativeControl?
+    func refreshWidget()
+    func adoptWidget(from previous: PeerInfoBotProfileWidgetRow)
 }
 
 public enum PeerInfoBotProfileWidgetAction {
@@ -149,16 +115,18 @@ public final class BotProfileWidgetLinkHandler {
             if LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow {
                 confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inAppLinks.confirmOpenExternalHeader, information: L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
                     done()
-                    if confirmed { NSWorkspace.shared.open(url) }
+                    if confirmed { Platform.current.workspace.open(url) }
                 }
                 return
             }
-            verifyAlert_button(for: context.window, header: L.inAppLinks.confirmOpenExternalHeader, information: L.inAppLinks.confirmOpenExternalNew(url.absoluteString), ok: L.inAppLinks.confirmOpenExternalOK, cancel: L.modal.cancel, successHandler: { _ in
+            LoomAppUI.ask(L.inAppLinks.confirmOpenExternalNew(url.absoluteString), title: L.inAppLinks.confirmOpenExternalHeader, ok: L.inAppLinks.confirmOpenExternalOK, cancel: L.modal.cancel, for: context.window) { answer in
+                defer { done() }
+                guard answer.ok else { return }
                 confirmLockdownCategory(for: self.context.window, category: .links, scope: .extended, title: L.inAppLinks.confirmOpenExternalHeader, information: L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
                     done()
-                    if confirmed { NSWorkspace.shared.open(url) }
+                    if confirmed { Platform.current.workspace.open(url) }
                 }
-            }, cancelHandler: done, onDeinit: done)
+            }
         case let .openTelegramLink(url):
             if url.host == "t.me", url.path.hasPrefix("/@id"), let rawId = Int64(url.path.dropFirst("/@id".count)), rawId > 0 {
                 let peerId = PeerId(rawId)
@@ -167,7 +135,7 @@ public final class BotProfileWidgetLinkHandler {
                 }
                 return
             }
-            PeerInfoUIHooks.shared.executeInAppLink(url.absoluteString, context, peer.id, openPeer)
+            ChatHistoryLink.execute(inapp: ChatHistoryLink.inApp(for: url.absoluteString as NSString, context: context, peerId: peer.id, messageId: nil, openInfo: openPeer))
         }
     }
 }

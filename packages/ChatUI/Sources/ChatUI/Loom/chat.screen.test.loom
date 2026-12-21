@@ -1,0 +1,211 @@
+test "an animated wallpaper move slides from where the wallpaper top was" {
+    handle("update", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700], ["x": 0, "y": 0, "w": 400, "h": 700, "colors": ["#FFFFFFFF"]], 0.3, "spring"])
+    expect(state("slide").n == 0)
+    handle("update", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700], ["x": 0, "y": -30, "w": 400, "h": 730, "colors": ["#FFFFFFFF"]], 0.3, "spring"])
+    expect(state("slide") == ["y": 30, "d": 0.3, "c": "easeOut", "n": 1])
+    handle("update", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700], ["x": 0, "y": 0, "w": 400, "h": 700, "colors": ["#FFFFFFFF"]], 0, "easeOut"])
+    expect(state("slide").n == 1)
+    handle("update", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700], ["x": 0, "y": -12, "w": 400, "h": 712, "colors": ["#FFFFFFFF"]], 0.2, "easeInOut"])
+    expect(state("slide") == ["y": 12, "d": 0.2, "c": "easeInOut", "n": 2])
+}
+
+test "header and panel measurements are independent" {
+    expect(panelsTop(["barHeight": 62, "stripMetrics": ["headerBand": 54, "panelInset": 0]]) == 55)
+    expect(panelsTop(["barHeight": 62, "stripMetrics": ["headerBand": 54]]) == 62)
+    expect(panelsTop(["barHeight": 62, "stripMetrics": ["panelInset": 0]]) == 62)
+    expect(panelsTop(["barHeight": 48, "stripMetrics": ["headerBand": 54, "panelInset": 0]]) == 48)
+    expect(inlinePanel(["inline": [16, 10, 300, 40], "stripMetrics": ["panelInset": 0]]) == nil)
+    expect(inlinePanel(["inline": [16, 10, 300, 40], "stripMetrics": [:]]) == [16, 10, 300, 40])
+}
+
+test "the bar composer frame is as tall as its skin bar, floating composers keep the 50 point minimum" {
+    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 654, 600, 46])
+    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": [:]]).input == [0, 654, 600, 50])
+    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 80, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 620, 600, 80])
+}
+
+test "a skin's historyBottomInset puts the last row that far above the composer, the built-in floor stays without it" {
+    expect(composerInset(false, 46, 0, ["composer": "bar", "tokens": ["composerHeight": 46, "historyBottomInset": 4]]) == 50)
+    expect(composerInset(false, 0, 0, ["composer": "bar", "tokens": ["composerHeight": 46, "historyBottomInset": 4]]) == 50)
+    expect(composerInset(false, 80, 10, ["composer": "bar", "tokens": ["composerHeight": 46, "historyBottomInset": 4]]) == 94)
+    expect(composerInset(false, 46, 0, ["composer": "bar", "tokens": ["composerHeight": 46]]) == 60)
+    expect(composerInset(false, 46, 0, nil) == 60)
+    expect(composerInset(false, 0, 0, [:]) == 60)
+    expect(composerInset(false, 90, 8, [:]) == 106)
+    expect(composerInset(true, 46, 0, ["composer": "bar", "tokens": ["historyBottomInset": 4]]) == 12)
+}
+
+test "the stars undo panel measures its copy in Loom with the dark accent the host sends" {
+    expect(starOverlayCopy(2, false, "#3E88F7FF").title.s == 13 && starOverlayCopy(2, false, "#3E88F7FF").title.w == "medium")
+    expect(starOverlayCopy(2, false, "#3E88F7FF").title.tw > 0 && starOverlayCopy(2, false, "#3E88F7FF").title.th > 0)
+    expect(starOverlayCopy(2, false, "#3E88F7FF").info.c == "#FFFFFFB3" && starOverlayCopy(2, false, "#3E88F7FF").info.w == "regular")
+    expect(starOverlayCopy(2, false, "#3E88F7FF").undo.s == 14 && starOverlayCopy(2, false, "#3E88F7FF").undo.c == "#3E88F7FF")
+    expect(starOverlayCopy(2, false, "#3E88F7FF").accent == "#3E88F7FF")
+}
+
+test "the video panel wraps its details at the overlay width and keeps the action on one line" {
+    expect(videoOverlayPlan(false, false, false).info.n == 0 && videoOverlayPlan(false, false, false).info.tw <= 300)
+    expect(videoOverlayPlan(false, false, false).info.c == "#FFFFFFD9")
+    expect(videoOverlayPlan(false, false, false).action == nil)
+    expect(videoOverlayPlan(true, false, true).info == nil && videoOverlayPlan(true, false, true).action.c == "accent")
+    expect(videoOverlayPlan(true, false, true).action.s == 14 && videoOverlayPlan(true, false, true).action.n == 1)
+}
+
+test "a toast measures its plain text in Loom within the toast width" {
+    expect(toastText("Copied", 424).c == "toastText" && toastText("Copied", 424).s == 13 && toastText("Copied", 424).w == "regular" && toastText("Copied", 424).center)
+    expect(toastText("Copied", 424).n == 3 && toastText("Copied", 424).tw > 30 && toastText("Copied", 424).tw < 60 && toastText("Copied", 424).th == 16)
+    expect(toastText("A long notice from a bot that keeps going well past the width of one toast line, so it has to wrap onto a second line and then a third one before it ends", 424).tw <= 364 && toastText("A long notice from a bot that keeps going well past the width of one toast line, so it has to wrap onto a second line and then a third one before it ends", 424).th > toastText("Copied", 424).th * 2)
+    expect(overlaySize("toast", 424, [toastText("Copied", 424).tw, toastText("Copied", 424).th], nil, nil)[1] == 36)
+}
+
+test "drop cards preserve file first ordering and leave a gap between targets" {
+    handle("layout", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700]])
+    expect(!element("drop.file").exists)
+    handle("dropOptions", args: [["media", "file"]])
+    expect(state("dropCards") == ["file", "media"])
+    expect(element("drop.file").frame.x == 8 && element("drop.file").frame.y == 8)
+    expect(element("drop.file").frame.width == 384 && element("drop.file").frame.height == 338)
+    expect(element("drop.media").frame.y == 354)
+    handle("disappear")
+    expect(!element("drop.file").exists && !element("drop.media").exists)
+    expect(state("dropTarget") == "")
+}
+
+test "edit and folder drops use a single card and clear when leaving the chat" {
+    handle("layout", args: [["w": 400, "h": 700, "x": 0, "y": 0, "sw": 400, "sh": 700]])
+    handle("dropOptions", args: [["folder"]])
+    expect(element("drop.folder").frame.height == 684)
+    handle("dropOptions", args: [["edit"]])
+    expect(!element("drop.folder").exists && element("drop.edit").exists)
+    handle("disappear")
+    expect(state("dropCards") == [])
+}
+
+test "chat waits for the initial history, composer and peer data in any order" {
+    handle("readyInput", args: ["input"])
+    handle("readyInput", args: ["history"])
+    handle("readyInput", args: ["history"])
+    handle("readyInput", args: ["peer"])
+    handle("readyInput", args: ["monoforum"])
+    handle("readyInput", args: ["appearance"])
+    expect(state("pendingInputs") == ["initialData"])
+    expect(state("hostReady") == false)
+    handle("readyInput", args: ["initialData"])
+    expect(state("hostReady") == true)
+    expect(state("pendingInputs") == [])
+}
+
+test "a loading view with messages stays visible and a completed history never spins" {
+    expect(!showHistoryProgress(true, true, true, false))
+    expect(showHistoryProgress(true, true, false, false))
+    expect(showHistoryProgress(true, false, true, false))
+    expect(showHistoryProgress(true, false, false, false))
+    expect(!showHistoryProgress(true, false, false, true))
+    expect(!showHistoryProgress(false, true, true, false))
+    expect(!showHistoryProgress(false, true, false, false))
+    expect(!showHistoryProgress(false, false, true, false))
+    expect(!showHistoryProgress(false, false, false, false))
+    handle("historyUpdate", args: [["waiting": true, "loading": true, "messages": false, "inaccessible": false, "column": 80, "animated": true]])
+    expect(state("historyLoading") == true)
+    handle("historyUpdate", args: [["waiting": true, "loading": true, "messages": true, "inaccessible": false, "column": 80, "animated": true]])
+    expect(state("historyLoading") == false)
+}
+
+test "the composer accepts a join in a linked community and yields to drag targets" {
+    expect(!composerHidden(false, true, true, true, true, nil))
+    expect(composerHidden(false, true, true, true, false, nil))
+    expect(composerHidden(false, true, false, true, true, nil))
+    expect(composerHidden(false, true, true, false, true, nil))
+    expect(composerHidden(true, false, false, false, false, nil))
+    expect(composerHidden(false, false, false, false, false, true))
+    expect(!composerHidden(false, false, false, false, false, false))
+}
+
+test "pinned history closes only when the updated viewport is empty" {
+    expect(historySearchPlan(["pinned": true, "empty": true]).closePinned)
+    expect(!historySearchPlan(["pinned": true, "empty": false]).closePinned)
+    expect(!historySearchPlan(["pinned": false, "empty": true]).closePinned)
+}
+
+test "history hides old keyboards and respects dismissed force replies" {
+    expect(historyInput(["timestamp": 20, "floor": 20, "force": true, "dismissed": false]).reply)
+    expect(historyInput(["timestamp": 20, "floor": 20, "channel": true, "changed": true]).process)
+    expect(!historyInput(["timestamp": 20, "floor": 21, "group": true, "changed": true]).process)
+    expect(!historyInput(["timestamp": 20, "floor": nil, "force": true, "dismissed": true]).reply)
+    expect(!historyInput(["timestamp": 20, "floor": 20, "force": false, "changed": false, "count": 2, "previous": 2]).update)
+    expect(!historyInput(["timestamp": 20, "floor": 21, "force": true]).keyboard)
+    expect(historyInput(["timestamp": 20, "floor": 21, "hadKeyboard": true]).update)
+    expect(historyInput(["waiting": true, "count": 2]).messages == nil)
+    expect(historyInput(["waiting": false, "count": 2]).messages == 2)
+}
+
+test "initial message verification waits for a completed load with a target" {
+    handle("historyUpdate", args: [["opening": true, "waiting": true, "column": 0]])
+    expect(!state("checkedOpeningMessage"))
+    handle("historyUpdate", args: [["opening": false, "waiting": false, "column": 0]])
+    expect(!state("checkedOpeningMessage"))
+    handle("historyUpdate", args: [["opening": true, "waiting": false, "column": 0]])
+    expect(state("checkedOpeningMessage"))
+}
+
+test "stickers precede effects and emoji and only incoming or sent messages trigger emoji" {
+    expect(historyEffects([["index": 0, "sent": true, "emoji": true], ["index": 1, "incoming": true, "effect": true], ["index": 2, "sticker": true]]).mark == [2, 0, 1])
+    expect(historyEffects([["index": 0, "sent": true, "emoji": true], ["index": 1, "incoming": true, "effect": true], ["index": 2, "sticker": true]]).play[1].index == 1)
+    expect(historyEffect(["emoji": true, "sent": false, "incoming": false]) == nil)
+    expect(!historyEffect(["incoming": true, "list": true, "effect": true]).mirror)
+    expect(historyEffect(["incoming": true, "list": true, "emoji": true, "sticker": true, "blocked": true]).kind == "emoji")
+}
+
+test "typing defers the save until half a second after the last edit" {
+    handle("draftChanged", args: [false])
+    advance(350)
+    handle("draftChanged", args: [false])
+    advance(350)
+    expectEvent("saveDraft", count: 0)
+    advance(200)
+    expectEvent("saveDraft", count: 1)
+}
+
+test "clearing a draft saves immediately and cancels the pending save" {
+    handle("draftChanged", args: [false])
+    advance(200)
+    handle("draftChanged", args: [true])
+    expectEvent("saveDraft", count: 1)
+    advance(600)
+    expectEvent("saveDraft", count: 1)
+}
+
+test "setup progress updates leave the empty history intact until the text changes" {
+    handle("setupPanelChanged", args: [nil, nil])
+    expectEvent("refreshEmpty", count: 0)
+    handle("setupPanelChanged", args: ["Setup", "Connecting"])
+    handle("setupPanelChanged", args: ["Setup", "Connecting"])
+    expectEvent("refreshEmpty", count: 1)
+    handle("setupPanelChanged", args: ["Setup", "Ready"])
+    handle("setupPanelChanged", args: [nil, nil])
+    expectEvent("refreshEmpty", count: 3)
+}
+
+test "attached panels retain the whole pin above translation even with an inline frame" {
+    expect(screenPlacement(["w": 1100, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 85, "overflow": 0, "barHeight": 62,
+        "inset": 0, "shadowWidth": 1100, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true,
+        "pinned": [600, 12, 300, 40], "pinHeight": 49, "stripMetrics": ["panelInset": 0, "headerBand": 54]]).header == [0, 55, 1100, 85])
+    expect(screenPlacement(["w": 1100, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 85, "overflow": 0, "barHeight": 62,
+        "inset": 0, "shadowWidth": 1100, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true,
+        "pinned": [600, 12, 300, 40], "pinHeight": 49, "stripMetrics": [:]]).pinned == [600, 12, 300, 40])
+}
+
+test "a short input measurement cannot displace the bottom of a flat composer" {
+    expect(initialPlacement(600, 700, 54, false, 0, ["composer": "bar", "tokens": ["composerHeight": 46]]).input == [0, 654, 600, 46])
+    expect(initialPlacement(600, 700, 54, false, 0, [:]).input == [0, 650, 600, 50])
+    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 40, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 654, 600, 46])
+}
+
+test "recording aligns the visible scroll circle with the other controls" {
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 0, "mentions": 0, "reactions": 0, "pollVotes": 0, "recording": false]).navigation[0].y == 578)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 0, "mentions": 0, "reactions": 0, "pollVotes": 0, "recording": true]).navigation[0].y == 566)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 0, "mentions": 0, "reactions": 0, "pollVotes": 0, "recording": true]).anchor == 578)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": true, "scrollerBadge": 0, "mentions": 0, "reactions": 0, "pollVotes": 0, "recording": true]).anchor == nil)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 3, "mentions": 2, "reactions": 0, "pollVotes": 0, "recording": true]).navigation[1].y == 510)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "scrollerBadge": 3, "mentions": 2, "reactions": 0, "pollVotes": 0, "recording": true]).anchor == 516)
+}

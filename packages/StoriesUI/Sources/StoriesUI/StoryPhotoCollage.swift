@@ -49,9 +49,9 @@ struct StoryPhotoCollage {
         }
     }
 
-    func dividers(in bounds: CGRect) -> CGPath {
+    func dividers(for tiles: [CGRect], in bounds: CGRect) -> CGPath {
         let path = CGMutablePath()
-        for tile in frames(in: bounds) {
+        for tile in tiles {
             if tile.minY > bounds.minY {
                 path.move(to: CGPoint(x: tile.minX, y: tile.minY))
                 path.addLine(to: CGPoint(x: tile.maxX, y: tile.minY))
@@ -64,40 +64,9 @@ struct StoryPhotoCollage {
         return path
     }
 
-    func selectionOutline(for tile: CGRect, in bounds: CGRect, cornerRadius: CGFloat, lineWidth: CGFloat) -> CGPath {
-        let inset = lineWidth / 2
-        let top = tile.minY <= bounds.minY
-        let bottom = tile.maxY >= bounds.maxY - 0.001
-        let left = tile.minX <= bounds.minX
-        let right = tile.maxX >= bounds.maxX - 0.001
-        let minX = tile.minX + (left ? inset : 0)
-        let minY = tile.minY + (top ? inset : 0)
-        let maxX = tile.maxX - (right ? inset : 0)
-        let maxY = tile.maxY - (bottom ? inset : 0)
-        let path = CGMutablePath()
-        guard maxX > minX, maxY > minY else { return path }
-        let rect = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-        let radius = max(0, min(cornerRadius - inset, rect.width / 2, rect.height / 2))
-        let topLeft = CGPoint(x: rect.minX, y: rect.minY)
-        let topRight = CGPoint(x: rect.maxX, y: rect.minY)
-        let bottomRight = CGPoint(x: rect.maxX, y: rect.maxY)
-        let bottomLeft = CGPoint(x: rect.minX, y: rect.maxY)
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        for (corner, next, rounded) in [(topRight, bottomRight, top && right), (bottomRight, bottomLeft, bottom && right),
-                                         (bottomLeft, topLeft, bottom && left), (topLeft, topRight, top && left)] {
-            if rounded, radius > 0 {
-                path.addArc(tangent1End: corner, tangent2End: next, radius: radius)
-            } else {
-                path.addLine(to: corner)
-            }
-        }
-        path.closeSubpath()
-        return path
-    }
-
-    func write(_ images: [CGImage], framing: [StoryCollageFraming] = []) -> StoryDraftFile? {
+    func write(_ tiles: [StoryCollageTile]) -> StoryDraftFile? {
         let canvas = CGRect(x: 0, y: 0, width: 1080, height: 1920)
-        guard images.count == count,
+        guard tiles.count == count,
               let context = CGContext(data: nil, width: Int(canvas.width), height: Int(canvas.height), bitsPerComponent: 8,
                                       bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
             return nil
@@ -105,20 +74,16 @@ struct StoryPhotoCollage {
         context.setFillColor(CGColor(gray: 0, alpha: 1))
         context.fill(canvas)
         context.interpolationQuality = .high
-        for (index, item) in zip(images, frames(in: canvas)).enumerated() {
-            let (image, frame) = item
-            let tile = CGRect(x: frame.minX, y: canvas.maxY - frame.maxY, width: frame.width, height: frame.height)
-            let crop = framing.indices.contains(index) ? framing[index] : .init()
-            let size = CGSize(width: image.width, height: image.height)
+        for (tile, frame) in zip(tiles, frames(in: canvas)) {
+            let bounds = CGRect(x: frame.minX, y: canvas.maxY - frame.maxY, width: frame.width, height: frame.height)
             context.saveGState()
-            context.clip(to: tile)
-            context.draw(image, in: crop.imageFrame(size: size, in: tile, topDown: false))
+            context.clip(to: bounds)
+            context.draw(tile.poster, in: tile.framing.imageFrame(size: tile.displaySize, in: bounds, topDown: false))
             context.restoreGState()
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("jpg")
-        let result = StoryDraftFile(url, owned: true)
+        let result = StoryDraftFile.temporary("jpg")
         guard let image = context.makeImage(),
-              let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else {
+              let destination = CGImageDestinationCreateWithURL(result.url as CFURL, "public.jpeg" as CFString, 1, nil) else {
             return nil
         }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)

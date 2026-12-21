@@ -6,30 +6,24 @@
       "phase": "wallet",
       "hasAddress": true,
       "resolvingSigningAccess": false,
-      "accentLightness": 0.5,
-      "hasTwoStepAuth": true,
+      "twoStepAuth": {"password": true, "unconfirmedEmail": false},
       "canLoadMoreCollectibles": true,
       "collectibles": [],
-      "hasCollectibles": false,
-      "tab": "transactions",
       "transactions": [
         {
-          "id": "payment-01",
-          "avatar": "",
-          "title": "Sample transfer",
-          "subtitle": "Payment received",
-          "integral": "+12",
-          "fraction": ".50",
-          "amountIcon": "",
-          "amountColor": "green",
-          "date": "9:30 AM",
-          "failed": false,
-          "tx": "payment-01"
+          "tx": "payment-01",
+          "history": true,
+          "kind": "transfer",
+          "peer": {"kind": "user", "name": "Sample transfer", "avatar": ""},
+          "direction": "incoming",
+          "status": "completed",
+          "rawAmount": 12500000000,
+          "timestamp": 1700000000
         }
       ],
       "canLoadMore": false,
       "loadingMore": false,
-      "minimumAmount": "0.01",
+      "minimumAmount": "10000000",
       "freeTransfers": 3
     },
     "headerTitle": "Wallet",
@@ -39,6 +33,14 @@
     "offset": 20
   },
   "scenarios": {
+    "phraseRefused": {"libraries": {"ui.ask": {"value": {"ok": false, "button": "cancel", "dismissed": true}}}},
+    "phraseAccepted": {"libraries": {"ui.ask": {"value": {"ok": true, "button": "ok"}}}},
+    "intro": {
+      "state": {"home": {"transactions": [], "canLoadMoreCollectibles": false}}
+    },
+    "stickerFooter": {
+      "state": {"tab": "collectibles", "home": {"collectibles": [{"address": "gift", "kind": 0}], "transactions": []}}
+    },
     "empty": {
       "state": {
         "home": {
@@ -53,37 +55,28 @@
         "home": {
           "transactions": [
             {
-              "id": "payment-01",
-              "avatar": "",
-              "title": "Sample transfer",
-              "subtitle": "Transfer could not be completed",
-              "integral": "+12",
-              "fraction": ".50",
-              "amountIcon": "",
-              "amountColor": "green",
-              "date": "9:30 AM",
-              "failed": true,
-              "tx": "payment-01"
-            }
+          "tx": "payment-01",
+          "history": true,
+          "kind": "transfer",
+          "peer": {"kind": "user", "name": "Sample transfer", "avatar": ""},
+          "direction": "incoming",
+          "status": "failed",
+          "rawAmount": 12500000000,
+          "timestamp": 1700000000
+        }
           ]
         }
       }
     },
-    "stakingAmount": {
-      "libraries": {
-        "walletStaking.formatAmount": "12.34"
-      }
-    },
+    "pendingSend": {"state": {"home": {"resolvingSigningAccess": true, "pending": "send"}}},
+    "pendingWalt": {"state": {"home": {"waltHasBalance": true, "pending": "walt"}}},
+    "stakingAmount": {},
     "stakingSumRTL": {
-      "libraries": {
-        "walletStaking.formatAmount": "15.34"
-      },
       "direction": "rtl"
     },
-    "stakingPoolTotal": {
-      "libraries": {
-        "walletStaking.formatAmount": "8"
-      }
-    }
+    "stakingPoolTotal": {},
+    "transactionKinds": {"height": 1100, "state": {"home": {"transactions": [{"tx": "kind-01", "history": true, "kind": "transfer", "peer": {"kind": "address", "address": "UQByAb3cDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdefgxY9z"}, "direction": "incoming", "status": "completed", "rawAmount": 12500000000, "timestamp": 1700000000}, {"tx": "kind-02", "history": true, "kind": "transfer", "peer": {"kind": "user", "name": "Sample transfer", "avatar": null}, "direction": "outgoing", "status": "pending", "rawAmount": -3250000000, "timestamp": 1700000000}, {"tx": "kind-03", "history": true, "kind": "transfer", "peer": {"kind": "user", "name": "Sample transfer", "avatar": null}, "direction": "outgoing", "status": "failed", "rawAmount": -1000000000, "timestamp": 1700000000, "collectible": {"address": "gift", "name": "Plush Pepe", "kind": 0}}, {"tx": "kind-04", "history": true, "kind": "transfer", "peer": {"kind": "user", "name": "Sample transfer", "avatar": null}, "direction": "incoming", "status": "completed", "rawAmount": 0, "timestamp": 1700000000, "collectible": {"address": "gift", "name": "Plush Pepe", "kind": 0}, "giftMovedIn": true}, {"tx": "kind-05", "history": true, "kind": "transfer", "peer": {"kind": "user", "name": "Sample transfer", "avatar": null}, "direction": "incoming", "status": "completed", "rawAmount": 0, "timestamp": 1700000000, "collectible": {"address": "name", "name": "sample.ton", "kind": 1}}, {"tx": "kind-06", "history": true, "kind": "keyChange", "peer": {"kind": "address", "address": "UQAaZz00"}, "direction": "outgoing", "status": "completed", "rawAmount": 0, "timestamp": 1700000000, "fee": 5000000}, {"tx": "kind-07", "history": true, "kind": "transfer", "peer": {"kind": "onramp", "provider": "MoonPay"}, "direction": "incoming", "status": "completed", "rawAmount": 12500000000, "timestamp": 1700000000}, {"tx": "kind-08", "history": true, "kind": "transfer", "peer": {"kind": "user", "name": "Sample transfer", "avatar": null}, "direction": "incoming", "status": "completed", "rawAmount": 2500000, "timestamp": 1700000000, "usdt": true}], "canLoadMoreCollectibles": false}}},
+    "transferPending": {"state": {"home": {"transactions": [{"tx": "kind-09", "history": true, "kind": "transfer", "peer": {"kind": "user", "name": "Sample transfer", "avatar": null}, "direction": "outgoing", "status": "pending", "rawAmount": -1000000000, "timestamp": 1700000000}], "canLoadMoreCollectibles": false}, "transfers": [{"id": "kind-09", "since": 0}]}},
+    "transferFinishing": {"state": {"home": {"transactions": [{"tx": "kind-10", "history": true, "kind": "transfer", "peer": {"kind": "user", "name": "Sample transfer", "avatar": null}, "direction": "outgoing", "status": "completed", "rawAmount": -1000000000, "timestamp": 1700000000}], "canLoadMoreCollectibles": false}, "transfers": [{"id": "kind-10", "since": 0, "doneAt": 0}]}}
   }
 }

@@ -79,7 +79,7 @@ final class SelectionControlsTests: XCTestCase {
         XCTAssertEqual(layer.knob.cornerRadius, 12)
         let lift = try XCTUnwrap(layer.knob.animation(forKey: "switchThumb") as? CAAnimationGroup)
         XCTAssertEqual(lift.duration, 0.2, accuracy: 1e-9)
-        XCTAssertEqual(lift.animations?.count, 3)
+        XCTAssertEqual(lift.animations?.count, 4)
         XCTAssertEqual((lift.animations?.first as? CABasicAnimation)?.timingFunction, CAMediaTimingFunction(name: .easeInEaseOut))
         view.mouseUp(with: mouse(.leftMouseUp, at: toggle, in: view))
         XCTAssertFalse(layer.lifted)
@@ -129,16 +129,18 @@ final class SelectionControlsTests: XCTestCase {
         XCTAssertEqual(view.runtime.value(of: "taps"), .int(1))
     }
 
-    func testDraggedSwitchReturnsWhenTheActionKeepsItsState() throws {
-        let view = try makeView("state on = false\nVStack { Switch(on: on).onTap { } }")
-        let toggle = try XCTUnwrap(element(view) { $0.kind == .toggle })
-        let layer = try XCTUnwrap(toggle.renderObject as? ToggleLayer)
-        view.mouseDown(with: mouse(.leftMouseDown, at: toggle, in: view))
-        view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, dx: 12, in: view))
-        XCTAssertTrue(layer.isOn)
-        view.mouseUp(with: mouse(.leftMouseUp, at: toggle, dx: 12, in: view))
-        XCTAssertEqual(view.runtime.value(of: "on"), .bool(false))
-        XCTAssertFalse(layer.isOn)
+    func testDraggedSwitchStaysForALaterAnswerAndReturnsWhenControlled() throws {
+        for controlled in [false, true] {
+            let view = try makeView("state on = false\nVStack { Toggle(value: on).controlled(\(controlled)).onTap { } }")
+            let toggle = try XCTUnwrap(element(view) { $0.kind == .toggle })
+            let layer = try XCTUnwrap(toggle.renderObject as? ToggleLayer)
+            view.mouseDown(with: mouse(.leftMouseDown, at: toggle, in: view))
+            view.mouseDragged(with: mouse(.leftMouseDragged, at: toggle, dx: 12, in: view))
+            XCTAssertTrue(layer.isOn)
+            view.mouseUp(with: mouse(.leftMouseUp, at: toggle, dx: 12, in: view))
+            XCTAssertEqual(view.runtime.value(of: "on"), .bool(false))
+            XCTAssertEqual(layer.isOn, !controlled, "controlled \(controlled)")
+        }
     }
 
     func testEscapeCancelsAPress() throws {
@@ -204,7 +206,7 @@ final class SelectionControlsTests: XCTestCase {
         view.mouseUp(with: mouse(.leftMouseUp, at: toggle, in: view))
     }
 
-    func testCheckboxRunsSelectingControlMotion() throws {
+    func testCheckboxRunsTheSelectionCircleMotion() throws {
         let view = try makeView("state on = false\nVStack { Checkbox(selected: on, selectedImage: \"a\", unselectedImage: \"b\").id(\"c\") }")
         var images: [Element] = []
         view.runtime.root.forEachDescendant { if $0.kind == .image { images.append($0) } }
@@ -229,7 +231,8 @@ final class SelectionControlsTests: XCTestCase {
         XCTAssertEqual(spring.duration / Double(spring.speed), 0.3, accuracy: 1e-6)
         let from = try XCTUnwrap((spring.fromValue as? NSValue)?.caTransform3DValue)
         XCTAssertEqual(from.m11, 0.2, accuracy: 1e-9)
-        XCTAssertEqual(from.m41, layer.mark.bounds.width / 2 * 0.8, accuracy: 0.5)
+        XCTAssertEqual(from.m41, 0, accuracy: 0.5, "the mark grows from its center")
+        XCTAssertEqual(from.m42, 0, accuracy: 0.5)
         let fade = try XCTUnwrap(layer.mark.animation(forKey: "opacity") as? CABasicAnimation)
         XCTAssertEqual(fade.duration, 0.2, accuracy: 1e-9)
         XCTAssertEqual(fade.timingFunction, CAMediaTimingFunction(name: .easeOut))

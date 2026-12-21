@@ -1,0 +1,10 @@
+scenario "contact" {
+    width(400)
+    height(780)
+    state(draft: ["firstName": "Nora", "lastName": "Quinn"], first: "Nora", last: "Quinn", focused: "lastName", phone: "15555550123", shownPhone: "+1 555 555 0123", user: ["avatar": "contactPhoto:current"])
+}
+scenario "compact" {
+    width(360)
+    height(480)
+    state(draft: ["firstName": "Nora"], first: "Nora", birthday: true, personal: true, user: ["avatar": "contactPhoto:current"])
+}

@@ -1,106 +1,104 @@
-import AppKit
-import TGUIKit
+import Foundation
+import InputDataUI
+import LoomUI
+import LoomAppKit; import FoundationUtils; import TelegramTheme
 import TelegramContext
 
-public protocol MainTabContainer: ViewController {
-    var current: ViewController? { get }
-    var contentBottomInset: CGFloat { get }
-    var didChangedIndex: (Int) -> Void { get set }
-    var allowsTabReordering: Bool { get set }
-    var didReorderTabs: () -> Void { get set }
-    var count: Int { get }
-    var isEmpty: Bool { get }
-    func add(tab: TabItem)
-    func insert(tab: TabItem, at index: Int)
+public protocol MainTabContainer: AnyObject {
+    var current: LoomScreenHost? { get }
+    func add(tab: TabAnimatedItem)
+    func insert(tab: TabAnimatedItem, at index: Int)
     func remove(at index: Int)
-    func replace(tab: TabItem, at index: Int)
-    func tab(at index: Int) -> TabItem
-    func index(of controller: ViewController) -> Int?
+    func index(of controller: LoomScreenHost) -> Int?
     func select(index: Int)
-    func control(for index: Int) -> Control
-    func hideTabView(_ hide: Bool)
-    func installChrome(context: any AccountContextProtocol, menus: MainTabBarMenus?)
 }
 
-public func makeMainTabContainer() -> MainTabContainerHost {
-    MainTabContainerHost()
+public func makeMainTabContainer(context: (any AccountContextProtocol)? = nil) -> MainTabContainerHost {
+    MainTabContainerHost(context: context)
 }
 
-public final class MainTabContainerHost: ViewController, MainTabContainer, MainTabBarContainer {
-    static let barInset: CGFloat = 64
-    static let fadeDuration: Double = 0.15
+private final class TabOwner {
+    weak var host: MainTabContainerHost?
+}
 
-    private var tabs: [TabItem] = []
-    public private(set) var selectedTabIndex: Int = 0
+public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
+    private let context: (any AccountContextProtocol)?
+    public private(set) lazy var controller: LoomScreenHost = makeScreen()
+    private var screen: LoomScreenController? { controller as? LoomScreenController }
+
+    init(context: (any AccountContextProtocol)? = nil) {
+        self.context = context
+    }
+
+    public static func active(in controller: LoomScreenHost?) -> LoomScreenHost? {
+        let owner: TabOwner? = (controller as? LoomScreenController)?.hostObject("main.tabs")
+        return owner?.host?.current
+    }
+
+    private func makeScreen() -> LoomScreenHost {
+        let environment = (context as? LoomUIContextProviding)?.loomUI ?? LoomUIEnvironment {
+            LoomUIContext(theme: .light, localize: { $0 })
+        }
+        let media: LoomNativeControlFactory = { [weak self] element, _ in
+            guard let self else { return nil }
+            let key = element.style.image
+            if key == "tabbar", let chrome = self.surface.chrome {
+                return LoomDocumentModalView.HostedControl(view: chrome.view)
+            }
+            guard let page = self.tabs.first(where: { MainTabBarModel.key($0) == key }) else { return nil }
+            return LoomDocumentModalView.HostedControl(view: page.controller.view)
+        }
+        guard let screen = LoomScreens.make(.bundled(id: "main.tabs", bundle: .module), environment: environment, account: context, media: media) as? LoomScreenController else { return LoomScreenHost() }
+        screen.isEmbeddedPage = true
+        screen.hostObject("main.tabs", make: TabOwner.init).host = self
+        screen.onEvent = { [weak self] event, args in
+            guard let self else { return }
+            if event == "size", args.count == 2, let width = args[0].asFiniteDouble, let height = args[1].asFiniteDouble {
+                self.surface.layout(size: NSSize(width: width, height: height))
+            }
+            if event == "insets" { self.applyInsets() }
+        }
+        surface.onInstall = { [weak screen] in
+            screen?.set("chrome", .bool(true))
+            screen?.loomView?.updateNow()
+        }
+        screen.set("chrome", .bool(surface.chrome != nil))
+        return screen
+    }
+    private var stack = LoomSectionStack<TabAnimatedItem>()
+    private var tabs: [TabAnimatedItem] { stack.items }
+    public var selectedTabIndex: Int { stack.selectedIndex }
     public private(set) var tabBarHidden = false
     public var didChangedIndex: (Int) -> Void = { _ in }
     public var didReorderTabs: () -> Void = {}
+    public var presentSeparately: ((LoomScreenHost) -> Bool)?
     public var didChangeTabs: () -> Void = {}
-    public var identifyTab: (ViewController) -> String? = { _ in nil }
+    public var identifyTab: (LoomScreenHost) -> String? = { _ in nil }
     public var allowsTabReordering = false {
-        didSet {
-            if allowsTabReordering != oldValue {
-                surface.reload()
-            }
-        }
+        didSet { if allowsTabReordering != oldValue { surface.reload() } }
     }
 
     lazy var surface = MainTabContainerLoomBar(container: self)
 
-    public weak var current: ViewController? {
-        didSet {
-            current?.navigationController = self.navigationController
-        }
+    public weak var current: LoomScreenHost? {
+        didSet { current?.navigationController = navigationController }
     }
 
-    public override var navigationController: NavigationViewController? {
-        didSet {
-            current?.navigationController = self.navigationController
-        }
-    }
-
-    public override var redirectUserInterfaceCalls: Bool {
-        return true
+    public weak var navigationController: LoomNavigationHost? {
+        didSet { current?.navigationController = navigationController }
     }
 
     public var contentBottomInset: CGFloat {
-        return tabBarHidden ? 0 : MainTabContainerHost.barInset
+        controller.loadViewIfNeeded()
+        return CGFloat(screen?.currentState["inset"]?.asDouble ?? 0)
     }
 
-    public var count: Int {
-        return tabs.count
-    }
+    public var count: Int { tabs.count }
+    public var tabCount: Int { count }
+    public var isEmpty: Bool { tabs.isEmpty }
 
-    public var tabCount: Int {
-        return tabs.count
-    }
-
-    public var isEmpty: Bool {
-        return tabs.isEmpty
-    }
-
-    private var genericView: MainTabContainerView {
-        return view as! MainTabContainerView
-    }
-
-    public override func viewClass() -> AnyClass {
-        return MainTabContainerView.self
-    }
-
-    public override func loadView() {
-        super.loadView()
-        genericView.autoresizingMask = []
-        genericView.layoutBar = { [weak self] size, transition in
-            self?.surface.layout(size: size, transition: transition)
-        }
-        genericView.updateBarTheme = { [weak self] theme in
-            self?.surface.updateLocalizationAndTheme(theme: theme)
-        }
-        genericView.install(bar: surface.view)
-    }
-
-    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
+    public func updateLocalizationAndTheme(theme: PresentationTheme) {
+        controller.updateLocalizationAndTheme(theme: theme)
         for tab in tabs where tab.controller.isLoaded() {
             tab.controller.updateLocalizationAndTheme(theme: theme)
         }
@@ -110,7 +108,7 @@ public final class MainTabContainerHost: ViewController, MainTabContainer, MainT
         surface.installChrome(context: context, menus: menus)
     }
 
-    public func tab(at index: Int) -> TabItem {
+    public func tab(at index: Int) -> TabAnimatedItem {
         return tabs[index]
     }
 
@@ -121,23 +119,20 @@ public final class MainTabContainerHost: ViewController, MainTabContainer, MainT
         return identifyTab(tabs[index].controller) ?? ""
     }
 
-    public func index(of controller: ViewController) -> Int? {
+    public func index(of controller: LoomScreenHost) -> Int? {
         return tabs.firstIndex(where: { $0.controller === controller })
     }
 
-    public func add(tab: TabItem) {
+    public func add(tab: TabAnimatedItem) {
         insert(tab: tab, at: tabs.count)
     }
 
-    public func insert(tab: TabItem, at index: Int) {
+    public func insert(tab: TabAnimatedItem, at index: Int) {
         guard (0 ... tabs.count).contains(index), self.index(of: tab.controller) == nil else {
             return
         }
-        if !tabs.isEmpty && selectedTabIndex >= index {
-            selectedTabIndex += 1
-        }
-        tabs.insert(tab, at: index)
-        surface.inserted(at: index)
+        stack.insert(tab, at: index)
+        surface.reload()
         tab.controller.updateContainerContentInsets(contentInsets, transition: .immediate)
         didChangeTabs()
     }
@@ -147,28 +142,34 @@ public final class MainTabContainerHost: ViewController, MainTabContainer, MainT
             return
         }
         let removedSelection = index == selectedTabIndex
-        tabs.remove(at: index)
-        if selectedTabIndex > index {
-            selectedTabIndex -= 1
-        } else if removedSelection {
-            selectedTabIndex = min(index, max(0, tabs.count - 1))
-        }
-        surface.removed(at: index)
+        detach(stack.remove(at: index).controller)
+        surface.reload()
         if removedSelection, tabs.indices.contains(selectedTabIndex) {
             show(tabs[selectedTabIndex], index: selectedTabIndex)
         }
         didChangeTabs()
     }
 
-    public func replace(tab: TabItem, at index: Int) {
+    public func replace(tab: TabAnimatedItem, at index: Int) {
         guard tabs.indices.contains(index), (self.index(of: tab.controller) ?? index) == index else {
             return
         }
         if tab.accessibilityTitle == nil {
             tab.accessibilityTitle = tabs[index].accessibilityTitle
         }
-        tabs[index] = tab
-        surface.replaced(at: index)
+        let previous = tabs[index].controller
+        let replacingPage = previous !== tab.controller
+        let wasCurrent = previous === current
+        stack.replace(at: index, with: tab)
+        if replacingPage {
+            detach(previous)
+            if wasCurrent {
+                show(tab, index: index)
+            } else {
+                tab.controller.updateContainerContentInsets(contentInsets, transition: .immediate)
+            }
+        }
+        surface.reload()
         didChangeTabs()
     }
 
@@ -176,12 +177,7 @@ public final class MainTabContainerHost: ViewController, MainTabContainer, MainT
         guard tabs.indices.contains(from), tabs.indices.contains(to), from != to else {
             return
         }
-        let selected = tabs.indices.contains(selectedTabIndex) ? tabs[selectedTabIndex] : nil
-        tabs.insert(tabs.remove(at: from), at: to)
-        if let selected, let index = tabs.firstIndex(where: { $0 === selected }) {
-            selectedTabIndex = index
-        }
-        surface.moved(from: from, to: to)
+        stack.move(from: from, to: to)
         surface.reload()
         didReorderTabs()
         didChangeTabs()
@@ -205,7 +201,8 @@ public final class MainTabContainerHost: ViewController, MainTabContainer, MainT
         guard tabs.indices.contains(index) else {
             return
         }
-        selectedTabIndex = index
+        if presentSeparately?(tabs[index].controller) == true { surface.reload(); return }
+        stack.select(index)
         surface.reload()
         show(tabs[index], index: index)
     }
@@ -214,149 +211,75 @@ public final class MainTabContainerHost: ViewController, MainTabContainer, MainT
         current?.scrollup()
     }
 
-    public func control(for index: Int) -> Control {
-        return anchorControl(for: index)
-    }
-
-    public func anchorControl(for index: Int) -> Control {
-        return surface.anchorControl(for: index)
-    }
-
     public func hideTabView(_ hide: Bool) {
         tabBarHidden = hide
         surface.reload()
-        current?.view.frame = bounds
+        controller.loadViewIfNeeded()
+        screen?.handle("visibility", [.bool(hide)])
+        applyInsets()
+    }
+
+    private func applyInsets() {
         for tab in tabs {
             tab.controller.updateContainerContentInsets(contentInsets, transition: .immediate)
         }
     }
 
     private var contentInsets: NSEdgeInsets {
-        var insets = containerContentInsets
+        var insets = controller.containerContentInsets
         insets.bottom += contentBottomInset
         return insets
     }
 
-    public override func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
-        super.updateContainerContentInsets(insets, transition: transition)
-        guard isLoaded() else {
-            return
+    private func detach(_ page: LoomScreenHost) {
+        guard page.isLoaded() else { return }
+        if current === page {
+            _ = page.window?.makeFirstResponder(nil)
+            page.viewWillDisappear(false)
+            current = nil
+            unmount(page)
+            page.viewDidDisappear(false)
+        } else {
+            unmount(page)
         }
-        for tab in tabs {
-            tab.controller.updateContainerContentInsets(contentInsets, transition: transition)
-        }
+        surface.chrome?.stopFade(page)
     }
 
-    public override func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
-        super.updateFrame(frame, transition: transition)
-        genericView.updateFrame(frame, transition: transition)
+    private func unmount(_ page: LoomScreenHost) {
+        screen?.handle("remove", [.string(MainTabBarModel.key(page))])
+        screen?.loomView?.updateNow()
     }
 
-    private func show(_ item: TabItem, index: Int) {
+    private func show(_ item: TabAnimatedItem, index: Int) {
         let controller = item.controller
         guard current !== controller else {
             return
         }
-        let animated = current != nil
+        let animated = current != nil && !LoomView.isReplacingAppearance
         if let previous = current {
             _ = previous.window?.makeFirstResponder(nil)
             previous.viewWillDisappear(false)
-            previous.view.layer?.animateAlpha(from: 1, to: 0, duration: MainTabContainerHost.fadeDuration, removeOnCompletion: false, completion: { [weak self, weak previous] _ in
-                if self?.current !== previous {
-                    previous?.view.removeFromSuperview()
-                }
-            })
+            let fading = animated && (surface.chrome?.fade(previous, out: true, completion: { [weak self, weak previous] in
+                guard let self, let previous, self.current !== previous else { return }
+                self.unmount(previous)
+                self.surface.chrome?.stopFade(previous)
+            }) ?? false)
+            if !fading {
+                unmount(previous)
+            }
             previous.viewDidDisappear(false)
         }
-        controller._frameRect = bounds
-        controller.view.frame = controller._frameRect
-        controller.view.layer?.removeAnimation(forKey: "opacity")
+        controller._frameRect = self.controller.bounds
+        surface.chrome?.stopFade(controller)
         controller.updateContainerContentInsets(contentInsets, transition: .immediate)
         controller.viewWillAppear(false)
-        genericView.addPage(controller.view)
+        screen?.handle("show", [.string(MainTabBarModel.key(item))])
+        screen?.loomView?.updateNow()
         if animated {
-            controller.view.layer?.animateAlpha(from: 0, to: 1, duration: MainTabContainerHost.fadeDuration)
+            _ = surface.chrome?.fade(controller, out: false, completion: nil)
         }
         controller.viewDidAppear(false)
         current = controller
         didChangedIndex(index)
-    }
-
-    public override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        current?.viewWillAppear(animated)
-    }
-
-    public override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        current?.viewDidAppear(animated)
-    }
-
-    public override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        current?.viewWillDisappear(animated)
-    }
-
-    public override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        current?.viewDidDisappear(animated)
-    }
-}
-
-final class MainTabContainerView: View {
-    private(set) weak var barView: NSView?
-    var layoutBar: ((NSSize, ContainedViewLayoutTransition) -> Void)?
-    var updateBarTheme: ((PresentationTheme) -> Void)?
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        background = .clear
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func install(bar: NSView) {
-        barView?.removeFromSuperview()
-        barView = bar
-        bar.frame = bounds
-        addSubview(bar)
-        layoutBar?(bounds.size, .immediate)
-    }
-
-    func addPage(_ page: NSView) {
-        if let barView, barView.superview === self {
-            addSubview(page, positioned: .below, relativeTo: barView)
-        } else {
-            addSubview(page)
-        }
-    }
-
-    var pages: [NSView] {
-        return subviews.filter { $0 !== barView }
-    }
-
-    func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
-        for page in pages {
-            transition.updateFrame(view: page, frame: frame.size.bounds)
-        }
-        layoutBar?(frame.size, transition)
-    }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        updateFrame(frame, transition: .immediate)
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        background = .clear
-        updateBarTheme?(theme)
     }
 }

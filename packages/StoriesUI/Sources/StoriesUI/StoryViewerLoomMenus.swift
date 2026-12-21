@@ -1,56 +1,72 @@
 import AppKit
 import InputDataUI
-import InlineStickerLayer
+import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramTheme
-import TGUIKit
+import LoomAppKit
+import PlatformServices
+
+struct StoryMenuPlan {
+    let rows: Value
+    let pick: (String) -> Void
+}
 
 public enum StoryViewerLoomMenus {
-    private static let name = "stories.viewer.menu"
+    static let name = "stories.viewer.menu"
 
-    static func make(presentation: AppMenu.Presentation? = nil, betterInside: Bool = false) -> ContextMenu {
-        let menu = presentation.map { ContextMenu(presentation: $0, betterInside: betterInside) } ?? ContextMenu(betterInside: betterInside)
-        menu.name = name
-        return menu
+    static func show(_ plan: StoryMenuPlan, event: NSEvent, for anchor: NSView, topWindow: Window? = nil) {
+        let presentation = darkAppearance.colors
+        guard let window = anchor.window, event.window === window,
+              let view = viewerLoomView(for: anchor), view.window === window,
+              let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(presentation))?.context else {
+            return
+        }
+        let topPanel = topWindow.flatMap(LoomMenuOptions.topPanel)
+        var options = LoomMenuOptions(event: event, topPanel: topPanel, anchor: anchor)
+        options.style = LoomMenuDocument.style(presentation)
+        options.blocksParentInput = true
+        options.announceAccessibility = announce
+        let rows = LoomMenuItem.parse(plan.rows).filter { $0.separator || $0.reply.asString != nil }
+        view.withMenu(options) {
+            _ = view.showMenu(rows, context: context, media: LoomAppMenuHooks.media, hasIcon: LoomAppMenuHooks.hasIcon, pick: { row in
+                if let id = row.reply.asString { plan.pick(id) }
+            })
+        }
     }
 
-    static func bridge(for presentation: AppMenu.Presentation) -> LoomContextMenuRecords {
-        LoomContextMenuRecords(icon: { item in
-            LoomAppMenuHooks.lottie(item, presentation.primaryColor(item))
-        }, spans: { LoomContextMenuRecords.spans($0, emoji: InlineStickerItem.loomEmojiId) })
+    private static func announce(_ view: LoomView) {
+        guard Platform.accessibilityTreeEnabled, Platform.current.accessibility.voiceOverEnabled else { return }
+        DispatchQueue.main.async { [weak view] in
+            guard let view, view.window?.isVisible == true, let first = view.accessibilityChildren()?.first else { return }
+            NSAccessibility.post(element: view, notification: .layoutChanged, userInfo: [.uiElements: [first]])
+        }
     }
 
-    public static func present(_ menu: ContextMenu, event: NSEvent, for anchor: NSView, media: @escaping LoomNativeControlFactory) -> Bool {
+    public static func present(_ menu: LoomMenuHost, event: NSEvent, for anchor: NSView, media: @escaping LoomNativeControlFactory) -> Bool {
         guard menu.name == name else { return false }
         guard let window = anchor.window, event.window === window,
               let view = viewerLoomView(for: anchor), view.window === window,
-              let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(menu.presentation.colors))?.context else {
-            menu.onClose()
+              let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(menu.presentation))?.context else {
+            menu.options.onClose?()
             return true
         }
 
-        let bridge = bridge(for: menu.presentation)
-        guard let records = bridge.records(menu.contextItems) else {
-            menu.onClose()
+        let bridge = LoomContextMenuRecords()
+        guard let records = bridge.records(menu.items) else {
+            menu.options.onClose?()
             return true
         }
 
         var options = LoomMenuOptions(menu, event: event, anchor: anchor)
         options.style = LoomMenuDocument.style(menu.presentation)
         options.blocksParentInput = true
-        options.announceAccessibility = { view in
-            guard TGUIKitAccessibility.isEnabled, NSWorkspace.shared.isVoiceOverEnabled else { return }
-            DispatchQueue.main.async { [weak view] in
-                guard let view, view.window?.isVisible == true, let first = view.accessibilityChildren()?.first else { return }
-                NSAccessibility.post(element: view, notification: .layoutChanged, userInfo: [.uiElements: [first]])
-            }
-        }
+        options.announceAccessibility = announce
         var presented = false
         view.withMenu(options) {
             presented = view.showMenu(LoomMenuItem.parse(records), context: context, media: media, hasIcon: LoomAppMenuHooks.hasIcon, hover: { bridge.hover($0.reply) }, pick: { bridge.pick($0.reply) }) != nil
         }
-        if !presented { menu.onClose() }
+        if !presented { menu.options.onClose?() }
         return true
     }
 
@@ -60,6 +76,7 @@ public enum StoryViewerLoomMenus {
         }
         if let nearest { return nearest }
         guard let window = anchor.window as? Window else { return nil }
-        return activeModalControllers(for: window).lazy.reversed().compactMap { ($0 as? StoryViewerModalController)?.screen.loomView }.first
+        return LoomModals.controllers(in: window).reversed().compactMap { ($0 as? LoomScreenModal)?.screen }
+            .first { $0.screenId == "stories.viewer" }?.loomView
     }
 }

@@ -1,4 +1,3 @@
-import Foundation
 
 struct PercentCounterItem : Comparable  {
     var index: Int = 0

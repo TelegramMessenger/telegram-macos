@@ -1,0 +1,7 @@
+test "the mask is installed only after the code has a sweep" {
+    expect(!element("wipe").exists)
+    set(side: 120, plan: ["duration": 0.49, "offset": -185, "motion": [194, 0], "cut": ["M0 0H120V120Z", "M0 0H120V0Z"]])
+    expect(element("wipe").exists)
+    set(part: "old")
+    expect(element("wipe").exists)
+}

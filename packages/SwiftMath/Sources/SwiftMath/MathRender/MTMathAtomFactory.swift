@@ -9,9 +9,9 @@
 import Foundation
 
 /** A factory to create commonly used MTMathAtoms. */
-public class MTMathAtomFactory {
+class MTMathAtomFactory {
     
-    public static let aliases = [
+    static let aliases = [
         "lnot" : "neg",
         "land" : "wedge",
         "lor" : "vee",
@@ -27,7 +27,7 @@ public class MTMathAtomFactory {
         "AA" : "angstrom"
     ]
     
-    public static let delimiters = [
+    static let delimiters = [
         "." : "", // . means no delimiter
         "(" : "(",
         ")" : ")",
@@ -70,34 +70,7 @@ public class MTMathAtomFactory {
         "rrbracket" : "\u{27E7}",  // right double bracket
     ]
     
-    private static let delimValueLock = NSLock()
-    static var _delimValueToName = [String: String]()
-    public static var delimValueToName: [String: String] {
-        if _delimValueToName.isEmpty {
-            var output = [String: String]()
-            for (key, value) in Self.delimiters {
-                if let existingValue = output[value] {
-                    if key.count > existingValue.count {
-                        continue
-                    } else if key.count == existingValue.count {
-                        if key.compare(existingValue) == .orderedDescending {
-                            continue
-                        }
-                    }
-                }
-                output[value] = key
-            }
-            // protect lazily loading table in a multi-thread concurrent environment
-            delimValueLock.lock()
-            defer { delimValueLock.unlock() }
-            if _delimValueToName.isEmpty {
-                _delimValueToName = output
-            }
-        }
-        return _delimValueToName
-    }
-    
-    public static let accents = [
+    static let accents = [
         "grave" :  "\u{0300}",
         "acute" :  "\u{0301}",
         "hat" :  "\u{0302}",  // In our implementation hat and widehat behave the same.
@@ -114,39 +87,6 @@ public class MTMathAtomFactory {
         "overrightarrow" :  "\u{20D7}",     // Combining right arrow above (same as vec)
         "overleftrightarrow" :  "\u{20E1}"  // Combining left right arrow above
     ]
-    
-    private static let accentValueLock = NSLock()
-    static var _accentValueToName: [String: String]? = nil
-    public static var accentValueToName: [String: String] {
-        if _accentValueToName == nil {
-            var output = [String: String]()
-
-            for (key, value) in Self.accents {
-                if let existingValue = output[value] {
-                    if key.count > existingValue.count {
-                        continue
-                    } else if key.count == existingValue.count {
-                        if key.compare(existingValue) == .orderedDescending {
-                            continue
-                        }
-                    }
-                }
-                output[value] = key
-            }
-            // protect lazily loading table in a multi-thread concurrent environment
-            accentValueLock.lock()
-            defer { accentValueLock.unlock() }
-            if _accentValueToName == nil {
-                _accentValueToName = output
-            }
-        }
-        return _accentValueToName!
-    }
-    
-    static var supportedLatexSymbolNames:[String] {
-        let commands = MTMathAtomFactory.supportedLatexSymbols
-        return commands.keys.map { String($0) }
-    }
     
     static var supportedLatexSymbols: [String: MTMathAtom] = makeSupportedLatexSymbols()
 
@@ -332,48 +272,6 @@ public class MTMathAtomFactory {
 		"Œ": ("OE", ""),
 	]
     
-    private static let textToLatexLock = NSLock()
-    static var _textToLatexSymbolName: [String: String]? = nil
-    public static var textToLatexSymbolName: [String: String] {
-        get {
-            if self._textToLatexSymbolName == nil {
-                var output = [String: String]()
-                for (key, atom) in Self.supportedLatexSymbols {
-                    if atom.nucleus.count == 0 {
-                        continue
-                    }
-                    if let existingText = output[atom.nucleus] {
-                        // If there are 2 key for the same symbol, choose one deterministically.
-                        if key.count > existingText.count {
-                            // Keep the shorter command
-                            continue
-                        } else if key.count == existingText.count {
-                            // If the length is the same, keep the alphabetically first
-                            if key.compare(existingText) == .orderedDescending {
-                                continue
-                            }
-                        }
-                    }
-                    output[atom.nucleus] = key
-                }
-                // protect lazily loading table in a multi-thread concurrent environment
-                textToLatexLock.lock()
-                defer { textToLatexLock.unlock() }
-                if self._textToLatexSymbolName == nil {
-                    self._textToLatexSymbolName = output
-                }
-            }
-            return self._textToLatexSymbolName!
-        }
-        // make textToLatexSymbolName readonly (allows internal load)
-        // entries can be lazily added with NSLock protection.
-        // set {
-        //     self._textToLatexSymbolName = newValue
-        // }
-    }
-    
-  //  public static let sharedInstance = MTMathAtomFactory()
-    
     static let fontStyles : [String: MTFontStyle] = [
         "mathnormal" : .defaultStyle,
         "mathrm": .roman,
@@ -401,66 +299,23 @@ public class MTMathAtomFactory {
         // Note: operatorname is handled specially in MTMathListBuilder to create proper operators
     ]
     
-    public static func fontStyleWithName(_ fontName:String) -> MTFontStyle? {
+    static func fontStyleWithName(_ fontName:String) -> MTFontStyle? {
         fontStyles[fontName]
     }
     
-    public static func fontNameForStyle(_ fontStyle:MTFontStyle) -> String {
-        switch fontStyle {
-            case .defaultStyle: return "mathnormal"
-            case .roman:        return "mathrm"
-            case .bold:         return "mathbf"
-            case .fraktur:      return "mathfrak"
-            case .caligraphic:  return "mathcal"
-            case .italic:       return "mathit"
-            case .sansSerif:    return "mathsf"
-            case .blackboard:   return "mathbb"
-            case .typewriter:   return "mathtt"
-            case .boldItalic:   return "bm"
-        }
-    }
-    
     /// Returns an atom for the multiplication sign (i.e., \times or "*")
-    public static func times() -> MTMathAtom {
+    static func times() -> MTMathAtom {
         MTMathAtom(type: .binaryOperator, value: UnicodeSymbol.multiplication)
     }
     
     /// Returns an atom for the division sign (i.e., \div or "/")
-    public static func divide() -> MTMathAtom {
+    static func divide() -> MTMathAtom {
         MTMathAtom(type: .binaryOperator, value: UnicodeSymbol.division)
     }
     
     /// Returns an atom which is a placeholder square
-    public static func placeholder() -> MTMathAtom {
+    static func placeholder() -> MTMathAtom {
         MTMathAtom(type: .placeholder, value: UnicodeSymbol.whiteSquare)
-    }
-    
-    /** Returns a fraction with a placeholder for the numerator and denominator */
-    public static func placeholderFraction() -> MTFraction {
-        let frac = MTFraction()
-        frac.numerator = MTMathList()
-        frac.numerator?.add(placeholder())
-        frac.denominator = MTMathList()
-        frac.denominator?.add(placeholder())
-        return frac
-    }
-    
-    /** Returns a square root with a placeholder as the radicand. */
-    public static func placeholderSquareRoot() -> MTRadical {
-        let rad = MTRadical()
-        rad.radicand = MTMathList()
-        rad.radicand?.add(placeholder())
-        return rad
-    }
-    
-    /** Returns a radical with a placeholder as the radicand. */
-    public static func placeholderRadical() -> MTRadical {
-        let rad = MTRadical()
-        rad.radicand = MTMathList()
-        rad.degree = MTMathList()
-        rad.radicand?.add(placeholder())
-        rad.degree?.add(placeholder())
-        return rad
     }
 	
 	/// Latin Small Letter Dotless I (U+0131) - base character that can be styled
@@ -468,7 +323,7 @@ public class MTMathAtomFactory {
 	/// Latin Small Letter Dotless J (U+0237) - base character that can be styled
 	private static let dotlessJ: Character = "\u{0237}"
 
-	public static func atom(fromAccentedCharacter ch: Character) -> MTMathAtom? {
+	static func atom(fromAccentedCharacter ch: Character) -> MTMathAtom? {
 		if let symbol = supportedAccentedCharacters[ch] {
 			// first handle any special characters
 			if let atom = atom(forLatexSymbol: symbol.0) {
@@ -508,7 +363,7 @@ public class MTMathAtomFactory {
      - Chars with special meaning in latex: ^ _ { } \
      All other characters, including those with accents, will have a non-nil atom returned.
      */
-    public static func atom(forCharacter ch: Character) -> MTMathAtom? {
+    static func atom(forCharacter ch: Character) -> MTMathAtom? {
         let chStr = String(ch)
         switch chStr {
             case "\u{0410}"..."\u{044F}":
@@ -548,23 +403,10 @@ public class MTMathAtomFactory {
         }
     }
     
-    /** Returns a `MTMathList` with one atom per character in the given string. This function
-     does not do any LaTeX conversion or interpretation. It simply uses `atom(forCharacter:)` to
-     convert the characters to atoms. Any character that cannot be converted is ignored. */
-    public static func atomList(for string: String) -> MTMathList {
-        let list = MTMathList()
-        for character in string {
-            if let newAtom = atom(forCharacter: character) {
-                list.add(newAtom)
-            }
-        }
-        return list
-    }
-    
     /** Returns an atom with the right type for a given latex symbol (e.g. theta)
      If the latex symbol is unknown this will return nil. This supports LaTeX aliases as well.
      */
-    public static func atom(forLatexSymbol name: String) -> MTMathAtom? {
+    static func atom(forLatexSymbol name: String) -> MTMathAtom? {
         var name = name
         if let canonicalName = aliases[name] {
             name = canonicalName
@@ -575,36 +417,9 @@ public class MTMathAtomFactory {
         return nil
     }
     
-    /** Finds the name of the LaTeX symbol name for the given atom. This function is a reverse
-     of the above function. If no latex symbol name corresponds to the atom, then this returns `nil`
-     If nucleus of the atom is empty, then this will return `nil`.
-     Note: This is not an exact reverse of the above in the case of aliases. If an LaTeX alias
-     points to a given symbol, then this function will return the original symbol name and not the
-     alias.
-     Note: This function does not convert MathSpaces to latex command names either.
-     */
-    public static func latexSymbolName(for atom: MTMathAtom) -> String? {
-        guard !atom.nucleus.isEmpty else { return nil }
-        return Self.textToLatexSymbolName[atom.nucleus]
-    }
-    
-    /** Define a latex symbol for rendering. This function allows defining custom symbols that are
-     not already present in the default set, or override existing symbols with new meaning.
-     e.g. to define a symbol for "lcm" one can call:
-     `MTMathAtomFactory.add(latexSymbol:"lcm", value:MTMathAtomFactory.operatorWithName("lcm", limits: false))` */
-    public static func add(latexSymbol name: String, value: MTMathAtom) {
-        let _ = Self.textToLatexSymbolName
-        // above force textToLatexSymbolName to initialise first, _textToLatexSymbolName also initialized.
-        // protect lazily loading table in a multi-thread concurrent environment
-        textToLatexLock.lock()
-        defer { textToLatexLock.unlock() }
-        supportedLatexSymbols[name] = value
-        Self._textToLatexSymbolName?[value.nucleus] = name
-    }
-    
     /** Returns a large opertor for the given name. If limits is true, limits are set up on
      the operator and displayed differently. */
-    public static func operatorWithName(_ name: String, limits: Bool) -> MTLargeOperator {
+    static func operatorWithName(_ name: String, limits: Bool) -> MTLargeOperator {
         MTLargeOperator(value: name, limits: limits)
     }
     
@@ -612,7 +427,7 @@ public class MTMathAtomFactory {
      such as `grave`, `hat` etc. If the name is not a recognized accent name, this
      returns nil. The `innerList` of the returned `MTAccent` is nil.
      */
-    public static func accent(withName name: String) -> MTAccent? {
+    static func accent(withName name: String) -> MTAccent? {
         if let accentValue = accents[name] {
             let accent = MTAccent(value: accentValue)
             // Mark stretchy arrow accents (\overleftarrow, \overrightarrow, \overleftrightarrow)
@@ -632,61 +447,18 @@ public class MTMathAtomFactory {
         return nil
     }
     
-    /** Returns the accent name for the given accent. This is the reverse of the above
-     function. */
-    public static func accentName(_ accent: MTAccent) -> String? {
-        accentValueToName[accent.nucleus]
-    }
-    
     /** Creates a new boundary atom for the given delimiter name. If the delimiter name
      is not recognized it returns nil. A delimiter name can be a single character such
      as '(' or a latex command such as 'uparrow'.
      @note In order to distinguish between the delimiter '|' and the delimiter '\|' the delimiter '\|'
      the has been renamed to '||'.
      */
-    public static func boundary(forDelimiter name: String) -> MTMathAtom? {
+    static func boundary(forDelimiter name: String) -> MTMathAtom? {
         if let delimValue = Self.delimiters[name] {
             return MTMathAtom(type: .boundary, value: delimValue)
         }
         return nil
     }
-    
-    /** Returns the delimiter name for a boundary atom. This is a reverse of the above function.
-     If the atom is not a boundary atom or if the delimiter value is unknown this returns `nil`.
-     @note This is not an exact reverse of the above function. Some delimiters have two names (e.g.
-     `<` and `langle`) and this function always returns the shorter name.
-     */
-    public static func getDelimiterName(of boundary: MTMathAtom) -> String? {
-        guard boundary.type == .boundary else { return nil }
-        return Self.delimValueToName[boundary.nucleus]
-    }
-    
-    /** Returns a fraction with the given numerator and denominator. */
-    public static func fraction(withNumerator num: MTMathList, denominator denom: MTMathList) -> MTFraction {
-        let frac = MTFraction()
-        frac.numerator = num
-        frac.denominator = denom
-        return frac
-    }
-    
-    public static func mathListForCharacters(_ chars:String) -> MTMathList? {
-        let list = MTMathList()
-        for ch in chars {
-            if let atom = self.atom(forCharacter: ch) {
-                list.add(atom)
-            }
-        }
-        return list
-    }
-    
-    /** Simplification of above function when numerator and denominator are simple strings.
-     This function converts the strings to a `MTFraction`. */
-    public static func fraction(withNumeratorString numStr: String, denominatorString denomStr: String) -> MTFraction {
-        let num = Self.atomList(for: numStr)
-        let denom = Self.atomList(for: denomStr)
-        return Self.fraction(withNumerator: num, denominator: denom)
-    }
-    
 
     static let matrixEnvs = [
         "matrix": [],
@@ -719,7 +491,7 @@ public class MTMathAtomFactory {
      - `cases`: 1 or 2 columns, left-aligned
      - `eqnarray`: Exactly 3 columns with r-c-l alignment
      */
-    public static func table(withEnvironment env: String?, alignment: MTColumnAlignment? = nil, rows: [[MTMathList]], error:inout NSError?) -> MTMathAtom? {
+    static func table(withEnvironment env: String?, alignment: MTColumnAlignment? = nil, rows: [[MTMathList]], error:inout NSError?) -> MTMathAtom? {
         let table = MTMathTable(environment: env)
 
         for i in 0..<rows.count {

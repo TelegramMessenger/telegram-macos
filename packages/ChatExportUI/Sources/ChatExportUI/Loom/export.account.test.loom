@@ -1,0 +1,30 @@
+test "section switches toggle their sections and the encrypt switch only flips encryption" {
+    set(defaultSections: 1043)
+    tap("contacts")
+    expect(!contains(state("sections"), "contacts"))
+    expect(contains(state("sections"), "personal"))
+    tap("contacts")
+    expect(contains(state("sections"), "contacts"))
+    tap("sessions")
+    expect(contains(state("sections"), "sessions"))
+    expect(count(state("sections")) == 5)
+    tap("encrypted")
+    expect(state("encrypted") == false)
+    expect(count(state("sections")) == 5)
+    expect(!contains(state("sections"), "encrypted"))
+    tap("encrypted")
+    expect(state("encrypted") == true)
+    expect(count(state("sections")) == 5)
+}
+
+test "the chats row expands and its switch selects every chat section" {
+    set(defaultSections: 1043)
+    tap("chats")
+    expect(state("chatsExpanded") == true)
+    expect(element("personal_chats").exists)
+    tap("chats_all")
+    expect(!contains(state("sections"), "bot_chats"))
+    tap("chats_all")
+    expect(contains(state("sections"), "personal_chats"))
+    expect(contains(state("sections"), "public_channels"))
+}

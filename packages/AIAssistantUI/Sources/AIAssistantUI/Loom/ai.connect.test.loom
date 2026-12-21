@@ -1,0 +1,29 @@
+test "connect waits in the modal button and a second press is ignored" {
+    expect(!element("pairingError").exists)
+    set(phase: "connecting", button: ["loading": true])
+    handle("primary")
+    expectCall("ai.acceptPairing", count: 0)
+}
+
+test "a failed pairing gives the button back and shows the error" {
+    scenario("pairFailed")
+    expectCall("ai.acceptPairing", count: 1)
+    expect(element("pairingError").text == "Stopped.")
+    expect(state("phase") == "waiting")
+    expect(state("button").loading == false)
+}
+
+test "a cancelled pairing gives the button back without an error" {
+    scenario("pairCancelled")
+    expect(!element("pairingError").exists)
+    expect(state("phase") == "waiting")
+    expect(state("button").loading == false)
+}
+
+test "a paired connection closes the prompt, opens the chat and keeps the spinner" {
+    scenario("paired")
+    expectCall("ui.done", count: 1)
+    expectCall("navigate.aiChat", count: 1)
+    expect(state("phase") == "finished")
+    expect(state("button").loading == true)
+}

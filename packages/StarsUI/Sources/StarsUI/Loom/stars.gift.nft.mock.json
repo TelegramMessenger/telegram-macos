@@ -1,0 +1,791 @@
+{
+  "width": 340,
+  "height": 720,
+  "scenarios": {
+    "resalePayment": {"state": {"resalePending": true, "canClose": false, "button": {"loading": true}}},
+    "pending": {"libraries": {"gifts.detail": {"value": {"ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false, "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": true, "header": {"linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null, "backdropKey": "", "modelKey": ""}, "menu": {"ownerIsAccount": true, "pinned": false, "isThemeAvailable": true, "hasCraftChance": true, "canMoveToGifts": true, "canManage": true}}}}, "state": {"canClose": false, "unlisting": true}},
+    "error": {"state": {}},
+    "done": {"state": {}},
+    "upgrading": {"state": {"loadingNext": true, "button": {"loading": true}}},
+    "owned": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": true,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {
+        "ownerIsAccount": true, "pinned": false, "isThemeAvailable": true, "hasCraftChance": true,
+        "canMoveToGifts": true,
+        "canManage": true
+      }
+    }}}},
+    "creator": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {"ownerIsGroupCreator": true, "pinned": true, "canManage": true}
+    }}}},
+    "hidden": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": false,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {
+        "ownerIsAccount": true, "pinned": true, "isThemeAvailable": true, "hasCraftChance": true, "canManage": true
+      }
+    }}}},
+    "starsListing": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "onSale": {"ton": false, "value": 500},
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {
+        "isMySale": true, "hasResalePrice": true, "manages": true
+      }
+    }}}},
+    "fragmentListing": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42,
+        "giftSender": "Alice",
+        "onSale": {"ton": false, "value": 500}, "backdropKey": "", "modelKey": "", "giftMessage": {"text": "Happy birthday!", "entities": [], "avatar": ""}
+      },
+      "menu": {
+        "usesOnchainSale": true, "isListedOnchain": true, "manages": true
+      }
+    }}}},
+    "fixedListing": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42,
+        "giftSender": "Alice",
+        "onSale": {"ton": false, "value": 500}, "backdropKey": "", "modelKey": "", "giftMessage": {"text": "Happy birthday!", "entities": [], "avatar": ""},
+        "quickAction": {
+          "hasAddress": true, "hostIsAccount": true, "peerIsAccount": true, "restrictsResale": true
+        }
+      },
+      "menu": {
+        "usesOnchainSale": true, "isListedOnchain": true, "canChangeOnchainSalePrice": true, "manages": true
+      }
+    }}}},
+    "unlistedOnchain": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {"usesOnchainSale": true, "manages": true}
+    }}}},
+    "restrictedOnchain": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {"usesOnchainSale": true, "isListedOnchain": true}
+    }}}},
+    "confirming": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": true, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42,
+        "giftSender": "Alice",
+        "backdropKey": "", "modelKey": "", "giftMessage": {"text": "Happy birthday!", "entities": [], "avatar": ""}
+      },
+      "menu": {"usesOnchainSale": true, "isListedOnchain": true}
+    }}}},
+    "offering": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {
+        "ownerIsAccount": true, "canOfferOnchain": true, "hasOwner": true, "isThemeAvailable": true,
+        "hasCraftChance": true
+      }
+    }}}},
+    "peerOffer": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {"hasOwner": true}
+    }}}},
+    "marketListing": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {"hasOwner": true, "hasResalePrice": true}
+    }}}},
+    "accepting": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": true, "isConfirmingOnchainSale": false, "profileSaved": true,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      },
+      "menu": {
+        "ownerIsAccount": true, "pinned": true, "isThemeAvailable": true, "hasCraftChance": true, "canManage": true
+      }
+    }}}},
+    "wearing": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "previewWear", "hasUniqueGift": true, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "wearPeerTitle": "Plush Pepe #42", "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      }
+    }}}},
+    "generic": {"libraries": {"gifts.detail": {"value": {
+      "ready": true, "mode": "quickLook", "hasUniqueGift": false, "converted": false,
+      "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
+      "header": {
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "backdropKey": "", "modelKey": ""
+      }
+    }}}},
+    "gift-in-telegram": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": true, "giftAddress": "address", "hasHostPeer": true,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": true, "mode": "quickLook", "ownerIsAddress": false, "profileSaved": true,
+      "transactionTitle": null,
+      "ready": true,
+      "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": true, "canManage": true}
+    }}}},
+    "hosted-without-address": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": true, "giftAddress": "", "hasHostPeer": true,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": true, "mode": "quickLook", "ownerIsAddress": false, "profileSaved": null,
+      "transactionTitle": null,
+      "ready": true,
+      "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": false, "canManage": false}
+    }}}},
+    "external-preview": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": true, "giftAddress": "address", "hasHostPeer": false,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": true, "mode": "preview", "ownerIsAddress": true, "profileSaved": null,
+      "transactionTitle": null,
+      "ready": true,
+      "header": {
+        "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": false, "canManage": false}
+    }}}},
+    "external-quick-look": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": true, "giftAddress": "address", "hasHostPeer": false,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": true, "mode": "quickLook", "ownerIsAddress": true, "profileSaved": null,
+      "transactionTitle": null,
+      "ready": true,
+      "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": false, "canManage": false}
+    }}}},
+    "external-peer-owner": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": true, "giftAddress": "address", "hasHostPeer": false,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": true, "mode": "quickLook", "ownerIsAddress": false, "profileSaved": null,
+      "transactionTitle": null,
+      "ready": true,
+      "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": true, "canManage": false}
+    }}}},
+    "accepting-conversion": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": true, "converted": true, "giftAddress": "address", "hasHostPeer": true,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": true, "mode": "quickLook", "ownerIsAddress": false, "profileSaved": false,
+      "transactionTitle": null,
+      "ready": true,
+      "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": true, "canManage": false}
+    }}}},
+    "next-upgrade": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": true, "giftAddress": "address", "hasHostPeer": true,
+      "hasNextUpgrade": true,
+      "hasUniqueGift": true, "mode": "quickLook", "ownerIsAddress": false, "profileSaved": false,
+      "transactionTitle": null,
+      "ready": true,
+      "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": true, "canManage": false}
+    }}}},
+    "wear-preview": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": false, "giftAddress": "address", "hasHostPeer": true,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": true, "mode": "previewWear", "ownerIsAddress": false, "profileSaved": null,
+      "transactionTitle": null,
+      "ready": true,
+      "header": {
+        "wearPeerTitle": "Gift", "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": true, "canManage": true}
+    }}}},
+    "upgrade-comment": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": false, "giftAddress": "", "hasHostPeer": false,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": false, "mode": "upgrade", "ownerIsAddress": false, "profileSaved": null,
+      "transactionTitle": "Congratulations",
+      "ready": true,
+      "header": {
+        "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": false, "canManage": false}
+    }}}},
+    "upgrade-empty": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": false, "giftAddress": "", "hasHostPeer": false,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": false, "mode": "upgrade", "ownerIsAddress": false, "profileSaved": null,
+      "transactionTitle": "",
+      "ready": true,
+      "header": {
+        "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": false, "canManage": false}
+    }}}},
+    "gift-upgrade": {"libraries": {"gifts.detail": {"value": {
+      "acceptsOnchainGift": false, "converted": false, "giftAddress": "", "hasHostPeer": false,
+      "hasNextUpgrade": false,
+      "hasUniqueGift": false, "mode": "giftUpgrade", "ownerIsAddress": false, "profileSaved": null,
+      "transactionTitle": "Congratulations",
+      "ready": true,
+      "header": {
+        "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null
+      },
+      "table": {"leftWidth": 80, "rows": []},
+      "menu": {"hasCraftChance": false, "canManage": false}
+    }}}},
+    "include-peer": {"libraries": {"gifts.detail": {"value": {
+      "hasUniqueGift": true, "mode": "preview", "ready": true, "converted": false,
+      "header": {
+        "models": [{"isPermille": true, "name": "Cozy"}], "infoPeerName": "Alice 🍃", "author": null, "giftSender": null,
+        "backdropKey": "",
+        "modelKey": "", "avatarKey": ""
+      }
+    }}}},
+    "include-author": {"libraries": {"gifts.detail": {"value": {
+      "hasUniqueGift": true, "mode": "preview", "ready": true, "converted": false,
+      "header": {
+        "models": [{"isPermille": true, "name": "Cozy"}], "infoPeerName": "Alice 🍃", "author": "telegram", "giftSender": null,
+        "backdropKey": "",
+        "modelKey": "", "avatarKey": ""
+      }
+    }}}},
+    "wear-title": {"libraries": {"gifts.detail": {"value": {
+      "hasUniqueGift": true, "mode": "previewWear", "ready": true, "converted": false,
+      "header": {
+        "wearPeerTitle": "Gift", "models": [{"isPermille": false, "name": "Old"}, {"isPermille": true, "name": "Final"}],
+        "author": null, "giftSender": null,
+        "backdropKey": "", "modelKey": "starGiftNft:model", "avatarKey": "peer:1",
+        "wearGift": {"title": "Plush Pepe 🪙", "number": 12345}
+      }
+    }}}},
+    "choose-upgrade": {"libraries": {"gifts.detail": {"value": {
+      "hasUniqueGift": false, "mode": "giftUpgrade", "ready": true, "converted": false,
+      "header": {
+        "models": [], "infoPeerName": "Alice", "author": null, "giftSender": null, "backdropKey": "", "modelKey": "",
+        "avatarKey": ""
+      }
+    }}}},
+    "named-model": {"libraries": {"gifts.detail": {"value": {
+      "hasUniqueGift": true, "mode": "quickLook", "ready": true, "converted": false,
+      "header": {
+        "models": [{"isPermille": true, "name": "Cozy"}], "author": null,
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "giftSender": null, "backdropKey": "", "modelKey": "",
+        "avatarKey": ""
+      }
+    }}}},
+    "crafted-model": {"libraries": {"gifts.detail": {"value": {
+      "hasUniqueGift": true, "mode": "quickLook", "ready": true, "converted": false,
+      "header": {
+        "models": [{"isPermille": false, "name": "Old"}, {"isPermille": true, "name": "Final"}],
+        "author": null,
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "giftSender": null,
+        "backdropKey": "", "modelKey": "", "avatarKey": ""
+      }
+    }}}},
+    "known-author": {"libraries": {"gifts.detail": {"value": {
+      "hasUniqueGift": true, "mode": "quickLook", "ready": true, "converted": false,
+      "header": {
+        "models": [{"isPermille": false, "name": "Old"}, {"isPermille": true, "name": "Final"}],
+        "author": "telegram",
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "giftSender": null,
+        "backdropKey": "", "modelKey": "", "avatarKey": ""
+      }
+    }}}},
+    "unnamed-author": {"libraries": {"gifts.detail": {"value": {
+      "hasUniqueGift": true, "mode": "quickLook", "ready": true, "converted": false,
+      "header": {
+        "models": [{"isPermille": false, "name": "Old"}, {"isPermille": true, "name": "Final"}],
+        "author": "",
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "giftSender": null,
+        "backdropKey": "", "modelKey": "", "avatarKey": ""
+      }
+    }}}},
+    "generic-gift": {"libraries": {"gifts.detail": {"value": {
+      "hasUniqueGift": false, "mode": "upgrade", "ready": true, "converted": false,
+      "header": {
+        "models": [], "author": null,
+        "giftSender": null, "backdropKey": "", "modelKey": "", "avatarKey": ""
+      }
+    }}}},
+    "unknown-owner": {
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "quickLook", "ready": true, "converted": true,
+            "header": {
+              "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+              "modelKey": "",
+              "giftSender": null
+            },
+            "hasUniqueGift": true, "giftAddress": "",
+            "hasHostPeer": false,
+            "ownerIsAddress": false,
+            "table": {
+              "attributes": [
+                {"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"},
+                {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15},
+                {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}
+              ],
+              "isTonOwner": false, "approximateValue": false,
+              "availability": {"issued": 1200, "total": 4000}
+            }
+          }
+        }
+      }
+    },
+    "hosted-table": {
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "quickLook", "ready": true, "converted": true,
+            "header": {
+              "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+              "modelKey": "",
+              "giftSender": null
+            },
+            "hasUniqueGift": true, "giftAddress": "address",
+            "hasHostPeer": true,
+            "ownerIsAddress": false,
+            "table": {
+              "attributes": [
+                {"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"},
+                {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15},
+                {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}
+              ],
+              "isTonOwner": false, "approximateValue": false,
+              "blockchainOwner": {"address": "123456789012345678901234567890"},
+              "owner": {
+                "title": "Alice",
+                "value": "", "leftAvatar": "peer:5", "rightStatus": "starGiftNft:status:5", "rightStatusWidth": 16
+              },
+              "availability": {"issued": 1200, "total": 4000},
+              "valueAmount": 1234, "valueCurrency": "USD",
+              "originalInfo": {
+                "sender": "Bob", "senderId": 5, "recipient": "Alice", "recipientId": 6,
+                "date": 1699963200, "now": 1800000000, "dates": {"h12": true, "monthFirst": true, "separator": "/"},
+                "canDelete": true
+              },
+              "giftText": {"text": "Congratulations!", "entities": []}
+            }
+          }
+        }
+      }
+    },
+    "standalone-table": {
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "quickLook", "ready": true, "converted": true,
+            "header": {
+              "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+              "modelKey": "",
+              "giftSender": null
+            },
+            "hasUniqueGift": true, "giftAddress": "address",
+            "hasHostPeer": false,
+            "ownerIsAddress": true,
+            "table": {
+              "attributes": [
+                {"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"},
+                {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15},
+                {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}
+              ],
+              "isTonOwner": true, "approximateValue": true,
+              "owner": {"fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "linkAddress": "123456789012345678901234567890", "value": "", "leftAvatar": "", "rightStatus": "", "rightStatusWidth": 0},
+              "availability": {"issued": 1200, "total": 4000},
+              "valueAmount": 1200, "valueCurrency": "USD"
+            }
+          }
+        }
+      }
+    },
+    "named-owner": {
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "quickLook", "ready": true, "converted": true,
+            "header": {
+              "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+              "modelKey": "",
+              "giftSender": null
+            },
+            "hasUniqueGift": true, "giftAddress": "",
+            "hasHostPeer": false,
+            "ownerIsAddress": false,
+            "table": {
+              "attributes": [
+                {"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"},
+                {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15},
+                {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}
+              ],
+              "isTonOwner": false, "approximateValue": false,
+              "owner": {
+                "spans": null, "value": "Anonymous", "leftAvatar": "", "rightStatus": "", "rightStatusWidth": 0
+              },
+              "availability": {"issued": 1200, "total": 4000}
+            }
+          }
+        }
+      }
+    },
+    "hidden-original": {
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "quickLook", "ready": true, "converted": true,
+            "header": {
+              "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+              "modelKey": "",
+              "giftSender": null
+            },
+            "hasUniqueGift": true, "giftAddress": "address",
+            "hasHostPeer": true,
+            "ownerIsAddress": false,
+            "table": {
+              "attributes": [
+                {"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"},
+                {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15},
+                {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}
+              ],
+              "isTonOwner": false, "approximateValue": false,
+              "blockchainOwner": {"address": "123456789012345678901234567890"},
+              "owner": {
+                "title": "Alice",
+                "value": "", "leftAvatar": "peer:5", "rightStatus": "starGiftNft:status:5", "rightStatusWidth": 16
+              },
+              "availability": {"issued": 1200, "total": 4000},
+              "valueAmount": 1234, "valueCurrency": "USD"
+            }
+          }
+        }
+      }
+    },
+    "generic-table": {
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "quickLook", "ready": true, "converted": true,
+            "header": {
+              "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+              "modelKey": "",
+              "giftSender": null
+            },
+            "hasUniqueGift": false, "giftAddress": "",
+            "hasHostPeer": false,
+            "ownerIsAddress": false,
+            "table": {
+              "attributes": [], "isTonOwner": false, "approximateValue": false,
+              "giftText": {"text": "Nice gift", "entities": []}
+            }
+          }
+        }
+      }
+    },
+    "managed-action-tiles": {"libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
+      "menu": {"manages": true,
+        "isListedOnchain": true, "isMySale": false, "usesOnchainSale": true
+      },
+      "mode": "quickLook", "ready": true, "converted": false,       "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": 0.9, "hasAddress": true, "hostIsAccount": true, "peerIsAccount": true,
+          "hasGiftPurpose": false,
+          "hasStarsListing": false, "liquidGlass": true, "canManagePeer": true, "restrictsResale": false, "weared": true
+        }
+      }
+    }}}},
+    "restricted-action-tiles": {"libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
+      "menu": {"manages": true,
+        "isListedOnchain": true, "isMySale": false, "usesOnchainSale": true
+      },
+      "mode": "quickLook", "ready": true, "converted": false,       "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": 0.9, "hasAddress": true, "hostIsAccount": true, "peerIsAccount": true,
+          "hasGiftPurpose": false,
+          "hasStarsListing": false, "liquidGlass": true, "canManagePeer": true, "restrictsResale": true, "weared": false
+        }
+      }
+    }}}},
+    "confirming-action-tiles": {"libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": true,
+      "menu": {"manages": true,
+        "isListedOnchain": true, "isMySale": false, "usesOnchainSale": true
+      },
+      "mode": "quickLook", "ready": true, "converted": false,       "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": 0.9, "hasAddress": true, "hostIsAccount": true, "peerIsAccount": true,
+          "hasGiftPurpose": false,
+          "hasStarsListing": false, "liquidGlass": true, "canManagePeer": true, "restrictsResale": false, "weared": false
+        }
+      }
+    }}}},
+    "stars-action-tiles": {"libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
+      "menu": {
+        "isListedOnchain": false, "isMySale": false, "usesOnchainSale": false
+      },
+      "mode": "quickLook", "ready": true, "converted": false,       "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": 0.3, "hostIsAccount": false, "peerIsAccount": false,
+          "hasGiftPurpose": true,
+          "hasStarsListing": true, "liquidGlass": false, "canManagePeer": true, "restrictsResale": false, "weared": false
+        }
+      }
+    }}}},
+    "share-action-tiles": {"libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
+      "menu": {
+        "isListedOnchain": false, "isMySale": false, "usesOnchainSale": false
+      },
+      "mode": "quickLook", "ready": true, "converted": false,       "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": 0.3, "hostIsAccount": false, "peerIsAccount": false,
+          "hasGiftPurpose": false,
+          "hasStarsListing": true, "liquidGlass": false, "canManagePeer": true, "restrictsResale": false, "weared": false
+        }
+      }
+    }}}},
+    "blocked-onchain-action-tiles": {"libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
+      "menu": {
+        "isListedOnchain": true, "isMySale": false, "usesOnchainSale": true
+      },
+      "mode": "quickLook", "ready": true, "converted": false,       "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": 0.9, "hostIsAccount": false, "peerIsAccount": false,
+          "hasGiftPurpose": true,
+          "hasStarsListing": false, "liquidGlass": true, "canManagePeer": true, "restrictsResale": true, "weared": false
+        }
+      }
+    }}}},
+    "nonowner-action-tiles": {"libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
+      "menu": {
+        "isListedOnchain": false, "isMySale": false, "usesOnchainSale": false
+      },
+      "mode": "quickLook", "ready": true, "converted": false,       "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": 0.3, "hostIsAccount": false, "peerIsAccount": false,
+          "hasGiftPurpose": true,
+          "hasStarsListing": true, "liquidGlass": false, "canManagePeer": false, "restrictsResale": false, "weared": false
+        }
+      }
+    }}}},
+    "preview-action-tiles": {"libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
+      "menu": {
+        "isListedOnchain": true, "isMySale": false, "usesOnchainSale": true
+      },
+      "mode": "preview", "ready": true, "converted": false,       "header": {
+        "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": 0.9, "hostIsAccount": false, "peerIsAccount": false,
+          "hasGiftPurpose": false,
+          "hasStarsListing": false, "liquidGlass": false, "canManagePeer": true, "restrictsResale": false, "weared": false
+        }
+      }
+    }}}},
+    "no-backdrop-action-tiles": {"libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": false, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
+      "menu": {
+        "isListedOnchain": false, "isMySale": false, "usesOnchainSale": false
+      },
+      "mode": "quickLook", "ready": true, "converted": false,       "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": null, "hostIsAccount": false, "peerIsAccount": false,
+          "hasGiftPurpose": true,
+          "hasStarsListing": false, "liquidGlass": true, "canManagePeer": true, "restrictsResale": false, "weared": false
+        }
+      }
+    }}}},
+    "variant-english": {
+      "strings": {"StarGift.ViewAllVariants": "%1$@ View all variants >"},
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "upgrade", "ready": true, "converted": false,
+            "header": {
+              "backdropKey": "",
+              "modelKey": "", "giftSender": null,
+              "variants": {
+                "emoji": "starGiftNft.gift.42", "color": "#202020ff"
+              }
+            }
+          }
+        }
+      }
+    },
+    "variant-repeat": {
+      "strings": {"StarGift.ViewAllVariants": ">>%@ with 🤡 and another >"},
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "upgrade", "ready": true, "converted": false,
+            "header": {
+              "backdropKey": "",
+              "modelKey": "", "giftSender": null,
+              "variants": {
+                "emoji": "starGiftNft.gift.42", "color": "#202020ff"
+              }
+            }
+          }
+        }
+      }
+    },
+    "variant-no-markup": {
+      "strings": {"StarGift.ViewAllVariants": "See the variants"},
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "upgrade", "ready": true, "converted": false,
+            "header": {
+              "backdropKey": "",
+              "modelKey": "", "giftSender": null,
+              "variants": {
+                "emoji": "starGiftNft.gift.42", "color": "#202020ff"
+              }
+            }
+          }
+        }
+      }
+    },
+    "variant-empty-translation": {
+      "strings": {"StarGift.ViewAllVariants": ""},
+      "libraries": {
+        "gifts.detail": {
+          "value": {
+            "mode": "upgrade", "ready": true, "converted": false,
+            "header": {
+              "backdropKey": "",
+              "modelKey": "", "giftSender": null,
+              "variants": {
+                "emoji": "starGiftNft.gift.42", "color": "#202020ff"
+              }
+            }
+          }
+        }
+      }
+    },
+    "upgrade-pending": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "", "hasHostPeer": false, "hasNextUpgrade": false, "hasUniqueGift": false, "mode": "upgrade", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": "Congratulations", "ready": true, "header": {"backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": false, "canManage": false}}}}, "state": {"working": "upgrade", "canClose": false}},
+    "upgrade-error": {"libraries": {"account.stars": {"value": {"available": true, "balance": 500}}, "gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "", "hasHostPeer": false, "hasNextUpgrade": false, "hasUniqueGift": false, "mode": "upgrade", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": "Congratulations", "ready": true, "header": {"backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": false, "canManage": false}}}, "gifts.upgrade": {"error": "failed"}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
+    "upgrade-done": {"libraries": {"account.stars": {"value": {"available": true, "balance": 500}}, "gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "", "hasHostPeer": false, "hasNextUpgrade": false, "hasUniqueGift": false, "mode": "giftUpgrade", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": "Congratulations", "ready": true, "header": {"backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": false, "canManage": false}}}, "gifts.upgrade": {"value": "prepaid"}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
+    "wear-pending": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": false, "hasUniqueGift": true, "mode": "previewWear", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": null, "ready": true, "header": {"wearPeerTitle": "Gift", "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": true}}}}, "state": {"working": "wear"}},
+    "wear-error": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": false, "hasUniqueGift": true, "mode": "previewWear", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": null, "ready": true, "header": {"wearPeerTitle": "Gift", "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": true}}}, "gifts.wear": {"error": "failed"}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
+    "wear-done": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": false, "hasUniqueGift": true, "mode": "previewWear", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": null, "ready": true, "header": {"wearPeerTitle": "Gift", "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": true}}}, "gifts.wear": {"value": "applied"}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
+    "value-pending": {"libraries": {"gifts.detail": {"value": {"mode": "quickLook", "ready": true, "converted": true, "header": {"uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "", "modelKey": "", "giftSender": null}, "hasUniqueGift": true, "giftAddress": "address", "hasHostPeer": false, "ownerIsAddress": true, "table": {"attributes": [{"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"}, {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15}, {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}], "isTonOwner": true, "approximateValue": true, "owner": {"fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "linkAddress": "123456789012345678901234567890", "value": "", "leftAvatar": "", "rightStatus": "", "rightStatusWidth": 0}, "availability": {"issued": 1200, "total": 4000}, "valueAmount": 1200, "valueCurrency": "USD"}}}}, "state": {"working": "value"}},
+    "value-done": {"libraries": {"gifts.detail": {"value": {"mode": "quickLook", "ready": true, "converted": true, "header": {"uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "", "modelKey": "", "giftSender": null}, "hasUniqueGift": true, "giftAddress": "address", "hasHostPeer": false, "ownerIsAddress": true, "table": {"attributes": [{"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"}, {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15}, {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}], "isTonOwner": true, "approximateValue": true, "owner": {"fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "linkAddress": "123456789012345678901234567890", "value": "", "leftAvatar": "", "rightStatus": "", "rightStatusWidth": 0}, "availability": {"issued": 1200, "total": 4000}, "valueAmount": 1200, "valueCurrency": "USD"}}}}, "actions": [{"tap": "badge.value"}, {"handle": "valueShown"}, {"advance": 25}]},
+    "wear-premium": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": false, "hasUniqueGift": true, "mode": "previewWear", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": null, "ready": true, "header": {"wearPeerTitle": "Gift", "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": true}}}, "gifts.wear": {"error": "premiumRequired"}}, "actions": [{"handle": "primary"}, {"advance": 25}]}
+  }
+}

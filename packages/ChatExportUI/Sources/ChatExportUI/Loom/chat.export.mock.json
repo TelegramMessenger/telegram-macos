@@ -1,0 +1,26 @@
+{
+  "height": 900,
+  "state": {
+    "sizes": [10, 50, 100, 1024, -1]
+  },
+  "scenarios": {
+    "filled": {
+      "state": {
+        "folder": {"path": "/Users/Lab/Downloads/Telegram Desktop"},
+        "expanded": true,
+        "excluded": ["_id_export_voice", "_id_export_gifs"],
+        "size": 1024,
+        "from": {"start": 1709955600, "next": 1710042000},
+        "until": {"start": 1710042000, "next": 1710124800},
+        "encrypted": false
+      }
+    },
+    "none": {
+      "state": {
+        "folder": {"path": "/"},
+        "excluded": ["_id_export_photos", "_id_export_video_files", "_id_export_voice", "_id_export_video_messages", "_id_export_stickers", "_id_export_gifs", "_id_export_files"],
+        "size": -1
+      }
+    }
+  }
+}

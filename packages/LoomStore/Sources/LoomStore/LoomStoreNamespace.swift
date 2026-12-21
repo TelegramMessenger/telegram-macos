@@ -26,7 +26,8 @@ public struct LoomStoreNamespace: Hashable, CustomStringConvertible {
             input.append(bytes)
         }
         var digest = [UInt8](repeating: 0, count: LoomStoreNamespace.idLength)
-        input.withUnsafeBytes { _ = CC_SHA256($0.baseAddress, CC_LONG(input.count), &digest) }
+        let bytes = [UInt8](input)
+        _ = CC_SHA256(bytes, CC_LONG(bytes.count), &digest)
         self.id = Data(digest)
     }
 
@@ -69,11 +70,18 @@ public struct LoomStoreNamespace: Hashable, CustomStringConvertible {
     static let maxLabel = 128
 
     static func cleanLabel(_ label: String) -> String {
+        guard !label.utf8.isEmpty else { return "" }
+        if LoomStoreKey.isValid(label, maxBytes: maxLabel) { return label }
+        return filteredLabel(label)
+    }
+
+    private static func filteredLabel(_ label: String) -> String {
         var out = String.UnicodeScalarView()
+        out.reserveCapacity(min(maxLabel, label.utf8.count))
         var bytes = 0
         for scalar in label.unicodeScalars {
-            guard LoomStoreKey.isValid(String(scalar)) else { continue }
-            let n = String(scalar).utf8.count
+            guard LoomStoreKey.isValidScalar(scalar) else { continue }
+            let n = scalar.value < 128 ? 1 : String(scalar).utf8.count
             guard bytes + n <= maxLabel else { break }
             bytes += n
             out.append(scalar)

@@ -1,0 +1,115 @@
+title "AffiliateSetup.TitleNew"
+meta done = "Affiliate.Start"
+meta doneState = "bar"
+meta analytics = "peer_info.affiliate_program"
+meta ready = "source"
+
+import app
+import peers
+import time
+import ui
+
+state data = ["ready": false, "commission": 102, "minCommission": 0, "duration": 3, "minDuration": 0, "hasProgram": false, "ending": false] 
+state peerId = ""
+state source = nil from peers.starRefProgram(peerId)
+state clock = 0 from time.now(1000)
+state prepared = false
+state pending = nil
+state bar = ["title": "Affiliate.Start", "enabled": true]
+
+func lifetime() = 2147483647
+func durations() = [1, 3, 6, 12, 24, 36, lifetime()]
+func durationTitle(v) = v == lifetime() ? "∞" : v < 12 ? "\(v)m" : "\(floor(v / 12))y"
+func commission() = data.commission ?? (data.hasProgram ? ceil((100 / 890) * (data.minCommission - 10)) : 102)
+func percent() = floor((10 + commission() / 1000 * 890) / 10)
+func permille() = floor(10 + commission() * 890 / 1000)
+func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(clock) ? source.program.endDate : nil
+func termText(months) = months < 12 ? l10nPlural("Timer.Months", months) : months == lifetime() ? l10n("AffiliateProgram.DurationLifetime") : l10nPlural("Timer.Years", floor(months / 12))
+func prepare(p) = ["ready": true, "minCommission": p == nil ? 0 : p.commission, "duration": p == nil ? 3 : p.months ?? 3,
+    "minDuration": p == nil ? 0 : p.months ?? lifetime(), "hasProgram": p != nil, "ending": p != nil && p.endDate != nil]
+
+on change(name) {
+    if name == "source" && source != nil && !prepared {
+        prepared = true
+        data = prepare(source.program)
+        bar = ["title": data.hasProgram ? "Affiliate.Update" : "Affiliate.Start", "enabled": true]
+    }
+    if name == "data" { bar = ["title": data.hasProgram ? "Affiliate.Update" : "Affiliate.Start", "enabled": true] } }
+on update(id, value) { if id == "commission" { data["commission"] = max(data.minCommission, floor(value * 1000)) } }
+on select(id, index) { if id == "duration" { data["duration"] = max(data.minDuration, durations()[index]) } }
+on done() {
+    if pendingEnd() != nil {
+        emit("applied", pendingEnd())
+    } else {
+        pending = ["commission": permille(), "months": data.duration]
+        ui.confirmTable("applyConfirmed", l10n("AffiliateSetup.AlertApply.Title"), l10n("AffiliateSetup.AlertApply.Text"),
+            l10n(data.hasProgram ? "AffiliateSetup.Update" : "AffiliateSetup.Start"), l10n("Modal.Cancel"), [
+                ["label": l10n("AffiliateSetup.AlertApply.SectionCommission"), "value": "\(fixed(pending.commission / 10, 1))%"],
+                ["label": l10n("AffiliateSetup.AlertApply.SectionDuration"), "value": termText(pending.months)]])
+    }
+}
+on applyConfirmed() {
+    if pending != nil {
+        peers.setStarRefProgram(peerId, pending.commission, pending.months == lifetime() ? nil : pending.months)
+        pending = nil
+        emit("applied", nil)
+    }
+}
+on applied(delayedUntil) {
+    if delayedUntil != nil {
+        ui.info(l10n("Affiliate.Program.StartDelay", app.fullDate(delayedUntil)))
+    } else {
+        ui.toast(l10n("AffiliateSetup.ToastStarted.Text"))
+        ui.done()
+    }
+}
+on open(id) {
+    if id == "view_existing" {
+        ui.open("affiliate.programs", ["peerId": peerId, "onlyDemo": true], "push")
+    } else if id == "end" {
+        ui.confirm("endConfirmed", l10n("AffiliateSetup.AlertTerminate.Title"), l10n("AffiliateSetup.AlertTerminate.Text"), l10n("AffiliateSetup.AlertTerminate.Action"))
+    }
+}
+on endConfirmed() {
+    peers.setStarRefProgram(peerId, nil, nil)
+    ui.toast(l10n("AffiliateSetup.ToastTerminated.Text"), l10n("AffiliateSetup.ToastTerminated.Title"))
+    ui.done()
+}
+
+FormPage(ready: data.ready, sections: [
+    ["id": "intro", "gap": sectionGap],
+    ["header": l10n("AffiliateSetup.SectionCommission"), "footer": l10n("AffiliateSetup.SectionCommissionFooter"), "trailing": 0, "rows": [["kind": "commission", "id": "commission"]]],
+    ["id": "duration", "footer": l10n("AffiliateSetup.SectionDurationFooter")],
+    ["footer": l10n("AffiliateSetup.ExistingPrograms.Footer"), "rows": [["kind": "link", "id": "view_existing", "title": l10n("AffiliateSetup.ExistingPrograms.Action")]]],
+    ["hidden": !data.hasProgram || data.ending, "rows": [["kind": "action", "id": "end", "title": l10n("AffiliateSetup.EndAction"), "color": "red"]]]
+]) {
+    slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: ["1%", "90%"], showValue: "\(percent())%") }
+    slot section(s) {
+        if s.id == "intro" {
+            VStack(spacing: 10) {
+                Media("affiliate:coin").frame(height: 90).fillWidth().accessibility(role: "none")
+                VStack(spacing: 10) {
+                    Label(text: l10n("AffiliateSetup.TitleNew"), role: .heading).textAlign(.center)
+                    Label(text: l10n("AffiliateSetup.Header.Info")).textAlign(.center)
+                }.padding(h: headerInset, bottom: 20).fillWidth().frame(maxWidth: 640).alignSelf(.center).pixelCenter("round")
+            }.fillWidth()
+            Card(trailing: 0) {
+                OptionsList(options: [
+                    ["image": "theme:Icon_BotAffiliate_Star:accent", "title": l10n("AffiliateSetup.IntroNew.Title1"), "text": l10n("AffiliateSetup.IntroNew.Text1")],
+                    ["image": "theme:Icon_BotAffiliate_Channel:accent", "title": l10n("AffiliateSetup.IntroNew.Title2"), "text": l10n("AffiliateSetup.IntroNew.Text2")],
+                    ["image": "theme:Icon_BotAffiliate_Link:accent", "title": l10n("AffiliateSetup.IntroNew.Title3"), "text": l10n("AffiliateSetup.IntroNew.Text3")]
+                ], spacing: 15).padding(h: rowInset, top: 15, bottom: 15)
+            }
+        } else {
+            HStack(spacing: 0, alignment: .bottom) {
+                ListSectionCaption(text: l10n("Affiliate.Duration"))
+                Spacer()
+                Label(text: l10n("Affiliate.DurationOneYear"), role: .small, tone: .muted).offset(y: 2)
+            }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34)
+            Card(trailing: 0) {
+                StepSliderRow(value: findIndex(durations(), v => v == data.duration), steps: map(durations(), v => durationTitle(v)), id: "duration")
+            }
+        }
+    }
+    SectionGap()
+}

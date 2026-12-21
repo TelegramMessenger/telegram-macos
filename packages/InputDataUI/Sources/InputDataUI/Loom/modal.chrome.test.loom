@@ -1,0 +1,184 @@
+test "requested sizes reserve only visible non-overlay bars and full sheets track the window" {
+    set(requested: [340, 300], headerH: 56, footer: mergeRecord(footer, ["height": 60]))
+    expect(element("modal.clip").frame.height == 416)
+    set(headerOverlay: true)
+    expect(element("modal.clip").frame.height == 360)
+    set(headerOverlay: false, header: nil, footer: nil)
+    expect(element("modal.page").frame.height == 300)
+    set(full: true, bw: 520, bh: 420)
+    expect(element("modal.page").frame.width == 520 && element("modal.page").frame.height == 420)
+}
+
+test "the controller page stops above a fixed footer and fills a flowing footer" {
+    expect(element("modal.clip").frame.height == 300)
+    expect(element("modal.page").frame.height == 244)
+    set(footer: mergeRecord(footer, ["flowsBehind": true, "loading": true]))
+    expect(element("modal.page").frame.height == 300)
+    expect(element("modal.accept").exists)
+}
+
+test "opening samples the sheet plan and preserves unequal lift and fade durations" {
+    handle("present", args: [[["from": 0.1, "duration": 0.25], ["property": "position", "source": [0, 100, 10, 10], "target": [0, 0, 10, 10], "duration": 0.2]], nil])
+    expect(moves.box.y[0] == 100 && moves.box.y[60] < 0.2)
+    expect(moves.box.opacity[0] == 0.1 && moves.box.duration == 0.25)
+    expect(moves.chrome.opacity == [0, 1] && moves.done == "chrome")
+    handle("present", args: [[], nil])
+    expect(count(moves.box.opacity) == 0)
+    handle("present", args: [[["from": 0.2, "duration": 0.1], ["property": "spring", "from": 0.6, "duration": 0.3]], nil])
+    expect(moves.box.scale[0] == 0.6 && moves.box.duration == 0.3)
+}
+
+test "the layer fade and the ordinary dismissal use their skin timings" {
+    handle("present", args: [[], 0.3])
+    expect(moves.dim.duration == 0.3 && moves.box.opacity == [0, 1] && moves.done == "box")
+    handle("dismiss", args: ["common", 0.3])
+    expect(moves.dim.opacity == [1, 0])
+    set(motionStyle: ["dismiss": 0.21, "fade": 0.12, "dimCurve": "easeOut"])
+    expect(closeMotion("common", nil, 1).chrome.duration == 0.21)
+    expect(closeMotion("morphEnd", nil, 1).chrome.duration == 0.12)
+}
+
+test "a scale-from box starts on the source rect" {
+    handle("present", args: [[["from": 0.1, "duration": 0.15], ["source": [0, 0, 100, 50], "target": [100, 100, 200, 100], "duration": 0.3], ["from": 0.5, "duration": 0.3], ["from": 0.5, "duration": 0.3]], nil])
+    expect(moves.box.scaleX[0] == 0.5 && moves.box.x[0] == -150 && moves.box.y[0] == -125)
+}
+
+test "a modal stacked on a dimmed one takes over its dim" {
+    set(dimAlpha: 0.4)
+    handle("handOver", args: [false, 0.4, 0.15])
+    expect(state("dimLevel") == 0)
+    expect(state("dimMotion").opacity[0] == 1)
+    expect(state("dimMotion").opacity[60] == 0)
+    handle("handOver", args: [true, 0.4, 0])
+    expect(state("dimLevel") == 1)
+    expect(state("dimMotion") == nil)
+}
+
+test "a layer closing to a rect flies its centre there and scales to its size" {
+    handle("fly", args: [[["source": [0, 0, 100, 50], "target": [200, 100, 50, 100], "duration": 0.25], ["to": 0.5], ["to": 2]]])
+    expect(state("flight").x[0] == 0)
+    expect(state("flight").x[60] == 175)
+    expect(state("flight").y[60] == 125)
+    expect(state("flight").scaleX[60] == 0.5)
+    expect(state("flight").scaleY[60] == 2)
+    expect(state("flight").duration == 0.25)
+    expect(flightFrames([["source": [0, 0, 0, 0], "duration": 0.25]]).x == [])
+}
+
+test "bottom layers respect narrow window margins and extend the lower corners past the viewport" {
+    set(bw: 420, bh: 380, radius: 8, placement: ["kind": "layer", "width": 392, "margin": 48, "top": [24, 20, 40], "anchor": "bottom"])
+    expect(element("modal.container").frame.x == 48 && element("modal.container").frame.y == 20)
+    expect(element("modal.content").frame.width == 324 && element("modal.content").frame.height == 368)
+    set(bw: 900, bh: 800)
+    expect(layerWidth(placement) == 392 && layerTop(placement) == 33 && layerHeight(placement) == 775)
+    set(bh: 1440)
+    expect(layerTop(placement) == 40)
+}
+
+test "layers fit the active list and expand back for long or unmeasured pages" {
+    set(bw: 717, bh: 983, radius: 9, headerH: 62, headerOverlay: true, footer: nil, requested: [717, 983], placement: ["kind": "layer", "width": 431, "margin": 24], header: ["title": "Short"], layerListHeight: 290)
+    expect(element("modal.container").frame.height == 361)
+    expect(element("modal.content").frame.width == 431)
+    set(layerListHeight: 633)
+    expect(element("modal.container").frame.height == 704)
+    set(bh: 420)
+    expect(element("modal.container").frame.height == 380)
+    set(bh: 983, layerListHeight: 1300)
+    expect(element("modal.container").frame.height == 903)
+    set(header: nil)
+    expect(element("modal.container").frame.height == 903)
+}
+
+test "a fitted root and its pushed lists share the same window cap and restore their measured heights" {
+    set(bw: 720, bh: 1100, radius: 9, headerH: 62, footer: nil, requested: [720, 1100], placement: ["kind": "layer", "width": 431, "margin": 53, "top": [24, 22, 44]], fitLayer: true, header: nil, layerListHeight: 900)
+    expect(element("modal.container").frame.height == 962 && !element("modal.title").exists)
+    set(fitLayer: false, header: ["title": "Audio"], layerListHeight: 633)
+    expect(element("modal.container").frame.height == 704)
+    set(layerListHeight: 1300)
+    expect(element("modal.container").frame.height == 1012)
+    set(fitLayer: true, header: nil, layerListHeight: 900)
+    expect(element("modal.container").frame.height == 962)
+    set(bh: 720)
+    expect(element("modal.container").frame.height == 660)
+    set(bh: 1100, fitLayer: false)
+    expect(element("modal.container").frame.height == 1012)
+}
+
+test "a footer cancel replacing close keeps its side and an explicit cancel keeps its action" {
+    set(footer: mergeRecord(footer, ["single": true]))
+    handle("cancel")
+    expectEvent("headerButton", args: ["left"])
+    set(header: ["left": ["close": false], "right": ["close": true]])
+    handle("cancel")
+    expectEvent("headerButton", args: ["right"])
+    set(footer: mergeRecord(footer, ["single": false, "cancel": "Discard"]))
+    tap("modal.cancel")
+    expectEvent("footerCancel", count: 1)
+}
+
+test "a settings subpage routes back and close to distinct header actions" {
+    set(header: ["title": "Data and Storage", "left": ["kind": "chrome", "image": "modal.left", "label": "Back", "width": 40, "close": false], "right": ["kind": "chrome", "image": "modal.right", "label": "Close", "width": 40, "close": true]], footer: nil, headerH: 48)
+    tap("modal.left")
+    expectEvent("headerButton", args: ["left"])
+    tap("modal.right")
+    expectEvent("headerButton", args: ["right"])
+}
+
+test "a layer keeps the same clipped content slot as the profile header appears and disappears" {
+    set(bw: 717, bh: 983, headerH: 62, headerOverlay: true, footer: nil, requested: [717, 983], placement: ["kind": "layer", "width": 431, "margin": 24], header: nil)
+    expect(element("modal.clip").exists && element("modal.content").frame.height == 903)
+    set(header: ["directory": -6], layerListHeight: 0)
+    handle("retitle", args: [2, false])
+    expect(element("modal.clip").exists && element("modal.content").frame.width == 431 && element("modal.content").frame.height == 903)
+    set(header: nil)
+    handle("retitle", args: [1, false])
+    expect(element("modal.clip").exists && element("modal.content").frame.height == 903)
+    set(placement: nil)
+    expect(!element("modal.clip").exists)
+}
+
+test "Stack header motion follows the page width and tracks depth even when motion is reduced" {
+    set(placement: ["kind": "layer", "width": 431, "margin": 24], bw: 600)
+    handle("retitle", args: [2, false])
+    expect(titleSlide == 431 && titleDepth == 2)
+    handle("retitle", args: [3, true])
+    expect(titleSlide == 0 && titleDepth == 3)
+    handle("retitle", args: [2, false])
+    expect(titleSlide == -431)
+    handle("retitle", args: [2, false])
+    expect(titleSlide == 0)
+    set(placement: ["kind": "modal", "width": 430, "margin": 16], bw: 390)
+    handle("retitle", args: [3, false])
+    expect(titleSlide == 358)
+    set(placement: nil)
+    handle("retitle", args: [4, false])
+    expect(titleSlide == 0)
+}
+
+test "a short profile includes its own header and restores its measured list after a directory" {
+    set(bw: 717, bh: 983, headerH: 62, footer: nil, requested: [717, 983], placement: ["kind": "layer", "width": 431], header: nil, fitLayer: "inline", layerListHeight: 0)
+    expect(element("modal.container").frame.height == 903)
+    set(layerListHeight: 427)
+    expect(element("modal.container").frame.height == 427)
+    set(header: ["directory": -6], fitLayer: false, layerListHeight: 57)
+    expect(element("modal.container").frame.height == 121)
+    set(header: nil, fitLayer: "inline", layerListHeight: 427)
+    expect(element("modal.container").frame.height == 427)
+    set(layerListHeight: 1184)
+    expect(element("modal.container").frame.height == 903)
+}
+
+test "bounded lists reserve their fixed controls outside the scrolling limit in boxes and nested layers" {
+    set(bw: 780, bh: 900, radius: 9, headerH: 48, header: ["title": "Proxy"], footer: nil, fitLayer: ["maxListHeight": 492, "fixedBottom": 54], placement: ["kind": "modal", "width": 364, "top": [24, 11, 11]], layerListHeight: 378)
+    expect(element("modal.container").frame.height == 426 && element("modal.container").frame.width == 364)
+    set(layerListHeight: 820)
+    expect(element("modal.container").frame.height == 594)
+    set(bh: 440)
+    expect(element("modal.container").frame.height == 418)
+    set(bh: 900, placement: ["kind": "layer", "width": 431, "top": [24, 22, 44]])
+    expect(element("modal.container").frame.height == 594)
+    set(layerListHeight: 378)
+    expect(element("modal.container").frame.height == 426)
+    set(headerH: 62, fitLayer: false, layerListHeight: 730)
+    expect(element("modal.container").frame.height == 801)
+}

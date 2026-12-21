@@ -1,0 +1,22 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+func floatingSkinItem(skin, title, current) = ["title": l10n(title), "id": "skin:" + skin, "checked": skin == current]
+
+func floatingMenuItems(data) = (data.duck ? [[
+    "title": l10n("AIFloating.Assistant.Skin"), "icon": "menu_change_colors",
+    "items": [floatingSkinItem("classic", "AIDuck.Model.Classic", data.skin), floatingSkinItem("ghost", "AIDuck.Model.Ghost", data.skin)],
+]] : []) + [["title": l10n("AIFloating.Assistant.HideFloatingAssistant"), "id": "hide", "icon": "menu_eye_slash"]]
+
+on menu(data) {
+    ui.menu("picked", floatingMenuItems(data))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

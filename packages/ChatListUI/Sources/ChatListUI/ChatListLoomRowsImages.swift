@@ -1,34 +1,65 @@
-import AvatarUI
+import FoundationUtils
+import TelegramIconsTheme
 import Cocoa
 import InlineStickerLayer
 import InputDataUI
-import LoomCore
 import LoomUI
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import LottiePlayer
 import TelegramMediaImages
-import MediaFetchPolicy
-import MediaFileSaving
+import TelegramMedia
+
 import TelegramTheme
 import TelegramUtils
-import TGUIKit
+import LoomAppKit
 
 extension ChatListLoomRows {
+    static let myNotesAvatar = "chatList:myNotes"
+    static let hiddenAuthorAvatar = "chatList:hiddenAuthor"
+    static let savedAvatar = "chatList:saved"
+    static let repliesAvatar = "chatList:replies"
+    static let archiveAvatar = "chatList:archive"
+    private static let bannerIconPrefix = "chatList:bannerIcon:"
+    private static let bannerIcons = Atomic<[String: CGImage]>(value: [:])
+
+    static func bannerIcon(_ key: String, image: CGImage) -> String {
+        let name = bannerIconPrefix + key + ":\(ObjectIdentifier(image).hashValue)"
+        _ = bannerIcons.modify { current in
+            var next = current.count > 16 ? [:] : current
+            next[name] = image
+            return next
+        }
+        return name
+    }
+    static let archiveHiddenAvatar = "chatList:archiveHidden"
+
+    static func dialogAvatars(_ context: any AccountContextProtocol) -> any LoomPeerAvatarSource {
+        let source = RowImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let images = LoomPeerAvatars.make(account: context.account, fallback: source)
+        source.avatars = images
+        images.inlineEmoji = { [weak context] fileId, size, tint in
+            guard let context else { return nil }
+            return LoomAnimatedEmoji.make(fileId, size: size, tint: tint, context: context, animated: !context.isLite(.emoji))
+        }
+        return images
+    }
+
     final class RowImages: LoomImageSource {
-        weak var avatars: LoomPeerAvatars?
+        weak var avatars: (any LoomPeerAvatarSource)?
+        weak var stickers: LoomStickerFiles?
         var previewItem: ((String) -> LoomMediaImages.Item?)?
         private let account: Account
-        private let rows = ChatListLoomLibrary.RowImages()
         private let fallback: LoomImageSource?
         private lazy var previewImages = LoomMediaImages(itemForKey: { [weak self] name in self?.previewItem?(name) })
-        private let timerPlaceholders = NSCache<NSString, CGImage>()
+        private static let listIcons: [String: (TelegramIconsTheme.Key, CGFloat)] = [
+            myNotesAvatar: (.chat_my_notes, 5), hiddenAuthorAvatar: (.chat_hidden_author, 5),
+            savedAvatar: (.searchSaved, 20), repliesAvatar: (.chat_replies_avatar, 22),
+            archiveAvatar: (.chat_filter_archive_avatar, 20), archiveHiddenAvatar: (.chat_filter_archive_avatar, 20),
+        ]
         private static let avatarName = "emoji:" + ChatListLoomRows.avatarEmojiPrefix
-        private static let birthdayAvatarMaskName = "chatlist-birthday-avatar-mask"
-        private static let birthdayAvatarMasks: [CGFloat: CGImage] = [1, 2].reduce(into: [:]) { masks, scale in masks[scale] = birthdayAvatarMask(scale: scale) }
 
         init(account: Account, fallback: LoomImageSource?) {
             self.account = account
@@ -40,15 +71,14 @@ extension ChatListLoomRows {
         }
 
         private func handlesLocally(_ name: String) -> Bool {
-            name == Self.birthdayAvatarMaskName || name.hasPrefix(ChatListTopicBlock.prefix) ||
-                name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(ChatListTimerBadge.imagePrefix) || name.hasPrefix(mediaPreviewPrefix) || rows.handles(name)
+            name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(ChatListTimerBadge.imagePrefix) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix) || Self.listIcons[name] != nil
         }
 
-        static func inlineSticker(for id: String) -> (file: TelegramMediaFile, playPolicy: LottiePlayPolicy)? {
-            if id.hasPrefix(AuctionGiftFiles.prefix), let file = AuctionGiftFiles.file(for: id) {
+        static func inlineSticker(for id: String, stickers: LoomStickerFiles? = nil) -> (file: TelegramMediaFile, playPolicy: LottiePlayPolicy)? {
+            if let file = stickers?.file(id) {
                 return (file, .loop)
             }
-            if id.hasPrefix("topic."), let file = topicFiles.with({ $0[id] }) {
+            if id.hasPrefix("topic."), let file = topicFile(for: id) {
                 return (file, .framesCount(1))
             }
             return nil
@@ -60,14 +90,14 @@ extension ChatListLoomRows {
                 guard let media = avatars?.inlineMedia(original, size: size, tint: tint) else { return nil }
                 return ShiftedTopicInlineMedia(media, size: size)
             }
-            if let sticker = Self.inlineSticker(for: id) {
-                let textColor = id.hasPrefix(AuctionGiftFiles.prefix) ? theme.colors.text : theme.colors.accent
+            if let sticker = Self.inlineSticker(for: id, stickers: stickers) {
+                let textColor = id.hasPrefix(LoomStickerFiles.prefix) ? theme.colors.text : theme.colors.accent
                 return StickerInlineMedia(account: account, file: sticker.file, size: size, playPolicy: sticker.playPolicy, textColor: textColor)
             }
             if id.hasPrefix(ChatListLoomRows.avatarEmojiPrefix) {
                 let rest = id.dropFirst(ChatListLoomRows.avatarEmojiPrefix.count).split(separator: ".")
                 guard rest.count == 2, let decrease = Int(rest[0]), let raw = Int64(rest[1]), let peer = avatars?.peer(PeerId(raw)) else { return nil }
-                return ChipAvatarMedia(account: account, peer: peer, side: max(1, size.width - 3 - CGFloat(decrease)))
+                return LoomPeerAvatars.inline(account: account, peer: peer, side: max(1, size.width - 3 - CGFloat(decrease)))
             }
             return fallback?.inlineMedia(id, size: size, tint: tint)
         }
@@ -88,10 +118,6 @@ extension ChatListLoomRows {
             if name.hasPrefix(mediaPreviewPrefix) {
                 return loadImage(name, size: size, scale: scale, options: LoomImageOptions(radius: 2), update: update)
             }
-            if name.hasPrefix(ChatListTopicBlock.prefix) {
-                update(ChatListTopicBlock.image(named: name, color: theme.colors.grayText.withAlphaComponent(0.1)), false)
-                return nil
-            }
             if name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) {
                 let original = "emoji:" + name.dropFirst(ShiftedTopicInlineMedia.imagePrefix.count)
                 return fallback?.loadImage(original, size: size, scale: scale, update: update)
@@ -99,21 +125,30 @@ extension ChatListLoomRows {
             if name.hasPrefix(ChatListTimerBadge.imagePrefix) {
                 let parts = name.dropFirst(ChatListTimerBadge.imagePrefix.count).split(separator: ":", maxSplits: 1)
                 guard parts.count == 2, let peerId = Int64(parts[0]), size.width > 0, size.height > 0 else { return nil }
-                let text = String(parts[1])
-                let key = "\(size.width):\(size.height):\(scale):\(text)" as NSString
-                let placeholder = timerPlaceholders.object(forKey: key) ?? ChatListTimerBadge.render(content: .color(.white), size: size, text: text, scale: scale)
-                if let placeholder { timerPlaceholders.setObject(placeholder, forKey: key) }
-                update(placeholder, false)
+                update(nil, false)
                 return avatars?.loadImage(LoomPeerAvatars.name(PeerId(peerId)), size: CGSize(width: 50, height: 50), scale: scale) { avatar, _ in
-                    guard let avatar, let image = ChatListTimerBadge.render(content: .image(avatar), size: size, text: text, scale: scale) else { return }
+                    guard let avatar, let image = ChatListTimerBadge.blurredBackground(for: avatar, size: size) else { return }
                     update(image, false)
                 }
             }
-            if name == Self.birthdayAvatarMaskName {
-                update(Self.birthdayAvatarMasks[scale] ?? Self.birthdayAvatarMask(scale: scale), false)
+            if name.hasPrefix(bannerIconPrefix) {
+                update(bannerIcons.with { $0[name] }, false)
                 return nil
             }
-            if rows.handles(name) { return rows.loadImage(name, size: size, scale: scale, update: update) }
+            if let (key, inset) = Self.listIcons[name] {
+                let icon = theme.icons[key]
+                let palette = theme.colors
+                var colors = palette.peerColors(5)
+                if name == archiveAvatar || name == archiveHiddenAvatar {
+                    let normal = palette.isDark && palette.parent.isMonochrome ? palette.revealAction_neutral2_background : palette.revealAction_accent_background
+                    let fill = name == archiveAvatar ? normal : palette.grayForeground
+                    colors = (fill, fill)
+                }
+                let box = NSMakeSize(size.width - inset, size.height - inset)
+                let type = EmptyAvatartType.icon(colors: colors, icon: icon, iconSize: icon.backingSize.aspectFitted(box), cornerRadius: nil)
+                DispatchQueue.main.async { update(renderEmptyPhoto(size, type: type, bubble: false), false) }
+                return LoomImageRequest(cancel: {})
+            }
             guard name.hasPrefix(RowImages.avatarName) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
             let reference = name.dropFirst(RowImages.avatarName.count)
             let inset: CGFloat
@@ -132,7 +167,7 @@ extension ChatListLoomRows {
             }
             let side = max(1, size.width - inset)
             let canvas = size
-            let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, TelegramUtilsHooks.shared.peerLetters(peer), nil, nil)
+            let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
             let signal = peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: scale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> map { image, animated -> (CGImage?, Bool) in
                 guard let image else { return (nil, animated) }
                 return (RowImages.place(image, side: side, canvas: canvas, scale: scale), animated)
@@ -141,61 +176,13 @@ extension ChatListLoomRows {
             return LoomImageRequest { disposable.dispose() }
         }
 
-        static func birthdayAvatarMask(scale: CGFloat) -> CGImage? {
-            let size = CGSize(width: 30, height: 30)
-            let cutout = CGRect(x: -26, y: -4, width: 38, height: 38)
-            return generateImage(size, contextGenerator: { size, context in
-                context.setFillColor(NSColor.white.cgColor)
-                context.fill(CGRect(origin: .zero, size: size))
-                context.setBlendMode(.copy)
-                context.setFillColor(NSColor.clear.cgColor)
-                context.fillEllipse(in: cutout)
-            }, scale: scale)
-        }
-
         static func place(_ image: CGImage, side: CGFloat, canvas: CGSize, scale: CGFloat) -> CGImage? {
             let width = Int(ceil(canvas.width * scale)), height = Int(ceil(canvas.height * scale))
-            guard width > 0, height > 0, let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bitmapRowBytes(width: width), space: deviceColorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+            guard width > 0, height > 0, let ctx = LoomRasterSpace.context(width: width, height: height, space: deviceColorSpace) else { return nil }
             ctx.scaleBy(x: scale, y: scale)
             ctx.draw(image, in: CGRect(x: 0, y: canvas.height - 3 - side, width: side, height: side))
             return ctx.makeImage()
         }
-    }
-
-    final class ChipAvatarMedia: LoomInlineMedia {
-        private final class Holder: CALayer {
-            let avatar = CALayer()
-            var side: CGFloat = 0
-            override func layoutSublayers() {
-                super.layoutSublayers()
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                avatar.frame = CGRect(x: 0, y: contentsAreFlipped() ? 3 : bounds.height - 3 - side, width: side, height: side)
-                CATransaction.commit()
-            }
-        }
-        private let holder = Holder()
-        private let disposable: Disposable
-
-        init(account: Account, peer: Peer, side: CGFloat) {
-            holder.side = side
-            holder.addSublayer(holder.avatar)
-            holder.avatar.contentsGravity = .resize
-            let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, TelegramUtilsHooks.shared.peerLetters(peer), nil, nil)
-            let avatar = holder.avatar
-            disposable = (peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: System.backingScale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> deliverOnMainQueue).start(next: { image, _ in
-                avatar.contents = image
-            })
-            holder.setNeedsLayout()
-        }
-
-        deinit {
-            disposable.dispose()
-        }
-
-        var layer: CALayer { holder }
-
-        func setPlayable(_ playable: Bool) {}
     }
 
     final class ShiftedTopicInlineMedia: LoomInlineMedia {
@@ -248,40 +235,11 @@ extension ChatListLoomRows {
         return .avatar(points < 47 ? 19.5 : 22)
     }
 
-    static func ringLayer(_ element: Element) -> LoomHostedLayer? {
-        let name = element.style.image
-        guard name.hasPrefix(ringPrefix) else { return nil }
-        let parts = name.dropFirst(ringPrefix.count).split(separator: ":")
-        guard parts.count >= 3, let total = Int(parts[0]), let unseen = Int(parts[1]) else { return nil }
-        let stats = EngineChatList.StoryStats(totalCount: total, unseenCount: unseen, hasUnseenCloseFriends: parts[2].hasPrefix("1"), hasLiveItems: parts[2].hasSuffix("l"))
-        return StoryRingLayer(stats: stats, roundedRect: parts[2].contains("f"), loading: parts.count > 3)
-    }
-
-    private final class StoryRingLayer: LoomHostedLayer {
-        private let ring = AvatarStoryIndicatorComponent.IndicatorLayer()
-        private let stats: EngineChatList.StoryStats
-        private let roundedRect: Bool
-        private let loading: Bool
-
-        init(stats: EngineChatList.StoryStats, roundedRect: Bool, loading: Bool) {
-            self.stats = stats
-            self.roundedRect = roundedRect
-            self.loading = loading
-        }
-
-        var layer: CALayer { ring }
-
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme _: LoomTheme) {
-            let component = AvatarStoryIndicatorComponent(stats: stats, presentation: theme, isRoundedRect: roundedRect)
-            ring.update(component: component, availableSize: CGSize(width: size.width - 6, height: size.height - 6), transition: .immediate, displayProgress: loading)
-        }
-    }
-
     static func openStory(_ item: ChatListRowItem, key: String, view: LoomView?, loading: @escaping (Bool) -> Void) {
         let archive = item.peerId == nil
         guard let peerId = item.peerId ?? item.storyState?.items.first?.peer.id else { return }
-        item.openStory(StoryInitialIndex(peerId: peerId, id: nil, messageId: nil, takeControl: { [weak view] _, _, _ in
-            view?.interactionView(id: "avatar-" + key)
+        item.openStory(StoryInitialIndex(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak view] _, _, _ in
+            view?.interactionView(id: "avatar-" + key).map(ObjectIdentifier.init)
         }, setProgress: { signal in
             updateStoryOpeningProgress(signal, update: loading)
         }), !archive, archive)
@@ -299,5 +257,43 @@ extension ChatListLoomRows {
             disposable.dispose()
             Queue.mainQueue().async(finish)
         })
+    }
+}
+
+extension ChatListRowItem {
+    public static func namedImages(icons: TelegramIconsTheme, upright: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
+        let keys: [(String, TelegramIconsTheme.Key, Bool)] = [
+            ("ScrollUp", .chatScrollDown, false), ("ScrollUpActive", .chatScrollDownActive, false),
+            ("OpenApps", .chatlist_apps, true), ("PinnedActive", .pinnedImageSelected, true),
+            ("MutedActive", .dialogMuteImageSelected, true), ("Secret", .secretImage, true),
+            ("SecretActive", .secretImageSelected, true), ("Sending", .sendingImage, true),
+            ("SendingActive", .sendingImageSelected, true), ("Sent", .outgoingMessageImage, false),
+            ("SentActive", .outgoingMessageImageSelected, false), ("Read", .readMessageImage, false),
+            ("ReadActive", .readMessageImageSelected, false), ("Failed", .errorImage, true),
+            ("FailedActive", .errorImageSelected, true), ("Mention", .chatListMention, false),
+            ("MentionActive", .chatListMentionActive, false), ("Reaction", .reactions_badge, false),
+            ("ReactionActive", .reactions_badge_active, false), ("MentionArchived", .chatListMentionArchived, false),
+            ("MentionArchivedActive", .chatListMentionArchivedActive, false), ("ReactionArchived", .reactions_badge_archive, false),
+            ("ReactionArchivedActive", .reactions_badge_archive_active, false), ("Poll", .chatListPollBadge, false),
+            ("PollActive", .chatListPollBadgeActive, false), ("PollArchived", .chatListPollBadgeArchived, false),
+            ("PollArchivedActive", .chatListPollBadgeArchivedActive, false), ("StarActive", .avatar_star_badge_active, false),
+            ("TopicArrow", .chatlist_arrow, false), ("TopicArrowActive", .chatlist_arrow_active, false),
+            ("StoryReply", .story_chatlist_reply, false), ("StoryReplyActive", .story_chatlist_reply_active, false),
+            ("PreviewPlay", .chat_list_thumb_play, false), ("TopicClosed", .chatlist_forum_closed_topic, true),
+            ("TopicClosedActive", .chatlist_forum_closed_topic_active, true), ("NoticeNext", .generalNext, false),
+            ("NoticeClose", .modalClose, false),
+        ]
+        var images: [String: () -> CGImage?] = [
+            "icon.chatListAssistant": { ChatListBadgeTemplates.assistant },
+            "icon.chatListGram": { ChatListBadgeTemplates.gram },
+            "icon.chatListGramStar": { ChatListBadgeTemplates.gramStar },
+            "icon.chatListLive": { generateLiveStreamBadge(fontSize: 9.5, outerColor: theme.colors.background) },
+            "icon.chatListLiveActive": { generateLiveStreamBadge(fontSize: 9.5, outerColor: theme.colors.accent) },
+            "icon.chatListCommunityDropdown": { ChatListLoomRows.communityDropdownImage(palette: theme.colors) },
+        ]
+        for (name, key, flip) in keys {
+            images["icon.chatList" + name] = { flip ? upright(icons[key]) : icons[key] }
+        }
+        return images
     }
 }

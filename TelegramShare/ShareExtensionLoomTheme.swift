@@ -1,6 +1,5 @@
 import Cocoa
-import TGUIKit
-import ColorPalette
+import LoomAppKit; import Colors
 import TelegramIconsTheme
 import TelegramThemeShare
 import Localization
@@ -67,6 +66,7 @@ func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomT
     for (name, color) in map {
         cg[name] = color.cgColor
     }
+    LoomSkinThemeKeys.complete(&cg, dark: colors.isDark)
     let fonts: [String: (CGFloat, String)] = [
         "largeTitle": (18, "semibold"),
         "title": (15, "medium"),
@@ -83,12 +83,13 @@ func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomT
     var searchClearIcon: CGImage?
     var menuSelectedIcon: CGImage?
     let named: [String: () -> CGImage?] = [
-        "icon.modalClose": { theme.icons.modalClose },
-        "icon.chatNavigationBack": { theme.icons.chatNavigationBack },
-        "icon.chatSendMessage": { theme.icons.chatSendMessage },
-        "icon.chatToggleSelected": { theme.icons.chatToggleSelected },
-        "icon.chatToggleUnselected": { theme.icons.chatToggleUnselected },
-        "icon.emptySearch": { theme.icons.emptySearch },
+        "icon.modalClose": { theme.icons[.modalClose] },
+        "icon.passcodeLogin": { theme.icons[.passcodeLogin] },
+        "icon.chatNavigationBack": { theme.icons[.chatNavigationBack] },
+        "icon.chatSendMessage": { theme.icons[.chatSendMessage] },
+        "icon.chatToggleSelected": { theme.icons[.chatToggleSelected] },
+        "icon.chatToggleUnselected": { theme.icons[.chatToggleUnselected] },
+        "icon.emptySearch": { theme.icons[.emptySearch] },
         "icon.searchField": {
             if searchFieldIcon == nil {
                 searchFieldIcon = TelegramThemeHooks.shared.image(.iconSearchField).precomposed(colors.grayIcon)
@@ -103,7 +104,7 @@ func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomT
         },
         "icon.menuSelected": {
             if menuSelectedIcon == nil {
-                menuSelectedIcon = NSImage(resource: .menuCheckSelected).precomposed(colors.text)
+                menuSelectedIcon = LoomImageNames.named("Icon_Menu_Selected")?.precomposed(colors.text)
             }
             return menuSelectedIcon
         },

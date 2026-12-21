@@ -2,15 +2,31 @@ state items = []
 state selected = -1
 state hovered = -1
 state scrolls = false
+state slide = nil
+state skin = [:]
+
+on subtitleTitle(m) {
+    let ink = m.destructive == true ? "red" : "text"
+    items = [["text": m.title ?? "", "color": ink, "weight": "medium"], ["text": "\n" + m.subtitle, "color": ink]]
+}
+
+on linkedTitle(m) {
+    items = map(m.parts, run => run.link ? ["text": run.text, "weight": "bold", "color": m.accent] : ["text": run.text, "color": m.ink])
+}
 
 on loadMore(id) {
     emit("menuLoadMore")
 }
 
+on menuSlide(pick, value) {
+    slide = ["pick": pick, "value": value]
+    emit("menuRow", pick, "slider", value)
+}
+
 if scrolls {
     ScrollView {
-        Menu(items: items, selected: selected, hovered: hovered)
+        Menu(items: items, selected: selected, hovered: hovered, slide: slide, padding: skin.padding ?? 5, separator: skin.separator ?? "text@0.14", ink: skin.text ?? "text@0.85", iconInk: skin.icon ?? "text@0.85", strongInk: skin.text ?? "text")
     }.loadMore(id: "menu", threshold: 200, token: count(items))
 } else {
-    Menu(items: items, selected: selected, hovered: hovered)
+    Menu(items: items, selected: selected, hovered: hovered, slide: slide, padding: skin.padding ?? 5, separator: skin.separator ?? "text@0.14", ink: skin.text ?? "text@0.85", iconInk: skin.icon ?? "text@0.85", strongInk: skin.text ?? "text")
 }

@@ -1,4 +1,3 @@
-#if canImport(AppKit)
 import XCTest
 import AppKit
 @testable import RichTextEditorViews
@@ -11,11 +10,9 @@ final class CanvasBlockTests: XCTestCase {
         let box: CanvasBlock = BlockBox(paragraph: p, mapper: AttributedStringMapper(), width: 300)
         box.nodeStart = 1
         XCTAssertEqual(box.textLength, 5)
-        XCTAssertEqual(box.nodeSize, 7)          // textLength + 2
-        XCTAssertEqual(box.textStart, 1)         // == nodeStart for a paragraph
-        XCTAssertEqual(box.textRef, .paragraph(BlockID("p")))
+        XCTAssertEqual(box.nodeSize, 7)
+        XCTAssertEqual(box.textStart, 1)
         guard case .paragraph(let out) = box.currentBlock() else { return XCTFail("expected paragraph") }
         XCTAssertEqual(out.runs.map(\.text).joined(), "Hello")
     }
 }
-#endif

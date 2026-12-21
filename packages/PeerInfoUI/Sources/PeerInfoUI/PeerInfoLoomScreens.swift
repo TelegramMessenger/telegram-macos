@@ -1,4 +1,8 @@
-import AppAnalytics
+import Foundation
+import LoomUI
+import LoomAppKit
+import TelegramMediaImages
+import TelegramTheme
 import InputDataUI
 import LoomCore
 import Postbox
@@ -7,40 +11,52 @@ import TelegramCore
 
 public enum PeerInfoLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("peer.editbotusername", bundle: .module, makeLibraries: { context, arguments in
-            guard let peerId = Self.peerId(from: arguments) else {
-                return nil
-            }
-            return EditBotUsernameLoomLibrary.make(context: context, peerId: peerId)
-        })
-        LoomScreenRegistry.register("peerinfo.agentprovider", bundle: .module, makeLibraries: { _, arguments in
-            guard let service = arguments.native("service", as: (any AgentService).self) else {
-                return nil
-            }
-            let start = arguments.native("start", as: (() -> Void).self) ?? {}
-            return AgentProviderLoomLibrary.make(service: service, start: start)
-        })
-        LoomScreenRegistry.register("peerinfo.secretkey", bundle: .module, makeLibraries: { context, arguments in
-            guard let peerId = Self.peerId(from: arguments) else {
-                return nil
-            }
-            return SecretChatKeyLoomLibrary.make(context: context, peerId: peerId)
-        })
-        LoomScreenRegistry.register("peerinfo.similarbots", bundle: .module, makeLibraries: { context, arguments in
-            guard let peerId = Self.peerId(from: arguments) else {
-                return nil
-            }
-            let recommendedBots = arguments.native("recommendedBots", as: RecommendedBots.self)
-            let profileTheme = arguments.native("profileTheme", as: Signal<PeerInfoRowTheme?, NoError>.self) ?? .single(nil)
-            let analyticsContext = arguments.native("analyticsContext", as: AnalyticsContext.self)
-            return SimilarBotsLoomLibrary.make(
-                context: context,
-                peerId: peerId,
-                recommendedBots: recommendedBots,
-                profileTheme: profileTheme,
-                analyticsContext: analyticsContext
+        LoomScreenRegistry.registerScreen("peerinfo.photoconfirm", bundle: .module, requiresAccount: true) { _, args in
+            guard let context = args.context, let thumb: Signal<URL, NoError> = args.native("thumb") else { return nil }
+            let picked = LoomPickedImages(limit: 1), subscription = MetaDisposable()
+            let avatars = LoomPeerAvatars.make(account: context.account, fallback: picked, placeholderFont: { _ in .avatar(20) })
+            return LoomScreenConfiguration(images: avatars, onClose: subscription.dispose, configure: { modal in
+                guard let screen = (modal as? LoomScreenModal)?.screen else { return }
+                subscription.set((thumb |> distinctUntilChanged |> mapToSignal { isolatedImageSignal($0) } |> deliverOnMainQueue).start(next: { [weak screen] image in
+                    screen?.set("proposed", .string(image?._cgImage.map { picked.add($0) } ?? ""))
+                }))
+            })
+        }
+        LoomScreenRegistry.register("peer.editbotusername", bundle: .module)
+        LoomScreenRegistry.registerScreen("peerinfo.prehistory", bundle: .module, requiresAccount: true) { _, arguments in
+            guard let peerId = peerId(from: arguments),
+                  let complete = arguments.native("complete", as: ((PeerId?) -> Void).self) else { return nil }
+            var pending: ((PeerId?) -> Void)? = complete
+            return LoomScreenConfiguration(
+                state: ["peerId": .string(String(peerId.toInt64())), "group": .bool(peerId.namespace == Namespaces.Peer.CloudGroup)],
+                onResult: { result in
+                    let callback = pending
+                    pending = nil
+                    callback?(result.asString.flatMap(Int64.init).map { PeerId($0) })
+                },
+                configure: { controller in controller.onDeinit = { pending?(nil) } }
             )
-        })
+        }
+        for id in ["peerinfo.agentprovider", "peerinfo.agentpicker"] {
+            LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, arguments in
+                guard let account = arguments.context as? LoomUIContextProviding else { return nil }
+                let delivery = AgentIconDelivery()
+                let effort = arguments.state["mode"] == .string("effort")
+                let meta: [String: Value] = effort ? ["contentFlowsBehind": false] : ["fixedHeight": 376, "contentFlowsBehind": true]
+                return LoomScreenConfiguration(title: effort ? L.agent.pickerControllerReasoningEffort : nil, images: delivery.providerImages(emoji: account.loomImages),
+                    meta: id == "peerinfo.agentpicker" ? meta : [:], configure: { controller in
+                        delivery.screen = (controller as? LoomScreenModal)?.screen
+                    })
+            }
+        }
+        LoomScreenRegistry.register("peerinfo.rating", bundle: .module)
+        LoomScreenRegistry.register("peerinfo.secretkey", bundle: .module)
+        for id in ["peerinfo.similarbots", "channel.similar"] {
+            LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { environment, arguments in
+                guard let context = arguments.context, let peerId = Self.peerId(from: arguments) else { return nil }
+                return PeerRecommendation.configuration(context: context, environment: environment, peerId: peerId, arguments: arguments, bots: id == "peerinfo.similarbots")
+            }
+        }
     }
 
     private static func peerId(from arguments: LoomScreenArguments) -> PeerId? {

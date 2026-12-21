@@ -1,4 +1,5 @@
 import Cocoa
+import LoomUI
 
 public struct PeerMediaProfileColors: Equatable {
     public let backgroundColor: NSColor
@@ -19,5 +20,11 @@ public struct PeerMediaProfileColors: Equatable {
         self.grayTextColor = grayTextColor
         self.selectedImage = selectedImage
         self.unselectedImage = unselectedImage
+    }
+
+    public var grayTextHex: String { Self.hex(grayTextColor) }
+
+    static func hex(_ color: NSColor) -> String {
+        color.loomSRGBHex(uppercase: false)
     }
 }

@@ -1,0 +1,64 @@
+import ui
+
+func inform(text) = ["title": nil, "text": text, "ok": l10n("Modal.OK"), "single": true]
+
+func callErrorText(error, name, message) =
+    error == "privacyRestricted" ? l10n("Call.PrivacyErrorMessage", name) :
+    error == "notSupportedByPeer" ? l10n("Call.ParticipantVersionOutdatedError", name) :
+    error == "serverProvided" ? message :
+    error == "generic" ? l10n("Call.UndefinedError") : nil
+
+func replacesCallHeader(current) =
+    l10n(current == "call" ? "Call.Confirm.Discard.Call.Header" : "Call.Confirm.Discard.Voice.Header")
+
+func replacesCallText(current, next, from, to) =
+    current == "call" && next == "call" ? l10n("Call.Confirm.Discard.Call.ToCall.Text", from, to) :
+    current == "call" ? l10n("Call.Confirm.Discard.Call.ToVoice.Text", from, to) :
+    next == "call" ? l10n("Call.Confirm.Discard.Voice.ToCall.Text", from, to) :
+    l10n("Call.Confirm.Discard.Voice.ToVoice.Text", from, to)
+
+on callFailed(error, name, message) {
+    let text = callErrorText(error, name, message)
+    if text != nil { await ui.ask(inform(text)) }
+    ui.done()
+}
+
+on sameDevice() {
+    await ui.ask(inform(l10n("Call.SameDevice.Error")))
+    ui.done()
+}
+
+on microphoneDenied() {
+    let answer = await ui.ask(["title": nil, "text": l10n("RequestAcces.Error.HaveNotAccess.Call"), "ok": l10n("Modal.OK"),
+        "third": l10n("RequestAcces.Error.Conirm.Settings")])
+    ui.done(answer.button == "third" ? "settings" : answer.ok ? "hangUp" : nil)
+}
+
+on replaceCall(current, next, from, to) {
+    let answer = await ui.ask(["title": replacesCallHeader(current), "text": replacesCallText(current, next, from, to),
+        "ok": l10n("Modal.Yes"), "cancel": l10n("Modal.Cancel")])
+    ui.done(answer.ok)
+}
+
+on groupJoinFailed(code) {
+    let text = code == "anonymousNotAllowed" ? l10n("VoiceChat.AnonymousDisabledAlertText") : l10n("VoiceChat.Join.Error.TooMany")
+    await ui.ask(inform(text))
+    ui.done()
+}
+
+on joinFailed() {
+    await ui.ask(inform(l10n("Error.AnError")))
+    ui.done()
+}
+
+on createFailed() {
+    ui.toast(l10n("UnknownError"))
+    ui.done()
+}
+
+on passcodeLocked() {
+    ui.toast(l10n("UIControlActions.TelegramIsLockedWithAPasscode"))
+    ui.done()
+}
+
+Spacer().frame(width: 0, height: 0).accessibility(role: "none")

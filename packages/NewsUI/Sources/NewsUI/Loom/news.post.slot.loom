@@ -1,0 +1,7 @@
+component NewsPostSlot(body, key) {
+    ZStack(alignment: .topLeading) {
+        for slot in [body] key slot.mount ?? slot.source {
+            Media(slot.source).frame(width: slot.w, height: slot.h).id("news_post_native_\(key)")
+        }
+    }.frame(width: body.w, height: body.h).clip()
+}

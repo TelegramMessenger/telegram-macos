@@ -1,15 +1,22 @@
-import Foundation
 import SwiftSignalKit
 import AVFoundation
 import TelegramMediaPlayer
 
-private final class VideoPlayerProxyContext {
+final class VideoPlayerProxyContext {
     private let queue: Queue
     
     var updateVideoInHierarchy: ((Bool) -> Void)?
     
     var node: MediaPlayerSurface? {
         didSet {
+            if oldValue !== self.node {
+                oldValue?.updateVideoInHierarchy = nil
+                oldValue?.takeFrameAndQueue = nil
+                oldValue?.state = nil
+                oldValue?.playerContext = nil
+                self.node?.playerContext?.node = nil
+                self.node?.playerContext = self
+            }
             self.node?.takeFrameAndQueue = self.takeFrameAndQueue
             self.node?.state = state
             self.updateVideoInHierarchy?(node?.videoInHierarchy ?? false)
@@ -59,16 +66,13 @@ final class VideoPlayerProxy {
         }
     }
     
-    private let queue: Queue
     private let contextQueue = Queue.mainQueue()
-    private var contextRef: Unmanaged<VideoPlayerProxyContext>?
+    private var context: VideoPlayerProxyContext?
     
     var visibility: Bool = false
     var visibilityUpdated: ((Bool) -> Void)?
     
     init(queue: Queue) {
-        self.queue = queue
-        
         self.contextQueue.async { [self] in
             let context = VideoPlayerProxyContext(queue: self.contextQueue)
             context.updateVideoInHierarchy = { [weak self] value in
@@ -81,25 +85,23 @@ final class VideoPlayerProxy {
                     }
                 }
             }
-            self.contextRef = Unmanaged.passRetained(context)
+            self.context = context
         }
     }
     
     deinit {
-        let contextRef = self.contextRef
+        let handoff = QueueHandoff(self.context)
+        self.context = nil
         self.contextQueue.async {
-            if let contextRef = contextRef {
-                let context = contextRef.takeUnretainedValue()
-                context.state = nil
-                contextRef.release()
+            if let context = handoff.take() {
+                context.node = nil
             }
         }
     }
     
     private func withContext(_ f: @escaping (VideoPlayerProxyContext?) -> Void) {
         self.contextQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
+            if let context = self.context {
                 f(context)
             } else {
                 f(nil)
@@ -107,12 +109,12 @@ final class VideoPlayerProxy {
         }
     }
     
-    func attachNodeAndRelease(_ nodeRef: Unmanaged<MediaPlayerSurface>) {
+    func attachNode(_ handoff: QueueHandoff<MediaPlayerSurface>) {
         self.withContext { context in
+            let node = handoff.take()
             if let context = context {
-                context.node = nodeRef.takeUnretainedValue()
+                context.node = node
             }
-            nodeRef.release()
         }
     }
     

@@ -1,0 +1,1 @@
+component Switch(on, enabled = true) { Toggle(value: on).disabled(!enabled) }

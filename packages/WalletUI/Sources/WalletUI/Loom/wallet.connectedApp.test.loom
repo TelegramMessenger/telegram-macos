@@ -1,0 +1,33 @@
+test "the sheet stays while its app is connected and closes when the app goes" {
+    set(app: ["id": "7", "name": "Fragment", "domain": "fragment.com", "url": "https://fragment.com", "icon": "walletApp:7"])
+    set(apps: ["ready": false, "items": []])
+    handle("change", args: ["apps"])
+    expectCall("ui.done", count: 0)
+    set(apps: ["ready": true, "items": [["id": "7"]]])
+    handle("change", args: ["apps"])
+    expectCall("ui.done", count: 0)
+    set(apps: ["ready": true, "items": [["id": "8"]]])
+    handle("change", args: ["apps"])
+    expectCall("ui.done", count: 1)
+}
+
+test "its own disconnect closes the sheet once, on the reply" {
+    set(app: ["id": "7", "name": "Fragment", "domain": "fragment.com", "url": "https://fragment.com", "icon": "walletApp:7"])
+    handle("primary")
+    set(apps: ["ready": true, "items": []])
+    handle("change", args: ["apps"])
+    expectCall("ui.done", count: 0)
+    expectCall("payments.disconnectWallet", args: ["7"])
+    handle("disconnected", args: [true])
+    expectCall("ui.done", count: 1)
+}
+
+test "a failed disconnect keeps the sheet and frees its button" {
+    set(app: ["id": "7", "name": "Fragment", "domain": "fragment.com", "url": "https://fragment.com", "icon": "walletApp:7"])
+    handle("primary")
+    expect(!button.enabled && button.title == "Wallet.ConnectedAppsController.Disconnecting")
+    handle("disconnected", args: [false])
+    expectCall("ui.ask", count: 1)
+    expect(button.enabled && button.title == "Wallet.ConnectedAppsController.Disconnect")
+    expectCall("ui.done", count: 0)
+}

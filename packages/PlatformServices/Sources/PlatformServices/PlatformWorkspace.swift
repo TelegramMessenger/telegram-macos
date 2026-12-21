@@ -1,0 +1,49 @@
+import Foundation
+import CoreGraphics
+
+public enum PlatformWorkspaceEvent: CaseIterable {
+    case willSleep
+    case didWake
+    case screensDidSleep
+    case screensDidWake
+    case sessionDidResignActive
+    case sessionDidBecomeActive
+}
+
+public protocol PlatformRunningApplication: AnyObject {
+    var localizedName: String? { get }
+    var bundleIdentifier: String? { get }
+    var canActivate: Bool { get }
+    var isTerminated: Bool { get }
+    var isCurrent: Bool { get }
+    func activate()
+}
+
+public protocol PlatformWorkspace: AnyObject {
+    func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication?
+    var frontmostApplication: PlatformRunningApplication? { get }
+    @discardableResult func open(_ url: URL) -> Bool
+    func open(_ urls: [URL], withApplicationAt application: URL)
+    @discardableResult func openFile(_ path: String) -> Bool
+    func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool
+    func activateFileViewerSelecting(_ urls: [URL])
+    func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL?
+    func urlForApplication(toOpen url: URL) -> URL?
+    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage?
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage?
+    func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?)
+    func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool)
+    func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation
+}
+
+public protocol PlatformAccessibility: AnyObject {
+    func readingOrder(_ children: [Any], header: (items: [Any], frame: CGRect)?) -> [Any]
+    func audit(_ root: AnyObject) -> [String]
+    var reduceMotion: Bool { get }
+    var reduceTransparency: Bool { get }
+    var voiceOverEnabled: Bool { get }
+    func announce(_ text: String)
+    var switchControlEnabled: Bool { get }
+    func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation
+    func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation
+}

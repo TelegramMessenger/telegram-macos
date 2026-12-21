@@ -1,4 +1,5 @@
 import Foundation
+import InputView
 
 struct StoryCaptionMention: Equatable {
     let query: String
@@ -30,14 +31,14 @@ struct StoryCaptionMention: Equatable {
         self.usernameRange = NSRange(start..<end, in: text)
     }
 
-    func replacingUsername(with username: String, in text: NSAttributedString) -> (text: NSAttributedString, selection: Range<Int>) {
-        let updated = NSMutableAttributedString(attributedString: text)
-        let original = text.string as NSString
+    func replacingUsername(with username: String, in state: Updated_ChatTextInputState) -> Updated_ChatTextInputState {
+        let original = state.string as NSString
         let end = NSMaxRange(usernameRange)
         let hasSpace = end < original.length && original.character(at: end) == 0x20
-        updated.replaceCharacters(in: usernameRange, with: hasSpace ? username : username + " ")
+        var updated = state.replacingCharacters(in: usernameRange.location ..< end, with: hasSpace ? username : username + " ")
         let cursor = usernameRange.location + username.utf16.count + 1
-        return (updated, cursor..<cursor)
+        updated.selectionRange = cursor ..< cursor
+        return updated
     }
 
     static func isWholeUsername(in text: String, range: Range<Int>) -> Bool {

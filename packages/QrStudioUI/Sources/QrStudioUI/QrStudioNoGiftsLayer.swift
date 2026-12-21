@@ -1,16 +1,11 @@
 import Foundation
-import Cocoa
+import QuartzCore
 import LottiePlayer
 import LoomCore
 import LoomUI
 
 final class QrStudioNoGiftsLayer: LoomHostedLayer {
-    private static let animation: Data? = {
-        guard let url = Bundle.module.url(forResource: "QrStudioNoGifts", withExtension: "tgs") else {
-            return nil
-        }
-        return try? Data(contentsOf: url)
-    }()
+    private static let animation: Data? = Bundle.module.url(forResource: "QrStudioNoGifts", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
 
     let layer = CALayer()
     let playsMedia = true
@@ -20,30 +15,24 @@ final class QrStudioNoGiftsLayer: LoomHostedLayer {
     private var playable = false
     private var revision = 0
 
-    init() {
-        self.layer.actions = ["contents": NSNull()]
-    }
+    init() { self.layer.actions = ["contents": NSNull()] }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        guard self.size != size || self.scale != scale else {
-            return
-        }
+        guard self.size != size || self.scale != scale else { return }
         self.size = size
         self.scale = scale
         self.updatePlayback()
     }
 
     func setPlayable(_ playable: Bool) {
-        guard self.playable != playable else {
-            return
-        }
+        guard self.playable != playable else { return }
         self.playable = playable
         self.updatePlayback()
     }
 
     private func updatePlayback() {
         self.revision += 1
-        guard self.playable, self.size.width > 0.0, self.size.height > 0.0, self.scale > 0.0, let data = QrStudioNoGiftsLayer.animation else {
+        guard self.playable, self.size.width > 0.0, self.size.height > 0.0, self.scale > 0.0, let data = Self.animation else {
             self.context = nil
             return
         }
@@ -52,10 +41,7 @@ final class QrStudioNoGiftsLayer: LoomHostedLayer {
         self.context = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
             let image = frame.image
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.revision == revision else {
-                    return
-                }
-                self.layer.contents = image
+                if let self, self.revision == revision { self.layer.contents = image }
             }
         }, release: {}, updateState: { _ in })
     }

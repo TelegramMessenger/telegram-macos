@@ -3,25 +3,34 @@ meta analytics = "peer_info.media.similar_channels"
 meta background = "clear"
 meta priority = "medium"
 
-import similarChannels
+import peers
+import ui
+import account
 
 state transparent = false
-state data = ["channels": nil, "isPremium": false, "limit": 0, "hasProfileTheme": false, "plain": false] from similarChannels.state()
+state peerId = ""
+state premium = false from account.isPremium()
+state premiumLimit = nil from account.config("recommended_channels_limit_premium")
+state plainList = false
+state hasProfileTheme = false
+state data = nil from peers.recommendedChannels(peerId)
 
-on open(id) { similarChannels.open(id) }
+on open(id) { ui.publish(id) }
 
-ScrollView {
+func subscribersText(count) = replace(l10nPlural("PeerMedia.Status.Subscribers", count), str(count), formatCompactNumber(count))
+
+ScrollPage(role: transparent ? "plain" : "page") {
     VStack(spacing: 0) {
         VStack(spacing: 0) {
             if data.channels != nil {
-                let themed = data.hasProfileTheme
-                let allSeparators = !themed || data.plain
+                let themed = hasProfileTheme
+                let allSeparators = !themed || plainList
                 let lastIndex = count(data.channels) - 1
-                VStack(spacing: 0) {
+                SimilarChannelList(transparent: transparent, themed: themed) {
                     List(spacing: 0) {
                         for channel, i in data.channels key channel.id {
                             PeerRow(id: channel.id, avatar: channel.avatar, title: channel.title == "" ? " " : channel.title,
-                                status: channel.status, mark: channel.markWidth != nil ? "peerStatus:" + channel.id : "", markWidth: channel.markWidth ?? 16,
+                                status: subscribersText(channel.subscribers), mark: channel.markWidth != nil ? "peerStatus:" + channel.id : "", markWidth: channel.markWidth ?? 16,
                                 leftMark: channel.verificationIcon ? "peerStatus:" + channel.id + ":left" : "", trust: channel.trust)
                             ZStack(alignment: .bottomLeading) {
                                 if allSeparators || i < lastIndex {
@@ -29,21 +38,20 @@ ScrollView {
                                 }
                             }.frame(height: 1).fillWidth()
                         }
-                    }
-                }.background(transparent && !themed ? "clear" : "card")
-                    .cornerRadius(bottomLeading: themed ? 20 : 0, bottomTrailing: themed ? 20 : 0).clip()
-                if !data.isPremium {
+                    }.frame(height: count(data.channels) * 50)
+                }
+                if !premium {
                     SectionGap()
-                    let rounded = themed && !data.plain
-                    ZStack(alignment: .bottomLeading) {
+                    let rounded = themed && !plainList
+                    SimilarChannelCard(rounded: rounded) {
                         VStack(spacing: 0) {
-                            Text(l10n("Channel.Similar.Premium", data.limit)).font(.body).color(.text).markdown("medium")
-                                .onLink { similarChannels.premium() }.id("premium")
+                            Label(text: l10n("Channel.Similar.Premium", premiumLimit ?? 0)).markdown("medium")
+                                .onLink { ui.publish("premium") }.id("premium")
                         }.pixelCenter().padding(h: rowInset, v: 12).fillWidth()
                         if !rounded { RowSeparator() }
-                    }.background(.card).cornerRadius(rounded ? 20 : 0).clip()
+                    }
                 }
             }
         }.frame(maxWidth: 600)
     }.pixelCenter().fillWidth()
-}.background(transparent ? "clear" : "background").fillHeight()
+}

@@ -1,0 +1,54 @@
+{
+  "width": 340,
+  "height": 700,
+  "libraries": {
+    "peers.peer": {
+      "value": null
+    }
+  },
+  "scenarios": {
+    "filled": {
+      "state": {
+        "label": "Open the shop",
+        "actionText": "https://example.com/shop",
+        "style": "success"
+      }
+    },
+    "copy": {
+      "state": {
+        "label": "Promo code",
+        "actionKind": "copyText",
+        "actionText": "WINTER2026",
+        "style": "primary",
+        "isBlockPill": true,
+        "showsDelete": false
+      }
+    },
+    "profile": {
+      "state": {
+        "label": "Write to me",
+        "actionKind": "userProfile",
+        "pickedProfileName": "Ada Lovelace",
+        "style": "link"
+      }
+    },
+    "chooseUser": {
+      "state": {
+        "actionKind": "userProfile"
+      }
+    },
+    "disabled": {
+      "state": {
+        "label": "Buy",
+        "actionKind": "disabled",
+        "style": "danger"
+      }
+    },
+    "notEditable": {
+      "state": {
+        "label": "Game",
+        "actionKind": "callback"
+      }
+    }
+  }
+}

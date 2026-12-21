@@ -1,0 +1,3 @@
+component PickerFill(tone) {
+    Rect().fill(tone == "tabSoft" || tone == "tabGlassSoft" ? "clear" : tone == "selection" ? "track" : color(.accent, opacity: 0.16)).cornerRadius(8)
+}

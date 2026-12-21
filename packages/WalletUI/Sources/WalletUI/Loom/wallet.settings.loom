@@ -2,12 +2,24 @@ title "Wallet.SettingsController.KeysAndBackup"
 meta presentation = "modal"
 meta closeButton = true
 meta width = 360
-meta analytics = "wallet.settings"
+meta analytics = "payments.walletKeys"
 meta ready = "info"
+meta headerContentInset = 56
 
-import wallet
+import app
+import ui
+import navigate
+import payments
+import time
+import "./wallet.gram-format.loom"
+import "./wallet.fiat-format.loom"
+import "./wallet.backup.failure.loom"
+import "./wallet.error.text.loom"
 
-state info = ["ready": false, "phase": "wallet", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "todayStart": 0, "previous": []] from wallet.settings()
+state info = ["ready": false, "phase": "wallet", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "previous": [], "pending": ""] from payments.walletKeys()
+state locale = ["language": nil, "decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
+state authorizing = false from app.authorizationPrompt()
+state now = 0 from time.now(60000)
 
 func firstWallets(addresses, groups) = map(addresses, address => first(groups[address]))
 
@@ -17,76 +29,130 @@ func previousWallets(wallets) {
     return count(addresses) == count(ordered) ? ordered : firstWallets(addresses, groupBy(ordered, "address"))
 }
 
-func walletBalance(amount) = amount == "1" ? l10n("TonAmountFormat.Gram", amount) : l10n("TonAmountFormat.Grams", amount ?? "—")
+func addressGroups(address) = map(range(ceil(count(address) / 4)), i => substring(address, i * 4, min(count(address), i * 4 + 4)))
+
+func walletBalance(balance) {
+    let amount = balance == nil ? nil : gramAmount(balance, locale.decimalSeparator, locale.groupingSeparator, 2)
+    return amount == "1" ? l10n("TonAmountFormat.Gram", amount) : l10n("TonAmountFormat.Grams", amount ?? "—")
+}
+
+func localDay(timestamp) = floor((timestamp + dateParts(timestamp).tzOffset) / 86400)
+func lastUsedText(timestamp, now, language) {
+    let days = localDay(now) - localDay(timestamp)
+    return days == 0 ? l10n("Wallet.SettingsController.LastUsedToday") : days == 1 ? l10n("Wallet.SettingsController.LastUsedYesterday")
+        : formatDate(timestamp, "d MMM yyyy", language)
+}
 
 func previousRows(wallets) {
-    let today = l10n("Wallet.SettingsController.LastUsedToday")
-    let yesterday = l10n("Wallet.SettingsController.LastUsedYesterday")
     return map(previousWallets(wallets), item => [
         "id": item.id,
-        "address": join(map(chunk(item.groups, 6), line => join(line, " ")), "\n"),
-        "balance": walletBalance(item.amount),
-        "lastUsed": item.date ?? (item.lastUsedAt >= info.todayStart ? today : yesterday)
+        "address": join(map(chunk(addressGroups(item.address), 6), line => join(line, " ")), "\n"),
+        "balance": walletBalance(item.balance),
+        "lastUsed": lastUsedText(item.lastUsedAt, now, locale.language)
     ])
 }
 
-on deleteConfirmed() { wallet.delete() }
+func walletReady() = info.phase == "wallet"
+func phraseShown() = walletReady() && (info.canSign || info.canExportPhrase || info.ready)
+func canShowPhrase() = info.canSign || info.canExportPhrase
+func backupShown() = walletReady() && (info.canEnableBackup || info.backupEnabled)
+func firstGap(earlier) = earlier ? sectionGap : 10
 
-component PreviousWalletRow(address, spoken, subtitle, id) {
-    HStack(spacing: 0) {
-        VStack(spacing: 4, alignment: .leading) {
-            Text(address).font(.headline).monospaced()
-            Text(subtitle).font(.callout).color(.secondary).lineLimit(1)
-        }.padding(top: 12, bottom: 11, trailing: 11)
-        Spacer()
-        RowNext().padding(top: 2)
-    }.padding(h: rowInset).fillWidth().id(id).accessibility(spoken, role: "button", value: subtitle).onTap { wallet.openPrevious(id) }
+func gramsText(nanograms, precision) {
+    let amount = gramAmount(nanograms, locale.decimalSeparator, locale.groupingSeparator, precision)
+    return l10n(amount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", amount)
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    if info.phase == "wallet" {
-        if info.canSign || info.canExportPhrase {
-            Header(text: l10n("Wallet.SettingsController.SecretPhraseHeader"))
-            Card { ActionRow(title: l10n("Wallet.SettingsController.ShowSecretPhrase"), id: "show_phrase").onTap { wallet.showPhrase() } }
-            Footer(text: l10n("Wallet.SettingsController.ShowSecretPhraseInfo"))
-            SectionGap()
-        } else if info.ready {
-            Header(text: l10n("Wallet.SettingsController.SecretPhraseHeader"))
-            Card { ActionRow(title: l10n("Wallet.SettingsController.EnterSecretPhrase"), id: "enter_phrase").onTap { wallet.enterPhrase() } }
-            Footer(text: l10n("Wallet.SettingsController.EnterSecretPhraseInfo"))
-            SectionGap()
+func feeFiatText(nanograms, rate, symbol) {
+    let value = parseDouble(str(nanograms)) / 1000000000 * rate
+    return value < 0.005 ? " (<" + walletFiatText(0.01, symbol, locale.decimalSeparator, locale.groupingSeparator, 2) + ")"
+        : " (~" + walletFiatText(value, symbol, locale.decimalSeparator, locale.groupingSeparator, 2) + ")"
+}
+
+func feeText(failure) = gramsText(failure.required, 5) + (failure.unitsPerGram != nil && failure.unitsPerGram > 0 ? feeFiatText(failure.required, failure.unitsPerGram, failure.currencySymbol) : "")
+
+func disableBackupMessage(failure) {
+    let key = failure.code == "proofInvalid" ? "ProofInvalid" : failure.code == "proofExpired" ? "ProofExpired"
+        : failure.code == "rotationPending" ? "RotationPending" : failure.code == "keyRotationFailed" ? "KeyRotationFailed" : "DisableBackup"
+    return failure.code == "insufficientBalance"
+        ? ["title": l10n("Wallet.SettingsController.ErrorInsufficientBalanceTitle"), "text": l10n("Wallet.SettingsController.ErrorInsufficientBalance", feeText(failure))]
+        : (key == "DisableBackup" ? walletErrorMessage(failure) : nil) ?? ["title": l10n("Wallet.SettingsController.Error" + key + "Title"), "text": l10n("Wallet.SettingsController.Error" + key)]
+}
+
+func questionSpec(name, details) {
+    let disabling = l10n("Wallet.SettingsController.DisableBackupConfirmTitle")
+    let cancel = l10n("Wallet.SettingsController.Cancel")
+    return name == "backupFailed" ? backupFailureSpec(details)
+        : name == "finishDisableBackup" ? ["title": disabling, "text": l10n(details.updatesPhrase ? "Wallet.SettingsController.DisableBackupConfirmUpdatePhrase" : "Wallet.SettingsController.DisableBackupConfirm"), "ok": l10n("Wallet.SettingsController.Disable"), "cancel": cancel, "palette": "wallet"]
+        : name == "disableBackup" ? ["title": disabling, "text": l10n("Wallet.SettingsController.DisableBackupManualRecovery"), "ok": l10n("Wallet.SettingsController.Disable"), "cancel": cancel, "option": l10n("Wallet.SettingsController.UpdateSecretPhrase"), "checked": details.updatesPhrase, "palette": "wallet"]
+        : name == "topUpFee" ? [...disableBackupMessage(details), "ok": l10n("Wallet.SettingsController.TopUp"), "cancel": l10n("Wallet.SettingsController.NotNow"), "palette": "wallet"]
+        : name == "topUpZeroBalance" ? ["title": disabling, "text": l10n("Wallet.SettingsController.DisableBackupZeroBalance"), "ok": l10n("Wallet.SettingsController.TopUp"), "cancel": cancel, "palette": "wallet"]
+        : ["title": l10n("Wallet.SettingsController.SecretPhraseRequired"), "text": l10n("Wallet.SettingsController.SecretPhraseRequiredForBackup"), "ok": l10n("Wallet.SettingsController.Proceed"), "cancel": cancel, "palette": "wallet"]
+}
+
+on question(id, name, details) {
+    try {
+        let answer = await ui.ask(questionSpec(name, details))
+        app.walletAnswer(id, answer.ok, name == "backupFailed" ? backupFailureChoice(details.code) : answer.checked ?? false)
+    } catch err {
+        app.walletAnswer(id, false, nil)
+    }
+}
+
+func alertSpec(message) = [...message, "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"]
+
+on disableBackupFailed(failure) { let answer = await ui.ask(alertSpec(disableBackupMessage(failure))) }
+
+on notice(name) {
+    if name == "backupDisabled" { ui.toast(l10n("Wallet.SettingsController.BackupDisabledNotice"), l10n("Wallet.SettingsController.BackupDisabled")) }
+    if name == "backupEnabled" { ui.toast(l10n("Wallet.SettingsController.BackupEnabledNotice"), l10n("Wallet.SettingsController.BackupEnabled")) }
+    if name == "walletChanged" { let answer = await ui.ask(alertSpec(["title": l10n("Wallet.SettingsController.WalletChanged"), "text": l10n("Wallet.SettingsController.WalletChangedInfo")])) }
+}
+
+func shownPending() = authorizing ? "" : info.pending ?? ""
+func busy() = shownPending() != ""
+
+on open(id) {
+    if !busy() {
+        if id == "show_phrase" { navigate.showPhrase() }
+        if id == "enter_phrase" { navigate.enterPhrase() }
+        if id == "enable_backup" { payments.enableBackup() }
+        if id == "disable_backup" { payments.disableBackup() }
+        if id == "delete_wallet" {
+            let answer = await ui.ask(["title": l10n("Wallet.SettingsController.DeleteWalletConfirmTitle"), "text": l10n("Wallet.SettingsController.DeleteWalletConfirm"), "ok": l10n("Wallet.SettingsController.DeleteAnyway"), "cancel": l10n("Wallet.SettingsController.Cancel"), "palette": "wallet"])
+            if answer.ok { navigate.deleteWallet() }
         }
-        if info.canEnableBackup || info.backupEnabled {
-            Header(text: l10n("Wallet.SettingsController.EncryptedBackupHeader"))
+    }
+}
+
+on previousWalletRowTap(id) { navigate.openPrevious(id) }
+
+component PreviousWalletRow(address, spoken, subtitle, id, pending) {
+    WalletPreviousWalletRow(address: address, spoken: spoken, subtitle: subtitle, id: id, pending: pending)
+}
+
+FormPage(sections: [
+    ["hidden": !phraseShown(), "header": l10n("Wallet.SettingsController.SecretPhraseHeader"), "footer": canShowPhrase() ? l10n("Wallet.SettingsController.ShowSecretPhraseInfo") : l10n("Wallet.SettingsController.EnterSecretPhraseInfo"), "rows": [
+        ["kind": "action", "id": "show_phrase", "title": l10n("Wallet.SettingsController.ShowSecretPhrase"), "hidden": !canShowPhrase(), "pending": shownPending() == "show_phrase"],
+        ["kind": "action", "id": "enter_phrase", "title": l10n("Wallet.SettingsController.EnterSecretPhrase"), "hidden": canShowPhrase()]]],
+    ["hidden": !backupShown(), "gap": firstGap(phraseShown()), "header": l10n("Wallet.SettingsController.EncryptedBackupHeader"), "footer": info.backupEnabled ? l10n("Wallet.SettingsController.BackupEnabledInfo") : l10n("Wallet.SettingsController.BackupDisabledInfo"), "rows": [
+        ["kind": "action", "id": "enable_backup", "title": l10n("Wallet.SettingsController.EnableBackup"), "hidden": !info.canEnableBackup, "pending": shownPending() == "enable_backup"],
+        ["kind": "action", "id": "disable_backup", "title": l10n("Wallet.SettingsController.DisableBackup"), "color": "red", "hidden": !info.backupEnabled, "pending": shownPending() == "disable_backup"]]],
+    ["id": "status", "hidden": walletReady(), "gap": 10, "footer": info.phase == "failed" ? l10n("Wallet.SettingsController.DataUnreadable") : l10n("Wallet.SettingsController.SettingUp")],
+    ["gap": firstGap(phraseShown() || backupShown() || !walletReady()), "rows": [
+        ["kind": "action", "id": "delete_wallet", "title": l10n("Wallet.SettingsController.DeleteWallet"), "color": "red"]]],
+    ["id": "previous", "hidden": count(info.previous) == 0, "header": l10n("Wallet.SettingsController.PreviousWalletsHeader"), "footer": l10n("Wallet.SettingsController.PreviousWalletsInfo")]
+]) {
+    slot section(s) {
+        if s.id == "previous" {
             Card {
-                if info.canEnableBackup { ActionRow(title: l10n("Wallet.SettingsController.EnableBackup"), id: "enable_backup").onTap { wallet.enableBackup() } }
-                if info.canEnableBackup && info.backupEnabled { RowSeparator() }
-                if info.backupEnabled { ActionRow(title: l10n("Wallet.SettingsController.DisableBackup"), id: "disable_backup", color: "red").onTap { wallet.disableBackup() } }
-            }
-            Footer(text: info.backupEnabled ? l10n("Wallet.SettingsController.BackupEnabledInfo") : l10n("Wallet.SettingsController.BackupDisabledInfo"))
-            SectionGap()
-        }
-    } else {
-        Footer(text: info.phase == "failed" ? l10n("Wallet.SettingsController.DataUnreadable") : l10n("Wallet.SettingsController.SettingUp"))
-        SectionGap()
-    }
-    Card {
-        ActionRow(title: l10n("Wallet.SettingsController.DeleteWallet"), id: "delete_wallet", color: "red").onTap {
-            wallet.confirm("deleteConfirmed", l10n("Wallet.SettingsController.DeleteWalletConfirmTitle"), l10n("Wallet.SettingsController.DeleteWalletConfirm"), l10n("Wallet.SettingsController.DeleteAnyway"), l10n("Wallet.SettingsController.Cancel"))
-        }
-    }
-    if count(info.previous) > 0 {
-        SectionGap()
-        Header(text: l10n("Wallet.SettingsController.PreviousWalletsHeader"))
-        Card {
-            List(spacing: 0) {
-                for item, i in previousRows(info.previous) key item.id {
-                    if i > 0 { RowSeparator() }
-                    PreviousWalletRow(address: item.address, spoken: replace(item.address, "\n", " "), subtitle: l10n("Wallet.SettingsController.PreviousWalletSubtitle", item.balance, item.lastUsed), id: item.id)
+                List(spacing: 0) {
+                    for item, i in previousRows(info.previous) key item.id {
+                        if i > 0 { RowSeparator() }
+                        PreviousWalletRow(address: item.address, spoken: replace(item.address, "\n", " "), subtitle: l10n("Wallet.SettingsController.PreviousWalletSubtitle", item.balance, item.lastUsed), id: item.id, pending: shownPending() == item.id)
+                    }
                 }
             }
         }
-        Footer(text: l10n("Wallet.SettingsController.PreviousWalletsInfo"))
     }
 }

@@ -1,0 +1,8 @@
+component RoundCheckbox(selected) {
+    ZStack {
+        Circle().frame(width: 17, height: 17).border("controlOff", 1.5).opacity(selected ? 0 : 1)
+        Circle().frame(width: 17, height: 17).background("accentFill").opacity(selected ? 1 : 0)
+        Path("M5 9L7.5 11.5L12.5 6.5").border("accentText", 1.5).lineCap("round").lineJoin("round")
+            .frame(width: 17, height: 17).opacity(selected ? 1 : 0)
+    }.frame(width: 17, height: 17).animation(duration: 0.16, curve: "linear").accessibility(role: "none")
+}

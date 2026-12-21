@@ -1,0 +1,49 @@
+{
+  "width": 400,
+  "height": 700,
+  "state": {
+    "data": {
+      "ready": true,
+      "title": "Desk Calendar",
+      "number": 234,
+      "value": 12000,
+      "currency": "USD",
+      "valueIsAverage": false,
+      "isLastSaleOnFragment": false,
+      "baseSticker": "",
+      "modelSticker": "",
+      "initialSaleDate": 1735992000,
+      "initialSaleStars": 350,
+      "initialSalePrice": 500,
+      "lastSaleDate": 1763640000,
+      "lastSalePrice": 9000,
+      "floorPrice": 7000,
+      "listedCount": 12,
+      "fragmentListedCount": 3,
+      "fragmentListedUrl": "https://fragment.com",
+      "restrictGiftResaleToStars": false
+    }
+  },
+  "scenarios": {
+    "average": {
+      "state": {
+        "data": {
+          "ready": true,
+          "title": "Desk Calendar",
+          "number": 234,
+          "value": 8000,
+          "currency": "USD",
+          "valueIsAverage": true,
+          "isLastSaleOnFragment": false,
+          "baseSticker": "",
+          "initialSaleDate": 1735992000,
+          "initialSaleStars": 350,
+          "initialSalePrice": 500,
+          "averagePrice": 8000,
+          "listedCount": 12,
+          "restrictGiftResaleToStars": true
+        }
+      }
+    }
+  }
+}

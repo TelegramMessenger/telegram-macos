@@ -1,0 +1,29 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state viewport = nil
+
+on layoutViewport(width, height, intrinsic, scrolls, showsScroller, topClip) {
+    viewport = [
+        "width": width,
+        "height": height,
+        "canvasHeight": max(intrinsic, scrolls ? 44 : height + topClip),
+        "canvasTop": scrolls ? 0 : -topClip,
+        "scrolls": scrolls,
+        "scroller": scrolls && showsScroller,
+        "clips": topClip > 0
+    ]
+}
+
+if viewport {
+    ZStack(alignment: .topLeading) {
+        if viewport.scrolls {
+            Media("rich.editor.scroll").frame(width: viewport.width, height: viewport.height).pixelSnap(false).id("editor-scroll")
+        } else {
+            Media("rich.editor.canvas").frame(width: viewport.width, height: viewport.canvasHeight)
+                .offset(y: viewport.canvasTop).pixelSnap(false).id("editor-canvas")
+        }
+    }.frame(width: viewport.width, height: viewport.height).layoutDirection(.leftToRight)
+}

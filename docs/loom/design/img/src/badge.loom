@@ -1,0 +1,23 @@
+component Caption(good, text) {
+    HStack(spacing: 4, alignment: .center) {
+        Text(good ? "Good" : "Bad").font(size: 11, weight: .semibold).color(good ? "green" : "red")
+        Text(text).font(size: 11).color(.listGray).lineLimit(1)
+        Spacer()
+    }.padding(leading: 4, bottom: 6).fillWidth()
+}
+component Badge(good) {
+    HStack(spacing: 0) {
+        Text("12").font(size: 11, weight: .medium).color(.white).lineLimit(1).padding(h: 5).offsetY(good ? -0.5 : 0)
+    }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).cornerRadius(10)
+        .glass(radius: 10, tint: .accent, tintAlpha: good ? 0.96 : 0.9, appearance: good ? "dark" : "light", border: true, shadow: !good, interactive: false, look: "baked")
+}
+component Side(good) {
+    VStack(spacing: 0, alignment: .leading) {
+        Caption(good: good, text: good ? "dark, baked, no shadow" : "light, shadow")
+        VStack(spacing: 0, alignment: .center) {
+            HStack(spacing: 0, alignment: .center) { Text("Design team").font(.row).color(.text); Spacer(); Badge(good: good) }.padding(h: 14).frame(height: 44).fillWidth()
+            ZStack { Badge(good: good).scale(4) }.frame(height: 96).fillWidth()
+        }.background(.card).cornerRadius(14, curve: "continuous").fillWidth()
+    }.fillWidth()
+}
+HStack(spacing: 12, alignment: .top) { Side(good: false); Side(good: true) }.padding(14).fillWidth().fillHeight().background(.background)

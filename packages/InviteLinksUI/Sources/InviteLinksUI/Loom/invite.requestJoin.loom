@@ -1,13 +1,16 @@
 meta presentation = "modal"
 meta button = "RequestJoin.Button"
+meta buttonState = "button"
 meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "link.join_request"
 
 import format
-import inviteJoin
+import peers
 import ui
 
+state hash = ""
+state avatar = ""
 state name = ""
 state about = nil
 state participants = 0
@@ -17,54 +20,60 @@ state scam = false
 state fake = false
 state verified = false
 state phase = "preview"
+state button = ["loading": false]
 
 on primary() {
     if phase == "preview" {
         phase = "submitted"
-        ui.done()
-        inviteJoin.request("joinFinished")
+        button = ["loading": true]
+        try {
+            let result = await peers.joinInvite(hash)
+            let status = result.status
+            if phase == "submitted" {
+                phase = "finished"
+                if status == "requestSent" { ui.toast(l10n("RequestJoin.Sent")) }
+                if status == "tooMuchUsers" { ui.info(l10n("Group.UsersTooMuchError")) }
+                if status == "flood" { ui.info(l10n("JoinLink.FloodError")) }
+                if status == "generic" { ui.info(l10n("UnknownError")) }
+                ui.done(result)
+            }
+        } catch err {
+            if phase == "submitted" {
+                phase = "finished"
+                ui.info(l10n("UnknownError"))
+                ui.done()
+            }
+        }
     }
 }
 
 on close() {
-    if phase == "preview" {
+    if phase == "preview" || phase == "submitted" {
         phase = "cancelled"
         ui.done()
     }
 }
 
-on joinFinished(status) {
-    if phase == "submitted" {
-        phase = "finished"
-        if status == "joined" { inviteJoin.openDestination() }
-        if status == "requestSent" { ui.toast(l10n("RequestJoin.Sent")) }
-        if status == "tooMuchJoined" { inviteJoin.openChannelLimit() }
-        if status == "tooMuchUsers" { ui.info(l10n("Group.UsersTooMuchError")) }
-        if status == "flood" { ui.info(l10n("JoinLink.FloodError")) }
-        if status == "generic" { ui.info(l10n("UnknownError")) }
-    }
-}
+func statusText() = l10n(channel && broadcast ? "Peer.Status.Subscribers_other" : "Peer.Status.Member_other", participants, format.number(participants))
+func badgeIcon() = scam ? "icon.scam" : fake ? "icon.fake" : verified ? "icon.verifyDialog" : ""
+func badgeLabel() = scam ? l10n("Mark.Scam") : fake ? l10n("Mark.Fake") : verified ? l10n("VoiceOver.Common.Verified") : ""
 
-Screen {
-    let status = l10n(channel && broadcast ? "Peer.Status.Subscribers_other" : "Peer.Status.Member_other", participants, format.number(participants))
-    let badge = scam ? "icon.scam" : fake ? "icon.fake" : verified ? "icon.verifyDialog" : ""
-    let badgeLabel = scam ? l10n("Mark.Scam") : fake ? l10n("Mark.Fake") : verified ? l10n("VoiceOver.Common.Verified") : ""
-    SectionGap().frame(height: 10)
-    VStack(spacing: 0) {
-        Image("inviteJoin:avatar").frame(width: 80, height: 80).accessibility(role: "none")
-        HStack(spacing: 5, alignment: .top) {
-            Text(name).font(size: 15, weight: .medium).lineLimit(1).lineBreak(.middle).padding(top: 1)
-            if badge != "" { Image(badge).padding(top: 1) }
-        }.padding(top: 11, trailing: badge != "" ? 5 : 0)
-        Text(status).font(.body).color(.listGray).textAlign(.center)
-        if about != nil {
-            Text(about).font(.body).textAlign(.center).padding(top: 12)
-        }
-    }.pixelCenter("round").padding(h: 34).fillWidth().id("preview")
-        .accessibility(name, role: "staticText", value: join(filter([badgeLabel, status, about ?? ""], text => text != ""), ", "))
-    SectionGap().frame(height: 10)
-    Card(trailing: 0) {
-        Text(l10n(channel ? "RequestJoin.Desc.Channel" : "RequestJoin.Desc.Group")).font(.body).markdown("medium")
-            .padding(h: rowInset, top: 12, bottom: 12).fillWidth().id("description")
+InfoSheet(blocks: [
+    ["kind": "preview", "gap": 10],
+    ["kind": "card", "id": "description", "text": l10n(channel ? "RequestJoin.Desc.Channel" : "RequestJoin.Desc.Group"), "markdown": "medium", "bottom": 12, "trailing": 0, "gap": 10]
+]) {
+    slot custom(b) {
+        VStack(spacing: 0) {
+            Avatar(image: avatar, size: 80).accessibility(role: "none")
+            HStack(spacing: 5, alignment: .top) {
+                Label(text: name, role: .heading).lineLimit(1).lineBreak(.middle).padding(top: 1)
+                if badgeIcon() != "" { Icon(name: badgeIcon()).padding(top: 1) }
+            }.padding(top: 11, trailing: badgeIcon() != "" ? 5 : 0)
+            Label(text: statusText(), role: .primary, tone: .muted).textAlign(.center)
+            if about != nil {
+                Label(text: about).textAlign(.center).padding(top: 12)
+            }
+        }.pixelCenter("round").padding(h: 34).fillWidth().id("preview")
+            .accessibility(name, role: "staticText", value: join(filter([badgeLabel(), statusText(), about ?? ""], text => text != ""), ", "))
     }
 }

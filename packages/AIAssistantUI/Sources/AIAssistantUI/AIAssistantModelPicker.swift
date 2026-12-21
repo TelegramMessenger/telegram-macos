@@ -1,10 +1,7 @@
-import Localization
-import Cocoa
-import TGUIKit
+import LoomAppKit
 import SwiftSignalKit
-import TelegramTheme
 import InputDataUI
-import BasicAlerts
+import LoomCore
 import ChatModeTypes
 import TelegramContext
 import LocalAgent
@@ -47,14 +44,14 @@ final class AIAssistantModelPicker {
     private func update(model: String? = nil, effort: String? = nil, provider: String, window: Window?) {
         actions.add((AIAssistantService.shared.selectModel(model, effort: effort, provider: provider) |> deliverOnMainQueue).start(error: { error in
             if let window {
-                alert(for: window, info: AIAssistantChatContents.describe(error))
+                LoomAppUI.info(AIAssistantChatContents.describe(error), plain: true, for: window)
             }
         }))
     }
 
     private func switchProvider(_ provider: String, context: any AccountContextProtocol) {
         actions.add((AIAssistantService.shared.switchProvider(provider) |> deliverOnMainQueue).start(error: { error in
-            alert(for: context.window, info: AIAssistantChatContents.describe(error))
+            LoomAppUI.info(AIAssistantChatContents.describe(error), plain: true, for: context.window)
         }))
     }
 
@@ -77,87 +74,52 @@ final class AIAssistantModelPicker {
         }
     }
 
-    private func modelItem(_ model: String, current: String, provider: String, context: any AccountContextProtocol) -> ContextMenuItem {
-        return ContextMenuItem(LocalAgentModelInfo.displayName(model), handler: { [weak self] in
-            self?.update(model: model, provider: provider, window: context.window)
-        }, state: model == current ? .on : nil)
+    private func modelData(_ model: String) -> Value {
+        .record(["id": .string(model), "name": .string(LocalAgentModelInfo.displayName(model))])
     }
 
     private func modelMenu(info: LocalAgentModelInfo, context: any AccountContextProtocol) -> [ContextMenuItem] {
-        var items: [ContextMenuItem] = []
         let catalog = modelsProvider == info.provider ? models : []
-        let available = Set(catalog)
-        var featured = info.preferred.filter { catalog.isEmpty || available.contains($0) }
-        if !featured.contains(info.model) {
-            featured.insert(info.model, at: 0)
-        }
-        for model in featured {
-            items.append(modelItem(model, current: info.model, provider: info.provider, context: context))
-        }
-        let rest = catalog.filter { !featured.contains($0) }
-        if !rest.isEmpty {
-            let more = ContextMenuItem(L.aiAssistant.modelPickerMoreModels, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_more"))
-            let submenu = ContextMenu()
-            let groups = Dictionary(grouping: rest) { model -> String in
-                model.contains("/") ? String(model.split(separator: "/").first ?? "") : ""
+        let data: [String: Value] = [
+            "current": modelData(info.model),
+            "preferred": .list(info.preferred.map(modelData)),
+            "catalog": .list(catalog.map(modelData)),
+            "provider": .string(info.provider),
+            "providerTitle": .string(info.providerTitle),
+            "providers": .list(info.providers.map { .record(["id": .string($0.id), "title": .string($0.title)]) }),
+        ]
+        return LoomMenuHost.items("ai.model.menu", bundle: .module, data: .record(LoomRecord(data)), handler: "model") { [weak self] id in
+            guard let self else { return }
+            if id.asString == "settings" {
+                AIAssistantChats.openSettings?(context, nil)
+                return
             }
-            if groups.count > 1 {
-                for vendor in groups.keys.sorted() {
-                    let vendorItem = ContextMenuItem(vendor.isEmpty ? L.aiAssistant.modelPickerOther : vendor.capitalized)
-                    let vendorMenu = ContextMenu()
-                    for model in groups[vendor] ?? [] {
-                        let item = modelItem(model, current: info.model, provider: info.provider, context: context)
-                        item.title = model.split(separator: "/").last.map(String.init) ?? model
-                        vendorMenu.addItem(item)
-                    }
-                    vendorItem.submenu = vendorMenu
-                    submenu.addItem(vendorItem)
-                }
-            } else {
-                for model in rest {
-                    submenu.addItem(modelItem(model, current: info.model, provider: info.provider, context: context))
-                }
-            }
-            more.submenu = submenu
-            items.append(ContextSeparatorItem())
-            items.append(more)
-        }
-        items.append(ContextSeparatorItem())
-        let providerItem = ContextMenuItem(L.aiAssistant.modelPickerProvider(info.providerTitle), itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_gear"))
-        let providerMenu = ContextMenu()
-        for provider in info.providers {
-            providerMenu.addItem(ContextMenuItem(provider.title, handler: {
-                guard provider.id != info.provider else { return }
+            guard let pair = id.asList, pair.count == 2, let kind = pair[0].asString, let value = pair[1].asString else { return }
+            switch kind {
+            case "model":
+                self.update(model: value, provider: info.provider, window: context.window)
+            case "provider":
+                guard value != info.provider, let provider = info.providers.first(where: { $0.id == value }) else { return }
                 if provider.isConnected {
                     self.switchProvider(provider.id, context: context)
                 } else {
                     AIAssistantChats.openSettings?(context, provider.id)
                 }
-            }, state: provider.id == info.provider ? .on : nil))
+            default:
+                break
+            }
         }
-        providerMenu.addItem(ContextSeparatorItem())
-        providerMenu.addItem(ContextMenuItem(L.aiAssistant.modelPickerKeysAndSettings, handler: {
-            AIAssistantChats.openSettings?(context, nil)
-        }))
-        providerItem.submenu = providerMenu
-        items.append(providerItem)
-        return items
     }
 
     private func effortMenu(info: LocalAgentModelInfo, context: any AccountContextProtocol) -> [ContextMenuItem] {
-        let shown = info.shownEffort
-        return info.effortLevels.map { level in
-            let title = NSMutableAttributedString()
-            _ = title.append(string: level.title, color: theme.colors.text, font: .medium(.text))
-            if level.id == info.defaultEffort {
-                _ = title.append(string: "  " + L.aiAssistant.modelPickerRecommended, color: theme.colors.accent, font: .medium(.short))
-            }
-            if !level.detail.isEmpty {
-                _ = title.append(string: " · " + level.detail, color: theme.colors.grayText, font: .normal(.text))
-            }
-            return ContextMenuItem(level.title, handler: { [weak self] in
-                self?.update(effort: level.id, provider: info.provider, window: context.window)
-            }, state: level.id == shown ? .on : nil, attributedTitle: title)
+        let data: [String: Value] = [
+            "levels": .list(info.effortLevels.map { .record(["id": .string($0.id), "title": .string($0.title), "detail": .string($0.detail)]) }),
+            "recommended": .string(info.defaultEffort),
+            "shown": .string(info.shownEffort),
+        ]
+        return LoomMenuHost.items("ai.model.menu", bundle: .module, data: .record(LoomRecord(data)), handler: "effort") { [weak self] id in
+            guard let pair = id.asList, pair.count == 2, pair[0].asString == "effort", let effort = pair[1].asString else { return }
+            self?.update(effort: effort, provider: info.provider, window: context.window)
         }
     }
 }

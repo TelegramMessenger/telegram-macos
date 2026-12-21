@@ -1,0 +1,20 @@
+func dateFrame(x, y, w, h) = [x, y, w, h]
+
+func dateColumn(row, m) = m.fullWidth ? row.w : row.list ? min(row.w, m.listWidth) : m.column != nil && m.column > 0 && m.wideWidth > 0 && row.w >= m.wideWidth ? min(row.w, m.column) : row.w
+func dateWidth(row, m) = max(0, dateColumn(row, m) - (row.vertical ? m.verticalDateInset : m.dateInset))
+func dateCounterWidth(row, m) = row.count == nil || row.floating && (!row.expanded || row.count.w <= 0) ? 0 : row.count.w + m.counterGap
+func dateTextWidth(row, m) = row.floating ? min(row.text.w, dateWidth(row, m)) : row.text.w
+func datePillWidth(row, m) = dateTextWidth(row, m) + dateCounterWidth(row, m) + m.pillX * 2
+func datePillHeight(row, m) = row.text.h + m.pillY * 2
+func datePillY(row, m) = (m.pillTop ?? 0) > 0 ? m.pillTop : floor((row.h - datePillHeight(row, m)) / 2)
+func dateLayout(row, m) = !row.floating && row.text.w + dateCounterWidth(row, m) > dateWidth(row, m) ? nil : [
+    "pill": dateFrame(floor((dateColumn(row, m) - datePillWidth(row, m)) / 2) + (row.vertical ? m.verticalOffset : 0),
+                  datePillY(row, m), datePillWidth(row, m), datePillHeight(row, m)),
+    "text": dateFrame(m.pillX, m.pillY, dateTextWidth(row, m), row.text.h),
+    "count": row.count == nil ? nil : dateFrame(m.pillX + dateTextWidth(row, m) + m.counterGap,
+                row.floating && !row.expanded ? 11 : m.pillY, row.count.w, row.count.h),
+    "radius": datePillHeight(row, m) / 2,
+    "countAlpha": row.expanded ? 1 : 0
+]
+
+func dateCountLabel(count) = "(\(l10nPlural("Stats.GroupTopPosterMessages", count)))"

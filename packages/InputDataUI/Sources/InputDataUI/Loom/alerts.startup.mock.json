@@ -1,0 +1,8 @@
+{
+  "state": {"m": {"title": "Telegram needs access to your Desktop folder", "info": "", "infoColor": "secondary", "buttons": ["OK"]}},
+  "scenarios": {
+    "info": {"state": {"m": {"title": "Update required", "info": "This version of Telegram is no longer supported. Download the latest version to continue.", "infoColor": "secondary", "buttons": ["Update", "Later"]}}},
+    "three": {"state": {"m": {"title": "Something went wrong", "info": "The database could not be opened.", "infoColor": "accent", "buttons": ["Retry", "Send Logs", "Quit"]}}},
+    "twoStacked": {"state": {"m": {"title": "Choose", "info": "", "infoColor": "secondary", "buttons": ["One"]}}}
+  }
+}

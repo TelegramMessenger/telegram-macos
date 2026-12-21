@@ -7,7 +7,7 @@ final class AddTonBalanceFlowTests: XCTestCase {
     func testFundingModalDisplaysTheAmountAndOpensFragmentOnce() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("AddTonBalanceUI/Sources/AddTonBalanceUI/Loom/ton.add_funds.loom"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("WalletUI/Sources/WalletUI/Loom/ton.add_funds.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let amount: Value = .int(1_234_567_890_123)
         var actions: [String] = []
@@ -61,7 +61,7 @@ final class AddTonBalanceFlowTests: XCTestCase {
     func testLegacyRawL10nKeysAndMediaOrder() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("AddTonBalanceUI/Sources/AddTonBalanceUI/Loom/ton.add_funds.loom"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("WalletUI/Sources/WalletUI/Loom/ton.add_funds.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let amount: Value = .int(1_234_567_890_123)
         var actions: [String] = []

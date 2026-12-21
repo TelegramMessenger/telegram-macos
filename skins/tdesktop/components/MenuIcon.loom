@@ -1,0 +1,13 @@
+component MenuIcon(variant = "bar") {
+    ZStack {
+        if variant == "sidebar" {
+            TintedIcon(name: "td_sidebar_menu", ink: "#8393A3|#768C9E", size: 32)
+        } else {
+            VStack(spacing: 3) {
+                Rect().frame(width: 18, height: 2).background("grayIcon").cornerRadius(1)
+                Rect().frame(width: 18, height: 2).background("grayIcon").cornerRadius(1)
+                Rect().frame(width: 18, height: 2).background("grayIcon").cornerRadius(1)
+            }
+        }
+    }
+}

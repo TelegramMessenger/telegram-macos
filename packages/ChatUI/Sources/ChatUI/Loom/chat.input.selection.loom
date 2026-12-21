@@ -1,4 +1,3 @@
-import ui
 import "./chat.input.selection.view.loom"
 
 meta background = "clear"
@@ -10,12 +9,18 @@ meta structuralAnimation = 0
 state s = [
     "w": 0, "h": 52,
     "motion": ["duration": 0],
-    "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "icon": "", "iconX": 0, "iconY": 0, "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": ""],
-    "forward": ["x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iconX": 0, "iconY": 0, "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": ""],
-    "count": ["x": 0, "y": 0, "w": 0, "h": 40, "text": "", "color": "text", "textX": 0, "textY": 0, "textW": 0, "textH": 0]
+    "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "icon": "", "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": ""],
+    "forward": ["x": 0, "y": 0, "w": 40, "h": 40, "icon": "", "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": ""],
+    "count": ["x": 0, "y": 0, "w": 0, "h": 40, "text": "", "muted": false, "textX": 0, "textY": 0, "textW": 0, "textH": 0]
 ]
 
+on chatInputSelectionTap(name) {
+    emit("partTap", "", name)
+}
+
 state held = false
+
+state flat = false
 
 state glass = ["on": false, "hidden": false, "tint": [1, 1, 1, 0.4], "appearance": ""]
 
@@ -31,4 +36,4 @@ on glass(value) {
     glass = value
 }
 
-ChatInputSelectionPart(key: "", st: ["s": s, "held": held, "glass": glass])
+ChatInputSelectionPart(key: "", st: ["s": s, "held": held, "glass": glass, "flat": flat])

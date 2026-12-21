@@ -1,0 +1,6 @@
+component GlassStatusCard(appearance = nil) {
+    ZStack(alignment: .leading) { content }
+        .background("card")
+        .border("separator", 1)
+        .cornerRadius(8)
+}

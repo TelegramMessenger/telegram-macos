@@ -1,0 +1,29 @@
+test "OK keeps the spinner in the button and closes once when the language is applied" {
+    handle("primary")
+    handle("primary")
+    expectCall("language.dismissSuggestion", args: ["de"], count: 1)
+    expectCall("language.apply", args: ["de"], count: 1)
+    expect(state("button").loading == true)
+    expectCall("ui.done", count: 1)
+}
+
+test "a failed apply gives OK back with the error" {
+    scenario("applyFails")
+    handle("primary")
+    expect(state("button").loading == false)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "the suggested title ends at the header baseline in the app font" {
+    expect(titleHeight("Choose your language") == 17 && titleHeight("") == 0)
+    expect(titleHeight("Bitte wählen Sie jetzt die Sprache Ihrer Telegram-Oberfläche aus") == 34 && rowTitleHeight() == 17)
+}
+
+test "Other marks the suggestion as seen and opens the language list" {
+    handle("other")
+    expectCall("language.dismissSuggestion", args: ["de"], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.open", args: ["settings.language", nil, "push"], count: 1)
+    expectCall("language.apply", count: 0)
+}

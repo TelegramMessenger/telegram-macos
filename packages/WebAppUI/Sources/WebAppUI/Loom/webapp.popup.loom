@@ -6,9 +6,10 @@ meta priority = "supreme"
 meta width = 280
 
 import ui
+import text
 
 state title = ""
-state popup = ["message": "", "stacked": false, "secondColor": "secondary", "buttons": []]
+state popup = ["message": "", "buttons": []]
 state finished = false
 
 on pick(index) {
@@ -22,53 +23,35 @@ on primary() {
     emit("pick", 0)
 }
 
-component PopupButton(btn, index) {
+func popupTitle(btn) = btn.type == "ok" ? l10n("Alert.OK")
+    : btn.type == "close" ? l10n("Navigation.Close")
+    : btn.type == "cancel" ? l10n("Alert.Cancel")
+    : btn.title
+
+func popupPill(index) {
+    let btn = popup.buttons[index]
     let isPrimary = index == 0
     let destructive = btn.type == "destructive"
-    let title = btn.type == "ok" ? l10n("Alert.OK")
-        : btn.type == "close" ? l10n("Navigation.Close")
-        : btn.type == "cancel" ? l10n("Alert.Cancel")
-        : btn.title
-    ModalWideButton(title: title, color: isPrimary ? "accentText" : (destructive ? "red" : popup.secondColor))
-        .glass(radius: 999, tint: isPrimary ? (destructive ? "red" : "accent") : nil)
-        .onTap { emit("pick", index) }
-        .id("button-" + index)
+    return ["id": "button-" + index, "title": popupTitle(btn), "color": isPrimary ? "accentText" : (destructive ? "red" : "darkGrayText"), "tint": isPrimary ? (destructive ? "red" : "accent") : nil]
 }
 
-ScrollView {
-    VStack(spacing: 0, alignment: .leading) {
-        if popup.message != "" {
-            VStack(spacing: 0, alignment: .center) {
-                Text(popup.message)
-                    .font(.body)
-                    .color(.text)
-                    .textAlign(.center)
-                    .id("message")
-            }.pixelCenter("floor").padding(h: pageInset).fillWidth()
-            Spacer().frame(height: 20)
-        } else {
-            Spacer().frame(height: 1)
-        }
+func popupButtonCount() = min(count(popup.buttons), 3)
 
-        if popup.stacked {
-            VStack(spacing: 10) {
-                PopupButton(btn: popup.buttons[0], index: 0)
-                if count(popup.buttons) > 1 {
-                    PopupButton(btn: popup.buttons[1], index: 1)
-                }
-                if count(popup.buttons) > 2 {
-                    PopupButton(btn: popup.buttons[2], index: 2)
-                }
-            }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
-        } else if count(popup.buttons) == 2 {
-            HStack(spacing: 10) {
-                PopupButton(btn: popup.buttons[1], index: 1).grow()
-                PopupButton(btn: popup.buttons[0], index: 0).grow()
-            }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
-        } else {
-            VStack(spacing: 0) {
-                PopupButton(btn: popup.buttons[0], index: 0)
-            }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
-        }
-    }
-}.background(.background).fillHeight()
+func popupTitleWidth(btn) = ceil(text.size(popupTitle(btn), ["size": 13, "weight": "medium"])[0])
+
+func popupStacked() = popupButtonCount() > 2 ? true
+    : popupButtonCount() == 2 ? max(popupTitleWidth(popup.buttons[0]), popupTitleWidth(popup.buttons[1])) + 40 > floor((280 - 50) / 2)
+    : false
+
+func popupPills() = popupStacked() ? map(range(popupButtonCount()), i => popupPill(i))
+    : count(popup.buttons) == 2 ? [popupPill(1), popupPill(0)]
+    : [popupPill(0)]
+
+on button(id) {
+    emit("pick", findIndex(range(count(popup.buttons)), i => "button-" + i == id))
+}
+
+InfoColumn(blocks: [
+    ["kind": "message", "id": "message", "text": popup.message, "hidden": popup.message == ""],
+    ["kind": "buttons", "gap": popup.message != "" ? 20 : 1, "stack": popupStacked() || count(popup.buttons) != 2, "buttons": popupPills()]
+])

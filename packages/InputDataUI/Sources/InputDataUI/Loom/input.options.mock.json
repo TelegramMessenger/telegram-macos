@@ -1,0 +1,14 @@
+{
+  "state": {
+    "heading": "Delete for",
+    "description": "Messages will be deleted **only** for the chosen people.",
+    "options": [{"title": "Me", "editable": true}, {"title": "Alex Morgan", "editable": true}, {"title": "Locked option that the user cannot change", "editable": false}],
+    "selection": [true, false, true]
+  },
+  "scenarios": {
+    "noDescription": {"state": {"description": null}},
+    "plain": {"state": {"heading": null, "description": null}},
+    "noOptions": {"state": {"options": [], "selection": []}},
+    "toggled": {"actions": [{"tap": "option-1"}]}
+  }
+}

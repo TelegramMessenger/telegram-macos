@@ -1,0 +1,11 @@
+scenario "default" {
+    library("ui.ask", ["value": ["button": "ok", "ok": true, "checked": false]])
+}
+
+scenario "refused" {
+    library("ui.ask", ["value": ["button": "cancel", "ok": false, "checked": false, "dismissed": true]])
+}
+
+scenario "settings" {
+    library("ui.ask", ["value": ["button": "third", "ok": true, "checked": false]])
+}

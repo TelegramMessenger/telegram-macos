@@ -1,0 +1,16 @@
+{
+  "width": 300,
+  "height": 30,
+  "state": {
+    "buttons": [
+      {
+        "id": "a",
+        "title": "Refresh"
+      },
+      {
+        "id": "b",
+        "title": "Settings"
+      }
+    ]
+  }
+}

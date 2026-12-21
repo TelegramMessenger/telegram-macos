@@ -1,0 +1,15 @@
+component Surface(role = "card", shape = "rectangle") {
+    let radius = shape == "button" ? 6 : (shape == "card" ? 0 : (surfaceShapeRadii[shape] ?? 0))
+    let corners = surfaceShapeCorners[shape]
+    let edge = surfaceRoleBorders[role] ?? ["separator", 0]
+    let fill = role == "accentGlass" ? "filledButton" : (role == "badge" ? "chatBadge" : (surfaceRoleFills[role] ?? "card"))
+    if corners != nil {
+        ZStack { content }
+            .background(fill).cornerRadius(topLeading: corners[0], topTrailing: corners[0], bottomLeading: corners[1], bottomTrailing: corners[1])
+            .border(edge[0], edge[1])
+    } else {
+        ZStack { content }
+            .background(fill).cornerRadius(radius)
+            .border(edge[0], edge[1])
+    }
+}

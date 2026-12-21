@@ -1,3 +1,4 @@
+import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 import AppKit
 @testable import InputView
@@ -22,23 +23,23 @@ private final class StateEchoingInputHost: ChatInputTextViewDelegate {
     func inputViewIsEnabled(_ event: NSEvent) -> Bool { true }
     func inputViewProcessEnter(_ theEvent: NSEvent) -> Bool { false }
     func inputViewMaybeClosed() -> Bool { false }
-    func inputViewProcessPastepoard(_ pboard: NSPasteboard) -> Bool { false }
+    func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { false }
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
     func inputViewRevealSpoilers() {}
     func inputViewResponderDidUpdate() {}
 }
 
-final class InputReentrantEditTests: XCTestCase {
+class InputReentrantEditTests: XCTestCase {
     private let typed = "Hello, how are you doing today? I wanted to ask you about the wor"
     private let restored = String(repeating: "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n", count: 6)
 
     private func makeInput(_ text: String, host: StateEchoingInputHost?) -> (ChatInputTextView, NSWindow) {
         let window = NSWindow(contentRect: NSMakeRect(0, 0, 300, 80), styleMask: [.titled], backing: .buffered, defer: false)
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        window.contentView?.addSubview(input)
+        window.contentView?.addSubview(input.scrollView)
         input.textView.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: input.textView.typingAttributes))
         input.textView.setSelectedRange(NSMakeRange((text as NSString).length, 0))
-        input.textView.updateTextContainerInset()
+        input.updateTextContainerInset()
         host?.input = input
         input.delegate = host
         return (input, window)
@@ -58,7 +59,7 @@ final class InputReentrantEditTests: XCTestCase {
 
         let replacement = NSAttributedString(string: restored, attributes: textView.typingAttributes)
         input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: typed), be: replacement, wasRange: NSMakeRange((typed as NSString).length, 0), beRange: NSMakeRange(restoredLength, 0)))
-        textView.updateTextContainerInset()
+        input.updateTextContainerInset()
         _ = window
         return (input, nestedInsertions)
     }
@@ -82,7 +83,6 @@ final class InputReentrantEditTests: XCTestCase {
         let (input, window) = makeInput("Hello", host: StateEchoingInputHost())
         let textView = input.textView
         XCTAssertNotNil(textView.undoManager)
-        XCTAssertTrue(textView.allowsUndo)
         XCTAssertFalse(textView.shouldChangeText(in: NSMakeRange(2, 10), replacementString: "x"))
         XCTAssertFalse(textView.shouldChangeText(in: NSMakeRange(8, 0), replacementString: "x"))
         XCTAssertTrue(textView.shouldChangeText(in: NSMakeRange(5, 0), replacementString: "!"))

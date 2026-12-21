@@ -1,0 +1,44 @@
+test "surface chrome keeps the provenance and initial" {
+    set(name: "ßeta", isModal: true)
+    expect(element("badge-initial").text == "SS")
+    expect(element("badge-text").text == "Plugin · ßeta")
+    expect(element("close").text == "Close")
+    tap("close")
+    expectEvent("close", count: 1)
+}
+
+test "a nonmodal modified plugin shows its provenance without a close button" {
+    set(name: "🇯🇵 Notebook", modified: true)
+    expect(element("badge-initial").text == "🇯🇵")
+    expect(element("badge-text").text == "Plugin · 🇯🇵 Notebook · Modified")
+    expect(!element("close").exists)
+}
+
+test "fallback initial for org.example.fixture2" {
+    set(name: "écho")
+    expect(element("badge-initial").text == "É")
+}
+
+test "the provenance row and composer reserve space outside the plugin" {
+    set(surfaceHeight: 360, strip: true)
+    expect(element("surfaceChrome").frame.height == 44)
+    expect(element("surfaceContent").frame.y == 44)
+    expect(element("surfaceContent").frame.height == 240)
+    expect(element("surfaceComposer").frame.y == 284)
+    expect(element("surfaceComposer").frame.height == 76)
+}
+
+test "a plugin with floating navigation uses the full page" {
+    set(surfaceHeight: 360, hasChrome: false)
+    expect(!element("surfaceChrome").exists)
+    expect(element("surfaceContent").frame.y == 0)
+    expect(element("surfaceContent").frame.height == 360)
+    expect(!element("surfaceComposer").exists)
+}
+
+test "short surfaces preserve provenance before allocating the composer" {
+    set(surfaceHeight: 60, strip: true)
+    expect(element("surfaceChrome").frame.height == 44)
+    expect(element("surfaceContent").frame.height == 0)
+    expect(element("surfaceComposer").frame.height == 16)
+}

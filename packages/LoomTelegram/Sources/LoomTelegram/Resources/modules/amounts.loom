@@ -1,0 +1,58 @@
+func grouped(digits, separator) {
+    let split = count(digits) - 3
+    return split <= 0 || separator == "" ? digits : grouped(substring(digits, 0, split), separator) + separator + substring(digits, split)
+}
+
+func integer(value, separator) {
+    let amount = str(value)
+    let negative = startsWith(amount, "-")
+    let digits = negative ? substring(amount, 1) : amount
+    return (negative ? "-" : "") + grouped(digits, separator)
+}
+
+func trimFraction(digits) = endsWith(digits, "0") ? trimFraction(substring(digits, 0, count(digits) - 1)) : digits
+
+func gramParts(nanotons, groupingSeparator) {
+    let amount = str(nanotons)
+    let negative = startsWith(amount, "-")
+    let digits = negative ? substring(amount, 1) : amount
+    let split = max(0, count(digits) - 9)
+    let whole = split == 0 ? "0" : substring(digits, 0, split)
+    let fullFraction = padStart(substring(digits, split), 9, "0")
+    let shortFraction = trimFraction(substring(fullFraction, 0, 2))
+    let fraction = whole == "0" && shortFraction == "" ? trimFraction(fullFraction) : shortFraction
+    return ["whole": (negative ? "-" : "") + grouped(whole, groupingSeparator), "fraction": fraction]
+}
+
+func grams(nanotons, groupingSeparator, decimalSeparator) {
+    let parts = gramParts(nanotons, groupingSeparator)
+    return parts.whole + (parts.fraction == "" ? "" : decimalSeparator + parts.fraction)
+}
+
+func sliderSteps(minimum, limit) = filter([minimum, 10, 50, 100, 500, 1000, 2000, 5000, 7500, 10000], step => step < limit) + [limit]
+
+func singlePrecision(value) {
+    let scale = pow(2.0, 23 - floor(log(max(value, 0.000000000001), 2)))
+    let scaled = value * scale
+    let whole = floor(scaled)
+    let nearest = scaled - whole == 0.5 ? whole + whole % 2 : round(scaled)
+    return nearest / scale
+}
+
+func sliderPosition(raw, minimum, limit) {
+    let amount = max(raw, minimum)
+    let steps = sliderSteps(minimum, limit)
+    let intervals = count(steps) - 1
+    let index = find(range(intervals), i => amount >= steps[i] && amount <= steps[i + 1])
+    let width = index == nil ? 0 : steps[index + 1] - steps[index]
+    let fraction = width == 0 ? 0 : singlePrecision((amount - steps[index]) / width)
+    return intervals == 0 ? limit : width == 0 ? 0 : floor(singlePrecision(index * limit / intervals)) + floor(singlePrecision(singlePrecision(fraction * limit) / intervals))
+}
+
+func sliderAmount(position, minimum, limit) {
+    let steps = sliderSteps(minimum, limit)
+    let intervals = count(steps) - 1
+    let scaled = singlePrecision(singlePrecision(position / limit) * intervals)
+    let index = floor(scaled)
+    return index >= intervals ? limit : steps[index] + floor(singlePrecision((scaled - index) * (steps[index + 1] - steps[index])))
+}

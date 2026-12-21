@@ -1,0 +1,128 @@
+import motion
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state page = nil
+state searchRun = 0
+state side = nil
+state slide = nil
+state dissolveRun = 0
+state fade = nil
+
+on pagePush(width, morph) {
+    page = ["kind": morph ? "morphPush" : "push", "w": width, "n": page == nil ? 1 : page.n + 1]
+}
+
+on pagePop(width, morph) {
+    page = ["kind": morph ? "morphPop" : "pop", "w": width, "n": page == nil ? 1 : page.n + 1]
+}
+
+on searchShow() {
+    searchRun = searchRun + 1
+}
+
+on menuSideShow(width, height, leading) {
+    side = ["kind": "show", "w": width, "h": height, "leading": leading, "n": side == nil ? 1 : side.n + 1]
+}
+
+on slideFrom(dx, dy, duration, curve) {
+    slide = ["dx": dx, "dy": dy, "duration": duration, "curve": curve, "n": slide == nil ? 1 : slide.n + 1]
+}
+
+on dissolve() {
+    dissolveRun = dissolveRun + 1
+}
+
+on fade(from, to, duration) {
+    fade = ["from": from, "to": to, "duration": duration, "n": fade == nil ? 1 : fade.n + 1]
+}
+
+on menuSideHide() {
+    side = ["kind": "hide", "w": 0, "h": 0, "leading": false, "n": side == nil ? 1 : side.n + 1]
+}
+
+func frameCount() = 61
+
+func clock(duration) = map(range(frameCount()), i => i / (frameCount() - 1) * duration)
+
+func springProgress(t, duration) = 1 - motion.springRemaining(0.5 * min(t, duration) / duration, sqrt(1000 / 3), 500 / (2 * sqrt(3000)))
+
+func bounceProgress(t, duration) = 1 - motion.springRemaining(0.8560375970676437 * min(t, duration) / duration, sqrt(180), 88 / (2 * sqrt(4500)))
+
+func fadeProgress(t, duration) = motion.ease(min(1, t / duration), "easeOut")
+
+func pageTrack(duration, x, opacity, scale) = ["duration": duration, "x": x, "opacity": opacity, "scale": scale]
+
+func pageIncoming(p) = p.kind == "push"
+    ? pageTrack(0.35, map(clock(0.35), t => p.w * 2 / 3 * (1 - springProgress(t, 0.35))), [], [])
+    : (p.kind == "pop"
+        ? pageTrack(0.35, map(clock(0.35), t => -p.w / 3 * (1 - springProgress(t, 0.35))), [], [])
+        : (p.kind == "morphPush"
+            ? pageTrack(0.45, [], map(clock(0.45), t => fadeProgress(t, 0.3)), map(clock(0.45), t => 0.94 + 0.06 * springProgress(t, 0.45)))
+            : pageTrack(0.3, [], map(clock(0.3), t => fadeProgress(t, 0.3)), [])))
+
+func pageOutgoing(p) = p.kind == "push"
+    ? pageTrack(0.35, map(clock(0.35), t => -p.w / 3 * springProgress(t, 0.35)), [], [])
+    : (p.kind == "pop"
+        ? pageTrack(0.35, [], [], [])
+        : (p.kind == "morphPush"
+            ? pageTrack(0.2, [], map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), [])
+            : pageTrack(0.2, [], map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), map(clock(0.2), t => 1 - 0.06 * springProgress(t, 0.3)))))
+
+func sideScales() = map(clock(0.28), t => 0.3 + 0.7 * bounceProgress(t, 0.28))
+
+func menuSide(s) = s.kind == "show"
+    ? ["duration": 0.28,
+       "opacity": map(clock(0.28), t => 0.1 + 0.9 * fadeProgress(t, 0.2)),
+       "scale": sideScales(),
+       "x": map(sideScales(), k => (s.leading ? s.w / 2 : -s.w / 2) * (1 - k)),
+       "y": map(sideScales(), k => -s.h / 2 * (1 - k))]
+    : ["duration": 0.2, "opacity": map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), "scale": [], "x": [], "y": []]
+
+func slideTrack(from, s) = s.curve == "spring" ? map(clock(s.duration), t => from * (1 - springProgress(t, s.duration))) : [from, 0]
+
+ZStack(alignment: .topLeading) {
+    if page != nil {
+        let incoming = pageIncoming(page)
+        let outgoing = pageOutgoing(page)
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(x: incoming.x, opacity: incoming.opacity, scale: incoming.scale, duration: incoming.duration, curve: "linear", restart: page.n)
+            .id("page.incoming")
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(x: outgoing.x, opacity: outgoing.opacity, scale: outgoing.scale, duration: outgoing.duration, curve: "linear", restart: page.n)
+            .id("page.outgoing")
+    }
+    if searchRun > 0 {
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(y: map(clock(0.4), t => -10 * (1 - springProgress(t, 0.4))),
+                       opacity: map(clock(0.4), t => fadeProgress(t, 0.2)),
+                       duration: 0.4, curve: "linear", restart: searchRun)
+            .id("search.band")
+    }
+    if slide != nil {
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(x: slideTrack(slide.dx, slide), y: slideTrack(slide.dy, slide), duration: slide.duration,
+                       curve: slide.curve == "spring" ? "linear" : slide.curve, restart: slide.n)
+            .id("slide")
+    }
+    if dissolveRun > 0 {
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(opacity: [1, 0], y: [0, -5], blur: [0, 5], duration: 0.28, curve: "linear", restart: dissolveRun)
+            .id("dissolve")
+    }
+    if fade != nil {
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(opacity: [fade.from, fade.to], duration: fade.duration, curve: "easeOut", restart: fade.n)
+            .id("fade")
+    }
+    if side != nil {
+        let sideMotion = menuSide(side)
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(x: sideMotion.x, y: sideMotion.y, opacity: sideMotion.opacity, scale: sideMotion.scale, duration: sideMotion.duration, curve: "linear", restart: side.n)
+            .id("menu.side")
+    }
+}
+.hitThrough()
+.accessibility("", role: "none")

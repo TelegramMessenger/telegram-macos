@@ -1,0 +1,57 @@
+import ui
+import "./chat.input.dictation.items.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+func localeLanguage(id) = lower(split(replace(split(id, "@")[0], "_", "-"), "-")[0])
+func languageOption(options, id) = find(options, item => item.id == id)
+    ?? find(options, item => localeLanguage(item.id) == localeLanguage(id))
+
+func matchingLanguages(options, ids) = filter(map(ids, id => languageOption(options, id)), item => item != nil)
+
+func languageGroups(m) {
+    let source = sortBy(m.options, item => item.rank)
+    let preferred = matchingLanguages(source, m.preferred)
+    let others = filter(m.options, option => !any(preferred, item => item.id == option.id))
+    let automatic = map(matchingLanguages(source, m.automatic), item => item.title)
+    return [...m, "preferred": preferred, "others": others, "automatic": automatic]
+}
+
+func languageTitle(option) = option.flag != nil ? option.flag + " " + option.title : option.title
+
+func automaticTitle(names) = count(names) == 0 ? automatic() : automatic() + " (" + join(names, ", ") + ")"
+
+func languageItem(m, option) = ["title": languageTitle(option), "id": "lang:" + option.code, "checked": m.manual && m.selected == option.id]
+
+func languageGroup(m, options) = count(options) == 0 ? [] : [separator()] + map(options, option => languageItem(m, option))
+
+func languageItems(m) = [info("ChatVoice.Transcription.LanguageInfo"), separator(), ["title": automaticTitle(m.automatic), "id": "auto", "checked": !m.manual]]
+    + languageGroup(m, m.preferred) + languageGroup(m, m.others)
+
+func currentLanguage(m) {
+    let current = filter(m.preferred + m.others, option => option.id == m.selected)
+    return m.manual && count(current) > 0 ? languageTitle(current[0]) : automatic()
+}
+
+func recordedMenu(m) = [
+    ["title": l10n("ChatVoice.Transcription.Language", currentLanguage(m)), "items": languageItems(m)],
+    ["title": l10n("ChatVoice.Transcription.AutomaticPunctuation"), "id": "punctuation", "checked": m.punctuation]
+]
+
+func liveMenu(m) = !m.live ? []
+    : (!m.active && !m.recording ? [["title": l10n("Chat.Input.Dictation.Start"), "id": "dictate", "key": "⌘R"]] : []) + [shortcutItem(m.shortcut)]
+
+export func dictationMenu(m) = !m.recorded ? liveMenu(m) : m.options == nil ? [] : recordedMenu(languageGroups(m))
+
+on menu(m) {
+    let choices = dictationMenu(m)
+    if count(choices) > 0 { ui.menu("picked", choices) }
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

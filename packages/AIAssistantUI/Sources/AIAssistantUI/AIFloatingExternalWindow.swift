@@ -1,4 +1,5 @@
-import Cocoa
+import QuartzCore
+import PlatformServices
 
 struct AIFloatingExternalWindow {
     let number: Int
@@ -14,8 +15,8 @@ struct AIFloatingExternalWindow {
         guard number > 0, let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first else {
             return nil
         }
-        return make(number: number, info: info, ownPid: getpid(), primaryHeight: NSScreen.screens.first?.frame.height ?? 0) { pid in
-            guard let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy != .prohibited else {
+        return make(number: number, info: info, ownPid: getpid(), primaryHeight: Platform.current.screens.primary?.frame.height ?? 0) { pid in
+            guard let app = Platform.current.workspace.runningApplication(processIdentifier: pid), app.canActivate else {
                 return nil
             }
             return (app.localizedName, app.bundleIdentifier)
@@ -46,7 +47,7 @@ struct AIFloatingExternalWindow {
     }
 
     var isRunning: Bool {
-        return NSRunningApplication(processIdentifier: pid).map { !$0.isTerminated } ?? false
+        return Platform.current.workspace.runningApplication(processIdentifier: pid).map { !$0.isTerminated } ?? false
     }
 
     var cornerRadius: CGFloat {

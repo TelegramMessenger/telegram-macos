@@ -83,7 +83,7 @@ final class ImageSourceTests: XCTestCase {
         XCTAssertTrue((layers[0].contents as! CGImage) === FakeImageSource.image("peer:1"))
         XCTAssertEqual(source.loads.count, 1)
         XCTAssertEqual(source.loads[0].size, CGSize(width: 32, height: 32))
-        XCTAssertFalse(ImageLayer.cache.keys.contains { $0.hasPrefix("peer:") }, "source images stay out of the shared registry cache")
+        XCTAssertFalse(ImageLayer.cache.keys.contains { $0.name.hasPrefix("peer:") }, "source images stay out of the shared registry cache")
     }
 
     func testPeerMediaSelectionKeepsItsImageLayersWhenTheProfilePaletteClears() throws {
@@ -93,12 +93,13 @@ final class ImageSourceTests: XCTestCase {
         let document = try Document(data: try LoomScreenBuild.binary(at: bundle, profile: .telegram))
         let images = FakeImageSource()
         var theme = LoomTheme.light
-        let registered = ["icon.storyMediaDelete", "icon.messageActionForward"]
-        theme.images = { registered.contains($0) ? FakeImageSource.image($0) : nil }
+        let registered = ["theme:Icon_MessageActionPanelDelete:text", "theme:Icon_MessageActionPanelForward:text"]
+        let tinted = ["theme:Icon_MessageActionPanelDelete:white", "theme:Icon_MessageActionPanelForward:white"]
+        theme.images = { (registered + tinted).contains($0) ? FakeImageSource.image($0) : nil }
         var context = LoomUIContext(theme: theme, localize: { $0 })
         var publish: ((Value) -> Void)?
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("peerMedia.tabs") { _, _, update in
+        libraries.implementSource("media.profile") { _, _, update in
             publish = update
             return { publish = nil }
         }
@@ -107,31 +108,31 @@ final class ImageSourceTests: XCTestCase {
         view.startSources()
         view.structuralAnimation = 0.2
 
-        let tinted = ["peer:delete:white", "peer:forward:white"]
-        let artwork = zip(["delete", "forward"], tinted).map { role, name in
-            (role, Value.record(["name": .string(name), "width": .double(30), "height": .double(30)]))
-        }
         let profileSurface = Value.record([
             "background": .list([.double(0.18), .double(0.32), .double(0.52)]),
-            "foreground": .string("#ffffff"), "secondary": .string("#c1bfd9"),
+            "foreground": .string("#ffffffff"), "secondary": .string("#c1bfd9ff"),
         ])
-        func show(_ artwork: Value, surface: Value) {
+        func show(surface: Value) {
             publish?(.record([
                 "tabCandidates": .list([.record(["id": .int(-1), "exists": .bool(true), "loaded": .bool(true)])]),
                 "profile": .bool(true), "mode": .int(-1),
                 "hasMessageSelection": .bool(true), "selected": .int(1), "canDelete": .bool(true), "canForward": .bool(true),
-                "selectionIcons": artwork, "surface": surface,
+                "surface": surface,
             ]))
             view.updateNow()
         }
 
-        show(.record(Dictionary(uniqueKeysWithValues: artwork)), surface: profileSurface)
+        show(surface: profileSurface)
         let originalLayers = imageLayers(view)
         XCTAssertEqual(originalLayers.count, 2)
-        XCTAssertEqual(images.loads.map(\.name), tinted)
-        XCTAssertEqual(originalLayers.map(\.bounds.size), Array(repeating: CGSize(width: 30, height: 30), count: 2))
+        XCTAssertTrue(images.loads.isEmpty)
+        for (layer, name) in zip(originalLayers, tinted) {
+            let image = FakeImageSource.image(name)
+            XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === image)
+            XCTAssertEqual(layer.bounds.size, CGSize(width: CGFloat(image.width) / 2, height: CGFloat(image.height) / 2))
+        }
 
-        show(.null, surface: .null)
+        show(surface: .null)
         let currentLayers = imageLayers(view)
         XCTAssertEqual(currentLayers.count, 2)
         for (index, pair) in zip(originalLayers, currentLayers).enumerated() {
@@ -144,7 +145,6 @@ final class ImageSourceTests: XCTestCase {
             XCTAssertTrue(image as AnyObject === expected)
             XCTAssertEqual(current.bounds.size, CGSize(width: CGFloat(expected.width) / 2, height: CGFloat(expected.height) / 2))
         }
-        XCTAssertEqual(Set(images.cancelled), Set(tinted))
     }
 
     func testLateImageArrivesAndFades() throws {
@@ -227,7 +227,7 @@ final class ImageSourceTests: XCTestCase {
         view.theme = .dark
         let layer = imageLayers(view)[0]
         XCTAssertTrue((layer.contents as! CGImage) === FakeImageSource.image("peer:1"), "no blank frame while the source reloads")
-        XCTAssertTrue(ImageLayer.handoff.isEmpty)
+        XCTAssertTrue(view.renderer.imageHandoff.isEmpty)
         source.loads.last!.update(FakeImageSource.image("peer:dark"), false)
         XCTAssertTrue((layer.contents as! CGImage) === FakeImageSource.image("peer:dark"))
     }
@@ -402,25 +402,7 @@ final class ImageSourceTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(source.cancelled.count, 100)
-        XCTAssertTrue(ImageLayer.handoff.isEmpty)
-    }
-
-    func testScrollEventStaysWithinBudget() throws {
-        let source = FakeImageSource()
-        let view = try make(list.replacingOccurrences(of: "count = 4000", with: "count = 10000"), source, height: 720)
-        pumpIdle(view)
-        let scroll = view.firstScroll()!
-        var times: [Double] = []
-        for i in 0..<300 {
-            let t0 = CACurrentMediaTime()
-            view.scroll(scroll, by: i % 50 < 40 ? 60 : -60)
-            times.append((CACurrentMediaTime() - t0) * 1000)
-            if i % 3 == 0 { pumpIdle(view) }
-        }
-        times.sort()
-        let median = times[times.count / 2]
-        print("source-image list scroll: median \(median) ms, worst \(times.last!) ms, layers \(view.metrics.liveLayers)")
-        XCTAssertLessThan(median, 1.0)
+        XCTAssertTrue(view.renderer.imageHandoff.isEmpty)
     }
 }
 

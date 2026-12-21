@@ -1,0 +1,49 @@
+test "A formatted date offers copy, reminder and calendar" {
+    handle("date", args: [["fullDate": "Friday, 5 June"]])
+    expect(state("items") == [
+        ["title": "Friday, 5 June", "id": "copy", "tail": false], ["separator": true],
+        ["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "remind"],
+        ["title": "Add to Calendar", "icon": "menu_calendar", "id": "calendar"]])
+}
+
+test "Copy text, selection and resolved link" {
+    handle("copy", args: [["translate": true, "selectionOnly": false, "resolved": false]])
+    expect(state("items") == [["title": "Copy Selected Text", "icon": "menu_copy", "id": "copy"], ["custom": "translate"]])
+    handle("copy", args: [["translate": true, "selectionOnly": true, "resolved": false]])
+    expect(state("items") == [["title": "Copy Selected Text", "icon": "menu_copy", "id": "copy"]])
+    handle("copy", args: [["linkTitle": "Copy Email", "translate": true, "selectionOnly": false, "resolved": true]])
+    expect(state("items") == [["title": "Copy Email", "icon": "menu_copy", "id": "copy"]])
+}
+
+test "Translation uses the same action for text and links" {
+    handle("translation", args: [[:]])
+    expect(state("items") == [["title": "Translate", "icon": "menu_translate", "id": "translate"]])
+}
+
+test "A formatted date opens its menu directly" {
+    handle("menu", args: [["kind": "date", "fullDate": "Friday, 5 June"]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Friday, 5 June", "id": "copy", "tail": false], ["separator": true],
+        ["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "remind"],
+        ["title": "Add to Calendar", "icon": "menu_calendar", "id": "calendar"]]], count: 1)
+    handle("picked", args: ["remind"])
+    expectEvent("pick", args: ["remind"], count: 1)
+}
+
+test "Selected text offers Copy and Translate, a resolved link only its copy row" {
+    handle("menu", args: [["kind": "copy", "translate": true, "selectionOnly": false, "resolved": false]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Copy Selected Text", "icon": "menu_copy", "id": "copy"],
+        ["title": "Translate", "icon": "menu_translate", "id": "translate"]]], count: 1)
+    handle("menu", args: [["kind": "copy", "linkTitle": "Copy Email", "translate": true, "selectionOnly": false, "resolved": true]])
+    expectCall("ui.menu", args: ["picked", [["title": "Copy Email", "icon": "menu_copy", "id": "copy"]]], count: 1)
+    handle("menu", args: [["kind": "copy", "translate": false, "selectionOnly": true, "resolved": false]])
+    expectCall("ui.menu", args: ["picked", [["title": "Copy Selected Text", "icon": "menu_copy", "id": "copy"]]], count: 1)
+}
+
+test "A link card shows the avatar and the full name with a nonempty username" {
+    handle("menu", args: [["kind": "hover", "name": "My Group", "address": "group", "image": "hoverLink:avatar"]])
+    expectCall("ui.menu", args: ["picked", [["title": "My Group (@group)", "id": "open", "image": "hoverLink:avatar", "iconSpace": false]]], count: 1)
+    handle("menu", args: [["kind": "hover", "name": "Chat", "address": ""]])
+    expectCall("ui.menu", args: ["picked", [["title": "Chat", "id": "open", "image": "", "iconSpace": true]]], count: 1)
+}

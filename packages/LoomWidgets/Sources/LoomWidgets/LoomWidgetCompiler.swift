@@ -47,13 +47,6 @@ public final class LoomWidgetCompiler {
 
     private let lock = NSLock()
 
-    #if LOOM_BENCH
-    public func seed(_ source: String, document: Document) {
-        lock.lock()
-        store(source, .ready(document))
-        lock.unlock()
-    }
-    #endif
 
     public func cached(_ key: String) -> Outcome? {
         lock.lock()

@@ -1,0 +1,55 @@
+component ChatListStoryRing(total, unseen, close = false, live = false, forum = false, loading = false, active = false, size = 50) {
+    let c = size / 2
+    let r = (size - 2) / 2
+    let k = r * 0.5522847498
+    let top = fixed(c, 4) + " " + fixed(c - r, 4)
+    let circle = "M" + top
+        + " C" + fixed(c + k, 4) + " " + fixed(c - r, 4) + " " + fixed(c + r, 4) + " " + fixed(c - k, 4) + " " + fixed(c + r, 4) + " " + fixed(c, 4)
+        + " C" + fixed(c + r, 4) + " " + fixed(c + k, 4) + " " + fixed(c + k, 4) + " " + fixed(c + r, 4) + " " + fixed(c, 4) + " " + fixed(c + r, 4)
+        + " C" + fixed(c - k, 4) + " " + fixed(c + r, 4) + " " + fixed(c - r, 4) + " " + fixed(c + k, 4) + " " + fixed(c - r, 4) + " " + fixed(c, 4)
+        + " C" + fixed(c - r, 4) + " " + fixed(c - k, 4) + " " + fixed(c - k, 4) + " " + fixed(c - r, 4) + " " + top
+    let read = active ? "listSelectionText@0.7" : "storyRead"
+    let unread = live ? ["red", "red"] : (active ? [read, read] : ["storyUnreadStart", "storyUnreadEnd"])
+    let count = min(total, 50)
+    let gap = 11 * count < 360 ? 10 / 360 : 1 / (count * 1.1)
+    let piece = (1 - gap * count) / max(1, count)
+    let seen = live ? 0 : max(0, count - unseen)
+    let segmented = !live && !forum && count > 1
+    let lw = live || unseen > 0 ? 2 : 1
+    ZStack(alignment: .topLeading) {
+        if loading {
+            BuiltIn()
+        } else if forum {
+            Rect().gradient(colors: lw == 2 ? unread : [read, read], start: [1, 0], end: [0, 1]).frame(width: size, height: size)
+                .mask { Rect().border("#FFFFFFFF", lw).cornerRadius(size * 0.3).frame(width: size, height: size) }
+        } else if segmented {
+            if seen > 0 {
+                Rect().background(read).frame(width: size, height: size)
+                    .mask {
+                        ZStack(alignment: .topLeading) {
+                            for i in range(seen) key i {
+                                Path(circle).border("#FFFFFFFF", 1).lineCap("round").stroke(start: i * (gap + piece) + gap / 2, end: i * (gap + piece) + gap / 2 + piece)
+                                    .frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r)
+                            }
+                        }.frame(width: size, height: size)
+                    }
+            }
+            if count > seen {
+                Rect().gradient(colors: unread, start: [1, 0], end: [0, 1]).frame(width: size, height: size)
+                    .mask {
+                        ZStack(alignment: .topLeading) {
+                            for i in range(seen, count) key i {
+                                Path(circle).border("#FFFFFFFF", 2).lineCap("round").stroke(start: i * (gap + piece) + gap / 2, end: i * (gap + piece) + gap / 2 + piece)
+                                    .frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r)
+                            }
+                        }.frame(width: size, height: size)
+                    }
+            }
+        } else {
+            Rect().gradient(colors: lw == 2 ? unread : [read, read], start: [1, 0], end: [0, 1]).frame(width: size, height: size)
+                .mask { Path(circle).border("#FFFFFFFF", lw).frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r) }
+        }
+    }
+        .frame(width: size, height: size)
+        .accessibility(role: "none")
+}

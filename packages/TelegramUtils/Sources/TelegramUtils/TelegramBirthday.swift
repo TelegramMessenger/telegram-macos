@@ -1,73 +1,31 @@
+import ObjcUtils
 import Foundation
 import TelegramCore
-import Localization
-import CalendarUtils
 
 public extension TelegramBirthday {
     var dateForPicker: Date? {
         let calendar = Calendar(identifier: .gregorian)
         let year = self.year.map(Int.init) ?? CalendarUtils.yearForNoYear
-        guard let date = calendar.date(from: DateComponents(year: year, month: Int(self.month), day: Int(self.day))) else { return nil }
+        guard let date = calendar.date(from: DateComponents(year: year, month: Int(month), day: Int(day))) else { return nil }
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        guard components.year == year, components.month == Int(self.month), components.day == Int(self.day) else { return nil }
-        return date
+        return components.year == year && components.month == Int(month) && components.day == Int(day) ? date : nil
     }
 
-    var isToday: Bool {
-        let date = Date()
+    private func matchesRelativeDay(_ offset: Int) -> Bool {
         let calendar = Calendar(identifier: .gregorian)
-
-        let day = calendar.component(.day, from: date)
-        let month = calendar.component(.month, from: date)
-        
-        return self.day == day && self.month == month
-    }
-    
-    func isTomorrow() -> Bool {
-        let currentDate = Date()
-        let calendar = Calendar(identifier: .gregorian)
-        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: currentDate) else { return false }
-
-        let dayTomorrow = calendar.component(.day, from: tomorrow)
-        let monthTomorrow = calendar.component(.month, from: tomorrow)
-
-        return day == dayTomorrow && month == monthTomorrow
+        guard let target = offset == 0 ? Date() : calendar.date(byAdding: .day, value: offset, to: Date()) else { return false }
+        return day == calendar.component(.day, from: target) && month == calendar.component(.month, from: target)
     }
 
-    func isYesterday() -> Bool {
-        let currentDate = Date()
-        let calendar = Calendar(identifier: .gregorian)
-        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: currentDate) else { return false }
+    var isToday: Bool { matchesRelativeDay(0) }
+    func isTomorrow() -> Bool { matchesRelativeDay(1) }
+    func isYesterday() -> Bool { matchesRelativeDay(-1) }
 
-        let dayYesterday = calendar.component(.day, from: yesterday)
-        let monthYesterday = calendar.component(.month, from: yesterday)
-
-        return day == dayYesterday && month == monthYesterday
-    }
-    
-    
     func yearsSince() -> Int? {
-        guard self.year != nil, let fromDate = self.dateForPicker else { return nil }
-        let calendar = Calendar(identifier: .gregorian)
-        return calendar.dateComponents([.year], from: fromDate, to: Date()).year
+        guard year != nil, let fromDate = dateForPicker else { return nil }
+        return Calendar(identifier: .gregorian).dateComponents([.year], from: fromDate, to: Date()).year
     }
 
-    var isEligble: Bool {
-        return self.isToday || self.isTomorrow() || self.isYesterday()
-    }
-    var formatted: String {
-        return formatBirthdayToString(day: Int(self.day), month: Int(self.month), year: self.year.flatMap(Int.init)) ?? ""
-    }
-    var formattedYears: String {
-        if let year = yearsSince(), year > 0 {
-            let string = formatted + " (\(L.birthday.yearsOld(year)))"
-            if isToday {
-                return "🎂 " + string
-            } else {
-                return string
-            }
-        } else {
-            return formatted
-        }
-    }
+    var isEligble: Bool { isToday || isTomorrow() || isYesterday() }
+    var formatted: String { formatBirthdayToString(day: Int(day), month: Int(month), year: year.flatMap(Int.init)) ?? "" }
 }

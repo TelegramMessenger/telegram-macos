@@ -1,0 +1,31 @@
+test "the panel stays anchored and the closing tail reveals the bubble" {
+    handle("morph", args: [[[100, 140, 200, 240, 0.2, 1], [60, 70, 50, 50, 1, 0]], [0, 1], 0.5, 14, [100, 140, 200, 240], [248, 288], [0, 0], [0, 20], [20, 20], false, false])
+    expect(state("result").panel.x[0] == 0)
+    expect(state("result").panel.x[1] == 53)
+    expect(state("result").panel.y[1] == 58)
+    expect(state("result").panel.scale[1] == 0.25)
+    expect(state("result").clip.x[1] == 124)
+    expect(state("result").clip.width[1] == 200)
+    expect(state("result").clip.height[1] == 200)
+    expect(state("result").clip.cornerRadius[1] == 100)
+    expect(state("result").icon.scale[1] == 4)
+    expect(state("result").show.times[1] == 0.6)
+    expect(state("result").hide.opacity[2] == 0)
+    expect(state("result").duck == nil)
+}
+
+test "duck scales around its own pivot as the panel opens" {
+    handle("morph", args: [[[60, 70, 40, 40, 1, 0], [100, 140, 200, 240, 0.2, 1]], [0, 1], 0.5, 14, [100, 140, 200, 240], [248, 288], [0.5, 0.5], [100, 140], [20, 20], true, true])
+    expect(state("result").panel.x[0] == 60)
+    expect(state("result").panel.opacity[0] == 0)
+    expect(state("result").host.opacity[1] == 1)
+    expect(state("result").duck.matrix[1][4] == 6.4)
+    expect(state("result").show == nil)
+}
+
+test "a settle tweens the panel frame over 0.2 seconds" {
+    handle("settle", args: [[10, 20, 300, 400], [40, 20, 300, 400]])
+    expect(state("result").settle.duration == 0.2)
+    expect(state("result").settle.x[1] == 40)
+    expect(state("result").settle.width[0] == 300)
+}

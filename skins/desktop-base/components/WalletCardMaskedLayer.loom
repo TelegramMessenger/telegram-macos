@@ -1,0 +1,3 @@
+component WalletCardMaskedLayer(alignment = .topLeading) {
+    ZStack(alignment: alignment) { content }.fillWidth().fillHeight().mask { slot cutout { ColorFill(color: "#000000") {}.fillWidth().fillHeight() } }
+}

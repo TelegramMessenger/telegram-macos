@@ -5,15 +5,6 @@ enum DeveloperAppReset {
     case database
     case databaseAndCache
 
-    var title: String {
-        switch self {
-        case .database:
-            return "Clear Database"
-        case .databaseAndCache:
-            return "Clear Database and Cache"
-        }
-    }
-
     func performAndRelaunch(accountBasePath: String, backupStore: DeveloperAppResetBackupStore, process: Process) throws {
         do {
             try process.run()
@@ -25,14 +16,7 @@ enum DeveloperAppReset {
     }
 
     func perform(accountBasePath: String, terminate: () -> Void = { exit(0) }) {
-        let path: String
-        switch self {
-        case .database:
-            path = accountBasePath + "/postbox/db"
-        case .databaseAndCache:
-            path = accountBasePath + "/postbox"
-        }
-        let _ = try? FileManager.default.removeItem(atPath: path)
+        try? FileManager.default.removeItem(atPath: accountBasePath + (self == .database ? "/postbox/db" : "/postbox"))
         terminate()
     }
 }

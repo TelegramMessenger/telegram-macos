@@ -1,0 +1,11 @@
+{
+  "state": {"currency": "USD", "options": [
+    {"id": "standard", "title": "Standard", "prices": [500, 125]},
+    {"id": "express", "title": "Express", "prices": [1500]},
+    {"id": "long", "title": "A shipping method with a very long name that does not fit", "prices": [123456789]}
+  ]},
+  "scenarios": {
+    "one": {"state": {"currency": "EUR", "options": [{"id": "standard", "title": "Standard", "prices": [500]}]}},
+    "none": {"state": {"options": []}}
+  }
+}

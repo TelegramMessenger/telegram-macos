@@ -1,0 +1,59 @@
+component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false) {
+    HStack(spacing: 0) {
+        if select == "left" { ZStack(alignment: .leading) { Checkbox(selected: picked).opacity(enabled ? 1 : 0.8).transition("bounce") }.frame(width: 34) }
+        if deleting { ZStack(alignment: .leading) { if deletable { ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled").transition("slideLeading").onTap { if enabled { emit("remove", id) } } } }.frame(width: 38) }
+        if photoBadge != "" {
+            ZStack(alignment: .topLeading) {
+                Image(avatar).frame(width: photo, height: photo).opacity(enabled ? 1 : 0.8)
+                ZStack(alignment: .top) { Image(photoBadge) }.frame(width: 26, height: 1).offset(x: photo - 18, y: photo / 2 + 5 - floor((height - photo) / 2))
+            }
+        } else if avatar == "peerLook:saved" {
+            SavedMessagesAvatar(size: photo).opacity(enabled ? 1 : 0.8)
+        } else {
+            Image(avatar).frame(width: photo, height: photo).opacity(enabled ? 1 : 0.8)
+        }
+        VStack(spacing: 1, alignment: .leading) {
+            HStack(spacing: 0, alignment: .top) {
+                if leftMark != "" { ZStack { Media(selected ? "\(leftMark):selected" : leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
+                Text(title).font(.row).fontWeight("medium").color(enabled ? "text" : "secondary").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
+                if mark != "" { ZStack { Media(selected ? "\(mark):selected" : mark).frame(width: markWidth, height: 16) }.padding(leading: 2, top: 1) }
+                if mark == "" && badge != "" { ZStack { ZStack { Image(selected ? "\(badge)Active" : badge) }.frame(height: 16) }.padding(leading: 2, top: 1) }
+                if monoforum { ZStack { ZStack { Text(l10n("ChatList.Monoforum.Holder")).font(size: 11).color(selected ? "accentSelect" : "secondary").lineLimit(1).textAlign(.center) }.padding(2).background(color("secondary", 0.15)).cornerRadius(5) }.padding(leading: 2) }
+                if paidStars > 0 { ZStack { ZStack(alignment: .topLeading) { PaidStarsBadge(text: compact(paidStars)) }.frame(height: 16) }.padding(leading: 4) }
+            }
+            if status != "" {
+                if statusImage != "" { HStack(spacing: 0, alignment: .top) { ZStack { Image(statusImage) }.padding(top: 2, trailing: 4); Text(status).font(.body).color(enabled ? statusColor : "secondary").lineLimit(1) } } else { Text(status).font(.body).color(enabled ? statusColor : "secondary").lineLimit(1) }
+            }
+        }.padding(leading: 10)
+        Spacer()
+        if value != "" {
+            if tagTap { HStack(spacing: 0) { Button { Text(value).font(.body).color(.secondary).lineLimit(1) }.spacing(0).pressScale(1.03).pressOpacity(1).onTap { emit("tag", id) } }.padding(leading: 10) } else { Text(value).font(.body).color(.secondary).lineLimit(1).padding(leading: 10) }
+        }
+        if tag != "" {
+            HStack(spacing: 0) { Button { Text(tag).font(.body).color(tagColor).lineLimit(1).textAlign(.center) }.spacing(0).justify(.center).padding(leading: 5, top: 1, bottom: 1, trailing: 5).background(color(tagColor, 0.2)).cornerRadius(9, curve: "continuous").pressScale(tagTap ? 1.03 : 1).pressOpacity(1).disabled(!tagTap).onTap { if tagTap { emit("tag", id) } } }.padding(leading: 10)
+        }
+        if selectable {
+            if checked { Image("icon.peerCheck").padding(leading: 10).accessibility(role: "radioButton", value: true) } else { Spacer().frame(width: 0).accessibility(role: "radioButton", value: false) }
+        }
+        if switchable { HStack(spacing: 0) { Switch(on: on, enabled: enabled) }.padding(leading: 10) }
+        if select == "right" {
+            ZStack(alignment: .trailing) {
+                Checkbox(selected: picked).opacity(pending ? 0 : (enabled ? 1 : 0.8)).keyframes(opacity: pending ? [enabled ? 1 : 0.8, enabled ? 1 : 0.8, 0] : [], times: [0, 0.625, 1], duration: 0.4)
+                if pending { RowSpinner() }
+            }.transition("bounce").padding(leading: 10)
+        }
+        for a in actions key a.id { HStack(spacing: 0) { ImageButton(image: a.icon, scale: 1.03).onTap { emit("action", id, a.id) }.accessibility(a.label) }.padding(leading: 10) }
+        if button != "" {
+            if pending {
+                HStack(spacing: 0) { Button { ButtonLoading(loading: true, color: "accentText", size: 12) { Text(button).font(.body).fontWeight("medium").color(.accentText).lineLimit(1).textAlign(.center) } }.spacing(0).justify(.center).padding(leading: 8, top: 4, bottom: 4, trailing: 8).background(.accent).cornerRadius(12, curve: "continuous").pressOpacity(1) }.padding(leading: 10)
+            } else {
+                HStack(spacing: 0) { Button { Text(button).font(.body).fontWeight("medium").color(.accentText).lineLimit(1).textAlign(.center) }.spacing(0).justify(.center).padding(leading: 8, top: 4, bottom: 4, trailing: 8).background(.accent).cornerRadius(12, curve: "continuous").pressScale(1.03).pressOpacity(1).onTap { emit("button", id) } }.padding(leading: 10)
+            }
+        } else if pending && select != "right" {
+            HStack(spacing: 0) { RowSpinner() }.padding(leading: 10)
+        }
+    }.padding(leading: inset, top: 2, trailing: count(actions) > 0 || button != "" ? 10 : inset).frame(height: height - 1).fillWidth().pressColor("#00000000").disabled(!enabled).busy(pending)
+        .onTap { if !enabled { emit("disabled", id) } else if select == "right" || (select == "left" && passLeft) { emit("pick", id) } else if deleting && deletable { } else if switchable { emit("toggle", id) } else { emit("open", id) } }
+        .onMenu { emit("menu", id) }.id(id)
+        .accessibilityAction(deleting && deletable && enabled ? l10n("VoiceOver.Common.Remove") : (button != "" ? button : "")) { if deleting && deletable { emit("remove", id) } else { emit("button", id) } }
+}

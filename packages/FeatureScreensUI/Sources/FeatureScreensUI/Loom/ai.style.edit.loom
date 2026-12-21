@@ -1,0 +1,112 @@
+title "AIStyleModal.NewStyleTitle"
+meta presentation = "modal"
+meta button = "AIStyleModal.Create"
+meta closeButton = true
+meta returnKey = "primary"
+meta titleState = "titleKey"
+meta buttonState = "button"
+meta width = 360
+meta analytics = "chat.ai_editor.style"
+
+import account
+import aiStyles
+import navigate
+import ui
+
+state name = ""
+state instructions = ""
+state displayAuthor = false
+state fileId = ""
+state titleMax = nil from account.config("aicompose_tone_title_length_max")
+state promptMax = nil from account.config("aicompose_tone_prompt_length_max")
+state isEditing = false
+state styleId = ""
+state accessHash = ""
+state isPremium = false from account.isPremium()
+state savedLimitDefault = nil from account.config("aicompose_tone_saved_limit_default")
+state savedLimitPremium = nil from account.config("aicompose_tone_saved_limit_premium")
+state saving = false
+state titleKey = "AIStyleModal.NewStyleTitle"
+state button = ["title": "AIStyleModal.Create"]
+
+func premiumLimit() = savedLimitPremium ?? 20
+func savedLimit() = isPremium ? premiumLimit() : (savedLimitDefault ?? 5)
+func canDelete() = styleId != ""
+
+on appear() {
+    titleKey = isEditing ? "AIStyleModal.EditStyleTitle" : "AIStyleModal.NewStyleTitle"
+    button["title"] = isEditing ? "AIStyleModal.Save" : "AIStyleModal.Create"
+}
+
+on primary() {
+    if trim(name) == "" {
+        ui.shake("name")
+    } else if trim(instructions) == "" {
+        ui.shake("instructions")
+    } else if fileId == "" {
+        ui.shake("icon")
+    } else if !saving {
+        saving = true
+        button["loading"] = true
+        try {
+            if styleId != "" {
+                await aiStyles.edit(styleId, accessHash, trim(name), trim(instructions), displayAuthor, fileId)
+                ui.done(["saved": true])
+            } else {
+                let id = await aiStyles.create(trim(name), trim(instructions), displayAuthor, fileId, savedLimit())
+                ui.done(["saved": true, "id": id])
+            }
+        } catch err {
+            if err != "cancelled" {
+                saving = false
+                button["loading"] = false
+                if err == "savedLimit" {
+                    if isPremium {
+                        ui.alert(l10n("AIStyleModal.SavedLimitReached_other", savedLimit()))
+                    } else {
+                        ui.alert(l10n("AIStyleModal.SavedLimitPremium_other", savedLimit(), premiumLimit()), l10n("Premium.Limit.Increase"), "openPremium")
+                    }
+                } else {
+                    ui.alert(l10n("UnknownError"))
+                }
+            }
+        }
+    }
+}
+on submit(id) { emit("primary") }
+on openPremium() { navigate.premium() }
+on pickIcon() { ui.pickStatusEmoji("picked", "icon") }
+on picked(id) { fileId = id }
+on toggle(id) { displayAuthor = !displayAuthor }
+on open(id) {
+    ui.confirmOption("deleteConfirmed", l10n("AIStyleModal.DeleteStyleConfirm"), l10n("Modal.Delete"), l10n("AIStyleModal.DeleteStyleForAll"), l10n("AIStyleModal.DeleteStyleHeader"), true)
+}
+on deleteConfirmed(forAll) {
+    aiStyles.delete(styleId, accessHash, forAll)
+    ui.done(["saved": true])
+}
+
+FormPage(sections: [
+    ["id": "icon", "gap": 0],
+    ["rows": [["kind": "input", "id": "name", "value": $name, "placeholder": l10n("AIStyleModal.NamePlaceholder"), "limit": titleMax ?? 12]]],
+    ["trailing": 0, "rows": [["kind": "instructions", "id": "instructions"]]],
+    ["rows": [["kind": "switch", "id": "displayAuthor", "title": l10n("AIStyleModal.AddAuthorLink"), "on": displayAuthor]]],
+    ["hidden": !canDelete(), "rows": [["kind": "action", "id": "delete", "title": l10n("AIStyleModal.DeleteStyle"), "color": "red"]]]
+]) {
+    slot row(r) {
+        RichInputRow(text: $instructions, id: r.id, placeholder: l10n("AIStyleModal.InstructionsPlaceholder"), limit: promptMax ?? 1024, transforms: false, placeholderLines: 0)
+    }
+    slot section(s) {
+        ZStack {
+            Surface(role: .card, shape: .capsule) {
+            ZStack {
+                if fileId == "" {
+                    Icon(name: "theme:Icon_NewStyle_Ai:grayIcon")
+                } else {
+                    Media("emoji:\(fileId)").frame(width: 56, height: 56)
+                }
+            }.frame(width: 80, height: 80)
+            }.pressScale(1.03).id("icon").onTap { emit("pickIcon") }.accessibility(l10n("VoiceOver.Common.ChooseIcon"), role: "button")
+        }.frame(height: 100).fillWidth().accessibility(l10n("VoiceOver.Common.Emoji"), role: "group")
+    }
+}

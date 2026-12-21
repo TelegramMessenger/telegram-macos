@@ -15,7 +15,7 @@ final class GiftCardTests: XCTestCase {
             "toggle": .null, "height": .int(price ? 135 : 130), "payment": .bool(false),
         ]
         r["price"] = price ? .record(["spans": .list([.record(["text": .string("100")])]), "ink": .string("#3e88f7ff"), "fill": .string("#3e88f733"), "glass": .bool(false), "width": .int(40), "height": .int(26), "dark": .bool(false), "tint": .string(""), "effect": .string("")]) : .null
-        r["ribbon"] = ribbon ? .record(["art": .string("giftRibbon:" + key), "text": .string("giftLettering:" + key), "glass": .bool(false), "outline": .bool(true)]) : .null
+        r["ribbon"] = ribbon ? .record(["colors": .list([.string("#522124"), .string("#653634")]), "text": .string("Rare"), "textColor": .string("#ffffff"), "glass": .bool(false), "outline": .bool(true)]) : .null
         return .record(r)
     }
 
@@ -112,14 +112,24 @@ final class GiftCardTests: XCTestCase {
     func testRibbonOverhangsTheTopTrailingCorner() throws {
         let (_, e) = try layout([gift("a", ribbon: true)], width: 500)
         let card = try XCTUnwrap(e["gift.a"])
-        var ribbon: Element?
-        card.forEachDescendant { if $0.kind == .image, $0.style.image == "giftRibbon:a" { ribbon = $0 } }
-        let art = absolute(try XCTUnwrap(ribbon))
+        let ribbon = try XCTUnwrap(e["gift.ribbon.a"])
+        var gradient: LoomRecord?
+        ribbon.forEachDescendant { if case let .record(value) = $0.style.gradient { gradient = value } }
+        XCTAssertEqual(gradient?["start"], .list([.int(1), .int(1)]))
+        XCTAssertEqual(gradient?["end"], .list([.int(0), .int(0)]))
+        var art = absolute(ribbon)
+        var ancestor: Element? = ribbon
+        while let node = ancestor, node !== card {
+            art = art.offsetBy(dx: node.style.offsetX, dy: node.style.offsetY)
+            ancestor = node.parent
+        }
+        XCTAssertTrue(ancestor === card)
         let frame = absolute(card)
         XCTAssertEqual(art.size, CGSize(width: 58, height: 58))
-        XCTAssertEqual(art.maxX - frame.maxX + (ribbon?.parent?.style.offsetX ?? 0), 2)
+        XCTAssertEqual(art.maxX - frame.maxX, 2)
+        XCTAssertEqual(art.minY - frame.minY, -2)
         var outline: Element?
-        card.forEachDescendant { if $0.kind == .image, $0.style.image.hasPrefix("giftRibbonOutline:") { outline = $0 } }
+        card.forEachDescendant { if $0.kind == .image, $0.style.image == "theme:GiftRibbon" { outline = $0 } }
         let ring = try XCTUnwrap(outline)
         XCTAssertEqual(ring.frame.size, CGSize(width: 66, height: 66))
         XCTAssertEqual(ring.style.padding.leading + ring.style.padding.trailing, 0)

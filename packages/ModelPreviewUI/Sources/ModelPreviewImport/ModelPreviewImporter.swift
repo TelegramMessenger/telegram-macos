@@ -5,7 +5,7 @@ import ModelIO
 import ModelPreviewCore
 import LoomGLTF
 
-public enum ModelPreviewImportError: Error {
+enum ModelPreviewImportError: Error {
     case unsupportedFormat
     case tooLarge
     case emptyModel
@@ -14,9 +14,9 @@ public enum ModelPreviewImportError: Error {
     case failed
 }
 
-public enum ModelPreviewImporter {
+enum ModelPreviewImporter {
 
-    public static func importScene(url: URL) throws -> SCNNode {
+    static func importScene(url: URL) throws -> SCNNode {
         let ext = url.pathExtension.lowercased()
         guard ModelPreviewFormat.supportedExtensions.contains(ext) else {
             throw ModelPreviewImportError.unsupportedFormat
@@ -52,7 +52,7 @@ public enum ModelPreviewImporter {
         return content
     }
 
-    public static func importPayload(url: URL, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
+    static func importPayload(url: URL, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
         let ext = url.pathExtension.lowercased()
         guard ModelPreviewFormat.importExtensions.contains(ext) else {
             throw ModelPreviewImportError.unsupportedFormat
@@ -96,7 +96,7 @@ public enum ModelPreviewImporter {
         return try ModelPreviewExtractor.extract(content, limits: limits)
     }
 
-    public static func importGLTF(url: URL, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
+    static func importGLTF(url: URL, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
         let handle: FileHandle
         do {
             handle = try FileHandle(forReadingFrom: url)
@@ -111,7 +111,7 @@ public enum ModelPreviewImporter {
         return try importGLTF(data: data, limits: limits)
     }
 
-    public static func importGLTF(data: Data, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
+    static func importGLTF(data: Data, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
         do {
             return try GLTFImporter.payload(from: data, options: GLTFImportOptions(limits: limits))
         } catch let error as GLTFError {

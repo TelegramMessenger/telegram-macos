@@ -1,0 +1,304 @@
+meta presentation = "modal"
+meta width = 300
+meta height = 360
+meta size = "fixed"
+meta header = false
+meta modalBackground = "card"
+meta background = "card"
+meta acceptsFocus = false
+meta analytics = "macos.quick_switcher"
+meta ready = "list"
+
+import ui
+import peers
+import chats
+import navigate
+
+state mode = "quick"
+state query = ""
+state list = ["ready": false, "recent": [], "peers": [], "me": nil, "accountsLimit": 0, "premiumBlocked": false] from peers.discovery(query, mode == "accounts")
+state forum = ""
+state forumGeneration = 0
+state topicReply = nil from chats.topics(["peer": forum, "generation": forumGeneration])
+state topics = nil
+state topicItems = []
+state retire = nil
+state slide = "parked"
+state highlighted = ""
+state topicHighlighted = ""
+
+func selectable(item) = item.kind == "peer" || item.kind == "addAccount"
+func savedMatch(text) = text != "" && (indexOf(lower(l10n("Peer.SavedMessages")), lower(text)) == 0 || indexOf("saved messages", lower(text)) == 0)
+func distinctPeers(peers) = filter(peers, (p, i) => findIndex(peers, q => q.peerId == p.peerId) == i)
+func accountPeers() = sortBy(filter(list.peers, p => query == "" || contains(lower(p.title), lower(query))), p => p.primary ? 0 : 1)
+func searchPeers() = savedMatch(query) && list.me != nil ? [list.me] + list.peers : list.peers
+func listedPeers() = mode == "accounts" ? accountPeers() : searchPeers()
+func accountsRoom() = list.premiumBlocked ? list.accountsLimit : list.accountsLimit + 1
+func hasMark(p) = p.isVerified || p.isScam || p.isFake || p.premium || p.hasEmojiStatus
+func peerItem(p, separator) {
+    let saved = mode == "quick" && p.isSelf
+    return [...p, "kind": "peer", "separator": separator, "saved": saved, "avatar": saved ? p.savedAvatar : p.avatar,
+        "mark": !saved && hasMark(p) ? "peerStatus:\(p.peerId)" : "",
+        "markWidth": 16 + (p.isScam || p.isFake ? 20 : 0) + (p.isVerified && p.hasEmojiStatus ? 18 : 0),
+        "leftMark": !saved && p.hasVerificationIcon ? "peerStatus:\(p.peerId):left" : ""]
+}
+func listItems() {
+    let recent = distinctPeers(list.recent)
+    let lastRecent = count(list.recent) > 0 ? last(list.recent).peerId : ""
+    let others = filter(distinctPeers(listedPeers()), p => !any(list.recent, r => r.peerId == p.peerId))
+    let rows = (count(recent) > 0 ? [["kind": "header", "id": "recently"]] : []) + map(recent, p => peerItem(p, p.peerId != lastRecent))
+        + (count(recent) > 0 ? [["kind": "header", "id": "popular"]] : []) + map(others, p => peerItem(p, true))
+    let tail = count(rows) == 0 ? [["kind": "empty", "id": "empty"]] : (mode == "accounts" && accountsRoom() > count(others) ? [["kind": "addAccount", "id": "addAccount"]] : [])
+    return rows + tail
+}
+func inForum() = forum != "" && topics != nil && topics.ready && topics.peer == forum && topics.generation == forumGeneration
+func newestTopics() = reverse(topics.items)
+func visibleTopics() = query == "" ? newestTopics() : filter(newestTopics(), t => contains(lower(t.title), lower(query)))
+func rows() = inForum() ? visibleTopics() : filter(peerItems(), item => selectable(item))
+func current() = inForum() ? topicHighlighted : highlighted
+func firstId(items) = count(items) > 0 ? items[0].id : ""
+func rowId(id) = inForum() ? "topic_\(id)" : "row_\(id)"
+func peerItems() = list.ready ? listItems() : []
+let paneWidth = 300
+func digits() = ["cmd1", "cmd2", "cmd3", "cmd4", "cmd5", "cmd6", "cmd7", "cmd8", "cmd9"]
+
+on appear() { ui.focus("search") }
+
+on change(name) {
+    if name == "list" {
+        highlighted = firstId(filter(peerItems(), item => selectable(item)))
+    }
+    if name == "topicReply" && forum != "" && topicReply.peer == forum && topicReply.generation == forumGeneration {
+        topics = topicReply
+        topicItems = visibleTopics()
+        topicHighlighted = firstId(topicItems)
+        slide = "in"
+    }
+}
+
+on queryChanged(text) {
+    query = text
+    if inForum() {
+        topicItems = visibleTopics()
+        topicHighlighted = firstId(topicItems)
+    }
+}
+
+on key(name) {
+    let digit = findIndex(digits(), d => d == name)
+    if name == "return" {
+        emit("activate", current())
+    } else if name == "down" || name == "tab" {
+        emit("move", 1)
+    } else if name == "up" {
+        emit("move", -1)
+    } else if name == "escape" && inForum() {
+        emit("leaveForum")
+    } else if digit >= 0 && query == "" {
+        let items = rows()
+        if digit < count(items) {
+            emit("highlight", items[digit].id, "")
+        }
+    } else {
+        ui.pass()
+    }
+}
+
+on move(delta) {
+    let ids = map(rows(), r => r.id)
+    let n = count(ids)
+    if n > 0 {
+        let i = findIndex(ids, x => x == current())
+        let next = i < 0 ? (delta > 0 ? 0 : n - 1) : (i + delta + n) % n
+        emit("highlight", ids[next], delta > 0 ? "top" : "bottom")
+    }
+}
+
+on highlight(id, edge) {
+    if inForum() {
+        topicHighlighted = id
+    } else {
+        highlighted = id
+    }
+    if edge != "" {
+        ui.revealMinimal(rowId(id), edge)
+    }
+}
+
+on pick(id, pane) {
+    if pane == (inForum() ? "topics" : "peers") {
+        if inForum() {
+            topicHighlighted = id
+        } else {
+            highlighted = id
+        }
+        emit("activate", id)
+    } else if pane == "topics" {
+        emit("activate", current())
+    }
+}
+
+on activate(id) {
+    if inForum() {
+        if id != "" {
+            navigate.openTopic(forum, id)
+            ui.done()
+        }
+    } else {
+        let items = peerItems()
+        let item = find(items, x => x.id == id && selectable(x))
+        if item != nil {
+            if item.kind == "addAccount" {
+                let accounts = filter(items, x => x.kind == "peer")
+                if count(accounts) == list.accountsLimit && !any(accounts, a => a.premium) {
+                    navigate.accountsLimit(count(accounts))
+                } else {
+                    navigate.addAccount()
+                }
+                ui.done()
+            } else if mode == "accounts" {
+                navigate.switchAccount(item.account)
+                ui.done()
+            } else if item.forum && forum == item.id {
+                return
+            } else if item.forum {
+                retire.cancel()
+                topics = nil
+                topicItems = []
+                slide = "pre"
+                forumGeneration += 1
+                forum = item.id
+                query = ""
+            } else {
+                navigate.openChat(item.id, query)
+                ui.done()
+            }
+        }
+    }
+}
+
+on leaveForum() {
+    forum = ""
+    query = ""
+    slide = "parked"
+    retire.cancel()
+    retire = after(0.4) {
+        if forum == "" {
+            topics = nil
+            topicItems = []
+        }
+    }
+}
+
+component PeerItem(item, selected) {
+    let title = item.saved ? l10n("Peer.SavedMessages") : item.title
+    QuickSwitcherRow(selected: selected, alignment: "bottom") {
+        HStack(spacing: 0) {
+            Avatar(image: item.avatar, size: 30)
+            HStack(spacing: 0, alignment: .top) {
+                if item.leftMark != "" {
+                    ZStack {
+                        if slide != "in" { Media(selected ? "\(item.leftMark):selected" : item.leftMark).fillWidth().fillHeight() }
+                    }.frame(width: 16, height: 16).margin(top: 1, trailing: 2)
+                }
+                Label(text: title, role: .headline, tone: selected ? "onAccent" : (item.secret ? "accent" : "primary")).lineLimit(1)
+                if item.mark != "" {
+                    ZStack {
+                        if slide != "in" { Media(selected ? "\(item.mark):selected" : item.mark).fillWidth().fillHeight() }
+                    }.frame(width: item.markWidth, height: 16).margin(leading: 2, top: 1)
+                }
+            }.padding(leading: 10)
+            Spacer()
+            if forum == item.id && !inForum() { RowSpinner(color: selected ? "accentText" : "grayIcon") }
+        }.pixelCenter().padding(leading: 10, trailing: 10).frame(height: 40).fillWidth()
+        if item.separator && !selected {
+            Separator().padding(leading: 50).fillWidth()
+        }
+    }.frame(height: 40).fillWidth()
+        .id("row_\(item.id)")
+        .busy(forum == item.id && !inForum()).accessibility(title, role: "button")
+        .onTap { emit("pick", item.id, "peers") }
+}
+
+component AddAccountItem(item, selected) {
+    QuickSwitcherRow(selected: selected) {
+        Icon(name: selected ? "icon.quickSwitcherAddAccountActive" : "icon.quickSwitcherAddAccount").margin(leading: 14)
+        TintedLabel(text: l10n("AccountSettings.AddAccount"), font: "row", ink: selected ? "accentText" : "accentIcon").lineLimit(1).padding(leading: 50, trailing: 10)
+    }.pixelCenter().frame(height: 40).fillWidth()
+        .id("row_\(item.id)")
+        .accessibility(l10n("AccountSettings.AddAccount"), role: "button")
+        .onTap { emit("pick", item.id, "peers") }
+}
+
+component HeaderItem(item) {
+    Surface(role: .surface) { HStack(spacing: 0) {
+        Label(text: upper(l10n(item.id == "recently" ? "QuickSwitcher.Recently" : "QuickSwitcher.Popular")), role: .caption).lineLimit(1).padding(leading: 10, trailing: 10)
+        Spacer()
+    }.pixelCenter("round").frame(height: 20).fillWidth() }.frame(height: 20).fillWidth().id("row_\(item.id)")
+}
+
+component TopicItem(topic, selected) {
+    QuickSwitcherRow(selected: selected, strong: true) {
+        if topic.icon != "" {
+            Media(topic.icon).frame(width: 30, height: 30).margin(leading: 10)
+        } else {
+            Avatar(image: topic.avatar, size: 30).margin(leading: 10)
+        }
+        Label(text: topic.title, role: .headline, tone: selected ? "onAccent" : "primary").lineLimit(1).padding(leading: 50, trailing: 10)
+        if !selected {
+            VStack(spacing: 0) { Spacer(); Separator() }.padding(leading: 50).fillWidth().fillHeight()
+        }
+    }.pixelCenter().frame(height: 50).fillWidth()
+        .id("topic_\(topic.id)")
+        .accessibility(topic.title, role: "button")
+        .onTap { emit("pick", topic.id, "topics") }
+}
+
+Surface(role: .card) {
+    VStack(spacing: 0) {
+        ZStack {
+            SearchInput(text: $query).id("search").frame(width: 280, height: 30).onChange { emit("queryChanged", newValue) }
+        }.frame(height: 50).fillWidth()
+        ZStack(alignment: .topLeading) {
+            ZStack {
+                ScrollView {
+                    List(spacing: 0) {
+                        for item in peerItems() key item.id {
+                            if item.kind == "header" {
+                                HeaderItem(item: item)
+                            } else if item.kind == "peer" {
+                                PeerItem(item: item, selected: item.id == highlighted)
+                            } else if item.kind == "addAccount" {
+                                AddAccountItem(item: item, selected: item.id == highlighted)
+                            } else if item.kind == "empty" {
+                                VStack(spacing: 0) {
+                                    Spacer()
+                                    Icon(name: "icon.emptySearch")
+                                    Spacer()
+                                }.frame(height: 260).fillWidth().id("row_empty")
+                            }
+                        }
+                    }.fillWidth()
+                }.fillWidth().fillHeight().id("peers")
+            }.fillWidth().fillHeight().offset(x: slide == "in" ? -paneWidth / 3 : 0)
+                .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.35).id("peersPane")
+            ZStack {
+                if topics != nil {
+                    Surface(role: .card).fillWidth().fillHeight()
+                    ScrollView {
+                        List(spacing: 0) {
+                            for topic in topicItems key topic.id {
+                                TopicItem(topic: topic, selected: topic.id == topicHighlighted)
+                            }
+                        }.fillWidth()
+                    }.fillWidth().fillHeight().id("topics")
+                }
+            }.fillWidth().fillHeight().offset(x: slide == "in" ? 0 : (slide == "pre" ? 2 * paneWidth / 3 : paneWidth))
+                .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: slide == "pre" ? 0 : 0.35).id("topicsPane")
+        }.frame(height: 260).fillWidth().clip()
+        ZStack {
+            TintedLabel(text: l10n("QuickSwitcher.Description"), font: "quickSwitcherDescription", ink: "secondary").markdown("medium").textAlign(.center).frame(maxWidth: 280)
+            VStack(spacing: 0) { Separator(); Spacer() }.fillWidth().fillHeight()
+        }.pixelCenter("roundX").frame(height: 50).fillWidth()
+    }.frame(width: 300, height: 360)
+}

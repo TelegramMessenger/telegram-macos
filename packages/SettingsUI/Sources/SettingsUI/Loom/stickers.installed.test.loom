@@ -1,0 +1,19 @@
+test "reordering sends pack identifiers in displayed order" {
+    set(packs: [["id": "19"], ["id": "27"]])
+    handle("reorder", args: [0, 1])
+    expect(packs[0].id == "27")
+    expectCall("stickers.reorder", args: ["stickers", ["27", "19"]])
+    handle("reorder", args: [1, 1])
+    expectCall("stickers.reorder", count: 1)
+}
+
+test "the trending row counts unread sets and the quick reaction reads its built-in emoji" {
+    set(featured: [["unread": true], ["unread": false], ["unread": true]], quick: ["selected": ["emoji": "👍", "media": "sticker:1"]])
+    expect(unreadFeaturedText() == "2" && quickLabel() == "👍" && quickMedia() == "sticker:1:inline")
+    set(featured: [["unread": false]], quick: ["selected": ["custom": "8"], "fallback": ["emoji": "🔥"]], premium: false)
+    expect(unreadFeaturedText() == "" && quickLabel() == "🔥")
+    set(premium: true)
+    expect(quickMedia() == "emoji:8" && quickLabel() == "")
+    set(featured: nil, quick: nil)
+    expect(element("trendingLoading").exists && quickLabel() == "")
+}

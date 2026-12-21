@@ -1,114 +1,106 @@
 import Cocoa
-import TGUIKit
+import ChatHeaderPanels
 import TelegramContext
 import TelegramTheme
 import InputDataUI
+import Localization
 import LoomCore
+import LoomAppKit; import Colors
 import LoomUI
-
-enum ChatScreenLoom {
-    static var screenOverride: Bool?
-
-    static var isEnabled: Bool {
-        if let screenOverride {
-            return screenOverride
-        }
-        return true
-    }
-}
 
 final class ChatScreenLoomHost {
     struct Geometry: Equatable {
         var screen: NSRect
         var wallpaper: NSRect
-
-        var root: NSRect {
-            screen.union(wallpaper)
-        }
     }
 
-    let view = ChatScreenLoomRootView()
-    let screen: LoomEmbeddedScreen
+    private let embedded: LoomEmbeddedScreen?
+    let view: LoomView
     let chrome: ChatScreenChromeHost?
-    private let slots: ChatScreenSlots
+    let slots: ChatScreenSlots
     private let images: ChatScreenWallpaperImages
+    private let environment: LoomUIEnvironment
     private var geometry: Geometry
     private var wallpaper: ChatScreenWallpaper
     private var mode: TableBackgroundMode?
+    private var chatTheme: TelegramPresentationTheme
     private var pushed: (layout: Value, wallpaper: Value)?
+    private var skinObserver: NSObjectProtocol?
 
-    init?(context: any AccountContextProtocol, frame: NSRect, chatTheme: TelegramPresentationTheme) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+    init?(context: any AccountContextProtocol, frame: NSRect, chatTheme: TelegramPresentationTheme, page: LoomScreenController?) {
+        let environment = (context as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.shared.loomEnvironment(chatTheme) ?? LoomUIEnvironment {
+            LoomUIContext(theme: chatTheme.colors.isDark ? .dark : .light, localize: _NSLocalizedString)
+        }
         let screenRect = NSRect(origin: .zero, size: frame.size)
         let chrome = ChatScreenChromeHost(context: context, environment: environment, frame: screenRect, chatTheme: chatTheme)
         let slots = ChatScreenSlots(chrome: chrome?.view)
         let geometry = Geometry(screen: screenRect, wallpaper: screenRect)
-        let wallpaper = ChatScreenWallpaper.make(.plain, background: presentation.colors.background, isDark: presentation.colors.isDark, pattern: { _ in "" })
-        let root = geometry.root
+        let wallpaper = ChatScreenWallpaper.make(.plain, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { _ in "" })
         let layout = ChatScreenLoomHost.layoutValue(geometry)
-        let wallpaperValue = wallpaper.value(geometry.wallpaper.offsetBy(dx: -root.minX, dy: -root.minY))
-        let resolved = slots.byMedia
+        let wallpaperValue = wallpaper.value(geometry.wallpaper.offsetBy(dx: -geometry.screen.minX, dy: -geometry.screen.minY))
         let images = ChatScreenWallpaperImages()
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.screen", bundle: .module), environment: environment, account: nil, frame: NSRect(origin: .zero, size: root.size), state: ["s": layout, "bg": wallpaperValue], images: images, media: { element, _ in
-            resolved[element.style.image].map { $0 as LoomNativeControl }
-        }) else { return nil }
-        self.screen = screen
+        let media: LoomNativeControlFactory = { element, _ in slots.control(named: element.style.image) }
+        if let page, let view = page.loomView {
+            embedded = nil
+            self.view = view
+            page.images = images
+            page.media = media
+            _ = view.handle("update", [layout, wallpaperValue])
+            view.updateNow()
+        } else {
+            embedded = LoomEmbeddedScreen(.bundled(id: "chat.screen", bundle: .module), environment: environment, account: nil, frame: frame, state: ["s": layout, "bg": wallpaperValue], images: images, media: media)
+            guard let embedded else { return nil }
+            view = embedded.view
+        }
         self.images = images
+        self.environment = environment
         self.slots = slots
         self.geometry = geometry
+        self.chatTheme = chatTheme
         self.wallpaper = wallpaper
         self.pushed = (layout, wallpaperValue)
         self.chrome = chrome
-        view.frame = root
-        screen.view.frame = view.bounds
-        view.addSubview(screen.view)
-        view.loomView = screen.view
         ensureSlots()
-    }
-
-    var headerSlot: View? {
-        slots.view(.header) as? View
-    }
-
-    func add(_ view: NSView, to slot: ChatScreenSlot, positioned place: NSWindow.OrderingMode = .above, relativeTo other: NSView? = nil) {
-        guard let container = slots.view(slot) else { return }
-        if let other, other.superview === container {
-            container.addSubview(view, positioned: place, relativeTo: other)
-        } else {
-            container.addSubview(view)
+        skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.refreshWallpaper()
         }
     }
 
+    private var wallpaperMode: TableBackgroundMode {
+        let mode = self.mode ?? .plain
+        guard let skin = LoomSkinHost.wallpaper(dark: chatTheme.colors.isDark), chatTheme.wallpaper.wallpaper == chatTheme.colors.wallpaper.wallpaper, LoomScreenResolver.lockedScreen?("chat.screen") != true else { return mode }
+        let colors = skin.colors.compactMap { LoomSkinMenuStyle.color($0).flatMap { NSColor(cgColor: $0) } }
+        guard let first = colors.first else { return mode }
+        if skin.pattern, case let .background(image, _, _, _) = mode {
+            return .background(image: image, intensity: Int32(skin.intensity), colors: colors, rotation: Int32(skin.rotation))
+        }
+        return colors.count == 1 ? .color(color: first) : .gradient(colors: colors, rotation: Int32(skin.rotation))
+    }
+
+    var headerPopupPlacement: ChatHeaderPopupPlacement {
+        ChatHeaderPopupPlacement(viewport: { [weak self] in
+            self?.slots.viewportFrame ?? .zero
+        }, mount: { [weak self] popup in
+            guard let self else { return }
+            self.slots.mountHeader(popup, frame: popup.view.frame)
+        })
+    }
+
     static func layoutValue(_ geometry: Geometry) -> Value {
-        let root = geometry.root
-        return .record(LoomRecord([
-            "w": .double(Double(root.width)),
-            "h": .double(Double(root.height)),
-            "x": .double(Double(geometry.screen.minX - root.minX)),
-            "y": .double(Double(geometry.screen.minY - root.minY)),
-            "sw": .double(Double(geometry.screen.width)),
-            "sh": .double(Double(geometry.screen.height)),
-        ]))
+        let width = Value.double(Double(geometry.screen.width)), height = Value.double(Double(geometry.screen.height))
+        return ["w": width, "h": height, "x": .double(0), "y": .double(0), "sw": width, "sh": height]
     }
 
     func update(screen screenRect: NSRect, wallpaper wallpaperRect: NSRect, transition: ContainedViewLayoutTransition = .immediate) {
         let next = Geometry(screen: screenRect, wallpaper: wallpaperRect)
         guard next != geometry else { return }
-        let previous = geometry
         geometry = next
-        apply()
-        if case let .animated(duration, curve) = transition {
-            slideFrom(previous, duration: duration, curve: curve)
-        }
+        apply(transition)
     }
 
-    private func slideFrom(_ previous: Geometry, duration: Double, curve: ContainedViewLayoutTransitionCurve) {
-        let rootShift = previous.root.minY - geometry.root.minY
-        ChatLoomHistoryListHost.slide(view, by: rootShift, duration: duration, curve: curve)
-        let slotShift = (previous.screen.minY - previous.root.minY) - (geometry.screen.minY - geometry.root.minY)
-        for slotView in slots.views {
-            ChatLoomHistoryListHost.slide(slotView, by: slotShift, duration: duration, curve: curve)
-        }
+    private static func motion(_ transition: ContainedViewLayoutTransition) -> [Value] {
+        guard case let .animated(duration, curve) = transition else { return [.double(0), .string("easeOut")] }
+        return [.double(duration), .string(curve.loomMotionCurve)]
     }
 
     func updateWallpaper(_ mode: TableBackgroundMode) {
@@ -117,12 +109,13 @@ final class ChatScreenLoomHost {
     }
 
     func updateTheme(_ chatTheme: TelegramPresentationTheme) {
+        self.chatTheme = chatTheme
         refreshWallpaper()
         chrome?.update(chatTheme: chatTheme)
     }
 
     private func refreshWallpaper() {
-        let next = ChatScreenWallpaper.make(mode ?? .plain, background: presentation.colors.background, isDark: presentation.colors.isDark, pattern: { [images] image in
+        let next = ChatScreenWallpaper.make(wallpaperMode, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { [images] image in
             images.name(for: image)
         })
         guard next != wallpaper else { return }
@@ -130,32 +123,92 @@ final class ChatScreenLoomHost {
         apply()
     }
 
-    private func apply() {
-        let root = geometry.root
+    private func apply(_ transition: ContainedViewLayoutTransition = .immediate) {
         let layout = ChatScreenLoomHost.layoutValue(geometry)
-        let wallpaperValue = wallpaper.value(geometry.wallpaper.offsetBy(dx: -root.minX, dy: -root.minY))
-        if view.frame != root {
-            view.frame = root
-        }
-        if screen.view.frame != view.bounds {
-            screen.view.frame = view.bounds
-        }
+        let wallpaperValue = wallpaper.value(geometry.wallpaper.offsetBy(dx: -geometry.screen.minX, dy: -geometry.screen.minY))
         if pushed?.layout != layout || pushed?.wallpaper != wallpaperValue {
             pushed = (layout, wallpaperValue)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            _ = screen.handle("update", [layout, wallpaperValue])
-            screen.view.updateNow()
+            _ = view.handle("update", [layout, wallpaperValue] + Self.motion(transition))
+            view.updateNow()
             CATransaction.commit()
         }
         ensureSlots()
     }
 
     private func ensureSlots() {
-        slots.ensure(in: screen.view, rect: geometry.screen.offsetBy(dx: -geometry.root.minX, dy: -geometry.root.minY))
+        slots.ensure(in: view, rect: NSRect(origin: .zero, size: geometry.screen.size))
+        layoutSecurity()
     }
 
-    var accessibleSubviews: [NSView] {
-        slots.accessibleSubviews(chrome: chrome?.screen.view)
+    private(set) var security: LoomEmbeddedScreen?
+    private var securityTimer: DispatchSourceTimer?
+    private var securityFacts: [Bool] = []
+
+    func watchSecurity(serviceChat: Bool, activeCall: @escaping () -> Bool, back: @escaping () -> Void,
+                       confirm: @escaping (_ title: String, _ text: String, _ button: String, _ confirmed: @escaping () -> Void) -> Void) {
+        guard serviceChat, security == nil else { return }
+        let frame = NSRect(origin: .zero, size: slots.viewportSize)
+        guard let security = LoomEmbeddedScreen(.bundled(id: "chat.security", bundle: .module), environment: environment, account: nil, frame: frame) else { return }
+        self.security = security
+        security.view.isHidden = true
+        security.onEvent = { [weak security, weak view = security.view] name, args in
+            switch name {
+            case "visible":
+                view?.isHidden = args.first?.isTruthy != true
+            case "back":
+                back()
+            case "dismiss":
+                guard args.count == 4 else { return }
+                confirm(args[0].text, args[1].text, args[2].text) { [weak security] in
+                    _ = security?.handle("showChat", [args[3]])
+                }
+            default:
+                break
+            }
+        }
+        slots.mount(.init(security.view), slot: .overlay)
+        layoutSecurity(force: true)
+        pushSecurity(call: activeCall())
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250))
+        timer.setEventHandler { [weak self] in
+            self?.pushSecurity(call: activeCall())
+        }
+        securityTimer = timer
+        timer.resume()
+    }
+
+    private func layoutSecurity(force: Bool = false) {
+        guard let security else { return }
+        let size = slots.viewportSize
+        let frame = slots.viewportFrame
+        if force || security.view.frame != frame {
+            security.view.frame = frame
+            _ = security.handle("layout", [.double(Double(size.width)), .double(Double(size.height))])
+        }
+    }
+
+    private func pushSecurity(call: Bool) {
+        guard let security else { return }
+        let facts = [true, call, ScreenCaptureIndicator.isVisible]
+        guard facts != securityFacts else { return }
+        securityFacts = facts
+        _ = security.handle("security", facts.map { .bool($0) })
+    }
+
+    deinit {
+        securityTimer?.cancel()
+        if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
+    }
+}
+
+enum ScreenCaptureIndicator {
+    static var isVisible: Bool {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
+        return windows.contains { window in
+            (window[kCGWindowOwnerName as String] as? String) == "Window Server" && (window[kCGWindowName as String] as? String) == "StatusIndicator"
+        }
     }
 }

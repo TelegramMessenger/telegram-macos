@@ -10,10 +10,15 @@ public enum ImageDecodeRedraw {
     }
 
     private final class Scope: NSObject {
-        var drawn: [Drawn] = []
+        var drawn: [ObjectIdentifier: Drawn] = [:]
+
+        func include(_ scope: Scope) {
+            drawn.merge(scope.drawn) { current, _ in current }
+        }
     }
 
     private static let key = "org.telegram.ImageDecode.redraw"
+    private static let mainPass = Scope()
     private static let releaseQueue = DispatchQueue(label: "org.telegram.ImageDecode.redraw", qos: .utility)
     private static let lock = NSLock()
     private static var storedReleasesDrawn = true
@@ -36,7 +41,7 @@ public enum ImageDecodeRedraw {
 
     static func record(_ client: ImageDecodeClient, data: Data, options: ImageDecodeOptions, image: CGImage?) {
         guard let image, let scope = Thread.current.threadDictionary[key] as? Scope else { return }
-        scope.drawn.append(Drawn(client: client, data: data, options: options, image: image))
+        scope.drawn[ObjectIdentifier(image)] = Drawn(client: client, data: data, options: options, image: image)
     }
 
     public static func perform<Value>(_ body: () -> Value?) -> Value? {
@@ -47,21 +52,34 @@ public enum ImageDecodeRedraw {
         let value = body()
         if let previous {
             dictionary[key] = previous
-            previous.drawn.append(contentsOf: scope.drawn)
+            previous.include(scope)
             return value
         }
         dictionary.removeObject(forKey: key)
         guard value != nil, !scope.drawn.isEmpty, !ImageDecodeCacheLookup.hasMissed, releasesDrawn else { return value }
-        let drawn = scope.drawn
+        if Thread.isMainThread {
+            if mainPass.drawn.isEmpty {
+                DispatchQueue.main.async {
+                    release(mainPass.drawn)
+                    mainPass.drawn = [:]
+                }
+            }
+            mainPass.include(scope)
+        } else {
+            release(scope.drawn)
+        }
+        return value
+    }
+
+    private static func release(_ drawn: [ObjectIdentifier: Drawn]) {
         releaseQueue.async {
             var released = 0
-            for item in drawn where item.client.releaseDrawn(item) {
+            for item in drawn.values where item.client.releaseDrawn(item) {
                 released += 1
             }
             lock.lock()
             storedReleased += released
             lock.unlock()
         }
-        return value
     }
 }

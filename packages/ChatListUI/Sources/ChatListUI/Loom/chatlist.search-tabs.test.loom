@@ -1,0 +1,273 @@
+test "root" {
+    handle("configureTabs", args: [["hasDownloads": false, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": false, "selected": "-4"]])
+    expect(state("tabs") == [
+        ["id": "-4", "title": "Chats"],
+        ["id": "-2", "title": "Channels"],
+        ["id": "-1", "title": "Apps"],
+        ["id": "0", "title": "Posts"],
+        ["id": "256", "title": "Photos"],
+        ["id": "512", "title": "Videos"],
+        ["id": "8", "title": "Links"],
+        ["id": "4", "title": "Music"],
+        ["id": "16", "title": "Voice"],
+        ["id": "128", "title": "GIFs"],
+        ["id": "2", "title": "Files"],
+    ])
+    expect(state("selected") == "-4")
+}
+
+test "downloads" {
+    handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": false, "selected": "-3"]])
+    expect(state("tabs") == [
+        ["id": "-4", "title": "Chats"],
+        ["id": "-3", "title": "Downloads"],
+        ["id": "-2", "title": "Channels"],
+        ["id": "-1", "title": "Apps"],
+        ["id": "0", "title": "Posts"],
+        ["id": "256", "title": "Photos"],
+        ["id": "512", "title": "Videos"],
+        ["id": "8", "title": "Links"],
+        ["id": "4", "title": "Music"],
+        ["id": "16", "title": "Voice"],
+        ["id": "128", "title": "GIFs"],
+        ["id": "2", "title": "Files"],
+    ])
+    expect(state("selected") == "-3")
+}
+
+test "tagged peer" {
+    handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": true, "isCommunity": false, "isForumLike": false, "selected": "-4"]])
+    expect(state("tabs") == [
+        ["id": "-4", "title": "Messages"],
+        ["id": "256", "title": "Photos"],
+        ["id": "512", "title": "Videos"],
+        ["id": "8", "title": "Links"],
+        ["id": "4", "title": "Music"],
+        ["id": "16", "title": "Voice"],
+        ["id": "128", "title": "GIFs"],
+        ["id": "2", "title": "Files"],
+    ])
+    expect(state("selected") == "-4")
+}
+
+test "forum peer" {
+    handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": true, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": true, "selected": "-4"]])
+    expect(state("tabs") == [
+        ["id": "-4", "title": "Topics"],
+        ["id": "256", "title": "Photos"],
+        ["id": "512", "title": "Videos"],
+        ["id": "8", "title": "Links"],
+        ["id": "4", "title": "Music"],
+        ["id": "16", "title": "Voice"],
+        ["id": "128", "title": "GIFs"],
+        ["id": "2", "title": "Files"],
+    ])
+    expect(state("selected") == "-4")
+}
+
+test "forum without peer" {
+    handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": true, "selected": "2"]])
+    expect(state("tabs") == [
+        ["id": "-4", "title": "Chats"],
+        ["id": "256", "title": "Photos"],
+        ["id": "512", "title": "Videos"],
+        ["id": "8", "title": "Links"],
+        ["id": "4", "title": "Music"],
+        ["id": "16", "title": "Voice"],
+        ["id": "128", "title": "GIFs"],
+        ["id": "2", "title": "Files"],
+    ])
+    expect(state("selected") == "2")
+}
+
+test "community" {
+    handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": false, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": true, "isForumLike": false, "selected": "-1"]])
+    expect(state("tabs") == [
+        ["id": "-4", "title": "Chats"],
+        ["id": "256", "title": "Photos"],
+        ["id": "512", "title": "Videos"],
+        ["id": "8", "title": "Links"],
+        ["id": "4", "title": "Music"],
+        ["id": "16", "title": "Voice"],
+        ["id": "128", "title": "GIFs"],
+        ["id": "2", "title": "Files"],
+    ])
+    expect(state("selected") == "")
+}
+
+test "public hashtag" {
+    handle("configureTabs", args: [["hasDownloads": false, "hasForumPeer": false, "hasHashtag": true, "hashtagPeer": nil, "hasPeerTag": false, "isCommunity": false, "isForumLike": false, "selected": "-5"]])
+    expect(state("tabs") == [
+        ["id": "-4", "title": "Chats"],
+        ["id": "-5", "title": "Public Posts"],
+        ["id": "-2", "title": "Channels"],
+        ["id": "-1", "title": "Apps"],
+        ["id": "0", "title": "Posts"],
+        ["id": "256", "title": "Photos"],
+        ["id": "512", "title": "Videos"],
+        ["id": "8", "title": "Links"],
+        ["id": "4", "title": "Music"],
+        ["id": "16", "title": "Voice"],
+        ["id": "128", "title": "GIFs"],
+        ["id": "2", "title": "Files"],
+    ])
+    expect(state("selected") == "-5")
+}
+
+test "peer hashtag" {
+    handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": true, "hasHashtag": true, "hashtagPeer": "A & B 🛰", "hasPeerTag": false, "isCommunity": false, "isForumLike": true, "selected": "-7"]])
+    expect(state("tabs") == [
+        ["id": "-7", "title": "A & B 🛰"],
+        ["id": "-6", "title": "My Messages"],
+        ["id": "-5", "title": "Public Posts"],
+    ])
+    expect(state("selected") == "-7")
+}
+
+test "my hashtag" {
+    handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": true, "hashtagPeer": "A & B 🛰", "hasPeerTag": true, "isCommunity": true, "isForumLike": false, "selected": "-6"]])
+    expect(state("tabs") == [
+        ["id": "-7", "title": "A & B 🛰"],
+        ["id": "-6", "title": "My Messages"],
+        ["id": "-5", "title": "Public Posts"],
+    ])
+    expect(state("selected") == "-6")
+}
+
+test "hashtag with empty peer title" {
+    handle("configureTabs", args: [["hasDownloads": true, "hasForumPeer": false, "hasHashtag": true, "hashtagPeer": "", "hasPeerTag": false, "isCommunity": false, "isForumLike": false, "selected": "-4"]])
+    expect(state("tabs") == [
+        ["id": "-7", "title": ""],
+        ["id": "-6", "title": "My Messages"],
+        ["id": "-5", "title": "Public Posts"],
+    ])
+    expect(state("selected") == "")
+}
+
+test "topic strip keeps its selection when switching sections" {
+    set(viewportHeight: 70, selectedIcon: "9007199254740993", icons: [["id": "9007199254740993", "media": "chatlist-topic:0:9007199254740993:0:0:", "label": "Topics 1"]])
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "-4"]])
+    expect(element("search-icon.9007199254740993").frame.height == 40)
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "256"]])
+    expect(state("selectedIcon") == "9007199254740993")
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "-4"]])
+    expect(state("selectedIcon") == "9007199254740993")
+    expect(element("search-tabs").frame.height == 30)
+}
+
+test "topics gain forty points when icons arrive and tapping twice clears the filter" {
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "-4"]])
+    expect(state("resultsTop") == 30)
+    handle("receiveIcons", args: [["9007199254740993"]])
+    expect(state("resultsTop") == 70)
+    set(viewportHeight: 70)
+    tap("search-icon.9007199254740993")
+    expect(state("selectedIcon") == "9007199254740993")
+    expectEvent("selectIcon", args: ["9007199254740993"])
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "256"]])
+    expect(state("resultsTop") == 30)
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "-4"]])
+    expect(state("resultsTop") == 70)
+    tap("search-icon.9007199254740993")
+    expect(state("selectedIcon") == "")
+    expectEvent("selectIcon", args: [""])
+    handle("receiveIcons", args: [[]])
+    expect(state("resultsTop") == 30)
+}
+
+test "forum sidebar uses up to five unique server icons without category tabs" {
+    set(sidebar: true, viewportHeight: 40)
+    handle("receiveIcons", args: [["9007199254740993", "12", "9007199254740993", "22", "14", "22", "11", "9"]])
+    expect(state("resultsTop") == 40)
+    expect(count(state("icons")) == 5)
+    expect(state("icons")[0].id == "9007199254740993")
+    expect(state("icons")[1].id == "12")
+    expect(state("icons")[2].id == "22")
+    expect(state("icons")[3].id == "14")
+    expect(state("icons")[4].id == "11")
+    expect(!element("search-tabs").exists)
+    expect(!element("search-results").exists)
+    expect(element("sidebar-topic-icons").frame.height == 40)
+    expect(element("search-icon.9007199254740993").frame.x == 10)
+    expect(element("search-icon.12").frame.x == 49)
+    expect(element("search-icon.12").frame.width == 30)
+    tap("search-icon.9007199254740993")
+    expectEvent("selectIcon", args: ["9007199254740993"])
+    tap("search-icon.12")
+    expect(state("selectedIcon") == "12")
+    expectEvent("selectIcon", args: ["12"])
+    tap("search-icon.12")
+    expect(state("selectedIcon") == "")
+    expectEvent("selectIcon", args: [""])
+    handle("receiveIcons", args: [[]])
+    expect(state("resultsTop") == 0)
+}
+
+test "results fill the remaining space below the active filters" {
+    set(hostsResults: true)
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "-4"]])
+    expect(element("search-results").frame.y == 30)
+    expect(element("search-results").frame.width == element("search-tabs").frame.width)
+    expect(element("search-results").frame.height == 40)
+    handle("receiveIcons", args: [["101"]])
+    expect(element("search-icon.101").frame.y == 30)
+    expect(element("search-results").frame.height == 0)
+    expect(element("search-results").frame.y == 70)
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "256"]])
+    expect(!element("search-icon.101").exists)
+    expect(element("search-results").frame.y == 30)
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "-4"]])
+    expect(element("search-results").frame.y == 70)
+    handle("receiveIcons", args: [[]])
+    expect(element("search-results").frame.y == 30)
+}
+
+test "sidebar hosts results across topic selection and peer replacement" {
+    set(sidebar: true)
+    handle("sidebarResults", args: [true])
+    expect(!element("search-tabs").exists)
+    expect(!element("sidebar-topic-icons").exists)
+    expect(element("search-results").frame.y == 0)
+    expect(element("search-results").frame.height == 70)
+    handle("receiveIcons", args: [["9007199254740993", "12"]])
+    expect(element("sidebar-topic-icons").frame.height == 40)
+    expect(element("search-results").frame.y == 40)
+    expect(element("search-results").frame.height == 30)
+    expect(element("search-results").frame.width == 360)
+    tap("search-icon.9007199254740993")
+    expectEvent("selectIcon", args: ["9007199254740993"])
+    handle("sidebarResults", args: [false])
+    expect(!element("search-results").exists)
+    expect(!element("sidebar-topic-icons").exists)
+    expect(state("selectedIcon") == "")
+    handle("sidebarResults", args: [true])
+    handle("receiveIcons", args: [[]])
+    expect(element("search-results").frame.y == 0)
+    expect(element("search-results").frame.height == 70)
+}
+
+test "enter samples the native spring and fade, then reports when the fade ends" {
+    handle("enter")
+    expect(count(enterOpacity()) == 61 && enterOpacity()[0] == 0 && enterOpacity()[60] == 1)
+    expect(str(round(easeOut(0.4) * 1000)) == "571")
+    expect(springTrack(1.05, 1)[0] == 1.05 && springTrack(15, 0)[60] == 0 && springTrack(15, 0)[30] < 0.5 && springTrack(15, 0)[5] > 7)
+    advance(249)
+    expectEvent("entered", count: 0)
+    advance(1)
+    expectEvent("entered", count: 1)
+}
+
+test "leave fades out within a quarter second and holds the fade" {
+    handle("leave")
+    expect(state("leaving") && !state("entering"))
+    expect(leaveOpacity()[0] == 1 && leaveOpacity()[5] > 0.5 && leaveOpacity()[37] < 0.01 && leaveOpacity()[38] == 0 && leaveOpacity()[60] == 0)
+}
+
+test "overlay attaches before its first frame and suppresses interrupted completion" {
+    handle("enter", args: [["searchOverlay": 1]])
+    expectEvent("mountOverlay", count: 1)
+    advance(120)
+    handle("leave")
+    advance(130)
+    expectEvent("entered", count: 0)
+}

@@ -5,14 +5,6 @@ import BuildConfig
 import SwiftSignalKit
 @testable import PasscodeCore
 
-private enum L10n {
-    static let deviceKeyRecoveryWaiting = "Waiting for macOS to unlock your keychain…"
-    static let deviceKeyRecoveryAutomaticContinuation = "Telegram will continue automatically."
-    static let coldStartPasslockControllerTryAgain = "Try Again"
-    static let coldStartRecoveryOpening = "Opening Telegram…"
-    static let coldStartRecoveryNotReady = "NotReady"
-}
-
 private enum ShareFixtureState {
     static let environment = PasscodeEnvironment()
     static var challenge = PostboxAccessChallengeData.none
@@ -35,69 +27,28 @@ private class ShareTestView {
     }
     func removeFromSuperview() { XCTAssertTrue(Thread.isMainThread) }
 }
-private class NSResponder: NSObject {}
-private class NSText: NSResponder {}
-private final class ShareInput: NSResponder {}
-private final class ShareWindow {
-    var firstResponder: NSResponder?
-    func fieldEditor(_ value: Bool, for object: Any?) -> NSResponder? { firstResponder }
-    func makeFirstResponder(_ value: NSResponder?) { XCTAssertTrue(Thread.isMainThread); firstResponder = value }
-    func removeAllHandlers(for object: AnyObject) {}
-}
-private enum KeyHandlerResult { case invoked }
-private enum HandlerPriority { case modal }
-private enum ShareEvent { case Click }
-private final class ShareButton {
-    var handler: ((ShareButton) -> Void)?
-    var isEnabled = true
-    func set(handler: @escaping (ShareButton) -> Void, for event: ShareEvent) { self.handler = handler }
-    func click() { handler?(self) }
-}
-private final class ShareInputContainer {
-    var shakes = 0
-    func shake() { XCTAssertTrue(Thread.isMainThread); shakes += 1 }
-}
-private final class PasscodeLockView: ShareTestView {
-    let input = ShareInput()
-    let inputContainer = ShareInputContainer()
-    let cancel = ShareButton()
-    let retryButton = ShareButton()
+private typealias LoomView = ShareTestView
+private final class ShareWindow {}
+private final class SEPasslockScreen {
+    let view = ShareTestView()
     let value = ValuePromise<String>(ignoreRepeated: false)
+    var cancelImpl: () -> Void = {}
+    var retryImpl: () -> Void = {}
     var isShowingRecovery = false
     var recoveries = 0
     var recoveryText: String?
-    func showRecovery(_ text: String, retryTitle: String?) {
+    var shakes = 0
+    var focusCount = 0
+    func showRecovery(_ reason: String) {
         XCTAssertTrue(Thread.isMainThread)
-        recoveryText = text
+        recoveryText = reason
         isShowingRecovery = true
         recoveries += 1
         ShareFixtureState.onRecovery?()
     }
     func hideRecovery() { XCTAssertTrue(Thread.isMainThread); isShowingRecovery = false }
-    func update() { XCTAssertTrue(Thread.isMainThread) }
-}
-private class ModalViewController {
-    var view: ShareTestView {
-        if storedView == nil {
-            storedView = PasscodeLockView()
-            viewDidLoad()
-        }
-        return storedView!
-    }
-    private var storedView: ShareTestView?
-    var window: ShareWindow? = ShareWindow()
-    init(frame: NSRect) {}
-    func viewDidLoad() {}
-    func viewWillDisappear(_ animated: Bool) {}
-    func escapeKeyAction() -> KeyHandlerResult { .invoked }
-    func firstResponder() -> NSResponder? { nil }
-    var responderPriority: HandlerPriority { .modal }
-    var isFullScreen: Bool { true }
-    func viewClass() -> AnyClass { PasscodeLockView.self }
-    func readyOnce() {}
-    func loadViewForFixture() -> PasscodeLockView {
-        return view as! PasscodeLockView
-    }
+    func shake() { XCTAssertTrue(Thread.isMainThread); shakes += 1 }
+    func focusInput() { XCTAssertTrue(Thread.isMainThread); focusCount += 1 }
 }
 private class ShareControllerBase {
     let view = ShareTestView()
@@ -205,7 +156,7 @@ __SHARE_METHODS__
 __SHARE_PASSLOCK__
 
 private extension SEPasslockController {
-    var fixtureView: PasscodeLockView { loadViewForFixture() }
+    var fixtureView: SEPasslockScreen { screen }
 }
 
 final class ActualShareControllerTests: XCTestCase {
@@ -259,7 +210,7 @@ final class ActualShareControllerTests: XCTestCase {
         ShareFixtureState.onPresentation = nil
         XCTAssertEqual(controller.lock?.fixtureView.isShowingRecovery, true)
         if quiet {
-            XCTAssertEqual(controller.lock?.fixtureView.recoveryText, "Opening Telegram…")
+            XCTAssertEqual(controller.lock?.fixtureView.recoveryText, "opening")
         }
     }
 
@@ -281,7 +232,7 @@ final class ActualShareControllerTests: XCTestCase {
             return .deviceKeyUnavailable
         }, cancelImpl: {})
         let view = controller.fixtureView
-        XCTAssertEqual(view.recoveryText, "Opening Telegram…")
+        XCTAssertEqual(view.recoveryText, "opening")
         wait(for: [recovered], timeout: 2)
         XCTAssertEqual(attempts, 3)
         let delivered = expectation(description: "share recovery delivered")
@@ -294,7 +245,7 @@ final class ActualShareControllerTests: XCTestCase {
         let recovered = expectation(description: "share signal recovers")
         let controller = SEPasslockController(status: .deviceKeyUnavailable, verificationQueue: Queue(name: "share.signal"), checkNextValue: { _ in .wrongPasscode }, retry: { recovered.fulfill(); return .ok }, cancelImpl: {})
         let view = controller.fixtureView
-        XCTAssertEqual(view.recoveryText, "Opening Telegram…")
+        XCTAssertEqual(view.recoveryText, "opening")
         NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
         wait(for: [recovered], timeout: 0.2)
         let delivered = expectation(description: "share signal delivered")
@@ -311,9 +262,9 @@ final class ActualShareControllerTests: XCTestCase {
         let controller = SEPasslockController(status: .deviceKeyUnavailable, verificationQueue: worker, deviceKeyRecovery: recovery, checkNextValue: { _ in .wrongPasscode }, retry: { status }, cancelImpl: {})
         let view = controller.fixtureView
         clock.advance(11.99)
-        XCTAssertEqual(view.recoveryText, "Opening Telegram…")
+        XCTAssertEqual(view.recoveryText, "opening")
         clock.advance(0.01)
-        XCTAssertEqual(view.recoveryText, "Waiting for macOS to unlock your keychain…\n\nTelegram will continue automatically.")
+        XCTAssertEqual(view.recoveryText, "waiting")
         worker.sync {}
         let delivered = expectation(description: "failed share read delivered")
         DispatchQueue.main.async { delivered.fulfill() }
@@ -335,7 +286,7 @@ final class ActualShareControllerTests: XCTestCase {
                 let view = controller.fixtureView
                 XCTAssertEqual(!view.isShowingRecovery, field, "\(passcode.rawValue) \(status.rawValue)")
                 if !field {
-                    XCTAssertEqual(view.recoveryText, "NotReady")
+                    XCTAssertEqual(view.recoveryText, "notReady")
                 }
             }
         }
@@ -356,9 +307,9 @@ final class ActualShareControllerTests: XCTestCase {
         drain(controller)
         let lock = try XCTUnwrap(controller.lock)
         XCTAssertTrue(lock.fixtureView.isShowingRecovery)
-        XCTAssertEqual(lock.fixtureView.recoveryText, "Opening Telegram…")
+        XCTAssertEqual(lock.fixtureView.recoveryText, "opening")
         XCTAssertEqual(ShareFixtureState.launches, 0)
-        lock.viewWillDisappear(false)
+        lock.disappear()
     }
 
     func testShareTerminalStatusesStillShowRecoveryImmediately() {
@@ -406,14 +357,14 @@ final class ActualShareControllerTests: XCTestCase {
         let launched = expectation(description: "retry launch once on main")
         ShareFixtureState.onLaunch = { launched.fulfill() }
         let lock = try XCTUnwrap(controller.lock)
-        lock.fixtureView.retryButton.click()
-        lock.fixtureView.retryButton.click()
+        lock.fixtureView.retryImpl()
+        lock.fixtureView.retryImpl()
         wait(for: [launched], timeout: 5)
         XCTAssertEqual(ShareFixtureState.launches, 1)
         XCTAssertEqual(ShareFixtureState.metadataOpens, 1)
         XCTAssertEqual(ShareFixtureState.launchedKey, originalKey)
         drain(controller)
-        lock.fixtureView.retryButton.click()
+        lock.fixtureView.retryImpl()
         drain(controller)
         XCTAssertEqual(ShareFixtureState.launches, 1)
     }
@@ -451,14 +402,14 @@ final class ActualShareControllerTests: XCTestCase {
         IntegrationDeviceKeys.keychain.copyFailure = errSecNotAvailable
         lock.fixtureView.value.set("1234")
         drain(controller)
-        XCTAssertEqual(lock.fixtureView.recoveryText, "Opening Telegram…")
+        XCTAssertEqual(lock.fixtureView.recoveryText, "opening")
         IntegrationDeviceKeys.keychain.copyFailure = nil
         installBlockedProvider(controller: controller)
-        lock.fixtureView.retryButton.click()
-        lock.fixtureView.retryButton.click()
+        lock.fixtureView.retryImpl()
+        lock.fixtureView.retryImpl()
         drain(controller)
         XCTAssertFalse(lock.fixtureView.isShowingRecovery)
-        XCTAssertTrue(lock.window?.firstResponder === lock.fixtureView.input)
+        XCTAssertEqual(lock.fixtureView.focusCount, 1)
         XCTAssertEqual(ShareFixtureState.launches, 0)
         let launched = expectation(description: "launch after recovery")
         ShareFixtureState.onLaunch = { launched.fulfill() }
@@ -475,15 +426,15 @@ final class ActualShareControllerTests: XCTestCase {
         let lock = try XCTUnwrap(controller.lock)
         let recoveries = lock.fixtureView.recoveries
         IntegrationDeviceKeys.keychain.copyFailure = nil
-        installBlockedProvider(controller: controller, onBlockedMain: { lock.fixtureView.cancel.click() })
-        lock.fixtureView.retryButton.click()
+        installBlockedProvider(controller: controller, onBlockedMain: { lock.fixtureView.cancelImpl() })
+        lock.fixtureView.retryImpl()
         drain(controller)
         drain(controller)
         XCTAssertEqual(controller.extensionContext?.cancellations, 1)
         XCTAssertEqual(ShareFixtureState.launches, 0)
         XCTAssertEqual(ShareFixtureState.metadataOpens, 0)
         XCTAssertEqual(ShareFixtureState.themeUpdates, 1)
-        XCTAssertEqual(lock.fixtureView.recoveryText, "Opening Telegram…")
+        XCTAssertEqual(lock.fixtureView.recoveryText, "opening")
         XCTAssertEqual(lock.fixtureView.recoveries, recoveries)
     }
 
@@ -496,7 +447,7 @@ final class ActualShareControllerTests: XCTestCase {
         installBlockedProvider(controller: controller)
         let launched = expectation(description: "database reopened once")
         ShareFixtureState.onLaunch = { launched.fulfill() }
-        controller.lock?.fixtureView.retryButton.click()
+        controller.lock?.fixtureView.retryImpl()
         wait(for: [launched], timeout: 5)
         XCTAssertEqual(ShareFixtureState.metadataOpens, 2)
         XCTAssertEqual(ShareFixtureState.launches, 1)
@@ -519,7 +470,7 @@ final class ActualShareControllerTests: XCTestCase {
             lock.fixtureView.value.set(AppEncryptionParameters.defaultKey())
             drain(controller)
             XCTAssertEqual(ShareFixtureState.launches, 0)
-            XCTAssertEqual(lock.fixtureView.inputContainer.shakes, 1)
+            XCTAssertEqual(lock.fixtureView.shakes, 1)
             let launched = expectation(description: "legacy passcode verified")
             ShareFixtureState.onLaunch = { launched.fulfill() }
             lock.fixtureView.value.set("1234")

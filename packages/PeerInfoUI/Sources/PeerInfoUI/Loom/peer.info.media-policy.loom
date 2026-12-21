@@ -1,0 +1,53 @@
+let mediaFallbackOrder = [-4, -3, -6, -2, -1, 0, 1, 2, 3, 4, 5, 9, 6, 7, 8, -5]
+
+export func mediaInitialTab(request, observedAt, loaded, ids) =
+    request == nil ? nil : !loaded || (observedAt <= request.deadline && contains(ids, request.id)) ? request.id : nil
+
+export func mediaFallbackTab(request, ids) {
+    let index = indexOf(mediaFallbackOrder, request)
+    let predecessors = index < 0 ? [] : slice(mediaFallbackOrder, 0, index + 1)
+    return request == nil ? first(ids) : last(filter(predecessors, id => contains(ids, id))) ?? last(ids)
+}
+
+export func mediaReadyTab(requested, initial, fallback, ids) =
+    requested == nil ? initial ?? first(ids) : fallback ?? requested
+
+export func mediaKeepOpeningTab(opening, observedAt, loaded, ids) =
+    opening != nil && (!loaded || (observedAt <= opening.deadline && !contains(ids, opening.id)))
+
+export func mediaObservedTabs(d) = [
+    "keepOpening": mediaKeepOpeningTab(d.opening, d.observedAt, d.loaded, d.ids),
+    "ready": mediaReadyTab(d.requested, d.initial, mediaFallbackTab(d.requested, d.ids), d.ids)
+]
+
+export func mediaRequestedTab(request, loaded, ids) =
+    !loaded ? ["selected": nil, "pending": request]
+    : contains(ids, request) ? ["selected": request, "pending": nil]
+    : ["selected": mediaFallbackTab(request, ids), "pending": request]
+
+export func mediaReselectTab(d) = d.requested == d.shown && (!d.clicked || d.hasTable) ? ["animated": true, "updated": d.clicked] : nil
+
+export func mediaPageChange(d) {
+    let switched = d.previous != nil && d.next != nil && d.previous != d.next
+    return ["animated": switched, "updated": switched && contains(d.ids, d.previous)]
+}
+
+export func mediaEscape(d) = d.selecting ? "clearSelection" : d.story ? "storyPage" : "pass"
+
+export func mediaSupportsSelection(mode) = contains([-1, 5, 1, 2, 3, 4, -3], mode)
+
+export func mediaHasMoreMenu(mode) = mode != nil && (contains([-6, -2, -5], mode) || mediaSupportsSelection(mode))
+
+export func mediaSurfaceInk(foreground) = foreground == "#000000ff" ? "black" : foreground == "#ffffffff" ? "white" : nil
+
+export func mediaNextLikelyTab(id, ids) {
+    let index = indexOf(ids, id)
+    let before = index > 0 ? ids[index - 1] : nil
+    let after = index >= 0 && index + 1 < count(ids) ? ids[index + 1] : nil
+    return index < 0 ? nil : id == 1 && before == -1 ? before : after ?? before
+}
+
+export func mediaPrewarmTarget(id, ids, opening) {
+    let next = mediaNextLikelyTab(id, ids)
+    return next == nil || (opening != nil && opening != id && contains(ids, opening)) ? nil : "\(next)"
+}

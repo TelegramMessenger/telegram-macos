@@ -1,0 +1,9 @@
+state context = [:]
+
+Screen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card {
+        Row(id: "hello") { RowTitle(text: "Edit documents/main.loom and save to see it here") }
+    }
+}

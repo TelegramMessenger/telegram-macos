@@ -1,20 +1,15 @@
+func selectedPlugin(plugins, id) = id == "" ? null : find(plugins, plugin => plugin.id == id)
+
 component PluginIcon(plugin) {
-    if plugin.icon != "" {
-        Image(plugin.icon).frame(width: 42, height: 42).cornerRadius(10, curve: "continuous").clip()
-    } else {
-        ZStack(alignment: .center) {
-            Text(plugin.initial).font(size: 19, weight: .semibold).color(.accent)
-        }.frame(width: 42, height: 42).background(color(.accent, 0.14)).cornerRadius(10, curve: "continuous")
-    }
+    PluginTile(icon: plugin.icon, initial: plugin.initial)
 }
 
 component PluginModifiedBadge(pluginID) {
-    Text(l10n("Plugins.Modified")).font(size: 11, weight: .semibold).color(.accent).lineLimit(1)
-        .padding(h: 6, v: 2).background(color(.accent, 0.14)).cornerRadius(5, curve: "continuous").id("modified:\(pluginID)")
+    PluginTag(text: l10n("Plugins.Modified"), kind: .modified).id("modified:\(pluginID)")
 }
 
 component PluginCopyUpdate(plugin) {
-    Text(plugin.pendingUpdate).font(size: 12, weight: .semibold).color(.accent).padding(h: rowInset, v: 10).fillWidth().id("copyUpdate:\(plugin.id)")
+    Label(text: plugin.pendingUpdate, role: "calloutBold", tone: "accent").padding(h: rowInset, v: 10).fillWidth().id("copyUpdate:\(plugin.id)")
     RowSeparator()
     ActionRow(title: l10n("Plugins.ShowChanges"), id: "showChanges:\(plugin.id)", color: "accent").onTap { emit("showChanges", plugin.id) }
     RowSeparator()
@@ -37,17 +32,17 @@ component PluginEditRows(plugin) {
 component PluginTitleLines(plugin) {
     VStack(spacing: 3, alignment: .leading) {
         HStack(spacing: 6, alignment: .center) {
-            Text(plugin.name).font(size: 15, weight: .semibold).color(.text).lineLimit(1)
+            Label(text: plugin.name, role: "leadBold").lineLimit(1)
             if plugin.modified { PluginModifiedBadge(pluginID: plugin.id) }
             Spacer()
         }.fillWidth()
-        Text(plugin.publisher).font(size: 12).color(.secondary).fillWidth()
+        Label(text: plugin.publisher, role: .callout, tone: .secondary).fillWidth()
         if plugin.origin != "" {
-            Text(plugin.origin).font(size: 12, weight: .semibold).color(.accent).fillWidth()
+            Label(text: plugin.origin, role: "calloutBold", tone: "accent").fillWidth()
         } else if plugin.modified {
-            Text(plugin.editedFrom).font(size: 12).color(.secondary).fillWidth().id("editedFrom:\(plugin.id)")
+            Label(text: plugin.editedFrom, role: .callout, tone: .secondary).fillWidth().id("editedFrom:\(plugin.id)")
         } else {
-            Text(plugin.signer).font(size: 12).color(.secondary).fillWidth()
+            Label(text: plugin.signer, role: .callout, tone: .secondary).fillWidth()
         }
     }
 }
@@ -68,11 +63,11 @@ component DetailPermissions(pluginID, title, entries) {
                 if i > 0 { RowSeparator() }
                 HStack(spacing: 10, alignment: .center) {
                     VStack(spacing: 4, alignment: .leading) {
-                        Text(grant.title).font(size: 13, weight: .semibold).color(.text)
-                        Text(grant.explanation).font(size: 12).color(.secondary).fillWidth()
-                        Text(grant.reason).font(size: 12).color(.text).fillWidth()
+                        Label(text: grant.title, role: "textBold")
+                        Label(text: grant.explanation, role: .callout, tone: .secondary).fillWidth()
+                        Label(text: grant.reason, role: .callout).fillWidth()
                     }.grow(1)
-                    Toggle(value: grant.allowed).onChange { emit("toggleGrant", pluginID, grant.id) }.onTap { emit("toggleGrant", pluginID, grant.id) }.id("grant:\(grant.id)").accessibility(grant.title)
+                    Switch(on: grant.allowed).onChange { emit("toggleGrant", pluginID, grant.id) }.onTap { emit("toggleGrant", pluginID, grant.id) }.id("grant:\(grant.id)").accessibility(grant.title)
                 }.padding(h: rowInset, v: 12).fillWidth()
             }
         }
@@ -89,7 +84,7 @@ component PluginUpdates(plugin) {
         Header(text: l10n("Plugins.Updates"))
         Card(trailing: 0) {
             if plugin.availableUpdate != "" {
-                Text(pluginUpdateNotice(plugin)).font(size: 12, weight: .semibold).color(.accent)
+                Label(text: pluginUpdateNotice(plugin), role: "calloutBold", tone: "accent")
                     .padding(h: rowInset, v: 10).fillWidth().id("availableUpdate:\(plugin.id)")
                 RowSeparator()
                 if plugin.updateNeedsApp {
@@ -102,7 +97,7 @@ component PluginUpdates(plugin) {
             HStack(spacing: 10, alignment: .center) {
                 RowTitle(text: l10n("Plugins.UpdateAutomatically"))
                 Spacer()
-                Toggle(value: plugin.autoUpdate).onChange { emit("autoUpdate", plugin.id) }.onTap { emit("autoUpdate", plugin.id) }.id("autoUpdate:\(plugin.id)").accessibility(l10n("Plugins.UpdateAutomatically"))
+                Switch(on: plugin.autoUpdate).onChange { emit("autoUpdate", plugin.id) }.onTap { emit("autoUpdate", plugin.id) }.id("autoUpdate:\(plugin.id)").accessibility(l10n("Plugins.UpdateAutomatically"))
             }.padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth()
             RowSeparator()
             ActionRow(title: plugin.checkingUpdate ? l10n("Plugins.CheckingForUpdates") : l10n("Plugins.CheckForUpdates"), id: "checkUpdates:\(plugin.id)", color: "accent")
@@ -118,19 +113,19 @@ component PluginEmptyChatSwitch(plugin) {
         HStack(spacing: 10, alignment: .center) {
             RowTitle(text: l10n("Plugins.ShowWhenNoChat"))
             Spacer()
-            Toggle(value: plugin.emptyChat).onChange { emit("emptyChat", plugin.id) }.onTap { emit("emptyChat", plugin.id) }.id("emptyChat:\(plugin.id)").accessibility(l10n("Plugins.ShowWhenNoChat"))
+            Switch(on: plugin.emptyChat).onChange { emit("emptyChat", plugin.id) }.onTap { emit("emptyChat", plugin.id) }.id("emptyChat:\(plugin.id)").accessibility(l10n("Plugins.ShowWhenNoChat"))
         }.padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth()
     }
     Footer(text: l10n("Plugins.ShowWhenNoChatFooter"))
 }
 
-component PluginDetails(plugin, journal, uninstall, limit) {
+component PluginDetails(plugin, journal, journalLabels, uninstall, limit) {
     VStack(spacing: 0, alignment: .leading) {
         SectionGap()
         Card(trailing: 0) {
             VStack(spacing: 10, alignment: .leading) {
                 PluginIdentity(plugin: plugin)
-                Text(plugin.places).font(size: 12).color(.secondary).fillWidth()
+                Label(text: plugin.places, role: .callout, tone: .secondary).fillWidth()
             }.padding(h: rowInset, v: 14).fillWidth()
             if plugin.undoable {
                 RowSeparator()
@@ -167,15 +162,15 @@ component PluginDetails(plugin, journal, uninstall, limit) {
         Header(text: l10n("Plugins.Journal"))
         Card(trailing: 0) {
             if journal.count == 0 {
-                Text(l10n("Plugins.EmptyJournal")).font(size: 12).color(.secondary).padding(h: rowInset, v: 12).fillWidth()
+                Label(text: l10n("Plugins.EmptyJournal"), role: .callout, tone: .secondary).padding(h: rowInset, v: 12).fillWidth()
             } else {
-                for item, i in slice(journal, 0, limit) key item.id {
+                for item, i in slice(reverse(journal), 0, limit) key i {
                     if i > 0 { RowSeparator() }
                     HStack(spacing: 10) {
-                        Text(item.time).font(size: 12).color(.secondary)
-                        Text(item.operation).font(size: 12).color(.text).lineLimit(1)
+                        Label(text: item.time, role: .callout, tone: .secondary)
+                        Label(text: item.operation, role: .callout).lineLimit(1).id("journalOperation:\(i)")
                         Spacer()
-                        Text(item.result).font(size: 12).color(.secondary)
+                        Label(text: item.allowed ? journalLabels.allowed : journalLabels.denied, role: .callout, tone: .secondary).id("journalResult:\(i)")
                     }.padding(h: rowInset, v: 10).fillWidth()
                 }
                 if journal.count > limit {
@@ -199,12 +194,12 @@ component PluginGrantToggles(entries) {
             if i > 0 { RowSeparator() }
             HStack(spacing: 10, alignment: .center) {
                 VStack(spacing: 4, alignment: .leading) {
-                    Text(grant.title).font(size: 13, weight: .semibold).color(.text).fillWidth()
-                    Text(grant.explanation).font(size: 12).color(.secondary).fillWidth()
-                    Text(grant.reason).font(size: 12).color(.text).fillWidth()
-                    if grant.unused == true { Text(l10n("Plugins.Permission.Unused")).font(size: 12).color(.secondary).fillWidth() }
+                    Label(text: grant.title, role: "textBold").fillWidth()
+                    Label(text: grant.explanation, role: .callout, tone: .secondary).fillWidth()
+                    Label(text: grant.reason, role: .callout).fillWidth()
+                    if grant.unused == true { Label(text: l10n("Plugins.Permission.Unused"), role: .callout, tone: .secondary).fillWidth() }
                 }.grow(1)
-                Toggle(value: grant.allowed).onChange { emit("toggle", grant.id) }.onTap { emit("toggle", grant.id) }.id("grant:\(grant.id)").accessibility(grant.title)
+                Switch(on: grant.allowed).onChange { emit("toggle", grant.id) }.onTap { emit("toggle", grant.id) }.id("grant:\(grant.id)").accessibility(grant.title)
             }.padding(h: rowInset, v: 12).fillWidth()
         }
     }

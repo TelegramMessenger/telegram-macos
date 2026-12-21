@@ -1,0 +1,87 @@
+component GiftCard(g, width, height, catalog = false, selected = false, showsToggle = true, bakedPrice = false) {
+    let directory = g.directory == true
+    let edge = directory ? 0 : 1
+    let radius = directory ? 13 : 12
+    let side = directory ? min(width, 88) : catalog ? 80 : 76
+    let footer = g.price != nil || g.starsLine != nil
+    let centered = !catalog && (!footer || (g.market && g.price != nil))
+    ZStack(alignment: .topLeading) {
+        Rect().background(directory ? "card" : g.glass ? (g.tint ?? "chatListHover") : (g.surface == "card" ? "chatListHover" : g.surface))
+            .hoverColor(g.glass ? (g.tint ?? "track") : "track")
+            .cornerRadius(radius).frame(width: width - edge * 2, height: height - edge * 2).offsetX(edge).offsetY(edge)
+            .shadow(color: "black", radius: directory ? 2 : 0, x: 0, y: directory ? 2 : 0, opacity: directory ? 0.18 : 0)
+        if g.backdrop != "" {
+            if g.patternOnly {
+                Image(g.backdrop).frame(width: width, height: height).cornerRadius(12).clip().accessibility(role: "none")
+            } else {
+                Image(g.backdrop).frame(width: width - edge * 2, height: height - edge * 2).cornerRadius(radius).clip().offsetX(edge).offsetY(edge).accessibility(role: "none")
+            }
+        }
+        VStack(spacing: 0) {
+            VStack(spacing: 5) {
+                if g.sticker != "" { Media(g.sticker).frame(width: side, height: side) }
+                if g.text != nil { Text(spans: g.text).textAlign(.center) }
+            }.pixelCenter(g.market && g.price != nil ? "pixel" : "round").justify(centered ? .center : .start).padding(top: catalog ? 16 : (centered ? 0 : 5)).grow()
+            if footer && !catalog {
+                VStack(spacing: 8) {
+                    if g.price != nil { GiftPill(p: g.price, cardWidth: width, baked: bakedPrice) }
+                    if g.starsLine != nil { Text(spans: g.starsLine) }
+                }.pixelCenter("round").padding(bottom: 10)
+            }
+        }.pixelCenter("round").frame(width: width, height: height)
+        if footer && catalog {
+            VStack(spacing: 8) {
+                if g.price != nil { GiftPill(p: g.price, cardWidth: width, baked: bakedPrice) }
+                if g.starsLine != nil { Text(spans: g.starsLine) }
+            }.pixelCenter("round").justify(.end).padding(bottom: 10).frame(width: width, height: height)
+        }
+        if g.premiumBorder != "" {
+            Rect().border(g.premiumBorder, 1).cornerRadius(12).frame(width: width - 2, height: height - 2).offsetX(1).offsetY(1)
+        }
+        if directory && g.ribbon != nil {
+            let limited = g.collectibleOuter == nil && g.resellStars == nil
+            let stripe = limited ? "accent" : g.ribbon.colors[0]
+            let textInk = limited ? "card" : "#FFFFFF"
+            let span = min(width, max(42, 12 + count(g.ribbon.text) * 4.6))
+            ZStack(alignment: .topLeading) {
+                Path("M0 0H20L60 40V60Z").fill(stripe).frame(width: span, height: span)
+                Text(g.ribbon.text).font(size: 11, weight: "medium").color(textInk).textAlign(.center).lineLimit(1)
+                    .frame(width: span, height: span).rotation(45).offsetX(span / 12).offsetY(-span / 12)
+            }.frame(width: span, height: span).margin(leading: width - span).id("gift.ribbon." + g.key)
+        } else if g.ribbon != nil {
+            if g.ribbon.outline { ZStack { Image("theme:GiftRibbon").tint(.background).frame(width: 66, height: 66).contentMode("stretch") }.frame(width: 66, height: 66).padding(leading: width - 66).offsetX(6.5).offsetY(-4) }
+            ZStack(alignment: .topLeading) {
+                GiftRibbon(text: g.ribbon.text, colors: g.ribbon.colors, glass: false, textColor: g.ribbon.textColor, direction: g.ribbon.direction).id("gift.ribbon." + g.key)
+            }.frame(width: 58, height: 58).padding(leading: width - 58).offsetX(2).offsetY(-2)
+        }
+        if directory && g.avatar != "" {
+            Avatar(image: g.avatar, size: 26).offsetX(2).offsetY(2)
+        } else if directory && g.isUnique == false {
+            ZStack(alignment: .center) {
+                Circle().gradient(colors: ["#BB5EEC", "#DA549E"], start: [0.5, 0], end: [0.5, 1]).frame(width: 26, height: 26)
+                Path("M4 6L5 1Q6 0 9 2Q12 0 13 1L14 6H17L18 8H0L1 6ZM3 9H15Q14 12 11 12L9 10L7 12Q4 12 3 9ZM0 12L6 13L9 18L12 13L18 12L15 15L16 18H2L3 15Z").fill("#FFFFFF").frame(width: 16, height: 16)
+            }.frame(width: 26, height: 26).offsetX(2).offsetY(2)
+        } else if g.avatar != "" { Avatar(image: g.avatar, size: 20).offsetX(4).offsetY(4) }
+        if g.invisible {
+            VStack(spacing: 0) {
+                ZStack { Image("theme:menu_eye_slash:white") }.frame(width: 30, height: 30).background("#00000054").cornerRadius(15).clip()
+            }.pixelCenter().frame(width: width, height: height)
+        }
+        if directory && g.pinned {
+            ZStack(alignment: .center) {
+                Path("M9 1Q10 0 11 1L16 6Q17 7 16 8L14 9L10 13L10 16L6 12L1 16L0 15L4 10L0 6L3 6L8 2Z").fill("#FFFFFF").frame(width: 14, height: 14)
+            }.frame(width: 26, height: 26).cornerRadius(13).background("#000A26").offsetX(g.avatar != "" ? 30 : 2).offsetY(2)
+        } else if g.pinned { Image("theme:Icon_ChatListPinned:white").padding(leading: 4, top: 4) }
+        if g.priceBadge != nil {
+            VStack(spacing: 0) { GiftPriceBadge(b: g.priceBadge, min: catalog ? 30 : 0) }.pixelCenter(g.priceBadge.textHeight != nil ? "round" : "pixel").justify(.end).padding(bottom: 10).frame(width: width, height: height)
+        }
+        if g.ton != nil { VStack(spacing: 0) { GiftTon(t: g.ton, side: catalog ? 24 : 30) }.padding(leading: 4, top: 4) }
+        if g.locked { Image("theme:Icon_StarGift_Lock:red").padding(leading: 4, top: 4) }
+        if selected {
+            Rect().border("accentFill", 2).cornerRadius(12).frame(width: width - 4, height: height - 4).offsetX(2).offsetY(2).transition("fade")
+        }
+        if showsToggle && g.toggle != nil { Checkbox(selected: g.toggle).padding(leading: 5, top: 5) }
+    }.frame(width: width, height: height).clip(directory ? false : g.clip).pressScale(1).pressOpacity(1).ripple("separator")
+        .onTap { emit("gift", g.key) }.onMenu { emit("giftMenu", g.key) }
+        .accessibility(g.label, role: "button", value: g.value).id(g.id)
+}

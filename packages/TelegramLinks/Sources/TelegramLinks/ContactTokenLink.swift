@@ -5,9 +5,8 @@ struct ContactTokenLink: Equatable {
     let freeToken: String?
 }
 
-func parseContactTokenLink(_ link: String) -> ContactTokenLink? {
-    let value = link.contains("://") ? link : "https://" + link
-    guard let components = URLComponents(string: value), components.user == nil, components.password == nil, components.port == nil else {
+func parseContactTokenLink(_ components: URLComponents) -> ContactTokenLink? {
+    guard components.user == nil, components.password == nil, components.port == nil else {
         return nil
     }
     let token: String

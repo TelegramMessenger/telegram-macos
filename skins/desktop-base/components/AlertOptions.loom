@@ -1,0 +1,16 @@
+component AlertOptions(options, selected, width = 280, titled = false, afterMessage = false) {
+    VStack(spacing: 0, alignment: .leading) {
+        for opt, i in slice(options, 0, 32) key i {
+            HStack(spacing: 12, alignment: .center) {
+                BoxCheckbox(selected: selected[i])
+                Text(spans: map(opt.spans, span => [...span, "size": (span.size ?? 13) + 1]))
+                    .font(size: 14)
+                    .color(.text)
+                    .frame(maxWidth: max(40, width - 2 * infoInset - 34))
+                    .onLink { emit("optionLink", url) }
+            }.pixelCenter().padding(h: infoInset, v: 8).fillWidth().pressOpacity(1).onTap { emit("toggleOption", i) }
+                .accessibility(opt.text ?? "", role: "checkBox", value: selected[i]).id("option.\(i)")
+        }
+    }.padding(top: afterMessage || titled ? 0 : 14).fillWidth()
+    Spacer().frame(height: 8)
+}

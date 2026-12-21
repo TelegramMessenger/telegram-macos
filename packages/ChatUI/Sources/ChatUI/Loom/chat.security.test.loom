@@ -1,0 +1,29 @@
+test "confirmation only applies to the current call or capture" {
+    fixture("quiet")
+    handle("security", args: [true, true, false])
+    expectEvent("visible", args: [true])
+    tap("security.dismiss")
+    expectEvent("dismiss", count: 1)
+    expect(element("security.alert").exists)
+    handle("showChat", args: [1])
+    expect(!element("security.alert").exists)
+    handle("security", args: [true, true, false])
+    expect(!element("security.alert").exists)
+    handle("security", args: [true, true, true])
+    expect(element("security.alert").exists)
+    handle("showChat", args: [1])
+    expect(element("security.alert").exists)
+    tap("security.back")
+    expectEvent("back")
+}
+
+test "ending a call invalidates pending confirmation even if a new call starts" {
+    fixture("call")
+    handle("security", args: [true, false, false])
+    expect(!element("security.alert").exists)
+    handle("security", args: [true, true, false])
+    handle("showChat", args: [0])
+    expect(element("security.alert").exists)
+    handle("security", args: [false, true, true])
+    expect(!element("security.alert").exists)
+}

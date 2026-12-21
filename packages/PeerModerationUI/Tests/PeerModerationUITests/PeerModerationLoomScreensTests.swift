@@ -2,7 +2,7 @@ import XCTest
 import InputDataUI
 import LoomCore
 import Postbox
-import TGUIKit
+import LoomAppKit; import Colors
 import TelegramContext
 import TelegramCore
 @testable import PeerModerationUI
@@ -18,7 +18,6 @@ final class PeerModerationLoomScreensTests: XCTestCase {
     override func tearDown() {
         screenIds.forEach(LoomScreenRegistry.unregister)
         AppActions.unregister(.peerModerationPushPeerInfo)
-        AppActions.unregister(.peerModerationMakePeerInfoController)
         super.tearDown()
     }
 
@@ -39,15 +38,10 @@ final class PeerModerationLoomScreensTests: XCTestCase {
     }
 
     func testPeerModerationAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(NavigationViewController, PeerId), Void>.peerModerationPushPeerInfo.name, "peerModeration.pushPeerInfo")
-        XCTAssertEqual(AppAction<Peer, ViewController>.peerModerationMakePeerInfoController.name, "peerModeration.makePeerInfoController")
+        XCTAssertEqual(AppAction<(LoomNavigationHost, PeerId), Void>.peerModerationPushPeerInfo.name, "peerModeration.pushPeerInfo")
         AppActions.register(.peerModerationPushPeerInfo) { _, _ in }
-        AppActions.register(.peerModerationMakePeerInfoController) { _, _ in ViewController() }
         XCTAssertTrue(AppActions.isRegistered(.peerModerationPushPeerInfo))
-        XCTAssertTrue(AppActions.isRegistered(.peerModerationMakePeerInfoController))
         AppActions.unregister(.peerModerationPushPeerInfo)
-        AppActions.unregister(.peerModerationMakePeerInfoController)
         XCTAssertFalse(AppActions.isRegistered(.peerModerationPushPeerInfo))
-        XCTAssertFalse(AppActions.isRegistered(.peerModerationMakePeerInfoController))
     }
 }

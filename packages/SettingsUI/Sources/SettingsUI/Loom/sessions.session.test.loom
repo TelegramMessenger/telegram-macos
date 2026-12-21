@@ -1,0 +1,45 @@
+test "the current session's device sticker preserves the rename action" {
+    set(current: true, details: ["simBindPrimary": true, "device": "Mac", "renamedDevice": "Studio", "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "firstSignedAt": "Today", "lastActive": "Today", "official": true, "secret": false, "calls": true])
+    expect(element("device-name").text == "Studio")
+    expect(element("simPrimary").text == "Main device for SIM checks")
+    tap("device-name")
+    expectCall("app.presentModal", args: ["sessions.renamedevice", ["name": "", "limit": 32], "device-name"])
+}
+
+test "renaming the current device inside the modal scrambles and settles" {
+    set(current: true, details: ["device": "MacBook Pro", "renamedDevice": nil, "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "firstSignedAt": "Today", "lastActive": "Today", "official": true, "secret": false, "calls": true])
+    expect(element("device-name").text == "MacBook Pro")
+    set(details: ["device": "MacBook Pro", "renamedDevice": "Studio Mac", "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "firstSignedAt": "Today", "lastActive": "Today", "official": true, "secret": false, "calls": true])
+    advance(250)
+    expect(element("device-name").text != "MacBook Pro")
+    advance(500)
+    expect(element("device-name").text == "Studio Mac")
+}
+
+test "session dates carry seconds in the app language" {
+    expect(startsWith(timestampWithSeconds(1780000000, "ru", "UTC"), "28 мая 2026") && endsWith(timestampWithSeconds(1780000000, "ru", "UTC"), ", 20:26:40") && timestampWithSeconds(1780000000, "ja", "UTC") == "2026/05/28 20:26:40")
+}
+
+test "a device renamed while the sheet is open closes without the morph, even when the name is put back" {
+    set(current: true, details: ["device": "Mac", "renamedDevice": "Studio", "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "creationDate": 1765800000, "official": true, "secret": false, "calls": true])
+    handle("change", args: ["details"])
+    set(details: [...["device": "Mac", "renamedDevice": "Studio", "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "creationDate": 1765800000, "official": true, "secret": false, "calls": true], "secret": true])
+    handle("change", args: ["details"])
+    expect(!state("renamedHere"))
+    set(details: [...["device": "Mac", "renamedDevice": "Studio", "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "creationDate": 1765800000, "official": true, "secret": false, "calls": true], "renamedDevice": nil])
+    handle("change", args: ["details"])
+    set(details: ["device": "Mac", "renamedDevice": "Studio", "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "creationDate": 1765800000, "official": true, "secret": false, "calls": true])
+    handle("change", args: ["details"])
+    expect(state("renamedHere"))
+    handle("close")
+    expectCall("app.closeModal", args: [true], count: 1)
+}
+
+test "this device's sheet has the lower button and another device's keeps the standard one" {
+    set(current: true)
+    handle("appear")
+    expect(state("buttonHeight") == 50)
+    set(current: false)
+    handle("appear")
+    expect(state("buttonHeight") == nil)
+}

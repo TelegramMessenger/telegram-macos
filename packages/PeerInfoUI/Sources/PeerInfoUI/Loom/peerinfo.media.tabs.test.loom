@@ -1,0 +1,62 @@
+test "a pick selects the tab at once and tells the library" {
+    set(tabs: ["titles": ["Posts", "Media", "Files"], "selected": 0, "label": "Shared Media", "gifts": [], "giftTab": -1, "tint": nil, "inContent": true, "maxWidth": 500, "main": [false, true, true], "own": true, "canEdit": false])
+    handle("select", args: [2])
+    handle("tap")
+    expect(state("tabs").selected == 2)
+    expectCall("sectionsBar.select", args: [2], count: 1)
+    handle("select", args: [2])
+    handle("tap")
+    expectCall("sectionsBar.select", args: [2], count: 2)
+}
+
+test "the gifts tab carries one icon per pinned gift" {
+    set(tabs: ["titles": ["Posts", "Gifts"], "selected": 0, "label": "", "gifts": [["id": "a", "file": 11], ["id": "b", "file": 12]], "giftTab": 1, "tint": nil, "inContent": true, "maxWidth": 500, "main": [], "own": false, "canEdit": false])
+    expect(titles()[1].icons == ["peerMediaTabs.gift:11:a", "peerMediaTabs.gift:12:b"])
+    expect(titles()[0].icons == [])
+    expect(titles()[1].title == "Gifts")
+}
+
+test "set as main is offered only on later tabs the account may change" {
+    set(tabs: ["titles": ["Posts", "Media", "Files"], "selected": 0, "label": "", "gifts": [], "giftTab": -1, "tint": nil, "inContent": true, "maxWidth": 500, "main": [true, true, false], "own": false, "canEdit": true])
+    expect(!canSetMain(0))
+    expect(canSetMain(1))
+    expect(!canSetMain(2))
+    expect(!canSetMain(5))
+    set(tabs: ["titles": ["Posts", "Media"], "selected": 0, "label": "", "gifts": [], "giftTab": -1, "tint": nil, "inContent": true, "maxWidth": 500, "main": [true, true], "own": false, "canEdit": false])
+    expect(!canSetMain(1))
+}
+
+test "the menu's set as main reaches the library for the tab it was opened on" {
+    set(tabs: ["titles": ["Posts", "Media", "Files"], "selected": 0, "label": "", "gifts": [], "giftTab": -1, "tint": nil, "inContent": true, "maxWidth": 500, "main": [true, true, true], "own": true, "canEdit": false], menuTab: 2)
+    handle("tabMenu", args: ["main"])
+    expectCall("sectionsBar.setMain", args: [2], count: 1)
+    set(menuTab: 0)
+    handle("tabMenu", args: ["main"])
+    expectCall("sectionsBar.setMain", count: 1)
+}
+
+test "a swipe moves the pill and an animated landing selects the tab" {
+    set(tabs: ["titles": ["Posts", "Media", "Files"], "selected": 0, "label": "", "gifts": [], "giftTab": -1, "tint": nil, "inContent": true, "maxWidth": 500, "main": [], "own": false, "canEdit": false])
+    set(swipe: ["value": 0.4, "animated": false])
+    expect(shownPosition() == 0.4)
+    expect(shownSelected() == 0)
+    set(swipe: ["value": 1, "animated": true])
+    expect(shownSelected() == 1)
+    set(swipe: nil)
+    expect(shownPosition() == 0)
+}
+
+test "the strip sits 12 points down in the page and centred in a bar" {
+    set(tabs: ["titles": ["Posts"], "selected": 0, "label": "", "gifts": [], "giftTab": -1, "tint": nil, "inContent": true, "maxWidth": 500, "main": [], "own": false, "canEdit": false], size: ["width": 500, "height": 64])
+    expect(top() == 12)
+    set(tabs: ["titles": ["Posts"], "selected": 0, "label": "", "gifts": [], "giftTab": -1, "tint": nil, "inContent": false, "maxWidth": 440, "main": [], "own": false, "canEdit": false], size: ["width": 500, "height": 51])
+    expect(top() == 5)
+}
+
+test "the account directory routes gifts and archive separately from album creation" {
+    set(tabs: ["titles": ["Posts"], "accountCounts": [["id": -5, "count": 3], ["id": -2, "count": 12]], "label": "", "own": true])
+    tap("account-media:-5")
+    expectCall("sectionsBar.select", args: [-5], count: 1)
+    tap("account-media:-2")
+    expectCall("sectionsBar.select", args: [-2], count: 1)
+}

@@ -1,0 +1,68 @@
+title "CommunityAdmins.Title"
+meta analytics = "community.admins"
+meta priority = "medium"
+
+import ui
+import peers
+
+state communityId = ""
+state limit = 100
+state info = ["canAdd": false, "loaded": false, "ids": [], "roles": [:]] from peers.admins(communityId, limit)
+state admins = [] from peers.get(info.ids)
+
+on change(name) {
+    if name == "info" && count(admins) > 0 && map(admins, "id") != slice(info.ids, 0, count(admins)) {
+        let byId = groupBy(admins, "id")
+        admins = filter(map(info.ids, id => first(byId[id])), peer => peer != nil)
+    }
+}
+
+on open(id) {
+    if id == "add" {
+        if info.canAdd { ui.pickContact("picked", l10n("CommunityAdmins.AddAdmin"), info.ids) }
+    } else if contains(info.ids, id) {
+        emit("editAdmin", id, info.roles[id])
+    }
+}
+
+on editAdmin(id, admin) {
+    let role = admin?.creator ? "creator" : admin?.rights == nil ? "member" : "admin"
+    let rights = admin?.rights ?? ["changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": true]
+    let editor = ["id": id, "role": role, "rights": rights]
+    let button = ["title": role == "member" ? "CommunityAdmin.AddAdmin" : "CommunityAdmin.Save"]
+    ui.open("community.admins.rights", ["communityId": communityId, "editor": editor, "button": button], "modal")
+}
+
+on picked(id) {
+    if info.canAdd && !contains(info.ids, id) { emit("editAdmin", id, nil) }
+}
+
+on loadMore(id) {
+    if info.more && !info.loading { limit = limit + 100 }
+}
+
+let peerHeight = 50
+
+SettingsPage(sections: [
+    ["hidden": !info.canAdd, "rows": [["kind": "action", "id": "add", "title": l10n("CommunityAdmins.AddAdmin"), "arrow": true]]],
+    ["id": "admins", "header": info.loaded && count(admins) > 0 ? l10n("CommunityAdmins.Header") : nil]
+]) {
+    slot section(s) {
+        if !info.loaded {
+            Label(l10n("CommunityAdmins.Loading"), role: "footnote").padding(leading: headerInset, top: 16, bottom: 14, trailing: 34)
+        } else if count(admins) > 0 {
+            let size = count(admins)
+            Card(trailing: 0) {
+                List(spacing: 0) {
+                    for a, i in admins key a.id {
+                        let role = info.roles[a.id]
+                        let promoter = role.promoter
+                        let name = promoter?.deleted ? l10n("Peer.DeletedUser") : (promoter?.title ? promoter.title : (promoter?.phone ?? ""))
+                        PeerRow(id: a.id, avatar: a.avatar, title: a.title, status: role.creator ? l10n("CommunityAdmins.StatusCreator") : name != "" ? l10n("CommunityAdmins.StatusPromotedBy", name) : l10n("CommunityAdmins.StatusAdmin"), height: peerHeight)
+                        if i < size - 1 { RowSeparator(inset: 46) } else { Spacer().frame(height: 1) }
+                    }
+                }.frame(height: size * peerHeight).loadMore(hasMore: info.more ?? false, loading: info.loading ?? false, token: size)
+            }
+        }
+    }
+}

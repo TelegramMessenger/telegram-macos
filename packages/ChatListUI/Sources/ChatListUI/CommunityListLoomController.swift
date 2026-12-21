@@ -1,15 +1,16 @@
 import InputDataUI
 import Postbox
 import TelegramContext
-import TGUIKit
+import LoomAppKit
 
-public func CommunityListLoomController<Context: AccountContextProtocol>(_ context: Context, communityId: PeerId) -> ViewController? {
+public func CommunityListLoomController<Context: AccountContextProtocol>(_ context: Context, communityId: PeerId) -> LoomScreenHost? {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let screen = CommunityListLoomLibrary.make(context: context, communityId: communityId)
+    let dialogs = CommunityDialogs(context: context, id: communityId)
     let windowControlsInset = AppActions.perform(.chatListMainEffectiveNavigation, context, ())?.navigationBarLeftPosition ?? 0
     let controller = LoomScreens.make(.bundled(id: "chatlist.community", bundle: .module), environment: environment, account: context,
-                                      state: ["windowControlsInset": .double(Double(windowControlsInset))],
-                                      libraries: screen.libraries, layers: screen.layers, images: screen.images)
-    controller?.bar = .init(height: 0)
+                                      state: ["windowControlsInset": .double(Double(windowControlsInset)), "titleActionWidth": .int(LoomSkinHost.chat?.titleActionWidth ?? 0)],
+                                      images: ChatListLoomRows.dialogAvatars(context)) as? LoomScreenController
+    _ = controller?.hostObject("communityDialogs") { dialogs }
+    controller?.barHeight = 0
     return controller
 }

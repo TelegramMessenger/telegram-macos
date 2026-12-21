@@ -16,11 +16,10 @@ let package = Package(
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "ColorPalette", path: "../ColorPalette"),
-        .package(name: "Colors", path: "../Colors"),
+        .package(name: "Strings", path: "../Strings"),
         .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
         .package(name: "InAppSettings", path: "../InAppSettings"),
-        .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
     ],
     targets: [
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
@@ -30,14 +29,14 @@ let package = Package(
             dependencies: [
                 .product(name: "ColorPalette", package: "ColorPalette", condition: nil),
                 .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "Colors", package: "Colors", condition: nil),
+                .product(name: "Strings", package: "Strings"), .product(name: "Colors", package: "Strings"),
                 .product(name: "InAppSettings", package: "InAppSettings", condition: nil),
-                .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable", condition: nil),
                 .product(name: "TelegramCore", package: "TelegramCore", condition: nil)
             ]),
         .testTarget(
             name: "ThemeSettingsTests",
             dependencies: ["ThemeSettings"],
-            path: "Tests/ThemeSettingsTests"),
+            path: "Tests/ThemeSettingsTests",
+            exclude: ["palette-coding-golden.json"]),
     ]
 )

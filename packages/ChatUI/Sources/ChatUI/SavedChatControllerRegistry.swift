@@ -1,24 +1,24 @@
-import Cocoa
+import Foundation
 import Postbox
 import TelegramCore
 import TelegramContext
-import TGUIKit
+import InputDataUI
 
-public func closeDeletedSavedChat(context: any AccountContextProtocol, threadId: Int64) {
+func closeDeletedSavedChat(context: any AccountContextProtocol, threadId: Int64) {
     SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: context.peerId, threadId: threadId)
 }
 
 final class SavedChatControllerRegistry {
     static let shared = SavedChatControllerRegistry()
-    private let controllers = NSHashTable<ViewController>.weakObjects()
+    private let controllers = NSHashTable<LoomScreenController>.weakObjects()
 
-    func add(_ controller: ViewController) {
+    func add(_ controller: LoomScreenController) {
         controllers.add(controller)
     }
 
     func remove(accountId: AccountRecordId, peerId: PeerId, threadId: Int64) {
         let matches = controllers.allObjects.filter { controller in
-            guard let controller = controller as? ChatControllerKind else { return false }
+            guard let controller = controller.pageSession as? ChatInterfaceController else { return false }
             let interaction = controller.chatInteraction
             return interaction.interactionContext.account.id == accountId
                 && interaction.mode.isSavedMessagesThread

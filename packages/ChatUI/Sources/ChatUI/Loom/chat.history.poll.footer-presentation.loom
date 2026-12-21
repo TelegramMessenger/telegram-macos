@@ -1,0 +1,55 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state output = nil
+
+func pollFooterControls(facts) = [
+    "addWidth": facts.add ? facts.width - (facts.leading ?? 46) - facts.inset : nil,
+    "addAlpha": facts.public ? nil : 0.5,
+    "actionAlpha": facts.enabled ? nil : 0.5
+]
+
+func pollFooterPixel(value, scale) = floor(value * scale) / scale
+
+func pollFooterPlacement(m, sizes) {
+    let hasAdd = sizes.icon != nil && sizes.add != nil
+    let addY = m.y + m.optionsTop + m.optionsHeight
+    let addHeight = hasAdd ? m.addHeight : 0
+    let end = m.optionsTop + (m.optionsHeight + addHeight)
+    let totalY = end + (m.spacing + 3)
+    let afterTotal = sizes.total != nil ? totalY + sizes.total[1] : end
+    let actionY = m.y + (afterTotal + (m.spacing - 1))
+    let actionX = m.x + pollFooterPixel((m.width - sizes.button[0]) / 2, m.scale)
+    let deadlineY = m.y + ((sizes.total != nil ? afterTotal : m.typeEnd) + 2)
+    return [
+        "add": hasAdd ? [m.x, addY, m.width, addHeight] : nil,
+        "addIcon": hasAdd ? [m.x + m.inset + (22 - sizes.icon[0]) / 2, addY + (addHeight - sizes.icon[1]) / 2, sizes.icon[0], sizes.icon[1]] : nil,
+        "addTitle": hasAdd ? [m.x + (m.leading ?? 46), addY + (addHeight - sizes.add[1]) / 2] : nil,
+        "total": sizes.total != nil ? [m.x + pollFooterPixel((m.width - sizes.total[0]) / 2, m.scale), m.y + totalY] : nil,
+        "action": sizes.button != nil ? [actionX, actionY, sizes.button[0], sizes.button[1]] : nil,
+        "actionTitle": sizes.action != nil ? [actionX + round((sizes.button[0] - sizes.action[0]) / 2), actionY + floor((sizes.button[1] - sizes.action[1]) / 2)] : nil,
+        "deadline": [m.x, deadlineY, m.width, m.deadlineHeight]
+    ]
+}
+
+func pollTimeDigits(value) = value < 10 ? "0\(value)" : "\(value)"
+
+func pollTimeText(remaining) {
+    let hours = floor(remaining / 3600)
+    let minutes = pollTimeDigits(floor((remaining % 3600) / 60))
+    let seconds = pollTimeDigits(remaining % 60)
+    return remaining >= 86400 ? l10n("MessageTimer.ShortDays", "\(floor(remaining / 86400))")
+        : hours > 0 ? "\(hours):\(minutes):\(seconds)" : "\(minutes):\(seconds)"
+}
+
+func pollDeadlineReading(end, now) {
+    let remaining = max(0, end - now)
+    let duration = pollTimeText(remaining)
+    return ["duration": duration, "title": l10n("ChatPoll.ResultsIn", duration), "live": remaining > 0]
+}
+
+on prepare(facts) { output = pollFooterControls(facts) }
+on place(metrics, sizes) { output = pollFooterPlacement(metrics, sizes) }
+on read(end, now) { output = pollDeadlineReading(end, now) }
+
+Spacer()

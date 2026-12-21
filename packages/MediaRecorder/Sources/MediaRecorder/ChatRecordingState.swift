@@ -1,20 +1,13 @@
-import Cocoa
-import AppAnalytics
-import Foundation
-import IdentifiedEquatable
-import TGUIKit
-import TelegramCore
-import Postbox
+import AppAnalytics; import Foundation; import Strings; import FoundationUtils
 import SwiftSignalKit
-import ColorPalette
-import InAppSettings
 import TelegramTheme
+import TelegramCore
 import TelegramContext
 import TelegramUtils
-import AudioRecording
-import MediaSenderTypes
+import OnDeviceSpeech
+import ChatModeTypes
 import ObjcUtils
-import AVFoundation
+import InputDataUI
 public enum ChatRecordingStatus : Equatable {
     case paused(duration: Double)
     case recording(duration: Double)
@@ -109,6 +102,10 @@ open class ChatRecordingState : ValueEquatable {
     }
     
     public var canPause: Bool {
+        return false
+    }
+
+    public var isRoundVideo: Bool {
         return false
     }
     
@@ -271,19 +268,10 @@ open class ChatRecordingState : ValueEquatable {
         isPreparingSubmission = false
         stop()
         let data = request?.observingPreparation(contextBoundData) ?? contextBoundData
-        if let setPendingRecording = MediaRecorderHooks.shared.setPendingRecording {
-            setPendingRecording(chatInteraction, data, analyticsContext ?? Analytics.shared.unresolvedContext(), request)
-        } else {
-            request?.end()
-            if let setPendingMediaWithContext = MediaRecorderHooks.shared.setPendingMediaWithContext {
-                setPendingMediaWithContext(chatInteraction, data, analyticsContext ?? Analytics.shared.unresolvedContext())
-            } else {
-                MediaRecorderHooks.shared.setPendingMedia(chatInteraction, data)
-            }
-        }
+        MediaRecorderHooks.shared.setPendingRecording(chatInteraction, data, analyticsContext ?? Analytics.shared.unresolvedContext(), request)
         closeRecorderModal()
         if closingOtherModals {
-            closeAllModals()
+            LoomModals.closeAll()
         }
         MediaRecorderHooks.shared.clearRecordingState(chatInteraction)
     }
@@ -295,7 +283,7 @@ open class ChatRecordingState : ValueEquatable {
         }
         cancel()
         if closingOtherModals {
-            closeAllModals()
+            LoomModals.closeAll()
         }
         MediaRecorderHooks.shared.clearRecordingState(chatInteraction)
     }
@@ -312,9 +300,15 @@ public final class ChatRecordingVideoState : ChatRecordingState {
     public init(context: (any AccountContextProtocol), liveUpload:Bool, autohold: Bool) {
         let id:Int64 = arc4random64()
         let path = temporaryMediaPath("video_message", "mp4")
+        if context.isPremium { shape = .init(rawValue: Int32(clamping: UserDefaults.standard.integer(forKey: "DVMLastShape"))) ?? .circle }
         self.pipeline = VideoRecorderPipeline(path: path, config: VideoMessageConfig.with(appConfiguration: context.appConfiguration), liveUploading: liveUpload ? PreUploadManager(path, engine: context.engine, id: id) : nil)
         super.init(autohold: autohold)
     }
+
+    public var shape: TelegramMediaVideoDisplayMetadata.Shape = .circle {
+        didSet { UserDefaults.standard.set(Int(shape.rawValue), forKey: "DVMLastShape") }
+    }
+    public override var isRoundVideo: Bool { true }
     
     public override var micLevel: Signal<Float, NoError> {
         return pipeline.powerAndDuration.get() |> map {$0.0}
@@ -330,19 +324,17 @@ public final class ChatRecordingVideoState : ChatRecordingState {
         }
     }
     
-    public override var canPause: Bool {
-        return true
-    }
+    public override var canPause: Bool { true }
     
-    public override var previewData: Signal<ChatRecordingPreviewData?, NoError> {
-        return pipeline.pausedInfo
-    }
+    public override var previewData: Signal<ChatRecordingPreviewData?, NoError> { pipeline.pausedInfo }
     
     public override var data: Signal<[MediaSenderContainer], NoError> {
         let isOneTime = self.isOneTime
         let trimRange = self.pendingTrimRange
+        let shape = self.shape, pipeline = self.pipeline
         func container(path: String, duration: Int, id: Int64?) -> MediaSenderContainer {
-            return VideoMessageSenderContainer(path: path, duration: duration, size: CGSize(width: 200, height: 200), id: id, isOneTime: isOneTime)
+            let side = CGFloat(pipeline.encodedSide)
+            return VideoMessageSenderContainer(path: path, duration: duration, size: CGSize(width: side > 0 ? side : 200, height: side > 0 ? side : 200), id: id, isOneTime: isOneTime, shape: shape)
         }
         return pipeline.statePromise.get() |> filter { state in
             switch state {
@@ -451,12 +443,6 @@ public final class ChatRecordingAudioState : ChatRecordingState {
             return takeMedia()
         }
     }
-    
-    public var recordingState: Signal<AudioRecordingState, NoError> {
-        return recorder.recordingState
-    }
-    
-    
     
     public init(context: (any AccountContextProtocol), liveUpload: Bool, autohold: Bool) {
         let id = arc4random64()

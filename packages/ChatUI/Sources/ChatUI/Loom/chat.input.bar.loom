@@ -1,0 +1,16 @@
+func composerTokens(m) = m.tokens ?? [:]
+func composerBar(m) = m.composer == "bar"
+func composerPanelsFlat(m) = (m.composerPanelInset ?? 12) == 0
+func composerRowHeight() = 40
+func composerFieldRadius(m) = composerBar(m) ? 0 : 20
+func composerRule(m) = composerBar(m) ? (composerTokens(m).composerRule ?? 1) : 0
+func composerEdge(m, standard) = composerTokens(m).composerEdge ?? (composerBar(m) ? 2 : standard)
+func composerGap(m, standard) = composerTokens(m).composerGap ?? (composerBar(m) ? 2 : standard)
+func composerTextInset(m) = composerTokens(m).composerTextInset ?? 12
+func paidStarSize(m) = composerTokens(m).paidStarSize ?? 12
+func composerSendAsGap(m) = composerTokens(m).composerSendAsGap ?? 0
+func composerBarHeight(m) = composerTokens(m).composerHeight ?? 52
+func composerVerticalInset(m, standard) = composerBar(m) ? max(0, composerBarHeight(m) - composerRowHeight()) : standard
+func composerBottomInset(m, standard) = composerBar(m) ? floor(composerVerticalInset(m, standard) / 2) : standard
+func composerIconOpacity(m) = (composerTokens(m).composerIconOpacity ?? (composerBar(m) ? 40 : 100)) * 0.01
+func composerScrollClearance(m) = composerBar(m) ? 6 : -24

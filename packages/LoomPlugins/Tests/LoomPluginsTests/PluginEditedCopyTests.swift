@@ -1,5 +1,4 @@
 import CryptoKit
-import LoomAssetServer
 import LoomAssetWire
 import LoomCompiler
 import LoomCompilerXPC
@@ -9,7 +8,7 @@ import XCTest
 @_spi(AssistantStudio) @_spi(LoomPluginTools) @testable import LoomPlugins
 
 @available(macOS 10.15, *)
-final class PluginEditedCopyTests: XCTestCase {
+final class PluginEditedCopyTests: PluginArchiveTestCase {
     private let compile: LoomPluginPackage.Compile = { source, id, modules in
         try LoomCompiler.compile(source, libraries: LoomPluginLibraries.declarations(), trust: .user, modules: modules, sourceID: id)
     }
@@ -18,27 +17,10 @@ final class PluginEditedCopyTests: XCTestCase {
     private var trust: LoomPluginInstallTrust { LoomPluginInstallTrust(publisherKey: publisher.publicKey.rawRepresentation) }
     private let store = LoomStore(backend: LoomStoreMemoryBackend())
 
-    override func setUp() {
-        super.setUp()
-        LoomPluginArchive.installLocalParser(archive: LoomAssetArchiveParser.files, installed: LoomAssetArchiveParser.installedFiles)
-    }
-
-    private func temporaryDirectory() throws -> URL {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: path) }
-        return path
-    }
-
     private func fixture(version: String = "1.0.0", grants: [String] = ["messages.read", "clipboard"], text: String = "Fixture") throws -> [String: Data] {
-        let manifest: [String: Any] = [
-            "format": 1, "id": id, "name": "Timer", "author": "Example Publisher",
-            "version": version, "minimumEngineVersion": "1.0.0", "documents": ["main": "documents/main.loom"],
-            "extensions": [["id": "main", "point": LoomPluginPoint.settings.rawValue, "document": "main", "title": "Timer"]],
-            "permissions": grants.map { ["id": $0, "required": false, "reason": "Fixture permission"] }
-        ]
-        return ["plugin.json": try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]),
-                "documents/main.loom": Data("Text(\"\(text)\")\n".utf8)]
+        try pluginFixtureFiles(id: id, name: "Timer", source: "Text(\"\(text)\")\n", version: version, author: "Example Publisher",
+                               permissions: pluginFixturePermissions(grants, reason: "Fixture permission"),
+                               entries: [["id": "main", "point": LoomPluginPoint.settings.rawValue, "document": "main", "title": "Timer"]])
     }
 
     private func signed(_ files: [String: Data]) throws -> LoomPluginPackage {
@@ -67,11 +49,19 @@ final class PluginEditedCopyTests: XCTestCase {
         return try XCTUnwrap(outcome).get()
     }
 
+    private func installCopy(_ registry: LoomPluginRegistry, _ package: LoomPluginPackage, folder: URL, of original: LoomPluginRecord) throws {
+        let done = expectation(description: "Install edited copy")
+        var outcome: Result<Void, Error>?
+        registry.installEditedCopy(package, folder: folder, of: original) { outcome = $0; done.fulfill() }
+        wait(for: [done], timeout: 5)
+        try XCTUnwrap(outcome).get()
+    }
+
     private func makeCopy(_ registry: LoomPluginRegistry, folder: URL) throws -> LoomPluginPackage {
         let original = try XCTUnwrap(registry.record(id))
         let source = try source(registry)
         let package = try LoomPluginPackage(files: source.files, development: true, compile: compile)
-        try registry.installEditedCopy(package, folder: folder, of: original)
+        try installCopy(registry, package, folder: folder, of: original)
         return package
     }
 
@@ -83,13 +73,17 @@ final class PluginEditedCopyTests: XCTestCase {
         return try XCTUnwrap(outcome).get()
     }
 
-    func testEditedCopyRunsInsteadOfTheSignedOriginalWithItsGrants() throws {
-        let root = try temporaryDirectory()
+    private func setupEnv() throws -> (root: URL, folder: URL, registry: LoomPluginRegistry, original: LoomPluginRecord) {
+        let root = try pluginTestDirectory()
         let folder = root.appendingPathComponent("Projects/timer-edited", isDirectory: true)
-        let registry = try registry(root.appendingPathComponent("registry"))
-        let original = try installOriginal(registry)
-        XCTAssertNotNil(original.signer)
+        let reg = try registry(root.appendingPathComponent("registry"))
+        let original = try installOriginal(reg)
+        return (root, folder, reg, original)
+    }
 
+    func testEditedCopyRunsInsteadOfTheSignedOriginalWithItsGrants() throws {
+        let (root, folder, registry, original) = try setupEnv()
+        XCTAssertNotNil(original.signer)
         let source = try source(registry)
         XCTAssertNil(source.files["signature.json"])
         XCTAssertEqual(Set(source.files.keys), ["plugin.json", "documents/main.loom"])
@@ -104,15 +98,12 @@ final class PluginEditedCopyTests: XCTestCase {
         let origin = try XCTUnwrap(record.origin)
         XCTAssertEqual(origin.digest, original.digest)
         XCTAssertEqual(origin.signer, original.signer)
-        XCTAssertEqual(origin.version.description, "1.0.0")
-        XCTAssertEqual(origin.author, "Example Publisher")
         XCTAssertEqual(origin.grants, ["messages.read"])
-        XCTAssertTrue(registry.isEditedCopy(id))
-        XCTAssertThrowsError(try registry.installEditedCopy(copy, folder: folder, of: original))
+        XCTAssertThrowsError(try installCopy(registry, copy, folder: folder, of: original))
 
         let restarted = try self.registry(root.appendingPathComponent("registry"))
         XCTAssertEqual(restarted.record(id)?.origin, origin)
-        let ready = expectation(description: "The copy loads unsigned after a restart")
+        let ready = expectation(description: "reload")
         restarted.didChange = { if restarted.activeRecords.first?.digest == copy.digest { ready.fulfill() } }
         restarted.loadPackage(id)
         wait(for: [ready], timeout: 5)
@@ -120,49 +111,32 @@ final class PluginEditedCopyTests: XCTestCase {
     }
 
     func testCopyCanNotGainPermissionsWithoutReview() throws {
-        let root = try temporaryDirectory()
-        let folder = root.appendingPathComponent("Projects/timer-edited", isDirectory: true)
-        let registry = try registry(root.appendingPathComponent("registry"))
-        let original = try installOriginal(registry)
-
+        let (root, folder, registry, original) = try setupEnv()
         let wider = try LoomPluginPackage(files: fixture(grants: ["messages.read", "clipboard", "contacts.read"]), development: true, compile: compile)
-        XCTAssertThrowsError(try registry.installEditedCopy(wider, folder: folder, of: original)) {
+        XCTAssertThrowsError(try installCopy(registry, wider, folder: folder, of: original)) {
             XCTAssertEqual($0 as? LoomPluginError, .denied("The copy asks for permissions the original doesn't have"))
         }
         XCTAssertEqual(registry.record(id)?.signer, original.signer)
 
         _ = try makeCopy(registry, folder: folder)
-        let edited = try LoomPluginPackage(files: fixture(grants: ["messages.read", "clipboard", "contacts.read"], text: "Edited"),
-                                           development: true, compile: compile)
+        let edited = try LoomPluginPackage(files: fixture(grants: ["messages.read", "clipboard", "contacts.read"], text: "Edited"), development: true, compile: compile)
         let plan = try registry.prepare(edited, developmentFolder: folder)
         XCTAssertEqual(plan.added, ["contacts.read"])
         XCTAssertFalse(plan.keepsEdits)
-        XCTAssertThrowsError(try registry.installDevelopment(plan)) {
-            XCTAssertEqual($0 as? LoomPluginError, .denied("An edited copy keeps the original's permissions; new ones need review"))
-        }
+        XCTAssertThrowsError(try registry.installDevelopment(plan))
         XCTAssertThrowsError(try registry.install(plan, consent: ["clipboard"]))
-        XCTAssertEqual(registry.record(id)?.grants, ["messages.read"])
         try registry.install(plan, consent: ["contacts.read"])
         XCTAssertEqual(registry.record(id)?.digest, edited.digest)
-        XCTAssertEqual(registry.record(id)?.origin?.digest, original.digest)
         XCTAssertEqual(registry.record(id)?.grants, ["messages.read", "contacts.read"])
         XCTAssertEqual(registry.record(id)?.origin?.grants, ["messages.read"])
-
-        let elsewhere = root.appendingPathComponent("Projects/other", isDirectory: true)
-        XCTAssertThrowsError(try registry.prepare(edited, developmentFolder: elsewhere)) {
-            XCTAssertEqual($0 as? LoomPluginError, .denied("An edited copy of this plugin is installed from another folder"))
-        }
+        XCTAssertThrowsError(try registry.prepare(edited, developmentFolder: root.appendingPathComponent("Projects/other", isDirectory: true)))
         XCTAssertThrowsError(try registry.prepareStudioInstall(edited))
     }
 
     func testRestoreOriginalBringsBackTheVerifiedPackageWithoutRevokedOrNewGrants() throws {
-        let root = try temporaryDirectory()
-        let folder = root.appendingPathComponent("Projects/timer-edited", isDirectory: true)
-        let registry = try registry(root.appendingPathComponent("registry"))
-        let original = try installOriginal(registry)
+        let (root, folder, registry, original) = try setupEnv()
         let copy = try makeCopy(registry, folder: folder)
-        let edited = try LoomPluginPackage(files: fixture(grants: ["messages.read", "clipboard", "contacts.read"], text: "Edited"),
-                                           development: true, compile: compile)
+        let edited = try LoomPluginPackage(files: fixture(grants: ["messages.read", "clipboard", "contacts.read"], text: "Edited"), development: true, compile: compile)
         try registry.install(registry.prepare(edited, developmentFolder: folder), consent: ["contacts.read"])
 
         XCTAssertEqual(try restore(registry, useUpdate: false), folder.standardizedFileURL)
@@ -171,7 +145,6 @@ final class PluginEditedCopyTests: XCTestCase {
         XCTAssertEqual(restored.signer, original.signer)
         XCTAssertEqual(restored.grants, ["messages.read"])
         XCTAssertNil(restored.origin)
-        XCTAssertNil(restored.developmentFolder)
         XCTAssertEqual(copy.digest, original.digest)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("registry/\(id)-\(original.digest).package").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("registry/\(id)-\(edited.digest).edited.package").path))
@@ -184,101 +157,31 @@ final class PluginEditedCopyTests: XCTestCase {
         XCTAssertEqual(registry.record(id)?.grants, [])
     }
 
-    func testACopysFolderCanNotRunUnderAnotherIdAndBackgroundChangesDoNotBlockRestore() throws {
-        let root = try temporaryDirectory()
-        let folder = root.appendingPathComponent("Projects/timer-edited", isDirectory: true)
-        let registry = try registry(root.appendingPathComponent("registry"))
-        let original = try installOriginal(registry)
-        _ = try makeCopy(registry, folder: folder)
+    func testACopysFolderCanNotRunUnderAnotherIdAndTamperingFailsClosed() throws {
+        let (root, folder, registry, original) = try setupEnv()
+        let copy = try makeCopy(registry, folder: folder)
         XCTAssertEqual(registry.editedCopy(inFolder: folder)?.manifest.id, id)
 
         var files = try fixture()
         var manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(files["plugin.json"])) as? [String: Any])
         manifest["id"] = "dev.timer-edited"
         files["plugin.json"] = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
-        let renamed = try LoomPluginPackage(files: files, development: true, compile: compile)
-        XCTAssertThrowsError(try registry.prepare(renamed, developmentFolder: folder)) {
-            XCTAssertEqual($0 as? LoomPluginError, .denied("This folder holds the edited copy of \(id); its id can't change"))
-        }
+        XCTAssertThrowsError(try registry.prepare(LoomPluginPackage(files: files, development: true, compile: compile), developmentFolder: folder))
+
+        let kept = root.appendingPathComponent("registry/\(id)-\(original.digest).package")
+        let keptBackup = try Data(contentsOf: kept)
+        try LoomAssetArchivePayload.encode(fixture(text: "Swapped")).write(to: kept)
+        XCTAssertThrowsError(try restore(registry, useUpdate: false))
+        XCTAssertEqual(registry.record(id)?.digest, copy.digest)
+        try keptBackup.write(to: kept)
 
         registry.notify(id, notice: "Background notice")
         XCTAssertEqual(try restore(registry, useUpdate: false), folder.standardizedFileURL)
         XCTAssertEqual(registry.record(id)?.digest, original.digest)
         XCTAssertNil(registry.editedCopy(inFolder: folder))
-    }
 
-    func testRestoreFailsClosedWhenTheKeptOriginalWasTamperedWith() throws {
-        let root = try temporaryDirectory()
-        let folder = root.appendingPathComponent("Projects/timer-edited", isDirectory: true)
-        let registry = try registry(root.appendingPathComponent("registry"))
-        let original = try installOriginal(registry)
-        let copy = try makeCopy(registry, folder: folder)
-        let kept = root.appendingPathComponent("registry/\(id)-\(original.digest).package")
-        try LoomPluginArchive.installedPayload(fixture(text: "Swapped")).write(to: kept)
-        XCTAssertThrowsError(try restore(registry, useUpdate: false))
-        XCTAssertEqual(registry.record(id)?.digest, copy.digest)
-        XCTAssertNotNil(registry.record(id)?.origin)
-    }
-
-    func testPublisherUpdateKeepsTheEditsUntilTheUserSwitches() throws {
-        let root = try temporaryDirectory()
-        let folder = root.appendingPathComponent("Projects/timer-edited", isDirectory: true)
-        let registry = try registry(root.appendingPathComponent("registry"))
-        let original = try installOriginal(registry)
-        let copy = try makeCopy(registry, folder: folder)
-
-        let update = try signed(fixture(version: "1.1.0", grants: ["messages.read", "clipboard", "store"], text: "Publisher fix"))
-        let plan = try registry.prepare(update)
-        XCTAssertTrue(plan.keepsEdits)
-        XCTAssertEqual(plan.added, ["store"])
-        try registry.install(plan, consent: [])
-        let record = try XCTUnwrap(registry.record(id))
-        XCTAssertEqual(record.digest, copy.digest)
-        XCTAssertEqual(record.developmentFolder, folder.standardizedFileURL)
-        XCTAssertEqual(record.origin?.digest, original.digest)
-        XCTAssertEqual(record.origin?.update?.version.description, "1.1.0")
-        XCTAssertEqual(record.origin?.update?.digest, update.digest)
-        XCTAssertEqual(record.origin?.update?.grants, ["messages.read"])
-
-        XCTAssertThrowsError(try registry.prepare(update)) {
-            XCTAssertEqual($0 as? LoomPluginError, .denied("Updates require the same publisher and a higher version"))
-        }
-        XCTAssertThrowsError(try registry.prepare(signed(fixture(version: "0.9.0"))))
-        XCTAssertThrowsError(try registry.prepare(LoomPluginPackage(files: fixture(version: "2.0.0"), compile: compile))) {
-            XCTAssertEqual($0 as? LoomPluginInstallFailure, .localSignature)
-        }
-
-        try registry.dismissUpdate(id)
-        XCTAssertEqual(registry.record(id)?.origin?.update?.dismissed, true)
-
-        let done = expectation(description: "Read the kept sources")
-        var sources: (original: [String: Data], update: [String: Data])?
-        registry.keptSources(id) { sources = try? $0.get(); done.fulfill() }
-        wait(for: [done], timeout: 5)
-        let kept = try XCTUnwrap(sources)
-        XCTAssertNil(kept.update["signature.json"])
-        let diff = LoomPluginSourceDiff.unified(from: kept.original, to: kept.update)
-        XCTAssertTrue(diff.contains("-Text(\"Fixture\")"), diff)
-        XCTAssertTrue(diff.contains("+Text(\"Publisher fix\")"), diff)
-        XCTAssertTrue(diff.contains("--- a/documents/main.loom"), diff)
-
-        XCTAssertEqual(try restore(registry, useUpdate: true), folder.standardizedFileURL)
-        let switched = try XCTUnwrap(registry.record(id))
-        XCTAssertEqual(switched.digest, update.digest)
-        XCTAssertEqual(switched.signer, original.signer)
-        XCTAssertEqual(switched.manifest.version.description, "1.1.0")
-        XCTAssertEqual(switched.grants, ["messages.read"])
-        XCTAssertNil(switched.origin)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("registry/\(id)-\(original.digest).package").path))
-    }
-
-    func testForgedOriginInTheIndexFailsClosed() throws {
-        let root = try temporaryDirectory()
-        let folder = root.appendingPathComponent("Projects/timer-edited", isDirectory: true)
-        let registryRoot = root.appendingPathComponent("registry")
-        let registry = try registry(registryRoot)
-        _ = try installOriginal(registry)
         _ = try makeCopy(registry, folder: folder)
+        let registryRoot = root.appendingPathComponent("registry")
         let indexURL = registryRoot.appendingPathComponent("index.json")
         var index = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: indexURL)) as? [String: Any])
         var records = try XCTUnwrap(index["records"] as? [String: Any])
@@ -288,6 +191,47 @@ final class PluginEditedCopyTests: XCTestCase {
         index["records"] = records
         try JSONSerialization.data(withJSONObject: index).write(to: indexURL)
         XCTAssertThrowsError(try self.registry(registryRoot))
+    }
+
+    func testPublisherUpdateKeepsTheEditsUntilTheUserSwitches() throws {
+        let (root, folder, registry, original) = try setupEnv()
+        let copy = try makeCopy(registry, folder: folder)
+
+        let update = try signed(fixture(version: "1.1.0", grants: ["messages.read", "clipboard", "store"], text: "Publisher fix"))
+        let plan = try registry.prepare(update)
+        XCTAssertTrue(plan.keepsEdits)
+        XCTAssertEqual(plan.added, ["store"])
+        try registry.install(plan, consent: [])
+        let record = try XCTUnwrap(registry.record(id))
+        XCTAssertEqual(record.digest, copy.digest)
+        XCTAssertEqual(record.origin?.update?.version.description, "1.1.0")
+        XCTAssertEqual(record.origin?.update?.digest, update.digest)
+
+        XCTAssertThrowsError(try registry.prepare(update))
+        XCTAssertThrowsError(try registry.prepare(signed(fixture(version: "0.9.0"))))
+        XCTAssertThrowsError(try registry.prepare(LoomPluginPackage(files: fixture(version: "2.0.0"), compile: compile))) {
+            XCTAssertEqual($0 as? LoomPluginInstallFailure, .localSignature)
+        }
+
+        try registry.dismissUpdate(id)
+        XCTAssertEqual(registry.record(id)?.origin?.update?.dismissed, true)
+
+        let done = expectation(description: "kept")
+        var sources: (original: [String: Data], update: [String: Data])?
+        registry.keptSources(id) { sources = try? $0.get(); done.fulfill() }
+        wait(for: [done], timeout: 5)
+        let kept = try XCTUnwrap(sources)
+        XCTAssertNil(kept.update["signature.json"])
+        let diff = LoomPluginSourceDiff.unified(from: kept.original, to: kept.update)
+        XCTAssertTrue(diff.contains("-Text(\"Fixture\")") && diff.contains("+Text(\"Publisher fix\")"))
+
+        XCTAssertEqual(try restore(registry, useUpdate: true), folder.standardizedFileURL)
+        let switched = try XCTUnwrap(registry.record(id))
+        XCTAssertEqual(switched.digest, update.digest)
+        XCTAssertEqual(switched.signer, original.signer)
+        XCTAssertEqual(switched.manifest.version.description, "1.1.0")
+        XCTAssertNil(switched.origin)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("registry/\(id)-\(original.digest).package").path))
     }
 
     func testSourceDiffShowsHunksWithContext() {

@@ -1,0 +1,44 @@
+scenario "default" {
+    width(350)
+    height(380)
+    actions([["handle": "appear"]])
+    state(data: [
+        "ready": true,
+        "bubbled": false,
+        "supportsTransparentFontDrawing": true,
+        "revision": 1,
+        "backdrop": 4293323758,
+        "accent": [0.2, 0.55, 0.9],
+        "outgoing": []
+    ])
+}
+
+scenario "gradient" {
+    width(350)
+    height(380)
+    actions([["handle": "appear"]])
+    state(data: [
+        "ready": true,
+        "bubbled": true,
+        "supportsTransparentFontDrawing": true,
+        "revision": 2,
+        "backdrop": 4293323758,
+        "accent": [0.36, 0.78, 0.47],
+        "outgoing": [[0.36, 0.78, 0.47], [0.98, 0.62, 0.2], [0.55, 0.36, 0.86]]
+    ])
+}
+
+scenario "bubbled" {
+    width(350)
+    height(380)
+    actions([["handle": "appear"]])
+    state(data: [
+        "ready": true,
+        "bubbled": true,
+        "supportsTransparentFontDrawing": false,
+        "revision": 3,
+        "backdrop": 4281545523,
+        "accent": [0.93, 0.3, 0.42],
+        "outgoing": []
+    ])
+}

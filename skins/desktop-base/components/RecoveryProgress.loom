@@ -1,0 +1,3 @@
+component RecoveryProgress(value) {
+    Progress(value).frame(height: 4).tint("accent").background("secondary@0.2")
+}

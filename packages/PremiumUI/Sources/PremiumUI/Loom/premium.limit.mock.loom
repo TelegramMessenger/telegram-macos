@@ -1,0 +1,11 @@
+scenario "blocked" {
+    width(350)
+    height(300)
+    state(data: ["ready": true, "blocked": true, "locked": true, "kind": "dialog_filters", "freeLimit": 10, "premiumLimit": 20, "foldersCount": 10, "suppliedCount": nil, "pinnedCount": nil, "savedGifsCount": nil, "savedStickersCount": nil, "publicLinksCount": nil])
+}
+
+scenario "upgrade" {
+    width(350)
+    height(340)
+    state(data: ["ready": true, "blocked": false, "locked": false, "kind": "dialog_filters", "freeLimit": 10, "premiumLimit": 20, "foldersCount": 7, "suppliedCount": nil, "pinnedCount": nil, "savedGifsCount": nil, "savedStickersCount": nil, "publicLinksCount": nil])
+}

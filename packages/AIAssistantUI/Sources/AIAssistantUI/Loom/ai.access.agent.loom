@@ -1,52 +1,50 @@
 title "AIAssistant.SafetyController.AgentAccess"
+meta done = "Navigation.Done"
+meta navigationTitleState = "title"
 
 import aiAccess
+import chats
 meta priority = "medium"
 
 state key = ""
+state title = ""
 state access = ["level": "full", "folders": []] from aiAccess.get(key)
-state folderData = ["items": [], "selected": []] from aiAccess.folders(key)
+state folderList = [] from chats.folders()
 state folders = []
 
 func folderRow(folder, selected) = [
     "id": "folder.\(folder.id)",
     "folderId": folder.id,
-    "title": folder.emoticon == nil ? folder.title : "\(folder.emoticon) \(folder.title)",
+    "title": folder.emoticon == nil || folder.emoticon == "" ? folder.title : "\(folder.emoticon) \(folder.title)",
     "on": contains(selected, folder.id)
 ]
 
 on change(slot) {
-    if slot == "folderData" {
-        folders = map(filter(folderData.items, folder => folder.title != nil), folder => folderRow(folder, folderData.selected))
+    if slot == "folderList" || slot == "access" {
+        folders = map(filter(folderList, folder => folder.title != nil), folder => folderRow(folder, access.folders))
     }
 }
 
-component LevelRow(level, title) {
-    Row(id: "level.\(level)") { RowTitle(text: title); Spacer(); RowCheck(on: access.level == level) }.onTap { aiAccess.setLevel(key, level) }
+on open(id) {
+    let level = ["level.full": "full", "level.ask": "ask", "level.readOnly": "readOnly"][id]
+    if level != nil { aiAccess.setLevel(key, level) }
 }
 
-Screen {
-    SectionGap()
-    Header(text: l10n("AIAssistant.SafetyController.CanChangeThings"))
-    Card {
-        LevelRow(level: "full", title: l10n("AIAssistant.SafetyController.CanAct"))
-        RowSeparator()
-        LevelRow(level: "ask", title: l10n("AIAssistant.SafetyController.AskBeforeEveryChange"))
-        RowSeparator()
-        LevelRow(level: "readOnly", title: l10n("AIAssistant.SafetyController.ReadOnly"))
-    }
-    Footer(text: access.level == "full" ? l10n("AIAssistant.SafetyController.FollowsYourTelegramPermissions") : (access.level == "ask" ? l10n("AIAssistant.SafetyController.AskBeforeChangesInfo") : l10n("AIAssistant.SafetyController.ReadOnlyInfo")))
-    SectionGap()
-    Header(text: l10n("AIAssistant.SafetyController.CanSee"))
-    Card {
-        Row(id: "all") { RowTitle(text: l10n("AIAssistant.SafetyController.AllChats")); Spacer(); RowCheck(on: count(access.folders) == 0) }.onTap { aiAccess.setFolders(key, []) }
+SettingsPage(sections: [
+    ["header": l10n("AIAssistant.SafetyController.CanChangeThings"), "footer": access.level == "full" ? l10n("AIAssistant.SafetyController.FollowsYourTelegramPermissions") : (access.level == "ask" ? l10n("AIAssistant.SafetyController.AskBeforeChangesInfo") : l10n("AIAssistant.SafetyController.ReadOnlyInfo")), "rows": [
+        ["kind": "check", "id": "level.full", "title": l10n("AIAssistant.SafetyController.CanAct"), "on": access.level == "full"],
+        ["kind": "check", "id": "level.ask", "title": l10n("AIAssistant.SafetyController.AskBeforeEveryChange"), "on": access.level == "ask"],
+        ["kind": "check", "id": "level.readOnly", "title": l10n("AIAssistant.SafetyController.ReadOnly"), "on": access.level == "readOnly"]]],
+    ["id": "folders", "header": l10n("AIAssistant.SafetyController.CanSee"), "footer": count(folders) == 0 ? l10n("AIAssistant.SafetyController.CreateFoldersInfo") : l10n("AIAssistant.SafetyController.SelectFoldersInfo")]
+]) {
+    slot section(s) { Card {
+        ChoiceRow(id: "all", title: l10n("AIAssistant.SafetyController.AllChats"), on: count(access.folders) == 0, multiple: true).onTap { aiAccess.setFolders(key, []) }
         for folder, i in folders key folder.id {
             RowSeparator()
-            Row(id: folder.id) { RowTitle(text: folder.title); Spacer(); RowCheck(on: folder.on) }.onTap {
+            ChoiceRow(id: folder.id, title: folder.title, on: folder.on, multiple: true).onTap {
                 folders[i].on = !folder.on
                 aiAccess.setFolders(key, filterEq(folders, "on", true))
             }
         }
-    }
-    Footer(text: count(folders) == 0 ? l10n("AIAssistant.SafetyController.CreateFoldersInfo") : l10n("AIAssistant.SafetyController.SelectFoldersInfo"))
+    } }
 }

@@ -46,12 +46,6 @@ protocol LiquidGlassShapesKind {
     static var sampleCount: Int { get }
 }
 
-enum LiquidGlassCrestKind: LiquidGlassShapesKind {
-    static let shapeKind: LiquidGlassShapeKind = .crest
-    static let kernelFunctionName = "liquidGlassCrestKernel"
-    static let sampleCount = LiquidGlassShapesConstants.crestSampleCount
-}
-
 enum LiquidGlassRadialKind: LiquidGlassShapesKind {
     static let shapeKind: LiquidGlassShapeKind = .radial
     static let kernelFunctionName = "liquidGlassRadialKernel"

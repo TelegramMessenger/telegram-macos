@@ -19,17 +19,12 @@ on open(id) {
 
 Screen {
     SectionGap().frame(height: 10)
-    if history.title != "" {
-        Header(text: history.title)
-    }
-    Card {
-        for v, i in reverse(history.versions) key v.version {
-            if i > 0 { RowSeparator() }
+    ListSection(items: reverse(history.versions), key: "version", separators: true, header: history.title, footer: l10n("AIAssistant.DesignHistory.Footer")) {
+        slot row(v) {
             Row(id: "version-\(v.version)", height: 54) {
                 RowTitleDesc(title: label(v), desc: detail(v)).lineLimit(1).fillWidth()
                 RowCheck(on: v.version == history.current).padding(leading: 10)
             }
         }
     }
-    Footer(text: l10n("AIAssistant.DesignHistory.Footer"))
 }

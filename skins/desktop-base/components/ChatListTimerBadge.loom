@@ -1,0 +1,9 @@
+component ChatListTimerBadge(peer, label, size) {
+    ZStack {
+        Rect().background(.white).opacity(0.94).frame(width: 21, height: 21)
+        Image("chatlist-timer:" + peer + ":" + label).frame(width: 21, height: 21).scale(x: 1, y: -1)
+        Text(label).font(size: size, weight: .bold).color(.white).lineLimit(1).textAlign(.center)
+        Svg("""<svg viewBox="0 0 21 21"><path d="M10.5 18.25 A7.75 7.75 0 0 1 10.5 2.75 M12.9999 17.8357 A7.75 7.75 0 0 0 14.5021 17.1367 M16.5690 15.3197 A7.75 7.75 0 0 0 17.4548 13.9195 M18.2113 11.2734 A7.75 7.75 0 0 0 18.1995 9.6166 M17.4053 6.9816 A7.75 7.75 0 0 0 16.4996 5.5942 M14.4069 3.8068 A7.75 7.75 0 0 0 12.8949 3.1293" stroke="white" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>""")
+            .frame(width: 21, height: 21)
+    }.frame(width: 21, height: 21).background(.black).cornerRadius(10.5).clip().pixelCenter("floor").accessibility(role: "none")
+}

@@ -8,7 +8,7 @@ meta buttonState = "button"
 meta returnKey = "primary"
 meta analytics = "chat.rich_editor.ai_compose"
 
-import richTextCompose
+import messages
 import ui
 
 state draft = ""
@@ -16,7 +16,7 @@ state prompt = ""
 state edited = false
 state request = nil
 state sequence = 0
-state response = nil from richTextCompose.generation(request, edited)
+state response = nil from messages.composeRich(request, edited)
 state result = nil
 state finished = false
 state button = ["title": "RichTextAiCompose.Generate", "enabled": true, "loading": false]
@@ -50,8 +50,7 @@ on primary() {
         if result != nil {
             finished = true
             button = primaryButton()
-            ui.done()
-            richTextCompose.insert(result)
+            ui.done(result)
         } else {
             let text = trim(prompt)
             if text != "" {
@@ -75,17 +74,19 @@ on change(name) {
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card(trailing: 0) {
-        RichInputRow(text: $draft, id: "prompt", placeholder: l10n("RichTextAiCompose.PromptPlaceholder"), limit: 1024, counter: true, transforms: false, placeholderLines: 0)
-    }
-    if result != nil {
-        SectionGap()
-        Header(text: l10n("RichTextAiCompose.Result"))
-        Card(trailing: 0) {
+FormPage(sections: [
+    ["trailing": 0, "rows": [["kind": "prompt", "id": "prompt"]]],
+    ["hidden": result == nil, "header": l10n("RichTextAiCompose.Result"), "trailing": 0, "rows": [["kind": "result", "id": "result"]]]
+]) {
+    slot row(r) {
+        if r.kind == "prompt" {
+            RichInputRow(text: $draft, id: r.id, placeholder: l10n("RichTextAiCompose.PromptPlaceholder"), limit: 1024, counter: true, transforms: false, placeholderLines: 0)
+        } else {
             VStack(spacing: 0) {
-                Media("richTextCompose.preview:\(result)").fillWidth().id("result").accessibility(l10n("RichTextAiCompose.Result"), role: "group")
+                ZStack(alignment: .topLeading) {
+                    Media("richTextCompose.preview:\(result)").fillWidth().id(r.id)
+                    Media("richTextCompose.inline:\(result)").fillWidth().id("\(r.id).inline")
+                }.fillWidth().accessibility(l10n("RichTextAiCompose.Result"), role: "group")
             }.padding(h: rowInset, v: 12).fillWidth()
         }
     }

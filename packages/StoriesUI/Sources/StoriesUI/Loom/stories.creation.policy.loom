@@ -1,0 +1,64 @@
+let creationIdentityCurve = [0.0, 0.25, 0.5, 0.75, 1.0]
+
+func creationCurveEdited(points) = count(points) == 5 && any(points, (point, i) => point != creationIdentityCurve[i])
+
+func creationColorEdits(color) =
+    any(keys(color.values ?? [:]), key => color.values[key] != 0) ||
+    any(keys(color.curves ?? [:]), key => creationCurveEdited(color.curves[key])) ||
+    any(color.tints ?? [], tint => tint.color != nil && tint.intensity > 0) ||
+    (color.blur != nil && color.blur.mode != 0 && color.blur.intensity > 0)
+
+func creationClipEdits(clip) =
+    (clip.zoom ?? 1) != 1 || (clip.x ?? 0) != 0 || (clip.y ?? 0) != 0 ||
+    (clip.angle ?? 0) != 0 || (clip.enhance ?? 0) != 0 || clip.trimStart != nil ||
+    clip.trimEnd != nil || clip.coverTime != nil || clip.muted == true || clip.link ||
+    (clip.caption ?? "") != "" || clip.hasNote || clip.hasCanvas || clip.hasSoundtrack ||
+    creationColorEdits(clip.colors)
+
+func creationDraftConfirmation(draft) =
+    !draft.imported || draft.reopened || draft.period != 24 ||
+    creationClipEdits(draft.active) ||
+    any(draft.clips ?? [], (clip, index) => index != draft.index && creationClipEdits(clip))
+
+func creationEditorDismissal(editor) =
+    !editor.hasSource || editor.busy || editor.closing || editor.confirming || editor.saving || editor.sharing ||
+    editor.choosing || editor.noteCamera || editor.insetGesture || editor.hasCanvas || editor.adjustments ||
+    editor.editingSoundtrack || editor.editingCollage || editor.editingCaption ?
+        nil : creationDraftConfirmation(editor.draft) ? "confirmDraft" : "dismiss"
+
+func creationCameraDismissal(camera) =
+    !camera.hasSource && !camera.busy && !camera.choosing && !camera.recording && !camera.capturePending &&
+    !camera.closing && !camera.requestingCamera && !camera.hasCollageTiles
+
+func creationDraftMenu(drafts) =
+    map(sortBy(drafts, draft => -draft.createdAt), draft => [
+        "title": formatDate(draft.createdAt, "dateTime"), "id": draft.id, "icon": "menu_file"
+    ])
+
+func creationStageRoute(input) =
+    input.blocked || !input.inStage ? "ignored" :
+    input.inDualPreview && input.canMoveDual ? "dualPreview" :
+    input.drag && (input.trimmingCollage ? input.inCollageTile : input.canReorderCollage) ? "collage" :
+    !input.editor || input.dismissing ? "ignored" :
+    input.drag ? "framing" :
+    input.framingIdle && input.width > 0 && input.height > 0 ? "preview" : "ignored"
+
+func creationPreviewTap(input) =
+    !input.hasSource || input.busy || input.closing || input.sharing || input.adjustments || input.editingSoundtrack ||
+    input.hasCanvas || input.noteCamera || input.insetGesture || input.editingCollage || input.framing || input.enhancing ? "ignored" :
+    input.inInset ? "selectInset" : input.insetSelected ? "deselectInset" : input.editingCaption ? "focusStage" : "edit"
+
+func creationPreview(w, h, editor) {
+    let height = max(1.0, min(h - (editor ? 62.0 : 78.0) - 10.0, (w - 20.0) / 0.5625))
+    let width = height * 0.5625
+    return ["x": (w - width) / 2.0, "y": 10.0, "w": width, "h": height, "radius": 19.0]
+}
+
+func creationCaption(width, video) {
+    let glass = max(1.0, width - 24.0 - (video ? 41.0 : 0.0))
+    return ["glass": glass, "field": max(1.0, glass - 52.0)]
+}
+
+func creationCaptionHeight(height) = clamp(height, 37.0, 115.0)
+
+func collageTileFrames(rows, w, h) = reduce(map(rows, (columns, row) => map(range(columns), column => ["x": column * (w / columns), "y": row * (h / count(rows)), "w": w / columns, "h": h / count(rows)])), [], (all, tiles) => all + tiles)

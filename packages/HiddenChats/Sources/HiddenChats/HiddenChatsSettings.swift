@@ -1,4 +1,3 @@
-import Foundation
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -189,10 +188,10 @@ extension HiddenChatsSettings {
     }
 }
 
-public struct HiddenSpaceOccupancy: Codable, Equatable {
-    public var slots: [Int32]
+struct HiddenSpaceOccupancy: Codable, Equatable {
+    var slots: [Int32]
 
-    public init(slots: [Int32]) {
+    init(slots: [Int32]) {
         self.slots = slots
     }
 

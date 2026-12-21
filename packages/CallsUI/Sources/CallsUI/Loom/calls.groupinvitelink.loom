@@ -4,9 +4,10 @@ meta modalBackground = "card"
 meta returnKey = "primary"
 meta analytics = "group_call.invite_link"
 
-import groupCallInviteLink
+import calls
 import ui
 
+state conference = ""
 state link = ""
 state shareMode = false
 state canRevoke = false
@@ -21,7 +22,7 @@ func linkMenu(canRevoke) = [
 
 on primary() { emit("copyLink") }
 on copyLink() {
-    groupCallInviteLink.copy(link)
+    ui.copy(link, "")
     ui.toast(l10n("Share.Link.Copied"))
 }
 on linkMenuPicked(choice) {
@@ -30,72 +31,87 @@ on linkMenuPicked(choice) {
     } else {
         if choice == "revoke" && canRevoke && pending == "" {
             pending = "revoke"
-            groupCallInviteLink.revoke("linkRevoked", link)
-        }
-    }
-}
-on linkRevoked(status, replacement) {
-    if pending == "revoke" {
-        pending = ""
-        if status == "revoked" {
-            link = replacement
-            ui.toast(l10n("GroupCall.InviteLink.Revoked"))
+            try {
+                let replacement = await calls.revokeConferenceLink(conference, link)
+                link = replacement
+                pending = ""
+                ui.toast(l10n("GroupCall.InviteLink.Revoked"))
+            } catch err {
+                pending = ""
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
         }
     }
 }
 on link(url) {
     if url == "open" && !shareMode && pending == "" {
         pending = "join"
-        groupCallInviteLink.join()
-        ui.done()
+        try {
+            await calls.joinConference(conference)
+            ui.done()
+        } catch err {
+            pending = ""
+            if err == "notFound" {
+                ui.info(l10n("Error.AnError"))
+            } else if err != "cancelled" {
+                ui.toast(l10n("UnknownError"))
+            }
+        }
     }
 }
 
 FillScreen(bottom: 0) {
-    VStack(spacing: 0) {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                ZStack {
-                    Rect().frame(width: 80, height: 80).background(.accent).cornerRadius(40, curve: "continuous")
-                    Image("icon.groupCallInviteLarge").frame(width: 90, height: 90)
-                }.margin(top: 15, bottom: 15)
-                Text(l10n("GroupCall.InviteLink.Title")).font(.title).color(.text).textAlign(.center).padding(h: pageInset).fillWidth()
-                Text(l10n(shareMode ? "GroupCall.InviteLink.Share" : "GroupCall.InviteLink.Basic"))
-                    .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: pageInset, top: 10, bottom: 20).fillWidth()
-            }.fillWidth().pixelCenter("round")
-            ModalChromeButton(image: "icon.joinGroupCallClose")
-                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                .onTap { ui.done() }.id("close").margin(top: 10, leading: 10)
-        }.fillWidth()
-        HStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Text(substring(link, 0, 16384)).font(.body).color(.text).lineLimit(1).id("linkValue")
-                Spacer()
-            }.padding(leading: 14, top: 12, bottom: 12, trailing: 29).fillWidth()
-            ImageButton(image: "icon.groupCallInviteMore", width: 20, height: 20, scale: 1.03)
-                .accessibility(l10n("VoiceOver.Common.More"), role: "button")
-                .onTap { ui.menu("linkMenuPicked", linkMenu(canRevoke)) }.id("more").margin(trailing: 10)
-        }.pixelCenter("round").fillWidth().background(.background).cornerRadius(20).clip().margin(h: pageInset)
-        SectionGap()
-        Grid(columns: 2) {
-            TextButton(title: l10n("GroupCall.InviteLinks.CopyLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
-                .onTap { emit("copyLink") }.id("copy")
-            TextButton(title: l10n("GroupCall.InviteLinks.ShareLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
-                .onTap { groupCallInviteLink.share(link) }.id("share")
-        }.spacing(10).padding(h: pageInset).fillWidth()
-        if !shareMode {
-            VStack(spacing: 0) {
-                ZStack(alignment: .top) {
-                    HStack(spacing: 10) {
-                        VStack { Divider() }.grow().offset(y: 0.5)
-                        Text(l10n("Passcode.Or")).font(.row).color(.secondary)
-                        VStack { Divider() }.grow().offset(y: 0.5)
-                    }.pixelCenter().fillWidth()
-                }.frame(height: 20).margin(top: 10, bottom: 5, leading: 60, trailing: 60).fillWidth()
-                Text(l10n("GroupCall.InviteLinks.BeFirst")).font(.body).color(.text).markdown("links").textAlign(.center)
-                    .onLink { emit("link", url) }.id("openCall").padding(h: pageInset).fillWidth()
+    Surface(role: .card) {
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    ZStack {
+                        Surface(role: .accent, shape: .smoothCapsule) {}.frame(width: 80, height: 80)
+                        Icon(name: "theme:Icon_GroupCall_Invite_Large:accentText", size: 90)
+                    }.margin(top: 15, bottom: 15)
+                    Label(text: l10n("GroupCall.InviteLink.Title"), role: .heading).textAlign(.center).padding(h: pageInset).fillWidth()
+                    Label(text: l10n(shareMode ? "GroupCall.InviteLink.Share" : "GroupCall.InviteLink.Basic")).markdown("medium").textAlign(.center).padding(h: pageInset, top: 10, bottom: 20).fillWidth()
+                }.fillWidth().pixelCenter("round")
+                ModalChromeButton(image: "icon.joinGroupCallClose")
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                    .onTap { ui.done() }.id("close").margin(top: 10, leading: 10)
             }.fillWidth()
-        }
-        SectionGap()
-    }.background(.card).fillWidth()
+            Surface(role: .page, shape: .card) {
+                HStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        Label(text: substring(link, 0, 16384)).lineLimit(1).id("linkValue")
+                        Spacer()
+                    }.padding(leading: 14, top: 12, bottom: 12, trailing: 29).fillWidth()
+                    RowTrailing(pending: pending == "revoke") {
+                        MoreActionsButton(ink: "grayIcon", scale: 1.03)
+                            .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                            .onTap { ui.menu("linkMenuPicked", linkMenu(canRevoke)) }.id("more")
+                    }.busy(pending == "revoke").margin(trailing: 10)
+                }.pixelCenter("round").fillWidth()
+            }.fillWidth().clip().margin(h: pageInset)
+            SectionGap()
+            Grid(columns: 2) {
+                TextButton(title: l10n("GroupCall.InviteLinks.CopyLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
+                    .onTap { emit("copyLink") }.id("copy")
+                TextButton(title: l10n("GroupCall.InviteLinks.ShareLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
+                    .onTap { ui.publish(link) }.id("share")
+            }.spacing(10).padding(h: pageInset).fillWidth()
+            if !shareMode {
+                VStack(spacing: 0) {
+                    ZStack(alignment: .top) {
+                        HStack(spacing: 10) {
+                            VStack { Separator() }.grow().offset(y: 0.5)
+                            Label(text: l10n("Passcode.Or"), role: .rowValue)
+                            VStack { Separator() }.grow().offset(y: 0.5)
+                        }.pixelCenter().fillWidth()
+                    }.frame(height: 20).margin(top: 10, bottom: 5, leading: 60, trailing: 60).fillWidth()
+                    ButtonLoading(loading: pending == "join", color: "accent") {
+                        Label(text: l10n("GroupCall.InviteLinks.BeFirst")).accessibility(role: "").markdown("links").textAlign(.center)
+                            .onLink { emit("link", url) }.id("openCall").padding(h: pageInset).fillWidth()
+                    }.busy(pending == "join").fillWidth()
+                }.fillWidth()
+            }
+            SectionGap()
+        }.fillWidth()
+    }.fillWidth()
 }

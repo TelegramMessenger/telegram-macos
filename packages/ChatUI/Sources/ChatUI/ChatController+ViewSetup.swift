@@ -1,8 +1,7 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import SwiftSignalKit
 import ChatHistoryModel
-import ChatModeTypes
 import InputView
 
 extension ChatController {
@@ -11,14 +10,14 @@ extension ChatController {
 
         genericView.onForumSidebarToggle = { [weak self] open in
             guard let self else { return }
-            ChatUIHooks.shared.updateForumSidebarPane?(self.context, self, self.forumSidebarController, open)
+            if let page = self.page { ChatUIHooks.shared.updateForumSidebarPane?(self.context, page, self.forumSidebarController, open) }
         }
 
         chatInteraction.canAnimateUpdates = { [weak self] in
             return self?.genericView.window != nil
         }
 
-        self.ableToNextController = { [weak self] controller, f in
+        page?.ableToNextController = { [weak self] controller, f in
             let proceed = { f(controller, true) }
             guard let self else {
                 proceed()
@@ -37,17 +36,12 @@ extension ChatController {
                 self.genericView.bubblesView.updatePresentation(self.chatInteraction.presentation, force: true)
                 self.genericView.inputView.updatePlaceholder()
             }))
-            var shownSetupNote: String?
             presentationDisposable.add((contents.setupPanel |> deliverOnMainQueue).start(next: { [weak self] panel in
                 guard let self else {
                     return
                 }
                 self.genericView.inputView.setCustomSetupPanel(panel, animated: true)
-                let note = panel.map { $0.title + "\n" + $0.text }
-                if note != shownSetupNote {
-                    shownSetupNote = note
-                    self.updateHistoryEmptyItem()
-                }
+                self.page?.handle("setupPanelChanged", [panel.map { .string($0.title) } ?? .null, panel.map { .string($0.text) } ?? .null])
             }))
         }
 
@@ -58,7 +52,7 @@ extension ChatController {
         }
 
         if let contents = mode.customChatContents {
-            actionChipsDisposable.set((contents.actionChips |> deliverOnMainQueue).start(next: { [weak self] chips in
+            presentationDisposable.add((contents.actionChips |> deliverOnMainQueue).start(next: { [weak self] chips in
                 self?.genericView.setActionChips(chips)
             }))
             contents.setReplyAccess(current: { [weak self] in
@@ -84,52 +78,13 @@ extension ChatController {
                     return
                 }
                 contents.inputTextRequestHandled()
-                let length = (text as NSString).length
-                self.chatInteraction.update({ $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: [])) })
+                self.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: text)) }
                 _ = self.context.window.makeFirstResponder(self.firstResponder())
             }))
         }
 
-        genericView.inputHeightChanged = { [weak self] rawInputHeight in
-            guard let self else { return }
-            let bottomInset = self.genericView.bottomInset(forInputHeight: rawInputHeight)
-            let previous = self.chatInteraction.bottomInset.swap(bottomInset)
-            self.genericView.loomHistoryList?.floatingAvatars.setBottomInset(bottomInset, animated: self.genericView.window != nil)
-            if previous == bottomInset {
-                return
-            }
-            let table = self.genericView.history
-            if let readingSpace = self.readingSpace {
-                readingSpace.perform {
-                    if readingSpace.isActive, let target = readingSpace.required() {
-                        readingSpace.adopt(target)
-                    }
-                    if let item = table.item(stableId: ChatHistoryEntryId.bottom), let index = table.index(of: item) {
-                        table.noteHeightOfRow(index, false)
-                    }
-                }
-                return
-            }
-            self.draftLift?.insetChanged(by: bottomInset - previous)
-            guard let item = table.item(stableId: ChatHistoryEntryId.bottom),
-                  let index = table.index(of: item) else {
-                return
-            }
-
-            if item.view != nil || (self.genericView.loomHistoryList != nil && table.historyRowIsRealized(index)) {
-                table.noteHeightOfRowWithVerticalAnimation(index)
-            } else {
-                CATransaction.begin()
-                let visibleItems = table.visibleItems()
-                table.noteHeightOfRow(index, false)
-                table.saveScrollState(visibleItems)
-                CATransaction.commit()
-            }
-
-        }
-
         genericView.bubblesView.backHandler = { [weak self] in
-            if self?.mode == .preview, (self?.navigationController?.stackCount ?? 0) <= 1 {
+            if self?.mode == .preview, (self?.navigationController?.stack.count ?? 0) <= 1 {
                 self?.navigationController?.modal?.close()
             } else {
                 self?.navigationController?.back()
@@ -164,16 +119,16 @@ extension ChatController {
         }
 
         genericView.bubblesView.doneHandler = { [weak self] in
-            self?.changeState()
+            self?.toggleSelection()
         }
 
         genericView.bubblesView.menuContextMenu = { [weak self] in
             return self?.buildChatActionsMenu()
         }
 
-        keepShortcutDisposable.set(context.engine.accountData.keepShortcutMessageListUpdated().start())
+        presentationDisposable.add(context.engine.accountData.keepShortcutMessageListUpdated().start())
 
-        sizeValue.set(frame.size)
+        sizeValue.set(genericView.frame.size)
 
         var previousPresentation = chatInteraction.presentation
 
@@ -181,7 +136,7 @@ extension ChatController {
             let previous = previousPresentation
             previousPresentation = update.value
             guard let self, previous !== update.value else { return }
-            self.applyPresentation(update.value, previous: previous, animated: update.animated && self.didSetReady)
+            self.applyPresentation(update.value, previous: previous, animated: update.animated && self.appliedInitialHistory)
         }))
 
         genericView.inputContextHelper.didScroll = { [weak self] in

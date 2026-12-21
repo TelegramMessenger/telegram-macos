@@ -1,0 +1,39 @@
+test "Unvoted and pending options keep their controls and hidden results stay private" {
+    handle("place", args: [[
+        ["leftInset": 46, "incoming": true],
+        ["leftInset": 46, "incoming": true, "pending": true],
+        ["leftInset": 46, "incoming": true, "selected": true, "hidden": true],
+        ["leftInset": 46, "incoming": true, "selected": true, "hidden": true, "loading": true]
+    ], ["width": 240, "scale": 2, "barHeight": 5, "optionInset": 13, "mediaWidth": 34, "mediaGap": 8]])
+    expect(count(where(state("options"), "s", 0)) == 4)
+    expect(state("options")[0].selector == "unselected")
+    expect(state("options")[1].selector == "selected")
+    expect(state("options")[2].selector == "selected" && state("options")[2].marker == nil)
+    expect(state("options")[3].selector == nil && state("options")[3].busy)
+}
+
+test "Quiz results pick the legacy correct and incorrect assets and keep the minimum bar" {
+    handle("place", args: [[
+        ["leftInset": 46, "incoming": true, "quiz": true, "selected": true, "correct": true, "fraction": 1],
+        ["leftInset": 46, "incoming": false, "bubbled": true, "quiz": true, "selected": true, "correct": false, "fraction": 0.4, "hasMedia": true],
+        ["leftInset": 46, "incoming": true, "quiz": true, "selected": false, "correct": true, "fraction": 0],
+        ["leftInset": 46, "incoming": true, "quiz": false, "selected": true, "correct": true, "fraction": 1.4]
+    ], ["width": 240, "scale": 2, "barHeight": 5, "optionInset": 13, "mediaWidth": 34, "mediaGap": 8]])
+    expect(state("options")[0].marker == "correct" && state("options")[0].tint == "correct")
+    expect(state("options")[1].marker == "incorrect" && state("options")[1].tint == "incorrect")
+    expect(state("options")[1].usesResultTint && state("options")[1].tw == 139 && state("options")[1].fw == 55.5)
+    expect(state("options")[2].marker == "selected" && state("options")[2].tint == "activity")
+    expect(state("options")[2].fw == 5 && state("options")[2].selector == nil)
+    expect(state("options")[3].marker == "selected" && state("options")[3].tint == "correct")
+    expect(state("options")[3].fw == 181)
+}
+
+test "A result suppresses its spinner and a hidden marker remains at its smaller scale" {
+    handle("place", args: [[
+        ["leftInset": 46, "incoming": true, "loading": true, "fraction": 0.234],
+        ["leftInset": 46, "incoming": true, "loading": true]
+    ], ["width": 239.75, "scale": 1, "barHeight": 5, "optionInset": 13, "mediaWidth": 34, "mediaGap": 8]])
+    expect(state("options")[0].s == 1 && !state("options")[0].busy && state("options")[0].fw == 42)
+    expect(state("options")[1].s == 0 && state("options")[1].busy && state("options")[1].fw == 0)
+    expect(state("options")[1].pa == 0 && state("options")[1].sc == 0.2 && state("options")[1].sa == 0)
+}

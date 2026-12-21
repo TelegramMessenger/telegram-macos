@@ -6,25 +6,26 @@ import XCTest
 final class WalletCollectibleHeroTests: XCTestCase {
     private final class Sink: LoomRuntimeDelegate {
         var events: [String] = []
+        var replays = 0
         func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) { events.append(name) }
         func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
     }
 
     private func screen(gift: Bool, styled: Bool = true) throws -> (LoomRuntime, Sink, [String]) {
         let source = """
-        import walletHero
+        import app
         state hero = nil
-        state art = ["rev": 0, "styled": false, "art": "", "model": false, "tint": "#000000", "actionTint": "#000000", "pill": "#000000", "photo": "", "lottie": false] from walletHero.artwork()
+        state art = ["rev": 0, "styled": false, "art": "", "model": false, "tint": "#000000", "actionTint": "#000000", "pill": "#000000", "photo": "", "lottie": false] from app.playbackState("collectible")
         FillScreen(bottom: 0) { WalletCollectibleHero(hero: hero, art: art, width: 400) }
         """
         let libraries = LoomTelegramLibraries.registry()
-        var actions: [String] = []
-        libraries.implementSource("walletHero.artwork") { _, _, update in
+        let sink = Sink()
+        libraries.implementSource("app.playbackState") { _, _, update in
             update(.record(["rev": .int(3), "styled": .bool(styled), "art": .string(gift ? "walletHero:art:3" : ""), "model": .bool(gift), "tint": .string("#2f5e9e"), "actionTint": .string("#5b8fd6"), "pill": .string("#264b7e"), "photo": .string(""), "lottie": .bool(false)]))
             return {}
         }
-        libraries.implementAction("walletHero.replay") { _, _ in actions.append("replay") }
-        let document = try Document(data: LoomCompiler.compile(source + "\non replay() { walletHero.replay() }\n", prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        libraries.implementAction("app.replayMedia") { _, _ in sink.replays += 1 }
+        let document = try Document(data: LoomCompiler.compile(source + "\non replay() { app.replayMedia(\"collectible\") }\n", prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
         runtime.set("hero", .record([
             "gift": .bool(gift), "pill": .bool(false), "glass": .bool(false), "multiline": .bool(false),
@@ -35,7 +36,6 @@ final class WalletCollectibleHeroTests: XCTestCase {
             "subtitleColor": .string(gift ? "white@0.6" : "secondary"), "subtitleTap": .bool(!gift),
             "description": .string(gift ? "" : "About"), "descriptionY": .int(296), "height": .int(gift ? 248 : 312),
         ]))
-        let sink = Sink()
         runtime.delegate = sink
         runtime.activateSources()
         _ = runtime.flush()
@@ -72,10 +72,11 @@ final class WalletCollectibleHeroTests: XCTestCase {
         for t in taps { runtime.perform(action: try XCTUnwrap(t.style.onTap), on: t) }
         _ = runtime.flush()
         XCTAssertTrue(sink.events.isEmpty, "replay runs the screen's on replay(), the gift subtitle doesn't emit")
+        XCTAssertEqual(sink.replays, 1)
     }
 
     func testReplacementArtRefreshesMediaIdentifiers() throws {
-        let (runtime, _, _) = try screen(gift: false)
+        let (runtime, sink, _) = try screen(gift: false)
         for revision in [4, 5] {
             runtime.set("art", .record([
                 "photo": .string("walletHero:photo:\(revision)"),
@@ -86,7 +87,10 @@ final class WalletCollectibleHeroTests: XCTestCase {
             var media: [String] = []
             runtime.root.forEachDescendant { if $0.kind == .image || $0.kind == .media { media.append($0.style.image) } }
             XCTAssertEqual(media, ["walletHero:photo:\(revision)", "walletHero.lottie:\(revision)", "next"])
+            let animation = try XCTUnwrap(element(runtime, "walletHero.animation"))
+            runtime.perform(action: try XCTUnwrap(animation.style.onTap), on: animation)
         }
+        XCTAssertEqual(sink.replays, 2)
     }
 
     func testUnstyledGiftFallsBackToTheAccentAndNftShowsPlaceholderAndCollectionLink() throws {

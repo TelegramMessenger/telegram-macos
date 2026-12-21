@@ -1,0 +1,4 @@
+component GiftMessageInputBar(height) {
+    ZStack(alignment: .topLeading) { content }.fillWidth().frame(height: height)
+        .background("#00000044|#00000066").border("#FFFFFF24", 1).cornerRadius(18)
+}

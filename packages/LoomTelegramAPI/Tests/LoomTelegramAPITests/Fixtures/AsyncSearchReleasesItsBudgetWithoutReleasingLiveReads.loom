@@ -1,0 +1,5 @@
+import telegram
+state contacts = [] from telegram.contacts.list()
+state hits = 0
+on search() { hits = await telegram.search.count("test") }
+Text("")

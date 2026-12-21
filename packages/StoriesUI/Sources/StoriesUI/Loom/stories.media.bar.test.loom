@@ -1,0 +1,7 @@
+test "the standalone toolbar reserves the more slot and finishes a selection" {
+    expect(element("more").frame.width == 70)
+    expect(element("more").frame.height == 50)
+    set(data: ["selecting": true, "archived": true, "itemCount": 2])
+    tap("done")
+    expectCall("ui.publish", args: [["action": "toggleSelection"]], count: 1)
+}

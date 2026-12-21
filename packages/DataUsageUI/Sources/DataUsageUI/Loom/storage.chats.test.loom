@@ -1,0 +1,26 @@
+test "storage chats order by bytes, title, namespace and peer id" {
+    set(chats: ["ready": true, "editing": false, "peers": [
+        ["id": "smaller", "title": "Álvaro", "bytes": 8999999999999998, "namespace": 2, "peerId": 10],
+        ["id": "older", "title": "Álvaro", "bytes": 8999999999999999, "namespace": 2, "peerId": 9],
+        ["id": "other", "title": "Álvaro", "bytes": 8999999999999999, "namespace": 1, "peerId": 10],
+        ["id": "newer", "title": "Álvaro", "bytes": 8999999999999999, "namespace": 2, "peerId": 10],
+        ["id": "english", "title": "Zora", "bytes": 8999999999999999, "namespace": 3, "peerId": 10]
+    ]])
+    expect(orderedPeers(chats.peers)[0].id == "newer")
+    expect(orderedPeers(chats.peers)[1].id == "older")
+    expect(orderedPeers(chats.peers)[2].id == "other")
+    expect(orderedPeers(chats.peers)[3].id == "english")
+    expect(orderedPeers(chats.peers)[4].id == "smaller")
+    expect(orderedPeers([]) == [])
+}
+
+test "storage chat labels use decimal units and localize saved messages" {
+    expect(sizeLabel(0) == "0 B")
+    expect(sizeLabel(999) == "999 B")
+    expect(sizeLabel(1000) == "1 KB")
+    expect(sizeLabel(1050) == "1.1 KB")
+    expect(sizeLabel(999950) == "1000.0 KB")
+    expect(sizeLabel(1000000) == "1 MB")
+    expect(peerTitle(["title": "Account Name", "isSelf": true]) == "Saved Messages")
+    expect(peerTitle(["title": "Account Name", "isSelf": false]) == "Account Name")
+}

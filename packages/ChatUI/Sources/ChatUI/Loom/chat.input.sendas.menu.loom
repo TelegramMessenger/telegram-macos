@@ -1,0 +1,28 @@
+import ui
+import "./chat.input.sendas.presentation.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+func sendAsStatus(peer) = peer.isUser ? l10n("Chat.SendAs.PersonalAccount")
+    : peer.isGroup || peer.isSupergroup ? (peer.subscribers == nil ? l10n("Peer.Status.group") : l10n("Chat.SendAs.Group_other", peer.subscribers))
+    : (peer.subscribers == nil ? l10n("Peer.Status.channel") : l10n("Chat.SendAs.Channel_other", peer.subscribers))
+
+func sendAsRow(peer, first, premium) = ["title": sendAsMenuTitle(peer.title), "id": peer.id, "avatar": "peer:" + peer.id,
+    "status": sendAsStatus(peer), "ring": first, "lock": sendAsLocked(peer.premiumRequired, premium)]
+
+export func sendAsMenuItems(data) {
+    let plan = sendAsMenuPlan(map(data.peers, peer => peer.id), data.current)
+    return [["title": plan.header, "enabled": false]] + map(plan.rows, row => sendAsRow(data.peers[row.index], row.selected, data.premium))
+}
+
+on menu(data) {
+    ui.menu("picked", sendAsMenuItems(data))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

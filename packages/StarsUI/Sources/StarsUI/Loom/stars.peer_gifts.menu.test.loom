@@ -1,0 +1,40 @@
+test "own profile shows collection, sort and visibility items" {
+    handle("menu", args: [["own": true, "creator": false, "canManageGifts": false, "channel": false, "notify": nil,
+        "selectedCollection": -1, "sorting": "date", "filter": ["unlimited": true, "limitedUpgradable": true, "limitedNonUpgradable": true, "unique": true, "displayed": true, "hidden": true]]])
+    expect(count(state("items")) == 11)
+    expect(state("items")[0].id == ["action": "addCollection"])
+    expect(state("items")[0].icon == "menu_add")
+    expect(state("items")[2].id == ["action": "sort", "value": "value"])
+    expect(state("items")[2].title == "Sort by Value")
+    expect(state("items")[4].title == "Unlimited")
+    expect(state("items")[4].checked)
+    expect(state("items")[5].title == "Limited")
+    expect(state("items")[6].title == "Upgradable")
+    expect(state("items")[9].title == "Displayed")
+    expect(state("items")[10].id.flags == ["unlimited": true, "limitedUpgradable": true, "limitedNonUpgradable": true, "unique": true, "displayed": true, "hidden": false])
+}
+
+test "a collection hides sorting and a stranger's profile hides visibility" {
+    handle("menu", args: [["own": false, "creator": false, "canManageGifts": false, "channel": false, "notify": nil,
+        "selectedCollection": 5, "sorting": "value", "filter": ["unlimited": true, "limitedUpgradable": true, "limitedNonUpgradable": true, "unique": true, "displayed": true, "hidden": true]]])
+    expect(count(state("items")) == 4)
+    expect(state("items")[0].title == "Unlimited")
+    expect(state("items")[3].id.flags == ["unlimited": false, "limitedUpgradable": false, "limitedNonUpgradable": false, "unique": true, "displayed": true, "hidden": true])
+}
+
+test "channel notifications toggle and pick the matching toast" {
+    handle("menu", args: [["own": false, "creator": true, "canManageGifts": true, "channel": true, "notify": true,
+        "selectedCollection": -1, "sorting": "value", "filter": nil]])
+    expect(count(state("items")) == 4)
+    expect(state("items")[2].checked)
+    expect(state("items")[2].id == ["action": "notify", "enabled": false, "toast": "You will not be notified when your channel receives a gift."])
+}
+
+test "filters keep at least one kind and one visibility" {
+    handle("menu", args: [["own": true, "creator": false, "canManageGifts": false, "channel": false, "notify": nil,
+        "selectedCollection": 3, "sorting": "date", "filter": ["unlimited": false, "limitedUpgradable": false, "limitedNonUpgradable": false, "unique": true, "displayed": true, "hidden": false]]])
+    expect(state("items")[5].id.flags == ["unlimited": true, "limitedUpgradable": false, "limitedNonUpgradable": false, "unique": false, "displayed": true, "hidden": false])
+    expect(state("items")[4].id.flags == ["unlimited": false, "limitedUpgradable": true, "limitedNonUpgradable": false, "unique": true, "displayed": true, "hidden": false])
+    expect(state("items")[7].id.flags == ["unlimited": false, "limitedUpgradable": false, "limitedNonUpgradable": false, "unique": true, "displayed": false, "hidden": true])
+    expect(state("items")[8].id.flags == ["unlimited": false, "limitedUpgradable": false, "limitedNonUpgradable": false, "unique": true, "displayed": true, "hidden": true])
+}

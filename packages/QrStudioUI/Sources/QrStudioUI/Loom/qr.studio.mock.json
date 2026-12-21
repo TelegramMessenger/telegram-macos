@@ -1,0 +1,772 @@
+{
+  "libraries": {"account.exportMessageLink": {"value": {"token": "sample", "url": "https://t.me/contact/sample", "expires": 1234, "remaining": 60}}},
+  "state": {
+    "data": {
+      "ready": true,
+      "canEdit": true,
+      "temporary": false,
+      "username": "durov",
+      "screenHeight": 740,
+      "baseColor": "#1c1d1e",
+      "isLight": false,
+      "ink": "#050506",
+      "glassBase": [
+        0.2455,
+        0.2502,
+        0.2545
+      ],
+      "panelIsDark": false,
+      "cardBounce": 0,
+      "cardAnimates": false,
+      "scale": 2,
+      "usernameSpans": [
+        {
+          "text": "@DUROV",
+          "size": 24,
+          "weight": "bold",
+          "color": "#000000"
+        }
+      ],
+      "usernameX": 100,
+      "usernameY": 262,
+      "usernameW": 100,
+      "usernameH": 30,
+      "usernameSlot": 0,
+      "fillColors": [
+        "#ff5a7a",
+        "#2481cc"
+      ],
+      "hasPaidPrice": true,
+      "codeRemoveFee": false,
+      "codeExpires": false,
+      "lookKind": "color",
+      "selectedThemeId": "t2",
+      "paletteKind": "b",
+      "paletteId": 1,
+      "backdropId": 1,
+      "hasThemeId": true,
+      "giftId": "g1",
+      "themes": [
+        {
+          "id": "t1",
+          "colors": [
+            "#ff8a00"
+          ]
+        },
+        {
+          "id": "t2",
+          "colors": [
+            "#2481cc",
+            "#73baff"
+          ]
+        },
+        {
+          "id": "t3",
+          "colors": [
+            "#e1f5c4",
+            "#a8e6cf",
+            "#56ab2f",
+            "#2a9d8f"
+          ]
+        },
+        {
+          "id": "t4",
+          "colors": []
+        }
+      ],
+      "palettes": [
+        {
+          "id": 1,
+          "colors": [
+            "#ff0000",
+            "#00ff00",
+            "#0000ff",
+            "#ffff00",
+            "#ff00ff"
+          ]
+        },
+        {
+          "id": 2,
+          "colors": [
+            "#123456"
+          ]
+        }
+      ],
+      "giftsLoaded": true,
+      "gifts": [
+        {
+          "id": "g1",
+          "label": "Gift one",
+          "ringColor": "#2481cc"
+        },
+        {
+          "id": "g2",
+          "label": "Gift two",
+          "ringColor": "#ff8a00"
+        },
+        {
+          "id": "g3",
+          "label": "Gift three",
+          "ringColor": "#56ab2f"
+        },
+        {
+          "id": "g4",
+          "label": "Gift four",
+          "ringColor": "#ff5a7a"
+        }
+      ]
+    },
+    "pill": {
+      "kind": 1,
+      "isLight": false,
+      "title": [
+        {
+          "text": "Remove fee",
+          "size": 13,
+          "weight": "medium",
+          "color": "#ffffff"
+        }
+      ],
+      "titleW": 70,
+      "titleH": 16,
+      "titleY": 4,
+      "detail": [
+        {
+          "text": "50",
+          "size": 13,
+          "color": "#ffffff"
+        }
+      ],
+      "detailW": 16,
+      "detailH": 16,
+      "detailY": 4,
+      "scale": 2,
+      "price": 50,
+      "remainingSeconds": 0,
+      "fade": 0.2
+    }
+  },
+  "scenarios": {
+    "closed": {},
+    "light": {
+      "state": {
+        "data": {
+          "ready": true,
+          "canEdit": true,
+          "temporary": false,
+          "username": "durov",
+          "screenHeight": 740,
+          "baseColor": "#f1f1f1",
+          "isLight": true,
+          "ink": "#050506",
+          "glassBase": [
+            0.95,
+            0.95,
+            0.95
+          ],
+          "panelIsDark": false,
+          "cardBounce": 0,
+          "cardAnimates": false,
+          "scale": 2,
+          "usernameSpans": [
+            {
+              "text": "@DUROV",
+              "size": 24,
+              "weight": "bold",
+              "color": "#000000"
+            }
+          ],
+          "usernameX": 100,
+          "usernameY": 262,
+          "usernameW": 100,
+          "usernameH": 30,
+          "usernameSlot": 0,
+          "fillColors": [
+            "#ff5a7a",
+            "#2481cc"
+          ],
+          "hasPaidPrice": true,
+          "codeRemoveFee": false,
+          "codeExpires": false,
+          "lookKind": "color",
+          "selectedThemeId": "t2",
+          "paletteKind": "b",
+          "paletteId": 1,
+          "backdropId": 1,
+          "hasThemeId": true,
+          "giftId": "g1",
+          "themes": [
+            {
+              "id": "t1",
+              "colors": [
+                "#ff8a00"
+              ]
+            },
+            {
+              "id": "t2",
+              "colors": [
+                "#2481cc",
+                "#73baff"
+              ]
+            },
+            {
+              "id": "t3",
+              "colors": [
+                "#e1f5c4",
+                "#a8e6cf",
+                "#56ab2f",
+                "#2a9d8f"
+              ]
+            },
+            {
+              "id": "t4",
+              "colors": []
+            }
+          ],
+          "palettes": [
+            {
+              "id": 1,
+              "colors": [
+                "#ff0000",
+                "#00ff00",
+                "#0000ff",
+                "#ffff00",
+                "#ff00ff"
+              ]
+            },
+            {
+              "id": 2,
+              "colors": [
+                "#123456"
+              ]
+            }
+          ],
+          "giftsLoaded": true,
+          "gifts": [
+            {
+              "id": "g1",
+              "label": "Gift one",
+              "ringColor": "#2481cc"
+            },
+            {
+              "id": "g2",
+              "label": "Gift two",
+              "ringColor": "#ff8a00"
+            },
+            {
+              "id": "g3",
+              "label": "Gift three",
+              "ringColor": "#56ab2f"
+            },
+            {
+              "id": "g4",
+              "label": "Gift four",
+              "ringColor": "#ff5a7a"
+            }
+          ]
+        },
+        "pill": {
+          "kind": 0,
+          "isLight": true,
+          "title": [
+            {
+              "text": "Remove fee",
+              "size": 13,
+              "weight": "medium",
+              "color": "#ffffff"
+            }
+          ],
+          "titleW": 70,
+          "titleH": 16,
+          "titleY": 4,
+          "detail": [
+            {
+              "text": "50",
+              "size": 13,
+              "color": "#ffffff"
+            }
+          ],
+          "detailW": 16,
+          "detailH": 16,
+          "detailY": 4,
+          "scale": 2,
+          "price": 50,
+          "remainingSeconds": 0,
+          "fade": 0.2
+        }
+      }
+    },
+    "colors": {
+      "state": {
+        "sheetOpen": true,
+        "activeTab": "color"
+      }
+    },
+    "colorsDark": {
+      "state": {
+        "sheetOpen": true,
+        "activeTab": "color",
+        "data": {
+          "ready": true,
+          "canEdit": true,
+          "temporary": false,
+          "username": "durov",
+          "screenHeight": 740,
+          "baseColor": "#1c1d1e",
+          "isLight": false,
+          "ink": "#050506",
+          "glassBase": [
+            0.2455,
+            0.2502,
+            0.2545
+          ],
+          "panelIsDark": true,
+          "cardBounce": 0,
+          "cardAnimates": false,
+          "scale": 2,
+          "usernameSpans": [
+            {
+              "text": "@DUROV",
+              "size": 24,
+              "weight": "bold",
+              "color": "#000000"
+            }
+          ],
+          "usernameX": 100,
+          "usernameY": 262,
+          "usernameW": 100,
+          "usernameH": 30,
+          "usernameSlot": 0,
+          "fillColors": [
+            "#ff5a7a",
+            "#2481cc"
+          ],
+          "hasPaidPrice": true,
+          "codeRemoveFee": false,
+          "codeExpires": false,
+          "lookKind": "color",
+          "selectedThemeId": "t2",
+          "paletteKind": "b",
+          "paletteId": 1,
+          "backdropId": 1,
+          "hasThemeId": true,
+          "giftId": "g1",
+          "themes": [
+            {
+              "id": "t1",
+              "colors": [
+                "#ff8a00"
+              ]
+            },
+            {
+              "id": "t2",
+              "colors": [
+                "#2481cc",
+                "#73baff"
+              ]
+            },
+            {
+              "id": "t3",
+              "colors": [
+                "#e1f5c4",
+                "#a8e6cf",
+                "#56ab2f",
+                "#2a9d8f"
+              ]
+            },
+            {
+              "id": "t4",
+              "colors": []
+            }
+          ],
+          "palettes": [
+            {
+              "id": 1,
+              "colors": [
+                "#ff0000",
+                "#00ff00",
+                "#0000ff",
+                "#ffff00",
+                "#ff00ff"
+              ]
+            },
+            {
+              "id": 2,
+              "colors": [
+                "#123456"
+              ]
+            }
+          ],
+          "giftsLoaded": true,
+          "gifts": [
+            {
+              "id": "g1",
+              "label": "Gift one",
+              "ringColor": "#2481cc"
+            },
+            {
+              "id": "g2",
+              "label": "Gift two",
+              "ringColor": "#ff8a00"
+            },
+            {
+              "id": "g3",
+              "label": "Gift three",
+              "ringColor": "#56ab2f"
+            },
+            {
+              "id": "g4",
+              "label": "Gift four",
+              "ringColor": "#ff5a7a"
+            }
+          ]
+        }
+      }
+    },
+    "gifts": {
+      "state": {
+        "sheetOpen": true,
+        "activeTab": "gift",
+        "data": {
+          "ready": true,
+          "canEdit": true,
+          "temporary": false,
+          "username": "durov",
+          "screenHeight": 740,
+          "baseColor": "#1c1d1e",
+          "isLight": false,
+          "ink": "#050506",
+          "glassBase": [
+            0.2455,
+            0.2502,
+            0.2545
+          ],
+          "panelIsDark": false,
+          "cardBounce": 0,
+          "cardAnimates": false,
+          "scale": 2,
+          "usernameSpans": [
+            {
+              "text": "@DUROV",
+              "size": 24,
+              "weight": "bold",
+              "color": "#000000"
+            }
+          ],
+          "usernameX": 100,
+          "usernameY": 262,
+          "usernameW": 100,
+          "usernameH": 30,
+          "usernameSlot": 0,
+          "fillColors": [
+            "#ff5a7a",
+            "#2481cc"
+          ],
+          "hasPaidPrice": true,
+          "codeRemoveFee": false,
+          "codeExpires": false,
+          "lookKind": "gift",
+          "selectedThemeId": "t2",
+          "paletteKind": "b",
+          "paletteId": 1,
+          "backdropId": 1,
+          "hasThemeId": true,
+          "giftId": "g1",
+          "themes": [
+            {
+              "id": "t1",
+              "colors": [
+                "#ff8a00"
+              ]
+            },
+            {
+              "id": "t2",
+              "colors": [
+                "#2481cc",
+                "#73baff"
+              ]
+            },
+            {
+              "id": "t3",
+              "colors": [
+                "#e1f5c4",
+                "#a8e6cf",
+                "#56ab2f",
+                "#2a9d8f"
+              ]
+            },
+            {
+              "id": "t4",
+              "colors": []
+            }
+          ],
+          "palettes": [
+            {
+              "id": 1,
+              "colors": [
+                "#ff0000",
+                "#00ff00",
+                "#0000ff",
+                "#ffff00",
+                "#ff00ff"
+              ]
+            },
+            {
+              "id": 2,
+              "colors": [
+                "#123456"
+              ]
+            }
+          ],
+          "giftsLoaded": true,
+          "gifts": [
+            {
+              "id": "g1",
+              "label": "Gift one",
+              "ringColor": "#2481cc"
+            },
+            {
+              "id": "g2",
+              "label": "Gift two",
+              "ringColor": "#ff8a00"
+            },
+            {
+              "id": "g3",
+              "label": "Gift three",
+              "ringColor": "#56ab2f"
+            },
+            {
+              "id": "g4",
+              "label": "Gift four",
+              "ringColor": "#ff5a7a"
+            }
+          ]
+        }
+      }
+    },
+    "noGifts": {
+      "state": {
+        "sheetOpen": true,
+        "activeTab": "gift",
+        "data": {
+          "ready": true,
+          "canEdit": true,
+          "temporary": false,
+          "username": "durov",
+          "screenHeight": 740,
+          "baseColor": "#1c1d1e",
+          "isLight": false,
+          "ink": "#050506",
+          "glassBase": [
+            0.2455,
+            0.2502,
+            0.2545
+          ],
+          "panelIsDark": false,
+          "cardBounce": 0,
+          "cardAnimates": false,
+          "scale": 2,
+          "usernameSpans": [
+            {
+              "text": "@DUROV",
+              "size": 24,
+              "weight": "bold",
+              "color": "#000000"
+            }
+          ],
+          "usernameX": 100,
+          "usernameY": 262,
+          "usernameW": 100,
+          "usernameH": 30,
+          "usernameSlot": 0,
+          "fillColors": [
+            "#ff5a7a",
+            "#2481cc"
+          ],
+          "hasPaidPrice": true,
+          "codeRemoveFee": false,
+          "codeExpires": false,
+          "lookKind": "color",
+          "selectedThemeId": "t2",
+          "paletteKind": "b",
+          "paletteId": 1,
+          "backdropId": 1,
+          "hasThemeId": true,
+          "giftId": "g1",
+          "themes": [
+            {
+              "id": "t1",
+              "colors": [
+                "#ff8a00"
+              ]
+            },
+            {
+              "id": "t2",
+              "colors": [
+                "#2481cc",
+                "#73baff"
+              ]
+            },
+            {
+              "id": "t3",
+              "colors": [
+                "#e1f5c4",
+                "#a8e6cf",
+                "#56ab2f",
+                "#2a9d8f"
+              ]
+            },
+            {
+              "id": "t4",
+              "colors": []
+            }
+          ],
+          "palettes": [
+            {
+              "id": 1,
+              "colors": [
+                "#ff0000",
+                "#00ff00",
+                "#0000ff",
+                "#ffff00",
+                "#ff00ff"
+              ]
+            },
+            {
+              "id": 2,
+              "colors": [
+                "#123456"
+              ]
+            }
+          ],
+          "giftsLoaded": true,
+          "gifts": []
+        }
+      }
+    },
+    "toast": {
+      "state": {
+        "toast": {
+          "kind": "premiumEmoji",
+          "id": 1
+        }
+      }
+    },
+    "plain": {
+      "state": {
+        "data": {
+          "ready": true,
+          "canEdit": false,
+          "temporary": false,
+          "username": "",
+          "screenHeight": 740,
+          "baseColor": "#1c1d1e",
+          "isLight": false,
+          "ink": "#050506",
+          "glassBase": [
+            0.2455,
+            0.2502,
+            0.2545
+          ],
+          "panelIsDark": false,
+          "cardBounce": 0,
+          "cardAnimates": false,
+          "scale": 2,
+          "usernameSpans": [
+            {
+              "text": "@DUROV",
+              "size": 24,
+              "weight": "bold",
+              "color": "#000000"
+            }
+          ],
+          "usernameX": 100,
+          "usernameY": 262,
+          "usernameW": 100,
+          "usernameH": 30,
+          "usernameSlot": 0,
+          "fillColors": [],
+          "hasPaidPrice": false,
+          "codeRemoveFee": false,
+          "codeExpires": false,
+          "lookKind": "color",
+          "selectedThemeId": "t2",
+          "paletteKind": "b",
+          "paletteId": 1,
+          "backdropId": 1,
+          "hasThemeId": true,
+          "giftId": "g1",
+          "themes": [
+            {
+              "id": "t1",
+              "colors": [
+                "#ff8a00"
+              ]
+            },
+            {
+              "id": "t2",
+              "colors": [
+                "#2481cc",
+                "#73baff"
+              ]
+            },
+            {
+              "id": "t3",
+              "colors": [
+                "#e1f5c4",
+                "#a8e6cf",
+                "#56ab2f",
+                "#2a9d8f"
+              ]
+            },
+            {
+              "id": "t4",
+              "colors": []
+            }
+          ],
+          "palettes": [
+            {
+              "id": 1,
+              "colors": [
+                "#ff0000",
+                "#00ff00",
+                "#0000ff",
+                "#ffff00",
+                "#ff00ff"
+              ]
+            },
+            {
+              "id": 2,
+              "colors": [
+                "#123456"
+              ]
+            }
+          ],
+          "giftsLoaded": true,
+          "gifts": [
+            {
+              "id": "g1",
+              "label": "Gift one",
+              "ringColor": "#2481cc"
+            },
+            {
+              "id": "g2",
+              "label": "Gift two",
+              "ringColor": "#ff8a00"
+            },
+            {
+              "id": "g3",
+              "label": "Gift three",
+              "ringColor": "#56ab2f"
+            },
+            {
+              "id": "g4",
+              "label": "Gift four",
+              "ringColor": "#ff5a7a"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

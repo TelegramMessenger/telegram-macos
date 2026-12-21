@@ -1,0 +1,3 @@
+component ChatSwitcherPanel() {
+    ZStack(alignment: .topLeading) { content }.backdrop(material: "ultraDark").cornerRadius(12).clip()
+}

@@ -1,0 +1,16 @@
+component CallListStart(title, heading, startTitle, detail, emptyText, width, empty = false) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Image("link").frame(width: 24, height: 24).tint("accent").accessibility(role: "none")
+            Text(startTitle).font(size: 14, weight: "semibold").color("accent").lineLimit(1).margin(leading: 27)
+            Spacer()
+        }.padding(leading: 23, trailing: 8).frame(height: 37).fillWidth()
+            .hoverColor("highlight").ripple("track").onTap { emit("newCall") }
+            .accessibility(startTitle, role: "button").id(empty ? "emptyNewCall" : "newCall")
+        Text(detail).font(size: 13).color("secondary").padding(h: 22, v: 12).fillWidth().background("surface").margin(top: 8)
+        if empty {
+            Text(emptyText).font(size: 13).color("secondary").textAlign(.center).padding(h: 22, v: 30).fillWidth().id("emptyTitle")
+            Spacer()
+        }
+    }.fillWidth()
+}

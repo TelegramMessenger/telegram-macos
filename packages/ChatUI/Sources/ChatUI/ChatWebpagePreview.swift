@@ -1,7 +1,6 @@
-import Cocoa
 import Postbox
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMedia
 
 struct ChatWebpagePreview {
     let content: TelegramMediaWebpageLoadedContent

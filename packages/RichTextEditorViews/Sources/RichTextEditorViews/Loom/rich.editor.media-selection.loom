@@ -1,0 +1,27 @@
+meta sensitive = true
+meta background = "clear"
+meta pixelSnap = "none"
+
+state regions = []
+state positions = [:]
+state selection = [0, 0]
+state focused = false
+state selectedGroup = nil
+state selectedTile = nil
+
+func covered(position, range) = position != nil && range[0] != range[1] && range[0] <= position && position < range[1]
+
+func highlights(region, position, range, group, tile) =
+    covered(position, range) || (region.tile != nil && group == region.block && tile == region.tile)
+
+on pointerDown(key) {
+    let target = first(regions, region => region.key == key)
+    if target != nil { emit("select", target.block, target.tile) }
+}
+
+ZStack(alignment: .topLeading) {
+    for region in filter(regions, item => highlights(item, positions[item.block], selection, selectedGroup, selectedTile)) key region.key {
+        EditorMediaSelection(focused: focused)
+            .frame(width: region.w, height: region.h).offset(x: region.x, y: region.y).id("ink:" + region.key)
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

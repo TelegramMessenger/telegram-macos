@@ -1,0 +1,233 @@
+test "Inline placement keeps the inline top and leaves the title as shaped" {
+    handle("place", args: [["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]]])
+    expect(result.pinned == false && result.backdrop == nil && result.title == nil)
+    expect(result.record.top == 10 && result.record.nameY == 150 && result.record.statusY == 172 && result.record.navH == 0)
+    expect(result.status.source == "inline" && result.status.color == nil && result.capture == nil && result.status.key == 1)
+    expect(result.record.navTitleH == identityNavigationTitleHeight() && result.record.name.text == "Alice" && result.record.status.text == "online")
+}
+
+test "Pinning interpolates the title from huge to title size and pins at the navigation centre" {
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": floor(((52 - (identityNavigationTitleHeight() + 16 + 2)) / 2) * 2) / 2 + 18 - 139, "availableWidth": 300]])
+    expect(result.pinned == false && result.title.size == 16 && result.title.width == 221 && result.title.color == nil)
+    expect(result.backdrop == 0.75 && result.record.top == floor(((52 - (identityNavigationTitleHeight() + 16 + 2)) / 2) * 2) / 2 + 18 - 139 && result.status.color == nil)
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": floor(((52 - (identityNavigationTitleHeight() + 16 + 2)) / 2) * 2) / 2 - 200, "availableWidth": 100, "colored": true, "statusInk": "#ffffffa0"]])
+    expect(result.pinned && result.title.size == 14 && result.title.width == 100 && result.title.color == "white")
+    expect(result.record.top == floor(((52 - (identityNavigationTitleHeight() + 16 + 2)) / 2) * 2) / 2 - 139 && result.status.color == "#ffffffa0" && result.backdrop == 1)
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": floor(((52 - (identityNavigationTitleHeight() + 16 + 2)) / 2) * 2) / 2 - 200, "availableWidth": 100]])
+    expect(result.title.color == "text" && result.status.color == "secondary")
+}
+
+test "An empty navigation rect never pins" {
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 0, "h": 52], "top": -300]])
+    expect(result.pinned == false && result.title == nil && result.record.top == -300 && result.record.navH == 52)
+}
+
+test "The title width leaves room for the scaled badges" {
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "facts": [...["accent": "#3390ecff", "profileLayout": true], "verified": true, "control": ["w": 20, "h": 20], "left": ["media": "l", "w": 16, "h": 16]],
+        "nav": ["y": 0, "w": 400, "h": 52], "top": -300, "availableWidth": 200]])
+    expect(result.title.size == 14 && result.title.width == floor(200 - (18 + 25) * 14 / 18))
+    expect(result.record.leftW == 16 && result.record.rightW == 20 && result.record.rightArt.image == "icon.peerVerified")
+    expect(result.record.left.media == "l" && result.record.right == nil)
+}
+
+test "Badge artwork follows emoji status, verified, scam, fake and premium in that order" {
+    expect(identityArt([...["accent": "#3390ecff", "profileLayout": true], "verified": true, "scam": true, "premium": true]) == "icon.peerVerified")
+    expect(identityArt([...["accent": "#3390ecff", "profileLayout": true], "scam": true, "fake": true]) == "icon.peerScam")
+    expect(identityArt([...["accent": "#3390ecff", "profileLayout": true], "fake": true, "premium": true]) == "icon.peerFake")
+    expect(identityArt([...["accent": "#3390ecff", "profileLayout": true], "premium": true]) == "icon.statusPremiumLarge")
+    expect(identityArt([...["accent": "#3390ecff", "profileLayout": true], "premium": true, "verified": true, "emoji": true]) == nil)
+    expect(identityRightArt([...["accent": "#3390ecff", "profileLayout": true], "premium": true, "control": ["w": 20, "h": 20]]).premium)
+    expect(identityRightArt([...["accent": "#3390ecff", "profileLayout": true], "premium": true, "control": ["w": 20, "h": 20]]).tint == "#3390ecff")
+    expect(identityRightArt([...["accent": "#3390ecff", "profileLayout": true], "emoji": true, "premium": true, "emojiLayer": ["media": "r:1", "w": 20, "h": 20]]) == nil)
+    expect(identityRight([...["accent": "#3390ecff", "profileLayout": true], "emoji": true, "premium": true, "emojiLayer": ["media": "r:1", "w": 20, "h": 20]]).media == "r:1")
+    expect(identityRightSize([...["accent": "#3390ecff", "profileLayout": true], "emoji": true, "emojiLayer": ["media": "r:1", "w": 38, "h": 20]]).w == 38)
+    expect(identityRightSize([...["accent": "#3390ecff", "profileLayout": true], "premium": true]) == nil)
+    expect(identityRound(-2) == -2 && identityRound(1.5) == 2 && identityRound(-1.5) == -2)
+}
+
+test "Badge taps route to the NFT link, Premium, the tooltip or nothing" {
+    expect(identityBadgeRoute(["accent": "#3390ecff", "profileLayout": true]) == nil)
+    expect(identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true, "peer": true, "scam": true]) == nil && identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true, "peer": true, "fake": true]) == nil)
+    expect(identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true, "peer": true, "emoji": true, "giftSlug": "cap-1"]) == "badgeNft")
+    expect(identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true, "peer": true, "emoji": true]) == "badgePremium")
+    expect(identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true, "peer": true]) == "badgeTooltip")
+    expect(identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true, "peer": true, "premiumBlocked": true]) == "")
+    expect(identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true]) == nil)
+}
+
+test "Accessibility labels match the status presentation" {
+    expect(identityLabelKind([...["accent": "#3390ecff", "profileLayout": true], "scam": true, "verified": true], false) == "scam")
+    expect(identityLabelKind([...["accent": "#3390ecff", "profileLayout": true], "verificationIcon": true, "emoji": true], true) == "verified")
+    expect(identityLabelKind([...["accent": "#3390ecff", "profileLayout": true], "verificationIcon": true, "emoji": true], false) == "emojiStatus")
+    expect(identityLabelKind([...["accent": "#3390ecff", "profileLayout": true], "premium": true], false) == "premium")
+    expect(identityLabelKind(["accent": "#3390ecff", "profileLayout": true], false) == "")
+}
+
+test "The show pill measures its title and tints with the accent" {
+    expect(identityShowPill([...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true]).w > 5 && identityShowPill([...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true]).h > 5)
+    expect(identityShowPill([...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true]).title == "when?")
+    expect(identityShowPill([...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true, "accent": "#ffffffff"]).fill == "#ffffff33")
+    expect(identityShowPill(["statusHidden": true, "accent": "accent"]).fill == "accent@0.2" && identityShowPill(["statusHidden": true, "accent": "white"]).color == "white")
+    expect(identityShowPill([...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true, "accent": "#3390ecff"]).color == "#3390ecff")
+    expect(identityShowPill(["accent": "#3390ecff", "profileLayout": true]) == nil)
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "facts": [...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true]]])
+    expect(result.record.show.font == 11)
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "facts": [...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true], "media": ["version": 1, "text": "12 photos", "tab": 1, "index": 0]]])
+    expect(result.record.show == nil)
+}
+
+test "Rating art uses the cover ink on a coloured profile and hides while editing" {
+    expect(identityRatingArt([...["accent": "#3390ecff", "profileLayout": true], "rating": ["level": 12], "colorful": true, "cover": ["#112233ff", "#445566ff"]]).ink == "#112233ff")
+    expect(identityRatingArt([...["accent": "#3390ecff", "profileLayout": true], "rating": ["level": 12], "colorful": true, "cover": []]).ink == "#000000ff")
+    expect(identityRatingArt([...["accent": "#3390ecff", "profileLayout": true], "rating": ["level": 12]]).ink == "#000000")
+    expect(identityRatingArt([...["accent": "#3390ecff", "profileLayout": true], "rating": ["level": 12]]).outer == ratingOutline(10, "outer"))
+    expect(identityRatingArt([...["accent": "#3390ecff", "profileLayout": true], "rating": ["level": 12]]).alert == nil)
+    expect(identityRatingArt([...["accent": "#3390ecff", "profileLayout": true], "rating": ["level": -1]]).alert == "theme:Icon_Rating_Alert")
+    expect(identityRatingArt([...["accent": "#3390ecff", "profileLayout": true], "rating": ["level": -1]]).outer == nil)
+    expect(identityRatingArt([...["accent": "#3390ecff", "profileLayout": true], "rating": ["level": 12], "editing": true]) == nil)
+    expect(identityRatingSize([...["accent": "#3390ecff", "profileLayout": true], "rating": ["level": 12]]) == 26 && identityRatingSize(["accent": "#3390ecff", "profileLayout": true]) == 0)
+}
+
+test "A topic header centres the name and status below the photo" {
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "facts": [...["accent": "#3390ecff", "profileLayout": true], "profileLayout": false, "topic": true, "rating": ["level": 3]], "nameTop": 80]])
+    expect(result.record.nameY == 91 && result.record.statusY == 80 + 22 + 4 + 13)
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "facts": [...["accent": "#3390ecff", "profileLayout": true], "profileLayout": false], "nameTop": 80]])
+    expect(result.record.statusY == 80 + 22 + 8)
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nameTop": 80]])
+    expect(result.record.nameY == 150 && result.record.statusY == 172)
+}
+
+test "Switching media tabs while pinned slides the subtitle and asks for a snapshot" {
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "animate": true, "media": ["version": 1, "text": "12 photos", "tab": 1, "index": 0]]])
+    expect(result.capture == nil && result.slideKey == nil && result.status.source == "media" && result.status.key == 1)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "animate": true, "media": ["version": 2, "text": "3 videos", "tab": 2, "index": 1]]])
+    expect(result.capture == 1 && result.slideKey == 1 && result.status.key == 2)
+    expect(result.record.slide.direction == 1 && result.record.slide.snapshot == nil)
+    handle("snapshot", args: [1, true])
+    expect(result.record.slide.snapshot == "peerActions:subtitle:1")
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "animate": true, "media": ["version": 2, "text": "3 videos", "tab": 2, "index": 1]]])
+    expect(result.capture == nil && result.slideKey == 1 && result.record.slide.serial == 1 && result.status.key == 2)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "animate": true, "media": ["version": 3, "text": "5 links", "tab": 3, "index": 0]]])
+    expect(result.record.slide.direction == -1 && result.record.slide.serial == 2 && result.slideKey == 2)
+    handle("snapshot", args: [2, false])
+    expect(result.record.slide.snapshot == nil)
+    handle("clearSlide", args: [])
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "animate": true, "media": ["version": 3, "text": "5 links", "tab": 3, "index": 0]]])
+    expect(result.record.slide == nil && result.slideKey == nil)
+}
+
+test "Same text or no animation does not slide, and the inline path drops a slide" {
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "animate": true, "media": ["version": 1, "text": "12 photos", "tab": 1, "index": 0]]])
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "animate": true, "media": ["version": 2, "text": "12 photos", "tab": 2, "index": 1]]])
+    expect(result.capture == nil && result.slideKey == nil)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "animate": true, "media": ["version": 3, "text": "3 videos", "tab": 3, "index": 2]]])
+    expect(result.slideKey == 2)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "animate": true, "media": ["version": 4, "text": "4 files", "tab": 3, "index": 3]]])
+    expect(result.slideKey == 2 && result.record.slide.serial == 1)
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "media": ["version": 4, "text": "4 files", "tab": 3, "index": 3]]])
+    expect(result.slideKey == nil && result.record.slide == nil)
+}
+
+test "Showing the pane fades the old subtitle out and keeps the fade until it is replaced or cleared" {
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "fades": true, "now": 5]])
+    expect(result.status.key == 1 && result.fadeKey == nil)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "fades": true, "now": 5, "media": ["version": 1, "text": "12 photos", "tab": 1, "index": 0]]])
+    expect(result.fadeKey == 1 && result.record.fade.toPane && result.record.fade.serial == 1 && result.record.fade.now == 5)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "now": 9, "media": ["version": 1, "text": "12 photos", "tab": 1, "index": 0]]])
+    expect(result.record.fade.serial == 1 && result.record.fade.now == 5)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "fades": true, "now": 9]])
+    expect(result.record.fade.toPane == false && result.record.fade.serial == 2 && result.record.fade.show == nil && result.fadeKey == 2)
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "now": 9]])
+    expect(result.record.fade == nil && result.fadeKey == 2)
+    handle("clearFade", args: [])
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "now": 9]])
+    expect(result.record.fade == nil && result.fadeKey == nil)
+}
+
+test "Equal subtitle text clears the fade and a fade to the pane carries the show pill" {
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "fades": true, "facts": [...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true]]])
+    expect(result.status.key == 1 && result.record.show != nil)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "fades": true, "facts": [...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true]]])
+    expect(result.status.key == 1)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "fades": true, "facts": [...["accent": "#3390ecff", "profileLayout": true], "statusHidden": true], "media": ["version": 1, "text": "12 photos", "tab": 1, "index": 0]]])
+    expect(result.record.fade.show.font == 11 && result.record.show == nil && result.record.fade.toPane)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "fades": true, "media": ["version": 2, "text": "12 photos", "tab": 2, "index": 1]]])
+    expect(result.record.fade == nil && result.fadeKey == nil)
+}
+
+test "A new status width reshapes the content even when the text is the same" {
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300]])
+    expect(result.status.key == 1)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 280, "titleInk": "text", "statusInk": "grayText"]]])
+    expect(result.status.key == 2)
+    handle("place", args: [[...[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300], "text": nil]])
+    expect(result.status == nil && result.record.inlineStatusH == 0)
+}
+
+test "The title moves with the content, then stays pinned in both directions" {
+    expect(identityPlacement(26.5 + 72, ["y": 12, "w": 520, "h": 64], 17, 16, 2) == ["top": 98.5, "progress": 0, "pinned": false, "backdrop": 0])
+    expect(identityPlacement(26.5 + 36, ["y": 12, "w": 520, "h": 64], 17, 16, 2) == ["top": 62.5, "progress": 0, "pinned": false, "backdrop": 0.5])
+    expect(identityPlacement(26.5 + 18, ["y": 12, "w": 520, "h": 64], 17, 16, 2) == ["top": 44.5, "progress": 0.5, "pinned": false, "backdrop": 0.75])
+    expect(identityPlacement(26.5, ["y": 12, "w": 520, "h": 64], 17, 16, 2) == ["top": 26.5, "progress": 1, "pinned": true, "backdrop": 1])
+    expect(identityPlacement(25.5, ["y": 12, "w": 520, "h": 64], 17, 16, 2) == ["top": 26.5, "progress": 1, "pinned": true, "backdrop": 1])
+    expect(identityPlacement(-13.5, ["y": 12, "w": 520, "h": 64], 17, 16, 2).top == 26.5)
+    expect(identityPlacement(-30, nil, 17, 16, 2) == ["top": -30, "progress": 0, "pinned": false, "backdrop": 0])
+    expect(identityPlacement(26.5, ["y": 12, "w": 520, "h": 64], 17, 0, 2).top == 12 + floor(((64 - 17) / 2) * 2) / 2)
+}
+
+test "An unscrolled profile under a navigation bar stays inline at full size" {
+    handle("place", args: [["top": 8, "cx": 240, "nameY": 196, "statusY": 222, "scale": 2, "nav": ["y": 0, "w": 480, "h": 52],
+        "availableWidth": 300, "colored": false, "inlineNameW": 120, "inlineNameH": 22,
+        "text": ["title": "Alice", "status": "last seen recently", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 0,
+        "facts": ["accent": "#3390ecff", "profileLayout": true, "scam": true, "control": ["w": 40, "h": 20]]]])
+    expect(identityNavigationTitleHeight() > 0 && result.record.navTitleH == identityNavigationTitleHeight())
+    expect(result.pinned == false && result.backdrop == 0 && result.title == nil && result.status.color == nil)
+    expect(result.record.top == 8 && result.record.nameY == 196 && result.record.statusY == 222)
+    expect(result.record.navY == 0 && result.record.navH == 52 && result.record.inlineNameH == 22 && result.record.inlineStatusH == 16)
+}
+
+test "The coloured pinned status falls back to the text ink without a palette ink" {
+    handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 400, "h": 52], "top": -300, "availableWidth": 100, "colored": true]])
+    expect(result.pinned && result.status.color == "text" && result.backdrop == 1)
+}
+
+test "The document shapes the name and status and drops them without text" {
+    handle("place", args: [["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]]])
+    expect(result.record.name.size == 18 && result.record.name.weight == "medium" && result.record.name.align == "center" && result.record.name.lines == 2)
+    expect(result.record.name.w == identityTextMetrics(["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300]).nameW && result.record.status.h == 16 && result.record.status.color == "grayText")
+    handle("place", args: [["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 0, "inlineNameH": 0, "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]]])
+    expect(result.record.name == nil && result.status == nil && result.record.status == nil)
+}
+
+test "An expanded avatar paints the name white with its pad and recolours the status" {
+    handle("place", args: [["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "ink": ["name": ["color": "white", "pad": 1], "status": "white@0.8"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]]])
+    expect(result.record.name.color == "white" && result.record.name.align == "natural" && result.record.status.color == "white@0.8")
+}
+
+test "A topic status sits on a pill sized like the native caption" {
+    handle("place", args: [["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": [...["title": "Alice", "status": "Hiking", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "block": "accent@0.2"], "now": 100, "facts": ["accent": "#3390ecff"]]])
+    expect(result.record.status.pill == "accent@0.2" && result.record.status.w > 20 && result.record.status.align == "center")
+    expect(result.record.status.h == 15 * 2 - 2 + 2 && result.record.status.box == 16)
+}
+
+test "Badge slots build the emoji status layer only for an emoji status and the Premium star only for Premium" {
+    handle("badges", args: [["accent": "#3390ecff", "premium": true]])
+    expect(result == ["right": false, "left": true, "autoupdate": true])
+    handle("badges", args: [["accent": "#3390ecff", "emoji": true, "hidesEmojiStatus": true]])
+    expect(result.right && result.left && result.autoupdate == false)
+}
+
+test "Badge records carry the state text the badge tooltip shows" {
+    expect(identityRightArt([...["accent": "#3390ecff", "profileLayout": true], "premium": true, "state": true, "peer": true, "stateText": "Premium Account. [Read More](premium)", "control": ["w": 20, "h": 20]]).tooltip == "Premium Account. [Read More](premium)")
+    expect(identityRight([...["accent": "#3390ecff", "profileLayout": true], "emoji": true, "state": true, "peer": true, "stateText": "Verified", "emojiLayer": ["media": "r:1", "w": 20, "h": 20]]).tooltip == "Verified")
+    expect(identityRightArt([...["accent": "#3390ecff", "profileLayout": true], "premium": true, "control": ["w": 20, "h": 20]]).tooltip == nil)
+}
+
+test "Rating outlines use the level templates on a 72 point canvas" {
+    expect(ratingTemplate(-1) == 1 && ratingTemplate(0) == 1 && ratingTemplate(1) == 1)
+    expect(ratingTemplate(9) == 9 && ratingTemplate(10) == 10 && ratingTemplate(11) == 10 && ratingTemplate(19) == 10)
+    expect(ratingTemplate(20) == 20 && ratingTemplate(89) == 80 && ratingTemplate(90) == 90 && ratingTemplate(100) == 90)
+    expect(startsWith(ratingOutline(1, "outer"), "M0 0 L0 0 M72 72 L72 72 M"))
+    expect(startsWith(ratingOutline(100, "inner"), "M0 0 L0 0 M72 72 L72 72 M"))
+    expect(contains(identityRatingArt(["rating": ["level": 9]]).inner, "M36 15 C"))
+}

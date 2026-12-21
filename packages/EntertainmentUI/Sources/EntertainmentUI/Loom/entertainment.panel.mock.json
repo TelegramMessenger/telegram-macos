@@ -1,0 +1,43 @@
+{
+  "width": 350,
+  "height": 500,
+  "scenarios": {
+    "glass": {
+      "state": {
+        "data": {"tabs": ["emoji", "stickers", "gifs"], "backing": {"red": 0.2, "green": 0.4, "blue": 0.6}, "overrideDark": null, "dark": false}
+      }
+    },
+    "menu": {
+      "state": {
+        "data": {"tabs": ["emoji", "stickers", "gifs"], "backing": {"red": 0.9, "green": 0.9, "blue": 0.9}, "overrideDark": true, "dark": true},
+        "shell": {"floating": true, "liquidGlass": false, "blurEnabled": true, "liteBlur": false},
+        "page": 1
+      }
+    },
+    "plain": {
+      "state": {
+        "data": {"tabs": ["stickers", "gifs"], "backing": {"red": 1, "green": 1, "blue": 1}, "overrideDark": false, "dark": false},
+        "shell": {"floating": true, "liquidGlass": true, "blurEnabled": true, "liteBlur": true},
+        "page": 1,
+        "swipe": 0.5
+      }
+    },
+    "docked": {
+      "state": {
+        "shell": {"floating": false, "liquidGlass": false, "blurEnabled": false, "liteBlur": false}
+      }
+    },
+    "premium": {
+      "state": {
+        "premium": {"sticker": "sticker:1", "effect": "effect:1", "stickerDimensions": {"width": 512, "height": 512}, "effectDimensions": {"width": 512, "height": 512}, "dark": false, "width": 350}
+      }
+    },
+    "premium-night": {
+      "theme": "dark",
+      "state": {
+        "shell": {"floating": false, "liquidGlass": false, "blurEnabled": false, "liteBlur": false},
+        "premium": {"sticker": "sticker:1", "effect": "effect:1", "stickerDimensions": {"width": 512, "height": 400}, "effectDimensions": null, "dark": true, "width": 350}
+      }
+    }
+  }
+}

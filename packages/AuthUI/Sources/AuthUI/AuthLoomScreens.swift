@@ -1,96 +1,76 @@
-import PhoneInputComponents
 import InputDataUI
-import TGUIKit
-import Cocoa
+import TelegramContext
 
 public enum AuthLoomScreens {
     public static func register() {
+        LoomScreenRegistry.register("auth.terms", bundle: .module)
+        func bind(_ controller: AnyObject, _ arguments: LoomScreenArguments) {
+            if let backend = arguments.native("backend", as: AnyObject.self) {
+                _ = (controller as? LoomScreenController)?.hostObject("auth") { backend }
+            }
+        }
+        func registerMediaStep(_ id: String, field: String? = nil) {
+            LoomScreenRegistry.registerScreen(id, bundle: .module) { environment, arguments in
+                LoomScreenConfiguration(
+                    environment: field.map { AuthFieldLoomControl.environment(environment, fields: [$0]) },
+                    layers: AuthLoomMedia.layers,
+                    configure: { bind($0, arguments) }
+                )
+            }
+        }
+
+        LoomScreenRegistry.registerScreen("auth.loginwidget", bundle: .module, requiresAccount: true) { _, args in
+            guard let context = args.context, let data = args.native("data", as: LoginWidgetData.self) else { return nil }
+            let binding = LoginWidgetBinding(data: data)
+            let state = LoginWidgetBinding.initialState(context: context, data: data, reportsResult: args.native("reportsResult") ?? false)
+            return LoomScreenConfiguration(state: state, configure: { controller in
+                _ = (controller as? LoomScreenController)?.hostObject("loginWidget") { binding }
+            })
+        }
         LoomScreenRegistry.register("auth.loading", bundle: .module)
         LoomScreenRegistry.registerScreen("auth.root", bundle: .module) { _, arguments in
-            guard let session = arguments.native("session", as: AuthSession.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(
-                libraries: session.libraries,
-                media: session.media,
-                configure: { $0.bar = .init(height: 0) }
-            )
+            guard let host = arguments.native("host", as: AuthStepsHost.self) else { return nil }
+            return LoomScreenConfiguration(media: host.media, configure: { controller in
+                (controller as? LoomScreenController)?.barHeight = 0
+                bind(controller, arguments)
+            })
         }
-        LoomScreenRegistry.registerScreen("auth.code", bundle: .module) { _, arguments in
-            guard let session = arguments.native("session", as: Auth_CodeEntrySession.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(libraries: session.libraries, layers: AuthLoomMedia.layers)
-        }
-        LoomScreenRegistry.registerScreen("auth.awaitingreset", bundle: .module) { _, arguments in
-            guard let session = arguments.native("session", as: Auth_AwaitingResetSession.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(libraries: session.libraries, layers: AuthLoomMedia.layers)
+        registerMediaStep("auth.code")
+        registerMediaStep("auth.awaitingreset")
+        registerMediaStep("auth.password", field: "password")
+        registerMediaStep("auth.emailsetup", field: "email")
+        registerMediaStep("auth.email")
+        registerMediaStep("auth.word")
+        LoomScreenRegistry.registerScreen("auth.qr", bundle: .module) { _, arguments in
+            guard let host = arguments.native("host", as: AuthStepsHost.self) else { return nil }
+            return LoomScreenConfiguration(layers: AuthLoomMedia.layers, images: host.qrImages, configure: { bind($0, arguments) })
         }
         LoomScreenRegistry.registerScreen("auth.signup", bundle: .module) { _, arguments in
-            guard let session = arguments.native("session", as: Auth_SignupSession.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(
-                libraries: session.libraries,
-                images: session.images,
-                configure: { controller in
-                    guard let screen = controller as? LoomScreenController else { return }
-                    screen.hostedTextInputResponder = { [weak screen] in
-                        guard let view = screen?.loomView else { return nil }
-                        let firstIsEmpty = view.runtime.value(of: "first")?.text.isEmpty ?? true
-                        return view.textInputResponder(id: firstIsEmpty ? "first" : "last")
-                    }
+            guard let host = arguments.native("host", as: AuthStepsHost.self) else { return nil }
+            return LoomScreenConfiguration(images: host.signupPhotos.images, configure: { controller in
+                bind(controller, arguments)
+                guard let screen = controller as? LoomScreenController else { return }
+                screen.hostedTextInputResponder = { [weak screen] in
+                    guard let view = screen?.loomView else { return nil }
+                    let firstIsEmpty = view.runtime.value(of: "first")?.text.isEmpty ?? true
+                    return view.textInputResponder(id: firstIsEmpty ? "first" : "last")
                 }
-            )
-        }
-        LoomScreenRegistry.registerScreen("auth.password", bundle: .module) { environment, arguments in
-            guard let session = arguments.native("session", as: Auth_PasswordEntrySession.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(environment: AuthFieldLoomControl.environment(environment, fields: ["password"]), libraries: session.libraries, layers: AuthLoomMedia.layers)
-        }
-        LoomScreenRegistry.registerScreen("auth.emailsetup", bundle: .module) { environment, arguments in
-            guard let session = arguments.native("session", as: Auth_EmailSetupSession.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(environment: AuthFieldLoomControl.environment(environment, fields: ["email"]), libraries: session.libraries, layers: AuthLoomMedia.layers)
+            })
         }
         LoomScreenRegistry.registerScreen("auth.phone", bundle: .module) { environment, arguments in
-            guard let session = arguments.native("session", as: Auth_PhoneNumberSession.self) else {
-                return nil
-            }
+            guard let host = arguments.native("host", as: AuthStepsHost.self) else { return nil }
             return LoomScreenConfiguration(
-                environment: AuthPhoneFieldLoomControl.environment(environment, fields: session.fields),
-                libraries: session.libraries,
+                environment: AuthPhoneFieldLoomControl.environment(environment, fields: host.fields),
                 layers: AuthLoomMedia.layers,
                 configure: { controller in
+                    bind(controller, arguments)
                     guard let screen = controller as? LoomScreenController else { return }
-                    screen.hostedTextInputResponder = { [weak screen, weak session] in
-                        guard let session, let view = screen?.loomView else { return nil }
-                        return view.textInputResponder(id: session.fields.preferredID)
+                    screen.hostedTextInputResponder = { [weak screen, weak host] in
+                        guard let host, let view = screen?.loomView else { return nil }
+                        return view.textInputResponder(id: host.fields.preferredID)
                     }
                 }
             )
-        }
-        LoomScreenRegistry.registerScreen("auth.email", bundle: .module) { _, arguments in
-            guard let session = arguments.native("session", as: Auth_EmailSession.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(libraries: session.libraries, layers: AuthLoomMedia.layers)
-        }
-        LoomScreenRegistry.registerScreen("auth.word", bundle: .module) { _, arguments in
-            guard let session = arguments.native("session", as: Auth_WordSession.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(libraries: session.libraries, layers: AuthLoomMedia.layers)
-        }
-        LoomScreenRegistry.registerScreen("auth.qr", bundle: .module) { _, arguments in
-            guard let session = arguments.native("session", as: Auth_TokenSession.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(libraries: session.libraries, layers: AuthLoomMedia.layers, images: session)
         }
     }
 }

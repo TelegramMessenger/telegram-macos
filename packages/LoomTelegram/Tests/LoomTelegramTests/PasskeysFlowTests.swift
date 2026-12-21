@@ -5,13 +5,15 @@ import XCTest
 
 final class PasskeysFlowTests: XCTestCase {
     private final class Calls {
-        var limit: Int?
-        var limitsRead = 0
+        var limitUpdate: ((Value) -> Void)?
+        var limit: Int? { didSet { limitUpdate?(limit.map(Value.int) ?? .null) } }
+        var limitKeys: [String] = []
         var creations: [Int: (Value) -> Void] = [:]
-        var deletions: [Value] = []
+        var deletions: [String] = []
         var deleteReply: ((Value) -> Void)?
+        var deleteFailure: ((Value) -> Void)?
         var cancelledCreations: [Int] = []
-        var cancelledDeletions: [Value] = []
+        var cancelledDeletions = 0
         var menus: [[Value]] = []
         var confirmations: [[Value]] = []
         var alerts: [String] = []
@@ -25,27 +27,29 @@ final class PasskeysFlowTests: XCTestCase {
     private func screen(_ calls: Calls, items: [Value] = []) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let path = "PasskeysUI/Sources/PasskeysUI/Loom/settings.privacy.passkeys.loom"
+        let path = "SettingsUI/Sources/SettingsUI/Loom/settings.privacy.passkeys.loom"
         let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("passkeys.initial") { _, _, update in
             update(.list(items))
             return {}
         }
-        libraries.implement("passkeys.limit") { _ in
-            calls.limitsRead += 1
-            return calls.limit.map(Value.int) ?? .null
+        libraries.implementSource("account.config") { args, _, update in
+            calls.limitKeys.append(args[0].text)
+            calls.limitUpdate = update
+            update(calls.limit.map(Value.int) ?? .null)
+            return {}
         }
         libraries.implementSource("passkeys.create") { args, _, update in
             guard let attempt = args.first?.asInt, attempt > 0 else { return {} }
             calls.creations[attempt] = update
             return { calls.cancelledCreations.append(attempt) }
         }
-        libraries.implementSource("passkeys.delete") { args, _, update in
-            guard let request = args.first, request != .null else { return {} }
-            calls.deletions.append(request)
-            calls.deleteReply = update
-            return { calls.cancelledDeletions.append(request) }
+        libraries.implementAsync("passkeys.delete") { args, call in
+            calls.deletions.append(args[0].text)
+            calls.deleteReply = { call.reply($0) }
+            calls.deleteFailure = { call.fail($0) }
+            call.onCancel { calls.cancelledDeletions += 1 }
         }
         libraries.implementAction("ui.menu") { args, _ in calls.menus.append(args) }
         libraries.implementAction("ui.confirm") { args, _ in calls.confirmations.append(args) }
@@ -84,6 +88,26 @@ final class PasskeysFlowTests: XCTestCase {
         _ = runtime.flush()
     }
 
+    private func settle(_ runtime: LoomRuntime, _ deliver: () -> Void) {
+        let delivered = XCTestExpectation(description: "Delete settled")
+        deliver()
+        DispatchQueue.main.async { delivered.fulfill() }
+        XCTAssertEqual(XCTWaiter.wait(for: [delivered], timeout: 1), .completed)
+        _ = runtime.flush()
+    }
+
+    private func pendingRow(_ runtime: LoomRuntime, id: String) -> Bool {
+        guard let row = elements(runtime, matching: { $0.style.id == id }).first else { return false }
+        var spinner = false
+        func visit(_ element: Element) {
+            if element.kind == .infiniteProgress { spinner = true }
+            element.children.forEach(visit)
+        }
+        visit(row)
+        XCTAssertEqual(row.style.busy, spinner)
+        return spinner
+    }
+
     private func creation(_ attempt: Int, _ status: String, passkey: Value = .null) -> Value {
         .record(["attempt": .int(attempt), "status": .string(status), "passkey": passkey])
     }
@@ -119,14 +143,13 @@ final class PasskeysFlowTests: XCTestCase {
         let runtime = try screen(calls, items: [passkey("mac"), passkey("phone")])
         calls.limit = 1
         primary(runtime)
-        XCTAssertEqual(calls.limitsRead, 1)
+        XCTAssertEqual(calls.limitKeys, ["passkeys_account_passkeys_max"])
         XCTAssertEqual(calls.alerts, ["Passkeys.MaxLimitReached"])
         XCTAssertTrue(calls.creations.isEmpty)
         XCTAssertEqual(runtime.value(of: "createEnabled"), .bool(true))
 
         calls.limit = 3
         primary(runtime)
-        XCTAssertEqual(calls.limitsRead, 2)
         XCTAssertEqual(calls.creations.keys.sorted(), [1])
     }
 
@@ -160,16 +183,32 @@ final class PasskeysFlowTests: XCTestCase {
         XCTAssertEqual(calls.confirmations, [[.string("deleteConfirmed"), .string("Passkeys.DeleteTitle"), .string("Passkeys.DeleteConfirmation"), .string("Passkeys.Delete"), .bool(false), .string("Modal.Cancel")]])
         XCTAssertTrue(calls.deletions.isEmpty)
 
-        for (index, status) in ["failed", "cancelled", "deleted"].enumerated() {
+        let outcomes: [(LoomRuntime) -> Void] = [
+            { runtime in self.settle(runtime) { calls.deleteReply?(.bool(false)) } },
+            { runtime in self.settle(runtime) { calls.deleteFailure?(.string("network")) } },
+            { runtime in self.settle(runtime) { calls.deleteFailure?(.string("cancelled")) } },
+            { runtime in self.settle(runtime) { calls.deleteReply?(.bool(true)) } },
+        ]
+        for (index, outcome) in outcomes.enumerated() {
+            XCTAssertFalse(pendingRow(runtime, id: "mac"))
             XCTAssertTrue(runtime.handle("deletePicked", [.string("mac")]))
             XCTAssertTrue(runtime.handle("deleteConfirmed"))
             _ = runtime.flush()
-            let request = Value.record(["id": .string("mac"), "attempt": .int(index + 1)])
-            XCTAssertEqual(calls.deletions.last, request)
-            calls.deleteReply?(.record(["request": request, "status": .string(status)]))
+            XCTAssertEqual(calls.deletions.count, index + 1)
+            XCTAssertEqual(calls.deletions.last, "mac")
+            XCTAssertEqual(runtime.value(of: "busy"), .string("mac"))
+            XCTAssertTrue(pendingRow(runtime, id: "mac"))
+            let confirmations = calls.confirmations.count
+            XCTAssertTrue(runtime.handle("deletePicked", [.string("mac")]))
+            XCTAssertTrue(runtime.handle("deleteConfirmed"))
+            _ = runtime.flush()
+            XCTAssertEqual(calls.confirmations.count, confirmations)
+            XCTAssertEqual(calls.deletions.count, index + 1)
+            outcome(runtime)
+            XCTAssertEqual(runtime.value(of: "busy"), .string(""))
         }
-        XCTAssertEqual(calls.deletions.count, 3)
-        XCTAssertEqual(calls.alerts, ["UnknownError"])
+        XCTAssertEqual(calls.deletions.count, 4)
+        XCTAssertEqual(calls.alerts, ["UnknownError", "UnknownError"])
         XCTAssertEqual(runtime.value(of: "items"), .list([]))
         XCTAssertEqual(elements(runtime) { $0.kind == .media }.first?.style.height, 100)
     }
@@ -183,15 +222,17 @@ final class PasskeysFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("deletePicked", [.string("mac")]))
         XCTAssertTrue(runtime.handle("deleteConfirmed"))
         _ = runtime.flush()
-        let request = try XCTUnwrap(calls.deletions.last)
+        XCTAssertEqual(calls.deletions, ["mac"])
 
         XCTAssertTrue(runtime.handle("close"))
         _ = runtime.flush()
         XCTAssertEqual(calls.results, [.null])
         XCTAssertEqual(calls.cancelledCreations, [1])
-        XCTAssertEqual(calls.cancelledDeletions, [request])
+        XCTAssertEqual(calls.cancelledDeletions, 0)
+        runtime.cancelPendingAwaits()
+        XCTAssertEqual(calls.cancelledDeletions, 1)
         calls.creations[1]?(creation(1, "created", passkey: passkey("late")))
-        calls.deleteReply?(.record(["request": request, "status": .string("failed")]))
+        settle(runtime) { calls.deleteReply?(.bool(true)) }
         XCTAssertEqual(runtime.value(of: "items"), .list([mac]))
         XCTAssertTrue(calls.alerts.isEmpty)
     }

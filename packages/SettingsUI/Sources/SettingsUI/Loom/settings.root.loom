@@ -1,40 +1,72 @@
+title "Telegram.AccountViewController"
+meta containerCornerRadius = 0
+meta fitLayer = "inline"
+meta measureOutsideScrollState = "measureSettings"
+meta containerBottomState = "bottomInset"
+meta navigationOptionsState = "navigation"
 meta analytics = "settings"
 meta background = "clear"
+meta containerBackground = "listBackground"
 meta structuralAnimation = 0.2
 meta acceptsFocus = false
 meta ready = "data"
+meta readyWithoutTimeout = true
 
 import ui
+import navigate
 import settingsRoot
-import settingsSearch
-import tonFunding
+import account
+import "./settings.peer-title.shared.loom"
+import "./settings.search.text.loom"
+import haptic
+import app
+import theme
 
 state data = ["ready": false] from settingsRoot.state()
+state expandedPreferences = false
 state destination = nil from settingsRoot.destination()
+state appInfo = nil from app.info()
+state fills = nil from theme.components([.background, .card])
+state statusEffect = nil from settingsRoot.statusEffect()
+state statusFlying = false
+state statusBounce = 0
 state selected = ""
 state query = ""
 state searching = false
+state measureSettings = accountInfoLayout == 1
 state searchAnimated = true
 state searchFade = true
 state hasResponder = false
+state searchEscapeHandled = false
 state folders = nil
 state backingScale = 0
+state settingsOffset = 0
 state bottomInset = 0
-state searchInput = nil from settingsSearch.results()
+state navigation = ["back": false, "focus": false]
+state hasAppeared = false
+state searchInput = nil from account.settingsCatalog(!searching ? "off" : query == "" ? "recent" : "all")
 state results = nil
+state resultRounds = 0
 state recentOrder = []
+state pendingLogoutAccount = nil
+state opening = ""
 let searchIdNamespace = 4294967296
 let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq"]
 
 let sections = [
-    "settings.data_storage": "data", "stickers.installed": "stickers", "settings.general": "general",
-    "passport.main": "passport", "premium.boarding": "business", "settings.language": "language",
+    "settings.shortcuts": "shortcuts", "calls.settings": "calls", "settings.litemode": "power", "settings.data_storage": "data", "stickers.installed": "stickers", "settings.general": "general",
+    "premium.boarding": "business", "settings.language": "language",
     "settings.appearance": "appearance", "settings.notifications": "notifications", "settings.privacy": "privacy",
     "settings.sessions": "sessions", "proxy.list": "proxy", "settings.editAccountInfo": "info",
     "settings.folders": "filters", "settings.appupdate": "update"
 ]
 
-func selectedSection() = destination.ownProfile ? "stories" : destination.businessChat ? "business"
+let directSections = ["general", "notifications", "data", "sessions", "appearance", "language", "stickers"]
+
+func directScreen(id) = contains(directSections, id) ? find(keys(sections), screen => sections[screen] == id) : nil
+
+func accountProfileRow() = accountInfoLayout == 1 ? "myAccount" : "stories"
+func selectedSection() = destination.ownProfile ? accountProfileRow() : destination.businessChat ? "business"
     : (sections[destination.screen] ?? (startsWith(destination.screen, "business.") ? "business" : ""))
 
 func trustLabel(account) = account.scam ? l10n("VoiceOver.Common.Scam") : account.fake ? l10n("VoiceOver.Common.Fake")
@@ -48,16 +80,6 @@ func unreadBadge(count) {
     return count < 1000 ? str(count) : str(floor(tenths / 10)) + (digit == 0 ? "" : data.decimalSeparator + str(digit)) + suffix
 }
 
-func fullUserTitle(user) {
-    let first = user.firstName
-    let last = user.lastName
-    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
-    let phone = user.phone ?? ""
-    return user.anonymous ? l10n("ChatList.AuthorHidden")
-        : first == nil && last == nil ? l10n("Peer.DeletedUser")
-        : name != "" ? name : phone != "" ? phone : " "
-}
-
 func accountTitle(account) {
     let user = account.user
     let first = user.firstName ?? ""
@@ -68,19 +90,48 @@ func accountTitle(account) {
         : user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " "
 }
 
+func tonAmount(nanotons) = formatUnits(nanotons, 9, 2, 0, ".", ",")
+
+func statusImage(peer, big) = peer.statusKey == nil ? peer.mark : "settingsRootStatus:\(peer.statusKey):\(big ? 1 : 0):\(data.g):\(peer.statusRevision)"
+func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
+
+func shownPhone(phone) = phone == "" ? "" : (app.formatPhone(phone) ?? "") == "" ? phone : app.formatPhone(phone)
+
 func contactDetails(header) {
-    let phone = header.formattedPhone ?? header.user.phone ?? ""
+    let phone = shownPhone(header.user.phone ?? "")
     let username = header.username ?? ""
     return username == "" ? phone : (phone == "" ? "" : phone + "\n") + "@" + username
 }
 
-func walletAmount(amount, separator) {
-    let fraction = split(amount, separator)[1]
-    return fraction == nil ? amount + separator + "00" : count(fraction) == 1 ? amount + "0" : amount
+func groupWalletDigits(digits, separator) {
+    let split = count(digits) - 3
+    return split <= 0 ? digits : groupWalletDigits(substring(digits, 0, split), separator) + separator + substring(digits, split)
 }
 
+func walletAmount(balance, decimalSeparator, groupingSeparator) {
+    let digits = padStart(str(balance), 10, "0")
+    let split = count(digits) - 9
+    return balance == nil || parseDouble(balance) <= 10000000 ? "" :
+        groupWalletDigits(substring(digits, 0, split), groupingSeparator) + decimalSeparator + substring(digits, split, split + 2)
+}
+
+func showsWallet() = data.walletInstalled && data.walletAvailable
+func showsPremium() = !(data.premiumBlocked ?? false)
+func showsStars() = showsPremium() && !(data.starsBlocked ?? false) && data.stars != nil
+func showsUpdate() = !data.support && data.update != nil
+func notificationsDenied() = data.notifications == "denied"
+func walletBot(bot) = data.walletInstalled && data.testingEnvironment && lower(bot.username ?? "") == "wallet"
+func botIcon(bot) = bot.icon ?? "bot:cap"
+func shownBots() = filter(data.bots ?? [], bot => bot.inSettings != false && !walletBot(bot) && (botIcon(bot) == "bot:cap" || bot.iconReady != false))
+func showsGramEarnings() = showsPremium() && data.nanotons != nil && (data.nanotons > 0 || data.hasTonTransactions != false)
+
 func proxyText(proxy) = !proxy.enabled ? l10n("AccountSettings.Proxy.Disabled")
-    : proxy.online ? l10n("AccountSettings.Proxy.Connected") : l10n("AccountSettings.Proxy.Connecting")
+    : proxy.status == "online" ? l10n("AccountSettings.Proxy.Connected") : l10n("AccountSettings.Proxy.Connecting")
+
+func versionText() = appInfo == nil || (appInfo.channel ?? "") == "" ? "" : "\(appInfo.version).\(appInfo.build) \(appInfo.channel)"
+func cardRadius() = fills == nil || fills[0] != fills[1] ? 20 : 0
+func storyMuted() = data.monochrome ? "darkGrayText" : nil
+func showsProxy() = (data.proxy?.servers ?? 0) > 0
 
 func starsText(stars) {
     let units = parseDouble(stars.units)
@@ -88,7 +139,28 @@ func starsText(stars) {
     return stars.units > 0 ? fixed(total, total % 1 == 0 ? 0 : 2) : ""
 }
 
-func accountRows(accounts, current) = current == nil ? accounts : [current] + accounts
+func currentAccountId() = data.accountPicker?.currentId ?? data.currentAccount.id
+
+func accountRows() {
+    let accounts = data.accounts ?? []
+    let current = currentAccountId()
+    let others = data.accountPicker == nil ? accounts : filter(accounts, account => account.id != current)
+    let currentRow = data.accountPicker == nil ? data.currentAccount
+        : data.accountPicker.hiddenChatsPrivate ? first(accounts, account => account.id == current) : nil
+    return currentRow == nil ? others : [currentRow] + others
+}
+
+func canAddAccount() = data.accountPicker == nil ? data.addAccountCount != nil
+    : count(data.accounts ?? []) < data.accountPicker.normalLimit + (data.accountPicker.premiumBlocked ? 0 : 1)
+
+func accountAdditionAction() {
+    let accounts = data.accounts ?? []
+    return count(accounts) == data.accountPicker.normalLimit && !any(accounts, account => account.premium)
+        ? "showAccountLimit" : "beginAddingAccount"
+}
+
+func promptsForAccountProtection() = data.accountProtection == nil ? data.show2Fa
+    : data.accountProtection.setupRequested && data.accountProtection.passwordNotConfigured
 
 func updateText(update) = update.status == "downloading" ? "\(update.percent)%"
     : update.status == "version" ? "\(update.displayVersion).\(update.buildVersion)"
@@ -110,7 +182,17 @@ func dictatorText(dictator) {
 
 func statusSet() = data.isPremium && data.header.emojiStatus
 
-func icon(name) = "settingsRoot:\(data.g):\(name)"
+let rowIcons = ["settingsGeneral": "icon.settingsGeneral", "settingsGeneralActive": "icon.settingsGeneralActive", "settingsStories": "icon.settingsStories", "settingsStoriesActive": "icon.settingsStoriesActive", "settingsProxy": "icon.settingsProxy", "settingsProxyActive": "icon.settingsProxyActive", "settingsStickers": "icon.settingsStickers", "settingsStickersActive": "icon.settingsStickersActive", "settingsNotifications": "icon.settingsNotifications", "settingsNotificationsActive": "icon.settingsNotificationsActive", "settingsLanguage": "icon.settingsLanguage", "settingsLanguageActive": "icon.settingsLanguageActive", "settingsAppearance": "icon.settingsAppearance", "settingsAppearanceActive": "icon.settingsAppearanceActive", "settingsSecurity": "icon.settingsPrivacy", "settingsSecurityActive": "icon.settingsPrivacyActive", "settingsStorage": "icon.settingsStorage", "settingsStorageActive": "icon.settingsStorageActive", "settingsSessions": "icon.settingsSessions", "settingsSessionsActive": "icon.settingsSessionsActive", "settingsPassport": "icon.settingsPassport", "settingsPassportActive": "icon.settingsPassportActive", "settingsBusiness": "icon.settingsBusiness", "settingsBusinessActive": "icon.settingsBusinessActive", "settingsWallet": "icon.settingsWallet", "settingsWalletActive": "icon.settingsWalletActive", "settingsFaq": "icon.settingsFaq", "settingsFaqActive": "icon.settingsFaqActive", "settingsAskQuestion": "icon.settingsAskQuestion", "settingsAskQuestionActive": "icon.settingsAskQuestionActive", "settingsFilters": "icon.settingsFilters", "settingsFiltersActive": "icon.settingsFiltersActive", "settingsUpdate": "icon.settingsUpdate", "settingsUpdateActive": "icon.settingsUpdateActive", "settingsPremium": "icon.settingsPremium", "settingsStars": "icon.settingsStars", "account_set_status": "icon.account_set_status", "account_change_status": "icon.account_change_status", "account_settings_set_password": "icon.account_settings_set_password", "account_add_account": "icon.account_add_account", "headerNext": "icon.headerNext"]
+
+func toned(name) = data.monochrome ? "gray:" + name : name
+func icon(name) = rowIcons[name] ?? (name == "money" ? toned("icon.settingsMoney")
+    : name == "notificationsDenied" ? toned("theme:Icon_MessageSentFailed")
+    : name == "profileColor" ? "theme:Icon_ChannelFeature_CoverColor:accent"
+    : name == "giftMask" ? "theme:Icon_Settings_GiftPremium"
+    : name == "bot:cap" ? "theme:Icon_Settings_BotCap"
+    : name == "dictator" && data.dictatorIcon == false ? "icon.settingsAskQuestion"
+    : "settingsRoot:\(data.g):\(name)")
+func greysHostedIcon(name) = name == "dictator" && data.monochrome && data.dictatorIcon != false
 
 func updateRecentOrder(previous, stored) {
     let ids = unique(stored)
@@ -119,8 +201,9 @@ func updateRecentOrder(previous, stored) {
 
 func recentSearchItems(items, order) {
     let languageSettingsId = 10 * searchIdNamespace
-    let byId = groupBy(items, item => item.id)
-    return filter(map(order, id => last(byId[id])), item => item != nil && !(parseInt(item.id) > languageSettingsId && parseInt(item.id) < languageSettingsId + searchIdNamespace))
+    let byId = count(order) > 10 ? groupBy(items, "id") : nil
+    let matches = byId == nil ? map(order, id => last(filterEq(items, "id", id))) : map(order, id => last(byId[id]))
+    return filter(matches, item => item != nil && !(parseInt(item.id) > languageSettingsId && parseInt(item.id) < languageSettingsId + searchIdNamespace))
 }
 
 func matchedSearchItems(items, faq) {
@@ -132,226 +215,568 @@ func matchedSearchItems(items, faq) {
 
 func searchItems(result) = result.recentIds == nil ? matchedSearchItems(result.items ?? [], result.faq) : recentSearchItems(result.items, recentOrder)
 
+func searchMatches(items, terms, offset) = filter(map(items ?? [], (item, i) => [...item, "at": offset + i]),
+    item => matchesSettingsTokens(app.wordTokens(indexedText(item)), terms))
+
+func matchedSearchInput(input) {
+    let terms = app.wordTokens(lower(query))
+    let size = count(input.items ?? [])
+    return count(terms) == 0 ? [...input, "items": [], "faq": []]
+        : [...input, "items": searchMatches(input.items, terms, 0), "faq": searchMatches(input.faq, terms, size)]
+}
+
+func searchTarget(id) {
+    let item = results == nil || results.recentIds != nil ? nil : find(results.items ?? [], i => i.id == id) ?? last(filterEq(results.faq ?? [], "id", id))
+    return item == nil ? nil : item.at
+}
+
 on change(name) {
     if name == "destination" { selected = selectedSection() }
-    if name == "searchInput" {
+    if name == "statusEffect" && statusEffect != nil && !data.liteEmojiEffects {
+        statusFlying = statusEffect.rect != nil
+        settingsRoot.statusFlight(statusEffect.fileId, statusEffect.rect)
+    }
+    if name == "searchInput" || (name == "query" && searching && query != "" && searchInput != nil && searchInput.recentIds == nil) {
         if searchInput == nil {
             recentOrder = []
             results = nil
+            resultRounds = 0
         } else {
             if searchInput.recentIds != nil {
                 recentOrder = updateRecentOrder(recentOrder, searchInput.recentIds)
             }
             if searchInput.items != nil {
-                results = searchInput
+                results = searchInput.recentIds != nil ? searchInput : matchedSearchInput(searchInput)
+                resultRounds = resultRounds + 1
             }
         }
     }
 }
 
-on open(id) { settingsRoot.open(id) }
-on menu(id) { settingsRoot.menu(id) }
+on statusLanded() {
+    let flew = statusFlying
+    statusFlying = false
+    statusBounce = statusBounce + 1
+    if flew {
+        haptic.tap("levelChange")
+    }
+}
 
-component Gap(height) { Spacer().frame(height: height) }
+func headerActions() {
+    let compact = accountInfoLayout == 1
+    let accounts = data.accounts ?? []
+    let room = !compact || data.accountPicker == nil || count(accounts) < data.accountPicker.normalLimit || any(accounts, account => account.premium)
+    let add = !data.support && canAddAccount() && room ? [["id": "addAccount", "title": l10n("AccountSettings.AddAccount"), "icon": compact ? "menu_add_member" : "menu_add"]] : []
+    let edit = !data.support ? [["id": "headerEdit", "title": compact ? l10n("AccountSettings.EditProfileMenu") : l10n("EditAccount.Title"), "icon": "menu_edit"]] : []
+    let more = compact ? [] : [["id": "togglePreferences", "title": expandedPreferences ? l10n("Appearance.Settings.ShowLess") : l10n("Appearance.Settings.ShowMore"), "icon": "menu_gear"]]
+    return add + edit + more + [["id": "headerLogout", "title": compact ? l10n("LogoutOptions.Title") : l10n("AccountSettings.Logout"), "icon": "menu_leave", "destructive": true]]
+}
+
+on headerAction(id) {
+    if id == "togglePreferences" && accountInfoLayout != 1 { expandedPreferences = !expandedPreferences }
+    else if any(headerActions(), item => item.id == id) { emit("open", id) }
+}
+
+on open(id) {
+    if id == "headerMenu" {
+        if accountInfoLayout == 1 { ui.menu("headerAction", headerActions(), "", ["trailingAnchor": "account-edit", "anchorX": 48, "anchorY": 37]) }
+        else { ui.menu("headerAction", headerActions()) }
+    } else if id == "passport" {
+        ui.info(l10n("Passport.NotSupported"))
+    } else if id == "addAccount" && data.accountPicker != nil {
+        if !data.support && canAddAccount() { settingsRoot.open(accountAdditionAction()) }
+    } else if id == "calls" || id == "power" || id == "shortcuts" {
+        ui.open(find(keys(sections), screen => sections[screen] == id))
+    } else if id == "features" {
+        navigate.url("https://t.me/TelegramTips")
+    } else if id == "faq" {
+        if opening == "" {
+            opening = id
+            try { await settingsRoot.openHelp("faq", false) } catch err { }
+            opening = ""
+        }
+    } else if id == "ask" {
+        emit("ask", id, false)
+    } else if id == "about" {
+        ui.copy(versionText(), l10n("Context.Alert.Copied"))
+    } else if id == "wallet" {
+        try { await settingsRoot.openWallet() } catch err {
+            if err == "unavailable" { ui.toast(l10n("Account.ViewController.WalletUnavailable")) }
+        }
+    } else {
+        let screen = directScreen(id)
+        if screen != nil { settingsRoot.openScreen(screen) } else if id == "privacy" && data.lockdown { settingsRoot.open(id, "lockdown") } else { settingsRoot.open(id) }
+    }
+}
+on appear() { emit("attach") }
+on willAppear() {
+    emit("prepare")
+    if hasAppeared { emit("refresh") }
+    hasAppeared = true
+}
+on appeared() { emit("activate") }
+on reappear() { emit("activate") }
+on willDisappear() { emit("hide") }
+on navigationWillChange() { emit("destination") }
+on focusSearch(text) { emit("focus", text) }
+on scrollToTop() { emit("scroll") }
+on scrollUp(clicks, support) {
+    if searching {
+        settingsRoot.open("searchDismiss")
+    } else {
+        if clicks == 5 && !support { settingsRoot.open("developer") }
+        settingsRoot.open("scrollToTop")
+    }
+}
+on searchEscape(focused, hasQuery, editor) {
+    let action = data.modal ? (editor || focused || searching || hasQuery ? "searchClearAndDismiss" : nil)
+        : editor ? "searchClearAndDismiss" : !focused ? "searchFocus" : hasQuery ? "searchDismiss" : nil
+    searchEscapeHandled = action != nil
+    if action != nil { settingsRoot.open(action) }
+}
+on searchOpen(id) {
+    if opening == "" {
+        opening = id
+        var next = nil
+        try { next = await account.openSetting(id, searchTarget(id)) } catch err { }
+        opening = ""
+        if next == "ask" { emit("ask", id, true) }
+    }
+}
+on ask(anchor, fromSearch) {
+    if opening == "" {
+        let choice = await ui.choose(l10n("Account.Confirm.AskQuestion"), l10n("Account.Confirm.GoToFaq"))
+        if choice != nil && opening == "" {
+            opening = anchor
+            try { await settingsRoot.openHelp(choice == 1 ? "faq" : "support", fromSearch) } catch err { }
+            opening = ""
+        }
+    }
+}
+on avatarMenu(choice) {
+    if choice == "openPhoto" { settingsRoot.open("info-photo") }
+}
+on accountMenu(choice) {
+    if choice.action == "open" {
+        settingsRoot.open("accountWindow:" + choice.id)
+    } else if choice.action == "delete" {
+        pendingLogoutAccount = choice.id
+        ui.confirm("confirmLogoutAccount", l10n("Account.Confirm.Logout"), l10n("Account.Confirm.LogoutText"), l10n("LogoutOptions.LogOut"), true)
+    }
+}
+on confirmLogoutAccount() {
+    let id = pendingLogoutAccount
+    pendingLogoutAccount = nil
+    if id != nil { settingsRoot.open("accountLogout:" + id) }
+}
+
+component GeneralPreference() {
+    SectionRow(id: "general", title: l10n("AccountSettings.General"), image: "settingsGeneral", active: "settingsGeneralActive")
+}
+component NotificationsPreference() {
+    SectionRow(id: "notifications", title: l10n("AccountSettings.Notifications"), image: "settingsNotifications", active: "settingsNotificationsActive", trailing: notificationsDenied() ? "notificationsDenied" : "", next: !notificationsDenied())
+}
+component PrivacyPreference() {
+    let lockdownText = data.lockdown && !symbolAvailable("lock.shield.fill") ? l10n("Account.ViewController.On") : ""
+    SectionRow(id: "privacy", title: l10n("AccountSettings.PrivacyAndSecurity"), image: "settingsSecurity", active: "settingsSecurityActive", value: lockdownText, trailing: data.lockdown && lockdownText == "" ? "lockdown" : "")
+}
+component DataPreference() {
+    SectionRow(id: "data", title: l10n("AccountSettings.DataAndStorage"), image: "settingsStorage", active: "settingsStorageActive")
+}
+component SessionsPreference() {
+    SectionRow(id: "sessions", title: l10n("PrivacySettings.ActiveSessions"), image: "settingsSessions", active: "settingsSessionsActive", value: data.sessions > 0 ? "\(data.sessions)" : "", next: data.sessions > 0)
+}
+component AppearancePreference() {
+    SectionRow(id: "appearance", title: l10n("AccountSettings.Theme"), image: "settingsAppearance", active: "settingsAppearanceActive")
+}
+component LanguagePreference() {
+    SectionRow(id: "language", title: l10n("AccountSettings.Language"), image: "settingsLanguage", active: "settingsLanguageActive", value: data.language)
+}
+component StickersPreference() {
+    SectionRow(id: "stickers", title: l10n("AccountSettings.StickersAndEmoji"), image: "settingsStickers", active: "settingsStickersActive")
+}
+component FiltersPreference() {
+    if data.filters != false { SectionRow(id: "filters", title: l10n("AccountSettings.Filters"), image: "settingsFilters", active: "settingsFiltersActive") }
+}
+
+component Gap(height, joined = false) { SettingsRootGap(height: height, joined: joined) }
+
+component GiftTile(market) {
+    SettingsGiftGlyph(mask: icon("giftMask"), market: market, sendGiftColor: data.monochrome ? "#959595ff" : nil, giftMarketColors: data.monochrome ? ["#969696ff", "#b8b8b8ff"] : nil).margin(trailing: 10)
+}
 
 component SectionRow(id, title, image, active = "", value = "", trailing = "", after = false, isNew = false, next = true, color = "text", imageColumn = nil, iconSize = 0) {
-    HStack(spacing: 0) {
+    SettingsSectionRowFrame(selected: selected == id) {
         if image != "" {
             let name = icon(selected == id && active != "" ? active : image)
-            if iconSize > 0 {
-                Image(name).frame(width: iconSize, height: iconSize).margin(trailing: 10)
-            } else if imageColumn == nil {
-                Image(name).padding(trailing: 10)
+            if image == "settingsGiftMarket" || image == "settingsSendGift" {
+                GiftTile(market: image == "settingsGiftMarket")
+            } else if startsWith(image, "bot:") && image != "bot:cap" {
+                BotIconPlate(name: name).margin(trailing: 10)
+            } else if image == "money" {
+                Icon(name: name, size: 24).margin(trailing: 10)
+            } else if greysHostedIcon(image) {
+                Picture(name: name).contentMode("fit").grayscale(linear: true).accessibility(role: "none").padding(trailing: 10)
             } else {
-                HStack(spacing: 0) { Image(name); Spacer() }.frame(width: imageColumn)
+                SettingsSectionIcon(image: image, name: name, iconSize: iconSize, imageColumn: imageColumn)
             }
         }
         if !after {
-            Text(title).font(size: 14).color(selected == id ? "accentText" : color).lineLimit(1).padding(bottom: 1)
+            SettingsSectionRowTitle(title: title, isSelected: selected == id, color: color)
         } else {
             HStack(spacing: 0, alignment: .top) {
-                Text(title).font(size: 14).color(selected == id ? "accentText" : color).lineLimit(1).padding(bottom: 1)
+                SettingsSectionRowTitle(title: title, isSelected: selected == id, color: color, compact: true)
                 ZStack(alignment: .topLeading) {
-                    NewBadge()
+                    TitleBadge(text: l10n("Badge.New"))
                 }.frame(height: 0).margin(leading: 8).id("\(id)-badge")
             }
         }
         Spacer()
         if selected != id {
-            if value != "" { Text(value).font(size: 14).color(.secondary).lineLimit(1).padding(leading: 16, bottom: 1) }
-            if trailing != "" { Image(icon(trailing)).padding(leading: 6) }
-            if isNew { NewBadge().margin(leading: 6) } else if next { RowNext() }
+            if value != "" { SettingsRowValue(text: value).lineLimit(1).padding(leading: 16, bottom: 1) }
+            if trailing == "lockdown" { Glyph(name: "lock.shield.fill", color: .accent).symbol(size: 15, weight: .semibold).accessibility(role: "none").padding(leading: 6) }
+            else if trailing != "" && trailing != "shortcuts" { Icon(name: icon(trailing)).padding(leading: 6) }
+            if trailing == "shortcuts" {
+                SettingsSectionIcon(image: "shortcuts", name: "keyboard").onTap { emit("open", "shortcuts") }.accessibility(l10n("GeneralSettings.Shortcuts"), role: "button").id("shortcuts")
+            } else if isNew { TitleBadge(text: l10n("Badge.New")).margin(leading: 6) } else if next { RowTrailing(pending: opening == id) { RowNext() } }
         }
-    }.padding(h: rowInset).frame(height: 41).fillWidth().background(selected == id ? "accent" : "#00000000").cornerRadius(20).pressColor(selected == id ? "accent" : "highlight").onTap { emit("open", id) }.onMenu { emit("menu", id) }.accessibility(title, role: "button", value: value, selected: selected == id).id(id)
+    }.onTap { emit("open", id) }.onMenu {}.accessibility(title, role: "button", value: value, selected: selected == id).busy(opening == id).id(id)
 }
 
-component NewBadge() {
-    HStack(spacing: 0) {
-        Text(l10n("Badge.New")).font(size: 11, weight: "bold", design: "rounded").color("accentText").lineLimit(1)
-    }.justify(.center).pixelCenter("round").padding(h: 3, v: 2).background("accent").cornerRadius(5).accessibility(role: "none")
-}
-
-component UnreadBadge(text) {
-    HStack(spacing: 0) {
-        Text(text).font(size: 11, weight: .semibold).color("accentText").lineLimit(1)
-    }.justify(.center).pixelCenter("round").padding(h: 4).frame(minWidth: 20, height: 20).background("accent").cornerRadius(10, curve: "drawn").accessibility(role: "none")
-}
-
-component AccountRow(a) {
+component AccountRow(a, isCurrent = false) {
     let trust = trustLabel(a)
     let name = accountTitle(a)
     let title = a.testing ? name + " [🤖]" : name
-    HStack(spacing: 0) {
-        Image(a.avatar).frame(width: 28, height: 28)
+    RowSurface(variant: .account) {
+        Avatar(image: a.avatar, size: 28)
         HStack(spacing: 0, alignment: .top) {
-            Text(title).font(size: 14).color(.text).lineLimit(1).padding(bottom: 1)
+            ListRowTitle(text: title).lineLimit(1)
             if a.markWidth > 0 {
-                Media(a.mark).frame(width: a.markWidth, height: 16)
+                Media(statusImage(a, false)).frame(width: a.markWidth, height: 16)
                     .margin(leading: 2, trailing: 25 - 2 - a.markWidth).offsetY(1).id("account-status:\(a.id)")
             }
         }.margin(leading: 10)
         Spacer()
-        if a.unread > 0 { UnreadBadge(text: unreadBadge(a.unread)) }
-    }.padding(h: rowInset).frame(height: 42).fillWidth().cornerRadius(20).pressOpacity(1).onTap { emit("open", "account:\(a.id)") }.onMenu { emit("menu", "account:\(a.id)") }.accessibility(trust == "" ? title : title + ", " + trust, role: "button").id("account:\(a.id)")
+        if a.unread > 0 { Counter(text: unreadBadge(a.unread)) }
+    }.pressOpacity(1).onTap { emit("open", "account:\(a.id)") }.onMenu {
+        if !isCurrent {
+            ui.menu("accountMenu", [
+                ["id": ["action": "open", "id": a.id], "title": l10n("Account.OpenInWindow"), "icon": "menu_open_profile"],
+                ["separator": true],
+                ["id": ["action": "delete", "id": a.id], "title": l10n("AccountSettings.DeleteAccount"), "destructive": true, "icon": "menu_delete"]
+            ])
+        }
+    }.accessibility(trust == "" ? title : title + ", " + trust, role: "button").id("account:\(a.id)")
 }
 
 component AccountHeader(header) {
     let hasStory = header.story.count > 0
-    let side = hasStory ? 54 : 60
-    let active = selected == "info"
+    let headerId = "info"
+    let active = selected == headerId
     let details = contactDetails(header)
     let title = fullUserTitle(header.user)
     let mark = header.markWidth > 0
-    ZStack(alignment: .leading) {
-        HStack(spacing: 0) {
-            Spacer().frame(width: hasStory ? 82 : 85)
-            VStack(spacing: 2, alignment: .leading) {
-                HStack(spacing: 0, alignment: .top) {
-                    Text(title).font(size: 14, weight: .medium).color(active ? "accentText" : "text").lineLimit(1).margin(top: mark ? 6 : 0).accessibility(role: "none").id("info-name")
-                    if mark {
-                        let image = active ? header.mark + ":selected" : header.mark
-                        let trailing = 45 - 3 - header.markWidth
-                        if header.premium {
-                            Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).pressOpacity(1)
-                                .onTap { emit("open", "info-status") }.accessibility(statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), role: "button").id("info-status")
-                        } else {
-                            Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).id("info-status")
-                        }
+    AccountCover(active: active, rounded: cardRadius() > 0, story: hasStory, next: icon("headerNext")) {
+        slot title(role, aligned) {
+            HStack(spacing: 0, alignment: .top) {
+                Label(text: title, role: role, tone: active ? "onAccent" : "primary").lineLimit(1).margin(top: mark && aligned != true ? 6 : 0).accessibility(role: "none").id("info-name")
+                if mark {
+                    let image = statusImage(header, true) + (active ? ":selected" : "")
+                    let trailing = 45 - 3 - header.markWidth
+                    let bounce = statusBounce
+                    let bounceScale = bounce > 0 ? [0.1, 0.183, 0.3636, 0.5662, 0.7467, 0.8854, 0.9785, 1.0318, 1.0549, 1.0581, 1.0501, 1.0375, 1.0245, 1.0135, 1.0053, 1.0001, 0.9973, 0.9962, 0.9963, 0.997, 0.9978, 0.9986, 0.9993, 0.9998, 1] : []
+                    if header.premium {
+                        Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).pressOpacity(1)
+                            .onTap { emit("open", "info-status") }.accessibility(statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), role: "button")
+                            .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
+                    } else {
+                        Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3)
+                            .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
                     }
                 }
-                Text(details).font(size: 13).color(active ? "accentText" : "secondary").lineLimit(4).accessibility(role: "none").id("info-details")
-            }.fillWidth()
-            Spacer().frame(width: hasStory ? 34 : 31)
+            }
         }
-        if !active {
-            Image(icon("headerNext")).alignSelf(.trailing).margin(trailing: 15).accessibility(role: "none")
+        slot details(split) {
+            if split == true {
+                let phone = shownPhone(header.user.phone ?? "")
+                VStack(spacing: 3, alignment: .leading) {
+                    if phone != "" { Label(text: phone, role: .lead).lineLimit(1).id("info-phone") }
+                    if (header.username ?? "") != "" { Label(text: "@" + header.username, role: .lead, tone: "secondary").lineLimit(1).id("info-username") }
+                }.accessibility(role: "none").id("info-details")
+            } else {
+                Label(text: details, role: .primary, tone: active ? "onAccent" : "secondary").lineLimit(4).accessibility(role: "none").id("info-details")
+            }
         }
-        ZStack {
-            Image(header.avatar).frame(width: side, height: side).id("info-avatar")
-            if header.video != "" {
-                for video in [header.video] key video {
-                    Media(video).frame(width: side, height: side)
+        slot avatar(size, leading) {
+            ProfileAvatarFrame(width: size, height: size, move: 0, interactive: true) {
+                ZStack {
+                    Avatar(image: avatarLetters(header.avatar, size >= 54 ? 22 : 13), size: hasStory ? size - 6 : size).id("info-avatar")
+                    if header.video != "" {
+                        for video in [header.video] key video {
+                            AccountHeaderVideo(source: "settingsRootVideo:\(headerId):\(video)", side: hasStory ? size - 6 : size)
+                        }
+                    }
+                    if hasStory {
+                        let story = header.story
+                        let muted = storyMuted()
+                        StoryRing(count: story.count, unseen: story.unseen, active: story.hasUnseen || story.close, close: story.close, live: story.live,
+                                  colors: muted == nil ? nil : ["accent", muted], closeColors: muted == nil ? nil : [muted, "accent"],
+                                  liveColors: muted == nil ? nil : ["accent", "accent"])
+                            .frame(width: size, height: size).transition(.bounce).id("info-story-ring")
+                    }
+                }.frame(width: size, height: size)
+            }.margin(leading: leading)
+                .onTap { emit("open", hasStory ? "info-story" : "info-photo") }.onMenu {
+                    if hasStory {
+                        ui.menu("avatarMenu", [["id": "openPhoto", "title": l10n("PeerInfo.Context.OpenPhoto"), "icon": "menu_shared_media"]])
+                    }
                 }
-            }
-            if hasStory {
-                let story = header.story
-                let muted = story.mutedColor
-                StoryRing(count: story.count, unseen: story.unseen, active: story.hasUnseen || story.close, close: story.close, live: story.live,
-                          colors: muted == nil ? nil : ["accent", muted], closeColors: muted == nil ? nil : [muted, "accent"],
-                          liveColors: muted == nil ? nil : ["accent", "accent"])
-                    .frame(width: 60, height: 60).transition(.bounce).id("info-story-ring")
-            }
-        }.frame(width: 60, height: 60).margin(leading: 16).pressScale(1.03).pressOpacity(1)
-            .onTap { emit("open", "info-avatar") }.onMenu { if hasStory { emit("menu", "info-avatar") } }
-            .accessibility(l10n("VoiceOver.Common.PhotoOf", title), role: "button").id("info-avatar-button")
-    }.frame(height: 90).fillWidth().background(active ? "accentSelect" : "card").cornerRadius(data.rounded ? 20 : 0)
-        .pressOpacity(1).onTap { emit("open", "info") }.accessibility(title, role: "button", value: details, selected: active).id("info").margin(h: 12)
+                .accessibility(l10n("VoiceOver.Common.PhotoOf", title), role: "button").id("info-avatar-button")
+        }
+    }
+        .pressOpacity(1).onTap { emit("open", accountInfoLayout == 1 && !data.support ? accountProfileRow() : "info") }.accessibility(title, role: "button", value: details, selected: active).id(headerId)
 }
 
-component EditButton() {
-    Button {
-        Text(l10n("Navigation.Edit")).font(size: 14, weight: .medium).color("accent").lineLimit(1).accessibility(role: "none")
-    }.spacing(0).padding(h: 5, v: 7).pressScale(1.03).pressOpacity(1)
-        .accessibility(l10n("EditAccount.Title"), role: "button")
-        .onTap { settingsRoot.open("headerEdit") }.onLongPress { }.id("account-edit")
+component ProfileActions(showExtras) {
+    if data.header != nil {
+        if data.isPremium {
+            SectionRow(id: "setStatus", title: statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), image: statusSet() ? "account_change_status" : "account_set_status", next: false, color: "accentIcon", imageColumn: 35)
+        }
+        if showExtras { SectionRow(id: "setProfileColor", title: l10n("AccountSettings.SetProfileColor"), image: "profileColor", next: false, color: "accentIcon", imageColumn: 35) }
+    }
 }
 
-component QrButton() {
-    ImageButton(image: "icon.settingsQrCode", width: 30, height: 30, scale: 1.03)
-        .accessibility(l10n("VoiceOver.Common.QRCode"), role: "button")
-        .onTap { settingsRoot.open("headerQr") }.onLongPress { }.id("account-qr-code")
+component AccountActions(showExtras) {
+    if !data.support {
+        for a in accountRows() key a.id { AccountRow(a: a, isCurrent: a.id == currentAccountId()) }
+        if canAddAccount() {
+            SectionRow(id: "addAccount", title: l10n("AccountSettings.AddAccount"), image: "account_add_account", next: false, color: "accentIcon", imageColumn: 35)
+        }
+    }
+    if showExtras || data.isPremium || (!data.support && (count(accountRows()) > 0 || canAddAccount())) {
+        Gap(height: 10)
+    }
+    SectionRow(id: "stories", title: l10n("AccountSettings.MyProfile"), image: "settingsStories", active: "settingsStoriesActive")
+    if showsWallet() {
+        SectionRow(id: "wallet", title: l10n("Account.ViewController.Money"), image: "money", value: walletAmount(data.walletBalance, data.decimalSeparator ?? ".", data.groupingSeparator ?? ","), after: true)
+    }
+    Gap(height: 10)
+    for b in shownBots() key b.id {
+        SectionRow(id: b.id, title: b.title, image: botIcon(b), active: botIcon(b), isNew: b.notActivated || b.disclaimer, iconSize: 24)
+    }
+    if showsProxy() {
+        Gap(height: 10, joined: count(shownBots()) == 0)
+        SectionRow(id: "proxy", title: l10n("AccountSettings.Proxy"), image: "settingsProxy", active: "settingsProxyActive", value: proxyText(data.proxy))
+    }
+    Gap(height: 10, joined: count(shownBots()) == 0 && !showsProxy())
+}
+
+component SettingsSections(showExtras, preferencesFirst) {
+    if !preferencesFirst { ProfileActions(showExtras: showExtras) }
+    if promptsForAccountProtection() {
+        Gap(height: 10)
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                SettingsIntroPanel(rounded: cardRadius() > 0) {
+                    HStack(spacing: 0, alignment: .top) {
+                        ZStack(alignment: .topLeading) {
+                            Icon(name: "theme:Icon_MessageSentFailed")
+                        }.frame(width: 16, height: 0).margin(trailing: 6)
+                        Label(text: l10n("AccountSettings.ProtectAccount.Title"), role: .headline)
+                        Spacer().frame(width: 8)
+                    }
+                    Label(text: l10n("AccountSettings.ProtectAccount.Info"))
+                }
+                RowSeparator()
+            }.id("protect-account")
+            SectionRow(id: "set2Fa", title: l10n("AccountSettings.ProtectAccount.Set"), image: "account_settings_set_password", next: false, color: "accentIcon", imageColumn: 35)
+        }
+        Gap(height: 10)
+    }
+    if !preferencesFirst { AccountActions(showExtras: showExtras) }
+    if data.skin.entry != nil {
+        SectionRow(id: "skin", title: data.skin.entry, image: "settingsAppearance", active: "settingsAppearanceActive")
+    }
+    if preferencesFirst {
+        if data.header != nil && !data.support { SectionRow(id: "myAccount", title: l10n("AccountSettings.MyAccount"), image: "settingsStories") }
+        NotificationsPreference()
+        PrivacyPreference()
+        SectionRow(id: "appearance", title: l10n("AccountSettings.ChatSettings"), image: "settingsAppearance")
+        FiltersPreference()
+        SectionRow(id: "general", title: l10n("AccountSettings.Advanced"), image: "settingsGeneral")
+        SectionRow(id: "calls", title: l10n("AccountSettings.SpeakersAndCamera"), image: "calls")
+        SectionRow(id: "power", title: l10n("AccountSettings.BatteryAndAnimations"), image: "power")
+        LanguagePreference()
+    } else if data.skin.order == nil {
+        GeneralPreference()
+        NotificationsPreference()
+        PrivacyPreference()
+        DataPreference()
+        SessionsPreference()
+        AppearancePreference()
+        LanguagePreference()
+        StickersPreference()
+        FiltersPreference()
+    } else {
+        for section in data.skin.order key section {
+            if section == "general" { GeneralPreference() }
+            else if section == "notifications" { NotificationsPreference() }
+            else if section == "privacy" { PrivacyPreference() }
+            else if section == "data" { DataPreference() }
+            else if section == "sessions" { SessionsPreference() }
+            else if section == "appearance" { AppearancePreference() }
+            else if section == "language" { LanguagePreference() }
+            else if section == "stickers" { StickersPreference() }
+            else if section == "filters" { FiltersPreference() }
+        }
+    }
+    if preferencesFirst { Gap(height: 20) } else { AdditionalPreferences() }
+    if showsPremium() {
+        SectionRow(id: "premium", title: l10n("AccountSettings.Premium"), image: "settingsPremium", active: "settingsPremium")
+        if showsStars() {
+            SectionRow(id: "stars", title: l10n("AccountSettings.Stars"), image: "settingsStars", active: "settingsStars", value: preferencesFirst ? replace(starsText(data.stars), ".", data.decimalSeparator ?? ".") : starsText(data.stars))
+        }
+        if showsGramEarnings() {
+            let amount = preferencesFirst ? formatUnits(data.nanotons, 9, 2, 0, data.decimalSeparator ?? ".", data.groupingSeparator ?? ",") : tonAmount(data.nanotons)
+            SectionRow(id: "ton", title: preferencesFirst ? l10n("StarGift.Marketplace.MyGrams") : l10n("Account.ViewController.GramEarnings"), image: preferencesFirst ? "grams" : "settingsWallet", active: "settingsWalletActive", value: data.nanotons > 0 ? amount : "")
+        }
+        SectionRow(id: "business", title: l10n("AccountSettings.TelegramBusiness"), image: "settingsBusiness", active: "settingsBusinessActive")
+        if data.giftMarketBuild && !preferencesFirst {
+            SectionRow(id: "giftMarket", title: l10n("AccountSettings.GiftMarket"), image: "settingsGiftMarket", active: "settingsGiftMarket", after: true)
+        }
+        SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: preferencesFirst ? "gift" : "settingsSendGift", active: "settingsSendGift")
+        Gap(height: 20)
+    }
+    SectionRow(id: "faq", title: l10n("AccountSettings.FAQ"), image: "settingsFaq", active: "settingsFaqActive", trailing: preferencesFirst ? "shortcuts" : "")
+    if preferencesFirst { SectionRow(id: "features", title: l10n("AccountSettings.TelegramFeatures"), image: "features") }
+    SectionRow(id: "ask", title: l10n("AccountSettings.AskQuestion"), image: "settingsAskQuestion", active: "settingsAskQuestionActive")
+    if !preferencesFirst || expandedPreferences { Gap(height: 20) }
+    if preferencesFirst && expandedPreferences {
+        DataPreference()
+        SessionsPreference()
+        StickersPreference()
+        if showsPremium() && data.giftMarketBuild {
+            SectionRow(id: "giftMarket", title: l10n("AccountSettings.GiftMarket"), image: "settingsGiftMarket", active: "settingsGiftMarket", after: true)
+        }
+        AdditionalPreferences()
+        ProfileActions(showExtras: showExtras)
+        AccountActions(showExtras: showExtras)
+    }
+    if data.dictator != nil && (!preferencesFirst || expandedPreferences) {
+        SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: dictatorText(data.dictator))
+        Gap(height: 20)
+    }
+    if showExtras {
+        HStack(spacing: 0) {
+            Label(text: versionText(), role: .secondary).lineLimit(1).offsetY(-1)
+            Spacer()
+        }.padding(h: rowInset).fillWidth().pressOpacity(1).onTap { emit("open", "about") }.accessibility(versionText(), role: "button").id("about")
+        Gap(height: 20)
+    }
+}
+
+component AdditionalPreferences() {
+    if showsUpdate() {
+        SectionRow(id: "update", title: l10n("AccountViewController.Update"), image: "settingsUpdate", active: "settingsUpdateActive", value: updateText(data.update))
+    }
+    Gap(height: 20)
+    if data.hasPassport && data.header != nil {
+        SectionRow(id: "passport", title: l10n("AccountSettings.Passport"), image: "settingsPassport", active: "settingsPassportActive")
+        Gap(height: 20)
+    }
 }
 
 component SettingsHeader() {
     let sidebar = folders.sidebar && folders.count > 0 && !(folders.count == 1 && folders.firstIsAllChats)
-    ZStack(alignment: .topLeading) {
-        if sidebar {
-            ZStack(alignment: .bottomLeading) { QrButton() }.padding(leading: 10, bottom: 1).frame(height: 40).fillWidth()
-        }
-        ZStack(alignment: .top) {
-            Text(l10n("AccountViewController.Title")).font(size: 14, weight: .medium).color(.text).lineLimit(1).smoothFonts(backingScale == 1).margin(top: 14).id("title")
-        }.frame(height: 40).fillWidth()
-        ZStack(alignment: .bottomTrailing) { EditButton() }.padding(trailing: 10).frame(height: 40).fillWidth()
-        HStack(spacing: 0) {
-            if !sidebar { QrButton().margin(leading: 10) }
-            ZStack {
-                ZStack {
-                    SearchField(l10n("SearchField.Search"), text: $query)
-                        .background(.card).border(.separator, 1, opacity: 0.75)
-                        .frame(height: 30).fillWidth().id("search")
-                        .onChange { settingsRoot.search(searching, newValue, hasResponder) }
-                        .onFocus {
-                            if hasResponder != responder {
-                                hasResponder = responder
-                                settingsRoot.searchResponder(responder)
-                            }
-                            if searching != focused {
-                                searchFade = animated
-                                searching = focused
-                                settingsRoot.search(focused, query, responder)
-                            }
-                        }
-                }.frame(height: 30).fillWidth()
-            }.frame(height: 30).fillWidth().margin(h: 10)
-        }.frame(height: 50).fillWidth().margin(top: 40)
-    }.frame(height: 90).fillWidth().id("header")
+    SettingsRootHeader(title: l10n("AccountViewController.Title"), hasCover: data.header != nil, modal: data.modal, sidebar: sidebar, smooth: backingScale == 1, searching: searching || query != "", scrolled: settingsOffset > 0) {
+        BorderedSearchInput(text: $query)
+            .frame(height: 30).fillWidth().id("search")
+            .onChange { settingsRoot.search(searching, newValue, hasResponder) }
+            .onFocus {
+                if hasResponder != responder {
+                    hasResponder = responder
+                    settingsRoot.searchResponder(responder)
+                }
+                if searching != focused {
+                    searchFade = animated
+                    searching = focused
+                    ui.structuralAnimation(focused ? 0 : 0.2)
+                    settingsRoot.search(focused, query, responder)
+                }
+            }
+    }
 }
 
 component RecentBar() {
-    HStack(spacing: 0, alignment: .top) {
-        Text(l10n("SettingsSearch.Recent")).font(.callout).color(.secondary).lineLimit(1).padding(leading: 10, top: 2)
+    SettingsSectionStrip {
+        Label(text: l10n("SettingsSearch.Recent"), role: .callout, tone: .secondary).lineLimit(1).padding(leading: 10, top: 2)
         Spacer()
         VStack(spacing: 0) {
             Spacer().frame(height: 3)
-            Text(l10n("SettingsSearch.Recent.Clear")).font(.callout).color(.secondary).lineLimit(1).offset(y: -1).padding(bottom: 2)
-                .pressOpacity(1).tapOnPress().onTap { settingsSearch.clearRecent() }.accessibility(role: "button").id("clear")
+            Label(text: l10n("SettingsSearch.Recent.Clear"), role: .callout, tone: .secondary).lineLimit(1).offset(y: -1).padding(bottom: 2)
+                .pressOpacity(1).tapOnPress().onTap { account.clearRecentSettings() }.accessibility(role: "button").id("clear")
         }
-    }.padding(trailing: 10).frame(height: 20).fillWidth().background(.surface)
+    }
 }
 
 component ResultRow(id, title, desc, thumb, same) {
     ZStack(alignment: .topLeading) {
         VStack(spacing: 0, alignment: .leading) {
-            Text(title).font(.row).color(.text).lineLimit(1).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 10, bottom: 1, trailing: same ? 12 : (thumb != "" ? 46 : 35))
+            Label(text: title, role: .row).lineLimit(1).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 10, bottom: 1, trailing: same ? 12 : (thumb != "" ? 46 : 35))
             if desc != "" {
-                Text(desc).font(.body).color(.secondary).lineLimit(4).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 6, bottom: 5, trailing: same ? 12 : (thumb != "" ? 46 : 35))
+                Label(text: desc, role: .secondary).lineLimit(4).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 6, bottom: 5, trailing: same ? 12 : (thumb != "" ? 46 : 35))
             } else {
                 Spacer().frame(height: 11)
             }
-            Divider().padding(leading: same ? 28 : (thumb != "" ? 38 : 5))
+            Separator().padding(leading: same ? 28 : (thumb != "" ? 38 : 5))
         }.fillWidth()
-        if thumb != "" && !same { Image(thumb).padding(leading: 5, top: desc != "" ? 11 : 8) }
-    }.padding(leading: same ? 14 : 2.5, trailing: same ? 14 : 2.5).fillWidth().pressOpacity(1).onTap { settingsSearch.open(id) }.accessibility(title, help: desc).id(id)
+        if thumb != "" && !same { Icon(name: thumb).padding(leading: 5, top: desc != "" ? 11 : 8) }
+        if opening == id { HStack(spacing: 0) { Spacer(); RowSpinner() }.padding(top: 11, trailing: 10).fillWidth() }
+    }.padding(leading: same ? 14 : 2.5, trailing: same ? 14 : 2.5).fillWidth().pressOpacity(1).onTap { emit("searchOpen", id) }.accessibility(title, help: desc).busy(opening == id).id(id)
+}
+
+component SearchDirectory() {
+    let settings = searchItems(results)
+    let recent = results.recentIds != nil ? count(settings) : 0
+    let items = results.recentIds != nil ? settings + (results.faq ?? []) : settings
+    let icons = ["profile": "account-name", "proxy": "settingsProxy", "stickers": "settingsStickers", "notifications": "settingsNotifications", "privacy": "settingsSecurity", "data": "settingsStorage", "appearance": "settingsAppearance", "language": "settingsLanguage", "support": "settingsAskQuestion"]
+    Surface {
+        ScrollView {
+            List(spacing: 0, alignment: .leading) {
+                if recent > 0 { Header(text: l10n("SettingsSearch.Recent")) }
+                if count(items) == 0 && trim(query) != "" && results != nil {
+                    Label(text: l10n("PageFind.NoResults"), role: .rowValue).textAlign(.center).padding(h: 22, v: 32).fillWidth()
+                }
+                for item, i in items key item.id {
+                    let title = searchText(item.title)
+                    let desc = join(searchPath(item), " > ")
+                    let icon = icons[item.icon]
+                    VStack(spacing: 0, alignment: .leading) {
+                        if recent > 0 && i == recent { Header(text: l10n("AccountSettings.FAQ")) }
+                        SettingsSectionRowFrame {
+                            if icon != nil { SettingsSectionIcon(image: icon, name: thumbs[item.icon] ?? "").frame(width: 38) }
+                            VStack(spacing: 0, alignment: .leading) {
+                                Label(text: title, role: .row).lineLimit(1)
+                                if desc != "" { Label(text: desc, role: .secondary).lineLimit(1) }
+                            }.fillWidth()
+                            if opening == item.id { RowSpinner() }
+                        }.onTap { emit("searchOpen", item.id) }.accessibility(title, role: "button", help: desc).busy(opening == item.id).id(item.id)
+                    }.fillWidth()
+                }
+                Spacer().frame(height: max(10, bottomInset))
+            }.fillWidth()
+        }.fillWidth().fillHeight().id("directory-scroll")
+    }.fillWidth().fillHeight()
 }
 
 component SearchResults() {
     let items = searchItems(results)
     let hasItems = count(items) > 0
-    let animated = results.sequence > 1
+    let animated = resultRounds > 1
     ZStack(alignment: .top) {
         VStack(spacing: 0) {
             Spacer()
-            Text(l10n("SettingsSearch.EmptyItem")).font(.row).color(.secondary).textAlign(.center).padding(h: 30, top: 1).fillWidth()
+            Label(text: l10n("SettingsSearch.EmptyItem"), role: .rowValue).textAlign(.center).padding(h: 30, top: 1).fillWidth()
                 .accessibility(role: !hasItems ? "staticText" : "none")
             Spacer()
         }.fillWidth().fillHeight().opacity(!hasItems ? 1 : 0).offset(y: !hasItems ? 0 : 25)
@@ -360,11 +785,11 @@ component SearchResults() {
             List(spacing: 0, alignment: .leading) {
                 if results.recentIds != nil && hasItems { RecentBar() }
                 for item, i in items key item.id {
-                    let desc = join(item.breadcrumbs, " ")
+                    let desc = join(searchPath(item), " ")
                     let thumb = thumbs[item.icon] ?? ""
                     let same = i > 0 && items[i - 1].icon == item.icon
                     VStack(spacing: 0, alignment: .leading) {
-                        ResultRow(id: item.id, title: item.title, desc: desc, thumb: thumb, same: same)
+                        ResultRow(id: item.id, title: searchText(item.title), desc: desc, thumb: thumb, same: same)
                     }.fillWidth().hardEdges()
                 }
                 Spacer().frame(height: bottomInset)
@@ -377,114 +802,24 @@ component SearchResults() {
 VStack(spacing: 0) {
 SettingsHeader()
 ZStack {
+if !searching || !measureSettings {
 ZStack {
-ScrollView {
+ScrollView(offset: $settingsOffset) {
     VStack(spacing: 0) {
         if data.ready {
         if data.header != nil {
             AccountHeader(header: data.header)
         }
-        VStack(spacing: 0) {
-        if data.header != nil {
-            if data.isPremium {
-                SectionRow(id: "setStatus", title: statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), image: statusSet() ? "account_change_status" : "account_set_status", next: false, color: "accentIcon", imageColumn: 35)
-            }
-            SectionRow(id: "setProfileColor", title: l10n("AccountSettings.SetProfileColor"), image: "profileColor", next: false, color: "accentIcon", imageColumn: 35)
+        SettingsRootList {
+            slot rows(showExtras, preferencesFirst) { SettingsSections(showExtras: showExtras, preferencesFirst: preferencesFirst == true) }
         }
-        if data.show2Fa {
-            Gap(height: 10)
-            VStack(spacing: 0) {
-                ZStack(alignment: .bottom) {
-                    VStack(spacing: 6, alignment: .leading) {
-                        HStack(spacing: 0, alignment: .top) {
-                            ZStack(alignment: .topLeading) {
-                                Image("icon.messageSentFailed").accessibility(role: "none")
-                            }.frame(width: 16, height: 0).margin(trailing: 6)
-                            Text(l10n("AccountSettings.ProtectAccount.Title")).font(size: 13, weight: .medium).color(.text)
-                            Spacer().frame(width: 8)
-                        }
-                        Text(l10n("AccountSettings.ProtectAccount.Info")).font(size: 13).color(.text)
-                    }.padding(h: rowInset, v: 12).fillWidth().background(.card).cornerRadius(topLeading: data.rounded ? 20 : 0, topTrailing: data.rounded ? 20 : 0)
-                    RowSeparator()
-                }.id("protect-account")
-                SectionRow(id: "set2Fa", title: l10n("AccountSettings.ProtectAccount.Set"), image: "account_settings_set_password", next: false, color: "accentIcon", imageColumn: 35)
-            }
-            Gap(height: 10)
-        }
-        if !data.support {
-            for a in accountRows(data.accounts, data.currentAccount) key a.id { AccountRow(a: a) }
-            if data.addAccountCount != nil {
-                SectionRow(id: "addAccount", title: l10n("AccountSettings.AddAccount"), image: "account_add_account", next: false, color: "accentIcon", imageColumn: 35)
-            }
-        }
-        Gap(height: 10)
-        SectionRow(id: "stories", title: l10n("AccountSettings.MyProfile"), image: "settingsStories", active: "settingsStoriesActive")
-        if data.wallet {
-            SectionRow(id: "wallet", title: l10n("Account.ViewController.Money"), image: "money", value: data.walletBalance > 10000000 ? walletAmount(data.walletAmount, data.decimalSeparator) : "", after: true)
-        }
-        Gap(height: 10)
-        for b in data.bots key b.id {
-            SectionRow(id: b.id, title: b.title, image: b.icon, active: b.icon, isNew: b.notActivated || b.disclaimer, iconSize: 24)
-        }
-        if data.proxy != nil {
-            Gap(height: 10)
-            SectionRow(id: "proxy", title: l10n("AccountSettings.Proxy"), image: "settingsProxy", active: "settingsProxyActive", value: proxyText(data.proxy))
-        }
-        Gap(height: 10)
-        SectionRow(id: "general", title: l10n("AccountSettings.General"), image: "settingsGeneral", active: "settingsGeneralActive")
-        SectionRow(id: "notifications", title: l10n("AccountSettings.Notifications"), image: "settingsNotifications", active: "settingsNotificationsActive", trailing: data.notificationsDenied ? "notificationsDenied" : "", next: !data.notificationsDenied)
-        let lockdownText = data.lockdown && !data.shieldAvailable ? l10n("Account.ViewController.On") : ""
-        SectionRow(id: "privacy", title: l10n("AccountSettings.PrivacyAndSecurity"), image: "settingsSecurity", active: "settingsSecurityActive", value: lockdownText, trailing: data.lockdown && lockdownText == "" ? "lockdown" : "")
-        SectionRow(id: "data", title: l10n("AccountSettings.DataAndStorage"), image: "settingsStorage", active: "settingsStorageActive")
-        SectionRow(id: "sessions", title: l10n("PrivacySettings.ActiveSessions"), image: "settingsSessions", active: "settingsSessionsActive", value: data.sessions > 0 ? "\(data.sessions)" : "", next: data.sessions > 0)
-        SectionRow(id: "appearance", title: l10n("AccountSettings.Theme"), image: "settingsAppearance", active: "settingsAppearanceActive")
-        SectionRow(id: "language", title: l10n("AccountSettings.Language"), image: "settingsLanguage", active: "settingsLanguageActive", value: data.language)
-        SectionRow(id: "stickers", title: l10n("AccountSettings.StickersAndEmoji"), image: "settingsStickers", active: "settingsStickersActive")
-        if data.filters != false {
-            SectionRow(id: "filters", title: l10n("AccountSettings.Filters"), image: "settingsFilters", active: "settingsFiltersActive")
-        }
-        if data.update != nil {
-            SectionRow(id: "update", title: l10n("AccountViewController.Update"), image: "settingsUpdate", active: "settingsUpdateActive", value: updateText(data.update))
-        }
-        Gap(height: 20)
-        if data.passport {
-            SectionRow(id: "passport", title: l10n("AccountSettings.Passport"), image: "settingsPassport", active: "settingsPassportActive")
-            Gap(height: 20)
-        }
-        if data.showsPremium {
-            SectionRow(id: "premium", title: l10n("AccountSettings.Premium"), image: "settingsPremium", active: "settingsPremium")
-            if data.stars != nil {
-                SectionRow(id: "stars", title: l10n("AccountSettings.Stars"), image: "settingsStars", active: "settingsStars", value: starsText(data.stars))
-            }
-            if data.nanotons != nil {
-                SectionRow(id: "ton", title: l10n("Account.ViewController.GramEarnings"), image: "settingsWallet", active: "settingsWalletActive", value: data.nanotons > 0 ? tonFunding.amount(data.nanotons) : "")
-            }
-            SectionRow(id: "business", title: l10n("AccountSettings.TelegramBusiness"), image: "settingsBusiness", active: "settingsBusinessActive")
-            if data.showsGiftMarket {
-                SectionRow(id: "giftMarket", title: l10n("AccountSettings.GiftMarket"), image: "settingsGiftMarket", active: "settingsGiftMarket", after: true)
-            }
-            SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: "settingsSendGift", active: "settingsSendGift")
-            Gap(height: 20)
-        }
-        SectionRow(id: "faq", title: l10n("AccountSettings.FAQ"), image: "settingsFaq", active: "settingsFaqActive")
-        SectionRow(id: "ask", title: l10n("AccountSettings.AskQuestion"), image: "settingsAskQuestion", active: "settingsAskQuestionActive")
-        Gap(height: 20)
-        if data.dictator != nil {
-            SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: dictatorText(data.dictator))
-            Gap(height: 20)
-        }
-        HStack(spacing: 0) {
-            Text(data.version).font(size: 13).color(.secondary).lineLimit(1).offsetY(-1)
-            Spacer()
-        }.padding(h: rowInset).fillWidth().pressOpacity(1).onTap { emit("open", "about") }.accessibility(data.version, role: "button").id("about")
-        Gap(height: 20)
-        }.padding(h: 12).fillWidth()
         }
     }.fillWidth()
 }.fillWidth().fillHeight()
 }.fillWidth().fillHeight().opacity(searching ? 0 : 1).animation(duration: searchAnimated ? 0.2 : 0, curve: "easeOut").id("list")
+}
 if searching {
-    ZStack { SearchResults() }.fillWidth().fillHeight().transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
+    ZStack { if accountInfoLayout == 1 { SearchDirectory() } else { SearchResults() } }.fillWidth().fillHeight().transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
         .animation(duration: searchAnimated && searchFade ? 0.25 : 0, curve: "easeOut").id("search-results")
 }
 }.fillWidth().fillHeight()

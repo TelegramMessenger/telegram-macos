@@ -3,11 +3,14 @@ meta presentation = "modal"
 meta button = "AIAssistant.SidebarController.Save"
 meta closeButton = true
 meta returnKey = "primary"
+meta navigationTitleState = "pageTitle"
 meta width = 400
 
+import "./ai.error.loom"
 import aiAgentEditor
 import ui
 
+state pageTitle = ""
 state creating = false
 state name = ""
 state instructions = ""
@@ -52,26 +55,20 @@ on saved(error) {
     if error == nil {
         ui.done(true)
     } else {
-        ui.info(error)
+        ui.info(assistantErrorText(error))
     }
 }
 
-Screen {
+on toggle(id) { callNotes = !callNotesEnabled() }
+
+FormPage(sections: [
+    ["gap": 20, "header": l10n("AIAssistant.SidebarController.NameHeader"), "rows": [
+        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("AIAssistant.SidebarController.NamePlaceholder"), "limit": 60]]],
+    ["header": l10n("AIAssistant.SidebarController.InstructionsHeader"), "footer": l10n("AIAssistant.SidebarController.AgentUsage"), "rows": [
+        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIAssistant.SidebarController.InstructionsPlaceholder"), "limit": 8000]]],
+    ["hidden": !showsCallNotesSwitch(), "rows": [["kind": "switch", "id": "call_notes", "title": l10n("AIAssistant.SidebarController.ListenToCalls"), "on": callNotesEnabled()]],
+     "footer": l10n("AIAssistant.SidebarController.CallRecordingInfo") + (otherCallAgent && callNotesEnabled() ? l10n("AIAssistant.SidebarController.ReplacesCallAgent") : "")],
+    ["hidden": !creating, "rows": [["kind": "action", "id": "create", "title": l10n("AIAssistant.SidebarController.CreateAgent")]]]
+]) {
     SectionGap()
-    Header(text: l10n("AIAssistant.SidebarController.NameHeader"))
-    Card { InputRow(text: $name, id: "name", placeholder: l10n("AIAssistant.SidebarController.NamePlaceholder"), limit: 60) }
-    SectionGap()
-    Header(text: l10n("AIAssistant.SidebarController.InstructionsHeader"))
-    Card { InputRow(text: $instructions, id: "instructions", placeholder: l10n("AIAssistant.SidebarController.InstructionsPlaceholder"), limit: 8000) }
-    Footer(text: l10n("AIAssistant.SidebarController.AgentUsage"))
-    SectionGap()
-    if showsCallNotesSwitch() {
-        Card { SwitchRow(title: l10n("AIAssistant.SidebarController.ListenToCalls"), on: callNotesEnabled(), id: "call_notes").onTap { callNotes = !callNotesEnabled() } }
-        Footer(text: l10n("AIAssistant.SidebarController.CallRecordingInfo") + (otherCallAgent && callNotesEnabled() ? l10n("AIAssistant.SidebarController.ReplacesCallAgent") : ""))
-        SectionGap()
-    }
-    if creating {
-        Card { ActionRow(title: l10n("AIAssistant.SidebarController.CreateAgent"), id: "create", color: "accent") }
-        SectionGap()
-    }
 }

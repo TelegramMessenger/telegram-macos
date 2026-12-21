@@ -1,0 +1,299 @@
+test "music exposes previous, next, playlist, track title and close" {
+    set(compact: false)
+    handle("size", args: [624, 52, 0])
+    handle("chrome", args: [[
+        "title": "Night Train", "artist": "The North Line", "artistColor": "#3d3d3d", "canOpen": true,
+        "previousEnabled": true, "nextEnabled": true, "canRepeat": true, "hasList": true,
+        "previousImage": "", "rateImage": "", "rateWidth": 28, "rateHeight": 20, "playing": true,
+        "muted": false, "repeatMode": "circle", "duration": 65, "animated": false
+    ]])
+    expect(element("track").text == "Night Train The North Line")
+    tap("previous")
+    tap("next")
+    tap("mode")
+    tap("track")
+    tap("close")
+    expectEvent("control", args: ["previous"])
+    expectEvent("control", args: ["next"])
+    expectEvent("control", args: ["mode"], count: 2)
+    expectEvent("message", count: 0)
+    expectEvent("control", args: ["close"])
+    expect(element("play").exists)
+    expect(element("rate").exists)
+    expect(element("volume").exists)
+    set(compact: true)
+    handle("size", args: [624, 36, 0])
+    tap("mode")
+    tap("order")
+    expectEvent("control", args: ["repeat"])
+    expectEvent("control", args: ["order"])
+    handle("size", args: [459, 36, 0])
+    expect(!element("mode").exists && !element("order").exists && !element("volume").exists)
+    expect(element("previous").exists && element("next").exists && element("close").exists)
+    handle("transportPointer", args: [true])
+    expect(element("mode").exists && element("order").exists && element("volume").exists)
+    expect(element("track").frame.width < 321)
+    handle("transportPointer", args: [false])
+    handle("transportPointer", args: [true])
+    advance(20)
+    expect(element("mode").exists)
+    handle("transportPointer", args: [false])
+    advance(20)
+    expect(!element("mode").exists && element("track").frame.width == 321)
+    handle("size", args: [460, 36, 0])
+    expect(element("mode").exists && element("order").exists && element("volume").exists)
+}
+
+test "voice or video source can omit playlist and disable unavailable skip controls" {
+    set(compact: false)
+    handle("size", args: [384, 52, 0])
+    handle("chrome", args: [[
+        "title": "Video Message", "artist": "", "canOpen": false,
+        "previousEnabled": false, "nextEnabled": false, "canRepeat": false, "hasList": false,
+        "previousImage": "", "rateImage": "", "rateWidth": 28, "rateHeight": 20, "playing": true,
+        "muted": false, "repeatMode": "circle", "duration": 65, "animated": false
+    ]])
+    expect(!element("mode").exists)
+    expect(element("next").disabled)
+    tap("next")
+    set(compact: true)
+    handle("size", args: [384, 36, 0])
+    expect(!element("next").exists && !element("previous").exists)
+    expect(element("play").frame.x == 9)
+    expect(transportTitle(["title": "Speaker", "artist": "Voice message", "voice": true, "sentAt": 0]) == "Speaker")
+    expect(startsWith(voiceDate(1609502400, 1609502400), "today at "))
+    expect(startsWith(voiceDate(1609416000, 1609502400), "yesterday at "))
+    expect(!element("rate").exists && !element("volume").exists && element("close").exists)
+    handle("transportPointer", args: [true])
+    expect(element("rate").exists && element("volume").exists)
+    tap("track")
+    expectEvent("control", count: 0)
+    expectEvent("message", count: 0)
+}
+
+test "expanding the scrub target keeps the transport and rate controls still" {
+    set(compact: false)
+    handle("size", args: [524, 52, 0])
+    expect(element("play").frame.x == 27)
+    expect(element("play").frame.y == 15)
+    expect(element("progress").frame.height == 2)
+    handle("size", args: [524, 66, 1])
+    expect(element("progress").frame.height == 22)
+    expect(element("progress").frame.x == 32)
+    expect(element("play").frame.y == 15)
+    expect(element("play").frame.x == 27)
+}
+
+
+test "repeat uses the mode control when a repeatable source has no playlist" {
+    set(compact: false)
+    handle("size", args: [524, 52, 0])
+    handle("chrome", args: [[
+        "title": "Track", "artist": "", "canOpen": false,
+        "previousEnabled": true, "nextEnabled": true, "canRepeat": true, "hasList": false,
+        "previousImage": "", "rateImage": "", "rateWidth": 28, "rateHeight": 20, "playing": true,
+        "muted": false, "repeatMode": "circle", "duration": 65, "animated": false
+    ]])
+    expect(element("mode").exists)
+    tap("mode")
+    expectEvent("control", args: ["mode"])
+}
+
+test "scrubbing shows hours and clamps the time to the recording" {
+    set(compact: false)
+    handle("size", args: [524, 66, 1])
+    handle("previewAt", args: [0.5, 7450])
+    expect(element("tooltip").exists)
+    expect(tooltip.label == "1:02:05  2:04:10")
+    handle("previewAt", args: [2, 65])
+    expect(tooltip.label == "1:05  1:05")
+    handle("previewAt", args: [-1, 5.9])
+    expect(tooltip.label == "0:00  0:05")
+    handle("previewAt", args: [0.5, 0])
+    expect(!element("tooltip").exists)
+    expect(preview == nil)
+}
+
+test "progress follows a partial expansion and stays nonnegative when narrow" {
+    set(compact: false)
+    handle("size", args: [524, 59, 0.5])
+    expect(geometry.lineY == 35)
+    expect(geometry.thickness == 4)
+    expect(element("progress").frame.height == 12)
+    handle("size", args: [10, 52, 0])
+    expect(geometry.width == 0)
+}
+
+test "compact transport stays fixed when the full width scrubber grows" {
+    set(compact: true)
+    handle("size", args: [524, 36, 0])
+    expect(geometry.width == 524 && geometry.height == 36 && geometry.lineY == 30)
+    expect(element("progress").frame.x == 0 && element("progress").frame.height == 6 && geometry.thickness == 2)
+    handle("size", args: [524, 36, 1])
+    expect(geometry.lineY == 30 && geometry.lineHeight == 6)
+    expect(element("play").frame.x == 34 && element("play").frame.y == 0)
+}
+
+test "compact songs use the playback timestamp, then show loading percentage without seeking" {
+    set(compact: true, progress: 0.5, played: 1807)
+    handle("size", args: [524, 36, 0])
+    handle("chrome", args: [["title": "Track", "artist": "", "canRepeat": true, "duration": 3600]])
+    expect(element("elapsed").text == "30:07")
+    expect(element("progress").frame.y == 30 && !element("progress").disabled)
+    handle("previewAt", args: [0.5, 3600])
+    expect(!element("tooltip").exists)
+    set(fetching: true, progress: 0.357)
+    expect(element("elapsed").text == "36%" && element("progress").disabled)
+    set(fetching: false, scrubbing: true, progress: 0.25)
+    expect(element("elapsed").text == "15:00" && !element("progress").disabled)
+}
+
+test "compact voice and video omit the slider and restore it on return to music" {
+    set(compact: true)
+    handle("size", args: [524, 36, 1])
+    handle("chrome", args: [["title": "Speaker", "artist": "", "voice": true, "duration": 12]])
+    expect(!element("progress").exists && element("rate").exists)
+    handle("chrome", args: [["title": "Speaker", "artist": "", "roundVideo": true, "duration": 30]])
+    expect(!element("progress").exists)
+    set(compact: false)
+    expect(element("progress").exists)
+    set(compact: true)
+    handle("chrome", args: [["title": "Music", "artist": "", "canRepeat": true, "duration": 300]])
+    expect(element("progress").exists && geometry.thickness == 6)
+}
+
+test "volume dropdown holds narrow transport until exit, wheel updates level and mute restores it" {
+    set(compact: true)
+    handle("size", args: [384, 36, 0])
+    handle("chrome", args: [["title": "Track", "artist": "", "canRepeat": true, "duration": 120, "volumeLevel": 0.5, "muted": false]])
+    expect(!element("volume").exists)
+    handle("volumeVisibility", args: [true])
+    expect(element("volume").exists)
+    handle("volumeWheel", args: [0, -10, false])
+    expect(bar.volumeLevel == 0.6 && lastVolume == 0.6)
+    expectEvent("control", args: ["setVolume", 0.6])
+    handle("volumeWheel", args: [0, 400, true])
+    expect(bar.volumeLevel == 0 && bar.muted && lastVolume == 0.6)
+    tap("volume")
+    expectEvent("control", args: ["volume", 0.6])
+    handle("volumeVisibility", args: [false])
+    expect(!element("volume").exists)
+}
+
+test "compact music queue requires a sustained label hover" {
+    set(compact: true)
+    handle("size", args: [624, 36, 0])
+    handle("chrome", args: [["title": "Track", "artist": "Artist", "canRepeat": true, "hasList": true, "canOpen": true, "duration": 65]])
+    tap("track")
+    expectEvent("control", count: 0)
+    expectEvent("message", count: 0)
+    handle("playlistHover", args: [true])
+    advance(290)
+    expectEvent("control", count: 0)
+    handle("playlistHover", args: [false])
+    advance(310)
+    expectEvent("control", count: 0)
+    handle("playlistHover", args: [true])
+    advance(310)
+    expectEvent("control", args: ["mode"], count: 1)
+}
+
+test "compact controls keep their full targets above the six point seek strip" {
+    handle("size", args: [624, 36, 0])
+    handle("chrome", args: [["title": "Track", "artist": "", "canRepeat": true, "duration": 120, "volumeLevel": 0.5]])
+    expect(!compact || element("volume").frame.width == 34 && element("volume").frame.height == 30 && element("volume").frame.y == 0)
+    expect(!compact || element("close").frame.x == 585 && element("close").frame.width == 39 && element("close").frame.height == 30)
+    expect(!compact || element("mode").frame.x == 555 && element("mode").frame.width == 30 && element("mode").frame.y == 0)
+    expect(!compact || element("order").frame.x == 525 && element("order").frame.width == 30 && element("order").frame.height == 30)
+    expect(!compact || element("play").frame.width == 24 && element("play").frame.height == 30)
+}
+
+test "speed click toggles the last custom rate independently for speech and music" {
+    set(compact: true)
+    handle("size", args: [624, 36, 0])
+    handle("chrome", args: [["title": "Speech", "voice": true, "rateValue": 1.5]])
+    handle("ratePress", args: [true])
+    advance(190)
+    handle("ratePress", args: [false])
+    tap("rate")
+    advance(250)
+    expectEvent("control", args: ["setRate", 1])
+    expectEvent("boostRate", count: 0)
+    handle("chrome", args: [["title": "Speech", "voice": true, "rateValue": 1]])
+    tap("rate")
+    expectCall("store.set", args: ["voiceRate", 1.5])
+    expectEvent("control", args: ["setRate", 1.5])
+    handle("chrome", args: [["title": "Music", "music": true, "canRepeat": true, "duration": 1400, "rateValue": 1]])
+    tap("rate")
+    expectEvent("control", args: ["setRate", 1.7])
+}
+
+test "holding speed temporarily doubles playback and release consumes the click" {
+    set(compact: true)
+    handle("size", args: [320, 36, 0])
+    handle("chrome", args: [["title": "Voice", "voice": true, "rateValue": 1.2]])
+    handle("ratePress", args: [true])
+    advance(210)
+    expect(element("rate").exists)
+    expectEvent("boostRate", args: [2])
+    handle("rateMove", args: [300])
+    expect(boost == 2.5 && appliedBoost == 2)
+    advance(130)
+    expectEvent("boostRate", args: [2.5])
+    handle("rateMove", args: [-450])
+    expect(boost == 0.5)
+    handle("ratePress", args: [false])
+    handle("toggleRate")
+    advance(400)
+    expectEvent("boostRate", args: [nil], count: 1)
+    expectEvent("control", count: 0)
+    expect(boost == nil && !rateHeld && bar.rateValue == 1.2)
+}
+
+test "speed drag starts from the hold position and limits repeated player updates" {
+    set(compact: true)
+    handle("ratePress", args: [true])
+    handle("rateMove", args: [15])
+    advance(210)
+    handle("rateMove", args: [-60])
+    advance(100)
+    handle("rateMove", args: [-90])
+    advance(100)
+    expectEvent("boostRate", count: 1)
+    handle("rateMove", args: [-135])
+    expectEvent("boostRate", args: [1.5], count: 1)
+    handle("ratePress", args: [false])
+    advance(300)
+    expectEvent("boostRate", count: 3)
+}
+
+test "loss of focus cancels pending holds and restores a running boost only once" {
+    set(compact: true)
+    handle("ratePress", args: [true])
+    advance(100)
+    handle("cancelRate")
+    advance(300)
+    expectEvent("boostRate", count: 0)
+    handle("ratePress", args: [true])
+    advance(210)
+    handle("rateMove", args: [105])
+    handle("cancelRate")
+    handle("ratePress", args: [false])
+    advance(500)
+    expectEvent("boostRate", args: [nil], count: 1)
+    expectEvent("boostRate", count: 2)
+    expect(!rateHeld && boost == nil)
+}
+
+test "switching to short music removes the speed button and releases the temporary rate" {
+    set(compact: true)
+    handle("size", args: [624, 36, 0])
+    handle("chrome", args: [["title": "Album", "music": true, "canRepeat": true, "duration": 1800, "rateValue": 1.5]])
+    handle("ratePress", args: [true])
+    advance(210)
+    expect(element("rate").exists && boost == 2)
+    handle("chrome", args: [["title": "Track", "music": true, "canRepeat": true, "duration": 200, "rateValue": 1.5]])
+    expect(!element("rate").exists && boost == nil && !rateHeld)
+    expectEvent("boostRate", args: [nil])
+    expectCall("store.set", count: 0)
+}

@@ -1,12 +1,7 @@
 import Cocoa
 
-import TelegramCore
 import Postbox
 
-import TGUIKit
-import TelegramTheme
-import TelegramUtils
-import TelegramContext
 
 public enum InstantPageTextStyle {
     case fontSize(CGFloat)
@@ -14,8 +9,6 @@ public enum InstantPageTextStyle {
     case fontSerif(Bool)
     case fontFixed(Bool)
     case bold
-    /// Baseline semibold / medium weights. Used by button pills, whose labels carry their own weight
-    /// regardless of the surrounding paragraph.
     case semibold
     case medium
     case italic
@@ -32,17 +25,6 @@ public enum InstantPageTextStyle {
     case link(Bool)
 }
 
-extension NSAttributedString.Key {
-    public static let instantPageLineSpacingFactorAttribute = NSAttributedString.Key("InstantPageLineSpacingFactorAttribute")
-    public static let instantPageMarkerColorAttribute = NSAttributedString.Key("InstantPageMarkerColorAttribute")
-    public static let instantPageMediaIdAttribute = NSAttributedString.Key("InstantPageMediaIdAttribute")
-    public static let instantPageMediaDimensionsAttribute = NSAttributedString.Key("InstantPageMediaDimensionsAttribute")
-    public static let instantPageAnchorAttribute = NSAttributedString.Key("InstantPageAnchorAttribute")
-    public static let instantPageFormulaAttribute = NSAttributedString.Key("InstantPageFormulaAttribute")
-    public static let instantPageInlineButtonAttribute = NSAttributedString.Key("InstantPageInlineButtonAttribute")
-    public static let instantPageStrikethroughAttribute = NSAttributedString.Key("InstantPageStrikethroughAttribute")
-}
-
 private func instantPageSansFont(
     size: CGFloat,
     bold: Bool,
@@ -51,21 +33,13 @@ private func instantPageSansFont(
     italic: Bool
 ) -> NSFont {
     let baseFont: NSFont
-    if bold {
-        baseFont = NSFont.bold(size)
-    } else if semibold {
-        baseFont = NSFont.semibold(size)
-    } else if medium {
-        baseFont = NSFont.medium(size)
-    } else {
-        baseFont = NSFont.normal(size)
+    switch (bold, semibold, medium) {
+    case (true, _, _): baseFont = NSFont.bold(size)
+    case (_, true, _): baseFont = NSFont.semibold(size)
+    case (_, _, true): baseFont = NSFont.medium(size)
+    default: baseFont = NSFont.normal(size)
     }
-
-    if italic {
-        return NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask)
-    } else {
-        return baseFont
-    }
+    return italic ? NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask) : baseFont
 }
 
 
@@ -90,72 +64,39 @@ public final class InstantPageTextStyleStack {
         }
     }
     
-    public func textAttributes() -> [NSAttributedString.Key: Any] {
+    func span(_ text: String, url: InstantPageUrlItem? = nil) -> InstantPageSpan {
         var fontSize: CGFloat?
         var fontSerif: Bool?
         var fontFixed: Bool?
-        var bold: Bool?
-        var semibold: Bool?
-        var medium: Bool?
-        var italic: Bool?
-        var strikethrough: Bool?
+        var bold = false
+        var semibold = false
+        var medium = false
+        var italic = false
+        var strikethrough = false
         var underline: Bool?
         var color: NSColor?
         var lineSpacingFactor: CGFloat?
         var baselineOffset: CGFloat?
         var markerColor: NSColor?
-        var marker: Bool?
-        var anchor: Dictionary<String, Any>?
+        var marker = false
+        var anchor: InstantPageTextAnchorItem?
         var linkColor: NSColor?
         var linkMarkerColor: NSColor?
         var link: Bool?
         
         for item in self.items.reversed() {
             switch item {
-            case let .fontSize(value):
-                if fontSize == nil {
-                    fontSize = value
-                }
-            case let .fontSerif(value):
-                if fontSerif == nil {
-                    fontSerif = value
-                }
-            case let .fontFixed(value):
-                if fontFixed == nil {
-                    fontFixed = value
-                }
-            case .bold:
-                if bold == nil {
-                    bold = true
-                }
-            case .semibold:
-                if semibold == nil {
-                    semibold = true
-                }
-            case .medium:
-                if medium == nil {
-                    medium = true
-                }
-            case .italic:
-                if italic == nil {
-                    italic = true
-                }
-            case .strikethrough:
-                if strikethrough == nil {
-                    strikethrough = true
-                }
-            case .underline:
-                if underline == nil {
-                    underline = true
-                }
-            case let .textColor(value):
-                if color == nil {
-                    color = value
-                }
-            case let .lineSpacingFactor(value):
-                if lineSpacingFactor == nil {
-                    lineSpacingFactor = value
-                }
+            case let .fontSize(value): fontSize = fontSize ?? value
+            case let .fontSerif(value): fontSerif = fontSerif ?? value
+            case let .fontFixed(value): fontFixed = fontFixed ?? value
+            case .bold: bold = true
+            case .semibold: semibold = true
+            case .medium: medium = true
+            case .italic: italic = true
+            case .strikethrough: strikethrough = true
+            case .underline: underline = underline ?? true
+            case let .textColor(value): color = color ?? value
+            case let .lineSpacingFactor(value): lineSpacingFactor = lineSpacingFactor ?? value
             case .subscript:
                 if baselineOffset == nil {
                     baselineOffset = 0.35
@@ -165,122 +106,57 @@ public final class InstantPageTextStyleStack {
                 if baselineOffset == nil {
                     baselineOffset = -0.35
                 }
-            case let .markerColor(color):
-                if markerColor == nil {
-                    markerColor = color
-                }
-            case .marker:
-                if marker == nil {
-                    marker = true
-                }
+            case let .markerColor(color): markerColor = markerColor ?? color
+            case .marker: marker = true
             case let .anchor(name, empty):
                 if anchor == nil {
-                    anchor = ["name": name, "empty": empty]
+                    anchor = .init(name: name, empty: empty)
                 }
-            case let .linkColor(color):
-                if linkColor == nil {
-                    linkColor = color
-                }
-            case let .linkMarkerColor(color):
-                if linkMarkerColor == nil {
-                    linkMarkerColor = color
-                }
-            case let .link(instant):
-                if link == nil {
-                    link = instant
-                }
+            case let .linkColor(color): linkColor = linkColor ?? color
+            case let .linkMarkerColor(color): linkMarkerColor = linkMarkerColor ?? color
+            case let .link(instant): link = link ?? instant
             }
         }
         
-        var attributes: [NSAttributedString.Key: Any] = [:]
+        let font: NSFont?
+        var baseline: CGFloat?
         
-        var parsedFontSize: CGFloat
-        if let fontSize = fontSize {
-            parsedFontSize = fontSize
-        } else {
-            parsedFontSize = 16.0
-        }
+        var parsedFontSize = fontSize ?? 16.0
         
         if let baselineOffset = baselineOffset {
-            attributes[.baselineOffset] = round(parsedFontSize * baselineOffset);
+            baseline = round(parsedFontSize * baselineOffset)
             parsedFontSize = round(parsedFontSize * 0.85)
         }
         
-        let isBold = bold == true
-        let isSemibold = semibold == true
-        let isMedium = medium == true
-        let isItalic = italic == true
-
-        if fontSerif == true, isSemibold || isMedium {
-            // Georgia ships only Regular and Bold, so a weighted serif run resolves to the system
-            // serif design (New York), which has real Medium and Semibold faces. Bold and italic
-            // inside such a run stay in the same family — falling through to the Georgia arms below
-            // would mix two serif families mid-line inside a single heading.
-            let weightedFace: NSFont.Weight = isSemibold ? .semibold : .medium
-            attributes[.font] = NSFont.serif(parsedFontSize, weight: isBold ? .bold : weightedFace, italic: isItalic)
-        } else if fontSerif == true {
-            if isBold && isItalic {
-                attributes[.font] = NSFont(name: "Georgia-BoldItalic", size: parsedFontSize)
-            } else if isBold {
-                attributes[.font] = NSFont(name: "Georgia-Bold", size: parsedFontSize)
-            } else if isItalic {
-                attributes[.font] = NSFont(name: "Georgia-Italic", size: parsedFontSize)
-            } else {
-                attributes[.font] = NSFont(name: "Georgia", size: parsedFontSize)
+        if fontSerif == true, semibold || medium {
+            let weightedFace: NSFont.Weight = semibold ? .semibold : .medium
+            font = NSFont.serif(parsedFontSize, weight: bold ? .bold : weightedFace, italic: italic)
+        } else if fontSerif == true || fontFixed == true {
+            let fontName: String
+            switch (fontSerif == true, bold, italic) {
+            case (true, true, true): fontName = "Georgia-BoldItalic"
+            case (true, true, false): fontName = "Georgia-Bold"
+            case (true, false, true): fontName = "Georgia-Italic"
+            case (true, false, false): fontName = "Georgia"
+            case (false, true, true): fontName = "Menlo-BoldItalic"
+            case (false, true, false): fontName = "Menlo-Bold"
+            case (false, false, true): fontName = "Menlo-Italic"
+            case (false, false, false): fontName = "Menlo"
             }
-        } else if fontFixed == true {
-            if isBold && isItalic {
-                attributes[.font] = NSFont(name: "Menlo-BoldItalic", size: parsedFontSize)
-            } else if isBold {
-                attributes[.font] = NSFont(name: "Menlo-Bold", size: parsedFontSize)
-            } else if isItalic {
-                attributes[.font] = NSFont(name: "Menlo-Italic", size: parsedFontSize)
-            } else {
-                attributes[.font] = NSFont(name: "Menlo", size: parsedFontSize)
-            }
+            font = NSFont(name: fontName, size: parsedFontSize)
         } else {
-            attributes[.font] = instantPageSansFont(
-                size: parsedFontSize,
-                bold: isBold,
-                semibold: isSemibold,
-                medium: isMedium,
-                italic: isItalic
-            )
+            font = instantPageSansFont(size: parsedFontSize, bold: bold, semibold: semibold, medium: medium, italic: italic)
         }
         
-        if strikethrough != nil && strikethrough! {
-            attributes[.instantPageStrikethroughAttribute] = NSNumber(value: true)
-        }
-        
-        if underline != nil && underline! {
-            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue as NSNumber
-        }
-        
-        if let link = link, let linkColor = linkColor {
-            attributes[.foregroundColor] = linkColor
-            if link, let linkMarkerColor = linkMarkerColor {
-                attributes[.instantPageMarkerColorAttribute] = linkMarkerColor
-            }
-        } else {
-            if let color = color {
-                attributes[.foregroundColor] = color
-            } else {
-                attributes[.foregroundColor] = NSColor.black
-            }
-        }
-        
-        if let lineSpacingFactor = lineSpacingFactor {
-            attributes[.instantPageLineSpacingFactorAttribute] = lineSpacingFactor as NSNumber
-        }
-        
-        if marker != nil && marker!, let markerColor = markerColor {
-            attributes[.instantPageMarkerColorAttribute] = markerColor
-        }
-        
-        if let anchor = anchor {
-            attributes[.instantPageAnchorAttribute] = anchor
-        }
-        
-        return attributes
+        let ink = link != nil ? linkColor ?? color : color
+        var span = InstantPageSpan(face: .init(text, font: font, color: ink ?? .black, underline: underline == true))
+        span.face.baseline = baseline.map { Double($0) }
+        span.strike = strikethrough
+        span.url = url
+        span.spacing = lineSpacingFactor
+        span.anchor = anchor
+        if link == true && linkColor != nil { span.marker = linkMarkerColor }
+        if marker, let markerColor { span.marker = markerColor }
+        return span
     }
 }

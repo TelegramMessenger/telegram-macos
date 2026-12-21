@@ -1,0 +1,39 @@
+import ui
+
+func createErrorText(code) = l10n(code == "anonymousNotAllowed" ? "VoiceChat.AnonymousDisabledAlertText" : "Error.AnError")
+
+on createFailed(code) {
+    await ui.ask(["title": nil, "text": createErrorText(code), "ok": l10n("Modal.OK"), "single": true])
+    ui.done()
+}
+
+on conferenceFull() {
+    await ui.ask(["title": nil, "text": l10n("VoiceChat.ChatFullAlertText"), "ok": l10n("Modal.OK"), "single": true])
+    ui.done()
+}
+
+on addToGroup(name, group) {
+    let answer = await ui.ask(["title": nil, "text": l10n("VoiceChat.InviteMemberToGroupFirstText", name, group),
+        "ok": l10n("VoiceChat.InviteMemberToGroupFirstAdd"), "palette": "call"])
+    ui.done(answer.ok)
+}
+
+func offersSpeakerLinks(chat) = chat == nil || (chat.canManage && chat.public && !(chat.supergroup && chat.unmutedForAll))
+
+on sendLinks(chat) {
+    if !offersSpeakerLinks(chat) {
+        ui.done("listener")
+        return
+    }
+    let answer = await ui.ask(["title": l10n("VoiceChat.Invite.Confirm.Header"), "text": l10n("VoiceChat.Invite.Confirm.Text"),
+        "ok": l10n("VoiceChat.Invite.Confirm.OK"), "cancel": l10n("Modal.Cancel"),
+        "option": l10n("VoiceChat.Invite.Confirm.Third"), "checked": true, "palette": "call"])
+    ui.done(answer.ok ? (answer.checked ? "speaker" : "listener") : nil)
+}
+
+on linkCopied() {
+    ui.toast(l10n("Share.Link.Copied"))
+    ui.done()
+}
+
+Spacer().frame(width: 0, height: 0).accessibility(role: "none")

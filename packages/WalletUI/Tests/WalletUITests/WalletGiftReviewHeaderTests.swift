@@ -2,6 +2,7 @@ import XCTest
 import LoomCompiler
 import LoomCore
 import LoomTelegram
+import LoomUI
 @testable import WalletUI
 
 final class WalletGiftReviewHeaderTests: WalletUITestCase {
@@ -37,7 +38,7 @@ final class WalletGiftReviewHeaderTests: WalletUITestCase {
         for _ in 0..<3 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("Sources/WalletUI/Loom/wallet.giftReview.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: LoomModules.fileResolver(root: root.appendingPathComponent("Sources/WalletUI/Loom"))).encoded())
         let sink = Sink()
         let runtime = LoomRuntime(document: document, initialState: state, libraries: libraries, trust: .app)
         runtime.delegate = sink
@@ -70,19 +71,6 @@ final class WalletGiftReviewHeaderTests: WalletUITestCase {
         XCTAssertTrue(elements(runtime, matching: { $0.style.image.hasPrefix("walletGiftReview:header") }).isEmpty)
     }
 
-    func testRegionHeaderRecordFeedsTheWalletGiftHeaderSlot() throws {
-        let region = WalletGiftReviewHeaderRegion(state: ["header": header()], images: nil, layers: nil, onEvent: nil)
-        var state: [String: Value] = ["compact": .bool(false), "summary": .string("Sell the gift")]
-        walletGiftReviewApplyHeader(region, to: &state)
-        XCTAssertNotNil(state["giftHeader"])
-        let (runtime, _) = try runtime(state: state)
-        XCTAssertNotNil(element(runtime, "header"))
-        XCTAssertEqual(element(runtime, "header.title")?.style.text, "Confirm Sale")
-        var empty: [String: Value] = [:]
-        walletGiftReviewApplyHeader(nil, to: &empty)
-        XCTAssertNil(empty["giftHeader"])
-    }
-
     func testReviewWithoutAGiftHeaderDrawsNone() throws {
         let (runtime, _) = try runtime(giftHeader: nil)
         XCTAssertNil(element(runtime, "header"))
@@ -90,10 +78,14 @@ final class WalletGiftReviewHeaderTests: WalletUITestCase {
         XCTAssertNil(element(runtime, "header.close"))
     }
 
-    func testCloseVariantDropsTheCloseButtonWhenTheReviewHasNone() throws {
-        let (runtime, _) = try runtime(giftHeader: header(["close": .bool(false)]))
-        XCTAssertNotNil(element(runtime, "header.gift"))
-        XCTAssertNil(element(runtime, "header.close"))
+    func testOnlyTheAcceptedOfferHasNoCloseButton() throws {
+        for (decision, closes) in [("accept", false), ("offer", true)] {
+            let review: Value = .record(["flow": "offer", "decision": .string(decision), "decimal": ".", "grouping": ",", "amount": 1_000_000_000, "platformFee": 20_000_000, "feeBps": 200, "fee": 5_000_000,
+                                         "gasless": .null, "fine": .null, "prepared": 0, "usdRate": 0, "giftTitle": "Plush Pepe", "giftNumber": 1, "issued": 1, "total": 2, "expiresAt": 1_900_000_000, "attributes": .list([])])
+            let (runtime, _) = try runtime(state: ["compact": .bool(false), "giftHeader": header(), "review": review])
+            XCTAssertNotNil(element(runtime, "header.gift"), decision)
+            XCTAssertEqual(element(runtime, "header.close") != nil, closes, decision)
+        }
     }
 
     func testCloseAndBuyReachTheHostAsEvents() throws {

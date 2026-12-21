@@ -1,0 +1,31 @@
+title "Checkout.PaymentMethod.Title"
+meta presentation = "modal"
+meta button = "Modal.Cancel"
+meta analytics = "payments.method"
+
+import ui
+
+state methods = []
+
+on open(id) {
+    if id == "addNew" {
+        ui.done("addNew")
+    } else {
+        let index = findIndex(methods, (method, index) => index == id)
+        let method = methods[index]
+        if method.kind == "savedCredentials" {
+            ui.done(["select", index])
+        } else if method.kind == "other" {
+            ui.publish(["provider", index])
+        }
+    }
+}
+
+on primary() { ui.done() }
+
+FormPage(sections: [
+    ["id": "methods", "hidden": count(methods) == 0],
+    ["gap": count(methods) > 0 ? sectionGap : 10, "rows": [["kind": "action", "id": "addNew", "title": l10n("Checkout.PaymentMethod.New")]]]
+]) {
+    slot section(s) { ListSection(items: map(methods, (method, i) => ["id": i, "title": method.title]), separators: true) }
+}

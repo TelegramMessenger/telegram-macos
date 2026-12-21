@@ -1,0 +1,57 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state ink = nil
+
+func box(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+
+func badgeOutline(badge, p) = box(
+    badge.x - p.left, badge.y - p.top,
+    badge.w + p.left + p.right, badge.h + p.top + p.bottom
+)
+
+on place(f, m) {
+    let nameX = f.left + (f.verification == nil ? 0 : f.verification.w + m.verificationGap)
+    let nameY = f.authorTop - 1
+    let trailingY = m.trailingTop - 1
+    let right = f.right - m.bubbleInset
+    let boostWidth = f.boost == nil ? 0 : f.boost.lead + m.boost.w + f.boost.w
+    let boostX = right - boostWidth
+    let badge = f.badge == nil ? nil : box(right - f.badge.w - boostWidth, trailingY, f.badge.w, f.badge.h)
+    let outline = badge == nil || !f.badgeBackground ? nil : badgeOutline(badge, m.padding)
+    ink = [
+        "name": f.author.w > 0 ? box(nameX, nameY, f.author.w, f.author.h) : nil,
+        "verification": f.verification == nil ? nil : box(nameX - m.verificationGap - f.verification.w,
+            nameY + floor((f.verificationAuthorHeight - f.verification.h) / 2), f.verification.w, f.verification.h),
+        "status": f.status == nil ? nil : box(nameX + f.statusAuthorWidth + 1, nameY, f.status.w, f.status.h),
+        "boostLabel": f.boost == nil ? nil : box(boostX + f.boost.lead + m.boost.w, trailingY, f.boost.w, f.boost.h),
+        "boostIcon": f.boost == nil || !f.boost.hasIcon ? nil : box(boostX + f.boost.lead,
+            trailingY + floor((f.boost.h - m.boost.h) / 2), m.boost.w, m.boost.h),
+        "badge": badge, "outline": outline, "radius": outline == nil ? nil : outline.h / 2
+    ]
+}
+
+on placeList(f, m) {
+    let nameX = f.author.x - f.forwardInset + (f.verification == nil ? 0 : f.verification.w + m.verificationGap)
+    let nameY = f.author.y
+    let nameEnd = nameX + f.author.w
+    let trailingY = m.trailingTop + 1
+    let statusWidth = f.status == nil ? 0 : f.status.w
+    let boostWidth = f.boost == nil ? 0 : f.boost.lead + m.boost.w + f.boost.w
+    let boostX = nameEnd + max(0, statusWidth - 2)
+    let gap = m.badgeGap + max(0, statusWidth - m.badgeStatusOverlap)
+    let badge = f.badge == nil ? nil : box(nameEnd + gap + boostWidth, trailingY, f.badge.w, f.badge.h)
+    let outline = badge == nil || !f.badgeBackground ? nil : badgeOutline(badge, m.padding)
+    ink = [
+        "name": box(nameX, nameY, f.author.w, f.author.h),
+        "verification": f.verification == nil ? nil : box(nameX - m.verificationGap - f.verification.w,
+            nameY + floor((f.author.h - f.verification.h) / 2), f.verification.w, f.verification.h),
+        "status": f.status == nil ? nil : box(nameEnd + 1, nameY, f.status.w, f.status.h),
+        "boostLabel": f.boost == nil ? nil : box(boostX + f.boost.lead + m.boost.w, trailingY, f.boost.w, f.boost.h),
+        "boostIcon": f.boost == nil || !f.boost.hasIcon ? nil : box(boostX + f.boost.lead,
+            trailingY + floor((f.boost.h - m.boost.h) / 2), m.boost.w, m.boost.h),
+        "badge": badge, "outline": outline, "radius": outline == nil ? nil : outline.h / 2
+    ]
+}
+
+Spacer()

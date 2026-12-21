@@ -1,0 +1,3 @@
+component ChatSwitcherRing() {
+    Rect().fill("clear").border("accent", 2).cornerRadius(12).frame(width: 72, height: 76)
+}

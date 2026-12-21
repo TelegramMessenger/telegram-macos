@@ -1,0 +1,45 @@
+{
+  "width": 360,
+  "height": 400,
+  "state": {
+    "list": {
+      "ready": true,
+      "revision": 1,
+      "items": [
+        {"id": "req:0", "kind": "requirements", "requirements": {"kind": "user", "isPremium": true, "adminRights": []}},
+        {"id": "sep:1:0", "kind": "separator", "title": "Contacts"},
+        {"id": "peer:1", "kind": "peer", "peerId": "1", "title": "Alex Morgan", "avatar": "peer:1", "presence": "online", "presenceAccent": true, "enabled": true, "actions": []}
+      ]
+    }
+  },
+  "scenarios": {
+    "emptyGroup": {"state": {"list": {"items": [
+      {"id": "botRequestEmpty", "kind": "botRequestEmpty", "requirements": {"kind": "group", "hasUsername": false, "isForum": false, "adminRights": []}}
+    ]}}},
+    "multiple": {"state": {
+      "initData": {"ready": true, "selected": [], "limit": 5, "okTitle": "Add"},
+      "selected": [{"peerId": "2", "tokenId": 2, "title": "Blair"}],
+      "selectedMap": {"2": true},
+      "list": {"items": [
+        {"id": "action:0:0", "kind": "actionButton", "title": "Invite via Link", "color": "accent", "icon": "icon.chatActions", "iconWidth": 24, "iconHeight": 24, "closes": true},
+        {"id": "sep:1:0", "kind": "separator", "title": "Contacts"},
+        {"id": "peer:1", "kind": "peer", "peerId": "1", "title": "Alex Morgan", "shortTitle": "Alex", "avatar": "peer:1", "presence": "online", "presenceAccent": true, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []},
+        {"id": "peer:2", "kind": "peer", "peerId": "2", "title": "Blair Stone", "shortTitle": "Blair", "avatar": "peer:2", "presence": "last seen recently", "presenceAccent": false, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []},
+        {"id": "peer:3", "kind": "peer", "peerId": "3", "title": "Casey Reed", "shortTitle": "Casey", "avatar": "peer:3", "presence": "online", "presenceAccent": true, "enabled": false, "selectLeft": false, "passLeft": false, "actions": []}
+      ]}
+    }},
+    "empty": {"state": {"list": {"items": [
+      {"id": "searchEmpty:0", "kind": "searchEmpty", "icon": "icon.emptySearch", "iconWidth": 60, "iconHeight": 60}
+    ]}}},
+    "callAdd": {"state": {"initData": {"ready": true, "selected": [], "limit": 1, "okTitle": "Send"}, "list": {"ready": true, "revision": 0, "items": [], "facts": {"kind": "add", "isConference": false, "canAddMembers": true, "hasPeer": true, "mayAdd": true, "canMakeVoiceChat": true, "hasAddress": true, "isSupergroup": false, "unmutedForAll": false, "managesLinks": true, "linkColor": "accent", "request": "", "members": [{"row": {"id": "peer:1", "kind": "peer", "peerId": "1", "title": "Ann Lee", "shortTitle": "Ann", "avatar": "peer:1", "presence": "online", "presenceAccent": true, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": false, "user": true, "canSend": true, "inCall": false, "invited": false}, {"row": {"id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ben Fox", "shortTitle": "Ben", "avatar": "peer:2", "presence": "last seen recently", "presenceAccent": false, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": false, "user": true, "canSend": true, "inCall": false, "invited": true}, {"row": {"id": "peer:3", "kind": "peer", "peerId": "3", "title": "Cat Hill", "shortTitle": "Cat", "avatar": "peer:3", "presence": "online", "presenceAccent": true, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": false, "user": true, "canSend": true, "inCall": true, "invited": false}, {"row": {"id": "peer:4", "kind": "peer", "peerId": "4", "title": "Helper", "shortTitle": "Helper", "avatar": "peer:4", "presence": null, "presenceAccent": false, "addressName": "user4", "bot": false, "channel": false, "grayAccent": false, "group": false, "ignoreStatus": false, "savedStatus": null, "savedStatusAccent": false, "subscribers": null, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": true, "user": true, "canSend": true, "inCall": false, "invited": false}], "people": [{"row": {"id": "peer:1", "kind": "peer", "peerId": "1", "title": "Ann Lee", "shortTitle": "Ann", "avatar": "peer:1", "presence": "online", "presenceAccent": true, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": false, "user": true, "canSend": true, "inCall": false, "invited": false}, {"row": {"id": "peer:5", "kind": "peer", "peerId": "5", "title": "Dan Ray", "shortTitle": "Dan", "avatar": "peer:5", "presence": "online", "presenceAccent": true, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": false, "user": true, "canSend": true, "inCall": false, "invited": false}], "global": [], "icons": {"link": {"name": "icon.chatActions", "width": 24, "height": 24}, "listener": {"name": "icon.chatActions", "width": 24, "height": 24}, "speaker": {"name": "icon.chatActions", "width": 24, "height": 24}, "video": {"name": "icon.chatActions", "width": 24, "height": 24}, "audio": {"name": "icon.chatActions", "width": 24, "height": 24}, "empty": {"name": "icon.chatActions", "width": 24, "height": 24}}}}}},
+    "callInvite": {"state": {"initData": {"ready": true, "selected": [], "limit": 5, "okTitle": "Send"}, "list": {"ready": true, "revision": 0, "items": [], "facts": {"kind": "invite", "isConference": true, "canAddMembers": true, "hasPeer": true, "mayAdd": true, "canMakeVoiceChat": true, "hasAddress": true, "isSupergroup": false, "unmutedForAll": false, "managesLinks": true, "linkColor": "accent", "request": "", "members": [], "people": [{"row": {"id": "peer:1", "kind": "peer", "peerId": "1", "title": "Ann Lee", "shortTitle": "Ann", "avatar": "peer:1", "presence": "online", "presenceAccent": true, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": false, "user": true, "canSend": true, "inCall": false, "invited": false}, {"row": {"id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ben Fox", "shortTitle": "Ben", "avatar": "peer:2", "presence": "last seen recently", "presenceAccent": false, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": false, "user": true, "canSend": true, "inCall": false, "invited": true}, {"row": {"id": "peer:3", "kind": "peer", "peerId": "3", "title": "Cat Hill", "shortTitle": "Cat", "avatar": "peer:3", "presence": "online", "presenceAccent": true, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": false, "user": true, "canSend": true, "inCall": true, "invited": false}, {"row": {"id": "peer:6", "kind": "peer", "peerId": "6", "title": "Eve Stone", "shortTitle": "Eve", "avatar": "peer:6", "presence": null, "presenceAccent": false, "addressName": "user6", "bot": false, "channel": false, "grayAccent": false, "group": false, "ignoreStatus": false, "savedStatus": null, "savedStatusAccent": false, "subscribers": null, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []}, "bot": false, "user": true, "canSend": true, "inCall": false, "invited": false}], "global": [], "icons": {"link": {"name": "icon.chatActions", "width": 24, "height": 24}, "listener": {"name": "icon.chatActions", "width": 24, "height": 24}, "speaker": {"name": "icon.chatActions", "width": 24, "height": 24}, "video": {"name": "icon.chatActions", "width": 24, "height": 24}, "audio": {"name": "icon.chatActions", "width": 24, "height": 24}, "empty": {"name": "icon.chatActions", "width": 24, "height": 24}}}}}},
+    "callSearch": {"state": {"initData": {"ready": true, "selected": [], "limit": 5, "okTitle": "Send"}, "list": {"ready": true, "revision": 0, "items": [], "facts": {"kind": "invite", "isConference": true, "canAddMembers": true, "hasPeer": true, "mayAdd": true, "canMakeVoiceChat": true, "hasAddress": true, "isSupergroup": false, "unmutedForAll": false, "managesLinks": true, "linkColor": "accent", "request": "nobody", "members": [], "people": [], "global": [], "icons": {"link": {"name": "icon.chatActions", "width": 24, "height": 24}, "listener": {"name": "icon.chatActions", "width": 24, "height": 24}, "speaker": {"name": "icon.chatActions", "width": 24, "height": 24}, "video": {"name": "icon.chatActions", "width": 24, "height": 24}, "audio": {"name": "icon.chatActions", "width": 24, "height": 24}, "empty": {"name": "icon.chatActions", "width": 24, "height": 24}}}}}},
+    "narrow": {"width": 320},
+    "wide": {"width": 620},
+    "tokens": {"state": {"selected": [
+      {"peerId": "1", "tokenId": 1, "title": "Alex Morgan", "avatar": "peer:1"},
+      {"peerId": "2", "tokenId": 2, "title": "Jordan Lee", "avatar": "peer:2"},
+      {"peerId": "3", "tokenId": 3, "title": "Sam", "avatar": "peer:3"}
+    ]}}
+  }
+}

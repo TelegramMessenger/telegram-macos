@@ -1,25 +1,20 @@
-import Foundation
-import TextRecognizing
+import AppKit
+import InputDataUI
+import LoomCore
+import OnDeviceSpeech
 import SwiftSignalKit
 import TelegramCore
-import Postbox
-import Translate
-import TGUIKit
-import Localization
+import LoomAppKit; import FoundationUtils
+import LoomUI
 import TelegramTheme
 import TelegramContext
-import TelegramUtils
-import ChatModeTypes
-import ChatHistoryModel
-import LocalAnimations
-import TelegramMediaImages
-import MediaFetchPolicy
-import MediaFileSaving
-import MessageUtils
 import ColorPalette
-import InAppSettings
-import FoundationUtils
-import ObjcUtils
+
+func galleryTranslationAvailability(for text: String, context: any AccountContextProtocol) -> (language: String?, isAllowed: Bool) {
+    let language = Translate.detectLanguage(for: text)
+    let excluded = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode])
+    return (language, language.map { !excluded.contains($0) } ?? true)
+}
 
 public final class GalleryRecognition {
     private let item: MGalleryPhotoItem
@@ -33,60 +28,95 @@ public final class GalleryRecognition {
     
     private var result: AnyObject?
     private var translation: AnyObject?
-    
-    public let view:NSView
+    private var codes: [Any] = []
+    private var selectedTextValue: String?
+    private var subjectShown: (() -> Void)?
+    private let images = LoomPickedImages(limit: 1)
+    private let screen: LoomEmbeddedScreen
+
+    public var view: NSView { screen.view }
+
     public init?(_ item: MGalleryItem) {
-        if let item = item as? MGalleryPhotoItem {
-            if let message = item.entry.message, message.isCopyProtected() {
-                return nil
-            }
-            self.item = item
-            if #available(macOS 10.15, *) {
-                self.view = TextRecognizing.ImageTextSelector(frame: .zero)
-            } else {
-                return nil
-            }
-        } else {
+        guard #available(macOS 10.15, *), let item = item as? MGalleryPhotoItem else {
             return nil
         }
-        if #available(macOS 10.15, *) {
-            let postbox = item.context.account.postbox
-            let mediaId = item.entry.mediaId
-            let fullImageLoaded = item.path.get() |> take(1) |> map { _ in Void() }
-            let image: Signal<TextRecognizing.Result?, TextRecognizing.Error> = combineLatest(item.image.get(), item.magnify.get(), item.appearValue, fullImageLoaded) |> castError(TextRecognizing.Error.self) |> mapToSignal { image, magnify, visible, _ in
-                if magnify == 1, visible {
-                    switch image.value {
-                    case let .image(image, _):
-                        if let image = image {
-                            return TextRecognizing.recognize(image._cgImage!, postbox: postbox, stableId: mediaId) |> map(Optional.init)
-                        } else {
-                            return .single(nil)
-                        }
-                    default:
-                        return .single(nil)
-                    }
-                } else {
-                    return .single(nil)
-                }
-               
-            } |> deliverOnMainQueue
-            
-            disposable.set(image.start(next: { [weak self] result in
-                self?.applyResult(result)
-            }))
-            
-            loadedDisposable.set((fullImageLoaded |> deliverOnMainQueue).start(next: { [weak self] in
-                self?.isFullImageLoaded = true
-            }))
-            
-            selectorView.openBarcode = { [weak self] barcode in
-                self?.open(barcode)
+        if let message = item.entry.message, message.isCopyProtected() {
+            return nil
+        }
+        guard let environment = (item.context as? LoomUIContextProviding)?.loomUI,
+              let screen = LoomEmbeddedScreen(.bundled(id: "gallery.recognition", bundle: .module), environment: environment, account: nil,
+                                              frame: .zero, images: images, prefetchImages: false, rendersInitially: false) else {
+            return nil
+        }
+        self.item = item
+        self.screen = screen
+        screen.onEvent = { [weak self] name, arguments in
+            self?.handle(name, arguments)
+        }
+        let postbox = item.context.account.postbox
+        let mediaId = item.entry.mediaId
+        let fullImageLoaded = item.path.get() |> take(1) |> map { _ in Void() }
+        let image: Signal<TextRecognizing.Result?, TextRecognizing.Error> = combineLatest(item.image.get(), item.magnify.get(), item.appearValue, fullImageLoaded) |> castError(TextRecognizing.Error.self) |> mapToSignal { image, magnify, visible, _ in
+            guard magnify == 1, visible, let renderedImage = image.image else { return .single(nil) }
+            return TextRecognizing.recognize(renderedImage._cgImage!, postbox: postbox, stableId: mediaId) |> map(Optional.init)
+        } |> deliverOnMainQueue
+        
+        disposable.set(image.start(next: { [weak self] result in
+            self?.applyResult(result)
+        }))
+        
+        loadedDisposable.set((fullImageLoaded |> deliverOnMainQueue).start(next: { [weak self] in
+            self?.isFullImageLoaded = true
+        }))
+    }
+
+    @available(macOS 10.15, *)
+    private func handle(_ name: String, _ arguments: [Value]) {
+        switch name {
+        case "selection":
+            selectedTextValue = arguments.first?.asString
+        case "openBarcode":
+            if let barcode = barcode(arguments.first) {
+                open(barcode)
             }
-            selectorView.barcodeMenu = { [weak self] barcode in
-                return self?.menu(for: barcode)
+        case "barcodeMenu":
+            if let barcode = barcode(arguments.first), let event = Platform.current.input.nativeEvent, let menu = barcodeMenu(barcode) {
+                LoomMenuHost.present(menu, event: event, for: screen.view)
             }
+        case "subjectShown":
+            let shown = subjectShown
+            subjectShown = nil
+            shown?()
+        default:
+            break
         }
     }
+
+    @available(macOS 10.15, *)
+    private func barcode(_ index: Value?) -> TextRecognizing.Result.Barcode? {
+        guard let index = index?.asInt, codes.indices.contains(index) else { return nil }
+        return codes[index] as? TextRecognizing.Result.Barcode
+    }
+
+    @available(macOS 10.15, *)
+    private func barcodeMenu(_ barcode: TextRecognizing.Result.Barcode) -> LoomMenuHost? {
+        let link = barcode.link
+        let items = LoomMenuHost.items("gallery.barcode.menu", bundle: .module, data: .bool(link != nil)) { [weak self] action in
+            switch (action, link) {
+            case let (.string("openLink"), link?):
+                self?.openLink?(link)
+            case let (.string("copyLink"), link?):
+                self?.copy(link)
+            case (.string("copyPayload"), nil):
+                self?.copy(barcode.payload)
+            default:
+                break
+            }
+        }
+        guard !items.isEmpty else { return nil }
+        return LoomMenuHost.menu(items, presentation: darkPalette, betterInside: true)
+    }
+
     deinit {
         disposable.dispose()
         translateDisposable.dispose()
@@ -104,28 +134,10 @@ public final class GalleryRecognition {
     }
     
     private func copy(_ text: String) {
-        copyToClipboard(text)
+        Platform.current.pasteboard.copy(text)
         if let window = view.window as? Window {
-            showModalText(for: window, text: L.context.alertCopied)
+            LoomAppUI.toast(L.context.alertCopied, for: window)
         }
-    }
-    
-    @available(macOS 10.15, *)
-    private func menu(for barcode: TextRecognizing.Result.Barcode) -> ContextMenu {
-        let menu = ContextMenu(presentation: .current(darkPalette), betterInside: true)
-        if let link = barcode.link {
-            menu.addItem(ContextMenuItem(L.chat.messageOpenLink, handler: { [weak self] in
-                self?.openLink?(link)
-            }, itemImage: MenuAnimation.menu_open_with.value))
-            menu.addItem(ContextMenuItem(L.text.contextCopyLink, handler: { [weak self] in
-                self?.copy(link)
-            }, itemImage: MenuAnimation.menu_copy_link.value))
-        } else {
-            menu.addItem(ContextMenuItem(L.context.copy, handler: { [weak self] in
-                self?.copy(barcode.payload)
-            }, itemImage: MenuAnimation.menu_copy.value))
-        }
-        return menu
     }
     
     public func prewarmSubjectLifting() {
@@ -144,19 +156,12 @@ public final class GalleryRecognition {
     
     @available(macOS 14.0, *)
     private func liftSubject(at windowPoint: NSPoint?, completion: @escaping (TextRecognizing.Subject) -> Void) {
-        let point = windowPoint.flatMap { selectorView.normalizedPoint(fromWindow: $0) }
+        let point = windowPoint.flatMap { normalizedPoint(fromWindow: $0) }
         let signal = item.image.get()
         |> take(1)
         |> mapToSignal { value -> Signal<TextRecognizing.Subject?, NoError> in
-            switch value.value {
-            case let .image(image, _):
-                if let image = image?._cgImage {
-                    return TextRecognizing.liftSubject(image, at: point)
-                }
-                return .single(nil)
-            default:
-                return .single(nil)
-            }
+            guard let image = value.image?._cgImage else { return .single(nil) }
+            return TextRecognizing.liftSubject(image, at: point)
         }
         |> deliverOnMainQueue
         
@@ -165,11 +170,12 @@ public final class GalleryRecognition {
                 return
             }
             if let subject {
-                self.selectorView.showLiftedSubject(subject.image, rect: subject.rect, completion: {
-                    completion(subject)
-                })
+                self.subjectShown = { completion(subject) }
+                let name = self.images.add(subject.image)
+                let rect = subject.rect
+                self.screen.handle("liftSubject", [.string(name), .list([rect.minX, rect.minY, rect.width, rect.height].map { .double(Double($0)) })])
             } else if let window = self.view.window as? Window {
-                showModalText(for: window, text: L.gallery.subjectNotFound)
+                LoomAppUI.toast(L.gallery.subjectNotFound, for: window)
             }
         }))
     }
@@ -183,14 +189,14 @@ public final class GalleryRecognition {
             guard let png = representation.representation(using: .png, properties: [:]) else {
                 return
             }
-            let pasteboard = NSPasteboard.general
+            let pasteboard = Platform.current.pasteboard
             pasteboard.clearContents()
             pasteboard.setData(png, forType: .png)
             if let tiff = representation.tiffRepresentation {
                 pasteboard.setData(tiff, forType: .tiff)
             }
             if let window = self?.view.window as? Window {
-                showModalText(for: window, text: L.context.alertCopied)
+                LoomAppUI.toast(L.context.alertCopied, for: window)
             }
         })
     }
@@ -231,98 +237,68 @@ public final class GalleryRecognition {
     }
     @available(macOS 10.15, *)
     public func canTranslate() -> Bool {
-        guard let result = result as? TextRecognizing.Result else {
-            return false
-        }
-        
-        switch result {
-        case let .finish(_, text, _):
-            let text = text.map { $0.text }.joined(separator: "\n")
-            let fromLang = Translate.detectLanguage(for: text)
-            let toLang = item.context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode])
-            
-            if fromLang == nil || !toLang.contains(fromLang!) {
-                return true
-            }
-        default:
-            break
-        }
-        
-        return false
-        
+        guard let result = result as? TextRecognizing.Result, case let .finish(_, text, _) = result else { return false }
+        return galleryTranslationAvailability(for: text.map(\.text).joined(separator: "\n"), context: item.context).isAllowed
     }
-    
+
     @available(macOS 10.15, *)
-    public func toggleTranslate(to: String) {
-        
-        if let result = result as? TextRecognizing.Result {
-            guard translation == nil else {
-                self.applyResult(result)
-                return
-            }
-            
-            switch result {
-            case let .finish(image, text, _):
-                var entities: [MessageTextEntity] = []
-                var length = 0
-                var currentText: String = ""
-                let toLang = Translate.normalizeLanguageCode(appAppearance.languageCode)
-                for text in text {
-                    entities.append(.init(range: length ..< length + text.text.length, type: .BlockQuote(isCollapsed: false)))
-                    currentText += text.text
-                    length += text.text.length
-                }
-                
-                let signal:Signal<(result: String, entities: [MessageTextEntity])?, TranslationError>
-                signal = item.context.engine.messages.translate(text: currentText, toLang: toLang, entities: entities) |> mapToSignal { value in
-                    if let value = value {
-                        return .single((result: value.0, entities: value.1.filter { value in
-                            switch value.type {
-                            case .BlockQuote:
-                                return true
-                            default:
-                                return false
-                            }
-                        }))
-                    } else {
-                        return .single(nil)
-                    }
-                } |> deliverOnMainQueue
-                
-                translateDisposable.set(signal.startStrict(next: { [weak self] translated in
-                    var texts: [TextRecognizing.TranslateResult.Value] = []
-                    var toRemove: [Int] = []
-                    var filtered = text
-                    if let result = translated {
-                        for (i, entity) in result.1.enumerated() {
-                            let t = result.0.nsstring.substring(with: NSMakeRange(entity.range.lowerBound, entity.range.upperBound - entity.range.lowerBound))
-                            let onlyText = !text[i].text.trimmingCharacters(in: CharacterSet.decimalDigits).isEmpty
-                            if text[i].text != t, onlyText {
-                                texts.append(.init(text: t, detected: text[i]))
-                            } else {
-                                toRemove.append(i)
-                            }
-                        }
-                    }
-                    for idx in toRemove.reversed() {
-                        filtered.remove(at: idx)
-                    }
-                    if translated == nil || translated?.result.isEmpty == true || translated?.1.isEmpty == true {
-                        self?.applyResult(result, translate: nil)
-                        return
-                    } else {
-                        self?.applyResult(result, translate: .success(translated: texts, original: .finish(image: image, text: filtered, barcodes: [])))
-                    }
-                }, error: { [weak self] _ in
-                    self?.applyResult(result)
-                }))
-            default:
-                break
-            }
-            self.applyResult(result, translate: .progress(result))
+    func toggleTranslate() {
+        guard let result = result as? TextRecognizing.Result else { return }
+        guard translation == nil else {
+            applyResult(result)
+            return
         }
+
+        if case let .finish(image, text, _) = result {
+            let toLang = Translate.normalizeLanguageCode(appAppearance.languageCode)
+            var length = 0
+            var currentText = ""
+            let entities = text.map { detected -> MessageTextEntity in
+                let range = length ..< length + detected.text.length
+                length = range.upperBound
+                currentText += detected.text
+                return .init(range: range, type: .BlockQuote(isCollapsed: false))
+            }
+            let signal: Signal<(result: String, entities: [MessageTextEntity])?, TranslationError>
+            signal = item.context.engine.messages.translate(text: currentText, toLang: toLang, entities: entities) |> mapToSignal { value in
+                .single(value.map { result in
+                    (result.0, result.1.filter { entity in
+                        if case .BlockQuote = entity.type { return true }
+                        return false
+                    })
+                })
+            } |> deliverOnMainQueue
+
+            translateDisposable.set(signal.startStrict(next: { [weak self] translated in
+                var toRemove: [Int] = []
+                var filtered = text
+                let texts: [TextRecognizing.TranslateResult.Value] = translated.map { translated in
+                    translated.entities.enumerated().compactMap { index, entity in
+                        let range = NSMakeRange(entity.range.lowerBound, entity.range.upperBound - entity.range.lowerBound)
+                        let value = translated.result.nsstring.substring(with: range)
+                        let detected = text[index]
+                        if detected.text != value, !detected.text.trimmingCharacters(in: .decimalDigits).isEmpty {
+                            return .init(text: value, detected: detected)
+                        }
+                        toRemove.append(index)
+                        return nil
+                    }
+                } ?? []
+                for index in toRemove.reversed() {
+                    filtered.remove(at: index)
+                }
+                if let translated, !translated.result.isEmpty, !translated.entities.isEmpty {
+                    self?.applyResult(result, translate: .success(translated: texts, original: .finish(image: image, text: filtered, barcodes: [])))
+                } else {
+                    self?.applyResult(result)
+                }
+            }, error: { [weak self] _ in
+                self?.applyResult(result)
+            }))
+        }
+        applyResult(result, translate: .progress(result))
     }
-    
+
     public func hasTranslation() -> Bool {
         return translation != nil
     }
@@ -332,52 +308,96 @@ public final class GalleryRecognition {
     private func applyResult(_ result: TextRecognizing.Result?, translate: TextRecognizing.TranslateResult? = nil) {
         self.result = result as AnyObject?
         self.translation = translate as AnyObject?
-        
-        self.selectorView.set(result, translate: translate)
+        self.codes = result?.barcodes ?? []
+        screen.handle("result", [GalleryRecognitionValues.result(result), GalleryRecognitionValues.translation(translate)])
         
         if translate == nil {
             self.translateDisposable.set(nil)
         }
     }
     
-    @available(macOS 10.15, *)
-    private var selectorView: TextRecognizing.ImageTextSelector {
-        return self.view as! TextRecognizing.ImageTextSelector
-    }
-    
-    public var hasRecognition: Bool {
-        if #available(macOS 10.15, *) {
-            return self.selectorView.result != nil
-        } else {
-            return false
-        }
-       
-    }
-    public var hasSelectedText: Bool {
-        if #available(macOS 10.15, *) {
-            return self.selectorView.hasSelectedText
-        } else {
-            return false
-        }
-    }
-    public func cancelSelection() {
-        if #available(macOS 10.15, *) {
-            self.selectorView.cancelSelection()
-        }
-    }
-    
-    public func copySelectedText() -> Bool {
-        if #available(macOS 10.15, *) {
-            return self.selectorView.copySelectedText()
-        } else {
-            return false
-        }
-    }
-    public var selectedText: String? {
-        if #available(macOS 10.15, *) {
-            return self.selectorView.selectedText
-        } else {
+    private func normalizedPoint(fromWindow windowPoint: NSPoint) -> CGPoint? {
+        let point = view.convert(windowPoint, from: nil)
+        let size = view.bounds.size
+        guard size.width > 0, size.height > 0, NSPointInRect(point, view.bounds) else {
             return nil
         }
+        let y = view.isFlipped ? size.height - point.y : point.y
+        return CGPoint(x: point.x / size.width, y: y / size.height)
+    }
+
+    public func hitsControl(at windowPoint: NSPoint) -> Bool {
+        return screen.view.interactiveElement(at: screen.view.convert(windowPoint, from: nil)) != nil
+    }
+
+    public var hasRecognition: Bool {
+        return result != nil
+    }
+
+    public var hasSelectedText: Bool {
+        return selectedTextValue != nil
+    }
+
+    public func cancelSelection() {
+        screen.handle("cancelSelection")
+    }
+
+    public func copySelectedText() -> Bool {
+        guard let selectedText = selectedTextValue else {
+            return false
+        }
+        let pasteboard = Platform.current.pasteboard
+        pasteboard.clearContents()
+        pasteboard.setString(selectedText, forType: .string)
+        return true
+    }
+
+    public var selectedText: String? {
+        return selectedTextValue
+    }
+}
+
+@available(macOS 10.15, *)
+private enum GalleryRecognitionValues {
+    static func point(_ point: CGPoint) -> Value {
+        return .list([.double(Double(point.x)), .double(Double(point.y))])
+    }
+
+    static func block(_ block: TextRecognizing.Result.Detected) -> Value {
+        return .record(LoomRecord(["text": .string(block.text), "tl": point(block.topLeft), "tr": point(block.topRight), "br": point(block.bottomRight), "bl": point(block.bottomLeft)]))
+    }
+
+    static func code(_ code: TextRecognizing.Result.Barcode) -> Value {
+        return .record(LoomRecord(["payload": .string(code.payload), "link": code.link.map(Value.string) ?? .null,
+                                   "tl": point(code.topLeft), "tr": point(code.topRight), "br": point(code.bottomRight), "bl": point(code.bottomLeft)]))
+    }
+
+    static func result(_ result: TextRecognizing.Result?) -> Value {
+        switch result {
+        case nil:
+            return .null
+        case let .progress(progress):
+            return .record(LoomRecord(["progress": .double(progress.isNaN ? 1 : progress)]))
+        case let .finish(_, text, barcodes):
+            return .record(LoomRecord(["blocks": .list(text.map(block)), "barcodes": .list(barcodes.map(code))]))
+        }
+    }
+
+    static func translation(_ translation: TextRecognizing.TranslateResult?) -> Value {
+        switch translation {
+        case nil:
+            return .null
+        case let .progress(result):
+            return .record(LoomRecord(["blocks": .list(blocks(result).map(block))]))
+        case let .success(translated, original):
+            return .record(LoomRecord(["blocks": .list(blocks(original).map(block)), "texts": .list(translated.map { .string($0.text) })]))
+        }
+    }
+
+    private static func blocks(_ result: TextRecognizing.Result) -> [TextRecognizing.Result.Detected] {
+        if case let .finish(_, text, _) = result {
+            return text
+        }
+        return []
     }
 }

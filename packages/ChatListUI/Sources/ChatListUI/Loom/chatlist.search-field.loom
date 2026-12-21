@@ -1,0 +1,79 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+
+state width = 200
+state height = 30
+state facts = [:]
+state motion = 0
+state resizeMotion = 0
+state clearPressed = false
+state placement = 1
+
+func searchCenter(size, length) = round((length - size) / 2)
+
+func searchRole(placement) = placement == 3 ? "box" : "header"
+
+func searchTrailing(w, h, f) {
+    let inset = f.inset ?? 10
+    let spinner = f.loading && f.focused
+    let clear = (f.focused || f.hasText) && !spinner && !f.clearHidden
+    let rect = spinner ? [w - inset - 16, searchCenter(18, h), 18, 18]
+        : [w - inset - (f.clearW ?? 0), searchCenter(f.clearH ?? 0, h), f.clearW ?? 0, f.clearH ?? 0]
+    return ["clear": clear, "spinner": spinner, "rect": rect]
+}
+
+func searchContains(p, r, inset) = p[0] >= r[0] - inset && p[1] >= r[1] - inset && p[0] < r[0] + r[2] + inset && p[1] < r[1] + r[3] + inset
+
+on searchChrome(value, animated) {
+    facts = value
+    motion = animated ? 0.2 : 0
+}
+
+on searchResize(animated) {
+    resizeMotion = animated ? 0.2 : 0
+}
+
+on searchPlacement(value) {
+    placement = value
+}
+
+on searchPointerDown(x, y) {
+    let trailing = searchTrailing(width, height, facts)
+    clearPressed = trailing.clear && searchContains([x, y], trailing.rect, 4)
+}
+
+on searchPointerUp(x, y) {
+    if searchContains([x, y], [0, 0, width, height], 0) {
+        let trailing = searchTrailing(width, height, facts)
+        let wasPressed = clearPressed
+        clearPressed = false
+        if (trailing.spinner && searchContains([x, y], trailing.rect, 0)) || (wasPressed && searchContains([x, y], trailing.rect, 4)) {
+            emit("searchClear")
+        } else {
+            emit("searchFocus")
+        }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    let trailing = searchTrailing(width, height, facts)
+    let rect = trailing.rect
+    SearchFieldFrame(facts: facts, width: width, height: height, motion: motion, resize: resizeMotion, role: searchRole(placement)) {
+        slot editor(r) {
+            Media("search.editor").frame(width: r[2], height: r[3]).offset(x: r[0], y: r[1]).id("search-editor")
+                .transition("none|none").animation(duration: facts.focused ? motion : 0, curve: "easeOut")
+        }
+    }
+    if trailing.spinner {
+        ChatSearchFieldChrome(kind: "spinner", width: rect[2], height: rect[3], color: facts.spinnerColor ?? .text, x: rect[0], y: rect[1])
+    } else if trailing.clear {
+        ZStack(alignment: .topLeading) {
+            SearchFieldClear(image: facts.clear ?? "", width: rect[2], height: rect[3], motion: motion)
+        }.frame(width: rect[2], height: rect[3]).offset(x: rect[0], y: rect[1])
+            .accessibility(role: "none").hitThrough().id("search-clear")
+            .animation(duration: resizeMotion, curve: "easeOut").aboveNatives()
+    }
+}.frame(width: width, height: height)

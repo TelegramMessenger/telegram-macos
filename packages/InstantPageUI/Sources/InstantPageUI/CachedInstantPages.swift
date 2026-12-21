@@ -1,9 +1,8 @@
-import Cocoa
+import Foundation
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import InAppSettings
-import TelegramTheme
 import TelegramUtils
 
 

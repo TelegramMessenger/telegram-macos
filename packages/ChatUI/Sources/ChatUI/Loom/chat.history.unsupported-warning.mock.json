@@ -1,0 +1,36 @@
+{
+  "width": 400,
+  "height": 64,
+  "state": {
+    "warning": {
+      "width": 400, "height": 64, "top": 4, "left": 13, "right": 12, "incoming": true, "bubbled": true,
+      "title": "Unsupported message", "subtitle": "Update Telegram to view the message", "update": "Update",
+      "card": {
+        "w": 366, "h": 56, "flat": false, "scale": 2,
+        "panel": "#00000033", "pill": "#ffffff33", "icon": "#ffffffff", "ink": "#ffffffff",
+        "titleInk": "#ffffffff", "subtitleInk": "#ffffffcc",
+        "title": {"text": "Unsupported message", "w": 128, "h": 16},
+        "subtitle": {"text": "Update Telegram to view the message", "w": 220, "h": 15},
+        "action": {"text": "Update", "w": 46, "h": 15}
+      }
+    }
+  },
+  "scenarios": {
+    "flat": {
+      "state": {
+        "warning": {
+          "width": 400, "height": 56, "top": 4, "left": 59, "right": 12, "incoming": true, "bubbled": false,
+          "title": "Unsupported message", "subtitle": "Update Telegram to view the message", "update": "Update",
+          "card": {
+            "w": 346, "h": 48, "flat": true, "scale": 2,
+            "panel": "#00000000", "pill": "accent", "icon": "accent", "ink": "#ffffffff",
+            "titleInk": "text", "subtitleInk": "secondary",
+            "title": {"text": "Unsupported message", "w": 128, "h": 16},
+            "subtitle": {"text": "Update Telegram to view the message", "w": 220, "h": 15},
+            "action": {"text": "Update", "w": 46, "h": 15}
+          }
+        }
+      }
+    }
+  }
+}

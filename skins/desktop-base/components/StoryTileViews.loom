@@ -1,0 +1,3 @@
+component StoryTileViews(text, smooth = false) {
+    Text(text).font(size: 11).color(.white).lineLimit(1).smoothFonts(smooth)
+}

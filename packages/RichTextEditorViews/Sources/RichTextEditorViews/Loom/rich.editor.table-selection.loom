@@ -1,0 +1,32 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state outline = nil
+state knobs = []
+state handles = []
+
+let knobDiameter = 8
+
+ZStack(alignment: .topLeading) {
+    if outline {
+        let first = outline.first == 0
+        let last = outline.last == outline.count - 1
+        let radius = outline.radius
+        TableSelectionOutline(width: outline.width, height: outline.height,
+                              corners: [outline.isColumn && first ? radius : 0,
+                                        (outline.isColumn ? last : first) ? radius : 0,
+                                        0,
+                                        !outline.isColumn && last ? radius : 0])
+            .offset(x: outline.x, y: outline.y).pixelSnap(false)
+    }
+    for handle in handles key handle.id {
+        EditorTableHandle(width: handle.width, height: handle.height, active: handle.active, column: handle.column)
+            .offset(x: handle.x, y: handle.y).pixelSnap(false)
+    }
+    for knob in slice(knobs, 0, 2) key knob.id {
+        EditorTableKnob(size: knobDiameter)
+            .offset(x: knob.x - knobDiameter / 2, y: knob.y - knobDiameter / 2).pixelSnap(false)
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

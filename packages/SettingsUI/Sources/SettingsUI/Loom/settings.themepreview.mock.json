@@ -1,0 +1,5 @@
+{"width": 350, "height": 400, "state": {"bubbled": true, "preview": {"status": "ready", "wallpaper": {"colors": [14277092, 13093321], "rotation": 0, "hasPattern": false, "intensity": 50}, "chatBackground": 14277092, "slug": "night", "linkPrefix": "https://t.me/", "glass": true}},
+  "scenarios": {
+    "list": {"state": {"bubbled": false, "preview": {"status": "ready", "wallpaper": {"colors": [14277092]}, "chatBackground": 16777215, "slug": "", "glass": false}}}
+  }
+}

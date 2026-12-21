@@ -1,0 +1,3 @@
+component BottomRoundedStack(fill, radius) {
+    VStack(spacing: 0) { content }.background(fill).cornerRadius(bottomLeading: radius, bottomTrailing: radius).clip()
+}

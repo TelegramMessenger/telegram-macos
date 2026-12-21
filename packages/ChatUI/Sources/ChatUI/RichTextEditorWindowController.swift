@@ -1,28 +1,29 @@
-import AppAnalytics
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
-import Postbox
 import RichTextEditorCore
-import struct RichTextEditorCore.Document
-import RichTextEditorViews
 import TelegramContext
-import TelegramCore
-import TelegramTheme
-import TGUIKit
 
 @available(macOS 12, *)
-public func RichTextEditorController(context: any AccountContextProtocol, initialDocument: Document? = nil, initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: Media])? = nil, isEditing: Bool = false, isSecretChat: Bool = false, requestScheduleDate: ((@escaping (Date, Int32?) -> Void) -> Void)? = nil, sendMenuItems: ((@escaping (Bool, ChatInteraction.Schedule?) -> Void) -> [ContextMenuItem]?)? = nil, onDeleteMessage: (() -> Void)? = nil, onCancel: ((ComposedRichMessage) -> Void)? = nil, autosaveDraft: ((InstantPage?) -> Void)? = nil, flushDraft: ActionBox? = nil, confirmSend: ((@escaping () -> Void, @escaping () -> Void) -> Void)? = nil, analyticsContext: AnalyticsContext? = nil, send: @escaping (_ text: String, _ attributes: [MessageAttribute]) -> Void) -> ModalViewController? {
+func RichTextEditorController(context: any AccountContextProtocol, session: EditorSession) -> LoomScreenModal? {
     guard let base = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let screen = RichTextEditorLoomLibrary.make(context: context, initialDocument: initialDocument, initialDraft: initialDraft, isEditing: isEditing, isSecretChat: isSecretChat, requestScheduleDate: requestScheduleDate, sendMenuItems: sendMenuItems, onDeleteMessage: onDeleteMessage, onCancel: onCancel, autosaveDraft: autosaveDraft, flushDraft: flushDraft, confirmSend: confirmSend, analyticsContext: analyticsContext, send: send)
-    return LoomScreens.make(.bundled(id: "chat.rich_editor", bundle: .module), environment: RichTextEditorLoomLibrary.editorEnvironment(base), account: context, state: screen.state, libraries: screen.libraries, media: screen.media, modal: screen.modal, onClose: screen.onClose) as? ModalViewController
+    let state: [String: Value] = ["isEditing": .bool(session.isEditing), "isSecretChat": .bool(session.isSecretChat),
+                                  "hasSendMenu": .bool(!session.isEditing), "status": session.currentStatusValue()]
+    let modal = LoomScreens.make(.bundled(id: "chat.rich_editor", bundle: .module), environment: base, account: context, state: state, media: { element, _ in
+        let name = element.style.image
+        guard name == RichTextEditorCanvasControl.source || RichTextEditorCanvasControl.clipTop(name) != nil else { return nil }
+        return RichTextEditorCanvasControl(editor: session.editor)
+    }, onClose: session.handleDisappear) as? LoomScreenModal
+    if let modal { session.attach(modal) }
+    return modal
 }
 
 @available(macOS 12, *)
-func RichTextButtonEditorModalController(context: any AccountContextProtocol, button: ButtonRef, isBlockPill: Bool, showsDelete: Bool = true, completion: @escaping (ButtonRef?) -> Void) -> ModalViewController? {
+func RichTextButtonEditorModalController(context: any AccountContextProtocol, button: ButtonRef, isBlockPill: Bool, showsDelete: Bool = true, completion: @escaping (ButtonRef?) -> Void) -> LoomScreenModal? {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let editor = RichTextEditorLoomLibrary.makeButtonEditor(context: context, button: button, isBlockPill: isBlockPill, showsDelete: showsDelete)
-    return LoomScreens.make(.bundled(id: "chat.rich_editor.inline_button", bundle: .module), environment: environment, account: context, state: editor.state, libraries: editor.libraries, media: editor.media, mediaMeasure: editor.mediaMeasure, onResult: { result in
-        completion(editor.apply(result))
-    }, onClose: editor.onClose) as? ModalViewController
+    let state = ChatRichTextButtonDraft.fields(button, block: isBlockPill, delete: showsDelete)
+    return LoomScreens.make(.bundled(id: "chat.rich_editor.inline_button", bundle: .module), environment: environment, account: context, state: state,
+        media: { element, _ in RichTextButtonPreview.control(element, button: button) },
+        mediaMeasure: { element, width in RichTextButtonPreview.parse(element.style.image) == nil ? nil : CGSize(width: width, height: 32) },
+        onResult: { completion(ChatRichTextButtonDraft.applying($0, to: button)) }) as? LoomScreenModal
 }

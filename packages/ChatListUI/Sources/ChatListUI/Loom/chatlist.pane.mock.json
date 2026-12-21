@@ -1,0 +1,8 @@
+{
+  "width": 350, "height": 660,
+  "state": {"width": 350, "height": 660, "header": true, "list": "rows", "listTop": 90},
+  "scenarios": {
+    "contacts": {"state": {"contacts": true}},
+    "search": {"state": {"search": "search", "searchTop": 90, "opacity": 0}}
+  }
+}

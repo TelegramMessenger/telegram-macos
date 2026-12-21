@@ -1,46 +1,51 @@
-import peerActions
+import stickers
+import text
 
 meta analytics = "peer_info"
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
-meta verifyChip = 1
+meta widthState = "width"
 
-state data = ["w": 0, "h": 40, "chip": nil] from peerActions.state()
+state width = 300
+state title = ""
+state avatar = ""
+state fileId = ""
+state emoji = nil from stickers.inlineEmoji(fileId)
 
+func rowH() = 40
 func chipH() = 26
 func avatarSize() = 26
 func stickerSize() = 20
 func stickerX() = avatarSize() + 6
 func nameX() = stickerX() + stickerSize() + 2
-func chipW(d) = avatarSize() + 10 + d.nameW + stickerSize() + 10
-func chipX(width, chip) = round((width - chipW(chip)) / 2)
-func nameY(d) = round((chipH() - d.nameH) / 2) - 1
-func nameSpans(chip) = chip.nameGeneration == nil ? [] : [["host": "name", "gen": chip.nameGeneration, "text": chip.title]]
+func nameSize(title, width) = text.measure(title, 14, width - 40, 1)
+func chipW(nameW) = avatarSize() + 10 + nameW + stickerSize() + 10
+func chipX(width, nameW) = round((width - chipW(nameW)) / 2)
+func nameY(nameH) = round((chipH() - nameH) / 2) - 1
 
-ZStack(alignment: .topLeading) {
-    let chip = data.chip
-    if chip != nil {
-        ZStack(alignment: .topLeading) {
-            Spacer()
-                .frame(width: avatarSize(), height: avatarSize())
+VerificationStrip(width: width, height: rowH()) {
+    if emoji != nil {
+        let name = nameSize(title, width)
+        TrackChip(radius: chipH() / 2) {
+            Avatar(image: avatar, size: avatarSize())
+                .clip(false)
+                .accessibility(role: "none")
                 .id("avatar")
-            Media("peerVerify:emoji")
+            Media("emoji:" + emoji)
                 .frame(width: stickerSize(), height: stickerSize())
                 .margin(leading: stickerX(), top: round((chipH() - stickerSize()) / 2))
                 .id("emoji")
-            Text(spans: nameSpans(chip))
-                .font(size: 14, weight: "regular")
+            Label(text: title, role: .list)
                 .lineLimit(1)
-                .frame(width: chip.nameW, height: chip.nameH)
-                .margin(leading: nameX(), top: nameY(chip))
+                .frame(width: name[0], height: name[1])
+                .margin(leading: nameX(), top: nameY(name[1]))
                 .accessibility(role: "none")
                 .id("name")
         }
-            .frame(width: chipW(chip), height: chipH())
-            .cornerRadius(chipH() / 2).clip()
-            .accessibility(chip.title, role: "text")
-            .margin(leading: chipX(data.w, chip))
+            .frame(width: chipW(name[0]), height: chipH())
+            .accessibility(title, role: "text")
+            .margin(leading: chipX(width, name[0]))
             .id("chip")
     }
-}.frame(width: data.w, height: data.h)
+}

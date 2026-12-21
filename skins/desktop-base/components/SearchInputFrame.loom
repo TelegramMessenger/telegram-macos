@@ -1,0 +1,3 @@
+component SearchInputFrame(placeholder = "", filled = false) {
+    slot input(placeholder, nil) {}
+}

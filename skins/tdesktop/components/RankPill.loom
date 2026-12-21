@@ -1,0 +1,8 @@
+component RankPill(text, tint) {
+    let role = tint == "premiumViolet" || tint == "green" || tint == "secondary"
+    let ink = role ? tint : "white"
+    let fill = role ? tint + "@0.14" : tint
+    HStack(spacing: 0) {
+        TintedLabel(text: text, font: role ? 14 : 12, ink: ink, weight: role ? "medium" : "semibold").lineLimit(1).padding(h: 6).offsetY(-0.5)
+    }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: role ? 19 : 20).background(fill).cornerRadius(role ? 10 : 4)
+}

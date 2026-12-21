@@ -1,0 +1,33 @@
+state items = []
+
+on menu(m) {
+    items = avatarMenu(m)
+}
+
+func entry(title, icon, id) = ["title": title, "icon": icon, "id": id]
+
+func present(list) = filter(list, item => item != nil)
+
+func canEditTag(a) = !a.broadcast && ((a.isSelf && a.canEditRank) || a.canManageRanks)
+
+func restrictRow(m, a) = m.log ? ["custom": "moderation"]
+    : a.canBan ? entry(l10n("Channel.Member.Restrict"), "menu_restrict", "restrict")
+    : nil
+
+func adminRows(m, a) = [["separator": true]] + present([
+    canEditTag(a) ? entry(l10n("Channel.Member.EditTag"), "menu_tag_rename", "editTag") : nil,
+    restrictRow(m, a),
+    a.canAddAdmins ? entry(l10n("Channel.Member.Promote"), "menu_promote", "promote") : nil
+])
+
+func searchable(m) = (m.chatIsGroup || m.chatIsSupergroup) && !m.chatMonoForum && !m.log && m.historyMode
+
+export func avatarMenu(m) = present([
+    m.hasStories && m.hasMessage ? entry(l10n("Chat.Context.Peer.OpenStory"), "menu_stories", "openStory") : nil,
+    entry(l10n("Chat.Context.Peer.OpenInfo"), "menu_open_profile", "openInfo"),
+    entry(l10n("Chat.Context.Peer.SendMessage"), "menu_read", "sendMessage"),
+    !m.peerIsChannel || m.peerHasUsername ? entry(l10n("Chat.Context.Peer.Mention"), "menu_atsign", "mention") : nil,
+    searchable(m) ? entry(l10n("ShortcutsController.Chat.SearchMessages"), "menu_search", "search") : nil
+]) + (m.admin != nil ? adminRows(m, m.admin) : [])
+
+VStack {}

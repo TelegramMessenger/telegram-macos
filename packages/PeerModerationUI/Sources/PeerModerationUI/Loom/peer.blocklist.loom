@@ -1,30 +1,65 @@
 title "PeerInfo.RemovedUsers"
 meta analytics = "peer_info.removed_users"
-meta ready = "data"
 meta search = "searching"
 meta barButtons = "bar"
 
-import blocklist
+import peers
+import account
+import app
+import navigate
+import time
 import ui
+import dates from "telegram:dates"
 
+state peerId = ""
 state searching = false
 state query = ""
 state editing = false
-state menuPeer = ""
-state data = ["ready": false, "channel": false, "loading": true, "canBan": false, "isGroup": false, "isChannel": false, "isCommunity": false, "peers": []] from blocklist.state(searching ? query : "")
+state busy = []
+state limit = 100
+state chat = nil from peers.permissions(peerId)
+state main = nil from peers.peer(peerId)
+state banned = nil from peers.banned(peerId, searching || profileMediaList == 1 ? query : "", limit)
+state timeDifference = 0 from account.timeDifference()
+state data = ["ready": false, "channel": false, "loading": true, "canBan": false, "isGroup": false, "isChannel": false, "isCommunity": false, "peers": []]
+state now = 0 from time.now(60000)
 state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true], ["id": "edit", "title": "Navigation.Edit", "hidden": true]]
 
+func peerTitle(peer) = peer.deleted ? l10n("Peer.DeletedUser") : peer.title
+func memberPresence(peer) = peer.presence == nil ? nil
+    : peer.presence.status == "online" || peer.presence.status == "offline" ? ["status": "present", "timestamp": peer.presence.at]
+    : peer.presence.status == "recently" ? ["status": "recently", "lastActivity": peer.presence.at]
+    : peer.presence.status == "longAgo" ? ["status": "none"]
+    : ["status": peer.presence.status]
+func memberStatus(m) = m.bannedBy != nil ? ["restrictedBy": peerTitle(m.bannedBy), "blocked": m.blocked]
+    : m.botAccess != nil ? ["botAccess": m.botAccess]
+    : memberPresence(m.peer) == nil ? nil : ["presence": memberPresence(m.peer)]
+func memberRow(m) = ["id": m.peer.id, "avatar": m.peer.avatar, "title": peerTitle(m.peer), "status": memberStatus(m), "editable": m.invitedAt != nil, "invitedAt": m.invitedAt]
+func isChannel() = chat == nil ? false : chat.isChannel
+func members() = banned == nil ? [] : banned.members
+func loadingMembers() = banned == nil ? true : searching && query != "" ? false : banned.loading && count(banned.members) == 0
+func assembled() = ["ready": true, "channel": isChannel(), "loading": loadingMembers(), "canBan": isChannel() ? chat.canBan : false, "isGroup": isChannel() ? chat.isGroup : false,
+    "isChannel": isChannel() ? !chat.isGroup : false, "isCommunity": main == nil ? false : main.kind == "community", "timeDifference": timeDifference, "peers": map(members(), m => memberRow(m))]
+
 func barHidden() = !data.channel || !data.canBan
-func barState() = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": barHidden() || (count(data.peers) == 0 && !searching)], ["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": barHidden()]]
+func canSearch() = !barHidden() && (count(data.peers) > 0 || searching)
+func barState() = profileMediaList == 1 ? [] : [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": !canSearch()], ["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": barHidden()]]
 func peer(id) = find(data.peers, p => p.id == id)
+func shownPeers(peers) = sortBy(peers, p => p.invitedAt ?? -2147483648)
+func waiting(id) = contains(busy, id)
+func idle(id) = peer(id) != nil && !waiting(id)
 func statusText(status) = status.restrictedBy != nil ? l10n(status.blocked ? "Channel.Blacklist.BlockedBy" : "Channel.Blacklist.RestrictedBy", status.restrictedBy)
     : status.botAccess != nil ? l10n(status.botAccess ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess")
-    : status.presence ?? l10n("Peer.Status.recently")
-func menuItems(p) = (data.isChannel ? [] : [["title": l10n("Channel.Blacklist.Context.AddToGroup"), "id": "returnToGroup", "icon": "menu_plus"], ["separator": true]])
-    + [["title": l10n("Channel.Blacklist.Context.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]]
+    : status.presence != nil ? dates.userPresence(status.presence, now, data.timeDifference ?? 0) : l10n("Peer.Status.recently")
+func menuItems(p) = (data.isChannel ? [] : [["title": l10n("Channel.Blacklist.Context.AddToGroup"), "id": ["peer": p.id, "action": "returnToGroup"], "icon": "menu_plus"], ["separator": true]])
+    + [["title": l10n("Channel.Blacklist.Context.Remove"), "id": ["peer": p.id, "action": "remove"], "destructive": true, "icon": "menu_delete"]]
 
 on change(name) {
-    if name == "data" { bar = barState() }
+    if name == "chat" || name == "main" || name == "banned" || name == "timeDifference" {
+        data = assembled()
+        bar = barState()
+    }
+    if name == "main" && main != nil && main.kind == "community" { app.analyticsScreen("community.removed_users") }
 }
 
 on barButton(id) {
@@ -40,7 +75,11 @@ on barButton(id) {
 on search(text) { query = text }
 
 on key(name) {
-    if name == "search" {
+    if name == "search" && profileMediaList == 1 {
+        ui.focus("directorySearch")
+    } else if name == "escape" && profileMediaList == 1 && query != "" {
+        query = ""
+    } else if name == "search" && canSearch() {
         searching = !searching
         query = ""
         bar = barState()
@@ -49,59 +88,138 @@ on key(name) {
     }
 }
 
-on loadMore(id) { blocklist.loadMore() }
+on loadMore(id) {
+    if banned != nil && banned.more && !banned.loading { limit = limit + 100 }
+}
+
+on button(id) {
+    if data.canBan && peer(id).editable && idle(id) { emit("unban", id) }
+}
 
 on remove(id) {
-    let p = peer(id)
-    if p != nil && !p.removing { blocklist.unban(id) }
+    if idle(id) { emit("unban", id) }
+}
+
+on unban(id) {
+    if idle(id) {
+        busy = busy + [id]
+        try {
+            await peers.setBanned(peerId, id, false)
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        busy = filter(busy, x => x != id)
+    }
+}
+
+on returnToGroup(id) {
+    if idle(id) {
+        busy = busy + [id]
+        try {
+            await peers.addMember(peerId, id)
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        busy = filter(busy, x => x != id)
+    }
+}
+
+on add() {
+    if !waiting("add") && !waiting("pick") {
+        busy = busy + ["pick"]
+        ui.pickMember("picked_member", peerId, l10n("Channel.Blacklist.SelectNewUserTitle"))
+    }
+}
+
+on picked_member(member) {
+    busy = filter(busy, x => x != "pick")
+    if member != nil && !waiting("add") {
+        busy = busy + ["add"]
+        try {
+            await peers.setBanned(peerId, member, true)
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        busy = filter(busy, x => x != "add")
+    }
 }
 
 on open(id) {
     if id == "add" {
-        blocklist.add()
-    } else if !editing {
-        let p = peer(id)
-        if p != nil && !p.removing { blocklist.openInfo(id) }
+        emit("add")
+    } else if !editing && idle(id) {
+        navigate.peer(id)
     }
 }
 
 on menu(id) {
-    let p = peer(id)
-    if p != nil && !p.removing {
-        menuPeer = id
-        ui.menu("picked", menuItems(p))
-    }
+    if idle(id) { ui.menu("picked", menuItems(peer(id))) }
 }
 
-on picked(action) {
-    if action == "returnToGroup" {
-        blocklist.returnToGroup(menuPeer)
-    } else if action == "remove" {
-        blocklist.unban(menuPeer)
-    }
-}
-
-Screen {
-    if data.channel {
-        SectionGap().frame(height: 20)
-        if data.canBan && !searching {
-            Card { ActionRow(title: l10n("Channel.Blacklist.RemoveUser"), id: "add", color: "accent") }
-            Footer(text: l10n(data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"))
+on picked(choice) {
+    if idle(choice.peer) {
+        if choice.action == "returnToGroup" {
+            emit("returnToGroup", choice.peer)
+        } else if choice.action == "remove" {
+            emit("unban", choice.peer)
         }
-        if count(data.peers) > 0 {
-            if data.canBan || searching { SectionGap() }
-            Header(text: l10n("ChannelBlacklist.Blocked"))
-            Card {
-                List(spacing: 0) {
-                    for p, i in data.peers key p.id {
-                        if i > 0 { RowSeparator(inset: editing ? 104 : 66) }
-                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: statusText(p.status), height: 50, photo: 36, enabled: !p.removing, deleting: editing, deletable: p.editable)
+    }
+}
+
+let peerHeight = 50
+
+if profileMediaList == 1 && data.channel {
+    Surface(role: "card") {
+        VStack(spacing: 0) {
+            BorderedSearchInput(text: $query).padding(h: 12).frame(height: 48).fillWidth().id("directorySearch")
+            Separator()
+            ScrollView {
+                VStack(spacing: 0) {
+                    if data.loading {
+                        LoadingRow()
+                    } else {
+                        if count(data.peers) > 0 {
+                            LazyRows(items: data.peers, height: pickerRowHeight, token: query) {
+                                slot row(p, i) {
+                                    PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: statusText(p.status), height: pickerRowHeight, photo: pickerRowPhoto, inset: pickerRowInset, pending: waiting(p.id), button: data.canBan && p.editable ? l10n("Confirm.Delete") : "")
+                                }
+                            }
+                        }
+                        if query == "" || count(data.peers) == 0 {
+                            Label(text: l10n(query != "" ? "News.SearchController.NoResults" : data.isCommunity ? "ChannelBlocklist.CommunityEmptyDescription" : data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"), role: .secondary).textAlign(.center).padding(h: 22, v: 24).fillWidth().id("description")
+                        }
                     }
-                }.loadMore(loading: data.loading, token: count(data.peers))
+                }.padding(v: 10).fillWidth()
+            }.grow().fillWidth()
+            HStack(spacing: 6) {
+                if data.canBan {
+                    ActionButton(variant: .dialog, title: l10n("Channel.Blacklist.RemoveUser"), enabled: !waiting("add") && !waiting("pick")).onTap { emit("add") }.id("add")
+                }
+                Spacer()
+                ActionButton(variant: .dialog, title: l10n("Navigation.Close")).onTap { navigate.back() }.id("close")
+            }.padding(h: 10).frame(height: 54).fillWidth()
+        }.fillWidth().fillHeight()
+    }
+} else {
+    SettingsScreen {
+        if data.channel {
+            SectionGap().frame(height: 20)
+            if data.canBan && !searching {
+                Card { ActionRow(title: l10n("Channel.Blacklist.RemoveUser"), id: "add", color: "accent", pending: waiting("add")) }
+                Footer(text: l10n(data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"))
             }
+            let size = count(data.peers)
+            if size > 0 {
+                if data.canBan || searching { SectionGap() }
+                LazySection(items: shownPeers(data.peers), height: peerHeight, inset: editing ? 104 : 66, header: l10n("ChannelBlacklist.Blocked"), token: size, loading: data.loading) {
+                    slot row(p, i) {
+                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: statusText(p.status), height: peerHeight, photo: 36, deleting: editing, deletable: p.editable, pending: waiting(p.id))
+                    }
+                }
+            }
+            SectionGap()
+        } else {
+            EmptyState(text: l10n(data.isCommunity ? "ChannelBlocklist.CommunityEmptyDescription" : "ChannelBlacklist.EmptyDescrpition"), loading: data.loading).id("empty")
         }
-        SectionGap()
-    } else {
-        EmptyState(text: l10n(data.isCommunity ? "ChannelBlocklist.CommunityEmptyDescription" : "ChannelBlacklist.EmptyDescrpition"), loading: data.loading).id("empty")
     }
 }

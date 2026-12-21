@@ -1,0 +1,90 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+
+state width = 200
+state height = 30
+state facts = [:]
+state motion = 0
+state resizeMotion = 0
+state clearPressed = false
+
+func searchCenter(size, length) = round((length - size) / 2)
+
+func searchFieldPlan(w, h, f) {
+    let inset = f.inset ?? 10
+    let textInset = 20 + inset / 2 + (f.tokensWidth ?? 0)
+    let holderHeight = 21
+    let holderX = f.leftOriented || f.focused || f.hasText ? (f.leftInset ?? 10) : searchCenter((f.placeholderW ?? 0) + textInset, w)
+    let y = searchCenter(holderHeight, h)
+    let spinner = f.loading && f.focused
+    let clear = (f.focused || f.hasText) && !spinner && !f.clearHidden
+    let trailing = spinner ? [w - inset - 16, searchCenter(18, h), 18, 18]
+        : [w - inset - (f.clearW ?? 0), searchCenter(f.clearH ?? 0, h), f.clearW ?? 0, f.clearH ?? 0]
+    return ["icon": [holderX + searchCenter(f.iconW ?? 0, 20), y + searchCenter(20, holderHeight) - 1 + searchCenter(f.iconH ?? 0, 20), f.iconW ?? 0, f.iconH ?? 0],
+            "placeholder": [holderX + textInset, y + searchCenter(f.placeholderH ?? 0, holderHeight) - 1, f.placeholderW ?? 0, f.placeholderH ?? 0],
+            "editor": [holderX + textInset - 2, y + 2, max(0, w - inset * 3 - (f.clearW ?? 0) * 2 - 5), holderHeight],
+            "holderX": holderX, "clear": clear, "spinner": spinner, "trailing": trailing]
+}
+
+func searchContains(p, r, inset) = p[0] >= r[0] - inset && p[1] >= r[1] - inset && p[0] < r[0] + r[2] + inset && p[1] < r[1] + r[3] + inset
+
+on searchChrome(value, animated) {
+    facts = value
+    motion = animated ? 0.2 : 0
+}
+
+on searchResize(animated) {
+    resizeMotion = animated ? 0.2 : 0
+}
+
+on searchPointerDown(x, y) {
+    let plan = searchFieldPlan(width, height, facts)
+    clearPressed = plan.clear && searchContains([x, y], plan.trailing, 4)
+}
+
+on searchPointerUp(x, y) {
+    if searchContains([x, y], [0, 0, width, height], 0) {
+        let plan = searchFieldPlan(width, height, facts)
+        let wasPressed = clearPressed
+        clearPressed = false
+        if (plan.spinner && searchContains([x, y], plan.trailing, 0)) || (wasPressed && searchContains([x, y], plan.trailing, 4)) {
+            emit("searchClear")
+        } else {
+            emit("searchFocus")
+        }
+    }
+}
+
+component SearchFieldImage(source, rect, holderX, id) {
+    Icon(name: source).frame(width: rect[2], height: rect[3]).offset(x: rect[0] - holderX, y: rect[1])
+        .hitThrough().id(id)
+}
+
+ZStack(alignment: .topLeading) {
+    let plan = searchFieldPlan(width, height, facts)
+    let editor = plan.editor
+    let trailing = plan.trailing
+    ChatSearchFieldChrome(kind: "plate", width: width, height: height, background: facts.background ?? "clear", radius: facts.radius ?? 15, motion: resizeMotion)
+    ZStack(alignment: .topLeading) {
+        SearchFieldImage(source: facts.icon ?? "", rect: plan.icon, holderX: plan.holderX, id: "search-icon")
+        if !facts.hasText {
+            SearchFieldImage(source: facts.placeholder ?? "", rect: plan.placeholder, holderX: plan.holderX, id: "search-placeholder")
+        }
+    }.frame(width: width, height: height).offset(x: plan.holderX, y: 0).id("search-holder")
+        .animation(duration: motion, curve: "easeOut").aboveNatives()
+    Media("search.editor").frame(width: editor[2], height: editor[3]).offset(x: editor[0], y: editor[1]).id("search-editor")
+        .transition("none|none").animation(duration: facts.focused ? motion : 0, curve: "easeOut")
+    if plan.spinner {
+        ChatSearchFieldChrome(kind: "spinner", width: trailing[2], height: trailing[3], color: facts.spinnerColor ?? .text, x: trailing[0], y: trailing[1])
+    } else if plan.clear {
+        ZStack(alignment: .topLeading) {
+            Icon(name: facts.clear ?? "").frame(width: trailing[2], height: trailing[3])
+                .transition("fade|").animation(stiffness: 1000, damping: 500, mass: 3, springDuration: 0.5, duration: motion > 0 ? 0.3 : 0)
+        }.frame(width: trailing[2], height: trailing[3]).offset(x: trailing[0], y: trailing[1])
+            .accessibility(role: "none").hitThrough().id("search-clear")
+            .animation(duration: resizeMotion, curve: "easeOut").aboveNatives()
+    }
+}.frame(width: width, height: height)

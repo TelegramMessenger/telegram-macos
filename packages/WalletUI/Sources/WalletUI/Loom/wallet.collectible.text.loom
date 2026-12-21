@@ -1,0 +1,20 @@
+import text
+
+func collectibleFont(family, size, weight) {
+    let font = ["size": size, "weight": weight]
+    return family == "rounded" || family == "serif" ? [...font, "design": family]
+        : family == "monospaced" ? [...font, "monospaced": true]
+        : family == "helveticaNeue" ? [...font, "name": weight == "medium" ? "HelveticaNeue-Medium" : "HelveticaNeue"]
+        : family == "avenirNext" ? [...font, "name": weight == "medium" ? "AvenirNext-Medium" : "AvenirNext-Regular"]
+        : font
+}
+
+func collectibleMeasure(string, family, size, weight, width, lineLimit) = text.measure(string, collectibleFont(family, size, weight), max(width, 0.000001), lineLimit ?? 0)
+
+func collectibleMeasureRuns(runs, family, width, lineLimit) =
+    text.measure(map(runs, run => ["text": run.text, "font": collectibleFont(family, run.size, run.weight)]), nil, max(width, 0.000001), lineLimit)[1]
+
+func collectibleSerial(name) {
+    let suffix = regexExtract(name, "#[0-9]+$")
+    return suffix == nil ? nil : ["prefix": substring(name, 0, count(name) - count(suffix)), "suffix": suffix, "number": parseInt(substring(suffix, 1)) ?? 0]
+}

@@ -42,7 +42,12 @@ GETTERS = {
 VALIDATORS = {
     "globalOrPeer": "peerId", "count32": "count", "nonemptyMessageIds": "nonemptyMessageIds",
 }
-VALID_MODES = ("live", "progressive", "once", "sync")
+FREQUENCIES = {
+    "live": "Live updates.",
+    "progressive": "Progressive results.",
+    "once": "One result.",
+    "sync": "One local result.",
+}
 
 
 @dataclass
@@ -90,12 +95,7 @@ class Endpoint:
 
     @property
     def summary(self):
-        frequency = {
-            "live": "Live updates.",
-            "progressive": "Progressive results.",
-            "once": "One result.",
-            "sync": "One local result.",
-        }[self.binding.mode]
+        frequency = FREQUENCIES[self.binding.mode]
         result = self.binding.result or self.method.get("signalValue", self.method.get("result", "Value"))
         return f"{frequency} {result}. Permission {self.binding.permission}."
 
@@ -135,7 +135,7 @@ def parse_parameter(argument, override):
 
 
 def endpoint(binding, method=None):
-    if binding.mode not in VALID_MODES:
+    if binding.mode not in FREQUENCIES:
         raise ValueError(f"{binding.name} has invalid mode: {binding.mode}")
     method = method or {}
     parameters = []
@@ -205,16 +205,21 @@ def declarations(endpoints):
         ("permission", "TelegramReadPermission", lambda item: f".init(rawValue: {quoted(item.binding.permission)})"),
         ("delivery", "TelegramReadDelivery", lambda item: "." + item.binding.mode),
         ("parameters", "[TelegramReadParameter]", lambda item: "[" + ", ".join(p.swift() for p in item.parameters) + "]"),
-        ("summary", "String", lambda item: quoted(item.summary)),
+        ("resultType", "String", lambda item: quoted(item.binding.result or item.method.get("signalValue", item.method.get("result", "Value")))),
     ]
     for name, swift_type, expression in properties:
         groups = collections.defaultdict(list)
         for item in endpoints:
             groups[expression(item)].append("." + item.case)
-        lines += ["", f"    public var {name}: {swift_type} {{", "        switch self {"]
+        access = "private" if name == "resultType" else "public"
+        lines += ["", f"    {access} var {name}: {swift_type} {{", "        switch self {"]
         for result, cases in groups.items():
-            lines += [f"        case {', '.join(cases)}:", f"            return {result}"]
+            lines += [f"        case {', '.join(cases)}: return {result}"]
         lines += ["        }", "    }"]
+    lines += ["", "    public var summary: String {", "        let frequency: String", "        switch delivery {"]
+    for mode, frequency in FREQUENCIES.items():
+        lines.append(f"        case .{mode}: frequency = {quoted(frequency)}")
+    lines += ["        }", '        return "\\(frequency) \\(resultType). Permission \\(permission.rawValue)."', "    }"]
     return "\n".join([*lines, "}", ""])
 
 
@@ -222,16 +227,21 @@ def host(endpoints):
     lines = ["import LoomCore", "import LoomTelegramAPI", "import Postbox", "import SwiftSignalKit", "import TelegramCore",
              "", "extension LoomTelegramEngineReadBackend {",
              "    func startEngine(_ source: TelegramReadSource, arguments: TelegramReadArguments, visibility: LoomTelegramReadVisibility,",
-             "               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {",
+             "                     emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {",
+             "        func bind<T, E>(_ signal: Signal<T, E>, _ transform: @escaping (T) -> Value) -> () -> Void {",
+             "            observe(signal |> map(transform), once: source.delivery == .once, emit: emit, complete: complete)",
+             "        }",
+             "        func bind<E>(_ signal: Signal<Value, E>) -> () -> Void {",
+             "            observe(signal, once: source.delivery == .once, emit: emit, complete: complete)",
+             "        }",
              "        switch source {"]
     for item in endpoints:
-        lines += [f"        case .{item.case}:"]
+        case = f"        case .{item.case}:"
         if item.binding.mode == "sync":
-            lines += [f"            let value = {item.call}", f"            emit({item.output})", "            complete()", "            return {}"]
+            lines += [case, f"            let value = {item.call}", f"            emit({item.output})", "            complete()", "            return {}"]
         else:
-            once = ", once: true" if item.binding.mode == "once" else ""
-            lines += [f"            return observe({item.call}{once}, emit: emit, complete: complete) {{ value in",
-                      f"                {item.output}", "            }"]
+            projection = {"value": ")", "project(value)": ", project)"}.get(item.output, f") {{ value in {item.output} }}")
+            lines.append(f"{case} return bind({item.call}{projection}")
     return "\n".join([*lines, "        }", "    }", "}", ""])
 
 
@@ -246,10 +256,19 @@ def model_projections():
 
     lines = ["import LoomCore", "import TelegramCore", ""]
     for name, fields in MODELS.items():
-        lines += [f"func project(_ value: {name}) -> Value {{", "    .record(["]
+        signature = f"func project(_ value: {name}) -> Value {{"
+        rows = []
         for key, path in fields.items():
-            lines += [f"        {quoted(key)}: {field_expression(path)},"]
-        lines += ["    ])", "}", ""]
+            field = f"{quoted(key)}: {field_expression(path)}"
+            if rows and len(rows[-1]) + len(field) <= 116:
+                rows[-1] += ", " + field
+            else:
+                rows.append(field)
+        if len(rows) == 1 and len(signature) + len(rows[0]) <= 134:
+            lines.append(f"{signature} [{rows[0]}] }}")
+        else:
+            lines += [signature, "    [" + ",\n     ".join(rows) + "]", "}"]
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -363,15 +382,14 @@ def main():
     bound, endpoints = scan_bindings(methods)
     writes = bind_writes(methods)
     target = "packages/LoomTelegramAPI/Sources/LoomTelegramAPI"
-    engine_reads = "packages/LoomTelegramEngineReads/Sources/LoomTelegramEngineReads"
-    hooks = "Telegram-Mac/packages-integration/hooks"
+    engine_reads = "packages/TelegramCoreBackend/Sources/TelegramCoreBackend"
     introduction = (args.root / "tools/loom-telegram-gen/api-intro.md").read_text()
+    introduction = introduction.replace("](../../docs/loom/screens/", "](../screens/").replace("](../loom-plugins/", "](../../../tools/loom-plugins/")
     outputs = {
         f"{target}/TelegramReadSource.generated.swift": declarations(endpoints),
         f"{target}/TelegramWriteOperation.generated.swift": write_declarations(writes),
-        "packages/LoomTelegramAPI/Sources/LoomTelegramLab/Gallery/demo.telegram.libraries.json": manifest(endpoints, writes),
         f"{engine_reads}/LoomTelegramReadBackend.generated.swift": host(endpoints),
-        f"{hooks}/LoomTelegramWriteBackend.generated.swift": write_host(writes),
+        f"{engine_reads}/LoomTelegramWriteBackend.generated.swift": write_host(writes),
         f"{engine_reads}/LoomTelegramReadModels.generated.swift": model_projections(),
         "docs/loom/engine/telegram-api.md": inventory(methods, bound, endpoints, introduction, writes),
     }

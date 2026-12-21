@@ -92,18 +92,20 @@ struct LoomStoreBucket {
     }
 }
 
-public enum LoomStoreKey {
-    public static func isValid(_ key: String, maxBytes: Int = 256) -> Bool {
+enum LoomStoreKey {
+    static func isValid(_ key: String, maxBytes: Int = 256) -> Bool {
         let count = key.utf8.count
         guard count > 0, count <= maxBytes else { return false }
-        for scalar in key.unicodeScalars {
-            switch scalar.properties.generalCategory {
-            case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned:
-                return false
-            default:
-                continue
-            }
+        return key.unicodeScalars.allSatisfy(isValidScalar)
+    }
+
+    static func isValidScalar(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.value < 128 { return (32...126).contains(scalar.value) }
+        switch scalar.properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned:
+            return false
+        default:
+            return true
         }
-        return true
     }
 }

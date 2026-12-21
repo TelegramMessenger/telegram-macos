@@ -1,8 +1,8 @@
 import Foundation
 import TelegramCore
 
-public enum AnalyticsCommon {
-    public static func params() -> [String: JSON] {
+enum AnalyticsCommon {
+    static func params() -> [String: JSON] {
         let info = Bundle.main.infoDictionary ?? [:]
         return [
             "platform": .string(AnalyticsValues.Platform.macos.rawValue),

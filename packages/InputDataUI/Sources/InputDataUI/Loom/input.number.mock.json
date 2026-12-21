@@ -1,0 +1,8 @@
+{
+  "width": 300,
+  "height": 300,
+  "state": {"placeholder": "Duration in minutes"},
+  "scenarios": {
+    "value": {"state": {"value": "1,250", "base": 1250}}
+  }
+}

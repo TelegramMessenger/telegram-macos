@@ -1,8 +1,10 @@
 import "./chat.header.part.common.loom"
 import "./chat.header.title.parts.loom"
+import "./chat.header.part.layout.loom"
 
-func titleMaxWidth(width, p) = max(0, width - p.titleX - 14 - p.rightInset)
-func titleStatusMaxWidth(width, p) = max(0, width - p.baseX - 14)
+func titleMaxWidth(width, titleX, rightInset) = max(0, width - titleX - 14 - rightInset)
+func titleStatusMaxWidth(width, baseX) = max(0, width - baseX - 14)
+func titleFloor(scale, v) = floor(v * scale) / scale
 
 func titleStatusSpans(status, color, dots) {
     let text = [["text": status, "color": color]]
@@ -11,19 +13,40 @@ func titleStatusSpans(status, color, dots) {
     return text + visibleDots + hiddenDots
 }
 
-component HeaderTitle(p, width, ns) {
+func headerCompanionMask(side, offset) {
+    let center = side / 2
+    let circle = avatarMaskCircle(center + offset, center, center + 2)
+    return ["path": "M0 0H\(side)V\(side)H0Z " + circle, "fillRule": "evenOdd"]
+}
+
+component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil, top = nil, statusTop = nil) {
+    let companions = headerCompanions(p.companions)
+    let offset = p.companionOffset ?? 17
+    let companionMask = count(companions) > 1 ? headerCompanionMask(p.avatar, rtl ? -offset : offset) : ""
+    let statusShown = p.statusShown ?? (!p.activityVisible && p.status != "")
+    let baseX = p.baseX ?? textX ?? headerTextX(p.avatar, count(companions))
     let avatarY = (40 - p.avatar) / 2
+    let measured = p.layoutScale != nil
+    let textHeight = p.textHeight != nil ? p.textHeight : headerTitleHeight(p.title)
+    let titleX = measured ? baseX + (p.titleInset ?? (p.leftW > 0 ? p.leftW + 4 : 0) + (p.lock != "" ? p.lockW + 4 : 0)) : p.titleX
+    let twoLines = p.secondLine ?? (statusShown || p.act.on == true)
+    let pinned = measured && twoLines && top != nil && statusTop != nil
+    let titleY = pinned ? top : measured ? titleFloor(p.layoutScale, ((p.layoutHeight ?? 40) - (twoLines ? textHeight + 14 : textHeight)) / 2) : p.titleY
+    let textBottom = pinned ? statusTop - 1 : measured ? titleY + textHeight : 0
+    let lockX = measured ? titleX - p.lockW - 4 : p.lockX
+    let lockY = measured ? titleFloor(p.layoutScale, titleY + (textHeight - p.lockH) / 2 + 1) : p.lockY
+    let leftY = measured ? titleFloor(p.layoutScale, titleY + (textHeight - (p.leftLayoutHeight ?? p.leftH)) / 2) : p.leftY
     ZStack(alignment: .topLeading) {
         if p.av.mode == "drawn" {
-            ChatTitleAvatar(v: p.av, storyLoading: p.storyLoading).margin(leading: 4, top: avatarY).id(ns + "avatar")
-        } else if p.av.mode != "none" {
-            Media("title:avatar").frame(width: p.avatar, height: p.avatar).margin(leading: 4, top: avatarY).id(ns + "avatar")
+            ChatTitleAvatar(v: p.av, storyLoading: p.storyLoading, step: offset).margin(leading: 4, top: avatarY).id(ns + "avatar")
+        } else if p.av.mode != "none" && p.topic != true {
+            HitArea(width: 32, height: 32).margin(leading: 4, top: avatarY).hitThrough().accessibility(role: "none").id(ns + "avatar")
         }
         ChatTitleLiveBadge(v: p.av, x: 4, y: avatarY)
-        for peer, i in p.companions key peer {
-            let prefix = i < count(p.companions) - 1 ? "chatHeaderTitleCut:" : "peer:"
-            let x = p.avatarX + p.companionOffset * (i + 1)
-            Image(partImage(ns, prefix + peer)).frame(width: p.avatar, height: p.avatar).margin(leading: x, top: avatarY).id(ns + "companion:" + peer)
+        for peer, i in companions key peer {
+            let x = (p.avatarX ?? 4) + offset * (i + 1)
+            MaskedAvatar(image: partImage(ns, "peer:" + peer), size: p.avatar, mask: i < count(companions) - 1 ? companionMask : "")
+                .margin(leading: x, top: avatarY).id(ns + "companion:" + peer)
         }
         if p.topicIcon.on == true {
             ChatTitleTopicIcon(t: p.topicIcon).margin(leading: 5, top: 5).id(ns + "topic")
@@ -31,28 +54,30 @@ component HeaderTitle(p, width, ns) {
             Media("title:topic").frame(width: 30, height: 30).margin(leading: 5, top: 5).id(ns + "topic")
         }
         if p.lock != "" {
-            Image(partImage(ns, p.lock)).frame(width: p.lockW, height: p.lockH).margin(leading: p.lockX, top: p.lockY).id(ns + "lock")
+            Picture(name: partImage(ns, p.lock)).frame(width: p.lockW, height: p.lockH).margin(leading: lockX, top: lockY).id(ns + "lock")
         }
         if p.leftW > 0 && p.leftH > 0 {
-            Media("title:left").frame(width: p.leftW, height: p.leftH).margin(leading: p.baseX, top: p.leftY).id(ns + "left")
+            Media("title:left").frame(width: p.leftW, height: p.leftH).margin(leading: baseX, top: leftY).id(ns + "left")
         }
         HStack(alignment: .top, spacing: 0) {
-            Text(p.title).font(size: 13, weight: .medium).color(p.titleColor).lineLimit(1).frame(maxWidth: titleMaxWidth(width, p)).id(ns + "title")
+            if desktop {
+                TintedLabel(text: p.title, font: "body", ink: .text, weight: "semibold").lineLimit(1).frame(maxWidth: titleMaxWidth(width, titleX, p.rightInset ?? (p.rightW > 0 ? p.rightW + 4 : 0))).id(ns + "title")
+            } else {
+                TintedLabel(text: p.title, font: 13, ink: .text, weight: "medium").lineLimit(1).frame(maxWidth: titleMaxWidth(width, titleX, p.rightInset ?? (p.rightW > 0 ? p.rightW + 4 : 0))).id(ns + "title")
+            }
             if p.mark.on == true {
                 ZStack(alignment: .topLeading) {
-                    ChatTitleStatusMark(s: p.mark)
+                    ChatTitleStatusMark(s: p.mark, height: p.rightH)
                 }.frame(width: p.rightW, height: p.rightH).margin(leading: 2, top: 1).id(ns + "right")
             } else if p.rightW > 0 && p.rightH > 0 {
                 Media("title:right").frame(width: p.rightW, height: p.rightH).margin(leading: 2, top: 1).id(ns + "right")
             }
-        }.margin(leading: p.titleX, top: p.titleY)
-        if p.statusShown {
-            Text(spans: titleStatusSpans(p.status, p.statusColor, p.dots)).font(size: 11).lineLimit(1).frame(maxWidth: titleStatusMaxWidth(width, p)).mask(p.shimmer ? "shimmer" : "").contentTransition("textMorph").margin(leading: p.baseX, top: p.statusY).id(ns + "status")
+        }.margin(leading: titleX, top: titleY)
+        if statusShown {
+            HeaderStatusText(spans: titleStatusSpans(p.status, p.statusColor, p.dots ?? dots), size: desktop ? 13 : 11, maxWidth: titleStatusMaxWidth(width, baseX), shimmer: p.shimmer).contentTransition("textMorph").margin(leading: baseX, top: measured ? textBottom + 1 : p.statusY).id(ns + "status")
         }
         if p.act.on == true {
-            ChatTitleActivity(a: p.act).margin(leading: p.baseX, top: p.activitiesY).id(ns + "activities")
-        } else if p.activitiesW > 0 && p.activitiesH > 0 {
-            Media("title:activities").frame(width: p.activitiesW, height: p.activitiesH).margin(leading: p.baseX, top: p.activitiesY).id(ns + "activities")
+            ChatTitleActivity(a: p.act, available: titleStatusMaxWidth(width, baseX)).margin(leading: baseX, top: measured ? textBottom - 1 : p.activitiesY).id(ns + "activities")
         }
     }.frame(width: width, height: 40)
         .accessibility(role: "none")

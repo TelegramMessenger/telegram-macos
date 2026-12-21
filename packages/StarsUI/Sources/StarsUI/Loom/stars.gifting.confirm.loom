@@ -2,25 +2,58 @@ meta presentation = "modal"
 meta analytics = "app.alert"
 meta hitTestDepthContainer = "confirmation-footer"
 meta widthState = "width"
+meta modalWidthState = "dialogWidth"
+meta titleState = "heading"
+meta headerState = "headed"
+meta borderState = "bordered"
+meta modalBackgroundState = "background"
+meta ready = "transferPeer"
 
 import "./stars.gift.transfer.labels.loom"
+import "./stars.gift.transfer.attributes.loom"
+import app
 import navigate
+import peers
+import text
+import theme
 import ui
 
 state width = 280
+state dialogWidth = 0
+state appearance = ["dark": false, "monochrome": false] from app.theme()
+state heading = ""
+state headed = false
+state bordered = false
 state transfer = nil
+state transferPeer = false from peers.peer(transfer == nil ? "" : transfer.peerId)
 state recipients = nil
 state info = ""
-state ink = "text"
+state ink = "darkGrayText"
 state background = "background"
 state confirmTitle = ""
 state cancelTitle = nil
-state confirmFitWidth = 0
-state cancelFitWidth = 0
-state confirmCaption = nil
-state cancelCaption = nil
+state confirmFitWidth = nil
+state cancelFitWidth = nil
 state glassAppearance = "light"
+state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state finished = false
+
+func confirmationWidth(ok, cancel) = max(260, round(ok + 40 + max(cancel + 40, ok - 40) + 50))
+func titleWidth(label) = text.measure(label, ["size": 13, "weight": "medium"], 0, 1)[0]
+
+func applyAppearance() {
+    bordered = appearance.monochrome == true
+    background = bordered ? (appearance.dark ? "surface" : "card") : "background"
+    glassAppearance = appearance.dark ? "dark" : "light"
+}
+
+on change(name) { if name == "appearance" { applyAppearance() } }
+
+on appear() {
+    applyAppearance()
+    headed = heading != ""
+    dialogWidth = headed ? confirmationWidth(titleWidth(confirmTitle), titleWidth(cancelTitle ?? l10n("Modal.Cancel"))) : 340
+}
 
 on key(name) {
     if name == "return" { emit("primary") } else { ui.pass() }
@@ -40,79 +73,43 @@ on cancel() {
     }
 }
 
-component TransferHeader(header) {
+component TransferHeader(header, label) {
     let title = transferTitle(header)
-    VStack(spacing: 0, alignment: .center) {
-        ZStack(alignment: .center) {
-            HStack(spacing: 0, alignment: .center) {
-                ZStack(alignment: .topLeading) {
-                    if header.backdrop != "" { Image(header.backdrop).frame(width: 60, height: 60) }
-                    if header.sticker != "" { Media(header.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5) }
-                }.frame(width: 60, height: 60)
-                Spacer()
-                Image(header.avatar).frame(width: 60, height: 60)
-            }.frame(width: 165, height: 70)
-            Image("icon.giftTransferChevron").offsetX(2)
-        }.frame(width: 165, height: 70).pixelCenter("round").accessibility(role: "none")
-        Spacer()
-        Text(title).font(size: 14, weight: .medium).lineLimit(1).padding(bottom: 10)
-    }.pixelCenter("round").padding(top: 15).frame(height: 120).fillWidth()
-        .accessibility(title, value: header.label).id("header")
+    GiftConfirmTransferHeader(header: header, label: label, title: title)
 }
 
 component RecipientsHeader(peers) {
     HStack(spacing: 0) {
         HStack(spacing: 12, alignment: .center) {
-            Image(peers.from).frame(width: 45, height: 45).accessibility(role: "none")
-            Image("icon.affiliateChevron").accessibility(role: "none")
-            Image(peers.to).frame(width: 45, height: 45).accessibility(role: "none")
+            Picture(name: peers.from).frame(width: 45, height: 45).accessibility(role: "none")
+            Picture(name: "theme:Icon_Affiliate_Chevron:grayIcon").flipsForRightToLeft().accessibility(role: "none")
+            Picture(name: peers.to).frame(width: 45, height: 45).accessibility(role: "none")
         }.frame(height: 55).pixelCenter("round").offsetY(-5)
     }.justify(.center).fillWidth().accessibility(peers.label).id("header")
 }
 
 component AttributeRow(row, left, leftWidth, last) {
-    HStack(spacing: 0, alignment: .center) {
-        HStack(spacing: 0, alignment: .center) {
-            Text(left).font(.body).color(.text)
-            Spacer()
-        }.pixelCenter("round").padding(h: 10).frame(width: leftWidth, height: row.height)
-            .background("separator@0.3").border(.separator, trailing: 1)
-        HStack(spacing: 0, alignment: .center) {
-            Text(row.value).font(.body).color(.text).frame(width: row.valueWidth)
-            if row.badge != "" {
-                Spacer().frame(width: 6)
-                Text(row.badge).font(size: 11).color(row.badgeColor).lineLimit(1).padding(h: 5, v: 2)
-                    .background(row.badgeBg).cornerRadius(999).pressScale(1.03).pressOpacity(1).onTap { }
-                    .accessibility(left + ", " + row.badge, role: "button")
-            }
-            Spacer()
-        }.pixelCenter("round").padding(h: 10).fillWidth()
-    }.frame(height: row.height).fillWidth().border(.separator, bottom: last ? 0 : 1)
-        .accessibility(left + ": " + row.value).id("attribute." + row.id)
+    GiftConfirmAttributeRow(row: row, left: left, leftWidth: leftWidth, last: last)
 }
 
+let captionFont = ["style": "appText", "weight": "medium"]
+
+func captionSize(title) = text.measure(title, captionFont, 0, 1)
+
+func caption(title, color) {
+    let size = captionSize(title)
+    return ["spans": title == "" ? [] : [mergeRecord(captionFont, ["text": title, "color": color])], "width": size[0], "height": size[1]]
+}
+
+func fitWidth(title) = title == "" ? 0 : captionSize(title)[0] + 20
+
+func confirmInk() = 0.2126 * accentInk[0] + 0.7152 * accentInk[1] + 0.0722 * accentInk[2] > 0.8 ? "#000000" : "#ffffff"
 
 component ConfirmationButton(title, caption, color, width, primary) {
-    Button {
-        if caption != nil {
-            ZStack(alignment: .topLeading) {
-                Text(spans: caption.spans).lineLimit(1)
-                    .padding(h: 2, v: 3).frame(width: caption.width + 4, height: caption.height + 6)
-                    .margin(leading: round((width - caption.width) / 2) - 2, top: floor((40 - caption.height) / 2) - 3)
-                    .accessibility(role: "none")
-            }.frame(width: width, height: 40)
-        } else {
-            Text(title).font(size: 13, weight: "medium").color(color).lineLimit(1).textAlign(.center)
-                .accessibility(role: "none")
-        }
-    }.spacing(0).justify(.center).frame(width: width, maxWidth: width, height: 40)
-        .pressScale(1.03).pressOpacity(1)
-        .glass(radius: 999, tint: primary ? .accent : nil, appearance: glassAppearance, interactive: true)
-        .accessibility(title, role: "button")
-        .onTap { if primary { emit("primary") } else { emit("cancel") } }
+    GiftConfirmButton(title: title, caption: caption, color: color, width: width, primary: primary, glassAppearance: glassAppearance)
 }
 
-component ConfirmButtons() {
+func buttonLayout(width, confirmFitWidth, cancelFitWidth) {
     let available = width - 50
     let half = floor(available / 2)
     let okIsWide = confirmFitWidth > half
@@ -120,33 +117,46 @@ component ConfirmButtons() {
     let okWidth = okIsWide ? confirmFitWidth : (cancelIsWide ? available - cancelFitWidth : half)
     let cancelWidth = okIsWide ? available - confirmFitWidth : (cancelIsWide ? cancelFitWidth : half)
     let okX = okIsWide ? width - okWidth - 20 : (cancelIsWide ? 20 + cancelFitWidth : 30 + half)
+    return ["okWidth": okWidth, "cancelWidth": cancelWidth, "okX": okX]
+}
+
+component ConfirmButtons() {
+    let cancel = cancelTitle ?? l10n("Modal.Cancel")
+    let buttons = buttonLayout(width, confirmFitWidth ?? fitWidth(confirmTitle), cancelFitWidth ?? fitWidth(cancel))
+    let okWidth = buttons.okWidth
+    let cancelWidth = buttons.cancelWidth
+    let okX = buttons.okX
     ZStack(alignment: .topLeading) {
-        ConfirmationButton(title: cancelTitle ?? l10n("Modal.Cancel"), caption: cancelCaption, color: ink, width: max(cancelWidth, -cancelWidth), primary: false)
+        ConfirmationButton(title: cancel, caption: caption(cancel, ink), color: ink, width: max(cancelWidth, -cancelWidth), primary: false)
             .margin(leading: 20 + min(cancelWidth, 0)).zIndex(1).id("secondary")
-        ConfirmationButton(title: confirmTitle, caption: confirmCaption, color: "accentText", width: max(okWidth, -okWidth), primary: true)
+        ConfirmationButton(title: confirmTitle, caption: caption(confirmTitle, confirmInk()), color: "accentText", width: max(okWidth, -okWidth), primary: true)
             .margin(leading: okX + min(okWidth, 0)).id("primary")
     }.frame(width: width, height: 60).id("confirmation-footer")
 }
 
-ScrollView {
+func shownTransfer() = transfer == nil ? nil : transferRecord(transfer.gift, transferPeer == false ? nil : transferPeer, transfer.stars)
+
+ScrollPage(role: background == "background" ? "page" : background) {
+    let shown = shownTransfer()
+    let table = transferTable(shown, width, true)
     VStack(spacing: 0, alignment: .leading) {
-        if transfer != nil { TransferHeader(header: transfer.header) }
+        if shown != nil { TransferHeader(header: shown.header, label: transferGiftLabel(shown)) }
         if recipients != nil { RecipientsHeader(peers: recipients) }
         VStack(spacing: 0, alignment: .center) {
-            Text(info).font(.body).color(ink).markdown("medium").textAlign(.center).selectable().onLink {
+            TintedLabel(text: info, font: "body", ink: ink).markdown("medium").textAlign(.center).selectable().onLink {
                 navigate.link(url)
                 ui.closeModals()
             }.id("info")
         }.pixelCenter().padding(h: pageInset).fillWidth()
         Spacer().frame(height: 20)
-        if transfer != nil && count(transfer.rows) > 0 {
-            VStack(spacing: 0, alignment: .leading) {
-                for row, i in transfer.rows key i {
-                    AttributeRow(row: row, left: transferAttributeTitle(row.id), leftWidth: transfer.leftWidth, last: i == count(transfer.rows) - 1)
+        if shown != nil && count(table.rows) > 0 {
+            CardStack(alignment: .leading, hairline: 1) {
+                for row, i in table.rows key i {
+                    AttributeRow(row: row, left: row.label, leftWidth: table.leftWidth, last: i == count(table.rows) - 1)
                 }
-            }.background(.card).cornerRadius(cardCornerRadius).border(.separator, 1).clip().fillWidth().margin(h: pageInset).id("attributes")
+            }.fillWidth().margin(h: pageInset).id("attributes")
             Spacer().frame(height: 20)
         }
         ConfirmButtons()
     }.fillWidth()
-}.background(background).fillHeight()
+}

@@ -1,0 +1,328 @@
+title "Checkout.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta button = "Checkout.PayNone"
+meta buttonState = "payButton"
+meta returnKey = "primary"
+meta sensitive = true
+meta closable = "canClose"
+
+import payments
+import markdown from "telegram:markdown"
+import app
+import format
+import navigate
+import text
+import ui
+
+state invoiceTitle = ""
+state invoiceDescription = ""
+state photo = nil
+state form = ["status": "loading"] from payments.checkout()
+state tip = nil
+state tipText = ""
+state accepted = false
+state phase = ""
+state canClose = true
+state finished = false
+state methodToSave = nil
+state payButton = ["enabled": false]
+
+func money(amount) = format.currency(amount, form.currency)
+func prices() = (form.prices ?? []) + (form.shipping.prices ?? [])
+func total() = sum(prices(), "amount") + (tip ?? 0)
+func missing() = find(["address", "phone", "email", "name"], id => form.requestedFields[id] && form.info[id] == nil)
+func addressText(address) = address == nil ? "" :
+    join(filter([address.city, address.streetLine1, address.streetLine2, address.state], line => line != ""), ", ")
+func fieldValue(id) = id == "address" ? addressText(form.info.address) :
+    id == "phone" ? app.formatPhone(form.info.phone ?? "") : form.info[id] ?? ""
+func clampTip(amount) = min(max(0, amount), form.tip.max)
+func termsKey() = form.terms.recurring ? "Payments.Recurrent.Accept" : "Payments.NonRecurrent.Accept"
+
+func previewLine(text, weight, color) = map(app.linkRuns(text), run => [
+    "text": run.text, "weight": weight, "color": run.link == nil ? color : "link", "link": run.link
+])
+func previewSpans() = previewLine(invoiceTitle, "medium", "text") +
+    previewLine("\n" + invoiceDescription + "\n", nil, "text") +
+    previewLine(form.merchant ?? "", nil, "secondary")
+func termsSpans() = map(markdown.spans(l10n(termsKey(), "{merchant}"), [:]), run => [
+    "text": replace(run.text, "{merchant}", form.merchant ?? ""),
+    "weight": run.weight == nil ? nil : "medium",
+    "link": run.link == nil ? nil : form.terms.url, "color": run.link == nil ? "text" : "link"
+])
+
+func finishTipRow(layout, width) {
+    let extra = max(0, floor((width - layout.used) / count(layout.chips)))
+    return map(layout.chips, chip => ["index": chip.index, "width": chip.width + extra])
+}
+
+func appendTip(layout, textWidth, index, width) {
+    let minimum = textWidth + 20
+    let chipCount = count(layout.chips)
+    let wraps = chipCount > 0 && max(layout.used + 5 + minimum, (chipCount + 1) * minimum + chipCount * 5) > width
+    let chip = ["index": index, "width": minimum]
+    return [
+        "rows": wraps ? layout.rows + [finishTipRow(layout, width)] : layout.rows,
+        "chips": wraps ? [chip] : layout.chips + [chip],
+        "used": (wraps || chipCount == 0 ? 0 : layout.used + 5) + minimum
+    ]
+}
+
+func tipRows(labels, width) {
+    let layout = reduce(map(labels, label => text.measure(label, ["size": 13, "weight": "medium"])[0]), ["rows": [], "chips": [], "used": 0],
+        (row, textWidth, index) => appendTip(row, textWidth, index, width))
+    return count(layout.chips) == 0 ? [] : layout.rows + [finishTipRow(layout, width)]
+}
+
+func paymentErrorText(code) = l10n([
+    "alreadyPaid": "Checkout.ErrorInvoiceAlreadyPaid", "generic": "UnknownError",
+    "paymentFailed": "Checkout.ErrorPaymentFailed", "precheckoutFailed": "Checkout.ErrorPrecheckoutFailed",
+    "starGiftOutOfStock": "Gift.SoldOut.Error", "disallowedStarGift": "Gift.Send.Disallow.Error",
+    "starGiftUserLimit": "Gift.Options.Gift.BuyLimitReached"
+][code] ?? code)
+
+on appear() { emit("refreshButton") }
+
+on change(name) {
+    if name == "form" {
+        if form.status == "failed" && !finished {
+            finished = true
+            ui.info(l10n("UnknownError"))
+            ui.done("failed")
+        }
+        emit("refreshButton")
+    }
+}
+
+on refreshButton() {
+    canClose = phase != "submitting"
+    payButton = [
+        "enabled": phase != "" || finished || form.status == "ready",
+        "loading": phase != "" || finished,
+        "title": form.status == "ready" ? l10n("Checkout.PayPrice", money(total())) : l10n("Checkout.PayNone")
+    ]
+}
+
+on open(id) {
+    if phase == "" && !finished {
+        if id == "method" { app.paymentMethod() }
+        else if id == "shipping" { app.paymentShipping() }
+        else if form.requestedFields[id] { app.paymentInfo(id) }
+    }
+}
+
+on offerSave(version, canSaveCredentials, passwordMissing) {
+    if !finished && canSaveCredentials && !passwordMissing {
+        methodToSave = version
+        ui.confirm("saveMethod", nil, l10n("CheckoutInfo.SaveInfoHelp"), l10n("Modal.Yes"), false, l10n("Modal.NotNow"))
+    }
+}
+
+on shippingSelected(index) { if !finished && index != nil { payments.selectShipping(index) } }
+
+on saveMethod() {
+    if !finished { payments.savePaymentMethod(methodToSave) }
+    methodToSave = nil
+}
+
+on editTip(raw) {
+    if phase == "" && !finished && form.tip != nil {
+        let prev = tip == nil || tip == 0 ? "" : money(tip)
+        let prevDigits = text.digits(prev)
+        let rawDigits = text.digits(raw)
+        let digits = prev != "" && rawDigits == prevDigits && count(raw) < count(prev) && startsWith(prev, raw)
+            ? substring(rawDigits, 0, max(0, count(rawDigits) - 1))
+            : rawDigits
+        tip = digits == "" ? 0 : clampTip(text.number(digits) ?? form.tip.max)
+        tipText = tip == 0 ? "" : money(tip)
+        emit("refreshButton")
+    }
+}
+
+on chooseTip(amount) {
+    if phase == "" && !finished {
+        tip = tip == amount ? nil : clampTip(amount)
+        tipText = tip == nil || tip == 0 ? "" : money(tip)
+        emit("refreshButton")
+    }
+}
+
+on toggleTerms() {
+    if phase == "" && !finished { accepted = !accepted }
+}
+
+on primary() {
+    if form.status == "ready" && phase == "" && !finished {
+        let field = missing()
+        if field != nil { app.paymentInfo(field) }
+        else if form.shippingOptionIds != nil && form.shipping == nil { app.paymentShipping() }
+        else if form.method == nil { app.paymentMethod() }
+        else if form.terms != nil && !accepted { ui.shake("terms") }
+        else {
+            phase = "preparing"
+            emit("refreshButton")
+            payments.preparePayment()
+        }
+    }
+}
+
+on prepared(status, name, provider) {
+    if phase == "preparing" && !finished {
+        if status == "password" {
+            app.paymentPassword(l10n("Checkout.PasswordEntry.Title"), l10n("Checkout.PasswordEntry.Text", name))
+        } else if status == "ready" {
+            emit("submit", false)
+        } else {
+            phase = ""
+            emit("refreshButton")
+            if status == "liability" {
+                ui.confirm("acceptLiability", l10n("Payments.WarninTitle"), l10n("Payments.WarningText", name, provider, name, name))
+            } else if status == "unavailable" {
+                ui.info(l10n("Checkout.ErrorGeneric"))
+            }
+        }
+    }
+}
+
+on acceptLiability() {
+    if phase == "" && !finished { emit("submit", true) }
+}
+
+on submit(liability) {
+    phase = "submitting"
+    emit("refreshButton")
+    payments.submitPayment(tip, liability)
+}
+
+on payment(status, detail, message) {
+    if phase == "submitting" && !finished {
+        if status == "verify" {
+            app.paymentVerification()
+        } else {
+            phase = ""
+            if status == "paid" {
+                finished = true
+                ui.done("paid")
+                ui.toast(l10n("Payments.Paid", money(total()), invoiceTitle))
+            } else if status == "failed" {
+                finished = true
+                ui.info(message ?? paymentErrorText(detail))
+                ui.done("failed")
+            }
+            emit("refreshButton")
+        }
+    }
+}
+
+on close() {
+    if phase != "submitting" && !finished {
+        finished = true
+        ui.done("cancelled")
+    }
+}
+
+component PriceLine(label, price, top = 7, bottom = 7, weight = "regular", color = "secondary") {
+    HStack(spacing: 10, alignment: .top) {
+        Label(text: label, role: weight == "medium" ? "textMedium" : "text", tone: color == "text" ? "primary" : "secondary").lineLimit(1)
+        Spacer()
+        Label(text: price, role: weight == "medium" ? "textMedium" : "text", tone: color == "text" ? "primary" : "secondary").frame(maxWidth: 108)
+    }.padding(h: 16, top: top, bottom: bottom).fillWidth()
+}
+
+component TipLine(top) {
+    ZStack(alignment: .topTrailing) {
+        PriceLine(label: l10n("Payments.TipLabel"), price: tipText == "" ? money(0) : "", top: top)
+        TipAmountInput(text: $tipText)
+            .frame(width: 108, height: 16).margin(top: top, trailing: 7).disabled(phase != "").id("tip")
+            .onChange { emit("editTip", tipText) }.onTap { emit("primary") }
+    }
+}
+
+component DetailsRow(id, title, value) {
+    Row(id: id) {
+        RowTitle(text: title).lineLimit(1).priority(1)
+        Spacer()
+        if value != "" { RowValue(text: value).lineLimit(1).padding(leading: 10) }
+        RowNext(gap: value == "" ? 0 : 6)
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card(trailing: 0) {
+        HStack(spacing: 14, alignment: .top) {
+            if photo != nil {
+                let scale = min(108 / max(1, photo.width), 108 / max(1, photo.height))
+                InvoicePhoto(image: photo.image, width: floor(photo.width * scale), height: floor(photo.height * scale))
+            }
+            RichLabel(spans: previewSpans()).accessibility(role: "").selectable().onLink { navigate.link(url) }
+                .padding(trailing: photo == nil ? 0 : 14)
+            Spacer()
+        }.padding(h: rowInset, v: 12).fillWidth()
+    }
+    SectionGap()
+    if form.status == "loading" {
+        Card(trailing: 0) {
+            HStack(spacing: 0) { BusyIndicator(variant: .standard, tone: "primary").frame(width: 20, height: 20) }
+                .frame(height: 42).fillWidth().pixelCenter()
+        }
+    } else if form.status == "ready" {
+        let lines = prices()
+        let priceCount = count(lines) + (form.tip == nil ? 0 : 1)
+        if priceCount > 0 {
+            Card(trailing: 0) {
+                for line, index in lines key index {
+                    PriceLine(label: line.label, price: money(line.amount), top: index == 0 && priceCount > 1 ? 14 : 7)
+                }
+                if form.tip != nil {
+                    TipLine(top: 7)
+                    let amounts = form.tip.suggested
+                    let labels = map(amounts, amount => money(amount))
+                    let rows = tipRows(labels, 272)
+                    VStack(spacing: 12, alignment: .leading) {
+                        for chips, rowIndex in rows key rowIndex {
+                            HStack(spacing: 5) {
+                                for chip in chips key chip.index {
+                                    let amount = amounts[chip.index]
+                                    TipChip(title: labels[chip.index], width: chip.width, selected: tip == amount)
+                                        .id("tip-\(chip.index)").onTap { emit("chooseTip", amount) }
+                                }
+                            }
+                        }
+                    }.padding(h: rowInset, bottom: count(rows) > 1 ? 12 : 0)
+                }
+                PriceLine(label: l10n("Checkout.TotalAmount"), price: money(total()), bottom: 14, weight: "medium", color: "text")
+            }
+            SectionGap()
+        }
+        let details = [
+            ["id": "method", "title": "Checkout.PaymentMethod", "visible": true, "value": form.method.title ?? ""],
+            ["id": "address", "title": "Checkout.ShippingAddress", "visible": form.requestedFields.address, "value": fieldValue("address")],
+            ["id": "shipping", "title": "Checkout.ShippingMethod", "visible": form.shippingOptionIds != nil, "value": form.shipping.title ?? ""],
+            ["id": "name", "title": "Checkout.Name", "visible": form.requestedFields.name, "value": fieldValue("name")],
+            ["id": "email", "title": "Checkout.Email", "visible": form.requestedFields.email, "value": fieldValue("email")],
+            ["id": "phone", "title": "Checkout.Phone", "visible": form.requestedFields.phone, "value": fieldValue("phone")]
+        ]
+        Card {
+            for detail, index in filter(details, "visible") key detail.id {
+                if index > 0 { RowSeparator() }
+                DetailsRow(id: detail.id, title: l10n(detail.title), value: detail.value)
+            }
+        }
+        if form.terms != nil {
+            SectionGap()
+            Card(trailing: 0) {
+                let terms = termsSpans()
+                HStack(spacing: 0) {
+                    ZStack(alignment: .leading) {
+                        Checkbox(selected: accepted, unselectedImage: "icon.chatSelectionUnselected").offset(y: -1)
+                    }.padding(leading: 14).frame(width: 44, height: 20).id("acceptTerms")
+                        .accessibility(join(map(terms, "text"), ""), role: "checkBox", value: accepted)
+                        .onTap { emit("toggleTerms") }
+                    RichLabel(spans: terms).accessibility(role: "").onLink { navigate.link(url) }.padding(trailing: 14)
+                    Spacer()
+                }.frame(minHeight: 20).padding(v: 12).fillWidth().id("terms")
+            }
+        }
+    }
+}

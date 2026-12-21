@@ -1,51 +1,138 @@
 import ui
-import chatAccessory
+
+func linkPreviewMenuChoice(title, action, value, selected) = [
+    "title": title, "action": action, "value": value, "icon": selected ? "menu_check_selected" : nil
+]
+
+func linkPreviewMenuRows(below, largeOverride, defaultLarge) {
+    let position = [
+        linkPreviewMenuChoice(l10n("ChatInput.EditLink.AboveTheMessage"), "position", false, !below),
+        linkPreviewMenuChoice(l10n("ChatInput.EditLink.BelowTheMessage"), "position", true, below)
+    ]
+    let separator = ["separator": true]
+    let large = largeOverride ?? defaultLarge
+    let sizes = defaultLarge == nil ? [] : [
+        separator,
+        linkPreviewMenuChoice(l10n("ChatInput.EditLink.LargerMedia"), "size", true, large),
+        linkPreviewMenuChoice(l10n("ChatInput.EditLink.SmallerMedia"), "size", false, !large)
+    ]
+    return position + sizes + [separator, [
+        "title": l10n("ChatInput.EditLink.RemovePreview"), "action": "remove", "destructive": true, "icon": "menu_delete"
+    ]]
+}
+
+func accessoryChoice(title, id, on) = on ? ["title": title, "id": id, "icon": "menu_check_selected"] : ["title": title, "id": id]
+
+func accessoryLinkId(item) = item.action == "remove" ? "link.remove"
+    : item.action == "position" ? (item.value ? "link.below" : "link.above")
+    : item.value ? "link.large" : "link.small"
+
+func accessoryLinkItems(m) {
+    let rows = linkPreviewMenuRows(m.below, m.sizeOverride, m.defaultLarge)
+    return map(rows, item => item.separator ? item : item.destructive
+        ? ["title": item.title, "id": accessoryLinkId(item), "icon": item.icon, "destructive": true]
+        : accessoryChoice(item.title, accessoryLinkId(item), item.icon != nil))
+}
+
+func accessoryEditItems(m) = (m.media ? [["title": m.inverted ? l10n("PreviewSender.MoveTextDown") : l10n("PreviewSender.MoveTextUp"), "id": "edit.invert", "icon": m.inverted ? "menu_sort_down" : "menu_sort_up"]] : [])
+    + (m.media && m.added ? [["title": l10n("PreviewSender.RemoveMedia"), "id": "edit.removeMedia", "icon": "menu_clear_history"]] : [])
+
+func accessoryForwardItems(m) = [
+    accessoryChoice(l10nPlural("Chat.Alert.Forward.Action.Show1", m.authors), "forward.showNames", !m.hidden),
+    accessoryChoice(l10nPlural("Chat.Alert.Forward.Action.Hide1", m.authors), "forward.hideNames", m.hidden),
+    ["separator": true]
+] + (m.captions > 0 ? [
+    accessoryChoice(l10nPlural("Chat.Alert.Forward.Action.ShowCaption", m.captions), "forward.showCaptions", !m.captionsHidden),
+    accessoryChoice(l10nPlural("Chat.Alert.Forward.Action.HideCaption", m.captions), "forward.hideCaptions", m.captionsHidden),
+    ["separator": true]
+] : []) + (m.another ? [["title": l10n("Chat.Alert.Forward.Action.Another"), "id": "forward.another", "icon": "menu_replace"]] : [])
+
+func accessoryReplyItems(m) = m.another ? [["title": l10n("ChatInput.Reply.ReplyToAnother"), "id": "reply.another", "icon": "menu_replace"]] : []
+
+func accessoryMenuItems(m) = m.kind == "link" ? accessoryLinkItems(m)
+    : m.kind == "edit" ? accessoryEditItems(m)
+    : m.kind == "forward" ? accessoryForwardItems(m)
+    : m.kind == "reply" ? accessoryReplyItems(m)
+    : []
+
+func accessoryStripe(m) {
+    let mono = m.second != nil && m.secondaryAlpha == 0.2
+    let triple = m.second != nil && m.third != nil
+    return [
+        "dash": triple ? 6 : 9, "offset": triple ? (mono ? -2 : 0) : (mono ? -4 : 5),
+        "base": mono ? color(m.main, opacity: 0.2) : m.main,
+        "second": mono ? m.main : m.second, "third": triple && mono ? color(m.main, opacity: 0.4) : m.third
+    ]
+}
+
+component ComposerPreviewStripe(m) {
+    let stripe = accessoryStripe(m)
+    InkClip(path: "M0 0L2 0L2 \(m.lineH)L0 \(m.lineH)Z", width: 2, height: m.lineH) {
+        QuoteStripe(height: m.lineH, ink: stripe.base) {
+            if stripe.second != nil {
+                CaptionStripeDashes(height: m.lineH, offset: stripe.offset, ink: stripe.second, dash: stripe.dash)
+                if stripe.third != nil {
+                    CaptionStripeDashes(height: m.lineH, offset: stripe.offset + stripe.dash, ink: stripe.third, dash: stripe.dash)
+                }
+            }
+        }
+    }.margin(leading: m.lineX, top: m.lineY)
+}
+
+func accessoryContent(m) {
+    let x = m.left + 10
+    let y = m.lineY + 2
+    let messageY = y + m.headerH
+    let label = m.title == "" ? m.text : m.text == "" ? m.title : m.title + ". " + m.text
+    return [...m, "line": m.line ?? "", "lineX": 10, "headerX": x + m.media, "headerY": y, "messageY": messageY,
+        "messageX": x + m.cutout + (m.poll != "" ? m.pollW + 4 : 0),
+        "pollX": x + m.media, "pollY": messageY + floor((m.messageH - m.pollH) / 2 * m.scale) / m.scale + 1,
+        "quoteX": 8 + m.width - m.quoteW, "quoteY": 2, "label": label]
+}
+
+func accessoryProgress(value) = value == nil || value == "" ? nil
+    : value == "loading" ? ["kind": "loading", "color": "text", "value": 0]
+    : ["kind": "radial", "color": "accent", "value": value]
 
 component ChatInputAccessoryPart(key, st) {
     let idp = key == "" ? "" : key + "."
-    let acc = st.acc
+    let acc = [...st.acc, "thumbX": 18, "thumbY": 4, "content": st.acc.content == "" ? "" : accessoryContent(st.acc.content), "progress": accessoryProgress(st.acc.progress)]
+    let left = acc.bar ? (acc.menu.kind == "reply" && acc.menu.another ? 49 : 0) : 10
+    let size = imageSize("icon.chatHeaderDismiss") ?? [0, 0]
     ZStack(alignment: .topLeading) {
-        if acc.content != "" {
-            Image(acc.content.line).frame(width: 2, height: acc.content.lineH).margin(leading: acc.content.lineX, top: acc.content.lineY)
-            Text(spans: acc.content.header).lineLimit(1).frame(maxWidth: acc.content.headerW).margin(leading: acc.content.headerX, top: acc.content.headerY)
-            if acc.content.poll != "" {
-                Image(acc.content.poll).frame(width: acc.content.pollW, height: acc.content.pollH).margin(leading: acc.content.pollX, top: acc.content.pollY)
-            }
-            Text(spans: acc.content.message).lineLimit(1).frame(maxWidth: acc.content.messageW).margin(leading: acc.content.messageX, top: acc.content.messageY)
-            if acc.content.quote != "" {
-                Image(acc.content.quote).frame(width: acc.content.quoteW, height: acc.content.quoteH).margin(leading: acc.content.quoteX, top: acc.content.quoteY)
-            }
-            if acc.thumb {
-                Image(acc.thumb).contentMode("stretch").frame(width: 30, height: 30).margin(leading: acc.thumbX, top: acc.thumbY).id(idp + "thumb")
-            }
+        if !acc.bar && acc.content.main != nil { ComposerPreviewStripe(m: acc.content) }
+        ComposerAccessoryPreview(acc: acc, idp: idp)
+        if acc.bar && acc.menu.kind == "reply" && acc.menu.another {
+            HitArea(width: 49, height: 49).id(idp + "replyOptions")
+                .onTap { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } }
+                .accessibility(l10n("ChatInput.Reply.ReplyToAnother"), role: "button")
         }
         Spacer()
             .id(idp + "panel")
-            .frame(width: max(0, acc.width - 10), height: acc.height)
-            .margin(leading: 10)
+            .frame(width: max(0, acc.width - left - (acc.bar && acc.canDismiss ? 49 : 0)), height: acc.height)
+            .margin(leading: left)
             .tapOnPress(!acc.hasTap)
-            .onTap { if acc.hasTap { chatAccessory.tap() } else { ui.menu("accessoryPicked", chatAccessory.menu()) } }
-            .onMenu { ui.menu("accessoryPicked", chatAccessory.menu()) }
-            .onLongPress { if acc.hasTap { ui.menu("accessoryPicked", chatAccessory.menu()) } }
+            .onTap { if acc.hasTap { emit("partTap", key) } else { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } } }
+            .onMenu { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } }
+            .onLongPress { if acc.hasTap { let choice = await ui.menu(accessoryMenuItems(acc.menu)); if choice != nil { emit("partPick", key, choice) } } }
             .accessibility(acc.content != "" ? acc.content.label : "", role: acc.hasTap ? "button" : "none")
-        if acc.dismiss != "" {
-            Image(acc.dismiss)
+        if acc.canDismiss && acc.bar {
+            HitArea(width: 49, height: 49)
                 .id(idp + "dismiss")
-                .frame(width: acc.dismissW, height: acc.dismissH)
-                .margin(leading: acc.dismissX, top: acc.dismissY)
-                .accessibility(acc.dismissLabel, role: "button")
-                .onTap { chatAccessory.dismiss() }
+                .margin(leading: acc.width - 49)
+                .accessibility(l10n("VoiceOver.DiscardPreparedContent"), role: "button")
+                .onTap { emit("partDismiss", key) }
+        } else if acc.canDismiss {
+            Picture(name: "icon.chatHeaderDismiss")
+                .id(idp + "dismiss")
+                .frame(width: size[0], height: size[1])
+                .margin(leading: acc.width - size[0] - 6, top: round((acc.height - size[1]) / 2))
+                .accessibility(l10n("VoiceOver.DiscardPreparedContent"), role: "button")
+                .onTap { emit("partDismiss", key) }
         }
         if acc.progress {
-            ZStack {
-                if acc.progress.kind == "loading" {
-                    Spinner().frame(width: 20, height: 20).color(acc.progress.color).id(idp + "progressSpinner")
-                } else {
-                    RadialProgress("impossible", progress: acc.progress.value, twist: true).frame(width: 20, height: 20).background("#00000000").color(acc.progress.color).id(idp + "progressRadial")
-                }
-            }
-                .frame(width: 20, height: 20)
-                .onTap { chatAccessory.dismiss() }
+            ComposerAccessoryProgress(p: acc.progress, idp: idp)
+                .onTap { emit("partDismiss", key) }
                 .id(idp + "progress")
         }
     }.frame(width: acc.width, height: acc.height)

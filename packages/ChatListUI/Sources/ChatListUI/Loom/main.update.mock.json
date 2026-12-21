@@ -1,0 +1,10 @@
+{
+  "width": 400,
+  "height": 80,
+  "state": {"visible": true, "update": {"status": "ready", "store": true}},
+  "scenarios": {
+    "compact": {"state": {"compact": true}},
+    "installing": {"state": {"update": {"status": "installing"}}},
+    "light": {"state": {"critical": true, "update": {"status": "ready", "critical": true}}, "libraries": {"theme.components": {"value": [[0.2, 0.5, 0.9, 1], [0.3, 0.8, 0.4, 1], [0.95, 0.95, 0.9, 1]]}}}
+  }
+}

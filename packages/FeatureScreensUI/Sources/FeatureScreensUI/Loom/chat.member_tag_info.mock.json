@@ -1,0 +1,7 @@
+{
+  "state": {"tag": "designer", "authorName": "Ann", "groupName": "Loom Club"},
+  "scenarios": {
+    "owner": {"state": {"badge": "owner", "tag": "founder", "canEditRank": true}},
+    "admin": {"state": {"badge": "admin", "tag": "mod"}}
+  }
+}

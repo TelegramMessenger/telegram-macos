@@ -1,0 +1,19 @@
+let commentLimit = 960
+
+func commentFits(text) {
+    let encoded = base64(text)
+    return encoded != nil && count(encoded) <= commentLimit / 3 * 4
+}
+
+func commentRange(text, bounds) {
+    let middle = ceil((bounds[0] + bounds[1]) / 2)
+    return bounds[0] == bounds[1] ? bounds
+        : commentFits(substring(text, 0, middle)) ? [middle, bounds[1]] : [bounds[0], middle - 1]
+}
+
+func limitedComment(prefix) = commentFits(prefix) ? prefix
+    : substring(prefix, 0, reduce(range(10), [0, count(prefix)], (bounds, step) => commentRange(prefix, bounds))[0])
+
+func transferComment(text) = utf16(text) <= commentLimit / 3 ? text : limitedComment(substring(text, 0, commentLimit))
+
+func gaslessEligible(amount, quota, minimum) = quota != nil && quota.available && quota.left > 0 && amount >= max(quota.minimum, minimum)

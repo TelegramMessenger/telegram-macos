@@ -1,0 +1,97 @@
+test "keeps the original size limits and symbol spacing" {
+    handle("configureTheme", args: [8])
+    expect(metrics.titleFont == 10 && metrics.iconFont == 9)
+    handle("configureTheme", args: [15])
+    expect(metrics.titleFont == 14 && metrics.iconFont == 12)
+    handle("configure", args: [["w": 75, "h": 17], ["w": 12, "h": 12], ["location": 3, "length": 4], ["location": 0, "length": 0], nil, "Pasted text"])
+    expect(titleMaxWidth == 50 && label == "Pasted text")
+    expect(leading(75, 12, 24) == 18 && centered(17, 12) == 2)
+}
+
+test "keeps the minimum title width and centers a token without a symbol" {
+    handle("configure", args: [["w": 16, "h": 17], ["w": 12, "h": 12], ["location": 0, "length": 4], ["location": 0, "length": 0], "Expand text", "Pasted text"])
+    expect(titleMaxWidth == 10 && label == "Expand text")
+    expect(leading(16, 12, 10) == 5)
+    expect(leading(60, 0, 16) == 22 && iconSpacing(0) == 0)
+}
+
+test "marks only a nonempty UTF-16 selection that overlaps the token" {
+    handle("configure", args: [["w": 80, "h": 17], ["w": 0, "h": 0], ["location": 6, "length": 5], ["location": 4, "length": 3], nil, "Pasted text"])
+    expect(selected)
+    handle("select", args: [["location": 11, "length": 2]])
+    expect(!selected)
+    handle("select", args: [["location": 8, "length": 0]])
+    expect(!selected)
+    handle("select", args: [["location": 4, "length": 2]])
+    expect(!selected)
+    handle("select", args: [["location": 10, "length": 2]])
+    expect(selected)
+}
+
+test "activation requests native quote expansion" {
+    tap("editable-input-token")
+    expectEvent("expand", count: 1)
+}
+
+
+test "caret skips in either direction and clicks snap to the nearest boundary" {
+    handle("adjustRange", args: [[6, 6], 5, [[5, 27], [40, 60]]])
+    expect(adjustedRange == [27, 27])
+    handle("adjustRange", args: [[26, 26], 27, [[5, 27], [40, 60]]])
+    expect(adjustedRange == [5, 5])
+    handle("adjustRange", args: [[16, 16], 16, [[5, 27], [40, 60]]])
+    expect(adjustedRange == [5, 5])
+    handle("adjustRange", args: [[17, 17], 17, [[5, 27], [40, 60]]])
+    expect(adjustedRange == [27, 27])
+    handle("adjustRange", args: [[27, 27], 26, [[5, 27], [40, 60]]])
+    expect(adjustedRange == [27, 27])
+}
+
+test "edits expand adjacent and overlapping UTF-16 ranges in reading order" {
+    handle("adjustRange", args: [[28, 31], nil, [[40, 60], [20, 42], [5, 30]]])
+    expect(adjustedRange == [5, 60])
+    handle("adjustRange", args: [[20, 45], 3, [[40, 60], [5, 27]]])
+    expect(adjustedRange == [5, 60])
+    handle("adjustRange", args: [[26, 27], nil, [[5, 27]]])
+    expect(adjustedRange == [5, 27])
+    handle("adjustRange", args: [[10, 10], nil, [[5, 27]]])
+    expect(adjustedRange == [27, 27])
+    handle("adjustRange", args: [[27, 28], nil, [[5, 27]]])
+    expect(adjustedRange == [27, 28])
+}
+
+test "caret follows the first matching token even when proposals overlap" {
+    handle("adjustRange", args: [[22, 22], 23, [[20, 40], [5, 30]]])
+    expect(adjustedRange == [20, 20])
+}
+
+test "clipboard expands a nonempty half-open token overlap" {
+    handle("clipboardOperation", args: [[8, 11], [[10, 20]], false, false])
+    expect(clipboardAction == "copyExpanded")
+    handle("clipboardOperation", args: [[20, 21], [[10, 20]], false, false])
+    expect(clipboardAction == "native")
+    handle("clipboardOperation", args: [[15, 15], [[10, 20]], false, true])
+    expect(clipboardAction == "copyAttributed")
+    handle("clipboardOperation", args: [[10, 20], [[15, 15]], false, true])
+    expect(clipboardAction == "copyAttributed")
+}
+
+test "clipboard cuts a token by copying before deletion" {
+    handle("clipboardOperation", args: [[10, 20], [[10, 20]], true, true])
+    expect(clipboardAction == "copyThenDelete")
+    handle("clipboardOperation", args: [[6, 10], [[10, 20]], true, true])
+    expect(clipboardAction == "native")
+    handle("clipboardOperation", args: [nil, [[10, 20]], true, false])
+    expect(clipboardAction == "native")
+}
+
+test "a declined expanded copy requests plain text and a declined attributed copy stays native" {
+    handle("clipboardCopyResult", args: [true, false])
+    expect(clipboardAction == "plain")
+    handle("clipboardCopyResult", args: [false, false])
+    expect(clipboardAction == "native")
+    handle("clipboardCopyResult", args: [true, true])
+    expect(clipboardAction == "handled")
+    handle("clipboardCopyResult", args: [false, true])
+    expect(clipboardAction == "handled")
+}

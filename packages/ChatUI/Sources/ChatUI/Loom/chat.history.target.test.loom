@@ -1,0 +1,22 @@
+test "A complete bubble retains its outline across a viewport edge" {
+    handle("target", args: [nil, ["x": 0, "y": 4, "w": 100, "h": 50], nil, ["x": 0, "y": 0, "w": 300, "h": 100], ["bubbled": true, "hasBubble": true, "radius": 16, "incoming": true], false])
+    expect(state("plan").rect[0] == -2.5 && state("plan").rect[1] == 1.5)
+    expect(state("plan").rect[2] == 105 && state("plan").rect[3] == 55)
+    expect(state("plan").radius == 18.5)
+    expect(state("plan").shape.mirror)
+}
+
+test "Cropped bubbles lose their outline and hidden targets disappear" {
+    handle("target", args: [nil, ["x": 0, "y": -8, "w": 100, "h": 50], nil, ["x": 0, "y": 0, "w": 300, "h": 100], ["bubbled": true, "hasBubble": true, "radius": 16], false])
+    expect(state("plan").rect == [0, 0, 102.5, 44.5])
+    expect(state("plan").shape == nil)
+    handle("target", args: [["x": 0, "y": 120, "w": 200, "h": 50], nil, nil, ["x": 0, "y": 0, "w": 300, "h": 100], nil, false])
+    expect(!state("plan").visible)
+}
+
+test "An album cell overrides the enclosing bubble" {
+    handle("target", args: [nil, nil, ["x": 10, "y": 10, "w": 100, "h": 50], ["x": 0, "y": 0, "w": 300, "h": 100], nil, true])
+    expect(state("plan").rect == [8, 8, 104, 54])
+    expect(state("plan").shape == nil)
+    expect(state("plan").radius == 8)
+}

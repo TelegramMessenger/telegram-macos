@@ -2,20 +2,15 @@ import ImageDecodeXPC
 import Cocoa
 import SwiftSignalKit
 import TelegramCore
-import FastBlur
+import ObjcUtils
 import Postbox
-import TGUIKit
-import AVFoundation
+import LoomAppKit; import ColorEquality
 import Accelerate
-import ColorPalette
-import ThemeSettings
 import RangeSet
 import ImageIO
 import FoundationUtils
 import TelegramMediaResources
-import Localization
 import TelegramUtils
-import TelegramContext
 import TelegramTheme
 
 private func chatMessageFileDatas(account: Account, fileReference: FileMediaReference, pathExtension: String? = nil, progressive: Bool = false, justThumbail: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
@@ -140,12 +135,18 @@ public func chatMessageImageFile(account: Account, fileReference: FileMediaRefer
     }
 }
 
-func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> DrawingContext? {
-      let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
+func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
+      let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
 
       let drawingRect = arguments.drawingRect
-      let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)//.fitted(arguments.imageSize)
-      let fittedRect = CGRect(origin: CGPoint(x: floorToScreenPixels(System.backingScale, drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0)), y: floorToScreenPixels(System.backingScale, drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0))), size: fittedSize)
+      var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
+      switch arguments.resizeMode {
+      case .none:
+          break
+      default:
+          fittedSize = fittedSize.fitted(arguments.imageSize)
+      }
+      let fittedRect = CGRect(origin: CGPoint(x: floorToScreenPixels(scale, drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0)), y: floorToScreenPixels(scale, drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0))), size: fittedSize)
 
 
 
@@ -177,7 +178,7 @@ func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRen
 
 
       var thumbnailImage: CGImage?
-      if let thumbnailData = data.thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options, sourceIdentity: data.thumbnailIdentity), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
+      if fullSizeImage == nil, let thumbnailData = data.thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options, sourceIdentity: data.thumbnailIdentity), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
           thumbnailImage = image
       }
 
@@ -185,14 +186,14 @@ func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRen
       if let thumbnailImage = thumbnailImage, fullSizeImage == nil {
           let thumbnailSize = CGSize(width: thumbnailImage.width, height: thumbnailImage.height)
           let thumbnailContextSize = thumbnailSize.aspectFitted(CGSize(width: 150.0, height: 150.0))
-          let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0, clear: true)
+          let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
           thumbnailContext.withFlippedContext { c in
               c.interpolationQuality = .none
               c.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
           }
-          telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+          telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
 
-          blurredThumbnailImage = thumbnailContext.generateImage()
+          blurredThumbnailImage = thumbnailContext.makeImage()
       }
 
       context.withFlippedContext(isHighQuality: data.fullSizeData != nil, { c in
@@ -224,7 +225,7 @@ func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRen
       return context
 }
 
-public func instantPageImageFile(account: Account, fileReference: FileMediaReference, scale: CGFloat, fetched: Bool = false) -> Signal<ImageDataTransformation, NoError> {
+public func instantPageImageFile(account: Account, fileReference: FileMediaReference, scale: CGFloat) -> Signal<ImageDataTransformation, NoError> {
     return chatMessageFileDatas(account: account, fileReference: fileReference, progressive: false)
         |> map { data in
             return ImageDataTransformation(data: data, execute: { arguments, data in
@@ -233,50 +234,55 @@ public func instantPageImageFile(account: Account, fileReference: FileMediaRefer
     }
 }
 
-func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> DrawingContext? {
-    assertNotOnMainThread()
-    let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
+func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
+    assert(!Thread.isMainThread)
+    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
 
     let drawingRect = arguments.drawingRect
     let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
 
-    var fullSizeImage: CGImage?
-    var imageOrientation: ImageOrientation = .up
-    if let fullSizeData = data.fullSizeData {
-        let options = NSMutableDictionary()
-        options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-        options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-        options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-
-        if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options, sourceIdentity: data.fullSizeIdentity), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
-            imageOrientation = imageOrientationFromSource(imageSource)
-            fullSizeImage = image
+    let longestSide = max(fittedSize.width, fittedSize.height) * context.scale
+    if let bytes = data.fullSizeData, let limit = Int(exactly: longestSide.rounded(.up)), limit > 0,
+       let image = isolatedCGImage(data: bytes, maxPixelSize: limit, sourceIdentity: data.fullSizeIdentity) {
+        let origin = CGPoint(x: drawingRect.minX + floorToScreenPixels(scale, (drawingRect.width - fittedSize.width) / 2),
+                             y: drawingRect.minY + floorToScreenPixels(scale, (drawingRect.height - fittedSize.height) / 2))
+        let rect = CGRect(origin: origin, size: fittedSize)
+        context.interpolationQuality = .medium
+        if case let .color(color)? = arguments.emptyColor, isDarkTemplate(image) {
+            context.saveGState()
+            context.translateBy(x: 0, y: rect.midY * 2)
+            context.scaleBy(x: 1, y: -1)
+            context.clip(to: rect, mask: image)
+            context.setFillColor(color.cgColor)
+            context.fill(rect)
+            context.restoreGState()
+        } else {
+            context.draw(image, in: rect)
         }
     }
-
-    let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-
-    context.withFlippedContext { c in
-        if var fullSizeImage = fullSizeImage {
-            if let color = arguments.emptyColor {
-                switch color {
-                case let .color(color):
-                    if imageRequiresInversion(fullSizeImage), let tintedImage = generateTintedImage(image: fullSizeImage, color: color) {
-                       fullSizeImage = tintedImage
-                    }
-                default:
-                    break
-                }
-            }
-
-            c.setBlendMode(.normal)
-            c.interpolationQuality = .medium
-
-            drawImage(context: c, image: fullSizeImage, orientation: imageOrientation, in: fittedRect)
-        }
-    }
-
     addCorners(context, arguments: arguments, scale: scale)
-
     return context
+}
+
+private func isDarkTemplate(_ image: CGImage) -> Bool {
+    guard image.bitsPerComponent == 8, image.bitsPerPixel == 32,
+          [.first, .last, .premultipliedFirst, .premultipliedLast].contains(image.alphaInfo) else { return false }
+    let scale = min(1, 128 / CGFloat(min(image.width, image.height)))
+    let size = CGSize(width: max(1, floor(CGFloat(image.width) * scale)), height: max(1, floor(CGFloat(image.height) * scale)))
+    guard let sample = LoomRaster.image(in: size.bounds, scale: 1, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: size.bounds) }),
+          let bytes = sample.dataProvider?.data as Data?, bytes.count >= sample.bytesPerRow * sample.height else { return false }
+    var visible = 0, dark = 0, transparent = false
+    for row in 0 ..< sample.height {
+        let start = row * sample.bytesPerRow
+        for i in stride(from: start, to: start + sample.width * 4, by: 4) {
+            let alpha = Int(bytes[i + 3])
+            if alpha < 255 { transparent = true }
+            guard alpha > 0 else { continue }
+            visible += 1
+            let high = Int(max(bytes[i], bytes[i + 1], bytes[i + 2]))
+            let low = Int(min(bytes[i], bytes[i + 1], bytes[i + 2]))
+            if high * 4 < alpha && (high == 0 || 10 * (high - low) < high) { dark += 1 }
+        }
+    }
+    return transparent && dark * 100 > visible * 85
 }

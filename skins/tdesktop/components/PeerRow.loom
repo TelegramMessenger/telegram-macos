@@ -1,0 +1,68 @@
+component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false) {
+    HStack(spacing: 0) {
+        if deleting { ZStack(alignment: .leading) { if deletable { ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled").transition("slideLeading").onTap { if enabled { emit("remove", id) } } } }.frame(width: 38) }
+        if photoBadge != "" {
+            ZStack(alignment: .topLeading) {
+                Image(avatar).frame(width: photo, height: photo).opacity(enabled ? 1 : 0.8)
+                ZStack(alignment: .top) { Image(photoBadge) }.frame(width: 26, height: 1).offset(x: photo - 18, y: photo / 2 + 5 - floor((height - photo) / 2))
+            }
+        } else if select != "" {
+            ZStack(alignment: .topLeading) {
+                Circle().frame(width: photo, height: photo).border("accentFill", 2).opacity(picked ? 1 : 0)
+                if avatar == "peerLook:saved" {
+                    SavedMessagesAvatar(size: photo).scale(picked ? (photo - 8) / photo : 1).opacity(enabled ? 1 : 0.8)
+                } else {
+                    Image(avatar).frame(width: photo, height: photo).scale(picked ? (photo - 8) / photo : 1).opacity(enabled ? 1 : 0.8)
+                }
+                ZStack(alignment: .center) {
+                    Circle().frame(width: 20, height: 20).background("accentFill").border("card", 2)
+                    Path("M1.6 4.8 L4.8 8.2 L12.2 1.2").border("accentText", 2).lineCap("round").lineJoin("round").frame(width: 14, height: 10).offset(x: 0.5, y: 0.5)
+                }.frame(width: 20, height: 20).margin(leading: photo - 16, top: photo - 16).scale(picked ? 1 : 0.3).opacity(picked ? 1 : 0).accessibility(role: "none")
+            }.frame(width: photo, height: photo).animation(duration: 0.15, curve: "linear").accessibility(role: "checkBox", value: picked)
+        } else if avatar == "peerLook:saved" {
+            SavedMessagesAvatar(size: photo).opacity(enabled ? 1 : 0.8)
+        } else {
+            Image(avatar).frame(width: photo, height: photo).opacity(enabled ? 1 : 0.8)
+        }
+        VStack(spacing: 3, alignment: .leading) {
+            HStack(spacing: 0, alignment: .top) {
+                if leftMark != "" { ZStack { Media(selected ? "\(leftMark):selected" : leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
+                Text(title).font(size: 13, weight: "semibold").color(enabled ? (picked && select != "" ? "accent" : "text") : "secondary").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
+                if mark != "" { ZStack { Media(selected ? "\(mark):selected" : mark).frame(width: markWidth, height: 16) }.padding(leading: 2, top: 1) }
+                if mark == "" && badge != "" { ZStack { ZStack { Image(selected ? "\(badge)Active" : badge) }.frame(height: 16) }.padding(leading: 2, top: 1) }
+                if monoforum { ZStack { ZStack { Text(l10n("ChatList.Monoforum.Holder")).font(size: 11).color(selected ? "accentSelect" : "secondary").lineLimit(1).textAlign(.center) }.padding(2).background(color("secondary", 0.15)).cornerRadius(5) }.padding(leading: 2) }
+                if paidStars > 0 { ZStack { ZStack(alignment: .topLeading) { PaidStarsBadge(text: compact(paidStars)) }.frame(height: 16) }.padding(leading: 4) }
+            }
+            if status != "" {
+                if statusImage != "" { HStack(spacing: 0, alignment: .top) { ZStack { Image(statusImage) }.padding(top: 2, trailing: 4); Text(status).font(size: 13).color(enabled ? statusColor : "secondary").lineLimit(1) } } else { Text(status).font(size: 13).color(enabled ? statusColor : "secondary").lineLimit(1) }
+            }
+        }.padding(leading: photo >= 42 ? 16 : 12)
+        Spacer()
+        if value != "" {
+            if tagTap { HStack(spacing: 0) { Button { Text(value).font(.body).color(.secondary).lineLimit(1) }.spacing(0).pressScale(1.03).pressOpacity(1).onTap { emit("tag", id) } }.padding(leading: 10) } else { Text(value).font(.body).color(.secondary).lineLimit(1).padding(leading: 10) }
+        }
+        if tag != "" {
+            HStack(spacing: 0) { Button { Text(tag).font(.body).color(tagColor).lineLimit(1).textAlign(.center) }.spacing(0).justify(.center).padding(leading: 5, top: 1, bottom: 1, trailing: 5).background(color(tagColor, 0.2)).cornerRadius(9, curve: "continuous").pressScale(tagTap ? 1.03 : 1).pressOpacity(1).disabled(!tagTap).onTap { if tagTap { emit("tag", id) } } }.padding(leading: 10)
+        }
+        if selectable {
+            if checked { Image("icon.peerCheck").padding(leading: 10).accessibility(role: "radioButton", value: true) } else { Spacer().frame(width: 0).accessibility(role: "radioButton", value: false) }
+        }
+        if switchable { HStack(spacing: 0) { Switch(on: on, enabled: enabled) }.padding(leading: 10) }
+        if select == "right" && pending {
+            HStack(spacing: 0) { RowSpinner() }.padding(leading: 10)
+        }
+        for a in actions key a.id { HStack(spacing: 0) { ImageButton(image: a.icon, scale: 1.03).onTap { emit("action", id, a.id) }.accessibility(a.label) }.padding(leading: 10) }
+        if button != "" {
+            if pending {
+                HStack(spacing: 0) { Button { ButtonLoading(loading: true, color: "filledButtonText", size: 12) { Text(button).font(size: 13, weight: "semibold").color(.accentText).lineLimit(1).textAlign(.center) } }.spacing(0).justify(.center).padding(leading: 10, top: 4, bottom: 4, trailing: 10).background("filledButton").cornerRadius(4).pressOpacity(1) }.padding(leading: 10)
+            } else {
+                HStack(spacing: 0) { Button { Text(button).font(size: 13, weight: "semibold").color(.accentText).lineLimit(1).textAlign(.center) }.spacing(0).justify(.center).padding(leading: 10, top: 4, bottom: 4, trailing: 10).background("filledButton").hoverColor("filledButtonHover").ripple("accentHighlight").cornerRadius(4).pressScale(1).pressOpacity(1).onTap { emit("button", id) } }.padding(leading: 10)
+            }
+        } else if pending && select != "right" {
+            HStack(spacing: 0) { RowSpinner() }.padding(leading: 10)
+        }
+    }.padding(leading: inset, top: 2, trailing: count(actions) > 0 || button != "" ? 10 : inset).frame(height: height - 1).fillWidth().hoverColor(enabled ? "highlight" : "clear").ripple("track").disabled(!enabled).busy(pending)
+        .onTap { if !enabled { emit("disabled", id) } else if select == "right" || (select == "left" && passLeft) { emit("pick", id) } else if deleting && deletable { } else if switchable { emit("toggle", id) } else { emit("open", id) } }
+        .onMenu { emit("menu", id) }.id(id)
+        .accessibilityAction(deleting && deletable && enabled ? l10n("VoiceOver.Common.Remove") : (button != "" ? button : "")) { if deleting && deletable { emit("remove", id) } else { emit("button", id) } }
+}

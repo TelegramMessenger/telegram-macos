@@ -6,33 +6,72 @@ meta returnKey = "primary"
 meta analytics = "gifts.auction"
 meta ready = "data"
 
-import StarAuctionPreview
+import gifts
+import navigate
+import app
+import colors from "telegram:colors"
 import format
+import markdown from "telegram:markdown"
+import text
 import time
 import ui
 
-state now = 0 from time.now(1000)
-state data = ["ready": false, "hasGift": false] from StarAuctionPreview.state()
+state now = 0 from time.now(1000, clockNeeded())
+state giftId = 0
+state prepareSelfGift = false
+state appearance = nil from app.theme()
+state data = ["ready": false, "hasGift": false] from gifts.auction(giftId)
 state button = ["title": "Star.Auction.Preview.Join"]
+state isUpcoming = false
+state joining = false
+state opening = false
+state sweepTick = 0 from time.tick(100, 1, opening, opening)
 
+func hasDetails(d) = d.startDate != nil && d.dropSize != nil
 func timestamp() = floor(now + (data.timeDifference ?? 0))
-func upcoming() = data.hasDetails == true && data.startDate > timestamp()
-func ended() = data.finished == true || (data.hasDetails == true && data.endDate <= timestamp())
-func earlyBid() = data.hasDetails == true && !ended() && data.auctionStart > timestamp()
-func remaining() = data.hasDetails == true && !ended() ? (earlyBid() ? data.auctionStart : data.endDate) - timestamp() : 0
-func countdown() = remaining() > 0 ? StarAuctionPreview.countdown(remaining()) : ""
+func upcoming() = hasDetails(data) && now > 0 && data.startDate > timestamp()
+func ended() = data.finished == true || (hasDetails(data) && now > 0 && data.endDate <= timestamp())
+func earlyBid() = hasDetails(data) && now > 0 && !ended() && data.auctionStart > timestamp()
+func remaining() = hasDetails(data) && now > 0 && !ended() ? (earlyBid() ? data.auctionStart : data.endDate) - timestamp() : 0
+func clockNeeded() = hasDetails(data) && (now == 0 || !ended())
+func countdown() {
+    let seconds = min(remaining(), 2147483647)
+    let days = floor(seconds / 86400)
+    let hours = floor((seconds % 86400) / 3600)
+    let minutes = floor((seconds % 3600) / 60)
+    let minuteText = "\(minutes)" + l10n("Format.TimeoutShort.minute")
+    let hourText = "\(hours)" + l10n("Format.TimeoutShort.hour") + " "
+    let dayText = days > 0 ? "\(days)" + l10n("Format.TimeoutShort.day") + " " : ""
+    return seconds > 0 ? dayText + (days > 0 || hours > 0 ? hourText : "") + minuteText : ""
+}
 
 on change(name) {
     if name == "data" || name == "now" {
+        let up = upcoming()
+        if isUpcoming != up { isUpcoming = up }
         let title = ended() ? "Modal.OK" : earlyBid() ? "Star.Auction.Preview.PlaceEarlyBid" : "Star.Auction.Preview.Join"
         let left = countdown()
         let subtitle = left != "" ? l10n(earlyBid() ? "Star.Auction.Preview.AuctionStartsIn" : "Star.Auction.Preview.Left", left) : ""
-        if button.title != title || button.subtitle != subtitle { button = ["title": title, "subtitle": subtitle] }
+        if !joining && (button.title != title || button.subtitle != subtitle) { button = ["title": title, "subtitle": subtitle] }
     }
 }
 
 on primary() {
-    ui.done(data.hasGift && !ended() ? "join" : nil)
+    if !joining {
+        if data.hasGift && !ended() && prepareSelfGift {
+            joining = true
+            button = ["title": button.title, "subtitle": button.subtitle, "loading": true]
+            try {
+                let ready = await gifts.prepareUpgrade(giftId)
+                ui.done(ready ? "prepared" : nil)
+            } catch err {
+                joining = false
+                button = ["title": button.title, "subtitle": button.subtitle]
+            }
+        } else {
+            ui.done(data.hasGift && !ended() ? "join" : nil)
+        }
+    }
 }
 
 on more() {
@@ -43,26 +82,41 @@ on more() {
     ])
 }
 
+func auctionLink() = data.prefix + "auction/" + data.slug
+func about() {
+    ui.modal("stars.auction.info", ["gift": data.artwork, "roundSize": data.dropSize], "", ["stickers": [data.artwork]])
+}
+
 on picked(action) {
     if action == "about" {
-        StarAuctionPreview.openAbout()
+        about()
     } else if action == "share" {
-        StarAuctionPreview.share()
+        ui.share(auctionLink())
     } else if action == "copy" {
-        StarAuctionPreview.copyLink()
+        ui.copy(auctionLink())
         ui.toast(l10n("Share.Link.Copied"))
     }
 }
 
 on link(target) {
     if target == "learn" {
-        StarAuctionPreview.openLearn()
+        ui.modal("stars.giftsabout", [:], "")
     } else if target == "about" {
-        StarAuctionPreview.openAbout()
+        about()
     } else if target == "acquired" {
-        StarAuctionPreview.openAcquired()
+        if !opening {
+            opening = true
+            try {
+                let items = await gifts.acquired(giftId)
+                if items != nil {
+                    let gift = ["title": data.title ?? "", "perRound": data.dropSize ?? 0, "sticker": data.footerGift]
+                    ui.modal("stars.auction.acquired", ["total": count(items), "gift": gift, "items": items], "", ["stickers": [data.footerGift]])
+                }
+            } catch err { }
+            opening = false
+        }
     } else if target == "variants" {
-        StarAuctionPreview.openVariants()
+        try { await navigate.giftAuction(giftId, nil, "variants") } catch err {}
     }
 }
 
@@ -70,27 +124,70 @@ func detail(id, label, value) = ["id": id, "label": l10n(label), "value": value,
 
 func giftTitle() = data.title ?? l10n("Star.Auction.Preview.Auction")
 func intro() {
-    let markdown = upcoming() || data.finished ? "[" + l10n("Star.Auction.Preview.LearnMoreAboutGifts") + "](learn)"
+    let text = isUpcoming || data.finished ? "[" + l10n("Star.Auction.Preview.LearnMoreAboutGifts") + "](learn)"
         : l10n("Star.Auction.Preview.LearnMore", l10n("Star.Auction.Preview.Bidders_other", data.dropSize), giftTitle())
-    return StarAuctionPreview.spans(markdown, "white@0.8", nil, "auctionChevronWhite")
+    return auctionSpans(text, "white@0.8", nil, "image:Icon_GeneralNext")
 }
 func giftLink() = data.acquiredCount > 0
-    ? StarAuctionPreview.spans("[🤡  " + l10n("Star.Auction.ItemsBought_other", data.acquiredCount) + " >](acquired)", "accent", data.footerGift, nil)
-    : StarAuctionPreview.spans("[" + l10n("Star.Auction.Preview.ViewVariants", "🤡  " + data.variantCount) + "](variants)", "accent", data.footerGift, "auctionChevronAccent")
-func roundDetail(round) = [
-    "id": "round-" + str(round.id),
-    "label": round.from == round.to ? l10n("Star.Auction.Preview.RoundSingle", str(round.from)) : l10n("Star.Auction.Preview.RoundsRange", str(round.from), str(round.to)),
-    "value": round.extendTop != nil ? l10n("Star.Auction.Preview.DurationExtendable", round.duration, round.extendWindow, str(round.extendTop))
-        : round.from == round.to ? round.duration : l10n("Star.Auction.Preview.DurationEach", round.duration)
-]
+    ? auctionSpans("[🤡  " + l10n("Star.Auction.ItemsBought_other", data.acquiredCount) + " >](acquired)", "accent", data.footerGift, nil)
+    : auctionSpans("[" + l10n("Star.Auction.Preview.ViewVariants", "🤡  " + format.number(data.variantCount)) + "](variants)", "accent", data.footerGift, "image:Icon_GeneralNext")
+
+func textParts(style, text) = text == "" ? [] : [mergeRecord(style, ["text": text])]
+func mediaPart(style, media) = mergeRecord(style, ["text": "🤡", "emoji": media])
+
+func chevronStep(acc, text, style, chevron) {
+    let at = chevron == nil || acc.chevron ? -1 : indexOf(text, ">")
+    return at < 0 ? ["parts": acc.parts + textParts(style, text), "chevron": acc.chevron]
+        : ["parts": acc.parts + textParts(style, substring(text, 0, at)) + [mediaPart(style, chevron)] + textParts(style, substring(text, at + 1)), "chevron": true]
+}
+
+func emojiStep(acc, piece, index, last, style, gift, chevron) {
+    let next = chevronStep(acc, piece, style, chevron)
+    return index < last ? ["parts": next.parts + [mediaPart(style, gift)], "chevron": next.chevron] : next
+}
+
+func runStyle(run, color) = run.link == nil ? ["color": color]
+    : ["color": color, "weight": "medium", "link": run.link == "" ? "about" : run.link]
+
+func runStep(acc, run, color, gift, chevron) {
+    let pieces = gift == nil ? [run.text] : split(run.text, "🤡")
+    let last = count(pieces) - 1
+    let style = runStyle(run, color)
+    return reduce(pieces, acc, (inner, piece, index) => emojiStep(inner, piece, index, last, style, gift, chevron))
+}
+
+func auctionSpans(text, color, gift, chevron) =
+    reduce(markdown.links(text), ["parts": [], "chevron": false], (acc, run) => runStep(acc, run, color, gift, chevron)).parts
+
+func backdropColors(values, filter) = values == nil ? nil : map(values, value => colors.filteredHex(value, filter))
+func roundDuration(seconds) =
+    seconds < 60 ? l10nPlural("Timer.Seconds", seconds) :
+    seconds < 3600 ? l10nPlural("Timer.Minutes", floor(seconds / 60)) :
+    seconds < 86400 ? l10nPlural("Timer.Hours", floor(seconds / 3600)) :
+    seconds < 604800 ? l10nPlural("Timer.Days", floor(seconds / 86400)) :
+    seconds < 2419200 ? l10nPlural("Timer.Weeks", floor(seconds / 604800)) :
+    l10nPlural("Timer.Months", floor(seconds / 2419200))
+
+func roundDetail(rounds, total, index) {
+    let round = rounds[index]
+    let from = round.num
+    let to = index + 1 < count(rounds) ? rounds[index + 1].num - 1 : total
+    let duration = roundDuration(round.duration)
+    return [
+        "id": "round-" + str(index),
+        "label": from == to ? l10n("Star.Auction.Preview.RoundSingle", str(from)) : l10n("Star.Auction.Preview.RoundsRange", str(from), str(to)),
+        "value": round.extendTop != nil ? l10n("Star.Auction.Preview.DurationExtendable", duration, roundDuration(round.extendWindow), str(round.extendTop))
+            : from == to ? duration : l10n("Star.Auction.Preview.DurationEach", duration)
+    ]
+}
 
 func details(data) = [
-    detail("start", upcoming() ? "Star.Auction.Preview.Starts" : "Star.Auction.Preview.Started", data.start),
-    detail("end", "Star.Auction.Preview.Ends", data.end)
-] + (upcoming() ? [
+    detail("start", isUpcoming ? "Star.Auction.Preview.Starts" : "Star.Auction.Preview.Started", app.fullDate(data.startDate)),
+    detail("end", "Star.Auction.Preview.Ends", app.fullDate(data.endDate))
+] + (isUpcoming ? [
     detail("quantity", "Star.Auction.Preview.Quantity", format.number(data.totalRounds * data.dropSize)),
     detail("rounds", "Star.Auction.Preview.Rounds", format.number(data.totalRounds))
-] + map(data.rounds, round => roundDetail(round)) : !data.finished ? [
+] + map(range(count(data.rounds)), i => roundDetail(data.rounds, data.totalRounds, i)) : !data.finished ? [
     detail("current", "Star.Auction.Preview.CurrentRound", l10n("Star.Auction.Preview.Of", str(data.currentRound), str(data.totalRounds))),
     detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.dropSize * (data.totalRounds - data.currentRound)), str(data.dropSize * data.totalRounds)))
 ] : data.availability != nil ? [
@@ -98,74 +195,54 @@ func details(data) = [
     detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.availability.remains), str(data.availability.total)))
 ] : [])
 
-component AuctionHeader(title, intro, badge, backdrop) {
-    ZStack(alignment: .topLeading) {
-        if backdrop != nil {
-            Rect().gradient(colors: backdrop, type: "radial").fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
-        }
-        VStack(spacing: 0, alignment: .center) {
-            Media("stars:auctionGift").frame(width: 100, height: 100).margin(top: 25, bottom: 10).accessibility(role: "none")
-            if badge != "" {
-                Text(badge).font(.headline).color(.white).padding(h: 7, v: 4)
-                    .background("black@0.4").cornerRadius(999).margin(bottom: 10).id("status")
-            }
-            Text(title).font(size: 15, weight: .medium).color(.text).textAlign(.center).id("title")
-            Text(spans: intro).font(.body).color("white@0.8").textAlign(.center).margin(top: 5).id("intro")
-                .onLink { emit("link", url) }
-        }.pixelCenter("round").padding(h: pageInset, bottom: 20).fillWidth()
-        HStack(spacing: 0) {
-            ImageButton(image: "icon.pipCloseWhite", width: 36, height: 36, scale: 1.03, hardImage: true)
-                .glass(radius: 999).pressOpacity(1).accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                .id("dismiss").onTap { ui.done() }
-            Spacer()
-            Button {
-                Image("auctionPreview:more").frame(width: 30, height: 30).hardEdges()
-            }.spacing(0).justify(.center).pixelCenter().frame(width: 36, height: 36)
-                .glass(radius: 999).pressScale(1.03).pressOpacity(1).accessibility(l10n("VoiceOver.Common.More"), role: "button")
-                .id("more").tapOnPress().onTap { emit("more") }.onMenu { emit("more") }
-        }.padding(top: 10, leading: 10, trailing: 10).fillWidth()
-    }.fillWidth().id("header")
+func tableLayout(width, rows) {
+    let labels = map(rows, row => text.measure(row.label ?? "", 13, width / 1.5 - 40))
+    let left = reduce(labels, 0, (widest, label) => max(widest, label[0])) + 20
+    let heights = map(range(count(rows)), i => labels[i][1] + 8 + text.measure(rows[i].value ?? "", 13, max(1, width - 60 - left - (rows[i].star ? 25 : 0)))[1])
+    return ["left": left, "heights": heights, "hairline": 1]
 }
 
 component AuctionTable(rows, layout) {
-    VStack(spacing: 0) {
-        for row, i in rows key row.id {
-            ZStack(alignment: .bottomLeading) {
-                HStack(spacing: 0) {
+    TableFrame(hairline: layout.hairline) {
+        VStack(spacing: 0) {
+            for row, i in rows key row.id {
+                ZStack(alignment: .bottomLeading) {
                     HStack(spacing: 0) {
-                        Text(row.label).font(.body).color(.text)
-                        Spacer()
-                        Rectangle().frame(width: layout.hairline).fillHeight().background(.separator)
-                    }.pixelCenter("round").padding(leading: 10).frame(width: layout.left, height: layout.heights[i])
-                        .background("separator@0.3")
-                    HStack(spacing: 0) {
-                        if row.star {
-                            Image("auctionPreview:star").frame(width: 18, height: 18).margin(trailing: 5).accessibility(l10n("VoiceOver.Common.Stars"))
-                        }
-                        Text(row.value).font(.body).color(.text).selectable()
-                        Spacer()
-                    }.pixelCenter("round").padding(leading: 10, trailing: row.star ? 12 : 10).grow()
-                }.fillWidth()
-                if i < count(rows) - 1 {
-                    Rectangle().frame(height: layout.hairline).fillWidth().background(.separator)
-                }
-            }.fillWidth().id(row.id)
-        }
-    }.fillWidth().background(.card).cornerRadius(20, curve: "continuous").border(.separator, layout.hairline).clip()
+                        AuctionDetailLabel(label: row.label, hairline: layout.hairline, width: layout.left, height: layout.heights[i])
+                        HStack(spacing: 0) {
+                            if row.star {
+                                Picture(name: "theme:Icon_Star_Currency").frame(width: 18, height: 18).margin(trailing: 5).accessibility(l10n("VoiceOver.Common.Stars"))
+                            }
+                            Label(text: row.value, role: .primary).selectable()
+                            Spacer()
+                        }.pixelCenter("round").padding(leading: 10, trailing: row.star ? 12 : 10).grow()
+                    }.fillWidth()
+                    if i < count(rows) - 1 {
+                        Surface(role: .rule) {}.frame(height: layout.hairline).fillWidth()
+                    }
+                }.fillWidth().id(row.id)
+            }
+        }.fillWidth()
+    }.fillWidth()
         .margin(h: pageInset).id("details")
 }
 
 FillScreen(bottom: 0) {
     VStack(spacing: 0) {
         if data.hasGift {
-            AuctionHeader(title: giftTitle(), intro: intro(), backdrop: data.backdrop, badge: upcoming() ? l10n("ChatList.UpcomingAuction") : data.finished ? l10n("Star.Auction.Preview.Ended") : "")
+            AuctionPreviewHeader(title: giftTitle(), intro: intro(), backdrop: backdropColors(data.colors, appearance?.filter), badge: isUpcoming ? l10n("ChatList.UpcomingAuction") : data.finished ? l10n("Star.Auction.Preview.Ended") : "", artwork: data.artwork ?? "") {
+                slot dismiss {
+                    SheetIconButton(image: "theme:Icon_Pip_Close:white", hardImage: true).pressOpacity(1).accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                        .id("dismiss").onTap { ui.done() }
+                }
+            }
             SectionGap()
-            if data.hasDetails {
+            if hasDetails(data) {
                 let rows = details(data)
-                AuctionTable(rows: rows, layout: StarAuctionPreview.tableLayout(340, rows))
+                AuctionTable(rows: rows, layout: tableLayout(340, rows))
                 if data.footerGift != nil && (data.acquiredCount > 0 || data.variantCount != nil) {
-                    Text(spans: giftLink()).font(.headline).color(.accent).textAlign(.center)
-                        .padding(h: 34, v: 14).fillWidth().id("gift-link").onLink { emit("link", url) }
+                    AuctionGiftLink(spans: giftLink(), pending: opening && sweepTick > 0).busy(opening)
+                        .id("gift-link").onLink { emit("link", url) }
                 } else {
                     SectionGap()
                 }

@@ -1,0 +1,3 @@
+component OnchainOfferFundsError() {
+    Footer(text: l10n("StarGift.OnchainOffer.InsufficientFunds", l10n("Wallet.SendController.DepositFunds"))).color(.red).id("help")
+}

@@ -3,7 +3,7 @@ import InlineStickerLayer
 import LocalAgent
 import LoomCore
 import LoomUI
-import TGUIKit
+import LoomAppKit; import Colors
 import TelegramCore
 
 final class AIAgentAvatarStickerLayer: LoomHostedLayer {
@@ -47,7 +47,7 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
     }
 
     private func playIfNeeded() {
-        guard size.width > 0, size.height > 0, !played, sticker == nil else { return }
+        guard size.width > 0, size.height > 0, !played else { return }
         if let playback {
             guard view?.window != nil, !playback.played else { return }
             playback.played = true
@@ -61,30 +61,23 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
         current.opacity = 0
         layer.addSublayer(current)
         let backdrop = AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: side * System.backingScale, drawsEmoji: false)
-        current.contentDidUpdate = { [weak self, weak current] _ in
+        current.contentDidUpdate = { [weak self] _ in
             let show = {
-                guard let self, let current, current.opacity == 0, self.sticker === current else { return }
+                guard let self, let current = self.sticker, current.opacity == 0 else { return }
                 self.layer.contents = backdrop
                 current.opacity = 1
             }
             if Thread.isMainThread { show() } else { DispatchQueue.main.async(execute: show) }
         }
-        let fadesOut = self.fadesOut
-        let finished = self.finished
-        current.triggerOnState = (.finished, { [weak self, weak current] _ in
+        current.triggerOnState = (.finished, { [weak self] _ in
             DispatchQueue.main.async {
-                guard let self, let current, self.sticker === current else { return }
+                guard let self, let current = self.sticker else { return }
                 self.sticker = nil
                 self.layer.contents = nil
-                guard fadesOut else {
+                if !self.fadesOut {
                     current.removeFromSuperlayer()
-                    finished()
-                    return
                 }
-                current.animateAlpha(from: CGFloat(current.opacity), to: 0, duration: 0.25, removeOnCompletion: false, completion: { [weak current] _ in
-                    current?.removeFromSuperlayer()
-                    finished()
-                })
+                self.finished()
             }
         })
         sticker = current

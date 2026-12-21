@@ -1,0 +1,9 @@
+component ProfileGiftBubble(b) {
+    let side = min(b.stickerSize, 24)
+    let inset = (b.diameter - side) / 2
+    ZStack(alignment: .topLeading) {
+        Media(b.sticker).frame(width: side, height: side).rotation(b.lean)
+            .margin(leading: inset, top: inset).accessibility(role: "none")
+    }.frame(width: b.diameter, height: b.diameter).scale(b.scale).opacity(b.opacity).zIndex(b.z)
+        .offset(x: b.x, y: b.y).pixelSnap(false).accessibility(role: "none").id(b.id)
+}

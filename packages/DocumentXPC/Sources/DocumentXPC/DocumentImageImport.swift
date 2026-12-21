@@ -30,7 +30,6 @@ public final class DocumentImageImport {
 
     static let bitmapFileExtensions = Set(NSBitmapImageRep.imageUnfilteredFileTypes().map { $0.lowercased() })
 
-    public static let imageTypes = [.pdf, NSPasteboard.PasteboardType("public.svg-image")] + NSImage.imageTypes.map { NSPasteboard.PasteboardType($0) }
     private let queue = DispatchQueue(label: "org.telegram.Document.image-import", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private let lock = NSLock()
     private var lifetime = DocumentCancellation()
@@ -38,61 +37,27 @@ public final class DocumentImageImport {
     private var admittedBytes = 0
     private var pending: [Work] = []
     private var active: Work?
-    private let preserveBitmapRepresentations: Bool
     private let render: (Data, @escaping (NSImage?) -> Void) -> DocumentCancellation
-
-    public convenience init(client: DocumentClient = .shared, preserveBitmapRepresentations: Bool = false) {
-        self.init(preserveBitmapRepresentations: preserveBitmapRepresentations) { data, completion in
-            client.renderPDFNatural(data: data, includeText: false) { page in
-                completion(page.map { NSImage(cgImage: $0.image, size: $0.imageSize) })
-            }
-        }
-    }
-
-    public convenience init(imageSize: CGSize, client: DocumentClient = .shared) {
-        self.init(preserveBitmapRepresentations: true) { data, completion in
-            let input = DocumentFaviconInput(data: data, size: imageSize, scale: 1, allowSVG: false)
-            return client.parseNative(data: input.isValid && imageSize.width >= 1 && imageSize.height >= 1 ? DocumentWire.encode(input) ?? Data() : Data(), kind: DocumentNativeKind.sizedImage.rawValue, validate: { bytes in
-                guard let preview = DocumentWire.decode(DocumentImagePreview.self, data: bytes) else { return false }
-                return preview.isValid && preview.size == imageSize
-            }, completion: { bytes in
-                let preview = DocumentWire.decode(DocumentImagePreview.self, data: bytes)
-                completion(preview.flatMap { value in value.makeImage().map { NSImage(cgImage: $0, size: value.size) } })
-            })
-        }
-    }
 
     public convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient = .shared) {
         self.init { data, completion in
             let input = DocumentFaviconInput(data: data, size: faviconSize, scale: scale, allowSVG: allowSVG)
-            return client.parseNative(data: input.isValid ? DocumentWire.encode(input) ?? Data() : Data(), kind: DocumentNativeKind.favicon.rawValue, validate: { bytes in
-                DocumentWire.decode(DocumentImagePreview.self, data: bytes)?.isValid == true
-            }, completion: { bytes in
-                let preview = DocumentWire.decode(DocumentImagePreview.self, data: bytes)
+            return client.parseNativeValue(data: input.isValid ? DocumentWire.encode(input) ?? Data() : Data(), kind: .favicon, decode: { bytes -> DocumentImagePreview? in
+                guard let preview = DocumentWire.decode(DocumentImagePreview.self, data: bytes), preview.isValid else { return nil }
+                return preview
+            }, completion: { preview in
                 completion(preview.flatMap { value in value.makeImage().map { NSImage(cgImage: $0, size: value.size) } })
             })
         }
     }
 
-    init(preserveBitmapRepresentations: Bool = false, render: @escaping (Data, @escaping (NSImage?) -> Void) -> DocumentCancellation) {
-        self.preserveBitmapRepresentations = preserveBitmapRepresentations
+    init(render: @escaping (Data, @escaping (NSImage?) -> Void) -> DocumentCancellation) {
         self.render = render
     }
 
     deinit {
         lifetime.cancel()
         active?.request?.cancel()
-    }
-
-    public static func canRead(_ pasteboard: NSPasteboard) -> Bool {
-        pasteboard.availableType(from: imageTypes + [.fileURL, NSPasteboard.PasteboardType("NSFilenamesPboardType")]) != nil
-    }
-
-    public static func source(_ pasteboard: NSPasteboard) -> Source? {
-        if let type = pasteboard.availableType(from: imageTypes), let data = pasteboard.data(forType: type) { return .data(data) }
-        if let path = pasteboard.string(forType: .fileURL), let url = URL(string: path), url.isFileURL { return .file(url) }
-        if let paths = pasteboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String], let path = paths.first { return .file(URL(fileURLWithPath: path)) }
-        return nil
     }
 
     public func load(_ source: Source, completion: @escaping (NSImage?) -> Void) {
@@ -163,21 +128,9 @@ public final class DocumentImageImport {
             } else { data = nil }
         }
         guard let data, !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes else { finish(work, image: nil); return }
-        let representations = preserveBitmapRepresentations ? NSBitmapImageRep.imageReps(with: data) : NSBitmapImageRep(data: data).map { [$0] } ?? []
-        if let representation = representations.first {
-            if preserveBitmapRepresentations {
-                guard representations.count <= 128 else { finish(work, image: nil); return }
-                var total = 0
-                for item in representations {
-                    guard let bitmap = item as? NSBitmapImageRep, bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0, bitmap.bytesPerRow > 0,
-                          bitmap.pixelsHigh <= DocumentLimits.maximumPendingBytes / bitmap.bytesPerRow else { finish(work, image: nil); return }
-                    let cost = bitmap.bytesPerRow * bitmap.pixelsHigh
-                    guard cost <= DocumentLimits.maximumPendingBytes - total else { finish(work, image: nil); return }
-                    total += cost
-                }
-            }
+        if let representation = NSBitmapImageRep(data: data) {
             let image = NSImage(size: representation.size)
-            image.addRepresentations(representations)
+            image.addRepresentation(representation)
             finish(work, image: image)
         } else {
             if case let .file(url) = work.source, Self.bitmapFileExtensions.contains(url.pathExtension.lowercased()) {

@@ -1,0 +1,18 @@
+import "./wallet.gram-format.loom"
+
+func giftOperationPrice(price, decimal, grouping) = price == nil ? nil : gramAmount(price, decimal, grouping, 9)
+
+func giftOperationTitle(operation, compact, decimal, grouping) {
+    let labels = [
+        "sold": "Wallet.TransactionRowItem.Sold", "purchased": "Wallet.TransactionRowItem.Purchased",
+        "listed": "Wallet.TransactionRowItem.PutOnSale", "delisted": "Wallet.TransactionRowItem.RemovedFromSale",
+        "offerSent": "Wallet.TransactionRowItem.OfferSent", "offerAccepted": "Wallet.TransactionRowItem.OfferAccepted",
+        "offerCancelled": "Wallet.TransactionRowItem.OfferCancelled", "offerDeclined": "Wallet.TransactionRowItem.OfferDeclined",
+        "offerExpired": "Wallet.TransactionRowItem.OfferExpired", "fromProfile": "Wallet.TransactionRowItem.MovedFromProfile",
+        "toProfile": "Wallet.TransactionRowItem.MovedToProfile"
+    ]
+    return operation.kind != "price" ? l10n(labels[operation.kind])
+        : compact ? (operation.old == nil ? l10n("Wallet.TransactionRowItem.PutOnSale") : "Repriced")
+        : operation.old == nil ? l10n("Wallet.TransactionRowItem.PutOnSaleFor", giftOperationPrice(operation.new, decimal, grouping))
+        : l10n("Wallet.TransactionRowItem.Repriced", giftOperationPrice(operation.old, decimal, grouping), giftOperationPrice(operation.new, decimal, grouping))
+}

@@ -1,4 +1,6 @@
-import instantPage
+import app
+import articles
+import scroll
 import time
 import ui
 
@@ -6,12 +8,11 @@ meta background = "clear"
 meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
-meta scrollState = "scrollY"
 meta ready = "doc"
 
+state session = ""
 state width = 720
 state height = 600
-state scrollY = 0
 state doc = [
     "ready": false,
     "pageUrl": "",
@@ -24,13 +25,13 @@ state doc = [
     "textColor": "#000000",
     "secondaryColor": "#79828b",
     "linkColor": "#007ee5",
+    "markerColor": "#fef3bc",
     "codeBg": "#f5f8fc",
     "codeHeaderBg": "#007ee533",
     "separatorColor": "#79828b",
     "controlColor": "#c7c7cd",
-    "grayBg": "#f3f4f5",
     "ringBackground": "#00000099",
-    "detailsArrowColor": "#79828b",
+    "scale": 2,
     "blocks": [],
     "links": [:],
     "anchors": [:],
@@ -38,39 +39,177 @@ state doc = [
     "initialAnchor": "",
     "savedScrollBlockId": "",
     "savedScrollOffset": 0,
-    "highlightVersion": 0,
-    "slideshows": []
-] from instantPage.document()
-state viewport = 0 from instantPage.syncViewport(width, height)
+    "highlightVersion": 0
+] from articles.document(session)
+state viewport = 0 from articles.syncViewport(session, width, height)
+state appLocale = ["language": "en"] from app.locale()
 state expanded = [:]
 state embedHeights = [:]
 state pendingAnchor = ""
 state initialized = false
 state completedReported = false
-state audio = nil from instantPage.audio()
-state mediaStatus = [:] from instantPage.mediaStatus()
+state audio = nil from articles.audio(session)
+state mediaStatus = [:] from articles.mediaStatus(session)
 state slidePages = [:]
 state slideDirs = [:]
 state slideReset = 0
-state slideTicks = 0 from time.tick(4000, 0, slideReset, count(doc.slideshows) > 0)
+state visible = true
+state slideTicks = 0 from time.tick(4000, 0, slideReset, visible && count(activeSlideshows()) > 0)
 
 func isDetailsExpanded(index, initial) = expanded["\(index)"] == nil ? initial : expanded["\(index)"]
 func isBlockVisible(b) = all(b.detailsPath, d => isDetailsExpanded(d.index, d.initial))
 func fontDesign(mono) = mono ? "monospaced" : (doc.serif ? "serif" : "default")
+func syntaxFaded(ink, alpha) = (count(ink) == 9 ? substring(ink, 0, 7) : ink) + alpha
+func syntaxInk(kind, base) {
+    if contains(["comment", "block-comment", "prolog", "doctype", "cdata"], kind) { return syntaxFaded(base, "99") }
+    if kind == "punctuation" { return syntaxFaded(base, "b3") }
+    if contains(["property", "tag", "char", "class-name", "important"], kind) { return doc.markerColor }
+    if contains(["string", "builtin", "attr-value", "regex", "variable"], kind) { return base }
+    return doc.linkColor
+}
+func codeSpans(b) = b.code == nil ? b.spans : (textRuns(b.code, map(b.syntax, t => ["offset": t.offset, "length": t.length, "color": syntaxInk(t.kind, b.color)]), ["mono": true]) ?? [])
+func activeSlideshows() = filter(doc.blocks, b => b.kind == "slideshow" && count(b.slides) > 1)
+func dividerLineWidth(w, embedDepth, leadingInset, trailingInset) {
+    let bw = max(200, w > 0 ? w : 720)
+    return floor(max(40, bw - (embedDepth > 0 ? leadingInset + trailingInset : 0)) / 2)
+}
+func articleWidth() = max(200, width > 0 ? width : 720)
+func mediaAvail(b, least) = max(least, articleWidth() - (b.embedDepth > 0 ? b.leadingInset + b.trailingInset : 0))
+func pixelFloor(v) = floor(v * doc.scale) / doc.scale
+func aspectFit(w, h, bw, bh) {
+    let s = min(bw / max(1, w), bh / max(1, h))
+    return [floor(w * s), floor(h * s)]
+}
+func coverCrop(w, h, avail) {
+    let s = max(avail / max(1, w), 1 / max(1, h))
+    let fw = ceil(w * s)
+    let fh = ceil(h * s)
+    return fh == 0 ? [fw, fh] : [min(avail, fw), min(floor(avail * 3 / 5), fh)]
+}
+func fittedMedia(dims, avail, isCover) {
+    let f = isCover ? coverCrop(dims[0], dims[1], avail) : aspectFit(dims[0], dims[1], avail, 1200)
+    return [max(1, f[0]), max(1, f[1])]
+}
+func fittedHeight(dims, avail) {
+    let h = dims[0] > avail ? ceil(dims[1] * avail / max(dims[0], 1)) : dims[1]
+    return min(h, 1200)
+}
+func embedSize(b) {
+    let avail = b.embed.stretch ? articleWidth() : max(40, articleWidth() - b.leadingInset - b.trailingInset)
+    let dims = b.embed.dims
+    return dims != nil
+        ? (dims[0] <= 0 ? [avail, dims[1]] : aspectFit(dims[0], dims[1], avail, avail))
+        : [avail, embedHeights["\(b.embed.index)"] ?? 44]
+}
+func mediaSize(b) = b.kind == "audio"
+    ? [articleWidth(), 48]
+    : (b.kind == "slideshow"
+        ? [mediaAvail(b, 40), reduce(b.slides, 0, (m, s) => max(m, fittedHeight(s.dims, mediaAvail(b, 40))))]
+        : (b.embed != nil ? embedSize(b) : fittedMedia(b.dims, mediaAvail(b, 40), b.isCover)))
+func collagePerRow(b) = max(1, min(round(mediaAvail(b, 60) / 150), b.collageCount))
+func collageItem(b) {
+    let n = collagePerRow(b)
+    return pixelFloor((mediaAvail(b, 60) - 2 * max(0, n - 1)) / n)
+}
+func tileRadius(kind) = kind == "map" ? 5 : (kind == "avatar" ? 25 : 0)
+func listBulletOffsetY(fontSize) = max(2, floor((fontSize * 1.32 - 6) / 2))
+func isTableFlat(contentWidth, tableHeight) = contentWidth <= 4000 && tableHeight <= 4000 && contentWidth * tableHeight <= 1500000
+func tableCellCorners(sides) {
+    let top = sides % 2 == 1
+    let left = floor(sides / 2) % 2 == 1
+    let right = floor(sides / 4) % 2 == 1
+    let bottom = floor(sides / 8) % 2 == 1
+    let tl = top && left ? 5 : 0
+    let tr = top && right ? 5 : 0
+    let bl = bottom && left ? 5 : 0
+    let br = bottom && right ? 5 : 0
+    return ["rounded": tl > 0 || tr > 0 || bl > 0 || br > 0, "tl": tl, "tr": tr, "bl": bl, "br": br]
+}
+func audioTitleSpans(performer, title, textColor, grayColor) = [
+    ["text": performer, "weight": "medium", "color": textColor],
+    ["text": " - ", "weight": "regular", "color": grayColor],
+    ["text": title, "weight": "regular", "color": grayColor]
+]
+func audioTitlePlain(performer, title) = "\(performer) - \(title)"
+func composeAuthorDateSpans(authorSpans, dateText, template) {
+    let a = indexOf(template, "%1$@")
+    let d = indexOf(template, "%2$@")
+    let hasAuthor = count(authorSpans) > 0
+    let hasDate = dateText != ""
+    let dSpan = [["text": dateText]]
+    let first = a < d ? a : d
+    let second = a < d ? d : a
+    let p0 = first > 0 ? [["text": substring(template, 0, first)]] : []
+    let p1 = second > first + 4 ? [["text": substring(template, first + 4, second)]] : []
+    let p2 = second + 4 < count(template) ? [["text": substring(template, second + 4)]] : []
+    return !hasAuthor
+        ? (hasDate ? dSpan : [])
+        : (!hasDate || a < 0 || d < 0
+            ? authorSpans
+            : (a < d ? p0 + authorSpans + p1 + dSpan + p2 : p0 + dSpan + p1 + authorSpans + p2))
+}
+func authorDatePlainText(authorSpans, dateText, template) = join(map(composeAuthorDateSpans(authorSpans, dateText, template), s => s.text), "")
+func postEmbedDate(date) = date != 0 ? formatDate(date, "long") : ""
+func blockAlign(rtl) = rtl || doc.rtl ? "trailing" : "leading"
+func articleDate(date) = date != 0 ? (formatDate(date, "long", appLocale.language) ?? "") : ""
+func authorDateAlign(b) = blockAlign(b.rtl || b.afterRTL || containsRTL(articleDate(b.date)))
+func relatedArticleDate(date) = date != nil ? formatDate(date, "long", appLocale.language) : nil
+func mergeDetails(current, stored) = mergeRecord(stored ?? [:], current ?? [:])
+func containsRTL(text) {
+    let s = text ?? ""
+    let n = count(s)
+    return n == 0 ? false : (utf16(s) <= 900 ? (regexMatches(s, "[֐-ࣿיִ-﷿ﹰ-﻿]") ?? false) : any(range(ceil(n / 200)), i => regexMatches(substring(s, i * 200, min((i + 1) * 200, n)), "[֐-ࣿיִ-﷿ﹰ-﻿]") ?? false))
+}
+
+func hexVal(ch) = indexOf("0123456789abcdef", lower(ch))
+func b64Triple(g) {
+    let chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    let a = g[0]
+    let b = count(g) > 1 ? g[1] : 0
+    let c = count(g) > 2 ? g[2] : 0
+    let c0 = floor(a / 4)
+    let c1 = (a % 4) * 16 + floor(b / 16)
+    let c2 = (b % 16) * 4 + floor(c / 64)
+    let c3 = c % 64
+    return substring(chars, c0, c0 + 1) + substring(chars, c1, c1 + 1) + (count(g) > 1 ? substring(chars, c2, c2 + 1) : "=") + (count(g) > 2 ? substring(chars, c3, c3 + 1) : "=")
+}
+func decodeBytes(bytes) = count(bytes) == 0 ? "" : base64Decode(join(map(chunk(bytes, 3), g => b64Triple(g)), ""))
+func percentStep(acc, part) {
+    let hi = count(part) >= 2 ? hexVal(substring(part, 0, 1)) : -1
+    let lo = count(part) >= 2 ? hexVal(substring(part, 1, 2)) : -1
+    let tail = count(part) >= 2 ? substring(part, 2) : ""
+    let nextBytes = acc.bytes + [hi * 16 + lo]
+    let flushed = tail != "" ? decodeBytes(nextBytes) : ""
+    return !acc.ok || hi < 0 || lo < 0 || flushed == nil
+        ? ["ok": false, "out": "", "bytes": []]
+        : (tail != "" ? ["ok": true, "out": acc.out + flushed + tail, "bytes": []] : ["ok": true, "out": acc.out, "bytes": nextBytes])
+}
+func percentDecode(raw) {
+    let parts = split(raw, "%")
+    let acc = reduce(slice(parts, 1, count(parts)), ["ok": true, "out": parts[0], "bytes": []], (a, p) => percentStep(a, p))
+    let tail = acc.ok ? decodeBytes(acc.bytes) : nil
+    return !contains(raw, "%") ? raw : (tail != nil ? acc.out + tail : raw)
+}
+func parseLink(url) {
+    let s = url ?? ""
+    let idx = indexOf(s, "#")
+    return idx < 0 ? ["base": s, "anchor": ""] : ["base": substring(s, 0, idx), "anchor": percentDecode(substring(s, idx + 1))]
+}
 
 on change(slot) {
     if slot == "slideTicks" && slideTicks > 0 {
-        for s in doc.slideshows {
-            slidePages[s.key] = ((slidePages[s.key] ?? 0) + 1) % s.count
+        for s in activeSlideshows() {
+            slideDirs[s.id] = "pushFromRight"
+            slidePages[s.id] = ((slidePages[s.id] ?? 0) + 1) % count(s.slides)
         }
     }
     if slot == "doc" && doc.ready {
-        expanded = instantPage.mergeDetails(expanded, doc.storedDetails)
+        expanded = mergeDetails(expanded, doc.storedDetails)
         if !initialized {
             initialized = true
             if doc.isComplete {
                 completedReported = true
-                instantPage.reportProgress(1)
+                ui.publish(["reportProgress", 1])
             }
             if pendingAnchor != "" {
                 let target = pendingAnchor
@@ -79,11 +218,11 @@ on change(slot) {
             } else if doc.initialAnchor != "" {
                 emit("scrollToAnchor", doc.initialAnchor, false)
             } else if doc.savedScrollBlockId != "" {
-                instantPage.scrollToBlock(doc.savedScrollBlockId, doc.savedScrollOffset, false)
+                scroll.to(doc.savedScrollBlockId, "top", false, doc.savedScrollOffset)
             }
         } else if doc.isComplete && !completedReported {
             completedReported = true
-            instantPage.reportProgress(1)
+            ui.publish(["reportProgress", 1])
             if pendingAnchor != "" {
                 let target = pendingAnchor
                 pendingAnchor = ""
@@ -94,11 +233,13 @@ on change(slot) {
 }
 
 on willAppear() {
-    instantPage.syncChrome(true)
+    visible = true
+    ui.publish(["syncChrome", true])
 }
 
 on willDisappear() {
-    instantPage.syncChrome(false)
+    visible = false
+    ui.publish(["syncChrome", false])
 }
 
 on link(target) {
@@ -111,33 +252,35 @@ on link(target) {
 }
 
 on openUrl(url, webpageId) {
-    let parsed = instantPage.parseLink(url)
+    let parsed = parseLink(url)
     if doc.pageUrl != "" && parsed.base == doc.pageUrl && parsed.anchor != "" {
         emit("scrollToAnchor", parsed.anchor, true)
     } else {
-        instantPage.reportProgress(0.07)
-        instantPage.openUrl(url, webpageId ?? "", "urlProgress")
+        ui.publish(["reportProgress", 0.07])
+        ui.publish(["openUrl", url, webpageId ?? "", "urlProgress"])
     }
 }
 
 on urlProgress(progress) {
-    instantPage.reportProgress(progress)
+    ui.publish(["reportProgress", progress])
 }
 
 on scrollToAnchor(anchor, animated) {
     if anchor == "" {
         pendingAnchor = ""
-        instantPage.scrollToBlock("", 0, animated)
+        scroll.to("articleScroll", "top", animated)
     } else {
         let info = doc.anchors[anchor]
         if info != nil {
             pendingAnchor = ""
             if count(info.details) > 0 {
-                expanded = instantPage.withDetailsExpanded(expanded, info.details)
-                instantPage.expandDetails(info.details)
+                for idx in info.details {
+                    if idx != nil { expanded["\(idx)"] = true }
+                }
+                ui.publish(["expandDetails", info.details])
             }
             let offset = info.reference ? -5 : info.offset
-            instantPage.scrollToBlock(info.blockId, offset, animated)
+            scroll.to(info.blockId, "top", animated, offset)
         } else if !doc.isComplete {
             pendingAnchor = anchor
         }
@@ -148,7 +291,7 @@ on toggleDetails(index, initial) {
     let key = "\(index)"
     let next = !isDetailsExpanded(index, initial)
     expanded[key] = next
-    instantPage.setDetailsExpanded(index, next)
+    ui.publish(["setDetailsExpanded", index, next])
 }
 
 on webEmbedHeight(embedIndex, nextHeight) {
@@ -156,7 +299,6 @@ on webEmbedHeight(embedIndex, nextHeight) {
     let current = embedHeights[key]
     if current == nil || nextHeight > current {
         embedHeights[key] = nextHeight
-        instantPage.setWebEmbedHeight(embedIndex, nextHeight)
     }
 }
 
@@ -164,12 +306,12 @@ on mediaEvent(itemKey, payload) {
     if payload != nil {
         let kind = payload.kind
         if kind == "gallery" {
-            instantPage.openMedia(payload.mediaIndex ?? 0, payload.slideIndex ?? 0)
+            ui.publish(["openMedia", payload.mediaIndex ?? 0, payload.slideIndex ?? 0])
         } else if kind == "map" {
-            instantPage.openExternalUrl("https://maps.google.com/maps?q=\(payload.lat),\(payload.lon)")
+            ui.publish(["openExternalUrl", "https://maps.google.com/maps?q=\(payload.lat),\(payload.lon)"])
         } else if kind == "externalUrl" {
             if payload.url != nil && payload.url != "" {
-                instantPage.openExternalUrl(payload.url)
+                ui.publish(["openExternalUrl", payload.url])
             }
         } else if kind == "embedHeight" {
             emit("webEmbedHeight", payload.embedIndex ?? 0, payload.height ?? 0)
@@ -194,84 +336,75 @@ on page(id, i) {
 }
 
 on slideOpen(first, page) {
-    instantPage.openMedia(first, page)
+    ui.publish(["openMedia", first, page])
 }
 
 on audioToggle(audioId) {
-    instantPage.toggleAudio(audioId)
+    ui.publish(["toggleAudio", audioId])
 }
 
 on audioSeek(audioId, progress) {
-    instantPage.seekAudio(audioId, progress)
+    ui.publish(["seekAudio", audioId, progress])
 }
 
 on scrollPage(direction) {
     if direction == "up" {
-        instantPage.scrollBy(-50, true)
+        scroll.by("articleScroll", -50, true)
     } else if direction == "down" {
-        instantPage.scrollBy(50, true)
+        scroll.by("articleScroll", 50, true)
     }
 }
 
 on openInfo(peerId, openChat, messageId) {
-    instantPage.openPeer(peerId, openChat, messageId ?? "")
+    ui.publish(["openPeer", peerId, openChat, messageId ?? ""])
 }
 
 component ArticleText(spans, fontSize, lineHeight, color, align, mono, selectable) {
     if selectable {
-        Text(spans: spans)
-            .font(size: fontSize, design: fontDesign(mono))
-            .lineHeight(multiple: lineHeight)
-            .color(color)
-            .textAlign(align)
+        ArticleBodyText(spans: spans, size: fontSize, lineHeight: lineHeight, ink: color, align: align, design: fontDesign(mono))
             .selectable()
             .fillWidth()
             .onLink { emit("link", url) }
     } else {
-        Text(spans: spans)
-            .font(size: fontSize, design: fontDesign(mono))
-            .lineHeight(multiple: lineHeight)
-            .color(color)
-            .textAlign(align)
+        ArticleBodyText(spans: spans, size: fontSize, lineHeight: lineHeight, ink: color, align: align, design: fontDesign(mono))
             .fillWidth()
             .onLink { emit("link", url) }
     }
 }
 
 component BlockCaption(b) {
-    if b.hasCaption {
+    let hasCaption = count(b.captionSpans) > 0
+    let hasCredit = count(b.creditSpans) > 0
+    if hasCaption {
         ArticleText(
             spans: b.captionSpans,
             fontSize: b.captionFontSize,
             lineHeight: 1.32,
             color: doc.secondaryColor,
-            align: b.captionAlign,
+            align: blockAlign(b.captionRTL),
             mono: false,
             selectable: true
         ).padding(leading: b.captionInset, trailing: b.captionInset, top: 14)
     }
-    if b.hasCredit {
+    if hasCredit {
         ArticleText(
             spans: b.creditSpans,
             fontSize: b.creditFontSize,
             lineHeight: 1.32,
             color: doc.secondaryColor,
-            align: b.creditAlign,
+            align: blockAlign(b.captionRTL),
             mono: false,
             selectable: true
-        ).padding(leading: b.captionInset, trailing: b.captionInset, top: b.hasCaption ? 10 : 14)
+        ).padding(leading: b.captionInset, trailing: b.captionInset, top: hasCaption ? 10 : 14)
     }
 }
 
-component AudioRow(b) {
+component AudioRow(b, w, h) {
     let active = audio != nil && audio.id == b.audioId
     let playing = active && audio.playing
     ZStack(alignment: .topLeading) {
-        Button {
-            ZStack(alignment: .topLeading) {
-                Rect().fill("#00000099").cornerRadius(20).frame(width: 40, height: 40)
-                Image(playing ? b.pauseImage : b.playImage).frame(width: 40, height: 40)
-            }.frame(width: 40, height: 40)
+        PlainButton {
+            ArticleAudioToggle(image: playing ? "icon.ivAudioPause" : "icon.ivAudioPlay")
         }
             .frame(width: 40, height: 40)
             .margin(leading: 17, top: 4)
@@ -280,189 +413,128 @@ component AudioRow(b) {
             .id("audio_toggle_\(b.itemKey)")
             .onTap { emit("audioToggle", b.audioId) }
         if b.hasTitle {
-            Text(spans: b.titleSpans)
-                .font(size: 14)
+            ArticleAudioTitle(spans: audioTitleSpans(b.musicPerformer ?? "", b.musicTitle ?? "", "text", "secondary"))
                 .lineLimit(1)
                 .selectable()
-                .accessibility(b.titlePlain, role: "staticText")
-                .frame(maxWidth: b.mediaWidth - 90)
+                .accessibility(audioTitlePlain(b.musicPerformer ?? "", b.musicTitle ?? ""), role: "staticText")
+                .frame(maxWidth: w - 90)
                 .margin(leading: 73, top: 5)
                 .id("audio_title_\(b.itemKey)")
         }
         ZStack(alignment: .topLeading) {
-            Rect().fill(b.borderColor).frame(width: b.mediaWidth - 90, height: 5)
+            InkRect(ink: "separator").frame(width: w - 90, height: 5)
             if active {
-                Slider(audio.progress, lineWidth: 3)
-                    .linear(["align": "bottom", "fetching": audio.fetching, "fetchingColor": b.grayColor])
-                    .tint(b.textColor)
-                    .hoverColor(color(b.textColor, opacity: 0.2))
-                    .playback(audio.clock)
-                    .frame(width: b.mediaWidth - 90, height: 5)
+                ArticleAudioProgress(progress: audio.progress, clock: audio.clock, fetching: audio.fetching, track: "secondary", ink: "text")
+                    .frame(width: w - 90, height: 5)
                     .accessibility(l10n("VoiceOver.Common.PlaybackPosition"))
                     .id("audio_progress_\(b.itemKey)")
                     .onChange { emit("audioSeek", b.audioId, newValue) }
             } else {
-                Slider(0, lineWidth: 3)
-                    .linear(["align": "bottom", "fetchingColor": b.grayColor])
-                    .tint(b.textColor)
-                    .frame(width: b.mediaWidth - 90, height: 5)
+                ArticleAudioIdle(track: "secondary", ink: "text")
+                    .frame(width: w - 90, height: 5)
                     .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "none")
                     .id("audio_progress_\(b.itemKey)")
             }
         }
-            .frame(width: b.mediaWidth - 90, height: 5)
+            .frame(width: w - 90, height: 5)
             .margin(leading: 73, top: b.hasTitle ? 31 : 21)
-    }.frame(width: b.mediaWidth, height: b.mediaHeight)
+    }.frame(width: w, height: h)
 }
 
-component MediaTile(t) {
+component MediaTile(t, w, h) {
     let st = mediaStatus[t.key]
     let ring = st != nil ? st.ring : ""
     if t.native {
-        Media("instant-page-item:\(t.key)")
-            .frame(width: t.w, height: t.h)
-            .onChange { emit("mediaEvent", t.key, newValue) }
-            .id("media_\(t.key)")
+        for embed in [t] key embed.key {
+            Media("instant-page-item:\(embed.key)")
+                .frame(width: w, height: h)
+                .onChange { emit("mediaEvent", embed.key, newValue) }
+                .id("media_\(embed.key)")
+        }
     } else {
         ZStack(alignment: .center) {
-            Image(t.image)
-                .frame(width: t.w, height: t.h)
-                .contentMode("fill")
-                .cornerRadius(t.radius)
+            ArticleMediaImage(image: t.image, width: w, height: h, radius: tileRadius(t.kind))
                 .clip()
                 .accessibility(role: "none")
                 .id("media_\(t.key)")
             if st != nil && st.live == true && t.gif != "" {
                 Media(t.gif)
-                    .frame(width: t.w, height: t.h)
+                    .frame(width: w, height: h)
                     .accessibility(role: "none")
                     .id("media_\(t.key)_gif")
             }
-            if t.pin != "" {
-                Image(t.pin).frame(width: t.pinW, height: t.pinH).accessibility(role: "none")
+            if t.kind == "map" {
+                Picture(name: "icon.chatMapPin").accessibility(role: "none")
             }
             if t.tappable {
-                Rect()
-                    .background("clear")
-                    .frame(width: t.w, height: t.h)
+                HitArea(width: w, height: h)
                     .accessibility(t.kind == "map" ? l10n("VoiceOver.Common.Location") : (t.kind == "video" ? l10n("VoiceOver.Common.Video") : l10n("VoiceOver.Common.Photo")), role: "button")
                     .id("media_\(t.key)_open")
                     .onTap { emit("mediaEvent", t.key, t.event) }
             }
             if ring != "" {
-                RadialProgress(ring, progress: st.progress)
-                    .background(doc.ringBackground)
-                    .color("#ffffff")
+                ArticleMediaRing(state: ring, progress: st.progress, backing: doc.ringBackground)
                     .frame(width: 40, height: 40)
                     .accessibility(role: "none")
                     .id("media_\(t.key)_ring")
             }
             if ring == "fetching" || ring == "remote" {
-                Rect()
-                    .background("clear")
-                    .frame(width: 40, height: 40)
+                HitArea(width: 40, height: 40)
                     .accessibility(ring == "fetching" ? l10n("VoiceOver.Common.CancelDownload") : l10n("VoiceOver.Common.Download"), role: "button")
                     .id("media_\(t.key)_fetch")
-                    .onTap { instantPage.toggleMediaFetch(t.key) }
+                    .onTap { ui.publish(["toggleMediaFetch", t.key]) }
             }
-        }.frame(width: t.w, height: t.h)
+        }.frame(width: w, height: h)
     }
 }
 
-component SlideshowView(b) {
-    let page = min(slidePages[b.id] ?? 0, b.slideCount - 1)
+component SlideshowView(b, w, h) {
+    let slideCount = count(b.slides)
+    let page = min(slidePages[b.id] ?? 0, slideCount - 1)
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 for slide in [b.slides[page]] key slide.id {
-                    Image(slide.image)
-                        .frame(width: b.mediaWidth, height: b.mediaHeight)
-                        .contentMode("fill")
+                    ArticleMediaImage(image: slide.image, width: w, height: h)
                         .clip()
                         .accessibility(role: "none")
                         .id("\(b.id)_slide_\(page)")
                 }
-            }.frame(width: b.mediaWidth, height: b.mediaHeight).contentTransition(slideDirs[b.id] ?? "fade")
-        }.frame(width: b.mediaWidth, height: b.mediaHeight).clip()
-        if b.slideCount > 1 {
-            for next in [b.slides[(page + 1) % b.slideCount]] key next.id {
-                Image(next.image)
-                    .frame(width: b.mediaWidth, height: b.mediaHeight)
-                    .contentMode("fill")
+            }.frame(width: w, height: h).contentTransition(slideDirs[b.id] ?? "fade")
+        }.frame(width: w, height: h).clip()
+        if slideCount > 1 {
+            for next in [b.slides[(page + 1) % slideCount]] key next.id {
+                ArticleMediaImage(image: next.image, width: w, height: h)
                     .opacity(0)
                     .accessibility(role: "none")
                     .id("\(b.id)_warm")
             }
         }
-        Rect()
-            .background("clear")
-            .frame(width: b.mediaWidth, height: b.mediaHeight)
+        HitArea(width: w, height: h)
             .accessibility(l10n("VoiceOver.Common.Photo"), role: "button")
             .id("\(b.id)_open")
             .onTap { emit("slideOpen", b.firstMediaIndex, page) }
-        PageDots(count: b.slideCount, page: page, width: b.mediaWidth, height: b.mediaHeight, id: b.id)
+        PageDots(count: slideCount, page: page, width: w, height: h, id: b.id)
     }
-        .frame(width: b.mediaWidth, height: b.mediaHeight)
+        .frame(width: w, height: h)
         .id("\(b.id)_slides")
-        .onSwipe { emit("slideStep", b.id, b.slideCount, direction > 0 ? 1 : -1, false) }
-        .accessibility(b.slideCount > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, b.slideCount) : "", role: "group")
-        .accessibilityAction(b.slideCount > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) {
-            emit("slideStep", b.id, b.slideCount, action == 0 ? -1 : 1, true)
+        .onSwipe { emit("slideStep", b.id, slideCount, direction > 0 ? 1 : -1, false) }
+        .accessibility(slideCount > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, slideCount) : "", role: "group")
+        .accessibilityAction(slideCount > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) {
+            emit("slideStep", b.id, slideCount, action == 0 ? -1 : 1, true)
         }
 }
 
-component TableCell(b, c) {
+component TableCell(b, c, flat) {
+    let corners = tableCellCorners(c.sides ?? 0)
     ZStack(alignment: .topLeading) {
-        if c.rounded && !b.flat {
-            Rect()
-                .background(c.filled ? b.fillColor : "clear")
-                .frame(width: c.w, height: c.h)
-                .cornerRadius(topLeading: c.tl, topTrailing: c.tr, bottomLeading: c.bl, bottomTrailing: c.br)
-                .border(b.borderColor, b.borderWidth)
-        } else {
-            Rect()
-                .background(c.filled ? b.fillColor : "clear")
-                .frame(width: c.w, height: c.h)
-                .border(b.borderColor, b.borderWidth)
+        ArticleTableCellFrame(fill: c.filled ? b.fillColor : "clear", width: c.w, height: c.h, border: b.borderColor, borderWidth: b.borderWidth,
+                              rounded: corners.rounded && !flat, corners: corners)
+        if flat {
+            ArticleTableCorners(width: c.w, height: c.h, corners: corners, page: doc.backgroundColor, border: b.borderColor, borderWidth: b.borderWidth)
         }
-        if b.flat && c.tl > 0 {
-            Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0 0 H5.5 A5.5 5.5 0 0 0 0 5.5 Z" fill="currentColor"/></svg>""")
-                .color(doc.backgroundColor).margin(leading: 0, top: 0)
-            if b.borderWidth > 0 {
-                Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0.5 5.5 A5 5 0 0 1 5.5 0.5" fill="none" stroke="currentColor" stroke-width="1"/></svg>""")
-                    .color(b.borderColor).margin(leading: 0, top: 0)
-            }
-        }
-        if b.flat && c.tr > 0 {
-            Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M5.5 0 V5.5 A5.5 5.5 0 0 0 0 0 Z" fill="currentColor"/></svg>""")
-                .color(doc.backgroundColor).margin(leading: c.w - 5.5, top: 0)
-            if b.borderWidth > 0 {
-                Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0 0.5 A5 5 0 0 1 5 5.5" fill="none" stroke="currentColor" stroke-width="1"/></svg>""")
-                    .color(b.borderColor).margin(leading: c.w - 5.5, top: 0)
-            }
-        }
-        if b.flat && c.bl > 0 {
-            Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0 5.5 V0 A5.5 5.5 0 0 0 5.5 5.5 Z" fill="currentColor"/></svg>""")
-                .color(doc.backgroundColor).margin(leading: 0, top: c.h - 5.5)
-            if b.borderWidth > 0 {
-                Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M0.5 0 A5 5 0 0 0 5.5 5" fill="none" stroke="currentColor" stroke-width="1"/></svg>""")
-                    .color(b.borderColor).margin(leading: 0, top: c.h - 5.5)
-            }
-        }
-        if b.flat && c.br > 0 {
-            Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M5.5 5.5 V0 A5.5 5.5 0 0 1 0 5.5 Z" fill="currentColor"/></svg>""")
-                .color(doc.backgroundColor).margin(leading: c.w - 5.5, top: c.h - 5.5)
-            if b.borderWidth > 0 {
-                Svg("""<svg width="5.5" height="5.5" viewBox="0 0 5.5 5.5"><path d="M5 0 A5 5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1"/></svg>""")
-                    .color(b.borderColor).margin(leading: c.w - 5.5, top: c.h - 5.5)
-            }
-        }
-        if c.hasText {
-            Text(spans: c.spans)
-                .font(size: b.fontSize, design: fontDesign(false))
-                .lineHeight(points: c.lh)
-                .color(b.textColor)
-                .textAlign(c.align)
+        if count(c.spans) > 0 {
+            ArticleTableCellText(spans: c.spans, size: b.fontSize, lineHeight: c.lh, ink: b.textColor, align: c.align, design: fontDesign(false))
                 .frame(width: c.tw)
                 .margin(leading: c.tx, top: c.ty)
                 .onLink { emit("link", url) }
@@ -470,29 +542,32 @@ component TableCell(b, c) {
     }.frame(width: c.w, height: c.h).margin(leading: c.x, top: c.y).id(c.i)
 }
 
-component TableBody(b) {
+component TableBody(b, flat) {
     ZStack(alignment: .topLeading) {
         for c in b.cells key c.i {
-            TableCell(b: b, c: c)
+            TableCell(b: b, c: c, flat: flat)
         }
         if b.rtl {
             HStack(spacing: 0) {
                 Spacer()
-                Rect().background("clear").frame(width: 1, height: 1).id("\(b.id)_end")
+                HitArea(width: 1, height: 1).id("\(b.id)_end")
             }.frame(width: b.contentWidth, height: 1)
         }
     }.frame(width: b.contentWidth, height: b.tableHeight)
 }
 
 component ArticleBlock(b) {
-    if b.kind == "text" {
+    if b.kind == "text" || b.kind == "authorDate" {
+        let spans = b.kind == "authorDate"
+            ? composeAuthorDateSpans(b.authorSpans, articleDate(b.date), l10n("InstantPage.AuthorAndDateTitle", "%1$@", "%2$@"))
+            : b.spans
         VStack(spacing: 0, alignment: .leading) {
             ArticleText(
-                spans: b.spans,
+                spans: spans,
                 fontSize: b.fontSize,
                 lineHeight: b.lineHeight,
                 color: b.color,
-                align: b.align,
+                align: b.kind == "authorDate" ? authorDateAlign(b) : blockAlign(b.rtl),
                 mono: false,
                 selectable: true
             )
@@ -502,25 +577,14 @@ component ArticleBlock(b) {
             .id(b.id)
     } else if b.kind == "preformatted" {
         VStack(spacing: 0, alignment: .leading) {
-            ZStack(alignment: .topLeading) {
-                Rect().fill(doc.codeBg).fillWidth().fillHeight()
+            ArticleRuleFrame(ink: doc.linkColor) {
+                InkRect(ink: doc.codeBg).fillWidth().fillHeight()
                 VStack(spacing: 0, alignment: .leading) {
-                    if b.hasHeader {
-                        HStack(spacing: 0, alignment: .center) {
-                            Text(b.language)
-                                .font(size: 13, weight: "medium")
-                                .color(doc.linkColor)
-                                .lineLimit(1)
-                                .padding(leading: 9, trailing: 12)
-                                .id("\(b.id)_lang")
-                            Spacer()
-                        }
-                            .frame(height: 22)
-                            .fillWidth()
-                            .background(doc.codeHeaderBg)
+                    if trim(b.language ?? "") != "" {
+                        ArticleCodeLanguage(title: trim(b.language), ink: doc.linkColor, fill: doc.codeHeaderBg, id: "\(b.id)_lang")
                     }
                     ArticleText(
-                        spans: b.spans,
+                        spans: codeSpans(b),
                         fontSize: b.fontSize,
                         lineHeight: 1.32,
                         color: doc.textColor,
@@ -529,8 +593,7 @@ component ArticleBlock(b) {
                         selectable: true
                     ).padding(leading: 17, trailing: 17, top: 14, bottom: 14)
                 }.fillWidth()
-                Rect().fill(doc.linkColor).cornerRadius(1.5).frame(width: 3).fillHeight()
-            }.fillWidth()
+            }
         }
             .padding(leading: b.leadingInset, trailing: b.trailingInset, top: b.topSpacing, bottom: b.bottomSpacing)
             .fillWidth()
@@ -538,34 +601,29 @@ component ArticleBlock(b) {
     } else if b.kind == "divider" {
         HStack(spacing: 0) {
             Spacer()
-            Rect().fill(doc.separatorColor).frame(width: b.lineWidth, height: 1)
+            InkRect(ink: doc.separatorColor).frame(width: dividerLineWidth(width, b.embedDepth, b.leadingInset ?? 17, b.trailingInset ?? 17), height: 1)
             Spacer()
         }
             .padding(top: b.topSpacing, bottom: b.bottomSpacing)
             .fillWidth()
             .id(b.id)
     } else if b.kind == "listItem" {
+        let markerSpacing = b.ordered ? 12 : 20
         HStack(spacing: 0, alignment: .top) {
             if b.ordered {
-                Text(b.marker)
-                    .font(size: b.fontSize, design: fontDesign(false))
-                    .lineHeight(multiple: 1.32)
-                    .color(doc.textColor)
-                    .textAlign(.trailing)
+                ArticleListNumber(text: b.marker, size: b.fontSize, ink: doc.textColor, design: fontDesign(false))
                     .frame(width: b.markerWidth)
-                    .margin(trailing: b.markerSpacing)
+                    .margin(trailing: markerSpacing)
             } else {
-                Circle()
-                    .fill(doc.textColor)
-                    .frame(width: 6, height: 6)
-                    .margin(top: b.bulletOffsetY, trailing: b.markerSpacing - 6)
+                ArticleBullet(ink: doc.textColor)
+                    .margin(top: listBulletOffsetY(b.fontSize), trailing: markerSpacing - 6)
             }
             ArticleText(
                 spans: b.spans,
                 fontSize: b.fontSize,
                 lineHeight: 1.32,
                 color: doc.textColor,
-                align: b.align,
+                align: blockAlign(b.rtl),
                 mono: false,
                 selectable: true
             ).grow()
@@ -575,31 +633,30 @@ component ArticleBlock(b) {
             .id(b.id)
     } else if b.kind == "blockQuote" {
         VStack(spacing: 0, alignment: .leading) {
-            ZStack(alignment: .topLeading) {
+            ArticleRuleFrame(ink: doc.textColor) {
                 VStack(spacing: 0, alignment: .leading) {
                     ArticleText(
                         spans: b.spans,
                         fontSize: b.fontSize,
                         lineHeight: 1.32,
                         color: doc.textColor,
-                        align: b.align,
+                        align: blockAlign(b.rtl),
                         mono: false,
                         selectable: true
                     )
-                    if b.hasCaption {
+                    if count(b.captionSpans) > 0 {
                         ArticleText(
                             spans: b.captionSpans,
                             fontSize: b.captionFontSize,
                             lineHeight: 1.32,
                             color: doc.secondaryColor,
-                            align: b.align,
+                            align: blockAlign(b.rtl),
                             mono: false,
                             selectable: true
                         ).padding(top: 14)
                     }
                 }.padding(leading: 20, top: 4, bottom: 4).fillWidth()
-                Rect().fill(doc.textColor).cornerRadius(1.5).frame(width: 3).fillHeight()
-            }.fillWidth()
+            }
         }
             .padding(leading: b.leadingInset, trailing: b.trailingInset, top: b.topSpacing, bottom: b.bottomSpacing)
             .fillWidth()
@@ -615,7 +672,7 @@ component ArticleBlock(b) {
                 mono: false,
                 selectable: true
             )
-            if b.hasCaption {
+            if count(b.captionSpans) > 0 {
                 ArticleText(
                     spans: b.captionSpans,
                     fontSize: b.captionFontSize,
@@ -633,10 +690,9 @@ component ArticleBlock(b) {
     } else if b.kind == "detailsHeader" {
         let isOpen = isDetailsExpanded(b.detailsIndex, b.initialExpanded)
         VStack(spacing: 0, alignment: .leading) {
-            Button {
+            ArticlePressButton(press: "surface") {
                 HStack(spacing: 0, alignment: .center) {
-                    Svg("""<svg viewBox="0 0 13 8" width="13" height="8"><path d="M1 1 L6 6 L11 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>""")
-                        .color(doc.detailsArrowColor)
+                    ArticleDetailsArrow(ink: "secondary")
                         .frame(width: 13, height: 8)
                         .rotation(isOpen ? 180 : 0)
                         .animation(duration: 0.2, curve: "easeOut")
@@ -646,7 +702,7 @@ component ArticleBlock(b) {
                         fontSize: b.fontSize,
                         lineHeight: 1.2,
                         color: doc.textColor,
-                        align: b.align,
+                        align: blockAlign(b.rtl),
                         mono: false,
                         selectable: false
                     ).grow()
@@ -655,16 +711,10 @@ component ArticleBlock(b) {
                     .frame(minHeight: 44)
                     .fillWidth()
             }
-                .spacing(0)
-                .fillWidth()
-                .background("clear")
-                .pressColor(doc.grayBg)
-                .pressOpacity(1)
                 .accessibility(b.plainText, role: "button", value: isOpen ? "1" : "0")
                 .id("details_toggle_\(b.detailsIndex)")
                 .onTap { emit("toggleDetails", b.detailsIndex, b.initialExpanded) }
-            Rect()
-                .fill(doc.controlColor)
+            InkRect(ink: doc.controlColor)
                 .frame(height: 1)
                 .fillWidth()
                 .margin(leading: doc.rtl ? 0 : b.leadingInset, trailing: doc.rtl ? b.leadingInset : 0)
@@ -674,78 +724,52 @@ component ArticleBlock(b) {
             .id(b.id)
     } else if b.kind == "relatedHeader" {
         VStack(spacing: 0, alignment: .leading) {
-            ArticleText(
-                spans: b.spans,
-                fontSize: b.fontSize,
-                lineHeight: 1.32,
-                color: doc.textColor,
-                align: b.align,
-                mono: false,
-                selectable: false
-            )
-                .padding(leading: 17, trailing: 17, top: 14, bottom: 14)
-                .background(doc.grayBg)
+            ColorFill(color: "surface") {
+                ArticleText(
+                    spans: b.spans,
+                    fontSize: b.fontSize,
+                    lineHeight: 1.32,
+                    color: doc.textColor,
+                    align: doc.rtl ? "trailing" : "leading",
+                    mono: false,
+                    selectable: false
+                )
+                    .padding(leading: 17, trailing: 17, top: 14, bottom: 14)
+            }
                 .fillWidth()
         }
             .padding(top: b.topSpacing, bottom: b.bottomSpacing)
             .fillWidth()
             .id(b.id)
     } else if b.kind == "relatedArticle" {
-        let description = b.author != nil && b.dateText != nil
-            ? l10n("InstantPage.RelatedArticleAuthorAndDateTitle", b.author, b.dateText)
-            : (b.author ?? b.dateText ?? b.description ?? "")
-        let rtl = doc.rtl || instantPage.containsRTL(b.title) || instantPage.containsRTL(description)
+        let dateText = relatedArticleDate(b.date)
+        let description = b.author != nil && dateText != nil
+            ? l10n("InstantPage.RelatedArticleAuthorAndDateTitle", b.author, dateText)
+            : (b.author ?? dateText ?? b.description ?? "")
+        let rtl = doc.rtl || containsRTL(b.title) || containsRTL(description)
+        let hasCover = (b.coverImage ?? "") != ""
         VStack(spacing: 0, alignment: .leading) {
-            Button {
-                HStack(spacing: 10, alignment: .top) {
-                    if b.hasCover && rtl {
-                        Image(b.coverImage)
-                            .frame(width: 44, height: 44)
-                            .contentMode("fill")
-                            .cornerRadius(5)
-                            .clip()
-                            .accessibility(role: "none")
-                            .id("\(b.id)_cover")
-                    }
-                    VStack(spacing: 14, alignment: rtl ? .trailing : .leading) {
-                        Text(b.title)
-                            .font(size: b.titleFontSize, design: fontDesign(false))
-                            .color(doc.textColor)
-                            .textAlign(rtl ? .trailing : .leading)
-                            .lineLimit(3)
-                            .fillWidth()
-                        if description != "" {
-                            Text(description)
-                                .font(size: b.descFontSize, design: fontDesign(false))
-                                .color(doc.secondaryColor)
-                                .textAlign(rtl ? .trailing : .leading)
-                                .lineLimit(2)
-                                .fillWidth()
-                        }
-                    }.grow()
-                    if b.hasCover && !rtl {
-                        Image(b.coverImage)
-                            .frame(width: 44, height: 44)
-                            .contentMode("fill")
-                            .cornerRadius(5)
-                            .clip()
-                            .accessibility(role: "none")
-                            .id("\(b.id)_cover")
-                    }
-                }
-                    .padding(leading: 17, trailing: 17, top: 15, bottom: 15)
-                    .fillWidth()
+            InstantPageRelatedArticleButton(
+                title: b.title,
+                detail: description,
+                rtl: rtl,
+                cover: hasCover,
+                titleSize: b.titleFontSize,
+                detailSize: b.descFontSize,
+                design: fontDesign(false),
+                ink: doc.textColor,
+                detailInk: doc.secondaryColor,
+                press: "surface"
+            ) {
+                ArticleMediaImage(image: b.coverImage, width: 44, height: 44, radius: 5)
+                    .clip()
+                    .accessibility(role: "none")
+                    .id("\(b.id)_cover")
             }
-                .spacing(0)
-                .fillWidth()
-                .background("clear")
-                .pressColor(doc.grayBg)
-                .pressOpacity(1)
                 .accessibility(b.title, role: "button", value: description)
                 .id("article_\(b.articleIndex)")
                 .onTap { emit("openUrl", b.url, b.webpageId) }
-            Rect()
-                .fill(doc.controlColor)
+            InkRect(ink: doc.controlColor)
                 .frame(height: 1)
                 .fillWidth()
                 .margin(leading: b.isLast || rtl ? 0 : 17, trailing: b.isLast || !rtl ? 0 : 17)
@@ -755,80 +779,77 @@ component ArticleBlock(b) {
             .id(b.id)
     } else if b.kind == "postEmbedHeader" {
         VStack(spacing: 0, alignment: .leading) {
-            ZStack(alignment: .topLeading) {
+            ArticleRuleFrame(ink: doc.textColor) {
                 HStack(spacing: 12, alignment: .center) {
-                    if b.hasAvatar {
-                        MediaTile(t: b.avatar)
+                    if b.avatar != nil && b.avatar.key != nil {
+                        MediaTile(t: b.avatar, w: 50, h: 50)
                     }
                     VStack(spacing: 10, alignment: .leading) {
                         if b.author != "" {
-                            Text(b.author)
-                                .font(size: b.fontSize, weight: "bold", design: fontDesign(false))
-                                .color(doc.textColor)
+                            ArticleLine(text: b.author, size: b.fontSize, ink: doc.textColor, design: fontDesign(false), weight: "bold")
                                 .fillWidth()
                         }
-                        if b.dateText != "" {
-                            Text(b.dateText)
-                                .font(size: b.captionFontSize, design: fontDesign(false))
-                                .color(doc.secondaryColor)
+                        if postEmbedDate(b.date) != "" {
+                            ArticleLine(text: postEmbedDate(b.date), size: b.captionFontSize, ink: doc.secondaryColor, design: fontDesign(false))
                                 .fillWidth()
                         }
                     }.grow()
                 }.padding(leading: 20, top: 4, bottom: 4).fillWidth()
-                Rect().fill(doc.textColor).cornerRadius(1.5).frame(width: 3).fillHeight()
-            }.fillWidth()
+            }
         }
             .padding(leading: b.leadingInset, trailing: b.trailingInset, top: b.topSpacing, bottom: b.bottomSpacing)
             .fillWidth()
             .id(b.id)
     } else if b.kind == "media" {
+        let size = mediaSize(b)
         VStack(spacing: 0, alignment: .center) {
             if b.blocked {
                 let blockedText = l10n("Lockdown.Blocked.WebEmbeds")
-                VStack(spacing: 0, alignment: .center) {
-                    Text(blockedText)
-                        .font(size: 14)
-                        .color(.secondary)
-                        .textAlign("center")
-                        .accessibility(blockedText, role: "staticText")
-                        .fillWidth()
+                Surface(role: "page") {
+                    VStack(spacing: 0, alignment: .center) {
+                        Label(text: blockedText, role: .rowValue)
+                            .textAlign("center")
+                            .accessibility(blockedText, role: "staticText")
+                            .fillWidth()
+                    }
+                        .padding(12)
+                        .frame(width: size[0], height: size[1])
                 }
-                    .padding(12)
-                    .frame(width: b.mediaWidth, height: b.mediaHeight)
-                    .background(.background)
                     .clip()
                     .id("blocked_\(b.itemKey)")
             } else {
-                MediaTile(t: b.tile)
+                MediaTile(t: b.tile, w: size[0], h: size[1])
             }
             BlockCaption(b: b)
         }
-            .padding(top: b.topSpacing, bottom: b.bottomSpacing + (b.isCover && (b.hasCaption || b.hasCredit) ? 14 : 0))
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing + (b.isCover && (count(b.captionSpans) > 0 || count(b.creditSpans) > 0) ? 14 : 0))
             .fillWidth()
             .id(b.id)
     } else if b.kind == "audio" {
         VStack(spacing: 0, alignment: .center) {
-            AudioRow(b: b)
+            AudioRow(b: b, w: articleWidth(), h: 48)
             BlockCaption(b: b)
         }
             .padding(top: b.topSpacing, bottom: b.bottomSpacing)
             .fillWidth()
             .id(b.id)
     } else if b.kind == "slideshow" {
+        let size = mediaSize(b)
         VStack(spacing: 0, alignment: .center) {
-            SlideshowView(b: b)
+            SlideshowView(b: b, w: size[0], h: size[1])
             BlockCaption(b: b)
         }
-            .padding(top: b.topSpacing, bottom: b.bottomSpacing + (b.isCover && (b.hasCaption || b.hasCredit) ? 14 : 0))
+            .padding(top: b.topSpacing, bottom: b.bottomSpacing + (b.isCover && (count(b.captionSpans) > 0 || count(b.creditSpans) > 0) ? 14 : 0))
             .fillWidth()
             .id(b.id)
     } else if b.kind == "collage" {
+        let item = collageItem(b)
         VStack(spacing: 0, alignment: .leading) {
             VStack(spacing: 2, alignment: .leading) {
-                for row in b.rows key row.id {
+                for row, r in chunk(b.tiles, collagePerRow(b)) key "row_\(r)" {
                     HStack(spacing: 2, alignment: .top) {
-                        for tile in row.tiles key tile.key {
-                            MediaTile(t: tile)
+                        for tile in row key tile.key {
+                            MediaTile(t: tile, w: item, h: item)
                         }
                     }.fillWidth()
                 }
@@ -839,8 +860,9 @@ component ArticleBlock(b) {
             .fillWidth()
             .id(b.id)
     } else if b.kind == "table" {
+        let flat = isTableFlat(b.contentWidth, b.tableHeight)
         VStack(spacing: 0, alignment: .leading) {
-            if b.hasTitle {
+            if count(b.titleSpans) > 0 {
                 ArticleText(
                     spans: b.titleSpans,
                     fontSize: b.captionFontSize,
@@ -852,14 +874,14 @@ component ArticleBlock(b) {
                 ).padding(leading: 17, trailing: 17, bottom: 10)
             }
             ScrollView(.horizontal, reveal: b.rtl ? "\(b.id)_end" : "", wheel: "horizontal") {
-                if b.flat {
+                if flat {
                     HList(spacing: 0) {
                         for t in [b] key t.id {
-                            TableBody(b: t)
+                            TableBody(b: t, flat: true)
                         }
                     }
                 } else {
-                    TableBody(b: b)
+                    TableBody(b: b, flat: false)
                 }
             }.fillWidth().frame(height: b.tableHeight).id("\(b.id)_scroll")
         }
@@ -867,21 +889,19 @@ component ArticleBlock(b) {
             .fillWidth()
             .id(b.id)
     } else if b.kind == "anchor" {
-        Rect().fill("clear").frame(height: 0).fillWidth().id(b.id)
+        InkRect(ink: "clear").frame(height: 0).fillWidth().id(b.id)
     }
 }
 
 func visibleBlocks() = filter(doc.blocks, b => isBlockVisible(b))
 
-ScrollView {
+ArticlePage(fill: doc.backgroundColor) {
     List(spacing: 0) {
         for block in visibleBlocks() key block.id {
             if block.embedDepth > 0 {
                 ZStack(alignment: .topLeading) {
                     ArticleBlock(b: block)
-                    Rect()
-                        .fill(doc.textColor)
-                        .cornerRadius(1.5)
+                    InkRect(ink: doc.textColor, radius: 1.5)
                         .frame(width: 3)
                         .fillHeight()
                         .offset(x: block.embedBarX)
@@ -891,4 +911,4 @@ ScrollView {
             }
         }
     }.fillWidth()
-}.fillWidth().fillHeight().background(doc.backgroundColor).id("articleScroll")
+}.id("articleScroll")

@@ -15,13 +15,13 @@ public struct LoomDeveloperProject: Equatable {
     public let modified: Date
 }
 
-public struct LoomDeveloperTemplate: Equatable {
+public struct LoomDeveloperTemplate: Equatable, Encodable {
     public let kind: String
     public let title: String
     public let summary: String
 }
 
-public struct LoomDeveloperDiagnostic: Equatable {
+public struct LoomDeveloperDiagnostic: Equatable, Encodable {
     public let file: String
     public let line: Int
     public let column: Int
@@ -36,6 +36,18 @@ public struct LoomDeveloperDiagnostic: Equatable {
 
     public var location: String {
         line > 0 ? "\(file):\(line):\(column)" : file
+    }
+
+    init(error: Error, file: String, usesCompilerFile: Bool) {
+        switch error {
+        case let error as CompileError:
+            self.init(file: (usesCompilerFile ? error.file : nil) ?? file,
+                      line: error.line, column: error.column, message: error.message)
+        case let error as LoomCompilation.Failure:
+            self.init(file: file, line: error.line, column: error.column, message: error.message)
+        default:
+            self.init(file: file, line: 0, column: 0, message: (error as? LocalizedError)?.errorDescription ?? "\(error)")
+        }
     }
 }
 
@@ -82,31 +94,6 @@ public final class LoomDeveloperProjects {
         guard let first = words.first else { return kind }
         return ([first.prefix(1).uppercased() + first.dropFirst()] + words.dropFirst()).joined(separator: " ")
     }
-
-    static let emptyTemplate = StudioTemplate(
-        kind: "empty",
-        summary: "One floating panel with a title.",
-        entries: [["point": "floatingPanel", "id": "panel", "document": "main", "title": "{{TITLE}}"],
-                  ["point": "chatMenu", "id": "menu", "document": "main", "title": "{{TITLE}}"]],
-        permissions: [],
-        source: #"""
-        state context = [:]
-
-        Screen {
-            SectionGap()
-            Header(text: "{{TITLE}}").id("title")
-            Card {
-                Row(id: "hello") { RowTitle(text: "Edit documents/main.loom and save to see it here") }
-            }
-        }
-        """#,
-        test: #"""
-        test "shows the title" {
-            expect(element("title").text == "{{TITLE}}")
-        }
-        """#,
-        mock: nil
-    )
 
     public func list() -> [LoomDeveloperProject] {
         registeredFolders().compactMap { project(at: $0.folder, linked: $0.linked) }.sorted { $0.modified > $1.modified }
@@ -163,10 +150,6 @@ public final class LoomDeveloperProjects {
             if parent.standardizedFileURL.path != key, self.project(parent.standardizedFileURL.path) != nil { return nil }
         }
         return project
-    }
-
-    public func toolProjects() -> [LoomDeveloperProject] {
-        toolProjects { _ in true }
     }
 
     public func toolProjects(allowed: (String) throws -> Bool) rethrows -> [LoomDeveloperProject] {
@@ -250,7 +233,7 @@ public final class LoomDeveloperProjects {
     }
 
     public func create(kind: String, name: String) throws -> LoomDeveloperProject {
-        let template = kind == "empty" ? Self.emptyTemplate : StudioTemplates.template(kind)
+        let template = kind == "empty" ? StudioTemplates.empty : StudioTemplates.template(kind)
         guard let template else { throw StudioError("Unknown template \(kind)") }
         let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
         let display = title.isEmpty ? Self.title(kind) : title
@@ -662,26 +645,30 @@ public final class LoomDeveloperProjects {
                 out.append(LoomDeveloperDiagnostic(file: path, line: 0, column: 0, message: "Missing file; plugin.json documents points to \(path)"))
                 continue
             }
-            var current = path
-            do {
-                try check(String(decoding: sourceData, as: UTF8.self), path) { modulePath, importer in
-                    let base = (importer ?? "").split(separator: "/").dropLast().joined(separator: "/")
-                    let member = String((("/" + base + "/" + modulePath) as NSString).standardizingPath.dropFirst())
-                    guard member.hasPrefix("documents/"), member.hasSuffix(".loom"), let text = files[member] else {
-                        throw StudioError("module \(modulePath) is not in documents/")
-                    }
-                    current = member
-                    return LoomModuleSource(id: member, text: String(decoding: text, as: UTF8.self))
-                }
-            } catch let error as CompileError {
-                out.append(LoomDeveloperDiagnostic(file: error.file ?? current, line: error.line, column: error.column, message: error.message))
-            } catch let error as LoomCompilation.Failure {
-                out.append(LoomDeveloperDiagnostic(file: current, line: error.line, column: error.column, message: error.message))
-            } catch {
-                out.append(LoomDeveloperDiagnostic(file: current, line: 0, column: 0, message: (error as? LocalizedError)?.errorDescription ?? "\(error)"))
+            if let diagnostic = checkProjectDocument(sourceData, path: path, files: files, check: check) {
+                out.append(diagnostic)
             }
         }
         return out
+    }
+
+    static func checkProjectDocument(_ source: Data, path: String, files: [String: Data],
+                                     check: (String, String, @escaping LoomModuleResolver) throws -> Void) -> LoomDeveloperDiagnostic? {
+        var current = path
+        do {
+            try check(String(decoding: source, as: UTF8.self), path) { modulePath, importer in
+                let base = (importer ?? "").split(separator: "/").dropLast().joined(separator: "/")
+                let member = String((("/" + base + "/" + modulePath) as NSString).standardizingPath.dropFirst())
+                guard member.hasPrefix("documents/"), member.hasSuffix(".loom"), let text = files[member] else {
+                    throw StudioError("module \(modulePath) is not in documents/")
+                }
+                current = member
+                return LoomModuleSource(id: member, text: String(decoding: text, as: UTF8.self))
+            }
+            return nil
+        } catch {
+            return LoomDeveloperDiagnostic(error: error, file: current, usesCompilerFile: true)
+        }
     }
 
     private func uniqueFolder(_ slug: String) -> URL {

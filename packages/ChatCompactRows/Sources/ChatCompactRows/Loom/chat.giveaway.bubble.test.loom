@@ -1,0 +1,94 @@
+test "active Premium prizes include a second line, sponsor country join, and selection title" {
+    handle("present", args: [["months": 6, "quantity": 3, "newSubscribers": true, "description": "Plus a prize",
+        "countries": ["🇨🇦Canada", "🇩🇪Germany", "🇧🇷Brazil"]]])
+    expect(state("plan").header == "Giveaway Prizes")
+    expect(state("plan").sticker == "premium_gift_6")
+    expect(state("plan").badge == "X3")
+    expect(state("plan").premium)
+    expect(state("plan").prize == "**3** Telegram Premium Subscriptions\n**6** months")
+    expect(state("plan").description == "**3** Plus a prize")
+    expect(state("plan").participants == "All users who join this channel after this announcement:")
+    expect(state("plan").country == "from 🇨🇦Canada, 🇩🇪Germany and 🇧🇷Brazil")
+    expect(state("plan").winner == "Winners Selection Date")
+}
+
+test "active Stars prize chooses the sticker threshold and one country has no delimiter" {
+    handle("present", args: [["quantity": 2, "stars": 1000, "countries": ["Canada"]]])
+    expect(state("plan").sticker == "premium_gift_3")
+    expect(state("plan").badge == "1000")
+    expect(!state("plan").premium)
+    expect(state("plan").prize == "**1000** Stars will be distributed\namong **2** winners.")
+    expect(state("plan").country == "from Canada")
+    expect(state("plan").participants == "All subscribers of this channel:")
+    handle("present", args: [["quantity": 2, "stars": 1001, "countries": ["Canada", "Brazil"]]])
+    expect(state("plan").sticker == "premium_gift_6")
+    expect(state("plan").country == "from Canada and Brazil")
+    handle("present", args: [["quantity": 2, "stars": 2500, "countries": []]])
+    expect(state("plan").sticker == "premium_gift_12")
+    expect(state("plan").country == nil)
+}
+
+test "results preserve the Giveaway link and distinguish Premium and Stars winner summaries" {
+    handle("present", args: [["results": true, "quantity": 2, "months": 12]])
+    expect(state("plan").badge == "X2")
+    expect(state("plan").header == "Winners Selected!")
+    expect(state("plan").prize == "**2** winners of the [Giveaway]() were randomly selected by Telegram.")
+    expect(state("plan").winner == "All winners received gift links in private messages.")
+    expect(state("plan").participants == nil)
+    handle("present", args: [["results": true, "quantity": 2, "stars": 2300]])
+    expect(state("plan").badge == "2300")
+    expect(state("plan").winner == "All winners received a total of **2300** Stars.")
+}
+
+test "gift code, unclaimed giveaway, and Stars prize retain their distinct actions" {
+    handle("presentGift", args: [["days": 1, "incoming": true, "blur": true]])
+    expect(state("plan").header == "**Gift**")
+    expect(state("plan").description == "You received **Telegram Premium** subscription for **3** months.")
+    expect(state("plan").action == "View")
+    expect(state("plan").blur)
+    handle("presentGift", args: [["days": 165, "giveaway": true, "unclaimed": true, "link": true, "channel": "Example", "blur": true]])
+    expect(state("plan").header == "**Unclaimed Prize**")
+    expect(state("plan").description == "You have an unclaimed prize from a giveaway by **Example**.\n\nThis prize is a **Telegram Premium** subscription for **6** months.")
+    expect(state("plan").action == "Open Gift Link")
+    expect(state("plan").sticker == "premium_gift_6")
+    expect(!state("plan").blur)
+    handle("presentGift", args: [["days": 0, "giveaway": true, "stars": 2500, "formattedStars": "2 500", "channel": "Example"]])
+    expect(state("plan").header == "**Congratulations!**")
+    expect(contains(state("plan").description, "You won a prize in a giveaway organized by"))
+    expect(state("plan").action == "Open")
+    expect(state("plan").sticker == "premium_gift_3")
+}
+
+test "channel chips pack at most two per line and floor centers at the backing scale" {
+    handle("measure", args: [160, 2, ["header": [140, 20], "prize": [140, 30], "description": [90, 21], "separator": [40, 16], "border": 0.5,
+                 "participants": [140, 18], "country": [140, 13], "winner": [140, 22], "title": [81, 17], "badge": [40, 20]],
+        [[30, 16], [60, 16], [80, 16], [10, 16]]])
+    expect(measurement.channels[0].chip == [3.5, 233, 59, 20] && measurement.channels[1].chip == [67.5, 233, 89, 20])
+    expect(measurement.channels[2].chip == [3.5, 258, 109, 20] && measurement.channels[3].chip == [117.5, 258, 39, 20])
+    expect(measurement.channels[0].avatar == [4.5, 234, 18, 18] && measurement.channels[0].label == [27.5, 235, 30, 16])
+    expect(measurement.height == 373 && measurement.title == [40, 349, 81, 17])
+    handle("measure", args: [149, 1, ["header": [140, 20], "prize": [140, 30], "description": [90, 21], "separator": [40, 16], "border": 0.5,
+                 "participants": [140, 18], "country": [140, 13], "winner": [140, 22], "title": [81, 17], "badge": [40, 20]],
+        [[30, 16], [60, 16], [80, 16], [10, 16]]])
+    expect(measurement.channels[0].chip == [45, 233, 59, 20] && measurement.channels[1].chip == [30, 258, 89, 20])
+    expect(measurement.channels[2].chip == [20, 283, 109, 20] && measurement.channels[3].chip == [55, 308, 39, 20])
+    expect(measurement.height == 423)
+    handle("measure", args: [201, 2, ["header": [140, 20], "prize": [140, 30], "winner": [140, 22], "badge": [40, 20]], []])
+    expect(measurement.channels == [] && measurement.height == 187)
+    expect(measurement.sticker == [56, 0, 90, 90] && measurement.badge == [81, 75, 40, 20])
+    handle("measure", args: [200, 2, ["header": [140, 20], "prize": [140, 30], "description": [90, 21], "separator": [40, 16], "border": 0.5,
+                 "participants": [140, 18], "country": [140, 13], "winner": [140, 22], "title": [81, 17], "badge": [40, 20]],
+        [[30, 16], [60, 16], [80, 16], [10, 16]]])
+    expect(measurement.left == [0, 157, 75, 0.5] && measurement.right == [125, 157, 70, 0.5])
+}
+
+test "gift card placement keeps its artwork, title, and outlined action anchored" {
+    handle("measureGift", args: [[180, 17], [175, 42], [90, 17]])
+    expect(state("measurement").width == 180)
+    expect(state("measurement").height == 219)
+    expect(state("measurement").sticker == [55, 0, 90, 90])
+    expect(state("measurement").header == [10, 100, 180, 17])
+    expect(state("measurement").info == [13, 127, 175, 42])
+    expect(state("measurement").action == [45, 179, 110, 27])
+    expect(state("measurement").title == [55, 184, 90, 17])
+}

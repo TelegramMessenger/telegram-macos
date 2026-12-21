@@ -1,5 +1,6 @@
 // swift-tools-version:5.9
 
+import Foundation
 import PackageDescription
 
 let deps: [(String, String)] = [
@@ -8,9 +9,10 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("AudioRecording", "../AudioRecording"),
-    ("MediaSenderTypes", "../MediaSenderTypes"),
-    ("LottieRenderHooks", "../LottieRenderHooks"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
+    ("ChatModeTypes", "../ChatModeTypes"),
+    ("FeatureNavigation", "../FeatureNavigation"),
+    ("InputDataUI", "../InputDataUI"),
     ("OpusBinding", "../../submodules/telegram-ios/submodules/OpusBinding"),
 ]
 
@@ -31,7 +33,8 @@ let package = Package(
             name: "MediaRecorderTests",
             dependencies: [
                 "MediaRecorder",
-                .product(name: "AudioRecording", package: "AudioRecording"),
+                .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
+                .product(name: "OpusBinding", package: "OpusBinding"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]),
     ]

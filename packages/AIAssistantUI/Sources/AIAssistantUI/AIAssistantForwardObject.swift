@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox

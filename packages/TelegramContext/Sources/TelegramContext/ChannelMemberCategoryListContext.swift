@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 
 import TelegramCore
 
@@ -35,8 +35,8 @@ extension ChannelParticipant {
     }
 }
 
-private extension CachedChannelAdminRank {
-    init(participant: ChannelParticipant) {
+extension CachedChannelAdminRank {
+    private init(participant: ChannelParticipant) {
         switch participant {
         case let .creator(_, _, rank):
             self = .owner(rank)
@@ -48,8 +48,39 @@ private extension CachedChannelAdminRank {
             }
         }
     }
-}
 
+    private static func ranks(for participants: [RenderedChannelParticipant]) -> [PeerId: CachedChannelAdminRank] {
+        var ranks = [PeerId: CachedChannelAdminRank](minimumCapacity: participants.count)
+        for rendered in participants {
+            let participant = rendered.participant
+            ranks[participant.peerId] = CachedChannelAdminRank(participant: participant)
+        }
+        return ranks
+    }
+
+    static func changes(from previous: [RenderedChannelParticipant], to updated: [RenderedChannelParticipant]) -> [PeerId: CachedChannelAdminRank]? {
+        guard !updated.isEmpty else { return previous.isEmpty ? nil : [:] }
+        if previous.count == updated.count {
+            for index in updated.indices.reversed() {
+                let old = previous[index].participant
+                let new = updated[index].participant
+                if old.peerId != new.peerId {
+                    let snapshot = ranks(for: updated)
+                    return snapshot == ranks(for: previous) ? nil : snapshot
+                }
+                if CachedChannelAdminRank(participant: old) != CachedChannelAdminRank(participant: new) {
+                    let snapshot = ranks(for: updated)
+                    if snapshot.count == previous.count { return snapshot }
+                    return snapshot == ranks(for: previous) ? nil : snapshot
+                }
+            }
+            return nil
+        }
+        let snapshot = ranks(for: updated)
+        guard snapshot.count <= previous.count else { return snapshot }
+        return snapshot == ranks(for: previous) ? nil : snapshot
+    }
+}
 
 public struct ChannelMemberListState {
     public var list: [RenderedChannelParticipant]
@@ -60,9 +91,55 @@ public struct ChannelMemberListState {
         self.peerStoryStats = peerStoryStats
         self.loadingState = loadingState
     }
+
+    var memberIds: Set<PeerId> {
+        guard !list.isEmpty else { return [] }
+        var ids = Set<PeerId>(minimumCapacity: list.count)
+        for item in list {
+            ids.insert(item.peer.id)
+        }
+        return ids
+    }
+
+    static func combined(_ states: [ChannelMemberListState]) -> ChannelMemberListState {
+        for state in states {
+            if case .loading(initial: true) = state.loadingState, state.list.isEmpty {
+                return ChannelMemberListState(list: [], peerStoryStats: [:], loadingState: state.loadingState)
+            }
+        }
+        var result = ChannelMemberListState(list: [], peerStoryStats: [:], loadingState: .ready(hasMore: false))
+        var seen = Set<PeerId>()
+        for state in states {
+            if !state.list.isEmpty {
+                if result.list.isEmpty {
+                    seen = state.memberIds
+                    if seen.count == state.list.count {
+                        result.list = state.list
+                    } else {
+                        seen.removeAll(keepingCapacity: true)
+                        result.list = state.list.filter { seen.insert($0.peer.id).inserted }
+                    }
+                } else {
+                    for member in state.list where seen.insert(member.peer.id).inserted {
+                        result.list.append(member)
+                    }
+                }
+            }
+            if !state.peerStoryStats.isEmpty {
+                if result.peerStoryStats.isEmpty {
+                    result.peerStoryStats = state.peerStoryStats
+                } else {
+                    result.peerStoryStats.merge(state.peerStoryStats) { _, newer in newer }
+                }
+            }
+            result.loadingState = state.loadingState
+            if state.loadingState != .ready(hasMore: false) { break }
+        }
+        return result
+    }
 }
 
-private enum ChannelMemberListCategory {
+enum ChannelMemberListCategory {
     case recent
     case recentSearch(String)
     case mentions(MessageId?, String?)
@@ -71,10 +148,101 @@ private enum ChannelMemberListCategory {
     case bots(String?)
     case restricted(String?)
     case banned(String?)
+
+    private func includes(_ participant: ChannelParticipant, isMember: Bool?) -> Bool {
+        switch self {
+        case .admins:
+            return participant.adminInfo != nil
+        case .restricted:
+            return participant.banInfo?.rights.flags.contains(.banReadMessages) == false
+        case .banned:
+            return participant.banInfo?.rights.flags.contains(.banReadMessages) == true
+        case .recent, .recentSearch, .contacts, .bots:
+            return isParticipantMember(participant, infoIsMember: isMember)
+        case .mentions:
+            return false
+        }
+    }
+
+    private enum Update {
+        case upsert
+        case remove
+        case checkPrevious
+    }
+
+    private func action(for updated: RenderedChannelParticipant, isMember: Bool?) -> Update {
+        switch self {
+        case let .admins(query):
+            if let query, !updated.peer.indexName.matchesByTokens(query) {
+                return .checkPrevious
+            }
+            if case .member(_, _, nil, _, _, _) = updated.participant {
+                return .remove
+            }
+            return .upsert
+        case let .recentSearch(query):
+            return isParticipantMember(updated.participant, infoIsMember: isMember) && updated.peer.indexName.matchesByTokens(query) ? .upsert : .checkPrevious
+        default:
+            return includes(updated.participant, isMember: isMember) ? .upsert : .checkPrevious
+        }
+    }
+
+    func replaying(_ updates: [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)], on original: [RenderedChannelParticipant]) -> [RenderedChannelParticipant]? {
+        let mayInsert: Bool
+        switch self {
+        case .mentions, .contacts(.some), .bots(.some):
+            return nil
+        case .contacts(nil), .bots(nil):
+            mayInsert = false
+        default:
+            mayInsert = true
+        }
+        var list = original
+        var changed = false
+        for (prior, updated, isMember) in updates {
+            if let updated {
+                switch action(for: updated, isMember: isMember) {
+                case .upsert:
+                    let id = updated.peer.id
+                    if let index = list.firstIndex(where: { $0.peer.id == id }) {
+                        list[index] = updated
+                        changed = true
+                    } else if mayInsert {
+                        list.insert(updated, at: 0)
+                        changed = true
+                    }
+                    continue
+                case .remove:
+                    let id = updated.peer.id
+                    if let index = list.firstIndex(where: { $0.peer.id == id }) {
+                        list.remove(at: index)
+                        changed = true
+                    }
+                    continue
+                case .checkPrevious:
+                    break
+                }
+            }
+
+            guard let id = prior?.peerId ?? updated?.peer.id else { continue }
+            let index = list.firstIndex(where: { $0.peer.id == id })
+            guard let previous = index.map({ list[$0].participant }) ?? prior, includes(previous, isMember: nil) else { continue }
+            let previousId = previous.peerId
+            if let removal = previousId == id ? index : list.firstIndex(where: { $0.peer.id == previousId }) {
+                list.remove(at: removal)
+                changed = true
+            }
+            if case .admins = self, let updated, case .creator = updated.participant {
+                list.insert(updated, at: 0)
+                changed = true
+            }
+        }
+        return changed ? list : nil
+    }
+
 }
 
-private protocol ChannelMemberCategoryListContext {
-    var listStateValue: ChannelMemberListState { get }
+protocol ChannelMemberCategoryListContext {
     var listState: Signal<ChannelMemberListState, NoError> { get }
     func loadMore()
     func reset(_ force: Bool)
@@ -92,28 +260,113 @@ private func isParticipantMember(_ participant: ChannelParticipant, infoIsMember
     }
 }
 
-private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategoryListContext {
+protocol ChannelMemberListPaging: AnyObject {
+    var listStateValue: ChannelMemberListState { get set }
+    var loadingDisposable: Disposable? { get set }
+    var pageRevision: Int { get set }
+    func loadMoreSignal(count: Int32) -> Signal<[RenderedChannelParticipant], NoError>
+    func checkUpdateHead()
+}
+
+extension ChannelMemberListPaging {
+    func loadMore() {
+        self.loadMoreInternal(initial: false)
+    }
+
+    fileprivate func loadMoreInternal(initial: Bool) {
+        guard case .ready(true) = self.listStateValue.loadingState else {
+            return
+        }
+
+        var state = listStateValue
+        state.loadingState = .loading(initial: initial)
+        publishPageState(state)
+    }
+
+    func reset(_ force: Bool) {
+        var state = listStateValue
+        if case .loading = state.loadingState, state.list.isEmpty {
+            return
+        }
+        if !force && state.list.count > Int(initialBatchSize) {
+            state.list = Array(state.list.prefix(Int(initialBatchSize)))
+        }
+        state.loadingState = .ready(hasMore: true)
+        publishPageState(state)
+    }
+
+    fileprivate func publishPageState(_ state: ChannelMemberListState) {
+        pageRevision &+= 1
+        let revision = pageRevision
+        let previous = loadingDisposable
+        loadingDisposable = nil
+        previous?.dispose()
+        guard revision == pageRevision else { return }
+        listStateValue = state
+        guard case .loading = state.loadingState, revision == pageRevision else { return }
+        let loadCount = state.list.isEmpty ? initialBatchSize : requestBatchSize
+        let request = loadMoreSignal(count: loadCount).start(next: { [weak self] members in
+            Queue.mainQueue().async { [weak self] in
+                guard let self, self.pageRevision == revision else { return }
+                self.appendMembersAndFinishLoading(members)
+            }
+        })
+        if revision == pageRevision {
+            loadingDisposable = request
+        } else {
+            request.dispose()
+        }
+    }
+
+    private func mergedMembers(_ first: [RenderedChannelParticipant], followedBy second: [RenderedChannelParticipant]) -> [RenderedChannelParticipant] {
+        guard !first.isEmpty else { return second }
+        guard !second.isEmpty else { return first }
+        var result = first
+        var existingIds = Set<PeerId>(minimumCapacity: first.count)
+        for member in first {
+            existingIds.insert(member.peer.id)
+        }
+        for index in second.indices where !existingIds.contains(second[index].peer.id) {
+            result.append(second[index])
+        }
+        return result
+    }
+
+    func updateHeadMembers(_ headMembers: [RenderedChannelParticipant]?) {
+        if let headMembers = headMembers {
+            var state = listStateValue
+            state.list = mergedMembers(headMembers, followedBy: state.list)
+            publishPageState(state)
+        }
+    }
+
+    private func appendMembersAndFinishLoading(_ members: [RenderedChannelParticipant]) {
+        var firstLoad = false
+        if case .loading = self.listStateValue.loadingState, self.listStateValue.list.isEmpty {
+            firstLoad = true
+        }
+        let list = mergedMembers(listStateValue.list, followedBy: members)
+        var listStateValue = self.listStateValue
+        listStateValue.list = list
+        listStateValue.loadingState = .ready(hasMore: members.count >= requestBatchSize)
+        self.listStateValue = listStateValue
+        if firstLoad {
+            self.checkUpdateHead()
+        }
+    }
+}
+
+private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategoryListContext, ChannelMemberListPaging {
     private let engine: TelegramEngine
     private let account: Account
     private let peerId: PeerId
     private let category: ChannelMemberListCategory
     
-    public var listStateValue: ChannelMemberListState {
+    var listStateValue: ChannelMemberListState {
         didSet {
             self.listStatePromise.set(.single(self.listStateValue))
             if case .admins(nil) = self.category, case .ready = self.listStateValue.loadingState {
-                let ranks: [PeerId: CachedChannelAdminRank] = self.listStateValue.list.reduce([:]) { (ranks, participant) in
-                    var ranks = ranks
-                    ranks[participant.participant.peerId] = CachedChannelAdminRank(participant: participant.participant)
-                    return ranks
-                }
-                let previousRanks: [PeerId: CachedChannelAdminRank] = oldValue.list.reduce([:]) { (ranks, participant) in
-                    var ranks = ranks
-                    ranks[participant.participant.peerId] = CachedChannelAdminRank(participant: participant.participant)
-                    return ranks
-                }
-                if ranks != previousRanks {
-                    
+                if let ranks = CachedChannelAdminRank.changes(from: oldValue.list, to: self.listStateValue.list) {
                     let _ = updateCachedChannelAdminRanks(postbox: account.postbox, peerId: self.peerId, ranks: ranks).start()
                 }
             }
@@ -121,11 +374,11 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
     }
 
     private var listStatePromise: Promise<ChannelMemberListState>
-    public var listState: Signal<ChannelMemberListState, NoError> {
+    var listState: Signal<ChannelMemberListState, NoError> {
         let postbox = self.account.postbox
         return self.listStatePromise.get()
         |> mapToSignal { state -> Signal<ChannelMemberListState, NoError> in
-            let key: PostboxViewKey = .peerStoryStats(peerIds: Set(state.list.map(\.peer.id)))
+            let key: PostboxViewKey = .peerStoryStats(peerIds: state.memberIds)
             return postbox.combinedView(keys: [key])
             |> map { views -> ChannelMemberListState in
                 var state = state
@@ -139,12 +392,13 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
     }
 
     
-    private let loadingDisposable = MetaDisposable()
+    var loadingDisposable: Disposable?
+    var pageRevision = 0
     private let headUpdateDisposable = MetaDisposable()
     
     private var headUpdateTimer: SwiftSignalKit.Timer?
     
-    public init(engine: TelegramEngine, account: Account, peerId: PeerId, category: ChannelMemberListCategory) {
+    init(engine: TelegramEngine, account: Account, peerId: PeerId, category: ChannelMemberListCategory) {
         self.engine = engine
         self.peerId = peerId
         self.category = category
@@ -155,51 +409,9 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
     }
     
     deinit {
-        self.loadingDisposable.dispose()
+        self.loadingDisposable?.dispose()
         self.headUpdateDisposable.dispose()
         self.headUpdateTimer?.invalidate()
-    }
-    
-    public func loadMore() {
-        self.loadMoreInternal(initial: false)
-    }
-    
-    private func loadMoreInternal(initial: Bool) {
-        guard case .ready(true) = self.listStateValue.loadingState else {
-            return
-        }
-        
-        let loadCount: Int32
-        if case .ready(true) = self.listStateValue.loadingState, self.listStateValue.list.isEmpty {
-            loadCount = initialBatchSize
-        } else {
-            loadCount = requestBatchSize
-        }
-        
-        self.listStateValue.loadingState = .loading(initial: initial)
-        
-        self.loadingDisposable.set((self.loadMoreSignal(count: loadCount)
-            |> deliverOnMainQueue).start(next: { [weak self] members in
-                self?.appendMembersAndFinishLoading(members)
-            }))
-    }
-    
-    public func reset(_ force: Bool) {
-        if case .loading = self.listStateValue.loadingState, self.listStateValue.list.isEmpty {
-        } else {
-            var list = self.listStateValue.list
-            var loadingState: ChannelMemberListLoadingState = .ready(hasMore: true)
-            if list.count > Int(initialBatchSize) && !force {
-                list.removeSubrange(Int(initialBatchSize) ..< list.count)
-                loadingState = .ready(hasMore: true)
-            }
-            
-            self.loadingDisposable.set(nil)
-            var listStateValue = self.listStateValue
-            listStateValue.list = list
-            listStateValue.loadingState = loadingState
-            self.listStateValue = listStateValue
-        }
     }
     
     private func loadSignal(offset: Int32, count: Int32, hash: Int64) -> Signal<[RenderedChannelParticipant]?, NoError> {
@@ -241,69 +453,19 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
         }
     }
     
-    private func loadMoreSignal(count: Int32) -> Signal<[RenderedChannelParticipant], NoError> {
+    func loadMoreSignal(count: Int32) -> Signal<[RenderedChannelParticipant], NoError> {
         return self.loadSignal(offset: Int32(self.listStateValue.list.count), count: count, hash: 0)
             |> map { value -> [RenderedChannelParticipant] in
                 return value ?? []
         }
     }
     
-    private func updateHeadMembers(_ headMembers: [RenderedChannelParticipant]?) {
-        if let headMembers = headMembers {
-            var existingIds = Set<PeerId>()
-            var list = headMembers
-            for member in list {
-                existingIds.insert(member.peer.id)
-            }
-            for member in self.listStateValue.list {
-                if !existingIds.contains(member.peer.id) {
-                    list.append(member)
-                }
-            }
-            self.loadingDisposable.set(nil)
-            var listStateValue = self.listStateValue
-            listStateValue.list = list
-            self.listStateValue = listStateValue
-            if case .loading = self.listStateValue.loadingState {
-                self.loadMore()
-            }
-        }
-        
-//        self.headUpdateTimer?.invalidate()
-//        self.headUpdateTimer = nil
-        //self.checkUpdateHead()
-    }
-    
-    private func appendMembersAndFinishLoading(_ members: [RenderedChannelParticipant]) {
-        var firstLoad = false
-        if case .loading = self.listStateValue.loadingState, self.listStateValue.list.isEmpty {
-            firstLoad = true
-        }
-        var existingIds = Set<PeerId>()
-        var list = self.listStateValue.list
-        for member in list {
-            existingIds.insert(member.peer.id)
-        }
-        for member in members {
-            if !existingIds.contains(member.peer.id) {
-                list.append(member)
-            }
-        }
-        var listStateValue = self.listStateValue
-        listStateValue.list = list
-        listStateValue.loadingState = .ready(hasMore: members.count >= requestBatchSize)
-        self.listStateValue = listStateValue
-        if firstLoad {
-            self.checkUpdateHead()
-        }
-    }
-    
-    public func forceUpdateHead() {
+    func forceUpdateHead() {
         self.headUpdateTimer = nil
         self.checkUpdateHead()
     }
     
-    private func checkUpdateHead() {
+    func checkUpdateHead() {
         if self.listStateValue.list.isEmpty {
             return
         }
@@ -333,210 +495,7 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
     }
     
     fileprivate func replayUpdates(_ updates: [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)]) {
-        var list = self.listStateValue.list
-        var updatedList = false
-        for (maybePrevious, updated, infoIsMember) in updates {
-            var previous: ChannelParticipant? = maybePrevious
-            if let participantId = maybePrevious?.peerId ?? updated?.peer.id {
-                inner: for participant in list {
-                    if participant.peer.id == participantId {
-                        previous = participant.participant
-                        break inner
-                    }
-                }
-            }
-            switch self.category {
-            case let .admins(query):
-                if let updated = updated, (query == nil || updated.peer.indexName.matchesByTokens(query!)) {
-                    if case let .member(_, _, adminInfo, _, _, _) = updated.participant, adminInfo == nil {
-                        loop: for i in 0 ..< list.count {
-                            if list[i].peer.id == updated.peer.id {
-                                list.remove(at: i)
-                                updatedList = true
-                                break loop
-                            }
-                        }
-                    } else {
-                        var found = false
-                        loop: for i in 0 ..< list.count {
-                            if list[i].peer.id == updated.peer.id {
-                                list[i] = updated
-                                found = true
-                                updatedList = true
-                                break loop
-                            }
-                        }
-                        if !found {
-                            list.insert(updated, at: 0)
-                            updatedList = true
-                        }
-                    }
-                } else if let previous = previous, let _ = previous.adminInfo {
-                    loop: for i in 0 ..< list.count {
-                        if list[i].peer.id == previous.peerId {
-                            list.remove(at: i)
-                            updatedList = true
-                            break loop
-                        }
-                    }
-                    if let updated = updated, case .creator = updated.participant {
-                        list.insert(updated, at: 0)
-                        updatedList = true
-                    }
-                }
-            case .restricted:
-                if let updated = updated, let banInfo = updated.participant.banInfo, !banInfo.rights.flags.contains(.banReadMessages) {
-                    var found = false
-                    loop: for i in 0 ..< list.count {
-                        if list[i].peer.id == updated.peer.id {
-                            list[i] = updated
-                            found = true
-                            updatedList = true
-                            break loop
-                        }
-                    }
-                    if !found {
-                        list.insert(updated, at: 0)
-                        updatedList = true
-                    }
-                } else if let previous = previous, let banInfo = previous.banInfo, !banInfo.rights.flags.contains(.banReadMessages) {
-                    loop: for i in 0 ..< list.count {
-                        if list[i].peer.id == previous.peerId {
-                            list.remove(at: i)
-                            updatedList = true
-                            break loop
-                        }
-                    }
-                }
-            case .banned:
-                if let updated = updated, let banInfo = updated.participant.banInfo, banInfo.rights.flags.contains(.banReadMessages) {
-                    var found = false
-                    loop: for i in 0 ..< list.count {
-                        if list[i].peer.id == updated.peer.id {
-                            list[i] = updated
-                            found = true
-                            updatedList = true
-                            break loop
-                        }
-                    }
-                    if !found {
-                        list.insert(updated, at: 0)
-                        updatedList = true
-                    }
-                } else if let previous = previous, let banInfo = previous.banInfo, banInfo.rights.flags.contains(.banReadMessages) {
-                    loop: for i in 0 ..< list.count {
-                        if list[i].peer.id == previous.peerId {
-                            list.remove(at: i)
-                            updatedList = true
-                            break loop
-                        }
-                    }
-                }
-            case .recent:
-                if let updated = updated, isParticipantMember(updated.participant, infoIsMember: infoIsMember) {
-                    var found = false
-                    loop: for i in 0 ..< list.count {
-                        if list[i].peer.id == updated.peer.id {
-                            list[i] = updated
-                            found = true
-                            updatedList = true
-                            break loop
-                        }
-                    }
-                    if !found {
-                        list.insert(updated, at: 0)
-                        updatedList = true
-                    }
-                } else if let previous = previous, isParticipantMember(previous, infoIsMember: nil) {
-                    loop: for i in 0 ..< list.count {
-                        if list[i].peer.id == previous.peerId {
-                            list.remove(at: i)
-                            updatedList = true
-                            break loop
-                        }
-                    }
-                }
-            case let .contacts(query):
-                if query == nil {
-                    if let updated = updated, isParticipantMember(updated.participant, infoIsMember: infoIsMember) {
-                        var found = false
-                        loop: for i in 0 ..< list.count {
-                            if list[i].peer.id == updated.peer.id {
-                                list[i] = updated
-                                found = true
-                                updatedList = true
-                                break loop
-                            }
-                        }
-                        if !found {
-                            //list.insert(updated, at: 0)
-                            //updatedList = true
-                        }
-                    } else if let previous = previous, isParticipantMember(previous, infoIsMember: nil) {
-                        loop: for i in 0 ..< list.count {
-                            if list[i].peer.id == previous.peerId {
-                                list.remove(at: i)
-                                updatedList = true
-                                break loop
-                            }
-                        }
-                    }
-                }
-            case let .bots(query):
-                if query == nil {
-                    if let updated = updated, isParticipantMember(updated.participant, infoIsMember: infoIsMember) {
-                        var found = false
-                        loop: for i in 0 ..< list.count {
-                            if list[i].peer.id == updated.peer.id {
-                                list[i] = updated
-                                found = true
-                                updatedList = true
-                                break loop
-                            }
-                        }
-                        if !found {
-                            //list.insert(updated, at: 0)
-                            //updatedList = true
-                        }
-                    } else if let previous = previous, isParticipantMember(previous, infoIsMember: nil) {
-                        loop: for i in 0 ..< list.count {
-                            if list[i].peer.id == previous.peerId {
-                                list.remove(at: i)
-                                updatedList = true
-                                break loop
-                            }
-                        }
-                    }
-                }
-            case let .recentSearch(query):
-                if let updated = updated, isParticipantMember(updated.participant, infoIsMember: infoIsMember), updated.peer.indexName.matchesByTokens(query) {
-                    var found = false
-                    loop: for i in 0 ..< list.count {
-                        if list[i].peer.id == updated.peer.id {
-                            list[i] = updated
-                            found = true
-                            updatedList = true
-                            break loop
-                        }
-                    }
-                    if !found {
-                        list.insert(updated, at: 0)
-                        updatedList = true
-                    }
-                } else if let previous = previous, isParticipantMember(previous, infoIsMember: nil) {
-                    loop: for i in 0 ..< list.count {
-                        if list[i].peer.id == previous.peerId {
-                            list.remove(at: i)
-                            updatedList = true
-                            break loop
-                        }
-                    }
-                }
-            case .mentions:
-                break
-            }
-        }
-        if updatedList {
+        if let list = category.replaying(updates, on: listStateValue.list) {
             var listStateValue = self.listStateValue
             listStateValue.list = list
             self.listStateValue = listStateValue
@@ -547,68 +506,23 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
 
 private final class ChannelMemberMultiCategoryListContext: ChannelMemberCategoryListContext {
     private var contexts: [ChannelMemberSingleCategoryListContext] = []
-    
-    public var listStateValue: ChannelMemberListState {
-        return ChannelMemberMultiCategoryListContext.reduceListStates(self.contexts.map { $0.listStateValue })
-    }
-    
-    private static func reduceListStates(_ listStates: [ChannelMemberListState]) -> ChannelMemberListState {
-        var allReady = true
-        for listState in listStates {
-            if case .loading(true) = listState.loadingState, listState.list.isEmpty {
-                allReady = false
-                break
-            }
-        }
-        if !allReady {
-            return ChannelMemberListState(list: [], peerStoryStats: [:], loadingState: .loading(initial: true))
-        }
-        
-        var list: [RenderedChannelParticipant] = []
-        var existingIds = Set<PeerId>()
-        var loadingState: ChannelMemberListLoadingState = .ready(hasMore: false)
-        var peerStoryStats: [PeerId: PeerStoryStats] = [:]
 
-        loop: for i in 0 ..< listStates.count {
-            for item in listStates[i].list {
-                if !existingIds.contains(item.peer.id) {
-                    existingIds.insert(item.peer.id)
-                    list.append(item)
-                }
-            }
-            for (id, value) in listStates[i].peerStoryStats {
-                peerStoryStats[id] = value
-            }
-            switch listStates[i].loadingState {
-            case let .loading(initial):
-                loadingState = .loading(initial: initial)
-                break loop
-            case let .ready(hasMore):
-                if hasMore {
-                    loadingState = .ready(hasMore: true)
-                    break loop
-                }
-            }
-        }
-        return ChannelMemberListState(list: list, peerStoryStats: peerStoryStats, loadingState: loadingState)
-    }
-    
-    public var listState: Signal<ChannelMemberListState, NoError> {
+    var listState: Signal<ChannelMemberListState, NoError> {
         let signals: [Signal<ChannelMemberListState, NoError>] = self.contexts.map { context in
             return context.listState
         }
         return combineLatest(signals) |> map { listStates -> ChannelMemberListState in
-            return ChannelMemberMultiCategoryListContext.reduceListStates(listStates)
+            return ChannelMemberListState.combined(listStates)
         }
     }
-    
-    public init(engine: TelegramEngine, account: Account, peerId: PeerId, categories: [ChannelMemberListCategory]) {
+
+    init(engine: TelegramEngine, account: Account, peerId: PeerId, categories: [ChannelMemberListCategory]) {
         self.contexts = categories.map { category in
             return ChannelMemberSingleCategoryListContext(engine: engine, account: account, peerId: peerId, category: category)
         }
     }
-    
-    public func loadMore() {
+
+    func loadMore() {
         loop: for context in self.contexts {
             switch context.listStateValue.loadingState {
             case .loading:
@@ -620,20 +534,20 @@ private final class ChannelMemberMultiCategoryListContext: ChannelMemberCategory
             }
         }
     }
-    
-    public func reset(_ force: Bool) {
+
+    func reset(_ force: Bool) {
         for context in self.contexts {
             context.reset(force)
         }
     }
-    
-    public func forceUpdateHead() {
+
+    func forceUpdateHead() {
         for context in self.contexts {
             context.forceUpdateHead()
         }
     }
-    
-    public func replayUpdates(_ updates: [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)]) {
+
+    func replayUpdates(_ updates: [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)]) {
         for context in self.contexts {
             context.replayUpdates(updates)
         }
@@ -644,35 +558,73 @@ public struct PeerChannelMemberCategoryControl {
     fileprivate let key: PeerChannelMemberContextKey
 }
 
+private let memberUpdateRevision = Atomic(value: 0)
+
+func nextMemberUpdateRevision() -> Int {
+    memberUpdateRevision.modify { $0 + 1 }
+}
+
 private final class PeerChannelMemberContextWithSubscribers {
-    public let context: ChannelMemberCategoryListContext
+    private final class Subscription: Disposable {
+        private weak var owner: PeerChannelMemberContextWithSubscribers?
+        private(set) var isDisposed = false
+
+        init(_ owner: PeerChannelMemberContextWithSubscribers) {
+            self.owner = owner
+        }
+
+        func dispose() {
+            Queue.mainQueue().async { [self] in
+                guard !isDisposed else { return }
+                isDisposed = true
+                owner?.remove(self)
+            }
+        }
+    }
+
+    let context: ChannelMemberCategoryListContext
     private let emptyTimeout: Double
-    private let subscribers = Bag<(ChannelMemberListState) -> Void>()
-    private let disposable = MetaDisposable()
+    private var subscribers: [(token: Subscription, updated: (ChannelMemberListState) -> Void)] = []
+    private var revision = 0
+    private var disposable: Disposable?
     private let becameEmpty: () -> Void
     
     private var emptyTimer: SwiftSignalKit.Timer?
     private var currentValue: ChannelMemberListState?
 
     
-    public init(context: ChannelMemberCategoryListContext, emptyTimeout: Double, becameEmpty: @escaping () -> Void) {
+    init(context: ChannelMemberCategoryListContext, emptyTimeout: Double, becameEmpty: @escaping () -> Void) {
         self.context = context
         self.emptyTimeout = emptyTimeout
         self.becameEmpty = becameEmpty
-        self.disposable.set((context.listState
-            |> deliverOnMainQueue).start(next: { [weak self] value in
-                if let strongSelf = self {
-                    strongSelf.currentValue = value
-                    for f in strongSelf.subscribers.copyItems() {
-                        f(value)
-                    }
+        self.disposable = context.listState.start(next: { [weak self] value in
+            let revision = nextMemberUpdateRevision()
+            if Queue.mainQueue().isCurrent() {
+                self?.deliver(value, revision: revision)
+            } else {
+                DispatchQueue.main.async {
+                    self?.deliver(value, revision: revision)
                 }
-            }))
+            }
+        })
     }
     
     deinit {
-        self.disposable.dispose()
+        self.disposable?.dispose()
         self.emptyTimer?.invalidate()
+    }
+
+    private func deliver(_ value: ChannelMemberListState, revision currentRevision: Int) {
+        guard currentRevision > revision else { return }
+        revision = currentRevision
+        currentValue = value
+        let readers = subscribers
+        for index in readers.indices {
+            guard revision == currentRevision else { break }
+            if !readers[index].token.isDisposed {
+                readers[index].updated(value)
+            }
+        }
     }
     
     private func resetAndBeginEmptyTimer() {
@@ -689,9 +641,10 @@ private final class PeerChannelMemberContextWithSubscribers {
         emptyTimer.start()
     }
     
-    public func subscribe(requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void) -> Disposable {
+    func subscribe(requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void) -> Disposable {
         let wasEmpty = self.subscribers.isEmpty
-        let index = self.subscribers.add(updated)
+        let subscription = Subscription(self)
+        self.subscribers.append((subscription, updated))
         if let currentValue = self.currentValue {
             updated(currentValue)
         }
@@ -702,49 +655,31 @@ private final class PeerChannelMemberContextWithSubscribers {
                 self.context.forceUpdateHead()
             }
         }
-        return ActionDisposable { [weak self] in
-            Queue.mainQueue().async {
-                if let strongSelf = self {
-                    strongSelf.subscribers.remove(index)
-                    if strongSelf.subscribers.isEmpty {
-                        strongSelf.resetAndBeginEmptyTimer()
-                    }
-                }
-            }
+        return subscription
+    }
+
+    private func remove(_ subscription: Subscription) {
+        guard let index = subscribers.firstIndex(where: { $0.token === subscription }) else { return }
+        subscribers.remove(at: index)
+        if subscribers.isEmpty {
+            resetAndBeginEmptyTimer()
         }
     }
 }
 
 final class PeerChannelMemberCategoriesContext {
-    private let engine: TelegramEngine
-    private let account: Account
-    private let peerId: PeerId
-    private var becameEmpty: (Bool) -> Void
-    
+    private let becameEmpty: (PeerChannelMemberCategoriesContext) -> Void
     private var contexts: [PeerChannelMemberContextKey: PeerChannelMemberContextWithSubscribers] = [:]
-    
-    init(engine: TelegramEngine, account: Account, peerId: PeerId, becameEmpty: @escaping (Bool) -> Void) {
-        self.engine = engine
-        self.account = account
-        self.peerId = peerId
+
+    init(becameEmpty: @escaping (PeerChannelMemberCategoriesContext) -> Void) {
         self.becameEmpty = becameEmpty
     }
-    
-    func reset(_ key: PeerChannelMemberContextKey) {
-        for (contextKey, context) in contexts {
-            if contextKey == key {
-                context.context.reset(true)
-                context.context.loadMore()
-            }
-        }
-    }
-    
-    func getContext(key: PeerChannelMemberContextKey, requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl) {
+
+    func getContext(key: PeerChannelMemberContextKey, requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void, makeContext: () -> ChannelMemberCategoryListContext) -> (Disposable, PeerChannelMemberCategoryControl) {
         assert(Queue.mainQueue().isCurrent())
         if let current = self.contexts[key] {
             return (current.subscribe(requestUpdate: requestUpdate, updated: updated), PeerChannelMemberCategoryControl(key: key))
         }
-        let context: ChannelMemberCategoryListContext
         let emptyTimeout: Double
         switch key {
         case .admins(nil), .banned(nil), .restricted(nil), .restrictedAndBanned(nil), .recent:
@@ -752,6 +687,19 @@ final class PeerChannelMemberCategoriesContext {
         default:
             emptyTimeout = 0.0
         }
+        let context = makeContext()
+        let contextWithSubscribers = PeerChannelMemberContextWithSubscribers(context: context, emptyTimeout: emptyTimeout, becameEmpty: { [weak self] in
+            assert(Queue.mainQueue().isCurrent())
+            guard let self, self.contexts.removeValue(forKey: key) != nil else { return }
+            if self.contexts.isEmpty {
+                self.becameEmpty(self)
+            }
+        })
+        self.contexts[key] = contextWithSubscribers
+        return (contextWithSubscribers.subscribe(requestUpdate: requestUpdate, updated: updated), PeerChannelMemberCategoryControl(key: key))
+    }
+
+    static func makeContext(engine: TelegramEngine, account: Account, peerId: PeerId, key: PeerChannelMemberContextKey) -> ChannelMemberCategoryListContext {
         switch key {
         case .recent, .recentSearch, .admins, .contacts, .bots, .mentions:
             let mappedCategory: ChannelMemberListCategory
@@ -771,24 +719,16 @@ final class PeerChannelMemberCategoriesContext {
             default:
                 mappedCategory = .recent
             }
-            context = ChannelMemberSingleCategoryListContext(engine: engine, account: self.account, peerId: self.peerId, category: mappedCategory)
+            return ChannelMemberSingleCategoryListContext(engine: engine, account: account, peerId: peerId, category: mappedCategory)
         case let .restrictedAndBanned(query):
-            context = ChannelMemberMultiCategoryListContext(engine: engine, account: self.account, peerId: self.peerId, categories: [.restricted(query), .banned(query)])
+            return ChannelMemberMultiCategoryListContext(engine: engine, account: account, peerId: peerId, categories: [.restricted(query), .banned(query)])
         case let .restricted(query):
-            context = ChannelMemberSingleCategoryListContext(engine: engine, account: self.account, peerId: self.peerId, category: .restricted(query))
+            return ChannelMemberSingleCategoryListContext(engine: engine, account: account, peerId: peerId, category: .restricted(query))
         case let .banned(query):
-            context = ChannelMemberSingleCategoryListContext(engine: engine, account: self.account, peerId: self.peerId, category: .banned(query))
+            return ChannelMemberSingleCategoryListContext(engine: engine, account: account, peerId: peerId, category: .banned(query))
         }
-        let contextWithSubscribers = PeerChannelMemberContextWithSubscribers(context: context, emptyTimeout: emptyTimeout, becameEmpty: { [weak self] in
-            assert(Queue.mainQueue().isCurrent())
-            if let strongSelf = self {
-                strongSelf.contexts.removeValue(forKey: key)
-            }
-        })
-        self.contexts[key] = contextWithSubscribers
-        return (contextWithSubscribers.subscribe(requestUpdate: requestUpdate, updated: updated), PeerChannelMemberCategoryControl(key: key))
     }
-    
+
     func loadMore(_ control: PeerChannelMemberCategoryControl) {
         assert(Queue.mainQueue().isCurrent())
         if let context = self.contexts[control.key] {

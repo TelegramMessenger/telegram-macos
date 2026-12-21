@@ -1,0 +1,27 @@
+test "styles strike, underline, spoiler and emoji runs and colours search matches" {
+    set(post: ["text": "Hello big world 🎁 end", "entities": [
+        ["type": "strikethrough", "offset": 0, "length": 5],
+        ["type": "underline", "offset": 6, "length": 3],
+        ["type": "bold", "offset": 10, "length": 5],
+        ["type": "customEmoji", "offset": 16, "length": 2, "fileId": "7"]],
+        "matches": [["offset": 6, "length": 3]]])
+    expect(count(newsTextSpans(post)) == 6)
+    expect(newsTextSpans(post)[0].text == "Hello" && newsTextSpans(post)[0].strike == true)
+    expect(newsTextSpans(post)[2].text == "big" && newsTextSpans(post)[2].underline == true && newsTextSpans(post)[2].color == "text")
+    expect(newsTextSpans(post)[3].text == " world " && newsTextSpans(post)[3].weight == nil)
+    expect(newsTextSpans(post)[4].text == "🎁" && newsTextSpans(post)[4].emoji == "7")
+    expect(newsTextSpans(post)[5].text == " end")
+}
+
+test "keeps custom emoji inside a spoiler as text" {
+    set(post: ["text": "a 🎁 b", "entities": [
+        ["type": "spoiler", "offset": 0, "length": 6],
+        ["type": "customEmoji", "offset": 2, "length": 2, "fileId": "9"]], "matches": []])
+    expect(count(newsTextSpans(post)) == 1)
+    expect(newsTextSpans(post)[0].spoiler == true && newsTextSpans(post)[0].emoji == nil)
+}
+
+test "an empty post has no spans" {
+    set(post: ["text": "", "entities": [], "matches": []])
+    expect(count(newsTextSpans(post)) == 0)
+}

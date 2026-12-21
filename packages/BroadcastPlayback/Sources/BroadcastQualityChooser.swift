@@ -1,7 +1,7 @@
 // Ported from hls.js v1.7.3 (src/controller/abr-controller.ts, src/utils/ewma-bandwidth-estimator.ts), Copyright (c) Dailymotion and hls.js contributors, Apache License 2.0.
 
 import Foundation
-import AdaptiveStreaming
+import HLSPlayback
 
 public struct BroadcastChannelLevelInput: Equatable {
     public var floor: BroadcastQuality

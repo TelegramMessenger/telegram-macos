@@ -1,0 +1,43 @@
+component Caption(good, text) {
+    HStack(spacing: 4, alignment: .center) {
+        Text(good ? "Good" : "Bad").font(size: 11, weight: .semibold).color(good ? "green" : "red")
+        Text(text).font(size: 11).color(.listGray).lineLimit(1)
+        Spacer()
+    }.padding(leading: 4, bottom: 6).fillWidth()
+}
+component Map() { Wallpaper(colors: ["#7FA381", "#FFF5C5", "#336F55", "#FBE37D"]).fillWidth().fillHeight() }
+component Bad() {
+    VStack(spacing: 0) {
+        Map().frame(height: 160)
+        Divider()
+        HStack(spacing: 8, alignment: .center) {
+            VStack(spacing: 1, alignment: .leading) { Text("Cafe Pushkin").font(size: 13, weight: .medium).color(.text).lineLimit(1); Text("Tverskoy Blvd").font(size: 11).color(.secondary).lineLimit(1) }
+            Spacer()
+        }.padding(h: 10).frame(height: 44).fillWidth().background(.card)
+        TextButton(title: "Open in Maps", color: "white", background: "accent", radius: 4, height: 30).margin(h: 10, v: 8).fillWidth()
+        Spacer()
+    }.fillWidth().fillHeight().background(.card)
+}
+component Good() {
+    ZStack(alignment: .topLeading) {
+        Map()
+        VStack(spacing: 0) {
+            HStack(spacing: 6, alignment: .center) {
+                Spacer()
+                VStack(spacing: 1, alignment: .center) { Text("Cafe Pushkin").font(size: 12, weight: .semibold).color(.text).lineLimit(1); Text("Tverskoy Blvd").font(size: 10).color(.secondary).lineLimit(1) }
+                    .padding(h: 12).frame(height: 36).glass(radius: 18)
+                Spacer()
+            }.padding(h: 10, top: 10)
+            Spacer()
+            HStack(spacing: 0) { Text("Open in Maps").font(size: 13, weight: .semibold).color(.accentText).lineLimit(1) }
+                .padding(h: 18).frame(height: 38).justify(.center).glass(radius: 19, tint: .accent, tintAlpha: 0.85).alignSelf(.center).margin(bottom: 18)
+        }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
+}
+component Side(good) {
+    VStack(spacing: 0, alignment: .leading) {
+        Caption(good: good, text: good ? "full bleed, glass floats" : "boxed map, bars below")
+        ZStack(alignment: .topLeading) { if good { Good() } else { Bad() } }.frame(height: 250).cornerRadius(12, curve: "continuous").clip().border(.separator, 1).fillWidth()
+    }.fillWidth()
+}
+HStack(spacing: 12, alignment: .top) { Side(good: false); Side(good: true) }.padding(14).fillWidth().fillHeight().background(.card)

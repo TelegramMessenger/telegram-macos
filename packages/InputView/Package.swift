@@ -1,21 +1,20 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let package = Package(
     name: "InputView",
     platforms: [.macOS(.v10_13)],
-    products: [
-        .library(
-            name: "InputView",
-            targets: ["InputView"]),
-    ],
+    products: [.library(name: "InputView", targets: ["InputView"])],
     dependencies: [
-        .package(name: "LoomNative", path: "../LoomNative"),
-        .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "FoundationUtils", path: "../FoundationUtils"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "Strings", path: "../Strings"),
         .package(name: "ColorPalette", path: "../ColorPalette"),
         .package(name: "Localization", path: "../Localization"),
-        .package(name: "ObjcUtils", path: "../ObjcUtils"),
         .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
         .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
@@ -24,17 +23,18 @@ let package = Package(
         .target(
             name: "InputView",
             dependencies: [
-                .product(name: "LoomNative", package: "LoomNative", condition: nil),
-                .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable", condition: nil),
-                .product(name: "Localization", package: "Localization", condition: nil),
-                .product(name: "ColorPalette", package: "ColorPalette", condition: nil),
-                .product(name: "ObjcUtils", package: "ObjcUtils", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-            ]),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"),
+                .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "FoundationUtils", package: "FoundationUtils"),
+                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Strings", package: "Strings"),
+                .product(name: "Colors", package: "Strings"), .product(name: "ColorEquality", package: "Strings"),
+                .product(name: "Localization", package: "Localization"), .product(name: "ColorPalette", package: "ColorPalette"),
+                .product(name: "Postbox", package: "Postbox"), .product(name: "SwiftSignalKit", package: "SSignalKit"),
+                .product(name: "TelegramCore", package: "TelegramCore"),
+            ],
+            exclude: ["Loom"],
+            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "InputViewTests",
-            dependencies: ["InputView"]),
+            dependencies: ["InputView", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUIShared", package: "Loom")]),
     ]
 )

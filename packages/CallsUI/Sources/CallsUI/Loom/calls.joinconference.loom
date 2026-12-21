@@ -3,21 +3,31 @@ meta button = "GroupCall.Join.Title"
 meta returnKey = "primary"
 meta analytics = "group_call.conference_invitation"
 
-import calls
 import ui
 
 state hasInviter = false
-state names = []
-state avatars = []
+state participants = []
 state submitted = false
+
+func participantName(peer) {
+    let user = peer.user
+    if user == nil { return peer.title ? peer.title : " " }
+    if user.anonymous { return l10n("ChatList.AuthorHidden") }
+    if user.firstName { return user.firstName }
+    if user.lastName { return user.lastName }
+    if user.phone { return user.phone }
+    return user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " "
+}
+
+func participantNames() = map(participants, p => participantName(p))
+func participantAvatars() = map(slice(participants, 0, 3), p => "peer:" + p.id + ":letters:" + str(35 / 3 + 3))
 
 func joinedText(names) = count(names) == 0 ? l10n("GroupCall.Join.None") : count(names) == 1 ? l10n("GroupCall.Join.Single", names[0]) : count(names) == 2 ? l10n("GroupCall.Join.Double", names[0], names[1]) : l10n("GroupCall.Join.Multiple", names[0], names[1], l10n("GroupCall.Join.Multiple.Others_other", count(names) - 2))
 
 on primary() {
     if !submitted {
         submitted = true
-        calls.joinConference()
-        ui.done()
+        ui.done(true)
     }
 }
 
@@ -27,24 +37,25 @@ FillScreen(bottom: 0) {
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     ZStack {
-                        Rect().frame(width: 80, height: 80).background(.accent).cornerRadius(40, curve: "continuous")
-                        Image("icon.joinGroupCall")
+                        Surface(role: .accent, shape: .smoothCapsule) {}.frame(width: 80, height: 80)
+                        Icon(name: "theme:Icon_JoinGroupCall:accentText")
                     }
                 }.padding(top: 15, bottom: 15)
-                Text(l10n("Call.GroupCall")).font(.title).color(.text).textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
-                Text(l10n("GroupCall.InviteLinks.Invited")).font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
-                VStack(spacing: 0) { Rect().frame(height: 1).fillWidth().background(.separator) }.padding(h: pageInset, bottom: 19).fillWidth()
+                Label(text: l10n("Call.GroupCall"), role: .heading).textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
+                Label(text: l10n("GroupCall.InviteLinks.Invited")).markdown("medium").textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
+                VStack(spacing: 0) { Separator().frame(height: 1).fillWidth() }.padding(h: pageInset, bottom: 19).fillWidth()
+                let avatars = participantAvatars()
                 if count(avatars) > 0 {
                     VStack(spacing: 0) {
-                        ZStack(alignment: .topLeading) {
-                            for a, i in avatars key a { Image(a).frame(width: 35, height: 35).offset(x: i * 15).accessibility(role: "none") }
-                        }.frame(width: 35 + (count(avatars) - 1) * 15, height: 35).id("avatars")
+                        AvatarStack(images: avatars, size: 35, step: 15, cut: 15).id("avatars")
                     }.padding(bottom: 20)
                 }
-                Text(joinedText(names)).font(.body).color(.text).markdown("medium").padding(h: pageInset, bottom: 20)
+                Label(text: joinedText(participantNames())).markdown("medium").padding(h: pageInset, bottom: 20)
             }.fillWidth().pixelCenter("round")
-            ImageButton(image: "icon.joinGroupCallClose", width: 36, height: 36, scale: 1.03, hardImage: true).glass(radius: 999, interactive: true)
-                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("close").margin(top: 10, leading: 10)
+            CallPanel(kind: "glassButton") {
+                ImageButton(image: "icon.joinGroupCallClose", width: 36, height: 36, scale: 1.03, hardImage: true)
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("close")
+            }.margin(top: 10, leading: 10)
         }.fillWidth()
     }
 }

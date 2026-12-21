@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "LocalAnimations", targets: ["LocalAnimations"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
@@ -19,6 +20,7 @@ let package = Package(
         .target(
             name: "LocalAnimations",
             dependencies: [
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),

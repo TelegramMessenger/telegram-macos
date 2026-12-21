@@ -1,0 +1,168 @@
+import Foundation
+import Postbox
+import TelegramCore
+import XCTest
+@testable import ChatExportUI
+
+final class ChatExportHtmlWriterTests: XCTestCase {
+    func testExportPreservesPaginationGroupingAndEscaping() throws {
+        let directory = try makeDirectory()
+        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "A & <B>", initials: "<A>", subtitle: "2 \"people\"", messagesPerPage: 2)
+        let timestamp: Int32 = 1_700_000_000
+        let author = PeerId(1)
+        var message = ExportMessageModel(
+            id: 1, timestamp: timestamp, authorId: author, authorName: "{{title}} & <A>",
+            colorIndex: 1, initials: "<A>", textHtml: "<b>Rendered text</b>", forwardedFrom: "B & C",
+            replyToId: 20, viaBot: "bot<1>", editedSuffix: "<edited>",
+            media: [
+                .photo(src: "a&b.jpg", width: 640, height: 480),
+                .webpage(siteName: "Site & Co", title: "<Preview>", text: nil, url: "invalid:example", photo: nil, accent: nil),
+                .poll(question: "Choice <A>?", options: ["A & B", "C"], total: "2 votes", closed: true, anonymous: true),
+            ],
+            reactions: [("<3", 2)], signature: "Signed & sealed"
+        )
+        try writer.begin()
+        try writer.appendMessage(message)
+        message.id = 2
+        message.timestamp += 1
+        try writer.appendMessage(message)
+        try writer.appendService(id: 3, html: "<i>Service text</i>", timestamp: timestamp + 2)
+        let firstPage = try writer.finish()
+
+        XCTAssertEqual(firstPage.lastPathComponent, "messages.html")
+        let first = try String(contentsOf: firstPage, encoding: .utf8)
+        let second = try String(contentsOf: directory.appendingPathComponent("messages2.html"), encoding: .utf8)
+
+        XCTAssertTrue(first.contains("<title>A &amp; &lt;B&gt;</title>"))
+        XCTAssertTrue(first.contains("<div class=\"subtitle details\">2 &quot;people&quot;</div>"))
+        XCTAssertTrue(first.contains("{{title}} &amp; &lt;A&gt; <span class=\"details\">via @bot&lt;1&gt;</span>"))
+        XCTAssertTrue(first.contains("class=\"message default clearfix joined\" id=\"message2\""))
+        XCTAssertTrue(first.contains("href=\"#go_to_message20\" onclick=\"return GoToMessage(20)\""))
+        XCTAssertTrue(first.contains("<b>Rendered text</b>"))
+        XCTAssertTrue(first.contains("src=\"a&amp;b.jpg\" style=\"width: 320px; height: 240px\""))
+        XCTAssertTrue(first.contains("<div class=\"webpage_preview clearfix\">"))
+        XCTAssertFalse(first.contains("href=\"invalid:example\""))
+        XCTAssertTrue(first.contains("Anonymous poll, Final results"))
+        XCTAssertTrue(first.contains("<span class=\"emoji\">&lt;3</span><span class=\"count\">2</span>"))
+        XCTAssertTrue(first.contains("<a href=\"messages2.html\">Next messages</a>"))
+        XCTAssertTrue(second.contains("<a href=\"messages.html\">Previous messages</a>"))
+        XCTAssertTrue(second.contains("class=\"message service\" id=\"message3\""))
+        XCTAssertTrue(second.contains("<i>Service text</i>"))
+        XCTAssertFalse(second.contains("Next messages"))
+    }
+
+    func testOverviewPagesLoadThemedAssetsAndRespectEscaping() throws {
+        let directory = try makeDirectory()
+        let colors = ExportThemeColors(
+            background: "#010101", text: "#020202", secondaryText: "#030303", accent: "#040404",
+            link: "#050505", surface: "#060606", border: "#070707"
+        )
+        let writer = ExportOverviewWriter(baseURL: directory, themeColors: colors)
+        try writer.writeAssets()
+        writer.writeIndex(
+            fileName: "export_results.html", title: "Export <", accountName: "A & B",
+            accountAvatarSrc: nil, accountColorIndex: 2, accountInitials: "A &",
+            menu: [.init(title: "Chats", counter: "1", href: "chats.html?a=1&b=2")],
+            chatsHeader: "Recent <", chats: [.init(colorIndex: 2, initials: "A", title: "{{body}}", subtitle: "Private", info: ["1 message"])]
+        )
+        writer.writeChatsPane(
+            fileName: "chats.html", title: "Chats <",
+            chats: [.init(colorIndex: 1, initials: "C", title: "Chat & test", subtitle: nil, messagesHref: "chat/messages.html", photoSrc: nil)]
+        )
+
+        let index = try String(contentsOf: directory.appendingPathComponent("export_results.html"), encoding: .utf8)
+        let chats = try String(contentsOf: directory.appendingPathComponent("chats.html"), encoding: .utf8)
+        let css = try String(contentsOf: directory.appendingPathComponent("css/style.css"), encoding: .utf8)
+        let script = try String(contentsOf: directory.appendingPathComponent("js/script.js"), encoding: .utf8)
+        XCTAssertTrue(index.contains("<title>Export &lt;</title>"))
+        XCTAssertTrue(index.contains("chats.html?a=1&amp;b=2"))
+        XCTAssertTrue(index.contains("<div class=\"name bold\">{{body}}</div>"))
+        XCTAssertTrue(chats.contains("class=\"dialog clearfix active\""))
+        XCTAssertTrue(chats.contains("name=\"chat_frame\" src=\"chat/messages.html\""))
+        XCTAssertTrue(chats.contains("Chat &amp; test"))
+        XCTAssertTrue(css.contains("html, body { background-color: #010101; }"))
+        XCTAssertTrue(css.contains(".webpage_preview { border-left-color: #040404; }"))
+        XCTAssertTrue(script.contains("function GoToMessage("))
+        XCTAssertTrue(script.contains("a.photo_wrap, a.sticker_wrap, a.video_file_wrap, a.animated_wrap"))
+    }
+
+    func testEntitiesHtmlAndJsonSegmentationAndEscaping() {
+        XCTAssertEqual(ChatExportHtmlWriter.renderEntities(text: "", entities: []), "")
+        XCTAssertTrue(ChatExportHtmlWriter.textEntitiesJSON(text: "", entities: []).isEmpty)
+
+        let text = "Hi <b>\n@user #tag'\" /cmd\\x example.com\nlet x = 1\n"
+        let entities: [MessageTextEntity] = [
+            MessageTextEntity(range: 0 ..< 6, type: .Bold),
+            MessageTextEntity(range: 3 ..< 6, type: .Italic),
+            MessageTextEntity(range: 7 ..< 12, type: .Mention),
+            MessageTextEntity(range: 13 ..< 19, type: .Hashtag),
+            MessageTextEntity(range: 20 ..< 26, type: .BotCommand),
+            MessageTextEntity(range: 27 ..< 38, type: .Url),
+            MessageTextEntity(range: 39 ..< 48, type: .Pre(language: "swift\"1")),
+        ]
+        let html = ChatExportHtmlWriter.renderEntities(text: text, entities: entities)
+        XCTAssertTrue(html.contains("<strong>Hi </strong><strong><em>&lt;b&gt;</em></strong><br>"))
+        XCTAssertTrue(html.contains("<a href=\"https://t.me/user\">@user</a>"))
+        XCTAssertTrue(html.contains("ShowHashtag('tag\\&#39;\\&quot;')"))
+        XCTAssertTrue(html.contains("ShowBotCommand('cmd\\\\x')"))
+        XCTAssertTrue(html.contains("<a href=\"http://example.com\">example.com</a>"))
+        XCTAssertTrue(html.contains("<pre><code class=\"language-swift&quot;1\">let x = 1</code></pre>"))
+
+        let runs = ChatExportHtmlWriter.textEntitiesJSON(text: text, entities: entities)
+        XCTAssertEqual(runs.count, 13)
+        XCTAssertEqual(runs[0]["type"] as? String, "bold")
+        XCTAssertEqual(runs[1]["type"] as? String, "italic")
+        XCTAssertEqual(runs[3]["type"] as? String, "mention")
+        XCTAssertEqual(runs[11]["type"] as? String, "pre")
+        XCTAssertEqual(runs[11]["language"] as? String, "swift\"1")
+
+        XCTAssertEqual(ChatExportHtmlWriter.escapePlain("a&b<c>\"d\r\ne", convertNewlines: true), "a&amp;b&lt;c&gt;&quot;d<br>e")
+        XCTAssertEqual(ChatExportHtmlWriter.escapeAttribute("a&\"'<"), "a&amp;&quot;&#39;&lt;")
+        XCTAssertEqual(ChatExportHtmlWriter.escapeJavaScriptString("a'\"\\\n\r<>\u{2028}\u{2029}"), "a\\'\\\"\\\\\\n\\r\\x3C\\x3E\\u2028\\u2029")
+        XCTAssertEqual(ChatExportHtmlWriter.safeHref("https://t.me/a"), "https://t.me/a")
+        XCTAssertNil(ChatExportHtmlWriter.safeHref("javascript:alert(1)"))
+        XCTAssertEqual(ChatExportHtmlWriter.safeHref("relative/path.html"), "relative/path.html")
+    }
+
+    func testInstantPageBlocksAndRichTextHtml() {
+        let page = InstantPage(
+            blocks: [
+                .title(.plain("T & <1>")),
+                .subtitle(.bold(.plain("Sub"))),
+                .subheader(.italic(.plain("Sub2"))),
+                .heading(text: .plain("H"), level: 9),
+                .thinking(.plain("Think")),
+                .footer(.plain("Foot")),
+                .authorDate(author: .plain("Author"), date: 0),
+                .authorDate(author: .empty, date: 0),
+                .preformatted(text: .plain("a < b"), language: nil),
+                .formula(latex: "x > y"),
+                .divider,
+                .paragraph(.concat([
+                    .url(text: .plain("ok"), url: "https://t.me/\"x", webpageId: nil),
+                    .url(text: .plain("bad"), url: "javascript:x", webpageId: nil),
+                    .anchor(text: .plain("A"), name: "n"),
+                    .textBankCard(text: .plain("B")),
+                    .textHashtag(text: .plain("#h")),
+                    .textMentionName(text: .plain("M"), peerId: 7),
+                    .textDate(text: .plain("D"), date: 1, format: nil),
+                ])),
+            ],
+            media: [:], isComplete: true, rtl: false, url: "", views: nil
+        )
+        let html = ChatExportHtmlWriter.renderInstantPage(page)
+        XCTAssertTrue(html.contains("<h1>T &amp; &lt;1&gt;</h1>\n"))
+        XCTAssertTrue(html.contains("<h3><strong>Sub</strong></h3>\n<h3><em>Sub2</em></h3>\n"))
+        XCTAssertTrue(html.contains("<h6>H</h6>\n"))
+        XCTAssertTrue(html.contains("<p class=\"details\">Think</p>\n<p class=\"details\">Foot</p>\n<p class=\"details\">Author</p>\n"))
+        XCTAssertTrue(html.contains("<pre>a &lt; b</pre>\n<pre>x &gt; y</pre>\n<hr>\n"))
+        XCTAssertTrue(html.contains("<a href=\"https://t.me/&quot;x\">ok</a>badAB#hMD"))
+    }
+
+    private func makeDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        return directory
+    }
+}

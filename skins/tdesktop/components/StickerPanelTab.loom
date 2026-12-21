@@ -1,0 +1,17 @@
+component StickerPanelTab(tab, active, selectionFill, tabIcon, tabLabel) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(color(.accent, opacity: 0.16)).frame(width: 30, height: 30).cornerRadius(8).margin(leading: 3, top: 3)
+            .opacity(active ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+        if tab.kind == "pack" {
+            Media(tab.media).frame(width: 24, height: 24).margin(leading: 6, top: 6).color(.accent)
+        } else if tab.kind == "specific" {
+            Avatar(tab.media, size: 24, shape: "circle").clip(false).margin(leading: 6, top: 6)
+        } else {
+            Icon(tabIcon, size: 24).contentMode("fill").margin(leading: 6, top: 6)
+        }
+    }.frame(width: 36, height: 36).cornerRadius(8).hoverColor("chatListHover").ripple("track").id("tab." + tab.id)
+        .accessibility(tabLabel, role: "button")
+        .pressOpacity(1)
+        .onTap { emit("selectTab", tab.id) }
+        .onMenu { if tab.kind == "pack" { emit("tabMenu", tab.packId) } }
+}

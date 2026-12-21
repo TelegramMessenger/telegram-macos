@@ -1,0 +1,9 @@
+meta artwork = "MessageBubbleMask"
+
+state radius = 16
+state small = 8
+state tail = "ios"
+state incoming = false
+state neighbors = "none"
+
+MessageBubbleMask(radius: radius, small: small, tail: tail, incoming: incoming, neighbors: neighbors)

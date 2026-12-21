@@ -1,0 +1,10 @@
+import telegram
+state a = [] from telegram.messages.forDay("peer:2:42", "2025-02-29")
+state b = [] from telegram.messages.forDay("peer:2:42", "2026-11-23", 99999)
+state c = [] from telegram.search.messages("hi", "invalidFilter")
+state d = [] from telegram.chats.filtered("invalidChatFilter")
+state e = [] from telegram.chats.members("peer:2:42", "invalidRole")
+state f = [] from telegram.messages.byLink("https://example.com/a/1")
+state g = [] from telegram.savedMessages.messages("custom:notanint")
+state h = [] from telegram.calls.history("invalidScope")
+Text("")

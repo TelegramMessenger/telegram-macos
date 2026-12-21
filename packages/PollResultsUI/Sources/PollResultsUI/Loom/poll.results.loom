@@ -5,10 +5,14 @@ meta titleState = "title"
 meta subtitleState = "subtitle"
 meta ready = "data"
 
-import pollResults
+import messages
 import ui
+import dates from "telegram:dates"
 
-state data = nil from pollResults.state()
+state peerId = ""
+state messageId = 0
+state dateSettings = nil
+state data = nil from messages.pollVoters(peerId, messageId)
 state quiz = false
 state total = nil
 state ballot = []
@@ -18,8 +22,70 @@ state subtitle = ""
 state expanded = [:]
 
 func voteCount(n) = quiz ? l10n("Chat.Quiz.TotalVotes_other", n) : l10n("Chat.Poll.TotalVotes1_other", n)
+func validEmojiEntities(entities, total) = sortBy(
+    filter(
+        map(entities ?? [], e => [
+            "start": max(0, e.offset ?? 0),
+            "end": min(total, (e.offset ?? 0) + (e.length ?? 0)),
+            "fileId": e.fileId
+        ]),
+        e => e.fileId != nil && e.end > e.start
+    ),
+    "start"
+)
+func nonOverlapping(entities) = reduce(entities, [], (acc, e) => count(acc) == 0 || e.start >= acc[count(acc) - 1].end ? acc + [e] : acc)
+func emojiPartStep(acc, ch, valid) {
+    let u = utf16(ch)
+    let pos = acc.pos
+    let nextPos = pos + u
+    let idx = acc.idx < count(valid) && valid[acc.idx].end <= pos ? acc.idx + 1 : acc.idx
+    let inEntity = idx < count(valid) && pos >= valid[idx].start && pos < valid[idx].end
+    let finishedEntity = inEntity && nextPos >= valid[idx].end
+    let flushedParts = inEntity && acc.buf != "" ? acc.parts + [["text": acc.buf]] : acc.parts
+    return finishedEntity
+        ? ["pos": nextPos, "idx": idx + 1, "buf": "", "emojiBuf": "", "parts": flushedParts + [["text": acc.emojiBuf + ch, "emoji": valid[idx].fileId]]]
+        : (inEntity
+            ? ["pos": nextPos, "idx": idx, "buf": "", "emojiBuf": acc.emojiBuf + ch, "parts": flushedParts]
+            : ["pos": nextPos, "idx": idx, "buf": acc.buf + ch, "emojiBuf": "", "parts": acc.parts])
+}
+func emojiParts(text, entities) {
+    let valid = nonOverlapping(validEmojiEntities(entities, utf16(text)))
+    let final = count(valid) == 0
+        ? ["buf": text, "parts": []]
+        : reduce(range(count(text)), ["pos": 0, "idx": 0, "buf": "", "emojiBuf": "", "parts": []], (acc, i) => emojiPartStep(acc, substring(text, i, i + 1), valid))
+    return final.buf != "" ? final.parts + [["text": final.buf]] : final.parts
+}
+func splitBoldTokens(parts) = reduce(parts, [], (acc, p) =>
+    p.emoji != nil
+        ? acc + [p]
+        : reduce(split(p.text, "**") ?? [p.text], acc, (t, seg, i) => (i > 0 ? t + [["marker": true]] : t) + (seg != "" ? [["text": seg]] : []))
+)
+func appendSpan(out, item, bold) {
+    let span = item.emoji != nil
+        ? (bold ? ["text": item.text, "emoji": item.emoji, "weight": "semibold"] : ["text": item.text, "emoji": item.emoji])
+        : (bold ? ["text": item.text, "weight": "semibold"] : ["text": item.text])
+    let n = count(out)
+    let prev = n > 0 ? out[n - 1] : nil
+    return item.emoji == nil && prev != nil && prev.emoji == nil && prev.weight == span.weight
+        ? slice(out, 0, n - 1) + [mergeRecord(prev, ["text": prev.text + span.text])]
+        : out + [span]
+}
+func applyBoldTokens(tokens) {
+    let totalMarkers = count(filter(tokens, t => t.marker == true))
+    let paired = floor(totalMarkers / 2) * 2
+    let final = reduce(tokens, ["seen": 0, "spans": []], (acc, t) =>
+        t.marker == true
+            ? ["seen": acc.seen + 1, "spans": acc.spans]
+            : ["seen": acc.seen, "spans": appendSpan(acc.spans, t, (acc.seen % 2 == 1) && (acc.seen < paired))]
+    )
+    return final.spans
+}
+func pollSpans(text, entities, detectBold) {
+    let parts = emojiParts(text ?? "", entities)
+    return detectBold ? applyBoldTokens(splitBoldTokens(parts)) : parts
+}
 func percentParts(option, total) {
-    let ratio = option.voteRatio ?? 0
+    let ratio = option.voteRatio ?? ((total ?? 0) > 0 && option.votes != nil ? (option.votes * 100) / total : 0)
     let percent = ratio < 0 ? ceil(ratio) : floor(ratio)
     return ["percent": percent, "remainder": (option.votes ?? 0) * 100 - percent * (total ?? 0)]
 }
@@ -60,47 +126,32 @@ func ballotRows(choices, total) {
     return reduce(choices, [], (list, choice, index) =>
         (choice.votes ?? 0) > 0 ? list + rows(choice, index == 0, percents[index]) : list)
 }
+func voterAvatar(v) = "peer:" + v.id
+func voterDate(v) = dates.mediumDate(v.date, data.now, data.dates ?? dateSettings)
+func voterHasStatus(v) = v.verified == true || v.scam == true || v.fake == true || v.premium == true || v.emojiStatus == true
+func voterBadge(v) = !voterHasStatus(v) ? "" : (v.scam == true ? "icon.peerScam" : (v.fake == true ? "icon.peerFake" : (v.emojiStatus != true ? (v.verified == true ? "icon.peerVerified" : "icon.peerPremium") : "")))
+func voterMark(v) = voterHasStatus(v) && v.scam != true && v.fake != true && v.emojiStatus == true ? "peerStatus:" + v.id : ""
+func voterMarkWidth(v) = !voterHasStatus(v) ? 16 : 16 + (v.scam == true || v.fake == true ? 20 : 0) + (v.verified == true && v.emojiStatus == true ? 18 : 0)
+func voterLeftMark(v) = v.leftVerified == true ? "peerStatus:" + v.id + ":left" : ""
+func voterTrust(v) = v.scam == true ? l10n("VoiceOver.Common.Scam") : (v.fake == true ? l10n("VoiceOver.Common.Fake") : (v.verified == true || v.leftVerified == true ? l10n("VoiceOver.Common.Verified") : ""))
 component PollText(spans, size, lines, id) {
-    if data.canCopy {
-        Text(spans: spans).font(size: size).color(.listGray).lineLimit(lines).selectable().id(id)
-    } else {
-        Text(spans: spans).font(size: size).color(.listGray).lineLimit(lines).id(id)
-    }
+    PollResultsText(spans: spans, size: size, lines: lines, id: id, data: data)
 }
 
 component OptionHeader(option, id, percent, open) {
     HStack(spacing: 0) {
-        PollText(spans: option.text, size: 11.5, lines: 1, id: "answer-" + option.id)
-        Text(" — \(percent)%").font(.caption).color(.listGray).lineLimit(1).priority(1)
+        PollText(spans: pollSpans(option.text, option.entities, false), size: 11.5, lines: 1, id: "answer-" + option.id)
+        Label(text: " — \(percent)%", role: "footnote").lineLimit(1).priority(1)
         Spacer().frame(width: 14)
         Spacer()
         if open {
-            Text(l10n("PollResults.Collapse")).font(.caption).color(.listGray).lineLimit(1).textAlign(.center).priority(1).markdown()
+            Label(text: l10n("PollResults.Collapse"), role: "footnote").lineLimit(1).textAlign(.center).priority(1).markdown()
                 .onLink { expanded[option.id] = false }.id("collapse-" + option.id)
         } else {
-            Text(voteCount(option.votes)).font(.caption).color(.listGray).lineLimit(1).textAlign(.center).priority(1)
+            Label(text: voteCount(option.votes), role: "footnote").lineLimit(1).textAlign(.center).priority(1)
         }
-    }.pixelCenter("round").padding(h: 34).frame(height: 30).fillWidth().background(.background).id(id)
+    }.pixelCenter("round").padding(h: 34).frame(height: 30).fillWidth().id(id)
         .onMenu { emit("copyMenu", option.id) }
-}
-
-component Placeholder() {
-    HStack(spacing: 10) {
-        Circle().fill(.surface).frame(width: 32, height: 32)
-        Rect().fill(.surface).frame(width: 50, height: 10).cornerRadius(5)
-        Rect().fill(.surface).frame(width: 50, height: 10).cornerRadius(5)
-        Spacer()
-    }.padding(leading: 10).frame(height: 46).fillWidth().accessibility(l10n("VoiceOver.Common.Loading"))
-}
-
-component MoreVoters(option, count, enabled) {
-    Row(id: "more-" + option.id, height: 41, enabled: enabled) {
-        ZStack(alignment: .leading) {
-            Image(enabled ? "icon.chatSearchUp" : "icon.chatSearchUpDisabled").mask("thumb").margin(leading: 4)
-        }.frame(width: 52)
-        Text(l10n("PollResults.LoadMore_other", count)).font(.row).color(enabled ? .accent : .secondary).lineLimit(1).margin(top: -1)
-        Spacer()
-    }.pixelCenter("round").onTap { if enabled { emit("moreVoters", option.id) } }
 }
 
 component Voters(option, open) {
@@ -112,7 +163,7 @@ component Voters(option, open) {
     let more = remaining(option, page, visibleCount, placeholders)
     if placeholders {
         Card(trailing: 0) {
-            for index in range(placeholderCount(option)) key index { Placeholder().id("placeholder-\(option.id)-\(index)") }
+            for index in range(placeholderCount(option)) key index { PollResultsPlaceholder().id("placeholder-\(option.id)-\(index)") }
             if more > 0 { MoreVoters(option: option, count: more, enabled: false) }
         }
     } else if visibleCount > 0 {
@@ -120,11 +171,11 @@ component Voters(option, open) {
             List(spacing: 0) {
                 for voter, index in voters key voter.id {
                     let id = "voter-\(option.id)-\(voter.id)"
-                    let trust = voter.trustKey == "" ? "" : l10n(voter.trustKey)
-                    PeerRow(id: id, avatar: voter.avatar, title: voter.name, value: voter.date, badge: voter.badge, mark: voter.mark, markWidth: voter.markWidth, leftMark: voter.leftMark, trust: trust, height: 46, photo: 32)
+                    let leftMark = voterLeftMark(voter)
+                    PeerRow(id: id, avatar: voterAvatar(voter), title: voter.name, value: voterDate(voter), badge: voterBadge(voter), mark: voterMark(voter), markWidth: voterMarkWidth(voter), leftMark: leftMark, trust: voterTrust(voter), height: 46, photo: 32)
                         .onTap { ui.done(voter.id) }
                     if index < visibleCount - 1 || canLoadMore {
-                        RowSeparator(inset: voter.leftMark == "" ? 42 : 60)
+                        RowSeparator(inset: leftMark == "" ? 42 : 60)
                     } else {
                         Spacer().frame(height: 1)
                     }
@@ -139,13 +190,27 @@ component Voters(option, open) {
             }
         }
         if more > 0 && !canLoadMore {
-            MoreVoters(option: option, count: more, enabled: true)
-                .background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().margin(h: pageInset)
+            Surface(role: "card", shape: "cardBottom") {
+                MoreVoters(option: option, count: more, enabled: true)
+            }.fillWidth().clip().margin(h: pageInset)
         }
     }
 }
 
-on appear() {
+on appear() { emit("showBallot") }
+
+on change(name) {
+    if name == "data" && data.question.options != nil && ballot != data.question.options {
+        emit("showBallot")
+    }
+}
+
+on showBallot() {
+    if data.question.options != nil {
+        ballot = data.question.options
+        quiz = data.question.quiz
+        total = data.question.total
+    }
     title = quiz ? "PollResults.Title.Quiz" : "PollResults.Title.Poll"
     subtitle = voteCount(total ?? 0)
     if focus != nil { ui.reveal("option-" + focus) }
@@ -156,7 +221,7 @@ on copyMenu(id) {
 }
 
 on copyField(id) {
-    if data.canCopy { pollResults.copy(id) }
+    if data.canCopy { messages.copyPollText(peerId, messageId, id) }
 }
 
 on moreVoters(id) {
@@ -166,23 +231,25 @@ on moreVoters(id) {
         let voters = visible(page, expanded[id] ?? false)
         if !showsPlaceholders(page) && remaining(choice, page, count(voters), false) > 0 {
             expanded[id] = true
-            if page.canLoadMore && !page.loading { pollResults.loadMore(id) }
+            if page.canLoadMore && !page.loading { messages.loadPollVoters(peerId, messageId, id) }
         }
     }
 }
 
-ScrollView {
+FillScreen(bottom: 0) {
     if data != nil {
         SectionGap().frame(height: 20)
         VStack(alignment: .leading) {
-            PollText(spans: data.question, size: 18, lines: 0, id: "question-text")
+            PollText(spans: pollSpans(data.question.text, data.question.entities, true), size: 18, lines: 0, id: "question-text")
         }.padding(h: pageInset, top: 4, bottom: 2).fillWidth().id("question").onMenu { emit("copyMenu", "question") }
         List(spacing: 0) {
             for row in ballotRows(ballot, total) key row.id {
                 if row.kind == "gap" {
                     SectionGap().frame(height: row.first ? 16 : 20)
                 } else if row.kind == "header" {
-                    OptionHeader(option: row.option, id: row.id, percent: row.percent, open: expanded[row.option.id] ?? false).sticky()
+                    Surface(role: "page") {
+                        OptionHeader(option: row.option, id: row.id, percent: row.percent, open: expanded[row.option.id] ?? false)
+                    }.fillWidth().sticky()
                 } else {
                     Voters(option: row.option, open: expanded[row.option.id] ?? false)
                 }
@@ -190,4 +257,4 @@ ScrollView {
         }
         SectionGap()
     }
-}.background(.background).fillHeight()
+}

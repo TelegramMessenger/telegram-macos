@@ -1,4 +1,3 @@
-#if canImport(AppKit)
 import AppKit
 import XCTest
 @testable import RichTextEditorViews
@@ -12,9 +11,9 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         var kind: String?
     }
 
-    private func canvas(_ blocks: [CanvasModelBlock]) -> DocumentCanvasView {
-        let canvas = DocumentCanvasView()
-        canvas.mediaBlockViewProvider = { kind, id, spoiler, width in
+    private func canvas(_ blocks: [CanvasModelBlock]) -> DocumentCanvasSession {
+        let canvas = DocumentCanvasSession()
+        canvas.mediaBlockViewProvider = hostedBlocks { kind, id, spoiler, width in
             let view = Preview(frame: CGRect(x: 0, y: 0, width: width, height: 100))
             view.mediaIDs = [id]
             view.spoilers = [spoiler]
@@ -24,13 +23,13 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         canvas.mediaGroupMosaic = { ids, width in
             ids.indices.map { CGRect(x: 0, y: CGFloat($0) * 60, width: width, height: 60) }
         }
-        canvas.mediaGroupTileProvider = { id, spoiler, size in
+        canvas.mediaGroupTileProvider = hostedTiles { id, spoiler, size in
             let view = Preview(frame: CGRect(origin: .zero, size: size))
             view.mediaIDs = [id]
             view.spoilers = [spoiler]
             return view
         }
-        canvas.mediaGroupSliderProvider = { ids, width in
+        canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, _, width, _ in
             let view = Preview(frame: CGRect(x: 0, y: 0, width: width, height: 150))
             view.mediaIDs = ids
             return view
@@ -41,12 +40,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         return canvas
     }
 
-    private func layout(_ canvas: DocumentCanvasView) {
-        canvas.layoutSubtreeIfNeeded()
-        canvas.layoutSubtreeIfNeeded()
-    }
-
-    private func undoManager(_ canvas: DocumentCanvasView) -> UndoManager {
+    private func undoManager(_ canvas: DocumentCanvasSession) -> UndoManager {
         let manager = UndoManager()
         manager.groupsByEvent = false
         canvas.undoManagerOverride = manager
@@ -71,14 +65,14 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         let canvas = canvas([single()])
         let manager = undoManager(canvas)
         var removed: [NSView] = []
-        canvas.mediaBlockViewWillRemove = { removed.append($0) }
+        canvas.mediaBlockViewWillRemove = { removed.append($0.view) }
         let original = try XCTUnwrap(canvas.mediaBlockViews["single"])
-        let overlay = try XCTUnwrap(original.interactionView)
+        let selectionKey = try XCTUnwrap(original.selectionKey)
         edit(manager) { canvas.replaceMedia(blockID: "single", newMediaID: "b") }
         layout(canvas)
         XCTAssertEqual((canvas.mediaBlockViews["single"]?.view as? Preview)?.mediaIDs, ["b"])
         XCTAssertNil(original.view.superview)
-        XCTAssertNil(overlay.superview)
+        XCTAssertEqual(canvas.mediaSelectionSurface?.selectionFrame(selectionKey), canvas.mediaBlockViews["single"]?.view.frame)
         manager.undo()
         layout(canvas)
         XCTAssertEqual((canvas.mediaBlockViews["single"]?.view as? Preview)?.mediaIDs, ["a"])
@@ -112,6 +106,22 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         XCTAssertEqual((canvas.mediaBlockViews["single"]?.view as? Preview)?.kind, "video")
     }
 
+    func test_convertSpoileredSingleToGroupCarriesItsMediaAndUndoes() throws {
+        let canvas = canvas([.media(MediaBlock(id: BlockID("single"), kind: .image, mediaID: "a",
+                                               caption: [TextRun(text: "Cap")], spoiler: true))])
+        let manager = undoManager(canvas)
+        edit(manager) { canvas.convertMediaToGroup(blockID: BlockID("single"), addingMediaIDs: ["b"]) }
+        let group = try XCTUnwrap(canvas.boxes.first as? MediaGroupBlockBox)
+        XCTAssertEqual(group.mediaIDs, ["a", "b"])
+        XCTAssertEqual(group.spoilers.first, true)
+        XCTAssertEqual(group.caption.attributedString.string, "Cap")
+        manager.undo()
+        let restored = try XCTUnwrap(canvas.boxes.first as? MediaBlockBox)
+        XCTAssertEqual(restored.mediaID, "a")
+        XCTAssertTrue(restored.spoiler)
+        XCTAssertEqual(restored.caption.attributedString.string, "Cap")
+    }
+
     func test_captionUndoAndSnapshotReuseUnchangedPreviews() throws {
         let canvas = canvas([single(), group(.collage)])
         let manager = undoManager(canvas)
@@ -137,12 +147,12 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         var removed = 0
         canvas.mediaBlockViewWillRemove = { _ in removed += 1 }
         let provider = canvas.mediaBlockViewProvider
-        canvas.mediaBlockViewProvider = { _, _, _, _ in nil }
+        canvas.mediaBlockViewProvider = hostedBlocks { _, _, _, _ in nil }
         canvas.setModelBlocks([single("missing")], width: 400)
         layout(canvas)
         XCTAssertNil(canvas.mediaBlockViews["single"])
         XCTAssertNil(old.view.superview)
-        XCTAssertNil(old.interactionView?.superview)
+        XCTAssertNil(canvas.mediaSelectionSurface?.selectionFrame("single:single"))
         XCTAssertEqual(removed, 1)
         canvas.mediaBlockViewProvider = provider
         canvas.syncMediaBlockViews()
@@ -203,7 +213,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         let canvas = canvas([group(.slideshow)])
         let manager = undoManager(canvas)
         var removed: [NSView] = []
-        canvas.mediaBlockViewWillRemove = { removed.append($0) }
+        canvas.mediaBlockViewWillRemove = { removed.append($0.view) }
         edit(manager) { canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"]) }
         layout(canvas)
         XCTAssertEqual((canvas.mediaGroupTileViews["group#slider"]?.view as? Preview)?.mediaIDs, ["a", "b", "c"])
@@ -240,16 +250,16 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
     func test_sliderUnavailableReplacementDropsStaleViewAndRetries() throws {
         let canvas = canvas([group(.slideshow)])
         let original = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"])
-        let provider = canvas.mediaGroupSliderProvider
+        let provider = canvas.mediaGroupSliderUpdateProvider
         var removed = 0
         canvas.mediaBlockViewWillRemove = { _ in removed += 1 }
-        canvas.mediaGroupSliderProvider = { _, _ in nil }
+        canvas.mediaGroupSliderUpdateProvider = nil
         canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"])
         layout(canvas)
         XCTAssertNil(canvas.mediaGroupTileViews["group#slider"])
         XCTAssertNil(original.view.superview)
         XCTAssertEqual(removed, 1)
-        canvas.mediaGroupSliderProvider = provider
+        canvas.mediaGroupSliderUpdateProvider = provider
         canvas.syncMediaGroupViews()
         XCTAssertEqual((canvas.mediaGroupTileViews["group#slider"]?.view as? Preview)?.mediaIDs, ["a", "b", "c"])
         XCTAssertEqual(removed, 1)
@@ -258,7 +268,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
     func test_groupKindAndDeletionTearDownHostedPreviewsOnce() {
         let canvas = canvas([group(.slideshow)])
         var removed: [NSView] = []
-        canvas.mediaBlockViewWillRemove = { removed.append($0) }
+        canvas.mediaBlockViewWillRemove = { removed.append($0.view) }
         canvas.setMediaGroupKind(groupID: BlockID("group"), kind: .collage)
         layout(canvas)
         XCTAssertNil(canvas.mediaGroupTileViews["group#slider"])
@@ -266,7 +276,8 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         canvas.setMediaGroupKind(groupID: BlockID("group"), kind: .slideshow)
         layout(canvas)
         XCTAssertEqual(removed.count, 3)
-        XCTAssertTrue(canvas.mediaGroupOverlays.isEmpty)
+        XCTAssertNil(canvas.mediaSelectionSurface?.selectionFrame("collage:group#0"))
+        XCTAssertNil(canvas.mediaSelectionSurface?.selectionFrame("collage:group#1"))
         canvas.removeMediaBlock(id: BlockID("group"))
         layout(canvas)
         XCTAssertEqual(removed.count, 4)
@@ -277,7 +288,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
     func test_canvasDeinitTearsDownSingleCollageAndSlider() {
         for kind in [MediaGroupKind.collage, .slideshow] {
             var removed = 0
-            weak var released: DocumentCanvasView?
+            weak var released: DocumentCanvasSession?
             autoreleasepool {
                 let canvas = canvas([single(), group(kind)])
                 released = canvas
@@ -288,4 +299,3 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         }
     }
 }
-#endif

@@ -1,0 +1,64 @@
+test "story content uses the frame for fitting and the layout size for container bounds" {
+    handle("placeContent", args: [["frameWidth": 800, "frameHeight": 700, "pixelScale": 2, "layoutWidth": 800, "layoutHeight": 690, "input": "channel", "mediaWidth": 360, "mediaHeight": 640]])
+    expect(state("contentPlacement").input == ["x": 0, "y": 590, "w": 331, "h": 30])
+    expect(state("contentPlacement").container == ["x": 234.5, "y": 20, "w": 331, "h": 690])
+    expect(state("contentPlacement").media == ["x": 0, "y": 0, "w": 331, "h": 590])
+    handle("placeContent", args: [["frameWidth": 800, "frameHeight": 700, "pixelScale": 1, "layoutWidth": 390, "layoutHeight": 690, "input": "reply", "mediaWidth": 360, "mediaHeight": 640, "recording": true]])
+    expect(state("contentPlacement").container == ["x": 215, "y": 20, "w": 370, "h": 690])
+    expect(state("contentPlacement").media == ["x": 19.5, "y": 0, "w": 331, "h": 590])
+}
+
+test "story reaction overlay keeps the native rounded center and upward offset" {
+    handle("placeReaction", args: [801, 701])
+    expect(state("reactionPlacement") == ["x": 251, "y": 151, "w": 300, "h": 300])
+    handle("placeReaction", args: [299, 299])
+    expect(state("reactionPlacement") == ["x": -1, "y": -51, "w": 300, "h": 300])
+}
+
+test "media menus anchor above the area without rounding or clamping" {
+    handle("placeAreaMenu", args: [360, 640, 50, 50, 10])
+    expect(state("areaMenuPlacement") == ["x": 172.0, "y": 272.0, "w": 16, "h": 16])
+    handle("placeAreaMenu", args: [331, 590, 25, 5, 10])
+    expect(state("areaMenuPlacement").x == 74.75)
+    expect(state("areaMenuPlacement").y == -16)
+}
+
+test "Story subscriptions keep seen peers in place and append newly unseen peers" {
+    set(previousPeers: ["c", "b"])
+    handle("orderSubscriptions", args: [[["id": "b", "unseen": true, "index": 0], ["id": "c", "unseen": false, "index": 1]], ["id": "a", "pending": true, "index": -1], nil, "a", false, false])
+    expect(subscriptionIndices == [-1, 0] && unseenOnly)
+    handle("orderSubscriptions", args: [[["id": "c", "unseen": true, "index": 0], ["id": "b", "unseen": false, "index": 1]], ["id": "a", "index": -1], "b", "a", false, false])
+    expect(subscriptionIndices == [-1, 1, 0])
+}
+
+test "Opening a seen peer includes seen neighbors and hidden lists omit the account" {
+    handle("orderSubscriptions", args: [[["id": "b", "index": 0, "unseen": false], ["id": "c", "index": 1, "unseen": true], ["id": "b", "index": 2, "unseen": true]], ["id": "a", "index": -1], "b", "a", false, true])
+    expect(subscriptionIndices == [0, 1] && !unseenOnly)
+}
+
+test "story input priority follows live, bot, channel, service, premium, owner and ordinary replies" {
+    handle("selectInput", args: [["live": true, "bot": true, "channel": true, "service": true, "mine": true]])
+    expect(state("inputKind") == "live")
+    handle("selectInput", args: [["bot": true, "channel": true, "service": true, "mine": true]])
+    expect(state("inputKind") == "bot")
+    handle("selectInput", args: [["channel": true]])
+    expect(state("inputKind") == "channel")
+    handle("selectInput", args: [["channel": true, "supergroup": true]])
+    expect(state("inputKind") == "reply")
+    handle("selectInput", args: [["service": true, "premiumRequired": true, "mine": true]])
+    expect(state("inputKind") == "unavailable")
+    handle("selectInput", args: [["premiumRequired": true, "mine": true]])
+    expect(state("inputKind") == "premium")
+    handle("selectInput", args: [["premiumRequired": true, "premium": true]])
+    expect(state("inputKind") == "reply")
+    handle("selectInput", args: [["mine": true]])
+    expect(state("inputKind") == "mine")
+    handle("selectInput", args: [["mine": false]])
+    expect(state("inputKind") == "reply")
+}
+
+test "bot stories have a smaller inset and no footer" {
+    handle("placeContent", args: [["frameWidth": 800, "frameHeight": 700, "pixelScale": 2, "layoutWidth": 800, "layoutHeight": 690, "input": "bot", "mediaWidth": 360, "mediaHeight": 640]])
+    expect(state("contentPlacement").media.h == 650)
+    expect(state("contentPlacement").input.h == 0)
+}

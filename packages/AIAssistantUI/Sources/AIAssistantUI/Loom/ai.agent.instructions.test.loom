@@ -1,0 +1,17 @@
+test "save shakes empty instructions, even while saving" {
+    set(instructions: "")
+    tap("save")
+    expectCall("ui.shake", args: ["instructions"], count: 1)
+    set(saving: true)
+    tap("save")
+    expectCall("ui.shake", args: ["instructions"], count: 2)
+}
+
+test "save sends the trimmed instructions once" {
+    set(instructions: " Be brief. ")
+    tap("save")
+    expectCall("ai.saveAgent", args: ["saved", 7, "Researcher", "Be brief.", nil], count: 1)
+    expect(state("saving"))
+    tap("save")
+    expectCall("ai.saveAgent", count: 1)
+}

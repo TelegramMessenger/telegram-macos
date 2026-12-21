@@ -1,0 +1,17 @@
+component AudioTrackCover(artwork, state = "idle") {
+    ZStack {
+        Circle().frame(width: 36, height: 36).background("accentFill")
+        if artwork != nil {
+            Image(artwork).frame(width: 36, height: 36).cornerRadius(18).clip()
+            Circle().frame(width: 36, height: 36).background("black@0.35")
+        }
+        if state == "playing" {
+            HStack(spacing: 4) {
+                Rect().fill("white").frame(width: 4, height: 14)
+                Rect().fill("white").frame(width: 4, height: 14)
+            }
+        } else {
+            Path("M0 0L13 8L0 16Z").fill("white").frame(width: 13, height: 16).offset(x: 1)
+        }
+    }.frame(width: 36, height: 36).cornerRadius(18).clip().hoverColor("black@0.08").ripple("white@0.18")
+}

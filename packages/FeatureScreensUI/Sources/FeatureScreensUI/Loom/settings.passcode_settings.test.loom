@@ -1,0 +1,30 @@
+test "turning on installs a passcode" {
+    scenario("default")
+    tap("turnOn")
+    expectCall("ui.open", args: ["settings.passcode", ["mode": "install", "enabled": false, "installsForWallet": false], "push"], count: 1)
+}
+test "rows reach the same calls" {
+    scenario("wallet")
+    tap("turnOff")
+    expectCall("ui.open", args: ["settings.passcode", ["mode": "disable", "enabled": false, "installsForWallet": false], "push"], count: 1)
+    tap("change")
+    expectCall("ui.open", args: ["settings.passcode", ["mode": "change", "enabled": false, "installsForWallet": false], "push"], count: 1)
+    tap("autoLock")
+    expectCall("ui.menu", count: 1)
+    tap("touchId")
+    expectCall("passcodeSettings.setTouchId", args: [true], count: 1)
+    tap("walletProtection")
+    expectCall("ui.open", args: ["settings.passcode", ["mode": "walletProtection", "enabled": false, "installsForWallet": false], "push"], count: 1)
+    tap("walletBiometrics")
+    expectCall("ui.open", args: ["settings.passcode", ["mode": "walletBiometrics", "enabled": true, "installsForWallet": false], "push"], count: 1)
+    handle("timeoutPicked", args: [300])
+    expectCall("passcodeSettings.setTimeout", args: [300], count: 1)
+    expectEvent("open", count: 0)
+    expectEvent("toggle", count: 0)
+}
+test "a wallet without protection data ignores taps" {
+    scenario("nobio")
+    expect(element("walletProtection").exists)
+    expectCall("ui.open", count: 0)
+    expectEvent("disabled", count: 0)
+}

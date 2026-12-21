@@ -1,0 +1,3 @@
+component UpdateShine(radius) {
+    Glare(radius: radius)
+}

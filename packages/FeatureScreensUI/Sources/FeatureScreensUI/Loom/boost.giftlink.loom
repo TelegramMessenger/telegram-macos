@@ -1,0 +1,184 @@
+title "GiftLink.Title"
+meta presentation = "modal"
+meta widthState = "viewportWidth"
+meta closeButton = true
+meta returnKey = "primary"
+meta button = "GiftLink.UseLink"
+meta buttonState = "button"
+meta analytics = "boosts.gift_link"
+meta ready = "data"
+
+import account
+import boosts
+import dates from "telegram:dates"
+import navigate
+import peers
+import text
+import ui
+
+state code = nil
+state me = nil from account.me()
+state prefix = nil from account.config("me_url_prefix")
+state people = nil from peers.list(code == nil ? [] : filter([code.fromPeerId, code.toPeerId], id => id != nil))
+state data = ["ready": false]
+state viewportWidth = 340
+state button = ["title": "GiftLink.UseLink", "enabled": true]
+
+func duration() = data.months == 12 ? l10n("GiftLink.PremiumDuration.Year") : l10n("GiftLink.PremiumDuration.Months", data.months)
+func hasSender() = data.fromPeerId != nil
+func hasRecipient() = data.toPeerId != nil
+func isRecipient() = hasRecipient() && data.toPeerId == data.accountPeerId
+func canUse() = data.ready && data.usedDate == nil && (!hasRecipient() || isRecipient())
+func showsLink() = hasSender() || isRecipient()
+func headerText() = showsLink() ? (data.usedDate == nil ? l10n("GiftLink.Info.NotUsed") : l10n("GiftLink.Info.Used")) : duration()
+func reasonText() = data.isGiveaway
+    ? (hasRecipient() ? l10n("GiftLink.Row.Reason.Giveaway") : l10n("GiftLink.Row.Reason.Giveaway.Incomplete"))
+    : (hasSender() ? l10n("GiftLink.Row.Reason.Gift") : l10n("GiftLink.Row.Reason.Gift.JustGift"))
+func titles() = filter([data.from != nil ? l10n("GiftLink.Row.From") : nil, l10n("GiftLink.Row.To"), l10n("GiftLink.Row.Gift"), l10n("GiftLink.Row.Reason"), l10n("GiftLink.Row.Date")], t => t != nil)
+func columnMaxWidth(viewport) = max(0.0, viewport / 1.5 - 40)
+func titleSize(measured) = ["width": measured[0], "height": measured[1]]
+func titleSizes(titles, maxWidth) = map(titles, title => titleSize(text.measure(title, 13, maxWidth)))
+func columnWidthFrom(sizes) = reduce(sizes ?? [], 0.0, (best, size) => max(best, size.width ?? 0)) + 20
+func valueMaxWidth(viewport, column, isPeer) = max(0.0, viewport - column - 60 - (isPeer ? 25 : 0))
+func rowHeight(leftHeight, rightHeight) = leftHeight + 8 + rightHeight
+func rowPadTop(titleHeight) = floor((titleHeight + 8) / 2)
+func rowPadBottom(titleHeight) = titleHeight + 8 - rowPadTop(titleHeight)
+func dateText(timestamp) = timestamp == nil ? nil : dates.fullDate(timestamp)
+func titleHeightAt(sizes, index) = (sizes ?? [])[index]?.height ?? 16
+
+func linkPrefix() = prefix != nil && prefix != "" ? str(prefix) : "https://t.me/"
+func displayPrefix() = regexExtract(linkPrefix(), "://(.*)", 1) ?? linkPrefix()
+func peerTitle(p) = p.title != "" ? p.title : p.deleted ? l10n("Peer.DeletedUser") : ""
+func peerValue(id) {
+    let p = id == nil ? nil : find(people ?? [], x => x.id == id)
+    return p == nil ? nil : ["id": p.id, "title": peerTitle(p), "avatar": p.avatar]
+}
+func record() = me == nil || people == nil ? ["ready": false] : [
+    "ready": true, "linkBase": displayPrefix() + "giftcode/", "slug": code.slug,
+    "fromPeerId": code.fromPeerId, "toPeerId": code.toPeerId, "accountPeerId": me.id, "isGiveaway": code.isGiveaway,
+    "messageId": code.messageId, "months": code.months, "date": code.date, "usedDate": code.usedDate,
+    "from": peerValue(code.fromPeerId), "to": peerValue(code.toPeerId)
+]
+
+on change(name) {
+    if code != nil && (name == "code" || name == "me" || name == "prefix" || name == "people") { data = record() }
+    button["title"] = canUse() ? "GiftLink.UseLink" : "Modal.OK"
+}
+
+on primary() {
+    if canUse() {
+        boosts.applyGiftCode(data.slug)
+        ui.confetti()
+        ui.toast(l10n("GiftLink.UseSuccess"))
+    }
+    ui.done()
+}
+
+on openPeer(id) {
+    navigate.peer(id)
+    ui.done()
+}
+
+on openMessage() {
+    try {
+        await navigate.lockdownMessage(code.messagePeerId, code.messageId)
+        ui.done()
+    } catch err {
+    }
+}
+
+on link(url) {
+    if url == "share" { ui.share(data.linkBase + data.slug) }
+}
+
+on close() { ui.done() }
+
+component TableRow(title, titleHeight, width, column, last = false) {
+    BoostGiftLinkTableRow(title: title, titleHeight: titleHeight, width: width, column: column, last: last, columnMaxWidth: columnMaxWidth(width)) { content }
+}
+
+component PeerValue(peer, titleHeight, width, column) {
+    Picture(name: peer.avatar).frame(width: 20, height: 20)
+    Spacer().frame(width: 5)
+    if peer.title != "" {
+        TintedLabel(text: peer.title, font: 13, ink: "accentIcon", weight: "medium").textAlign(.natural).lineLimit(1)
+            .frame(maxWidth: max(1, valueMaxWidth(width, column, true)))
+            .margin(top: rowPadTop(titleHeight), bottom: rowPadBottom(titleHeight))
+            .onTap { emit("openPeer", peer.id) }
+    }
+}
+
+component PlainValue(text, titleHeight, width, column) {
+    if text != "" {
+        Label(text: text, role: .primary).textAlign(.natural)
+            .frame(maxWidth: max(1, valueMaxWidth(width, column, false)))
+            .margin(top: rowPadTop(titleHeight), bottom: rowPadBottom(titleHeight))
+    }
+}
+
+Screen {
+    if data.ready {
+        ZStack {
+            Media("giftLink:scene").frame(width: 340, height: 180).margin(h: -170, v: -40)
+                .id("star.scene").accessibility(role: "none")
+        }.frame(height: 100).fillWidth().layoutDirection(.leftToRight)
+            .pixelCenter(viewportWidth < 340 ? "floor" : "round").id("star").accessibility(role: "none")
+        BoostGiftLinkHeader(headerText: headerText())
+        if showsLink() {
+            Card(trailing: 0) {
+                Row(id: "link", height: 40) {
+                    BoostGiftLinkUrl(data: data)
+                    ImageButton(image: "icon.fastCopyLink", scale: 1.03).offset(x: 4).id("copy")
+                        .accessibility(l10n("VoiceOver.Common.Copy")).onTap { ui.copy(data.linkBase + data.slug, l10n("Share.Link.Copied")) }
+                }
+            }
+            SectionGap()
+        }
+        let width = viewportWidth > 0 ? viewportWidth : 340
+        let metrics = titleSizes(titles(), columnMaxWidth(width))
+        let column = columnWidthFrom(metrics)
+        let base = data.from != nil ? 1 : 0
+        CardStack(hairline: 1) {
+            if data.from != nil {
+                let fromHeight = titleHeightAt(metrics, 0)
+                TableRow(l10n("GiftLink.Row.From"), fromHeight, width, column) { PeerValue(data.from, fromHeight, width, column) }
+            }
+            let toHeight = titleHeightAt(metrics, base)
+            TableRow(l10n("GiftLink.Row.To"), toHeight, width, column) {
+                if data.to != nil {
+                    PeerValue(data.to, toHeight, width, column)
+                } else {
+                    PlainValue(l10n("GiftLink.NoRecipient"), toHeight, width, column)
+                }
+            }
+            let giftHeight = titleHeightAt(metrics, base + 1)
+            TableRow(l10n("GiftLink.Row.Gift"), giftHeight, width, column) { PlainValue(duration(), giftHeight, width, column) }
+            let hasMessage = data.messageId != nil
+            let reasonLabel = reasonText()
+            let reasonHeight = titleHeightAt(metrics, base + 2)
+            TableRow(l10n("GiftLink.Row.Reason"), reasonHeight, width, column) {
+                if reasonLabel != "" {
+                    if hasMessage {
+                        TintedLabel(text: reasonLabel, font: 13, ink: "accentIcon", weight: "medium").textAlign(.natural).lineLimit(1).markdown()
+                            .frame(maxWidth: max(1, valueMaxWidth(width, column, false)))
+                            .margin(top: rowPadTop(reasonHeight), bottom: rowPadBottom(reasonHeight))
+                            .onTap { emit("openMessage") }
+                    } else {
+                        Label(text: reasonLabel, role: .textMedium).textAlign(.natural).lineLimit(1).markdown()
+                            .frame(maxWidth: max(1, valueMaxWidth(width, column, false)))
+                            .margin(top: rowPadTop(reasonHeight), bottom: rowPadBottom(reasonHeight))
+                    }
+                }
+            }
+            let dateHeight = titleHeightAt(metrics, base + 3)
+            TableRow(l10n("GiftLink.Row.Date"), dateHeight, width, column, last: true) { PlainValue(dateText(data.date), dateHeight, width, column) }
+        }.margin(h: pageInset).id("rows")
+        if data.usedDate != nil {
+            BoostGiftLinkUsedInfo(data: ["usedDate": dateText(data.usedDate)])
+        } else {
+            if data.to == nil {
+                BoostGiftLinkNotUsedInfo()
+            }
+        }
+    }
+}

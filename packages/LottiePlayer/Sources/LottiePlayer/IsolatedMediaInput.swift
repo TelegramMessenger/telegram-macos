@@ -35,9 +35,9 @@ public final class IsolatedMediaFileInput: NSObject, MediaDecodeInputXPC {
         while offset < reader.contentSize {
             guard cancellation?.isCancelled != true else { return nil }
             let count = Int(min(Int64(bytes.count), reader.contentSize - offset))
-            let read = bytes.withUnsafeMutableBytes { reader.read($0.baseAddress!, count: count, at: offset) }
+            let read = reader.read(&bytes, count: count, at: offset)
             guard read > 0, read <= count else { return nil }
-            bytes.withUnsafeBytes { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG(read)) }
+            _ = CC_SHA256_Update(&context, bytes, CC_LONG(read))
             offset += Int64(read)
         }
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
@@ -56,11 +56,10 @@ public final class IsolatedMediaFileInput: NSObject, MediaDecodeInputXPC {
         queue.async {
             let count = Int(min(Int64(count), self.size - offset))
             if count == 0 { reply(Data()); return }
-            var data = Data(count: count)
-            let read = data.withUnsafeMutableBytes { self.reader.read($0.baseAddress!, count: count, at: offset) }
+            var bytes = [UInt8](repeating: 0, count: count)
+            let read = self.reader.read(&bytes, count: count, at: offset)
             guard read >= 0, read <= count else { reply(nil); return }
-            data.count = read
-            reply(data)
+            reply(Data(bytes[0 ..< read]))
         }
     }
 }
@@ -146,16 +145,16 @@ final class IsolatedMediaThumbnailInput: NSObject, MediaDecodeInputXPC {
         self.cancelled = cancelled
         self.resourceIdentity = identity.map { "thumbnail-resource:" + $0 }
         do {
-            var data = Data(count: Int(min(65536, size)))
-            let read = data.withUnsafeMutableBytes { reader.read($0.baseAddress!, count: $0.count, at: 0) }
-            guard read == data.count, !cancelled(), isCurrent() else { return nil }
-            self.prefix = data
-            var tail = size <= 65536 ? data : Data(count: 65536)
-            let tailRead = size <= 65536 ? tail.count : tail.withUnsafeMutableBytes { reader.read($0.baseAddress!, count: $0.count, at: reader.contentSize - Int64($0.count)) }
+            var head = [UInt8](repeating: 0, count: Int(min(65536, size)))
+            let read = reader.read(&head, count: head.count, at: 0)
+            guard read == head.count, !cancelled(), isCurrent() else { return nil }
+            self.prefix = Data(head)
+            var tail = size <= 65536 ? head : [UInt8](repeating: 0, count: 65536)
+            let tailRead = size <= 65536 ? tail.count : reader.read(&tail, count: tail.count, at: reader.contentSize - Int64(tail.count))
             guard tailRead == tail.count, !cancelled(), isCurrent() else { return nil }
-            data.append(tail)
+            let hashed = head + tail
             var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-            data.withUnsafeBytes { _ = CC_SHA256($0.baseAddress, CC_LONG($0.count), &digest) }
+            _ = CC_SHA256(hashed, CC_LONG(hashed.count), &digest)
             let alphabet = Array("0123456789abcdef".utf8)
             self.identity = "thumbnail-content:" + String(decoding: digest.flatMap { [alphabet[Int($0 >> 4)], alphabet[Int($0 & 15)]] }, as: UTF8.self)
         }
@@ -171,10 +170,10 @@ final class IsolatedMediaThumbnailInput: NSObject, MediaDecodeInputXPC {
                 reply(prefix.subdata(in: Int(offset) ..< Int(offset) + count))
                 return
             }
-            var data = Data(count: count)
-            let read = data.withUnsafeMutableBytes { self.reader.read($0.baseAddress!, count: count, at: offset) }
+            var bytes = [UInt8](repeating: 0, count: count)
+            let read = self.reader.read(&bytes, count: count, at: offset)
             guard read == count, !self.cancelled(), self.isCurrent() else { reply(nil); return }
-            reply(data)
+            reply(Data(bytes))
         }
     }
 }
@@ -353,12 +352,8 @@ public func openCancellableIsolatedAudio(path: String, cancellation: MediaDecode
     }
 }
 
-public func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
     MediaDecodeClient.shared.open(input: input, size: input.size, identity: input.identity, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, prefetchVideo: prefetchVideo, completion: completion)
-}
-
-public func isolatedMediaPreparedImage(_ source: CIImage, rotation: Double, aspect: Double, maximumSize: CGSize, allowUpscaling: Bool = false) -> CIImage? {
-    MediaDecodeImages.preparedImage(source, transform: CGAffineTransform(rotationAngle: rotation), aspect: aspect, maximumSize: maximumSize, allowUpscaling: allowUpscaling)
 }
 
 public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> CGImage? {

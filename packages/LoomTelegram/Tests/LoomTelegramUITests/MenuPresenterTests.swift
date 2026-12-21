@@ -186,7 +186,7 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(accessoryCursor, accessory.convert(accessoryWindow.convertPoint(fromScreen: cursor), from: nil))
     }
 
-    func testEveryLevelIsAHostSubviewLedByItsSurfaceAtTheLevelFrame() throws {
+    func testEveryLevelHostsItsPanelAtTheLevelFrame() throws {
         let (window, view) = host()
         let menu = presenter([entry("Copy")])
         menu.topPanel = LoomMenuPresenter.TopPanel(view: NSView(frame: NSRect(x: 0, y: 0, width: 180, height: 60)))
@@ -194,7 +194,7 @@ final class MenuPresenterTests: XCTestCase {
         defer { menu.close() }
         let host = try XCTUnwrap(menu.windows.first)
         let content = try XCTUnwrap(host.contentView)
-        let rects = content.subviews.filter { $0.subviews.first is LoomMenuSurface }.map { host.convertToScreen($0.convert($0.bounds, to: nil)) }
+        let rects = try content.subviews.filter { $0.subviews.first?.identifier == LoomMenuPanel.identifier }.map(screenFrame)
         XCTAssertEqual(rects, menu.levels.map(\.frame))
     }
 
@@ -228,7 +228,7 @@ final class MenuPresenterTests: XCTestCase {
         menu.update(source: source, entries: [])
         XCTAssertEqual(menu.levels.count, 1)
         XCTAssertEqual(root.window.frame, expanded)
-        pump(until: { child.root.superview == nil })
+        pump(until: { child.surface.panel.window == nil })
         XCTAssertEqual(root.window.frame, initial)
         XCTAssertEqual(root.frame, frame)
     }
@@ -695,6 +695,29 @@ final class MenuPresenterTests: XCTestCase {
         var e = entry(title, enabled: enabled)
         e.hovers = hovers
         return e
+    }
+
+    func testTextOnlyHoverKeepsOneRowAndOneIcon() throws {
+        let (window, view) = host()
+        let item = LoomMenuEntry(title: "Live Captions", data: .record(["title": "Live Captions", "hoverText": "Enabled", "lottie": "menu_voice"]))
+        var controls: [IconControl] = []
+        let menu = iconPresenter([item]) { controls.append($0) }
+        menu.show(event: click(window), from: view)
+        defer { menu.close() }
+        let level = try XCTUnwrap(menu.levels.first)
+        for hovered in [false, true, false] {
+            menu.hover(level, hovered ? 0 : nil)
+            level.content.updateNow()
+            let row = try XCTUnwrap(level.content.element(id: "menu.0"))
+            XCTAssertEqual(level.content.rect(of: row).height, 28)
+            var labels: [String: CGFloat] = [:]
+            row.forEachDescendant { element in
+                if element.kind == .text { labels[element.style.text] = element.parent?.style.opacity }
+            }
+            XCTAssertEqual(labels["Live Captions"], hovered ? 0 : 1)
+            XCTAssertEqual(labels["Enabled"], hovered ? 1 : 0)
+            XCTAssertEqual(controls.count, 1)
+        }
     }
 
     func testReadReceiptHoverReservesRoomForTheIconAndFullTimestamp() throws {

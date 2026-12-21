@@ -1,0 +1,34 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+func newsEntry(title, icon, id) = ["title": title, "icon": icon, "id": id]
+
+func newsDanger(title, icon, id) = ["title": title, "icon": icon, "id": id, "destructive": true]
+
+func newsItems() = [
+    newsEntry(l10n("Chat.InputStateContainers.AddToChats"), "menu_message", "join"),
+    newsDanger(l10n("Chat.InputStateContainers.RemoveFromNews"), "menu_delete", "remove"),
+]
+
+func chatsItems(data) = [
+    data.muted ? newsEntry(l10n("Chat.InputStateContainers.Notify"), "menu_unmuted", "mute") : newsEntry(l10n("Chat.InputStateContainers.DoNotNotify"), "menu_mute", "mute"),
+    data.archived ? newsEntry(l10n("Chat.Context.Unarchive"), "menu_unarchive", "archive") : newsEntry(l10n("Chat.Context.Archive"), "menu_archive", "archive"),
+    newsDanger(l10n("Chat.InputStateContainers.RemoveFromChats"), "menu_leave", "leave"),
+]
+
+export func newsMenuItems(data) = data.kind == "news" ? newsItems()
+    : data.kind == "chats" ? chatsItems(data)
+    : []
+
+on menu(data) {
+    ui.menu("picked", newsMenuItems(data))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

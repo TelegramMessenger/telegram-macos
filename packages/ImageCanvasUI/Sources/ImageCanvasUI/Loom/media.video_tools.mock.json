@@ -1,0 +1,18 @@
+{
+  "width": 720,
+  "height": 600,
+  "state": {
+    "tools": {"enhance": 40, "exposure": -25, "contrast": 0, "saturation": 60}
+  },
+  "scenarios": {
+    "tint": {
+      "state": {
+        "tab": "tint",
+        "tint": {"shadowsColor": "f48022", "shadowsIntensity": 70, "highlightsColor": "none", "highlightsIntensity": 50}
+      }
+    },
+    "hud": {
+      "state": {"hud": "Brightness  -25", "dragging": "exposure"}
+    }
+  }
+}

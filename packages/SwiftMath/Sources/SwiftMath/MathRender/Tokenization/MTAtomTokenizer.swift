@@ -88,49 +88,44 @@ class MTAtomTokenizer {
         case .ordinary, .variable, .number:
             return tokenizeTextAtom(atom, prevAtom: prevAtom, atomIndex: atomIndex, allAtoms: allAtoms)
 
-        // Operators
         case .binaryOperator, .relation, .unaryOperator:
-            return tokenizeOperator(atom, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeOperator(atom)
 
-        // Delimiters
         case .open:
-            return tokenizeOpenDelimiter(atom, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeOpenDelimiter(atom)
 
         case .close:
-            return tokenizeCloseDelimiter(atom, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeCloseDelimiter(atom)
 
-        // Punctuation
         case .punctuation:
-            return tokenizePunctuation(atom, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizePunctuation(atom)
 
-        // Complex structures (atomic)
         case .fraction:
-            return tokenizeFraction(atom as! MTFraction, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeFraction(atom as! MTFraction)
 
         case .radical:
-            return tokenizeRadical(atom as! MTRadical, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeRadical(atom as! MTRadical)
 
         case .largeOperator:
-            return tokenizeLargeOperator(atom as! MTLargeOperator, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeLargeOperator(atom as! MTLargeOperator)
 
         case .accent:
             return tokenizeAccent(atom as! MTAccent, prevAtom: prevAtom, atomIndex: atomIndex, allAtoms: allAtoms)
 
         case .underline:
-            return tokenizeUnderline(atom as! MTUnderLine, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeUnderline(atom as! MTUnderLine)
 
         case .overline:
-            return tokenizeOverline(atom as! MTOverLine, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeOverline(atom as! MTOverLine)
 
         case .table:
-            return tokenizeTable(atom as! MTMathTable, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeTable(atom as! MTMathTable)
 
         case .inner:
-            return tokenizeInner(atom as! MTInner, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeInner(atom as! MTInner)
 
-        // Spacing
         case .space:
-            return tokenizeSpace(atom, prevAtom: prevAtom, atomIndex: atomIndex)
+            return tokenizeSpace(atom)
 
         // Style changes - these don't create elements
         case .style:
@@ -243,7 +238,6 @@ class MTAtomTokenizer {
             penaltyBefore: penaltyBefore,
             penaltyAfter: penaltyAfter,
             groupId: nil,
-            parentId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
             color: nil,
@@ -299,7 +293,6 @@ class MTAtomTokenizer {
                 penaltyBefore: penaltyBefore,
                 penaltyAfter: penaltyAfter,
                 groupId: nil,
-                parentId: nil,
                 originalAtom: atom,
                 indexRange: atom.indexRange,
                 color: nil,
@@ -591,7 +584,7 @@ class MTAtomTokenizer {
 
     // MARK: - Operator Tokenization
 
-    private func tokenizeOperator(_ atom: MTMathAtom, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeOperator(_ atom: MTMathAtom) -> MTBreakableElement? {
         let op = atom.nucleus
         let isInvisibleSeparator = op.isEmpty && atom.type == .relation
         guard !op.isEmpty || isInvisibleSeparator else { return nil }
@@ -616,7 +609,6 @@ class MTAtomTokenizer {
             penaltyBefore: isInvisibleSeparator ? MTBreakPenalty.never : MTBreakPenalty.best,
             penaltyAfter: isInvisibleSeparator ? MTBreakPenalty.never : MTBreakPenalty.best,
             groupId: nil,
-            parentId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
             color: nil,
@@ -627,7 +619,7 @@ class MTAtomTokenizer {
 
     // MARK: - Delimiter Tokenization
 
-    private func tokenizeOpenDelimiter(_ atom: MTMathAtom, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeOpenDelimiter(_ atom: MTMathAtom) -> MTBreakableElement? {
         let delimiter = atom.nucleus
         let width = widthCalculator.measureText(delimiter)
         let ascent = font.fontSize * 0.6
@@ -644,7 +636,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.acceptable,
             penaltyAfter: MTBreakPenalty.bad,
             groupId: nil,
-            parentId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
             color: nil,
@@ -653,7 +644,7 @@ class MTAtomTokenizer {
         )
     }
 
-    private func tokenizeCloseDelimiter(_ atom: MTMathAtom, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeCloseDelimiter(_ atom: MTMathAtom) -> MTBreakableElement? {
         let delimiter = atom.nucleus
         let width = widthCalculator.measureText(delimiter)
         let ascent = font.fontSize * 0.6
@@ -670,7 +661,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.bad,
             penaltyAfter: MTBreakPenalty.acceptable,
             groupId: nil,
-            parentId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
             color: nil,
@@ -681,7 +671,7 @@ class MTAtomTokenizer {
 
     // MARK: - Punctuation Tokenization
 
-    private func tokenizePunctuation(_ atom: MTMathAtom, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizePunctuation(_ atom: MTMathAtom) -> MTBreakableElement? {
         let punct = atom.nucleus
         let width = widthCalculator.measureText(punct)
         let ascent = font.fontSize * 0.5
@@ -710,7 +700,6 @@ class MTAtomTokenizer {
             penaltyBefore: penaltyBefore,
             penaltyAfter: penaltyAfter,
             groupId: nil,
-            parentId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
             color: nil,
@@ -740,7 +729,6 @@ class MTAtomTokenizer {
                 penaltyBefore: baseElement.penaltyBefore,
                 penaltyAfter: MTBreakPenalty.never,
                 groupId: groupId,
-                parentId: nil,
                 originalAtom: baseElement.originalAtom,
                 indexRange: baseElement.indexRange,
                 color: baseElement.color,
@@ -764,7 +752,6 @@ class MTAtomTokenizer {
                     penaltyBefore: MTBreakPenalty.never,
                     penaltyAfter: atom.subScript == nil ? MTBreakPenalty.good : MTBreakPenalty.never,
                     groupId: groupId,
-                    parentId: nil,
                     originalAtom: atom,
                     indexRange: atom.indexRange,
                     color: nil,
@@ -789,7 +776,6 @@ class MTAtomTokenizer {
                     penaltyBefore: MTBreakPenalty.never,
                     penaltyAfter: MTBreakPenalty.good,
                     groupId: groupId,
-                    parentId: nil,
                     originalAtom: atom,
                     indexRange: atom.indexRange,
                     color: nil,
@@ -805,7 +791,7 @@ class MTAtomTokenizer {
 
     // MARK: - Complex Structure Tokenization
 
-    private func tokenizeFraction(_ fraction: MTFraction, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeFraction(_ fraction: MTFraction) -> MTBreakableElement? {
         // Create a temporary typesetter to render the fraction
         let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
         guard let display = typesetter.makeFraction(fraction) else { return nil }
@@ -821,7 +807,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.moderate,
             penaltyAfter: MTBreakPenalty.moderate,
             groupId: nil,
-            parentId: nil,
             originalAtom: fraction,
             indexRange: fraction.indexRange,
             color: nil,
@@ -830,7 +815,7 @@ class MTAtomTokenizer {
         )
     }
 
-    private func tokenizeRadical(_ radical: MTRadical, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeRadical(_ radical: MTRadical) -> MTBreakableElement? {
         let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
         guard let display = typesetter.makeRadical(radical.radicand, range: radical.indexRange) else { return nil }
 
@@ -853,7 +838,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.good,
             penaltyAfter: MTBreakPenalty.good,
             groupId: nil,
-            parentId: nil,
             originalAtom: radical,
             indexRange: radical.indexRange,
             color: nil,
@@ -862,7 +846,7 @@ class MTAtomTokenizer {
         )
     }
 
-    private func tokenizeLargeOperator(_ op: MTLargeOperator, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeLargeOperator(_ op: MTLargeOperator) -> MTBreakableElement? {
         // CRITICAL DISTINCTION:
         // - If op.limits=true (e.g., \sum, \prod, \lim in text mode): Scripts go ABOVE/BELOW
         //   → makeLargeOp() creates MTLargeOpLimitsDisplay, which is self-contained
@@ -931,7 +915,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.good,
             penaltyAfter: MTBreakPenalty.good,
             groupId: nil,
-            parentId: nil,
             originalAtom: op,
             indexRange: op.indexRange,
             color: nil,
@@ -986,7 +969,6 @@ class MTAtomTokenizer {
             penaltyBefore: penaltyBefore,
             penaltyAfter: penaltyAfter,
             groupId: nil,
-            parentId: nil,
             originalAtom: accent,
             indexRange: accent.indexRange,
             color: nil,
@@ -1016,7 +998,7 @@ class MTAtomTokenizer {
         return false
     }
 
-    private func tokenizeUnderline(_ underline: MTUnderLine, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeUnderline(_ underline: MTUnderLine) -> MTBreakableElement? {
         let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
         guard let display = typesetter.makeUnderline(underline) else { return nil }
 
@@ -1031,7 +1013,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.good,
             penaltyAfter: MTBreakPenalty.good,
             groupId: nil,
-            parentId: nil,
             originalAtom: underline,
             indexRange: underline.indexRange,
             color: nil,
@@ -1040,7 +1021,7 @@ class MTAtomTokenizer {
         )
     }
 
-    private func tokenizeOverline(_ overline: MTOverLine, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeOverline(_ overline: MTOverLine) -> MTBreakableElement? {
         let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
         guard let display = typesetter.makeOverline(overline) else { return nil }
 
@@ -1055,7 +1036,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.good,
             penaltyAfter: MTBreakPenalty.good,
             groupId: nil,
-            parentId: nil,
             originalAtom: overline,
             indexRange: overline.indexRange,
             color: nil,
@@ -1064,7 +1044,7 @@ class MTAtomTokenizer {
         )
     }
 
-    private func tokenizeTable(_ table: MTMathTable, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeTable(_ table: MTMathTable) -> MTBreakableElement? {
         let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false, maxWidth: maxWidth)
         guard let display = typesetter.makeTable(table) else { return nil }
 
@@ -1079,7 +1059,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.moderate,
             penaltyAfter: MTBreakPenalty.moderate,
             groupId: nil,
-            parentId: nil,
             originalAtom: table,
             indexRange: table.indexRange,
             color: nil,
@@ -1088,7 +1067,7 @@ class MTAtomTokenizer {
         )
     }
 
-    private func tokenizeInner(_ inner: MTInner, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeInner(_ inner: MTInner) -> MTBreakableElement? {
         let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
         guard let display = typesetter.makeLeftRight(inner) else { return nil }
 
@@ -1103,7 +1082,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.good,
             penaltyAfter: MTBreakPenalty.good,
             groupId: nil,
-            parentId: nil,
             originalAtom: inner,
             indexRange: inner.indexRange,
             color: nil,
@@ -1112,7 +1090,7 @@ class MTAtomTokenizer {
         )
     }
 
-    private func tokenizeSpace(_ atom: MTMathAtom, prevAtom: MTMathAtom?, atomIndex: Int) -> MTBreakableElement? {
+    private func tokenizeSpace(_ atom: MTMathAtom) -> MTBreakableElement? {
         // Space atoms typically don't participate in breaking
         // They are rendered as-is
         let width = widthCalculator.measureSpace(atom.type)
@@ -1128,7 +1106,6 @@ class MTAtomTokenizer {
             penaltyBefore: MTBreakPenalty.never,
             penaltyAfter: MTBreakPenalty.never,
             groupId: nil,
-            parentId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
             color: nil,

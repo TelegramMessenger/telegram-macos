@@ -1,0 +1,68 @@
+test "The public add option and the enabled action retain the supplied ink" {
+    handle("prepare", args: [["width": 200.5, "inset": 13, "add": true, "public": true, "enabled": true]])
+    expect(state("output").addWidth == 141.5)
+    expect(state("output").addAlpha == nil)
+    expect(state("output").actionAlpha == nil)
+}
+
+test "Private add option and disabled action use half alpha without opening a missing control" {
+    handle("prepare", args: [["width": 200, "inset": 13, "add": true, "public": false, "enabled": false]])
+    expect(state("output").addWidth == 141)
+    expect(state("output").addAlpha == 0.5)
+    expect(state("output").actionAlpha == 0.5)
+    handle("prepare", args: [["width": 200, "inset": 13, "add": false, "public": false, "enabled": false]])
+    expect(state("output").addWidth == nil)
+}
+
+test "Measured labels preserve the icon, text, action target and countdown frames" {
+    handle("place", args: [["x": 13.25, "y": 90, "width": 200.5, "inset": 13, "scale": 2, "spacing": 6,
+                   "optionsTop": 40, "optionsHeight": 90, "typeEnd": 40, "addHeight": 33, "deadlineHeight": 16], ["icon": [11, 9], "add": [70, 14.5], "total": [61.25, 12.5], "button": [84.5, 17.5], "action": [74.5, 13.5]]])
+    expect(state("output").add == [13.25, 220, 200.5, 33])
+    expect(state("output").addIcon == [31.75, 232, 11, 9])
+    expect(state("output").addTitle == [59.25, 229.25])
+    expect(state("output").total == [82.75, 262])
+    expect(state("output").action == [71.25, 279.5, 84.5, 17.5])
+    expect(state("output").actionTitle == [76.25, 281.5])
+    expect(state("output").deadline == [13.25, 276.5, 200.5, 16])
+}
+
+test "An action without a total leaves the deadline below the poll type" {
+    handle("place", args: [["x": 13.25, "y": 90, "width": 200.5, "inset": 13, "scale": 1, "spacing": 6,
+                   "optionsTop": 40, "optionsHeight": 90, "typeEnd": 40, "addHeight": 33, "deadlineHeight": 16], ["button": [85, 18], "action": [75, 14]]])
+    expect(state("output").add == nil)
+    expect(state("output").total == nil)
+    expect(state("output").action == [70.25, 225, 85, 18])
+    expect(state("output").actionTitle == [75.25, 227])
+    expect(state("output").deadline == [13.25, 132, 200.5, 16])
+    handle("place", args: [["x": 13.25, "y": 90, "width": 200.5, "inset": 13, "scale": 1, "spacing": 6,
+                   "optionsTop": 40, "optionsHeight": 90, "typeEnd": 40, "addHeight": 33, "deadlineHeight": 16], ["button": nil]])
+    expect(state("output").action == nil)
+    expect(state("output").deadline == [13.25, 132, 200.5, 16])
+}
+
+test "Countdowns keep the exact hour, day and expiry thresholds" {
+    handle("read", args: [2005, 2000])
+    expect(state("output").duration == "00:05")
+    expect(state("output").live)
+    handle("read", args: [2065, 2000])
+    expect(state("output").duration == "01:05")
+    handle("read", args: [5599, 2000])
+    expect(state("output").duration == "59:59")
+    handle("read", args: [5600, 2000])
+    expect(state("output").duration == "1:00:00")
+    handle("read", args: [5725, 2000])
+    expect(state("output").duration == "1:02:05")
+    handle("read", args: [88399, 2000])
+    expect(state("output").duration == "23:59:59")
+    handle("read", args: [88400, 2000])
+    expect(state("output").duration == "1d")
+    expect(state("output").title == "results in 1d")
+    handle("read", args: [261199, 2000])
+    expect(state("output").duration == "2d")
+    handle("read", args: [2000, 2000])
+    expect(state("output").duration == "00:00")
+    expect(!state("output").live)
+    handle("read", args: [1995, 2000])
+    expect(state("output").duration == "00:00")
+    expect(!state("output").live)
+}

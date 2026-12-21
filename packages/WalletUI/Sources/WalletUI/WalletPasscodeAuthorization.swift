@@ -1,10 +1,7 @@
-import Foundation
 import LocalAuthentication
-import Localization
 import PasscodeCore
 import SwiftSignalKit
 import TelegramContext
-import TGUIKit
 import WalletContext
 
 @available(macOS 10.15, *)

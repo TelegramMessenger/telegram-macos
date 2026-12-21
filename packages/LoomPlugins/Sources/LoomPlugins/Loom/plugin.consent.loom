@@ -16,13 +16,10 @@ state button = ["title": "Plugins.Confirm", "destructive": false]
 on appear() { button = ["title": primary, "destructive": destructive] }
 on primary() { emit("accept") }
 
-Screen {
-    if detail != "" {
-        Text(detail).font(.body).color(.text).textAlign(.center).padding(h: pageInset, top: 4).fillWidth().id("detail")
-    }
-    if grants.count > 0 {
-        SectionGap()
-        PluginGrantToggles(entries: grants)
-    }
-    SectionGap()
+InfoColumn(bottom: 20, blocks: [
+    ["kind": "title", "id": "detail", "title": detail, "font": "body", "top": 4, "hidden": detail == ""],
+    ["kind": "section", "gap": sectionGap, "hidden": grants.count == 0, "section": ["id": "grants"]],
+    ["kind": "gap", "gap": sectionGap]
+]) {
+    slot section(s) { PluginGrantToggles(entries: grants) }
 }

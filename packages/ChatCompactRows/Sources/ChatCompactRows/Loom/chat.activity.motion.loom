@@ -1,0 +1,86 @@
+import motion
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+let emptyKeys = [
+    "ax": 0, "ay": 0, "b": [], "bd": 0.2, "c": "linear", "d": 0.2, "delay": 0,
+    "m": [], "md": 0.2, "ms": 0, "mt": [], "o": [], "ob": 1, "oc": "linear",
+    "od": 0.2, "ot": [], "rep": false, "s": [], "since": 0, "t": [], "x": [], "y": []
+]
+let edge = 0.0001
+let period = 1.7
+let waveWidth = 2.2
+let baseAlpha = 0.45
+let stepTime = 0.028
+let resolveTime = 0.12
+let moveTimes = map(range(41), i => i / 40)
+let bounceTimes = map(range(61), i => i / 60)
+
+func fade(now, duration, a, b) = [...emptyKeys, "since": now, "o": [a, b], "ob": b, "ot": [0, 1], "od": duration, "oc": "easeOut"]
+func move(a, b) = map(moveTimes, t => b + (a - b) * motion.springRemaining(t * 0.5, sqrt(1000 / 3), 1))
+func rise(now, y, duration, opacity) = [...fade(now, opacity, 0, 1), "t": moveTimes, "d": duration, "y": move(y, 0)]
+func pop(now, start, duration, fades) {
+    let scale = map(bounceTimes, t => 1 + (start - 1) * motion.springRemaining(t * 0.8560375970676437, sqrt(180), 44 / sqrt(4500)))
+    let base = fades ? fade(now, 0.2, 0, 1) : emptyKeys
+    return [...base, "since": now, "ax": 0.5, "ay": 0.5, "s": scale, "t": bounceTimes, "d": duration]
+}
+
+on group(kind, now, stagger) {
+    plan = kind == "badge" ? pop(now, 0.3, 0.45, true)
+        : kind == "button" ? pop(now, 0.4, 0.4, true)
+        : kind == "action" ? pop(now, 0.5, 0.4, false)
+        : kind == "toggle" ? fade(now, 0.2, 0.2, 1)
+        : kind == "restore" ? fade(now, 0.2, 0, 1)
+        : kind == "settle" ? fade(now, 0.2, 1, 0)
+        : kind == "headline" ? rise(now, 6, 0.3, 0.25)
+        : kind == "step" ? rise(now, -6, 0.3, 0.25 + 0.02 * stagger)
+        : kind == "part" ? rise(now, -6, 0.25, 0.2)
+        : fade(now, 0.25, 0, 1)
+}
+
+on roll(entering, height, since, delay) {
+    let shift = height * 0.4
+    let opacity = entering ? fade(since, 0.18, 0, 1) : fade(since, 0.18, 1, 0)
+    plan = [...opacity, "oc": "easeInOut", "delay": delay, "b": entering ? [6, 0] : [0, 6], "bd": entering ? 0.2 : 0.18,
+            "s": entering ? move(0.001, 1) : move(1, 0.01), "y": entering ? move(shift, 0) : move(0, -shift), "t": moveTimes, "d": 0.4]
+}
+
+func resolveTotal(n) = n * stepTime + resolveTime
+func waveAlpha(i, travel, phase) {
+    let distance = i - (phase * travel - waveWidth * 2)
+    return baseAlpha + (1 - baseAlpha) * pow(2.718281828459045, -(distance * distance) / (2 * waveWidth * waveWidth))
+}
+
+on glyph(i, n, since, resolve, symbols) {
+    let travel = n + waveWidth * 4
+    let start = (i - 0.9 + waveWidth * 2) / travel
+    let stop = (i + 0.9 + waveWidth * 2) / travel
+    let times = sortBy(unique(map(range(49), j => j / 48) + [start, start + edge, stop, stop + edge]), t => t)
+    let alpha = map(times, t => waveAlpha(i, travel, t))
+    let wave = [...emptyKeys, "since": since, "ot": times, "od": period, "rep": true]
+    let symbol = [...wave, "o": map(times, (t, j) => t > start && t <= stop ? alpha[j] : 0)]
+    let letter = [...wave, "o": map(times, (t, j) => t > start && t <= stop ? 0 : alpha[j])]
+    let total = resolveTotal(n)
+    let reveal = i * stepTime / total
+    let end = min(1, (i * stepTime + resolveTime) / total)
+    let early = baseAlpha + (1 - baseAlpha) * 0.4
+    let masked = [...letter, "m": [0, 0, 1, 1], "mt": [0, max(0, end - edge), end, 1], "md": total, "ms": resolve]
+    let scramble = [...emptyKeys, "ob": 0, "o": [early, early, 1, 1, 0, 0], "od": total, "since": resolve,
+                    "ot": [0, max(0, reveal - edge), reveal, max(reveal, end - edge), end, 1]]
+    let swap = floor(start * period / 0.07)
+    plan = ["letter": resolve == nil ? letter : masked, "symbol": symbol, "scramble": resolve == nil ? nil : scramble,
+            "index": (i * 31 + swap * 17) % max(1, symbols), "finalIndex": i * 31 % max(1, symbols)]
+}
+
+on dots(index, since) {
+    let start = index / 3
+    let alpha = index < 0 ? baseAlpha : 0.75
+    plan = [...emptyKeys, "since": since, "rep": true, "ob": index < 0 ? baseAlpha : 1, "od": index < 0 ? 1 : 0.42 * 3,
+            "o": index <= 0 ? [alpha, alpha] : [0, 0, alpha, alpha], "ot": index <= 0 ? [0, 1] : [0, start - edge, start, 1]]
+}
+
+on resolved(n) { plan = resolveTotal(n) }
+
+Spacer()

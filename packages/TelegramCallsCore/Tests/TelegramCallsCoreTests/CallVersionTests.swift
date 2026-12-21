@@ -1,4 +1,6 @@
 import XCTest
+import Postbox
+import TelegramCore
 @testable import TelegramCallsCore
 
 final class CallVersionTests: XCTestCase {
@@ -29,6 +31,50 @@ final class CallVersionTests: XCTestCase {
         for entry in OngoingCallContext.versions(includeExperimental: true, includeReference: true) {
             XCTAssertTrue(entry.supportsVideo, entry.version)
         }
+    }
+}
+
+final class CallConnectionTests: XCTestCase {
+    func testReflectorRequiresAMappingAndPreservesAddressOrder() {
+        let connection = CallSessionConnection.reflector(.init(id: 9, ip: "192.0.2.8", ipv6: "2001:db8::1", isTcp: true, port: 443, peerTag: Data([0, 15, 255])))
+        XCTAssertTrue(callConnectionDescriptionsWebrtc(connection, idMapping: [:]).isEmpty)
+        let values = callConnectionDescriptionsWebrtc(connection, idMapping: [9: 3])
+        XCTAssertEqual(values.map(\.ip), ["192.0.2.8", "2001:db8::1"])
+        for value in values {
+            XCTAssertEqual(value.reflectorId, 3)
+            XCTAssertEqual(value.port, 443)
+            XCTAssertEqual(value.username, "reflector")
+            XCTAssertEqual(value.password, "000fff")
+            XCTAssertFalse(value.hasStun)
+            XCTAssertTrue(value.hasTurn)
+            XCTAssertFalse(value.hasTcp)
+        }
+    }
+
+    func testWebRTCReflectorSkipsEmptyAddresses() {
+        let connection = CallSessionConnection.webRtcReflector(.init(id: 9, hasStun: true, hasTurn: false, ip: "", ipv6: "2001:db8::2", port: 3478, username: "user", password: "password"))
+        let values = callConnectionDescriptionsWebrtc(connection, idMapping: [9: 3])
+        XCTAssertEqual(values.map(\.ip), ["2001:db8::2"])
+        XCTAssertEqual(values.first?.reflectorId, 0)
+        XCTAssertEqual(values.first?.port, 3478)
+        XCTAssertEqual(values.first?.username, "user")
+        XCTAssertEqual(values.first?.password, "password")
+        XCTAssertEqual(values.first?.hasStun, true)
+        XCTAssertEqual(values.first?.hasTurn, false)
+        XCTAssertEqual(values.first?.hasTcp, false)
+    }
+
+    func testVoIPDerivedStateDecodesExistingDataAndEncodesTheSameKey() throws {
+        let json = Data(#"{"data":"AA//"}"#.utf8)
+        let state = try JSONDecoder().decode(VoipDerivedState.self, from: json)
+        XCTAssertEqual(state.data, Data([0, 15, 255]))
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: String]
+        XCTAssertEqual(encoded, ["data": "AA//"])
+        let stored = try XCTUnwrap(Data(base64Encoded: "AV8FyhKY3g0AAAAEZGF0YQoDAAAAAA//"))
+        XCTAssertEqual(PreferencesEntry(data: stored).get(VoipDerivedState.self), state)
+        XCTAssertEqual(PreferencesEntry(state)?.data, stored)
+        XCTAssertThrowsError(try JSONDecoder().decode(VoipDerivedState.self, from: Data("{}".utf8)))
+        XCTAssertThrowsError(try JSONDecoder().decode(VoipDerivedState.self, from: Data(#"{"data":42}"#.utf8)))
     }
 }
 

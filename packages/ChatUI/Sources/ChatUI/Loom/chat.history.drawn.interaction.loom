@@ -1,75 +1,156 @@
+import motion
+import "./chat.history.press.loom"
+let focusKeyframeDefaults = [
+    "duration": 1.0,
+    "times": [
+        0.0, 0.05, 0.1, 0.15,
+        0.2, 0.25, 0.3, 0.35,
+        0.4, 0.45, 0.5, 0.55,
+        0.6, 0.65, 0.7, 0.75,
+        0.8, 0.85, 0.9, 0.95,
+        1.0
+    ],
+    "opacity": [
+        -0.00000000000000011102230246251565, 0.04251323317647032, 0.08655607969554235, 0.12636021551046384,
+        0.1623322256088146, 0.19484104585374024, 0.22422009336384585, 0.25077068566766136,
+        0.27476513107781114, 0.29644952154084125, 0.31604625660662644, 0.29644952154084125,
+        0.27476513107781114, 0.25077068566766136, 0.22422009336384585, 0.19484104585374024,
+        0.1623322256088146, 0.12636021551046384, 0.08655607969554235, 0.04251323317647032,
+        -0.00000000000000011102230246251565
+    ]
+]
+
 component DrawnSelection(x) {
-    for q in x.qh ?? [] key q.i {
-        Image(q.i).frame(width: q.w, height: q.h).offset(x: q.x, y: q.y).opacity(0.5)
-            .transition("fade|fade").animation(duration: 0.2, curve: "easeOut")
-    }
-    if x.sp {
-        Rect().background(x.sc).frame(width: x.sw, height: x.sh).mask(path: x.sp).animation(duration: 0)
-    }
+    MessageTextHighlights(quotes: x.qh ?? [], path: x.sp, fill: x.sc, width: x.sw, height: x.sh)
 }
 
-component DrawnFocus(f, h) {
-    Rect().background(f.c).frame(height: h).fillWidth().opacity(0)
-        .keyframes(opacity: f.v, times: f.t, duration: f.d, curve: "linear", restart: f.n, since: f.s)
+component DrawnFocus(f, h, timing) {
+    SwipeFocusRing(f: f, h: h, timing: timing)
+}
+
+func replyPoint(x, y) = fixed(36.5 + x, 3) + " " + fixed(36.5 + y, 3)
+
+func replyCircle(r) {
+    let k = r * 0.5522847498
+    return "M" + replyPoint(0, -r)
+        + " C" + replyPoint(k, -r) + " " + replyPoint(r, -k) + " " + replyPoint(r, 0)
+        + " C" + replyPoint(r, k) + " " + replyPoint(k, r) + " " + replyPoint(0, r)
+        + " C" + replyPoint(-k, r) + " " + replyPoint(-r, k) + " " + replyPoint(-r, 0)
+        + " C" + replyPoint(-r, -k) + " " + replyPoint(-k, -r) + " " + replyPoint(0, -r) + " Z"
+}
+
+func replyRing(radius, halfWidth) = "M0 0 L0 0 M73 73 L73 73 " + replyCircle(radius + halfWidth)
+    + (radius > halfWidth ? " " + replyCircle(radius - halfWidth) : "")
+
+func replySpring(t) {
+    let mass = 3
+    let stiffness = 1000
+    let damping = 500
+    let spread = sqrt(damping * damping - 4 * mass * stiffness)
+    let slow = (spread - damping) / (2 * mass)
+    let fast = (-spread - damping) / (2 * mass)
+    return 1 + (fast * pow(2.718281828459045, slow * t) - slow * pow(2.718281828459045, fast * t)) / (slow - fast)
+}
+
+func swipeArrowLayout(r) {
+    let p = r.p
+    let foreground = r.ok ? p : min(1, p * 1.2)
+    let t = r.phase ?? 0.35
+    let line = min(1, t / 0.3)
+    let expanding = r.ok && t < 0.3
+    let radius = expanding ? 16.5 + 18.5 * replySpring(line * 0.5) : 0
+    let scale = !r.ok ? 0.65 + foreground * 0.35 : (t < 0.2 ? 1 + 0.1 * motion.ease(t / 0.2, "easeInOut")
+        : (t < 0.35 ? 1.1 - 0.1 * motion.ease((t - 0.2) / 0.15, "easeInOut") : p))
+    return [...r, "x": r.width + r.delta + 4, "y": floor((r.height - 33) * r.pixels / 2) / r.pixels,
+            "ix": (33 - r.iw) / 2, "iy": (33 - r.ih) / 2, "sp": p, "fp": foreground, "co": r.ok ? p : 1,
+            "s": r.releaseScale ?? scale, "ra": expanding ? replyRing(radius, 1 - line) : nil,
+            "rao": expanding ? 1 - motion.ease(line, "easeOut") : 0, "fa": r.ok ? replyRing(16.5 - 9 * line, 1 + 8 * line) : nil]
 }
 
 component DrawnReplyArrow(r) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    Circle().fill(r.sf).frame(width: 33, height: 33).opacity(r.sp)
-                    if r.ok {
-                        if r.ra {
-                            Path(r.ra).fill(r.c).fillRule("evenOdd").frame(width: 73, height: 73).offset(x: -20, y: -20).opacity(r.rao)
-                        }
-                        Path(r.fa).fill(r.c).fillRule("evenOdd").frame(width: 73, height: 73).offset(x: -20, y: -20)
-                    } else {
-                        Path("M16.5 0 C25.613 0 33 7.387 33 16.5 C33 25.613 25.613 33 16.5 33 C7.387 33 0 25.613 0 16.5 C0 7.387 7.387 0 16.5 0")
-                            .border(r.c, 2).stroke(end: r.p).lineCap("round").frame(width: 33, height: 33)
-                    }
-                    Image(r.i).frame(width: r.iw, height: r.ih).offset(x: r.ix, y: r.iy).opacity(r.fp).scale(r.fp)
-                }.frame(width: 33, height: 33).opacity(r.co)
-            }.frame(width: 33, height: 33).scale(r.s)
-                .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: r.out ? 0.3 : 0)
-        }.frame(width: 33, height: 33).opacity(r.o).animation(duration: r.out ? 0.3 : 0, curve: "easeOut")
-    }.frame(width: 33, height: 33).offset(x: r.x, y: r.y).animation(duration: r.dd, curve: "easeOut")
+    SwipeReplyArrow(r: r.width == nil ? r : swipeArrowLayout(r))
+}
+
+func checkInset(side, size, scale, fallback) = scale ? floor((side - size) * scale / 2) / scale : fallback
+
+func groupCheckFrame(c) {
+    let side = max(max(c.uw, c.uh), max(c.sw, c.sh))
+    let thumbnail = c.preview && !c.music && !c.voice
+    let dx = c.files ? (thumbnail ? 40 : 26) : c.w - side - 6
+    let dy = c.files && !thumbnail ? 18 : 6
+    return ["x": c.x + dx, "y": c.y + dy, "w": side, "h": side]
+}
+
+func checkPlace(c) = c.bb != nil && (c.metrics.selectionCheckOffset ?? 0) > 0 ? columnCheck(c, c.metrics) : standardCheck(c)
+
+func columnCheck(c, m) {
+    let wide = m.historyWideWidth > 0 && c.rowWidth >= m.historyWideWidth
+    let right = wide ? min(c.rowWidth, m.bubbleMaxWidth + m.avatarColumn + m.selectionCheckOffset + m.bubblePadding + 20) : c.rowWidth
+    let x = floor(right - (m.selectionCheckOffset + m.bubblePadding + 20) / 2 - 3)
+    return ["x": x, "y": c.bb - 20 - c.cb, "w": 20, "h": 20]
+}
+
+func standardCheck(c) {
+    let bubble = c.bb != nil
+    let x = c.rowWidth == nil ? c.x : bubble ? c.rowWidth - c.w - 15 : c.stamp != nil ? c.stamp + 4 : c.rowWidth - 40
+    let y = bubble && (c.cb ?? 0) > 0 ? c.bb - c.h - c.cb : c.rowWidth == nil ? c.y
+        : bubble ? checkInset(c.bb, c.h, c.scale, 0) : c.top != nil ? c.top - 3 : 3
+    return [...c, "x": x, "y": y, "in": c.enter ? max(0, c.rowWidth - x) : c.in]
 }
 
 component DrawnCheck(c) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            Image(c.u).frame(width: c.uw, height: c.uh).offset(x: c.ux, y: c.uy)
-            if c.s {
-                Image(c.si).frame(width: c.sw, height: c.sh).offset(x: c.sx, y: c.sy)
-                    .transition("springGrow@0.2/0.3|springShrink@0.2/0.3").animation(duration: 0.2, curve: "easeOut")
-            }
-        }.frame(width: c.w, height: c.h)
-            .keyframes(x: [c.in ? c.in : 0, 0], duration: 0.2, curve: "easeOut", restart: c.in ? c.in : 0)
-    }.frame(width: c.w, height: c.h).offset(x: c.x, y: c.y)
-        .transition("fade|shrink@0.01+x20").animation(duration: 0.2, curve: "easeOut")
+    let frame = c.files == nil ? checkPlace(c) : groupCheckFrame(c)
+    MessageSelectionCheck(c: c, frame: [...frame,
+        "ux": checkInset(frame.w, c.uw, c.scale, c.ux), "uy": checkInset(frame.h, c.uh, c.scale, c.uy),
+        "sx": checkInset(frame.w, c.sw, c.scale, c.sx), "sy": checkInset(frame.h, c.sh, c.scale, c.sy)])
 }
+
+func serviceSelectionFrame(v) = ["x": v.frame.x - 2, "y": v.frame.y - 2, "w": v.frame.w + 4, "h": v.frame.h + 4,
+    "r": min((v.frame.h + 4) / 2, 20), "c": v.c, "b": v.b]
 
 component DrawnServiceSelection(v) {
-    Rect().background(v.c).border(v.b, 1.5).cornerRadius(v.r).frame(width: v.w, height: v.h).offset(x: v.x, y: v.y)
-        .transition("fade|fade").animation(duration: 0.2, curve: "easeOut")
+    ServiceSelection(v: serviceSelectionFrame(v))
 }
 
-component InteractiveRow(x, k, h) {
+component DrawnLinkProgress(p) {
+    LinkProgress(p: p)
+}
+
+component DrawnCommentsPress(p) {
+    CommentsPressHighlight(p: commentsPressLayout(p))
+}
+
+component DrawnMessageWait(p) {
+    let wait = messageWaitLayout(p)
+    if wait {
+        MessageWait(p: wait)
+    }
+}
+
+component InteractiveRow(x, k, h, focusTiming = focusKeyframeDefaults, pw = nil, fg = nil) {
     ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
+        MessageRevealBody(height: h, dx: x ? x.dx : 0, opacity: 1, duration: x ? x.dd : 0, delay: 0, mask: "", wipe: [], pen: 0, penDelay: 0) {
             if x && (x.mh || (x.fo && x.fb)) {
                 if x.mh {
-                    Rect().background(x.mh).frame(height: h).fillWidth()
+                    MessageHighlightFill(color: x.mh, height: h)
                 }
                 if x.fo && x.fb {
-                    DrawnFocus(f: x.fo, h: h)
+                    DrawnFocus(f: x.fo, h: h, timing: focusTiming)
                 }
             }
             content
-            if x && (x.sv || x.tk || (x.fo && !x.fb)) {
+            if pw || (x && (x.sv || x.tk || (x.fo && !x.fb) || x.lp || x.cp)) {
+                if pw {
+                    DrawnMessageWait(p: pw)
+                }
                 if x.sv {
                     DrawnServiceSelection(v: x.sv)
+                }
+                if x.lp {
+                    DrawnLinkProgress(p: x.lp)
+                }
+                if x.cp {
+                    DrawnCommentsPress(p: x.cp)
                 }
                 if x.tk {
                     for t in x.tk key t.id {
@@ -77,10 +158,10 @@ component InteractiveRow(x, k, h) {
                     }
                 }
                 if x.fo && !x.fb {
-                    DrawnFocus(f: x.fo, h: h)
+                    DrawnFocus(f: x.fo, h: h, timing: focusTiming)
                 }
             }
-        }.frame(height: h).fillWidth().offset(x: x ? x.dx : 0).animation(duration: x ? x.dd : 0, curve: "easeOut")
+        }
         if x && (x.rp || x.ck) {
             if x.rp {
                 DrawnReplyArrow(r: x.rp)
@@ -89,7 +170,10 @@ component InteractiveRow(x, k, h) {
                 DrawnCheck(c: x.ck)
             }
         }
-    }.frame(height: h).fillWidth()
+        if fg {
+            SendFlightGhost(g: fg)
+        }
+    }.frame(height: h).fillWidth().busy(pw != nil)
         .accessibility(x && x.al ? x.al : "", role: x && x.al ? "group" : "", value: x && x.al ? x.av : "", help: x && x.al ? x.ah : "")
         .accessibilityAction(x && x.al ? x.aa : "") { emit("drawnRow", k, "action", action) }
         .onMenu { emit("drawnRow", k, "menu", 0) }

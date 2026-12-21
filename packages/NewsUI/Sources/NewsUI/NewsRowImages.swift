@@ -1,16 +1,12 @@
-import Cocoa
 import InAppSettings
-import Localization
 import LoomUI
-import MessageTextUtils
 import Postbox
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 
 final class NewsRowImages: LoomImageSource {
     static let prefix = "newsmedia:"
@@ -37,18 +33,18 @@ final class NewsRowImages: LoomImageSource {
             return NSMakeSize(100, 100)
         }
 
-        var drawsWholePicture: Bool {
-            guard NewsPictureGeometry.drawingSize(dimensions: dimensions, square: square) != nil else { return false }
-            return !isProtected && !message.containsSecretMedia && !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })
+        private var wholePictureSize: CGSize? {
+            guard let size = NewsPictureGeometry.drawingSize(dimensions: dimensions, square: square),
+                  !isProtected, !message.containsSecretMedia, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) else { return nil }
+            return size
         }
 
-        var drawingSize: CGSize {
-            drawsWholePicture ? NewsPictureGeometry.drawingSize(dimensions: dimensions, square: square) ?? square : square
-        }
+        var drawsWholePicture: Bool { wholePictureSize != nil }
+        var drawingSize: CGSize { wholePictureSize ?? square }
 
         var renderSize: CGSize {
-            let drawing = drawingSize
-            guard fits, drawsWholePicture, abs(drawing.width - square.width) > 1 || abs(drawing.height - square.height) > 1 else { return drawing }
+            guard let drawing = wholePictureSize else { return square }
+            guard fits, abs(drawing.width - square.width) > 1 || abs(drawing.height - square.height) > 1 else { return drawing }
             let fitted = dimensions.aspectFitted(square)
             return CGSize(width: max(1, fitted.width.rounded()), height: max(1, fitted.height.rounded()))
         }
@@ -58,11 +54,11 @@ final class NewsRowImages: LoomImageSource {
             return stringForDuration(Int32(duration))
         }
 
-        var accessibilityLabel: String {
+        var mediaKind: String {
             if let file = media as? TelegramMediaFile, file.isVideo {
-                return file.isAnimated ? L.chat.listGIF : L.voiceOver.commonVideo
+                return file.isAnimated ? "gif" : "video"
             }
-            return L.voiceOver.commonPhoto
+            return "photo"
         }
     }
 
@@ -87,12 +83,10 @@ final class NewsRowImages: LoomImageSource {
         }
     }
 
-    static func identity(message: Message, media: Media) -> String {
-        "\(message.id.peerId.toInt64())_\(message.id.id)_\(media.id?.id ?? 0)"
-    }
-
-    static func name(message: Message, media: Media, size: CGSize) -> String {
-        prefix + identity(message: message, media: media) + "/" + "\(Double(size.width))x\(Double(size.height))"
+    static func image(account: Account, message: Message, media: Media, size: CGSize, fits: Bool = false) -> (name: String, spec: Spec) {
+        let identity = "\(message.id.peerId.toInt64())_\(message.id.id)_\(media.id?.id ?? 0)"
+        let name = "\(prefix)\(identity)/\(Double(size.width))x\(Double(size.height))"
+        return (name, Spec(account: account, message: message, media: media, square: size, fits: fits))
     }
 
     static let blurSuffix = "/blur"
@@ -105,8 +99,6 @@ final class NewsRowImages: LoomImageSource {
     private let downloadSettingsDisposable = MetaDisposable()
     private static var videoRequests = 0
     private static var videoFrames = 0
-    private static let blurSide: CGFloat = 48
-    private static let blurSource: CGFloat = 10
     private static let blurCacheLimit = 200
 
     static func blurName(_ name: String) -> String {
@@ -182,19 +174,13 @@ final class NewsRowImages: LoomImageSource {
     }
 
     private func release(_ name: String) {
-        guard let count = owners[name] else {
-            if specs.removeValue(forKey: name) != nil {
-                noteMedia(name, added: false)
-            }
+        if let count = owners[name], count > 1 {
+            owners[name] = count - 1
             return
         }
-        if count <= 1 {
-            owners[name] = nil
-            if specs.removeValue(forKey: name) != nil {
-                noteMedia(name, added: false)
-            }
-        } else {
-            owners[name] = count - 1
+        owners[name] = nil
+        if specs.removeValue(forKey: name) != nil {
+            noteMedia(name, added: false)
         }
     }
 
@@ -253,9 +239,7 @@ final class NewsRowImages: LoomImageSource {
 
     func contentIdentity(_ name: String) -> String {
         guard name.hasPrefix(Self.prefix) else { return fallback?.contentIdentity(name) ?? name }
-        return name.split(separator: "/", omittingEmptySubsequences: false)
-            .filter { !Self.isSizeComponent($0) }
-            .joined(separator: "/")
+        return Self.mediaKey(name)
     }
 
     func appliesTransforms(_ name: String) -> Bool {
@@ -295,9 +279,7 @@ final class NewsRowImages: LoomImageSource {
             return nil
         }
         let media = spec.media
-        let drawing = spec.renderSize
-        let sharp = max(drawing.width, drawing.height) > Self.gridSide
-        let arguments = Self.arguments(spec)
+        let (drawing, sharp, arguments) = Self.renderParameters(spec)
         var cached: TransformImageResult?
         _ = cachedMedia(media: media, arguments: arguments, scale: scale, positionFlags: nil).start(next: { cached = $0 })
         var presented = false
@@ -317,24 +299,27 @@ final class NewsRowImages: LoomImageSource {
         }
         let load = Load()
         var route = "photo"
+        func photo(_ reference: ImageMediaReference) -> Signal<ImageDataTransformation, NoError> {
+            let pixels = NSSize(width: ceil(drawing.width * scale), height: ceil(drawing.height * scale))
+            return chatMessagePhoto(account: spec.account, imageReference: reference, toRepresentationSize: pixels, scale: scale, autoFetchFullSize: true)
+        }
         let signal: Signal<ImageDataTransformation, NoError>
         if let image = media as? TelegramMediaImage {
             let reference = ImageMediaReference.message(message: MessageReference(spec.message), media: image)
             if sharp {
-                signal = chatMessagePhoto(account: spec.account, imageReference: reference, toRepresentationSize: NSSize(width: ceil(drawing.width * scale), height: ceil(drawing.height * scale)), scale: scale, autoFetchFullSize: true)
+                signal = photo(reference)
             } else {
                 signal = mediaGridMessagePhoto(account: spec.account, imageReference: reference, scale: scale, autoFetchFullSize: true)
             }
         } else if let file = media as? TelegramMediaFile {
             let reference = FileMediaReference.message(message: MessageReference(spec.message), media: file)
-            if file.videoCover == nil, let poster = Self.poster(file) {
+            route = file.videoCover != nil ? "cover" : "frame"
+            if file.videoCover == nil, file.isVideo, !file.previewRepresentations.isEmpty {
                 route = "poster"
-                signal = chatMessagePhoto(account: spec.account, imageReference: .message(message: MessageReference(spec.message), media: poster), toRepresentationSize: NSSize(width: ceil(drawing.width * scale), height: ceil(drawing.height * scale)), scale: scale, autoFetchFullSize: true)
+                signal = photo(.message(message: MessageReference(spec.message), media: Self.poster(file)))
             } else if sharp {
-                route = file.videoCover != nil ? "cover" : "frame"
                 signal = chatMessageVideo(account: spec.account, fileReference: reference, scale: scale, autoFetchFullSize: true)
             } else {
-                route = file.videoCover != nil ? "cover" : "frame"
                 signal = mediaGridMessageVideo(account: spec.account, fileReference: reference, scale: scale)
             }
             if file.videoCover == nil, file.previewRepresentations.isEmpty, let size = file.size, size > 0 {
@@ -375,7 +360,7 @@ final class NewsRowImages: LoomImageSource {
                         load.prefix = nil
                         self?.finishPrefix(prefix)
                     }
-                    NewsFeedTrace.log("video thumb frame \(route) after \(String(format: "%.0f", (CACurrentMediaTime() - requestedAt) * 1000)) ms framed \(Self.videoFrames)/\(Self.videoRequests)")
+                    NewsFeedTrace.log("video thumb frame \(route) after \(NewsFeedTrace.ms(from: requestedAt, digits: 0)) ms framed \(Self.videoFrames)/\(Self.videoRequests)")
                 }
                 cacheMedia(result, media: media, arguments: arguments, scale: scale, positionFlags: nil)
             }
@@ -429,15 +414,15 @@ final class NewsRowImages: LoomImageSource {
         }
     }
 
-    static func poster(_ file: TelegramMediaFile) -> TelegramMediaImage? {
-        guard file.isVideo, !file.previewRepresentations.isEmpty else { return nil }
-        return TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
+    static func poster(_ file: TelegramMediaFile) -> TelegramMediaImage {
+        TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
     }
 
-    private static func arguments(_ spec: Spec) -> TransformImageArguments {
+    private static func renderParameters(_ spec: Spec) -> (drawing: CGSize, sharp: Bool, arguments: TransformImageArguments) {
         let drawing = spec.renderSize
         let sharp = max(drawing.width, drawing.height) > gridSide
-        return TransformImageArguments(corners: ImageCorners(radius: 0), imageSize: spec.dimensions.aspectFilled(drawing), boundingSize: drawing, intrinsicInsets: NSEdgeInsets(), someObject: sharp ? 1 : 0)
+        let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 0), imageSize: spec.dimensions.aspectFilled(drawing), boundingSize: drawing, someObject: sharp ? 1 : 0)
+        return (drawing, sharp, arguments)
     }
 
     private static func mediaKey(_ name: String) -> String {
@@ -484,19 +469,6 @@ final class NewsRowImages: LoomImageSource {
         }
     }
 
-    private static func scaled(_ image: CGImage, side: CGFloat) -> CGImage? {
-        let width = CGFloat(image.width)
-        let height = CGFloat(image.height)
-        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        let factor = side / max(width, height)
-        let pixelWidth = max(1, Int((width * factor).rounded()))
-        let pixelHeight = max(1, Int((height * factor).rounded()))
-        guard let context = CGContext(data: nil, width: pixelWidth, height: pixelHeight, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
-        return context.makeImage()
-    }
-
     private func loadBlur(_ base: String, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         let key = Self.mediaKey(base)
         let waiter = BlurWaiter(update)
@@ -531,20 +503,17 @@ final class NewsRowImages: LoomImageSource {
             return LoomImageRequest(cancel: forget)
         }
         var sharp: TransformImageResult?
-        _ = cachedMedia(media: spec.media, arguments: Self.arguments(spec), scale: scale, positionFlags: nil).start(next: { sharp = $0 })
+        _ = cachedMedia(media: spec.media, arguments: Self.renderParameters(spec).arguments, scale: scale, positionFlags: nil).start(next: { sharp = $0 })
         if let image = sharp?.image {
             deriveBlur(base, image: image)
             return LoomImageRequest(cancel: forget)
         }
         let dimensions = spec.dimensions
-        let side = Self.blurSide
-        let small: CGSize
-        if dimensions.width >= dimensions.height {
-            small = CGSize(width: side, height: max(1, (side * dimensions.height / max(1, dimensions.width)).rounded()))
-        } else {
-            small = CGSize(width: max(1, (side * dimensions.width / max(1, dimensions.height)).rounded()), height: side)
+        guard let small = TelegramThemeInk.preview.dimensions(state: ["width": .double(dimensions.width), "height": .double(dimensions.height)]) else {
+            forget()
+            return nil
         }
-        let arguments = TransformImageArguments(corners: ImageCorners(radius: 0), imageSize: small, boundingSize: small, intrinsicInsets: NSEdgeInsets(), scale: 1, someObject: 2)
+        let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 0), imageSize: small, boundingSize: small, scale: 1, someObject: 2)
         let signal: Signal<ImageDataTransformation, NoError>
         if let image = spec.media as? TelegramMediaImage {
             signal = mediaGridMessagePhoto(account: spec.account, imageReference: .message(message: MessageReference(spec.message), media: image), scale: 1, autoFetchFullSize: false, drawsPlaceholder: false)
@@ -577,8 +546,9 @@ final class NewsRowImages: LoomImageSource {
     }
 
     private static func blurred(_ image: CGImage) -> CGImage? {
-        guard let tiny = scaled(image, side: blurSource) else { return nil }
-        return scaled(tiny, side: blurSide)
+        let preview = TelegramThemeInk.preview
+        guard let tiny = preview.bitmap(image, state: ["width": .int(image.width), "height": .int(image.height), "coarse": .bool(true)]) else { return nil }
+        return preview.bitmap(tiny, state: ["width": .int(tiny.width), "height": .int(tiny.height)])
     }
 
     private static func render(_ data: ImageDataTransformation, arguments: TransformImageArguments) -> Signal<TransformImageResult?, NoError> {
@@ -589,8 +559,7 @@ final class NewsRowImages: LoomImageSource {
                     guard !cancelled.with({ $0 }) else { return }
                     var result: TransformImageResult?
                     if let context = data.execute(arguments, data.data) {
-                        context.isContent = true
-                        result = TransformImageResult(context.generateDisplayImage(), context.isHighQuality)
+                        result = TransformImageResult(context.displayImage(content: true), context.isHighQuality)
                     }
                     subscriber.putNext(result)
                     subscriber.putCompletion()

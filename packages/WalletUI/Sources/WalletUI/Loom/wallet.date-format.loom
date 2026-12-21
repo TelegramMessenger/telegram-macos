@@ -1,0 +1,11 @@
+import time
+import format
+
+let transactionMonthKeys = ["Time.PreciseMediumDate_m1", "Time.PreciseMediumDate_m2", "Time.PreciseMediumDate_m3", "Time.PreciseMediumDate_m4", "Time.PreciseMediumDate_m5", "Time.PreciseMediumDate_m6", "Time.PreciseMediumDate_m7", "Time.PreciseMediumDate_m8", "Time.PreciseMediumDate_m9", "Time.PreciseMediumDate_m10", "Time.PreciseMediumDate_m11", "Time.PreciseMediumDate_m12"]
+
+func transactionDateText(month, day, time) = month >= 1 && month <= 12 ? l10n(transactionMonthKeys[month - 1], day, time) : time
+
+func transactionDate(timestamp) {
+    let parts = time.dateParts(timestamp)
+    return transactionDateText(parts.month, str(parts.day), format.time(timestamp) ?? "")
+}

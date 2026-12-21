@@ -2,8 +2,8 @@
 set -euo pipefail
 
 
-declare -a libs=("OpenH264" "OpenSSL" "libopus" "libvpx" "mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "wallet-engine" "mtproto-engine" "nova-engine")
-declare -a libname=("OpenH264" "OpenSSLEncryption" "libopus" "libvpx" "Mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "WalletEngine" "MTProtoEngine" "NovaEngine")
+declare -a libs=("OpenH264" "OpenSSL" "libopus" "libvpx" "mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "wallet-engine" "mtproto-engine" "nova-engine" "speech-native")
+declare -a libname=("OpenH264" "OpenSSLEncryption" "libopus" "libvpx" "Mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "WalletEngine" "MTProtoEngine" "NovaEngine" "SpeechNative")
 
 arraylength=${#libs[@]}
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
@@ -12,7 +12,6 @@ ROOT_DIR="$( cd "$SCRIPT_DIR/.." >/dev/null && pwd )"
 . "$ROOT_DIR/buildbox/cache-paths.sh"
 telegram_configure_caches "$ROOT_DIR"
 
-sh "$ROOT_DIR/scripts/time-step.sh" telegram-ios sh "$SCRIPT_DIR/prepare-telegram-ios.sh"
 sh "$ROOT_DIR/scripts/time-step.sh" telegram-api python3 "$SCRIPT_DIR/prepare-telegram-api.py"
 
 . "$SCRIPT_DIR/framework-inputs.sh"

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomCore
 
 final class NewsStickyAvatarCoordinator {
@@ -126,13 +126,8 @@ final class NewsStickyAvatarCoordinator {
             return false
         }
         if revision == nil {
-            var same = items.count == cachedItems.count
-            if same {
-                for (index, item) in items.enumerated() where cachedItems[index] != ObjectIdentifier(item) || cachedHeights[index] != item.height {
-                    same = false
-                    break
-                }
-            }
+            let same = items.count == cachedItems.count
+                && items.indices.allSatisfy { cachedItems[$0] == ObjectIdentifier(items[$0]) && cachedHeights[$0] == items[$0].height }
             guard !same else { return false }
             cachedItems = items.map { ObjectIdentifier($0) }
             cachedHeights = items.map { $0.height }
@@ -177,16 +172,7 @@ final class NewsStickyAvatarCoordinator {
     }
 
     private func runRange(from top: CGFloat, to bottom: CGFloat) -> Range<Int> {
-        var low = 0
-        var high = runCache.count
-        while low < high {
-            let middle = (low + high) / 2
-            if runCache[middle].bottom <= top {
-                low = middle + 1
-            } else {
-                high = middle
-            }
-        }
+        let low = newsPartitionIndex(count: runCache.count) { runCache[$0].bottom <= top }
         var end = low
         while end < runCache.count, runCache[end].top < bottom {
             end += 1
@@ -196,23 +182,11 @@ final class NewsStickyAvatarCoordinator {
 
     private func place(_ index: Int, viewportTop: CGFloat, viewportInset: CGFloat, visibleHeight: CGFloat) -> NewsStickyAvatars.Placement<AnyHashable> {
         let run = runCache[index]
-        var needsOffset = false
-        for i in run.rows.indices {
-            let row = run.rows[i]
-            if row.galleryHeight > 0, run.posts[i].galleryOffset != 0, row.top < viewportTop + visibleHeight, row.bottom > viewportTop {
-                needsOffset = true
-                break
-            }
-        }
-        let rows: [NewsStickyAvatars.Row<AnyHashable>]
-        if needsOffset {
-            rows = zip(run.rows, run.posts).map { row, post -> NewsStickyAvatars.Row<AnyHashable> in
-                let visible = row.top < viewportTop + visibleHeight && row.bottom > viewportTop
-                guard row.galleryHeight > 0, post.galleryOffset != 0, visible else { return row }
-                return NewsStickyAvatars.Row<AnyHashable>(id: row.id, top: row.top, height: row.height, galleryTop: row.galleryTop, galleryHeight: row.galleryHeight, galleryOffset: post.galleryOffset)
-            }
-        } else {
-            rows = run.rows
+        var rows = run.rows
+        for (index, row) in run.rows.enumerated() {
+            let offset = run.posts[index].galleryOffset
+            guard row.galleryHeight > 0, offset != 0, row.top < viewportTop + visibleHeight, row.bottom > viewportTop else { continue }
+            rows[index] = NewsStickyAvatars.Row<AnyHashable>(id: row.id, top: row.top, height: row.height, galleryTop: row.galleryTop, galleryHeight: row.galleryHeight, galleryOffset: offset)
         }
         return NewsStickyAvatars.place(runs: [rows], viewportTop: viewportTop, viewportInset: viewportInset)
     }

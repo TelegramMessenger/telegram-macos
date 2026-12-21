@@ -6,7 +6,6 @@ import TelegramContext
 
 public enum SettingsPluginHooks {
     public static var open: ((any AccountContextProtocol) -> Void)?
-    public static var showsInSettings = true
 
     public static func controller(context: any AccountContextProtocol, bundle: Bundle, id: String = "plugin.settings",
                                   state: [String: Value], images: LoomImageSource?, onClose: @escaping () -> Void) -> LoomScreenController? {

@@ -1,4 +1,3 @@
-import Foundation
 
 public protocol HLSCancellable: AnyObject {
     func cancel()

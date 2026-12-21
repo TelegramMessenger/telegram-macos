@@ -1,0 +1,34 @@
+test "share picks chats and finishes with the answer" {
+    expect(element("preview").exists)
+    handle("primary")
+    expectCall("ui.publish", args: ["pick"], count: 1)
+    handle("primary")
+    expectCall("ui.publish", args: ["pick"], count: 1)
+    handle("picked", args: [true])
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "close cancels once" {
+    handle("close")
+    expectCall("ui.publish", args: ["cancel"], count: 1)
+    expectCall("ui.done", args: [false], count: 1)
+    handle("close")
+    expectCall("ui.publish", args: ["cancel"], count: 1)
+}
+
+test "share waits for the preview" {
+    scenario("loading")
+    expect(!element("preview").exists)
+    handle("primary")
+    expectCall("ui.publish", args: ["pick"], count: 0)
+}
+
+test "the bot title falls back for a deleted user" {
+    expect(botTitle(["user": ["anonymous": false]]) == "Deleted Account")
+    expect(botTitle(["title": ""]) == " ")
+}
+
+test "an unmeasured preview reserves no empty space" {
+    expect(element("previewBlock").frame.x == 20 && element("previewBlock").frame.width == 360)
+    expect(element("previewBlock").frame.height == element("preview").frame.height)
+}

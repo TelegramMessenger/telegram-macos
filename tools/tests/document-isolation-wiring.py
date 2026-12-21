@@ -80,7 +80,7 @@ class DocumentIsolationWiringTests(unittest.TestCase):
             self.assertIn(f"TELEGRAM_SWIFT_REFLECTION_{target} = none", settings)
 
     def test_automatic_recognition_uses_async_service(self):
-        path = ROOT / "packages/TextRecognizing/Sources/TextRecognizing/TextRecognizing.swift"
+        path = ROOT / "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/TextRecognizing/TextRecognizing.swift"
         source = path.read_text().split("public static func recognize(", 1)[1]
         self.assertNotIn("VNImageRequestHandler", source)
         self.assertNotIn("VNRecognizeTextRequest", source)

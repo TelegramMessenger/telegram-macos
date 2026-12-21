@@ -1,0 +1,6 @@
+import passkeys
+state keys = nil from passkeys.initial()
+state attempt = 0
+state result = nil from passkeys.create(attempt)
+on advance() { attempt += 1 }
+VStack { Text("data") }

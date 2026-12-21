@@ -1,0 +1,8 @@
+component UpdateCapsule(width, tint, height = 40) {
+    ZStack {
+        Rect().frame(width: width, height: height)
+            .gradient(colors: ["#0DCC39|#202B36", "#0BB6BD|#202B36"], start: [0, 0.5], end: [1, 0.5])
+            .accessibility(role: "none")
+        ZStack { content }.frame(width: width, height: height).hoverColor("#FFFFFF0F|#2B3643")
+    }.frame(width: width, height: height).ripple("#FFFFFF33|#0BB6BD1F").pressScale(1).pressOpacity(1).clip()
+}

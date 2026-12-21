@@ -1,277 +1,194 @@
+import "./chat.video_message.layout.loom"
+import text
+import "./chat.history.media-format.loom"
+import "./chat.history.drawn.visual.loom"
 import "./chat.history.drawn.interaction.loom"
 import "./chat.history.drawn.chrome.loom"
-import "./chat.history.drawn.dots.loom"
 import "./chat.history.drawn.markup.loom"
 import "./chat.history.drawn.hosttext.loom"
-component AudioBackdrop(b) {
-    if b.direct {
-        Image(b.fill).contentMode(b.fm).frame(width: b.w, height: b.h)
-            .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale, flipOwner: true).offset(x: b.x, y: b.y)
-    } else {
-        ZStack(alignment: .topLeading) {
-            Image(b.fill).contentMode(b.fm).frame(width: b.w, height: b.h)
-        }.frame(width: b.w, height: b.h).mask {
-            Image(b.mask).contentMode(b.slice).frame(width: b.w, height: b.h)
-        }.offset(x: b.x, y: b.y)
-    }
+
+func audioTransferring(state) = state == "fetching" || state == "paused"
+
+func audioTransfer(facts, state, minimum) {
+    let progress = facts.progress ?? 0
+    let complete = progress == 1 && facts.grouped && (facts.sending || facts.unsent)
+    return audioTransferring(state) ? [complete ? "success" : "fetching", max(progress, minimum)] :
+        [state == "remote" ? "remote" : "icon", 0]
 }
 
-component AudioBox(x) {
-    if x.bl {
-        Rect().frame(width: x.w, height: x.h).backdrop(material: "window", tint: x.c).cornerRadius(x.r).offset(x: x.x, y: x.y)
-    } else if x.bi {
-        ZStack(alignment: .topLeading) {
-            Image(x.bi).contentMode("stretch").frame(width: x.bw, height: x.bh).offset(x: x.bx, y: x.by)
-        }.frame(width: x.w, height: x.h).background(x.c).cornerRadius(x.r, curve: "continuous").clip().offset(x: x.x, y: x.y)
-    } else {
-        Rect().background(x.c).frame(width: x.w, height: x.h).cornerRadius(x.r, curve: "continuous").offset(x: x.x, y: x.y)
-    }
+func audioWaveState(playback) {
+    let active = playback.state == "playing" || playback.state == "paused" || playback.state == "fetching"
+    let width = active ? floor(playback.width * playback.progress * playback.scale) / playback.scale : playback.width
+    return ["cur": active || !playback.consumed, "w": width]
 }
 
-component AudioTranscribeGlyph(t) {
-    if t.s != "" {
-        Media(t.s).frame(width: t.w, height: t.h)
-    } else {
-        Image(t.img).frame(width: t.w, height: t.h)
-    }
+func audioVoicePresentation(a, v) {
+    let f = v.transfer
+    let fallback = !f.failed && (f.sending || f.unsent) ? "fetching" : "local"
+    let radial = audioTransfer(f, f.state == "unknown" ? fallback : f.state, 0)
+    let playback = v.playback
+    let playing = playback.state == "playing"
+    let hasTime = playing || playback.state == "paused"
+    let wave = audioWaveState(playback)
+    return playback == nil ? v :
+        [...v, "st": radial[0], "p": radial[1], "ic": playing ? a.pause : a.play, "io": playing ? 0 : 1,
+            "cur": wave.cur, "w": wave.w, "d": hasTime ? audioClock(playback.time) : nil]
 }
 
-component AudioTranscribe(a) {
-    if a.tc && a.tc.bl {
-        ZStack(alignment: .topLeading) {
-            AudioTranscribeGlyph(t: a.tc)
-        }.frame(width: a.tc.w, height: a.tc.h).backdrop(material: "window", tint: a.tc.c).cornerRadius(8).clip().margin(leading: a.tc.x, top: a.tc.y)
-            .pressScale(1.03).onTap { emit("chatAudio", a.id, "transcribe") }
-    } else if a.tc {
-        ZStack(alignment: .topLeading) {
-            AudioTranscribeGlyph(t: a.tc)
-        }.frame(width: a.tc.w, height: a.tc.h).background(a.tc.c).cornerRadius(8).clip().margin(leading: a.tc.x, top: a.tc.y)
-            .pressScale(1.03).onTap { emit("chatAudio", a.id, "transcribe") }
-    }
-    if a.tc && a.tc.pending {
-        Path("M8 0 H17 C21.418 0 25 3.582 25 8 V17 C25 21.418 21.418 25 17 25 H8 C3.582 25 0 21.418 0 17 V8 C0 3.582 3.582 0 8 0 Z")
-            .border(a.tc.pc, 1.5).lineCap("round").frame(width: a.tc.w, height: a.tc.h).offset(x: a.tc.x, y: a.tc.y)
-            .keyframes(strokeStart: [0, 1], strokeStartCurve: "easeIn", strokeEnd: [0, 1], strokeEndCurve: "easeOut", duration: 1.25, repeat: true)
-    }
-    if a.dots {
-        DrawnTypingDots(d: a.dots)
-    }
+func audioMusicPresentation(v) {
+    let f = v.transfer
+    let show = audioTransferring(f.state) && (!v.bars || (f.unsent && !f.failed))
+    let radial = audioTransfer(f, f.state, 0)
+    return show ? [...v, "prog": true, "st": radial[0], "p": radial[1]] : v
 }
 
-component AudioWave(a, v) {
-    ZStack(alignment: .topLeading) {
-        Image(a.wb).frame(width: a.ww, height: a.wh)
-        ZStack(alignment: .topLeading) {
-            Image(v.cur ? a.wf : a.wb).frame(width: a.ww, height: a.wh)
-        }.frame(width: v.w != nil ? v.w : a.ww, height: a.wh).clip().animation(duration: v.sc ? 0 : 0.2, curve: "easeOut")
-    }.frame(width: a.ww, height: a.wh)
+func audioFileTransferText(f, size) {
+    let progress = f.progress ?? 0
+    return f.unsent && !f.failed ? l10n("Messages.File.State.FetchingOut_2", str(floor(audioSingle(progress * 100))) + "%")
+        : audioByteSize(floor(audioSingle(audioSingle(size) * progress)), true) + " / " + audioByteSize(size, false)
 }
 
-component AudioVoice(a, v) {
-    ZStack(alignment: .topLeading) {
-        RadialProgress(v.st ? v.st : "none", progress: v.p ? v.p : 0, image: v.ic, cutout: a.cut, iconOffset: [v.io ? v.io : 0, 0], badge: v.badge ? [24, 19, 22, 22] : nil)
-            .background(a.bg).color(a.fg).frame(width: 40, height: 40)
-            .onTap { emit("chatAudio", a.id, "button") }.opacity(v.hb ? 0 : 1)
-        if v.rv {
-            AudioWave(a: a, v: v).clip().keyframes(width: [0, 0, a.ww], times: [0, 0.09, 1], duration: 0.88, curve: "linear", since: v.rv)
-                .margin(leading: a.wx, top: a.wy).onDrag { emit("chatAudioScrub", a.id, (x + dx) / a.ww, ended) }
-        } else {
-            AudioWave(a: a, v: v).margin(leading: a.wx, top: a.wy).onDrag { emit("chatAudioScrub", a.id, (x + dx) / a.ww, ended) }
-        }
-        HStack(spacing: 3, alignment: .top) {
-            if v.d {
-                Text(v.d).contentTransition("textMorph").font(size: 13).color(a.gc)
-            } else {
-                Text(spans: a.du)
-            }
-            if a.ux {
-                Circle().fill(a.uc).frame(width: 5, height: 5).offset(y: a.uy - a.dy).transition(.bounce)
-            }
-        }.offset(x: a.dx, y: a.dy)
-        if v.badge {
-            Image(v.bi).contentMode("fit").frame(width: 20, height: 20).offset(x: 25, y: a.wy + a.wh + 2).transition(.bounce)
-        }
-        if v.hi {
-            Image(v.hi).frame(width: v.hw, height: v.hh).offset(x: v.hx, y: v.hy)
-        }
-        AudioTranscribe(a: a)
-    }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy)
+func audioFileArchiveText(f, archive) =
+    archive == nil ? nil
+        : archive.state == "progress" ? (f.state != "fetching" ? nil : archive.progress == 0 ? l10n("Message.Status.ArchivePreparing")
+            : l10n("Message.Status.Archiving1", str(floor(archive.progress * 100)) + "%"))
+        : archive.state == "none" || archive.state == "waiting" ? l10n("Message.Status.ArchivePreparing") : nil
+
+func audioFileStateText(f, archive, size) =
+    audioTransferring(f.state) ? audioFileTransferText(f, size) : f.state == "local" && archive != nil ? l10n("Message.Status.Archived") : nil
+
+func audioFilePresentation(a, v) {
+    let f = v.transfer
+    let radial = audioTransfer(f, f.state, a.thumb ? 0 : 0.1)
+    let archived = f == nil || v.archive == nil ? nil : audioFileArchiveText(f, v.archive)
+    let text = archived != nil ? archived : f == nil || (v.archive == nil && !audioTransferring(f.state)) ? nil : audioFileStateText(f, v.archive, v.size)
+    let archiving = archived != nil && v.archive.state == "progress"
+    let action = text != nil ? "text" : f.state == "local" ? "finder" : "download"
+    return f == nil ? v : a.thumb ?
+        ["tst": f.state == "local" ? nil : radial[0], "tp": radial[1], "a": action, "at": text] :
+        ["ic": v.ic, "st": radial[0], "p": archiving ? 0.1 : radial[1], "a": action, "at": text]
 }
 
-component AudioBar(i, d, playing, since, from) {
-    if playing {
-        Rect().fill("#ffffffff").frame(width: 3, height: 3).anchor(x: 0.5, y: 1).offset(x: 11 + i * 5, y: 19)
-            .keyframes(scaleY: [1, 4], times: [0, 1], duration: d, repeat: true, autoreverse: true, curve: "easeIn", since: since)
-    } else if from {
-        Rect().fill("#ffffffff").frame(width: 3, height: 3).anchor(x: 0.5, y: 1).offset(x: 11 + i * 5, y: 19)
-            .keyframes(scaleY: [from, 1], times: [0, 1], duration: 0.25, curve: "linear", since: since)
-    } else {
-        Rect().fill("#ffffffff").frame(width: 3, height: 3).anchor(x: 0.5, y: 1).offset(x: 11 + i * 5, y: 19)
-    }
+func audioRoundIdle(v) = v.playback == nil && v.completeAt == nil && (v.transfer.state == "unknown" || (v.transfer.state == "local" && !v.spoiler))
+
+func audioRoundPresentation(v) = v.duration == nil ? v : audioRoundIdle(v) ? ["d": audioClock(v.duration), "mute": true, "unread": !v.consumed] : audioRoundState(v)
+
+func audioRoundState(v) {
+    let f = v.transfer
+    let playback = v.playback
+    let completing = f.state == "local" && v.completeAt != nil
+    let shown = !completing && f != nil && f.state != "unknown" && !(f.state == "local" && !v.spoiler)
+    let status = completing ? "fetching" : !shown ? nil : audioTransferring(f.state) ? "fetching" : f.state == "local" ? "play" : "remote"
+    let playing = playback.state == "playing"
+    let active = playing || playback.state == "paused"
+    let seconds = active ? playback.time : v.duration
+    return ["st": status, "p": completing ? 1 : status == "fetching" ? f.progress : nil, "completeAt": completing ? v.completeAt : nil,
+        "badge": shown && v.spoiler && v.cloud, "ring": active ? playback.progress : nil, "ringForce": playback.state == "paused",
+        "d": audioClock(seconds < 0 ? ceil(seconds) : floor(seconds)), "mute": !playing, "unread": !v.consumed]
 }
 
-component AudioBars(a, v) {
-    ZStack(alignment: .topLeading) {
-        for d, i in a.bd key i {
-            AudioBar(i: i, d: d, playing: v.bars == "playing", since: v.bs, from: v.bf ? v.bf[i] : nil)
-        }
-    }.frame(width: 40, height: 40).background(a.bc).cornerRadius(20).clip()
+component AudioVoice(a, live, m = null, fl = nil, ft = false) {
+    let v = audioVoicePresentation(a, live)
+    VoiceMessage(a: a.tc ? [...a, "ch": a.bs ?? 40] : a, m: m, v: fl || ft ? voiceFlight(v, fl, ft) : v)
 }
 
-component AudioMusic(a, v) {
-    ZStack(alignment: .topLeading) {
-        if v.prog {
-            RadialProgress(v.st, progress: v.p, cutout: a.cut).background(a.bg).color(a.fg).frame(width: 40, height: 40)
-                .onTap { emit("chatAudio", a.id, "button") }
-        } else {
-            ZStack(alignment: .topLeading) {
-                Image(a.ph).contentMode("stretch").frame(width: 40, height: 40)
-                if a.cover {
-                    Image(a.cover).contentMode("fill").cornerRadius(20).frame(width: 40, height: 40)
-                }
-                if v.bars {
-                    AudioBars(a: a, v: v)
-                }
-            }.frame(width: 40, height: 40)
-        }
-        Text(spans: a.mn).offset(x: a.nx, y: a.ny)
-        Text(spans: a.du).offset(x: a.dx, y: a.dy)
-    }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy)
-        .onTap { emit("chatAudio", a.id, "open") }
+func voiceFlight(v, fl, ft) = [...v, "fl": fl, "ft": ft && v.transfer.unsent && !v.transfer.failed, "rv": fl ? fl.since : v.rv]
+
+component AudioMusic(a, live) {
+    let v = audioMusicPresentation(live)
+    MusicFile(a: a, v: v)
 }
 
-component AudioFile(a, v) {
-    ZStack(alignment: .topLeading) {
-        if a.model {
-            Media(a.model.s).frame(width: a.cw, height: a.model.h)
-        }
-        if a.thumb {
-            Image(a.ts).contentMode("fill").cornerRadius(8).frame(width: 70, height: 70).margin(top: a.top)
-                .onTap { emit("chatAudio", a.id, "thumb") }
-            if v.tst {
-                RadialProgress(v.tst, progress: v.tp ? v.tp : 0, image: a.thumbIcon).background(a.tbg).color(a.tfg)
-                    .frame(width: 40, height: 40).margin(leading: 15, top: a.top + 15)
-                    .onTap { emit("chatAudio", a.id, "button") }
-            }
-        } else if v.st {
-            RadialProgress(v.st, progress: v.p ? v.p : 0, image: v.ic, cutout: a.cut).background(a.bg).color(a.fg)
-                .frame(width: 40, height: 40).margin(top: a.top)
-                .onTap { emit("chatAudio", a.id, "button") }
-        }
-        Image(a.nm).frame(width: a.nw, height: a.nh).offset(x: a.nx, y: a.ny)
-        if v.a == "finder" {
-            Text(spans: a.ff).margin(leading: a.ax, top: a.ay).onLink { emit("chatAudio", a.id, "finder") }
-        } else if v.a == "download" {
-            Text(spans: a.fd).margin(leading: a.ax, top: a.ay).onLink { emit("chatAudio", a.id, "download") }
-        } else if v.a == "text" {
-            Text(v.at).contentTransition("textMorph").font(size: 13).monospaced("digits").color(a.gc).offset(x: a.ax, y: a.ay)
-        }
-    }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy)
+component AudioFile(a, live) {
+    let v = audioFilePresentation(a, live)
+    DocumentFile(a: a, v: v)
 }
 
-component AudioPillText(a, v) {
-    HStack(spacing: 2, alignment: .center) {
-        Text(v.d).contentTransition("textMorph").font(size: 10).color(a.pt).offset(y: a.pty)
-        if v.unread {
-            Circle().fill(a.pt).frame(width: 6, height: 6)
-        }
-    }.padding(h: 6, v: 3)
-}
-
-component AudioRound(a, v, ins = 0) {
-    ZStack(alignment: .topLeading) {
-        Media(a.player).frame(width: a.cw, height: a.ch)
-            .onTap { emit("chatAudio", a.id, "player") }
-        if a.spoiler {
-            ZStack(alignment: .topLeading) {
-                Image(a.spoiler).contentMode("fill").frame(width: a.cw - 4, height: a.ch - 4)
-            }.frame(width: a.cw - 4, height: a.ch - 4).particles(style: "spoiler", revealed: false)
-                .cornerRadius((a.cw - 4) / 2).clip().offset(x: 2, y: 2).transition(ins ? "|fade" : "fade|fade").animation(duration: 0.2, curve: "easeOut")
-        }
-        Circle().border(a.ring, 1.5).frame(width: a.cw, height: a.ch)
-        if v.mute {
-            Image(a.mute).frame(width: 30, height: 30).offset(x: a.mx, y: a.my).aboveNatives()
-        }
-        if v.ring != nil {
-            RadialProgress("impossible", progress: v.ring, lineWidth: 3, twist: false, animated: false, force: v.ringForce == true).background("clear").color(a.rc)
-                .frame(width: a.cw - 3, height: a.ch - 3).offset(x: 1.5, y: 1.5).aboveNatives()
-        }
-        if v.st {
-            RadialProgress(v.st, progress: v.p ? v.p : 0, badge: v.badge ? [24, 19, 22, 22] : nil, animated: v.completeAt == nil).background(a.tbg).color(a.tfg)
-                .frame(width: 40, height: 40).margin(leading: (a.cw - 40) / 2, top: (a.ch - 40) / 2)
-                .opacity(v.completeAt != nil ? 0 : 1)
-                .keyframes(opacity: v.completeAt != nil ? [1, 0] : [], duration: 0.25, curve: "linear", since: v.completeAt)
-                .onTap { emit("chatAudio", a.id, "button") }
-            if v.badge {
-                Image(v.bi).contentMode("fit").frame(width: 20, height: 20).offset(x: (a.cw - 40) / 2 + 25, y: a.ch / 2)
-            }
-        }
-        if a.pbl {
-            AudioPillText(a: a, v: v).frame(height: a.pph).backdrop(material: "window", tint: a.pbc).cornerRadius(a.pph / 2).offset(x: a.px, y: a.ch - a.pph)
-        } else {
-            AudioPillText(a: a, v: v).frame(height: a.pph).background(a.pc).cornerRadius(a.pph / 2).offset(x: a.px, y: a.ch - a.pph)
-        }
-        AudioTranscribe(a: a)
-    }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy)
+component AudioRound(a, live, ins = 0, m = null) {
+    let v = audioRoundPresentation(live)
+    let frame = videoMessageFrameAt(a.layout, live.eventIndex)
+    RoundVideoPlayer(a: a, v: frame == nil ? v : [...v, "frame": frame], ins: ins, m: m)
 }
 
 component AudioSlot(a, v) {
     if a.kind == "voice" {
-        AudioVoice(a: a, v: v)
+        AudioVoice(a: a, live: v)
     } else if a.kind == "music" {
-        AudioMusic(a: a, v: v)
+        AudioMusic(a: a, live: v)
     } else if a.kind == "file" {
-        AudioFile(a: a, v: v)
+        AudioFile(a: a, live: v)
     }
 }
 
-component AudioRow(b, s, all = nil, x = nil, hovered = false, ins = 0) {
+func transcriptChipWidth(title, width) = min(width, ceil(text.measure(title, ["size": 13, "weight": "medium"])[0]) + 47)
+
+component VoiceTranscript(p, a, motion = nil) {
+    let panel = a.transcript ?? ["w": a.cw, "h": 0, "textH": 0, "preview": false]
+    let title = l10n("Chat.Voice.ShowTranscript")
+    let pill = panel.preview ? ["title": title, "width": transcriptChipWidth(title, panel.w), "ink": a.tc.pc, "background": a.tc.c] : nil
+    ZStack(alignment: .topLeading) {
+        TranscriptText(p: ["s": p.s ?? [], "sh": p.sh, "x": a.cx, "y": a.cy + a.bs + 5, "panel": panel, "pill": pill], motion: motion)
+        if panel.preview {
+            HitArea(width: panel.w, height: panel.h)
+                .offset(x: a.cx, y: a.cy + a.bs + 5).id("transcript.expand." + a.id).accessibility(role: "button", label: title)
+                .onTap { emit("chatAudio", a.id, "expandTranscript") }
+        }
+    }.frame(width: a.cx + panel.w, height: a.cy + a.bs + 5 + panel.h)
+}
+
+component AudioRow(b, s, all = nil, x = nil, hovered = false, ins = 0, upd = null, fl = nil, ft = false) {
+    let transcriptMotion = b.audio.tc ? upd : nil
     ZStack(alignment: .topLeading) {
         if b.bubble {
-            AudioBackdrop(b: b.bubble)
+            BubblePaint(b: b.audio.tc ? [...b.bubble, "direct": false] : b.bubble, m: transcriptMotion, selected: x && x.ck && x.ck.s == true)
         }
         if b.audio.kind == "voice" {
-            AudioVoice(a: b.audio, v: s && s.g == b.audio.g ? s : b.audio.l)
+            AudioVoice(a: b.audio, live: s && s.g == b.audio.g ? s : b.audio.l, m: transcriptMotion, fl: fl, ft: ft)
         } else if b.audio.kind == "music" {
-            AudioMusic(a: b.audio, v: s && s.g == b.audio.g ? s : b.audio.l)
+            AudioMusic(a: b.audio, live: s && s.g == b.audio.g ? s : b.audio.l)
         } else if b.audio.kind == "file" {
-            AudioFile(a: b.audio, v: s && s.g == b.audio.g ? s : b.audio.l)
+            AudioFile(a: b.audio, live: s && s.g == b.audio.g ? s : b.audio.l)
         } else if b.audio.kind == "round" {
-            AudioRound(a: b.audio, v: s && s.g == b.audio.g ? s : b.audio.l, ins: ins)
+            AudioRound(a: b.audio, live: s && s.g == b.audio.g ? s : b.audio.l, ins: ins, m: transcriptMotion)
         } else if b.audio.kind == "group" {
             for slot in b.audio.slots key slot.id {
                 AudioSlot(a: slot, v: all && all[slot.id] && all[slot.id].g == b.audio.g ? all[slot.id] : slot.l)
             }
         }
         for x, pos in b.boxes key pos {
-            AudioBox(x: x)
+            ChromeBox(x: x, m: transcriptMotion)
+        }
+        if b.pill {
+            RoundStampPill(p: b.pill, m: transcriptMotion)
         }
         if x && (x.qh || x.sp) {
             DrawnSelection(x: x)
         }
         if b.chrome {
             for m in b.chrome.um key m.n {
-                Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+                MessageMark(m: m, motion: transcriptMotion)
             }
         }
-        for p in b.texts key p.k {
+        let voicePanel = b.audio.kind == "voice" && b.audio.tc
+        if voicePanel {
+            VoiceTranscript(p: first(filter(b.texts, p => p.k == "tr")), a: b.audio, motion: transcriptMotion)
+        }
+        for p in (voicePanel ? filter(b.texts, p => p.k != "tr") : b.texts) key p.k {
             if p.f.h {
-                HostTextBlock(s: p.s, x: p.x, y: p.y, f: p.f)
-            } else if p.sh {
-                Text(spans: p.s).mask("shimmer").offset(x: p.x, y: p.y)
+                HostTextBlock(s: p.s, x: p.x, y: p.y, f: p.f, m: transcriptMotion)
             } else {
-                Text(spans: p.s).contentTransition("textMorph").offset(x: p.x, y: p.y)
+                TranscriptText(p: p, motion: transcriptMotion)
             }
         }
         content
         for m in b.marks key m.n {
-            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+            MessageMark(m: m, motion: transcriptMotion)
         }
         for m in b.media key m.s {
             Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
         }
         if b.chrome {
-            DrawnRowChrome(c: b.chrome, hovered: hovered, ins: ins)
+            DrawnRowChrome(c: b.chrome, hovered: hovered, ins: ins, upd: transcriptMotion)
         }
         RichMarkupKeyboard(buttons: b.audio.mk, titles: b.audio.mkt)
     }

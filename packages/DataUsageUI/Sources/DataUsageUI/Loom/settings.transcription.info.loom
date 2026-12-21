@@ -1,0 +1,56 @@
+title ""
+meta presentation = "modal"
+meta width = 340
+meta modalBackground = "card"
+meta closeButton = true
+meta button = "SpeechToTextInfo.Understood"
+meta returnKey = "primary"
+
+import ui
+
+state sample = ["width": 600, "height": 24]
+
+let barPeriod = 28
+
+on primary() { ui.done() }
+
+func syllable(i) = pow(abs(sin(6.2832 * 3 * i / barPeriod)), 0.7) * (0.6 + 0.4 * abs(sin(6.2832 * 2 * i / barPeriod + 1)))
+
+func barHeight(i) = round(5 + 33 * syllable(i % barPeriod) * (0.8 + 0.4 * random(i % barPeriod)))
+
+component Stage() {
+    TranscriptionPreview(levels: map(range(2 * barPeriod), i => barHeight(i)), sampleWidth: sample.width) {
+        Label(text: l10n("SpeechToTextInfo.Sample") + "  ·  ", role: .subtitle, tone: .accent).opacity(0.85).lineLimit(1).geometry($sample)
+        Label(text: l10n("SpeechToTextInfo.Sample") + "  ·  ", role: .subtitle, tone: .accent).opacity(0.85).lineLimit(1)
+    }.accessibility(l10n("SpeechToTextInfo.Sample"), role: "image").id("animation")
+}
+
+component Point(id, title, text) {
+    HStack(spacing: 10, alignment: .top) {
+        HStack(spacing: 0) { content }.justify(.center).frame(width: 30, height: 30)
+        VStack(spacing: 4, alignment: .leading) {
+            Label(text: title, role: .title)
+            Label(text: text, role: .secondary)
+        }.fillWidth()
+    }.fillWidth().id(id)
+}
+
+InfoSheet(card: true, bottom: 0, blocks: [
+    ["kind": "stage"],
+    ["kind": "title", "id": "title", "title": l10n("SpeechToTextInfo.Title"), "size": 20, "top": 4],
+    ["kind": "text", "id": "description", "text": l10n("SpeechToTextInfo.Description"), "color": "secondary", "markdown": false, "top": 8],
+    ["kind": "points", "gap": 22],
+    ["kind": "gap", "gap": 10]
+]) {
+    slot custom(b) {
+        if b.kind == "stage" {
+            VStack(spacing: 0, alignment: .center) { Stage() }.fillWidth().pixelCenter("round")
+        } else {
+            VStack(spacing: 18, alignment: .leading) {
+                Point(id: "private", title: l10n("SpeechToTextInfo.Private.Title"), text: l10n("SpeechToTextInfo.Private.Text")) { TranscriptionGlyph(kind: .privateModel) }
+                Point(id: "models", title: l10n("SpeechToTextInfo.Models.Title"), text: l10n("SpeechToTextInfo.Models.Text")) { TranscriptionGlyph(kind: .languageModel) }
+                Point(id: "compact", title: l10n("SpeechToTextInfo.Compact.Title"), text: l10n("SpeechToTextInfo.Compact.Text")) { TranscriptionGlyph(kind: .compactModel) }
+            }.padding(h: pageInset).fillWidth()
+        }
+    }
+}

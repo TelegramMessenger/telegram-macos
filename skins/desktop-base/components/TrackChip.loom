@@ -1,0 +1,3 @@
+component TrackChip(radius) {
+    ZStack(alignment: .topLeading) { content }.background(.track).cornerRadius(radius).clip()
+}

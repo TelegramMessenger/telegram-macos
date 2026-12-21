@@ -1,114 +1,48 @@
-import Cocoa
-import LoomNative
+import QuartzCore
+import LoomAppKit; import FoundationUtils; import Colors
 import SwiftSignalKit
 import TelegramContext
 @_exported import UniqueGiftRenderer
 
-public enum UniqueGiftBackgroundStyle: Equatable {
+public enum UniqueGiftBackgroundStyle: Hashable {
     case item(giftCenterY: CGFloat, cornerRadius: CGFloat, patternOnly: Bool = false)
     case message(patternCenterY: CGFloat, cornerRadius: CGFloat)
     case header(patternCenterY: CGFloat)
-    case animatedHeader(patternCenterY: CGFloat)
     case profile(avatarCenter: CGPoint, avatarSize: CGFloat, defaultHeight: CGFloat, gradientCenter: CGPoint)
 
-    public func geometry(size: CGSize) -> UniqueGiftBackgroundGeometry {
+    func geometry(size: CGSize) -> UniqueGiftBackgroundGeometry {
         switch self {
         case let .item(giftCenterY, cornerRadius, patternOnly):
             return .item(size: size, giftCenterY: giftCenterY, cornerRadius: cornerRadius, patternOnly: patternOnly)
         case let .message(patternCenterY, cornerRadius):
             return .message(size: size, patternCenterY: patternCenterY, cornerRadius: cornerRadius)
-        case let .header(patternCenterY), let .animatedHeader(patternCenterY):
+        case let .header(patternCenterY):
             return .header(size: size, patternCenterY: patternCenterY)
         case let .profile(avatarCenter, avatarSize, defaultHeight, gradientCenter):
             return .profile(size: size, avatarCenter: avatarCenter, avatarSize: avatarSize, defaultHeight: defaultHeight, gradientCenter: gradientCenter)
         }
     }
+}
 
-    var hasLivePattern: Bool {
-        switch self {
-        case .profile, .animatedHeader:
-            return true
-        default:
-            return false
+public final class UniqueGiftBackgroundLayer {
+    private final class Layout: NSObject, CALayoutManager {
+        weak var owner: UniqueGiftBackgroundLayer?
+
+        func layoutSublayers(of layer: CALayer) {
+            owner?.updateLiveLayers()
         }
     }
 
-    var cornerRadius: CGFloat {
-        switch self {
-        case let .item(_, cornerRadius, _), let .message(_, cornerRadius):
-            return cornerRadius
-        case .header, .animatedHeader, .profile:
-            return 0.0
-        }
-    }
-}
+    public let layer: CALayer = SimpleLayer()
 
-private final class UniqueGiftRenderTarget {
-    private let lock = NSLock()
-    private var key: UniqueGiftBackgroundKey?
-
-    func set(_ key: UniqueGiftBackgroundKey?) {
-        self.lock.lock()
-        self.key = key
-        self.lock.unlock()
-    }
-
-    func isWanted(_ key: UniqueGiftBackgroundKey) -> Bool {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.key == key
-    }
-}
-
-public final class UniqueGiftBackgroundLayer: CALayer {
-    public var onContentReady: (() -> Void)?
-
-    private static let renderQueue: OperationQueue = {
-        let queue = OperationQueue()
-        queue.name = "org.telegram.uniqueGiftBackground"
-        queue.qualityOfService = .userInitiated
-        queue.maxConcurrentOperationCount = max(1, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
-        return queue
-    }()
-
-    private var context: (any AccountContextProtocol)?
+    private let layout = Layout()
     private var content: UniqueGiftBackgroundContent?
-    private var backgroundStyle: UniqueGiftBackgroundStyle = .item(giftCenterY: 0.0, cornerRadius: 0.0)
+    private var backgroundStyle: UniqueGiftBackgroundStyle?
     private var glyph: UniqueGiftGlyph?
-    private var glyphFileId: Int64?
     private let glyphDisposable = MetaDisposable()
-    private var image: CGImage?
-    private var displayedKey: UniqueGiftBackgroundKey?
-    private let renderTarget = UniqueGiftRenderTarget()
-    private var requestedKey: UniqueGiftBackgroundKey? {
-        didSet {
-            if self.requestedKey != oldValue {
-                self.renderTarget.set(self.requestedKey)
-            }
-        }
-    }
-    private var failedKey: UniqueGiftBackgroundKey?
-    private var fadesNextImage = false
-
     private var gradientLayer: CAGradientLayer?
     private var patternTintLayer: CAGradientLayer?
     private var patternItemLayers: [CALayer] = []
-
-    public var renderScale: CGFloat? {
-        didSet {
-            if self.renderScale != oldValue {
-                self.updateImage()
-            }
-        }
-    }
-
-    public var renderColorSpace: CGColorSpace? {
-        didSet {
-            if self.renderColorSpace != oldValue {
-                self.updateImage()
-            }
-        }
-    }
 
     public var patternTransitionFraction: CGFloat = 0.0 {
         didSet {
@@ -118,197 +52,60 @@ public final class UniqueGiftBackgroundLayer: CALayer {
         }
     }
 
-    public override init() {
-        super.init()
-        self.contentsGravity = .resize
-    }
-
-    public override init(layer: Any) {
-        super.init(layer: layer)
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    public init() {
+        layout.owner = self
+        layer.layoutManager = layout
     }
 
     deinit {
         self.glyphDisposable.dispose()
     }
 
-    public override func action(forKey event: String) -> CAAction? {
-        return nil
+    public var contentsScale: CGFloat {
+        get { layer.contentsScale }
+        set { layer.contentsScale = newValue }
     }
 
-    public override var bounds: CGRect {
-        didSet {
-            if self.bounds.size != oldValue.size {
-                self.setNeedsLayout()
-            }
-        }
-    }
+    private var bounds: CGRect { layer.bounds }
 
-    public override func layoutSublayers() {
-        super.layoutSublayers()
-        self.updateImage()
-        self.updateLiveLayers()
-    }
-
-    public func update(context: any AccountContextProtocol, content: UniqueGiftBackgroundContent?, style: UniqueGiftBackgroundStyle, animated: Bool = false) {
-        self.context = context
-        if animated && content != nil && self.content != nil && content != self.content {
-            if style.hasLivePattern {
-                let transition = CATransition()
-                transition.type = .fade
-                transition.duration = 0.25
-                self.add(transition, forKey: "contents")
-            } else if self.image != nil {
-                self.fadesNextImage = true
-            }
-        }
-        if content?.pattern?.fileId != self.content?.pattern?.fileId {
-            self.glyphFileId = nil
+    public func update(context: any AccountContextProtocol, content: UniqueGiftBackgroundContent?, style: UniqueGiftBackgroundStyle) {
+        let patternChanged = content?.pattern?.fileId != self.content?.pattern?.fileId
+        if patternChanged {
             self.glyph = nil
             self.glyphDisposable.set(nil)
         }
         self.content = content
         self.backgroundStyle = style
-        self.masksToBounds = style.hasLivePattern
-        self.loadGlyphIfNeeded()
-        self.updateImage()
+        layer.masksToBounds = true
+        layer.backgroundColor = content.map { UniqueGiftBackgroundRenderer.color($0.colors.edge) }
+        if patternChanged, let pattern = content?.pattern {
+            self.loadGlyph(context: context, pattern: pattern)
+        }
         self.updateLiveLayers()
     }
 
-    private var effectiveScale: CGFloat {
-        return self.renderScale ?? System.backingScale
-    }
-
-    private func key(glyphId: Int64?) -> UniqueGiftBackgroundKey? {
-        guard let content = self.content, self.bounds.width > 0.0, self.bounds.height > 0.0 else {
-            return nil
-        }
-        return UniqueGiftBackgroundKey(geometry: self.backgroundStyle.geometry(size: self.bounds.size), colors: content.colors, glyphId: glyphId, scale: self.effectiveScale, colorSpace: UniqueGiftBackgroundRenderer.renderColorSpace(self.renderColorSpace))
-    }
-
-    private func loadGlyphIfNeeded() {
-        guard let context = self.context, let pattern = self.content?.pattern else {
-            self.glyphDisposable.set(nil)
-            return
-        }
-        if self.glyphFileId == pattern.fileId {
-            return
-        }
-        self.glyphFileId = pattern.fileId
+    private func loadGlyph(context: any AccountContextProtocol, pattern: UniqueGiftBackgroundContent.Pattern) {
         if let glyph = UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: pattern.fileId) {
             self.glyph = glyph
-            self.glyphDisposable.set(nil)
             return
         }
         self.glyphDisposable.set((UniqueGiftPatternGlyphs.shared.glyph(context: context, pattern: pattern) |> deliverOnMainQueue).start(next: { [weak self] glyph in
-            guard let self = self, self.glyphFileId == pattern.fileId else {
+            guard let self = self, self.content?.pattern?.fileId == pattern.fileId else {
                 return
             }
             self.glyph = glyph
-            self.updateImage()
             self.updateLiveLayers()
         }))
     }
 
-    private func updateImage() {
-        if self.backgroundStyle.hasLivePattern {
-            self.requestedKey = nil
-            self.show(nil, key: nil)
-            self.backgroundColor = self.content.flatMap { UniqueGiftBackgroundRenderer.color($0.colors.edge) }
-            return
-        }
-        let patternId = self.content?.pattern?.fileId
-        guard let full = self.key(glyphId: patternId) else {
-            self.requestedKey = nil
-            self.show(nil, key: nil)
-            return
-        }
-        if full == self.displayedKey {
-            return
-        }
-        if let image = UniqueGiftBackgroundCache.shared.cachedImage(for: full) {
-            self.requestedKey = nil
-            self.show(image, key: full)
-            return
-        }
-        let glyphReady = patternId == nil || self.glyph != nil
-        let target = glyphReady ? full : UniqueGiftBackgroundKey(geometry: full.geometry, colors: full.colors, glyphId: nil, scale: full.scale, colorSpace: full.colorSpace)
-        if target == self.displayedKey || target == self.requestedKey || target == self.failedKey {
-            return
-        }
-        if let image = UniqueGiftBackgroundCache.shared.cachedImage(for: target) {
-            self.requestedKey = nil
-            self.show(image, key: target)
-            return
-        }
-        if self.displayedKey?.colors != target.colors && !self.fadesNextImage {
-            self.showPlaceholder(colors: target.colors)
-        }
-        self.requestedKey = target
-        let glyph = target.glyphId != nil ? self.glyph?.mask : nil
-        let renderTarget = self.renderTarget
-        UniqueGiftBackgroundLayer.renderQueue.addOperation { [weak self] in
-            guard renderTarget.isWanted(target) else {
-                return
-            }
-            let image = UniqueGiftBackgroundCache.shared.image(for: target, glyph: glyph)
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self, self.requestedKey == target else {
-                    return
-                }
-                self.requestedKey = nil
-                guard let image = image else {
-                    self.failedKey = target
-                    return
-                }
-                self.show(image, key: target)
-                self.updateImage()
-            }
-        }
-    }
-
-    private func showPlaceholder(colors: UniqueGiftColors) {
-        self.image = nil
-        self.displayedKey = nil
-        self.contents = nil
-        if case .item(_, _, true) = self.backgroundStyle {
-            self.backgroundColor = nil
-        } else {
-            self.backgroundColor = UniqueGiftBackgroundRenderer.color(colors.edge)
-        }
-        self.cornerRadius = self.backgroundStyle.cornerRadius
-    }
-
-    private func show(_ image: CGImage?, key: UniqueGiftBackgroundKey?) {
-        if self.fadesNextImage && image != nil {
-            self.fadesNextImage = false
-            let transition = CATransition()
-            transition.type = .fade
-            transition.duration = 0.25
-            self.add(transition, forKey: "contents")
-        }
-        self.image = image
-        self.displayedKey = key
-        self.backgroundColor = nil
-        self.cornerRadius = 0.0
-        self.contentsScale = key?.scale ?? self.effectiveScale
-        self.contents = image
-        if image != nil, key?.glyphId == self.content?.pattern?.fileId {
-            self.onContentReady?()
-        }
-    }
-
     private func updateLiveLayers() {
-        guard self.backgroundStyle.hasLivePattern, let content = self.content, self.bounds.width > 0.0, self.bounds.height > 0.0 else {
+        guard let backgroundStyle = self.backgroundStyle, let content = self.content, self.bounds.width > 0.0, self.bounds.height > 0.0 else {
             self.gradientLayer?.removeFromSuperlayer()
             self.gradientLayer = nil
             self.removePatternLayers()
             return
         }
-        let geometry = self.backgroundStyle.geometry(size: self.bounds.size)
+        let geometry = backgroundStyle.geometry(size: self.bounds.size)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let gradientLayer: CAGradientLayer
@@ -317,7 +114,7 @@ public final class UniqueGiftBackgroundLayer: CALayer {
         } else {
             gradientLayer = CAGradientLayer()
             gradientLayer.type = .radial
-            self.insertSublayer(gradientLayer, at: 0)
+            layer.insertSublayer(gradientLayer, at: 0)
             self.gradientLayer = gradientLayer
         }
         let gradientFrame = geometry.gradientFrame
@@ -335,21 +132,13 @@ public final class UniqueGiftBackgroundLayer: CALayer {
             gradientLayer.startPoint = CGPoint(x: start.x, y: 1.0 - start.y)
             gradientLayer.endPoint = CGPoint(x: 1.0, y: 0.0)
         }
-        CATransaction.commit()
-        self.updatePatternLayers(geometry: geometry, content: content)
-        if content.pattern == nil || self.glyph != nil {
-            self.onContentReady?()
+        if let glyph = self.glyph {
+            self.updatePatternLayers(geometry: geometry, content: content, glyph: glyph)
         }
-    }
-
-    public func animatePatternTransition() {
-        guard let mask = patternTintLayer?.mask else { return }
-        let animation = CAKeyframeAnimation(keyPath: "transform.scale")
-        animation.values = [1, 1.14, 1]
-        animation.keyTimes = [0, 0.45, 1]
-        animation.duration = 0.4
-        animation.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
-        mask.add(animation, forKey: "giftBuilder.pattern")
+        CATransaction.commit()
+        if self.glyph == nil {
+            self.removePatternLayers()
+        }
     }
 
     private func removePatternLayers() {
@@ -358,13 +147,7 @@ public final class UniqueGiftBackgroundLayer: CALayer {
         self.patternItemLayers.removeAll()
     }
 
-    private func updatePatternLayers(geometry: UniqueGiftBackgroundGeometry, content: UniqueGiftBackgroundContent) {
-        guard let glyph = self.glyph else {
-            self.removePatternLayers()
-            return
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+    private func updatePatternLayers(geometry: UniqueGiftBackgroundGeometry, content: UniqueGiftBackgroundContent, glyph: UniqueGiftGlyph) {
         let tintLayer: CAGradientLayer
         if let current = self.patternTintLayer {
             tintLayer = current
@@ -374,7 +157,7 @@ public final class UniqueGiftBackgroundLayer: CALayer {
             tintLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
             tintLayer.endPoint = CGPoint(x: 1.0, y: 1.0)
             tintLayer.mask = CALayer()
-            self.addSublayer(tintLayer)
+            layer.addSublayer(tintLayer)
             self.patternTintLayer = tintLayer
         }
         let tintFrame = geometry.patternTintFrame
@@ -383,12 +166,11 @@ public final class UniqueGiftBackgroundLayer: CALayer {
             UniqueGiftBackgroundRenderer.color(content.colors.pattern, alpha: UniqueGiftBackgroundGeometry.patternTintAlpha),
             UniqueGiftBackgroundRenderer.color(content.colors.pattern, alpha: 0.0)
         ]
-        let mask = tintLayer.mask ?? CALayer()
+        guard let mask = tintLayer.mask else { return }
         mask.frame = tintLayer.bounds
         let items = geometry.patternItems(transitionFraction: self.patternTransitionFraction)
         while self.patternItemLayers.count < items.count {
             let itemLayer = CALayer()
-            itemLayer.contentsGravity = .resize
             mask.addSublayer(itemLayer)
             self.patternItemLayers.append(itemLayer)
         }
@@ -398,79 +180,5 @@ public final class UniqueGiftBackgroundLayer: CALayer {
             itemLayer.frame = item.frame.offsetBy(dx: -tintFrame.minX, dy: -tintFrame.minY)
             itemLayer.opacity = Float(UniqueGiftBackgroundGeometry.patternGlyphAlpha * item.alpha)
         }
-        CATransaction.commit()
-    }
-}
-
-public final class UniqueGiftBackgroundView: NSView {
-    private let backgroundLayer = UniqueGiftBackgroundLayer()
-
-    public var onContentReady: (() -> Void)? {
-        get { backgroundLayer.onContentReady }
-        set { backgroundLayer.onContentReady = newValue }
-    }
-
-    public func animatePatternTransition() {
-        backgroundLayer.animatePatternTransition()
-    }
-
-    public override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        self.wantsLayer = true
-        self.layerContentsRedrawPolicy = .never
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    public override func makeBackingLayer() -> CALayer {
-        return self.backgroundLayer
-    }
-
-    public override var isFlipped: Bool {
-        return true
-    }
-
-    public override var wantsUpdateLayer: Bool {
-        return true
-    }
-
-    public override func updateLayer() {
-    }
-
-    public override func hitTest(_ point: NSPoint) -> NSView? {
-        return nil
-    }
-
-    public override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        self.updateBackingProperties()
-    }
-
-    public override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        self.updateBackingProperties()
-    }
-
-    private func updateBackingProperties() {
-        guard let window = self.window else {
-            return
-        }
-        self.backgroundLayer.renderScale = window.backingScaleFactor
-        self.backgroundLayer.renderColorSpace = window.colorSpace?.cgColorSpace
-    }
-
-    public var patternTransitionFraction: CGFloat {
-        get {
-            return self.backgroundLayer.patternTransitionFraction
-        }
-        set {
-            self.backgroundLayer.patternTransitionFraction = newValue
-        }
-    }
-
-    public func update(context: any AccountContextProtocol, content: UniqueGiftBackgroundContent?, style: UniqueGiftBackgroundStyle, animated: Bool = false) {
-        self.backgroundLayer.update(context: context, content: content, style: style, animated: animated)
     }
 }

@@ -1,27 +1,21 @@
-import IdentifiedEquatable
 import Cocoa
-import TGUIKit
-import TelegramCore
-import Postbox
-import Localization
-import SwiftSignalKit
-#if SHARE
-import TelegramThemeShare
-import TelegramContextShare
-#else
-import TelegramTheme
-import TelegramContext
-#endif
 import ColorPalette
+import Strings
+import Postbox
+import TelegramContext
+import TelegramCore
+import TelegramTheme
+import LoomAppKit; import ColorEquality
 
 public struct PeerStatusStringTheme {
-    public let titleFont:NSFont
-    public let titleColor:NSColor
-    public let statusFont:NSFont
-    public let statusColor:NSColor
-    public let highlightColor:NSColor
-    public let highlightIfActivity:Bool
-    public init(titleFont:NSFont = .normal(.title), titleColor:NSColor = theme.colors.text, statusFont:NSFont = .normal(.short), statusColor:NSColor = theme.colors.grayText, highlightColor:NSColor = theme.colors.accent, highlightIfActivity:Bool = true) {
+    public let titleFont: NSFont
+    public let titleColor: NSColor
+    public let statusFont: NSFont
+    public let statusColor: NSColor
+    public let highlightColor: NSColor
+    public let highlightIfActivity: Bool
+
+    public init(titleFont: NSFont = .normal(.title), titleColor: NSColor = theme.colors.text, statusFont: NSFont = .normal(.short), statusColor: NSColor = theme.colors.grayText, highlightColor: NSColor = theme.colors.accent, highlightIfActivity: Bool = true) {
         self.titleFont = titleFont
         self.titleColor = titleColor
         self.statusFont = statusFont
@@ -30,170 +24,119 @@ public struct PeerStatusStringTheme {
         self.highlightIfActivity = highlightIfActivity
     }
 
-    public init(_ colors: ColorPalette, titleFont:NSFont = .normal(.title), statusFont:NSFont = .normal(.short), highlightIfActivity:Bool = true) {
-        self.titleFont = .normal(.title)
-        self.titleColor = colors.text
-        self.statusFont = statusFont
-        self.statusColor = colors.grayText
-        self.highlightColor = colors.accent
-        self.highlightIfActivity = highlightIfActivity
+    public init(_ colors: ColorPalette, statusFont: NSFont = .normal(.short), highlightIfActivity: Bool = true) {
+        self.init(titleFont: .normal(.title), titleColor: colors.text, statusFont: statusFont, statusColor: colors.grayText, highlightColor: colors.accent, highlightIfActivity: highlightIfActivity)
     }
 }
 
-public struct PeerStatusStringResult : ValueEquatable {
-    public let title:NSAttributedString
-    public let status:NSAttributedString
-    public let presence:TelegramUserPresence?
-    public init(_ title:NSAttributedString, _ status:NSAttributedString, presence:TelegramUserPresence? = nil) {
+public struct PeerStatusStringResult: ValueEquatable {
+    public let title: String
+    public let status: String
+    public let titleFont: NSFont
+    public let titleColor: NSColor
+    public let statusFont: NSFont
+    public let statusColor: NSColor
+    public let presence: TelegramUserPresence?
+
+    public init(title: String, status: String, theme: PeerStatusStringTheme, statusColor: NSColor? = nil, presence: TelegramUserPresence? = nil) {
         self.title = title
         self.status = status
+        self.titleFont = theme.titleFont
+        self.titleColor = theme.titleColor
+        self.statusFont = theme.statusFont
+        self.statusColor = statusColor ?? theme.statusColor
         self.presence = presence
     }
 
+    private init(_ source: PeerStatusStringResult, title: String, status: String) {
+        self.title = title
+        self.status = status
+        self.titleFont = source.titleFont
+        self.titleColor = source.titleColor
+        self.statusFont = source.statusFont
+        self.statusColor = source.statusColor
+        self.presence = source.presence
+    }
+
     public func withUpdatedTitle(_ string: String) -> PeerStatusStringResult {
-        let title = self.title.mutableCopy() as! NSMutableAttributedString
-        title.replaceCharacters(in: title.range, with: string)
-        return PeerStatusStringResult(title, self.status, presence: self.presence)
+        PeerStatusStringResult(self, title: string, status: status)
     }
 
     public func withUpdatedStatus(_ string: String) -> PeerStatusStringResult {
-        let status = self.status.mutableCopy() as! NSMutableAttributedString
-        status.replaceCharacters(in: status.range, with: string)
-        return PeerStatusStringResult(self.title, status, presence: self.presence)
+        PeerStatusStringResult(self, title: title, status: string)
     }
 
     public func isValueEqual(to rhs: PeerStatusStringResult) -> Bool {
-        let lhs = self
-        if !lhs.title.isEqual(to: rhs.title) {
-            return false
-        }
-        if !lhs.status.isEqual(to: rhs.status) {
-            return false
-        }
-        if let lhsPresence = lhs.presence, let rhsPresence = rhs.presence, !lhsPresence.isEqual(to: rhsPresence) {
-            return false
-        } else if (lhs.presence != nil) != (rhs.presence != nil)  {
-            return false
-        }
-        return true
+        title == rhs.title && status == rhs.status && titleFont == rhs.titleFont && titleColor == rhs.titleColor
+            && statusFont == rhs.statusFont && statusColor == rhs.statusColor && arePeerPresencesEqual(presence, rhs.presence)
     }
 }
 
-public func stringStatus(for peerView:PeerView, context: any AccountContextProtocol, theme:PeerStatusStringTheme = PeerStatusStringTheme(), onlineMemberCount: Int32? = nil, memberCount preciseMemberCount: Int32? = nil, expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {
+public func stringStatus(for peerView: PeerView, context: any AccountContextProtocol, theme: PeerStatusStringTheme = PeerStatusStringTheme(), onlineMemberCount: Int32? = nil, memberCount preciseMemberCount: Int32? = nil, expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {
+    stringStatus(for: peerView, timeDifference: { context.timeDifference }, theme: theme, onlineMemberCount: onlineMemberCount, memberCount: preciseMemberCount, expanded: expanded, ignoreActivity: ignoreActivity)
+}
 
-
+func stringStatus(for peerView: PeerView, timeDifference: () -> TimeInterval, theme: PeerStatusStringTheme, onlineMemberCount: Int32? = nil, memberCount preciseMemberCount: Int32? = nil, expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {
     let mainPeer = peerViewMainPeer(peerView)
-    let monoforumPeer = peerViewMonoforumMainPeer(peerView)
+    let peer = (mainPeer as? TelegramChannel)?.isMonoForum == true ? peerViewMonoforumMainPeer(peerView) : mainPeer
+    guard let peer else { return PeerStatusStringResult(title: "", status: "", theme: theme) }
 
-    var effectivePeer: Peer? = mainPeer
-
-    if let mainPeer = mainPeer as? TelegramChannel, mainPeer.isMonoForum {
-        effectivePeer = monoforumPeer
-
+    let title = peer.displayTitle
+    func status(_ text: String, active: Bool = false, presence: TelegramUserPresence? = nil) -> PeerStatusStringResult {
+        PeerStatusStringResult(title: title, status: text, theme: theme, statusColor: active && theme.highlightIfActivity ? theme.highlightColor : nil, presence: presence)
+    }
+    func memberStatus(_ text: String, onlineCount: Int) -> PeerStatusStringResult {
+        guard onlineCount > 1 else { return status(text) }
+        return status(text + ", " + L.peer.statusMemberOnline(onlineCount))
+    }
+    func nowTimestamp() -> Int32 {
+        Int32(clamping: Int64(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970))
     }
 
-    if let peer = effectivePeer {
-        let title:NSAttributedString = .initialize(string: TelegramUtilsHooks.shared.peerTitle(peer), color: theme.titleColor, font: theme.titleFont)
-        if let user = peer as? TelegramUser {
-            if user.phone == "42777" || user.phone == "42470" || user.phone == "4240004" {
-                return PeerStatusStringResult(title, .initialize(string: L.peer.serviceNotifications,  color: theme.statusColor, font: theme.statusFont))
-            }
-            if user.id == TelegramUtilsHooks.shared.repliesPeerId() {
-                return PeerStatusStringResult(title, .initialize(string: L.peer.repliesNotifications,  color: theme.statusColor, font: theme.statusFont))
-            } else if user.flags.contains(.isSupport) {
-                return PeerStatusStringResult(title, .initialize(string: L.presence.support,  color: theme.statusColor, font: theme.statusFont))
-            } else if let _ = user.botInfo {
-                let string: String
-                if let subscriberCount = user.subscriberCount {
-                    string = L.peer.statusUsers(Int(subscriberCount)).replacingOccurrences(of: "\(subscriberCount)", with: subscriberCount.formattedWithSeparator)
-                } else {
-                    string = L.presence.bot
-                }
-                return PeerStatusStringResult(title, .initialize(string: string,  color: theme.statusColor, font: theme.statusFont))
-            } else if let presence = peerView.peerPresences[peer.id] as? TelegramUserPresence, !ignoreActivity {
-                let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-                let (string, activity, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp)), expanded: expanded)
-
-                return PeerStatusStringResult(title, .initialize(string: string, color: activity && theme.highlightIfActivity ? theme.highlightColor : theme.statusColor, font: theme.statusFont), presence: presence)
-
-            } else {
-                return PeerStatusStringResult(title, .initialize(string: L.peer.statusRecently, color: theme.statusColor, font: theme.statusFont))
-            }
-        } else if let group = peer as? TelegramGroup {
-            var onlineCount = 0
-            if let cachedGroupData = peerView.cachedData as? CachedGroupData, let participants = cachedGroupData.participants {
-                let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-                for participant in participants.participants {
-                    if let presence = peerView.peerPresences[participant.peerId] as? TelegramUserPresence {
-                        let relativeStatus = relativeUserPresenceStatus(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp)))
-                        switch relativeStatus {
-                        case .online:
-                            onlineCount += 1
-                        default:
-                            break
-                        }
-                    }
-                }
-            }
-            if onlineCount > 1 {
-                let string = NSMutableAttributedString()
-
-                let _ = string.append(string: "\(L.peer.statusMember(group.participantCount).replacingOccurrences(of: "\(group.participantCount)", with: group.participantCount.formattedWithSeparator)), ", color: theme.statusColor, font: theme.statusFont)
-                let _ = string.append(string: L.peer.statusMemberOnline(onlineCount), color: theme.statusColor, font: theme.statusFont)
-                return PeerStatusStringResult(title, string)
-            } else {
-                let string = NSAttributedString.initialize(string: L.peer.statusMember(group.participantCount).replacingOccurrences(of: "\(group.participantCount)", with: group.participantCount.formattedWithSeparator), color: theme.statusColor, font: theme.statusFont)
-                return PeerStatusStringResult(title, string)
-            }
-        } else if let channel = peer as? TelegramChannel {
-
-            let onlineCount: Int = Int(onlineMemberCount ?? 0)
-            if let cachedChannelData = peerView.cachedData as? CachedChannelData, let memberCount = preciseMemberCount ?? cachedChannelData.participantsSummary.memberCount {
-
-
-                let membersLocalized: String
-                if channel.isChannel {
-                    membersLocalized = L.peer.statusSubscribers(Int(memberCount))
-                } else {
-                    if memberCount > 0 {
-                        membersLocalized = L.peer.statusMember(Int(memberCount))
-                    } else {
-                        membersLocalized = L.peer.statusGroup
-                    }
-                }
-
-                let countString = membersLocalized.replacingOccurrences(of: "\(memberCount)", with: memberCount.formattedWithSeparator)
-                if onlineCount > 1, case .group = channel.info {
-                    let string = NSMutableAttributedString()
-                    let _ = string.append(string: "\(countString), ", color: theme.statusColor, font: theme.statusFont)
-                    let _ = string.append(string: L.peer.statusMemberOnline(onlineCount), color: theme.statusColor, font: theme.statusFont)
-                    return PeerStatusStringResult(title, string)
-                } else {
-
-                    let string = NSAttributedString.initialize(string: countString, color: theme.statusColor, font: theme.statusFont)
-                    return PeerStatusStringResult(title, string)
-                }
-
-            } else {
-                switch channel.info {
-                case .group:
-                    let string = NSAttributedString.initialize(string: L.peer.statusGroup, color: theme.statusColor, font: theme.statusFont)
-                    return PeerStatusStringResult(title, string)
-
-                case .broadcast:
-                    let string = NSAttributedString.initialize(string: L.peer.statusChannel, color: theme.statusColor, font: theme.statusFont)
-                    return PeerStatusStringResult(title, string)
+    if let user = peer as? TelegramUser {
+        if let phone = user.phone, phone == "42777" || phone == "42470" || phone == "4240004" { return status(L.peer.serviceNotifications) }
+        if user.id == repliesPeerId { return status(L.peer.repliesNotifications) }
+        if user.flags.contains(.isSupport) { return status(L.presence.support) }
+        if user.botInfo != nil {
+            return status(user.subscriberCount.map { L.peer.statusUsers(Int($0)).replacingOccurrences(of: "\($0)", with: $0.formattedWithSeparator) } ?? L.presence.bot)
+        }
+        if let presence = peerView.peerPresences[peer.id] as? TelegramUserPresence, !ignoreActivity {
+            let (text, active, _) = userPresenceText(presence, timeDifference: timeDifference(), relativeTo: nowTimestamp(), expanded: expanded)
+            return status(text, active: active, presence: presence)
+        }
+        return status(L.peer.statusRecently)
+    }
+    if let group = peer as? TelegramGroup {
+        var onlineCount = 0
+        if let participants = (peerView.cachedData as? CachedGroupData)?.participants {
+            let now = nowTimestamp()
+            for participant in participants.participants {
+                if let presence = peerView.peerPresences[participant.peerId] as? TelegramUserPresence,
+                   case .online = relativeUserPresenceStatus(presence, timeDifference: timeDifference(), relativeTo: now) {
+                    onlineCount += 1
                 }
             }
         }
-
+        let count = group.participantCount
+        return memberStatus(L.peer.statusMember(count).replacingOccurrences(of: "\(count)", with: count.formattedWithSeparator), onlineCount: onlineCount)
     }
-    return PeerStatusStringResult(NSAttributedString(), NSAttributedString())
+    if let channel = peer as? TelegramChannel {
+        guard let cachedData = peerView.cachedData as? CachedChannelData,
+              let count = preciseMemberCount ?? cachedData.participantsSummary.memberCount else {
+            if case .broadcast = channel.info { return status(L.peer.statusChannel) }
+            return status(L.peer.statusGroup)
+        }
+        let label = channel.isChannel ? L.peer.statusSubscribers(Int(count)) : (count > 0 ? L.peer.statusMember(Int(count)) : L.peer.statusGroup)
+        let text = label.replacingOccurrences(of: "\(count)", with: count.formattedWithSeparator)
+        if case .group = channel.info {
+            return memberStatus(text, onlineCount: Int(onlineMemberCount ?? 0))
+        }
+        return status(text)
+    }
+    return PeerStatusStringResult(title: "", status: "", theme: theme)
 }
 
 public func peerViewMonoforumMainPeer(_ view: PeerView) -> Peer? {
-    if let channel = view.peers[view.peerId] as? TelegramChannel, channel.isMonoForum, let linkedMonoforumId = channel.linkedMonoforumId {
-        return view.peers[linkedMonoforumId]
-    }
-    return nil
+    guard let channel = view.peers[view.peerId] as? TelegramChannel, channel.isMonoForum, let linkedId = channel.linkedMonoforumId else { return nil }
+    return view.peers[linkedId]
 }

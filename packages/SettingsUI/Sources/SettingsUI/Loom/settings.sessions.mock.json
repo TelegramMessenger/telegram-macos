@@ -1,0 +1,192 @@
+{
+  "libraries": {"time.now": {"value": 1765803600}},
+  "height": 1400,
+  "state": {
+    "data": {
+      "loading": false,
+      "sessions": [
+        {
+          "id": "1",
+          "current": true,
+          "deviceModel": "MacBook Pro",
+          "platform": "macOS",
+          "systemVersion": "15.1",
+          "appName": "Telegram macOS",
+          "appVersion": "11.2",
+          "ip": "1.2.3.1",
+          "country": "Dubai, UAE",
+          "activityDate": 1765801804,
+          "passwordPending": false
+        },
+        {
+          "id": "2",
+          "current": false,
+          "deviceModel": "iPhone 16",
+          "platform": "iOS",
+          "systemVersion": "15.1",
+          "appName": "Telegram iOS",
+          "appVersion": "11.2",
+          "ip": "1.2.3.2",
+          "country": "Dubai, UAE",
+          "activityDate": 1765801803,
+          "passwordPending": false
+        },
+        {
+          "id": "3",
+          "current": false,
+          "deviceModel": "Chrome",
+          "platform": "Windows",
+          "systemVersion": "15.1",
+          "appName": "Telegram Web",
+          "appVersion": "11.2",
+          "ip": "1.2.3.3",
+          "country": "Dubai, UAE",
+          "activityDate": 1765801802,
+          "passwordPending": true
+        },
+        {
+          "id": "4",
+          "current": false,
+          "deviceModel": "Pixel 9",
+          "platform": "Android",
+          "systemVersion": "15.1",
+          "appName": "Telegram Android",
+          "appVersion": "11.2",
+          "ip": "1.2.3.4",
+          "country": "Dubai, UAE",
+          "activityDate": 1765801801,
+          "passwordPending": false
+        }
+      ],
+      "deviceModel": null,
+      "ttlDays": 180,
+      "monochrome": false
+    }
+  },
+  "scenarios": {
+    "loading": {
+      "state": {
+        "data": {
+          "loading": true,
+          "sessions": [],
+          "deviceModel": null,
+          "ttlDays": 0,
+          "monochrome": false
+        }
+      }
+    },
+    "only-current": {
+      "theme": "dark",
+      "state": {
+        "data": {
+          "loading": false,
+          "sessions": [
+            {
+              "id": "1",
+              "current": true,
+              "deviceModel": "MacBook Pro",
+              "platform": "macOS",
+              "systemVersion": "15.1",
+              "appName": "Telegram macOS",
+              "appVersion": "11.2",
+              "ip": "1.2.3.1",
+              "country": "Dubai, UAE",
+              "activityDate": 1765801804,
+              "passwordPending": false
+            }
+          ],
+          "deviceModel": "Mac Studio",
+          "ttlDays": 7,
+          "monochrome": true
+        }
+      }
+    },
+    "no-incomplete": {
+      "state": {
+        "data": {
+          "loading": false,
+          "sessions": [
+            {
+              "id": "1",
+              "current": true,
+              "deviceModel": "MacBook Pro",
+              "platform": "macOS",
+              "systemVersion": "15.1",
+              "appName": "Telegram macOS",
+              "appVersion": "11.2",
+              "ip": "1.2.3.1",
+              "country": "Dubai, UAE",
+              "activityDate": 1765801804,
+              "passwordPending": false
+            },
+            {
+              "id": "2",
+              "current": false,
+              "deviceModel": "iPhone 16",
+              "platform": "iOS",
+              "systemVersion": "15.1",
+              "appName": "Telegram macOS",
+              "appVersion": "11.2",
+              "ip": "1.2.3.2",
+              "country": "Dubai, UAE",
+              "activityDate": 1765801803,
+              "passwordPending": false
+            }
+          ],
+          "deviceModel": null,
+          "ttlDays": 365,
+          "monochrome": false
+        }
+      }
+    },
+    "no-current": {
+      "state": {
+        "data": {
+          "loading": false,
+          "sessions": [
+            {
+              "id": "2",
+              "current": false,
+              "deviceModel": "iPhone 16",
+              "platform": "iOS",
+              "systemVersion": "15.1",
+              "appName": "Telegram macOS",
+              "appVersion": "11.2",
+              "ip": "1.2.3.2",
+              "country": "Dubai, UAE",
+              "activityDate": 1765801803,
+              "passwordPending": false
+            },
+            {
+              "id": "5",
+              "current": false,
+              "deviceModel": "MacBook Pro",
+              "platform": "macOS",
+              "systemVersion": "15.1",
+              "appName": "Telegram macOS",
+              "appVersion": "11.2",
+              "ip": "1.2.3.5",
+              "country": "Dubai, UAE",
+              "activityDate": 1765801800,
+              "passwordPending": true
+            }
+          ],
+          "deviceModel": null,
+          "ttlDays": 30,
+          "monochrome": false
+        }
+      }
+    },
+    "terminate-pending": {
+      "state": {
+        "busy": "terminateOthers"
+      }
+    },
+    "ttl-pending": {
+      "theme": "dark",
+      "state": {
+        "busy": "ttl"
+      }
+    }
+  }
+}

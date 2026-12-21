@@ -117,7 +117,7 @@ final class LiveCaptionsServiceSession: NSObject, LiveCaptionsServiceXPC {
             return
         }
         current.queue.async { [weak self] in
-            let json = decoded.withUnsafeBufferPointer { current.session.pushRaw($0) }
+            let json = current.session.pushRaw(decoded)
             self?.deliver(stream, json: json)
         }
     }
@@ -131,7 +131,7 @@ final class LiveCaptionsServiceSession: NSObject, LiveCaptionsServiceXPC {
             return
         }
         current.queue.async {
-            reply(decoded.withUnsafeBufferPointer { current.session.pushRaw($0) })
+            reply(current.session.pushRaw(decoded))
         }
     }
 
@@ -176,7 +176,7 @@ final class LiveCaptionsServiceSession: NSObject, LiveCaptionsServiceXPC {
         client.events(stream, json: json)
     }
 
-    static func read(_ handle: FileHandle, limit: Int) -> Data? {
+    static func read(_ handle: FileHandle, limit: Int) -> [UInt8]? {
         defer {
             if #available(macOS 10.15, *) {
                 try? handle.close()
@@ -190,25 +190,34 @@ final class LiveCaptionsServiceSession: NSObject, LiveCaptionsServiceXPC {
               info.st_size > 0, info.st_size <= off_t(limit) else {
             return nil
         }
-        var data = Data(count: Int(info.st_size))
-        let count = data.withUnsafeMutableBytes { buffer -> Int in
-            guard let start = buffer.baseAddress else { return 0 }
-            var offset = 0
-            while offset < buffer.count {
-                let size = min(buffer.count - offset, 4 * 1024 * 1024)
-                let read = pread(descriptor, start.advanced(by: offset), size, off_t(offset))
-                if read < 0 && errno == EINTR { continue }
-                guard read > 0 else { return offset }
-                offset += read
+        let size = Int(info.st_size)
+        var bytes = [UInt8](repeating: 0, count: size)
+        var rest: [UInt8] = []
+        var filled = 0
+        while filled < size {
+            let read: Int
+            if filled == 0 {
+                read = pread(descriptor, &bytes, size, 0)
+            } else {
+                let wanted = min(size - filled, 4 * 1024 * 1024)
+                if rest.count != wanted {
+                    rest = [UInt8](repeating: 0, count: wanted)
+                }
+                read = pread(descriptor, &rest, wanted, off_t(filled))
+                if read > 0 {
+                    bytes.replaceSubrange(filled ..< filled + read, with: rest[0 ..< read])
+                }
             }
-            return offset
+            if read < 0 && errno == EINTR { continue }
+            guard read > 0 else { return nil }
+            filled += read
         }
-        return count == data.count ? data : nil
+        return bytes
     }
 }
 
-public enum LiveCaptionsSandbox {
-    public static let isSandboxed: Bool = {
+enum LiveCaptionsSandbox {
+    static let isSandboxed: Bool = {
         return hasSandboxEntitlement && hasContainer && !canListUserHome
     }()
 

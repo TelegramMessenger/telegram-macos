@@ -1,21 +1,28 @@
 title "ChannelReactions.Title"
 meta presentation = "modal"
-meta button = "ChannelReactions.OK"
-meta buttonEnabled = "canSave"
+meta button = "Modal.Save"
+meta buttonState = "button"
 meta closeButton = true
 meta width = 380
 meta height = 300
 meta returnKey = "primary"
 meta analytics = "peer_info.reactions"
 
-import channelReactions
+import account
+import boosts
 import navigate
+import peers
+import stickers
 import ui
 
+state peerId = ""
 state allowed = nil
 state paid = nil
 state configuredLimit = 11
-state available = nil from channelReactions.available()
+state reactionsMaxConfig = nil from account.config("reactions_uniq_max")
+state available = nil from stickers.availableReactions()
+state boost = nil from boosts.channel(peerId)
+state initialized = false
 state enabled = true
 state text = ""
 state entities = []
@@ -25,36 +32,130 @@ state paidPickerId = ""
 state supportsPaid = false
 state maximum = nil
 state limit = 11
-state boostLevel = nil from channelReactions.boostLevel()
 state canSave = true
+state button = ["loading": false]
 
-func selected() = reduce(filter(entities, entity => entity.type == "customEmoji"), [], (ids, entity) => contains(ids, entity.fileId) ? ids : ids + [entity.fileId])
-func customCount() = count(selected(), id => id != paidId && !contains(builtinIds, id))
-func paidOn() = contains(selected(), paidId)
-func paidSetting() = enabled ? (supportsPaid ? paidOn() : nil) : false
+func reactionLimit() = max(1, min(maximum == nil || maximum == 0 ? floor(limit / 2) : maximum, limit))
+func boostLevel() = boost?.status?.level
+func isText(v) = v != nil && v == str(v)
+func exactInt(v) = isText(v) && v == trim(v) ? parseInt(v) : nil
+func entityWeight(kind) = kind == "bold" ? 0 : kind == "italic" ? 1 : kind == "pre" ? 2 :
+    kind == "code" ? 3 : kind == "strikethrough" ? 4 : kind == "mention" ? 5 :
+    kind == "url" ? 6 : kind == "spoiler" ? 7 : kind == "underline" ? 8 :
+    kind == "customEmoji" ? 9 : kind == "date" ? 10 : kind == "quote" ? 11 : -1
 
-func draftEmoji(reaction, builtins) {
-    let id = reaction.customId ?? builtins[reaction.emoji][0].fileId
-    return ["fileId": id, "text": reaction.customId != nil ? "🤡" : (reaction.emoji ?? "")]
+func normalizeEntity(item, textLen) {
+    let off = item?.offset
+    let len = item?.length
+    let kind = item?.type
+    let validRange = off != nil && len != nil && !isText(off) && !isText(len) && floor(off) == off && floor(len) == len && off >= 0 && len > 0 && off <= textLen && len <= textLen - off
+    let peer = exactInt(item?.peer)
+    let fileId = exactInt(item?.fileId)
+    let d = item?.date
+    let validDate = d != nil && !isText(d) && floor(d) == d && d >= -2147483648 && d <= 2147483647
+    return !validRange || !isText(kind) ? nil :
+        kind == "bold" || kind == "italic" || kind == "strikethrough" || kind == "underline" || kind == "spoiler" ? ["type": kind, "offset": off, "length": len] :
+        kind == "code" || kind == "monospace" ? ["type": "code", "offset": off, "length": len] :
+        kind == "pre" ? ["type": "pre", "offset": off, "length": len, "language": isText(item.language) ? item.language : ""] :
+        kind == "mention" && peer != nil ? ["type": "mention", "offset": off, "length": len, "peer": str(peer)] :
+        kind == "url" && isText(item.url) ? ["type": "url", "offset": off, "length": len, "url": item.url] :
+        kind == "customEmoji" && fileId != nil ? ["type": "customEmoji", "offset": off, "length": len, "text": isText(item.text) ? item.text : "", "fileId": str(fileId)] :
+        kind == "date" && validDate ? ["type": "date", "offset": off, "length": len, "date": d] :
+        kind == "quote" ? (item.collapsed ? ["type": "quote", "offset": off, "length": len, "collapsed": true] : ["type": "quote", "offset": off, "length": len]) :
+        nil
 }
 
-func activeReactions() = filter(available, entry => entry.enabled != false)
+func sortEntities(items) = sortBy(items, item => entityWeight(item.type) * 1000000000 + item.offset)
+
+func stepDeleteUtf16(acc, ch, start, end) {
+    let len = utf16(ch)
+    let keep = acc.pos + len <= start || acc.pos >= end
+    return ["pos": acc.pos + len, "out": keep ? acc.out + ch : acc.out]
+}
+
+func deleteUtf16(text, start, end) {
+    let chars = map(range(count(text)), i => substring(text, i, i + 1))
+    return reduce(chars, ["pos": 0, "out": ""], (acc, ch) => stepDeleteUtf16(acc, ch, start, end)).out
+}
+
+func shiftAfterDelete(item, start, end) {
+    let del = end - start
+    let s0 = item.offset
+    let e0 = item.offset + item.length
+    let s1 = s0 <= start ? s0 : (s0 >= end ? s0 - del : start)
+    let e1 = e0 <= start ? e0 : (e0 >= end ? e0 - del : start)
+    return e1 > s1 ? [...item, "offset": s1, "length": e1 - s1] : nil
+}
+
+func splitByBounds(items) {
+    let points = sort(unique(reduce(items, [], (acc, e) => acc + [e.offset, e.offset + e.length])))
+    let segs = count(points) < 2 ? [] : map(range(count(points) - 1), i => ["s": points[i], "e": points[i + 1]])
+    let preItems = filterEq(items, "type", "pre")
+    return sortEntities(reduce(items, [], (acc, item) =>
+        acc + (item.type == "pre" || item.type == "quote" || item.type == "customEmoji" ? [item] :
+            map(filter(segs, seg => seg.s >= item.offset && seg.e <= item.offset + item.length &&
+                (item.type != "code" || !any(preItems, p => p.offset <= seg.s && p.offset + p.length >= seg.e))),
+                seg => [...item, "offset": seg.s, "length": seg.e - seg.s]))))
+}
+
+func toggleDraft(text, runs, id, emoji, prepend) {
+    let parsedId = exactInt(id)
+    let canonicalId = parsedId != nil ? str(parsedId) : nil
+    let textLen = utf16(text)
+    let valid = sortEntities(filter(map(runs ?? [], item => normalizeEntity(item, textLen)), item => item != nil))
+    let match = canonicalId != nil ? first(valid, item => item.type == "customEmoji" && item.fileId == canonicalId) : nil
+    let delStart = match != nil ? match.offset : 0
+    let delEnd = match != nil ? match.offset + match.length : 0
+    let removed = match != nil ? splitByBounds(filter(map(valid, item => shiftAfterDelete(item, delStart, delEnd)), item => item != nil)) : []
+    let emojiLen = utf16(emoji)
+    let addedEntity = ["type": "customEmoji", "offset": prepend ? 0 : textLen, "length": emojiLen, "text": emoji, "fileId": canonicalId ?? ""]
+    let shifted = prepend ? map(valid, item => [...item, "offset": item.offset + emojiLen]) : valid
+    let inserted = splitByBounds(prepend ? [addedEntity] + shifted : shifted + [addedEntity])
+    return canonicalId == nil ? ["text": text, "entities": runs] :
+        match != nil ? ["text": deleteUtf16(text, delStart, delEnd), "entities": removed] :
+        emoji != "" ? ["text": prepend ? emoji + text : text + emoji, "entities": inserted] :
+        ["text": text, "entities": splitByBounds(valid)]
+}
+
+func selected() = count(entities) == 0 ? [] : unique(map(filterEq(entities, "type", "customEmoji"), "fileId"))
+func customCount() = count(selected(), id => id != paidId && !contains(builtinIds, id))
+func paidSetting(ids) = enabled ? (supportsPaid ? contains(ids, paidId) : nil) : false
+
+func draftEmoji(reaction, builtins) {
+    let id = reaction.custom ?? builtins[reaction.builtin][0].fileId
+    return ["fileId": id, "text": reaction.custom != nil ? "🤡" : (reaction.builtin ?? "")]
+}
 
 func initialEmojis() {
-    let builtins = groupBy(filter(activeReactions(), entry => entry.reaction.emoji != nil), entry => entry.reaction.emoji)
-    let reactions = allowed == "all" || allowed == "empty" ? map(activeReactions(), "reaction") : (allowed ?? [])
+    let active = filter(available ?? [], entry => entry.isEnabled != false)
+    let builtins = groupBy(filter(active, entry => entry.reaction.builtin != nil), entry => entry.reaction.builtin)
+    let reactions = allowed == "all" || allowed == "empty" || allowed == nil || (count(allowed) == 0 && paid != true) ? map(active, "reaction") : allowed
     let matches = map(reactions, reaction => draftEmoji(reaction, builtins))
     let star = paid == true ? [["fileId": paidId, "text": "⭐"]] : []
     return star + filter(matches, item => item.fileId != nil && item.text != "")
 }
 
+func reactionFromId(id) {
+    let match = find(available ?? [], entry => entry.fileId == id)
+    return match != nil ? match.reaction : ["custom": id]
+}
+
+func saveReactions(ids) {
+    let filtered = filter(unique(ids), id => exactInt(id) != nil && id != paidId && id != paidPickerId)
+    return map(filtered, id => reactionFromId(id))
+}
+
 on change(name) {
-    if name == "available" {
-        enabled = allowed != "empty"
+    if name == "reactionsMaxConfig" && reactionsMaxConfig != nil {
+        limit = max(1, reactionsMaxConfig)
+    }
+    if name == "available" && !initialized && available != nil {
+        initialized = true
+        enabled = paid == true || (allowed != "empty" && (allowed == nil || count(allowed) > 0))
         supportsPaid = paid != nil
-        limit = max(1, configuredLimit)
+        limit = max(1, reactionsMaxConfig ?? configuredLimit)
         builtinIds = map(available, "fileId")
-        paidPickerId = find(available, entry => entry.reaction == "stars").fileId
+        paidPickerId = find(available, entry => entry.reaction.stars == true).fileId ?? ""
         let emojis = initialEmojis()
         text = join(map(emojis, "text"), "")
         var runs = []
@@ -71,25 +172,32 @@ on change(name) {
 on toggle(id) {
     if canSave {
         if id == "enabled" {
-            channelReactions.closePicker()
+            try { await ui.request(["closePicker"]) } catch _ {}
             enabled = !enabled
         }
         if id == "stars_allowed" && enabled && supportsPaid {
-            channelReactions.toggle("emojies", text, entities, paidId, "⭐", true)
+            try { await ui.request(["toggle", "emojies", paidId, "⭐", true]) } catch _ {}
         }
     }
 }
 
 on open(id) {
     if id == "add" && enabled && canSave {
-        channelReactions.pick("picked", "add-title", selected())
+        try { await ui.request(["pick", "picked", "add-title", selected()]) } catch _ {}
     }
 }
 
 on picked(fileId, emoji) {
     let id = fileId == paidPickerId ? paidId : fileId
     if enabled && canSave && (id != paidId || supportsPaid) {
-        channelReactions.toggle("emojies", text, entities, id, id == paidId ? "⭐" : emoji, id == paidId)
+        try { await ui.request(["toggle", "emojies", id, id == paidId ? "⭐" : emoji, id == paidId]) } catch _ {}
+    }
+}
+
+on toggleFallback(id, fileId, emoji, prepend) {
+    if id == "emojies" {
+        let draft = toggleDraft(text, entities, fileId, emoji, prepend)
+        emit("input", id, draft.text, draft.entities)
     }
 }
 
@@ -97,7 +205,7 @@ on input(id, value, runs) {
     if id == "emojies" {
         text = value
         entities = runs
-        channelReactions.syncPicker(selected())
+        try { await ui.request(["syncPicker", selected()]) } catch _ {}
     }
 }
 
@@ -110,8 +218,8 @@ on select(id, index) {
 on link(url) {
     if canSave {
         if url == "" {
-            channelReactions.closePicker()
-            channelReactions.openPackBot()
+            try { await ui.request(["closePicker"]) } catch _ {}
+            navigate.username("stickers")
             ui.done()
         } else {
             navigate.link(url)
@@ -126,63 +234,57 @@ on submit(id) {
 on primary() {
     if canSave {
         canSave = false
-        channelReactions.closePicker()
-        channelReactions.save("saved", enabled, enabled ? selected() : [], maximum, paidSetting())
+        button = ["loading": true]
+        try { await ui.request(["closePicker"]) } catch _ {}
+        let ids = enabled ? selected() : []
+        try {
+            await peers.setReactions(peerId, [
+                "allowed": enabled ? saveReactions(ids) : "empty",
+                "maxReactionCount": reactionLimit(),
+                "starsAllowed": paidSetting(ids)
+            ])
+            canSave = true
+            ui.toast(l10n("ChannelReactions.Success"))
+            ui.done()
+        } catch err {
+            canSave = true
+            button = ["loading": false]
+            if err == "boostRequired" { navigate.boost(peerId, "reactions") }
+            if err == "failed" { ui.info(l10n("UnknownError")) }
+        }
     }
-}
-
-on saved(status) {
-    canSave = true
-    if status == "saved" {
-        ui.toast(l10n("ChannelReactions.Success"))
-        ui.done()
-    }
-    if status == "boostRequired" { channelReactions.showBoostInfo() }
-    if status == "failed" { ui.info(l10n("UnknownError")) }
 }
 
 on close() {
-    channelReactions.closePicker()
+    try { await ui.request(["closePicker"]) } catch _ {}
     ui.done()
 }
 
-FillScreen(bottom: 20) {
-    VStack(spacing: 0, alignment: .leading) {
-        SectionGap().frame(height: 10)
-        Card {
-            SwitchRow(title: l10n("ChannelReactions.EnableReactions"), on: enabled, id: "enabled", enabled: canSave)
+FillFormPage(sections: [
+    ["footer": l10n("Reaction.Settings.Allow.Channel.Info"), "rows": [
+        ["kind": "switch", "id": "enabled", "title": l10n("Reaction.Settings.Allow"), "on": enabled, "enabled": canSave]]],
+    ["id": "emojies", "header": l10n("Reaction.Settings.Available.Info"), "hidden": !enabled, "footer": l10n("ChannelReactions.Add.Info")],
+    ["hidden": !enabled, "header": l10n("ChannelReactions.MaxCount.Title"), "trailing": 0, "footer": l10n("ChannelReactions.MaxCount.Info"), "rows": [
+        ["kind": "steps", "id": "max_limit"]]],
+    ["hidden": !enabled || !supportsPaid, "footer": l10n("ChannelReactions.EnableStars.Info"), "rows": [
+        ["kind": "switch", "id": "stars_allowed", "title": l10n("ChannelReactions.EnableStars"), "on": contains(selected(), paidId), "enabled": canSave]]]
+]) {
+    slot row(r) {
+        StepSliderRow(value: reactionLimit() - 1, steps: map(range(1, limit + 1), step => str(step)), id: "max_limit").id("max_limit")
+    }
+    slot section(s) {
+        let level = boostLevel()
+        if level != nil && customCount() > level {
+            Label(text: l10n("ChannelReactions.LevelRequired", customCount()), role: .caption, tone: .destructive).padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
         }
-        Footer(text: l10n("ChannelReactions.EnableReactions.Info"))
-
-        if enabled {
-            SectionGap()
-            if boostLevel != nil && customCount() > boostLevel {
-                Text(l10n("ChannelReactions.LevelRequired", customCount())).font(.caption).color(.red).padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
-            }
-            Card {
-                ReactionInputRow(text: $text, id: "emojies", entities: entities, placeholder: l10n("ChannelReactions.Placeholder"), level: boostLevel, builtin: builtinIds + [paidId])
-                RowSeparator()
-                Row(id: "add", enabled: canSave) {
-                    RowTitle(text: l10n("ChannelReactions.Add")).id("add-title")
-                    Spacer()
-                    RowNext()
-                }.pixelCenter()
-            }
-            Footer(text: l10n("ChannelReactions.Add.Info"))
-            SectionGap()
-            Header(text: l10n("ChannelReactions.MaxCount.Title"))
-            Card(trailing: 0) {
-                StepSliderRow(value: max(1, min(maximum ?? limit, limit)) - 1, steps: map(range(1, limit + 1), step => str(step)), id: "max_limit").id("max_limit")
-            }
-            Footer(text: l10n("ChannelReactions.MaxCount.Info"))
-
-            if supportsPaid {
-                SectionGap()
-                Card {
-                    SwitchRow(title: l10n("ChannelReactions.EnableStars"), on: paidOn(), id: "stars_allowed", enabled: canSave)
-                }
-                Footer(text: l10n("ChannelReactions.EnableStars.Info"))
-            }
+        Card {
+            ReactionInputRow(text: $text, id: "emojies", entities: entities, placeholder: l10n("ChannelReactions.Placeholder"), level: level, builtin: builtinIds + [paidId])
+            RowSeparator()
+            Row(id: "add", enabled: canSave) {
+                RowTitle(text: l10n("ChannelReactions.Add")).id("add-title")
+                Spacer()
+                RowNext()
+            }.pixelCenter()
         }
     }
 }

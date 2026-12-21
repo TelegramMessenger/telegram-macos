@@ -1,0 +1,5 @@
+component ChatInputSendPressFace(c, s, flight, capsule, idp) {
+    ChatInputSendFace(c: c, s: s, flight: flight, capsule: capsule, idp: idp)
+        .cornerRadius(20)
+        .pressOpacity(1)
+}

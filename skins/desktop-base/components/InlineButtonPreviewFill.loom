@@ -1,0 +1,3 @@
+component InlineButtonPreviewFill(width, height, fill) {
+    Rect().frame(width: width, height: height).background(fill).cornerRadius(height / 2, curve: "circular")
+}

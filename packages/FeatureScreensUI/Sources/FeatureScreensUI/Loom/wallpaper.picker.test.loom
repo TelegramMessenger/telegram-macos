@@ -1,0 +1,57 @@
+test "picker derives preview vs apply, deletability, builtin colors and optimistic removal" {
+    set(gallery: [
+        "ready": true,
+        "phase": 0,
+        "items": [
+            ["id": "default", "kind": "default", "cloud": false, "selected": true, "colors": [], "rotation": 0, "thumb": ""],
+            ["id": "accent", "kind": "color", "cloud": false, "selected": false, "colors": [4281115135], "rotation": 0, "thumb": ""],
+            ["id": "cloud-builtin--0", "kind": "builtin", "cloud": true, "selected": false, "colors": [], "rotation": 0, "thumb": "wallpaperPicker:builtin"],
+            ["id": "cloud-color-4090761-0", "kind": "color", "cloud": true, "selected": false, "colors": [4090761], "rotation": 0, "thumb": ""],
+            ["id": "cloud-gradient-7-0", "kind": "gradient", "cloud": true, "selected": false, "colors": [4090761, 10274020], "rotation": 45, "thumb": ""],
+            ["id": "cloud-file-10-0", "kind": "pattern", "cloud": true, "selected": false, "colors": [], "rotation": 0, "thumb": "wallpaperPicker:file-101-1-60-90-1122867,4478310-l"],
+            ["id": "cloud-file-12-0", "kind": "photo", "cloud": true, "selected": false, "colors": [], "rotation": 0, "thumb": "wallpaperPicker:file-202-0--1-0-"],
+            ["id": "cloud-emoji-0", "kind": "emoticon", "emoticon": "🔥", "cloud": true, "selected": false, "colors": [], "rotation": 0, "thumb": ""]
+        ]
+    ])
+    expect(element("default").exists)
+    expect(element("accent").exists)
+    expect(element("cloud-builtin--0").exists)
+    expect(element("cloud-color-4090761-0").exists)
+
+    tap("accent")
+    expectCall("themes.previewWallpaper", args: ["accent"])
+    tap("cloud-gradient-7-0")
+    expectCall("themes.previewWallpaper", args: ["cloud-gradient-7-0"])
+    tap("cloud-file-10-0")
+    expectCall("themes.previewWallpaper", args: ["cloud-file-10-0"])
+
+    tap("default")
+    expectCall("themes.cancelWallpaperImport", count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("themes.applyWallpaper", args: ["default"])
+
+    tap("cloud-builtin--0")
+    expectCall("themes.applyWallpaper", args: ["cloud-builtin--0"])
+
+    menu("default")
+    menu("cloud-builtin--0")
+    expectCall("ui.menu", count: 0)
+
+    menu("cloud-color-4090761-0")
+    expectCall("ui.menu", count: 1)
+    handle("deleteWallpaper", args: ["cloud-builtin--0"])
+    expectCall("themes.deleteWallpaper", count: 0)
+    handle("deleteWallpaper", args: ["cloud-color-4090761-0"])
+    expectCall("themes.deleteWallpaper", args: ["cloud-color-4090761-0"])
+    expect(!element("cloud-color-4090761-0").exists)
+}
+
+test "tile colours are written from the raw wallpaper colours" {
+    expect(hexColor(4281115135) == "#2ca1ff")
+    expect(hexColor(4090761) == "#3e6b89")
+    expect(hexColor(4095) == "#000fff")
+    expect(hexColor(0) == "#000000")
+    expect(tileColors(["kind": "gradient", "colors": [4090761, 10274020]]) == ["#3e6b89", "#9cc4e4"])
+    expect(tileColors(["kind": "builtin", "colors": []]) == ["#dbddbb", "#6ba587", "#d5d88d", "#88b884"])
+    expect(kindLabel(["kind": "color", "colors": [4281115135]]) == "Blue")
+}

@@ -9,12 +9,19 @@ meta analytics = "stories.album_picker"
 meta ready = "data"
 meta widthState = "width"
 
+import account
+import app
 import format
-import storySelect
+import stories
 import ui
 
-state data = nil from storySelect.state()
+state source = ""
+state backingScale = 2
+state albumLimit = nil from account.config("stories_album_stories_limit")
+state data = nil from stories.albumItems(source)
 state width = 380
+state selection = []
+state submitted = false
 
 func isReady() = data.folderId > 0 && data.folderId <= 2147483647 &&
     data.list.isCached == false && data.album.isCached == false && data.album.hasMore == false &&
@@ -22,62 +29,94 @@ func isReady() = data.folderId > 0 && data.folderId <= 2147483647 &&
 
 func isLoading() = data.list == nil || data.album == nil || data.list.isLoading || data.album.isLoading
 
+func isMember(id) = contains(data.albumIds ?? [], id)
+func choice(id) = find(selection, s => s.id == id)
+func isSelected(id) = choice(id) != nil ? choice(id).on : isMember(id)
+func selectedCount() = max(0, max(0, data.albumTotal ?? 0) + count(filter(selection, s => s.on && !isMember(s.id))) - count(filter(selection, s => !s.on && isMember(s.id))))
+func changes() = filter(selection, s => s.on != isMember(s.id))
+func known(id) = any(data.items, s => s.id == id && s.selectable) || isMember(id)
+func selectionLimit() = max(0, albumLimit ?? data.limit ?? 1000)
+func overLimit() = any(changes(), s => s.on) && selectedCount() > selectionLimit()
+
+on change(name) {
+    if name == "data" && isReady() {
+        selection = filter(selection, s => known(s.id) || data.list.hasMore)
+        if any(changes(), s => !known(s.id)) && data.list.hasMore && !data.list.isLoading {
+            stories.loadAlbumItems(source)
+        }
+    }
+}
+
+on toggle(id) {
+    let story = isReady() ? find(data.items, s => s.id == id) : nil
+    if !submitted && story != nil && story.selectable {
+        let on = !isSelected(id)
+        if on && selectedCount() >= selectionLimit() {
+            ui.toast(l10n("SelectStory.LimitReached"))
+        } else if choice(id) != nil {
+            selection = map(selection, s => s.id == id ? ["id": id, "on": on] : s)
+        } else {
+            selection.append(["id": id, "on": on])
+        }
+    }
+}
+
 on primary() {
-    storySelect.submit("submitted")
+    if !submitted {
+        if isReady() && overLimit() {
+            ui.toast(l10n("SelectStory.LimitReached"))
+        } else {
+            stories.selectAlbumItems(source, "submitted", map(filter(changes(), s => s.on), "id"), map(filter(changes(), s => !s.on), "id"))
+        }
+    }
 }
 
 on submitted(status) {
     if status == "done" {
+        submitted = true
         ui.done(nil)
-    } else if status == "limit" {
-        ui.toast(l10n("SelectStory.LimitReached"))
     }
 }
 
-on limitReached() {
-    ui.toast(l10n("SelectStory.LimitReached"))
-}
-
 on scrollEnd() {
-    storySelect.loadMore()
+    stories.loadAlbumItems(source)
 }
 
-func spokenValue(story) = story.seenCount == nil ? (story.spokenDuration ?? "")
-    : (story.spokenDuration == nil ? "" : story.spokenDuration + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
+func viewsText(count) = count == nil ? "" : (formatCompactNumber(count) ?? "")
+
+func spokenDuration(story) = story.duration == nil || story.duration < 1 ? nil : formatDuration(floor(story.duration), "full")
+func spokenValue(story) = story.seenCount == nil ? (spokenDuration(story) ?? "")
+    : (spokenDuration(story) == nil ? "" : spokenDuration(story) + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
 
 component SelectStoryTile(story, smoothText, tileWidth, tileHeight, storyLabel) {
     ZStack(alignment: .topLeading) {
         if story.hasThumbnail {
-            Image("storyTile:" + story.id).fillWidth().fillHeight().margin(trailing: 1).contentMode("stretch").alignSelf(.topLeading)
+            Picture(name: "storyTile:" + story.id).fillWidth().fillHeight().margin(trailing: 1).contentMode("stretch").alignSelf(.topLeading)
             if story.duration != nil {
-                Text(padStart(format.duration(story.duration), 5, "0")).font(size: 10).color(.white).lineLimit(1)
-                    .smoothFonts(smoothText).padding(h: 6, top: smoothText ? 4 : 3.5, bottom: smoothText ? 2 : 2.5)
-                    .background(.black, opacity: 0.6).cornerRadius(story.streamable ? 8 : 9.5)
+                MediaDuration(text: padStart(format.duration(story.duration), 5, "0"), live: story.streamable, smooth: smoothText)
                     .margin(leading: 5, top: 5).id("duration.\(story.id)")
             }
             if story.seenCount != nil {
-                HStack(spacing: 5) {
-                    Image("icon.storySearchViews")
-                    Text(story.views).font(size: 11).color(.white).lineLimit(1).smoothFonts(smoothText)
-                }.justify(.start).padding(leading: 10).frame(height: 20).fillWidth().pixelCenter("round").alignSelf(.bottomLeading)
-                    .gradient(colors: [color("black@0.25", opacity: 0), "black@0.25", "black@0.25"], angle: 90, stops: [0, 0.7, 1])
+                MediaInfoStrip {
+                    Icon("theme:Icon_ChannelViews:white")
+                    StoryTileViews(text: viewsText(story.seenCount), smooth: smoothText)
+                }.alignSelf(.bottomLeading)
                     .id("views.\(story.id)")
             }
         } else {
-            Text { Span(l10n("MediaCell.Unsupported")).italic() }
-                .font(size: 12).color(.listGray).frame(maxWidth: tileWidth - 10).alignSelf(.center)
+            StoryTileNote(text: l10n("MediaCell.Unsupported"), oblique: true).frame(maxWidth: tileWidth - 10).alignSelf(.center)
         }
-        if story.live { Image("icon.storySearchLivePhoto").margin(leading: 5, top: 5).id("live.\(story.id)") }
-        Checkbox(selected: story.membershipOverride ?? story.albumMember, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected", role: "none")
+        if story.live { Icon("icon.storySearchLivePhoto").margin(leading: 5, top: 5).id("live.\(story.id)") }
+        Checkbox(selected: isSelected(story.id), selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected", role: "none")
             .margin(top: 5, trailing: 5).alignSelf(.topTrailing).id("select.\(story.id)")
     }.frame(width: tileWidth, height: tileHeight).id(story.id).pressOpacity(1)
-        .accessibility(storyLabel + story.date, role: "button", value: spokenValue(story), selected: story.membershipOverride ?? story.albumMember)
-        .onTap { storySelect.toggle("limitReached", story.id) }
+        .accessibility(storyLabel + app.fullDate(story.timestamp), role: "button", value: spokenValue(story), selected: isSelected(story.id))
+        .onTap { emit("toggle", story.id) }
 }
 
 Screen {
     if isReady() {
-        let smoothText = data.backingScale == 1
+        let smoothText = backingScale == 1
         let storyLabel = l10n("VoiceOver.Common.Story") + ", "
         let baseTileWidth = (width - 40 - 3 * 2) / 3
         let tileWidth = ceil(baseTileWidth) + 2
@@ -98,7 +137,7 @@ Screen {
     } else {
         Card {
             ActionRow(title: l10n("Login.ConnectionError.TryAgain"), id: "retry", color: "accent")
-                .onTap { storySelect.retry() }
+                .onTap { stories.retryAlbumItems(source) }
         }
     }
 }

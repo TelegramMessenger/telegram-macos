@@ -33,15 +33,7 @@ public final class AnalyticsForwardPickerJourney: AnalyticsRevocable {
         }
     }
 
-    public func sourceReady() {
-        resolveSource { nil }
-    }
-
-    public func sourceReady(coverage: @autoclosure () -> Spec.SourceCoverage) {
-        resolveSource { coverage() }
-    }
-
-    private func resolveSource(_ coverage: () -> Spec.SourceCoverage?) {
+    public func sourceReady(coverage: @autoclosure () -> Spec.SourceCoverage? = nil) {
         scope?.perform {
             guard stage == .loading else { return }
             let value = coverage()
@@ -75,15 +67,7 @@ public final class AnalyticsForwardPickerJourney: AnalyticsRevocable {
         }
     }
 
-    public func submitted(topic: Bool) {
-        _ = beginSubmission(topic: topic)
-    }
-
-    public func searchUsed() {
-        searchUsed(if: true)
-    }
-
-    public func searchUsed(if hasQuery: @autoclosure () -> Bool) {
+    public func searchUsed(if hasQuery: @autoclosure () -> Bool = true) {
         scope?.perform {
             guard stage == .picker, !searched, hasQuery() else { return }
             searched = true
@@ -103,11 +87,7 @@ public final class AnalyticsForwardPickerJourney: AnalyticsRevocable {
         }
     }
 
-    public func beginSubmission(topic: Bool) -> () -> Void {
-        beginSubmission(topic: topic, activation: nil)
-    }
-
-    public func beginSubmission(topic: Bool, activation: Spec.Activation?) -> () -> Void {
+    public func beginSubmission(topic: Bool, activation: Spec.Activation? = nil) -> () -> Void {
         var submission: UUID?
         scope?.perform {
             guard stage == .picker else { return }
@@ -176,10 +156,6 @@ public final class AnalyticsForwardPickerJourney: AnalyticsRevocable {
             flow?.step(.cancel)
             finish(.cancelled)
         }
-    }
-
-    public func submissionEnded() {
-        scope?.policy.sync { if stage == .submitting { discard() } }
     }
 
     private func finish(_ outcome: AnalyticsFlowOutcome) {

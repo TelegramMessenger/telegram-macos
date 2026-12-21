@@ -1,0 +1,11 @@
+test "selecting a recommendation opens the matching chat" {
+    tap("101")
+    expectCall("ui.publish", args: ["101"], count: 1)
+}
+
+test "the live account controls the Premium offer" {
+    set(premium: false, premiumLimit: 80)
+    expect(element("premium").exists)
+    set(premium: true)
+    expect(!element("premium").exists)
+}

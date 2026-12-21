@@ -1,0 +1,36 @@
+test "copy copies the full link and closes" {
+    tap("copy")
+    expectCall("ui.copy", args: ["https://t.me/weatherbot?start=_tgr_abcdef123456", ""], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "the recipient pill opens the menu and a pick connects" {
+    tap("recipient")
+    expectCall("ui.menu", count: 1)
+    handle("recipientPicked", args: ["2002"])
+    expectCall("peers.connectAffiliate", args: ["2002", "501"], count: 1)
+    expect(!state("connecting"))
+    expect(state("link").url == "https://t.me/weatherbot?start=_tgr_news")
+    expect(recipient().id == "2002")
+}
+
+test "a single recipient has no menu and no participants badge" {
+    scenario("single")
+    expect(!element("participants").exists)
+    expect(element("recipient").exists)
+    handle("openRecipientMenu")
+    expectCall("ui.menu", count: 0)
+}
+
+test "without a link only the close button shows" {
+    scenario("noLink")
+    expect(!element("copy").exists)
+    expect(!element("url").exists)
+    tap("dismiss")
+    expectCall("ui.done", count: 1)
+}
+
+test "the shown link keeps at most 16384 characters" {
+    expect(displayLink("https://t.me/bot?start=x") == "https://t.me/bot?start=x")
+    expect(count(displayLink(padStart("", 17000, "a"))) == 16384)
+}

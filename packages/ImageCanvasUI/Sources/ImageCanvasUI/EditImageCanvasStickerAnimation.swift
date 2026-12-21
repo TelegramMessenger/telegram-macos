@@ -1,9 +1,9 @@
-import Cocoa
+import Foundation
+import QuartzCore
 import AVFoundation
-import TGUIKit
 import SwiftSignalKit
 import LottiePlayer
-import MediaBoxAsset
+import TelegramMedia
 import Postbox
 import TelegramMediaPlayer
 
@@ -98,17 +98,13 @@ final class EditImageCanvasStickerFrameSource {
                 return nil
             }
             self.frameCount = reader.frameCount
-            self.render = { index in
-                return reader.image(at: index)
-            }
+            self.render = reader.image(at:)
         case .video:
             guard let reader = EditImageCanvasVideoReader(path: animation.path) else {
                 return nil
             }
             self.frameCount = reader.frameCount
-            self.render = { index in
-                return reader.image(at: index)
-            }
+            self.render = reader.image(at:)
         }
     }
 
@@ -178,23 +174,22 @@ private final class EditImageCanvasWebmReader {
             position += 1
             reachedEnd = loop
             if position == target || loop {
-                current = makeImage(frame)
+                current = CMSampleBufferGetImageBuffer(frame.sampleBuffer).flatMap(editImageCanvasPixelBufferImage)
             }
         }
         return current
     }
+}
 
-    private func makeImage(_ frame: MediaTrackFrame) -> CGImage? {
-        guard let buffer = CMSampleBufferGetImageBuffer(frame.sampleBuffer) else {
-            return nil
-        }
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer {
-            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-        }
-        let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        return context?.makeImage()
-    }
+private func withCanvasPixelBufferContext<Result>(_ buffer: CVPixelBuffer, flags: CVPixelBufferLockFlags, _ body: (CGContext?) -> Result) -> Result {
+    CVPixelBufferLockBaseAddress(buffer, flags)
+    defer { CVPixelBufferUnlockBaseAddress(buffer, flags) }
+    let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+    return body(context)
+}
+
+private func editImageCanvasPixelBufferImage(_ buffer: CVImageBuffer) -> CGImage? {
+    withCanvasPixelBufferContext(buffer, flags: .readOnly) { $0?.makeImage() }
 }
 
 private func editImageCanvasVideoAsset(path: String) -> AVURLAsset {
@@ -259,19 +254,10 @@ private final class EditImageCanvasVideoReader {
             }
             position += 1
             if position == target, let buffer = CMSampleBufferGetImageBuffer(sample) {
-                current = makeImage(buffer)
+                current = editImageCanvasPixelBufferImage(buffer)
             }
         }
         return current
-    }
-
-    private func makeImage(_ buffer: CVImageBuffer) -> CGImage? {
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer {
-            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-        }
-        let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        return context?.makeImage()
     }
 
     deinit {
@@ -423,11 +409,10 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
             return fail()
         }
         let range = batchStart ..< min(frameCount, batchStart + batchSize)
-        let batch = Array(range)
         let frames = prepare(range)
-        var images = [CGImage?](repeating: nil, count: batch.count)
+        var images = [CGImage?](repeating: nil, count: range.count)
         let lock = NSLock()
-        DispatchQueue.concurrentPerform(iterations: batch.count) { offset in
+        DispatchQueue.concurrentPerform(iterations: range.count) { offset in
             let image = autoreleasepool {
                 render(frames[offset])
             }
@@ -435,7 +420,7 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
             images[offset] = image
             lock.unlock()
         }
-        for (offset, index) in batch.enumerated() {
+        for (offset, index) in range.enumerated() {
             let appended: Bool = autoreleasepool {
                 guard let image = images[offset], let pool = adaptor.pixelBufferPool else {
                     return false
@@ -445,14 +430,13 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
                 guard let buffer = pixelBuffer else {
                     return false
                 }
-                CVPixelBufferLockBaseAddress(buffer, [])
-                let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-                let rect = CGRect(x: 0, y: 0, width: width, height: height)
-                context?.setFillColor(NSColor.black.cgColor)
-                context?.fill(rect)
-                context?.interpolationQuality = .high
-                context?.draw(image, in: rect)
-                CVPixelBufferUnlockBaseAddress(buffer, [])
+                withCanvasPixelBufferContext(buffer, flags: []) { context in
+                    let rect = CGRect(x: 0, y: 0, width: width, height: height)
+                    context?.setFillColor(CGColor(gray: 0, alpha: 1))
+                    context?.fill(rect)
+                    context?.interpolationQuality = .high
+                    context?.draw(image, in: rect)
+                }
                 while !input.isReadyForMoreMediaData, writer.status == .writing {
                     Thread.sleep(forTimeInterval: 0.005)
                 }

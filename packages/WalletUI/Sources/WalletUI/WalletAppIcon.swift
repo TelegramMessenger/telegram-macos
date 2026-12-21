@@ -1,8 +1,7 @@
 import ImageDecodeXPC
-import Cocoa
-import TGUIKit
+import QuartzCore
+import LoomUI
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramContext
 
@@ -13,53 +12,6 @@ struct WalletDecodedAppIcon: Equatable {
     static func == (lhs: WalletDecodedAppIcon, rhs: WalletDecodedAppIcon) -> Bool {
         return lhs.data == rhs.data
     }
-}
-
-func walletFallbackAppIcon(_ applicationName: String, size: CGFloat = 88, cornerRadius: CGFloat? = nil) -> CGImage? {
-    let letter = applicationName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1).uppercased()
-    return generateImage(NSMakeSize(size, size), contextGenerator: { size, ctx in
-        ctx.clear(NSMakeRect(0, 0, size.width, size.height))
-        ctx.setFillColor(NSColor(rgb: 0x2aabee).cgColor)
-        if let cornerRadius {
-            ctx.addPath(CGPath(roundedRect: NSMakeRect(0, 0, size.width, size.height), cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil))
-            ctx.fillPath()
-        } else {
-            ctx.fillEllipse(in: NSMakeRect(0, 0, size.width, size.height))
-        }
-        guard !letter.isEmpty else {
-            return
-        }
-        let attributedString = NSAttributedString(string: letter, attributes: [.font: NSFont.bold(min(40, size.height * 0.5)), .foregroundColor: NSColor.white])
-        let line = CTLineCreateWithAttributedString(attributedString)
-        let lineBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        let lineOrigin = CGPoint(
-            x: round(-lineBounds.origin.x + (size.width - lineBounds.size.width) / 2.0),
-            y: round(-lineBounds.origin.y + (size.height - lineBounds.size.height) / 2.0)
-        )
-        ctx.translateBy(x: lineOrigin.x, y: lineOrigin.y)
-        CTLineDraw(line, ctx)
-        ctx.translateBy(x: -lineOrigin.x, y: -lineOrigin.y)
-    })
-}
-
-func walletAppIconImage(data: WalletDecodedAppIcon?, applicationName: String, size: CGFloat, cornerRadius: CGFloat?) -> CGImage? {
-    guard let image = data?.image else {
-        return walletFallbackAppIcon(applicationName, size: size, cornerRadius: cornerRadius)
-    }
-    return generateImage(NSMakeSize(size, size), contextGenerator: { size, ctx in
-        let rect = NSMakeRect(0, 0, size.width, size.height)
-        ctx.clear(rect)
-        if let cornerRadius {
-            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil))
-        } else {
-            ctx.addEllipse(in: rect)
-        }
-        ctx.clip()
-        let imageSize = NSMakeSize(CGFloat(image.width), CGFloat(image.height))
-        let scale = max(rect.width / max(1, imageSize.width), rect.height / max(1, imageSize.height))
-        let drawSize = NSMakeSize(imageSize.width * scale, imageSize.height * scale)
-        ctx.draw(image, in: rect.focus(drawSize))
-    })
 }
 
 func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConnectIcon?) -> Signal<WalletDecodedAppIcon?, NoError> {
@@ -86,4 +38,45 @@ func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConn
             load.dispose()
         }
     }
+}
+
+public final class WalletAppIcons {
+    let images = LoomImagePipeline()
+    private let operation = MetaDisposable()
+    private let loaded = ValuePromise<Set<String>>([], ignoreRepeated: true)
+    private var files: [Int64: WalletTonConnectIcon] = [:]
+    private var cache: [String: CGImage] = [:]
+
+    public var binding: (update: ([Int64: WalletTonConnectIcon]) -> Void, loaded: Signal<Set<String>, NoError>, operation: MetaDisposable) {
+        ({ [weak self] files in
+            guard let self, self.files != files else { return }
+            self.files = files
+            let active = Set(files.values.map(\.url))
+            cache = cache.filter { active.contains($0.key) }
+            loaded.set(Set(cache.keys))
+        }, loaded.get(), operation)
+    }
+
+    init(context: any AccountContextProtocol) {
+        images.register("walletApp:") { [weak self] name, _, _, deliver in
+            let parts = name.split(separator: ":")
+            guard let self, parts.count == 3, let id = Int64(parts[1]), let file = files[id], Double(parts[2]) != nil else {
+                deliver(nil, true)
+                return nil
+            }
+            if let image = cache[file.url] {
+                deliver(image, true)
+                return nil
+            }
+            deliver(nil, false)
+            return (walletFetchAppIcon(context: context, icon: file) |> deliverOnMainQueue).start(next: { [weak self] decoded in
+                guard let self, files[id] == file else { return deliver(nil, true) }
+                cache[file.url] = decoded?.image
+                deliver(decoded?.image, true)
+                loaded.set(Set(cache.keys))
+            }).dispose
+        }
+    }
+
+    deinit { operation.dispose() }
 }

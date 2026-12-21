@@ -75,7 +75,7 @@ The scroll view's content layer gets an additive `position` residual in three ca
   - There is no residual when the content was empty before. The first population appears at the bottom without motion.
 - **Animated scroll-to.** `scroll(_:toOffset:animated:)` animates.
   - The default is 0.35 s on TGClipView's curve.
-  - Further than one viewport, it starts one viewport away from the target, as TGUIKit does.
+  - Further than one viewport, it starts one viewport away from the target.
   - The model offset is the target at once. A chat that scrolls to the bottom is pinned immediately, so replies that stream in during the scroll extend the target instead of making the animation stop short (legacy G12).
 - **`reveal(id:)`.** The near spring and the far curve are additive too, so updates that land during a reveal do not snap it.
 
@@ -86,6 +86,19 @@ The scroll view's content layer gets an additive `position` residual in three ca
 Each content residual records a *trail*: the span of offsets it passes through, kept until it ends. `realizeVisible` and the renderer's visible rect include the trail, so the rows being scrolled past exist.
 
 The pinned sticky header gets the negated copies of navigation residuals (`loom.pin.*`). It stays under the top inset while the content scrolls beneath it, and it is pinned for the model viewport.
+
+## Host-driven row motion (`LoomRowMotion`)
+
+Some hosts own their list's diff and plan the motion of each update themselves, as TableView did. `LoomRowMotion` runs such a plan on a `LoomView`'s rows. One update is bracketed by `begin(view:removing:reshaping:targets:)` and `end(_:view:targets:)`; nested brackets merge into one motion.
+
+- **Policy from a document.** `LoomRowMotion.Policy(document:)` reads `meta duration`, `meta curve` and `meta resizeTolerance`, and two state tables the document computes: `entryDirectives` (128 entries) and `clippingDirectives` (32). Without a document the motion is 0.2 s easeOut and does nothing.
+- **Targets.** The host maps each row id to a `Target`: `LoomRowMotion.drawnTarget(of:view:root:presented:)` collects a row element's top-most render layers and the layers of the hosted `Media` views inside it, and `hostedTarget(_:root:presented:)` takes a hosted view that is the row.
+- **Begin.** Captures every target's presented frame (in-flight motion and scroll glides included), the frames of its drawn and hosted layers, and the inner layers of rows in `reshaping`. Rows in `removing` are snapshotted. While a bracket is open the view keeps rows a viewport beyond its edges (`renderMargins.keep`), and restores the margin one duration after the end.
+- **End.** The plan (`LoomRowMotionPlan`: `slides`, `resizes`, `fadeIn`, `fadeOut`, `enterOffset`, `anchor`, `clips`) and the row's facts index `entryDirectives`: bit 1 slides, 2 resizes, 4 the row was captured, 8 it has an enter offset, 16 it is hosted, 32 it fades in, 64 it also faded out. The directive says whether the row starts from its captured frame (1), enters from its offset (2) and fades in (4). Rows then get additive position animations (`tableRowResize.position`, or `historyRowEnter.position` when entering), hosted rows that resize get a bounds animation, inner layers of reshaped rows keep their place on screen, and a resized row whose `clippingDirectives` entry is true is revealed through a mask that follows its height. The anchor row's shift is applied to every target so it doesn't move.
+- **Exits.** A row in `fadeOut` that has no target after the update fades out as its snapshot, above the rows, and the ghost goes when a row with the same id comes back.
+- **Viewport slides.** `slideViewport(by:duration:timing:)` slides the view's layer additively (key prefix `loom.viewportSlide.`), and `followViewportSlides(_:)` makes another view (a floating header, an overlay of avatars) carry the same slides with the same start, including the ones running when it starts following.
+
+Everything is added in the caller's transaction: no timers and no per-frame work.
 
 ## User input
 
@@ -123,22 +136,15 @@ A lazy list estimates the height of a row it has not realised from the first row
 
 ## Chat history: the model, row motion and the insert signal
 
-With the Loom history host on, the chat history has no TableView. `ChatLoomHistoryModel` (ChatUI) owns the items, their heights and a virtual clip in the legacy table coordinates (non-flipped, bottom anchored, the same constrain rules and the same bottom-overscroll quirk), and runs the ported merge and `scroll(to:)` algorithms; `ChatLoomHistoryListHost` only shows that clip, at distance = y − minY from the Loom list's bottom. ChatController and the rows reach it through `ChatHistoryViewport`, which the legacy `ChatTableHistoryViewport` adapter also implements.
+`ChatLoomHistoryModel` owns the history items and row heights. `ChatHistoryPositionBridge` translates history changes and scrolling requests into position engine inputs. `ChatLoomHistoryListHost` applies the model’s updates to the bottom-anchored Loom list. ChatController and the rows use `ChatHistoryViewport`.
 
-Row motion follows NSTableView instead of a generic structural animation: every merge or animated height change captures the presented frame of each realised row (`ChatLoomHistoryRowMotion`, in-flight animations included), publishes without structural animation, and adds 0.2 s ease-out additive position animations (and bounds animations for resizes) from the captured frames to the new ones on the row layers. Rows that `TableAnimationInterface` slides in (a send at the bottom) enter from their height below with the legacy fade; rows removed with the effectFade animation fade out as a snapshot.
+Row motion follows NSTableView instead of a generic structural animation: every merge or animated height change captures the presented frame of each realised row (`LoomRowMotion` with the `chat.history.row-motion` policy, in-flight animations included), publishes without structural animation, and adds 0.2 s ease-out additive position animations (and bounds animations for resizes) from the captured frames to the new ones on the row layers. At the bottom of the chat, a newly sent row slides up by its own height and fades in. Rows removed with the effectFade animation fade out as a snapshot.
 
-Every chat mode uses the model when the host is on: history, scheduled, pinned, preview, threads, topics, saved and monoforum sublists, custom links, and all custom contents (business greeting, away and quick replies, welcome messages, hashtag search, the HTML demo and the AI assistant). Drawn rows are allowed in all of them except log interactions (`ChatLoomDrawnRows.drawsMode`). In the AI assistant layout a drawn text bubble has no timestamp when the row hides it (`ChatLoomDrawnRows.hidesTimestamp`, the record's `time` spans are empty) and keeps the centred outgoing text offset; rows with a side action stay hosted until the row chrome draws them (`ChatLoomDrawnRows.assistantChrome`), and so do thinking rows and list-mode rows. During reading-space glides a drawn gradient fill (a `viewport` image) gets the glide mirrored onto its `contentsRect` (`ChatReadingSpace.mirrorContents`), as hosted bubbles get it on their gradient layer. HTML widgets find their feed space through `HTMLTwidgetHistory`, which both the TableView and the model implement.
+Every chat mode uses the model when the host is on: history, scheduled, pinned, preview, threads, topics, saved and monoforum sublists, custom links, and all custom contents (business greeting, away and quick replies, welcome messages, hashtag search, the HTML demo and the AI assistant). Drawn rows are allowed in all of them except log interactions (`ChatLoomDrawnRows.drawsMode`). In the AI assistant layout a drawn text bubble has no timestamp when the row hides it (`ChatLoomDrawnRows.hidesTimestamp`, the record's `time` spans are empty) and keeps the centred outgoing text offset; rows with a side action stay hosted until the row chrome draws them (`ChatLoomDrawnRows.assistantChrome`), and so do thinking rows and list-mode rows. HTML widgets find their feed space through `HTMLTwidgetHistory`, which both the TableView and the model implement.
 
-The AI assistant reading space (`ChatReadingSpace`) runs on the history through `ChatReadingSurface`. `ChatLoomReadingSurface` puts the document glide on the list's scroll content layer and its media mirror (`LoomView.scrollContentLayers(of:)`), puts row springs and content glides on a row's identity layer (the hosted row view, else the drawn element) and fans them out to the other layer, and replaces `preserveRowsDuringPresentationTransition` with a timed lease on `renderMargins`. The model mirrors the TableView switches:
+In the AI assistant, `instantRowGeometry` updates row frames immediately while the position engine keeps the active prompt in view. Inserted rows can still fade in. The screen lab exercises assistant activity cards with `--chat-assistant-activity` and chat updates with `--chat-update-bench`.
 
-- `instantRowGeometry`: no row motion; inserted rows only fade; `takeRowContentChanges()` reports every realised row whose height was noted, reloaded or replaced (drawn rows as not animated).
-- `changeCoordinator`: wraps merge and note-height, not reload.
-- `keepsOverscroll`: a rubber band within half the viewport survives list changes; explicit clip moves are not held.
-- `afterSetupItem`: called for hosted rows.
-
-`ChatReadingMotionLab` runs every scenario on both sides (`-PerfLabReadingSide legacy|loom|both`) and samples drawn rows from their Loom layers.
-
-Each drawn row record is `{h, ins, k, r}`. `ins` is 0 except in the publication that inserts the row with a legacy insert animation (an animated insert, a `TableAnimationInterface` arrival, or `appearAnimated`): there it holds that publication's revision, and the next publication (scheduled on the next main-queue turn) clears it without restaging the row. Scroll realisation never sets it. Drawn kinds gate their insert transitions on `row.ins != 0`. Removals have no record to carry a flag; their legacy fade is played by the host's snapshot.
+Each drawn row record is `{h, ins, k, r}`. `ins` is 0 except in the publication that inserts the row with a legacy insert animation (an animated insert, a live arrival, or `appearAnimated`). It holds that publication's revision, and the next publication (scheduled on the next main-queue turn) clears it without restaging the row. Scroll realisation never sets it. Drawn kinds gate their insert transitions on `row.ins != 0`. The host uses a snapshot to fade out removed rows because they no longer have a record.
 
 ## `ScrollView(anchor: .bottom)`
 
@@ -174,7 +180,7 @@ The prop is the existing `anchor`. On a `ScrollView` it does not change the laye
 
 ## Legacy TableView bugs that Loom lists don't have
 
-The legacy code was TGUIKit `TableView.swift` (T), `TGClipView.swift` (C), `TableAnimationInterface.swift` (A) and ChatUI's `ChatController.swift`; `TableView` and the table half of `TableAnimationInterface` are deleted. The component-lab scene `lists-stability` captures the first group side by side, with frames at 0/25/50/75/100 %:
+The legacy code was `TableView.swift` (T), `TGClipView.swift` (C), the old table animation code (A) and ChatUI's `ChatController.swift`. The table and its animation interface have been removed. The component-lab scene `lists-stability` captures the first group side by side, with frames at 0/25/50/75/100 %.
 
 ```
 component-lab lists-stability all --anim --both
@@ -256,7 +262,7 @@ component-lab lists-stability all --anim --both
 - **Spacing.** Traces replay at spacing 0, because the reading-space spacer is computed without spacing.
 - **Windows** are `[from, to)`. A stable window that ends at a `scroll_to_bottom` doesn't judge that scroll.
 - **Pin windows.** A `pinned_bottom` window is suspended once a user scroll leaves the bottom, until the list is at the bottom again. A trace can carry a pin window over a scroll-up.
-- **Reading anchors.** A `reading_anchor` window is the host holding a position, as the AI chat's ChatReadingSpace does. The adapter calls `setScrollPosition(key, y)` when the window starts and releases it when it ends. If a `pinned_bottom` window starts then, the host scrolls to the bottom (animated, 0.2 s).
+- **Reading anchors.** A `reading_anchor` window is the host holding a position, as the position engine does for the AI assistant's active prompt. The adapter calls `setScrollPosition(key, y)` when the window starts and releases it when it ends. If a `pinned_bottom` window starts then, the host scrolls to the bottom (animated, 0.2 s).
 - **Unreachable anchors.** A reading anchor that cannot be kept because the trace's spacer leaves no room is reported as a note, not a failure. There are none in the current traces.
 - **Generator fix.** `ai-chat-traces.py` used to compute the spacer when each turn was generated. A reply that kept streaming above a newer send then shrank the newer send's spacer. The spacer is now recomputed in time order, from the latest send down.
 

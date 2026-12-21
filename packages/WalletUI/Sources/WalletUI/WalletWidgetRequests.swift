@@ -3,9 +3,9 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TGUIKit
 import WalletContext
 import WidgetSandbox
+import InputDataUI
 
 @available(macOS 10.15, *)
 public func widgetWalletAvailable(_ context: any AccountContextProtocol) -> Bool {
@@ -67,18 +67,18 @@ private func openWidgetWallet(context: any AccountContextProtocol, bot: Telegram
             setup?.close()
             openWidgetWallet(context: context, bot: bot, call: call, queryAnswer: queryAnswer, complete: complete)
         }))
-        showModal(with: setup, for: context.window)
+        LoomScreens.present(setup, for: context.window)
         return
     }
     if case .sendTransaction = call, case let .wallet(info) = wallet.stateValue.phase, wallet.stateValue.balance.currentValue == 0 {
         let waiting = MetaDisposable()
         let demand = wallet.beginWalletScreenUpdates()
         var resuming = false
-        guard let receive = WalletReceiveController(context: context, environment: environment, walletContext: wallet, address: info.address, closed: {
+        guard let receive = LoomScreens.controller("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["environment": environment, "wallet": wallet], onClose: {
             waiting.dispose()
             demand.dispose()
             if !resuming { complete(.failure(.rejected)) }
-        }) else {
+        }) as? LoomScreenModal else {
             waiting.dispose()
             demand.dispose()
             complete(.failure(.rejected))
@@ -89,7 +89,7 @@ private func openWidgetWallet(context: any AccountContextProtocol, bot: Telegram
             receive?.close()
             openWidgetWallet(context: context, bot: bot, call: call, queryAnswer: queryAnswer, complete: complete)
         }))
-        showModal(with: receive, for: context.window)
+        LoomScreens.present(receive, for: context.window)
         return
     }
     let payload: [String: Any]
@@ -139,7 +139,7 @@ private func openWidgetWallet(context: any AccountContextProtocol, bot: Telegram
             finish(.failure(.failed))
             return
         }
-        showModal(with: result.0, for: context.window)
+        LoomScreens.present(result.0, for: context.window)
     }, error: { error in
         finish(.failure(walletWidgetRequestFailure(error)))
     }))

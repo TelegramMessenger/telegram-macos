@@ -1,13 +1,12 @@
-import AppKit
+import CoreGraphics
 import Foundation
-import LocalAnimations
-import Localization
+import InputDataUI
 import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramLinks
-import TGUIKit
+import LoomAppKit; import Colors
 
 public protocol PeerMediaMyStoriesPage: AnyObject {
     func profileMenuItems(select: @escaping () -> Void) -> [ContextMenuItem]
@@ -20,48 +19,27 @@ enum PeerMediaMyStories {
     static let screenId = "peerinfo.media"
     static let mode: PeerMediaCollectionMode = .stories
     static let menuButtonIds = ["more", "select"]
-    static var title: String { L.storyMedia.titleMyStories }
 
     static func totalCount(from context: StoryListContext) -> Signal<Int, NoError> {
         context.state |> map { $0.totalCount } |> distinctUntilChanged
     }
 
-    static func subtitle(count: Int) -> String? {
-        count > 0 ? L.chatList.archiveStoryCount(count).lowercased() : nil
+    static func binding(_ page: LoomScreenHost?) -> (any PeerInfoStoryMediaController)? {
+        let object: AnyObject? = (page as? LoomScreenController)?.hostObject("stories.media.grid")
+        return object as? any PeerInfoStoryMediaController
     }
 
-    static func showsTabs(myStoriesOnly: Bool) -> Bool {
-        !myStoriesOnly
+    static func page(in controllers: [PeerMediaCollectionMode: LoomScreenHost]) -> PeerMediaMyStoriesPage? {
+        binding(controllers[mode]) ?? (controllers[mode] as? PeerMediaMyStoriesPage)
     }
 
-    static func page(in controllers: [PeerMediaCollectionMode: ViewController]) -> PeerMediaMyStoriesPage? {
-        controllers[mode] as? PeerMediaMyStoriesPage
-    }
-
-    static func toggleSelection(in controllers: [PeerMediaCollectionMode: ViewController]) {
-        page(in: controllers)?.toggleSelection()
-    }
-
-    static func menu(for page: PeerMediaMyStoriesPage) -> ContextMenu {
-        let menu = ContextMenu(betterInside: true)
-        let items = page.profileMenuItems(select: { [weak page] in page?.toggleSelection() })
-        for item in items {
-            menu.addItem(item)
+    static func menu(for page: PeerMediaMyStoriesPage) -> LoomMenuHost {
+        let items = LoomMenuHost.items("peer.info.actions.menu", bundle: .module, data: .null, handler: "stories", custom: { _ in
+            page.profileMenuItems(select: { [weak page] in page?.toggleSelection() })
+        }) { [weak page] id in
+            if id.asString == "archive" { page?.openArchive() }
         }
-        menu.addItem(ContextSeparatorItem())
-        menu.addItem(ContextMenuItem(L.storyMedia.contextArchive, handler: { [weak page] in
-            page?.openArchive()
-        }, itemImage: MenuAnimation.menu_archive.value))
-        return menu
-    }
-
-    enum EscapeOutcome: Equatable {
-        case handled
-        case pass
-    }
-
-    static func escapeOutcome(_ childResult: KeyHandlerResult?) -> EscapeOutcome {
-        childResult == .invoked ? .handled : .pass
+        return LoomMenuHost.menu(items, betterInside: true)
     }
 
     final class Marker {
@@ -84,63 +62,14 @@ enum PeerMediaMyStories {
     }
 }
 
-func peerMediaNavigation<Navigation>(_ local: Navigation?, fallback: () -> Navigation) -> Navigation {
-    local ?? fallback()
-}
-
-func peerMediaIsBarReal(isOwnPeer: Bool, isProfileIntended: Bool) -> Bool {
-    isOwnPeer && !isProfileIntended
-}
-
-let peerMediaTabKeyCode: UInt16 = 48
-
-func peerMediaTabResult(modifierFlags: NSEvent.ModifierFlags, searching: Bool) -> KeyHandlerResult {
-    guard !modifierFlags.contains(.control) else { return .rejected }
-    return searching ? .invokeNext : .invoked
-}
-
-enum PeerMediaSearchKind: Equatable {
-    case none
-    case members
-    case page
-}
-
-func peerMediaSearchKind(_ mode: PeerMediaCollectionMode?) -> PeerMediaSearchKind {
-    switch mode {
-    case .members?:
-        return .members
-    case .photoOrVideo?, .gifs?, .file?, .webpage?, .music?, .voice?, .savedMessages?, .saved?:
-        return .page
-    default:
-        return .none
-    }
-}
-
 func peerMediaSelectionSurface(inProfile: Bool, rowTheme: PeerInfoRowTheme?) -> Value {
     guard inProfile, let rowTheme else { return .null }
+    let background = rowTheme.backgroundColor.usingColorSpace(.sRGB) ?? rowTheme.backgroundColor
     return .record([
-        "background": PeerInfoLoomActionsRecord.tint(rowTheme.backgroundColor),
+        "background": .list([background.redComponent, background.greenComponent, background.blueComponent].map { .double(Double($0)) }),
         "foreground": .string(PeerInfoLoomRowsItem.hex(rowTheme.textColor)),
         "secondary": .string(PeerInfoLoomRowsItem.hex(rowTheme.grayTextColor)),
     ])
-}
-
-func peerMediaSupportsSelection(_ mode: PeerMediaCollectionMode) -> Bool {
-    switch mode {
-    case .photoOrVideo, .gifs, .file, .webpage, .music, .voice, .members:
-        return true
-    default:
-        return false
-    }
-}
-
-func peerMediaHasMoreMenu(_ mode: PeerMediaCollectionMode) -> Bool {
-    switch mode {
-    case .stories, .archiveStories, .gifts:
-        return true
-    default:
-        return peerMediaSupportsSelection(mode)
-    }
 }
 
 func peerMediaBasicActions<Item>(_ items: [Item], selectedCount: Int, canDelete: (Item) -> Bool, canForward: (Item) -> Bool) -> (delete: Bool, forward: Bool) {
@@ -157,17 +86,12 @@ func peerMediaBasicActions<Item>(_ items: [Item], selectedCount: Int, canDelete:
     return (delete, forward)
 }
 
-func peerMediaMainTab(index: Int, tabs: [PeerMediaCollectionMode], isOwnPeer: Bool, canEditGroupInfo: Bool) -> TelegramProfileTab? {
-    guard index != 0, tabs.indices.contains(index), isOwnPeer || canEditGroupInfo else { return nil }
-    return tabs[index].profileTab
-}
-
 func peerMediaProfileHasArchive(isProfileIntended: Bool, isOwnPeer: Bool, isThread: Bool) -> Bool {
     isProfileIntended && isOwnPeer && !isThread
 }
 
 struct PeerMediaProfilePageLayout {
-    static let cornerRadius: CGFloat = 20
+    static var cornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
     let headerOverflow: CGFloat?
     let tabsHeight: CGFloat
 
@@ -182,40 +106,17 @@ struct PeerMediaProfilePageLayout {
     }
 }
 
-struct PeerMediaProfileHeaderEdge {
-    static let fadeHeight: CGFloat = 60
-    static let gradientAlpha: CGFloat = 0
-    let frame: NSRect
-    let blur: EdgeEffectView.Blur?
-    let opacity: CGFloat
-
-    init?(pageFrame: NSRect, headerOverflow: CGFloat?, pinned: Bool, blurEnabled: Bool) {
-        guard let headerOverflow else { return nil }
-        frame = NSRect(x: pageFrame.minX, y: -headerOverflow, width: pageFrame.width, height: headerOverflow + 68)
-        blur = blurEnabled ? EdgeEffectView.Blur(rect: frame, edgeSize: Self.fadeHeight) : nil
-        opacity = pinned ? 1 : 0
-    }
-}
-
 func peerMediaVisibleTabModes(_ tabs: [(tag: PeerMediaCollectionMode, exists: Bool, hasLoaded: Bool)]) -> [PeerMediaCollectionMode] {
     tabs.filter { $0.exists }.map { $0.tag }
-}
-
-func peerMediaNextLikelyTab(after mode: PeerMediaCollectionMode, in tabs: [PeerMediaCollectionMode]) -> PeerMediaCollectionMode? {
-    guard let index = tabs.firstIndex(of: mode) else { return nil }
-    let before = tabs.indices.contains(index - 1) ? tabs[index - 1] : nil
-    let after = tabs.indices.contains(index + 1) ? tabs[index + 1] : nil
-    if mode == .file, before == .photoOrVideo { return before }
-    return after ?? before
 }
 
 func peerMediaProfileHasGifts(namespace: PeerId.Namespace, isBot: Bool) -> Bool {
     !isBot && (namespace == Namespaces.Peer.CloudUser || namespace == Namespaces.Peer.CloudChannel)
 }
 
-func peerMediaProfileGiftsPage(isEligible: Bool, makeGifts: () -> ViewController?) -> ViewController {
+func peerMediaProfileGiftsPage(isEligible: Bool, makeGifts: () -> LoomScreenHost?) -> LoomScreenHost {
     if isEligible, let page = makeGifts() { return page }
-    let placeholder = ViewController()
+    let placeholder = LoomScreenHost()
     placeholder.readyOnce()
     return placeholder
 }
@@ -226,43 +127,32 @@ func peerMediaProfileReadiness(peerView: Signal<Bool, NoError>, pageData: Signal
     }
 }
 
-func peerMediaProfileReadyMode(requested: PeerMediaCollectionMode?, initial: PeerMediaCollectionMode?, fallback: PeerMediaCollectionMode?, available: [PeerMediaCollectionMode]) -> PeerMediaCollectionMode? {
-    if let requested { return fallback ?? requested }
-    return initial ?? available.first
+private extension PeerMediaCollectionMode {
+    var loomMode: Value { .int(Int(rawValue)) }
+
+    init?(loomMode: Value?) {
+        guard let number = loomMode?.asInt, let raw = Int32(exactly: number) else { return nil }
+        self.init(rawValue: raw)
+    }
 }
 
-func peerMediaProfileSectionIsUserChoice(currentIds: [String]?, appliedIds: [String]?) -> Bool {
-    currentIds == appliedIds
-}
-
-func peerMediaProfileFallback(from mode: PeerMediaCollectionMode?, available: [PeerMediaCollectionMode]) -> PeerMediaCollectionMode? {
-    guard let mode else { return available.first }
-    let order: [PeerMediaCollectionMode] = [.savedMessages, .members, .stories, .archiveStories, .photoOrVideo, .saved, .file, .webpage, .music, .voice, .gifs, .polls, .commonGroups, .similarChannels, .similarBots, .gifts]
-    guard let index = order.firstIndex(of: mode) else { return available.last }
-    return order[...index].reversed().first(where: available.contains) ?? available.last
+private func peerMediaNavigation(_ event: String, _ input: LoomRecord) -> Value {
+    PeerInfoStructure.resolve(event, .record(input), document: "peer.info.media-navigation")
 }
 
 func peerMediaProfileMode(_ requested: PeerMediaCollectionMode, loaded: Bool, available: [PeerMediaCollectionMode]) -> (selected: PeerMediaCollectionMode?, pending: PeerMediaCollectionMode?) {
-    guard loaded else { return (nil, requested) }
-    if available.contains(requested) { return (requested, nil) }
-    return (peerMediaProfileFallback(from: requested, available: available), requested)
+    guard case let .record(plan) = peerMediaNavigation("request", [
+        "requested": requested.loomMode, "loaded": .bool(loaded), "ids": .list(available.map(\.loomMode)),
+    ]) else { return (nil, requested) }
+    return (PeerMediaCollectionMode(loomMode: plan["selected"]), PeerMediaCollectionMode(loomMode: plan["pending"]))
 }
 
 func peerMediaProfileReselect(_ requested: PeerMediaCollectionMode, shown: PeerMediaCollectionMode?, clickedTab: Bool, hasTable: Bool) -> (animated: Bool, updated: Bool)? {
-    guard requested == shown, !clickedTab || hasTable else { return nil }
-    return (true, clickedTab)
-}
-
-enum PeerMediaSubtitleSource: Equatable {
-    case memberStatus
-    case counter(String)
-    case unchanged
-}
-
-func peerMediaSubtitleSource(mode: PeerMediaCollectionMode, count: Int?, isBot: Bool, inProfile: Bool) -> PeerMediaSubtitleSource {
-    if inProfile, mode == .members { return .memberStatus }
-    guard let count, let text = peerMediaCounterText(mode, count: count, isBot: isBot) else { return .unchanged }
-    return .counter(text)
+    guard case let .record(plan) = peerMediaNavigation("reselect", [
+        "requested": requested.loomMode, "shown": shown?.loomMode ?? .null,
+        "clicked": .bool(clickedTab), "hasTable": .bool(hasTable),
+    ]) else { return nil }
+    return (plan["animated"] == .bool(true), plan["updated"] == .bool(true))
 }
 
 enum PeerMediaProfileEscape: Equatable {
@@ -272,8 +162,11 @@ enum PeerMediaProfileEscape: Equatable {
 }
 
 func peerMediaProfileEscape(selecting: Bool, showingStoryPage: Bool) -> PeerMediaProfileEscape {
-    if selecting { return .clearSelection }
-    return showingStoryPage ? .storyPage : .pass
+    switch peerMediaNavigation("escape", ["selecting": .bool(selecting), "story": .bool(showingStoryPage)]).asString {
+    case "clearSelection": return .clearSelection
+    case "storyPage": return .storyPage
+    default: return .pass
+    }
 }
 
 func peerMediaProfileCanHide(searching: Bool, selecting: Bool, mode: PeerMediaCollectionMode?, mediaIsAtTop: Bool) -> Bool {
@@ -281,8 +174,10 @@ func peerMediaProfileCanHide(searching: Bool, selecting: Bool, mode: PeerMediaCo
 }
 
 func peerMediaProfilePageChange(from previous: PeerMediaCollectionMode?, to mode: PeerMediaCollectionMode?, tabs: [PeerMediaCollectionMode]) -> (animated: Bool, updated: Bool) {
-    guard let previous, let mode, previous != mode else { return (false, false) }
-    return (true, tabs.contains(previous))
+    guard case let .record(plan) = peerMediaNavigation("changePage", [
+        "previous": previous?.loomMode ?? .null, "next": mode?.loomMode ?? .null, "ids": .list(tabs.map(\.loomMode)),
+    ]) else { return (false, false) }
+    return (plan["animated"] == .bool(true), plan["updated"] == .bool(true))
 }
 
 func peerMediaProfileUsesRecentOnlineCount(memberCount: Int32?) -> Bool {
@@ -308,7 +203,12 @@ struct PeerMediaPendingTab: Equatable {
     let until: Double
 }
 
-func peerMediaPendingInitialTab(_ pending: PeerMediaPendingTab?, now: Double, loaded: Bool, modes: [PeerMediaCollectionMode]) -> PeerMediaPendingTab? {
-    guard let pending, loaded else { return pending }
-    return now > pending.until || modes.contains(pending.mode) ? nil : pending
+func peerMediaObserveTabs(opening: PeerMediaPendingTab?, observedAt: Double, loaded: Bool, modes: [PeerMediaCollectionMode],
+                          requested: PeerMediaCollectionMode?, initial: PeerMediaCollectionMode?) -> (opening: PeerMediaPendingTab?, ready: PeerMediaCollectionMode?) {
+    let request: Value = opening.map { .record(["id": $0.mode.loomMode, "deadline": .double($0.until)]) } ?? .null
+    guard case let .record(plan) = peerMediaNavigation("observe", [
+        "opening": request, "observedAt": .double(observedAt), "loaded": .bool(loaded), "ids": .list(modes.map(\.loomMode)),
+        "requested": requested?.loomMode ?? .null, "initial": initial?.loomMode ?? .null,
+    ]) else { return (opening, nil) }
+    return (plan["keepOpening"] == .bool(true) ? opening : nil, PeerMediaCollectionMode(loomMode: plan["ready"]))
 }

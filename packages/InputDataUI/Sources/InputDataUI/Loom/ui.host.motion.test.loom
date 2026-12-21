@@ -1,0 +1,56 @@
+test "The host spring is Core Animation's TGUIKit spring: critically damped, half a second of its clock played over the duration" {
+    expect(springProgress(0, 0.35) == 0)
+    expect(abs(springProgress(0.035, 0.35) - 0.2323) < 0.0001)
+    expect(abs(springProgress(0.0875, 0.35) - 0.6651) < 0.0001)
+    expect(abs(springProgress(0.35, 0.35) - 0.9989) < 0.0001)
+    expect(abs(springProgress(1, 0.35) - 0.9989) < 0.0001)
+}
+
+test "The menu side bounce settles on its last frame" {
+    expect(bounceProgress(0, 0.28) == 0)
+    expect(abs(bounceProgress(0.084, 0.28) - 1.0299 / 0.7 + 0.3 / 0.7) < 0.001)
+    expect(abs(bounceProgress(0.28, 0.28) - 1) < 0.002)
+}
+
+test "A push slides the new page in from two thirds and the old one a third out" {
+    handle("pagePush", args: [300, false])
+    expect(element("page.incoming").exists && element("page.outgoing").exists)
+    expect(pageIncoming(state("page")).x[0] == 200)
+    expect(pageOutgoing(state("page")).x[0] == 0)
+    expect(abs(pageOutgoing(state("page")).x[60] + 100 * 0.9989) < 0.01)
+}
+
+test "A morph pop fades the page out over a fifth of a second while the scale spring runs on its own clock" {
+    handle("pagePop", args: [300, true])
+    expect(pageOutgoing(state("page")).duration == 0.2 && pageOutgoing(state("page")).opacity[0] == 1 && pageOutgoing(state("page")).opacity[60] == 0)
+    expect(pageOutgoing(state("page")).scale[0] == 1 && abs(pageOutgoing(state("page")).scale[60] - (1 - 0.06 * 0.9832)) < 0.0001)
+    expect(count(pageOutgoing(["kind": "pop", "w": 300, "n": 1]).x) == 0)
+}
+
+test "The menu side grows from its top corner next to the menu" {
+    handle("menuSideShow", args: [200, 100, true])
+    expect(abs(menuSide(state("side")).x[0] - 70) < 0.0001 && abs(menuSide(state("side")).y[0] + 35) < 0.0001)
+    expect(menuSide(state("side")).scale[0] == 0.3 && abs(menuSide(state("side")).opacity[0] - 0.1) < 0.0001)
+    handle("menuSideHide")
+    expect(menuSide(state("side")).opacity[60] == 0)
+}
+
+test "Showing search starts the band carrier" {
+    expect(!element("search.band").exists)
+    handle("searchShow")
+    expect(element("search.band").exists)
+}
+
+test "A slide returns from its offset with the transition's curve" {
+    handle("slideFrom", args: [12, -30, 0.25, "easeOut"])
+    expect(element("slide").exists)
+    expect(slideTrack(-30, state("slide"))[0] == -30 && slideTrack(-30, state("slide"))[1] == 0)
+    handle("slideFrom", args: [12, -30, 0.25, "spring"])
+    expect(count(slideTrack(12, state("slide"))) == 61 && abs(slideTrack(12, state("slide"))[60] - 12 * (1 - 0.9989)) < 0.001)
+}
+
+test "A dissolve lifts, fades and defocuses the old draft" {
+    expect(!element("dissolve").exists)
+    handle("dissolve")
+    expect(element("dissolve").exists)
+}

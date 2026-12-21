@@ -1,7 +1,6 @@
 import AppAnalytics
 import Postbox
 import TelegramContext
-import TelegramCore
 
 final class GalleryAnalyticsContext {
     private(set) var context: AnalyticsContext

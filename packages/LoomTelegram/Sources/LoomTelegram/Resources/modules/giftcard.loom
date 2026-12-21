@@ -1,0 +1,223 @@
+import text
+
+func giftGroupDigits(digits, separator) {
+    let split = count(digits) - 3
+    return split <= 0 || separator == "" ? digits : giftGroupDigits(substring(digits, 0, split), separator) + separator + substring(digits, split)
+}
+func giftTrimFraction(digits) = endsWith(digits, "0") ? giftTrimFraction(substring(digits, 0, count(digits) - 1)) : digits
+func giftDigits(n) = giftGroupDigits(str(n), " ")
+func giftGramAmount(nanotons, grouping, decimal) {
+    let digits = str(nanotons)
+    let split = max(0, count(digits) - 9)
+    let whole = split == 0 ? "0" : substring(digits, 0, split)
+    let full = padStart(substring(digits, split), 9, "0")
+    let short = giftTrimFraction(substring(full, 0, 2))
+    let fraction = whole == "0" && short == "" ? giftTrimFraction(full) : short
+    return giftGroupDigits(whole, grouping) + (fraction == "" ? "" : decimal + fraction)
+}
+func giftQuantity(n, decimal) {
+    let divisor = n >= 1000000000 ? 1000000000 : (n >= 1000000 ? 1000000 : 1000)
+    let unit = divisor == 1000 ? "K" : (divisor == 1000000 ? "M" : "B")
+    let tenth = floor(n / (divisor / 10)) % 10
+    return n < 1000 ? str(n) : str(floor(n / divisor)) + (tenth == 0 ? "" : decimal + str(tenth)) + unit
+}
+func giftRibbon(g, glass) {
+    let colors = g.palette
+    let sale = g.profile && g.resellStars != nil
+    let auction = g.auction && (!g.soldOut || g.preview)
+    let premium = g.premiumOnly && !g.soldOut
+    let limited = g.total != nil
+    let collectible = g.number != nil && !g.bare
+    let caption = g.payment ? g.discount :
+        g.profile ? (sale ? l10n("Gift.Sale") : (limited ? l10n("Star.Transaction.Availability.Of", 1, giftQuantity(g.total, g.decimal)) : (collectible ? "#" + str(g.number) : nil))) :
+        auction ? (g.preview ? l10n("StarGift.SelfAuction.Limited") : (g.auctionStart != nil && g.auctionStart > g.now ? l10n("StarGift.Badge.Soon") : l10n("StarGift.Badge.Auction"))) :
+        premium ? (g.perUser == nil ? l10n("Premium.Limit.Premium") : l10nPlural("Gifting.StarGift.Badge.Remaining", g.perUser)) :
+        g.soldOut ? (g.resale ? l10n("Gift.Resale") : l10n("Gift.SoldOut")) :
+        limited ? l10n("Star.Gift.Limited") :
+        collectible ? (g.preview ? l10n("StarGift.SelfAuction.Upgraded") : "#" + str(g.number)) : nil
+    let inks = g.payment ? giftRibbonInks("purple", colors) : (sale || (!g.profile && g.soldOut && g.resale && !auction)) ? giftRibbonInks("green", colors) :
+        !g.profile && (auction || premium) ? giftRibbonInks(g.preview ? "blue" : "orange", colors) :
+        !g.profile && g.soldOut ? giftRibbonInks("red", colors)
+        : (g.collectibleOuter != nil ? giftCollectibleRibbon(g.collectibleOuter, colors.filter) : giftRibbonInks("blue", colors))
+    let outline = g.profile ? sale && !g.grid : (!g.preview && (auction || premium || (g.soldOut && g.resale)))
+    return caption == nil ? nil : ["text": caption, "colors": inks, "glass": glass, "outline": outline && !glass, "textColor": "#ffffffff"]
+}
+func giftStar(ink, size, weight) = ["text": "🤡", "emoji": "giftStar." + substring(ink, 1), "size": size, "weight": weight, "color": ink]
+func giftSpan(label, ink, size, weight) = ["text": label, "color": ink, "size": size, "weight": weight]
+func giftStarsLine(g) {
+    let label = l10n("Gift.Premium.PayOrStars", "🤡 " + str(g.alternate))
+    let at = indexOf(label, "🤡")
+    let ink = giftGold(g.palette)
+    return at < 0 ? [giftSpan(label, ink, 11, "regular")] : [
+        giftSpan(substring(label, 0, at), ink, 11, "regular"), giftStar(ink, 11, "regular"), giftSpan(substring(label, at + 1), ink, 11, "regular")
+    ]
+}
+func giftPriceBadge(g, glass, catalog) {
+    let size = g.transfer ? 11 : 13
+    let weight = g.transfer ? "semibold" : "regular"
+    let spans = [giftStar("#ffffffff", size, weight), giftSpan("  " + giftDigits(g.resellStars), "#ffffffff", size, weight)]
+    let measured = text.measure(spans, size)
+    return ["glass": glass && catalog, "spans": spans, "textWidth": measured[0], "textHeight": measured[1]]
+}
+func giftPrice(g, catalog, listing, glass, fill, badge) {
+    let resale = g.unavailable && g.resale ? g.minResale : nil
+    let amount = g.bare ? nil : (g.market ? g.resellStars : (resale ?? g.stars))
+    let join = g.auction && !g.soldOut && !g.profile
+    let ton = g.market && !g.bare && g.onchain && g.nanotons != nil
+    let label = g.payment ? g.totalPrice : (g.transfer ? l10n("Star.Nft.Transfer") : (ton ? giftGramAmount(g.nanotons, g.grouping, g.decimal) + " TON" : nil))
+    let starsPrice = label == nil
+    let plain = g.market
+    let gold = starsPrice && !plain
+    let tinted = catalog && gold
+    let ink = gold ? giftGold(g.palette) : (g.number != nil ? "#ffffffff" : g.palette.accent)
+    let size = catalog ? 11 : 13
+    let weight = catalog ? "semibold" : "medium"
+    let digits = giftDigits(amount ?? 0) + (resale == nil ? "" : "+")
+    let spans = starsPrice && !join ? [giftStar(tinted ? giftStarInk(g.palette) : ink, size, weight), giftSpan("  " + digits, ink, size, weight)] :
+        [giftSpan(join ? l10n("StarGift.Option.Join") : label, ink, size, weight)]
+    let measured = text.measure(spans, size)
+    let priceGlass = (glass || (listing && g.liquid)) && (catalog || listing || (g.market && (starsPrice || g.onchain)))
+    let spoken = starsPrice ? (join ? l10n("StarGift.Option.Join") : l10nPlural("Star.List.Item.Count", amount ?? 0)) : label
+    return g.preview || badge != nil || (starsPrice && amount == nil) ? nil : [
+        "spans": spans, "spoken": resale == nil ? spoken : l10n("VoiceOver.Gift.PriceFrom", spoken),
+        "effect": gold ? "giftEffect:" + g.asset : "", "glass": priceGlass, "dark": !tinted || g.palette.dark,
+        "height": max(catalog ? 30 : 0, measured[1] + 10), "width": measured[0] + 16,
+        "textWidth": measured[0], "textHeight": measured[1], "ink": ink,
+        "fill": fill ?? (tinted ? giftStarFill(g.palette) : substring(ink, 0, 7) + "33"),
+        "tint": tinted ? giftStarTint(g.palette) : nil, "relief": priceGlass && !tinted
+    ]
+}
+func giftTitle(g) {
+    let fallback = l10n("VoiceOver.Common.Gift")
+    return g.payment ? g.title + " " + l10n("Stickers.Premium") : g.number != nil ? g.title + " #" + str(g.number) :
+        (g.title ?? "") != "" ? g.title : (g.emoji == nil ? fallback : fallback + ", " + g.emoji)
+}
+func giftStatus(g, title, price, badge, ribbon, avatar, hidden, pin) = join(filter([
+    price?.spoken,
+    g.alternate == nil ? nil : l10n("Gift.Premium.PayOrStars", l10nPlural("Star.List.Item.Count", g.alternate)),
+    badge == nil ? nil : giftDigits(g.resellStars) + " " + l10n("VoiceOver.Common.Stars"),
+    ribbon == nil || contains(title, ribbon.text) ? nil : ribbon.text,
+    g.upgrade ? l10n("SelectGifts.Filter.Upgradable") : nil,
+    avatar ? l10n("Chat.Service.StarGift.From", g.sender) : nil,
+    pin ? l10n("VoiceOver.Common.Pinned") : nil,
+    hidden ? l10n("PeerInfo.Gifts.Hidden") : nil,
+    g.lockDate != nil ? l10n("VoiceOver.Common.Locked") : nil,
+    g.toggle == nil ? nil : l10n(g.toggle ? "VoiceOver.Common.Selected" : "VoiceOver.Common.NotSelected")
+], part => part != nil), ", ")
+func giftCenter(g, catalog, pattern, height, price, alternate) {
+    let below = alternate == nil ? 0 : text.measure(alternate, 11)[1] + 10
+    let top = height - (price?.height ?? 0) - 10 - below
+    let y = g.market && price != nil ? max(0, (top - 80) / 2) : (price != nil || alternate != nil ? 5 : (height - 80) / 2)
+    return catalog ? 59 : floor(y * g.scale) / g.scale + 40 - (pattern ? 0 : 1)
+}
+func giftStickerSource(key, mode) = (mode == "end" ? "giftStickerEnd:" : mode == "once" ? "giftStickerOnce:" : "giftSticker:") + key
+func giftCardHeight(g) = g.asset == nil ? g.height : (g.preview ? 130 : g.payment || (g.market && !g.bare && g.onchain && g.nanotons != nil) ? 160 : g.transfer || g.stars != nil || (g.market && !g.bare && g.resellStars != nil) ? 135 : 130)
+func giftCard(g, catalog, listing, center) {
+    let backdrop = g.backdropKey != nil
+    let solid = backdrop && !g.grid && !catalog
+    let glass = g.liquid && !solid
+    let pattern = glass && g.grid
+    let ribbon = giftRibbon(g, glass)
+    let fill = solid && ribbon != nil ? mixColors(ribbon.colors[count(ribbon.colors) - 1], ribbon.colors[0], 0.8) : nil
+    let alternate = g.alternate == nil ? nil : giftStarsLine(g)
+    let badge = g.profile && g.resellStars != nil && g.toggle == nil ? giftPriceBadge(g, glass, catalog) : nil
+    let price = giftPrice(g, catalog, listing, glass, fill, badge)
+    let exact = giftCardHeight(g) + (alternate == nil ? 0 : text.measure(alternate, 11)[1] + 10)
+    let middle = center ?? giftCenter(g, catalog, pattern, exact, price, alternate)
+    let surface = g.surface ?? g.palette.background
+    let tonGlass = glass && (catalog || g.market)
+    let showProfile = g.profile && !g.transfer && g.toggle == nil
+    let pin = showProfile && g.pinned
+    let hidden = showProfile && !g.saved
+    let avatar = showProfile && !pin && g.sender != nil
+    let title = giftTitle(g)
+    return [...g,
+        "label": title, "value": giftStatus(g, title, price, badge, ribbon, avatar, hidden, pin),
+        "text": g.payment ? [giftSpan(g.title, g.palette.text, 13, "medium"), giftSpan("\n" + l10n("Stickers.Premium"), g.palette.text, 13, "regular")] : nil,
+        "avatar": avatar ? (g.senderAvatar ?? "") : "", "sticker": g.media ? giftStickerSource(g.asset, g.payment && g.animated ? "end" : "still") : "",
+        "backdrop": backdrop ? g.backdropKey + ",,i," + str(middle) + ",16," + (pattern ? "1" : "0") : "",
+        "height": floor(exact), "glass": glass, "patternOnly": pattern, "dark": g.surface != nil || g.palette.dark,
+        "clip": !glass && ribbon == nil, "surface": g.grid && backdrop ? g.palette.background : surface,
+        "tint": backdrop ? substring(g.glassTint, 0, 7) + (catalog ? "a6" : "d9") : substring(surface, 0, 7) + "80",
+        "price": price, "priceBadge": badge, "starsLine": alternate, "ribbon": ribbon,
+        "premiumBorder": (g.premiumOnly || g.auction) && !g.profile && !g.soldOut && ribbon != nil ? ribbon.colors[0] : "",
+        "ton": g.tonOnly ? ["glass": tonGlass, "blur": !tonGlass && fill == nil, "fill": fill ?? ""] : nil,
+        "locked": g.lockDate != nil, "invisible": hidden, "pinned": pin
+    ]
+}
+func displayGift(g, catalog, owned) = g.asset == nil ? g : giftCard(g, catalog, false, owned ? 66 : (g.preview ? 62 : nil))
+func listingGift(g) = g.asset == nil ? g : giftCard(g, false, true, nil)
+func giftRGB(value) {
+    let unsigned = value < 0 ? value + 4294967296 : value
+    let rgb = unsigned % 16777216
+    return [floor(rgb / 65536) / 255, floor(rgb / 256) % 256 / 255, rgb % 256 / 255]
+}
+func giftFilterRow(output, saturation, scale) = map([0, 1, 2], input => ((output == input ? saturation : 0) + (1 - saturation) * [0.299, 0.587, 0.114][input]) * scale)
+func giftFiltered(rgb, filter) {
+    let saturation = filter == nil ? 1 : max(0, min(1, filter.saturation))
+    let tint = filter == nil ? nil : filter.tint
+    let scale = tint == nil ? [1, 1, 1] : giftRGB(tint)
+    return saturation >= 1 && tint == nil ? rgb
+        : map([0, 1, 2], output => min(1, max(0, reduce(zip(giftFilterRow(output, saturation, scale[output]), rgb), 0, (sum, pair) => sum + pair[0] * pair[1]))))
+}
+func giftHexByte(component) = padStart(hex(round(max(0, min(1, component)) * 255)), 2, "0")
+func giftHex(rgb) = "#" + giftHexByte(rgb[0]) + giftHexByte(rgb[1]) + giftHexByte(rgb[2])
+func giftInk(value, filter) = giftHex(giftFiltered(giftRGB(value), filter))
+func giftHSB(rgb) {
+    let high = max(rgb[0], max(rgb[1], rgb[2]))
+    let delta = high - min(rgb[0], min(rgb[1], rgb[2]))
+    let sector = delta == 0 ? 0
+        : high == rgb[0] ? (rgb[1] - rgb[2]) / delta
+        : high == rgb[1] ? 2 + (rgb[2] - rgb[0]) / delta
+        : 4 + (rgb[0] - rgb[1]) / delta
+    return [(delta > 0 && sector <= 0 ? sector + 6 : sector) / 6, high == 0 ? 0 : delta / high, high]
+}
+func giftRGBFromHSB(hsb) {
+    let scaled = hsb[0] * 6
+    let index = floor(scaled) >= 6 ? 0 : floor(scaled)
+    let fraction = scaled - floor(scaled)
+    let v = hsb[2]
+    let p = v * (1 - hsb[1])
+    let q = v * (1 - hsb[1] * fraction)
+    let t = v * (1 - hsb[1] * (1 - fraction))
+    return index == 0 ? [v, t, p] : index == 1 ? [q, v, p] : index == 2 ? [p, v, t] : index == 3 ? [p, q, v] : index == 4 ? [t, p, v] : [v, p, q]
+}
+func giftScaledHSB(rgb, hue, saturation, brightness) {
+    let hsb = giftHSB(rgb)
+    return giftHex(giftRGBFromHSB([max(0, min(1, hsb[0] * hue)), max(0, min(1, hsb[1] * saturation)), max(0, min(1, hsb[2] * brightness))]))
+}
+func giftCollectibleRibbonRGB(rgb, filter) {
+    let filtered = giftFiltered(slice(rgb, 0, 3), filter)
+    return [giftScaledHSB(filtered, 0.97, 1.45, 0.89) + "ff", giftScaledHSB(filtered, 1.01, 1.22, 1.04) + "ff"]
+}
+func giftCollectibleRibbon(outer, filter) = giftCollectibleRibbonRGB(giftRGB(outer), filter)
+func giftPaletteHex(value, palette, alpha) = giftHex(giftFiltered(giftRGB(value), palette.filter)) + giftHexByte(alpha)
+func giftGold(palette) = giftPaletteHex(palette.dark ? 16106837 : 13791755, palette, 1)
+func giftStarInk(palette) = giftPaletteHex(16760359, palette, 1)
+func giftStarFillAlpha(palette) = palette.dark ? 0.1 : 0.2
+func giftStarFill(palette) = giftPaletteHex(16762941, palette, giftStarFillAlpha(palette))
+func giftStarTint(palette) {
+    let rgb = giftFiltered(giftRGB(16762941), palette.filter)
+    return [rgb[0], rgb[1], rgb[2], giftStarFillAlpha(palette)]
+}
+func giftRibbonValues(name, dark) = name == "purple" ? [7633910, 14903256] : name == "green" ? [4960545, 5494356] : name == "orange" ? [15371009, 16430629]
+    : name == "red" ? (dark ? [5382436, 6633012] : [15539238, 16735317]) : (dark ? [1322562, 3493723] : [3450108, 7328767])
+func giftRibbonInks(name, palette) = map(giftRibbonValues(name, palette.dark), value => giftPaletteHex(value, palette, 1))
+func giftBackdrop(b, centerY, radius) = b == nil ? "" : "uniqueGiftBackdrop:" + hex(b.center) + "," + hex(b.edge) + "," + hex(b.pattern) + "," + b.patternId + ",,i," + str(centerY) + "," + str(radius) + ",0"
+func giftRarityColor(rarity) = ["rare": "#25a3b9ff", "epic": "#af52deff", "legendary": "#d57e32ff", "uncommon": "#22b447ff"][str(rarity ?? "")]
+func transferArtwork(h) = h.gift == nil ? h : rawTransferArtwork(h)
+func rawTransferArtwork(h) {
+    let g = h.gift
+    let large = h.kind == "onchain"
+    let size = large ? 116 : 60
+    let radius = large ? 16 : 10
+    let suffix = h.peerTitle == nil ? "" : ", " + h.peerTitle
+    let ribbon = !large ? [] : (g.backdrop == nil ? giftRibbonInks("blue", ["dark": h.dark]) : giftCollectibleRibbon(g.backdrop.edge, nil))
+    return [...h,
+        "label": g.name + " #" + str(g.number) + suffix,
+        "backdrop": giftBackdrop(g.backdrop, size / 2, radius), "sticker": g.sticker ?? "",
+        "artwork": size, "stickerSize": large ? 100 : 50, "radius": radius,
+        "giftOnly": large, "bold": large, "height": 60 + size, "rowHeight": size + 10, "rowWidth": large ? size : 165,
+        "ribbon": large, "ribbonColors": ribbon, "ribbonGlass": h.glass, "ribbonText": large ? "#" + str(g.number) : ""
+    ]
+}

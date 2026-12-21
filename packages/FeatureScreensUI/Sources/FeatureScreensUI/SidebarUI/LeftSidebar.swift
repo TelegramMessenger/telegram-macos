@@ -1,0 +1,222 @@
+import QuartzCore
+import FeatureNavigation
+import InAppSettings
+import InputDataUI
+import InlineStickerLayer
+import LocalAnimations
+import LoomCore
+import LoomUI
+import Postbox
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
+import TelegramTheme
+import LoomAppKit; import FoundationUtils
+
+final class LeftSidebarSession {
+    weak var environment: SidebarUIEnvironment?
+    var state = SidebarState(tabs: [], selectedFilterId: -1)
+    init(environment: SidebarUIEnvironment? = nil) { self.environment = environment }
+
+    func folderDropTargets(in view: LoomView) -> [(ChatListFilter, String, [String])] {
+        let badges = Set(view.elements(where: { $0.style.id.hasPrefix("folder.badge.") }).map(\.style.id))
+        return state.tabs.map { filter in
+            let id = String(filter.sidebarId), badge = "folder.badge." + id
+            return (filter, "folder." + id, ["folder.icon." + id, badges.contains(badge) ? badge : "", "folder.title." + id])
+        }
+    }
+    func selectedFolderFrame(in view: LoomView) -> (ChatListFilter, NSRect)? {
+        guard let filter = state.tabs.first(where: { $0.sidebarId == state.selectedFilterId }),
+              let row = view.element(id: "folder.\(filter.sidebarId)") else { return nil }
+        return (filter, view.convert(view.renderedFrame(row), to: nil))
+    }
+    func entry(_ id: Value?) -> (filter: ChatListFilter, selected: Bool)? {
+        guard let target = id.flatMap({ Int32($0.text) }), let filter = state.tabs.first(where: { $0.sidebarId == target }) else { return nil }
+        return (filter, state.selectedFilterId == target)
+    }
+}
+
+private struct SidebarRowRecord: Encodable {
+    let id: String, icon: String, title: String, hasUnmutedUnread: Bool
+    let entities: [SidebarEmoji], animated: Bool, selected: Bool, all: Bool, shared: Bool, plain: Bool
+    let unread: Int, iw: Double, ih: Double
+}
+
+private func sidebarFolderRow(_ folder: ChatListFilter, selected: Int32, badge: ChatListFilterBadge?) -> Value {
+    let icon = FolderIcon(folder).emoticon.iconName, iconSize = sidebarFolderImage(icon).size, data = folder.data
+    return sidebarLoomValue(SidebarRowRecord(
+        id: String(folder.sidebarId), icon: icon, title: folder.title, hasUnmutedUnread: badge?.hasUnmutedUnread == true,
+        entities: folder.entities.compactMap(SidebarEmoji.init), animated: folder.enableAnimations,
+        selected: selected == folder.sidebarId, all: data == nil, shared: data?.isShared == true,
+        plain: folder.hasExplicitChatsOnly, unread: badge?.count ?? 0, iw: Double(iconSize.width), ih: Double(iconSize.height)
+    ))
+}
+
+enum SidebarMenuAction: String { case edit, editFolders, addChats, markRead, mute, unmute, share, delete }
+
+extension ChatListFilter {
+    var hasExplicitChatsOnly: Bool {
+        guard let data else { return false }
+        return data.categories.isEmpty && !data.excludeRead && !data.excludeMuted && !data.excludeArchived
+            && data.excludePeers.isEmpty && !data.includePeers.peers.isEmpty
+    }
+}
+
+private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
+    _ = (environment.filterPredicates |> take(1) |> mapToSignal { predicateForFilter -> Signal<Never, NoError> in
+        guard var predicate = predicateForFilter(filter) else { return .complete() }
+        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
+        if !visibility.isPrivate { predicate.excludePeerIds.formUnion(visibility.hiddenPeerIds) }
+        let items: [(EngineChatList.Group, ChatListFilterPredicate?)] = [(.root, predicate)] + predicate.includeAdditionalPeerGroupIds.map { (EngineChatList.Group($0), predicate) }
+        return context.engine.messages.markAllChatsAsReadInteractively(items: items)
+    }).start()
+}
+
+public func filterContextMenuItems(_ filter: ChatListFilter, unreadCount: Int?, includeAllMuted: Bool? = nil, context: any AccountContextProtocol, environment: SidebarUIEnvironment) -> [ContextMenuItem] {
+    let data: Value = ["all": .bool(filter.isAllChats), "shared": .bool(filter.data?.isShared == true), "unread": .int(unreadCount ?? 0),
+                       "plain": .bool(filter.hasExplicitChatsOnly && includeAllMuted != nil), "muted": .bool(includeAllMuted == true)]
+    return LoomMenuHost.items("sidebar.folder.menu", bundle: .module, data: data) { id in
+        guard let action = SidebarMenuAction(rawValue: id.text) else { return }
+        performFilterMenuAction(action, filter: filter, context: context, environment: environment)
+    }
+}
+
+func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
+    var data = filter.data
+    switch action {
+    case .edit:
+        LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": filter], presentation: .push)
+    case .editFolders: LoomScreens.open("settings.folders", context: context, native: ["environment": environment], presentation: .push)
+    case .addChats:
+        guard let current = data else { return }
+        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
+        environment.selectPeers(defaultSelectedIds: Set(current.includePeers.peers.filter(visibility.allowsActivity)), categories: [], limit: 100, limitReachedText: L.chatList.filterIncludeLimitReached) { peerIds in
+            context.engine.peers.updateChatListFiltersInteractively { filters in
+                guard var updated = data else { return filters }
+                let currentVisibility = FeatureHiddenChatsHooks.context(for: context.account).current
+                updated = sidebarMenuAddingPeers(updated, peerIds: peerIds, keepsUnlisted: { !currentVisibility.isVisible($0) })
+                data = updated
+                var filters = filters
+                if let index = filters.firstIndex(where: { $0.sidebarId == filter.sidebarId }) { filters[index] = filter.withUpdatedData(updated) }
+                return filters
+            } |> ignoreValues
+        }
+    case .markRead: readAllInFilter(filter, context: context, environment: environment)
+    case .mute, .unmute:
+        if let data { _ = context.engine.peers.updateMultiplePeerMuteSettings(peerIds: data.includePeers.peers, muted: action == .mute).start() }
+    case .share: environment.shareFolder(filter)
+    case .delete:
+        if filter.data?.isShared == true { environment.deleteSharedFolder(filter) } else {
+            LoomAppUI.ask(L.chatList.filterConfirmRemoveText, title: L.chatList.filterConfirmRemoveHeader, ok: L.chatList.filterConfirmRemoveOK, cancel: L.alert.cancel, for: context.window) { answer in
+                if answer.ok { _ = context.engine.peers.updateChatListFiltersInteractively { $0.filter { $0.sidebarId != filter.sidebarId } }.start() }
+            }
+        }
+    }
+}
+
+public final class LeftSidebar {
+    public let controller: LoomScreenController
+    private let session = LeftSidebarSession()
+    private var dropArtwork: [String: SidebarFolderDropArtwork] = [:], dropWidth: CGFloat = 0
+    private let firstRows = Promise<Bool>(), disposable = MetaDisposable()
+    private var rows: [Value] = [], premium = false
+    private var facts = SidebarWindowFacts(atLeadingEdge: true, underWindowButtons: true, fullScreen: false, skinTitlebar: false)
+    private var editIconName = ""
+    private var pushed: Value?, folderDrop: (any SidebarFolderDropTarget)?
+    public var ready: Signal<Bool, NoError> { firstRows.get() |> take(1) }
+    public init?(_ context: any AccountContextProtocol, environment: SidebarUIEnvironment, filterData: Signal<SidebarState, NoError>, badges: Signal<ChatListFilterBadges, NoError>, frame: NSRect) {
+        guard let loom = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+        let pipeline = LoomImagePipeline()
+        let fallback = (context as? LoomUIContextProviding)?.loomImages
+        pipeline.inlineMediaFactory = { [weak context] id, size, tint in
+            guard let context else { return nil }
+            let still = id.hasSuffix(":still")
+            let file = still ? String(id.dropLast(":still".count)) : id
+            return LoomAnimatedEmoji.make(file, size: size, tint: tint, context: context, animated: !still)
+                ?? fallback?.inlineMedia(id, size: size, tint: tint)
+        }
+        let images = LoomPickedImages(limit: 1, fallback: pipeline)
+        session.environment = environment
+        guard let screen = LoomScreens.make(.bundled(id: "sidebar.folders", bundle: .module), environment: loom, account: context as AnyObject, images: images) as? LoomScreenController else { return nil }
+        self.controller = screen
+        _ = screen.hostObject("foldersSidebar") { session }
+        screen._frameRect = frame
+        screen.barHeight = 0
+        screen.onEvent = { [weak screen, weak environment] name, args in
+            switch name {
+            case "compose": environment?.showComposeMenu()
+            case "drawer": LoomSkinHost.slot?("chatList.leading", context)
+            case "pane":
+                guard let screen, let top = args.first?.asFiniteDouble, screen.insets.top != CGFloat(top) else { return }
+                screen.insets = NSEdgeInsets(top: CGFloat(top), left: 0, bottom: 0, right: 0)
+                screen.view.superview?.needsLayout = true
+            default: break
+            }
+        }
+        screen.loadViewIfNeeded()
+        if let view = screen.loomView {
+            view.preferLayerBackedListRendering()
+            let drop = environment.makeFolderDropTarget(
+                view: view, targets: { [weak self, weak view] in view.map { self?.session.folderDropTargets(in: $0) ?? [] } ?? [] },
+                appearance: { [weak self, weak view] id, snapshots in
+                    guard let view else { return nil }
+                    return self?.folderDropAppearance(id, view: view, snapshots: snapshots)
+                },
+                selectionFrame: { [weak self, weak view] in view.flatMap { self?.session.selectedFolderFrame(in: $0) } }
+            )
+            folderDrop = drop
+            view.hostDrop = drop
+            view.onHostHide = { [weak drop] in drop?.exit() }
+            view.onWindowChange = { [weak drop] change in if case .attachment(nil) = change { drop?.exit() } }
+        }
+        let signal = combineLatest(queue: .mainQueue(), filterData, badges, appearanceSignal)
+        var first = true
+        disposable.set(signal.start(next: { [weak self] state, badges, _ in
+            guard let self else { return }
+            self.session.state = state
+            self.premium = context.isPremium
+            self.dropArtwork.removeAll()
+            self.rows = state.tabs.map { sidebarFolderRow($0, selected: state.selectedFilterId, badge: badges.count(for: $0)) }
+            self.editIconName = images.add(theme.icons[.folders_sidebar_edit])
+            self.push(animated: !first)
+            if first { self.firstRows.set(.single(true)) }
+            first = false
+        }))
+    }
+    deinit {
+        disposable.dispose()
+        folderDrop?.exit()
+    }
+    private func folderDropAppearance(_ id: String, view: LoomView, snapshots: () -> [CGImage?]) -> SidebarFolderDropAppearance? {
+        if dropWidth != view.bounds.width {
+            dropWidth = view.bounds.width
+            dropArtwork.removeAll()
+        }
+        if dropArtwork[id] == nil { dropArtwork[id] = SidebarFolderDropArtwork(id: id, view: view, snapshots: snapshots) }
+        guard let artwork = dropArtwork[id] else { return nil }
+        return (artwork, artwork.selected, { artwork.images })
+    }
+
+    public func setWindowFacts(_ facts: SidebarWindowFacts, animated: Bool) {
+        guard self.facts != facts else { return }
+        self.facts = facts
+        push(animated: animated)
+    }
+    private func push(animated: Bool) {
+        let view = controller.loomView
+        let value = Value.record(LoomRecord([
+            "scale": .double(Double(System.backingScale)), "rows": .list(rows), "premium": .bool(premium), "editIcon": .string(editIconName),
+            "edge": .bool(facts.atLeadingEdge), "under": .bool(facts.underWindowButtons), "full": .bool(facts.fullScreen),
+            "skinBar": .bool(facts.skinTitlebar), "drawer": .bool(LoomSkinHost.slots.contains("chatList.leading")),
+            "tokens": LoomSkinHost.chat?.tokens ?? .record(LoomRecord()),
+            "animated": .bool(animated && view?.window?.isVisible == true && view?.inLiveResize != true),
+        ]))
+        guard value != pushed else { return }
+        pushed = value
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        _ = controller.handle("update", [value])
+        view?.updateNow()
+        CATransaction.commit()
+    }
+}

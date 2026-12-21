@@ -1,0 +1,95 @@
+{
+  "libraries": {
+    "business.quickReplies": {
+      "value": []
+    },
+    "account.me": {
+      "value": {
+        "id": "1",
+        "kind": "user",
+        "title": "Me",
+        "avatar": "peer:1"
+      }
+    },
+    "account.config": {
+      "value": null
+    }
+  },
+  "scenarios": {
+    "replies": {
+      "libraries": {
+        "business.quickReplies": {
+          "value": [
+            {
+              "id": 1,
+              "shortcut": "hello",
+              "preview": {
+                "text": "Hello there",
+                "marks": []
+              },
+              "total": 1
+            },
+            {
+              "id": 2,
+              "shortcut": "away",
+              "preview": {
+                "text": "I'm away",
+                "marks": []
+              },
+              "total": 3
+            }
+          ]
+        }
+      }
+    },
+    "editing": {
+      "state": {
+        "editing": true
+      },
+      "libraries": {
+        "business.quickReplies": {
+          "value": [
+            {
+              "id": 1,
+              "shortcut": "hello",
+              "preview": {
+                "text": "Hello there",
+                "marks": []
+              },
+              "total": 1
+            },
+            {
+              "id": 2,
+              "shortcut": "away",
+              "preview": {
+                "text": "I'm away",
+                "marks": []
+              },
+              "total": 3
+            }
+          ]
+        }
+      }
+    },
+    "full": {
+      "libraries": {
+        "business.quickReplies": {
+          "value": [
+            {
+              "id": 1,
+              "shortcut": "hello",
+              "preview": {
+                "text": "Hello there",
+                "marks": []
+              },
+              "total": 1
+            }
+          ]
+        },
+        "account.config": {
+          "value": 3
+        }
+      }
+    }
+  }
+}

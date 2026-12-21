@@ -4,6 +4,7 @@ import CoreImage
 import IOSurface
 import MediaDecodeXPC
 import MediaDecodeFFmpeg
+import MediaDecodeTransport
 
 final class MediaDecodeAssetReader {
     static let videoContext = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
@@ -119,16 +120,11 @@ final class MediaDecodeAssetReader {
             else {
                 var value: CVPixelBuffer?
                 let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
-                guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &value) == kCVReturnSuccess, let value else { return -1 }
-                CVPixelBufferLockBaseAddress(buffer, .readOnly); CVPixelBufferLockBaseAddress(value, [])
-                defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly); CVPixelBufferUnlockBaseAddress(value, []) }
-                guard let source = CVPixelBufferGetBaseAddress(buffer), let destination = CVPixelBufferGetBaseAddress(value) else { return -1 }
-                for row in 0 ..< height {
-                    memcpy(destination.advanced(by: row * CVPixelBufferGetBytesPerRow(value)), source.advanced(by: row * CVPixelBufferGetBytesPerRow(buffer)), width * 4)
-                }
+                guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &value) == kCVReturnSuccess, let value,
+                      MDPixelBufferCopyBGRA(buffer, value) else { return -1 }
                 shared = value
             }
-            frame.pixelBuffer = Unmanaged.passRetained(shared)
+            MDDecodedFrameSetPixelBuffer(&frame, shared)
             frame.colorMatrix = 2; frame.colorPrimaries = 1; frame.transferFunction = 1
         } else {
             guard let block = CMSampleBufferGetDataBuffer(sample),
@@ -137,9 +133,9 @@ final class MediaDecodeAssetReader {
                   description.mSampleRate == Double(info.sampleRate), description.mChannelsPerFrame == info.channels else { return -1 }
             frame.audioFormat = format.rawValue
             let size = CMBlockBufferGetDataLength(block)
-            guard size == CMSampleBufferGetNumSamples(sample) * Int(info.channels) * format.bytesPerSample, size > 0, size <= MediaDecodeLimits.audioCapacity, CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: size, destination: storage.mutableBytes) == noErr else { return -1 }
-            frame.audioBytes = UnsafePointer(storage.mutableBytes.assumingMemoryBound(to: UInt8.self))
-            frame.audioByteCount = Int32(size)
+            let stride = Int(info.channels) * format.bytesPerSample
+            guard stride > 0, size > 0, size <= MediaDecodeLimits.audioCapacity, size % stride == 0,
+                  size / stride == CMSampleBufferGetNumSamples(sample), MDDecodedFrameSetAudio(&frame, block, storage as CFMutableData, size) else { return -1 }
             frame.sampleCount = Int32(CMSampleBufferGetNumSamples(sample))
             frame.sampleRate = info.sampleRate; frame.channels = info.channels
         }

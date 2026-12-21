@@ -1,0 +1,2 @@
+func packLimit() = 120
+func packFull(count) = count >= packLimit()

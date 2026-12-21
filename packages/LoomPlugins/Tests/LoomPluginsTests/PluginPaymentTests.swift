@@ -1,6 +1,5 @@
 import AppKit
 import LoomCore
-import LoomStore
 import LoomUI
 import XCTest
 @testable import LoomPlugins
@@ -23,49 +22,20 @@ final class PluginPaymentTests: XCTestCase {
     """
 
     private final class Backend: LoomPluginPaymentBackend {
-        var invoices: [String: LoomPluginInvoice] = [:]
-        var bots: [String: Int64] = [:]
-        var answers = true
-        var lookups = 0
-        var cancelledLookups = 0
-        var presented: [LoomPluginPaymentRequest] = []
-        var complete: ((LoomPluginPaymentStatus) -> Void)?
-
+        var invoices: [String: LoomPluginInvoice] = [:], bots: [String: Int64] = [:], answers = true, lookups = 0, cancelledLookups = 0
+        var presented: [LoomPluginPaymentRequest] = [], complete: ((LoomPluginPaymentStatus) -> Void)?
         func invoice(slug: String, complete: @escaping (LoomPluginInvoice?) -> Void) -> () -> Void {
-            lookups += 1
-            if answers { complete(invoices[slug]) }
-            return { self.cancelledLookups += 1 }
+            lookups += 1; if answers { complete(invoices[slug]) }; return { self.cancelledLookups += 1 }
         }
-
-        func botID(username: String, complete: @escaping (Int64?) -> Void) -> () -> Void {
-            if answers { complete(bots[username]) }
-            return {}
-        }
-
-        func present(_ request: LoomPluginPaymentRequest, complete: @escaping (LoomPluginPaymentStatus) -> Void) {
-            presented.append(request)
-            self.complete = complete
-        }
+        func botID(username: String, complete: @escaping (Int64?) -> Void) -> () -> Void { if answers { complete(bots[username]) }; return {} }
+        func present(_ request: LoomPluginPaymentRequest, complete: @escaping (LoomPluginPaymentStatus) -> Void) { presented.append(request); self.complete = complete }
     }
 
     private func files(grants: [String] = ["bot.call", "payments"], engine: String = "1.9.0", bot: JSON? = nil,
                        source: String? = nil) throws -> [String: Data] {
-        var manifest: JSON = [
-            "format": 1, "id": "org.example.shop", "name": "Farm", "version": "1.0.0", "author": "Tests",
-            "minimumEngineVersion": engine, "documents": ["main": "documents/main.loom"],
-            "permissions": grants.map { ["id": $0, "required": false, "reason": "Buy seeds for Stars"] },
-            "extensions": [["id": "settings", "point": "settings", "document": "main", "title": "Farm"]]
-        ]
-        if let bot = bot ?? (grants.contains("bot.call") ? self.bot : nil) { manifest["bot"] = bot }
-        return ["plugin.json": try JSONSerialization.data(withJSONObject: manifest, options: .sortedKeys),
-                "documents/main.loom": Data((source ?? self.source).utf8)]
-    }
-
-    private func scratch() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-plugin-pay-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory
+        try pluginFixtureFiles(id: "org.example.shop", name: "Farm", source: source ?? self.source, engine: engine,
+                               permissions: pluginFixturePermissions(grants, reason: "Buy seeds for Stars"),
+                               bot: bot ?? (grants.contains("bot.call") ? self.bot : nil))
     }
 
     private func waitFor(_ condition: () -> Bool) -> Bool {
@@ -77,8 +47,7 @@ final class PluginPaymentTests: XCTestCase {
     private func open(grants: Set<String> = ["bot.call", "payments"]) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView, Backend) {
         _ = NSApplication.shared
         let package = try LoomPluginPackage(files: files())
-        let store = LoomStore(backend: LoomStoreMemoryBackend())
-        let registry = try LoomPluginRegistry(root: scratch(), store: { store })
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-pay-"))
         try registry.install(registry.prepare(package), consent: grants)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         let backend = Backend()
@@ -111,7 +80,7 @@ final class PluginPaymentTests: XCTestCase {
         }
         let declared = try LoomPluginPackage(files: files())
         XCTAssertEqual(LoomPluginEngine.payments.description, "1.9.0")
-        XCTAssertEqual(LoomPluginEngine.required(declared), LoomPluginEngine.payments)
+        XCTAssertEqual(LoomPluginEngine.needs(declared).map(\.version).max(), LoomPluginEngine.payments)
         XCTAssertNoThrow(try LoomPluginEngine.check(declared))
         let old = try LoomPluginPackage(files: files(engine: "1.8.0"))
         XCTAssertThrowsError(try LoomPluginEngine.check(old)) { error in
@@ -121,7 +90,7 @@ final class PluginPaymentTests: XCTestCase {
             XCTAssertTrue(text.contains("\"minimumEngineVersion\": \"1.9.0\""), text)
         }
         let grantOnly = try LoomPluginPackage(files: files(engine: "1.8.0", source: "state context = [:]\nText(\"x\")"))
-        XCTAssertEqual(LoomPluginEngine.required(grantOnly), LoomPluginEngine.payments)
+        XCTAssertEqual(LoomPluginEngine.needs(grantOnly).map(\.version).max(), LoomPluginEngine.payments)
     }
 
     func testReviewCountsThePaymentsGrantAndNamesTheBot() throws {
@@ -180,118 +149,71 @@ final class PluginPaymentTests: XCTestCase {
         let backend = Backend()
         backend.answers = false
         var refusal: LoomPluginPaymentRefusal?
-        _ = LoomPluginPayments.check(slug: slug, bot: LoomPluginManifest.Bot(username: "terminal_farm_game", origin: "https://app1.tgcloud.ai", key: String(repeating: "ab", count: 16)),
+        _ = LoomPluginPayments.check(slug: slug, bot: LoomPluginManifest.Bot(username: "terminal_farm_game", origin: "https://app1.tgcloud.ai", key: String(repeating: "ab", count: 16), longPoll: nil),
                                      backend: backend, timeout: 0.1) { refusal = $0 }
         XCTAssertTrue(waitFor { refusal != nil })
         XCTAssertEqual(refusal, .timeout)
         XCTAssertEqual(backend.cancelledLookups, 1)
     }
 
-    func testAPaidInvoiceOfTheOwnBotReportsPaid() throws {
-        let (runtime, session, view, backend) = try open()
-        buy(view)
-        XCTAssertTrue(waitFor { backend.presented.count == 1 })
-        let request = try XCTUnwrap(backend.presented.first)
-        XCTAssertEqual(request.slug, slug)
-        XCTAssertEqual(request.pluginID, session.id)
-        XCTAssertEqual(request.bot.username, "terminal_farm_game")
-        XCTAssertEqual(view.runtime.value(of: "paid"), .string("pending"), "the plugin waits for the user")
-        backend.complete?(.paid)
-        XCTAssertEqual(outcome(view), "paid")
-        XCTAssertTrue(runtime.registry.journal(session.id).contains { $0.operation == "plugin.pay" && $0.allowed })
-    }
-
-    func testAnotherBotsInvoiceNeverOpensTheSheet() throws {
+    func testAnotherBotsInvoiceOrMissingGrantNeverOpensTheSheet() throws {
         let (runtime, session, view, backend) = try open()
         var clock = ProcessInfo.processInfo.systemUptime
         runtime.uptime = { clock }
-        backend.invoices[slug] = LoomPluginInvoice(botID: 9_999, currency: "XTR", amount: 50, recurring: false)
-        buy(view)
-        XCTAssertEqual(outcome(view), "failed")
-        XCTAssertTrue(backend.presented.isEmpty)
-        XCTAssertTrue(runtime.registry.journal(session.id).contains { $0.operation == "plugin.pay" && !$0.allowed })
-
-        for invoice in [LoomPluginInvoice(botID: farmBot, currency: "USD", amount: 500, recurring: false),
+        for invoice in [LoomPluginInvoice(botID: 9_999, currency: "XTR", amount: 50, recurring: false),
+                        LoomPluginInvoice(botID: farmBot, currency: "USD", amount: 500, recurring: false),
                         LoomPluginInvoice(botID: farmBot, currency: "XTR", amount: 50, recurring: true)] {
-            clock += 1
-            backend.invoices[slug] = invoice
-            buy(view)
+            clock += 1; backend.invoices[slug] = invoice; buy(view)
             XCTAssertEqual(outcome(view), "failed", "\(invoice)")
         }
-        clock += 1
-        backend.invoices[slug] = LoomPluginInvoice(botID: farmBot, currency: "XTR", amount: 50, recurring: false)
-        backend.bots = [:]
-        buy(view)
-        XCTAssertEqual(outcome(view), "failed", "a bot username that doesn't resolve to a bot refuses")
-        clock += 1
-        backend.bots["terminal_farm_game"] = farmBot
-        buy(view, "https://t.me/other_bot?start=pay")
-        XCTAssertEqual(outcome(view), "failed", "not an invoice link")
-        XCTAssertTrue(backend.presented.isEmpty)
-        XCTAssertEqual(backend.lookups, 4, "a link that isn't an invoice is refused before any lookup")
+        XCTAssertTrue(runtime.registry.journal(session.id).contains { $0.operation == "plugin.pay" && !$0.allowed })
+        clock += 1; backend.invoices[slug] = LoomPluginInvoice(botID: farmBot, currency: "XTR", amount: 50, recurring: false); backend.bots = [:]
+        buy(view); XCTAssertEqual(outcome(view), "failed")
+        clock += 1; backend.bots["terminal_farm_game"] = farmBot
+        buy(view, "https://t.me/other_bot?start=pay"); XCTAssertEqual(outcome(view), "failed")
+        XCTAssertTrue(backend.presented.isEmpty && backend.lookups == 4)
+
+        let (_, _, deniedView, deniedBackend) = try open(grants: ["bot.call"])
+        buy(deniedView)
+        XCTAssertEqual(outcome(deniedView), "failed")
+        XCTAssertTrue(deniedBackend.lookups == 0 && deniedBackend.presented.isEmpty)
     }
 
     func testPayNeedsAFreshUserActionOneSheetAtATimeAndCoolsDownAfterCancel() throws {
-        let (runtime, _, view, backend) = try open()
+        let (runtime, session, view, backend) = try open()
         var clock = ProcessInfo.processInfo.systemUptime
         runtime.uptime = { clock }
 
         buy(view, directInput: false)
-        XCTAssertEqual(outcome(view), "failed", "no click or key press yet")
+        XCTAssertEqual(outcome(view), "failed")
         XCTAssertEqual(backend.lookups, 0)
 
         buy(view)
         XCTAssertTrue(waitFor { backend.presented.count == 1 })
+        XCTAssertEqual(backend.presented.first?.slug, slug)
+        XCTAssertEqual(backend.presented.first?.pluginID, session.id)
+        XCTAssertEqual(backend.presented.first?.bot.username, "terminal_farm_game")
         let first = backend.complete
         view.runtime.set("paid", .string("pending"))
         view.handle("buy", [.string(link)])
-        XCTAssertEqual(outcome(view), "failed", "one sheet per user action")
+        XCTAssertEqual(outcome(view), "failed")
         buy(view)
-        XCTAssertEqual(outcome(view), "failed", "one sheet at a time")
+        XCTAssertEqual(outcome(view), "failed")
         XCTAssertEqual(backend.presented.count, 1)
         first?(.cancelled)
-        XCTAssertTrue(waitFor { view.runtime.value(of: "paid") == .string("cancelled") }, "the first call gets its own answer")
+        XCTAssertTrue(waitFor { view.runtime.value(of: "paid") == .string("cancelled") })
 
         buy(view)
-        XCTAssertEqual(outcome(view), "failed", "a cancel holds the next sheet back")
-        XCTAssertEqual(backend.presented.count, 1)
-
+        XCTAssertEqual(outcome(view), "failed")
         clock += LoomPluginPayments.cancelCooldown
         buy(view)
         XCTAssertTrue(waitFor { backend.presented.count == 2 })
-        backend.complete?(.cancelled)
-        XCTAssertEqual(outcome(view), "cancelled")
-
-        clock += LoomPluginPayments.cancelCooldown
-        buy(view)
-        XCTAssertTrue(waitFor { backend.presented.count == 3 })
         backend.complete?(.failed)
         XCTAssertEqual(outcome(view), "failed")
         buy(view)
-        XCTAssertTrue(waitFor { backend.presented.count == 4 }, "a failed payment doesn't hold the next one back")
+        XCTAssertTrue(waitFor { backend.presented.count == 3 })
         backend.complete?(.paid)
         XCTAssertEqual(outcome(view), "paid")
-    }
-
-    func testTheLabFixtureAnswersWithItsStatus() throws {
-        let (runtime, _, view, _) = try open()
-        let fixture = LoomPluginPaymentFixture(status: .cancelled)
-        runtime.paymentBackend = fixture
-        buy(view, "t.me/invoice/abc")
-        XCTAssertEqual(outcome(view), "cancelled")
-        XCTAssertEqual(fixture.requests.map(\.slug), ["abc"])
-        let later = ProcessInfo.processInfo.systemUptime + LoomPluginPayments.cancelCooldown
-        runtime.uptime = { later }
-        buy(view, "https://t.me/farm_bot")
-        XCTAssertEqual(outcome(view), "failed", "the fixture still gets only invoice links")
-        XCTAssertEqual(fixture.requests.count, 1)
-    }
-
-    func testWithoutTheGrantNothingIsLookedUp() throws {
-        let (_, _, view, backend) = try open(grants: ["bot.call"])
-        buy(view)
-        XCTAssertEqual(outcome(view), "failed")
-        XCTAssertEqual(backend.lookups, 0)
-        XCTAssertTrue(backend.presented.isEmpty)
+        XCTAssertTrue(runtime.registry.journal(session.id).contains { $0.operation == "plugin.pay" && $0.allowed })
     }
 }

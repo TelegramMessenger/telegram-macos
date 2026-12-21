@@ -1,0 +1,3 @@
+component TextFlightInk(spans, smooth) {
+    Text(spans: spans).smoothFonts(smooth)
+}

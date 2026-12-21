@@ -58,10 +58,6 @@ public final class PendingVideoRenders {
     private let lock = NSRecursiveLock()
     private var entries: [String: Entry] = [:]
 
-    public func add(path: String, info: PendingVideoRenderInfo, render: Signal<Bool, NoError>) {
-        add(path: path, info: info, rendering: render |> map { .completed($0) })
-    }
-
     public func add(path: String, info: PendingVideoRenderInfo, rendering: Signal<PendingVideoRenderEvent, NoError>) {
         let entry = Entry(info: info)
         lock.lock()

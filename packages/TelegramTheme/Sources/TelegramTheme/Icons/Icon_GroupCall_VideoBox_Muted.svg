@@ -1,0 +1,10 @@
+<svg data-loom-scaling="raster" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g transform="matrix(0.313406 0 0 0.313406 -8 -7.25)">
+<path d="M41.9 39.362L41.9 37.2155C41.9 32.747 45.5315 29.1155 50 29.1155C54.4685 29.1155 58.1 32.747 58.1 37.2155L58.1 49.3655C58.1 51.1205 57.5465 52.7405 56.6015 54.0635L41.9 39.362Z" fill="#000000"/>
+<path d="M41.9 47.003L52.106 57.209C51.431 57.3845 50.729 57.479 50.0135 57.479C45.545 57.479 41.9135 53.8475 41.9135 49.379L41.9 47.003Z" fill="#000000"/>
+<path d="M-127.6 -132.3L127.3 122.8" transform="matrix(0.135 0 0 0.135 50 50)" fill="none" stroke="#000000" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M29.7174 88.3277C20.3326 91.0236 10.2905 92.4 -0.2 92.4C-52.7 92.4 -94 55.3 -97.9 -4.8M97.5 -5.3C96.0473 22.3007 87.1923 44.5338 73.2211 60.7764" transform="matrix(0.135 0 0 0.135 50 50)" fill="none" stroke="#000000" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 145.6L0 96.6" transform="matrix(0.135 0 0 0.135 50 50)" fill="none" stroke="#000000" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M52.6595 60.8945C53.4695 60.7055 54.2525 60.4355 54.995 60.098L56.993 62.096C55.8455 62.7305 54.6035 63.2165 53.294 63.5135L52.6595 60.8945Z" fill="#000000"/>
+</g>
+</svg>

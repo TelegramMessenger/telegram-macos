@@ -16,6 +16,7 @@ private final class AudioPlayerRendererBufferContext {
     let timebase: CMTimebase
     let buffer: RingByteBuffer
     var bufferMaxChannelSampleIndex: Int64 = 0
+    var reachedAudioEnd = false
     var lowWaterSize: Int
     var notifyLowWater: () -> Void
     var updatedRate: () -> Void
@@ -30,6 +31,13 @@ private final class AudioPlayerRendererBufferContext {
         self.lowWaterSize = lowWaterSize
         self.notifyLowWater = notifyLowWater
         self.updatedRate = updatedRate
+    }
+
+    func waitForSamples(rate: Double) {
+        state = .playing(rate: rate, didSetRate: false)
+        guard !reachedAudioEnd, let master = CMTimebaseGetMaster(timebase) else { return }
+        let end = CMTime(value: bufferMaxChannelSampleIndex, timescale: 44100)
+        CMTimebaseSetRateAndAnchorTime(timebase, rate: 0, anchorTime: end, immediateMasterTime: CMSyncGetTime(master))
     }
 }
 
@@ -70,12 +78,12 @@ private func withPlayerRendererBuffer(_ id: Int32, _ f: (Atomic<AudioPlayerRende
 private let kOutputBus: UInt32 = 0
 
 #if DEBUG
-public enum MediaPlayerAudioDebug {
-    public static var renderedBytes: Int64 = 0
+enum MediaPlayerAudioDebug {
+    static var renderedBytes: Int64 = 0
 }
 #endif
 
-private func rendererInputProcPlayer(refCon: UnsafeMutableRawPointer, ioActionFlags: UnsafeMutablePointer<AudioUnitRenderActionFlags>, inTimeStamp: UnsafePointer<AudioTimeStamp>, inBusNumber: UInt32, inNumberFrames: UInt32, ioData: UnsafeMutablePointer<AudioBufferList>?) -> OSStatus {
+private func rendererInputProcPlayer(refCon: UnsafeMutableRawPointer, ioActionFlags _: UnsafeMutablePointer<AudioUnitRenderActionFlags>, inTimeStamp _: UnsafePointer<AudioTimeStamp>, inBusNumber _: UInt32, inNumberFrames _: UInt32, ioData: UnsafeMutablePointer<AudioBufferList>?) -> OSStatus {
     guard let ioData = ioData else {
         return noErr
     }
@@ -131,14 +139,17 @@ private func rendererInputProcPlayer(refCon: UnsafeMutableRawPointer, ioActionFl
                             #endif
                             
                             if actualConsumedCount == 0 {
+                                context.waitForSamples(rate: rate)
                                 break
                             }
                         } else {
                             break
                         }
                     }
+                } else if didSetRate {
+                    context.waitForSamples(rate: rate)
                 }
-                
+
                 if !context.notifiedLowWater {
                     let availableBytes = context.buffer.availableBytes
                     if availableBytes <= context.lowWaterSize {
@@ -173,9 +184,15 @@ private func rendererInputProcPlayer(refCon: UnsafeMutableRawPointer, ioActionFl
     return noErr
 }
 
-private struct RequestingFramesContext {
+private final class RequestingFramesContext {
     let queue: DispatchQueue
     let takeFrame: () -> MediaTrackFrameResult
+    var isReading = false
+
+    init(queue: DispatchQueue, takeFrame: @escaping () -> MediaTrackFrameResult) {
+        self.queue = queue
+        self.takeFrame = takeFrame
+    }
 }
 
 private final class AudioPlayerRendererContext {
@@ -186,9 +203,7 @@ private final class AudioPlayerRendererContext {
     let bufferSizeInSeconds: Int = 5
     let lowWaterSizeInSeconds: Int = 2
     
-    let controlTimebase: CMTimebase
     let updatedRate: () -> Void
-    let audioPaused: () -> Void
     
     var paused = true
     var baseRate: Double
@@ -206,20 +221,13 @@ private final class AudioPlayerRendererContext {
     
     var requestingFramesContext: RequestingFramesContext?
     
-    let playAndRecord: Bool
-    var forceAudioToSpeaker: Bool
-    
-    init(controlTimebase: CMTimebase, playAndRecord: Bool, forceAudioToSpeaker: Bool, baseRate: Double, volume: Float, audioFeatureTap: (any MediaPlayerAudioTap)?, updatedRate: @escaping () -> Void, audioPaused: @escaping () -> Void) {
+    init(controlTimebase: CMTimebase, baseRate: Double, volume: Float, audioFeatureTap: (any MediaPlayerAudioTap)?, updatedRate: @escaping () -> Void) {
         assert(audioPlayerRendererQueue.isCurrent())
         
-        self.forceAudioToSpeaker = forceAudioToSpeaker
         self.baseRate = baseRate
         
-        self.controlTimebase = controlTimebase
         self.updatedRate = updatedRate
-        self.audioPaused = audioPaused
         self.volume = volume
-        self.playAndRecord = playAndRecord
         
         self.audioFeatureTap = audioFeatureTap
         self.audioStreamDescription = audioRendererNativeStreamDescription()
@@ -252,14 +260,29 @@ private final class AudioPlayerRendererContext {
     }
     
     fileprivate func setBaseRate(_ baseRate: Double) {
-        if let timePitchAudioUnit = self.timePitchAudioUnit, !self.baseRate.isEqual(to: baseRate) {
+        if !self.baseRate.isEqual(to: baseRate) {
             self.baseRate = baseRate
-            AudioUnitSetParameter(timePitchAudioUnit, kTimePitchParam_Rate, kAudioUnitScope_Global, 0, Float32(baseRate), 0)
+            if let timePitchAudioUnit = self.timePitchAudioUnit {
+                AudioUnitSetParameter(timePitchAudioUnit, kTimePitchParam_Rate, kAudioUnitScope_Global, 0, Float32(baseRate), 0)
+            }
             self.bufferContext.with { context in
                 if case .playing = context.state {
                     context.state = .playing(rate: baseRate, didSetRate: false)
                 }
             }
+            self.resumeClockAfterAudioEnd()
+        }
+    }
+
+    private func resumeClockAfterAudioEnd() {
+        let changed = self.bufferContext.with { context -> Bool in
+            guard context.reachedAudioEnd, case let .playing(rate, _) = context.state,
+                  context.buffer.availableBytes == 0, context.overflowData.isEmpty,
+                  CMTimebaseGetRate(context.timebase) != rate else { return false }
+            return CMTimebaseSetRate(context.timebase, rate: rate) == noErr
+        }
+        if changed {
+            self.updatedRate()
         }
     }
     
@@ -298,17 +321,14 @@ private final class AudioPlayerRendererContext {
                 CMTimebaseSetRate(context.timebase, rate: 0.0)
             }
         }
+        self.resumeClockAfterAudioEnd()
     }
     
 
 
     
     private func scheduleIdleStop() {
-        self.idleStopTimer?.invalidate()
-        guard self.audioGraph != nil, self.isGraphRunning else {
-            self.idleStopTimer = nil
-            return
-        }
+        guard self.idleStopTimer == nil, self.audioGraph != nil, self.isGraphRunning else { return }
         let timer = SwiftSignalKit.Timer(timeout: AudioPlayerRendererContext.idleStopDelay, repeat: false, completion: { [weak self] in
             guard let self else {
                 return
@@ -345,11 +365,15 @@ private final class AudioPlayerRendererContext {
         restartAudioFeatures = true
         
         self.bufferContext.with { context in
+            context.reachedAudioEnd = false
             context.buffer.clear()
             context.bufferMaxChannelSampleIndex = 0
             context.notifiedLowWater = false
             context.overflowData = Data()
             context.overflowDataMaxChannelSampleIndex = 0
+            if self.isGraphRunning, case .paused = context.state, CMTimebaseGetRate(context.timebase) != 0 {
+                CMTimebaseSetRate(context.timebase, rate: 0)
+            }
             CMTimebaseSetTime(context.timebase, time: timestamp)
             
             switch context.state {
@@ -508,14 +532,32 @@ private final class AudioPlayerRendererContext {
         
         if let audioGraph = self.audioGraph {
             guard AUGraphStart(audioGraph) == noErr else {
-                self.closeAudioUnit()
+                self.closeAudioUnit(clearBuffer: false)
                 return
             }
             self.isGraphRunning = true
         }
     }
     
-    private func closeAudioUnit() {
+    func outputChanged() {
+        assert(audioPlayerRendererQueue.isCurrent())
+        guard !self.paused else { return }
+        self.closeAudioUnit(clearBuffer: false)
+        self.paused = true
+        let resume = self.bufferContext.with { context -> Bool in
+            guard case let .playing(rate, _) = context.state else { return false }
+            if context.buffer.availableBytes > 0 {
+                CMTimebaseSetRate(context.timebase, rate: 0)
+            }
+            context.state = .playing(rate: rate, didSetRate: false)
+            return true
+        }
+        if resume {
+            self.start()
+        }
+    }
+
+    private func closeAudioUnit(clearBuffer: Bool = true) {
         assert(audioPlayerRendererQueue.isCurrent())
         
         self.idleStopTimer?.invalidate()
@@ -525,8 +567,10 @@ private final class AudioPlayerRendererContext {
         if let audioGraph = self.audioGraph {
             var status = noErr
             
-            self.bufferContext.with { context in
-                context.buffer.clear()
+            if clearBuffer {
+                self.bufferContext.with { context in
+                    context.buffer.clear()
+                }
             }
             
             status = AUGraphStop(audioGraph)
@@ -615,9 +659,14 @@ private final class AudioPlayerRendererContext {
             }
             
             if let requestingFramesContext = self.requestingFramesContext {
-                requestingFramesContext.queue.async {
+                guard !requestingFramesContext.isReading else { return }
+                requestingFramesContext.isReading = true
+                requestingFramesContext.queue.async { [weak self, weak requestingFramesContext] in
+                    guard let requestingFramesContext else { return }
                     let takenFrame = requestingFramesContext.takeFrame()
                     audioPlayerRendererQueue.async {
+                        guard let self, self.requestingFramesContext === requestingFramesContext else { return }
+                        requestingFramesContext.isReading = false
                         switch takenFrame {
                         case let .frame(frame):
                             if let dataBuffer = CMSampleBufferGetDataBuffer(frame.sampleBuffer) {
@@ -669,8 +718,12 @@ private final class AudioPlayerRendererContext {
                         case .skipFrame:
                             self.checkBuffer()
                             break
-                        case .noFrames, .finished:
+                        case .noFrames:
                             self.requestingFramesContext = nil
+                        case .finished:
+                            self.requestingFramesContext = nil
+                            self.bufferContext.with { $0.reachedAudioEnd = true }
+                            self.resumeClockAfterAudioEnd()
                         }
                     }
                 }
@@ -703,6 +756,7 @@ private final class AudioPlayerRendererContext {
             return
         }
         
+        self.bufferContext.with { $0.reachedAudioEnd = false }
         self.requestingFramesContext = RequestingFramesContext(queue: queue, takeFrame: takeFrame)
         
         self.checkBuffer()
@@ -803,13 +857,11 @@ public struct AudioListener {
 
 
 public final class MediaPlayerAudioRenderer {
-    private var contextRef: Unmanaged<AudioPlayerRendererContext>?
+    private var context: AudioPlayerRendererContext?
     
     let audioTimebase: CMTimebase
     
-    private let audioFeatureTap: (any MediaPlayerAudioTap)?
-
-    public init(playAndRecord: Bool, forceAudioToSpeaker: Bool, baseRate: Double, volume: Float, audioFeatureTap: (any MediaPlayerAudioTap)? = nil, updatedRate: @escaping () -> Void, audioPaused: @escaping () -> Void) {
+    public init(playAndRecord _: Bool, forceAudioToSpeaker _: Bool, baseRate: Double, volume: Float, audioFeatureTap: (any MediaPlayerAudioTap)? = nil, updatedRate: @escaping () -> Void, audioPaused _: @escaping () -> Void) {
         
         
         audioPlayerRendererQueue.sync{}
@@ -844,11 +896,10 @@ public final class MediaPlayerAudioRenderer {
       //  AudioAddress.outputDevice
         
         self.audioTimebase = timebase
-        self.audioFeatureTap = audioFeatureTap
         CMTimebaseSetRate(self.audioTimebase, rate: baseRate)
         audioPlayerRendererQueue.async {
-            let context = AudioPlayerRendererContext(controlTimebase: timebase, playAndRecord: playAndRecord, forceAudioToSpeaker: forceAudioToSpeaker, baseRate: baseRate, volume: volume, audioFeatureTap: audioFeatureTap, updatedRate: updatedRate, audioPaused: audioPaused)
-            self.contextRef = Unmanaged.passRetained(context)
+            let context = AudioPlayerRendererContext(controlTimebase: timebase, baseRate: baseRate, volume: volume, audioFeatureTap: audioFeatureTap, updatedRate: updatedRate)
+            self.context = context
             context.setVolume(volume)
         }
         
@@ -862,58 +913,47 @@ public final class MediaPlayerAudioRenderer {
 
     }
     
-    @objc private func handleNotification(_ notification: Notification) {
-    
-        audioPlayerRendererQueue.async {
-            
-            let context = self.contextRef!.takeRetainedValue()
-            
-            let newContext = AudioPlayerRendererContext(controlTimebase: context.controlTimebase, playAndRecord: false, forceAudioToSpeaker: false, baseRate: context.baseRate, volume: context.volume, audioFeatureTap: self.audioFeatureTap, updatedRate: context.updatedRate, audioPaused: context.audioPaused)
-            
-            self.contextRef = Unmanaged.passRetained(newContext)
-        }
+    @objc private func handleNotification(_: Notification) {
+        self.withContext { $0.outputChanged() }
     }
-    
+
     deinit {
         NotificationCenter.default.removeObserver(self)
         AudioListener.releaseOutputListener()
-        let contextRef = self.contextRef
+        let handoff = QueueHandoff(self.context)
+        self.context = nil
         audioPlayerRendererQueue.async {
-            contextRef?.release()
+            _ = handoff.take()
         }
     }
     
-    public func start() {
+    private func withContext(_ action: @escaping (AudioPlayerRendererContext) -> Void) {
         audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
-                context.start()
+            if let context = self.context {
+                action(context)
             }
+        }
+    }
+
+    public func start() {
+        self.withContext { context in
+            guard context.paused else { return }
+            context.start()
+            context.setRate(0)
         }
     }
     
     public func stop() {
         audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
+            if let context = self.context {
                 context.stop()
-            }
-        }
-    }
-    
-    func volume(_  completion: @escaping (Float) -> Void) {
-        audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
-                completion(context.volume)
             }
         }
     }
     
     func setVolume(_ volume: Float) {
         audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
+            if let context = self.context {
                 context.setVolume(volume)
             }
         }
@@ -921,8 +961,7 @@ public final class MediaPlayerAudioRenderer {
     
     public func setRate(_ rate: Double) {
         audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
+            if let context = self.context {
                 context.setRate(rate)
             }
         }
@@ -930,8 +969,8 @@ public final class MediaPlayerAudioRenderer {
     
     public func isOutputRunning(_ completion: @escaping (Bool) -> Void) {
         audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                completion(contextRef.takeUnretainedValue().isOutputRunning)
+            if let context = self.context {
+                completion(context.isOutputRunning)
             } else {
                 completion(false)
             }
@@ -940,8 +979,7 @@ public final class MediaPlayerAudioRenderer {
     
     func setBaseRate(_ baseRate: Double) {
         audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
+            if let context = self.context {
                 context.setBaseRate(baseRate)
             }
         }
@@ -949,14 +987,13 @@ public final class MediaPlayerAudioRenderer {
     
     func primeAudioFeatures() {
         audioPlayerRendererQueue.async { [weak self] in
-            self?.contextRef?.takeUnretainedValue().primeAudioFeatures()
+            self?.context?.primeAudioFeatures()
         }
     }
 
     func beginRequestingFrames(queue: DispatchQueue, takeFrame: @escaping () -> MediaTrackFrameResult) {
         audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
+            if let context = self.context {
                 context.beginRequestingFrames(queue: queue, takeFrame: takeFrame)
             }
         }
@@ -964,8 +1001,7 @@ public final class MediaPlayerAudioRenderer {
 
     func endRequestingFrames() {
         audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
+            if let context = self.context {
                 context.endRequestingFrames()
             }
         }
@@ -974,18 +1010,8 @@ public final class MediaPlayerAudioRenderer {
 
     func flushBuffers(at timestamp: CMTime, completion: @escaping () -> Void) {
         audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
+            if let context = self.context {
                 context.flushBuffers(at: timestamp, completion: completion)
-            }
-        }
-    }
-    
-    func setForceAudioToSpeaker(_ value: Bool) {
-        audioPlayerRendererQueue.async {
-            if let contextRef = self.contextRef {
-                let context = contextRef.takeUnretainedValue()
-                context.forceAudioToSpeaker = value
             }
         }
     }

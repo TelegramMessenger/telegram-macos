@@ -1,0 +1,54 @@
+test "offsets TextKit rectangles and preserves the original vertical inset" {
+    handle("reset")
+    handle("shape", args: [[[0, 0, 40, 18], [30, 20, 12, 4], [0, 40, 48, 3], nil], 3, 5])
+    expect(rects == [[3, 7, 40, 14], [33, 27, 12, 0], nil, nil])
+    expect(spanArea == 560)
+}
+
+test "accumulates pieces of one span without splitting it between emitters" {
+    handle("reset")
+    handle("shape", args: [[[0, 0, 600, 304]], 0, 0])
+    handle("shape", args: [[[0, 305, 600, 304]], 0, 0])
+    handle("placeSpan")
+    expect(!newEmitter && emitterArea == 360000)
+    handle("shape", args: [[[0, 620, 6, 7]], 0, 0])
+    handle("placeSpan")
+    expect(newEmitter && emitterArea == 18)
+}
+
+test "splits at the existing emitter budget and retains the final span" {
+    handle("reset")
+    handle("shape", args: [[[0, 0, 200, 1004]], 0, 0])
+    handle("placeSpan")
+    expect(!newEmitter && emitterArea == 200000)
+    handle("shape", args: [[[0, 1004, 80, 1004]], 0, 0])
+    handle("placeSpan")
+    expect(!newEmitter && emitterArea == 280000)
+    handle("shape", args: [[[0, 2008, 6, 1004]], 0, 0])
+    handle("placeSpan")
+    expect(newEmitter && emitterArea == 6000)
+}
+
+test "reveals only within concealed glyph rectangles, with half-open bounds" {
+    handle("press", args: [[[4, 6, 40, 14], nil, [54, 6, 10, 14], [0, 0, 40, 0]], 4, 6])
+    expect(hit)
+    handle("press", args: [[[4, 6, 40, 14], [54, 6, 10, 14]], 44, 10])
+    expect(!hit)
+    handle("press", args: [[[4, 6, 40, 14]], 7, 20])
+    expect(!hit)
+    handle("press", args: [[[4, 6, 40, 14]], 7, 5])
+    expect(!hit)
+    handle("press", args: [[[4, 6, 40, 14], [54, 6, 10, 14]], 54, 19.5])
+    expect(hit)
+}
+
+test "publishes native emitter rates for sealed and final rectangle groups" {
+    handle("reset")
+    handle("shape", args: [[[0, 0, 600, 504]], 0, 0])
+    handle("placeSpan")
+    handle("shape", args: [[[0, 504, 40, 14]], 0, 0])
+    handle("placeSpan")
+    expect(newEmitter && sealedRate == 100000)
+    handle("finish")
+    expect(sealedRate == 140)
+}

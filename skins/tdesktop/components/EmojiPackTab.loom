@@ -1,0 +1,16 @@
+component EmojiPackTab(tab, removable, selected, badge, selectionFill, tabHighlightSize, isPopup, appearScale, appearAt) {
+    ZStack {
+        if selected {
+            Rect().fill(color(.accent, opacity: 0.16)).frame(width: 30, height: 30).cornerRadius(8).matchedGeometry("packsel").animation(duration: 0.15, curve: "easeOut")
+        }
+        Media(tab.media).frame(width: 24, height: 24).color(tab.tint)
+        if badge != "" {
+            Icon(badge == "plus" ? "theme:Icon_Premium_Plus:#ffffff" : "icon.premiumLock", size: 15).alignSelf(.bottomTrailing).margin(trailing: 4, bottom: 4)
+        }
+    }.frame(width: 36, height: 36).cornerRadius(8).hoverColor("chatListHover").ripple("track").pixelCenter().id("pack_" + tab.id)
+        .keyframes(scale: appearScale, duration: 0.15, curve: "easeOut", since: appearAt)
+        .pressOpacity(1)
+        .accessibility(tab.title != "" ? tab.title : l10n("VoiceOver.Stickers"), role: "radioButton", value: selected ? "1" : "0")
+        .onTap { emit("selectPackTab", tab.id) }
+        .onMenu { if removable { emit("packTabMenu", tab) } }
+}

@@ -1,0 +1,28 @@
+{
+  "width": 380,
+  "height": 520,
+  "state": {
+    "kind": "model",
+    "title": "Model",
+    "price": true,
+    "ink": "text",
+    "items": [
+      { "id": "m1", "name": "Pepe", "count": 120, "image": "", "rarity": 15, "floorStars": 1200 },
+      { "id": "m2", "name": "Frog", "count": 80, "image": "", "rarity": 0, "floorStars": 900 },
+      { "id": "m3", "name": "Duck", "count": 40, "image": "", "rarity": "rare" }
+    ]
+  },
+  "scenarios": {
+    "backdrops": {
+      "state": {
+        "kind": "backdrop",
+        "title": "Backdrop",
+        "glass": true,
+        "items": [
+          { "id": "b1", "name": "Black", "count": 12, "backdrop": ["#363738", "#0e0f0f"], "rarity": 20, "owned": true },
+          { "id": "b2", "name": "Mint", "count": 7, "backdrop": ["#7ecfa5", "#3c9a6e"], "rarity": 110, "owned": true }
+        ]
+      }
+    }
+  }
+}

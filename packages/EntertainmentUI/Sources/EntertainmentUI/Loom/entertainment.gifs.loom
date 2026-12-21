@@ -6,10 +6,11 @@ meta acceptsFocus = false
 meta autoFocus = false
 meta analytics = "chat.input.gifs"
 meta widthState = "width"
-meta scrollState = "offset"
 meta structuralAnimation = 0
 
-import gifPanel
+import gifs
+import navigate
+import stickers
 import account
 import ui
 
@@ -22,6 +23,7 @@ state visible = false
 state live = true
 state tab = "recent"
 state query = ""
+state searchFocused = false
 state search = nil
 state feeds = [:]
 state pending = [:]
@@ -29,25 +31,42 @@ state done = [:]
 state generation = 0
 state revision = 0
 state picked = ""
-state saved = ["items": [], "limit": 0, "premiumLimit": 0] from gifPanel.saved(live)
-state emojis = [] from gifPanel.emojis(live)
-state restriction = "" from gifPanel.restriction(revision)
-state released = false from gifPanel.released()
+state saved = ["items": []] from gifs.saved(live)
+state savedLimit = nil from account.config("saved_gifs_limit_default")
+state savedPremiumLimit = nil from account.config("saved_gifs_limit_premium")
+state emojiTexts = [] from account.config("gif_search_emojies")
+state emojiCatalog = ["requested": [], "candidates": []] from stickers.animatedEmoji(live ? (emojiTexts ?? []) : [])
+state restriction = nil from gifs.restriction(revision)
+state released = false
 state isPremium = false from account.isPremium()
 
-func searching() = search != nil
+func preciseDate(parts) = l10n("Time.PreciseDate_m\(parts.month)", str(parts.day), str(parts.year), shortTime(parts.hour, parts.minute))
+func restrictionText(ban) = ban == nil ? ""
+    : ban.personal && ban.untilDate != 0 && ban.untilDate != 2147483647 ? l10n("Channel.Persmission.Denied.SendGifs.Until", preciseDate(dateParts(ban.untilDate)))
+    : l10n(ban.personal ? "Channel.Persmission.Denied.SendGifs.Forever" : "Channel.Persmission.Denied.SendGifs.DefaultRestrictedText")
+func searching() = searchFocused || search != nil
 func recentTab() = ["id": "recent", "image": tab == "recent" ? "icon.gifPanelRecentActive" : "icon.gifPanelRecent", "label": l10n("Emoji.Recent")]
 func trendingTab() = ["id": "trending", "image": tab == "trending" ? "icon.gifPanelTrendingActive" : "icon.gifPanelTrending", "label": l10n("GifsPane.Trending")]
-func tabs() = (count(saved.items) > 0 ? [recentTab()] : []) + [trendingTab()] + emojis
-func tabQuery(id) = id == "trending" ? "" : (first(filterEq(emojis, "id", id)) ?? ["query": ""]).query
+func emojiTabs() {
+    let grouped = groupBy(emojiCatalog?.candidates ?? [], "stickerText")
+    let matches = map(emojiCatalog?.requested ?? [], text => first(grouped[text] ?? []))
+    return map(filter(matches, item => item != nil), item => [
+        "id": "emoji." + item.id,
+        "media": item.media,
+        "query": item.stickerText,
+        "label": item.customEmojiText ?? item.stickerText
+    ])
+}
+func tabs() = (count(saved.items) > 0 ? [recentTab()] : []) + [trendingTab()] + emojiTabs()
+func tabQuery(id) = id == "trending" ? "" : (first(filterEq(emojiTabs(), "id", id)) ?? ["query": ""]).query
 func items() = search != nil ? search.items : tab == "recent" ? saved.items : (feeds[tab] ?? ["items": []]).items
+func isGridEntry(item) = item.type == nil ? item.grid != false : item.type == "photo" ? item.hasPhoto == true : (item.type == "gif" || item.type == "sticker") && item.hasMedia == true
+func gifRows(list) = chunk(filter(list, item => isGridEntry(item)), 3)
 func appendUnique(current, incoming) = current + filter(incoming, item => !any(current, old => old.id == item.id))
 func isSaved(id) = any(saved.items, item => item.id == id)
 func scrolled() = min(max(offset, 0), 46)
-func bandY() = searching() ? 0 : 46 - scrolled()
 func bandAlpha() = searching() ? 1 : 1 - scrolled() / 46
 func chrome() = color(.grayIcon, opacity: 0.1)
-func searchFill() = menuPanel ? color("#00000017", "#ffffff18") : "#75757530"
 func gifMenu(id) = mode != "common" ? [] : [
     isSaved(id)
         ? ["id": "remove", "title": l10n("Message.Context.RemoveGif"), "icon": "menu_remove_gif"]
@@ -76,7 +95,7 @@ on load(key, text, from) {
     if pending[key] == nil && !contains(done[key] ?? [], from) {
         generation += 1
         pending[key] = generation
-        gifPanel.search("loaded", key, text, from, generation, key == "search" && from == "")
+        gifs.search("loaded", key, text, from, generation, key == "search" && from == "" ? 0.2 : 0)
     }
 }
 
@@ -100,6 +119,10 @@ on change(name) {
     if name == "saved" && live {
         if count(saved.items) == 0 && tab == "recent" {
             tab = "trending"
+            if feeds["trending"] == nil && done["trending"] != nil {
+                done["trending"] = nil
+                emit("load", "trending", "", "")
+            }
         }
     } else if name == "released" {
         if released {
@@ -107,7 +130,7 @@ on change(name) {
             feeds = [:]
             pending = [:]
             done = [:]
-            gifPanel.cancel("")
+            gifs.cancelSearch("")
             if search != nil {
                 search = ["query": search.query, "items": [], "next": nil, "loading": true]
             }
@@ -118,12 +141,16 @@ on change(name) {
     }
 }
 
+on searchFocus(focused, responder) {
+    searchFocused = responder
+}
+
 on queryChanged(text) {
     let request = trim(text)
     if (search != nil ? search.query : "") != request {
         pending["search"] = nil
         done["search"] = nil
-        gifPanel.cancel("search")
+        gifs.cancelSearch("search")
         search = request == "" ? nil : ["query": request, "items": [], "next": nil, "loading": true]
         if request != "" {
             emit("load", "search", request, "")
@@ -132,12 +159,15 @@ on queryChanged(text) {
 }
 
 on closeSearch() {
+    if searchFocused {
+        ui.unfocus()
+    }
     query = ""
     emit("queryChanged", "")
 }
 
 on toggleSearch() {
-    if search != nil || query != "" {
+    if searching() || query != "" {
         emit("closeSearch")
     } else {
         ui.focus("search")
@@ -146,7 +176,7 @@ on toggleSearch() {
 
 on scrollup() {
     emit("closeSearch")
-    gifPanel.scrollToTop()
+    emit("scrollToTop")
 }
 
 on selectTab(id) {
@@ -155,7 +185,7 @@ on selectTab(id) {
         done[id] = nil
         emit("load", id, tabQuery(id), "")
     }
-    gifPanel.scrollToTop()
+    emit("scrollToTop")
 }
 
 on scrollEnd() {
@@ -173,16 +203,17 @@ on scrollEnd() {
 on willAppear() {
     visible = true
     revision += 1
-    gifPanel.visibility("willAppear")
+    emit("visibility", "willAppear")
 }
 
 on willDisappear() {
+    searchFocused = false
     visible = false
-    gifPanel.visibility("willDisappear")
+    emit("visibility", "willDisappear")
 }
 
 on disappear() {
-    gifPanel.keepTab(tab)
+    emit("retainMedia", ["recent", "search", tab])
     let kept = feeds[tab]
     feeds = [:]
     if kept != nil {
@@ -190,26 +221,26 @@ on disappear() {
     }
 }
 
-on hostWillAppear() { gifPanel.visibility("hostWillAppear") }
-on hostWillDisappear() { gifPanel.visibility("hostWillDisappear") }
-on prepare() { gifPanel.visibility("prepare") }
+on hostWillAppear() { emit("visibility", "hostWillAppear") }
+on hostWillDisappear() { emit("visibility", "hostWillDisappear") }
+on prepare() { emit("visibility", "prepare") }
 on chatUpdated() { revision += 1 }
 
 on send(id, silent, schedule) {
-    gifPanel.send("sent", id, silent, schedule)
+    emit("sendMedia", id, silent, schedule)
 }
 
 on sent(ok) {
     if ok {
         emit("closeSearch")
-        gifPanel.close()
+        emit("closePicker")
     }
 }
 
 on menu(id) {
     let choices = gifMenu(id)
     if count(choices) > 0 {
-        gifPanel.pinMenu(id)
+        emit("pinMenu", id)
         picked = id
         ui.menu("menuPicked", choices)
     }
@@ -217,72 +248,62 @@ on menu(id) {
 
 on menuPicked(action) {
     if action == "remove" {
-        gifPanel.remove(picked)
+        gifs.setSaved(picked, false)
         ui.toast(l10n("Chat.Context.Gif.Removed"))
     } else if action == "save" {
-        if !isPremium && saved.limit <= count(saved.items) {
-            gifPanel.limitNotice()
+        if !isPremium && (savedLimit ?? saved.limit ?? 25) <= count(saved.items) {
+            ui.toast(l10n("Chat.Context.FavoriteGifs.Limit.Info", str(savedPremiumLimit ?? saved.premiumLimit ?? 200)), l10n("Chat.Context.FavoriteGifs.Limit.Title"), ["link": "limitLink"])
         } else {
             ui.toast(l10n("Chat.Context.Gif.Added"))
         }
-        gifPanel.save(picked)
+        gifs.setSaved(picked, true)
     } else if action == "silent" {
         emit("send", picked, true, false)
     } else if action == "schedule" {
         emit("send", picked, false, true)
     } else if action == "caption" {
-        gifPanel.caption("captioned", picked)
+        emit("captionMedia", picked)
     } else if action == "saveAs" {
-        gifPanel.saveAs(picked)
+        emit("saveAs", picked)
     }
-    gifPanel.pinMenu("")
+    emit("pinMenu", "")
 }
+
+on limitLink(url) { navigate.mediaLimit("savedGifs") }
 
 on captioned() {
     emit("closeSearch")
-    gifPanel.close()
+    emit("closePicker")
 }
 
-component GifCell(cell, height, gapped) {
-    Media(cell.media)
-        .frame(width: gapped ? cell.width - 2 : cell.width, height: gapped ? height - 2 : height)
-        .margin(leading: gapped ? cell.x + 3 : cell.x, top: gapped ? 1 : 0)
+component GifCell(cell, x, gapped) {
+    Media("gif:" + cell.id)
+        .frame(width: gapped ? 114 : 116, height: gapped ? 98 : 100)
+        .margin(leading: gapped ? x + 3 : x, top: gapped ? 1 : 0)
         .id(cell.id)
         .accessibility(l10n("Chat.List.GIF"), role: "button")
         .pressOpacity(1)
         .onTap { if cell.file { emit("send", cell.id, false, false) } }
         .onMenu { if cell.file { emit("menu", cell.id) } }
-        .onLongPress { gifPanel.peek() }
-        .onDrag { if cell.file { gifPanel.drag(cell.id, ended) } }
+        .onLongPress { emit("peek") }
+        .onDrag { if cell.file { emit("dragMedia", cell.id, ended) } }
 }
 
-component GifRow(row) {
-    let gapped = row.total < width
+component GifRow(cells) {
+    let gapped = count(cells) * 116 < width
     ZStack(alignment: .topLeading) {
-        for cell in row.cells key cell.id {
-            GifCell(cell: cell, height: row.height, gapped: gapped)
+        for cell, i in cells key cell.id {
+            GifCell(cell: cell, x: i * 116, gapped: gapped)
         }
-    }.frame(height: row.height).fillWidth().id("row." + row.id)
+    }.frame(height: 100).fillWidth().id("row." + cells[0].id)
 }
 
 component TabItem(item) {
     let selected = tab == item.id
-    let icon = item.id == "recent" || item.id == "trending"
-    ZStack(alignment: .topLeading) {
-        Rect().fill(color(light: "#858e9933", dark: "#80808040")).frame(width: 36, height: 36)
-            .cornerRadius(icon ? 18 : 5).opacity(selected ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
-        if icon {
-            Image(item.image).frame(width: 28, height: 28).margin(leading: 4, top: 4)
-        } else {
-            Media(item.media + ":inline").frame(width: 28, height: 28).margin(leading: 4, top: 4)
-        }
-    }.frame(width: 36, height: 36).id("tab." + item.id)
-        .accessibility(item.label != "" ? item.label : l10n("VoiceOver.Common.GIFs"), role: "button")
-        .pressOpacity(1)
-        .onTap { emit("selectTab", item.id) }
+    GifPanelTab(item: item, selected: selected)
 }
 
-component Tabs() {
+component Tabs(footer) {
     ZStack(alignment: .topLeading) {
         ScrollView(.horizontal, reveal: "tab." + tab, wheel: "horizontal") {
             Spacer().frame(width: 6, height: 36)
@@ -292,76 +313,71 @@ component Tabs() {
             Spacer().frame(width: 6, height: 36)
         }.frame(height: 36).fillWidth().margin(top: 5)
         if !menuPanel {
-            Rect().fill(chrome()).frame(height: 1).fillWidth().margin(top: 46)
+            ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: footer ? 0 : 46)
         }
-    }.frame(height: 47).fillWidth().id("tabs")
+    }.frame(height: footer ? 45 : 47).fillWidth().id("tabs")
 }
 
 component SearchBand() {
     let bordered = searching() && offset > 0
     ZStack(alignment: .topLeading) {
         if !menuPanel {
-            Rect().fill(color(.card, opacity: 0.85)).frame(height: 46).fillWidth().opacity(bordered ? 1 : 0)
+            ColorFill(color: color(.card, opacity: 0.85)) {}.frame(height: 46).fillWidth().opacity(bordered ? 1 : 0)
         }
-        ZStack(alignment: .topLeading) {
-            Rect().fill(searchFill()).frame(height: 30).fillWidth().cornerRadius(15, curve: "continuous")
-            SearchField(l10n("SearchField.Search"), text: $query).id("search").frame(height: 30).fillWidth()
-                .background("#00000000").tint("text|none").cornerRadius(15)
-                .onChange { emit("queryChanged", newValue) }
+        PickerSearchPill(fill: menuPanel ? "tintMenu" : "tint") {
+            PickerSearchInput(text: $query, tint: "text|none", radius: 15).id("search").frame(height: 30).fillWidth()
         }.frame(height: 30).fillWidth().margin(leading: 8, top: 8, trailing: 8)
-        Rect().fill(chrome()).frame(height: 1).fillWidth().margin(top: 45).opacity(bordered ? 1 : 0)
+        ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: 45).opacity(bordered ? 1 : 0)
     }.frame(height: 46).fillWidth().id("searchBand")
 }
 
-component SearchStatus() {
-    if search.loading {
-        VStack(spacing: 10) {
-            for line in range(4) key line {
-                HStack(spacing: 10) {
-                    for column in range(2) key column {
-                        Rect().frame(width: min(160, floor((width - 42) / 2)), height: 92).cornerRadius(10)
-                            .gradient(type: "shimmer", colors: [color(.secondary, opacity: 0.08), color(.secondary, opacity: 0.2)])
-                    }
-                }
-            }
-        }.padding(top: 20).fillWidth().fillHeight().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText").id("searchLoading")
-    } else {
+component Page(footer) {
+    ZStack(alignment: .topLeading) {
         VStack(spacing: 0) {
-            Spacer()
-            Media("lottie:duck_empty:once").frame(width: 120, height: 120)
-            Text(l10n("RequestJoin.List.SearchEmpty.Header")).font(size: 15, weight: .medium).color(.text).textAlign(.center).lineLimit(2).padding(h: 24, top: 16)
-            if search.query != "" {
-                Text(l10n("RequestJoin.List.SearchEmpty", substring(search.query, 0, 80))).font(size: 13).color(.secondary).textAlign(.center).lineLimit(3).padding(h: 24, top: 8)
-            }
-            Spacer()
-        }.fillWidth().fillHeight().id("searchEmpty")
-    }
-}
-
-ZStack(alignment: .topLeading) {
-    if restriction != "" {
-        ZStack {
-            Text(restriction).font(size: 13).color(.secondary).textAlign(.center).padding(h: pageInset)
-        }.fillWidth().fillHeight().background(.card).pressOpacity(1).onTap { }.id("restriction")
-    } else {
-        VStack(spacing: 0) {
-            Spacer().frame(height: searching() ? 0 : 46).animation(duration: 0.2, curve: "easeOut")
-            ScrollView {
-                Spacer().frame(height: 46).fillWidth()
+            Spacer().frame(height: footer && !searching() ? 0 : 46)
+            ScrollView(offset: $offset) {
+                Spacer().frame(height: searching() ? 0 : 46).fillWidth()
                 if live {
                     List(spacing: 1) {
-                        for row in gifPanel.rows(items()) key row.id {
-                            GifRow(row: row)
+                        for row in gifRows(items()) key row[0].id {
+                            GifRow(cells: row)
                         }
                     }
                 }
-                Spacer().frame(height: 46 + bottomInset).fillWidth()
+                Spacer().frame(height: footer ? 8 : 46 + bottomInset).fillWidth()
             }.fillWidth().fillHeight().id("grid")
+            if footer {
+                Tabs(footer: true)
+            }
         }.fillWidth().fillHeight()
-        SearchBand().margin(top: bandY()).opacity(bandAlpha())
+        ScrollView {
+            SearchBand().margin(top: searching() ? 0 : -scrolled()).opacity(bandAlpha())
+        }.frame(height: 46).fillWidth().margin(top: searching() || footer ? 0 : 46)
+            .elastic("none").scrollIndicators(false).id("searchViewport")
         if search != nil && count(search.items) == 0 {
-            SearchStatus().padding(top: 46, bottom: 56).fillWidth().fillHeight()
+            ZStack(alignment: .topLeading) {
+                SearchStatus()
+            }.padding(top: 46, bottom: footer ? 37 : 56).fillWidth().fillHeight()
         }
-        Tabs().margin(top: searching() ? -46 : 0).animation(duration: 0.2, curve: "easeOut")
+        if !footer {
+            Tabs(footer: false).margin(top: searching() ? -46 : 0).animation(duration: 0.2, curve: "easeOut")
+        }
+    }.fillWidth().fillHeight()
+}
+
+component SearchStatus() {
+    GifSearchStatus(search: search, width: width)
+}
+
+ZStack(alignment: .topLeading) {
+    let restrictionNote = restrictionText(restriction)
+    if restrictionNote != "" {
+        Surface(role: "card") {
+            Label(restrictionNote, role: "secondary").textAlign(.center).padding(h: pageInset)
+        }.fillWidth().fillHeight().pressOpacity(1).onTap { }.id("restriction")
+    } else {
+        PickerPacksDock(tabbed: bottomInset > 0) {
+            slot page(footer) { Page(footer: footer) }
+        }
     }
 }.fillWidth().fillHeight()

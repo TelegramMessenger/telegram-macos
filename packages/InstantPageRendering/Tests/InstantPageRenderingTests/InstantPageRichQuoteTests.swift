@@ -1,53 +1,83 @@
 import Cocoa
 import XCTest
+import Postbox
 import TelegramCore
-import MessageTextUtils
+import ChatModeTypes
 @testable import InstantPageRendering
 
 final class InstantPageRichQuoteTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in
-            let size = CGSize(width: 20, height: 16)
-            return InstantPageMathRenderResult(image: NSImage(size: size), size: size, width: size.width, ascent: 12, descent: 4)
-        }, detectLinks: { _ in }))
+    func testLinkWrappersPreserveRoutingAndLeaveTheFollowingRunUnstyled() {
+        let cases: [(RichText, String, Bool)] = [
+            (.email(text: .plain("mail"), email: "name@example.com"), "mailto:name@example.com", true),
+            (.phone(text: .plain("phone"), phone: "+123"), "tel:+123", true),
+            (.textAutoUrl(text: .plain("https://example.com")), "https://example.com", false),
+            (.textAutoEmail(text: .plain("name@example.com")), "mailto:name@example.com", false),
+            (.textAutoPhone(text: .plain("+123")), "tel:+123", false),
+            (.textMention(text: .plain("@name")), "@name", false),
+            (.textMentionName(text: .plain("name"), peerId: 123), "tg://user?id=123", false),
+            (.textHashtag(text: .plain("#tag")), "#tag", false),
+            (.textBotCommand(text: .plain("/start")), "/start", false),
+            (.textCashtag(text: .plain("$USD")), "$USD", false)
+        ]
+        for (text, url, underlined) in cases {
+            let style = InstantPageTextStyleStack()
+            style.push(.linkColor(.red))
+            let rendered = instantPageText(.concat([text, .plain(".")]), styleStack: style)
+            XCTAssertEqual(rendered.spans.first?.url, InstantPageUrlItem(url: url, webpageId: nil))
+            XCTAssertEqual(rendered.spans.first?.face.underline, underlined)
+            XCTAssertNil(rendered.spans.last?.url)
+            XCTAssertEqual(rendered.spans.last?.color, .black)
+        }
     }
 
-    private func select(_ text: RichText, range: NSRange? = nil) -> RichText {
-        let rendered = attributedStringForRichText(text, styleStack: InstantPageTextStyleStack())
-        let selected = rendered.attributedSubstring(from: range ?? NSRange(location: 0, length: rendered.length))
-        return instantPageRichTextForSelection(selected)
+    func testAdjacentMarkedRunsKeepDistinctGeometry() throws {
+        let style = InstantPageTextStyleStack()
+        style.push(.markerColor(.yellow))
+        let text: RichText = .marked(.concat([.plain("one"), .plain("two")]))
+        let rendered = instantPageText(text, styleStack: style)
+        let item = try XCTUnwrap(layoutTextItemWithString(rendered, boundingWidth: 200, offset: .zero, media: [:], webpage: nil).0)
+        let marks = try XCTUnwrap(item.lines.first).markedItems
+        XCTAssertEqual(marks.count, 2)
+        XCTAssertEqual(marks.map(\.color), [.yellow, .yellow])
+        XCTAssertLessThan(marks[0].frame.minX, marks[1].frame.minX)
     }
 
-    func testPartialSelectionPreservesNestedFormattingAndUTF16Ranges() {
-        let text: RichText = .bold(.italic(.plain("A😀 quoted text")))
-        XCTAssertEqual(select(text, range: NSRange(location: 4, length: 6)), .bold(.italic(.plain("quoted"))))
+    func testTextAttachmentsKeepTheirRangesAndGeometryInBothLineBoxes() throws {
+        let id = MediaId(namespace: Namespaces.Media.CloudFile, id: 7)
+        let button = InstantPageButton(text: .plain("Open"), action: .url("https://example.com"), color: nil)
+        let style = InstantPageTextStyleStack()
+        let text: RichText = .concat([.image(id: id, dimensions: PixelDimensions(width: 40, height: 28)), .plain("x"),
+                                     .textButton(button), .textCustomEmoji(fileId: 11, alt: "🦆"), .anchor(text: .empty, name: "end")])
+        let attributed = instantPageText(text, styleStack: style)
+        XCTAssertEqual(attributed.string, " x  \u{200b}")
+        for trueLineBox in [false, true] {
+            let item = try XCTUnwrap(layoutTextItemWithString(attributed, boundingWidth: 250, offset: .zero,
+                                                            computeRevealCharacterRects: true, trueLineBox: trueLineBox).0)
+            let line = try XCTUnwrap(item.lines.first)
+            XCTAssertEqual(line.imageItems.map(\.id), [id])
+            XCTAssertEqual(line.imageItems.map(\.frame.size), [CGSize(width: 40, height: 28)])
+            XCTAssertEqual(line.buttonItems.map(\.attachment.button), [button])
+            XCTAssertEqual(line.buttonItems.map(\.range.location), [2])
+            XCTAssertEqual(line.emojiItems.map(\.range.location), [3])
+            XCTAssertEqual(line.characterRects?.count, 5)
+            XCTAssertEqual(item.anchors["end"]?.0, 0)
+            XCTAssertEqual(item.anchors["end"]?.1, true)
+        }
     }
 
-    func testSelectionAcrossFormattingRuns() {
-        let text: RichText = .concat([.plain("first "), .marked(.superscript(.plain("second")))])
-        XCTAssertEqual(select(text, range: NSRange(location: 3, length: 6)), .concat([.plain("st "), .marked(.superscript(.plain("sec")))]))
-    }
-
-    func testCustomEmojiPreservesIdentityAndAltText() {
-        let text: RichText = .textCustomEmoji(fileId: 12345, alt: "😀")
-        XCTAssertEqual(select(text), text)
-    }
-
-    func testFormulaPreservesLatex() {
-        let text: RichText = .formula(latex: "x^2 + y^2")
-        XCTAssertEqual(select(text), text)
-    }
-
-    func testLinkAndSpoilerSurvivePartialSelection() {
-        let text: RichText = .textSpoiler(text: .url(text: .plain("a secret link"), url: "https://example.com", webpageId: nil))
-        XCTAssertEqual(select(text, range: NSRange(location: 2, length: 6)), .textSpoiler(text: .url(text: .plain("secret"), url: "https://example.com", webpageId: nil)))
-    }
-
-    func testFormulaFallbackPreservesLatex() {
-        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in nil }, detectLinks: { _ in }))
-        let text: RichText = .formula(latex: "unsupported formula")
-        XCTAssertEqual(select(text), text)
+    func testStyleStackKeepsInnerFontAndLinkColorAndSuppressesUnderlinedSubscript() {
+        let style = InstantPageTextStyleStack()
+        for value: InstantPageTextStyle in [.fontSize(50), .fontSize(20), .fontFixed(true), .bold, .italic,
+                                              .textColor(.black), .linkColor(.blue), .linkColor(.red), .link(true),
+                                              .linkMarkerColor(.yellow), .markerColor(.green), .marker, .subscript, .underline] {
+            style.push(value)
+        }
+        let span = style.span("A")
+        XCTAssertEqual(span.font, NSFont(name: "Menlo-BoldItalic", size: 17))
+        XCTAssertEqual(span.face.baseline, 7)
+        XCTAssertFalse(span.face.underline)
+        XCTAssertEqual(span.color, .red)
+        XCTAssertEqual(span.marker, .green)
     }
 
     func testRichQuotePreviewUsesUTF16EntityRangesAcrossParts() {
@@ -70,46 +100,4 @@ final class InstantPageRichQuoteTests: XCTestCase {
         XCTAssertEqual(preview.text, quote.text)
         XCTAssertEqual(preview.entities, entities)
     }
-
-    func testQuoteFocusMapsUTF16AcrossFormattingRuns() {
-        let rendered = attributedStringForRichText(.concat([.plain("😀 first "), .bold(.plain("quoted")), .italic(.plain(" passage"))]), styleStack: InstantPageTextStyleStack())
-        XCTAssertEqual(instantPageQuoteRanges(in: [rendered], text: "quoted pass"), [NSRange(location: 9, length: 11)])
-    }
-
-    func testQuoteFocusSpansParagraphsWithoutIncludingSurroundingText() {
-        let blocks = [NSAttributedString(string: "before first"), NSAttributedString(string: "second after")]
-        XCTAssertEqual(instantPageQuoteRanges(in: blocks, text: "first\nsecond"), [NSRange(location: 7, length: 5), NSRange(location: 0, length: 6)])
-    }
-
-    func testQuoteFocusUsesValidOffsetForRepeatedText() {
-        let blocks = [NSAttributedString(string: "same same")]
-        XCTAssertEqual(instantPageQuoteRanges(in: blocks, text: "same", range: NSRange(location: 5, length: 4)), [NSRange(location: 5, length: 4)])
-    }
-
-    func testQuoteFocusFallsBackWhenOffsetIsStaleOrInvalid() {
-        let blocks = [NSAttributedString(string: "before quote after")]
-        for range in [NSRange(location: 0, length: 5), NSRange(location: NSNotFound, length: 5), NSRange(location: 7, length: Int.max)] {
-            XCTAssertEqual(instantPageQuoteRanges(in: blocks, text: "quote", range: range), [NSRange(location: 7, length: 5)])
-        }
-    }
-
-    func testQuoteFocusMapsFormulaAndEmojiToRenderedAttachments() {
-        let formula: RichText = .formula(latex: "x^2 + y^2")
-        let emoji: RichText = .textCustomEmoji(fileId: 123, alt: "😀")
-        let style = InstantPageTextStyleStack()
-        let prefix = attributedStringForRichText(.plain("before "), styleStack: style)
-        let selected = attributedStringForRichText(.concat([formula, emoji, .bold(.plain(" target"))]), styleStack: style)
-        let rendered = NSMutableAttributedString(attributedString: prefix)
-        rendered.append(selected)
-        rendered.append(NSAttributedString(string: " after"))
-        XCTAssertEqual(instantPageQuoteRanges(in: [rendered], text: formula.plainText + emoji.plainText + " target"), [NSRange(location: prefix.length, length: selected.length)])
-        XCTAssertEqual(instantPageQuoteRanges(in: [rendered], text: "target"), [NSRange(location: prefix.length + selected.length - 6, length: 6)])
-    }
-
-    func testQuoteFocusDoesNotHighlightMissingOrEmptyQuote() {
-        let blocks = [NSAttributedString(string: "content")]
-        XCTAssertEqual(instantPageQuoteRanges(in: blocks, text: "absent"), [nil])
-        XCTAssertEqual(instantPageQuoteRanges(in: blocks, text: ""), [nil])
-    }
-
 }

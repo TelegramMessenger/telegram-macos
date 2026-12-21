@@ -1,30 +1,26 @@
 import Foundation
 import Metal
 import MetalKit
-import LoomNative
+import LoomCore
+import LoomUI
 
-public final class DataRainView: MTKView, MTKViewDelegate, PremiumDecorationProtocol {
-    public func draw(in view: MTKView) {
-        
-    }
-    
+public final class DataRainLayer: LoomHostedLayer {
+    private let surface = CAMetalLayer()
+    public var layer: CALayer { surface }
+    public var playsMedia: Bool { true }
     private let commandQueue: MTLCommandQueue
     private let drawPassthroughPipelineState: MTLRenderPipelineState
     
-    private var displayLink: ConstantDisplayLinkAnimator?
-
-//    private var metalLayer: CAMetalLayer {
-//        return self.layer as! CAMetalLayer
-//    }
+    private var displayLink: LoomFrameLink?
 
     private let symbolTexture: MTLTexture
     private let randomTexture: MTLTexture
     
-    private var viewportDimensions = CGSize(width: 1, height: 1)
+    private var viewportDimensions = CGSize.zero
     
     private var startTimestamp = CACurrentMediaTime()
     
-    public init?(test: Bool = false) {
+    public init?() {
         let bundle = Bundle.main
         
         guard let device = MTLCreateSystemDefaultDevice() else {
@@ -74,77 +70,30 @@ public final class DataRainView: MTKView, MTKViewDelegate, PremiumDecorationProt
         }
         self.randomTexture = texture
         
-        super.init(frame: CGRect(), device: device)
-        
-        self.delegate = self
-
-
-        self.framebufferOnly = true
-
-        self.displayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] _ in
-            self?.displayLinkEvent()
-        })
-        
-        self.wantsLayer = true
-
-        self.layer?.isOpaque = false
-        
-        self.displayLink?.isPaused = true
-        self.isPaused = true
-    }
-    
-    public override var isOpaque: Bool {
-        return false
-    }
-    
-    public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-        self.viewportDimensions = size
+        surface.device = device
+        surface.pixelFormat = .bgra8Unorm
+        surface.framebufferOnly = true
+        surface.isOpaque = false
+        surface.opacity = 0.6
+        displayLink = LoomScreenFrames.shared.link(maxFps: 0, paused: true) { [weak self] _ in self?.draw() }
     }
 
-    required public convenience init(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        viewportDimensions = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        surface.contentsScale = scale
+        surface.drawableSize = viewportDimensions
     }
 
-    deinit {
-        var bp = 0
-        bp += 1
-    }
-    
-    public func setVisible(_ visible: Bool) {
-        if visible {
-            self.displayLink?.isPaused = false
-        }
-        
-        self._change(opacity: visible ? 0.6 : 0.0, animated: true, completion: { [weak self] finished in
-            if let strongSelf = self, !visible {
-                strongSelf.displayLink?.isPaused = true
-            }
-        })
-
-    }
-    
-    public func resetAnimation() {
-    }
-    public func startAnimation() {
+    public func setPlayable(_ playable: Bool) {
+        displayLink?.isPaused = !playable
     }
 
-    @objc private func displayLinkEvent() {
-        self.draw()
-    }
-
-    override public func draw(_ rect: CGRect) {
-        if let drawable = self.currentDrawable {
-            self.redraw(drawable: drawable)
-        }
-    }
-
-    
-    private func redraw(drawable: MTLDrawable) {
-        guard let commandBuffer = self.commandQueue.makeCommandBuffer() else {
-            return
-        }
-
-        let renderPassDescriptor = self.currentRenderPassDescriptor!
+    private func draw() {
+        guard viewportDimensions.width > 0, viewportDimensions.height > 0,
+              let drawable = surface.nextDrawable(), let commandBuffer = commandQueue.makeCommandBuffer() else { return }
+        let renderPassDescriptor = MTLRenderPassDescriptor()
+        renderPassDescriptor.colorAttachments[0].texture = drawable.texture
+        renderPassDescriptor.colorAttachments[0].storeAction = .store
         renderPassDescriptor.colorAttachments[0].loadAction = .clear
         renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0.0)
 
@@ -171,7 +120,7 @@ public final class DataRainView: MTKView, MTKViewDelegate, PremiumDecorationProt
         renderEncoder.setFragmentTexture(self.randomTexture, index: 1)
         
         var resolution = simd_uint2(UInt32(viewportDimensions.width), UInt32(viewportDimensions.height))
-        renderEncoder.setFragmentBytes(&resolution, length: MemoryLayout<simd_uint2>.size * 2, index: 0)
+        renderEncoder.setFragmentBytes(&resolution, length: MemoryLayout<simd_uint2>.size, index: 0)
         
         var time = Float(CACurrentMediaTime() - self.startTimestamp) * 0.75
         renderEncoder.setFragmentBytes(&time, length: 4, index: 1)
@@ -180,13 +129,7 @@ public final class DataRainView: MTKView, MTKViewDelegate, PremiumDecorationProt
         
         renderEncoder.endEncoding()
 
-        commandBuffer.addScheduledHandler { _ in
-            CATransaction.begin()
-            drawable.present()
-            CATransaction.commit()
-        }
+        commandBuffer.present(drawable)
         commandBuffer.commit()
-
     }
 }
-

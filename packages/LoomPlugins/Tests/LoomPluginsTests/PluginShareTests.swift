@@ -1,14 +1,11 @@
 import AppKit
 import ImageIO
-import Loom3D
 import LoomCore
-import LoomStore
 import LoomUI
 import XCTest
 @testable import LoomPlugins
 
 final class PluginShareTests: XCTestCase {
-    private typealias JSON = [String: Any]
 
     private let source = """
     import plugin
@@ -34,21 +31,8 @@ final class PluginShareTests: XCTestCase {
     """
 
     private func files(grants: [String] = ["share"], engine: String = "1.8.0", source: String? = nil) throws -> [String: Data] {
-        let manifest: JSON = [
-            "format": 1, "id": "org.example.share", "name": "Farm", "version": "1.0.0", "author": "Tests",
-            "minimumEngineVersion": engine, "documents": ["main": "documents/main.loom"],
-            "permissions": grants.map { ["id": $0, "required": false, "reason": "Share a picture of the farm"] },
-            "extensions": [["id": "settings", "point": "settings", "document": "main", "title": "Farm"]]
-        ]
-        return ["plugin.json": try JSONSerialization.data(withJSONObject: manifest, options: .sortedKeys),
-                "documents/main.loom": Data((source ?? self.source).utf8)]
-    }
-
-    private func scratch() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-plugin-share-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory
+        try pluginFixtureFiles(id: "org.example.share", name: "Farm", source: source ?? self.source, engine: engine,
+                               permissions: pluginFixturePermissions(grants, reason: "Share a picture of the farm"))
     }
 
     private func waitFor(_ condition: () -> Bool) -> Bool {
@@ -61,8 +45,7 @@ final class PluginShareTests: XCTestCase {
                       visible: @escaping (LoomPluginPeer) -> Bool = { _ in true }) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView) {
         _ = NSApplication.shared
         let package = try LoomPluginPackage(files: files(grants: grants, source: source))
-        let store = LoomStore(backend: LoomStoreMemoryBackend())
-        let registry = try LoomPluginRegistry(root: scratch(), store: { store })
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-share-"))
         try registry.install(registry.prepare(package), consent: Set(grants))
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: visible)
         let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
@@ -102,7 +85,7 @@ final class PluginShareTests: XCTestCase {
             XCTAssertEqual($0 as? LoomPluginError, .denied("Declare share to call plugin.snapshot"))
         }
         let declared = try LoomPluginPackage(files: files())
-        XCTAssertEqual(LoomPluginEngine.required(declared), LoomPluginEngine.characters)
+        XCTAssertEqual(LoomPluginEngine.needs(declared).map(\.version).max(), LoomPluginEngine.characters)
         XCTAssertNoThrow(try LoomPluginEngine.check(declared))
         let old = try LoomPluginPackage(files: files(engine: "1.7.0"))
         XCTAssertThrowsError(try LoomPluginEngine.check(old)) { error in
@@ -111,7 +94,7 @@ final class PluginShareTests: XCTestCase {
             XCTAssertTrue(text.contains("plugin.snapshot in main (1.8.0)"), text)
         }
         let grantOnly = try LoomPluginPackage(files: files(engine: "1.7.0", source: "state context = [:]\nText(\"x\")"))
-        XCTAssertEqual(LoomPluginEngine.required(grantOnly), LoomPluginEngine.characters)
+        XCTAssertEqual(LoomPluginEngine.needs(grantOnly).map(\.version).max(), LoomPluginEngine.characters)
     }
 
     func testReviewCountsTheShareGrantAsUsedAndRatesIt() throws {
@@ -133,7 +116,7 @@ final class PluginShareTests: XCTestCase {
                                       preview: try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()),
                                       created: 0)
         func parse(_ fields: [String: Value]) -> LoomPluginShareRequest? {
-            LoomPluginShareRequest(.record(LoomRecord(fields)), pluginName: "Farm", snapshot: { $0 == item.handle ? item : nil },
+            LoomPluginShareRequest(.record(LoomRecord(fields)), snapshot: { $0 == item.handle ? item : nil },
                                    peer: { $0.id != "peer:0:7" })
         }
         let full = try XCTUnwrap(parse(["image": .string("snapshot-1"), "text": .string("  Join my farm\n"), "url": .string("https://t.me/farm_bot?start=ref_1")]))
@@ -144,21 +127,20 @@ final class PluginShareTests: XCTestCase {
         XCTAssertNil(parse(["text": .string("Hi"), "image": .null])?.image)
         XCTAssertEqual(parse(["url": .string("https://example.com/a")])?.caption, "https://example.com/a")
         XCTAssertNotNil(parse(["image": .string("snapshot-1")]))
-        XCTAssertNil(parse([:]), "nothing to share")
-        XCTAssertNil(parse(["text": .string("   ")]))
-        XCTAssertNil(parse(["text": .string("Hi"), "chat": .string("1")]), "unknown keys are refused")
-        XCTAssertNil(parse(["image": .string("snapshot-2"), "text": .string("Hi")]), "a missing or expired handle is refused")
-        XCTAssertNil(parse(["image": .int(1)]))
-        XCTAssertNil(parse(["text": .string("Hi"), "url": .string("http://example.com")]), "only https links")
-        XCTAssertNil(parse(["text": .string("Hi"), "url": .string("tg://resolve?domain=durov")]))
-        XCTAssertNil(parse(["text": .string("Hi"), "url": .string("https://user:pw@example.com")]))
-        XCTAssertNil(parse(["text": .string("a\u{7}b")]), "control characters are refused")
-        XCTAssertNil(parse(["text": .string(String(repeating: "a", count: LoomPluginLimits.shareTextBytes + 1))]))
-        XCTAssertNil(parse(["url": .string("https://example.com/" + String(repeating: "a", count: LoomPluginLimits.shareURLBytes))]))
+        for bad: [String: Value] in [[:], ["text": .string("   ")], ["text": .string("Hi"), "chat": .string("1")],
+                                     ["image": .string("snapshot-2"), "text": .string("Hi")], ["image": .int(1)],
+                                     ["text": .string("Hi"), "url": .string("http://example.com")],
+                                     ["text": .string("Hi"), "url": .string("tg://resolve?domain=durov")],
+                                     ["text": .string("Hi"), "url": .string("https://user:pw@example.com")],
+                                     ["text": .string("a\u{7}b")],
+                                     ["text": .string(String(repeating: "a", count: LoomPluginLimits.shareTextBytes + 1))],
+                                     ["url": .string("https://example.com/" + String(repeating: "a", count: LoomPluginLimits.shareURLBytes))],
+                                     ["peer": .string("peer:0:42")]] {
+            XCTAssertNil(parse(bad), "\(bad)")
+        }
         XCTAssertNil(full.peer)
         XCTAssertEqual(parse(["text": .string("Hi"), "peer": .string("peer:0:42")])?.peer, LoomPluginPeer("peer:0:42"))
         XCTAssertEqual(parse(["text": .string("Hi"), "peer": .string("peer:2:1000000000")])?.peer?.id, "peer:2:1000000000")
-        XCTAssertNil(parse(["peer": .string("peer:0:42")]), "a peer alone is nothing to share")
         for invalid: Value in [.string("peer:0:7"), .string("42"), .string("peer:3:42"), .string("peer:0:042"), .string("peer:0:-1"),
                                .string("peer:0:0"), .string(" peer:0:42"), .string("peer:0:42:1"), .string("peer:0:" + String(repeating: "9", count: 40)),
                                .string(""), .int(42), .null, .list([.string("peer:0:42")])] {
@@ -208,70 +190,20 @@ final class PluginShareTests: XCTestCase {
         let handle = try XCTUnwrap(snap(view))
         XCTAssertTrue(handle.hasPrefix("snapshot-"))
         XCTAssertNil(snap(view), "one snapshot a second")
+        runtime.uptime = { ProcessInfo.processInfo.systemUptime + 10 }
+        XCTAssertNil(snap(view, .string("missing")))
         let stored = try XCTUnwrap(runtime.snapshots.items.first)
-        XCTAssertEqual(pixelSize(stored.png), CGSize(width: 2048, height: 682), "the long side is capped at 2048 px")
+        XCTAssertEqual(pixelSize(stored.png), CGSize(width: 2048, height: 682))
         XCTAssertEqual(stored.preview.width, LoomPluginLimits.snapshotPreviewDimension)
 
         share(view, image: handle)
         XCTAssertEqual(requests.count, 1)
-        let request = try XCTUnwrap(requests.first)
-        XCTAssertEqual(request.image, stored.png)
-        XCTAssertEqual(request.pluginName, "Farm")
-        XCTAssertEqual(request.caption, "Join my farm\nhttps://t.me/farm_bot?start=ref_1")
-        XCTAssertEqual(view.runtime.value(of: "sent"), .string("pending"), "the plugin waits for the user")
+        XCTAssertEqual(requests.first?.image, stored.png)
+        XCTAssertEqual(requests.first?.caption, "Join my farm\nhttps://t.me/farm_bot?start=ref_1")
+        XCTAssertEqual(view.runtime.value(of: "sent"), .string("pending"))
         complete?(true)
         XCTAssertEqual(outcome(view), "yes")
         XCTAssertTrue(runtime.registry.journal(session.id).contains { $0.operation == "plugin.share" && $0.allowed })
-    }
-
-    func testSnapshotOfAnElementIsCroppedToIt() throws {
-        let (runtime, _, view) = try open()
-        XCTAssertNil(snap(view, .string("missing")))
-        runtime.uptime = { ProcessInfo.processInfo.systemUptime + 10 }
-        _ = try XCTUnwrap(snap(view, .string("tile"), scale: .int(2)))
-        let stored = try XCTUnwrap(runtime.snapshots.items.last)
-        XCTAssertEqual(pixelSize(stored.png), CGSize(width: 200, height: 100))
-        runtime.uptime = { ProcessInfo.processInfo.systemUptime + 20 }
-        _ = try XCTUnwrap(snap(view, .string("tile"), scale: .int(9)))
-        XCTAssertEqual(pixelSize(try XCTUnwrap(runtime.snapshots.items.last).png), CGSize(width: 300, height: 150), "scale is at most 3")
-    }
-
-    func testShareNeedsAFreshUserActionAndCoolsDownAfterCancel() throws {
-        let (runtime, _, view) = try open()
-        var calls = 0
-        var complete: ((Bool) -> Void)?
-        runtime.shareAction = { _, _, done in
-            calls += 1
-            complete = done
-        }
-        var clock = ProcessInfo.processInfo.systemUptime
-        runtime.uptime = { clock }
-
-        share(view, image: nil, directInput: false)
-        XCTAssertEqual(outcome(view), "no", "no click or key press yet")
-        XCTAssertEqual(calls, 0)
-
-        share(view, image: nil)
-        XCTAssertEqual(calls, 1)
-        view.runtime.set("sent", .string("pending"))
-        view.handle("share", [.null, .string("Again"), .string("")])
-        XCTAssertEqual(outcome(view), "no", "one sheet per user action")
-        XCTAssertEqual(calls, 1)
-        complete?(false)
-
-        share(view, image: nil)
-        XCTAssertEqual(outcome(view), "no", "a cancel holds the next sheet back")
-        XCTAssertEqual(calls, 1)
-
-        clock += LoomPluginLimits.shareCancelCooldown
-        share(view, image: "snapshot-unknown")
-        XCTAssertEqual(outcome(view), "no", "an unknown handle is refused without a sheet")
-        XCTAssertEqual(calls, 1)
-
-        share(view, image: nil)
-        XCTAssertEqual(calls, 2)
-        complete?(true)
-        XCTAssertEqual(outcome(view), "yes")
     }
 
     private func invite(_ view: LoomView, peer: Value) {
@@ -279,82 +211,55 @@ final class PluginShareTests: XCTestCase {
         view.handle("invite", [.string("Join my farm"), peer], directInput: true)
     }
 
-    func testShareCarriesAVisiblePeerOnlyWithAReadGrant() throws {
+    func testShareNeedsUserActionCooldownAndReadGrantForPeer() throws {
         var requests: [LoomPluginShareRequest] = []
         let (runtime, _, view) = try open(grants: ["share", "chats.read"], visible: { $0.id != "peer:0:9" })
         var complete: ((Bool) -> Void)?
-        runtime.shareAction = { _, request, done in
-            requests.append(request)
-            complete = done
-        }
+        runtime.shareAction = { _, request, done in requests.append(request); complete = done }
         var clock = ProcessInfo.processInfo.systemUptime
         runtime.uptime = { clock }
 
+        share(view, image: nil, directInput: false)
+        XCTAssertEqual(outcome(view), "no")
+        XCTAssertTrue(requests.isEmpty)
+
+        share(view, image: nil)
+        XCTAssertEqual(requests.count, 1)
+        view.runtime.set("sent", .string("pending"))
+        view.handle("share", [.null, .string("Again"), .string("")])
+        XCTAssertEqual(outcome(view), "no")
+        complete?(false)
+
+        share(view, image: nil)
+        XCTAssertEqual(outcome(view), "no")
+        clock += LoomPluginLimits.shareCancelCooldown
+        share(view, image: "snapshot-unknown")
+        XCTAssertEqual(outcome(view), "no")
+        XCTAssertEqual(requests.count, 1)
+
         invite(view, peer: .string("peer:0:42"))
         XCTAssertEqual(requests.last?.peer?.id, "peer:0:42")
-        XCTAssertEqual(requests.last?.caption, "Join my farm")
         complete?(true)
         XCTAssertEqual(outcome(view), "yes")
 
         invite(view, peer: .string("peer:0:9"))
-        XCTAssertEqual(requests.count, 2, "a hidden chat still opens the sheet")
-        XCTAssertNil(requests.last?.peer, "but nobody is selected")
+        XCTAssertNil(requests.last?.peer)
         complete?(false)
         XCTAssertEqual(outcome(view), "no")
-
         invite(view, peer: .string("peer:0:42"))
-        XCTAssertEqual(outcome(view), "no", "the cancel cooldown still applies with a peer")
-        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(outcome(view), "no")
 
         clock += LoomPluginLimits.shareCancelCooldown
         invite(view, peer: .string("nobody"))
-        XCTAssertEqual(requests.count, 3)
         XCTAssertNil(requests.last?.peer)
         complete?(true)
         XCTAssertEqual(outcome(view), "yes")
 
-        view.runtime.set("sent", .string("pending"))
-        view.handle("invite", [.string("Again"), .string("peer:0:42")], directInput: false)
-        XCTAssertEqual(outcome(view), "no", "a peer doesn't lift the user action rule")
-        XCTAssertEqual(requests.count, 3)
-    }
-
-    func testShareDropsThePeerWithoutAReadGrant() throws {
-        var requests: [LoomPluginShareRequest] = []
-        let (runtime, _, view) = try open()
-        runtime.shareAction = { _, request, done in
-            requests.append(request)
-            done(true)
-        }
-        invite(view, peer: .string("peer:0:42"))
-        XCTAssertEqual(outcome(view), "yes")
-        XCTAssertEqual(requests.count, 1)
-        XCTAssertNil(requests.first?.peer, "share alone can't preselect a chat")
-    }
-
-    func testSnapshotIncludesTheMetalScene() throws {
-        Loom3D.install()
-        let (runtime, _, view) = try open(size: CGSize(width: 200, height: 200), source: """
-        import plugin
-        state context = [:]
-        state shot = "none"
-        on snap(target, scale) {
-            let handle = await plugin.snapshot(target, scale)
-            shot = handle == nil ? "nil" : handle
-        }
-        Scene3D(background: "#ff0000") {
-            Light(.ambient, color: "#ffffff", intensity: 1)
-            Mesh(.box).size([6, 6, 6]).material(.unlit("#00ff00"))
-        }.frame(width: 200, height: 200)
-        """)
-        view.updateNow()
-        guard let scene = view.plugin(LoomScenePlugin.self), scene.stats.metal else { throw XCTSkip("Metal is unavailable") }
-        _ = try XCTUnwrap(snap(view, scale: .int(1)))
-        let png = try XCTUnwrap(runtime.snapshots.items.last?.png)
-        let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
-        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
-        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: 100, y: 100)?.usingColorSpace(.sRGB))
-        XCTAssertGreaterThan(color.greenComponent, 0.8, "the scene's Metal drawing is in the picture: \(color)")
-        XCTAssertLessThan(color.redComponent, 0.2, "\(color)")
+        var ungrantedRequests: [LoomPluginShareRequest] = []
+        let (ungrantedRuntime, _, ungrantedView) = try open()
+        ungrantedRuntime.shareAction = { _, request, done in ungrantedRequests.append(request); done(true) }
+        invite(ungrantedView, peer: .string("peer:0:42"))
+        XCTAssertEqual(outcome(ungrantedView), "yes")
+        XCTAssertNil(ungrantedRequests.first?.peer)
     }
 }

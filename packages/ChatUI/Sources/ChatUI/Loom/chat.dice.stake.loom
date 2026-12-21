@@ -6,19 +6,57 @@ meta height = 300
 meta analytics = "chat.dice_stake"
 meta returnKey = "primary"
 
-import diceStake
+import account
+import format
+import text
+import time
 import ui
 
-state data = ["balance": nil, "balanceLabel": "", "parameters": nil, "presetLabels": [], "minStake": nil, "maxStake": nil, "minLabel": "", "maxLabel": ""] from diceStake.state()
-state previous = nil from diceStake.previousStake()
-state stickerPick = nil from diceStake.sticker()
+state game = nil from account.emojiGame()
+state funds = nil from account.ton()
+state configuredMin = nil from account.config("ton_stakedice_stake_amount_min")
+state configuredMax = nil from account.config("ton_stakedice_stake_amount_max")
+state presets = nil from account.config("ton_stakedice_stake_suggested_amounts")
+state usdRate = nil from account.config("ton_usd_rate")
+state faces = 0
+state clock = 0 from time.now(6000, faces > 1)
 state sticker = nil
 state stake = ""
 state sent = false
 
-func amount() = diceStake.parse(stake)
-func belowMin(a) = a != nil && data.minStake != nil && a < data.minStake
-func aboveMax(a) = a != nil && data.maxStake != nil && a > data.maxStake
+func tonLabel(nanotons) = nanotons == nil ? "" : formatUnits(nanotons, 9, 2, 0, ".", ",")
+func loaded() = game != nil && funds != nil
+func balance() = loaded() && funds.available ? funds.balance : nil
+func minStake() = loaded() && configuredMin != nil ? truncated(configuredMin) : nil
+func maxStake() = loaded() && configuredMax != nil ? truncated(configuredMax) : nil
+func minLabel() = tonLabel(minStake())
+func maxLabel() = tonLabel(maxStake())
+func presetLabels() = loaded() ? map(presets ?? [100000000, 1000000000, 2000000000, 5000000000, 10000000000, 20000000000], x => tonLabel(truncated(x))) : []
+
+func truncated(value) = value < 0 ? ceil(value) : floor(value)
+func parseStake(input) {
+    let value = text.double(input)
+    return value == nil || value == 0 ? nil : truncated(value * 1000000000)
+}
+func charAt(s, i) = i < count(s) ? substring(s, i, i + 1) : ""
+func significant(c) = c != "" && c != "0" && c != "."
+func trimCents(s) {
+    let point = indexOf(s, ".")
+    let end = point < 0 ? count(s) : significant(charAt(s, point + 2)) ? point + 3 : significant(charAt(s, point + 1)) ? point + 2 : point
+    return end >= count(s) ? s : substring(s, 0, end)
+}
+func usdLabel(input) {
+    let value = format.double((text.double(input) ?? 0) * (usdRate ?? 3))
+    return value == nil ? nil : trimCents(value)
+}
+func nextSticker(seed, current) {
+    let face = 1 + random(seed, faces - 1)
+    let other = faces > 2 ? 1 + random(seed + 1, faces - 2) : nil
+    return face == current && other != nil ? (other >= current ? other + 1 : other) : face
+}
+func amount() = parseStake(stake)
+func belowMin(a) = a != nil && minStake() != nil && a < minStake()
+func aboveMax(a) = a != nil && maxStake() != nil && a > maxStake()
 
 func diceMultipliers(parameters) = parameters == nil ? [] : (count(parameters) < 7 ? [0, 300, 600, 1300, 1600, 2000, 20000] : parameters)
 
@@ -32,35 +70,34 @@ func streakSpans(text) {
     let marker = indexOf(text, "🤡")
     return marker < 0 ? [["text": text]] : [
         ["text": substring(text, 0, marker)],
-        ["text": "🤡", "emoji": "diceStake:side:6"],
+        ["text": "🤡", "image": "diceStake:side:6"],
         ["text": substring(text, marker + 1)]
     ]
 }
 
+on appear() { if faces > 1 && sticker == nil { sticker = nextSticker(floor(clock / 6), nil) } }
+
+on facesLoaded() { if faces > 1 { sticker = nextSticker(floor(clock / 6), sticker) } }
+
 on change(name) {
-    if name == "previous" && previous != nil {
-        stake = previous
+    if name == "game" && game.previousStake != nil {
+        stake = tonLabel(game.previousStake)
     }
-    if name == "stickerPick" && stickerPick != nil {
-        let other = stickerPick.other
-        if stickerPick.sequence > 1 && stickerPick.face == sticker && other != nil {
-            sticker = other >= sticker ? other + 1 : other
-        } else {
-            sticker = stickerPick.face
-        }
+    if name == "clock" && faces > 1 {
+        sticker = nextSticker(floor(clock / 6), sticker)
     }
 }
 
 on input(id, text) {
-    let a = diceStake.parse(text)
+    let a = parseStake(text)
     if belowMin(a) {
         ui.shake("stake")
-        ui.toast(l10n("DiceRoll.MinStake", data.minLabel))
-        stake = data.minLabel
+        ui.toast(l10n("DiceRoll.MinStake", minLabel()))
+        stake = minLabel()
     } else if aboveMax(a) {
         ui.shake("stake")
-        ui.toast(l10n("DiceRoll.MaxStake", data.maxLabel))
-        stake = data.maxLabel
+        ui.toast(l10n("DiceRoll.MaxStake", maxLabel()))
+        stake = maxLabel()
     }
 }
 
@@ -69,70 +106,40 @@ on preset(label) { stake = label }
 on primary() {
     let a = amount()
     if belowMin(a) {
-        ui.toast(l10n("DiceRoll.MinStake", data.minLabel))
+        ui.toast(l10n("DiceRoll.MinStake", minLabel()))
     } else if aboveMax(a) {
-        ui.toast(l10n("DiceRoll.MaxStake", data.maxLabel))
-    } else if a != nil && data.balance != nil && data.balance < a {
-        diceStake.topUp(a - data.balance)
+        ui.toast(l10n("DiceRoll.MaxStake", maxLabel()))
+    } else if a != nil && balance() != nil && balance() < a {
+        ui.open("ton.add_funds", ["tonAmount": a - balance()], "modal")
     } else if !sent {
         sent = true
-        diceStake.send(a)
+        emit("send", a)
         ui.done()
     }
 }
 
 component DiceCell(index, multiplier) {
     let label = diceReturnLabel(multiplier)
-    VStack(spacing: 6, alignment: .center) {
-        HStack(spacing: 4) {
-            if index == 6 {
-                Image("diceStake:side:6").frame(width: 24, height: 24)
-                Image("diceStake:side:6").frame(width: 24, height: 24)
-                Image("diceStake:side:6").frame(width: 24, height: 24)
-            } else {
-                Image("diceStake:side:\(index + 1)").frame(width: 30, height: 30)
-            }
-        }.accessibility(role: "none")
-        Text(label).font(size: 13, weight: "medium").color(.text).lineLimit(1)
-    }.padding(v: 10).fillHeight().accessibility(label, role: "staticText").id("roll." + index)
+    DiceStakeCell(index: index, multiplier: multiplier, label: label)
 }
 
 component Results(parameters) {
     let multipliers = diceMultipliers(parameters)
-    VStack(spacing: 0) {
+    OutlinedCardColumn {
         HStack(spacing: 0) {
             for multiplier, i in slice(multipliers, 0, 4) key i {
-                if i > 0 { Rect().frame(width: 1).fillHeight().background(.separator) }
+                if i > 0 { Surface(role: .rule, shape: .rectangle) {}.frame(width: 1).fillHeight() }
                 DiceCell(index: i, multiplier: multiplier).grow()
             }
         }.fillWidth()
-        Rect().frame(height: 1).fillWidth().background(.separator)
+        Surface(role: .rule, shape: .rectangle) {}.frame(height: 1).fillWidth()
         HStack(spacing: 0) {
             for multiplier, i in slice(multipliers, 4, 7) key i + 4 {
-                if i > 0 { Rect().frame(width: 1).fillHeight().background(.separator) }
+                if i > 0 { Surface(role: .rule, shape: .rectangle) {}.frame(width: 1).fillHeight() }
                 DiceCell(index: i + 4, multiplier: multiplier).grow()
             }
         }.fillWidth()
-    }.background(.card).cornerRadius(10, curve: "continuous").border(.separator, 1).clip().fillWidth().id("results")
-}
-
-component Presets(labels) {
-    VStack(spacing: 5) {
-        for row, i in chunk(labels, 3) key i {
-            HStack(spacing: 5) {
-                for label in row key label {
-                    Button {
-                        Text {
-                            Span(label + " ")
-                            Span("🤡").emoji("lottie:ton_logo")
-                        }.font(size: 13, weight: "medium").color(.accent).lineLimit(1)
-                    }.spacing(0).justify(.center).pixelCenter("round").frame(height: 30).grow().background("card@0.6").cornerRadius(4)
-                        .pressScale(1.03).pressOpacity(1).accessibility(label + " TON", role: "button").id("preset." + label)
-                        .onTap { emit("preset", label) }
-                }
-            }.fillWidth()
-        }
-    }.padding(v: 5).fillWidth().accessibility(l10n("VoiceOver.Chat.StakeAmounts")).id("presets")
+    }.clip().fillWidth().id("results")
 }
 
 FillScreen(bottom: 0) {
@@ -141,49 +148,44 @@ FillScreen(bottom: 0) {
             VStack(spacing: 0, alignment: .center) {
                 Spacer().frame(height: 10)
                 if sticker != nil {
-                    Image("diceStake:file:\(sticker)").frame(width: 100, height: 100).id("sticker")
+                    Picture(name: "diceStake:file:\(sticker)").frame(width: 100, height: 100).id("sticker")
                 } else {
                     Media("lottie:dice_roll:once").frame(width: 100, height: 100).id("sticker")
                 }
                 Spacer().frame(height: 10)
                 HStack(spacing: 5) {
-                    Text(l10n("DiceRoll.EmojiStake")).font(size: 15, weight: "medium").color(.text)
-                    Text { Span(" BETA ").badge(.accent).color(.accentText).size(11).weight("bold") }.offset(y: -1)
+                    Label(text: l10n("DiceRoll.EmojiStake"), role: .heading)
+                    BetaBadge().offset(y: -1)
                 }.pixelCenter("round").id("title")
                 Spacer().frame(height: 10)
-                Text(l10n("DiceRoll.EmojiStakeDescription")).font(.body).color(.listGray).textAlign(.center).padding(h: pageInset).fillWidth().id("info")
+                Label(text: l10n("DiceRoll.EmojiStakeDescription"), role: .primary, tone: .muted).textAlign(.center).padding(h: pageInset).fillWidth().id("info")
                 Spacer().frame(height: 10)
             }.fillWidth()
             HStack(spacing: 0) {
-                ImageButton(image: "icon.glassClose", width: 36, height: 36, radius: 18, scale: 1.03)
-                    .glass(radius: 18).accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }.id("dismiss")
+                SheetIconButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }.id("dismiss")
                 Spacer()
-                if data.balance != nil {
-                    Text {
-                        Span(l10n("Star.Purchase.Balance", ""))
-                        Span("🤡").emoji("lottie:ton_logo").color(.accent)
-                        Span(" " + data.balanceLabel)
-                    }.font(.body).color(.text).lineLimit(1).id("balance")
+                if balance() != nil {
+                    TonBalanceText(prefix: l10n("Star.Purchase.Balance", ""), amount: tonLabel(balance())).lineLimit(1).id("balance")
                 }
             }.padding(top: 10, leading: 10, trailing: 12).fillWidth()
         }.fillWidth()
         SectionGap().frame(height: 10)
         VStack(spacing: 0, alignment: .leading) { Header(text: l10n("DiceRoll.ResultsAndReturns")) }.fillWidth()
-        VStack(spacing: 0) { Results(parameters: data.parameters) }.padding(h: pageInset).fillWidth()
-        Text(spans: streakSpans(l10n("DiceRoll.StreakResetInfo", "🤡"))).font(.body).color(.listGray)
+        VStack(spacing: 0) { Results(parameters: loaded() ? game.parameters : nil) }.padding(h: pageInset).fillWidth()
+        RichLabel(spans: streakSpans(l10n("DiceRoll.StreakResetInfo", "🤡")), role: .primary, tone: .muted)
             .padding(leading: headerInset, top: 4, bottom: 6, trailing: 34).fillWidth().id("streak")
         SectionGap().frame(height: 20)
         Card(trailing: 0) {
             HStack(spacing: 10) {
-                Text { Span("🤡").emoji("lottie:ton_logo") }.color(.accent).accessibility(role: "none")
-                TextField(l10n("DiceRoll.EnterStakePlaceholder"), text: $stake).allow("[0-9.]").id("stake").fillWidth()
+                TonGlyph().accessibility(role: "none")
+                AllowedInputField(placeholder: l10n("DiceRoll.EnterStakePlaceholder"), text: $stake, allow: "[0-9.]", id: "stake").fillWidth()
                     .onChange { emit("input", "stake", newValue) }.onTap { emit("primary") }
-                let usd = diceStake.usd(stake)
-                Text(usd == nil ? nil : "~" + usd).font(size: 12).color(.secondary).lineLimit(1).id("usd")
+                let usd = usdLabel(stake)
+                Label(text: usd == nil ? nil : "~" + usd, role: .callout, tone: .secondary).lineLimit(1).id("usd")
             }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth()
         }
         SectionGap().frame(height: 10)
-        VStack(spacing: 0) { Presets(labels: data.presetLabels) }.padding(h: pageInset).fillWidth()
+        VStack(spacing: 0) { DiceStakePresets(labels: presetLabels()) }.padding(h: pageInset).fillWidth()
         SectionGap()
     }.fillWidth()
 }

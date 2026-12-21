@@ -1,0 +1,18 @@
+import sectionsBar
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state data = ["titles": [], "selected": 0, "label": ""] from sectionsBar.tabs()
+state position = 0 from sectionsBar.position()
+
+func tabOptions(titles) = map(titles, (title, index) => ["id": str(index), "title": title])
+
+on select(index) { if data.titles[index] != nil { sectionsBar.select(index) } }
+
+ZStack {
+    HStack(spacing: 0) {
+        SegmentPicker(titles: tabOptions(data.titles), selected: data.selected, position: position).id("tabs")
+    }.justify(.center).padding(h: 30).fillWidth()
+        .accessibility(data.label != "" ? data.label : nil, role: "tabGroup")
+}.fillWidth().fillHeight()

@@ -181,29 +181,15 @@ on cancel() {
 }
 
 component CropGlassIcon(id, image, label) {
-    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
-        .glass(radius: 999, appearance: "dark", interactive: true)
+    CanvasAction(variant: .overlay, image: image)
         .id(id)
         .accessibility(label, role: "button")
 }
 
-component CropRoundIcon(id, image, label, fill, opacity = 1) {
-    ImageButton(image: image, width: 40, height: 40, radius: 20, scale: 1.03, hardImage: true)
-        .background(fill, opacity: opacity)
+component CropRoundIcon(id, image, label, kind) {
+    CanvasAction(variant: .tool, image: image, kind: kind)
         .id(id)
         .accessibility(label, role: "button")
-}
-
-component CropDim(x, y, w, h) {
-    Rect().fill("#000000", opacity: 0.8).frame(width: w, height: h).margin(leading: x, top: y)
-}
-
-component CropLine(x, y, w, h) {
-    Rect().fill("#ffffff").frame(width: w, height: h).offset(x: x, y: y)
-}
-
-component CropBar(x, y, w, h) {
-    Rect().fill("#ffffff").frame(width: w, height: h).margin(leading: x, top: y)
 }
 
 component CropBox() {
@@ -211,42 +197,9 @@ component CropBox() {
     let H = fitHeight()
     let r = current(W, H)
     let hr = highlighted(r, W, H)
-    let right = hr.x + hr.w - 20 + 2 + 2
-    let bottom = hr.y + hr.h - 20 + 2 + 2
     ZStack(alignment: .topLeading) {
-        Image(stillImage()).contentMode("stretch").frame(width: W, height: H)
-        CropDim(x: 0, y: 0, w: W, h: hr.y)
-        CropDim(x: 0, y: hr.y + hr.h, w: W, h: H - (hr.y + hr.h))
-        CropDim(x: 0, y: hr.y, w: hr.x, h: hr.h)
-        CropDim(x: hr.x + hr.w, y: hr.y, w: W - (hr.x + hr.w), h: hr.h)
-        ZStack(alignment: .topLeading) {
-            CropLine(x: 0, y: 0, w: hr.w + 1, h: 1)
-            CropLine(x: 0, y: hr.h, w: hr.w + 1, h: 1)
-            CropLine(x: 0, y: 1, w: 1, h: hr.h - 1)
-            CropLine(x: hr.w, y: 1, w: 1, h: hr.h - 1)
-        }
-            .frame(width: hr.w + 1, height: hr.h + 1)
-            .offset(x: hr.x - 0.5, y: hr.y - 0.5)
-            .id("crop-border")
-        ZStack(alignment: .topLeading) {
-            CropBar(x: hr.x, y: hr.y, w: 2, h: 20)
-            CropBar(x: hr.x, y: hr.y, w: 20, h: 2)
-            CropBar(x: right + 18, y: hr.y, w: 2, h: 20)
-            CropBar(x: right, y: hr.y, w: 20, h: 2)
-            CropBar(x: hr.x, y: bottom, w: 2, h: 20)
-            CropBar(x: hr.x, y: bottom + 18, w: 20, h: 2)
-            CropBar(x: right + 18, y: bottom, w: 2, h: 20)
-            CropBar(x: right, y: bottom + 18, w: 20, h: 2)
-            if hr.w >= 64 {
-                CropBar(x: hr.x + floor(hr.w / 2) - 8, y: hr.y, w: 20, h: 2)
-                CropBar(x: hr.x + floor(hr.w / 2) - 8, y: bottom + 18, w: 20, h: 2)
-            }
-            if hr.h >= 64 {
-                CropBar(x: hr.x, y: hr.y + floor(hr.h / 2) - 8, w: 2, h: 20)
-                CropBar(x: right + 18, y: hr.y + floor(hr.h / 2) - 8, w: 2, h: 20)
-            }
-        }
-            .frame(width: W + 4, height: H + 4)
+        Picture(name: stillImage()).contentMode("stretch").frame(width: W, height: H)
+        CropFrame(width: W, height: H, rect: hr, id: "crop", midHandles: true)
             .offset(x: -2, y: -2)
     }
         .frame(width: W, height: H)
@@ -273,20 +226,20 @@ VStack(spacing: 0, alignment: .center) {
 
     ZStack {
         HStack(spacing: 0) {
-            CropRoundIcon(id: "cancel", image: "canvas:close", label: l10n("VoiceOver.Common.Cancel"), fill: "#ffffff", opacity: 0.15)
+            CropRoundIcon(id: "cancel", image: "glyph:close", label: l10n("VoiceOver.Common.Cancel"), kind: "cancel")
                 .onTap { emit("cancel") }
             Spacer()
-            CropRoundIcon(id: "done", image: "canvas:check", label: l10n("VoiceOver.Common.Done"), fill: "accent")
+            CropRoundIcon(id: "done", image: "glyph:check", label: l10n("VoiceOver.Common.Done"), kind: "done")
                 .onTap { emit("done") }
         }
             .frame(width: rowWidth(), height: 40)
 
         HStack(spacing: 10) {
-            CropGlassIcon(id: "rotate", image: "canvas:videoRotate", label: l10n("VoiceOver.Common.Rotate"))
+            CropGlassIcon(id: "rotate", image: "theme:Icon_EditVideoRotate:white", label: l10n("VoiceOver.Common.Rotate"))
                 .onTap { emit("rotate") }
-            CropGlassIcon(id: "mirror", image: mirrored ? "canvas:videoFlip:on" : "canvas:videoFlip", label: l10n("VoiceOver.Common.Flip"))
+            CropGlassIcon(id: "mirror", image: mirrored ? "theme:Icon_EditVideoFlip:#2ea6ff" : "theme:Icon_EditVideoFlip:white", label: l10n("VoiceOver.Common.Flip"))
                 .onTap { emit("mirror") }
-            CropGlassIcon(id: "aspect", image: aspect != "none" ? "canvas:videoAspect:on" : "canvas:videoAspect", label: l10n("VoiceOver.Common.AspectRatio"))
+            CropGlassIcon(id: "aspect", image: aspect != "none" ? "theme:Icon_EditVideoAspect:#2ea6ff" : "theme:Icon_EditVideoAspect:white", label: l10n("VoiceOver.Common.AspectRatio"))
                 .onTap { emit("aspectTap") }
         }
             .frame(height: 40)

@@ -8,16 +8,32 @@ import LoomTelegramAPI
 import LoomUI
 
 public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
-    private static let preludeCache = LoomCompiler.PreludeCache()
+    private static let preludeCache = LoomCompiler.PreludeCache(capacity: 2)
     private static let addonPreludeCache = LoomCompiler.PreludeCache()
     public static let stackSize = 64 * 1024 * 1024
+
+    public override init() {
+        LoomTelegramModules.register()
+        super.init()
+    }
+
+    public func editSource(_ source: Data, edit: Data, reply: @escaping (Data?, String?) -> Void) {
+        guard source.count <= LoomCompilerXPCInterface.maximumSourceBytes, edit.count <= 1 << 20,
+              let text = String(data: source, encoding: .utf8), let fields = try? JSONDecoder().decode([String: String].self, from: edit) else {
+            return reply(nil, "Invalid structural edit")
+        }
+        let thread = Thread {
+            do { reply(Data(try LoomElementSource.edit(text, fields).utf8), nil) }
+            catch { reply(nil, LoomCompilerXPCInterface.boundedDiagnostic(String(describing: error))) }
+        }
+        start(thread)
+    }
 
     public func parseDeveloperRequest(_ data: Data, reply: @escaping (String?, String?, String?, [String: String]?) -> Void) {
         #if !APP_STORE
         struct Request: Decodable {
             let v: Int
-            let id: String
-            let method: String
+            let id, method: String
             let token: String?
             let params: [String: String]
         }
@@ -25,8 +41,7 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
               request.v == 1, (1...64).contains(request.id.utf8.count), request.method.utf8.count <= 32,
               (request.token?.utf8.count ?? 0) <= 64, request.params.count <= 4,
               request.params.keys.allSatisfy({ $0.utf8.count <= 16 }) else {
-            reply(nil, nil, nil, nil)
-            return
+            return reply(nil, nil, nil, nil)
         }
         reply(request.id, request.method, request.token, request.params)
         #else
@@ -34,9 +49,7 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
         #endif
     }
 
-    public func ping(reply: @escaping (Bool) -> Void) {
-        reply(true)
-    }
+    public func ping(reply: @escaping (Bool) -> Void) { reply(true) }
 
     public func compile(_ source: Data, prelude: Data?, trust: Int32, includeTelegramReads: Bool, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void) {
         compileOnWorker(source, prelude: prelude, trust: trust, includeTelegramReads: includeTelegramReads, modules: nil, sourceID: nil, reply: reply)
@@ -123,8 +136,12 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
             let result = LoomCompileSession.run(source, prelude: prelude, trust: trust, modules: modules, sourceID: sourceID, includeTelegramReads: includeTelegramReads, plugin: plugin, widget: widget, report: report)
             reply(result.bytes, result.map, result.warnings, result.message, result.line, result.column)
         }
-        thread.stackSize = LoomCompileSession.stackSize
-        thread.qualityOfService = .userInitiated
+        start(thread, priority: .userInitiated)
+    }
+
+    func start(_ thread: Thread, priority: QualityOfService = .default) {
+        thread.stackSize = Self.stackSize
+        thread.qualityOfService = priority
         thread.start()
     }
 
@@ -135,9 +152,7 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
         guard let text = String(data: source, encoding: .utf8), let rawTrust = UInt8(exactly: trust), let level = LoomTrust(rawValue: rawTrust) else {
             return (nil, nil, nil, "bad request", 0, 0)
         }
-        guard LoomPlatform.allows(plugin ? .user : level) else {
-            return (nil, nil, nil, LoomPlatform.untrustedContentUnavailable, 0, 0)
-        }
+        guard LoomPlatform.allows(plugin ? .user : level) else { return (nil, nil, nil, LoomPlatform.untrustedContentUnavailable, 0, 0) }
         if widget, source.count > LoomWidgetProfile.maximumSourceBytes || source.starts(with: Document.magic) || source.contains(0) {
             return (nil, nil, nil, "widgets require at most 64 KiB of Loom source", 0, 0)
         }
@@ -162,7 +177,8 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
             if widget { try LoomWidgetProfile.validate(document) }
             let bytes = document.encoded()
             guard bytes.count <= LoomCompilerXPCInterface.maximumDocumentBytes else { return (nil, nil, nil, "the compiled screen is too large", 0, 0) }
-            return (bytes, LoomCompilerXPCInterface.encodeSourceMap(map), LoomCompilerXPCInterface.encodeWarnings(warnings), nil, 0, 0)
+            let ranges = LoomCompilerXPCInterface.encodeSourceMap(map)
+            return (bytes, document.symbols?.attaching(to: ranges) ?? ranges, LoomCompilerXPCInterface.encodeWarnings(warnings), nil, 0, 0)
         } catch let e as CompileError {
             report?("error", e.file, e.line, e.column, e.message)
             return (nil, nil, nil, LoomCompilerXPCInterface.boundedDiagnostic(e.message), Int32(clamping: e.line), Int32(clamping: e.column))

@@ -11,10 +11,6 @@ public enum BoundedInflate {
     public static let maximumInputSize = 16 * 1024 * 1024
     public static let maximumOutputSize = 32 * 1024 * 1024
 
-    public static func gunzip(_ data: Data, maximumOutputSize: Int) -> Data? {
-        return decompress(data, format: .gzip, maximumOutputSize: maximumOutputSize)
-    }
-
     public static func decompress(_ data: Data, format: Format = .automatic, maximumOutputSize limit: Int) -> Data? {
         guard !data.isEmpty, data.count <= maximumInputSize, limit >= 0, limit <= maximumOutputSize else {
             return nil

@@ -1,0 +1,63 @@
+test "message stats resolves chart title keys and overview tiles in Loom" {
+    set(data: [
+        "ready": true, "views": 2048, "publicShares": 5, "privateShares": 12,
+        "charts": [
+            ["id": "interactions", "chart": ["id": "interactions", "state": "skeleton", "source": "chart:interactions#1", "seriesCount": 2]],
+            ["id": "reactions", "chart": ["id": "reactions", "state": "unavailable", "source": "chart:reactions#2"]]
+        ],
+        "forwards": []
+    ])
+    expect(element("views").text == "Views 2,048")
+    expect(element("publicShares").text == "Public Shares 5")
+    expect(element("privateShares").text == "Private Shares ≈12")
+    expect(element("interactions").exists)
+    expect(element("reactions").exists)
+}
+
+test "interactionsKind matches base Swift interactionsType fixtures" {
+    expect(interactionsKind(3600) == "twoAxisHourlyStep")
+    expect(interactionsKind(300) == "twoAxis5MinStep")
+    expect(interactionsKind(86400) == "twoAxisStep")
+    expect(interactionsKind(0) == "twoAxisStep")
+    expect(interactionsKind(-1) == "twoAxisStep")
+}
+
+test "empty chart records are omitted in Loom" {
+    set(data: [
+        "ready": true, "views": 100, "publicShares": 0, "privateShares": 3,
+        "charts": [
+            ["id": "interactions", "chart": ["id": "interactions", "state": "empty", "source": ""]],
+            ["id": "reactions", "chart": ["id": "reactions", "state": "skeleton", "source": "chart:reactions#1", "seriesCount": 2]]
+        ],
+        "forwards": []
+    ])
+    expect(!element("interactions").exists)
+    expect(element("reactions").exists)
+}
+
+test "public forwards keep their dates, counters and tap targets" {
+    set(data: [
+        "ready": true, "views": 2048, "publicShares": 2, "privateShares": 0, "charts": [],
+        "forwards": [
+            ["id": "first", "title": "City news", "date": 1795262400, "views": 1234, "reactions": 45, "shares": 2, "avatar": "", "kind": "message"],
+            ["id": "second", "title": "Local news", "date": 1795348800, "views": 210, "reactions": 0, "shares": 0, "avatar": "", "kind": "message"]
+        ]
+    ])
+    expect(element("first").text == "City news Nov 20 1,234 views 45 2")
+    expect(element("second").text == "Local news Nov 20 210 views")
+    tap("first")
+    expectCall("navigate.forward", args: ["first"])
+}
+
+test "the document titles a message or a story" {
+    handle("appear")
+    expect(barTitle == "Stats.MessageTitle")
+    set(isStory: true)
+    handle("appear")
+    expect(barTitle == "Stats.MessageStats.StoryTitle")
+}
+
+test "forward avatars keep their 15 pt placeholder letters" {
+    expect(forwardAvatar("peer:42") == "peer:42:letters:15")
+    expect(forwardAvatar("") == "")
+}

@@ -5,11 +5,10 @@ test "Zero targets can still request deletion and send empty selections" {
     expect(!element("ban").exists)
     expect(button.enabled)
     handle("primary")
-    expectCall("groupMessageModeration.authorize", args: ["authorized", "Delete 0 Messages", "مجموعة طويلة جدًا لاختبار اتجاه الكتابة\n\nDelete", "Done"])
-    handle("authorized", args: ["allowed"])
-    expectCall("groupMessageModeration.apply", args: ["applied", [
+    expectCall("ui.confirmDestructive", args: ["Delete 0 Messages", "مجموعة طويلة جدًا لاختبار اتجاه الكتابة\n\nDelete", "Done"])
+    expectCall("messages.moderate", args: [[
         "delete": true, "spam": false, "history": [], "reactions": [], "ban": [], "banFully": true,
-        "rights": [], "community": false, "creatorIds": []
+        "bans": 268076436, "community": false, "creatorIds": []
     ]])
 }
 
@@ -23,6 +22,14 @@ test "A resolved single author uses the compact RTL name" {
     tap("allReactions")
     expect(history == [])
     expect(reactions == ["90"])
+}
+
+test "Cancelling deletion leaves the selection ready to retry" {
+    scenario("unknown")
+    handle("primary")
+    expectCall("ui.confirmDestructive", count: 1)
+    expectCall("messages.moderate", count: 0)
+    expect(pending == nil && button.enabled && deleteSelected)
 }
 
 test "An unresolved target keeps the singular fallback without author rows" {
@@ -49,6 +56,13 @@ test "Multiple authors keep source order and skip unresolved rows" {
     expect(banned == ["91", "92", "90"])
 }
 
+test "Compact author names fall back to surname, phone or group title" {
+    expect(compactName(["lastName": "Stein", "phone": "123"]) == "Stein")
+    expect(compactName(["phone": "123"]) == "123")
+    expect(compactName(["title": "Announcements"]) == "Announcements")
+    expect(authorTitle(["deleted": true]) == "Deleted Account")
+}
+
 test "A reaction uses its own title and keeps independent author actions" {
     scenario("reaction")
     expect(modalTitle == "Delete 1 Reaction")
@@ -61,10 +75,9 @@ test "A reaction uses its own title and keeps independent author actions" {
     expect(history == [])
     expect(reactions == ["90"])
     handle("primary")
-    handle("authorized", args: ["allowed"])
-    expectCall("groupMessageModeration.apply", args: ["applied", [
+    expectCall("messages.moderate", args: [[
         "delete": false, "spam": false, "history": [], "reactions": ["90"], "ban": [], "banFully": true,
-        "rights": [33554432, 4, 131072, 524288, 1048576, 16, 4194304, 16777216, 8388608, 2097152, 128, 256, 134217728],
+        "bans": 67142656,
         "community": false, "creatorIds": []
     ]])
 }
@@ -79,13 +92,28 @@ test "Default bans disable their rows and embed links still depend on text" {
     tap("permission.128")
     expect(element("permission.media").text == "Send Media 9/10")
     handle("primary")
-    expectCall("groupMessageModeration.authorize", args: ["authorized", "Delete 1 Messages", "مجموعة طويلة جدًا لاختبار اتجاه الكتابة\n\nDone", "Done"])
-    handle("authorized", args: ["allowed"])
-    expectCall("groupMessageModeration.apply", args: ["applied", [
+    expectCall("ui.confirmDestructive", args: ["Delete 1 Messages", "مجموعة طويلة جدًا لاختبار اتجاه الكتابة\n\nDone", "Done"])
+    expectCall("messages.moderate", args: [[
         "delete": true, "spam": false, "history": [], "reactions": [], "ban": ["90"], "banFully": false,
-        "rights": [4, 131072, 524288, 1048576, 16, 4194304, 16777216, 8388608, 2097152, 256, 134217728],
+        "bans": 100697216,
         "community": false, "creatorIds": []
     ]])
+}
+
+test "The checklist arrow expands media without changing any granted rights" {
+    set(pageLayout: "checklist")
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(element("permission.131072").disabled)
+    expect(element("permission.media").text == "Send Media 10/10")
+    tap("expand.permission.media")
+    expect(element("permission.524288").disabled)
+    expect(element("permission.media").text == "Send Media 10/10")
+    tap("permission.128")
+    expect(element("permission.media").text == "Send Media 9/10")
+    tap("expand.permission.media")
+    expect(!element("permission.128").exists)
+    expect(element("permission.media").text == "Send Media 9/10")
 }
 
 test "Community warning keeps creator order and omits unavailable chat details" {
@@ -93,16 +121,38 @@ test "Community warning keeps creator order and omits unavailable chat details" 
     expect(element("community").visible)
     tap("community")
     handle("primary")
-    handle("authorized", args: ["allowed"])
     expectCall("ui.confirm", args: [
         "communityConfirmed", "Warning",
         "Banning سارة صاحبة الاسم الطويل جدًا will also remove 3 of their chats from the community.\n\nمجموعة · 19 members\nChat", "Ban"
     ])
-    expectCall("groupMessageModeration.apply", count: 0)
+    expectCall("messages.moderate", count: 0)
     handle("communityConfirmed")
-    expectCall("groupMessageModeration.apply", args: ["applied", [
+    expectCall("messages.moderate", args: [[
         "delete": true, "spam": false, "history": [], "reactions": [], "ban": [], "banFully": true,
-        "rights": [33554432, 4, 131072, 524288, 1048576, 16, 4194304, 16777216, 8388608, 2097152, 128, 256, 134217728],
+        "bans": 67142656,
         "community": true, "creatorIds": ["901", "902", "903"]
     ]])
+}
+
+test "The shared rights module names, orders and links the permissions" {
+    expect(rightIds() == [33554432, 4, 32768, 131072, 67108864, 1024, 524288, 1048576, 16, 4194304, 16777216, 8388608, 2097152, 128, 256, 134217728])
+    expect(permissionTitle(["id": 33554432, "kind": "text"]) == "Send Messages")
+    expect(permissionTitle(groupRights()[1]) == "Send Media")
+}
+
+test "Forum groups add the topics right" {
+    scenario("many")
+    expect(count(groupRights()) == 7 && groupRights()[5].id == 262144)
+    expect(permissionTitle(groupRights()[5]) == "Create Topics")
+    expect(bannedMask() == 67535872)
+}
+
+test "Restricting partially lists the rights and banning fully hides them" {
+    set(pageLayout: "automatic")
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(element("permission.33554432").exists)
+    expect(element("permission.media").exists)
+    handle("link", args: ["full"])
+    expect(!element("permission.33554432").exists)
 }

@@ -2,10 +2,9 @@ import Cocoa
 import FoundationUtils
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
-import GIFPlayer
+import TelegramMedia
 import TelegramTheme
 
 final class InstantPageGifLayer: LoomHostedLayer {
@@ -19,11 +18,11 @@ final class InstantPageGifLayer: LoomHostedLayer {
     private weak var observedWindow: NSWindow?
     private var observers: [NSObjectProtocol] = []
 
-    init(postbox: Postbox, file: TelegramMediaFile) {
+    init(engine: TelegramEngine, file: TelegramMediaFile) {
         layer.addSublayer(surface.layer)
-        let signal: Signal<AVGifData?, NoError> = postbox.mediaBox.resourceData(file.resource)
+        let signal: Signal<AVGifData?, NoError> = engine.resources.data(resource: EngineMediaResource(file.resource))
             |> deliverOnResourceQueue
-            |> map { data in data.complete ? AVGifData.dataFrom(data.storagePath) : nil }
+            |> map { data in data.isComplete ? AVGifData.dataFrom(data.storagePath) : nil }
             |> deliverOnMainQueue
         dataDisposable.set(signal.start(next: { [weak self] data in
             self?.data = data

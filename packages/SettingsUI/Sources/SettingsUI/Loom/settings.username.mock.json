@@ -1,0 +1,14 @@
+{
+  "state": {"usernames": {"username": "ada", "items": [
+    {"username": "ada", "active": true, "editable": true},
+    {"username": "ada_l", "active": true, "editable": false},
+    {"username": "lovelace", "active": false, "editable": false}
+  ]}, "name": "ada", "seeded": true},
+  "scenarios": {
+    "invalid": {"state": {"name": "ad", "query": "ad", "check": {"username": "ad", "kind": "invalidFormat", "format": "tooShort"}}},
+    "taken": {"theme": "dark", "state": {"name": "adal", "query": "adal", "check": {"username": "adal", "kind": "availability", "availability": "purchaseAvailable"}}},
+    "available": {"state": {"name": "adanew", "query": "adanew", "check": {"username": "adanew", "kind": "availability", "availability": "available"}}},
+    "checking": {"state": {"name": "adax", "query": "adax", "check": {"username": "adax", "kind": "checking"}}},
+    "single": {"state": {"usernames": {"username": "", "items": []}, "name": ""}}
+  }
+}

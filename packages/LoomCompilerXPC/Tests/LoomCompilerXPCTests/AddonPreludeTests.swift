@@ -55,12 +55,16 @@ final class AddonPreludeTests: XCTestCase {
         InputError(text: status)
         ErrorLabel(text: status, shown: status != "")
         HStack(spacing: 10) {
+            ButtonSpinner()
+            ButtonLoading(loading: notify) { Text("Save") }
             TextButton(title: "Open", padH: 20, height: 30, background: "accent", color: "accentText", radius: 15).onTap { status = "button" }.id("textButton")
             ImageButton(image: "icon.menuMore", width: 30, height: 30).id("imageButton")
             GlassButton(image: "icon.glassClose", size: 36).id("glassButton")
         }.padding(h: 20)
         ModalWideButton(title: "Save", color: "accentText", background: "accent").margin(h: 20, top: 10).id("save")
         RowLoading()
+        RowTrailing(pending: notify) { RowNext() }
+        RowSpinner()
     }
     """
 
@@ -78,18 +82,21 @@ final class AddonPreludeTests: XCTestCase {
 
     func testTheSubsetComesFromTheTelegramPreludeAndDropsMarkdownLinks() throws {
         let declared = LoomAddonPrelude.declarations(LoomAddonPrelude.source)
-        XCTAssertEqual(Set(declared.keys), Set(LoomAddonPrelude.components).union(LoomAddonPrelude.addonOnly))
+        let dependencies = ["StepControl", "Icon", "ListSectionGap", "ListSectionHeader", "ListCard", "ListRowFrame", "ListRowTitle", "ListRowTitleDesc", "RowAccessory", "TextButtonFrame", "IconButtonFrame", "FieldFrame", "TextFieldFrame", "SavedMessagesAvatar", "PaidStarsBadge"]
+        XCTAssertEqual(Set(declared.keys), Set(LoomAddonPrelude.components).union(LoomAddonPrelude.addonOnly).union(dependencies))
+        XCTAssertEqual(LoomAddonPrelude.signatures().count, LoomAddonPrelude.components.count + LoomAddonPrelude.addonOnly.count)
         XCTAssertTrue(LoomAddonPrelude.declarations(LoomPrelude.telegram)["Composer"] == nil, "Composer exists only for add-ons")
         let telegram = LoomAddonPrelude.declarations(LoomPrelude.telegram)
-        let withDroppedStatements = ["PeerRow", "ModalWideButtonBody"]
-        for name in LoomAddonPrelude.components where !(["Header", "Footer"] + withDroppedStatements).contains(name) {
+        let withDroppedStatements = ["PeerRow", "ModalWideButtonBody", "ButtonSpinner"]
+        for name in LoomAddonPrelude.components + dependencies where !(["ListSectionHeader", "Footer"] + withDroppedStatements).contains(name) {
             XCTAssertEqual(declared[name], telegram[name], name)
         }
         for name in withDroppedStatements {
             let full = Set(try XCTUnwrap(telegram[name]).components(separatedBy: "\n"))
             XCTAssertTrue(Set(try XCTUnwrap(declared[name]).components(separatedBy: "\n")).isSubset(of: full), name)
         }
-        for name in ["Header", "Footer"] {
+        XCTAssertTrue(try XCTUnwrap(declared["ButtonSpinner"]).contains("InfiniteProgress("))
+        for name in ["ListSectionHeader", "Footer"] {
             let text = try XCTUnwrap(declared[name])
             XCTAssertFalse(text.contains(".markdown"), text)
             XCTAssertFalse(text.contains(".onLink"), text)
@@ -98,6 +105,19 @@ final class AddonPreludeTests: XCTestCase {
         XCTAssertFalse(LoomAddonPrelude.source.contains("l10n("))
         XCTAssertFalse(LoomAddonPrelude.source.contains("Media("))
         XCTAssertFalse(LoomAddonPrelude.source.contains("import "))
+    }
+
+    func testMultilineConstantsStayIntactBetweenComponents() throws {
+        let source = LoomAddonPrelude.build("""
+        component Screen() { content }
+        let colors = [
+            "base": "text",
+            "link": "accent"
+        ]
+        component Header(text) { Text(text).color(colors["base"]) }
+        """)
+        let document = try LoomCompiler.compile("Header(text: \"Title\")", prelude: source, libraries: LoomWidgetProfile.libraries, trust: .untrusted)
+        try LoomWidgetProfile.validate(document)
     }
 
     func testEveryComponentValidatesUnderThePluginAndWidgetProfiles() throws {
@@ -111,7 +131,7 @@ final class AddonPreludeTests: XCTestCase {
         }
         let used = Set(LoomAddonPrelude.components)
         let mentioned = used.filter { Self.settings.contains($0 + "(") || Self.settings.contains($0 + " {") || Self.states.contains($0 + "(") || Self.states.contains($0 + " {") }
-        XCTAssertEqual(used.subtracting(mentioned).subtracting(["ModalWideButtonBody", "SegmentText"]), [])
+        XCTAssertEqual(used.subtracting(mentioned).subtracting(["ModalWideButtonBody", "SegmentText", "RowSpinner", "RowTrailing", "ButtonSpinner", "ButtonLoading"]), [])
     }
 
     func testEveryAddonDesignSnippetCompilesAndValidatesAsAnAddon() throws {

@@ -1,11 +1,12 @@
-import IdentifiedEquatable
+import Strings
 import Cocoa
 import CoreMedia
 import SwiftSignalKit
 import TelegramCore
 import ColorPalette
 import Postbox
-import TGUIKit
+import LoomAppKit; import Colors; import ColorEquality
+import LoomUI
 import ThemeSettings
 import FoundationUtils
 
@@ -15,49 +16,43 @@ public enum ThemeSource : Equatable {
 }
 
 private final class WallpaperCachedRecord {
-    public let mode:TableBackgroundMode
-    public let cost: Int
-    public init(mode:TableBackgroundMode) {
+    let mode: TableBackgroundMode
+    let cost: Int
+
+    init(mode: TableBackgroundMode) {
         self.mode = mode
+        let image: NSImage
         switch mode {
-        case let .background(image, _, _, _, _), let .tiled(image):
-            if let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                let bytes = bitmap.bytesPerRow.multipliedReportingOverflow(by: bitmap.height)
-                self.cost = bytes.overflow ? Int.max : bytes.partialValue
-            } else {
-                self.cost = 0
-            }
+        case let .background(value, _, _, _), let .tiled(value): image = value
         default:
-            self.cost = 0
+            cost = 0
+            return
         }
+        guard let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            cost = 0
+            return
+        }
+        let bytes = bitmap.bytesPerRow.multipliedReportingOverflow(by: bitmap.height)
+        cost = bytes.overflow ? Int.max : bytes.partialValue
     }
 }
 
 private final class WeakWallpaperCachedRecord {
-    public let restoreMode: () -> TableBackgroundMode?
+    let restoreMode: () -> TableBackgroundMode?
 
-    public init?(mode: TableBackgroundMode) {
+    init?(mode: TableBackgroundMode) {
         switch mode {
-        case let .background(image, intensity, colors, rotation, metadata):
-            self.restoreMode = { [weak image] in
-                guard let image = image else {
-                    return nil
-                }
-                return .background(image: image, intensity: intensity, colors: colors, rotation: rotation, metadata: metadata)
+        case let .background(image, intensity, colors, rotation):
+            restoreMode = { [weak image] in
+                image.map { .background(image: $0, intensity: intensity, colors: colors, rotation: rotation) }
             }
         case let .tiled(image):
-            self.restoreMode = { [weak image] in
-                guard let image = image else {
-                    return nil
-                }
-                return .tiled(image: image)
-            }
+            restoreMode = { [weak image] in image.map { .tiled(image: $0) } }
         default:
             return nil
         }
     }
 }
-
 
 public enum AppearanceThumbSource : Int32 {
     case general
@@ -67,11 +62,9 @@ public enum AppearanceThumbSource : Int32 {
 public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
     case avatar(PeerId, TelegramMediaImageRepresentation, PeerNameColor?, NSSize, CGFloat, Bool, Bool)
     case emptyAvatar(PeerId, String, NSColor, NSSize, CGFloat, Bool, Bool)
-    case media(Media, TransformImageArguments, CGFloat, LayoutPositionFlags?)
+    case media(Media, TransformImageArguments, CGFloat, CACornerMask?)
     case slot(SlotMachineValue, TransformImageArguments, CGFloat)
-    case platformTheme(TelegramThemeSettings, TransformImageArguments, CGFloat, LayoutPositionFlags?)
     case background(Wallpaper, ColorPalette, NSSize)
-    case messageId(stableId: Int64, TransformImageArguments, CGFloat, LayoutPositionFlags)
     case theme(ThemeSource, Bool, AppearanceThumbSource)
     public func hash(into hasher: inout Hasher) {
         
@@ -113,7 +106,7 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
                 }
                 #if !SHARE
                 if let fitz = media.animatedEmojiFitzModifier {
-                    hasher.combine(fitz.rawValue)
+                    hasher.combine(fitz)
                 }
                 #endif
             }
@@ -130,12 +123,6 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
             hasher.combine(slot)
             hasher.combine(transform)
             hasher.combine(scale)
-        case let .messageId(stableId, transform, scale, layout):
-            hasher.combine("messageId")
-            hasher.combine(stableId)
-            hasher.combine(transform)
-            hasher.combine(scale)
-            hasher.combine(layout.rawValue)
         case let .theme(source, bubbled, thumbSource):
             hasher.combine(bubbled)
             
@@ -161,16 +148,6 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
                 }
                 hasher.combine(thumbSource.rawValue)
             }
-        case let .platformTheme(settings, arguments, scale, layout):
-            hasher.combine("platformTheme")
-            #if !SHARE
-            hasher.combine(settings.desc)
-            hasher.combine(scale)
-            hasher.combine(arguments)
-            if let layout = layout {
-                hasher.combine(layout.rawValue)
-            }
-            #endif
         case let .background(wallpaper, palette, size):
             hasher.combine("wallpaper")
             switch wallpaper {
@@ -230,102 +207,40 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
     }
     
     public func isValueEqual(to rhs: PhotoCacheKeyEntry) -> Bool {
-        let lhs = self
-        switch lhs {
-        case let .avatar(lhsPeerId, lhsRepresentation, lhsNameColor, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum):
-            if case let .avatar(rhsPeerId, rhsRepresentation, rhsNameColor, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum) = rhs {
-                if lhsPeerId != rhsPeerId {
-                    return false
-                }
-                if lhsSize != rhsSize {
-                    return false
-                }
-                if lhsScale != rhsScale {
-                    return false
-                }
-                if lhsNameColor != rhsNameColor {
-                    return false
-                }
-                if lhsIsMonoforum != rhsIsMonoforum {
-                    return false
-                }
-                if lhsRepresentation.resource.id == rhsRepresentation.resource.id  {
-                    return false
-                }
-                if lhsIsForum != rhsIsForum {
-                    return false
-                }
+        switch (self, rhs) {
+        case let (.avatar(lhsPeerId, lhsRepresentation, lhsNameColor, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum),
+                  .avatar(rhsPeerId, rhsRepresentation, rhsNameColor, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum)):
+            return lhsPeerId == rhsPeerId && lhsSize == rhsSize && lhsScale == rhsScale && lhsNameColor == rhsNameColor
+                && lhsIsMonoforum == rhsIsMonoforum && lhsRepresentation.resource.id != rhsRepresentation.resource.id
+                && lhsIsForum == rhsIsForum
+        case let (.emptyAvatar(_, lhsSymbol, lhsColor, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum),
+                  .emptyAvatar(_, rhsSymbol, rhsColor, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum)):
+            return lhsSymbol == rhsSymbol && lhsColor == rhsColor && lhsSize == rhsSize && lhsScale == rhsScale
+                && lhsIsForum == rhsIsForum && lhsIsMonoforum == rhsIsMonoforum
+        case let (.media(lhsMedia, lhsArguments, lhsScale, lhsFlags), .media(rhsMedia, rhsArguments, rhsScale, rhsFlags)):
+            guard lhsMedia.id == rhsMedia.id else { return false }
+            if let lhsMap = lhsMedia as? TelegramMediaMap, let rhsMap = rhsMedia as? TelegramMediaMap,
+               lhsMap.latitude != rhsMap.latitude || lhsMap.longitude != rhsMap.longitude {
+                return false
+            }
+            return lhsArguments == rhsArguments && lhsFlags == rhsFlags && lhsScale == rhsScale
+        case let (.slot(lhsValue, lhsArguments, lhsScale), .slot(rhsValue, rhsArguments, rhsScale)):
+            return lhsValue == rhsValue && lhsArguments == rhsArguments && lhsScale == rhsScale
+        case let (.theme(lhsSource, lhsBubbled, lhsThumb), .theme(rhsSource, rhsBubbled, rhsThumb)):
+            return lhsSource == rhsSource && lhsBubbled == rhsBubbled && lhsThumb == rhsThumb
+        case let (.background(wallpaper, colors, size), .background(otherWallpaper, otherColors, otherSize)):
+            guard wallpaper == otherWallpaper, colors.isDark == otherColors.isDark,
+                  Int(max(size.width, size.height).rounded()) == Int(max(otherSize.width, otherSize.height).rounded()) else {
+                return false
+            }
+            switch wallpaper {
+            case .none, .builtin, .emoticon:
+                return colors == otherColors
+            default:
                 return true
-            } else {
-                return false
             }
-        case let .emptyAvatar(_, symbol, color, size, scale, isForum, isMonoforum):
-            if case .emptyAvatar(_, symbol, color, size, scale, isForum, isMonoforum) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .media(lhsMedia, lhsSize, lhsScale, lhsPositionFlags):
-            if case let .media(rhsMedia, rhsSize, rhsScale, rhsPositionFlags) = rhs {
-                if lhsMedia.id != rhsMedia.id {
-                    return false
-                }
-                if let lhsMedia = lhsMedia as? TelegramMediaMap, let rhsMedia = rhsMedia as? TelegramMediaMap {
-                    if lhsMedia.latitude != rhsMedia.latitude || lhsMedia.longitude != rhsMedia.longitude {
-                        return false
-                    }
-                }
-                if lhsSize != rhsSize {
-                    return false
-                }
-                if lhsPositionFlags != rhsPositionFlags {
-                    return false
-                }
-                if lhsScale != rhsScale {
-                    return false
-                }
-                return true
-            } else {
-                return false
-            }
-        case let .slot(value, size, scale):
-            if case .slot(value, size, scale) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .messageId(stableId, size, scale, positionFlags):
-            if case .messageId(stableId, size, scale, positionFlags) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .theme(source, bubbled, thumbSource):
-            if case .theme(source, bubbled, thumbSource) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .platformTheme(settings, arguments, scale, position):
-            if case .platformTheme(settings, arguments, scale, position) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .background(wallpaper, colors, size):
-            if case let .background(otherWallpaper, otherColors, otherSize) = rhs {
-                guard wallpaper == otherWallpaper, colors.isDark == otherColors.isDark, Int(max(size.width, size.height).rounded()) == Int(max(otherSize.width, otherSize.height).rounded()) else {
-                    return false
-                }
-                switch wallpaper {
-                case .none, .builtin, .emoticon:
-                    return colors == otherColors
-                default:
-                    return true
-                }
-            } else {
-                return false
-            }
+        default:
+            return false
         }
     }
 }
@@ -339,7 +254,14 @@ private final class WallpaperCacheKey: NSObject {
     }
 
     override var hash: Int {
-        return entry.hashValue
+        switch entry {
+        case let .background(.builtin, palette, size):
+            return Int(truncatingIfNeeded: palette.colorSignature) ^ Int(max(size.width, size.height).rounded())
+        case let .background(.none, palette, size):
+            return ~Int(truncatingIfNeeded: palette.colorSignature) ^ Int(max(size.width, size.height).rounded())
+        default:
+            return entry.hashValue
+        }
     }
 
     override func isEqual(_ object: Any?) -> Bool {
@@ -350,51 +272,55 @@ private final class WallpaperCacheKey: NSObject {
     }
 }
 
-private class WallpaperCache {
-    public let memoryLimit:Int
-    private var values:NSCache<WallpaperCacheKey, WallpaperCachedRecord> = NSCache()
+private final class WallpaperCache {
+    private let values = NSCache<WallpaperCacheKey, WallpaperCachedRecord>()
     private let weakValues = NSCache<WallpaperCacheKey, WeakWallpaperCachedRecord>()
     private let lock = NSLock()
     
-    public init(_ memoryLimit:Int = 100, byteLimit: Int = 64 * 1024 * 1024) {
-        self.memoryLimit = memoryLimit
-        self.values.countLimit = memoryLimit
-        self.values.totalCostLimit = byteLimit
-        self.weakValues.countLimit = memoryLimit
+    init(_ memoryLimit: Int, byteLimit: Int = 64 * 1024 * 1024) {
+        values.countLimit = memoryLimit
+        values.totalCostLimit = byteLimit
+        weakValues.countLimit = memoryLimit
     }
     
     fileprivate func cacheImage(_ mode: TableBackgroundMode, for key:PhotoCacheKeyEntry) {
-        let record = WallpaperCachedRecord(mode: mode)
+        let weakRecord = WeakWallpaperCachedRecord(mode: mode)
+        let record: WallpaperCachedRecord?
+        if case .background(.builtin, _, _) = key, weakRecord != nil {
+            record = nil
+        } else {
+            record = WallpaperCachedRecord(mode: mode)
+        }
         let cacheKey = WallpaperCacheKey(key)
         self.lock.lock()
         defer { self.lock.unlock() }
-        if let weakRecord = WeakWallpaperCachedRecord(mode: mode) {
+        if let weakRecord {
             self.weakValues.setObject(weakRecord, forKey: cacheKey)
         } else {
             self.weakValues.removeObject(forKey: cacheKey)
         }
-        guard record.cost <= self.values.totalCostLimit else {
+        guard let record, record.cost <= self.values.totalCostLimit else {
             self.values.removeObject(forKey: cacheKey)
             return
         }
         self.values.setObject(record, forKey: cacheKey, cost: record.cost)
     }
     
-    public func cachedImage(for key:PhotoCacheKeyEntry) -> TableBackgroundMode? {
+    func cachedImage(for key:PhotoCacheKeyEntry) -> TableBackgroundMode? {
         let cacheKey = WallpaperCacheKey(key)
         self.lock.lock()
         defer { self.lock.unlock() }
-        if let mode = self.values.object(forKey: cacheKey)?.mode {
-            return mode
+        if case .background(.builtin, _, _) = key {
+            return self.weakValues.object(forKey: cacheKey)?.restoreMode() ?? self.values.object(forKey: cacheKey)?.mode
         }
-        if let mode = self.weakValues.object(forKey: cacheKey)?.restoreMode() {
-            return mode
+        let mode = values.object(forKey: cacheKey)?.mode ?? weakValues.object(forKey: cacheKey)?.restoreMode()
+        if mode == nil {
+            weakValues.removeObject(forKey: cacheKey)
         }
-        self.weakValues.removeObject(forKey: cacheKey)
-        return nil
+        return mode
     }
     
-    public func clearAll() {
+    func clearAll() {
         self.lock.lock()
         defer { self.lock.unlock() }
         self.values.removeAllObjects()
@@ -402,21 +328,19 @@ private class WallpaperCache {
     }
 }
 
-
-private extension ScopedImageCache {
-    func cacheImage(_ image: CGImage, sampleBuffer: CMSampleBuffer?, for key: PhotoCacheKeyEntry) {
-        setImage(image, sampleBuffer: sampleBuffer, forKey: key.hashValue)
+private extension LoomScopedImageCache {
+    func cacheImage(_ image: CGImage, for key: PhotoCacheKeyEntry) {
+        setImage(image, sampleBuffer: nil, forKey: key.hashValue)
     }
 
     func cachedImage(for key: PhotoCacheKeyEntry) -> (CGImage, CMSampleBuffer?)? {
         return image(forKey: key.hashValue)
     }
 
-    func clearAll() {
-        removeAll()
+    func cachedResult(for key: PhotoCacheKeyEntry, highQuality: Bool = true) -> TransformImageResult? {
+        return cachedImage(for: key).map { TransformImageResult($0.0, highQuality) }
     }
 }
-
 
 private let megabyte = 1024 * 1024
 
@@ -426,18 +350,16 @@ private let closedScreenGrace: TimeInterval = 15
 
 private let unusedVolatileAfter: TimeInterval = 30
 
-private let peerPhotoCache = ScopedImageCache(countLimit: 200, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
+private let peerPhotoCache = LoomScopedImageCache(countLimit: 200, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
 private let offscreenVolatileAfter: TimeInterval = 3
 
-private let photosCache = ScopedImageCache(countLimit: 200, byteLimit: 24 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
-private let photoThumbsCache = ScopedImageCache(countLimit: 200, byteLimit: 6 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
-private let gridPhotosCache = ScopedImageCache(countLimit: 200, byteLimit: 24 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
-private let themeThums = ScopedImageCache(countLimit: 200, byteLimit: 3 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
+private let photosCache = LoomScopedImageCache(countLimit: 200, byteLimit: 24 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
+private let photoThumbsCache = LoomScopedImageCache(countLimit: 200, byteLimit: 6 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
+private let themeThums = LoomScopedImageCache(countLimit: 200, byteLimit: 3 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
 private let wallpaperCache = WallpaperCache(20)
 
 private let smallStickerPromotionLock = NSLock()
-private let stickersCache = ScopedImageCache(countLimit: 400, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
-
+private let stickersCache = LoomScopedImageCache(countLimit: 400, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
 
 private extension TelegramMediaFile {
     var isSmallStickerCacheable: Bool {
@@ -446,12 +368,11 @@ private extension TelegramMediaFile {
 }
 
 public func purgeImageCachesForMemoryPressure() {
-    peerPhotoCache.clearAll()
-    photosCache.clearAll()
-    photoThumbsCache.clearAll()
-    gridPhotosCache.clearAll()
-    themeThums.clearAll()
-    stickersCache.clearAll()
+    peerPhotoCache.removeAll()
+    photosCache.removeAll()
+    photoThumbsCache.removeAll()
+    themeThums.removeAll()
+    stickersCache.removeAll()
     wallpaperCache.clearAll()
     clearMessageBubbleImageCache()
     #if !SHARE
@@ -470,7 +391,7 @@ public func cachedPeerPhoto(_ peerId:PeerId, representation: TelegramMediaImageR
 
 public func cachePeerPhoto(image:CGImage, peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
     let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, peerNameColor, size, scale, isForum, isMonoforum)
-    return .single(peerPhotoCache.cacheImage(image, sampleBuffer: nil, for: entry))
+    return .single(peerPhotoCache.cacheImage(image, for: entry))
 }
 
 public func cachedEmptyPeerPhotoImage(_ peerId:PeerId, symbol: String, color: NSColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> CGImage? {
@@ -484,137 +405,59 @@ public func cachedEmptyPeerPhoto(_ peerId:PeerId, symbol: String, color: NSColor
 
 public func cacheEmptyPeerPhoto(image:CGImage, peerId:PeerId, symbol: String, color: NSColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
     let entry:PhotoCacheKeyEntry = .emptyAvatar(peerId, symbol, color, size, scale, isForum, isMonoforum)
-    return .single(peerPhotoCache.cacheImage(image, sampleBuffer: nil, for: entry))
+    return .single(peerPhotoCache.cacheImage(image, for: entry))
 }
-public func cachedMedia(media: Media, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Signal<TransformImageResult?, NoError> {
-    let entry:PhotoCacheKeyEntry = .media(media, arguments, scale, positionFlags)
-    let value: (CGImage, CMSampleBuffer?)?
-    var full: Bool = false
-    
-    let smallFile = arguments.imageSize.width <= 60 ? media as? TelegramMediaFile : nil
-    if let smallFile, smallFile.isStaticSticker || smallFile.isAnimatedSticker {
-        value = stickersCache.cachedImage(for: entry)
-        full = true
-    } else if let smallFile, smallFile.isSmallStickerCacheable, let image = stickersCache.cachedImage(for: entry) {
-        value = image
-        full = true
-    } else if let image = photosCache.cachedImage(for: entry) {
-        value = image
-        full = true
-    } else {
-        value = photoThumbsCache.cachedImage(for: entry)
-    }
-    if let value = value {
-        return .single(TransformImageResult(value.0, full, value.1))
-    } else {
-        return .single(nil)
-    }
+private func cachedPhoto(for entry: PhotoCacheKeyEntry, fullCache: LoomScopedImageCache) -> TransformImageResult? {
+    return fullCache.cachedResult(for: entry) ?? photoThumbsCache.cachedResult(for: entry, highQuality: false)
 }
 
-public func cachedGridMedia(media: Media, arguments: TransformImageArguments, scale: CGFloat) -> Signal<TransformImageResult?, NoError> {
-    let entry: PhotoCacheKeyEntry = .media(media, arguments, scale, nil)
-    if let value = gridPhotosCache.cachedImage(for: entry) {
-        return .single(TransformImageResult(value.0, true, value.1))
-    } else if let value = photoThumbsCache.cachedImage(for: entry) {
-        return .single(TransformImageResult(value.0, false, value.1))
-    } else {
-        return .single(nil)
-    }
-}
-
-public func cacheGridMedia(_ result: TransformImageResult, media: Media, arguments: TransformImageArguments, scale: CGFloat) {
-    guard let image = result.image else {
-        return
-    }
-    let entry: PhotoCacheKeyEntry = .media(media, arguments, scale, nil)
+private func cachePhoto(_ result: TransformImageResult, for key: @autoclosure () -> PhotoCacheKeyEntry, fullCache: @autoclosure () -> LoomScopedImageCache) {
+    guard let image = result.image else { return }
+    let entry = key()
     if result.highQuality {
-        gridPhotosCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+        fullCache().cacheImage(image, for: entry)
         photoThumbsCache.removeImage(forKey: entry.hashValue)
     } else {
-        photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+        photoThumbsCache.cacheImage(image, for: entry)
     }
+}
+
+public func cachedMedia(media: Media, arguments: TransformImageArguments, scale: CGFloat, positionFlags: CACornerMask? = nil) -> Signal<TransformImageResult?, NoError> {
+    let entry: PhotoCacheKeyEntry = .media(media, arguments, scale, positionFlags)
+    if arguments.imageSize.width <= 60, let file = media as? TelegramMediaFile {
+        if file.isStaticSticker || file.isAnimatedSticker {
+            return .single(stickersCache.cachedResult(for: entry))
+        }
+        if file.isSmallStickerCacheable, let result = stickersCache.cachedResult(for: entry) {
+            return .single(result)
+        }
+    }
+    return .single(cachedPhoto(for: entry, fullCache: photosCache))
 }
 
 public func cachedSlot(value: SlotMachineValue, arguments: TransformImageArguments, scale: CGFloat) -> Signal<TransformImageResult?, NoError> {
-    let entry:PhotoCacheKeyEntry = .slot(value, arguments, scale)
-    let value: CGImage? = stickersCache.cachedImage(for: entry)?.0
-    let full: Bool = value != nil
-    if let value = value {
-        return .single(TransformImageResult(value, full))
-    } else {
-        return .single(nil)
-    }
+    return .single(stickersCache.cachedImage(for: .slot(value, arguments, scale)).map { TransformImageResult($0.0, true) })
 }
 
-public func cachedMedia(media: TelegramThemeSettings, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Signal<TransformImageResult?, NoError> {
-    let entry:PhotoCacheKeyEntry = .platformTheme(media, arguments, scale, positionFlags)
-    let value: (CGImage, CMSampleBuffer?)?
-    var full: Bool = false
-    
-    if let image = photosCache.cachedImage(for: entry) {
-        value = image
-        full = true
-    } else {
-        value = nil
-    }
-    if let value = value {
-        return .single(TransformImageResult(value.0, full, value.1))
-    } else {
-        return .single(nil)
-    }
-}
-
-public func cachedMedia(messageId: Int64, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Signal<TransformImageResult?, NoError> {
-    let entry:PhotoCacheKeyEntry = .messageId(stableId: messageId, arguments, scale, positionFlags ?? [])
-    let value: (CGImage, CMSampleBuffer?)?
-    var full: Bool = false
-    if let image = photosCache.cachedImage(for: entry) {
-        value = image
-        full = true
-    } else {
-        value = photoThumbsCache.cachedImage(for: entry)
-    }
-    if let value = value {
-        return .single(TransformImageResult(value.0, full, value.1))
-    } else {
-        return .single(nil)
-    }
-}
-
-public func cacheMedia(_ result: TransformImageResult, media: Media, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Void {
-    if let image = result.image {
-        let entry:PhotoCacheKeyEntry = .media(media, arguments, scale, positionFlags)
-        if arguments.imageSize.width <= 60, let file = media as? TelegramMediaFile, file.isSmallStickerCacheable {
-            smallStickerPromotionLock.lock()
-            defer { smallStickerPromotionLock.unlock() }
-            if result.highQuality {
-                stickersCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
-                photoThumbsCache.removeImage(forKey: entry.hashValue)
-            } else if stickersCache.cachedImage(for: entry) == nil {
-                photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
-            }
-        } else if !result.highQuality {
-            photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
-        } else {
-            photosCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
-            photoThumbsCache.removeImage(forKey: entry.hashValue)
+public func cacheMedia(_ result: TransformImageResult, media: Media, arguments: TransformImageArguments, scale: CGFloat, positionFlags: CACornerMask? = nil) -> Void {
+    guard result.image != nil else { return }
+    let entry: PhotoCacheKeyEntry = .media(media, arguments, scale, positionFlags)
+    if arguments.imageSize.width <= 60, let file = media as? TelegramMediaFile, file.isSmallStickerCacheable {
+        smallStickerPromotionLock.lock()
+        defer { smallStickerPromotionLock.unlock() }
+        if result.highQuality || stickersCache.cachedImage(for: entry) == nil {
+            cachePhoto(result, for: entry, fullCache: stickersCache)
         }
+    } else {
+        cachePhoto(result, for: entry, fullCache: photosCache)
     }
 }
 
 public func cacheSlot(_ result: TransformImageResult, value: SlotMachineValue, arguments: TransformImageArguments, scale: CGFloat) -> Void {
     if let image = result.image {
-        stickersCache.cacheImage(image, sampleBuffer: nil, for: .slot(value, arguments, scale))
+        stickersCache.cacheImage(image, for: .slot(value, arguments, scale))
     }
 }
-
-public func cacheMedia(_ result: TransformImageResult, media: TelegramThemeSettings, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Void {
-    if let image = result.image {
-        let entry:PhotoCacheKeyEntry = .platformTheme(media, arguments, scale, positionFlags)
-        photosCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
-    }
-}
-
 
 public func cacheBackground(_ result: Wallpaper, palette: ColorPalette, size: NSSize, background: TableBackgroundMode, scaleFactor: CGFloat = System.backingScale) -> Void {
     let entry:PhotoCacheKeyEntry = .background(result, palette, NSSize(width: size.width * scaleFactor, height: size.height * scaleFactor))
@@ -624,33 +467,15 @@ public func cachedBackground(_ wallpaper: Wallpaper, palette: ColorPalette, size
     return wallpaperCache.cachedImage(for: .background(wallpaper, palette, NSSize(width: size.width * scaleFactor, height: size.height * scaleFactor)))
 }
 
-
-public func cacheMedia(_ result: TransformImageResult, messageId: Int64, arguments: TransformImageArguments, scale: CGFloat, positionFlags: LayoutPositionFlags? = nil) -> Void {
-    
-    if let image = result.image {
-        let entry:PhotoCacheKeyEntry = .messageId(stableId: messageId, arguments, scale, positionFlags ?? [])
-        if !result.highQuality {
-            photoThumbsCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
-        } else {
-            photosCache.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
-            photoThumbsCache.removeImage(forKey: entry.hashValue)
-        }
-    }
-}
-
 public func cachedThemeThumb(source: ThemeSource, bubbled: Bool, thumbSource: AppearanceThumbSource = .general) -> Signal<TransformImageResult?, NoError> {
-    let entry:PhotoCacheKeyEntry = .theme(source, bubbled, thumbSource)
-    if let value = themeThums.cachedImage(for: entry) {
-        return .single(TransformImageResult(value.0, true, value.1))
-    } else {
-        return .single(nil)
-    }
+    let entry: PhotoCacheKeyEntry = .theme(source, bubbled, thumbSource)
+    return .single(themeThums.cachedResult(for: entry))
 }
 
 public func cacheThemeThumb(_ result: TransformImageResult, source: ThemeSource, bubbled: Bool, thumbSource: AppearanceThumbSource = .general) -> Void {
     let entry:PhotoCacheKeyEntry = .theme(source, bubbled, thumbSource)
     
     if let image = result.image {
-        themeThums.cacheImage(image, sampleBuffer: result.sampleBuffer, for: entry)
+        themeThums.cacheImage(image, for: entry)
     }
 }

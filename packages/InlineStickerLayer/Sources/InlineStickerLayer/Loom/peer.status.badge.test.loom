@@ -1,0 +1,14 @@
+test "an unresolved status draws no artwork or accessible item" {
+    expect(!element("statusArtwork").exists)
+}
+
+test "the badge positions its natural artwork at the media origin and localizes its accessibility label" {
+    set(badge: ["width": 34, "height": 16, "label": "emojiStatus"])
+    expect(element("statusArtwork").frame.x == 0)
+    expect(element("statusArtwork").frame.y == 0)
+    expect(element("statusArtwork").frame.width == 34)
+    expect(element("statusArtwork").frame.height == 16)
+    expect(badgeLabel("emojiStatus") == "Emoji Status")
+    expect(badgeLabel("verified") == "Verified")
+    expect(badgeLabel("") == "")
+}

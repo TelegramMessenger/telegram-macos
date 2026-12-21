@@ -1,0 +1,89 @@
+import importlib.machinery
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(TOOLS))
+
+
+def load(name, file):
+    loader = importlib.machinery.SourceFileLoader(name, str(TOOLS / file))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+bindings = load("loom_bindings", "loom-bindings")
+codemod = load("loom_bindings_codemod", "loom-bindings-codemod")
+
+
+class LoomBindingsTests(unittest.TestCase):
+    def test_types(self):
+        self.assertEqual(bindings.swift_type("string", False), "String")
+        self.assertEqual(bindings.swift_type("string", True), "String?")
+        self.assertEqual(bindings.swift_type("[int]", False), "[Int]")
+        self.assertEqual(bindings.swift_type("peerId?", False), "PeerId?")
+        self.assertEqual(bindings.swift_type(None, True), "Value")
+        self.assertEqual(bindings.swift_type("unknown", False), "Value")
+
+    def test_render(self):
+        library = {"name": "demo", "functions": [
+            {"name": "set", "parameters": ["key", "on"], "parameterTypes": ["string", "bool"], "kind": "action"},
+            {"name": "state", "kind": "source"},
+            {"name": "confirm", "parameters": ["text"], "kind": "action"},
+            {"name": "confirm", "parameters": ["text"], "kind": "async"},
+            {"name": "size", "parameters": ["width"], "parameterTypes": ["number"], "optional": 1, "kind": "pure"},
+        ]}
+        text = bindings.render([library])
+        self.assertIn('func set(_ body: @escaping (_ key: String, _ on: Bool, _ call: LoomCall) -> Void) { libraries.bindAction("demo.set", body) }', text)
+        self.assertIn('func state(_ body: @escaping (_ emit: LoomEmit) -> () -> Void) { libraries.bindSource("demo.state", body) }', text)
+        self.assertIn('func confirmAsync(_ body: @escaping (_ text: Value, _ call: LoomCall) -> Void)', text)
+        self.assertIn('func size<R: LoomValueConvertible>(_ body: @escaping (_ width: Double?) -> R)', text)
+        self.assertIn("var demo: DemoLibrary", text)
+
+    def test_codemod(self):
+        catalog = {
+            ("demo.set", "action"): ("demo", {"name": "set", "parameters": ["key", "on"], "kind": "action"}),
+            ("demo.open", "action"): ("demo", {"name": "open", "parameters": ["id"], "kind": "action"}),
+            ("demo.state", "source"): ("demo", {"name": "state", "kind": "source"}),
+        }
+        source = (
+            'libraries.implementAction("demo.set") { args, _ in\n'
+            '    guard args.count == 2 else { return }\n'
+            '    store.set(args[0].text, args[1].isTruthy)\n'
+            '}\n'
+            'libraries.implementAction("demo.open") { args, call in\n'
+            '    guard let id = Int64(args[0].text) else { return }\n'
+            '    open(PeerId(id), call)\n'
+            '}\n'
+            'libraries.implementSource("demo.state") { _, _, update in\n'
+            '    store.subscribe(update)\n'
+            '}\n'
+        )
+        types = {}
+        text, count = codemod.convert(source, catalog, types)
+        self.assertEqual(count, 3)
+        self.assertIn("libraries.bind.demo.set { key, on, _ in store.set(key, on) }", text)
+        self.assertIn("libraries.bind.demo.open { id, call in open(id, call) }", text)
+        self.assertIn("libraries.bind.demo.state { emit in store.subscribe(emit.update) }", text)
+        self.assertEqual(types[("demo.set", "action")], ["string", "bool"])
+        self.assertEqual(types[("demo.open", "action")], ["peerId"])
+
+    def test_follow(self):
+        source = (
+            'libraries.bind.demo.state { emit in\n'
+            '            let disposable = (signal |> deliverOnMainQueue).start(next: { value in\n'
+            '                emit(.int(value))\n'
+            '            })\n'
+            '            return { disposable.dispose() }\n'
+            '}\n'
+        )
+        self.assertIn("return emit.observe(signal) { value in .int(value) }", codemod.follow(source))
+
+
+if __name__ == "__main__":
+    unittest.main()

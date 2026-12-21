@@ -1,0 +1,5 @@
+component WalletCardBevelLayer(radius) {
+    ZStack { content }.fillWidth().fillHeight()
+        .mask { Rect().border("#FFFFFF", 1).cornerRadius(radius, curve: "continuous").fillWidth().fillHeight() }
+        .blend("plusL")
+}

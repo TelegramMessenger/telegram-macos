@@ -1,0 +1,255 @@
+import text
+import "./peer.info.rating-art.loom"
+
+let identityHugeFont = 18
+let identityTitleFont = 14
+let identityTitleSpacing = 2
+let identityPinDistance = 36
+let identityBackdropFadeDistance = 72
+let identityRatingSide = 26
+let identityRatingAlert = "theme:Icon_Rating_Alert"
+
+func identityPixel(value, scale) = floor(value * scale) / scale
+
+func identityRound(n) = n < 0 ? ceil(n - 0.5) : floor(n + 0.5)
+
+func identityNavigationTitleHeight() = text.measure("A", ["size": identityTitleFont, "weight": "medium"])[1]
+
+func identityNavigationEmpty(nav) = nav == nil || nav.w <= 0 || nav.h <= 0
+
+func identityPinnedPlacement(inlineTop, nav, titleH, statusH, scale) {
+    let stack = titleH + (statusH > 0 ? statusH + identityTitleSpacing : 0)
+    let pinnedTop = nav.y + identityPixel((nav.h - stack) / 2, scale)
+    let distance = max(0, inlineTop - pinnedTop)
+    return ["top": max(inlineTop, pinnedTop), "progress": 1 - min(1, distance / identityPinDistance),
+            "pinned": inlineTop <= pinnedTop, "backdrop": 1 - min(1, distance / identityBackdropFadeDistance)]
+}
+
+func identityPlacement(inlineTop, nav, titleH, statusH, scale) = identityNavigationEmpty(nav)
+    ? ["top": inlineTop, "progress": 0, "pinned": false, "backdrop": 0]
+    : identityPinnedPlacement(inlineTop, nav, titleH, statusH, scale)
+
+func identityArt(f) = f == nil || f.emoji ? nil
+    : f.verified ? "icon.peerVerified" : f.scam ? "icon.peerScam" : f.fake ? "icon.peerFake"
+    : f.premium ? "icon.statusPremiumLarge" : nil
+
+func identityRightSize(f) {
+    let art = identityArt(f)
+    return art != nil && f.control != nil ? f.control : art == nil && f.emojiLayer != nil ? f.emojiLayer : nil
+}
+
+func identityLeftSize(f) = f == nil ? nil : f.left
+
+func identityBadgeWidth(f, scale) {
+    let left = identityLeftSize(f)
+    let right = identityRightSize(f)
+    return ((left != nil ? left.w + 2 : 0) + (right != nil && right.w > 0 ? right.w + 5 : 0)) * scale
+}
+
+func identityNameSize(t) = t.nameSize ?? identityHugeFont
+
+func identityTitleSize(t, progress) = identityNameSize(t) + ((t.pinnedSize ?? identityTitleFont) - identityNameSize(t)) * progress
+
+func identityTitleWidth(d, size) = max(1, min(ceil(d.inlineNameW),
+    floor((d.availableWidth ?? 1000000000) - identityBadgeWidth(d.facts, size / identityNameSize(d.text)))))
+
+func identityTitleStyle(d, progress, pinned) = !d.hasName || progress <= 0 ? nil
+    : ["size": identityTitleSize(d.text, progress), "width": identityTitleWidth(d, identityTitleSize(d.text, progress)),
+       "color": pinned ? (d.colored ? (d.text.pinnedInk ?? "white") : "text") : nil]
+
+func identityStatusColor(pinned, colored, ink) = pinned ? (colored ? (ink ?? "text") : "secondary") : nil
+
+func identityLabelKind(f, left) = f.scam ? "scam" : f.fake ? "fake"
+    : f.verified || (left && f.verificationIcon) ? "verified" : f.emoji ? "emojiStatus" : f.premium ? "premium" : ""
+
+func identityLabel(kind) = kind == "scam" ? l10n("VoiceOver.Common.Scam") : kind == "fake" ? l10n("VoiceOver.Common.Fake")
+    : kind == "verified" ? l10n("VoiceOver.Common.Verified") : kind == "emojiStatus" ? l10n("VoiceOver.Common.EmojiStatus")
+    : kind == "premium" ? l10n("VoiceOver.Common.Premium") : ""
+
+func identityBadgeRoute(f) = f == nil || f.peer != true || f.state != true || f.scam || f.fake ? nil
+    : f.giftSlug != nil ? "badgeNft" : f.emoji ? "badgePremium" : f.premiumBlocked ? "" : "badgeTooltip"
+
+func identityRightArt(f) {
+    let art = identityArt(f)
+    if art == nil || f.control == nil { return nil }
+    return ["image": art, "premium": art == "icon.statusPremiumLarge", "tint": f.accent,
+            "label": identityLabel(identityLabelKind(f, false)), "route": identityBadgeRoute(f), "tooltip": f.stateText]
+}
+
+func identityRight(f) = f == nil || identityArt(f) != nil || f.emojiLayer == nil ? nil
+    : ["media": f.emojiLayer.media, "label": identityLabel(identityLabelKind(f, false)), "route": identityBadgeRoute(f), "tooltip": f.stateText]
+
+func identityLeft(f) = f == nil || f.left == nil ? nil
+    : ["media": f.left.media, "label": identityLabel(identityLabelKind(f, true))]
+
+func identityPill(title, accent) {
+    let size = text.measure(title, ["size": 11, "weight": "medium"])
+    return ["title": title, "font": 11, "color": accent, "fill": startsWith(accent, "#") ? substring(accent, 0, 7) + "33" : accent + "@0.2", "w": size[0] + 5, "h": size[1] + 5]
+}
+
+func identityShowPill(f) = f == nil || !f.statusHidden ? nil : identityPill(l10n("Peer.Status.show"), f.accent)
+
+func identityRatingRecord(f, level) = ["peerId": f.rating.peerId, "level": level, "ink": f.colorful ? first(f.cover ?? []) ?? "#000000ff" : "#000000",
+    "label": level < 0 ? l10n("PeerRating.Preview.Negative") : l10n("Peer.RatingPreview.Level", level),
+    "alert": level == -1 ? identityRatingAlert : nil,
+    "outer": level == -1 ? nil : ratingOutline(level, "outer"), "inner": level == -1 ? nil : ratingOutline(level, "inner")]
+
+func identityRatingArt(f) = f == nil || f.rating == nil || f.editing ? nil : identityRatingRecord(f, f.rating.level)
+
+func identityRatingSize(f) = f == nil || f.rating == nil || f.editing ? 0 : identityRatingSide
+
+func identityStatusHeight(d, show) = max(d.status.h ?? 0, show.h ?? 0, identityRatingSize(d.facts))
+
+func identityCenters(d, show) = d.nameTop == nil || d.facts.profileLayout == true ? ["name": d.nameY, "status": d.statusY]
+    : ["name": d.nameTop + d.inlineNameH / 2,
+       "status": d.nameTop + d.inlineNameH + (d.facts.topic == true ? 4 : 0) + identityStatusHeight(d, show) / 2]
+
+func identityBadgeSlots(f) = ["right": f.emoji == true, "left": true, "autoupdate": f.hidesEmojiStatus != true]
+
+let identityStatusFont = 13
+let identityPillPadding = 10
+
+func identityFont(size, weight) = ["size": size, "weight": weight]
+
+func identityShapedRecord(s, size, weight, color, lines, align, m) =
+    ["text": s, "size": size, "weight": weight, "color": color, "lines": lines, "align": align, "w": m[0], "h": m[1]]
+
+func identityShaped(s, size, weight, color, width, lines, align) = s == nil || s == "" ? nil
+    : identityShapedRecord(s, size, weight, color, lines, align, text.measure(s, identityFont(size, weight), width, lines))
+
+func identityPillRecord(s, weight, color, fill, width) {
+    let f = identityFont(identityStatusFont, weight)
+    let metrics = text.font(f)
+    let lineH = floor(metrics.ascender - metrics.descender)
+    let spacing = floor(lineH * 0.12)
+    return ["text": s, "size": identityStatusFont, "weight": weight, "color": color, "lines": 1, "align": "center", "pill": fill,
+            "w": text.measure(s, f, width, 1)[0] + identityPillPadding * 2, "h": lineH * 2 - spacing * 2 + 2, "box": lineH + spacing]
+}
+
+func identityPillShaped(s, weight, color, fill, width) = s == nil || s == "" ? nil : identityPillRecord(s, weight, color, fill, width)
+
+func identityNameInk(t, ink) = ink.name == nil ? t.titleInk : ink.name.color
+
+func identityInlineName(t, ink) = t == nil ? nil
+    : ink.name == nil ? identityShaped(t.title, identityNameSize(t), "medium", t.titleInk, t.textWidth, t.nameLines, "center")
+    : identityShaped(t.title, identityNameSize(t), "medium", ink.name.color,
+        text.measure(t.title, identityFont(identityNameSize(t), "medium"), t.textWidth, t.nameLines)[0] + (ink.name.pad ?? 0), t.nameLines, "natural")
+
+func identityPinnedName(t, ink, style) {
+    let baseSize = identityNameSize(t)
+    let ratio = baseSize > 0 ? style.size / baseSize : 1
+    let maxWidth = ratio > 0 ? max(1, ceil(style.width / ratio)) : style.width
+    return t == nil ? nil
+        : identityShaped(t.title, baseSize, "medium", style.color ?? identityNameInk(t, ink), maxWidth, 1, "center")
+}
+
+func identityName(t, ink, style) = style == nil ? identityInlineName(t, ink) : identityPinnedName(t, ink, style)
+
+func identityBaseStatus(t) = t.block != nil
+    ? identityPillShaped(t.status, t.statusWeight, t.statusInk, t.block, t.textWidth)
+    : identityShaped(t.status, t.statusSize ?? identityStatusFont, t.statusWeight, t.statusInk, t.textWidth, 1, "natural")
+
+func identityRecolored(t, base, color) = base == nil ? nil
+    : identityShaped(t.status, t.statusSize ?? identityStatusFont, t.statusWeight, color, base.w + 1, 1, "natural")
+
+func identityInlineStatus(t, ink) = t == nil ? nil : ink.status == nil ? identityBaseStatus(t) : identityRecolored(t, identityBaseStatus(t), ink.status)
+
+func identityStatusContent(t, ink, color) = color == nil ? identityInlineStatus(t, ink) : identityRecolored(t, identityInlineStatus(t, ink), color)
+
+func identityMediaContent(media, color) = identityShaped(media.text, media.size ?? identityStatusFont, media.weight ?? "regular", color ?? "secondary", nil, 1, "natural")
+
+func identityTextMetrics(t) {
+    let name = text.measure(t.title, identityFont(identityNameSize(t), "medium"), t.textWidth, t.nameLines)
+    return ["lines": name[2], "nameW": name[0], "nameH": name[1], "statusH": identityBaseStatus(t).h ?? 0]
+}
+
+let identityMemory = ["statusStyle": nil, "contentSerial": 0, "slide": nil, "slideSerial": 0, "fade": nil, "fadeSerial": 0]
+
+func identityStatusSource(t, ink) = t == nil ? nil : [t.status, t.statusWeight, t.statusInk, t.block, t.textWidth, ink.status]
+
+func identityStatusUnchanged(previous, source, media, color) = previous != nil && previous.source == source
+    && previous.media == media && previous.color == color
+
+func identitySlides(previous, media, animate) = animate && media != nil && previous != nil && previous.media != nil
+    && previous.media.index != nil && media.index != nil && media.tab != previous.media.tab
+    && previous.media.index != media.index && previous.media.text != media.text && previous.key != nil
+
+func identitySubtitleSnapshot(serial) = "peerActions:subtitle:\(serial)"
+
+func identityStatusStep(m, d, color, source) {
+    let previous = m.statusStyle
+    let slides = identitySlides(previous, d.media, d.animate)
+    let slideSerial = slides ? m.slideSerial + 1 : m.slideSerial
+    let slide = slides
+        ? ["oldKey": previous.key, "old": previous.content, "direction": d.media.index > previous.media.index ? 1 : -1, "serial": slideSerial, "snapshot": nil]
+        : !d.animate || d.media == nil ? nil : m.slide
+    let text = d.media != nil ? d.media.text : d.text.status
+    let hasContent = d.media != nil || d.text != nil
+    let contentSerial = hasContent ? m.contentSerial + 1 : m.contentSerial
+    let fadeChanges = d.fades && previous.media != d.media
+    let fadeStarts = fadeChanges && previous != nil && previous.key != nil && previous.text != text
+    let fadeSerial = fadeStarts ? m.fadeSerial + 1 : m.fadeSerial
+    let fade = !fadeChanges ? m.fade
+        : fadeStarts ? ["oldKey": previous.key, "old": previous.content, "toPane": d.media != nil, "serial": fadeSerial, "now": d.now] : nil
+    let content = !hasContent ? nil : d.media != nil ? identityMediaContent(d.media, color) : identityStatusContent(d.text, d.ink, color)
+    return [
+        "memory": ["slide": slide, "slideSerial": slideSerial, "contentSerial": contentSerial, "fade": fade, "fadeSerial": fadeSerial,
+                   "statusStyle": ["source": source, "media": d.media, "color": color, "content": content,
+                                   "key": hasContent ? contentSerial : nil, "text": text, "kind": d.media != nil ? "media" : "inline"]],
+        "capture": slides ? slideSerial : nil,
+    ]
+}
+
+func identityRecord(d, m, centers, inlineTop, inlineStatusH, navTitleH, placement, show, name, status) {
+    let f = d.facts
+    let left = identityLeftSize(f)
+    let right = identityRightSize(f)
+    let side = identityRatingSize(f)
+    return [
+        "top": placement.pinned ? placement.top - inlineTop : d.top, "cx": d.cx, "nameY": centers.name, "statusY": centers.status,
+        "scale": d.scale, "inlineNameW": d.inlineNameW, "inlineNameH": d.inlineNameH, "inlineStatusH": inlineStatusH,
+        "navY": d.nav.y ?? 0, "navH": d.nav.h ?? 0, "navTitleH": navTitleH,
+        "hugeFont": identityNameSize(d.text), "titleFont": d.text.pinnedSize ?? identityTitleFont,
+        "leftW": left.w ?? 0, "leftH": left.h ?? 0, "rightW": right.w ?? 0, "rightH": right.h ?? 0,
+        "rightArt": identityRightArt(f), "left": identityLeft(f), "right": identityRight(f),
+        "ratingW": side, "ratingH": side, "rating": identityRatingArt(f),
+        "show": d.media == nil ? show : nil, "topicTap": f.topic == true, "selectStatus": f.thread != true,
+        "fade": d.nav != nil && m.fade != nil ? [...m.fade, "show": m.fade.toPane ? show : nil] : nil,
+        "slide": m.slide, "name": name, "status": status,
+    ]
+}
+
+func identityPlaceStep(memory, d) {
+    let navTitleH = d.text.pinnedSize == nil ? identityNavigationTitleHeight() : text.measure("A", identityFont(d.text.pinnedSize, "medium"))[1]
+    let show = identityShowPill(d.facts)
+    let inline = identityInlineStatus(d.text, d.ink)
+    let inlineStatusH = inline.h ?? 0
+    let centers = identityCenters([...d, "status": ["h": inlineStatusH]], show)
+    let inlineTop = centers.name - d.inlineNameH / 2
+    let placement = identityPlacement(d.top + inlineTop, d.nav, navTitleH, inlineStatusH, d.scale)
+    let color = identityStatusColor(placement.pinned, d.colored, d.text.pinnedInk ?? d.statusInk)
+    let source = identityStatusSource(d.text, d.ink)
+    let step = identityStatusUnchanged(memory.statusStyle, source, d.media, color) ? ["memory": memory, "capture": nil]
+        : identityStatusStep(memory, d, color, source)
+    let m = step.memory
+    let style = m.statusStyle
+    let title = identityTitleStyle([...d, "hasName": d.text != nil], placement.progress, placement.pinned)
+    let name = identityName(d.text, d.ink, title)
+    return ["memory": m, "result": [
+        "record": identityRecord(d, m, centers, inlineTop, inlineStatusH, navTitleH, placement, show, name, style.key == nil ? nil : style.content),
+        "pinned": placement.pinned, "backdrop": d.nav == nil ? nil : placement.backdrop,
+        "title": title,
+        "status": style.key == nil ? nil : ["key": style.key, "source": style.kind, "color": style.color],
+        "slideKey": m.slide.oldKey, "fadeKey": m.fade.oldKey, "capture": step.capture,
+    ]]
+}
+
+func identitySnapshotSlide(slide, serial, captured) = slide != nil && slide.serial == serial
+    ? [...slide, "snapshot": captured ? identitySubtitleSnapshot(serial) : nil] : slide
+
+func identitySnapshotStep(memory, result, serial, captured) {
+    let slide = identitySnapshotSlide(memory.slide, serial, captured)
+    let changed = memory.slide != nil && memory.slide.serial == serial
+    return ["memory": [...memory, "slide": slide],
+            "result": changed && result != nil ? [...result, "record": [...result.record, "slide": slide]] : result]
+}

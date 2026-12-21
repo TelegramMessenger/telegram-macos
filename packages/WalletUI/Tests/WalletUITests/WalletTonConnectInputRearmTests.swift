@@ -1,9 +1,7 @@
 import XCTest
 import Cocoa
 import InputDataUI
-import LoomCompiler
 import LoomCore
-import LoomTelegram
 import LoomUI
 @testable import WalletUI
 
@@ -14,23 +12,22 @@ final class WalletTonConnectInputRearmTests: WalletUITestCase {
         WalletTestTheme.install()
     }
 
-    private func page(_ title: String) throws -> LoomScreenController {
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let document = try LoomCompiler.compile("title \"\(title)\"\nScreen { Text(\"Page\") }", prelude: LoomPrelude.telegram)
-        return try LoomScreenController(.binary(document.encoded()), environment: environment)
+    private func connectionPage() throws -> LoomScreenController {
+        let environment = walletLoomEnvironment(LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        return try LoomScreenController(WalletApproval.source, environment: environment)
     }
 
     func testReturningFromTheConfirmationPageRearmsTheInputDelay() throws {
-        let root = try page("Root")
-        let modal = WalletTonConnectLoomModalController(root, size: NSMakeSize(400, 300))
+        let root = try connectionPage()
+        let modal = LoomScreenModal(root, size: NSMakeSize(400, 300))
         var rearms = 0
-        modal.onRootAppear = { rearms += 1 }
+        root.onEvent = { event, _ in if event == "rearm" { rearms += 1 } }
         _ = modal.view
         modal.viewWillAppear(false)
         modal.viewDidAppear(false)
         XCTAssertEqual(rearms, 1)
 
-        let child = try page("Confirm Action")
+        let child = try XCTUnwrap(LoomScreens.page("wallet.tonconnect.preview", from: root, state: ["data": .record(["ready": true])]))
         let appeared = expectation(description: "Preview page appeared")
         var fulfilled = false
         let poll = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in
@@ -51,10 +48,10 @@ final class WalletTonConnectInputRearmTests: WalletUITestCase {
     }
 
     func testPopWithoutAPushedPageDoesNotRearm() throws {
-        let root = try page("Root")
-        let modal = WalletTonConnectLoomModalController(root, size: NSMakeSize(400, 300))
+        let root = try connectionPage()
+        let modal = LoomScreenModal(root, size: NSMakeSize(400, 300))
         var rearms = 0
-        modal.onRootAppear = { rearms += 1 }
+        root.onEvent = { event, _ in if event == "rearm" { rearms += 1 } }
         _ = modal.view
         modal.pop(animated: false)
         XCTAssertEqual(rearms, 0)

@@ -1,0 +1,12 @@
+test "the automatic intro offers Start Crafting and can be closed" {
+    set(introAuto: true)
+    expect(element("craft.infoOk").text == "Start Crafting")
+    tap("craft.sheetClose")
+    expectCall("ui.done", count: 1)
+}
+
+test "manual info closes with Understood" {
+    expect(element("craft.infoOk").text == "Understood")
+    tap("craft.infoOk")
+    expectCall("ui.done", count: 1)
+}

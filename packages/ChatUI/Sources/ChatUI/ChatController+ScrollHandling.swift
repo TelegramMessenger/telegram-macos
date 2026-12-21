@@ -1,5 +1,5 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit
 import TelegramCore
 import Postbox
 import ChatHistoryModel
@@ -30,13 +30,11 @@ extension ChatController {
                 case .bottom:
                     if let contents = self.mode.customChatContents {
                         contents.loadMore()
-                    } else {
-                        if view.earlierId != nil, self.chatInteraction.hiddenChatsFloor == nil {
-                            for i in stride(from: visible.max - 1, to: -1, by: -1) {
-                                if let item = self.genericView.history.item(at: i) as? ChatHistoryMessageRow, !item.ignoreAtInitialization {
-                                    messageIndex = item.entry.index
-                                    break
-                                }
+                    } else if view.earlierId != nil, self.chatInteraction.hiddenChatsFloor == nil {
+                        for i in stride(from: visible.max - 1, to: -1, by: -1) {
+                            if let item = self.genericView.history.item(at: i) as? ChatHistoryMessageRow, !item.ignoreAtInitialization {
+                                messageIndex = item.entry.index
+                                break
                             }
                         }
                     }
@@ -82,11 +80,9 @@ extension ChatController {
                 if let pinnedMessageId = chatInteraction.presentation.pinnedMessageId, position.visibleRows.location != NSNotFound {
                     var hidden: Bool = false
                     for row in position.visibleRows.min ..< position.visibleRows.max {
-                        if let item = tableView.item(at: row) as? ChatHistoryMessageRow {
-                            if item.message?.id == pinnedMessageId.others.first {
-                                hidden = true
-                                break
-                            }
+                        if let item = tableView.item(at: row) as? ChatHistoryMessageRow, item.message?.id == pinnedMessageId.others.first {
+                            hidden = true
+                            break
                         }
                     }
                     chatInteraction.update({$0.withUpdatedHidePinnedMessage(hidden)})
@@ -138,10 +134,16 @@ extension ChatController {
 
                 var readAds:[Data] = []
                 
+                let nowTimestamp = Int64(CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970)
+                let tracksDynamicAds = self?.adMessages?.remainingDynamicAdMessageInterval != nil
+                let rowCount = tableView.count
+                let viewportHeight = tableView.frame.height
+                
                 tableView.enumerateVisibleItems(with: { item in
                     if let item = item as? ChatHistoryMessageRow {
                         let visibleRect = tableView.visibleRect(of: item)
                         let height = visibleRect.height
+                        let rowMessages = item.messages
                         if message == nil, height >= (item.height - 10) {
                             message = item.lastMessage
                         }
@@ -150,132 +152,62 @@ extension ChatController {
                         }
 
                         if item.view != nil || height > 0 {
-                            for msg in item.messages {
+                            for msg in rowMessages {
                                 if msg.id.namespace == Namespaces.Message.Cloud {
                                     visibleMessageInfos.append(.init(
                                         messageId: msg.id,
                                         itemHeight: item.height,
                                         visibleRect: visibleRect,
-                                        viewportHeight: tableView.frame.height
+                                        viewportHeight: viewportHeight
                                     ))
                                 }
                             }
                         }
 
-                        for message in item.messages {
-                            var hasUncocumedMention: Bool = false
-                            var hasUncosumedContent: Bool = false
-                            
-                            var contentRequiredValidation = false
-                            var mediaRequiredValidation = false
-                            var storiesRequiredValidation = false
-                            var factCheckRequired = false
-                            
-                            for attribute in message.attributes {
-                                if let _ = attribute as? ContentRequiresValidationMessageAttribute {
-                                    contentRequiredValidation = true
-                                }  else if let _ = attribute as? ReplyStoryAttribute {
-                                    storiesRequiredValidation = true
-                                } else if let attribute = attribute as? FactCheckMessageAttribute, case .Pending = attribute.content {
-                                    factCheckRequired = true
-                                }
-                            }
-                            
-                            for media in message.media {
-                                if let _ = media as? TelegramMediaUnsupported {
-                                    contentRequiredValidation = true
-                                } else if message.flags.contains(.Incoming), let media = media as? TelegramMediaMap, let liveBroadcastingTimeout = media.liveBroadcastingTimeout {
-                                    let timestamp = Int32(CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970)
-                                    if Int(message.timestamp) + Int(liveBroadcastingTimeout) > Int(timestamp) {
-                                        messageIdsWithLiveLocation.append(message.id)
-                                    }
-                                } else if let telegramFile = media as? TelegramMediaFile {
-                                    if telegramFile.isAnimatedSticker, (message.id.peerId.namespace == Namespaces.Peer.SecretChat || !telegramFile.previewRepresentations.isEmpty), let size = telegramFile.size, size > 0 && size <= 128 * 1024 {
-                                        if message.id.peerId.namespace == Namespaces.Peer.SecretChat {
-                                            if telegramFile.fileId.namespace == Namespaces.Media.CloudFile {
-                                                var isValidated = false
-                                                attributes: for attribute in telegramFile.attributes {
-                                                    if case .hintIsValidated = attribute {
-                                                        isValidated = true
-                                                        break attributes
-                                                    }
-                                                }
-                                                
-                                                if !isValidated {
-                                                    mediaRequiredValidation = true
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else if let invoice = media as? TelegramMediaInvoice, let extendedMedia = invoice.extendedMedia, case .preview = extendedMedia {
-                                    messageIdsWithInactiveExtendedMedia.insert(message.id)
-                                    if invoice.version != TelegramMediaInvoice.lastVersion {
-                                        contentRequiredValidation = true
-                                    }
-                                } else if let paidContent = media as? TelegramMediaPaidContent, let extendedMedia = paidContent.extendedMedia.first, case .preview = extendedMedia {
-                                    messageIdsWithInactiveExtendedMedia.insert(message.id)
-                                } else if let _ = media as? TelegramMediaStory {
-                                    storiesRequiredValidation = true
-                                } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let _ = content.story {
-                                    storiesRequiredValidation = true
-                                }
-                            }
-
-                            if contentRequiredValidation {
+                        let isLastRow = item.index == rowCount - 1
+                        let isFullyVisible = item.height == height
+                        for message in rowMessages {
+                            let scanned = ChatScrollVisibleScanner.scanVisibleMessage(message, nowTimestamp: nowTimestamp)
+                            if scanned.contentRequiredValidation {
                                 messageIdsWithUnsupportedMedia.append(message.id)
                             }
-                            if mediaRequiredValidation {
+                            if scanned.mediaRequiredValidation {
                                 messageIdsWithRefreshMedia.append(message.id)
                             }
-                            if storiesRequiredValidation {
+                            if scanned.storiesRequiredValidation {
                                 messageIdsWithRefreshStories.append(message.id)
                             }
-                            if factCheckRequired {
+                            if scanned.factCheckRequired {
                                 messageIdsToFactCheck.append(message.id)
                             }
-                            
-                            for attribute in message.attributes {
-                                if let attribute = attribute as? ConsumableContentMessageAttribute, !attribute.consumed {
-                                    hasUncosumedContent = true
-                                }
-                                if let attribute = attribute as? ConsumablePersonalMentionMessageAttribute, !attribute.consumed, !attribute.pending {
-                                    hasUncocumedMention = true
-                                }
+                            if scanned.hasLiveLocation {
+                                messageIdsWithLiveLocation.append(message.id)
                             }
-                            if hasUncocumedMention && !hasUncosumedContent {
+                            if scanned.hasInactiveExtendedMedia {
+                                messageIdsWithInactiveExtendedMedia.insert(message.id)
+                            }
+                            if scanned.hasUnseenPersonalMention {
                                 messageIdsWithUnseenPersonalMention.append(message.id)
                             }
-                            if message.attributes.contains(where: { ($0 as? ReactionsMessageAttribute)?.hasUnseen == true }) {
-                                messageIdsWithUnseenReactionsOrVotes.append(message.id)
-                            }
-                            if let poll = message.media.first as? TelegramMediaPoll, poll.results.hasUnseenVotes == true {
+                            for _ in 0 ..< scanned.unseenReactionOrVoteCount {
                                 messageIdsWithUnseenReactionsOrVotes.append(message.id)
                             }
                             
-                            if let topVisibleMessageRangeValue = topVisibleMessageRange {
-                                topVisibleMessageRange = ChatTopVisibleMessageRange(lowerBound: topVisibleMessageRangeValue.lowerBound, upperBound: message.id, isLast: item.index == tableView.count - 1)
-                            } else {
-                                topVisibleMessageRange = ChatTopVisibleMessageRange(lowerBound: message.id, upperBound: message.id, isLast: item.index == tableView.count - 1)
-                            }
+                            let lowerBound = topVisibleMessageRange?.lowerBound ?? message.id
+                            topVisibleMessageRange = ChatTopVisibleMessageRange(lowerBound: lowerBound, upperBound: message.id, isLast: isLastRow)
                             
-                            if message.id.namespace == Namespaces.Message.Cloud, self?.adMessages?.remainingDynamicAdMessageInterval != nil {
+                            if message.id.namespace == Namespaces.Message.Cloud, tracksDynamicAds {
                                 allVisibleAnchorMessageIds.append((message.id, item.index))
                             }
                             
-                            if let id = message.adAttribute?.opaqueId {
-                                if item.height == tableView.visibleHeight(of: item) {
-                                    readAds.append(id)
-                                }
+                            if isFullyVisible, let id = scanned.adOpaqueId {
+                                readAds.append(id)
                             }
-                            
                         }
                         
-                        if let msg = message, let currentMsg = item.messages.last {
-                            if msg.id.namespace == Namespaces.Message.Local && currentMsg.id.namespace == Namespaces.Message.Local {
-                                if msg.id < currentMsg.id {
-                                    message = currentMsg
-                                }
-                            }
+                        if let msg = message, let currentMsg = rowMessages.last, msg.id < currentMsg.id,
+                           msg.id.namespace == Namespaces.Message.Local, currentMsg.id.namespace == Namespaces.Message.Local {
+                            message = currentMsg
                         }
                     }
                     return true
@@ -284,38 +216,29 @@ extension ChatController {
                 
                 let state = strongSelf.uiState.with { $0 }
                 
-                tableView.enumerateVisibleItems(inset: tableView.frame.height, with: { item in
+                tableView.enumerateVisibleItems(inset: viewportHeight, with: { item in
                     if let item = item as? ChatHistoryMessageRow {
                         for message in item.messages {
-                            inner: for attribute in message.attributes {
-                                if attribute is ViewCountMessageAttribute {
-                                    messageIdsWithViewCount.append(message.id)
-                                    break inner
-                                }
+                            let scanned = ChatScrollVisibleScanner.scanBufferedMessage(message)
+                            if scanned.hasViewCount {
+                                messageIdsWithViewCount.append(message.id)
                             }
-                            if message.anyMedia is TelegramMediaUnsupported {
+                            if scanned.isUnsupportedMedia {
                                 unsupportedMessagesIds.append(message.id)
                             }
                             if message.id.peerId.namespace == Namespaces.Peer.CloudChannel || message.id.peerId.namespace == Namespaces.Peer.CloudGroup {
                                 messageIdsWithReactions.append(message.id)
                             }
                             if message.id.namespace == Namespaces.Message.Cloud {
-                                if !message.text.isEmpty {
-                                    messagesToTranslate.append(message)
-                                } else if let _ = message.media.first as? TelegramMediaPoll {
-                                    messagesToTranslate.append(message)
-                                } else if message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
+                                if !message.text.isEmpty || scanned.hasPollMedia || scanned.hasRichText {
                                     messagesToTranslate.append(message)
                                 }
-                                if let media = message.media.first as? TelegramMediaFile, media.isVoice || media.isInstantVideo {
-                                    if case .revealed(true) = state.transribe[message.id] {
-                                        messagesToTranslateTranscribe.append(message)
-                                    }
+                                if scanned.hasVoiceOrInstantVideo, case .revealed(true) = state.transribe[message.id] {
+                                    messagesToTranslateTranscribe.append(message)
                                 }
-                                if let reply = message.replyAttribute, let replyMessage = message.associatedMessages[reply.messageId] {
-                                    if !replyMessage.text.isEmpty {
-                                        repliesToTranslate.append(replyMessage)
-                                    }
+                                if let replyMessageId = scanned.replyMessageId,
+                                   let replyMessage = message.associatedMessages[replyMessageId], !replyMessage.text.isEmpty {
+                                    repliesToTranslate.append(replyMessage)
                                 }
                             }
                         }
@@ -328,47 +251,28 @@ extension ChatController {
                     strongSelf.topVisibleMessageRange.set(topVisibleMessageRange)
                 }
 
-                if !readAds.isEmpty {
-                    for data in readAds {
-                        strongSelf.adMessages?.markAsSeen(opaqueId: data)
-                    }
+                for data in readAds {
+                    strongSelf.adMessages?.markAsSeen(opaqueId: data)
                 }
                                 
-                if !messageIdsWithViewCount.isEmpty {
-                    strongSelf.messageProcessingManager.add(messageIdsWithViewCount)
+                func process(_ ids: [MessageId], with manager: ChatMessageThrottledProcessingManager) {
+                    if !ids.isEmpty {
+                        manager.add(ids)
+                    }
                 }
-                if !messageIdsWithLiveLocation.isEmpty {
-                    strongSelf.seenLiveLocationProcessingManager.add(messageIdsWithLiveLocation)
-                }
-                if !messageIdsWithUnsupportedMedia.isEmpty {
-                    strongSelf.unsupportedMessageProcessingManager.add(messageIdsWithUnsupportedMedia)
-                }
-                if !messageIdsWithRefreshMedia.isEmpty {
-                    strongSelf.refreshMediaProcessingManager.add(messageIdsWithRefreshMedia)
-                }
-                if !messageIdsWithRefreshStories.isEmpty {
-                    strongSelf.refreshStoriesProcessingManager.add(messageIdsWithRefreshStories)
-                }
-                if !messageIdsToFactCheck.isEmpty {
-                    strongSelf.factCheckProcessingManager.add(messageIdsToFactCheck)
-                }
+                process(messageIdsWithViewCount, with: strongSelf.messageProcessingManager)
+                process(messageIdsWithLiveLocation, with: strongSelf.seenLiveLocationProcessingManager)
+                process(messageIdsWithUnsupportedMedia, with: strongSelf.unsupportedMessageProcessingManager)
+                process(messageIdsWithRefreshMedia, with: strongSelf.refreshMediaProcessingManager)
+                process(messageIdsWithRefreshStories, with: strongSelf.refreshStoriesProcessingManager)
+                process(messageIdsToFactCheck, with: strongSelf.factCheckProcessingManager)
                 if !messageIdsWithInactiveExtendedMedia.isEmpty {
                     strongSelf.extendedMediaProcessingManager.update(messageIdsWithInactiveExtendedMedia)
                 }
-
-                if !messageIdsWithUnseenPersonalMention.isEmpty {
-                    strongSelf.messageMentionProcessingManager.add(messageIdsWithUnseenPersonalMention)
-                }
-                if !messageIdsWithUnseenReactionsOrVotes.isEmpty {
-                    strongSelf.messageReactionsMentionProcessingManager.add(messageIdsWithUnseenReactionsOrVotes)
-                }
-                if !unsupportedMessagesIds.isEmpty {
-                    strongSelf.unsupportedMessageProcessingManager.add(unsupportedMessagesIds)
-                }
-                
-                if !messageIdsWithReactions.isEmpty {
-                    strongSelf.reactionsMessageProcessingManager.add(messageIdsWithReactions)
-                }
+                process(messageIdsWithUnseenPersonalMention, with: strongSelf.messageMentionProcessingManager)
+                process(messageIdsWithUnseenReactionsOrVotes, with: strongSelf.messageReactionsMentionProcessingManager)
+                process(unsupportedMessagesIds, with: strongSelf.unsupportedMessageProcessingManager)
+                process(messageIdsWithReactions, with: strongSelf.reactionsMessageProcessingManager)
                 
                 if let message = message ?? partlyVisibleMessage {
                     strongSelf.updateMaxVisibleReadIncomingMessageIndex(MessageIndex(message))
@@ -395,5 +299,131 @@ extension ChatController {
 
                 }
             }
+    }
+}
+
+enum ChatScrollVisibleScanner {
+    struct VisibleMessageScan {
+        var contentRequiredValidation = false
+        var mediaRequiredValidation = false
+        var storiesRequiredValidation = false
+        var factCheckRequired = false
+        var hasLiveLocation = false
+        var hasInactiveExtendedMedia = false
+        var hasUnseenPersonalMention = false
+        var unseenReactionOrVoteCount = 0
+        var adOpaqueId: Data?
+    }
+
+    struct BufferedMessageScan {
+        var hasViewCount = false
+        var isUnsupportedMedia = false
+        var hasPollMedia = false
+        var hasRichText = false
+        var hasVoiceOrInstantVideo = false
+        var replyMessageId: MessageId?
+    }
+
+    static func scanVisibleMessage(_ message: Message, nowTimestamp: Int64) -> VisibleMessageScan {
+        var result = VisibleMessageScan()
+        var hasUnconsumedMention = false
+        var hasUnconsumedContent = false
+        var hasUnseenReactions = false
+
+        for attribute in message.attributes {
+            if attribute is ContentRequiresValidationMessageAttribute {
+                result.contentRequiredValidation = true
+            } else if attribute is ReplyStoryAttribute {
+                result.storiesRequiredValidation = true
+            } else if let factCheck = attribute as? FactCheckMessageAttribute {
+                if case .Pending = factCheck.content {
+                    result.factCheckRequired = true
+                }
+            } else if let consumable = attribute as? ConsumableContentMessageAttribute {
+                if !consumable.consumed {
+                    hasUnconsumedContent = true
+                }
+            } else if let mention = attribute as? ConsumablePersonalMentionMessageAttribute {
+                if !mention.consumed && !mention.pending {
+                    hasUnconsumedMention = true
+                }
+            } else if let reactions = attribute as? ReactionsMessageAttribute {
+                if reactions.hasUnseen == true {
+                    hasUnseenReactions = true
+                }
+            } else if result.adOpaqueId == nil, let ad = attribute as? AdMessageAttribute {
+                result.adOpaqueId = ad.opaqueId
+            }
+        }
+
+        if hasUnconsumedMention && !hasUnconsumedContent {
+            result.hasUnseenPersonalMention = true
+        }
+        if hasUnseenReactions {
+            result.unseenReactionOrVoteCount += 1
+        }
+
+        if !message.media.isEmpty {
+            let isIncoming = message.flags.contains(.Incoming)
+            let isSecretChat = message.id.peerId.namespace == Namespaces.Peer.SecretChat
+            for (index, media) in message.media.enumerated() {
+                if media is TelegramMediaUnsupported {
+                    result.contentRequiredValidation = true
+                } else if isIncoming, let map = media as? TelegramMediaMap, let liveBroadcastingTimeout = map.liveBroadcastingTimeout {
+                    if Int64(message.timestamp) + Int64(liveBroadcastingTimeout) > nowTimestamp {
+                        result.hasLiveLocation = true
+                    }
+                } else if let telegramFile = media as? TelegramMediaFile {
+                    if isSecretChat,
+                       telegramFile.isAnimatedSticker,
+                       telegramFile.fileId.namespace == Namespaces.Media.CloudFile,
+                       let size = telegramFile.size, size > 0 && size <= 128 * 1024 {
+                        let isValidated = telegramFile.attributes.contains {
+                            if case .hintIsValidated = $0 { true } else { false }
+                        }
+                        if !isValidated {
+                            result.mediaRequiredValidation = true
+                        }
+                    }
+                } else if let invoice = media as? TelegramMediaInvoice, let extendedMedia = invoice.extendedMedia, case .preview = extendedMedia {
+                    result.hasInactiveExtendedMedia = true
+                    if invoice.version != TelegramMediaInvoice.lastVersion {
+                        result.contentRequiredValidation = true
+                    }
+                } else if let paidContent = media as? TelegramMediaPaidContent, let extendedMedia = paidContent.extendedMedia.first, case .preview = extendedMedia {
+                    result.hasInactiveExtendedMedia = true
+                } else if media is TelegramMediaStory {
+                    result.storiesRequiredValidation = true
+                } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, content.story != nil {
+                    result.storiesRequiredValidation = true
+                } else if index == 0, let poll = media as? TelegramMediaPoll, poll.results.hasUnseenVotes == true {
+                    result.unseenReactionOrVoteCount += 1
+                }
+            }
+        }
+
+        return result
+    }
+
+    static func scanBufferedMessage(_ message: Message) -> BufferedMessageScan {
+        var result = BufferedMessageScan()
+        for attribute in message.attributes {
+            if attribute is ViewCountMessageAttribute {
+                result.hasViewCount = true
+            } else if attribute is RichTextMessageAttribute {
+                result.hasRichText = true
+            } else if result.replyMessageId == nil, let reply = attribute as? ReplyMessageAttribute {
+                result.replyMessageId = reply.messageId
+            }
+        }
+        result.isUnsupportedMedia = message.anyMedia is TelegramMediaUnsupported
+        if let firstMedia = message.media.first {
+            if firstMedia is TelegramMediaPoll {
+                result.hasPollMedia = true
+            } else if let file = firstMedia as? TelegramMediaFile, file.isVoice || file.isInstantVideo {
+                result.hasVoiceOrInstantVideo = true
+            }
+        }
+        return result
     }
 }

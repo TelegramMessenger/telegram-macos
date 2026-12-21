@@ -101,9 +101,17 @@ public struct HLSMediaPlaylist: Equatable {
                     throw HLSPlaylistError.malformedTag("EXT-X-BYTERANGE")
                 }
                 let start = byteRange.offset ?? segments.last?.byteRange.upperBound ?? 0
+                let (end, endOverflow) = start.addingReportingOverflow(byteRange.length)
+                guard !endOverflow else {
+                    throw HLSPlaylistError.malformedTag("EXT-X-BYTERANGE")
+                }
                 let duration = pendingDuration ?? 0.0
-                segments.append(Segment(index: segments.count, start: totalDuration, duration: duration, byteRange: start ..< (start + byteRange.length)))
-                totalDuration += duration
+                let nextTotalDuration = totalDuration + duration
+                guard nextTotalDuration.isFinite else {
+                    throw HLSPlaylistError.malformedTag("EXTINF")
+                }
+                segments.append(Segment(index: segments.count, start: totalDuration, duration: duration, byteRange: start ..< end))
+                totalDuration = nextTotalDuration
                 pendingDuration = nil
                 pendingByteRange = nil
                 continue
@@ -134,7 +142,11 @@ public struct HLSMediaPlaylist: Equatable {
                         throw HLSPlaylistError.malformedTag("EXT-X-MAP")
                     }
                     let start = byteRange.offset ?? 0
-                    initSegment = start ..< (start + byteRange.length)
+                    let (end, endOverflow) = start.addingReportingOverflow(byteRange.length)
+                    guard !endOverflow else {
+                        throw HLSPlaylistError.malformedTag("EXT-X-MAP")
+                    }
+                    initSegment = start ..< end
                 }
             case "#EXT-X-VERSION":
                 if version != nil {
@@ -184,7 +196,16 @@ public struct HLSMediaPlaylist: Equatable {
             throw HLSPlaylistError.noSegments
         }
         // Without one, the longest segment rounded up.
-        let resolvedTargetDuration = targetDuration ?? max(1, Int((segments.map(\.duration).max() ?? 1.0).rounded(.up)))
+        let resolvedTargetDuration: Int
+        if let targetDuration {
+            resolvedTargetDuration = targetDuration
+        } else {
+            let maxDuration = (segments.map(\.duration).max() ?? 1.0).rounded(.up)
+            guard maxDuration.isFinite, let rounded = Int(exactly: maxDuration) else {
+                throw HLSPlaylistError.malformedTag("EXTINF")
+            }
+            resolvedTargetDuration = max(1, rounded)
+        }
         // Without a byte range for it, the init is everything before the first segment.
         guard let initSegment = initSegment ?? (segments[0].byteRange.lowerBound > 0 ? 0 ..< segments[0].byteRange.lowerBound : nil) else {
             throw HLSPlaylistError.missingInitSegment

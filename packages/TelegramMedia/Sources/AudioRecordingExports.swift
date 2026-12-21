@@ -1,1 +1,1 @@
-@_exported import AudioRecording
+@_exported import OnDeviceSpeech

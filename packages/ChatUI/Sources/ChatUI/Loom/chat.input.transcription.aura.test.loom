@@ -1,0 +1,6 @@
+test "Gradient wraps its final stop without a seam" {
+    expect(auraColorFlow(["red", "green", "blue", "red"])[1] == ["green", "blue", "red", "green"])
+    expect(auraColorFlow(["red"]) == [["red"], ["red"]])
+    expect(auraPresentation(["w": 80, "h": 60, "level": 1, "colors": ["a", "b", "a"]]).side == 100)
+    expect(auraPresentation(["w": 80, "h": 60, "level": 1, "colors": ["a", "b", "a"]]).glows[0].w == 26)
+}

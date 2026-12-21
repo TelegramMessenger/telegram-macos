@@ -1,0 +1,24 @@
+scenario "default" {
+    width(224)
+    height(187)
+    state(size: [224, 187], card: [
+        "blur": false, "dark": false, "color": "#d4e2ea", "blurTint": "#a9c0cd", "label": "Transfer",
+        "inset": 4, "cardWidth": 216, "cardHeight": 148, "ribbonWidth": 55, "ribbonHeight": 55,
+        "overhang": 4, "captionSpacing": 7, "encrypted": true
+    ], caption: [
+        "width": 140, "height": 20, "spans": [["text": "Encrypted comment"]], "spoken": "Encrypted comment"
+    ], badge: ["status": "sent", "morph": 0, "glint": 0, "arrival": 0, "hidden": false, "fade": 0])
+}
+
+scenario "dark-frosted" {
+    theme("dark")
+    state(card: ["blur": true, "dark": true, "color": "#283846", "blurTint": "#172636"])
+}
+
+scenario "received" {
+    state(badge: ["status": "received", "morph": 0, "glint": 0, "arrival": 0, "hidden": false, "fade": 0])
+}
+
+scenario "sending" {
+    state(badge: ["status": "sending", "morph": 0, "glint": 0, "arrival": 0, "hidden": false, "fade": 0])
+}

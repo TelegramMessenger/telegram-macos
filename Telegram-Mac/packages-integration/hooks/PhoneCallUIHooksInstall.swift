@@ -1,21 +1,11 @@
-import Cocoa
-import TGUIKit
-import Postbox
-import TelegramCore
-import SwiftSignalKit
 import CallsUI
-import PrivateCallScreen
 import TelegramCallsCore
 import GroupCallScreenUI
 
-extension SharedAccountContext: PhoneCallScreenHost {
-
-}
+extension SharedAccountContext: PhoneCallScreenHost {}
 
 func installPhoneCallUIHooks() {
-    PhoneCallUIHooks.install(PhoneCallUIHooks(callScreenHost: { sharedContext in
-        return sharedContext.concrete
-    }, getCrossAccountCallSession: { sharedContext in
+    PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { sharedContext in
         return sharedContext.concrete.getCrossAccountCallSession()
     }, getCrossAccountGroupCall: { sharedContext in
         return sharedContext.concrete.getCrossAccountGroupCall()
@@ -27,6 +17,6 @@ func installPhoneCallUIHooks() {
         }
         applyGroupCallResult(sharedContext.concrete, callContext)
     }, isPasscodeLocked: {
-        appDelegate?.isPasscodeLockedValue() ?? false
+        appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.passcodeLock ?? false
     }))
 }

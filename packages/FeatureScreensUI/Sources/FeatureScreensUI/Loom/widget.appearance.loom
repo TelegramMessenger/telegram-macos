@@ -1,0 +1,76 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta analytics = "widget.appearance"
+meta ready = "data"
+
+import ui
+import account
+import themes
+
+state data = nil from themes.catalog()
+state pending = ""
+
+on link(url) { ui.open("settings.appearance", nil, "push") }
+
+on mode(id) {
+    if pending == "" {
+        pending = id
+        try {
+            if id == "system" { account.setNightMode("system") }
+            else {
+                await themes.pickTheme(id, true)
+                account.setNightMode("disabled")
+            }
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        pending = ""
+    }
+}
+
+func selectedMode(systemBased, isDark) = systemBased ? "system" : (isDark ? "dark" : "light")
+
+func choiceImage(mode, selected) = "icon.widgetAppearance.\(mode)\(selected ? ".active" : "")"
+
+
+func choiceBorder(selected) = selected ? (data.monochrome ? color(.accent, opacity: 0.65) : "accent") : "separator"
+
+func choiceBorderWidth(selected) = selected ? (data.monochrome ? 1.5 : 1.66) : (data.bubbled ? 0 : 1)
+
+component Choice(id, title, image, selected, x) {
+    WidgetChoiceFrame(fill: data.monochrome && selected ? "track" : "surface", border: choiceBorder(selected), width: choiceBorderWidth(selected)) {
+        ButtonLoading(loading: pending == id, color: selected ? "accent" : "text", size: 14) {
+            HStack(spacing: 4) {
+                Picture(name: image)
+                Label(text: title, role: .noteMedium, tone: selected ? "accent" : "primary").lineLimit(1)
+            }
+        }
+    }.pressScale(0.95).busy(pending == id).accessibility(title, role: "radio", value: selected).id(id).margin(leading: x, top: 53)
+}
+
+component Preview(id, title, image, selected, x) {
+    ZStack(alignment: .topLeading) {
+        WidgetPreviewFrame(selected: selected) {
+            AppearanceThumbnail(image: id == "colorful" || data.previewPalette == nil ? image : "", palette: data.previewPalette, bubbled: id == "colorful", layout: .widget)
+        }
+        Label(text: title, role: .textMedium, tone: selected ? "accent" : "primary").textAlign(.center).lineLimit(1).frame(width: 140).margin(top: 97)
+    }.frame(width: 140, height: 114).pressScale(0.95).accessibility(title, role: "radio", value: selected).id(id).margin(leading: x, top: 133)
+}
+
+ZStack(alignment: .topLeading) {
+    ContentCard(variant: .widget) {
+    Label(text: l10n("EmptyChat.Appearance"), role: .headline).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 18)
+    if data != nil {
+        let mode = selectedMode(data.systemBased, data.isDark)
+        Choice(id: "system", title: l10n("EmptyChat.Appearance.System"), image: choiceImage("system", mode == "system"), selected: mode == "system", x: 15).onTap { emit("mode", "system") }
+        Choice(id: "dark", title: l10n("EmptyChat.Appearance.Dark"), image: choiceImage("dark", mode == "dark"), selected: mode == "dark", x: 115).onTap { emit("mode", "dark") }
+        Choice(id: "light", title: l10n("EmptyChat.Appearance.Light"), image: choiceImage("light", mode == "light"), selected: mode == "light", x: 215).onTap { emit("mode", "light") }
+        Label(text: l10n("EmptyChat.Appearance.ChatMode"), role: .headline).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 103)
+        Preview(id: "minimalist", title: l10n("EmptyChat.Appearance.Min"), image: "theme:current", selected: !data.bubbled, x: 15).onTap { themes.bubbles(false) }
+        Preview(id: "colorful", title: l10n("EmptyChat.Appearance.Colorful"), image: "theme:current", selected: data.bubbled, x: 165).onTap { themes.bubbles(true) }
+    }
+    ZStack(alignment: .bottom) {
+        Label(text: l10n("EmptyChat.Appearance.Desc"), role: .text, tone: .secondary).markdown().textAlign(.center).frame(width: 290).id("desc")
+    }.frame(width: 320, height: 300)
+    }
+}

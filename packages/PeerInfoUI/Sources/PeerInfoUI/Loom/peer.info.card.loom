@@ -1,92 +1,292 @@
-import peerRows
+import ui
+import "./peer.info.row-geometry.loom"
+import "./peer.info.agent-icon.loom"
+import text
+import previews from "telegram:preview"
+import "./secretkey.identicon.loom"
+
+let communityStackScale = 120 / 79
 
 func plainTitle(r) = join(map(r.title, s => s.text), "")
 func icon(data, kind) = "peerRows:" + kind + "." + (data.icon == "" ? "accent" : data.icon)
-func cardRow(r) = r.kind != "footer" && r.kind != "header" && r.kind != "personalChannel"
-func cardEnd(tail) = findIndex(tail, x => !cardRow(x))
-func cardRows(rows, i) {
-    let tail = slice(rows, i, count(rows))
-    let end = cardEnd(tail)
-    return end < 0 ? tail : slice(tail, 0, end)
-}
+func cardRow(r) = !contains(["footer", "header", "personalChannel"], r.kind)
+func profileRowCardKey(r, data) = r.card ?? data.key
 func rowTextSelectable(r) = r.selectable ?? (r.isTextSelectable && r.canCopy)
 func rowLaunchTitle(r) = r.launchTitle ?? (r.hasLaunch ? (r.launchAppTitle ?? l10n("BotInfo.OpenApp")) : "")
+func stackedField(r) = profileFieldLayout == 1 && r.profileStyle == true
+func fieldTitle(r) = r.field == "phone" && r.label == l10n("PeerInfo.Phone") ? l10n("ContactInfo.PhoneLabelMobile") : (r.label ?? "")
+func fieldCapitalized(title) = title == "" ? "" : upper(substring(title, 0, 1)) + substring(title, 1)
+func rowLabel(r) = stackedField(r) ? fieldCapitalized(fieldTitle(r)) : r.profileStyle == true ? lower(r.label ?? "") : (r.label ?? "")
+func copyOnPress(r) = stackedField(r) && r.field == "phone" && r.copyButton.kind == "copy"
+func rowFieldName(r) = trim(rowLabel(r))
+func rowButton(r) = r.kind == "ownPhone" ? ["kind": "togglePhone", "w": 28, "h": 28] : copyOnPress(r) ? ["kind": "", "w": 0, "h": 0] : r.button == nil ? (r.giftButton ?? r.copyButton ?? ["kind": "", "w": 0, "h": 0])
+    : ["kind": r.button, "w": r.buttonW, "h": r.buttonH]
 
-component AboutLaunch(r, title, width) {
+func infoValueSize(r) = r.kind == "notes" ? r.fontSize : (r.kind == "birthday" || r.kind == "peerId" ? 0 : profileValueSize)
+func infoValueFont(r) = infoValueSize(r) > 0 ? ["size": infoValueSize(r), "rendered": true] : ["style": "row", "rendered": true]
+func infoLeading(data) = min(profileValueLeading, max(14, data.width - 140))
+func infoTextWidth(r, data) = max(1, data.width - infoLeading(data) - 14 - (rowButton(r).kind != "" ? 30 : 0) - (r.qr ? 30 : 0))
+func infoLineBox(font) = ceil(text.measure("A", font)[1] / 1.12)
+func infoMoreText() = l10n("PeerInfo.ShowMoreText")
+
+func profileField(value, size, color, width, weight, lines) {
+    let spans = [["text": value, "size": size, "color": color, "weight": weight]]
+    let extent = text.measure(spans, ["size": size, "rendered": true], max(1, width), lines)
+    return ["text": value, "spans": spans, "width": extent[0], "height": extent[1]]
+}
+
+func personalChannelLeading(data) = infoLeading(data)
+func personalChannelTrailing(data) = profileFieldLayout == 1 ? 19 : 14
+
+func channelMeasured(r, data) {
+    let width = r.layoutWidth
+    let colored = data.icon != ""
+    let lead = personalChannelLeading(data)
+    let trail = personalChannelTrailing(data)
+    let reserve = lead > 14 ? lead + 60 + trail : 80
+    let subscribers = r.countLabel == nil ? nil : profileField(r.countLabel, 11, r.headerColor, width / 2 - 16, "regular", 1)
+    let header = profileField(r.heading, 11.5, r.headerColor, max(1, width - (lead > 14 ? lead + trail + 12 : 40) - (subscribers.width ?? 0)), "regular", 1)
+    let date = r.timestamp == nil ? nil : profileField(r.timestamp, 12, r.dateColor, colored ? width / 2 : width, "regular", 1)
+    let dateInset = colored || date != nil ? (date.width ?? 0) + 5 : 0
+    let title = profileField(r.name, 13, colored ? "white" : "text", max(1, width - reserve - dateInset), "medium", 1)
+    let preview = r.message == nil ? nil : ["model": r.message, "plain": colored, "width": max(1, width - reserve), "tint": r.previewColor]
+    return [...r, "header": header, "subscribers": subscribers, "title": title, "date": date, "preview": preview]
+}
+
+func communityMeasured(r) {
+    let wide = profileFieldLayout == 1
+    let width = wide ? max(1, r.layoutWidth - 99) : r.layoutWidth - r.leftInset - r.rightInset - 76
+    let note = wide && r.hiddenLink ? profileField(l10n("Communities.HiddenInfo"), 13, "secondary", r.layoutWidth - 44, "regular", nil) : nil
+    let layout = wide ? [...r, "height": 78 + (note == nil ? 0 : note.height + 12), "note": note, "avatarY": 16, "avatarSize": 46, "leftInset": 18, "textX": 81, "titleY": 18, "subtitleY": 41, "hideArrow": true] : r
+    let detail = wide && r.chatCount == 0 ? l10n("CommunityInfo.Community") : r.detail
+    return [...layout, "title": profileField(r.name, wide ? 14 : 13, wide ? "rowText" : "text", width, "medium", 1), "subtitle": profileField(detail, wide ? 14 : 13, "secondary", width, "regular", 1)]
+}
+
+func locationMeasured(r, data) {
+    let width = r.layoutWidth - r.leftInset - r.rightInset - (r.mapW > 0 ? r.mapW + 10 : 0)
+    let title = profileField(r.name, 13, r.labelColor, width, "regular", nil)
+    let address = profileField(r.detail, 14, data.icon != "" ? "white" : "text", width, "regular", nil)
+    return [...r, "title": title, "address": address, "height": r.topInset * 2 + max(50, title.height + 4 + address.height)]
+}
+
+func warningMeasured(r, data) {
+    let spans = [["text": " ", "size": 16],
+        ["text": " " + r.text, "size": 13, "color": data.icon == "" ? "text" : "white"]]
+    let width = max(1, data.width - r.left - r.right)
+    let height = text.measure(spans, ["size": 13, "rendered": true], width, nil)[1]
+    return [...r, "spans": spans, "textWidth": width, "textHeight": height, "height": r.top + height + r.bottom]
+}
+
+func hoursMeasuredZone(z, right, zoneY, data) {
+    let box = z == nil || z.label.spans == nil ? nil : text.measure(z.label.spans, ["size": z.label.size ?? 11, "rendered": true], max(1, data.width - 40), 1)
+    let lw = box == nil ? (z.label.width ?? 0) : max(z.label.width, box[0])
+    let lh = box == nil ? (z.label.height ?? 0) : max(z.label.height, box[1])
+    let w = box == nil ? (z.width ?? 0) : max(z.width, lw + 10)
+    let h = box == nil ? (z.height ?? 0) : max(z.height, lh + 4)
+    let y = box == nil ? (z.y ?? 0) : max(z.y, zoneY)
+    let label = box == nil ? z.label : [...z.label, "width": lw, "height": lh, "x": floor((w - lw) / 2), "y": floor((h - lh) / 2)]
+    return box == nil ? z : [...z, "label": label, "width": w, "height": h, "x": right - w, "y": y]
+}
+
+func hoursMeasured(r, data) {
+    let valid = r.today != nil
+    let arrowX = r.arrowX ?? ((r.rightEdge ?? data.width) - (r.arrowW ?? 0))
+    let right = arrowX - 6
+    let titleBox = !valid || r.title.spans == nil ? nil : text.measure(r.title.spans, ["size": r.title.size ?? 13, "rendered": true], max(1, (r.rightEdge ?? data.width) - r.title.x), 1)
+    let title = titleBox == nil ? r.title : [...r.title, "width": max(r.title.width, titleBox[0]), "height": max(r.title.height, titleBox[1])]
+    let statusBox = !valid || r.status.spans == nil ? nil : text.measure(r.status.spans, ["size": r.status.size ?? 14, "rendered": true], max(1, r.status.width + 40), 1)
+    let statusH = statusBox == nil ? (r.status.height ?? 0) : max(r.status.height, statusBox[1])
+    let status = statusBox == nil ? r.status : [...r.status, "width": max(r.status.width, statusBox[0]), "height": statusH]
+    let todayBox = !valid || r.today.spans == nil ? nil : text.measure(r.today.spans, ["size": r.today.size ?? 13, "rendered": true], max(1, max(r.today.width, right - (status.x + status.width + 8))), nil)
+    let todayW = todayBox == nil ? (r.today.width ?? 0) : max(r.today.width, todayBox[0])
+    let todayH = todayBox == nil ? (r.today.height ?? 0) : max(r.today.height, todayBox[1])
+    let today = todayBox == nil ? r.today : [...r.today, "width": todayW, "height": todayH, "x": right - todayW]
+    let rowBottom = !valid ? 0 : max(status.y + statusH, today.y + todayH)
+    let zoneY = rowBottom + 4
+    let zone = valid ? hoursMeasuredZone(r.zone, right, zoneY, data) : r.zone
+    let zones = !valid || r.zones == nil ? r.zones : map(r.zones, z => hoursMeasuredZone(z, right, zoneY, data))
+    let bottom = zone == nil ? rowBottom : zone.y + zone.height
+    let daysY = r.daysY == nil ? nil : max(r.daysY, bottom)
+    let height = r.height == nil || daysY == nil ? r.height : max(r.height, daysY + (r.daysHeight ?? 0) + 10)
+    return !valid ? r : [...r, "title": title, "status": status, "today": today, "zone": zone, "zones": zones, "daysY": daysY, "height": height]
+}
+
+func infoLayout(row, data) {
+    let round = !data.plainList || row.hasCard
+    let r = row.position == nil ? row : [...row, "border": profileSeparator(row.position, data.plainList),
+        "roundTop": row.hasCard == nil ? nil : round && profileRoundTop(row.position),
+        "roundBottom": row.hasCard == nil ? nil : round && profileRoundBottom(row.position)]
+    if r.kind == "footer" && profileFieldLayout == 1 { return [...r, "textY": 10, "height": r.textHeight + 22] }
+    if r.kind == "unofficialWarning" { return warningMeasured(r, data) }
+    if r.info == true { return infoMeasured(r, data) }
+    if r.kind == "hours" { return hoursMeasured(r, data) }
+    if r.name == nil { return r }
+    if r.contactMode != nil { return [...r, "height": r.contactMode == 27 ? 58 : 42] }
+    if r.kind == "action" { return actionMeasured(r, data) }
+    if r.kind == "personalChannel" { return channelMeasured(r, data) }
+    if r.kind == "community" { return communityMeasured(r) }
+    if r.kind == "location" { return locationMeasured(r, data) }
+    return r
+}
+
+func actionMeasured(r, data) {
+    let color = data.icon != "" ? "white" : r.enabled ? r.nameColor : "secondary"
+    let title = [["text": r.name, "color": color, "size": r.nameSize]]
+    let nameWidth = profileActionWidth(r, r.rightEdge - r.titleInset)
+    let size = text.measure(title, ["style": "row", "rendered": true], nameWidth, 1)
+    let vendor = r.vendor == nil ? nil : [["text": r.vendor, "color": "secondary", "size": 13]]
+    let sub = vendor == nil ? [0, 0, 0] : text.measure(vendor, ["style": "body", "rendered": true], nameWidth, 4)
+    let extra = vendor == nil ? 0 : r.titleTopInset == nil ? sub[1] : sub[2] > 1 ? sub[1] - 10 : 8
+    let height = (r.titleTopInset == nil ? 40 : r.titleTopInset + size[1] + r.titleBottomInset) + extra
+    let width = max(1, r.rightEdge - size[0] - r.outerInset - 10)
+    let detail = r.context == nil ? nil : [["text": r.context, "size": 14, "color": r.contextColor]]
+    let extent = detail == nil ? [0, 0] : text.measure(detail, ["style": "row", "rendered": true], width, 1)
+    return [...r, "title": title, "titleW": size[0], "titleH": size[1], "height": height,
+        "hasAgentSubtitle": vendor != nil, "accessibilityHelp": trim(r.vendor ?? ""),
+        "subtitle": vendor == nil ? nil : ["spans": vendor, "width": sub[0], "height": sub[1]],
+        "value": detail == nil ? nil : ["text": r.context, "spans": detail, "width": extent[0], "height": extent[1], "backgroundFill": r.contextFill]]
+}
+
+func codeBlockTitle(language) = language == "" ? lower(l10n("Context.Copy")) : (count(language) > 15 ? substring(language, 0, 12) + "..." : language)
+func codeBlockInk(data) = data.icon == "" ? "accent" : "white"
+func codeBlockSpan(s, data) = s.pre == nil ? s : [...s, "quote": ["id": "pre" + str(s.pre.index), "color": codeBlockInk(data),
+    "tertiary": data.icon == "" ? "accent|#000000" : "white", "code": true, "header": codeBlockTitle(s.pre.language),
+    "icon": "theme:Icon_CopyCode", "link": "code:" + str(s.pre.index)]]
+func infoSpans(r, data) = r.kind == "notes" && any(r.spans ?? [], s => s.pre != nil) ? map(r.spans, s => codeBlockSpan(s, data)) : r.spans
+
+func infoMeasured(r, data) {
+    let width = infoTextWidth(r, data)
+    let font = infoValueFont(r)
+    let spans = infoSpans(r, data)
+    let value = count(spans ?? []) == 0 ? [0, 0, 0] : text.measure(spans, font, width)
+    let more = r.field != "description" && r.expanded != true && value[2] > 3
+    let textHeight = more ? 3 * infoLineBox(font) + 2 : value[1]
+    let labelHeight = text.measure("A", ["style": "body"])[1]
+    let labels = textHeight + labelHeight + 4
+    let launch = r.hasLaunch == true
+    let height = r.launchOnly == true ? 60 : labels + (stackedField(r) ? 17 : 20) + (launch ? 50 : 0)
+    let labelY = launch ? 8 : (height - labels) / 2
+    let moreSize = more ? text.measure(infoMoreText(), ["style": "row", "markdown": "links"]) : [0, 0, 0]
+    let desc = (r.desc ?? "") == "" ? [0, 0, 0] : text.measure(r.desc, r.descSize ?? 12, nil, 1)
+    return [...r, "spans": spans, "textWidth": value[0], "textHeight": textHeight, "labelHeight": labelHeight, "labelWidth": width,
+        "height": height, "labelY": labelY, "textY": labelY + labelHeight + 4, "more": more,
+        "moreH": moreSize[1], "moreCaptionWidth": moreSize[0], "descW": desc[0], "descH": desc[1]]
+}
+
+func infoRows(data) = map(data.rows, r => infoLayout(r, data))
+func infoCardHeight(card) = reduce(infoRows(card), 0, (sum, r) => sum + r.height)
+func infoMoreLink(r, data) = (profileRowCardKey(r, data) ?? "") + "more:" + r.index
+
+func rowButtonLabel(r) {
+    let action = rowButton(r).kind == "gift" ? l10n("VoiceOver.Common.Gift") : l10n("VoiceOver.Common.Copy")
+    let field = rowFieldName(r)
+    return r.buttonLabel ?? (field == "" ? action : action + ", " + field)
+}
+func rowHasMenu(r) = r.hasMenu ?? r.canCopy
+func rowCardRadius(r) = r.cardRadius ?? (r.profileStyle == false ? 20 : 26)
+func cardPressColor(data) = data.icon == "" ? "" : "#ffffff1a"
+func hoursZoneBackground(zone, data) = zone.background ?? (data.icon == "" ? "accent@0.1" : "white@0.1")
+func locationAccessibilityLabel(r) = r.accessibilityLabel ?? trim(r.title.text ?? "")
+func locationAccessibilityValue(r) = r.accessibilityValue ?? trim(r.address.text ?? "")
+func personalChannelCardHeight(r) = r.cardHeight ?? (r.height - r.cardY)
+func personalChannelRadius(r) = r.radius ?? 26
+func personalChannelBackground(r, data) = r.background ?? (data.icon == "" ? data.fill : "#00000000")
+func personalChannelPressColor(r, data) = r.pressColor ?? (data.icon == "" ? "highlight" : "#ffffff1a")
+func personalChannelPreview(p) = p.plain ? previews.plain(p.model) : previews.spans(p.model, false)
+func personalChannelLoading(r) = r.loading != nil ? r.loading != false : (r.isLoading == true && r.date == nil)
+func rowCornerRadius(explicit, rounded) = explicit ?? (rounded == true ? 26 : 0)
+func actionPressColor(r, data) = r.pressColor ?? (r.enabled == false ? "" : data.icon != "" && r.isActionRow == true ? "#ffffff1a" : "highlight")
+
+component AboutLaunch(r, title, data) {
     TextButton(title: title, weight: "medium", color: "accentText",
-        background: r.launchOnly ? "" : "accent", radius: 20, width: max(0, width - 20), height: 40, scale: 1.03, textOffsetX: 1)
+        background: "accent", radius: 20, width: max(0, data.width - 20), height: 40, scale: 1.03, textOffsetX: 1)
         .id("launch:" + r.id).accessibility(title)
-        .onTap { peerRows.button(r.index, "launch", r.card) }
+        .onTap { emit("rowPress", r.index, "launch", profileRowCardKey(r, data)) }
 }
 
 component BusinessText(field, lines, alignment, weight = "regular") {
-    Text(field.text).font(size: field.size, weight: weight).color(field.color).lineLimit(lines).textAlign(alignment)
+    TintedLabel(text: field.text, font: field.size, ink: field.color, weight: weight).lineLimit(lines).textAlign(alignment)
         .frame(width: field.width, height: field.height).margin(leading: field.x, top: field.y)
 }
 
 component UnofficialWarning(r) {
     ZStack(alignment: .topLeading) {
-        Text(spans: r.spans).frame(width: r.textWidth, height: r.textHeight)
-            .margin(leading: r.textX, top: r.textY).accessibility(role: "none").id("text:" + r.id)
-        if r.icon != null {
-            Media(r.icon.image).frame(width: r.icon.width, height: r.icon.height)
-                .margin(leading: r.icon.x, top: r.icon.y)
-                .accessibility(role: "none").id("icon:" + r.id)
-        }
+        RichLabel(spans: r.spans).frame(width: r.textWidth, height: r.textHeight)
+            .margin(leading: r.left, top: r.top).accessibility(role: "none").id("text:" + r.id)
+        Icon(name: "theme:Icon_DialogSendingError:red", size: 16)
+            .margin(leading: r.left, top: r.top).accessibility(role: "none").id("warning:" + r.id)
     }.frame(height: r.height).fillWidth().id(r.id)
         .accessibility(role: "none")
 }
 
+component ChannelPlaceholder(width, height) {
+    Surface(role: .plain, shape: .smoothCapsule) {
+        ShimmerBlock(radius: 4, background: "#00000099").frame(width: width, height: height)
+    }.frame(width: width, height: height).clip()
+}
+
 component PersonalChannel(r, data) {
+    let lead = personalChannelLeading(data)
+    let trail = personalChannelTrailing(data)
+    let avatarX = r.avatar.x ?? (lead > 14 ? lead : 12)
+    let avatarY = r.avatar.y ?? 10
+    let avatarW = r.avatar.width ?? 50
+    let avatarH = r.avatar.height ?? 50
+    let titleX = r.title.x ?? (avatarX + avatarW + 10)
+    let titleY = r.title.y ?? avatarY
+    let width = r.layoutWidth ?? data.width
+    let rightEdge = width - max(r.rightInset ?? 14, trail)
+    let cardHeight = personalChannelCardHeight(r)
+    let radius = personalChannelRadius(r)
+    let header = [...r.header, "x": r.header.x ?? max(r.leftInset ?? 14, lead), "y": r.header.y ?? 4]
     ZStack(alignment: .topLeading) {
         if data.icon != "" {
-            Rect().gradient(space: "profileCard").frame(height: r.cardHeight).fillWidth().cornerRadius(r.radius).margin(top: r.cardY)
+            PersonalChannelCard(height: cardHeight, radius: radius, kind: "backdrop").margin(top: r.cardY)
         }
-        HostedRowLabel(field: r.header, weight: "regular", id: "header:" + r.id, passive: true)
+        HostedRowLabel(field: header, weight: "regular", id: "header:" + r.id, passive: true)
         if r.subscribers != null {
-            HostedRowLabel(field: r.subscribers, weight: "regular", id: "subscribers:" + r.id, passive: true)
+            let subscribers = [...r.subscribers, "x": r.subscribers.x ?? (rightEdge - r.subscribers.width), "y": r.subscribers.y ?? 4]
+            HostedRowLabel(field: subscribers, weight: "regular", id: "subscribers:" + r.id, passive: true)
         }
-        ZStack(alignment: .topLeading) {
-            Image(r.avatar.image).frame(width: r.avatar.width, height: r.avatar.height)
-                .margin(leading: r.avatar.x, top: r.avatar.y).id("avatar:" + r.id)
-            Text(spans: r.title.spans).frame(width: r.title.width, height: r.title.height)
-                .margin(leading: r.title.x, top: r.title.y).accessibility(role: "none").id("title:" + r.id)
+        PersonalChannelCard(height: cardHeight, radius: radius, fill: personalChannelBackground(r, data),
+                            press: personalChannelPressColor(r, data)) {
+            Picture(name: r.avatar.image).frame(width: avatarW, height: avatarH)
+                .margin(leading: avatarX, top: avatarY).id("avatar:" + r.id)
+            RichLabel(spans: r.title.spans).lineLimit(1).frame(width: r.title.width, height: r.title.height)
+                .margin(leading: titleX, top: titleY).accessibility(role: "none").id("title:" + r.id)
             if r.status != null {
                 Media(r.status.image).frame(width: r.status.width, height: r.status.height)
-                    .margin(leading: r.status.x, top: r.status.y).id("status:" + r.id).accessibility(role: "none")
+                    .margin(leading: r.status.x ?? (titleX + r.title.width + 2), top: r.status.y ?? (titleY - 1)).id("status:" + r.id).accessibility(role: "none")
             }
             if r.preview != null {
-                Text(spans: r.preview.spans).font(size: 13).lineLimit(2).color(r.preview.tint ?? "text")
-                    .frame(width: r.preview.width, height: r.preview.height)
-                    .margin(leading: r.preview.x, top: r.preview.y).accessibility(role: "none").id("preview:" + r.id)
+                TintedRichLabel(spans: personalChannelPreview(r.preview), font: 13, ink: r.preview.tint ?? "text").lineLimit(2)
+                    .frame(maxWidth: r.preview.width)
+                    .margin(leading: r.preview.x ?? titleX, top: r.preview.y ?? (titleY + r.title.height + 3)).accessibility(role: "none").id("preview:" + r.id)
             }
-            if r.loading != null {
-                ZStack(alignment: .topLeading) {
-                    ShimmerBlock(radius: 4, background: "#00000099").frame(width: r.loading.textWidth, height: r.loading.height)
-                }.frame(width: r.loading.textWidth, height: r.loading.height).cornerRadius(r.loading.height / 2, curve: "continuous").clip()
-                    .margin(leading: r.loading.textX, top: r.loading.textY).id("loadingText:" + r.id)
-                ZStack(alignment: .topLeading) {
-                    ShimmerBlock(radius: 4, background: "#00000099").frame(width: r.loading.dateWidth, height: r.loading.height)
-                }.frame(width: r.loading.dateWidth, height: r.loading.height).cornerRadius(r.loading.height / 2, curve: "continuous").clip()
-                    .margin(leading: r.loading.dateX, top: r.loading.dateY).id("loadingDate:" + r.id)
+            if personalChannelLoading(r) {
+                let textWidth = r.loading.textWidth ?? 200
+                let dateWidth = r.loading.dateWidth ?? 50
+                let shimmerHeight = r.loading.height ?? 13
+                ChannelPlaceholder(width: textWidth, height: shimmerHeight)
+                    .margin(leading: r.loading.textX ?? titleX, top: r.loading.textY ?? 32).id("loadingText:" + r.id)
+                ChannelPlaceholder(width: dateWidth, height: shimmerHeight)
+                    .margin(leading: r.loading.dateX ?? (width - (trail > 14 ? trail : 11) - dateWidth), top: r.loading.dateY ?? titleY).id("loadingDate:" + r.id)
             }
             if r.date != null {
-                Text(spans: r.date.spans).frame(width: r.date.width, height: r.date.height)
-                    .margin(leading: r.date.x, top: r.date.y).accessibility(role: "none").id("date:" + r.id)
+                RichLabel(spans: r.date.spans).lineLimit(1).frame(width: r.date.width, height: r.date.height)
+                    .margin(leading: r.date.x ?? (rightEdge - r.date.width), top: r.date.y ?? titleY).accessibility(role: "none").id("date:" + r.id)
                     .keyframes(opacity: [0, 1], duration: 0.2, curve: "easeOut")
                     .transition("|fade").animation(duration: 0.2, curve: "easeOut")
             }
-        }.frame(height: r.cardHeight).fillWidth().cornerRadius(r.radius).clip().background(r.background)
-            .pressColor(r.pressColor).pressScale(1.03).pressOpacity(1)
-            .margin(top: r.cardY).id("card:" + r.id)
+        }.margin(top: r.cardY).id("card:" + r.id)
             .accessibility(role: "none")
-            .onTap { peerRows.button(r.index, "row", r.card) }
+            .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }
     }.frame(height: r.height).fillWidth().id(r.id)
 }
 
 component HostedRowLabel(field, weight, id, passive = false) {
     if field.spans != nil {
-        Text(spans: field.spans).frame(width: field.width, height: field.height)
+        RichLabel(spans: field.spans).lineLimit(1).frame(width: field.width, height: field.height)
             .margin(leading: field.x, top: field.y)
             .accessibility(role: field.axText == nil ? "none" : "staticTextValue", value: field.axText,
                 unclippedFrame: field.axText != nil).id(id)
@@ -97,36 +297,52 @@ component HostedRowLabel(field, weight, id, passive = false) {
 }
 
 component Community(r, data) {
-    ZStack(alignment: .topLeading) {
+    let avatarSize = r.avatar.size ?? r.avatarSize ?? 36
+    let avatarX = r.avatar.x ?? r.leftInset
+    let avatarY = r.avatar.y ?? r.avatarY ?? round((r.height - avatarSize) / 2)
+    let textX = r.textX ?? (r.leftInset + avatarSize + 10)
+    let scale = r.scale ?? 1
+    let textY = floor((r.height - r.title.height - r.subtitle.height - 2) / 2 * scale) / scale
+    let title = [...r.title, "x": r.title.x ?? textX, "y": r.title.y ?? r.titleY ?? textY]
+    let subtitle = [...r.subtitle, "x": r.subtitle.x ?? textX, "y": r.subtitle.y ?? r.subtitleY ?? (textY + r.title.height + 2)]
+    let rightEdge = (r.layoutWidth ?? data.width) - r.rightInset
+    let topRadius = rowCornerRadius(r.topRadius, r.roundTop)
+    let bottomRadius = rowCornerRadius(r.bottomRadius, r.roundBottom)
+    ProfileCornerFrame(topRadius: topRadius, bottomRadius: bottomRadius) {
         if r.avatar != null {
-            if r.avatar.stackWidth > 0 {
-                let width = ceil(r.avatar.stackWidth)
-                let height = ceil(r.avatar.stackHeight)
-                Image("icon.communityAvatarStack").frame(width: width, height: height)
-                    .scale(x: r.avatar.stackWidth / width, y: r.avatar.stackHeight / height)
-                    .offset(x: (r.avatar.size - width) / 2, y: (r.avatar.size - height) / 2)
-                    .margin(leading: r.avatar.x, top: r.avatar.y).id("stack:" + r.id)
+            if r.avatar.stack == true {
+                let stackSize = avatarSize * communityStackScale
+                let side = ceil(stackSize)
+                Picture(name: "icon.communityAvatarStack").frame(width: side, height: side)
+                    .scale(stackSize / side)
+                    .offset(x: (avatarSize - side) / 2, y: (avatarSize - side) / 2)
+                    .margin(leading: avatarX, top: avatarY).id("stack:" + r.id)
             }
-            Image(r.avatar.image).frame(width: r.avatar.size, height: r.avatar.size)
-                .margin(leading: r.avatar.x, top: r.avatar.y).id("avatar:" + r.id)
+            Picture(name: r.avatar.image).frame(width: avatarSize, height: avatarSize)
+                .margin(leading: avatarX, top: avatarY).id("avatar:" + r.id)
         }
-        HostedRowLabel(field: r.title, weight: "medium", id: "title:" + r.id)
-        HostedRowLabel(field: r.subtitle, weight: "regular", id: "subtitle:" + r.id)
-        Image(r.next.image).frame(width: r.next.width, height: r.next.height)
-            .margin(leading: r.next.x, top: r.next.y).id("next:" + r.id)
+        HostedRowLabel(field: title, weight: "medium", id: "title:" + r.id)
+        HostedRowLabel(field: subtitle, weight: "regular", id: "subtitle:" + r.id)
+        if r.note != nil {
+            RichLabel(spans: r.note.spans).frame(width: r.note.width, height: r.note.height)
+                .margin(leading: 22, top: 78).id("communityHidden:" + r.id)
+        }
+        if !r.hideArrow {
+            Picture(name: r.next.image).frame(width: r.next.width, height: r.next.height).flipsForRightToLeft()
+                .margin(leading: r.next.x ?? (rightEdge - r.next.width), top: r.next.y ?? round((r.height - r.next.height) / 2)).id("next:" + r.id)
+        }
         if r.border {
-            Rect().background(data.separator).frame(width: r.borderWidth, height: 1)
-                .margin(leading: r.borderX, top: r.height - 1)
+            ProfileRowRule(color: data.separator).frame(width: r.borderWidth ?? max(0, (r.layoutWidth ?? data.width) - r.leftInset - r.rightInset), height: 1)
+                .margin(leading: r.borderX ?? r.leftInset, top: r.height - 1)
         }
     }.frame(height: r.height).fillWidth().id(r.id)
-        .cornerRadius(topLeading: r.topRadius, topTrailing: r.topRadius, bottomLeading: r.bottomRadius, bottomTrailing: r.bottomRadius)
-        .clip().pressOpacity(1)
+        .pressOpacity(1)
         .accessibility(r.title.text, role: "button", value: r.subtitle.text)
-        .onTap { peerRows.button(r.index, "row", r.card) }
+        .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }
 }
 
-component HostedHoursText(field, id) {
-    Text(spans: field.spans).frame(width: field.width, height: field.height)
+component HostedHoursText(field, id, lines, alignment) {
+    RichLabel(spans: field.spans).lineLimit(lines).textAlign(alignment).frame(width: field.width, height: field.height)
         .margin(leading: field.x, top: field.y)
         .accessibility(role: field.axText == nil ? "none" : "staticTextValue", value: field.axText,
             unclippedFrame: field.axText != nil).id(id)
@@ -135,40 +351,43 @@ component HostedHoursText(field, id) {
 component HoursText(field, lines, alignment, id, interval = false) {
     if field.spans != nil {
         if interval && field.axText != nil {
-            HostedHoursText(field: field, id: id).onAccessibilityPress { }
+            HostedHoursText(field: field, id: id, lines: lines, alignment: alignment).onAccessibilityPress { }
         } else {
-            HostedHoursText(field: field, id: id)
+            HostedHoursText(field: field, id: id, lines: lines, alignment: alignment)
         }
     } else {
         BusinessText(field: field, lines: lines, alignment: alignment).id(id)
     }
 }
 
+let hoursZoneExitDuration = 0.2
+
 component HoursRow(r, data) {
-    ZStack(alignment: .topLeading) {
+    let arrowY = r.arrowY ?? (r.status.y + (r.status.height - r.arrowH) / 2)
+    RowBackdrop(variant: .detail, height: r.height, press: r.pressColor ?? cardPressColor(data)) {
         HoursText(field: r.title, lines: 1, alignment: .leading, id: "title:" + r.id)
         HoursText(field: r.status, lines: 1, alignment: .leading, id: "status:" + r.id)
         HoursText(field: r.today, lines: 0, alignment: .trailing, id: "today:" + r.id)
-        Image(r.arrow).frame(width: r.arrowW, height: r.arrowH).margin(leading: r.arrowX, top: floor(r.arrowY))
-            .offset(y: r.arrowY - floor(r.arrowY)).id("arrow:" + r.id)
+        Picture(name: r.arrow).frame(width: r.arrowW, height: r.arrowH).margin(leading: r.arrowX ?? (r.rightEdge - r.arrowW), top: floor(arrowY))
+            .offset(y: arrowY - floor(arrowY)).id("arrow:" + r.id)
         for zone in r.zones ?? (r.zone == null ? [] : [r.zone]) key zone.id {
-            ZStack(alignment: .topLeading) {
+            ContentPill(variant: .tinted, fill: hoursZoneBackground(zone, data)) {
                 HoursText(field: zone.label, lines: 1, alignment: .center, id: "zone-caption:" + r.id + ":" + zone.id)
             }.frame(width: zone.width, height: zone.height)
-                .background(zone.background).cornerRadius(zone.height / 2).corners(["curve": "continuous"])
                 .pressScale(1.03).pressOpacity(1).margin(leading: zone.x, top: zone.y)
                 .zIndex(zone.id ?? 1).id(zone.exiting ? "zone-exit:" + r.id + ":" + zone.id : "zone:" + r.id)
                 .accessibility(role: zone.axText == nil ? "none" : "staticTextValue", value: zone.axText,
                     unclippedFrame: zone.exiting ? true : false)
                 .opacity(zone.exiting ? 0 : 1)
-                .onTap { peerRows.button(r.index, zone.exiting ? "exitingZone" : "zone", r.card) }
+                .keyframes(opacity: zone.exiting ? [1, 0] : [], duration: hoursZoneExitDuration, curve: "easeOut", restart: zone.id ?? 0)
+                .onTap { emit("rowPress", r.index, zone.exiting ? "exitingZone" : "zone", profileRowCardKey(r, data)) }
         }
         ZStack(alignment: .topLeading) {
             for day in r.days key day.id {
                 ZStack(alignment: .topLeading) {
-                    HoursText(field: day.name, lines: 1, alignment: .leading, id: "weekday:" + r.id + ":" + day.id)
+                    HoursText(field: r.exposesDays == false ? [...day.name, "axText": nil] : day.name, lines: 1, alignment: .leading, id: "weekday:" + r.id + ":" + day.id)
                     for line in day.lines key line.id {
-                        HoursText(field: line, lines: 1, alignment: .leading, id: "interval:" + r.id + ":" + day.id + ":" + line.id, interval: true)
+                        HoursText(field: r.exposesDays == false ? [...line, "axText": nil] : line, lines: 1, alignment: .leading, id: "interval:" + r.id + ":" + day.id + ":" + line.id, interval: true)
                     }
                 }.frame(width: r.daysWidth ?? data.width, height: day.height ?? r.daysHeight)
                     .clip(day.height != nil).margin(top: day.y ?? 0)
@@ -177,210 +396,235 @@ component HoursRow(r, data) {
             .animation(duration: data.resizeDuration, curve: "easeOut")
             .margin(leading: r.daysX ?? 0, top: r.daysY).id("days:" + r.id)
         if r.border {
-            Rect().background(data.separator).frame(width: max(0, data.width - 28), height: 1)
+            ProfileRowRule(color: data.separator).frame(width: max(0, data.width - 28), height: 1)
                 .animation(duration: data.resizeDuration, curve: "easeOut")
                 .margin(leading: 14, top: r.height - 1).id("separator:" + r.id)
         }
-    }.frame(height: r.height).fillWidth().clip().anchor(.topLeading)
-        .animation(duration: data.resizeDuration, curve: "easeOut")
-        .pressColor(r.pressColor ?? "")
+    }.animation(duration: data.resizeDuration, curve: "easeOut")
         .accessibility(r.accessibilityLabel, role: r.title.spans == nil ? "button" : "buttonWithChildren", value: r.accessibilityValue)
-        .onTap { peerRows.button(r.index, "row", r.card) }.id(r.id)
+        .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }.id(r.id)
 }
 
 component LocationRow(r, data) {
-    ZStack(alignment: .topLeading) {
-        if r.title.spans != nil {
-            Text(spans: r.title.spans).frame(width: r.title.width, height: r.title.height)
-                .margin(leading: r.title.x, top: r.title.y).id("title:" + r.id).accessibility(role: "none")
+    let pinSize = r.pinSize ?? 25
+    let mapX = r.mapX ?? (r.layoutWidth - r.mapW - r.rightInset)
+    let mapY = r.mapY ?? round((r.height - r.mapH) / 2)
+    let title = [...r.title, "x": r.title.x ?? r.leftInset, "y": r.title.y ?? r.topInset]
+    let address = [...r.address, "x": r.address.x ?? r.leftInset, "y": r.address.y ?? (r.topInset + title.height + 4)]
+    RowBackdrop(variant: .detail, height: r.height, press: r.pressColor ?? cardPressColor(data)) {
+        if title.spans != nil {
+            RichLabel(spans: title.spans).frame(width: title.width, height: title.height)
+                .margin(leading: title.x, top: title.y).id("title:" + r.id).accessibility(role: "none")
         } else {
-            BusinessText(field: r.title, lines: 0, alignment: .leading).id("title:" + r.id)
+            BusinessText(field: title, lines: 0, alignment: .leading).id("title:" + r.id)
         }
-        if r.address.spans != nil {
-            for address in [r.address] key address.text {
-                Text(spans: address.spans).selectable().onLink { peerRows.link(url) }
+        if address.spans != nil {
+            for address in [address] key address.text {
+                RichLabel(spans: address.spans).accessibility(role: "").selectable().onLink { ui.publish(["openLink", url]) }
                     .frame(width: address.width, height: address.height).margin(leading: address.x, top: address.y)
                     .id("address:" + r.id).accessibility(role: "none")
             }
         } else {
-            Text(r.address.text).font(size: r.address.size).color(r.address.color).lineLimit(0).textAlign(.leading).selectable()
-                .onLink { peerRows.link(url) }
-                .frame(width: r.address.width, height: r.address.height).margin(leading: r.address.x, top: r.address.y)
+            TintedLabel(text: address.text, font: address.size, ink: address.color).lineLimit(0).textAlign(.leading).selectable()
+                .onLink { ui.publish(["openLink", url]) }
+                .frame(width: address.width, height: address.height).margin(leading: address.x, top: address.y)
                 .id("address:" + r.id).accessibility(role: "none")
         }
         ZStack(alignment: .topLeading) {
-            Image(r.map).frame(width: r.mapW, height: r.mapH).cornerRadius(4).id("snapshot:" + r.id)
-            Image(r.pin).frame(width: r.pinSize, height: r.pinSize)
-                .margin(leading: r.pinX, top: r.pinY).id("pin:" + r.id)
-        }.frame(width: r.mapW, height: r.mapH).margin(leading: r.mapX, top: r.mapY).id("map:" + r.id)
+            RoundedPicture(name: r.map, radius: 4).frame(width: r.mapW, height: r.mapH).id("snapshot:" + r.id)
+            Picture(name: r.pin).frame(width: pinSize, height: pinSize)
+                .margin(leading: r.pinX ?? round((r.mapW - pinSize) / 2), top: r.pinY ?? round((r.mapH - pinSize) / 2)).id("pin:" + r.id)
+        }.frame(width: r.mapW, height: r.mapH).margin(leading: mapX, top: mapY).id("map:" + r.id)
         if r.border {
-            Rect().background(data.separator).frame(width: max(0, data.width - 28), height: 1)
+            ProfileRowRule(color: data.separator).frame(width: max(0, data.width - 28), height: 1)
                 .margin(leading: 14, top: r.height - 1).id("separator:" + r.id)
         }
-    }.frame(height: r.height).fillWidth().clip().anchor(.topLeading)
-        .animation(duration: data.resizeDuration, curve: "easeOut")
-        .pressColor(r.pressColor ?? "")
-        .accessibility(r.accessibilityLabel, role: "button", value: r.accessibilityValue)
-        .onTap { peerRows.button(r.index, "row", r.card) }.id(r.id)
+    }.animation(duration: data.resizeDuration, curve: "easeOut")
+        .accessibility(locationAccessibilityLabel(r), role: "button", value: locationAccessibilityValue(r))
+        .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }.id(r.id)
 }
 
-component BirthdayText(r) {
+component InfoFieldLabel(r, data) {
+    ProfileLabeledValue(part: "label", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: infoLeading(data), field: r.field ?? r.kind ?? "", ink: r.labelColor ?? "grayText") {
+        TintedLabel(text: rowLabel(r), font: stackedField(r) ? 14 : "body", ink: r.labelColor).lineLimit(1).frame(maxWidth: r.labelWidth).id("field-label:" + r.id)
+    }
+}
+
+component BirthdayText(r, data) {
     ZStack(alignment: .topLeading) {
-        if r.labelSpans != nil {
-            Text(spans: r.labelSpans).frame(width: r.labelWidth, height: r.labelHeight)
-                .margin(leading: 14, top: r.labelY).accessibility(role: "none")
-        } else {
-            Text(r.label).font(.body).color(r.labelColor).lineLimit(1)
-                .margin(leading: 14, top: r.labelY).accessibility(role: "none")
+        InfoFieldLabel(r: r, data: data).accessibility(role: "none")
+        ProfileLabeledValue(part: "value", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: infoLeading(data)) {
+            ZStack(alignment: .topLeading) {
+                RichLabel(spans: r.spans, role: "row").selectable(rowTextSelectable(r) ? "all" : "")
+                    .frame(width: r.textWidth, height: r.textHeight).accessibility(role: "none").id("birthday:value")
+            }.frame(width: r.textWidth, height: r.textHeight)
+                .accessibility(r.accessibilityLabel ?? rowFieldName(r), role: "button", value: r.plain)
+                .onAccessibilityPress { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }
+                .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }
         }
-        ZStack(alignment: .topLeading) {
-            Text(spans: r.spans).font(.row).selectable(rowTextSelectable(r) ? "all" : "")
-                .frame(width: r.textWidth, height: r.textHeight).accessibility(role: "none").id("birthday:value")
-        }.frame(width: r.textWidth, height: r.textHeight).margin(leading: 14, top: r.textY)
-            .accessibility(r.accessibilityLabel, role: "button", value: r.plain)
-            .onAccessibilityPress { peerRows.button(r.index, "row", r.card) }
-            .onTap { peerRows.button(r.index, "row", r.card) }
     }.frame(height: r.height).fillWidth()
 }
 
-component InfoTextValue(r) {
+component InfoTextValue(r, data) {
     let selectable = rowTextSelectable(r)
-    if r.labelSpans != nil {
-        Text(spans: r.labelSpans).frame(width: r.labelWidth, height: r.labelHeight).margin(leading: 14, top: r.labelY)
-    } else {
-        Text(r.label).font(.body).color(r.labelColor).lineLimit(1).margin(leading: 14, top: r.labelY)
-    }
-    if r.kind == "notes" {
-        Text(spans: r.spans).font(size: r.fontSize).color(r.textColor).strikeStyle("legacy").selectable(selectable ? "all" : "")
-            .frame(width: r.textWidth, height: r.textHeight).margin(leading: 14, top: r.textY)
-            .accessibility(r.label, value: r.plain).id("value:" + r.id)
-            .onLink { peerRows.link(url) }
-            .onMenu { if r.hasMenu { peerRows.button(r.index, "menu", r.card) } }
-    } else if r.kind == "peerId" {
-        Text(spans: r.spans).font(.row).selectable(selectable ? "all" : "")
-            .frame(width: r.textWidth, height: r.textHeight).margin(leading: 14, top: r.textY)
-            .accessibility(r.label, value: r.plain).id("value:" + r.id)
-            .onMenu { if r.hasMenu { peerRows.button(r.index, "menu", r.card) } }
-    } else {
-        Text(spans: r.spans).font(.row).color(r.valueTint ?? "text").strikeStyle("legacy").selectable(selectable ? (r.selectAll ? "all" : true) : false).onLink { peerRows.link(url) }
-            .frame(width: r.textWidth, height: r.textHeight).margin(leading: 14, top: r.textY)
-            .accessibility(r.label, value: r.plain).id("value:" + r.id)
+    InfoFieldLabel(r: r, data: data)
+    ProfileLabeledValue(part: "value", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: infoLeading(data)) {
+        if r.kind == "ownPhone" && !data.phoneVisible {
+            TintedLabel(text: "••• ••• ••••", font: profileValueSize > 0 ? profileValueSize : "row", ink: r.valueTint ?? "text")
+                .frame(width: r.textWidth, height: r.textHeight).accessibility(rowLabel(r)).id("concealed:" + r.id)
+        } else if r.kind == "notes" {
+            TintedRichLabel(spans: r.spans, font: r.fontSize, ink: r.textColor, strike: "legacy").selectable(selectable ? "all" : "")
+                .lineLimit(r.more ? 3 : 0).lineBreak(r.more ? "clip" : "tail")
+                .frame(width: r.textWidth, height: r.textHeight)
+                .accessibility(rowLabel(r), value: r.plain).id("value:" + r.id)
+                .onLink { if startsWith(url, "code:") { emit("rowPress", r.index, url, profileRowCardKey(r, data)) } else { ui.publish(["openLink", url]) } }
+                .onMenu { if rowHasMenu(r) { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) } }
+        } else if r.kind == "peerId" {
+            RichLabel(spans: r.spans, role: "row").selectable(selectable ? "all" : "")
+                .frame(width: r.textWidth, height: r.textHeight)
+                .accessibility(rowLabel(r), value: r.plain).id("value:" + r.id)
+                .onMenu { if rowHasMenu(r) { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) } }
+        } else {
+            TintedRichLabel(spans: r.spans, font: infoValueSize(r) > 0 ? infoValueSize(r) : "row", ink: r.valueTint ?? "text", strike: "legacy").selectable(selectable ? (r.selectAll ? "all" : true) : false).onLink { ui.publish(["openLink", url]) }
+                .lineLimit(r.more ? 3 : 0).lineBreak(r.more ? "clip" : "tail")
+                .frame(width: r.textWidth, height: r.textHeight)
+                .accessibility(rowLabel(r), value: r.plain).id("value:" + r.id)
+        }
     }
 }
 
-component CaptionCodeHeaders(r, x) {
+component CaptionCodeHeaders(r, x, data) {
     for header in r.codeHeaders ?? [] key header.id {
-        Rect().frame(width: header.width, height: header.height)
+        Surface(role: "plain") {}.frame(width: header.width, height: header.height)
             .margin(leading: x + header.x, top: r.textY + header.y).accessibility(role: "none")
             .id("code:" + r.id + ":" + header.id)
-            .onTap { peerRows.button(r.index, "code:" + header.id, r.card) }
+            .onTap { emit("rowPress", r.index, "code:" + header.id, profileRowCardKey(r, data)) }
     }
+}
+
+component InfoRowButton(image, width, height, scale) {
+    IconButtonFrame(image: image) {
+        Picture(name: image).frame(width: width, height: height)
+    }.spacing(0).frame(width: width, height: height).pressScale(scale).pressOpacity(1)
 }
 
 component InfoTextRow(r, data) {
+    let right = data.width - (stackedField(r) ? 19 : 14)
+    let button = rowButton(r)
+    let buttonX = r.buttonX ?? (right - button.w)
+    let qrX = r.qrX ?? ((button.kind == "" ? right : buttonX) - r.qrW - 4)
     ZStack(alignment: .topLeading) {
         if !r.launchOnly {
             if r.kind == "birthday" {
-                BirthdayText(r: r)
+                BirthdayText(r: r, data: data)
             } else {
-                InfoTextValue(r: r)
+                InfoTextValue(r: r, data: data)
             }
         }
-        CaptionCodeHeaders(r: r, x: 14)
+        CaptionCodeHeaders(r: r, x: infoLeading(data), data: data)
         if r.more {
-            if data.icon == "" {
-                Rect().gradient(colors: [color(data.fill, opacity: 0), data.fill, data.fill], start: [0, 0], end: [1, 0], stops: [0, 0.7, 1])
-                    .frame(width: 120, height: 20).margin(leading: r.shadowX, top: r.shadowY)
-                    .accessibility(role: "none").id("more:shadow:" + r.id)
-                Rect().background(data.fill).frame(width: r.moreW, height: r.moreH)
-                    .margin(leading: r.moreX, top: r.moreY).accessibility(role: "none").id("more:background:" + r.id)
-            } else {
-                Rect().gradient(space: "profileMore", samples: 2).frame(width: 120, height: 20)
-                    .mask {
-                        Rect().gradient(colors: ["#00000000", "#000000", "#000000"], start: [0, 0], end: [1, 0], stops: [0, 0.7, 1])
-                            .frame(width: 120, height: 20)
-                    }
-                    .margin(leading: r.shadowX, top: r.shadowY).accessibility(role: "none").id("more:shadow:" + r.id)
-                Rect().gradient(space: "profileMore", samples: 2).frame(width: r.moreW, height: r.moreH)
-                    .margin(leading: r.moreX, top: r.moreY).accessibility(role: "none").id("more:background:" + r.id)
+            ProfileLabeledValue(part: "value", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: 0) {
+                let moreWidth = r.moreW ?? (r.moreCaptionWidth + 10)
+                let moreX = r.moreX ?? (data.width - moreWidth - 14)
+                let bottom = r.hasLaunch ? (r.textY + r.textHeight + 1) : (r.height - 9)
+                let moreY = (r.moreY ?? (bottom - r.moreH)) - r.textY
+                let shadowX = r.shadowX ?? (data.width - 114)
+                let shadowY = (r.shadowY ?? (bottom - 20)) - r.textY
+                if data.icon == "" {
+                    ProfileFade(width: 120, height: 20, fill: data.fill).margin(leading: shadowX, top: shadowY)
+                        .accessibility(role: "none").id("more:shadow:" + r.id)
+                    ColorFill(color: data.fill) {}.frame(width: moreWidth, height: r.moreH)
+                        .margin(leading: moreX, top: moreY).accessibility(role: "none").id("more:background:" + r.id)
+                } else {
+                    ProfileFade(width: 120, height: 20, space: "profileCard")
+                        .margin(leading: shadowX, top: shadowY).accessibility(role: "none").id("more:shadow:" + r.id)
+                    ProfileGradient(space: "profileCard", samples: 2, sampleAt: r.moreH / 2).frame(width: moreWidth, height: r.moreH)
+                        .margin(leading: moreX, top: moreY).accessibility(role: "none").id("more:background:" + r.id)
+                }
+                TintedLabel(text: infoMoreText(), font: "row", ink: data.icon == "" ? "link" : "white")
+                    .markdown(["links": true, "linkColor": data.icon == "" ? "link" : "white"]).accessibility(role: "")
+                    .onLink { ui.publish(["openLink", infoMoreLink(r, data)]) }
+                    .frame(width: moreWidth - 10, height: r.moreH).margin(leading: moreX + (r.moreLeadingInset ?? (text.rightToLeft(infoMoreText()) ? 0 : 10)), top: moreY).id("more:" + r.id)
             }
-            Text(spans: r.moreSpans).font(.row).onLink { peerRows.link(url) }
-                .frame(width: r.moreW - 10, height: r.moreH).margin(leading: r.moreX + (r.moreLeadingInset ?? 10), top: r.moreY).id("more:" + r.id)
         }
         if r.desc != "" {
             if r.descSpans != nil {
-                Text(spans: r.descSpans).frame(width: r.descW, height: r.descH).margin(leading: r.descX, top: r.descY)
+                RichLabel(spans: r.descSpans).frame(width: r.descW, height: r.descH).margin(leading: r.descX ?? (right - r.descW), top: r.descY ?? 12)
             } else {
-                Text(r.desc).font(size: r.descSize).color(r.descColor).lineLimit(1).frame(width: r.descW, height: r.descH).margin(leading: r.descX, top: r.descY)
+                TintedLabel(text: r.desc, font: r.descSize, ink: r.descColor).lineLimit(1).frame(width: r.descW, height: r.descH).margin(leading: r.descX ?? (right - r.descW), top: r.descY ?? 12)
             }
         }
         if r.qr {
-            Button { Image(icon(data, "qr")).frame(width: r.qrW, height: r.qrH) }.spacing(0).frame(width: r.qrW, height: r.qrH).pressScale(0.95).pressOpacity(1)
-                .margin(leading: r.qrX, top: r.qrY).id("qr:" + r.id)
+            InfoRowButton(image: icon(data, "qr"), width: r.qrW, height: r.qrH, scale: 0.95)
+                .margin(leading: qrX, top: r.qrY ?? round((r.height - r.qrH) / 2)).id("qr:" + r.id)
                 .accessibility(l10n("VoiceOver.Common.QRCode"))
-                .onTap { peerRows.button(r.index, "qr", r.card) }
+                .onTap { emit("rowPress", r.index, "qr", profileRowCardKey(r, data)) }
         }
-        if r.kind == "birthday" && r.button == "gift" {
-            Button { Image(icon(data, "gift")).frame(width: r.buttonW, height: r.buttonH) }.spacing(0).frame(width: r.buttonW, height: r.buttonH)
-                .pressScale(1.03).pressOpacity(1).margin(leading: r.buttonX, top: r.buttonY).id("birthday:gift")
-                .accessibility(r.buttonLabel)
+        if r.kind == "ownPhone" {
+            let tint = data.icon == "" ? "grayIcon" : "white"
+            ImageButton(image: (data.phoneVisible ? "theme:Icon_Eye_On:" : "theme:Icon_Eye_Off:") + tint, width: 28, height: 28, scale: 1.03, animated: false)
+                .margin(leading: buttonX, top: round((r.height - 28) / 2)).id("togglePhone:" + r.id)
+                .accessibility(l10n(data.phoneVisible ? "Profile.HidePhoneNumber" : "Profile.ShowPhoneNumber"))
+                .onTap { emit("togglePhone") }
+        } else if r.kind == "birthday" && button.kind == "gift" {
+            InfoRowButton(image: icon(data, "gift"), width: button.w, height: button.h, scale: 1.03)
+                .margin(leading: buttonX, top: r.buttonY ?? round((r.height - button.h) / 2)).id("birthday:gift")
+                .accessibility(rowButtonLabel(r))
                 .onLongPress {}
-                .onTap { peerRows.button(r.index, "gift", r.card) }
-        } else if r.button != "" {
-            Button { Image(icon(data, r.button)).frame(width: r.buttonW, height: r.buttonH) }.spacing(0).frame(width: r.buttonW, height: r.buttonH)
-                .pressScale(r.kind == "topicAddress" ? 1.03 : (r.kind == "peerId" ? 1 : 0.95)).pressOpacity(1)
-                .margin(leading: r.buttonX, top: r.buttonY).id(r.button + ":" + r.id)
-                .accessibility(r.buttonLabel)
-                .onTap { peerRows.button(r.index, r.button, r.card) }
+                .onTap { emit("rowPress", r.index, "gift", profileRowCardKey(r, data)) }
+        } else if button.kind != "" {
+            InfoRowButton(image: icon(data, button.kind), width: button.w, height: button.h, scale: r.kind == "topicAddress" ? 1.03 : (r.kind == "peerId" ? 1 : 0.95))
+                .margin(leading: buttonX, top: r.buttonY ?? round((r.height - button.h) / 2)).id(button.kind + ":" + r.id)
+                .accessibility(rowButtonLabel(r))
+                .onTap { emit("rowPress", r.index, button.kind, profileRowCardKey(r, data)) }
         }
         if r.kind == "about" {
             let launchTitle = rowLaunchTitle(r)
             if launchTitle != "" {
                 if r.launchOnly {
-                    AboutLaunch(r: r, title: launchTitle, width: data.width).glass(radius: 20, tint: .accent, tintAlpha: 1, interactive: false)
+                    ActionButton(variant: .launch, title: launchTitle, width: max(0, data.width - 20))
+                        .id("launch:" + r.id).accessibility(launchTitle)
+                        .onTap { emit("rowPress", r.index, "launch", profileRowCardKey(r, data)) }
                         .margin(leading: 10, top: r.height - 50)
                 } else {
-                    AboutLaunch(r: r, title: launchTitle, width: data.width).margin(leading: 10, top: r.height - 50)
+                    AboutLaunch(r: r, title: launchTitle, data: data).margin(leading: 10, top: r.height - 50)
                 }
             }
         }
         if r.border {
-            Rect().background(data.separator).frame(width: max(0, data.width - 28), height: 1).margin(leading: 14, top: r.height - 1)
+            ProfileRowRule(color: data.separator).frame(width: max(0, data.width - 28), height: 1).margin(leading: 14, top: r.height - 1)
         }
     }.frame(height: r.height).fillWidth().clip()
         .animation(duration: data.resizeDuration, curve: "easeOut").id(r.id)
 }
 
-component AddressOnlyContent(r) {
-    ZStack(alignment: .topLeading) {
-        if r.colored {
-            Rect().gradient(space: "addressProfileCard").frame(width: r.width, height: r.height)
-                .cornerRadius(0.01, curve: "path").accessibility(role: "none")
-        }
-        HostedRowLabel(field: r.title, weight: "regular", id: "addressOnly/title", passive: true)
-        Text(spans: r.value.spans).selectable("all").frame(width: r.value.width, height: r.value.height)
-            .margin(leading: r.value.x, top: r.value.y).id("addressOnly/value").accessibility(role: "none")
-        if r.more != nil {
-            Media("addressOnly/fade").frame(width: r.fadeWidth, height: r.fadeHeight)
-                .margin(leading: r.fadeX, top: r.fadeY).accessibility(role: "none")
-            Media("addressOnly/moreFill").frame(width: r.more.width, height: r.more.height)
-                .margin(leading: r.more.x, top: r.more.y).accessibility(role: "none")
-        }
-        if r.separator != nil {
-            Rect().background(r.separator).frame(width: max(0, r.width - 28), height: 1)
-                .margin(leading: 14, top: r.height - 1).accessibility(role: "none")
-        }
-    }.frame(width: r.width, height: r.height).clip().anchor(.topLeading)
+func actionTitleX(r) = r.titleX ?? (r.leadingInset == nil ? 14 : r.leadingInset + (r.leadingIcon == nil ? 0 : r.leadingIcon.width + 10))
+
+func actionValue(r, titleX) {
+    let x = r.value.x ?? (r.rightEdge - r.next.width - 6 - r.value.width)
+    let y = r.value.y ?? (round((r.height - r.value.height) / 2) - 1)
+    let overlapOrigin = r.leadingInset == nil ? r.titleInset ?? titleX : titleX
+    let background = r.value.background ?? (x < overlapOrigin + r.titleW ? r.value.backgroundFill : nil)
+    return r.value == nil ? nil : [...r.value, "x": x, "y": y, "background": background]
 }
 
-component RowBody(r, data) {
+func actionAccessibilityRole(r) = r.accessibilityRole ?? (r.check != nil ? "radioButton" : r.permissionSwitch != nil ? "checkBox" : "button")
+func actionAccessibilityValue(r) = r.accessibilityRole != nil ? r.accessibilityValue
+    : r.check != nil ? r.check.on : r.permissionSwitch != nil ? r.permissionSwitch.on : r.value.text
+
+let pendingDelay = 0.25
+
+func rowWaiting(r, data, pending) = pending == nil ? false : pending.index == r.index && pending.card == profileRowCardKey(r, data)
+
+component RowBody(pressedValue, r, data, agentIcons, pending = nil) {
     if r.kind == "footer" || r.kind == "header" {
         ZStack(alignment: .topLeading) {
-            Text(spans: r.spans).font(size: r.fontSize).color(r.tint ?? "text").onLink { peerRows.link(url) }
+            if r.kind == "footer" { ProfileSectionSurface(part: "footer", height: r.height, colored: data.icon != "") }
+            TintedRichLabel(spans: r.spans, font: r.fontSize, ink: r.tint ?? "text").onLink { ui.publish(["openLink", url]) }
                 .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: r.textY)
                 .accessibility(r.spoken ?? "", role: r.hosted && r.spoken == "" ? "none" : "")
-                .id(r.hosted ? "section-text:" + (r.card ?? "") + r.index : "")
-            CaptionCodeHeaders(r: r, x: r.textX)
+                .id(r.hosted ? "section-text:" + (profileRowCardKey(r, data) ?? "") + r.index : "")
+            CaptionCodeHeaders(r: r, x: r.textX, data: data)
         }.frame(height: r.height).fillWidth().anchor(.topLeading)
             .animation(duration: data.resizeDuration, curve: "easeOut").id(r.id)
     } else if r.kind == "unofficialWarning" {
@@ -389,135 +633,172 @@ component RowBody(r, data) {
         PersonalChannel(r: r, data: data)
     } else if r.kind == "community" {
         Community(r: r, data: data)
-    } else if r.kind == "action" {
-        ZStack(alignment: .topLeading) {
-            if r.leadingIcon != null {
-                Image(r.leadingIcon.image).frame(width: r.leadingIcon.width, height: r.leadingIcon.height)
-                    .margin(leading: r.leadingIcon.x, top: r.leadingIcon.y).mask("thumb").id("icon:" + r.id)
+    } else if r.contactMode != nil {
+        HStack(spacing: 0) {
+            ProfileMediaListRow(label: r.name, mode: r.contactMode, height: r.height)
+                .accessibility(r.name, role: "button")
+                .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }.id(r.id).grow()
+            if r.contactMode == 31 {
+                HeaderGlyph(icon: "icon.profile_add_member", width: 24, height: 24, id: "addSubscriber")
+                    .accessibility(l10n("PeerInfo.AddMember"), role: "button")
+                    .onTap { emit("rowPress", r.index, "inviteMember", profileRowCardKey(r, data)) }.id("invite:" + r.id).margin(trailing: 12)
             }
-            Text(spans: r.title).font(.row).lineLimit(1).frame(width: r.titleW, height: r.titleH)
-                .margin(leading: r.titleX == null ? 14 : r.titleX, top: r.titleY)
+        }.fillWidth()
+    } else if r.kind == "action" {
+        let waiting = rowWaiting(r, data, pending)
+        let titleX = actionTitleX(r)
+        let titleY = r.titleY ?? (r.hasAgentSubtitle ? 5 : r.titleTopInset == nil ? 11 : r.titleTopInset - 1)
+        let value = actionValue(r, titleX)
+        let cardKey = profileRowCardKey(r, data)
+        let valuePressed = pressedValue.id == r.id && pressedValue.card == cardKey
+        let borderWidth = r.borderWidth ?? (r.leadingInset == nil ? max(0, data.width - 28) : max(0, r.rightEdge - titleX))
+        let topRadius = rowCornerRadius(r.topRadius, r.roundTop)
+        let bottomRadius = rowCornerRadius(r.bottomRadius, r.roundBottom)
+        ProfileActionRowFrame(height: r.height, topRadius: topRadius, bottomRadius: bottomRadius,
+                              clipped: r.topRadius != null || r.roundTop != null, press: actionPressColor(r, data)) {
+            if r.agentName != nil && r.leadingIcon != nil {
+                ProfileAgentThumbnail(side: r.leadingIcon.width) {
+                    AgentIcon(image: r.leadingIcon.image, name: r.agentName, side: r.leadingIcon.width, ready: agentIcons[r.leadingIcon.image])
+                }.margin(leading: r.leadingIcon.x ?? r.leadingInset, top: r.leadingIcon.y ?? round((r.height - r.leadingIcon.height) / 2)).id("icon:" + r.id)
+            } else if r.leadingIcon != null {
+                ListIcon(name: r.leadingIcon.image).frame(width: r.leadingIcon.width, height: r.leadingIcon.height)
+                    .margin(leading: r.leadingIcon.x ?? r.leadingInset, top: r.leadingIcon.y ?? round((r.height - r.leadingIcon.height) / 2)).id("icon:" + r.id)
+            }
+            RichLabel(spans: r.title, role: "row").lineLimit(1).frame(width: r.titleW, height: r.titleH)
+                .margin(leading: titleX, top: titleY)
                 .selectable(false).accessibility(role: "none")
             if r.subtitle != null {
                 if r.subtitle.spans != null {
-                    Text(spans: r.subtitle.spans).frame(width: r.subtitle.width, height: r.subtitle.height)
-                        .margin(leading: r.subtitle.x, top: r.subtitle.y).selectable(false)
+                    RichLabel(spans: r.subtitle.spans).frame(width: r.subtitle.width, height: r.subtitle.height)
+                        .margin(leading: r.subtitle.x ?? titleX, top: r.subtitle.y ?? (r.height - r.subtitle.height - 5)).selectable(false)
                         .accessibility(role: "none").id("subtitle:" + r.id)
                 } else {
                     BusinessText(field: r.subtitle, lines: 1, alignment: .leading).id("subtitle:" + r.id)
                 }
             }
-            if r.value != null {
-                if r.value.background != null {
-                    Image(r.value.background).contentMode("stretch").pressTint("#00000000")
-                        .frame(width: r.value.width, height: r.value.height)
-                        .margin(leading: floor(r.value.x), top: r.value.y)
-                        .offset(x: r.value.x - floor(r.value.x), y: 0).accessibility(role: "none")
+            if value != null {
+                if value.background != null {
+                    ColorFill(color: valuePressed && !pressedValue.outside ? "#00000000" : value.background) {}
+                        .frame(width: value.width, height: value.height)
+                        .margin(leading: floor(value.x), top: value.y)
+                        .offset(x: value.x - floor(value.x), y: 0).accessibility(role: "none").opacity(waiting ? 0 : 1)
                 }
-                if r.value.spans != null {
-                    Text(spans: r.value.spans).frame(width: r.value.width, height: r.value.height)
-                        .margin(leading: floor(r.value.x), top: r.value.y).offset(x: r.value.x - floor(r.value.x), y: 0)
-                        .selectable(false).accessibility(role: "none").id("value:" + r.id)
+                if value.spans != null {
+                    RichLabel(spans: value.spans).frame(width: value.width, height: value.height)
+                        .margin(leading: floor(value.x), top: value.y).offset(x: value.x - floor(value.x), y: 0)
+                        .selectable(false).accessibility(role: "none").opacity(waiting ? 0 : 1).id("value:" + r.id)
                 } else {
-                    BusinessText(field: r.value, lines: 1, alignment: .leading).id("value:" + r.id)
+                    BusinessText(field: value, lines: 1, alignment: .leading).opacity(waiting ? 0 : 1).id("value:" + r.id)
                 }
             }
             if r.check != null {
-                Image("check").frame(width: r.check.width, height: r.check.height).hidden(!r.check.on)
-                    .margin(leading: r.check.x, top: r.check.y).id("check:" + r.id)
+                Picture(name: "check").frame(width: r.check.width, height: r.check.height).hidden(!r.check.on || waiting)
+                    .margin(leading: r.check.x ?? (r.rightEdge - r.check.width), top: r.check.y ?? (round((r.height - r.check.height) / 2) - 1)).id("check:" + r.id)
             }
             if r.loading != null {
-                Spinner().color(r.loading.color).frame(width: 20, height: 20)
-                    .margin(leading: r.loading.x, top: r.loading.y).id("loading:" + r.id)
+                BusyIndicator(variant: .tinted, ink: r.loading.color).frame(width: 20, height: 20)
+                    .margin(leading: r.loading.x ?? (r.rightEdge - 20), top: r.loading.y ?? (round((r.height - 20) / 2) - 1)).id("loading:" + r.id)
+            }
+            if r.balance != nil {
+                HStack(spacing: 2, alignment: .center) {
+                    for part in r.balance key part.image {
+                        HStack(spacing: part.spacing, alignment: .center) {
+                            Picture(name: part.image).frame(width: part.width, height: part.height)
+                            TintedLabel(text: part.text, font: 13, ink: r.balanceColor).lineLimit(1)
+                        }.id("balance:" + r.id + ":" + part.image)
+                    }
+                }.justify(.end).pixelCenter("round").frame(width: max(0, r.rightEdge - r.next.width - 6), height: r.height)
+                    .offset(y: -2).opacity(waiting ? 0 : 1).accessibility(role: "none").id("value:" + r.id)
             }
             if r.valueImage != null {
-                Image(r.valueImage.image).frame(width: r.valueImage.width, height: r.valueImage.height)
-                    .margin(leading: r.valueImage.x, top: r.valueImage.y).id("value:" + r.id)
+                Picture(name: r.valueImage.image).frame(width: r.valueImage.width, height: r.valueImage.height)
+                    .margin(leading: r.valueImage.x ?? (r.rightEdge - r.next.width - 6 - r.valueImage.width),
+                            top: r.valueImage.y ?? (round((r.height - r.valueImage.height) / 2) - r.valueImage.lift)).opacity(waiting ? 0 : 1).id("value:" + r.id)
+            }
+            if r.identicon != null {
+                KeyIdenticon(key: r.identicon, side: r.identicon.side)
+                    .margin(leading: r.rightEdge - r.next.width - 6 - r.identicon.side, top: round((r.height - r.identicon.side) / 2) - 1)
+                    .opacity(waiting ? 0 : 1).id("value:" + r.id)
             }
             if r.next != null {
-                Image(r.next.image).frame(width: r.next.width, height: r.next.height).margin(leading: r.next.x, top: r.next.y)
-                    .id("next:" + r.id)
+                Picture(name: r.next.image).frame(width: r.next.width, height: r.next.height).margin(leading: r.next.x ?? (r.rightEdge - r.next.width), top: r.next.y ?? (round((r.height - r.next.height) / 2) - 1)).flipsForRightToLeft()
+                    .opacity(waiting ? 0 : 1).id("next:" + r.id)
+            }
+            if waiting {
+                RowSpinner().margin(leading: r.rightEdge - 16, top: round((r.height - 16) / 2) - 1).id("pending:" + r.id)
             }
             if r.permissionSwitch != null {
                 RowSwitch(on: r.permissionSwitch.on)
-                    .margin(leading: r.permissionSwitch.x, top: r.permissionSwitch.y)
+                    .margin(leading: r.permissionSwitch.x ?? (r.rightEdge - (r.permissionSwitch.width ?? 44)),
+                            top: r.permissionSwitch.y ?? (round((r.height - (r.permissionSwitch.height ?? 24)) / 2) - 1))
                     .id("permissionSwitch:" + r.id)
                     .accessibility(role: "none")
-                    .onChange { peerRows.button(r.index, "row", r.card) }
+                    .onChange { emit("rowPress", r.index, "row", cardKey) }
             }
             if r.border {
-                Rect().background(data.separator).frame(width: r.borderWidth == null ? max(0, data.width - 28) : r.borderWidth, height: 1)
-                    .margin(leading: r.titleX == null ? 14 : r.titleX, top: r.height - 1)
+                ProfileRowRule(color: data.separator).frame(width: borderWidth, height: 1)
+                    .margin(leading: titleX, top: r.height - 1)
             }
-        }.frame(height: r.height).fillWidth().mask("row")
-            .cornerRadius(topLeading: r.topRadius, topTrailing: r.topRadius, bottomLeading: r.bottomRadius, bottomTrailing: r.bottomRadius)
-            .clip(r.topRadius != null)
-            .pressColor(r.pressColor)
+        }.busy(waiting)
+            .onPress { if value.background != nil || valuePressed { pressedValue = pressed ? ["card": cardKey, "id": r.id] : nil } }
+            .onHover { if valuePressed { pressedValue = [...pressedValue, "outside": !hovering] } }
             .animation(duration: data.resizeDuration, curve: "easeOut")
-            .accessibility(plainTitle(r), role: r.accessibilityRole != null ? r.accessibilityRole : (r.permissionSwitch == null ? "button" : "checkBox"),
-                value: r.accessibilityRole != null ? r.accessibilityValue : (r.permissionSwitch == null ? (r.value == null ? null : r.value.text) : r.permissionSwitch.on),
-                help: r.accessibilityHelp ?? "")
-            .onTap { peerRows.button(r.index, "row", r.card) }.id(r.id)
+            .accessibility(plainTitle(r), role: actionAccessibilityRole(r), value: actionAccessibilityValue(r), help: r.accessibilityHelp ?? "")
+            .onTap { emit("rowPress", r.index, "row", cardKey) }.id(r.id)
     } else if r.kind == "hours" {
         HoursRow(r: r, data: data)
     } else if r.kind == "location" {
         LocationRow(r: r, data: data)
-    } else if r.kind == "addressOnly" {
-        Media("peerRows:addressOnly:" + r.index).frame(height: r.height).fillWidth()
-            .id("address-only-host:" + r.id)
     } else {
         if r.kind == "about" || r.kind == "notes" {
-            if r.hasMenu {
+            if rowHasMenu(r) {
                 InfoTextRow(r: r, data: data)
-                    .onMenu { peerRows.button(r.index, "menu", r.card) }
-                    .onLongPress { peerRows.button(r.index, "menu", r.card) }
+                    .onMenu { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) }
+                    .onLongPress { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) }
             } else {
                 InfoTextRow(r: r, data: data)
             }
+        } else if r.kind == "ownPhone" && !data.phoneVisible {
+            InfoTextRow(r: r, data: data).onTap { emit("togglePhone") }
         } else if r.kind == "birthday" {
             InfoTextRow(r: r, data: data)
-        } else if r.kind == "peerId" && r.hasMenu {
-            InfoTextRow(r: r, data: data).onMenu { peerRows.button(r.index, "menu", r.card) }
+        } else if r.kind == "peerId" && rowHasMenu(r) {
+            InfoTextRow(r: r, data: data).onMenu { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) }
         } else if r.kind == "topicAddress" {
             InfoTextRow(r: r, data: data).pressOpacity(1)
-                .onTap { peerRows.button(r.index, "row", r.card) }
-                .onMenu { peerRows.button(r.index, "menu", r.card) }
+                .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }
+                .onMenu { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) }
         } else {
-            InfoTextRow(r: r, data: data).onTap { peerRows.button(r.index, "row", r.card) }
+            InfoTextRow(r: r, data: data).onTap { emit("rowPress", r.index, copyOnPress(r) ? "copy" : "row", profileRowCardKey(r, data)) }
         }
     }
 }
 
-component RowGroup(rows, card, data) {
-    ZStack(alignment: .topLeading) {
+component RowGroup(pressedValue, rows, card, data, agentIcons, pending = nil) {
+    ProfileCornerFrame(topRadius: card ? rowCardRadius(first(rows)) : 0, bottomRadius: card ? rowCardRadius(last(rows)) : 0,
+                       curve: card && count(rows) > 1 ? "path" : "", clipped: card) {
         if card && data.icon != "" {
             VStack(spacing: 0, justify: .start) {
                 for c in rows key c.id {
-                    Rect().gradient(space: "profileCard").frame(height: c.height).fillWidth()
-                        .cornerRadius(0.01, curve: "path").opacity(c.kind == "addressOnly" ? 0 : 1)
+                    ProfileGradient(space: "profileCard", path: true).frame(height: c.height).fillWidth()
                         .animation(duration: data.resizeDuration, curve: "easeOut")
                 }
             }.fillWidth()
         }
-        VStack(spacing: 0, justify: .start) {
+        ProfileInfoColumn(fill: card && data.icon == "" ? data.fill : "clear") {
             for c in rows key c.id {
-                RowBody(r: c, data: data)
+                RowBody(pressedValue: pressedValue, r: c, data: data, agentIcons: agentIcons, pending: pending)
             }
-        }.fillWidth().background(card && data.icon == "" ? data.fill : "clear")
-    }.fillWidth()
-        .cornerRadius(topLeading: card ? first(rows).cardRadius ?? 26 : 0, topTrailing: card ? first(rows).cardRadius ?? 26 : 0,
-            bottomLeading: card ? last(rows).cardRadius ?? 26 : 0, bottomTrailing: card ? last(rows).cardRadius ?? 26 : 0,
-            curve: card && count(rows) > 1 ? "path" : "")
-        .clip(card).anchor(.topLeading)
+        }
+    }.fillWidth().anchor(.topLeading)
         .animation(duration: data.resizeDuration, curve: "easeOut")
 }
 
-component InfoCardRows(data) {
-    let rows = data.rows
+component InfoCardRows(pressedValue, data, agentIcons, pending = nil) {
+    let rows = infoRows(data)
     let starts = filter(range(count(rows)), i => i == 0 || !cardRow(rows[i]) || !cardRow(rows[i - 1]))
-    for i in starts key rows[i].id {
-        let row = rows[i]
-        let inCard = cardRow(row)
-        RowGroup(rows: inCard ? cardRows(rows, i) : [row], card: inCard, data: data)
+    for i, index in starts key rows[i].id {
+        let end = starts[index + 1] ?? count(rows)
+        RowGroup(pressedValue: pressedValue, rows: slice(rows, i, end), card: cardRow(rows[i]), data: data, agentIcons: agentIcons, pending: pending)
     }
 }

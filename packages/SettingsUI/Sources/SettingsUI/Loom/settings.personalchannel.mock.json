@@ -1,0 +1,427 @@
+{
+    "width": 380,
+    "height": 1300,
+    "libraries": {
+        "peers.get": {
+            "value": []
+        },
+        "account.personalChannels": {
+            "value": {
+                "ready": true,
+                "selected": "",
+                "channels": [
+                    {
+                        "id": "1",
+                        "title": "Channel 1",
+                        "sourceTitle": null,
+                        "avatar": "peer:1",
+                        "subscribers": 137
+                    },
+                    {
+                        "id": "2",
+                        "title": "Channel 2",
+                        "sourceTitle": null,
+                        "avatar": "peer:2",
+                        "subscribers": 274
+                    },
+                    {
+                        "id": "3",
+                        "title": "Channel 3",
+                        "sourceTitle": null,
+                        "avatar": "peer:3",
+                        "subscribers": null
+                    },
+                    {
+                        "id": "4",
+                        "title": "Channel 4",
+                        "sourceTitle": null,
+                        "avatar": "peer:4",
+                        "subscribers": 548
+                    },
+                    {
+                        "id": "5",
+                        "title": "Channel 5",
+                        "sourceTitle": null,
+                        "avatar": "peer:5",
+                        "subscribers": 685
+                    },
+                    {
+                        "id": "6",
+                        "title": "Channel 6",
+                        "sourceTitle": null,
+                        "avatar": "peer:6",
+                        "subscribers": null
+                    },
+                    {
+                        "id": "7",
+                        "title": "Channel 7",
+                        "sourceTitle": null,
+                        "avatar": "peer:7",
+                        "subscribers": 959
+                    },
+                    {
+                        "id": "8",
+                        "title": "Channel 8",
+                        "sourceTitle": null,
+                        "avatar": "peer:8",
+                        "subscribers": 1096
+                    },
+                    {
+                        "id": "9",
+                        "title": "Channel 9",
+                        "sourceTitle": null,
+                        "avatar": "peer:9",
+                        "subscribers": null
+                    },
+                    {
+                        "id": "10",
+                        "title": "Channel 10",
+                        "sourceTitle": null,
+                        "avatar": "peer:10",
+                        "subscribers": 1370
+                    },
+                    {
+                        "id": "11",
+                        "title": "Channel 11",
+                        "sourceTitle": null,
+                        "avatar": "peer:11",
+                        "subscribers": 1507
+                    },
+                    {
+                        "id": "12",
+                        "title": "Channel 12",
+                        "sourceTitle": null,
+                        "avatar": "peer:12",
+                        "subscribers": null
+                    },
+                    {
+                        "id": "13",
+                        "title": "Channel 13",
+                        "sourceTitle": null,
+                        "avatar": "peer:13",
+                        "subscribers": 1781
+                    },
+                    {
+                        "id": "14",
+                        "title": "Channel 14",
+                        "sourceTitle": null,
+                        "avatar": "peer:14",
+                        "subscribers": 1918
+                    },
+                    {
+                        "id": "15",
+                        "title": "Channel 15",
+                        "sourceTitle": null,
+                        "avatar": "peer:15",
+                        "subscribers": null
+                    },
+                    {
+                        "id": "16",
+                        "title": "Channel 16",
+                        "sourceTitle": null,
+                        "avatar": "peer:16",
+                        "subscribers": 2192
+                    },
+                    {
+                        "id": "17",
+                        "title": "Channel 17",
+                        "sourceTitle": null,
+                        "avatar": "peer:17",
+                        "subscribers": 2329
+                    },
+                    {
+                        "id": "18",
+                        "title": "Channel 18",
+                        "sourceTitle": null,
+                        "avatar": "peer:18",
+                        "subscribers": null
+                    },
+                    {
+                        "id": "19",
+                        "title": "Channel 19",
+                        "sourceTitle": null,
+                        "avatar": "peer:19",
+                        "subscribers": 2603
+                    },
+                    {
+                        "id": "20",
+                        "title": "Channel 20",
+                        "sourceTitle": null,
+                        "avatar": "peer:20",
+                        "subscribers": 2740
+                    },
+                    {
+                        "id": "21",
+                        "title": "Channel 21",
+                        "sourceTitle": null,
+                        "avatar": "peer:21",
+                        "subscribers": null
+                    },
+                    {
+                        "id": "22",
+                        "title": "Channel 22",
+                        "sourceTitle": null,
+                        "avatar": "peer:22",
+                        "subscribers": 3014
+                    },
+                    {
+                        "id": "23",
+                        "title": "Channel 23",
+                        "sourceTitle": null,
+                        "avatar": "peer:23",
+                        "subscribers": 3151
+                    },
+                    {
+                        "id": "24",
+                        "title": "Channel 24",
+                        "sourceTitle": null,
+                        "avatar": "peer:24",
+                        "subscribers": null
+                    },
+                    {
+                        "id": "25",
+                        "title": "Channel 25",
+                        "sourceTitle": null,
+                        "avatar": "peer:25",
+                        "subscribers": 3425
+                    }
+                ]
+            }
+        }
+    },
+    "scenarios": {
+        "selected": {
+            "libraries": {
+                "account.personalChannels": {
+                    "value": {
+                        "ready": true,
+                        "selected": "24",
+                        "channels": [
+                            {
+                                "id": "1",
+                                "title": "Channel 1",
+                                "sourceTitle": null,
+                                "avatar": "peer:1",
+                                "subscribers": 137
+                            },
+                            {
+                                "id": "2",
+                                "title": "Channel 2",
+                                "sourceTitle": null,
+                                "avatar": "peer:2",
+                                "subscribers": 274
+                            },
+                            {
+                                "id": "3",
+                                "title": "Channel 3",
+                                "sourceTitle": null,
+                                "avatar": "peer:3",
+                                "subscribers": null
+                            },
+                            {
+                                "id": "4",
+                                "title": "Channel 4",
+                                "sourceTitle": null,
+                                "avatar": "peer:4",
+                                "subscribers": 548
+                            },
+                            {
+                                "id": "5",
+                                "title": "Channel 5",
+                                "sourceTitle": null,
+                                "avatar": "peer:5",
+                                "subscribers": 685
+                            },
+                            {
+                                "id": "6",
+                                "title": "Channel 6",
+                                "sourceTitle": null,
+                                "avatar": "peer:6",
+                                "subscribers": null
+                            },
+                            {
+                                "id": "7",
+                                "title": "Channel 7",
+                                "sourceTitle": null,
+                                "avatar": "peer:7",
+                                "subscribers": 959
+                            },
+                            {
+                                "id": "8",
+                                "title": "Channel 8",
+                                "sourceTitle": null,
+                                "avatar": "peer:8",
+                                "subscribers": 1096
+                            },
+                            {
+                                "id": "9",
+                                "title": "Channel 9",
+                                "sourceTitle": null,
+                                "avatar": "peer:9",
+                                "subscribers": null
+                            },
+                            {
+                                "id": "10",
+                                "title": "Channel 10",
+                                "sourceTitle": null,
+                                "avatar": "peer:10",
+                                "subscribers": 1370
+                            },
+                            {
+                                "id": "11",
+                                "title": "Channel 11",
+                                "sourceTitle": null,
+                                "avatar": "peer:11",
+                                "subscribers": 1507
+                            },
+                            {
+                                "id": "12",
+                                "title": "Channel 12",
+                                "sourceTitle": null,
+                                "avatar": "peer:12",
+                                "subscribers": null
+                            },
+                            {
+                                "id": "13",
+                                "title": "Channel 13",
+                                "sourceTitle": null,
+                                "avatar": "peer:13",
+                                "subscribers": 1781
+                            },
+                            {
+                                "id": "14",
+                                "title": "Channel 14",
+                                "sourceTitle": null,
+                                "avatar": "peer:14",
+                                "subscribers": 1918
+                            },
+                            {
+                                "id": "15",
+                                "title": "Channel 15",
+                                "sourceTitle": null,
+                                "avatar": "peer:15",
+                                "subscribers": null
+                            },
+                            {
+                                "id": "16",
+                                "title": "Channel 16",
+                                "sourceTitle": null,
+                                "avatar": "peer:16",
+                                "subscribers": 2192
+                            },
+                            {
+                                "id": "17",
+                                "title": "Channel 17",
+                                "sourceTitle": null,
+                                "avatar": "peer:17",
+                                "subscribers": 2329
+                            },
+                            {
+                                "id": "18",
+                                "title": "Channel 18",
+                                "sourceTitle": null,
+                                "avatar": "peer:18",
+                                "subscribers": null
+                            },
+                            {
+                                "id": "19",
+                                "title": "Channel 19",
+                                "sourceTitle": null,
+                                "avatar": "peer:19",
+                                "subscribers": 2603
+                            },
+                            {
+                                "id": "20",
+                                "title": "Channel 20",
+                                "sourceTitle": null,
+                                "avatar": "peer:20",
+                                "subscribers": 2740
+                            },
+                            {
+                                "id": "21",
+                                "title": "Channel 21",
+                                "sourceTitle": null,
+                                "avatar": "peer:21",
+                                "subscribers": null
+                            },
+                            {
+                                "id": "22",
+                                "title": "Channel 22",
+                                "sourceTitle": null,
+                                "avatar": "peer:22",
+                                "subscribers": 3014
+                            },
+                            {
+                                "id": "23",
+                                "title": "Channel 23",
+                                "sourceTitle": null,
+                                "avatar": "peer:23",
+                                "subscribers": 3151
+                            },
+                            {
+                                "id": "24",
+                                "title": "Channel 24",
+                                "sourceTitle": null,
+                                "avatar": "peer:24",
+                                "subscribers": null
+                            },
+                            {
+                                "id": "25",
+                                "title": "Channel 25",
+                                "sourceTitle": null,
+                                "avatar": "peer:25",
+                                "subscribers": 3425
+                            }
+                        ]
+                    }
+                }
+            }
+        },
+        "few": {
+            "height": 400,
+            "libraries": {
+                "account.personalChannels": {
+                    "value": {
+                        "ready": true,
+                        "selected": "2",
+                        "channels": [
+                            {
+                                "id": "1",
+                                "title": "Channel 1",
+                                "sourceTitle": null,
+                                "avatar": "peer:1",
+                                "subscribers": 137
+                            },
+                            {
+                                "id": "2",
+                                "title": "Channel 2",
+                                "sourceTitle": null,
+                                "avatar": "peer:2",
+                                "subscribers": 274
+                            },
+                            {
+                                "id": "3",
+                                "title": "Channel 3",
+                                "sourceTitle": null,
+                                "avatar": "peer:3",
+                                "subscribers": null
+                            }
+                        ]
+                    }
+                }
+            }
+        },
+        "empty": {
+            "height": 500,
+            "libraries": {
+                "account.personalChannels": {
+                    "value": {
+                        "ready": true,
+                        "selected": "",
+                        "channels": []
+                    }
+                }
+            }
+        }
+    }
+}

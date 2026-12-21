@@ -1,32 +1,25 @@
 import Cocoa
-import AvatarUI
-import CoreText
-import FeatureNavigation
 import InputDataUI
-import Localization
 import LoomCore
 import LoomUI
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 
 final class ChatListStoriesStrip {
     private struct Entry {
         let story: EngineStorySubscriptions.Item
         let title: String
-        let titleWidth: CGFloat
         let mine: Bool
         let opensComposer: Bool
 
         init(story: EngineStorySubscriptions.Item, title: String, mine: Bool, opensComposer: Bool) {
             self.story = story
             self.title = title
-            self.titleWidth = ChatListStoriesStrip.titleWidth(title)
             self.mine = mine
             self.opensComposer = opensComposer
         }
@@ -34,28 +27,20 @@ final class ChatListStoriesStrip {
         var id: String { String(story.peer.id.toInt64()) }
     }
 
-    private final class ContainerView: View, HorizontalScrollConsuming {
-        var storyProgress: CGFloat = 0
-
-        func consumesHorizontalScroll(atWindowPoint point: NSPoint) -> Bool {
-            storyProgress > 0 && bounds.contains(convert(point, from: nil))
-        }
-    }
-
     private let context: any AccountContextProtocol
-    private let containerView = ContainerView(frame: .zero)
     private let scrollView = ScrollView(frame: .zero)
     private let documentView = View(frame: .zero)
     private let images: StoryStripImages
     private let uploadDisposable = MetaDisposable()
-    private let menuDisposable = MetaDisposable()
-    private let menus = ChatListRowLoomMenu()
+    private var menuRevision = 0
+    private var menuAction: ((String) -> Void)?
     private var screen: LoomEmbeddedScreen!
     private var observer: NSObjectProtocol?
     private var item: StoryListChatListRowItem?
     private var entries: [Entry] = []
     private var uploadProgress: Float?
-    private weak var uploadingRing: RingGraphic?
+    private var uploadDoneAt: CFTimeInterval?
+    private var composeReturn: Value = .null
     private var opening: (id: String, token: UUID)?
     private var loadingId: String?
     private var size = CGSize.zero
@@ -64,27 +49,27 @@ final class ChatListStoriesStrip {
     private var applyingOffset = false
     private var router = StoryStripScrollRouter()
     private var composeDistance: CGFloat = 0
-    private var composeAnimation: DisplayLinkAnimator?
+    private var composeAnimation: LoomTween?
     private var lastTheme: TelegramPresentationTheme?
     private var lastMyStoryTitle: String?
     private var themeVersion = 0
     private var visibleRange: Range<Int>?
 
-    private static func titleWidth(_ title: String) -> CGFloat {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.normal(10)]
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: title, attributes: attributes))
-        let width = CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
-        guard width >= 55 else { return ceil(width) }
-        let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
-        let truncated = CTLineCreateTruncatedLine(line, 55, .end, ellipsis) ?? ellipsis
-        return ceil(CTLineGetTypographicBounds(truncated, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(truncated))
+    private static let avatarDiameter: CGFloat = 52
+
+    private static func badgeCutoutFrame(in avatar: CGRect, backingScale: CGFloat) -> CGRect {
+        let scale = avatar.width / avatarDiameter
+        let pixel = 1 / backingScale
+        let size = (18 + pixel * 2) * scale
+        return CGRect(x: avatar.maxX - size + pixel * scale, y: avatar.maxY - size + (pixel - 1) * scale,
+                      width: size, height: size)
     }
 
     private static func composerAvatarMask(size: CGSize, backingScale: CGFloat) -> Value {
         let bounds = CGRect(origin: .zero, size: size)
         let path = CGMutablePath()
         path.addEllipse(in: bounds)
-        path.addEllipse(in: StoryComposePullLayer.badgeCutoutFrame(in: bounds, backingScale: backingScale))
+        path.addEllipse(in: Self.badgeCutoutFrame(in: bounds, backingScale: backingScale))
         var data = ""
         func coordinates(_ point: CGPoint) -> String { "\(point.x) \(point.y)" }
         path.applyWithBlock { element in
@@ -100,20 +85,17 @@ final class ChatListStoriesStrip {
     }
 
     var forwardVerticalScroll: ((NSEvent) -> Void)?
-    var view: NSView { containerView }
+    var view: NSView { scrollView }
 
     init?(frame: NSRect, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil) {
         guard let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
+        LoomShaders.register(bundle: .module)
         self.context = context
         self.images = StoryStripImages(context: context)
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.stories-strip", bundle: .module), environment: environment, account: context, frame: frame.size.bounds, images: images, layers: { [weak self] element in
-            self?.layer(for: element)
-        }) else { return nil }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.stories-strip", bundle: .module), environment: environment, account: context, frame: frame.size.bounds, images: images) else { return nil }
         self.screen = screen
-        containerView.frame = frame
-        containerView.layer?.masksToBounds = false
-        containerView.addSubview(scrollView)
-        scrollView.frame = frame.size.bounds
+        screen.view.runtime.set("composeShader", .bool(LoomShaders.isAvailable))
+        scrollView.frame = frame
         scrollView.hasVerticalScroller = false
         scrollView.verticalScrollElasticity = .none
         scrollView.background = .clear
@@ -127,15 +109,20 @@ final class ChatListStoriesStrip {
             guard let self else { return }
             if event == "reveal" {
                 self.item?.reveal()
-            } else if event == "storyMenuSelection", let id = args.first {
-                self.menus.pick(id)
+            } else if event == "storyMenuSelection", let id = args.first?.asString {
+                self.menuAction?(id)
             } else if let id = args.first?.asString, let entry = self.entries.first(where: { $0.id == id }) {
                 if event == "open" { self.open(entry) }
+                if event == "compose", self.progress == 1, entry.mine { self.openComposer(entry, pulled: false) }
                 if event == "menu" { self.menu(entry) }
             }
         }
         scrollView.applyExternalScroll = { [weak self] event in self?.route(event) ?? false }
-        observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.clipView, queue: nil) { [weak self] _ in
+        screen.view.horizontalScrollClaim = { [weak self] point in
+            guard let self, self.progress > 0 else { return false }
+            return self.scrollView.bounds.contains(self.scrollView.convert(point, from: nil))
+        }
+        observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: nil) { [weak self] _ in
             self?.didScroll()
         }
     }
@@ -143,20 +130,17 @@ final class ChatListStoriesStrip {
     deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         uploadDisposable.dispose()
-        menuDisposable.dispose()
     }
 
     func set(item: StoryListChatListRowItem, size: CGSize? = nil, animated: Bool) {
         let myStoryTitle = L.storyList.myStory
         let changed = self.item?.state != item.state || self.item?.state.accountItem?.hasPending != item.state.accountItem?.hasPending
             || self.item?.isArchive != item.isArchive || self.item?.showsAddStory != item.showsAddStory
-        let previousIds = animated && changed ? Set(entries.map(\.id)) : nil
         let previousProgress = progress
         let first = self.item == nil
         self.item = item
         self.size = CGSize(width: max(300, size?.width ?? view.frame.width), height: size?.height ?? item.height)
         self.progress = item.progress
-        containerView.storyProgress = progress
         if changed || lastTheme !== theme || lastMyStoryTitle != myStoryTitle {
             lastMyStoryTitle = myStoryTitle
             if lastTheme !== theme {
@@ -187,7 +171,6 @@ final class ChatListStoriesStrip {
         if progress != previousProgress, progress == 0 { expandedOffset = 0 }
         let desired = floorToScreenPixels(backingScale, expandedOffset * progress)
         render(animated: animated && changed, desiredOffset: desired)
-        if let previousIds { animateInsertedStories(excluding: previousIds) }
         if first, !item.isArchive {
             let peerId = context.peerId
             uploadDisposable.set((context.engine.messages.allStoriesUploadProgress()
@@ -197,9 +180,8 @@ final class ChatListStoriesStrip {
                     guard let self, self.uploadProgress != value else { return }
                     let finished = self.uploadProgress != nil && value == nil
                     self.uploadProgress = value
-                    self.uploadingRing?.setUploadProgress(value)
+                    if finished { self.uploadDoneAt = CACurrentMediaTime() }
                     self.render(animated: false)
-                    if finished { self.animateUploadCompletion(for: peerId) }
                 }))
         }
     }
@@ -252,57 +234,41 @@ final class ChatListStoriesStrip {
         let width = contentWidth
         let documentSize = CGSize(width: width, height: size.height)
         applyingOffset = true
-        if scrollView.frame.size != size { scrollView.frame = size.bounds }
+        if scrollView.frame.size != size { scrollView.setFrameSize(size) }
         if documentView.frame.size != documentSize { documentView.setFrameSize(documentSize) }
         applyingOffset = false
-        if let desiredOffset, abs(scrollView.documentOffset.x - desiredOffset) >= 0.5 { setOffset(desiredOffset) }
+        if let desiredOffset, abs(scrollView.contentView.bounds.minX - desiredOffset) >= 0.5 { setOffset(desiredOffset) }
         let viewport = scrollView.documentVisibleRect
-        let composeShift = composeDistance * (entries.first?.mine == true ? avatarFrame(in: frame(at: 0, progress: progress)).width / StoryComposePullLayer.avatarDiameter : 0)
+        let composeShift = composeDistance * (entries.first?.mine == true ? avatarFrame(in: frame(at: 0, progress: progress)).width / Self.avatarDiameter : 0)
         let visible = entries.indices.filter { viewport.intersects(frame(at: $0, progress: 1)) }
         let range = visible.first.flatMap { first in visible.last.map { max(0, first - 1) ..< min(entries.count, $0 + 2) } } ?? entries.indices
         if visibleRangeOnly, range == visibleRange { return }
         visibleRange = range
         let visibleStories = range.prefix(256)
-        let uploadingTitle = L.storyChatListView.uploading
-        let uploadingTitleWidth = uploadProgress == nil ? 0 : Self.titleWidth(uploadingTitle)
-        let records = visibleStories.enumerated().map { position, index -> Value in
+        let uploadPercent = uploadProgress.map { NumberFormatter.localizedString(from: NSNumber(value: min(1, max(0, $0))), number: .percent) }
+        let records = visibleStories.map { index -> Value in
             let entry = entries[index]
+            let story = entry.story
             let frame = frame(at: index, progress: progress)
             let avatar = avatarFrame(in: frame)
-            let focus = focusRange.contains(index)
-            let uploading = entry.mine ? uploadProgress : nil
-            let badge = entry.opensComposer && uploading == nil && progress > 0
-            let badgeRect = StoryComposePullLayer.badgeFrame(in: avatar)
-            let border = entry.story.hasUnseen ? 1.0 : 1.5
-            let live = entry.story.hasLiveItems ? images.liveBadge(for: theme).size : .zero
-            let title = uploading == nil ? entry.title : uploadingTitle
-            let titleWidth = uploading == nil ? entry.titleWidth : uploadingTitleWidth
-            let titleX = ((frame.width - titleWidth) / 2).rounded() + floorToScreenPixels(backingScale, titleWidth * (1 - progress) / 2)
-            let accessibility = uploading == nil
-                ? entry.title + (entry.opensComposer ? L.storyChatListView.addStoryAccessibilitySuffix : ", " + L.voiceOver.commonStory)
-                : entry.title
-            let value = uploading.map { NumberFormatter.localizedString(from: NSNumber(value: min(1, max(0, $0))), number: .percent) }
-                ?? (entry.story.hasUnseen ? L.voiceOver.commonUnread : "")
-            let story = entry.story
-            let ringFlags = (story.hasUnseen ? 1 : 0) + (story.hasUnseenCloseFriends ? 2 : 0) + (story.hasLiveItems ? 4 : 0)
-            let ringState = "story-strip-ring:\(entry.id):\(loadingId == entry.id ? 1 : 0):\(story.storyCount):\(story.unseenCount):\(ringFlags)"
+            let badge = entry.opensComposer && (!entry.mine || uploadPercent == nil) && progress > 0
+            let live = story.hasLiveItems ? images.liveBadge(for: theme).size : .zero
             return .record([
-                "id": .string(entry.id), "title": .string(title), "label": .string(accessibility), "accessibilityValue": .string(value),
-                "nameColor": .string(entry.mine || entry.story.hasUnseen ? "text" : "secondary"),
+                "id": .string(entry.id), "title": .string(entry.title),
+                "mine": .bool(entry.mine), "opensComposer": .bool(entry.opensComposer), "focused": .bool(focusRange.contains(index)),
+                "uploadPercent": (entry.mine ? uploadPercent : nil).map(Value.string) ?? .null,
+                "upload": (entry.mine ? uploadProgress : nil).map { .double(Double($0)) } ?? .null,
                 "x": .double(frame.minX + composeShift), "y": .double(frame.minY), "width": .double(frame.width), "height": .double(frame.height),
-                "opacity": .double(focus ? 1 : progress), "z": .int(visibleStories.count - position + (focus ? 256 : 0)),
-                "avatar": .string("story-strip-avatar:\(progress == 0 ? 24 : 44):\(entry.id)"),
                 "avatarMask": badge ? Self.composerAvatarMask(size: avatar.size, backingScale: backingScale) : .null,
                 "avatarX": .double(avatar.minX), "avatarY": .double(avatar.minY), "avatarSize": .double(avatar.width),
-                "border": .double(entry.opensComposer ? 0 : border), "ring": .bool(!entry.opensComposer || uploading != nil), "ringZ": .int(position - 256),
-                "titleX": .double(titleX), "titleY": .double(floorToScreenPixels(avatar.maxY + 3 + 4 * progress)),
-                "badge": .string(badge ? "story-strip-badge:\(themeVersion)" : ""), "badgeX": .double(badgeRect.minX - avatar.minX),
-                "badgeY": .double(badgeRect.minY - avatar.minY), "badgeSize": .double(badgeRect.width),
-                "live": .string(live == .zero ? "" : "story-strip-live:\(themeVersion)"), "liveWidth": .double(live.width),
-                "liveHeight": .double(live.height), "liveY": .double(avatar.maxY - floorToScreenPixels(live.height * 0.7)),
-                "ringState": .string(ringState)
+                "liveWidth": .double(live.width), "liveHeight": .double(live.height),
+                "loading": .bool(loadingId == entry.id), "storyCount": .int(story.storyCount), "unseenCount": .int(story.unseenCount),
+                "unseen": .bool(story.hasUnseen), "closeFriends": .bool(story.hasUnseenCloseFriends), "live": .bool(story.hasLiveItems)
             ])
         }
+        view.runtime.set("themeVersion", .int(themeVersion))
+        view.runtime.set("backingScale", .double(backingScale))
+        view.runtime.set("systemScale", .double(System.backingScale))
         view.runtime.set("stories", .list(records))
         view.runtime.set("stripWidth", .double(width))
         view.runtime.set("stripHeight", .double(size.height))
@@ -310,6 +276,8 @@ final class ChatListStoriesStrip {
         view.runtime.set("smoothText", .bool(backingScale == 1))
         view.runtime.set("animated", .bool(animated))
         view.runtime.set("composeDistance", .double(composeDistance))
+        view.runtime.set("uploadDoneAt", uploadDoneAt.map(Value.double) ?? .null)
+        view.runtime.set("composeReturn", composeReturn)
         let documentFrame = CGRect(origin: .zero, size: documentSize)
         if view.frame != documentFrame { view.frame = documentFrame }
         if view.hasPendingUpdate { view.updateNow() }
@@ -317,7 +285,7 @@ final class ChatListStoriesStrip {
 
     private func didScroll() {
         guard !applyingOffset, progress == 1 else { return }
-        expandedOffset = scrollView.documentOffset.x
+        expandedOffset = scrollView.contentView.bounds.minX
         render(animated: false, visibleRangeOnly: true)
         if let item, item.state.hasMoreToken != nil, scrollView.documentVisibleRect.maxX >= contentWidth - 70 {
             context.account.filteredStorySubscriptionsContext?.loadMore()
@@ -326,8 +294,8 @@ final class ChatListStoriesStrip {
 
     private func setOffset(_ offset: CGFloat) {
         applyingOffset = true
-        scrollView.clipView.scroll(to: NSPoint(x: offset, y: 0))
-        scrollView.reflectScrolledClipView(scrollView.clipView)
+        scrollView.contentView.scroll(to: NSPoint(x: offset, y: 0))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
         applyingOffset = false
     }
 
@@ -339,13 +307,13 @@ final class ChatListStoriesStrip {
         let route = router.route(phase: event.phase, momentumPhase: event.momentumPhase, dx: event.scrollingDeltaX,
                                  dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
                                  expanded: progress >= 1, time: event.timestamp,
-                                 composeAtLeadingEdge: item?.showsAddStory == true && entries.first?.mine == true && scrollView.documentOffset.x <= 0.5)
+                                 composeAtLeadingEdge: item?.showsAddStory == true && entries.first?.mine == true && scrollView.contentView.bounds.minX <= 0.5)
         switch route {
         case .forward: forwardVerticalScroll(event)
         case .ignore: break
         case .native: return false
         case let .scrollHorizontally(delta):
-            if let offset = StoryStripScrollRouter.wheelOffset(current: scrollView.documentOffset.x, delta: delta, limit: contentWidth - size.width) {
+            if let offset = StoryStripScrollRouter.wheelOffset(current: scrollView.contentView.bounds.minX, delta: delta, limit: contentWidth - size.width) {
                 setOffset(floorToScreenPixels(backingScale, offset))
                 didScroll()
             } else {
@@ -365,7 +333,7 @@ final class ChatListStoriesStrip {
         if animated, composeAnimation != nil { return }
         composeAnimation = nil
         if animated, composeDistance > 0 {
-            composeAnimation = DisplayLinkAnimator(duration: 0.2, from: composeDistance, to: distance, timingFunction: CAMediaTimingFunction(name: .easeInEaseOut), update: { [weak self] value in
+            composeAnimation = LoomTween(duration: 0.2, from: composeDistance, to: distance, curve: .timing("easeInOut"), update: { [weak self] value in
                 self?.setComposeDistanceImmediately(value)
             }, completion: { [weak self] in self?.composeAnimation = nil })
         } else {
@@ -380,33 +348,17 @@ final class ChatListStoriesStrip {
 
     private func openComposer(_ entry: Entry, pulled: Bool) {
         if pulled {
-            let shift = composeDistance * avatarFrame(in: frame(at: 0, progress: progress)).width / StoryComposePullLayer.avatarDiameter
+            let shift = composeDistance * avatarFrame(in: frame(at: 0, progress: progress)).width / Self.avatarDiameter
+            composeReturn = .record(["at": .double(CACurrentMediaTime()), "shift": .double(shift), "id": .string(entry.id)])
             setComposeDistance(0, animated: false)
-            if shift > 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                let animation = CABasicAnimation(keyPath: "position.x")
-                animation.fromValue = shift
-                animation.toValue = 0
-                animation.isAdditive = true
-                animation.duration = 0.42
-                animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.46, 0.35, 1)
-                for other in entries where other.id != entry.id {
-                    for prefix in ["story-card-", "story-ring-frame-"] {
-                        (screen.view.element(id: prefix + other.id)?.renderObject as? CALayer)?.add(animation, forKey: "storyComposerReturn")
-                    }
-                }
-            }
         }
         AppActions.perform(.featureShowStoryCreator, context, (context.window, sourceView(entry.story.peer.id)))
     }
 
     private func open(_ entry: Entry) {
         guard progress == 1, let item else { return }
-        if entry.opensComposer, uploadProgress == nil {
-            openComposer(entry, pulled: false)
-            return
-        }
-        item.open(.init(peerId: entry.story.peer.id, id: nil, messageId: nil, takeControl: { [weak self] peerId, _, _ in
-            self?.sourceView(peerId)
+        item.open(.init(peerId: entry.story.peer.id, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
+            self?.sourceView(peerId).map(ObjectIdentifier.init)
         }, setProgress: { [weak self] signal in
             self?.trackOpening(signal, id: entry.id)
         }), false, item.isArchive)
@@ -443,160 +395,41 @@ final class ChatListStoriesStrip {
     }
 
     private func menu(_ entry: Entry) {
-        guard progress == 1, let item else { return }
-        let event = screen.view.menuEvent ?? NSApp.currentEvent
-        menuDisposable.set(item.storyMenuItems(peer: entry.story.peer).start(next: { [weak self] items in
-            guard let self, self.progress == 1, self.entries.contains(where: { $0.id == entry.id }) else { return }
-            let view = self.screen.view
-            let options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: "story-card-" + entry.id))
-            self.menus.present(items, in: view, options: options) { records in
-                _ = self.screen.handle("storyMenuItems", [records])
-            }
-        }))
-    }
-
-    private func animateInsertedStories(excluding previousIds: Set<String>) {
-        let scale = CABasicAnimation(keyPath: "transform")
-        scale.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        scale.duration = 0.2
-        scale.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        let alpha = CABasicAnimation(keyPath: "opacity")
-        alpha.fromValue = 0
-        alpha.duration = 0.2
-        alpha.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        for entry in entries where !previousIds.contains(entry.id) {
-            for prefix in ["story-card-", "story-ring-frame-"] {
-                guard let layer = screen.view.element(id: prefix + entry.id)?.renderObject as? CALayer else { continue }
-                let centerX = floorToScreenPixels(System.backingScale, layer.bounds.width / 2) - layer.anchorPoint.x * layer.bounds.width
-                let centerY = floorToScreenPixels(System.backingScale, layer.bounds.height / 2) - layer.anchorPoint.y * layer.bounds.height
-                var initial = CATransform3DMakeScale(0.1, 0.1, 1)
-                initial.m41 = centerX * 0.9
-                initial.m42 = centerY * 0.9
-                scale.fromValue = NSValue(caTransform3D: initial)
-                layer.add(scale, forKey: "storyInsertScale")
-                layer.add(alpha, forKey: "storyInsertOpacity")
+        let view = screen.view
+        guard progress == 1, let context = item?.context, view.window != nil, !LoomMenuPresenter.isShown else { return }
+        let enginePeer = entry.story.peer
+        let peer = enginePeer._asPeer()
+        let input: Value = .record([
+            "owner": .bool(enginePeer.id == context.peerId),
+            "service": .bool(enginePeer.isService),
+            "channel": .bool(peer.isChannel),
+            "supergroup": .bool(peer.isSupergroup),
+            "archived": .bool(peer.storyArchived),
+        ])
+        menuRevision &+= 1
+        let revision = menuRevision
+        menuAction = { action in
+            StoryListChatListRowItem.performStoryMenuAction(action, peer: enginePeer, context: context)
+        }
+        let event = view.menuEvent ?? Platform.current.input.nativeEvent
+        var options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: "story-card-" + entry.id))
+        options.onClose = { [weak self] in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.menuRevision == revision else { return }
+                self.menuAction = nil
             }
         }
-    }
-
-    private func animateUploadCompletion(for peerId: PeerId) {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, view.window != nil,
-              let layer = screen.view.element(id: "story-avatar-" + String(peerId.toInt64()))?.renderObject as? CALayer else { return }
-        let pulse = CAKeyframeAnimation(keyPath: "transform.scale")
-        pulse.values = [1, 1.08, 1]
-        pulse.keyTimes = [0, NSNumber(value: 0.2 / 0.35), 1]
-        pulse.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 2)
-        pulse.duration = 0.35
-        layer.add(pulse, forKey: "storyUploadComplete")
-        if let title = screen.view.element(id: "story-title-" + String(peerId.toInt64()))?.renderObject as? CALayer {
-            title.animateAlpha(from: 0, to: CGFloat(title.opacity), duration: 0.25)
-        }
-    }
-
-    private func layer(for element: Element) -> LoomHostedLayer? {
-        let name = element.style.image
-        if name == "story-strip-compose", let entry = entries.first, entry.mine {
-            return ComposeGraphic(owner: self, opensComposer: entry.opensComposer)
-        }
-        let fields = name.split(separator: ":", omittingEmptySubsequences: false)
-        guard fields.count == 6, fields[0] == "story-strip-ring", let entry = entries.first(where: { $0.id == fields[1] }) else { return nil }
-        let graphic = RingGraphic(story: entry.story, uploadProgress: entry.mine ? uploadProgress : nil, loading: fields[2] == "1")
-        if entry.mine { uploadingRing = graphic }
-        return graphic
-    }
-
-    #if DEBUG
-    var debugHorizontalOffset: CGFloat {
-        scrollView.contentView.layer?.presentation()?.bounds.origin.x ?? scrollView.documentOffset.x
-    }
-
-    func debugFocusedAvatarRect(in coordinateView: NSView) -> CGRect? {
-        guard let index = focusRange.first, entries.indices.contains(index),
-              let element = screen.view.element(id: "story-avatar-" + entries[index].id) else { return nil }
-        let frame = screen.view.rect(of: element)
-        guard screen.view.visibleRect.contains(frame) else { return nil }
-        return coordinateView.convert(frame, from: screen.view)
-    }
-
-    func debugResetHorizontalOffset() {
-        expandedOffset = 0
-        setOffset(0)
-        render(animated: false)
-    }
-    #endif
-
-    private final class RingGraphic: LoomHostedLayer {
-        private let ring = AvatarStoryIndicatorComponent.IndicatorLayer()
-        private let story: EngineStorySubscriptions.Item
-        private let loading: Bool
-        private var uploadProgress: Float?
-        private var size = CGSize.zero
-        private var revealProgress: CGFloat = 0
-
-        init(story: EngineStorySubscriptions.Item, uploadProgress: Float?, loading: Bool) {
-            self.story = story
-            self.uploadProgress = uploadProgress
-            self.loading = loading
-        }
-
-        var layer: CALayer { ring }
-
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme _: LoomTheme) {
-            self.size = size
-            revealProgress = CGFloat(element.style.value)
-            redraw(transition: .immediate)
-        }
-
-        func setUploadProgress(_ uploadProgress: Float?) {
-            guard self.uploadProgress != uploadProgress else { return }
-            self.uploadProgress = uploadProgress
-            if size.width > 0 {
-                let transition: ContainedViewLayoutTransition = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .immediate : .animated(duration: 0.2, curve: .easeInOut)
-                redraw(transition: transition)
-            }
-        }
-
-        private func redraw(transition: ContainedViewLayoutTransition) {
-            ring.update(component: .init(story: story, presentation: presentation, isRoundedRect: false),
-                        availableSize: CGSize(width: size.width - 6, height: size.height - 6),
-                        progress: revealProgress, transition: transition,
-                        displayProgress: loading, uploadProgress: uploadProgress)
-        }
-    }
-
-    private final class ComposeGraphic: LoomHostedLayer {
-        let layer = CALayer()
-        private weak var owner: ChatListStoriesStrip?
-        private let effect: StoryComposePullLayer
-
-        init(owner: ChatListStoriesStrip, opensComposer: Bool) {
-            self.owner = owner
-            let seen = theme.colors.isDark ? theme.colors.grayText : NSColor(rgb: 0xD8D8E1)
-            effect = StoryComposePullLayer(avatarScale: 44 / StoryComposePullLayer.avatarDiameter, backingScale: owner.backingScale,
-                                           accent: theme.colors.accent, foreground: theme.colors.underSelectedColor, text: theme.colors.text,
-                                           title: L.storyChatListView.addStory, storyColors: opensComposer ? nil : (seen, seen))
-            layer.addSublayer(effect)
-        }
-
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-            guard let owner else { return }
-            let frame = owner.frame(at: 0, progress: owner.progress)
-            let avatar = owner.avatarFrame(in: frame).offsetBy(dx: frame.minX, dy: frame.minY)
-            let distance = CGFloat(element.style.value)
-            let avatarScale = avatar.width / StoryComposePullLayer.avatarDiameter
-            effect.update(distance: distance,
-                          avatarCenter: CGPoint(x: avatar.midX + distance * avatarScale, y: avatar.midY),
-                          captionCenterY: avatar.maxY + 13, avatarScale: avatarScale)
-        }
+        view.withMenu(options) { _ = screen.handle("storyMenuItems", [input]) }
+        if !LoomMenuPresenter.isShown { menuAction = nil }
     }
 }
 
 private final class StoryStripImages: LoomImageSource {
-    let avatars: LoomPeerAvatars
+    let avatars: any LoomPeerAvatarSource
     private var cachedLiveBadge: (theme: TelegramPresentationTheme, scale: CGFloat, image: CGImage, size: CGSize)?
 
     init(context: any AccountContextProtocol) {
-        avatars = LoomPeerAvatars(account: context.account, fallback: nil, roundsForumAvatars: true, placeholderFont: { .avatar($0.width < 30 ? 7 : 15) })
+        avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, roundsForumAvatars: true, placeholderFont: { .avatar($0.width < 30 ? 7 : 15) })
     }
 
     func handles(_ name: String) -> Bool { name.hasPrefix("story-strip-") }
@@ -615,11 +448,6 @@ private final class StoryStripImages: LoomImageSource {
     func loadImage(_ name: String, size _: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix("story-strip-live:") {
             update(liveBadge(for: theme).image, false)
-            return nil
-        }
-        if name.hasPrefix("story-strip-badge:") {
-            update(StoryComposePullLayer.badgeImage(avatarScale: 44 / StoryComposePullLayer.avatarDiameter, backingScale: scale,
-                                                    fill: theme.colors.accent, foreground: theme.colors.underSelectedColor), false)
             return nil
         }
         let fields = name.split(separator: ":")

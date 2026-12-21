@@ -1,0 +1,16 @@
+state items = []
+
+func destinationMenu(hasChat, sets) {
+    let packs = filter(sets, pack => pack.cloudStickers && !pack.emoji)
+    let newTitle = l10n("StickerPack.Editing.NewSet")
+    let submenu = [["id": ["action": "newPack", "title": newTitle], "title": newTitle, "icon": "menu_plus"]]
+        + (count(packs) > 0 ? [["separator": true]] : [])
+        + map(packs, pack => ["id": ["action": "existingPack", "index": pack.index], "title": pack.title])
+    let send = hasChat ? [["id": ["action": "send"], "title": l10n("StickerPack.Editing.SendSticker"), "icon": "menu_send_now"]] : []
+    return send + [["id": ["action": "favorites"], "title": l10n("Chat.Context.AddFavoriteSticker"), "icon": "menu_add_to_favorites"],
+        ["title": l10n("StickerPack.Editing.AddToSet"), "icon": "menu_add", "items": submenu]]
+}
+
+on menu(m) { items = destinationMenu(m.chat, m.packs) }
+
+VStack {}

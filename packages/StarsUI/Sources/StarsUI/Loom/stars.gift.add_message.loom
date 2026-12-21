@@ -4,153 +4,196 @@ meta width = 340
 meta height = 300
 meta returnKey = "send"
 meta acceptsFocus = false
+meta tokens = ["fieldCaret": "#ebf5ff", "fieldSurface": "clear", "fieldSelection": "#17456b", "fieldText": "white", "fieldLink": "#ebf5ff", "fieldPlaceholder": "white"]
 meta analytics = "gifts.purchase_message"
 
-import starGiftAddMessage
+import account
+import app
+import theme
 import ui
+import text
+import "./stars.gift.message.loom"
+import "telegram:giftcard"
 
 state isPublic = false
+state gift = nil
+state me = nil from account.me()
+state limit = nil from account.config("stargifts_message_length_max")
 state draft = [
     "backdrop": "",
     "senderName": nil,
-    "fromCaption": nil,
-    "fromAccessibility": nil,
-    "titleText": "",
-    "titleCaption": nil,
-    "titleAccessibility": nil,
-    "titleColor": "#ffffffcc",
+    "giftTitle": "",
+    "giftNumber": 0,
+    "titleInk": nil,
+    "ribbonOuter": nil,
     "avatar": "",
-    "messageBody": ["spans": [], "textWidth": 0, "textHeight": 0, "bubbleWidth": 60, "bubbleHeight": 36],
-    "messageAccessibility": nil,
-    "inputHeight": 56,
+    "messageText": "",
+    "messageEntities": [],
     "input": [
-        "capsuleHeight": 36,
-        "rowHeight": 36,
+        "lineHeight": 18,
         "textHeight": 18,
-        "textTop": 9,
+        "scale": 1,
+        "length": 0,
+        "limit": 255,
         "emojiWidth": 24,
-        "emojiHeight": 24,
-        "counter": "",
-        "counterColor": "#ffffff",
-        "sendColor": "#2481cc",
-        "sendIcon": ""
+        "emojiHeight": 24
     ],
     "ribbonGlass": false
-] from starGiftAddMessage.draft()
+]
 state submitted = false
+state look = nil from app.theme()
+state accentInk = [0, 0, 1, 1] from theme.components(.accent)
+
+let inputInset = 10
+
+func messageBubblePath(w, h) {
+    let x = min(1, w / 38)
+    let y = min(1, h / 32)
+    return "M\(6*x) \(16*y) C\(6*x) \(7.163*y) \(13.163*x) 0 \(22*x) 0 L\(w - 16*x) 0 C\(w - 7.163*x) 0 \(w) \(7.163*y) \(w) \(16*y) L\(w) \(h - 16*y) C\(w) \(h - 7.163*y) \(w - 7.163*x) \(h) \(w - 16*x) \(h) L\(22*x) \(h) C\(18.65*x) \(h) \(15.43*x) \(h - 1.04*y) \(12.73*x) \(h - 2.959*y) C\(10.55*x) \(h - 0.986*y) \(6.81*x) \(h) \(1.5*x) \(h) L\(1.25*x) \(h) C\(4.24*x) \(h - 1.98*y) \(6*x) \(h - 5.16*y) \(6*x) \(h - 8.5*y) Z"
+}
+
+func paddedHeight(height) = max(height + 12, 36)
+func capsuleHeight(input) = paddedHeight(input.textHeight)
+func inputTop(input) = floor((capsuleHeight(input) - input.textHeight) / 2 * input.scale) / input.scale
+func remaining(input) = input.limit - input.length
+func counterText(remaining) = remaining < 5 ? str(max(remaining, -999)) : ""
 
 func senderText() = draft.senderName == nil ? "" : l10n("Chat.Service.StarGift.From", draft.senderName)
+func titleText() = draft.giftTitle == "" ? "" : "\(draft.giftTitle) #\(draft.giftNumber)"
+func contentFilter() = look == nil ? nil : look.filter
+func titleInk() = draft.titleInk == nil ? "#ffffffcc" : giftInk(draft.titleInk, contentFilter())
+func ribbonColors() = draft.ribbonOuter == nil ? giftCollectibleRibbonRGB(accentInk, contentFilter()) : giftCollectibleRibbon(draft.ribbonOuter, contentFilter())
+
+func isChevron(t) = endsWith(t, ">") || endsWith(t, "›") || endsWith(t, "→") || endsWith(t, "❯")
+func dropChevrons(t) = count(t) > 1 && isChevron(t) ? dropChevrons(trim(substring(t, 0, count(t) - 1))) : t
+func spoken(t) = dropChevrons(trim(t))
+func repeatsHeader(message) = message != nil && message != "" && (contains(spoken(senderText()), message) || contains(spoken(titleText()), message))
+
+func measuredCaption(spans, size) = ["width": size[0], "height": size[1], "spans": spans]
+func caption(content, ink, size) = measuredCaption([["text": content, "color": ink, "size": size, "weight": "medium"]], text.measure([["text": content, "size": size, "weight": "medium"]], 13, 200))
+func fromCaption() = draft.senderName == nil ? nil : caption(senderText(), "#ffffff", 15)
+func titleCaption() = draft.giftTitle == "" ? nil : caption(titleText(), titleInk(), 13)
+
+func preview() = [...draft,
+    "fromCaption": fromCaption(),
+    "titleCaption": titleCaption(),
+    "input": [...draft.input, "sendColor": "accentIcon"]]
+
+func messageBody(d) {
+    let shown = d.messageText == "" ? l10n("StarGift.AddMessage.YourMessage") : d.messageText
+    let spans = d.messageText == "" ? [["text": shown, "size": 13, "color": "#ffffff99"]] : giftDraftSpans(d.messageText, d.messageEntities, "#ffffff")
+    return giftMessageBubble(spans, repeatsHeader(shown) ? "" : shown, 200 - 52, 36, true)
+}
+
+func sender() = me == nil ? nil : me.firstName == "" ? me.title : me.firstName
+func editHeight(value, entities, input) {
+    let width = max(1, 340 - input.emojiWidth - 80)
+    let measured = text.measure(giftDraftSpans(value, entities, "white"), 13, width)
+    return min(120, max(18, measured[1]))
+}
+
+on edit(textValue, entities) {
+    let value = replace(textValue, "\n", " ")
+    let input = [...draft.input, "textHeight": editHeight(value, entities, draft.input), "length": count(value)]
+    draft = [...draft, "input": input, "messageText": value, "messageEntities": entities]
+}
+
+on appear() {
+    if gift != nil {
+        draft = [...draft, ...gift, "senderName": sender(), "avatar": me == nil ? "" : me.avatar,
+                 "input": [...draft.input, "scale": gift.scale, "limit": limit ?? 255]]
+        emit("edit", gift.messageText, gift.messageEntities)
+    }
+    ui.focusVisible("input")
+}
+
+on change(name) {
+    if name == "me" && me != nil {
+        draft = [...draft, "senderName": sender(), "avatar": me.avatar]
+    }
+    if name == "limit" {
+        draft = [...draft, "input": [...draft.input, "limit": limit ?? 255]]
+    }
+}
 
 on send() {
     if !submitted {
-        starGiftAddMessage.send("sendResult", isPublic)
+        if remaining(draft.input) < 0 {
+            ui.shakeWhole("inputBar")
+        } else {
+            submitted = true
+            ui.done(["text": draft.messageText, "entities": draft.messageEntities, "isPublic": isPublic])
+        }
     }
 }
 
-on sendResult(ok) {
-    if ok {
-        submitted = true
-        ui.done(true)
-    } else {
-        ui.shakeWhole("inputBar")
-    }
-}
-
-on pickEmoji() {
-    starGiftAddMessage.pickEmoji("emojiButton")
-}
+on pickEmoji() { ui.insertEmoji("input", "emojiButton") }
 
 ZStack(alignment: .topLeading) {
     Wallpaper(colors: ["#dbddbb", "#6ba587", "#d5d88d", "#88b884"]).fillWidth().fillHeight()
 
-    ScrollView {
+    ScrollPage(role: "plain") {
         VStack(spacing: 0, alignment: .center) {
             Spacer().frame(height: 20)
-            ZStack(alignment: .center) {
-                Text(l10n("StarGift.AddMessage.PreviewInChat")).font(.body).color(.white).markdown("medium").textAlign(.center).padding(h: rowInset)
-            }.frame(height: 30).glass(radius: 15, tint: "#3a624c", appearance: "light").id("caption")
+            GiftMessageCaption()
             Spacer().frame(height: 10)
             ZStack(alignment: .center) {
-                ZStack(alignment: .topLeading) {
+                ContentCard(variant: .preview) {
                     if draft.backdrop != "" {
                         ZStack(alignment: .topLeading) {
-                            Image(draft.backdrop).fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
+                            Picture(name: draft.backdrop).fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
                         }.padding(4).fillWidth().fillHeight()
                     }
                     VStack(spacing: 0, alignment: .center) {
-                        Media("starGiftAddMessage:sticker").frame(width: 120, height: 120).id("previewSticker")
+                        Media(draft.sticker ?? "").frame(width: 120, height: 120).id("previewSticker")
                         Spacer().frame(height: 10)
-                        if draft.fromCaption != nil {
+                        if draft.senderName != nil {
                             ZStack(alignment: .center) {
-                                Text(spans: draft.fromCaption.spans).frame(width: draft.fromCaption.width, height: draft.fromCaption.height).accessibility(role: "none").id("previewFrom")
+                                GiftMessagePreviewFrom(draft: preview())
                             }.pixelCenter("round").frame(width: 220)
                         } else {
-                            Text(senderText()).font(size: 15, weight: .medium).color(.white).textAlign(.center).padding(h: 10).fillWidth().accessibility(role: "none").id("previewFrom")
+                            Label(text: senderText(), role: .leadMedium, tone: .onColor).textAlign(.center).padding(h: 10).fillWidth().accessibility(role: "none").id("previewFrom")
                         }
                         Spacer().frame(height: 4)
-                        if draft.titleCaption != nil {
+                        if draft.giftTitle != "" {
                             ZStack(alignment: .center) {
-                                Text(spans: draft.titleCaption.spans).frame(width: draft.titleCaption.width, height: draft.titleCaption.height).accessibility(role: "none").id("previewTitle")
+                                GiftMessagePreviewTitle(draft: preview())
                             }.pixelCenter("round").frame(width: 220)
                         } else {
-                            Text(draft.titleText).font(size: 13, weight: .medium).color(draft.titleColor).textAlign(.center).padding(h: 10).fillWidth().accessibility(role: "none").id("previewTitle")
+                            TintedLabel(text: titleText(), font: 13, ink: titleInk(), weight: "medium").textAlign(.center).padding(h: 10).fillWidth().accessibility(role: "none").id("previewTitle")
                         }
                         Spacer().frame(height: 14)
                         ZStack(alignment: .center) {
                             HStack(spacing: 6, alignment: .bottom) {
                                 if draft.avatar != "" {
-                                    Image(draft.avatar).frame(width: 20, height: 20).cornerRadius(10).clip().accessibility(role: "none")
+                                    GiftMessageAvatar(draft: preview())
                                 } else {
                                     Spacer().frame(width: 20, height: 20)
                                 }
-                                let body = draft.messageBody
+                                let body = messageBody(draft)
                                 ZStack(alignment: .topLeading) {
-                                    Image("starGiftAddMessage:bubble").contentMode("stretch").frame(width: body.bubbleWidth, height: body.bubbleHeight).accessibility(role: "none")
+                                    GiftMessageBubble(body: body, messageBubblePath: messageBubblePath(body.bubbleWidth, body.bubbleHeight))
                                     VStack(spacing: 0, alignment: .center) {
-                                        Text(spans: body.spans).frame(width: body.textWidth, height: body.textHeight)
-                                            .accessibility(role: draft.messageAccessibility == "" ? "none" : "staticTextValue", value: draft.messageAccessibility)
+                                        GiftMessageText(body: body, draft: [...preview(), "messageAccessibility": body.accessibility])
                                     }.justify(.center).pixelCenter("pixel").frame(width: body.bubbleWidth - 6, height: body.bubbleHeight).offset(x: 6, y: 0)
                                 }.frame(width: body.bubbleWidth, height: body.bubbleHeight)
                             }
                         }.pixelCenter("round").fillWidth().padding(h: 10).id("previewMessage")
                         Spacer().frame(height: 14)
-                        Button {
-                            ZStack(alignment: .center) {
-                                Media("starGiftAddMessage:buttonStars").fillWidth().fillHeight()
-                                Text(l10n("StarGift.AddMessage.SendNow")).font(size: 13, weight: .medium).color(.white).lineLimit(1).padding(h: 19)
-                            }.frame(height: 34)
-                        }.spacing(0).frame(height: 34).background("#0000001f").cornerRadius(17, curve: "continuous").clip()
-                            .pressScale(1.03).pressOpacity(1)
-                            .onTap { emit("send") }
-                            .id("sendNow")
+                        GiftMessageSendNow()
                     }.padding(top: 10, bottom: 10).frame(width: 220)
-                    ZStack(alignment: .topLeading) {
-                        if draft.ribbonGlass {
-                            Rect().frame(width: 58, height: 58).glass(radius: 0, tintAlpha: 0.2, appearance: "dark").mask(image: "icon.giftRibbon")
-                        }
-                        Image("starGiftAddMessage:ribbonArt").frame(width: 58, height: 58).contentMode("stretch")
-                        Image("starGiftAddMessage:ribbonText").frame(width: 58, height: 58).contentMode("stretch")
-                    }.frame(width: 58, height: 58).padding(leading: 162).offsetX(2).offsetY(-2)
-                }.frame(width: 220).background("#ffffff33").cornerRadius(24, curve: "continuous").id("previewCard")
-            }.fillWidth().accessibility(draft.titleAccessibility ?? draft.titleText, role: "groupWithChildren", value: draft.fromAccessibility ?? senderText())
+                    GiftRibbon(text: l10n("Chat.Service.Gift.Ribbon.Gift"), colors: ribbonColors(), glass: draft.ribbonGlass)
+                        .margin(leading: 162).offsetX(2).offsetY(-2).id("previewRibbon")
+                }.id("previewCard")
+            }.fillWidth().accessibility(spoken(titleText()), role: "groupWithChildren", value: spoken(senderText()))
                 .id("previewRow")
             Spacer().frame(height: 10)
-            Button {
-                HStack(spacing: 0, alignment: .center) {
-                    Checkbox(selected: isPublic, selectedImage: "icon.chatToggleSelected", unselectedImage: "starGiftAddMessage:toggleUnselected").padding(leading: 10, trailing: 6)
-                    Text(l10n("StarGift.AddMessage.MakePublic")).font(.body).color(.white).lineLimit(1).padding(trailing: 14)
-                }.pixelCenter("round").frame(height: 30)
-            }.spacing(0).glass(radius: 15, tint: "#3a624c", appearance: "light")
-                .pressScale(1.03).pressOpacity(1)
-                .accessibility(l10n("StarGift.AddMessage.MakePublic"), role: "checkBox", value: isPublic)
-                .onTap { isPublic = !isPublic }
-                .id("publicToggle")
-            Spacer().frame(height: draft.inputHeight + 10)
+            GiftMessagePublicToggle(isPublic: isPublic)
+            Spacer().frame(height: capsuleHeight(draft.input) + inputInset * 2 + 10)
         }.fillWidth()
-    }.background("clear").fillHeight()
+    }
 
-    ImageButton(image: "icon.pipCloseWhite", width: 36, height: 36, scale: 1.03)
-        .glass(radius: 18, tint: "#3a624c", appearance: "light")
+    SheetIconButton(image: "theme:Icon_Pip_Close:white", tint: "#3a624c", appearance: "light")
         .margin(top: 10, leading: 10)
         .accessibility(l10n("VoiceOver.Common.Close"))
         .onTap { ui.done() }
@@ -158,31 +201,33 @@ ZStack(alignment: .topLeading) {
 
     VStack(spacing: 0, alignment: .leading) {
         Spacer()
-        ZStack(alignment: .topLeading) {
-            Media("starGiftAddMessage:input").fillWidth().frame(height: draft.input.textHeight)
-                .margin(leading: 14, trailing: draft.input.emojiWidth + 46, top: draft.input.textTop)
-                .onChange { emit("send") }
-                .id("input")
+        GiftMessageInputBar(height: capsuleHeight(draft.input)) {
+            RichFieldInput(placeholder: l10n("StarGift.AddMessage.InputPlaceholder"), value: draft.messageText ?? "",
+                           options: ["entities": draft.messageEntities ?? [], "measurementWidth": "available", "selectOnShake": false],
+                           limit: 0, id: "input")
+                .fillWidth().frame(height: draft.input.textHeight, minHeight: 18, maxHeight: 120)
+                .margin(leading: 14, trailing: draft.input.emojiWidth + 46, top: inputTop(draft.input))
+                .onChange { emit("edit", newValue.text, newValue.entities ?? []) }
+                .onTap { emit("send") }
             ZStack(alignment: .bottomTrailing) {
                 HStack(spacing: 6, alignment: .center) {
-                    if draft.input.counter != "" {
-                        Text(draft.input.counter).font(size: 11).color(draft.input.counterColor).lineLimit(1)
-                            .accessibility(role: "staticTextValue", value: draft.input.counter)
+                    let left = remaining(draft.input)
+                    let counter = counterText(left)
+                    if counter != "" {
+                        TintedLabel(text: counter, font: 11, ink: left < 0 ? "#fff4f2" : "#ffffff").lineLimit(1)
+                            .accessibility(role: "staticTextValue", value: counter)
                             .id("limitCounter")
                     }
-                    ImageButton(image: "starGiftAddMessage:emoji", width: draft.input.emojiWidth, height: draft.input.emojiHeight, scale: 1.03)
+                    ImageButton(image: "theme:Icon_CustomEmoji_Small:white", width: draft.input.emojiWidth, height: draft.input.emojiHeight, scale: 1.03)
                         .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
                         .onTap { emit("pickEmoji") }
                         .id("emojiButton")
-                    ImageButton(image: draft.input.sendIcon, width: 30, height: 30, background: draft.input.sendColor, radius: 15, scale: 1.03)
-                        .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
-                        .onTap { emit("send") }
-                        .id("sendButton")
-                }.pixelCenter().frame(height: draft.input.rowHeight).margin(trailing: 4)
+                    GiftMessageSendButton(draft: preview())
+                }.pixelCenter().frame(height: paddedHeight(draft.input.lineHeight ?? 18)).margin(trailing: 4)
             }.fillWidth().fillHeight()
-        }.fillWidth().frame(height: draft.input.capsuleHeight)
-            .glass(radius: 18, tint: "#3a624c", appearance: "light")
-            .id("inputBar")
-            .margin(10)
+        }.id("inputBar")
+            .margin(inputInset)
     }.fillWidth().fillHeight()
 }.fillWidth().fillHeight()
+
+on giftMessagePublicToggleTap() { isPublic = !isPublic }

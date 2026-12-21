@@ -2,6 +2,49 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+import text
+import ui
+
+state recordingIcons = [:]
+state recordingColors = [:]
+
+state recordingVoice = false
+state recordingAnimated = false
+state recordingAudio = false
+
+on microphone(fixed, inside, hidden, w, h, peak) {
+    let audio = recordingAudio
+    let level = peak == nil ? rec.overlay.level ?? 0 : (peak - 0.3) / 2.7
+    let mode = fixed ? "fixed" : audio ? "voice" : "video"
+    emit("update", ["part": "overlay", "w": w, "h": h, "overlay": [
+        "state": mode, "icon": recordingIcons["storyRecording:" + mode],
+        "inside": inside, "hidden": hidden, "level": level,
+        "accent": recordingColors.accent, "red": recordingColors.red
+    ]])
+}
+
+on lockProgress(distance, scale, w, h) {
+    let progress = distance / 100.0
+    if progress > 1 {
+        ui.publish(["hold"])
+        return
+    }
+    emit("update", ["part": "lock", "w": w, "h": h, "lock": [
+        "progress": progress, "scale": scale, "arrow": recordingIcons["storyRecording:arrow"],
+        "bg": recordingColors.background, "border": recordingColors.accent, "ink": recordingColors.ink
+    ]])
+}
+
+on recordingStatus(scale, w, h, voice, duration, held) {
+    recordingVoice = voice ?? recordingVoice
+    let animated = recordingAnimated
+    emit("update", ["part": "hud", "w": w, "h": h, "animated": animated, "hud": [
+        "duration": duration ?? rec.hud.duration, "held": held ?? rec.hud.held, "scale": scale,
+        "statusWidth": recordingVoice ? recordingColors.voiceWidth : recordingColors.videoWidth,
+        "accent": recordingColors.accent, "text": recordingColors.text
+    ]])
+}
+
 state rec = [
     "part": "",
     "w": 0,
@@ -9,86 +52,84 @@ state rec = [
     "hud": [
         "accent": "#00000000",
         "text": "#ffffffff",
-        "timer": "",
+        "duration": nil,
         "hint": "",
-        "hintX": 0,
+        "statusWidth": 0,
+        "scale": 1,
         "hintW": 0,
         "hintWrap": 1
     ],
     "overlay": [
         "circle": "#00000000",
+        "level": 0,
         "label": "",
         "icon": ["name": "", "w": 0, "h": 0]
     ],
     "lock": [
-        "h": 50,
-        "percent": 1,
+        "progress": 0,
+        "scale": 1,
         "bg": "#00000000",
         "border": "#00000000",
-        "head": ["name": "", "w": 0, "h": 0, "x": 0, "y": 0],
-        "body": ["name": "", "w": 0, "h": 0, "x": 0, "y": 0],
-        "arrow": ["name": "", "w": 0, "h": 0, "x": 0, "y": 0]
+        "head": ["name": "", "w": 0, "h": 0],
+        "body": ["name": "", "w": 0, "h": 0],
+        "arrow": ["name": "", "w": 0, "h": 0]
     ]
 ]
 
-on update(v) {
-    rec = v
+func recordingHud(v) {
+    let hint = v.hud.held == nil ? v.hud.hint ?? "" : l10n(v.hud.held ? "AudioRecord.Help.Fixed" : "AudioRecord.Help.Plain")
+    let wrap = max(1, v.w - 210)
+    let size = text.measure(hint, ["size": 13, "truncation": "middle"], wrap, 2)
+    return [...v, "hud": [...v.hud, "hint": hint, "hintW": size[0], "hintWrap": wrap]]
 }
 
-component StoryRecordingHud(r) {
-    ZStack(alignment: .topLeading) {
-        Rect().fill("#000000ff").frame(width: r.w, height: r.h).id("recording.bg")
-        ZStack {
-            Circle().fill(r.hud.accent).frame(width: 14, height: 14)
-                .keyframes(opacity: [1, 0.3], duration: 1.5, curve: "linear", repeat: true)
-                .accessibility(role: "none")
-                .id("recording.dot")
-        }.frame(width: 14, height: r.h).pixelCenter("round").offset(x: 20)
-        ZStack {
-            Text(r.hud.timer).font(size: 13).color(r.hud.text).lineLimit(1).id("recording.timer")
-        }.frame(height: r.h).pixelCenter("round").offset(x: 44)
-        ZStack {
-            Text(r.hud.hint).font(size: 13).color(r.hud.text).textAlign(.center).lineLimit(2).lineBreak(.middle)
-                .frame(maxWidth: r.hud.hintWrap).id("recording.hint")
-        }.frame(width: r.hud.hintW, height: r.h).pixelCenter("round").offset(x: r.hud.hintX)
-    }.frame(width: r.w, height: r.h)
+on update(input) {
+    let v = input.part == "hud" ? recordingHud(input) : input
+    let hudAppears = v.part == "hud" && rec.part != "hud" && v.animated == true
+    let overlayToggles = v.part == "overlay" && rec.part == "overlay" && (v.overlay.hidden == true) != (rec.overlay.hidden == true)
+    if hudAppears {
+        withAnimation(0.2) { rec = v }
+    } else if overlayToggles && v.overlay.hidden == true {
+        withAnimation(0.2) { rec = v }
+    } else if overlayToggles {
+        withAnimation(0.4) { rec = v }
+    } else {
+        rec = v
+    }
 }
 
-component StoryRecordingOverlay(r) {
-    ZStack {
-        Media("storyRecording:blob").frame(width: r.w, height: r.h).id("overlay.blob")
-        ZStack {
-            Circle().fill(r.overlay.circle).frame(width: 80, height: 80).colorAnimation(duration: 0.1)
-                .accessibility(role: "none").id("overlay.circle")
-            Image(r.overlay.icon.name).frame(width: r.overlay.icon.w, height: r.overlay.icon.h)
-                .accessibility(r.overlay.label, role: "image").id("overlay.state")
-        }.frame(width: r.w, height: r.h).aboveNatives().id("overlay.top")
-    }.frame(width: r.w, height: r.h)
+func floorToPixels(scale, value) = floor(value * scale) / scale
+
+func recordingTimer(duration) {
+    let seconds = duration < 0 ? ceil(duration) : floor(duration)
+    let hours = floor(seconds / 3600)
+    let minutes = (seconds < 0 ? ceil(seconds / 60) : floor(seconds / 60)) % 60
+    let hundredths = (duration - seconds) * 100
+    let fraction = hundredths < 0 ? ceil(hundredths) : floor(hundredths)
+    let time = padStart(minutes, 2, "0") + ":" + padStart(seconds % 60, 2, "0")
+    return (hours > 0 ? str(hours) + ":" : "") + time + "," + str(fraction)
 }
 
-component StoryRecordingLock(r) {
-    ZStack(alignment: .top) {
-        ZStack(alignment: .topLeading) {
-            Image(r.lock.head.name).frame(width: r.lock.head.w, height: r.lock.head.h)
-                .offset(x: r.lock.head.x, y: r.lock.head.y).accessibility(role: "none")
-            Image(r.lock.arrow.name).frame(width: r.lock.arrow.w, height: r.lock.arrow.h)
-                .offset(x: r.lock.arrow.x, y: r.lock.h - r.lock.arrow.h - 8)
-                .opacity(r.lock.percent).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
-            Image(r.lock.body.name).frame(width: r.lock.body.w, height: r.lock.body.h)
-                .offset(x: r.lock.body.x, y: r.lock.body.y).accessibility(role: "none")
-        }
-            .frame(width: 26, height: r.lock.h)
-            .background(r.lock.bg).cornerRadius(13).border(r.lock.border, 1)
-            .id("recording.lock")
-    }.frame(width: r.w, height: r.h)
+func recordingHintX(width, statusWidth, hintWidth, scale) {
+    let box = width - (statusWidth + 20 + 50)
+    return 60 + floorToPixels(scale, (box - hintWidth) / 2)
 }
+
+func overlayCircle(o) = o.inside ? o.accent : o.red
+func overlayLabel(state) = l10n(state == "voice" ? "VoiceOver.Chat.RecordModeVoiceMessage"
+    : state == "video" ? "VoiceOver.Chat.RecordModeVideoMessage"
+    : "VoiceOver.MessageContextSend")
 
 ZStack(alignment: .topLeading) {
     if rec.part == "hud" {
-        StoryRecordingHud(r: rec)
+        ZStack(alignment: .topLeading) {
+            StoryRecordingHud(r: rec, timer: rec.hud.duration == nil ? "" : recordingTimer(rec.hud.duration), hintX: recordingHintX(rec.w, rec.hud.statusWidth, rec.hud.hintW, rec.hud.scale))
+        }.transition("fade/0.2|").id("hud")
     }
-    if rec.part == "overlay" {
-        StoryRecordingOverlay(r: rec)
+    if rec.part == "overlay" && rec.overlay.hidden != true {
+        ZStack {
+            StoryRecordingOverlay(r: rec, circle: overlayCircle(rec.overlay), label: overlayLabel(rec.overlay.state))
+        }.transition("springGrow@0.1/0.4/spring|fade/0.2").id("overlay")
     }
     if rec.part == "lock" {
         StoryRecordingLock(r: rec)

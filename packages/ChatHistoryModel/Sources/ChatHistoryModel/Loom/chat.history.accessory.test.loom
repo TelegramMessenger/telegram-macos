@@ -1,0 +1,20 @@
+test "A plate reserves the thumbnail through its trailing margin" {
+    expect(replyPlate([:]).mediaInset == 36)
+    expect(replyPlate(["replyLeadingInset": 11, "replyThumbnailSize": 32, "replyThumbnailLeft": 7, "replyThumbnailGap": 7]).mediaInset == 35)
+    expect(replyWidths(replyPlate(["replyLeadingInset": 11]), ["width": 200, "media": 35, "quote": true, "cutout": true]) == ["header": 136, "message": 148, "extra": 29, "media": 35])
+    expect(replySize(replyPlate([:]), ["fit": true, "top": 0], ["media": 35, "extra": 29], [40, 15], [100, 39]) == ["w": 129, "h": 58, "inset": 59])
+    expect(replyWidths(replyPlate(["replyLeadingInset": 11]), ["width": 200, "media": 35, "side": true, "cutout": true]).message == 183)
+}
+
+test "Loading placeholders fit the row even before a story arrives" {
+    expect(replySize(replyPlate([:]), ["width": 180, "loading": true, "fit": true, "top": 0], ["media": 0, "extra": 14], [1, 13], [1, 13]).w == 160)
+    expect(replySize(replyPlate([:]), ["width": 180, "loading": true, "story": true, "fit": true, "top": 0], ["media": 0, "extra": 14], [1, 13], [1, 13]).w == 180)
+    expect(replySize(replyPlate([:]), ["width": 180], [:], nil, [1, 15]).h == 38)
+}
+
+test "Side replies stay between the content and the available edge" {
+    expect(replyMeasure(["mode": "side", "width": 500, "x": 160, "w": 210, "padding": 10, "left": 10, "right": 10, "action": true]) == ["width": 98, "max": 98])
+    expect(replyMeasure(["mode": "side", "width": 500, "x": 160, "w": 210, "padding": 10, "left": 10, "right": 10, "action": true, "incoming": true]) == ["width": 68, "max": 68])
+    expect(replyFrame(["x": 160, "size": [90, 38], "action": true, "bubbled": true, "top": 10, "header": 15, "inner": 4, "inset": 2]) == ["x": 18, "y": 27, "w": 90, "h": 38])
+    expect(replyMeasure(["mode": "bubble", "width": 160, "inner": 4, "fill": 115]).width == 200)
+}

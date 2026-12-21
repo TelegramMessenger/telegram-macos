@@ -1,0 +1,10 @@
+component ProfilePhotoBackdrop(image, width, height, band, sigma) {
+    let k = 4
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Image(image).contentMode("stretch").frame(width: band[2] / k, height: band[3] / k).margin(leading: band[0] / k, top: band[1] / k)
+        }.frame(width: width / k, height: height / k)
+            .layerEffect("identity", passes: [["blur": [sigma[0] / k, sigma[1] / k], "within": [band[0] / k, band[1] / k, band[2] / k, band[3] / k], "linear": true]])
+            .anchor(.topLeading).scale(k)
+    }.frame(width: width, height: height).clip()
+}

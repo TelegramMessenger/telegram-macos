@@ -1,22 +1,33 @@
-state badge = ""
+meta structuralAnimation = 0
+meta acceptsFocus = false
+meta heightState = "surfaceHeight"
+
+state surfaceHeight = 44
+state hasChrome = true
+state strip = false
+state name = ""
+state modified = false
 state icon = ""
-state initial = ""
 state title = ""
-state closeTitle = "Close"
+state isModal = false
 state inset = 0
 
-HStack(spacing: 10, alignment: .center) {
-    if inset > 0 { Spacer().frame(width: inset) }
-    HStack(spacing: 6, alignment: .center) {
-        if icon != "" {
-            Image(icon).frame(width: 18, height: 18).cornerRadius(5).id("badge-icon")
-        } else {
-            ZStack {
-                Text(initial).font(size: 11, weight: .bold).color("#FF9500")
-            }.frame(width: 18, height: 18).background("#ffffff").cornerRadius(5).id("badge-icon")
-        }
-        Text(badge).font(size: 12, weight: .semibold).color("#ffffff").lineLimit(1).id("badge-text")
-    }.padding(h: 8, v: 4).background("#FF9500").cornerRadius(8).id("badge")
-    Text(title).font(size: 13, weight: .semibold).lineLimit(1).grow(1).id("title")
-    if closeTitle != "" { Button(closeTitle) { emit("close") }.id("close") }
-}.padding(h: rowInset).frame(height: 44).fillWidth().background(.highlight)
+func badgeText() = l10n("Plugins.Provenance") + " · " + name + (modified ? " · " + l10n("Plugins.Modified") : "")
+
+func headerHeight() = hasChrome ? min(44, surfaceHeight) : 0
+func stripHeight() = strip ? min(76, max(0, surfaceHeight - headerHeight())) : 0
+
+VStack(spacing: 0) {
+    if hasChrome {
+        Surface(role: "highlight") {
+            HStack(spacing: 10, alignment: .center) {
+                if inset > 0 { Spacer().frame(width: inset) }
+                PluginBadge(name: name, icon: icon, text: badgeText(), kind: "bar").id("badge")
+                Label(text: title, role: "textBold").lineLimit(1).grow(1).id("title")
+                if isModal && l10n("Plugins.Close") != "" { PushButton(title: l10n("Plugins.Close")).onTap { emit("close") }.id("close") }
+            }.padding(h: rowInset).frame(height: headerHeight()).fillWidth()
+        }.fillWidth().aboveNatives().id("surfaceChrome")
+    }
+    ZStack {}.fillWidth().frame(height: max(0, surfaceHeight - headerHeight() - stripHeight())).id("surfaceContent")
+    if strip { ZStack {}.fillWidth().frame(height: stripHeight()).id("surfaceComposer") }
+}.fillWidth().fillHeight()

@@ -8,6 +8,8 @@ meta priority = "medium"
 
 import notifications
 import ui
+import app
+import exceptions from "./notification.exceptions.loom"
 import tones from "./notification.tones.loom"
 
 state prefs = ["loaded": false] from notifications.preferences()
@@ -15,121 +17,115 @@ state focus = ""
 
 on appear() { if focus != "" { ui.reveal(focus) } }
 on resetConfirmed() { notifications.resetAll() }
+on toggle(id) { notifications.toggle(["messagePreviews": "previews", "bounce": "attention", "snoof": "inFocus", "messageEffect": "inAppSounds", "badgeEnabled": "badge", "includeGroups": "groups", "includeChannels": "channels", "unreadCountCategory": "countMessages", "joinedNotifications": "contactsJoined"][id] ?? id) }
+on disabled(id) { }
+on open(id) {
+    if id == "reactions" { ui.open("settings.reactionnotifications", [:], "push") }
+    else if id == "tone" { ui.open("settings.notificationsound", [:], "push") }
+    else if id == "turnOn" { app.openSystemSettings("notifications") }
+    else if id == "reset" { ui.confirm("resetConfirmed", l10n("NotificationSettings.Confirm.Reset"), l10n("Chat.Confirm.ActionUndonable")) }
+    else { ui.open("settings.notificationcategory", ["category": id, "stories": id == "stories", "focus": ""], "push") }
+}
 
 func onOff(on) = on ? l10n("NotificationSettings.On") : l10n("NotificationSettings.Off")
 func storiesValue(mute) = mute == "default" ? l10n("NotificationSettings.TopChats") : onOff(mute == "unmuted")
-let messageCategory = ["user": "privateChats", "secretChat": "privateChats", "legacyGroup": "groupChats", "supergroup": "groupChats", "broadcast": "channels"]
-func messageExceptions(category) = count(prefs.exceptions, e => messageCategory[e.kind] == category && (e.mute != "default" || e.sound != "default"))
-func storyExceptions() = count(prefs.exceptions, e => e.kind != "community" && (e.storyMute != "default" || e.storyHideSender != "default"))
+func exceptionCount(category) = count(prefs.exceptions, e => exceptions.belongsToCategory(e.kind, category) && exceptions.messageConfigured(e.mute, e.sound))
+func inFocus() = !prefs.showNotificationsOutOfFocus
+func storyExceptions() = count(prefs.exceptions, e => exceptions.storiesConfigured(e.kind, e.storyMute, e.storyHideSender))
 
 component CategoryTitle(title, exceptions) {
     if exceptions > 0 {
         VStack(spacing: 3, alignment: .leading) {
-            Text(title).font(.row).color(.text).padding(bottom: 1)
-            Text(l10n("NotificationSettings.Exceptions_other", exceptions)).font(.body).color(.secondary).padding(bottom: 1)
+            Label(title, role: .row).padding(bottom: 1)
+            Label(l10n("NotificationSettings.Exceptions_other", exceptions), role: .secondary).padding(bottom: 1)
         }.justify(.spaceBetween).padding(top: 3, bottom: 5).fillHeight().accessibility(title, help: l10n("NotificationSettings.Exceptions_other", exceptions))
     } else {
         RowTitle(text: title)
     }
 }
 
-component CategoryRow(id, title, value, exceptions = 0) {
-    Row(id: id, height: exceptions > 0 ? 48 : 40) {
-        RowIcon(name: "icon.notify." + id)
-        CategoryTitle(title: title, exceptions: exceptions)
-        Spacer()
-        RowValue(text: value)
-        RowNext()
+func categoryOn(id) = id == "reactions" ? prefs.reactionMessages != "nobody" :
+    id == "stories" ? prefs.storiesMute == "unmuted" : prefs[id + "Enabled"] == true
+
+func categoryDetail(id, count, value) {
+    if id == "reactions" && categoryOn(id) { return l10n("PrivacySettings.Messages") }
+    if id == "stories" && prefs.storiesMute == "default" { return value }
+    if count == 0 { return l10n("NotificationSettings.ClickToChange") }
+    return l10n("NotificationSettings.CategorySummary", value, l10n(count == 1 ? "NotificationSettings.OneException" : "NotificationSettings.Exceptions_other", count))
+}
+
+on categoryToggle(id) {
+    if id == "reactions" {
+        notifications.setReactions(categoryOn(id) ? "nobody" : "everyone")
+    } else if contains(["privateChats", "groupChats", "channels", "stories"], id) {
+        let count = id == "stories" ? storyExceptions() : exceptionCount(id)
+        let previous = categoryOn(id)
+        if count > 0 {
+            let confirmed = await ui.confirm(l10n("NotificationSettings.ExceptionsTitle"), l10n(count == 1 ? "NotificationSettings.OneUnaffected" : "NotificationSettings.ManyUnaffected", count), l10n("Alert.OK"))
+            if !confirmed || previous != categoryOn(id) { return }
+        }
+        notifications.toggleCategory(id)
     }
 }
 
-SettingsScreen {
-    if prefs.loaded {
-        let inFocus = !prefs.showNotificationsOutOfFocus
-        SectionGap()
-        if prefs.authorization == "denied" {
-            Card {
-                VStack(spacing: 6, alignment: .leading) {
-                    HStack(spacing: 6, alignment: .top) {
-                        Image("icon.messageSentFailed")
-                        Text(l10n("NotificationSettings.TurnOn.Text.Title")).font(.headline).color(.text)
-                    }
-                    Text(l10n("NotificationSettings.TurnOn.Text.Text")).font(.body).color(.text)
-                }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
-                    .accessibility(l10n("NotificationSettings.TurnOn.Text.Title"), value: l10n("NotificationSettings.TurnOn.Text.Text"))
-                RowSeparator()
-                ActionRow(title: l10n("NotificationSettings.TurnOn"), id: "turnOn", color: "text").onTap { notifications.openSystemSettings() }
-            }
-            SectionGap()
+component CategoryRow(id, title, value, exceptions = 0) {
+    NotificationCategoryRow(id: id, title: title, detail: categoryDetail(id, exceptions, value), on: categoryOn(id)) {
+        Row(id: id, height: exceptions > 0 ? 48 : 40) {
+            RowIcon(name: "icon.notify." + id)
+            CategoryTitle(title: title, exceptions: exceptions)
+            Spacer()
+            RowValue(text: value)
+            RowNext()
         }
-        if prefs.accountCount > 1 {
-            Header(text: l10n("NotificationSettings.ShowNotificationsFrom"))
-            Card { SwitchRow(title: l10n("NotificationSettings.AllAccounts"), on: prefs.allAccounts, id: "allAccounts").onTap { notifications.toggle("allAccounts") } }
-            Footer(text: prefs.allAccounts ? l10n("NotificationSettings.ShowNotificationsFrom.On") : l10n("NotificationSettings.ShowNotificationsFrom.Off"))
-            SectionGap()
-        }
-        Header(text: l10n("NotificationSettings.MessageNotifications"))
-        Card {
-            CategoryRow(id: "privateChats", title: l10n("NotificationSettings.PrivateChats"), value: onOff(prefs.privateChatsEnabled), exceptions: messageExceptions("privateChats")).onTap { notifications.openCategory("privateChats") }
-            RowSeparator(inset: 34)
-            CategoryRow(id: "groupChats", title: l10n("NotificationSettings.GroupChats"), value: onOff(prefs.groupChatsEnabled), exceptions: messageExceptions("groupChats")).onTap { notifications.openCategory("groupChats") }
-            RowSeparator(inset: 34)
-            CategoryRow(id: "channels", title: l10n("NotificationSettings.Channels"), value: onOff(prefs.channelsEnabled), exceptions: messageExceptions("channels")).onTap { notifications.openCategory("channels") }
-            RowSeparator(inset: 34)
-            CategoryRow(id: "stories", title: l10n("NotificationSettings.Stories"), value: storiesValue(prefs.storiesMute), exceptions: storyExceptions()).onTap { notifications.openCategory("stories") }
-            RowSeparator(inset: 34)
-            CategoryRow(id: "reactions", title: l10n("NotificationSettings.Reactions"), value: onOff(prefs.reactionMessages != "nobody")).onTap { notifications.openReactions() }
-        }
-        SectionGap()
-        Header(text: l10n("NotificationSettings.ThisDevice.Header"))
-        Card {
-            SwitchRow(title: l10n("NotificationSettings.ToggleNotifications"), on: prefs.enabled, id: "enabled").onTap { notifications.toggle("enabled") }
-            RowSeparator()
-            SwitchRow(title: l10n("NotificationSettings.ThisDevice.ShowMessageText"), on: prefs.previews, id: "messagePreviews").onTap { notifications.toggle("previews") }
-            RowSeparator()
-            Row(id: "tone") {
-                RowTitle(text: l10n("NotificationSettings.ThisDevice.DefaultSound"))
-                Spacer()
-                RowValue(text: tones.title(prefs.tone, prefs.file)).lineLimit(1).padding(leading: 16)
-                RowNext()
-            }.onTap { notifications.tone() }
-            RowSeparator()
-            SwitchRow(title: l10n("NotificationSettings.BounceDockIcon"), on: prefs.attention, id: "bounce").onTap { notifications.toggle("attention") }
-        }
-        Footer(text: l10n("NotificationSettings.ThisDevice.Info"))
-        SectionGap()
-        Header(text: l10n("NotificationSettings.SnoofHeader"))
-        Card { SwitchRow(title: l10n("NotificationSettings.Snoof"), on: inFocus, id: "snoof").onTap { notifications.toggle("inFocus") } }
-        Footer(text: inFocus ? l10n("NotificationSettings.Snoof.On") : l10n("NotificationSettings.Snoof.Off"))
-        SectionGap()
-        if prefs.session != nil {
-            Header(text: l10n("SessionPreview.AcceptHeader"))
-            Card {
-                SwitchRow(title: l10n("SessionPreview.Accept.Secret"), on: prefs.session.acceptsSecretChats, id: "secretChats").onTap { notifications.toggle("secretChats") }
-                RowSeparator()
-                SwitchRow(title: l10n("SessionPreview.Accept.Calls"), on: prefs.session.acceptsIncomingCalls, id: "calls").onTap { notifications.toggle("calls") }
-            }
-            SectionGap()
-        }
-        Header(text: l10n("NotificationSettings.SoundEffects"))
-        Card { SwitchRow(title: l10n("NotificationSettings.SendMessageEffect"), on: prefs.inAppSounds, id: "messageEffect").onTap { notifications.toggle("inAppSounds") } }
-        SectionGap()
-        Header(text: l10n("NotificationSettings.BadgeHeader"))
-        Card {
-            SwitchRow(title: l10n("NotificationSettings.BadgeEnabled"), on: prefs.badge, id: "badgeEnabled").onTap { notifications.toggle("badge") }
-            RowSeparator()
-            SwitchRow(title: l10n("NotificationSettings.IncludeGroups"), on: contains(prefs.unreadTags, "group"), id: "includeGroups", enabled: prefs.badge).onTap { if prefs.badge { notifications.toggle("groups") } }
-            RowSeparator()
-            SwitchRow(title: l10n("NotificationSettings.IncludeChannels"), on: contains(prefs.unreadTags, "channel"), id: "includeChannels", enabled: prefs.badge).onTap { if prefs.badge { notifications.toggle("channels") } }
-            RowSeparator()
-            SwitchRow(title: l10n("NotificationSettings.CountUnreadMessages"), on: prefs.unreadCountCategory == "messages", id: "unreadCountCategory", enabled: prefs.badge).onTap { if prefs.badge { notifications.toggle("countMessages") } }
-        }
-        Footer(text: l10n("NotificationSettings.BadgeDesc"))
-        SectionGap()
-        Card { SwitchRow(title: l10n("NotificationSettings.ContactJoined"), on: prefs.contactsJoined, id: "joinedNotifications").onTap { notifications.toggle("contactsJoined") } }
-        Footer(text: l10n("NotificationSettings.ContactJoinedInfo"))
-        SectionGap()
-        Card { ActionRow(title: l10n("NotificationSettings.ResetAll"), id: "reset", color: "red").onTap { ui.confirm("resetConfirmed", l10n("NotificationSettings.Confirm.Reset"), l10n("Chat.Confirm.ActionUndonable")) } }
-        Footer(text: l10n("NotificationSettings.ResetAllInfo"))
     }
+}
+
+component TurnOnCard() {
+    Card {
+        VStack(spacing: 6, alignment: .leading) {
+            HStack(spacing: 6, alignment: .top) {
+                Icon("theme:Icon_MessageSentFailed")
+                Label(text: l10n("NotificationSettings.TurnOn.Text.Title"), role: .headline)
+            }
+            Label(l10n("NotificationSettings.TurnOn.Text.Text"), role: .primary)
+        }.padding(leading: rowInset, top: 12, bottom: 11, trailing: rowInset).fillWidth()
+            .accessibility(l10n("NotificationSettings.TurnOn.Text.Title"), value: l10n("NotificationSettings.TurnOn.Text.Text"))
+        RowSeparator()
+        ActionRow(title: l10n("NotificationSettings.TurnOn"), id: "turnOn", color: "text")
+    }
+}
+
+SettingsPage(ready: prefs.loaded, sections: [
+    ["id": "turnOn", "hidden": prefs.authorization != "denied"],
+    ["hidden": !(prefs.accountCount > 1), "header": l10n("NotificationSettings.ShowNotificationsFrom"), "footer": prefs.allAccounts ? l10n("NotificationSettings.ShowNotificationsFrom.On") : l10n("NotificationSettings.ShowNotificationsFrom.Off"), "rows": [
+        ["kind": "switch", "id": "allAccounts", "title": l10n("NotificationSettings.AllAccounts"), "on": prefs.allAccounts]]],
+    ["header": l10n("NotificationSettings.MessageNotifications"), "inset": 34, "rows": [
+        ["kind": "category", "id": "privateChats", "title": l10n("NotificationSettings.PrivateChats"), "value": onOff(prefs.privateChatsEnabled), "option": exceptionCount("privateChats")],
+        ["kind": "category", "id": "groupChats", "title": l10n("NotificationSettings.GroupChats"), "value": onOff(prefs.groupChatsEnabled), "option": exceptionCount("groupChats")],
+        ["kind": "category", "id": "channels", "title": l10n("NotificationSettings.Channels"), "value": onOff(prefs.channelsEnabled), "option": exceptionCount("channels")],
+        ["kind": "category", "id": "stories", "title": l10n("NotificationSettings.Stories"), "value": storiesValue(prefs.storiesMute), "option": storyExceptions()],
+        ["kind": "category", "id": "reactions", "title": l10n("NotificationSettings.Reactions"), "value": onOff(prefs.reactionMessages != "nobody"), "option": 0]]],
+    ["header": l10n("NotificationSettings.ThisDevice.Header"), "footer": l10n("NotificationSettings.ThisDevice.Info"), "rows": [
+        ["kind": "switch", "id": "enabled", "title": l10n("NotificationSettings.ToggleNotifications"), "on": prefs.enabled],
+        ["kind": "switch", "id": "messagePreviews", "title": l10n("NotificationSettings.ThisDevice.ShowMessageText"), "on": prefs.previews],
+        ["kind": "value", "id": "tone", "title": l10n("NotificationSettings.ThisDevice.DefaultSound"), "value": tones.title(tones.selectedId(prefs.tone, prefs.toneLegacy), prefs.file)],
+        ["kind": "switch", "id": "bounce", "title": l10n("NotificationSettings.BounceDockIcon"), "on": prefs.attention]]],
+    ["header": l10n("NotificationSettings.SnoofHeader"), "footer": inFocus() ? l10n("NotificationSettings.Snoof.On") : l10n("NotificationSettings.Snoof.Off"), "rows": [
+        ["kind": "switch", "id": "snoof", "title": l10n("NotificationSettings.Snoof"), "on": inFocus()]]],
+    ["hidden": prefs.session == nil, "header": l10n("SessionPreview.AcceptHeader"), "rows": [
+        ["kind": "switch", "id": "secretChats", "title": l10n("SessionPreview.Accept.Secret"), "on": prefs.session.acceptsSecretChats],
+        ["kind": "switch", "id": "calls", "title": l10n("SessionPreview.Accept.Calls"), "on": prefs.session.acceptsIncomingCalls]]],
+    ["header": l10n("NotificationSettings.SoundEffects"), "rows": [
+        ["kind": "switch", "id": "messageEffect", "title": l10n("NotificationSettings.SendMessageEffect"), "on": prefs.inAppSounds]]],
+    ["header": l10n("NotificationSettings.BadgeHeader"), "footer": l10n("NotificationSettings.BadgeDesc"), "rows": [
+        ["kind": "switch", "id": "badgeEnabled", "title": l10n("NotificationSettings.BadgeEnabled"), "on": prefs.badge],
+        ["kind": "switch", "id": "includeGroups", "title": l10n("NotificationSettings.IncludeGroups"), "on": contains(prefs.unreadTags, "group"), "enabled": prefs.badge],
+        ["kind": "switch", "id": "includeChannels", "title": l10n("NotificationSettings.IncludeChannels"), "on": contains(prefs.unreadTags, "channel"), "enabled": prefs.badge],
+        ["kind": "switch", "id": "unreadCountCategory", "title": l10n("NotificationSettings.CountUnreadMessages"), "on": prefs.unreadCountCategory == "messages", "enabled": prefs.badge]]],
+    ["footer": l10n("NotificationSettings.ContactJoinedInfo"), "rows": [
+        ["kind": "switch", "id": "joinedNotifications", "title": l10n("NotificationSettings.ContactJoined"), "on": prefs.contactsJoined]]],
+    ["footer": l10n("NotificationSettings.ResetAllInfo"), "rows": [["kind": "action", "id": "reset", "title": l10n("NotificationSettings.ResetAll"), "color": "red"]]]
+]) {
+    slot row(r) { CategoryRow(id: r.id, title: r.title, value: r.value, exceptions: r.option) }
+    slot section(s) { TurnOnCard() }
 }

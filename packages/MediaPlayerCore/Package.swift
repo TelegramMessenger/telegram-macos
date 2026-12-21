@@ -24,5 +24,13 @@ let package = Package(
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
             ],
             path: "Sources/MediaPlayerCore"),
+        .testTarget(
+            name: "MediaPlayerCoreTests",
+            dependencies: [
+                "MediaPlayerCore",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
+                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
+            ]),
     ]
 )

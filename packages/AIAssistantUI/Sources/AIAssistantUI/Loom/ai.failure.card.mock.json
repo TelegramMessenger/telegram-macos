@@ -1,0 +1,74 @@
+{
+  "state": {
+    "card": {
+      "summary": "The reply was interrupted. Completed steps: 3. Send /continue to resume from the last safe step.",
+      "details": "agent(status: 502, message: \"custom returned a server error on all 3 attempts (502 Bad Gateway). Send /retry to try again or /model to switch models.\")",
+      "completed": 3,
+      "canContinue": true,
+      "canRetry": false,
+      "spent": false,
+      "running": false,
+      "revision": 0
+    }
+  },
+  "width": 420,
+  "scenarios": {
+    "expanded": {
+      "state": {
+        "open": true
+      },
+      "height": 144
+    },
+    "retry": {
+      "state": {
+        "card": {
+          "summary": "The model stopped responding. Send your message again.",
+          "details": "agent(status: 502, message: \"the ChatGPT connection broke\")",
+          "completed": 0,
+          "canContinue": false,
+          "canRetry": true,
+          "spent": false,
+          "running": false,
+          "revision": 0
+        }
+      },
+      "height": 80
+    },
+    "running": {
+      "state": {
+        "card": {
+          "summary": "The reply was interrupted. Completed steps: 3. Send /continue to resume from the last safe step.",
+          "details": "agent(status: 502)",
+          "completed": 3,
+          "canContinue": true,
+          "canRetry": false,
+          "spent": true,
+          "running": true,
+          "revision": 1
+        }
+      }
+    },
+    "spent": {
+      "state": {
+        "card": {
+          "summary": "The reply was interrupted. Completed steps: 3. Send /continue to resume from the last safe step.",
+          "details": "agent(status: 502)",
+          "completed": 3,
+          "canContinue": true,
+          "canRetry": false,
+          "spent": true,
+          "running": false,
+          "revision": 2
+        }
+      }
+    },
+    "narrow": {
+      "width": 260,
+      "state": {
+        "open": true
+      },
+      "height": 202
+    }
+  },
+  "height": 94
+}

@@ -1,0 +1,21 @@
+{
+  "width": 380,
+  "height": 44,
+  "state": {
+    "name": "Weather",
+    "modified": false,
+    "icon": "",
+    "title": "Forecast",
+    "isModal": false,
+    "inset": 0
+  },
+  "scenarios": {
+    "modal": {
+      "state": {
+        "modified": true,
+        "isModal": true,
+        "inset": 20
+      }
+    }
+  }
+}

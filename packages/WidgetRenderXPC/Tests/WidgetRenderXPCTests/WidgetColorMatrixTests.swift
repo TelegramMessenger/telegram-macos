@@ -1,19 +1,18 @@
 import XCTest
+import BoundedMemory
+import WidgetRenderNative
 import IOSurface
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
 
 final class WidgetColorMatrixTests: XCTestCase {
     private func surface(width: Int, height: Int, bgra: [UInt8]) -> IOSurface {
+        precondition(bgra.count == 4)
         let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA])!
         surface.lock(options: [], seed: nil)
-        for row in 0 ..< height {
-            let line = surface.baseAddress + row * surface.bytesPerRow
-            for column in 0 ..< width {
-                for channel in 0 ..< 4 {
-                    line.storeBytes(of: bgra[channel], toByteOffset: column * 4 + channel, as: UInt8.self)
-                }
-            }
+        let row = Data((0 ..< width).flatMap { _ in bgra })
+        for line in 0 ..< height {
+            precondition(SurfaceBytes.write(row, to: surface, at: line * surface.bytesPerRow))
         }
         surface.unlock(options: [], seed: nil)
         return surface
@@ -22,7 +21,7 @@ final class WidgetColorMatrixTests: XCTestCase {
     private func pixel(_ surface: IOSurface) -> [UInt8] {
         surface.lock(options: .readOnly, seed: nil)
         defer { surface.unlock(options: .readOnly, seed: nil) }
-        return (0 ..< 4).map { surface.baseAddress.load(fromByteOffset: $0, as: UInt8.self) }
+        return SurfaceBytes.copy(surface, offset: 0, count: 4).map(Array.init) ?? []
     }
 
     func testMonochromeMatrixGraysTheSurfaceAndKeepsAlpha() {
@@ -37,10 +36,37 @@ final class WidgetColorMatrixTests: XCTestCase {
         XCTAssertEqual(result[3], 255)
     }
 
+    func testInvalidMatrixLeavesPixelsAlone() {
+        let color = surface(width: 3, height: 3, bgra: [10, 120, 230, 255])
+        for count in [0, 8, 9, 10] {
+            WidgetColorMatrix.apply(Array(repeating: .infinity, count: count), to: color)
+            XCTAssertEqual(pixel(color), [10, 120, 230, 255])
+        }
+    }
+
     func testIdentityLeavesPixelsAlone() {
         let identity: [Double] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
         let color = surface(width: 3, height: 3, bgra: [10, 120, 230, 255])
         WidgetColorMatrix.apply(identity, to: color)
+        XCTAssertEqual(pixel(color), [10, 120, 230, 255])
+    }
+
+    func testNativeColorMatrixRejectsInvalidInputsWithoutTouchingPixels() throws {
+        let color = surface(width: 3, height: 3, bgra: [10, 120, 230, 255])
+        var identity = [Int16](repeating: 0, count: 16)
+        for index in [0, 5, 10, 15] { identity[index] = 1024 }
+        let black = [Int16](repeating: 0, count: 16)
+        let short = [Int16](repeating: 0, count: 15)
+        let long = [Int16](repeating: 0, count: 17)
+        let narrow = try XCTUnwrap(IOSurface(properties: [.width: 4, .height: 4, .bytesPerElement: 2, .bytesPerRow: 64]))
+        XCTAssertEqual(color.lock(options: [], seed: nil), KERN_SUCCESS)
+        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, short, short.count, 1024))
+        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, long, long.count, 1024))
+        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, black, black.count, 0))
+        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, [], 0, 1024))
+        XCTAssertFalse(WRSurfaceApplyColorMatrix(narrow, black, black.count, 1024))
+        XCTAssertTrue(WRSurfaceApplyColorMatrix(color, identity, identity.count, 1024))
+        color.unlock(options: [], seed: nil)
         XCTAssertEqual(pixel(color), [10, 120, 230, 255])
     }
 

@@ -1,0 +1,17 @@
+meta sensitive = true
+
+import entities from "telegram:entities"
+
+state runs = []
+
+func captionRun(run) = ["text": run.text, "color": run.color,
+    "face": run.weight != nil && run.italic == true ? "boldItalic" : run.face]
+
+on render(value, marks) {
+    let style = ["inert": true, "date": ["color": "link"], "custom": ["color": "link"],
+        "bold": ["face": "bold", "weight": "bold"], "italic": ["face": "italic", "italic": true],
+        "code": ["face": "code", "color": "monospacedCode"], "pre": ["face": "code", "color": "monospacedPre"]]
+    runs = map(entities.spans(value, marks, style), run => captionRun(run))
+}
+
+ZStack {}

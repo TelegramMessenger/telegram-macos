@@ -3,6 +3,18 @@ import SwiftSignalKit
 @testable import StoriesUI
 
 final class StoryPaidReplyBalanceTests: XCTestCase {
+    func testInputLimitsFollowTheCallAndPaidTier() {
+        var state = StoryInteraction.State(messageStarPrice: 10000)
+        XCTAssertEqual(state.inputLimits.length, 100000)
+        XCTAssertEqual(state.inputLimits.emojis, 100000)
+        state.mediaCall = .init()
+        for (price, length, emojis) in [(nil, 30, 0), (Int64(9), 30, 0), (10, 60, 1), (99, 80, 2), (500, 200, 7), (10000, 400, 20)] {
+            state.messageStarPrice = price
+            XCTAssertEqual(state.inputLimits.length, length)
+            XCTAssertEqual(state.inputLimits.emojis, emojis)
+        }
+    }
+
     func testExactBalanceIsEnough() {
         var count = 0
         let disposable = storyPaidReplyBalanceReady(.single(10), required: 10).start(next: { count += 1 })

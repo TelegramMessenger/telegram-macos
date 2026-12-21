@@ -1,5 +1,13 @@
 // swift-tools-version:5.5
 import PackageDescription
+import Foundation
+
+let root = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+
+let library = root.appendingPathComponent("core-xprojects/tinyasr/build").path
 
 let package = Package(
     name: "LiveCaptions",
@@ -9,18 +17,22 @@ let package = Package(
         .library(name: "LiveCaptionsCore", targets: ["LiveCaptionsCore"]),
         .library(name: "LiveCaptionsServer", targets: ["LiveCaptionsServer"]),
     ],
-    dependencies: [
-        .package(name: "TinyASR", path: "../TinyASR"),
-    ],
     targets: [
+        .target(
+            name: "TinyASR",
+            path: "Sources/TinyASR",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .unsafeFlags(["-L\(library)"]),
+                .linkedLibrary("tinyasr"),
+            ]),
         .target(
             name: "LiveCaptions",
             path: "Sources/LiveCaptions"),
         .target(
             name: "LiveCaptionsCore",
             dependencies: [
-                "LiveCaptions",
-                .product(name: "TinyASR", package: "TinyASR"),
+                "TinyASR",
             ],
             path: "Sources/LiveCaptionsCore"),
         .target(

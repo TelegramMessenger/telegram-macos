@@ -1,0 +1,3 @@
+component GiftBuilderTileFrame(width, height, radius) {
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).background(.card).cornerRadius(radius, curve: "continuous").clip()
+}

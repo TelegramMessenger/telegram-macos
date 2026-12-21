@@ -2,72 +2,13 @@ import ImageDecodeXPC
 import Cocoa
 import SwiftSignalKit
 import TelegramCore
-import FastBlur
-import Postbox
-import TGUIKit
-import AVFoundation
+import LoomAppKit
 import Accelerate
-import ColorPalette
-import ThemeSettings
 import RangeSet
 import ImageIO
 import FoundationUtils
-import TelegramMediaResources
-import Localization
 import TelegramUtils
-import TelegramContext
 import TelegramTheme
-
-private func rotationFor(_ orientation: ImageOrientation) -> CGFloat {
-    switch orientation {
-    case .left:
-        return CGFloat.pi / 2.0
-    case .right:
-        return -CGFloat.pi / 2.0
-    case .down:
-        return -CGFloat.pi
-    default:
-        return 0.0
-    }
-}
-
-public func drawImage(context: CGContext, image: CGImage, orientation: ImageOrientation, in rect: CGRect) {
-    var restore = true
-    var drawRect = rect
-    switch orientation {
-    case .left:
-        fallthrough
-    case .right:
-        fallthrough
-    case .down:
-        let angle = rotationFor(orientation)
-        context.saveGState()
-        context.translateBy(x: rect.midX, y: rect.midY)
-        context.rotate(by: angle)
-        context.translateBy(x: -rect.midX, y: -rect.midY)
-        var t = CGAffineTransform(translationX: rect.midX, y: rect.midY)
-        t = t.rotated(by: angle)
-        t = t.translatedBy(x: -rect.midX, y: -rect.midY)
-        
-        drawRect = rect.applying(t)
-    case .leftMirrored:
-        context.saveGState()
-        context.translateBy(x: rect.midX, y: rect.midY)
-        context.rotate(by: -CGFloat.pi / 2.0)
-        context.translateBy(x: -rect.midX, y: -rect.midY)
-        var t = CGAffineTransform(translationX: rect.midX, y: rect.midY)
-        t = t.rotated(by: -CGFloat.pi / 2.0)
-        t = t.translatedBy(x: -rect.midX, y: -rect.midY)
-        
-        drawRect = rect.applying(t)
-    default:
-        restore = false
-    }
-    context.draw(image, in: drawRect)
-    if restore {
-        context.restoreGState()
-    }
-}
 
 public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMediaResource, representations: [TelegramMediaImageRepresentation]) -> Signal<[Int: Data], NoError> {
     return engine.account.postbox.mediaBox.resourceData(resource._asResource())
@@ -86,7 +27,7 @@ public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMed
             
             var result: [Int: Data] = [:]
             for i in 0 ..< representations.count {
-                if let scaledImage = generateScaledImage(image: image, size: representations[i].dimensions.size, scale: 1.0) {
+                if let scaledImage = LoomRaster.image(in: representations[i].dimensions.size.bounds, scale: 1.0, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: representations[i].dimensions.size.bounds) }) {
                     
                     let mutableData: CFMutableData = NSMutableData() as CFMutableData
                     if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
@@ -105,12 +46,8 @@ public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMed
     }
 }
 
-private func imageBuffer(from data: UnsafeMutableRawPointer!, width: vImagePixelCount, height: vImagePixelCount, rowBytes: Int) -> vImage_Buffer {
-    return vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
-}
-
 public func blurredImage(_ image: CGImage, radius: CGFloat, iterations: Int = 3) -> CGImage? {
-    guard let providerData = image.dataProvider?.data else {
+    guard image.dataProvider?.data != nil else {
         return nil
     }
     
@@ -123,55 +60,103 @@ public func blurredImage(_ image: CGImage, radius: CGFloat, iterations: Int = 3)
         boxSize += 1
     }
     
-    let bytes = image.bytesPerRow * image.height
-    let inData = malloc(bytes)
-    var inBuffer = imageBuffer(from: inData, width: vImagePixelCount(image.width), height: vImagePixelCount(image.height), rowBytes: image.bytesPerRow)
-    
-    let outData = malloc(bytes)
-    var outBuffer = imageBuffer(from: outData, width: vImagePixelCount(image.width), height: vImagePixelCount(image.height), rowBytes: image.bytesPerRow)
-    
-    let tempSize = vImageBoxConvolve_ARGB8888(&inBuffer, &outBuffer, nil, 0, 0, boxSize, boxSize, nil, vImage_Flags(kvImageEdgeExtend + kvImageGetTempBufferSize))
-    let tempData = malloc(tempSize)
-    
-    defer {
-        free(inData)
-        free(outData)
-        free(tempData)
-    }
-    
-    let source = CFDataGetBytePtr(providerData)
-    memcpy(inBuffer.data, source, bytes)
-    
-    for _ in 0 ..< iterations {
-        vImageBoxConvolve_ARGB8888(&inBuffer, &outBuffer, tempData, 0, 0, boxSize, boxSize, nil, vImage_Flags(kvImageEdgeExtend))
-        
-        let temp = inBuffer.data
-        inBuffer.data = outBuffer.data
-        outBuffer.data = temp
-    }
-    
-    let context = image.colorSpace.flatMap {
-        CGContext(data: inBuffer.data, width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bytesPerRow: image.bytesPerRow, space: $0, bitmapInfo: image.bitmapInfo.rawValue)
-    }
-    
-    let blurredCGImage = context?.makeImage()
-    if let blurredCGImage = blurredCGImage {
-        return blurredCGImage
-    } else {
+    guard image.bitsPerPixel == 32, let colorSpace = image.colorSpace else {
         return nil
     }
+    if #available(macOS 10.15, *) {
+        return acceleratedBoxBlurredImage(image, colorSpace: colorSpace, boxSize: boxSize, iterations: iterations)
+    } else {
+        return portableBoxBlurredImage(image, colorSpace: colorSpace, boxSize: Int(boxSize), iterations: iterations)
+    }
+}
+
+@available(macOS 10.15, *)
+private func acceleratedBoxBlurredImage(_ image: CGImage, colorSpace: CGColorSpace, boxSize: UInt32, iterations: Int) -> CGImage? {
+    guard let format = vImage_CGImageFormat(bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, colorSpace: colorSpace, bitmapInfo: image.bitmapInfo, renderingIntent: image.renderingIntent),
+          var source = try? vImage_Buffer(cgImage: image, format: format) else {
+        return nil
+    }
+    guard var target = try? vImage_Buffer(width: Int(source.width), height: Int(source.height), bitsPerPixel: format.bitsPerPixel) else {
+        source.free()
+        return nil
+    }
+    defer {
+        source.free()
+        target.free()
+    }
+    for _ in 0 ..< iterations {
+        guard vImageBoxConvolve_ARGB8888(&source, &target, nil, 0, 0, boxSize, boxSize, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else {
+            return nil
+        }
+        swap(&source, &target)
+    }
+    return try? source.createCGImage(format: format)
+}
+
+func portableBoxBlurredImage(_ image: CGImage, colorSpace: CGColorSpace, boxSize: Int, iterations: Int) -> CGImage? {
+    let width = image.width
+    let height = image.height
+    let rowBytes = image.bytesPerRow
+    guard width > 0, height > 0, image.bitsPerPixel == 32, rowBytes >= width * 4, rowBytes <= Int.max / height, let data = image.dataProvider?.data as Data?, data.count >= rowBytes * height else {
+        return nil
+    }
+    var pixels = [UInt8](data.prefix(rowBytes * height))
+    for _ in 0 ..< iterations {
+        pixels = boxBlurPass(pixels, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize)
+    }
+    guard let provider = CGDataProvider(data: Data(pixels) as CFData) else {
+        return nil
+    }
+    return CGImage(width: width, height: height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, bytesPerRow: rowBytes, space: colorSpace, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent)
+}
+
+func boxBlurPass(_ pixels: [UInt8], width: Int, height: Int, rowBytes: Int, boxSize: Int) -> [UInt8] {
+    let half = boxSize / 2
+    var rowSums = [UInt32](repeating: 0, count: width * height * 4)
+    for y in 0 ..< height {
+        let row = y * rowBytes
+        for channel in 0 ..< 4 {
+            var sum: UInt32 = 0
+            for offset in -half ... half {
+                sum += UInt32(pixels[row + min(max(offset, 0), width - 1) * 4 + channel])
+            }
+            for x in 0 ..< width {
+                rowSums[(y * width + x) * 4 + channel] = sum
+                let leaving = min(max(x - half, 0), width - 1)
+                let entering = min(x + half + 1, width - 1)
+                sum = sum - UInt32(pixels[row + leaving * 4 + channel]) + UInt32(pixels[row + entering * 4 + channel])
+            }
+        }
+    }
+    let divisor = UInt64(boxSize) * UInt64(boxSize)
+    var output = pixels
+    for x in 0 ..< width {
+        for channel in 0 ..< 4 {
+            var sum: UInt64 = 0
+            for offset in -half ... half {
+                sum += UInt64(rowSums[(min(max(offset, 0), height - 1) * width + x) * 4 + channel])
+            }
+            for y in 0 ..< height {
+                output[y * rowBytes + x * 4 + channel] = UInt8((sum + divisor / 2) / divisor)
+                let leaving = min(max(y - half, 0), height - 1)
+                let entering = min(y + half + 1, height - 1)
+                sum = sum - UInt64(rowSums[(leaving * width + x) * 4 + channel]) + UInt64(rowSums[(entering * width + x) * 4 + channel])
+            }
+        }
+    }
+    return output
 }
 
 public func prepareTextAttachments(_ attachments: [NSTextAttachment]) -> Signal<[URL], NoError> {
     return Signal { subscriber in
         
-        var cancelled: Bool = false
+        let cancelled = Atomic<Bool>(value: false)
         
         resourcesQueue.async {
             var urls:[URL] = []
 
             for attachment in attachments {
-                if cancelled {
+                if cancelled.with({ $0 }) {
                     for url in urls {
                         try? FileManager.default.removeItem(at: url)
                     }
@@ -184,8 +169,10 @@ public func prepareTextAttachments(_ attachments: [NSTextAttachment]) -> Signal<
                             let path = NSTemporaryDirectory() + fileName
                             var newPath = path
                             var i:Int = 0
-                            if FileManager.default.fileExists(atPath: newPath) {
-                                newPath = path.nsstring.deletingPathExtension + "\(i)." + path.nsstring.pathExtension
+                            let stem = path.nsstring.deletingPathExtension
+                            let pathExt = path.nsstring.pathExtension
+                            while FileManager.default.fileExists(atPath: newPath) {
+                                newPath = pathExt.isEmpty ? "\(stem)\(i)" : "\(stem)\(i).\(pathExt)"
                                 i += 1
                             }
                             let url = URL(fileURLWithPath: newPath)
@@ -202,7 +189,7 @@ public func prepareTextAttachments(_ attachments: [NSTextAttachment]) -> Signal<
         }
         
         return ActionDisposable {
-            cancelled = true
+            _ = cancelled.swap(true)
         }
     } |> runOn(prepareQueue)
 }

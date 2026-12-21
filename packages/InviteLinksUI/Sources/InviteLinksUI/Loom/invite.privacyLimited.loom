@@ -8,11 +8,16 @@ meta ready = "invitation"
 meta analytics = "peer_info.invite_restricted"
 
 import account
-import invitePrivacy
+import peers
 import navigate
 import ui
 
-state invitation = ["ready": false, "hasLink": false, "peers": [], "forbidden": []] from invitePrivacy.state()
+state peerId = ""
+state ids = []
+state forbidden = []
+state people = nil from peers.list(map(ids, id => str(id)) + map(forbidden, "id"))
+state link = nil from peers.inviteLink(peerId)
+state invitation = ["ready": false, "hasLink": false, "peers": [], "forbidden": []]
 state premium = false from account.isPremium()
 state skipped = []
 state button = ["title": "Modal.OK"]
@@ -40,9 +45,26 @@ func premiumText(peers) {
             : l10n("InviteFailed.Premium.Text.Multiple", names)
 }
 
-on change(name) {
-    if name == "invitation" { button = ["title": buttonTitle()] }
+func shortName(p) = (p.kind == "user" || p.kind == "bot") && (p.firstName ?? "") != "" ? p.firstName
+    : (p.kind == "user" || p.kind == "bot") && (p.lastName ?? "") != "" ? p.lastName : p.title
+func loadedInvitation() {
+    let byId = groupBy(people, "id")
+    return ["ready": true, "hasLink": link != "",
+        "peers": map(filter(map(ids, id => str(id)), id => byId[id] != nil), id => [
+            "id": id, "title": byId[id][0].title, "name": shortName(byId[id][0]), "avatar": byId[id][0].avatar,
+            "premiumRequiredToContact": any(forbidden, f => f.id == id && f.premiumRequiredToContact)]),
+        "forbidden": map(forbidden, f => [
+            "id": f.id, "name": byId[f.id] != nil ? shortName(byId[f.id][0]) : "", "canInviteWithPremium": f.canInviteWithPremium])]
 }
+
+on change(name) {
+    if (name == "people" || name == "link") && people != nil && link != nil {
+        invitation = loadedInvitation()
+        button = ["title": buttonTitle()]
+    }
+}
+
+on appear() { button = ["title": buttonTitle()] }
 
 on pick(id) {
     if invitation.hasLink && any(invitation.peers, p => p.id == id && !p.premiumRequiredToContact) {
@@ -57,13 +79,22 @@ on primary() {
         finished = true
         let ids = recipients()
         if invitation.hasLink && count(ids) > 0 {
-            invitePrivacy.send(ids)
+            peers.sendInviteLink(peerId, ids)
             ui.done()
             ui.success(0.3)
         } else {
             ui.done()
         }
     }
+}
+
+let initialRecipients = 10
+let recipientHeight = 50
+
+component Recipient(peer) {
+    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, height: recipientHeight,
+        select: invitation.hasLink && !peer.premiumRequiredToContact ? "right" : "",
+        picked: !contains(skipped, peer.id))
 }
 
 FillScreen(bottom: 10) {
@@ -74,36 +105,44 @@ FillScreen(bottom: 10) {
             VStack(spacing: 0) {
                 HStack(spacing: -20) {
                     for p, i in slice(premiumPeers, 0, 3) key i {
-                        Image("invitePrivacyPremium:\(i)").frame(width: 50, height: 50).accessibility(role: "none")
+                        if p.id != nil {
+                            StackedAvatar(image: "peer:\(p.id):letters:\(50 / 3 + 3)", size: 50, cut: 15, clipped: i > 0)
+                        } else {
+                            Picture(name: "invitePrivacyPremium:\(i)").frame(width: 50, height: 50).accessibility(role: "none")
+                        }
                     }
                 }.pixelCenter("round").accessibility(role: "none")
-                Text(l10n("InviteFailed.Premium.Title")).font(size: 18, weight: .medium).lineLimit(1)
+                InvitationPremiumTitle(title: l10n("InviteFailed.Premium.Title"))
                     .textAlign(.center).fillWidth().padding(top: 10, bottom: 2)
-                Text(premiumText(premiumPeers)).font(.body).textAlign(.center).markdown("medium").fillWidth().padding(bottom: 10)
+                Label(text: premiumText(premiumPeers), role: .primary).textAlign(.center).markdown("medium").fillWidth().padding(bottom: 10)
                 TextButton(title: l10n("InviteFailed.Premium.Action"), weight: "medium", color: "accentText",
                     background: "premiumAccent", height: 40, radius: 20, scale: 1.03)
                     .fillWidth().id("premium").onTap { navigate.premium() }
                 HStack(spacing: 10) {
-                    VStack { Divider().frame(width: 60) }
-                    Text(l10n("Premium.ShowStatus.Or")).font(.body).color(.secondary).padding(bottom: 1)
-                    VStack { Divider().frame(width: 60) }
+                    VStack { Separator().frame(width: 60) }
+                    Label(text: l10n("Premium.ShowStatus.Or"), role: .secondary).padding(bottom: 1)
+                    VStack { Separator().frame(width: 60) }
                 }.frame(height: 40).pixelCenter("round")
             }.pixelCenter("round").padding(h: pageInset).fillWidth()
         }
         VStack(spacing: 10) {
-            HStack(spacing: 0) {
-                Image("icon.invitePrivacyLink").accessibility(role: "none")
-            }.frame(width: 60, height: 40).background(.accent).cornerRadius(20, curve: "continuous").pixelCenter("round")
-            Text(inviteText(peers)).font(.body).color(.listGray).textAlign(.center).fillWidth()
+            InvitationLinkBadge()
+            Label(text: inviteText(peers), role: .primary, tone: .muted).textAlign(.center).fillWidth()
         }.pixelCenter("round").padding(h: 40).fillWidth()
         SectionGap()
         if count(peers) > 0 {
             Card {
-                for p, i in peers key p.id {
+                for p, i in slice(peers, 0, initialRecipients) key p.id {
                     if i > 0 { RowSeparator(inset: 46) }
-                    PeerRow(id: p.id, avatar: p.avatar, title: p.title,
-                        select: invitation.hasLink && !p.premiumRequiredToContact ? "right" : "",
-                        picked: !contains(skipped, p.id))
+                    Recipient(peer: p)
+                }
+                if count(peers) > initialRecipients {
+                    List(spacing: 0) {
+                        for peer in slice(peers, initialRecipients, count(peers)) key peer.id {
+                            RowSeparator(inset: 46)
+                            Recipient(peer: peer)
+                        }
+                    }.frame(height: (count(peers) - initialRecipients) * recipientHeight)
                 }
             }
         }

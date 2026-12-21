@@ -5,6 +5,7 @@ meta acceptsFocus = false
 meta priority = "medium"
 
 import "./ai.agent.removal.loom"
+import "./ai.error.loom"
 import "./ai.sidebar.rows.loom"
 import ui
 import assistantSidebar
@@ -95,7 +96,7 @@ on change(slot) {
             order = restoreSidebarOrder(savedOrder)
             savedOrder = nil
         }
-        data = model == nil ? nil : sidebarData(model)
+        data = model == nil ? nil : sidebarData(model, query)
     }
     if slot == "tabOnStage" { assistantTab.setTabShown(tabOnStage) }
 }
@@ -110,7 +111,7 @@ on floatingChanged(shown) {
 
 on search(value) {
     query = value
-    assistantSidebar.search(value)
+    data = model == nil ? nil : sidebarData(model, query)
 }
 
 on toggle(key) {
@@ -158,7 +159,7 @@ on agentCreated(id) {
     ui.done()
     assistantSidebar.request("openAgent", id)
 }
-on sidebarError(message) { ui.info(message) }
+on sidebarError(error) { ui.info(assistantErrorText(error)) }
 
 on newProject() {
     naming = ["operation": "addProject"]
@@ -230,52 +231,22 @@ on menuPicked(choice) {
 
 component Symbol(name, size) {
     let glyph = assistantSidebar.symbol(name, size, 0, "grayIcon")
-    Image(glyph.image).frame(width: glyph.w, height: glyph.h).rotation(0).animation(duration: 0.2, curve: "easeOut")
+    Picture(name: glyph.image).frame(width: glyph.w, height: glyph.h).rotation(0).animation(duration: 0.2, curve: "easeOut")
 }
 
 component Chevron(open) {
     let glyph = assistantSidebar.symbol("chevron.right", 10, 0, "grayIcon")
-    HStack(spacing: 0) {
-        Image(glyph.image).frame(width: glyph.w, height: glyph.h).rotation(open ? 90 : 0).animation(duration: 0.2, curve: "easeOut")
-    }.frame(width: max(glyph.w, glyph.h), height: max(glyph.w, glyph.h)).justify(.center).pixelCenter()
+    AssistantDisclosure(glyph: glyph, open: open)
 }
-
-func titleGap(detail, busy, unread) = detail != "" ? (unread > 0 ? 0 : 2) : busy && unread > 0 ? 12 : busy || unread > 0 ? 14 : 8
 
 component SidebarRow(id, title, symbol, color = "text", selected = false, unread = 0, detail = "", busy = false, image = nil, avatar = nil, indent = 0, project = nil, removable = false, task = nil) {
     let glyph = image == nil ? assistantSidebar.symbol(symbol, 14, 20, color == "accent" ? "accent" : selected ? "text" : "grayIcon") : nil
     let isHovered = hovered == id
-    ZStack(alignment: .trailing) {
-        HStack(spacing: 0) {
-            if image != nil {
-                ZStack(alignment: .leading) {
-                    Image(image).frame(width: 18, height: 18).cornerRadius(9)
-                    if avatar != nil && animating[avatar] {
-                        Media("sidebar:avatar:" + avatar).frame(width: 18, height: 18)
-                    }
-                }.frame(width: 20, height: 18)
-            } else {
-                HStack(spacing: 0) {
-                    Image(glyph.image).frame(width: glyph.w, height: glyph.h)
-                }.frame(width: 20).justify(.center)
-            }
-            Spacer().frame(width: 6)
-            Text(title).font(size: 13, weight: selected || unread > 0 ? "medium" : "regular").color(color).lineLimit(1)
-            Spacer().frame(width: titleGap(detail, busy, unread))
-            Spacer()
-            if project != nil { Spacer().frame(width: 48) }
-            if detail != "" {
-                Text(detail).font(size: 11).color(.secondary).lineLimit(1).frame(maxWidth: 90).priority(1).opacity(removable && isHovered ? 0 : 1).margin(leading: 14, trailing: busy ? 8 : unread > 0 ? 10 : 2)
-            }
-            if busy {
-                Media("sidebar:busy").color(.secondary).frame(width: 18, height: 18).margin(trailing: unread > 0 ? 8 : 0)
-            }
-            if unread > 0 {
-                HStack(spacing: 0) {
-                    Text(unread > 99 ? "99+" : str(unread)).font(size: 11, weight: .medium).color(.accentText).lineLimit(1)
-                }.padding(h: 6).frame(minWidth: 20, height: 20).background(.accent).cornerRadius(10, curve: "continuous").justify(.center).pixelCenter("round")
-            }
-        }.padding(leading: 12 + indent, top: 1, bottom: 1, trailing: 10).fillWidth().fillHeight()
+    RowSurface(active: selected, filled: isHovered, variant: .sidebar) {
+        AssistantRowContent(title: title, color: color, glyph: glyph, image: image,
+            liveAvatar: image != nil && avatar != nil && animating[avatar] ? avatar : nil,
+            selected: selected, unread: unread, detail: detail, busy: busy,
+            indent: indent, isProject: project != nil, hideDetail: removable && isHovered)
         if project != nil {
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -290,7 +261,7 @@ component SidebarRow(id, title, symbol, color = "text", selected = false, unread
                 Symbol("xmark.circle.fill", 14)
             }.frame(width: 24, height: 24).justify(.center).pixelCenter().margin(trailing: 8).pressScale(1.03).pressOpacity(1).onTap { assistantSidebar.request("removeTask", task, true) }.id("remove:" + str(task)).accessibility(l10n("AIAssistant.SidebarRows.Clear"))
         }
-    }.frame(height: 32).fillWidth().background(selected ? (isHovered ? "secondary@0.16" : "secondary@0.12") : isHovered ? "secondary@0.1" : "clear").cornerRadius(8, curve: "continuous").pressScale(1.03).pressOpacity(1)
+    }.frame(height: 32).fillWidth().pressScale(1.03).pressOpacity(1)
         .onHover {
             if hovering {
                 hovered = id
@@ -335,13 +306,13 @@ component SectionHeader(key, total, first, clear) {
     VStack(spacing: 0) {
         if !first {
             ZStack(alignment: .top) {
-                Divider().color("secondary@0.16").fillWidth().margin(h: pageInset).offset(y: 6)
+                TintedDivider(ink: "secondary@0.16").fillWidth().margin(h: pageInset).offset(y: 6)
             }.frame(height: 10).fillWidth()
         }
         ZStack(alignment: .leading) {
             HStack(spacing: 6) {
-                Text(sectionTitle(key)).font(size: 13, weight: .semibold).color(.text).lineLimit(1).frame(maxWidth: max(0, width - 140))
-                if total > 0 { Text(str(total)).font(size: 13).color(.secondary).lineLimit(1).frame(maxWidth: 40) }
+                SectionTitle(title: sectionTitle(key), maxWidth: max(0, width - 140), variant: .sidebar)
+                if total > 0 { Label(text: str(total), role: .secondary).lineLimit(1).frame(maxWidth: 40) }
                 Chevron(!isClosed)
                 Spacer()
             }.padding(leading: 14).frame(width: max(0, width - 100), height: 34).margin(leading: 8)
@@ -350,7 +321,7 @@ component SectionHeader(key, total, first, clear) {
                 .accessibility(sectionTitle(key), value: total > 0 ? str(total) : "")
             if clear && !isClosed {
                 HStack(spacing: 0) {
-                    Text(text("Clear")).font(size: 13).color(.accent).lineLimit(1).frame(maxWidth: 80)
+                    Label(text: text("Clear"), role: .accent).lineLimit(1).frame(maxWidth: 80)
                 }.padding(h: 5).frame(height: 34).pixelCenter().margin(trailing: 20).alignSelf(.trailing).pressScale(1.03).pressOpacity(1)
                     .onTap { assistantSidebar.request("clearTasks") }.id("clear-tasks").accessibility(text("Clear"))
             }
@@ -362,30 +333,31 @@ component TabHeader() {
     VStack(spacing: 0) {
         ZStack {
             HStack(spacing: 0) {
-                Text(l10n("AIAssistant.Tab.Title")).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+                Label(text: l10n("AIAssistant.Tab.Title"), role: .title).lineLimit(1)
                     .frame(maxWidth: max(0, max(width, 300) - 120)).offset(y: -2)
             }.fillWidth().fillHeight().justify(.center).pixelCenter()
-            ImageButton(image: "icon.composeNewChat", width: 30, height: 30, radius: 5, scale: 1.03, animated: false).alignSelf(.trailing).margin(trailing: 14)
+            PlainButton {
+                TemplateIcon(name: "icon.composeNewChat", ink: .text)
+            }.frame(width: 30, height: 30).justify(.center).pressOpacity(1).pressScale(1.03).alignSelf(.trailing).margin(trailing: 14)
                 .id("tab-compose").accessibility(l10n("AIAssistant.Tab.NewChat"))
                 .onTap { ui.menu("tabComposePicked", tabComposeItems()) }
                 .onMenu { ui.menu("tabComposePicked", tabComposeItems()) }
                 .onLongPress { ui.menu("tabComposePicked", tabComposeItems()) }
         }.frame(height: 50).fillWidth()
-        ZStack {
-            SearchField(l10n("SearchField.Search"), text: $query).id("tab-search").fillWidth().background(.clear)
+        ContentPill(variant: .search) {
+            FilledSearchInput(text: $query, fill: .clear).id("tab-search").fillWidth()
                 .onChange { emit("search", newValue) }
-        }.frame(height: 30).fillWidth().background(.card).cornerRadius(15, curve: "continuous")
-            .border(.separator, 1, opacity: 0.75).margin(h: 10)
+        }.frame(height: 30).fillWidth().margin(h: 10)
         Spacer()
-        Divider().color(.separator).fillWidth()
+        Separator().fillWidth()
     }.frame(height: 90).fillWidth()
 }
 
 component FloatingAssistantFooter() {
     ZStack(alignment: .top) {
-        Divider().color(.separator).fillWidth()
+        Separator().fillWidth()
         HStack(spacing: 0) {
-            Text(l10n("AIAssistant.Tab.FloatingAssistant")).font(size: 13).color(.text).lineLimit(1)
+            Label(text: l10n("AIAssistant.Tab.FloatingAssistant")).lineLimit(1)
                 .frame(maxWidth: max(0, max(width, 300) - 96))
             Spacer()
             Switch(on: tabPresentation.floatingShown).id("floating-assistant")
@@ -403,9 +375,8 @@ component SidebarContent() {
                 SectionGap().frame(height: 8)
                 SidebarRow("shortcuts", text("Shortcuts"), "bolt", color: "accent").onTap { emit("shortcuts") }
                 SectionGap().frame(height: 8)
-                ZStack {
-                    Rect().fillWidth().fillHeight().background("secondary@0.14").cornerRadius(15)
-                    SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth().background("secondary@0")
+                ContentPill(variant: .sidebarSearch) {
+                    FilledSearchInput(text: $query, fill: "secondary@0").id("search").fillWidth()
                         .onChange { emit("search", newValue) }
                 }.fillWidth().margin(leading: 12, top: 7, trailing: 12, bottom: 7)
             }
@@ -414,7 +385,7 @@ component SidebarContent() {
                     SectionHeader("results", count(data.results), true, false).id("section:results")
                     if !closed("section:results") {
                         if count(data.results) == 0 {
-                            Text(text("NoChatsFound")).font(size: 11).color(.secondary).padding(leading: 22, top: 4, trailing: 22, bottom: 6).id("tab-empty-search")
+                            Label(text: text("NoChatsFound"), role: .small, tone: .secondary).padding(leading: 22, top: 4, trailing: 22, bottom: 6).id("tab-empty-search")
                         } else {
                             for row in visibleRows(data.results, "results") key row.id { SidebarItem(row, "results") }
                             ShowMore(data.results, "results")
@@ -460,10 +431,11 @@ component SidebarContent() {
         }.fillWidth().fillHeight().id("sidebar-scroll")
         if drag != nil {
             if drag.line != nil {
-                Rect().frame(width: drag.width - 40, height: 2).background(.accent).cornerRadius(1).offset(x: 20, y: drag.line)
+                AssistantDropLine().frame(width: drag.width - 40, height: 2).offset(x: 20, y: drag.line)
             }
-            SectionHeader(drag.section, count(data.sections[drag.section]), drag.height == 34, drag.section == "tasks" && any(data.sections.tasks, row => row.status != "running"))
-                .frame(width: drag.width).background("card@0.92").cornerRadius(10, curve: "continuous").shadow(color: .black, radius: 8, x: 0, y: 2, opacity: 0.25).offset(y: drag.y).disabled(true)
+            AssistantDraggedSection(width: drag.width) {
+                SectionHeader(drag.section, count(data.sections[drag.section]), drag.height == 34, drag.section == "tasks" && any(data.sections.tasks, row => row.status != "running"))
+            }.offset(y: drag.y).disabled(true)
         }
     }.fillWidth().fillHeight()
 }

@@ -1,132 +1,99 @@
 title "Telegram.GeneralSettingsViewController"
 meta analytics = "settings.general"
-meta ready = "data"
+meta ready = "ready"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 
-import generalSettings
+import app
+import navigate
+import settings
+import ui
 
-state data = ["ready": false, "liteMode": false, "spellWhileTyping": false, "spellGrammar": false, "spellAuto": false, "emojiReplacements": false, "predictEmoji": true, "bigEmoji": false, "showAssistant": false, "contactsTab": false, "callsTab": false, "statusBar": false, "previewChats": false, "rtf": false, "largePhotos": false, "forceTouch": nil, "sending": "enter", "profileId": false, "plugins": false, "loomDeveloper": false] from generalSettings.state()
+state features = nil from app.features()
+state liteMode = nil from settings.get("power.saving")
+state spellWhileTyping = nil from settings.get("input.spell_check")
+state spellGrammar = nil from settings.get("input.grammar_check")
+state spellAuto = nil from settings.get("input.auto_correct")
+state emojiReplacements = nil from settings.get("emoji.replace")
+state predictEmoji = nil from settings.get("emoji.suggest")
+state bigEmoji = nil from settings.get("emoji.large")
+state contactsTab = nil from settings.get("app.contacts_tab")
+state callsTab = nil from settings.get("app.calls_tab")
+state statusBar = nil from settings.get("app.menu_bar_icon")
+state previewChats = nil from settings.get("app.preview_chats")
+state rtf = nil from settings.get("app.copy_formatting")
+state largePhotos = nil from settings.get("media.send_large_photos")
+state forceTouch = nil from settings.get("app.force_touch")
+state sending = nil from settings.get("input.send_with")
+state profileId = nil from settings.get("app.show_ids")
+state ready = nil
 
-let forceTouchActions = ["edit": 0, "reply": 1, "forward": 2, "react": 4]
+let settingKeys = ["spellWhileTyping": "input.spell_check", "spellGrammar": "input.grammar_check", "spellAuto": "input.auto_correct", "emojiReplacements": "emoji.replace", "predictEmoji": "emoji.suggest", "bigEmoji": "emoji.large", "contactsTab": "app.contacts_tab", "callsTab": "app.calls_tab", "statusBar": "app.menu_bar_icon", "previewChats": "app.preview_chats", "rtf": "app.copy_formatting", "largePhotos": "media.send_large_photos", "profileId": "app.show_ids"]
+let forceTouchActions = ["forceTouchReply": "reply", "forceTouchEdit": "edit", "forceTouchForward": "forward", "forceTouchReact": "react"]
+let pages = ["liteMode": "settings.litemode", "shortcuts": "settings.shortcuts", "calls": "calls.settings"]
 
-on toggle(id) { generalSettings.toggle(id) }
+func switches() = ["spellWhileTyping": spellWhileTyping, "spellGrammar": spellGrammar, "spellAuto": spellAuto, "emojiReplacements": emojiReplacements, "predictEmoji": predictEmoji, "bigEmoji": bigEmoji, "contactsTab": contactsTab, "callsTab": callsTab, "statusBar": statusBar, "previewChats": previewChats, "rtf": rtf, "largePhotos": largePhotos, "profileId": profileId]
+func loaded() = features != nil && liteMode != nil && forceTouch != nil && sending != nil && all(keys(settingKeys), id => switches()[id] != nil)
 
-component CheckRow(title, id, on) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }
+on change(name) {
+    if ready == nil && loaded() { ready = true }
 }
 
-component TableHeader(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, top: 4, bottom: 5, trailing: pageInset)
+on toggle(id) {
+    if settingKeys[id] != nil { settings.set(settingKeys[id], !switches()[id]) }
 }
 
-component TableFooter(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, top: 5, bottom: 0, trailing: pageInset)
-}
-
-SettingsScreen {
-    if data.ready {
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.EnergySaving"))
-        Card {
-            Row(id: "liteMode") {
-                RowTitle(text: l10n("GeneralSettings.LiteMode"))
-                Spacer()
-                RowValue(text: data.liteMode ? l10n("LiteMode.Enabled") : l10n("LiteMode.Disabled")).lineLimit(1).padding(leading: 16)
-                RowNext()
-            }.onTap { generalSettings.open("liteMode") }
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.Spelling.Title"))
-        Card {
-            SwitchRow(title: l10n("GeneralSettings.Spelling.CheckWhileTyping"), on: data.spellWhileTyping, id: "spellWhileTyping")
-            RowSeparator()
-            SwitchRow(title: l10n("GeneralSettings.Spelling.CheckGrammarSpelling"), on: data.spellGrammar, id: "spellGrammar")
-            RowSeparator()
-            SwitchRow(title: l10n("GeneralSettings.Spelling.CheckSpellingAutomatically"), on: data.spellAuto, id: "spellAuto")
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.Emoji"))
-        Card {
-            SwitchRow(title: l10n("GeneralSettings.EmojiReplacements"), on: data.emojiReplacements, id: "emojiReplacements")
-            if !data.predictEmoji {
-                RowSeparator()
-                SwitchRow(title: l10n("GeneralSettings.EmojiPrediction"), on: data.predictEmoji, id: "predictEmoji")
-            }
-            RowSeparator()
-            SwitchRow(title: l10n("GeneralSettings.BigEmoji"), on: data.bigEmoji, id: "bigEmoji")
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.InterfaceHeader"))
-        Card {
-            if !data.showAssistant {
-                SwitchRow(title: l10n("GeneralSettings.ShowContactsTab"), on: data.contactsTab, id: "contactsTab")
-                RowSeparator()
-            }
-            SwitchRow(title: l10n("GeneralSettings.ShowCallsTab"), on: data.callsTab, id: "callsTab")
-            RowSeparator()
-            SwitchRow(title: l10n("GeneralSettings.StatusBarItem"), on: data.statusBar, id: "statusBar")
-            RowSeparator()
-            SwitchRow(title: l10n("GeneralSettings.PreviewChats.Text"), on: data.previewChats, id: "previewChats")
-        }
-        TableFooter(text: l10n("GeneralSettings.PreviewChats.Info"))
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.ShortcutsHeader"))
-        Card {
-            Row(id: "shortcuts") {
-                RowTitle(text: l10n("GeneralSettings.Shortcuts"))
-                Spacer()
-                RowValue(text: "⌘ + ?").lineLimit(1).padding(leading: 16)
-                RowNext()
-            }.onTap { generalSettings.open("shortcuts") }
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.AdvancedHeader"))
-        Card {
-            SwitchRow(title: l10n("GeneralSettings.CopyRTF"), on: data.rtf, id: "rtf")
-            RowSeparator()
-            SwitchRow(title: l10n("GeneralSettings.SendLargePhotos"), on: data.largePhotos, id: "largePhotos")
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.ForceTouchHeader"))
-        Card {
-            CheckRow(title: l10n("GeneralSettings.ForceTouch.Reply"), id: "forceTouchReply", on: data.forceTouch == forceTouchActions.reply).onTap { generalSettings.setForceTouch("reply") }
-            RowSeparator()
-            CheckRow(title: l10n("GeneralSettings.ForceTouch.Edit"), id: "forceTouchEdit", on: data.forceTouch == forceTouchActions.edit).onTap { generalSettings.setForceTouch("edit") }
-            RowSeparator()
-            CheckRow(title: l10n("GeneralSettings.ForceTouch.Forward"), id: "forceTouchForward", on: data.forceTouch == forceTouchActions.forward).onTap { generalSettings.setForceTouch("forward") }
-            RowSeparator()
-            CheckRow(title: l10n("GeneralSettings.ForceTouch.React"), id: "forceTouchReact", on: data.forceTouch == forceTouchActions.react).onTap { generalSettings.setForceTouch("react") }
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.InputSettings"))
-        Card {
-            CheckRow(title: l10n("GeneralSettings.SendByEnter"), id: "sendEnter", on: data.sending == "enter").onTap { generalSettings.setSending("enter") }
-            RowSeparator()
-            CheckRow(title: l10n("GeneralSettings.SendByCmdEnter"), id: "sendCmdEnter", on: data.sending == "cmdEnter").onTap { generalSettings.setSending("cmdEnter") }
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.CallSettings.Header"))
-        Card { LinkRow(title: l10n("GeneralSettings.CallSettings.Text"), id: "calls").onTap { generalSettings.open("calls") } }
-        SectionGap()
-        Card { SwitchRow(title: l10n("GeneralSettings.ShowProfileId.Text"), on: data.profileId, id: "profileId") }
-        if data.plugins || data.loomDeveloper {
-            SectionGap().frame(height: 16)
-            TableHeader(text: l10n("GeneralSettings.Customization"))
-            Card {
-                if data.plugins {
-                    LinkRow(title: l10n("Plugins.Manage"), id: "plugins").onTap { generalSettings.open("plugins") }
-                }
-                if data.plugins && data.loomDeveloper {
-                    RowSeparator()
-                }
-                if data.loomDeveloper {
-                    LinkRow(title: l10n("Developer.Settings.LoomDeveloper"), id: "loomDeveloper").onTap { generalSettings.open("loomDeveloper") }
-                }
-            }
-            if data.loomDeveloper {
-                TableFooter(text: l10n("GeneralSettings.LoomDeveloper.Info"))
-            }
-        }
+on open(id) {
+    if forceTouchActions[id] != nil {
+        settings.set("app.force_touch", forceTouchActions[id])
+    } else if id == "sendEnter" || id == "sendCmdEnter" {
+        settings.set("input.send_with", id == "sendEnter" ? "enter" : "cmd_enter")
+    } else if pages[id] != nil {
+        ui.open(pages[id])
+    } else if id == "plugins" {
+        navigate.plugins()
+    } else if id == "loomDeveloper" {
+        navigate.loomDeveloper()
+    } else if id == "aiTools" {
+        ui.open("settings.aitools", [:], "modal")
     }
 }
+
+SettingsPage(ready: ready == true, gap: 16, table: true, sections: [
+    ["header": l10n("GeneralSettings.EnergySaving"), "rows": [
+        ["kind": "value", "id": "liteMode", "title": l10n("GeneralSettings.LiteMode"), "value": liteMode ? l10n("LiteMode.Enabled") : l10n("LiteMode.Disabled")]]],
+    ["header": l10n("GeneralSettings.Spelling.Title"), "rows": [
+        ["kind": "switch", "id": "spellWhileTyping", "title": l10n("GeneralSettings.Spelling.CheckWhileTyping"), "on": spellWhileTyping],
+        ["kind": "switch", "id": "spellGrammar", "title": l10n("GeneralSettings.Spelling.CheckGrammarSpelling"), "on": spellGrammar],
+        ["kind": "switch", "id": "spellAuto", "title": l10n("GeneralSettings.Spelling.CheckSpellingAutomatically"), "on": spellAuto]]],
+    ["header": l10n("GeneralSettings.Emoji"), "rows": [
+        ["kind": "switch", "id": "emojiReplacements", "title": l10n("GeneralSettings.EmojiReplacements"), "on": emojiReplacements],
+        ["kind": "switch", "id": "predictEmoji", "title": l10n("GeneralSettings.EmojiPrediction"), "on": predictEmoji, "hidden": predictEmoji],
+        ["kind": "switch", "id": "bigEmoji", "title": l10n("GeneralSettings.BigEmoji"), "on": bigEmoji]]],
+    ["header": l10n("GeneralSettings.InterfaceHeader"), "footer": l10n("GeneralSettings.PreviewChats.Info"), "rows": [
+        ["kind": "switch", "id": "contactsTab", "title": l10n("GeneralSettings.ShowContactsTab"), "on": contactsTab, "hidden": features.assistantTab],
+        ["kind": "switch", "id": "callsTab", "title": l10n("GeneralSettings.ShowCallsTab"), "on": callsTab],
+        ["kind": "switch", "id": "statusBar", "title": l10n("GeneralSettings.StatusBarItem"), "on": statusBar],
+        ["kind": "switch", "id": "previewChats", "title": l10n("GeneralSettings.PreviewChats.Text"), "on": previewChats]]],
+    ["header": l10n("GeneralSettings.ShortcutsHeader"), "rows": [
+        ["kind": "value", "id": "shortcuts", "title": l10n("GeneralSettings.Shortcuts"), "value": "⌘ + ?"]]],
+    ["header": l10n("GeneralSettings.AdvancedHeader"), "rows": [
+        ["kind": "switch", "id": "rtf", "title": l10n("GeneralSettings.CopyRTF"), "on": rtf],
+        ["kind": "switch", "id": "largePhotos", "title": l10n("GeneralSettings.SendLargePhotos"), "on": largePhotos]]],
+    ["header": l10n("GeneralSettings.ForceTouchHeader"), "rows": [
+        ["kind": "check", "id": "forceTouchReply", "title": l10n("GeneralSettings.ForceTouch.Reply"), "on": forceTouch == "reply"],
+        ["kind": "check", "id": "forceTouchEdit", "title": l10n("GeneralSettings.ForceTouch.Edit"), "on": forceTouch == "edit"],
+        ["kind": "check", "id": "forceTouchForward", "title": l10n("GeneralSettings.ForceTouch.Forward"), "on": forceTouch == "forward"],
+        ["kind": "check", "id": "forceTouchReact", "title": l10n("GeneralSettings.ForceTouch.React"), "on": forceTouch == "react"]]],
+    ["header": l10n("GeneralSettings.InputSettings"), "rows": [
+        ["kind": "check", "id": "sendEnter", "title": l10n("GeneralSettings.SendByEnter"), "on": sending == "enter"],
+        ["kind": "check", "id": "sendCmdEnter", "title": l10n("GeneralSettings.SendByCmdEnter"), "on": sending == "cmd_enter"]]],
+    ["header": l10n("GeneralSettings.CallSettings.Header"), "rows": [
+        ["kind": "link", "id": "calls", "title": l10n("GeneralSettings.CallSettings.Text")]]],
+    ["gap": sectionGap, "rows": [
+        ["kind": "switch", "id": "profileId", "title": l10n("GeneralSettings.ShowProfileId.Text"), "on": profileId]]],
+    ["header": l10n("GeneralSettings.Customization"), "footer": features.loomDeveloper ? l10n("GeneralSettings.LoomDeveloper.Info") : nil, "hidden": !(features.plugins || features.loomDeveloper), "rows": [
+        ["kind": "link", "id": "plugins", "title": l10n("Plugins.Manage"), "hidden": !features.plugins],
+        ["kind": "link", "id": "loomDeveloper", "title": l10n("Developer.Settings.LoomDeveloper"), "hidden": !features.loomDeveloper],
+        ["kind": "link", "id": "aiTools", "title": l10n("LoomDeveloper.ToolSetup.Title"), "hidden": !features.loomDeveloper]]]
+])

@@ -5,14 +5,8 @@ import Foundation
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let libraries = ["FFmpeg/build/ffmpeg/lib", "libvpx/build/libvpx/lib", "libopus/build/libopus/lib", "dav1d/build/dav1d/lib"]
 
-let faultSettings: [CSetting] = ProcessInfo.processInfo.environment["MEDIA_LAB_FAULT_INJECTION"] == "1" ? [.define("MEDIA_DECODE_LAB_FAULTS")] : []
-
-let baselinePath = ProcessInfo.processInfo.environment["MEDIA_LAB_BASELINE_PACKAGE"]
-let baselineDependencies: [Package.Dependency] = baselinePath.map { [.package(name: "MediaLabBeta", path: $0)] } ?? []
-let baselineTargets: [Target.Dependency] = baselinePath == nil ? [] : [.product(name: "MediaLabBeta", package: "MediaLabBeta"), .product(name: "MediaLabBetaExport", package: "MediaLabBeta"), .product(name: "MediaLabPostbox", package: "MediaLabBeta")]
-
 let ffmpegIncludeFlag: String = "-I" + root.appendingPathComponent("core-xprojects/FFmpeg/build/ffmpeg/include").path
-let ffmpegCSettings: [CSetting] = [CSetting.unsafeFlags([ffmpegIncludeFlag])] + faultSettings
+let ffmpegCSettings: [CSetting] = [CSetting.unsafeFlags([ffmpegIncludeFlag])]
 let ffmpegLibraryFlags: [String] = libraries.map { (library: String) -> String in "-L" + root.appendingPathComponent("core-xprojects/" + library).path }
 let ffmpegLibraryNames: [String] = ["avformat", "avcodec", "avutil", "swresample", "vpx", "opus", "dav1d", "z", "bz2", "iconv"]
 let ffmpegFrameworkNames: [String] = ["CoreVideo", "CoreMedia", "VideoToolbox", "AudioToolbox", "Accelerate", "CoreFoundation", "IOSurface"]
@@ -26,17 +20,18 @@ let package = Package(
     products: [
         .library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"]),
         .library(name: "MediaDecodeServer", targets: ["MediaDecodeServer"]),
-        .executable(name: "MediaDecodeServiceRunner", targets: ["MediaDecodeServiceRunner"]),
-        .executable(name: "MediaDecodeLab", targets: ["MediaDecodeLab"])
+        .executable(name: "MediaDecodeServiceRunner", targets: ["MediaDecodeServiceRunner"])
     ],
-    dependencies: [.package(path: "../HLSPlayback")] + baselineDependencies,
+    dependencies: [
+        .package(path: "../HLSPlayback"),
+        .package(name: "BoundedInflate", path: "../BoundedInflate")
+    ],
     targets: [
-        .target(name: "MediaDecodeTransport"),
-        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeTransport"], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreVideo"), .linkedFramework("CoreMedia"), .linkedFramework("Accelerate"), .linkedFramework("CoreImage"), .linkedFramework("VideoToolbox")]),
-        .target(name: "MediaDecodeFFmpeg", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
-        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback"], linkerSettings: [.linkedFramework("Security"), .linkedFramework("CoreImage")]),
-        .executableTarget(name: "MediaDecodeLab", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeFFmpeg"] + baselineTargets),
+        .target(name: "MediaDecodeTransport", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreFoundation"), .linkedFramework("CoreVideo"), .linkedFramework("CoreGraphics"), .linkedFramework("Accelerate"), .linkedFramework("Foundation")]),
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreVideo"), .linkedFramework("CoreMedia"), .linkedFramework("Accelerate"), .linkedFramework("CoreImage"), .linkedFramework("VideoToolbox")]),
+        .target(name: "MediaDecodeFFmpeg", dependencies: ["MediaDecodeTransport"], cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
+        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("Security"), .linkedFramework("CoreImage")]),
         .executableTarget(name: "MediaDecodeServiceRunner", dependencies: ["MediaDecodeServer"], swiftSettings: [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"])]),
-        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeTransport"])
+        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")])
     ]
 )

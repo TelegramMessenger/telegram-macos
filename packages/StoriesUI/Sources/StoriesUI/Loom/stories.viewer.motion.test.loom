@@ -1,0 +1,24 @@
+test "a portrait fills a round avatar and opens without a gap" {
+    handle("timeline", args: [[[30, 40, 50, 50, 1, 0], [150, 300, 300, 600, 0.1, 1]], [300, 600], ["snapshot": true, "opening": true, "start": 0]])
+    expect(state("result").frames[0].radius == 25)
+    expect(state("result").frames[0].content[1] == -25)
+    expect(state("result").frames[0].fades[0] == 1)
+    expect(state("result").frames[1].fades[1] == 1)
+    handle("playback", args: [state("result").frames, [0, 1], 0.5, 3, false, [0.5, 0.5], [0, 0], 1])
+    expect(state("result").bubble.timelineCurve == "linear")
+    expect(state("result").content.timelineCurve == "linear")
+    expect(state("result").bubble.x[0] == 30)
+    expect(state("result").snapshot.x[1] == -150)
+    expect(state("result").content.scale[1] == 1)
+    handle("chrome", args: [state("result").chrome, 0.6])
+    expect(state("result").opacity[1] == 0.6)
+    expect(state("result").timelineCurve == "linear")
+    expect(state("result").since == 3)
+}
+
+test "reversing to the live avatar starts with the shown opacities" {
+    handle("fades", args: [["snapshot": false, "destination": true, "opening": false, "start": 0.4, "initial": [0, 0.3, 0.6, 0.2]], 0.4])
+    expect(state("result").values[1] == 0.3)
+    expect(state("result").values[2] == 0.6)
+    expect(state("result").values[3] == 0.2)
+}

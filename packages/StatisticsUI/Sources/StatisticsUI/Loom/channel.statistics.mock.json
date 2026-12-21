@@ -1,0 +1,85 @@
+{
+  "width": 480,
+  "height": 900,
+  "libraries": {
+    "app.fullDate": {
+      "value": "Nov 20, 2026"
+    }
+  },
+  "state": {
+    "data": {
+      "ready": true,
+      "loading": false,
+      "overview": {
+        "followers": {
+          "current": 120142,
+          "previous": 115821,
+          "value": "120.1K",
+          "deltaMagnitude": "4.3K"
+        },
+        "enabledNotifications": {
+          "value": 34.5,
+          "total": 100.0
+        },
+        "viewsPerPost": {
+          "current": 950,
+          "previous": 1000,
+          "value": "950",
+          "deltaMagnitude": "50"
+        },
+        "sharesPerPost": {
+          "current": 500,
+          "previous": 500,
+          "value": "500",
+          "deltaMagnitude": "0"
+        },
+        "reactionsPerPost": {
+          "current": 12,
+          "previous": 0,
+          "value": "12",
+          "deltaMagnitude": "12"
+        }
+      },
+      "charts": {},
+      "posts": [
+        {
+          "id": "p1",
+          "title": "Hello",
+          "date": 1795262400,
+          "views": 1234,
+          "shares": 1500,
+          "likes": 2400,
+          "image": "icon.channelStatsLikes",
+          "story": false,
+          "live": false
+        },
+        {
+          "id": "p2",
+          "title": "A story",
+          "date": 1795176000,
+          "views": 99,
+          "shares": 0,
+          "likes": 3,
+          "image": "icon.channelStatsShares",
+          "story": true,
+          "live": false
+        }
+      ]
+    },
+    "peerId": "-1001"
+  },
+  "scenarios": {
+    "ready": {},
+    "loading": {
+      "state": {
+        "data": {
+          "ready": true,
+          "loading": true,
+          "overview": {},
+          "charts": {},
+          "posts": []
+        }
+      }
+    }
+  }
+}

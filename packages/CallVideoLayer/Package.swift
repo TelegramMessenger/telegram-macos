@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -16,6 +16,8 @@ let package = Package(
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
@@ -29,12 +31,15 @@ let package = Package(
             name: "CallVideoLayer",
             dependencies: [.product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
+                           .product(name: "InputDataUI", package: "InputDataUI"),
                            .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
                            .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),
                            .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                            .product(name: "YuvConversion", package: "YuvConversion", condition: nil)],
             path: "Sources/",
-            resources: [.copy("CallScreenShaders.metal")])
+            exclude: ["Loom"],
+            resources: [.copy("CallScreenShaders.metal")],
+            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
     ]
 )

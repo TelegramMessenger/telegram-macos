@@ -74,47 +74,93 @@ public struct TelegramReadVisibility: Equatable {
     }
 
     private func hidesIdentifier(_ id: String) -> Bool {
-        if id.hasPrefix("peer:") { return hidesPeer(id) }
-        if id.hasPrefix("message:"), let message = TelegramReadMessageID(id) {
-            return message.namespace == 2 || hidesPeer(message.peer.string)
-        }
-        if id.hasPrefix("m:"), let cursor = TelegramReadMessageCursor(id) {
-            return hiddenPeerIds.contains(cursor.messageId.peer.string)
-        }
-        if id.hasPrefix("c:"), let cursor = TelegramReadChatCursor(id) {
-            return hiddenPeerIds.contains(cursor.peer.string)
-        }
-        if id.hasPrefix("story:"), let peerEnd = id.dropFirst(6).lastIndex(of: ":") {
-            return hiddenPeerIds.contains("peer:" + id.dropFirst(6)[..<peerEnd])
+        switch id.utf8.first {
+        case UInt8(ascii: "p"):
+            return id.hasPrefix("peer:") && hidesPeer(id)
+        case UInt8(ascii: "m"):
+            if id.hasPrefix("message:"), let message = TelegramReadMessageID(id) {
+                return message.namespace == 2 || hidesPeer(message.peer.string)
+            }
+            if id.hasPrefix("m:"), let cursor = TelegramReadMessageCursor(id) {
+                return hiddenPeerIds.contains(cursor.messageId.peer.string)
+            }
+        case UInt8(ascii: "c"):
+            if id.hasPrefix("c:"), let cursor = TelegramReadChatCursor(id) {
+                return hiddenPeerIds.contains(cursor.peer.string)
+            }
+        case UInt8(ascii: "s"):
+            if id.hasPrefix("story:"), let peerEnd = id.dropFirst(6).lastIndex(of: ":") {
+                return hiddenPeerIds.contains("peer:" + id.dropFirst(6)[..<peerEnd])
+            }
+        default:
+            break
         }
         return false
     }
 
-    private func hidesIdentity(_ record: LoomRecord) -> Bool {
-        for key in ["id", "peerId", "messageId"] {
-            if let id = record[key]?.asString, hidesIdentifier(id) { return true }
+    private enum Redaction {
+        case unchanged
+        case remove
+        case replace(Value)
+
+        func apply(to output: inout [Value]?, original: [Value], index: Int, keepField: Bool) {
+            if case .unchanged = self {
+                output?.append(original[index])
+                return
+            }
+            if output == nil { output = Array(original.prefix(index)) }
+            if case let .replace(value) = self {
+                output?.append(value)
+            } else if keepField {
+                output?.append(.null)
+            }
         }
-        for key in ["peer", "fromPeer"] {
-            if case let .record(peer)? = record[key], hidesIdentity(peer) { return true }
-        }
-        return false
     }
 
     private func filter(_ value: Value) -> Value? {
+        switch redaction(of: value) {
+        case .unchanged: return value
+        case .remove: return nil
+        case let .replace(result): return result
+        }
+    }
+
+    private func redaction(of value: Value) -> Redaction {
         switch value {
         case let .string(id):
-            return hidesIdentifier(id) ? nil : value
+            return hidesIdentifier(id) ? .remove : .unchanged
         case let .list(items):
-            return .list(items.compactMap(filter))
+            var result: [Value]?
+            for (index, item) in items.enumerated() {
+                redaction(of: item).apply(to: &result, original: items, index: index, keepField: false)
+            }
+            if let result { return .replace(.list(result)) }
         case let .record(record):
-            guard !hidesIdentity(record) else { return nil }
-            return .record(Dictionary(uniqueKeysWithValues: record.compactMap { key, item in
-                guard !hidesIdentifier(key) else { return nil }
-                return (key, filter(item) ?? .null)
-            }))
+            var keys: [String]?
+            var values: [Value]?
+            for (index, key) in record.keys.enumerated() {
+                if hidesIdentifier(key) {
+                    if keys == nil { keys = Array(record.keys.prefix(index)) }
+                    if values == nil { values = Array(record.values.prefix(index)) }
+                    continue
+                }
+                keys?.append(key)
+                let item = record.values[index]
+                let result = redaction(of: item)
+                if case .remove = result {
+                    if case .string = item, key == "id" || key == "peerId" || key == "messageId" { return .remove }
+                    if case .record = item, key == "peer" || key == "fromPeer" { return .remove }
+                }
+                result.apply(to: &values, original: record.values, index: index, keepField: true)
+            }
+            if let values {
+                let shape = keys.map { LoomShape.of(sorted: $0) } ?? record.shape
+                return .replace(.record(LoomRecord(shape: shape, values: values)))
+            }
         default:
-            return value
+            break
         }
+        return .unchanged
     }
 
     private func filtered(_ value: Value, source: TelegramReadSource, arguments: TelegramReadArguments) -> Value {

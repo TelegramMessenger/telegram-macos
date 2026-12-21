@@ -14,7 +14,6 @@ final class PreviewSenderLoomScreensTests: XCTestCase {
     override func tearDown() {
         LoomScreenRegistry.unregister("media.paidprice")
         AppActions.unregister(.previewSenderMakeEmojies)
-        AppActions.unregister(.previewSenderShowMessageEffectsWindow)
         super.tearDown()
     }
 
@@ -33,15 +32,12 @@ final class PreviewSenderLoomScreensTests: XCTestCase {
 
     func testPreviewSenderAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<TelegramPresentationTheme, PreviewSenderEmojies?>.previewSenderMakeEmojies.name, "previewSender.makeEmojies")
-        XCTAssertEqual(AppAction<(PeerId, [PreviewSenderEmojiSelectedItem], (StickerPackItem, NSRect?) -> Void, NSView & StickerFramesCollector), Void>.previewSenderShowMessageEffectsWindow.name, "previewSender.showMessageEffectsWindow")
         AppActions.register(.previewSenderMakeEmojies) { _, _ in nil }
-        AppActions.register(.previewSenderShowMessageEffectsWindow) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.previewSenderMakeEmojies))
-        XCTAssertTrue(AppActions.isRegistered(.previewSenderShowMessageEffectsWindow))
     }
 
     func testCanCollagesAllowsSilentVideoOrGifInMediaAlbumWhenInCollageOmitsAnimated() {
-        CollageHooks.install(CollageHooks(fileAttributes: { mime, _, isMedia, inCollage in
+        let attrs: (String, String, Bool, Bool) -> [TelegramMediaFileAttribute] = { mime, _, isMedia, inCollage in
             guard isMedia, mime.hasPrefix("video") else { return [] }
             var attrs: [TelegramMediaFileAttribute] = [
                 .Video(duration: 2, size: PixelDimensions(width: 320, height: 240), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil)
@@ -50,13 +46,13 @@ final class PreviewSenderLoomScreensTests: XCTestCase {
                 attrs.append(.Animated)
             }
             return attrs
-        }))
+        }
         let photo = URL(fileURLWithPath: "/tmp/photo.jpg")
         let mp4Gif = URL(fileURLWithPath: "/tmp/clip.mp4")
         let gif = URL(fileURLWithPath: "/tmp/anim.gif")
-        XCTAssertTrue(canCollagesFromUrl([mp4Gif, photo]))
-        XCTAssertTrue(canCollagesFromUrl([photo, mp4Gif]))
-        XCTAssertTrue(canCollagesFromUrl([gif, photo]))
-        XCTAssertTrue(canCollagesFromUrl([photo, gif]))
+        XCTAssertTrue(canCollagesFromUrl([mp4Gif, photo], fileAttributes: attrs))
+        XCTAssertTrue(canCollagesFromUrl([photo, mp4Gif], fileAttributes: attrs))
+        XCTAssertTrue(canCollagesFromUrl([gif, photo], fileAttributes: attrs))
+        XCTAssertTrue(canCollagesFromUrl([photo, gif], fileAttributes: attrs))
     }
 }

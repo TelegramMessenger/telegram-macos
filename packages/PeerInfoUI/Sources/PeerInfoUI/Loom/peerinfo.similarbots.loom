@@ -1,82 +1,91 @@
-title "PeerMedia.SimilarChannels"
+title "PeerMedia.SimilarBots"
 meta analytics = "peer_info.media.similar_bots"
 meta background = "clear"
 meta ready = "data"
 meta priority = "medium"
 
-import similarBots
+import peers
+import ui
+import account
 
 state inProfile = false
-state data = ["ready": false, "bots": nil, "isPremium": false, "plain": false, "palette": nil, "limit": 0] from similarBots.state()
+state peerId = ""
+state premium = false from account.isPremium()
+state premiumLimit = nil from account.config("recommended_channels_limit_premium")
+state plainList = false
+state profilePalette = nil
+state data = nil from peers.recommendedBots(peerId)
 
-on open(id) { similarBots.openChat(id) }
+on open(id) { ui.publish(id) }
 
-func premiumOffer(limit, linkColor) = map(similarBots.markdownRuns(l10n("Channel.Similar.Premium", limit)), run => [
-    "text": run.text,
-    ...(run.bold ? ["weight": "medium"] : [:]),
-    ...(run.linked ? ["link": "premium"] : [:]),
-    ...(run.linked && linkColor != nil ? ["color": linkColor] : [:])
-])
+func premiumOfferMarkdown(linkColor) = linkColor == nil ? ["weight": "medium"] : ["weight": "medium", "linkColor": linkColor]
+
+func botStatus(bot, presence) = bot.users == nil ? presence
+    : replace(l10nPlural("Peer.Status.Users", bot.users), str(bot.users), formatNumber(bot.users, 0))
 
 component ProfileBotRow(bot, palette, botPresence) {
+    PressRow(kind: .none) {
     HStack(spacing: 0) {
-        Image(bot.avatar).frame(width: 36, height: 36)
+        Picture(name: bot.avatar).frame(width: 36, height: 36)
         VStack(spacing: 1, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
                 if bot.verificationIcon { ZStack { Media("peerStatus:" + bot.id + ":left").frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
-                Text(bot.title).font(size: 14, weight: .medium).color(palette.text).lineLimit(1)
+                TintedLabel(text: bot.title, font: 14, ink: palette.text, weight: "medium").lineLimit(1)
                     .accessibility(bot.trust == "" ? "" : "\(bot.title), \(bot.trust)")
                 if bot.markWidth != nil { ZStack { Media("peerStatus:" + bot.id).frame(width: bot.markWidth, height: 16) }.padding(leading: 2, top: 1) }
             }
-            Text(bot.status ?? botPresence).font(.body).color(palette.status).lineLimit(1)
+            TintedLabel(text: botStatus(bot, botPresence), font: "body", ink: palette.status).lineLimit(1)
         }.padding(leading: 10)
         Spacer()
-    }.padding(h: rowInset, top: 2).frame(height: 49).fillWidth().pressColor("#00000000")
-        .onTap { emit("open", bot.id) }.id(bot.id)
+    }.padding(h: rowInset, top: 2).frame(height: 49).fillWidth()
+    }.fillWidth().onTap { emit("open", bot.id) }.id(bot.id)
 }
 
-ScrollView {
+ScrollPage(role: inProfile || profilePalette != nil ? "plain" : "page") {
     VStack(spacing: 0) {
-        let palette = data.palette
-        let plain = data.plain
+        let palette = profilePalette
+        let plain = plainList
         if data.ready && data.bots != nil {
             let botPresence = l10n("Presence.bot")
             let bots = filterEq(data.bots, "user", true)
             let total = count(bots)
             if total > 0 {
+                ProfileSurface(fill: palette == nil ? "card" : palette.background, shape: .cardBottom) {
                 VStack(spacing: 0) {
                     List(spacing: 0) {
                         for bot, index in bots key bot.id {
                             if palette == nil {
-                                PeerRow(id: bot.id, avatar: bot.avatar, title: bot.title, status: bot.status ?? botPresence,
+                                PeerRow(id: bot.id, avatar: bot.avatar, title: bot.title, status: botStatus(bot, botPresence),
                                     mark: bot.markWidth != nil ? "peerStatus:" + bot.id : "", markWidth: bot.markWidth ?? 0,
                                     leftMark: bot.verificationIcon ? "peerStatus:" + bot.id + ":left" : "", trust: bot.trust)
                             } else {
                                 ProfileBotRow(bot: bot, palette: palette, botPresence: botPresence)
                             }
                             if index < total - 1 || plain {
-                                Divider().color(palette == nil ? "separator" : palette.separator).padding(leading: 60, trailing: 14)
+                                TintedDivider(ink: palette == nil ? "separator" : palette.separator).padding(leading: 60, trailing: 14)
                             } else {
                                 Spacer().frame(height: 1)
                             }
                         }
-                    }
-                }.frame(maxWidth: 600).background(palette == nil ? "card" : palette.background)
-                    .cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip()
+                    }.frame(height: total * 50)
+                }.frame(maxWidth: 600)
+                }.frame(maxWidth: 600).clip()
             }
             SectionGap()
-            if !data.isPremium {
+            if !premium {
+                ProfileSurface(fill: palette == nil ? "card" : palette.background, shape: plain ? "rectangle" : "card") {
                 ZStack(alignment: .bottom) {
                     Spacer().frame(height: 0).fillWidth()
-                    Text(spans: premiumOffer(data.limit, palette.accent)).font(.body).color(palette == nil ? "text" : palette.text)
-                        .onLink { similarBots.showPremium() }.padding(h: rowInset, v: 12).id("premium")
+                    TintedLabel(text: l10n("Channel.Similar.Premium", premiumLimit ?? 0), font: "body", ink: palette == nil ? "text" : palette.text).markdown(premiumOfferMarkdown(palette.accent))
+
+                        .onLink { ui.publish("premium") }.padding(h: rowInset, v: 12).id("premium")
                     if plain {
-                        Divider().color(palette == nil ? "separator" : palette.separator).padding(h: rowInset)
+                        TintedDivider(ink: palette == nil ? "separator" : palette.separator).padding(h: rowInset)
                     }
-                }.frame(maxWidth: 600).background(palette == nil ? "card" : palette.background)
-                    .cornerRadius(plain ? 0 : 20).clip()
+                }.frame(maxWidth: 600)
+                }.frame(maxWidth: 600).clip()
                 SectionGap()
             }
         }
     }.fillWidth()
-}.background(inProfile || data.palette != nil ? "clear" : "background").fillHeight()
+}

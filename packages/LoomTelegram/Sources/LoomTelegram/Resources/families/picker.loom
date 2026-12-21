@@ -1,0 +1,189 @@
+let pickerSurfaceFills = ["card": "card", "clear": "clear", "blur": "#ffffff@0.45|card@0.35"]
+component CalendarPickerTitle(title) {
+    PlainButton {
+        HStack(spacing: 6) {
+            Label(text: title, role: .heading).lineLimit(1)
+            Icon(name: "theme:Icon_GeneralNext:accent")
+        }.pixelCenter()
+    }.pressScale(1.03).pressOpacity(1).accessibility(title, role: "button")
+}
+component CalendarMonthBar(title, weekdays, previous, next, selecting = false) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0, alignment: .center) {
+            HStack(spacing: 6, alignment: .center) {
+                Svg("""<svg viewBox="0 0 6 6" width="6" height="6"><path fill="currentColor" d="M0 0L6 3L0 6Z"/></svg>""").color(.secondary).frame(width: 6, height: 6).flipsForRightToLeft()
+                Text(title).font(size: 18, weight: "semibold").color(.text).lineLimit(1)
+            }.frame(height: 53).hoverColor("#00000000").ripple("#00000000").pressScale(1).pressOpacity(1)
+                .onTap { if !selecting { emit("chooseMonth") } }.hitThrough(selecting).accessibility(title, role: "button").id("year")
+            Spacer()
+            ZStack {
+                Svg("""<svg viewBox="0 0 18 18" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 12L9 5L16 12"/></svg>""").color(previous ? "text" : "secondary").frame(width: 18, height: 18)
+            }.frame(width: 49, height: 49).cornerRadius(24.5).clip().hoverColor("#00000000").ripple("track").pressOpacity(1).pressScale(1)
+                .onTap { if previous { emit("step", false) } }.onMenu { if previous { emit("edge", false) } }
+                .onLongPress { if previous { emit("edge", false) } }.disabled(!previous)
+                .accessibility(l10n("VoiceOver.Common.Back"), role: "button").id("previous").margin(h: 2)
+            ZStack {
+                Svg("""<svg viewBox="0 0 18 18" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 6L9 13L16 6"/></svg>""").color(next ? "text" : "secondary").frame(width: 18, height: 18)
+            }.frame(width: 49, height: 49).cornerRadius(24.5).clip().hoverColor("#00000000").ripple("track").pressOpacity(1).pressScale(1)
+                .onTap { if next { emit("step", true) } }.onMenu { if next { emit("edge", true) } }
+                .onLongPress { if next { emit("edge", true) } }.disabled(!next)
+                .accessibility(l10n("VoiceOver.Common.Next"), role: "button").id("next").margin(h: 2)
+        }.padding(leading: 31, trailing: 14).frame(height: 53).fillWidth()
+        HStack(spacing: 0, alignment: .top) {
+            for name, i in weekdays key i {
+                Text(name).font(size: 14).color(.secondary).textAlign(.center).frame(width: 53).lineLimit(1)
+            }
+        }.frame(height: 44)
+    }.frame(height: 97).fillWidth().background(.card)
+}
+component CalendarDialogFooter(select, selecting, clear, action, cancel) {
+    HStack(spacing: 4, alignment: .center) {
+        if select || selecting {
+            TextButton(title: action, size: 15, weight: "semibold", color: selecting ? "red" : "accent", hover: "chatListHover", highlight: "chatListHover", radius: 4, height: 36, padH: 36)
+                .opacity(selecting && !clear ? 0.5 : 1).disabled(selecting && !clear)
+                .onTap { if !selecting || clear { emit("calendarAction") } }.id("select")
+        }
+        Spacer()
+        TextButton(title: cancel, size: 15, weight: "semibold", color: "accent", hover: "chatListHover", highlight: "chatListHover", radius: 4, height: 36, padH: 36)
+            .onTap { emit("calendarCancel") }.id("cancel")
+    }.padding(h: 10).frame(height: 60).fillWidth().background(.card)
+}
+component CalendarHistoryDayCell(number, label, value, enabled = true, selected = false, inRange = false, today = false, preview = "", grayedOut = false) {
+    CalendarDayCell(number: number, label: label, value: value, enabled: enabled, selected: selected, inRange: inRange, today: today, preview: preview)
+}
+component CalendarMonthWheel(items, selected, id) {
+    let center = max(0, findIndex(items, item => item.value == selected))
+    ZStack {
+        VStack(spacing: 0) {
+            for distance in [-2, -1, 0, 1, 2] key distance {
+                let index = center + distance
+                let valid = index >= 0 && index < count(items)
+                let item = valid ? items[index] : nil
+                Text(item.title ?? "").font(size: abs(distance) == 2 ? 13 : 15).color(.text).lineLimit(1).textAlign(.center)
+                    .frame(width: 170, height: 44).opacity(distance == 0 ? 1 : abs(distance) == 1 ? 0.65 : 0.3)
+                    .pressOpacity(1).pressScale(1).hoverColor("#00000000").ripple("#00000000")
+                    .onTap { if valid { emit("wheelChoice", id, item.value) } }.disabled(!valid)
+                    .accessibility(item.title ?? "", role: "button").id(id + "." + str(index))
+            }
+        }
+        VStack(spacing: 0) {
+            Rect().background(.accent).frame(width: 170, height: 2)
+            Spacer()
+            Rect().background(.accent).frame(width: 170, height: 2)
+        }.frame(width: 170, height: 44).hitThrough()
+    }.frame(width: 170, height: 220).clip()
+        .onScroll { emit("wheelDelta", id, dy, precise) }
+        .onDrag {
+            if ended && count(items) > 0 {
+                let index = max(0, min(count(items) - 1, center - round(dy / 44)))
+                emit("wheelChoice", id, items[index].value)
+            }
+        }
+}
+component PickerShell(material, backing = "#ffffff", appearance = "") {
+    if material == "glass" {
+        ZStack {
+            Rect().fillWidth().fillHeight().glass(radius: 18, tintAlpha: 0, appearance: appearance, shadow: false, border: false).id("glass")
+            Rect().fillWidth().fillHeight().background(color(backing, opacity: 0.6)).cornerRadius(18, curve: "continuous").id("veil")
+        }.fillWidth().fillHeight()
+    } else if material == "menu" {
+        Rect().fillWidth().fillHeight().backdrop(material: "menu", tint: color(backing, opacity: 0.6), appearance: appearance).cornerRadius(18, curve: "continuous").id("menu")
+    } else if material == "plain" {
+        Rect().fillWidth().fillHeight().glass(radius: 18, tint: color(backing, opacity: 0.55), appearance: appearance, shadow: false, border: true, forceBlur: true).id("plain")
+    }
+}
+component PickerRim(material, dark = false) {
+    if material == "menu" {
+        Rect().fillWidth().fillHeight().cornerRadius(18, curve: "continuous").border(dark ? "#ffffff1a" : "#ffffff80", 1).hitThrough().accessibility(role: "none").aboveNatives().id("rim")
+    }
+}
+component PickerTabStrip(tabs, selected, position, floating = true, backing = "#ffffff", appearance = "", label = "", height = 56) {
+    ZStack {
+        if floating {
+            Rect().fillWidth().fillHeight()
+                .gradient(colors: [color(backing, opacity: 0), color(backing, opacity: 0.6), color(backing, opacity: 0.6)], angle: 90, stops: [0, 0.7, 1])
+                .cornerRadius(18, curve: "continuous")
+                .accessibility(role: "none").hitThrough().id("edge")
+        }
+        HStack(spacing: 0) {
+            Segments(titles: tabs, selected: selected, position: position, overlapping: true)
+                .glass(appearance: appearance)
+                .blocksPaging()
+                .id("tabs")
+                .onChange { emit("tabChange", newValue) }
+                .onTap { emit("tabTap") }
+        }.accessibility(label, role: "tabGroup")
+    }.fillWidth().frame(height: height).aboveNatives().id("strip")
+}
+component PickerTabsDock() {
+    ZStack(alignment: .bottom) {
+        slot pages {}
+        slot tabs {}
+    }.fillWidth().fillHeight()
+}
+component PickerPacksDock(tabbed = false) {
+    slot page(false) {}
+}
+component PickerPages(material) {
+    ZStack { content }.cornerRadius(material == "glass" ? 18 : 0, curve: "continuous").clip()
+}
+component PickerGlassPanel(kind = "picker", legacy = false) {
+    let radius = kind == "sidebar" ? (legacy ? 8 : 20) : 18
+    ZStack {
+        ZStack { content }.fillWidth().fillHeight().cornerRadius(radius, curve: "continuous").clip()
+    }.glass(radius: radius, tint: kind == "sidebar" ? "background" : "card", tintAlpha: 0.55, shadow: kind == "sidebar", border: true)
+}
+component PickerSurface(fill = "card", footer = false) {
+    ZStack { content }.background(pickerSurfaceFills[fill] ?? "card")
+}
+let pickerFillInks = ["tab": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabSoft": color(.surface, opacity: 0.65), "tabGlass": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabGlassSoft": color(light: "#858e99", dark: "#808080", opacity: 0.11), "selection": color(.text, opacity: 0.2)]
+component PickerFill(tone) {
+    Rect().fill(pickerFillInks[tone] ?? "clear").cornerRadius(999)
+}
+component PickerClip() {
+    ZStack { content }.cornerRadius(999).clip()
+}
+let pickerSearchFills = ["surface": color(.surface), "picker": color(.pickerSearch), "window": "clear", "tint": "#75757530", "tintMenu": color("#00000017", "#ffffff18")]
+component PickerSearchPill(fill = "surface") {
+    ZStack(alignment: .topLeading) {
+        if fill == "window" {
+            Rect().backdrop(material: "window", tint: "clear").frame(height: 30).fillWidth().cornerRadius(15)
+        }
+        if fill == "tint" || fill == "tintMenu" {
+            Rect().fill(pickerSearchFills[fill] ?? "clear").frame(height: 30).fillWidth().cornerRadius(15, curve: "continuous")
+            HStack(spacing: 0) { content }.frame(height: 30).fillWidth()
+        } else {
+            HStack(spacing: 0) { content }.frame(height: 30).fillWidth().background(pickerSearchFills[fill] ?? "clear").cornerRadius(15).clip()
+        }
+    }
+}
+component PickerBackdrop(material = "window", radius = 0) {
+    Rect().backdrop(material: material, tint: material == "window" ? "clear" : nil).cornerRadius(radius, curve: "continuous")
+}
+component PickerPremiumFill(radius = 20, shimmer = false) {
+    ZStack {
+        if shimmer {
+            Rect().fillWidth().fillHeight().gradient(type: "shimmer", colors: ["clear", "#ffffff4d"], static: true).accessibility(role: "none")
+        }
+        content
+    }.cornerRadius(radius).clip().gradient(colors: premiumGradient, angle: 0)
+}
+component PickerAddTile(image = "icon.stickersAddFeatured", loading = false) {
+    IconButtonFrame(image: image) {
+        ButtonLoading(loading: loading, color: "accent") {
+            Svg("""<svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 4V20M4 12H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>""").color(.accent).rasterize(true)
+        }
+    }.background(.surface).cornerRadius(10, curve: "continuous")
+}
+component ChoiceRing(side) {
+    Rect().frame(width: side, height: side).cornerRadius(side / 2).border(.background, 2).margin(leading: 2, top: 2)
+}
+component PickerActionRowFace(icon, iconWidth, iconHeight, title, color) {
+    ZStack(alignment: .leading) {
+        Picture(name: icon).frame(width: iconWidth, height: iconHeight).scale(x: 1, y: -1).margin(leading: 6)
+        Text(title).font(.row).color(color).lineLimit(1).padding(leading: 47, trailing: 10)
+    }.frame(height: 42).fillWidth().pressColor(.highlight)
+}
+component SharePanel(caption, destination, selected, link) {
+    slot body(["footer": false, "fieldInset": 10, "commentInset": 10, "commentMax": 180]) {}
+}

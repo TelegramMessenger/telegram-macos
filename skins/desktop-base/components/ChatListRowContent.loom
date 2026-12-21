@@ -1,0 +1,7 @@
+component ChatListRowContent(compact, height) {
+    if compact || height == 70 {
+        slot detailed {}
+    } else {
+        slot condensed {}
+    }
+}

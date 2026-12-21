@@ -2,6 +2,7 @@ import XCTest
 import SwiftSignalKit
 import TelegramCore
 @testable import StarsUI
+import TelegramUtils
 
 final class StarGiftTransferTests: XCTestCase {
     override class func setUp() {
@@ -24,5 +25,11 @@ final class StarGiftTransferTests: XCTestCase {
     func testFailedTransferIsReportedAsFailure() {
         XCTAssertEqual(outcomes(.fail(.generic)), [.failed(.generic)])
         XCTAssertEqual(outcomes(.fail(.disallowedStarGift)), [.failed(.disallowedStarGift)])
+    }
+
+    func testFreeTransfersSkipThePaymentForm() {
+        XCTAssertTrue(starGiftTransferIsPrepaid(nil))
+        XCTAssertTrue(starGiftTransferIsPrepaid(0))
+        XCTAssertFalse(starGiftTransferIsPrepaid(25))
     }
 }

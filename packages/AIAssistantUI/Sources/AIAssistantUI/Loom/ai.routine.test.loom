@@ -1,0 +1,71 @@
+test "private message hook with no scope" {
+    set(routine: ["kind": "hook", "event": "message_received", "title": "", "chats": nil])
+    tap("delete")
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"When a message arrives in a private chat\" will stop running.", "Delete"])
+}
+
+test "empty scope is still a private voice hook" {
+    set(routine: ["kind": "hook", "event": "voice_received", "title": "", "chats": []])
+    tap("delete")
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"When a voice message arrives in a private chat\" will stop running.", "Delete"])
+}
+
+test "one chat uses the singular" {
+    set(routine: ["kind": "hook", "event": "before_send", "title": "", "chats": [42]])
+    tap("delete")
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"Before you send a message in 1 chat\" will stop running.", "Delete"])
+}
+
+test "duplicate chat IDs still count as two" {
+    set(routine: ["kind": "hook", "event": "chat_opened", "title": "", "chats": [42, 42]])
+    tap("delete")
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"When you open 2 chats\" will stop running.", "Delete"])
+}
+
+test "group join with three chat IDs" {
+    set(routine: ["kind": "hook", "event": "member_joined", "title": "", "chats": [1, 2, 3]])
+    tap("delete")
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"When someone joins 3 chats\" will stop running.", "Delete"])
+}
+
+test "unknown hook keeps the event text" {
+    set(routine: ["kind": "hook", "event": "unknown/🤖", "title": "", "chats": [42]])
+    tap("delete")
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"unknown/🤖\" will stop running.", "Delete"])
+}
+
+test "custom hook title keeps spaces and emoji" {
+    set(routine: ["kind": "hook", "event": "message_received", "title": "  名前 👩🏽‍💻  ", "chats": [42]])
+    tap("delete")
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"  名前 👩🏽‍💻  \" will stop running.", "Delete"])
+}
+
+test "untitled schedule" {
+    set(routine: ["kind": "schedule", "event": "", "title": "", "chats": nil])
+    tap("delete")
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Routine", "\"Routine\" will stop running.", "Delete"])
+}
+
+test "named watch" {
+    set(routine: ["kind": "watch", "event": "", "title": "Check reports", "chats": nil])
+    tap("delete")
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Routine", "\"Watch Check reports\" will stop running.", "Delete"])
+}
+
+test "schedule rows open the interval menu and the date picker" {
+    tap("repeat")
+    expectCall("ui.menu", count: 1)
+    tap("next_run")
+    expectCall("ui.pickDate", args: ["nextPicked", 1765861200, "Next Run", "Done", 60], count: 1)
+}
+
+test "save sends the routine once while saving" {
+    tap("save")
+    expectCall("ai.saveRoutine", count: 1)
+    expect(element("save").disabled)
+    tap("save")
+    expectCall("ai.saveRoutine", count: 1)
+    set(name: "")
+    tap("save")
+    expectCall("ui.shake", args: ["title"], count: 1)
+}

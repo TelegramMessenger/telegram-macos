@@ -53,16 +53,15 @@ public struct CaptionResampler {
         guard count > 0 else {
             return []
         }
+        let bytes = [UInt8](data)
+        precondition(bytes.count >= count * 2)
         var output = [Float](repeating: 0, count: count)
-        data.withUnsafeBytes { raw in
-            guard let source = raw.bindMemory(to: Int16.self).baseAddress else {
-                return
-            }
-            output.withUnsafeMutableBufferPointer { destination in
-                vDSP_vflt16(source, 1, destination.baseAddress!, 1, vDSP_Length(count))
-                var scale = Float(1) / Float(32_768)
-                vDSP_vsmul(destination.baseAddress!, 1, &scale, destination.baseAddress!, 1, vDSP_Length(count))
-            }
+        let scale = Float(1) / Float(32_768)
+        var byteIndex = 0
+        for index in output.indices {
+            let sample = Int16(bitPattern: UInt16(bytes[byteIndex]) | UInt16(bytes[byteIndex + 1]) << 8)
+            output[index] = Float(sample) * scale
+            byteIndex += 2
         }
         return output
     }
@@ -86,39 +85,47 @@ public struct CaptionResampler {
             }
             let count = (self.pending.count - taps) / self.factor + 1
             var output = [Float](repeating: 0, count: count)
-            self.pending.withUnsafeBufferPointer { input in
-                self.filter.withUnsafeBufferPointer { filter in
-                    output.withUnsafeMutableBufferPointer { destination in
-                        vDSP_desamp(input.baseAddress!, vDSP_Stride(self.factor), filter.baseAddress!, destination.baseAddress!, vDSP_Length(count), vDSP_Length(taps))
-                    }
-                }
-            }
+            vDSP_desamp(self.pending, vDSP_Stride(self.factor), self.filter, &output, vDSP_Length(count), vDSP_Length(taps))
             self.pending.removeFirst(count * self.factor)
             return output
         }
         var output: [Float] = []
         output.reserveCapacity(Int(Double(samples.count) / self.step) + 2)
-        self.pending.withUnsafeBufferPointer { input in
-            self.filter.withUnsafeBufferPointer { filter in
-                while true {
-                    let base = Int(self.position)
-                    guard base + taps + 1 <= input.count else {
-                        break
-                    }
-                    var first: Float = 0
-                    var second: Float = 0
-                    vDSP_dotpr(input.baseAddress! + base, 1, filter.baseAddress!, 1, &first, vDSP_Length(taps))
-                    vDSP_dotpr(input.baseAddress! + base + 1, 1, filter.baseAddress!, 1, &second, vDSP_Length(taps))
-                    let fraction = Float(self.position - Double(base))
-                    output.append(first + (second - first) * fraction)
-                    self.position += self.step
-                }
+        var window: [Float] = []
+        while true {
+            let base = Int(self.position)
+            guard base + taps + 1 <= self.pending.count else {
+                break
             }
+            let first = CaptionResampler.dot(self.pending, from: base, self.filter, window: &window)
+            let second = CaptionResampler.dot(self.pending, from: base + 1, self.filter, window: &window)
+            let fraction = Float(self.position - Double(base))
+            output.append(first + (second - first) * fraction)
+            self.position += self.step
         }
         let consumed = min(Int(self.position), self.pending.count)
         self.pending.removeFirst(consumed)
         self.position -= Double(consumed)
         return output
+    }
+
+    static func dot(_ signal: [Float], from start: Int, _ filter: [Float], window: inout [Float]) -> Float {
+        precondition(start >= 0 && start + filter.count <= signal.count)
+        if #available(macOS 10.15, *) {
+            return vDSP.dot(signal[start ..< start + filter.count], filter)
+        }
+        return CaptionResampler.dotThroughWindow(signal, from: start, filter, window: &window)
+    }
+
+    static func dotThroughWindow(_ signal: [Float], from start: Int, _ filter: [Float], window: inout [Float]) -> Float {
+        precondition(start >= 0 && start + filter.count <= signal.count)
+        if window.count != filter.count {
+            window = [Float](repeating: 0, count: filter.count)
+        }
+        window.replaceSubrange(0 ..< filter.count, with: signal[start ..< start + filter.count])
+        var result: Float = 0
+        vDSP_dotpr(window, 1, filter, 1, &result, vDSP_Length(filter.count))
+        return result
     }
 
     public static func rms(_ samples: [Float]) -> Float {

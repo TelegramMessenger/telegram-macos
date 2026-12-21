@@ -1,5 +1,3 @@
-import Foundation
-import CoreGraphics
 
 /// Pre-renders complex atoms (fractions, radicals, etc.) as MTDisplay objects during tokenization
 class MTDisplayPreRenderer {
@@ -56,24 +54,5 @@ class MTDisplayPreRenderer {
         case .script, .scriptOfScript:
             return .scriptOfScript
         }
-    }
-
-    // MARK: - Helper Methods
-
-    /// Pre-render a simple math list without width constraints
-    /// Used for rendering content inside fractions, radicals, etc.
-    func renderMathList(_ mathList: MTMathList?, style renderStyle: MTLineStyle? = nil, cramped renderCramped: Bool? = nil) -> MTDisplay? {
-        guard let mathList = mathList else { return nil }
-
-        let actualStyle = renderStyle ?? style
-        let actualCramped = renderCramped ?? cramped
-
-        return MTTypesetter.createLineForMathList(
-            mathList,
-            font: font,
-            style: actualStyle,
-            cramped: actualCramped,
-            spaced: false
-        )
     }
 }

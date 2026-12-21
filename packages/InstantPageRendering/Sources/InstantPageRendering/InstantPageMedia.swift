@@ -1,20 +1,8 @@
-import Cocoa
-import IdentifiedEquatable
-import Localization
-import TelegramUtils
-import TelegramTheme
+import Strings
 import Postbox
 import TelegramCore
-import SwiftSignalKit
-import RangeSet
 
-import TGUIKit
-import TelegramContext
-import AudioPlayerCore
-
-
-
-public struct InstantPageMedia: ValueEquatable, Identifiable {
+public struct InstantPageMedia: ValueEquatable {
     public let index: Int
     public let media: Media
     public let webpage:TelegramMediaWebpage

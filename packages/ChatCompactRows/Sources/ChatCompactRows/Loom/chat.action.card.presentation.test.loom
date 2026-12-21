@@ -1,0 +1,49 @@
+test "Suggested photo centers the measured caption and footer behind its whole-card hit frame" {
+    handle("place", args: [["kind": "suggestPhoto", "width": 200, "side": 100, "info": ["w": 149.5, "h": 32.5],
+                            "button": ["w": 35.25, "h": 15.5], "buttonHeight": 30]])
+    expect(layout.picture == ["x": 50, "y": 10, "w": 100, "h": 100])
+    expect(layout.text == ["x": 25, "y": 120, "w": 149.5, "h": 32.5])
+    expect(layout.button == ["x": 72, "y": 162.5, "w": 56, "h": 30])
+    expect(layout.label == ["x": 82, "y": 169.5, "w": 35.25, "h": 15.5])
+    expect(layout.radius == 15)
+}
+
+test "Wallpaper CTA and pending upload keep their separate geometry" {
+    handle("place", args: [["kind": "wallpaper", "width": 200, "side": 100, "button": ["w": 110.01, "h": 15], "buttonHeight": 30]])
+    expect(layout.text == nil && layout.progress == nil)
+    expect(layout.button == ["x": 34, "y": 120, "w": 131, "h": 30])
+    expect(layout.label == ["x": 44, "y": 127, "w": 110.01, "h": 15])
+    handle("place", args: [["kind": "wallpaper", "width": 200, "side": 100, "upload": ["w": 141, "h": 21]]])
+    expect(layout.text == ["x": 29, "y": 120, "w": 141, "h": 21])
+    expect(layout.progress == ["x": 80, "y": 40, "w": 40, "h": 40])
+    expect(layout.button == nil && layout.label == nil)
+}
+
+test "Community action preserves narrow-image and long-title rounding" {
+    handle("place", args: [["kind": "community", "width": 201.25, "side": 80, "info": ["w": 199, "h": 44],
+                            "button": ["w": 201.1, "h": 19], "buttonHeight": 30]])
+    expect(layout.picture == ["x": 60, "y": 10, "w": 80, "h": 80])
+    expect(layout.text == ["x": 1, "y": 100, "w": 199, "h": 44])
+    expect(layout.button == ["x": -11, "y": 154, "w": 222, "h": 30])
+    expect(layout.label == ["x": -1, "y": 159, "w": 201.1, "h": 19])
+}
+
+test "An unusable label refuses the corresponding visible card plan" {
+    handle("place", args: [["kind": "community", "width": 200, "side": 80, "info": [:], "button": ["w": 40, "h": 15], "buttonHeight": 30]])
+    expect(layout == nil)
+    handle("place", args: [["kind": "wallpaper", "width": 200, "side": 100, "upload": ["w": 0, "h": 15]]])
+    expect(layout == nil)
+    handle("place", args: [["kind": "suggestPhoto", "width": 200, "side": 100]])
+    expect(layout == nil)
+}
+
+test "Action card captions have a measured width and leave space for the correct footer" {
+    handle("labels", args: [["kind": "suggestPhoto", "text": "Photo", "blur": true]])
+    expect(layout.info == [["text": "Photo", "size": 13, "weight": "regular"]])
+    expect(layout.width == 160 && layout.height == 170 && layout.ink == "white")
+    handle("labels", args: [["kind": "community", "text": "Group"]])
+    expect(layout.width == 180 && layout.height == 154 && layout.ink == "underSelectedColor")
+    handle("labels", args: [["kind": "wallpaper", "incoming": true, "forBoth": true, "installed": true]])
+    expect(layout.info == nil && layout.height == 160)
+    expect(layout.button[0].text == "Remove")
+}

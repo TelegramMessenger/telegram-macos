@@ -1,0 +1,72 @@
+test "saved tones pass the original file IDs to the picker" {
+    set(sounds: ["ready": true, "tone": "cloud.7", "cloud": [
+        ["id": "cloud.7", "fileName": "Night.m4a"], ["id": "cloud.8", "fileName": nil, "voice": true]
+    ], "maxSavedCount": 2])
+    expect(element("cloud.7").exists && element("cloud.8").exists)
+    expect(!element("upload").exists)
+    tap("cloud.8")
+    expectCall("notifications.setTone", args: [["kind": "app"], "cloud.8"])
+}
+
+test "saved tone titles: file name, unnamed voice, unnamed file and empty name" {
+    set(sounds: ["ready": true, "tone": "default", "cloud": [
+        ["id": "cloud.1", "fileName": "Night.m4a"], ["id": "cloud.2", "fileName": nil, "voice": true], ["id": "cloud.3", "fileName": nil, "voice": false], ["id": "cloud.4", "fileName": "", "voice": false]
+    ], "maxSavedCount": 10])
+    expect(element("cloud.1").text == "Night")
+    expect(element("cloud.2").text == "Voice Message")
+    expect(element("cloud.3").text == "#")
+    expect(element("cloud.4").text == "")
+}
+
+test "unsaved legacy alerts and classic tones select their bundled rows" {
+    set(sounds: ["tone": "cloud.5078299559046677219", "toneLegacy": ["category": "modern", "index": 11, "saved": false]])
+    expect(selectedTone() == "modern.11")
+    set(sounds: ["tone": "cloud.5078299559046677207", "toneLegacy": ["category": "classic", "index": 7, "saved": false]])
+    expect(selectedTone() == "classic.7")
+}
+
+test "a saved, unknown or out-of-range cloud tone keeps its exact file id" {
+    set(sounds: ["tone": "cloud.5078299559046677200", "toneLegacy": ["category": "classic", "index": 0, "saved": true]])
+    expect(selectedTone() == "cloud.5078299559046677200")
+    set(sounds: ["tone": "cloud.5032932652722685163", "toneLegacy": ["category": "modern", "index": 100, "saved": false]])
+    expect(selectedTone() == "cloud.5032932652722685163")
+    set(sounds: ["tone": "cloud.9007199254740993"])
+    expect(selectedTone() == "cloud.9007199254740993")
+}
+
+test "an unavailable uploaded tone falls back only after the list arrives" {
+    set(sounds: ["tone": "cloud.9007199254740993", "cloud": nil])
+    expect(!missingTone("cloud.9007199254740993"))
+    set(sounds: ["tone": "cloud.9007199254740993", "cloud": [["id": "cloud.9007199254740992"]]], pendingUpload: "cloud.9007199254740993")
+    expect(!missingTone("cloud.9007199254740993"))
+    set(pendingUpload: "")
+    expect(missingTone("cloud.9007199254740993"))
+    set(sounds: ["tone": "cloud.9007199254740993", "cloud": [["id": "cloud.9007199254740993"]]])
+    expect(!missingTone("cloud.9007199254740993"))
+}
+
+test "a tone is called by its file name without the extension" {
+    set(sounds: ["ready": true, "tone": "default", "maxSavedCount": 20, "cloud": [
+        ["id": "cloud.0", "fileName": "a.b.m4a", "voice": true], ["id": "cloud.1", "fileName": "a..m4a", "voice": true], ["id": "cloud.2", "fileName": "Ünï.m4a", "voice": true], ["id": "cloud.3", "fileName": ".m4a", "voice": true], ["id": "cloud.4", "fileName": "..m4a", "voice": true], ["id": "cloud.5", "fileName": "a.", "voice": true], ["id": "cloud.6", "fileName": "plain", "voice": true], ["id": "cloud.7", "fileName": "Dr. No", "voice": true], ["id": "cloud.8", "fileName": "Song 1.5 mix", "voice": true], ["id": "cloud.9", "fileName": "12.30", "voice": true], ["id": "cloud.10", "fileName": "a/.m4a", "voice": true]
+    ]])
+    expect(element("cloud.0").text == "a.b")
+    expect(element("cloud.1").text == "a.")
+    expect(element("cloud.2").text == "Ünï")
+    expect(element("cloud.3").text == ".m4a")
+    expect(element("cloud.4").text == "..m4a")
+    expect(element("cloud.5").text == "a.")
+    expect(element("cloud.6").text == "plain")
+    expect(element("cloud.7").text == "Dr. No")
+    expect(element("cloud.8").text == "Song 1.5 mix")
+    expect(element("cloud.9").text == "12")
+    expect(element("cloud.10").text == "a/.m4a")
+}
+
+test "a chat category or reaction tone shows the cloud default as Default, the app tone keeps its bundled row" {
+    set(categoryTone: true, sounds: ["ready": true, "tone": "cloud.5078299559046677200", "defaultCloud": "cloud.5078299559046677200", "toneLegacy": ["category": "modern", "index": 0, "saved": false], "cloud": [], "maxSavedCount": 5])
+    expect(selectedTone() == "default")
+    set(categoryTone: false)
+    expect(selectedTone() == "modern.0")
+    set(categoryTone: true, sounds: ["ready": true, "tone": "modern.3", "defaultCloud": "cloud.5078299559046677200", "toneLegacy": nil, "cloud": [], "maxSavedCount": 5])
+    expect(selectedTone() == "modern.3")
+}

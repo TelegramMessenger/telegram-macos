@@ -6,33 +6,105 @@ meta closeButton = true
 meta width = 340
 meta height = 300
 meta returnKey = "primary"
+meta closable = "canClose"
 meta analytics = "gifts.sale"
 
-import starGiftSell
+import format
+import account
+import app
+import gifts
 import ui
 import text
 
+import "./stars.amounts.loom"
+
 state amountText = ""
+state sale = ["title": "", "tonOnly": false, "prices": nil]
+state tonRate = nil from account.config("ton_usd_rate")
+state starRate = nil from account.config("star_usd_rate")
+state starsMin = nil from account.config("stars_stargift_resale_amount_min")
+state starsMax = nil from account.config("stars_stargift_resale_amount_max")
+state tonMin = nil from account.config("ton_stargift_resale_amount_min")
+state tonMax = nil from account.config("ton_stargift_resale_amount_max")
+state starsCommission = nil from account.config("stars_stargift_resale_commission_permille")
+state tonCommission = nil from account.config("ton_stargift_resale_commission_permille")
 state currency = "stars"
 state restrictsTrading = false
-state isUpdating = false
+state initialized = false
 state submitted = false
-state floorPrice = nil from starGiftSell.floorPrice()
+state confirmsListing = false
+state notice = ""
+state canClose = true
+state floorPrice = nil from gifts.resaleFloor(sale.title)
 state button = ["title": "Star.Nft.Sell.Button.Sell", "enabled": true, "destructive": false]
+
+func needsTon(item, restricted) = !restricted && item.addressOwner == true
+func defaultCurrency(item, restricted) = !restricted && (needsTon(item, restricted) || item.tonOnly == true) ? "ton" : "stars"
+func onchainCommission(fee) = (10000 - min(10000, max(0, fee ?? 200))) / 10000.0
+func tonUsd() = tonRate ?? 3.0
+func commissionFor(ton) = !ton ? (starsCommission ?? 800) / 1000.0
+    : needsTon(sale, restrictsTrading) ? onchainCommission(sale.feeBps) : (tonCommission ?? 800) / 1000.0
 
 func buttonFor(updating) = [
     "title": updating ? "Star.Nft.Sell.Button.Update" : "Star.Nft.Sell.Button.Sell",
     "enabled": true,
-    "destructive": false
+    "destructive": false,
+    "loading": submitted
 ]
+func filterTonInput(raw) {
+    let kept = join(regexFindAll(raw, "[0-9.,]+", 4096) ?? [], "")
+    let whole = regexExtract(kept, "^[0-9]*") ?? ""
+    let fraction = join(regexFindAll(substring(kept, count(whole) + 1), "[0-9]+", 4096) ?? [], "")
+    return count(whole) == count(kept) ? whole : whole + "." + substring(fraction, 0, min(2, count(fraction)))
+}
+func starsPrice(ton) {
+    let stars = floor(ton * tonUsd() / 0.013)
+    return stars < 9200000000000000000 ? str(stars) : ""
+}
+func tonPrice(stars) {
+    let ton = round(stars * 0.013 / tonUsd() * 100) / 100
+    return str(ton) + (ton == floor(ton) && ton < 1000000000000000 ? ".0" : "")
+}
+func convertPrice(raw, fromCurrency) {
+    let value = parseDouble(raw)
+    return value == nil || value < 0 || tonUsd() <= 0 ? "" : fromCurrency == "ton" ? starsPrice(value) : tonPrice(value)
+}
+func noticeText() = notice == "listed" ? l10n("Gift.Resale.SetSuccess") : notice == "priceUpdated" ? l10n("Gift.Resale.PriceUpdate") : ""
+
+func tonInputText(nanotons) = formatUnits(nanotons, 9, 9, 0, ".", "")
+
+func quoteFor(raw, saleCurrency) {
+    let ton = saleCurrency == "ton"
+    let value = text.double(raw) ?? 0
+    let minimum = ton ? (tonMin ?? 10000000) / 1000000000 : (starsMin ?? 125)
+    let maximum = ton ? (tonMax ?? 1000000000000000) / 1000000000 : (starsMax ?? 100000)
+    let amount = ton ? entryNanotons(substring(raw, 0, 1) == "." ? "0" + raw : raw) : parseInt(raw)
+    let commission = commissionFor(ton)
+    let projected = floor(value * commission * (ton ? 1000000000 : 1))
+    let percent = round(commission * 10000) / 100
+    return [
+        "amount": amount != nil && amount > 0 && value >= minimum && value <= maximum ? amount : nil,
+        "usd": fiatEstimate(value, ton ? tonUsd() : (starRate ?? 0.013)),
+        "proceeds": value <= 0 ? (floor(percent) == percent ? fixed(percent, 0) : format.double(percent)) + "%"
+            : ton ? tonCurrencyText(projected) + " TON" : starsCountText(projected)
+    ]
+}
 
 on appear() {
-    button = buttonFor(isUpdating)
+    button = buttonFor(sale.prices != nil)
+    if !initialized {
+        initialized = true
+        currency = defaultCurrency(sale, restrictsTrading)
+        let initialAmount = first(filter(sale.prices ?? [], price => price.currency == currency)).amount
+        if amountText == "" && initialAmount != nil {
+            amountText = currency == "ton" ? tonInputText(initialAmount) : str(initialAmount)
+        }
+    }
 }
 
 on input(id, raw) {
     if id == "amount" {
-        let filtered = currency == "ton" ? starGiftSell.filterTonInput(raw) : text.digits(raw)
+        let filtered = currency == "ton" ? filterTonInput(raw) : text.digits(raw)
         if filtered != amountText {
             amountText = filtered
         }
@@ -46,56 +118,81 @@ on submit(id) {
 }
 
 on toggle(id) {
-    if id == "onlyTon" && !restrictsTrading {
+    if id == "onlyTon" && !restrictsTrading && !needsTon(sale, restrictsTrading) {
         let previous = currency
         currency = previous == "ton" ? "stars" : "ton"
-        amountText = starGiftSell.convert(amountText, previous)
+        amountText = convertPrice(amountText, previous)
     }
 }
 
 on primary() {
     if !submitted {
-        let quote = starGiftSell.quote(amountText, currency)
+        let quote = quoteFor(amountText, currency)
         if quote.amount == nil {
             ui.shake("amount")
+        } else if confirmsListing {
+            ui.confirmGiftSale("save", quote.amount, currency)
         } else {
-            submitted = true
-            ui.done(["amount": quote.amount, "currency": currency])
+            emit("save", quote.amount, currency)
         }
     }
 }
 
-ScrollView {
-    VStack(spacing: 0, alignment: .leading) {
-        let quote = starGiftSell.quote(amountText, currency)
-        Header(text: l10n("Star.Nft.Sell.Header"))
-        VStack(spacing: 0, alignment: .leading) {
-            HStack(spacing: 0, alignment: .center) {
-                HStack(spacing: 0, alignment: .center) {
-                    Media(currency == "ton" ? "starGiftSell:ton" : "starGiftSell:star").frame(width: 20, height: 20).id("currencyIcon")
-                }.padding(leading: 11, trailing: 8)
-                TextField(l10n("Fragment.Star.AmountPlaceholder"), text: $amountText)
-                    .color(quote.amount == nil ? "red" : "text")
-                    .id("amount").fillWidth()
-                    .onChange { emit("input", "amount", amountText) }
-                    .onTap { emit("submit", "amount") }
-                if quote.usd != "" {
-                    Text(quote.usd).font(.subheadline).color(.secondary).lineLimit(1).padding(leading: 8, trailing: 10).priority(1).id("usd")
-                }
-            }.pixelCenter("round").frame(height: 40).background(.card).cornerRadius(10, curve: "continuous").clip().fillWidth()
-        }.padding(h: pageInset).fillWidth().id("inputCard")
-        Footer(text: l10n("Star.Nft.Sell.Info", quote.proceeds)).id("commission")
-        if !restrictsTrading {
-            SectionGap()
-            Card {
-                SwitchRow(title: l10n("Star.Sell.Ton.OnlyAccept"), on: currency == "ton", id: "onlyTon")
+on save(amount, saleCurrency) {
+    if !submitted {
+        submitted = true
+        canClose = false
+        button = buttonFor(sale.prices != nil)
+        try {
+            await gifts.listForSale(amount, saleCurrency)
+            ui.done()
+            if noticeText() != "" { ui.toast(noticeText()) }
+        } catch err {
+            submitted = false
+            canClose = true
+            button = buttonFor(sale.prices != nil)
+            if err != "failed" && err != "cancelled" && err.tooEarly != nil {
+                ui.toast(l10n("Gift.Resale.Unavailable.Text", app.fullDate(err.tooEarly)))
             }
-            Footer(text: l10n("Star.Sell.Ton.Description")).id("tonDesc")
         }
-        if floorPrice != nil {
-            SectionGap().frame(height: 10)
-            Footer(text: l10n("Star.Nft.Sell.Floor", l10n("Star.List.Item.Count_other", floorPrice))).id("floorPrice")
-        }
-        SectionGap()
-    }.fillWidth()
-}.background(.background).fillHeight()
+    }
+}
+
+on close() {
+    if !submitted { ui.done() }
+}
+
+Surface(role: .page) {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            let quote = quoteFor(amountText, currency)
+            Header(text: l10n(currency == "ton" ? "Star.Nft.Sell.Header.Ton" : "Star.Nft.Sell.Header"))
+            VStack(spacing: 0, alignment: .leading) {
+                GiftSellAmountBox {
+                    HStack(spacing: 0, alignment: .center) {
+                        Media(currency == "ton" ? "lottie:ton_logo:loop" : "lottie:star_currency_new:loop").frame(width: 20, height: 20).id("currencyIcon")
+                    }.padding(leading: 11, trailing: 8)
+                    AmountInputField(placeholder: l10n(currency == "ton" ? "Star.Nft.Sell.Placeholder.Ton" : "Fragment.Star.AmountPlaceholder"), text: $amountText, id: "amount", over: quote.amount == nil)
+                        .onChange { emit("input", "amount", amountText) }
+                        .onTap { emit("submit", "amount") }
+                    if quote.usd != "" {
+                        GiftSellFiatLabel(text: quote.usd).padding(leading: 8, trailing: 10).priority(1).id("usd")
+                    }
+                }.fillWidth()
+            }.padding(h: pageInset).fillWidth().id("inputCard")
+            Footer(text: l10n("Star.Nft.Sell.Info", quote.proceeds)).id("commission")
+            if !restrictsTrading {
+                SectionGap()
+                Card {
+                    SwitchRow(title: l10n("Star.Sell.Ton.OnlyAccept"), on: currency == "ton", id: "onlyTon", enabled: !needsTon(sale, restrictsTrading))
+                }
+                Footer(text: l10n("Star.Sell.Ton.Description")).id("tonDesc")
+            }
+            if floorPrice != nil {
+                SectionGap().frame(height: 10)
+                Footer(text: l10n("Star.Nft.Sell.Floor", l10n("Star.List.Item.Count_other", floorPrice))).id("floorPrice")
+            }
+            SectionGap()
+        }.fillWidth()
+    }.fillHeight()
+}

@@ -1,0 +1,16 @@
+test "search focus follows the parent media panel" {
+    handle("savedToggleSearch")
+    expect(search.active)
+    handle("savedEditSearch", args: [true, "alice", true])
+    expect(search.query == "alice")
+    expect(search.responder)
+    handle("savedToggleSearch")
+    expect(!search.active)
+    expect(search.query == "")
+}
+
+test "saved chat results use the raw peer names" {
+    expect(searchTitle(["user": ["firstName": "Alice", "lastName": "Lee"]]) == "Alice Lee")
+    expect(searchTitle(["user": ["firstName": "", "phone": "123"]]) == "123")
+    expect(searchTitle(["title": "Group"]) == "Group")
+}

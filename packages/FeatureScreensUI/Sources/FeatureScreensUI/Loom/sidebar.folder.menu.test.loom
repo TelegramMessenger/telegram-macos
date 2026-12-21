@@ -1,0 +1,26 @@
+test "all chats opens the folder editor" {
+    handle("menu", args: [["all": true]])
+    expect(count(items) == 1 && items[0].id == "editFolders")
+}
+
+test "a shared folder offers actions in order" {
+    handle("menu", args: [["all": false, "shared": true, "plain": true, "unread": 5, "muted": false]])
+    expect(count(items) == 7)
+    expect(items[0].id == "edit")
+    expect(items[1].id == "addChats")
+    expect(items[2].id == "markRead")
+    expect(items[3].id == "mute")
+    expect(items[4].id == "share")
+    expect(items[5].separator)
+    expect(items[6].id == "delete")
+    expect(items[6].destructive)
+}
+
+test "category folders omit mute and empty unread actions" {
+    handle("menu", args: [["all": false, "shared": false, "plain": false, "unread": 0, "muted": false]])
+    expect(count(items) == 4)
+    expect(items[0].id == "edit")
+    expect(items[1].id == "addChats")
+    expect(items[2].separator)
+    expect(items[3].id == "delete")
+}

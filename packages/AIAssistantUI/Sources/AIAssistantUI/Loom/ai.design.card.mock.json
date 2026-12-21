@@ -1,0 +1,8 @@
+{
+  "state": {"card": {"screen": "chatlist.list", "title": "Chat list", "request": "Make the rows more compact", "summary": "Compact rows", "version": 2, "versions": 3, "canUndo": true, "canRedo": false, "error": "", "revision": 4}},
+  "width": 380,
+  "scenarios": {
+    "original": {"state": {"card": {"screen": "chatlist.list", "title": "", "request": "", "summary": "", "version": 0, "versions": 1, "canUndo": false, "canRedo": false, "error": "", "revision": 0}}},
+    "error": {"state": {"card": {"screen": "chatlist.list", "title": "Chat list", "request": "Use a darker header", "summary": "", "version": 1, "versions": 2, "canUndo": true, "canRedo": true, "error": "The screen didn't compile: unknown colour darkHeader.", "revision": 2}}}
+  }
+}

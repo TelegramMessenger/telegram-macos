@@ -4,10 +4,9 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import Postbox
-import TGUIKit
-import InputDataUI
+import LoomAppKit
+import InputDataUI; import FeatureNavigation
 import InAppSettings
-import Localization
 
 final class BrowserEmojiStatusAction {
     enum Failure: String, Error {
@@ -23,12 +22,8 @@ final class BrowserEmojiStatusAction {
         let duration: Int32?
 
         func expirationDate(timestamp: Int32) -> Result<Int32?, Failure> {
-            guard let duration, duration != 0 else {
-                return .success(nil)
-            }
-            guard let date = Int32(exactly: Int64(timestamp) + Int64(duration)) else {
-                return .failure(.invalidDuration)
-            }
+            guard let duration, duration != 0 else { return .success(nil) }
+            guard let date = Int32(exactly: Int64(timestamp) + Int64(duration)) else { return .failure(.invalidDuration) }
             return .success(date)
         }
     }
@@ -47,208 +42,124 @@ final class BrowserEmojiStatusAction {
             } else {
                 integer = nil
             }
-            guard let integer, integer >= 0, let seconds = Int32(exactly: integer) else {
-                return .failure(.invalidDuration)
-            }
+            guard let integer, integer >= 0, let seconds = Int32(exactly: integer) else { return .failure(.invalidDuration) }
             duration = seconds == 0 ? nil : seconds
         }
         let parameters = Parameters(fileId: fileId, duration: duration)
-        switch parameters.expirationDate(timestamp: timestamp) {
-        case .success:
-            return .success(parameters)
-        case let .failure(error):
-            return .failure(error)
-        }
+        return parameters.expirationDate(timestamp: timestamp).map { _ in parameters }
     }
 
-    private final class Request {
-        private enum Phase {
-            case loading
-            case prompt
-            case applying
-            case settings
-            case finished
-        }
+    private enum Phase {
+        case loading, prompt, applying, settings, finished
+    }
 
+    private final class Request: BrowserPageRequest<Phase> {
         private let context: any AccountContextProtocol
         private let bot: Peer
         private let parameters: Parameters
-        private weak var window: Window?
-        private let canPresent: () -> Bool
         private let completion: (Failure?) -> Void
         private let finished: (Request) -> Void
-        private let disposable = MetaDisposable()
-        private var phase = Phase.loading
-        private var cancelled = false
-        private var dismissPrompt: (() -> Void)?
 
         init(context: any AccountContextProtocol, bot: Peer, parameters: Parameters, window: Window, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void, finished: @escaping (Request) -> Void) {
-            self.context = context
-            self.bot = bot
-            self.parameters = parameters
-            self.window = window
-            self.canPresent = canPresent
-            self.completion = completion
-            self.finished = finished
+            self.parameters = parameters; self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
+            super.init(window: window, canPresent: canPresent, phase: .loading, terminalPhase: .finished)
         }
 
-        func cancel() {
-            self.cancelled = true
-            self.phase = .finished
-            self.disposable.dispose()
-            let dismiss = self.dismissPrompt
-            self.dismissPrompt = nil
-            dismiss?()
-        }
-
-        private func isCurrent(_ phase: Phase) -> Bool {
-            guard self.phase == phase else { return false }
-            guard self.canPresent(), self.window != nil else {
-                self.cancel()
-                self.finished(self)
-                return false
-            }
-            return !self.cancelled && self.phase == phase
-        }
+        override func requestDidFinish() { finished(self) }
 
         private func finish(_ error: Failure?, openPremium: Bool = false) {
-            guard self.phase != .finished else { return }
-            self.phase = .finished
-            defer { self.finished(self) }
-            self.disposable.dispose()
-            let dismiss = self.dismissPrompt
-            self.dismissPrompt = nil
-            dismiss?()
-            guard !self.cancelled, self.canPresent(), let window = self.window else { return }
-            if openPremium {
-                AppActions.perform(.browserOpenPremiumBoarding, self.context, window)
-            } else if error == nil {
-                showModalText(for: window, text: L.emoji.contextSetStatusSuccess)
+            finish { window in
+                if openPremium {
+                    AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, nil, nil))
+                } else if error == nil {
+                    LoomAppUI.toast(L.emoji.contextSetStatusSuccess, for: window)
+                }
+                guard !cancelled, canPresent() else { return }
+                completion(error)
             }
-            guard !self.cancelled, self.canPresent() else { return }
-            self.completion(error)
         }
 
         func start() {
-            guard self.isCurrent(.loading), let window = self.window else { return }
-            let pending = MetaDisposable()
-            self.disposable.set(pending)
-            var received = false
-            let signal = BrowserHooks.shared.loadInlineEmoji(self.context, self.parameters.fileId)
-            |> take(1)
-            |> deliverOnMainQueue
-            |> afterDisposed { [weak self] in
-                Queue.mainQueue().justDispatch { [weak self] in
-                    guard let self, self.isCurrent(.loading) else { return }
-                    self.finish(.userDeclined)
+            guard isCurrent(.loading), let window else { return }
+            startStep(.loading, signal: {
+                let signal = self.context.inlinePacksContext.load(fileId: self.parameters.fileId)
+                |> take(1)
+                |> deliverOnMainQueue
+                |> afterDisposed { [weak self] in
+                    Queue.mainQueue().justDispatch { [weak self] in
+                        guard let self, self.isCurrent(.loading) else { return }
+                        self.finish(.userDeclined)
+                    }
                 }
-            }
-            pending.set(showModalProgress(signal: signal, for: window).start(next: { [weak self] file in
-                received = true
-                guard let self, self.isCurrent(.loading) else { return }
+                return pendingToast(signal, for: window)
+            }, next: { [weak self] file in
+                guard let self else { return }
                 guard let file, file.fileId.id == self.parameters.fileId, file.isCustomEmoji else {
                     self.finish(.invalidEmoji)
                     return
                 }
                 self.askPermission(file)
-            }, completed: { [weak self] in
-                guard !received, let self, self.isCurrent(.loading) else { return }
-                self.finish(.invalidEmoji)
-            }))
+            }, empty: { [weak self] in self?.finish(.invalidEmoji) })
         }
 
         private func askPermission(_ file: TelegramMediaFile) {
-            guard self.isCurrent(.loading), let window = self.window else { return }
-            self.phase = .prompt
-            guard let modal = WebbotEmojisetModal(context: self.context, bot: .init(self.bot), file: file, completed: { [weak self] result in
+            guard isCurrent(.loading), let window else { return }
+            phase = .prompt
+            guard let modal = WebbotEmojisetModal(context: context, bot: .init(bot), file: file, completed: { [weak self] result in
                 guard let self, self.isCurrent(.prompt) else { return }
                 switch result {
-                case .success:
-                    self.apply(file)
-                case .fail:
-                    self.finish(.userDeclined)
+                case .success: self.apply(file)
+                case .fail: self.finish(.userDeclined)
                 }
             }) else {
-                self.finish(.userDeclined)
+                finish(.userDeclined)
                 return
             }
-            guard self.isCurrent(.prompt) else {
+            guard isCurrent(.prompt) else {
                 modal.close()
                 return
             }
-            self.dismissPrompt = { [weak modal] in modal?.close() }
-            showModal(with: modal, for: window)
+            dismissPrompt = { [weak modal] in modal?.close() }
+            LoomScreens.present(modal, for: window)
         }
 
         private func apply(_ file: TelegramMediaFile) {
-            guard self.isCurrent(.prompt) else { return }
-            guard self.context.isPremium else {
-                self.finish(.userDeclined, openPremium: true)
+            guard isCurrent(.prompt) else { return }
+            guard context.isPremium else {
+                finish(.userDeclined, openPremium: true)
                 return
             }
             let expirationDate: Int32?
-            switch self.parameters.expirationDate(timestamp: self.context.timestamp) {
-            case let .success(date):
-                expirationDate = date
-            case let .failure(error):
-                self.finish(error)
-                return
+            switch parameters.expirationDate(timestamp: context.timestamp) {
+            case let .success(date): expirationDate = date
+            case let .failure(error): finish(error); return
             }
-            self.phase = .applying
-            let pending = MetaDisposable()
-            self.disposable.set(pending)
-            guard self.isCurrent(.applying) else { return }
-            pending.set((self.context.engine.accountData.setEmojiStatusWithResult(file: file, expirationDate: expirationDate)
-            |> deliverOnMainQueue).start(error: { [weak self] _ in
-                guard let self, self.isCurrent(.applying) else { return }
-                self.finish(.serverError)
-            }, completed: { [weak self] in
-                guard let self, self.isCurrent(.applying) else { return }
-                self.updateSettings()
-            }))
+            startStep(.applying, signal: {
+                self.context.engine.accountData.setEmojiStatusWithResult(file: file, expirationDate: expirationDate) |> deliverOnMainQueue
+            }, error: { [weak self] _ in self?.finish(.serverError) }, completed: { [weak self] in self?.updateSettings() })
         }
 
         private func updateSettings() {
-            self.phase = .settings
-            let pending = MetaDisposable()
-            self.disposable.set(pending)
-            guard self.isCurrent(.settings) else { return }
-            pending.set((updateSomeSettingsInteractively(postbox: self.context.account.postbox) { current in
-                var current = current
-                current.focusIntentStatusFallback = nil
-                current.focusIntentStatusEnabled = false
-                return current
-            } |> deliverOnMainQueue).start(completed: { [weak self] in
-                guard let self, self.isCurrent(.settings) else { return }
-                self.finish(nil)
-            }))
-        }
-
-        deinit {
-            self.disposable.dispose()
-            self.dismissPrompt?()
+            startStep(.settings, signal: {
+                updateSomeSettingsInteractively(postbox: self.context.account.postbox) { current in
+                    var current = current
+                    current.focusIntentStatusFallback = nil
+                    current.focusIntentStatusEnabled = false
+                    return current
+                } |> deliverOnMainQueue
+            }, completed: { [weak self] in self?.finish(nil) })
         }
     }
 
     private var request: Request?
-    var isPending: Bool { self.request != nil }
+    var isPending: Bool { request != nil }
 
     func open(context: any AccountContextProtocol, bot: Peer, parameters: Parameters, window: Window, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void) {
-        guard self.request == nil, canPresent() else { return }
-        let request = Request(context: context, bot: bot, parameters: parameters, window: window, canPresent: canPresent, completion: completion, finished: { [weak self] request in
-            if self?.request === request { self?.request = nil }
-        })
-        self.request = request
-        request.start()
+        BrowserPageRequestSlot.begin(self, at: \.request, canPresent: canPresent) { finished in
+            Request(context: context, bot: bot, parameters: parameters, window: window, canPresent: canPresent, completion: completion, finished: finished)
+        }?.start()
     }
 
-    func reset() {
-        let request = self.request
-        self.request = nil
-        request?.cancel()
-    }
-
-    deinit {
-        self.request?.cancel()
-    }
+    func reset() { BrowserPageRequestSlot.remove(&request)?.cancel() }
+    deinit { request?.cancel() }
 }

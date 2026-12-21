@@ -1,0 +1,3 @@
+component ColorFill(color, shape = "rectangle") {
+    ZStack { content }.background(color).cornerRadius(surfaceShapeRadii[shape] ?? 0)
+}

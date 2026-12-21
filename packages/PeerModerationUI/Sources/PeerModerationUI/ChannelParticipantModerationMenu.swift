@@ -1,13 +1,11 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import BasicAlerts
 import InputDataUI
 
 private func canModerateChannelParticipant(channel: TelegramChannel, accountPeerId: PeerId, member: Peer, participant: ChannelParticipant?) -> Bool {
@@ -56,8 +54,8 @@ final class ChannelParticipantModerationMenu {
         if let participant, !canModerateChannelParticipant(channel: channel, accountPeerId: accountPeerId, member: member, participant: participant) {
             return []
         }
-        let restrict = ChannelParticipantModerationMenuItem(L.chat.contextRestrict, authorization: self, handler: restrict, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_restrict"))
-        let ban = ChannelParticipantModerationMenuItem(L.chat.contextBan, authorization: self, handler: ban, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_ban"))
+        let restrict = ChannelParticipantModerationMenuItem(L.chat.contextRestrict, authorization: self, handler: restrict, itemImage: "menu_restrict")
+        let ban = ChannelParticipantModerationMenuItem(L.chat.contextBan, authorization: self, handler: ban, destructive: true, itemImage: "menu_ban")
         disposable.set(authorizedParticipant.start(next: { [weak self, weak restrict, weak ban] participant in
             let isAuthorized = participant != nil
             self?.isAuthorized = isAuthorized
@@ -72,51 +70,39 @@ final class ChannelParticipantModerationMenu {
     }
 }
 
-private final class ChannelParticipantModerationMenuItem: ContextMenuItem, NSMenuItemValidation {
+private final class ChannelParticipantModerationMenuItem: ContextMenuItem {
     private let authorization: ChannelParticipantModerationMenu
     private var isAuthorized: Bool?
 
-    init(_ title: String, authorization: ChannelParticipantModerationMenu, handler: @escaping () -> Void, itemMode: AppMenu.ItemMode = .normal, itemImage: ((NSColor, ContextMenuItem) -> AppMenuItemImageDrawable)?) {
+    init(_ title: String, authorization: ChannelParticipantModerationMenu, handler: @escaping () -> Void, destructive: Bool = false, itemImage: String?) {
         self.authorization = authorization
         super.init(title, handler: { [weak authorization] in
             guard authorization?.isAuthorized == true else { return }
             handler()
-        }, itemMode: itemMode, itemImage: itemImage)
+        }, destructive: destructive, itemImage: itemImage)
         self.isEnabled = false
     }
 
-    required convenience init(coder decoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override var menu: NSMenu? {
-        didSet {
-            if menu != nil, isAuthorized == false {
-                DispatchQueue.main.async { [weak self] in
-                    if let self {
-                        self.removeFromMenu(self)
-                    }
-                }
+    override func didAttachToMenu() {
+        if isAuthorized == false {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.isAuthorized == false else { return }
+                self.removeFromMenu(self)
             }
         }
-    }
-
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        return authorization.isAuthorized
     }
 
     func updateAuthorization(_ isAuthorized: Bool) {
         self.isAuthorized = isAuthorized
         self.isEnabled = isAuthorized
-        self.redraw?()
         if !isAuthorized {
             removeFromMenu(self)
         }
     }
 
-    private func removeFromMenu(_ item: NSMenuItem) {
-        guard let menu = item.menu as? ContextMenu else { return }
-        var items: [NSMenuItem] = []
+    private func removeFromMenu(_ item: ContextMenuItem) {
+        guard let menu = item.owningMenu else { return }
+        var items: [ContextMenuItem] = []
         for current in menu.items where current !== item {
             if current.isSeparatorItem, items.last == nil || items.last?.isSeparatorItem == true {
                 continue
@@ -127,7 +113,7 @@ private final class ChannelParticipantModerationMenuItem: ContextMenuItem, NSMen
             items.removeLast()
         }
         menu.items = items
-        if items.isEmpty, let parent = menu.supermenu?.items.first(where: { $0.submenu === menu }) {
+        if items.isEmpty, let parent = menu.parentItem {
             removeFromMenu(parent)
         }
     }
@@ -196,32 +182,30 @@ public func channelParticipantModerationMenuItems(context: any AccountContextPro
         }
         |> deliverOnMainQueue
 
-        _ = showModalProgress(signal: update, for: context.window).startStandalone(next: { result in
+        _ = pendingToast(update, for: context.window).startStandalone(next: { result in
             switch result {
             case .verified:
-                _ = showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 3.0).startStandalone()
+                LoomAppUI.success(for: context.window, seconds: 3.0)
             case .unauthorized:
-                alert(for: context.window, info: L.unscoped.unknownError)
+                LoomAppUI.info(L.unscoped.unknownError, for: context.window)
             case .unverified:
-                alert(for: context.window, info: L.channelParticipant.controllerPermissionsUnverified)
+                LoomAppUI.info(L.channelParticipant.controllerPermissionsUnverified, for: context.window)
             }
         })
     }
 
     return moderationMenu.items(channel: channel, participant: participant, restrict: {
-        _ = showModalProgress(signal: authorizedParticipant, for: context.window).startStandalone(next: { participant in
+        _ = pendingToast(authorizedParticipant, for: context.window).startStandalone(next: { participant in
             guard let participant = participant else {
-                alert(for: context.window, info: L.unscoped.unknownError)
+                LoomAppUI.info(L.unscoped.unknownError, for: context.window)
                 return
             }
-            if let controller = LoomScreens.modal("peer.restricted", context: context, native: [
+            LoomScreens.present("peer.restricted", context: context, native: [
                 "peerId": peerId,
                 "memberId": member.id,
                 "initialParticipant": participant,
                 "updated": updateRights,
-            ]) {
-                showModal(with: controller, for: context.window)
-            }
+            ])
         })
     }, ban: {
         updateRights(TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max))

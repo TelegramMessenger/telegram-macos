@@ -1,0 +1,31 @@
+test "anchors the suffix to measured text and floors positions to backing pixels" {
+    handle("place", args: [71.25, 16.6, 15, 1])
+    expect(origin == [71.25, 9])
+    handle("place", args: [71.25, 17.35, 15, 2])
+    expect(origin == [71.25, 9.5])
+    handle("place", args: [0, 3.6, 13, 2])
+    expect(origin == [0, -3])
+}
+
+test "selects the native editor from raw field mode and cap facts" {
+    expect(editor == "growing" && element("input-editor").exists)
+    handle("configure", args: [false, true])
+    expect(editor == "limited" && element("input-editor").exists)
+    handle("configure", args: [true, true])
+    expect(editor == "secure" && element("input-editor").exists)
+    handle("configure", args: [false, false])
+    expect(editor == "growing" && element("input-editor").exists)
+}
+
+test "hides suffix for a secure field or when no shaped suffix is supplied" {
+    expect(!element("input-suffix").exists)
+    expect(spoken == "" && !smooth)
+    set(suffixSize: [34, 15])
+    expect(element("input-suffix").exists)
+    handle("configure", args: [true, false])
+    expect(!element("input-suffix").exists)
+    handle("configure", args: [false, false])
+    expect(element("input-suffix").exists)
+    set(suffixSize: [0, 0])
+    expect(!element("input-suffix").exists)
+}

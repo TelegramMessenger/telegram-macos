@@ -1,0 +1,36 @@
+test "folder drag landing lifts the avatar then disappears into the destination" {
+    expect(folderDragMotion(["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], 0, "landing", false, false).frame[0] == 0)
+    expect(folderDragMotion(["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], 0.5, "landing", false, false).frame[1] > 24)
+    expect(folderDragMotion(["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], 1, "landing", false, false).alpha == 0)
+}
+
+test "folder drag return, reappearance and reduced motion keep their destination semantics" {
+    expect(abs(dragReturnDuration([0, 0, 50, 50], [800, 0, 50, 50]) - 0.8) < 0.000001)
+    expect(folderDragMotion(["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], 0.5, "returning", true, false).alpha == 0.5)
+    expect(folderDragMotion(["frame": [0, 0, 50, 50], "alpha": 0, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], 0.5, "reappearing", true, false).alpha == 0.5)
+    handle("playback", args: [["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], "returning", false, false, 0.7])
+    expect(count(state("result").motion.width) == 61)
+    expect(state("result").final.frame[0] == 100)
+    expect(count(state("result").motion.matrix[60]) == 6 && state("result").motion.matrix[60][0] == 1 && state("result").motion.matrix[60][3] == 1)
+}
+
+test "drag window fits the transformed avatar and uses the original target aperture" {
+    expect(dragTarget([16, 24, 20, 40], [50, 50], true) == [20, 38, 12, 12])
+    expect(dragPanelFrame([["frame": [20, 30, 40, 50], "transform": [1, 0, 0, 1]]]) == [16, 26, 48, 58])
+    expect(dragPanelFrame([["frame": [20, 30, 40, 50], "transform": [0, 1, -1, 0]]]) == [11, 31, 58, 48])
+}
+
+test "drag durations shorten on interruption and respect reduced motion" {
+    expect(dragDuration([], [], "landing", false, nil) == 0.60)
+    expect(dragDuration([], [], "returning", false, 0.05) == 0.12)
+    expect(dragDuration([], [], "landing", false, 0.55) == 0.20)
+    expect(dragDuration([], [], "reappearing", true, nil) == 0.18)
+}
+
+test "pickup and return align the original avatar centre at both motion settings" {
+    handle("pickup", args: [[10, 30, 48, 40], false])
+    expect(state("result").frame == [-1, 19, 70, 62])
+    handle("pickup", args: [[10, 30, 48, 40], true])
+    expect(state("result").frame == [2, 22, 64, 56])
+    expect(dragTarget([10, 30, 48, 40], [48, 40], false) == state("result").frame)
+}

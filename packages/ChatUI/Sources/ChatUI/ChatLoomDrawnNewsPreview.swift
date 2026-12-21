@@ -1,11 +1,9 @@
-import Cocoa
+import CoreGraphics
 import ChatHistoryModel
 import LoomCore
 import LoomUI
 import Postbox
-import TelegramCore
-import TelegramTheme
-import TGUIKit
+import TelegramTheme; import TelegramMedia
 
 final class ChatLoomDrawnNewsPreviewHost: ChatLoomWebpageHost {
     let webpageLayout: WPLayout?
@@ -39,9 +37,9 @@ enum ChatLoomDrawnNewsPreview {
         let context = interaction.interactionContext
         let isIncoming = message.isIncoming(context.account, false)
         let chat = presentation.chat
-        let wp = WPLayoutPresentation(text: chat.textColor(isIncoming, false),
+        let wp = WPLayoutPresentation(text: chat.bubble(isIncoming, false).text,
                                       activity: chat.webPreviewActivity(context.peerNameColors, message: message, account: context.account, bubbled: false),
-                                      link: chat.linkColor(isIncoming, false), selectText: chat.selectText(isIncoming, false),
+                                      link: chat.bubble(isIncoming, false).link, selectText: chat.bubble(isIncoming, false).selectText,
                                       ivIcon: chat.instantPageIcon(isIncoming, false, presentation: presentation), renderType: .list,
                                       pattern: chat.webPreviewPattern(message))
         let mayCopy = !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
@@ -61,27 +59,19 @@ enum ChatLoomDrawnNewsPreview {
                                          stamp: .zero, time: nil, edit: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
         guard ChatLoomDrawnWebpage.add(layout, frame: CGRect(origin: .zero, size: size), message: message, host: host, scale: scale, to: &chrome) else { return nil }
         if layout.isFullImageSize, let media = chrome.extras.anchors.last(where: { $0.id == "webpage:media" })?.frame,
-           let icon = ChatMediaUIHooks.externalVideoPlayIcon(layout.content) {
+           let icon = ExternalVideoLoader.playIcon(layout.content) {
             guard chrome.element(ChatLoomDrawnGeneratedImages.element("wpPlay", icon, media.focus(icon.backingSize).offsetBy(dx: media.minX, dy: media.minY))) else { return nil }
         }
         let extras = chrome.extras
-        guard extras.marks.isEmpty, extras.boxes.isEmpty, extras.media.isEmpty, extras.shimmer == nil, extras.typingDots == nil else { return nil }
+        guard extras.marks.isEmpty, extras.boxes.isEmpty, extras.media.isEmpty, extras.shimmer == nil else { return nil }
         for element in extras.rich {
             guard drawnKinds.contains(element.custom ?? element.kind.rawValue), element.material == nil, element.animation == 0 else { return nil }
         }
-        let textUse = chrome.families.intersection([.links, .entities, .richText])
-        var parts: [Part] = []
         var links: [String: ChatLoomTextBubble.Link] = [:]
-        for part in extras.parts {
-            var ranges: [(range: NSRange, target: String)] = []
-            if textUse.contains(.links) {
-                let table = ChatLoomTextBubble.links(part.text.layout, prefix: "wp.\(part.suffix)")
-                ranges = table.ranges
-                links.merge(table.values) { current, _ in current }
-            }
-            guard let text = ChatLoomTextBubble.hostLayout(part.text.layout, drawingSize: part.text.drawingSize, paletteIdentity: 0,
-                                                           families: textUse, links: ranges, fold: part.text.fold) else { return nil }
-            parts.append(Part(text: text.withFixedColors(), origin: part.text.origin))
+        guard let hosted = ChatLoomTextBubble.hostParts(extras.parts, prefix: "wp", palette: 0, families: chrome.families,
+                                                         links: &links) else { return nil }
+        let parts = zip(extras.parts, hosted).map { part, hosted in
+            Part(text: hosted.layout.withFixedColors(), origin: part.text.origin)
         }
         var under: [Value] = []
         var over: [Value] = []

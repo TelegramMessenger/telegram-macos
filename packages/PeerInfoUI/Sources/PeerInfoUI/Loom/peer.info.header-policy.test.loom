@@ -1,0 +1,250 @@
+test "Desktop My Account offers photo, story and edit only outside the sidebar" {
+    handle("commands", args: [["directory": true, "user": true, "profile": true, "selfView": true, "other": false, "band": 431]])
+    expect(result.actions[0].id == "setAccountPhoto")
+    expect(result.actions[1].id == "addStory")
+    expect(result.actions[2].id == "editInfo")
+    expect(result.order.primary == [0, 1, 2])
+    handle("commands", args: [["directory": true, "user": true, "profile": true, "selfView": true, "sidebar": true]])
+    expect(result.actions == [])
+    handle("commands", args: [["directory": false, "user": true, "profile": true, "selfView": true, "band": 431]])
+    expect(result.actions == [])
+}
+
+test "Optional profile actions respect the auto-delete and export permissions" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "identity": true, "autoDelete": true, "canExport": true]])
+    expect(count(where(result.actions, "id", "autoDelete")) == 1)
+    expect(count(where(result.actions, "id", "exportHistory")) == 1)
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "identity": true, "autoDelete": true, "paidMessages": true]])
+    expect(count(where(result.actions, "id", "autoDelete")) == 0)
+    expect(count(where(result.actions, "id", "exportHistory")) == 0)
+}
+
+test "A contact menu preserves call order and puts translation before a destructive command" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "profile": true, "openedFromChat": true,
+        "identity": true, "canCall": true, "voice": true, "video": true, "videoEnabled": true, "muted": true,
+        "report": true, "contact": true, "phone": true, "cached": true, "myCopyProtected": true,
+        "walletPlatform": true, "walletEnabled": true, "cloud": true,
+        "translationHidden": true, "translateChats": true]])
+    expect(count(result.actions) == 12 &&
+        result.actions[0].id == "voiceCall" && result.actions[1].id == "videoCall" && result.actions[2].id == "mute" &&
+        result.actions[3].id == "reportUser" && result.actions[4].id == "secretChat" && result.actions[5].id == "shareContact" &&
+        result.actions[6].id == "giftUser" && result.actions[7].id == "sendMoney" && result.actions[8].id == "enableSharing" &&
+        result.actions[9].id == "translate" && result.actions[10].id == "blockUser" && result.actions[11].id == "search")
+    expect(result.muted && result.actions[2].icon == "mute" && result.actions[2].animation == "menu_mute")
+}
+
+test "Secret and service profiles retain notifications and suppress identity-dependent actions" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "secret": true, "secretView": true,
+        "canCall": true, "voice": true, "video": true, "videoEnabled": true,
+        "cached": true, "giftsDisallowed": true, "support": true, "walletPlatform": true, "walletEnabled": true, "cloud": true,
+        "translationHidden": true, "translateChats": true]])
+    expect(count(result.actions) == 1 && result.actions[0].id == "mute" && result.actions[0].icon == "mute" && !result.muted)
+    handle("commands", args: [["user": true, "userArguments": true, "profile": true, "selfView": true,
+        "openedFromChat": true, "translationHidden": true, "translateChats": true]])
+    expect(result.actions == [])
+}
+
+test "Bot command filtering retains source order and duplicates" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "bot": true, "cached": true,
+        "public": true, "cachedBot": true, "worksWithGroups": true, "botCommands": ["start", "help", "settings", "HELP", "help", "privacy"],
+        "translationHidden": true, "translateChats": true]])
+    expect(count(result.actions) == 11 &&
+        result.actions[0].id == "messageUser" && result.actions[1].id == "mute" && result.actions[2].id == "translate" &&
+        result.actions[3].id == "blockBot" && result.actions[4].id == "shareBot" && result.actions[5].id == "addBotToGroup" &&
+        result.actions[6].id == "help" && result.actions[7].id == "settings" && result.actions[8].id == "help" &&
+        result.actions[9].id == "privacy" && result.actions[10].id == "reportBot")
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "bot": true, "cached": true,
+        "cachedBot": true, "verificationBot": true, "botCommands": ["privacy"]]])
+    expect(count(result.actions) == 3 &&
+        result.actions[0].id == "messageUser" && result.actions[1].id == "mute" && result.actions[2].id == "privacy")
+}
+
+test "Groups preserve voice-chat variants and insert translation before leave and delete" {
+    handle("commands", args: [["channel": true, "groupArguments": true, "supergroup": true, "other": true, "profile": true,
+        "addMembers": true, "muted": true, "changeInfo": true, "voiceChat": true, "channelCache": true,
+        "stats": true, "statsId": 2, "member": true, "creator": true, "translationHidden": true, "translateChats": true]])
+    expect(count(result.actions) == 10 &&
+        result.actions[0].id == "addMembers" && result.actions[1].id == "mute" && result.actions[2].id == "boostGroup" &&
+        result.actions[3].id == "archiveStories" && result.actions[4].id == "channelVoiceChat" && result.actions[5].id == "groupStats" &&
+        result.actions[6].id == "translate" && result.actions[7].id == "leave" && result.actions[8].id == "deleteGroup" &&
+        result.actions[9].id == "search")
+    expect(result.actions[1].animation == "menu_unmuted" && result.actions[1].icon == "mute")
+    handle("commands", args: [["group": true, "groupArguments": true, "groupCache": true, "creator": true, "voiceChat": true,
+        "member": true, "profile": true, "other": true]])
+    expect(count(result.actions) == 4 &&
+        result.actions[0].id == "basicVoiceChat" && result.actions[1].id == "leave" && result.actions[2].id == "deleteGroup" &&
+        result.actions[3].id == "search")
+}
+
+test "Broadcasts preserve direct messages, linked discussion, statistics, gifts, and leave" {
+    handle("commands", args: [["channel": true, "broadcast": true, "channelArguments": true, "member": true, "other": true,
+        "monoforum": true, "channelCache": true, "channelGifts": true, "discussion": true, "stats": true, "statsId": 2,
+        "voiceChat": true, "public": true, "report": true, "translationHidden": true, "translateChats": true, "muted": false]])
+    expect(count(result.actions) == 12 &&
+        result.actions[0].id == "monoforum" && result.actions[1].id == "openChannel" && result.actions[2].id == "mute" &&
+        result.actions[3].id == "giftChannel" && result.actions[4].id == "discussion" && result.actions[5].id == "channelStats" &&
+        result.actions[6].id == "liveStream" && result.actions[7].id == "boostChannel" && result.actions[8].id == "shareChannel" &&
+        result.actions[9].id == "report" && result.actions[10].id == "translate" && result.actions[11].id == "leave")
+    handle("commands", args: [["channel": true, "broadcast": true, "channelArguments": true, "left": true, "monoforum": true]])
+    expect(count(result.actions) == 2 &&
+        result.actions[0].id == "joinChannel" && result.actions[1].id == "boostChannel")
+    handle("commands", args: [["channel": true, "broadcast": true, "topicData": true, "topicMuted": true,
+        "thread": true, "translationHidden": true, "translateChats": true]])
+    expect(count(result.actions) == 2 && result.actions[0].id == "mute" && result.actions[1].id == "shareTopic" && result.muted && result.actions[0].animation == "menu_mute")
+}
+
+test "Reaction summaries separate missing catalogs, disabled reactions, and a complete selection" {
+    handle("reactions", args: [["selection": "empty"]])
+    expect(result == "All")
+    handle("reactions", args: [["selection": "empty", "available": []]])
+    expect(result == "Disabled")
+    handle("reactions", args: [["selection": 2, "available": [true, false, true], "allWhenFull": true]])
+    expect(result == "All")
+    handle("reactions", args: [["selection": 2, "available": [true, false, true], "allWhenFull": false]])
+    expect(result == "2/2")
+}
+
+test "Block and unblock metadata preserve the pending target and the destructive menu treatment" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "cached": true, "contact": true, "blocked": true]])
+    expect(last(result.actions).id == "blockUser" && last(result.actions).icon == "unblock" && last(result.actions).animation == "menu_unblock")
+    expect(last(result.actions).analytics == "unblock" && last(result.actions).destruct && !last(result.actions).targetBlocked)
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "bot": true, "cached": true, "blocked": false]])
+    expect(last(result.actions).id == "blockBot" && last(result.actions).icon == "block" && last(result.actions).animation == "menu_restrict")
+    expect(last(result.actions).analytics == "block" && last(result.actions).destruct && last(result.actions).targetBlocked)
+}
+
+test "Primary and overflow matching uses the resolved animation order" {
+    handle("commands", args: [["channel": true, "broadcast": true, "channelArguments": true, "member": true, "other": true,
+        "profile": true, "width": 360, "band": 360, "channelCache": true, "channelGifts": true, "stats": true, "statsId": 2,
+        "changeInfo": true, "voiceChat": true, "translationHidden": true, "translateChats": true, "muted": false]])
+    expect(result.order.primary == [4, 1, 9, 8])
+    expect(result.order.menu == [0, 2, 3, 5, 6, 7])
+}
+
+test "Header buttons put the preferred actions first and the rest under More with their analytics" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "profile": true, "openedFromChat": true, "band": 400,
+        "identity": true, "canCall": true, "voice": true, "video": true, "videoEnabled": true, "muted": true,
+        "report": true, "contact": true, "phone": true, "cached": true, "myCopyProtected": true,
+        "walletPlatform": true, "walletEnabled": true, "cloud": true, "translationHidden": true, "translateChats": true]])
+    handle("buttons", args: [["plan": result, "profile": true, "runnable": ["voiceCall", "videoCall", "mute", "reportUser", "secretChat",
+        "shareContact", "giftUser", "sendMoney", "enableSharing", "translate", "blockUser", "search"]]])
+    expect(count(result.buttons) == 5 && result.buttons[0].action == "voiceCall" && result.buttons[1].action == "videoCall"
+        && result.buttons[2].action == "mute" && result.buttons[3].action == "search" && result.buttons[4].action == "more")
+    expect(result.buttons[0].icon == "icon.profile_call" && result.buttons[1].icon == "icon.profile_video_call"
+        && result.buttons[2].icon == "icon.profile_mute" && result.buttons[3].icon == "icon.profile_search")
+    expect(result.buttons[4].icon == "icon.profile_more" && result.buttons[4].animation == "menu_plus" && result.buttons[4].label == "More")
+    expect(result.buttons[0].textW == 0 && result.buttons[0].textH == 0 && result.buttons[0].subItems == [] && !result.buttons[0].waits)
+    expect(count(result.buttons[4].subItems) == 8 && result.buttons[4].subItems[0].action == "reportUser"
+        && result.buttons[4].subItems[1].action == "secretChat" && result.buttons[4].subItems[2].action == "shareContact"
+        && result.buttons[4].subItems[3].action == "giftUser" && result.buttons[4].subItems[4].action == "sendMoney"
+        && result.buttons[4].subItems[5].action == "enableSharing" && result.buttons[4].subItems[6].action == "translate"
+        && result.buttons[4].subItems[7].action == "blockUser")
+    expect(result.buttons[4].subItems[0].analytics == "report" && result.buttons[4].subItems[2].analytics == "share" && result.buttons[4].subItems[1].analytics == nil)
+    expect(result.buttons[4].subItems[7].destruct && result.buttons[4].subItems[7].animation == "menu_restrict" && result.buttons[4].subItems[7].analytics == "block")
+    expect(result.tileH == nil)
+}
+
+test "Header buttons show every runnable action without More when an action has no effect" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "profile": true, "band": 400, "cached": true,
+        "contact": true, "phone": true, "muted": false, "identity": true, "canCall": true, "voice": true]])
+    handle("buttons", args: [["plan": result, "runnable": ["messageUser", "mute", "shareContact", "blockUser"], "profile": true]])
+    expect(count(result.buttons) == 4 && result.buttons[0].action == "messageUser" && result.buttons[1].action == "mute"
+        && result.buttons[2].action == "shareContact" && result.buttons[3].action == "blockUser")
+    expect(result.buttons[0].subItems == [] && result.buttons[3].subItems == [] && result.buttons[3].waits && result.buttons[3].destruct)
+    handle("buttons", args: [["plan": ["actions": [], "order": ["primary": [], "menu": []]], "runnable": [], "profile": true]])
+    expect(result.buttons == [] && result.tileH == nil)
+}
+
+test "Topic tiles measure their titles and report the tallest tile" {
+    handle("commands", args: [["channel": true, "broadcast": true, "topicData": true, "topicMuted": false, "thread": true, "width": 600]])
+    handle("buttons", args: [["plan": result, "runnable": ["mute", "shareTopic"], "profile": false]])
+    expect(count(result.buttons) == 2 && result.buttons[0].action == "mute" && result.buttons[1].action == "shareTopic")
+    expect(result.buttons[0].textW > 0 && result.buttons[0].textH > 0 && result.buttons[1].textH > 0)
+    expect(result.tileH == max(result.buttons[0].textH, result.buttons[1].textH) + 10 && result.buttons[0].iconH == nil)
+}
+
+test "side panel presents primary actions without duplicating the chat menu" {
+    handle("commands", args: [["sidebar": true, "profile": true, "group": true, "groupArguments": true, "member": true, "muted": true, "addMembers": true, "report": true]])
+    expect(count(result.actions) == 2 && result.actions[0].id == "mute" && result.actions[1].id == "leave")
+    expect(result.order.menu == [] && result.order.primary == [0, 1])
+    handle("commands", args: [["sidebar": true, "profile": true, "user": true, "userArguments": true, "other": true, "openedFromChat": true, "canCall": true, "voice": true, "identity": true, "cached": true]])
+    expect(count(result.actions) == 3 && result.actions[0].id == "messageUser" && result.actions[1].id == "mute" && result.actions[2].id == "giftUser")
+}
+
+test "The channel sidebar uses the three short action labels without a More menu" {
+    handle("commands", args: [["directory": true, "profile": true, "sidebar": true, "broadcast": true, "channelArguments": true, "channelCache": true, "member": true, "muted": true, "discussion": true, "channelGifts": true]])
+    expect(count(result.actions) == 3 && [result.actions[0].id, result.actions[1].id, result.actions[2].id] == ["mute", "discussion", "giftChannel"])
+    expect([result.actions[0].title, result.actions[1].title, result.actions[2].title] == ["Unmute", "Discuss", "Gift"])
+    expect(result.order.menu == [])
+}
+
+test "Group directory distinguishes joined and external chats without changing tab profiles" {
+    handle("commands", args: [["profile": true, "other": true, "group": true, "groupArguments": true, "member": true, "muted": true, "report": true, "band": 431, "directory": true]])
+    expect(count(result.actions) == 3 && result.actions[0].id == "mute" && result.actions[1].id == "leave" && result.actions[2].id == "report")
+    handle("commands", args: [["profile": true, "other": true, "group": true, "groupArguments": true, "member": true, "muted": true, "report": true, "band": 431]])
+    expect(count(result.actions) == 4 && result.actions[1].id == "report")
+    handle("commands", args: [["channel": true, "supergroup": true, "groupArguments": true, "member": false, "report": true, "directory": true]])
+    expect(count(result.actions) == 1 && result.actions[0].id == "report")
+    handle("commands", args: [["channel": true, "supergroup": true, "groupArguments": true, "member": false, "report": true, "directory": true, "admin": true]])
+    expect(count(result.actions) == 1 && result.actions[0].id == "report" && result.order.primary == [])
+}
+
+test "Profile management follows edit permissions on side panels and excludes topics" {
+    handle("commands", args: [["directory": true, "group": true, "groupArguments": true, "manageable": true]])
+    expect(count(where(result.actions, "id", "manage")) == 1)
+    handle("commands", args: [["directory": true, "broadcast": true, "channelArguments": true, "manageable": true]])
+    expect(count(where(result.actions, "id", "manage")) == 1)
+    handle("commands", args: [["directory": true, "user": true, "other": true, "userArguments": true, "bot": true, "manageable": true]])
+    expect(count(where(result.actions, "id", "manage")) == 1)
+    handle("commands", args: [["directory": true, "group": true, "groupArguments": true]])
+    expect(count(where(result.actions, "id", "manage")) == 0)
+    handle("commands", args: [["group": true, "groupArguments": true, "manageable": true]])
+    expect(count(where(result.actions, "id", "manage")) == 0)
+    handle("commands", args: [["directory": true, "group": true, "groupArguments": true, "manageable": true, "sidebar": true]])
+    expect(count(where(result.actions, "id", "manage")) == 1)
+    handle("commands", args: [["directory": true, "group": true, "groupArguments": true, "manageable": true, "thread": true]])
+    expect(count(where(result.actions, "id", "manage")) == 0)
+    handle("commands", args: [["directory": true, "broadcast": true, "channelArguments": true, "manageable": true, "mono": true]])
+    expect(count(where(result.actions, "id", "manage")) == 0)
+}
+
+test "Channel owner profile places Story and Manage before calls and gifts" {
+    handle("commands", args: [["directory": true, "profile": true, "channel": true, "broadcast": true, "channelArguments": true, "channelCache": true, "member": true, "creator": true, "manageable": true, "muted": true, "voiceChat": true, "channelGifts": true]])
+    expect([result.actions[result.order.primary[0]].id, result.actions[result.order.primary[1]].id, result.actions[result.order.primary[2]].id] == ["mute", "addStory", "manage"])
+    expect(count(result.order.primary) == 3 && count(result.order.menu) == 6)
+}
+
+test "Supergroup posting rights respect membership and app availability" {
+    handle("commands", args: [["directory": true, "channel": true, "supergroup": true, "groupArguments": true, "member": true, "postStories": true, "manageable": true, "muted": false, "sidebar": true]])
+    expect([result.actions[0].id, result.actions[1].id, result.actions[2].id] == ["mute", "addStory", "manage"])
+    handle("commands", args: [["directory": true, "channel": true, "supergroup": true, "groupArguments": true, "member": true, "postStories": true, "manageable": true, "muted": false, "sidebar": true, "storiesDisabled": true]])
+    expect([result.actions[0].id, result.actions[1].id, result.actions[2].id] == ["mute", "manage", "leave"])
+    handle("commands", args: [["directory": true, "channel": true, "supergroup": true, "groupArguments": true, "postStories": true, "muted": false, "sidebar": true, "member": false, "left": true, "manageable": false, "report": true]])
+    expect([result.actions[0].id, result.actions[1].id, result.actions[2].id] == ["joinChannel", "mute", "report"])
+}
+
+test "Channel owner More retains the shortcuts and follows desktop profile order" {
+    handle("commands", args: [["directory": true, "profile": true, "channel": true, "broadcast": true, "channelArguments": true,
+        "channelCache": true, "member": true, "creator": true, "manageable": true, "muted": true, "voiceChat": true,
+        "autoDelete": true, "addMembers": true, "channelGifts": true, "canExport": true]])
+    handle("buttons", args: [["plan": result, "profile": true, "runnable": ["mute", "addStory", "manage", "autoDelete", "addMembers",
+        "giftChannel", "boostStats", "archiveStories", "exportHistory", "leave", "liveStream", "openChannel", "search"]]])
+    expect(count(result.buttons) == 4 && result.buttons[3].action == "more")
+    expect(count(result.buttons[3].subItems) == 9)
+    expect(result.buttons[3].subItems[0].text == "Auto-Delete" && result.buttons[3].subItems[1].text == "Add users")
+    expect(result.buttons[3].subItems[2].text == "Send a Gift" && result.buttons[3].subItems[3].text == "Boosts")
+    expect(result.buttons[3].subItems[4].text == "Post Story" && result.buttons[3].subItems[5].text == "Story Archive")
+    expect(result.buttons[3].subItems[6].text == "Manage Channel" && result.buttons[3].subItems[7].text == "Export chat history")
+    expect(result.buttons[3].subItems[8].text == "Leave channel" && result.buttons[3].subItems[8].destruct)
+}
+
+test "Supergroup admin can edit archived stories without post rights" {
+    handle("commands", args: [["directory": true, "profile": true, "channel": true, "supergroup": true, "groupArguments": true,
+        "channelCache": true, "member": true, "admin": true, "editable": true, "manageable": true, "muted": false, "editStories": true,
+        "stats": true, "statsId": 1, "addMembers": true]])
+    handle("buttons", args: [["plan": result, "profile": true, "runnable": ["mute", "addStory", "manage", "addMembers", "groupStats",
+        "boostStats", "archiveStories", "leave"]]])
+    expect(result.buttons[3].subItems[0].text == "Add members" && result.buttons[3].subItems[1].action == "groupStats")
+    expect(result.buttons[3].subItems[2].action == "boostStats" && result.buttons[3].subItems[3].action == "archiveStories")
+    expect(result.buttons[3].subItems[4].text == "Manage group" && result.buttons[3].subItems[5].text == "Leave group")
+}

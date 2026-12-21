@@ -1,0 +1,11 @@
+test "standard overlay follows the original pager inset and transition" {
+    handle("measure", args: [[:]])
+    expect(!chrome.direct && chrome.height == 150 && chrome.bottom == 95)
+    expect(chrome.white == 0 && chrome.alpha == 0.9 && chrome.fade == 0.2)
+}
+
+test "viewer can change tint, timing and reserved space independently" {
+    handle("measure", args: [["viewerDirect": 1, "viewerControlsHeight": 160, "viewerContentInset": 90, "viewerBackdropWhite": 34, "viewerBackdropAlpha": 235, "viewerFade": 150]])
+    expect(chrome.direct && chrome.height == 160 && chrome.bottom == 90)
+    expect(chrome.white == 34 / 255 && chrome.alpha == 235 / 255 && chrome.fade == 0.15)
+}

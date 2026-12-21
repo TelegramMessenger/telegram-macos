@@ -1,0 +1,45 @@
+func plateHex(c) = "#" + join(map(range(3), i => padStart(hex(round(min(max(c[i], 0), 1) * 255)), 2, "0")), "")
+func plateHue(c, high, low) = high == low ? 0 : high == c[0] ? ((c[1] - c[2]) / (high - low) + 6) % 6 : high == c[1] ? (c[2] - c[0]) / (high - low) + 2 : (c[0] - c[1]) / (high - low) + 4
+func plateFromHue(hue, saturation, value) = map([5, 3, 1], n => value - value * saturation * max(0, min(1, (n + hue) % 6, 4 - (n + hue) % 6)))
+func plateTint(background, value) {
+    let high = max(background[0], background[1], background[2])
+    let low = min(background[0], background[1], background[2])
+    return plateFromHue(plateHue(background, high, low), high == 0 ? 0 : (high - low) / high * 0.65, value)
+}
+
+func plateLook(background, ink, dark) {
+    let highlight = dark ? plateTint(background, max(ink[0], ink[1], ink[2])) : [1, 1, 1]
+    let borders = dark ? [0.26, 0.075, 0.013, 0.075, 0.26] : [0.10, 0.24, 0.33, 0.24, 0.11]
+    return [
+        "fill": map(dark ? [0.048, 0.026, 0.013, 0.013, 0.018, 0.018, 0.022, 0.048] : [5, 6, 9, 11, 9, 7, 6, 5], amount => mix(.card, .text, dark ? amount : amount / 255)),
+        "border": map(borders, amount => dark ? mix(.card, plateHex(highlight), amount) : mix(.card, .text, amount)),
+        "rim": map(dark ? [0.14, 0.03, 0, 0.03, 0.14] : [0.94, 0.94, 0.94, 0.94, 0.94], amount => color(plateHex(highlight), opacity: amount)),
+        "glow": plateHex(highlight), "glowOpacity": dark ? 0.025 : 0.9, "contour": dark ? 0.5 : 1
+    ]
+}
+
+func platePoint(x, y) = fixed(x, 4) + " " + fixed(y, 4)
+func platePlace(x, y, w, incoming) = platePoint(incoming ? w - x : x, y)
+func plateBubble(w, h, incoming) {
+    let k = min(h - 1, 35) / 35
+    let r = 17.5 * k
+    let right = w - 0.5 - 6 * k
+    let low = h - 0.5
+    let arc = "A" + fixed(r, 4) + " " + fixed(r, 4) + " 0 0 " + (incoming ? "0 " : "1 ")
+    return "M" + platePlace(0.5 + r, 0.5, w, incoming) + "L" + platePlace(right - r, 0.5, w, incoming) + arc + platePlace(right, 0.5 + r, w, incoming) + "L" + platePlace(right, low - 8.14 * k, w, incoming)
+        + "C" + platePlace(right, low - 8.14 * k, w, incoming) + " " + platePlace(right + 0.03 * k, low - 3.45 * k, w, incoming) + " " + platePlace(right + 6 * k, low, w, incoming)
+        + "C" + platePlace(right + 6 * k, low, w, incoming) + " " + platePlace(right - 3.06 * k, low - 0.01 * k, w, incoming) + " " + platePlace(right - 6.42 * k, low - 3.95 * k, w, incoming)
+        + "C" + platePlace(right - 9.44 * k, low - 1.48 * k, w, incoming) + " " + platePlace(right - 13.29 * k, low, w, incoming) + " " + platePlace(right - 17.5 * k, low, w, incoming)
+        + "L" + platePlace(0.5 + r, low, w, incoming) + arc + platePlace(0.5, low - r, w, incoming) + "L" + platePlace(0.5, 0.5 + r, w, incoming) + arc + platePlace(0.5 + r, 0.5, w, incoming) + "Z"
+}
+func plateCapsule(x, w, h) {
+    let r = min(w, h) / 2
+    let arc = "A" + fixed(r, 4) + " " + fixed(r, 4) + " 0 0 1 "
+    return "M" + platePoint(x + r, 0) + "L" + platePoint(x + w - r, 0) + arc + platePoint(x + w, r) + "L" + platePoint(x + w, h - r) + arc + platePoint(x + w - r, h) + "L" + platePoint(x + r, h) + arc + platePoint(x, h - r) + "L" + platePoint(x, r) + arc + platePoint(x + r, 0) + "Z"
+}
+func plateOutside(path, x, w, h, pad) = "M" + platePoint(x - pad, -pad) + "L" + platePoint(x + w + pad, -pad) + "L" + platePoint(x + w + pad, h + pad) + "L" + platePoint(x - pad, h + pad) + "Z" + path
+
+component Plate(look, path, x, w, h, inset, scale) {
+    let glow = min(10, h * 0.24)
+    WalletCommentPlate(look: look, path: path, outside: plateOutside(path, x, w, h, ceil(glow * 2)), x: x, w: w, h: h, inset: inset, scale: scale, glow: glow)
+}

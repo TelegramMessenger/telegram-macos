@@ -7,7 +7,9 @@ meta width = 360
 meta returnKey = "primary"
 meta analytics = "gifts.offer"
 
-import onchainOffer
+import account
+import app
+import payments
 import ui
 
 state giftTitle = ""
@@ -17,7 +19,9 @@ state giftFeeBasisPoints = nil
 state amountText = ""
 state duration = 86400
 state durations = [21600, 43200, 86400, 129600, 172800, 259200]
-state balance = nil from onchainOffer.balance()
+state balance = nil from payments.walletBalance()
+state rate = nil from account.config("ton_usd_rate")
+state draft = nil
 state preparing = false
 state button = ["title": "StarGift.Nft.OfferToBuy", "enabled": false, "destructive": false]
 
@@ -53,7 +57,7 @@ func ownerProceeds(amount) {
 }
 
 func gramsText(amount) {
-    let formatted = onchainOffer.formatAmount(amount) ?? ""
+    let formatted = app.grams(amount) ?? ""
     return l10n(formatted == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", formatted)
 }
 
@@ -64,6 +68,13 @@ func buttonFor(amount, bal, busy) = busy
         : ["title": "StarGift.Nft.OfferToBuy", "enabled": false, "destructive": false]
 
 func durationMenu() = map(durations, d => ["title": l10n("Timer.Hours_other", d / 3600), "id": d])
+
+func prepare(amount) {
+    preparing = true
+    draft = [amount, duration]
+    button = buttonFor(amount, balance, true)
+    ui.publish([amount, duration, amountText])
+}
 
 on appear() {
     button = buttonFor(offerAmount(amountText), balance, preparing)
@@ -81,7 +92,7 @@ on input(id, raw) {
         if filtered != amountText {
             amountText = filtered
         }
-        onchainOffer.syncDraft(amountText, duration)
+        draft = preparing ? [offerAmount(amountText), duration] : nil
         button = buttonFor(offerAmount(amountText), balance, preparing)
     }
 }
@@ -97,9 +108,7 @@ on primary() {
     if amount == nil {
         ui.shake("amount")
     } else if !preparing {
-        preparing = true
-        button = buttonFor(amount, balance, true)
-        onchainOffer.submit("offerSettled", amountText, duration)
+        prepare(amount)
     }
 }
 
@@ -107,29 +116,14 @@ on link(url) {
     if url == "deposit" {
         let amount = offerAmount(amountText)
         if amount != nil && !preparing {
-            preparing = true
-            button = buttonFor(amount, balance, true)
-            onchainOffer.submit("offerSettled", amountText, duration)
+            prepare(amount)
         }
-    }
-}
-
-on balanceTap() {
-    let amount = offerAmount(amountText)
-    let insufficient = balance == nil || amount == nil ? false : amount > balance
-    if insufficient {
-        if !preparing {
-            preparing = true
-            button = buttonFor(amount, balance, true)
-            onchainOffer.submit("offerSettled", amountText, duration)
-        }
-    } else if !preparing {
-        onchainOffer.deposit()
     }
 }
 
 on offerSettled() {
     preparing = false
+    draft = nil
     button = buttonFor(offerAmount(amountText), balance, false)
 }
 
@@ -148,19 +142,19 @@ on menu(id) {
 on durationPicked(value) {
     if contains(durations, value) {
         duration = value
-        onchainOffer.syncDraft(amountText, duration)
+        draft = preparing ? [offerAmount(amountText), duration] : nil
     }
 }
 
 on close() {
-    onchainOffer.markClosed()
+    draft = nil
     ui.done()
 }
 
-ScrollView {
+ScrollPage {
     VStack(spacing: 0, alignment: .leading) {
         let amount = offerAmount(amountText)
-        let fiat = amount != nil ? (onchainOffer.fiatEstimate(amount) ?? "") : ""
+        let fiat = amount != nil && (rate ?? 0) > 0 ? (app.fiat(amount / 1000000000.0 * rate, "$", 0) ?? "") : ""
         let insufficient = balance == nil || amount == nil ? false : amount > balance
         let invalid = amountText != "" && amount == nil
         SectionGap().frame(height: 14)
@@ -168,28 +162,24 @@ ScrollView {
         Card(trailing: 0) {
             HStack(spacing: 0) {
                 ZStack {
-                    Image("icon.walletTransactionGram").frame(width: 18, height: 18).accessibility(role: "none")
+                    Picture(name: "theme:Wallet_TransactionGram").frame(width: 18, height: 18).accessibility(role: "none")
                 }.padding(trailing: 8)
-                TextField(l10n("StarGift.OnchainOffer.GramsToOffer"), text: $amountText).limit(17).id("amount").fillWidth().onChange { emit("input", "amount", amountText) }.onTap { emit("submit", "amount") }
+                PlainTextInput(text: $amountText, placeholder: l10n("StarGift.OnchainOffer.GramsToOffer")).limit(17).id("amount").fillWidth().onChange { emit("input", "amount", amountText) }.onTap { emit("submit", "amount") }
                 if fiat != "" {
-                    Text(fiat).font(.body).color(.secondary).lineLimit(1).padding(leading: 12).priority(1).id("fiat")
+                    Label(text: fiat, role: .primary, tone: .secondary).lineLimit(1).padding(leading: 12).priority(1).id("fiat")
                 }
             }.pixelCenter("round").padding(leading: 14, top: 11, bottom: 11, trailing: 14).fillWidth()
         }
         if insufficient {
-            Footer(text: l10n("StarGift.OnchainOffer.InsufficientFunds", l10n("Wallet.SendController.DepositFunds"))).color(.red).id("help")
+            OnchainOfferFundsError()
         } else if invalid {
-            let minText = onchainOffer.formatAmount(offerMinimum()) ?? ""
-            let maxText = onchainOffer.formatAmount(offerMaximum) ?? ""
-            Footer(text: l10n("StarGift.OnchainOffer.OfferAmountLimits", minText, maxText), bold: false).color(.red).id("help")
+            let minText = app.grams(offerMinimum()) ?? ""
+            let maxText = app.grams(offerMaximum) ?? ""
+            OnchainOfferLimitError(minText: minText, maxText: maxText)
         } else {
-            let proceedsRaw = amount != nil ? (onchainOffer.formatAmount(ownerProceeds(amount)) ?? "") : ""
-            let proceeds = proceedsRaw != "" ? l10n("TonAmountFormat.Gram", proceedsRaw) : ""
-            Text {
-                Span(l10n("StarGift.OnchainOffer.OfferAmountExplanation"))
-                Span("\(giftTitle) #\(giftNumber).").weight("medium")
-                Span(" " + (proceeds != "" ? l10n("StarGift.OnchainOffer.FeeIncludedOwnerReceives", proceeds) : l10n("StarGift.OnchainOffer.FeeIncluded")))
-            }.font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("help")
+            let proceedsRaw = amount != nil ? (app.grams(ownerProceeds(amount)) ?? "") : ""
+            let proceeds = proceedsRaw != "" ? l10n(proceedsRaw == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", proceedsRaw) : ""
+            OnchainOfferExplanation(proceeds: proceeds, giftTitle: giftTitle, giftNumber: giftNumber)
         }
         SectionGap().frame(height: 16)
         Card {
@@ -198,4 +188,4 @@ ScrollView {
         Footer(text: l10n("StarGift.OnchainOffer.OfferDurationHelp"), bold: false).id("durationHelp")
         SectionGap().frame(height: 10)
     }
-}.background(.background).fillHeight()
+}

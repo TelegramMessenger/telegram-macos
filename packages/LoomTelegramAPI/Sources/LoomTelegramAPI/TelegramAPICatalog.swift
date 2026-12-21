@@ -56,17 +56,7 @@ public struct TelegramFunctionMetadata: Equatable, Encodable {
     public let errorCodes: [String]
 }
 
-public struct TelegramErrorCodeMetadata: Equatable, Encodable {
-    public let code: String
-    public let retryable: Bool
-    public let summary: String
-}
-
 public enum TelegramAPICatalog {
-    public static let errorCodes: [TelegramErrorCodeMetadata] = TelegramAPIErrorCode.allCases.map {
-        TelegramErrorCodeMetadata(code: $0.rawValue, retryable: $0.retryable, summary: $0.summary)
-    }
-
     public static let records: [TelegramRecordSchema] = [
         TelegramRecordSchema(name: "Peer", summary: "Public identity of a user, bot, group, channel, or community.", fields: [
             .init("id", "PeerID", "Opaque peer identifier peer:<ns>:<id>."),
@@ -400,15 +390,7 @@ public enum TelegramAPICatalog {
         for source in TelegramReadSource.allCases {
             let isEvent = TelegramEventKind(source: source) != nil
             let ret = returnType(for: source)
-            let params = source.parameters.map { p in
-                TelegramParameterMetadata(
-                    name: p.name,
-                    type: parameterTypeName(p.kind),
-                    optional: p.omittable,
-                    nullable: p.nullable,
-                    summary: parameterSummary(p)
-                )
-            }
+            let params = parameterMetadata(source.parameters)
             let errors: [String] = isEvent
                 ? [TelegramAPIErrorCode.permissionDenied, .invalidArguments, .hiddenPeer, .secretChatForbidden, .privateSpaceSuspended, .rateLimited, .budgetExceeded, .memoryCapExceeded].map(\.rawValue)
                 : [TelegramAPIErrorCode.permissionDenied, .invalidArguments, .hiddenPeer, .secretChatForbidden, .privateSpaceSuspended, .rateLimited, .budgetExceeded, .memoryCapExceeded, .featureUnavailable, .notFound].map(\.rawValue)
@@ -426,15 +408,7 @@ public enum TelegramAPICatalog {
             ))
         }
         for op in TelegramWriteOperation.allCases {
-            let params = op.parameters.map { p in
-                TelegramParameterMetadata(
-                    name: p.name,
-                    type: parameterTypeName(p.kind),
-                    optional: p.omittable,
-                    nullable: p.nullable,
-                    summary: parameterSummary(p)
-                )
-            }
+            let params = parameterMetadata(op.parameters)
             var errors: [TelegramAPIErrorCode] = [
                 .permissionDenied, .invalidArguments, .hiddenPeer, .secretChatForbidden,
                 .privateSpaceSuspended, .rateLimited, .confirmationRequired,
@@ -466,34 +440,6 @@ public enum TelegramAPICatalog {
         records.first { $0.name == name }
     }
 
-    public static func search(_ query: String) -> [TelegramFunctionMetadata] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !needle.isEmpty else { return functions }
-        return functions.filter {
-            $0.name.lowercased().contains(needle) || $0.summary.lowercased().contains(needle) || $0.returnType.lowercased().contains(needle)
-        }
-    }
-
-    public static func exportJSON() throws -> Data {
-        struct ExportPayload: Encodable {
-            let version: Int
-            let functionCount: Int
-            let records: [TelegramRecordSchema]
-            let errorCodes: [TelegramErrorCodeMetadata]
-            let functions: [TelegramFunctionMetadata]
-        }
-        let payload = ExportPayload(
-            version: 3,
-            functionCount: functions.count,
-            records: records,
-            errorCodes: errorCodes,
-            functions: functions
-        )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(payload)
-    }
-
     private static func returnType(for source: TelegramReadSource) -> String {
         let parts = source.summary.split(separator: ".", omittingEmptySubsequences: true)
         if parts.count >= 2 {
@@ -507,8 +453,6 @@ public enum TelegramAPICatalog {
         case .string: return "String"
         case .bool: return "Bool"
         case .integer: return "Int"
-        case .count: return "Int(1...200)"
-        case .offset: return "Int(0...100000)"
         case .int32: return "Int32"
         case .int64: return "Int64String"
         case .peerId: return "PeerID"
@@ -519,7 +463,6 @@ public enum TelegramAPICatalog {
         case .packName: return "PackShortName"
         case .stickerScope: return "StickerScope"
         case .dayDate: return "DayDate(YYYY-MM-DD)"
-        case .tzOffset: return "Int(-43200...50400)"
         case .cursor: return "Cursor"
         case .messageCursor: return "MessageCursor"
         case .chatCursor: return "ChatCursor"
@@ -539,57 +482,47 @@ public enum TelegramAPICatalog {
         case .translationTone: return "TranslationTone(\"neutral\"|\"formal\"|\"casual\")"
         case .windowDirection: return "WindowDirection(\"around\"|\"earlier\"|\"later\")"
         case .starsDirection: return "StarsDirection(\"all\"|\"incoming\"|\"outgoing\")"
-        case .starsCount: return "Int(1...50)"
         case .writeText: return "String(1...4096)"
         case .draftText: return "String(0...4096)"
         case .pollQuestion: return "String(1...255)"
         case .pollOptions: return "[String](2...10)"
         case .scheduleTimestamp: return "UnixTimestamp"
         case .muteDuration: return "Int(0|60...31536000)"
-        case .analyticsMaxMessages: return "Int(1...5000)"
-        case .topWordsLimit: return "Int(1...50)"
-        case .contextWindow: return "Int(0...50)"
-        case .threadDepth: return "Int(1...8)"
         case .strings: return "[String]"
         case .int64s: return "[Int64String]"
         case .peerIds: return "[PeerID]"
         case .messageIds: return "[MessageID]"
         case .nonemptyMessageIds: return "[MessageID](1...200)"
+        case .count, .starsCount, .offset, .tzOffset, .analyticsMaxMessages, .topWordsLimit, .contextWindow, .threadDepth:
+            return kind.intRange.map { "Int(\($0.lowerBound)...\($0.upperBound))" } ?? "Int"
         }
     }
 
-    private static func parameterSummary(_ param: TelegramReadParameter) -> String {
-        let qualifier = param.omittable ? "Optional" : "Required"
-        let nullNote = param.nullable ? ", nullable" : ""
-        return "\(qualifier)\(nullNote) \(parameterTypeName(param.kind)) parameter '\(param.name)'."
+    private static func parameterMetadata(_ parameters: [TelegramReadParameter]) -> [TelegramParameterMetadata] {
+        parameters.map { param in
+            let type = parameterTypeName(param.kind)
+            let qualifier = (param.omittable ? "Optional" : "Required") + (param.nullable ? ", nullable" : "")
+            return TelegramParameterMetadata(name: param.name, type: type, optional: param.omittable, nullable: param.nullable,
+                                             summary: "\(qualifier) \(type) parameter '\(param.name)'.")
+        }
     }
 
     private static func exampleSnippet(_ source: TelegramReadSource) -> String {
         let args = source.parameters.filter { !$0.omittable }.map { param -> String in
-            let sample: String
-            switch param.kind {
-            case .peerId: sample = "\"peer:2:42\""
-            case .messageId: sample = "\"message:2:42:0:7\""
-            case .mediaId: sample = "\"media:0:501\""
-            case .dayDate: sample = "\"2026-11-23\""
-            case .messageLink: sample = "\"https://t.me/design_loom/7\""
-            case .reactionKey: sample = "\"🔥\""
-            case .packName: sample = "\"BirdsPack\""
-            case .packNamespace, .stickerNamespace: sample = "\"stickers\""
-            case .chatFolder: sample = "\"root\""
-            case .bool: sample = "false"
-            case .int64: sample = "\"99\""
-            case .int32, .integer, .count, .starsCount, .offset, .tzOffset, .analyticsMaxMessages, .topWordsLimit, .contextWindow, .threadDepth, .scheduleTimestamp, .muteDuration:
-                sample = "20"
-            case .strings: sample = "[\"example\"]"
-            case .int64s: sample = "[\"501\"]"
-            case .peerIds: sample = "[\"peer:2:42\"]"
-            case .messageIds, .nonemptyMessageIds: sample = "[\"message:2:42:0:7\"]"
-            case .pollOptions: sample = "[\"Yes\", \"No\"]"
-            default: sample = "\"example\""
-            }
-            return "\(param.name): \(sample)"
+            let namedChoice = param.kind == .chatFolder || param.kind == .stickerNamespace || param.kind == .packNamespace
+            let sample = param.kind.choices.isEmpty || namedChoice ? sampleArgument(param.kind) : .string("example")
+            return "\(param.name): \(literal(sample))"
         }.joined(separator: ", ")
         return "state data = nil from \(source.rawValue)(\(args))"
+    }
+
+    private static func literal(_ value: Value) -> String {
+        switch value {
+        case let .string(text): return "\"\(text)\""
+        case let .list(items): return "[" + items.map(literal).joined(separator: ", ") + "]"
+        case let .bool(flag): return flag ? "true" : "false"
+        case let .int(number): return String(number)
+        default: return "nil"
+        }
     }
 }

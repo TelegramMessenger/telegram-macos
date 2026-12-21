@@ -1,0 +1,43 @@
+test "tab reserves precisely the visible bar and window controls" {
+    scenario("tab")
+    expect(element("hosted-pane").frame.height == 416)
+    expect(leading() == 70)
+    set(tabInset: 0, controlsInset: 0)
+    expect(element("hosted-pane").frame.height == 480)
+    expect(leading() == 0)
+    set(height: 10, tabInset: 64)
+    expect(paneHeight() == 0)
+}
+test "empty pane mounts on demand and falls back when the plugin exits" {
+    scenario("emptyChat")
+    expect(!element("hosted-pane").exists)
+    handle("willAppear")
+    handle("appeared")
+    expect(element("hosted-pane").frame.height == 480)
+    expectEvent("clearPeer", count: 1)
+    expectEvent("route", count: 1)
+    handle("willDisappear")
+    expectEvent("stopRouting", count: 1)
+    handle("ended")
+    expectEvent("fallback", count: 1)
+    expect(!element("hosted-pane").exists)
+}
+test "widgets release their session and can mount again" {
+    scenario("widget")
+    handle("disappear")
+    expectEvent("close", count: 1)
+    expect(!element("hosted-pane").exists)
+    handle("willAppear")
+    expect(element("hosted-pane").frame.height == 320)
+}
+test "a covered page survives until removed, transient pages close" {
+    handle("disappear")
+    expectEvent("checkStack", count: 1)
+    handle("removed")
+    expectEvent("removed", count: 1)
+    set(transient: true)
+    handle("disappear")
+    expectEvent("close", count: 1)
+    handle("ended")
+    expectEvent("dismiss", count: 1)
+}

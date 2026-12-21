@@ -32,9 +32,8 @@ final class StoryCameraVideoRecorder: NSObject, AVCaptureVideoDataOutputSampleBu
 
         init(maximumDuration: Double) throws {
             self.maximumDuration = maximumDuration
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
-            file = StoryDraftFile(url, owned: true)
-            writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+            file = StoryDraftFile.temporary("mov")
+            writer = try AVAssetWriter(outputURL: file.url, fileType: .mov)
         }
     }
 

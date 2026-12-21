@@ -71,10 +71,6 @@ struct WebAppKeychain {
         return data
     }
 
-    func contains(service: String, account: String, store: Store = .legacyShape) -> Bool {
-        return lookup(service: service, account: account, store: store) ?? false
-    }
-
     func lookup(service: String, account: String, store: Store = .legacyShape) -> Bool? {
         var query = Self.query(service: service, account: account, store: store)
         let authentication = LAContext()

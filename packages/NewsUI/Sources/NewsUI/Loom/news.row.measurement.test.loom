@@ -1,0 +1,40 @@
+test "measures the header, body and file in a compact row" {
+    set(metrics: ["header": 18, "body": 48, "file": true, "thumbnail": false])
+    expect(element("rowHeight").frame.height == 118)
+}
+
+test "uses the thumbnail height when the text is shorter" {
+    set(metrics: ["header": 18, "body": nil, "file": false, "thumbnail": true])
+    expect(element("rowHeight").frame.height == 96)
+}
+
+test "measures collapsed body, preview, gallery, files, reactions and reader actions" {
+    set(metrics: ["kind": "expanded", "header": 18, "body": 60, "fullBody": 180, "preview": 32, "media": [["w": 1200, "h": 320]], "column": 526, "files": 2, "reactions": 32, "reader": true, "more": true, "inline": false])
+    expect(element("rowHeight").frame.height == 470)
+}
+
+test "measures the empty expanded post without reader actions" {
+    set(metrics: ["kind": "expanded", "header": 18, "body": 0, "fullBody": nil, "preview": nil, "media": [], "column": 526, "files": 0, "reactions": nil, "reader": false, "more": false, "inline": false])
+    expect(element("rowHeight").frame.height == 60)
+}
+
+test "wraps interest chips while preserving horizontal insets" {
+    set(metrics: ["kind": "interests", "header": 18, "chips": [58, 61, 80], "width": 200])
+    expect(element("rowHeight").frame.height == 115)
+}
+
+test "keeps the feedback card height for a completed reader action" {
+    set(metrics: ["kind": "feedback", "slim": false])
+    expect(element("rowHeight").frame.height == 138)
+    set(metrics: ["kind": "feedback", "slim": true])
+    expect(element("rowHeight").frame.height == 46)
+}
+
+test "sidebar empty rows preserve the label band and grow for wrapped channel text" {
+    set(metrics: ["kind": "empty", "body": 20, "message": ["minimum": 160]])
+    expect(element("rowHeight").frame.height == 160)
+    set(metrics: ["kind": "empty", "body": 36, "message": ["minimum": 220, "illustration": "animation"]])
+    expect(element("rowHeight").frame.height == 220)
+    set(metrics: ["kind": "empty", "body": 110, "message": ["minimum": 220, "illustration": "animation"]])
+    expect(element("rowHeight").frame.height == 240)
+}

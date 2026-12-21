@@ -4,35 +4,34 @@ How to port a feature, a screen, an animation or a piece of logic from telegram-
 
 ## The iOS checkout
 
-- `submodules/telegram-ios` is pinned by this repository (`git ls-tree HEAD submodules/telegram-ios`). It is read-only for us: never edit it, never commit a moved pointer or a symlink in its place. In a worktree, check it out with `git submodule update --init --reference <main checkout>/.git/modules/submodules/telegram-ios -- submodules/telegram-ios` (about 15 s), or link a pinned copy with `agent-scratch/link-pins.sh <worktree>`. `tgdocs ios` also finds the main checkout's copy or a `TGDOCS_IOS=<path>` checkout, and says when its commit differs from the pin.
+- Run `git submodule update --init -- submodules/telegram-ios` to use the recorded revision. Check it with `git ls-tree HEAD submodules/telegram-ios`. Leave the checkout and pin unchanged when porting. Follow the [quickstart](START_HERE.md#agent-quickstart) for the CLI paths.
 - It is a fork with features the App Store app may not have yet (CoreList, chat list v2, profile and settings v2, News, message widgets, a bubble-free mode). Some are on by default, some only behind Debug Settings or a server killswitch. Before porting a path, find out whether it is the product default (see [Don't port bugs](#dont-port-bugs)).
-- Its own guides are the best map of a subsystem: `submodules/telegram-ios/CLAUDE.md` (subsystem index, neighbour descriptors, view frame ownership, the Postbox to TelegramEngine rules), `AGENTS.md` (judging animations from recorded frames) and 55 nested `CLAUDE.md`/`AGENTS.md` files, for example `submodules/TelegramUI/Sources/CLAUDE.md` (chat history, send animation), `submodules/TelegramUI/Components/CoreList/CLAUDE.md` and `docs/chat-list/chat-list-controller.md` (a behavioural spec of the chat list with a bug catalogue). `tgdocs ios` prints the nearest guide for every file it finds; read it first.
+- Start with `submodules/telegram-ios/CLAUDE.md` and the nearest guide listed by `tools/tgdocs/tgdocs ios "Frozen Account"` for your feature.
 - **TelegramCore, Postbox, SwiftSignalKit, MtProtoKit and TelegramApi are shared** with this app (`submodules/telegram-ios/submodules/TelegramCore`). Logic there is not ported: call it. A bug there is fixed in telegram-ios, not worked around here. TelegramCore's public API changes in place without compatibility shims, so after a pin move our call sites follow it.
 
 ## Map of iOS concepts
 
 | iOS | macOS |
 |---|---|
-| A screen: `ViewController` + `ASDisplayNode` "ControllerNode" pair, `ItemListController`, or a ComponentFlow `ViewControllerComponentContainer` | A Loom document `packages/<Pkg>/Sources/<Pkg>/Loom/<id>.loom` with a per-screen `<Feature>LoomLibrary.swift`; the host only registers the id ([HOW_TO](HOW_TO.md#add-a-screen-modal-or-panel)) |
-| ComponentFlow `Component` + `View.update(component:availableSize:state:environment:transition:)` | A Loom `component` or a prelude component (`Card`, `Row`, `SwitchRow`, `Header`, `Footer`); `update(...)` logic becomes `state`, sources and actions of a library |
+| A screen in a `ViewController`, `ItemListController` or `ViewControllerComponentContainer` | A registered [Loom document](HOW_TO.md#add-a-screen-modal-or-panel) with shared data and actions. Add typed bindings only for missing reads or effects. |
+| ComponentFlow `Component` and its update method | Compose skin contracts and prelude components. State and presentation logic belong in the document. |
 | `ComponentState.updated(transition:)` | Assigning `state` in an action; animated with `withAnimation` |
 | `ItemListNodeEntry` enum + `ItemListControllerState` | `Card`/`Row` sections in a settings document; entries become `for … key …` over data from the library |
-| `SheetComponent`, `ResizableSheetComponent`, `.modalSheet` | `meta presentation = "modal"` (a `LoomModalController`) |
+| `SheetComponent`, `ResizableSheetComponent`, `.modalSheet` | `meta presentation = "modal"` with a registered screen ID |
 | `ListView`/CoreList rows, `ListViewItemNode` | A keyed row in a Loom `List` (`for item in items key item.id`); big lists have custom hosts (`ChatListLoomBody`, `ChatLoomHistoryListHost`) |
 | `ChatMessageItem` → `ChatMessageBubbleItemNode` → `ChatMessage*BubbleContentNode` | `prepareEntries` → `ChatCompact*Item` / `ChatHistoryMessageRow` → a drawn `chat.history.drawn.*.loom` component or a hosted row ([Chat history and bubbles](#chat-history-and-bubbles)) |
-| `ContainedViewLayoutTransition`, ComponentFlow `ComponentTransition` | `.animation(…)`, `withAnimation(…)`, `.transition(…)` in Loom; `ContainedViewLayoutTransition` in `packages/LoomNative/Sources/LoomNative/Motion` for native hosted views ([Animation](#animation)) |
-| `context.engine.<area>.…` (`TelegramEngine`) | The same `TelegramEngine` through `context.engine`; in a document `import telegram` reads ([engine/telegram-api.md](loom/engine/telegram-api.md)) or a library function |
+| `ContainedViewLayoutTransition`, ComponentFlow `ComponentTransition` | [Loom motion](#animation) in the document and shared components. See [Motion.swift](../packages/Loom/Sources/LoomCore/Motion.swift) for curves. |
+| `context.engine` | Reuse [shared data and actions](loom/screens/app-data.md). Add missing reads through TelegramEngine. |
 | `AccountContext` (`submodules/telegram-ios/submodules/AccountContext/Sources/AccountContext.swift`) | `AccountContextProtocol` (`packages/TelegramContext/Sources/TelegramContext/AccountContextProtocol.swift`); packages take `any AccountContextProtocol` and reach app-only code through hooks |
 | `SharedAccountContext.make…Controller(...)` factories | `LoomScreens.open(id)`, `navigate.*` in a document, `FeatureNavigationHooks` or an `AppAction`; never an import of another screen package |
-| `presentationData.theme` | `theme` (`TelegramTheme`) in Swift; colour and font tokens in documents ([design/README.md](loom/design/README.md)) |
+| `presentationData.theme` | Use [skin contracts and semantic roles](START_HERE.md#5-creating-a-new-screen). Keep visual modifiers in shared components. |
 | `presentationData.strings.Foo_Bar` | `l10n("Foo.Bar")` in a document, `L.foo.bar` in Swift ([Strings](#strings)) |
 | `context.currentAppConfiguration.with { $0 }` | `context.appConfiguration` ([Server flags and limits](#server-flags-and-limits)) |
 | `context.userLimits` / `UserLimitsConfiguration` | `context.premiumLimits` (`PremiumLimitConfig`) and the same TelegramCore readers |
-| `Promise`, `ValuePromise`, `combineLatest`, `deliverOnMainQueue`, `startStrict` | The same SwiftSignalKit in Swift ([swift/StateWithSignals.md](swift/StateWithSignals.md)); a library source publishes the state the document shows |
+| `Promise`, `ValuePromise`, `combineLatest`, `deliverOnMainQueue`, `startStrict` | The same SwiftSignalKit in Swift ([swift/StateWithSignals.md](swift/StateWithSignals.md)); a source publishes raw values and the document derives its state |
 | `UIPanGestureRecognizer`, long press, swipe actions | Click, right click (`menu` event, `ui.menu`), hover (`onHover`), scroll and trackpad swipes (`onSwipe`), keys (`on key(name, modifiers)`) ([Input and platform differences](#input-and-platform-differences)) |
 | Safe area, keyboard insets, size classes | Resizable windows, split view widths, modals of fixed width; no keyboard insets |
-| `HapticFeedback`, `UIImpactFeedbackGenerator` | Nothing (drop it) |
-| `UIView.animationDurationFactor()` (Slow Animations) | `NSView.animationDurationFactor()` in LoomNative |
+| `HapticFeedback`, `UIImpactFeedbackGenerator` | Reuse existing interactions. Platform bindings go through `Platform.current.haptics`. |
 
 ## Finding the iOS code and its macOS counterpart
 
@@ -48,9 +47,9 @@ How to recognise the iOS pattern and what it becomes:
 
 - **ItemList** (a free function `fooController(context:) -> ViewController`, an `Entry` enum conforming to `ItemListNodeEntry`, a `State` struct, `combineLatest(presentationData, statePromise.get(), …) |> map { (ItemListControllerState, (ItemListNodeState, Any)) }`). Example: `submodules/telegram-ios/submodules/PeerInfoUI/Sources/GroupPreHistorySetupController.swift`. Port it as a settings document: sections become `Card`s, entries become `Row`/`SwitchRow` with ids, `Arguments` closures become `on tap(id)`/`on toggle(id)` handlers that call the library, the `State` struct becomes the source's record. Copy a macOS settings page (`tgdocs module SettingsUI`) rather than the iOS layout.
 - **ComponentFlow** (`final class View: UIView` with `update(component:…)`, `ComponentView<Empty>` children, a `ViewControllerComponentContainer` subclass). Example: `submodules/telegram-ios/submodules/TelegramUI/Components/Settings/ArchiveInfoScreen/Sources/ArchiveInfoScreen.swift`. The layout code (frames computed from `availableSize`) becomes stacks; never port frame arithmetic literally. Child components that match a prelude component use it.
-- **Controller + node** (`loadDisplayNode`, `containerLayoutUpdated(_:transition:)`). Example: `submodules/telegram-ios/submodules/TelegramUI/Sources/ComposeController.swift`. The node's state and signals go to the library; the layout goes to the document.
+- **Controller + node** (`loadDisplayNode`, `containerLayoutUpdated(_:transition:)`). Example: `submodules/telegram-ios/submodules/TelegramUI/Sources/ComposeController.swift`. Keep state and layout in the document. Bind shared sources to the raw data.
 - **Sheets** (`SheetComponent`, `ResizableSheetComponent`): a modal document. iOS sheets grow to the screen height; a macOS modal has a fixed width and the height of its content, with a scroll view when it may not fit ([design/README.md](loom/design/README.md) "Modal anatomy").
-- **Lists** (`ListView`, CoreList, `SparseItemGrid`, MediaGrid): a keyed `List` or `LazyGrid`. Neighbour-dependent styling (iOS `neighborDescriptor`, merged corners) becomes data the library computes per row, or the list's own grouping.
+- **Lists** (`ListView`, CoreList, `SparseItemGrid`, MediaGrid): a keyed `List` or `LazyGrid`. Neighbour-dependent styling (iOS `neighborDescriptor`, merged corners) belongs in Loom grouping and shared components.
 
 What not to bring: iOS navigation bars and their buttons (macOS screens use the window's header and the modal's title row), bottom tab bars, pull to refresh, swipe-back gestures, safe-area handling, `UIScrollView` keyboard avoidance, and iOS-only system pickers.
 
@@ -60,7 +59,7 @@ What not to bring: iOS navigation bars and their buttons (macOS screens use the 
 - macOS: `prepareEntries` in `packages/ChatUI/Sources/ChatUI/ChatHistoryPipeline.swift` turns entries into `ChatCompact*Item`s off the main thread; `drawnCandidate`/`compactCandidate` choose a drawn `chat.history.drawn.*` component or a hosted row ([START_HERE §2](START_HERE.md#2-chat-history-and-message-bubbles), [HOW_TO](HOW_TO.md#add-a-message-kind-to-the-chat-history)).
 - Port the **admission rules** of the iOS content-node choice (which media and attributes produce which content) into the factory's checks, and the **measurement** into the compact layout helpers. Port the drawing as a drawn component; never host a new native view for something a drawn row can show.
 - Service messages: the text comes from TelegramStringFormatting on iOS (`submodules/telegram-ios/submodules/TelegramStringFormatting/Sources/ServiceMessageStrings.swift`); ours is in `MessageTextUtils` and the service factories. Compare the cases one by one; service texts have many variants (you, channel, group, anonymous admin).
-- Prove it with the `chatbubbles` screen-lab corpus and `SCREENLAB_COMPACT_GOLDEN=check`, in both themes and bubble and list modes.
+- Prove it with unit and snapshot tests in `ChatUITests`, and verify day and night shots in bubble and list modes with `tools/tgdev/tgdev shot` in an isolated Debug app (`TG_ISOLATED_PROFILE=<name>`).
 
 ## Strings
 
@@ -76,7 +75,7 @@ What not to bring: iOS navigation bars and their buttons (macOS screens use the 
 - **Display** (`submodules/telegram-ios/submodules/Display/Source/ContainedViewLayoutTransition.swift`): `ContainedViewLayoutTransition` is `.immediate` or `.animated(duration:curve:)`, with curves `.linear`, `.easeInOut`, `.easeIn`, `.spring`, `.customSpring(mass: 5, stiffness: 900, damping:, initialVelocity:)`, `.custom(x1, y1, x2, y2)` and `.slide` (`.custom(0.33, 0.52, 0.25, 0.99)`). `CALayer.makeAnimation` in `CAAnimationUtils.swift` turns them into Core Animation.
 - **ComponentFlow** (`submodules/telegram-ios/submodules/ComponentFlow/Source/Base/Transition.swift`): `ComponentTransition` with `.curve(duration:curve:)` and curves `easeInOut`, `easeIn`, `spring`, `linear`, `custom`, `bounce(stiffness:damping:)`. The bridge to Display maps `.customSpring` to `.spring` and `.bounce` to `.spring` (lossy).
 - **Spring helpers**: `animateSpring(…)`/`springAnimation(…)` use a mass-5 spring (stiffness 900, damping 88 by default) whose whole settling time is compressed into the given duration.
-- **Display-link motion**: `NavigationTransitionSpring` (push/pop), `ListViewAnimation`, `DisplayLinkAnimator` (linear only).
+- **Display-link motion**: `NavigationTransitionSpring` (push/pop), `ListViewAnimation`, `LoomTween` on `LoomScreenFrames` (any `LoomCurve` timing).
 
 ### What `.spring` really is
 
@@ -87,7 +86,7 @@ The fork's `makeAnimation` decides by duration (`CAAnimationUtils.swift`, the `k
 - **any other duration**: a plain `CABasicAnimation` with the bezier `(0.380, 0.700, 0.125, 1.000)` over that duration. So the common `.animated(duration: 0.4, curve: .spring)` is a bezier, not a spring.
 - Display-link code (`curve.solve(at:)`, `ListViewAnimation`) always samples the 0.5 s spring, so it can drift from layers animated with the same transition.
 
-Our native port (`packages/LoomNative/Sources/LoomNative/Motion/CAAnimationUtils.swift`) always plays the 0.5 s mass-3 spring sped up to the duration, and its `ContainedViewLayoutTransitionCurve.easeOut.solve` samples ease-in-out. When matching iOS exactly, write the Loom curve from the table below instead of relying on `.spring`.
+Choose the Loom curve from the translation table for the actual duration and iOS version.
 
 ### Translation table
 
@@ -131,11 +130,11 @@ From the fork; use them as the reference for what iOS shows, then apply the macO
 
 ### Traps
 
-- iOS `.spring` changes meaning with the duration (above). Slow Animations: iOS applies it as `speed` on every layer animation; here only the native port in LoomNative applies `NSView.animationDurationFactor()` (also as `speed`), and Loom documents ignore it.
+- iOS `.spring` changes meaning with the duration. Compare motion at normal speed.
 - Display's `updateFrame`/`updateAlpha` start from the model value unless `beginWithCurrentState: true`; ComponentFlow's setters start from the presentation value. Loom always starts from what is on screen, so an interrupted iOS animation that jumps is not a behaviour to copy.
 - iOS animates a text view's size in some places, which reflows text mid-flight; iOS's own rule is never to animate text size. Use `contentTransition` or move the text instead.
 - Completion handlers: iOS completions fire with `false` when interrupted and can fire twice (`animateFrame`); logic that waits for "the animation finished" must be ported as state, not as a completion callback.
-- Durations of display-link driven motion (`DisplayLinkAnimator`) ignore Slow Animations and use linear progress.
+- Durations of display-link driven motion (`LoomTween`) ignore Slow Animations.
 
 ### Verifying motion
 
@@ -145,7 +144,7 @@ iOS's `AGENTS.md` judges animations from recorded frames with `tools/animation_s
 
 - iOS reads flags with `XConfiguration.with(appConfiguration:)` from `AppConfiguration.data` JSON (numbers arrive as `Double`). Examples: `PremiumConfiguration` in `submodules/telegram-ios/submodules/AccountContext/Sources/Premium.swift`, `StarsSubscriptionConfiguration` in `AccountContext.swift`. Ours: `context.appConfiguration.data?["key"]`, `getBoolValue`, and the readers in `packages/TelegramContext/Sources/TelegramContext/PremiumLimitConfig.swift`. Use the same key, the same type conversion and the same default; a different default changes behaviour for accounts the server doesn't send the key to.
 - Premium limits come from `UserLimitsConfiguration` in TelegramCore (`<key>_default` and `<key>_premium`), shared by both apps.
-- **Killswitches are presence checks**: `ios_killswitch_*` keys disable a feature when the key has any value, `false` included. Porting one as a boolean inverts it. A macOS equivalent uses a `macos_killswitch_*` key (`packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoEditorLoomLibrary.swift` has one); never reuse an iOS killswitch name for macOS behaviour unless the server team says so.
+- **Killswitches are presence checks**: `ios_killswitch_*` keys disable a feature when the key has any value, `false` included. Porting one as a boolean inverts it. A macOS equivalent uses a `macos_killswitch_*` key (`packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoEditorSession.swift` has one); never reuse an iOS killswitch name for macOS behaviour unless the server team says so.
 - Debug-only switches (`ExperimentalUISettings`, Debug Settings toggles) are not product behaviour. Port the default path.
 
 ## Input and platform differences
@@ -155,7 +154,7 @@ iOS's `AGENTS.md` judges animations from recorded frames with `tools/animation_s
 - **Keyboard.** Esc closes modals and menus, Return confirms the primary action, arrows move selection in lists, ⌘F searches, ⌘W closes. Every action reachable by touch must be reachable by keyboard or menu. `on key(name, modifiers)` in a document.
 - **Trackpad and mouse.** Swipe actions on rows become menu items or hover buttons; horizontal paging becomes arrows or `onSwipe`; pinch zoom and inertial scroll come from the system. Pull to refresh does not exist.
 - **Windows.** The window resizes: layouts must work from the minimum width (check the split view's narrow mode) to very wide; text wraps rather than truncates where iOS assumed a phone width. Modals have a fixed width. There is no safe area or keyboard inset.
-- **System services.** No haptics, no share sheet of iOS shape (use the macOS share menu), no camera roll (open panels and drag and drop), no background app refresh. Drag and drop of files onto the window is expected wherever iOS has an attach button.
+- **System services.** Follow [PlatformServices](ARCHITECTURE.md#platform-services) for sharing, file panels and haptics. Support drag and drop for attachments.
 - **Availability.** The deployment target is macOS 10.13: gate newer AppKit and Core Animation APIs with `#available` and a fallback, and check with the 10.13 build ([HOW_TO](HOW_TO.md#check-macos-1013-availability)). iOS code freely uses recent APIs whose macOS counterparts need macOS 14 or later (for example `CASpringAnimation(perceptualDuration:bounce:)` and SF Symbol effects).
 - **Untrusted bytes.** If the iOS feature parses files, images, Lottie or other remote data in process, the port parses them in an XPC service ([START_HERE §10](START_HERE.md#10-untrusted-data-and-xpc-services)).
 - **Accessibility.** VoiceOver labels and roles in the document; `submodules/telegram-ios/docs/accessibility/voiceover-inventory.md` lists what iOS announces.
@@ -171,7 +170,7 @@ iOS's `AGENTS.md` judges animations from recorded frames with `tools/animation_s
 - [ ] Platform strings: restriction reasons are matched per platform (`platform: "ios"` in iOS code). Use whatever the surrounding macOS code passes; don't copy iOS's value without checking.
 - [ ] Input, windows and availability ([above](#input-and-platform-differences)).
 - [ ] Performance and memory: work off the main thread, one Core Animation commit per frame, images decoded off the main thread, no unbounded caches ([START_HERE §8](START_HERE.md#8-performance-rules)).
-- [ ] Tests written from the spec ([Don't port bugs](#dont-port-bugs)), plus a flow test for the screen.
+- [ ] Write tests from the [spec](#dont-port-bugs) for changed behavior. Choose suites per [§7](START_HERE.md#7-testing).
 
 ## Don't port bugs
 
@@ -205,7 +204,7 @@ Found while writing this guide, at the pinned commit. Check that each still exis
 
 ## Proving a port
 
-- A flow test for the screen (`packages/LoomTelegram/Tests/LoomTelegramTests`), cases written from the spec ([HOW_TO](HOW_TO.md#write-a-flow-test-for-a-screen)).
-- Day and night shots (`loom shot <id> out.png --scenario dark`) next to the iOS screenshots of the same state.
-- For chat rows, the screen-lab corpus and golden frames; for motion, recorded frames or lab numbers.
+- For a changed Swift interface write a [flow test](HOW_TO.md#write-a-flow-test-for-a-screen) from the spec. Follow [§7](START_HERE.md#7-testing) for other changes.
+- Review live day and night shots against the matching iOS state and the [design checklist](loom/design/guidelines.md#7-self-review-checklist).
+- For chat rows and motion, package snapshot tests and `tools/tgdev/tgdev shot` in an isolated Debug app (`TG_ISOLATED_PROFILE=<name>`).
 - `tools/tgprecommit` before committing.

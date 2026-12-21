@@ -1,0 +1,10 @@
+component ChatInputSendProgressGlass(c, pg, idp) {
+    ZStack(alignment: .topLeading) {
+        Spinner().frame(width: 22, height: 22).color(c.pgc).margin(leading: (pg.w - 22) / 2, top: (pg.h - 22) / 2).id(idp + "progress.spinner")
+    }
+        .frame(width: pg.w, height: pg.h)
+        .background("panelBackground")
+        .border("separator", 1)
+        .cornerRadius(999)
+        .shadow(color: "#00000028|#00000040", radius: 4, y: 1)
+}

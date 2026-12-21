@@ -6,23 +6,55 @@ meta width = 360
 meta analytics = "gifts.transfer.recipient"
 meta ready = "recipients"
 
-import giftTransfer
+import app
+import contacts
+import peers
+import presence from "telegram:presence"
 import time
 import ui
 
-state recipients = ["ready": false, "frequent": [], "contacts": []] from giftTransfer.recipients()
-state destination = nil from giftTransfer.destination()
-state now = 0 from time.now(1000, destination != nil)
+state recipients = ["ready": false, "frequent": [], "contacts": []]
+state directory = nil from contacts.directory(true)
+state recent = nil from contacts.frequent()
+state calendar = nil from contacts.birthdays()
+state destination = nil
+state now = 0 from time.now(1000, unlockPending())
 state query = ""
-state search = ["query": "", "complete": false, "peers": []] from giftTransfer.search(query)
+state search = ["query": "", "complete": false, "peers": []] from peers.searchPublic(query)
 state confirming = false
 
 func unlockDays() = ceil((destination.unlockAt - now) / 86400)
 func unlockPending() = destination != nil && (now == 0 || now < destination.unlockAt)
 
+func eligible(p) = !p.isSelf && !p.deleted && (p.kind == "user" || p.kind == "channel")
+func initial(title) {
+    let letter = substring(title, 0, 1)
+    return app.isLetter(letter) ? upper(letter) : ""
+}
+
+func transferPeer(p, frequent, birthday) {
+    let activity = p.presence
+    let kind = activity.status == "online" || activity.status == "offline" ? "present" : activity.status
+    let status = activity == nil ? nil : presence.status(["kind": kind, "until": activity.at, "lastActivity": activity.at], directory.now, directory.timeDifference)
+    return ["id": p.id, "title": p.title, "avatar": p.avatar, "address": p.username ?? "", "initial": initial(p.title),
+            "frequent": frequent, "birthday": birthday, "presence": status.text, "accent": status.online == true]
+}
+
+on change(slot) {
+    if (slot == "directory" || slot == "recent" || slot == "calendar") && directory != nil && recent != nil && calendar != nil {
+        let people = filter(directory.items, p => eligible(p))
+        let ids = map(recent, "id")
+        let birthdays = map(filter(calendar.items, b => b.day == calendar.day && b.month == calendar.month), "id")
+        let ordered = app.localizedOrder(map(people, "title"), false)
+        let rows = map(ordered, i => transferPeer(people[i], contains(ids, people[i].id), contains(birthdays, people[i].id)))
+        let top = map(recent, p => first(rows, row => row.id == p.id) ?? transferPeer(p, true, false))
+        recipients = ["ready": true, "frequent": top, "contacts": rows]
+    }
+}
+
 func recipientSections(contacts, frequent) {
-    let birthdays = filter(contacts, "birthday")
-    let others = filter(contacts, peer => !peer.frequent)
+    let birthdays = filterEq(contacts, "birthday", true)
+    let others = filterEq(contacts, "frequent", false)
     let groups = groupBy(others, "initial")
     let letters = unique(map(others, "initial"))
     let ordered = filter(letters, key => key != "") + (groups[""] == nil ? [] : [""])
@@ -38,9 +70,11 @@ func recipientSections(contacts, frequent) {
 }
 
 on open(id) {
-    if !confirming {
+    let available = query == "" ? (first(recipients.contacts, p => p.id == id) ?? first(recipients.frequent, p => p.id == id)) :
+        (search.query == query ? first(search.peers, p => p.id == id && eligible(p)) : nil)
+    if !confirming && available != nil {
         confirming = true
-        giftTransfer.select(id)
+        ui.publish(id)
     }
 }
 on recipientUnavailable() { confirming = false }
@@ -54,7 +88,7 @@ on blockchain() {
             let days = l10n("Timer.Days_other", unlockDays())
             ui.info(l10n("Gift.Transfer.UnlockPending.Title") + "\n\n" + l10n("Gift.Transfer.UnlockPending.Text", days))
         } else {
-            giftTransfer.openDestination()
+            ui.publish("blockchain")
         }
     }
 }
@@ -78,24 +112,14 @@ FillScreen(bottom: 20) {
         SectionGap().frame(height: 10)
         Card(trailing: 0) {
             HStack {
-                SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
+                SearchInput(text: $query).id("search").fillWidth()
             }.padding(h: rowInset, v: 10)
         }
         if query == "" {
             if destination != nil {
                 SectionGap().frame(height: 12)
                 Card(trailing: 0) {
-                    HStack(spacing: 10) {
-                        Image(destination.icon).frame(width: 32, height: 32).contentMode("stretch")
-                        VStack(spacing: 2, alignment: .leading) {
-                            Text(destination.title).font(size: 14, weight: .medium).lineLimit(1)
-                            if now > 0 && unlockPending() {
-                                Text(l10n("Gift.Transfer.SendUnlocks", l10n("Timer.Days_other", unlockDays())))
-                                    .font(.body).color(.secondary).lineLimit(1)
-                            }
-                        }.fillWidth()
-                    }.padding(leading: 18, trailing: 14).frame(height: 50).fillWidth().pixelCenter()
-                        .pressColor(.highlight).id("blockchain").onTap { emit("blockchain") }
+                    GiftTransferBlockchain(destination: destination, now: now, unlockPending: unlockPending(), unlockDays: unlockDays())
                 }
             }
             for section in recipientSections(recipients.contacts, recipients.frequent) key section.id {
@@ -104,9 +128,10 @@ FillScreen(bottom: 20) {
                 Recipients(items: section.peers, prefix: section.prefix)
             }
         } else if search.query == query {
-            if count(search.peers) > 0 {
+            let matches = filter(search.peers, p => eligible(p))
+            if count(matches) > 0 {
                 SectionGap().frame(height: 12)
-                Recipients(items: search.peers, prefix: "search.")
+                Recipients(items: map(matches, p => transferPeer(p, false, false)), prefix: "search.")
             } else if search.complete {
                 SectionGap().frame(height: 12)
                 EmptyState().id("empty").accessibility(l10n("RequestJoin.List.SearchEmpty.Header"), role: "staticText")

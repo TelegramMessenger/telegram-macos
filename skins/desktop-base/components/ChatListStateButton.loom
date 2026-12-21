@@ -1,0 +1,3 @@
+component ChatListStateButton(kind = "primary") {
+    Button { content }.background(kind == "plain" ? "card" : "accent").cornerRadius(kind == "plain" ? 0 : 4, curve: "continuous").clip()
+}

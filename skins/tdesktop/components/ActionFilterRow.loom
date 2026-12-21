@@ -1,0 +1,20 @@
+component ActionFilterRow(id, title, on, expanded, counter = "", child = false) {
+    HStack(spacing: 12) {
+        if child {
+            BoxCheckbox(selected: on)
+        } else {
+            BoxCheckbox(selected: on).id(id + ".check").accessibility(title, role: "checkBox", value: on)
+                .onTap { if id == "admins" { emit("toggleAdmins") } else { emit("toggleGroup", id) } }
+        }
+        Text(title).font(size: 14).color("text").lineLimit(1)
+        Spacer()
+        if counter != "" {
+            Text(counter).font(size: 13).color("secondary").lineLimit(1)
+        }
+        if !child {
+            Path("M0 0 L5 5 L10 0").border("grayIcon", 1.5).lineCap("round").lineJoin("round")
+                .frame(width: 10, height: 5).rotation(expanded ? 180 : 0).animation(duration: 0.15, curve: "easeOut")
+        }
+    }.padding(leading: child ? 56 : 22, trailing: 22).frame(height: 36).fillWidth().hoverColor("highlight").ripple("track")
+        .id(id).onTap { if child { emit("toggleEvent", id) } else { emit("expand", id) } }
+}

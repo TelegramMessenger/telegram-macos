@@ -1,0 +1,125 @@
+import ChatCore
+import Cocoa
+import LoomAppKit
+import TelegramCore
+import Postbox
+import ChatHistoryModel
+import Localization
+import ChatModeTypes
+import TelegramContext
+import TelegramMedia
+import TelegramTheme
+import TelegramUtils
+
+public struct ChatServiceContent {
+    typealias GiftData = ChatServicePayloads.GiftData
+    typealias SuggestpostHeader = ChatServicePayloads.SuggestpostHeader
+    typealias WalletTransferData = ChatServicePayloads.WalletTransferData
+
+    let message: Message
+    let peer: Peer
+    let chatInteraction: ChatInteraction
+    let context: any AccountContextProtocol
+    let entry: ChatHistoryEntry
+    let theme: TelegramPresentationTheme
+    let linkColor: NSColor
+    let grayTextColor: NSColor
+    let authorId: PeerId?
+    let authorName: String
+    let isIncoming: Bool
+    let composer: ChatTextComposer
+    let recorder: LocalizedTextRecorder?
+
+    public internal(set) var imageArguments: TransformImageArguments?
+    public internal(set) var giftData: ChatServicePayloads.GiftData?
+    public internal(set) var walletTransferData: ChatServicePayloads.WalletTransferData?
+    public internal(set) var suggestPhotoData: ChatServicePayloads.SuggestPhotoData?
+    public internal(set) var wallpaperData: ChatServicePayloads.WallpaperData?
+    public internal(set) var suggestChannelsData: RecommendedChannels?
+    public internal(set) var suggestPostHeader: ChatServicePayloads.SuggestpostHeader?
+    public internal(set) var setThemeData: ChatServicePayloads.SetThemeData?
+    public internal(set) var communityChangedData: ChatServicePayloads.CommunityChangedData?
+
+    public static func make(message: Message, media: TelegramMediaAction, interaction: ChatInteraction, context: any AccountContextProtocol, entry: ChatHistoryEntry, theme: TelegramPresentationTheme, text: ChatTextComposer) -> Self? {
+        guard let peer = coreMessageMainPeer(message) else { return nil }
+        let bubbled = entry.renderType == .bubble
+        let color = theme.chatServiceItemTextColor
+        let linkColor = theme.controllerBackgroundMode.hasWallpaper ? color : (bubbled ? theme.chat.bubble(true, true).link : theme.colors.link)
+        let authorId = message.author?.id
+        let authorName = message.author?.displayTitle ?? ""
+        let recorder = authorId != nil && !authorName.isEmpty ? LocalizedTextRecorder(value: authorName) : nil
+        var content = Self(message: message, peer: peer, chatInteraction: interaction, context: context, entry: entry, theme: theme, linkColor: linkColor, grayTextColor: color, authorId: authorId, authorName: authorName, isIncoming: message.isIncoming(context.account, bubbled), composer: text, recorder: recorder)
+        content.build(media.action)
+        return content
+    }
+
+    public static func applyBoldMarkup(to text: ChatTextComposer) {
+        if text.string.contains("**") {
+            text.detectBoldColorInString(with: .medium(.text))
+        }
+    }
+
+    mutating func build(_ action: TelegramMediaActionType) {
+        guard let recorder = recorder else {
+            dispatch(action)
+            return
+        }
+        LocalizedArguments.record(recorder) {
+            dispatch(action)
+        }
+    }
+
+    private mutating func dispatch(_ action: TelegramMediaActionType) {
+        switch action {
+        case .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined, .joinedViaCommunity, .communityChanged, .groupCreatorChange:
+            memberText(action)
+        case .groupCreated, .photoUpdated, .titleUpdated, .customText, .pinnedMessageUpdated, .channelMigratedFromGroup, .groupMigratedToChannel, .messageAutoremoveTimeoutUpdated, .historyScreenshot, .setChatTheme, .suggestedProfilePhoto, .setChatWallpaper, .setSameChatWallpaper, .copyProtectionToggle, .copyProtectionRequest, .geoProximityReached:
+            chatText(action)
+        case .botDomainAccessGranted, .botAppAccessGranted, .botSentSecureValues, .attachMenuBotAllowed, .requestedPeer, .webViewData, .gameScore, .botInvite, .managedBotCreated:
+            botText(action)
+        case .phoneCall, .groupPhoneCall, .inviteToGroupPhoneCall:
+            callText(action)
+        case .topicCreated, .topicEdited, .todoCompletions, .todoAppendTasks, .pollOptionAppended, .pollOptionDeleted:
+            topicText(action)
+        case .paymentSent, .paymentRefunded, .giftPremium, .giveawayLaunched, .giveawayResults, .boostsApplied, .giftStars, .giftTon, .paidMessagesRefunded, .paidMessagesPriceEdited, .suggestedPostSuccess, .suggestedPostRefund, .noPaidMessagesTokenUsed:
+            paymentText(action)
+        case .starGift, .starGiftUnique, .starGiftPurchaseOfferDeclined, .starGiftOnchainOffer:
+            giftText(action)
+        case .walletTonConnectRequest, .gramTransfer:
+            walletText(action)
+        default:
+            break
+        }
+    }
+
+    var spoilersRevealed: Bool {
+        chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id)
+    }
+
+    func appendLinkingAuthor(_ text: String, color: NSColor, font: NSFont) {
+        let appended = composer.append(string: text, color: color, font: font)
+        guard let authorId = authorId else {
+            return
+        }
+        let range: NSRange
+        if let inserted = recorder?.range(in: text) {
+            range = NSRange(location: appended.location + inserted.location, length: inserted.length)
+        } else {
+            range = composer.string.nsstring.range(of: authorName)
+        }
+        linkPeer(authorId, range: range)
+    }
+
+    func linkAuthorName() {
+        if let authorId {
+            linkPeer(authorId, range: composer.string.nsstring.range(of: authorName))
+        }
+    }
+
+    func linkPeer(_ peerId: PeerId, range: NSRange, openChat: Bool = false) {
+        guard range.location != NSNotFound else { return }
+        let link = ChatHistoryLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: openChat, postId: nil, callback: chatInteraction.openInfo)
+        composer.add(link: link, for: range, color: grayTextColor)
+        composer.setFont(NSFont.medium(theme.fontSize), range: range)
+    }
+}

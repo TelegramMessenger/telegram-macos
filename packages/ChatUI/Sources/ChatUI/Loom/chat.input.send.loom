@@ -1,4 +1,3 @@
-import ui
 import "./chat.input.send.view.loom"
 
 meta background = "clear"
@@ -40,4 +39,4 @@ on show(value, flightValue) {
     flight = flightValue
 }
 
-ChatInputSendPart(key: "", st: ["s": s, "flight": flight, "capsule": capsule, "shown": shown, "pressed": pressed])
+ChatInputSendPart(key: "", st: ["s": sendInks(s), "flight": flight, "capsule": sendCapsule(capsule, s), "shown": shown, "pressed": pressed])

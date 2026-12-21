@@ -1,0 +1,18 @@
+import "./wallet.transfer.loom"
+
+func transferAmount(requested, prepared, sendAll, fee) = prepared ?? (sendAll ? max(0, requested - (fee ?? 0)) : requested)
+
+func transferGasless(selfTransfer, sendAll, prepared, fee, amount, quota, minimum) =
+    !selfTransfer && (!sendAll || prepared || fee != nil) && gaslessEligible(amount, quota, minimum)
+
+func transactionUnits(d) = d.transfer == nil ? str(d.amount ?? 0)
+    : str(transferAmount(d.amount, d.transfer.preparedAmount, d.transfer.sendAll, d.displayedFee))
+
+func transactionMagnitude(d) {
+    let signed = transactionUnits(d)
+    return startsWith(signed, "-") ? substring(signed, 1) : signed
+}
+
+func transactionGasless(d) = d.transfer == nil ? d.gasless
+    : transferGasless(d.isSelfTransfer, d.transfer.sendAll, d.transfer.preparedAmount != nil, d.displayedFee,
+        transferAmount(d.amount, d.transfer.preparedAmount, d.transfer.sendAll, d.displayedFee), d.transfer.quota, d.transfer.minimum)

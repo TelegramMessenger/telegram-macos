@@ -1,0 +1,6 @@
+test "saves the value" {
+    type("field", "9-18")
+    tap("save")
+    expectCall("store.set", args: ["value", "9-18"])
+    expect(element("feedback").text == "Review in Telegram")
+}

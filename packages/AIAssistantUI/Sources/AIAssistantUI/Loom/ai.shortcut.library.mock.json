@@ -1,0 +1,21 @@
+{
+  "state": {"library": {
+    "hasContents": true, "hasChat": true,
+    "pinned": {"summary": true},
+    "saved": [
+      {"id": "summary", "title": "Summarize the chat", "icon": "📝", "steps": ["read", "ask", "say"]},
+      {"id": "reply", "title": "Draft a reply", "icon": "", "steps": ["read", "write", "send"]}
+    ],
+    "starters": [
+      {"id": "translate", "title": "Translate the last message", "icon": "🌐", "steps": ["read", "ask"]},
+      {"id": "note", "title": "Save a note", "icon": "🗒", "steps": ["input", "say"]}
+    ]
+  }},
+  "width": 380,
+  "height": 500,
+  "scenarios": {
+    "starters": {"state": {"library": {"hasContents": true, "hasChat": false, "pinned": {}, "saved": [], "starters": [
+      {"id": "translate", "title": "Translate the last message", "icon": "🌐", "steps": ["read", "ask"]}
+    ]}}}
+  }
+}

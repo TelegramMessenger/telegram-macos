@@ -1,0 +1,3 @@
+component ProfileIdentityAlignment() {
+    slot align(false) {}
+}

@@ -1,0 +1,19 @@
+meta sensitive = true
+
+state chrome = nil
+
+on measure(tokens) {
+    chrome = [
+        "direct": tokens.viewerDirect == 1,
+        "height": tokens.viewerControlsHeight ?? 150,
+        "bottom": tokens.viewerContentInset ?? 95,
+        "white": (tokens.viewerBackdropWhite ?? 0) / 255,
+        "alpha": (tokens.viewerBackdropAlpha ?? 229.5) / 255,
+        "fade": (tokens.viewerFade ?? 200) / 1000,
+        "idle": (tokens.viewerIdleDelay ?? 0) / 1000,
+        "hide": (tokens.viewerHideDuration ?? 200) / 1000,
+        "show": (tokens.viewerShowDuration ?? 200) / 1000
+    ]
+}
+
+Spacer()

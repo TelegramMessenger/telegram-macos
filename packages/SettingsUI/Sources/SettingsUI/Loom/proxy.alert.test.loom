@@ -1,0 +1,66 @@
+test "the connection table lists only the details the server has" {
+    expect(alertRows(["kind": "socks5", "host": "proxy.example", "port": 1080, "username": "sam", "password": "secret"], nil) == [plainRow("Server", "proxy.example"), plainRow("Port", "1080"), plainRow("Username", "sam"), plainRow("Password", "secret"), ["title": "Status", "value": "Check Status", "color": nil, "link": "check"]])
+    expect(alertRows(["kind": "socks5", "host": "proxy.example", "port": 1080, "username": "", "password": nil], ["state": "checking"]) == [plainRow("Server", "proxy.example"), plainRow("Port", "1080"), toned("Status", "checking...", "secondary")])
+    expect(alertRows(["kind": "mtp", "host": "proxy.example", "port": 443, "secret": "abab"], ["state": "unavailable"]) == [plainRow("Server", "proxy.example"), plainRow("Port", "443"), plainRow("Secret", "abab"), toned("Status", "unavailable", "red")])
+    expect(alertRows(["kind": "web", "host": "proxy.example", "port": 443, "address": "proxy.example/relay"], nil) == [plainRow("Server", "proxy.example/relay"), toned("Status", "not tested", "secondary")])
+}
+
+test "the status row follows the check" {
+    expect(statusValue(["kind": "mtp"], ["state": "available", "seconds": 0.0759]) == plainRow("Status", "75 ms ping"))
+    expect(statusValue(["kind": "web"], ["state": "unavailable"]) == toned("Status", "not tested", "secondary"))
+}
+
+test "the sheet warns about sponsored channels and provider scripts" {
+    expect(alertInfo("mtp") == "You can change your proxy server later in Settings > Privacy and Security.\n\nThis proxy may display a sponsored channel in your chat list. This doesn't reveal any of your Telegram traffic.")
+    expect(alertInfo("socks5") == "You can change your proxy server later in Settings > Privacy and Security." && contains(alertInfo("web"), "This proxy loads provider-controlled JavaScript"))
+}
+
+test "a check asks first and only a confirmed question starts it" {
+    scenario("default")
+    handle("link", args: ["check"])
+    expectCall("ui.confirm", args: ["warned", "Warning", "This action will expose your IP address to the admin of the proxy server.", "Proceed"], count: 1)
+    expect(state("checks") == 0)
+    handle("warned")
+    expect(state("checks") == 1)
+}
+
+test "a Web proxy is never checked" {
+    scenario("web")
+    handle("link", args: ["check"])
+    expectCall("ui.confirm", count: 1)
+    handle("warned")
+    expect(state("checks") == 0 && element("row.Status").exists)
+}
+
+test "Connect saves once and closing saves nothing" {
+    scenario("socks")
+    expectCall("proxy.add", count: 0)
+    tap("primary")
+    handle("primary")
+    expectCall("proxy.add", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a monochrome theme gets the bordered sheet" {
+    set(theme: ["monochrome": true, "dark": true], server: ["kind": "web", "host": "a", "port": 1])
+    handle("change", args: ["theme"])
+    expect(state("bordered") && state("backdrop") == "surface" && state("width") >= 280)
+}
+
+test "an unanswered question checks nothing and saves nothing" {
+    scenario("default")
+    handle("link", args: ["check"])
+    expectCall("ui.confirm", count: 1)
+    expect(state("checks") == 0 && state("status") == nil && !state("finished"))
+    expectCall("proxy.add", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "closing the sheet ends a running check" {
+    scenario("default")
+    handle("warned")
+    expect(state("checks") == 1)
+    handle("willDisappear")
+    expect(state("checks") == 0)
+    expectCall("proxy.add", count: 0)
+}

@@ -1,9 +1,26 @@
 import Foundation
 import CoreMedia
-import CoreVideo
 import MediaDecodeXPC
 import TelegramMediaPlayer
-import LoomNative
+import LoomAppKit
+import ColorPalette
+private final class IsolatedVideoAvailability {
+    private let lock = NSLock()
+    private var callback: (() -> Void)?
+
+    func set(_ callback: (() -> Void)?) {
+        lock.lock()
+        self.callback = callback
+        lock.unlock()
+    }
+
+    func notify() {
+        lock.lock()
+        let callback = self.callback
+        lock.unlock()
+        callback?()
+    }
+}
 
 public final class IsolatedVideoSource {
     public let filterFrames = ContentFilterVideoFrames()
@@ -11,16 +28,19 @@ public final class IsolatedVideoSource {
     public let framerate: Int
     private let stream: MediaDecodeStream
     private let buffer: MediaDecodePrefetch<MediaDecodeVideoFrame>
+    private let availability = IsolatedVideoAvailability()
 
     private init(stream: MediaDecodeStream, first: MediaDecodeVideoFrame, capacity: Int) {
         self.stream = stream
         self.info = stream.info
         self.framerate = Int(stream.info.frameRate)
+        let availability = self.availability
         var initial: MediaDecodeVideoFrame? = first
         self.buffer = MediaDecodePrefetch(capacity: capacity, read: { completion in
             if let first = initial {
                 initial = nil
                 completion(.success(first))
+                availability.notify()
             } else {
                 stream.read { result in
                     switch result {
@@ -29,15 +49,28 @@ public final class IsolatedVideoSource {
                     case .success(.audio): completion(.failure(.invalidReply))
                     case let .failure(error): completion(.failure(error))
                     }
+                    availability.notify()
                 }
             }
-        }, seek: { time, completion in stream.seek(to: time, completion: completion) })
+        }, seek: { time, completion in
+            stream.seek(to: time) { accepted in
+                completion(accepted)
+                if !accepted {
+                    availability.notify()
+                }
+            }
+        })
         self.buffer.start()
     }
 
     deinit {
+        availability.set(nil)
         buffer.close()
         stream.close()
+    }
+
+    public func setOnAvailable(_ callback: (() -> Void)?) {
+        availability.set(callback)
     }
 
     public static func open(path: String, hardware: Bool = false, capacity: Int = 1, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (IsolatedVideoSource?) -> Void) {
@@ -91,7 +124,7 @@ public final class IsolatedVideoSource {
 }
 
 public func isolatedMediaTrackFrame(_ frame: MediaDecodeVideoFrame, offset: CMTime = .zero, filterFrames: ContentFilterVideoFrames?) -> MediaTrackFrame? {
-    let imageBuffer = filterFrames?.filtered(frame.pixelBuffer, filter: presentation.contentFilter) ?? frame.pixelBuffer
+    let imageBuffer = filterFrames?.filtered(frame.pixelBuffer, filter: ContentFilter.current) ?? frame.pixelBuffer
     var format: CMVideoFormatDescription?
     guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: imageBuffer, formatDescriptionOut: &format) == noErr, let format else { return nil }
     var timing = CMSampleTimingInfo(duration: frame.duration, presentationTimeStamp: CMTimeAdd(frame.pts, offset), decodeTimeStamp: .invalid)

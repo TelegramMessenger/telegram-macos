@@ -1,5 +1,9 @@
 import Foundation
 import CoreGraphics
+import LoomCore
+import InputDataUI
+
+let storyViewerMotion = LoomMotionPlan("stories.viewer.motion", bundle: .module)
 
 struct StoryMorphSpring: Equatable {
     var omega: Double
@@ -114,10 +118,6 @@ struct StoryMorphState: Equatable {
     var rect: CGRect {
         return CGRect(x: self.center.x - self.size.width / 2.0, y: self.center.y - self.size.height / 2.0, width: self.size.width, height: self.size.height)
     }
-
-    var cornerRadius: CGFloat {
-        return max(0, min(1, self.roundness)) * min(self.size.width, self.size.height) / 2.0
-    }
 }
 
 struct StoryMorphVelocity: Equatable {
@@ -203,91 +203,55 @@ struct StoryMorphGeometry: Equatable {
     let contentFrame: CGRect
     let snapshotFrame: CGRect
 
-    init(state: StoryMorphState, contentSize: CGSize) {
-        let size = CGSize(width: max(1, state.size.width), height: max(1, state.size.height))
-        self.bubble = CGRect(x: state.center.x - size.width / 2.0, y: state.center.y - size.height / 2.0, width: size.width, height: size.height)
-        self.cornerRadius = max(0, min(1, state.roundness)) * min(size.width, size.height) / 2.0
-        let scale: CGFloat
-        if contentSize.width > 0 && contentSize.height > 0 {
-            scale = max(size.width / contentSize.width, size.height / contentSize.height)
-        } else {
-            scale = 1
+    init(_ frame: LoomRecord) {
+        func rect(_ name: String) -> CGRect {
+            guard let a = frame[name]?.asList, a.count == 4 else { return .zero }
+            return CGRect(x: a[0].asDouble ?? 0, y: a[1].asDouble ?? 0, width: a[2].asDouble ?? 0, height: a[3].asDouble ?? 0)
         }
-        self.contentScale = scale
-        let scaled = CGSize(width: contentSize.width * scale, height: contentSize.height * scale)
-        self.contentFrame = CGRect(x: (size.width - scaled.width) / 2.0, y: (size.height - scaled.height) / 2.0, width: scaled.width, height: scaled.height)
-        let side = max(size.width, size.height)
-        self.snapshotFrame = CGRect(x: (size.width - side) / 2.0, y: (size.height - side) / 2.0, width: side, height: side)
+        bubble = rect("bubble")
+        cornerRadius = frame["radius"]?.asDouble ?? 0
+        contentScale = frame["scale"]?.asDouble ?? 1
+        contentFrame = rect("content")
+        snapshotFrame = rect("snapshot")
+    }
+}
+
+private extension StoryMorphState {
+    var motionValue: Value {
+        [.double(center.x), .double(center.y), .double(size.width), .double(size.height), .double(roundness), .double(openness)]
     }
 }
 
 struct StoryMorphFades {
-    let snapshot: (CGFloat) -> CGFloat
-    let chrome: (CGFloat) -> CGFloat
-    let bubble: (CGFloat) -> CGFloat
-    let source: (CGFloat) -> CGFloat
+    let config: Value
 
     struct Values: Equatable {
         var snapshot: CGFloat
         var chrome: CGFloat
         var bubble: CGFloat
         var source: CGFloat
+
+        var motionValue: Value {
+            [.double(snapshot), .double(chrome), .double(bubble), .double(source)]
+        }
+
+        static func decode(_ value: Value?) -> Values {
+            guard let a = value?.asList, a.count == 4 else { return Values(snapshot: 0, chrome: 1, bubble: 1, source: 0) }
+            return Values(snapshot: a[0].asDouble ?? 0, chrome: a[1].asDouble ?? 0, bubble: a[2].asDouble ?? 0, source: a[3].asDouble ?? 0)
+        }
     }
 
     func values(openness: CGFloat) -> Values {
-        let o = max(0, min(1, openness))
-        return Values(snapshot: clamp(self.snapshot(o)), chrome: clamp(self.chrome(o)), bubble: clamp(self.bubble(o)), source: clamp(self.source(o)))
+        Values.decode(storyViewerMotion("fades", config, .double(openness))["values"])
     }
 
-    static func smoothstep(_ a: CGFloat, _ b: CGFloat, _ x: CGFloat) -> CGFloat {
-        if b <= a {
-            return x < a ? 0 : 1
-        }
-        let t = max(0, min(1, (x - a) / (b - a)))
-        return t * t * (3 - 2 * t)
-    }
-
-    static func opening(hasSnapshot: Bool) -> StoryMorphFades {
-        return .opening(hasSnapshot: hasSnapshot, startOpenness: 0, start: Values(snapshot: hasSnapshot ? 1 : 0, chrome: 0, bubble: hasSnapshot ? 1 : 0, source: hasSnapshot ? 0 : 1))
-    }
-
-    static func opening(hasSnapshot: Bool, startOpenness: CGFloat, start: Values) -> StoryMorphFades {
-        let s = max(0, min(0.999, startOpenness))
-        func at(_ fraction: CGFloat) -> CGFloat {
-            return s + fraction * (1 - s)
-        }
-        return StoryMorphFades(
-            snapshot: { o in start.snapshot * (1 - smoothstep(at(0.04), at(0.42), o)) },
-            chrome: { o in start.chrome + (1 - start.chrome) * smoothstep(at(0.4), at(0.92), o) },
-            bubble: { o in start.bubble + (1 - start.bubble) * smoothstep(at(0), at(0.16), o) },
-            source: { o in hasSnapshot ? 0 : start.source * (1 - smoothstep(at(0.08), at(0.3), o)) }
-        )
+    static func opening(hasSnapshot: Bool, startOpenness: CGFloat = 0, start: Values? = nil) -> StoryMorphFades {
+        StoryMorphFades(config: ["opening": true, "snapshot": .bool(hasSnapshot), "start": .double(startOpenness), "initial": start?.motionValue ?? .null])
     }
 
     static func closing(hasSnapshot: Bool, hasDestination: Bool, startOpenness: CGFloat, start: Values) -> StoryMorphFades {
-        let s = max(0.001, startOpenness)
-        if !hasDestination {
-            return StoryMorphFades(
-                snapshot: { o in start.snapshot * smoothstep(0, s, o) },
-                chrome: { o in start.chrome * smoothstep(0.5 * s, s, o) },
-                bubble: { o in start.bubble * smoothstep(0, s, o) },
-                source: { _ in 0 }
-            )
-        }
-        return StoryMorphFades(
-            snapshot: { o in hasSnapshot ? start.snapshot + (1 - start.snapshot) * (1 - smoothstep(0, 0.45 * s, o)) : 0 },
-            chrome: { o in start.chrome * smoothstep(0.7 * s, s, o) },
-            bubble: { o in hasSnapshot ? start.bubble + (1 - start.bubble) * (1 - smoothstep(0.5 * s, s, o)) : start.bubble * smoothstep(0, 0.35 * s, o) },
-            source: { o in hasSnapshot ? 0 : start.source + (1 - start.source) * (1 - smoothstep(0, 0.4 * s, o)) }
-        )
+        StoryMorphFades(config: ["opening": false, "snapshot": .bool(hasSnapshot), "destination": .bool(hasDestination), "start": .double(startOpenness), "initial": start.motionValue])
     }
-}
-
-private func clamp(_ value: CGFloat) -> CGFloat {
-    if !value.isFinite {
-        return 0
-    }
-    return max(0, min(1, value))
 }
 
 enum StoryMorphSampling {
@@ -305,7 +269,6 @@ enum StoryMorphSampling {
 
 struct StoryMorphSample: Equatable {
     let time: Double
-    let state: StoryMorphState
     let geometry: StoryMorphGeometry
     let fades: StoryMorphFades.Values
 }
@@ -313,12 +276,17 @@ struct StoryMorphSample: Equatable {
 struct StoryMorphTimeline {
     let plan: StoryMorphPlan
     let samples: [StoryMorphSample]
+    let frames: Value
 
     init(plan: StoryMorphPlan, contentSize: CGSize, fades: StoryMorphFades) {
         self.plan = plan
-        self.samples = StoryMorphSampling.times(duration: plan.duration).map { t in
-            let state = plan.state(at: t)
-            return StoryMorphSample(time: t, state: state, geometry: StoryMorphGeometry(state: state, contentSize: contentSize), fades: fades.values(openness: state.openness))
+        let times = StoryMorphSampling.times(duration: plan.duration)
+        let states = times.map { plan.state(at: $0).motionValue }
+        let result = storyViewerMotion("timeline", .list(states), [.double(contentSize.width), .double(contentSize.height)], fades.config)
+        frames = result["frames"] ?? .null
+        samples = zip(times, frames.asList ?? []).compactMap { time, value in
+            guard case let .record(frame) = value else { return nil }
+            return StoryMorphSample(time: time, geometry: StoryMorphGeometry(frame), fades: .decode(frame["fades"]))
         }
     }
 
@@ -339,12 +307,13 @@ enum StoryMorphImageShape {
         }
         context.clear(CGRect(x: 0, y: 0, width: side, height: side))
         context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-        guard let data = context.data else {
+        guard let drawn = context.makeImage(), let data = drawn.dataProvider?.data as Data?, data.count >= drawn.bytesPerRow * side else {
             return nil
         }
-        let pixels = data.bindMemory(to: UInt8.self, capacity: side * side * 4)
+        let pixels = [UInt8](data)
+        let row = drawn.bytesPerRow
         func alpha(_ x: Int, _ y: Int) -> UInt8 {
-            return pixels[(y * side + x) * 4 + 3]
+            return pixels[y * row + x * 4 + 3]
         }
         let center = side / 2
         if alpha(center, center) < 128 {

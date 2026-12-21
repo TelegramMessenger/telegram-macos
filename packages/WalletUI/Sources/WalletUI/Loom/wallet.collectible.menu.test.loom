@@ -1,0 +1,27 @@
+test "a gift that can take a colour offers it before adding it to the card" {
+    handle("menu", args: [["canStyle": true, "styled": false, "onCard": false]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Apply Color", "id": "color", "icon": "menu_change_colors"],
+        ["title": "Add to Card", "id": "card", "icon": "menu_add"],
+    ]], count: 1)
+    handle("picked", args: ["card"])
+    expectEvent("pick", args: ["card"], count: 1)
+}
+
+test "a styled gift on the card offers to remove the colour and the gift" {
+    handle("menu", args: [["canStyle": false, "styled": true, "onCard": true]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Remove Color", "id": "color", "icon": "menu_change_colors"],
+        ["title": "Remove from Card", "id": "card", "icon": "menu_hide"],
+    ]], count: 1)
+}
+
+test "a gift without a colour offers only the card and lists the same items for VoiceOver" {
+    expect(collectibleMenuItems(["canStyle": false, "styled": false, "onCard": true]) == [["title": "Remove from Card", "id": "card", "icon": "menu_hide"]])
+}
+
+test "a tile offers VoiceOver the titles of its menu and hands back the chosen row" {
+    expect(tileTitles(["menu": ["canStyle": false, "styled": true, "onCard": true]]) == ["Remove Color", "Remove from Card"])
+    expect(tileMenu(["menu": ["canStyle": false, "styled": true, "onCard": true]])[1].id == "card")
+    expect(tileMenu(["menu": nil]) == [] && tileTitles([:]) == [])
+}

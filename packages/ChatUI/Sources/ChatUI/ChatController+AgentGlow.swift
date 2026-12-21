@@ -1,9 +1,7 @@
-import Cocoa
-import TGUIKit
+import QuartzCore
+import InputDataUI
 import Postbox
-import TelegramCore
 import SwiftSignalKit
-import MessageUtils
 import TelegramContext
 
 extension ChatController {
@@ -20,7 +18,7 @@ extension ChatController {
         let presentation = chatInteraction.presentation
         let input = presentation.effectiveInput
         let editingId = presentation.interfaceState.editState?.message.id
-        guard mode.customChatContents == nil, presentation.state == .normal, presentation.abilityToSend, !nextTransaction.isExutable, !chatInteraction.isPreparingForwardSend, chatInteraction.richTextDraft == nil, !input.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let marked = ChatAgentMarkup.encode(input), let hook = ChatAgentHooks.shared.transform, let signal = hook(chatInteraction.peerId, editingId == nil ? .send : .edit, marked) else {
+        guard mode.customChatContents == nil, presentation.state == .normal, presentation.abilityToSend, nextTransaction.with({ $0 == nil }), !chatInteraction.isPreparingForwardSend, chatInteraction.richTextDraft == nil, !input.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let marked = ChatAgentMarkup.encode(input), let hook = ChatAgentHooks.shared.transformInAccount, let signal = hook(context.peerId.toInt64(), chatInteraction.peerId, editingId == nil ? .send : .edit, marked) else {
             return false
         }
         let original = input.inputText
@@ -28,7 +26,6 @@ extension ChatController {
         let token = agentSendToken
         let disposable = MetaDisposable()
         let glow = makeAgentGlow()
-        glow?.show()
         agentSend = (token, disposable, glow)
         disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] text in
             guard let self, let pending = self.agentSend, pending.token == token else {
@@ -61,21 +58,12 @@ extension ChatController {
 
     func makeAgentGlow() -> ChatAgentGlow? {
         let input = genericView.inputView
-        guard let host = input.layer, input.window != nil else {
+        guard input.view.window != nil, let environment = (context as? LoomUIContextProviding)?.loomUI else {
             return nil
         }
-        let target: NSView
-        if let ghost = input.textGhost, !ghost.isHidden, ghost.frame.width > 0, ghost.window != nil {
-            target = ghost
-        } else {
-            target = input.textFieldContainer
-        }
-        let rect = input.convert(target.bounds, from: target)
-        guard rect.width > 0, rect.height > 0 else {
-            return nil
-        }
-        let radius = (target as? LiquidGlassView)?.cornerRadius ?? min(18, rect.height / 2)
-        return ChatAgentGlow(host: host, rect: rect, cornerRadius: radius)
+        let (rect, radius) = input.textFieldShape
+        guard rect.width > 0, rect.height > 0 else { return nil }
+        return ChatAgentGlow(host: input.view, rect: rect, cornerRadius: radius, environment: environment)
     }
 
 }

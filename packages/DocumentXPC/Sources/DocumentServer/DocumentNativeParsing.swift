@@ -6,10 +6,10 @@ import libphonenumber
 import DocumentXPC
 import DocumentNative
 
-public enum DocumentNativeParser {
+enum DocumentNativeParser {
     private static let phoneNumberUtility = NBPhoneNumberUtil()
     private static let contactPhoneFormatter = DocumentContactPhoneFormatter { formatPhone($0)?.formatted }
-    public static func parse(data: Data, kind: Int32, surface: IOSurface?) -> Data? {
+    static func parse(data: Data, kind: Int32, surface: IOSurface?) -> Data? {
         switch DocumentNativeKind(rawValue: kind) {
         case .contact:
             return parseContact(data).flatMap { DocumentWire.encode($0) }
@@ -42,17 +42,17 @@ public enum DocumentNativeParser {
         }
     }
 
-    public static func parseContact(_ data: Data) -> DocumentContact? {
+    static func parseContact(_ data: Data) -> DocumentContact? {
         DocumentContactParser.parse(data, formatPhone: contactPhoneFormatter.format)
     }
 
-    public static func parsePassportText(_ text: String) -> DocumentPassport? {
+    static func parsePassportText(_ text: String) -> DocumentPassport? {
         guard text.utf16.count <= 1024, let mrz = TGPassportMRZ.parseLines(text.components(separatedBy: "\n")), let birthDate = mrz.birthDate, let expiryDate = mrz.expiryDate else { return nil }
         let result = DocumentPassport(documentType: mrz.documentType ?? "", issuingCountry: mrz.issuingCountry ?? "", firstName: mrz.firstName ?? "", lastName: mrz.lastName ?? "", documentNumber: mrz.documentNumber ?? "", nationality: mrz.nationality ?? "", birthDate: birthDate, gender: mrz.gender ?? "", expiryDate: expiryDate)
         return result.isValid ? result : nil
     }
 
-    public static func formatPhone(_ source: String) -> DocumentPhone? {
+    static func formatPhone(_ source: String) -> DocumentPhone? {
         guard source.utf16.count <= 4096 else { return nil }
         let utility = phoneNumberUtility
         let result: DocumentPhone

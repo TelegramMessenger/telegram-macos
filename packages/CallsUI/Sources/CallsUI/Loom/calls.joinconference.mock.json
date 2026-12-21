@@ -1,0 +1,11 @@
+{
+  "width": 380,
+  "height": 480,
+  "state": {"hasInviter": true, "participants": [{"id": "1", "user": {"firstName": "Anna"}}, {"id": "2", "user": {"firstName": "Boris"}}, {"id": "3", "user": {"firstName": "Carla"}}, {"id": "4", "user": {"firstName": "Dmitry"}}]},
+  "scenarios": {
+    "single": {"state": {"participants": [{"id": "1", "user": {"firstName": "Anna Petrova with a long name"}}]}},
+    "double": {"state": {"participants": [{"id": "1", "user": {"firstName": "Anna"}}, {"id": "2", "user": {"firstName": "Boris"}}]}},
+    "none": {"state": {"participants": []}},
+    "noInviter": {"state": {"hasInviter": false}}
+  }
+}

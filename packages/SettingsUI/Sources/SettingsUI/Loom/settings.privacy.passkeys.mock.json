@@ -1,0 +1,16 @@
+{
+  "libraries": {
+    "passkeys.initial": {
+      "value": [
+        {"id": "mac", "name": "MacBook Pro", "date": 1730041200, "emojiId": null},
+        {"id": "phone", "name": "iPhone", "date": 1730540460, "emojiId": null}
+      ]
+    }
+  },
+  "scenarios": {
+    "dark": {"theme": "dark"},
+    "empty": {"libraries": {"passkeys.initial": {"value": []}}},
+    "deleting": {"state": {"busy": "mac"}},
+    "deletingDark": {"theme": "dark", "state": {"busy": "phone"}}
+  }
+}

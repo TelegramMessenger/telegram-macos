@@ -1,6 +1,6 @@
 import CoreGraphics
 import XCTest
-@testable import VideoTrimming
+@testable import TelegramMedia
 
 final class VideoTrimModelTests: XCTestCase {
     private func model(trimStart: Double = 0, trimEnd: Double = 10, position: Double = 0, duration: Double = 10, width: CGFloat = 400) -> VideoTrimModel {

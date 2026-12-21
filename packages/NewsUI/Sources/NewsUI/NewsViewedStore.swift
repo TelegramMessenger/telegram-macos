@@ -1,8 +1,10 @@
-import Cocoa
+import Foundation
+import QuartzCore
 import LoomCore
 import SwiftSignalKit
 
 final class NewsViewedStore {
+    static weak var active: NewsViewedStore?
     enum State: UInt8 {
         case skimmed = 1
         case read = 2
@@ -12,11 +14,8 @@ final class NewsViewedStore {
         }
 
         init?(code: Character) {
-            switch code {
-            case "r": self = .read
-            case "s": self = .skimmed
-            default: return nil
-            }
+            guard let state = [State.skimmed, .read].first(where: { $0.code == code }) else { return nil }
+            self = state
         }
     }
 
@@ -32,6 +31,11 @@ final class NewsViewedStore {
     private var counter = 0
     private let version = ValuePromise<Int>(0, ignoreRepeated: true)
     private let save = MetaDisposable()
+    private static let markDelay: Double = 0.3
+    private lazy var markTimer = NewsDeadlineTimer { [weak self] in
+        guard let self else { return }
+        self.version.set(self.counter)
+    }
 
     init(basePath: String) {
         url = URL(fileURLWithPath: basePath).appendingPathComponent(NewsViewedStore.fileName)
@@ -65,19 +69,14 @@ final class NewsViewedStore {
         }
         states[identity] = state
         trim()
-        changed()
-        scheduleSave()
-    }
-
-    func reset() {
-        states.removeAll()
-        order.removeAll()
-        changed()
+        counter += 1
+        markTimer.scheduleIfIdle(after: NewsViewedStore.markDelay)
         scheduleSave()
     }
 
     private func changed() {
         counter += 1
+        markTimer.cancel()
         version.set(counter)
     }
 
@@ -94,19 +93,11 @@ final class NewsViewedStore {
         guard !entries.isEmpty else { return }
         var loadedOrder: [String] = []
         var loaded: [String: State] = [:]
-        for (identity, state) in entries {
+        for (identity, state) in entries + order.compactMap({ identity in states[identity].map { (identity, $0) } }) {
             if loaded[identity] == nil {
                 loadedOrder.append(identity)
             }
             if (loaded[identity]?.rawValue ?? 0) < state.rawValue {
-                loaded[identity] = state
-            }
-        }
-        for identity in order {
-            if loaded[identity] == nil {
-                loadedOrder.append(identity)
-            }
-            if let state = states[identity], (loaded[identity]?.rawValue ?? 0) < state.rawValue {
                 loaded[identity] = state
             }
         }
@@ -117,9 +108,9 @@ final class NewsViewedStore {
     }
 
     private func scheduleSave() {
-        save.set((Signal<Void, NoError>.single(Void()) |> delay(NewsViewedStore.saveDelay, queue: .mainQueue())).startStrict(next: { [weak self] _ in
+        save.set(newsAfter(NewsViewedStore.saveDelay) { [weak self] in
             self?.write()
-        }))
+        })
     }
 
     private func write() {
@@ -148,6 +139,14 @@ final class NewsViewedStore {
             entries.append((identity, state))
         }
         return entries
+    }
+
+    func unreadCounts(_ args: [Value]) -> Value {
+        guard let runs = args.first?.asList else { return .list([]) }
+        return .list(runs.map { run in
+            guard let pair = run.asList, pair.count == 2, let identities = pair[1].asList else { return .int(-1) }
+            return .int(identities.lazy.compactMap(\.asString).filter { self.state($0) != .read }.count)
+        })
     }
 }
 
@@ -183,10 +182,10 @@ final class NewsViewedTracker {
             timer.set(nil)
             return
         }
-        timer.set((Signal<Void, NoError>.single(Void()) |> delay(NewsViewedTracker.readAfter, queue: .mainQueue())).startStrict(next: { [weak self] _ in
+        timer.set(newsAfter(NewsViewedTracker.readAfter) { [weak self] in
             guard let self, self.current == identity, self.isVisible() else { return }
             self.store.mark(identity, .read)
-        }))
+        })
     }
 
     func shown(_ identities: [String]) {
@@ -206,9 +205,9 @@ final class NewsViewedTracker {
             return
         }
         let wait = max(0, earliest + NewsViewedTracker.readAfter - CACurrentMediaTime())
-        shownTimer.set((Signal<Void, NoError>.single(Void()) |> delay(wait, queue: .mainQueue())).startStrict(next: { [weak self] _ in
+        shownTimer.set(newsAfter(wait) { [weak self] in
             self?.markShown()
-        }))
+        })
     }
 
     private func markShown() {
@@ -222,47 +221,5 @@ final class NewsViewedTracker {
             shownSince[identity] = nil
         }
         scheduleShown()
-    }
-
-    func passed(_ identities: [String]) {
-        for identity in identities where identity != current && store.state(identity) == nil {
-            store.mark(identity, .skimmed)
-        }
-    }
-
-    func pause() {
-        timer.set(nil)
-        current = nil
-        shownTimer.set(nil)
-        shownSince = [:]
-    }
-}
-
-enum NewsViewedLibrary {
-    static func register(into libraries: LoomLibraries, store: NewsViewedStore) {
-        let changes = store.changes
-        libraries.implementSource("newsHome.viewedVersion") { _, _, update in
-            let disposable = (changes |> deliverOnMainQueue).start(next: { update(.int($0)) })
-            return { disposable.dispose() }
-        }
-        libraries.implement("newsHome.unreadCounts") { [weak store] args in
-            guard let store, let runs = args.first?.asList else { return .list([]) }
-            var counts: [Value] = []
-            counts.reserveCapacity(runs.count)
-            for run in runs {
-                guard let pair = run.asList, pair.count == 2, let identities = pair[1].asList else {
-                    counts.append(.int(-1))
-                    continue
-                }
-                var unread = 0
-                for identity in identities {
-                    if let text = identity.asString, store.state(text) != .read {
-                        unread += 1
-                    }
-                }
-                counts.append(.int(unread))
-            }
-            return .list(counts)
-        }
     }
 }

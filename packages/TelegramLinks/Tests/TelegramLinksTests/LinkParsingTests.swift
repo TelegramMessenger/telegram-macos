@@ -4,9 +4,7 @@ import TelegramCore
 @testable import TelegramLinks
 
 final class LinkParsingTests: XCTestCase {
-    private var enabled: InAppLinkParsingOptions {
-        InAppLinkParsingOptions(hasContext: true, hasOpenInfo: true, hasHashtag: true, hasCommand: true, hasApplyProxy: true)
-    }
+    private let enabled = InAppLinkParsingOptions(hasContext: true, hasOpenInfo: true, hasHashtag: true, hasCommand: true, hasApplyProxy: true)
 
     private func parse(_ value: String, options: InAppLinkParsingOptions? = nil) -> ParsedInAppLink {
         parseInAppLink(value as NSString, options: options ?? enabled)
@@ -257,18 +255,89 @@ final class LinkParsingTests: XCTestCase {
     func testSettingsDestinationsAndUnknownSections() {
         let cases: [(String, InAppSettingsSection)] = [
             ("tg://settings", .general),
+            ("tg://settings/themes", .themes),
+            ("tg://settings/devices", .devices(nil)),
+            ("tg://settings/devices/terminate-sessions", .devices(.terminate_sessions)),
+            ("tg://settings/devices/auto-terminate", .devices(.auto_terminate)),
+            ("tg://settings/folders", .folders(nil)),
+            ("tg://settings/folders/new", .folders(.new)),
+            ("tg://settings/folders/edit", .folders(.edit)),
+            ("tg://settings/privacy", .privacy(nil)),
+            ("tg://settings/privacy/phone", .privacy(.phone)),
+            ("tg://settings/privacy/calls", .privacy(.calls)),
+            ("tg://settings/privacy/p2p", .privacy(.p2p)),
+            ("tg://settings/privacy/forwards", .privacy(.forwards)),
+            ("tg://settings/privacy/profile-photos", .privacy(.profile_photos)),
+            ("tg://settings/privacy/bio", .privacy(.bio)),
+            ("tg://settings/privacy/birthday", .privacy(.birthday)),
+            ("tg://settings/privacy/gifts", .privacy(.gifts)),
+            ("tg://settings/privacy/blocked", .privacy(.blocked)),
+            ("tg://settings/privacy/passcode", .privacy(.passcode)),
+            ("tg://settings/privacy/two-step", .privacy(.two_step)),
+            ("tg://settings/privacy/email", .privacy(.email)),
+            ("tg://settings/privacy/auto-delete", .privacy(.auto_delete(nil))),
             ("tg://settings/privacy/auto-delete/delete-all", .privacy(.auto_delete(.delete_all))),
+            ("tg://settings/privacy/data-settings", .privacy(.data_settings)),
+            ("tg://settings/privacy/saved-music", .privacy(.saved_music)),
+            ("tg://settings/privacy/unknown", .privacy(nil)),
+            ("tg://settings/phone_privacy", .phone_privacy),
+            ("tg://settings/enable_log", .enable_log),
+            ("tg://settings/password", .password),
+            ("tg://settings/send-gift", .send_gift(nil)),
+            ("tg://settings/send-gift/self", .send_gift(.self_)),
+            ("tg://settings/ask-question", .ask_question),
+            ("tg://settings/faq", .faq),
+            ("tg://settings/privacy-policy", .privacy_policy),
+            ("tg://settings/search", .search),
+            ("tg://settings/business", .business(nil)),
+            ("tg://settings/business/do-not-hide-ads", .business(.do_not_hide_ads)),
+            ("tg://settings/stars", .stars(nil)),
+            ("tg://settings/stars/top-up", .stars(.top_up)),
+            ("tg://settings/stars/stats", .stars(.stats)),
+            ("tg://settings/stars/gift", .stars(.gift)),
+            ("tg://settings/stars/earn", .stars(.earn)),
+            ("tg://settings/premium", .premium),
+            ("tg://settings/language", .language),
+            ("tg://settings/translation", .translation(nil)),
+            ("tg://settings/translation/do-not-translate", .translation(.do_not_translate)),
+            ("tg://settings/ton", .ton),
+            ("tg://settings/appearance", .appearance(nil)),
+            ("tg://settings/appearance/text-size", .appearance(.text_size)),
+            ("tg://settings/appearance/wallpapers", .appearance(.wallpapers)),
+            ("tg://settings/appearance/themes", .appearance(.themes)),
+            ("tg://settings/appearance/color-theme", .appearance(.color_theme)),
+            ("tg://settings/appearance/stickers-and-emoji", .appearance(.stickers_and_emoji(nil))),
             ("tg://settings/appearance/stickers-and-emoji/emoji", .appearance(.stickers_and_emoji(.emoji))),
+            ("tg://settings/data", .data(nil)),
+            ("tg://settings/data/storage", .data(.storage)),
+            ("tg://settings/data/network", .data(.network)),
+            ("tg://settings/data/auto-download", .data(.auto_download)),
+            ("tg://settings/data/proxy", .data(.proxy(nil))),
             ("tg://settings/data/proxy/add", .data(.proxy(.add))),
+            ("tg://settings/notifications", .notifications(nil)),
+            ("tg://settings/notifications/include-channels", .notifications(.include_channels)),
+            ("tg://settings/notifications/include-muted-chats", .notifications(.include_muted_chats)),
+            ("tg://settings/notifications/count-unread-messages", .notifications(.count_unread_messages)),
+            ("tg://settings/notifications/sound", .notifications(.sound)),
+            ("tg://settings/notifications/message-effect", .notifications(.message_effect)),
+            ("tg://settings/notifications/badge", .notifications(.badge)),
+            ("tg://settings/notifications/show", .notifications(.show)),
+            ("tg://settings/notifications/accounts", .notifications(.accounts)),
+            ("tg://settings/notifications/new-contacts", .notifications(.new_contacts)),
+            ("tg://settings/notifications/reset", .notifications(.reset)),
             ("tg://settings/notifications/groups/sound", .notifications(.groups(.sound))),
             ("tg://settings/notifications/private-chats/add-exception", .notifications(.private_chats(.add_exception))),
             ("tg://settings/notifications/channels/preview", .notifications(.channels(.preview))),
             ("tg://settings/notifications/stories/show-sender", .notifications(.stories(.show_sender))),
             ("tg://settings/notifications/reactions", .notifications(.reactions(nil))),
             ("tg://settings/notifications/reactions/messages", .notifications(.reactions(.messages))),
-            ("tg://settings/notifications/reset", .notifications(.reset)),
+            ("tg://settings/calls", .calls(nil)),
+            ("tg://settings/calls/start-call", .calls(.start_call)),
+            ("tg://settings/edit-profile", .edit_profile(nil)),
             ("tg://settings/edit/username", .edit_profile(.username)),
-            ("tg://settings/privacy/unknown", .privacy(nil))
+            ("tg://settings/change-number", .change_number),
+            ("tg://settings/my-stories", .my_stories),
+            ("tg://settings/chat", .chat)
         ]
         for (url, expected) in cases {
             guard case let .settings(_, section) = parse(url) else { return XCTFail("Expected settings: \(url)") }
@@ -423,6 +492,10 @@ final class LinkParsingTests: XCTestCase {
     }
 
     func testTonSitesAndURLAuthenticationPrecedence() {
+        for scheme in ["tonsite", "TONSITE"] {
+            guard case let .tonsite(site) = parse("\(scheme)://mock_site.t.me/page?x=1#section") else { return XCTFail("Expected TON Site") }
+            XCTAssertEqual(site, "tonsite://mock_site.t.me/page?x=1#section")
+        }
         guard case let .tonsite(value) = parse("https://alice.ton/path") else { return XCTFail("Expected tonsite") }
         XCTAssertEqual(value, "tonsite://alice.ton/path")
         var options = enabled
@@ -531,6 +604,44 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
+    func testPassportEntryPointsRouteToUnavailableAlert() {
+        for value in [
+            "tg://passport", "TG://PASSPORT", "tg://passport?bot_id=bad",
+            "tg://resolve?domain=telegrampassport", "tg://resolve?domain=telegram%70assport",
+            "tg://resolve?username=TelegramPassport", "tg://resolve&domain=telegrampassport",
+            "t.me/telegrampassport", "https://t.me/Passport/",
+            "https://telegram.me/telegrampassport", "https://telegrampassport.t.me"
+        ] {
+            let route = passportUnavailableRoute(value)
+            XCTAssertEqual(route?.link, value)
+            XCTAssertNil(route?.cancellationURL)
+        }
+
+        for value in [
+            "tg://passportx", "tg://resolve?domain=passport",
+            "tg://resolve?domain=alice&start=telegrampassport",
+            "https://example.com/t.me/telegrampassport", "https://t.me.example.com/telegrampassport",
+            "https://t.me/alice?start=passport", "https://t.me/telegrampassport/42"
+        ] {
+            XCTAssertNil(passportUnavailableRoute(value), value)
+        }
+    }
+
+    func testPassportAuthFormCallbacksReportCancellation() {
+        for prefix in ["tg://passport?", "tg://resolve?domain=telegrampassport&", "t.me/telegrampassport?"] {
+            let link = prefix + "bot_id=123&scope=%7B%7D&public_key=key&nonce=abc"
+            XCTAssertEqual(
+                passportUnavailableRoute(link + "&callback_url=https%3A%2F%2Fexample.com%2Freturn%3Fa%3D%252B%26tg_passport%3Dsuccess%23done")?.cancellationURL,
+                "https://example.com/return?a=%2B&tg_passport=cancel#done"
+            )
+            XCTAssertEqual(
+                passportUnavailableRoute(link + "&callback_url=tgbot123%3A%2F%2Fpassport")?.cancellationURL,
+                "tgbot123://passport/cancel"
+            )
+            XCTAssertNil(passportUnavailableRoute(link + "&callback_url=tgbot456%3A%2F%2Fpassport")?.cancellationURL)
+        }
+    }
+
     func testSharingAndLoginWithoutNavigation() {
         guard case let .shareUrl(_, url, text) = parse("tg://msg_url?url=https%3A%2F%2Fexample.com&text=hello+world") else {
             return XCTFail("Expected share data")
@@ -564,6 +675,7 @@ final class LinkParsingTests: XCTestCase {
             ("tg://giftcode?slug=gift", { if case .gift(_, "gift") = $0 { return true }; return false }),
             ("tg://message?slug=business", { if case .businessLink(_, "business") = $0 { return true }; return false }),
             ("tg://stars_topup?balance=100&purpose=test", { if case .starsTopup(_, 100, "test") = $0 { return true }; return false }),
+            ("tg://gifts?collection=Plush_Pepe&q=Ice%20Cream", { if case let .giftMarket(_, p) = $0 { return p == ["collection": "Plush_Pepe", "q": "Ice Cream"] }; return false }),
             ("tg://premium_multigift", { if case .multigift = $0 { return true }; return false }),
             ("tg://nft?slug=gift", { if case .nft(_, "gift") = $0 { return true }; return false }),
             ("tg://call?slug=call", { if case .joinCall(_, "call") = $0 { return true }; return false }),
@@ -738,7 +850,76 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(escape(with: "a%20b", addPercent: false), "a b")
         XCTAssertEqual(normalizeURLScheme("TG://resolve?domain=Alice"), "tg://resolve?domain=Alice")
         XCTAssertEqual(explicitUrl("example.com"), "https://example.com")
-        XCTAssertEqual(addUrlParameter(value: "x=1", to: "https://example.com"), "https://example.com/x=1")
         XCTAssertEqual(urlWithoutScheme(from: URL(string: "https://example.com/path?q=1#part")!)?.url, "example.com/path?q=1#part")
+    }
+
+    func testAdditionalRoutingEdgeCases() {
+        assertPeer("alice.t.me", username: "alice")
+        assertPeer("https://alice.t.me/?start=abc", username: "alice", action: .start(parameter: "abc", behavior: .none))
+        assertPeer("https://t.me/alice/?start=abc", username: "alice", action: .start(parameter: "abc", behavior: .none))
+        assertPeer("https://t.me/alice?startapp", username: "alice", action: .makeWebview(appname: "", command: nil))
+        assertPeer("https://t.me/alice?startapp=foo", username: "alice", action: .makeWebview(appname: "", command: "foo"))
+        assertPeer("https://t.me/alice?startattach=foo&choose=users+bots", username: "alice", action: .attachBot("alice", "foo", ["users", "bots"]))
+        assertPeer("https://t.me/alice?startattach", username: "alice", action: .attachBot("alice", nil, nil))
+        assertPeer("https://t.me/alice?text=hi%20there", username: "alice", action: .inputText(text: "hi there", behavior: .automatic))
+        assertPeer("https://t.me/alice?direct", username: "alice", action: .direct)
+        assertPeer("https://t.me/alice/app/extra?startapp=x", username: "alice", action: .makeWebview(appname: "app", command: "x"))
+        assertPeer("https://t.me/c/123", username: "_private_123")
+        assertPeer("https://t.me/c/123/42?option=AQ", username: "_private_123", post: 42, action: .pollOption(Data([1])))
+        assertPeer("tg://resolve?domain=alice&album=3", username: "alice", action: .album(album: 3, mode: .stories))
+        assertPeer("tg://resolve?domain=alice&collection=4", username: "alice", action: .album(album: 4, mode: .gifts))
+        assertPeer("tg://resolve?domain=alice&appname=my&startapp=cmd", username: "alice", action: .makeWebview(appname: "my", command: "cmd"))
+        assertPeer("tg://resolve?domain=alice&startattach=p", username: "alice", action: .attachBot("alice", "p", nil))
+
+        let cases: [(String, InAppLinkParsingOptions?, (ParsedInAppLink) -> Bool)] = [
+            ("tonsite://alice.ton/path", nil, { if case .tonsite("tonsite://alice.ton/path") = $0 { return true }; return false }),
+            ("alice.ton/path", nil, { if case .tonsite("tonsite://alice.ton/path") = $0 { return true }; return false }),
+            ("https://t.me/proxy?server=localhost&port=1080&user=u&pass=p", nil, { if case .socks(_, let s) = $0, case .socks5("u", "p") = s.connection { return true }; return false }),
+            ("https://t.me/bg/", nil, { if case .external(_, false) = $0 { return true }; return false }),
+            ("https://t.me/bg/ff0000", InAppLinkParsingOptions(), { if case .external(_, false) = $0 { return true }; return false }),
+            ("https://t.me/addtheme/a/b", nil, { if case .external(_, false) = $0 { return true }; return false }),
+            ("https://t.me/invoice/a/b", nil, { if case .external(_, false) = $0 { return true }; return false }),
+            ("https://t.me/addlist/a/b", nil, { if case .external(_, false) = $0 { return true }; return false }),
+            ("https://t.me/iv", nil, { if case .external(_, false) = $0 { return true }; return false }),
+            ("https://t.me/", nil, { if case .external(_, true) = $0 { return true }; return false }),
+            ("https://t.me/s/alice", nil, { if case .external(_, false) = $0 { return true }; return false }),
+            ("https://t.me/iv?url=https://example.com", nil, { if case .external(_, false) = $0 { return true }; return false }),
+            ("https://t.me/share/url?url=https%3A%2F%2Fexample.com&text=hi+there", nil, { if case .shareUrl(_, "https://example.com", "hi there") = $0 { return true }; return false }),
+            ("https://t.me/alice?startgroup=p&admin=ban", nil, { if case .inviteBotToGroup(_, "alice", .start(parameter: "p", behavior: .automatic), "ban", false) = $0 { return true }; return false }),
+            ("https://t.me/alice?startchannel&admin=post", nil, { if case .inviteBotToGroup(_, "alice", nil, "post", true) = $0 { return true }; return false }),
+            ("https://t.me/alice?profile", nil, { if case .followResolvedName(_, "alice", nil, true, _) = $0 { return true }; return false }),
+            ("https://t.me/+1234567890?profile", nil, { if case .followResolvedName(_, "1234567890", nil, true, _) = $0 { return true }; return false }),
+            ("https://t.me/%20abc", nil, { if case .joinchat(_, "abc") = $0 { return true }; return false }),
+            ("https://t.me/alice?boost", nil, { if case .boost(_, "alice") = $0 { return true }; return false }),
+            ("https://t.me/alice?story=7", nil, { if case .story(_, "alice", 7, nil) = $0 { return true }; return false }),
+            ("https://t.me/alice?topic=5", nil, { if case .topic(_, "alice", 5, nil) = $0 { return true }; return false }),
+            ("https://t.me/c/123?boost", nil, { if case .boost(_, "_private_123") = $0 { return true }; return false }),
+            ("https://t.me/c/123/42?thread=10", nil, { if case .comments(_, "_private_123", 10, 42) = $0 { return true }; return false }),
+            ("https://t.me/c/123/42?topic=10", nil, { if case .topic(_, "_private_123", 10, 42) = $0 { return true }; return false }),
+            ("https://t.me/alice/42?thread=10", nil, { if case .comments(_, "alice", 10, 42) = $0 { return true }; return false }),
+            ("https://t.me/alice/42?topic=10", nil, { if case .topic(_, "alice", 10, 42) = $0 { return true }; return false }),
+            ("https://t.me/alice/10/42", nil, { if case .topic(_, "alice", 10, 42) = $0 { return true }; return false }),
+            ("https://t.me/alice/profile", nil, { if case .followResolvedName(_, "alice", nil, true, _) = $0 { return true }; return false }),
+            ("tg://resolve?domain=oauth&startapp=tok", nil, { if case .oauth(_, "tok") = $0 { return true }; return false }),
+            ("tg://resolve?domain=addtheme", nil, { if case .theme(_, "") = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&post=42&comment=7", nil, { if case .comments(_, "alice", 42, 7) = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&post=42&thread=10", nil, { if case .comments(_, "alice", 10, 42) = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&topic=5&comment=7", nil, { if case .comments(_, "alice", 5, 7) = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&story=9", nil, { if case .story(_, "alice", 9, nil) = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&profile", nil, { if case .followResolvedName(_, "alice", nil, true, _) = $0 { return true }; return false }),
+            ("tg://resolve?phone=12345&profile", nil, { if case .followResolvedName(_, "12345", nil, true, _) = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&startgroup=p&admin=r", nil, { if case .inviteBotToGroup(_, "alice", .start(parameter: "p", behavior: .none), "r", false) = $0 { return true }; return false }),
+            ("tg://privatepost?channel=123&post=42&thread=10", nil, { if case .comments(_, "_private_123", 10, 42) = $0 { return true }; return false }),
+            ("tg://privatepost?channel=123&post=42&topic=10", nil, { if case .topic(_, "_private_123", 10, 42) = $0 { return true }; return false }),
+            ("tg://privatepost?channel=123&profile", nil, { if case .followResolvedName(_, "_private_123", nil, true, _) = $0 { return true }; return false }),
+            ("tg://addtheme?slug=night", nil, { if case .theme(_, "night") = $0 { return true }; return false }),
+            ("tg://boost?domain=alice", nil, { if case .boost(_, "alice") = $0 { return true }; return false }),
+            ("tg://grams", nil, { if case .starsInfo(_, true) = $0 { return true }; return false }),
+            ("tg://addstyle?slug=s", nil, { if case .addStyle(_, "s") = $0 { return true }; return false }),
+            ("tg://addstickers?set=s", nil, { if case .stickerPack(_, .stickers("s"), nil) = $0 { return true }; return false }),
+        ]
+        for (url, options, matches) in cases {
+            XCTAssertTrue(matches(parse(url, options: options)), "Unexpected parse result for \(url)")
+        }
     }
 }

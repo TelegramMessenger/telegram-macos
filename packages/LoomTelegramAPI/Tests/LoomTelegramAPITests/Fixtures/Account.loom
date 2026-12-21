@@ -1,0 +1,62 @@
+import account
+import peers
+import messages
+import chats
+import contacts
+import settings
+import app
+import navigate
+import ui
+
+state peerId = "42"
+state me = nil from account.me()
+state connection = nil from account.connection()
+state limits = nil from account.limits()
+state config = nil from account.config("boosts")
+state stars = nil from account.stars()
+state ton = nil from account.ton()
+state mainPeer = nil from chats.mainPeer(peerId)
+state peer = nil from peers.peer(peerId)
+state chat = nil from peers.chat(peerId)
+state message = nil from messages.get(peerId, 7)
+state receipt = nil from messages.receipt(peerId, 7)
+state cursor = "older"
+state history = nil from messages.history(peerId, 10, cursor)
+state unread = nil from chats.unread(peerId)
+state chatPage = nil from chats.page(1, 300, cursor)
+state chatList = [] from chats.list(1, 500)
+state folderList = [] from chats.folders()
+state contactList = [] from contacts.list()
+state directory = nil from contacts.directory(true)
+state location = nil from chats.location()
+state rtf = nil from settings.get("rtf")
+state hidden = nil from settings.get("passcode")
+state theme = nil from app.theme()
+state locale = nil from app.locale()
+state info = nil from app.info()
+state result = ""
+
+on save(key, value) {
+    try {
+        let saved = await settings.set(key, value)
+        result = saved ? "saved" : "no"
+    } catch err {
+        result = err
+    }
+}
+on fire(key, value) { settings.set(key, value) }
+on act() {
+    navigate.peer(42)
+    navigate.message("42", 7)
+    navigate.url("tg://settings")
+    chats.mute(peerId)
+    chats.mute(peerId, 0)
+    chats.archive(peerId, true)
+    chats.pin(peerId, "yes")
+    chats.markRead("not a number")
+    peers.block(peerId, false)
+    ui.copy("text")
+    ui.share("https://t.me/telegram")
+}
+
+VStack { Text("\(rtf) \(app.formatPhone("+1"))").id("rtf") }

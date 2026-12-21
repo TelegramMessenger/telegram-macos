@@ -1,0 +1,34 @@
+test "wallet information keeps the legacy decimal rounding and locale separators" {
+    set(locale: ["decimalSeparator": ",", "groupingSeparator": "."], facts: ["unitsPerGram": 1234.125, "currencySymbol": "€"])
+    expect(rate() == "€1.234,12")
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], facts: ["unitsPerGram": 2.675, "currencySymbol": "$"])
+    expect(rate() == "$2.68")
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], facts: ["unitsPerGram": 999.995, "currencySymbol": "$"])
+    expect(rate() == "$1,000.00")
+}
+
+test "wallet information keeps the small positive rate precision and omits missing quotes" {
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], facts: ["unitsPerGram": 0.0001234567, "currencySymbol": "$"])
+    expect(rate() == "$0.000123457")
+    set(locale: ["decimalSeparator": ",", "groupingSeparator": " "], facts: ["unitsPerGram": 0.0005, "currencySymbol": "€"])
+    expect(rate() == "€0,0005")
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], facts: ["unitsPerGram": 0.0000000005, "currencySymbol": "$"])
+    expect(rate() == "$0.")
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], facts: ["unitsPerGram": 0.005, "currencySymbol": "$"])
+    expect(rate() == "$0.00")
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], facts: ["unitsPerGram": nil, "currencySymbol": "$"])
+    expect(rate() == "")
+}
+
+test "wallet information draws the diamond as a centred square Lottie frame on Intel" {
+    set(mode: "gram", platform: ["arch": "x86_64"])
+    expect(element("info_diamond").frame.width == 120 && element("info_diamond").frame.height == 120)
+    expect(element("info_diamond").frame.x == (360 - 120) / 2)
+    set(platform: ["arch": "arm64"])
+    expect(element("info_diamond").frame.width == 360 && element("info_diamond").frame.height == 120)
+}
+
+test "the information diamond draws against the selected appearance" {
+    expect(diamondPlayback(false) == ["canvas": 164, "lightBackground": true])
+    expect(diamondPlayback(true) == ["canvas": 164, "lightBackground": false])
+}

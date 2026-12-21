@@ -3,6 +3,8 @@ import XCTest
 @testable import AIAssistantUI
 
 final class AIDuckRemoteTests: XCTestCase {
+    private let configuration = AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil)
+
     private func request(_ sample: Double, tag: String = "") -> AIDuckFrameRequest {
         return AIDuckFrameRequest(pose: "chat", style: .blue, sample: sample, tag: tag)
     }
@@ -14,7 +16,7 @@ final class AIDuckRemoteTests: XCTestCase {
         XCTAssertEqual(wire.style, 2)
         XCTAssertEqual(wire.adds.map(\.name), ["beak:closed", "eye.L:closed_t", "eye.R:closed_t"])
         var framer = DuckWire.Framer()
-        DuckWire.encode(.render(wire)).withUnsafeBytes { framer.feed($0) }
+        framer.feed(DuckWire.encode(.render(wire)))
         XCTAssertEqual(framer.next(), .render(wire))
     }
 
@@ -22,15 +24,25 @@ final class AIDuckRemoteTests: XCTestCase {
         let reply = DuckWire.Rendered(sequence: 3, slot: 2, status: .ok, width: 10, height: 12, converted: false, beak: SIMD2<Float>(0.5, 0.25), micros: 99)
         let data = DuckWire.encode(.rendered(reply)) + DuckWire.encode(.welcome(DuckWire.Welcome(status: .badConfiguration)))
         var framer = DuckWire.Framer()
-        data.prefix(5).withUnsafeBytes { framer.feed($0) }
+        framer.feed(data.prefix(5))
         XCTAssertNil(framer.next())
-        data.dropFirst(5).withUnsafeBytes { framer.feed($0) }
+        framer.feed(data.dropFirst(5))
         XCTAssertEqual(framer.next(), .rendered(reply))
         XCTAssertEqual(framer.next(), .welcome(DuckWire.Welcome(status: .badConfiguration)))
         var garbage = DuckWire.Framer()
-        [UInt8(0), 0, 0, 0].withUnsafeBytes { garbage.feed($0) }
+        garbage.feed([UInt8(0), 0, 0, 0])
         XCTAssertNil(garbage.next())
         XCTAssertTrue(garbage.broken)
+    }
+
+    func testWireV1KeepsItsLittleEndianHeaderAndBody() {
+        let message = DuckWire.Message.hello(.init(width: 0x0102, height: 0x0304, slots: 2, colorSpace: .displayP3))
+        let frame = Data([9, 0, 0, 0, 1, 1, 0, 2, 1, 4, 3, 2, 1])
+        let payload = frame.dropFirst(4)
+        XCTAssertEqual(DuckWire.encode(message), frame)
+        XCTAssertEqual(DuckWire.decode(payload), message)
+        XCTAssertNil(DuckWire.decode(payload.dropLast()))
+        XCTAssertNil(DuckWire.decode(payload + Data([0])))
     }
 
     func testLatestRequestWinsWhileTheWindowIsFull() {
@@ -119,10 +131,8 @@ final class AIDuckRemoteTests: XCTestCase {
             let fd = socket(AF_UNIX, SOCK_STREAM, 0)
             var address = sockaddr_un()
             address.sun_family = sa_family_t(AF_UNIX)
-            withUnsafeMutableBytes(of: &address.sun_path) { raw in
-                raw.copyBytes(from: path.utf8)
-                raw[path.utf8.count] = 0
-            }
+            precondition(path.utf8.count < MemoryLayout.size(ofValue: address.sun_path))
+            memcpy(&address.sun_path, Array(path.utf8) + [0], path.utf8.count + 1)
             _ = withUnsafePointer(to: &address) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
             }
@@ -160,7 +170,12 @@ final class AIDuckRemoteTests: XCTestCase {
         private func serve(_ fd: Int32) {
             var framer = DuckWire.Framer()
             var descriptors: [Int32] = []
-            var base: UnsafeMutableRawPointer?
+            var memory: Int32 = -1
+            defer {
+                if memory >= 0 {
+                    close(memory)
+                }
+            }
             var slotBytes = 0
             while true {
                 guard let message = framer.next() else {
@@ -187,14 +202,17 @@ final class AIDuckRemoteTests: XCTestCase {
                     let file = mkstemp(&template)
                     unlink(String(cString: template))
                     ftruncate(file, off_t(slotBytes * hello.slots))
-                    base = mmap(nil, slotBytes * hello.slots, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0)
                     let welcome = DuckWire.encode(.welcome(DuckWire.Welcome(status: .ok, slots: hello.slots, width: hello.width, height: hello.height, slotBytes: slotBytes)))
                     if behavior == .extraDescriptors {
                         _ = AIDuckRemoteTests.sendDescriptors(fd, welcome, [file, file, file])
+                        close(file)
                     } else {
-                        _ = DuckWire.send(fd, welcome, passing: file)
+                        _ = AIDuckRemoteTests.sendDescriptors(fd, welcome, [file])
+                        if memory >= 0 {
+                            close(memory)
+                        }
+                        memory = file
                     }
-                    close(file)
                 case let .render(render):
                     lock.lock()
                     renders.append(render.sequence)
@@ -209,9 +227,8 @@ final class AIDuckRemoteTests: XCTestCase {
                         _ = DuckWire.send(fd, DuckWire.encode(.rendered(DuckWire.Rendered(sequence: render.sequence, slot: render.slot, status: .noModel))))
                         continue
                     }
-                    memset(base! + render.slot * slotBytes, Int32(truncatingIfNeeded: Int(render.sample)), render.width * render.height * 4)
+                    var pixels = [UInt8](repeating: UInt8(truncatingIfNeeded: Int(render.sample)), count: render.width * render.height * 4)
                     if render.sample == 77 {
-                        let pixels = (base! + render.slot * slotBytes).assumingMemoryBound(to: UInt8.self)
                         for index in 0 ..< render.width * render.height {
                             pixels[index * 4] = 0
                             pixels[index * 4 + 1] = 0
@@ -219,6 +236,7 @@ final class AIDuckRemoteTests: XCTestCase {
                             pixels[index * 4 + 3] = 255
                         }
                     }
+                    _ = pwrite(memory, pixels, pixels.count, off_t(render.slot * slotBytes))
                     let beak = behavior == .strangeBeak ? SIMD2<Float>(.nan, 1e9) : SIMD2<Float>(Float(render.sample) / 10, 0)
                     _ = DuckWire.send(fd, DuckWire.encode(.rendered(DuckWire.Rendered(sequence: render.sequence, slot: render.slot, status: .ok, width: render.width, height: render.height, beak: beak))))
                 default:
@@ -253,11 +271,12 @@ final class AIDuckRemoteTests: XCTestCase {
         }
     }
 
-    private func pixel(_ image: CGImage) -> UInt8? {
-        guard let data = image.dataProvider?.data, CFDataGetLength(data) > 0 else {
-            return nil
-        }
-        return CFDataGetBytePtr(data)[0]
+    private func startServer(behavior: Behavior = .normal, delay: useconds_t = 0) -> FakeServer {
+        let server = FakeServer(path: socketPath())
+        server.behavior = behavior
+        server.delay = delay
+        server.start()
+        return server
     }
 
     private func makeRemote(path: String, watcher: ((@escaping () -> Void) -> Void)? = nil, maxInFlight: Int = 2, realMemoryCheck: Bool = false) -> (AIDuckRemote, Frames) {
@@ -275,12 +294,9 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testFramesArriveThroughSharedMemoryAndOnlyTheNewestQueuedFrameIsSent() throws {
-        let path = "/tmp/dkr-\(UInt32.random(in: 0 ... UInt32.max)).sock"
-        let server = FakeServer(path: path)
-        server.delay = 50_000
-        server.start()
+        let server = startServer(delay: 50_000)
         defer { server.stop() }
-        let (remote, frames) = makeRemote(path: path, maxInFlight: 1)
+        let (remote, frames) = makeRemote(path: server.path, maxInFlight: 1)
         let configuration = AIDuckRemote.Configuration(width: 8, height: 4, colorSpace: nil)
         for sample in 1 ... 6 {
             remote.request(request(Double(sample)), configuration: configuration)
@@ -292,18 +308,17 @@ final class AIDuckRemoteTests: XCTestCase {
         XCTAssertEqual(shown.first?.request.sample, 1)
         XCTAssertEqual(shown.last?.request.sample, 6)
         XCTAssertLessThan(shown.count, 6)
-        XCTAssertEqual(shown.map(\.sequence), shown.map(\.sequence).sorted())
-        XCTAssertEqual(pixel(try XCTUnwrap(shown.last?.image)), 6)
+        XCTAssertEqual(shown.map(\.request.sample), shown.map(\.request.sample).sorted())
+        XCTAssertEqual(bytes(try XCTUnwrap(shown.last?.image)).first, 6)
         XCTAssertEqual(shown.last?.beak, SIMD2<Float>(0.6, 0))
         XCTAssertEqual(server.seen.renders.count, shown.count)
         XCTAssertEqual(server.seen.hellos, 1)
     }
 
     func testAMissingServerIsRetriedQuietlyAndPickedUpWhenItAppears() throws {
-        let path = "/tmp/dkr-\(UInt32.random(in: 0 ... UInt32.max)).sock"
+        let path = socketPath()
         var notify: (() -> Void)?
         let (remote, frames) = makeRemote(path: path, watcher: { notify = $0 })
-        let configuration = AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil)
         remote.request(request(7), configuration: configuration)
         usleep(300_000)
         let waiting = remote.state
@@ -321,11 +336,10 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testReconnectsAfterTheServerRestartsAndResendsTheNewestFrame() throws {
-        let path = "/tmp/dkr-\(UInt32.random(in: 0 ... UInt32.max)).sock"
+        let path = socketPath()
         let first = FakeServer(path: path)
         first.start()
         let (remote, frames) = makeRemote(path: path)
-        let configuration = AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil)
         remote.request(request(1), configuration: configuration)
         XCTAssertTrue(frames.wait(for: 1))
         first.stop()
@@ -339,12 +353,10 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testANewSizeOpensANewConnection() throws {
-        let path = "/tmp/dkr-\(UInt32.random(in: 0 ... UInt32.max)).sock"
-        let server = FakeServer(path: path)
-        server.start()
+        let server = startServer()
         defer { server.stop() }
-        let (remote, frames) = makeRemote(path: path)
-        remote.request(request(1), configuration: AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil))
+        let (remote, frames) = makeRemote(path: server.path)
+        remote.request(request(1), configuration: configuration)
         XCTAssertTrue(frames.wait(for: 1))
         remote.request(request(2), configuration: AIDuckRemote.Configuration(width: 6, height: 6, colorSpace: nil))
         XCTAssertTrue(frames.wait(for: 2))
@@ -354,10 +366,10 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testPausedDuckLetsTheConnectionGo() throws {
-        let path = "/tmp/dkr-\(UInt32.random(in: 0 ... UInt32.max)).sock"
+        let path = socketPath()
         var notify = 0
         let (remote, _) = makeRemote(path: path, watcher: { _ in notify += 1 })
-        remote.request(request(1), configuration: AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil))
+        remote.request(request(1), configuration: configuration)
         usleep(100_000)
         remote.cancelPending()
         XCTAssertFalse(remote.state.pending)
@@ -369,17 +381,11 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     static func sendDescriptors(_ socket: Int32, _ data: Data, _ descriptors: [Int32]) -> Bool {
-        let header = MemoryLayout<cmsghdr>.size
-        let space = (header + descriptors.count * 4 + 3) & ~3
+        let rights = DuckWire.rightsControl(passing: descriptors)
+        let space = rights.count
         let control = UnsafeMutableRawPointer.allocate(byteCount: space, alignment: 8)
         defer { control.deallocate() }
-        memset(control, 0, space)
-        control.storeBytes(of: UInt32(header + descriptors.count * 4), as: UInt32.self)
-        control.storeBytes(of: SOL_SOCKET, toByteOffset: 4, as: Int32.self)
-        control.storeBytes(of: SCM_RIGHTS, toByteOffset: 8, as: Int32.self)
-        for (index, descriptor) in descriptors.enumerated() {
-            control.storeBytes(of: descriptor, toByteOffset: header + index * 4, as: Int32.self)
-        }
+        memcpy(control, rights, space)
         var bytes = [UInt8](data)
         return bytes.withUnsafeMutableBytes { raw -> Bool in
             var vector = iovec(iov_base: raw.baseAddress, iov_len: raw.count)
@@ -411,14 +417,11 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testAWelcomeWithExtraDescriptorsIsRefusedWithoutLeaks() {
-        let path = socketPath()
-        let server = FakeServer(path: path)
-        server.behavior = .extraDescriptors
-        server.start()
+        let server = startServer(behavior: .extraDescriptors)
         defer { server.stop() }
         let before = AIDuckRemoteTests.openDescriptors()
-        let (remote, frames) = makeRemote(path: path)
-        remote.request(request(1), configuration: AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil))
+        let (remote, frames) = makeRemote(path: server.path)
+        remote.request(request(1), configuration: configuration)
         XCTAssertTrue(settle(remote) { $0.state.phase == .waiting })
         usleep(200_000)
         XCTAssertTrue(frames.all.isEmpty)
@@ -427,12 +430,10 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testARegularFileIsNotAcceptedAsSharedMemory() {
-        let path = socketPath()
-        let server = FakeServer(path: path)
-        server.start()
+        let server = startServer()
         defer { server.stop() }
-        let (remote, frames) = makeRemote(path: path, realMemoryCheck: true)
-        remote.request(request(1), configuration: AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil))
+        let (remote, frames) = makeRemote(path: server.path, realMemoryCheck: true)
+        remote.request(request(1), configuration: configuration)
         XCTAssertTrue(settle(remote) { $0.state.phase == .waiting })
         XCTAssertTrue(frames.all.isEmpty)
         var template = Array("/tmp/dkr-XXXXXX".utf8CString)
@@ -447,15 +448,11 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testModelFailuresHoldFurtherFrames() {
-        let path = socketPath()
-        let server = FakeServer(path: path)
-        server.behavior = .noModel
-        server.start()
+        let server = startServer(behavior: .noModel)
         defer { server.stop() }
-        let (remote, frames) = makeRemote(path: path)
+        let (remote, frames) = makeRemote(path: server.path)
         var events: [AIDuckRemote.Event] = []
         remote.onEvent = { events.append($0) }
-        let configuration = AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil)
         remote.request(request(1), configuration: configuration)
         XCTAssertTrue(frames.wait(for: 1))
         XCTAssertNil(frames.all.first?.image)
@@ -472,29 +469,22 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testAStalledRendererIsDroppedAndRetried() {
-        let path = socketPath()
-        let server = FakeServer(path: path)
-        server.behavior = .silent
-        server.start()
+        let server = startServer(behavior: .silent)
         defer { server.stop() }
-        let (remote, _) = makeRemote(path: path)
-        remote.request(request(1), configuration: AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil))
+        let (remote, _) = makeRemote(path: server.path)
+        remote.request(request(1), configuration: configuration)
         XCTAssertTrue(settle(remote, until: { $0.state.stalls == 1 }, timeout: AIDuckRemote.stallTimeout + 1.5))
         XCTAssertTrue(settle(remote, until: { $0.state.connects >= 2 }, timeout: 2))
         XCTAssertEqual(server.seen.hellos, remote.state.connects)
     }
 
     func testAnUnsupportedVersionIsFinal() {
-        let path = socketPath()
-        let server = FakeServer(path: path)
-        server.behavior = .oldVersion
-        server.start()
+        let server = startServer(behavior: .oldVersion)
         defer { server.stop() }
         var notify: (() -> Void)?
-        let (remote, _) = makeRemote(path: path, watcher: { notify = $0 })
+        let (remote, _) = makeRemote(path: server.path, watcher: { notify = $0 })
         var events: [AIDuckRemote.Event] = []
         remote.onEvent = { events.append($0) }
-        let configuration = AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil)
         remote.request(request(1), configuration: configuration)
         XCTAssertTrue(settle(remote) { $0.state.phase == .unusable })
         remote.request(request(2), configuration: configuration)
@@ -508,21 +498,18 @@ final class AIDuckRemoteTests: XCTestCase {
     func testAPathThatCannotFitIsNeverTried() {
         let path = "/tmp/" + String(repeating: "d", count: 120) + ".sock"
         let (remote, _) = makeRemote(path: path)
-        remote.request(request(1), configuration: AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil))
+        remote.request(request(1), configuration: configuration)
         XCTAssertTrue(settle(remote) { $0.state.phase == .unusable })
         XCTAssertEqual(remote.state.connects, 0)
         XCTAssertFalse(remote.state.watching)
     }
 
     func testTheWatcherDoesNotBypassARefusal() {
-        let path = socketPath()
-        let server = FakeServer(path: path)
-        server.behavior = .refuse
-        server.start()
+        let server = startServer(behavior: .refuse)
         defer { server.stop() }
         var notify: (() -> Void)?
-        let (remote, _) = makeRemote(path: path, watcher: { notify = $0 })
-        remote.request(request(1), configuration: AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil))
+        let (remote, _) = makeRemote(path: server.path, watcher: { notify = $0 })
+        remote.request(request(1), configuration: configuration)
         XCTAssertTrue(settle(remote) { $0.state.phase == .refused })
         for _ in 0 ..< 5 {
             notify?()
@@ -532,13 +519,10 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testStrangeBeaksAreDropped() {
-        let path = socketPath()
-        let server = FakeServer(path: path)
-        server.behavior = .strangeBeak
-        server.start()
+        let server = startServer(behavior: .strangeBeak)
         defer { server.stop() }
-        let (remote, frames) = makeRemote(path: path)
-        remote.request(request(1), configuration: AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: nil))
+        let (remote, frames) = makeRemote(path: server.path)
+        remote.request(request(1), configuration: configuration)
         XCTAssertTrue(frames.wait(for: 1))
         XCTAssertNotNil(frames.all.first?.image)
         XCTAssertNil(frames.all.first?.beak)
@@ -618,16 +602,13 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     private func bytes(_ image: CGImage) -> [UInt8] {
-        let data = image.dataProvider!.data!
-        return Array(UnsafeBufferPointer(start: CFDataGetBytePtr(data), count: CFDataGetLength(data)))
+        return (image.dataProvider?.data).map { Array($0 as Data) } ?? []
     }
 
     func testFramesAreConvertedToTheWindowSpaceOffMainWithOneCachedConverter() throws {
-        let path = socketPath()
-        let server = FakeServer(path: path)
-        server.start()
+        let server = startServer()
         defer { server.stop() }
-        let (remote, frames) = makeRemote(path: path)
+        let (remote, frames) = makeRemote(path: server.path)
         let adobe = try XCTUnwrap(CGColorSpace(name: CGColorSpace.adobeRGB1998))
         let configuration = AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: adobe)
         XCTAssertEqual(configuration.space, .sRGB)
@@ -654,11 +635,9 @@ final class AIDuckRemoteTests: XCTestCase {
     }
 
     func testFramesAlreadyInTheWindowSpaceAreNotConverted() throws {
-        let path = socketPath()
-        let server = FakeServer(path: path)
-        server.start()
+        let server = startServer()
         defer { server.stop() }
-        let (remote, frames) = makeRemote(path: path)
+        let (remote, frames) = makeRemote(path: server.path)
         remote.request(request(90), configuration: AIDuckRemote.Configuration(width: 4, height: 4, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)))
         XCTAssertTrue(frames.wait(for: 1))
         let image = try XCTUnwrap(frames.all.last?.image)

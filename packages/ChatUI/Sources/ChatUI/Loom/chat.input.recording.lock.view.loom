@@ -1,8 +1,0 @@
-import "./chat.input.recording.chrome.loom"
-
-component ChatInputRecordingLockPart(key, st) {
-    let idp = key == "" ? "" : key + "."
-    RecordingLock(s: st.s, idp: idp)
-        .accessibility(role: "none")
-        .id(idp + "lock")
-}

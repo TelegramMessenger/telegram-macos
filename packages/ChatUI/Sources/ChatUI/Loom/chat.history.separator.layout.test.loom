@@ -1,0 +1,204 @@
+test "Dates floor center the pill and cap the list column" {
+    handle("date", args: [
+        ["w": 1600, "h": 30, "text": ["w": 81, "h": 17], "list": true, "floating": false, "expanded": false],
+        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
+    ])
+    expect(state("layout").pill == [351, 3, 97, 23])
+    expect(state("layout").text == [8, 3, 81, 17])
+    expect(state("layout").radius == 11.5)
+    expect(state("layout").count == nil)
+}
+
+test "A pill top token pins the date pill below the top of its row" {
+    handle("date", args: [
+        ["w": 600, "h": 37, "text": ["w": 81, "h": 17], "list": false, "floating": true, "expanded": false],
+        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]
+    ])
+    expect(state("layout").pill == [247, 10, 105, 23])
+    handle("date", args: [
+        ["w": 600, "h": 37, "text": ["w": 81, "h": 17], "list": false, "floating": true, "expanded": false],
+        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 12, "pillY": 3, "pillTop": 0, "counterGap": 6]
+    ])
+    expect(state("layout").pill[1] == 7)
+}
+
+test "An inline vertical date rejects truncation even when only its counter exceeds the width" {
+    handle("date", args: [
+        ["w": 400, "h": 30, "text": ["w": 260, "h": 18], "count": ["w": 15, "h": 16], "vertical": true, "floating": false],
+        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
+    ])
+    expect(state("layout") == nil)
+}
+
+test "The floating date clips the title before adding the expanded counter" {
+    handle("date", args: [
+        ["w": 400, "h": 30, "text": ["w": 300, "h": 18], "count": ["w": 15, "h": 16], "vertical": true, "floating": true, "expanded": true],
+        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
+    ])
+    expect(state("layout").pill == [81, 3, 317, 24])
+    expect(state("layout").text == [8, 3, 280, 18])
+    expect(state("layout").count == [294, 3, 15, 16])
+    expect(state("layout").countAlpha == 1)
+}
+
+test "The collapsed floating date excludes the counter but keeps its animation origin" {
+    handle("date", args: [
+        ["w": 400, "h": 30, "text": ["w": 80, "h": 18], "count": ["w": 15, "h": 16], "vertical": false, "floating": true, "expanded": false],
+        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
+    ])
+    expect(state("layout").pill == [152, 3, 96, 24])
+    expect(state("layout").count == [94, 11, 15, 16])
+    expect(state("layout").countAlpha == 0)
+}
+
+test "The unread plate stays in place when monoforum offsets its text" {
+    handle("unread", args: [["w": 400, "h": 32, "text": ["w": 100, "h": 16], "offset": 40], ["x": 10, "y": 6]])
+    expect(state("layout").background == [10, 6, 380, 20])
+    expect(state("layout").text == [190, 8])
+}
+
+test "The comments pill and text retain separate rounding" {
+    handle("comments", args: [["w": 400, "h": 30, "text": ["w": 101, "h": 17]], ["x": 8, "y": 3]])
+    expect(state("layout").background == [142, 4, 117, 23])
+    expect(state("layout").text == [150, 7])
+}
+
+test "A forum topic aligns its icon and chevron to the label and paints the line across the row" {
+    handle("topic", args: [
+        ["w": 400, "h": 34, "text": ["w": 100, "h": 17], "chevron": ["w": 6, "h": 10], "topic": true, "vertical": false],
+        ["forumHeight": 22, "peerHeight": 24, "iconSize": 18, "iconOffset": 1, "titleGap": 5, "chevronGap": 3, "chevronRise": 1, "lineHeight": 2, "verticalOffset": 40]
+    ])
+    expect(state("layout").background == [131, 6, 135, 22])
+    expect(state("layout").icon == [135, 8, 18, 18])
+    expect(state("layout").text == [158, 9])
+    expect(state("layout").chevron == [261, 11, 6, 10])
+    expect(state("layout").line == [0, 16, 400, 2])
+}
+
+test "Peer topics use the taller pill and shared monoforum offset" {
+    handle("topic", args: [
+        ["w": 400, "h": 28, "text": ["w": 100, "h": 17], "chevron": ["w": 6, "h": 10], "topic": false, "vertical": true],
+        ["forumHeight": 22, "peerHeight": 24, "iconSize": 18, "iconOffset": 1, "titleGap": 5, "chevronGap": 3, "chevronRise": 1, "lineHeight": 2, "verticalOffset": 40]
+    ])
+    expect(state("layout").background == [171, 2, 135, 24])
+    expect(state("layout").icon == [174, 5, 18, 18])
+}
+
+test "A wide history centres dates, the unread plate, comments and topics in its leading column" {
+    handle("date", args: [
+        ["w": 1000, "h": 30, "text": ["w": 81, "h": 17], "list": false, "floating": false, "expanded": false],
+        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6, "wideWidth": 880, "column": 542]
+    ])
+    expect(state("layout").pill == [222, 3, 97, 23])
+    handle("unread", args: [["w": 1000, "h": 32, "text": ["w": 100, "h": 16], "offset": 0], ["x": 10, "y": 6, "wideWidth": 880, "column": 542]])
+    expect(state("layout").background == [10, 6, 522, 20])
+    expect(state("layout").text == [221, 8])
+    handle("comments", args: [["w": 1000, "h": 30, "text": ["w": 101, "h": 17]], ["x": 8, "y": 3, "wideWidth": 880, "column": 542]])
+    expect(state("layout").background == [213, 4, 117, 23])
+    handle("topic", args: [
+        ["w": 1000, "h": 34, "text": ["w": 100, "h": 17], "chevron": ["w": 6, "h": 10], "topic": true, "vertical": false],
+        ["forumHeight": 22, "peerHeight": 24, "iconSize": 18, "iconOffset": 1, "titleGap": 5, "chevronGap": 3, "chevronRise": 1, "lineHeight": 2, "verticalOffset": 40, "wideWidth": 880, "column": 542]
+    ])
+    expect(state("layout").background == [202, 6, 135, 22])
+    expect(state("layout").line == [0, 16, 542, 2])
+}
+
+test "Below the wide width, or with no column, separators centre in the whole row" {
+    handle("date", args: [
+        ["w": 800, "h": 30, "text": ["w": 81, "h": 17], "list": false, "floating": false, "expanded": false],
+        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6, "wideWidth": 880, "column": 542]
+    ])
+    expect(state("layout").pill == [351, 3, 97, 23])
+    handle("unread", args: [["w": 1000, "h": 32, "text": ["w": 100, "h": 16], "offset": 0], ["x": 10, "y": 6, "wideWidth": 0, "column": 542]])
+    expect(state("layout").background == [10, 6, 980, 20])
+}
+
+test "The replies card floors its column and centers the description" {
+    handle("replies", args: [["w": 601, "h": 100, "cardWidth": 440, "flat": false, "text": ["w": 201, "h": 34]], ["top": 10, "bottom": 10, "radius": 12, "textTop": 8]])
+    expect(state("layout").card == [80, 10, 440, 80])
+    expect(state("layout").text == [200, 18])
+    expect(state("layout").radius == 12)
+    handle("replies", args: [["w": 600, "h": 100, "cardWidth": 440, "flat": true], ["top": 10, "bottom": 10, "radius": 12, "textTop": 8]])
+    expect(state("layout").radius == 0)
+    expect(state("layout").text == nil)
+}
+
+test "The new thread card stacks photo, title, info and chevron on its center line" {
+    handle("newThread", args: [
+        ["w": 500, "h": 300, "offset": 0, "title": ["w": 120, "h": 20], "info": ["w": 201, "h": 40], "icon": ["w": 41, "h": 41], "chevron": ["w": 15, "h": 9]],
+        ["cardWidth": 260, "heightInset": 20, "photoTop": 16, "gap": 10]
+    ])
+    expect(state("layout").card == [120, 10, 260, 280])
+    expect(state("layout").photo == [210, 26, 80, 80])
+    expect(state("layout").title == [190, 116, 120, 20])
+    expect(state("layout").info == [150, 146, 201, 40])
+    expect(state("layout").icon == [230, 46, 41, 41])
+    expect(state("layout").chevron == [243, 196, 15, 9])
+    handle("newThread", args: [
+        ["w": 500, "h": 10, "offset": 40, "title": ["w": 120, "h": 20], "info": ["w": 201, "h": 40], "icon": ["w": 41, "h": 41], "chevron": ["w": 15, "h": 9]],
+        ["cardWidth": 260, "heightInset": 20, "photoTop": 16, "gap": 10]
+    ])
+    expect(state("layout").card == [160, 10, 260, -10])
+}
+
+test "Service text reserves avatar, action and topic space before shaping" {
+    handle("serviceWidthPlan", args: [500, ["bubbled": true, "pinned": true, "photo": true], ["historyInset": 13, "serviceBubbleInset": 84, "avatarColumn": 36, "serviceActionInset": 35,
+        "serviceListInset": 57, "serviceProfileInset": 66, "serviceTopicInset": 89, "serviceListWidth": 800,
+        "bubbleMaxWidth": 450, "serviceReactionWidth": 320, "serviceVerticalTopicOffset": 40]])
+    expect(state("layout").text == 332 && state("layout").reactions == 320)
+    handle("serviceWidthPlan", args: [1200, ["vertical": true], ["historyInset": 13, "serviceBubbleInset": 84, "avatarColumn": 36, "serviceActionInset": 35,
+        "serviceListInset": 57, "serviceProfileInset": 66, "serviceTopicInset": 89, "serviceListWidth": 800,
+        "bubbleMaxWidth": 450, "serviceReactionWidth": 320, "serviceVerticalTopicOffset": 40]])
+    expect(state("layout").text == 508)
+    handle("serviceWidthPlan", args: [70, ["assistant": true], ["historyInset": 13, "serviceBubbleInset": 84, "avatarColumn": 36, "serviceActionInset": 35,
+        "serviceListInset": 57, "serviceProfileInset": 66, "serviceTopicInset": 89, "serviceListWidth": 800,
+        "bubbleMaxWidth": 450, "serviceReactionWidth": 320, "serviceVerticalTopicOffset": 40]])
+    expect(state("layout").text == 13 && state("layout").reactions == 13)
+    handle("serviceWidthPlan", args: [40, ["vertical": true], ["historyInset": 13, "serviceBubbleInset": 84, "avatarColumn": 36, "serviceActionInset": 35,
+        "serviceListInset": 57, "serviceProfileInset": 66, "serviceTopicInset": 89, "serviceListWidth": 800,
+        "bubbleMaxWidth": 450, "serviceReactionWidth": 320, "serviceVerticalTopicOffset": 40]])
+    expect(state("layout").text == 1)
+}
+
+test "Service text and wallet attachments use the measured row and skin column" {
+    handle("service", args: [["w": 880, "text": ["w": 101, "h": 26], "measured": 26, "vertical": true,
+        "wallet": ["w": 280, "h": 120], "reactions": ["w": 200, "h": 22]], ["historyColumn": 542, "historyWideWidth": 880, "serviceTextTop": 6, "serviceVerticalTopicOffset": 40,
+        "serviceWalletOverlap": 4, "serviceWalletBottom": 9]])
+    expect(state("layout").text == [261, 6, 101, 26] && state("layout").height == 182)
+    expect(state("layout").position.x == 261 && state("layout").position.y == 6)
+    expect(state("layout").wallet == [340, 34, 280, 120] && state("layout").reactions == [380, 160, 200, 22])
+    handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42, "bubbled": true,
+        "wallet": ["w": 280, "h": 120], "reactions": ["w": 0, "h": 0]], ["historyColumn": 542, "historyWideWidth": 880, "serviceTextTop": 6, "serviceVerticalTopicOffset": 40,
+        "serviceWalletOverlap": 4, "serviceWalletBottom": 9]])
+    expect(state("layout").height == 167 && state("layout").reactions == nil)
+    expect(state("layout").wallet == [90, 44, 280, 120])
+    handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42], ["serviceTextTop": 9]])
+    expect(state("layout").height == 60 && state("layout").text == [120, 9, 220, 42])
+    expect(state("layout").wallet == nil)
+}
+
+test "Topic and date separators report the full height and title constraint" {
+    handle("separatorSize", args: [420, false, true, ["forumHeight": 22, "forumPadding": 6, "topicInset": 100]])
+    expect(state("layout").height == 34 && state("layout").text == 320)
+    handle("separatorSize", args: [410, false, false, ["peerHeight": 18, "peerPadding": 5, "topicInset": 80]])
+    expect(state("layout").height == 28 && state("layout").text == 330)
+    handle("separatorSize", args: [39, true, false, ["dateHeight": 30, "dateInset": 40]])
+    expect(state("layout").height == 30 && state("layout").text == 1)
+}
+
+test "Drawn topics use the same vector and blur policy as floating topics" {
+    handle("topic", args: [["w": 400, "h": 34, "text": ["w": 90, "h": 16], "topic": true,
+        "allowsBlur": true, "bubbled": true, "wallpaper": true, "dark": true],
+        ["forumHeight": 22, "iconSize": 18, "iconOffset": 2, "titleGap": 5, "chevronGap": 4, "chevronRise": 1, "lineHeight": 2]])
+    expect(state("layout").chevron[2] == 16 && state("layout").chevron[3] == 16)
+    expect(state("layout").style == "blur" && state("layout").material == "hudWindow")
+}
+
+test "A full-width date stays centered in the viewport when messages use a narrow column" {
+    handle("date", args: [["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], ["fullWidth": true, "wideWidth": 880, "column": 542, "listWidth": 800, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]])
+    expect(state("layout").pill == [508, 10, 107, 25])
+    handle("date", args: [mergeRecord(["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], ["list": true, "floating": true, "expanded": true, "count": ["w": 54, "h": 19]]), ["fullWidth": true, "wideWidth": 880, "column": 542, "listWidth": 800, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]])
+    expect(state("layout").pill == [478, 10, 167, 25])
+    handle("date", args: [["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], mergeRecord(["fullWidth": true, "wideWidth": 880, "column": 542, "listWidth": 800, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6], ["fullWidth": false])])
+    expect(state("layout").pill == [217, 10, 107, 25])
+}

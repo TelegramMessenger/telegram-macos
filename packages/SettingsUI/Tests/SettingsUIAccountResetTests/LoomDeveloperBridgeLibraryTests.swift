@@ -34,7 +34,6 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         var key: String?
         var dirty = false
         var path = "plugin.json"
-        var notice = ""
         var editingScreen: String?
         var selection: ((URL?) -> Void)?
 
@@ -92,7 +91,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
 
     private func start(holdingRequests: Bool = false) throws {
         bridge?.stop()
-        bridge = try LoomDeveloperBridgeLibrary(workspace: workspace, endpoint: endpoint, parse: { data, complete in
+        bridge = try LoomDeveloperBridgeLibrary(workspace: { [unowned self] _ in self.workspace }, endpoint: endpoint, parse: { data, complete in
             guard !holdingRequests else { return }
             let request = try? JSONDecoder().decode(DeveloperRequest.self, from: data)
             complete(request?.id, request?.method, request?.token, request?.params)
@@ -113,17 +112,31 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         return reply
     }
 
-    private func field(_ key: String) -> Value? {
-        guard case let .record(state) = bridge.state else { return nil }
-        return state[key]
-    }
-
     private func pair(_ name: String) throws -> String {
         let reply = try send("pair", ["name": name])
-        let ticket = try XCTUnwrap(field("ticket")?.asString)
+        let ticket = try XCTUnwrap(bridge.pairingRequest?.ticket)
         clock.advance(1)
-        bridge.decidePairing(ticket: ticket, allowed: true)
+        bridge.decidePairing(ticket: ticket, decision: .always)
         return try XCTUnwrap(reply.result?["token"] as? String)
+    }
+
+    func testSkinToolsRejectLockedUnpairedAndRevokedRequests() throws {
+        let token = try pair("Designer")
+        XCTAssertEqual(DeveloperMethod.skinMethods.count, 14)
+        bridge.isLocked = { true }
+        for method in DeveloperMethod.skinMethods {
+            var params = Dictionary(uniqueKeysWithValues: method.required.map { ($0, $0 == "style" ? "{}" : "example") })
+            if method == .skin_set_tokens { params["style"] = "{}" }
+            if method == .skin_create { params["brief"] = "example" }
+            if method == .skin_import { params = ["source": "example"] }
+            XCTAssertEqual(try send(method.rawValue, params, token: token).code, "locked", method.rawValue)
+        }
+        bridge.isLocked = { false }
+        try bridge.remove("Designer")
+        for method in DeveloperMethod.skinMethods {
+            XCTAssertEqual(try send(method.rawValue).code, "unauthorized")
+            XCTAssertEqual(try send(method.rawValue, token: token).code, "unauthorized")
+        }
     }
 
     func testPendingLimitAndRequestDeadlineReplyOnlyOnce() throws {
@@ -146,24 +159,30 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         let first = try pair("Tool")
         for denial in 1...3 {
             let prompt = try send("pair", ["name": "Tool"])
-            let ticket = try XCTUnwrap(field("ticket")?.asString)
-            XCTAssertEqual(field("replacing"), .bool(true))
-            XCTAssertEqual(field("allowReady"), .bool(false))
-            bridge.decidePairing(ticket: ticket, allowed: true)
+            let ticket = try XCTUnwrap(bridge.pairingRequest?.ticket)
+            XCTAssertEqual(bridge.pairingRequest?.replacing, true)
+            XCTAssertEqual(bridge.pairingRequest?.allowReady, false)
+            bridge.decidePairing(ticket: ticket, decision: .allow)
+            bridge.decidePairing(ticket: ticket, decision: .always)
             XCTAssertTrue(prompt.rows.isEmpty)
             XCTAssertEqual(try send("pair", ["name": "Other"]).code, "busy")
-            bridge.decidePairing(ticket: ticket, allowed: false)
+            bridge.decidePairing(ticket: ticket, decision: .deny)
             XCTAssertEqual(prompt.code, "denied")
             clock.advance(59)
             XCTAssertEqual(try send("pair", ["name": "Other"]).code, "cooldown")
             clock.advance(1)
             if denial == 3 { XCTAssertEqual(try send("pair", ["name": "Other"]).code, "cooldown") }
         }
+        bridge.resetDenials()
+        let afterReset = try send("pair", ["name": "Other"])
+        XCTAssertTrue(afterReset.rows.isEmpty)
+        bridge.decidePairing(ticket: try XCTUnwrap(bridge.pairingRequest?.ticket), decision: .deny)
+        XCTAssertEqual(afterReset.code, "denied")
         try start()
         let abandoned = try send("pair", ["name": "Tool"])
-        let ticket = try XCTUnwrap(field("ticket")?.asString)
+        let ticket = try XCTUnwrap(bridge.pairingRequest?.ticket)
         clock.advance(110)
-        bridge.decidePairing(ticket: ticket, allowed: true)
+        bridge.decidePairing(ticket: ticket, decision: .always)
         XCTAssertEqual(abandoned.code, "timeout")
         XCTAssertEqual(abandoned.rows.count, 1)
         let replacement = try pair("Tool")
@@ -181,7 +200,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         worker.suspend()
         let inspection = try send("diagnostics", ["project": key], token: token)
         let busy = try send("tree", ["project": key], token: token)
-        bridge.remove("Reviewer")
+        try bridge.remove("Reviewer")
         workspace.selection?(project.folder)
         worker.resume()
         XCTAssertEqual(busy.code, "busy")
@@ -201,10 +220,12 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         XCTAssertNotNil(open.result)
         let installed = expectation(description: "tool plugin installed")
         workspace.runner.onChange = { [weak workspace] in
-            if workspace?.runner.phase == .running { installed.fulfill() }
+            guard let runner = workspace?.runner else { return }
+            if runner.phase == .running || runner.phase == .failed { installed.fulfill() }
         }
         _ = try send("run", ["project": project.key], token: token)
-        wait(for: [installed], timeout: 5)
+        wait(for: [installed], timeout: 30)
+        XCTAssertEqual(workspace.runner.phase, .running, workspace.runner.log.map(\.text).joined(separator: "\n"))
         workspace.runner.onChange = nil
         let first = try XCTUnwrap(workspace.host.registry?.record(project.pluginID))
         XCTAssertTrue(first.grants.contains("chats.read"))
@@ -284,7 +305,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         drain()
 
         let pendingRevert = try send("revert_screen", ["id": "main.tabbar"], token: token)
-        bridge.remove("Claude")
+        try bridge.remove("Claude")
         drain()
         XCTAssertEqual(pendingRevert.code, "unauthorized")
         XCTAssertEqual(try send("list_screens", token: token).code, "unauthorized")
@@ -293,6 +314,46 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         let other = try pair("Codex")
         XCTAssertEqual(try send("current_screen", token: other).code, "unavailable")
         XCTAssertEqual((try send("docs", ["query": "start"], token: other).rows.first?["result"] as? String)?.isEmpty, false)
+    }
+
+    func testLookupsAnswerOffTheMainThreadAndDesignReviewGoesThroughTheScreenHook() throws {
+        var calls: [(String, [String: Any])] = []
+        LoomDeveloperHooks.screenTool = { name, params, completion in
+            calls.append((name, params))
+            DispatchQueue.main.async { completion(["ok": true, "id": params["id"] ?? "", "findings": [] as [Any], "images": [["theme": "Day", "width": 380, "base64": "iVBORw=="]]]) }
+        }
+        defer { LoomDeveloperHooks.screenTool = nil }
+        XCTAssertEqual(try send("component", ["name": "EmptyState"]).code, "unauthorized")
+        let token = try pair("Claude")
+        func answered(_ method: String, _ params: [String: String]) throws -> Reply {
+            let reply = try send(method, params, token: token)
+            worker.sync {}
+            drain()
+            return reply
+        }
+        let component = try answered("component", ["name": "EmptyState"])
+        XCTAssertEqual(component.result?["name"] as? String, "EmptyState")
+        XCTAssertTrue((component.result?["signature"] as? String)?.hasPrefix("EmptyState(text: ") == true)
+        let kit = try answered("component", ["name": "SettingsPage"])
+        XCTAssertEqual(kit.result?["name"] as? String, "SettingsPage")
+        let missing = try answered("component", ["name": "SettingsPag"])
+        XCTAssertTrue((missing.result?["didYouMean"] as? [String])?.contains("SettingsPage") == true)
+        let skins = try answered("examples", ["query": "skins"])
+        let recipes = try XCTUnwrap(skins.result?["examples"] as? [[String: String]])
+        XCTAssertEqual(recipes.map { $0["title"] ?? "" }, ["Compact desktop", "Airy rounded", "High contrast", "Square bubbles"])
+        XCTAssertTrue(recipes.allSatisfy { $0["source"]?.hasPrefix("loom_skin_create ") == true })
+        let api = try answered("api", ["query": "navigate.chat", "limit": "3"])
+        XCTAssertEqual((api.result?["functions"] as? [[String: Any]])?.first?["name"] as? String, "navigate.chat")
+        let examples = try answered("examples", ["query": ".counter()"])
+        XCTAssertNotNil(examples.result?["examples"] as? [Any])
+        XCTAssertTrue(calls.isEmpty)
+        let review = try answered("design_review", ["id": "settings.main"])
+        XCTAssertEqual(calls.map(\.0), ["loom_design_review"])
+        XCTAssertEqual(calls.first?.1["id"] as? String, "settings.main")
+        XCTAssertEqual((review.result?["images"] as? [[String: Any]])?.count, 1)
+        XCTAssertNil(review.result?["ok"])
+        XCTAssertEqual(try send("design_review", ["id": "../auth.phone"], token: token).code, "invalid_params")
+        XCTAssertEqual(calls.count, 1)
     }
 
     func testManualRunRequiresFolderApprovalBeforeToolMutation() throws {
@@ -323,6 +384,247 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         XCTAssertEqual(try workspace.projects.read(manual.key, path: "documents/main.loom"), args["text"])
         try workspace.projects.returnToManual(manual.key)
         XCTAssertEqual(try send("read_file", ["project": manual.key, "path": "plugin.json"], token: token).code, "scope")
+    }
+
+    private final class Prompt: LoomDeveloperPairingPrompt {
+        var request: LoomDeveloperPairingRequest
+        let decide: (LoomDeveloperPairingDecision) -> Void
+        var dismissed = false
+        init(_ request: LoomDeveloperPairingRequest, decide: @escaping (LoomDeveloperPairingDecision) -> Void) {
+            self.request = request
+            self.decide = decide
+        }
+        func update(_ request: LoomDeveloperPairingRequest) { self.request = request }
+        func dismiss() { dismissed = true }
+    }
+
+    private final class AccountHost: LoomDeveloperToolsHost {
+        let account = NSObject()
+        let workspace: Workspace
+        var made = 0
+        var prompts: [Prompt] = []
+        init(_ workspace: Workspace) { self.workspace = workspace }
+        var context: AnyObject? { account }
+        func makeWorkspace() -> LoomDeveloperBridgeWorkspace? {
+            made += 1
+            return workspace
+        }
+        func presentPairing(_ request: LoomDeveloperPairingRequest, decide: @escaping (LoomDeveloperPairingDecision) -> Void) -> LoomDeveloperPairingPrompt? {
+            let prompt = Prompt(request, decide: decide)
+            prompts.append(prompt)
+            return prompt
+        }
+    }
+
+    private func makeTools(_ suite: String = UUID().uuidString) -> LoomDeveloperTools {
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let factory = LoomDeveloperTools.BridgeFactory(endpoint: { [endpoint] in endpoint! }, make: { [clock, worker] endpoint, pairings, workspace in
+            try LoomDeveloperBridgeLibrary(workspace: workspace, pairings: pairings, endpoint: endpoint, parse: { data, complete in
+                let request = try? JSONDecoder().decode(DeveloperRequest.self, from: data)
+                complete(request?.id, request?.method, request?.token, request?.params)
+            }, inspectionQueue: worker, uptime: { clock.now }, schedule: clock.schedule)
+        })
+        let tools = LoomDeveloperTools(defaults: defaults, settingKey: "aiTools", factory: factory, available: { true })
+        addTeardownBlock { tools.activate(nil) }
+        return tools
+    }
+
+    private func call(_ method: String, _ params: [String: String] = [:], token: String? = nil, on tools: LoomDeveloperTools) throws -> Reply {
+        let reply = Reply()
+        let bridge = try XCTUnwrap(tools.bridge)
+        bridge.receive(try JSONEncoder().encode(DeveloperRequest(method: method, token: token, params: params))) { reply.rows.append($0) }
+        drain()
+        return reply
+    }
+
+    private func overSocket(_ method: String) -> Result<Any, Error> {
+        let done = expectation(description: method)
+        var result: Result<Any, Error> = .failure(DeveloperBridgeError("none", ""))
+        DispatchQueue.global().async { [endpoint] in
+            result = Result { try DeveloperConnection.call(DeveloperRequest(method: method), endpoints: [endpoint!]) }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 10)
+        return result
+    }
+
+    private var socketExists: Bool {
+        var info = stat()
+        return lstat(endpoint.path, &info) == 0
+    }
+
+    func testOpeningTheEditorWithARememberedSkinToolDoesNotStartAListenerWhenDisabled() throws {
+        _ = try pair("Designer")
+        bridge.stop()
+        bridge = nil
+        let tools = makeTools()
+        tools.activate(AccountHost(workspace))
+        XCTAssertEqual(tools.tools.map(\.name), ["Designer"])
+        tools.windowOpened(try XCTUnwrap(tools.workspace(create: true)))
+        XCTAssertTrue(tools.windowOpen)
+        XCTAssertFalse(tools.enabled)
+        XCTAssertFalse(socketExists)
+        XCTAssertEqual((overSocket("skin_reset").failed as? DeveloperBridgeError)?.code, "unavailable")
+        tools.windowClosed(workspace)
+        XCTAssertFalse(socketExists)
+        XCTAssertEqual((overSocket("skin_list").failed as? DeveloperBridgeError)?.code, "unavailable")
+    }
+
+    func testSettingOffMeansNoListener() throws {
+        bridge.stop()
+        bridge = nil
+        let tools = makeTools()
+        tools.activate(AccountHost(workspace))
+        XCTAssertFalse(tools.enabled)
+        XCTAssertNil(tools.bridge)
+        XCTAssertFalse(socketExists)
+        XCTAssertEqual((overSocket("hello").failed as? DeveloperBridgeError)?.code, "unavailable")
+        tools.setEnabled(true)
+        XCTAssertTrue(socketExists)
+        XCTAssertEqual((try overSocket("hello").get() as? [String: Any])?["version"] as? Int, 1)
+        tools.setEnabled(false)
+        XCTAssertNil(tools.bridge)
+        XCTAssertFalse(socketExists)
+        XCTAssertEqual((overSocket("hello").failed as? DeveloperBridgeError)?.code, "unavailable")
+        tools.setEnabled(true)
+        tools.activate(nil)
+        XCTAssertNil(tools.bridge)
+        XCTAssertFalse(socketExists)
+    }
+
+    func testBridgeRunsWithNoWindowAndPairingAsksThroughTheAppPrompt() throws {
+        bridge.stop()
+        bridge = nil
+        let tools = makeTools()
+        let host = AccountHost(workspace)
+        tools.setEnabled(true)
+        tools.activate(host)
+        XCTAssertFalse(tools.windowOpen)
+        XCTAssertEqual(host.made, 0)
+
+        let pairing = try call("pair", ["name": "Claude Code"], on: tools)
+        let prompt = try XCTUnwrap(host.prompts.last)
+        XCTAssertEqual(prompt.request.name, "Claude Code")
+        XCTAssertFalse(prompt.request.allowReady)
+        prompt.decide(.allow)
+        XCTAssertTrue(pairing.rows.isEmpty)
+        clock.advance(1)
+        XCTAssertTrue(prompt.request.allowReady)
+        prompt.decide(.allow)
+        let session = try XCTUnwrap(pairing.result?["token"] as? String)
+        XCTAssertTrue(prompt.dismissed)
+        XCTAssertEqual(tools.tools.map(\.name), ["Claude Code"])
+        XCTAssertEqual(tools.tools.first?.remembered, false)
+
+        let created = try call("create_project", ["kind": "plugin", "name": "Headless"], token: session, on: tools)
+        XCTAssertNotNil(created.result?["project"] as? String)
+        XCTAssertEqual(host.made, 1)
+        XCTAssertFalse(tools.windowOpen)
+
+        let always = try call("pair", ["name": "Codex"], on: tools)
+        clock.advance(1)
+        try XCTUnwrap(host.prompts.last).decide(.always)
+        let remembered = try XCTUnwrap(always.result?["token"] as? String)
+
+        let denied = try call("pair", ["name": "Other"], on: tools)
+        try XCTUnwrap(host.prompts.last).decide(.deny)
+        XCTAssertEqual(denied.code, "denied")
+        XCTAssertTrue(try XCTUnwrap(host.prompts.last).dismissed)
+
+        tools.setEnabled(false)
+        tools.setEnabled(true)
+        XCTAssertEqual(tools.tools.map(\.name), ["Codex"])
+        XCTAssertEqual(try call("list_projects", token: session, on: tools).code, "unauthorized")
+        XCTAssertNotNil(try call("list_projects", token: remembered, on: tools).rows.first?["result"])
+    }
+
+    func testLockRefusesRequestsAndCancelsAPendingPrompt() throws {
+        bridge.stop()
+        bridge = nil
+        let tools = makeTools()
+        let host = AccountHost(workspace)
+        tools.setEnabled(true)
+        tools.activate(host)
+        let pending = try call("pair", ["name": "Claude"], on: tools)
+        tools.locked = true
+        XCTAssertEqual(pending.code, "locked")
+        XCTAssertTrue(try XCTUnwrap(host.prompts.last).dismissed)
+        XCTAssertEqual(try call("pair", ["name": "Claude"], on: tools).code, "locked")
+        XCTAssertEqual(host.prompts.count, 1)
+        XCTAssertNotNil(try call("hello", on: tools).rows.first?["result"])
+        tools.locked = false
+        XCTAssertNil(try call("pair", ["name": "Claude"], on: tools).code)
+        XCTAssertEqual(host.prompts.count, 2)
+    }
+
+    func testOpeningAndClosingTheWindowKeepsTheSameBridgeAndPairings() throws {
+        bridge.stop()
+        bridge = nil
+        let tools = makeTools()
+        let host = AccountHost(workspace)
+        tools.setEnabled(true)
+        tools.activate(host)
+        let running = try XCTUnwrap(tools.bridge)
+        let pairing = try call("pair", ["name": "Claude"], on: tools)
+        clock.advance(1)
+        try XCTUnwrap(host.prompts.last).decide(.allow)
+        let token = try XCTUnwrap(pairing.result?["token"] as? String)
+
+        let shown = try XCTUnwrap(tools.workspace(for: host.account))
+        XCTAssertTrue(shown === workspace)
+        XCTAssertNil(tools.workspace(for: NSObject()))
+        tools.windowOpened(shown)
+        XCTAssertTrue(tools.windowOpen)
+        XCTAssertNotNil(try call("list_projects", token: token, on: tools).rows.first?["result"])
+        tools.windowClosed(shown)
+        XCTAssertFalse(tools.windowOpen)
+        XCTAssertTrue(tools.bridge === running)
+        XCTAssertTrue(tools.workspace(create: false) === workspace)
+        XCTAssertEqual(host.made, 1)
+        tools.windowOpened(shown)
+        tools.windowClosed(shown)
+        XCTAssertTrue(tools.bridge === running)
+        XCTAssertEqual(tools.tools.map(\.name), ["Claude"])
+        XCTAssertNotNil(try call("list_projects", token: token, on: tools).rows.first?["result"])
+
+        tools.setEnabled(false)
+        XCTAssertNil(tools.workspace(create: false))
+        let manual = try XCTUnwrap(tools.workspace(for: host.account))
+        tools.windowOpened(manual)
+        tools.windowClosed(manual)
+        XCTAssertNil(tools.workspace(create: false))
+        XCTAssertNil(tools.bridge)
+    }
+
+    func testAccountChangeStopsTheBridgeAndDropsTheWorkspace() throws {
+        bridge.stop()
+        bridge = nil
+        let tools = makeTools()
+        let first = AccountHost(workspace)
+        tools.setEnabled(true)
+        tools.activate(first)
+        let running = try XCTUnwrap(tools.bridge)
+        _ = tools.workspace(create: true)
+        let pending = try call("pair", ["name": "Claude"], on: tools)
+        tools.activate(first)
+        XCTAssertTrue(tools.bridge === running)
+        let second = AccountHost(try Workspace(root: endpoint.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("second")))
+        tools.activate(second)
+        XCTAssertEqual(pending.code, "closed")
+        XCTAssertTrue(try XCTUnwrap(first.prompts.last).dismissed)
+        XCTAssertNotNil(tools.bridge)
+        XCTAssertFalse(tools.bridge === running)
+        XCTAssertNil(tools.workspace(create: false))
+        XCTAssertNil(tools.workspace(for: first.account))
+        XCTAssertTrue(tools.workspace(for: second.account) === second.workspace)
+    }
+}
+
+private extension Result {
+    var failed: Failure? {
+        if case let .failure(error) = self { return error }
+        return nil
     }
 }
 #endif

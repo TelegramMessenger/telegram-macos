@@ -1,0 +1,11 @@
+component NewsInterestSection(key, title, icon, header, layout = nil) {
+    ZStack(alignment: .bottomLeading) {
+        VStack(spacing: 0, alignment: .center) {
+            Text(title).font(size: 13, weight: .semibold).color("text").lineLimit(1).counter()
+                .frame(height: header).id("news_interests_title_\(key)")
+            VStack(spacing: 6, alignment: .center) { content }
+                .margin(top: layout.gap ?? 8).fillWidth().id("news_interests_chips_\(key)")
+        }.padding(horizontal: layout.inset ?? 10, top: layout.padding ?? 8, bottom: layout.padding ?? 8).fillWidth()
+        Surface(role: .rule).frame(height: 1).fillWidth().margin(leading: layout.inset ?? 10)
+    }.fillWidth()
+}

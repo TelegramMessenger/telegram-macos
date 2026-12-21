@@ -1,0 +1,26 @@
+test "the initial choice mutes indefinitely and Return submits only once" {
+    expect(state("duration") == 2147483647)
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [2147483647], count: 1)
+}
+
+test "choosing a duration changes the selection without immediately muting" {
+    tap("option-0")
+    expect(state("duration") == 3600 && !state("submitted"))
+    tap("option-1")
+    expect(state("duration") == 14400)
+    tap("option-2")
+    expect(state("duration") == 28800)
+    tap("option-3")
+    expect(state("duration") == 86400)
+    tap("option-4")
+    expect(state("duration") == 259200)
+    tap("option-5")
+    expect(state("duration") == 2147483647)
+    tap("option-4")
+    handle("primary")
+    tap("option-0")
+    expect(state("duration") == 259200)
+    expectCall("ui.done", args: [259200], count: 1)
+}

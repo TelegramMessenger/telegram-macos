@@ -1,0 +1,27 @@
+state action = "rejected"
+
+on begin(pasteCommand, hasRichType, hasImporter) {
+    if hasRichType {
+        action = hasImporter ? "importRich" : "plain"
+    } else if !hasImporter {
+        action = "native"
+    } else {
+        action = pasteCommand ? "importPaste" : "checkImage"
+    }
+}
+
+on imageAvailable(hasImage) {
+    action = hasImage ? "importImage" : "native"
+}
+
+on importerReturned(route, accepted) {
+    if accepted {
+        action = "handled"
+    } else if route == "importRich" {
+        action = "plain"
+    } else {
+        action = route == "importPaste" ? "native" : "rejected"
+    }
+}
+
+Spacer().hidden()

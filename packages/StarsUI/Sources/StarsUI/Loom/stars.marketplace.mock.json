@@ -1,0 +1,232 @@
+{
+  "width": 420,
+  "height": 520,
+  "scenarios": {
+    "unlisted": {
+      "state": {
+        "data": {
+          "ready": true, "market": true, "loading": false, "hasListingState": true, "unlistedCount": 2,
+          "sorting": "date", "stars": 100, "selected": [], "selectedCollections": [], "collections": [],
+          "attributes": [], "currencies": [], "selectedCurrencies": [], "listings": [], "listingCount": 0
+        }
+      },
+      "libraries": {
+        "gifts.unlisted": {
+          "sequence": [
+            {"value": {"cards": [{"id": "gift.sun", "key": "sun", "label": "Sun", "height": 135}], "next": ""}},
+            {"value": {"cards": [{"id": "gift.moon", "key": "moon", "label": "Moon", "height": 135}], "next": null}}
+          ]
+        }
+      }
+    },
+    "pending": {
+      "state": {
+        "craft": true,
+        "marketSel": "calendar",
+        "data": {
+          "listings": [
+            {
+              "id": "gift.calendar",
+              "key": "calendar",
+              "height": 135,
+              "label": "Calendar",
+              "sticker": "",
+              "backdrop": "",
+              "premiumBorder": "",
+              "avatar": "",
+              "price": {
+                "height": 28,
+                "width": 60,
+                "spans": [
+                  {
+                    "text": "570 Stars"
+                  }
+                ]
+              }
+            }
+          ],
+          "owned": [],
+          "ready": true
+        },
+        "resalePending": true,
+        "closable": false
+      }
+    },
+    "error": {
+      "state": {
+        "craft": true,
+        "marketSel": "calendar",
+        "data": {
+          "listings": [
+            {
+              "id": "gift.calendar",
+              "key": "calendar",
+              "height": 135,
+              "label": "Calendar",
+              "sticker": "",
+              "backdrop": "",
+              "premiumBorder": "",
+              "avatar": "",
+              "price": {
+                "height": 28,
+                "width": 60,
+                "spans": [
+                  {
+                    "text": "570 Stars"
+                  }
+                ]
+              }
+            }
+          ],
+          "owned": [],
+          "ready": true
+        }
+      }
+    },
+    "done": {
+      "state": {}
+    },
+    "header": {
+      "state": {
+        "width": 420,
+        "data": {
+          "ready": true,
+          "market": false,
+          "glass": false,
+          "blurEnabled": false,
+          "loading": false,
+          "ownedLoading": false,
+          "title": "Desk Calendar",
+          "textInk": "text",
+          "stars": 12500,
+          "grams": null,
+          "groupingSeparator": ",",
+          "decimalSeparator": ".",
+          "sorting": "value",
+          "selected": [],
+          "selectedCollections": [],
+          "currencies": [],
+          "selectedCurrencies": [],
+          "initialCurrencies": [],
+          "collections": [],
+          "listings": [],
+          "attributes": [],
+          "ownedAttributes": [],
+          "owned": [],
+          "listingCount": 245,
+          "hasListingState": true
+        }
+      }
+    },
+    "header-glass": {
+      "state": {
+        "width": 420,
+        "data": {
+          "ready": true,
+          "market": false,
+          "glass": true,
+          "blurEnabled": false,
+          "loading": false,
+          "ownedLoading": false,
+          "title": "Desk Calendar",
+          "textInk": "text",
+          "stars": 12500,
+          "grams": null,
+          "groupingSeparator": ",",
+          "decimalSeparator": ".",
+          "sorting": "value",
+          "selected": [],
+          "selectedCollections": [],
+          "currencies": [],
+          "selectedCurrencies": [],
+          "initialCurrencies": [],
+          "collections": [],
+          "listings": [],
+          "attributes": [],
+          "ownedAttributes": [],
+          "owned": [],
+          "listingCount": 245,
+          "hasListingState": true
+        }
+      }
+    },
+    "market": {
+      "state": {
+        "width": 420,
+        "data": {
+          "ready": true,
+          "market": true,
+          "glass": false,
+          "blurEnabled": false,
+          "loading": false,
+          "ownedLoading": false,
+          "title": "Desk Calendar",
+          "textInk": "text",
+          "stars": 12500,
+          "grams": 1250000000,
+          "groupingSeparator": ",",
+          "decimalSeparator": ".",
+          "sorting": "value",
+          "selected": [],
+          "selectedCollections": [],
+          "currencies": [],
+          "selectedCurrencies": [],
+          "initialCurrencies": [],
+          "collections": [
+            {
+              "id": "c1",
+              "title": "Desk Calendar",
+              "count": 120,
+              "image": ""
+            }
+          ],
+          "listings": [],
+          "attributes": [],
+          "ownedAttributes": [],
+          "owned": [],
+          "listingCount": 245,
+          "hasListingState": true
+        }
+      }
+    },
+    "market-glass": {
+      "state": {
+        "width": 420,
+        "data": {
+          "ready": true,
+          "market": true,
+          "glass": true,
+          "blurEnabled": false,
+          "loading": false,
+          "ownedLoading": false,
+          "title": "Desk Calendar",
+          "textInk": "text",
+          "stars": 12500,
+          "grams": 1250000000,
+          "groupingSeparator": ",",
+          "decimalSeparator": ".",
+          "sorting": "value",
+          "selected": [],
+          "selectedCollections": [],
+          "currencies": [],
+          "selectedCurrencies": [],
+          "initialCurrencies": [],
+          "collections": [
+            {
+              "id": "c1",
+              "title": "Desk Calendar",
+              "count": 120,
+              "image": ""
+            }
+          ],
+          "listings": [],
+          "attributes": [],
+          "ownedAttributes": [],
+          "owned": [],
+          "listingCount": 245,
+          "hasListingState": true
+        }
+      }
+    }
+  }
+}

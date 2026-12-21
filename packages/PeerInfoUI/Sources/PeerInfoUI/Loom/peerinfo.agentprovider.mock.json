@@ -1,0 +1,40 @@
+{
+  "width": 380,
+  "height": 400,
+  "scenarios": {
+    "failed": {
+      "libraries": {
+        "agents.providers": {
+          "value": {
+            "status": "failed",
+            "items": []
+          }
+        }
+      }
+    },
+    "ready": {
+      "libraries": {
+        "agents.providers": {
+          "value": {
+            "status": "ready",
+            "items": [
+              {"id": "anthropic", "name": "Claude", "vendor": "Anthropic", "icon": "theme:Icon_NewStyle_Ai:grayIcon"},
+              {"id": "openai", "name": "GPT", "vendor": "OpenAI", "icon": "theme:Icon_NewStyle_Ai:grayIcon"},
+              {"id": "local", "name": "Local model", "vendor": "On this Mac", "icon": "theme:Icon_NewStyle_Ai:grayIcon"}
+            ]
+          }
+        }
+      }
+    },
+    "empty": {
+      "libraries": {
+        "agents.providers": {
+          "value": {
+            "status": "ready",
+            "items": []
+          }
+        }
+      }
+    }
+  }
+}

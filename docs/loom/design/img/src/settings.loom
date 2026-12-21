@@ -1,0 +1,42 @@
+component Caption(good, text) {
+    HStack(spacing: 4, alignment: .center) {
+        Text(good ? "Good" : "Bad").font(size: 11, weight: .semibold).color(good ? "green" : "red")
+        Text(text).font(size: 11).color(.listGray).lineLimit(1)
+        Spacer()
+    }.padding(leading: 4, bottom: 6).fillWidth()
+}
+component Bad() {
+    VStack(spacing: 0, alignment: .leading) {
+        Text("Notifications").font(size: 19, weight: .bold).color(.text).padding(leading: 12, top: 12, bottom: 8)
+        VStack(spacing: 6, alignment: .leading) {
+            VStack(spacing: 0, alignment: .leading) {
+                HStack(spacing: 0) { Text("Show notifications").font(size: 13).color(.text); Spacer(); Text("ON").font(size: 11, weight: .bold).color("#34C759") }.padding(h: 8).frame(height: 30).fillWidth()
+            }.background(.surface).cornerRadius(6)
+            VStack(spacing: 0, alignment: .leading) {
+                HStack(spacing: 0) { Text("Sound").font(size: 13).color(.text); Spacer(); Text("Note >").font(size: 13).color("#3478F6") }.padding(h: 8).frame(height: 30).fillWidth()
+            }.background(.surface).cornerRadius(14)
+            Text("Applies to new messages that arrive while the app is open or closed.").font(size: 12).color("#888888").padding(leading: 2)
+        }.padding(8).background(.card).cornerRadius(10).border("#3478F6", 1).margin(h: 8)
+        Spacer()
+    }.fillWidth().fillHeight()
+}
+component Good() {
+    VStack(spacing: 0, alignment: .leading) {
+        SectionGap()
+        Header(text: "Notifications")
+        Card {
+            SwitchRow(title: "Show notifications", on: true, id: "n")
+            RowSeparator()
+            Row(id: "s") { RowTitle(text: "Sound"); Spacer(); RowValue(text: "Note").lineLimit(1); RowNext() }
+        }
+        Footer(text: "Applies to new messages.")
+        Spacer()
+    }.fillWidth().fillHeight()
+}
+component Side(good) {
+    VStack(spacing: 0, alignment: .leading) {
+        Caption(good: good, text: good ? "Header, Card, rows, Footer" : "nested boxes, hex, mixed radii")
+        ZStack(alignment: .topLeading) { if good { Good() } else { Bad() } }.frame(height: 200).background(.background).cornerRadius(12, curve: "continuous").border(.separator, 1).fillWidth()
+    }.fillWidth()
+}
+HStack(spacing: 12, alignment: .top) { Side(good: false); Side(good: true) }.padding(14).fillWidth().fillHeight().background(.card)

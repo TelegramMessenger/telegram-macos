@@ -1,0 +1,16 @@
+test "the page title follows the intent" {
+    expect(pageTitle("addPaymentMethod") == "Checkout.NewCard.Title")
+    expect(pageTitle("externalVerification") == "Checkout.WebConfirmation.Title")
+    expect(state("title") == "Checkout.NewCard.Title")
+}
+
+test "a verification page titles itself" {
+    scenario("verification")
+    handle("appear")
+    expect(state("title") == "Checkout.WebConfirmation.Title")
+}
+
+test "dismissing the page invalidates pending verification" {
+    handle("willDisappear")
+    expectCall("ui.publish", args: ["closing"], count: 1)
+}

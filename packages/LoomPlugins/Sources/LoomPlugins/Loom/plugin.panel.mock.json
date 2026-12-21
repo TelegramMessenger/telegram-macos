@@ -1,0 +1,18 @@
+{
+  "width": 380,
+  "height": 50,
+  "state": {
+    "title": "Weather",
+    "author": "Example Inc.",
+    "pinned": false,
+    "collapsed": false,
+    "docked": false
+  },
+  "scenarios": {
+    "docked": {
+      "state": {
+        "docked": true
+      }
+    }
+  }
+}

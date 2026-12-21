@@ -1,8 +1,7 @@
-#if canImport(AppKit)
 import AppKit
+import CoreText
 import RichTextEditorCore
 
-/// The active character formats at the caret/selection — what a host toolbar highlights.
 @available(macOS 12, *)
 public struct CharacterFormatState: Equatable {
     public var bold = false
@@ -14,195 +13,159 @@ public struct CharacterFormatState: Equatable {
     public init() {}
 }
 
-/// Character-format toggles. Each works over EVERY leaf text region the selection touches — body
-/// paragraphs, image captions, and table cells (via `allLeafRegions`) — so formatting is continuous
-/// across cells like selection itself. Attribute-only (no span change), wrapped in `editing { }` so
-/// undo is the existing whole-document `[Block]` snapshot. A collapsed caret is a no-op (collapsed
-/// "typing attributes" are deferred).
 @available(macOS 12, *)
-extension DocumentCanvasView {
-    /// The (storage, range) pairs a character-format command applies to. When a table row/column is
-    /// structurally selected, that's every cell's full text in the row/column (so toolbar formatting
-    /// works on the whole row/column). Otherwise it's the text selection's intersection with each leaf
-    /// region — body paragraphs, captions, and table cells alike. Empty when nothing applies (e.g. a
-    /// bare collapsed caret).
-    func characterFormatTargets() -> [(storage: NSTextStorage, range: NSRange)] {
-        if let regions = tableStructuralSelectionRegions() {
-            return regions.compactMap { r in
-                guard r.length > 0, let storage = r.layout.contentStorage.textStorage else { return nil }
-                return (storage, NSRange(location: 0, length: r.length))
-            }
-        }
-        guard selFrom < selTo else { return [] }
-        return allLeafRegions().compactMap { r in
-            let a = max(selFrom, r.globalStart), b = min(selTo, r.globalStart + r.length)
-            guard a < b, let storage = r.layout.contentStorage.textStorage else { return nil }
-            return (storage, NSRange(location: a - r.globalStart, length: b - a))
+private enum CharacterDecoration {
+    case strikethrough, underline, inlineCode, spoiler
+
+    var key: NSAttributedString.Key {
+        switch self {
+        case .strikethrough: return .strikethroughStyle
+        case .underline: return .underlineStyle
+        case .inlineCode: return .rtInlineCode
+        case .spoiler: return .rtSpoiler
         }
     }
 
-    /// True when every character-format target lies in a `.codeLanguage` region. A code block's language
-    /// is a PLAIN string on the wire (`.Pre` carries no nested entities), so every inline format there is
-    /// either dropped on read-back — an inert edit that still dirties the model — or survives in the
-    /// layout and corrupts what `currentCode()` reads back. Each format toggle returns early on it.
+    var enabledValue: Any {
+        switch self {
+        case .strikethrough, .underline: return NSUnderlineStyle.single.rawValue
+        case .inlineCode, .spoiler: return true
+        }
+    }
+
+    func isEnabled(_ value: Any?) -> Bool {
+        switch self {
+        case .strikethrough, .underline: return (value as? Int ?? 0) != 0
+        case .inlineCode, .spoiler: return value as? Bool ?? false
+        }
+    }
+
+    func isEnabled(in storage: NSTextStorage, range: NSRange) -> Bool {
+        storage.allAttributeValues(key, in: range, satisfy: isEnabled)
+    }
+}
+
+@available(macOS 12, *)
+extension DocumentCanvasSession {
+    typealias CharacterFormatTarget = (storage: NSTextStorage, range: NSRange, ref: TextNodeRef)
+
+    func characterFormatTargets() -> [CharacterFormatTarget] {
+        var targets: [CharacterFormatTarget] = []
+        func append(_ region: LeafTextRegion, _ range: Range<Int>) {
+            guard let storage = region.layout.contentStorage.textStorage else { return }
+            targets.append((storage, NSRange(range), region.ref))
+        }
+        if let regions = tableStructuralSelectionRegions() {
+            for region in regions where region.length > 0 { append(region, 0..<region.length) }
+        } else {
+            forEachTextRange(from: selFrom, to: selTo, append)
+        }
+        return targets
+    }
+
     func selectionIsEntirelyInCodeLanguageRegion() -> Bool {
         let targets = characterFormatTargets()
-        guard !targets.isEmpty else {
-            // Collapsed caret (no format targets): check the region under `head`.
-            return isCollapsedTextCaret && isCodeLanguagePosition(head)
-        }
-        let regions = allLeafRegions()
+        guard !targets.isEmpty else { return isCollapsedTextCaret && isCodeLanguagePosition(head) }
         return targets.allSatisfy { target in
-            guard let region = regions.first(where: { $0.layout.contentStorage.textStorage === target.storage }) else { return false }
-            if case .codeLanguage = region.ref { return true }
+            if case .codeLanguage = target.ref { return true }
             return false
         }
     }
 
-    /// The toggle engine. `isSet` reports whether a storage range already fully carries the format;
-    /// the direction is decided once globally (all covered ranges set → remove, else add) and passed
-    /// to `setOn` as `allOn`.
-    func applyCharacterToggle(isSet: (NSTextStorage, NSRange) -> Bool,
-                              setOn: (NSTextStorage, NSRange, _ allOn: Bool) -> Void) {
+    private func prepareCharacterToggle(_ pending: PendingFormatToggle) -> Bool {
+        guard !selectionIsEntirelyInCodeLanguageRegion() else { return false }
+        if isCollapsedTextCaret {
+            pendingFormatToggles.formSymmetricDifference([pending])
+            needsDisplay = true
+            onSelectionOrFormatChange?()
+            return false
+        }
+        return true
+    }
+
+    private func isColorGlyphFont(_ font: NSFont) -> Bool {
+        CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs)
+    }
+
+    private func selectionHasFontTrait(_ trait: NSFontDescriptor.SymbolicTraits, targets: [CharacterFormatTarget]) -> Bool {
+        var hasTextRun = false
+        let allOn = targets.allSatisfy { target in
+            target.storage.allAttributeValues(.font, in: target.range) { value in
+                let font = (value as? NSFont) ?? NSFont.systemFont(ofSize: 16)
+                if self.isColorGlyphFont(font) { return true }
+                hasTextRun = true
+                return font.fontDescriptor.symbolicTraits.contains(trait)
+            }
+        }
+        return allOn && hasTextRun
+    }
+
+    private func toggleFontTrait(_ trait: NSFontDescriptor.SymbolicTraits, pending: PendingFormatToggle) {
+        guard prepareCharacterToggle(pending) else { return }
         let covered = characterFormatTargets()
         guard !covered.isEmpty else { return }
-        let allOn = covered.allSatisfy { isSet($0.storage, $0.range) }
+        let turnOff = selectionHasFontTrait(trait, targets: covered)
         editing {
-            for c in covered { setOn(c.storage, c.range, allOn) }
+            for c in covered {
+                c.storage.enumerateAttribute(.font, in: c.range, options: []) { v, sub, _ in
+                    let f = (v as? NSFont) ?? NSFont.systemFont(ofSize: 16)
+                    if self.isColorGlyphFont(f) { return }
+                    var t = f.fontDescriptor.symbolicTraits
+                    if turnOff { t.remove(trait) } else { t.insert(trait) }
+                    let d = f.fontDescriptor.withSymbolicTraits(t)
+                    if let nf = NSFont(descriptor: d, size: f.pointSize) {
+                        c.storage.addAttribute(.font, value: nf, range: sub)
+                    }
+                }
+            }
         }
     }
 
-    func toggleBold() {
-        if selectionIsEntirelyInCodeLanguageRegion() { return }   // a language is a plain string on the wire
-        if isCollapsedTextCaret { pendingFormatToggles.formSymmetricDifference([.bold]); needsDisplay = true; onSelectionOrFormatChange?(); return }
-        applyCharacterToggle(isSet: { storage, range in
-            var all = true
-            storage.enumerateAttribute(.font, in: range, options: []) { v, _, stop in
-                let f = (v as? NSFont) ?? NSFont.systemFont(ofSize: 16)
-                if !f.fontDescriptor.symbolicTraits.contains(.bold) { all = false; stop.pointee = true }
-            }
-            return all
-        }, setOn: { storage, range, allOn in
-            storage.enumerateAttribute(.font, in: range, options: []) { v, sub, _ in
-                let f = (v as? NSFont) ?? NSFont.systemFont(ofSize: 16)
-                var t = f.fontDescriptor.symbolicTraits
-                if allOn { t.remove(.bold) } else { t.insert(.bold) }
-                let d = f.fontDescriptor.withSymbolicTraits(t)
-                if let nf = NSFont(descriptor: d, size: f.pointSize) {
-                    storage.addAttribute(.font, value: nf, range: sub)
-                }
-            }
-        })
-    }
+    func toggleBold() { toggleFontTrait(.bold, pending: .bold) }
+    func toggleItalic() { toggleFontTrait(.italic, pending: .italic) }
+    func toggleStrikethrough() { toggleDecoration(.strikethrough, pending: .strikethrough) }
+    func toggleUnderline() { toggleDecoration(.underline, pending: .underline) }
+    func toggleSpoiler() { toggleDecoration(.spoiler, pending: .spoiler) }
+    func toggleInlineCode() { toggleDecoration(.inlineCode, pending: .inlineCode) }
 
-    func toggleItalic() {
-        if selectionIsEntirelyInCodeLanguageRegion() { return }   // a language is a plain string on the wire
-        if isCollapsedTextCaret { pendingFormatToggles.formSymmetricDifference([.italic]); needsDisplay = true; onSelectionOrFormatChange?(); return }
-        applyCharacterToggle(isSet: { storage, range in
-            var all = true
-            storage.enumerateAttribute(.font, in: range, options: []) { v, _, stop in
-                let f = (v as? NSFont) ?? NSFont.systemFont(ofSize: 16)
-                if !f.fontDescriptor.symbolicTraits.contains(.italic) { all = false; stop.pointee = true }
-            }
-            return all
-        }, setOn: { storage, range, allOn in
-            storage.enumerateAttribute(.font, in: range, options: []) { v, sub, _ in
-                let f = (v as? NSFont) ?? NSFont.systemFont(ofSize: 16)
-                var t = f.fontDescriptor.symbolicTraits
-                if allOn { t.remove(.italic) } else { t.insert(.italic) }
-                let d = f.fontDescriptor.withSymbolicTraits(t)
-                if let nf = NSFont(descriptor: d, size: f.pointSize) {
-                    storage.addAttribute(.font, value: nf, range: sub)
-                }
-            }
-        })
-    }
-
-    func toggleStrikethrough() {
-        if selectionIsEntirelyInCodeLanguageRegion() { return }   // a language is a plain string on the wire
-        if isCollapsedTextCaret { pendingFormatToggles.formSymmetricDifference([.strikethrough]); needsDisplay = true; onSelectionOrFormatChange?(); return }
-        applyCharacterToggle(isSet: { storage, range in
-            var all = true
-            storage.enumerateAttribute(.strikethroughStyle, in: range, options: []) { v, _, stop in
-                if ((v as? Int) ?? 0) == 0 { all = false; stop.pointee = true }
-            }
-            return all
-        }, setOn: { storage, range, allOn in
-            if allOn { storage.removeAttribute(.strikethroughStyle, range: range) }
-            else { storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
-        })
-    }
-
-    func toggleUnderline() {
-        if selectionIsEntirelyInCodeLanguageRegion() { return }   // a language is a plain string on the wire
-        if isCollapsedTextCaret { pendingFormatToggles.formSymmetricDifference([.underline]); needsDisplay = true; onSelectionOrFormatChange?(); return }
-        applyCharacterToggle(isSet: { storage, range in
-            var all = true
-            storage.enumerateAttribute(.underlineStyle, in: range, options: []) { v, _, stop in
-                if ((v as? Int) ?? 0) == 0 { all = false; stop.pointee = true }
-            }
-            return all
-        }, setOn: { storage, range, allOn in
-            if allOn { storage.removeAttribute(.underlineStyle, range: range) }
-            else { storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
-        })
-    }
-
-    /// Telegram spoiler: a render-only marker (`.rtSpoiler`) over the selection. It carries NO visible
-    /// styling in storage — the visible HIDE is a TextKit-2 clear-foreground rendering attribute applied
-    /// per region in `BlockLayout` (see `syncSpoilers`). Toggling round-trips to
-    /// `CharacterAttributes.spoiler`. Mirrors `toggleStrikethrough`.
-    func toggleSpoiler() {
-        if selectionIsEntirelyInCodeLanguageRegion() { return }   // a language is a plain string on the wire
-        if isCollapsedTextCaret { pendingFormatToggles.formSymmetricDifference([.spoiler]); needsDisplay = true; onSelectionOrFormatChange?(); return }
-        applyCharacterToggle(isSet: { storage, range in
-            var all = true
-            storage.enumerateAttribute(.rtSpoiler, in: range, options: []) { v, _, stop in
-                if ((v as? Bool) ?? false) == false { all = false; stop.pointee = true }
-            }
-            return all
-        }, setOn: { storage, range, allOn in
-            if allOn { storage.removeAttribute(.rtSpoiler, range: range) }
-            else { storage.addAttribute(.rtSpoiler, value: true, range: range) }
-        })
-    }
-
-    /// Inline code swaps the run's font for a monospaced one (and marks it). GFM code spans can't
-    /// carry emphasis, so toggling off restores a plain system font at the same size (any bold/italic
-    /// inside is intentionally dropped); the named-style font returns on the next model round-trip.
-    func toggleInlineCode() {
-        if selectionIsEntirelyInCodeLanguageRegion() { return }   // a language is a plain string on the wire
-        if isCollapsedTextCaret { pendingFormatToggles.formSymmetricDifference([.inlineCode]); needsDisplay = true; onSelectionOrFormatChange?(); return }
-        applyCharacterToggle(isSet: { storage, range in
-            var all = true
-            storage.enumerateAttribute(.rtInlineCode, in: range, options: []) { v, _, stop in
-                if ((v as? Bool) ?? false) == false { all = false; stop.pointee = true }
-            }
-            return all
-        }, setOn: { storage, range, allOn in
-            storage.enumerateAttribute(.font, in: range, options: []) { v, sub, _ in
-                let size = ((v as? NSFont) ?? NSFont.systemFont(ofSize: 16)).pointSize
-                if allOn {
-                    storage.removeAttribute(.rtInlineCode, range: sub)
-                    storage.removeAttribute(.backgroundColor, range: sub)
-                    storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size), range: sub)
+    private func toggleDecoration(_ decoration: CharacterDecoration, pending: PendingFormatToggle) {
+        guard prepareCharacterToggle(pending) else { return }
+        let targets = characterFormatTargets()
+        guard !targets.isEmpty else { return }
+        let remove = targets.allSatisfy { decoration.isEnabled(in: $0.storage, range: $0.range) }
+        let key = decoration.key
+        editing {
+            for (storage, range, _) in targets {
+                if decoration == .inlineCode {
+                    storage.enumerateAttribute(.font, in: range, options: []) { font, subrange, _ in
+                        let size = ((font as? NSFont) ?? NSFont.systemFont(ofSize: 16)).pointSize
+                        if remove {
+                            storage.removeAttribute(key, range: subrange)
+                            storage.removeAttribute(.backgroundColor, range: subrange)
+                            storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size), range: subrange)
+                        } else {
+                            storage.addAttribute(key, value: true, range: subrange)
+                            storage.addAttribute(.backgroundColor, value: editorAppearance.inlineCodeBackground, range: subrange)
+                            storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: size, weight: .regular), range: subrange)
+                        }
+                    }
+                } else if remove {
+                    storage.removeAttribute(key, range: range)
                 } else {
-                    storage.addAttribute(.rtInlineCode, value: true, range: sub)
-                    storage.addAttribute(.backgroundColor, value: editorAppearance.inlineCodeBackground, range: sub)
-                    storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: size, weight: .regular), range: sub)
+                    storage.addAttribute(key, value: decoration.enabledValue, range: range)
                 }
             }
-        })
+        }
     }
 
-    /// Applies the pending bare-caret format toggles to a typing-attributes dict (the insert path uses
-    /// this). Each toggle flips the corresponding attribute relative to the inherited dict — so "click B"
-    /// in normal text yields bold, and in already-bold text yields normal. No-op when nothing is pending.
     func applyPendingFormat(to dict: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
         guard !pendingFormatToggles.isEmpty else { return dict }
         var d = dict
         var font = (d[.font] as? NSFont) ?? NSFont.systemFont(ofSize: 16)
         func flip(_ trait: NSFontDescriptor.SymbolicTraits) {
+            if CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs) {
+                font = NSFont.systemFont(ofSize: font.pointSize)
+            }
             var t = font.fontDescriptor.symbolicTraits
             if t.contains(trait) { t.remove(trait) } else { t.insert(trait) }
             font = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(t), size: font.pointSize) ?? font
@@ -220,26 +183,17 @@ extension DocumentCanvasView {
             }
         }
         d[.font] = font
-        if pendingFormatToggles.contains(.strikethrough) {
-            let on = ((d[.strikethroughStyle] as? Int) ?? 0) != 0
-            if on { d.removeValue(forKey: .strikethroughStyle) }
-            else { d[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        func flipDecoration(_ pending: PendingFormatToggle, _ decoration: CharacterDecoration) {
+            guard pendingFormatToggles.contains(pending) else { return }
+            let key = decoration.key
+            d[key] = decoration.isEnabled(d[key]) ? nil : decoration.enabledValue
         }
-        if pendingFormatToggles.contains(.underline) {
-            let on = ((d[.underlineStyle] as? Int) ?? 0) != 0
-            if on { d.removeValue(forKey: .underlineStyle) }
-            else { d[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-        }
-        if pendingFormatToggles.contains(.spoiler) {
-            if (d[.rtSpoiler] as? Bool) == true { d.removeValue(forKey: .rtSpoiler) }
-            else { d[.rtSpoiler] = true }
-        }
+        flipDecoration(.strikethrough, .strikethrough)
+        flipDecoration(.underline, .underline)
+        flipDecoration(.spoiler, .spoiler)
         return d
     }
 
-    /// The active character formats at the caret/selection — what a toolbar highlights. For a bare caret
-    /// it's what the NEXT typed char would carry (inherited + pending); for a selection (or table
-    /// row/column) it's the formats EVERY covered run carries.
     func currentCharacterFormatState() -> CharacterFormatState {
         var s = CharacterFormatState()
         if isCollapsedTextCaret {
@@ -255,32 +209,15 @@ extension DocumentCanvasView {
         }
         let targets = characterFormatTargets()
         guard !targets.isEmpty else { return s }
-        func allTrait(_ trait: NSFontDescriptor.SymbolicTraits) -> Bool {
-            targets.allSatisfy { st, r in
-                var ok = true
-                st.enumerateAttribute(.font, in: r, options: []) { v, _, stop in
-                    if !(((v as? NSFont)?.fontDescriptor.symbolicTraits ?? []).contains(trait)) { ok = false; stop.pointee = true }
-                }
-                return ok
-            }
+        func allSet(_ decoration: CharacterDecoration) -> Bool {
+            targets.allSatisfy { decoration.isEnabled(in: $0.storage, range: $0.range) }
         }
-        func allSet(_ key: NSAttributedString.Key, bool: Bool = false) -> Bool {
-            targets.allSatisfy { st, r in
-                var ok = true
-                st.enumerateAttribute(key, in: r, options: []) { v, _, stop in
-                    let present = bool ? ((v as? Bool) ?? false) : (((v as? Int) ?? 0) != 0)
-                    if !present { ok = false; stop.pointee = true }
-                }
-                return ok
-            }
-        }
-        s.bold = allTrait(.bold)
-        s.italic = allTrait(.italic)
-        s.strikethrough = allSet(.strikethroughStyle)
-        s.underline = allSet(.underlineStyle)
-        s.inlineCode = allSet(.rtInlineCode, bool: true)
-        s.spoiler = allSet(.rtSpoiler, bool: true)
+        s.bold = selectionHasFontTrait(.bold, targets: targets)
+        s.italic = selectionHasFontTrait(.italic, targets: targets)
+        s.strikethrough = allSet(.strikethrough)
+        s.underline = allSet(.underline)
+        s.inlineCode = allSet(.inlineCode)
+        s.spoiler = allSet(.spoiler)
         return s
     }
 }
-#endif

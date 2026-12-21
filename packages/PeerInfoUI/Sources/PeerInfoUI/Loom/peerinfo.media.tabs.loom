@@ -1,0 +1,73 @@
+import sectionsBar
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state tabs = ["titles": [], "selected": 0, "label": "", "gifts": [], "giftTab": -1, "tint": nil, "inContent": true, "maxWidth": 0, "main": [], "own": false, "canEdit": false, "edge": nil] from sectionsBar.tabs()
+state swipe = nil from sectionsBar.position()
+state size = ["width": 0, "height": 0]
+state menuTab = -1
+
+func giftIcon(gift) = "peerMediaTabs.gift:\(gift.file):\(gift.id)"
+func giftIcons() = map(tabs.gifts, gift => giftIcon(gift))
+func titles() = map(range(count(tabs.titles)), i => ["id": "\(i)", "title": tabs.titles[i], "icons": i == tabs.giftTab ? giftIcons() : []])
+func canSetMain(i) = i > 0 && (tabs.own || tabs.canEdit) && i < count(tabs.main) && tabs.main[i]
+func shownSelected() = swipe != nil && swipe.animated && swipe.value == floor(swipe.value) ? swipe.value : tabs.selected
+func shownPosition() = swipe == nil ? shownSelected() : swipe.value
+func glassAlpha() = tabs.tint != nil ? 0.88 : 0.3
+func top() = tabs.inContent ? 12 : floor(max(0, size.height - 40) / 2)
+
+on tabMenu(id) {
+    if id == "main" && canSetMain(menuTab) { sectionsBar.setMain(menuTab) }
+}
+on select(index) {
+    tabs.selected = index
+    swipe = nil
+}
+on tap() {
+    sectionsBar.select(tabs.selected)
+}
+on menu(index) {
+    if canSetMain(index) {
+        menuTab = index
+        ui.menu("tabMenu", [["title": l10n("ProfileTab.ContextMenu.SetAsMain"), "id": "main"]])
+    }
+}
+
+ZStack(alignment: .top) {
+    if tabs.edge != nil {
+        ZStack(alignment: .topLeading) {
+            EdgeFade(width: tabs.edge.width, height: tabs.edge.overflow + 68, fill: "listBackground", alpha: 0, fade: 60, blur: tabs.edge.blur ? 1 : 0)
+                .opacity(tabs.edge.pinned ? 1 : 0)
+                .offset(x: tabs.edge.x, y: -tabs.edge.overflow - tabs.edge.tabsY)
+                .id("tabs.headerEdge")
+        }.fillWidth().fillHeight().hitThrough().accessibility(role: "none")
+    }
+    if tabs.accountCounts != nil {
+        ZStack(alignment: .top) {
+            ProfileSectionSurface(part: "section", height: 100).hitThrough()
+            VStack(spacing: 0) {
+                Spacer().frame(height: 8)
+                for id in [-5, -2] key id {
+                    let title = id == -5 ? l10n("PeerMedia.Gifts") : l10n("PeerInfo.StoryArchive")
+                    let total = find(tabs.accountCounts, item => item.id == id)?.count ?? 0
+                    ZStack(alignment: .trailing) {
+                        ProfileMediaListRow(label: title, mode: id, height: 42)
+                        Label(text: str(total), role: .rowValue, tone: .accent).padding(trailing: 25).hitThrough()
+                    }.fillWidth().frame(height: 42).onTap { sectionsBar.select(id) }
+                        .accessibility(title, role: "button", value: str(total)).id("account-media:" + str(id))
+                }
+                Spacer().frame(height: 8)
+            }.fillWidth()
+        }.fillWidth()
+    } else if count(tabs.titles) > 0 {
+        if tabs.inContent {
+            ProfileSectionSurface(part: "section", height: size.height).hitThrough().accessibility(role: "none")
+        }
+        GlassSegments(titles: titles(), selected: shownSelected(), position: shownPosition(), tint: tabs.tint, alpha: glassAlpha())
+            .frame(maxWidth: tabs.maxWidth)
+            .margin(top: top())
+            .id("tabs")
+    }
+}.accessibility(tabs.label != "" ? tabs.label : nil, role: "tabGroup").fillWidth().fillHeight().geometry($size)

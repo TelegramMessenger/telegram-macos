@@ -4,17 +4,40 @@ meta background = "clear"
 meta acceptsFocus = false
 meta ready = "data"
 
+import text
 import ui
 import downloads
 
 state data = ["ready": false, "active": [], "recent": []] from downloads.items()
 state menuFor = ""
 
+func matchingDownloads(names, query) {
+    let prefix = lower(query)
+    return filter(range(count(names)), i => names[i] == nil || startsWith(lower(names[i]), prefix))
+}
+
+func downloadControl(status, canResume) =
+    status == "fetching" ? "pause" :
+    status == "remote" || (status == "paused" && !canResume) ? "start" :
+    status == "paused" ? "resume" :
+    status == "local" ? "open" : nil
+
+func matchingRows(rows) {
+    let query = data.query ?? ""
+    return query == "" ? rows : map(matchingDownloads(map(rows, row => row.fileName), query), i => rows[i])
+}
+
+func controlFile(f) {
+    let command = downloadControl(f.status, f.canResume ?? true)
+    if command == "open" { ui.publish(["open", f.id]) }
+    else if command != nil { downloads.control(f.id, command) }
+}
+
 on rowMenu(action) {
-    if action == "save" { downloads.save(menuFor) }
-    if action == "finder" { downloads.finder(menuFor) }
-    if action == "forward" { downloads.forward(menuFor) }
-    if action == "goto" { downloads.goto(menuFor) }
+    if action == "save" { ui.publish(["save", menuFor]) }
+    if action == "finder" { ui.publish(["finder", menuFor]) }
+    if action == "forward" { ui.publish(["forward", menuFor]) }
+    if action == "goto" { ui.publish(["goto", menuFor]) }
     if action == "delete" { downloads.delete(menuFor) }
 }
 
@@ -31,51 +54,65 @@ func menuItems(f) {
     ], x => x != nil)
 }
 
+func fileSizeText(size, separator) {
+    let unit = size >= 1073741824 ? 1073741824 : (size >= 1048576 ? 1048576 : (size >= 1024 ? 1024 : 1))
+    let remainder = size % unit
+    let whole = unit == 1 ? size : floor((size - remainder) / unit)
+    let tenth = unit == 1 ? 0 : floor(remainder / (unit == 1024 ? 102 : unit / 10))
+    let text = tenth == 0 ? str(whole) : str(whole) + separator + str(tenth)
+    return unit == 1073741824 ? l10n("FileSize.GB", text) : unit == 1048576 ? l10n("FileSize.MB", text) :
+        unit == 1024 ? l10n("FileSize.KB", text) : l10n("FileSize.B", text)
+}
+
+func fileDate(timestamp) = formatDatePattern(timestamp, "MMM d, yyyy", nil, nil, "current") ?? ""
+
+func fileMetadata(f) = fileSizeText(f.size, data.sizeDecimalSeparator ?? ".") + " • " + fileDate(f.timestamp)
+
+func captionOffset() = 38 - text.measure("A", ["size": 12.5], 1000, 1)[1]
+
 func statusIcon(f) = f.status == "fetching" ? "icon.peerMediaDownloadFilePause" : "icon.peerMediaDownloadFileStart"
 
 component FileRow(f, captionTop) {
     ZStack(alignment: .bottomLeading) {
         HStack(spacing: 0, alignment: .top) {
-            Image(f.thumb).frame(width: 40, height: 40).cornerRadius(f.previewCount > 0 ? 5 : 0).id("thumb_\(f.id)").onTap { downloads.control(f.id) }
+            RoundedPicture(name: f.thumb, radius: f.previewCount > 0 ? 5 : 0).frame(width: 40, height: 40).id("thumb_\(f.id)").onTap { controlFile(f) }
             ZStack(alignment: .topLeading) {
-                Text(f.fileName ?? l10n("Media.UnknownFileName")).font("fileRowTitle").font(size: 13, weight: .medium).color(.text).lineLimit(1).padding(top: 2)
+                Label(text: f.fileName ?? l10n("Media.UnknownFileName"), role: .textMedium).lineLimit(1).padding(top: 2)
                 if f.status == "local" {
-                    Text(l10n("Context.ShowInFinder")).font("fileRowFinder").font(size: 13).color(.link).lineLimit(1)
-                        .margin(top: captionTop).onTap { downloads.finder(f.id) }
+                    TintedLabel(text: l10n("Context.ShowInFinder"), font: 13, ink: "link").lineLimit(1)
+                        .margin(top: captionTop).onTap { ui.publish(["finder", f.id]) }
                 } else {
                     HStack(spacing: 2, alignment: .top) {
-                        if f.status != "" { Image(statusIcon(f)).frame(width: 11, height: 11).margin(top: 25) }
-                        Text(f.sizeText + " • " + f.date).font("fileRowMetadata").font(size: 12.5).color(.secondary)
+                        if f.status != "" { Icon(name: statusIcon(f), size: 11).margin(top: 25) }
+                        TintedLabel(text: fileMetadata(f), font: 12.5, ink: "secondary")
                             .lineLimit(1).margin(top: captionTop)
                     }
                 }
             }.padding(leading: 10).frame(height: 40).fillWidth()
         }.padding(leading: 10, top: 4, trailing: 10, bottom: 4).frame(height: 48).fillWidth()
         if f.status == "fetching" {
-            HStack(spacing: 0) {
-                Rect().background(.accent).frame(width: "\(f.progress * 100)%", height: 4).cornerRadius(2).animation(duration: 0.2, curve: "linear")
-                Spacer()
-            }.padding(leading: 60, trailing: 10).frame(height: 4).fillWidth().transition(.fade)
+            ProgressMeter(variant: .download, value: f.progress)
         }
-    }.fillWidth().onTap { if f.status != "local" { downloads.control(f.id) } }.onMenu { menuFor = f.id; ui.menu("rowMenu", menuItems(f)) }
-        .accessibility(f.fileName ?? l10n("Media.UnknownFileName"), role: "button", value: f.sizeText + " • " + f.date).id(f.id)
-        .onAccessibilityPress { downloads.control(f.id) }
+    }.fillWidth().onTap { if f.status != "local" { controlFile(f) } }.onMenu { menuFor = f.id; ui.menu("rowMenu", menuItems(f)) }
+        .accessibility(f.fileName ?? l10n("Media.UnknownFileName"), role: "button", value: fileMetadata(f)).id(f.id)
+        .onAccessibilityPress { controlFile(f) }
         .accessibilityAction(f.status == "local" ? l10n("Context.ShowInFinder") : "") {
-            if f.status == "local" { downloads.finder(f.id) }
+            if f.status == "local" { ui.publish(["finder", f.id]) }
         }
 }
 
 ScrollView {
     List(spacing: 0) {
-        let captionTop = 38 - (data.fileCaptionHeight ?? 15)
-        for f in data.active key f.id { FileRow(f: f, captionTop: captionTop) }
-        if count(data.recent) > 0 {
-            HStack(spacing: 0) {
-                Text(l10n("DownloadsManager.Recently")).font(size: 12).color(.secondary).lineLimit(1)
+        let captionTop = captionOffset()
+        let recent = matchingRows(data.recent)
+        for f in matchingRows(data.active) key f.id { FileRow(f: f, captionTop: captionTop) }
+        if count(recent) > 0 {
+            SurfaceBand(height: 20) {
+                Label(text: l10n("DownloadsManager.Recently"), role: .callout, tone: .secondary).lineLimit(1)
                 Spacer()
-                Text(l10n("DownloadsManager.Recently.Clear")).font(size: 12).color(.secondary).onTap { downloads.clearRecent() }
-            }.padding(h: 10).frame(height: 20).fillWidth().background(.surface).id("recentHeader")
+                Label(text: l10n("DownloadsManager.Recently.Clear"), role: .callout, tone: .secondary).accessibility(role: "").onTap { downloads.clearRecent() }
+            }.id("recentHeader")
         }
-        for f in data.recent key f.id { FileRow(f: f, captionTop: captionTop) }
+        for f in recent key f.id { FileRow(f: f, captionTop: captionTop) }
     }
 }.fillHeight()

@@ -1,0 +1,39 @@
+test "a late result from a cancelled attempt leaves the next attempt pending" {
+    scenario("empty")
+    handle("primary")
+    expect(createAttempt == 1 && !createEnabled)
+    set(creation: ["attempt": 1, "status": "cancelled"])
+    handle("change", args: ["creation"])
+    expect(createEnabled)
+    handle("primary")
+    handle("primary")
+    expect(createAttempt == 2 && !createEnabled)
+    set(creation: ["attempt": 1, "status": "created", "passkey": ["id": "old", "name": "Old", "date": 1730041200]])
+    handle("change", args: ["creation"])
+    expect(count(items) == 0 && !createEnabled)
+    set(creation: ["attempt": 2, "status": "created", "passkey": ["id": "new", "name": "New", "date": 1730540460]])
+    handle("change", args: ["creation"])
+    expect(createEnabled && count(items) == 1 && items[0].id == "new")
+    expectCall("ui.info", count: 0)
+}
+
+test "a pending deletion blocks a second confirmation" {
+    scenario("deleting")
+    expect(count(where(items, "id", "phone")) == 1)
+    handle("deletePicked", args: ["phone"])
+    expect(busy == "mac" && deleteCandidate == "")
+    expectCall("ui.confirm", count: 0)
+}
+
+test "a pending registration cannot resume after closing" {
+    scenario("empty")
+    handle("primary")
+    expect(createAttempt == 1 && !createEnabled)
+    handle("close")
+    handle("primary")
+    expect(closed && createAttempt == 0)
+    set(creation: ["attempt": 1, "status": "failed"])
+    handle("change", args: ["creation"])
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 1)
+}

@@ -1,0 +1,30 @@
+component ModalChromeFooter(f, width, cancel = "") {
+    let corner = f.corner ?? 9
+    let title = f.cancel != "" ? f.cancel : (f.hasClose || f.single != true ? cancel : "")
+    ZStack(alignment: .topLeading) {
+        if f.subtitle != "" || f.footerView {
+            BuiltIn()
+        } else {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(height: f.height).fillWidth().background(.card).onTap {}.accessibility(role: "none")
+                HStack(spacing: 8, alignment: .center) {
+                    if f.loading {
+                        InfiniteProgress(nil, lineWidth: 2).color(.secondary).frame(width: 20, height: 20).margin(leading: 14).accessibility(role: "none")
+                    }
+                    if f.extra != "" {
+                        ImageButton(image: f.extra, width: 34, height: 34, background: "accentFill", radius: 17, enabled: f.extraEnabled).ripple("accentHighlight").onTap { emit("extra") }.id("modal.extra")
+                    }
+                    Spacer()
+                    if title != "" {
+                        TextButton(title: title, size: 14, weight: "semibold", color: f.cancelColor == "red" ? "red" : "accent", hover: f.cancelColor == "red" ? "dangerHover" : "buttonHover", highlight: f.cancelColor == "red" ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30).ripple(f.cancelColor == "red" ? "red@0.2" : "buttonRipple")
+                            .onTap { emit("cancel") }.accessibility(label: title).id("modal.cancel")
+                    }
+                    if !f.hidden {
+                        TextButton(title: f.accept, size: 14, weight: "semibold", color: f.destructive ? "red" : "accent", hover: f.destructive ? "dangerHover" : "buttonHover", highlight: f.destructive ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30, enabled: f.enabled && !f.loading).ripple(f.destructive ? "red@0.2" : "buttonRipple")
+                            .onTap { emit("accept") }.accessibility(label: f.label, value: f.loading ? f.busyLabel : "").id("modal.accept")
+                    }
+                }.pixelCenter("round").padding(leading: infoInset - 15, trailing: infoInset - 15).frame(height: f.height).fillWidth()
+            }.frame(height: f.height).fillWidth().id("modal.footer")
+        }
+    }.frame(height: f.height).fillWidth().cornerRadius(topLeading: 0, topTrailing: 0, bottomLeading: corner, bottomTrailing: corner).clip()
+}

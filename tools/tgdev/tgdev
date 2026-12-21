@@ -15,11 +15,13 @@ def info_path():
     if explicit:
         return explicit
     home = os.path.expanduser("~")
-    candidates = [os.path.join(home, "Library", "Application Support", INFO_NAME)]
-    candidates += glob.glob(os.path.join(home, "Library", "Containers", "*", "Data", "Library", "Application Support", INFO_NAME))
+    profile = os.environ.get("TGDEV_PROFILE") or os.environ.get("TG_ISOLATED_PROFILE")
+    name = INFO_NAME if not profile else os.path.join(os.path.dirname(INFO_NAME), "inspector-%s.json" % profile)
+    candidates = [os.path.join(home, "Library", "Application Support", name)]
+    candidates += glob.glob(os.path.join(home, "Library", "Containers", "*", "Data", "Library", "Application Support", name))
     existing = [p for p in candidates if os.path.exists(p)]
     if not existing:
-        sys.exit("tgdev: no inspector.json found. Run a Debug build and enable Settings > Developer > Dev Inspector.")
+        sys.exit("tgdev: no inspector file found. Run a Debug build (with the same TG_ISOLATED_PROFILE) and enable Settings > Developer > Dev Inspector.")
     return max(existing, key=os.path.getmtime)
 
 
@@ -78,14 +80,31 @@ def main():
     command("ping", "check the connection", window=False)
     command("windows", "list visible windows", window=False)
     command("screens", "navigation, modals and visible Loom screens", window=False)
+    for action in ("record_start", "record_stop", "replay", "step"):
+        p = command(action, "local Loom recording", window=False)
+        p.add_argument("screen")
+        if action == "record_start":
+            p.add_argument("--seconds", type=int, default=30)
+        if action == "record_stop":
+            p.add_argument("--discard", action="store_true")
+            p.add_argument("--anonymize", action="store_true", help="save a local masked export")
+        if action == "replay":
+            p.add_argument("--step", type=int, default=0)
+        if action == "step":
+            p.add_argument("--direction", choices=["back", "forward"], default="forward")
+        if action in ("step", "replay"):
+            p.add_argument("--element")
     p = command("tree", "Loom element tree of the window")
     p.add_argument("--depth", type=int)
     p.add_argument("--limit", type=int)
+    p.add_argument("--element")
+    p.add_argument("--question")
+    p.add_argument("--tokens", type=int)
     p.add_argument("--legacy", action="store_true", help="include the AppKit view tree")
     p = command("shot", "PNG of a window, a Loom element or a view", element=True)
     p.add_argument("-o", "--output", default="tgdev-shot.png")
     p = command("open", "open a route")
-    p.add_argument("route", help="tg:// or t.me link, @username, chat:<peer>, message:<peer>:<id>, profile:<peer>, settings[/section]")
+    p.add_argument("route", help="tg:// or t.me link, @username, chat:<peer>, message:<peer>:<id>, profile:<peer>, select (toggle message selection in the open chat), settings[/section]")
     command("back", "close the top modal or pop the navigation")
     command("close", "close the top modal")
     p = command("wait", "wait for an element id or text", element=False)
@@ -123,11 +142,17 @@ def main():
     group.add_argument("--modal", dest="presentation", action="store_const", const="modal", help="open as a modal")
     group.add_argument("--page", dest="presentation", action="store_const", const="page", help="push into the main navigation")
 
+    p = command("stubs", "list recent calls served by Debug library stubs (functions without Swift yet)", window=False)
+    p.add_argument("--limit", type=int, default=50)
+
     args = parser.parse_args()
     payload = {"cmd": args.cmd}
     timeout = 15
-    if args.cmd in ("tree",):
-        for key in ("depth", "limit"):
+    if args.cmd in ("record_start", "record_stop", "replay", "step"):
+        payload.update({key: value for key, value in vars(args).items()
+                        if key in ("screen", "seconds", "discard", "anonymize", "step", "direction", "element") and value is not None})
+    elif args.cmd == "tree":
+        for key in ("depth", "limit", "element", "question", "tokens"):
             if getattr(args, key) is not None:
                 payload[key] = getattr(args, key)
         if args.legacy:
@@ -165,6 +190,8 @@ def main():
         if args.probe:
             payload["probe"] = args.probe
         timeout = 120 + args.delay / 1000
+    elif args.cmd == "stubs":
+        payload["limit"] = args.limit
     elif args.cmd == "mock":
         payload["action"] = args.action
         if args.action != "list":
@@ -193,13 +220,21 @@ def main():
             response["eventsPath"] = os.path.abspath(args.events)
         if samples is not None:
             response["sampleCount"] = len(samples)
+    if args.cmd == "stubs" and not args.json:
+        for item in response.get("stubs", []):
+            print("%s%s" % (item.get("line"), ("  [" + item["screen"] + "]") if item.get("screen") else ""))
+        if not response.get("stubs"):
+            print("no stub calls yet")
+        if response.get("declarationsChanged"):
+            print("checkout TelegramLibraries.json differs from the build")
+        return
     if args.cmd == "mock" and args.action == "list" and not args.json:
         for item in response.get("mockups", []):
             print("%s%s%s" % (item["name"], "  [data]" if item.get("data") else "", "  [open]" if item.get("open") else ""))
         if not response.get("mockups"):
             print("no mockups in %s" % response.get("folder", "mockups/"))
         return
-    if args.json or args.cmd != "tree":
+    if args.json or args.cmd != "tree" or args.question:
         print(json.dumps(response, indent=1, ensure_ascii=False))
         return
     for screen in response.get("loom", []):

@@ -1,0 +1,9 @@
+{
+  "width": 360,
+  "height": 52,
+  "scenarios": {
+    "pending": {"state": {"shown": "select", "panel": {"selection": [1], "onStage": true, "ink": "text", "archived": false}, "mutation": {"action": "archive"}}},
+    "error": {"state": {"shown": "select", "panel": {"selection": [1], "onStage": true, "ink": "text", "archived": false}}},
+    "done": {"state": {"shown": "select", "panel": {"selection": [1], "onStage": true, "ink": "text", "archived": false}}}
+  }
+}

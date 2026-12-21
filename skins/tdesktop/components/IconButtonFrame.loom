@@ -1,0 +1,13 @@
+component IconButtonFrame(image, enabled = true, selected = false) {
+    let flat = startsWith(image, "peerRows:qr.") || startsWith(image, "peerRows:copy.")
+    let previous = image == "icon.calendarBack" || image == "icon.calendarBackDisabled"
+    let next = image == "icon.calendarNext" || image == "icon.calendarNextDisabled"
+    Button {
+        if previous || next {
+            Svg("""<svg viewBox="0 0 48 48" width="16" height="16"><path d="M4.5 16.5L24 35.5L43.5 16.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>""")
+                .color(enabled ? "boxTitle" : "grayIcon").frame(width: 16, height: 16).rotation(previous ? 180 : 0).accessibility(role: "none")
+        } else {
+            slot content() { Image(image) }
+        }
+    }.hoverColor(flat ? "#00000000" : nil).ripple(flat ? "#00000000" : previous || next ? "highlight" : nil)
+}

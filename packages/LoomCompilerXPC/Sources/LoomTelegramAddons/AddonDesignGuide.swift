@@ -2,14 +2,14 @@ import Foundation
 import LoomTelegram
 
 extension LoomDesignGuide {
-    public static let appOnlySnippets: Set<String> = ["Modal with the host header", "Panel with its own header", "Empty state"]
+    public static let appOnlySnippets: Set<String> = ["Modal with the host header", "Panel with its own header", "Empty state", "Settings page as a description", "Header over scrolling content"]
     static let appOnlyRules = ["meta presentation", "loom shot"]
     static let appOnlyRows = ["meta"]
     static let ruleReplacements = [
         ("an icon or the duck (100 to 120)", "`EmptyState(text:, header:, icon:)` or an icon"),
         (" (app hosts also animate structure for 0.2 s unless `meta structuralAnimation = 0`)", "")
     ]
-    static let appOnlySections: Set<String> = ["Screen structure"]
+    static let appOnlySections: Set<String> = ["Screen structure", "Guidelines: good and bad UI", "Snippets: copy-ready recipes"]
 
     public static let addonSnippets: [(title: String, source: String)] = [
         ("Empty, loading and error states", #"""

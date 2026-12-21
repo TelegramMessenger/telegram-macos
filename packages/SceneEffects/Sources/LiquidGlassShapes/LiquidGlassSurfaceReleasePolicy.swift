@@ -1,4 +1,3 @@
-import Foundation
 
 struct LiquidGlassSurfaceReleasePolicy {
     var releasesWhenHidden: Bool

@@ -1,4 +1,3 @@
-import Foundation
 
 public enum PremiumValue : String {
     case double_limits

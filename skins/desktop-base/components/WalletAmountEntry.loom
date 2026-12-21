@@ -1,0 +1,3 @@
+component WalletAmountEntry(text, selection) {
+    KeyEntry(text: text, selection: selection)
+}

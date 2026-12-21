@@ -1,0 +1,23 @@
+test "Keyboard grows and shrinks both sides without leaving the UTF-16 buffer" {
+    handle("moveCharacter", args: [2, 2, 8, 2, true, true])
+    expect(state("output") == ["location": 2, "length": 3])
+    handle("moveCharacter", args: [2, 2, 8, 4, true, true])
+    expect(state("output") == ["location": 3, "length": 1])
+    handle("moveCharacter", args: [2, 2, 8, 2, false, true])
+    expect(state("output") == ["location": 2, "length": 1])
+    handle("moveCharacter", args: [2, 2, 8, 4, false, true])
+    expect(state("output") == ["location": 1, "length": 3])
+    handle("moveCharacter", args: [3, 0, 8, 4, true, true])
+    expect(state("output") == ["location": 4, "length": 0])
+    handle("moveCharacter", args: [7, 1, 8, 7, true, true])
+    expect(state("output") == nil)
+    handle("moveCharacter", args: [0, 1, 8, 0, false, true])
+    expect(state("output") == ["location": 0, "length": 1])
+    handle("moveCharacter", args: [9, 0, 8, 0, false, true])
+    expect(state("output") == nil)
+}
+
+test "A row label can shrink from the left at the end of its text" {
+    handle("moveCharacter", args: [5, 3, 8, 8, true, false])
+    expect(state("output") == ["location": 6, "length": 2])
+}

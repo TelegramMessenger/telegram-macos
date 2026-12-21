@@ -1,0 +1,56 @@
+{
+  "width": 400,
+  "height": 560,
+  "scenarios": {
+    "transfer": {
+      "state": {
+        "width": 400,
+        "confirmTitle": "Transfer",
+        "info": "Transfer **Desk Calendar #234** to **Alice**?",
+        "transfer": {
+          "gift": {
+            "name": "Desk Calendar",
+            "number": 234,
+            "attributes": [
+              {
+                "id": "model",
+                "value": "Pepe",
+                "rarity": "rare"
+              },
+              {
+                "id": "pattern",
+                "value": "Star",
+                "rarity": 15
+              },
+              {
+                "id": "backdrop",
+                "value": "Black",
+                "rarity": 20
+              }
+            ],
+            "value": {
+              "amount": 1200,
+              "currency": "USD"
+            }
+          },
+          "peerId": "42",
+          "stars": 25
+        }
+      },
+      "libraries": {
+        "peers.peer": {
+          "value": {
+            "id": "42",
+            "kind": "user",
+            "title": "Alice",
+            "firstName": "Alice",
+            "lastName": "",
+            "avatar": "",
+            "deleted": false,
+            "isSelf": false
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "width": 480,
+  "height": 90,
+  "state": {"peerId": "1", "title": "Weather", "text": "Hello", "placeholder": "Message", "caption": "to Weather", "hint": "", "sendTitle": "Send", "targetLabel": "Weather", "canSend": true, "sending": false},
+  "scenarios": {
+    "hint": {"state": {"peerId": "1", "title": "notes", "text": "", "placeholder": "Message", "caption": "to notes", "hint": "Too long", "sendTitle": "Send", "targetLabel": "notes", "canSend": false, "sending": false}}
+  }
+}

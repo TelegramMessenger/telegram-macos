@@ -1,21 +1,18 @@
 import AppKit
 import XCTest
-import LoomNative
-import TGUIKit
+import LoomCore
+import LoomAppKit; import FoundationUtils; import TelegramTheme; import Colors
+import LoomUI
+@testable import LoomNative
 @testable import HostedRows
 
 private final class RecordingOwner: HostedRowOwner {
     var width: CGFloat = 0
-    var visible = NSMakeRange(0, 0)
-    var rect = NSRect.zero
     var reloads: [AnyHashable] = []
     var notes: [AnyHashable] = []
     var views: [AnyHashable: HostedRowView] = [:]
-    var made: [AnyHashable] = []
 
     var rowOwnerWidth: CGFloat { width }
-    func rowOwnerVisibleRows() -> NSRange { visible }
-    func rowOwnerRect(of item: HostedRowItem) -> NSRect { rect }
     func rowOwnerReload(_ item: HostedRowItem, animated: Bool, options: NSTableView.AnimationOptions, presentAsNew: Bool) {
         reloads.append(item.stableId)
     }
@@ -23,9 +20,6 @@ private final class RecordingOwner: HostedRowOwner {
         notes.append(item.stableId)
     }
     func rowOwnerView(for item: HostedRowItem, makeIfNecessary: Bool) -> HostedRowView? {
-        if makeIfNecessary {
-            made.append(item.stableId)
-        }
         return views[item.stableId]
     }
 }
@@ -41,12 +35,24 @@ private final class PressRowItem: HostedRowItem {
     override var accessibilityLabel: String? { "Row" }
 }
 
+private final class FlatRowItem: HostedRowItem {
+    override var accessibilityLabel: String? { "Row" }
+    var actions: [NSAccessibilityCustomAction] = []
+    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? { actions }
+    override var accessibilityIncludesChildren: Bool { false }
+}
+
 private final class ChevronRowItem: HostedRowItem {
     override var accessibilityLabel: String? { "Message Fee" }
     override var accessibilityValue: String? { "You receive 85%. Change Fee >" }
 }
 
 final class HostedRowsTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        HostedRowsTestBootstrap.install()
+    }
+
     func testWidthFollowsTheOwnerThenTheLastMeasuredWidth() {
         let item = HostedRowItem(NSSize(width: 320, height: 0), stableId: 1)
         XCTAssertEqual(item.width, 320)
@@ -60,24 +66,13 @@ final class HostedRowsTests: XCTestCase {
         XCTAssertEqual(item.width, 280)
     }
 
-    func testOwnerAnswersGeometryVisibilityAndViews() {
+    func testOwnerAnswersViews() throws {
         let owner = RecordingOwner()
-        owner.visible = NSMakeRange(2, 3)
-        owner.rect = NSMakeRect(0, 40, 300, 60)
         let item = HostedRowItem(NSSize(width: 300, height: 0), stableId: "row")
-        XCTAssertEqual(item.frame, .zero)
-        XCTAssertFalse(item.isVisible)
         item.owner = owner
-        XCTAssertFalse(item.isVisible)
-        item._index = 3
-        XCTAssertTrue(item.isVisible)
-        XCTAssertEqual(item.frame, owner.rect)
-        let view = HostedRowView(frame: .zero)
+        let view = try XCTUnwrap(HostedRowView(frame: .zero))
         owner.views["row"] = view
         XCTAssertTrue(item.view === view)
-        XCTAssertTrue(owner.made.isEmpty)
-        XCTAssertTrue(item.viewNecessary === view)
-        XCTAssertEqual(owner.made, ["row"])
     }
 
     func testRedrawAndHeightNotesReachTheOwnerOnlyForPlacedRows() {
@@ -108,79 +103,68 @@ final class HostedRowsTests: XCTestCase {
         XCTAssertNotEqual(HostedRowItem(.zero, stableId: 1), HostedRowItem(.zero, stableId: 2))
     }
 
-    func testViewTakesItsItem() {
-        let view = HostedRowView(frame: NSMakeRect(0, 0, 200, 40))
+    func testRepeatedFocusKeepsOneHighlightUntilCompletion() throws {
+        let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 280, 44)))
+        let layer = try XCTUnwrap(row.view.layer)
+        let children = row.view.subviews
+        row.focusAnimation(nil, text: nil)
+        let highlight = try XCTUnwrap(layer.sublayers?.last)
+        XCTAssertEqual(highlight.frame, row.view.bounds)
+        XCTAssertEqual(highlight.opacity, 1)
+        XCTAssertEqual(highlight.backgroundColor, presentation.colors.focusAnimationColor.cgColor)
+        let first = try XCTUnwrap(highlight.animation(forKey: "loom.mirror.opacity") as? CAKeyframeAnimation)
+        let values = (first.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+        XCTAssertTrue(first.autoreverses)
+        XCTAssertEqual(first.duration, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(values.count, 31)
+        XCTAssertEqual(values.first ?? 1, 0, accuracy: 1e-9)
+        XCTAssertEqual(values.last ?? 0, 0.5 * 0.9989, accuracy: 0.0005)
+        XCTAssertFalse(first.isRemovedOnCompletion)
+        row.focusAnimation(nil, text: nil)
+        first.delegate?.animationDidStop?(first, finished: false)
+        XCTAssertTrue(layer.sublayers?.last === highlight)
+        XCTAssertEqual(row.view.subviews, children)
+        let second = try XCTUnwrap(highlight.animation(forKey: "loom.mirror.opacity"))
+        second.delegate?.animationDidStop?(second, finished: true)
+        XCTAssertNil(highlight.superlayer)
+    }
+
+    func testRowsDrawNoBackingStore() throws {
+        let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 280, 44)))
+        row.view.display()
+        XCTAssertNil(row.view.layer?.contents)
+    }
+
+    func testViewTakesItsItemAndPaintsItsBackground() throws {
+        let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 200, 40)))
         let item = PressRowItem(.zero, stableId: 1)
-        view.set(item: item)
-        XCTAssertTrue(view.item === item)
+        row.set(item: item)
+        XCTAssertTrue(row.item === item)
         XCTAssertEqual(item.accessibilitySpokenLabel, "Row")
-        XCTAssertTrue(ObjectIdentifier(item.viewClass()) == ObjectIdentifier(HostedRowView.self))
+        XCTAssertTrue(item.hostsRowView)
+        XCTAssertEqual(row.view.runtime.value(of: "fill")?.asString, item.backdorColor.loomSRGBHex)
+    }
+
+    func testTheRowSpeaksForItsItem() throws {
+        let accessibilityWasEnabled = Platform.accessibilityTreeEnabled
+        Platform.accessibilityTreeEnabled = true
+        defer { Platform.accessibilityTreeEnabled = accessibilityWasEnabled }
+        let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 300, 60)))
+        let item = FlatRowItem(NSMakeSize(300, 60), stableId: 1)
+        item.actions = [NSAccessibilityCustomAction(name: "privacy notes", handler: { true })]
+        row.set(item: item)
+        XCTAssertTrue(row.isAccessibilityElement())
+        XCTAssertTrue(row.view.isAccessibilityElement())
+        XCTAssertEqual(row.view.accessibilityLabel(), "Row")
+        XCTAssertEqual(row.accessibilityStandIn.accessibilityLabel(), "Row")
+        XCTAssertEqual(row.accessibilityStandIn.accessibilityRole(), item.accessibilityRole ?? .group)
+        XCTAssertEqual(row.view.accessibilityCustomActions()?.map(\.name), ["privacy notes"])
+        XCTAssertFalse(row.accessibilityStandIn.accessibilityPerformPress())
     }
 
     func testRowTextDropsItsTrailingChevron() {
         let item = ChevronRowItem(NSMakeSize(300, 40))
         XCTAssertEqual(item.accessibilitySpokenLabel, "Message Fee")
         XCTAssertEqual(item.accessibilitySpokenValue as? String, "You receive 85%. Change Fee")
-    }
-
-    func testViewIsANativeAccessibilityRow() {
-        let container = NSView(frame: NSMakeRect(0, 0, 200, 40))
-        let view = HostedRowView(frame: container.bounds)
-        container.addSubview(view)
-        let row = view as NSView as? NativeAccessibilityRow
-        XCTAssertNotNil(row)
-        XCTAssertTrue((row?.accessibilityParentForContent as AnyObject?) === container)
-    }
-
-    func testNavigationLocksAndRestoresHostedRowContent() {
-        let container = NSView(frame: NSMakeRect(0, 0, 200, 40))
-        let row = HostedRowView(frame: container.bounds)
-        let inner = View(frame: row.bounds)
-        row.addSubview(inner)
-        container.addSubview(row)
-        container.disableHierarchyDynamicContent()
-        XCTAssertTrue(row.isDynamicContentLocked)
-        XCTAssertTrue(inner.isDynamicContentLocked)
-        container.restoreHierarchyDynamicContent()
-        XCTAssertFalse(row.isDynamicContentLocked)
-        XCTAssertFalse(inner.isDynamicContentLocked)
-    }
-
-    func testOffsetMath() {
-        let old = CGRect(x: 0, y: 100, width: 10, height: 50)
-        let grown = CGRect(x: 0, y: 100, width: 10, height: 150)
-        XCTAssertEqual(HostedRowResizeAnchor.offset(anchor: .top, oldRect: old, newRect: grown, offset: 0, viewport: 400, flipped: false, range: 0 ... 1000), 100)
-        XCTAssertEqual(HostedRowResizeAnchor.offset(anchor: .bottom(oldHeight: 50, newHeight: 150), oldRect: old, newRect: grown, offset: 0, viewport: 400, flipped: false, range: 0 ... 1000), 0)
-        XCTAssertEqual(HostedRowResizeAnchor.offset(anchor: .top, oldRect: old, newRect: grown, offset: 0, viewport: 400, flipped: false, range: 0 ... 40), 40)
-        XCTAssertEqual(HostedRowResizeAnchor.offset(anchor: .bottom(oldHeight: 50, newHeight: 150), oldRect: old, newRect: grown, offset: 0, viewport: 400, flipped: true, range: 0 ... 1000), 100)
-    }
-
-    func testResolve() {
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 380, click: 50, sticksToBottom: true), HostedRowResizeAnchor(from: 50, to: 50))
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 120, click: 170, sticksToBottom: false), HostedRowResizeAnchor(from: 170, to: 90))
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 400, click: 170, unchangedTop: 180, sticksToBottom: false), HostedRowResizeAnchor(from: 170, to: 170))
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 400, click: 30, unchangedBottom: 180, sticksToBottom: false), HostedRowResizeAnchor(from: 30, to: 230))
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 300, click: nil, sticksToBottom: true), .bottom(oldHeight: 200, newHeight: 300))
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 300, click: nil, sticksToBottom: false), .top)
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 300, click: nil, unchangedTop: 20, unchangedBottom: 150, sticksToBottom: false), .bottom(oldHeight: 200, newHeight: 300))
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 300, click: nil, unchangedTop: 150, unchangedBottom: 20, sticksToBottom: false), .top)
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 100, click: -20, sticksToBottom: false), HostedRowResizeAnchor(from: 0, to: 0))
-        XCTAssertEqual(HostedRowResizeAnchor.resolve(oldHeight: 200, newHeight: 50, click: 260, sticksToBottom: false), HostedRowResizeAnchor(from: 200, to: 50))
-    }
-
-    func testPointerSnapsToExactEdgesWithinRounding() {
-        XCTAssertEqual(HostedRowResizeAnchor.pointer(from: 90, to: 95.6, oldHeight: 120, newHeight: 126), HostedRowResizeAnchor(from: 90, to: 96))
-        XCTAssertEqual(HostedRowResizeAnchor.pointer(from: 90, to: 90.4, oldHeight: 120, newHeight: 126), HostedRowResizeAnchor(from: 90, to: 90))
-        XCTAssertEqual(HostedRowResizeAnchor.pointer(from: 90, to: 150, oldHeight: 120, newHeight: 320), HostedRowResizeAnchor(from: 90, to: 150))
-    }
-
-    func testInflightOffsetEasesTowardsZero() {
-        let animation = CABasicAnimation(keyPath: "position")
-        animation.fromValue = NSValue(point: NSMakePoint(0, 40))
-        XCTAssertEqual(HostedRowResizeAnchor.inflightOffset(animation, now: 0), 40)
-        animation.beginTime = 10
-        animation.duration = 1
-        XCTAssertEqual(HostedRowResizeAnchor.inflightOffset(animation, now: 11), 0, accuracy: 0.001)
-        XCTAssertEqual(HostedRowResizeAnchor.inflightOffset(nil, now: 11), 0)
     }
 }

@@ -1,0 +1,43 @@
+test "a failed offer gives the button back silently, as before" {
+    scenario("error")
+    expectCall("ui.confirmTable", count: 1)
+    expectCall("gifts.sendOffer", count: 1)
+    expect(state("sending") == false)
+    expect(state("canClose") == true)
+    expect(state("button").loading == false)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a sent offer closes the modal with the spinner kept" {
+    scenario("done")
+    expectCall("gifts.sendOffer", args: ["42", "DeskCalendar-234", ["currency": "XTR", "amount": 250, "duration": 172800, "fee": nil]], count: 1)
+    expect(state("button").loading == true)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 0)
+}
+
+test "a TON entry reads separators, zero prefixes and nine decimals" {
+    expect(tonAmountEntry("1.5") == 1500000000)
+    expect(tonAmountEntry(",25") == 250000000)
+    expect(tonAmountEntry("2.") == 2000000000)
+    expect(tonAmountEntry("") == 0)
+    expect(tonAmountEntry("0.") == 0)
+    expect(tonAmountEntry("0.0000000000") == nil)
+    expect(tonAmountEntry("1.0000000001") == nil)
+    expect(tonAmountEntry("1a") == nil)
+    expect(tonAmountEntry("1.2.3") == nil)
+}
+
+test "offer amounts read as Stars counts, TON amounts and a dollar estimate" {
+    expect(currencyAmountLabel("TON", 1500000000) == "1.5 TON")
+    expect(currencyAmountLabel("TON", 2000000000) == "2 TON")
+    expect(currencyAmountLabel("XTR", 250) == "250 Stars" || currencyAmountLabel("XTR", 250) == "Star.List.Item.Count_other")
+    expect(currencyAmountLabel("XTR", nil) == "")
+    expect(currencyAmountValue("XTR", 250) == "250")
+    expect(currencyAmountValue("TON", 1234500000) == "1.23")
+    expect(currencyAmountValue("TON", 2000000000) == "2")
+    expect(fiatEstimate(250, 0.013) == "~$3.25")
+    expect(fiatEstimate(1.5, 3) == "~$4.5")
+    expect(fiatEstimate(0, 3) == "")
+}

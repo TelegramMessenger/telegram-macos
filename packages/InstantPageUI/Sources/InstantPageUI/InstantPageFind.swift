@@ -1,10 +1,8 @@
-import Cocoa
-import Localization
+import Foundation
 import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
-import InstantPageRendering
 
 final class InstantPageFind {
     let result = ValuePromise<Value>(InstantPageFind.idle, ignoreRepeated: true)

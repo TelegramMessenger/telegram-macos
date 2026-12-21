@@ -1,0 +1,22 @@
+test "an empty album has no pager and a single slide has no indicators" {
+    expect(!canPage && !element("slides").exists)
+    handle("configure", args: [[4]])
+    expect(!canPage && element("slides").exists && !element("dot.0").exists)
+}
+
+test "page identity survives resizing and unchanged content but resets on replacement" {
+    set(w: 300)
+    set(h: 180)
+    handle("configure", args: [[7, 3, 9]])
+    expect(canPage && element("dot.0").exists && element("dot.2").exists)
+    expect(indicatorOrigin(w, h, count(slides), 0) == [135, 165])
+    expect(indicatorOrigin(w, h, count(slides), 2) == [159, 165])
+    handle("select", args: [9])
+    handle("select", args: [99])
+    handle("configure", args: [[7, 3, 9]])
+    expect(page == 2)
+    handle("configure", args: [[9, 3]])
+    expect(canPage && page == 0 && !element("dot.2").exists)
+    handle("configure", args: [[]])
+    expect(!canPage && page == 0 && !element("slides").exists)
+}

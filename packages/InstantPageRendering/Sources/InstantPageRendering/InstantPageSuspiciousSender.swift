@@ -1,4 +1,3 @@
-import Foundation
 import TelegramCore
 
 public func instantPageForSuspiciousSender(_ page: InstantPage) -> InstantPage {

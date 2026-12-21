@@ -1,0 +1,16 @@
+component GiftingFilterSegments(options, titles, id, filterId) {
+    HStack(spacing: 4) {
+        for item, i in titles key item.id {
+            let active = options[i] == filterId
+            Button {
+                Text(item.title).font(size: 13, weight: .semibold)
+                    .color(active ? "chatName" : "secondary").lineLimit(1)
+            }.justify(.center).padding(h: 10, v: 4).frame(height: 26)
+                .background(active ? "track" : "clear")
+                .hoverColor(active ? "track" : "chatListHover")
+                .ripple("track").cornerRadius(13).pressScale(1).pressOpacity(1)
+                .accessibility(item.title, role: "radioButton", value: active)
+                .onTap { if options[i] != nil { emit("filterSelected", options[i]) } }
+        }
+    }.id(id)
+}

@@ -1,0 +1,5 @@
+component CalendarHistoryRangeBand(first, days, width, scale) {
+    Rect().background("filledButton").cornerRadius(20)
+        .frame(width: (days - 1) * width + 40, height: 40)
+        .offset(x: first * width + floor((width - 40) * scale / 2) / scale)
+}

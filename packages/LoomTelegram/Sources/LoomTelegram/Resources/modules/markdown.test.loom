@@ -1,0 +1,26 @@
+test "Plain text is one run with the base style" {
+    expect(spans("Hello", [:]) == [["text": "Hello"]])
+    expect(spans("", [:]) == [])
+    expect(spans(nil, [:]) == [])
+    expect(spans("Hi", ["base": ["size": 13]]) == [["size": 13, "text": "Hi"]])
+}
+
+test "Paired double stars are bold and an unpaired one stays literal" {
+    expect(spans("a **b** c", [:]) == [["text": "a "], ["weight": "semibold", "text": "b"], ["text": " c"]])
+    expect(spans("a **b** c", ["bold": ["weight": "medium"]]) == [["text": "a "], ["weight": "medium", "text": "b"], ["text": " c"]])
+    expect(spans("a **b", [:]) == [["text": "a **b"]])
+    expect(plain("**a** b **c") == "a b **c")
+}
+
+test "Links take the link style and the prefixed target" {
+    expect(spans("Read [terms](tos)", [:]) == [["text": "Read "], ["color": "link", "link": "tos", "text": "terms"]])
+    expect(spans("Read [terms](tos)", ["link": ["color": "accent"], "linkPrefix": "md:"]) == [["text": "Read "], ["color": "accent", "link": "md:tos", "text": "terms"]])
+    expect(spans("[a\\]b](x\\)y)", [:]) == [["color": "link", "link": "x)y", "text": "a]b"]])
+    expect(spans("[no target]", [:]) == [["text": "[no target]"]])
+    expect(spans("a [b] [c](d)", [:]) == [["text": "a [b] "], ["color": "link", "link": "d", "text": "c"]])
+}
+
+test "Bold and links combine and plain text drops the markers" {
+    expect(spans("**[a](b)**", [:]) == [["weight": "semibold", "color": "link", "link": "b", "text": "a"]])
+    expect(plain("You get **80%**. [Change >](fee)") == "You get 80%. Change >")
+}

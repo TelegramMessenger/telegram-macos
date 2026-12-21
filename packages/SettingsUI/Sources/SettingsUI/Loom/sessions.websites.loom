@@ -1,0 +1,107 @@
+title "Telegram.WebSessionsController"
+meta analytics = "settings.devices.websites"
+meta ready = "data"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import navigate
+import time
+import ui
+import "./settings.date-format.loom"
+import webSessions
+import "./settings.peer-title.shared.loom"
+
+state data = ["ready": false, "loading": true, "count": 0, "items": []] from webSessions.state()
+state removing = ""
+state now = 0 from time.now(60000)
+state pending = []
+state removed = []
+
+func visibleSessions() = filter(data.items, session => !contains(removed, session.id))
+
+on change(name) {
+    if name == "data" && data.ready && !data.loading && data.count == 0 { navigate.back() }
+}
+on logout(id) {
+    if !contains(removed, id) && !contains(pending, id) && !contains(pending, "logoutAll") {
+        removing = id
+        ui.confirm("logoutConfirmed", nil, l10n("WebAuthorizations.Confirm.Revoke"))
+    }
+}
+on logoutConfirmed() {
+    if removing != "" && !contains(pending, removing) {
+        let hash = removing
+        removing = ""
+        pending = pending + [hash]
+        try {
+            if await webSessions.remove(hash) == true { removed = removed + [hash] }
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        pending = filter(pending, id => id != hash)
+    }
+}
+on logoutAllConfirmed() {
+    if !contains(pending, "logoutAll") {
+        pending = pending + ["logoutAll"]
+        try {
+            await webSessions.removeAll()
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        pending = filter(pending, id => id != "logoutAll")
+    }
+}
+
+component Session(s, separated, busy = false) {
+    ZStack(alignment: .bottomLeading) {
+        VStack(spacing: 0, alignment: .leading) {
+            HStack(spacing: 0, alignment: .top) {
+                Avatar(image: s.avatar, size: 16).margin(top: 2)
+                Label(text: peerTitle(s), role: .title).lineLimit(1).padding(leading: 4).grow()
+                Label(text: messageListDate(s.dateActive, now, nil, nil), role: .secondary).lineLimit(1).padding(leading: 8)
+            }
+            RichLabel(spans: [["text": s.domain], ["text": ", ", "tone": "secondary"], ["text": s.browser], ["text": ", ", "tone": "secondary"], ["text": s.platform]]).lineLimit(1).padding(top: 8)
+        }.justify(.start).padding(leading: rowInset, top: 12, trailing: rowInset).frame(height: 80).fillWidth()
+        if separated {
+            RowSeparator().margin(trailing: -rowInset)
+        }
+        HStack(spacing: 8) {
+            Label(text: s.ip + " ● " + s.region, role: .secondary).lineLimit(1).grow()
+            TextButton(title: l10n("WebAuthorizations.Logout"), size: 13, weight: .medium, color: "accent", loading: busy).id("logout-" + s.id).onTap { emit("logout", s.id) }
+        }.padding(leading: rowInset, trailing: rowInset - 4, bottom: 10).fillWidth()
+    }.fillWidth().id("session-" + s.id)
+}
+
+Surface(role: .page) {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            if data.ready {
+                let sessions = visibleSessions()
+                SettingsColumn {
+                    SectionGap()
+                    Card {
+                        ActionRow(title: l10n("WebAuthorizations.LogoutAll"), id: "logoutAll", color: "red", pending: contains(pending, "logoutAll")).onTap { if !contains(pending, "logoutAll") { ui.confirm("logoutAllConfirmed", nil, l10n("WebAuthorizations.Confirm.RevokeAll")) } }
+                    }
+                    Footer(text: l10n("WebAuthorizations.LogoutAll.Description"), tight: true)
+                    SectionGap()
+                    if count(sessions) > 0 {
+                        Header(text: l10n("WebAuthorizations.LoggedIn.Descrpiption"), tight: true)
+                    }
+                }
+                if count(sessions) > 0 {
+                    VStack(spacing: 0) {
+                        Card(trailing: 0) {
+                            List(spacing: 0) {
+                                for s, i in sessions key s.id {
+                                    Session(s: s, separated: i < count(sessions) - 1, busy: contains(pending, s.id))
+                                }
+                            }
+                        }
+                    }.padding(h: pageInset / 2).frame(maxWidth: 660).alignSelf(.center)
+                }
+            }
+            Spacer().frame(height: 20)
+        }.fillWidth().pixelCenter()
+    }.fillHeight()
+}

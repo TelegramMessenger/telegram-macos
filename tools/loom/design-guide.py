@@ -9,8 +9,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PRELUDE = "packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom"
+PRELUDE_FAMILIES = "packages/LoomTelegram/Sources/LoomTelegram/Resources/families"
 TEMPLATE = "tools/loom/design-guide.template.md"
 OUTPUT = "packages/LoomTelegram/Sources/LoomTelegram/Resources/design.md"
+GUIDELINES = "docs/loom/design/guidelines.md"
+SNIPPETS = "docs/loom/design/snippets.md"
 THEMES = "tools/loom/theme/themes.json"
 SCREENS = "packages/*/Sources/*/Loom/*.loom"
 
@@ -22,6 +25,15 @@ COLOR_CALL = re.compile(r'^color\(\s*(?:\.([A-Za-z][A-Za-z0-9]*)|"([A-Za-z][A-Za
 def read(path):
     with open(os.path.join(ROOT, path), encoding="utf-8") as f:
         return f.read()
+
+
+def read_prelude():
+    texts = [read(PRELUDE)]
+    families = os.path.join(ROOT, PRELUDE_FAMILIES)
+    for name in sorted(os.listdir(families)) if os.path.isdir(families) else []:
+        if name.endswith(".loom"):
+            texts.append(read(os.path.join(PRELUDE_FAMILIES, name)))
+    return "\n".join(texts)
 
 
 def strip_comments(text):
@@ -460,8 +472,22 @@ def screen_files():
     return files
 
 
+def embedded_doc(path):
+    lines = []
+    for line in read(path).split("\n"):
+        if re.match(r"^\s*!\[[^\]]*\]\([^)]*\)\s*$", line):
+            continue
+        if line.startswith("# ") and not lines:
+            continue
+        if line.startswith("## "):
+            line = "#" + line
+        line = re.sub(r"\[([^\]]+)\]\((?!https?:)[^)]*\)", r"\1", line)
+        lines.append(line)
+    return "\n".join(lines).strip("\n")
+
+
 def generate():
-    prelude = strip_comments(read(PRELUDE))
+    prelude = strip_comments(read_prelude())
     components = prelude_components(prelude)
     measure = Measure()
     texts = []
@@ -471,6 +497,8 @@ def generate():
         texts.append(text)
         measure.scan(text)
     sections = render(measure, texts, components)
+    sections["guidelines"] = embedded_doc(GUIDELINES)
+    sections["snippets"] = embedded_doc(SNIPPETS)
     template = read(TEMPLATE)
 
     def fill(m):

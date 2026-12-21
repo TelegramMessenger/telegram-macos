@@ -7,11 +7,11 @@ meta height = 300
 meta analytics = "chat.media_composer.price"
 
 import navigate
-import paidPrice
+import account
 import text
 import ui
 
-state maximum = 0 from paidPrice.maximum()
+state maximum = nil from account.config("stars_paid_post_amount_max")
 state amount = ""
 state resolved = false
 
@@ -19,13 +19,12 @@ func maximumPrice() = maximum ?? 10000
 func priceColor(price) = price > 0 && price <= maximumPrice() ? "text" : "red"
 
 component PaidPriceField(value) {
-    HStack(spacing: 6) {
+    InputCard(variant: .icon) {
         Media("lottie:star_currency_new").frame(width: 24, height: 20).accessibility(role: "none")
-        TextField(l10n("PaidMedia.Placeholder"), text: value)
-            .rich(["transforms": false, "digits": true, "selectOnShake": false]).id("amount").fillWidth().color(priceColor(text.digits(value) - 0))
+        RichTextField(placeholder: l10n("PaidMedia.Placeholder"), text: value, options: ["transforms": false, "digits": true, "selectOnShake": false], id: "amount", ink: priceColor(text.digits(value) - 0))
             .onChange { emit("input", "amount", value) }
             .onTap { emit("submit", "amount") }
-    }.padding(leading: 9, trailing: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10, curve: "continuous").margin(h: pageInset)
+    }.margin(h: pageInset)
 }
 
 on input(id, raw) {
@@ -65,13 +64,10 @@ on link(url) { if !resolved { navigate.link(url) } }
 on closeButton() {
     if !resolved {
         resolved = true
-        paidPrice.cancelled()
         ui.done()
     }
 }
 
-Screen {
-    Header(text: l10n("PaidMedia.Header"))
-    PaidPriceField(value: $amount)
-    Footer(text: l10n("PaidMedia.Info")).id("info")
+FormPage(sections: [["id": "price", "gap": 0, "header": l10n("PaidMedia.Header"), "footer": l10n("PaidMedia.Info"), "footerId": "info"]]) {
+    slot section(s) { PaidPriceField(value: $amount) }
 }

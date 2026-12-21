@@ -13,15 +13,6 @@ public struct RemoteAnimationManifest: Codable, Equatable {
         public var remote: Bool
         public var messageId: Int32
 
-        public init(name: String, ext: String = "tgs", sha256: String, size: Int64, remote: Bool, messageId: Int32) {
-            self.name = name
-            self.ext = ext
-            self.sha256 = sha256
-            self.size = size
-            self.remote = remote
-            self.messageId = messageId
-        }
-
         private enum CodingKeys: String, CodingKey {
             case name, ext, sha256, size, remote, messageId
         }
@@ -128,7 +119,7 @@ public struct RemoteAnimationManifest: Codable, Equatable {
     }
 }
 
-public func remoteResourceKey(name: String, ext: String) -> String {
+func remoteResourceKey(name: String, ext: String) -> String {
     return ext.isEmpty ? name : "\(name).\(ext)"
 }
 

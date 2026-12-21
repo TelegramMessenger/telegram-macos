@@ -7,18 +7,12 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("VideoPreload", "../VideoPreload"),
+    ("TelegramMedia", "../TelegramMedia"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
-    ("MediaFetchPolicy", "../MediaFetchPolicy"),
-    ("MediaFileSaving", "../MediaFileSaving"),
-    ("MessageUtils", "../MessageUtils"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("AudioPlayerCore", "../AudioPlayerCore"),
-    ("InlineMediaGrid", "../InlineMediaGrid"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
-    ("HiddenChatHooks", "../HiddenChatHooks"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
@@ -29,7 +23,6 @@ let package = Package(
         .library(name: "PeerMediaUI", targets: ["PeerMediaUI"]),
     ],
     dependencies: [
-        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -47,10 +40,13 @@ let package = Package(
             name: "PeerMediaUITests",
             dependencies: [
                 "PeerMediaUI",
+                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel", condition: nil),
-                .product(name: "MessageUtils", package: "MessageUtils", condition: nil),
-                .product(name: "rnoise", package: "rnoise"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             ],
             path: "Tests/PeerMediaUITests"),
     ]

@@ -1,0 +1,199 @@
+test "gift link table fixtures 1" {
+    expect(columnWidthFrom([]) == 20)
+    expect(columnWidthFrom([["height": 16, "width": 15], ["height": 16, "width": 23], ["height": 16, "width": 45], ["height": 16, "width": 29]]) == 65)
+    expect(columnWidthFrom([["height": 32, "width": 8], ["height": 64, "width": 10], ["height": 96, "width": 9], ["height": 64, "width": 10]]) == 30)
+    expect(columnWidthFrom([["height": 16, "width": 15], ["height": 16, "width": 23], ["height": 32, "width": 38], ["height": 16, "width": 29]]) == 58)
+    expect(columnWidthFrom([["height": 16, "width": 31], ["height": 16, "width": 15], ["height": 16, "width": 23], ["height": 16, "width": 45], ["height": 16, "width": 29]]) == 65)
+    expect(columnWidthFrom([["height": 64, "width": 12], ["height": 32, "width": 8], ["height": 64, "width": 10], ["height": 96, "width": 9], ["height": 64, "width": 10]]) == 32)
+    expect(columnWidthFrom([["height": 16, "width": 31], ["height": 16, "width": 15], ["height": 16, "width": 23], ["height": 32, "width": 38], ["height": 16, "width": 29]]) == 58)
+    expect(columnWidthFrom([["height": 0, "width": 0], ["height": 0, "width": 0]]) == 20)
+    expect(columnWidthFrom([["height": 16, "width": 16], ["height": 16, "width": 16], ["height": 16, "width": 26], ["height": 16, "width": 34], ["height": 16, "width": 33]]) == 54)
+    expect(columnWidthFrom([["height": 32, "width": 9], ["height": 48, "width": 9], ["height": 64, "width": 8], ["height": 80, "width": 13], ["height": 112, "width": 10]]) == 33)
+    expect(columnWidthFrom([["height": 16, "width": 479], ["height": 16, "width": 15], ["height": 16, "width": 29]]) == 499)
+    expect(columnWidthFrom([["height": 1040, "width": 13], ["height": 32, "width": 8], ["height": 64, "width": 10]]) == 33)
+    expect(columnWidthFrom([["height": 256, "width": 39], ["height": 16, "width": 15], ["height": 16, "width": 29]]) == 59)
+    expect(columnWidthFrom([["height": 80, "width": 112], ["height": 16, "width": 15], ["height": 16, "width": 29]]) == 132)
+    expect(columnWidthFrom([["height": 64, "width": 122], ["height": 16, "width": 15], ["height": 16, "width": 29]]) == 142)
+    expect(columnWidthFrom([["height": 48, "width": 177], ["height": 16, "width": 15], ["height": 16, "width": 29]]) == 197)
+    expect(columnWidthFrom([["height": 48, "width": 212], ["height": 16, "width": 15], ["height": 16, "width": 29]]) == 232)
+    expect(columnWidthFrom([["height": 32, "width": 357], ["height": 16, "width": 15], ["height": 16, "width": 29]]) == 377)
+    expect(columnWidthFrom([["height": 16, "width": 60], ["height": 16, "width": 26], ["height": 16, "width": 26], ["height": 16, "width": 26]]) == 80)
+    expect(columnWidthFrom([["height": 80, "width": 19], ["height": 32, "width": 13], ["height": 32, "width": 13], ["height": 32, "width": 13]]) == 39)
+    expect(columnWidthFrom([["height": 32, "width": 35], ["height": 16, "width": 26], ["height": 16, "width": 26], ["height": 16, "width": 26]]) == 55)
+    expect(abs(columnMaxWidth(60) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(60, 20, false) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(60, 20, true) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(60, 65, false) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(60, 65, true) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(60, 120, false) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(60, 120, true) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(60, 220, false) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(60, 220, true) - 0.0) <= 0.000000001)
+    expect(columnMaxWidth(120) == 40)
+    expect(valueMaxWidth(120, 20, false) == 40)
+    expect(valueMaxWidth(120, 20, true) == 15)
+    expect(abs(valueMaxWidth(120, 65, false) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(120, 65, true) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(120, 120, false) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(120, 120, true) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(120, 220, false) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(120, 220, true) - 0.0) <= 0.000000001)
+    expect(columnMaxWidth(240) == 120)
+    expect(valueMaxWidth(240, 20, false) == 160)
+    expect(valueMaxWidth(240, 20, true) == 135)
+    expect(valueMaxWidth(240, 65, false) == 115)
+    expect(valueMaxWidth(240, 65, true) == 90)
+    expect(valueMaxWidth(240, 120, false) == 60)
+    expect(valueMaxWidth(240, 120, true) == 35)
+    expect(abs(valueMaxWidth(240, 220, false) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(240, 220, true) - 0.0) <= 0.000000001)
+    expect(abs(columnMaxWidth(280) - 146.66666666666666) <= 0.000000001)
+    expect(valueMaxWidth(280, 20, false) == 200)
+}
+
+test "gift link table fixtures 2" {
+    expect(valueMaxWidth(280, 20, true) == 175)
+    expect(valueMaxWidth(280, 65, false) == 155)
+    expect(valueMaxWidth(280, 65, true) == 130)
+    expect(valueMaxWidth(280, 120, false) == 100)
+    expect(valueMaxWidth(280, 120, true) == 75)
+    expect(abs(valueMaxWidth(280, 220, false) - 0.0) <= 0.000000001)
+    expect(abs(valueMaxWidth(280, 220, true) - 0.0) <= 0.000000001)
+    expect(abs(columnMaxWidth(340) - 186.66666666666666) <= 0.000000001)
+    expect(valueMaxWidth(340, 20, false) == 260)
+    expect(valueMaxWidth(340, 20, true) == 235)
+    expect(valueMaxWidth(340, 65, false) == 215)
+    expect(valueMaxWidth(340, 65, true) == 190)
+    expect(valueMaxWidth(340, 120, false) == 160)
+    expect(valueMaxWidth(340, 120, true) == 135)
+    expect(valueMaxWidth(340, 220, false) == 60)
+    expect(valueMaxWidth(340, 220, true) == 35)
+    expect(columnMaxWidth(390) == 220)
+    expect(valueMaxWidth(390, 20, false) == 310)
+    expect(valueMaxWidth(390, 20, true) == 285)
+    expect(valueMaxWidth(390, 65, false) == 265)
+    expect(valueMaxWidth(390, 65, true) == 240)
+    expect(valueMaxWidth(390, 120, false) == 210)
+    expect(valueMaxWidth(390, 120, true) == 185)
+    expect(valueMaxWidth(390, 220, false) == 110)
+    expect(valueMaxWidth(390, 220, true) == 85)
+    expect(columnMaxWidth(600) == 360)
+    expect(valueMaxWidth(600, 20, false) == 520)
+    expect(valueMaxWidth(600, 20, true) == 495)
+    expect(valueMaxWidth(600, 65, false) == 475)
+    expect(valueMaxWidth(600, 65, true) == 450)
+    expect(valueMaxWidth(600, 120, false) == 420)
+    expect(valueMaxWidth(600, 120, true) == 395)
+    expect(valueMaxWidth(600, 220, false) == 320)
+    expect(valueMaxWidth(600, 220, true) == 295)
+    expect(rowHeight(16, 16) == 40)
+    expect(rowHeight(16, 32) == 56)
+    expect(rowHeight(16, 0) == 24)
+    expect(rowHeight(48, 16) == 72)
+}
+
+test "row padding preserves exact leftHeight + 8 total vertical margin" {
+    expect(rowPadTop(16) + rowPadBottom(16) == 24)
+    expect(rowPadTop(32) + rowPadBottom(32) == 40)
+    expect(rowPadTop(15) + rowPadBottom(15) == 23)
+    expect(rowPadTop(0) + rowPadBottom(0) == 8)
+    expect(titleHeightAt([["width": 31, "height": 16], ["width": 45, "height": 32]], 0) == 16)
+    expect(titleHeightAt([["width": 31, "height": 16], ["width": 45, "height": 32]], 1) == 32)
+    expect(titleHeightAt([], 0) == 16)
+}
+
+test "unused gift to current account shows link, rows, and applies on primary" {
+    set(viewportWidth: 340, data: [
+        "ready": true,
+        "linkBase": "t.me/giftcode/", "slug": "abc123",
+        "fromPeerId": "1", "toPeerId": "2", "accountPeerId": "2",
+        "isGiveaway": true, "messageId": 77, "months": 12,
+        "date": 1700000000, "usedDate": nil,
+        "from": ["id": "1", "title": "Telegram News", "avatar": "peer:1"],
+        "to": ["id": "2", "title": "Alice", "avatar": "peer:2"]
+    ])
+    handle("change", args: ["data"])
+    expect(state("button").title == "GiftLink.UseLink")
+    expect(element("star").frame.height == 100)
+    expect(element("star.scene").frame.height == 180)
+    expect(element("star.scene").frame.width == 340)
+    expect(element("star.scene").frame.y == element("star").frame.y - 40)
+    expect(element("header").frame.y == element("star").frame.y + 100)
+    expect(element("link").exists)
+    expect(element("rows").exists)
+    expect(!element("info").exists)
+    expect(contains(element("rows").text, "Telegram News"))
+    expect(contains(element("rows").text, "Alice"))
+    expect(contains(element("rows").text, "Telegram Premium 1 Year"))
+    expect(contains(element("rows").text, "Giveaway"))
+    expect(contains(element("rows").text, dateText(1700000000)))
+    tap("copy")
+    expectCall("ui.copy", count: 1)
+    handle("primary")
+    expectCall("boosts.applyGiftCode", count: 1)
+    expectCall("ui.confetti", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "used gift and no-recipient states update header, footer, and button" {
+    set(viewportWidth: 280, data: [
+        "ready": true,
+        "linkBase": "t.me/giftcode/", "slug": "xyz",
+        "fromPeerId": nil, "toPeerId": nil, "accountPeerId": "2",
+        "isGiveaway": false, "messageId": nil, "months": 6,
+        "date": 1704110400, "usedDate": nil,
+        "from": nil, "to": nil
+    ])
+    handle("change", args: ["data"])
+    expect(state("button").title == "GiftLink.UseLink")
+    expect(!element("link").exists)
+    expect(element("info").exists)
+    expect(contains(element("rows").text, "No Recipient"))
+    expect(contains(element("rows").text, "Telegram Premium for 6 months"))
+    handle("link", args: ["share"])
+    expectCall("ui.share", args: ["t.me/giftcode/xyz"], count: 1)
+
+    set(data: [
+        "ready": true,
+        "linkBase": "t.me/giftcode/", "slug": "xyz",
+        "fromPeerId": "1", "toPeerId": "2", "accountPeerId": "2",
+        "isGiveaway": true, "messageId": nil, "months": 3,
+        "date": 1699963200, "usedDate": 1700049600,
+        "from": ["id": "1", "title": "قناة تيليجرام", "avatar": "peer:1"],
+        "to": ["id": "2", "title": "أحمد", "avatar": "peer:2"]
+    ])
+    handle("change", args: ["data"])
+    expect(state("button").title == "Modal.OK")
+    expect(element("info").exists)
+    expect(contains(element("info").text, dateText(1700049600)))
+    expect(contains(element("rows").text, "قناة تيليجرام"))
+    handle("primary")
+    expectCall("boosts.applyGiftCode", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "detail titles are measured at 13 pt within the column limit and wrap when it is narrow" {
+    expect(titleSizes([], 180) == [])
+    expect(titleSizes(["", "From"], 180)[0].width == 0)
+    expect(titleSizes(["", "From"], 180)[0].height == 0)
+    expect(titleSizes(["", "From"], 180)[1].width > 0)
+    expect(titleSizes(["", "From"], 180)[1].height == 16)
+    expect(titleSizes(["Very Long Localized Gift Link Table Title"], 80)[0].height > 16)
+    expect(columnMaxWidth(340) == 340 / 1.5 - 40)
+    expect(columnMaxWidth(280) == 280 / 1.5 - 40)
+    expect(columnMaxWidth(30) == 0)
+}
+
+test "the screen builds its rows from the code, the account and the peers" {
+    set(code: ["slug": "abc", "fromPeerId": "1", "toPeerId": "9", "messagePeerId": "1", "messageId": 7, "date": 1700000000, "months": 3, "usedDate": nil, "isGiveaway": true],
+        me: ["id": "2"], prefix: "https://t.me/", people: [["id": "1", "title": "", "deleted": true, "avatar": "peer:1"]])
+    handle("change", args: ["people"])
+    expect(data.ready && data.linkBase == "t.me/giftcode/" && data.slug == "abc" && data.accountPeerId == "2" && data.messageId == 7)
+    expect(data.from == ["id": "1", "title": "Deleted Account", "avatar": "peer:1"] && data.to == nil)
+    expect(state("button").title == "Modal.OK")
+    handle("openMessage")
+    expectCall("navigate.lockdownMessage", args: ["1", 7], count: 1)
+    handle("openPeer", args: ["1"])
+    expectCall("navigate.peer", args: ["1"], count: 1)
+    expectCall("ui.done", count: 2)
+}

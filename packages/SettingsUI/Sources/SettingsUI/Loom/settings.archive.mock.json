@@ -1,0 +1,7 @@
+{
+  "state": {},
+  "scenarios": {
+    "on": {"state": {"settings": {"keepArchivedUnmuted": true, "keepArchivedFolders": true, "automaticallyArchiveAndMuteNonContacts": true}, "premium": true}},
+    "nonew": {"state": {"newChatsAvailable": false, "settings": {"keepArchivedUnmuted": false, "keepArchivedFolders": true, "automaticallyArchiveAndMuteNonContacts": false}}}
+  }
+}

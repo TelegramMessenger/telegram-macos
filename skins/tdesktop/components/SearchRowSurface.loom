@@ -1,0 +1,6 @@
+component SearchRowSurface(active = false, lit = false, trailingEdge = 0, divider = -1) {
+    ZStack(alignment: .bottomLeading) { content }
+        .background(active ? "listSelection" : lit ? "chatListHover" : "clear")
+        .hoverColor(active ? "listSelection" : "chatListHover")
+        .ripple(active ? "accentHighlight" : "track")
+}

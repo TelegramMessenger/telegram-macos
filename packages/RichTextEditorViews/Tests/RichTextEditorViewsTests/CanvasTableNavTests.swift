@@ -1,4 +1,3 @@
-#if canImport(AppKit)
 import XCTest
 import AppKit
 @testable import RichTextEditorViews
@@ -6,169 +5,145 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasTableNavTests: XCTestCase {
-    private func cell(_ id: String, _ text: String) -> Cell {
-        Cell(id: BlockID(id), blocks: [.paragraph(ParagraphBlock(id: BlockID(id + "p"), runs: [TextRun(text: text)]))])
-    }
-    private func canvas() -> DocumentCanvasView {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(TableBlock(id: BlockID("t"),
-            columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-            rows: [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])]))], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 300); v.layoutSubtreeIfNeeded()
-        return v
+    private func table(_ id: String = "t", twoRows: Bool = false) -> Block {
+        var rows = [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])]
+        if twoRows { rows.append(Row(id: BlockID("r1"), cells: [cell("c", "Gamma"), cell("d", "Delta")])) }
+        return .table(TableBlock(id: BlockID(id), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)], rows: rows))
     }
 
-    func test_rightAtEndOfCellA_entersCellB() {
-        let v = canvas()
-        let rA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let rB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        let endOfA = rA.globalStart + rA.length
-        let next = v.nextTextPosition(after: endOfA)
-        XCTAssertEqual(next, rB.globalStart)
+    private func canvas2x2() -> DocumentCanvasSession {
+        makeCanvas([para("top", "Top"), table(twoRows: true), para("bot", "Bot")], width: 320, height: 700)
     }
 
-    func test_leftAtStartOfCellB_returnsToCellAEnd() {
-        let v = canvas()
-        let rA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let rB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        let prev = v.prevTextPosition(before: rB.globalStart)
-        XCTAssertEqual(prev, rA.globalStart + rA.length)
-    }
-
-    // A 2-row 2-column table with a paragraph above ("Top") and below ("Bot").
-    // (0,0)"Alpha"(ap) (0,1)"Beta"(bp) / (1,0)"Gamma"(cp) (1,1)"Delta"(dp).
-    private func canvas2x2() -> DocumentCanvasView {
-        let v = DocumentCanvasView()
-        v.setBlocks([
-            .paragraph(ParagraphBlock(id: BlockID("top"), runs: [TextRun(text: "Top")])),
-            .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [
-                    Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")]),
-                    Row(id: BlockID("r1"), cells: [cell("c", "Gamma"), cell("d", "Delta")]),
-                ])),
-            .paragraph(ParagraphBlock(id: BlockID("bot"), runs: [TextRun(text: "Bot")])),
-        ], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 700); v.layoutSubtreeIfNeeded()
-        return v
-    }
-    private func ref(_ v: DocumentCanvasView, at pos: Int) -> TextNodeRef? {
+    private func ref(_ v: DocumentCanvasSession, at pos: Int) -> TextNodeRef? {
         v.leafRegion(containingGlobal: pos)?.region.ref
     }
 
-    // Correction 1: Backspace at a cell's first-paragraph start moves to the previous cell (no delete).
-    func test_backspaceAtCellBStart_movesToPrevCell_noDelete() {
-        let v = canvas()   // 1-row 2-col table (Alpha|Beta)
-        let rA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let rB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        let sizeBefore = v.documentSizeValue
-        v.selectedGlobalRange = (rB.globalStart, rB.globalStart)
-        v.performDeleteBackward()
-        XCTAssertEqual(v.documentSizeValue, sizeBefore, "nothing deleted")
-        XCTAssertEqual(v.head, rA.globalStart + rA.length, "caret moved to end of the previous cell")
-        XCTAssertEqual(v.anchor, v.head)
+    func test_horizontalVerticalAndSelectionGeometryInTable() {
+        let v = makeCanvas([table()], width: 320, height: 300)
+        let rA = region(v, .paragraph(BlockID("ap")))!, rB = region(v, .paragraph(BlockID("bp")))!
+        XCTAssertEqual(v.nextTextPosition(after: rA.globalStart + rA.length), rB.globalStart)
+        XCTAssertEqual(v.prevTextPosition(before: rB.globalStart), rA.globalStart + rA.length)
+        XCTAssertNotNil(v.leafRegion(containingGlobal: v.verticalPosition(from: rA.globalStart + 2, down: false)))
+
+        XCTAssertEqual(ref(v, at: v.closestGlobalPosition(to: CGPoint(x: rB.canvasOrigin.x + 2, y: rB.canvasOrigin.y + 2))), .paragraph(BlockID("bp")))
+        XCTAssertFalse(v.selectionRects(globalFrom: rA.globalStart, globalTo: rA.globalStart + rA.length).isEmpty)
+        XCTAssertGreaterThan(v.caretRect(forGlobal: rB.globalStart).minX, rB.canvasOrigin.x - 1)
+        let cross = v.selectionRects(globalFrom: rA.globalStart + 2, globalTo: rB.globalStart + 2)
+        XCTAssertTrue(cross.contains { $0.minX < rB.canvasOrigin.x - 1 } && cross.contains { $0.maxX > rB.canvasOrigin.x - 1 })
+        XCTAssertNotNil(v.leafRegion(containingGlobal: v.closestGlobalPosition(to: CGPoint(x: rB.canvasOrigin.x - 2, y: rB.canvasOrigin.y + 2))))
+        XCTAssertNotNil(v.leafRegion(containingGlobal: v.closestGlobalPosition(to: CGPoint(x: rA.canvasOrigin.x + 2, y: v.bounds.height - 1))))
+
+        let v2 = canvas2x2()
+        let top = region(v2, .paragraph(BlockID("top")))!, a = region(v2, .paragraph(BlockID("ap")))!, c = region(v2, .paragraph(BlockID("cp")))!
+        XCTAssertEqual(ref(v2, at: v2.verticalPosition(from: c.globalStart + 2, down: false)), .paragraph(BlockID("ap")))
+        XCTAssertEqual(ref(v2, at: v2.verticalPosition(from: a.globalStart + 2, down: false)), .paragraph(BlockID("top")))
+        XCTAssertEqual(ref(v2, at: v2.verticalPosition(from: a.globalStart + 2, down: true)), .paragraph(BlockID("cp")))
+        XCTAssertEqual(ref(v2, at: v2.verticalPosition(from: c.globalStart + 2, down: true)), .paragraph(BlockID("bot")))
+        v2.setCaret(global: top.globalStart); v2.moveDown(nil)
+        XCTAssertEqual(ref(v2, at: v2.head), .paragraph(BlockID("ap")))
     }
 
-    // Correction 1 edge: Backspace at the table's FIRST cell start is a no-op (no previous cell).
-    func test_backspaceAtFirstCellStart_isNoOp() {
-        let v = canvas()
-        let rA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        v.selectedGlobalRange = (rA.globalStart, rA.globalStart)
-        v.performDeleteBackward()
-        XCTAssertEqual(v.head, rA.globalStart, "caret stays — no previous cell to move to")
-    }
+    func test_backspaceBoundariesAcrossCellsAndSurroundingBlocks() throws {
+        let v1 = makeCanvas([table()], width: 320, height: 300)
+        let rA = region(v1, .paragraph(BlockID("ap")))!, rB = region(v1, .paragraph(BlockID("bp")))!
+        let size1 = v1.documentSizeValue
+        v1.setCaret(global: rA.globalStart); v1.performDeleteBackward()
+        XCTAssertEqual(v1.head, rA.globalStart)
+        v1.setCaret(global: rB.globalStart); v1.performDeleteBackward()
+        XCTAssertEqual(v1.documentSizeValue, size1)
+        XCTAssertEqual(v1.head, rA.globalStart + rA.length)
 
-    // Correction 2: Up in a 2nd-row cell moves to the cell above (same column), not above the table.
-    func test_upInSecondRowCell_movesToCellAbove() {
-        let v = canvas2x2()
-        let rC = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("cp")) }!   // (1,0) "Gamma"
-        let up = v.verticalPosition(from: rC.globalStart + 2, down: false)
-        XCTAssertEqual(ref(v, at: up), .paragraph(BlockID("ap")), "Up lands in the cell above (0,0), not above the table")
-    }
+        let v2 = canvas2x2()
+        let top = region(v2, .paragraph(BlockID("top")))!, ap = region(v2, .paragraph(BlockID("ap")))!
+        let bp = region(v2, .paragraph(BlockID("bp")))!, cp = region(v2, .paragraph(BlockID("cp")))!, bot = region(v2, .paragraph(BlockID("bot")))!
+        let dp = region(v2, .paragraph(BlockID("dp")))!
+        let size2 = v2.documentSizeValue
+        for (start, expected) in [
+            (cp.globalStart, bp.globalStart + bp.length),
+            (ap.globalStart, top.globalStart + top.length),
+            (bot.globalStart, dp.globalStart + dp.length),
+        ] {
+            v2.setCaret(global: start); v2.performDeleteBackward()
+            XCTAssertEqual(v2.documentSizeValue, size2)
+            XCTAssertEqual(v2.head, expected)
+            XCTAssertNotNil(v2.leafRegion(containingGlobal: v2.head))
+        }
+        v2.commitText("X")
+        guard case .table(let model) = (v2.boxes[1] as! TableBlockBox).currentBlock(),
+              case .paragraph(let last) = model.rows[1].cells[1].blocks[0] else { return XCTFail() }
+        XCTAssertEqual(last.text, "DeltaX")
 
-    // Correction 2 edge: Up in a top-row cell (no cell above) escapes to the text above the table.
-    func test_upInFirstRowCell_escapesAboveTable() {
-        let v = canvas2x2()
-        let rA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!   // (0,0) "Alpha"
-        let up = v.verticalPosition(from: rA.globalStart + 2, down: false)
-        XCTAssertEqual(ref(v, at: up), .paragraph(BlockID("top")), "Up from the top row escapes above the table")
-    }
-
-    // Correction 2 (symmetric): Down in a 1st-row cell moves to the cell below.
-    func test_downInFirstRowCell_movesToCellBelow() {
-        let v = canvas2x2()
-        let rA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!   // (0,0) "Alpha"
-        let down = v.verticalPosition(from: rA.globalStart + 2, down: true)
-        XCTAssertEqual(ref(v, at: down), .paragraph(BlockID("cp")), "Down lands in the cell below (1,0)")
-    }
-
-    // Correction 2 edge: Down in a bottom-row cell (no cell below) escapes to the text below the table.
-    func test_downInLastRowCell_escapesBelowTable() {
-        let v = canvas2x2()
-        let rC = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("cp")) }!   // (1,0) "Gamma"
-        let down = v.verticalPosition(from: rC.globalStart + 2, down: true)
-        XCTAssertEqual(ref(v, at: down), .paragraph(BlockID("bot")), "Down from the bottom row escapes below the table")
-    }
-
-    // Down from the paragraph ABOVE the table lands in the first cell — not a structural left-edge gap.
-    func test_downFromParagraphAboveTable_landsInFirstCell() {
-        let v = canvas2x2()
-        let top = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("top")) }!
-        v.selectedGlobalRange = (top.globalStart, top.globalStart)   // in "Top"
-        v.moveDown(nil)
-        XCTAssertEqual(ref(v, at: v.head), .paragraph(BlockID("ap")),
-                       "Down lands in the table's first cell (0,0), not on a gap before the table")
-    }
-
-    // Correction 1: Backspace at (1,0) start moves to the previous row's LAST cell (row-major chain).
-    func test_backspaceAtRowStartCell_movesToPreviousRowLastCell() {
-        let v = canvas2x2()
-        let bp = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!   // (0,1) "Beta"
-        let cp = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("cp")) }!   // (1,0) "Gamma"
-        let sizeBefore = v.documentSizeValue
-        v.selectedGlobalRange = (cp.globalStart, cp.globalStart)
-        v.performDeleteBackward()
-        XCTAssertEqual(v.documentSizeValue, sizeBefore, "nothing deleted")
-        XCTAssertEqual(v.head, bp.globalStart + bp.length, "moved to (0,1) end — previous cell row-major")
-    }
-
-    // Backspace at the FIRST cell with a block above moves to the END of that block (exits the table
-    // upward), without deleting.
-    func test_backspaceAtFirstCellStart_withBlockAbove_movesToBlockBeforeEnd() {
-        let v = canvas2x2()   // "Top" sits above the table
-        let top = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("top")) }!
-        let ap = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!   // (0,0)
-        let sizeBefore = v.documentSizeValue
-        v.selectedGlobalRange = (ap.globalStart, ap.globalStart)
-        v.performDeleteBackward()
-        XCTAssertEqual(v.documentSizeValue, sizeBefore, "nothing deleted")
-        XCTAssertEqual(v.head, top.globalStart + top.length, "moved to the end of the block before the table")
-    }
-
-    // Backspace at the first cell when the block before the table is an IMAGE → its caption end.
-    func test_backspaceAtFirstCellStart_withImageBefore_movesToCaptionEnd() throws {
-        let v = DocumentCanvasView()
-        v.setModelBlocks([
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", naturalSize: Size2D(width: 80, height: 50),
-                              caption: [TextRun(text: "Cap")])),
-            .core(.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 140), ColumnSpec(width: 140)],
-                rows: [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])]))),
+        let vm = DocumentCanvasSession()
+        vm.setModelBlocks([
+            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])),
+            .core(table()),
         ], width: 340)
-        v.frame = CGRect(x: 0, y: 0, width: 340, height: 500); v.layoutSubtreeIfNeeded()
-        let imageBox = try XCTUnwrap(v.boxes.first { $0 is MediaBlockBox })
-        let ap = try XCTUnwrap(v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) })
-        let sizeBefore = v.documentSizeValue
-        v.selectedGlobalRange = (ap.globalStart, ap.globalStart)
-        v.performDeleteBackward()
-        XCTAssertEqual(v.documentSizeValue, sizeBefore, "nothing deleted")
-        XCTAssertEqual(v.head, imageBox.textStart + imageBox.textLength, "moved to the image's caption end")
+        vm.frame = CGRect(x: 0, y: 0, width: 340, height: 500); vm.layoutSubtreeIfNeeded()
+        let img = try XCTUnwrap(vm.boxes.first { $0 is MediaBlockBox })
+        let apM = try XCTUnwrap(region(vm, .paragraph(BlockID("ap"))))
+        vm.setCaret(global: apM.globalStart); vm.performDeleteBackward()
+        XCTAssertEqual(vm.head, img.textStart + img.textLength)
     }
 
-    // Correction 2 edge: Up from the only row when the table is the FIRST block lands in a real region.
-    func test_upInOnlyRowCell_tableIsFirstBlock_landsInRealRegion() {
-        let v = canvas()   // table-only, single row
-        let rA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let up = v.verticalPosition(from: rA.globalStart + 2, down: false)
-        XCTAssertNotNil(v.leafRegion(containingGlobal: up), "Up with nothing above lands in a real region (no gap/crash)")
+    func test_tabNavigationAndExitTargets() throws {
+        let vOnly = makeCanvas([table()], width: 340, height: 400)
+        let rA = region(vOnly, .paragraph(BlockID("ap")))!, rB = region(vOnly, .paragraph(BlockID("bp")))!
+        vOnly.setCaret(global: rA.globalStart + 1); vOnly.moveToCell(forward: true)
+        XCTAssertEqual(vOnly.head, rB.globalStart)
+        vOnly.setCaret(global: rB.globalStart + 1); vOnly.moveToCell(forward: false)
+        XCTAssertEqual(vOnly.head, rA.globalStart)
+        vOnly.setCaret(global: rB.globalStart + 1); let before = vOnly.head; vOnly.moveToCell(forward: true)
+        XCTAssertEqual(vOnly.head, before)
+
+        let vAfter = makeCanvas([table(), para("after", "After")], width: 340, height: 400)
+        vAfter.setCaret(global: region(vAfter, .paragraph(BlockID("bp")))!.globalStart + 1)
+        vAfter.moveToCell(forward: true)
+        XCTAssertEqual(vAfter.head, region(vAfter, .paragraph(BlockID("after")))!.globalStart)
+        XCTAssertEqual((vAfter.boxes[0] as! TableBlockBox).rowCount, 1)
+
+        let vImg = DocumentCanvasSession()
+        vImg.setModelBlocks([.core(table()), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 340)
+        vImg.frame = CGRect(x: 0, y: 0, width: 340, height: 500); vImg.layoutSubtreeIfNeeded()
+        vImg.setCaret(global: region(vImg, .paragraph(BlockID("bp")))!.globalStart + 1)
+        vImg.moveToCell(forward: true)
+        XCTAssertEqual(vImg.head, try XCTUnwrap(vImg.boxes.first { $0 is MediaBlockBox }).nodeStart)
+
+        let t2: Block = .table(TableBlock(id: BlockID("t2"), columns: [ColumnSpec(width: 140), ColumnSpec(width: 140)],
+                                          rows: [Row(id: BlockID("r1"), cells: [cell("c", "Gamma"), cell("d", "Delta")])]))
+        let vTwo = makeCanvas([table("t1"), t2], width: 340, height: 600)
+        vTwo.setCaret(global: region(vTwo, .paragraph(BlockID("bp")))!.globalStart + 1)
+        vTwo.moveToCell(forward: true)
+        XCTAssertEqual(vTwo.head, region(vTwo, .paragraph(BlockID("cp")))!.globalStart)
+    }
+
+    func test_tableBoundarySelectionsDeletionsAndEdgeTyping() {
+        let vStraddle = makeCanvas([para("top", "Top"), table(), para("bot", "Bot")], width: 320, height: 500)
+        vStraddle.selectedGlobalRange = (2, region(vStraddle, .paragraph(BlockID("ap")))!.globalStart + 2)
+        vStraddle.performDeleteBackward()
+        XCTAssertTrue(hasTable(vStraddle)); XCTAssertEqual(vStraddle.currentBlocks().count, 3)
+
+        let vAll = makeCanvas([para("top", "Top"), table(), para("bot", "Bot")], width: 320, height: 500)
+        vAll.selectedGlobalRange = (0, vAll.documentSizeValue); vAll.performDeleteBackward()
+        XCTAssertFalse(hasTable(vAll))
+
+        let vSpan = makeCanvas([para("top", "Top"), table(), para("bot", "Bot")], width: 320, height: 500)
+        vSpan.selectedGlobalRange = (region(vSpan, .paragraph(BlockID("top")))!.globalStart + 1,
+                                     region(vSpan, .paragraph(BlockID("bot")))!.globalStart + 1)
+        vSpan.performDeleteBackward()
+        XCTAssertFalse(hasTable(vSpan))
+        XCTAssertEqual(vSpan.currentParagraphs().first?.text, "Tot")
+
+        let vLead = makeCanvas([table(), para("bot", "Bot")], width: 320, height: 500)
+        vLead.setCaret(global: 0); vLead.commitText("X")
+        guard case .table(let m1) = (vLead.boxes[0] as! TableBlockBox).currentBlock(),
+              case .paragraph(let p1) = m1.rows[0].cells[0].blocks[0] else { return XCTFail() }
+        XCTAssertEqual(p1.text, "XAlpha")
+
+        let vTrail = makeCanvas([para("top", "Top"), table()], width: 320, height: 500)
+        vTrail.setCaret(global: vTrail.documentSizeValue); vTrail.commitText("Y")
+        guard case .table(let m2) = (vTrail.boxes[1] as! TableBlockBox).currentBlock(),
+              case .paragraph(let p2) = m2.rows[0].cells[1].blocks[0] else { return XCTFail() }
+        XCTAssertEqual(p2.text, "YBeta")
     }
 }
-#endif

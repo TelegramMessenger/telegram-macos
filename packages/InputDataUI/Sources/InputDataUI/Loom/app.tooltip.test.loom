@@ -1,0 +1,64 @@
+test "a plain tooltip shows its text in a glass bubble without a button" {
+    set(text: "Hold to record voice.", shown: true, box: ["width": 180, "height": 37.34])
+    expect(element("text").exists == true)
+    expect(element("bubble").exists == true)
+    expect(element("button").exists == false)
+}
+
+test "the arrow follows the anchor and stays clear of the rounded corners" {
+    expect(tailCenter(200, 14, 0) == 100)
+    expect(tailCenter(200, 14, -40) == 60)
+    expect(tailCenter(200, 14, -97) == 14 + tailWidth() / 2)
+    expect(tailCenter(200, 14, 400) == 200 - 14 - tailWidth() / 2)
+    expect(tailCenter(50, 14, -15) == 25)
+}
+
+test "the bubble radius is a capsule for one line and 14 for more" {
+    set(box: ["width": 180, "height": 26 + tailHeight()])
+    expect(radius() == 13)
+    set(box: ["width": 180, "height": 60 + tailHeight()])
+    expect(radius() == 14)
+}
+
+test "the outline is one closed shape from the top edge through the tail" {
+    expect(startsWith(outline(100, 40, 10, 50), "M10 0 L90 0 C"))
+    expect(contains(outline(100, 40, 10, 50), "L52.83 38.83 C51.27 40.39 48.73 40.39 47.17 38.83"))
+    expect(endsWith(outline(100, 40, 10, 50), "Z"))
+}
+
+test "alignment maps legacy left and right to natural and trailing" {
+    set(align: "left")
+    expect(textAlignment() == "natural")
+    set(align: "right")
+    expect(textAlignment() == "trailing")
+    set(align: "center")
+    expect(textAlignment() == "center")
+}
+
+test "the button and links report to the host" {
+    set(text: "Messages auto-delete in 1 day.", button: "Undo", shown: true)
+    expect(element("button").exists == true)
+    tap("button")
+    expectEvent("button")
+}
+
+test "markdown and spans are read only when asked" {
+    set(text: "Added to [Saved](tg://saved).", markdown: true, shown: true)
+    expect(element("text").exists == true)
+    set(markdown: false, spans: [["text": "Bold", "weight": "bold"], ["text": " link", "link": "0"]])
+    expect(element("text").exists == true)
+}
+
+test "the tooltip sits the gap above its anchor, centred and kept off the window sides" {
+    handle("place", args: [["midX": 300, "maxY": 100, "offset": 0, "pointer": 300, "windowWidth": 800, "scale": 2], 120])
+    expect(state("placement").x == 240 && state("placement").y == 104)
+    expect(state("anchorShift") == 0)
+    handle("place", args: [["midX": 20, "maxY": 100, "offset": 3, "pointer": 20, "windowWidth": 800, "scale": 2], 120])
+    expect(state("placement").x == 10 && state("placement").y == 107)
+    expect(state("anchorShift") == -50)
+    handle("place", args: [["midX": 790, "maxY": 100, "offset": 0, "pointer": 700, "windowWidth": 800, "scale": 2], 120])
+    expect(state("placement").x == 670)
+    expect(state("anchorShift") == 700 - 670 - 60)
+    handle("place", args: [["midX": 300.3, "maxY": 100, "offset": 0, "pointer": 300.3, "windowWidth": 800, "scale": 2], 121])
+    expect(state("placement").x == 239.5)
+}

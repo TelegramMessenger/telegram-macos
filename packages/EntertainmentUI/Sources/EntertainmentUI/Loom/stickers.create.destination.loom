@@ -1,0 +1,21 @@
+import packRules from "./stickers.pack.rules.loom"
+
+state output = nil
+
+func destinationChoice(action, hasChat, busy, items) = action == "send" ? (hasChat ? action : nil)
+    : busy ? nil
+    : action == "existingPack" ? (items == nil ? nil : packRules.packFull(items) ? "fullPack" : action)
+    : action == "favorites" || action == "newPack" ? action : nil
+
+func destinationFeedback(result, title, premiumLimit) = result == "favoriteAdded"
+    ? ["close": true, "text": l10n("Chat.Context.Sticker.AddedToFavorites")]
+    : result == "favoriteLimit"
+        ? ["close": true, "premium": true, "title": l10n("Chat.Context.FavoriteStickers.Limit.Title"), "text": l10n("Chat.Context.FavoriteStickers.Limit.Info", str(premiumLimit))]
+    : result == "packAdded" ? ["text": l10n("StickerPack.Editing.StickerAdded", title)]
+    : result == "fullPack" ? ["text": l10n("StickerPack.Editing.SetFull")]
+    : ["text": l10n("UnknownError")]
+
+on choose(action, hasChat, busy, items) { output = destinationChoice(action, hasChat, busy, items) }
+on feedback(result, title, premiumLimit) { output = destinationFeedback(result, title, premiumLimit) }
+
+Spacer()

@@ -1,42 +1,14 @@
-import Cocoa
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import AVKit
 import SwiftSignalKit
 import MediaPlayerCore
 import Postbox
 import TelegramCore
-import Localization
-import TelegramTheme
-import TelegramContext
-import TelegramUtils
-import ChatModeTypes
-import ChatHistoryModel
-import LocalAnimations
-import TelegramMediaImages
-import MediaFetchPolicy
-import MediaFileSaving
-import MessageUtils
-import ColorPalette
-import InAppSettings
-import FoundationUtils
-import ObjcUtils
 
- public enum PictureInPictureControlMode {
+public enum PictureInPictureControlMode {
     case normal
     case pip
 }
-
-public protocol PictureInPictureControl {
-    func pause()
-    func play()
-    func didExit()
-    func isPlaying() -> Bool
-    var view: NSView { get }
-    var isPictureInPicture: Bool { get }
-    
-    func setMode(_ mode: PictureInPictureControlMode, animated: Bool)
-}
-
 
 private final class PictureInPictureContentView: NSView {
     private weak var __window: Window?
@@ -49,58 +21,43 @@ private final class PictureInPictureContentView: NSView {
         if #available(macOS 10.15, *) {
             layer?.cornerCurve = .continuous
         }
-        autoresizesSubviews = true
     }
 
     required init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override var isFlipped: Bool {
-        return true
-    }
+    override var isFlipped: Bool { true }
 
-    override var window: NSWindow? {
-        return __window
-    }
+    override var window: NSWindow? { __window }
 
-    override var mouseDownCanMoveWindow: Bool {
-        return true
-    }
+    override var mouseDownCanMoveWindow: Bool { true }
 
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        return true
-    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
     private let saver: WindowSaver
     fileprivate let __window: Window
-    fileprivate let control: PictureInPictureControl
-    private var rect:NSRect
+    fileprivate let control: SVideoController
+    private var videoSize: NSSize
     private let restoreRect: NSRect
     private var isQuarterTurn: Bool = false
     private let rotateDisposable = MetaDisposable()
     fileprivate var forcePaused: Bool = false
     fileprivate let item: MGalleryItem
-    fileprivate weak var _delegate: InteractionContentViewProtocol?
-    fileprivate let _contentInteractions:(any GalleryContentInteractions)?
-    fileprivate let _type: GalleryAppearType
     fileprivate let viewer: GalleryViewer
-    fileprivate var eventLocalMonitor: Any?
-    fileprivate var eventGlobalMonitor: Any?
+    fileprivate var eventLocalMonitor: PlatformObservation?
+    fileprivate var eventGlobalMonitor: PlatformObservation?
     private var hideAnimated: Bool = true
     private let lookAtMessageDisposable = MetaDisposable()
-    public init(_ control: PictureInPictureControl, item: MGalleryItem, viewer: GalleryViewer, origin:NSPoint, delegate:InteractionContentViewProtocol? = nil, contentInteractions:(any GalleryContentInteractions)? = nil, type: GalleryAppearType) {
+    init(_ control: SVideoController, item: MGalleryItem, viewer: GalleryViewer, origin: NSPoint) {
         self.viewer = viewer
-        self._delegate = delegate
-        self._contentInteractions = contentInteractions
-        self._type = type
         self.control = control
         let minSize = control.view.frame.size.aspectFilled(NSMakeSize(120, 120))
         let size = item.notFittedSize.aspectFilled(NSMakeSize(250, 250)).aspectFilled(minSize)
         let newRect = NSMakeRect(origin.x, origin.y, size.width, size.height)
-        self.rect = newRect
+        self.videoSize = size
         self.restoreRect = NSMakeRect(origin.x, origin.y, control.view.frame.width, control.view.frame.height)
         self.item = item
         __window = Window(contentRect: newRect, styleMask: [.resizable], backing: .buffered, defer: true)
@@ -111,71 +68,54 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
 
         self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary];
 
-        
-        
         let view = PictureInPictureContentView(frame: bounds, window: __window)
         self.contentView = view
-        
+
         self.contentView?.layer?.cornerRadius = 4;
 
         self.backgroundColor = .clear;
         control.view.frame = NSMakeRect(0, 0, newRect.width, newRect.height)
-        
-
-        control.view.setFrameOrigin(0, 0)
         contentView?.addSubview(control.view)
-        
-        
-        __window.set(mouseHandler: { event -> KeyHandlerResult in
-            NSCursor.arrow.set()
-            return .invoked
-        }, with: self, for: .mouseMoved, priority: .low)
-        
-        __window.set(mouseHandler: { event -> KeyHandlerResult in
-            NSCursor.arrow.set()
-            return .invoked
-        }, with: self, for: .mouseEntered, priority: .low)
-        
+
+        let cursorEvents: [NSEvent.EventType] = [.mouseMoved, .mouseEntered]
+        for event in cursorEvents {
+            __window.set(mouseHandler: { _ in
+                Platform.current.cursor.set(.arrow)
+                return .invoked
+            }, with: self, for: event, priority: .low)
+        }
+
         __window.set(mouseHandler: { event -> KeyHandlerResult in
             return .invoked
         }, with: self, for: .mouseExited, priority: .low)
-        
-        
+
         __window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
             if event.clickCount == 2, let strongSelf = self {
                 let inner = strongSelf.control.view.convert(event.locationInWindow, from: nil)                
-                if NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == strongSelf.windowNumber, strongSelf.control.view.hitTest(inner) is MediaPlayerView {
+                if NSWindow.windowNumber(at: Platform.current.input.mouseLocation, belowWindowWithWindowNumber: 0) == strongSelf.windowNumber, strongSelf.control.view.hitTest(inner) is MediaPlayerView {
                     strongSelf.hide()
                 }
             }
             return .invoked
         }, with: self, for: .leftMouseDown, priority: .low)
-        
-        
+
         __window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
             self?.findAndMoveToCorner()
             return .rejected
         }, with: self, for: .leftMouseUp, priority: .low)
-        
-        
+
         self.level = .modalPanel
         self.isMovableByWindowBackground = true
 
-        NotificationCenter.default.addObserver(self, selector: #selector(windowDidResized(_:)), name: NSWindow.didResizeNotification, object: self)
-
-        
-        
-        eventLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .mouseEntered, .mouseExited, .leftMouseDown, .leftMouseUp], handler: { [weak self] event in
-            guard let `self` = self else {return event}
-            self.__window.sendEvent(event)
+        let trackedEvents: NSEvent.EventTypeMask = [.mouseMoved, .mouseEntered, .mouseExited, .leftMouseDown, .leftMouseUp]
+        let forwardEvent: (NSEvent) -> Void = { [weak self] event in
+            self?.__window.sendEvent(event)
+        }
+        eventLocalMonitor = Platform.current.input.monitorLocal(matching: trackedEvents, handler: { event in
+            forwardEvent(event)
             return event
         })
-        
-        eventGlobalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .mouseEntered, .mouseExited, .leftMouseDown, .leftMouseUp], handler: { [weak self] event in
-                guard let `self` = self else {return}
-                self.__window.sendEvent(event)
-            })
-
+        eventGlobalMonitor = Platform.current.input.monitorGlobal(matching: trackedEvents, handler: forwardEvent)
 
         if let message = item.entry.message {
             let messageView = item.context.account.postbox.messageView(message.id) |> deliverOnMainQueue
@@ -186,54 +126,39 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
                 }
             }))
         }
-        
+
         rotateDisposable.set((item.rotate.get() |> deliverOnMainQueue).start(next: { [weak self] orientation in
             self?.updateQuarterTurn(orientation?.isQuarterTurn == true)
         }))
 
-        self.control.setMode(.pip, animated: true)
+        self.control.setMode(.pip)
     }
-    
+
     private func updateQuarterTurn(_ quarter: Bool) {
-        guard quarter != isQuarterTurn else {
-            return
-        }
+        guard quarter != isQuarterTurn else { return }
         isQuarterTurn = quarter
-        rect = NSMakeRect(rect.minX, rect.minY, rect.height, rect.width)
-        guard isVisible, let screen = NSScreen.main else {
-            return
-        }
-        let savedRect = NSMakeSize(screen.frame.width * 0.3, screen.frame.width * 0.3)
-        self.aspectRatio = self.rect.size.fitted(savedRect)
-        self.minSize = self.rect.size.aspectFitted(savedRect).aspectFilled(NSMakeSize(120, 120))
-        self.maxSize = self.rect.size.aspectFitted(screen.frame.size)
+        videoSize = NSMakeSize(videoSize.height, videoSize.width)
+        guard isVisible, let screen = Platform.current.screens.main else { return }
+        updateSizeLimits(for: screen)
         let current = self.frame
         let size = NSMakeSize(current.height, current.width)
         let origin = NSMakePoint(current.midX - size.width / 2, current.midY - size.height / 2)
         self.setFrame(NSMakeRect(origin.x, origin.y, size.width, size.height), display: true, animate: true)
     }
 
-    public func hide() {
-        
-
-        
+    func hide() {
         if hideAnimated {
             contentView?._change(opacity: 0, animated: true, duration: 0.1, timingFunction: .linear)
             setFrame(NSMakeRect(frame.minX + (frame.width - 0) / 2, frame.minY + (frame.height - 0) / 2, 0, 0), display: true, animate: true)
         }
-        
+
         orderOut(nil)
-        window = nil
         __window.removeAllHandlers(for: self)
-        if let monitor = eventLocalMonitor {
-            NSEvent.removeMonitor(monitor)
-        }
-        if let monitor = eventGlobalMonitor {
-            NSEvent.removeMonitor(monitor)
-        }
+        eventLocalMonitor?.cancel()
+        eventGlobalMonitor?.cancel()
     }
 
-    public override func orderOut(_ sender: Any?) {
+    override func orderOut(_ sender: Any?) {
         super.orderOut(sender)
         window = nil
         if control.isPictureInPicture {
@@ -242,11 +167,11 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
         }
     }
 
-    public func openGallery() {
+    func openGallery() {
         setFrame(restoreRect, display: true, animate: true)
         hideAnimated = false
         hide()
-        showGalleryFromPip(item: item, gallery: self.viewer, delegate: _delegate, contentInteractions: _contentInteractions, type: _type)
+        showGalleryFromPip(item: item, gallery: viewer)
     }
 
     deinit {
@@ -255,143 +180,95 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
         if control.isPictureInPicture {
             control.pause()
         }
-        self.control.setMode(.normal, animated: true)
+        self.control.setMode(.normal)
         NotificationCenter.default.removeObserver(self)
     }
 
-    public override func animationResizeTime(_ newFrame: NSRect) -> TimeInterval {
-        return 0.2
-    }
-
-    @objc public func windowDidResized(_ notification: Notification) {
-    
-    }
+    override func animationResizeTime(_ newFrame: NSRect) -> TimeInterval { 0.2 }
 
     private func findAndMoveToCorner() {
-        if let screen = self.screen {
-            let rect = screen.frame.offsetBy(dx: -screen.visibleFrame.minX, dy: -screen.visibleFrame.minY)
-            
-            let point = self.frame.offsetBy(dx: -screen.visibleFrame.minX, dy: -screen.visibleFrame.minY)
-            
-            var options:BorderType = []
-            
-            if point.maxX > rect.width && point.minX < rect.width {
-                options.insert(.Right)
-            }
-            
-            if point.minX < 0 {
-                options.insert(.Left)
-            }
-            
-            if point.minY < 0 {
-                options.insert(.Bottom)
-            }
-            
-            
-            var newFrame = self.frame
-            
-            if options.contains(.Right) {
-                newFrame.origin.x = screen.visibleFrame.maxX - newFrame.width - 30
-            }
-            if options.contains(.Bottom) {
-                newFrame.origin.y = screen.visibleFrame.minY + 30
-            }
-            if options.contains(.Left) {
-                newFrame.origin.x = screen.visibleFrame.minX + 30
-            }
-            setFrame(newFrame, display: true, animate: true)
-
+        guard let screen else { return }
+        let visible = screen.visibleFrame
+        let point = frame.offsetBy(dx: -visible.minX, dy: -visible.minY)
+        var adjusted = frame
+        if point.maxX > screen.frame.width && point.minX < screen.frame.width {
+            adjusted.origin.x = visible.maxX - adjusted.width - 30
         }
+        if point.minY < 0 {
+            adjusted.origin.y = visible.minY + 30
+        }
+        if point.minX < 0 {
+            adjusted.origin.x = visible.minX + 30
+        }
+        setFrame(adjusted, display: true, animate: true)
     }
-    
 
-    public override var isResizable: Bool {
-        return true
-    }
-    public override func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
+    override var isResizable: Bool { true }
+    override func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
         super.setFrame(frameRect, display: flag, animate: animateFlag)
         saver.rect = frameRect
         saver.save()
     }
 
-    public override func makeKeyAndOrderFront(_ sender: Any?) {
-        super.makeKeyAndOrderFront(sender)
-        if let screen = NSScreen.main {
-            let savedRect: NSRect = NSMakeRect(0, 0, screen.frame.width * 0.3, screen.frame.width * 0.3)
-            let convert_s = self.rect.size.aspectFilled(NSMakeSize(min(savedRect.width, 250), min(savedRect.height, 250)))
-            self.aspectRatio = self.rect.size.fitted(NSMakeSize(savedRect.width, savedRect.height))
-            self.minSize = self.rect.size.aspectFitted(NSMakeSize(savedRect.width, savedRect.height)).aspectFilled(NSMakeSize(120, 120))
-            
-            let frame = NSScreen.main?.frame ?? NSMakeRect(0, 0, 1920, 1080)
-            
-            self.maxSize = self.rect.size.aspectFitted(frame.size)
-            
-            var rect = saver.rect.size.bounds
-            rect.origin = NSMakePoint(screen.frame.width - convert_s.width - 30, screen.frame.height - convert_s.height - 50)
-
-            self.setFrame(NSMakeRect(rect.minX, rect.minY, convert_s.width, convert_s.height), display: true, animate: true)
-           
-        }
+    private func updateSizeLimits(for screen: PlatformScreen) {
+        let limit = screen.frame.width * 0.3
+        let bounds = NSMakeSize(limit, limit)
+        aspectRatio = videoSize.fitted(bounds)
+        minSize = videoSize.aspectFitted(bounds).aspectFilled(NSMakeSize(120, 120))
+        maxSize = videoSize.aspectFitted(screen.frame.size)
     }
 
-
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        super.makeKeyAndOrderFront(sender)
+        if let screen = Platform.current.screens.main {
+            let limit = min(screen.frame.width * 0.3, 250)
+            let initialSize = videoSize.aspectFilled(NSMakeSize(limit, limit))
+            updateSizeLimits(for: screen)
+            let origin = NSMakePoint(screen.frame.width - initialSize.width - 30, screen.frame.height - initialSize.height - 50)
+            setFrame(NSRect(origin: origin, size: initialSize), display: true, animate: true)
+        }
+    }
 }
 
-
-
-private var window: NSWindow?
-
+private var window: ModernPictureInPictureVideoWindow?
 
 public var hasPictureInPicture: Bool {
     return window != nil
 }
 
-public func showPipVideo(control: PictureInPictureControl, viewer: GalleryViewer, item: MGalleryItem, origin: NSPoint, delegate:InteractionContentViewProtocol? = nil, contentInteractions:(any GalleryContentInteractions)? = nil, type: GalleryAppearType) {
+func showPipVideo(control: SVideoController, viewer: GalleryViewer, item: MGalleryItem, origin: NSPoint) {
     closePipVideo()
-    window = ModernPictureInPictureVideoWindow(control, item: item, viewer: viewer, origin: origin, delegate: delegate, contentInteractions: contentInteractions, type: type)
+    window = ModernPictureInPictureVideoWindow(control, item: item, viewer: viewer, origin: origin)
     window?.makeKeyAndOrderFront(nil)
 }
 
-
-public func exitPictureInPicture() {
-    if let window = window as? ModernPictureInPictureVideoWindow {
-        window.openGallery()
-    }
+func exitPictureInPicture() {
+    window?.openGallery()
 }
 
-public func pausepip() {
-    if let window = window as? ModernPictureInPictureVideoWindow {
-        if window.control.isPlaying() {
-            window.control.pause()
-            window.forcePaused = true
-        }
-    }
+func pausepip() {
+    guard let window, window.control.isPlaying() else { return }
+    window.control.pause()
+    window.forcePaused = true
 }
 
 func shouldResumePip(forcePaused: Bool, isPlaying: Bool) -> Bool {
     return forcePaused && !isPlaying
 }
 
-public func playPipIfNeeded() {
-    if let window = window as? ModernPictureInPictureVideoWindow, shouldResumePip(forcePaused: window.forcePaused, isPlaying: window.control.isPlaying()) {
+func playPipIfNeeded() {
+    if let window, shouldResumePip(forcePaused: window.forcePaused, isPlaying: window.control.isPlaying()) {
         window.control.play()
         window.forcePaused = false
     }
 }
 
-
-
 public func closePipVideo() {
-    if let window = window as? ModernPictureInPictureVideoWindow {
-        window.hide()
-        window.control.pause()
-    }
-    window = nil
-    
+    guard let window else { return }
+    window.hide()
+    window.control.pause()
 }
 
 public func closePipVideo(accountId: AccountRecordId) {
-    if let window = window as? ModernPictureInPictureVideoWindow, window.viewer.accountId == accountId {
-        closePipVideo()
-    }
+    if window?.viewer.accountId == accountId { closePipVideo() }
 }

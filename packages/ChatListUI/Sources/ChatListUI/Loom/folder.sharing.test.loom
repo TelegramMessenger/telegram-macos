@@ -1,0 +1,32 @@
+test "a failed join gives the button back and shows the error" {
+    scenario("error")
+    expectCall("folders.joinInvite", count: 1)
+    expect(state("joining") == false)
+    expect(state("button").loading == false)
+    expectCall("ui.info", count: 1)
+}
+
+test "a joined folder keeps the spinner, closes and shows the folder" {
+    scenario("done")
+    expect(state("button").loading == true)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.publish", args: [["navigate", 10]], count: 1)
+}
+
+test "the folder name keeps its custom emoji as spans" {
+    set(folder: ["mode": "join", "name": "A😀 Work🙂", "nameEmoji": [["offset": 1, "length": 2, "emoji": "11"], ["offset": 8, "length": 2, "emoji": "22"]], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    expect(count(folderNameSpans()) == 4)
+    expect(folderNameSpans()[0] == ["text": "A"])
+    expect(folderNameSpans()[1].text == "😀" && folderNameSpans()[1].emoji == "11")
+    expect(folderNameSpans()[2] == ["text": " Work"])
+    expect(folderNameSpans()[3].text == "🙂" && folderNameSpans()[3].emoji == "22")
+    set(folder: ["mode": "join", "name": "Plain", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    expect(folderNameSpans() == [["text": "Plain"]])
+    set(folder: ["mode": "join", "name": "", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    expect(folderNameSpans() == [])
+}
+
+test "a folder without a name reads as All Chats" {
+    set(folder: ["mode": "remove", "name": nil, "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    expect(count(folderNameSpans()) == 1 && folderNameSpans()[0].text == folderName())
+}

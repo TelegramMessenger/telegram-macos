@@ -1,0 +1,20 @@
+{
+    "width": 340,
+    "height": 700,
+    "libraries": {
+        "app.countries": {
+            "value": [
+                {"id": "AE", "name": "United Arab Emirates", "localizedName": "United Arab Emirates", "flag": "🇦🇪", "hidden": false, "countryCodes": ["971"]},
+                {"id": "AF", "name": "Afghanistan", "localizedName": "Afghanistan", "flag": "🇦🇫", "hidden": false, "countryCodes": ["93"]},
+                {"id": "XX", "name": "Hidden Land", "localizedName": "Hidden Land", "flag": "", "hidden": true, "countryCodes": ["999"]},
+                {"id": "AL", "name": "Albania", "localizedName": "Albania", "flag": "🇦🇱", "hidden": false, "countryCodes": ["355"]},
+                {"id": "YL", "name": "Saint Helena, Ascension and Tristan da Cunha and a very long name", "localizedName": "Long", "flag": "", "hidden": false, "countryCodes": ["290"]},
+                {"id": "DZ", "name": "Algeria", "localizedName": "Algeria", "flag": "🇩🇿", "hidden": false, "countryCodes": ["213"]}
+            ]
+        }
+    },
+    "scenarios": {
+        "selected": {"actions": [{"tap": "AF"}, {"tap": "YL"}]},
+        "limit": {"state": {"limit": 2}, "actions": [{"tap": "AE"}, {"tap": "AL"}]}
+    }
+}

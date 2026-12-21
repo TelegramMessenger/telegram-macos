@@ -1,4 +1,56 @@
 import Foundation
+import Postbox
+import TelegramCore
+
+struct LaunchLocalization {
+    private let entry: PreferencesEntry?
+    let settings: LocalizationSettings?
+
+    init(_ entry: PreferencesEntry?) {
+        self.settings = entry?.get(LocalizationSettings.self)
+        self.entry = settings == nil ? nil : entry
+    }
+
+    func settings(for entry: PreferencesEntry) -> LocalizationSettings? {
+        if self.entry == entry {
+            return settings
+        }
+        return entry.get(LocalizationSettings.self)
+    }
+}
+
+struct LocalizationEntryFingerprint: Equatable {
+    let count: Int
+    let hash: Int
+}
+
+final class AppliedLocalization {
+    private var launch: LaunchLocalization?
+    private var fingerprint: LocalizationEntryFingerprint?
+
+    init(_ launch: LaunchLocalization) {
+        self.launch = launch
+    }
+
+    func update(_ entry: PreferencesEntry, fingerprint: LocalizationEntryFingerprint) -> LocalizationSettings? {
+        guard self.fingerprint != fingerprint else {
+            return nil
+        }
+        let decoded: LocalizationSettings?
+        if let launch {
+            decoded = launch.settings(for: entry)
+        } else {
+            decoded = entry.get(LocalizationSettings.self)
+        }
+        guard let settings = decoded else {
+            return nil
+        }
+        let changed = launch?.settings != settings
+        launch = nil
+        self.fingerprint = fingerprint
+        return changed ? settings : nil
+    }
+}
 
 struct ColdStartStrings: Codable, Equatable {
     struct Language: Codable, Equatable {
@@ -35,7 +87,23 @@ struct ColdStartStrings: Codable, Equatable {
         "Modal.OK",
     ]
 
+    private static let prefixStartMask = keyPrefixes.reduce(UInt64(0)) { $0 | keyStartBit($1) }
+    private static let keyStartMask = keys.reduce(UInt64(0)) { $0 | keyStartBit($1) }
+
+    @inline(__always)
+    private static func keyStartBit(_ key: String) -> UInt64 {
+        var bytes = key.utf8.makeIterator()
+        guard let first = bytes.next(), first < 128, let second = bytes.next(), second < 128 else { return .max }
+        return 1 &<< (first ^ (second << 2))
+    }
+
     private static let pluralSuffixes = ["_zero", "_one", "_two", "_few", "_many", "_other"]
+    private static let suffixEndMask = pluralSuffixes.reduce(UInt64(0)) { $0 | suffixEndBit($1) }
+
+    private static func suffixEndBit(_ key: String) -> UInt64 {
+        guard let last = key.utf8.last, last < 128 else { return .max }
+        return 1 &<< last
+    }
 
     var version: Int
     var primary: Language
@@ -43,13 +111,14 @@ struct ColdStartStrings: Codable, Equatable {
     var localizedName: String
     var strings: [String: String]
 
-    static func isColdStartKey(_ key: String) -> Bool {
-        if keys.contains(key) {
+    static func isColdStartKey(_ key: String, pluralStem: Bool = false) -> Bool {
+        let bit = keyStartBit(key)
+        if bit & prefixStartMask != 0, keyPrefixes.contains(where: { key.hasPrefix($0) && (pluralStem || key != $0) }) {
             return true
         }
-        if keyPrefixes.contains(where: { key.hasPrefix($0) && key.count > $0.count }) {
-            return true
-        }
+        guard bit & keyStartMask != 0 else { return false }
+        if keys.contains(key) { return true }
+        if pluralStem || suffixEndMask & suffixEndBit(key) == 0 { return false }
         for suffix in pluralSuffixes where key.hasSuffix(suffix) {
             if keys.contains(String(key.dropLast(suffix.count))) {
                 return true
@@ -58,32 +127,65 @@ struct ColdStartStrings: Codable, Equatable {
         return false
     }
 
-    init?(primary: Language, secondary: Language?, localizedName: String, primaryStrings: [String: String], secondaryStrings: [String: String]) {
-        guard !primary.code.isEmpty else {
-            return nil
-        }
-        if primary.code == "en" && (secondary == nil || secondary?.code == "en") {
-            return nil
-        }
+    private static func launchStrings(_ localization: Localization) -> [String: String] {
         var strings: [String: String] = [:]
-        for (key, value) in secondaryStrings where !value.isEmpty && ColdStartStrings.isColdStartKey(key) {
-            strings[key] = value
+        for entry in localization.entries {
+            switch entry {
+            case let .string(key, value):
+                if isColdStartKey(key) {
+                    strings[key] = value
+                }
+            case let .pluralizedString(key, zero, one, two, few, many, other):
+                guard isColdStartKey(key, pluralStem: true) else {
+                    continue
+                }
+                strings[key + "_zero"] = zero
+                strings[key + "_one"] = one
+                strings[key + "_two"] = two
+                strings[key + "_few"] = few
+                strings[key + "_many"] = many
+                strings[key + "_other"] = other
+            }
         }
-        for (key, value) in primaryStrings where !value.isEmpty && ColdStartStrings.isColdStartKey(key) {
-            strings[key] = value
+        return strings.filter { !$0.value.isEmpty }
+    }
+
+    init?(settings: LocalizationSettings) {
+        let primary = settings.primaryComponent
+        let secondary = settings.secondaryComponent
+        guard !primary.languageCode.isEmpty else {
+            return nil
+        }
+        if primary.languageCode == "en" && (secondary == nil || secondary?.languageCode == "en") {
+            return nil
+        }
+        let strings: [String: String]
+        if let secondary {
+            var fallback = Self.launchStrings(secondary.localization)
+            fallback.merge(Self.launchStrings(primary.localization)) { _, value in value }
+            strings = fallback
+        } else {
+            strings = Self.launchStrings(primary.localization)
         }
         guard !strings.isEmpty else {
             return nil
         }
-        self.version = ColdStartStrings.formatVersion
-        self.primary = primary
-        self.secondary = secondary
-        self.localizedName = localizedName
+        self.version = Self.formatVersion
+        self.primary = Language(code: primary.languageCode, customPluralizationCode: primary.customPluralizationCode)
+        self.secondary = secondary.map { Language(code: $0.languageCode, customPluralizationCode: $0.customPluralizationCode) }
+        self.localizedName = primary.localizedName
         self.strings = strings
     }
 
+    var localizationSettings: LocalizationSettings {
+        let entries = strings.map { LocalizationEntry.string(key: $0.key, value: $0.value) }
+        let primaryComponent = LocalizationComponent(languageCode: primary.code, localizedName: localizedName, localization: Localization(version: 0, entries: entries), customPluralizationCode: primary.customPluralizationCode)
+        let secondaryComponent = secondary.map { LocalizationComponent(languageCode: $0.code, localizedName: localizedName, localization: Localization(version: 0, entries: []), customPluralizationCode: $0.customPluralizationCode) }
+        return LocalizationSettings(primaryComponent: primaryComponent, secondaryComponent: secondaryComponent)
+    }
+
     static func fileURL(in directory: URL) -> URL {
-        return directory.appendingPathComponent(fileName)
+        return directory.appendingPathComponent(fileName, isDirectory: false)
     }
 
     static func decode(_ data: Data) -> ColdStartStrings? {
@@ -93,7 +195,9 @@ struct ColdStartStrings: Codable, Equatable {
         guard value.version == formatVersion, !value.primary.code.isEmpty else {
             return nil
         }
-        value.strings = value.strings.filter { !$0.value.isEmpty && isColdStartKey($0.key) }
+        for (key, string) in value.strings where string.isEmpty || !isColdStartKey(key) {
+            value.strings.removeValue(forKey: key)
+        }
         guard !value.strings.isEmpty else {
             return nil
         }
@@ -109,12 +213,28 @@ struct ColdStartStrings: Codable, Equatable {
         return data
     }
 
-    static func load(from directory: URL) -> ColdStartStrings? {
-        let path = fileURL(in: directory).path
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path), (attributes[.type] as? FileAttributeType) == .typeRegular, let size = (attributes[.size] as? NSNumber)?.intValue, size <= maxFileSize else {
+    private static func storedData(at url: URL) -> Data? {
+        let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else {
             return nil
         }
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_size > 0, info.st_size <= maxFileSize else {
+            return nil
+        }
+        if #available(macOS 10.15.4, *) {
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+            guard let data = try? handle.read(upToCount: Int(info.st_size)), data.count == info.st_size else {
+                return nil
+            }
+            return data
+        }
+        return try? Data(contentsOf: url)
+    }
+
+    static func load(from directory: URL) -> ColdStartStrings? {
+        guard let data = storedData(at: fileURL(in: directory)) else {
             return nil
         }
         return decode(data)
@@ -127,7 +247,7 @@ struct ColdStartStrings: Codable, Equatable {
             return value == nil
         }
         let url = fileURL(in: directory)
-        if let existing = try? Data(contentsOf: url), existing == data {
+        if let existing = storedData(at: url), existing == data {
             return true
         }
         do {

@@ -1,0 +1,146 @@
+{
+  "width": 320,
+  "height": 320,
+  "state": {},
+  "libraries": {
+    "peers.top": {
+      "value": [
+        {
+          "id": "1",
+          "kind": "user",
+          "firstName": "Anna",
+          "lastName": "Smith",
+          "title": "Anna Smith",
+          "phone": "",
+          "deleted": false,
+          "avatar": "peer:1"
+        },
+        {
+          "id": "2",
+          "kind": "user",
+          "firstName": "",
+          "lastName": "Kowalski",
+          "title": "Kowalski",
+          "phone": "",
+          "deleted": false,
+          "avatar": "peer:2"
+        },
+        {
+          "id": "3",
+          "kind": "group",
+          "title": "Design team",
+          "firstName": "",
+          "lastName": "",
+          "phone": "",
+          "deleted": false,
+          "avatar": "peer:3"
+        },
+        {
+          "id": "4",
+          "kind": "channel",
+          "title": "Telegram News",
+          "firstName": "",
+          "lastName": "",
+          "phone": "",
+          "deleted": false,
+          "avatar": "peer:4"
+        }
+      ]
+    },
+    "peers.opened": {
+      "value": [
+        {
+          "id": "6",
+          "kind": "user",
+          "firstName": "Bob",
+          "lastName": "",
+          "title": "Bob",
+          "phone": "",
+          "deleted": false,
+          "avatar": "peer:6"
+        },
+        {
+          "id": "9",
+          "kind": "user",
+          "firstName": "",
+          "lastName": "",
+          "title": "",
+          "phone": "",
+          "deleted": true,
+          "avatar": "peer:9"
+        }
+      ]
+    },
+    "app.theme": {
+      "value": {
+        "dark": false,
+        "name": "Day",
+        "accent": "#2481cc",
+        "bubbles": false,
+        "fontSize": 13,
+        "monochrome": false
+      }
+    }
+  },
+  "scenarios": {
+    "recent": {
+      "state": {
+        "section": "recent"
+      }
+    },
+    "both": {
+      "state": {
+        "section": "both"
+      }
+    },
+    "monochrome": {
+      "libraries": {
+        "peers.top": {
+          "value": [
+            {
+              "id": "1",
+              "kind": "user",
+              "firstName": "Anna",
+              "lastName": "",
+              "title": "Anna",
+              "phone": "",
+              "deleted": false,
+              "avatar": "peer:1"
+            }
+          ]
+        },
+        "peers.opened": {
+          "value": [
+            {
+              "id": "6",
+              "kind": "user",
+              "firstName": "Bob",
+              "lastName": "",
+              "title": "Bob",
+              "phone": "",
+              "deleted": false,
+              "avatar": "peer:6"
+            }
+          ]
+        },
+        "app.theme": {
+          "value": {
+            "dark": false,
+            "name": "Day",
+            "accent": "#2481cc",
+            "bubbles": true,
+            "fontSize": 13,
+            "monochrome": true
+          }
+        }
+      }
+    },
+    "noPopular": {
+      "libraries": {
+        "peers.top": {
+          "value": []
+        }
+      }
+    }
+  }
+}

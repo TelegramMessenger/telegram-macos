@@ -12,6 +12,8 @@ enum OfflineAccountSeed {
 
     static let selfId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_001))
     static let friendId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
+    static let secondFriendId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
+    static let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7_770_100))
 
     static func runIfRequested(account: UnauthorizedAccount, accountManager: AccountManager<TelegramAccountManagerTypes>) {
         guard !started, ApiEnvironment.isolatedTestProfile != nil, let fixtures = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED"] else {
@@ -58,9 +60,7 @@ enum OfflineAccountSeed {
         Item(id: 9_007, fixture: "sticker.tgs")
     ]
 
-    private static func resource(_ item: Item) -> LocalFileMediaResource {
-        return LocalFileMediaResource(fileId: item.id)
-    }
+    private static func resource(_ item: Item) -> LocalFileMediaResource { LocalFileMediaResource(fileId: item.id) }
 
     private static func storeMedia(account: UnauthorizedAccount, fixtures: String) {
         for item in items {
@@ -86,9 +86,12 @@ enum OfflineAccountSeed {
     }
 
     private static func populate(transaction: Transaction, fixtures: String) {
-        transaction.updatePeersInternal([user(selfId, "Media", "Lab"), user(friendId, "Alice", "Cooper")], update: { _, updated in
-            return updated
-        })
+        transaction.updatePeersInternal([user(selfId, "Media", "Lab"), user(friendId, "Alice", "Cooper")], update: { _, updated in updated })
+        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_TABS"] == "1" {
+            var config = AppConfiguration.defaultValue
+            config.data = .dictionary(["wallet_available": .bool(true), "news_feed": .string("enabled")])
+            transaction.updatePreferencesEntry(key: PreferencesKeys.appConfiguration) { _ in PreferencesEntry(config) }
+        }
         transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: selfId, state: nil, invalidatedChannels: []))
         transaction.updatePeerChatListInclusion(friendId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
         if let container = ApiEnvironment.containerURL?.path {
@@ -115,7 +118,7 @@ enum OfflineAccountSeed {
             switch item.fixture {
             case "photo.jpg", "photo.png":
                 let image = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: item.id), representations: [TelegramMediaImageRepresentation(dimensions: pixelSize(path), resource: resource(item), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-                add(item.fixture == "photo.jpg" ? "A photo" : "", media: [image], tags: [.photoOrVideo, .photo], incoming: incoming)
+                add(item.fixture == "photo.jpg" ? "A photo" : "Second photo", media: [image], tags: [.photoOrVideo, .photo], incoming: incoming)
             case "video.mp4":
                 add("A short clip", media: [file(item, mimeType: "video/mp4", size: size(item.fixture), attributes: [.Video(duration: 3, size: PixelDimensions(width: 640, height: 360), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil), .FileName(fileName: "clip.mp4")])], tags: [.photoOrVideo, .video], incoming: incoming)
             case "animation.mp4":
@@ -126,13 +129,16 @@ enum OfflineAccountSeed {
                 add("", media: [file(item, mimeType: "audio/mp4", size: size(item.fixture), attributes: [.Audio(isVoice: false, duration: 3, title: "Lab Tune", performer: "Media Lab", waveform: nil), .FileName(fileName: "Lab Tune.m4a")])], tags: [.music], incoming: incoming)
             case "sticker.tgs":
                 add("", media: [file(item, mimeType: "application/x-tgsticker", size: size(item.fixture), attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .FileName(fileName: "sticker.tgs")])], tags: [], incoming: incoming)
-            default:
-                break
+            default: break
             }
         }
         add("That's all", media: [], tags: [], incoming: false)
         let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
-        transaction.removeHole(peerId: friendId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+        transaction.closeHistoryRange(peerId: friendId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+        if let unread = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_UNREAD"].flatMap(Int32.init), unread > 0 {
+            let last = Int32(messages.count)
+            transaction.resetIncomingReadStates([friendId: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: max(0, last - unread), maxOutgoingReadId: last, maxKnownId: last, count: unread, markedUnread: false)]])
+        }
 
         var saved: [StoreMessage] = []
         for message in messages where !message.media.isEmpty && message.media.first is TelegramMediaImage || (message.media.first as? TelegramMediaFile)?.mimeType == "application/pdf" || (message.media.first as? TelegramMediaFile)?.mimeType == "video/mp4" {
@@ -142,14 +148,85 @@ enum OfflineAccountSeed {
         if !saved.isEmpty {
             transaction.updatePeerChatListInclusion(selfId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
             let _ = transaction.addMessages(saved, location: .UpperHistoryBlock)
-            transaction.removeHole(peerId: selfId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+            transaction.closeHistoryRange(peerId: selfId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
         }
         for hole in transaction.allChatListHoles(groupId: .root) {
             transaction.replaceChatListHole(groupId: .root, index: hole.index, hole: nil)
         }
+        populateGroup(transaction: transaction, timestamp: now)
+        populateChannel(transaction: transaction, timestamp: now)
         if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STORIES"] == "1" {
             populateStoryChats(transaction: transaction, timestamp: now)
         }
+    }
+
+    private static func populateGroup(transaction: Transaction, timestamp: Int32) {
+        let group = TelegramGroup(id: groupId, title: "Lab Group", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [],
+                                  defaultBannedRights: nil, migrationReference: nil, creationDate: timestamp - 7200, version: 0)
+        transaction.updatePeersInternal([user(secondFriendId, "Bob", "Marley"), group], update: { _, updated in updated })
+        transaction.updatePeerChatListInclusion(groupId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+        let waveform = Data((0 ..< 63).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 11) })
+        let voice = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 9_101), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_101),
+                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: 4_096,
+                                      attributes: [.Audio(isVoice: true, duration: 7, title: nil, performer: nil, waveform: waveform)], alternativeRepresentations: [])
+        let document = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 9_102), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_102),
+                                         previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/zip", size: 182_000,
+                                         attributes: [.FileName(fileName: "Lab Notes.zip")], alternativeRepresentations: [])
+        let sticker = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 9_103), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_007),
+                                        previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 4_096,
+                                        attributes: [.Sticker(displayText: "🎂", packReference: nil, maskData: nil), .FileName(fileName: "sticker.tgs")], alternativeRepresentations: [])
+        let round = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 9_104), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_104),
+                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 65_536,
+                                      attributes: [.Video(duration: 5, size: PixelDimensions(width: 384, height: 384), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+        let contact = TelegramMediaContact(firstName: "Bob", lastName: "Marley", phoneNumber: "+1 555 0100", peerId: secondFriendId, vCardData: nil)
+        let script: [(PeerId, String, Media?, MessageTags)] = [
+            (friendId, "Morning! Who's in the lab today?", nil, []),
+            (friendId, "I'll bring the samples", nil, []),
+            (secondFriendId, "On my way, ten minutes", nil, []),
+            (selfId, "Already here", nil, []),
+            (selfId, "The new rig works, come and see", nil, []),
+            (selfId, "", voice, [.voiceOrInstantVideo]),
+            (friendId, "", document, [.file]),
+            (secondFriendId, "Nice, see you soon", nil, []),
+            (selfId, "", sticker, []),
+            (selfId, "", round, [.voiceOrInstantVideo]),
+            (selfId, "", contact, [])
+        ]
+        let reactions = ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [
+            MessageReaction(value: .builtin("👍"), count: 3, chosenOrder: nil), MessageReaction(value: .builtin("🔥"), count: 1, chosenOrder: 0)
+        ], recentPeers: [], topPeers: [])
+        var messages: [StoreMessage] = []
+        for (index, line) in script.enumerated() {
+            let id = Int32(index + 1)
+            messages.append(StoreMessage(id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil,
+                                         threadId: nil, timestamp: timestamp - 1800 + id * 30, flags: line.0 == selfId ? [] : [.Incoming], tags: line.3,
+                                         globalTags: [], localTags: [], forwardInfo: nil, authorId: line.0, text: line.1, attributes: line.2 === sticker ? [reactions] : [],
+                                         media: line.2.map { [$0] } ?? []))
+        }
+        let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
+        transaction.closeHistoryRange(peerId: groupId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+    }
+
+    private static func populateChannel(transaction: Transaction, timestamp: Int32) {
+        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_200))
+        let channel = TelegramChannel(id: channelId, accessHash: nil, title: "Lab Channel", username: nil, photo: [], creationDate: timestamp - 7200, version: 0,
+                                      participationStatus: .member, info: .broadcast(TelegramChannelBroadcastInfo(flags: [.hasDiscussionGroup])), flags: [],
+                                      restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil,
+                                      backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil,
+                                      subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        transaction.updatePeersInternal([channel], update: { _, updated in updated })
+        transaction.updatePeerChatListInclusion(channelId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+        let posts: [(String, Int32)] = [("The rig is calibrated, results tomorrow", 0), ("Results are in: every sample passed", 1_234)]
+        let messages = posts.enumerated().map { index, post -> StoreMessage in
+            let id = Int32(index + 1)
+            let thread = ReplyThreadMessageAttribute(count: post.1, latestUsers: post.1 > 0 ? [friendId, secondFriendId] : [], commentsPeerId: nil,
+                                                     maxMessageId: post.1 > 0 ? 40 : nil, maxReadMessageId: post.1 > 0 ? 20 : nil)
+            return StoreMessage(id: MessageId(peerId: channelId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil,
+                                threadId: nil, timestamp: timestamp - 900 + id * 60, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil,
+                                authorId: channelId, text: post.0, attributes: [thread], media: [])
+        }
+        let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
+        transaction.closeHistoryRange(peerId: channelId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
     }
 
     private static func populateStoryChats(transaction: Transaction, timestamp: Int32) {
@@ -175,7 +252,7 @@ enum OfflineAccountSeed {
             }
             transaction.updatePeerChatListInclusion(peer.id, inclusion: .ifHasMessagesOrOneOf(groupId: group, pinningIndex: nil, minTimestamp: nil))
             messages.append(StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: date, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: "See you tomorrow", attributes: [], media: []))
-            transaction.removeHole(peerId: peer.id, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+            transaction.closeHistoryRange(peerId: peer.id, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
         }
         _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         for hole in transaction.allChatListHoles(groupId: Namespaces.PeerGroup.archive) {

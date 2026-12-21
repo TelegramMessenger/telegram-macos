@@ -1,0 +1,10 @@
+{
+  "state": {"agentId": 7, "name": "Researcher", "instructions": "Find sources and summarise them."},
+  "width": 480,
+  "height": 300,
+  "scenarios": {
+    "saving": {"state": {"saving": true}},
+    "empty": {"state": {"instructions": ""}},
+    "dark": {"theme": "dark"}
+  }
+}

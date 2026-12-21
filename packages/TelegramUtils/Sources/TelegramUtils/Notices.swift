@@ -1,186 +1,116 @@
-import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-#if SHARE
-import TelegramThemeShare
-#else
-import TelegramTheme
-#endif
 
-
-public final class ApplicationSpecificBoolNotice: Codable {
-    public init() {
-    }
-    
-    public init(from decoder: Decoder) throws {
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-    }
+final class ApplicationSpecificBoolNotice: Codable {
+    init() {}
+    init(from decoder: Decoder) throws {}
+    func encode(to encoder: Encoder) throws {}
 }
 
-public final class ApplicationSpecificCounterNotice: Codable {
-    public let value: Int32
-    
-    public init(value: Int32) {
-        self.value = value
-    }
-    
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-
-        self.value = try container.decode(Int32.self, forKey: "v")
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        try container.encode(self.value, forKey: "v")
-    }
+final class ApplicationSpecificCounterNotice: Codable {
+    let value: Int32
+    init(value: Int32) { self.value = value }
+    private enum CodingKeys: String, CodingKey { case value = "v" }
 }
 
-public final class ApplicationSpecificMessageIdSetNotice: Codable {
+final class ApplicationSpecificMessageIdSetNotice: Codable {
     private static let maxSize = 10000
+    var values: Set<String>
+    init(values: Set<String>) { self.values = values }
+    private enum CodingKeys: String, CodingKey { case values = "v" }
 
-    public var values: Set<String>
-
-    public init(values: Set<String>) {
-        self.values = values
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.values = try container.decode(Set<String>.self, forKey: "v")
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(self.values, forKey: "v")
-    }
-
-    public func add(_ messageIds: [MessageId]) {
+    func add(_ messageIds: [MessageId]) {
         for id in messageIds {
             values.insert("\(id.peerId.toInt64())_\(id.id)")
         }
         if values.count > Self.maxSize {
-            let excess = values.count - Self.maxSize
-            values = Set(values.dropFirst(excess))
+            values = Set(values.dropFirst(values.count - Self.maxSize))
         }
     }
 
-    public func asMessageIds() -> [MessageId] {
-        return values.compactMap { key -> MessageId? in
+    func asMessageIds() -> [MessageId] {
+        values.compactMap { key in
             let parts = key.split(separator: "_")
-            guard parts.count == 2,
-                  let peerId = Int64(parts[0]),
-                  let id = Int32(parts[1]) else {
-                return nil
-            }
+            guard parts.count == 2, let peerId = Int64(parts[0]), let id = Int32(parts[1]) else { return nil }
             return MessageId(peerId: PeerId(peerId), namespace: Namespaces.Message.Cloud, id: id)
         }
     }
 }
 
-private func noticeNamespace(namespace: Int32) -> ValueBoxKey {
+private func noticeKey(_ value: Int32) -> ValueBoxKey {
     let key = ValueBoxKey(length: 4)
-    key.setInt32(0, value: namespace)
+    key.setInt32(0, value: value)
     return key
 }
 
 private func noticeKey(peerId: PeerId, key: Int32) -> ValueBoxKey {
-    let v = ValueBoxKey(length: 8 + 4)
+    let v = ValueBoxKey(length: 12)
     v.setInt64(0, value: peerId.toInt64())
     v.setInt32(8, value: key)
     return v
 }
 
-private enum ApplicationSpecificGlobalNotice: Int32 {
+private enum GlobalNotice: Int32 {
     case playedMessageEffectsSet = 3
     case walletGramTooltip = 90
 
-    public var key: ValueBoxKey {
-        let v = ValueBoxKey(length: 4)
-        v.setInt32(0, value: self.rawValue)
-        return v
+    var entryKey: NoticeEntryKey {
+        NoticeEntryKey(namespace: noticeKey(2), key: noticeKey(rawValue))
     }
 }
 
-
-private struct ApplicationSpecificNoticeKeys {
-    private static let globalNamespace: Int32 = 2
-    private static let botPaymentLiabilityNamespace: Int32 = 1
-    
-    public static func botPaymentLiabilityNotice(peerId: PeerId) -> NoticeEntryKey {
-        return NoticeEntryKey(namespace: noticeNamespace(namespace: botPaymentLiabilityNamespace), key: noticeKey(peerId: peerId, key: 0))
-    }
-    public static func walletGramTooltip() -> NoticeEntryKey {
-        return NoticeEntryKey(namespace: noticeNamespace(namespace: globalNamespace), key: ApplicationSpecificGlobalNotice.walletGramTooltip.key)
-    }
-    public static func playedMessageEffectsSet() -> NoticeEntryKey {
-        return NoticeEntryKey(namespace: noticeNamespace(namespace: globalNamespace), key: ApplicationSpecificGlobalNotice.playedMessageEffectsSet.key)
-    }
+private func botPaymentLiabilityKey(_ peerId: PeerId) -> NoticeEntryKey {
+    NoticeEntryKey(namespace: noticeKey(1), key: noticeKey(peerId: peerId, key: 0))
 }
 
 public struct ApplicationSpecificNotice {
+    private static func writeNotice<T: Encodable>(_ accountManager: AccountManager<TelegramAccountManagerTypes>, key: NoticeEntryKey, build: @escaping (AccountManagerModifier<TelegramAccountManagerTypes>) -> T) -> Signal<Void, NoError> {
+        accountManager.transaction { transaction in
+            if let entry = CodableEntry(build(transaction)) {
+                transaction.setNotice(key, entry)
+            }
+        }
+    }
+
     public static func getWalletGramTooltip(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<Int32, NoError> {
-        return accountManager.transaction { transaction in
-            transaction.getNotice(ApplicationSpecificNoticeKeys.walletGramTooltip())?.get(ApplicationSpecificCounterNotice.self)?.value ?? 0
+        accountManager.transaction {
+            $0.getNotice(GlobalNotice.walletGramTooltip.entryKey)?.get(ApplicationSpecificCounterNotice.self)?.value ?? 0
         }
     }
 
     public static func incrementWalletGramTooltip(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<Void, NoError> {
-        return accountManager.transaction { transaction in
-            let count = transaction.getNotice(ApplicationSpecificNoticeKeys.walletGramTooltip())?.get(ApplicationSpecificCounterNotice.self)?.value ?? 0
-            if let entry = CodableEntry(ApplicationSpecificCounterNotice(value: count + 1)) {
-                transaction.setNotice(ApplicationSpecificNoticeKeys.walletGramTooltip(), entry)
-            }
+        writeNotice(accountManager, key: GlobalNotice.walletGramTooltip.entryKey) {
+            let count = $0.getNotice(GlobalNotice.walletGramTooltip.entryKey)?.get(ApplicationSpecificCounterNotice.self)?.value ?? 0
+            return ApplicationSpecificCounterNotice(value: count + 1)
         }
     }
 
     public static func resetWalletGramTooltip(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<Void, NoError> {
-        return accountManager.transaction { transaction in
-            transaction.setNotice(ApplicationSpecificNoticeKeys.walletGramTooltip(), nil)
-        }
+        accountManager.transaction { $0.setNotice(GlobalNotice.walletGramTooltip.entryKey, nil) }
     }
 
     public static func getBotPaymentLiability(accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId) -> Signal<Bool, NoError> {
-        return accountManager.transaction { transaction -> Bool in
-            if let _ = transaction.getNotice(ApplicationSpecificNoticeKeys.botPaymentLiabilityNotice(peerId: peerId))?.get(ApplicationSpecificBoolNotice.self) {
-                return true
-            } else {
-                return false
-            }
+        accountManager.transaction {
+            $0.getNotice(botPaymentLiabilityKey(peerId))?.get(ApplicationSpecificBoolNotice.self) != nil
         }
     }
-    
+
     public static func setBotPaymentLiability(accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId) -> Signal<Void, NoError> {
-        return accountManager.transaction { transaction -> Void in
-            if let entry = CodableEntry(ApplicationSpecificBoolNotice()) {
-                transaction.setNotice(ApplicationSpecificNoticeKeys.botPaymentLiabilityNotice(peerId: peerId), entry)
-            }
-        }
+        writeNotice(accountManager, key: botPaymentLiabilityKey(peerId)) { _ in ApplicationSpecificBoolNotice() }
     }
-    
+
     public static func playedMessageEffects(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<[MessageId]?, NoError> {
-        return accountManager.noticeEntry(key: ApplicationSpecificNoticeKeys.playedMessageEffectsSet())
-        |> map { view -> [MessageId]? in
-            if let value = view.value?.get(ApplicationSpecificMessageIdSetNotice.self) {
-                return value.asMessageIds()
-            } else {
-                return nil
-            }
+        accountManager.noticeEntry(key: GlobalNotice.playedMessageEffectsSet.entryKey) |> map {
+            $0.value?.get(ApplicationSpecificMessageIdSetNotice.self)?.asMessageIds()
         }
     }
 
     public static func addPlayedMessageEffects(accountManager: AccountManager<TelegramAccountManagerTypes>, values: [MessageId]) -> Signal<Void, NoError> {
-        return accountManager.transaction { transaction -> Void in
-            let current = transaction.getNotice(ApplicationSpecificNoticeKeys.playedMessageEffectsSet())?.get(ApplicationSpecificMessageIdSetNotice.self) ?? ApplicationSpecificMessageIdSetNotice(values: [])
+        writeNotice(accountManager, key: GlobalNotice.playedMessageEffectsSet.entryKey) {
+            let current = $0.getNotice(GlobalNotice.playedMessageEffectsSet.entryKey)?.get(ApplicationSpecificMessageIdSetNotice.self) ?? ApplicationSpecificMessageIdSetNotice(values: [])
             current.add(values)
-            if let entry = CodableEntry(current) {
-                transaction.setNotice(ApplicationSpecificNoticeKeys.playedMessageEffectsSet(), entry)
-            }
+            return current
         }
     }
-
 }

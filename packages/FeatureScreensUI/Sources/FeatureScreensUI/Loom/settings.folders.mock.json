@@ -1,0 +1,374 @@
+{
+ "state": {
+  "data": {
+   "ready": true,
+   "sidebar": false,
+   "showTags": true,
+   "filters": [
+    {
+     "id": "0",
+     "all": true,
+     "title": "All Chats",
+     "spans": [
+      {
+       "text": "All Chats"
+      }
+     ],
+     "icon": "folders:icon:0:0",
+     "iconWidth": 24,
+     "count": 0,
+     "tagColor": "",
+     "shared": false
+    },
+    {
+     "id": "1",
+     "all": false,
+     "title": "Work",
+     "spans": [
+      {
+       "text": "Work"
+      }
+     ],
+     "icon": "folders:icon:0:1",
+     "iconWidth": 24,
+     "count": 12,
+     "tagColor": "#409eff",
+     "shared": false
+    },
+    {
+     "id": "2",
+     "all": false,
+     "title": "Family",
+     "spans": [
+      {
+       "text": "Family"
+      }
+     ],
+     "icon": "folders:icon:0:2",
+     "iconWidth": 24,
+     "count": 0,
+     "tagColor": "#ef6655",
+     "shared": true
+    },
+    {
+     "id": "3",
+     "all": false,
+     "title": "Unread",
+     "spans": [
+      {
+       "text": "Unread"
+      }
+     ],
+     "icon": "folders:icon:0:3",
+     "iconWidth": 24,
+     "count": 3,
+     "tagColor": "",
+     "shared": false
+    }
+   ],
+   "suggested": []
+  },
+  "viewportWidth": 400,
+  "limits": {
+   "premium": true,
+   "current": {
+    "folders": 10
+   },
+   "max": {
+    "folders": 20
+   }
+  }
+ },
+ "scenarios": {
+  "suggested": {
+   "state": {
+    "data": {
+     "ready": true,
+     "sidebar": true,
+     "showTags": false,
+     "filters": [
+      {
+       "id": "0",
+       "all": true,
+       "title": "All Chats",
+       "spans": [
+        {
+         "text": "All Chats"
+        }
+       ],
+       "icon": "folders:icon:0:0",
+       "iconWidth": 24,
+       "count": 0,
+       "tagColor": "",
+       "shared": false
+      },
+      {
+       "id": "1",
+       "all": false,
+       "title": "Work",
+       "spans": [
+        {
+         "text": "Work"
+        }
+       ],
+       "icon": "folders:icon:0:1",
+       "iconWidth": 24,
+       "count": 12,
+       "tagColor": "#409eff",
+       "shared": false
+      },
+      {
+       "id": "2",
+       "all": false,
+       "title": "Family",
+       "spans": [
+        {
+         "text": "Family"
+        }
+       ],
+       "icon": "folders:icon:0:2",
+       "iconWidth": 24,
+       "count": 0,
+       "tagColor": "#ef6655",
+       "shared": true
+      },
+      {
+       "id": "3",
+       "all": false,
+       "title": "Unread",
+       "spans": [
+        {
+         "text": "Unread"
+        }
+       ],
+       "icon": "folders:icon:0:3",
+       "iconWidth": 24,
+       "count": 3,
+       "tagColor": "",
+       "shared": false
+      }
+     ],
+     "suggested": [
+      {
+       "index": 0,
+       "title": "Unread",
+       "text": "New messages from all chats."
+      },
+      {
+       "index": 1,
+       "title": "Personal",
+       "text": "Only messages from personal chats."
+      }
+     ]
+    },
+    "viewportWidth": 400,
+    "limits": {
+     "premium": true,
+     "current": {
+      "folders": 10
+     },
+     "max": {
+      "folders": 20
+     }
+    }
+   }
+  },
+  "narrow": {
+   "state": {
+    "data": {
+     "ready": true,
+     "sidebar": false,
+     "showTags": true,
+     "filters": [
+      {
+       "id": "0",
+       "all": true,
+       "title": "All Chats",
+       "spans": [
+        {
+         "text": "All Chats"
+        }
+       ],
+       "icon": "folders:icon:0:0",
+       "iconWidth": 24,
+       "count": 0,
+       "tagColor": "",
+       "shared": false
+      },
+      {
+       "id": "1",
+       "all": false,
+       "title": "Work",
+       "spans": [
+        {
+         "text": "Work"
+        }
+       ],
+       "icon": "folders:icon:0:1",
+       "iconWidth": 24,
+       "count": 12,
+       "tagColor": "#409eff",
+       "shared": false
+      },
+      {
+       "id": "2",
+       "all": false,
+       "title": "Family",
+       "spans": [
+        {
+         "text": "Family"
+        }
+       ],
+       "icon": "folders:icon:0:2",
+       "iconWidth": 24,
+       "count": 0,
+       "tagColor": "#ef6655",
+       "shared": true
+      },
+      {
+       "id": "3",
+       "all": false,
+       "title": "Unread",
+       "spans": [
+        {
+         "text": "Unread"
+        }
+       ],
+       "icon": "folders:icon:0:3",
+       "iconWidth": 24,
+       "count": 3,
+       "tagColor": "",
+       "shared": false
+      }
+     ],
+     "suggested": []
+    },
+    "viewportWidth": 320,
+    "limits": {
+     "premium": true,
+     "current": {
+      "folders": 10
+     },
+     "max": {
+      "folders": 20
+     }
+    }
+   }
+  },
+  "full": {
+   "state": {
+    "data": {
+     "ready": true,
+     "sidebar": false,
+     "showTags": false,
+     "filters": [
+      {
+       "id": "1",
+       "all": false,
+       "title": "Folder 1",
+       "spans": [
+        {
+         "text": "Folder 1"
+        }
+       ],
+       "icon": "folders:icon:0:1",
+       "iconWidth": 24,
+       "count": 1,
+       "tagColor": "#409eff",
+       "shared": false
+      },
+      {
+       "id": "2",
+       "all": false,
+       "title": "Folder 2",
+       "spans": [
+        {
+         "text": "Folder 2"
+        }
+       ],
+       "icon": "folders:icon:0:2",
+       "iconWidth": 24,
+       "count": 2,
+       "tagColor": "#ef6655",
+       "shared": false
+      },
+      {
+       "id": "3",
+       "all": false,
+       "title": "Folder 3",
+       "spans": [
+        {
+         "text": "Folder 3"
+        }
+       ],
+       "icon": "folders:icon:0:3",
+       "iconWidth": 24,
+       "count": 3,
+       "tagColor": "",
+       "shared": false
+      }
+     ],
+     "suggested": []
+    },
+    "viewportWidth": 400,
+    "limits": {
+     "premium": false,
+     "current": {
+      "folders": 3
+     },
+     "max": {
+      "folders": 3
+     }
+    }
+   }
+  },
+  "nofilters": {
+   "state": {
+    "data": {
+     "ready": true,
+     "sidebar": false,
+     "showTags": true,
+     "filters": [],
+     "suggested": [
+      {
+       "index": 0,
+       "title": "Unread",
+       "text": "New messages from all chats."
+      }
+     ]
+    },
+    "viewportWidth": 400,
+    "limits": {
+     "premium": true,
+     "current": {
+      "folders": 10
+     },
+     "max": {
+      "folders": 20
+     }
+    }
+   }
+  },
+  "loading": {
+   "state": {
+    "data": {
+     "ready": false,
+     "sidebar": false,
+     "showTags": false,
+     "filters": [],
+     "suggested": []
+    },
+    "viewportWidth": 400,
+    "limits": {
+     "premium": false,
+     "current": {
+      "folders": 0
+     },
+     "max": {
+      "folders": 0
+     }
+    }
+   }
+  }
+ }
+}

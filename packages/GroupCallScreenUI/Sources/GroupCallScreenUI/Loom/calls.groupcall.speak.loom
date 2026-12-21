@@ -1,0 +1,31 @@
+func speakFacts(call) = [
+    "schedule": call.scheduleTimestamp, "subscribed": call.scheduleTimestamp != nil && call.subscribedToScheduled,
+    "manages": call.canManageCall, "hasMute": call.mutePermission != nil, "raises": call.mutePermission == false,
+    "stream": call.isStream, "full": call.windowIsFullscreen, "muted": call.isMuted,
+]
+func speakStep(kind, sticker) = ["kind": kind, "sticker": sticker]
+
+func firstSpeakStep(s) =
+    s.schedule == nil && s.stream ? speakStep("last", s.full ? "group_call_maxmin" : "group_call_minmax") :
+    s.schedule != nil ? (s.manages ? speakStep("first", "voice_chat_start_chat_to_mute") :
+        speakStep("last", s.subscribed ? "voice_chat_cancel_reminder" : "voice_chat_set_reminder")) :
+    speakStep("last", s.raises ? "voice_chat_hand_off" : s.muted ? "voice_chat_mute" : "voice_chat_unmute")
+
+func startedSpeakSticker(p, s) = s.manages ? "voice_chat_start_chat_to_mute" :
+    p.subscribed ? (s.raises ? "voice_chat_cancel_reminder_to_raise_hand" : "voice_chat_cancel_reminder_to_mute") :
+    (s.raises ? "voice_chat_set_reminder_to_raise_hand" : "voice_chat_set_reminder_to_mute")
+
+func nextSpeakSticker(p, s) =
+    s.schedule == nil && s.stream ? (s.full ? "group_call_maxmin" : "group_call_minmax") :
+    s.schedule != p.schedule || s.subscribed != p.subscribed ? (
+        s.schedule == nil ? startedSpeakSticker(p, s) :
+        p.schedule == nil || s.subscribed != p.subscribed ? (s.subscribed ? "voice_chat_cancel_reminder" : "voice_chat_set_reminder") : nil
+    ) :
+    s.raises != p.raises ? (!s.raises ? "voice_chat_hand_off" : p.hasMute ? "voice_chat_hand_on_muted" : "voice_chat_hand_on_unmuted") :
+    s.hasMute != p.hasMute || s.muted != p.muted ? (s.muted ? "voice_chat_mute" : "voice_chat_unmute") : nil
+
+func raiseHandWave(roll) = "voice_chat_raise_hand_" + str(roll < 400 ? floor(roll / 100) + 1 : roll == 400 ? 5 : roll == 401 ? 6 : 7)
+
+let lottieIconTint = "#ffffff"
+
+func lottieIcon(slot, sticker, mode, size, run) = sticker == "" ? "" : "gcLottie:\(slot):\(sticker):\(mode):\(size):\(run):\(lottieIconTint)"

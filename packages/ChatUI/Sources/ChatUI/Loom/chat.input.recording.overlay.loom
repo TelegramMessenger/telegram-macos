@@ -1,5 +1,5 @@
-import ui
-import "./chat.input.recording.chrome.loom"
+import motion
+import time
 import "./chat.input.recording.overlay.view.loom"
 
 meta background = "clear"
@@ -8,17 +8,153 @@ meta acceptsFocus = false
 
 meta structuralAnimation = 0
 
-state o = [
-    "w": 0, "h": 0, "m": 0,
-    "blob": ["on": false, "x": 0, "y": 0, "w": 100, "h": 100, "side": 60, "bx": 20, "by": 20, "bm": 0, "gm": 0, "state": "", "sx": 0, "sy": 0, "sw": 0, "sh": 0, "send": 1, "lines": "", "lx": 35, "ly": 35, "lw": 30, "lh": 30, "lo": 0, "ls": 1, "scale": [1, 1], "times": [0, 1], "sd": 0.4, "alpha": [1, 1], "ad": 0.2, "ac": "easeOut", "sr": 0, "tip": "", "o": 1, "od": 0],
-    "lock": ["on": false, "x": 0, "y": 0, "o": 1, "od": 0, "k": [1, 1], "kd": 0.2, "kr": 0, "s": ["w": 40, "h": 50, "gx": 0, "gw": 40, "ax": 0, "ay": 5, "aw": 40, "ah": 40, "idle": true, "motion": 0]],
-    "pause": ["on": false, "x": 0, "y": 0, "o": 0, "od": 0, "k": [1, 1], "kd": 0.2, "kr": 0, "enabled": true, "label": "", "role": "button", "value": "", "s": ["icon": "", "x": 0, "y": 0, "iconW": 0, "iconH": 0, "w": 40, "h": 40, "gx": 0, "gy": 0, "gw": 40, "gh": 40, "glass": true]],
-    "once": ["on": false, "x": 0, "y": 0, "o": 0, "od": 0, "k": [1, 1], "kd": 0.2, "kr": 0, "enabled": true, "label": "", "role": "checkbox", "value": "", "s": ["icon": "", "x": 0, "y": 0, "iconW": 0, "iconH": 0, "w": 40, "h": 40, "gx": 0, "gy": 0, "gw": 40, "gh": 40, "glass": true]],
-    "tr": ["on": false, "x": 0, "y": 0, "o": 0, "od": 0, "k": [1, 1], "kd": 0.2, "kr": 0, "enabled": true, "label": "", "role": "button", "value": "", "s": ["icon": "", "x": 0, "y": 0, "iconW": 0, "iconH": 0, "w": 40, "h": 40, "gx": 0, "gy": 0, "gw": 40, "gh": 40, "glass": true]]
+state pickerOpen = false
+state hoveringShapes = false
+state pickerTimer = nil
+state reduceMotion = false from motion.reduced()
+state pickerFraction = 0
+state pickerFrom = 0
+state pickerClock = 0 from time.frame(0, pickerOpen, !reduceMotion && pickerFraction != (pickerOpen ? 1 : 0), true)
+state shape = 0
+func showShapes(value) = value.ready && value.state == "fixed" && value.videoShape != nil && !value.dismiss && !value.submitting && !value.transcribing
+
+state v = [
+    "w": 0, "h": 0, "m": 0, "tm": 0, "scale": 2,
+    "ready": false, "cx": 0, "cy": 0, "anchor": nil,
+    "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0,
+    "canPause": false, "canTranscribe": false,
+    "once": false, "resuming": false, "submitting": false, "more": "voice"
 ]
 
+state f = recordingOverlayInitial()
+
+state d = recordingDragInitial()
+
+state o = ["w": 0, "h": 0, "m": 0, "fade": 0, "fg": "text", "at": ["x": 0, "y": 0], "blob": ["on": false], "lock": ["on": false], "pause": ["on": false], "once": ["on": false], "tr": ["on": false]]
+
 on update(value) {
-    o = value
+    let prev = v
+    v = value
+    if value.videoShape != nil && prev.videoShape != value.videoShape { shape = value.videoShape }
+    d = recordingDragFollow(d, prev, value)
+    if value.dismiss {
+        if !prev.dismiss {
+            f = recordingDismiss(f, 0.18)
+        }
+    } else if !value.ready {
+        f = recordingHidden(f, value)
+    } else {
+        f = recordingOverlayNext(f, value)
+    }
+    o = recordingOverlayModel(value, f, d)
 }
 
-ChatInputRecordingOverlayDocument(o: o)
+on drag(dx, dy, mx, my) {
+    if v.state != "fixed" && !v.dismiss {
+        let lift = max(0, dy)
+        let left = max(0, dx)
+        let progress = v.canTranscribe ? (left > lift ? min(1, left / 110) : 0) : nil
+        let tp = progress ?? d.tp
+        if progress != nil && progress >= 1 {
+            emit("partTranscribe", "")
+        } else if lift > 110 {
+            d = [...d, "tp": tp, "dx": tp * 60]
+            emit("partLock", "", tp)
+        } else {
+            let lockness = min(1, lift / 110) * (1 - tp)
+            let moved = ["dx": tp * 60, "dy": lift * 0.3, "lockness": lockness, "tp": tp]
+            let at = recordingBlobAt(v, moved)
+            let next = [...moved, "frame": recordingLockFrame(lockness), "inside": recordingInside(at, mx, my)]
+            let still = [...v, "m": 0]
+            if tp != d.tp {
+                d = next
+                f = [...f, "lock": recordingFade(f.lock, 1 - tp, false)]
+                o = [...o, "m": 0, "at": at, "blob": [...o.blob, ...recordingBlobDrag(v, d)], "lock": recordingLockModel(still, f, d)]
+                emit("partDragged", "", next.frame, tp, next.inside)
+            } else {
+                let lock = recordingLockModel(still, f, next)
+                let report = next.frame != d.frame || next.inside != d.inside
+                if report || at != o.at || lock != o.lock {
+                    d = next
+                    o = [...o, "m": 0, "at": at, "lock": lock]
+                    if report {
+                        emit("partDragged", "", next.frame, tp, next.inside)
+                    }
+                }
+            }
+        }
+    }
+}
+
+on revealPicker(open) {
+    if pickerOpen != open {
+        pickerFrom = pickerFraction
+        pickerOpen = open
+        if reduceMotion { pickerFraction = open ? 1 : 0 }
+    }
+}
+
+on hoverShapes(inside) {
+    hoveringShapes = inside
+    pickerTimer.cancel()
+    if inside && showShapes(v) {
+        emit("revealPicker", true)
+    } else {
+        pickerTimer = after(0.16) { emit("revealPicker", false) }
+    }
+}
+
+on pickerRelease(position) {
+    if position >= 0 && position <= 1 {
+        let spacing = max(1, 40 * pickerFraction)
+        let offset = (position - 0.5) * (40 + 120 * pickerFraction)
+        let option = clamp(floor(2 + offset / spacing), 0, 3)
+        if !pickerOpen || pickerFraction >= 0.95 { emit("selectVideoShape", pickerOpen ? option : -1) }
+    }
+}
+
+on dragVideoShape(delta, ended) {
+    if showShapes(v) {
+        if !pickerOpen { emit("selectVideoShape", -1) }
+        if ended && abs(delta) >= 8 && abs(delta) <= 86 {
+            emit("selectVideoShape", clamp(floor((delta + 80) / 40), 0, 3))
+        }
+    }
+}
+
+on selectVideoShape(option) {
+    if showShapes(v) {
+        pickerTimer.cancel()
+        if option == -1 {
+            emit("revealPicker", true)
+            if !hoveringShapes { pickerTimer = after(4) { emit("revealPicker", false) } }
+        } else if option == shape {
+            emit("revealPicker", false)
+        } else if option != 0 && !v.premium {
+            emit("revealPicker", false)
+            emit("partRound", "", "shape", option)
+        } else if option >= 0 && option <= 3 {
+            if !hoveringShapes { pickerTimer = after(3) { emit("revealPicker", false) } }
+            shape = option
+            emit("partRound", "", "shape", option)
+        }
+    }
+}
+
+on change(name) {
+    if name == "reduceMotion" && reduceMotion { pickerFraction = pickerOpen ? 1 : 0 }
+    if name == "pickerClock" && pickerClock > 0 && !reduceMotion {
+        let t = min(1, pickerClock / (pickerOpen ? 240 : 200))
+        let eased = t * t * (3 - 2 * t)
+        pickerFraction = pickerFrom + ((pickerOpen ? 1 : 0) - pickerFrom) * eased
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    ChatInputRecordingOverlayDocument(o: o)
+    if showShapes(v) {
+        VideoMessageShapes(selected: shape, locked: !v.premium, expanded: pickerOpen, reveal: pickerFraction)
+            .onHover { emit("hoverShapes", hovering) }
+            .margin(leading: v.cx - 20 - 120 * pickerFraction, top: recordingControlTop(v, "shape", 40))
+    }
+}.frame(width: o.w, height: o.h)

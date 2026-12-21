@@ -4,18 +4,11 @@ import TelegramCore
 import Postbox
 import HLSPlayback
 
-final class HLSNativeQualityFile {
+struct HLSNativeQualityFile {
     let level: Int
     let file: FileMediaReference
     let playlistFile: FileMediaReference
     let size: Int64
-
-    init(level: Int, file: FileMediaReference, playlistFile: FileMediaReference, size: Int64) {
-        self.level = level
-        self.file = file
-        self.playlistFile = playlistFile
-        self.size = size
-    }
 }
 
 final class HLSNativePlaylistLoader {
@@ -74,13 +67,9 @@ final class HLSNativePlaylistLoader {
     func cancel() {
         self.isCancelled = true
         self.dataDisposables.dispose()
-        for (_, disposable) in self.fetchDisposables {
-            disposable.dispose()
-        }
+        self.fetchDisposables.values.forEach { $0.dispose() }
         self.fetchDisposables.removeAll()
-        for (_, timer) in self.retryTimers {
-            timer.invalidate()
-        }
+        self.retryTimers.values.forEach { $0.invalidate() }
         self.retryTimers.removeAll()
     }
 

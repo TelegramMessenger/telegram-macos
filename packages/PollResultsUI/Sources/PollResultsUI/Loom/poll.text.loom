@@ -1,0 +1,104 @@
+func crlfChar() = base64Decode("DQo=")
+func singleNewlines() = ["\n", base64Decode("DQ=="), base64Decode("Cw=="), base64Decode("DA=="), base64Decode("woU="), base64Decode("4oCo"), base64Decode("4oCp")]
+func allNewlineGraphemes() = singleNewlines() + [crlfChar()]
+
+func isNewlineGrapheme(ch) = contains(allNewlineGraphemes(), ch)
+func hasAnyNewline(text) = any(allNewlineGraphemes(), nl => contains(text, nl))
+
+func droppedBefore(dropped, index) = sum(dropped, d => max(0, min(index, d.pos + d.len) - d.pos))
+
+func remapEntity(item, total, dropped) {
+    let offset = item.offset
+    let length = item.length
+    let valid = offset != nil && length != nil && offset >= 0 && length > 0
+    let start = valid ? min(offset, total) : 0
+    let end = valid ? min(offset + length, total) : 0
+    let newStart = valid ? start - droppedBefore(dropped, start) : 0
+    let newEnd = valid ? end - droppedBefore(dropped, end) : 0
+    return valid && newEnd > newStart ? mergeRecord(item, ["offset": newStart, "length": newEnd - newStart]) : nil
+}
+
+func remapEntities(entities, total, dropped) = filter(map(entities ?? [], item => remapEntity(item, total, dropped)), item => item != nil)
+
+func singleLineStep(acc, ch) {
+    let u = utf16(ch)
+    return isNewlineGrapheme(ch)
+        ? ["out": acc.out, "pos": acc.pos + u, "dropped": acc.dropped + [["pos": acc.pos, "len": u]]]
+        : ["out": acc.out + ch, "pos": acc.pos + u, "dropped": acc.dropped]
+}
+
+func questionStep(acc, ch) {
+    let u = utf16(ch)
+    return ch == "\n"
+        ? (!acc.seen || acc.consec >= 2
+            ? ["out": acc.out, "pos": acc.pos + 1, "seen": acc.seen, "consec": acc.seen ? acc.consec + 1 : 0, "dropped": acc.dropped + [["pos": acc.pos, "len": 1]]]
+            : ["out": acc.out + "\n", "pos": acc.pos + 1, "seen": true, "consec": acc.consec + 1, "dropped": acc.dropped])
+        : ["out": acc.out + ch, "pos": acc.pos + u, "seen": true, "consec": ch == crlfChar() ? 1 : 0, "dropped": acc.dropped]
+}
+
+func filterSingleLine(text, entities) {
+    let state = hasAnyNewline(text)
+        ? reduce(range(count(text)), ["out": "", "pos": 0, "dropped": []], (acc, i) => singleLineStep(acc, substring(text, i, i + 1)))
+        : nil
+    return state == nil || count(state.dropped) == 0
+        ? ["text": text, "entities": entities]
+        : ["text": state.out, "entities": remapEntities(entities, state.pos, state.dropped)]
+}
+
+func filterQuestion(text, entities) {
+    let state = contains(text, "\n")
+        ? reduce(range(count(text)), ["out": "", "pos": 0, "seen": false, "consec": 0, "dropped": []], (acc, i) => questionStep(acc, substring(text, i, i + 1)))
+        : nil
+    return state == nil || count(state.dropped) == 0
+        ? ["text": text, "entities": entities]
+        : ["text": state.out, "entities": remapEntities(entities, state.pos, state.dropped)]
+}
+
+func filterTask(text, entities) {
+    let n = count(text)
+    let firstNon = hasAnyNewline(text) ? findIndex(range(n), i => !isNewlineGrapheme(substring(text, i, i + 1))) : 0
+    let total = utf16(text)
+    let allNewline = n > 0 && firstNon < 0
+    let lastNon = allNewline || n == 0 ? -1 : n - 1 - findIndex(range(n), i => !isNewlineGrapheme(substring(text, n - 1 - i, n - i)))
+    let lead = allNewline ? total : (firstNon > 0 ? utf16(substring(text, 0, firstNon)) : 0)
+    let kept = allNewline ? "" : (n == 0 ? "" : substring(text, firstNon, lastNon + 1))
+    let trailStart = lead + utf16(kept)
+    let trail = total - trailStart
+    let dropped = allNewline
+        ? (total > 0 ? [["pos": 0, "len": total]] : [])
+        : (lead > 0 ? [["pos": 0, "len": lead]] : []) + (trail > 0 ? [["pos": trailStart, "len": trail]] : [])
+    return count(dropped) == 0
+        ? ["text": text, "entities": entities]
+        : ["text": kept, "entities": remapEntities(entities, total, dropped)]
+}
+
+func filterText(kind, text, entities) = kind == "singleLine"
+    ? filterSingleLine(text, entities)
+    : (kind == "task"
+        ? filterTask(text, entities)
+        : (kind == "question"
+            ? filterQuestion(text, entities)
+            : ["text": text, "entities": entities]))
+
+func normalizePasteLines(text) {
+    let newlines = singleNewlines()
+    let s1 = replace(text, crlfChar(), "\n\n")
+    return reduce(slice(newlines, 1, count(newlines)), s1, (acc, nl) => replace(acc, nl, "\n"))
+}
+
+func joinPasteHalves(head, tail) = slice(head, 0, count(head) - 1) + [head[count(head) - 1] + tail[0]] + slice(tail, 1, count(tail))
+
+func firstPasteLines(text, k) {
+    let parts = split(text, "\n")
+    let half = floor(count(text) / 2)
+    let head = parts == nil ? firstPasteLines(substring(text, 0, half), k + 1) : nil
+    return parts != nil ? slice(parts, 0, k)
+        : (count(head) > k ? slice(head, 0, k) : slice(joinPasteHalves(head, firstPasteLines(substring(text, half), k - count(head) + 1)), 0, k))
+}
+
+func pasteTasks(text, limit, length) {
+    let maxCount = max(0, limit)
+    let maxLen = max(0, length)
+    let lines = firstPasteLines(normalizePasteLines(text), maxCount)
+    return filter(map(lines, line => substring(trim(line), 0, maxLen)), s => s != "")
+}

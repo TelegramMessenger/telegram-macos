@@ -3,13 +3,13 @@ import TelegramCore
 import RichTextEditorCore
 import RichTextEditorViews
 @testable import ChatUI
+@testable import ChatInputPanel
 
 final class ChatRichTextSpoilerTests: XCTestCase {
     func testHistoryFactoryCreatesIndependentSpoilerEffects() throws {
         guard #available(macOS 12, *) else { return }
-        let hooks = try XCTUnwrap(ChatHistoryUIHooks.makeRichTextHooks() as? ChatHistoryRichTextHooks)
-        let first = hooks.makeSpoilerEffect()
-        let second = hooks.makeSpoilerEffect()
+        let first = RichEditorSpoilerEffect()
+        let second = RichEditorSpoilerEffect()
         XCTAssertFalse(first.isRevealed)
         XCTAssertFalse(second.isRevealed)
         XCTAssertFalse(first.nsView === second.nsView)

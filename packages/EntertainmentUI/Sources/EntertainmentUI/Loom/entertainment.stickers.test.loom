@@ -1,0 +1,340 @@
+test "pack moves retain the destination and direction" {
+    set(packs: ["installed": [["packId": "1_7", "items": []], ["packId": "1_9", "items": []]]])
+    handle("movePack", args: [0, 1])
+    expectCall("stickers.reorder", args: ["stickers", ["9", "7"]])
+    handle("movePack", args: [1, 0])
+    expectCall("stickers.reorder", args: ["stickers", ["9", "7"]], count: 2)
+    handle("movePack", args: [0, 0])
+    handle("movePack", args: [0, 2])
+    expectCall("stickers.reorder", count: 2)
+}
+
+test "item fixtures 1" {
+    expect(cellFitted(["id": "1"]) == ["h": 60, "w": 60])
+    expect(cellFitted(["h": 512, "id": "2", "w": 512]) == ["h": 60, "w": 60])
+    expect(cellFitted(["h": 256, "id": "3", "w": 512]) == ["h": 30, "w": 60])
+    expect(cellFitted(["h": 512, "id": "4", "w": 256]) == ["h": 60, "w": 30])
+    expect(cellFitted(["h": 60, "id": "5", "w": 60]) == ["h": 60, "w": 60])
+    expect(cellFitted(["h": 31, "id": "6", "w": 60]) == ["h": 31, "w": 60])
+    expect(cellFitted(["h": 60, "id": "7", "w": 31]) == ["h": 60, "w": 31])
+    expect(cellFitted(["h": 300, "id": "8", "w": 100]) == ["h": 60, "w": 20])
+    expect(cellFitted(["h": 100, "id": "9", "w": 300]) == ["h": 20, "w": 60])
+    expect(cellFitted(["h": 300, "id": "10", "w": 512]) == ["h": 35, "w": 60])
+    expect(cellFitted(["h": 512, "id": "11", "w": 300]) == ["h": 60, "w": 35])
+    expect(cellFitted(["h": 13, "id": "12", "w": 7]) == ["h": 59, "w": 32])
+    expect(cellFitted(["h": 7, "id": "13", "w": 13]) == ["h": 32, "w": 59])
+    expect(cellFitted(["h": 51, "id": "14", "w": 49]) == ["h": 60, "w": 57])
+    expect(cellFitted(["h": 513, "id": "15", "w": 511]) == ["h": 60, "w": 59])
+    expect(cellFitted(["h": 1, "id": "16", "w": 1]) == ["h": 60, "w": 60])
+    expect(cellFitted(["h": 1000, "id": "17", "w": 1]) == ["h": 60, "w": 0])
+    expect(cellFitted(["h": 1, "id": "18", "w": 1000]) == ["h": 0, "w": 60])
+    expect(cellFitted(["h": 50000, "id": "19", "w": 100000]) == ["h": 29, "w": 59])
+    expect(cellFitted(["h": 100000, "id": "20", "w": 50000]) == ["h": 59, "w": 29])
+    expect(cellFitted(["h": 0, "id": "21", "w": 0]) == ["h": 0, "w": 0])
+    expect(cellFitted(["h": 100, "id": "22", "w": 0]) == ["h": 60, "w": 0])
+    expect(cellFitted(["h": 0, "id": "23", "w": 100]) == ["h": 0, "w": 60])
+    expect(cellFitted(["h": 50, "id": "24", "w": -10]) == ["h": 60, "w": -12])
+    expect(cellFitted(["h": -10, "id": "25", "w": 50]) == ["h": -12, "w": 60])
+    expect(cellMedia(["id": "saved"], ["id": "1"]) == "stickerPanel:c:saved:1")
+    expect(cellMedia(["id": "recent"], ["id": "0"]) == "stickerPanel:c:recent:0")
+    expect(cellMedia(["id": "related"], ["id": "9223372036854775807"]) == "stickerPanel:c:related:9223372036854775807")
+    expect(cellMedia(["id": "found.1_9"], ["id": "91"]) == "stickerPanel:c:found.1_9:91")
+    expect(cellMedia(["id": "premium"], ["id": "-42"]) == "stickerPanel:c:premium:-42")
+    expect(cellMedia(["id": "pack.1_2"], ["id": "9007199254740991"]) == "stickerPanel:c:pack.1_2:9007199254740991")
+}
+
+test "search fixtures 1" {
+    expect(relatedOrderIds([]) == [])
+    expect(relatedOrderIds([["animated": false, "id": "1", "label": "😀", "premium": false]]) == ["1"])
+    expect(relatedOrderIds([["animated": true, "id": "2", "label": "🔥", "premium": false]]) == ["2"])
+    expect(relatedOrderIds([["animated": false, "id": "3", "label": "⭐", "premium": true]]) == ["3"])
+    expect(relatedOrderIds([["animated": true, "id": "4", "label": "✨", "premium": true]]) == ["4"])
+    expect(relatedOrderIds([["animated": false, "id": "10", "label": "p-static", "premium": true], ["animated": true, "id": "11", "label": "p-anim", "premium": true], ["animated": false, "id": "12", "label": "r-static", "premium": false], ["animated": true, "id": "13", "label": "r-anim", "premium": false]]) == ["13", "12", "11", "10"])
+    expect(relatedOrderIds([["animated": false, "id": "20", "label": "first", "premium": false], ["animated": true, "id": "21", "label": "anim", "premium": false], ["animated": true, "id": "20", "label": "dup-later", "premium": true], ["animated": false, "id": "22", "label": "prem", "premium": true], ["animated": false, "id": "21", "label": "dup-anim", "premium": false], ["animated": true, "id": "23", "label": "prem-anim", "premium": true]]) == ["21", "20", "23", "22"])
+    expect(relatedOrderIds([["animated": false, "id": "30", "label": "مرحبا بالعالم", "premium": true], ["animated": true, "id": "31", "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "premium": false], ["animated": false, "id": "32", "label": "", "premium": false], ["animated": true, "id": "33", "label": "שלום", "premium": true]]) == ["31", "32", "33", "30"])
+    expect(relatedOrderIds([["animated": false, "id": "1", "label": "lbl-1", "premium": false], ["animated": false, "id": "2", "label": "lbl-2", "premium": false], ["animated": true, "id": "3", "label": "lbl-3", "premium": false], ["animated": false, "id": "4", "label": "lbl-4", "premium": true], ["animated": false, "id": "5", "label": "lbl-5", "premium": false], ["animated": true, "id": "6", "label": "lbl-6", "premium": false], ["animated": false, "id": "7", "label": "lbl-7", "premium": false], ["animated": false, "id": "8", "label": "lbl-8", "premium": true], ["animated": true, "id": "9", "label": "lbl-9", "premium": false], ["animated": false, "id": "10", "label": "lbl-10", "premium": false], ["animated": false, "id": "11", "label": "lbl-11", "premium": false], ["animated": true, "id": "12", "label": "lbl-12", "premium": true], ["animated": false, "id": "13", "label": "lbl-13", "premium": false], ["animated": false, "id": "14", "label": "lbl-14", "premium": false], ["animated": true, "id": "0", "label": "lbl-15", "premium": false], ["animated": false, "id": "1", "label": "lbl-16", "premium": true], ["animated": false, "id": "2", "label": "lbl-17", "premium": false], ["animated": true, "id": "3", "label": "lbl-18", "premium": false], ["animated": false, "id": "4", "label": "lbl-19", "premium": false], ["animated": false, "id": "5", "label": "lbl-20", "premium": true], ["animated": true, "id": "6", "label": "lbl-21", "premium": false], ["animated": false, "id": "7", "label": "lbl-22", "premium": false], ["animated": false, "id": "8", "label": "lbl-23", "premium": false], ["animated": true, "id": "9", "label": "lbl-24", "premium": true]]) == ["3", "6", "9", "0", "1", "2", "5", "7", "10", "11", "13", "14", "12", "4", "8"])
+    expect(premiumLastIds([]) == [])
+    expect(premiumLastIds([["id": "1", "premium": false], ["id": "2", "premium": false], ["id": "3", "premium": false]]) == ["1", "2", "3"])
+    expect(premiumLastIds([["id": "1", "premium": true], ["id": "2", "premium": true]]) == ["1", "2"])
+    expect(premiumLastIds([["id": "1", "premium": true], ["id": "2", "premium": false], ["id": "3", "premium": true], ["id": "4", "premium": false], ["id": "5", "premium": true]]) == ["2", "4", "1", "3", "5"])
+}
+
+test "build fixtures 1" {
+    expect(resolvedPackIds(["favLimit": 5, "favPremiumLimit": 10, "group": nil, "installed": [], "premiumBlocked": false, "recent": nil, "saved": nil]) == ["recent": nil, "saved": nil, "specific": nil])
+    expect(resolvedPackIds(["favLimit": 5, "favPremiumLimit": 10, "group": nil, "installed": [], "premiumBlocked": false, "recent": nil, "saved": [["id": "1", "premium": true], ["id": "2", "premium": false], ["id": "1", "premium": false], ["id": "3", "premium": true]]]) == ["recent": nil, "saved": ["1", "2", "3"], "specific": nil])
+    expect(resolvedPackIds(["favLimit": 5, "favPremiumLimit": 10, "group": nil, "installed": [], "premiumBlocked": true, "recent": [["id": "3", "premium": false]], "saved": [["id": "1", "premium": true], ["id": "2", "premium": true]]]) == ["recent": ["3"], "saved": [], "specific": nil])
+    expect(resolvedPackIds(["favLimit": 5, "favPremiumLimit": 10, "group": nil, "installed": [], "premiumBlocked": false, "recent": [["id": "2", "premium": false], ["id": "3", "premium": false], ["id": "1", "premium": false], ["id": "4", "premium": true], ["id": "3", "premium": false]], "saved": [["id": "1", "premium": false], ["id": "2", "premium": true]]]) == ["recent": ["3", "4"], "saved": ["1", "2"], "specific": nil])
+    expect(resolvedPackIds(["favLimit": 5, "favPremiumLimit": 10, "group": nil, "installed": [], "premiumBlocked": true, "recent": [["id": "2", "premium": false], ["id": "3", "premium": false], ["id": "4", "premium": true], ["id": "5", "premium": false]], "saved": [["id": "1", "premium": false], ["id": "2", "premium": true]]]) == ["recent": ["2", "3", "5"], "saved": ["1"], "specific": nil])
+    expect(resolvedPackIds(["favLimit": 5, "favPremiumLimit": 10, "group": nil, "installed": [], "premiumBlocked": true, "recent": [["id": "1", "premium": false], ["id": "2", "premium": false], ["id": "3", "premium": true], ["id": "4", "premium": false], ["id": "5", "premium": false], ["id": "6", "premium": true], ["id": "7", "premium": false], ["id": "8", "premium": false], ["id": "9", "premium": true], ["id": "10", "premium": false], ["id": "11", "premium": false], ["id": "12", "premium": true], ["id": "13", "premium": false], ["id": "14", "premium": false], ["id": "15", "premium": true], ["id": "16", "premium": false], ["id": "17", "premium": false], ["id": "18", "premium": true], ["id": "19", "premium": false], ["id": "20", "premium": false], ["id": "21", "premium": true], ["id": "22", "premium": false], ["id": "23", "premium": false], ["id": "24", "premium": true], ["id": "25", "premium": false], ["id": "26", "premium": false], ["id": "27", "premium": true], ["id": "28", "premium": false], ["id": "29", "premium": false], ["id": "30", "premium": true], ["id": "5", "premium": false], ["id": "31", "premium": false], ["id": "32", "premium": false], ["id": "33", "premium": false], ["id": "34", "premium": false]], "saved": [["id": "1", "premium": false], ["id": "2", "premium": false]]]) == ["recent": ["4", "5", "7", "8", "10", "11", "13", "14", "16", "17", "19", "20", "22", "23", "25", "26", "28", "29", "31", "32"], "saved": ["1", "2"], "specific": nil])
+    expect(resolvedPackIds(["favLimit": 5, "favPremiumLimit": 10, "group": nil, "installed": [], "premiumBlocked": false, "recent": [["id": "1", "premium": false], ["id": "2", "premium": false], ["id": "3", "premium": false], ["id": "4", "premium": false], ["id": "5", "premium": true], ["id": "6", "premium": false], ["id": "7", "premium": false], ["id": "8", "premium": false], ["id": "9", "premium": false], ["id": "10", "premium": true], ["id": "11", "premium": false], ["id": "12", "premium": false], ["id": "13", "premium": false], ["id": "14", "premium": false], ["id": "15", "premium": true], ["id": "16", "premium": false], ["id": "17", "premium": false], ["id": "18", "premium": false], ["id": "19", "premium": false], ["id": "20", "premium": true], ["id": "21", "premium": false], ["id": "22", "premium": false], ["id": "23", "premium": false], ["id": "24", "premium": false], ["id": "25", "premium": true]], "saved": nil]) == ["recent": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"], "saved": nil, "specific": nil])
+    expect(resolvedPackIds(["favLimit": 5, "favPremiumLimit": 10, "group": nil, "installed": [], "premiumBlocked": false, "recent": [["id": "0", "premium": false], ["id": "9007199254740991", "premium": false], ["id": "-7", "premium": true]], "saved": [["id": "0", "premium": false], ["id": "9223372036854775807", "premium": false]]]) == ["recent": ["9007199254740991", "-7"], "saved": ["0", "9223372036854775807"], "specific": nil])
+}
+
+test "specific pack dedups against saved and recent and orders regular before premium" {
+    expect(resolvedPackIds([
+        "saved": [["id": "1", "premium": false]],
+        "recent": [["id": "2", "premium": false], ["id": "3", "premium": true]],
+        "group": ["packId": "1_4", "title": "Group", "avatar": "avatar:42", "items": [
+            ["id": "1", "premium": false],
+            ["id": "2", "premium": false],
+            ["id": "5", "premium": true],
+            ["id": "6", "premium": false],
+            ["id": "5", "premium": true],
+            ["id": "7", "premium": false]
+        ]],
+        "installed": [],
+        "premiumBlocked": false,
+        "favLimit": 5,
+        "favPremiumLimit": 10
+    ]) == ["saved": ["1"], "recent": ["2", "3"], "specific": ["6", "7", "5"]])
+    expect(resolvedPackIds([
+        "saved": [["id": "1", "premium": true]],
+        "recent": [["id": "2", "premium": false]],
+        "group": ["packId": "1_4", "title": "Group", "avatar": "avatar:42", "items": [
+            ["id": "1", "premium": false],
+            ["id": "2", "premium": false],
+            ["id": "5", "premium": true],
+            ["id": "6", "premium": false]
+        ]],
+        "installed": [],
+        "premiumBlocked": true,
+        "favLimit": 5,
+        "favPremiumLimit": 10
+    ]) == ["saved": [], "recent": ["2"], "specific": ["1", "6"]])
+    expect(resolvedPackIds([
+        "saved": nil,
+        "recent": nil,
+        "group": ["packId": "1_4", "title": "Group", "avatar": "avatar:42", "items": []],
+        "installed": [],
+        "premiumBlocked": false,
+        "favLimit": 5,
+        "favPremiumLimit": 10
+    ]) == ["saved": nil, "recent": nil, "specific": []])
+}
+
+test "send forwards section packId for pack, specific, found and empty for saved or recent" {
+    handle("send", args: [["id": "pack.1_2", "packId": "1_2"], ["id": "21", "premium": false], false, false])
+    expectCall("app.sendSticker", args: ["stickerPanel:c:pack.1_2:21", "1_2", false, false])
+    handle("send", args: [["id": "specific", "packId": "1_4"], ["id": "41", "premium": false], true, false])
+    expectCall("app.sendSticker", args: ["stickerPanel:c:specific:41", "1_4", true, false])
+    handle("send", args: [["id": "found.1_9", "packId": "1_9"], ["id": "91", "premium": false], false, true])
+    expectCall("app.sendSticker", args: ["stickerPanel:c:found.1_9:91", "1_9", false, true])
+    handle("send", args: [["id": "saved", "packId": ""], ["id": "1", "premium": false], false, false])
+    expectCall("app.sendSticker", args: ["stickerPanel:c:saved:1", "", false, false])
+    handle("send", args: [["id": "recent", "packId": ""], ["id": "11", "premium": false], false, false])
+    expectCall("app.sendSticker", args: ["stickerPanel:c:recent:11", "", false, false])
+}
+
+test "installed sets retain pack order and move Premium items after regular stickers" {
+    set(packs: ["installed": [
+        ["packId": "p", "title": "Premium only", "items": [["id": "p1", "premium": true]]],
+        ["packId": "regular", "title": "Mixed", "items": [["id": "m1", "premium": true], ["id": "m2", "premium": false], ["id": "m3", "premium": true], ["id": "m4", "premium": false]]]
+    ], "premiumBlocked": false])
+    expect(count(packSections()) == 2 && packSections()[0].header.id == "pack.p" && packSections()[1].header.id == "pack.regular")
+    expect(packSections()[1].items == [["id": "m2", "premium": false], ["id": "m4", "premium": false], ["id": "m1", "premium": true], ["id": "m3", "premium": true]])
+    set(packs: mergeRecord(state("packs"), ["premiumBlocked": true]), canCreate: true)
+    expect(firstInstalledId() == "pack.regular")
+    expect(count(packSections()) == 1 && packSections()[0].header.id == "pack.regular")
+    expect(packSections()[0].items == [["id": "create.pack.regular", "create": true], ["id": "m2", "premium": false], ["id": "m4", "premium": false]])
+}
+
+test "virtual rows preserve header and line keys across widths" {
+    set(width: 415)
+    expect(gridColumns() == 5)
+    set(width: 415.5)
+    expect(gridColumns() == 6)
+    set(search: ["found": [
+        ["packId": "empty", "title": "Empty", "items": []],
+        ["packId": "1_9", "title": "Cats", "items": [
+            ["id": "1", "premium": false], ["id": "2", "premium": false], ["id": "3", "premium": false],
+            ["id": "4", "premium": false], ["id": "5", "premium": false], ["id": "6", "premium": false]
+        ]]
+    ]])
+    expect(count(gridRows(searchSections(), 5)) == 3)
+    expect(gridRows(searchSections(), 5)[0].id == "h.found.1_9" && gridRows(searchSections(), 5)[1].id == "l.found.1_9.0" && gridRows(searchSections(), 5)[2].id == "l.found.1_9.1")
+    expect(count(gridRows(searchSections(), 6)) == 2 && gridRows(searchSections(), 6)[0].height == 55 && gridRows(searchSections(), 6)[1].height == 65)
+    expect(gridRows(searchSections(), 5)[2].cells == [["id": "6", "premium": false]])
+}
+
+test "search combines local and remote sets in order and chooses which media to retain" {
+    set(generation: 2, search: ["request": "cats", "categorySearch": false, "relatedFinal": true,
+        "relatedCount": 1, "related": [["id": "r", "token": 10]], "premium": [["id": "p", "token": 11]],
+        "local": ["entryCount": 12, "infos": [["packId": "a", "title": "Installed title", "installed": true], ["packId": "empty"]], "entries": [
+            ["packId": "a", "file": ["id": "a1", "token": 1]], ["packId": "a", "file": ["id": "a2", "token": 2]], ["packId": "a", "file": ["id": "a3", "token": 3]]
+        ]],
+        "remote": ["entryCount": 23, "infos": [["packId": "a", "title": "Remote title", "installed": false], ["packId": "b", "title": "Other pack"]], "entries": [
+            ["packId": "b", "file": ["id": "b1", "token": 4]], ["packId": "a", "file": ["id": "a4", "token": 5]], ["packId": "a", "file": ["id": "a5", "token": 6]], ["packId": "a", "file": ["id": "a6", "token": 7]]
+        ]]
+    ])
+    handle("searched", args: [1, state("search"), 8])
+    expectCall("stickers.retainSearch", count: 0)
+    handle("searched", args: [2, state("search"), 9])
+    expectCall("stickers.retainSearch", args: [9, [10, 1, 2, 3, 5, 6, 4, 11], ["a", "b"]])
+    expect(state("search").entryCount == 35 && state("search").remoteReady)
+    expect(count(state("search").found) == 2)
+    expect(state("search").found[0].title == "Installed title" && state("search").found[0].installed)
+    expect(count(state("search").found[0].items) == 5 && state("search").found[0].items[4].id == "a5")
+    expect(state("search").found[1].title == "Other pack")
+}
+
+test "standalone search retains related files while common mode requests pack previews" {
+    set(query: "cats", mode: "intro")
+    handle("runSearch")
+    expectCall("stickers.search", args: ["searched", 1, "cats", "", 0])
+    handle("searched", args: [1, ["relatedCount": 1, "related": [["token": 1]], "premium": [["token": 2]], "local": ["entryCount": 4]], 1])
+    expectCall("stickers.retainSearch", args: [1, [1], []])
+    expect(state("search").found == [] && state("search").premium == nil && state("search").premiumCount == 1)
+    set(query: "dogs", mode: "common")
+    handle("runSearch")
+    expectCall("stickers.search", args: ["searched", 2, "dogs", "", 5])
+}
+
+test "a chosen tab survives bottom clamping until the viewport moves" {
+    handle("selectTab", args: ["pack.1_9"])
+    expectCall("app.scrollMedia", args: ["h.pack.1_9", "pack.1_9", 1, "scrollPositioned"])
+    set(viewport: ["key": "l.pack.1_8.2", "offset": 650])
+    handle("change", args: ["viewport"])
+    expect(state("selected") == "pack.1_9")
+    handle("scrollPositioned", args: [1, 650])
+    set(viewport: ["key": "l.pack.1_8.3", "offset": 650.5])
+    handle("change", args: ["viewport"])
+    expect(state("selected") == "pack.1_9")
+    set(viewport: ["key": "l.pack.1_8.3", "offset": 649])
+    handle("change", args: ["viewport"])
+    expect(state("selected") == "pack.1_8")
+    expect(state("scrollPin") == nil)
+}
+
+test "a delayed scroll response cannot replace a newer tab or a reset" {
+    handle("selectTab", args: ["pack.1_8"])
+    handle("selectTab", args: ["pack.1_9"])
+    handle("scrollPositioned", args: [1, 500])
+    expect(state("scrollPin") == ["section": "pack.1_9", "offset": nil])
+    handle("scrollToGridTop")
+    handle("scrollPositioned", args: [2, 550])
+    expect(state("scrollPin") == nil)
+    set(viewport: ["key": "h.recent", "offset": 0])
+    handle("change", args: ["viewport"])
+    expect(state("selected") == "recent")
+}
+
+test "release restores a pack anchor once and drops search result anchors" {
+    set(released: ["active": true, "position": ["key": "l.pack.1_9.2", "offset": -15]])
+    handle("change", args: ["released"])
+    expect(state("savedPosition") == ["key": "l.pack.1_9.2", "offset": -15])
+    expect(!state("live"))
+    set(released: ["active": false])
+    handle("change", args: ["released"])
+    expectCall("app.restoreMedia", args: [["key": "l.pack.1_9.2", "offset": -15]])
+    expect(state("savedPosition") == nil && state("live"))
+    set(released: ["active": true, "position": ["key": "l.found.3_12.1", "offset": -8]])
+    handle("change", args: ["released"])
+    expect(state("savedPosition") == nil)
+    set(released: ["active": false])
+    handle("change", args: ["released"])
+    expectCall("app.restoreMedia", args: [nil])
+    expect(!keepViewport(["key": "h.related"]) && !keepViewport(["key": "l.premium.0"]))
+}
+
+test "browse shelves keep stickers and drop other files from recent and group shelves only" {
+    expect(resolvedPackIds([
+        "saved": [["id": "1", "premium": false, "staticSticker": false, "animatedSticker": false]],
+        "recent": [["id": "2", "premium": false, "staticSticker": true, "animatedSticker": false], ["id": "3", "premium": false, "staticSticker": false, "animatedSticker": true], ["id": "4", "premium": false, "staticSticker": false, "animatedSticker": false]],
+        "group": ["packId": "1_4", "title": "Group", "avatar": "avatar:42", "items": [
+            ["id": "5", "premium": false, "staticSticker": false, "animatedSticker": false],
+            ["id": "6", "premium": false, "staticSticker": true, "animatedSticker": false]
+        ]],
+        "installed": [], "premiumBlocked": false, "favLimit": 5, "favPremiumLimit": 10
+    ]) == ["saved": ["1"], "recent": ["2", "3"], "specific": ["6"]])
+    expect(resolvedPackIds(["saved": nil, "recent": [], "group": nil, "installed": [], "premiumBlocked": false]) == ["saved": nil, "recent": [], "specific": nil])
+}
+
+test "favourites are every saved file, filtered or not" {
+    set(packs: ["saved": [["id": "4", "staticSticker": false, "animatedSticker": false], ["id": "7"]], "installed": []])
+    expect(isFavorite("4") && isFavorite("7") && !isFavorite("9"))
+}
+
+test "tab covers keep resource file ID and first item precedence in pack order" {
+    expect(installedCover(["resource": true, "fileId": true, "firstItem": true]) == "resource")
+    expect(installedCover(["resource": false, "fileId": true, "firstItem": true]) == "fileId")
+    expect(installedCover(["resource": false, "fileId": false, "firstItem": true]) == "firstItem")
+    expect(installedCover(["resource": false, "fileId": false, "firstItem": false]) == "")
+    expect(packCover(["packId": "1_9", "cover": ["resource": false, "fileId": true, "firstItem": true]]) == "stickerPanel:t:1_9:fileId")
+    expect(packCover(["packId": "1_9"]) == "stickerPanel:t:1_9:")
+}
+
+test "search sends duplicate tokens in result order and chooses the first file per native ID" {
+    set(generation: 2, search: ["request": "shared"])
+    handle("searched", args: [2, [
+        "categorySearch": false, "relatedFinal": true, "relatedCount": 2,
+        "related": [["id": "9007199254740993", "token": 12], ["id": "9007199254740993", "token": 13]],
+        "local": ["entryCount": 1, "infos": [["packId": "a", "title": "First"]],
+            "entries": [["packId": "a", "file": ["id": "9007199254740993", "token": 0]]]],
+        "remote": ["entryCount": 1, "infos": [["packId": "a", "title": "Later"]],
+            "entries": [["packId": "a", "file": ["id": "9007199254740994", "token": 1]]]],
+        "premium": [["id": "9007199254740994", "token": 14], ["id": "9007199254740995", "token": 15]]
+    ], 7])
+    expectCall("stickers.retainSearch", args: [7, [12, 13, 0, 1, 14, 15], ["a"]])
+    expect(search.found[0].title == "First" && count(search.related) == 2)
+}
+
+test "related search retains eligible occurrences and keeps the raw result count separate" {
+    set(generation: 3, search: ["request": "category"])
+    handle("searched", args: [3, ["categorySearch": true, "relatedFinal": false, "relatedCount": 2, "related": []], 8])
+    expect(search.relatedCount == 2 && search.related == [])
+    expect(!searchLoading() && !searchEmpty())
+    expectCall("stickers.retainSearch", args: [8, [], []])
+}
+
+test "category artwork and animated fallback keep the same search actions" {
+    set(mode: "common", categories: [["id": "7", "title": "Love", "icon": "stickerPanel:g:7:1", "identifiers": ["heart"], "premium": false], ["id": "8", "title": "Other", "identifiers": ["other"], "premium": false]])
+    expect(element("category.7").frame.width == 30)
+    tap("category.7")
+    expectCall("stickers.search", args: ["searched", 1, "heart", "7", 5])
+    tap("category.8")
+    expectCall("stickers.search", args: ["searched", 2, "other", "8", 5])
+}
+
+test "search pack actions follow installation state and block pending taps" {
+    set(query: "cat", search: ["request": "cat", "found": [
+        ["packId": "a", "title": "Cats", "count": 8, "installed": false, "items": [["id": "1", "premium": false]]],
+        ["packId": "b", "title": "Kittens", "count": 9, "installed": true, "items": [["id": "2", "premium": false]]]
+    ]], packPending: ["a"])
+    expect(element("packAction.found.a").disabled)
+    expect(!element("packAction.found.b").disabled)
+    tap("packAction.found.b")
+    expectCall("stickers.remove", args: ["stickers", "b"])
+    set(packPending: [])
+    tap("packAction.found.a")
+    expectCall("stickers.installSet", args: ["a"])
+}
+
+test "Escape brings the group tab back after category search" {
+    set(packs: ["installed": [], "group": ["packId": "42", "title": "Group", "avatar": "peer:42", "items": []]],
+        categories: [["id": "7", "title": "Love", "icon": "stickerPanel:g:7:1", "identifiers": ["heart"], "premium": false]])
+    expect(element("tab.specific").frame.width == 36 && element("searchBand").frame.y == 46)
+    tap("category.7")
+    expect(element("tabs").frame.y == -46 && element("searchBand").frame.y == 0)
+    expect(element("closeCategory").visible && !element("search").exists)
+    key("escape")
+    expect(!searching() && element("tabs").frame.y == 0 && element("search").visible)
+    set(searchFocused: true)
+    expect(!element("category.7").exists && element("search").frame.height == 30)
+}
+
+test "sticker restriction text follows the ban" {
+    set(chat: ["banned": nil])
+    expect(restriction() == "")
+    expect(!element("restriction").exists)
+    set(chat: ["banned": ["until": 0, "personal": false]])
+    expect(restriction() == "Sending stickers isn't allowed in this group.")
+    expect(element("restriction").exists)
+    set(chat: ["banned": ["until": 2147483647, "personal": false]])
+    expect(restriction() == "Sending stickers isn't allowed in this group.")
+    set(chat: ["banned": ["until": 2147483647, "personal": true]])
+    expect(restriction() == "The admins of this group have restricted your ability to send stickers.")
+    set(chat: ["banned": ["until": 0, "personal": true]])
+    expect(restriction() == "The admins of this group have restricted your ability to send stickers.")
+    set(chat: ["banned": ["until": 1767225600, "personal": true]])
+    expect(startsWith(restriction(), "The admins of this group have restricted your ability to send stickers until "))
+}

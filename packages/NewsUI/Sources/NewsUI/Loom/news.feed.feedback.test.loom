@@ -1,0 +1,83 @@
+test "not interested removes a like and only advances once to the question" {
+    handle("transition", args: ["notInterested", ["liked": true], nil, false, []])
+    expect(state("result").row.fading)
+    expect(!state("result").row.liked)
+    handle("transition", args: ["notInterested", ["fading": true], nil, false, []])
+    expect(state("result") == nil)
+    handle("transition", args: ["showPanel", ["fading": true], nil, false, []])
+    expect(state("result").row.panel == "asking")
+    expect(!state("result").row.fading)
+    handle("transition", args: ["showPanel", ["panel": "asking"], nil, false, []])
+    expect(state("result") == nil)
+}
+
+test "undo hides the panel and restores a post from a hidden channel" {
+    handle("transition", args: ["beginUndo", ["panel": "asking"], nil, true, []])
+    expect(state("result").row.panelFading)
+    handle("transition", args: ["choose", ["panel": "asking", "panelFading": true], "hideChannel", true, []])
+    expect(state("result") == nil)
+    handle("transition", args: ["finishUndo", ["panel": "asking", "panelFading": true], nil, true, []])
+    expect(state("result").row.panel == nil)
+    expect(state("result").row.restored)
+}
+
+test "channel and post choices produce different fade memberships" {
+    handle("transition", args: ["choose", ["panel": "asking", "restored": true], "hideChannel", false, ["a", "b"]])
+    expect(state("result").row.panel == "hideChannel")
+    expect(state("result").row.hiddenPost)
+    expect(!state("result").row.restored)
+    expect(state("result").hideChannel && state("result").linger == ["a", "b"])
+    handle("transition", args: ["choose", ["panel": "asking"], "fewerLikeThis", false, ["a", "b"]])
+    expect(!state("result").hideChannel && state("result").linger == [])
+}
+
+test "reader morphs reveal feedback immediately and ordinary rows wait for the fade" {
+    handle("revealFeedback", args: ["first", true])
+    expectEvent("applyFeedback", args: ["showPanel", "first", nil, false])
+    handle("restoreFeedback", args: ["first", 303, true, false])
+    advance(159)
+    expectEvent("applyFeedback", count: 1)
+    advance(1)
+    expectEvent("applyFeedback", args: ["finishUndo", "first", 303, true])
+}
+
+test "channel fades stagger and a finish is scheduled only after acceptance" {
+    handle("leaveFeedback", args: ["panel", ["first", "second"]])
+    advance(449)
+    expectEvent("applyFeedback", count: 0)
+    advance(1)
+    expectEvent("applyFeedback", args: ["beginLingeringFade", "first", nil, false])
+    handle("feedbackApplied", args: ["beginLingeringFade", "first"])
+    advance(121)
+    expectEvent("applyFeedback", args: ["beginLingeringFade", "second", nil, false])
+    advance(41)
+    expectEvent("applyFeedback", args: ["finishLingeringFade", "first", nil, false])
+    advance(1090)
+    expectEvent("applyFeedback", args: ["beginPanelLeave", "panel", nil, false])
+    expectEvent("applyFeedback", count: 4)
+    handle("feedbackApplied", args: ["beginPanelLeave", "panel"])
+    advance(161)
+    expectEvent("applyFeedback", args: ["finishPanelLeave", "panel", nil, false])
+}
+
+test "interests retain category order and debounce saves" {
+    handle("interestToggled", args: [2, [3, 2, 1], [1, 3]])
+    expectEvent("changeInterests", args: [[3, 2, 1]])
+    advance(750)
+    handle("interestToggled", args: [3, [3, 2, 1], [3, 2, 1]])
+    expectEvent("changeInterests", args: [[2, 1]])
+    advance(999)
+    expectEvent("saveInterests", count: 0)
+    advance(1)
+    expectEvent("saveInterests", count: 1)
+}
+
+test "a repeated manual reload replaces the original timeout" {
+    handle("reloadStarted")
+    advance(4000)
+    handle("reloadStarted")
+    advance(1000)
+    expectEvent("reloadTimedOut", count: 0)
+    advance(4000)
+    expectEvent("reloadTimedOut", count: 1)
+}

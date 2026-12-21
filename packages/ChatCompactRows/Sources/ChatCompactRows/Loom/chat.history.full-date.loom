@@ -1,0 +1,13 @@
+func fullDateStamp(timestamp) = formatDate(timestamp, "dateTimeSeconds")
+
+func fullDateSuffix(timestamp) = " (" + fullDateStamp(timestamp) + ")"
+
+func fullDateForwardSuffix(a) = a.forwardDate != nil && !a.edited && !a.cloud ? fullDateSuffix(a.forwardDate) : ""
+
+func fullDateTime(a) = a.untilOnlineTime ? l10n("Chat.Date.ScheduledUntilOnline") : fullDateStamp(a.timestamp - (a.timeDifference ?? 0))
+
+func fullDateText(a) = a.untilOnline ? l10n("Chat.Date.ScheduledUntilOnline")
+    : (a.signature != nil ? a.signature + ", " : "") + fullDateTime(a)
+        + (a.editDate != nil ? fullDateSuffix(a.editDate) : "") + fullDateForwardSuffix(a)
+
+func fullDateCountdown(a) = a.autoDeleteIn != nil ? fullDateText(a) + "\n\n" + l10n("Chat.ContextMenu.AutoDelete", a.autoDeleteIn) : nil

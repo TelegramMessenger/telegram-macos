@@ -4,93 +4,120 @@ meta doneState = "bar"
 meta analytics = "settings.business.quick_replies"
 meta priority = "medium"
 
+import account
+import business
+import navigate
 import ui
-import quickReplies
+import previews from "telegram:preview"
 
-state replies = ["ready": false, "limit": 18, "avatar": "", "items": []] from quickReplies.list()
+state source = nil from business.quickReplies()
+state me = nil from account.me()
+state limitConfig = nil from account.config("quick_replies_limit")
+state replies = ["ready": false, "configured": 20, "avatar": "", "items": []]
+state naming = nil
 state editing = false
 state bar = ["title": "Navigation.Edit", "enabled": true]
 state removing = ""
 
+func replySpans(shortcut, preview) = slice([["text": "/" + shortcut + " ", "color": "text"]] + preview, 0, 512)
+func moreCount(total) = max(0, total - 1)
+func hasShortcut(a, b) = any(replies.items, r => r.id == a || r.id == b)
+func limit() = replies.configured - 2 + (hasShortcut("greeting", "_greeting") ? 1 : 0) + (hasShortcut("away", "_away") ? 1 : 0)
+func shortcutId(name) = (first(source ?? [], r => r.shortcut == name) ?? ["id": nil]).id
+func derived() = ["ready": true, "configured": limitConfig ?? 20, "avatar": me == nil ? "" : me.avatar + ":letters:10",
+    "items": map(source, r => ["id": r.shortcut, "preview": r.preview, "total": r.total])]
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 
+on change(slot) {
+    if (slot == "source" || slot == "me" || slot == "limitConfig") && source != nil { replies = derived() }
+}
+on askName(shortcut) {
+    naming = ["shortcut": shortcut]
+    ui.modal("business.quickreplyname", ["name": shortcut ?? "", "initial": shortcut ?? "", "names": map(replies.items, "id")], "named")
+}
+on named(name) {
+    let current = naming
+    naming = nil
+    if current != nil && name != nil && name != "" {
+        if current.shortcut == nil {
+            navigate.quickReply(name, shortcutId(name))
+        } else if name != current.shortcut && shortcutId(current.shortcut) != nil {
+            business.renameQuickReply(shortcutId(current.shortcut), name)
+        }
+    }
+}
+on openReply(shortcut) { navigate.quickReply(shortcut, shortcutId(shortcut)) }
 on done() {
     editing = !editing
     bar = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true]
 }
-on open(id) {
-    if id == "add" {
-        quickReplies.add()
-    } else if !editing {
-        quickReplies.open(id)
-    }
-}
-on menu(id) {
-    if id != "add" {
+on menu(id, isReply) {
+    if isReply || id != "add" {
         ui.menu("rowAction", [["title": l10n("Business.QuickReply.EditName"), "id": ["editName", id], "icon": "menu_edit"]])
     }
 }
 on rowAction(pick) {
-    if pick[0] == "editName" { quickReplies.editName(pick[1]) }
+    if pick[0] == "editName" && any(replies.items, r => r.id == pick[1]) { emit("askName", pick[1]) }
 }
 on remove(id) {
     removing = id
     ui.confirm("removeConfirmed", nil, l10n("Business.QuickReply.ConfirmDelete"), l10n("Modal.Delete"))
 }
-on removeConfirmed() { quickReplies.remove(removing) }
+on removeConfirmed() {
+    let target = removing
+    removing = ""
+    if target != "" && any(replies.items, r => r.id == target) && shortcutId(target) != nil { business.deleteQuickReplies([shortcutId(target)]) }
+}
 on reordered(from, to) {
-    if from != to {
+    let size = count(replies.items)
+    if from != to && from >= 0 && to >= 0 && from < size && to < size {
         replies["items"] = moved(replies.items, from, to)
-        quickReplies.reorder(map(replies.items, "id"))
+        business.reorderQuickReplies(filter(map(replies.items, r => shortcutId(r.id)), id => id != nil))
     }
 }
 
 component ReplyRow(r, avatar, editing) {
-    ZStack(alignment: .leading) {
+    QuickReplyRowFrame(pressable: !editing) {
         HStack(spacing: 0) {
-            Image(avatar).frame(width: 30, height: 30).cornerRadius(15).clip()
+            Avatar(image: avatar, size: 30, shape: .circle)
             HStack(spacing: 0) {
-                Text(spans: r.spans).font(.body).color(.secondary).lineLimit(1).disabled(true)
-                if r.more > 0 {
+                RichLabel(spans: replySpans(r.id, previews.spans(r.preview, false)), role: .secondary).lineLimit(1).disabled(true)
+                if moreCount(r.total) > 0 {
                     Spacer().frame(width: 5)
-                    Text(l10n("Business.QuickReply.More1_other", r.more)).font(size: 11, weight: .medium).color(.secondary).lineLimit(1).textAlign(.center).padding(h: 3, v: 2).background(color("secondary", 0.2)).cornerRadius(4, curve: "continuous").margin(top: -2, bottom: -2).offsetY(1)
+                    TextBadge(variant: .overflow, text: l10n("Business.QuickReply.More1_other", moreCount(r.total)))
                 }
             }.padding(leading: 10)
             Spacer().frame(minWidth: 0)
-        }.padding(leading: editing ? 47 : 7, trailing: (editing ? 61 : 41) - (r.more > 0 ? 6 : 0)).fillWidth().fillHeight()
+        }.padding(leading: editing ? 47 : 7, trailing: (editing ? 61 : 41) - (moreCount(r.total) > 0 ? 6 : 0)).fillWidth().fillHeight()
         if editing {
             ImageButton(image: "icon.deleteItem").transition("fade").onTap { emit("remove", r.id) }.padding(leading: 20)
-            HStack(spacing: 0) { Spacer(); ZStack { Image("icon.resort") }.frame(width: 24, height: 24).transition("fade") }.padding(trailing: 14).fillWidth()
+            HStack(spacing: 0) { Spacer(); ZStack { Icon(name: "icon.resort") }.frame(width: 24, height: 24).transition("fade") }.padding(trailing: 14).fillWidth()
         }
-    }.frame(height: 42).fillWidth().pressColor(editing ? "" : "highlight").mask("row").onTap { if !editing { emit("open", r.id) } }.onMenu { emit("menu", r.id) }.id(r.id)
+    }
+        .onTap { if !editing { emit("openReply", r.id) } }
+        .onMenu { emit("menu", r.id, true) }.id(r.id == "add" ? "/add" : r.id)
 }
 
-SettingsScreen {
-    let items = replies.items
-    let full = replies.ready && count(items) >= replies.limit
-    SectionGap()
-    StickerHeader(source: "lottie:business_quick_reply", text: l10n("Business.QuickReply.Header"))
-    SectionGap()
-    Card(trailing: 0) {
-        if !full {
-            ZStack(alignment: .bottom) {
-                Row(id: "add", height: 41) { Image("icon.stickersAddFeatured").padding(top: 2, trailing: 10); RowTitle(text: l10n("Business.QuickReply.Add"), color: "accent"); Spacer() }
-                if count(items) > 0 { RowSeparator(inset: 40) }
-            }
-        }
-        if editing {
-            for r, i in items key r.id {
-                ZStack(alignment: .bottom) {
-                    ReplyRow(r: r, avatar: replies.avatar, editing: true)
-                    if i < count(items) - 1 { RowSeparator(inset: 40) }
-                }
-            }.onMove { emit("reordered", from, to) }
+SettingsPage(sections: [["id": "header"], ["id": "replies"]]) {
+    slot section(s) {
+        if s.id == "header" {
+            StickerHeader(source: "lottie:business_quick_reply", text: l10n("Business.QuickReply.Header"))
         } else {
-            for r, i in items key r.id {
-                ZStack(alignment: .bottom) {
-                    ReplyRow(r: r, avatar: replies.avatar, editing: false)
-                    if i < count(items) - 1 { RowSeparator(inset: 40) }
+            let items = replies.items
+            Card(trailing: 0) {
+                if replies.ready && count(items) < limit() {
+                    ZStack(alignment: .bottom) {
+                        Row(id: "add", height: 41) { Icon(name: "icon.stickersAddFeatured").padding(top: 2, trailing: 10); RowTitle(text: l10n("Business.QuickReply.Add"), color: "accent"); Spacer() }
+                            .onTap { emit("askName", nil) }
+                        if count(items) > 0 { RowSeparator(inset: 40) }
+                    }
                 }
+                for r, i in items key r.id {
+                    ZStack(alignment: .bottom) {
+                        ReplyRow(r: r, avatar: replies.avatar, editing: editing)
+                        if i < count(items) - 1 { RowSeparator(inset: 40) }
+                    }.moveDisabled(!editing)
+                }.onMove { if editing { emit("reordered", from, to) } }
             }
         }
     }

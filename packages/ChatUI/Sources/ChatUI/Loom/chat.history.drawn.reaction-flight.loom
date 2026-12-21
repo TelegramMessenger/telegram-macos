@@ -1,0 +1,8 @@
+import "./chat.history.drawn.reactions.loom"
+
+let reactionFlightStarsEmitterRecipe = drawnStarsEmitterRecipe
+state chips = []
+
+ZStack(alignment: .topLeading) {
+    DrawnReactions(chips: chips, row: 0, selecting: true)
+}.fillWidth().fillHeight().accessibility(role: "none")

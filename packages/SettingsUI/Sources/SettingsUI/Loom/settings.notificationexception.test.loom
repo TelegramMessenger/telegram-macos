@@ -1,0 +1,19 @@
+test "saved tone selection previews and saves its original file ID" {
+    set(peer: "42", settings: ["ready": true, "mute": "unmuted", "enabled": true, "tone": "cloud.7",
+        "cloud": [["id": "cloud.7", "fileName": "Night.m4a"], ["id": "cloud.8", "fileName": nil, "voice": true]], "maxSaved": 2])
+    handle("change", args: ["settings"])
+    expect(element("cloud.7").text == "Night" && element("cloud.8").text == "Voice Message")
+    tap("cloud.8")
+    expectCall("notifications.playTone", args: ["cloud.8"])
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "privateChats", "", "", "cloud.8"])
+}
+
+test "the sheet is titled by the chat's own name, even one that looks like a key" {
+    set(chat: ["title": "Modal.OK"])
+    handle("appear")
+    expect(state("heading") == ["text": "Modal.OK"])
+    set(chat: ["user": ["firstName": "Ava", "lastName": "Stone"]])
+    handle("appear")
+    expect(state("heading") == ["text": "Ava Stone"])
+}

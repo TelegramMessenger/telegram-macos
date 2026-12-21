@@ -1,0 +1,6 @@
+<svg data-loom-scaling="raster" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<clipPath id="c1"><path d="M23 50C24.65685 50 26 48.65685 26 47L26 13C26 11.34315 24.65685 10 23 10L15 10C13.34315 10 12 11.34315 12 13L12 47C12 48.65685 13.34315 50 15 50L23 50ZM45 50C46.65685 50 48 48.65685 48 47L48 13C48 11.34315 46.65685 10 45 10L37 10C35.34315 10 34 11.34315 34 13L34 47C34 48.65685 35.34315 50 37 50L45 50Z" transform="matrix(0.565789 0 0 -0.565789 -0.973684 32.973684)" clip-rule="evenodd"/></clipPath>
+</defs>
+<g clip-path="url(#c1)"><path d="M7 55L53 55L53 5L7 5Z" transform="matrix(0.565789 0 0 -0.565789 -0.973684 32.973684)" fill="#ffffff"/></g>
+</svg>

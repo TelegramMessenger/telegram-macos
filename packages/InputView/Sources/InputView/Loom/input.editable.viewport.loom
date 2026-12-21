@@ -1,0 +1,27 @@
+state layout = [:]
+state elastic = false
+state cursorTarget = nil
+
+on configure(viewportHeight, textHeight, anchor, allowsAnimation, animatedTransition, textAttached, emojiAttached) {
+    let height = max(textHeight, viewportHeight)
+    let textContainerHeight = anchor != nil && anchor < viewportHeight ? max(anchor, textHeight) : height
+    let animate = allowsAnimation && animatedTransition
+    layout = [
+        "documentHeight": height,
+        "textY": round((textContainerHeight - textHeight) / 2),
+        "animateText": animate && textAttached,
+        "animateEmoji": animate && emojiAttached
+    ]
+}
+
+on elasticity(documentHeight, viewportHeight) {
+    elastic = documentHeight > viewportHeight
+}
+
+on scrollToCursor(line, documentHeight, viewportHeight, visible) {
+    let y = min(max(line.y, 0), documentHeight - viewportHeight)
+    let inView = line.x >= visible.left && line.x < visible.right && y >= visible.top && y < visible.bottom
+    cursorTarget = inView ? nil : ["x": line.x, "y": y]
+}
+
+Spacer().hidden()

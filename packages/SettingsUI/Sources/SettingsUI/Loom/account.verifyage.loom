@@ -1,0 +1,43 @@
+meta presentation = "modal"
+meta button = "AgeVerification.Verify"
+meta buttonState = "button"
+meta returnKey = "primary"
+meta analytics = "app.age_verification"
+
+import navigate
+import ui
+
+state country = ""
+state submitted = false
+state button = ["loading": false]
+
+on primary() {
+    if !submitted {
+        submitted = true
+        button = ["loading": true]
+        try {
+            await navigate.verifyAge()
+            ui.done()
+        } catch err {
+            if err != "cancelled" {
+                submitted = false
+                button = ["loading": false]
+                ui.info(l10n("UnknownError"))
+            }
+        }
+    }
+}
+
+func countryText() = country == "" ? "" : l10n("AgeVerification.Text." + country)
+func ageText() = countryText() == "" || countryText() == "AgeVerification.Text." + country ? l10n("AgeVerification.Text") : countryText()
+
+InfoSheet(blocks: [
+    ["kind": "badge", "gap": 30],
+    ["kind": "heading", "id": "body", "title": l10n("AgeVerification.Title"), "text": ageText(), "size": 18, "color": "text", "markdown": "medium", "gap": 10, "bottom": 10]
+]) {
+    slot custom(b) {
+        VStack(spacing: 0, alignment: .center) {
+            Surface(role: .accent, shape: .capsule) { Icon(name: "Icon_AgeVerification", role: .onAccent, size: 90) }.id("badge")
+        }.fillWidth().pixelCenter("round")
+    }
+}

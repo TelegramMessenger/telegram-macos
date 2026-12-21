@@ -1,0 +1,3 @@
+component SettingsRootList() {
+    VStack(spacing: 0) { slot rows(false, true) {} }.padding(bottom: 16).fillWidth().background("card")
+}

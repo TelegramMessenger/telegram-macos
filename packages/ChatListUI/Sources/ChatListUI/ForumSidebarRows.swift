@@ -1,6 +1,6 @@
 import ChatHistoryModel
 import Cocoa
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 import TelegramCore
 import TelegramContext
 import Postbox
@@ -8,11 +8,10 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaImages
-import MediaFetchPolicy
-import MediaFileSaving
+import TelegramMedia
+
 import InputDataUI
-import PremiumStatusViews
-import ShortPeerRow
+import InlineStickerLayer
 import LoomCore
 import LoomUI
 
@@ -25,36 +24,49 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         let mode: ChatListRowItem.Mode
     }
 
-    public var view: NSView { screen?.view ?? placeholder }
-    public var searchView: NSView { searchResults() }
-    private lazy var placeholder = NSView(frame: .zero)
+    public func control(for slot: String) -> LoomNativeControl? {
+        switch slot {
+        case "forum:rows", "forum:directory":
+            screen?.view.runtime.set("directory", .bool(slot == "forum:directory"))
+            return screen.map { ChatListHeaderSlot($0.view) }
+        case "forum:search": return searchResults().map { ChatListHeaderSlot($0.view) }
+        default: return nil
+        }
+    }
+
     private let context: Context
     private let onSelect: (Int64?, MessageId?) -> Void
     private var kind: ChatSidebarKind = .forum
     private var bottomInset: CGFloat = 88
     private var screen: LoomEmbeddedScreen?
-    private let avatars: LoomPeerAvatars
+    private let avatars: any LoomPeerAvatarSource
     private let rowMenu = ChatListRowLoomMenu()
     private let dateCache = ChatListLoomRows.DateCache()
     private var rowsById: [String: RowEntry] = [:]
     private var rootMessages: [EngineMessage] = []
     private var contextMenuRowId: String?
     private let menuDisposable = MetaDisposable()
-    private var searchContainer: ForumSidebarSearchResultsView?
-    private var searchController: SearchController<Context>?
+    private var searchContainer: LoomEmbeddedScreen?
+    private var searchController: LoomScreenController?
+    private var searchSession: ChatListSearchSession<Context>? { ChatListSearchSession<Context>.binding(searchController) }
     private var searchPeerId: PeerId?
-    private let searchLoading = MetaDisposable()
     private let topicIcons = MetaDisposable()
     private let inputActivities = MetaDisposable()
     private var activities: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [:]
     private var content: (items: [EngineChatList.Item], selectedThreadId: Int64?, kind: ChatSidebarKind, parentPeer: EngineRenderedPeer)?
 
-    public init(context: Context, onSelect: @escaping (Int64?, MessageId?) -> Void) {
+    public typealias SavedMedia = (counts: Signal<[Int32: Int32], NoError>, open: (Int32) -> Void)
+    private let savedMedia: () -> SavedMedia?
+    private var openMedia: ((Int32) -> Void)?
+    private let totals = MetaDisposable()
+
+    public init(context: Context, onSelect: @escaping (Int64?, MessageId?) -> Void, savedMedia: @escaping () -> SavedMedia? = { nil }) {
+        self.savedMedia = savedMedia
         self.context = context
         self.onSelect = onSelect
         let provider = context as? LoomUIContextProviding
         let rowImages = ChatListLoomRows.RowImages(account: context.account, fallback: provider?.loomImages)
-        let avatars = LoomPeerAvatars(account: context.account, fallback: rowImages, placeholderFont: ChatListLoomRows.avatarFont)
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: rowImages, placeholderFont: ChatListLoomRows.avatarFont)
         avatars.loadsPlaceholdersSynchronously = true
         rowImages.avatars = avatars
         self.avatars = avatars
@@ -74,23 +86,23 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 frame: .zero,
                 state: ["smoothText": .bool(smoothText)],
                 images: avatars,
-                layers: { [weak self, weak avatars] element in
+                layers: { [weak avatars] element in
                     let name = element.style.image
-                    if name.hasPrefix(ChatListCallLayer.prefix) { return ChatListCallLayer() }
-                    if name.hasPrefix(ChatListActivityLayer.prefix) { return ChatListActivityLayer(savedMessages: self?.kind == .savedMessages) }
                     if name.hasPrefix(ChatListLoomBody.TopicIconLayer.prefix) { return ChatListLoomBody.TopicIconLayer(context: context) }
-                    if nativeEmoji, name.hasPrefix(LoomEmojiStatusLayer.prefix) { return LoomEmojiStatusLayer.make(element, avatars: avatars, context: context) }
-                    return ChatListLoomRows.ringLayer(element)
+                    if nativeEmoji, name.hasPrefix(LoomEmojiStatusLayer.prefix) { return LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context) }
+                    return nil
                 },
                 prefetchImages: false
             ) {
                 self.screen = screen
                 screen.view.preferLayerBackedListRendering()
-                screen.view.runtime.rowHeightHint = { _, _ in 70 }
-                screen.view.setScrollInsets(top: 0, bottom: bottomInset)
-                screen.onEvent = { [weak self] name, args in
-                    self?.handleLoomEvent(name, args)
+                screen.view.pausesWhenInactive = true
+                screen.view.runtime.rowHeightHint = { _, row in
+                    if case let .record(fields) = row, let height = fields["directoryHeight"]?.asDouble { return CGFloat(height) }
+                    return CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)
                 }
+                screen.view.setScrollInsets(top: 0, bottom: bottomInset)
+                screen.onEvent = { [weak self] name, args in self?.handleLoomEvent(name, args) }
             }
         }
         inputActivities.set((context.account.allPeerInputActivities() |> mapToSignal { values in
@@ -113,52 +125,57 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         }))
     }
 
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {
-        searchContainer?.updateLocalizationAndTheme(theme: theme)
+    public func updateLocalizationAndTheme(theme _: PresentationTheme) {
         if let content { update(items: content.items, selectedThreadId: content.selectedThreadId, kind: content.kind, parentPeer: content.parentPeer) }
     }
 
-    public func setBackingScale(_ scale: CGFloat) {
-        _ = screen?.handle("setSmoothText", [.bool(scale == 1)])
-    }
+    public func setBackingScale(_ scale: CGFloat) { _ = screen?.handle("setSmoothText", [.bool(scale == 1)]) }
 
-    private func searchResults() -> ForumSidebarSearchResultsView {
+    private func searchResults() -> LoomEmbeddedScreen? {
         if let searchContainer { return searchContainer }
-        let container = ForumSidebarSearchResultsView(frame: view.bounds)
+        guard let provider = context as? LoomUIContextProviding else { return nil }
+        let container = LoomEmbeddedScreen(.bundled(id: "chatlist.search-tabs", bundle: .module),
+                                           environment: provider.loomUI, account: context, frame: screen?.view.bounds ?? .zero,
+                                           state: ["sidebar": .bool(true)], media: { [weak self] element, _ in
+            guard element.style.image == "chatlist.search.results", let controller = self?.searchController else { return nil }
+            return ChatListHeaderSlot(controller.view)
+        }, layers: { [context] element in
+            guard element.style.image.hasPrefix(ChatListLoomBody.TopicIconLayer.prefix) else { return nil }
+            return ChatListLoomBody.TopicIconLayer(context: context, isSidebarTag: true)
+        })
+        container?.onEvent = { [weak self] action, args in
+            guard action == "selectIcon", let id = args.first?.asString, id.isEmpty || Int64(id) != nil else { return }
+            self?.searchSession?.updateForumTopicIcon(Int64(id))
+        }
         searchContainer = container
         return container
     }
 
     deinit {
         menuDisposable.dispose()
-        searchLoading.dispose()
         topicIcons.dispose()
         inputActivities.dispose()
+        totals.dispose()
     }
 
-    public func selectSearchResult() {
-        searchController?.openKeyboardSelection()
-    }
+    public func selectSearchResult() { searchSession?.openKeyboardSelection() }
 
-    public func search(query: String?, peerId: PeerId, loadingUpdated: @escaping (Bool) -> Void) {
+    public func search(query: String?, peerId: PeerId) {
         if query == nil || searchPeerId != peerId {
             if let controller = searchController {
                 controller.viewWillDisappear(false)
-                searchContainer?.results = nil
+                searchContainer?.handle("sidebarResults", [.bool(false)])
                 controller.viewDidDisappear(false)
             }
             searchController = nil
             searchPeerId = nil
-            searchLoading.set(nil)
             topicIcons.set(nil)
-            searchContainer?.tags = nil
             if query == nil { searchContainer = nil }
-            loadingUpdated(false)
         }
         guard let query else { return }
         if searchController == nil {
-            let container = searchResults()
-            let controller = SearchController<Context>(context: context, open: { [weak self] id, messageId, _ in
+            guard let container = searchResults() else { return }
+            guard let controller = ChatListSearchSession<Context>.make(context: context, open: { [weak self] id, messageId, _ in
                 guard let self, let id, case let .chatId(itemId, _, _) = id else { return }
                 switch itemId {
                 case let .forum(threadId):
@@ -170,29 +187,34 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 default:
                     break
                 }
-            }, options: [.chats, .messages], frame: container.bounds, target: kind.usesSourceChats ? .savedMessages(peerId) : .forum(peerId))
+            }, options: [.chats, .messages], frame: container.view.bounds, target: kind.usesSourceChats ? .savedMessages(peerId) : .forum(peerId)), ChatListSearchSession<Context>.binding(controller) != nil else { return }
             controller.navigationController = context.bindings.rootNavigation()
-            controller.view.frame = container.bounds
+            controller.view.frame = container.view.bounds
             controller.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0), transition: .immediate)
             controller.viewWillAppear(false)
-            container.results = controller.view
-            controller.viewDidAppear(false)
             searchController = controller
+            container.handle("sidebarResults", [.bool(true)])
+            controller.viewDidAppear(false)
             searchPeerId = peerId
-            searchLoading.set((controller.isLoading.get() |> deliverOnMainQueue).start(next: loadingUpdated))
             if kind == .forum {
-                topicIcons.set(ForumTopicIconTagsView.loadIcons(context: context, peerId: peerId).startStrict(next: { [weak self, weak controller, weak container] fileIds in
+                topicIcons.set(forumSearchTopicIconIDs(context: context, peerId: peerId).startStrict(next: { [weak self, weak controller, weak container] fileIds in
                     guard let self, let controller, let container, self.searchController === controller, !fileIds.isEmpty else { return }
-                    container.tags = ForumTopicIconTagsView(context: self.context, fileIds: fileIds, selectionChanged: { [weak controller] fileId in
-                        controller?.updateForumTopicIcon(fileId)
-                    })
+                    container.handle("receiveIcons", [.list(fileIds.map { .string(String($0)) })])
                 }))
             }
         }
-        searchController?.request(with: query)
+        searchSession?.request(with: query)
     }
 
     public func update(items: [EngineChatList.Item], selectedThreadId: Int64?, kind: ChatSidebarKind, parentPeer: EngineRenderedPeer) {
+        let directory = kind == .savedMessages && LoomSkinHost.token("profileMediaList", screen: "forum.sidebar.rows") == 1
+        if directory != (openMedia != nil) {
+            let source = directory ? savedMedia() : nil
+            openMedia = source?.open
+            totals.set(((source?.counts ?? .single([:])) |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] counts in
+                _ = self?.screen?.handle("mediaCounts", [.list((0...11).map { .int(Int(counts[Int32($0)] ?? 0)) })])
+            }))
+        }
         self.kind = kind
         self.content = (items, selectedThreadId, kind, parentPeer)
         let canCreate = kind.showsNewTopic && (parentPeer.peer?._asPeer() as? TelegramChannel)?.hasPermission(.createTopics) == true
@@ -202,7 +224,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
 
         let now = Date()
         dateCache.prepare(now: now, dayStart: Calendar.current.startOfDay(for: now).timeIntervalSince1970)
-        let rowWidth = max(view.bounds.width, 320)
+        let rowWidth = max(screen?.view.bounds.width ?? 0, 320)
 
         var built: [(id: String, record: Value)] = []
         built.reserveCapacity(items.count + 1)
@@ -218,31 +240,16 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             id: .chatList(parentPeer.peerId),
             index: .chatList(ChatListIndex(pinningIndex: nil, messageIndex: rootMessageIndex)),
             messages: latest,
-            readCounters: nil,
-            isMuted: false,
-            draft: nil,
-            threadData: nil,
-            renderedPeer: parentPeer,
-            presence: nil,
-            hasUnseenMentions: false,
-            hasUnseenReactions: false,
-            hasUnseenPollVotes: false,
-            forumTopicData: nil,
-            topForumTopicItems: [],
-            hasFailed: false,
-            isContact: true,
-            autoremoveTimeout: nil,
-            storyStats: nil,
-            displayAsTopicList: false,
-            isPremiumRequiredToMessage: false,
-            mediaDraftContentType: nil
+            readCounters: nil, isMuted: false, draft: nil, threadData: nil, renderedPeer: parentPeer, presence: nil,
+            hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil,
+            topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil,
+            displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil
         )
         let rootEntry: UIChatListEntry = .chat(rootItem, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
         if let record = ChatListLoomRows.record(rootEntry, key: Self.rootKey, groupId: .root, savedMessages: false, context: context, width: rowWidth, dates: dateCache, topicsOverride: false) {
             let titleOverride = kind != .channelMessages ? localizedString("Chat.Sidebar.AllMessages") : nil
             built.append((Self.rootKey, Self.patchRow(record, titleOverride: titleOverride)))
-            peers.append(contentsOf: ChatListLoomRows.avatarPeers(rootItem))
-            peers.append(contentsOf: ChatListLoomRows.embeddedAuthors(rootItem))
+            ChatListLoomRows.appendRowPeers(rootItem, to: &peers)
         }
 
         for item in items {
@@ -265,17 +272,12 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             let titleOverride = kind == .channelMessages ? item.renderedPeer.peer?._asPeer().displayTitle : nil
             built.append((rowKey, Self.patchRow(record, titleOverride: titleOverride)))
             nextRowsById[rowKey] = RowEntry(threadId: threadId, item: item, mode: mode)
-            peers.append(contentsOf: ChatListLoomRows.avatarPeers(item))
-            peers.append(contentsOf: ChatListLoomRows.embeddedAuthors(item))
-            if threadId == selectedThreadId {
-                selectedId = rowKey
-            }
+            ChatListLoomRows.appendRowPeers(item, to: &peers)
+            if threadId == selectedThreadId { selectedId = rowKey }
         }
 
         rowsById = nextRowsById
-        if !peers.isEmpty {
-            avatars.update(peers)
-        }
+        if !peers.isEmpty { avatars.update(peers) }
 
         var rows: [Value] = []
         rows.reserveCapacity(built.count)
@@ -285,7 +287,8 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         }
 
         guard let screen else { return }
-        _ = screen.handle("update", [.list(rows), .string(selectedId)])
+        screen.view.runtime.set("tokens", LoomSkinHost.chat?.tokens ?? .record([:]))
+        _ = screen.handle("update", [.list(rows), .string(selectedId), .bool(kind == .savedMessages), .bool(context.isLite(.animations)), .double(Double(rowWidth))])
         if let scroll = screen.view.firstScroll() {
             screen.view.updateNow(preservingScrollOffsetOf: scroll)
         } else {
@@ -295,6 +298,8 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
 
     private func handleLoomEvent(_ name: String, _ args: [Value]) {
         switch name {
+        case "openMedia":
+            if let value = args.first?.asInt, let id = Int32(exactly: value) { openMedia?(id) }
         case "open":
             guard let rowKey = args.first?.asString else { return }
             if rowKey == Self.rootKey {
@@ -304,7 +309,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             }
         case "menu":
             guard let rowKey = args.first?.asString else { return }
-            presentMenu(for: rowKey, event: NSApp.currentEvent)
+            presentMenu(for: rowKey, event: Platform.current.input.nativeEvent)
         case "rowMenuPick":
             if let id = args.first { rowMenu.pick(id) }
         case "rowMenuHover":
@@ -319,11 +324,10 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
               let screen,
               let entry = rowsById[rowKey],
               let content,
-              let event = event ?? NSApp.currentEvent else { return }
-        let space = PeerActivitySpace(peerId: content.parentPeer.peerId, category: .thread(entry.threadId))
+              let event = event ?? Platform.current.input.nativeEvent else { return }
         let item = entry.item
         let row = ChatListRowItem(
-            NSMakeSize(max(view.bounds.width, 320), 70),
+            NSMakeSize(max(screen.view.bounds.width, 320), CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)),
             context: context,
             stableId: .chatId(item.id, item.renderedPeer.peerId, -1),
             mode: entry.mode,
@@ -335,22 +339,18 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             renderedPeer: item.renderedPeer,
             forumTopicData: item.forumTopicData,
             forumTopicItems: item.topForumTopicItems,
-            activities: activities[space] ?? [],
             isMuted: item.isMuted,
             hasFailed: item.hasFailed,
             hasUnreadMentions: item.hasUnseenMentions,
             hasUnreadReactions: item.hasUnseenReactions,
             hasUnreadVotes: item.hasUnseenPollVotes,
-            story: item.storyStats,
-            isContact: item.isContact,
-            titleOverride: content.kind == .channelMessages ? item.renderedPeer.peer?._asPeer().displayTitle : nil,
             savedMessagesParentPeerId: content.kind.usesSourceChats ? content.parentPeer.peerId : nil
         )
-        menuDisposable.set((row.menuItems(in: .zero) |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak screen] items in
-            guard let self, let screen else { return }
+        menuDisposable.set((row.loomMenu() |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak screen] menu in
+            guard let self, let screen, let menu else { return }
             var options = LoomMenuOptions(event: event, anchor: screen.view.popoverAnchor(id: rowKey))
-            options.style = LoomMenuDocument.style(.current(presentation.colors))
-            ChatListRowLoomMenu.configureMedia(in: &options, for: items, context: self.context)
+            options.style = LoomMenuDocument.style(presentation.colors)
+            options.images = ChatListRowLoomMenu.emojiImages(context: self.context)
             options.onShow = { [weak self] in
                 self?.contextMenuRowId = rowKey
                 _ = self?.screen?.handle("setContextMenuRow", [.string(rowKey)])
@@ -360,8 +360,8 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 self.contextMenuRowId = nil
                 _ = self.screen?.handle("setContextMenuRow", [.string("")])
             }
-            self.rowMenu.present(items, in: screen.view, options: options) { records in
-                _ = screen.handle("rowMenuItems", [records])
+            self.rowMenu.present(menu, in: screen.view, options: options) { record in
+                _ = screen.handle("rowMenu", [record])
             }
         }))
     }
@@ -388,32 +388,5 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         guard case var .record(fields) = record else { return record }
         fields["next"] = .string(next)
         return .record(fields)
-    }
-}
-
-final class ForumSidebarSearchResultsView: View {
-    var results: NSView? {
-        didSet {
-            guard results !== oldValue else { return }
-            oldValue?.removeFromSuperview()
-            if let results { addSubview(results) }
-            needsLayout = true
-        }
-    }
-
-    var tags: ForumTopicIconTagsView? {
-        didSet {
-            guard tags !== oldValue else { return }
-            oldValue?.removeFromSuperview()
-            if let tags { addSubview(tags) }
-            needsLayout = true
-        }
-    }
-
-    override func layout() {
-        super.layout()
-        let resultsTop = tags == nil ? 0 : ForumTopicIconTagsView.height
-        tags?.frame = NSMakeRect(0, 0, bounds.width, resultsTop)
-        results?.frame = NSMakeRect(0, resultsTop, bounds.width, max(0, bounds.height - resultsTop))
     }
 }

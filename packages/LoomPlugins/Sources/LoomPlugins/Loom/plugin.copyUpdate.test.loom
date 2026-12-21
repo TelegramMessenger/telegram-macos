@@ -1,0 +1,8 @@
+test "rows send their own events" {
+    tap("changes")
+    expectEvent("changes", count: 1)
+    tap("keep")
+    expectEvent("keep", count: 1)
+    handle("primary")
+    expectEvent("switch", count: 1)
+}

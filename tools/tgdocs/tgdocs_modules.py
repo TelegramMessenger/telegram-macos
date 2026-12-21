@@ -3,7 +3,7 @@ import os
 import re
 
 SKIP_DIRS = {".build", ".swiftpm", "node_modules", "Fixtures", "fixtures", ".git", "__pycache__", "DerivedData"}
-HUBS = ("TGUIKit", "TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI")
+HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI")
 LIBRARIES_PATH = "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
 DICTATOR_PACKAGES = "tools/agent-harness/Packages"
 CARD_BUDGET = 9000
@@ -26,7 +26,7 @@ TEST_CLASS = re.compile(r"class[ \t]+(\w+)[ \t]*:[ \t]*XCTestCase")
 LOOM_IMPORT = re.compile(r"^import[ \t]+([A-Za-z0-9_.]+)", re.M)
 DECLARATION_NAME = re.compile(r'(?<!\\)"name"\s*:\s*"')
 INSTALL_HOOK = re.compile(r"\b([A-Z]\w*Hooks)\.(?:install\(|shared\s*=|current\s*=|set\()")
-REGISTER_ACTION = re.compile(r"AppActions\.register\(\s*\.(\w+)")
+REGISTER_ACTION = re.compile(r"(?:AppActions\.register|registerAccountAction)\(\s*\.(\w+)")
 REGISTER_SCREENS = re.compile(r"\b([A-Z]\w*LoomScreens)\.register\(\)")
 
 
@@ -117,7 +117,7 @@ def parse_manifest(root, manifest_path):
         elif parts[:3] == DICTATOR_PACKAGES.split("/") and len(parts) == 4:
             dep = parts[3]
         elif parts[0] == "tools":
-            dep = "/".join(parts[:3]) if len(parts) > 2 and parts[1] == "perflab" else "/".join(parts[:2])
+            dep = "/".join(parts[:2])
             labs.append(dep)
             continue
         else:
@@ -311,7 +311,7 @@ def scan_package(root, package_dir, kind="package"):
 def scan_all(root):
     modules = {}
     watch_files = []
-    watch_dirs = ["packages", "Telegram-Mac", "tools", "tools/perflab"]
+    watch_dirs = ["packages", "Telegram-Mac", "tools"]
     packages = os.path.join(root, "packages")
     dictator_packages = os.path.join(root, DICTATOR_PACKAGES)
     package_dirs = [os.path.join(packages, name) for name in sorted(os.listdir(packages))]
@@ -691,7 +691,7 @@ def card_notes(data, module):
     name = module["name"]
     if name in HUBS:
         notes.append("Hub: keep feature code out; an API change here recompiles most packages (AGENTS.md, Dependencies).")
-    if name == "TGUIKit" or name == "HostedRows":
+    if name == "HostedRows":
         notes.append("Legacy UI: no polish, refactors or perf work; only deletions, Loom hooks, crash and security fixes.")
     if module.get("loom"):
         notes.append("Screens: edit the .loom, see it live (docs/START_HERE.md §4); per-screen app code goes in a *LoomLibrary.swift.")

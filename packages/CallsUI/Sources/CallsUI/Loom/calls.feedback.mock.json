@@ -1,0 +1,10 @@
+{
+  "state": {"call": "sample", "stars": 2, "video": false, "picked": [], "comment": "", "logs": true},
+  "width": 300,
+  "height": 640,
+  "scenarios": {
+    "video": {"state": {"video": true, "picked": ["pixelated_video", "echo"], "comment": "The picture froze twice"}},
+    "nologs": {"state": {"picked": ["dropped"], "logs": false}},
+    "dark": {"theme": "dark", "state": {"video": true, "picked": ["noise"]}}
+  }
+}

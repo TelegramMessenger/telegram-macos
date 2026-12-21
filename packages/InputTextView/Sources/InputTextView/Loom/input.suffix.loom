@@ -1,0 +1,38 @@
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta sensitive = true
+meta pixelSnap = false
+
+state editor = "growing"
+state spans = []
+state suffixSize = [0, 0]
+state smooth = false
+state spoken = ""
+state origin = [0, 0]
+
+on configure(secure, limited) {
+    editor = secure ? "secure" : limited ? "limited" : "growing"
+}
+
+on place(textRight, textMiddle, suffixHeight, scale) {
+    origin = [textRight, floor((textMiddle - suffixHeight / 2) * scale) / scale]
+}
+
+ZStack(alignment: .topLeading) {
+    if editor == "secure" {
+        Media("secure").fillWidth().fillHeight().id("input-editor")
+    } else if editor == "limited" {
+        Media("limited").fillWidth().fillHeight().id("input-editor")
+    } else {
+        Media("growing").fillWidth().fillHeight().id("input-editor")
+    }
+    if editor != "secure" && suffixSize[0] > 0 {
+        MeasuredText(spans: spans, smooth: smooth)
+            .accessibility(role: spoken == "" ? "none" : "staticTextValue", value: spoken)
+            .frame(width: suffixSize[0], height: suffixSize[1])
+            .offset(x: origin[0], y: origin[1])
+            .aboveNatives()
+            .onMenu { emit("suffixMenu") }
+            .id("input-suffix")
+    }
+}.fillWidth().fillHeight()

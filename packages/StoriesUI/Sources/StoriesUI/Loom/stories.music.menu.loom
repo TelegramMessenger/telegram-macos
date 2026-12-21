@@ -1,0 +1,20 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+func musicMenuItems() = [
+    ["title": l10n("StoryListView.AddToSavedMessages"), "id": "saved", "icon": "menu_bookmark"],
+    ["title": l10n("StoryListView.AddToProfile"), "id": "profile", "icon": "menu_music_add"],
+]
+
+on menu(data) {
+    ui.menu("picked", musicMenuItems())
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

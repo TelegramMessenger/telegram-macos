@@ -1,0 +1,59 @@
+test "the switch toggles twice and done saves the price" {
+    set(peerId: "42", data: ["directMessages": true, "paidMessageStars": 500])
+    tap("toggle")
+    tap("toggle")
+    handle("update", args: ["price", 0.25])
+    handle("done")
+    expectCall("chats.setDirectMessages", args: ["42", true, 2500], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "turning messages off saves them off" {
+    set(peerId: "42", data: ["directMessages": true, "paidMessageStars": 0])
+    tap("toggle")
+    handle("done")
+    expectCall("chats.setDirectMessages", args: ["42", false, 0], count: 1)
+}
+
+test "commission amounts truncate after two decimals and omit trailing zeros" {
+    expect(usd(5.525) == "5.52" && usd(2.309) == "2.3" && usd(5) == "5")
+}
+
+test "the dollar estimate truncates to cents as the legacy formatter did" {
+    expect(usd(500 * 0.013 * (85 / 100)) == "5.52")
+    expect(usd(1 * 0.013 * (85 / 100)) == "0.01")
+    expect(usd(10000 * 0.013 * (85 / 100)) == "110.5")
+    expect(usd(2500 * 0.013 * (85 / 100)) == "27.62")
+    expect(usd(7 * 0.013 * (0 / 100)) == "0")
+    expect(usd(100 * 0.013 * (85 / 100)) == "1.1")
+    expect(usd(3 * 0.013 * (100 / 100)) == "0.03")
+    expect(usd(123 * 0.013 * (85 / 100)) == "1.35")
+    expect(usd(50 * 0.013 * (70 / 100)) == "0.45")
+    expect(usd(9999 * 0.013 * (85 / 100)) == "110.48")
+}
+
+test "charge scale keeps the original price between the regular steps" {
+    set(data: ["directMessages": true, "paidMessageStars": 123])
+    expect(extraIndex() == 103)
+    expect(sliderPrice(102, 103) == 120)
+    expect(sliderPrice(103, 103) == 123)
+    expect(sliderPrice(104, 103) == 130)
+    expect(sliderPrice(191, 103) == 1000)
+    expect(sliderPrice(281, 103) == 10000)
+    expect(sliderPrice(0, 103) == 0)
+}
+
+test "direct link follows the channel address and becomes unavailable when disabled" {
+    set(data: ["directMessages": true, "username": "group"], prefix: "https://t.me/")
+    expect(directLink() == "https://t.me/group?direct")
+    handle("copyLink")
+    handle("shareLink")
+    handle("linkAction", args: ["qr"])
+    tap("toggle")
+    handle("copyLink")
+    handle("shareLink")
+    handle("linkAction", args: ["qr"])
+    expectCall("ui.share", args: ["https://t.me/group?direct"], count: 1)
+    expectCall("ui.copy", count: 1)
+    expectCall("ui.modal", count: 1)
+}

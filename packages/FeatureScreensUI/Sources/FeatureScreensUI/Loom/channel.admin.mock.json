@@ -1,0 +1,248 @@
+{
+  "height": 760,
+  "state": {
+    "loaded": true,
+    "participant": {
+      "kind": "member",
+      "admin": true,
+      "rights": [
+        "changeInfo",
+        "postMessages",
+        "editMessages",
+        "deleteMessages",
+        "manageCalls",
+        "inviteUsers",
+        "addAdmins",
+        "postStories",
+        "editStories",
+        "deleteStories",
+        "manageDirect",
+        "banUsers",
+        "manageWelcomeMessages"
+      ],
+      "editable": true
+    },
+    "info": {
+      "ready": true,
+      "kind": "broadcast",
+      "creator": true,
+      "canAddAdmins": true,
+      "mine": null,
+      "mask": [
+        "changeInfo",
+        "postMessages",
+        "editMessages",
+        "deleteMessages",
+        "manageCalls",
+        "inviteUsers",
+        "addAdmins",
+        "postStories",
+        "editStories",
+        "deleteStories",
+        "manageDirect",
+        "banUsers",
+        "manageWelcomeMessages"
+      ],
+      "baseMask": [
+        "changeInfo",
+        "postMessages",
+        "editMessages",
+        "deleteMessages",
+        "manageCalls",
+        "inviteUsers",
+        "addAdmins",
+        "postStories",
+        "editStories",
+        "deleteStories",
+        "manageDirect",
+        "banUsers",
+        "manageWelcomeMessages"
+      ],
+      "groupMask": [],
+      "inviteRestricted": false,
+      "title": "Lab News",
+      "guardBot": false,
+      "admin": {
+        "id": "77",
+        "title": "Alex",
+        "bot": false,
+        "guardBot": false,
+        "deleted": false,
+        "me": false
+      }
+    },
+    "admins": [
+      {
+        "id": "77",
+        "avatar": "",
+        "title": "Alex",
+        "status": "online",
+        "statusColor": "accent"
+      }
+    ],
+    "button": {
+      "title": "Navigation.Done",
+      "enabled": true,
+      "loading": false
+    }
+  },
+  "scenarios": {
+    "group": {
+      "state": {
+        "participant": {
+          "kind": "none",
+          "admin": false,
+          "rights": null,
+          "editable": false
+        },
+        "info": {
+          "ready": true,
+          "kind": "group",
+          "creator": true,
+          "canAddAdmins": true,
+          "mine": null,
+          "mask": [
+            "changeInfo",
+            "deleteMessages",
+            "banUsers",
+            "inviteUsers",
+            "pinMessages",
+            "manageCalls",
+            "anonymous",
+            "addAdmins",
+            "manageWelcomeMessages"
+          ],
+          "baseMask": [
+            "changeInfo",
+            "deleteMessages",
+            "banUsers",
+            "inviteUsers",
+            "pinMessages",
+            "manageCalls",
+            "anonymous",
+            "addAdmins",
+            "manageWelcomeMessages"
+          ],
+          "groupMask": [
+            "changeInfo",
+            "deleteMessages",
+            "banUsers",
+            "inviteUsers",
+            "pinMessages",
+            "manageCalls",
+            "anonymous",
+            "addAdmins",
+            "manageWelcomeMessages"
+          ],
+          "inviteRestricted": false,
+          "title": "Lab Group",
+          "guardBot": false,
+          "admin": {
+            "id": "77",
+            "title": "Alex",
+            "bot": false,
+            "guardBot": false,
+            "deleted": false,
+            "me": false
+          }
+        },
+        "edits": [
+          "changeInfo",
+          "deleteMessages",
+          "banUsers",
+          "inviteUsers",
+          "pinMessages",
+          "manageCalls",
+          "anonymous",
+          "addAdmins",
+          "manageWelcomeMessages"
+        ]
+      }
+    },
+    "transfer-pending": {
+      "state": {
+        "busy": "transfer"
+      }
+    },
+    "group-transfer-pending": {
+      "theme": "dark",
+      "state": {
+        "participant": {
+          "kind": "none",
+          "admin": false,
+          "rights": null,
+          "editable": false
+        },
+        "info": {
+          "ready": true,
+          "kind": "group",
+          "creator": true,
+          "canAddAdmins": true,
+          "mine": null,
+          "mask": [
+            "changeInfo",
+            "deleteMessages",
+            "banUsers",
+            "inviteUsers",
+            "pinMessages",
+            "manageCalls",
+            "anonymous",
+            "addAdmins",
+            "manageWelcomeMessages"
+          ],
+          "baseMask": [
+            "changeInfo",
+            "deleteMessages",
+            "banUsers",
+            "inviteUsers",
+            "pinMessages",
+            "manageCalls",
+            "anonymous",
+            "addAdmins",
+            "manageWelcomeMessages"
+          ],
+          "groupMask": [
+            "changeInfo",
+            "deleteMessages",
+            "banUsers",
+            "inviteUsers",
+            "pinMessages",
+            "manageCalls",
+            "anonymous",
+            "addAdmins",
+            "manageWelcomeMessages"
+          ],
+          "inviteRestricted": false,
+          "title": "Lab Group",
+          "guardBot": false,
+          "admin": {
+            "id": "77",
+            "title": "Alex",
+            "bot": false,
+            "guardBot": false,
+            "deleted": false,
+            "me": false
+          }
+        },
+        "edits": [
+          "changeInfo",
+          "deleteMessages",
+          "banUsers",
+          "inviteUsers",
+          "pinMessages",
+          "manageCalls",
+          "anonymous",
+          "addAdmins",
+          "manageWelcomeMessages"
+        ],
+        "busy": "transfer"
+      }
+    },
+    "save-pending": {
+      "state": {
+        "busy": "save",
+        "updating": true
+      }
+    }
+  }
+}

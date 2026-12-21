@@ -1,0 +1,78 @@
+{
+  "height": 1000,
+  "libraries": {
+    "business.hours": {
+      "enabled": true,
+      "timezone": "UTC",
+      "intervals": []
+    },
+    "business.timezones": [
+      {
+        "id": "UTC",
+        "title": "UTC",
+        "offset": 0
+      },
+      {
+        "id": "Asia/Tashkent",
+        "title": "Tashkent",
+        "offset": 18000
+      },
+      {
+        "id": "Asia/Kathmandu",
+        "title": "Kathmandu",
+        "offset": 20700
+      }
+    ]
+  },
+  "scenarios": {
+    "off": {
+      "libraries": {
+        "business.hours": {
+          "enabled": false,
+          "timezone": "",
+          "intervals": []
+        }
+      }
+    },
+    "open": {
+      "libraries": {
+        "business.hours": {
+          "enabled": true,
+          "timezone": "Asia/Kathmandu",
+          "intervals": [
+            [
+              540,
+              1080
+            ],
+            [
+              1440,
+              2880
+            ],
+            [
+              3420,
+              3660
+            ],
+            [
+              3780,
+              4020
+            ]
+          ]
+        }
+      }
+    },
+    "noZone": {
+      "libraries": {
+        "business.hours": {
+          "enabled": true,
+          "timezone": "Europe/Nowhere",
+          "intervals": [
+            [
+              540,
+              1080
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

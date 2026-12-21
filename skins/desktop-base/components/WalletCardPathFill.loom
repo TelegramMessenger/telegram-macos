@@ -1,0 +1,3 @@
+component WalletCardPathFill(path) {
+    Path(path).fill("#000000").fillRule("evenOdd")
+}

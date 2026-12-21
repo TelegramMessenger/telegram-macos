@@ -1,23 +1,27 @@
-import IdentifiedEquatable
 import Foundation
 import SwiftSignalKit
 import Postbox
 import CoreMedia
 import TelegramCore
 import TelegramMediaPlayer
-import Postbox
-import AppKit
 import ObjcUtils
-import TelegramMediaResources
 
 private let traceEvents = false
 
-private struct MediaPlayerControlTimebase {
+struct MediaPlayerControlTimebase {
     let timebase: CMTimebase
     let isAudio: Bool
-    init(timebase: CMTimebase, isAudio: Bool) {
-        self.timebase = timebase
-        self.isAudio = isAudio
+
+    init(audioTimebase: CMTimebase) {
+        self.timebase = audioTimebase
+        self.isAudio = true
+    }
+
+    init(videoTimebase: CMTimebase, at timestamp: CMTime) {
+        CMTimebaseSetRate(videoTimebase, rate: 0)
+        CMTimebaseSetTime(videoTimebase, time: timestamp)
+        self.timebase = videoTimebase
+        self.isAudio = false
     }
 }
 
@@ -33,6 +37,7 @@ private final class MediaPlayerLoadedState {
     let mediaBuffers: DecodedMediaPlaybackBuffers
     let controlTimebase: MediaPlayerControlTimebase
     var lostAudioSession: Bool = false
+    var requestedAudioEnd = false
     var extraVideoFrames: ([MediaTrackFrame], CMTime)?
     init(frameSource: DecodedMediaFrameSource, mediaBuffers: DecodedMediaPlaybackBuffers, controlTimebase: MediaPlayerControlTimebase) {
         self.frameSource = frameSource
@@ -63,11 +68,64 @@ public enum MediaPlayerActionAtEnd {
     case stop
 }
 
-private final class MediaPlayerAudioRendererContext {
+final class MediaPlayerAudioRendererContext {
     let renderer: MediaPlayerAudioRenderer
+    private var requestedRate: Double?
     
     init(renderer: MediaPlayerAudioRenderer) {
         self.renderer = renderer
+    }
+
+    func start() {
+        requestedRate = nil
+        renderer.start()
+    }
+
+    func stop() {
+        requestedRate = nil
+        renderer.stop()
+    }
+
+    func setRate(_ rate: Double) {
+        guard requestedRate != rate else { return }
+        requestedRate = rate
+        renderer.setRate(rate)
+    }
+}
+
+final class MediaPlayerTickTimer {
+    private let timer: DispatchSourceTimer
+
+    init(queue: Queue, after delay: Double, tick: @escaping () -> Void) {
+        self.timer = DispatchSource.makeTimerSource(queue: queue.queue)
+        self.timer.setEventHandler(handler: tick)
+        self.schedule(after: delay)
+        self.timer.resume()
+    }
+
+    func schedule(after delay: Double) {
+        self.timer.schedule(deadline: .now() + delay)
+    }
+
+    deinit {
+        self.timer.cancel()
+    }
+}
+
+func mediaPlayerLimitingStatus(video: MediaTrackFrameBufferStatus?, audio: MediaTrackFrameBufferStatus?) -> MediaTrackFrameBufferStatus? {
+    switch (video, audio) {
+    case (nil, _), (_, .buffering):
+        return audio
+    case (_, nil), (.buffering, _):
+        return video
+    case let (.full(videoEnd), .full(audioEnd)):
+        return audioEnd < videoEnd ? audio : video
+    case let (.finished(videoEnd), .finished(audioEnd)):
+        return audioEnd < videoEnd ? video : audio
+    case (.full, .finished):
+        return video
+    case (.finished, .full):
+        return audio
     }
 }
 
@@ -90,8 +148,6 @@ private final class MediaPlayerContext {
     private var volume: Float
     private let fetchAutomatically: Bool
     private var playAndRecord: Bool
-    private var keepAudioSessionWhilePaused: Bool
-    private var initialTimebase: CMTimebase?
     private var seekId: Int = 0
     
     private var state: MediaPlayerState = .empty {
@@ -108,7 +164,7 @@ private final class MediaPlayerContext {
         self.audioRenderer?.renderer.primeAudioFeatures()
     }
 
-    private var tickTimer: SwiftSignalKit.Timer?
+    private var tickTimer: MediaPlayerTickTimer?
     
     private var lastStatusUpdateTimestamp: Double?
     private let playerStatus: ValuePromise<MediaPlayerStatus>
@@ -118,13 +174,13 @@ private final class MediaPlayerContext {
     fileprivate var timebasePromise: Promise<CMTimebase?> = Promise()
     
     private var stoppedAtEnd = false
+    private var pausedForVisibility = false
     
-    init(queue: Queue, playerStatus: ValuePromise<MediaPlayerStatus>, postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, isSeekable: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, playAndRecord: Bool, keepAudioSessionWhilePaused: Bool, initialTimebase: CMTimebase?, audioFeatureTap: (any MediaPlayerAudioTap)?, isolateDecoder: Bool, resourceSize: Int64?, appliesContentFilter: Bool) {
+    init(queue: Queue, playerStatus: ValuePromise<MediaPlayerStatus>, postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, isSeekable: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, playAndRecord: Bool, audioFeatureTap: (any MediaPlayerAudioTap)?, resourceSize: Int64?, appliesContentFilter: Bool) {
         self.appliesContentFilter = appliesContentFilter
         assert(queue.isCurrent())
         
         self.queue = queue
-        self.initialTimebase = initialTimebase
         self.playerStatus = playerStatus
         self.audioFeatureTap = audioFeatureTap
         self.postbox = postbox
@@ -142,42 +198,29 @@ private final class MediaPlayerContext {
         self.volume = volume
         self.fetchAutomatically = fetchAutomatically
         self.playAndRecord = playAndRecord
-        self.keepAudioSessionWhilePaused = keepAudioSessionWhilePaused
         
         self.videoRenderer = VideoPlayerProxy(queue: queue)
         
         self.videoRenderer.visibilityUpdated = { [weak self] value in
             assert(queue.isCurrent())
             
-            if let strongSelf = self, !strongSelf.enableSound {
-                switch strongSelf.state {
-                case .empty:
-                    if value && playAutomatically {
-                        strongSelf.play()
-                    }
-                case .paused:
-                    if value {
-                        strongSelf.play()
-                    }
-                case .playing:
-                    if !value {
-                        strongSelf.pause(lostAudioSession: false)
-                    }
-                case let .seeking(_, _, _, _, action, _):
-                    switch action {
-                    case .pause:
-                        if value {
-                            strongSelf.play()
-                        }
-                    case .play:
-                        if !value {
-                            strongSelf.pause(lostAudioSession: false)
-                        }
-                    }
+            guard let self, !self.enableSound else { return }
+            switch self.state {
+            case .empty:
+                if value && playAutomatically {
+                    self.play()
+                }
+            case .paused, .seeking(_, _, _, _, .pause, _):
+                if value && (playAutomatically || self.pausedForVisibility) {
+                    self.play()
+                }
+            case .playing, .seeking(_, _, _, _, .play, _):
+                if !value {
+                    self.pause(lostAudioSession: false, forVisibility: true)
                 }
             }
         }
-        
+
         self.videoRenderer.takeFrameAndQueue = (queue, { [weak self] in
             assert(queue.isCurrent())
             
@@ -215,16 +258,31 @@ private final class MediaPlayerContext {
     deinit {
         assert(self.queue.isCurrent())
         
-        self.tickTimer?.invalidate()
-        
         if case let .seeking(_, _, _, disposable, _, _) = self.state {
             disposable.dispose()
         }
     }
 
-    fileprivate func seek(timestamp: Double) {
+    private func publishSeekingStatus(timestamp: Double, seekState: MediaPlayerSeekState?, action: MediaPlayerPlaybackAction) {
+        let duration = seekState?.duration ?? 0.0
+        let position = duration == 0.0 ? max(timestamp, 0.0) : min(max(timestamp, 0.0), duration)
+        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: duration, dimensions: .zero, timestamp: position, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .buffering(initial: false, whilePlaying: action == .play)))
+    }
+
+    private func updateSeekAction(_ action: MediaPlayerPlaybackAction) {
+        guard case let .seeking(source, timestamp, seekState, disposable, previous, enableSound) = self.state, previous != action else { return }
+        self.state = .seeking(frameSource: source, timestamp: timestamp, seekState: seekState, disposable: disposable, action: action, enableSound: enableSound)
+        self.publishSeekingStatus(timestamp: timestamp, seekState: seekState, action: action)
+    }
+
+    fileprivate func seek(timestamp: Double, play: Bool? = nil) {
         assert(self.queue.isCurrent())
 
+        if let play {
+            self.pausedForVisibility = false
+            self.seek(timestamp: timestamp, action: play ? .play : .pause)
+            return
+        }
         let action: MediaPlayerPlaybackAction
         switch self.state {
         case .empty, .paused:
@@ -237,7 +295,7 @@ private final class MediaPlayerContext {
         self.seek(timestamp: timestamp, action: action)
     }
     
-    fileprivate func seek(timestamp: Double, action: MediaPlayerPlaybackAction) {
+    private func seek(timestamp: Double, action: MediaPlayerPlaybackAction) {
         assert(self.queue.isCurrent())
         
         self.stoppedAtEnd = false
@@ -251,9 +309,9 @@ private final class MediaPlayerContext {
             loadedState = currentLoadedState
         case let .paused(currentLoadedState):
             loadedState = currentLoadedState
-        case let .seeking(previousFrameSource, previousTimestamp, seekStateValue, previousDisposable, _, previousEnableSound):
+        case let .seeking(_, previousTimestamp, seekStateValue, previousDisposable, _, previousEnableSound):
             if previousTimestamp.isEqual(to: timestamp) && self.enableSound == previousEnableSound {
-                self.state = .seeking(frameSource: previousFrameSource, timestamp: previousTimestamp, seekState: seekStateValue, disposable: previousDisposable, action: action, enableSound: self.enableSound)
+                self.updateSeekAction(action)
                 return
             } else {
                 seekState = seekStateValue
@@ -261,13 +319,12 @@ private final class MediaPlayerContext {
             }
         }
 
-        self.tickTimer?.invalidate()
-        var loadedDuration: Double?
+        self.tickTimer = nil
         if let loadedState = loadedState {
             self.seekId += 1
 
             if loadedState.controlTimebase.isAudio {
-                self.audioRenderer?.renderer.setRate(0.0)
+                self.audioRenderer?.setRate(0.0)
             } else {
                 if !CMTimebaseGetRate(loadedState.controlTimebase.timebase).isEqual(to: 0.0) {
                     CMTimebaseSetRate(loadedState.controlTimebase.timebase, rate: 0.0)
@@ -281,46 +338,19 @@ private final class MediaPlayerContext {
             if let audioTrackFrameBuffer = loadedState.mediaBuffers.audioBuffer {
                 duration = max(duration, CMTimeGetSeconds(audioTrackFrameBuffer.duration))
             }
-            loadedDuration = duration
-
-            let statusTimestamp: Double
-            if duration == 0.0 {
-                statusTimestamp = max(timestamp, 0.0)
-            } else {
-                statusTimestamp = min(max(timestamp, 0.0), duration)
-            }
-
-            let status = MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: duration, dimensions: CGSize(), timestamp: statusTimestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .buffering(initial: false, whilePlaying: action == .play))
-            self.playerStatus.set(status)
-        } else {
-            let duration = seekState?.duration ?? 0.0
-
-            let statusTimestamp: Double
-            if duration == 0.0 {
-                statusTimestamp = max(timestamp, 0.0)
-            } else {
-                statusTimestamp = min(max(timestamp, 0.0), duration)
-            }
-
-            let status = MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: duration, dimensions: CGSize(), timestamp: statusTimestamp, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .buffering(initial: false, whilePlaying: action == .play))
-            self.playerStatus.set(status)
+            seekState = MediaPlayerSeekState(duration: duration)
         }
+        self.publishSeekingStatus(timestamp: timestamp, seekState: seekState, action: action)
 
         let frameSource: DecodedMediaFrameSource
         if self.isolateDecoder {
-            frameSource = IsolatedMediaFrameSource(queue: self.queue, postbox: self.postbox, userLocation: self.userLocation, userContentType: self.userContentType, resourceReference: self.resourceReference, tempFilePath: nil, limitedFileRange: nil, streamable: self.streamable, isSeekable: self.isSeekable, video: self.video, audio: self.enableSound, preferSoftwareDecoding: self.preferSoftwareDecoding, fetchAutomatically: self.fetchAutomatically, resourceSize: self.resourceSize, appliesContentFilter: self.appliesContentFilter)
+            frameSource = IsolatedMediaFrameSource(queue: self.queue, postbox: self.postbox, userLocation: self.userLocation, userContentType: self.userContentType, resourceReference: self.resourceReference, streamable: self.streamable, video: self.video, audio: self.enableSound, preferSoftwareDecoding: self.preferSoftwareDecoding, fetchAutomatically: self.fetchAutomatically, resourceSize: self.resourceSize, appliesContentFilter: self.appliesContentFilter)
         } else {
             let source = FFMpegMediaFrameSource(queue: self.queue, postbox: self.postbox, userLocation: self.userLocation, userContentType: self.userContentType, resourceReference: self.resourceReference, tempFilePath: nil, limitedFileRange: nil, streamable: self.streamable, isSeekable: self.isSeekable, video: self.video, preferSoftwareDecoding: self.preferSoftwareDecoding, fetchAutomatically: self.fetchAutomatically)
             frameSource = LocalMediaFrameSource(queue: self.queue, source: source)
         }
         let disposable = MetaDisposable()
-        let updatedSeekState: MediaPlayerSeekState?
-        if let loadedDuration = loadedDuration {
-            updatedSeekState = MediaPlayerSeekState(duration: loadedDuration)
-        } else {
-            updatedSeekState = seekState
-        }
-        self.state = .seeking(frameSource: frameSource, timestamp: timestamp, seekState: updatedSeekState, disposable: disposable, action: action, enableSound: self.enableSound)
+        self.state = .seeking(frameSource: frameSource, timestamp: timestamp, seekState: seekState, disposable: disposable, action: action, enableSound: self.enableSound)
 
         self.lastStatusUpdateTimestamp = nil
         
@@ -345,7 +375,7 @@ private final class MediaPlayerContext {
                       currentDisposable as AnyObject === disposable else { return }
                 self.state = .empty
                 disposable.dispose()
-                self.audioRenderer?.renderer.setRate(0.0)
+                self.audioRenderer?.setRate(0.0)
                 self.videoRenderer.state = nil
                 self.videoRenderer.flush(removeImage: true)
                 self.playerStatus.set(MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: failedState?.duration ?? 0, dimensions: .zero, timestamp: max(0, failedTimestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
@@ -403,22 +433,20 @@ private final class MediaPlayerContext {
                         }
                 })
                 self.audioRenderer = MediaPlayerAudioRendererContext(renderer: renderer)
-                renderer.start()
+                self.audioRenderer?.start()
             }
             
-            controlTimebase = MediaPlayerControlTimebase(timebase: renderer.audioTimebase, isAudio: true)
+            controlTimebase = MediaPlayerControlTimebase(audioTimebase: renderer.audioTimebase)
         } else {
-            self.audioRenderer?.renderer.stop()
+            self.audioRenderer?.stop()
             self.audioRenderer = nil
             
             let timebase = createTimebase()!.takeRetainedValue()
-            CMTimebaseSetRate(timebase, rate: self.baseRate)
-            CMTimebaseSetTime(timebase, time: seekResult.timestamp)
-            controlTimebase = MediaPlayerControlTimebase(timebase: timebase, isAudio: false)
+            controlTimebase = MediaPlayerControlTimebase(videoTimebase: timebase, at: seekResult.timestamp)
         }
         
         let loadedState = MediaPlayerLoadedState(frameSource: frameSource, mediaBuffers: buffers, controlTimebase: controlTimebase)
-        loadedState.extraVideoFrames = (seekResult.extraDecodedVideoFrames, seekResult.timestamp)
+        loadedState.extraVideoFrames = seekResult.videoPreroll(isInitial: self.seekId == 0)
         self.timebasePromise.set(.single(loadedState.controlTimebase.timebase))
 
         if let audioRenderer = self.audioRenderer?.renderer {
@@ -430,7 +458,7 @@ private final class MediaPlayerContext {
                     switch currentAction {
                     case .play:
                         self.state = .playing(loadedState)
-                        self.audioRenderer?.renderer.start()
+                        self.audioRenderer?.start()
                     case .pause:
                         self.state = .paused(loadedState)
                     }
@@ -450,8 +478,28 @@ private final class MediaPlayerContext {
         }
     }
     
-    fileprivate func play() {
+    fileprivate func seekAndPlay(timestamp: Double?, enableSound: Bool, playAndRecord: Bool) {
         assert(self.queue.isCurrent())
+        let soundChanged = self.enableSound != enableSound
+        self.enableSound = enableSound
+        self.playAndRecord = playAndRecord
+        if timestamp == nil && (!soundChanged || self.stoppedAtEnd) {
+            self.play()
+            return
+        }
+        switch self.state {
+        case .empty:
+            self.play(initialTimestamp: timestamp ?? 0)
+        case let .seeking(_, pending, _, _, _, _):
+            self.seek(timestamp: timestamp ?? pending, action: .play)
+        case let .paused(loaded), let .playing(loaded):
+            self.seek(timestamp: timestamp ?? CMTimebaseGetTime(loaded.controlTimebase.timebase).seconds, action: .play)
+        }
+    }
+
+    fileprivate func play(initialTimestamp: Double = 0.0) {
+        assert(self.queue.isCurrent())
+        self.pausedForVisibility = false
         
         switch self.state {
         case .empty:
@@ -477,12 +525,12 @@ private final class MediaPlayerContext {
                         }
                 })
                 self.audioRenderer = MediaPlayerAudioRendererContext(renderer: renderer)
-                renderer.start()
+                self.audioRenderer?.start()
             }
-            self.seek(timestamp: 0.0, action: .play)
-        case let .seeking(frameSource, timestamp, seekState, disposable, _, enableSound):
+            self.seek(timestamp: initialTimestamp, action: .play)
+        case .seeking:
             self.stoppedAtEnd = false
-            self.state = .seeking(frameSource: frameSource, timestamp: timestamp, seekState: seekState, disposable: disposable, action: .play, enableSound: enableSound)
+            self.updateSeekAction(.play)
             self.lastStatusUpdateTimestamp = nil
         case let .paused(loadedState):
             if loadedState.lostAudioSession && !self.stoppedAtEnd {
@@ -553,85 +601,29 @@ private final class MediaPlayerContext {
     }
     
     
-    fileprivate func continuePlayingWithoutSound() {
-        if self.enableSound {
-            self.lastStatusUpdateTimestamp = nil
-            
-            var loadedState: MediaPlayerLoadedState?
-            switch self.state {
-            case .empty:
-                break
-            case let .playing(currentLoadedState):
-                loadedState = currentLoadedState
-            case let .paused(currentLoadedState):
-                loadedState = currentLoadedState
-            case let .seeking(_, timestamp, _, disposable, action, _):
-                if self.enableSound {
-                    self.state = .empty
-                    disposable.dispose()
-                    self.enableSound = false
-                    self.seek(timestamp: timestamp, action: action)
-                }
-            }
-            
-            if let loadedState = loadedState {
-                self.enableSound = false
-                self.playAndRecord = false
-                let timestamp = CMTimeGetSeconds(CMTimebaseGetTime(loadedState.controlTimebase.timebase))
-                self.seek(timestamp: timestamp, action: .play)
-            }
-        }
+    private func refreshPendingSeekStatus() {
+        guard case let .seeking(_, timestamp, seekState, _, action, _) = self.state else { return }
+        self.publishSeekingStatus(timestamp: timestamp, seekState: seekState, action: action)
     }
-    
+
     fileprivate func setBaseRate(_ baseRate: Double) {
+        let changed = self.baseRate != baseRate
         self.baseRate = baseRate
+        if changed { self.refreshPendingSeekStatus() }
         self.lastStatusUpdateTimestamp = nil
         self.tick()
         self.audioRenderer?.renderer.setBaseRate(baseRate)
     }
     
-    fileprivate func setForceAudioToSpeaker(_ value: Bool) {
-        if self.forceAudioToSpeaker != value {
-            self.forceAudioToSpeaker = value
-            
-            self.audioRenderer?.renderer.setForceAudioToSpeaker(value)
-        }
-    }
-    
-    fileprivate func setKeepAudioSessionWhilePaused(_ value: Bool) {
-        if self.keepAudioSessionWhilePaused != value {
-            self.keepAudioSessionWhilePaused = value
-            
-            var isPlaying = false
-            switch self.state {
-            case .playing:
-                isPlaying = true
-            case let .seeking(_, _, _, _, action, _):
-                switch action {
-                case .play:
-                    isPlaying = true
-                default:
-                    break
-                }
-            default:
-                break
-            }
-            if value && !isPlaying {
-                self.audioRenderer?.renderer.stop()
-            } else {
-                self.audioRenderer?.renderer.start()
-            }
-        }
-    }
-    
-    fileprivate func pause(lostAudioSession: Bool) {
+    fileprivate func pause(lostAudioSession: Bool, forVisibility: Bool = false) {
         assert(self.queue.isCurrent())
+        self.pausedForVisibility = forVisibility
         
         switch self.state {
         case .empty:
             break
-        case let .seeking(frameSource, timestamp, seekState, disposable, _, enableSound):
-            self.state = .seeking(frameSource: frameSource, timestamp: timestamp, seekState: seekState, disposable: disposable, action: .pause, enableSound: enableSound)
+        case .seeking:
+            self.updateSeekAction(.pause)
             self.lastStatusUpdateTimestamp = nil
         case let .paused(loadedState):
             if lostAudioSession {
@@ -670,25 +662,20 @@ private final class MediaPlayerContext {
     
     fileprivate func setVolume(_ volume: Float) {
         assert(self.queue.isCurrent())
+        let changed = self.volume != volume
         self.volume = volume
         audioRenderer?.renderer.setVolume(volume)
+        if changed { self.refreshPendingSeekStatus() }
     }
-    
-    fileprivate func getVolume(_ completion: @escaping(Float) -> Void) {
-        assert(self.queue.isCurrent())
-        completion(volume)
-    }
-    
     
     private func failPlayback(_ loadedState: MediaPlayerLoadedState, timestamp: Double) {
-        self.tickTimer?.invalidate()
         self.tickTimer = nil
         self.state = .empty
         loadedState.extraVideoFrames = nil
         CMTimebaseSetRate(loadedState.controlTimebase.timebase, rate: 0)
         self.audioRenderer?.renderer.endRequestingFrames()
-        self.audioRenderer?.renderer.setRate(0)
-        self.audioRenderer?.renderer.stop()
+        self.audioRenderer?.setRate(0)
+        self.audioRenderer?.stop()
         self.audioRenderer = nil
         self.videoRenderer.state = nil
         self.videoRenderer.flush(removeImage: true)
@@ -697,9 +684,23 @@ private final class MediaPlayerContext {
         self.playerStatus.set(MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
     }
 
+    private func scheduleTick(after delay: Double) {
+        if let tickTimer = self.tickTimer {
+            tickTimer.schedule(after: delay)
+        } else {
+            self.tickTimer = MediaPlayerTickTimer(queue: self.queue, after: delay) { [weak self] in
+                self?.tick()
+            }
+        }
+    }
+
+    private func cancelTick() {
+        if self.tickTimer != nil {
+            self.tickTimer = nil
+        }
+    }
+
     private func tick() {
-        self.tickTimer?.invalidate()
-        
         var maybeLoadedState: MediaPlayerLoadedState?
         
         switch self.state {
@@ -741,99 +742,41 @@ private final class MediaPlayerContext {
         
         var performActionAtEndNow = false
         
-        var worstStatus: MediaTrackFrameBufferStatus?
-        for status in [videoStatus, audioStatus] {
-            if let status = status {
-                if let worst = worstStatus {
-                    switch status {
-                    case .buffering:
-                        worstStatus = status
-                    case let .full(currentFullUntil):
-                        switch worst {
-                        case .buffering:
-                            worstStatus = worst
-                        case let .full(worstFullUntil):
-                            if currentFullUntil < worstFullUntil {
-                                worstStatus = status
-                            } else {
-                                worstStatus = worst
-                            }
-                        case .finished:
-                            worstStatus = status
-                        }
-                    case let .finished(currentFinishedAt):
-                        switch worst {
-                        case .buffering, .full:
-                            worstStatus = worst
-                        case let .finished(worstFinishedAt):
-                            if currentFinishedAt < worstFinishedAt {
-                                worstStatus = worst
-                            } else {
-                                worstStatus = status
-                            }
-                        }
-                    }
-                } else {
-                    worstStatus = status
-                }
-            }
-        }
-        
-        var rate: Double
+        let worstStatus = mediaPlayerLimitingStatus(video: videoStatus, audio: audioStatus)
+
+        var rate = 0.0
         var buffering = false
-        
-        if let worstStatus = worstStatus, case let .full(fullUntil) = worstStatus, fullUntil.isFinite {
+        switch worstStatus {
+        case let .full(until) where until.isFinite:
             if case .playing = self.state {
                 rate = self.baseRate
-                
-                let nextTickDelay = max(0.0, fullUntil - timestamp) / self.baseRate
-                let tickTimer = SwiftSignalKit.Timer(timeout: nextTickDelay, repeat: false, completion: { [weak self] in
-                    self?.tick()
-                }, queue: self.queue)
-                self.tickTimer = tickTimer
-                tickTimer.start()
+                self.scheduleTick(after: max(0.0, until - timestamp) / self.baseRate)
             } else {
-                rate = 0.0
+                self.cancelTick()
             }
-        } else if let worstStatus = worstStatus, case let .finished(finishedAt) = worstStatus, finishedAt.isFinite {
-            let nextTickDelay = max(0.0, finishedAt - timestamp) / self.baseRate
-            if nextTickDelay.isLessThanOrEqualTo(0.0) {
-                rate = 0.0
+        case let .finished(at) where at.isFinite:
+            let remaining = max(0.0, at - timestamp) / self.baseRate
+            if remaining.isLessThanOrEqualTo(0.0) {
                 performActionAtEndNow = true
+                self.cancelTick()
+            } else if case .playing = self.state {
+                rate = self.baseRate
+                self.scheduleTick(after: remaining)
             } else {
-                if case .playing = self.state {
-                    rate = self.baseRate
-                    
-                    let tickTimer = SwiftSignalKit.Timer(timeout: nextTickDelay, repeat: false, completion: { [weak self] in
-                        self?.tick()
-                    }, queue: self.queue)
-                    self.tickTimer = tickTimer
-                    tickTimer.start()
-                } else {
-                    rate = 0.0
-                }
+                self.cancelTick()
             }
-        } else if case .buffering = worstStatus {
+        case .buffering:
             buffering = true
-            rate = 0.0
-
-            let tickTimer = SwiftSignalKit.Timer(timeout: 0.3, repeat: false, completion: { [weak self] in
-                self?.tick()
-            }, queue: self.queue)
-            self.tickTimer = tickTimer
-            tickTimer.start()
-        } else {
+            self.scheduleTick(after: 0.3)
+        default:
             buffering = true
-            rate = 0.0
+            self.cancelTick()
         }
 
         var reportRate = rate
 
         if loadedState.controlTimebase.isAudio {
-            if !rate.isZero {
-                self.audioRenderer?.renderer.start()
-            }
-            self.audioRenderer?.renderer.setRate(rate)
+            self.audioRenderer?.setRate(rate)
             if !rate.isZero, let audioRenderer = self.audioRenderer {
                 let timebaseRate = CMTimebaseGetRate(audioRenderer.renderer.audioTimebase)
                 if !timebaseRate.isEqual(to: rate) {
@@ -850,7 +793,12 @@ private final class MediaPlayerContext {
             self.videoRenderer.state = (loadedState.controlTimebase.timebase, true, videoTrackFrameBuffer.rotationAngle, videoTrackFrameBuffer.aspect)
         }
         
-        if let audioRenderer = self.audioRenderer, let audioTrackFrameBuffer = loadedState.mediaBuffers.audioBuffer, audioTrackFrameBuffer.hasFrames {
+        var requestAudioEnd = false
+        if case .finished = audioStatus, !loadedState.requestedAudioEnd {
+            loadedState.requestedAudioEnd = true
+            requestAudioEnd = true
+        }
+        if let audioRenderer = self.audioRenderer, let audioTrackFrameBuffer = loadedState.mediaBuffers.audioBuffer, audioTrackFrameBuffer.hasFrames || requestAudioEnd {
             let queue = self.queue
             audioRenderer.renderer.beginRequestingFrames(queue: queue.queue, takeFrame: { [weak audioTrackFrameBuffer] in
                 assert(queue.isCurrent())
@@ -917,35 +865,10 @@ private final class MediaPlayerContext {
     }
 }
 
-public enum MediaPlayerPlaybackStatus: ValueEquatable {
+public enum MediaPlayerPlaybackStatus: Equatable {
     case playing
     case paused
     case buffering(initial: Bool, whilePlaying: Bool)
-    
-    public func isValueEqual(to rhs: MediaPlayerPlaybackStatus) -> Bool {
-    
-        let lhs = self
-        switch lhs {
-        case .playing:
-            if case .playing = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .paused:
-            if case .paused = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .buffering(initial, whilePlaying):
-            if case .buffering(initial, whilePlaying) = rhs {
-                return true
-            } else {
-                return false
-            }
-        }
-    }
 }
 
 public struct MediaPlayerStatus: Equatable {
@@ -1014,7 +937,7 @@ public final class MediaPlayer {
         }
     }
     
-    public init(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, reference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, isSeekable: Bool = true, playAutomatically: Bool = false, enableSound: Bool, baseRate: Double = 1.0, volume: Float = 0.8, fetchAutomatically: Bool, playAndRecord: Bool = false, keepAudioSessionWhilePaused: Bool = true, initialTimebase: CMTimebase? = nil, extractsAudioFeatures: Bool = false, isolateDecoder: Bool = false, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
+    public init(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, reference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, isSeekable: Bool = true, playAutomatically: Bool = false, enableSound: Bool, baseRate: Double = 1.0, volume: Float = 0.8, fetchAutomatically: Bool, playAndRecord: Bool = false, keepAudioSessionWhilePaused _: Bool = true, initialTimebase _: CMTimebase? = nil, extractsAudioFeatures: Bool = false, isolateDecoder _: Bool = false, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
         
         self.statusValue.set(MediaPlayerStatus(generationTimestamp: 0.0, duration: 0.0, dimensions: CGSize(), timestamp: 0.0, baseRate: baseRate, volume: volume, seekId: 0, status: .paused))
         
@@ -1024,7 +947,7 @@ public final class MediaPlayer {
         
         let queue = self.queue
         self.contextRef = QueueLocalObject(queue: queue, generate: {
-            return MediaPlayerContext(queue: queue, playerStatus: statusValue, postbox: postbox, userLocation: userLocation, userContentType: userContentType, resourceReference: reference, streamable: streamable, video: video, isSeekable: isSeekable, preferSoftwareDecoding: preferSoftwareDecoding, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: fetchAutomatically, playAndRecord: playAndRecord, keepAudioSessionWhilePaused: keepAudioSessionWhilePaused, initialTimebase: initialTimebase, audioFeatureTap: audioFeatureTap, isolateDecoder: isolateDecoder, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
+            return MediaPlayerContext(queue: queue, playerStatus: statusValue, postbox: postbox, userLocation: userLocation, userContentType: userContentType, resourceReference: reference, streamable: streamable, video: video, isSeekable: isSeekable, preferSoftwareDecoding: preferSoftwareDecoding, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: fetchAutomatically, playAndRecord: playAndRecord, audioFeatureTap: audioFeatureTap, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
 
         })
         
@@ -1046,6 +969,18 @@ public final class MediaPlayer {
             $0.play()
         }
     }
+
+    public func play(enableSound: Bool, playAndRecord: Bool) {
+        contextRef.with {
+            $0.seekAndPlay(timestamp: nil, enableSound: enableSound, playAndRecord: playAndRecord)
+        }
+    }
+
+    public func seekAndPlay(timestamp: Double, enableSound: Bool, playAndRecord: Bool) {
+        contextRef.with {
+            $0.seekAndPlay(timestamp: timestamp, enableSound: enableSound, playAndRecord: playAndRecord)
+        }
+    }
     
     public func playOnceWithSound(playAndRecord: Bool) {
         contextRef.with {
@@ -1053,34 +988,9 @@ public final class MediaPlayer {
         }
     }
     
-    public func toggleSoundEnabled() {
-        contextRef.with {
-            $0.toggleSoundEnabled()
-        }
-    }
-    
     public func setSoundEnabled(_ value: Bool, playAndRecord: Bool? = nil) {
         contextRef.with {
             $0.setSoundEnabled(value, playAndRecord: playAndRecord)
-        }
-    }
-
-    
-    public func continuePlayingWithoutSound() {
-        contextRef.with {
-            $0.continuePlayingWithoutSound()
-        }
-    }
-    
-    public func setForceAudioToSpeaker(_ value: Bool) {
-        contextRef.with { context in
-            context.setForceAudioToSpeaker(value)
-        }
-    }
-    
-    public func setKeepAudioSessionWhilePaused(_ value: Bool) {
-        contextRef.with { context in
-            context.setKeepAudioSessionWhilePaused(value)
         }
     }
     
@@ -1102,12 +1012,6 @@ public final class MediaPlayer {
         }
     }
     
-    public func getVolume(_ completion: @escaping(Float) -> Void) {
-        contextRef.with { context in
-            context.getVolume(completion)
-        }
-    }
-    
     public func seek(timestamp: Double) {
         contextRef.with { context in
             context.seek(timestamp: timestamp)
@@ -1116,11 +1020,7 @@ public final class MediaPlayer {
 
     public func seek(timestamp: Double, play: Bool?) {
         contextRef.with { context in
-            if let play = play {
-                context.seek(timestamp: timestamp, action: play ? .play : .pause)
-            } else {
-                context.seek(timestamp: timestamp)
-            }
+            context.seek(timestamp: timestamp, play: play)
         }
     }
     
@@ -1136,9 +1036,9 @@ public final class MediaPlayer {
     }
 
     public func attachPlayerSurface(_ surface: MediaPlayerSurface) {
-        let nodeRef: Unmanaged<MediaPlayerSurface> = Unmanaged.passRetained(surface)
+        let handoff = QueueHandoff(surface)
         contextRef.with { context in
-            context.videoRenderer.attachNodeAndRelease(nodeRef)
+            context.videoRenderer.attachNode(handoff)
         }
     }
 }

@@ -1,9 +1,7 @@
 import AppKit
-import Foundation
 import LoomCompiler
 import LoomCore
 import LoomPlugins
-import LoomTelegramAPI
 import LoomTools
 @_spi(LoomTools) import LoomUI
 

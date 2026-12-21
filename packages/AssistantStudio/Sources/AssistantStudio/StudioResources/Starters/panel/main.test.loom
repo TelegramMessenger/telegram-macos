@@ -1,0 +1,10 @@
+test "lists chats with unread messages" {
+    expect(element("title").text == "{{TITLE}}")
+    expectCall("telegram.chats.list", args: ["root", 30])
+    expect(element("row:peer:2:42").exists)
+    expect(!element("row:peer:0:8").exists)
+}
+test "shows an empty state" {
+    scenario("empty")
+    expect(element("empty").exists)
+}

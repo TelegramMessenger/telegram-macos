@@ -1,0 +1,9 @@
+state part = "new"
+state side = 240
+state ink = "#2481cc"
+state pastel = "#a0d0f8"
+state plan = nil
+
+if plan != nil {
+    QrStudioWipe(part: part, side: side, plan: plan, ink: ink, pastel: pastel).id("wipe")
+}

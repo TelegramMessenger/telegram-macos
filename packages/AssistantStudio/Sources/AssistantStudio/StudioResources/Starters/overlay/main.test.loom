@@ -1,0 +1,9 @@
+test "snows over the player" {
+    expect(element("flakes").exists)
+    expect(element("dust").exists)
+}
+
+test "rests while the music is paused" {
+    set(context: ["point": "overlay", "target": "screen:audio.profileplayer", "payload": ["playing": false]])
+    expect(!element("flakes").exists)
+}

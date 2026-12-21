@@ -6,6 +6,11 @@
     "permission": {"state": {"heading": "Allow Weather Widget to read chats?", "detail": "The plugin asked for a permission.", "primary": "Save", "destructive": false, "grants": [
       {"id": "chats.read", "title": "Read chats", "explanation": "See the list of your chats and their titles.", "reason": "Telegram: Shows the weather for the cities you chat about.", "allowed": false}
     ]}},
-    "dark": {"theme": "dark"}
+    "dark": {"theme": "dark"},
+    "grantsOnly": {"state": {"heading": "Allow Weather Widget?", "detail": "", "primary": "Allow", "destructive": false, "grants": [
+      {"id": "chats.read", "title": "Read chats", "explanation": "See the list of your chats and their titles.", "reason": "Telegram: Shows the weather for the cities you chat about.", "allowed": true},
+      {"id": "network:api.weather.example", "title": "Connect to api.weather.example", "explanation": "Send requests to this server.", "reason": "Telegram: Downloads the forecast.", "allowed": false, "unused": true}
+    ]}},
+    "longDetail": {"state": {"detail": "The plugin and its stored data will be removed from this account. Settings it saved in chats, its journal entries and any scheduled actions are removed too, and this cannot be undone."}}
   }
 }

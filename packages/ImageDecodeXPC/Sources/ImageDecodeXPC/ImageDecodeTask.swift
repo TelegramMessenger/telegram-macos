@@ -8,13 +8,7 @@ public final class ImageDecodeTask {
         self.cancellation = cancellation
     }
 
-    public func cancel() {
-        lock.lock()
-        let cancellation = self.cancellation
-        self.cancellation = nil
-        lock.unlock()
-        cancellation?()
-    }
+    public func cancel() { detach()?() }
 
     func detach() -> (() -> Void)? {
         lock.lock()

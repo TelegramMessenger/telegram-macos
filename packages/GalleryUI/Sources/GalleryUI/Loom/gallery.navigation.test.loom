@@ -1,0 +1,67 @@
+test "previous arrow shows within the leading edge only" {
+    handle("pointer", args: [0, 1000, true, true, true])
+    expect(state("arrows").showPrev && !state("arrows").showNext)
+    handle("pointer", args: [80, 1000, true, true, true])
+    expect(state("arrows").showPrev)
+    handle("pointer", args: [80.5, 1000, true, true, true])
+    expect(!state("arrows").showPrev)
+    handle("pointer", args: [0, 1000, false, true, true])
+    expect(!state("arrows").showPrev && !state("arrows").prev && state("arrows").next)
+    expect(!element("navigationPrevImage").exists && element("navigationNextImage").exists)
+}
+
+test "next arrow shows within the trailing edge only" {
+    handle("pointer", args: [1000, 1000, true, true, true])
+    expect(state("arrows").showNext && !state("arrows").showPrev)
+    handle("pointer", args: [920, 1000, true, true, true])
+    expect(state("arrows").showNext)
+    handle("pointer", args: [919.5, 1000, true, true, true])
+    expect(!state("arrows").showNext)
+    handle("pointer", args: [1000, 1000, true, false, true])
+    expect(!state("arrows").showNext && !state("arrows").next && state("arrows").prev)
+    expect(element("navigationPrevImage").exists && !element("navigationNextImage").exists)
+}
+
+test "middle of the pager shows no arrow" {
+    handle("pointer", args: [500, 1000, true, true, true])
+    expect(!state("arrows").showPrev && !state("arrows").showNext)
+}
+
+test "an unchanged state keeps the running fade" {
+    handle("pointer", args: [10, 1000, true, true, true])
+    expect(state("arrows").showPrev && state("arrows").animated)
+    handle("pointer", args: [20, 1000, true, true, false])
+    handle("availability", args: [true, true])
+    expect(state("arrows").showPrev && state("arrows").animated)
+}
+
+test "reset hides without animation and keeps availability" {
+    handle("pointer", args: [10, 1000, true, true, true])
+    handle("reset")
+    expect(!state("arrows").showPrev && !state("arrows").showNext && !state("arrows").animated)
+    expect(state("arrows").prev && state("arrows").next)
+}
+
+test "availability changes without animation and keeps the visibility" {
+    handle("pointer", args: [10, 1000, true, true, true])
+    handle("availability", args: [true, false])
+    expect(state("arrows").prev && !state("arrows").next)
+    expect(state("arrows").showPrev && !state("arrows").animated)
+}
+
+test "images take the sizes the host passes" {
+    handle("imageSizes", args: [20, 30, 22, 32])
+    handle("availability", args: [true, true])
+    expect(element("navigationPrevImage").frame.width == 20 && element("navigationPrevImage").frame.height == 30)
+    expect(element("navigationNextImage").frame.width == 22 && element("navigationNextImage").frame.height == 32)
+}
+
+test "each visible edge sends its own navigation event" {
+    handle("imageSizes", args: [60, 60, 60, 60])
+    handle("pointer", args: [0, 320, true, true, false])
+    tap("navigationPrev")
+    expectEvent("prev")
+    handle("pointer", args: [320, 320, true, true, false])
+    tap("navigationNext")
+    expectEvent("next")
+}

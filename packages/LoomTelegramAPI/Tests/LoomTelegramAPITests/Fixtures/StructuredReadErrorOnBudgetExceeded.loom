@@ -1,0 +1,8 @@
+import telegram
+state errors = []
+state a = nil from telegram.chats.list()
+state b = nil from telegram.messages.top("peer:2:42")
+on readError(src, reason) {
+    errors = errors + ["\(src):\(reason)"]
+}
+Text("")

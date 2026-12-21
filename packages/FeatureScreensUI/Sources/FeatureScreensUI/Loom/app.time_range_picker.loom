@@ -1,0 +1,48 @@
+meta presentation = "modal"
+meta button = "Modal.Save"
+meta titleState = "heading"
+meta buttonState = "saveButton"
+meta closeButton = true
+meta width = 310
+meta height = 300
+meta analytics = "app.time_range_picker"
+meta returnKey = "primary"
+meta autoFocus = false
+
+import ui
+
+state heading = [:]
+state saveButton = [:]
+state from = 0
+state to = 0
+state fromLabel = ""
+state toLabel = ""
+
+func clockTime(value) = ["hours": floor(value / 60), "minutes": value % 60, "seconds": nil]
+
+on pick(id, time) {
+    let minutes = time.hours * 60 + time.minutes
+    if id == "from" { from = minutes } else { to = minutes }
+}
+
+on primary() {
+    ui.done([from, to])
+}
+
+component TimeColumn(label, time, id) {
+    VStack(spacing: 0) {
+        Label(text: label, role: .headline).lineLimit(1)
+        Spacer()
+        GlassTimeField(time: clockTime(time), width: 115).id(id + ".picker").accessibility(label)
+            .onChange { emit("pick", id, newValue) }
+    }.pixelCenter().frame(width: 115, height: 55).id(id)
+}
+
+FormPage(sections: [["id": "times"]]) {
+    slot section(s) {
+        HStack(spacing: 40) {
+            TimeColumn(label: fromLabel, time: from, id: "from")
+            TimeColumn(label: toLabel, time: to, id: "to")
+        }.padding(h: pageInset).fillWidth()
+    }
+}

@@ -1,0 +1,7 @@
+import telegram
+state messages = [] from telegram.chats.lastMessages("peer:2:42", 20)
+VStack {
+    for message in messages ?? [] key message.id {
+        Text(message.text).id(message.id)
+    }
+}

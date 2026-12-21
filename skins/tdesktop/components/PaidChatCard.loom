@@ -1,0 +1,9 @@
+component PaidChatCard(width, top) {
+    VStack(spacing: 0, alignment: .center) {
+        content
+    }.padding(h: 20, top: top, bottom: 18).frame(width: width)
+        .background("card")
+        .border("separator", 1)
+        .cornerRadius(8)
+        .shadow(color: "#00000024|#00000048", radius: 10, y: 2)
+}

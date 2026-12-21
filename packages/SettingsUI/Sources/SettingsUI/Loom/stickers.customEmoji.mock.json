@@ -1,0 +1,11 @@
+{
+  "state": {"packs": {"ready": true, "items": [
+    {"id": "19", "title": "Cats", "count": 7, "stored": 7, "thumbnail": "", "shortName": "cats"},
+    {"id": "27", "title": "Hearts", "count": 24, "stored": 24, "thumbnail": "", "shortName": "hearts"},
+    {"id": "33", "title": "Flags", "count": 1, "stored": 1, "thumbnail": "", "shortName": "flags"}
+  ]}, "suggest": true},
+  "scenarios": {
+    "empty": {"state": {"packs": {"ready": true, "items": []}, "suggest": false}},
+    "loading": {"state": {"packs": {"ready": false, "items": []}}}
+  }
+}

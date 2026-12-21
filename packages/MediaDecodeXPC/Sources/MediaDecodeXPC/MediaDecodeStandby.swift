@@ -7,7 +7,9 @@ final class MediaDecodeStandby {
     private var connection: NSXPCConnection?
     private var board: IOSurface?
     private var callbacks: [(Bool) -> Void] = []
+    private var timeoutWork: DispatchWorkItem?
     private(set) var isReady = false
+    var timeoutWakeups = 0
 
     init(queue: DispatchQueue, makeConnection: @escaping () -> NSXPCConnection?) {
         self.queue = queue
@@ -15,6 +17,7 @@ final class MediaDecodeStandby {
     }
 
     deinit {
+        timeoutWork?.cancel()
         connection?.invalidationHandler = nil
         connection?.interruptionHandler = nil
         connection?.invalidate()
@@ -46,10 +49,16 @@ final class MediaDecodeStandby {
                 self.finish(accepted)
             }
         }
-        queue.asyncAfter(deadline: .now() + timeout) { [weak self, weak connection] in
-            guard let self, let connection, self.connection === connection, !self.isReady else { return }
+        timeoutWork?.cancel()
+        let item = DispatchWorkItem { [weak self, weak connection] in
+            guard let self else { return }
+            self.timeoutWork = nil
+            self.timeoutWakeups += 1
+            guard let connection, self.connection === connection, !self.isReady else { return }
             self.finish(false)
         }
+        timeoutWork = item
+        queue.asyncAfter(deadline: .now() + timeout, execute: item)
     }
 
     func take() -> (NSXPCConnection, IOSurface)? {
@@ -63,6 +72,8 @@ final class MediaDecodeStandby {
     }
 
     private func finish(_ accepted: Bool) {
+        timeoutWork?.cancel()
+        timeoutWork = nil
         isReady = accepted
         if !accepted {
             connection?.invalidationHandler = nil

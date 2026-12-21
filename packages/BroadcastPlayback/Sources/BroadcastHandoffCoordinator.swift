@@ -1,4 +1,3 @@
-import Foundation
 
 // The listener-to-speaker handoff rule that GroupInstanceCustomImpl applied inside tgcalls (GroupInstanceCustomImpl.cpp
 // 2266-2290, 2464-2520, 2837-2953), for PresentationGroupCall and the testbench runner to drive now that the engine

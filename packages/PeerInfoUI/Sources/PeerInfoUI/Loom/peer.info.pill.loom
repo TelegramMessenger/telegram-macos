@@ -1,4 +1,6 @@
-import peerActions
+import text
+import ui
+import "./peer.info.widget-geometry.loom"
 import "./peer.info.pill.content.loom"
 
 meta analytics = "peer_info"
@@ -6,8 +8,37 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
-state data = ["w": 0, "h": 0, "outset": 0, "texts": [], "images": [], "glass": nil, "fill": "", "label": "", "radius": 0, "media": []] from peerActions.state()
+meta widthState = "width"
+meta heightState = "height"
 
-on pillTap(key) { peerActions.tap(0) }
+state width = 0
+state height = 0
+state backEdge = nil
+state actionsEdge = nil
+state data = ["w": 0, "h": 0, "outset": 0, "texts": [], "images": [], "glass": nil, "fill": "", "label": "", "radius": 0, "media": []]
 
-ProfilePill(data: data, key: "pill")
+on pillTap(key) { ui.publish(0) }
+
+func widgetLine(id, value, frame, size, weight, ink) = [
+    "id": id, "x": frame[0], "y": frame[1], "w": frame[2], "h": frame[3],
+    "size": size, "weight": weight, "spans": [["text": value, "color": ink]]
+]
+
+if data.widget == true {
+    let left = backEdge == nil ? 12 : backEdge + 10
+    let right = actionsEdge == nil ? width - 12 : actionsEdge - 10
+    let input = [...data, "left": left, "right": max(left, right), "height": height]
+    let bounds = widgetPillMeasure(input)
+    let title = text.measure(data.title, ["size": 13, "weight": "medium"], bounds.titleWidth, 1)
+    let subtitle = data.address ?? data.status
+    let status = subtitle == "" ? [0, 0] : text.measure(subtitle, 11, bounds.statusWidth, 1)
+    let frames = widgetPillFrames(input, bounds, title, status)
+    let lines = [widgetLine(0, data.title, frames.title, 13, "medium", "text")]
+    let texts = subtitle == "" ? lines : lines + [widgetLine(1, subtitle, frames.status, 11, "regular", "grayText")]
+    ZStack(alignment: .topLeading) {
+        ProfilePill(data: [...frames.content, "texts": texts, "label": data.title], key: "pill")
+            .frame(width: frames.host[2], height: frames.host[3]).margin(leading: frames.host[0], top: frames.host[1])
+    }.fillWidth().fillHeight()
+} else {
+    ProfilePill(data: data, key: "pill")
+}

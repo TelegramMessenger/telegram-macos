@@ -1,0 +1,77 @@
+test "counter stays hidden for single-line, plain, or unrestricted fields" {
+    handle("update", args: [11, 12, 16, false])
+    expect(counter == nil)
+    handle("update", args: [11, 12, 36, true])
+    expect(counter == nil)
+    handle("update", args: [11, 0, 36, false])
+    expect(counter == nil)
+    handle("update", args: [4, 5, 36, false])
+    expect(counter == nil)
+}
+
+test "display starts at twice the integer third and omits zero" {
+    handle("update", args: [7, 13, 36, false])
+    expect(counter == nil)
+    handle("update", args: [8, 13, 36, false])
+    expect(counter.text == "5" && counter.color == "secondary")
+    handle("update", args: [13, 13, 36, false])
+    expect(counter == nil)
+    handle("update", args: [14, 13, 36, false])
+    expect(counter.text == "-1" && counter.color == "red")
+}
+
+test "composed and decomposed input retain their distinct native UTF-16 lengths" {
+    expect(presentation(utf16("abcdefé🙂"), 13, 36, false).text == "4")
+    expect(presentation(utf16("abcdefé🙂"), 13, 36, false).text == "3")
+    expect(presentation(utf16("👨‍👩‍👧‍👦🙂é"), 13, 36, false).text == "-1")
+}
+
+test "plain growing fields take precedence over supplied measurement and picker options" {
+    handle("configure", args: [["plainGrowing": true, "emoji": true, "measurementWidth": 270], 270, 22, 150, 1])
+    expect(field.growing && field.measurement == nil && field.heightHint == 40)
+    expect(field.minimum == 34 && field.maximum == 40 && field.editorFont == "theme")
+    expect(field.placeholderFont == nil && !field.emojiPicker && !field.simpleTransforms)
+}
+
+test "measured multiline editors preserve their requested width, bounds, and shortcuts" {
+    handle("configure", args: [["appearance": "dark", "fullTransforms": true, "selectOnShake": false], "available", 28, 120, 0])
+    expect(field.measurement == "available" && field.minimum == 28 && field.maximum == 120)
+    expect(field.appearance == "dark" && field.editorFont == "theme")
+    expect(field.placeholderLines == 2147483647 && field.multilinePlaceholder)
+    expect(field.richCopy && !field.simpleTransforms && !field.selectOnShake && field.transforms)
+}
+
+test "reactions override digit filtering and still-frame playback" {
+    handle("configure", args: [["reactions": true, "digits": true, "play": "still", "transforms": false], nil, nil, nil, 2])
+    expect(field.reactions && field.eventFilter == "reactions" && field.playback == "once")
+    expect(field.reactionBleed == 14 && field.reactionFont == 18 && field.trailingInset == 0)
+    expect(field.richCopy && !field.transforms && field.placeholderLines == 2)
+}
+
+test "ordinary fields leave right-hand room for the picker and counter" {
+    handle("configure", args: [["emoji": true, "digits": true, "play": "still", "counter": true], -2, nil, nil, 1])
+    expect(field.measurement == nil && field.playback == "still" && field.eventFilter == "digits")
+    expect(field.emojiPicker && field.counter && field.trailingInset == 28 && field.topInset == 5)
+    handle("layout", args: [280, 42, 13, 12, 18, field.trailingInset, field.reactionBleed, field.topInset])
+    expect(geometry.editorWidth == 252 && geometry.counterX == 267 && geometry.counterY == 35)
+    expect(geometry.emojiX == 262 && geometry.emojiY == 2)
+    handle("layout", args: [12, 42, 13, 12, 18, field.trailingInset, field.reactionBleed, field.topInset])
+    expect(geometry.editorWidth == 0)
+}
+
+test "a reaction quota counts only premium reactions in display order" {
+    handle("dim", args: [[true, false, true, false, false], 2])
+    expect(quota.opacities == [nil, 1, nil, 1, 0.5])
+    expect(quota.remaining == -1)
+    handle("dim", args: [[false, true, false], -1])
+    expect(quota.opacities == [0.5, nil, 0.5])
+    handle("dim", args: [[true, false], nil])
+    expect(quota.opacities == [nil, 1] && quota.remaining == nil)
+}
+
+test "explicit null transform options disable their corresponding defaults" {
+    handle("configure", args: [[:], nil, nil, nil, 1])
+    expect(field.transforms && field.selectOnShake)
+    handle("configure", args: [["transforms": nil, "selectOnShake": nil], nil, nil, nil, 1])
+    expect(!field.transforms && !field.selectOnShake)
+}

@@ -5,11 +5,6 @@ extension ChatController {
     func installMessageProcessing(clientId: Int32) {
         let context = self.context
         self.messageProcessingManager.process = { messageIds in
-            #if DEBUG
-            if ChatReadOnlyLab.isEnabled {
-                return
-            }
-            #endif
             context.account.viewTracker.updateViewCountForMessageIds(messageIds: messageIds.filter({$0.namespace == Namespaces.Message.Cloud}), clientId: clientId)
         }
         self.factCheckProcessingManager.process = { messageIds in

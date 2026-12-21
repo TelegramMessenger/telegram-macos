@@ -1,106 +1,46 @@
-import Cocoa
-import AlertsUI
-import LoomCore
-import TGUIKit
+import InputDataUI
+import QuartzCore
 import SwiftSignalKit
 import Postbox
-import TelegramCore
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
-import Localization
-import InAppSettings
+import PlatformServices
 
 extension NewsFeedModel {
-    func afterFeedbackDelay(_ timeout: Double, _ action: @escaping () -> Void) {
-        feedbackDisposable.add((Signal<Void, NoError>.single(Void()) |> delay(timeout, queue: .mainQueue())).startStrict(next: { _ in
-            action()
-        }))
-    }
-
     @discardableResult func updateFeedback(_ f: (inout NewsPostFeedbackState) -> Bool) -> Bool {
         var applied = false
-        updateState { current in
-            var current = current
-            applied = f(&current.feedback)
-            return current
-        }
+        updateState { applied = f(&$0.feedback) }
         return applied
     }
 
     func postSwipeAction(_ action: NewsPostSwipeAction, post: NewsPost) {
         switch action {
         case .interesting:
-            if updateFeedback({ $0.unlike(post.identity) }) {
-                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
+            if updateFeedback({ $0.apply(.unlike, post: post.identity) }) {
+                Platform.current.haptics.perform(.alignment, performanceTime: .default)
                 return
             }
-            guard updateFeedback({ $0.like(post.identity) }) else { return }
+            guard updateFeedback({ $0.apply(.like, post: post.identity) }) else { return }
             castVote(.like, messageId: post.messageId)
-            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .default)
-            showModalText(for: context.window, text: L.news.controllerMoreSimilar)
+            Platform.current.haptics.perform(.levelChange, performanceTime: .default)
+            LoomAppUI.toast(L.news.controllerMoreSimilar, for: context.window)
         case .notInterested:
             notInterested(post)
         }
     }
 
     func notInterested(_ post: NewsPost) {
-        guard updateFeedback({ state in
-            guard state.beginNotInterested(post.identity) else { return false }
-            _ = state.unlike(post.identity)
-            return true
-        }) else {
-            return
-        }
+        guard updateFeedback({ $0.apply(.notInterested, post: post.identity) }) else { return }
         dislikedMessageIds[post.identity] = post.messageId
         castVote(.dislike, messageId: post.messageId)
-        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .default)
-        let showPanel: () -> Void = { [weak self] in
-            let now = CACurrentMediaTime()
-            self?.updateState { current in
-                var current = current
-                if current.feedback.showPanel(post.identity) {
-                    current.panelAppearTimes = NewsFeedbackTiming.pruned(current.panelAppearTimes, now: now)
-                    current.panelAppearTimes[post.identity] = now
-                }
-                return current
-            }
-        }
-        if post.isReaderPresentation {
-            showPanel()
-        } else {
-            afterFeedbackDelay(NewsFeedbackTiming.fadeOut, showPanel)
-        }
+        Platform.current.haptics.perform(.generic, performanceTime: .default)
+        feedInteraction?.reveal(post.identity, instant: post.isReaderPresentation)
     }
 
     func undoFeedback(_ post: NewsPost, appears: Bool = true) {
-        guard updateFeedback({ $0.beginUndo(post.identity) }) else {
-            return
-        }
-        if let messageId = dislikedMessageIds.removeValue(forKey: post.identity) {
-            castVote(.like, messageId: messageId)
-        }
-        let restorePost: () -> Void = { [weak self] in
-            let now = CACurrentMediaTime()
-            self?.updateState { current in
-                var current = current
-                if current.feedback.finishUndo(post.identity, channel: post.peer.id) {
-                    current.postAppearTimes = NewsFeedbackTiming.pruned(current.postAppearTimes, now: now)
-                    current.postAppearTimes[post.identity] = now
-                    if appears {
-                        current.morphRestored.remove(post.identity)
-                    } else {
-                        current.morphRestored.insert(post.identity)
-                    }
-                }
-                return current
-            }
-        }
-        if post.isReaderPresentation {
-            restorePost()
-        } else {
-            afterFeedbackDelay(NewsFeedbackTiming.fadeOut, restorePost)
-        }
+        guard updateFeedback({ $0.apply(.beginUndo, post: post.identity) }) else { return }
+        if let messageId = dislikedMessageIds.removeValue(forKey: post.identity) { castVote(.like, messageId: messageId) }
+        feedInteraction?.restore(post.identity, channel: post.peer.id, appears: appears, instant: post.isReaderPresentation)
     }
 
     func chooseFeedback(_ post: NewsPost, choice: NewsPostFeedbackChoice) {
@@ -110,130 +50,90 @@ extension NewsFeedModel {
             let visible = visibleFeedbackPosts()
             others = stateValue.with { $0.feedback.others(of: post.identity, channel: post.peer.id, in: posts, visible: visible) }
         }
-        guard updateFeedback({ $0.choose(post.identity, channel: post.peer.id, choice: choice, others: others) }) else {
-            return
-        }
+        guard updateFeedback({ $0.apply(.choose, post: post.identity, channel: post.peer.id, choice: choice, others: others) }) else { return }
         dislikedMessageIds.removeValue(forKey: post.identity)
-        if choice.hidesChannel {
-            post.report(.hideChannel, service: self.feedService)
-        }
-        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .default)
-        for (index, other) in others.enumerated() {
-            afterFeedbackDelay(NewsFeedbackTiming.othersFadeDelay(index: index), { [weak self] in
-                guard let self = self, self.updateFeedback({ $0.beginLingeringFade(other) }) else {
-                    return
-                }
-                self.afterFeedbackDelay(NewsFeedbackTiming.fadeOut, { [weak self] in
-                    self?.updateFeedback({ $0.finishLingeringFade(other) })
-                })
-            })
-        }
-        afterFeedbackDelay(NewsFeedbackTiming.panelLeaveDelay(othersCount: others.count), { [weak self] in
-            guard let self = self, self.updateFeedback({ $0.beginPanelLeave(post.identity) }) else {
-                return
+        if choice.hidesChannel { post.report(.hideChannel, service: feedService) }
+        Platform.current.haptics.perform(.levelChange, performanceTime: .default)
+        feedInteraction?.leave(post.identity, others: others)
+    }
+
+    func applyScheduledFeedback(_ command: NewsPostFeedbackState.Command, post: String, channel: PeerId?, appears: Bool) -> Bool {
+        var applied = false
+        updateState { state in
+            applied = state.feedback.apply(command, post: post, channel: channel)
+            guard applied else { return }
+            switch command {
+            case .showPanel:
+                let now = CACurrentMediaTime()
+                state.panelAppearTimes = NewsFeedbackTiming.pruned(state.panelAppearTimes, now: now)
+                state.panelAppearTimes[post] = now
+            case .finishUndo:
+                let now = CACurrentMediaTime()
+                state.postAppearTimes = NewsFeedbackTiming.pruned(state.postAppearTimes, now: now)
+                state.postAppearTimes[post] = now
+                if appears { state.morphRestored.remove(post) } else { state.morphRestored.insert(post) }
+            default:
+                break
             }
-            self.afterFeedbackDelay(NewsFeedbackTiming.fadeOut, { [weak self] in
-                self?.updateFeedback({ $0.finishPanelLeave(post.identity) })
-            })
-        })
+        }
+        return applied
     }
 
     func feedbackPosts() -> [(post: String, channel: PeerId)] {
-        let items = stateValue.with { $0.forYou?.items } ?? []
-        return items.compactMap { item in
-            if case let .post(post) = item {
-                return (post: post.identity, channel: post.peer.id)
-            }
-            return nil
-        }
+        (stateValue.with { $0.forYou?.items } ?? []).compactMap { item in item.post.map { (post: $0.identity, channel: $0.peer.id) } }
     }
 
     func visibleFeedbackPosts() -> Set<String> {
-        guard isAttached else {
-            return []
-        }
+        guard isAttached else { return [] }
         let tableView = forYouList.feed
-        let topInset = tableView.contentInsets.top
-        let viewport = NSMakeRect(0, tableView.documentOffset.y + topInset, tableView.frame.width, tableView.frame.height - topInset)
-        var result = Set<String>()
-        tableView.enumerateVisibleItems(with: { item in
-            if let item = item as? NewsPostRowItem, tableView.rectOf(item: item).intersects(viewport) {
-                result.insert(item.post.identity)
-            }
-            return true
-        })
-        return result
+        let viewport = visibleViewport(of: tableView)
+        let shown = tableView.visibleItems().filter { tableView.rectOf(item: $0).intersects(viewport) }
+        return Set(shown.compactMap { ($0 as? NewsPostRowItem)?.post.identity })
     }
 
     func castVote(_ vote: NewsPostVote, messageId: MessageId) {
-        if let request = voteQueue.cast(vote, messageId: messageId) {
-            sendVote(request)
-        }
+        if vote == .dislike { pendingDislikes += 1 }
+        if let request = voteQueue.cast(vote, messageId: messageId) { sendVote(request) }
     }
 
     func sendVote(_ request: NewsPostVoteRequest) {
-        let signal = self.feedService.vote(request.vote, messageId: request.messageId)
-        _ = (signal |> deliverOnMainQueue).startStandalone(completed: { [weak self] in
-            guard let self = self, let next = self.voteQueue.finished() else {
-                return
+        _ = (feedService.vote(request.vote, messageId: request.messageId) |> deliverOnMainQueue).startStandalone(next: { [weak self] accepted in
+            guard let self else { return }
+            let dislike = request.vote == .dislike
+            if dislike { self.pendingDislikes -= 1 }
+            if accepted {
+                self.forYouFeed?.setPostDisliked(messageId: request.messageId, disliked: dislike)
+                if dislike {
+                    let rows = self.shownForYouRows()
+                    if self.forYouFeed?.dropUnseenTail(shownMessageIds: Set(rows.compactMap { $0.feedPost?.messageId }), interestsShown: rows.contains { $0 is NewsInterestsRowItem }, restartsLoadMore: self.pendingDislikes == 0) == true {
+                        self.checkEdges(.recommended, force: true)
+                    }
+                }
             }
-            self.sendVote(next)
+            self.loadMoreForYou(retrying: true)
+            if let next = self.voteQueue.finished() { self.sendVote(next) }
         })
     }
 
     func toggleInterest(_ id: Int32) {
         let state = stateValue.with { $0 }
-        var selection = state.selectedInterestIds
-        if selection.contains(id) {
-            selection.remove(id)
-        } else {
-            selection.insert(id)
-        }
-        let ordered = (state.interests?.categories.map { $0.id } ?? []).filter { selection.contains($0) }
-        updateState { current in
-            var current = current
-            current.pendingInterests = ordered
-            current.interestsTouched = true
-            return current
-        }
-
-        interestsTimer?.invalidate()
-        let timer = SwiftSignalKit.Timer(timeout: newsInterestsSaveDelay, repeat: false, completion: { [weak self] in
-            self?.saveInterests()
-        }, queue: Queue.mainQueue())
-        interestsTimer = timer
-        timer.start()
+        feedInteraction?.toggleInterest(id, categories: state.interests?.categories.map(\.id) ?? [], selected: state.selectedInterestIds)
     }
 
     func saveInterests() {
-        interestsTimer = nil
-        guard let selection = stateValue.with({ $0.pendingInterests }) else {
-            return
-        }
-        saveInterestsDisposable.set((self.feedService.setInterestCategories(ids: selection) |> deliverOnMainQueue).startStrict(completed: { [weak self] in
-            guard let self = self, self.stateValue.with({ $0.pendingInterests }) == selection else {
-                return
-            }
-            self.updateState { current in
-                var current = current
-                current.pendingInterests = nil
-                return current
-            }
-            if self.stateValue.with({ $0.forYou?.hasPosts }) != true {
-                self.forYouFeed?.refresh()
-            }
+        guard let selection = stateValue.with(\.pendingInterests) else { return }
+        saveInterestsDisposable.set((feedService.setInterestCategories(ids: selection) |> deliverOnMainQueue).startStrict(completed: { [weak self] in
+            guard let self, self.stateValue.with(\.pendingInterests) == selection else { return }
+            self.updateState { $0.pendingInterests = nil }
+            if self.stateValue.with({ $0.forYou?.hasPosts }) != true { self.forYouFeed?.refresh() }
         }))
     }
 
     func performEmptyAction(_ action: NewsEmptyAction) {
         switch action {
-        case .retryForYou:
-            forYouFeed?.loadMore()
-        case .refreshForYou:
-            resetForYouOpeningForManualRefresh()
-            forYouFeed?.refresh()
-        case .retryAdded:
-            addedFeed?.reload()
+        case .retryForYou: loadMoreForYou()
+        case .refreshForYou: resetForYouOpeningForManualRefresh(); forYouFeed?.refresh()
+        case .retryAdded: addedFeed?.reload()
         }
     }
 }

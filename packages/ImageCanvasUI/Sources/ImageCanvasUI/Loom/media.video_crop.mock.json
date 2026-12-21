@@ -1,0 +1,15 @@
+{
+  "width": 720,
+  "height": 600,
+  "scenarios": {
+    "selected": {
+      "state": {"selection": {"x": 0.1, "y": 0.15, "w": 0.6, "h": 0.6}, "aspect": "none"}
+    },
+    "small": {
+      "state": {"selection": {"x": 0.4, "y": 0.4, "w": 0.02, "h": 0.05}, "aspect": "none"}
+    },
+    "portrait": {
+      "state": {"stillWidth": 9, "stillHeight": 16, "selection": {"x": 0.05, "y": 0.2, "w": 0.9, "h": 0.3}}
+    }
+  }
+}

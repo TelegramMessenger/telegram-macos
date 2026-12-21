@@ -43,7 +43,7 @@ struct GlyphPart {
 class MTFontMathTable {
     
     // The font for this math table.
-    public private(set) weak var font:MTFont? // @property (nonatomic, readonly, weak) MTFont* font;
+    private(set) weak var font:MTFont?
     
     var _unitsPerEm: UInt
     var _fontSize: CGFloat
@@ -95,8 +95,6 @@ class MTFontMathTable {
     var fractionDenominatorDisplayStyleGapMin:CGFloat { constantFromTable("FractionDenomDisplayStyleGapMin") }         // 3 * \xi_8 in TeX
     var fractionDenominatorGapMin:CGFloat { constantFromTable("FractionDenominatorGapMin") }                     // \xi_8 in TeX
     var fractionRuleThickness:CGFloat { constantFromTable("FractionRuleThickness") }                         // \xi_8 in TeX
-    var skewedFractionHorizonalGap:CGFloat { constantFromTable("SkewedFractionHorizontalGap") }             // \sigma_20 in TeX
-    var skewedFractionVerticalGap:CGFloat { constantFromTable("SkewedFractionVerticalGap") }                         // \sigma_21 in TeX
     
     // MARK: - Non-standard
     /// FractionDelimiterSize and FractionDelimiterDisplayStyleSize are not constants
@@ -121,11 +119,6 @@ class MTFontMathTable {
     var stackGapMin:CGFloat { constantFromTable("StackGapMin")  }                                   // 3 \xi_8 in TeX
     var stackBottomDisplayStyleShiftDown:CGFloat { constantFromTable("StackBottomDisplayStyleShiftDown")  }              // \sigma_11 in TeX
     var stackBottomShiftDown:CGFloat { constantFromTable("StackBottomShiftDown")  } // \sigma_12 in TeX
-
-   var stretchStackBottomShiftDown:CGFloat { constantFromTable("StretchStackBottomShiftDown") }
-   var stretchStackGapAboveMin:CGFloat { constantFromTable("StretchStackGapAboveMin") }
-   var stretchStackGapBelowMin:CGFloat { constantFromTable("StretchStackGapBelowMin") }
-   var stretchStackTopShiftUp:CGFloat { constantFromTable("StretchStackTopShiftUp") }
     
     // MARK: - super/sub scripts
 
@@ -155,7 +148,6 @@ class MTFontMathTable {
     var upperLimitGapMin:CGFloat { constantFromTable("UpperLimitGapMin")  }                              // \xi_9 in TeX
     var lowerLimitGapMin:CGFloat { constantFromTable("LowerLimitGapMin")  }                              // \xi_10 in TeX
     var lowerLimitBaselineDropMin:CGFloat { constantFromTable("LowerLimitBaselineDropMin")  }                     // \xi_12 in TeX
-    var limitExtraAscenderDescender:CGFloat { 0 }                   // \xi_13 in TeX, not present in OpenType so we always set it to 0.
 
     // MARK: - Underline
     var underbarVerticalGap:CGFloat { constantFromTable("UnderbarVerticalGap")  }                           // 3 \xi_8 in TeX
@@ -172,13 +164,10 @@ class MTFontMathTable {
     var axisHeight:CGFloat { constantFromTable("AxisHeight")  }                                    // \sigma_22 in TeX
     var scriptScaleDown:CGFloat { percentFromTable("ScriptPercentScaleDown")  }
     var scriptScriptScaleDown:CGFloat { percentFromTable("ScriptScriptPercentScaleDown")  }
-    var mathLeading:CGFloat { constantFromTable("MathLeading")  }
-    var delimitedSubFormulaMinHeight:CGFloat { constantFromTable("DelimitedSubFormulaMinHeight")  }
 
     // MARK: - Accent
 
     var accentBaseHeight:CGFloat { constantFromTable("AccentBaseHeight")  } // \fontdimen5 in TeX (x-height)
-    var flattenedAccentBaseHeight:CGFloat { constantFromTable("FlattenedAccentBaseHeight")  }
     
     // MARK: - Variants
     

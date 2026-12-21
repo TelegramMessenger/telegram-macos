@@ -1,0 +1,12 @@
+test "the panel preserves the reserved layouts for the More button and premium hint" {
+    set(slots: nil)
+
+    expect(!element("more").exists && !element("hint").exists)
+    set(slots: ["more": [197, 30, 26, 26], "hint": [50, 8, 140, 16]])
+    expect(element("more").frame.x == 197 && element("more").frame.y == 30)
+    expect(element("more").frame.width == 26 && element("more").frame.height == 26)
+    expect(element("hint").frame.x == 50 && element("hint").frame.y == 8)
+    expect(element("hint").frame.width == 140 && element("hint").frame.height == 16)
+    set(slots: ["more": [197, 12, 26, 26], "hint": nil])
+    expect(element("more").frame.y == 12 && !element("hint").exists)
+}

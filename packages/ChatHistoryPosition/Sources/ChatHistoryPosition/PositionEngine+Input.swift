@@ -1,5 +1,3 @@
-import Foundation
-
 extension PositionEngine {
     func handleEvent(_ event: PositionEvent, snapshot s: Snapshot, into out: inout DecisionBuilder) {
         let offsetBefore = offset
@@ -9,6 +7,9 @@ extension PositionEngine {
             if tracking == nil {
                 inputBegan(kind, snapshot: s, &out)
             } else if var t = tracking {
+                out.decision.cancelledTimers.append(.inputIdle(t.serial))
+                inputSerial += 1
+                t.serial = inputSerial
                 t.kind = kind
                 tracking = t
             }
@@ -16,7 +17,7 @@ extension PositionEngine {
         case .inputStep(let kind, let settleAfter):
             if tracking == nil { inputBegan(kind, snapshot: s, &out) }
             if let serial = tracking?.serial {
-                out.timer(TimerRequest(kind: .inputIdle(serial), at: s.time.adding(settleAfter)))
+                out.decision.timers.append(TimerRequest(kind: .inputIdle(serial), at: s.time.adding(settleAfter)))
             }
             frameDuringInput(snapshot: s)
         case .inputEnded:
@@ -27,16 +28,10 @@ extension PositionEngine {
             motionEnded(id, snapshot: s, &out)
         case .timer(let request):
             timerFired(request, snapshot: s, &out)
-        case .lock(let request):
-            lock(request, snapshot: s, &out)
-        case .unlock(let id):
-            unlock(id, reason: .unlock, &out)
         case .visibility(let isVisible):
             visible = isVisible
             if isVisible {
-                var output = HighlightOutput()
-                highlight.becameVisible(now: s.time, into: &output)
-                out.merge(output)
+                highlight.becameVisible(now: s.time, into: &out.decision)
             } else if let nav = navigation, nav.isGliding {
                 offset = landNow(nav, at: offset, snapshot: s, &out)
                 out.instantPlacement = false
@@ -63,21 +58,15 @@ extension PositionEngine {
         offset = s.modelOffsetPx
         if navigation != nil { interruptForInput(snapshot: s, &out) }
         let pinRow = isPinned ? geometry.lastPinTarget(scanLimit: configuration.anchorScanLimit) : nil
-        tracking = TrackingState(kind: kind, serial: inputSerial, startedAt: s.time, pinnedNewestKey: pinRow?.key,
-                                 pinnedNewestBottomPx: pinRow?.bottomPx, pinReleased: false)
+        tracking = TrackingState(kind: kind, serial: inputSerial, pinnedNewestKey: pinRow?.key, pinReleased: false)
         travelDirection = 0
         lastPresentedOffset = s.presentedOffsetPx
-        if case .held(let hold) = mode {
+        if case .held = mode {
             out.release(.userInput)
-            if case .lock(let id, _) = hold.reason {
-                cancelLockTimers(id, into: &out)
-                lockStreaming = false
-            }
             mode = (presentedTopAnchor(s, base: offset) ?? capture(at: offset)).map { .reading($0) } ?? .empty
         } else if case .reading = mode {
             if let a = capture(at: offset) { mode = .reading(a) }
         }
-        softLock = nil
     }
 
     func frameDuringInput(snapshot s: Snapshot) {
@@ -93,9 +82,7 @@ extension PositionEngine {
                 mode = capture(at: offset).map { .reading($0) } ?? .empty
             }
         }
-        if !isHeldPrompt {
-            slack = min(slack, max(0, offset - (geometry.totalPx - currentLines.pinLinePx)))
-        }
+        if slack > 0, !isHeldPrompt { shrinkSlack() }
     }
 
     func inputEnded(snapshot s: Snapshot, _ out: inout DecisionBuilder) {
@@ -103,9 +90,7 @@ extension PositionEngine {
         let stillPinned = isPinned && !(tracking?.pinReleased ?? true)
         tracking = nil
         travelDirection = 0
-        if !isHeldPrompt {
-            slack = min(slack, max(0, offset - (geometry.totalPx - currentLines.pinLinePx)))
-        }
+        if !isHeldPrompt { shrinkSlack() }
         if stillPinned {
             let target = pinOffset(.tucked)
             if abs(offset - target) > epsilon {
@@ -119,66 +104,15 @@ extension PositionEngine {
         setMode(restingMode(at: offset))
     }
 
-    func lock(_ request: LockRequest, snapshot s: Snapshot, _ out: inout DecisionBuilder) {
-        guard let hit = geometry.hit(request.key) else { return }
-        let point = min(max(0, request.pointPx), hit.heightPx)
-        if request.kind.isSoft {
-            let anchor = Anchor(key: request.key, pointPx: point, line: .top, distancePx: hit.topPx + point - offset - currentLines.topPx)
-            if case .reading = mode, navigation?.isGliding != true, tracking == nil {
-                softLock = SoftLock(id: request.id, anchor: anchor)
-            }
-            return
-        }
-        if let nav = navigation {
-            interruptForInput(snapshot: s, &out)
-            if nav.isGliding {
-                let frozen = clampToRange(s.presentedOffsetPx)
-                offset = frozen
-                out.setNavigation(.retarget(NavigationRetarget(id: nav.id, targetOffsetPx: frozen, minimumRemaining: 0, towardNewestEdge: false)))
-            }
-        }
-        if case .held(let hold) = mode {
-            out.release(.newerIntent)
-            if case .lock(let id, _) = hold.reason { cancelLockTimers(id, into: &out) }
-        }
-        tracking = nil
-        softLock = nil
-        let anchor = Anchor(key: request.key, pointPx: point, line: .top, distancePx: hit.topPx + point - offset - currentLines.topPx)
-        mode = .held(Hold(anchor: anchor, reason: .lock(request.id, request.kind), yieldsAtNewestEdge: false, allowsBottomSlack: false))
-        lockStreaming = request.kind == .expansion && request.streaming
-        if request.kind == .expansion {
-            if request.streaming {
-                out.timer(TimerRequest(kind: .expansionStreamIdle(request.id), at: s.time.adding(configuration.expansionStreamIdle)))
-            } else {
-                out.timer(TimerRequest(kind: .lockTimeout(request.id), at: s.time.adding(configuration.expansionLockTimeout)))
-            }
-        }
-    }
-
-    func unlock(_ id: LockId, reason: HoldRelease, _ out: inout DecisionBuilder) {
-        if softLock?.id == id {
-            softLock = nil
-        }
-        guard case .held(let hold) = mode, case .lock(let held, _) = hold.reason, held == id else { return }
-        cancelLockTimers(id, into: &out)
-        lockStreaming = false
-        out.release(reason)
-        setMode(restingMode(at: offset))
-    }
-
     func timerFired(_ request: TimerRequest, snapshot s: Snapshot, _ out: inout DecisionBuilder) {
         switch request.kind {
         case .highlightEnd, .highlightFadeEnd:
-            var output = HighlightOutput()
-            highlight.timerFired(request.kind, into: &output)
-            out.merge(output)
+            highlight.timerFired(request.kind, into: &out.decision)
         case .showProgress(let id):
             guard var nav = navigation, nav.id == id, nav.isAwaiting, !nav.progressShown else { return }
             nav.progressShown = true
             navigation = nav
-            out.request(.progress(id, visible: true))
-        case .lockTimeout(let id), .expansionStreamIdle(let id):
-            unlock(id, reason: .lockTimeout, &out)
+            out.decision.requests.append(.progress(id, visible: true))
         case .inputIdle(let serial):
             guard let t = tracking, t.serial == serial else { return }
             inputEnded(snapshot: s, &out)

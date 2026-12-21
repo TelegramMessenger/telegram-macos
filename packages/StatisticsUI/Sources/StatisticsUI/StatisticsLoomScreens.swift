@@ -1,120 +1,69 @@
 import AppAnalytics
-import CoreGraphics
 import Foundation
 import FeatureNavigation
 import InputDataUI
-import LoomCore
 import LoomUI
 import Postbox
-import TGUIKit
 import TelegramContext
 import TelegramCore
-
-public struct StatisticsBoostHooks {
-    public var showGiveaway: (any AccountContextProtocol, PeerId, PrepaidGiveaway?, Bool) -> Void = { _, _, _, _ in }
-    public var showBoostChannel: (any AccountContextProtocol, Peer, ChannelBoostStatus, MyBoostStatus?, Bool) -> Void = { _, _, _, _, _ in }
-    public var counterBadgeWidth: (String) -> CGFloat = { _ in 0 }
-    public var lightningIcon: () -> CGImage? = { nil }
-    public var giveawayTypeImage: (Int) -> CGImage? = { _ in nil }
-    public var pullMessageText: (Message) -> String = { _ in "" }
-    public var makeStoryRingLayer: (Bool) -> (any LoomHostedLayer)? = { _ in nil }
-
-    public init() {}
-
-    private static var installed: StatisticsBoostHooks?
-
-    public static var shared: StatisticsBoostHooks {
-        return installed ?? StatisticsBoostHooks()
-    }
-
-    public static func install(_ hooks: StatisticsBoostHooks) {
-        installed = hooks
-    }
-}
-
-public extension AppAction where Input == PeerId, Output == ViewController? {
-    static var statisticsMakeStarMonetizationController: Self { .init("statistics.makeStarMonetizationController") }
-}
-
-public extension AppAction where Input == (PeerId, AnalyticsContext?), Output == Void {
-    static var statisticsOpenPeerInfo: Self { .init("statistics.openPeerInfo") }
-}
-
-public extension AppAction where Input == (MessageId, AnalyticsContext), Output == Void {
-    static var statisticsOpenMessage: Self { .init("statistics.openMessage") }
-}
-
-public extension AppAction where Input == (PeerId, Int32, AnalyticsContext), Output == Void {
-    static var statisticsShowStory: Self { .init("statistics.showStory") }
-}
-
-public extension AppAction where Input == String, Output == Void {
-    static var statisticsShareLink: Self { .init("statistics.shareLink") }
-    static var statisticsOpenGiftSlug: Self { .init("statistics.openGiftSlug") }
-}
 
 public enum StatisticsAppActions {
     public static func installStoryStatsAction() {
         AppActions.register(.featureOpenStoryStats) { context, input in
             let (item, peer, analyticsContext) = input
-            let controller: ViewController?
-            if let analyticsContext {
-                controller = MessageStatsController(context, subject: .story(item, peer), analyticsContext: analyticsContext)
-            } else {
-                controller = MessageStatsController(context, subject: .story(item, peer))
-            }
-            if let controller {
-                context.bindings.rootNavigation().push(controller)
-            }
+            var native: [String: Any] = ["subject": MessageStatsSubject.story(item, peer)]
+            native["analyticsContext"] = analyticsContext
+            LoomScreens.open("statistics.message", context: context, native: native, presentation: .push)
         }
     }
+}
 
-    static func openPeerInfo(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
-        let lifetime = origin.beginPresentation()
-        defer { lifetime.end() }
-        AppActions.perform(.statisticsOpenPeerInfo, context, (peerId, origin))
-    }
+public enum MessageStatsSubject {
+    case messageId(MessageId)
+    case story(EngineStoryItem, EnginePeer)
+}
 
-    static func openMessage(_ context: any AccountContextProtocol, _ message: EngineMessage, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: message.containsSecretMedia ? Analytics.shared.unresolvedContext() : analyticsContext)
-        let lifetime = origin.beginPresentation()
-        defer { lifetime.end() }
-        AppActions.perform(.statisticsOpenMessage, context, (message.id, origin))
-    }
-
-    static func showStory(_ context: any AccountContextProtocol, _ peerId: PeerId, _ storyId: Int32, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
-        let lifetime = origin.beginPresentation()
-        defer { lifetime.end() }
-        AppActions.perform(.statisticsShowStory, context, (peerId, storyId, origin))
+extension LoomScreenArguments {
+    var statisticsPeerId: PeerId? {
+        native("peerId", as: PeerId.self) ?? state["peerId"]?.asInt.map { PeerId(Int64($0)) }
+            ?? state["peerId"]?.asString.flatMap(Int64.init).map { PeerId($0) }
     }
 }
 
 public enum StatisticsLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("channel.booststats", bundle: .module) { context, arguments in
-            guard let peerId = arguments.native("peerId", as: PeerId.self)
-                ?? arguments.state["peerId"]?.asInt.map({ PeerId(Int64($0)) })
-                ?? arguments.state["peerId"]?.asString.flatMap(Int64.init).map({ PeerId($0) }) else {
-                return nil
+        for id in ["channel.statistics", "statistics.groups"] {
+            LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, args in
+                guard let context = args.context, let peerId = args.statisticsPeerId else { return nil }
+                return LoomScreenConfiguration(state: ["peerId": .string(String(peerId.toInt64()))], configure: {
+                    $0.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: args.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
+                })
             }
+        }
+        LoomScreenRegistry.registerScreen("statistics.message", bundle: .module, requiresAccount: true) { _, args in
+            guard let context = args.context, let subject = args.native("subject", as: MessageStatsSubject.self) else { return nil }
+            let peer: PeerId, key: String, story: Bool
+            switch subject {
+            case let .messageId(id): (peer, key, story) = (id.peerId, "message:\(id.peerId.toInt64()):\(id.namespace):\(id.id)", false)
+            case let .story(item, owner): (peer, key, story) = (owner.id, "story:\(owner.id.toInt64()):\(item.id)", true)
+            }
+            return LoomScreenConfiguration(state: ["postId": .string(key), "isStory": .bool(story)], meta: ["analytics": .string((story ? AnalyticsScreen.storiesStats : .chatMessageStats).rawValue)], configure: {
+                $0.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peer, inherited: args.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
+            })
+        }
+        LoomScreenRegistry.registerScreen("channel.booststats", bundle: .module, requiresAccount: true) { _, arguments in
+            guard let peerId = arguments.statisticsPeerId else { return nil }
             let isGroup = arguments.native("isGroup", as: Bool.self) ?? arguments.state["isGroup"]?.isTruthy ?? false
-            return ChannelBoostStatsLoomLibrary.make(context: context, peerId: peerId, isGroup: isGroup)
+            return LoomScreenConfiguration(state: ["peerId": .string(String(peerId.toInt64())), "isGroup": .bool(isGroup)])
         }
         LoomScreenRegistry.registerScreen("stats.sections", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let context = arguments.context,
-                  let peerId = arguments.native("peerId", as: PeerId.self)
-                    ?? arguments.state["peerId"]?.asInt.map({ PeerId(Int64($0)) })
-                    ?? arguments.state["peerId"]?.asString.flatMap(Int64.init).map({ PeerId($0) }) else {
-                return nil
-            }
+            guard let context = arguments.context, let peerId = arguments.statisticsPeerId else { return nil }
             let isChannel = arguments.native("isChannel", as: Bool.self) ?? arguments.state["isChannel"]?.isTruthy ?? true
             let monetization = arguments.native("monetization", as: Bool.self) ?? arguments.state["monetization"]?.isTruthy ?? false
             let stars = arguments.native("stars", as: Bool.self) ?? arguments.state["stars"]?.isTruthy ?? false
             let onlyMonetization = arguments.native("onlyMonetization", as: Bool.self) ?? arguments.state["onlyMonetization"]?.isTruthy ?? false
             let analyticsContext = arguments.native("analyticsContext", as: AnalyticsContext.self)
-            let sections = ChannelStatsSectionsLoomLibrary.make(
+            let sections = ChannelStatsSections.make(
                 context: context,
                 peerId: peerId,
                 isChannel: isChannel,
@@ -127,7 +76,7 @@ public enum StatisticsLoomScreens {
                 return nil
             }
             return LoomScreenConfiguration(
-                libraries: sections.libraries,
+                state: ["available": sections.available],
                 configure: { controller in
                     guard let screen = controller as? LoomScreenController else { return }
                     screen.sectionControllers = sections.controllers

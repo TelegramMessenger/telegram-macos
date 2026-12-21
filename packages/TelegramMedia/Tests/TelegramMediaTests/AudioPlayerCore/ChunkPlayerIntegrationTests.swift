@@ -1,0 +1,107 @@
+import AppKit
+import AVFoundation
+import MediaPlayer
+import MediaPlayerCore
+import Postbox
+import SwiftSignalKit
+import TelegramMediaPlayer
+import XCTest
+@testable import TelegramMedia
+
+final class ChunkPlayerIntegrationTests: XCTestCase {
+    private func makeVideo(frameCount: Int) throws -> TempBoxFile {
+        ensureTestTempBox()
+        let file = TempBox.shared.tempFile(fileName: UUID().uuidString + ".mp4")
+        let writer = try AVAssetWriter(outputURL: URL(fileURLWithPath: file.path), fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 96, AVVideoHeightKey: 64])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 96, kCVPixelBufferHeightKey as String: 64])
+        writer.add(input); XCTAssertTrue(writer.startWriting()); writer.startSession(atSourceTime: .zero)
+        let pool = try XCTUnwrap(adaptor.pixelBufferPool)
+        for index in 0 ..< frameCount {
+            guard waitUntil({ input.isReadyForMoreMediaData || writer.status == .failed }) else { throw NSError(domain: "ChunkPlayerIntegrationTests", code: 1) }
+            if let error = writer.error { throw error }
+            var buffer: CVPixelBuffer?
+            XCTAssertEqual(CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer), kCVReturnSuccess)
+            let px = try XCTUnwrap(buffer); CVPixelBufferLockBaseAddress(px, [])
+            var bytes = try XCTUnwrap(lockedPixelBufferBytes(px)); let stride = CVPixelBufferGetBytesPerRow(px)
+            for y in 0 ..< 64 {
+                for x in 0 ..< 96 {
+                    let o = y * stride + x * 4
+                    bytes[o] = UInt8((x + index * 3) % 256); bytes[o + 1] = UInt8((y + index * 5) % 256); bytes[o + 2] = UInt8(index * 2 % 256); bytes[o + 3] = 255
+                }
+            }
+            XCTAssertTrue(writeLockedPixelBufferBytes(px, bytes)); CVPixelBufferUnlockBaseAddress(px, [])
+            XCTAssertTrue(adaptor.append(px, withPresentationTime: CMTime(value: Int64(index), timescale: 15)))
+        }
+        input.markAsFinished()
+        let done = expectation(description: "write video"); writer.finishWriting { done.fulfill() }; wait(for: [done], timeout: 10)
+        if let error = writer.error { throw error }
+        XCTAssertEqual(writer.status, .completed)
+        return file
+    }
+
+    private func withPlayer(frameCount: Int, body: (ChunkMediaPlayerV2, MediaPlayerView, Double) throws -> Void) throws {
+        XCTAssertTrue(Thread.isMainThread); _ = NSApplication.shared
+        let duration = Double(frameCount) / 15.0, file = try makeVideo(frameCount: frameCount)
+        defer { TempBox.shared.dispose(file) }
+        let part = ChunkMediaPlayerPart(startTime: 0, endTime: duration, content: .init(file: file), codecName: "h264", offsetTime: 0)
+        let view = MediaPlayerView(); view.frame = CGRect(x: 0, y: 0, width: 96, height: 64)
+        let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = view; window.orderFront(nil); defer { window.close() }
+        let player = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.single(.init(duration: duration, content: .parts([part])))), video: true, enableSound: false, playerNode: view)
+        defer { player.pause() }
+        try body(player, view, duration)
+    }
+
+    private func playToEnd(_ restart: @escaping (ChunkMediaPlayerV2) -> Void) throws {
+        try withPlayer(frameCount: 30) { player, _, duration in
+            var ended = 0, latest: MediaPlayerStatus?
+            player.actionAtEnd = .action({ ended += 1 })
+            let d = (player.status |> deliverOnMainQueue).start(next: { latest = $0 }); defer { d.dispose() }
+            player.play()
+            XCTAssertTrue(waitUntil(timeout: duration + 5) { ended == 1 })
+            XCTAssertTrue(waitUntil { latest?.status == .paused })
+            restart(player)
+            XCTAssertTrue(waitUntil { latest?.status == .playing && (latest?.timestamp ?? .infinity) < duration / 2 })
+            XCTAssertTrue(waitUntil { (latest?.timestamp ?? 0) > 0.2 })
+            XCTAssertTrue(waitUntil(timeout: duration + 5) { ended == 2 })
+            XCTAssertLessThanOrEqual(latest?.timestamp ?? .infinity, duration + 0.5)
+        }
+    }
+
+    func testPlayAfterReachingTheEndRestartsFromTheBeginning() throws { try playToEnd { $0.play() } }
+    func testToggleAfterReachingTheEndRestartsFromTheBeginning() throws { try playToEnd { $0.togglePlayPause(faded: false) } }
+
+    func testMediaCommandsPauseAndResumeRealVideoPlayback() throws {
+        try withPlayer(frameCount: 120) { player, view, _ in
+            let owner = MediaPlaybackControlCenter()
+            owner.play = { player.play(); return true }; owner.pause = { player.pause(); return true }
+            owner.togglePlayPause = { player.togglePlayPause(faded: false); return true }
+            owner.activate(); owner.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false)
+            var latest: MediaPlayerStatus?
+            let d = (player.status |> deliverOnMainQueue).start(next: { latest = $0; owner.setupNowPlaying(videoTitle: "Generated video", status: $0) })
+            defer { d.dispose(); owner.clearNowPlaying() }
+            player.play()
+            XCTAssertTrue(waitUntil { latest?.status == .playing && (latest?.timestamp ?? 0) > 0.2 })
+            if #available(macOS 14.4, *) { XCTAssertTrue(waitUntil { view.videoLayer?.sampleBufferRenderer.displayedPixelBuffer() != nil }) }
+            XCTAssertEqual(MPNowPlayingInfoCenter.default().playbackState, .playing)
+            let gen = owner.commandGeneration
+            XCTAssertEqual(owner.performCommand(generation: gen) { $0.togglePlayPause() }, .success)
+            XCTAssertTrue(waitUntil { latest?.status == .paused })
+            let paused = try XCTUnwrap(latest?.timestamp)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            XCTAssertEqual(try XCTUnwrap(latest?.timestamp), paused, accuracy: 0.03)
+            XCTAssertEqual(MPNowPlayingInfoCenter.default().playbackState, .paused)
+            XCTAssertEqual(owner.performCommand(generation: gen) { $0.togglePlayPause() }, .success)
+            XCTAssertTrue(waitUntil { latest?.status == .playing && (latest?.timestamp ?? 0) > paused + 0.2 })
+            XCTAssertEqual(owner.performCommand(generation: gen) { $0.pause() }, .success)
+            XCTAssertTrue(waitUntil { latest?.status == .paused })
+            XCTAssertEqual(owner.performCommand(generation: gen) { $0.play() }, .success)
+            XCTAssertTrue(waitUntil { latest?.status == .playing })
+            player.pause(); XCTAssertTrue(waitUntil { latest?.status == .paused })
+            owner.clearNowPlaying()
+            XCTAssertEqual(owner.performCommand(generation: gen) { $0.play() }, .commandFailed)
+            XCTAssertEqual(latest?.status, .paused); XCTAssertNil(MPNowPlayingInfoCenter.default().nowPlayingInfo)
+        }
+    }
+}

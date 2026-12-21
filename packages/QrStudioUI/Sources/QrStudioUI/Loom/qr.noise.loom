@@ -1,0 +1,5 @@
+func hashUnit(i, j) {
+    let bits = bitAnd(bitXor(wrapMul(i, 2376512323), wrapMul(j, 3625334849)), 4294967295)
+    let h = bitAnd(wrapMul(bitXor(bits, shiftRight(bits, 13)), 1540483477), 4294967295)
+    return bitAnd(bitXor(h, shiftRight(h, 15)), 65535) / 65535
+}

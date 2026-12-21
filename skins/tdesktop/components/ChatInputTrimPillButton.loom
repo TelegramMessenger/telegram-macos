@@ -1,0 +1,13 @@
+component ChatInputTrimPillButton(pill) {
+    PlainButton {
+        content
+    }
+        .spacing(0)
+        .frame(width: pill.w, height: pill.h)
+        .background("panelBackground")
+        .hover(background: "highlight")
+        .border("separator", 1)
+        .cornerRadius(pill.h / 2)
+        .ripple("track")
+        .shadow(color: "#00000020|#0000003C", radius: 4, y: 1)
+}

@@ -2,22 +2,31 @@ meta presentation = "modal"
 meta button = "Edit.PostSuggestion.Action.Update"
 meta buttonState = "button"
 meta returnKey = "primary"
-meta ready = "details"
+meta ready = "channel"
 meta width = 340
 meta height = 300
 meta analytics = "chat.suggested_post.editor"
 
-import suggestedPost
+import account
+import chats
+import navigate
 import text
-import tonFunding
 import ui
 
 state mode = "new"
 state opening = [:]
-state limits = [:]
-state rates = [:]
+state configuredMinStars = nil from account.config("stars_suggested_post_amount_min")
+state configuredMaxStars = nil from account.config("stars_suggested_post_amount_max")
+state configuredMinNanotons = nil from account.config("ton_suggested_post_amount_min")
+state configuredMaxNanotons = nil from account.config("ton_suggested_post_amount_max")
+state configuredStars = nil from account.config("star_usd_rate")
+state configuredTon = nil from account.config("ton_usd_rate")
 state date = nil
-state details = [:] from suggestedPost.details()
+state peerId = nil
+state channel = nil from chats.mainPeer(peerId)
+state starFunds = nil from account.stars()
+state tonFunds = nil from account.ton()
+state changedPrice = false
 state currency = "XTR"
 state stars = 5
 state starsNanos = 0
@@ -26,12 +35,20 @@ state amountText = ""
 state button = [:]
 state submitted = false
 
+func tonAmount(nanotons) = formatUnits(nanotons, 9, 2, 0, ".", ",")
 func isTon() = currency == "TON"
+func dateLabel(seconds) {
+    let parts = dateParts(seconds)
+    return l10n("Time.PreciseDate_m\(parts.month)", str(parts.day), "", shortTime(parts.hour, parts.minute))
+}
 func amount() = isTon() ? nanotons : stars
 func nanos() = isTon() ? 0 : starsNanos
-func balance() = isTon() ? details.ton : details.stars
+func balance() {
+    let funds = isTon() ? tonFunds : starFunds
+    return funds?.available == true || funds?.ready == true ? funds.balance : nil
+}
 func checksBalance() = mode != "suggest"
-func insufficient() = checksBalance() && (amount() > balance() || (!isTon() && amount() == balance() && starsNanos > (details.starsNanos ?? 0)))
+func insufficient() = checksBalance() && (amount() > balance() || (!isTon() && amount() == balance() && starsNanos > (starFunds.nanos ?? 0)))
 func groupStars(digits) {
     let length = count(digits)
     let groups = map(range(ceil(length / 3)), i => substring(digits, max(0, length - (i + 1) * 3), length - i * 3))
@@ -58,15 +75,15 @@ func usdEstimate(value) {
     return value == nil ? nil : "~" + (point < 0 ? decimal : substring(decimal, 0, point) + suffix)
 }
 func amountLabel(withUnit) = isTon()
-    ? tonFunding.amount(nanotons) + (withUnit ? " " + currency : "")
+    ? tonAmount(nanotons) + (withUnit ? " " + currency : "")
     : starsLabel(stars, starsNanos, withUnit)
-func minStars() = limits.minStars ?? 5
-func maxStars() = limits.maxStars ?? 10000
-func minTon() = max(1, floor((limits.minNanotons ?? 1000000000) / 1000000000))
-func maxTon() = max(minTon(), floor((limits.maxNanotons ?? 10000000000000) / 1000000000))
+func minStars() = configuredMinStars ?? 5
+func maxStars() = configuredMaxStars ?? 10000
+func minTon() = max(1, floor((configuredMinNanotons ?? 1000000000) / 1000000000))
+func maxTon() = max(minTon(), floor((configuredMaxNanotons ?? 10000000000000) / 1000000000))
 func estimate() = usdEstimate(isTon()
-    ? nanotons / 1000000000.0 * (rates.ton ?? 3)
-    : (stars + starsNanos / 1000000000.0) * (rates.stars ?? 0.013))
+    ? nanotons / 1000000000.0 * (configuredTon ?? 3)
+    : (stars + starsNanos / 1000000000.0) * (configuredStars ?? 0.013))
 func offerTitle() = mode == "new"
     ? l10n("Edit.PostSuggestion.Action.Offer", amountLabel(true))
     : l10n("Edit.PostSuggestion.Action.Update")
@@ -77,6 +94,19 @@ on appear() {
     starsNanos = isTon() ? 0 : (opening.nanos ?? 0)
     nanotons = isTon() ? (opening.amount ?? minTon() * 1000000000) : minTon() * 1000000000
     emit("refresh")
+}
+
+on change(name) {
+    if !changedPrice {
+        if name == "configuredMinStars" && (opening?.currency == "TON" || opening?.amount == nil) {
+            stars = minStars()
+            emit("refresh")
+        }
+        if name == "configuredMinNanotons" && (opening?.currency != "TON" || opening?.amount == nil) {
+            nanotons = minTon() * 1000000000
+            emit("refresh")
+        }
+    }
 }
 
 on refresh() {
@@ -94,6 +124,7 @@ on select(id, index) {
 on input(raw) {
     let digits = text.digits(raw)
     if raw == digits || (digits != "" && !contains(raw, ".")) {
+        changedPrice = true
         let number = text.number(digits) ?? 0
         if isTon() {
             nanotons = max(minTon(), min(number, maxTon())) * 1000000000
@@ -110,16 +141,20 @@ on input(raw) {
 
 on open(id) {
     if id == "date" {
-        suggestedPost.pickDate("datePicked", l10n("Edit.PostSuggestion.Date.Title"), l10n("Edit.PostSuggestion.Date.Done"), date == nil ? "" : l10n("Edit.PostSuggestion.Date.Reset"))
+        ui.pickDate("datePicked", nil, l10n("Edit.PostSuggestion.Date.Title"), l10n("Edit.PostSuggestion.Date.Done"), 0, date == nil ? "" : l10n("Edit.PostSuggestion.Date.Reset"))
     }
 }
 
 on datePicked(seconds) { date = seconds }
 
 on primary() {
-    if !submitted && balance() != nil {
+    if !submitted && channel != nil && balance() != nil {
         if insufficient() {
-            suggestedPost.topUp(currency, amount(), amount() - balance())
+            if isTon() {
+                ui.open("ton.add_funds", ["tonAmount": amount() - balance()], "modal")
+            } else {
+                navigate.buyStars(amount())
+            }
             ui.shake("price")
         } else {
             submitted = true
@@ -128,51 +163,25 @@ on primary() {
     }
 }
 
-component CurrencySelector(selected) {
-    ZStack(alignment: .topLeading) {
-        Rect().background(.background).cornerRadius(8, curve: "continuous")
-            .frame(width: 120, height: 26).hardEdges()
-            .offset(x: selected == 0 ? 2 : 118, y: 2).animation(duration: 0.2, curve: "easeOut")
-        HStack(spacing: 0) {
-            SegmentBarItem(title: l10n("Edit.PostSuggestion.Currency.Stars"), selected: selected == 0, separator: false, width: 120, height: 30)
-                .onTap { emit("select", "currency", 0) }.id("stars")
-            SegmentBarItem(title: l10n("Edit.PostSuggestion.Currency.Ton"), selected: selected == 1, separator: false, width: 120, height: 30)
-                .onTap { emit("select", "currency", 1) }.id("ton")
-        }
-    }.frame(width: 240, height: 30).cornerRadius(10)
-        .accessibility(l10n("VoiceOver.Common.Currency"), role: "tabGroup").id("currency")
-}
-
-component CurrencyLogo(ton, shift = 0) {
-    if ton {
-        Media("lottie:ton_logo:once").color(.accent).frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
-    } else {
-        Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
-    }
-}
-
 FillScreen(bottom: 0) {
-    if balance() != nil && details.peer != nil {
+    if balance() != nil && channel?.title != nil {
         let title = mode == "new" ? "Edit.PostSuggestion.Title.New" : (mode == "edit" ? "Edit.PostSuggestion.Title.Edit" : "Edit.PostSuggestion.Title.Suggest")
         ZStack {
             HStack(spacing: 0) {
-                ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 999)
+                IconAction(variant: .close)
                     .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
                 Spacer()
                 if checksBalance() {
                     VStack(spacing: 0, alignment: .leading) {
-                        Text(trim(l10n("Star.Purchase.Balance", ""))).font(size: 13).color(.text).offset(x: 0, y: 2)
+                        Label(text: trim(l10n("Star.Purchase.Balance", "")), role: .text).offset(x: 0, y: 2)
                         ZStack(alignment: .leading) {
-                            Text {
-                                Span("🤡").emoji("slot")
-                                Span("  " + (isTon() ? tonFunding.amount(balance()) : str(balance())))
-                            }.font(size: 13).color(.text)
+                            EmojiAmountText(amount: isTon() ? tonAmount(balance()) : str(balance()))
                             CurrencyLogo(ton: isTon(), shift: 1)
                         }.pixelCenter()
                     }
                 }
             }.padding(h: pageInset).fillWidth().frame(height: 50).pixelCenter()
-            Text(l10n(title)).font(size: 13, weight: "medium").color(.text).lineLimit(1)
+            Label(text: l10n(title), role: .headline).lineLimit(1)
         }.fillWidth().frame(height: 50).pixelCenter().id("heading")
         SectionGap().frame(height: 10)
         if mode == "new" {
@@ -181,22 +190,19 @@ FillScreen(bottom: 0) {
         }
         Header(text: l10n(isTon() ? "Edit.PostSuggestion.Price.Ton.Label" : "Edit.PostSuggestion.Price.Label"))
         VStack(spacing: 0) {
-            HStack(spacing: 9) {
+            InputCard(variant: .inline) {
                 CurrencyLogo(ton: isTon(), shift: 1)
-                TextField(l10n("Fragment.Star.AmountPlaceholder"), text: $amountText)
-                    .id("price").fillWidth()
-                    .color(insufficient() ? "red" : "text")
+                AmountInputField(placeholder: l10n("Fragment.Star.AmountPlaceholder"), text: $amountText, id: "price", over: insufficient())
                     .onChange { emit("input", newValue) }.onTap { emit("primary") }
-                Text(estimate())
-                    .font(size: 12).color(.secondary).lineLimit(1).priority(1).offset(x: 0, y: 0.5).id("estimate")
-            }.padding(h: 10).frame(height: 40).fillWidth().pixelCenter().background(.card).cornerRadius(10, curve: "continuous")
+                Label(text: estimate(), role: .note, tone: .secondary).lineLimit(1).priority(1).offset(x: 0, y: 0.5).id("estimate")
+            }
         }.padding(h: pageInset).fillWidth()
-        Footer(text: l10n(isTon() ? "Edit.PostSuggestion.Price.Ton.Description" : "Edit.PostSuggestion.Price.Description", details.peer)).markdown(false)
+        Footer(text: l10n(isTon() ? "Edit.PostSuggestion.Price.Ton.Description" : "Edit.PostSuggestion.Price.Description", channel?.title)).markdown(false)
     }
     SectionGap()
     Card {
         LinkRow(title: l10n("Edit.PostSuggestion.Time.Label"), id: "date",
-            value: date == nil ? l10n("Edit.PostSuggestion.Time.Anytime") : suggestedPost.dateLabel(date))
+            value: date == nil ? l10n("Edit.PostSuggestion.Time.Anytime") : dateLabel(date))
     }
     Footer(text: l10n("Edit.PostSuggestion.Time.Description"))
     SectionGap()

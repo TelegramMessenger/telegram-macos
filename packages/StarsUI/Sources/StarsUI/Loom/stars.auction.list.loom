@@ -3,33 +3,37 @@ meta closeButton = true
 meta width = 340
 meta analytics = "gifts.auction.list"
 
-import auctionList
+import gifts
+import navigate
 import time
 import ui
+import "./stars.timer.loom"
 
 state now = 0 from time.now(100)
 state second = 0
 state closing = false
-state data = ["ready": false, "timeDifference": 0, "items": []] from auctionList.state()
+state opening = nil
+state data = ["ready": false, "timeDifference": 0, "items": []] from gifts.activeBids()
 
 func timestamp() = floor(now + data.timeDifference)
-func visible(t) = t > 0 ? filter(data.items, item => item.date > t) : []
+func outbid(item) = (item.place ?? 0) > (item.perRound ?? 0)
+func visible(t) = t > 0 ? filter(data.items, item => item.date != nil && item.date > t) : []
 
 func bidPart(part, weight, color) = reduce(split(part, "🤡"), [], (spans, piece, i) =>
     spans + (i > 0 ? [["text": "🤡", "emoji": "lottie:star_currency_new:once:plain"]] : [])
         + (piece != "" ? [["text": piece, "weight": weight, "color": color]] : []))
 
 func bidSpans(item) {
-    let amount = "🤡  " + item.amountText
-    let text = item.outbid ? l10n("Star.Auction.ActiveList.Outbid", amount) : l10n("Star.Auction.ActiveList.Ranked", amount, item.place)
-    return reduce(split(text, "**"), [], (spans, part, i) => spans + bidPart(part, i % 2 == 1 ? "medium" : nil, item.outbid ? "red" : "text"))
+    let amount = "🤡  " + (formatNumber(item.amount) ?? str(item.amount))
+    let text = outbid(item) ? l10n("Star.Auction.ActiveList.Outbid", amount) : l10n("Star.Auction.ActiveList.Ranked", amount, item.place ?? 0)
+    return reduce(split(text, "**"), [], (spans, part, i) => spans + bidPart(part, i % 2 == 1 ? "medium" : nil, outbid(item) ? "red" : "text"))
 }
 
 on change(name) {
     if name == "now" || name == "data" {
         let t = timestamp()
         if t != second { second = t }
-        if data.ready && now > 0 && !closing && count(visible(t)) == 0 {
+        if data.ready && now > 0 && !closing && (t <= 0 || !any(data.items, item => item.date != nil && item.date > t)) {
             closing = true
             ui.done(nil)
         }
@@ -37,8 +41,17 @@ on change(name) {
 }
 
 on bid(id) {
-    auctionList.open(id)
-    ui.done(nil)
+    if opening == nil && !closing {
+        opening = id
+        try {
+            await navigate.giftAuction(id, first(filter(data.items, item => item.id == id)).bidPeerId)
+            closing = true
+            ui.done(nil)
+        } catch err {
+            opening = nil
+            if err == "notExists" { ui.toast(l10n("Auction.Error.NotExists")) }
+        }
+    }
 }
 
 component AuctionRow(item) {
@@ -46,21 +59,12 @@ component AuctionRow(item) {
         HStack(spacing: 10, alignment: .top) {
             Media(item.sticker).frame(width: 30, height: 30)
             VStack(spacing: 2, alignment: .leading) {
-                Text(l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds)).font(size: 14, weight: .medium).color(.text).lineLimit(1)
-                Text(spans: bidSpans(item)).font(size: 13).color(.text)
+                Label(text: l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds), role: .title).lineLimit(1)
+                RichLabel(spans: bidSpans(item), role: .text)
             }
         }.frame(height: 41, alignment: .topLeading)
-        HStack(spacing: 0) {
-            Spacer()
-            Text(spans: [
-                ["image": "icon.bidInline", "text": "🤡"],
-                ["text": "  " + l10n("Star.Auction.ActiveList.RaiseBid"), "weight": "medium", "color": "accentText"],
-                ["text": " "],
-                ["text": auctionList.countdown(item.date - second), "mono": true, "color": color(.accentText, 0.8)]
-            ]).font(size: 13).lineLimit(1)
-            Spacer()
-        }.frame(height: 40).fillWidth().background(.accent).cornerRadius(20).pressScale(0.97).onTap { emit("bid", item.id) }
-            .accessibility(l10n("Star.Auction.ActiveList.RaiseBid"), value: auctionList.countdown(item.date - second))
+        AuctionRaiseBidPill(loading: opening == item.id, countdown: timerText(item.date - second)).onTap { emit("bid", item.id) }
+            .accessibility(l10n("Star.Auction.ActiveList.RaiseBid"), value: timerText(item.date - second))
     }.padding(h: rowInset, top: 12, bottom: 12).frame(height: 105).fillWidth().accessibility(item.title, value: l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds))
 }
 
@@ -68,7 +72,7 @@ Screen {
     Spacer().frame(height: 10)
     List(spacing: 0) {
         for item, i in visible(second) key item.id {
-            if i > 0 { Spacer().frame(height: 20) }
+            if i > 0 { ListSectionGap() }
             Card(trailing: 0) { AuctionRow(item: item) }
         }
     }

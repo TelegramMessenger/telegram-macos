@@ -1,4 +1,5 @@
-import chatHeader
+import navigate
+import ui
 import "./chat.header.part.search.loom"
 
 meta background = "clear"
@@ -7,6 +8,6 @@ meta structuralAnimation = 0
 meta widthState = "width"
 
 state width = 356
-state panel = ["tags": []] from chatHeader.panel()
+state panel = ["tags": []]
 
-HeaderSearchTags(p: panel, width: width, ns: "")
+HeaderSearchTags(p: searchRowTags(panel), width: width, ns: "")

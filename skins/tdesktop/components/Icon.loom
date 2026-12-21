@@ -1,0 +1,7 @@
+component Icon(name, role = "original", size = nil) {
+    let folder = startsWith(name, "theme:Icon_Sidebar_") ? split(name, ":") : nil
+    let glyph = folder[1] ?? name
+    let asset = glyph == "Icon_Sidebar_Read" ? "Icon_Sidebar_Unread"
+        : glyph == "Icon_Sidebar_Flash" || glyph == "Icon_Sidebar_Lock" || glyph == "Icon_Sidebar_Math" ? "Icon_Sidebar_Folder" : glyph
+    Image(asset).tint(iconRoleTints[role] ?? folder[2]).contentMode("fit").frame(width: size, height: size).accessibility(role: "none")
+}

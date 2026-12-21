@@ -1,0 +1,17 @@
+test "the duck bubble offers its skins with the current one checked, then Hide" {
+    handle("menu", args: [["duck": true, "skin": "ghost"]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Utya's Skin", "icon": "menu_change_colors", "items": [
+            ["title": "Classic", "id": "skin:classic", "checked": false],
+            ["title": "Ghost", "id": "skin:ghost", "checked": true],
+        ]],
+        ["title": "Hide Floating Assistant", "id": "hide", "icon": "menu_eye_slash"],
+    ]], count: 1)
+    handle("picked", args: ["skin:classic"])
+    expectEvent("pick", args: ["skin:classic"], count: 1)
+}
+
+test "the plain bubble offers only Hide" {
+    handle("menu", args: [["duck": false, "skin": "ghost"]])
+    expectCall("ui.menu", args: ["picked", [["title": "Hide Floating Assistant", "id": "hide", "icon": "menu_eye_slash"]]], count: 1)
+}

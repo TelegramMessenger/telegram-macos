@@ -1,0 +1,8 @@
+test "copy marks the password saved before closing" {
+    handle("copyPassword")
+    expectCall("ui.publish", args: ["copy"], count: 1)
+    expect(state("data").copied)
+    handle("primary")
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.done", count: 1)
+}

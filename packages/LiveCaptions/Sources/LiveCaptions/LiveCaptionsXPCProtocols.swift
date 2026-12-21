@@ -15,7 +15,6 @@ import Foundation
 }
 
 public enum LiveCaptionsXPCInterface {
-    public static let libraryVersion: Int32 = 3
     public static let bundleName = "LiveCaptionsService.xpc"
     public static let maximumModelBytes = 256 * 1024 * 1024
     public static let maximumVoiceDetectorBytes = 16 * 1024 * 1024
@@ -38,15 +37,33 @@ public enum LiveCaptionsXPCInterface {
     }
 
     public static func encode(_ samples: [Float]) -> Data {
-        return samples.withUnsafeBufferPointer { Data(buffer: $0) }
+        var bytes = [UInt8](repeating: 0, count: samples.count * MemoryLayout<Float>.size)
+        var byteIndex = 0
+        for sample in samples {
+            let bits = sample.bitPattern
+            bytes[byteIndex] = UInt8(truncatingIfNeeded: bits)
+            bytes[byteIndex + 1] = UInt8(truncatingIfNeeded: bits >> 8)
+            bytes[byteIndex + 2] = UInt8(truncatingIfNeeded: bits >> 16)
+            bytes[byteIndex + 3] = UInt8(truncatingIfNeeded: bits >> 24)
+            byteIndex += 4
+        }
+        return Data(bytes)
     }
 
     public static func decode(_ data: Data) -> [Float]? {
         guard data.count % MemoryLayout<Float>.size == 0, data.count / MemoryLayout<Float>.size <= maximumAppendSamples else {
             return nil
         }
-        return data.withUnsafeBytes { raw in
-            raw.bindMemory(to: Float.self).map { $0.isFinite ? min(1, max(-1, $0)) : 0 }
+        let bytes = [UInt8](data)
+        let count = bytes.count / MemoryLayout<Float>.size
+        var samples = [Float](repeating: 0, count: count)
+        var byteIndex = 0
+        for index in samples.indices {
+            let bits = UInt32(bytes[byteIndex]) | UInt32(bytes[byteIndex + 1]) << 8 | UInt32(bytes[byteIndex + 2]) << 16 | UInt32(bytes[byteIndex + 3]) << 24
+            let sample = Float(bitPattern: bits)
+            samples[index] = sample.isFinite ? min(1, max(-1, sample)) : 0
+            byteIndex += 4
         }
+        return samples
     }
 }

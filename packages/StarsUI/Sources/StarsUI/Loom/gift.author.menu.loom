@@ -1,0 +1,10 @@
+state items = []
+
+on menu(m) {
+    items = (m.avatar ? [["custom": "avatar"]] : [])
+        + [["title": m.name, "icon": "menu_open_profile", "id": "open"]]
+        + (m.username == nil ? [] : [["title": m.username, "icon": "menu_atsign", "id": "open"]])
+        + (m.bio == nil || m.bio == "" ? [] : [["title": m.bio, "icon": "menu_bio", "id": "open", "tail": false, "wrap": 200]])
+}
+
+VStack {}

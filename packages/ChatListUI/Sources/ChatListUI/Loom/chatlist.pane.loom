@@ -1,0 +1,158 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta nativesFollowPaintOrder = true
+meta containerCornerRadius = 0
+meta widthState = "width"
+meta heightState = "height"
+meta containerBottomState = "bottom"
+meta ready = "ready"
+meta readyWithoutTimeout = true
+meta navigationOptionsState = "navigation"
+meta appearanceAnimatedState = "appearanceAnimated"
+
+import time
+
+state width = 0
+state height = 0
+state bottom = 0
+state ready = false
+state navigation = [:]
+state overlaySearch = false
+state overlayStarted = nil
+state overlayFrom = 0
+state overlayTrack = []
+state contacts = false
+state header = false
+state dock = false
+state list = ""
+state listTop = 0
+state listHeight = nil
+state dragWidth = 0
+state dragHeight = 0
+state opacity = 1
+state duration = 0
+state searchTop = 0
+state search = ""
+state outgoing = ""
+state hideRun = 0
+state appearanceAnimated = false
+state visible = true
+state covered = false
+state coverDuration = 0
+
+on appear() {
+    emit("attach")
+    if contacts { emit("title", l10n("PeerList.Title.Contacts")) }
+}
+on willAppear() {
+    visible = true
+    emit("prepare")
+}
+on appeared() { emit("activate") }
+on reappear() { emit("activate") }
+on willDisappear() {
+    visible = false
+    emit("hide")
+}
+on disappear() { emit("suspend") }
+on scrollToTop() { emit("scroll") }
+on focusSearch(text) { emit("focus", text) }
+on hostResized() { emit("resize") }
+on hostInsetsChanged() { emit("insets") }
+on metrics(top, h, drag, status, searchY) {
+    listTop = top
+    listHeight = h
+    dragWidth = drag
+    dragHeight = status
+    searchTop = max(0, searchY)
+}
+on searchCover(showing, animated) {
+    coverDuration = animated ? 0.2 : 0
+    covered = showing
+}
+func revealValue(from, to, phase) = phase <= 0 ? from : to + (from - to) * pow(1 - clamp(phase, 0, 1), 5)
+func revealAt(now) = overlayStarted == nil ? (search == "" ? 0 : 1)
+    : revealValue(overlayFrom, search == "" ? 0 : 1, (now - overlayStarted) / 0.24)
+func revealTrack(from, to) = map(range(25), i => revealValue(from, to, i / 24))
+
+on showSearch(key, animated, tokens) {
+    overlaySearch = tokens?.searchOverlay == 1
+    if overlaySearch {
+        let now = time.media()
+        overlayFrom = outgoing == "" ? 0 : revealAt(now)
+        overlayStarted = animated ? now : nil
+        overlayTrack = animated ? revealTrack(overlayFrom, 1) : []
+    }
+    if overlaySearch && outgoing != "" {
+        hideRun += 1
+        emit("release", outgoing)
+        outgoing = ""
+    }
+    search = key
+    duration = animated && !overlaySearch ? 0.2 : 0
+    opacity = overlaySearch ? 1 : 0
+    emit("siblingSearch", true, animated)
+}
+on closeSearch(requested) {
+    let animated = requested && visible
+    if overlaySearch && animated {
+        let now = time.media()
+        overlayFrom = revealAt(now)
+        overlayStarted = now
+        overlayTrack = revealTrack(overlayFrom, 0)
+    }
+    emit("siblingSearch", false, animated)
+    if animated { emit("leaveSearch", overlaySearch ? search : nil) }
+    if outgoing != "" { emit("release", outgoing) }
+    outgoing = search
+    search = ""
+    duration = animated && !overlaySearch ? 0.2 : 0
+    opacity = 1
+    hideRun += 1
+    let run = hideRun
+    if animated {
+        after(overlaySearch ? 0.24 : 0.25) {
+            if run == hideRun {
+                emit("release", outgoing)
+                outgoing = ""
+            }
+        }
+    } else {
+        emit("release", outgoing)
+        outgoing = ""
+    }
+}
+
+func start() = contacts ? 90 : 0
+func extent() = contacts ? max(0, height - start()) : (listHeight ?? height)
+func clipTop() = contacts ? 0 : max(0, listTop)
+
+ZStack(alignment: .topLeading) {
+    for rows in (list == "" ? [] : [list]) key rows {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) { HostedPane(source: rows).id("list." + rows) }
+                .frame(height: extent()).fillWidth().margin(top: -clipTop())
+        }.frame(height: max(0, extent() - clipTop())).fillWidth().clip()
+            .margin(top: start() + clipTop()).opacity(opacity).animation(duration: duration, curve: "easeOut").id("viewport")
+    }
+    if dock { HostedPane(source: "dock").id("dock") }
+    if dragHeight > 0 {
+        Spacer().frame(width: dragWidth, height: dragHeight).id("drag-region")
+    }
+    for key in (overlaySearch ? filter([outgoing, search], value => value != "") : []) key key {
+        VStack(spacing: 0) {
+            SearchTabsReveal(entering: key == search, leaving: key == outgoing, opacity: overlayTrack) {
+                HostedPane(source: key).id(key)
+            }.grow()
+        }.frame(height: max(0, height - searchTop)).fillWidth().margin(top: searchTop)
+            .opacity(visible ? 1 : 0)
+    }
+    if header { HostedPane(source: "header").id("header") }
+    for key in (overlaySearch ? [] : filter([outgoing, search], value => value != "")) key key {
+        VStack(spacing: 0) { HostedPane(source: key).id(key) }
+            .frame(height: max(0, height - searchTop)).fillWidth().margin(top: searchTop)
+            .opacity(visible && (overlaySearch || key == search) ? 1 : 0)
+            .animation(duration: key == outgoing ? duration : (appearanceAnimated ? 0.2 : 0), curve: "easeOut")
+    }
+}.fillWidth().fillHeight().opacity(covered ? 0 : 1).animation(duration: coverDuration, curve: "easeOut")

@@ -1,0 +1,162 @@
+test "animated chats and the settings avatar share the tab capsule" {
+    handle("layout", args: [400, 350, false, 2])
+    handle("tabs", args: [[
+        ["key": "chats", "id": "chats", "title": "Chats", "lottie": "mainTab.lottie:chats", "unreadCount": 1200, "globalBadge": true],
+        ["key": "settings", "id": "settings", "title": "Settings", "multipleAccounts": true, "sticker": "tab_settings", "revision": 0]
+    ], 1, false, false, 2, ".", true])
+    expect(state("tabs")[0].icon == "lottie")
+    expect(state("tabs")[1].icon == "avatar")
+    expect(element("tabs.item.chats").visible)
+    expect(element("tabs.item.settings").visible)
+    expect(element("tabs.badge.chats").text == "1.2K")
+    handle("select", args: [0, 2, 1, true, "chats"])
+    expectEvent("play", args: ["mainTab.lottie:chats"])
+    expectEvent("selectTab", args: [0])
+    expect(state("group").selected == 0)
+}
+
+test "global and local unread counts use their own colors and formats and clear at zero" {
+    handle("layout", args: [400, 350, false, 1])
+    handle("tabs", args: [[
+        ["key": "settings", "title": "Settings", "lottie": "mainTab.lottie:settings", "unreadCount": 1200, "globalBadge": true],
+        ["key": "calls", "title": "Calls", "lottie": "mainTab.lottie:calls", "unreadCount": 1200, "globalBadge": false]
+    ], 0, false, false, 1, ",", true])
+    expect(element("tabs.badge.settings").text == "1,2K")
+    expect(state("tabs")[0].badgeFill == "chatBadge")
+    expect(state("tabs")[0].badgeInk == "accentText")
+    expect(element("tabs.badge.calls").text == "99+")
+    expect(state("tabs")[1].badgeFill == "red")
+    expect(state("tabs")[1].badgeInk == "white")
+    handle("tabs", args: [[
+        ["key": "settings", "title": "Settings", "lottie": "mainTab.lottie:settings", "unreadCount": 0, "globalBadge": true],
+        ["key": "calls", "title": "Calls", "lottie": "mainTab.lottie:calls", "unreadCount": 0, "globalBadge": false]
+    ], 0, false, false, 1, ",", true])
+    expect(!element("tabs.badge.settings").visible)
+    expect(!element("tabs.badge.calls").visible)
+    expect(element("tabs.item.settings").visible)
+}
+
+test "the chats tab menu offers Read All only while something is unread" {
+    handle("tabMenu", args: ["chats", ["unread": 3], "."])
+    expectCall("ui.menu", args: ["menuPick", [["title": "Read All", "icon": "menu_folder_read", "id": "readAll"]], "menuHover"], count: 1)
+    handle("tabMenu", args: ["chats", ["unread": 0], "."])
+    expectCall("ui.menu", args: ["menuPick", [], "menuHover"], count: 1)
+}
+
+test "the settings tab menu lists the other accounts with badges, then lock, dark mode and mute" {
+    handle("tabMenu", args: ["settings", ["support": false, "current": "1", "privateSpace": false, "accounts": [["id": "1", "title": "Me", "unread": 0], ["id": "2", "title": "A Very Long Account Name Here", "avatar": "mainMenuAccount:13:2", "unread": 1500]], "passcode": true, "dark": false, "muted": false], ","])
+    expectCall("ui.menu", args: ["menuPick", [
+        ["title": "A Very Long Accou...", "image": "mainMenuAccount:13:2", "badge": "1,5K", "badgeSpace": true, "id": ["account", "2"]],
+        ["separator": true],
+        ["title": "Lock Telegram", "icon": "menu_lock", "id": "lock"],
+        ["title": "Enable Dark Mode", "icon": "menu_moon", "id": "toggleDark"],
+        ["title": "Mute For 2 Hours", "icon": "menu_mute", "id": "toggleMute"]
+    ], "menuHover"], count: 1)
+}
+
+test "a hidden private space adds the current account first; support and muted dark sessions change the actions" {
+    handle("tabMenu", args: ["settings", ["support": false, "current": "1", "privateSpace": true, "accounts": [["id": "1", "title": "Me", "unread": 0]], "passcode": false, "dark": true, "muted": true], "."])
+    expectCall("ui.menu", args: ["menuPick", [
+        ["title": "Me", "image": "mainMenuAccount:13:1", "badge": "", "badgeSpace": true, "id": "leave"],
+        ["separator": true],
+        ["title": "Set a Passcode", "icon": "menu_lock", "id": "setPasscode"],
+        ["title": "Disable Dark Mode", "icon": "menu_sun", "id": "toggleDark"],
+        ["title": "Unmute", "icon": "menu_unmuted", "id": "toggleMute"]
+    ], "menuHover"], count: 1)
+    handle("tabMenu", args: ["settings", ["support": true, "current": "1", "privateSpace": false, "accounts": [["id": "2", "title": "B", "avatar": "mainMenuAccount:13:2", "unread": 0]], "passcode": false, "dark": false, "muted": false], "."])
+    expectCall("ui.menu", args: ["menuPick", [
+        ["title": "Set a Passcode", "icon": "menu_lock", "id": "setPasscode"],
+        ["title": "Enable Dark Mode", "icon": "menu_moon", "id": "toggleDark"],
+        ["title": "Mute For 2 Hours", "icon": "menu_mute", "id": "toggleMute"]
+    ], "menuHover"], count: 1)
+}
+
+test "previewing a hidden avatar keeps the image tab and its unread badge in place" {
+    handle("layout", args: [400, 100, false, 2])
+    handle("tabs", args: [[
+        ["key": "calls", "title": "Calls", "image": "icon.settingsAppearance", "selectedImage": "icon.settingsLanguage", "iconWidth": 26, "iconHeight": 22, "unreadCount": 3],
+        ["key": "settings", "title": "Settings", "multipleAccounts": true, "sticker": "tab_settings", "privateSpace": true]
+    ], 0, false, false, 2, ".", true])
+    expect(shown() == 0 && element("tabs.item.calls").frame.width == 176)
+    handle("tabPreview", args: [1, true])
+    expect(shown() == 1 && state("group").selected == 0)
+    expect(element("tabs.item.calls").frame.x == 24 && element("tabs.item.settings").frame.x == 200)
+    expect(element("tabs.badge.calls").text == "3" && element("tabs.badge.calls").frame.x == 112)
+    menu("tabs.item.calls")
+    expectEvent("longHoverTab", args: ["calls"])
+    handle("tabSelect", args: [1, true])
+    expect(state("preview") == -1 && state("group").selected == 1)
+    expectEvent("selectTabKey", args: ["settings"])
+}
+
+test "each tab page fades on its own element, and a page shown again replaces its fade" {
+    handle("layout", args: [400, 350, false, 2])
+    handle("pageFade", args: ["a", true])
+    handle("pageFade", args: ["b", false])
+    expect(count(pageFades) == 2)
+    expect(pageFades[0].key == "a" && pageFades[0].out && pageFades[0].run == 1)
+    expect(pageFades[1].key == "b" && !pageFades[1].out && pageFades[1].run == 2)
+    expect(pageFadeOpacity(true) == [1, 0] && pageFadeOpacity(false) == [0, 1])
+    handle("pageFade", args: ["b", true])
+    handle("pageFade", args: ["a", false])
+    expect(count(pageFades) == 2)
+    expect(pageFades[0].key == "b" && pageFades[0].out && pageFades[0].run == 3)
+    expect(pageFades[1].key == "a" && !pageFades[1].out && pageFades[1].run == 4)
+}
+
+test "the capsule divides tabs at fractional and whole pixel scales" {
+    handle("layout", args: [380, 700, false, 3])
+    handle("tabs", args: [[["key": "a"], ["key": "b"], ["key": "c"]], 0, false, false, 2, ".", false])
+    expect(capsuleWidth() == 340 && capsuleTop() == 636)
+    expect(itemLeft(0) == 4 && itemWidth(0) == 110.5)
+    expect(itemLeft(1) == 114.5 && itemWidth(1) == 110.5)
+    expect(itemLeft(2) == 225 && itemWidth(2) == 111)
+    handle("tabs", args: [[["key": "a"], ["key": "b"], ["key": "c"]], 0, true, false, 1, ".", false])
+    expect(itemLeft(1) == 114 && itemWidth(1) == 110)
+    handle("layout", args: [801, 700, false, 0])
+    expect(capsuleWidth() == 500)
+}
+
+test "the settings animation yields to the private glyph only with multiple accounts" {
+    set(tabs: [["sticker": "tab_settings", "privateSpace": true, "lottie": "settings", "globalBadge": true, "unreadCount": 5]])
+    expect(presentTab(tabs[0], ".", false).icon == "lottie")
+    expect(presentTab(tabs[0], ".", false).badgeFill == "red")
+    expect(presentTab([...tabs[0], "multipleAccounts": true], ".", false).hiddenAvatar)
+    expect(presentTab([...tabs[0], "multipleAccounts": true], ".", false).avatar == nil)
+}
+
+
+test "Unread items in excluded chats do not offer Read All" {
+    handle("tabMenu", args: ["chats", ["unread": 5, "excluded": 5], "."])
+    expectCall("ui.menu", args: ["menuPick", [], "menuHover"], count: 1)
+}
+
+test "plugin symbols and missing glyphs both keep the plugin tab and its action" {
+    handle("layout", args: [400, 100, false, 2])
+    handle("tabs", args: [[
+        ["key": "notes", "title": "Notes", "symbol": "pencil"],
+        ["key": "extra", "title": "Extra", "symbol": ""]
+    ], 0, false, false, 2, ".", false])
+    expect(tabs[0].icon == "symbol" && tabs[1].icon == "symbol")
+    expect(element("tabs.item.notes").visible && element("tabs.item.extra").visible)
+    handle("tabSelect", args: [1, true])
+    expectEvent("selectTabKey", args: ["extra"])
+}
+
+test "Restoring and saving the visible tab order preserves hidden slots" {
+    handle("tabOrderLoad", args: [["settings", "chats", "calls"], ["contacts", "calls", "news", "chats", "settings"]])
+    expectEvent("tabOrderResult", args: [["settings", "news", "chats", "calls", "contacts"]])
+    handle("tabOrderSave", args: [["settings", "news", "chats", "calls", "contacts"], ["calls", "chats", "settings"]])
+    expectEvent("tabOrderResult", args: [["calls", "news", "chats", "settings", "contacts"]])
+}
+
+test "a dismissed Wallet backdrop can select Chats but never repeats the current tab" {
+    handle("layout", args: [400, 100, false, 2])
+    handle("tabs", args: [[["key": "chats", "title": "Chats"], ["key": "settings", "title": "Settings"]], 1, false, false, 2, ".", true])
+    handle("backdropTab", args: ["missing"])
+    handle("backdropTab", args: ["settings"])
+    expectEvent("selectTabKey", count: 0)
+    handle("backdropTab", args: ["chats"])
+    expectEvent("selectTabKey", args: ["chats"])
+    expect(group.selected == 0)
+}

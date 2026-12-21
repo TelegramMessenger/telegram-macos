@@ -1,0 +1,187 @@
+test "channel toggles text, media, gifs and completes gif-related flags" {
+    set(deferChanges: false)
+    expect(element("perm.4").text == "Send Media 10/10")
+    expect(element("convert").exists)
+    expect(element("kicked").exists)
+    expect(element("7").exists)
+    expect(contains(element("7").text, "no media, no photos"))
+
+    tap("perm.33554432")
+    expect(state("modifiedFlags") == 33554564)
+    expectCall("peers.setDefaultRights", args: ["42", 33554564])
+    expect(element("perm.4").text == "Send Media 9/10")
+
+    tap("perm.4")
+    expect(element("perm.16").exists)
+    tap("perm.16")
+    expect(state("modifiedFlags") == 33554580)
+    expectCall("peers.setDefaultRights", args: ["42", 33554684])
+    expect(element("perm.4").text == "Send Media 8/10")
+
+    tap("perm.128")
+    expect(state("modifiedFlags") == 20)
+    expectCall("peers.setDefaultRights", args: ["42", 124])
+    expect(element("perm.4").text == "Send Media 9/10")
+
+    tap("perm.16")
+    expect(state("modifiedFlags") == 0)
+    expectCall("peers.setDefaultRights", args: ["42", 0])
+    expect(element("perm.4").text == "Send Media 10/10")
+}
+
+test "public group restricts pinMessages and changeInfo" {
+    tap("perm.131072")
+    tap("perm.1024")
+    expectCall("peers.setDefaultRights", count: 0)
+    expectCall("ui.info", count: 2)
+}
+
+test "media switch flips all 10 media sub-rights" {
+    set(deferChanges: false)
+    handle("toggleRight", args: [4])
+    expect(state("modifiedFlags") == 167248276)
+    expectCall("peers.setDefaultRights", args: ["42", 167248380])
+    expect(element("perm.4").text == "Send Media 0/10")
+
+    handle("toggleRight", args: [4])
+    expect(state("modifiedFlags") == 0)
+    expectCall("peers.setDefaultRights", args: ["42", 0])
+    expect(element("perm.4").text == "Send Media 10/10")
+}
+
+test "forum includes topics, strips banReadMessages on completeRights and formats paid usd" {
+    scenario("forum")
+    set(deferChanges: false)
+    expect(element("perm.262144").exists)
+    expect(!element("convert").exists)
+    expect(!element("restrictBoosters").exists)
+    expect(contains(element("priceInfo").text, "85.5"))
+    expect(contains(element("priceInfo").text, "555.75"))
+
+    handle("update", args: ["price", 1])
+    expect(contains(element("priceInfo").text, "11115"))
+    expectCall("peers.setPaidMessagePrice", args: ["42", 10000])
+
+    tap("perm.262144")
+    expect(state("modifiedFlags") == 262145)
+    expectCall("peers.setDefaultRights", args: ["42", 262144])
+}
+
+test "basic group toggles text without banning embedLinks or media" {
+    scenario("group")
+    set(deferChanges: false)
+    expect(!element("kicked").exists)
+    expect(!element("chargeStars").exists)
+    expect(!element("restrictBoosters").exists)
+    expect(!element("perm.262144").exists)
+
+    tap("perm.33554432")
+    expect(state("modifiedFlags") == 33554432)
+    expectCall("peers.setDefaultRights", args: ["42", 33554432])
+    expect(element("restrictBoosters").exists)
+    expect(element("perm.4").text == "Send Media 10/10")
+}
+
+test "charging stars shows the price section and saves the price" {
+    set(deferChanges: false)
+    set(data: ["ready": true, "kind": "channel", "isForum": false, "isPublic": false, "defaultFlags": 0, "maxStars": 10000, "commissionPermille": 850, "gigagroup": false, "paidMessagesAvailable": true, "kickedCount": 0, "exceptions": []])
+    handle("change", args: ["data"])
+    expect(!element("priceInfo").exists)
+    tap("chargeStars")
+    expectCall("peers.setPaidMessagePrice", args: ["42", 500], count: 1)
+    expect(element("priceInfo").exists)
+    tap("kicked")
+    expectCall("ui.open", args: ["peer.blocklist", ["peerId": "42"], "push"])
+}
+
+test "a group shows its slow mode and no removed users row" {
+    set(data: ["ready": true, "kind": "group", "isForum": false, "isPublic": false, "defaultFlags": 0, "maxStars": 10000])
+    expect(!element("kicked").exists)
+    expect(element("addException").exists)
+}
+
+test "editing an exception keeps its member and writes only once" {
+    tap("7")
+    expect(state("editingMember") == "7")
+    expectCall("ui.modal", count: 1)
+    handle("rightsEdited", args: [["flags": 4, "until": 1000]])
+    handle("rightsEdited", args: [["flags": 4, "until": 1000]])
+    expectCall("peers.setMemberRights", args: ["42", "7", 4, 1000], count: 1)
+}
+
+test "cancelling the picker or editor never writes" {
+    tap("addException")
+    expectCall("ui.pickMember", count: 1)
+    handle("restrict", args: [nil, nil])
+    expectCall("ui.modal", count: 0)
+    handle("restrict", args: ["8", nil])
+    handle("rightsEdited", args: [nil])
+    expectCall("peers.setMemberRights", count: 0)
+}
+
+test "a successful upgrade replaces the old chat and a failed one resumes updates" {
+    scenario("group")
+    handle("upgraded", args: ["43"])
+    expectCall("navigate.upgradedChat", args: ["43", "peer.permissions"])
+    set(upgrading: true)
+    handle("upgradeFailed", args: ["tooManyChannels"])
+    expect(!state("upgrading"))
+    expectCall("ui.open", args: ["channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal"])
+}
+
+test "exceptions request another page only when more members are available" {
+    handle("loadMore", args: ["exceptions"])
+    expect(state("limit") == 100)
+    set(restricted: ["members": [], "loading": true, "more": true])
+    handle("loadMore", args: ["exceptions"])
+    expect(state("limit") == 100)
+    set(restricted: ["members": [], "loading": false, "more": true])
+    handle("loadMore", args: ["exceptions"])
+    expect(state("limit") == 200)
+}
+
+test "opening an exception passes the ban author and dates to the editor" {
+    tap("7")
+    expectCall("ui.modal", args: ["peer.restricted", ["peerId": "42", "memberId": "7", "participant": "member", "banFlags": 524292, "banUntil": 0, "bannedBy": "2", "bannedAt": 100], "rightsEdited"])
+    expect(exceptionRow(["peer": ["id": "8", "deleted": true, "title": "Old name"], "ban": nil]).title == "Deleted Account")
+}
+
+test "draft permissions wait for Save and commit only once" {
+    set(deferChanges: true)
+    tap("perm.33554432")
+    expectCall("peers.setDefaultRights", count: 0)
+    handle("primary")
+    handle("primary")
+    expectCall("peers.setDefaultRights", args: ["42", 33554564], count: 1)
+    expectCall("navigate.back", count: 1)
+}
+
+test "cancelling a draft discards rights and slow mode changes" {
+    set(deferChanges: true)
+    tap("perm.33554432")
+    handle("select", args: ["slowMode", 2])
+    handle("secondary")
+    expectCall("peers.setDefaultRights", count: 0)
+    expectCall("peers.setSlowMode", count: 0)
+    expectCall("navigate.back", count: 1)
+}
+
+test "saving a draft applies the chosen price, boost count and slow mode" {
+    set(deferChanges: true)
+    tap("chargeStars")
+    tap("restrictBoosters")
+    handle("select", args: ["boostCount", 2])
+    handle("select", args: ["slowMode", 4])
+    expectCall("peers.setPaidMessagePrice", count: 0)
+    expectCall("peers.setBoostsToUnrestrict", count: 0)
+    expectCall("peers.setSlowMode", count: 0)
+    handle("primary")
+    expectCall("peers.setSlowMode", args: ["42", 300], count: 1)
+    expectCall("peers.setPaidMessagePrice", args: ["42", 10], count: 1)
+    expectCall("peers.setBoostsToUnrestrict", args: ["42", 3], count: 1)
+}
+
+test "the permission editor offers Save only for deferred changes" {
+    expect(element("primary").exists == state("deferChanges"))
+    expect(element("secondary").exists == state("deferChanges"))
+}

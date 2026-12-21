@@ -1,0 +1,118 @@
+import "./peer.status.part.stars.loom"
+import peerStatus from "telegram:peerStatus"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state presentations = []
+state status = null
+state shown = null
+state file = null
+state sticker = null
+state serial = 0
+state shownSelected = null
+state playing = false
+state motionContent = false
+state badgeExit = "|"
+state stickerExit = ""
+
+func statusPresentation(mask) = peerStatus.presentation(mask)
+
+func statusTint(next) = next.selected ? "listSelectionText" : next.color != "" ? next.color : "accent"
+
+func badgeIcon(badge, selected, big) = badge == "verified" ? (selected ? "icon.peerVerifiedActive" : "icon.peerVerified")
+    : badge == "scam" ? (selected ? "icon.peerScamActive" : "icon.peerScam")
+    : badge == "fake" ? (selected ? "icon.peerFakeActive" : "icon.peerFake")
+    : badge == "premium" ? (big ? "icon.statusPremiumLarge" : "icon.statusPremium") : ""
+
+func statusSize(next, p) = next.big ? [p.bigWidth, p.bigHeight] : [p.smallWidth, p.smallHeight]
+
+func statusEmojiFile(next, p) = p.emoji == "status" ? next.statusFile : p.emoji == "verification" ? next.verificationFile : ""
+
+func tintsFile(file, fileId) = file == null || file.id != fileId || !file.found || file.defaultPack || file.paintToText
+
+func keepsSticker(current, next, p, file) {
+    let fileId = statusEmojiFile(next, p)
+    let size = statusSize(next, p)
+    let sameSource = current != null && fileId != "" && current.fileId == fileId && current.source == next.source
+        && current.loops == (next.big && !next.playTwice) && current.width == size[0] && current.height == size[1]
+    let sameTint = current != null && current.tint == statusTint(next) && current.custom == (next.color != "")
+    return sameSource && (sameTint || !tintsFile(file, fileId))
+}
+
+func statusOpacity(next, p, sticker, file) {
+    return next.color == "" ? 1
+        : sticker != null ? (file != null && file.id == sticker.fileId && file.defaultPack ? 0.4 : 1)
+        : p.tintedOpacity
+}
+
+func starsColor(next) = next.selected ? "listSelectionText" : next.giftColor
+
+on prepare(next) {
+    let p = statusPresentation(next.mask)
+    let fileId = statusEmojiFile(next, p)
+    let replaced = !keepsSticker(sticker, next, p, file)
+    stickerExit = !next.animated || !replaced || sticker == null ? ""
+        : fileId == "" ? "fade/0.2/easeOut"
+        : shownSelected == next.selected ? "shrink@0.01/0.2/easeOut" : ""
+    badgeExit = next.animated && p.badge == "" ? "|shrink@0.01/0.2/easeOut" : "|"
+}
+
+on update(next) {
+    let p = statusPresentation(next.mask)
+    let fileId = statusEmojiFile(next, p)
+    if fileId == "" {
+        sticker = null
+    } else if !keepsSticker(sticker, next, p, file) {
+        let size = statusSize(next, p)
+        let loops = next.big && !next.playTwice
+        serial = serial + 1
+        if file != null && file.id != fileId {
+            file = null
+        }
+        sticker = ["key": "\(fileId):\(serial)", "fileId": fileId, "loops": loops, "tint": statusTint(next), "custom": next.color != "",
+                   "width": size[0], "height": size[1], "source": next.source,
+                   "appear": next.animated && shownSelected == next.selected ? "grow@0.1/0.2/easeOut|" : "|"]
+    }
+    motionContent = sticker != null || (p.stars && next.giftColor != "")
+    shownSelected = next.selected
+    shown = p
+    status = next
+}
+
+on load() {
+    presentations = map(range(128), mask => statusPresentation(mask))
+}
+
+ZStack(alignment: .leading) {
+    if status && shown {
+        let p = shown
+        let icon = badgeIcon(p.badge, status.selected, status.big)
+        if p.stars && status.giftColor != "" {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0, alignment: .top) {
+                    if icon != "" {
+                        Picture(name: icon).opacity(0).id("starsBadgeGap")
+                    }
+                    StatusStars(base: starsColor(status), side: p.starsSide, playing: playing)
+                        .offset(x: (p.starsArea - p.starsSide) / 2, y: (p.starsArea - p.starsSide) / 2).id("stars")
+                }
+            }.fillWidth().fillHeight()
+        }
+        HStack(spacing: -p.emojiOverlap, alignment: .center) {
+            if icon != "" {
+                if p.badge == "premium" {
+                    let side = status.big ? 24 : 16
+                    Glyph(name: icon, color: statusTint(status)).frame(width: side, height: side).transition(badgeExit).id("badge")
+                } else {
+                    Picture(name: icon).transition(badgeExit).id("badge")
+                }
+            }
+            for s in sticker ? [sticker] : [] key s.key {
+                StatusEmoji(name: "statusEmoji:\(s.fileId):\(s.loops ? 1 : 0):\(s.width):\(s.height)", tint: s.tint)
+                    .frame(width: s.width, height: s.height).transition(s.appear + stickerExit).id("emoji")
+            }
+        }
+    }
+}.frame(width: status && shown ? statusSize(status, shown)[0] : 0, height: status && shown ? statusSize(status, shown)[1] : 0)
+    .opacity(status && shown ? statusOpacity(status, shown, sticker, file) : 1).layoutDirection(.leftToRight)

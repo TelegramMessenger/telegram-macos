@@ -1,0 +1,7 @@
+{
+  "state": {},
+  "scenarios": {
+    "entered": {"state": {"price": "250", "validInput": "250", "canSubmit": true}},
+    "narrow": {"state": {"price": "10000", "commission": 800}, "width": 320}
+  }
+}

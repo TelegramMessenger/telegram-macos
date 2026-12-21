@@ -1,0 +1,31 @@
+let auCollapseAbove = 8
+let auCollapsedItems = 3
+
+func auLines(text) = filter(map(split(text ?? "", "\n"), line => trim(line)), line => line != "")
+func auIsBullet(line) = startsWith(line, "•") || startsWith(line, "- ") || startsWith(line, "* ")
+func auIsHeading(line) = endsWith(line, ":") && !auIsBullet(line)
+func auItem(line) = auIsBullet(line) ? trim(substring(line, 1)) : line
+func auAppend(groups, line) = count(groups) == 0
+    ? [["title": "", "items": [auItem(line)]]]
+    : slice(groups, 0, count(groups) - 1) + [["title": last(groups).title, "items": last(groups).items + [auItem(line)]]]
+func auGroups(lines) = reduce(slice(lines, 1, count(lines)), [], (groups, line) => auIsHeading(line)
+    ? groups + [["title": trim(substring(line, 0, count(line) - 1)), "items": []]]
+    : auAppend(groups, line))
+func auKind(title) = regexMatches(lower(title), "^(new|add|feature)") == true ? "new"
+    : (regexMatches(lower(title), "^(improve|change|update|better)") == true ? "improved"
+    : (regexMatches(lower(title), "^fix") == true ? "fixed" : "other"))
+func auTint(kind) = kind == "new" ? "green" : (kind == "improved" ? "accent" : (kind == "fixed" ? "orange" : "secondary"))
+func auVersion(header) = regexExtract(header, "[0-9]+(\\.[0-9]+)+")
+func auBuild(header) = regexExtract(header, "\\(([0-9]+)\\)", 1)
+
+component AppUpdateBody(u) {
+    let fs = u.fs ?? 13
+    let lines = auLines(u.t)
+    let header = first(lines) ?? ""
+    let groups = auGroups(lines)
+    let sections = map(filter(groups, g => g.title != "" && count(g.items) > 0), g => [...g, "kind": auKind(g.title), "tint": auTint(auKind(g.title))])
+    let general = (first(filter(groups, g => g.title == "")) ?? ["items": []]).items
+    let total = sum(sections, g => count(g.items)) + (count(sections) > 0 ? 0 : count(general))
+    let collapsible = total > auCollapseAbove
+    AppUpdateCard(u: u, fs: fs, header: header, version: auVersion(header), build: auBuild(header), sections: sections, general: general, total: total, collapsible: collapsible, open: !collapsible || u.ex == true, collapsedItems: auCollapsedItems)
+}

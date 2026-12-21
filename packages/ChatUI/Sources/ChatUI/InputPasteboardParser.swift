@@ -1,24 +1,22 @@
 import Cocoa
+import InputTextView
 import ChatPermissions
 import ImageDecodeXPC
 import DocumentXPC
 import TelegramCore
 import SwiftSignalKit
 import Postbox
-import TGUIKit
+import LoomAppKit
 import TelegramContext
 import TelegramUtils
 import TelegramMedia
-import TelegramMediaUtils
 import ChatHistoryModel
-import AlertsUI
-import FeatureNavigation
+import ChatModeTypes
 import InputDataUI
 
 public class InputPasteboardParser: NSObject {
-
-    public class func attributedText(_ pasteboard: NSPasteboard) -> Signal<NSAttributedString, NoError>? {
-        let formats: [(NSPasteboard.PasteboardType, DocumentTextFormat)] = [(.rtfd, .rtfd), (.rtf, .rtf), (.html, .html)]
+    public class func richText(_ pasteboard: PlatformPasteboard) -> Signal<RichTextPaste, NoError>? {
+        let formats: [(PlatformPasteboardType, DocumentTextFormat)] = [(.rtfd, .rtfd), (.rtf, .rtf), (.html, .html)]
         var selected: (Data, DocumentTextFormat)?
         for (type, format) in formats {
             if let data = pasteboard.data(forType: type) {
@@ -30,10 +28,10 @@ public class InputPasteboardParser: NSObject {
         let fallback = pasteboard.string(forType: .string).map { String(decoding: $0.utf16.prefix(400_000), as: UTF16.self) }
         return Signal { subscriber in
             let request = DocumentClient.fast.importSanitizedText(data: input.0, format: input.1) { value in
-                if let attributed = value?.makeAttributedString(), attributed.length > 0 {
-                    subscriber.putNext(attributed)
+                if let value, !value.text.isEmpty, value.isSanitized, let runs = value.mapSpans({ RichTextPaste.Run(text: $0.text, font: $0.font, link: $0.link, underline: $0.underline, strikethrough: $0.strikethrough, attachment: $0.attachment) }) {
+                    subscriber.putNext(RichTextPaste(runs: runs))
                 } else if let fallback, !fallback.isEmpty {
-                    subscriber.putNext(NSAttributedString(string: fallback))
+                    subscriber.putNext(RichTextPaste(text: fallback))
                 }
                 subscriber.putCompletion()
             }
@@ -44,114 +42,49 @@ public class InputPasteboardParser: NSObject {
 
 
     
-    public class func getPasteboardUrls(_ pasteboard: NSPasteboard, context: any AccountContextProtocol) -> Signal<[URL], NoError> {
+    public class func getPasteboardUrls(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Signal<[URL], NoError> {
         let items = pasteboard.pasteboardItems
-        
-        if let items = items, !items.isEmpty {
-            var files:[URL] = []
-            
-            for item in items {
-                let path = item.string(forType: NSPasteboard.PasteboardType(rawValue: "public.file-url"))
-                if let path = path, let url = URL(string: path) {
-                    files.append(url)
-                }
-            }
-            
-            let imageContent = files.isEmpty ? isolatedImagePasteboardData(pasteboard) : nil
-            
-            
-            files = files.filter { path -> Bool in
-                if let size = fileSize(path.path) {
-                    let exceed = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-                    return exceed
-                }
-                return false
-            }
-            
-            
-            if !files.isEmpty {
-                return .single(files)
-            } else if let imageContent = imageContent {
-                return importImage(imageData: imageContent.data, compress: false, typeIdentifier: imageContent.type == .pdf ? nil : imageContent.type.rawValue) |> map { path in
-                    guard let path else {
-                        alert(for: bestWindow(context, nil), info: L.unscoped.unknownError)
-                        return []
-                    }
-                    return [URL(fileURLWithPath: path)]
-                }
-            }
-            
+        guard !items.isEmpty else { return .single([]) }
+        let urls = items.compactMap(\.fileURL)
+        let imageContent = urls.isEmpty ? isolatedImagePasteboardData(pasteboard) : nil
+        let files = acceptedFiles(urls, context: context)
+        if !files.isEmpty {
+            return .single(files)
         }
-        
-        return .single([])
+        guard let imageContent else { return .single([]) }
+        return importImage(imageData: imageContent.data, compress: false, typeIdentifier: imageContent.type == .pdf ? nil : imageContent.type.rawValue) |> map { path in
+            guard let path else {
+                LoomAppUI.info(L.unscoped.unknownError, for: bestWindow(context, nil))
+                return []
+            }
+            return [URL(fileURLWithPath: path)]
+        }
     }
-    
-    public class func canProccessPasteboard(_ pasteboard:NSPasteboard, context: any AccountContextProtocol) -> Bool {
+
+    public class func canProccessPasteboard(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Bool {
         let items = pasteboard.pasteboardItems
-        
-        if let items = items, !items.isEmpty {
-            var files:[URL] = []
-            
-            for item in items {
-                let path = item.string(forType: NSPasteboard.PasteboardType(rawValue: "public.file-url"))
-                if let path = path, let url = URL(string: path) {
-                    files.append(url)
-                }
-                
-            }
-            
-            let hasImage = files.isEmpty && isolatedImagePasteboardHasImage(pasteboard)
-            
-            
-            if let _ = items[0].types.firstIndex(of: NSPasteboard.PasteboardType(rawValue: "com.apple.traditional-mac-plain-text")) {
-                return true
-            }
-            
-            let previous = files.count
-            
-            files = files.filter { path -> Bool in
-                if let size = fileSize(path.path) {
-                    let exceed = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-                    return exceed
-                }
-                return false
-            }
-            
-            let afterSizeCheck = files.count
-            
-            if afterSizeCheck == 0 && previous != afterSizeCheck {
-                return false
-            }
-            
-            if !files.isEmpty {
-                
-                return false
-            } else if hasImage {
-                return false
-            }
-            
+        guard let first = items.first else { return true }
+        let urls = items.compactMap(\.fileURL)
+        let hasImage = urls.isEmpty && isolatedImagePasteboardHasImage(pasteboard)
+        if first.types.contains(PlatformPasteboardType(rawValue: "com.apple.traditional-mac-plain-text")) {
+            return true
         }
-        
-        return true
+        let files = acceptedFiles(urls, context: context)
+        if files.isEmpty && !urls.isEmpty {
+            return false
+        }
+        return files.isEmpty && !hasImage
     }
-    
-    public class func proccess(pasteboard:NSPasteboard, chatInteraction:ChatInteraction, window:Window) -> Bool {
+
+    public class func proccess(pasteboard:PlatformPasteboard, chatInteraction:ChatInteraction, window:Window) -> Bool {
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         let analyticsPresentation = analyticsContext.beginPresentation()
         defer { analyticsPresentation.end() }
         let items = pasteboard.pasteboardItems
         
         
-        if let items = items, !items.isEmpty {
-            var files:[URL] = []
-            
-            for item in items {
-                let path = item.string(forType: NSPasteboard.PasteboardType(rawValue: "public.file-url"))
-                if let path = path, let url = URL(string: path) {
-                    files.append(url)
-                }
-            }
-            
+        if !items.isEmpty {
+            var files = items.compactMap(\.fileURL)
             var imageData: Data?
             var imageType: String?
             if files.isEmpty, let content = isolatedImagePasteboardData(pasteboard) {
@@ -165,30 +98,21 @@ public class InputPasteboardParser: NSObject {
                 }
             }
             
-            if let _ = items[0].types.firstIndex(of: NSPasteboard.PasteboardType(rawValue: "com.microsoft.appbundleid")) {
+            if let _ = items[0].types.firstIndex(of: PlatformPasteboardType(rawValue: "com.microsoft.appbundleid")) {
                 return true
             }
             
             let previous = files.count
-            var exceedSize: Int64?
             var rejectedForSize = false
             let isMediaReplacement = chatInteraction.presentation.interfaceState.editState?.canEditMedia == true && (files.count == 1 || imageData != nil)
             let journey = previous > 0 || imageData != nil ? chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media) : nil
 
             
             
-            files = files.filter { path -> Bool in
-                if let size = fileSize(path.path) {
-                    let exceed = AppActions.perform(.featureFileSizeLimitExceed, chatInteraction.interactionContext, size) ?? true
-                    if !exceed { rejectedForSize = true }
-                    if exceed {
-                        exceedSize = size
-                    }
-                    return exceed
-                }
-                return false
+            files = acceptedFiles(files, context: chatInteraction.interactionContext) {
+                rejectedForSize = true
             }
-            
+
             let afterSizeCheck = files.count
             
             if afterSizeCheck == 0 && previous != afterSizeCheck {
@@ -196,7 +120,7 @@ public class InputPasteboardParser: NSObject {
                     chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: rejectedForSize ? .sizeLimit : .fileUnavailable)
                 }
                 journey?.fail(rejectedForSize ? .sizeLimit : .fileUnavailable)
-                AppActions.perform(.featureShowFileLimit, chatInteraction.interactionContext, exceedSize)
+                AppActions.perform(.featureShowFileLimit, chatInteraction.interactionContext, nil)
                 return false
             }
             if afterSizeCheck < previous {
@@ -208,7 +132,7 @@ public class InputPasteboardParser: NSObject {
                         chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: .permission)
                     }
                     journey?.fail(.permission)
-                    alert(for: mainWindow, info: permissionText)
+                    LoomAppUI.info(permissionText, for: mainWindow)
                     return false
                 }
             }
@@ -224,7 +148,7 @@ public class InputPasteboardParser: NSObject {
                 _ = analyticsContext.preservingPresentation(importImage(imageData: imageData, typeIdentifier: imageType) |> mapToSignal { path -> Signal<(Media, String), NoError> in
                     guard let path else {
                         chatInteraction.failMediaReplacement(replacement, reason: .preparation)
-                        alert(for: window, info: L.unscoped.unknownError)
+                        LoomAppUI.info(L.unscoped.unknownError, for: window)
                         return .complete()
                     }
                     return Sender.generateMedia(for: MediaSenderContainer(path: path, isFile: false), account: chatInteraction.interactionContext.account, isSecretRelated: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat)
@@ -242,7 +166,7 @@ public class InputPasteboardParser: NSObject {
                 _ = importImage(imageData: imageData, compress: false, typeIdentifier: imageType).start(next: { [weak chatInteraction] path in
                     guard let path else {
                         journey?.fail(.preparation)
-                        alert(for: window, info: L.unscoped.unknownError)
+                        LoomAppUI.info(L.unscoped.unknownError, for: window)
                         return
                     }
                     chatInteraction?.showPreviewSender([URL(fileURLWithPath: path)], true, nil, analyticsContext: analyticsContext, journey: journey)
@@ -256,6 +180,15 @@ public class InputPasteboardParser: NSObject {
         return true
     }
     
+    private class func acceptedFiles(_ urls: [URL], context: any AccountContextProtocol, onSizeRejection: () -> Void = {}) -> [URL] {
+        urls.filter { url in
+            guard let size = fileSize(url.path) else { return false }
+            let accepted = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
+            if !accepted { onSizeRejection() }
+            return accepted
+        }
+    }
+
     private class func importImage(imageData: Data, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String?, NoError> {
         if typeIdentifier == "public.svg-image" {
             let rendered: Signal<NSImage?, NoError> = Signal { subscriber in

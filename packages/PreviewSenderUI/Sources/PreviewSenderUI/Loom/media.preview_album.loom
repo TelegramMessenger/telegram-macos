@@ -1,0 +1,179 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import "./media.preview_toolbar.loom"
+
+state persistentControls = mediaSendDialog == 1
+state geometry = ["tiles": [], "width": 0, "height": 0]
+state frames = []
+state picked = nil
+state hovered = nil
+state dragIndex = nil
+state previousPoint = nil
+state dragFrame = nil
+state target = nil
+state editPosition = nil
+
+func containsTile(frame, point) = frame.w > 0 && frame.h > 0
+    && point.x >= frame.x && point.x < frame.x + frame.w
+    && point.y >= frame.y && point.y < frame.y + frame.h
+
+func tileAt(tiles, point, count, excluding) {
+    let index = findIndex(range(min(count, len(tiles))), i => i != excluding && containsTile(tiles[i], point))
+    return index < 0 ? nil : index
+}
+
+func centeredFrames(tiles, width, albumWidth) = map(tiles, tile => [
+    "x": tile.x + (width - albumWidth) / 2, "y": tile.y + 6, "w": tile.w, "h": tile.h
+])
+
+func fittedDragFrame(rect, point, previous) {
+    let fittedWidth = min(150, rect.w)
+    let fittedHeight = rect.w > 150 ? ceil(rect.h * 150 / max(1, rect.w)) : rect.h
+    let width = fittedHeight > 150 ? ceil(fittedWidth * 150 / max(1, fittedHeight)) : fittedWidth
+    let height = min(150, fittedHeight)
+    let x = rect.x + (point.x - previous.x) - (width - rect.w) * ((point.x - rect.x) / rect.w)
+    let y = rect.y + (point.y - previous.y) - (height - rect.h) * ((point.y - rect.y) / rect.h)
+    return ["x": x, "y": y, "w": width, "h": height]
+}
+
+func dropPoint(point, width, height) = ["x": min(max(0, point.x), width - 10), "y": min(max(0, point.y), height - 10)]
+
+func keyboardTarget(tiles, index, step, count) {
+    let candidate = index + step
+    let tile = tiles[candidate]
+    let center = ["x": tile.x + tile.w / 2, "y": tile.y + tile.h / 2]
+    return candidate >= 0 && candidate < count && tileAt(tiles, center, len(tiles), index) == candidate ? candidate : nil
+}
+
+func editOrigin(rect, size) = ["x": rect.x + rect.w - size.w - 5, "y": rect.y + rect.h - size.h - 5]
+
+func albumButtons(rect) {
+    let vertical = rect.w < 48
+    let w = vertical ? 30 : 48
+    let h = vertical ? 50 : 26
+    return ["vertical": vertical, "w": w, "h": h, "visible": rect.w >= w && rect.h >= h,
+        "x": rect.x + (rect.w < w + 10 ? floor((rect.w - w) / 2) : rect.w - w - 5),
+        "y": rect.y + (rect.h < h + 10 ? floor((rect.h - h) / 2) : 5)]
+}
+
+on configure(layout) {
+    if geometry.tiles != layout.tiles {
+        hovered = nil
+        dragIndex = nil
+        previousPoint = nil
+        dragFrame = nil
+    }
+    geometry = layout
+    frames = centeredFrames(layout.tiles, layout.width, layout.albumWidth)
+}
+
+on pick(point, count) {
+    picked = tileAt(frames, point, count, nil)
+}
+
+on hover(point) {
+    hovered = dragIndex == nil ? tileAt(frames, point, len(frames), nil) : nil
+}
+
+on beginDrag(point, count) {
+    hovered = nil
+    dragIndex = tileAt(frames, point, count, nil)
+    previousPoint = point
+    dragFrame = nil
+}
+
+on moveDrag(point, frame) {
+    dragFrame = nil
+    if dragIndex != nil && frame.w > 0 && frame.h > 0 {
+        dragFrame = fittedDragFrame(frame, point, previousPoint)
+        previousPoint = point
+    }
+}
+
+on endDrag(point) {
+    target = dragIndex == nil ? nil : tileAt(geometry.tiles, dropPoint(point, geometry.width, geometry.height), len(geometry.tiles), dragIndex)
+    dragIndex = nil
+    previousPoint = nil
+    dragFrame = nil
+}
+
+on moveByKey(index, step, count) {
+    target = dragIndex == nil ? keyboardTarget(geometry.tiles, index, step, count) : nil
+}
+
+on placeEdit(index, size) {
+    editPosition = editOrigin(frames[index], size)
+}
+
+on tileAction(i, id) {
+    let key = geometry.tiles[i].key
+    if id == "edit" { emit("edit", key) }
+    if id == "paint" { emit("paint", key) }
+    if id == "delete" { emit("delete", key) }
+    if id == "earlier" || id == "later" {
+        emit("moveByKey", i, id == "earlier" ? -1 : 1, len(geometry.tiles))
+        if target != nil { emit("albumMove", key, geometry.tiles[target].key) }
+    }
+}
+
+on tileMenu(x, y) {
+    emit("pick", ["x": x, "y": y], len(frames))
+    if picked != nil { emit("attachmentMenu", geometry.tiles[picked].key, x, y) }
+}
+
+on tileDrag(x, y, dx, dy, began, ended) {
+    if began { emit("beginDrag", ["x": x, "y": y], len(frames)) }
+    let point = ["x": x + dx, "y": y + dy]
+    if dragIndex != nil {
+        if ended {
+            let index = dragIndex
+            emit("endDrag", point)
+            if target != nil { emit("albumMove", geometry.tiles[index].key, geometry.tiles[target].key) }
+        } else {
+            emit("moveDrag", point, dragFrame ?? frames[dragIndex])
+        }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    for tile, i in geometry.tiles key tile.key {
+        let dragging = dragIndex == i
+        let rect = dragging && dragFrame != nil ? dragFrame : frames[i]
+        let actions = attachmentActions(tile.facts, i, len(frames))
+        ZStack {
+            for kind in [tile.facts.kind] key kind {
+                Media("previewSender.row:" + tile.key).frame(width: rect.w, height: rect.h).accessibility(role: "none")
+            }
+            if tile.facts.preview != nil {
+                PreviewRendering(preview: tile.facts.preview).fillWidth().fillHeight().aboveNatives()
+            }
+        }.frame(width: rect.w, height: rect.h).margin(leading: rect.x, top: rect.y).zIndex(dragging ? 1 : 0)
+            .id("tile." + tile.key).onHover { hovered = hovering && dragIndex == nil ? i : nil }
+            .accessibility(attachmentLabel(tile.facts), role: "image", value: l10n("VoiceOver.Common.ItemOf", i + 1, len(frames)))
+            .accessibilityAction(map(actions, a => a.title)) { emit("tileAction", i, actions[action].id) }
+    }
+    if persistentControls && dragIndex == nil {
+        for tile, i in geometry.tiles key tile.key {
+            let bar = albumButtons(frames[i])
+            if bar.visible {
+                GlassEditBar(width: bar.w) {
+                    AttachmentButtons(key: tile.key, facts: tile.facts, file: false, single: false, vertical: bar.vertical)
+                }.margin(leading: bar.x, top: bar.y).aboveNatives().id(tile.key + "bar")
+            }
+        }
+    } else if hovered != nil && dragIndex == nil && geometry.tiles[hovered] != nil {
+        let tile = geometry.tiles[hovered]
+        let editable = tile.facts.image || tile.facts.video
+        let origin = editOrigin(frames[hovered], ["w": editBarWidth(editable, tile.facts.video), "h": 30])
+        PreviewEditBar(key: tile.key, canEdit: editable, isVideo: tile.facts.video, canDelete: true, isInteractiveMedia: true)
+            .margin(leading: origin.x, top: origin.y).aboveNatives()
+    }
+    if geometry.amount != nil {
+        ZStack {
+            PreviewPaidPill(geometry.amount, spoken: trim(trim(l10n("VoiceOver.Common.Stars")) + " " + str(geometry.amount)))
+        }.pixelCenter("round").fillWidth().fillHeight().aboveNatives().hitThrough()
+    }
+}.fillWidth().fillHeight().onDrag { emit("tileDrag", x, y, dx, dy, began, ended) }
+    .onMenu { emit("tileMenu", x, y) }

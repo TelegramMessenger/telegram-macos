@@ -1,5 +1,5 @@
 test "empty folders keep the leading edge and default selection" {
-    handle("folders", args: [[], false, false, true])
+    handle("folders", args: [[], false, false, nil])
     expect(state("tabs") == [])
     expect(state("selected") == 0)
     expect(state("movable") == [1, 1])
@@ -9,20 +9,20 @@ test "empty folders keep the leading edge and default selection" {
 
 test "one folder shows its exact title and badge and dispatches index zero" {
     handle("folders", args: [[["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16,
-        "badgeSpans": [["text": "1"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1, "matchesSelection": true, "isAgents": false]], false, true, true])
+        "badgeText": "1", "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1, "matchesSelection": true, "isAgents": false]], false, true, nil])
     expect(state("selected") == 0)
     expect(state("movable") == [1, 1])
     expect(state("revealTab") == "folder.center.11")
     expect(element("folder.11").text == "Work 1")
     tap("folder.11")
-    expectCall("chatListChrome.selectFolder", args: [0])
+    expectEvent("openFolder", args: [0])
     menu("folder.11")
-    expectCall("chatListChrome.folderMenu", args: [0])
+    expectEvent("showFolderMenu", args: [0])
 }
 
 test "the Agents tab is outside the premium reorder range" {
     handle("folders", args: [[["id": "1000000001", "title": "Agents", "spans": [["text": "Agents"]], "titleWidth": 43, "titleHeight": 16,
-        "matchesSelection": true, "isAgents": true]], true, true, true])
+        "matchesSelection": true, "isAgents": true]], true, true, nil])
     expect(state("selected") == 0)
     expect(state("movable") == [0, 0])
     expect(element("folder.1000000001").text == "Agents")
@@ -32,12 +32,12 @@ test "the Agents tab is outside the premium reorder range" {
 test "unknown selection retains tab order and absolute reorder indexes" {
     handle("folders", args: [[
         ["id": "0", "title": "All Chats", "spans": [["text": "All Chats"]], "titleWidth": 54, "titleHeight": 16, "unreadCount": nil, "matchesSelection": false, "isAgents": false],
-        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "badgeSpans": [["text": "1"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1, "matchesSelection": false, "isAgents": false],
-        ["id": "12", "title": "", "spans": [], "titleWidth": 0, "titleHeight": 0, "badgeSpans": [["text": "2"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 2, "matchesSelection": false, "isAgents": false],
+        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "badgeText": "1", "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1, "matchesSelection": false, "isAgents": false],
+        ["id": "12", "title": "", "spans": [], "titleWidth": 0, "titleHeight": 0, "badgeText": "2", "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 2, "matchesSelection": false, "isAgents": false],
         ["id": "13", "title": "People I need to get in touch with before the end of the month", "spans": [["text": "People I need to get in touch with before the end of the month"]], "titleWidth": 376, "titleHeight": 16, "unreadCount": 0, "matchesSelection": false, "isAgents": false],
-        ["id": "14", "title": "الأصدقاء والعائلة", "spans": [["text": "الأصدقاء والعائلة"]], "titleWidth": 85, "titleHeight": 16, "badgeSpans": [["text": "8"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 8, "matchesSelection": false, "isAgents": false],
+        ["id": "14", "title": "الأصدقاء والعائلة", "spans": [["text": "الأصدقاء والعائلة"]], "titleWidth": 85, "titleHeight": 16, "badgeText": "8", "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 8, "matchesSelection": false, "isAgents": false],
         ["id": "1000000001", "title": "Agents", "spans": [["text": "Agents"]], "titleWidth": 43, "titleHeight": 16, "unreadCount": nil, "matchesSelection": false, "isAgents": true]
-    ], false, true, false])
+    ], false, true, nil])
     expect(state("selected") == 0)
     expect(state("movable") == [1, 5])
     expect(state("tabs")[0].id == "0" && state("tabs")[1].id == "11" && state("tabs")[2].id == "12")
@@ -46,7 +46,7 @@ test "unknown selection retains tab order and absolute reorder indexes" {
     expect(element("folder.13").text == "People I need to get in touch with before the end of the month")
     expect(element("folder.14").text == "الأصدقاء والعائلة 8")
     move("folder.11", to: 1)
-    expectCall("chatListChrome.moveFolder", args: [1, 2])
+    expectCall("folders.reorder", args: [1, 2])
 }
 
 test "the last matching tab remains selected" {
@@ -54,7 +54,7 @@ test "the last matching tab remains selected" {
         ["id": "11", "title": "Work", "matchesSelection": true, "isAgents": false],
         ["id": "12", "title": "", "matchesSelection": false, "isAgents": false],
         ["id": "11", "title": "Work", "matchesSelection": true, "isAgents": false]
-    ], true, true, true])
+    ], true, true, nil])
     expect(state("selected") == 2)
     expect(state("movable") == [0, 3])
     expect(state("revealTab") == "folder.center.11")
@@ -63,31 +63,110 @@ test "the last matching tab remains selected" {
 test "premium selection reveals the original RTL tab" {
     handle("folders", args: [[
         ["id": "0", "title": "All Chats", "spans": [["text": "All Chats"]], "titleWidth": 54, "titleHeight": 16],
-        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "badgeSpans": [["text": "1"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1],
-        ["id": "12", "title": "", "titleWidth": 0, "badgeSpans": [["text": "2"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 2],
+        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "badgeText": "1", "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1],
+        ["id": "12", "title": "", "titleWidth": 0, "badgeText": "2", "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 2],
         ["id": "13", "title": "People I need to get in touch with before the end of the month", "spans": [["text": "People I need to get in touch with before the end of the month"]], "titleWidth": 376, "titleHeight": 16, "unreadCount": 0],
-        ["id": "14", "title": "الأصدقاء والعائلة", "spans": [["text": "الأصدقاء والعائلة"]], "titleWidth": 85, "titleHeight": 16, "badgeSpans": [["text": "8"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 8, "matchesSelection": true],
+        ["id": "14", "title": "الأصدقاء والعائلة", "spans": [["text": "الأصدقاء والعائلة"]], "titleWidth": 85, "titleHeight": 16, "badgeText": "8", "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 8, "matchesSelection": true],
         ["id": "1000000001", "title": "Agents", "spans": [["text": "Agents"]], "titleWidth": 43, "titleHeight": 16, "isAgents": true]
-    ], true, true, true])
+    ], true, true, nil])
     expect(state("selected") == 4)
     expect(state("movable") == [0, 5])
     expect(state("revealTab") == "folder.center.14")
     expect(element("folder.14").text == "الأصدقاء والعائلة 8")
     tap("folder.14")
-    expectCall("chatListChrome.selectFolder", args: [4])
+    expectEvent("openFolder", args: [4])
 }
 
 test "folder gestures use the original absolute indexes" {
     handle("folders", args: [[
         ["id": "0", "title": "All Chats", "spans": [["text": "All Chats"]], "titleWidth": 54, "titleHeight": 16],
-        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "badgeSpans": [["text": "1"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1, "matchesSelection": true],
-        ["id": "12", "title": "", "titleWidth": 0, "badgeSpans": [["text": "2"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 2],
+        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "badgeText": "1", "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1, "matchesSelection": true],
+        ["id": "12", "title": "", "titleWidth": 0, "badgeText": "2", "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 2],
         ["id": "1000000001", "title": "Agents", "spans": [["text": "Agents"]], "titleWidth": 43, "titleHeight": 16, "isAgents": true]
-    ], false, true, true])
+    ], false, true, nil])
     tap("folder.11")
-    expectCall("chatListChrome.selectFolder", args: [1])
+    expectEvent("openFolder", args: [1])
     menu("folder.1000000001")
-    expectCall("chatListChrome.folderMenu", args: [3])
+    expectEvent("showFolderMenu", args: [3])
     move("folder.11", to: 1)
-    expectCall("chatListChrome.moveFolder", args: [1, 2])
+    handle("move", args: ["11", 1, 1])
+    handle("move", args: ["11", 1, 0])
+    handle("move", args: ["11", 1, 3])
+    expectCall("folders.reorder", args: [1, 2], count: 1)
+    expectCall("folders.reorder", count: 1)
+}
+
+test "the underline follows the drag between tabs of different widths" {
+    handle("folders", args: [[
+        ["id": "0", "title": "All Chats", "spans": [["text": "All Chats"]], "titleWidth": 80, "titleHeight": 16, "badgeWidth": 0, "matchesSelection": true],
+        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 40, "titleHeight": 16, "badgeWidth": 0]
+    ], true, true, nil])
+    expect(element("folder.indicator").frame.width == 80)
+    handle("page", args: [0.5, false])
+    expect(state("selected") == 0)
+    expect(element("folder.indicator").frame.width == 60)
+    expect(state("pagingPosition") == 0.5)
+    handle("page", args: [0, true])
+    expect(element("folder.indicator").frame.width == 80)
+}
+
+test "the menu waits on its folder and returns after loading" {
+    scenario("pending")
+    expect(element("folder.wait.11").exists)
+    handle("folderMenuPick", args: [1])
+    expectEvent("pickFolderAction", count: 0)
+    set(pendingFolder: "")
+    expect(!element("folder.wait.11").exists)
+    handle("folderMenuPick", args: [1])
+    expectEvent("pickFolderAction", count: 1)
+}
+
+test "the selected folder reveals only after layout and when its own presentation changes" {
+    handle("folders", args: [[["id": "11", "title": "Work", "matchesSelection": true, "unreadCount": 1]],
+        true, false, ["day"]])
+    expect(state("revealTab") == "folder.start")
+    handle("folders", args: [[["id": "11", "title": "Work", "matchesSelection": true, "unreadCount": 1],
+        ["id": "12", "title": "Travel", "unreadCount": 2]], true, true, ["day"]])
+    expect(state("revealTab") == "")
+    handle("folders", args: [[["id": "11", "title": "Work", "matchesSelection": true, "unreadCount": 2],
+        ["id": "12", "title": "Travel", "unreadCount": 2]], true, true, ["day"]])
+    expect(state("revealTab") == "folder.center.11")
+    handle("folders", args: [[["id": "11", "title": "Work", "matchesSelection": true, "unreadCount": 2]],
+        true, true, ["night"]])
+    expect(state("revealTab") == "folder.11")
+    handle("folders", args: [[["id": "11", "title": "Work", "unreadCount": 2]],
+        true, true, ["night"]])
+    expect(state("revealTab") == "")
+}
+
+test "folder badge tint follows selection or unmuted unread counts" {
+    set(badgePalette: ["accent": "#123456", "muted": "#abcdef", "ink": "#111111"])
+    expect(folderBadgeFill(["matchesSelection": true, "hasUnmutedUnread": false]) == "#123456")
+    expect(folderBadgeFill(["matchesSelection": false, "hasUnmutedUnread": true]) == "#123456")
+    expect(folderBadgeFill(["matchesSelection": false, "hasUnmutedUnread": false]) == "#abcdef")
+}
+
+test "folder badges are the compact unread count measured in medium 12" {
+    handle("folders", args: [[["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "unreadCount": 1234, "matchesSelection": true, "isAgents": false],
+        ["id": "12", "title": "Home", "spans": [["text": "Home"]], "titleWidth": 36, "titleHeight": 16, "unreadCount": 1, "matchesSelection": false, "isAgents": false],
+        ["id": "13", "title": "Read", "spans": [["text": "Read"]], "titleWidth": 34, "titleHeight": 16, "unreadCount": 0, "matchesSelection": false, "isAgents": false]], false, true, nil])
+    expect(state("tabs")[0].badgeText == "1.2K")
+    expect(state("tabs")[0].badgeWidth == badgeOf(1234)[1])
+    expect(state("tabs")[0].badgeWidth > state("tabs")[0].badgeHeight)
+    expect(state("tabs")[0].badgeHeight == 20)
+    expect(badgeBox("7", [6, 15]) == ["7", 20, 20])
+    expect(badgeBox("15.3K", [33, 15]) == ["15.3K", 41, 20])
+    expect(state("tabs")[1].badgeText == "1")
+    expect(state("tabs")[1].badgeWidth == state("tabs")[1].badgeHeight)
+    expect(state("tabs")[2].badgeWidth == nil)
+    expect(element("folder.badge.11").exists)
+    expect(!element("folder.badge.13").exists)
+}
+
+test "folder title entities keep the same emoji and size through selection" {
+    handle("folders", args: [[["id": "1", "title": "Hi 🔥", "entities": [["type": "customEmoji", "offset": 3, "length": 2, "fileId": "42"]], "animatesEmoji": false, "matchesSelection": true]], true, true, 1])
+    expect(tabs[0].spans[0].text == "Hi " && tabs[0].spans[1].emoji == "42:still")
+    expect(tabs[0].activeSpans == tabs[0].spans && tabs[0].titleWidth > 0 && tabs[0].titleHeight > 0)
+    expect(folderTitle(["title": "", "entities": []]).titleWidth == 0)
+    expect(folderTitle(["title": "🔥", "entities": [["type": "customEmoji", "offset": 0, "length": 2, "fileId": "42"]], "animatesEmoji": true]).spans[0].emoji == "42")
 }

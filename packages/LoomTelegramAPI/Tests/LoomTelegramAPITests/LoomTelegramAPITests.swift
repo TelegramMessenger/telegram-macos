@@ -3,7 +3,6 @@ import LoomCore
 import LoomTelegram
 @testable import LoomTelegramAPI
 import XCTest
-import LoomTelegramLab
 
 final class LoomTelegramAPITests: XCTestCase {
     private final class Backend: TelegramReadBackend {
@@ -60,31 +59,8 @@ final class LoomTelegramAPITests: XCTestCase {
         return runtime
     }
 
-    func testColdAndWarmRegistrationCost() {
-        let backend = Backend()
-        let start = DispatchTime.now().uptimeNanoseconds
-        let first = TelegramReadLibrary.make(backend: backend)
-        let coldMicroseconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1000
-        XCTAssertEqual(first.unimplemented, [])
-        XCTAssertTrue(backend.requests.isEmpty)
-
-        let count = 1_000
-        let warm = DispatchTime.now().uptimeNanoseconds
-        for _ in 0..<count {
-            _ = TelegramReadLibrary.make(backend: backend)
-        }
-        let microsecondsPerRegistration = Double(DispatchTime.now().uptimeNanoseconds - warm) / Double(count * 1000)
-        print("Telegram read registration (\(TelegramReadSource.allCases.count) sources): cold \(coldMicroseconds) μs, warm mean \(microsecondsPerRegistration) μs")
-    }
-
     func testNonTelegramDocumentHasZeroTelegramOverhead() throws {
-        let plainSource = """
-        state count = 0
-        VStack {
-            Text("\\(count)").id("count")
-            Button("Inc") { count = count + 1 }.id("inc")
-        }
-        """
+        let plainSource = try loomFixture("NonTelegramDocumentHasZeroTelegramOverhead")
         let doc = try LoomCompiler.compile(plainSource, libraries: nil, trust: .user)
         let rt = LoomRuntime(document: doc, libraries: nil, trust: .user)
         rt.activateSources()
@@ -101,8 +77,6 @@ final class LoomTelegramAPITests: XCTestCase {
         let once = all.filter { $0.delivery == .once }
         let sync = all.filter { $0.delivery == .sync }
         XCTAssertEqual(all.count, live.count + progressive.count + once.count + sync.count)
-        XCTAssertEqual(TelegramReadLibrary.liveSources.count, live.count)
-        XCTAssertEqual(TelegramReadLibrary.asyncEligibleSources.count, progressive.count + once.count + sync.count)
 
         let upgradedLive: [TelegramReadSource] = [
             .chatsLastMessages, .chatsList, .callsCurrent, .stickersIsSaved, .stickersIsGifSaved,
@@ -114,7 +88,6 @@ final class LoomTelegramAPITests: XCTestCase {
             XCTAssertEqual(source.delivery, .live, "\(source.rawValue) must be live")
             XCTAssertTrue(source.isLive)
             XCTAssertFalse(source.once)
-            XCTAssertEqual(source.preferredInvocationKind, .source)
         }
 
         for source in [TelegramReadSource.chatsOnlineCount, .chatsSearchForumTopics] {
@@ -122,7 +95,6 @@ final class LoomTelegramAPITests: XCTestCase {
             XCTAssertFalse(source.isLive)
             XCTAssertTrue(source.once)
             XCTAssertTrue(source.supportsAsync)
-            XCTAssertEqual(source.preferredInvocationKind, .async)
         }
 
         for source in [TelegramReadSource.messagesLoad, .stickersSearch, .stickersSearchEmoji,
@@ -131,50 +103,12 @@ final class LoomTelegramAPITests: XCTestCase {
             XCTAssertFalse(source.isLive)
             XCTAssertFalse(source.once)
             XCTAssertTrue(source.supportsAsync)
-            XCTAssertEqual(source.preferredInvocationKind, .async)
         }
-    }
-
-    func testGalleryStreamsSelectedChatAndUnreadSummary() throws {
-        let backend = Backend()
-        let chat: Value = ["id": "peer:2:42", "peerId": "peer:2:42", "peer": ["title": "Design"], "title": "Design", "unreadCount": 2, "isUnread": true]
-        let unreadSummary: Value = ["unreadMessages": 14, "unreadChats": 3, "totalUnreadMessages": 28, "totalUnreadChats": 6]
-        backend.initial = [
-            .chatsUnreadSummary: unreadSummary,
-            .chatsList: ["items": [chat], "hasEarlier": false, "hasLater": false, "isLoading": false, "nextCursor": .null],
-        ]
-        let libraries = LoomTelegramLibraries.registry().merged(with: TelegramReadLibrary.make(backend: backend))
-        let doc = try LoomCompiler.compile(try XCTUnwrap(TelegramReadLibrary.gallerySource), libraries: libraries, trust: .app)
-        let view = LoomRuntime(document: doc, libraries: libraries, trust: .app)
-        view.activateSources()
-        XCTAssertTrue(backend.requests.map(\.source).contains(.chatsList))
-        XCTAssertTrue(backend.requests.map(\.source).contains(.chatsUnreadSummary))
-        XCTAssertEqual(view.value(of: "unreadSummary"), unreadSummary)
-
-        view.set("selected", "peer:2:42")
-        _ = view.flush()
-        let lastMsgReq = try XCTUnwrap(backend.requests.last { $0.source == .chatsLastMessages })
-        XCTAssertEqual(lastMsgReq.arguments.peerId(0)?.id, 42)
-        XCTAssertEqual(lastMsgReq.arguments.integer(1), 20)
-        let msg1 = TelegramReadRecords.message(id: "message:2:42:0:7", peerId: "peer:2:42", text: "Ready for review", timestamp: 1795310000, isIncoming: true)
-        lastMsgReq.emit([msg1])
-        XCTAssertEqual(view.value(of: "messages"), [msg1])
-        XCTAssertTrue(backend.requests.map(\.source).contains(.chatsPeerUnread))
-        XCTAssertTrue(backend.requests.map(\.source).contains(.messagesTop))
-        view.stopSources()
     }
 
     func testLiveChatUpdatesPushNewEditDeleteReactionAndReadState() throws {
         let backend = Backend()
-        let view = try runtime("""
-        import telegram
-        state messages = [] from telegram.chats.lastMessages("peer:2:42", 20)
-        VStack {
-            for message in messages ?? [] key message.id {
-                Text(message.text).id(message.id)
-            }
-        }
-        """, backend: backend)
+        let view = try runtime(loomFixture("LiveChatUpdatesPushNewEditDeleteReactionAndReadState"), backend: backend)
 
         let req = try XCTUnwrap(backend.requests.first)
         XCTAssertEqual(req.source, .chatsLastMessages)
@@ -209,11 +143,7 @@ final class LoomTelegramAPITests: XCTestCase {
         let backend = Backend()
         var clock: TimeInterval = 0
         let limits = TelegramReadLimits(concurrent: 4, burst: 4, startsPerSecond: 4, updateBurst: 2, updatesPerSecond: 50)
-        let view = try runtime("""
-        import telegram
-        state messages = [] from telegram.chats.lastMessages("peer:2:42", 20)
-        Text("")
-        """, backend: backend, limits: limits, now: { clock })
+        let view = try runtime(loomFixture("LiveRateLimitingCoalescesFloodAndDeliversFinalSnapshot"), backend: backend, limits: limits, now: { clock })
 
         let req = try XCTUnwrap(backend.requests.first)
         req.emit([["id": "m1", "text": "v1"]])
@@ -258,193 +188,97 @@ final class LoomTelegramAPITests: XCTestCase {
             timestamp: 1795310000
         ).string
 
-        struct CaseSpec {
-            let source: TelegramReadSource
-            let call: String
-            let payload: Value
-            let verifyArgs: (TelegramReadArguments) -> Void
-        }
-
-        let cases: [CaseSpec] = [
-            CaseSpec(source: .messagesInRange, call: #"telegram.messages.inRange("peer:2:42", 1795305600, 1795391999, 25, "\#(msgCursor)")"#,
-                     payload: ["items": [], "from": 1795305600, "to": 1795391999, "hasEarlier": false, "hasLater": false, "nextCursor": .null],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42); XCTAssertEqual($0.int32(1), 1795305600); XCTAssertEqual($0.int32(2), 1795391999); XCTAssertEqual($0.integer(3), 25); XCTAssertEqual($0.messageCursor(4)?.string, msgCursor) }),
-            CaseSpec(source: .messagesForDay, call: #"telegram.messages.forDay("peer:2:42", "2026-11-23", 14400, 20)"#,
-                     payload: ["date": "2026-11-23", "items": []],
-                     verifyArgs: { XCTAssertEqual($0.dayDate(1)?.string, "2026-11-23"); XCTAssertEqual($0.int32(2), 14400); XCTAssertEqual($0.integer(3), 20) }),
-            CaseSpec(source: .messagesAround, call: #"telegram.messages.around("peer:2:42", "message:2:42:0:7", 30)"#,
-                     payload: ["anchorId": "message:2:42:0:7", "items": [], "hasEarlier": true, "hasLater": true],
-                     verifyArgs: { XCTAssertEqual($0.messageId(1)?.id, 7); XCTAssertEqual($0.integer(2), 30) }),
-            CaseSpec(source: .messagesPinned, call: #"telegram.messages.pinned("peer:2:42", 10)"#,
-                     payload: TelegramReadRecords.page(items: [], hasEarlier: false),
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42); XCTAssertEqual($0.integer(1), 10) }),
-            CaseSpec(source: .messagesThread, call: #"telegram.messages.thread("peer:2:42", "99", 20)"#,
-                     payload: TelegramReadRecords.page(items: [], hasEarlier: false),
-                     verifyArgs: { XCTAssertEqual($0.int64(1), 99); XCTAssertEqual($0.integer(2), 20) }),
-            CaseSpec(source: .messagesThreadInfo, call: #"telegram.messages.threadInfo("peer:2:42", "99")"#,
-                     payload: ["title": "General", "unreadCount": 3],
-                     verifyArgs: { XCTAssertEqual($0.int64(1), 99) }),
-            CaseSpec(source: .messagesMedia, call: #"telegram.messages.media("peer:2:42", "photos", 40)"#,
-                     payload: ["filter": "photos", "items": [], "hasEarlier": false, "hasLater": false, "nextCursor": .null],
-                     verifyArgs: { XCTAssertEqual($0.string(1), "photos"); XCTAssertEqual($0.integer(2), 40) }),
-            CaseSpec(source: .messagesMediaCounts, call: #"telegram.messages.mediaCounts("peer:2:42")"#,
-                     payload: ["photos": 12, "files": 4, "links": 9],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42) }),
-            CaseSpec(source: .messagesUnseenCounters, call: #"telegram.messages.unseenCounters("peer:2:42")"#,
-                     payload: TelegramReadRecords.unseenCounters(unreadMentions: 2, unreadReactions: 5, unreadPollVotes: 1),
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42) }),
-            CaseSpec(source: .messagesUnseenMentions, call: #"telegram.messages.unseenMentions("peer:2:42", 15)"#,
-                     payload: TelegramReadRecords.page(items: [], hasEarlier: false),
-                     verifyArgs: { XCTAssertEqual($0.integer(1), 15) }),
-            CaseSpec(source: .messagesUnseenReactions, call: #"telegram.messages.unseenReactions("peer:2:42", 15)"#,
-                     payload: TelegramReadRecords.page(items: [], hasEarlier: false),
-                     verifyArgs: { XCTAssertEqual($0.integer(1), 15) }),
-            CaseSpec(source: .messagesTop, call: #"telegram.messages.top("peer:2:42")"#,
-                     payload: ["id": "message:2:42:0:99", "text": "Latest"],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42) }),
-            CaseSpec(source: .messagesGroup, call: #"telegram.messages.group("message:2:42:0:7")"#,
-                     payload: [["id": "message:2:42:0:7"], ["id": "message:2:42:0:8"]],
-                     verifyArgs: { XCTAssertEqual($0.messageId(0)?.id, 7) }),
-            CaseSpec(source: .messagesByLink, call: #"telegram.messages.byLink("https://t.me/telegram/123")"#,
-                     payload: ["peer": ["id": "peer:2:1"], "message": ["id": "message:2:1:0:123"], "threadId": .null],
-                     verifyArgs: { XCTAssertEqual($0.messageLink(0)?.messageId, 123) }),
-            CaseSpec(source: .messagesActiveLiveLocations, call: #"telegram.messages.activeLiveLocations()"#,
-                     payload: [],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .messagesPeerLiveLocations, call: #"telegram.messages.peerLiveLocations("peer:2:42")"#,
-                     payload: ["peer": .null, "messages": []],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42) }),
-            CaseSpec(source: .messagesTranslationAvailability, call: #"telegram.messages.translationAvailability("peer:2:42")"#,
-                     payload: TelegramReadRecords.translationAvailability(manualEnabled: true, autoEnabled: true, summaryEnabled: true, peerAutoTranslate: .bool(true), peerTranslationHidden: .bool(false)),
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42) }),
-            CaseSpec(source: .messagesSummary, call: #"telegram.messages.summary("message:2:42:0:7")"#,
-                     payload: TelegramReadRecords.messageSummary(messageId: "message:2:42:0:7", hasSummary: true, summaryText: "Short summary", summaryFromLang: "en", hasTranslation: false, translationText: nil, translationToLang: nil),
-                     verifyArgs: { XCTAssertEqual($0.messageId(0)?.id, 7) }),
-            CaseSpec(source: .searchMessages, call: #"telegram.search.messages("release", "files", "peer:2:42", 25, "s:1", "peer:0:9", 1700000000, 1800000000, "groups", 2)"#,
-                     payload: ["messages": [], "totalCount": 0, "isComplete": true, "nextCursor": .null],
-                     verifyArgs: { XCTAssertEqual($0.string(0), "release"); XCTAssertEqual($0.string(1), "files"); XCTAssertEqual($0.peerId(2)?.id, 42); XCTAssertEqual($0.int32(3), 25); XCTAssertEqual($0.string(4), "s:1"); XCTAssertEqual($0.peerId(5)?.id, 9); XCTAssertEqual($0.int32(6), 1700000000); XCTAssertEqual($0.int32(7), 1800000000); XCTAssertEqual($0.string(8), "groups"); XCTAssertEqual($0.int32(9), 2) }),
-            CaseSpec(source: .searchHashtag, call: ##"telegram.search.hashtag("#swift", "peer:2:42", 20, "s:2")"##,
-                     payload: ["messages": [], "totalCount": 0, "isComplete": true, "nextCursor": .null],
-                     verifyArgs: { XCTAssertEqual($0.string(0), "#swift"); XCTAssertEqual($0.peerId(1)?.id, 42); XCTAssertEqual($0.int32(2), 20); XCTAssertEqual($0.string(3), "s:2") }),
-            CaseSpec(source: .searchCount, call: #"telegram.search.count("hello", "links", "peer:2:42")"#,
-                     payload: 14,
-                     verifyArgs: { XCTAssertEqual($0.string(0), "hello"); XCTAssertEqual($0.string(1), "links"); XCTAssertEqual($0.peerId(2)?.id, 42) }),
-            CaseSpec(source: .searchChats, call: #"telegram.search.chats("design", "channels")"#,
-                     payload: [["id": "peer:2:42", "title": "Design"]],
-                     verifyArgs: { XCTAssertEqual($0.string(0), "design"); XCTAssertEqual($0.string(1), "channels") }),
-            CaseSpec(source: .searchGifs, call: #"telegram.search.gifs("cat", "next-1")"#,
-                     payload: ["items": [], "nextCursor": "next-2"],
-                     verifyArgs: { XCTAssertEqual($0.string(0), "cat"); XCTAssertEqual($0.string(1), "next-1") }),
-            CaseSpec(source: .chatsFiltered, call: #"telegram.chats.filtered("unread", nil, 25, "\#(chatCursor)")"#,
-                     payload: ["items": [], "hasEarlier": false, "hasLater": false, "isLoading": false, "nextCursor": .null],
-                     verifyArgs: { XCTAssertEqual($0.string(0), "unread"); XCTAssertNil($0.int32(1)); XCTAssertEqual($0.integer(2), 25); XCTAssertEqual($0.chatCursor(3)?.string, chatCursor) }),
-            CaseSpec(source: .chatsFolderChats, call: #"telegram.chats.folderChats(3, 20)"#,
-                     payload: ["items": [], "hasEarlier": false, "hasLater": false, "isLoading": false, "nextCursor": .null],
-                     verifyArgs: { XCTAssertEqual($0.int32(0), 3); XCTAssertEqual($0.integer(1), 20) }),
-            CaseSpec(source: .chatsUnreadSummary, call: #"telegram.chats.unreadSummary()"#,
-                     payload: ["unreadMessages": 12, "unreadChats": 4, "totalUnreadMessages": 30, "totalUnreadChats": 9],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .chatsPeerUnread, call: #"telegram.chats.peerUnread("peer:2:42")"#,
-                     payload: ["peerId": "peer:2:42", "unreadCount": 4, "isUnread": true],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42) }),
-            CaseSpec(source: .chatsThreads, call: #"telegram.chats.threads("peer:2:42", false)"#,
-                     payload: ["items": [], "isLoading": false],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42); XCTAssertEqual($0.bool(1), false) }),
-            CaseSpec(source: .chatsPinnedIds, call: #"telegram.chats.pinnedIds("root")"#,
-                     payload: ["peer:2:42"],
-                     verifyArgs: { XCTAssertEqual($0.string(0), "root") }),
-            CaseSpec(source: .chatsCommunitiesState, call: #"telegram.chats.communitiesState()"#,
-                     payload: ["communityIds": []],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .chatsMembers, call: #"telegram.chats.members("peer:2:42", "admins", "ali", 10, 25)"#,
-                     payload: ["items": [TelegramReadRecords.member(peer: ["id": "peer:0:9"], role: "admin", rank: "Lead", joinedAt: 1700000000)], "hasMore": false, "nextOffset": .null],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42); XCTAssertEqual($0.string(1), "admins"); XCTAssertEqual($0.string(2), "ali"); XCTAssertEqual($0.int32(3), 10); XCTAssertEqual($0.int32(4), 25) }),
-            CaseSpec(source: .profileInfo, call: #"telegram.profile.info("peer:2:42")"#,
-                     payload: ["peer": ["id": "peer:2:42"], "bio": "Design channel", "canViewStats": true],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42) }),
-            CaseSpec(source: .profilePresence, call: #"telegram.profile.presence("peer:0:9")"#,
-                     payload: TelegramReadRecords.presence(status: "online", isOnline: true, lastSeenAt: 1795310300),
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 9) }),
-            CaseSpec(source: .profileCommonChats, call: #"telegram.profile.commonChats("peer:0:9", 30)"#,
-                     payload: ["peers": [], "count": 2, "isLoading": false, "canLoadMore": false],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 9); XCTAssertEqual($0.integer(1), 30) }),
-            CaseSpec(source: .contactsWithPresence, call: #"telegram.contacts.withPresence()"#,
-                     payload: [["peer": ["id": "peer:0:9"], "presence": TelegramReadRecords.presence(status: "online", isOnline: true)]],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .stickersSaved, call: #"telegram.stickers.saved()"#,
-                     payload: [],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .stickersRecent, call: #"telegram.stickers.recent()"#,
-                     payload: [],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .stickersSavedGifs, call: #"telegram.stickers.savedGifs()"#,
-                     payload: [],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .stickersFeaturedPacks, call: #"telegram.stickers.featuredPacks()"#,
-                     payload: [],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .stickersEmojiCategories, call: #"telegram.stickers.emojiCategories("status")"#,
-                     payload: ["groups": []],
-                     verifyArgs: { XCTAssertEqual($0.string(0), "status") }),
-            CaseSpec(source: .storiesPeerActive, call: #"telegram.stories.peerActive("peer:0:9")"#,
-                     payload: ["peerId": "peer:0:9", "maxReadId": 5, "items": []],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 9) }),
-            CaseSpec(source: .storiesPeerPinned, call: #"telegram.stories.peerPinned("peer:0:9")"#,
-                     payload: ["items": [], "totalCount": 0, "isLoading": false, "hasMore": false],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 9) }),
-            CaseSpec(source: .storiesPeerArchive, call: #"telegram.stories.peerArchive("peer:0:9")"#,
-                     payload: ["items": [], "totalCount": 0, "isLoading": false, "hasMore": false],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 9) }),
-            CaseSpec(source: .storiesPeerStats, call: #"telegram.stories.peerStats("peer:0:9")"#,
-                     payload: ["totalCount": 3, "unseenCount": 1, "hasUnseenCloseFriends": false, "hasLiveItems": false],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 9) }),
-            CaseSpec(source: .starsBalance, call: #"telegram.stars.balance()"#,
-                     payload: TelegramReadRecords.starsBalance(amount: "1250", nanos: 0, isPending: false, isLoading: false),
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .giftsPeer, call: #"telegram.gifts.peer("peer:0:9", "unique", "value", 20)"#,
-                     payload: ["items": [], "count": 4, "isLoading": false, "hasMore": false],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 9); XCTAssertEqual($0.string(1), "unique"); XCTAssertEqual($0.string(2), "value"); XCTAssertEqual($0.int32(3), 20) }),
-            CaseSpec(source: .giftsPeerCount, call: #"telegram.gifts.peerCount("peer:0:9")"#,
-                     payload: 4,
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 9) }),
-            CaseSpec(source: .callsHistory, call: #"telegram.calls.history("missed", 20, "\#(msgCursor)")"#,
-                     payload: TelegramReadRecords.page(items: [TelegramReadRecords.callItem(id: "message:0:9:0:4", peerId: "peer:0:9", peer: ["id": "peer:0:9"], timestamp: 1795300000, isIncoming: true, isVideo: false, duration: nil, discardReason: "missed", count: 1, messageIds: ["message:0:9:0:4"])], hasEarlier: false),
-                     verifyArgs: { XCTAssertEqual($0.string(0), "missed"); XCTAssertEqual($0.integer(1), 20); XCTAssertEqual($0.messageCursor(2)?.string, msgCursor) }),
-            CaseSpec(source: .savedMessagesTags, call: #"telegram.savedMessages.tags()"#,
-                     payload: [TelegramReadRecords.savedTag(reaction: TelegramReadRecords.reaction(kind: "emoji", value: "⭐"), title: "Important", count: 8)],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .savedMessagesTagCounts, call: #"telegram.savedMessages.tagCounts()"#,
-                     payload: [["reaction": TelegramReadRecords.reaction(kind: "emoji", value: "⭐"), "count": 8]],
-                     verifyArgs: { _ in }),
-            CaseSpec(source: .savedMessagesMessages, call: #"telegram.savedMessages.messages("custom:9001", 20)"#,
-                     payload: TelegramReadRecords.page(items: [], hasEarlier: false),
-                     verifyArgs: { XCTAssertEqual($0.string(0), "custom:9001"); XCTAssertEqual($0.integer(1), 20) }),
-            CaseSpec(source: .statsCanView, call: #"telegram.stats.canView("peer:2:42")"#,
-                     payload: ["peerId": "peer:2:42", "canViewStats": true, "isChannel": true, "isGroup": false, "isAdmin": true, "isCreator": false],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42) }),
-            CaseSpec(source: .statsChannel, call: #"telegram.stats.channel("peer:2:42")"#,
-                     payload: ["periodStart": 1794000000, "periodEnd": 1795000000, "followers": ["current": 5000.0, "previous": 4800.0]],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 42) }),
-            CaseSpec(source: .statsGroup, call: #"telegram.stats.group("peer:2:43")"#,
-                     payload: ["periodStart": 1794000000, "periodEnd": 1795000000, "members": ["current": 300.0, "previous": 290.0]],
-                     verifyArgs: { XCTAssertEqual($0.peerId(0)?.id, 43) }),
-            CaseSpec(source: .statsMessage, call: #"telegram.stats.message("message:2:42:0:7")"#,
-                     payload: ["views": 1200, "forwards": 45, "reactions": 88, "interactionsGraphDelta": "3600"],
-                     verifyArgs: { XCTAssertEqual($0.messageId(0)?.id, 7) }),
+        let cases: [(source: TelegramReadSource, arguments: [Value], payload: Value)] = [
+            (.messagesInRange, ["peer:2:42", 1795305600, 1795391999, 25, .string(msgCursor)],
+             ["items": [], "from": 1795305600, "to": 1795391999, "hasEarlier": false, "hasLater": false, "nextCursor": .null]),
+            (.messagesForDay, ["peer:2:42", "2026-11-23", 14400, 20], ["date": "2026-11-23", "items": []]),
+            (.messagesAround, ["peer:2:42", "message:2:42:0:7", 30], ["anchorId": "message:2:42:0:7", "items": [], "hasEarlier": true, "hasLater": true]),
+            (.messagesPinned, ["peer:2:42", 10], TelegramReadRecords.page(items: [], hasEarlier: false)),
+            (.messagesThread, ["peer:2:42", "99", 20], TelegramReadRecords.page(items: [], hasEarlier: false)),
+            (.messagesThreadInfo, ["peer:2:42", "99"], ["title": "General", "unreadCount": 3]),
+            (.messagesMedia, ["peer:2:42", "photos", 40], ["filter": "photos", "items": [], "hasEarlier": false, "hasLater": false, "nextCursor": .null]),
+            (.messagesMediaCounts, ["peer:2:42"], ["photos": 12, "files": 4, "links": 9]),
+            (.messagesUnseenCounters, ["peer:2:42"], TelegramReadRecords.unseenCounters(unreadMentions: 2, unreadReactions: 5, unreadPollVotes: 1)),
+            (.messagesUnseenMentions, ["peer:2:42", 15], TelegramReadRecords.page(items: [], hasEarlier: false)),
+            (.messagesUnseenReactions, ["peer:2:42", 15], TelegramReadRecords.page(items: [], hasEarlier: false)),
+            (.messagesTop, ["peer:2:42"], ["id": "message:2:42:0:99", "text": "Latest"]),
+            (.messagesGroup, ["message:2:42:0:7"], [["id": "message:2:42:0:7"], ["id": "message:2:42:0:8"]]),
+            (.messagesByLink, ["https://t.me/telegram/123"], ["peer": ["id": "peer:2:1"], "message": ["id": "message:2:1:0:123"], "threadId": .null]),
+            (.messagesActiveLiveLocations, [], []),
+            (.messagesPeerLiveLocations, ["peer:2:42"], ["peer": .null, "messages": []]),
+            (.messagesTranslationAvailability, ["peer:2:42"],
+             TelegramReadRecords.translationAvailability(manualEnabled: true, autoEnabled: true, summaryEnabled: true, peerAutoTranslate: .bool(true), peerTranslationHidden: .bool(false))),
+            (.messagesSummary, ["message:2:42:0:7"],
+             TelegramReadRecords.messageSummary(messageId: "message:2:42:0:7", hasSummary: true, summaryText: "Short summary", summaryFromLang: "en", hasTranslation: false, translationText: nil, translationToLang: nil)),
+            (.searchMessages, ["release", "files", "peer:2:42", 25, "s:1", "peer:0:9", 1700000000, 1800000000, "groups", 2],
+             ["messages": [], "totalCount": 0, "isComplete": true, "nextCursor": .null]),
+            (.searchHashtag, ["#swift", "peer:2:42", 20, "s:2"], ["messages": [], "totalCount": 0, "isComplete": true, "nextCursor": .null]),
+            (.searchCount, ["hello", "links", "peer:2:42"], 14),
+            (.searchChats, ["design", "channels"], [["id": "peer:2:42", "title": "Design"]]),
+            (.searchGifs, ["cat", "next-1"], ["items": [], "nextCursor": "next-2"]),
+            (.chatsFiltered, ["unread", .null, 25, .string(chatCursor)],
+             ["items": [], "hasEarlier": false, "hasLater": false, "isLoading": false, "nextCursor": .null]),
+            (.chatsFolderChats, [3, 20], ["items": [], "hasEarlier": false, "hasLater": false, "isLoading": false, "nextCursor": .null]),
+            (.chatsUnreadSummary, [], ["unreadMessages": 12, "unreadChats": 4, "totalUnreadMessages": 30, "totalUnreadChats": 9]),
+            (.chatsPeerUnread, ["peer:2:42"], ["peerId": "peer:2:42", "unreadCount": 4, "isUnread": true]),
+            (.chatsThreads, ["peer:2:42", false], ["items": [], "isLoading": false]),
+            (.chatsPinnedIds, ["root"], ["peer:2:42"]),
+            (.chatsCommunitiesState, [], ["communityIds": []]),
+            (.chatsMembers, ["peer:2:42", "admins", "ali", 10, 25],
+             ["items": [TelegramReadRecords.member(peer: ["id": "peer:0:9"], role: "admin", rank: "Lead", joinedAt: 1700000000)], "hasMore": false, "nextOffset": .null]),
+            (.profileInfo, ["peer:2:42"], ["peer": ["id": "peer:2:42"], "bio": "Design channel", "canViewStats": true]),
+            (.profilePresence, ["peer:0:9"], TelegramReadRecords.presence(status: "online", isOnline: true, lastSeenAt: 1795310300)),
+            (.profileCommonChats, ["peer:0:9", 30], ["peers": [], "count": 2, "isLoading": false, "canLoadMore": false]),
+            (.contactsWithPresence, [], [["peer": ["id": "peer:0:9"], "presence": TelegramReadRecords.presence(status: "online", isOnline: true)]]),
+            (.stickersSaved, [], []),
+            (.stickersRecent, [], []),
+            (.stickersSavedGifs, [], []),
+            (.stickersFeaturedPacks, [], []),
+            (.stickersEmojiCategories, ["status"], ["groups": []]),
+            (.storiesPeerActive, ["peer:0:9"], ["peerId": "peer:0:9", "maxReadId": 5, "items": []]),
+            (.storiesPeerPinned, ["peer:0:9"], ["items": [], "totalCount": 0, "isLoading": false, "hasMore": false]),
+            (.storiesPeerArchive, ["peer:0:9"], ["items": [], "totalCount": 0, "isLoading": false, "hasMore": false]),
+            (.storiesPeerStats, ["peer:0:9"], ["totalCount": 3, "unseenCount": 1, "hasUnseenCloseFriends": false, "hasLiveItems": false]),
+            (.starsBalance, [], TelegramReadRecords.starsBalance(amount: "1250", nanos: 0, isPending: false, isLoading: false)),
+            (.giftsPeer, ["peer:0:9", "unique", "value", 20], ["items": [], "count": 4, "isLoading": false, "hasMore": false]),
+            (.giftsPeerCount, ["peer:0:9"], 4),
+            (.callsHistory, ["missed", 20, .string(msgCursor)],
+             TelegramReadRecords.page(items: [TelegramReadRecords.callItem(id: "message:0:9:0:4", peerId: "peer:0:9", peer: ["id": "peer:0:9"], timestamp: 1795300000, isIncoming: true, isVideo: false, duration: nil, discardReason: "missed", count: 1, messageIds: ["message:0:9:0:4"])], hasEarlier: false)),
+            (.savedMessagesTags, [],
+             [TelegramReadRecords.savedTag(reaction: TelegramReadRecords.reaction(kind: "emoji", value: "⭐"), title: "Important", count: 8)]),
+            (.savedMessagesTagCounts, [], [["reaction": TelegramReadRecords.reaction(kind: "emoji", value: "⭐"), "count": 8]]),
+            (.savedMessagesMessages, ["custom:9001", 20], TelegramReadRecords.page(items: [], hasEarlier: false)),
+            (.statsCanView, ["peer:2:42"],
+             ["peerId": "peer:2:42", "canViewStats": true, "isChannel": true, "isGroup": false, "isAdmin": true, "isCreator": false]),
+            (.statsChannel, ["peer:2:42"], ["periodStart": 1794000000, "periodEnd": 1795000000, "followers": ["current": 5000.0, "previous": 4800.0]]),
+            (.statsGroup, ["peer:2:43"], ["periodStart": 1794000000, "periodEnd": 1795000000, "members": ["current": 300.0, "previous": 290.0]]),
+            (.statsMessage, ["message:2:42:0:7"], ["views": 1200, "forwards": 45, "reactions": 88, "interactionsGraphDelta": "3600"]),
         ]
-
         XCTAssertEqual(cases.count, 55)
         for spec in cases {
             let backend = Backend()
             backend.initial = [spec.source: spec.payload]
+            let args = spec.arguments.map { value in
+                if case let .string(text) = value { return "\"\(text)\"" }
+                return value.isNull ? "nil" : value.text
+            }
             let view = try runtime("""
             import telegram
-            state out = nil from \(spec.call)
+            state out = nil from \(spec.source.rawValue)(\(args.joined(separator: ", ")))
             Text("")
             """, backend: backend)
             let req = try XCTUnwrap(backend.requests.first, "Missing request for \(spec.source.rawValue)")
             XCTAssertEqual(req.source, spec.source)
-            spec.verifyArgs(req.arguments)
+            XCTAssertEqual(req.arguments.rawValues, spec.arguments, spec.source.rawValue)
+            for (index, value) in spec.arguments.enumerated() {
+                switch spec.source.parameters[index].kind {
+                case .peerId: XCTAssertEqual(req.arguments.peerId(index)?.string, value.asString)
+                case .messageId: XCTAssertEqual(req.arguments.messageId(index)?.string, value.asString)
+                case .dayDate: XCTAssertEqual(req.arguments.dayDate(index)?.string, value.asString)
+                case .messageLink: XCTAssertEqual(req.arguments.messageLink(index)?.messageId, 123)
+                default: break
+                }
+            }
             let expected = spec.source.isPaged ? TelegramReadPaging.normalized(spec.payload) : spec.payload
             XCTAssertEqual(view.value(of: "out"), expected, "Payload mismatch for \(spec.source.rawValue)")
             view.stopSources()
@@ -452,14 +286,7 @@ final class LoomTelegramAPITests: XCTestCase {
     }
 
     func testNewPermissionCategoriesAreGatedIndependently() throws {
-        let source = """
-        import telegram
-        state stars = nil from telegram.stars.balance()
-        state stats = nil from telegram.stats.canView("peer:2:42")
-        state gifts = nil from telegram.gifts.peer("peer:0:9")
-        state calls = nil from telegram.calls.history()
-        Text("")
-        """
+        let source = try loomFixture("NewPermissionCategoriesAreGatedIndependently")
         for (grant, expected) in [
             ("stars.read", TelegramReadSource.starsBalance),
             ("stats.read", TelegramReadSource.statsCanView),
@@ -473,45 +300,72 @@ final class LoomTelegramAPITests: XCTestCase {
         }
     }
 
-    func testAsyncFetchOnceDeliveryCancellationAndPermissions() async throws {
-        let backend = Backend()
-        backend.initial = [.messagesGet: ["id": "message:2:42:0:7", "text": "Fetched once"]]
-        let value = await TelegramReadLibrary.fetchOnce(.messagesGet, values: ["message:2:42:0:7"], backend: backend)
-        XCTAssertEqual(value, ["id": "message:2:42:0:7", "text": "Fetched once"])
-        XCTAssertEqual(backend.disposed, [.messagesGet])
-
-        let deniedBackend = Backend()
-        let denied = await TelegramReadLibrary.fetchOnce(.starsBalance, backend: deniedBackend, trust: .user, grants: [])
-        XCTAssertEqual(denied, .null)
-        XCTAssertTrue(deniedBackend.requests.isEmpty)
-
-        let progressiveBackend = Backend()
-        progressiveBackend.onStart = { _, _, emit, complete in
-            emit(["status": "loading", "messages": []])
-            emit(["status": "ready", "messages": [["id": "message:2:42:0:7"]]])
-            complete()
+    func testNormalizedPagesShareStorageAndKeepCursorPrecedence() {
+        let items = Value.list([.int(1), .int(2)])
+        for cursor: String? in [nil, "older"] {
+            let page = TelegramReadRecords.page(items: items, hasEarlier: cursor != nil, nextCursor: cursor)
+            guard case let .record(original) = page,
+                  case let .record(normalized) = TelegramReadPaging.normalized(page) else { return XCTFail() }
+            XCTAssertEqual(original, normalized)
+            XCTAssertTrue(normalized.sameStorage(as: original))
         }
-        let finalProgressive = await TelegramReadLibrary.fetchOnce(.messagesLoad, values: [["message:2:42:0:7"]], backend: progressiveBackend)
-        XCTAssertEqual(finalProgressive, ["status": "ready", "messages": [["id": "message:2:42:0:7"]]])
+        let input: Value = .record(["messages": items, "nextCursor": .null, "nextOffset": .int(7), "earlierCursor": .string("old")])
+        guard case let .record(normalized) = TelegramReadPaging.normalized(input) else { return XCTFail() }
+        XCTAssertEqual(normalized["nextCursor"], .string("o:7"))
+        XCTAssertEqual(normalized["items"], items)
+        XCTAssertEqual(normalized["hasEarlier"], .bool(true))
+        XCTAssertEqual(normalized["hasLater"], .bool(false))
+        let explicit: Value = .record(["items": items, "nextCursor": .string("original"), "nextOffset": .int(7), "hasEarlier": .bool(false)])
+        guard case let .record(result) = TelegramReadPaging.normalized(explicit) else { return XCTFail() }
+        XCTAssertEqual(result["nextCursor"], .string("original"))
+        XCTAssertEqual(result["hasEarlier"], .bool(false))
+        XCTAssertEqual(result["hasLater"], .bool(false))
+    }
 
-        let liveBackend = Backend()
-        liveBackend.onStart = { _, _, emit, _ in
-            emit(["amount": "42", "nanos": 0, "isPending": false, "isLoading": false])
-            emit(["amount": "99", "nanos": 0, "isPending": false, "isLoading": false])
+    func testNumericReadIdentifiersMatchTheirCanonicalStrings() {
+        for namespace: Int32 in [.min, -1, 0, 1, 2, 3, .max] {
+            for id: Int64 in [.min, -1, 0, 1, 0x00ff_ffff_ffff_ffff, 0x0100_0000_0000_0000, .max] {
+                XCTAssertEqual(TelegramReadPeerID(validatingNamespace: namespace, id: id), TelegramReadPeerID("peer:\(namespace):\(id)"))
+                XCTAssertEqual(TelegramReadMessageID(validatingPeerNamespace: namespace, peerId: id, namespace: 0, id: 1),
+                               TelegramReadMessageID("message:\(namespace):\(id):0:1"))
+            }
         }
-        let snapshot = await TelegramReadLibrary.fetchOnce(.starsBalance, backend: liveBackend)
-        XCTAssertEqual(snapshot, ["amount": "42", "nanos": 0, "isPending": false, "isLoading": false])
-        XCTAssertEqual(liveBackend.disposed, [.starsBalance])
+        for namespace: Int32 in [-1, 0, 1, 2, 3, 8, 9, 10, 11, 15, 16] {
+            for id: Int64 in [.min, -1, 0, 1, .max] {
+                XCTAssertEqual(TelegramReadMediaID(validatingNamespace: namespace, id: id), TelegramReadMediaID("media:\(namespace):\(id)"))
+            }
+        }
+        XCTAssertEqual(TelegramReadMediaID("media:5:-9223372036854775808")?.string, "media:5:-9223372036854775808")
+    }
 
-        let cancelBackend = Backend()
-        var resolved: Value?
-        let cancel = TelegramReadLibrary.fetchOnce(.messagesGet, values: ["message:2:42:0:7"], backend: cancelBackend) {
-            resolved = $0
+    func testCanonicalReadIdentifiersUseTheSameBoundsInsideCursors() throws {
+        let largest = "72057594037927935"
+        for peer in ["0:1", "1:9", "2:\(largest)"] {
+            XCTAssertEqual(TelegramReadPeerID("peer:\(peer)")?.string, "peer:\(peer)")
+            for id in ["0:1", "10:2147483647"] {
+                let message = "message:\(peer):\(id)"
+                XCTAssertEqual(TelegramReadMessageID(message)?.string, message)
+                let token = "m:\(peer):\(id):2147483647"
+                XCTAssertEqual(TelegramReadMessageCursor(token)?.string, token)
+            }
         }
-        XCTAssertNil(resolved)
-        cancel()
-        XCTAssertEqual(resolved, .null)
-        XCTAssertEqual(cancelBackend.disposed, [.messagesGet])
+        for peer in ["3:7", "2:0", "-1:9", "2:72057594037927936", "2:999999999999999999999999", "1:+1", "00:1", "2:01", "1:４", "1:"] {
+            XCTAssertNil(TelegramReadPeerID("peer:\(peer)"))
+            XCTAssertNil(TelegramReadMessageID("message:\(peer):0:7"))
+            XCTAssertNil(TelegramReadMessageCursor("m:\(peer):0:7:0"))
+            XCTAssertNil(TelegramReadChatCursor("c:\(peer):-1:0:7:0"))
+        }
+        for id in ["0:0", "0:01", "0:-1", "0:2147483648", "0:7:", "2:1", "11:1", "+1:1", "0:1\u{301}"] {
+            XCTAssertNil(TelegramReadMessageID("message:1:8:\(id)"))
+            XCTAssertNil(TelegramReadMessageCursor("m:1:8:\(id):0"))
+        }
+        for pin in ["-1", "0", "10000"] {
+            let token = "c:2:1:\(pin):10:0:0"
+            XCTAssertEqual(TelegramReadChatCursor(token)?.string, token)
+        }
+        for fields in ["-2:0:1:0", "-0:0:1:0", "10001:0:1:0", "1:2:0:0", "1:0:1:0:", "1:0:1:-1", "1:0:1:2147483648"] {
+            XCTAssertNil(TelegramReadChatCursor("c:2:1:\(fields)"))
+        }
     }
 
     func testNewArgumentValidatorsAndCursorCodecs() throws {
@@ -559,155 +413,15 @@ final class LoomTelegramAPITests: XCTestCase {
         }
 
         let backend = Backend()
-        let view = try runtime("""
-        import telegram
-        state a = [] from telegram.messages.forDay("peer:2:42", "2025-02-29")
-        state b = [] from telegram.messages.forDay("peer:2:42", "2026-11-23", 99999)
-        state c = [] from telegram.search.messages("hi", "invalidFilter")
-        state d = [] from telegram.chats.filtered("invalidChatFilter")
-        state e = [] from telegram.chats.members("peer:2:42", "invalidRole")
-        state f = [] from telegram.messages.byLink("https://example.com/a/1")
-        state g = [] from telegram.savedMessages.messages("custom:notanint")
-        state h = [] from telegram.calls.history("invalidScope")
-        Text("")
-        """, backend: backend)
+        let view = try runtime(loomFixture("NewArgumentValidatorsAndCursorCodecs"), backend: backend)
         XCTAssertTrue(backend.requests.isEmpty)
         for slot in ["a", "b", "c", "d", "e", "f", "g", "h"] {
             XCTAssertEqual(view.value(of: slot), Value.null)
         }
     }
 
-    func testLargeView10kMessagesLiveUpdatePerf() throws {
-        let docSource = """
-        import telegram
-        state messages = [] from telegram.chats.lastMessages("peer:2:42", 200)
-        ScrollView {
-            LazyVStack {
-                for m in messages key m.id {
-                    Text(m.text).id(m.id)
-                }
-            }
-        }
-        """
-
-        let total = 10_000
-        var base: [Value] = []
-        base.reserveCapacity(total)
-        for i in 0..<total {
-            base.append(TelegramReadRecords.message(
-                id: .string("message:2:42:0:\(i + 1)"),
-                peerId: "peer:2:42",
-                text: "Message #\(i + 1)",
-                timestamp: 1_795_000_000 + i,
-                isIncoming: (i & 1) == 0,
-                isRead: true
-            ))
-        }
-
-        var withAppend = base
-        withAppend.insert(TelegramReadRecords.message(
-            id: "message:2:42:0:10001", peerId: "peer:2:42", text: "Live arrival",
-            timestamp: 1_795_020_000, isIncoming: true, isRead: false
-        ), at: 0)
-
-        var withEdit = withAppend
-        withEdit[0] = TelegramReadRecords.message(
-            id: "message:2:42:0:10001", peerId: "peer:2:42", text: "Live arrival (edited)",
-            timestamp: 1_795_020_000, isIncoming: true, isRead: true, isEdited: true, editedAt: 1_795_020_010,
-            reactions: [TelegramReadRecords.reactionCount(reaction: TelegramReadRecords.reaction(kind: "emoji", value: "👍"), count: 1, isSelected: true)]
-        )
-
-        var withDelete = withEdit
-        withDelete.remove(at: 500)
-
-        let syncBackend = Backend()
-        let syncView = try runtime(docSource, backend: syncBackend)
-        XCTAssertFalse(syncView.keyedListSlots.isEmpty)
-        _ = syncView.flush()
-        let syncReq = try XCTUnwrap(syncBackend.requests.first)
-
-        func measureSync(_ next: [Value], expectedCount: Int) -> Double {
-            let t0 = DispatchTime.now().uptimeNanoseconds
-            syncReq.emit(.list(next))
-            _ = syncView.flush()
-            let ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1_000_000.0
-            if case let .list(current) = syncView.value(of: "messages") {
-                XCTAssertEqual(current.count, expectedCount)
-            } else {
-                XCTFail("Expected message list")
-            }
-            return ms
-        }
-
-        let syncInit = measureSync(base, expectedCount: total)
-        let syncAppend = measureSync(withAppend, expectedCount: total + 1)
-        let syncEdit = measureSync(withEdit, expectedCount: total + 1)
-        let syncDelete = measureSync(withDelete, expectedCount: total)
-        syncView.stopSources()
-
-        let previousOffMain = LoomListOps.offMain
-        LoomListOps.offMain = true
-        defer { LoomListOps.offMain = previousOffMain }
-
-        let offBackend = Backend()
-        let offView = try runtime(docSource, backend: offBackend)
-        _ = offView.flush()
-        let offReq = try XCTUnwrap(offBackend.requests.first)
-
-        func measureOffMain(_ label: String, next: [Value], expectedCount: Int) -> (offMainMs: Double, totalMs: Double, mainFlushMs: Double) {
-            var offMainMs = 0.0
-            var totalMs = 0.0
-            var mainFlushMs = 0.0
-            let done = expectation(description: label)
-            DispatchQueue.global(qos: .userInitiated).async {
-                let t0 = DispatchTime.now().uptimeNanoseconds
-                offReq.emit(.list(next))
-                let t1 = DispatchTime.now().uptimeNanoseconds
-                offMainMs = Double(t1 - t0) / 1_000_000.0
-                DispatchQueue.main.async {
-                    let m0 = DispatchTime.now().uptimeNanoseconds
-                    _ = offView.flush()
-                    let m1 = DispatchTime.now().uptimeNanoseconds
-                    mainFlushMs = Double(m1 - m0) / 1_000_000.0
-                    totalMs = Double(m1 - t0) / 1_000_000.0
-                    done.fulfill()
-                }
-            }
-            wait(for: [done], timeout: 10.0)
-            if case let .list(current) = offView.value(of: "messages") {
-                XCTAssertEqual(current.count, expectedCount)
-            } else {
-                XCTFail("Expected list for \(label)")
-            }
-            return (offMainMs, totalMs, mainFlushMs)
-        }
-
-        let offInit = measureOffMain("off-init", next: base, expectedCount: total)
-        let offAppend = measureOffMain("off-append", next: withAppend, expectedCount: total + 1)
-        let offEdit = measureOffMain("off-edit", next: withEdit, expectedCount: total + 1)
-        let offDelete = measureOffMain("off-delete", next: withDelete, expectedCount: total)
-        offView.stopSources()
-
-        print(String(
-            format: "10k live view sync-main: init=%.2f ms | append=%.2f ms | edit=%.2f ms | delete=%.2f ms",
-            syncInit, syncAppend, syncEdit, syncDelete
-        ))
-        print(String(
-            format: "10k live view off-main: init(off=%.2f, flush=%.2f) ms | append(off=%.2f, flush=%.2f) ms | edit(off=%.2f, flush=%.2f) ms | delete(off=%.2f, flush=%.2f) ms",
-            offInit.offMainMs, offInit.mainFlushMs,
-            offAppend.offMainMs, offAppend.mainFlushMs,
-            offEdit.offMainMs, offEdit.mainFlushMs,
-            offDelete.offMainMs, offDelete.mainFlushMs
-        ))
-    }
-
     func testTrustAndCategoryAreBothRequiredAtRuntime() throws {
-        let source = """
-        import telegram
-        state chats = [] from telegram.chats.list()
-        state contacts = [] from telegram.contacts.list()
-        Text("")
-        """
+        let source = try loomFixture("TrustAndCategoryAreBothRequiredAtRuntime")
         let grants = Set([TelegramReadPermission(rawValue: "contacts.read")])
         for (trust, granted, expected) in [
             (LoomTrust.user, Set<TelegramReadPermission>(), [TelegramReadSource]()),
@@ -728,11 +442,7 @@ final class LoomTelegramAPITests: XCTestCase {
     func testOneShotDisposesWithSynchronousFirstValueAndIgnoresFurtherValues() throws {
         let backend = Backend()
         backend.initial = [.messagesGet: "first"]
-        let view = try runtime("""
-        import telegram
-        state message = nil from telegram.messages.get("message:2:42:0:7")
-        Text("")
-        """, backend: backend)
+        let view = try runtime(loomFixture("OneShotDisposesWithSynchronousFirstValueAndIgnoresFurtherValues"), backend: backend)
         XCTAssertEqual(view.value(of: "message"), "first")
         XCTAssertEqual(backend.disposed, [.messagesGet])
         backend.requests.first?.emit("late")
@@ -745,16 +455,63 @@ final class LoomTelegramAPITests: XCTestCase {
     func testPrivateSpaceStatusDoesNotFinishAOneShot() throws {
         let backend = Backend()
         backend.initial = [.messagesGet: TelegramReadVisibility.suspended]
-        let view = try runtime("""
-        import telegram
-        state message = nil from telegram.messages.get("message:2:42:0:7")
-        Text("")
-        """, backend: backend)
+        let view = try runtime(loomFixture("OneShotDisposesWithSynchronousFirstValueAndIgnoresFurtherValues"), backend: backend)
         XCTAssertEqual(view.value(of: "message"), ["status": "suspended", "reason": "Hidden Chats is unlocked"])
         XCTAssertTrue(backend.disposed.isEmpty)
         backend.requests.first?.emit("ready")
         XCTAssertEqual(view.value(of: "message"), "ready")
         XCTAssertEqual(backend.disposed, [.messagesGet])
+    }
+
+    func testVisibilityPropagatesOnlyIdentityRemovalsAndKeepsVisibleStorage() throws {
+        let policy = TelegramReadVisibility(hiddenPeerIds: ["peer:0:8"], isPrivate: false)
+        let visible: LoomRecord = ["id": "message:2:42:0:7", "text": "hello", "peer": ["id": "peer:2:42"]]
+        let hidden: Value = ["id": "peer:0:8"]
+        let values: Value = [
+            .record(visible), ["peerId": "peer:0:8"], ["messageId": "message:0:8:0:7"],
+            ["peer": ["fromPeer": hidden]], ["fromPeer": ["peerId": "peer:0:8"]],
+            ["id": hidden, "peer": "peer:0:8"], ["fromPeer": ["author": hidden]],
+            ["id": "other", "m:0:8:0:7:5": "hidden", "story:0:8:1": 1, "c:0:8:-1:0:7:5": 1],
+            ["reply": "message:0:8:0:7", "other": "message text"], .record(visible)
+        ]
+        let rows = try XCTUnwrap(policy.filterEventPayload(values, kind: .edit)?.asList)
+        XCTAssertEqual(rows, [
+            .record(visible), ["id": .null, "peer": .null], ["fromPeer": ["author": .null]],
+            ["id": "other"], ["reply": .null, "other": "message text"], .record(visible)
+        ])
+        XCTAssertEqual(rows.filter { row in
+            guard case let .record(record) = row else { return false }
+            return record.sameStorage(as: visible)
+        }.count, 2)
+    }
+
+    func testVisibilityReusesUntouchedRecordsAndRewritesOnlyFilteredBranches() throws {
+        let policy = TelegramReadVisibility(hiddenPeerIds: ["peer:0:8"], isPrivate: false)
+        let visible: LoomRecord = ["id": "message:2:42:0:7", "peer": ["id": "peer:2:42"], "text": "visible"]
+        let untouched: LoomRecord = ["messages": [.record(visible)], "total": 1]
+        guard case let .record(clean)? = policy.filterEventPayload(.record(untouched), kind: .newMessage) else {
+            return XCTFail()
+        }
+        XCTAssertTrue(clean.sameStorage(as: untouched))
+
+        let mixed: Value = [
+            "peer:0:8": 2, "peer:0:9": 3, "author": ["id": "peer:0:8"],
+            "messages": [
+                ["id": "message:0:8:0:1"], .record(visible), ["fromPeer": ["peer": ["id": "peer:0:8"]]],
+                ["replyToMessageId": "message:0:8:0:1"], "peer:3:7", .null, "ok"
+            ]
+        ]
+        let filtered = policy.filterEventPayload(mixed, kind: .edit)
+        XCTAssertEqual(filtered, [
+            "peer:0:9": 3, "author": .null,
+            "messages": [.record(visible), ["replyToMessageId": .null], .null, "ok"]
+        ])
+        guard case let .record(result)? = filtered,
+              case let .record(first)? = result["messages"]?.asList?.first else {
+            return XCTFail()
+        }
+        XCTAssertTrue(first.sameStorage(as: visible))
+        XCTAssertEqual(policy.filterEventPayload(["unreadSummary": 7], kind: .chatListChange), ["unreadSummary": .null])
     }
 
     func testVisibilityFiltersMixedMessageIdsAndSearchResults() throws {
@@ -845,11 +602,7 @@ final class LoomTelegramAPITests: XCTestCase {
     func testSuspensionDiscardsBufferedSnapshotsAndLiveReadResumes() throws {
         let backend = Backend()
         let limits = TelegramReadLimits(updateBurst: 1, updatesPerSecond: 20)
-        let view = try runtime("""
-        import telegram
-        state chats = nil from telegram.chats.list()
-        Text("")
-        """, backend: backend, limits: limits)
+        let view = try runtime(loomFixture("SuspensionDiscardsBufferedSnapshotsAndLiveReadResumes"), backend: backend, limits: limits)
         let request = try XCTUnwrap(backend.requests.first)
         request.emit("visible")
         request.emit("queued before visibility change")
@@ -876,29 +629,9 @@ final class LoomTelegramAPITests: XCTestCase {
         XCTAssertTrue(backend.disposed.isEmpty)
     }
 
-    func testFetchOnceWaitsWhilePrivateSpaceIsUnlocked() throws {
-        let backend = Backend()
-        var results: [Value] = []
-        let cancel = TelegramReadLibrary.fetchOnce(.messagesGet, values: ["message:2:42:0:7"], backend: backend) {
-            results.append($0)
-        }
-        defer { cancel() }
-        let request = try XCTUnwrap(backend.requests.first)
-        request.emit(TelegramReadVisibility.suspended)
-        XCTAssertTrue(results.isEmpty)
-        request.emit("visible")
-        XCTAssertEqual(results, ["visible"])
-        XCTAssertEqual(backend.disposed, [.messagesGet])
-    }
-
     func testEmptyOneShotClearsPreviousResultAndReleasesBudget() throws {
         let backend = Backend()
-        let view = try runtime("""
-        import telegram
-        state selected = "message:2:42:0:7"
-        state message = "placeholder" from telegram.messages.get(selected)
-        Text("")
-        """, backend: backend, limits: .init(concurrent: 1))
+        let view = try runtime(loomFixture("EmptyOneShotClearsPreviousResultAndReleasesBudget"), backend: backend, limits: .init(concurrent: 1))
         backend.requests.first?.complete()
         XCTAssertEqual(view.value(of: "message"), Value.null)
         view.set("selected", "message:2:42:0:8")
@@ -908,12 +641,7 @@ final class LoomTelegramAPITests: XCTestCase {
 
     func testStreamDisposesOnRestartAndRuntimeDeinit() throws {
         let backend = Backend()
-        var view: LoomRuntime? = try runtime("""
-        import telegram
-        state selected = "peer:2:42"
-        state messages = [] from telegram.chats.lastMessages(selected)
-        Text("")
-        """, backend: backend)
+        var view: LoomRuntime? = try runtime(loomFixture("StreamDisposesOnRestartAndRuntimeDeinit"), backend: backend)
         weak var weakRuntime: LoomRuntime?
         weakRuntime = view
         view?.set("selected", "peer:2:43")
@@ -929,13 +657,128 @@ final class LoomTelegramAPITests: XCTestCase {
         backend.requests.last?.emit("late")
     }
 
+    func testSharedReadKeyedEditsKeepSnapshotAndReplaySemantics() throws {
+        let backend = Backend()
+        let hub = TelegramSharedSubscriptionHub()
+        let arguments = try XCTUnwrap(TelegramReadArguments([], []))
+        var snapshots: [Value] = []
+        var deltas: [TelegramListDelta] = []
+        func subscribe() -> () -> Void {
+            hub.subscribe(
+                source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
+                onSnapshot: { snapshots.append($0) }, onDelta: { deltas.append($0) }, onComplete: {}
+            )
+        }
+        let cancel = subscribe()
+        defer { cancel() }
+        let send = try XCTUnwrap(backend.requests.first?.emit)
+        let a: Value = ["id": 1, "name": "A", "rank": 1]
+        let b: Value = ["id": 2, "name": "B", "rank": 2]
+        let c: Value = ["id": 3, "name": "C", "rank": 3]
+        let edited: Value = ["id": 2, "name": "New", "rank": 2]
+        let page: Value = ["items": [a, b, c], "more": true]
+        let next: Value = ["items": [a, edited, c], "more": true]
+        send(page)
+        send(page)
+        send(next)
+        XCTAssertEqual(snapshots, [page, page])
+        XCTAssertEqual(deltas.count, 1)
+        let delta = try XCTUnwrap(deltas.first)
+        XCTAssertEqual(delta.field, "items")
+        XCTAssertEqual(delta.ops, [.patch(key: 2, fields: ["name": "New"], at: 1)])
+        XCTAssertEqual(delta.fallbackSnapshot?(), next)
+        let stopReplay = subscribe()
+        stopReplay()
+        XCTAssertEqual(snapshots.last, next)
+        let metadata: Value = ["items": [a, edited, c], "more": false]
+        send(metadata)
+        XCTAssertEqual(snapshots.last, metadata)
+        send([a, b, c])
+        send([a, b, b])
+        send([a, edited, b])
+        send([a, b, c])
+        send([a, ["name": "missing"], c])
+        send([a, b, c])
+        XCTAssertEqual(deltas.count, 1)
+        send([a, c])
+        XCTAssertEqual(deltas.last?.ops, [.remove(key: 2, at: 1)])
+        send([c, a])
+        XCTAssertEqual(deltas.last?.ops.count, 1)
+        XCTAssertEqual(deltas.last?.fallbackSnapshot?(), [c, a])
+        XCTAssertEqual(hub.metrics.incrementalOpsDelivered, 3)
+    }
+
+    func testSharedReadCompletionDisposesExactlyOnceAndReleasesSubscribers() throws {
+        let arguments = try XCTUnwrap(TelegramReadArguments([], []))
+        for synchronous in [false, true] {
+            let backend = Backend()
+            if synchronous { backend.onStart = { _, _, _, complete in complete() } }
+            let hub = TelegramSharedSubscriptionHub()
+            var completions = 0
+            var probe: NSObject? = NSObject()
+            weak var weakProbe = probe
+            let cancel = hub.subscribe(
+                source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
+                onSnapshot: { [probe] _ in XCTAssertNotNil(probe) }, onDelta: { _ in },
+                onComplete: { completions += 1 }
+            )
+            probe = nil
+            let request = try XCTUnwrap(backend.requests.first)
+            request.complete()
+            request.emit([])
+            cancel()
+            XCTAssertEqual(completions, 1)
+            XCTAssertEqual(hub.metrics.activeUpstreamCount, 0)
+            XCTAssertEqual(backend.disposed, [.contactsList])
+            XCTAssertNil(weakProbe)
+        }
+    }
+
+    func testDroppingSharedHubStopsEachReadOnce() throws {
+        let arguments = try XCTUnwrap(TelegramReadArguments([], []))
+        let backend = Backend()
+        var hub: TelegramSharedSubscriptionHub? = TelegramSharedSubscriptionHub()
+        var cancels: [() -> Void] = []
+        for _ in 0..<4 {
+            cancels.append(hub!.subscribe(
+                source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
+                onSnapshot: { _ in XCTFail() }, onDelta: { _ in XCTFail() }, onComplete: { XCTFail() }
+            ))
+        }
+        XCTAssertEqual(backend.requests.count, 1)
+        hub = nil
+        backend.requests.first?.emit([])
+        cancels.forEach { $0() }
+        XCTAssertEqual(backend.disposed, [.contactsList])
+    }
+
+    func testOldSharedReadCannotCancelOrPublishToReplacement() throws {
+        let arguments = try XCTUnwrap(TelegramReadArguments([], []))
+        let backend = Backend()
+        let hub = TelegramSharedSubscriptionHub()
+        var received: [Value] = []
+        func subscribe() -> () -> Void {
+            hub.subscribe(
+                source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
+                onSnapshot: { received.append($0) }, onDelta: { _ in XCTFail() }, onComplete: {}
+            )
+        }
+        let cancelFirst = subscribe()
+        backend.requests[0].complete()
+        let cancelSecond = subscribe()
+        cancelFirst()
+        backend.requests[0].emit("stale")
+        backend.requests[0].complete()
+        backend.requests[1].emit("new")
+        XCTAssertEqual(received, ["new"])
+        XCTAssertEqual(hub.metrics.activeSubscriberCount, 1)
+        cancelSecond()
+        XCTAssertEqual(backend.disposed.count, 2)
+    }
+
     func testQueuedPublishIsDiscardedAfterSourceStops() throws {
         let backend = Backend()
-        let view = try runtime("""
-        import telegram
-        state contacts = [] from telegram.contacts.list()
-        Text("")
-        """, backend: backend)
+        let view = try runtime(loomFixture("QueuedPublishIsDiscardedAfterSourceStops"), backend: backend)
         let emit = try XCTUnwrap(backend.requests.first?.emit)
         let queued = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
@@ -951,14 +794,114 @@ final class LoomTelegramAPITests: XCTestCase {
         XCTAssertEqual(backend.disposed, [.contactsList])
     }
 
+    func testPayloadChargeCountsEveryNodeAndUTF8ByteAtTheLimit() {
+        let payload: Value = .record([
+            "é": .list([.string("🍎"), .null, .record([:]), .list([])]),
+            "aa": .record(["数": .int(1)])
+        ])
+        let bytes = 8 * 32 + 2 + 4 + 2 + 3
+        XCTAssertEqual(TelegramValueSizer.estimateBytes(payload, limit: bytes), bytes)
+        XCTAssertEqual(TelegramValueSizer.estimateBytes(payload, limit: bytes + 1), bytes)
+        XCTAssertNil(TelegramValueSizer.estimateBytes(payload, limit: bytes - 1))
+        var deep: Value = .null
+        for _ in 0..<24 {
+            deep = .record(["k": deep])
+        }
+        XCTAssertEqual(TelegramValueSizer.estimateBytes(deep, limit: 1024), 25 * 32 + 24)
+        XCTAssertNil(TelegramValueSizer.estimateBytes(.list([deep]), limit: 1024))
+    }
+
+    func testTrackedSharedReadSpendsOneUpdatePerEditAndSkipsUnusedDeltas() throws {
+        let backend = Backend()
+        let hub = TelegramSharedSubscriptionHub()
+        let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: 4096, maxRetainedBytes: 8192)
+        let limits = TelegramReadLimits(updateBurst: 2, updatesPerSecond: 0.01)
+        func start(_ memory: TelegramPluginMemoryTracker?) throws -> LoomRuntime {
+            let libraries = TelegramReadLibrary.make(backend: backend, sharedHub: hub, memoryTracker: memory, limits: limits, now: { 0 })
+            let document = try LoomCompiler.compile(loomFixture("QueuedPublishIsDiscardedAfterSourceStops"), libraries: libraries, trust: .app)
+            let view = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            view.activateSources()
+            return view
+        }
+        let tracked = try start(tracker)
+        let send = try XCTUnwrap(backend.requests.first?.emit)
+        let first: Value = [["id": 1, "name": "A"], ["id": 2, "name": "B"]]
+        let second: Value = [["id": 1, "name": "Ada"], ["id": 2, "name": "B"]]
+        send(first)
+        send(second)
+        XCTAssertEqual(tracked.value(of: "contacts"), second)
+        XCTAssertEqual(tracker.stats.retainedBytes, TelegramValueSizer.estimateBytes(second, limit: 4096))
+        XCTAssertEqual(hub.metrics.incrementalOpsDelivered, 0)
+        XCTAssertEqual(hub.metrics.fullSnapshotsDelivered, 2)
+        let plain = try start(nil)
+        XCTAssertEqual(backend.requests.count, 1)
+        XCTAssertEqual(plain.value(of: "contacts"), second)
+        send(first)
+        XCTAssertEqual(hub.metrics.incrementalOpsDelivered, 1)
+        XCTAssertEqual(hub.metrics.fullSnapshotsDelivered, 4)
+        XCTAssertEqual(tracked.value(of: "contacts"), second)
+        XCTAssertEqual(plain.value(of: "contacts"), first)
+        tracked.stopSources()
+        plain.stopSources()
+        XCTAssertEqual(tracker.stats.retainedBytes, 0)
+        XCTAssertEqual(hub.metrics.activeUpstreamCount, 0)
+    }
+
+    func testReplacingLivePayloadReleasesOnlyItsOwnMemoryCharge() throws {
+        for replacement in [Value.null, TelegramReadVisibility.suspended, TelegramReadVisibility.cleared] {
+            let backend = Backend()
+            let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: 64, maxRetainedBytes: 96)
+            let libraries = TelegramReadLibrary.make(backend: backend, memoryTracker: tracker)
+            let document = try LoomCompiler.compile(loomFixture("ReplacingLivePayloadReleasesOnlyItsOwnMemoryCharge"), libraries: libraries, trust: .app)
+            let view = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            view.activateSources()
+            let contacts = try XCTUnwrap(backend.requests.first { $0.source == .contactsList })
+            let chats = try XCTUnwrap(backend.requests.first { $0.source == .chatsList })
+            let value = Value.string(String(repeating: "a", count: 32))
+            contacts.emit(value)
+            chats.emit([])
+            contacts.emit(TelegramReadVisibility.invalidated)
+            XCTAssertEqual(view.value(of: "contacts"), value)
+            XCTAssertEqual(tracker.stats.retainedBytes, 96)
+            contacts.emit(replacement)
+            XCTAssertEqual(view.value(of: "contacts"), replacement == TelegramReadVisibility.cleared ? .null : replacement)
+            XCTAssertEqual(tracker.stats.retainedBytes, 32)
+            chats.emit(value)
+            XCTAssertEqual(view.value(of: "chats"), value)
+            contacts.emit([])
+            XCTAssertEqual(tracker.stats.retainedBytes, 96)
+            XCTAssertEqual(tracker.stats.rejections, 0)
+            XCTAssertTrue(backend.disposed.isEmpty)
+            view.stopSources()
+            XCTAssertEqual(tracker.stats.retainedBytes, 0)
+        }
+    }
+
+    func testAsyncSearchReleasesItsBudgetWithoutReleasingLiveReads() throws {
+        let backend = Backend()
+        backend.initial = [.contactsList: [], .searchCount: .int(7)]
+        let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: 32, maxRetainedBytes: 64)
+        let libraries = TelegramReadLibrary.make(backend: backend, memoryTracker: tracker)
+        let document = try LoomCompiler.compile(loomFixture("AsyncSearchReleasesItsBudgetWithoutReleasingLiveReads"), libraries: libraries, trust: .app)
+        let view = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        view.activateSources()
+        XCTAssertEqual(tracker.stats.retainedBytes, 32)
+        for _ in 0..<4 {
+            XCTAssertTrue(view.handle("search"))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            _ = view.flush()
+            XCTAssertEqual(view.value(of: "hits"), .int(7))
+            XCTAssertEqual(tracker.stats.retainedBytes, 32)
+        }
+        XCTAssertEqual(backend.disposed, Array(repeating: .searchCount, count: 4))
+        XCTAssertEqual(tracker.stats.peakBytes, 64)
+        XCTAssertEqual(tracker.stats.rejections, 0)
+        view.stopSources()
+        XCTAssertEqual(tracker.stats.retainedBytes, 0)
+    }
+
     func testSourceBudgetRefillsAndIsPerLibrarySession() throws {
-        let source = """
-        import telegram
-        state selected = "root"
-        state chats = [] from telegram.chats.list(selected)
-        state contacts = [] from telegram.contacts.list()
-        Text("")
-        """
+        let source = try loomFixture("SourceBudgetRefillsAndIsPerLibrarySession")
         var time: TimeInterval = 0
         let limits = TelegramReadLimits(concurrent: 1, burst: 2, startsPerSecond: 1)
         let backend = Backend()
@@ -980,54 +923,40 @@ final class LoomTelegramAPITests: XCTestCase {
 
     func testRejectsIllTypedOversizedAndSecretArguments() throws {
         let backend = Backend()
-        let view = try runtime("""
-        import telegram
-        state a = [] from telegram.chats.lastMessages("peer:3:42")
-        state b = [] from telegram.chats.list("root", 201)
-        state c = [] from telegram.chats.list("root", "20")
-        state d = [] from telegram.messages.load([])
-        state e = [] from telegram.messages.get("message:2:42:2:1")
-        state f = [] from telegram.stickers.loadPack("../token", true)
-        Text("")
-        """, backend: backend)
+        let view = try runtime(loomFixture("RejectsIllTypedOversizedAndSecretArguments"), backend: backend)
         XCTAssertTrue(backend.requests.isEmpty)
         for slot in ["a", "b", "c", "d", "e", "f"] {
             XCTAssertEqual(view.value(of: slot), Value.null)
         }
     }
 
-    func testOpaqueIdsRoundTripExactly() {
-        let ids = ["peer:0:9007199254740993", "peer:2:72057594037927935"]
-        XCTAssertEqual(ids.compactMap { TelegramReadPeerID($0)?.string }, ids)
-        XCTAssertEqual(TelegramReadMessageID("message:2:42:0:2147483647")?.string, "message:2:42:0:2147483647")
-        XCTAssertEqual(TelegramReadMediaID("media:5:-9223372036854775808")?.string, "media:5:-9223372036854775808")
-        for invalid in ["peer:3:4", "peer:0:0", "peer:0:+5", "peer:0:05", "peer:2:72057594037927936"] {
-            XCTAssertNil(TelegramReadPeerID(invalid))
-        }
-    }
-
     func testRecordFixtures() {
+        let entity = TelegramReadRecords.messageEntity(kind: "code", offset: 1, length: 9, url: "url", peerId: "peer:1:5", language: "en")
+        XCTAssertEqual(entity, ["kind": "code", "offset": 1, "length": 9, "url": "url", "peerId": "peer:1:5", "language": "en"])
+        let name = String(repeating: "💬", count: 256)
+        let file = TelegramReadRecords.media(kind: "file", id: "media:1:5", resourceId: "r", image: "i", mimeType: "audio/mpeg",
+                                             representations: ["small"], fileKind: "audio", fileName: name + "x", duration: 7)
+        XCTAssertEqual(file, ["kind": "file", "id": "media:1:5", "resourceId": "r", "image": "i", "mimeType": "audio/mpeg",
+                              "representations": ["small"], "fileKind": "audio", "fileName": .string(name), "duration": 7])
+        XCTAssertEqual(TelegramReadRecords.media(kind: "file", id: .null, resourceId: nil, image: nil),
+                       ["kind": "file", "id": .null, "resourceId": .null, "image": .null, "mimeType": .null,
+                        "representations": [], "fileKind": "document", "fileName": .null, "duration": .null])
         let peer = TelegramReadRecords.peer(id: "peer:2:42", kind: "group", title: "Design")
-        let expectedPeer: Value = ["id": "peer:2:42", "kind": "group", "title": "Design", "username": .null, "avatars": []]
-        XCTAssertEqual(peer, expectedPeer)
-        let media = TelegramReadRecords.media(kind: "photo", id: "media:0:3", resourceId: "resource-3", image: "photo:42_0_7")
-        XCTAssertEqual(media, ["kind": "photo", "id": "media:0:3", "resourceId": "resource-3", "image": "photo:42_0_7", "mimeType": .null, "representations": []])
+        XCTAssertEqual(peer, ["id": "peer:2:42", "kind": "group", "title": "Design", "username": .null, "avatars": []])
+        let photo = TelegramReadRecords.media(kind: "photo", id: "media:0:3", resourceId: "resource-3", image: "photo:42_0_7")
+        XCTAssertEqual(photo, ["kind": "photo", "id": "media:0:3", "resourceId": "resource-3", "image": "photo:42_0_7", "mimeType": .null, "representations": []])
         let reaction = TelegramReadRecords.reaction(kind: "custom", value: "7001")
-        XCTAssertEqual(reaction, ["kind": "custom", "value": "7001"])
         let rc = TelegramReadRecords.reactionCount(reaction: reaction, count: 4, isSelected: true)
-        let message = TelegramReadRecords.message(
-            id: "message:2:42:0:7", peerId: "peer:2:42", author: peer, text: "Hello",
-            timestamp: 123, isIncoming: true, media: [media], isRead: true, isEdited: true, editedAt: 130,
-            isPinned: true, replyToMessageId: "message:2:42:0:6", threadId: "6", replyCount: 2,
-            groupingKey: "55", views: 100, forwards: 5, reactions: [rc], hasTranslation: true, hasSummary: true
-        )
+        XCTAssertEqual(rc, ["reaction": ["kind": "custom", "value": "7001"], "count": 4, "isSelected": true])
+        let message = TelegramReadRecords.message(id: "m", peerId: "p", author: peer, text: "text", timestamp: 1, isIncoming: false,
+                                                  media: [file], isEdited: true, isPinned: true, reactions: [rc],
+                                                  hasSummary: true, entities: [entity], webPage: "url", replyToAuthorId: "a")
         XCTAssertEqual(message, [
-            "id": "message:2:42:0:7", "peerId": "peer:2:42", "author": peer, "text": "Hello",
-            "timestamp": 123, "isIncoming": true, "isRead": true, "isEdited": true, "editedAt": 130,
-            "isPinned": true, "replyToMessageId": "message:2:42:0:6", "threadId": "6", "replyCount": 2,
-            "groupingKey": "55", "views": 100, "forwards": 5, "reactions": [rc],
-            "hasTranslation": true, "hasSummary": true, "media": [media],
-            "entities": [], "webPage": .null, "replyToAuthorId": .null,
+            "id": "m", "peerId": "p", "author": peer, "text": "text", "timestamp": 1, "isIncoming": false,
+            "isRead": false, "isEdited": true, "editedAt": .null, "isPinned": true, "replyToMessageId": .null,
+            "threadId": .null, "replyCount": 0, "groupingKey": .null, "views": .null, "forwards": .null,
+            "reactions": [rc], "hasTranslation": false, "hasSummary": true, "media": [file],
+            "entities": [entity], "webPage": "url", "replyToAuthorId": "a"
         ])
         XCTAssertEqual(TelegramReadRecords.chat(
             id: "peer:2:42", peerId: "peer:2:42", peer: peer, title: nil, lastMessageTimestamp: 123,
@@ -1038,18 +967,21 @@ final class LoomTelegramAPITests: XCTestCase {
             "unreadCount": 1, "isUnread": true, "isMuted": false, "isPinned": true, "isForum": true,
             "unreadMentionCount": 2, "unreadReactionCount": 3, "unreadPollVoteCount": 1, "cursor": "c:2:42:0:0:7:123",
         ])
-        XCTAssertEqual(TelegramReadRecords.pack(id: "pack:0:6", title: "Birds", name: "Birds", count: 3),
-                       ["id": "pack:0:6", "title": "Birds", "name": "Birds", "count": 3])
-        XCTAssertEqual(TelegramReadRecords.gift(kind: "collectible", id: "9", title: "Rose", media: media, slug: "rose-1", number: 1),
-                       ["kind": "collectible", "id": "9", "title": "Rose", "media": media, "slug": "rose-1", "number": 1,
+        XCTAssertEqual(TelegramReadRecords.pack(id: "pack:0:6", title: "Birds", name: "birds_pack", count: 3),
+                       ["id": "pack:0:6", "title": "Birds", "name": "birds_pack", "count": 3])
+        XCTAssertEqual(TelegramReadRecords.gift(kind: "collectible", id: "9", title: "Rose", media: photo, slug: "rose-1", number: 1),
+                       ["kind": "collectible", "id": "9", "title": "Rose", "media": photo, "slug": "rose-1", "number": 1,
                         "stars": .null, "convertStars": .null, "availabilityRemains": .null, "availabilityTotal": .null, "soldOut": false])
     }
 
     func testTelegramReadLibraryCompletionAndDocumentation() {
+        let backend = Backend()
+        XCTAssertEqual(TelegramReadLibrary.make(backend: backend).unimplemented, [])
+        XCTAssertTrue(backend.requests.isEmpty)
         let decl = TelegramReadLibrary.declaration
         XCTAssertEqual(
             decl.functions.count,
-            TelegramReadSource.allCases.count + TelegramReadLibrary.asyncEligibleSources.count + TelegramWriteOperation.allCases.count
+            TelegramReadSource.allCases.count + TelegramReadSource.allCases.filter(\.supportsAsync).count + TelegramWriteOperation.allCases.count
         )
         for fn in decl.functions {
             XCTAssertFalse(fn.summary.isEmpty, fn.name)

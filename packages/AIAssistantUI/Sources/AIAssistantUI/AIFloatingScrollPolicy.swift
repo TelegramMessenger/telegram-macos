@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 
 enum AIFloatingScrollPolicy {
     enum Route: Equatable {

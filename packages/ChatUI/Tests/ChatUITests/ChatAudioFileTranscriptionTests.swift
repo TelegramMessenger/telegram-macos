@@ -1,8 +1,8 @@
 import XCTest
 import SwiftSignalKit
-import TelegramCore
 import TelegramMedia
 import OpusBinding
+@testable import ChatInputPanel
 @testable import ChatUI
 
 final class ChatAudioFileTranscriptionTests: XCTestCase {

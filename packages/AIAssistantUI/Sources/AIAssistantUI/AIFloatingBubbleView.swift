@@ -1,52 +1,47 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 import TelegramContext
 import TelegramTheme
-import LocalAgent
 import SwiftSignalKit
-import Postbox
-import TelegramCore
 import TelegramUtils
-import ChatModeTypes
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomUI
 
-final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
+final class AIFloatingBubbleView {
     static let size = NSSize(width: 56, height: 56)
     static let avatarSize: CGFloat = 40
     static let duckSize: CGFloat = 121
     static let duckBodyRadius: CGFloat = 26
-    private static let busySize: CGFloat = 48
     private static let canvasInset: CGFloat = 33
 
     static var usesDuck: Bool {
         return AIDuckRigStore.shared.isDrawing
     }
 
-    let content = AIFloatingPlainView(frame: NSRect(origin: .zero, size: AIFloatingBubbleView.size))
-    let body = AIFloatingPlainView(frame: NSRect(origin: .zero, size: AIFloatingBubbleView.size))
     private var screen: LoomEmbeddedScreen?
+    var content: LoomView? { screen?.view }
+    var frame = NSRect(origin: .zero, size: AIFloatingBubbleView.size) {
+        didSet {
+            guard frame != oldValue else { return }
+            content?.frame = frame.insetBy(dx: -AIFloatingBubbleView.canvasInset, dy: -AIFloatingBubbleView.canvasInset)
+        }
+    }
     private let source = AIFloatingBubbleSource()
-    private var deforming = false
-    private var avatarImage: CGImage?
+    private(set) var avatarImage: CGImage?
     private var mark: CGImage?
     private let avatarHost = AIFloatingAvatarHost()
-    private let duck: AIDuckRigLayer
+    private let duck: AIDuckRig
     private let duckHost: AIFloatingDuckHost
-    private let frost: AIDuckFrostView
-    private let frostHost: AIFloatingNativeHost
-    private var busy: AIFloatingBusyIndicator?
-    private let busyHost: AIFloatingNativeHost
+    private let frost: AIDuckFrost
+    private var busy: AIAssistantActivityLayer?
     private var busyGeneration = 0
     private var finishing = false
     private var duckUsesTools = false
     private var duckOnline = true
-    private var isLive = false
-    private var unreadCount = 0
-    private(set) var selectedCount = 0
     private(set) var isBusy = false
-    private(set) var eagerness = 0
+    var eagerness: Int { source.snapshot.eagerness }
     private(set) var duckSkin = AIDuckSkin.current
 
     var onPress: ((NSEvent) -> Void)?
@@ -57,62 +52,71 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
     var onAccessibilityPress: (() -> Void)?
     var onAccessibilityMenu: (() -> Void)?
     var onAttach: (() -> Void)?
+    private var drawingObserver: NSObjectProtocol?
 
-    override init(frame frameRect: NSRect) {
-        let duck = AIDuckRigLayer()
+    init() {
+        let duck = AIDuckRig()
         let side = AIFloatingBubbleView.duckSize
-        let frost = AIDuckFrostView(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        let frost = AIDuckFrost(size: CGSize(width: side, height: side))
         self.duck = duck
         self.duckHost = AIFloatingDuckHost(duck: duck)
         self.frost = frost
-        self.frostHost = AIFloatingNativeHost(content: frost, size: NSSize(width: side, height: side))
-        self.busyHost = AIFloatingNativeHost(content: nil, size: NSSize(width: AIFloatingBubbleView.busySize, height: AIFloatingBubbleView.busySize), followsAncestors: true)
-        super.init(frame: frameRect)
-        layer?.masksToBounds = false
-        content.layer?.masksToBounds = false
-        body.layer?.masksToBounds = false
-        if #available(macOS 14.0, *) {
-            clipsToBounds = false
-            content.clipsToBounds = false
-            body.clipsToBounds = false
+        frost.onChange = { [weak self] in
+            guard let self else {
+                return
+            }
+            let name = self.frost.imageName
+            self.source.update { $0.frost = name }
         }
-        addSubview(content)
-        content.addSubview(body)
         applyDuckMode()
-        apply(theme: theme)
-        NotificationCenter.default.addObserver(self, selector: #selector(duckDrawingChanged), name: AIDuckRigStore.drawingChanged, object: nil)
-    }
-
-    override func viewDidMoveToSuperview() {
-        super.viewDidMoveToSuperview()
-        if superview != nil {
-            onAttach?()
+        drawingObserver = NotificationCenter.default.addObserver(forName: AIDuckRigStore.drawingChanged, object: nil, queue: nil) { [weak self] _ in
+            self?.applyDuckMode()
         }
     }
 
-    @objc private func duckDrawingChanged() {
-        applyDuckMode()
+    deinit {
+        drawingObserver.map(NotificationCenter.default.removeObserver)
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    var isAttached: Bool {
+        content?.superview != nil
+    }
+
+    var pivot: CGPoint {
+        guard let content, let layer = content.layer else { return .zero }
+        return CGPoint(x: content.bounds.midX - layer.anchorPoint.x * content.bounds.width, y: content.bounds.midY - layer.anchorPoint.y * content.bounds.height)
+    }
+
+    func attached() {
+        refreshLayout()
+        onAttach?()
+    }
+
+    func deform(_ transform: (CGSize) -> CGAffineTransform) {
+        let pivot = self.pivot
+        content?.layer?.sublayerTransform = CATransform3DMakeAffineTransform(transform(CGSize(width: pivot.x * 2, height: pivot.y * 2)))
     }
 
     func install(context: any AccountContextProtocol) {
-        guard screen == nil, let environment = (context as? LoomUIContextProviding)?.loomUI else {
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
+            return
+        }
+        install(environment: environment, account: context as AnyObject, images: (context as? LoomUIContextProviding)?.loomImages)
+    }
+
+    func install(environment: LoomUIEnvironment, account: AnyObject?, images: LoomImageSource?) {
+        guard screen == nil else {
             return
         }
         let canvas = AIFloatingBubbleView.canvasInset
-        let frame = NSRect(x: -canvas, y: -canvas, width: AIFloatingBubbleView.size.width + canvas * 2, height: AIFloatingBubbleView.size.height + canvas * 2)
+        let frame = self.frame.insetBy(dx: -canvas, dy: -canvas)
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "ai.floating.bubble", bundle: .module),
             environment: environment,
-            account: context as AnyObject,
+            account: account,
             frame: frame,
-            libraries: AIFloatingLoomLibrary.make(source: source),
-            media: { [weak self] element, _ in
-                self?.nativeControl(named: element.style.image)
-            },
+            state: ["bubble": source.encoded],
+            images: AIDuckFrostImages(frost: frost, fallback: images),
             layers: { [weak self] element in
                 self?.hostedLayer(named: element.style.image)
             },
@@ -120,6 +124,7 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
         ) else {
             return
         }
+        source.onChange = { [weak screen] value in screen?.view.runtime.set("bubble", value) }
         screen.onEvent = { [weak self] name, _ in
             switch name {
             case "accessibilityPress":
@@ -130,22 +135,53 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
                 break
             }
         }
-        screen.view.layer?.masksToBounds = false
+        let view = screen.view
+        view.layer?.masksToBounds = false
         if #available(macOS 14.0, *) {
-            screen.view.clipsToBounds = false
+            view.clipsToBounds = false
         }
-        body.addSubview(screen.view)
+        view.identifier = .init("floatingAboveModals")
+        view.firstMouse = { event in (event?.window as? Window)?.acceptFirstMouse ?? true }
+        view.hostHitTest = { [weak self, weak view] point, _ in
+            self?.takesPointer(at: point) == true ? view : nil
+        }
+        view.onHostPrimaryPointer = { [weak self] event, _ in
+            self?.pointer(event) ?? false
+        }
+        view.onHostSecondaryPointer = { [weak self] event, _ in
+            self?.onRightClick?(event)
+            return true
+        }
         self.screen = screen
     }
 
-    private func nativeControl(named name: String) -> LoomNativeControl? {
-        if name == "bubble.frost" {
-            return frostHost
+    private func pointer(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown:
+            onPress?(event)
+        case .leftMouseDragged:
+            onDrag?(event)
+        case .leftMouseUp:
+            onRelease?(event)
+        default:
+            return false
         }
-        if name == "bubble.busy" {
-            return busyHost
+        return true
+    }
+
+    private func takesPointer(at point: NSPoint) -> Bool {
+        if passesThrough?() == true {
+            return false
         }
-        return nil
+        if AIFloatingBubbleView.usesDuck {
+            let dx = point.x - frame.midX
+            let dy = point.y - frame.midY
+            let reach = AIFloatingBubbleView.duckSize * 0.42
+            if dx * dx + dy * dy <= reach * reach {
+                return true
+            }
+        }
+        return frame.contains(point)
     }
 
     private func hostedLayer(named name: String) -> LoomHostedLayer? {
@@ -154,6 +190,8 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
             return avatarHost
         case "bubble.duck":
             return duckHost
+        case "bubble.busy:\(busyGeneration)":
+            return busy
         default:
             return nil
         }
@@ -164,11 +202,11 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
         if !duckMode {
             AIDuckRigStore.shared.probe(duckSkin.style(online: duckOnline).style)
         }
-        duck.isHidden = !duckMode
+        duck.layer.isHidden = !duckMode
         frost.isHidden = !duckMode || frost.isHidden
         source.update { $0.duck = duckMode }
         updateFace(animated: false)
-        needsLayout = true
+        refreshLayout()
     }
 
     func apply(theme: PresentationTheme) {
@@ -176,14 +214,13 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
         if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
             mark = symbol.precomposed(color, flipVertical: false)
         }
-        needsLayout = true
+        refreshLayout()
     }
 
     func setDeforming(_ value: Bool) {
-        guard value != deforming, !AIFloatingBubbleView.usesDuck else {
+        guard value != source.snapshot.deform, !AIFloatingBubbleView.usesDuck else {
             return
         }
-        deforming = value
         source.update { $0.deform = value }
     }
 
@@ -199,25 +236,24 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
     }
 
     private func makeBusyView() {
-        guard busy == nil, !AIFloatingBubbleView.usesDuck, let make = AIFloatingAssistant.makeBusyIndicator else {
+        guard busy == nil, !AIFloatingBubbleView.usesDuck else {
             return
         }
-        let size = AIFloatingBubbleView.busySize
-        let color = (theme as? TelegramPresentationTheme)?.colors.text ?? .labelColor
-        guard let indicator = make(NSRect(x: 0, y: 0, width: size, height: size), avatarImage, color) else {
-            return
-        }
-        indicator.view.wantsLayer = true
-        source.update { $0.busyHold = false }
-        busy = indicator
-        busyHost.setContent(indicator.view)
+        busy = AIAssistantActivityLayer(image: avatarImage)
         busyGeneration += 1
+        let slot = busyGeneration
+        source.update {
+            $0.busyHold = false
+            $0.busySlot = slot
+        }
     }
 
     private func dropBusy() {
-        source.update { $0.busyHold = false }
         busy = nil
-        busyHost.setContent(nil)
+        source.update {
+            $0.busyHold = false
+            $0.busySlot = 0
+        }
     }
 
     private func finishBusy() {
@@ -227,7 +263,7 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
         let mark: CGImage? = avatarImage == nil ? self.mark : nil
         let generation = busyGeneration
         finishing = true
-        indicator.finish(mark, mark?.backingSize ?? .zero) { [weak self] in
+        indicator.finish(mark: mark, markSize: mark?.backingSize ?? .zero) { [weak self] in
             guard let self, self.busy != nil, self.busyGeneration == generation else {
                 return
             }
@@ -244,17 +280,6 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
                 self.dropBusy()
             }
         }
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        onRightClick?(event)
-    }
-
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        guard passesThrough?() != true, !isHidden, let screen else {
-            return super.accessibilityHitTest(point)
-        }
-        return screen.view.accessibilityHitTest(point)
     }
 
     func setDuck(usingTools: Bool, online: Bool) {
@@ -319,17 +344,18 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
         guard AIFloatingBubbleView.usesDuck, value != duck.mirrored else {
             return
         }
-        let turns = animated && !AIDuckRigLayer.reducesMotion()
-        duck.setMirrored(value, animated: turns)
-        guard turns, !frost.isHidden, let layer = frost.layer else {
+        let turns = animated && !AIDuckRig.reducesMotion()
+        duck.setMirrored(value)
+        source.update { snapshot in
+            snapshot.duckMirrored = value
+            if turns {
+                snapshot.duckTurn = AIFloatingBubbleSnapshot.DuckTurn(count: snapshot.duckTurn.count + 1, to: value ? -1 : 1)
+            }
+        }
+        guard turns, !frost.isHidden else {
             frost.update(style: duck.duckStyle, pose: duck.duckPose, mirrored: value)
             return
         }
-        let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [1, 0, 1]
-        fade.keyTimes = [0, 0.45, 1]
-        fade.duration = AIDuckFacing.turnDuration
-        layer.add(fade, forKey: "duck.turn.frost")
         DispatchQueue.main.asyncAfter(deadline: .now() + AIDuckFacing.turnDuration * 0.45) { [weak self] in
             guard let self, self.duck.mirrored == value else {
                 return
@@ -379,6 +405,7 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
             return
         }
         duck.set(style: style, pose: pose, dimmed: dimmed)
+        source.update { $0.duckDimmed = dimmed }
     }
 
     private func updateFace(animated: Bool) {
@@ -399,10 +426,9 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
     }
 
     func setLive(_ live: Bool) {
-        guard live != isLive else {
+        guard live != source.snapshot.live else {
             return
         }
-        isLive = live
         source.update { $0.live = live }
         updateRing()
     }
@@ -430,37 +456,24 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
             duck: AIFloatingBubbleView.usesDuck,
             busy: isBusy,
             hasBusyIndicator: busy != nil,
-            live: isLive
+            live: source.snapshot.live
         )
         source.update { $0.ringInputs = inputs }
     }
 
-    private func updateBadges() {
-        let unread = unreadCount
-        let selected = selectedCount
-        source.update {
-            $0.unread = unread
-            $0.selected = selected
-        }
-    }
-
     func setUnread(_ count: Int) {
-        unreadCount = count
-        updateBadges()
+        guard count != source.snapshot.unread else { return }
+        source.update { $0.unread = count }
     }
 
-    func setSelected(_ count: Int, animated: Bool) {
-        guard count != selectedCount else {
+    func setSelected(_ count: Int) {
+        guard count != source.snapshot.selected else {
             return
         }
-        selectedCount = count
-        updateBadges()
+        source.update { $0.selected = count }
     }
 
-    override func layout() {
-        super.layout()
-        content.frame = bounds
-        body.frame = bounds
+    private func refreshLayout() {
         duckHost.refresh()
         if AIFloatingBubbleView.usesDuck {
             frost.update(style: duck.duckStyle, pose: duck.duckPose, mirrored: duck.mirrored)
@@ -471,86 +484,13 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
         guard level != eagerness else {
             return
         }
-        eagerness = level
         source.update { $0.eagerness = level }
         updateFace(animated: true)
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        if passesThrough?() == true || isHidden {
-            return nil
-        }
-        if AIFloatingBubbleView.usesDuck, let superview {
-            let local = convert(point, from: superview)
-            let dx = local.x - bounds.midX
-            let dy = local.y - bounds.midY
-            let reach = AIFloatingBubbleView.duckSize * 0.42
-            if dx * dx + dy * dy <= reach * reach {
-                return self
-            }
-        }
-        return frame.contains(point) ? self : nil
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onPress?(event)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        onDrag?(event)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        onRelease?(event)
-    }
-}
-
-final class AIFloatingNativeHost: NSView, LoomNativeControl {
-    var view: NSView {
-        return self
-    }
-
-    let followsAncestorMotion: Bool
-    let followsAncestorOpacity: Bool
-
-    init(content: NSView?, size: NSSize, followsAncestors: Bool = false) {
-        followsAncestorMotion = followsAncestors
-        followsAncestorOpacity = followsAncestors
-        super.init(frame: NSRect(origin: .zero, size: size))
-        wantsLayer = true
-        layer?.masksToBounds = false
-        setContent(content)
-    }
-
-    func setContent(_ content: NSView?) {
-        subviews.forEach { $0.removeFromSuperview() }
-        guard let content else {
-            return
-        }
-        content.frame = bounds
-        content.autoresizingMask = [.width, .height]
-        addSubview(content)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        return nil
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
     }
 }
 
 final class AIFloatingAvatarHost: LoomHostedLayer {
     let layer = CALayer()
-
-    init() {
-        layer.cornerRadius = AIFloatingBubbleView.avatarSize / 2
-        layer.masksToBounds = true
-    }
 
     func set(_ image: CGImage?) {
         CATransaction.begin()
@@ -568,12 +508,12 @@ final class AIFloatingAvatarHost: LoomHostedLayer {
 
 final class AIFloatingDuckHost: LoomHostedLayer {
     let layer: CALayer
-    private let duck: AIDuckRigLayer
+    private let duck: AIDuckRig
     private weak var view: NSView?
 
-    init(duck: AIDuckRigLayer) {
+    init(duck: AIDuckRig) {
         self.duck = duck
-        self.layer = duck
+        self.layer = duck.layer
     }
 
     func hosted(in view: NSView?) {
@@ -589,8 +529,30 @@ final class AIFloatingDuckHost: LoomHostedLayer {
         let window = view?.window
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        duck.contentsScale = window?.backingScaleFactor ?? 2
+        duck.layer.contentsScale = window?.backingScaleFactor ?? 2
         duck.displayColorSpace = window?.colorSpace?.cgColorSpace
+        duck.layout()
         CATransaction.commit()
+    }
+}
+
+struct AIFloatingBubbleSnapshot: Equatable, Encodable {
+    struct FaceInputs: Equatable, Encodable { var duck = false, eagerness = 0, hasAvatar = false, busy = false, finishing = false, hasBusyIndicator = false, animated = true }
+    struct DuckTurn: Equatable, Encodable { var count = 0, to = 1 }
+    struct RingInputs: Equatable, Encodable { var duck = false, busy = false, hasBusyIndicator = false, live = false }
+    var duck = false, deform = false, faceInputs = FaceInputs(), eagerness = 0, ringInputs = RingInputs(), live = false
+    var unread = 0, selected = 0, busyHold = false, busySlot = 0, duckDimmed = false, duckMirrored = false, duckTurn = DuckTurn(), frost = ""
+}
+
+final class AIFloatingBubbleSource {
+    private(set) var snapshot = AIFloatingBubbleSnapshot()
+    var onChange: ((Value) -> Void)?
+    var encoded: Value { (try? LoomValueEncoder.encode(snapshot)) ?? .null }
+    func update(_ change: (inout AIFloatingBubbleSnapshot) -> Void) {
+        var next = snapshot
+        change(&next)
+        guard next != snapshot else { return }
+        snapshot = next
+        onChange?(encoded)
     }
 }

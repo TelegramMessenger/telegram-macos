@@ -10,10 +10,6 @@ struct RemoteAnimationsMemory {
         self.byteLimit = byteLimit
     }
 
-    var count: Int {
-        return self.entries.count
-    }
-
     func contains(_ name: String) -> Bool {
         return self.entries[name] != nil
     }

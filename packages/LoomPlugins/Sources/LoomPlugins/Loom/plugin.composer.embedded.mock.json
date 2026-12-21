@@ -1,0 +1,10 @@
+{
+  "width": 480,
+  "height": 44,
+  "state": {"style": "glass", "title": "Weather", "text": "Hello", "placeholder": "Message", "hint": "", "lockLabel": "Locked", "sendTitle": "Send", "targetLabel": "Weather", "canSend": true, "sending": false, "enabled": true},
+  "scenarios": {
+    "glassReadOnly": {"state": {"style": "glass", "title": "Weather", "text": "", "placeholder": "Message", "hint": "Busy", "sendTitle": "Send", "canSend": false, "enabled": true, "readOnly": true}},
+    "plain": {"state": {"style": "plain", "mono": false, "size": 13, "prompt": "weather>", "text": "forecast", "placeholder": "Command", "hint": "Unknown command", "enabled": true, "canSend": true, "backdrop": true}},
+    "mono": {"state": {"style": "plain", "mono": true, "size": 12, "prompt": "$", "text": "", "placeholder": "Command", "hint": "", "enabled": true, "canSend": true, "backdrop": false, "readOnly": true}}
+  }
+}

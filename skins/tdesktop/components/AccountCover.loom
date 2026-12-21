@@ -1,0 +1,21 @@
+component AccountCover(active, rounded, story = false, next = "") {
+    VStack(spacing: 0, alignment: .leading) {
+        ZStack(alignment: .topLeading) {
+            ZStack { slot avatar(79, 24) { } }.margin(top: 8)
+            ZStack(alignment: .topLeading) {
+                ZStack { slot title("titleMedium", true) { } }.margin(top: 13)
+                ZStack { slot details(true) { } }.margin(top: 41)
+            }.margin(leading: 123, trailing: 58)
+            HStack(spacing: 0) {
+                Spacer()
+                IconButtonFrame(image: "icon.settingsQrCode") {
+                    Image("settingsQr").frame(width: 26, height: 26).tint("accent").hoverTint("filledButtonHover").accessibility(role: "none")
+                }.spacing(0).justify(.center).pixelCenter().frame(width: 34, height: 34).cornerRadius(17).ripple("track")
+                    .accessibility(l10n("VoiceOver.Common.QRCode"), role: "button")
+                    .onTap { emit("open", "headerQr") }.id("account-qr-code")
+            }.margin(top: 34, trailing: 19).fillWidth()
+        }.frame(height: 105).fillWidth()
+        Rect().frame(height: 9).fillWidth().background("highlight")
+        Spacer().frame(height: 7)
+    }.fillWidth().background(.card)
+}

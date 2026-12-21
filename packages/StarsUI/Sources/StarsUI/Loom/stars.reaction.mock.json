@@ -1,0 +1,30 @@
+{
+  "width": 340,
+  "height": 460,
+  "state": {
+    "maximum": 2500,
+    "stars": {"balance": 1200},
+    "details": {
+      "ready": true, "target": {"title": "Design Club"},
+      "own": { "id": "1", "title": "Lab User", "avatar": "" },
+      "leaders": []
+    }
+  },
+  "scenarios": {
+    "live": {
+      "state": {
+        "live": true,
+        "maximum": 2500,
+        "stars": {"balance": 1200},
+        "details": {
+          "ready": true, "target": {"title": "Design Club"},
+          "own": { "id": "1", "title": "Lab User", "avatar": "" },
+          "leaders": [
+            { "peer": { "id": "2", "title": "Alice", "avatar": "" }, "amount": 1200, "anonymous": false },
+            { "peer": { "id": "3", "title": "Bob", "avatar": "" }, "amount": 300, "anonymous": true }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "state": {},
+  "scenarios": {
+    "loading": {"state": {"lockdown": {"enabled": true, "rules": [
+      {"id": "bots", "supported": ["allow", "ask", "never"], "rule": "unknown", "defaultRule": "ask"},
+      {"id": "webEmbeds", "supported": ["allow", "never"], "rule": "allow", "defaultRule": "allow"}
+    ]}, "privacy": null}},
+    "contacts": {"state": {"lockdown": {"enabled": true, "rules": [
+      {"id": "bots", "supported": ["allow", "ask", "never"], "rule": "never", "defaultRule": "ask"},
+      {"id": "webEmbeds", "supported": ["allow", "never"], "rule": "allow", "defaultRule": "allow"}
+    ]}, "privacy": {"voiceCallsEveryone": false, "groupInvitationsEveryone": false, "nonContactChatsEverybody": false}}},
+    "empty": {"state": {"lockdown": {"enabled": true, "rules": []}, "privacy": {"voiceCallsEveryone": true, "groupInvitationsEveryone": false, "nonContactChatsEverybody": false}}},
+    "contacts-pending": {"state": {"lockdown": {"enabled": true, "rules": []}, "privacy": {"voiceCallsEveryone": true, "groupInvitationsEveryone": true, "nonContactChatsEverybody": true}, "shownContactsOnly": true, "busy": true}}
+  }
+}

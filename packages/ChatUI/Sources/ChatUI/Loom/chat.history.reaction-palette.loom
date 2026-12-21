@@ -1,0 +1,82 @@
+state output = nil
+
+func tagDefaults(raw) = raw.tags && count(raw.defaults) > 0 ? raw.defaults : filter(raw.top, r => raw.premium || r.kind != "custom")
+
+func orderedUsedTags(stats) {
+    let used = filter(stats, r => r.count > 0)
+    let names = sortBy(filter(used, r => r.kind == "builtin"), r => r.value)
+    let files = sortBy(filter(used, r => r.kind == "custom"), r => r.value)
+    return sortBy(names + files, r => -r.count)
+}
+
+func additionalDefaults(used, defaults) {
+    let keys = filter(unique(map(defaults, r => r.key)), key => !contains(used, key))
+    return map(keys, key => first(where(defaults, "key", key)).index)
+}
+
+func matchingBuiltin(enabled, key) = first(where(enabled, "key", key))
+func topChoice(enabled, reaction) = reaction.kind == "builtin" ? first(where(enabled, "display", reaction.value))
+    : reaction.kind == "custom" ? reaction : nil
+func allowedChoice(enabled, reaction, custom) = reaction.kind == "builtin" ? matchingBuiltin(enabled, reaction.key)
+    : custom && reaction.kind == "custom" ? reaction : nil
+func hasMore(raw) = raw.tags || (!raw.channel && (raw.allowedKind == nil || raw.allowedKind == "all"))
+
+func reactionPalette(raw) {
+    let more = hasMore(raw)
+    let capped = raw.onMessage != nil && raw.limit != nil && count(raw.onMessage) >= raw.limit
+    let choices = capped ? map(raw.onMessage, r => allowedChoice(raw.enabled, r, !more))
+        : more ? map(raw.recent, r => topChoice(raw.enabled, r))
+        : !raw.catalog ? []
+        : raw.allowedKind == "all" ? raw.enabled
+        : raw.allowedKind == "limited" ? map(raw.allowed, r => allowedChoice(raw.enabled, r, true)) : []
+    let visible = filter(choices, r => r != nil)
+    let withStars = (raw.stars ? [["source": "stars"]] : []) + visible
+    return [
+        "choices": more && !capped ? slice(withStars, 0, 7) : withStars,
+        "more": more && !capped && (!raw.tags || raw.premium)
+    ]
+}
+
+on defaults(raw) {
+    output = map(tagDefaults(raw), r => r.index)
+}
+
+on order(stats) {
+    output = map(orderedUsedTags(stats), r => r.index)
+}
+
+on merge(used, defaults) {
+    output = additionalDefaults(used, defaults)
+}
+
+on palette(raw) {
+    output = reactionPalette(raw)
+}
+
+func reactionAction(action) = action.source == "large" ? (action.tags ? nil : "reactWithoutAnalytics")
+    : action.tags && !action.premium && !action.selected ? "savedTagPremium"
+    : action.source == "expanded" && action.custom && action.premiumEmoji && !action.premium && !action.selected && !contains(action.recent, action.stickerId) ? "stickerPremium"
+    : action.source == "quick" && action.stars ? "stars" : "react"
+
+func menuPresentation(raw) = [
+    "allowLarge": !raw.tags,
+    "tagHint": raw.tags ? (raw.premium ? l10n("ChatReactions.TagMessage") : l10n("ChatReactions.TagMessage.Premium")) : nil
+]
+
+on action(facts) {
+    output = reactionAction(facts)
+}
+
+on picker(facts) {
+    output = [
+        "selected": map(filter(facts.reactions, r => r.selected && r.kind != "stars"), r => r.index),
+        "usesSavedTagDefaults": facts.tags,
+        "allowLarge": !facts.tags
+    ]
+}
+
+on format(request) {
+    output = request == "premiumSticker" ? l10n("CustomReaction.PremiumAlert") : menuPresentation(request)
+}
+
+Spacer()

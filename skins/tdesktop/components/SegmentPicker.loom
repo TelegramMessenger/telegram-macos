@@ -1,0 +1,13 @@
+component SegmentPicker(titles, selected, overlapping = false, position = nil) {
+    HStack(spacing: 0, alignment: .bottom) {
+        for t, i in titles key i {
+            Button {
+                VStack(spacing: 0, alignment: .center) {
+                    Text(t.title ?? t).font(size: 13, weight: "semibold").color(i == selected ? "accent" : "secondary").lineLimit(1).padding(top: 12, bottom: 12)
+                    Rect().frame(height: 3).fillWidth().background(.accent).cornerRadius(1.5).opacity(i == selected ? 1 : 0)
+                }.padding(h: 12)
+            }.justify(.center).frame(height: 43).fillWidth().hoverColor(.highlight).ripple("track").pressScale(1).pressOpacity(1)
+                .onTap { emit("select", i) }.accessibility(t.title ?? t, role: "radioButton", value: i == selected)
+        }
+    }.frame(height: 43).fillWidth().animation(duration: 0.15, curve: "easeOut")
+}

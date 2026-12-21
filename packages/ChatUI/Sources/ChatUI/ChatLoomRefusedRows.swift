@@ -1,7 +1,6 @@
-import Cocoa
+import Foundation
 import HostedRows
 import ObjectiveC
-import Postbox
 
 final class ChatLoomRefusedRows {
     private struct Key: Equatable {
@@ -15,9 +14,8 @@ final class ChatLoomRefusedRows {
     private var keys: [AnyHashable: Key] = [:]
     private let replacements = NSMapTable<HostedRowItem, HostedRowItem>(keyOptions: .weakMemory, valueOptions: .weakMemory)
 
-    var isEmpty: Bool { keys.isEmpty }
-
     static func version(_ item: HostedRowItem) -> Int {
+        if let audio = item as? ChatCompactAttachmentItem, audio.kind == .voice { return ObjectIdentifier(audio).hashValue }
         guard let row = item as? ChatHistoryMessageRow else { return 0 }
         return row.messages.reduce(0) { $0 &* 31 &+ Int($1.stableVersion) &+ Int(truncatingIfNeeded: $1.id.id) }
     }

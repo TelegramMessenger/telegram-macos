@@ -1,0 +1,9 @@
+{
+  "state": {"prompt": "Which city?", "value": ""},
+  "width": 380,
+  "height": 220,
+  "scenarios": {
+    "filled": {"state": {"value": "Lisbon"}},
+    "dark": {"theme": "dark", "state": {"value": "Lisbon"}}
+  }
+}

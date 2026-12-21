@@ -1,58 +1,111 @@
 meta presentation = "modal"
+meta closable = "closable"
 meta analytics = "gifts.marketplace"
 meta header = false
 meta headerActive = true
 meta titleState = "craftTitle"
+meta titleBadgeState = "craftBadge"
 meta width = 420
 meta height = 0
 meta fixedHeight = 900
+meta scrollEndDistance = 1800
+meta lazyMargin = 0.5
 meta widthState = "width"
 meta ready = "data"
 meta background = "card"
 meta modalBackground = "card"
 
+import text
 import ui
 import time
-import marketplace
+import motion
+import scroll
+import account
+import gifts
+import navigate
+import app
 import store
+import "telegram:giftcard"
+import "./stars.marketplace.format.loom"
+import "./stars.gift.craft.time.loom"
 
+state marketLink = [:]
+state linkCollections = nil
 state craft = false
+state craftPickerMode = ""
 state craftTitle = "StarGift.Marketplace.SelectGifts"
+state craftBadge = nil
 state width = 420
 state backingScale = 2
-state chipArrowWidth = 16
-state chipArrowHeight = 16
-state data = ["ready": false] from marketplace.state()
-state now = 0 from time.now(1000, craft)
+state funds = nil from account.stars(true)
+state data = ["ready": false] from gifts.resale()
+state now = 0 from time.now(1000, craft && craftUnlockPending())
+state ownedFilter = false
+state ownedSort = "date"
+state ownedSelected = []
 state attributeKind = ""
 state picking = false
 state query = ""
 state recents = [] from store.watch("recentSearches", [])
 state searchFocused = false
-state fieldFocused = false
-state recentsClosed = false
+state appliedQuery = ""
+state pendingQuery = nil
+state marketSel = ""
+state resalePending = false
+state offMarket = false
+state offers = []
+state unavailable = []
+state acceptsOffers = true
+state nextUnlisted = ""
+state fetchingUnlisted = false
+state unlistedError = false
+state purchaseListing = nil
+state closable = true
+state reduceMotion = false from motion.reduced()
+state marketCountText = ""
+state listingFilters = nil
+state awaitingListings = false
 
-func inGroup(id, kind) = substring(id, 0, count(kind) + 1) == kind + ":"
-func selectedFor(kind) = filter(data.selected, id => inGroup(id, kind))
+let collectionLimit = 5
+func inGroup(id, kind) = startsWith(id, kind + ":")
+func textInk() = data.textInk ?? "text"
+func chipArrow() = imageSize("theme:Icon_Affiliate_Expand") ?? [16, 16]
+func queryText(text) = substring(trim(text), 0, 64)
+func knownCollections(ids) = slice(filter(unique(ids), id => any(data.collections, item => item.id == id)), 0, collectionLimit)
+func selectedFor(kind, owned) = filter(owned ? ownedSelected : data.selected, id => inGroup(id, kind))
 func attributeTitle(kind, total) = total == 0 ? l10n("Gift.Marketplace.Attr.\(kind)_ZeroValueHolder") : l10n("Gift.Marketplace.Attr.\(kind)_other", total)
 func marketplaceSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
 let marketplaceEdgeColors = [color("card", opacity: 0.75), color("card", opacity: 0.75)] + map(range(33), i => color("card", opacity: 0.75 * (1 - marketplaceSmootherstep(i / 32))))
 let marketplaceEdgeStops = [0, 77 / 107] + map(range(33), i => 77 / 107 + 30 / 107 * (i / 32))
+func listingCount() = data.listingCount ?? data.collectionListingCount ?? reduce(data.collections ?? [], 0, (total, collection) => total + collection.count)
+func listingCountText() = marketInteger(listingCount(), data.groupingSeparator ?? ",")
+func starsBalance() = !data.ready && data.stars == nil ? "" : marketInteger(funds?.balance ?? data.stars ?? 0, data.groupingSeparator ?? ",")
+func gramsBalance() = data.grams == nil ? nil : marketGramAmount(data.grams, data.groupingSeparator ?? ",", data.decimalSeparator ?? ".")
+func balanceMenu() = [
+    ["id": "stars", "title": l10n("AccountSettings.Stars"), "detail": starsBalance(), "image": "theme:Icon_Menu_Star_Outline:text"],
+    ["id": "ton", "title": "My Grams", "detail": gramsBalance(), "icon": "menu_gram"] //TODOLANG
+]
 func balanceCaption() = trim(l10n("Star.Purchase.Balance", ""))
 func pixels(value) = floor(value * backingScale) / backingScale
-func chipWidth(chip) = marketplace.textWidth(chip.title, 13, "medium") + chipArrowWidth + 21 + (chip.icon != "" ? 14 : 0)
+func limitedTextWidth(label, size, weight, limit) = text.measure(limit == 0 && label != "" ? "…" : label, ["size": size, "weight": weight], limit == 0 ? 100000 : limit, 1)[0]
+func textWidth(label, size, weight) = text.measure(label, ["size": size, "weight": weight], 100000, 1)[0]
+func chipWidth(chip) = textWidth(chip.title, 13, "medium") + chipArrow()[0] + 21 + (chip.icon != "" ? 14 : 0)
 func sortTitle(id) = id == "value" ? "Price" : (id == "number" ? "Number" : "Date")
-func headerHeight() = data.market ? 132 : 99
+func sortChipIcon(id) = "theme:Icon_Gift_Sort" + (id == "value" ? "Value" : (id == "number" ? "Number" : "Date"))
+let listingHeight = 135
+func filtersTop() = data.market ? 101 : 55
+func headerHeight() = offMarket ? 50 : filtersTop() + 39
 func recentLimit() = 8
-func shownRecents() = filter(recents, item => trim(query) == "" || contains(lower(item.name), lower(trim(query))))
-func showsRecents() = data.market && searchFocused && !recentsClosed && trim(query) != "" && count(shownRecents()) > 0
-func collectionImage(id) = map(filter(data.collections, item => item.id == id), item => item.image)
+func showsRecents() = data.market && searchFocused && query == "" && count(recents) > 0
+func collectionById(id) = first(filterEq(data.collections, "id", id))
 func remember(item) = [item] + filter(recents, old => old.id != item.id && !(item.kind == "query" && old.kind == "query" && startsWith(lower(item.name), lower(old.name))))
 func starsOnly() = data.selectedCurrencies == ["stars"]
 func collectionTitle() = count(data.selectedCollections) == 1
-    ? (first(filter(data.collections, item => item.id == data.selectedCollections[0]))?.name ?? attributeTitle("Collection", 1))
+    ? (collectionById(data.selectedCollections[0])?.name ?? attributeTitle("Collection", 1))
     : attributeTitle("Collection", count(data.selectedCollections))
-func hasAttributes(kind) = any(data.attributes, item => inGroup(item.id, kind))
+func filterAvailable(kind, owned) = (!data.market && !craft) || kind == "sort" || (kind == "collection"
+    ? count(data.collections) > 0
+    : any(owned ? data.ownedAttributes : data.attributes, item => inGroup(item.id, kind)))
 func marketSorts() = [
     ["id": "date", "title": l10n("Gift.Market.Sort.Newest"), "checked": data.sorting == "date"],
     ["id": "value", "title": l10n("Gift.Market.Sort.PriceAscending"), "checked": data.sorting == "value" && !data.sortDescending],
@@ -65,25 +118,82 @@ func marketListings() = count(data.currencies) == 0 ? [] : [
     ["id": "starsOnly", "title": l10n("Gift.Market.StarsOnly"), "checked": starsOnly()]
 ]
 func sortIcon(id) = id == "value" ? "menu_cash_up" : (id == "number" ? "menu_hashtag_up" : "menu_calendar_up")
+let craftInset = 20
+let craftBuyBarHeight = 90
+let craftPriceMarker = "\u{1}"
+func remaining(g) {
+    let unlockAt = g.unlockAt ?? 0
+    return unlockAt <= 0 ? 0 : max(0, unlockAt - floor(now + (data.timeOffset ?? 0)))
+}
+func craftUnlockPending() = any(data.owned ?? [], g => (g.unlockAt ?? 0) > 0 && (now == 0 || remaining(g) > 0))
+func ownedRows() {
+    let groups = groupBy(ownedSelected, id => split(id, ":")[0])
+    let matches = filter(data.owned ?? [], g => all(keys(groups), kind => any(groups[kind], id => contains(g.traits, id))))
+    return chunk(sortBy(matches, g => ownedSort == "number" ? g.number : -g.date), 3)
+}
+func craftSelection() {
+    return marketSel == "" ? nil : first(data.listings ?? [], gift => gift.key == marketSel)
+}
+func clearMissingCraftSelection() {
+    if craft && !resalePending && marketSel != "" && craftSelection() == nil { marketSel = "" }
+}
+func buyForParts() = split(l10n("Star.Nft.BuyFor", craftPriceMarker), craftPriceMarker) ?? [l10n("Star.Nft.BuyFor", ""), ""]
 
-on close() { ui.done() }
+on resaleState(phase, error) {
+    resalePending = phase == "lookup" || phase == "paying"
+    closable = phase != "paying"
+    clearMissingCraftSelection()
+    if phase == "failed" { ui.toast(error ?? l10n("UnknownError")) }
+}
 
-on closeRecents() { recentsClosed = true }
+on close() {
+    if offMarket {
+        offMarket = false
+        offers = []
+        unavailable = []
+        nextUnlisted = ""
+        acceptsOffers = true
+        unlistedError = false
+    } else if closable { ui.done() }
+}
+
+on activateSearch() {
+    searchFocused = true
+    ui.focus("search")
+}
 
 on fieldKey(name, id, send, modifiers) {
-    if id == "search" && name == "escape" && showsRecents() {
-        recentsClosed = true
-    } else if id == "search" && name == "return" && data.market {
-        recentsClosed = true
-        emit("rememberQuery")
+    if id == "search" && (name == "return" || name == "escape") {
+        emit("submitSearch")
     } else {
         ui.pass()
     }
 }
 
+on submitSearch() {
+    if searchFocused {
+        pendingQuery.cancel()
+        query = trim(query)
+        appliedQuery = query
+        gifts.resaleQuery(queryText(query))
+        emit("rememberQuery")
+        searchFocused = false
+        ui.unfocus()
+    }
+}
+
+on clearSearch() {
+    pendingQuery.cancel()
+    query = ""
+    appliedQuery = ""
+    gifts.resaleQuery("")
+}
+
 on key(name, modifiers) {
-    if name == "escape" && showsRecents() {
-        recentsClosed = true
+    if (name == "return" || name == "escape") && searchFocused {
+        emit("submitSearch")
+    } else if name == "escape" && craft && !resalePending && craftSelection() != nil {
+        marketSel = ""
     } else {
         ui.pass()
     }
@@ -91,57 +201,150 @@ on key(name, modifiers) {
 
 on openBalance() {
     if data.grams == nil {
-        marketplace.openBalance("stars")
+        navigate.giftBalance("stars")
     } else {
-        marketplace.balanceMenu("balancePicked", data.stars, data.grams)
+        ui.menu("balancePicked", balanceMenu())
     }
 }
 
 on balancePicked(id) {
     if id == "stars" || id == "ton" {
-        marketplace.openBalance(id)
+        navigate.giftBalance(id)
     }
 }
 
-on scrollEnd() {
-    if data.canLoadMore { marketplace.loadMore() }
+func marketName(text) = join(regexFindAll(replace(text, " ", "_"), "[\\p{L}\\p{N}_]+") ?? [], "")
+func marketKey(text) = lower(replace(marketName(text), "_", ""))
+func linkIds(kind, options, values) {
+    let tokens = slice(split(substring(values ?? "", 0, 2048), ","), 0, 32)
+    let ids = map(tokens, token => first(options, option => inGroup(option.id, kind)
+        && ((kind != "collection" && option.id == kind + ":" + trim(token)) || (marketKey(token) != "" && marketKey(option.name) == marketKey(token))))?.id)
+    return unique(filter(ids, id => id != nil))
 }
 
-on queryChanged(text) {
-    recentsClosed = false
-    debounce("marketQuery", 0.35) { emit("commitQuery") }
+func linkNames(kind, ids, options) {
+    let names = map(filter(ids, id => inGroup(id, kind)), id => marketName(first(options, option => option.id == id)?.name ?? ""))
+    let values = filter(names, name => name != "")
+    return count(values) == 0 ? nil : kind + "=" + join(map(values, value => percentEncode(value, "unreserved")), ",")
 }
 
-on searchFocus(focused) {
-    fieldFocused = focused
-    if focused {
-        searchFocused = true
-    } else {
-        emit("rememberQuery")
-        debounce("recentHide", 0.3) {
-            if !fieldFocused {
-                searchFocused = false
-                recentsClosed = false
+func marketUrl() {
+    let parts = filter([
+        linkNames("collection", data.selectedCollections, data.collections),
+        linkNames("model", data.selected, data.attributes),
+        linkNames("backdrop", data.selected, data.attributes),
+        linkNames("symbol", data.selected, data.attributes),
+        data.sorting == "number" ? "sort=number" : data.sorting == "value" ? (data.sortDescending ? "sort=price_desc" : "sort=price_asc") : nil,
+        starsOnly() ? "currency=stars" : nil,
+        queryText(query) == "" ? nil : "q=" + percentEncode(queryText(query), "unreserved")
+    ], part => part != nil)
+    return count(parts) == 0 ? "tg://gifts" : "tg://gifts?" + join(parts, "&")
+}
+
+on applyMarketLink() {
+    if count(keys(marketLink)) > 0 && data.market && data.hasListingState && !data.loading {
+        if linkCollections == nil {
+            linkCollections = slice(linkIds("collection", data.collections, marketLink.collection), 0, collectionLimit)
+            if count(linkCollections) > 0 { gifts.resaleCollections(linkCollections) }
+        }
+        if linkCollections == data.selectedCollections {
+            let attributes = (count(linkCollections) == 1 ? linkIds("model", data.attributes, marketLink.model) : [])
+                + linkIds("backdrop", data.attributes, marketLink.backdrop) + linkIds("symbol", data.attributes, marketLink.symbol)
+            let options = marketLink
+            marketLink = [:]
+            if count(attributes) > 0 { gifts.resaleAttributes(attributes) }
+            if options.sort == "price_desc" || options.sort == "price_asc" { gifts.resaleSort("value", options.sort == "price_desc") }
+            if options.sort == "number" { gifts.resaleSort("number") }
+            if options.currency == "stars" { gifts.resaleCurrencies(["stars"]) }
+            if queryText(options.q ?? "") != "" {
+                query = queryText(options.q)
+                appliedQuery = query
+                gifts.resaleQuery(query)
             }
         }
     }
 }
 
-on commitQuery() {
-    marketplace.setQuery(query)
+on change(name) {
+    if name == "data" && count(keys(marketLink)) > 0 { emit("applyMarketLink") }
+    if name == "data" && craft { clearMissingCraftSelection() }
+    if name == "data" && !craft {
+        if data.market && data.hasListingState && !data.loading {
+            marketCountText = listingCountText()
+        }
+        let filters = [data.sorting, data.sortDescending, data.selectedCollections, data.selected, data.selectedCurrencies, data.query]
+        if data.loading {
+            if !awaitingListings && (count(data.listings) == 0 || filters != listingFilters) {
+                awaitingListings = true
+                scroll.to("marketListings", "top", !reduceMotion)
+            }
+            listingFilters = filters
+        } else if awaitingListings {
+            listingFilters = filters
+            awaitingListings = false
+        }
+    }
+}
+
+on scrollEnd() {
+    if offMarket {
+        if !unlistedError && nextUnlisted != nil { emit("loadUnlisted") }
+    } else if data.canLoadMore { gifts.resaleNext() }
+}
+
+func canViewUnlisted() = !craft && !awaitingListings && !data.loading && !data.canLoadMore && (data.unlistedCount ?? 0) > 0
+func unlistedCaption() = replace(replace(l10nPlural(count(data.listings) == 0 ? "Gift.Store.Unlisted.Empty" : "Gift.Store.Unlisted.More", data.unlistedCount), "[", ""), "]()", "")
+
+on viewUnlisted() {
+    if canViewUnlisted() && !fetchingUnlisted {
+        offMarket = true
+        emit("loadUnlisted")
+    }
+}
+
+on loadUnlisted() {
+    if offMarket && !fetchingUnlisted && nextUnlisted != nil {
+        fetchingUnlisted = true
+        unlistedError = false
+        try {
+            let page = await gifts.unlisted(acceptsOffers, nextUnlisted)
+            if offMarket {
+                if page == nil {
+                    unlistedError = true
+                } else {
+                    if acceptsOffers { offers = offers + page.cards } else { unavailable = unavailable + page.cards }
+                    if page.next == nil || page.next == "" || page.next == nextUnlisted {
+                        nextUnlisted = acceptsOffers ? "" : nil
+                        acceptsOffers = false
+                    } else { nextUnlisted = page.next }
+                }
+            }
+        } catch err { unlistedError = true }
+        fetchingUnlisted = false
+        if offMarket && !unlistedError && nextUnlisted == "" { emit("loadUnlisted") }
+    }
+}
+
+on queryChanged() {
+    searchFocused = true
+    pendingQuery.cancel()
+    pendingQuery = after(0.3) {
+        appliedQuery = trim(query)
+        gifts.resaleQuery(queryText(appliedQuery))
+    }
 }
 
 on rememberQuery() {
     let text = trim(query)
-    if data.market && count(text) >= 3 && !data.loading && data.count > 0 {
+    if data.market && count(text) >= 3 && !data.loading && listingCount() > 0 && data.query == substring(text, 0, 64) {
         store.set("recentSearches", slice(remember(["kind": "query", "id": "query:\(lower(text))", "name": text]), 0, recentLimit()))
     }
 }
 
 on rememberCollection(id) {
-    let names = map(filter(data.collections, item => item.id == id), item => item.name)
-    if count(names) > 0 {
-        store.set("recentSearches", slice(remember(["kind": "collection", "id": id, "name": names[0]]), 0, recentLimit()))
+    let collection = collectionById(id)
+    if collection != nil {
+        store.set("recentSearches", slice(remember(["kind": "collection", "id": id, "name": collection.name]), 0, recentLimit()))
     }
 }
 
@@ -149,51 +352,59 @@ on pickRecent(id) {
     let found = filter(recents, item => item.id == id)
     if count(found) > 0 {
         let item = found[0]
-        recentsClosed = true
-        store.set("recentSearches", remember(item))
         if item.kind == "collection" {
-            query = ""
-            marketplace.setQuery("")
-            marketplace.setCollections([item.id])
+            store.set("recentSearches", remember(item))
+            emit("clearSearch")
+            gifts.resaleCollections(knownCollections([item.id]))
+            searchFocused = false
+            ui.unfocus()
         } else {
             query = item.name
-            marketplace.setQuery(item.name)
+            emit("queryChanged")
+            ui.focus("search")
         }
-        ui.focus("search")
     }
 }
 
 func pickerItems(kind) = kind == "collection"
-    ? map(data.collections, item => ["id": item.id, "name": item.name, "count": item.count, "countText": item.countText, "floor": item.floor, "floorStars": item.floorStars, "rarityKind": ""])
-    : map(filter(data.attributes, item => inGroup(item.id, kind)), item => ["id": item.id, "name": item.name, "count": item.count, "countText": item.countText, "floor": nil, "rarity": item.rarity, "rarityKind": item.rarityKind])
+    ? data.collections
+    : ownedFilter ? map(filter(sortBy(data.ownedAttributes, "id"), item => inGroup(item.id, kind)), item => [...item, "owned": true, "count": count(data.owned, g => contains(g.traits, item.id))])
+    : filter(data.attributes, item => inGroup(item.id, kind))
 
 on openPicker(kind) {
     let isCollection = kind == "collection"
-    marketplace.openPicker("picked", [
+    navigate.giftFilter("picked", [
         "kind": kind,
         "title": l10n("Gift.Market.Picker.\(kind)"),
         "items": pickerItems(kind),
-        "checked": isCollection ? data.selectedCollections : selectedFor(kind),
-        "limit": isCollection ? data.collectionLimit : 0,
+        "checked": isCollection ? data.selectedCollections : selectedFor(kind, ownedFilter),
+        "limit": isCollection ? collectionLimit : 0,
         "price": isCollection,
         "glass": data.glass,
-        "ink": data.textInk
+        "ink": textInk(),
+        "groupingSeparator": data.groupingSeparator
     ])
 }
 
 on picked(kind, ids) {
-    if kind == "collection" {
-        marketplace.setCollections(ids)
+    if ownedFilter {
+        ownedSelected = filter(ownedSelected, item => !inGroup(item, kind)) + ids
+    } else if kind == "collection" {
+        gifts.resaleCollections(knownCollections(ids))
         if count(ids) == 1 { emit("rememberCollection", ids[0]) }
     } else {
-        marketplace.setAttributes(filter(data.selected, item => !inGroup(item, kind)) + ids)
+        gifts.resaleAttributes(filter(data.selected, item => !inGroup(item, kind)) + ids)
     }
 }
 
-on openFilter(kind) {
-    recentsClosed = true
-    if kind != "sort" && data.market {
+on openFilter(kind, owned) {
+    ownedFilter = owned
+    if searchFocused { emit("submitSearch") }
+    if kind != "sort" && (data.market || craft) {
         emit("openPicker", kind)
+    } else if kind == "sort" && craft {
+        let options = filter(marketSorts(), item => item.id != "valueDesc" && (!ownedFilter || item.id != "value"))
+        ui.menu("sortPicked", map(options, item => [...item, "checked": item.id == (ownedFilter ? ownedSort : data.sorting)]))
     } else if kind == "sort" && data.market {
         ui.menu("sortPicked", marketSorts() + marketListings())
     } else if kind == "collection" {
@@ -203,38 +414,40 @@ on openFilter(kind) {
         let items = map(sortBy(data.collections, item => -item.count), item =>
             ["id": item.id, "title": "\(item.name) (\(item.count))", "checked": all || contains(selected, item.id)])
         let reset = all ? [] : [["id": "all", "title": l10n("Gift.Marketplace.SelectAll")], ["separator": true]]
-        marketplace.attributeMenu("attributePicked", reset + items)
+        app.giftAttributeMenu("attributePicked", reset + items)
     } else if kind == "sort" {
         let sorts = map(["value", "date", "number"], id => ["id": id, "title": l10n("Gift.Marketplace.Sort.\(sortTitle(id))"), "icon": sortIcon(id), "checked": data.showSortSelection && id == data.sorting])
         let currencies = map(data.currencies, item => [
-            "id": item.id, "title": l10n(item.title),
+            "id": item.id, "title": l10n(item.id == "stars" ? "StarGift.MarketplaceController.ForStars" : item.id == "ton" ? "StarGift.MarketplaceController.ForGrams" : "StarGift.MarketplaceController.FromFragment"),
             "icon": contains(data.selectedCurrencies, item.id) ? "menu_check_selected" : ""
         ])
         ui.menu("sortPicked", count(currencies) > 0 ? sorts + [["separator": true]] + currencies : sorts)
     } else {
         attributeKind = kind
-        let selected = selectedFor(kind)
+        let selected = selectedFor(kind, ownedFilter)
         let all = count(selected) == 0
         let items = map(sortBy(filter(data.attributes, item => inGroup(item.id, kind)), item => -item.count), item =>
             ["id": item.id, "title": "\(item.name) (\(item.count))", "checked": all || contains(selected, item.id)])
         let reset = all ? [] : [["id": "all", "title": l10n("Gift.Marketplace.SelectAll")], ["separator": true]]
-        marketplace.attributeMenu("attributePicked", reset + items)
+        app.giftAttributeMenu("attributePicked", reset + items)
     }
 }
 
 on sortPicked(id) {
-    if id == "valueDesc" {
-        marketplace.setSorting("value", true)
+    if ownedFilter {
+        ownedSort = id
+    } else if id == "valueDesc" {
+        gifts.resaleSort("value", true)
     } else if id == "allListings" {
-        marketplace.setCurrencies(map(data.currencies, item => item.id))
+        gifts.resaleCurrencies(map(data.currencies, item => item.id))
     } else if id == "starsOnly" {
-        marketplace.setCurrencies(["stars"])
+        gifts.resaleCurrencies(["stars"])
     } else if contains(["date", "value", "number"], id) {
-        marketplace.setSorting(id)
+        gifts.resaleSort(id)
     } else if any(data.currencies, item => item.id == id) {
         let selected = data.selectedCurrencies
         let next = contains(selected, id) ? filter(selected, currency => currency != id) : selected + [id]
-        if count(next) > 0 { marketplace.setCurrencies(next) }
+        if count(next) > 0 { gifts.resaleCurrencies(next) }
     }
 }
 
@@ -243,44 +456,62 @@ on attributePicked(id) {
     if attributeKind == "collection" {
         let picked = data.selectedCollections
         if id == "all" {
-            marketplace.setCollections([])
+            gifts.resaleCollections([])
         } else if any(data.collections, item => item.id == id) {
-            marketplace.setCollections(contains(picked, id) ? filter(picked, item => item != id) : [id] + picked)
+            gifts.resaleCollections(knownCollections(contains(picked, id) ? filter(picked, item => item != id) : [id] + picked))
         }
     } else if id == "all" {
-        marketplace.setAttributes(filter(selected, item => !inGroup(item, attributeKind)))
+        gifts.resaleAttributes(filter(selected, item => !inGroup(item, attributeKind)))
     } else if inGroup(id, attributeKind) && any(data.attributes, item => item.id == id) {
-        marketplace.setAttributes(contains(selected, id) ? filter(selected, item => item != id) : [id] + selected)
+        gifts.resaleAttributes(contains(selected, id) ? filter(selected, item => item != id) : [id] + selected)
     }
 }
 
 on clearFilters() {
-    marketplace.setAttributes([])
+    searchFocused = false
+    gifts.resaleAttributes([])
     if data.market {
-        query = ""
-        marketplace.setQuery("")
-        marketplace.setCollections([])
-        if count(data.currencies) > 0 { marketplace.setCurrencies(map(data.currencies, item => item.id)) }
+        emit("clearSearch")
+        gifts.resaleCollections([])
+        if count(data.currencies) > 0 { gifts.resaleCurrencies(map(data.currencies, item => item.id)) }
     }
-    if count(data.initialCurrencies) > 0 { marketplace.setCurrencies(data.initialCurrencies) }
+    if count(data.initialCurrencies) > 0 { gifts.resaleCurrencies(data.initialCurrencies) }
 }
 
 on gift(id) {
     emit("rememberQuery")
-    marketplace.openListing("purchased", id)
+    if craft && startsWith(id, "owned.") {
+        let gift = first(data.owned, g => g.id == id)
+        if gift != nil { emit("ownedGift", id, remaining(gift)) }
+    } else if craftPickerMode == "demo" {
+        emit("pickGift", id)
+    } else if craftPickerMode != "owned" && craft && !resalePending {
+        marketSel = marketSel == id ? "" : id
+    } else if !craft {
+        navigate.giftListing("purchased", id)
+    }
 }
-on purchased(id) { emit("pickGift", id) }
+on buySelected() {
+    if !picking && !resalePending && craftSelection() != nil {
+        purchaseListing = craftSelection()
+        navigate.buyGiftListing("purchased", marketSel)
+    }
+}
+on purchased(id) {
+    marketSel = ""
+    emit("pickGift", id)
+}
 
 on pickGift(id) {
-    if !picking {
+    if !resalePending && !picking {
         picking = true
-        marketplace.pickGift("giftPicked", id)
+        app.acceptGift("giftPicked", id)
     }
 }
 
 on ownedGift(id, seconds) {
     if seconds > 0 {
-        ui.toast(l10n("StarGift.Craft.GiftTooEarly", marketplace.remainingTime(seconds)))
+        ui.toast(l10n("StarGift.Craft.GiftTooEarly", craftWaitTime(seconds)))
     } else {
         emit("pickGift", id)
     }
@@ -291,261 +522,361 @@ on giftPicked(accepted, id) {
         ui.done(id)
     } else {
         picking = false
-        if id == "purchased" { marketplace.reloadOwnedGifts() }
+        if id == "purchased" { gifts.reloadCraftInventory() }
     }
 }
 
+on appear() {
+    if count(keys(marketLink)) > 0 { emit("applyMarketLink") }
+    craftBadge = craftPickerMode == "demo" ? ["text": "StarGift.Craft.Demo", "background": "#C4A4FF", "color": "#1E1433"] : nil
+}
+
 component FilterContent(chip) {
-    let ink = craft ? data.craftChipColor : data.textInk
-    HStack(spacing: 0) {
+    let ink = textInk()
+    MarketFilterLabel(hasIcon: chip.icon != "", width: chipWidth(chip)) {
         if chip.icon != "" {
-            Image("\(chip.icon):\(ink)").frame(width: 16, height: 16)
+            Picture(name: "\(chip.icon):\(ink)").frame(width: 16, height: 16)
             Spacer().frame(width: 5)
         }
-        Text(chip.title).font(size: 13, weight: .medium).lineLimit(1)
+        Label(text: chip.title, role: .textMedium).lineLimit(1)
         Spacer().frame(width: 3)
-        Image("marketplaceIcon:arrow:\(ink)").frame(width: chipArrowWidth, height: chipArrowHeight)
-    }.justify(.start).pixelCenter("round").padding(leading: chip.icon != "" ? 5 : 10, trailing: chip.icon != "" ? 6 : 8)
-        .color(craft ? data.craftChipColor : .text).frame(width: chipWidth(chip), height: 30)
+        Picture(name: "theme:Icon_Affiliate_Expand:\(ink)").frame(width: chipArrow()[0], height: chipArrow()[1])
+    }
 }
 
-component FilterChip(chip) {
-    Button {
-        if data.glass {
-            FilterContent(chip).glass(radius: 15, tintAlpha: craft ? 0.3 : 0.4)
-        } else {
-            FilterContent(chip).background(.track).cornerRadius(15, curve: "continuous").clip()
-        }
-    }.id("filter.\(chip.id)").pressScale(1.03).pressOpacity(1).accessibility(chip.title)
-        .onTap { emit("openFilter", chip.id) }
-        .onLongPress { emit("openFilter", chip.id) }
-        .onMenu { emit("openFilter", chip.id) }
+component FilterChip(chip, owned) {
+    ButtonFrame {
+        GlassChip(glass: data.glass, radius: 15) { FilterContent(chip) }
+    }.id((owned ? "owned." : "") + "filter.\(chip.id)").disabled((owned ? data.ownedLoading : data.loading) || !filterAvailable(chip.id, owned)).pressScale(1.03).pressOpacity(1).accessibility(chip.title)
+        .onTap { emit("openFilter", chip.id, owned) }
+        .onLongPress { emit("openFilter", chip.id, owned) }
+        .onMenu { emit("openFilter", chip.id, owned) }
 }
 
-component Filters() {
-    let sortChip = ["id": "sort", "title": l10n("Gift.Marketplace.Attr.\(sortTitle(data.sorting))"), "icon": data.sorting == "" ? "" : "marketplaceIcon:\(data.sorting)"]
-    let modelChip = ["id": "model", "title": attributeTitle("Model", count(selectedFor("model"))), "icon": ""]
-    let backdropChip = ["id": "backdrop", "title": attributeTitle("Backdrop", count(selectedFor("backdrop"))), "icon": ""]
-    let symbolChip = ["id": "symbol", "title": attributeTitle("Symbol", count(selectedFor("symbol"))), "icon": ""]
+component Filters(owned = false) {
+    let sorting = owned ? ownedSort : data.sorting == "" ? (data.market ? "date" : "value") : data.sorting
+    let sortChip = ["id": "sort", "title": l10n("Gift.Marketplace.Attr.\(sortTitle(sorting))"), "icon": sortChipIcon(sorting)]
+    let modelChip = ["id": "model", "title": attributeTitle("Model", count(selectedFor("model", owned))), "icon": ""]
+    let backdropChip = ["id": "backdrop", "title": attributeTitle("Backdrop", count(selectedFor("backdrop", owned))), "icon": ""]
+    let symbolChip = ["id": "symbol", "title": attributeTitle("Symbol", count(selectedFor("symbol", owned))), "icon": ""]
     let chips = !data.market ? [sortChip, modelChip, backdropChip, symbolChip]
         : [sortChip, ["id": "collection", "title": collectionTitle(), "icon": ""]]
-            + (count(data.selectedCollections) == 1 && hasAttributes("model") ? [modelChip] : [])
-            + (hasAttributes("backdrop") ? [backdropChip] : [])
-            + (hasAttributes("symbol") ? [symbolChip] : [])
+            + (count(data.selectedCollections) == 1 ? [modelChip] : [])
+            + [backdropChip, symbolChip]
     let gaps = max(1, count(chips) - 1)
     let total = sum(chips, chip => chipWidth(chip))
-    let spacing = min(24, max(5, pixels((width - 20 - total) / gaps)))
+    let spacing = 5
     let inset = max(10, pixels((width - total - spacing * gaps) / 2))
-    ScrollView(.horizontal) {
+    ScrollView(.horizontal, wheel: "horizontal") {
         HStack(spacing: spacing) {
-            for chip in chips key chip.id { FilterChip(chip: chip) }
+            for chip in slice(chips, 0, 5) key chip.id { FilterChip(chip: chip, owned: owned) }
         }.pixelCenter("round").padding(leading: inset, trailing: 10).frame(height: 40)
     }.frame(height: 40).fillWidth()
 }
 
 component BalanceAmount(amount, icon, maxWidth) {
-    HStack(spacing: 3) {
-        Image(icon).frame(width: 13, height: 13).accessibility(role: "none")
-        Text(amount).font(size: 12, weight: "medium").lineLimit(1).frame(maxWidth: maxWidth)
-    }.pixelCenter()
+    MarketBalanceAmount(amount: amount, icon: icon, maxWidth: maxWidth)
 }
 
-component MarketplaceBalance(balanceWidth) {
-    let starsLabel = "\(data.stars) \(l10n("VoiceOver.Common.Stars"))"
-    let balanceLabel = data.grams == nil ? starsLabel : "\(starsLabel), \(data.grams)\(l10n("Wallet.CardView.GramsUnit"))"
+component MarketplaceBalance(balanceWidth, stars, grams) {
+    let starsLabel = "\(stars) \(l10n("VoiceOver.Common.Stars"))"
+    let balanceLabel = grams == nil ? starsLabel : "\(starsLabel), \(grams)\(l10n("Wallet.CardView.GramsUnit"))"
     let amountWidth = max(0, balanceWidth - 40)
-    VStack(spacing: 1, alignment: .trailing) {
-        if data.grams == nil {
-            Text(balanceCaption()).font(size: 12).lineLimit(1)
+    MarketBalancePill(width: balanceWidth, caption: balanceCaption(), single: grams == nil) {
+        BalanceAmount(amount: stars, icon: "theme:Icon_Star_Currency", maxWidth: amountWidth)
+        if grams != nil {
+            BalanceAmount(amount: grams, icon: "theme:Icon_Ton_Balance_Filled", maxWidth: amountWidth)
         }
-        BalanceAmount(amount: data.stars, icon: "marketplaceIcon:balanceStar", maxWidth: amountWidth)
-        if data.grams != nil {
-            BalanceAmount(amount: data.grams, icon: "marketplaceIcon:balanceGram", maxWidth: amountWidth)
-        }
-    }.padding(leading: 12, top: 6, trailing: 12).justify(.start).pixelCenter().frame(width: balanceWidth, height: 44)
-        .glass(radius: 22, interactive: true)
+    }
         .accessibility(balanceCaption(), role: "button", value: balanceLabel).id("balance")
         .onTap { emit("openBalance") }
-        .onMenu { if data.grams != nil { emit("openBalance") } }
+        .onMenu { if grams != nil { emit("openBalance") } }
 }
 
 component MarketplaceEdge() {
-    let extra = headerHeight() - 99
-    ZStack(alignment: .topLeading) {
-        if data.blurEnabled {
-            ZStack {}.frame(height: 93 + extra).fillWidth().backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 26)
-        }
-        ZStack {}.frame(height: 107 + extra).fillWidth().gradient(colors: marketplaceEdgeColors, stops: marketplaceEdgeStops, start: [0.5, 0], end: [0.5, 1])
-    }.frame(height: 107 + extra).fillWidth().hitThrough().accessibility(role: "none")
+    MarketplaceHeaderEdge(height: headerHeight() + 8, blur: data.blurEnabled, colors: marketplaceEdgeColors, stops: marketplaceEdgeStops).hitThrough().accessibility(role: "none")
 }
 
+func hasMarketFilters() = count(data.selectedCollections) > 0 || count(data.selected) > 0 || (count(data.currencies) > 0 && starsOnly())
+
 component MarketSearchField() {
-    SearchField(l10n("Gift.Market.Search"), text: $query).id("search").fillWidth().background("secondary@0")
-        .onChange { emit("queryChanged", newValue) }
-        .onFocus { emit("searchFocus", focused) }
+    Icon(name: "icon.searchField").padding(h: 10).onTap { emit("activateSearch") }
+    ZStack(alignment: .leading) {
+        if query == "" {
+            Label(text: l10n("Gift.Market.Search"), role: .text, tone: .secondary).lineLimit(1)
+                .fillWidth().frame(height: 30).offset(y: 1).transition("none").onTap { emit("activateSearch") }.id("activateSearch")
+        }
+        if searchFocused || query != "" {
+            TextInput(text: $query, size: 13, fill: "secondary@0").id("search").fillWidth().frame(height: 30)
+                .accessibility(l10n("Gift.Market.Search"))
+                .onChange { emit("queryChanged") }
+                .onTap { emit("submitSearch") }
+        }
+    }.fillWidth().frame(height: 30)
+    if hasMarketFilters() {
+        MarketClearFilters(title: l10n("VoiceOver.Search.Clear"))
+            .onTap { emit("clearFilters") }.id("clearSearch").accessibility(l10n("VoiceOver.Search.Clear"), role: "button")
+    } else if trim(query) != "" {
+        ImageButton(image: "icon.searchClear", width: 30, height: 30, scale: 0.92)
+            .onTap {
+                emit("clearSearch")
+                emit("activateSearch")
+            }.id("clearQuery").accessibility(l10n("VoiceOver.Search.Clear"), role: "button")
+    }
 }
 
 component MarketSearch() {
     HStack(spacing: 0) {
-        if data.glass {
-            HStack(spacing: 0) { MarketSearchField() }.padding(h: 6).frame(height: 36).fillWidth().glass(radius: 18, tintAlpha: 0.4)
-        } else {
-            HStack(spacing: 0) { MarketSearchField() }.padding(h: 6).frame(height: 36).fillWidth().background(.track).cornerRadius(18, curve: "continuous").clip()
+        GlassChip(glass: data.glass, radius: 18, wide: true) {
+            HStack(spacing: 0) { MarketSearchField() }.padding(h: 6).frame(height: 36).fillWidth()
         }
     }.padding(h: 10).frame(height: 36).fillWidth()
 }
 
 component MarketplaceHeader() {
-    let subtitle = data.market ? l10n("Gift.Market.OnSale", data.countText) : l10n("Star.Marketplace.ResaleAvailable_other", data.count)
-    let title = data.market ? l10n("Gift.Market.Title") : data.title
+    let countText = data.loading ? marketCountText : listingCountText()
+    let marketSubtitle = countText == "" ? "" : l10n("Gift.Market.OnSale", countText)
+    let subtitle = offMarket ? l10nPlural("Gift.Store.Unlisted.Gifts", data.unlistedCount) : data.market ? marketSubtitle : l10n("Star.Marketplace.ResaleAvailable_other", listingCount())
+    let title = offMarket ? l10n("Gift.Store.Unlisted.Title") : data.market ? l10n("Gift.Market.Title") : data.title ?? "-"
     let textLimit = max(0, width / 3 - 24)
     let amountLimit = max(0, textLimit - 16)
-    let amountWidth = 16 + max(marketplace.textWidth(data.stars, 12, "medium", amountLimit), marketplace.textWidth(data.grams ?? "", 12, "medium", amountLimit))
-    let labelWidth = data.grams == nil ? marketplace.textWidth(balanceCaption(), 12, "regular", textLimit) : 0
+    let stars = starsBalance()
+    let grams = gramsBalance()
+    let amountWidth = 16 + max(limitedTextWidth(stars, 12, "medium", amountLimit), limitedTextWidth(grams ?? "", 12, "medium", amountLimit))
+    let labelWidth = grams == nil ? limitedTextWidth(balanceCaption(), 12, "regular", textLimit) : 0
     let balanceWidth = ceil(24 + max(labelWidth, amountWidth))
     let titleWidth = max(0, width - 2 * max(56, balanceWidth + 16))
     ZStack(alignment: .topLeading) {
         MarketplaceEdge()
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
-                Text(title).font(.row).textAlign(.center).lineLimit(1).frame(width: titleWidth)
+                Label(text: title, role: .row).textAlign(.center).lineLimit(1).frame(width: titleWidth)
+                    .id("marketTitle").onTap { if data.market && !offMarket { ui.copy(marketUrl(), l10n("Context.Alert.Copied")) } }
                 Spacer()
-                Text(subtitle).font(.footnote).color(.secondary).textAlign(.center).lineLimit(1).frame(width: titleWidth)
+                Label(text: subtitle, role: .small, tone: .secondary).textAlign(.center).lineLimit(1).frame(width: titleWidth)
             }.padding(top: 9, bottom: 9).frame(height: 50).fillWidth()
             HStack(spacing: 0) {
                 Spacer()
-                MarketplaceBalance(balanceWidth: balanceWidth)
+                MarketplaceBalance(balanceWidth: balanceWidth, stars: stars, grams: grams)
             }.padding(top: 6, trailing: 10).fillWidth()
             ZStack { ModalChromeButton(image: "icon.glassClose", glass: data.glass, action: "close") }.frame(width: 36, height: 36)
                 .accessibility(l10n("VoiceOver.Common.Close")).id("close").offset(x: 10, y: 10)
         }.frame(height: 50).fillWidth()
-        if data.market {
-            MarketSearch().offset(y: 52)
+        if data.market && !offMarket {
+            MarketSearch().offset(y: 60)
         }
-        Filters().offset(y: data.market ? 93 : 50)
+        if !offMarket { Filters().offset(y: filtersTop()) }
     }.frame(height: headerHeight()).fillWidth()
 }
 
 component RecentChip(item) {
-    let images = item.kind == "collection" ? collectionImage(item.id) : []
-    HStack(spacing: 6) {
-        if count(images) > 0 && images[0] != "" {
-            Image(images[0]).frame(width: 20, height: 20).accessibility(role: "none")
+    let collection = item.kind == "collection" ? collectionById(item.id) : nil
+    RecentMarketChoice(collection: collection != nil) {
+        if collection != nil && collection.image != "" {
+            Icon(name: collection.image, size: 20)
         }
-        Text(item.name).font(size: 13, weight: .medium).color(.text).lineLimit(1)
-    }.pixelCenter("round").padding(leading: count(images) > 0 ? 6 : 12, trailing: 12).frame(height: 30)
-        .background(.track).cornerRadius(15, curve: "continuous").pressScale(1.03).pressOpacity(1)
+        Label(text: item.name, role: .headline).lineLimit(1)
+    }.pressScale(1.03).pressOpacity(1)
         .id("recent.\(item.id)").accessibility(item.name, role: "button").onTap { emit("pickRecent", item.id) }
 }
 
 component RecentBox() {
     VStack(spacing: 0) {
-        if data.glass {
-            RecentContent().glass(radius: 22, tintAlpha: 0.25)
-        } else {
-            RecentContent().background(.card).cornerRadius(22, curve: "continuous")
-                .shadow(color: "#000000", radius: 16, x: 0, y: 4, opacity: 0.14)
-        }
+        MarketRecentsPanel(glass: data.glass) {
+            Label(text: l10n("Gift.Market.Recent"), role: .headline, tone: .secondary).lineLimit(1)
+            Wrap(8) {
+                for item in slice(recents, 0, 8) key item.id { RecentChip(item: item) }
+            }.fillWidth()
+        }.id("recents")
     }.padding(h: 10).fillWidth()
 }
 
-component RecentContent() {
-    VStack(spacing: 10, alignment: .leading) {
-        Text(l10n("Gift.Market.Recent")).font(size: 13, weight: .medium).color(.secondary).lineLimit(1)
-        Wrap(8) {
-            for item in shownRecents() key item.id { RecentChip(item: item) }
-        }.fillWidth()
-    }.padding(14).fillWidth().id("recents")
-}
-
 component CraftSection(title) {
-    HStack(spacing: 0) { Text(title).font(size: 13, weight: .medium).color(.secondary); Spacer() }
-        .padding(leading: 10).pixelCenter().frame(height: 30).fillWidth()
+    HStack(spacing: 0) { Label(text: title, role: .headline, tone: .secondary).lineLimit(1); Spacer() }
+        .padding(h: craftInset).pixelCenter().frame(height: 30).fillWidth()
 }
 
-component CraftTile(g, tile) {
-    let chance = "+\(parseInt((g.chancePermille ?? 0) / 10))%"
-    let title = "\(g.title) #\(g.number)"
-    let chanceWidth = marketplace.textWidth(chance, 9, "medium") + 6
-    let sticker = "giftSticker:" + g.id
-    let ribbon = "giftRibbon:" + g.id
-    let lettering = "giftLettering:" + g.id
-    let tint = data.glass ? g.tint : ""
-    let unlockAt = g.unlockAt ?? 0
-    let seconds = max(0, unlockAt - floor(now + data.timeOffset))
+component CraftChanceBadge(text) {
+    MarketCraftChance(text: text)
+        .accessibility(role: "none")
+}
+
+func chanceText(g) = "+\(parseInt((g.chancePermille ?? 0) / 10))%"
+func ownedCard(g) {
+    let locked = remaining(g) > 0
+    let status = locked ? "\(chanceText(g)), \(l10n("VoiceOver.Common.Locked"))" : chanceText(g)
+    return [...displayGift(g.card, false, true), "price": nil, "priceBadge": nil, "starsLine": nil, "ton": nil, "locked": locked, "value": status]
+}
+
+component MarketRow(row, owned) {
+    let tile = max(0, floor((width - 40) / 3))
+    let gifts = owned ? map(row, g => ownedCard(g)) : map(row, g => listingGift(g))
     ZStack(alignment: .topLeading) {
-        if tint != "" {
-            Rect().frame(width: tile - 2, height: 108).glass(radius: 10, tint: tint).offset(x: 1, y: 1)
-        }
-        if g.backdrop != "" {
-            Image(g.backdrop).frame(width: tile - 2, height: 108).offset(x: 1, y: 1).accessibility(role: "none")
-        }
-        Media(sticker).frame(width: 60, height: 60).offset(x: round((tile - 60) / 2), y: 15)
-        if data.glass {
-            Rect().frame(width: 58, height: 58).glass(radius: 0, tintAlpha: 0.2, appearance: "dark")
-                .mask(image: "icon.giftRibbon").offset(x: tile - 56, y: -2)
-        }
-        Image(ribbon).frame(width: 58, height: 58).contentMode(.stretch).offset(x: tile - 56, y: -2)
-        Image(lettering).frame(width: 58, height: 58).contentMode(.stretch).offset(x: tile - 56, y: -2)
-        VStack(spacing: 0) { Text(chance).font(size: 9, weight: .medium).color(.white) }
-            .padding(top: 1).frame(width: chanceWidth, height: 16).background("white@0.2").cornerRadius(8).offset(x: 5, y: 5)
-    }.frame(width: tile, height: 110).cornerRadius(14).opacity(seconds > 0 ? 0.8 : 1).pressScale(1.03).pressOpacity(1)
-        .id(g.id).onTap { emit("ownedGift", g.id, seconds) }
-        .accessibility(title, role: "button", value: seconds > 0 ? "\(chance), \(l10n("VoiceOver.Common.Locked"))" : chance)
-}
-
-ZStack(alignment: .top) {
-    ScrollView {
-        List(spacing: 0) {
-            if data.ready {
-                if craft {
-                    SectionGap().frame(height: 10)
-                    CraftSection(title: l10n("StarGift.Marketplace.YourGifts"))
-                    if count(data.owned) > 0 {
-                        for row, i in data.owned key i {
-                            HStack(spacing: 10) {
-                                for g in row key g.id { CraftTile(g: g, tile: floor((width - 40) / 3)) }
-                                Spacer()
-                            }.padding(leading: 10).frame(height: 120).fillWidth()
-                        }
-                    } else {
-                        Text(l10n("StarGift.Marketplace.NoOtherGifts")).font(.body).color(.secondary).textAlign(.center)
-                            .padding(h: 34, v: 15).fillWidth()
-                    }
-                    CraftSection(title: l10n("StarGift.Marketplace.SuitableGiftsOnSale", data.count))
-                    Filters().background(.card).sticky("fixed")
-                    SectionGap().frame(height: 5)
-                } else {
-                    SectionGap().frame(height: headerHeight() + 6)
-                }
-                if count(data.listings) > 0 {
-                    for row, i in data.listings key i {
-                        GiftRow(gifts: row, width: width, inset: 10)
-                        SectionGap().frame(height: 10)
-                    }
-                } else if showsRecents() {
-                Spacer().frame(height: 1)
-            } else if data.hasListingState && data.loading {
-                    LoadingRow(height: 271).id("loading").accessibility(l10n("VoiceOver.Common.Loading"))
-                } else if data.hasListingState {
-                    VStack(spacing: 0) {
-                        Media("lottie:duck_empty").frame(width: 100, height: 100)
-                        Spacer().frame(height: 10)
-                        Text(l10n("Gift.Marketplace.EmptyFilters")).font(.row)
-                        Spacer().frame(height: 5)
-                        Text(l10n("Gift.Marketplace.EmptyFilters.Clear")).font(.body).color(.accent)
-                            .onTap { emit("clearFilters") }.id("clear")
-                    }.justify(.start).pixelCenter("round").padding(top: 30).frame(height: 270).fillWidth()
+        GiftRow(gifts: gifts, width: width, inset: 10, bakedPrice: true, tileHeight: listingHeight)
+        if owned || marketSel != "" {
+            for g, i in row key g.id {
+                if owned {
+                    CraftChanceBadge(text: chanceText(g))
+                        .offset(x: 10 + i * (tile + 10) + (remaining(g) > 0 ? 30 : 5), y: 5).hitThrough()
+                } else if marketSel == g.key {
+                    MarketTileSelection(width: tile, height: listingHeight)
+                        .offset(x: 10 + i * (tile + 10)).hitThrough().transition("fade")
                 }
             }
         }
-    }.fillHeight()
+    }.frame(height: listingHeight).fillWidth()
+}
+
+component ListingSkeleton(inset = nil) {
+    let tile = max(0, floor((width - 40) / 3))
+    let diagonal = sqrt(2)
+    let side = ceil((tile + listingHeight) / diagonal)
+    let sweep = (width + 6 * listingHeight + 50) / diagonal
+    MarketLoadingPanel(inset: inset) {
+        for r in range(6) key r {
+            HStack(spacing: 10) {
+                for c in range(3) key c {
+                    let start = (10 + c * (tile + 10) + r * (listingHeight + 10)) / diagonal
+                    MarketLoadingTile(width: tile, height: listingHeight) {
+                        ShimmerBlock(radius: 0, within: [sweep, side], at: [start, 0]).frame(width: side, height: side).rotation(45).offset(x: (tile - side) / 2, y: (listingHeight - side) / 2)
+                    }
+                }
+            }.justify(.start).padding(leading: 10).fillWidth()
+        }
+    }.id("loading").accessibility(l10n("VoiceOver.Common.Loading"))
+}
+
+component CraftBuyBar(g) {
+    let parts = buyForParts()
+    VStack(spacing: 0) {
+        Spacer()
+        ZStack(alignment: .top) {
+            MarketPurchaseFade(height: craftBuyBarHeight)
+            HStack(spacing: 0) {
+                MarketPurchaseFrame {
+                    if resalePending {
+                        ButtonSpinner()
+                    } else {
+                        HStack(spacing: 4) {
+                            if trim(parts[0]) != "" { Label(text: trim(parts[0]), role: .headline, tone: .onAccent).lineLimit(1) }
+                            if g.price != nil { MeasuredText(spans: g.price.spans).lineLimit(1) }
+                            if count(parts) > 1 && trim(parts[1]) != "" { Label(text: trim(parts[1]), role: .headline, tone: .onAccent).lineLimit(1) }
+                        }.justify(.center).pixelCenter("round").frame(height: 40).fillWidth()
+                    }
+                }.pressScale(1.03)
+                    .busy(resalePending).onTap { emit("buySelected") }
+                    .accessibility(l10n("Star.Nft.BuyFor", g.price?.spoken ?? g.price?.spans[0]?.text ?? ""), role: "button").id("craftBuy")
+            }.padding(h: 20, top: 30).fillWidth()
+        }.frame(height: craftBuyBarHeight).fillWidth()
+    }.fillWidth().fillHeight()
+}
+
+func sectionRows(owned, rows) {
+    let prefix = owned ? "owned" : "sale"
+    let header = craft ? [[["id": prefix + ".header", "header": true, "owned": owned]]] : []
+    return header + (count(rows) > 0 ? rows : [[["id": prefix + ".empty", "empty": true, "owned": owned]]])
+}
+
+func marketRows() {
+    let listings = chunk(data.listings ?? [], 3)
+    let mine = craft ? sectionRows(true, ownedRows()) : []
+    return !craft && count(listings) > 0 ? listings : craftPickerMode == "owned" ? mine : mine + sectionRows(false, listings)
+}
+
+component UnlistedMarket() {
+    ScrollView {
+        List(spacing: 0) {
+            SectionGap().frame(height: headerHeight() + 6)
+            if count(offers) > 0 {
+                CraftSection(title: l10n("Gift.Store.Unlisted.Offerable"))
+                for row in chunk(offers, 3) key row[0].id {
+                    MarketRow(row: row, owned: false)
+                    SectionGap().frame(height: 10)
+                }
+            }
+            if count(unavailable) > 0 {
+                CraftSection(title: l10n("Gift.Store.Unlisted.NotOfferable"))
+                for row in chunk(unavailable, 3) key row[0].id {
+                    MarketRow(row: row, owned: false)
+                    SectionGap().frame(height: 10)
+                }
+            }
+            if fetchingUnlisted {
+                ListingSkeleton()
+            } else if nextUnlisted != nil {
+                Label(text: l10n(unlistedError ? "News.Controller.Retry" : "PeerInfo.ShowMore"), role: .primary, tone: .accent)
+                    .padding(v: 12).id("loadUnlisted").onTap { emit("loadUnlisted") }
+            } else if count(offers) + count(unavailable) == 0 {
+                Label(text: l10n("Gift.Marketplace.EmptyFilters"), role: .row).padding(v: 24)
+            }
+        }
+    }.fillHeight().id("unlistedListings")
+}
+
+component MarketList() {
+    ScrollView {
+        List(spacing: 0) {
+            if !craft { SectionGap().frame(height: headerHeight() + 6) }
+            for row in marketRows() key row[0].id {
+                let item = row[0]
+                let owned = item.owned || item.card != nil
+                let loading = !data.ready || (owned ? data.ownedLoading : (!data.hasListingState || data.loading))
+                let emptyOwned = owned && count(data.owned) == 0 && !loading
+                if item.header {
+                    VStack(spacing: 0) {
+                        CraftSection(title: owned ? l10n("StarGift.Marketplace.YourGifts") : l10n("StarGift.Marketplace.SuitableGiftsOnSale", listingCount()))
+                        if data.ready && !emptyOwned { Filters(owned: owned) }
+                    }.padding(top: 6, bottom: emptyOwned ? 0 : 6).fillWidth()
+                } else if !item.empty {
+                    MarketRow(row: row, owned: owned)
+                    SectionGap().frame(height: 10)
+                } else if showsRecents() {
+                    Spacer().frame(height: 1)
+                } else if loading {
+                    if craft { ListingSkeleton() }
+                } else if emptyOwned {
+                    VStack(spacing: 0) {
+                        Label(text: l10n("StarGift.Marketplace.NoOtherGifts"), role: .secondary)
+                            .textAlign(.center).frame(maxWidth: min(168, width - craftInset * 2))
+                    }.pixelCenter().justify(.center).padding(v: 10).frame(minHeight: 58).fillWidth()
+                } else {
+                    VStack(spacing: 0) {
+                        Media("lottie:data:walletNoResults:once").frame(width: 100, height: 100)
+                        Spacer().frame(height: 10)
+                        Label(text: l10n("Gift.Marketplace.EmptyFilters"), role: .row)
+                        Spacer().frame(height: 5)
+                        Label(text: l10n("Gift.Marketplace.EmptyFilters.Clear"), role: .primary, tone: .accent)
+                            .onTap { if owned { ownedSelected = [] } else { emit("clearFilters") } }.id(owned ? "owned.clear" : "clear")
+                    }.justify(.start).pixelCenter("round").padding(top: 30).frame(height: canViewUnlisted() ? 180 : 270).fillWidth()
+                }
+            }
+            if canViewUnlisted() {
+                Label(text: unlistedCaption(), role: .primary, tone: .accent).textAlign(.center).padding(h: 34, v: 16)
+                    .accessibility(unlistedCaption(), role: "button").id("viewUnlisted").onTap { emit("viewUnlisted") }
+            }
+            if marketSel != "" { SectionGap().frame(height: craftBuyBarHeight - 10) }
+        }
+    }.fillHeight().id("marketListings").disabled(awaitingListings)
+}
+
+ZStack(alignment: .top) {
+    let selectedListing = resalePending && purchaseListing != nil ? purchaseListing : (craft ? craftSelection() : nil)
+    if offMarket { UnlistedMarket() } else if count(keys(marketLink)) == 0 { MarketList() }
     if data.ready && !craft {
+        ZStack(alignment: .top) {
+            if (count(keys(marketLink)) > 0 || (data.loading && (awaitingListings || count(data.listings) == 0))) && !showsRecents() {
+                ListingSkeleton(inset: headerHeight() + 6)
+                    .transition("fade").animation(duration: reduceMotion ? 0 : 0.25, curve: "easeInOut")
+            }
+        }.fillWidth().fillHeight().clip().hitThrough()
         MarketplaceHeader()
     }
+    if (marketSel != "" || resalePending) && selectedListing != nil {
+        CraftBuyBar(g: listingGift(selectedListing)).transition("slideBottom/0.4/spring|slideBottom/0.25/easeIn").id("craftBuyBar")
+    }
     if showsRecents() {
-        Rect().background("#00000001").fillWidth().fillHeight().offset(y: headerHeight())
-            .onTap { emit("closeRecents") }.accessibility(role: "none").id("recentsDismiss")
+        ColorFill(color: "#00000001") {}.fillWidth().fillHeight().offset(y: headerHeight())
+            .onTap { emit("submitSearch") }.accessibility(role: "none").id("recentsDismiss")
         RecentBox().offset(y: headerHeight() + 2).transition("fade")
     }
 }.fillHeight()

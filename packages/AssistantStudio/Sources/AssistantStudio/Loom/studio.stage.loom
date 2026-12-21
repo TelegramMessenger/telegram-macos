@@ -9,62 +9,50 @@ state pluginSource = ""
 state pluginWidth = 0
 state pluginHeight = 0
 
-VStack(spacing: 0, alignment: .leading) {
-    VStack(spacing: 10, alignment: .leading) {
+StudioStageFrame(pluginSource: pluginSource, pluginWidth: pluginWidth, pluginHeight: pluginHeight) {
         HStack(spacing: 8) {
             VStack(spacing: 1, alignment: .leading) {
-                Text(title).font(size: 15, weight: .semibold).lineLimit(1)
-                Text(plugin + " · " + point + " · sample account").font(size: 11).color(.secondary).lineLimit(1)
+                Label(text: title, role: .leadBold).lineLimit(1)
+                Label(text: plugin + " · " + point + " · sample account", role: .small, tone: .secondary).lineLimit(1)
             }.grow(1)
-            Button("Close") { emit("close") }.font(size: 12).id("stage.close")
+            PushButton(title: "Close", size: 12).onTap { emit("close") }.id("stage.close")
         }.fillWidth()
         if point == "chatListBadge" {
-            VStack(spacing: 0, alignment: .leading) {
+            Surface(role: .surface, shape: .tile) { VStack(spacing: 0, alignment: .leading) {
                 for chat in chats key chat.id {
                     HStack(spacing: 10) {
-                        Circle().frame(width: 34, height: 34).fill(.accent)
+                        Surface(role: .accent, shape: .capsule).frame(width: 34, height: 34)
                         VStack(spacing: 2, alignment: .leading) {
-                            Text(chat.title).font(size: 13, weight: .semibold)
-                            Text(chat.text).font(size: 12).color(.secondary).lineLimit(1)
+                            Label(text: chat.title, role: .textBold)
+                            Label(text: chat.text, role: .callout, tone: .secondary).lineLimit(1)
                         }.grow(1)
-                        if chat.badge != "" { Text(chat.badge).font(size: 11, weight: .semibold).color(.accentText).padding(h: 7, v: 2).background(.accent).cornerRadius(9).id("badge:\(chat.id)") }
+                        if chat.badge != "" { Surface(role: .accent, shape: .capsule) { TintedLabel(text: chat.badge, font: 11, ink: "accentText", weight: "semibold").padding(h: 7, v: 2) }.id("badge:\(chat.id)") }
                     }.padding(h: 10, v: 7).fillWidth()
-                    Divider()
+                    Separator()
                 }
-            }.background(.surface).cornerRadius(10).fillWidth()
-            Button("Open from the chat menu") { emit("open") }.font(size: 12).id("stage.open")
+            }.fillWidth() }.fillWidth()
+            PushButton(title: "Open from the chat menu", size: 12).onTap { emit("open") }.id("stage.open")
         } else if point == "messageMenu" || point == "chatMenu" || point == "chatHeader" {
-            VStack(spacing: 2, alignment: .leading) {
-                Text(point == "chatHeader" ? "Chat header" : "Context menu").font(size: 11).color(.secondary)
+            Surface(role: .surface, shape: .tile) { VStack(spacing: 2, alignment: .leading) {
+                Label(text: point == "chatHeader" ? "Chat header" : "Context menu", role: .small, tone: .secondary)
                 for item in ["Reply", "Copy", "Forward"] key item {
-                    Text(item).font(size: 13).color(.secondary).padding(h: 10, v: 4)
+                    Label(text: item, role: .secondary).padding(h: 10, v: 4)
                 }
-                Button(title) { emit("open") }.font(size: 13, weight: .semibold).color(.accent).background(.clear).padding(h: 10, v: 4).id("stage.open")
-            }.padding(6).background(.surface).cornerRadius(10).frame(width: 240)
+                CompactButton(title: title, kind: .link, size: 13, weight: "semibold").onTap { emit("open") }.padding(h: 10, v: 4).id("stage.open")
+            }.padding(6).fillWidth() }.frame(width: 240)
         } else if point == "command" || point == "link" {
             HStack(spacing: 8) {
-                Text(payload).font(size: 13).monospaced().padding(h: 10, v: 6).background(.surface).cornerRadius(8).grow(1)
-                Button(point == "command" ? "Send" : "Open link") { emit("open") }.font(size: 12).id("stage.open")
+                Surface(role: .surface, shape: .thumb) { CodeLabel(text: payload, size: 13, ink: "text").padding(h: 10, v: 6).fillWidth() }.grow(1)
+                PushButton(title: point == "command" ? "Send" : "Open link", size: 12).onTap { emit("open") }.id("stage.open")
             }.fillWidth()
         } else if point == "background" {
-            Button("Run once with a sample event") { emit("runBackground") }.font(size: 12).id("stage.background")
+            PushButton(title: "Run once with a sample event", size: 12).onTap { emit("runBackground") }.id("stage.background")
         }
         if count(log) > 0 {
-            VStack(spacing: 2, alignment: .leading) {
+            Surface(role: .surface, shape: .thumb) { VStack(spacing: 2, alignment: .leading) {
                 for line in log key line.key {
-                    Text(line.text).font(size: 11).monospaced().color(.secondary).lineLimit(2)
+                    CodeLabel(text: line.text).lineLimit(2)
                 }
-            }.padding(8).fillWidth().background(.surface).cornerRadius(8).id("stage.log")
+            }.padding(8).fillWidth() }.fillWidth().id("stage.log")
         }
-    }.padding(14).fillWidth().background(.groupedBackground).id("stage.chrome")
-    Spacer()
-    if pluginSource != "" {
-        HStack(spacing: 0) {
-            Spacer()
-            ZStack {
-                Media(pluginSource).frame(width: pluginWidth, height: pluginHeight)
-            }.frame(width: pluginWidth, height: pluginHeight).cornerRadius(10).clip().id("stage.plugin")
-            Spacer()
-        }.fillWidth()
-    }
-}.fillWidth().fillHeight().background(.background)
+}

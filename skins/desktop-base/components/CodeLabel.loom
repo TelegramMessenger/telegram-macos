@@ -1,0 +1,3 @@
+component CodeLabel(text, size = 11, ink = "secondary", weight = "regular") {
+    Text(text).font(size: size, weight: weight, design: "monospaced").color(ink)
+}

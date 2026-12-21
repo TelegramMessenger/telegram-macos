@@ -1,0 +1,111 @@
+{
+  "width": 380,
+  "height": 640,
+  "state": {
+    "width": 380,
+    "invoiceTitle": "Coffee",
+    "invoiceDescription": "A cup of coffee",
+    "photo": null,
+    "receipt": {
+      "currency": "USD",
+      "prices": [
+        {
+          "label": "Coffee",
+          "amount": 450
+        },
+        {
+          "label": "Delivery",
+          "amount": 100
+        }
+      ],
+      "tip": 50,
+      "shipping": {
+        "title": "Courier",
+        "prices": [
+          {
+            "label": "Courier",
+            "amount": 200
+          }
+        ]
+      },
+      "requested": {
+        "address": true,
+        "name": true,
+        "email": false,
+        "phone": true
+      },
+      "info": {
+        "address": {
+          "city": "Dubai",
+          "streetLine1": "1 Example St",
+          "streetLine2": "",
+          "state": ""
+        },
+        "name": "Ann",
+        "email": "",
+        "phone": "971501234567"
+      },
+      "credentialsTitle": "Visa *4242",
+      "botTitle": "Shop Bot"
+    }
+  },
+  "scenarios": {
+    "loading": {
+      "state": {
+        "invoiceTitle": "Coffee",
+        "invoiceDescription": "A cup of coffee",
+        "photo": null,
+        "receipt": null
+      }
+    },
+    "flex": {
+      "state": {
+        "invoiceTitle": "Coffee",
+        "invoiceDescription": "A cup of coffee",
+        "photo": null,
+        "receipt": {
+          "currency": "USD",
+          "prices": [
+            {
+              "label": "Coffee",
+              "amount": 450
+            },
+            {
+              "label": "Delivery",
+              "amount": 100
+            }
+          ],
+          "tip": null,
+          "shipping": {
+            "title": "Courier",
+            "prices": [
+              {
+                "label": "Courier",
+                "amount": 200
+              }
+            ]
+          },
+          "requested": {
+            "address": false,
+            "name": false,
+            "email": false,
+            "phone": false
+          },
+          "info": {
+            "address": {
+              "city": "Dubai",
+              "streetLine1": "1 Example St",
+              "streetLine2": "",
+              "state": ""
+            },
+            "name": "Ann",
+            "email": "",
+            "phone": "971501234567"
+          },
+          "credentialsTitle": "Visa *4242",
+          "botTitle": "Shop Bot"
+        }
+      }
+    }
+  }
+}

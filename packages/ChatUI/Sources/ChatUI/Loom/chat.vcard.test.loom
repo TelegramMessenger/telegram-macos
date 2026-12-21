@@ -1,42 +1,42 @@
 test "a contact without message names leaves the native title alone" {
     handle("appear")
-    expectCall("vcard.setTitle", count: 0)
+    expect(state("cardTitle") == nil)
 }
 
 test "empty names send an empty native title" {
     set(contactName: ["firstName": "", "lastName": ""])
     handle("appear")
-    expectCall("vcard.setTitle", args: [""])
+    expect(state("cardTitle").text == "")
 }
 
 test "a last name alone has no leading space" {
     set(contactName: ["firstName": "", "lastName": "Doe"])
     handle("appear")
-    expectCall("vcard.setTitle", args: ["Doe"])
+    expect(state("cardTitle").text == "Doe")
 }
 
 test "a first name alone keeps its trailing space" {
     set(contactName: ["firstName": "Jane", "lastName": ""])
     handle("appear")
-    expectCall("vcard.setTitle", args: ["Jane "])
+    expect(state("cardTitle").text == "Jane ")
 }
 
 test "both names are separated by one space" {
     set(contactName: ["firstName": "Jane", "lastName": "Doe"])
     handle("appear")
-    expectCall("vcard.setTitle", args: ["Jane Doe"])
+    expect(state("cardTitle").text == "Jane Doe")
 }
 
 test "the long right-to-left title retains its text" {
     set(contactName: ["firstName": "ليلى", "lastName": "LongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongName"])
     handle("appear")
-    expectCall("vcard.setTitle", args: ["ليلى LongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongName"])
+    expect(state("cardTitle").text == "ليلى LongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongName")
 }
 
 test "a name matching a localization key stays literal" {
     set(contactName: ["firstName": "", "lastName": "Modal.OK"])
     handle("appear")
-    expectCall("vcard.setTitle", args: ["Modal.OK"])
+    expect(state("cardTitle").text == "Modal.OK")
 }
 
 test "empty details show no contact rows" {
@@ -50,21 +50,33 @@ test "a single phone row renders the formatted value and copies the original" {
     expect(element("field.phone").text == "home +15550100")
     expect(!element("field.address").exists)
     tap("copy.phone")
-    expectCall("vcard.copy", args: ["  +15550100  "])
-    expectCall("ui.toast", args: ["Copied to Clipboard"])
+    expectCall("ui.copy", args: ["  +15550100  ", "Copied to Clipboard"])
 }
 
 test "multiple details keep their order and nullable account labels" {
     scenario("multiple")
-    expect(element("field.phone").text == "home")
-    expect(element("field.address").text == "other")
-    expect(element("field.job_company").text == "job")
-    expect(element("field.job_title").text == "title")
-    expect(element("field.social").text == "Social")
-    expect(element("field.im").text == "")
+    expect(element("field.phone").text == "home +15550100")
+    expect(element("field.address").text == "other شارع\n\nالمدينة")
+    expect(element("field.job_company").text == "job Company")
+    expect(element("field.job_title").text == "title Position")
+    expect(element("field.social").text == "Social https://example.org")
+    expect(element("field.im").text == "RTL: " + fromCodepoints([8206]) + "علي")
     expect(element("field.phone").frame.y < element("field.address").frame.y)
     expect(element("field.address").frame.y < element("field.job_company").frame.y)
     expect(element("field.job_company").frame.y < element("field.job_title").frame.y)
     expect(element("field.job_title").frame.y < element("field.social").frame.y)
     expect(element("field.social").frame.y < element("field.im").frame.y)
+}
+
+test "display text trims, turns line separators into newlines and collapses blank line runs" {
+    expect(displayText("  +15550100  ") == "+15550100")
+    expect(displayText("\n\nline\n") == "line")
+    expect(displayText("a\n\n\nb") == "a\n\nb")
+    expect(displayText("a\n\n\n\n\n\n\nb") == "a\n\nb")
+    expect(displayText("a" + fromCodepoints([8232]) + "b") == "a\nb")
+    expect(displayText("a" + fromCodepoints([8232, 8232, 8232]) + "b") == "a\n\nb")
+    expect(displayText("") == "")
+    expect(displayText("x " + fromCodepoints([769])) == "x")
+    expect(displayText("a" + fromCodepoints([13, 10, 10, 10, 10]) + "b") == "a" + fromCodepoints([13, 10, 10, 10]) + "b")
+    expect(displayText("a" + fromCodepoints([13, 10, 13, 10, 13, 10]) + "b") == "a" + fromCodepoints([13, 10, 13, 10, 13, 10]) + "b")
 }

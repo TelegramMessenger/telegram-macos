@@ -1,0 +1,15 @@
+<svg data-loom-scaling="raster" xmlns="http://www.w3.org/2000/svg" width="50" height="38" viewBox="0 0 50 38">
+<defs><linearGradient id="card" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="49.9755" y2="38.0322"><stop offset="0" stop-color="#edeef0"/><stop offset="1" stop-color="#b6b8ba"/></linearGradient></defs>
+<rect x="0" y="0" width="50" height="38" rx="7.375" fill="#000000" fill-opacity="0.16"/>
+<rect x="1" y="1" width="48" height="36" rx="6.375" fill="url(#card)"/>
+<g transform="translate(0 1)" fill="#ffffff" fill-opacity="0.6">
+<path fill-rule="evenodd" d="M25 19m-10.1188 0a10.1188 10.1188 0 1 0 20.2375 0a10.1188 10.1188 0 1 0 -20.2375 0ZM25 19m-8.68125 0a8.68125 8.68125 0 1 0 17.3625 0a8.68125 8.68125 0 1 0 -17.3625 0Z"/>
+<circle cx="25" cy="14.5" r="1.05"/>
+<path d="M22.5 16.9H25.85V22.85H27.6V24.3H22.5V22.85H24.15V18.35H22.5Z"/>
+</g>
+<g transform="translate(0 0)" fill="#787979">
+<path fill-rule="evenodd" d="M25 19m-10.1188 0a10.1188 10.1188 0 1 0 20.2375 0a10.1188 10.1188 0 1 0 -20.2375 0ZM25 19m-8.68125 0a8.68125 8.68125 0 1 0 17.3625 0a8.68125 8.68125 0 1 0 -17.3625 0Z"/>
+<circle cx="25" cy="14.5" r="1.05"/>
+<path d="M22.5 16.9H25.85V22.85H27.6V24.3H22.5V22.85H24.15V18.35H22.5Z"/>
+</g>
+</svg>

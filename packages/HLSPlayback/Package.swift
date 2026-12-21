@@ -8,11 +8,10 @@ let package = Package(
     products: [
         .library(name: "HLSPlayback", targets: ["HLSPlayback"]),
     ],
-    dependencies: [.package(path: "../AdaptiveStreaming")],
     targets: [
         .target(
             name: "HLSPlayback",
-            dependencies: ["AdaptiveStreaming"],
+            dependencies: [],
             path: "Sources/HLSPlayback"),
         .testTarget(
             name: "HLSPlaybackTests",

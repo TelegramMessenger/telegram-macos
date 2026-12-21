@@ -3,27 +3,267 @@ meta presentation = "modal"
 meta header = false
 meta width = 380
 meta analytics = "wallet.receive"
-meta modalBackground = "receiveBackground"
+meta modalBackground = "#0079FF"
 meta sensitive = true
 
+import app
 import ui
-import walletReceive
+import payments
 import motion
+import text
 
 state address = ""
 state isOwnWallet = true
 state displaysAddress = false
+state buying = false
 state reduceMotion = false from motion.reduced()
+state platform = ["arch": "arm64"] from app.info()
+state appearance = ["dark": false] from app.theme()
+
+state qrRevealed = false
+state diamondIntro = diamondIntroTrack()
 
 func addressGroups(addr) = map(range(0, ceil(count(addr) / 4)), i => substring(addr, i * 4, (i + 1) * 4))
 func ringText(groups) = count(groups) == 0 ? "" : "· " + upper(join(groups, " ")) + " "
 func qrPayload(addr) = addr == "" ? "" : "ton://transfer/" + addr
-func artworkNames(addr) = ["ring": "walletReceive:ring:" + addr, "qr": "walletReceive:qr:" + addr]
+
+let qrBox = 236.0
+let qrBatchCount = 48
+let qrMarkerModules = 9
+let qrIntroDelay = 0.03
+let qrRevealDuration = 0.5
+let qrFade = 0.12
+let bezierK = 0.552284749831
+
+func pt(x, y) = fixed(x, 3) + " " + fixed(y, 3)
+func floorPx(v, scale) = floor(v * scale) / scale
+func roundPx(v, scale) = round(v * scale) / scale
+
+func qrCutoutModules(n) {
+    let c = round(n * 0.297)
+    let odd = n == 39 ? 11 : (c % 2 == 0 ? c + 1 : c)
+    return min(23, odd)
+}
+
+func qrGeometry(q) {
+    let n = q.size
+    let scale = q.scale
+    let side = floorPx(qrBox / n, scale)
+    let cut = qrCutoutModules(n)
+    let start = floor((n - cut) / 2)
+    let cutSide = side * (cut - 2)
+    return [
+        "n": n, "scale": scale, "side": side,
+        "pad": roundPx((qrBox - side * n) * 0.5, scale),
+        "cut0": start, "cut1": start + cut - 1,
+        "cutX": floorPx((qrBox - cutSide) / 2, scale), "cutY": floorPx((qrBox - cutSide) / 2, scale), "cutSide": cutSide
+    ]
+}
+
+func qrDark(q, g, x, y) = x >= 0 && x < g.n && y >= 0 && y < g.n
+    && !(x > g.cut0 && x < g.cut1 && y > g.cut0 && y < g.cut1)
+    && q.rows[y][x] == 1
+
+func qrMarkerSize(q, g) {
+    let gap = first(range(1, g.n), i => !qrDark(q, g, i, 1))
+    return gap == nil ? 0 : gap - 1
+}
+
+func qrSkipped(g, ms, x, y) = (y < ms + 1 && (x < ms + 1 || x > g.n - ms - 2)) || (y > g.n - ms - 2 && x < ms + 1)
+
+func roundedModule(x, y, s, r, tl, tr, br, bl) {
+    let k = r - bezierK * r
+    return "M" + pt(x + (tl ? r : 0), y)
+        + "L" + pt(x + s - (tr ? r : 0), y)
+        + (tr ? "C" + pt(x + s - k, y) + " " + pt(x + s, y + k) + " " + pt(x + s, y + r) : "")
+        + "L" + pt(x + s, y + s - (br ? r : 0))
+        + (br ? "C" + pt(x + s, y + s - k) + " " + pt(x + s - k, y + s) + " " + pt(x + s - r, y + s) : "")
+        + "L" + pt(x + (bl ? r : 0), y + s)
+        + (bl ? "C" + pt(x + k, y + s) + " " + pt(x, y + s - k) + " " + pt(x, y + s - r) : "")
+        + "L" + pt(x, y + (tl ? r : 0))
+        + (tl ? "C" + pt(x, y + k) + " " + pt(x + k, y) + " " + pt(x + r, y) : "")
+        + "Z"
+}
+
+func concaveCorners(x, y, s, tl, tr, br, bl) {
+    let q = s / 4
+    let k = q - bezierK * q
+    return (tl ? "M" + pt(x, y + q) + "L" + pt(x, y) + "L" + pt(x + q, y) + "C" + pt(x + k, y) + " " + pt(x, y + k) + " " + pt(x, y + q) + "Z" : "")
+        + (tr ? "M" + pt(x + s - q, y) + "L" + pt(x + s, y) + "L" + pt(x + s, y + q) + "C" + pt(x + s, y + k) + " " + pt(x + s - k, y) + " " + pt(x + s - q, y) + "Z" : "")
+        + (br ? "M" + pt(x + s, y + s - q) + "L" + pt(x + s, y + s) + "L" + pt(x + s - q, y + s) + "C" + pt(x + s - k, y + s) + " " + pt(x + s, y + s - k) + " " + pt(x + s, y + s - q) + "Z" : "")
+        + (bl ? "M" + pt(x + q, y + s) + "L" + pt(x, y + s) + "L" + pt(x, y + s - q) + "C" + pt(x, y + s - k) + " " + pt(x + k, y + s) + " " + pt(x + q, y + s) + "Z" : "")
+}
+
+func qrModulePath(q, g, x, y, ox, oy) {
+    let s = g.side
+    let px = g.pad + x * s - ox
+    let py = g.pad + y * s - oy
+    let up = qrDark(q, g, x, y - 1)
+    let down = qrDark(q, g, x, y + 1)
+    let left = qrDark(q, g, x - 1, y)
+    let right = qrDark(q, g, x + 1, y)
+    return qrDark(q, g, x, y)
+        ? roundedModule(px, py, s, s / 3, !up && !left, !up && !right, !down && !right, !down && !left)
+        : concaveCorners(px, py, s,
+            left && up && qrDark(q, g, x - 1, y - 1),
+            right && up && qrDark(q, g, x + 1, y - 1),
+            right && down && qrDark(q, g, x + 1, y + 1),
+            left && down && qrDark(q, g, x - 1, y + 1))
+}
+
+func qrMarkerIndex(n, x, y) = y < qrMarkerModules && x < qrMarkerModules ? 0
+    : (y < qrMarkerModules && x >= n - qrMarkerModules ? 1
+    : (y >= n - qrMarkerModules && x < qrMarkerModules ? 2 : -1))
+
+func qrMarkerOrigin(n, index) = index == 0 ? [0, 0] : (index == 1 ? [n - qrMarkerModules, 0] : [0, n - qrMarkerModules])
+
+func qrRevealBatch(n, x, y, jitter) {
+    let center = (n - 1) * 0.5
+    let edge = min(min(x, y), min(n - 1 - x, n - 1 - y))
+    let dx = x - center
+    let dy = y - center
+    let spiral = (atan2(dy, dx) + 3.141592653589793) / 6.283185307179586 + sqrt(dx * dx + dy * dy) / center * 1.25
+    let phase = edge / center * 0.55 + (spiral - floor(spiral)) * 0.4 + jitter
+    return min(qrBatchCount - 1, floor(phase * (qrBatchCount - 1)))
+}
+
+func qrJitter(n, x, y) = random(y * n + x + 1) * 0.05
+
+func qrBatchDelay(index) = qrIntroDelay + index / (qrBatchCount - 1) * max(0, qrRevealDuration - qrFade)
+
+func roundedRectPath(x, y, w, h, r, clockwise) {
+    let k = r - bezierK * r
+    return clockwise
+        ? "M" + pt(x + r, y) + "L" + pt(x + w - r, y) + "C" + pt(x + w - k, y) + " " + pt(x + w, y + k) + " " + pt(x + w, y + r)
+            + "L" + pt(x + w, y + h - r) + "C" + pt(x + w, y + h - k) + " " + pt(x + w - k, y + h) + " " + pt(x + w - r, y + h)
+            + "L" + pt(x + r, y + h) + "C" + pt(x + k, y + h) + " " + pt(x, y + h - k) + " " + pt(x, y + h - r)
+            + "L" + pt(x, y + r) + "C" + pt(x, y + k) + " " + pt(x + k, y) + " " + pt(x + r, y) + "Z"
+        : "M" + pt(x + r, y) + "C" + pt(x + k, y) + " " + pt(x, y + k) + " " + pt(x, y + r)
+            + "L" + pt(x, y + h - r) + "C" + pt(x, y + h - k) + " " + pt(x + k, y + h) + " " + pt(x + r, y + h)
+            + "L" + pt(x + w - r, y + h) + "C" + pt(x + w - k, y + h) + " " + pt(x + w, y + h - k) + " " + pt(x + w, y + h - r)
+            + "L" + pt(x + w, y + r) + "C" + pt(x + w, y + k) + " " + pt(x + w - k, y) + " " + pt(x + w - r, y) + "Z"
+}
+
+func qrFinderPath(g, ms, index, ox, oy) {
+    let s = g.side
+    let markerSide = floorPx((ms - 1) * s * 1.05, g.scale)
+    let far = (g.n - 2) * s - markerSide
+    let fx = index == 1 ? far : s
+    let fyUp = index == 2 ? s : far
+    let x = g.pad + fx + s / 2 - ox
+    let y = qrBox - (g.pad + fyUp + s / 2) - markerSide - oy
+    let r = markerSide / 3.5
+    let dot = markerSide - s * 3
+    let dx = g.pad + fx + s * 2 - ox
+    let dy = qrBox - (g.pad + fyUp + s * 2) - dot - oy
+    return roundedRectPath(x - s / 2, y - s / 2, markerSide + s, markerSide + s, r + s / 2, true)
+        + roundedRectPath(x + s / 2, y + s / 2, markerSide - s, markerSide - s, max(0, r - s / 2), false)
+        + roundedRectPath(dx, dy, dot, dot, dot / 3.5, true)
+}
+
+func qrCellOrigin(g, marker) = marker < 0 ? [0, 0] : [g.pad + qrMarkerOrigin(g.n, marker)[0] * g.side, g.pad + qrMarkerOrigin(g.n, marker)[1] * g.side]
+
+func qrCell(q, g, ms, x, y) {
+    let marker = qrMarkerIndex(g.n, x, y)
+    let origin = qrCellOrigin(g, marker)
+    return qrSkipped(g, ms, x, y) ? ["key": "", "d": ""] : [
+        "key": marker < 0 ? "b" + str(qrRevealBatch(g.n, x, y, qrJitter(g.n, x, y))) : "m" + str(marker),
+        "d": qrModulePath(q, g, x, y, origin[0], origin[1])
+    ]
+}
+
+func qrMarker(g, ms, groups, m, box) {
+    let origin = qrCellOrigin(g, m)
+    return [
+        "id": m, "x": origin[0], "y": origin[1],
+        "d": "M0 0L0 0M" + pt(box, box) + "L" + pt(box, box) + join(map(groups["m" + str(m)] ?? [], c => c.d), "") + qrFinderPath(g, ms, m, origin[0], origin[1])
+    ]
+}
+
+func qrArtwork(q) {
+    let g = qrGeometry(q)
+    let ms = qrMarkerSize(q, g)
+    let box = qrMarkerModules * g.side
+    let cells = filter(map(range(0, g.n * g.n), i => qrCell(q, g, ms, i % g.n, floor(i / g.n))), c => c.d != "")
+    let groups = groupBy(cells, c => c.key)
+    let anchors = "M0 0L0 0M" + pt(qrBox, qrBox) + "L" + pt(qrBox, qrBox)
+    return [
+        "geometry": g,
+        "batches": map(range(0, qrBatchCount), b => anchors + join(map(groups["b" + str(b)] ?? [], c => c.d), "")),
+        "markers": map(range(0, 3), m => qrMarker(g, ms, groups, m, box)),
+        "box": box
+    ]
+}
+
+func springScale(t) {
+    let omega = sqrt(1000.0 / 3.0)
+    return 1.0 - (1.0 - 0.01) * (1 + omega * t) * pow(2.718281828459045, -omega * t)
+}
+
+func diamondQr() = platform.arch == "arm64"
+func diamondPlayback(g) = ["x": g.cutX, "y": g.cutY, "side": g.cutSide, "width": g.cutSide * 0.72, "lightBackground": !appearance.dark]
+
+func diamondProgress(elapsed) {
+    let omega = 2 * 3.141592653589793 / 0.9
+    let decay = 0.64 * omega
+    let frequency = omega * sqrt(1 - 0.64 * 0.64)
+    let t = max(elapsed - 0.03, 0) * 1.5
+    return 1 - pow(2.718281828459045, -decay * t) * (cos(frequency * t) + (decay - 1.2) / frequency * sin(frequency * t))
+}
+func diamondBounce(progress) = progress > 1 ? 0.49 : 1
+func diamondLift(progress) = -192 * progress * (1 - progress) * diamondBounce(progress)
+func diamondOpening(progress) = 1 + 4 * (progress > 1 ? -pow(progress - 1, 1.25) : pow(1 - progress, 1.25)) * diamondBounce(progress)
+let diamondIntroDuration = 0.71
+func diamondIntroTrack() {
+    let progress = map(range(128), i => diamondProgress(i / 127 * 0.71))
+    return ["lift": map(progress, p => diamondLift(p)), "scale": map(progress, p => diamondOpening(p))]
+}
+
+let markerSpringSamples = 40
+func markerScaleValues() = [0.01] + map(range(0, markerSpringSamples + 1), i => springScale(i / markerSpringSamples * 0.5))
+func markerScaleTimes() = [0] + map(range(0, markerSpringSamples + 1), i => (qrIntroDelay + i / markerSpringSamples * 0.5) / (qrIntroDelay + 0.5))
+
+let ringBox = ["width": 332.0, "height": 344.0]
+func ringFontSize() = max(8, min(11, ringBox.width / 31)) * 1.2
+let ringSpeed = 18.0
+let ringRect = [24.0, 14.0, 284.0, 316.0]
+let ringRadius = 34.0
+
+func ringFont(size) = ["size": size, "weight": "semibold", "monospaced": true]
+
+func ringHalf() {
+    let h = ringRect[2] - 2 * ringRadius
+    let v = ringRect[3] - 2 * ringRadius
+    return h + v + 3.141592653589793 * ringRadius
+}
+
+func ringLayout(ringString) {
+    let clusters = text.clusters(ringString, ringFont(ringFontSize()))
+    let n = max(1, count(clusters))
+    let width = count(clusters) == 0 ? 0 : max(map(clusters, c => c.x + c.width))
+    let half = ringHalf()
+    let scale = width > half ? half / width * 0.99 : 1
+    let tracking = max(0, (half - width * scale) / n)
+    let first = count(clusters) == 0 ? 0 : clusters[0].x + clusters[0].width / 2
+    return [
+        "size": ringFontSize() * scale,
+        "width": width * scale,
+        "tracking": tracking,
+        "offset": (ringRect[2] - 2 * ringRadius) / 2 - first * scale - tracking / 2
+    ]
+}
 
 on dismiss() { ui.done() }
 
+on change(name) {
+    if name == "reduceMotion" && reduceMotion {
+        qrRevealed = true
+    }
+}
+
 on copy() {
-    walletReceive.copy(address)
+    ui.copy(address, "")
+    qrRevealed = true
     displaysAddress = true
 }
 
@@ -32,91 +272,111 @@ on showQr() {
 }
 
 on buy() {
-    walletReceive.buy("buyResult", address)
-}
-
-on buyResult(status) {
-    if status == "unavailable" {
-        walletReceive.alert(l10n("Wallet.ReceiveController.PurchaseUnavailableTitle"), l10n("Wallet.ReceiveController.PurchaseUnavailableInfo"))
-    } else if status == "failed" {
-        walletReceive.alert(l10n("Wallet.ReceiveController.PurchaseFailedTitle"), l10n("Wallet.ReceiveController.PurchaseFailedInfo"))
-    } else if status == "ready" {
-        ui.done("buy")
-        walletReceive.openOnramp()
+    if !buying {
+        buying = true
+        payments.prepareOnramp()
     }
 }
 
-ScrollView {
+func explain(key) {
+    let answer = await ui.ask(["title": l10n(key + "Title"), "text": l10n(key + "Info"), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
+}
+
+on buyResult(status) {
+    if status == "ready" {
+        ui.done("buy")
+        app.openOnramp()
+    } else {
+        buying = false
+        if status == "unavailable" {
+            explain("Wallet.ReceiveController.PurchaseUnavailable")
+        } else if status == "failed" {
+            explain("Wallet.ReceiveController.PurchaseFailed")
+        }
+    }
+}
+
+ReceivePage(background: "#0079FF") {
     let groups = addressGroups(address)
-    let artwork = walletReceive.registerArtwork(artworkNames(address), ringText(groups), qrPayload(address))
-    let groupCount = count(groups)
-    let rowCount = ceil(groupCount / 3)
+    let qr = app.qrMatrix(qrPayload(address))
+    let art = qr != nil && qr.size > 0 ? qrArtwork(qr) : nil
+    let reveal = art != nil && diamondQr() && !reduceMotion && !qrRevealed
+    let ringString = ringText(groups)
+    let ring = ringLayout(ringString)
     let captionText = l10n(isOwnWallet ? "Wallet.ReceiveController.Caption" : "Wallet.ReceiveController.PeerCaption")
     let actionTitle = displaysAddress
         ? l10n(isOwnWallet ? "Wallet.ReceiveController.ShowQr" : "Wallet.ReceiveController.ShowPeerQr")
         : l10n(isOwnWallet ? "Wallet.ReceiveController.CopyAddress" : "Wallet.ReceiveController.CopyPeerAddress")
     let actionFace = reduceMotion ? (displaysAddress ? "address" : "qr") : "card"
 
-    ZStack(alignment: .topLeading) {
+    ReceiveGradient {
         ZStack(alignment: .top) {
             VStack(spacing: 0, alignment: .center) {
-                ZStack {
-                    if reduceMotion {
-                        Image(artwork.ring).fillWidth().fillHeight()
-                    } else {
-                        Media(artwork.ring).fillWidth().fillHeight()
-                    }
-                }.frame(width: 332, height: 344).accessibility(role: "none")
+                ReceiveAddressRing(ring: ringString, g: ring, moving: !reduceMotion, rect: ringRect, radius: ringRadius, speed: ringSpeed,
+                                   anchor: "center", width: max(ringBox.width, ceil(ring.width) + 2), lineLimit: 1, id: "addressRingText")
+                    .accessibility(role: "none").id("addressRing")
             }.padding(top: 60).fillWidth().pixelCenter()
 
             VStack(spacing: 0, alignment: .center) {
                 Spacer().frame(height: 88)
 
-                ZStack(alignment: .topLeading) {
+                ReceiveAddressCard {
                     if !displaysAddress {
                         VStack(spacing: 0) {
                             ZStack(alignment: .topLeading) {
-                                Image(artwork.qr)
-                                    .frame(width: 236, height: 236)
-                                    .transition("none")
-                                    .accessibility(l10n("VoiceOver.Common.QRCode"), role: "image", value: address)
-                                Media("walletReceive:qrVisuals:" + address)
-                                    .frame(width: 236, height: 236)
-                                    .transition("none")
-                                    .accessibility(role: "none")
-                                Media("walletReceive:diamond:" + address)
-                                    .frame(width: 236, height: 236)
-                                    .transition("none")
-                                    .accessibility(role: "none")
+                                if art != nil {
+                                    ZStack(alignment: .topLeading) {
+                                        for b in range(0, 48) key b {
+                                            let delay = qrBatchDelay(b)
+                                            ReceiveQrPath(path: art.batches[b])
+                                                .frame(width: 236, height: 236)
+                                                .pixelSnap(false)
+                                                .transition("none")
+                                                .keyframes(opacity: reveal ? [0, 0, 1] : [], times: [0, delay / (delay + qrFade), 1], duration: delay + qrFade, curves: ["linear", "easeOut"])
+                                        }
+                                        for marker in slice(art.markers, 0, 3) key marker.id {
+                                            ZStack(alignment: .topLeading) {
+                                                ReceiveQrPath(path: marker.d)
+                                                    .frame(width: art.box, height: art.box)
+                                                    .pixelSnap(false)
+                                                    .keyframes(scale: reveal ? markerScaleValues() : [], times: markerScaleTimes(), duration: qrIntroDelay + 0.5, curve: "linear")
+                                            }.frame(width: art.box, height: art.box)
+                                                .margin(leading: marker.x, top: marker.y)
+                                                .pixelSnap(false)
+                                                .transition("none")
+                                                .keyframes(opacity: reveal ? [0, 0, 1] : [], times: [0, qrIntroDelay / (qrIntroDelay + qrFade), 1], duration: qrIntroDelay + qrFade, curves: ["linear", "easeOut"])
+                                        }
+                                    }.frame(width: 236, height: 236).pixelSnap(false).id("qrArtwork")
+                                    if diamondQr() {
+                                        Media("walletReceive:qrVisuals:" + address)
+                                            .frame(width: 236, height: 236)
+                                            .transition("none")
+                                            .accessibility(role: "none")
+                                        Media("walletReceive:diamond:" + address)
+                                            .playback(diamondPlayback(art.geometry))
+                                            .keyframes(params: reveal ? diamondIntro : nil, events: [["at": 1, "name": "settled", "args": []]], duration: diamondIntroDuration)
+                                            .snapshotSource("qrArtwork")
+                                            .frame(width: 236, height: 236)
+                                            .transition("none")
+                                            .accessibility(role: "none")
+                                    } else {
+                                        VStack(spacing: 0, alignment: .center) {
+                                            Picture(name: "icon.walletQrGram")
+                                                .contentMode("fit")
+                                                .frame(width: art.geometry.cutSide - 3, height: art.geometry.cutSide - 3)
+                                                .accessibility(role: "none")
+                                        }.frame(width: 236, height: 236).justify(.center).pixelSnap(false)
+                                    }
+                                }
                             }.frame(width: 236, height: 236)
+                                .accessibility(l10n("VoiceOver.Common.QRCode"), role: "image", value: address)
                         }.padding(leading: 10, top: 10).transition(reduceMotion ? "fade|none" : "none").animation(duration: 0.2, curve: "easeOut").id("qr")
                     } else {
                         VStack(spacing: 0, alignment: .center) {
-                            VStack(spacing: 0, alignment: .leading) {
-                                for r in range(0, rowCount) key r {
-                                    HStack(spacing: 0) {
-                                        for c in range(0, 3) key c {
-                                            let idx = r * 3 + c
-                                            if idx < groupCount {
-                                                HStack(spacing: 0) {
-                                                    Text(groups[idx])
-                                                        .font(size: 17, weight: "semibold")
-                                                        .monospaced()
-                                                        .color(idx % 2 == 0 ? "#000000" : "#8e8e93")
-                                                        .textAlign(.center)
-                                                        .transition("none")
-                                                        .accessibility(role: "none")
-                                                }.justify(.center).pixelCenter().frame(width: 64, height: 26)
-                                            }
-                                        }
-                                    }.frame(width: 192, height: 26)
-                                }
-                            }.frame(width: 192).accessibility(address, role: "staticText")
+                            AddressGrid(groups: groups).accessibility(address, role: "staticText")
                                 .transition(reduceMotion ? "fade|none" : "none").animation(duration: 0.2, curve: "easeOut").id("addressGrid")
                             Spacer().frame(height: 16)
-                            Text(l10n("Wallet.ReceiveController.AddressCopied"))
-                                .font(size: 14, weight: "semibold")
-                                .color("#087cff")
+                            TintedLabel(text: l10n("Wallet.ReceiveController.AddressCopied"), font: 14, ink: "#087cff", weight: "semibold")
                                 .textAlign(.center)
                                 .frame(maxWidth: 216)
                                 .transition(reduceMotion ? "fade" : "none").animation(duration: 0.2, curve: "easeOut")
@@ -145,15 +405,13 @@ ScrollView {
                         }
                         Spacer().frame(height: 16)
                     }.frame(width: 256, height: 288).pixelCenter("round")
-                }.frame(width: 256, height: 288).background("#ffffff").cornerRadius(20, curve: "continuous").clip().hardEdges()
+                }
                     .contentTransition(reduceMotion ? "" : "flipOrFade").id("card")
 
                 Spacer().frame(height: 44)
 
                 VStack(spacing: 0, alignment: .center) {
-                    Text(captionText)
-                        .font(size: 15)
-                        .color("#ffffff")
+                    TintedLabel(text: captionText, font: 15, ink: "#ffffff")
                         .textAlign(.center)
                         .id("caption")
                 }.padding(h: 30).fillWidth().pixelCenter("round")
@@ -161,20 +419,11 @@ ScrollView {
                 if isOwnWallet {
                     Spacer().frame(height: 26)
                     VStack(spacing: 0) {
-                        Button {
-                            Image("icon.walletReceiveBuy").accessibility(role: "none")
-                            Text(l10n("Wallet.ReceiveController.Buy"))
-                                .font(size: 17, weight: "semibold")
-                                .color("#087cff")
-                                .lineLimit(1)
-                                .accessibility(role: "none")
-                        }.spacing(10).justify(.center).pixelCenter()
-                            .frame(height: 52).fillWidth()
-                            .background("#ffffff").pressColor("#ebebeb")
-                            .pressScale(1.03).pressOpacity(1)
-                            .cornerRadius(26, curve: "continuous")
+                        let buyTitle = l10n("Wallet.ReceiveController.Buy")
+                        ReceiveBuyButton(title: buyTitle, loading: buying)
+                            .busy(buying)
                             .onTap { emit("buy") }
-                            .accessibility(l10n("Wallet.ReceiveController.Buy"), role: "button")
+                            .accessibility(buyTitle, role: "button")
                             .id("buy")
                     }.padding(h: 30).fillWidth()
                 }
@@ -184,16 +433,10 @@ ScrollView {
         }.fillWidth()
 
         VStack(spacing: 0) {
-            ImageButton(
-                image: "icon.walletReceiveClose",
-                width: 36,
-                height: 36,
-                scale: 1.03,
-                hardImage: true
-            ).glass(radius: 999, tint: "#ffffff", tintAlpha: 0.3, appearance: "light")
+            ReceiveCloseButton()
                 .onTap { emit("dismiss") }
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
                 .id("close")
         }.padding(leading: 16, top: 16)
-    }.gradient(colors: ["#0079ff", "#46b2ff", "#46b2ff", "#067eff"], angle: 90).fillWidth()
-}.background("receiveBackground").fillHeight()
+    }
+}

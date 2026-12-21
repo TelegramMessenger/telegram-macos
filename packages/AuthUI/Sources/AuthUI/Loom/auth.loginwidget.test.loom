@@ -1,0 +1,69 @@
+test "permission footer renders bot name literally even with markdown characters" {
+    set(
+        accountId: "a",
+        urlAuth: true,
+        reportsResult: true,
+        accounts: ["preferred": "a", "items": [["id": "a", "name": "Alice", "avatar": "account:a"]]],
+        prompt: ["domain": "example.com", "bot": "Example Bot", "avatar": "peer:101", "client": nil, "write": true, "phone": false, "codeFirst": false, "codes": nil]
+    )
+    expect(element("permissionFooter").exists)
+    expect(element("permissionFooter").text == "This permission will apply to Example Bot.")
+
+    set(prompt: ["domain": "example.com", "bot": "**Bold** [Link](url)", "avatar": "peer:101", "client": nil, "write": true, "phone": false, "codeFirst": false, "codes": nil])
+    expect(element("permissionFooter").text == "This permission will apply to **Bold** [Link](url).")
+
+    set(prompt: ["domain": "example.com", "bot": "", "avatar": "peer:101", "client": nil, "write": true, "phone": false, "codeFirst": false, "codes": nil])
+    expect(element("permissionFooter").text == "This permission will apply to .")
+
+    set(prompt: ["domain": "example.com", "bot": "Бот 🤖 & Co.", "avatar": "peer:101", "client": nil, "write": true, "phone": false, "codeFirst": false, "codes": nil])
+    expect(element("permissionFooter").text == "This permission will apply to Бот 🤖 & Co..")
+}
+
+test "match codes hide login until chosen and toggling allow messages updates state" {
+    set(
+        accountId: "a",
+        urlAuth: true,
+        reportsResult: true,
+        accounts: ["preferred": "a", "items": [["id": "a", "name": "Alice", "avatar": "account:a"], ["id": "b", "name": "Bob", "avatar": "account:b"]]],
+        prompt: ["domain": "example.com", "bot": "Example Bot", "avatar": "peer:101", "client": nil, "write": true, "phone": false, "codeFirst": false, "codes": ["21", "38"]]
+    )
+    expect(!element("login").exists)
+    expect(element("code-0").exists && element("code-1").exists)
+    tap("code-1")
+    expect(state("code") == "38")
+    expect(element("login").exists)
+    expect(element("allowMessages").exists)
+    tap("allowMessages")
+    expect(state("allowMessages") == true)
+    tap("login")
+    expectCall("loginWidget.accept", args: ["a", true, false, "38"], count: 1)
+}
+
+test "phone consent bolds the site and the number and keeps their markdown literal" {
+    expect(phoneConsentRuns("example.com", "+1 415 555 0100") == [["text": "example.com", "bold": true], ["text": " wants to access your phone number ", "bold": false], ["text": "+1 415 555 0100", "bold": true], ["text": ".\n\nAllow access?", "bold": false]])
+    expect(phoneConsentRuns("**x** [y](z)", "")[0] == ["text": "**x** [y](z)", "bold": true])
+}
+
+test "phone consent asks before accepting and shares only on allow" {
+    set(
+        accountId: "a",
+        urlAuth: true,
+        accounts: ["preferred": "a", "items": [["id": "a", "name": "Alice", "phone": "", "avatar": "account:a"]]],
+        prompt: ["domain": "example.com", "bot": "Example Bot", "avatar": "peer:101", "client": nil, "write": false, "phone": true, "codeFirst": false, "codes": nil]
+    )
+    expect(accountPhone("a") == "")
+    tap("login")
+    expectCall("ui.ask", count: 1)
+    expect(state("request") == nil)
+    set(askingPhone: true)
+    handle("phoneConsent", args: [true])
+    expect(state("askingPhone") == false)
+    expectCall("loginWidget.accept", args: ["a", false, true, nil], count: 1)
+}
+
+test "codes with an animated emoji show it and the others keep their digits" {
+    scenario("emojiCodes")
+    expect(element("code-0").exists && element("code-1").exists && element("code-2").exists)
+    expect(contains(element("code-1").text, "34"))
+    expect(!contains(element("code-0").text, "12"))
+}

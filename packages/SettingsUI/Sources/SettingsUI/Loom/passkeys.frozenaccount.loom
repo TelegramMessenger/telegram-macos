@@ -1,0 +1,44 @@
+meta presentation = "modal"
+meta button = "FreezeAccount.OK"
+meta returnKey = "primary"
+meta analytics = "app.frozen_account"
+
+import account
+import app
+import navigate
+import ui
+
+state deadline = 0 from account.config("freeze_until_date")
+state appealURL = "" from account.config("freeze_appeal_url")
+
+on primary() {
+    navigate.url(appealLink())
+    ui.done()
+}
+
+on link(url) { if url == "appeal" { emit("primary") } }
+
+func appealLink() = str(appealURL ?? "") == "" ? "https://t.me/spambot" : str(appealURL)
+func deadlineText() = (deadline ?? 0) > 0 ? app.fullDate(deadline) : ""
+func appealText() = deadlineText() == "" ? l10n("FreezeAccount.Option3.NoDeadline") : l10n("FreezeAccount.Option3.Text", deadlineText())
+
+InfoSheet(bottom: 35, blocks: [
+    ["kind": "header"],
+    ["kind": "options", "id": "options", "spacing": 15, "gap": 15, "options": [
+        ["id": "violation", "image": "theme:Icon_FreezeAccount_Option1:accent", "title": l10n("FreezeAccount.Option1.Title"), "text": l10n("FreezeAccount.Option1.Text"), "selectable": true],
+        ["id": "read-only", "image": "theme:Icon_FreezeAccount_Option2:accent", "title": l10n("FreezeAccount.Option2.Title"), "text": l10n("FreezeAccount.Option2.Text"), "selectable": true],
+        ["id": "appeal", "image": "theme:Icon_FreezeAccount_Option3:accent", "title": l10n("FreezeAccount.Option3.Title"), "text": appealText(), "selectable": true, "links": true]
+    ]]
+]) {
+    slot custom(b) {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 15, alignment: .center) {
+                Media("lottie:freeze_duck").frame(width: 100, height: 100)
+                Label(text: l10n("FreezeAccount.Title"), role: .title).textAlign(.center)
+            }.padding(h: pageInset, top: 20).fillWidth().pixelCenter("round")
+            //TODOLOOM(K-004) Match the legacy interactive liquid glass close button.
+            ModalChromeButton(image: "icon.glassClose").margin(top: 10, leading: 10)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { ui.done() }
+        }.frame(height: 165).fillWidth().id("header")
+    }
+}

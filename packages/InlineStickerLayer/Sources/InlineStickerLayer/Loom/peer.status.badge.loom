@@ -1,0 +1,18 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state badge = null
+
+func badgeLabel(value) = value == "scam" ? l10n("VoiceOver.Common.Scam")
+    : value == "fake" ? l10n("VoiceOver.Common.Fake")
+    : value == "verified" ? l10n("VoiceOver.Common.Verified")
+    : value == "emojiStatus" ? l10n("VoiceOver.Common.EmojiStatus")
+    : value == "premium" ? l10n("VoiceOver.Common.Premium") : ""
+
+ZStack(alignment: .topLeading) {
+    if badge {
+        let label = badgeLabel(badge.label)
+        Media("statusArtwork").frame(width: badge.width, height: badge.height)
+            .accessibility(label, role: label == "" ? "none" : "button").id("statusArtwork")
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

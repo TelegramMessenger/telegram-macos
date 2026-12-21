@@ -1,0 +1,1095 @@
+{
+  "width": 360,
+  "height": 500,
+  "scenarios": {
+    "pending": {
+      "state": {
+        "head": {
+          "animated": false,
+          "author": {
+            "dateLabel": "",
+            "h": 32,
+            "label": "Alice",
+            "value": "5 minutes ago",
+            "w": 242,
+            "x": 12,
+            "y": 16
+          },
+          "avatar": "peer:1",
+          "byline": {
+            "on": false,
+            "w": 0,
+            "nameH": 13,
+            "spans": [
+              {
+                "text": ""
+              }
+            ],
+            "avatar": ""
+          },
+          "date": {
+            "h": 13,
+            "press": false,
+            "spans": [
+              {
+                "text": "5 minutes ago",
+                "size": 11,
+                "weight": "medium",
+                "color": "white@0.8"
+              }
+            ],
+            "w": 80,
+            "limit": 240
+          },
+          "live": {
+            "h": 0,
+            "on": false,
+            "w": 0
+          },
+          "more": {
+            "on": true,
+            "x": 310,
+            "y": 15
+          },
+          "muted": {
+            "h": 0,
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "privacy": {
+            "h": 0,
+            "kind": "",
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "repost": {
+            "avatar": "",
+            "iconH": 0,
+            "iconW": 0,
+            "on": false,
+            "w": 0
+          },
+          "ring": "",
+          "title": {
+            "bot": false,
+            "h": 17,
+            "spans": [
+              {
+                "text": "Alice",
+                "size": 14,
+                "weight": "medium",
+                "color": "white"
+              }
+            ],
+            "limit": 240
+          },
+          "visible": true
+        },
+        "menuPending": true
+      }
+    },
+    "error": {
+      "state": {
+        "head": {
+          "animated": false,
+          "author": {
+            "dateLabel": "",
+            "h": 32,
+            "label": "Alice",
+            "value": "5 minutes ago",
+            "w": 242,
+            "x": 12,
+            "y": 16
+          },
+          "avatar": "peer:1",
+          "byline": {
+            "on": false,
+            "w": 0,
+            "nameH": 13,
+            "spans": [
+              {
+                "text": ""
+              }
+            ],
+            "avatar": ""
+          },
+          "date": {
+            "h": 13,
+            "press": false,
+            "spans": [
+              {
+                "text": "5 minutes ago",
+                "size": 11,
+                "weight": "medium",
+                "color": "white@0.8"
+              }
+            ],
+            "w": 80,
+            "limit": 240
+          },
+          "live": {
+            "h": 0,
+            "on": false,
+            "w": 0
+          },
+          "more": {
+            "on": true,
+            "x": 310,
+            "y": 15
+          },
+          "muted": {
+            "h": 0,
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "privacy": {
+            "h": 0,
+            "kind": "",
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "repost": {
+            "avatar": "",
+            "iconH": 0,
+            "iconW": 0,
+            "on": false,
+            "w": 0
+          },
+          "ring": "",
+          "title": {
+            "bot": false,
+            "h": 17,
+            "spans": [
+              {
+                "text": "Alice",
+                "size": 14,
+                "weight": "medium",
+                "color": "white"
+              }
+            ],
+            "limit": 240
+          },
+          "visible": true
+        }
+      }
+    },
+    "done": {
+      "state": {
+        "head": {
+          "animated": false,
+          "author": {
+            "dateLabel": "",
+            "h": 32,
+            "label": "Alice",
+            "value": "5 minutes ago",
+            "w": 242,
+            "x": 12,
+            "y": 16
+          },
+          "avatar": "peer:1",
+          "byline": {
+            "on": false,
+            "w": 0,
+            "nameH": 13,
+            "spans": [
+              {
+                "text": ""
+              }
+            ],
+            "avatar": ""
+          },
+          "date": {
+            "h": 13,
+            "press": false,
+            "spans": [
+              {
+                "text": "5 minutes ago",
+                "size": 11,
+                "weight": "medium",
+                "color": "white@0.8"
+              }
+            ],
+            "w": 80,
+            "limit": 240
+          },
+          "live": {
+            "h": 0,
+            "on": false,
+            "w": 0
+          },
+          "more": {
+            "on": true,
+            "x": 310,
+            "y": 15
+          },
+          "muted": {
+            "h": 0,
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "privacy": {
+            "h": 0,
+            "kind": "",
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "repost": {
+            "avatar": "",
+            "iconH": 0,
+            "iconW": 0,
+            "on": false,
+            "w": 0
+          },
+          "ring": "",
+          "title": {
+            "bot": false,
+            "h": 17,
+            "spans": [
+              {
+                "text": "Alice",
+                "size": 14,
+                "weight": "medium",
+                "color": "white"
+              }
+            ],
+            "limit": 240
+          },
+          "visible": true
+        }
+      }
+    },
+    "progress": {
+      "state": {
+        "head": {
+          "animated": false,
+          "author": {
+            "dateLabel": "",
+            "h": 32,
+            "label": "Alice",
+            "value": "5 minutes ago",
+            "w": 242,
+            "x": 12,
+            "y": 16
+          },
+          "avatar": "peer:1",
+          "byline": {
+            "on": false,
+            "w": 0,
+            "nameH": 13,
+            "spans": [
+              {
+                "text": ""
+              }
+            ],
+            "avatar": ""
+          },
+          "date": {
+            "h": 13,
+            "press": false,
+            "spans": [
+              {
+                "text": "5 minutes ago",
+                "size": 11,
+                "weight": "medium",
+                "color": "white@0.8"
+              }
+            ],
+            "w": 80,
+            "limit": 240
+          },
+          "live": {
+            "h": 0,
+            "on": false,
+            "w": 0
+          },
+          "more": {
+            "on": true,
+            "x": 310,
+            "y": 15
+          },
+          "muted": {
+            "on": true,
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0
+          },
+          "privacy": {
+            "h": 0,
+            "kind": "",
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "repost": {
+            "avatar": "",
+            "iconH": 0,
+            "iconW": 0,
+            "on": false,
+            "w": 0
+          },
+          "ring": "#3D9BFF",
+          "title": {
+            "bot": false,
+            "h": 17,
+            "spans": [
+              {
+                "text": "Alice",
+                "size": 14,
+                "weight": "medium",
+                "color": "white"
+              }
+            ],
+            "limit": 240
+          },
+          "visible": true
+        },
+        "bar": {
+          "count": 5,
+          "selected": 2,
+          "seekable": false,
+          "value": 0.4
+        },
+        "shade": {
+          "hasPrev": true,
+          "hasNext": true
+        },
+        "pressSide": "next",
+        "mute": {
+          "noSound": false,
+          "silent": true
+        },
+        "height": 500
+      }
+    },
+    "seekable": {
+      "state": {
+        "head": {
+          "animated": false,
+          "author": {
+            "dateLabel": "",
+            "h": 32,
+            "label": "Alice",
+            "value": "5 minutes ago",
+            "w": 242,
+            "x": 12,
+            "y": 16
+          },
+          "avatar": "peer:1",
+          "byline": {
+            "on": false,
+            "w": 0,
+            "nameH": 13,
+            "spans": [
+              {
+                "text": ""
+              }
+            ],
+            "avatar": ""
+          },
+          "date": {
+            "h": 13,
+            "press": false,
+            "spans": [
+              {
+                "text": "5 minutes ago",
+                "size": 11,
+                "weight": "medium",
+                "color": "white@0.8"
+              }
+            ],
+            "w": 80,
+            "limit": 240
+          },
+          "live": {
+            "h": 0,
+            "on": false,
+            "w": 0
+          },
+          "more": {
+            "on": true,
+            "x": 310,
+            "y": 15
+          },
+          "muted": {
+            "h": 0,
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "privacy": {
+            "h": 0,
+            "kind": "",
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "repost": {
+            "avatar": "",
+            "iconH": 0,
+            "iconW": 0,
+            "on": false,
+            "w": 0
+          },
+          "ring": "",
+          "title": {
+            "bot": false,
+            "h": 17,
+            "spans": [
+              {
+                "text": "Alice",
+                "size": 14,
+                "weight": "medium",
+                "color": "white"
+              }
+            ],
+            "limit": 240
+          },
+          "visible": true
+        },
+        "bar": {
+          "count": 3,
+          "selected": 1,
+          "seekable": true,
+          "value": 0.6
+        },
+        "shade": {
+          "hasPrev": true,
+          "hasNext": true
+        },
+        "pressSide": "prev",
+        "pause": {
+          "shown": true,
+          "animated": false
+        },
+        "height": 500
+      }
+    },
+    "caption": {
+      "state": {
+        "head": {
+          "animated": false,
+          "author": {
+            "dateLabel": "",
+            "h": 32,
+            "label": "Alice",
+            "value": "5 minutes ago",
+            "w": 242,
+            "x": 12,
+            "y": 16
+          },
+          "avatar": "peer:1",
+          "byline": {
+            "on": false,
+            "w": 0,
+            "nameH": 13,
+            "spans": [
+              {
+                "text": ""
+              }
+            ],
+            "avatar": ""
+          },
+          "date": {
+            "h": 13,
+            "press": false,
+            "spans": [
+              {
+                "text": "5 minutes ago",
+                "size": 11,
+                "weight": "medium",
+                "color": "white@0.8"
+              }
+            ],
+            "w": 80,
+            "limit": 240
+          },
+          "live": {
+            "h": 0,
+            "on": false,
+            "w": 0
+          },
+          "more": {
+            "on": true,
+            "x": 310,
+            "y": 15
+          },
+          "muted": {
+            "h": 0,
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "privacy": {
+            "h": 0,
+            "kind": "",
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "repost": {
+            "avatar": "",
+            "iconH": 0,
+            "iconW": 0,
+            "on": false,
+            "w": 0
+          },
+          "ring": "",
+          "title": {
+            "bot": false,
+            "h": 17,
+            "spans": [
+              {
+                "text": "Alice",
+                "size": 14,
+                "weight": "medium",
+                "color": "white"
+              }
+            ],
+            "limit": 240
+          },
+          "visible": true
+        },
+        "cap": {
+          "on": true,
+          "h": 54,
+          "revealed": false,
+          "animated": false,
+          "repost": {
+            "on": true,
+            "tall": true,
+            "nameWidth": 80,
+            "textWidth": 120,
+            "border": true,
+            "dash": "dash",
+            "icon": "",
+            "iw": 0,
+            "ih": 0,
+            "ix": 0,
+            "iy": 0,
+            "nameSpans": [
+              {
+                "text": "Bob",
+                "color": "#ffffff",
+                "size": 13
+              }
+            ],
+            "textOn": true,
+            "textSpans": [
+              {
+                "text": "Original story",
+                "color": "#ffffffcc",
+                "size": 12
+              }
+            ],
+            "textHeight": 14,
+            "label": "Bob"
+          },
+          "overflows": true,
+          "serial": 1,
+          "appear": false,
+          "textW": 336,
+          "textH": 34,
+          "text": [
+            {
+              "text": "The view from the ridge at sunrise was worth every step of the climb. We camped by the…",
+              "color": "#ffffff",
+              "size": 13,
+              "weight": "regular"
+            }
+          ],
+          "spoken": "The view from the ridge at sunrise was worth every step of the climb. We camped by the…",
+          "headers": [],
+          "more": {
+            "text": [
+              {
+                "text": "Show more",
+                "color": "#ffffff",
+                "size": 13,
+                "weight": "bold"
+              }
+            ],
+            "w": 80,
+            "h": 16
+          }
+        },
+        "music": {
+          "on": true,
+          "iconW": 12,
+          "iconH": 12,
+          "titleW": 60,
+          "artist": true,
+          "dotW": 8,
+          "artistW": 50,
+          "titleSpans": [
+            {
+              "text": "Song",
+              "color": "#ffffff",
+              "size": 12
+            }
+          ],
+          "titleH": 14,
+          "dotSpans": [
+            {
+              "text": " · ",
+              "color": "#ffffff",
+              "size": 12
+            }
+          ],
+          "dotH": 14,
+          "artistSpans": [
+            {
+              "text": "Artist",
+              "color": "#ffffffcc",
+              "size": 12
+            }
+          ],
+          "artistH": 14,
+          "title": "Song",
+          "artistName": "Artist"
+        },
+        "height": 500
+      }
+    },
+    "captionRevealed": {
+      "state": {
+        "head": {
+          "animated": false,
+          "author": {
+            "dateLabel": "",
+            "h": 32,
+            "label": "Alice",
+            "value": "5 minutes ago",
+            "w": 242,
+            "x": 12,
+            "y": 16
+          },
+          "avatar": "peer:1",
+          "byline": {
+            "on": false,
+            "w": 0,
+            "nameH": 13,
+            "spans": [
+              {
+                "text": ""
+              }
+            ],
+            "avatar": ""
+          },
+          "date": {
+            "h": 13,
+            "press": false,
+            "spans": [
+              {
+                "text": "5 minutes ago",
+                "size": 11,
+                "weight": "medium",
+                "color": "white@0.8"
+              }
+            ],
+            "w": 80,
+            "limit": 240
+          },
+          "live": {
+            "h": 0,
+            "on": false,
+            "w": 0
+          },
+          "more": {
+            "on": true,
+            "x": 310,
+            "y": 15
+          },
+          "muted": {
+            "h": 0,
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "privacy": {
+            "h": 0,
+            "kind": "",
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "repost": {
+            "avatar": "",
+            "iconH": 0,
+            "iconW": 0,
+            "on": false,
+            "w": 0
+          },
+          "ring": "",
+          "title": {
+            "bot": false,
+            "h": 17,
+            "spans": [
+              {
+                "text": "Alice",
+                "size": 14,
+                "weight": "medium",
+                "color": "white"
+              }
+            ],
+            "limit": 240
+          },
+          "visible": true
+        },
+        "cap": {
+          "on": true,
+          "h": 72,
+          "revealed": true,
+          "animated": false,
+          "repost": {
+            "on": true,
+            "tall": false,
+            "nameWidth": 80,
+            "textWidth": 120,
+            "border": true,
+            "dash": "dash",
+            "icon": "",
+            "iw": 0,
+            "ih": 0,
+            "ix": 0,
+            "iy": 0,
+            "nameSpans": [
+              {
+                "text": "Bob",
+                "color": "#ffffff",
+                "size": 13
+              }
+            ],
+            "textOn": false,
+            "textSpans": [
+              {
+                "text": "Original story",
+                "color": "#ffffffcc",
+                "size": 12
+              }
+            ],
+            "textHeight": 14,
+            "label": "Bob"
+          },
+          "overflows": true,
+          "serial": 1,
+          "appear": false,
+          "textW": 336,
+          "textH": 52,
+          "text": [
+            {
+              "text": "The view from the ridge at sunrise was worth every step of the climb. We camped by the lake, watched the stars and woke up to a valley full of fog.",
+              "color": "#ffffff",
+              "size": 13,
+              "weight": "regular"
+            }
+          ],
+          "spoken": "The view from the ridge at sunrise was worth every step of the climb. We camped by the lake, watched the stars and woke up to a valley full of fog.",
+          "headers": [],
+          "more": null
+        },
+        "music": {
+          "on": true,
+          "iconW": 12,
+          "iconH": 12,
+          "titleW": 60,
+          "artist": false,
+          "dotW": 8,
+          "artistW": 50,
+          "titleSpans": [
+            {
+              "text": "Song",
+              "color": "#ffffff",
+              "size": 12
+            }
+          ],
+          "titleH": 14,
+          "dotSpans": [
+            {
+              "text": " · ",
+              "color": "#ffffff",
+              "size": 12
+            }
+          ],
+          "dotH": 14,
+          "artistSpans": [
+            {
+              "text": "Artist",
+              "color": "#ffffffcc",
+              "size": 12
+            }
+          ],
+          "artistH": 14,
+          "title": "Song",
+          "artistName": "Artist"
+        },
+        "height": 500
+      }
+    },
+    "areas": {
+      "state": {
+        "head": {
+          "animated": false,
+          "author": {
+            "dateLabel": "",
+            "h": 32,
+            "label": "Alice",
+            "value": "5 minutes ago",
+            "w": 242,
+            "x": 12,
+            "y": 16
+          },
+          "avatar": "peer:1",
+          "byline": {
+            "on": false,
+            "w": 0,
+            "nameH": 13,
+            "spans": [
+              {
+                "text": ""
+              }
+            ],
+            "avatar": ""
+          },
+          "date": {
+            "h": 13,
+            "press": false,
+            "spans": [
+              {
+                "text": "5 minutes ago",
+                "size": 11,
+                "weight": "medium",
+                "color": "white@0.8"
+              }
+            ],
+            "w": 80,
+            "limit": 240
+          },
+          "live": {
+            "h": 0,
+            "on": false,
+            "w": 0
+          },
+          "more": {
+            "on": true,
+            "x": 310,
+            "y": 15
+          },
+          "muted": {
+            "h": 0,
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "privacy": {
+            "h": 0,
+            "kind": "",
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "repost": {
+            "avatar": "",
+            "iconH": 0,
+            "iconW": 0,
+            "on": false,
+            "w": 0
+          },
+          "ring": "",
+          "title": {
+            "bot": false,
+            "h": 17,
+            "spans": [
+              {
+                "text": "Alice",
+                "size": 14,
+                "weight": "medium",
+                "color": "white"
+              }
+            ],
+            "limit": 240
+          },
+          "visible": true
+        },
+        "areas": {
+          "animated": false,
+          "items": [
+            {
+              "x": 40,
+              "y": 120,
+              "w": 70,
+              "h": 70,
+              "rotation": 15,
+              "kind": "reaction",
+              "index": 0,
+              "id": "area",
+              "sticker": "inlineSticker",
+              "count": 1200,
+              "flipped": true,
+              "dark": true
+            },
+            {
+              "x": 160,
+              "y": 200,
+              "w": 120,
+              "h": 40,
+              "rotation": -10,
+              "tx": 60,
+              "ty": 10,
+              "kind": "weather",
+              "index": 1,
+              "id": "weather",
+              "sticker": "",
+              "emoji": "☀️",
+              "color": "#FFCC00",
+              "spans": [
+                {
+                  "text": "18°",
+                  "color": "#000000",
+                  "size": 17
+                }
+              ],
+              "cornerRadius": null
+            },
+            {
+              "x": 100,
+              "y": 300,
+              "w": 140,
+              "h": 44,
+              "rotation": 0,
+              "tx": 64,
+              "ty": 12,
+              "kind": "weather",
+              "index": 2,
+              "id": "weather2",
+              "sticker": "",
+              "emoji": "🌧",
+              "color": "#335577",
+              "spans": [
+                {
+                  "text": "9°",
+                  "color": "#ffffff",
+                  "size": 17
+                }
+              ],
+              "cornerRadius": 20
+            }
+          ]
+        },
+        "height": 500
+      }
+    },
+    "unsupported": {
+      "state": {
+        "head": {
+          "animated": false,
+          "author": {
+            "dateLabel": "",
+            "h": 32,
+            "label": "Alice",
+            "value": "5 minutes ago",
+            "w": 242,
+            "x": 12,
+            "y": 16
+          },
+          "avatar": "peer:1",
+          "byline": {
+            "on": false,
+            "w": 0,
+            "nameH": 13,
+            "spans": [
+              {
+                "text": ""
+              }
+            ],
+            "avatar": ""
+          },
+          "date": {
+            "h": 13,
+            "press": false,
+            "spans": [
+              {
+                "text": "5 minutes ago",
+                "size": 11,
+                "weight": "medium",
+                "color": "white@0.8"
+              }
+            ],
+            "w": 80,
+            "limit": 240
+          },
+          "live": {
+            "h": 0,
+            "on": false,
+            "w": 0
+          },
+          "more": {
+            "on": true,
+            "x": 310,
+            "y": 15
+          },
+          "muted": {
+            "h": 0,
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "privacy": {
+            "h": 0,
+            "kind": "",
+            "on": false,
+            "w": 0,
+            "x": 0,
+            "y": 0
+          },
+          "repost": {
+            "avatar": "",
+            "iconH": 0,
+            "iconW": 0,
+            "on": false,
+            "w": 0
+          },
+          "ring": "",
+          "title": {
+            "bot": false,
+            "h": 17,
+            "spans": [
+              {
+                "text": "Alice",
+                "size": 14,
+                "weight": "medium",
+                "color": "white"
+              }
+            ],
+            "limit": 240
+          },
+          "visible": true
+        },
+        "menuPending": true,
+        "unsupported": true
+      }
+    }
+  }
+}

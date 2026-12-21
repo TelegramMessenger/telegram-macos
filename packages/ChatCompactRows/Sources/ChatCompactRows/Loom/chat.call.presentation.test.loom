@@ -1,0 +1,75 @@
+test "outgoing voice calls show the short duration and green arrow" {
+    handle("present", args: [["outgoing": true, "bubbled": true, "duration": 59]])
+    expect(state("plan").title == "Outgoing Call")
+    expect(state("plan").subtitle == "59 sec")
+    expect(state("plan").button.icon == "Icon_callNavigationHeader")
+    expect(state("plan").button.color == "textBubbleOutgoing")
+    expect(state("plan").arrow.icon == "Icon_MessageCallOutgoing")
+    expect(state("plan").arrow.color == "greenBubbleOutgoing")
+    expect(state("plan").canCall)
+}
+
+test "incoming video duration is truncated to complete minutes and uses the list palette" {
+    handle("present", args: [["outgoing": false, "incoming": true, "video": true, "duration": 119]])
+    expect(state("plan").title == "Incoming Video Call")
+    expect(state("plan").subtitle == "1 min")
+    expect(state("plan").button.icon == "Icon_VideoCall")
+    expect(state("plan").button.color == "accentIcon")
+    expect(state("plan").arrow.icon == "Icon_MessageCallOutgoing")
+    expect(state("plan").arrow.color == "greenUI")
+}
+
+test "missing or nonpositive phone duration chooses the directional failure state" {
+    handle("present", args: [["outgoing": false, "incoming": true, "bubbled": true]])
+    expect(state("plan").subtitle == "Missed")
+    expect(state("plan").button.color == "textBubbleIncoming")
+    expect(state("plan").arrow.icon == "Icon_MessageCallIncoming")
+    expect(state("plan").arrow.color == "redBubbleIncoming")
+    handle("present", args: [["outgoing": true, "duration": 0]])
+    expect(state("plan").subtitle == "Canceled")
+    expect(state("plan").arrow.icon == "Icon_MessageCallOutgoing")
+    expect(state("plan").arrow.color == "redUI")
+    handle("present", args: [["outgoing": true, "bubbled": true, "duration": -1]])
+    expect(state("plan").arrow.color == "redBubbleOutgoing")
+    expect(state("plan").canCall)
+}
+
+test "active invitations keep the action at the exact missed threshold" {
+    handle("present", args: [["group": true, "incoming": true, "timestamp": 70, "now": 100, "missedTimeout": 30]])
+    expect(state("plan").title == "Incoming Group Call")
+    expect(state("plan").subtitle == "Incoming Call")
+    expect(state("plan").canCall)
+    handle("present", args: [["group": true, "outgoing": true, "timestamp": 95, "now": 100, "missedTimeout": 5]])
+    expect(state("plan").title == "Outgoing Group Call")
+    expect(state("plan").subtitle == "Outgoing Call")
+    expect(state("plan").canCall)
+}
+
+test "group notices preserve declined, stale, and ended precedence" {
+    handle("present", args: [["group": true, "outgoing": true, "missed": true, "timestamp": 69, "now": 100, "missedTimeout": 30, "duration": 60]])
+    expect(state("plan").title == "Declined Group Call")
+    expect(state("plan").subtitle == "Outgoing Call, 1 min")
+    expect(!state("plan").canCall)
+    handle("present", args: [["group": true, "timestamp": 69, "now": 100, "missedTimeout": 30, "duration": 0]])
+    expect(state("plan").title == "Missed Group Call")
+    expect(state("plan").subtitle == "Incoming Call, 0 sec")
+    expect(!state("plan").canCall)
+    handle("present", args: [["group": true, "incoming": true, "timestamp": 70, "now": 100, "missedTimeout": 30, "duration": 10]])
+    expect(state("plan").title == "Cancelled Group Call")
+    expect(state("plan").subtitle == "Incoming Call, 10 sec")
+    expect(!state("plan").canCall)
+}
+
+test "call card retains measured offsets and legacy arrow positioning" {
+    handle("metrics")
+    expect(state("layout") == ["textX": 46, "height": 36, "arrowBottom": 4, "arrowGap": 4, "lineGap": 3])
+    handle("direction", args: [false, false, true, true])
+    expect(state("arrow").icon == "Icon_MessageCallOutgoing")
+    expect(state("arrow").color == "greenBubbleOutgoing")
+}
+
+test "Call text carries the title and duration typography into measurement" {
+    handle("present", args: [["incoming": true, "duration": 119]])
+    expect(plan.titleSpans == [["text": plan.title, "size": 13, "weight": "medium"]])
+    expect(plan.subtitleSpans == [["text": plan.subtitle, "size": 13, "weight": "regular"]])
+}

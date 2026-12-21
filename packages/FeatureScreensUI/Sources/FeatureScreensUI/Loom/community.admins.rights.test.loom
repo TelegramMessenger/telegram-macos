@@ -1,0 +1,26 @@
+test "changing one permission preserves the rest" {
+    handle("toggle", args: ["addAdmins"])
+    handle("toggle", args: ["changeInfo"])
+    handle("primary")
+    expectCall("peers.setCommunityAdmin", args: ["42", "7", ["changeInfo": false, "manageLinkedPeers": false, "banUsers": true, "addAdmins": false]], count: 1)
+}
+
+test "the creator cannot be dismissed" {
+    scenario("creator")
+    handle("dismissConfirmed")
+    handle("primary")
+    expectCall("peers.setCommunityAdmin", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "admin failures are localized in the document" {
+    expect(adminError("notMember") == "Channel.Admins.Promote.UnmemberAdminError")
+    expect(adminError("blocked") == "Group.ErrorAddBlocked")
+    expect(adminError("notMutual") == "GroupInfo.AddUserLeftError")
+    expect(adminError("memberLimit") == "Channel.ErrorAddTooMuch")
+    expect(adminError("botUnsupported") == "Channel.BotDoesntSupportGroups")
+    expect(adminError("botLimit") == "Channel.TooMuchBots")
+    expect(adminError("channelLimit") == "Invite.ChannelsTooMuch")
+    expect(adminError("kicked") == "Channel.AddAdminKickedError")
+    expect(adminError("failed") == "Channel.Admins.AddAdminError")
+}

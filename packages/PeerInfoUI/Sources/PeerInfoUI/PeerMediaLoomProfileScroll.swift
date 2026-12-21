@@ -1,22 +1,18 @@
 import Cocoa
 import InputDataUI
-import InlineStickerLayer
-import TGUIKit
+import LoomAppKit; import Colors
 
 final class PeerMediaLoomProfileScroll {
-    private var observations: [ObjectIdentifier: [NSObjectProtocol]] = [:]
-    private var scrollObservations: [ObjectIdentifier: () -> Void] = [:]
+    private var observations: [ObjectIdentifier: () -> Void] = [:]
     var headerOverflow: CGFloat?
 
+    var tabsHeight = PeerMediaLoomTabsBar.tabsHeight + PeerMediaLoomTabsBar.contentTabsInset * 2
     private var pageLayout: PeerMediaProfilePageLayout {
-        PeerMediaProfilePageLayout(headerOverflow: headerOverflow, tabsHeight: GlassTabsView.height + PeerMediaLoomTabsBar.contentTabsInset * 2)
+        PeerMediaProfilePageLayout(headerOverflow: headerOverflow, tabsHeight: tabsHeight)
     }
 
     deinit {
-        for tokens in observations.values {
-            for token in tokens { NotificationCenter.default.removeObserver(token) }
-        }
-        for cancel in scrollObservations.values { cancel() }
+        for cancel in observations.values { cancel() }
     }
 
     func prepareInitialInsets(_ screen: LoomScreenController) {
@@ -25,7 +21,7 @@ final class PeerMediaLoomProfileScroll {
         screen.pageInsets = insets
     }
 
-    func prepare(_ view: NSView, table: PageScrollable) {
+    func prepare(_ view: NSView, table: LoomScreenController) {
         let inset = pageLayout.topInset
         let previous = table.pageInsets
         if previous.top != inset {
@@ -42,13 +38,15 @@ final class PeerMediaLoomProfileScroll {
                 guard let view, let table else { return }
                 self?.updateMask(view, table: table)
             }
-            observations[key] = [frame]
-            scrollObservations[key] = cancel
+            observations[key] = {
+                NotificationCenter.default.removeObserver(frame)
+                cancel()
+            }
         }
         updateMask(view, table: table)
     }
 
-    private func updateMask(_ view: NSView, table: PageScrollable) {
+    private func updateMask(_ view: NSView, table: LoomScreenController) {
         guard let layer = view.layer else { return }
         guard let top = pageLayout.maskTop(scrollOffset: table.pageOffset.y, blurEnabled: System.blurEnabled) else {
             if layer.mask != nil { layer.mask = nil }

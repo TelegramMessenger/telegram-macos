@@ -1,6 +1,6 @@
 import Cocoa
 
-public enum StoryStripScrollRoute: Equatable {
+enum StoryStripScrollRoute: Equatable {
     case forward
     case native
     case scrollHorizontally(CGFloat)
@@ -8,8 +8,8 @@ public enum StoryStripScrollRoute: Equatable {
     case ignore
 }
 
-public struct StoryStripScrollRouter {
-    public private(set) var axis: StoryRevealAxis?
+struct StoryStripScrollRouter {
+    private(set) var axis: StoryRevealAxis?
     private var nativeUntil: Double = -.greatestFiniteMagnitude
     private var ownsGesture = false
     private var composePull: ComposePull?
@@ -22,18 +22,18 @@ public struct StoryStripScrollRouter {
     private static let composeReleaseDistance: CGFloat = 70
     static let composeOpenDistance: CGFloat = 85
 
-    public static let nativeTail: Double = 0.3
-    public static let wheelLineWidth: CGFloat = 10
+    static let nativeTail: Double = 0.3
+    static let wheelLineWidth: CGFloat = 10
 
-    public init() {
+    init() {
     }
 
-    public static func wheelOffset(current: CGFloat, delta: CGFloat, limit: CGFloat) -> CGFloat? {
+    static func wheelOffset(current: CGFloat, delta: CGFloat, limit: CGFloat) -> CGFloat? {
         let target = min(max(0, current - delta * StoryStripScrollRouter.wheelLineWidth), max(0, limit))
         return target == current ? nil : target
     }
 
-    public mutating func route(phase: NSEvent.Phase, momentumPhase: NSEvent.Phase, dx: CGFloat, dy: CGFloat, precise: Bool, expanded: Bool, time: Double, composeAtLeadingEdge: Bool = false) -> StoryStripScrollRoute {
+    mutating func route(phase: NSEvent.Phase, momentumPhase: NSEvent.Phase, dx: CGFloat, dy: CGFloat, precise: Bool, expanded: Bool, time: Double, composeAtLeadingEdge: Bool = false) -> StoryStripScrollRoute {
         let route = self.decide(phase: phase, momentumPhase: momentumPhase, dx: dx, dy: dy, precise: precise, expanded: expanded, time: time)
         if phase == .ended || phase == .cancelled {
             self.ownsGesture = false

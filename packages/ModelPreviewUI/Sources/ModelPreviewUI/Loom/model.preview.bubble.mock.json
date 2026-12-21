@@ -1,0 +1,8 @@
+{
+  "width": 320,
+  "height": 240,
+  "state": { "fill": "#8E8E931A", "ink": "#8E8E93FF", "box": {"width": 320, "height": 240} },
+  "scenarios": {
+    "failed": { "state": { "fill": "#8E8E931A", "ink": "#8E8E93FF", "box": {"width": 320, "height": 240}, "failed": true } }
+  }
+}

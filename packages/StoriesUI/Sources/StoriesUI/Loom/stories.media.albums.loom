@@ -1,26 +1,39 @@
-import storyMedia
+import stories
 import ui
 
 meta background = "clear"
 meta acceptsFocus = false
 
-state data = ["collections": [], "access": false, "hasAddress": false, "ink": nil, "selectionFill": nil] from storyMedia.albums()
+state session = ""
+state data = ["collections": [], "access": false, "albumsLimit": 16, "hasAddress": false, "ink": nil] from stories.mediaAlbums(session)
 state pending = ["id": 0, "token": ""]
+state mutation = nil from stories.mediaPending(session)
 
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 
 func chipTitle(chip) = chip.kind == "all" ? l10n("StoryMedia.Album.All") : chip.title
 
+func chipPending(id) = mutation != nil && mutation.story == nil && mutation.album == id && (mutation.action == "deleteAlbum" || mutation.action == "reorderAlbums" || mutation.action == "addToAlbum")
+
+func albumChips(folders, selected) = count(folders) == 0 ? [] :
+    [["id": -1, "kind": "all", "title": "", "selected": selected == -1]] +
+    map(folders, folder => [...folder, "kind": "album", "selected": folder.id == selected])
+func collections() = data.collections ?? albumChips(data.folders, data.selected)
+func canAddAlbum() = data.access && count(filter(collections(), c => c.kind == "album")) < data.albumsLimit
+func chips() = count(collections()) > 0 && canAddAlbum()
+    ? collections() + [["id": -2, "kind": "add", "title": "", "selected": false]]
+    : collections()
+
 on open(id, kind) {
     if kind == "add" {
-        storyMedia.newAlbum()
+        ui.publish(["action": "newAlbum"])
     } else {
-        storyMedia.selectAlbum(id)
+        ui.publish(["action": "selectAlbum", "id": id])
     }
 }
 
 on menu(id, kind) {
-    if kind == "album" && data.access {
+    if kind == "album" && data.access && mutation == nil {
         ui.menu("albumMenu", [["title": l10n("StoryMedia.Album.ContextMenu.AddStories"), "id": ["add", id], "icon": "menu_add"]]
             + (data.hasAddress ? [["title": l10n("Modal.Share"), "id": ["share", id], "icon": "menu_share"]] : [])
             + [["title": l10n("StoryMedia.Album.ContextMenu.Rename"), "id": ["rename", id], "icon": "menu_edit"], ["separator": true], ["title": l10n("StoryMedia.Album.ContextMenu.Delete"), "id": ["delete", id], "icon": "menu_delete", "destructive": true]])
@@ -30,14 +43,14 @@ on menu(id, kind) {
 on albumMenu(pick) {
     let action = pick[0]
     let id = pick[1]
-    if action == "add" { storyMedia.addToAlbum(id) }
-    if action == "share" { storyMedia.shareAlbum(id) }
-    if action == "rename" { storyMedia.renameAlbum(id) }
-    if action == "delete" { storyMedia.prepareDelete("deleteReady", id) }
+    if action == "add" { ui.publish(["action": "addToAlbum", "id": id]) }
+    if action == "share" { ui.publish(["action": "shareAlbum", "id": id]) }
+    if action == "rename" { ui.publish(["action": "renameAlbum", "id": id]) }
+    if action == "delete" { stories.mediaPrepareDelete(session, "deleteReady", id) }
 }
 
 on deleteReady(id, token) {
-    let chip = find(data.collections, c => c.id == id)
+    let chip = find(collections(), c => c.id == id)
     if chip != nil {
         pending = ["id": id, "token": token]
         ui.confirm("deleteConfirmed", nil, l10n("StoryMedia.Album.ContextMenu.Delete.Confirm", chip.title), nil)
@@ -45,26 +58,29 @@ on deleteReady(id, token) {
 }
 
 on deleteConfirmed() {
-    storyMedia.deleteAlbum(pending.id, pending.token)
+    if mutation == nil { stories.mediaDeleteAlbum(session, pending.id, pending.token) }
 }
 
-component AlbumChip(chip, ink, fill, fixed) {
+on albumRenamed() {
+    ui.toast(l10n("StoryMedia.Album.Update.Success"))
+}
+
+component AlbumChip(chip, ink, fill, font, fixed, waiting) {
     VStack(spacing: 0) {
         ZStack(alignment: .center) {
             if chip.selected {
-                Rect().background(fill).cornerRadius(999).fillWidth().fillHeight().transition(.bounce).id("selection." + chip.id)
+                MediaPlate(fill: fill, radius: 999) {}.fillWidth().fillHeight().transition(.bounce).id("selection." + chip.id)
             }
             if chip.kind == "add" {
-                Text {
-                    Span("🤡").emoji("lottie:menu_add:still")
-                    Span("  " + l10n("StoryMedia.Album.Add"))
-                }.font(size: 14, weight: .medium).color(ink).lineLimit(1).padding(h: 10, v: 5).offset(y: -1)
+                StoryAlbumAddChip(title: l10n("StoryMedia.Album.Add"), ink: ink).padding(h: 10, v: 5).offset(y: -1)
             } else {
-                Text(chipTitle(chip)).font(size: 14, weight: .medium).color(ink).lineLimit(1).padding(h: 10, v: 5)
+                ButtonLoading(loading: waiting, color: ink, size: 14) {
+                    TintedLabel(text: chipTitle(chip), font: font, ink: ink, weight: "medium").lineLimit(1).padding(h: 10, v: 5)
+                }
             }
         }
     }.justify(.center).padding(h: 2).frame(height: 40).pixelCenter("round")
-        .moveDisabled(fixed)
+        .moveDisabled(fixed).busy(waiting)
         .pressOpacity(1)
         .onTap { emit("open", chip.id, chip.kind) }
         .onMenu { emit("menu", chip.id, chip.kind) }
@@ -72,20 +88,23 @@ component AlbumChip(chip, ink, fill, fixed) {
         .id("chip." + chip.id)
 }
 
-HStack(spacing: 0) {
-    ScrollView(.horizontal) {
+StoryAlbumBar(ink: data.ink ?? "text", fill: data.ink != nil ? color(data.ink, opacity: 0.05) : "text@0.05") {
+    slot albums(selected, normal, fill, font) {
         HStack(spacing: 0) {
-            let canReorder = data.access && data.collections[2].kind == "album"
-            let ink = data.ink ?? "text"
-            let fill = data.selectionFill ?? "text@0.05"
-            for chip, i in data.collections key chip.id {
-                AlbumChip(chip: chip, ink: ink, fill: fill, fixed: chip.kind != "album" || !canReorder)
-            }.onMove {
-                let source = data.collections[from]
-                let target = data.collections[to]
-                data["collections"] = moved(data.collections, from, to)
-                storyMedia.reorderAlbums(source.id, target.id)
-            }
-        }
-    }.id("albums")
-}.justify(.center).padding(h: pageInset).frame(height: 40).fillWidth().pixelCenter("round")
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    let canReorder = data.access && collections()[2].kind == "album"
+                    for chip, i in chips() key chip.id {
+                        AlbumChip(chip: chip, ink: chip.selected ? selected : normal, fill: fill, font: font, fixed: chip.kind != "album" || !canReorder || mutation != nil, waiting: chipPending(chip.id))
+                    }.onMove {
+                        let list = chips()
+                        let source = list[from]
+                        let target = list[to]
+                        data["collections"] = filter(moved(list, from, to), c => c.kind != "add")
+                        stories.mediaReorderAlbums(session, source.id, target.id)
+                    }
+                }
+            }.id("albums")
+        }.justify(.center).padding(h: pageInset).frame(height: 40).fillWidth().pixelCenter("round")
+    }
+}

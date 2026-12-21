@@ -1,0 +1,35 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state progress = nil
+state percent = nil
+state animated = false
+state updateID = 0
+state done = false
+
+on update(value, scaled, shouldAnimate) {
+    progress = value
+    percent = scaled
+    animated = shouldAnimate
+    updateID = updateID + 1
+    done = false
+}
+
+on finish() {
+    progress = 1
+    percent = 100
+    animated = true
+    updateID = updateID + 1
+    done = true
+    after(0.25) { emit("finished") }
+}
+
+ZStack {
+    MediaMeter(variant: .playback, state: progress == nil ? "remote" : "impossible", progress: ["value": progress ?? 0, "finishFadeOnUpdate": true, "updateID": updateID], animated: animated)
+        .accessibility(l10n("VoiceOver.Common.Loading"), role: progress == nil ? "none" : "progressIndicator",
+                       value: percent == nil ? nil : "\(round(percent))%")
+        .id("galleryImageProgress")
+}
+.opacity(done ? 0 : 1)
+.keyframes(opacity: done ? [1, 0] : [], duration: 0.25, curve: "linear")

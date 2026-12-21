@@ -1,21 +1,11 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import BoundedMemory
+import ImageDecodeNative
 
 final class ImageDecodePDFResources {
-    private final class DictionaryVisit {
-        let owner: ImageDecodePDFResources
-        let depth: Int
-        let content: Bool
-        let skipParent: Bool
-
-        init(owner: ImageDecodePDFResources, depth: Int, content: Bool, skipParent: Bool) {
-            self.owner = owner
-            self.depth = depth
-            self.content = content
-            self.skipParent = skipParent
-        }
-    }
+    private static let scanners = CallbackContexts<ImageDecodePDFResources>()
 
     private let workingSet: ImageDecodeWorkingSet
     private let data: Data
@@ -59,8 +49,7 @@ final class ImageDecodePDFResources {
         let pageContent = CGPDFContentStreamCreateWithPage(page)
         defer { CGPDFContentStreamRelease(pageContent) }
         CGPDFOperatorTableSetCallback(table, "EI") { scanner, info in
-            guard let info = info else { return }
-            let owner = Unmanaged<ImageDecodePDFResources>.fromOpaque(info).takeUnretainedValue()
+            guard let owner = ImageDecodePDFResources.scanners.value(BMContextToken(info)) else { return }
             var stream: CGPDFStreamRef?
             do {
                 guard CGPDFScannerPopStream(scanner, &stream), let stream = stream else { throw ImageDecodeWorkingSet.Failure.limit }
@@ -70,6 +59,8 @@ final class ImageDecodePDFResources {
                 CGPDFScannerStop(scanner)
             }
         }
+        let token = Self.scanners.register(self)
+        defer { Self.scanners.remove(token) }
         for stream in contentStreams {
             guard let dictionary = CGPDFStreamGetDictionary(stream) else { throw ImageDecodeWorkingSet.Failure.limit }
             var format = CGPDFDataFormat.raw
@@ -77,7 +68,7 @@ final class ImageDecodePDFResources {
             currentContentBytes = CFDataGetLength(data)
             let content = CGPDFContentStreamCreateWithStream(stream, dictionary, pageContent)
             defer { CGPDFContentStreamRelease(content) }
-            let scanner = CGPDFScannerCreate(content, table, Unmanaged.passUnretained(self).toOpaque())
+            let scanner = CGPDFScannerCreate(content, table, BMContextFromToken(token))
             defer { CGPDFScannerRelease(scanner) }
             guard CGPDFScannerScan(scanner) else { throw failure ?? ImageDecodeWorkingSet.Failure.limit }
             if let failure = failure { throw failure }
@@ -120,19 +111,16 @@ final class ImageDecodePDFResources {
             guard dictionaries.insert(identity).inserted else { return }
         }
         guard depth <= 64, CGPDFDictionaryGetCount(dictionary) <= 16384 - objects else { throw ImageDecodeWorkingSet.Failure.limit }
-        let context = DictionaryVisit(owner: self, depth: depth, content: content, skipParent: skipParent)
-        CGPDFDictionaryApplyFunction(dictionary, { key, object, info in
-            guard let info = info else { return }
-            let visit = Unmanaged<DictionaryVisit>.fromOpaque(info).takeUnretainedValue()
-            guard visit.owner.failure == nil else { return }
-            let key = String(cString: key)
-            if visit.skipParent && key == "Parent" { return }
+        ImageDecodePDFDictionaryApply(dictionary) { keyBytes, object in
+            guard self.failure == nil else { return }
+            let key = String(decoding: keyBytes as Data, as: UTF8.self)
+            if skipParent && key == "Parent" { return }
             do {
-                try visit.owner.visit(object, depth: visit.depth + 1, content: visit.content || key == "Contents" || key == "CharProcs")
+                try self.visit(object, depth: depth + 1, content: content || key == "Contents" || key == "CharProcs")
             } catch {
-                visit.owner.failure = error
+                self.failure = error
             }
-        }, Unmanaged.passUnretained(context).toOpaque())
+        }
         if let failure = failure { throw failure }
     }
 
@@ -243,9 +231,8 @@ final class ImageDecodePDFResources {
     }
 
     private func name(_ dictionary: CGPDFDictionaryRef, _ key: String) -> String? {
-        var value: UnsafePointer<CChar>?
-        guard CGPDFDictionaryGetName(dictionary, key, &value), let value = value else { return nil }
-        return String(cString: value)
+        guard let value = ImageDecodePDFDictionaryCopyName(dictionary, key) else { return nil }
+        return String(decoding: value as Data, as: UTF8.self)
     }
 
     private func filters(_ dictionary: CGPDFDictionaryRef) throws -> [String] {
@@ -255,9 +242,8 @@ final class ImageDecodePDFResources {
         var array: CGPDFArrayRef?
         guard let object = object, CGPDFObjectGetValue(object, .array, &array), let array = array, CGPDFArrayGetCount(array) <= 8 else { throw ImageDecodeWorkingSet.Failure.limit }
         return try (0 ..< CGPDFArrayGetCount(array)).map { index in
-            var value: UnsafePointer<CChar>?
-            guard CGPDFArrayGetName(array, index, &value), let value = value else { throw ImageDecodeWorkingSet.Failure.limit }
-            return String(cString: value)
+            guard let value = ImageDecodePDFArrayCopyName(array, index) else { throw ImageDecodeWorkingSet.Failure.limit }
+            return String(decoding: value as Data, as: UTF8.self)
         }
     }
 }

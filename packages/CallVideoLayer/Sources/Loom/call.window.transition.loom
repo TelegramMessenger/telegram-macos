@@ -1,0 +1,95 @@
+import motion
+
+state opening = true
+state source = [0, 0, 36, 36]
+state frame = [0, 0, 400, 600]
+state content = [0, 0, 400, 600]
+state cornerRadius = 10
+state background = "#000000"
+state snapshot = false
+
+let pointSide = 36
+
+func sourceRect(s) = s[2] == 0 && s[3] == 0 ? [s[0] - pointSide / 2, s[1] - pointSide / 2, pointSide, pointSide] : s
+
+func origin() = source != nil ? sourceRect(source) : [frame[0] + frame[2] * 0.04, frame[1] + frame[3] * 0.04, frame[2] * 0.92, frame[3] * 0.92]
+
+func smooth(a, b, x) {
+    let t = clamp((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+}
+
+func channels(start, end) {
+    let w0 = opening ? 21 : 23.56
+    let z0 = opening ? 0.84 : 1
+    let specs = [
+        [start[0] + start[2] / 2, end[0] + end[2] / 2, w0, z0, 0.2],
+        [start[1] + start[3] / 2, end[1] + end[3] / 2, w0, z0, 0.2],
+        [start[2], end[2], opening ? 22.5 : 23.56, opening ? 0.74 : 1, 0.2],
+        [start[3], end[3], opening ? 19 : 23.56, opening ? 0.76 : 1, 0.2],
+        [opening ? 0 : 1, opening ? 1 : 0, opening ? 21 : 23.56, 1, 0.002]
+    ]
+    let duration = reduce(specs, 0, (m, c) => max(m, motion.springSettle(abs(c[0] - c[1]), c[4], c[2], c[3], 120, 2)))
+    let count = max(2, ceil(duration * 120) + 1)
+    return ["duration": duration, "count": count, "values": map(specs, c => motion.springSamples(c[0], c[1], c[2], c[3], count, duration))]
+}
+
+func samples(start, end) {
+    let c = channels(start, end)
+    let v = c.values
+    let fw = frame[2]
+    let fh = frame[3]
+    let sw = origin()[2]
+    let sh = origin()[3]
+    let rows = map(range(c.count), i => sampleRow(v[0][i], v[1][i], max(1, v[2][i]), max(1, v[3][i]), clamp(v[4][i], 0, 1), fw, fh, sw, sh))
+    return ["duration": c.duration, "count": c.count, "rows": rows]
+}
+
+func sampleRow(cx, cy, w, h, o, fw, fh, sw, sh) {
+    let alpha = opening ? smooth(0, 0.2, o) : smooth(0, 0.35, o)
+    let snap = min(min(max(1, 72 / max(1, max(sw, sh))), w / max(1, sw)), h / max(1, sh))
+    return ["cx": cx, "cy": cy, "w": w, "h": h, "o": o, "r": min(cornerRadius, min(w, h) / 2), "alpha": alpha, "s": max(w / fw, h / fh), "snap": snap]
+}
+
+func reveal(rows, duration) {
+    let hits = filter(range(count(rows)), i => opening ? rows[i].o >= 0.85 : rows[i].o <= 0.05)
+    let delay = count(hits) > 0 ? hits[0] / max(1, count(rows) - 1) * duration : duration
+    let total = delay + motion.springSettle(1, 0.002, opening ? 18 : 20, opening ? 0.62 : 0.45, 120, 2)
+    let n = max(2, ceil(total * 120) + 1)
+    let times = map(range(n), i => i / (n - 1) * total - delay)
+    let scales = map(range(n), i => i == n - 1 ? 1 : (opening ? (times[i] < 0 ? 0.6 : 1 - 0.4 * motion.springRemaining(times[i], 18, 0.62)) : (times[i] < 0 ? 1 : 1 - 0.14 * motion.springImpulse(times[i], 20, 0.45))))
+    let fades = map(range(n), i => times[i] < 0 ? 0 : smooth(0, 0.12, times[i]))
+    return ["duration": total, "scale": scales, "opacity": fades]
+}
+
+ZStack(alignment: .topLeading) {
+    let t = samples(opening ? origin() : frame, opening ? frame : origin())
+    let rows = t.rows
+    let d = t.duration
+    let last = rows[count(rows) - 1]
+    let fcx = frame[0] + frame[2] / 2
+    let fcy = frame[1] + frame[3] / 2
+    let ecx = content[0] + content[2] / 2
+    let ecy = content[1] + content[3] / 2
+    Rect().frame(width: last.w, height: last.h).cornerRadius(last.r, curve: "continuous")
+        .fill("#00000000").shadow(color: "#000000", radius: 20.5, x: 0, y: 18, opacity: 0.69 * last.o * last.alpha)
+        .margin(leading: last.cx - last.w / 2, top: last.cy - last.h / 2).anchor(.center)
+        .keyframes(x: map(rows, r => r.cx - last.cx), y: map(rows, r => r.cy - last.cy), width: map(rows, r => r.w), height: map(rows, r => r.h),
+                   cornerRadius: map(rows, r => r.r), shadowOpacity: map(rows, r => 0.69 * r.o * r.alpha), duration: d).id("shadow")
+    Rect().fill(background).frame(width: last.w, height: last.h).cornerRadius(last.r, curve: "continuous")
+        .margin(leading: last.cx - last.w / 2, top: last.cy - last.h / 2).anchor(.center).opacity(last.alpha)
+        .keyframes(x: map(rows, r => r.cx - last.cx), y: map(rows, r => r.cy - last.cy), width: map(rows, r => r.w), height: map(rows, r => r.h),
+                   cornerRadius: map(rows, r => r.r), opacity: map(rows, r => r.alpha), duration: d).id("bubble")
+    Rect().fill("#00000000").frame(width: content[2], height: content[3]).margin(leading: content[0], top: content[1]).anchor(.center)
+        .keyframes(x: map(rows, r => r.cx - ecx - (fcx - ecx) * r.s), y: map(rows, r => r.cy - ecy - (fcy - ecy) * r.s), scale: map(rows, r => r.s),
+                   opacity: map(rows, r => r.alpha), maskWidth: map(rows, r => r.w / r.s), maskHeight: map(rows, r => r.h / r.s), maskRadius: map(rows, r => r.r / r.s),
+                   maskX: [fcx - ecx, fcx - ecx], maskY: [fcy - ecy, fcy - ecy], maskCurve: "continuous", duration: d).id("content")
+    if snapshot {
+        Image("source").frame(width: origin()[2], height: origin()[3]).margin(leading: last.cx - origin()[2] / 2, top: last.cy - origin()[3] / 2).anchor(.center).aboveNatives()
+            .opacity(1 - smooth(0.15, 0.7, last.o))
+            .keyframes(x: map(rows, r => r.cx - last.cx), y: map(rows, r => r.cy - last.cy), scale: map(rows, r => r.snap), opacity: map(rows, r => 1 - smooth(0.15, 0.7, r.o)), duration: d).id("snapshot")
+    }
+    let r = reveal(rows, d)
+    Rect().fill("#00000000").frame(width: 1, height: 1)
+        .keyframes(scale: r.scale, opacity: opening ? r.opacity : [], duration: r.duration).id("sourceControl")
+}.frame(maxWidth: .infinity, maxHeight: .infinity)

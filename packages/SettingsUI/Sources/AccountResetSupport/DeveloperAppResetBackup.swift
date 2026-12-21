@@ -102,10 +102,6 @@ public struct DeveloperAppResetBackupStore {
         }
     }
 
-    public func load() throws -> AccountBackupData? {
-        return try loadForRestoration()?.data
-    }
-
     private func loadUnlocked() throws -> DeveloperAppResetBackup? {
         do {
             _ = try FileManager.default.attributesOfItem(atPath: path)

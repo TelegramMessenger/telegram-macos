@@ -1,11 +1,10 @@
-import Foundation
 import AppKit
 import DocumentXPC
 import SwiftMath
 
 extension DocumentParser {
     @available(macOS 12.0, *)
-    public static func importPreparedMarkdown(data: Data) -> DocumentPreparedMarkdown? {
+    static func importPreparedMarkdown(data: Data) -> DocumentPreparedMarkdown? {
         guard markdownPassesPreflight(data: data, limits: markdownSafetyLimits), let source = markdownDecodedSourceText(data) else { return nil }
         let prepared = markdownPreparedSource(text: source, limits: markdownSafetyLimits)
         guard let markdown = importMarkdown(data: Data(prepared.text.utf8), sanitized: true) else { return nil }
@@ -50,27 +49,16 @@ private let markdownVoidHTMLTags: Set<String> = [
 ]
 
 private struct MarkdownSafetyLimits {
-    public let maxFileSize = 2_097_152
-    public let maxLineLength = 32_768
-    public let maxBlockquoteDepth = 64
-    public let maxListIndent = 96
-    public let maxRawHTMLTagCount = 8_000
-    public let maxRawHTMLNestingDepth = 64
-    public let maxAttributedStringLength = 400_000
-    public let maxAttributeRuns = 20_000
-    public let maxPresentationIntentDepth = 128
-    public let maxIntentNodes = 10_000
-    public let maxEmittedBlocks = 5_000
-    public let maxTableColumns = 32
-    public let maxTableCells = 2_000
-    public let maxMediaItems = 100
-    public let maxInlineHTMLStyleDepth = 32
-    public let maxDataImageBytes = 2_097_152
-    public let maxDataImagePixelCount = 12_000_000
-    public let maxFormulas = 200
-    public let maxFormulaSourceCharacters = 20_000
-    public let maxInlineFormulaLength = 256
-    public let maxBlockFormulaLength = 4_096
+    let maxFileSize = 2_097_152
+    let maxLineLength = 32_768
+    let maxBlockquoteDepth = 64
+    let maxListIndent = 96
+    let maxRawHTMLTagCount = 8_000
+    let maxRawHTMLNestingDepth = 64
+    let maxFormulas = 200
+    let maxFormulaSourceCharacters = 20_000
+    let maxInlineFormulaLength = 256
+    let maxBlockFormulaLength = 4_096
 }
 
 private let markdownSafetyLimits = MarkdownSafetyLimits()
@@ -81,14 +69,14 @@ private enum MarkdownFormulaMode {
 }
 
 private struct MarkdownFormulaDescriptor {
-    public let placeholder: String
-    public let latex: String
-    public let mode: MarkdownFormulaMode
+    let placeholder: String
+    let latex: String
+    let mode: MarkdownFormulaMode
 }
 
 private struct MarkdownPreparedSource {
-    public let text: String
-    public let formulasByPlaceholder: [String: MarkdownFormulaDescriptor]
+    let text: String
+    let formulasByPlaceholder: [String: MarkdownFormulaDescriptor]
 }
 
 private func markdownPassesPreflight(data: Data, limits: MarkdownSafetyLimits) -> Bool {

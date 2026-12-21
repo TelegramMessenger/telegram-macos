@@ -1,13 +1,13 @@
 import Cocoa
-import TGUIKit
-import Localization
+import LoomAppKit; import TelegramTheme
+import InputDataUI
 import WidgetRenderXPC
 import WidgetSandbox
 import LoomCore
 
-public enum TwidgetRemoteRendering {
+enum TwidgetRemoteRendering {
     #if DEBUG
-    public static var inProcessFactory: ((_ theme: String, _ width: CGFloat) -> Renderer)?
+    static var inProcessFactory: ((_ theme: String, _ width: CGFloat) -> Renderer)?
     #endif
 
     static var inProcess: ((_ theme: String, _ width: CGFloat) -> Renderer)? {
@@ -18,7 +18,7 @@ public enum TwidgetRemoteRendering {
         #endif
     }
 
-    public static var isAvailable: Bool {
+    static var isAvailable: Bool {
         return RemoteWidgetRenderer.isAvailable
     }
 
@@ -26,7 +26,7 @@ public enum TwidgetRemoteRendering {
         return isAvailable && Thread.isMainThread && !inServiceBackoff
     }
 
-    public static let serviceStateChanged = Notification.Name("TwidgetRemoteRendering.serviceStateChanged")
+    static let serviceStateChanged = Notification.Name("TwidgetRemoteRendering.serviceStateChanged")
     static let serviceBackoffStart: TimeInterval = 10
     static let serviceBackoffLimit: TimeInterval = 300
     static let serviceQuietReset: TimeInterval = 600
@@ -73,7 +73,7 @@ public enum TwidgetRemoteRendering {
         }
     }
 
-    static func make(theme: String, width: CGFloat) -> Renderer? {
+    static func make(theme: String, width: CGFloat) -> RemoteWidgetRenderer? {
         guard canMake else {
             return nil
         }
@@ -84,11 +84,11 @@ public enum TwidgetRemoteRendering {
 
     static let retryDelay: TimeInterval = 2
 
-    public static var iconResolver: WidgetAssetResolver = { _ in nil }
+    static var iconResolver: WidgetAssetResolver = { _ in nil }
 }
 
 final class TwidgetUnavailableRenderer: NSObject, Renderer, ParsedMessageRenderer, TwidgetRendering {
-    static let height: CGFloat = 60
+    static let height = HTMLBubbleView.placeholderHeight
 
     var onMessage: ((String) -> Void)?
     var onParsedMessage: ((_ message: [String: Any], _ encoded: [String: String]) -> Void)?
@@ -102,26 +102,16 @@ final class TwidgetUnavailableRenderer: NSObject, Renderer, ParsedMessageRendere
     var textSelectionColor: NSColor = .clear
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) { return (0, 0, 0, 0) }
 
-    private let label: NSTextField
-    private let container: NSView
+    private let screen: LoomEmbeddedScreen?
+    let view: NSView
     private var destroyed = false
 
     init(width: CGFloat) {
-        container = NSView(frame: NSRect(x: 0, y: 0, width: max(width, 1), height: TwidgetUnavailableRenderer.height))
-        label = NSTextField(labelWithString: L.htmlWidget.storeWidgetUnavailable)
+        let frame = NSRect(x: 0, y: 0, width: max(width, 1), height: Self.height)
+        let screen = HTMLBubbleView.makeScreen(frame: frame, placeholder: true)
+        self.screen = screen
+        self.view = screen?.view ?? NSView(frame: frame)
         super.init()
-        label.alignment = .center
-        label.lineBreakMode = .byTruncatingTail
-        label.font = .normal(13)
-        label.textColor = .secondaryLabelColor
-        label.autoresizingMask = [.width, .minYMargin, .maxYMargin]
-        let height = label.intrinsicContentSize.height
-        label.frame = NSRect(x: 8, y: floor((container.bounds.height - height) / 2), width: max(container.bounds.width - 16, 1), height: height)
-        container.addSubview(label)
-    }
-
-    var view: NSView {
-        return container
     }
 
     func load() {

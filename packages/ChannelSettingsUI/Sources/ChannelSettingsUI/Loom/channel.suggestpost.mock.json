@@ -1,0 +1,9 @@
+{
+  "state": {"peerId": "42"},
+  "libraries": {"peers.peer": {"directMessages": true, "paidMessageStars": 500}},
+  "scenarios": {
+    "off": {"libraries": {"peers.peer": {"directMessages": false, "paidMessageStars": 500}}},
+    "free": {"libraries": {"peers.peer": {"directMessages": true, "paidMessageStars": 0}}},
+    "loading": {"libraries": {"peers.peer": null}}
+  }
+}

@@ -1,0 +1,29 @@
+test "severe review asks for the confirmation phrase" {
+    fixture("dark")
+    expect(!state("accepted"))
+    expect(element("phraseHint").text == "I understand the risks and want to install this plugin anyway")
+    tap("grant:network:api.weather.example")
+    expectEvent("grant", args: ["network:api.weather.example"])
+}
+
+test "low risk review has no confirmation phrase" {
+    fixture("low")
+    expect(state("accepted"))
+    expect(!element("phraseHint").exists)
+}
+
+test "installing reports accept and a toggle refreshes the button" {
+    fixture("update")
+    handle("primary")
+    expectEvent("accept", count: 1)
+    tap("grant:messages.read")
+    expectEvent("grant", args: ["messages.read"])
+    expect(state("button").title == "Plugins.Update")
+}
+
+test "no grants shows the empty card" {
+    fixture("noGrants")
+    expect(!element("grant:messages.read").exists)
+    expect(!element("requiredExplanation").exists)
+    expect(element("identity").exists)
+}

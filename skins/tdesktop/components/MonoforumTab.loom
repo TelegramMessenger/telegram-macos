@@ -1,0 +1,24 @@
+component MonoforumTab(r, width, title, scale = 1) {
+    let special = r.mode == "all" || r.mode == "new"
+    let iconX = round((width - 28) / 2)
+    let nameX = round((width - 54) / 2)
+    ZStack(alignment: .topLeading) {
+        if special {
+            Icon(r.mode == "all" ? "icon.monoforumAll" : "icon.monoforumNew", role: r.selected ? .accent : .secondary, size: 28)
+                .margin(leading: iconX, top: 8).id("mfv.icon." + r.key)
+        } else {
+            Avatar(image: r.icon, size: 28).margin(leading: iconX, top: 8).id("mfv.icon." + r.key)
+        }
+        Text(title.text ?? r.t ?? "").font(size: 10).color(r.selected ? "accent" : "secondary").lineLimit(2).textAlign(.center)
+            .frame(width: 54).margin(leading: nameX, top: 42).id("mfv.title." + r.key)
+        slot badge(width - nameX - 7) {}
+        if r.selected {
+            Rect().background("accent").cornerRadius(4).frame(width: 8).fillHeight()
+                .margin(top: 8).offset(x: -4)
+                .matchedGeometry("mfv.selection")
+                .animation(duration: 0.15, curve: "easeOut")
+        }
+    }
+        .frame(width: width)
+        .padding(bottom: 8)
+}

@@ -1,0 +1,63 @@
+test "Apply waits in the Done button and goes back once saved" {
+    handle("done")
+    handle("done")
+    expectCall("selectColor.apply", count: 1)
+    expect(bar.loading == true)
+    expectCall("ui.done", count: 1)
+}
+
+test "a gift purchase keeps Done spinning until its confirmation is up, then gives it back" {
+    scenario("gift")
+    handle("done")
+    advance(25)
+    expectCall("selectColor.prepareBuy", count: 1)
+    expectCall("ui.ask", count: 1)
+    expectCall("selectColor.confirmBuy", count: 0)
+    expect(bar.loading == false)
+    expect(saving == false)
+    expect(offer == nil)
+    expectCall("ui.done", count: 0)
+}
+
+test "a confirmed purchase spins Done, shows the notice and stays" {
+    scenario("paid")
+    handle("done")
+    advance(25)
+    expectCall("selectColor.confirmBuy", args: ["stars"], count: 1)
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", args: ["You successfully bought **Plush Pepe** for **500 Stars**"], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(bar.loading == false)
+}
+
+test "a refused payment gives Done back with the old notice" {
+    scenario("payFails")
+    handle("done")
+    advance(25)
+    expectCall("ui.toast", args: ["Payment failed. Your card has not been billed."], count: 1)
+    expect(saving == false)
+}
+
+test "the header's currency switch rewrites the open alert" {
+    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 500], "ton": ["currency": "ton", "value": 2500000000]], "recipient": nil, "header": nil, "attributes": [], "value": nil], buyCurrency: "stars")
+    handle("purchaseHeader", args: ["buy", ["ton"]])
+    expect(buyCurrency == "ton")
+    expectCall("ui.askUpdate", args: [["title": "Buy Gift", "text": "Are you sure you want to buy **Plush Pepe** for **2.5 TON**?", "ok": "Buy for 2.5 TON", "cancel": "Cancel", "table": []]], count: 1)
+    handle("purchaseHeader", args: ["buy", ["stars"]])
+    expectCall("ui.tooltip", count: 1)
+}
+
+test "a pending payment ignores Done" {
+    set(saving: true)
+    handle("done")
+    expectCall("selectColor.apply", count: 0)
+    expectCall("selectColor.pay", count: 0)
+}
+
+test "a failed save gives Done back with the error toast" {
+    scenario("applyFails")
+    handle("done")
+    expect(bar.loading == false)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}

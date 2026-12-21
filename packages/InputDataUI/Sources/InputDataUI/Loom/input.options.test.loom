@@ -1,0 +1,20 @@
+test "an editable option toggles and a locked one does not" {
+    tap("option-1")
+    expect(state("selection") == [true, true, true])
+    tap("option-2")
+    expect(state("selection") == [true, true, true])
+    tap("option-0")
+    expect(state("selection") == [false, true, true])
+}
+
+test "single choice keeps one option" {
+    set(selectOne: true)
+    tap("option-1")
+    expect(state("selection") == [false, true, false])
+}
+
+test "primary returns the selection once" {
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [[true, false, true]], count: 1)
+}

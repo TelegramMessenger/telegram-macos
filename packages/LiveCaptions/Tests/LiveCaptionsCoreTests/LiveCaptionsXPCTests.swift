@@ -1,5 +1,5 @@
 import XCTest
-import LiveCaptions
+@testable import LiveCaptions
 @testable import LiveCaptionsServer
 
 private func normalized(_ text: String?) -> String {
@@ -81,7 +81,7 @@ final class LiveCaptionsXPCTests: XCTestCase {
         }
         wait(for: [loaded], timeout: 30)
         for name in ["ru-first", "uk-Lesya", "en-Daniel"] {
-            let samples = try Data(contentsOf: root.appendingPathComponent("\(name).f32")).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            let samples = littleEndianFloats(try Data(contentsOf: root.appendingPathComponent("\(name).f32")))
             let lock = NSLock()
             var committed = ""
             var partials = 0
@@ -154,7 +154,7 @@ final class LiveCaptionsXPCTests: XCTestCase {
             lock.unlock()
         })
         let clips = try names.map { name -> [Float] in
-            let samples = try Data(contentsOf: root.appendingPathComponent("\(name).f32")).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            let samples = littleEndianFloats(try Data(contentsOf: root.appendingPathComponent("\(name).f32")))
             var upsampled = [Float](repeating: 0, count: samples.count * 3)
             for index in 0 ..< samples.count {
                 let next = index + 1 < samples.count ? samples[index + 1] : samples[index]

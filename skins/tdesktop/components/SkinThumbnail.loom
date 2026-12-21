@@ -1,0 +1,7 @@
+component SkinThumbnail(look, radius) {
+    ZStack(alignment: .topLeading) {
+        if count(look.wallpaper ?? []) > 0 { Wallpaper(colors: look.wallpaper, rotation: look.rotation ?? 0) } else { Rect().background(look.palette.chatBackground ?? look.colors.background ?? "background") }
+        Rect().background(look.palette.bubbleBackground_incoming ?? "card").border(look.palette.bubbleBorder_incoming ?? "#00000000", 1).cornerRadius(2).frame(width: 40, height: 14).margin(leading: 6, top: 8)
+        Rect().background(look.palette.bubbleBackground_outgoing ?? "accent").border(look.palette.bubbleBorder_outgoing ?? "#00000000", 1).cornerRadius(2).frame(width: 40, height: 14).margin(leading: 32, top: 28)
+    }.frame(width: 78, height: 53).cornerRadius(3).clip().layoutDirection(.leftToRight)
+}

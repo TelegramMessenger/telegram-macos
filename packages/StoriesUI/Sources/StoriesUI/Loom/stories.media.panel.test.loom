@@ -1,0 +1,15 @@
+test "Busy archive button ignores a duplicate tap" {
+    scenario("pending")
+    tap("archive")
+    expectCall("stories.mediaArchiveSelected", count: 0)
+}
+
+test "The panel leaves when the selection empties and comes back with it" {
+    scenario("done")
+    expect(element("panel").exists)
+    expect(element("archive").visible)
+    set(panel: ["selection": [], "onStage": true, "ink": "text", "archived": false])
+    expect(!element("panel").exists)
+    set(panel: ["selection": [2], "onStage": true, "ink": "text", "archived": false])
+    expect(element("panel").exists)
+}

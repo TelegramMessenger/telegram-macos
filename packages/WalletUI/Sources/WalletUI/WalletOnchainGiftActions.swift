@@ -1,37 +1,55 @@
-import ModalAlerts
-import Cocoa
+import Foundation
 import CurrencyFormat
 import InputDataUI
-import Localization
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import TGUIKit
+import LoomAppKit
 import WalletContext
 
-private func onchainGiftSaleErrorText(_ error: StarGiftOnchainSaleError) -> String {
+private func saleErrorFields(_ error: StarGiftOnchainSaleError) -> [String: Value] {
     switch error {
-    case .saleDisabled: return L.walletUI.integrationListingsUnavailable
-    case .notForSale: return L.walletUI.integrationNotForSale
-    case .priceChanged: return L.walletUI.integrationPriceChanged
-    case .priceInvalid: return L.walletUI.integrationPriceInvalid
-    case .notMinted: return L.walletUI.integrationNotMinted
-    case .saleActive: return L.walletUI.integrationSaleActive
-    case .saleInactive: return L.walletUI.integrationSaleInactive
-    case .notOwner: return L.walletUI.integrationNotOwner
-    case .itemNotFound: return L.walletUI.integrationGiftNotFound
-    case .selfPurchase: return L.walletUI.integrationSelfPurchase
-    case .walletUnavailable: return L.walletUI.integrationOpenWalletToContinue
-    case .walletCreating: return L.walletUI.integrationWalletCreating
-    case .transactionCreationFailed: return L.walletUI.integrationTransactionCreationFailed
-    case .disallowedStarGift: return L.gift.sendDisallowError
-    case .paidMessageRequired: return L.walletUI.integrationPaidMessageRequired
-    case let .serverProvided(text): return text
-    case .generic: return L.unscoped.unknownError
+    case .saleDisabled: return ["code": "saleDisabled"]
+    case .notForSale: return ["code": "notForSale"]
+    case .priceChanged: return ["code": "priceChanged"]
+    case .priceInvalid: return ["code": "priceInvalid"]
+    case .notMinted: return ["code": "notMinted"]
+    case .saleActive: return ["code": "saleActive"]
+    case .saleInactive: return ["code": "saleInactive"]
+    case .notOwner: return ["code": "notOwner"]
+    case .itemNotFound: return ["code": "itemNotFound"]
+    case .selfPurchase: return ["code": "selfPurchase"]
+    case .walletUnavailable: return ["code": "walletUnavailable"]
+    case .walletCreating: return ["code": "walletCreating"]
+    case .transactionCreationFailed: return ["code": "transactionCreationFailed"]
+    case .disallowedStarGift: return ["code": "disallowedStarGift"]
+    case .paidMessageRequired: return ["code": "paidMessageRequired"]
+    case let .serverProvided(text): return ["text": .string(text)]
+    case .generic: return [:]
     }
+}
+
+func showNotice(_ id: String, _ kind: String, _ fields: LoomRecord, context: any AccountContextProtocol, for window: Window, answered: @escaping (Value) -> Void) {
+    var answer = Value.null
+    guard let base = (context as? LoomUIContextProviding)?.loomUI,
+          LoomScreens.notice(.bundled(id: id, bundle: .module), environment: base, account: context, event: "show", arguments: [.string(kind), .record(fields)], for: window,
+                             onResult: { answer = $0 }, onClose: { answered(answer) }) else {
+        answered(.null)
+        return
+    }
+}
+
+func showGiftNotice(_ kind: String, _ fields: [String: Value] = [:], context: any AccountContextProtocol, for window: Window, answered: @escaping (Value) -> Void) {
+    let input = fields.merging(["decimal": .string(walletDecimalSeparator), "grouping": .string(walletGroupingSeparator)]) { $1 }
+    showNotice("wallet.giftNotice", kind, LoomRecord(input), context: context, for: window, answered: answered)
+}
+
+func showGiftNotice(_ kind: String, _ fields: [String: Value] = [:], context: any AccountContextProtocol, for window: Window, accepted: (() -> Void)? = nil) {
+    showGiftNotice(kind, fields, context: context, for: window, answered: { if $0.isTruthy { accepted?() } })
 }
 
 @available(macOS 10.15, *)
@@ -72,7 +90,7 @@ public func performOnchainGiftWalletAction(
 ) {
     let showSaleError: (StarGiftOnchainSaleError) -> Void = { error in
         failed(error)
-        alert(for: window, info: onchainGiftSaleErrorText(error))
+        showGiftNotice("saleError", saleErrorFields(error), context: context, for: window)
     }
     guard gift.usesOnchainSale else {
         showSaleError(.saleInactive)
@@ -102,7 +120,7 @@ public func performOnchainGiftWalletAction(
         guard ownsGift else { showSaleError(.notOwner); return }
     }
     guard let operation = GiftOfferOperation(account: context.account.id.int64, scope: "sale:\(gift.slug)", timestamp: context.timestamp) else {
-        showModalText(for: window, text: L.walletUI.integrationListingTransactionInProgress)
+        showGiftNotice("listingInProgress", context: context, for: window)
         return
     }
     let environment = walletHooks.makeEnvironment(context)
@@ -128,7 +146,7 @@ public func performOnchainGiftWalletAction(
         }
         |> deliverOnMainQueue
 
-        _ = showModalProgress(signal: preparation, for: window, timeout: 0).startStandalone(next: { prepared, payload in
+        _ = pendingToast(preparation, for: window).startStandalone(next: { prepared, payload in
             let saleAddress: String?
             let gaslessAvailable: Bool
             switch payload {
@@ -199,10 +217,10 @@ public func performOnchainGiftWalletAction(
                         performOnchainGiftWalletAction(context: context, window: window, gift: gift, action: action, hooks: hooks, submitted: submitted, failed: failed)
                     })
                 } else {
-                    showGiftOfferWalletError(.insufficientBalance(required: required), window: window, hooks: hooks)
+                    showGiftOfferWalletError(.insufficientBalance(required: required), context: context, window: window)
                 }
             case .wallet:
-                alert(for: window, header: L.wallet.sendControllerTransferFailedTitle, info: L.wallet.sendControllerTransferFailedDetailedInfo)
+                showGiftNotice("transferFailed", context: context, for: window)
             }
         })
     })
@@ -243,10 +261,7 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
     }
     let deposit = {
         form?.close()
-        if let controller = WalletReceiveController(context: context, environment: walletHooks.makeEnvironment(context),
-                                                             walletContext: wallet, address: address, closed: form?.reopen) {
-            showModal(with: controller, for: window)
-        }
+        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["environment": walletHooks.makeEnvironment(context), "wallet": wallet], window: window, onClose: form?.reopen)
     }
     guard required > 0, let balance = wallet.stateValue.balance.currentValue, required > balance else {
         deposit()
@@ -254,7 +269,7 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
     }
 
     let earnings = availableGramEarnings(context: context)
-    let funding = form == nil ? showModalProgress(signal: earnings, for: window) : earnings
+    let funding = form == nil ? pendingToast(earnings, for: window) : earnings
     _ = funding.startStandalone(next: { earnings in
         guard form?.isCurrent() != false, wallet.stateValue.walletAddress == address,
               let latestBalance = wallet.stateValue.balance.currentValue else {
@@ -269,69 +284,60 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
             deposit()
             return
         }
-        let title = L.walletUI.integrationUseGramEarnings
-        let price = L.tonAmountFormat.gram(formatTonAmountText(amount, maxDecimalPositions: nil))
-        let summary = L.walletUI.integrationMoveGramEarnings(price)
-        let data = ModalAlertData(title: title, info: summary, ok: L.wallet.transactionControllerProceed,
-                                  mode: .confirm(text: L.modal.cancel, isThird: false), showCloseButton: true)
-        var proceeded = false
         form?.close()
-        showModalAlert(for: window, data: data, completion: { _ in
-            proceeded = true
+        showGiftNotice("useEarnings", ["amount": .int(Int(amount))], context: context, for: window, answered: { answer in
+            guard case let .record(texts) = answer else {
+                form?.reopen()
+                return
+            }
             var withdrawalPending = false
             var passwordClosed = false
-            guard let password = InputPasswordController(context: context, title: title,
-                desc: L.walletUI.integrationMoveEarningsPassword(price),
-                checker: { password in
-                    Signal { subscriber in
-                        guard wallet.stateValue.walletAddress == address,
-                              let operation = GiftOfferOperation(account: context.account.id.int64, scope: "earnings-withdrawal", timestamp: context.timestamp) else {
-                            subscriber.putError(.generic)
-                            return EmptyDisposable
-                        }
-                        withdrawalPending = true
-                        let request = context.engine.payments.withdrawTonRevenueToWallet(password: password, amount: amount)
-                        |> timeout(60, queue: .mainQueue(), alternate: .fail(.outcomeUnknown))
-                        |> deliverOnMainQueue
-                        _ = request.startStandalone(error: { error in
-                            withExtendedLifetime(operation) {
-                                if error == .outcomeUnknown {
-                                    operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
-                                    subscriber.putCompletion()
-                                    form?.reopen()
-                                    showModalText(for: window, text: L.walletUI.integrationCheckWithdrawalStatus, title: L.walletUI.integrationWithdrawalStatusUnknown, forceDark: true)
-                                } else {
-                                    withdrawalPending = false
-                                    if passwordClosed {
-                                        form?.reopen()
-                                    }
-                                    subscriber.putError(hooks.withdrawalPasswordError(error))
-                                }
-                            }
-                        }, completed: {
-                            operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
-                            subscriber.putCompletion()
-                            let refresh = wallet.refreshBalance()
-                            let confirmed = wallet.state
-                            |> filter { $0.walletAddress == address && ($0.balance.currentValue ?? 0) >= required }
-                            |> map { _ in true }
-                            |> take(1)
-                            |> timeout(30, queue: .mainQueue(), alternate: .single(false))
-                            _ = confirmed.startStandalone(next: { funded in
-                                refresh.dispose()
-                                if funded, let retry {
-                                    retry()
-                                } else {
-                                    let title = funded ? L.walletUI.integrationWalletBalanceUpdated : L.walletUI.integrationWithdrawalSubmitted
-                                    let text = funded ? L.walletUI.integrationEarningsInWallet : L.walletUI.integrationAwaitWalletFunds
-                                    form?.reopen()
-                                    showModalText(for: window, text: text, title: title, forceDark: true)
-                                }
-                            })
-                        })
+            let check: (String) -> Signal<Never, String> = { password in
+                Signal { subscriber in
+                    guard wallet.stateValue.walletAddress == address,
+                          let operation = GiftOfferOperation(account: context.account.id.int64, scope: "earnings-withdrawal", timestamp: context.timestamp) else {
+                        subscriber.putError("")
                         return EmptyDisposable
                     }
-                }) else {
+                    withdrawalPending = true
+                    let request = context.engine.payments.withdrawTonRevenueToWallet(password: password, amount: amount)
+                    |> timeout(60, queue: .mainQueue(), alternate: .fail(.outcomeUnknown))
+                    |> deliverOnMainQueue
+                    _ = request.startStandalone(error: { error in
+                        withExtendedLifetime(operation) {
+                            if error == .outcomeUnknown {
+                                operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
+                                subscriber.putCompletion()
+                                form?.reopen()
+                                showGiftNotice("withdrawalUnknown", context: context, for: window)
+                            } else {
+                                withdrawalPending = false
+                                if passwordClosed { form?.reopen() }
+                                subscriber.putError(hooks.withdrawalPasswordError(error))
+                            }
+                        }
+                    }, completed: {
+                        operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
+                        subscriber.putCompletion()
+                        let refresh = wallet.refreshBalance()
+                        let confirmed = wallet.state
+                        |> filter { $0.walletAddress == address && ($0.balance.currentValue ?? 0) >= required }
+                        |> map { _ in true }
+                        |> take(1)
+                        |> timeout(30, queue: .mainQueue(), alternate: .single(false))
+                        _ = confirmed.startStandalone(next: { funded in
+                            refresh.dispose()
+                            if funded, let retry { retry() }
+                            else {
+                                form?.reopen()
+                                showGiftNotice(funded ? "withdrawalFunded" : "withdrawalSubmitted", context: context, for: window)
+                            }
+                        })
+                    })
+                    return EmptyDisposable
+                }
+            }
+            guard let password = LoomScreens.modal("input.password", context: context, state: ["promptTitle": .record(["text": .string(texts["title"]?.text ?? "")]), "description": .string(texts["password"]?.text ?? "")], native: ["check": check]) else {
                 form?.reopen()
                 return
             }
@@ -341,11 +347,7 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
                     form?.reopen()
                 }
             }
-            showModal(with: password, for: window)
-        }, onDeinit: {
-            if !proceeded {
-                form?.reopen()
-            }
+            LoomScreens.present(password, for: window)
         })
     })
 }
@@ -377,7 +379,7 @@ public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window
     guard canMakeStarGiftOnchainOffer(context: context, gift: gift, hooks: hooks) else {
         fundingForm?.finishPreparation()
         fundingForm?.reopen()
-        alert(for: window, info: L.walletUI.integrationGiftOfferIneligible)
+        showGiftNotice("offerIneligible", context: context, for: window)
         return
     }
     if let fundingForm, checkEarnings, let wallet = WalletUIHooks.shared?.walletContext(context),
@@ -424,7 +426,7 @@ public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window
 public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, messageId: MessageId, decision: WalletGiftOfferDecision, hooks: WalletOnchainGiftHooks) {
     let window = context.window
     if case .accept = decision, hooks.restrictsCollectibleTrading() {
-        alert(for: window, info: L.walletUI.integrationOfferUnavailable)
+        showGiftNotice("offerUnavailable", context: context, for: window)
         return
     }
     let loadCard = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId))
@@ -432,7 +434,7 @@ public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, mes
     |> deliverOnMainQueue
     _ = loadCard.startStandalone(next: { card in
         guard let card, card.allows(decision, context.timestamp), let gift = card.offer.gift.unique else {
-            alert(for: window, info: L.walletUI.integrationOfferUnavailable)
+            showGiftNotice("offerUnavailable", context: context, for: window)
             return
         }
         let scope = "card:\(card.messageId.id)"
@@ -452,13 +454,13 @@ public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, mes
             })
         case .decline:
             guard let operation = GiftOfferOperation(account: context.account.id.int64, scope: scope, timestamp: context.timestamp) else {
-                showGiftOfferInProgress(window)
+                showGiftNotice("offerInProgress", context: context, for: window)
                 return
             }
-            verifyAlert(for: window, information: L.chat.serviceOfferRejectConfirm, ok: L.chat.serviceOfferReject, successHandler: { _ in
+            showGiftNotice("declineOffer", context: context, for: window) {
                 _ = isStillAvailable.startStandalone(next: { available in
                     guard available else {
-                        alert(for: window, info: L.walletUI.integrationOfferUnavailable)
+                        showGiftNotice("offerUnavailable", context: context, for: window)
                         return
                     }
                     let request = context.engine.payments.declineStarGiftOnchainOffer(offerMessageId: card.messageId.id)
@@ -469,26 +471,20 @@ public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, mes
                     }, completed: {
                         operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
                         _ = context.engine.payments.markStarGiftOnchainOfferLocally(messageId: card.messageId, offerId: card.offer.offerId, flags: .declined).startStandalone()
-                        showModalText(for: window, text: L.walletUI.integrationAwaitOnchainConfirmation, title: L.walletUI.integrationDeclineRequested, forceDark: true)
+                        showGiftNotice("declineRequested", context: context, for: window)
                     })
                 })
-            })
+            }
         }
     })
-}
-
-private func showGiftOfferInProgress(_ window: Window) {
-    showModalText(for: window, text: L.walletUI.integrationCheckServiceChat, title: L.walletUI.integrationOfferActionInProgress, forceDark: true)
 }
 
 @available(macOS 10.15, *)
 private func showGiftOfferRequestError(_ error: TonApiRequestError, context: any AccountContextProtocol, window: Window, hooks: WalletOnchainGiftHooks) {
     if let text = hooks.offerRequestErrorMessage(error) {
-        alert(for: window, info: text)
+        showGiftNotice("text", ["text": .string(text)], context: context, for: window)
     } else {
-        verifyAlert(for: window, information: L.walletUI.integrationSetUpWalletForOffer, ok: L.walletUI.integrationOpenWallet, successHandler: { _ in
-            showWalletForGift(context: context, window: window)
-        })
+        showGiftNotice("setUpWallet", context: context, for: window) { showWalletForGift(context: context, window: window) }
     }
 }
 
@@ -519,14 +515,12 @@ private func performGiftOfferTransfer(
 ) {
     guard let walletHooks = WalletUIHooks.shared, let wallet = walletHooks.walletContext(context), WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable else {
         fundingForm?.finishPreparation()
-        alert(for: window, info: L.walletUI.integrationWalletUnavailable)
+        showGiftNotice("walletUnavailable", context: context, for: window)
         return
     }
     guard case let .wallet(info) = wallet.stateValue.phase else {
         fundingForm?.finishPreparation()
-        verifyAlert(for: window, information: L.walletUI.integrationSetUpWalletForOffer, ok: L.walletUI.integrationOpenWallet, successHandler: { _ in
-            showWalletForGift(context: context, window: window)
-        })
+        showGiftNotice("setUpWallet", context: context, for: window) { showWalletForGift(context: context, window: window) }
         return
     }
 
@@ -538,7 +532,7 @@ private func performGiftOfferTransfer(
         }
         guard let operation = GiftOfferOperation(account: context.account.id.int64, scope: scope, timestamp: context.timestamp) else {
             fundingForm?.finishPreparation()
-            showGiftOfferInProgress(window)
+            showGiftNotice("offerInProgress", context: context, for: window)
             return
         }
         let preparation = isStillAvailable
@@ -553,7 +547,7 @@ private func performGiftOfferTransfer(
             |> map { ($0, transaction) }
             |> mapError(GiftOfferPreparationError.wallet)
         }
-        let result = fundingForm == nil ? showModalProgress(signal: preparation, for: window, timeout: 0) : (preparation |> deliverOnMainQueue)
+        let result = fundingForm == nil ? pendingToast(preparation, for: window, cancellable: false) : (preparation |> deliverOnMainQueue)
         _ = result.startStandalone(next: { prepared, transaction in
             guard fundingForm?.isCurrent() != false else {
                 fundingForm?.finishPreparation()
@@ -567,7 +561,7 @@ private func performGiftOfferTransfer(
                 fundingForm?.finishPreparation()
                 fundingForm?.reopen()
                 _ = wallet.discardPreparedTransfer(prepared).startStandalone()
-                showGiftOfferWalletError(.preparedTransferExpired, window: window, hooks: hooks)
+                showGiftOfferWalletError(.preparedTransferExpired, context: context, window: window)
                 return
             }
             fundingForm?.close()
@@ -581,7 +575,7 @@ private func performGiftOfferTransfer(
                             }
                             fundingForm?.reopen()
                             _ = wallet.discardPreparedTransfer(prepared).startStandalone()
-                            alert(for: window, info: L.walletUI.integrationOfferActionExpired)
+                            showGiftNotice("offerExpired", context: context, for: window)
                             return
                         }
                         operation.hold(until: prepared.expiresAt)
@@ -594,18 +588,17 @@ private func performGiftOfferTransfer(
                         _ = (submission |> deliverOnMainQueue).startStandalone(next: { pending in
                             withExtendedLifetime(operation) {
                                 if pending.status == .submissionUnknown {
-                                    showModalText(for: window, text: L.walletUI.integrationCheckServiceChat, title: L.walletUI.integrationSubmissionStatusUnknown, forceDark: true)
+                                    showGiftNotice("submissionUnknown", context: context, for: window)
                                 } else if decision == nil {
                                     forgetIntent?()
-                                    showModalText(for: window, text: L.walletUI.integrationAwaitOnchainConfirmation, title: L.walletUI.integrationOfferSubmitted, forceDark: true, onPresented: { dismissNotice in
-                                        observeFundedGiftOffer(context: context, window: window, offerId: transaction.offerId, hooks: hooks, dismissSubmissionNotice: dismissNotice)
-                                    })
+                                    showGiftNotice("offerSubmitted", context: context, for: window)
+                                    observeFundedGiftOffer(context: context, window: window, offerId: transaction.offerId, hooks: hooks)
                                 } else {
                                     if let messageId, let offerId, didSend.with({ $0 }) {
                                         let flags: StarGiftOnchainOffer.Flags = decision == .accept ? .accepting : .cancelling
                                         _ = context.engine.payments.markStarGiftOnchainOfferLocally(messageId: messageId, offerId: offerId, flags: flags).startStandalone()
                                     }
-                                    showModalText(for: window, text: L.walletUI.integrationAwaitOnchainConfirmation, title: L.walletUI.integrationSubmittedToWallet, forceDark: true)
+                                    showGiftNotice("submittedToWallet", context: context, for: window)
                                 }
                             }
                         }, error: { error in
@@ -613,7 +606,7 @@ private func performGiftOfferTransfer(
                                 operation.hold(until: nil)
                                 fundingForm?.reopen()
                             }
-                            showGiftOfferWalletError(error, window: window, hooks: hooks)
+                            showGiftOfferWalletError(error, context: context, window: window)
                         })
                     })
                 }, dismissed: {
@@ -640,22 +633,16 @@ private func performGiftOfferTransfer(
                 case let .request(error):
                     showGiftOfferRequestError(error, context: context, window: window, hooks: hooks)
                 case let .wallet(error):
-                    showGiftOfferWalletError(error, window: window, hooks: hooks)
+                    showGiftOfferWalletError(error, context: context, window: window)
                 case .staleOffer:
-                    alert(for: window, info: L.walletUI.integrationOfferUnavailable)
+                    showGiftNotice("offerUnavailable", context: context, for: window)
                 }
             }
         })
     })
 }
 
-func giftOfferDeadline(_ timestamp: Int32) -> String {
-    let formatter = DateFormatter()
-    formatter.setLocalizedDateFormatFromTemplate("MMMMdjm")
-    return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
-}
-
-private func observeFundedGiftOffer(context: any AccountContextProtocol, window: Window, offerId: Int64, hooks: WalletOnchainGiftHooks, dismissSubmissionNotice: @escaping () -> Void) {
+private func observeFundedGiftOffer(context: any AccountContextProtocol, window: Window, offerId: Int64, hooks: WalletOnchainGiftHooks) {
     let funded = context.engine.recentWalletGiftOfferHistory(account: context.account)
     |> map { view in
         view.entries.lazy.compactMap { hooks.offerCard($0.message) }.first {
@@ -668,23 +655,21 @@ private func observeFundedGiftOffer(context: any AccountContextProtocol, window:
     |> deliverOnMainQueue
     _ = funded.startStandalone(next: { [weak window, weak context] offer in
         guard let window, let context, let offer, offer.expiresAt > context.timestamp else { return }
-        let amount = formatTonAmountText(offer.amount, maxDecimalPositions: nil)
-        dismissSubmissionNotice()
-        showModalText(for: window, text: L.walletUI.integrationGramHeldUntil(amount, giftOfferDeadline(offer.expiresAt)), title: L.walletUI.integrationOfferSent, forceDark: true)
+        showGiftNotice("offerFunded", ["amount": .int(Int(offer.amount)), "until": .int(Int(offer.expiresAt))], context: context, for: window)
     })
 }
 
 @available(macOS 10.15, *)
-private func showGiftOfferWalletError(_ error: WalletContext.WalletError, window: Window, hooks: WalletOnchainGiftHooks) {
+private func showGiftOfferWalletError(_ error: WalletContext.WalletError, context: any AccountContextProtocol, window: Window) {
     switch error {
     case .authorizationCancelled:
         break
     case let .insufficientBalance(required):
-        alert(for: window, header: L.wallet.sendControllerTransferFailedTitle, info: L.walletUI.integrationRequiredWalletBalance(hooks.giftDisplayPrice(required)))
+        showGiftNotice("insufficientBalance", ["amount": .int(Int(required))], context: context, for: window)
     case .preparedTransferExpired:
-        alert(for: window, info: L.walletUI.integrationOfferActionExpired)
+        showGiftNotice("offerExpired", context: context, for: window)
     default:
-        alert(for: window, header: L.wallet.sendControllerTransferFailedTitle, info: L.wallet.sendControllerTransferFailedDetailedInfo)
+        showGiftNotice("transferFailed", context: context, for: window)
     }
 }
 

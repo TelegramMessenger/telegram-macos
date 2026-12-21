@@ -140,7 +140,7 @@ private final class RecordingVideoExportOperation {
     }
 }
 
-func passthroughExport(asset: AVAsset, name: String) -> Signal<RecordingVideoExportResult?, NoError> {
+func passthroughExport(asset: AVAsset) -> Signal<RecordingVideoExportResult?, NoError> {
     return Signal { subscriber in
         let operation = RecordingVideoExportOperation(subscriber: subscriber)
         RecordingVideoExportOperation.queue.justDispatch {

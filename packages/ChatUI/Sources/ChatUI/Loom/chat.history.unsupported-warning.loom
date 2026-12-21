@@ -1,0 +1,36 @@
+import "./chat.history.warning.geometry.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state warning = nil
+
+func warningTextY(a) = a.row.y + aligned((a.row.h - (a.title.h ?? 0) - (a.subtitle.h ?? 0) - a.lineGap) / 2, a.scale)
+func warningActionX(a) = a.pill.x + aligned((a.pill.w - (a.action.w ?? 0)) / 2, a.scale)
+func warningActionY(a) = a.pill.y + aligned((a.pill.h - (a.action.h ?? 0)) / 2, a.scale)
+
+component UnsupportedWarning(p) {
+    let a = warningArtwork(p.card)
+    let y = warningTextY(a)
+    UnsupportedNoticeCard(p: [...p, "artwork": a], y: y, warningActionX: warningActionX(a), warningActionY: warningActionY(a), warningX: warningX(p))
+}
+
+component WarningRow(p) {
+    ZStack(alignment: .topLeading) {
+        UnsupportedWarning(p: p)
+    }.frame(width: p.width, height: p.height)
+        .accessibility(p.title, role: "groupWithChildren", value: p.subtitle, selected: p.selected)
+        .accessibilityAction(p.update) { emit("update") }.onMenu { emit("menu") }.id("unsupported-row")
+}
+
+ZStack(alignment: .topLeading) {
+    if warning != nil {
+        if warning.selecting {
+            WarningRow(p: warning).onTap { emit("select") }.onAccessibilityPress { emit("select") }
+        } else {
+            WarningRow(p: warning)
+        }
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

@@ -1,0 +1,57 @@
+test "the thumb keeps the theme accent at rest and red at the end" {
+    expect(thumbInk(0) == "accent")
+    expect(thumbInk(1) == "redUI")
+    expect(thumbInk(0.5) == "mixhsb(accent,redUI,0.5)")
+}
+
+test "the arrows step the slider a quarter on its spring" {
+    key("right")
+    expect(state("target") == 0.25)
+    expectCall("ui.confirmSlide", args: [0.25, 0.26, ""], count: 1)
+    key("left")
+    key("left")
+    expect(state("target") == 0)
+    handle("key", args: ["right", [], true])
+    expect(state("target") == 0)
+}
+
+test "Return confirms only at the end and starts the release" {
+    handle("press")
+    expectCall("ui.confirmSlide", count: 0)
+    key("right")
+    key("right")
+    key("right")
+    key("right")
+    expect(state("target") == 1)
+    handle("press")
+    expect(state("committed"))
+    expectCall("ui.confirmSlide", args: [1, 0.07, "slid"], count: 1)
+    expectCall("ui.confirmInteracting", args: [false], count: 1)
+}
+
+test "a release plays the wave, the haptic and then confirms" {
+    handle("slid")
+    expect(state("wave") == 1)
+    advance(120)
+    expect(state("wave") == 1)
+    expect(state("destroying"))
+    expectCall("haptic.tap", args: ["levelChange"], count: 1)
+    expect(state("destroying"))
+    expectCall("ui.confirmDissolve", count: 1)
+}
+
+test "the slider lays out its track and thumb and follows the shown progress" {
+    handle("sliderShown", args: [0])
+    expect(!state("drawing"))
+    expect(element("slider").frame.width == 330)
+    expect(element("thumb").frame.width == 38)
+    handle("sliderShown", args: [0.5])
+    handle("sliderDrawing", args: [true])
+    expect(state("drawing"))
+}
+
+test "the ash canvas covers the whole sheet" {
+    expect(element("ash").frame.width == element("slider").frame.width + 40)
+    expect(element("ash").frame.y == 0)
+    expect(element("ash").frame.height > element("slider").frame.y + element("slider").frame.height)
+}

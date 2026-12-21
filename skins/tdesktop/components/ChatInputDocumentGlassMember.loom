@@ -1,0 +1,12 @@
+component ChatInputDocumentGlassMember(g, s, name) {
+    Rect()
+        .frame(width: s.w, height: s.h)
+        .background("card")
+        .border("separator", 1)
+        .cornerRadius(s.r)
+        .shadow(color: "#00000020|#0000003C", radius: 4, y: 1)
+        .margin(leading: s.x, top: s.y)
+        .animation(duration: s.d, curve: s.c)
+        .transition(s.tr ?? "|")
+        .id(name)
+}

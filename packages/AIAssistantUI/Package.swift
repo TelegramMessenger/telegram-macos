@@ -3,8 +3,6 @@
 import PackageDescription
 import Foundation
 
-let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
-
 let deps: [(String, String)] = [
     ("DocumentXPC", "../DocumentXPC"),
     ("SharedCore", "../SharedCore"),
@@ -12,13 +10,12 @@ let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("InputDataUI", "../InputDataUI"),
-    ("BasicAlerts", "../BasicAlerts"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("LocalAgent", "../../tools/agent-harness/Packages/LocalAgent"),
     ("LockdownMode", "../LockdownMode"),
-    ("ShortPeerRow", "../ShortPeerRow"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("LoomWidgets", "../LoomWidgets"),
+    ("NeuralActivityViews", "../NeuralActivityViews"),
 ]
 
 let package = Package(
@@ -39,10 +36,15 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomWireBytes", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/AIAssistantUI",
-            exclude: ["Loom"], resources: [.copy("Resources/DictatorLogo.png")],
-            swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom", "WidgetHTML"], resources: [.copy("Resources/DictatorLogo.png")], plugins: [
+                .plugin(name: "LoomScreensPlugin", package: "LoomTelegram"),
+                .plugin(name: "WidgetHTMLPlugin"),
+            ]),
+        .executableTarget(name: "WidgetHTMLCompiler"),
+        .plugin(name: "WidgetHTMLPlugin", capability: .buildTool(), dependencies: ["WidgetHTMLCompiler"]),
         .testTarget(
             name: "AIAssistantUITests",
             dependencies: [
@@ -51,6 +53,8 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
             ],
             path: "Tests/AIAssistantUITests")
     ]

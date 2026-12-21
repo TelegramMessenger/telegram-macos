@@ -1,0 +1,92 @@
+test "selectionKey distinguishes builtin, custom, stars and invalid custom ids" {
+    set(
+        peer: "100",
+        mode: "channel",
+        allowed: ["chat": "some", "ids": ["👍", "custom:42", "stars", "custom:abc"]],
+        catalog: [
+            ["id": "👍", "title": "Like", "isEnabled": true, "isPremium": false],
+            ["id": "custom:42", "title": "Custom", "isEnabled": true, "isPremium": false],
+            ["id": "stars", "title": "Stars", "isEnabled": true, "isPremium": false],
+            ["id": "custom:abc", "title": "Literal", "isEnabled": true, "isPremium": false],
+            ["id": "🔥", "title": "Fire", "isEnabled": true, "isPremium": true]
+        ]
+    )
+    tap("👍")
+    expect(state("draft").commit.keys == ["custom:42", "stars", "builtin:custom:abc"])
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["custom": "42"], ["stars": true], ["builtin": "custom:abc"]]]], count: 1)
+    tap("allow")
+    expect(state("draft").commit.chat == "none")
+    expectCall("peers.setReactions", args: ["100", ["allowed": "empty"]], count: 1)
+    tap("allow")
+    expect(state("draft").commit.keys == ["builtin:👍", "custom:42", "stars", "builtin:custom:abc"])
+}
+
+test "quick mode selects matching reaction id" {
+    set(
+        mode: "quick",
+        quick: ["selected": ["custom": "99"]],
+        catalog: [
+            ["id": "👍", "title": "Like", "isEnabled": true, "isPremium": false],
+            ["id": "custom:99", "title": "Custom", "isEnabled": true, "isPremium": false]
+        ]
+    )
+    tap("👍")
+    expectCall("stickers.setQuickReaction", args: [["builtin": "👍"]], count: 1)
+}
+
+test "group choices preserve the draft and save only on confirmation" {
+    set(peer: "100", mode: "group", allowed: ["chat": "all", "ids": []], catalog: [
+        ["id": "🔥", "title": "Fire", "isEnabled": true],
+        ["id": "👍", "title": "Like", "isEnabled": true],
+        ["id": "👎", "title": "Dislike", "isEnabled": true]
+    ])
+    handle("appear")
+    expect(state("saveState").enabled)
+    tap("some")
+    expect(state("draft").selected == ["builtin:👍", "builtin:👎"])
+    tap("🔥")
+    tap("none")
+    expect(!element("🔥").exists)
+    tap("some")
+    expectCall("peers.setReactions", count: 0)
+    handle("done")
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"], ["builtin": "👎"], ["builtin": "🔥"]]]], count: 1)
+    expectCall("navigate.back", count: 1)
+}
+
+test "group changes preserve custom selections and quick settings have no save button" {
+    scenario("some")
+    set(peer: "100")
+    tap("all")
+    tap("some")
+    expect(state("draft").selected == ["builtin:👍", "custom:5"])
+    set(mode: "quick")
+    handle("appear")
+    expect(state("saveState").hidden)
+}
+
+test "group selector allows reselecting a saved custom reaction outside the catalog" {
+    set(mode: "group", allowed: ["chat": "some", "ids": ["custom:42"]], catalog: [
+        ["id": "stars", "isEnabled": true], ["id": "🔥", "isEnabled": true]
+    ])
+    expect(!element("stars").exists)
+    tap("custom:42")
+    expect(state("draft").selected == [])
+    tap("custom:42")
+    expect(state("draft").selected == ["custom:42"])
+}
+
+test "group picker syncs builtin and custom reactions and rejects paid items" {
+    set(peer: "100", mode: "group", hasPicker: true, allowed: ["chat": "some", "ids": ["👍"]], catalog: [
+        ["id": "👍", "fileId": "10", "isEnabled": true], ["id": "stars", "fileId": "11", "isEnabled": true]
+    ])
+    tap("add")
+    expectCall("ui.request", args: [["pick", "picked", "add-title", ["10"]]], count: 1)
+    handle("picked", args: ["11", "⭐"])
+    handle("picked", args: ["55", "🔥"])
+    expect(pickerIds() == ["10", "55"])
+    tap("👍")
+    expect(pickerIds() == ["55"])
+    handle("done")
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["custom": "55"]]]], count: 1)
+}

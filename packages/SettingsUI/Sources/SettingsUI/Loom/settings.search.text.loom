@@ -1,0 +1,15 @@
+func searchText(t) = t.key != nil ? l10n(t.key) : t.text ?? ""
+
+func searchAlternates(list) = count(list) == 0 ? [] : split(join(map(list, t => searchText(t)), "\n"), "\n")
+
+func searchPath(item) = map(item.breadcrumbs, t => searchText(t))
+
+func indexedText(item) {
+    let alternate = filter(map(searchAlternates(item.alternate), text => trim(text)), text => text != "")
+    let path = searchPath(item)
+    let breadcrumbs = slice(path, 1, count(path))
+    return join([searchText(item.title)] + alternate + breadcrumbs, " ")
+}
+
+func matchesSettingsTokens(words, query) = count(query) > 0
+    && all(query, term => any(words, word => count(term) <= count(word) && slice(word, 0, count(term)) == term))

@@ -1,0 +1,49 @@
+func flag(bits, place) = floor(bits / place) % 2 == 1
+func allows(condition) = condition ? "invoke" : "reject"
+
+func historyWindow(hasWindow, modal, outsideText) = allows(hasWindow && !modal && !outsideText)
+func historyUp(allowed, command, empty, normal) =
+    !allowed || command || !empty ? "reject" : (normal ? "tryEdit" : "scroll")
+func historyScroll(allowed, empty) = !allowed ? "reject" : (empty ? "scroll" : "propagate")
+func replyStep(allowed, editing, empty, up) =
+    !allowed || editing || !empty ? "reject" : (up ? "replyPrevious" : "replyNext")
+func replyCandidate(up, hasReply, older, newer) = allows(hasReply ? (up ? older : newer) : up)
+func deleteSelection(forward, allowed, outsideText, selected) = allows(selected && (forward ? !outsideText : allowed))
+func tabFocus(modal, alreadyFocused) = allows(!modal && !alreadyFocused)
+func searchFocus(scheduled, available, searching) =
+    scheduled || !available ? "reject" : (searching ? "focusSearch" : "openSearch")
+func swipeWindow(hasWindow, allowed, right) = allows(hasWindow && allowed && right)
+func swipeProbe(horizontalConsumer) = allows(!horizontalConsumer)
+func swipeRow(messageRow, serviceRow, sharable, hasMessage) =
+    !messageRow || serviceRow ? "reject" : (sharable || !hasMessage ? "invoke" : "validateReply")
+
+state routes = [
+    "historyWindow": map(range(8), bits => historyWindow(flag(bits, 1), flag(bits, 2), flag(bits, 4))),
+    "historyUp": map(range(16), bits => historyUp(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8))),
+    "editResult": ["scroll", "invoke"],
+    "historyScroll": map(range(4), bits => historyScroll(flag(bits, 1), flag(bits, 2))),
+    "replyStep": map(range(16), bits => replyStep(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8))),
+    "replyCandidate": map(range(16), bits => replyCandidate(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8))),
+    "replyResult": ["reject", "invoke"],
+    "deleteSelection": map(range(16), bits => deleteSelection(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8))),
+    "tabFocus": map(range(4), bits => tabFocus(flag(bits, 1), flag(bits, 2))),
+    "searchFocus": map(range(8), bits => searchFocus(flag(bits, 1), flag(bits, 2), flag(bits, 4))),
+    "swipeWindow": map(range(8), bits => swipeWindow(flag(bits, 1), flag(bits, 2), flag(bits, 4))),
+    "swipeProbe": map(range(2), bits => swipeProbe(flag(bits, 1))),
+    "swipeRow": map(range(16), bits => swipeRow(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8)))
+]
+
+state maximumSwipeWidth = 300
+state swipeTranslation = nil
+
+on translateSwipe(incoming, width, distanceLog, widthLog, maximumWidthLog) {
+    let narrower = width < maximumSwipeWidth
+    let rowWidth = narrower ? width : maximumSwipeWidth
+    let rowWidthLog = narrower ? widthLog : maximumWidthLog
+    let limited = rowWidth * distanceLog * rowWidthLog / 100
+    let magnitude = abs(incoming)
+    let travel = magnitude < limited ? magnitude : limited
+    swipeTranslation = incoming > 0 ? -travel : travel
+}
+
+Spacer().hidden()

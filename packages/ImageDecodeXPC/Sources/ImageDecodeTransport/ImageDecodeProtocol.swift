@@ -1,9 +1,12 @@
 import Foundation
 import CoreGraphics
 import IOSurface
+import BoundedMemory
+import ImageDecodeTransportNative
 
 @objc public protocol ImageDecodeServiceXPC {
     @objc optional func decode(_ data: Data, options: NSDictionary, slot: Int32, sequence: UInt64, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void)
+    @objc optional func skipSequence(_ sequence: UInt64, reply: @escaping () -> Void)
     @objc optional func setVisibleConsumer(_ visible: Bool)
     func ping(reply: @escaping (Bool) -> Void)
     @objc optional func pingProgress(reply: @escaping (Bool, UInt64) -> Void)
@@ -22,6 +25,7 @@ public enum ImageDecodeFormat: Int {
     case svgSlots
     case pluginPNG
     case pluginJPEG
+    case stickerThumbnail
 
     public var pluginImageType: String? {
         switch self {
@@ -41,7 +45,10 @@ public enum ImageDecodeFormat: Int {
     }
 }
 
-public struct ImageDecodeColorSpace {
+public struct ImageDecodeColorSpace: Hashable {
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.profile == rhs.profile }
+    public func hash(into hasher: inout Hasher) { hasher.combine(profile) }
+
     public let colorSpace: CGColorSpace
     public let profile: Data
 
@@ -94,7 +101,7 @@ public enum ImageDecodeNamedColorSpace: Int, CaseIterable {
     }
 }
 
-public struct ImageDecodeSVGSlot {
+public struct ImageDecodeSVGSlot: Hashable {
     public let pixels: Data
     public let width: Int
     public let height: Int
@@ -102,13 +109,12 @@ public struct ImageDecodeSVGSlot {
 
     public init?(image: CGImage, pattern: Bool) {
         guard ImageDecodeLimits.validOutput(width: image.width, height: image.height), image.width * image.height * 4 <= 4 * 1024 * 1024 else { return nil }
-        var pixels = Data(count: image.width * image.height * 4)
-        let rendered = pixels.withUnsafeMutableBytes { bytes -> Bool in
-            guard let context = CGContext(data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: ImageDecodeLimits.colorSpace, bitmapInfo: ImageDecodeLimits.bitmapInfo) else { return false }
+        let count = image.width * image.height * 4
+        guard let pixels = HeapBytes.render(width: image.width, height: image.height, bytesPerRow: image.width * 4, space: ImageDecodeLimits.colorSpace, bitmapInfo: ImageDecodeLimits.bitmapInfo, limit: count, draw: { context in
+            guard context.bytesPerRow * context.height == count else { return false }
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
             return true
-        }
-        guard rendered else { return nil }
+        }), pixels.count == count else { return nil }
         self.pixels = pixels
         self.width = image.width
         self.height = image.height
@@ -118,7 +124,7 @@ public struct ImageDecodeSVGSlot {
     var dictionary: [String: Any] { return ["pixels": pixels, "width": width, "height": height, "pattern": pattern] }
 }
 
-public struct ImageDecodeOptions {
+public struct ImageDecodeOptions: Hashable {
     public var maxPixelSize: Int
     public var frameIndex: Int
     public var thumbnail: Bool
@@ -126,7 +132,12 @@ public struct ImageDecodeOptions {
     public var incremental: Bool
     public var probeOnly: Bool
     public var format: ImageDecodeFormat
-    public var size: CGSize?
+    private var dimensions: SIMD2<Double>?
+    public var size: CGSize? {
+        get { dimensions.map { CGSize(width: $0.x, height: $0.y) } }
+        set { dimensions = newValue.map { SIMD2(Double($0.width), Double($0.height)) } }
+    }
+    public var stickerSide: Double?
     public var scale: Double = 1
     public var backgroundRGBA: [Double]?
     public var foregroundRGBA: [Double]?
@@ -152,6 +163,7 @@ public struct ImageDecodeOptions {
     public var dictionary: NSDictionary {
         var value: [String: Any] = ["maximum": maxPixelSize, "index": frameIndex, "thumbnail": thumbnail, "transform": transform, "incremental": incremental, "probe": probeOnly, "format": format.rawValue, "scale": scale, "opaque": opaque]
         if let size = size { value["width"] = Double(size.width); value["height"] = Double(size.height) }
+        if let stickerSide { value["stickerSide"] = stickerSide }
         if let backgroundRGBA = backgroundRGBA { value["background"] = backgroundRGBA }
         if let foregroundRGBA = foregroundRGBA { value["foreground"] = foregroundRGBA }
         if !svgSlots.isEmpty { value["slots"] = svgSlots.map { $0.dictionary } }
@@ -172,7 +184,6 @@ public struct ImageDecodeResult {
     public let typeIdentifier: String?
     public let originalSize: CGSize
     public let orientation: Int
-    public let sourceColorSpace: ImageDecodeNamedColorSpace?
 
     public init?(surface: IOSurface?, pixels: Data? = nil, metadata: NSDictionary, maximumPixelSize: Int = ImageDecodeLimits.maximumSide, expectsPixels: Bool? = nil, displayColorSpace: ImageDecodeColorSpace? = nil, preserveSourceColorSpace: Bool = false, preserveSourceBitDepth: Bool = false) {
         guard metadata.count <= 16, maximumPixelSize > 0, maximumPixelSize <= ImageDecodeLimits.maximumSide,
@@ -216,7 +227,6 @@ public struct ImageDecodeResult {
                 return nil
             }
         }
-        self.sourceColorSpace = sourceColorSpace
         let colorSpace = displayColorSpace?.colorSpace ?? sourceColorSpace?.colorSpace ?? ImageDecodeLimits.colorSpace
         var bitsPerComponent = sourceColorSpace?.bitsPerComponent ?? 8
         if let value = metadata["sourceBitsPerComponent"] {
@@ -267,7 +277,6 @@ public enum ImageDecodeLimits {
     public static let watchdog: TimeInterval = 5
     public static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     public static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-    private static let surfaceReleaseQueue = DispatchQueue(label: "org.telegram.ImageDecode.surfaceRelease", qos: .userInitiated)
 
     public static func imageBitmapInfo(opaque: Bool, namedColorSpace: ImageDecodeNamedColorSpace? = nil) -> UInt32 {
         let value = namedColorSpace?.bitmapInfo ?? bitmapInfo
@@ -299,11 +308,11 @@ public enum ImageDecodeLimits {
     }
 
     public static func validOutput(width: Int, height: Int, bytesPerPixel: Int = 4) -> Bool {
-        return width > 0 && height > 0 && width <= maximumSide && height <= maximumSide && width * height <= maximumOutputBytes / bytesPerPixel
+        return (bytesPerPixel == 4 || bytesPerPixel == 8) && width > 0 && height > 0 && width <= maximumSide && height <= maximumSide && width * height <= maximumOutputBytes / bytesPerPixel
     }
 
     public static func thumbnailMaximum(width: Int, height: Int, requested: Int, bytesPerPixel: Int = 4) -> Int? {
-        guard validSource(width: width, height: height), requested > 0, requested <= maximumSide else { return nil }
+        guard bytesPerPixel == 4 || bytesPerPixel == 8, validSource(width: width, height: height), requested > 0, requested <= maximumSide else { return nil }
         let larger = max(width, height)
         let areaScale = min(1, sqrt(Double(maximumOutputBytes / bytesPerPixel) / Double(width * height)))
         var maximum = max(1, min(requested, Int(Double(larger) * areaScale)))
@@ -326,24 +335,8 @@ public enum ImageDecodeLimits {
     }
 
     public static func image(surface: IOSurface, colorSpace: CGColorSpace = ImageDecodeLimits.colorSpace, opaque: Bool = false) -> CGImage? {
-        guard validSurface(surface), surface.lock(options: .readOnly, seed: nil) == kIOReturnSuccess else { return nil }
-        let owner = Unmanaged.passRetained(surface)
-        guard let provider = CGDataProvider(dataInfo: owner.toOpaque(), data: surface.baseAddress, size: surface.bytesPerRow * surface.height, releaseData: { info, _, _ in
-            guard let info = info else { return }
-            if Thread.isMainThread {
-                ImageDecodeLimits.surfaceReleaseQueue.async {
-                    let surface = Unmanaged<IOSurface>.fromOpaque(info).takeRetainedValue()
-                    surface.unlock(options: .readOnly, seed: nil)
-                }
-            } else {
-                let surface = Unmanaged<IOSurface>.fromOpaque(info).takeRetainedValue()
-                surface.unlock(options: .readOnly, seed: nil)
-            }
-        }) else {
-            owner.release()
-            surface.unlock(options: .readOnly, seed: nil)
-            return nil
-        }
+        guard validSurface(surface), let pixels = ImageDecodeSurfaceCreateReadOnlyBytes(surface, surface.bytesPerRow * surface.height) else { return nil }
+        guard let provider = CGDataProvider(data: pixels as CFData) else { return nil }
         return CGImage(width: surface.width, height: surface.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: imageBitmapInfo(opaque: opaque)), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
@@ -421,8 +414,22 @@ public enum ImageDecodeLimits {
         return IOSurface(properties: [.width: maximumPending, .height: 1, .bytesPerElement: 4, .bytesPerRow: maximumPending * 4, .pixelFormat: 0x42475241])
     }
 
-    public static func boardAddress(_ board: IOSurface, slot: Int32) -> UnsafeMutablePointer<UInt32>? {
-        guard slot >= 0, slot < maximumPending, board.allocationSize >= maximumPending * 4, board.allocationSize <= 65536 else { return nil }
-        return board.baseAddress.assumingMemoryBound(to: UInt32.self).advanced(by: Int(slot))
+    public struct Marker {
+        fileprivate let word: BoardWord
+
+        public var value: UInt32 {
+            get { word.value }
+            nonmutating set { word.value = newValue }
+        }
+
+        public func withCrashMarker<T>(_ body: () -> T) -> T {
+            word.withCrashMarker(body)
+        }
+    }
+
+    public static func marker(_ board: IOSurface, slot: Int32) -> Marker? {
+        guard slot >= 0, slot < maximumPending, board.allocationSize >= maximumPending * 4, board.allocationSize <= 65536, board.planeCount == 0,
+              let word = BoardWord(board, offset: Int(slot) * 4) else { return nil }
+        return Marker(word: word)
     }
 }

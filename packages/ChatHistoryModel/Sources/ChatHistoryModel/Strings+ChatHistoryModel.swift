@@ -53,10 +53,6 @@ enum L {
         static var unknownError: String { Localization.translate(key: "UnknownError", hash: 0xd3270e8817544a96) }
     }
 
-    enum voiceOver {
-        static var commonInfo: String { Localization.translate(key: "VoiceOver.Common.Info", hash: 0xa0a7947335b909fa) }
-    }
-
     enum welcomeMessage {
         static var serviceDelete: String { Localization.translate(key: "WelcomeMessage.Service.Delete", hash: 0xc273df40f2b4839c) }
         static var serviceInfo: String { Localization.translate(key: "WelcomeMessage.Service.Info", hash: 0x6ef018237eecc093) }

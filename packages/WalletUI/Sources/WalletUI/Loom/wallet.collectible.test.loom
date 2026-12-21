@@ -1,0 +1,430 @@
+test "assignment offers profile, wallet, then managed peers and eligible bots" {
+    set(assignment: ["address": "prior", "choices": usernameChoices(["profile": "10", "chats": [["id": "11", "title": "News"]], "bots": [["id": "12", "title": "Bot"]]]), "current": "10"], data: ["address": "new", "kind": "username"])
+    expect(assignment.choices[0].id == "10" && assignment.choices[1].id == "wallet" && assignment.choices[2].id == "11" && assignment.choices[3].id == "12")
+    handle("usernameTarget", args: ["11"])
+    expectCall("payments.assignUsername", count: 0)
+    expectCall("ui.ask", count: 0)
+}
+
+test "the restricted colour button points the collections tooltip at itself" {
+    handle("actionTap", args: ["restrictedColor"])
+    advance(25)
+    expectCall("payments.cardCollections", count: 1)
+    expectCall("ui.tooltip", args: ["action_restrictedColor", "Only [Plush Pepes](PlushPepe), [Durov's Caps](DurovsCap) and [Loot Bags](LootBag) can be used to change the color of your card.", ["link": "openColorCollection", "width": 320, "seconds": 8]], count: 1)
+}
+
+test "the card menu's restricted colour item points the tooltip at the whole modal" {
+    handle("menuPicked", args: ["card_restrictedColor"])
+    advance(25)
+    expectCall("ui.tooltip", args: ["collectible_root", "Only [Plush Pepes](PlushPepe), [Durov's Caps](DurovsCap) and [Loot Bags](LootBag) can be used to change the color of your card.", ["link": "openColorCollection", "width": 320, "seconds": 8]], count: 1)
+}
+
+test "no eligible collection shows no tooltip" {
+    scenario("noCollections")
+    handle("actionTap", args: ["restrictedColor"])
+    advance(25)
+    expectCall("ui.tooltip", count: 0)
+}
+
+test "a collection link closes the modal and opens the store" {
+    handle("openColorCollection", args: ["DurovsCap"])
+    expectCall("ui.done", count: 1)
+    expectCall("navigate.cardCollection", args: ["DurovsCap"], count: 1)
+}
+
+test "a non-gift collectible's animation is clickable and dispatches replay" {
+    set(data: ["ready": true, "kind": "domain", "address": "EQabc", "name": "Example", "lottieId": "anim-01"])
+    expect(element("collectible_lottie").exists)
+    expect(element("collectible_lottie").frame.width == 164 && element("collectible_lottie").frame.height == 164)
+    tap("collectible_lottie")
+    expectEvent("replayCollectibleLottie", count: 1)
+
+    set(data: ["ready": true, "kind": "domain", "address": "EQabc", "name": "Example"])
+    expect(!element("collectible_lottie").exists)
+}
+
+test "gift replay is keyed to the current model and its still clears after the first frame" {
+    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "hasArt": true, "scale": 2])
+    expect(element("collectible_model_still").visible && element("collectible_model_playback").exists)
+    expect(element("collectible_model").frame.width == 136 && element("collectible_model").frame.height == 136)
+    tap("collectible_model")
+    expectEvent("replayCollectibleGift", args: ["EQone"], count: 1)
+
+    set(data: ["ready": true, "kind": "gift", "address": "EQtwo", "name": "Durov's Cap", "hasArt": true, "modelAddress": "EQtwo", "hasListing": true, "scale": 2])
+    expect(!element("collectible_model_still").exists && element("collectible_model_playback").exists)
+    expect(element("collectible_model").frame.width == 122 && element("collectible_model").frame.height == 122)
+    tap("collectible_model")
+    expectEvent("replayCollectibleGift", args: ["EQtwo"], count: 1)
+}
+
+test "departure removes playback and still art while keeping the flight origin slot" {
+    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "hasArt": true, "departedAddress": "EQone", "scale": 2])
+    expect(element("collectible_model").exists)
+    expect(element("collectible_model").frame.width == 136 && element("collectible_model").frame.height == 136)
+    expect(!element("collectible_model_still").exists && !element("collectible_model_playback").exists)
+}
+
+test "the gift replay and card placement share a square through artwork and listing changes" {
+    set(data: ["ready": true, "kind": "gift", "address": "EQabc", "name": "Example", "scale": 2, "hasListing": false, "backdropRevision": 1])
+    expect(element("collectible_model").frame.width == 136 && element("collectible_model").frame.height == 136)
+    set(data: ["ready": true, "kind": "gift", "address": "EQabc", "name": "Example", "scale": 1, "hasListing": true, "backdropRevision": 2])
+    expect(element("collectible_model").frame.width == 122 && element("collectible_model").frame.height == 122)
+}
+
+test "action icons and titles center with the native Float rounding" {
+    expect(actionLayout(["id": "transfer"], 30.0, 20, 0, 100.0, 76, 40, false, false, 2).iconLeft == 35.0)
+    expect(actionLayout(["id": "transfer"], 30.0, 20, 0, 101.0, 76, 40, false, false, 2).iconLeft == 36.0)
+    expect(actionLayout(["id": "transfer"], 30.0, 20, 0, 100.0, 76, 40, false, false, 2).textLeft == 35.0)
+    expect(actionLayout(["id": "transfer"], 30.0, 20, 0, 101.0, 76, 40, false, false, 2).textLeft == 36.0)
+    expect(actionLayout(["id": "transfer"], 31.0, 20, 0, 100.5, 76, 40, false, false, 2).textLeft == 35.0)
+    expect(actionLayout(["id": "transfer"], 24.0, 20, 0, 103.33333333333333, 76, 40, false, false, 2).textLeft == 40.0)
+    expect(actionLayout(["id": "transfer"], 77.25, 20, 0, 88.66666666666667, 76, 40, false, false, 2).textLeft == 6.0)
+    expect(actionLayout(["id": "transfer"], 60.0, 20, 0, 60.0, 76, 40, false, false, 2).textLeft == 0.0)
+    expect(actionLayout(["id": "transfer"], 31.0, 20, 0, 10.0, 76, 40, false, false, 2).textLeft == -11.0)
+    expect(actionLayout(["id": "transfer"], 51.33, 20, 0, 281.64, 76, 40, false, false, 2).textLeft == 115.0)
+    expect(actionLayout(["id": "transfer"], 33.41, 20, 0, 84.55333333333333, 76, 40, false, false, 2).textLeft == 26.0)
+    expect(actionLayout(["id": "transfer"], 35.7, 20, 0, 51.46666666666666, 76, 40, false, false, 2).textLeft == 8.0)
+    expect(actionLayout(["id": "transfer"], 85.44, 20, 0, 110.69, 76, 40, false, false, 2).textLeft == 13.0)
+    expect(actionLayout(["id": "transfer"], 38.06, 20, 0, 187.97333333333333, 76, 40, false, false, 2).textLeft == 75.0)
+    expect(actionLayout(["id": "transfer"], 54.2, 20, 0, 284.8333333333333, 76, 40, false, false, 2).textLeft == 115.0)
+    expect(actionLayout(["id": "transfer"], 11.88, 20, 0, 240.10666666666665, 76, 40, false, false, 2).textLeft == 114.0)
+    expect(actionLayout(["id": "transfer"], 52.58, 20, 0, 136.55333333333334, 76, 40, false, false, 2).textLeft == 42.0)
+    expect(actionLayout(["id": "transfer"], 33.35, 20, 0, 286.99, 76, 40, false, false, 2).textLeft == 127.0)
+    expect(actionLayout(["id": "transfer"], 20.33, 20, 0, 115.88, 76, 40, false, false, 2).textLeft == 48.0)
+    expect(actionLayout(["id": "transfer"], 32.09, 20, 0, 47.31, 76, 40, false, false, 2).textLeft == 8.0)
+    expect(actionLayout(["id": "transfer"], 10.97, 20, 0, 199.47333333333333, 76, 40, false, false, 2).textLeft == 94.0)
+    expect(actionLayout(["id": "transfer"], 21.35, 20, 0, 179.65333333333334, 76, 40, false, false, 2).textLeft == 79.0)
+    expect(actionLayout(["id": "transfer"], 5.74, 20, 0, 119.25666666666667, 76, 40, false, false, 2).textLeft == 57.0)
+    expect(actionLayout(["id": "transfer"], 1.77, 20, 0, 42.72666666666667, 76, 40, false, false, 2).textLeft == 20.0)
+    expect(actionLayout(["id": "transfer"], 26.41, 20, 0, 113.31666666666668, 76, 40, false, false, 2).textLeft == 43.0)
+    expect(actionLayout(["id": "transfer"], 36.24, 20, 0, 151.11666666666665, 76, 40, false, false, 2).textLeft == 57.0)
+    expect(actionLayout(["id": "transfer"], 41.42, 20, 0, 164.54, 76, 40, false, false, 2).textLeft == 62.0)
+    expect(actionLayout(["id": "transfer"], 10.88, 20, 0, 105.21333333333332, 76, 40, false, false, 2).textLeft == 47.0)
+    expect(actionLayout(["id": "transfer"], 16.08, 20, 0, 48.68, 76, 40, false, false, 2).textLeft == 16.0)
+    expect(actionLayout(["id": "transfer"], 67.86, 20, 0, 184.93, 76, 40, false, false, 2).textLeft == 59.0)
+    expect(actionLayout(["id": "transfer"], 58.83, 20, 0, 280.5133333333333, 76, 40, false, false, 2).textLeft == 111.0)
+    expect(actionLayout(["id": "transfer"], 17.57, 20, 0, 51.78, 76, 40, false, false, 2).textLeft == 17.0)
+    expect(actionLayout(["id": "transfer"], 36.15, 20, 0, 261.2133333333333, 76, 40, false, false, 2).textLeft == 113.0)
+    expect(actionLayout(["id": "transfer"], 5.85, 20, 0, 163.3, 76, 40, false, false, 2).textLeft == 79.0)
+    expect(actionLayout(["id": "transfer"], 1.57, 20, 0, 81.44666666666667, 76, 40, false, false, 2).textLeft == 40.0)
+    expect(actionLayout(["id": "transfer"], 16.33, 20, 0, 238.65666666666667, 76, 40, false, false, 2).textLeft == 111.0)
+    expect(actionLayout(["id": "transfer"], 77.65, 20, 0, 288.93666666666667, 76, 40, false, false, 2).textLeft == 106.0)
+    expect(actionLayout(["id": "transfer"], 30.65, 20, 0, 199.7, 76, 40, false, false, 2).textLeft == 85.0)
+    expect(actionLayout(["id": "transfer"], 83.27, 20, 0, 103.15, 76, 40, false, false, 2).textLeft == 10.0)
+    expect(actionLayout(["id": "transfer"], 44.11, 20, 0, 174.57666666666665, 76, 40, false, false, 2).textLeft == 65.0)
+    expect(actionLayout(["id": "transfer"], 49.06, 20, 0, 177.14666666666665, 76, 40, false, false, 2).textLeft == 64.0)
+    expect(actionLayout(["id": "transfer"], 84.88, 20, 0, 252.66666666666666, 76, 40, false, false, 2).textLeft == 84.0)
+}
+
+test "collectible hero tints match the Swift content filter, pill and lightness math (fixtures from the old library)" {
+    expect(collectibleTints(nil, ["saturation": 0.3997712440908394, "tint": 15718048], 2392524) == ["headerTint": "#2481cc", "actionTint": "#2481cc", "pill": "#1d67a3", "actionRGB": [0.1411764705882353, 0.5058823529411764, 0.8], "actionLightness": 0.44958117647058815])
+    expect(collectibleTints(["inner": 222938428, "outer": 98046316], ["saturation": 1, "tint": nil], 35071) == ["headerTint": "#d8116c", "actionTint": "#49c53c", "pill": "#ad0e56", "actionRGB": [0.28627450980392155, 0.7725490196078432, 0.23529411764705882], "actionLightness": 0.6303772549019607])
+    expect(collectibleTints(["inner": 1426244147, "outer": 376358532], ["saturation": 1, "tint": nil], 3057407) == ["headerTint": "#6ec684", "actionTint": "#02c233", "pill": "#589e6a", "actionRGB": [0.00784313725490196, 0.7607843137254902, 0.2], "actionLightness": 0.5602203921568626])
+    expect(collectibleTints(["inner": 628312678, "outer": -1790783702], ["saturation": 0, "tint": 5570057], 2392524) == ["headerTint": "#309105", "actionTint": "#1d5903", "pill": "#267404", "actionRGB": [0.11555377162629757, 0.3494125951557093, 0.012380761245674742], "actionLightness": 0.27536051086505187])
+    expect(collectibleTints(["inner": -62941778, "outer": -138043364], ["saturation": 0.5, "tint": nil], 35071) == ["headerTint": "#b19e5c", "actionTint": "#5f8a96", "pill": "#8d7e4a", "actionRGB": [0.3708549019607843, 0.5394823529411765, 0.5885019607843138], "actionLightness": 0.5071713725490197])
+    expect(collectibleTints(["inner": 905229308, "outer": 1946365341], ["saturation": 0.3, "tint": nil], 3057407) == ["headerTint": "#212d4f", "actionTint": "#dac6dc", "pill": "#1a243f", "actionRGB": [0.8546270588235293, 0.7781564705882351, 0.8640388235294116], "actionLightness": 0.8006148235294115])
+    expect(collectibleTints(["inner": -1443503731, "outer": 2009822805], ["saturation": 0.75, "tint": 8274287], 2392524) == ["headerTint": "#5c1f2b", "actionTint": "#763946", "pill": "#4a1922", "actionRGB": [0.46330989619377166, 0.2240148404459823, 0.27500516724336793], "actionLightness": 0.2785704708927335])
+    expect(collectibleTints(["inner": -289418531, "outer": 1082337787], ["saturation": 0.9, "tint": nil], 35071) == ["headerTint": "#7f2eeb", "actionTint": "#c0d2db", "pill": "#6625bc", "actionRGB": [0.7547345098039216, 0.8217933333333333, 0.8606168627450981], "actionLightness": 0.8103396862745098])
+    expect(collectibleTints(["inner": -249301614, "outer": -1718966366], ["saturation": 1, "tint": nil], 3057407) == ["headerTint": "#8aa7a2", "actionTint": "#23f592", "pill": "#6e8682", "actionRGB": [0.13725490196078433, 0.9607843137254902, 0.5725490196078431], "actionLightness": 0.7576713725490195])
+    expect(collectibleTints(["inner": -1489423733, "outer": -1880244097], ["saturation": 1, "tint": 10776238], 2392524) == ["headerTint": "#985357", "actionTint": "#25165f", "pill": "#7a4245", "actionRGB": [0.14376009227220302, 0.08458285274894271, 0.37194925028835063], "actionLightness": 0.1179117877739331])
+    expect(collectibleTints(nil, ["saturation": 1, "tint": nil], 35071) == ["headerTint": "#0088ff", "actionTint": "#0088ff", "pill": "#006dcc", "actionRGB": [0, 0.5333333333333333, 1], "actionLightness": 0.45363999999999993])
+    expect(collectibleTints(["inner": 269475434, "outer": 238844715], ["saturation": 0, "tint": nil], 3057407) == ["headerTint": "#5f5f5f", "actionTint": "#939393", "pill": "#4c4c4c", "actionRGB": [0.5760117647058823, 0.5760117647058823, 0.5760117647058823], "actionLightness": 0.5760117647058823])
+    expect(collectibleTints(["inner": 227482008, "outer": -1606979918], ["saturation": 0.5, "tint": 12827650], 2392524) == ["headerTint": "#3c4e01", "actionTint": "#532501", "pill": "#303e01", "actionRGB": [0.32651441753171856, 0.14421284121491734, 0.0034872741253364095], "actionLightness": 0.17280977039600154])
+    expect(collectibleTints(["inner": 486607720, "outer": -838992320], ["saturation": 0.3, "tint": nil], 35071) == ["headerTint": "#eeefb6", "actionTint": "#0d102c", "pill": "#bfbf91", "actionRGB": [0.05226823529411764, 0.06403294117647057, 0.17344470588235295], "actionLightness": 0.06943129411764704])
+    expect(collectibleTints(["inner": 507575506, "outer": 1320582533], ["saturation": 0.75, "tint": nil], 3057407) == ["headerTint": "#ac8187", "actionTint": "#60edcd", "pill": "#8a686c", "actionRGB": [0.37549019607843137, 0.9284313725490196, 0.8049019607843136], "actionLightness": 0.8019572549019608])
+    expect(collectibleTints(["inner": -1590952733, "outer": -66759359], ["saturation": 0.9, "tint": 13809439], 2392524) == ["headerTint": "#093b08", "actionTint": "#2fb01b", "pill": "#072f06", "actionRGB": [0.1852647289504037, 0.6908152202998847, 0.10629669973087273], "actionLightness": 0.5411329486539024])
+    expect(collectibleTints(["inner": 976055517, "outer": -1956120461], ["saturation": 1, "tint": nil], 35071) == ["headerTint": "#67f873", "actionTint": "#2d6cdd", "pill": "#52c65c", "actionRGB": [0.17647058823529413, 0.4235294117647059, 0.8666666666666667], "actionLightness": 0.4029992156862745])
+    expect(collectibleTints(["inner": 200619523, "outer": 1196555213], ["saturation": 1, "tint": nil], 3057407) == ["headerTint": "#51fbcd", "actionTint": "#f53603", "pill": "#41c9a4", "actionRGB": [0.9607843137254902, 0.21176470588235294, 0.011764705882352941], "actionLightness": 0.35656627450980394])
+    expect(collectibleTints(["inner": -1524902730, "outer": -12055920], ["saturation": 1, "tint": 13302549], 2392524) == ["headerTint": "#390a0c", "actionTint": "#15d10f", "pill": "#2e0809", "actionRGB": [0.08387543252595155, 0.8183314109957709, 0.05877739331026528], "actionLightness": 0.6073462698961937])
+    expect(collectibleTints(["inner": 111276583, "outer": -225939377], ["saturation": 0, "tint": nil], 35071) == ["headerTint": "#737373", "actionTint": "#c3c3c3", "pill": "#5c5c5c", "actionRGB": [0.7632901960784313, 0.7632901960784313, 0.7632901960784313], "actionLightness": 0.7632901960784313])
+    expect(collectibleTints(nil, ["saturation": 0.5, "tint": nil], 3057407) == ["headerTint": "#2ea6ff", "actionTint": "#2ea6ff", "pill": "#2585cc", "actionRGB": [0.1803921568627451, 0.6509803921568628, 1], "actionLightness": 0.5761325490196079])
+    expect(collectibleTints(["inner": 773460557, "outer": 1293851433], ["saturation": 0.3, "tint": 9777630], 2392524) == ["headerTint": "#30174a", "actionTint": "#100525", "pill": "#26123c", "actionRGB": [0.061370356016916566, 0.01837366243752403, 0.14367300576701267], "actionLightness": 0.03656137208089196])
+    expect(collectibleTints(["inner": -1371986268, "outer": -762260401], ["saturation": 0.75, "tint": nil], 35071) == ["headerTint": "#98cb67", "actionTint": "#392b8a", "pill": "#7aa353", "actionRGB": [0.22455392156862747, 0.16867156862745097, 0.5392598039215686], "actionLightness": 0.2073086274509804])
+    expect(collectibleTints(["inner": 1794626824, "outer": -208177124], ["saturation": 0.9, "tint": nil], 3057407) == ["headerTint": "#947825", "actionTint": "#f2d41b", "pill": "#76601e", "actionRGB": [0.9501160784313726, 0.8301160784313726, 0.10658666666666665], "actionLightness": 0.8033892549019608])
+    expect(collectibleTints(["inner": -108699065, "outer": 1663724734], ["saturation": 1, "tint": 1146737], 2392524) == ["headerTint": "#033654", "actionTint": "#09311f", "pill": "#022b43", "actionRGB": [0.03477124183006536, 0.19140330642060746, 0.1233833141099577], "actionLightness": 0.15319228604382928])
+    expect(collectibleTints(["inner": 567549856, "outer": 2122080054], ["saturation": 1, "tint": nil], 35071) == ["headerTint": "#7c5f36", "actionTint": "#d41fa0", "pill": "#634c2b", "actionRGB": [0.8313725490196079, 0.12156862745098039, 0.6274509803921569], "actionLightness": 0.3089976470588235])
+    expect(collectibleTints(["inner": -1432362914, "outer": -1377894317], ["saturation": 1, "tint": nil], 3057407) == ["headerTint": "#df0053", "actionTint": "#9fe05e", "pill": "#b20042", "actionRGB": [0.6235294117647059, 0.8784313725490196, 0.3686274509803922], "actionLightness": 0.7874313725490195])
+    expect(collectibleTints(["inner": -688895183, "outer": -731805961], ["saturation": 0, "tint": 8376773], 2392524) == ["headerTint": "#446f69", "actionTint": "#3c635e", "pill": "#365954", "actionRGB": [0.23704908881199538, 0.39010440599769314, 0.36770606689734714], "actionLightness": 0.3559476854809688])
+    expect(collectibleTints(["inner": 1373074237, "outer": -102857257], ["saturation": 0.5, "tint": nil], 35071) == ["headerTint": "#c397c0", "actionTint": "#b17f64", "pill": "#9c799a", "actionRGB": [0.6936156862745099, 0.49753725490196077, 0.39165490196078434], "actionLightness": 0.5315788235294118])
+    expect(collectibleTints(["inner": 308531374, "outer": 864408510], ["saturation": 0.3, "tint": nil], 3057407) == ["headerTint": "#aac1bb", "actionTint": "#96b6ac", "pill": "#889a95", "actionRGB": [0.5873454901960783, 0.7155807843137253, 0.6755807843137254], "actionLightness": 0.6854299607843135])
+    expect(collectibleTints(nil, ["saturation": 0.75, "tint": 3151788], 2392524) == ["headerTint": "#2481cc", "actionTint": "#2481cc", "pill": "#1d67a3", "actionRGB": [0.1411764705882353, 0.5058823529411764, 0.8], "actionLightness": 0.44958117647058815])
+    expect(collectibleTints(["inner": -987363647, "outer": 1105331026], ["saturation": 0.9, "tint": nil], 35071) == ["headerTint": "#d30b52", "actionTint": "#2609b1", "pill": "#a90841", "actionRGB": [0.14858274509803926, 0.03564156862745098, 0.6956415686274509], "actionLightness": 0.10730486274509804])
+    expect(collectibleTints(["inner": 944788989, "outer": 447304420], ["saturation": 1, "tint": nil], 3057407) == ["headerTint": "#a952e4", "actionTint": "#5055fd", "pill": "#8742b6", "actionRGB": [0.3137254901960784, 0.3333333333333333, 0.9921568627450981], "actionLightness": 0.3767317647058823])
+    expect(collectibleTints(["inner": 245810402, "outer": -258823381], ["saturation": 1, "tint": 6833482], 2392524) == ["headerTint": "#3c2e0c", "actionTint": "#443542", "pill": "#30250a", "actionRGB": [0.2654978854286813, 0.20798154555940024, 0.2571933871587851], "actionLightness": 0.22376261437908498])
+    expect(collectibleTints(["inner": -1679465374, "outer": -871842924], ["saturation": 1, "tint": nil], 35071) == ["headerTint": "#08bb94", "actionTint": "#e56462", "pill": "#069676", "actionRGB": [0.8980392156862745, 0.39215686274509803, 0.3843137254901961], "actionLightness": 0.49914117647058825])
+    expect(collectibleTints(["inner": -1100193996, "outer": 28859545], ["saturation": 0, "tint": nil], 3057407) == ["headerTint": "#7e7e7e", "actionTint": "#5e5e5e", "pill": "#656565", "actionRGB": [0.36856862745098035, 0.36856862745098035, 0.36856862745098035], "actionLightness": 0.36856862745098035])
+    expect(collectibleTints(["inner": -232352872, "outer": 813615801], ["saturation": 0.5, "tint": 13592937], 2392524) == ["headerTint": "#7b4e4b", "actionTint": "#3e3637", "pill": "#623e3c", "actionRGB": [0.2434959861591695, 0.21151707035755474, 0.21555397923875433], "actionLightness": 0.21860725267820064])
+    expect(collectibleTints(["inner": -1567975597, "outer": 1767899249], ["saturation": 0.5767713250350386, "tint": nil], 35071) == ["headerTint": "#491253", "actionTint": "#8b926b", "pill": "#3a0e42", "actionRGB": [0.5434353499083424, 0.572839378243462, 0.41903369156745174], "actionLightness": 0.5554833112414076])
+    expect(collectibleTints(["inner": -880389464, "outer": -770578886], ["saturation": 0.75, "tint": nil], 3057407) == ["headerTint": "#31d150", "actionTint": "#7f5899", "pill": "#28a740", "actionRGB": [0.49936470588235293, 0.3464235294117647, 0.5993647058823529], "actionLightness": 0.3972011764705882])
+    expect(collectibleTints(["inner": 851411175, "outer": -1308557589], ["saturation": 0.9, "tint": 119759], 2392524) == ["headerTint": "#00ccba", "actionTint": "#016cb6", "pill": "#00a395", "actionRGB": [0.002887472510572857, 0.4252705405613226, 0.7123088858131488], "actionLightness": 0.35619606882091503])
+    expect(collectibleTints(nil, ["saturation": 1, "tint": nil], 35071) == ["headerTint": "#0088ff", "actionTint": "#0088ff", "pill": "#006dcc", "actionRGB": [0, 0.5333333333333333, 1], "actionLightness": 0.45363999999999993])
+    expect(collectibleTints(["inner": 1325644400, "outer": -237233605], ["saturation": 1, "tint": nil], 3057407) == ["headerTint": "#dc1a3b", "actionTint": "#03ba70", "pill": "#b0152f", "actionRGB": [0.011764705882352941, 0.7294117647058823, 0.4392156862745098], "actionLightness": 0.5558878431372548])
+    expect(collectibleTints(["inner": -1235168445, "outer": 711824496], ["saturation": 1, "tint": 5965835], 2392524) == ["headerTint": "#270505", "actionTint": "#220703", "pill": "#1f0404", "actionRGB": [0.13434832756632065, 0.025959246443675508, 0.011334102268358324], "actionLightness": 0.04794682968089196])
+    expect(collectibleTints(["inner": 1468319572, "outer": -1026076090], ["saturation": 0, "tint": nil], 35071) == ["headerTint": "#787878", "actionTint": "#a6a6a6", "pill": "#606060", "actionRGB": [0.6504196078431372, 0.6504196078431372, 0.6504196078431372], "actionLightness": 0.6504196078431371])
+    expect(collectibleTints(["inner": -851848097, "outer": 608022434], ["saturation": 0.5, "tint": nil], 3057407) == ["headerTint": "#649d97", "actionTint": "#69b67c", "pill": "#507e79", "actionRGB": [0.41042549019607844, 0.7143470588235294, 0.4849352941176471], "actionLightness": 0.6331698039215686])
+    expect(collectibleTints(["inner": 52282642, "outer": 1080535533], ["saturation": 0.3, "tint": 8922426], 2392524) == ["headerTint": "#4b1729", "actionTint": "#341515", "pill": "#3c1321", "actionRGB": [0.2031966535947712, 0.08395964321414841, 0.08371391311034217], "actionLightness": 0.10929168990757401])
+    expect(collectibleTints(["inner": 1584178318, "outer": 1935023446], ["saturation": 0.75, "tint": nil], 35071) == ["headerTint": "#4e234e", "actionTint": "#759f8f", "pill": "#3e1c3e", "actionRGB": [0.45955686274509805, 0.6242627450980391, 0.559556862745098], "actionLightness": 0.5845745098039214])
+    expect(collectibleTints(["inner": -1121361433, "outer": -1219484697], ["saturation": 0.9, "tint": nil], 3057407) == ["headerTint": "#4f27d7", "actionTint": "#2e61d9", "pill": "#3f1fac", "actionRGB": [0.1821694117647059, 0.37981647058823526, 0.8527576470588235], "actionLightness": 0.37194305882352935])
+    expect(collectibleTints(["inner": 905229308, "outer": 1946365341], ["saturation": 0.3, "tint": nil], 3057407) == ["headerTint": "#212d4f", "actionTint": "#dac6dc", "pill": "#1a243f", "actionRGB": [0.8546270588235293, 0.7781564705882351, 0.8640388235294116], "actionLightness": 0.8006148235294115])
+    expect(collectibleTints(["inner": -289418531, "outer": 1082337787], ["saturation": 0.9, "tint": nil], 35071) == ["headerTint": "#7f2eeb", "actionTint": "#c0d2db", "pill": "#6625bc", "actionRGB": [0.7547345098039216, 0.8217933333333333, 0.8606168627450981], "actionLightness": 0.8103396862745098])
+    expect(collectibleTints(["inner": 507575506, "outer": 1320582533], ["saturation": 0.75, "tint": nil], 3057407) == ["headerTint": "#ac8187", "actionTint": "#60edcd", "pill": "#8a686c", "actionRGB": [0.37549019607843137, 0.9284313725490196, 0.8049019607843136], "actionLightness": 0.8019572549019608])
+    expect(collectibleTints(["inner": 1794626824, "outer": -208177124], ["saturation": 0.9, "tint": nil], 3057407) == ["headerTint": "#947825", "actionTint": "#f2d41b", "pill": "#76601e", "actionRGB": [0.9501160784313726, 0.8301160784313726, 0.10658666666666665], "actionLightness": 0.8033892549019608])
+    expect(collectibleTints(["inner": -323554552, "outer": 1824196602], ["saturation": 0.5, "tint": nil], 3057407) == ["headerTint": "#8a30a9", "actionTint": "#bedc67", "pill": "#6e2687", "actionRGB": [0.7450411764705882, 0.864649019607843, 0.4038647058823529], "actionLightness": 0.8059517647058823])
+    expect(collectibleTints(["inner": -2132226853, "outer": -1661837824], ["saturation": 1, "tint": nil], 3057407) == ["headerTint": "#f25e00", "actionTint": "#e8ccdb", "pill": "#c24b00", "actionRGB": [0.9098039215686274, 0.8, 0.8588235294117647], "actionLightness": 0.8275913725490196])
+    expect(collectibleTints(["inner": -1598365624, "outer": -827264173], ["saturation": 0.9, "tint": nil], 35071) == ["headerTint": "#b3ef5f", "actionTint": "#bbdd54", "pill": "#8fbf4c", "actionRGB": [0.7330627450980391, 0.8671803921568627, 0.33070980392156857], "actionLightness": 0.7999338039215687])
+    expect(collectibleTints(["inner": -445714471, "outer": -1185050113], ["saturation": 0.5, "tint": nil], 3057407) == ["headerTint": "#758fc6", "actionTint": "#9adacf", "pill": "#5e739f", "actionRGB": [0.6037666666666667, 0.8567078431372548, 0.8135705882352942], "actionLightness": 0.7998180392156862])
+    expect(collectibleTints(["inner": -277552148, "outer": -360034825], ["saturation": 1, "tint": nil], 35071) == ["headerTint": "#8a4df7", "actionTint": "#74e3ec", "pill": "#6e3ec6", "actionRGB": [0.4549019607843137, 0.8901960784313725, 0.9254901960784314], "actionLightness": 0.8002007843137254])
+    expect(collectibleTints(["inner": 518046699, "outer": 354332724], ["saturation": 1, "tint": nil], 3057407) == ["headerTint": "#1eb034", "actionTint": "#e0c3eb", "pill": "#188d2a", "actionRGB": [0.8784313725490196, 0.7647058823529411, 0.9215686274509803], "actionLightness": 0.8002094117647058])
+    expect(collectibleTints(["inner": -505553625, "outer": 741570505], ["saturation": 0.5, "tint": nil], 35071) == ["headerTint": "#50729b", "actionTint": "#d3d378", "pill": "#405b7c", "actionRGB": [0.8259843137254901, 0.8259843137254901, 0.469121568627451], "actionLightness": 0.8002188235294115])
+    expect(collectibleTints(["inner": -2016490051, "outer": -1398741124], ["saturation": 1, "tint": nil], 3057407) == ["headerTint": "#a0e77c", "actionTint": "#cecdbd", "pill": "#80b963", "actionRGB": [0.807843137254902, 0.803921568627451, 0.7411764705882353], "actionLightness": 0.8002250980392156])
+}
+
+test "collectible captions, titles and action titles measure like the host-shaped theme fonts (fixtures from the old library)" {
+    expect(jsonEncode(collectibleMeasure("Telegram Usernames", "avenirNext", 13, "regular", 136.66, nil)) == jsonEncode([126, 19, 1]))
+    expect(jsonEncode(collectibleMeasure("Durov's Cap", "rounded", 13, "regular", 84.55333333333333, 2)) == jsonEncode([72, 16, 1]))
+    expect(jsonEncode(collectibleMeasure("转让", "rounded", 20, "medium", 84.55333333333333, 2)) == jsonEncode([39, 25, 1]))
+    expect(jsonEncode(collectibleMeasure("Manage Listing", "avenirNext", 20, "medium", 312, 2)) == jsonEncode([141, 30, 1]))
+    expect(jsonEncode(collectibleMeasure("Collection of Tokens", "helveticaNeue", 13, "regular", 136.66, 2)) == jsonEncode([118, 16, 1]))
+    expect(jsonEncode(collectibleMeasure("Продаётся за 1 234,5 GRAM", "monospaced", 12, "regular", 312, nil)) == jsonEncode([186, 15, 1]))
+    expect(jsonEncode(collectibleMeasure("On sale", "helveticaNeue", 20, "medium", 136.66, 2)) == jsonEncode([70, 25, 1]))
+    expect(jsonEncode(collectibleMeasure("Apply Color", "system", 13, "regular", 312, 1)) == jsonEncode([71, 16, 1]))
+    expect(jsonEncode(collectibleMeasure("Émoji 🎁 gift", "serif", 13, "regular", 84.55333333333333, 2)) == jsonEncode([83, 16, 1]))
+    expect(jsonEncode(collectibleMeasure("Telegram Usernames", "monospaced", 13, "regular", 136.66, 2)) == jsonEncode([73, 32, 2]))
+    expect(jsonEncode(collectibleMeasure("On sale", "monospaced", 12, "regular", 312, nil)) == jsonEncode([52, 15, 1]))
+    expect(jsonEncode(collectibleMeasure("Remove from Card", "serif", 13, "regular", 136.66, 2)) == jsonEncode([115, 16, 1]))
+    expect(jsonEncode(collectibleMeasure("Telegram Usernames", "avenirNext", 20, "medium", 312, 2)) == jsonEncode([194, 30, 1]))
+    expect(jsonEncode(collectibleMeasure("Manage Listing", "avenirNext", 13, "regular", 84.55333333333333, 2)) == jsonEncode([49, 38, 2]))
+    expect(jsonEncode(collectibleMeasure("A very long collectible name that wraps onto two lines here", "serif", 20, "medium", 84.55333333333333, 2)) == jsonEncode([84, 50, 2]))
+    expect(jsonEncode(collectibleMeasure("Remove from Card", "serif", 13, "regular", 84.55333333333333, 2)) == jsonEncode([82, 32, 2]))
+    expect(jsonEncode(collectibleMeasure("Sell", "monospaced", 12, "regular", 84.55333333333333, nil)) == jsonEncode([30, 15, 1]))
+    expect(jsonEncode(collectibleMeasure("On sale for 12 GRAM", "helveticaNeue", 13, "regular", 84.55333333333333, 2)) == jsonEncode([82, 32, 2]))
+    expect(jsonEncode(collectibleMeasure("Émoji 🎁 gift", "rounded", 12, "regular", 84.55333333333333, nil)) == jsonEncode([72, 15, 1]))
+    expect(jsonEncode(collectibleMeasure("On sale", "rounded", 13, "regular", 312, 1)) == jsonEncode([45, 16, 1]))
+    expect(jsonEncode(collectibleMeasure("Durov's Cap", "system", 13, "regular", 84.55333333333333, 2)) == jsonEncode([75, 16, 1]))
+    expect(jsonEncode(collectibleMeasure("Telegram Usernames", "helveticaNeue", 12, "regular", 312, nil)) == jsonEncode([114, 14, 1]))
+    expect(jsonEncode(collectibleMeasure("转让", "system", 12, "regular", 84.55333333333333, nil)) == jsonEncode([24, 15, 1]))
+    expect(jsonEncode(collectibleMeasure("View on Fragment", "system", 12, "regular", 84.55333333333333, nil)) == jsonEncode([55, 30, 2]))
+}
+
+test "the sale caption formats the raw price with the Mac's separators from app.locale" {
+    expect(salePrice(["resellAmounts": [["ton": false, "amount": 4]]]) == nil)
+    expect(salePrice(["resellAmounts": [["ton": false, "amount": 4], ["ton": true, "amount": 1]]]) == 1)
+    expect(saleAmount(["resellAmounts": [["ton": true, "amount": 12000000000]]]) == "12")
+    expect(saleAmount(["resellAmounts": [["ton": true, "amount": 1000000000]]]) == "1")
+    expect(saleAmount(["resellAmounts": [["ton": true, "amount": 1]]]) == "0.000000001")
+    expect(saleAmount(["resellAmounts": [["ton": true, "amount": 1500000000]]]) == "1.5")
+    set(locale: ["decimalSeparator": ",", "groupingSeparator": " "])
+    expect(saleAmount(["resellAmounts": [["ton": true, "amount": 1234567890123]]]) == "1 234,567890123")
+}
+
+test "the serial number splits off like the Swift #[0-9]+$ match (fixtures from the old library)" {
+    expect(collectibleSerial("Plush Pepe #1234") == ["prefix": "Plush Pepe ", "suffix": "#1234", "number": 1234])
+    expect(collectibleSerial("#5") == ["prefix": "", "suffix": "#5", "number": 5])
+    expect(collectibleSerial("A#0012") == ["prefix": "A", "suffix": "#0012", "number": 12])
+    expect(collectibleSerial("#12#34") == ["prefix": "#12", "suffix": "#34", "number": 34])
+    expect(collectibleSerial("Émoji 🎁 #7") == ["prefix": "Émoji 🎁 ", "suffix": "#7", "number": 7])
+    expect(collectibleSerial("👨‍👩‍👧 #42") == ["prefix": "👨‍👩‍👧 ", "suffix": "#42", "number": 42])
+    expect(collectibleSerial("Pepe #99999999999999999999") == ["prefix": "Pepe ", "suffix": "#99999999999999999999", "number": 0])
+    expect(collectibleSerial("A #12\n") == nil)
+    expect(collectibleSerial("X #12 ") == nil)
+    expect(collectibleSerial("Gift #١٢") == nil)
+    expect(collectibleSerial("Diamond #-5") == nil)
+    expect(collectibleSerial("#") == nil)
+    expect(collectibleSerial("") == nil)
+}
+
+test "collectible table fixtures 1 (measured by the old library)" {
+    expect(jsonEncode(tableNumbers(collectibleTable([["badgeColor": "accent", "badgeText": "legendary", "id": "r0", "isAddress": true, "label": "x\ny Сердце Star of the North", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["id": "r1", "label": "Star of the North Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "Pepe x\ny"], ["actionTitle": "send", "id": "r2", "label": "🎁 Midnight", "tapArg": "", "tapKind": "", "value": "عبد Grape x\ny Wwwwwwwwwwwwwww Plush Grape Wwwwwwwwwwwwwww Wwwwwwwwwwwwwww عبد"]], 360, 1))) == jsonEncode([160, [107, 150, 63, 17, 2, 0, 0], [176, 54, 0, 0, 0, 0, 0], [132, 150, 0, 0, 0, 38, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "Learn More", "id": "r0", "label": "🎁 Pepe", "tapArg": "", "tapKind": "", "value": "Pepe a a 🎁 Pepe Сердце"], ["actionTitle": "Learn More", "id": "r1", "label": "🎁 Supercalifragilisticexpialidocious Pepe", "tapArg": "", "tapKind": "", "value": "Сердце Midnight Midnight a Сердце"]], 360, 2))) == jsonEncode([160, [98, 54, 0, 0, 0, 72, 2], [98, 86, 0, 0, 0, 72, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Plush Midnight 🎁", "tapArg": "", "tapKind": "", "value": "Midnight Grape عبد Plush Midnight Wwwwwwwwwwwwwww"], ["badgeColor": "accent", "badgeText": "<0.1%", "id": "r1", "isAddress": true, "label": "Star of the North Supercalifragilisticexpialidocious a", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"], ["actionTitle": "Learn More", "id": "r2", "label": "x\ny Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "Plush x\ny Plush Midnight Wwwwwwwwwwwwwww Pepe Grape Pepe عبد"], ["id": "r3", "label": "🎁", "tapArg": "", "tapKind": "", "value": "Midnight x\ny 🎁 Grape Star of the North Star of the North"]], 360, 1))) == jsonEncode([160, [176, 70, 0, 0, 0, 0, 0], [128, 70, 42, 17, 2, 0, 0], [98, 118, 0, 0, 0, 72, 2], [176, 70, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "id": "r0", "label": "Star of the North Midnight عبد", "tapArg": "", "tapKind": "", "value": "Star of the North Supercalifragilisticexpialidocious Midnight Supercalifragilisticexpialidocious"], ["actionTitle": "x", "badgeColor": "accent", "badgeText": "legendary", "id": "r1", "label": "🎁 Grape Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "Midnight Midnight 🎁 🎁 a x\ny Сердце Pepe x\ny"], ["badgeColor": "accent", "badgeText": "<0.1%", "id": "r2", "label": "Midnight Grape", "tapArg": "", "tapKind": "", "value": "عبد Midnight 🎁"]], 360, 2))) == jsonEncode([160, [132, 102, 0, 0, 0, 38, 2], [83, 118, 63, 17, 2.5, 18, 2], [128, 39, 42, 17, -0.5, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Supercalifragilisticexpialidocious x\ny", "tapArg": "", "tapKind": "", "value": "x\ny"]], 360, 1))) == jsonEncode([160, [176, 54, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Star of the North 🎁", "tapArg": "", "tapKind": "", "value": "Pepe a x\ny Midnight a x\ny"], ["id": "r1", "label": "a Plush 🎁", "tapArg": "", "tapKind": "", "value": "Pepe Midnight"], ["id": "r2", "label": "Star of the North Grape", "tapArg": "", "tapKind": "", "value": "عبد Plush 🎁"], ["badgeColor": "accent", "badgeText": "legendary", "id": "r3", "isAddress": true, "label": "a 🎁", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 2))) == jsonEncode([160, [176, 70, 0, 0, 0, 0, 0], [176, 38, 0, 0, 0, 0, 0], [176, 38, 0, 0, 0, 0, 0], [107, 70, 63, 17, 2.5, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "Learn More", "id": "r0", "label": "Pepe", "tapArg": "", "tapKind": "", "value": "Supercalifragilisticexpialidocious"]], 360, 1))) == jsonEncode([55, [203, 40, 0, 0, 0, 72, -1]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "عبد Grape", "tapArg": "", "tapKind": "", "value": "a عبد عبد x\ny Supercalifragilisticexpialidocious Pepe"]], 360, 2))) == jsonEncode([83, [253, 54, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "isAddress": true, "label": "Сердце", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["actionTitle": "Learn More", "id": "r1", "label": "Midnight", "tapArg": "", "tapKind": "", "value": "Pepe Сердце 🎁 Сердце Supercalifragilisticexpialidocious Сердце"], ["id": "r2", "label": "Wwwwwwwwwwwwwww Midnight", "tapArg": "", "tapKind": "", "value": "a"]], 360, 1))) == jsonEncode([160, [176, 86, 0, 0, 0, 0, 0], [98, 102, 0, 0, 0, 72, 2], [176, 38, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "x", "badgeColor": "accent", "badgeText": "legendary", "id": "r0", "label": "Supercalifragilisticexpialidocious x\ny Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "x\ny"], ["actionTitle": "x", "id": "r1", "isAddress": true, "label": "🎁 🎁 Pepe", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 2))) == jsonEncode([160, [83, 54, 63, 17, 2.5, 18, 2], [152, 118, 0, 0, 0, 18, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "Learn More", "badgeColor": "accent", "badgeText": "<0.1%", "id": "r0", "label": "Wwwwwwwwwwwwwww Сердце Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "Pepe عبد x\ny Сердце a x\ny 🎁 Plush Midnight"]], 360, 1))) == jsonEncode([160, [50, 166, 42, 17, 2, 72, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Plush", "tapArg": "", "tapKind": "", "value": "a 🎁 Midnight Wwwwwwwwwwwwwww Midnight"], ["actionTitle": "Learn More", "badgeColor": "accent", "badgeText": "<0.1%", "id": "r1", "isAddress": true, "label": "Pepe", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 2))) == jsonEncode([58, [278, 54, 0, 0, 0, 0, 0], [152, 134, 42, 17, 2.5, 72, 2]]))
+}
+
+test "collectible table fixtures 2 (measured by the old library)" {
+    expect(jsonEncode(tableNumbers(collectibleTable([["badgeColor": "accent", "badgeText": "<0.1%", "id": "r0", "isAddress": true, "label": "Wwwwwwwwwwwwwww Сердце a", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["badgeColor": "accent", "badgeText": "0.5%", "id": "r1", "isAddress": true, "label": "Plush Pepe", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"], ["badgeColor": "accent", "badgeText": "12%", "id": "r2", "label": "x\ny Grape Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "x\ny Star of the North Wwwwwwwwwwwwwww Grape Midnight Midnight a Grape عبد"]], 360, 1))) == jsonEncode([160, [128, 118, 42, 17, 2, 0, 0], [133, 70, 37, 17, 2, 0, 0], [137, 102, 33, 17, 2, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "id": "r0", "label": "🎁 x\ny Pepe", "tapArg": "", "tapKind": "", "value": "x\ny Grape"], ["id": "r1", "isAddress": true, "label": "عبد", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["id": "r2", "isAddress": true, "label": "Midnight Pepe Сердце", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"], ["badgeColor": "accent", "badgeText": "12%", "id": "r3", "isAddress": true, "label": "Grape Supercalifragilisticexpialidocious", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 2))) == jsonEncode([160, [132, 54, 0, 0, 0, 38, 2], [176, 70, 0, 0, 0, 0, 0], [176, 54, 0, 0, 0, 0, 0], [137, 118, 33, 17, 2.5, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "x", "badgeColor": "accent", "badgeText": "0.5%", "id": "r0", "isAddress": true, "label": "x\ny Grape", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"], ["id": "r1", "label": "x\ny", "tapArg": "", "tapKind": "", "value": "Grape Supercalifragilisticexpialidocious Pepe"], ["badgeColor": "accent", "badgeText": "0.5%", "id": "r2", "label": "x\ny Wwwwwwwwwwwwwww Star of the North", "tapArg": "", "tapKind": "", "value": "Pepe Midnight Сердце"], ["badgeColor": "accent", "badgeText": "legendary", "id": "r3", "label": "عبد Grape a", "tapArg": "", "tapKind": "", "value": "Grape 🎁 x\ny Сердце"]], 360, 1))) == jsonEncode([160, [109, 70, 37, 17, 2, 18, 2], [176, 70, 0, 0, 0, 0, 0], [133, 54, 37, 17, 2, 0, 0], [107, 54, 63, 17, 2, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["badgeColor": "accent", "badgeText": "0.5%", "id": "r0", "label": "Сердце Сердце Grape", "tapArg": "", "tapKind": "", "value": "Wwwwwwwwwwwwwww Wwwwwwwwwwwwwww a Grape Midnight"]], 360, 2))) == jsonEncode([160, [133, 86, 37, 17, 2.5, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Midnight Supercalifragilisticexpialidocious x\ny", "tapArg": "", "tapKind": "", "value": "Сердце Plush"], ["badgeColor": "accent", "badgeText": "legendary", "id": "r1", "isAddress": true, "label": "🎁", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["actionTitle": "Learn More", "id": "r2", "label": "Midnight a", "tapArg": "", "tapKind": "", "value": "Plush"], ["id": "r3", "label": "عبد", "tapArg": "", "tapKind": "", "value": "Wwwwwwwwwwwwwww Wwwwwwwwwwwwwww Grape عبد Supercalifragilisticexpialidocious a Grape x\ny Supercalifragilisticexpialidocious"]], 360, 1))) == jsonEncode([160, [176, 38, 0, 0, 0, 0, 0], [107, 102, 63, 17, 2, 0, 0], [98, 40, 0, 0, 0, 72, -1], [176, 150, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "isAddress": true, "label": "Grape x\ny عبد", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["badgeColor": "accent", "badgeText": "<0.1%", "id": "r1", "label": "Plush", "tapArg": "", "tapKind": "", "value": "Wwwwwwwwwwwwwww Midnight"], ["actionTitle": "x", "id": "r2", "label": "Star of the North Star of the North x\ny", "tapArg": "", "tapKind": "", "value": "Plush Сердце Supercalifragilisticexpialidocious a x\ny Wwwwwwwwwwwwwww Plush Plush"]], 360, 2))) == jsonEncode([160, [176, 70, 0, 0, 0, 0, 0], [128, 54, 42, 17, 2.5, 0, 0], [152, 118, 0, 0, 0, 18, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["badgeColor": "accent", "badgeText": "0.5%", "id": "r0", "label": "Сердце x\ny Star of the North", "tapArg": "", "tapKind": "", "value": "Wwwwwwwwwwwwwww x\ny عبد Supercalifragilisticexpialidocious"], ["actionTitle": "x", "id": "r1", "label": "Сердце Grape", "tapArg": "", "tapKind": "", "value": "a عبد Supercalifragilisticexpialidocious Supercalifragilisticexpialidocious Wwwwwwwwwwwwwww a Grape"]], 360, 1))) == jsonEncode([160, [133, 102, 37, 17, 2, 0, 0], [152, 134, 0, 0, 0, 18, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Supercalifragilisticexpialidocious Star of the North", "tapArg": "", "tapKind": "", "value": "Сердце Midnight Midnight x\ny"], ["actionTitle": "x", "badgeColor": "accent", "badgeText": "0.5%", "id": "r1", "label": "Grape Grape Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "Midnight Pepe x\ny"], ["actionTitle": "x", "id": "r2", "label": "Star of the North Сердце Plush", "tapArg": "", "tapKind": "", "value": "Plush x\ny Supercalifragilisticexpialidocious Plush Pepe Сердце"]], 360, 2))) == jsonEncode([160, [176, 54, 0, 0, 0, 0, 0], [109, 54, 37, 17, 2.5, 18, 2], [152, 102, 0, 0, 0, 18, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Midnight a", "tapArg": "", "tapKind": "", "value": "عبد Сердце Star of the North a Plush Grape"], ["id": "r1", "label": "Supercalifragilisticexpialidocious Midnight", "tapArg": "", "tapKind": "", "value": "Plush Сердце"], ["id": "r2", "label": "Star of the North Grape عبد", "tapArg": "", "tapKind": "", "value": "Grape Wwwwwwwwwwwwwww Plush 🎁 x\ny Supercalifragilisticexpialidocious Grape"], ["id": "r3", "label": "Plush a", "tapArg": "", "tapKind": "", "value": "Supercalifragilisticexpialidocious x\ny Pepe Plush Midnight Grape 🎁 Сердце Midnight"]], 360, 1))) == jsonEncode([160, [176, 54, 0, 0, 0, 0, 0], [176, 38, 0, 0, 0, 0, 0], [176, 118, 0, 0, 0, 0, 0], [176, 86, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "عبد", "tapArg": "", "tapKind": "", "value": "Midnight 🎁 a"], ["actionTitle": "Learn More", "id": "r1", "label": "a Plush", "tapArg": "", "tapKind": "", "value": "Plush Plush Grape Plush x\ny Pepe عبد 🎁"]], 360, 2))) == jsonEncode([68, [268, 38, 0, 0, 0, 0, 0], [190, 54, 0, 0, 0, 72, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "id": "r0", "label": "Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "عبد Wwwwwwwwwwwwwww Сердце x\ny Plush Supercalifragilisticexpialidocious 🎁"], ["id": "r1", "isAddress": true, "label": "Сердце Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGz"], ["id": "r2", "label": "عبد x\ny x\ny", "tapArg": "", "tapKind": "", "value": "x\ny Midnight Сердце a عبد 🎁"]], 360, 1))) == jsonEncode([160, [132, 118, 0, 0, 0, 38, 2], [176, 38, 0, 0, 0, 0, 0], [176, 54, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "isAddress": true, "label": "Сердце Supercalifragilisticexpialidocious", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"], ["actionTitle": "send", "id": "r1", "isAddress": true, "label": "Star of the North", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"], ["id": "r2", "label": "Supercalifragilisticexpialidocious Star of the North Pepe", "tapArg": "", "tapKind": "", "value": "عبد x\ny Pepe Plush 🎁 Star of the North x\ny Сердце"]], 360, 2))) == jsonEncode([160, [176, 54, 0, 0, 0, 0, 0], [132, 70, 0, 0, 0, 38, 2], [176, 86, 0, 0, 0, 0, 0]]))
+}
+
+test "collectible table fixtures 3 (measured by the old library)" {
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "id": "r0", "label": "🎁", "tapArg": "", "tapKind": "", "value": "Star of the North Pepe Сердце Wwwwwwwwwwwwwww Pepe Midnight Grape Midnight a"], ["actionTitle": "send", "badgeColor": "accent", "badgeText": "<0.1%", "id": "r1", "label": "Grape", "tapArg": "", "tapKind": "", "value": "Wwwwwwwwwwwwwww Сердце x\ny"], ["badgeColor": "accent", "badgeText": "legendary", "id": "r2", "label": "a", "tapArg": "", "tapKind": "", "value": "Plush Grape Midnight Сердце"], ["id": "r3", "label": "a", "tapArg": "", "tapKind": "", "value": "عبد Star of the North Grape Plush Wwwwwwwwwwwwwww"]], 360, 1))) == jsonEncode([61, [231, 70, 0, 0, 0, 38, 2], [183, 70, 42, 17, 2, 38, 2], [206, 39, 63, 17, -1, 0, 0], [275, 54, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "id": "r0", "label": "Plush 🎁 a", "tapArg": "", "tapKind": "", "value": "Pepe Сердце Сердце Wwwwwwwwwwwwwww Star of the North Pepe"], ["id": "r1", "label": "Grape 🎁 عبد", "tapArg": "", "tapKind": "", "value": "Pepe Pepe Сердце Сердце Grape a Star of the North"], ["id": "r2", "label": "Plush Midnight", "tapArg": "", "tapKind": "", "value": "🎁 Plush Сердце"]], 360, 2))) == jsonEncode([114, [178, 70, 0, 0, 0, 38, 2], [222, 54, 0, 0, 0, 0, 0], [222, 38, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Plush Star of the North عبد", "tapArg": "", "tapKind": "", "value": "Plush Сердце a Supercalifragilisticexpialidocious عبد x\ny"], ["id": "r1", "label": "x\ny", "tapArg": "", "tapKind": "", "value": "Midnight Grape a Plush عبد Wwwwwwwwwwwwwww"], ["actionTitle": "send", "badgeColor": "accent", "badgeText": "<0.1%", "id": "r2", "label": "Midnight a", "tapArg": "", "tapKind": "", "value": "a Plush"]], 360, 1))) == jsonEncode([160, [176, 86, 0, 0, 0, 0, 0], [176, 54, 0, 0, 0, 0, 0], [84, 40, 42, 17, -1, 38, -1]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "x", "id": "r0", "label": "Pepe Midnight Supercalifragilisticexpialidocious", "tapArg": "", "tapKind": "", "value": "Wwwwwwwwwwwwwww Pepe Grape Plush"], ["actionTitle": "send", "id": "r1", "label": "Pepe Supercalifragilisticexpialidocious", "tapArg": "", "tapKind": "", "value": "Plush Star of the North عبد"], ["id": "r2", "label": "عبد", "tapArg": "", "tapKind": "", "value": "x\ny Supercalifragilisticexpialidocious Pepe Wwwwwwwwwwwwwww عبد 🎁 Wwwwwwwwwwwwwww"]], 360, 2))) == jsonEncode([160, [152, 54, 0, 0, 0, 18, 2], [132, 54, 0, 0, 0, 38, 2], [176, 118, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "عبد x\ny Midnight", "tapArg": "", "tapKind": "", "value": "a x\ny Pepe a"], ["badgeColor": "accent", "badgeText": "0.5%", "id": "r1", "label": "a", "tapArg": "", "tapKind": "", "value": "عبد Plush Grape 🎁 Star of the North Midnight Plush Pepe"]], 360, 1))) == jsonEncode([117, [219, 54, 0, 0, 0, 0, 0], [176, 70, 37, 17, 2, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "🎁", "tapArg": "", "tapKind": "", "value": "Star of the North 🎁 Star of the North Midnight Plush"], ["id": "r1", "label": "عبد Сердце", "tapArg": "", "tapKind": "", "value": "Star of the North Сердце 🎁 x\ny 🎁"]], 360, 2))) == jsonEncode([95, [241, 54, 0, 0, 0, 0, 0], [241, 54, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "isAddress": true, "label": "Plush", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 1))) == jsonEncode([58, [278, 86, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "badgeColor": "accent", "badgeText": "12%", "id": "r0", "label": "عبد عبد", "tapArg": "", "tapKind": "", "value": "a Grape Pepe Supercalifragilisticexpialidocious x\ny a"]], 360, 2))) == jsonEncode([65, [188, 86, 33, 17, 2.5, 38, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "badgeColor": "accent", "badgeText": "0.5%", "id": "r0", "isAddress": true, "label": "a Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 1))) == jsonEncode([160, [89, 118, 37, 17, 2, 38, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "x", "badgeColor": "accent", "badgeText": "<0.1%", "id": "r0", "label": "🎁 a Сердце", "tapArg": "", "tapKind": "", "value": "عبد عبد Plush Сердце Plush x\ny Сердце"]], 360, 2))) == jsonEncode([106, [158, 70, 42, 17, 2.5, 18, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "x\ny عبد Supercalifragilisticexpialidocious", "tapArg": "", "tapKind": "", "value": "Midnight عبد Midnight Сердце Pepe Wwwwwwwwwwwwwww Plush"], ["id": "r1", "label": "🎁 عبد", "tapArg": "", "tapKind": "", "value": "Plush Supercalifragilisticexpialidocious"]], 360, 1))) == jsonEncode([160, [176, 86, 0, 0, 0, 0, 0], [176, 70, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Сердце Grape", "tapArg": "", "tapKind": "", "value": "Grape Star of the North Star of the North Star of the North Wwwwwwwwwwwwwww Pepe x\ny a Pepe"]], 360, 2))) == jsonEncode([113, [223, 86, 0, 0, 0, 0, 0]]))
+}
+
+test "collectible table fixtures 4 (measured by the old library)" {
+    expect(jsonEncode(tableNumbers(collectibleTable([["badgeColor": "accent", "badgeText": "0.5%", "id": "r0", "isAddress": true, "label": "Сердце", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGz"], ["badgeColor": "accent", "badgeText": "0.5%", "id": "r1", "isAddress": true, "label": "Grape Supercalifragilisticexpialidocious Pepe", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"], ["id": "r2", "label": "Wwwwwwwwwwwwwww عبد a", "tapArg": "", "tapKind": "", "value": "Plush Grape Сердце عبد Supercalifragilisticexpialidocious Grape a a Star of the North"], ["id": "r3", "label": "Wwwwwwwwwwwwwww Plush", "tapArg": "", "tapKind": "", "value": "Wwwwwwwwwwwwwww"]], 360, 1))) == jsonEncode([160, [133, 39, 37, 17, -1, 0, 0], [133, 70, 37, 17, 2, 0, 0], [176, 86, 0, 0, 0, 0, 0], [176, 38, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "id": "r0", "label": "Midnight", "tapArg": "", "tapKind": "", "value": "a"], ["badgeColor": "accent", "badgeText": "0.5%", "id": "r1", "label": "Сердце x\ny Midnight", "tapArg": "", "tapKind": "", "value": "عبد Plush Сердце x\ny Supercalifragilisticexpialidocious Pepe Wwwwwwwwwwwwwww Pepe 🎁"]], 360, 2))) == jsonEncode([147, [145, 40, 0, 0, 0, 38, -1], [146, 118, 37, 17, 2.5, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Supercalifragilisticexpialidocious Plush", "tapArg": "", "tapKind": "", "value": "Midnight a Supercalifragilisticexpialidocious Star of the North Plush Wwwwwwwwwwwwwww a"], ["badgeColor": "accent", "badgeText": "<0.1%", "id": "r1", "isAddress": true, "label": "Plush Pepe", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGz"]], 360, 1))) == jsonEncode([160, [176, 86, 0, 0, 0, 0, 0], [128, 39, 42, 17, -1, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Сердце", "tapArg": "", "tapKind": "", "value": "x\ny Wwwwwwwwwwwwwww Wwwwwwwwwwwwwww"], ["badgeColor": "accent", "badgeText": "<0.1%", "id": "r1", "isAddress": true, "label": "Plush عبد", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"], ["actionTitle": "Learn More", "id": "r2", "isAddress": true, "label": "a Сердце عبد", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 2))) == jsonEncode([105, [231, 70, 0, 0, 0, 0, 0], [183, 54, 42, 17, 2.5, 0, 0], [153, 86, 0, 0, 0, 72, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Supercalifragilisticexpialidocious Pepe Plush", "tapArg": "", "tapKind": "", "value": "Supercalifragilisticexpialidocious Plush"], ["actionTitle": "x", "id": "r1", "label": "Supercalifragilisticexpialidocious عبد", "tapArg": "", "tapKind": "", "value": "Сердце Wwwwwwwwwwwwwww Сердце عبد Star of the North Supercalifragilisticexpialidocious Wwwwwwwwwwwwwww x\ny Plush"], ["badgeColor": "accent", "badgeText": "legendary", "id": "r2", "isAddress": true, "label": "a Supercalifragilisticexpialidocious", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["actionTitle": "x", "badgeColor": "accent", "badgeText": "12%", "id": "r3", "label": "a Star of the North", "tapArg": "", "tapKind": "", "value": "a a Grape"]], 360, 1))) == jsonEncode([160, [176, 54, 0, 0, 0, 0, 0], [152, 166, 0, 0, 0, 18, 2], [107, 102, 63, 17, 2, 0, 0], [113, 40, 33, 17, -1, 18, -1]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Plush Midnight", "tapArg": "", "tapKind": "", "value": "🎁 Сердце a Pepe Сердце Supercalifragilisticexpialidocious"], ["badgeColor": "accent", "badgeText": "<0.1%", "id": "r1", "label": "Сердце", "tapArg": "", "tapKind": "", "value": "Star of the North Сердце"], ["id": "r2", "isAddress": true, "label": "🎁", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 2))) == jsonEncode([114, [222, 54, 0, 0, 0, 0, 0], [174, 39, 42, 17, -0.5, 0, 0], [222, 70, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Pepe", "tapArg": "", "tapKind": "", "value": "عبد Midnight x\ny Star of the North Сердце x\ny Star of the North Plush"], ["badgeColor": "accent", "badgeText": "0.5%", "id": "r1", "label": "Midnight", "tapArg": "", "tapKind": "", "value": "Plush Midnight Plush Plush Grape"]], 360, 1))) == jsonEncode([78, [258, 70, 0, 0, 0, 0, 0], [215, 39, 37, 17, -1, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "id": "r0", "isAddress": true, "label": "Supercalifragilisticexpialidocious 🎁 Star of the North", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 2))) == jsonEncode([160, [132, 70, 0, 0, 0, 38, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "x", "id": "r0", "label": "Сердце", "tapArg": "", "tapKind": "", "value": "عبد a Wwwwwwwwwwwwwww Wwwwwwwwwwwwwww x\ny Grape Сердце"]], 360, 1))) == jsonEncode([73, [239, 70, 0, 0, 0, 18, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["badgeColor": "accent", "badgeText": "legendary", "id": "r0", "label": "Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "Midnight Plush"], ["actionTitle": "x", "id": "r1", "label": "Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "عبد عبد Midnight x\ny 🎁 Сердце Midnight"]], 360, 2))) == jsonEncode([160, [107, 39, 63, 17, -0.5, 0, 0], [152, 54, 0, 0, 0, 18, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["badgeColor": "accent", "badgeText": "12%", "id": "r0", "label": "عبد عبد Wwwwwwwwwwwwwww", "tapArg": "", "tapKind": "", "value": "x\ny Plush a"], ["actionTitle": "send", "id": "r1", "label": "Supercalifragilisticexpialidocious", "tapArg": "", "tapKind": "", "value": "Grape a a Plush a Star of the North"], ["actionTitle": "send", "id": "r2", "isAddress": true, "label": "عبد", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["id": "r3", "label": "Supercalifragilisticexpialidocious", "tapArg": "", "tapKind": "", "value": "Midnight"]], 360, 1))) == jsonEncode([160, [137, 54, 33, 17, 2, 0, 0], [132, 54, 0, 0, 0, 38, 2], [132, 134, 0, 0, 0, 38, 2], [176, 38, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "badgeColor": "accent", "badgeText": "12%", "id": "r0", "label": "Plush Midnight", "tapArg": "", "tapKind": "", "value": "Supercalifragilisticexpialidocious Сердце 🎁 Pepe"]], 360, 2))) == jsonEncode([114, [139, 70, 33, 17, 2.5, 38, 2]]))
+}
+
+test "collectible table fixtures 5 (measured by the old library)" {
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "isAddress": true, "label": "a Midnight", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGz"], ["id": "r1", "label": "Star of the North Supercalifragilisticexpialidocious x\ny", "tapArg": "", "tapKind": "", "value": "Grape"], ["actionTitle": "Learn More", "badgeColor": "accent", "badgeText": "12%", "id": "r2", "isAddress": true, "label": "Pepe", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["actionTitle": "send", "id": "r3", "label": "Midnight", "tapArg": "", "tapKind": "", "value": "عبد Midnight Midnight"]], 360, 1))) == jsonEncode([160, [176, 38, 0, 0, 0, 0, 0], [176, 38, 0, 0, 0, 0, 0], [59, 214, 33, 17, 2, 72, 2], [132, 40, 0, 0, 0, 38, -1]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "a x\ny", "tapArg": "", "tapKind": "", "value": "Midnight Сердце"], ["id": "r1", "label": "Supercalifragilisticexpialidocious Сердце Grape", "tapArg": "", "tapKind": "", "value": "Сердце 🎁 🎁 عبد Plush"]], 360, 2))) == jsonEncode([160, [176, 38, 0, 0, 0, 0, 0], [176, 38, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Midnight Pepe a", "tapArg": "", "tapKind": "", "value": "Supercalifragilisticexpialidocious 🎁 a Plush Grape Plush"]], 360, 1))) == jsonEncode([122, [214, 54, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "isAddress": true, "label": "Wwwwwwwwwwwwwww Midnight Pepe", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 2))) == jsonEncode([160, [176, 54, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "isAddress": true, "label": "Pepe Midnight Star of the North", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGz"], ["badgeColor": "accent", "badgeText": "12%", "id": "r1", "label": "🎁", "tapArg": "", "tapKind": "", "value": "Grape 🎁 Pepe 🎁 Wwwwwwwwwwwwwww 🎁 Grape Star of the North"], ["actionTitle": "Learn More", "id": "r2", "isAddress": true, "label": "Star of the North عبد Grape", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["id": "r3", "isAddress": true, "label": "Pepe", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 1))) == jsonEncode([160, [176, 38, 0, 0, 0, 0, 0], [137, 86, 33, 17, 2, 0, 0], [98, 150, 0, 0, 0, 72, 2], [176, 54, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "x", "id": "r0", "label": "Сердце 🎁 Midnight", "tapArg": "", "tapKind": "", "value": "Plush Star of the North"], ["id": "r1", "label": "a Star of the North Сердце", "tapArg": "", "tapKind": "", "value": "x\ny Pepe Midnight Сердце Supercalifragilisticexpialidocious Star of the North x\ny"], ["id": "r2", "label": "Midnight Pepe Сердце", "tapArg": "", "tapKind": "", "value": "Pepe Midnight 🎁"]], 360, 2))) == jsonEncode([160, [152, 40, 0, 0, 0, 18, -1], [176, 102, 0, 0, 0, 0, 0], [176, 38, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "send", "id": "r0", "isAddress": true, "label": "Star of the North", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 1))) == jsonEncode([126, [166, 70, 0, 0, 0, 38, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "isAddress": true, "label": "x\ny a a", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 2))) == jsonEncode([60, [276, 70, 0, 0, 0, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["actionTitle": "Learn More", "id": "r0", "isAddress": true, "label": "🎁 Star of the North", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"]], 360, 1))) == jsonEncode([149, [109, 102, 0, 0, 0, 72, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["badgeColor": "accent", "badgeText": "0.5%", "id": "r0", "isAddress": true, "label": "Pepe Wwwwwwwwwwwwwww x\ny", "tapArg": "", "tapKind": "", "value": "UQDYzZmfsrGzUQDYzZmfsrGzUQDYzZmfsrGz"], ["badgeColor": "accent", "badgeText": "12%", "id": "r1", "label": "عبد x\ny Supercalifragilisticexpialidocious", "tapArg": "", "tapKind": "", "value": "a 🎁 Plush Wwwwwwwwwwwwwww x\ny x\ny Wwwwwwwwwwwwwww x\ny"]], 360, 2))) == jsonEncode([160, [133, 102, 37, 17, 2.5, 0, 0], [137, 150, 33, 17, 2.5, 0, 0]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "Pepe x\ny Сердце", "tapArg": "", "tapKind": "", "value": "عبد عبد Supercalifragilisticexpialidocious 🎁 عبد"], ["actionTitle": "Learn More", "id": "r1", "label": "عبد 🎁 Star of the North", "tapArg": "", "tapKind": "", "value": "Plush Plush Pepe Grape"]], 360, 1))) == jsonEncode([160, [176, 70, 0, 0, 0, 0, 0], [98, 54, 0, 0, 0, 72, 2]]))
+    expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "a x\ny Pepe", "tapArg": "", "tapKind": "", "value": "Star of the North x\ny عبد a Supercalifragilisticexpialidocious Wwwwwwwwwwwwwww Star of the North Сердце"], ["badgeColor": "accent", "badgeText": "0.5%", "id": "r1", "label": "Star of the North Star of the North", "tapArg": "", "tapKind": "", "value": "x\ny Сердце Wwwwwwwwwwwwwww"], ["actionTitle": "send", "badgeColor": "accent", "badgeText": "<0.1%", "id": "r2", "label": "x\ny", "tapArg": "", "tapKind": "", "value": "Supercalifragilisticexpialidocious"]], 360, 2))) == jsonEncode([160, [176, 118, 0, 0, 0, 0, 0], [133, 86, 37, 17, 2.5, 0, 0], [84, 70, 42, 17, 2.5, 38, 2]]))
+}
+
+test "titles split the serial, shrink a gift's long serial and tint actions by the backdrop" {
+    expect(headerText(["name": "Durov's Cap #1337", "fontFamily": "system"], true, 312).title == [["text": "Durov's Cap ", "size": 20, "weight": "medium", "color": "white"], ["text": "#1337", "size": 15, "weight": "medium", "color": "white@0.6"]])
+    expect(headerText(["name": "TON Diamond #1404", "fontFamily": "system"], false, 312).title == [["text": "TON Diamond ", "size": 20, "weight": "medium", "color": "text"], ["text": "#1404", "size": 20, "weight": "medium", "color": "secondary"]])
+    expect(actionLayout(["id": "removeColor"], 50, 16, 0, 100, 76, 39, true, true, 2).icon == "Wallet_Collectible_RemoveColor")
+    expect(actionLayout(["id": "removeColor"], 50, 16, 0, 100, 76, 39, true, true, 2).titleColor == "black@0.8")
+    expect(actionLayout(["id": "sell"], 50, 16, 0, 100, 76, 39, false, true, 2).iconTint == "accent")
+    expect(backdropKey(["hasListing": true, "address": "EQ", "backdropRevision": 2, "themeRevision": 3]) == "walletCollectible:backdrop:83:EQ:2:3")
+}
+
+test "the next page loads near the end, once per page, and again after a failure is cleared" {
+    expect(pageToRequest(["ready": true, "count": 8, "index": 6, "nextPage": "0:8"], nil, nil) == "0:8")
+    expect(pageToRequest(["ready": true, "count": 8, "index": 5, "nextPage": "0:8"], nil, nil) == nil)
+    expect(pageToRequest(["ready": true, "count": 1, "index": 0, "nextPage": "0:8"], nil, nil) == "0:8")
+    expect(pageToRequest(["ready": true, "count": 0, "index": 0, "nextPage": "0:8"], nil, nil) == nil)
+    expect(pageToRequest(["ready": true, "count": 8, "index": 7, "nextPage": nil], nil, nil) == nil)
+    expect(pageToRequest(["ready": true, "count": 8, "index": 7, "nextPage": "0:8", "refreshing": true], nil, nil) == nil)
+    expect(pageToRequest(["ready": true, "count": 8, "index": 7, "nextPage": "0:8", "loadingMore": true], nil, nil) == nil)
+    expect(pageToRequest(["ready": true, "count": 8, "index": 7, "nextPage": "0:8", "walletBusy": true], nil, nil) == nil)
+    expect(pageToRequest(["ready": true, "count": 8, "index": 7, "nextPage": "0:8"], "0:8", nil) == nil)
+    expect(pageToRequest(["ready": true, "count": 8, "index": 7, "nextPage": "1:8"], "0:8", "0:8") == "1:8")
+    expect(pageToRequest(["ready": true, "count": 8, "index": 7, "nextPage": "0:8", "pageError": true], nil, nil) == "0:8")
+    expect(pageToRequest(["ready": true, "count": 8, "index": 7, "nextPage": "1:8", "pageError": true], nil, "0:8") == nil)
+}
+
+test "paging asks for the neighbour, retries a failed page and stops at the ends" {
+    set(data: ["ready": true, "kind": nil, "walletAddress": "", "count": 3, "index": 1, "nextPage": "0:3"])
+    handle("change", args: ["data"])
+    expectCall("payments.collectiblesNext", args: ["pageFailed", "0:3"], count: 1)
+    handle("pageFailed", args: ["0:3"])
+    expect(state("failedPage") == "0:3")
+    handle("key", args: ["right"])
+    expectCall("payments.selectCollectible", args: [2])
+    set(data: ["ready": true, "kind": nil, "walletAddress": "", "count": 3, "index": 2, "nextPage": "0:3"])
+    handle("change", args: ["data"])
+    expectCall("payments.collectiblesNext", args: ["pageFailed", "0:3"], count: 2)
+    handle("key", args: ["right"])
+    expectCall("payments.selectCollectible", count: 1)
+}
+
+test "the profile switch changes only when the server confirms, one change at a time" {
+    expect(profileShown(["giftSlug": "a", "displayedOnProfile": true], []) == true)
+    expect(profileShown(["giftSlug": "a", "displayedOnProfile": true], [["slug": "a", "shown": false], ["slug": "b", "shown": true]]) == false)
+    expect(profileShown(["giftSlug": "c", "displayedOnProfile": nil], [["slug": "a", "shown": false]]) == nil)
+}
+
+test "collectible attributes and rarities are worded and coloured here" {
+    expect(rarityText(15) == "1.5%" && rarityText(20) == "2%" && rarityText(0) == "<0.1%" && rarityText("epic") == "epic")
+    expect(rarityColor("rare") == "#25a3b9" && rarityColor("uncommon") == "#22b447" && rarityColor(12) == "accent")
+}
+
+test "Fragment links match the old library" {
+    expect(fragmentUrl(["kind": "anonymousNumber", "name": "  @durov.t.me ", "giftSlug": "  @durov.t.me "]) == "")
+    expect(fragmentUrl(["kind": "anonymousNumber", "name": "@@a b?c", "giftSlug": "@@a b?c"]) == "")
+    expect(fragmentUrl(["kind": "anonymousNumber", "name": "durov", "giftSlug": "durov"]) == "")
+    expect(fragmentUrl(["kind": "anonymousNumber", "name": "+888 0000 1111", "giftSlug": "+888 0000 1111"]) == "https://fragment.com/number/88800001111")
+    expect(fragmentUrl(["kind": "anonymousNumber", "name": "ABC.T.ME", "giftSlug": "ABC.T.ME"]) == "")
+    expect(fragmentUrl(["kind": "anonymousNumber", "name": "é%/x", "giftSlug": "é%/x"]) == "")
+    expect(fragmentUrl(["kind": "anonymousNumber", "name": "", "giftSlug": ""]) == "")
+    expect(fragmentUrl(["kind": "gift", "name": "  @durov.t.me ", "giftSlug": "  @durov.t.me "]) == "https://fragment.com/gift/%20%20@durov.t.me%20")
+    expect(fragmentUrl(["kind": "gift", "name": "@@a b?c", "giftSlug": "@@a b?c"]) == "https://fragment.com/gift/@@a%20b%3Fc")
+    expect(fragmentUrl(["kind": "gift", "name": "durov", "giftSlug": "durov"]) == "https://fragment.com/gift/durov")
+    expect(fragmentUrl(["kind": "gift", "name": "+888 0000 1111", "giftSlug": "+888 0000 1111"]) == "https://fragment.com/gift/+888%200000%201111")
+    expect(fragmentUrl(["kind": "gift", "name": "٣ 12", "giftSlug": "٣ 12"]) == "https://fragment.com/gift/%D9%A3%2012")
+    expect(fragmentUrl(["kind": "gift", "name": "ABC.T.ME", "giftSlug": "ABC.T.ME"]) == "https://fragment.com/gift/ABC.T.ME")
+    expect(fragmentUrl(["kind": "gift", "name": "é%/x", "giftSlug": "é%/x"]) == "https://fragment.com/gift/%C3%A9%25%2Fx")
+    expect(fragmentUrl(["kind": "gift", "name": "", "giftSlug": ""]) == "")
+    expect(fragmentUrl(["kind": "username", "name": "  @durov.t.me ", "giftSlug": "  @durov.t.me "]) == "https://fragment.com/username/durov")
+    expect(fragmentUrl(["kind": "username", "name": "@@a b?c", "giftSlug": "@@a b?c"]) == "https://fragment.com/username/a%20b%3Fc")
+    expect(fragmentUrl(["kind": "username", "name": "durov", "giftSlug": "durov"]) == "https://fragment.com/username/durov")
+    expect(fragmentUrl(["kind": "username", "name": "+888 0000 1111", "giftSlug": "+888 0000 1111"]) == "https://fragment.com/username/+888%200000%201111")
+    expect(fragmentUrl(["kind": "username", "name": "٣ 12", "giftSlug": "٣ 12"]) == "https://fragment.com/username/%D9%A3%2012")
+    expect(fragmentUrl(["kind": "username", "name": "ABC.T.ME", "giftSlug": "ABC.T.ME"]) == "https://fragment.com/username/ABC")
+    expect(fragmentUrl(["kind": "username", "name": "é%/x", "giftSlug": "é%/x"]) == "https://fragment.com/username/%C3%A9%25%2Fx")
+    expect(fragmentUrl(["kind": "username", "name": "", "giftSlug": ""]) == "")
+    expect(fragmentUrl(["kind": "other", "name": "x"]) == "")
+    expect(fragmentUrl(["kind": "gift", "giftSlug": "a:b;c"]) == "https://fragment.com/gift/a:b;c")
+}
+
+test "explorer links take the configured explorer with or without its slash" {
+    expect(explorerUrl(["explorerBase": "https://tonscan.org", "address": "EQabc"]) == "https://tonscan.org/EQabc")
+    expect(explorerUrl(["explorerBase": "https://tonscan.org/", "address": "EQCollectibleAddress_-12"]) == "https://tonscan.org/EQCollectibleAddress_-12")
+    expect(explorerUrl(["explorerBase": "https://tonscan.org", "address": "has space"]) == "https://tonscan.org/has%20space")
+    expect(explorerUrl(["explorerBase": "https://tonscan.org", "address": "0:aa"]) == "https://tonscan.org/0%3Aaa")
+    expect(explorerUrl(["explorerBase": "https://tonscan.org", "address": ""]) == "")
+}
+
+test "profile usernames show their purchase without an artwork theme" {
+    set(data: ["ready": true, "kind": "profileUsername", "subject": "alice", "purchaseDate": 1780000000, "cryptoAmount": 5000000000, "cryptoCurrency": "TON", "amount": 1000, "currency": "USD", "scale": 2])
+    expect(isProfileUsername() && count(usernameRows(data)) == 2)
+    expect(contains(usernameRows(data)[1].value, "5") && contains(usernameRows(data)[1].value, "10"))
+    set(owner: ["title": "Alice"])
+    expect(usernameRows(data)[0].value == "Alice")
+}
+
+test "reassigning a username requires confirmation and consumes its selection" {
+    scenario("assign")
+    tap("action_assignUsername")
+    advance(25)
+    expectCall("payments.usernameTargets", args: ["sample"])
+    handle("usernameTarget", args: ["10"])
+    expectCall("ui.ask", count: 0)
+    handle("usernameTarget", args: ["11"])
+    advance(50)
+    handle("usernameTarget", args: ["11"])
+    expectCall("ui.ask", count: 1)
+    expectCall("payments.assignUsername", args: ["sample", "11"], count: 1)
+}
+
+test "a wallet gift must be unlisted and eligible to start crafting" {
+    set(data: ["kind": "gift", "hasChance": true, "giftSlug": "Pepper-1", "address": "EQgift", "minted": true, "mintedFirst": false])
+    expect(canCraft(data))
+    handle("menuPicked", args: ["craft"])
+    expectCall("ui.ask", count: 1)
+    expectCall("payments.craftGift", count: 0)
+    set(data: ["kind": "gift", "hasChance": true, "giftSlug": "Pepper-1", "address": "EQgift", "minted": true, "mintedFirst": true])
+    handle("menuPicked", args: ["craft"])
+    expectCall("payments.craftGift", args: ["EQgift"], count: 1)
+    expect(!canCraft(["kind": "gift", "hasChance": true, "giftSlug": "Pepper-1", "hasListing": true]))
+    expect(!canCraft(["kind": "gift", "giftSlug": "Pepper-1"]))
+}

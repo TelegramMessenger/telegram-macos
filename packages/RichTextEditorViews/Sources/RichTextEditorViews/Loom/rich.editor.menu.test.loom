@@ -1,0 +1,76 @@
+test "A header row offers only adding a row below and the table toggles" {
+    handle("menu", args: [["kind": "table", "column": false, "lower": 0, "upper": 0, "rows": 4, "columns": 4, "headers": [0], "bordered": true, "compact": false]])
+    expect(state("items") == [
+        ["title": "Add Row Below", "glyph": "menu_add_below", "id": "addRowBelow"],
+        ["separator": true],
+        ["title": "Hide Borders", "id": "borders"],
+        ["title": "Compact", "id": "compact"],
+    ])
+}
+
+test "Rows that include a body row can be deleted, and adding above needs no header in the range" {
+    handle("menu", args: [["kind": "table", "column": false, "lower": 0, "upper": 1, "rows": 4, "columns": 4, "headers": [0], "bordered": true, "compact": false]])
+    expect(count(state("items")) == 5)
+    expect(state("items")[0].id == "addRowBelow")
+    expect(state("items")[1] == ["title": "Delete Rows", "glyph": "menu_delete_cell", "id": "deleteRows", "destructive": true])
+    handle("menu", args: [["kind": "table", "column": false, "lower": 2, "upper": 2, "rows": 4, "columns": 4, "headers": [0], "bordered": true, "compact": false]])
+    expect(count(state("items")) == 6)
+    expect(state("items")[0] == ["title": "Add Row Above", "glyph": "menu_add_above", "id": "addRowAbove"])
+    expect(state("items")[1].id == "addRowBelow")
+    expect(state("items")[2].title == "Delete Row")
+}
+
+test "Columns can be deleted unless the range spans the whole table" {
+    handle("menu", args: [["kind": "table", "column": true, "lower": 0, "upper": 3, "rows": 4, "columns": 4, "headers": [0], "bordered": true, "compact": false]])
+    expect(state("items") == [
+        ["title": "Add Column Left", "glyph": "menu_add_left", "id": "addColumnLeft"],
+        ["title": "Add Column Right", "glyph": "menu_add_right", "id": "addColumnRight"],
+        ["separator": true],
+        ["title": "Align Left", "glyph": "menu_align_left", "id": "alignLeft"],
+        ["title": "Align Center", "glyph": "menu_center_horizontal", "id": "alignCenter"],
+        ["title": "Align Right", "glyph": "menu_align_right", "id": "alignRight"],
+        ["separator": true],
+        ["title": "Hide Borders", "id": "borders"],
+        ["title": "Compact", "id": "compact"],
+    ])
+    handle("menu", args: [["kind": "table", "column": true, "lower": 1, "upper": 2, "rows": 4, "columns": 4, "headers": [0], "bordered": true, "compact": false]])
+    expect(count(state("items")) == 10)
+    expect(state("items")[2] == ["title": "Delete Columns", "glyph": "menu_delete_cell", "id": "deleteColumns", "destructive": true])
+    handle("menu", args: [["kind": "table", "column": true, "lower": 1, "upper": 1, "rows": 4, "columns": 4, "headers": [0], "bordered": true, "compact": false]])
+    expect(state("items")[2].title == "Delete Column")
+}
+
+test "Table toggles name the state they switch to" {
+    handle("menu", args: [["kind": "table", "column": false, "lower": 1, "upper": 1, "rows": 4, "columns": 4, "headers": [0], "bordered": false, "compact": true]])
+    expect(state("items")[4] == ["title": "Show Borders", "id": "borders"])
+    expect(state("items")[5] == ["title": "Normal Padding", "id": "compact"])
+}
+
+test "The button row menu checks the current alignment" {
+    handle("menu", args: [["kind": "buttonRow", "alignment": "center"]])
+    expect(state("items") == [
+        ["title": "Add Button", "glyph": "menu_add_button", "id": "add"],
+        ["title": "Alignment", "items": [
+            ["title": "Justify", "id": "justify", "checked": false],
+            ["title": "Left", "id": "left", "checked": false],
+            ["title": "Center", "id": "center", "checked": true],
+            ["title": "Right", "id": "right", "checked": false],
+        ]],
+        ["separator": true],
+        ["title": "Delete Row", "glyph": "menu_delete_cell", "id": "delete", "destructive": true],
+    ])
+}
+
+test "The edit menu enables what applies and adds look up and share for a selection" {
+    handle("menu", args: [["kind": "edit", "selection": false, "canPaste": true, "hasText": true]])
+    expect(count(state("items")) == 6)
+    expect(state("items")[0] == ["title": "Cut", "id": "cut", "enabled": false])
+    expect(state("items")[2] == ["title": "Paste", "id": "paste", "enabled": true])
+    expect(state("items")[5].title == "Format")
+    expect(count(state("items")[5].items) == 3)
+    handle("menu", args: [["kind": "edit", "selection": true, "canPaste": false, "hasText": true]])
+    expect(count(state("items")) == 9)
+    expect(state("items")[1] == ["title": "Copy", "id": "copy", "enabled": true])
+    expect(state("items")[7] == ["title": "Look Up", "id": "lookUp"])
+    expect(state("items")[8] == ["title": "Share…", "id": "share"])
+}

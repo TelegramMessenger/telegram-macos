@@ -1,0 +1,11 @@
+test "the Telegram listing closes the modals and opens the gift store" {
+    set(data: ["ready": true, "giftId": "77", "title": "Desk Calendar", "number": 1, "currency": "USD"])
+    handle("listing", args: ["telegram"])
+    expectCall("ui.closeModals", args: [true], count: 1)
+    expectCall("navigate.giftStore", args: ["77"], count: 1)
+}
+
+test "a Fragment listing opens its link" {
+    handle("listing", args: ["https://fragment.com/gifts"])
+    expectCall("navigate.link", args: ["https://fragment.com/gifts"], count: 1)
+}

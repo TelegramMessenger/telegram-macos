@@ -1,4 +1,3 @@
-import Cocoa
 import Foundation
 import CoreText
 import CoreGraphics
@@ -24,10 +23,7 @@ class MTElementWidthCalculator {
     func measureText(_ text: String) -> CGFloat {
         guard !text.isEmpty else { return 0 }
 
-        let attrString = NSAttributedString(string: text, attributes: [
-            kCTFontAttributeName as NSAttributedString.Key: font.ctFont as Any
-        ])
-        let line = CTLineCreateWithAttributedString(attrString as CFAttributedString)
+        let line = MTTextLine.make(text, font: font.ctFont)
         return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
     }
 
@@ -66,13 +62,6 @@ class MTElementWidthCalculator {
         }
     }
 
-    // MARK: - Display Width Measurement
-
-    /// Measure width of a pre-rendered display
-    func measureDisplay(_ display: MTDisplay) -> CGFloat {
-        return display.width
-    }
-
     // MARK: - Space Width Measurement
 
     /// Get width of explicit spacing command
@@ -94,64 +83,6 @@ class MTElementWidthCalculator {
             return muUnit * 3
         default:
             return 0
-        }
-    }
-
-    /// Measure explicit space value
-    func measureExplicitSpace(_ width: CGFloat) -> CGFloat {
-        return width
-    }
-
-    // MARK: - Inter-element Spacing
-
-    /// Get inter-element spacing between two atom types
-    func getInterElementSpacing(left: MTMathAtomType, right: MTMathAtomType) -> CGFloat {
-        let leftIndex = getInterElementSpaceArrayIndexForType(left, row: true)
-        let rightIndex = getInterElementSpaceArrayIndexForType(right, row: false)
-        let spaceArray = getInterElementSpaces()[Int(leftIndex)]
-        let spaceType = spaceArray[Int(rightIndex)]
-
-        guard spaceType != .invalid else {
-            // Should not happen in well-formed math
-            return 0
-        }
-
-        let spaceMultiplier = getSpacingInMu(spaceType)
-        if spaceMultiplier > 0, let mathTable = font.mathTable {
-            return CGFloat(spaceMultiplier) * mathTable.muUnit
-        }
-        return 0
-    }
-
-    /// Get spacing multiplier in mu units
-    private func getSpacingInMu(_ spaceType: InterElementSpaceType) -> Int {
-        switch style {
-        case .display, .text:
-            switch spaceType {
-            case .none, .invalid:
-                return 0
-            case .thin:
-                return 3
-            case .nsThin, .nsMedium, .nsThick:
-                // ns = non-script, same as regular in display/text mode
-                switch spaceType {
-                case .nsThin:  return 3
-                case .nsMedium: return 4
-                case .nsThick:  return 5
-                default: return 0
-                }
-            }
-
-        case .script, .scriptOfScript:
-            switch spaceType {
-            case .none, .invalid:
-                return 0
-            case .thin:
-                return 3
-            case .nsThin, .nsMedium, .nsThick:
-                // In script mode, ns types don't add space
-                return 0
-            }
         }
     }
 }

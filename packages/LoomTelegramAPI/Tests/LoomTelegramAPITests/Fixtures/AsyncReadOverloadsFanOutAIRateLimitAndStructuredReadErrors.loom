@@ -1,0 +1,42 @@
+import telegram
+state cChannels = 0
+state cGroups = 0
+state cFolder = 0
+state txCount = 0
+state txHasMore = false
+state translated = ""
+state summary = ""
+state rateHit = ""
+state errLog = []
+state unseenReplies = nil from telegram.messages.unseenReplies("peer:2:42", 10)
+state catalog = nil from telegram.gifts.catalog()
+state msgs = nil from telegram.chats.lastMessages("peer:2:42", 5)
+
+on readError(src, reason) {
+    errLog = errLog + ["\(src):\(reason)"]
+}
+on fanOut() {
+    cChannels = await telegram.search.count("loom", "all", nil, nil, nil, nil, "channels", nil)
+    cGroups = await telegram.search.count("loom", "all", nil, nil, nil, nil, "groups", nil)
+    cFolder = await telegram.search.count("loom", "all", nil, nil, nil, nil, "everywhere", 2)
+    let tx = await telegram.stars.transactions("incoming", nil, 10)
+    txCount = count(tx.items ?? [])
+    txHasMore = tx.hasMore ?? false
+}
+on runTranslate(n) {
+    let res = await telegram.messages.translate("message:2:42:0:7", "es", "neutral")
+    translated = res.translatedText ?? ""
+}
+on runTranslateChecked() {
+    try {
+        let res = await telegram.messages.translate("message:2:42:0:7", "fr", "formal")
+        translated = res.translatedText ?? ""
+    } catch e {
+        rateHit = e.code
+    }
+}
+on runSummarize() {
+    let res = await telegram.messages.summarize("message:2:42:0:7", "en")
+    summary = res.summaryText ?? ""
+}
+Text("")

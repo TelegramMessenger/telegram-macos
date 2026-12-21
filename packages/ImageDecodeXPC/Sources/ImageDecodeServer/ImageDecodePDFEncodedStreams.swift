@@ -1,21 +1,8 @@
 import CoreGraphics
 import Foundation
+import ImageDecodeNative
 
 final class ImageDecodePDFEncodedStreams {
-    private final class DictionaryPair {
-        let owner: ImageDecodePDFEncodedStreams
-        let other: CGPDFDictionaryRef
-        let depth: Int
-        let skipParent: Bool
-
-        init(owner: ImageDecodePDFEncodedStreams, other: CGPDFDictionaryRef, depth: Int, skipParent: Bool) {
-            self.owner = owner
-            self.other = other
-            self.depth = depth
-            self.skipParent = skipParent
-        }
-    }
-
     private let document: CGPDFDocument
     private let inputBytes: Int
     private var identities: [UInt: UInt] = [:]
@@ -72,20 +59,17 @@ final class ImageDecodePDFEncodedStreams {
         guard depth <= 64, let visited = pairIdentity(UInt(bitPattern: dictionary.rawValue), UInt(bitPattern: other.rawValue)) else { return false }
         if visited { return true }
         guard CGPDFDictionaryGetCount(dictionary) == CGPDFDictionaryGetCount(other), CGPDFDictionaryGetCount(dictionary) <= 16384 - objects else { return false }
-        let context = DictionaryPair(owner: self, other: other, depth: depth, skipParent: skipParent)
-        CGPDFDictionaryApplyFunction(dictionary, { key, object, info in
-            guard let info = info else { return }
-            let context = Unmanaged<DictionaryPair>.fromOpaque(info).takeUnretainedValue()
-            guard context.owner.valid else { return }
-            let key = String(cString: key)
-            if context.skipParent && key == "Parent" { return }
+        ImageDecodePDFDictionaryApply(dictionary) { keyBytes, object in
+            guard self.valid else { return }
+            let key = String(decoding: keyBytes as Data, as: UTF8.self)
+            if skipParent && key == "Parent" { return }
             var otherObject: CGPDFObjectRef?
-            guard CGPDFDictionaryGetObject(context.other, ImageDecodePDFEncodedStreams.renamed(key), &otherObject), let otherObject = otherObject,
-                  context.owner.pair(object, otherObject, depth: context.depth + 1) else {
-                context.owner.valid = false
+            guard CGPDFDictionaryGetObject(other, ImageDecodePDFEncodedStreams.renamed(key), &otherObject), let otherObject = otherObject,
+                  self.pair(object, otherObject, depth: depth + 1) else {
+                self.valid = false
                 return
             }
-        }, Unmanaged.passUnretained(context).toOpaque())
+        }
         return valid
     }
 
@@ -129,17 +113,14 @@ final class ImageDecodePDFEncodedStreams {
             }
             return true
         case .name:
-            var value: UnsafePointer<CChar>?, otherValue: UnsafePointer<CChar>?
-            guard CGPDFObjectGetValue(object, .name, &value), let value = value,
-                  CGPDFObjectGetValue(other, .name, &otherValue), let otherValue = otherValue else { return false }
-            return Self.renamed(String(cString: value)) == String(cString: otherValue)
+            guard let value = ImageDecodePDFObjectCopyName(object), let otherValue = ImageDecodePDFObjectCopyName(other) else { return false }
+            return Self.renamed(String(decoding: value as Data, as: UTF8.self)) == String(decoding: otherValue as Data, as: UTF8.self)
         case .string:
             var value: CGPDFStringRef?, otherValue: CGPDFStringRef?
             guard CGPDFObjectGetValue(object, .string, &value), let value = value,
                   CGPDFObjectGetValue(other, .string, &otherValue), let otherValue = otherValue,
-                  let bytes = CGPDFStringGetBytePtr(value), let otherBytes = CGPDFStringGetBytePtr(otherValue) else { return false }
-            let data = Data(bytes: bytes, count: CGPDFStringGetLength(value))
-            return Self.renamed(data) == Data(bytes: otherBytes, count: CGPDFStringGetLength(otherValue))
+                  let bytes = ImageDecodePDFStringCopyBytes(value), let otherBytes = ImageDecodePDFStringCopyBytes(otherValue) else { return false }
+            return Self.renamed(bytes as Data) == otherBytes as Data
         case .integer:
             var value: CGPDFInteger = 0, otherValue: CGPDFInteger = 0
             return CGPDFObjectGetValue(object, .integer, &value) && CGPDFObjectGetValue(other, .integer, &otherValue) && value == otherValue
@@ -163,42 +144,38 @@ final class ImageDecodePDFEncodedStreams {
     }
 
     private static func renamed(_ data: Data) -> Data? {
-        var result = data
-        let valid = result.withUnsafeMutableBytes { storage -> Bool in
-            let bytes = storage.bindMemory(to: UInt8.self)
-            let delimiters: Set<UInt8> = [0, 9, 10, 12, 13, 32, 40, 41, 60, 62, 91, 93, 123, 125, 47, 37]
-            var offset = 0
-            while offset < bytes.count {
-                guard bytes[offset] == 47 else { offset += 1; continue }
-                offset += 1
-                var name = [UInt8]()
-                var last = offset
-                var escaped = false
-                while offset < bytes.count, !delimiters.contains(bytes[offset]) {
-                    last = offset
-                    escaped = false
-                    if bytes[offset] == 35, offset + 2 < bytes.count, let high = hex(bytes[offset + 1]), let low = hex(bytes[offset + 2]) {
-                        if name.count <= 7 { name.append(high * 16 + low) }
-                        escaped = true
-                        offset += 3
-                    } else {
-                        if name.count <= 7 { name.append(bytes[offset]) }
-                        offset += 1
-                    }
-                }
-                let token = String(bytes: name, encoding: .utf8)
-                if ["FilteX", "~", "ObjStm", "XRef", "Encrypt"].contains(token) { return false }
-                guard token == "Filter" || token == "F" else { continue }
-                if escaped {
-                    bytes[last + 1] = token == "Filter" ? 53 : 55
-                    bytes[last + 2] = token == "Filter" ? 56 : 101
+        var bytes = Array(data)
+        let delimiters: Set<UInt8> = [0, 9, 10, 12, 13, 32, 40, 41, 60, 62, 91, 93, 123, 125, 47, 37]
+        var offset = 0
+        while offset < bytes.count {
+            guard bytes[offset] == 47 else { offset += 1; continue }
+            offset += 1
+            var name = [UInt8]()
+            var last = offset
+            var escaped = false
+            while offset < bytes.count, !delimiters.contains(bytes[offset]) {
+                last = offset
+                escaped = false
+                if bytes[offset] == 35, offset + 2 < bytes.count, let high = hex(bytes[offset + 1]), let low = hex(bytes[offset + 2]) {
+                    if name.count <= 7 { name.append(high * 16 + low) }
+                    escaped = true
+                    offset += 3
                 } else {
-                    bytes[last] = token == "Filter" ? 88 : 126
+                    if name.count <= 7 { name.append(bytes[offset]) }
+                    offset += 1
                 }
             }
-            return true
+            let token = String(bytes: name, encoding: .utf8)
+            if ["FilteX", "~", "ObjStm", "XRef", "Encrypt"].contains(token) { return nil }
+            guard token == "Filter" || token == "F" else { continue }
+            if escaped {
+                bytes[last + 1] = token == "Filter" ? 53 : 55
+                bytes[last + 2] = token == "Filter" ? 56 : 101
+            } else {
+                bytes[last] = token == "Filter" ? 88 : 126
+            }
         }
-        return valid ? result : nil
+        return Data(bytes)
     }
 
     private static func hex(_ byte: UInt8) -> UInt8? {

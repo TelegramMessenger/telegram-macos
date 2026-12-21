@@ -1,0 +1,19 @@
+component LanguagePackList(placeholder, focused, filled, savedCount, resultCount, recentMatches) {
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0, alignment: .center) {
+            Svg("""<svg viewBox="0 0 18 18" width="18" height="18"><circle cx="7" cy="7" r="5.7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11.2 11.2L16.6 16.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>""")
+                .frame(width: 18, height: 18).color("grayIcon").accessibility(role: "none")
+            Text(placeholder).font(size: 14).color(focused ? "secondary@0.65" : "secondary").lineLimit(1)
+                .margin(leading: 17).opacity(filled ? 0 : 1).offsetX(filled ? 50 : 0)
+                .animation(duration: 0.15, curve: "easeOut").accessibility(role: "none")
+            Spacer()
+            if filled {
+                SearchFieldClear(image: "icon.searchClear", width: 48, height: 48, motion: 1).accessibility(role: "none")
+            }
+        }.padding(leading: 20).fillWidth().hitThrough()
+        slot input([51, 48]) {}
+    }.frame(height: 49).fillWidth().background("card").border("shadowLine", bottom: 1).sticky()
+    if recentMatches > 0 { Card { VStack(spacing: 0) { slot recent(true) {} }.fillWidth() } }
+    if resultCount > 0 { Card { VStack(spacing: 0) { slot results() {} }.fillWidth() } }
+    if resultCount == 0 && recentMatches == 0 && filled { EmptyState().padding(top: 51) }
+}

@@ -1,0 +1,54 @@
+func placementRects(boxes) = map(filter(boxes, b => b != nil && b.rootX != nil && b.rootY != nil && b.width > 0 && b.height > 0), b => [b.rootX - 3, b.rootY - 3, b.width + 6, b.height + 6])
+
+func placementClamp(scale, limits) = min(limits[1], max(limits[0], scale))
+
+func placementDiscs(stickers, size, base, exclude) = map(filter(stickers, t => t.id != exclude), t => [t.x * size[0], t.y * size[1], t.width / base])
+
+func placementProbe(center, scale, size, base, rects, extra) {
+    let side = size[0] * base
+    let edge = side * scale * 0.5
+    return placeDisc([...extra, "size": size, "mode": "nearest", "to": center, "inset": edge, "margin": edge, "clearance": side * scale * 0.36, "rects": rects])
+}
+
+func placementFits(center, scale, size, base, rects) = placementProbe(center, scale, size, base, rects, ["points": [center]]) != nil
+
+func placementNearest(center, scale, size, base, rects, reach) = placementProbe(center, scale, size, base, rects, ["step": 4 * size[0] / 361, "reach": reach])
+
+func placementScales(start, limits) = reduce(range(64), [start], (steps, i) => last(steps) == limits[0] ? steps : steps + [max(limits[0], last(steps) - 0.06)])
+
+func placementDrop(center, scale, size, base, rects, limits) {
+    let start = placementClamp(scale, limits)
+    let reach = 26 * size[0] / 361
+    let fitting = size[0] > 0 && size[1] > 0 ? first(placementScales(start, limits), s => placementNearest(center, s, size, base, rects, reach) != nil) : nil
+    let near = fitting != nil ? placementNearest(center, fitting, size, base, rects, reach) : nil
+    let wide = fitting == nil && size[0] > 0 && size[1] > 0 ? placementNearest(center, start, size, base, rects, nil) : nil
+    return near != nil ? [near[0], near[1], fitting] : (wide != nil ? [wide[0], wide[1], start] : nil)
+}
+
+func placementLone(aim, size, side, noise) {
+    let home = [size[0] * 0.6 + (aim != nil ? (aim[0] - size[0] * 0.6) * 0.2 : 0), size[1] * 0.68 + (aim != nil ? (aim[1] - size[1] * 0.68) * 0.2 : 0)]
+    return [["term": "distance", "weight": -0.45, "to": home], ["term": "size", "weight": 1.1, "times": side], [...noise, "times": 0.5]]
+}
+
+func placementCrowd(aim, size, side, balance, noise) {
+    let crowd = [
+        ["term": "gap", "weight": 1.2, "spacing": side * 0.4, "overlap": 2.5, "cap": side * 0.3],
+        ["term": "size", "weight": 0.9, "times": side],
+        ["term": "room", "weight": 0.2, "cap": side],
+        ["term": "balance", "weight": -0.35, "to": balance],
+        ["term": "align", "weight": -side, "times": 0.08, "width": side * 0.12],
+        ["term": "distance", "weight": -0.04, "to": [size[0] * 0.5, size[1] * 0.55]],
+        noise
+    ]
+    return aim != nil ? crowd + [["term": "distance", "weight": -0.04, "to": aim]] : crowd
+}
+
+func placementTerms(aim, size, side, discs, balance, seed) = count(discs) == 0 ? placementLone(aim, size, side, ["term": "noise", "weight": 10, "seed": seed]) : placementCrowd(aim, size, side, balance, ["term": "noise", "weight": 10, "seed": seed])
+
+func placementSpread(aim, scale, size, base, limits, rects, discs, seed) {
+    let side = size[0] * base
+    let sizeStep = 0.05 + 0.04 * random(seed)
+    let balance = [size[0] * (0.5 + 0.08 * (random(seed + 1) - 0.5)), size[1] * (0.55 + 0.08 * (random(seed + 2) - 0.5))]
+    let limit = placementClamp(scale, limits) * max(0.74, 1 - sizeStep * count(discs))
+    return size[0] > 0 && size[1] > 0 ? placeDisc(["size": size, "step": 5 * size[0] / 361, "margin": limits[0] * side * 0.5, "mode": "best", "rects": rects, "discs": discs, "limit": limit, "min": limits[0], "room": [side * 0.5, side * 0.44, side * 0.29], "ease": [0.9, 0.1, 14], "terms": placementTerms(aim, size, side, discs, balance, seed + 3)]) : nil
+}

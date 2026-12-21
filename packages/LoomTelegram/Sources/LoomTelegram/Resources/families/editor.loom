@@ -1,0 +1,109 @@
+component EditorCaret(x, y, width, height) {
+    Rect().frame(width: width, height: height).offset(x: x, y: y).background("editorCaret")
+}
+component EditorMarkedUnderline(x, y, width) {
+    Rect().frame(width: width, height: 1).offset(x: x, y: y).background("editorMarkedText")
+}
+component EditorMediaSelection(focused = true) {
+    Rect().fill(focused ? "mediaSelectionFocused" : "mediaSelectionUnfocused")
+}
+component EditorTableOutline(width, height, topLeading, topTrailing, bottomTrailing, lineWidth) {
+    Rect().frame(width: width, height: height)
+        .cornerRadius(topLeading: topLeading, topTrailing: topTrailing, bottomLeading: 0, bottomTrailing: bottomTrailing)
+        .border(.editorTableSelection, width: lineWidth)
+}
+component EditorTableKnob(size) {
+    Circle().frame(width: size, height: size).background(.editorTableSelection)
+}
+component EditorTableHandle(width, height, active = false, column = false) {
+    let r = min(width, height) / 2
+    ZStack(alignment: .topLeading) {
+        if active {
+            Rect().frame(width: width, height: height)
+                .cornerRadius(topLeading: column ? 0 : r, topTrailing: 0, bottomLeading: r, bottomTrailing: column ? r : 0)
+                .background(.editorTableSelection).pixelSnap(false)
+        }
+        for step in [-1, 0, 1] {
+            Circle().frame(width: 4, height: 4).background(active ? .editorTableHandleDotActive : .editorTableHandleDot)
+                .offset(x: width / 2 - 2 + (column ? step * 7 : 0), y: height / 2 - 2 + (column ? 0 : step * 7)).pixelSnap(false)
+        }
+    }.frame(width: width, height: height).pixelSnap(false)
+}
+component EditorSpoilerCover(x, y, width, height) {
+    Rect().frame(width: width, height: height).offset(x: x, y: y).background(color("editorSpoiler", 0.9)).cornerRadius(2)
+}
+component EditorBlockBackground(width, height, quote = false, dark = false) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(.editorBlockAccent).frame(width: 3, height: height).pixelSnap(false)
+    }.frame(width: width, height: height).pixelSnap(false)
+        .background(color(quote || !dark ? .editorBlockBody : .black, quote ? 0.1 : 0.25))
+        .cornerRadius(quote ? 2.5 : 3)
+}
+component EditorChecklistFill(path) {
+    Path(path).background(.accent)
+}
+component EditorChecklistCheck(path) {
+    Path(path).border(.white, width: 1.5).lineCap("round").lineJoin("round")
+}
+component EditorChecklistBorder(path) {
+    Path(path).border(color(.separator, 0.6), width: 1)
+}
+component EditorListMarkerText(text, font) {
+    Text(text).font(font).color(.text)
+}
+component EditableQuoteMark(name) {
+    Image(name).foreground(.quoteMain)
+}
+component CaptionBlockTitle(text, ink) {
+    Text(text).font(.captionBlockHeader).color(ink)
+}
+component InputTokenFill() {
+    Rect().fill(color(.tokenAccent, 0.2)).cornerRadius(5)
+}
+component InputTokenIcon(font) {
+    Image("editableInputClipboard@\(font)").foreground(.tokenIcon)
+}
+component QuoteFadeMask() {
+    Rect().gradient(colors: ["#ffffffff", "#ffffffff", "#ffffff00", "#ffffff00"], angle: 0, stops: [0, 0.75, 0.925, 1])
+}
+component CanvasEmojiStamp(spans, font, side, origin) {
+    ZStack(alignment: .topLeading) {
+        Text(spans: spans).font(size: font).lineLimit(1).pixelSnap(false).offset(x: origin[0], y: origin[1])
+    }.frame(width: side, height: side)
+}
+component CanvasCaptionText(spans, shade) {
+    Text(spans: spans).shadow(color: "#000000", radius: shade.blur ?? 0, x: 0, y: shade.y ?? 0, opacity: shade.alpha ?? 0, path: false)
+}
+component CanvasCaptionPlate(lines, ink, alpha, unit, width, height) {
+    ZStack(alignment: .topLeading) {
+        for line, i in lines key i {
+            Rect().fill(ink).frame(width: line.w, height: line.h).cornerRadius(line.r)
+                .border(ink, width: unit).offset(x: line.x, y: line.y)
+            if line.joins != "" {
+                Path(line.joins).contentMode("original").fill(ink).border(ink, width: unit).frame(width: width, height: height)
+            }
+        }
+    }.frame(width: width, height: height).opacity(alpha)
+}
+component CanvasSurface(width, height, sampling = false) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.frame(width: width, height: height).background(sampling ? "#000000" : "#ffffff").clip()
+}
+component CanvasPlacement(box) {
+    ZStack { content }.frame(width: box.w, height: box.h)
+        .scale(x: box.mirror ? -1 : 1, y: 1).rotation(box.angle)
+        .offset(x: box.x, y: box.y).pixelSnap(false)
+}
+component CanvasInk(path, ink, width, height, stroke = 0, heads = "", cap = "round") {
+    ZStack(alignment: .topLeading) {
+        if stroke > 0 {
+            Path(path).contentMode("original").border(ink, width: stroke).lineCap(cap).lineJoin("round").frame(width: width, height: height)
+        } else {
+            Path(path).contentMode("original").fill(ink).frame(width: width, height: height)
+        }
+        if heads != "" {
+            Path(heads).contentMode("original").fill(ink).frame(width: width, height: height)
+        }
+    }.frame(width: width, height: height)
+}

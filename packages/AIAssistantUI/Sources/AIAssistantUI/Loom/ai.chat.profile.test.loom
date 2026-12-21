@@ -1,0 +1,39 @@
+test "chat profile actions use the registered conversation ID" {
+    set(id: 7, chat: ["ready": true, "title": "Trip", "mainTitle": "General", "main": false, "project": "", "projects": [], "pinned": false, "chatList": false, "peer": false])
+    tap("action.bubble.left.fill")
+    tap("action.pencil")
+    tap("chatList")
+    handle("close")
+    expectCall("aiProfile.openChat", args: [7])
+    expectCall("aiProfile.renameChat", args: [7])
+    expectCall("aiProfile.setChatList", args: [7, true])
+    expectCall("ui.done", args: [])
+}
+
+test "rows reach the same profile calls" {
+    set(id: 7)
+    tap("title")
+    expectCall("aiProfile.renameChat", args: [7], count: 1)
+    tap("project")
+    expectCall("ui.menu", count: 1)
+    tap("pinned")
+    expectCall("aiProfile.setPinned", args: [7, false], count: 1)
+    tap("delete")
+    expectCall("ui.confirm", count: 1)
+    tap("agent.3")
+    expectCall("aiProfile.openAgent", args: [3], count: 1)
+    expectEvent("open", count: 0)
+    expectEvent("toggle", count: 0)
+}
+
+test "agent details, join candidates and other projects come from the raw chat" {
+    set(chat: ["ready": true, "title": "Trip", "mainTitle": "General", "main": false, "project": "Travel", "projects": ["Work", "Travel", "Home"], "pinned": false, "chatList": false, "peer": true,
+        "agents": [["id": 3, "name": "Researcher", "avatar": "", "hooks": ["Finds sources", "", "Reads"]], ["id": 4, "name": "", "avatar": "", "hooks": []]],
+        "custom": [["id": 3, "name": "Researcher"], ["id": 5, "name": "Writer"], ["id": 6, "name": "Editor"]]])
+    expect(agentDetail(chat.agents[0]) == "Finds sources, Reads")
+    expect(agentDetail(chat.agents[1]) == "")
+    expect(candidates() == [["title": "Writer", "id": 5], ["title": "Editor", "id": 6]])
+    expect(otherProjects() == [["title": "Work", "id": "Work"], ["title": "Home", "id": "Home"]])
+    expect(element("agent.3").frame.height == 48)
+    expect(element("agent.4").frame.height == 40)
+}

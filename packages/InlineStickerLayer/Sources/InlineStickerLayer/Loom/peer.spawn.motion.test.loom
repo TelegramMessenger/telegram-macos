@@ -1,0 +1,46 @@
+test "Each pattern emoji flies out from the centre on the critically damped TGUIKit spring over 0.4 s" {
+    handle("spawnIn", args: [[[-40, 12], [30, -8]], 0.25, 0.4])
+    expect(element("spawn.item.0").exists && element("spawn.item.1").exists && element("spawn.container").exists)
+    expect(spawnTrack(-40)[0] == -40)
+    expect(abs(spawnTrack(-40)[60] + 40 * (1 - 0.9989)) < 0.001)
+    expect(abs(springProgress(0.04, 0.4) - 0.2323) < 0.0001)
+}
+
+test "The pattern appears when the flight starts" {
+    handle("spawnIn", args: [[], 0, 0.25])
+    expect(state("spawn").duration == 0.25)
+    expect(element("spawn.container").exists)
+    expect(state("spawn").n == 1)
+}
+
+test "Four staggered rings collapse toward the profile and fade in distance order" {
+    handle("place", args: [380, 218, nil, 0, false, nil, 1])
+    expect(plan.frame == [190, 79, 380, 218])
+    expect(count(plan.items) == 32)
+    expect(plan.items[0].frame[1] == -92)
+    expect(plan.items[0].alpha == 1)
+    expect(plan.items[8].alpha == 0.8)
+    expect(plan.items[8].frame[0] > 0)
+    handle("place", args: [380, 218, nil, 0.5, false, nil, 1])
+    expect(abs(plan.items[0].frame[1] + 74.377494) < 0.00001)
+    expect(abs(plan.items[0].alpha - 0.70629156) < 0.00001)
+    handle("place", args: [380, 218, nil, 1, false, nil, 1])
+    expect(plan.items[0].frame[1] == -32)
+    expect(plan.items[31].alpha == 0)
+}
+
+test "Cover tint, center, opacity and skin scale apply to the same pattern" {
+    handle("prepare", args: [380, 218, true])
+    expect(plan.tint == "black")
+    handle("place", args: [380, 218, [36, 23], 0, true, nil, 1])
+    expect(plan.frame == [36, 23, 380, 218])
+    expect(plan.blend == "overlayBlendMode")
+    expect(abs(plan.items[0].alpha - 0.6 * (1 - 80 / 90 / sqrt(2))) < 0.00001)
+    handle("place", args: [380, 218, nil, 0, false, 0.83, 0.75])
+    expect(plan.blend == nil)
+    expect(plan.items[0].frame[1] == -69)
+    expect(plan.items[0].frame[2] == 18)
+    expect(plan.items[20].alpha == 0.83)
+    handle("place", args: [380, 218, nil, 1, false, 0.83, 1])
+    expect(plan.items[0].alpha == 0.83)
+}

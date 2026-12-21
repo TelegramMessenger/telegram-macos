@@ -1,0 +1,7 @@
+component GiftNftChrome(integrated = false) {
+    HStack(spacing: 12, alignment: .center) {
+        Spacer()
+        slot actions() {}
+        slot dismissControl() {}
+    }.padding(leading: 9, top: 8, trailing: 9).fillWidth()
+}

@@ -1,6 +1,8 @@
 import CoreGraphics
+import CoreImage
 import CoreText
 import Foundation
+import LoomUI
 import TelegramCore
 
 public struct StoryCreationLink: Codable {
@@ -16,7 +18,7 @@ public struct StoryCreationLink: Codable {
         return .link(coordinates: .init(x: Self.x, y: Self.y, width: Self.width, height: Self.height, rotation: 0, cornerRadius: nil), url: url)
     }
 
-    func overlay(size: CGSize) -> CGImage? {
+    func overlay(size: CGSize) -> CIImage? {
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
         guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let width = size.width * Self.width / 100
@@ -28,18 +30,16 @@ public struct StoryCreationLink: Codable {
         context.addPath(CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil))
         context.fillPath()
 
-        let textAttributes: [NSAttributedString.Key: Any] = [
-            NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("HelveticaNeue-Medium" as CFString, height * 0.44, nil),
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
-        ]
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: title, attributes: textAttributes))
-        let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: textAttributes))
+        let font = CTFontCreateWithName("HelveticaNeue-Medium" as CFString, height * 0.44, nil)
+        let white = CGColor(gray: 1, alpha: 1)
+        let line = LoomCoreTextBackend.line(title, coreFont: font, ink: white)
+        let ellipsis = LoomCoreTextBackend.line("…", coreFont: font, ink: white)
         let fittedLine = CTLineCreateTruncatedLine(line, width - height * 0.7, .end, ellipsis) ?? line
         var ascent: CGFloat = 0
         var descent: CGFloat = 0
         let textWidth = CTLineGetTypographicBounds(fittedLine, &ascent, &descent, nil)
         context.textPosition = CGPoint(x: center.x - textWidth / 2, y: center.y - (ascent - descent) / 2)
         CTLineDraw(fittedLine, context)
-        return context.makeImage()
+        return context.makeImage().map { CIImage(cgImage: $0) }
     }
 }

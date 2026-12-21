@@ -1,0 +1,40 @@
+state output = nil
+state panels = []
+
+func accessoryVisible(mode) = contains(["normal", "editing", "recording"], mode)
+
+func accessoryCandidates(facts) {
+    let link = facts.hasPeer && !facts.webURLRestricted && facts.url != facts.disabledURL ? facts.link : nil
+    let forward = facts.hasForwardMessages && facts.hasForwardIds ? facts.forward : nil
+    let ordinary = filter([link, facts.edit, forward, facts.reply], key => key != nil)
+    return !accessoryVisible(facts.mode) ? nil : facts.suggest != nil ? [facts.suggest] : ordinary
+}
+
+func accessorySelection(previous, available) {
+    let retained = filter(previous, key => contains(available, key))
+    let added = filter(reverse(available), key => !contains(retained, key))
+    let stack = retained + added
+    return available == nil ? ["stack": previous, "selected": nil] : ["stack": stack, "selected": last(stack)]
+}
+
+on selectPanel(v) {
+    let candidates = accessoryCandidates([...v,
+        "suggest": v.suggested ? ["suggestPost"] : nil,
+        "link": v.url == nil ? nil : ["urlPreview", v.url, v.editId],
+        "edit": v.editId == nil ? nil : ["edit", v.editId],
+        "forward": ["forward", v.ids], "hasForwardIds": count(v.ids) > 0,
+        "reply": v.replyId == nil ? nil : ["reply", v.replyId]])
+    let result = accessorySelection(panels, candidates)
+    panels = result.stack
+    output = result.selected == nil ? nil : result.selected[0]
+}
+
+on accessoryCandidates(previous, facts) {
+    output = accessorySelection(previous, accessoryCandidates(facts))
+}
+
+on accessoryVisibility(mode) {
+    output = accessoryVisible(mode)
+}
+
+Spacer()

@@ -1,17 +1,16 @@
-import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import CallVideoLayer
-import TGUIKit
+import LoomAppKit
 import MetalEngine
 import AppKit
-import KeyboardKey
-import Localization
-import IOKit.pwr_mgt
+import Strings
 import AppAnalytics
+import InputDataUI
+import LoomUI
 
-public final class PeerCallScreen : ViewController {
+public final class PeerCallScreen: NSObject {
     private var external: PeerCallArguments
     private let screen: Window
     
@@ -26,6 +25,9 @@ public final class PeerCallScreen : ViewController {
     public var contextObject: Any?
     
     private var videoViewState: PeerCallVideoViewState = .init()
+    private let presenter: PeerCallPresenter
+    private var arguments: Arguments?
+    private var resizeObserver: NSObjectProtocol?
     
     private let isConference: Bool
     private var occlusionObserver: NSObjectProtocol?
@@ -45,10 +47,6 @@ public final class PeerCallScreen : ViewController {
     
     public func update(arguments: PeerCallArguments) {
         self.external = arguments
-        self.applyArguments()
-    }
-    
-    private func applyArguments() {
         self.updateAudioLevel()
         self.updatePeers()
     }
@@ -72,15 +70,16 @@ public final class PeerCallScreen : ViewController {
         self.external = external
         self.isConference = isConference
         let size = isConference ? NSMakeSize(380, 600) : NSMakeSize(720, 560)
-        let hostScreen = NSScreen.main ?? NSScreen.screens.first
+        let hostScreen = Platform.current.screens.main ?? Platform.current.screens.primary
         let screenFrame = hostScreen?.visibleFrame ?? NSMakeRect(0, 0, size.width, size.height)
-        self.screen = Window(contentRect: NSMakeRect(floorToScreenPixels(screenFrame.minX + (screenFrame.width - size.width) / 2), floorToScreenPixels(screenFrame.minY + (screenFrame.height - size.height) / 2), size.width, size.height), styleMask: [.fullSizeContentView, .borderless, .resizable, .miniaturizable, .titled, .closable], backing: .buffered, defer: true, screen: hostScreen)
+        self.screen = Window(contentRect: NSMakeRect(floorToScreenPixels(screenFrame.minX + (screenFrame.width - size.width) / 2), floorToScreenPixels(screenFrame.minY + (screenFrame.height - size.height) / 2), size.width, size.height), styleMask: [.fullSizeContentView, .borderless, .resizable, .miniaturizable, .titled, .closable], backing: .buffered, defer: true, screen: hostScreen?.nativeScreen)
         self.screen.minSize = size
         self.screen.isOpaque = true
         self.screen.backgroundColor = .black
         self.screen.titlebarAppearsTransparent = true
         self.screen.isMovableByWindowBackground = true
         self.screen.isReleasedWhenClosed = false
+        self.presenter = PeerCallPresenter(frame: NSMakeRect(0, 0, size.width, size.height))
         super.init()
         actionsDisposable.add(audioLevelDisposable)
         actionsDisposable.add(peerDisposable)
@@ -90,187 +89,75 @@ public final class PeerCallScreen : ViewController {
     
     private func updateAudioLevel() {
         audioLevelDisposable.set((external.audioLevel() |> deliverOnMainQueue).start(next: { [weak self] level in
-            self?.genericView.updateAudioLevel(level)
+            self?.presenter.updateAudioLevel(level)
         }))
     }
     
     public func setCaptions(_ signal: Signal<[PeerCallCaption], NoError>) {
         captionDisposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] lines in
-            self?.genericView.setCaptions(lines)
+            self?.presenter.setCaptions(lines)
         }))
     }
 
     public func setState(_ signal: Signal<ExternalPeerCallState, NoError>) {
         stateDisposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] external in
-            
-            let actions: [PeerCallAction] = peerCallActionSpecs(external).map { spec in
-                let callback: () -> Void
-                switch spec.type {
-                case .video:
-                    callback = { self?.external.toggleCamera(external) }
-                case .screencast:
-                    callback = { self?.external.toggleScreencast(external) }
-                case .mute:
-                    callback = { self?.external.toggleMute() }
-                case .accept:
-                    callback = { self?.external.acceptcall() }
-                case .redial:
-                    callback = { self?.external.recall() }
-                case .end:
-                    callback = { self?.external.endcall(external) }
-                }
-                return makeAction(type: spec.type, text: spec.type.title, resource: spec.type.resource, active: spec.active, enabled: spec.enabled, interactive: spec.interactive, attract: spec.attract, action: callback)
-            }
-            
             self?.updateState { current in
-                return peerCallState(current, applying: external, actions: actions)
+                return peerCallState(current, applying: external)
             }
         }))
     }
     
-    public override func viewClass() -> AnyClass {
-        return PeerCallScreenView.self
-    }
-    
-    private var genericView: PeerCallScreenView {
-        return self.view as! PeerCallScreenView
-    }
-    
-    public override var window: Window? {
+    public var window: Window? {
         return screen
     }
-        
-    public override func viewDidLoad() {
-        super.viewDidLoad()
-        
-        let updateState: ((PeerCallState) -> PeerCallState) -> Void = { [weak self] f in
-            guard let self else {
-                return
-            }
-            self.statePromise.set(self.stateValue.modify (f))
+
+    private func layoutContent() {
+        presenter.frame = NSMakeRect(0, 0, screen.frame.width, screen.frame.height)
+    }
+
+    private func loadIfNeeded() {
+        guard self.arguments == nil else {
+            return
         }
         
-        
-        let arguments = Arguments(toggleSecretKey: {
-            updateState { current in
-                var current = current
-                if current.secretKey != nil {
-                    current.secretKeyViewState = current.secretKeyViewState.rev
-                } else {
-                    current.secretKeyViewState = .concealed
-                }
-                return current
-            }
-        }, openSettings: { [weak self] in
-            guard let self else {
-                return
-            }
-            let isClosed = self.stateValue.with { $0.externalState.canBeRemoved == true }
-            if !isClosed {
-                self.external.openSettings(self.screen)
-            }
-        }, addMembers: { [weak self] in
-            if let window = self?.window as? Window {
-                self?.external.upgradeToConference(window)
-            }
+        let arguments = Arguments(openSettings: { [weak self] in
+            guard let self else { return }
+            self.external.openSettings(self.screen)
+        }, addMembers: { [weak self] title in
+            guard let self else { return }
+            self.external.upgradeToConference(self.screen, title)
         })
         arguments.loomEnvironment = { [weak self] in
             return self?.external.loomEnvironment
         }
-        arguments.loomParticipantAvatars = external.loomParticipantAvatars
         arguments.loomCallAvatar = PeerCallLoomAvatar(account: { [weak self] in self?.external.engine.account })
-        arguments.swapVideo = { isIncoming in
-            updateState { current in
-                var current = current
-                current.smallVideo = isIncoming ? .outgoing : .incoming
-                return current
+        self.arguments = arguments
+        arguments.setCamera = { [weak self] in self?.external.setCamera($0) }
+        arguments.openCameraSettings = { [weak self] in self?.external.openCameraSettings() }
+        arguments.performAction = { [weak self] type in
+            guard let self else {
+                return
+            }
+            switch type {
+            case .video:
+                break
+            case .screencast:
+                self.external.toggleScreencast()
+            case .mute:
+                self.external.toggleMute()
+            case .accept:
+                self.external.acceptcall()
+            case .redial:
+                self.external.recall()
+            case .end:
+                self.external.endcall(self.stateValue.with { $0.externalState })
             }
         }
-        
-        
         var first: Bool = true
         
         actionsDisposable.add((statePromise.get() |> deliverOnMainQueue).start(next: { [weak self] state in
             self?.applyState(state, arguments: arguments, animated: !first)
             first = false
-        }))
-        
-        struct TooltipTuple : Equatable {
-            let lowSignal: Bool
-            let lowBattery: Bool
-            
-            init(_ flags: PeerCallStatusTooltipFlags) {
-                self.lowSignal = flags.lowSignal
-                self.lowBattery = flags.lowBattery
-            }
-            
-            var isEmpty: Bool {
-                return !lowSignal && !lowBattery
-            }
-            
-            func take(_ index: Int, state: PeerCallState) -> String {
-                
-                if index == 0 {
-                    return L.call.toastWeakNetwork
-                }
-                if index == 1 {
-                    return L.call.toastLowBattery(state.compactTitle)
-                }
-                return ""
-            }
-            var indexes: [Int] {
-                var indexes: [Int] = []
-                if lowSignal {
-                    indexes.append(0)
-                }
-                if lowBattery {
-                    indexes.append(1)
-                }
-                return indexes
-            }
-        }
-        
-        let statusTooltip: Signal<TooltipTuple, NoError> =  statePromise.get() |> map {
-            TooltipTuple(peerCallStatusTooltipFlags($0))
-        } |> distinctUntilChanged
-        
-        
-        let recursiveDisposable = MetaDisposable()
-        
-        actionsDisposable.add(recursiveDisposable)
-        
-        actionsDisposable.add(statusTooltip.start(next: { tooltip in
-            DispatchQueue.main.async {
-                if tooltip.isEmpty {
-                    updateState { current in
-                        var current = current
-                        current.statusTooltip = nil
-                        return current
-                    }
-                    recursiveDisposable.set(nil)
-                } else {
-                    let recursive = Signal<Void, NoError>.single(Void()) |> then(.single(Void()) |> suspendAwareDelay(4, queue: .mainQueue()) |> restart)
-                    
-                    
-                    let indexes: [Int] = tooltip.indexes
-                    var index: Int = 0
-
-                    
-                    recursiveDisposable.set(recursive.start(next: {
-                        updateState { current in
-                            var current = current
-                            current.statusTooltip = tooltip.take(indexes[index], state: current)
-                            return current
-                        }
-                        
-                        index += 1
-                        if index == indexes.count {
-                            index = 0
-                        }
-                    }))
-                }
-                
-            }
         }))
         
         self.updatePeers()
@@ -279,17 +166,8 @@ public final class PeerCallScreen : ViewController {
             guard let self else {
                 return .rejected
             }
-            let (keyIsShown, hasKey) = self.stateValue.with { ($0.secretKeyViewState == .revealed, $0.secretKey != nil) }
-            if keyIsShown {
-                arguments.toggleSecretKey()
-                return .invoked
-            } else if hasKey, event.keyCode == KeyboardKey.Space.rawValue || event.keyCode == KeyboardKey.Return.rawValue {
-                arguments.toggleSecretKey()
-                return .invoked
-            }
-            
-            
-            return .rejected
+            let name = event.keyCode == KeyboardKey.Space.rawValue ? "space" : event.keyCode == KeyboardKey.Return.rawValue ? "return" : "escape"
+            return self.presenter.loomSurface?.loomView?.handleTaking("windowKey", [.string(name)]) == true ? .invoked : .rejected
         }
         
         screen.set(handler: invokeEsc, with: self, for: .Escape)
@@ -323,35 +201,31 @@ public final class PeerCallScreen : ViewController {
         self.occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: screen, queue: .main, using: { [weak self] _ in
             self?.updateWindowVisibility()
         })
+        self.resizeObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: screen, queue: .main, using: { [weak self] _ in
+            self?.layoutContent()
+        })
+        self.presenter.mountIfNeeded(arguments: arguments)
         self.updateWindowVisibility()
-
     }
     
     private var nativeVideoRequests = PeerCallVideoRequests()
     
-    private func configureVideoView(_ view: CallVideoView, isIncoming: Bool, arguments: Arguments, animated: Bool) {
+    private func configureVideoView(_ view: CallVideo, arguments: Arguments, animated: Bool) {
         view.videoMetricsDidUpdate = { [weak self] _ in
             guard let self else {
                 return
             }
             self.applyState(self.stateValue.with { $0 }, arguments: arguments, animated: animated)
         }
-        view.set(handler: { [weak self] _ in
-            self?.updateState { current in
-                var current = current
-                current.smallVideo = isIncoming ? .outgoing : .incoming
-                return current
-            }
-        }, for: .Up)
     }
     
-    private func makeVideoView(isIncoming: Bool, arguments: Arguments, animated: Bool) -> CallVideoView? {
+    private func makeVideoView(isIncoming: Bool, arguments: Arguments, animated: Bool) -> CallVideo? {
         if isMetalVideoRenderingAvailable {
             guard let video = external.video(isIncoming) else {
                 return nil
             }
-            let view = MetalVideoMakeView(videoSource: video)
-            self.configureVideoView(view, isIncoming: isIncoming, arguments: arguments, animated: animated)
+            let view = MetalVideoMakeVideo(videoSource: video)
+            self.configureVideoView(view, arguments: arguments, animated: animated)
             return view
         }
         if let request = self.nativeVideoRequests.begin(isIncoming: isIncoming) {
@@ -362,7 +236,7 @@ public final class PeerCallScreen : ViewController {
                 guard let view else {
                     return
                 }
-                self.configureVideoView(view, isIncoming: isIncoming, arguments: arguments, animated: true)
+                self.configureVideoView(view, arguments: arguments, animated: true)
                 if isIncoming {
                     self.videoViewState.incomingView = view
                 } else {
@@ -375,9 +249,7 @@ public final class PeerCallScreen : ViewController {
     }
     
     private func updateWindowVisibility() {
-        if self.isLoaded() {
-            self.genericView.setWindowVisible(self.isHostedInTransition || self.screen.occlusionState.contains(.visible))
-        }
+        self.presenter.setWindowVisible(self.isHostedInTransition || self.screen.occlusionState.contains(.visible))
     }
     
     private func applyState(_ state: PeerCallState, arguments: Arguments, animated: Bool) {
@@ -399,22 +271,18 @@ public final class PeerCallScreen : ViewController {
             if videoViewState.outgoingView == nil {
                 videoViewState.outgoingView = self.makeVideoView(isIncoming: false, arguments: arguments, animated: animated)
             }
-            if let native = videoViewState.outgoingView as? NativeCallVideoView {
-                native.isMirrored = !state.externalState.isScreenCapture
-            }
         default:
             videoViewState.outgoingView = nil
             self.nativeVideoRequests.cancel(isIncoming: false)
         }
         
-        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .spring) : .immediate
-        genericView.updateState(state, videoViewState: videoViewState, arguments: arguments, transition: transition)
-        genericView.updateLayout(size: self.frame.size, transition: transition)
+        presenter.updateState(state, videoViewState: videoViewState, arguments: arguments)
+        presenter.updateLayout(size: presenter.frame.size, animated: animated)
         
         if state.externalState.canBeRemoved, self.onCompletion != nil {
             captionDisposable.set(nil)
-            genericView.setCaptions([])
-            closeAllModals(window: screen)
+            presenter.setCaptions([])
+            LoomModals.closeAll(in: screen)
             let isFullScreen = screen.isFullScreen
             if isFullScreen {
                 let window = self.screen
@@ -423,16 +291,21 @@ public final class PeerCallScreen : ViewController {
                 }
                 screen.toggleFullScreen(nil)
             }
-            closeAllModals(window: self.screen)
+            LoomModals.closeAll(in: self.screen)
             self.presentTransition?.cancel()
             self.presentTransition = nil
             if !isFullScreen && !self.animatesWindow {
                 self.screen.orderOut(nil)
-            } else if !isFullScreen {
+            } else if !isFullScreen, let content = self.presenter.loomSurface?.view {
                 self.isHostedInTransition = true
-                CallWindowTransition.dismiss(window: self.screen, content: self.view, source: self.transitionSource, cornerRadius: CallWindowTransition.windowCornerRadius)
+                CallWindowTransition.dismiss(window: self.screen, content: content, source: self.transitionSource, cornerRadius: CallWindowTransition.windowCornerRadius, completion: { [weak self] in
+                    self?.presenter.updateAnimationsActivity()
+                })
+            } else if !isFullScreen {
+                self.screen.orderOut(nil)
             }
-            _ = self.enableScreenSleep()
+            if let activity = self.displayActivity { ProcessInfo.processInfo.endActivity(activity) }
+            self.displayActivity = nil
             Analytics.shared.screens.hide(ObjectIdentifier(self))
 
             self.onCompletion?()
@@ -444,19 +317,27 @@ public final class PeerCallScreen : ViewController {
     
     public func show(source: CallWindowSource? = nil, animated: Bool = false) {
         
-        _ = disableScreenSleep()
-        
+        displayActivity = displayActivity ?? ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Phone Call")
+
         Analytics.shared.screens.show(ObjectIdentifier(self), screen: isConference ? AnalyticsScreen.callConferenceIncoming : AnalyticsScreen.callActive)
         
         if self.presentTransition != nil {
             return
         }
         
-        if view.window !== screen {
+        self.loadIfNeeded()
+        
+        guard let content = self.presenter.loomSurface?.view else {
+            self.screen.makeKeyAndOrderFront(nil)
+            self.screen.orderFrontRegardless()
+            return
+        }
+        
+        if content.window !== screen {
             self.animatesWindow = animated
         }
         
-        if !self.animatesWindow || view.window === screen {
+        if !self.animatesWindow || content.window === screen {
             if !screen.isOnActiveSpace {
                 self.screen.alphaValue = 0
                 self.screen.makeKeyAndOrderFront(self)
@@ -470,25 +351,27 @@ public final class PeerCallScreen : ViewController {
                 self.screen.orderFrontRegardless()
             }
             
-            screen.contentView = view
+            screen.contentView = content
             
-            self.genericView.updateLayout(size: screen.frame.size, transition: .immediate)
+            self.layoutContent()
+            self.presenter.updateAnimationsActivity()
             return
         }
         
         self.screen.animationBehavior = .none
         self.transitionSource = source
-        self.view.frame = NSMakeRect(0, 0, screen.frame.width, screen.frame.height)
-        self.genericView.updateLayout(size: screen.frame.size, transition: .immediate)
+        content.frame = NSMakeRect(0, 0, screen.frame.width, screen.frame.height)
+        self.layoutContent()
         self.isHostedInTransition = true
         self.updateWindowVisibility()
         
-        self.presentTransition = CallWindowTransition.present(window: screen, content: view, source: source, cornerRadius: CallWindowTransition.windowCornerRadius, attach: { [weak self] in
+        self.presentTransition = CallWindowTransition.present(window: screen, content: content, source: source, cornerRadius: CallWindowTransition.windowCornerRadius, attach: { [weak self] in
             guard let self else {
                 return
             }
-            self.screen.contentView = self.view
-            self.genericView.updateLayout(size: self.screen.frame.size, transition: .immediate)
+            self.screen.contentView = content
+            self.layoutContent()
+            self.presenter.updateAnimationsActivity()
         }, completion: { [weak self] in
             guard let self else {
                 return
@@ -497,38 +380,153 @@ public final class PeerCallScreen : ViewController {
             self.isHostedInTransition = false
             self.updateWindowVisibility()
         })
+        self.presenter.updateAnimationsActivity()
     }
     
     
-    private var assertionID: IOPMAssertionID = 0
-    private var success: IOReturn?
-    
-    private func disableScreenSleep() -> Bool? {
-        guard success == nil else { return nil }
-        success = IOPMAssertionCreateWithName( kIOPMAssertionTypeNoDisplaySleep as CFString,
-                                               IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                               "Phone Call" as CFString,
-                                               &assertionID )
-        return success == kIOReturnSuccess
-    }
-    
-    private func  enableScreenSleep() -> Bool {
-        if success != nil {
-            success = IOPMAssertionRelease(assertionID)
-            success = nil
-            return true
-        }
-        return false
-    }
-    
+    private var displayActivity: NSObjectProtocol?
     deinit {
         captionDisposable.dispose()
         if let occlusionObserver = self.occlusionObserver {
             NotificationCenter.default.removeObserver(occlusionObserver)
         }
+        if let resizeObserver = self.resizeObserver {
+            NotificationCenter.default.removeObserver(resizeObserver)
+        }
         actionsDisposable.dispose()
-        _ = enableScreenSleep()
+        if let displayActivity { ProcessInfo.processInfo.endActivity(displayActivity) }
     }
 }
 
+struct PeerCallVideoViewState {
+    var incomingView: CallVideo?
+    var outgoingView: CallVideo?
+}
 
+final class PeerCallPresenter {
+    private(set) var loomSurface: PeerCallSurface?
+    private weak var hostWindow: NSWindow?
+    private var pendingCaptions: [PeerCallCaption] = []
+    private var pendingAudioLevel: Float = 0
+
+    private var arguments: Arguments?
+    private var state: PeerCallState?
+    private var videoViewState = PeerCallVideoViewState()
+
+    private var isWindowVisible: Bool = true
+
+    var frame: NSRect {
+        didSet {
+            if frame.size != oldValue.size {
+                layout()
+            }
+        }
+    }
+
+    init(frame: NSRect, window: NSWindow? = nil) {
+        self.frame = frame
+        self.hostWindow = window
+    }
+
+    var window: NSWindow? {
+        loomSurface?.view.window
+    }
+
+    private var animationsActive: Bool {
+        return self.window != nil && self.isWindowVisible
+    }
+
+    func setWindowVisible(_ visible: Bool) {
+        if self.isWindowVisible != visible {
+            self.isWindowVisible = visible
+        }
+        self.updateAnimationsActivity()
+    }
+
+    private func updateVideoPaused() {
+        let paused = !self.animationsActive
+        if let view = self.videoViewState.incomingView, view.isPaused != paused {
+            view.isPaused = paused
+        }
+        if let view = self.videoViewState.outgoingView, view.isPaused != paused {
+            view.isPaused = paused
+        }
+    }
+
+    func updateAnimationsActivity() {
+        self.updateVideoPaused()
+        self.loomSurface?.setAnimationsActive(self.animationsActive)
+    }
+
+    func layout() {
+        self.updateLayout(size: self.frame.size, animated: false)
+    }
+
+    func updateLayout(size: NSSize, animated: Bool) {
+        guard let state = self.state, let arguments = self.arguments, let surface = self.loomSurface else {
+            return
+        }
+
+        surface.resize(to: size)
+
+        func video(_ view: CallVideo?) -> PeerCallVideoFrames.Video? {
+            guard let view, view.videoMetrics != nil else { return nil }
+            return .init(view: view, isIncoming: view === videoViewState.incomingView)
+        }
+        surface.update(PeerCallSurfaceUpdate(
+            state: state,
+            arguments: arguments,
+            size: size,
+            animated: animated,
+            videos: [video(videoViewState.incomingView), video(videoViewState.outgoingView)].compactMap { $0 }
+        ))
+    }
+
+    func setCaptions(_ lines: [PeerCallCaption]) {
+        if let loomSurface {
+            loomSurface.media.chrome.setCaptions(lines)
+        } else {
+            pendingCaptions = lines
+        }
+    }
+
+    func updateAudioLevel(_ value: Float) {
+        if let loomSurface {
+            loomSurface.media.updateAudioLevel(value)
+        } else {
+            pendingAudioLevel = value
+        }
+    }
+
+    func mountSurface(_ surface: PeerCallSurface) {
+        surface.resize(to: frame.size)
+        surface.media.chrome.setCaptions(pendingCaptions)
+        pendingCaptions = []
+        loomSurface = surface
+        if let hostWindow {
+            hostWindow.contentView = surface.view
+        }
+        surface.setAnimationsActive(animationsActive)
+        surface.media.updateAudioLevel(pendingAudioLevel)
+    }
+
+    @discardableResult
+    func mountIfNeeded(arguments: Arguments) -> PeerCallSurface? {
+        if loomSurface == nil, let environment = arguments.loomEnvironment() {
+            self.arguments = arguments
+            let host = PeerCallSurface(environment: environment, avatars: arguments.loomCallAvatar)
+            if let host { mountSurface(host) }
+        }
+        return loomSurface
+    }
+
+    func updateState(_ state: PeerCallState, videoViewState: PeerCallVideoViewState, arguments: Arguments) {
+        self.state = state
+        self.arguments = arguments
+        self.videoViewState = videoViewState
+
+        mountIfNeeded(arguments: arguments)
+
+        self.updateVideoPaused()
+    }
+}

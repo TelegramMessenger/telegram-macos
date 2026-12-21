@@ -1,0 +1,307 @@
+test "slot 0 holds the gift the window was opened from and cannot be removed" {
+    expect(element("craft.sticker0_ResistanceDog-12").exists)
+    expect(!element("craft.remove0").exists && !element("craft.slot0").exists && element("craft.slot1").exists)
+    expect(state("chance") == 22 && count(state("dials")) == 2)
+    expect(contains(element("craft.button").text, "Craft Resistance Dog #12") && contains(element("craft.button").text, "22% Success Chance"))
+    expect(element("craft.root").frame.height == 537)
+}
+
+test "four gifts sum their chances, group dials by attribute id and grow the window" {
+    scenario("four")
+    expect(state("chance") == 50 && count(state("dials")) == 8)
+    expect(element("craft.dial.backdrop:8").text == "6%")
+    expect(element("craft.root").frame.height == 603)
+    expect(element("craft.remove1").exists && element("craft.remove3").exists && !element("craft.remove0").exists)
+}
+
+test "gifts sharing a backdrop make one dial with the shared permille" {
+    scenario("pinkPair")
+    expect(count(state("dials")) == 5)
+    expect(state("dials")[0].name == "Pink Rose" && state("dials")[0].count == 2)
+    expect(element("craft.dial.backdrop:9").text == "19%" && element("craft.dial.backdrop:7").text == "7%")
+}
+
+test "removing a gift drops its chance" {
+    scenario("pinkPair")
+    tap("craft.remove1")
+    handle("tick", args: [0.016])
+    handle("tick", args: [0.016])
+    handle("tick", args: [0.016])
+    expect(state("chance") == 37 && count(state("dials")) == 4)
+}
+
+test "a dial explains its chance" {
+    tap("craft.dial.backdrop:7")
+    expectCall("ui.toast", args: ["9% chance the crafted gift will have **Graphite** backdrop."], count: 1)
+}
+
+test "crafting asks the server first and locks the window" {
+    tap("craft.button")
+    expectCall("gifts.craft", args: [["ResistanceDog-12"]], count: 1)
+    expect(state("requesting") == true && state("phase") == "idle")
+    handle("tick", args: [0.016])
+    expect(state("canClose") == false && element("craft.button").text == "Crafting…")
+    tap("craft.button")
+    tap("craft.close")
+    expectCall("gifts.craft", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "server errors toast and unlock the window" {
+    tap("craft.button")
+    handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 300]])
+    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 5 minutes."], count: 1)
+    expect(state("requesting") == false && state("phase") == "idle")
+    handle("crafted", args: [["outcome": "error", "kind": "unavailable"]])
+    expectCall("ui.toast", args: ["One of the gifts is not suitable for crafting."], count: 1)
+    handle("crafted", args: [["outcome": "error", "kind": "generic"]])
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    handle("crafted", args: [["outcome": "error", "kind": "firstSlot"]])
+    expectCall("ui.toast", count: 3)
+    handle("tick", args: [0.016])
+    expect(state("canClose") == true)
+}
+
+test "a success or fail reply starts the cube" {
+    scenario("fail")
+    expect(state("phase") == "flying" && state("lastOutcome") == "fail" && state("craftCount") == 2)
+    expect(state("canClose") == false || state("phase") == "flying")
+}
+
+test "closing without crafting reports nothing" {
+    tap("craft.close")
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "the intro opens the info modal once without closing the craft window" {
+    scenario("intro")
+    handle("tick", args: [0.6])
+    handle("tick", args: [0.6])
+    expectCall("ui.modal", args: ["stars.gift.craft.info", ["gift": subject(), "sticker": collectionSticker(), "introAuto": true], "", ["source": "craft.more", "stickers": [subject().model.sticker ?? collectionSticker()]]], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "the more menu opens the info modal in manual mode" {
+    tap("craft.more")
+    expectCall("ui.menu", count: 1)
+    handle("menuPicked", args: ["info"])
+    expectCall("ui.modal", args: ["stars.gift.craft.info", ["gift": subject(), "sticker": collectionSticker(), "introAuto": false], "", ["source": "craft.more", "stickers": [subject().model.sticker ?? collectionSticker()]]], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "pickFirst opens the slot 0 picker" {
+    scenario("pickFirst")
+    handle("tick", args: [0.4])
+    expectCall("navigate.craftPicker", args: [0, [], false], count: 1)
+    expect(element("craft.slot0").exists)
+}
+
+test "an empty slot 0 takes the pick first" {
+    scenario("pickFirst")
+    handle("tick", args: [0.4])
+    tap("craft.slot2")
+    expectCall("navigate.craftPicker", args: [0, [], false], count: 2)
+}
+
+test "the models button opens the craftable models" {
+    tap("craft.viewModels")
+    expectCall("navigate.craftModels", count: 1)
+}
+
+test "Craft cannot submit a gift while its removal is pending" {
+    scenario("four")
+    tap("craft.remove1")
+    tap("craft.button")
+    expectCall("gifts.craft", count: 0)
+    expect(!requesting)
+    handle("tick", args: [0.016])
+    handle("tick", args: [0.016])
+    handle("tick", args: [0.016])
+    expect(chance == 41)
+    tap("craft.button")
+    expectCall("gifts.craft", args: [["ResistanceDog-12", "ResistanceDog-250", "ResistanceDog-1999"]], count: 1)
+}
+
+test "demo mode shows the badge, crafts without the server and keeps the gifts" {
+    scenario("four")
+    expect(!element("craft.demo").exists)
+    tap("craft.more")
+    handle("menuPicked", args: ["demo"])
+    expect(state("demo") && element("craft.demo").exists)
+    tap("craft.button")
+    handle("tick", args: [0.6])
+    handle("tick", args: [0.016])
+    expectCall("gifts.craft", count: 0)
+    expect(state("phase") != "idle")
+}
+
+test "dragging a gift pushes the other three slots and releasing it starts the spring back" {
+    scenario("four")
+    set(pulling: true, pullSlot: 0, pullDrag: [180, 120])
+    handle("tick", args: [0.016])
+    expect(abs(offs[0][0] - 1.2496536) < 0.000001 && abs(offs[0][1] - 0.8309041) < 0.000001)
+    expect(abs(vels[1][0] - 0.1055051) < 0.000001 && abs(vels[2][1] - 0.9776719) < 0.000001)
+    expect(abs(vels[3][0] - 0.0906248) < 0.000001 && abs(vels[3][1] - 0.0375493) < 0.000001)
+    handle("tick", args: [0.016])
+    handle("tick", args: [0.016])
+    handle("tick", args: [0.016])
+    expect(brokeAway && tensionStep == 1)
+    set(pulling: false, pullDrag: [0, 0])
+    handle("tick", args: [0.034])
+    expect(vels[0][0] < 0 && vels[0][1] < 0 && chance == 50)
+}
+
+test "chance dials stay aligned when all eight traits are present" {
+    scenario("four")
+    expect(element("craft.dial.backdrop:7").frame.width == 48)
+    expect(element("craft.dial.symbol:501").frame.height == 48)
+    expect(element("craft.dial.backdrop:7").frame.x == element("craft.dial.symbol:501").frame.x)
+    expect(element("craft.dial.backdrop:7").text == "6%" && element("craft.dial.symbol:501").text == "6%")
+    tap("craft.dial.symbol:501")
+    expectCall("ui.toast", count: 1)
+}
+
+test "shared symbol and backdrop dials rank by count then by the first occupied slot" {
+    scenario("four")
+    set(data: [...data, "initial": [...data.initial, "ref": false, "symbol": giftList[2].symbol, "backdrop": giftList[3].backdrop]])
+    handle("change", args: ["data"])
+    expect(count(dials) == 6)
+    expect(dials[0].kind == "backdrop" && dials[0].first == 0 && dials[0].count == 2)
+    expect(dials[1].first == 1 && dials[2].first == 2)
+    expect(dials[3].kind == "symbol" && dials[3].first == 0 && dials[3].count == 2)
+    expect(dials[4].first == 1 && dials[5].first == 3)
+    expect(element("craft.dial." + dials[3].key).text == "18%")
+}
+
+test "the first gift refreshes its chance without changing identity or losing other slots" {
+    scenario("four")
+    expect(chance == 50)
+    set(data: [...data, "initial": [...data.initial, "chancePermille": 350]])
+    handle("change", args: ["data"])
+    expect(chance == 63 && giftList[0].bonus == 35)
+    expect(element("craft.sticker0_ResistanceDog-12").exists && element("craft.remove3").exists)
+    expect(contains(element("craft.button").text, "63% Success Chance"))
+}
+
+test "a queued chance refresh waits for a failed craft before changing the selection" {
+    tap("craft.button")
+    set(data: [...data, "initial": [...data.initial, "chancePermille": 180]])
+    handle("change", args: ["data"])
+    expect(requesting && chance == 22 && giftList[0].bonus == 22)
+    handle("crafted", args: [["outcome": "error", "kind": "generic"]])
+    expect(!requesting && chance == 18 && giftList[0].bonus == 18)
+    expect(contains(element("craft.button").text, "18% Success Chance"))
+    expectCall("gifts.craft", count: 1)
+}
+
+test "the dissolving gift keeps the resting sticker size on the removal frame" {
+    scenario("four")
+    tap("craft.remove1")
+    expect(element("craft.sticker1_ResistanceDog-77").exists && element("ghost4.model").exists)
+    expect(element("ghost4.model").frame.width == element("craft.sticker1_ResistanceDog-77").frame.width)
+    expect(element("ghost4.model").frame.height == element("craft.sticker1_ResistanceDog-77").frame.height)
+}
+
+test "the assembled model and the arriving sticker agree in size" {
+    handle("picked", args: [1, data.owned[0]])
+    handle("tick", args: [1.16])
+    expect(element("ghost1.model").exists && element("craft.sticker1_ResistanceDog-77").exists)
+    expect(element("ghost1.model").frame.width == element("craft.sticker1_ResistanceDog-77").frame.width)
+}
+
+test "the anvil status uses the singular for one gift" {
+    tap("craft.button")
+    handle("crafted", args: [["outcome": "fail"]])
+    handle("tick", args: [0.1])
+    expect(contains(element("craft.root").text, "1 gift in the anvil · 22% chance"))
+}
+
+test "the anvil status preserves the chance for several gifts" {
+    scenario("four")
+    tap("craft.button")
+    handle("crafted", args: [["outcome": "fail"]])
+    handle("tick", args: [0.1])
+    expect(contains(element("craft.root").text, "4 gifts in the anvil · 50% chance"))
+}
+
+test "the anvil line waits for the crafting title as the warning dissolves" {
+    tap("craft.button")
+    handle("crafted", args: [["outcome": "fail"]])
+    handle("tick", args: [0.048])
+    expect(element("craft.status").exists && !element("craft.status").visible)
+    expect(element("craft.anvil").exists && !element("craft.anvil").visible)
+    handle("tick", args: [0.272])
+    expect(!element("craft.status").visible && !element("craft.anvil").visible)
+    handle("tick", args: [0.175])
+    expect(element("craft.status").visible && element("craft.anvil").visible)
+    handle("tick", args: [0.175])
+    expect(element("craft.status").visible && element("craft.anvil").visible)
+}
+
+test "the cube updates its chance, gift counts and occupied faces" {
+    expect(element("cube").text == "22% ×1 ×1 ×1 ×1 ×1")
+    handle("picked", args: [1, data.owned[0]])
+    expect(element("cube").text == "31% ×2 ×2 ×2 ×2 ×2")
+    set(stuck: [-1, 0, -1, -1, -1, -1])
+    expect(element("cube").text == "31% ×2 ×2 ×2 ×2")
+    set(stuck: [-1, 0, 1, -1, -1, -1])
+    expect(element("cube").text == "31% ×2 ×2 ×2")
+    set(stuck: [-1, -1, -1, -1, -1, -1])
+    expect(element("cube").text == "31% ×2 ×2 ×2 ×2 ×2")
+}
+
+test "a demo-only first gift clears when Demo Mode is switched off" {
+    set(initialized: false, data: [...data, "startDemo": true, "initial": [...data.initial, "demoOnly": true, "ref": false]])
+    handle("change", args: ["data"])
+    expect(demo && giftList[0].demoOnly && element("craft.demo").exists)
+    tap("craft.slot1")
+    expectCall("navigate.craftPicker", args: [1, ["ResistanceDog-12"], true], count: 1)
+    handle("menuPicked", args: ["demo"])
+    expect(!demo && chance == 0 && element("craft.slot0").exists)
+    handle("picked", args: [0, [...data.initial, "demoOnly": true, "ref": false]])
+    tap("craft.button")
+    expectCall("gifts.craft", count: 0)
+    tap("craft.slot1")
+    expectCall("navigate.craftPicker", args: [0, [], false], count: 1)
+}
+
+test "the reel changes all three traits and ends with the crafted gift" {
+    scenario("four")
+    handle("crafted", args: [["outcome": "success", "gift": data.initial]])
+    expect(reel[0].model.image != reel[1].model.image)
+    expect(reel[0].backdrop.id != reel[1].backdrop.id)
+    expect(reel[0].symbol.id != reel[1].symbol.id)
+    expect(reel[count(reel) - 1] == result)
+}
+
+test "craft wait message floors to the original time unit at month boundaries" {
+    handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 59]])
+    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 59 seconds."], count: 1)
+    handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 60]])
+    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 1 minute."], count: 1)
+    handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 2419199]])
+    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 3 weeks."], count: 1)
+    handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 2419200]])
+    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 1 months."], count: 1)
+}
+
+test "a too-early unlock date counts down from the server time" {
+    handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 1700000300, "now": 1700000000]])
+    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 5 minutes."], count: 1)
+}
+
+test "the permille table follows the app configuration and ignores a malformed one" {
+    expect(permilleAt(0, 0) == 90 && permilleAt(3, 3) == 1000)
+    set(permilleConfig: [[100], [100, 300], [100, 300, 500], [100, 300, 500, 900]])
+    expect(permilleAt(0, 0) == 100 && permilleAt(3, 3) == 900)
+    set(permilleConfig: [[100], [100], [100, 300, 500], [100, 300, 500, 900]])
+    expect(permilleAt(1, 1) == 200)
+    set(permilleConfig: [[100]])
+    expect(permilleAt(0, 0) == 90)
+}
+
+test "craft backdrop names preserve the pattern file id, colors and item center" {
+    expect(backdropNames(["backdrop": ["center": 255, "edge": 16711680, "pattern": 65535], "symbol": ["id": "9007199254740993"]]).tile == "uniqueGiftBackdrop:ff,ff0000,ffff,9007199254740993,,i,50,0,0")
+    expect(backdropNames(["backdrop": ["center": 255, "edge": 16711680, "pattern": 65535]]).face == "uniqueGiftBackdrop:ff,ff0000,ffff,0,,i,90,0,0")
+    expect(backdropNames([:]).dust == "")
+}

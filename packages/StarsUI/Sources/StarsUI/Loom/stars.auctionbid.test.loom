@@ -1,0 +1,144 @@
+test "an empty auction uses the original limit" {
+    set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 0, "accountPeer": "7",
+               "top": [],
+               "mine": nil])
+    handle("change", args: ["data"])
+    expect(state("rankedBidders") == [])
+    expect(state("sliderMaximum") == 10000)
+}
+
+test "the leading account bidder keeps their larger bid" {
+    set(data: ["round": 2, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 75001, "accountPeer": "7",
+               "top": [["id": "7", "amount": 40001, "place": 1, "outbid": false], ["id": "8", "amount": 30000, "place": 2, "outbid": false]],
+               "mine": ["id": "7", "amount": 75001, "place": 1, "outbid": false]])
+    handle("change", args: ["data"])
+    expect(state("rankedBidders") == [["id": "7", "amount": 75001, "place": 1, "outbid": false], ["id": "8", "amount": 30000, "place": 2, "outbid": false]])
+    expect(state("sliderMaximum") == 112501)
+}
+
+test "the account bid fills an open position" {
+    set(data: ["round": 4, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 900, "accountPeer": "7",
+               "top": [["id": "8", "amount": 50001, "place": 1, "outbid": false]],
+               "mine": ["id": "7", "amount": 900, "place": 5, "outbid": true]])
+    handle("change", args: ["data"])
+    expect(state("rankedBidders") == [["id": "8", "amount": 50001, "place": 1, "outbid": false], ["id": "7", "amount": 900, "place": 5, "outbid": true]])
+    expect(state("sliderMaximum") == 75001)
+}
+
+test "three leaders leave no spot for an outbid account" {
+    set(data: ["round": 2, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 900, "accountPeer": "7",
+               "top": [["id": "8", "amount": 31030, "place": 1, "outbid": false], ["id": "9", "amount": 30030, "place": 2, "outbid": false], ["id": "10", "amount": 20000, "place": 3, "outbid": false]],
+               "mine": ["id": "7", "amount": 900, "place": 5, "outbid": true]])
+    handle("change", args: ["data"])
+    expect(state("rankedBidders") == [["id": "8", "amount": 31030, "place": 1, "outbid": false], ["id": "9", "amount": 30030, "place": 2, "outbid": false], ["id": "10", "amount": 20000, "place": 3, "outbid": false]])
+    expect(state("sliderMaximum") == 50000)
+}
+
+test "the account bid can fill an otherwise empty list" {
+    set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 1800, "accountPeer": "7",
+               "top": [],
+               "mine": ["id": "7", "amount": 1800, "place": 1, "outbid": false]])
+    handle("change", args: ["data"])
+    expect(state("rankedBidders") == [["id": "7", "amount": 1800, "place": 1, "outbid": false]])
+    expect(state("sliderMaximum") == 50000)
+}
+
+test "a placed bid gives the button back and reports the drop" {
+    scenario("done")
+    expectCall("gifts.submitBid", args: [700], count: 1)
+    expect(state("submitting") == false)
+    expect(state("canClose") == true)
+    expect(state("button").loading == false)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a refused bid gives the button back and shows the server's message" {
+    scenario("error")
+    expectCall("gifts.submitBid", args: [700], count: 1)
+    expect(state("submitting") == false)
+    expect(state("canClose") == true)
+    expect(state("button").loading == false)
+    expectCall("ui.toast", args: ["Bid unavailable"], count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
+test "the bought gifts link opens the list once and comes back" {
+    scenario("acquired")
+    expect(!sweeping("acquired"))
+    tap("acquired")
+    advance(25)
+    expectCall("gifts.acquired", count: 1)
+    expect(state("opening") == "")
+    tap("acquired")
+    advance(25)
+    expectCall("gifts.acquired", count: 2)
+}
+
+test "a waiting bought gifts link ignores taps and sweeps once the 0.1 s tick passes" {
+    scenario("acquired")
+    set(opening: "acquired")
+    expect(!sweeping("acquired"))
+    set(sweepTick: 1)
+    expect(sweeping("acquired"))
+    expect(!sweeping("note"))
+    tap("acquired")
+    handle("openAcquired", args: ["acquired"])
+    handle("openAcquired", args: ["note"])
+    expectCall("gifts.acquired", count: 0)
+}
+
+test "the bid badge centres the star and label in at least 100 points" {
+    expect(badgeLayout("50").width == 100)
+    expect(badgeLayout("50").inset == 18)
+    expect(badgeLayout("50").textTop == 10)
+    expect(badgeLayout("50").starTop == 9)
+    expect(badgeLayout("1,234,567").width == 32 + badgeLayout("1,234,567").textWidth + 30)
+}
+
+test "bid colours, countdowns, amounts and rank widths come from the document" {
+    expect(amountTier(10) == "#985fdc")
+    expect(amountTier(50) == "#3e9cdf")
+    expect(amountTier(100) == "#5ab03d")
+    expect(amountTier(250) == "#e4a20a")
+    expect(amountTier(500) == "#ee7e20")
+    expect(amountTier(2000) == "#e6514e")
+    expect(amountTier(10000) == "#7c8695")
+    expect(countdownText(0) == "00:00")
+    expect(countdownText(65) == "01:05")
+    expect(countdownText(3725) == "01:02:05")
+    expect(countdownText(90000) == "1 days")
+    expect(countdownText(1209600) == "2 weeks")
+    expect(contains(currency(12500), "12,500"))
+    expect(rankWidth(1) == 24)
+    expect(rankWidth(123456) > 24)
+}
+
+test "bid estimates use dates at a tie and respect gaps in published ranks" {
+    set(data: ["me": ["id": "1"], "dropSize": 2, "bidDate": 50, "levels": [
+        ["amount": 1000, "date": 25, "position": 1],
+        ["amount": 800, "date": 60, "position": 2],
+        ["amount": 400, "date": 70, "position": 5]
+    ]])
+    expect(estimatedBid(1100).place == 1)
+    expect(estimatedBid(1000).place == 2)
+    expect(estimatedBid(800).place == 2)
+    expect(estimatedBid(600).place == 2)
+    expect(estimatedBid(300).place == 5)
+    expect(estimatedBid(300).outbid == true)
+}
+
+test "bid slider grabs the knob then snaps on the first drag only" {
+    set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 0, "accountPeer": "7", "balance": 600, "top": []])
+    handle("change", args: ["data"])
+    handle("bidSliderPress", args: [true, 13, 15, 2])
+    expect(!sliderPointer.maySnap && sliderPointer.fraction == 0)
+    handle("bidSliderMove", args: [0])
+    expect(sliderPointer.maySnap)
+    handle("bidSliderMove", args: [0.2])
+    expect(amount == 600 && sliderPointer == nil)
+    handle("bidSliderMove", args: [0.4])
+    expect(slider == 4000)
+    handle("bidSliderPress", args: [false, 150, 15, 115])
+    handle("sliderWheel", args: [0.25])
+    expect(slider == 2500)
+}

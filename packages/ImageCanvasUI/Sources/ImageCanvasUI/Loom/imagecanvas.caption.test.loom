@@ -1,0 +1,38 @@
+test "nearby line ends align and bridge without changing the line height" {
+    set(style: 1, lines: [["x": 12, "y": 0, "w": 70, "h": 20], ["x": 8, "y": 20, "w": 78, "h": 20]])
+    expect(plates()[0].x == 8)
+    expect(plates()[0].w == 78)
+    expect(plates()[0].r == 4)
+    expect(plates()[0].joins == "")
+    expect(plates()[1].joins != "")
+    expect(plateInk() == "#2481cc")
+}
+
+test "blank lines break the plate and translucent captions contrast with their text" {
+    set(style: 2, lightness: 0.8, lines: [["x": 4, "y": 0, "w": 80, "h": 20], ["x": 4, "y": 40, "w": 80, "h": 20]])
+    expect(plates()[1].joins == "")
+    expect(plateInk() == "#000000")
+    set(lightness: 0.2)
+    expect(plateInk() == "#ffffff")
+}
+
+test "export and input agree on font size, contrast, caret and shadow" {
+    expect(captionMetrics(1920, 0.5, 0, 0.2, 1).size == 264)
+    expect(captionMetrics(1920, 0.5, 0, 0.2, 1).padding == 63)
+    expect(captionMetrics(1920, 0.5, 0, 0.2, 1).color == "ink")
+    expect(captionMetrics(1920, 0.5, 0, 0.2, 1).shade.blur == 8)
+    expect(captionMetrics(1920, 0.5, 0, 0.2, 1).shade.y == 4)
+    expect(captionMetrics(1920, 0.5, 0, 0.2, 1).shade.alpha == 0.4)
+    expect(captionMetrics(1920, 0.5, 1, 1, 1).color == "black")
+    expect(captionMetrics(1920, 0.5, 1, 1, 1).cursor == "accent")
+    expect(captionMetrics(1920, 0.5, 1, 0.99, 1).color == "white")
+    expect(captionMetrics(1920, 0.5, 2, 0, 1).shade == nil)
+    expect(boxWidth(20, 1) == 224)
+    expect(boxWidth(301.5, 0.5) == 312)
+}
+
+test "caption fits the viewport at edit start and keeps that scale while typing" {
+    expect(editorBounds(200, 160, 380, 40, 2, nil).scale == 0.5)
+    expect(editorBounds(200, 160, 380, 40, 2, nil).frame == [5, 70, 190, 20])
+    expect(editorBounds(200, 160, 120, 40, 2, 0.5).frame == [70, 70, 60, 20])
+}

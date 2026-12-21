@@ -1,0 +1,4 @@
+component EmptyChatGlass(width, height, radius, tint, assistant) {
+    Rect().frame(width: width, height: height)
+        .glass(radius: radius, tint: tint, tintAlpha: assistant ? 0.4 : nil, shadow: assistant, border: assistant)
+}

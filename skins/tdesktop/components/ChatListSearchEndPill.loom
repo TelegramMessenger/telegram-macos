@@ -1,0 +1,9 @@
+component ChatListSearchEndPill(text, ink, fill, size, height, padH, radius, weight = "regular") {
+    let ad = fill == "accent@0.2"
+    Text(text).font(size: ad ? 12 : 12, weight: "semibold")
+        .color(ad ? "accent" : ink).padding(h: padH).frame(height: 20)
+        .background(ad ? "buttonHover" : (fill == "accent" ? "filledButton" : fill))
+        .hoverColor(ad ? "buttonHover" : (fill == "accent" ? "filledButtonHover" : fill))
+        .ripple(ad ? "buttonRipple" : "accentHighlight")
+        .cornerRadius(4)
+}

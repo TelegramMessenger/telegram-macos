@@ -1,3 +1,4 @@
+meta titleState = "heading"
 meta ready = "data"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
@@ -6,48 +7,93 @@ meta analytics = "settings.data_storage.auto_download"
 import autoDownload
 import byteSize from "./byte-size.loom"
 
-state data = ["ready": false, "privateChats": false, "groupChats": false, "channels": false, "fileSize": nil, "sizeLimits": [], "isVideo": false, "preload": false] from autoDownload.state()
+state sourceField = ""
+state choices = [:]
+let groupedDownloads = dataStorageLayout == 1
+state category = "photo"
+state heading = "DataAndStorage.AutomaticDownload.Photo"
+state data = ["ready": false] from autoDownload.state(category)
+state sizeLimits = [1_048_576, 5_242_880, 10_485_760, 52_428_800, 104_857_600, 314_572_800, 524_288_000, 2_097_152_000]
 
 func sizeLabel(bytes) = byteSize.label(bytes, 1024)
 func sizeStep(bytes) = ["title": "", "label": sizeLabel(bytes)]
 func wholeMegabytes(bytes) = (bytes - bytes % 1_048_576) / 1_048_576
 
 on toggle(id) {
-    if id == "preload" {
+    if groupedDownloads && sourceField != "" {
+        if contains(["photo", "video", "file"], id) && contains(["privateChats", "groupChats", "channels"], sourceField) {
+            autoDownload.toggle(id, sourceField)
+            choices = ["photo": id == "photo" ? !choices.photo : choices.photo, "video": id == "video" ? !choices.video : choices.video, "file": id == "file" ? !choices.file : choices.file]
+        }
+    } else if id == "preload" {
         autoDownload.setPreload(!data.preload)
     } else {
-        autoDownload.toggle(id)
+        autoDownload.toggle(category, id)
     }
 }
-on select(id, index) { autoDownload.setSize(index) }
+on select(id, index) {
+    if index >= 0 && index < count(sizeLimits) { autoDownload.setSize(category, sizeLimits[index]) }
+}
 
-SettingsScreen {
-    if data.ready {
-        SectionGap()
-        Card {
-            SwitchRow(title: l10n("DataAndStorage.CategorySettings.PrivateChats"), on: data.privateChats, id: "privateChats")
-            RowSeparator()
-            SwitchRow(title: l10n("DataAndStorage.CategorySettings.GroupChats"), on: data.groupChats, id: "groupChats")
-            RowSeparator()
-            SwitchRow(title: l10n("DataAndStorage.CategorySettings.Channels"), on: data.channels, id: "channels")
+let limitSteps = 90
+func limitBytes(position) {
+    let n = position + 1
+    let mb = n <= 10 ? n : n <= 30 ? 10 + (n - 10) * 2
+        : n <= 40 ? 50 + (n - 30) * 5 : n <= 60 ? 100 + (n - 40) * 10
+        : n <= 70 ? 300 + (n - 60) * 20 : n <= 80 ? 500 + (n - 70) * 50
+        : 1000 + (n - 80) * 100
+    return mb * 1_048_576
+}
+func limitPosition(bytes) {
+    let i = findIndex(range(limitSteps), index => limitBytes(index) >= bytes)
+    return i < 0 ? limitSteps - 1 : i
+}
+on sliderChange(id, index) {
+    let position = parseInt(round(index))
+    if groupedDownloads && sourceField == "" && id == "size" && data.fileSize != nil && position >= 0 && position < limitSteps {
+        autoDownload.setSize(category, limitBytes(position))
+    }
+}
+
+SettingsPage(ready: data.ready, sections: [
+    ["hidden": !groupedDownloads || sourceField == "", "header": l10n("DataAndStorage.AutomaticDownload.Header"), "rows": [
+        ["kind": "switch", "id": "photo", "title": l10n("DataAndStorage.AutomaticDownload.Photo"), "on": choices.photo],
+        ["kind": "switch", "id": "file", "title": l10n("DataAndStorage.AutomaticDownload.Files"), "on": choices.file],
+        ["kind": "switch", "id": "video", "title": l10n("DataAndStorage.AutomaticDownload.Video"), "on": choices.video]]],
+    ["hidden": groupedDownloads && sourceField != "", "rows": [
+        ["kind": "switch", "id": "privateChats", "title": l10n("DataAndStorage.CategorySettings.PrivateChats"), "on": data.privateChats],
+        ["kind": "switch", "id": "groupChats", "title": l10n("DataAndStorage.CategorySettings.GroupChats"), "on": data.groupChats],
+        ["kind": "switch", "id": "channels", "title": l10n("DataAndStorage.CategorySettings.Channels"), "on": data.channels]]],
+    ["id": "size", "hidden": data.fileSize == nil || (groupedDownloads && sourceField != ""), "gap": 16]
+]) {
+    slot section(s) {
+        let sizeIndex = max(0, findIndex(sizeLimits, size => size == data.fileSize))
+        if groupedDownloads {
+            HStack(spacing: 0) {
+                ListSectionCaption(text: l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
+                Spacer()
+                RowValue(text: sizeLabel(data.fileSize))
+            }.padding(leading: 22, top: 10, trailing: 22).fillWidth()
+        } else {
+            ListSectionCaption(text: l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
+            .padding(leading: headerInset, top: 4, bottom: 5, trailing: pageInset)
         }
-        if data.fileSize != nil {
-            let sizeIndex = max(0, findIndex(data.sizeLimits, size => size == data.fileSize))
-            SectionGap().frame(height: 16)
-            Text(l10n("DataAndStorage.CateroryFileSizeLimit.Header")).font(.caption).color(.listGray)
-                .padding(leading: headerInset, top: 4, bottom: 5, trailing: pageInset)
-            Card(trailing: data.isVideo ? 1 : 0) {
+        Card(trailing: category == "video" ? 1 : 0) {
+            if groupedDownloads {
+                LineSlider(id: "size", value: limitPosition(data.fileSize), min: 0, max: limitSteps - 1, step: 1)
+                    .frame(height: 15).fillWidth().margin(h: 22, v: 8).id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"), value: sizeLabel(data.fileSize))
+            } else {
                 ZStack(alignment: .top) {
-                    StepSliderRow(value: sizeIndex, steps: map(data.sizeLimits, size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
-                    Text(sizeLabel(data.fileSize)).font(size: 12).color(.secondary).lineLimit(1).padding(top: 12)
-                }
-                if data.isVideo {
-                    SwitchRow(title: l10n("DataAndStorage.Category.PreloadLargeVideos"), on: data.preload, id: "preload", enabled: data.fileSize >= 5 * 1_048_576)
+                    StepSliderRow(value: sizeIndex, steps: map(sizeLimits, size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
+                    Label(text: sizeLabel(data.fileSize), role: .callout, tone: .secondary).lineLimit(1).padding(top: 12)
                 }
             }
-            if data.isVideo {
-                Footer(text: l10n("DataAndStorage.Category.PreloadLargeVideosDesc", str(wholeMegabytes(data.fileSize))), tight: true)
+            if category == "video" {
+                SwitchRow(title: l10n("DataAndStorage.Category.PreloadLargeVideos"), on: data.preload, id: "preload", enabled: data.fileSize >= 5 * 1_048_576)
             }
+        }
+        if category == "video" {
+            Footer(text: l10n("DataAndStorage.Category.PreloadLargeVideosDesc", str(wholeMegabytes(data.fileSize))), tight: true)
         }
     }
 }

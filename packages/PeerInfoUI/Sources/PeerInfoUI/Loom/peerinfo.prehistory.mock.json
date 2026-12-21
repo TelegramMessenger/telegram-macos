@@ -1,0 +1,134 @@
+{
+  "scenarios": {
+    "visible": {
+      "state": {
+        "history": {"visible": true}
+      }
+    },
+    "group": {
+      "state": {
+        "group": true
+      }
+    },
+    "changed": {
+      "state": {
+        "history": {"visible": true},
+        "group": true,
+        "selection": false
+      }
+    },
+    "saveSucceeds": {
+      "libraries": {
+        "peers.setHistoryVisible": {
+          "value": true
+        }
+      }
+    },
+    "saveFails": {
+      "libraries": {
+        "peers.setHistoryVisible": {
+          "error": "failed"
+        }
+      }
+    },
+    "error": {
+      "libraries": {
+        "peers.setHistoryVisible": {
+          "error": "failed"
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "open",
+            "args": [
+              "visible"
+            ]
+          }
+        },
+        {
+          "handle": "done"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "done": {
+      "libraries": {
+        "peers.setHistoryVisible": {
+          "value": true
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "open",
+            "args": [
+              "visible"
+            ]
+          }
+        },
+        {
+          "handle": "done"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "upgraded": {
+      "libraries": {
+        "peers.upgradeGroup": {"value": "84"},
+        "peers.setHistoryVisible": {"value": null}
+      }
+    },
+    "unlinked": {
+      "libraries": {
+        "ui.ask": {"value": {"ok": true}},
+        "peers.unlinkDiscussion": {"value": null},
+        "peers.setHistoryVisible": {"value": null}
+      }
+    },
+    "convertSucceeds": {
+      "libraries": {
+        "peers.upgradeGroup": {
+          "value": null,
+          "delayMs": 1000000
+        }
+      }
+    },
+    "convertFails": {
+      "libraries": {
+        "peers.upgradeGroup": {
+          "error": "failed"
+        }
+      }
+    },
+    "convertTooMany": {
+      "libraries": {
+        "peers.upgradeGroup": {
+          "error": "tooManyChannels"
+        }
+      }
+    },
+    "unlinkConfirmed": {
+      "libraries": {
+        "ui.ask": {
+          "value": {"button": "ok", "ok": true, "checked": false}
+        },
+        "peers.unlinkDiscussion": {
+          "value": null,
+          "delayMs": 1000000
+        }
+      }
+    },
+    "unlinkDeclined": {
+      "libraries": {
+        "ui.ask": {
+          "value": {"button": "cancel", "ok": false, "checked": false}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,97 @@
+test "contacts start below search while the chat list scrolls behind the header" {
+    set(width: 320, height: 600, list: "rows", contacts: true)
+    handle("metrics", args: [120, 550, 320, 50, 50])
+    expect(element("list.rows").frame.y == 90)
+    expect(element("list.rows").frame.height == 510)
+    set(contacts: false)
+    expect(element("list.rows").frame.y == 0)
+    expect(element("list.rows").frame.height == 550)
+    expect(element("drag-region").frame.height == 50)
+}
+test "search survives an outgoing search completing" {
+    set(width: 320, height: 600, list: "rows")
+    handle("metrics", args: [90, 600, 320, 50, 90])
+    handle("showSearch", args: ["s1", true])
+    handle("closeSearch", args: [true])
+    handle("showSearch", args: ["s2", true])
+    expect(element("s1").exists && element("s2").exists)
+    advance(300)
+    expect(!element("s1").exists && element("s2").exists)
+    expect(state("opacity") == 0)
+    handle("closeSearch", args: [false])
+    expect(!element("s2").exists && state("opacity") == 1)
+}
+
+test "overlay search keeps the list still and retires a closing pane before reopening" {
+    set(width: 320, height: 600, list: "rows")
+    handle("showSearch", args: ["s1", true, ["searchOverlay": 1]])
+    expect(state("opacity") == 1 && state("duration") == 0)
+    handle("closeSearch", args: [true])
+    expect(element("s1").exists && state("duration") == 0)
+    advance(80)
+    handle("showSearch", args: ["s2", true, ["searchOverlay": 1]])
+    expectEvent("release", args: ["s1"])
+    expect(!element("s1").exists && element("s2").exists)
+    advance(180)
+    expectEvent("release", count: 1)
+    expect(element("s2").exists)
+}
+
+test "search covers its sibling and releases immediately when closed offstage" {
+    set(width: 320, height: 600, appearanceAnimated: true)
+    handle("showSearch", args: ["search.1", true])
+    expectEvent("siblingSearch", args: [true, true])
+    handle("willDisappear")
+    expect(!state("visible"))
+    handle("closeSearch", args: [true])
+    expectEvent("siblingSearch", args: [false, false])
+    expectEvent("leaveSearch", count: 0)
+    expectEvent("release", args: ["search.1"])
+    handle("willAppear")
+    expect(state("visible"))
+    handle("searchCover", args: [true, false])
+    expect(state("covered") && state("coverDuration") == 0)
+    handle("searchCover", args: [false, true])
+    expect(!state("covered") && state("coverDuration") == 0.2)
+}
+
+test "the last search frame matches the list after the outgoing host is released" {
+    set(width: 320, height: 600, list: "rows", contacts: false, listTop: 0, listHeight: 600)
+    handle("showSearch", args: ["s1", true])
+    advance(400)
+    expect(element("s1").visible && !element("viewport").visible)
+    handle("closeSearch", args: [true])
+    advance(201)
+    expect(element("s1").exists && !element("s1").visible && element("viewport").visible)
+    advance(48)
+    expect(!element("s1").visible && element("viewport").frame.height == 600)
+    advance(2)
+    expect(!element("s1").exists && element("viewport").visible && element("viewport").frame.height == 600)
+}
+
+test "overlay keeps its native content through the last frame" {
+    set(width: 320, height: 600, list: "rows")
+    handle("showSearch", args: ["s", true, ["searchOverlay": 1]])
+    handle("closeSearch", args: [true])
+    expectEvent("leaveSearch", args: ["s"])
+    advance(239)
+    expect(element("s").exists)
+    advance(1)
+    expectEvent("release", args: ["s"])
+    expect(!element("s").exists)
+}
+
+test "overlay animates the whole host below the header and continues from the interrupted frame" {
+    set(width: 320, height: 600, header: true, list: "rows")
+    handle("metrics", args: [90, 600, 320, 50, 54])
+    handle("showSearch", args: ["s1", true, ["searchOverlay": 1]])
+    expect(element("s1").frame.y == 54 && element("s1").frame.height == 546)
+    expect(overlayTrack[0] == 0 && overlayTrack[12] == 0.96875 && overlayTrack[24] == 1)
+    expect(revealAt(overlayStarted + 0.12) > 0.96)
+    handle("closeSearch", args: [true])
+    expect(overlayTrack[0] == overlayFrom && overlayTrack[24] == 0)
+    expect(revealAt(overlayStarted + 0.12) < 0.04)
+    handle("showSearch", args: ["s2", true, ["searchOverlay": 1]])
+    expect(overlayTrack[0] == overlayFrom && overlayTrack[24] == 1)
+    expect(element("s2").frame.y == 54 && element("list.rows").frame.y == 0)
+}

@@ -1,0 +1,261 @@
+title "ShareFolder.Title"
+meta presentation = "modal"
+meta button = "ShareFolder.Done.Done"
+meta buttonState = "button"
+meta titleState = "modalTitle"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "settings.folders.sharing"
+meta ready = "data"
+
+import folders
+import ui
+
+state folderName = ""
+state includedIds = [:]
+state link = nil
+state data = ["ready": false, "peers": []] from folders.linkPeers()
+state selectionOverrides = []
+state draftTitle = ""
+state modalTitle = ""
+state button = ["enabled": false]
+state pending = false
+state seenEligible = []
+
+func eligiblePeers() = filterEq(data.peers, "eligible", true)
+func eligibleIds() = map(eligiblePeers(), "id")
+func initiallySelected(id) = link == nil || contains(link.peers, id)
+func candidateIds() = link == nil ? seenEligible : link.peers + filter(seenEligible, id => !contains(link.peers, id))
+func selectedIds() = filter(candidateIds(), id => initiallySelected(id) != contains(selectionOverrides, id))
+func editableIds() = eligibleIds() + map(filter(data.peers, p => !p.eligible && contains(selectedIds(), p.id)), "id")
+func allSelected() = all(editableIds(), id => contains(selectedIds(), id))
+func linkLabel(url) = substring(url, 0, 8) == "https://" ? substring(url, 8) : url
+func status(p) = l10n(p.eligible ? "ShareFolder.Status.Allowed" :
+    !includedIds[p.id] ? "ShareFolder.Status.Disallowed.NoLonger" :
+    p.kind == "bot" ? "ShareFolder.Status.Disallowed.Bot" :
+    p.kind == "user" ? "ShareFolder.Status.Disallowed.PrivateChats" : "ShareFolder.Status.Disallowed.Others")
+func disabledNotice(p) = l10n(!includedIds[p.id] ? "ShareFolder.Status.Disallowed.Alert.NoLonger" :
+    p.kind == "bot" ? "ShareFolder.Status.Disallowed.Alert.Bot" :
+    p.kind == "user" ? "ShareFolder.Status.Disallowed.Alert.PrivateChats" :
+    p.kind == "channel" ? "ShareFolder.Status.Disallowed.Alert.Channel" : "ShareFolder.Status.Disallowed.Alert.Group")
+
+on appear() {
+    seenEligible = seenEligible + filter(eligibleIds(), id => !contains(seenEligible, id))
+    draftTitle = link.title ?? ""
+    modalTitle = draftTitle == "" ? "ShareFolder.Title" : draftTitle
+    emit("refreshButton")
+}
+
+on change(slot) {
+    if slot == "data" {
+        seenEligible = seenEligible + filter(eligibleIds(), id => !contains(seenEligible, id))
+        emit("refreshButton")
+    }
+}
+
+on refreshButton() {
+    let destructive = count(selectedIds()) == 0
+    button = [
+        "title": destructive ? "ShareFolder.Done.Delete" : "ShareFolder.Done.Done",
+        "destructive": destructive,
+        "enabled": data.ready && link != nil,
+        "loading": pending
+    ]
+}
+
+on pick(id) {
+    if !pending && contains(editableIds(), id) {
+        if contains(selectionOverrides, id) {
+            selectionOverrides = filter(selectionOverrides, other => other != id)
+        } else {
+            selectionOverrides.append(id)
+        }
+        emit("refreshButton")
+    }
+}
+
+on toggleAll() {
+    if !pending {
+        let editable = editableIds()
+        let deselect = allSelected()
+        selectionOverrides = filter(selectionOverrides, id => !contains(editable, id)) + filter(editable, id => initiallySelected(id) == deselect)
+        emit("refreshButton")
+    }
+}
+
+on disabled(id) {
+    let peer = find(data.peers, p => p.id == id)
+    if peer != nil && !pending {
+        ui.shake(id, true)
+        ui.toast(disabledNotice(peer))
+    }
+}
+
+on copy() {
+    if link != nil && !pending {
+        ui.copy(link.url)
+        ui.toast(l10n("Share.Link.Copied"))
+    }
+}
+
+on share() {
+    if link != nil && !pending { ui.share(link.url) }
+}
+
+on linkMenu() {
+    if !pending {
+        ui.menu("linkAction", [
+            ["id": "copy", "title": l10n("Context.Copy"), "icon": "menu_copy"],
+            ["id": "rename", "title": l10n("ShareFolder.Context.NameLink"), "icon": "menu_edit"],
+            ["separator": true],
+            ["id": "delete", "title": l10n("ShareFolder.Context.Delete"), "icon": "menu_delete", "destructive": true]
+        ])
+    }
+}
+
+on linkAction(action) {
+    if action == "copy" {
+        emit("copy")
+    } else if action == "rename" && !pending {
+        ui.modal("input.text", ["promptTitle": "ShareFolder.NameLink.Title", "placeholder": l10n("ShareFolder.NameLink.Placeholder"),
+            "text": draftTitle, "limit": 32, "allowEmpty": true], "renamed")
+    } else if action == "delete" {
+        emit("confirmDelete")
+    }
+}
+
+on renamed(name) {
+    draftTitle = name
+    modalTitle = name == "" ? "ShareFolder.Title" : name
+}
+
+on primary() {
+    if button.enabled && !pending {
+        let selected = selectedIds()
+        if count(selected) == 0 {
+            emit("confirmDelete")
+        } else if draftTitle != link.title || count(selected) != count(link.peers) || !all(selected, id => contains(link.peers, id)) {
+            pending = true
+            emit("refreshButton")
+            try {
+                let status = await folders.editLink(draftTitle, selected)
+                ui.done(status)
+                ui.success(2)
+            } catch error {
+                emit("requestFailed", error)
+            }
+        } else {
+            ui.done()
+        }
+    }
+}
+
+on close() {
+    if pending {
+        ui.done()
+    } else {
+        if link != nil && (draftTitle != link.title || count(selectionOverrides) > 0) {
+            ui.confirm("discarded", nil, l10n("ShareFolder.Discard.Text"), l10n("ShareFolder.Discard.Ok"))
+        } else {
+            ui.done()
+        }
+    }
+}
+
+on discarded() {
+    if !pending { ui.done() }
+}
+
+on confirmDelete() {
+    if link != nil && !pending {
+        ui.confirm("deleteConfirmed", nil, l10n("ChatList.Filter.InviteLink.Delete.Confirm"), l10n("ChatList.Filter.InviteLink.Delete"))
+    }
+}
+
+on deleteConfirmed() {
+    if link != nil && !pending {
+        pending = true
+        emit("refreshButton")
+        try {
+            let status = await folders.deleteLink()
+            ui.done(status)
+        } catch error {
+            emit("requestFailed", error)
+        }
+    }
+}
+
+on requestFailed(error) {
+    if error != "cancelled" {
+        pending = false
+        emit("refreshButton")
+        ui.info(l10n(error == "unresolved" ? "ShareFolder.UnresolvedPeers" : "UnknownError"))
+    }
+}
+
+component InvitationLink(url) {
+    Card(trailing: 0) {
+        VStack(spacing: 12) {
+            LinkCopyPlate {
+                Label(text: linkLabel(url)).textAlign(.center).lineLimit(1).lineBreak(.head)
+                    .accessibility(role: "none")
+                Spacer()
+                MoreActionsButton()
+                    .accessibility(l10n("VoiceOver.Common.More")).id("more").tapOnPress().onTap { emit("linkMenu") }
+            }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter("round")
+                .pressScale(1.03)
+                .accessibility(l10n("VoiceOver.Common.Link"), value: linkLabel(url))
+                .id("link").onTap { emit("copy") }
+            HStack(spacing: 10) {
+                TextButton(title: l10n("ManageLinks.Context.Copy"), weight: "medium", color: "accentText", background: "accent", radius: 10, width: 131, height: 40)
+                    .id("copy").onTap { emit("copy") }
+                TextButton(title: l10n("ManageLinks.Context.Share"), weight: "medium", color: "accentText", background: "accent", radius: 10, width: 131, height: 40)
+                    .id("share").onTap { emit("share") }
+            }.fillWidth()
+        }.padding(h: rowInset, v: 12)
+    }.onMenu { emit("linkMenu") }.id("linkMenu")
+}
+
+func hasEligible() = count(eligiblePeers()) > 0
+
+InfoColumn(ready: data.ready, bottom: 20, blocks: [
+    ["kind": "hero"],
+    ["kind": "gap", "gap": sectionGap],
+    ["kind": "section", "hidden": link == nil, "section": ["id": "link", "header": l10n("ShareFolder.InviteLink.Title")]],
+    ["kind": "section", "gap": link != nil ? sectionGap : 0, "section": ["id": "peers", "footer": l10n(hasEligible() ? "ShareFolder.Header.Info" : "ShareFolder.Header.Empty.Info")]]
+]) {
+    slot custom(b) {
+        let heading = hasEligible() ? l10n("ShareFolder.Title.Text_other", folderName ?? l10n("ChatList.Filter.AllChats"), count(selectedIds())) : l10n("ShareFolder.Title.Text.Empty")
+        StickerHeaderContent(source: "lottie:share_folder", size: 80, bottom: 10) {
+            Label(text: heading, role: .primary, tone: .muted).textAlign(.center).markdown("medium")
+                .padding(top: 10).fillWidth()
+        }
+    }
+    slot section(s) {
+        if s.id == "link" {
+            InvitationLink(url: link.url)
+        } else {
+            let eligible = eligiblePeers()
+            let selected = selectedIds()
+            let peerCount = count(data.peers)
+            let caption = l10n("ShareFolder.Header.Title_other", count(selected))
+            if count(editableIds()) > 0 && peerCount > 1 {
+                HStack(spacing: 20, alignment: .bottom) {
+                    Label(text: caption, role: .footnote).fillWidth()
+                    TextButton(title: l10n(allSelected() ? "ShareFolder.DeselectAll" : "ShareFolder.SelectAll"), size: 12, height: 14, scale: 1.03)
+                        .onTap { emit("toggleAll") }.id("selectAll").offsetY(1)
+                }.padding(h: 34, top: 4, bottom: 7).fillWidth()
+            } else {
+                Header(text: count(eligible) > 0 ? caption : l10n("ShareFolder.Header.Empty.Title"))
+            }
+            if peerCount > 0 {
+                LazySection(items: eligible + filterEq(data.peers, "eligible", false), height: 50, inset: 80) {
+                    slot row(peer, index) {
+                        PeerRow(id: peer.id, title: peer.title, avatar: "peer:" + peer.id, status: status(peer),
+                            enabled: peer.eligible || contains(selected, peer.id), select: "left", picked: contains(selected, peer.id), passLeft: true)
+                    }
+                }
+            }
+        }
+    }
+}

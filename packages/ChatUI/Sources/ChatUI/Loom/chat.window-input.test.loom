@@ -1,0 +1,73 @@
+test "history keys require a live window with no modal or foreign text responder" {
+    expect(routes.historyWindow == ["reject", "invoke", "reject", "reject", "reject", "reject", "reject", "reject"])
+}
+
+test "plain Up edits first in a normal chat and never claims Command Up or a draft" {
+    expect(routes.historyUp[13] == "tryEdit")
+    expect(routes.historyUp[5] == "scroll")
+    expect(routes.historyUp[15] == "reject")
+    expect(routes.historyUp[9] == "reject")
+    expect(routes.editResult == ["scroll", "invoke"])
+}
+
+test "Down and Page keys propagate a draft only after window admission" {
+    expect(routes.historyScroll == ["reject", "propagate", "reject", "scroll"])
+}
+
+test "command arrows reject edits and drafts and step on the correct side of a reply" {
+    expect(routes.replyStep[5] == "replyNext")
+    expect(routes.replyStep[13] == "replyPrevious")
+    expect(routes.replyStep[7] == "reject")
+    expect(routes.replyStep[9] == "reject")
+    expect(routes.replyCandidate[0] == "reject")
+    expect(routes.replyCandidate[1] == "invoke")
+    expect(routes.replyCandidate[3] == "reject")
+    expect(routes.replyCandidate[7] == "invoke")
+    expect(routes.replyCandidate[11] == "reject")
+    expect(routes.replyCandidate[10] == "invoke")
+    expect(routes.replyResult == ["reject", "invoke"])
+}
+
+test "Forward Delete ignores the history window gate and still protects foreign text" {
+    expect(routes.deleteSelection[9] == "invoke")
+    expect(routes.deleteSelection[13] == "reject")
+    expect(routes.deleteSelection[8] == "reject")
+    expect(routes.deleteSelection[10] == "invoke")
+    expect(routes.deleteSelection[2] == "reject")
+}
+
+test "Tab claims focus only when the composer is unfocused and no global modal exists" {
+    expect(routes.tabFocus == ["invoke", "reject", "reject", "reject"])
+}
+
+test "search opens once then focuses the existing field and refuses scheduled chat" {
+    expect(routes.searchFocus[2] == "openSearch")
+    expect(routes.searchFocus[6] == "focusSearch")
+    expect(routes.searchFocus[3] == "reject")
+    expect(routes.searchFocus[4] == "reject")
+    expect(routes.searchFocus[7] == "reject")
+}
+
+test "swipe admission requires the right direction and lets horizontal native scrolling win" {
+    expect(routes.swipeWindow == ["reject", "reject", "reject", "reject", "reject", "reject", "reject", "invoke"])
+    expect(routes.swipeProbe == ["invoke", "reject"])
+}
+
+test "swipe rejects absent and service rows and authorizes only unsharable messages" {
+    expect(routes.swipeRow[0] == "reject")
+    expect(routes.swipeRow[11] == "reject")
+    expect(routes.swipeRow[1] == "invoke")
+    expect(routes.swipeRow[13] == "invoke")
+    expect(routes.swipeRow[9] == "validateReply")
+}
+
+test "swipe travel preserves resistance, the width cap and the input sign" {
+    handle("translateSwipe", args: [63, 8, 6, 3, 8.228818690495881])
+    expect(abs(swipeTranslation + 1.44) < 0.000000000001)
+    handle("translateSwipe", args: [-63, 8, 6, 3, 8.228818690495881])
+    expect(abs(swipeTranslation - 1.44) < 0.000000000001)
+    handle("translateSwipe", args: [63, 512, 6, 9, 8.228818690495881])
+    expect(swipeTranslation == -63)
+    handle("translateSwipe", args: [0, 24, 0, 4.584962500721156, 8.228818690495881])
+    expect(swipeTranslation == 0)
+}

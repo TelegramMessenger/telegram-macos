@@ -1,0 +1,81 @@
+{
+  "width": 400,
+  "height": 400,
+  "state": {
+    "standalone": true,
+    "profileColors": null
+  },
+  "libraries": {
+    "peers.groupsInCommon": {
+      "value": {
+        "hasMore": false,
+        "peers": [
+          {
+            "id": "101",
+            "title": "Weekend Hikers"
+          },
+          {
+            "id": "102",
+            "title": "Book Club"
+          },
+          {
+            "id": "103",
+            "title": "Neighbourhood Watch and Community Garden Volunteers"
+          }
+        ]
+      }
+    }
+  },
+  "scenarios": {
+    "embedded": {
+      "state": {
+        "standalone": false
+      }
+    },
+    "themed": {
+      "state": {
+        "standalone": false,
+        "profileColors": {
+          "text": "#ffffffff",
+          "border": "#ffffff33",
+          "background": "#334d80ff"
+        }
+      },
+      "libraries": {
+        "peers.groupsInCommon": {
+          "value": {
+            "hasMore": true,
+            "peers": [
+              {
+                "id": "101",
+                "title": "Weekend Hikers"
+              },
+              {
+                "id": "102",
+                "title": "Book Club"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "single": {
+      "libraries": {
+        "peers.groupsInCommon": {
+          "value": {
+            "hasMore": false,
+            "peers": [
+              {
+                "id": "101",
+                "title": "Weekend Hikers"
+              }
+            ]
+          }
+        }
+      },
+      "state": {
+        "profileColors": null
+      }
+    }
+  }
+}

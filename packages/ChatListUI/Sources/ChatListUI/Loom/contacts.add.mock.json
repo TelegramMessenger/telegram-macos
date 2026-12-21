@@ -1,0 +1,28 @@
+{
+  "scenarios": {
+    "filled": {
+      "state": {
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "phone": "+44 20 7946 0958",
+        "note": "Met at the analytical engine meetup"
+      }
+    },
+    "invalid": {
+      "state": {
+        "firstName": "Ada",
+        "phoneError": "Contacts.PhoneNumber.Invalid"
+      }
+    },
+    "error": {"state": {"firstName": "Ada", "lastName": "Lovelace", "phone": "+44 20 7946 0958"}, "libraries": {"contacts.import": {"error": "failed"}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
+    "notFound": {"state": {"firstName": "Ada", "lastName": "Lovelace", "phone": "+44 20 7946 0958"}, "libraries": {"contacts.import": {"value": null}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
+    "done": {"state": {"firstName": "Ada", "lastName": "Lovelace", "phone": "+44 20 7946 0958"}, "libraries": {"contacts.import": {"value": "100"}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
+    "unregistered": {
+      "state": {
+        "firstName": "Ada",
+        "phone": "+1 555 0100",
+        "phoneError": "Contacts.PhoneNumber.NotRegistred"
+      }
+    }
+  }
+}

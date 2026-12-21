@@ -10,16 +10,16 @@ final class ChatListMiniAppMenuTests: XCTestCase {
         var copied: [String] = []
         let menu = ChatListMiniAppMenu(copy: { copied.append($0) })
 
-        menu.makeCopyItem(for: button, caption: "OPEN", x: 50).handler?()
+        menu.makeCopyItems(for: button, caption: "OPEN", x: 50).first?.handler?()
         XCTAssertTrue(copied.isEmpty)
 
-        menu.makeCopyItem(for: button, caption: "OPEN", x: 14).handler?()
-        menu.makeCopyItem(for: button, caption: "OPEN", x: 50).handler?()
+        menu.makeCopyItems(for: button, caption: "OPEN", x: 14).first?.handler?()
+        menu.makeCopyItems(for: button, caption: "OPEN", x: 50).first?.handler?()
         XCTAssertEqual(copied, ["OPEN", "OPEN"])
 
-        menu.makeCopyItem(for: replacement, caption: "OPEN", x: 50).handler?()
-        menu.makeCopyItem(for: button, caption: "GO", x: 50).handler?()
-        menu.makeCopyItem(for: button, caption: "OPEN", x: 50).handler?()
+        menu.makeCopyItems(for: replacement, caption: "OPEN", x: 50).first?.handler?()
+        menu.makeCopyItems(for: button, caption: "GO", x: 50).first?.handler?()
+        menu.makeCopyItems(for: button, caption: "OPEN", x: 50).first?.handler?()
         XCTAssertEqual(copied, ["OPEN", "OPEN"])
     }
 
@@ -28,7 +28,7 @@ final class ChatListMiniAppMenuTests: XCTestCase {
         var copied: String?
         let menu = ChatListMiniAppMenu(copy: { copied = $0 })
 
-        menu.makeCopyItem(for: button, caption: "アプリを開く", x: 0).handler?()
+        menu.makeCopyItems(for: button, caption: "アプリを開く", x: 0).first?.handler?()
         XCTAssertEqual(copied, "アプリを開く")
     }
 }

@@ -17,7 +17,7 @@ final class HiddenChatsAutologinGuardTests: XCTestCase {
     }
 
     func testNoHiddenChatsIsUnprotected() {
-        XCTAssertFalse(HiddenChatsAutologinGuard.isProtected(.unfiltered))
+        XCTAssertFalse(HiddenChatsAutologinGuard.isProtected(HiddenChatsVisibility(hiddenPeerIds: [], privatePeerIds: nil)))
     }
 
     func testHiddenChatsAreProtected() {

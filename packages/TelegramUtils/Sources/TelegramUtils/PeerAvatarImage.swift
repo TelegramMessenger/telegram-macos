@@ -1,17 +1,19 @@
 import Cocoa
+import LoomUI
 import ImageDecodeXPC
-import FastBlur
-import TGUIKit
-import TelegramCore
 import Postbox
 import SwiftSignalKit
+import TelegramCore
+#if !SHARE
 import TelegramMediaResources
-
+#endif
+import LoomAppKit; import Colors; import FoundationUtils
 #if SHARE
 import TelegramThemeShare
 #else
 import TelegramTheme
 #endif
+
 public let graphicsThreadPool = ThreadPool(threadCount: 5, threadPriority: 1)
 
 public enum PeerPhoto {
@@ -19,283 +21,219 @@ public enum PeerPhoto {
     case topic(EngineMessageHistoryThread.Info, Bool)
 }
 
-private let capHolder:Atomic<[String : CGImage]> = Atomic(value: [:])
+private struct AvatarPlaceholderKey: Hashable {
+    let width: Int
+    let height: Int
+    let colorArgb: UInt32
+    let cornerRadiusBits: UInt64
+    let bubble: Bool
+    let scaleBits: UInt64
+}
 
+private let capHolder: Atomic<[AvatarPlaceholderKey: CGImage]> = Atomic(value: [:])
+
+internal func cachedAvatarPlaceholder(displayDimensions: NSSize, foregroundColor: NSColor, cornerRadius: CGFloat, bubble: Bool, scale: CGFloat) -> CGImage {
+    let size = NSMakeSize(max(15, displayDimensions.width), max(15, displayDimensions.height))
+    let factor = max(1, scale)
+    let key = AvatarPlaceholderKey(
+        width: Int(size.width.rounded()),
+        height: Int(size.height.rounded()),
+        colorArgb: foregroundColor.argb,
+        cornerRadiusBits: Double(cornerRadius).bitPattern,
+        bubble: bubble,
+        scaleBits: Double(factor).bitPattern
+    )
+    if let image = capHolder.with({ $0[key] }) {
+        return image
+    }
+    let image = generateAvatarPlaceholderImage(foregroundColor: foregroundColor, size: size, cornerRadius: cornerRadius, bubble: bubble, scale: factor)
+    _ = capHolder.modify { current in
+        var current = current
+        if current.count >= 64 { current.removeAll(keepingCapacity: true) }
+        current[key] = image
+        return current
+    }
+    return image
+}
+
+#if !SHARE
 private func isDefaultStatusesPack(_ reference: StickerPackReference?) -> Bool {
-    if case let .id(id, _) = reference {
-        if id == 773947703670341676 || id == 2964141614563343 {
-            return true
-        }
+    if case let .id(id, _) = reference, id == 773947703670341676 || id == 2964141614563343 {
+        return true
     }
     return reference == .iconStatusEmoji
 }
+#endif
 
 private func emptyAvatarCacheKey(letters: [String], font: NSFont, cornerRadius: CGFloat?, bottomColor: NSColor) -> String {
-    let prefix = letters.isEmpty ? "" : (letters.count == 1 ? letters[0] : letters[0] + letters[1])
+    let prefix = letters.prefix(2).joined()
     let radius = cornerRadius.map { String(format: "%.2f", Double($0)) } ?? "c"
     return "\(prefix)|\(font.fontName)|\(font.pointSize)|\(radius)|\(bottomColor.hashValue)"
 }
 
+private func avatarColors(_ peerId: PeerId) -> (top: NSColor, bottom: NSColor) {
+    theme.colors.peerColors(Int(abs(peerId.id._internalGetInt64Value() % 7)))
+}
+
+private func isAvatarForum(_ peer: Peer, disableForum: Bool, forceForum: Bool) -> Bool {
+    ((peer.isForumOrMonoForum || peer is TelegramCommunity) || forceForum) && !disableForum
+}
+
+private func communityCornerRadius(_ dimensions: CGSize) -> CGFloat {
+    floor(min(dimensions.width, dimensions.height) * 0.176)
+}
+
+private func emptyAvatarCornerRadius(_ dimensions: CGSize, isForum: Bool, forceForum: Bool) -> CGFloat? {
+    forceForum ? communityCornerRadius(dimensions) : (isForum ? floor(dimensions.height / 3) : nil)
+}
+
+private func avatarResourceReference(peer: Peer, message: Message?, resource: MediaResource) -> MediaResourceReference {
+    if let message, message.author?.id == peer.id {
+        return .messageAuthorAvatar(message: MessageReference(message), resource: resource)
+    }
+    if let reference = PeerReference(peer) {
+        return .avatar(peer: reference, resource: resource)
+    }
+    return .standalone(resource: resource)
+}
+
+private func clippedAvatarContext(size: CGSize, scale: CGFloat, bubble: Bool, cornerRadius: CGFloat) -> CGContext {
+    let context = CGContext.bitmap(size: size, scale: scale, clear: true)
+    let bounds = context.size.bounds
+    if bubble { context.withFlippedContext(vertical: true) { addAvatarBubblePath(context: $0, rect: bounds) } }
+    else { context.addPath(LoomImageOptions(radius: min(cornerRadius, min(bounds.width, bounds.height) / 2)).cornerPath(in: bounds)) }
+    context.clip()
+    return context
+}
+
+internal func renderClippedAvatarPhoto(_ source: CGImage, size: CGSize, scale: CGFloat, corner: CGFloat, bubble: Bool, blur: CGFloat) -> CGImage? {
+    guard let avatar = LoomImageTransform.apply(source, size: size, scale: scale, options: LoomImageOptions(radius: 0, blur: blur)) else { return nil }
+    let context = clippedAvatarContext(size: size, scale: scale, bubble: bubble, cornerRadius: bubble ? 0 : corner)
+    context.draw(avatar, in: context.size.bounds)
+    return context.makeImage()
+}
+
 public func cachedPeerAvatarImage(peer: Peer, representation: TelegramMediaImageRepresentation?, displayLetters: [String], displayDimensions: CGSize, scale: CGFloat, font: NSFont, disableForum: Bool = false, forceForum: Bool = false) -> CGImage? {
-    let isForum: Bool = ((peer.isForumOrMonoForum || (peer is TelegramCommunity)) || forceForum) && !disableForum
-    let isMonoforum: Bool = peer.isMonoForum
-    if let representation = representation {
+    let isForum = isAvatarForum(peer, disableForum: disableForum, forceForum: forceForum)
+    let isMonoforum = peer.isMonoForum
+    if let representation {
         return cachedPeerPhotoImage(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum)
     }
-    let forcedCommunityCornerRadius: CGFloat = floor(min(displayDimensions.width, displayDimensions.height) * 0.176)
-    let number = peer.id.id._internalGetInt64Value()
-    let index = Int(abs(number % 7))
-    let color = theme.colors.peerColors(index)
-    let cornerRadius: CGFloat? = forceForum ? forcedCommunityCornerRadius : (isForum ? floor(displayDimensions.height / 3) : nil)
+    let color = avatarColors(peer.id)
+    let cornerRadius = emptyAvatarCornerRadius(displayDimensions, isForum: isForum, forceForum: forceForum)
     let symbol = emptyAvatarCacheKey(letters: displayLetters, font: font, cornerRadius: cornerRadius, bottomColor: color.bottom)
     return cachedEmptyPeerPhotoImage(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum)
 }
 
-private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, representation: TelegramMediaImageRepresentation?, message: Message? = nil, displayLetters: [String], font: NSFont, scale: CGFloat, genCap: Bool, synchronousLoad: Bool, disableForum: Bool = false, cornerRadius: CGFloat? = nil, forceForum: Bool = false) -> Signal<(CGImage?, Bool), NoError> {
-
-    let isForum: Bool = ((peer.isForumOrMonoForum || (peer is TelegramCommunity)) || forceForum) && !disableForum
-    let isMonoforum: Bool = peer.isMonoForum
-    let forcedCommunityCornerRadius: CGFloat = floor(min(displayDimensions.width, displayDimensions.height) * 0.176)
-
-    if isMonoforum {
-        var bp = 0
-        bp += 1
-    }
-
-    if let representation = representation {
-        return cachedPeerPhoto(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> mapToSignal { cached -> Signal<(CGImage?, Bool), NoError> in
-            return autoreleasepool {
-                if let cached = cached {
-                    return .single((cached, false))
-                } else {
-                    let resourceData = account.postbox.mediaBox.resourceData(representation.resource, attemptSynchronously: synchronousLoad)
-                    let imageData = resourceData
-                        |> take(1)
-                        |> mapToSignal { maybeData -> Signal<(Data?, Bool, Bool), NoError> in
-                            return autoreleasepool {
-                               if maybeData.complete {
-                                   return .single((maybeData.read(), false, false))
-                               } else {
-                                   return Signal { subscriber in
-
-                                       if let data = representation.immediateThumbnailData {
-                                           subscriber.putNext((decodeTinyThumbnail(data: data), false, true))
-                                       }
-
-                                       let resourceData = account.postbox.mediaBox.resourceData(representation.resource, attemptSynchronously: synchronousLoad)
-
-                                       let resourceDataDisposable = resourceData.start(next: { data in
-                                           if data.complete {
-                                               subscriber.putNext((data.read(), true, false))
-                                               subscriber.putCompletion()
-                                           }
-                                       }, completed: {
-                                           subscriber.putCompletion()
-                                       })
-
-                                       let fetchedDataDisposable: Disposable
-                                       if let message = message, message.author?.id == peer.id {
-                                           fetchedDataDisposable = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .avatar, reference: MediaResourceReference.messageAuthorAvatar(message: MessageReference(message), resource: representation.resource), statsCategory: .image).start()
-                                        } else if let reference = PeerReference(peer) {
-                                            fetchedDataDisposable = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .avatar, reference: MediaResourceReference.avatar(peer: reference, resource: representation.resource), statsCategory: .image).start()
-                                       } else {
-                                           fetchedDataDisposable = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: representation.resource), statsCategory: .image).start()
-                                       }
-                                       return ActionDisposable {
-                                           resourceDataDisposable.dispose()
-                                           fetchedDataDisposable.dispose()
-                                       }
-                                   }
-                               }
-                            }
-                    }
-
-                    let def = deferred({ () -> Signal<(CGImage?, Bool), NoError> in
-                        let key = NSStringFromSize(displayDimensions)
-                        if let image = capHolder.with({ $0[key] }) {
-                            return .single((image, false))
-                        } else {
-                            let size = NSMakeSize(max(15, displayDimensions.width), max(15, displayDimensions.height))
-                            let image = generateAvatarPlaceholder(foregroundColor: theme.colors.grayBackground, size: size, cornerRadius: isForum ? floor(size.height / 4) : (cornerRadius ?? -1), bubble: isMonoforum)
-                            _ = capHolder.modify { current in
-                                var current = current
-                                current[key] = image
-                                return current
-                            }
-                            return .single((image, false))
-                        }
-                    }) |> deliverOnMainQueue
-
-                    let loadDataSignal = imageData |> mapToSignal { value -> Signal<(Data?, Bool, Bool), NoError> in
-                        guard let data = value.0 else { return .single(value) }
-                        let maximum = max(displayDimensions.width, displayDimensions.height) * scale
-                        guard maximum.isFinite, maximum >= 1, maximum <= CGFloat(ImageDecodeLimits.maximumSide) else { return .single((nil, value.1, value.2)) }
-                        return Signal { subscriber in
-                            let task = ImageDecodeClient.shared.cancellablePrefetchBatch([(data, ImageDecodeOptions(maxPixelSize: Int(maximum), transform: false))]) {
-                                subscriber.putNext(value)
-                                subscriber.putCompletion()
-                            }
-                            return ActionDisposable {
-                                task.cancel()
-                            }
-                        }
-                    } |> mapToSignal { value -> Signal<(Data?, Bool, Bool), NoError> in
-                        if synchronousLoad && Thread.isMainThread {
-                            return .single(value)
-                        }
-                        return .single(value) |> deliverOn(graphicsThreadPool)
-                    }
-
-                    let img = loadDataSignal |> mapToSignal { data, animated, tiny -> Signal<(CGImage?, Bool), NoError> in
-
-                        var image:CGImage?
-                        if let data = data {
-                            image = roundImage(data, displayDimensions, cornerRadius: forceForum ? forcedCommunityCornerRadius : (isForum ? displayDimensions.width / 4 : (cornerRadius ?? -1)), scale: scale, bubble: isMonoforum)
-                        } else {
-                            image = nil
-                        }
-                        #if !SHARE
-                        if tiny, let img = image {
-                            let size = img.size
-                            let ctx = DrawingContext(size: img.size, scale: 1.0)
-                            ctx.withContext { ctx in
-                                ctx.clear(size.bounds)
-                                ctx.draw(img, in: size.bounds)
-                            }
-                            telegramFastBlurMore(Int32(size.width), Int32(size.height), Int32(ctx.bytesPerRow), ctx.bytes)
-
-                            let rounded = DrawingContext(size: img.size, scale: 1.0)
-                            rounded.withContext { c in
-                                c.clear(size.bounds)
-                                c.round(size, isForum ? min(floor(size.height / 4), size.height / 2) : size.height / 2)
-                                c.clear(size.bounds)
-                                c.draw(ctx.generateImage()!, in: size.bounds)
-                            }
-
-                            image = rounded.generateDisplayImage()
-                        }
-                        #endif
-                        image = image.flatMap(makeDisplayImage)
-                        let filter = theme.contentFilter
-                        if !filter.isIdentity {
-                            image = image.map(filter.apply(to:))
-                        }
-                        if let image = image {
-                            if tiny {
-                                return .single((image, animated))
-                            }
-                            return cachePeerPhoto(image: image, peerId: peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map {
-                                return (image, animated)
-                            }
-                        } else {
-                            return .single((image, animated))
-                        }
-
-                    }
-                    if genCap {
-                        return def |> then(img)
-                    } else {
-                        return img
-                    }
-                }
-            }
-        }
-
-    } else {
-
-        var letters = displayLetters
-        if letters.count < 2 {
-            while letters.count != 2 {
-                letters.append("")
-            }
-        }
-
-        //peer.nameColor?.index ??
-        let number = peer.id.id._internalGetInt64Value()
-        let index = Int(abs(number % 7))
-        let color = theme.colors.peerColors(index)
-
-
-        let resolvedCornerRadius: CGFloat? = forceForum ? forcedCommunityCornerRadius : (isForum ? floor(displayDimensions.height / 3) : nil)
-        let symbol = emptyAvatarCacheKey(letters: letters, font: font, cornerRadius: resolvedCornerRadius, bottomColor: color.bottom)
-
-        return cachedEmptyPeerPhoto(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> mapToSignal { cached -> Signal<(CGImage?, Bool), NoError> in
-            if let cached = cached {
-                return .single((cached, false))
-            } else {
-                let emptyPhoto = generateEmptyPhoto(displayDimensions, type: .peer(colors: color, letter: letters, font: font, cornerRadius: resolvedCornerRadius), bubble: isMonoforum)
-                return (synchronousLoad ? emptyPhoto : emptyPhoto |> runOn(graphicsThreadPool)) |> mapToSignal { image -> Signal<(CGImage?, Bool), NoError> in
-                    if let image = image {
-                        return cacheEmptyPeerPhoto(image: image, peerId: peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map {
-                            return (image, false)
-                        }
-                    } else {
-                        return .single((image, false))
-                    }
-                }
-            }
-        }
-
-    }
-}
-
-public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimensions: CGSize = CGSize(width: 60.0, height: 60.0), scale:CGFloat = 1.0, font:NSFont = .medium(17), genCap: Bool = true, synchronousLoad: Bool = false, disableForum: Bool = false, forceForum: Bool = false) -> Signal<(CGImage?, Bool), NoError> {
-
+public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimensions: CGSize = CGSize(width: 60.0, height: 60.0), scale: CGFloat = 1.0, font: NSFont = .medium(17), genCap: Bool = true, synchronousLoad: Bool = false, disableForum: Bool = false, forceForum: Bool = false) -> Signal<(CGImage?, Bool), NoError> {
     switch photo {
     case let .peer(peer, representation, _, displayLetters, message, cornerRadius):
-        return peerImage(account: account, peer: peer, displayDimensions: displayDimensions, representation: representation, message: message, displayLetters: displayLetters, font: font, scale: scale, genCap: genCap, synchronousLoad: synchronousLoad, disableForum: disableForum, cornerRadius: cornerRadius, forceForum: forceForum)
+        let isForum = isAvatarForum(peer, disableForum: disableForum, forceForum: forceForum)
+        let isMonoforum = peer.isMonoForum
+
+        guard let representation else {
+            let color = avatarColors(peer.id)
+            let resolvedCornerRadius = emptyAvatarCornerRadius(displayDimensions, isForum: isForum, forceForum: forceForum)
+            let symbol = emptyAvatarCacheKey(letters: displayLetters, font: font, cornerRadius: resolvedCornerRadius, bottomColor: color.bottom)
+            return cachedEmptyPeerPhoto(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> mapToSignal { cached in
+                if let cached { return .single((cached, false)) }
+                let emptyPhoto = Signal<CGImage?, NoError> { s in s.putNext(renderEmptyPhoto(displayDimensions, type: .peer(colors: color, letter: displayLetters, font: font, cornerRadius: resolvedCornerRadius), bubble: isMonoforum, scale: scale)); s.putCompletion(); return EmptyDisposable }
+                return (synchronousLoad ? emptyPhoto : emptyPhoto |> runOn(graphicsThreadPool)) |> mapToSignal { image in
+                    guard let image else { return .single((nil, false)) }
+                    return cacheEmptyPeerPhoto(image: image, peerId: peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, false) }
+                }
+            }
+        }
+
+        return cachedPeerPhoto(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> mapToSignal { cached in
+            autoreleasepool {
+                if let cached { return .single((cached, false)) }
+                let useForumRadius = isForum && !forceForum
+                let radius = forceForum ? communityCornerRadius(displayDimensions) : cornerRadius
+                let mediaBox = account.postbox.mediaBox
+                let imageData = mediaBox.resourceData(representation.resource, attemptSynchronously: synchronousLoad)
+                    |> take(1)
+                    |> mapToSignal { maybeData -> Signal<(Data?, Bool, Bool), NoError> in
+                        autoreleasepool {
+                            if maybeData.complete {
+                                return .single((maybeData.read(), false, false))
+                            }
+                            return Signal { subscriber in
+                                if let data = representation.immediateThumbnailData {
+                                    subscriber.putNext((decodeTinyThumbnail(data: data), false, true))
+                                }
+                                let resourceDisposable = mediaBox.resourceData(representation.resource, attemptSynchronously: synchronousLoad).start(next: { data in
+                                    if data.complete {
+                                        subscriber.putNext((data.read(), true, false))
+                                        subscriber.putCompletion()
+                                    }
+                                }, completed: subscriber.putCompletion)
+                                let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(peer.id), userContentType: .avatar, reference: avatarResourceReference(peer: peer, message: message, resource: representation.resource), statsCategory: .image).start()
+                                return ActionDisposable {
+                                    resourceDisposable.dispose()
+                                    fetchDisposable.dispose()
+                                }
+                            }
+                        }
+                    }
+
+                let decoded = imageData |> mapToSignal { data, animated, tiny -> Signal<(CGImage?, Bool, Bool), NoError> in
+                    let maximum = max(displayDimensions.width, displayDimensions.height) * scale
+                    guard let data, maximum.isFinite, maximum >= 1, maximum <= CGFloat(ImageDecodeLimits.maximumSide) else { return .single((nil, animated, tiny)) }
+                    return Signal { subscriber in
+                        let task = ImageDecodeClient.shared.decodeWithRetry(data, options: ImageDecodeOptions(maxPixelSize: Int(maximum), transform: false)) { result in
+                            subscriber.putNext((result?.image, animated, tiny))
+                            subscriber.putCompletion()
+                        }
+                        return ActionDisposable { task.cancel() }
+                    }
+                } |> deliverOn(graphicsThreadPool)
+
+                let img = decoded |> mapToSignal { source, animated, tiny -> Signal<(CGImage?, Bool), NoError> in
+                    guard let source else { return .single((nil, animated)) }
+                    let corner = useForumRadius ? displayDimensions.width / 4 : (radius ?? displayDimensions.height / 2)
+                    var image = renderClippedAvatarPhoto(source, size: displayDimensions, scale: scale, corner: corner, bubble: isMonoforum, blur: tiny ? 3 / scale : 0)
+                    image = image.map(makeDisplayImage)
+                    let filter = theme.contentFilter
+                    if !filter.isIdentity {
+                        image = image.map(filter.apply(to:))
+                    }
+                    guard let image, !tiny else { return .single((image, animated)) }
+                    return cachePeerPhoto(image: image, peerId: peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, animated) }
+                }
+                guard genCap else { return img }
+                let placeholder = deferred { () -> Signal<(CGImage?, Bool), NoError> in
+                    let placeholderRadius = useForumRadius ? floor(max(15, displayDimensions.height) / 4) : (radius ?? -1)
+                    return .single((cachedAvatarPlaceholder(displayDimensions: displayDimensions, foregroundColor: theme.colors.grayBackground, cornerRadius: placeholderRadius, bubble: isMonoforum, scale: scale), false))
+                } |> deliverOnMainQueue
+                return placeholder |> then(img)
+            }
+        }
     case let .topic(info, isGeneral):
         #if !SHARE
-
-        let file: Signal<TelegramMediaFile, NoError>
-
-        if let fileId = info.icon {
-            file = TelegramEngine(account: account).stickers.resolveInlineStickers(fileIds: [fileId]) |> map {
-                return $0[fileId]
-            }
-            |> filter { $0 != nil }
-            |> map { $0! }
-        } else {
-            file = .single(TelegramUtilsHooks.shared.topicFile!(info.title, info.iconColor, isGeneral))
-        }
+        let file: Signal<TelegramMediaFile, NoError> = info.icon.map { fileId in
+            TelegramEngine(account: account).stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] } |> filter { $0 != nil } |> map { $0! }
+        } ?? .single(TelegramUtilsHooks.shared.topicFile!(info.title, info.iconColor, isGeneral))
 
         return file |> mapToSignal { file in
             let reference = FileMediaReference.standalone(media: file)
-            let signal:Signal<ImageDataTransformation, NoError>
-
-            let emptyColor: TransformImageEmptyColor?
-            if isDefaultStatusesPack(file.emojiReference) {
-                emptyColor = .fill(theme.colors.accent)
-            } else {
-                emptyColor = nil
-            }
-
+            let emptyColor: TransformImageEmptyColor? = isDefaultStatusesPack(file.emojiReference) ? .fill(theme.colors.accent) : nil
             let aspectSize = file.dimensions?.size.aspectFilled(displayDimensions) ?? displayDimensions
-            let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: aspectSize, boundingSize: displayDimensions, intrinsicInsets: NSEdgeInsets(), emptyColor: emptyColor)
-
+            let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: displayDimensions, emptyColor: emptyColor)
+            let signal: Signal<ImageDataTransformation, NoError>
             switch file.mimeType {
             case "image/webp":
                 signal = chatMessageSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, fetched: true)
             case "bundle/topic":
-                if let resource = file.resource as? ForumTopicIconResource {
-                    signal = TelegramUtilsHooks.shared.topicImage!(resource.title, resource.bgColors, resource.strokeColors)
-                } else {
-                    signal = .complete()
-                }
+                signal = (file.resource as? ForumTopicIconResource).map { TelegramUtilsHooks.shared.topicImage!($0.title, $0.bgColors, $0.strokeColors) } ?? .complete()
             case "bundle/jpeg":
-                if let resource = file.resource as? LocalBundleResource {
-                    signal = TelegramUtilsHooks.shared.generalTopicImage!(resource, System.backingScale)
-                } else {
-                    signal = .complete()
-                }
+                signal = (file.resource as? LocalBundleResource).map { TelegramUtilsHooks.shared.generalTopicImage!($0, System.backingScale) } ?? .complete()
             default:
                 signal = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
             }
-            return signal |> deliverOn(graphicsThreadPool) |> map { data -> (CGImage?, Bool) in
+            return signal |> deliverOn(graphicsThreadPool) |> map { data in
                 let context = data.execute(arguments, data.data)
-                context?.isContent = true
-                let image = context?.generateDisplayImage()
-                return (image, true)
+                return (context?.displayImage(content: true), true)
             }
         }
         #else
@@ -304,81 +242,13 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
     }
 }
 
-/*
-
- */
-
-
-
-
-
-public func generateEmptyRoundAvatar(_ displayDimensions:NSSize, font: NSFont, account:Account, peer:Peer) -> Signal<CGImage?, NoError> {
-    return Signal { subscriber in
-        let letters = TelegramUtilsHooks.shared.peerLetters(peer)
-
-        //peer.nameColor?.index ??
-        let number = peer.id.id._internalGetInt64Value()
-        let index = Int(abs(number % 7))
-
-        let color = theme.colors.peerColors(index)
-
-        let image = generateImage(displayDimensions, contextGenerator: { (size, ctx) in
-            ctx.clear(NSMakeRect(0, 0, size.width, size.height))
-
-            var locations: [CGFloat] = [1.0, 0.2];
-            let colorSpace = deviceColorSpace
-            let gradient = CGGradient(colorsSpace: colorSpace, colors: NSArray(array: [color.top.cgColor, color.bottom.cgColor]), locations: &locations)!
-
-            ctx.drawLinearGradient(gradient, start: CGPoint(), end: CGPoint(x: 0.0, y: size.height), options: CGGradientDrawingOptions())
-
-            ctx.setBlendMode(.normal)
-
-            let letters = letters
-            let string = letters.count == 0 ? "" : (letters[0] + (letters.count == 1 ? "" : letters[1]))
-            let attributedString = NSAttributedString(string: string, attributes: [NSAttributedString.Key.font: font, NSAttributedString.Key.foregroundColor: NSColor.white])
-
-            let line = CTLineCreateWithAttributedString(attributedString)
-            let lineBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-
-            let lineOrigin = CGPoint(x: floorToScreenPixels(System.backingScale, -lineBounds.origin.x + (size.width - lineBounds.size.width) / 2.0) , y: floorToScreenPixels(System.backingScale, -lineBounds.origin.y + (size.height - lineBounds.size.height) / 2.0))
-
-            ctx.translateBy(x: size.width / 2.0, y: size.height / 2.0)
-            ctx.scaleBy(x: 1.0, y: 1.0)
-            ctx.translateBy(x: -size.width / 2.0, y: -size.height / 2.0)
-            //
-            ctx.translateBy(x: lineOrigin.x, y: lineOrigin.y)
-            CTLineDraw(line, ctx)
-            ctx.translateBy(x: -lineOrigin.x, y: -lineOrigin.y)
-        })
-        subscriber.putNext(image)
-        subscriber.putCompletion()
-        return EmptyDisposable
-    }
-
-
+public func generateEmptyRoundAvatar(_ displayDimensions: NSSize, peer: Peer) -> Signal<CGImage?, NoError> {
+    .single(avatarBackdropImage(size: displayDimensions, letters: peerDisplayLetters(peer), colors: avatarColors(peer.id), scale: System.backingScale))
 }
-public func generateAvatarPlaceholder(foregroundColor: NSColor, size: NSSize, cornerRadius: CGFloat = -1, bubble: Bool = false) -> CGImage {
-    return generateImage(size, contextGenerator: { size, ctx in
-        ctx.clear(NSMakeRect(0, 0, size.width, size.height))
-        if bubble {
-            let rect = CGRect(origin: CGPoint(), size: size)
-            ctx.translateBy(x: rect.midX, y: rect.midY)
-            ctx.scaleBy(x: 1.0, y: -1.0)
-            ctx.translateBy(x: -rect.midX, y: -rect.midY)
-            addAvatarBubblePath(context: ctx, rect: rect)
-            ctx.translateBy(x: rect.midX, y: rect.midY)
-            ctx.scaleBy(x: 1.0, y: -1.0)
-            ctx.translateBy(x: -rect.midX, y: -rect.midY)
-            ctx.clip()
-        } else {
-            if cornerRadius == -1 {
-                ctx.round(size, size.width/2)
-            } else {
-                ctx.round(size, min(cornerRadius, size.width / 2))
-            }
-        }
 
-        ctx.setFillColor(foregroundColor.cgColor)
-        ctx.fill(NSMakeRect(0, 0, size.width, size.height))
-    })!
+private func generateAvatarPlaceholderImage(foregroundColor: NSColor, size: NSSize, cornerRadius: CGFloat, bubble: Bool, scale: CGFloat) -> CGImage {
+    let radius = cornerRadius == -1 ? size.width / 2 : min(cornerRadius, size.width / 2)
+    let context = clippedAvatarContext(size: size, scale: scale, bubble: bubble, cornerRadius: radius)
+    context.withContext { ctx in ctx.setFillColor(foregroundColor.cgColor); ctx.fill(ctx.size.bounds) }
+    return context.makeImage()!
 }

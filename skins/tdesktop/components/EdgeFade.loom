@@ -1,0 +1,3 @@
+component EdgeFade(width, height, fill = "background", alpha = 0.6, fade = 0, edge = "bottom", blur = 0) {
+    ZStack {}.frame(width: width, height: height).hitThrough().accessibility(role: "none")
+}

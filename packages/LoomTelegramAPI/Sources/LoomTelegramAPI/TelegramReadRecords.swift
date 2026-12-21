@@ -1,21 +1,18 @@
 import LoomCore
 
 public enum TelegramReadRecords {
+    private static let peerShape = LoomShape.builder(["avatars", "id", "kind", "title", "username"])
+
     public static func peer(id: Value, kind: String, title: String, username: Value = .null, avatars: Value = .list([])) -> Value {
-        .record(["id": id, "kind": .string(kind), "title": .string(title), "username": username, "avatars": avatars])
+        peerShape.make([avatars, id, .string(kind), .string(title), username])
     }
+
+    private static let entityShape = LoomShape.builder(["kind", "language", "length", "offset", "peerId", "url"])
 
     public static func messageEntity(
         kind: String, offset: Int, length: Int, url: String? = nil, peerId: Value = .null, language: String? = nil
     ) -> Value {
-        .record([
-            "kind": .string(kind),
-            "offset": .int(offset),
-            "length": .int(length),
-            "url": url.map(Value.string) ?? .null,
-            "peerId": peerId,
-            "language": language.map(Value.string) ?? .null,
-        ])
+        entityShape.make([.string(kind), language.map(Value.string) ?? .null, .int(length), .int(offset), peerId, url.map(Value.string) ?? .null])
     }
 
     public static func webPage(
@@ -32,6 +29,12 @@ public enum TelegramReadRecords {
         ])
     }
 
+    private static let messageShape = LoomShape.builder([
+        "author", "editedAt", "entities", "forwards", "groupingKey", "hasSummary", "hasTranslation",
+        "id", "isEdited", "isIncoming", "isPinned", "isRead", "media", "peerId", "reactions",
+        "replyCount", "replyToAuthorId", "replyToMessageId", "text", "threadId", "timestamp", "views", "webPage"
+    ])
+
     public static func message(
         id: Value, peerId: Value, author: Value = .null, text: String, timestamp: Int,
         isIncoming: Bool, media: Value = .list([]),
@@ -41,32 +44,18 @@ public enum TelegramReadRecords {
         reactions: Value = .list([]), hasTranslation: Bool = false, hasSummary: Bool = false,
         entities: Value = .list([]), webPage: Value = .null, replyToAuthorId: Value = .null
     ) -> Value {
-        .record([
-            "id": id,
-            "peerId": peerId,
-            "author": author,
-            "text": .string(text),
-            "timestamp": .int(timestamp),
-            "isIncoming": .bool(isIncoming),
-            "isRead": .bool(isRead),
-            "isEdited": .bool(isEdited),
-            "editedAt": editedAt.map(Value.int) ?? .null,
-            "isPinned": .bool(isPinned),
-            "replyToMessageId": replyToMessageId,
-            "replyToAuthorId": replyToAuthorId,
-            "threadId": threadId,
-            "replyCount": .int(replyCount),
-            "groupingKey": groupingKey,
-            "views": views.map(Value.int) ?? .null,
-            "forwards": forwards.map(Value.int) ?? .null,
-            "reactions": reactions,
-            "hasTranslation": .bool(hasTranslation),
-            "hasSummary": .bool(hasSummary),
-            "entities": entities,
-            "webPage": webPage,
-            "media": media,
+        messageShape.make([
+            author, editedAt.map(Value.int) ?? .null, entities, forwards.map(Value.int) ?? .null, groupingKey, .bool(hasSummary), .bool(hasTranslation),
+            id, .bool(isEdited), .bool(isIncoming), .bool(isPinned), .bool(isRead), media, peerId, reactions,
+            .int(replyCount), replyToAuthorId, replyToMessageId, .string(text), threadId, .int(timestamp), views.map(Value.int) ?? .null, webPage
         ])
     }
+
+    private static let chatShape = LoomShape.builder([
+        "cursor", "id", "isForum", "isMuted", "isPinned", "isUnread",
+        "lastMessageTimestamp", "peer", "peerId", "title", "unreadCount",
+        "unreadMentionCount", "unreadPollVoteCount", "unreadReactionCount"
+    ])
 
     public static func chat(
         id: Value, peerId: Value, peer: Value, title: String?, lastMessageTimestamp: Int?,
@@ -75,48 +64,49 @@ public enum TelegramReadRecords {
         unreadMentionCount: Int = 0, unreadReactionCount: Int = 0, unreadPollVoteCount: Int = 0,
         cursor: String? = nil
     ) -> Value {
-        .record([
-            "id": id,
-            "peerId": peerId,
-            "peer": peer,
-            "title": title.map(Value.string) ?? .null,
-            "lastMessageTimestamp": lastMessageTimestamp.map(Value.int) ?? .null,
-            "unreadCount": .int(unreadCount),
-            "isUnread": .bool(isUnread),
-            "isMuted": .bool(isMuted),
-            "isPinned": .bool(isPinned),
-            "isForum": .bool(isForum),
-            "unreadMentionCount": .int(unreadMentionCount),
-            "unreadReactionCount": .int(unreadReactionCount),
-            "unreadPollVoteCount": .int(unreadPollVoteCount),
-            "cursor": cursor.map(Value.string) ?? .null,
+        chatShape.make([
+            cursor.map(Value.string) ?? .null, id, .bool(isForum), .bool(isMuted), .bool(isPinned), .bool(isUnread),
+            lastMessageTimestamp.map(Value.int) ?? .null, peer, peerId, title.map(Value.string) ?? .null, .int(unreadCount),
+            .int(unreadMentionCount), .int(unreadPollVoteCount), .int(unreadReactionCount)
         ])
     }
+
+    private static let mediaShape = LoomShape.builder(["id", "image", "kind", "mimeType", "representations", "resourceId"])
+    private static let fileShape = LoomShape.builder([
+        "duration", "fileKind", "fileName", "id", "image", "kind", "mimeType", "representations", "resourceId"
+    ])
 
     public static func media(kind: String, id: Value, resourceId: String?, image: String?, mimeType: String? = nil,
                              representations: Value = .list([]), fileKind: String? = nil, fileName: String? = nil,
                              duration: Int? = nil) -> Value {
-        var fields: LoomRecord = ["kind": .string(kind), "id": id, "resourceId": resourceId.map(Value.string) ?? .null,
-                                  "image": image.map(Value.string) ?? .null, "mimeType": mimeType.map(Value.string) ?? .null,
-                                  "representations": representations]
+        let imageValue = image.map(Value.string) ?? .null
+        let mimeValue = mimeType.map(Value.string) ?? .null
+        let resourceValue = resourceId.map(Value.string) ?? .null
         if kind == "file" {
-            fields["fileKind"] = .string(fileKind ?? "document")
-            fields["fileName"] = fileName.map { Value.string(String($0.prefix(256))) } ?? .null
-            fields["duration"] = duration.map(Value.int) ?? .null
+            return fileShape.make([
+                duration.map(Value.int) ?? .null, .string(fileKind ?? "document"), fileName.map { .string(String($0.prefix(256))) } ?? .null,
+                id, imageValue, .string(kind), mimeValue, representations, resourceValue
+            ])
         }
-        return .record(fields)
+        return mediaShape.make([id, imageValue, .string(kind), mimeValue, representations, resourceValue])
     }
+
+    private static let packShape = LoomShape.builder(["count", "id", "name", "title"])
 
     public static func pack(id: String, title: String, name: String, count: Int) -> Value {
-        .record(["id": .string(id), "title": .string(title), "name": .string(name), "count": .int(count)])
+        packShape.make([.int(count), .string(id), .string(name), .string(title)])
     }
+
+    private static let reactionShape = LoomShape.builder(["kind", "value"])
 
     public static func reaction(kind: String, value: Value = .null) -> Value {
-        .record(["kind": .string(kind), "value": value])
+        reactionShape.make([.string(kind), value])
     }
 
+    private static let reactionCountShape = LoomShape.builder(["count", "isSelected", "reaction"])
+
     public static func reactionCount(reaction: Value, count: Int, isSelected: Bool) -> Value {
-        .record(["reaction": reaction, "count": .int(count), "isSelected": .bool(isSelected)])
+        reactionCountShape.make([.int(count), .bool(isSelected), reaction])
     }
 
     public static func gift(

@@ -1,0 +1,6 @@
+component PickerActionRowFace(icon, iconWidth, iconHeight, title, color) {
+    ZStack(alignment: .leading) {
+        Picture(name: icon).frame(width: iconWidth, height: iconHeight).scale(x: 1, y: -1).margin(leading: 23)
+        Text(title).font(size: 14, weight: "semibold").color(color).lineLimit(1).padding(leading: 74, trailing: 8)
+    }.frame(height: 37).fillWidth().hoverColor("highlight").ripple("track")
+}

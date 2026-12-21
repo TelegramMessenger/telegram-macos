@@ -1,0 +1,4 @@
+component TintedImage(name, ink) {
+    Image(name)
+        .color(ink)
+}

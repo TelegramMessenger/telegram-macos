@@ -1,0 +1,43 @@
+import "./chat.history.header.frames.loom"
+import "./chat.history.topic-separator.layout.loom"
+import "./chat.history.date-pill.layout.loom"
+
+state layout = nil
+
+on separatorSize(w, date, forum, m) {
+    let height = forum ? m.forumHeight + 2 * m.forumPadding : m.peerHeight + 2 * m.peerPadding
+    layout = ["height": date ? m.dateHeight : height, "text": max(1, w - (date ? m.dateInset : m.topicInset))]
+}
+
+on date(row, metrics) { layout = dateLayout(row, metrics) }
+on replies(row, metrics) { layout = repliesLayout(row, metrics) }
+on newThread(row, metrics) { layout = threadLayout(row, metrics) }
+on unread(row, metrics) { layout = unreadLayout(row, metrics) }
+on comments(row, metrics) { layout = commentsLayout(row, metrics) }
+on topic(row, metrics) { layout = topicLayout(row, metrics) }
+
+func serviceWidth(w, row, m) {
+    let bubbleInset = m.historyInset + m.serviceBubbleInset + (row.photo ? m.avatarColumn : 0) + (row.sharable || row.pinned ? m.serviceActionInset : 0)
+    let listInset = m.serviceListInset + (row.assistant ? 0 : m.serviceProfileInset) + (row.vertical ? m.serviceTopicInset : 0)
+    let available = row.bubbled ? min(m.bubbleMaxWidth, w - bubbleInset) : min(m.serviceListWidth, w) - listInset
+    let width = max(1, available - (row.vertical ? m.serviceVerticalTopicOffset * 2 : 0))
+    return ["text": width, "reactions": min(m.serviceReactionWidth, width), "pill": row.bubbled || row.wallet]
+}
+
+func serviceLayout(row, m) {
+    let offset = row.vertical ? m.serviceVerticalTopicOffset : 0
+    let column = separatorColumn(row, ["column": m.historyColumn, "wideWidth": m.historyWideWidth])
+    let x = round((column - row.text.w) / 2) + offset
+    let padding = row.bubbled ? 0 : m.serviceTextTop
+    let spacing = padding - m.serviceWalletOverlap
+    let height = row.measured + padding * 2 + (row.wallet ? row.wallet.h + spacing + (row.bubbled ? m.serviceWalletBottom : 0) + row.reactions.h : 0)
+    let wallet = row.wallet ? frame(round((row.w - row.wallet.w) / 2) + offset, m.serviceTextTop + row.text.h + spacing, row.wallet.w, row.wallet.h) : nil
+    let reactions = row.wallet && row.reactions.w > 0 && row.reactions.h > 0 ? frame(round((row.w - row.reactions.w) / 2) + offset, height - row.reactions.h, row.reactions.w, row.reactions.h) : nil
+    return ["height": height, "text": frame(x, m.serviceTextTop, row.text.w, row.text.h),
+        "position": ["x": x, "y": m.serviceTextTop], "wallet": wallet, "reactions": reactions, "press": 1.03]
+}
+
+on serviceWidthPlan(w, row, metrics) { layout = serviceWidth(w, row, metrics) }
+on service(row, metrics) { layout = serviceLayout(row, metrics) }
+
+Spacer()

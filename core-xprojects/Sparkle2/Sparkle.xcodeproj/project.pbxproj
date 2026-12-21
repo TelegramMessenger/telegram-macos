@@ -315,6 +315,7 @@
 				<string>0867D69AFE84028FC02AAC07</string>
 				<string>034768DFFF38A50411DB9C8B</string>
 				<string>F26000000000000000000101</string>
+				<string>F26000000000000000000601</string>
 				<string>F26000000000000000000201</string>
 				<string>F26000000000000000000401</string>
 				<string>F26000000000000000000501</string>
@@ -1259,6 +1260,7 @@
 				<string>72CCDEBE27421FD500B53718</string>
 				<string>726FC0362C1E787A00177986</string>
 				<string>722545B626805FF80036465C</string>
+				<string>7212F16330A0311500BC9C7D</string>
 				<string>723414172EBFB482009727E0</string>
 				<string>7202DC9A269ABD3500737EC4</string>
 				<string>72C6F2DB303BE56100D39EF2</string>
@@ -1328,6 +1330,7 @@
 				<string>725EA4B13027D2AF0041BFA6</string>
 				<string>72C56E212F04C28B0005A484</string>
 				<string>5A5DD40324958AFF0045EB3E</string>
+				<string>7210219630A0311500CA3DBD</string>
 			</array>
 			<key>isa</key>
 			<string>PBXGroup</string>
@@ -5221,6 +5224,17 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 		</dict>
+		<key>7210219630A0311500CA3DBD</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>text.xml</string>
+			<key>path</key>
+			<string>testappcast_bundleIdentifiers.xml</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
 		<key>7210C7671B9A9A1500EB90AC</key>
 		<dict>
 			<key>fileEncoding</key>
@@ -5238,6 +5252,13 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 		<dict>
 			<key>fileRef</key>
 			<string>7210C7671B9A9A1500EB90AC</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>7212F16330A0311500BC9C7D</key>
+		<dict>
+			<key>fileRef</key>
+			<string>7210219630A0311500CA3DBD</string>
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 		</dict>
@@ -11875,6 +11896,7 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 				<string>729924941DF4A45000DBCDF5</string>
 				<string>722FB7E5260EE53F00EB571C</string>
 				<string>F26000000000000000000102</string>
+				<string>F26000000000000000000602</string>
 				<string>F26000000000000000000202</string>
 				<string>F26000000000000000000502</string>
 			</array>
@@ -12008,7 +12030,6 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 				<key>OTHER_LDFLAGS</key>
 				<array>
 					<string>$(inherited)</string>
-					<string>-Wl,-u,_TGVerifyEd25519</string>
 					<string>-framework</string>
 					<string>ApplicationServices</string>
 				</array>
@@ -12062,7 +12083,6 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 				<key>OTHER_LDFLAGS</key>
 				<array>
 					<string>$(inherited)</string>
-					<string>-Wl,-u,_TGVerifyEd25519</string>
 					<string>-framework</string>
 					<string>ApplicationServices</string>
 				</array>
@@ -12116,7 +12136,6 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 				<key>OTHER_LDFLAGS</key>
 				<array>
 					<string>$(inherited)</string>
-					<string>-Wl,-u,_TGVerifyEd25519</string>
 					<string>-framework</string>
 					<string>ApplicationServices</string>
 				</array>
@@ -14560,6 +14579,7 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 			<array>
 				<string>72A5D5AC1D6929260009E5AC</string>
 				<string>72D954BA1CBB6E27006F28BD</string>
+				<string>F26000000000000000000702</string>
 			</array>
 			<key>isa</key>
 			<string>PBXNativeTarget</string>
@@ -16275,9 +16295,9 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 			<key>name</key>
 			<string>TelegramExtraction.swift</string>
 			<key>path</key>
-			<string>TelegramExtraction.swift</string>
+			<string>../../buildbox/sparkle2/Extraction.swift</string>
 			<key>sourceTree</key>
-			<string>DERIVED_FILE_DIR</string>
+			<string>SOURCE_ROOT</string>
 		</dict>
 		<key>F26000000000000000000102</key>
 		<dict>
@@ -16322,11 +16342,10 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 			<key>inputPaths</key>
 			<array>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/prepare.py</string>
-				<string>$(SRCROOT)/../../buildbox/sparkle2/Extraction.swift.inc</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Extraction.h</string>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/Unarchiver.m.inc</string>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/Launcher.m</string>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/InstallerAgentMain.m</string>
-				<string>$(SRCROOT)/../../Telegram-Mac/updater/AppUpdateViewController.swift</string>
 				<string>$(SRCROOT)/Autoupdate/AppInstaller.m</string>
 				<string>$(SRCROOT)/Autoupdate/SUPlainInstaller.m</string>
 				<string>$(SRCROOT)/Sparkle/SPUUpdater.m</string>
@@ -16344,7 +16363,6 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 			<string>Prepare Telegram extraction</string>
 			<key>outputPaths</key>
 			<array>
-				<string>$(DERIVED_FILE_DIR)/TelegramExtraction.swift</string>
 				<string>$(DERIVED_FILE_DIR)/AppInstaller.m</string>
 				<string>$(DERIVED_FILE_DIR)/SUPlainInstaller.m</string>
 				<string>$(DERIVED_FILE_DIR)/SPUUpdater.m</string>
@@ -16375,11 +16393,10 @@ python3 "$SRCROOT/../../buildbox/sparkle2/prepare.py" "$DERIVED_FILE_DIR"
 			<key>inputPaths</key>
 			<array>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/prepare.py</string>
-				<string>$(SRCROOT)/../../buildbox/sparkle2/Extraction.swift.inc</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Extraction.h</string>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/Unarchiver.m.inc</string>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/Launcher.m</string>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/InstallerAgentMain.m</string>
-				<string>$(SRCROOT)/../../Telegram-Mac/updater/AppUpdateViewController.swift</string>
 				<string>$(SRCROOT)/Autoupdate/AppInstaller.m</string>
 				<string>$(SRCROOT)/Autoupdate/SUPlainInstaller.m</string>
 				<string>$(SRCROOT)/Sparkle/SPUUpdater.m</string>
@@ -16397,7 +16414,6 @@ python3 "$SRCROOT/../../buildbox/sparkle2/prepare.py" "$DERIVED_FILE_DIR"
 			<string>Prepare Telegram extraction</string>
 			<key>outputPaths</key>
 			<array>
-				<string>$(DERIVED_FILE_DIR)/TelegramExtraction.swift</string>
 				<string>$(DERIVED_FILE_DIR)/AppInstaller.m</string>
 				<string>$(DERIVED_FILE_DIR)/SUPlainInstaller.m</string>
 				<string>$(DERIVED_FILE_DIR)/SPUUpdater.m</string>
@@ -16428,11 +16444,10 @@ python3 "$SRCROOT/../../buildbox/sparkle2/prepare.py" "$DERIVED_FILE_DIR"
 			<key>inputPaths</key>
 			<array>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/prepare.py</string>
-				<string>$(SRCROOT)/../../buildbox/sparkle2/Extraction.swift.inc</string>
+				<string>$(SRCROOT)/../../buildbox/sparkle2/Extraction.h</string>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/Unarchiver.m.inc</string>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/Launcher.m</string>
 				<string>$(SRCROOT)/../../buildbox/sparkle2/InstallerAgentMain.m</string>
-				<string>$(SRCROOT)/../../Telegram-Mac/updater/AppUpdateViewController.swift</string>
 				<string>$(SRCROOT)/Autoupdate/AppInstaller.m</string>
 				<string>$(SRCROOT)/Autoupdate/SUPlainInstaller.m</string>
 				<string>$(SRCROOT)/Sparkle/SPUUpdater.m</string>
@@ -16450,7 +16465,6 @@ python3 "$SRCROOT/../../buildbox/sparkle2/prepare.py" "$DERIVED_FILE_DIR"
 			<string>Prepare Telegram extraction</string>
 			<key>outputPaths</key>
 			<array>
-				<string>$(DERIVED_FILE_DIR)/TelegramExtraction.swift</string>
 				<string>$(DERIVED_FILE_DIR)/AppInstaller.m</string>
 				<string>$(DERIVED_FILE_DIR)/SUPlainInstaller.m</string>
 				<string>$(DERIVED_FILE_DIR)/SPUUpdater.m</string>
@@ -16511,6 +16525,48 @@ python3 "$SRCROOT/../../buildbox/sparkle2/prepare.py" "$DERIVED_FILE_DIR"
 			<string>F26000000000000000000501</string>
 			<key>isa</key>
 			<string>PBXBuildFile</string>
+		</dict>
+		<key>F26000000000000000000601</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>UpdateVerification.swift</string>
+			<key>path</key>
+			<string>../../Telegram-Mac/updater/UpdateVerification.swift</string>
+			<key>sourceTree</key>
+			<string>SOURCE_ROOT</string>
+		</dict>
+		<key>F26000000000000000000602</key>
+		<dict>
+			<key>fileRef</key>
+			<string>F26000000000000000000601</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>F26000000000000000000701</key>
+		<dict>
+			<key>containerPortal</key>
+			<string>0867D690FE84028FC02AAC07</string>
+			<key>isa</key>
+			<string>PBXContainerItemProxy</string>
+			<key>proxyType</key>
+			<string>1</string>
+			<key>remoteGlobalIDString</key>
+			<string>EA1E282C22B660BE004AA304</string>
+			<key>remoteInfo</key>
+			<string>ed25519</string>
+		</dict>
+		<key>F26000000000000000000702</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXTargetDependency</string>
+			<key>target</key>
+			<string>EA1E282C22B660BE004AA304</string>
+			<key>targetProxy</key>
+			<string>F26000000000000000000701</string>
 		</dict>
 		<key>F67C9B7B281410B600740813</key>
 		<dict>

@@ -2,213 +2,106 @@ import CoreLocation
 import Foundation
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
 import TelegramUtils
 import Postbox
 import FeatureNavigation
 import InputDataUI
-import ModalAlerts
-import Localization
-import TGUIKit
-import TelegramTheme
+import LoomAppKit
 
 final class BrowserLocationAction {
-    private final class Request {
-        private enum Phase {
-            case permissions
-            case prompt
-            case saving
-            case location
-            case validating
-            case finished
-        }
+    private enum Phase {
+        case permissions, prompt, saving, location, validating, finished
+    }
 
+    private final class Request: BrowserPageRequest<Phase> {
         private let context: any AccountContextProtocol
         private let bot: Peer
-        private weak var window: Window?
-        private let canPresent: () -> Bool
         private let completion: ([String: Any], UserLocationRequestResult?) -> Void
         private let finished: (Request) -> Void
-        private let disposable = MetaDisposable()
-        private var phase = Phase.permissions
-        private var cancelled = false
 
         init(context: any AccountContextProtocol, bot: Peer, window: Window, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any], UserLocationRequestResult?) -> Void, finished: @escaping (Request) -> Void) {
-            self.context = context
-            self.bot = bot
-            self.window = window
-            self.canPresent = canPresent
-            self.completion = completion
-            self.finished = finished
+            self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
+            super.init(window: window, canPresent: canPresent, phase: .permissions, terminalPhase: .finished, recheckAfterPresentation: false)
         }
 
-        func cancel() {
-            self.cancelled = true
-            self.phase = .finished
-            self.disposable.dispose()
-        }
-
-        private func isCurrent(_ phase: Phase) -> Bool {
-            guard self.phase == phase else {
-                return false
-            }
-            guard self.canPresent(), self.window != nil else {
-                self.cancel()
-                self.finished(self)
-                return false
-            }
-            return true
-        }
+        override func requestDidFinish() { finished(self) }
 
         private func finish(_ data: [String: Any], error: UserLocationRequestResult? = nil) {
-            guard self.phase != .finished else {
-                return
-            }
-            self.phase = .finished
-            self.disposable.dispose()
-            self.finished(self)
-            if !self.cancelled, self.canPresent(), self.window != nil {
-                self.completion(data, error)
-            }
+            guard end() else { return }
+            requestDidFinish()
+            if !cancelled, canPresent(), window != nil { completion(data, error) }
         }
 
         func start() {
-            guard self.isCurrent(.permissions) else {
-                return
-            }
-            let pending = MetaDisposable()
-            self.disposable.set(pending)
-            var received = false
-            pending.set((webAppPermissionsState(context: self.context, peerId: self.bot.id)
-            |> take(1)
-            |> deliverOnMainQueue).start(next: { [weak self] state in
-                received = true
-                guard let self, self.isCurrent(.permissions) else {
-                    return
-                }
+            startStep(.permissions, signal: {
+                webAppPermissionsState(context: self.context, peerId: self.bot.id) |> take(1) |> deliverOnMainQueue
+            }, next: { [weak self] state in
+                guard let self else { return }
                 if let permission = state?.location, permission.isRequested {
-                    if permission.isAllowed {
-                        self.locate()
-                    } else {
-                        self.finish(["available": false])
-                    }
+                    if permission.isAllowed { self.locate() } else { self.finish(["available": false]) }
                 } else {
                     self.askPermission()
                 }
-            }, completed: { [weak self] in
-                guard !received, let self, self.isCurrent(.permissions) else {
-                    return
-                }
-                self.finish(["available": false])
-            }))
+            }, empty: { [weak self] in self?.finish(["available": false]) })
         }
 
         private func askPermission() {
-            guard let window = self.window else {
-                self.finish(["available": false])
+            guard let window else {
+                finish(["available": false])
                 return
             }
-            self.phase = .prompt
-            let values = MarkdownTemplateValues()
-            let information = values.render(L.webApp.locationPermissionText(values.insert(self.bot.displayTitle), values.insert(self.bot.displayTitle)), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.darkGrayText), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.darkGrayText), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accent), linkAttribute: { _ in nil }), transform: { $0.detectBold(with: .medium(.text)) })
-            verifyAlert(for: window, information: nil, ok: L.webApp.locationPermissionAllow, cancel: L.webApp.locationPermissionDecline, successHandler: { [weak self] _ in
-                self?.savePermission(true)
-            }, cancelHandler: { [weak self] in
-                self?.savePermission(false)
-            }, attributedInfo: information)
+            phase = .prompt
+            let title = bot.displayTitle
+            let information = webAppAlertInformation { L.webApp.locationPermissionText($0.insert(title), $0.insert(title)) }
+            LoomAppUI.ask(plain: information, ok: L.webApp.locationPermissionAllow, cancel: L.webApp.locationPermissionDecline, for: window) { [weak self] answer in
+                self?.savePermission(answer.ok)
+            }
         }
 
         private func savePermission(_ allowed: Bool) {
-            guard self.isCurrent(.prompt) else {
-                return
-            }
-            self.phase = .saving
-            let pending = MetaDisposable()
-            self.disposable.set(pending)
-            guard self.isCurrent(.saving) else {
-                return
-            }
-            pending.set((updateWebAppPermissionsStateInteractively(context: self.context, peerId: self.bot.id) { current in
-                WebAppPermissionsState(location: .init(isRequested: true, isAllowed: allowed), emojiStatus: current?.emojiStatus)
-            } |> deliverOnMainQueue).start(completed: { [weak self] in
-                guard let self, self.isCurrent(.saving) else {
-                    return
-                }
+            guard isCurrent(.prompt) else { return }
+            startStep(.saving, signal: {
+                updateWebAppPermissionsStateInteractively(context: self.context, peerId: self.bot.id) { current in
+                    WebAppPermissionsState(location: .init(isRequested: true, isAllowed: allowed), emojiStatus: current?.emojiStatus)
+                } |> deliverOnMainQueue
+            }, completed: { [weak self] in
+                guard let self else { return }
                 if allowed {
                     if let window = self.window {
-                        showModalText(for: window, text: L.webApp.locationPermissionSucceed(self.bot.displayTitle))
+                        LoomAppUI.toast(L.webApp.locationPermissionSucceed(self.bot.displayTitle), for: window)
                     }
-                    guard self.isCurrent(.saving) else {
-                        return
-                    }
+                    guard self.isCurrent(.saving) else { return }
                     self.locate()
                 } else {
                     self.finish(["available": false])
                 }
-            }))
+            })
         }
 
         private func locate() {
-            self.phase = .location
-            let pending = MetaDisposable()
-            self.disposable.set(pending)
-            var received = false
-            guard self.isCurrent(.location) else {
-                return
-            }
-            let signal = FeatureNavigationHooks.shared.requestUserLocation() |> take(1) |> deliverOnMainQueue
-            guard self.isCurrent(.location) else {
-                return
-            }
-            pending.set(signal.start(next: { [weak self] result in
-                received = true
-                guard let self, self.isCurrent(.location) else {
-                    return
-                }
-                switch result {
-                case let .success(location):
+            startStep(.location, signal: {
+                FeatureNavigationHooks.shared.requestUserLocation() |> take(1) |> deliverOnMainQueue
+            }, next: { [weak self] result in
+                guard let self else { return }
+                if case let .success(location) = result {
                     self.validatePermission(location)
-                default:
+                } else {
                     self.finish(["available": false], error: result)
                 }
-            }, completed: { [weak self] in
-                guard !received, let self, self.isCurrent(.location) else {
-                    return
-                }
-                self.finish(["available": false])
-            }))
+            }, empty: { [weak self] in self?.finish(["available": false]) })
         }
 
         private func validatePermission(_ location: CLLocation) {
-            self.phase = .validating
-            let pending = MetaDisposable()
-            self.disposable.set(pending)
-            guard self.isCurrent(.validating) else {
-                return
-            }
-            var received = false
-            pending.set((webAppPermissionsState(context: self.context, peerId: self.bot.id)
-            |> take(1)
-            |> deliverOnMainQueue).start(next: { [weak self] state in
-                received = true
-                guard let self, self.isCurrent(.validating) else {
-                    return
-                }
+            startStep(.validating, signal: {
+                webAppPermissionsState(context: self.context, peerId: self.bot.id) |> take(1) |> deliverOnMainQueue
+            }, next: { [weak self] state in
+                guard let self else { return }
                 if let permission = state?.location, permission.isRequested && permission.isAllowed {
                     self.finish(BrowserLocationAction.locationData(location))
                 } else {
                     self.finish(["available": false])
                 }
-            }, completed: { [weak self] in
-                guard !received, let self, self.isCurrent(.validating) else {
-                    return
-                }
-                self.finish(["available": false])
-            }))
-        }
-
-        deinit {
-            self.disposable.dispose()
+            }, empty: { [weak self] in self?.finish(["available": false]) })
         }
     }
 
@@ -217,9 +110,8 @@ final class BrowserLocationAction {
     private var checkId: UUID?
 
     func reset() {
-        let request = self.request
-        self.request = nil
-        self.checkId = nil
+        let request = BrowserPageRequestSlot.remove(&request)
+        checkId = nil
         let checkDisposable = self.checkDisposable
         self.checkDisposable = MetaDisposable()
         request?.cancel()
@@ -228,19 +120,15 @@ final class BrowserLocationAction {
 
     func check(context: any AccountContextProtocol, botId: PeerId, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
         let id = UUID()
-        self.checkId = id
+        checkId = id
         let pending = MetaDisposable()
-        self.checkDisposable.set(pending)
-        guard self.checkId == id, canPresent() else {
-            return
-        }
+        checkDisposable.set(pending)
+        guard checkId == id, canPresent() else { return }
         pending.set((webAppPermissionsState(context: context, peerId: botId)
         |> then(.single(nil))
         |> take(1)
         |> deliverOnMainQueue).start(next: { [weak self] state in
-            guard let self, self.checkId == id, canPresent() else {
-                return
-            }
+            guard let self, self.checkId == id, canPresent() else { return }
             self.checkId = nil
             var data: [String: Any] = ["available": true, "access_requested": state?.location?.isRequested ?? false]
             if let permission = state?.location, permission.isRequested {
@@ -251,25 +139,16 @@ final class BrowserLocationAction {
     }
 
     func open(context: any AccountContextProtocol, bot: Peer, window: Window, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any], UserLocationRequestResult?) -> Void) {
-        guard self.request == nil, canPresent() else {
-            return
-        }
-        let request = Request(context: context, bot: bot, window: window, canPresent: canPresent, completion: completion, finished: { [weak self] request in
-            if self?.request === request {
-                self?.request = nil
-            }
-        })
-        self.request = request
-        request.start()
+        BrowserPageRequestSlot.begin(self, at: \.request, canPresent: canPresent) { finished in
+            Request(context: context, bot: bot, window: window, canPresent: canPresent, completion: completion, finished: finished)
+        }?.start()
     }
 
     static func locationData(_ location: CLLocation) -> [String: Any] {
         guard CLLocationCoordinate2DIsValid(location.coordinate), location.horizontalAccuracy.isFinite, location.horizontalAccuracy >= 0 else {
             return ["available": false]
         }
-        func nonnegative(_ value: Double) -> Any {
-            return value.isFinite && value >= 0 ? value as Any : NSNull()
-        }
+        let nonnegative: (Double) -> Any = { $0.isFinite && $0 >= 0 ? $0 as Any : NSNull() }
         var data: [String: Any] = [
             "available": true,
             "latitude": location.coordinate.latitude,
@@ -278,23 +157,21 @@ final class BrowserLocationAction {
             "course": location.course < 360 ? nonnegative(location.course) : NSNull(),
             "speed": nonnegative(location.speed),
             "horizontal_accuracy": nonnegative(location.horizontalAccuracy),
-            "vertical_accuracy": nonnegative(location.verticalAccuracy)
+            "vertical_accuracy": nonnegative(location.verticalAccuracy),
+            "course_accuracy": NSNull(),
+            "speed_accuracy": NSNull()
         ]
-        if #available(macOS 10.15.4, *) {
-            data["course_accuracy"] = location.course >= 0 && location.course < 360 ? nonnegative(location.courseAccuracy) : NSNull()
-        } else {
-            data["course_accuracy"] = NSNull()
+        if #available(macOS 10.15.4, *), location.course >= 0 && location.course < 360 {
+            data["course_accuracy"] = nonnegative(location.courseAccuracy)
         }
-        if #available(macOS 10.15, *) {
-            data["speed_accuracy"] = location.speed.isFinite && location.speed >= 0 ? nonnegative(location.speedAccuracy) : NSNull()
-        } else {
-            data["speed_accuracy"] = NSNull()
+        if #available(macOS 10.15, *), location.speed.isFinite && location.speed >= 0 {
+            data["speed_accuracy"] = nonnegative(location.speedAccuracy)
         }
         return data
     }
 
     deinit {
-        self.request?.cancel()
-        self.checkDisposable.dispose()
+        request?.cancel()
+        checkDisposable.dispose()
     }
 }

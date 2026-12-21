@@ -1,5 +1,7 @@
 title "UserInfo.Suggest.Title"
 meta presentation = "modal"
+meta titleState = "headerTitle"
+meta buttonState = "button"
 meta button = "UserInfo.Suggest.Confirm.OK"
 meta closeButton = true
 meta returnKey = "primary"
@@ -8,21 +10,32 @@ meta width = 300
 meta height = 300
 meta analytics = "peer_info.photo_suggestion"
 
-import peerInfo
+import peers
 import ui
 
 state setPhoto = false
-state preview = nil from peerInfo.photoConfirmation()
+state headerTitle = "UserInfo.Suggest.Title"
+state button = ["title": "UserInfo.Suggest.Confirm.OK"]
+
+on appear() {
+    if setPhoto {
+        headerTitle = "UserInfo.SetPhoto.Title"
+        button = ["title": "UserInfo.SetPhoto.Confirm.OK"]
+    }
+}
+state peerId = ""
+state proposed = nil
+state preview = nil from peers.peer(proposed == nil ? "" : peerId)
 state submitted = false
 
 func compactName(user) {
     let name = find([user.firstName, user.lastName, user.phone], value => value != nil && value != "")
-    let deleted = user.firstName == nil && user.lastName == nil
+    let deleted = user.deleted
     return user.anonymous ? l10n("ChatList.AuthorHidden") : (name ?? (deleted ? l10n("Peer.DeletedUser") : " "))
 }
 
 on primary() {
-    if preview != nil && !submitted {
+    if (preview.kind == "user" || preview.kind == "bot") && proposed != nil && !submitted {
         submitted = true
         ui.done()
     }
@@ -30,18 +43,17 @@ on primary() {
 
 Screen {
     SectionGap().frame(height: 10)
-    if preview != nil {
+    if (preview.kind == "user" || preview.kind == "bot") && proposed != nil {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Image(preview.current).frame(width: 50, height: 50).contentMode("fill").accessibility(role: "none")
-                HStack { Image("icon.contactPhotoChevron").accessibility(role: "none") }
+                Picture(name: preview.avatar).frame(width: 50, height: 50).contentMode("fill").accessibility(role: "none")
+                HStack { Icon(name: "theme:Icon_ContactPhoto_Chevron:grayIcon").flipsForRightToLeft() }
                     .frame(width: 50).justify(.center)
-                Image(preview.proposed).frame(width: 50, height: 50).contentMode("fit").cornerRadius(25).clip()
+                Avatar(image: proposed, size: 50, shape: .circle).contentMode("fit")
                     .accessibility(l10n("VoiceOver.Common.Photo"), role: "image")
             }.frame(width: 150, height: 50)
             let name = compactName(preview)
-            Text(setPhoto ? l10n("UserInfo.SetPhoto.Confirm", name, name) : l10n("UserInfo.Suggest.Confirm", name))
-                .font(.body).color(.listGray).textAlign(.center).fillWidth().padding(h: 34, top: 12)
+            Label(text: setPhoto ? l10n("UserInfo.SetPhoto.Confirm", name, name) : l10n("UserInfo.Suggest.Confirm", name), role: .primary, tone: .muted).textAlign(.center).fillWidth().padding(h: 34, top: 12)
         }.id("preview").fillWidth()
     }
 }

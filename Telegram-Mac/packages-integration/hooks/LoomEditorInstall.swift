@@ -1,5 +1,5 @@
-import Cocoa
-import TGUIKit
+import QuartzCore
+import LoomAppKit
 import AssistantStudio
 import ColorPalette
 import ImageDecodeXPC
@@ -127,7 +127,7 @@ enum LoomEditorTools {
         var native: [String: Any] = [:]
         if let media = account?.loomMedia { native["media"] = media }
         let build = "\(sources.configuration.flavour) \(sources.configuration.appBuild)"
-        guard let modal = LoomScreens.modal("developer.loomsources", environment: telegramLoomUI, account: account, state: ["build": .string(build)], native: native) as? LoomModalController else { return }
+        guard let modal = LoomScreens.modal("developer.loomsources", environment: telegramLoomUI, account: account, state: ["build": .string(build)], native: native) else { return }
         weak var screen = modal.screen
         weak var presented = modal
         var cancel: (() -> Void)?
@@ -169,7 +169,7 @@ enum LoomEditorTools {
                 break
             }
         }
-        showModal(with: modal, for: window)
+        LoomScreens.present(modal, for: window)
         start()
     }
 

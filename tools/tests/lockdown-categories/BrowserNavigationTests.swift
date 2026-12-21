@@ -8,14 +8,14 @@ final class LockdownBrowserNavigationTests: XCTestCase {
             LockdownMode.isEnabled = true
             LockdownMode.setRule(.never, for: .links)
             let browser = BrowserNavigationHarness()
-            browser.currentState.backList = [BrowserContentState.HistoryItem(webItem: "history")]
-            browser.navigate("reload", target: .null)
-            browser.navigate("back", target: .null)
-            browser.navigate("forward", target: .null)
-            browser.navigate("backHistory", target: .int(0))
-            XCTAssertEqual(browser.webView.actions, ["reload", "back", "forward", "history"])
-            XCTAssertEqual(NavigationPrompts.confirmations, 0)
-            XCTAssertEqual(NavigationPrompts.blocked, 0)
+            browser.backList = ["previous"]
+            browser.forwardList = ["next"]
+            for action in ["reload", "back", "forward"] { browser.navigate(action, target: .null) }
+            for action in ["backHistory", "forwardHistory"] {
+                for index in [-1, 0, 1] { browser.navigate(action, target: .int(index)) }
+            }
+            XCTAssertEqual(browser.webView.actions, ["reload", "back", "forward", "previous", "next"])
+            XCTAssertEqual([NavigationPrompts.confirmations, NavigationPrompts.blocked], [0, 0])
         }
     }
 

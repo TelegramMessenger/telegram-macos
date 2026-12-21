@@ -1,82 +1,57 @@
 import Cocoa
 import AppAnalytics
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import StoriesUI
-import AlertsUI
-import AvatarEditorUI
+import PreviewSenderUI
+import TelegramCoreBackend
 import ImageCanvasUI
 import EntertainmentUI
-import FilePanels
-import InlineStickerLayer
-import PremiumStatusViews
+import FeatureScreensUI
 import TelegramContext
-import DiceCache
 import TelegramTheme
 import TelegramUtils
-import LocationUI
 import CoreLocation
 import MapKit
-import Localization
-import TelegramMediaUtils
-import ChatUI
+import TelegramMedia
 import ChatModeTypes
-import ShortPeerRow
-import EmojiReplacements
-import FeatureNavigation
+import ChatUI
+import TelegramHelpers
 import InputDataUI
 import InputView
-import LoomCore
+import InputTextView
 import LoomUI
 import MediaRecorder
-import MediaRecorderUI
-import SelectPeersUI
 import StarsUI
 
-private final class StoryRecordingSessionAdapter: StoryRecordingSession {
-    let state: ChatRecordingState
+extension ChatRecordingState: @retroactive StoryRecordingSession {
+    public var isAudio: Bool { self is ChatRecordingAudioState }
+    public var holdUpdates: Signal<Bool, NoError> { holdpromise.get() }
+    public func setHold(_ value: Bool) { holdpromise.set(value) }
+}
 
-    init(_ state: ChatRecordingState) {
-        self.state = state
-    }
-
-    var isAudio: Bool { state is ChatRecordingAudioState }
-    var autohold: Bool { state.autohold }
-    var analyticsContext: AnalyticsContext? { state.analyticsContext }
-    var analyticsRecordingJourney: AnalyticsRecordingJourney? { state.analyticsRecordingJourney }
-    var contextBoundData: Signal<[MediaSenderContainer], NoError> { state.contextBoundData }
-    var micLevel: Signal<Float, NoError> { state.micLevel }
+public extension StoryRecordingSession where Self: ChatRecordingState {
     var status: Signal<StoryRecordingStatus, NoError> {
-        state.status |> map { value in
+        let updates: Signal<ChatRecordingStatus, NoError> = self.status
+        return updates |> map { value in
             switch value {
             case let .paused(duration): return .paused(duration: duration)
             case let .recording(duration): return .recording(duration: duration)
             }
         }
     }
-    var holdUpdates: Signal<Bool, NoError> { state.holdpromise.get() }
-    func setHold(_ value: Bool) { state.holdpromise.set(value) }
-    func stop() { state.stop() }
-    func dispose() { state.dispose() }
 }
 
-private final class StoryDocumentPasteCoordinatorAdapter: StoryDocumentPasteCoordinator {
-    private let coordinator = ChatDocumentPasteCoordinator()
-
-    func paste(_ signal: Signal<NSAttributedString, NoError>, chatSession: any StoryChatSession, completion: @escaping (NSAttributedString, (NSAttributedString) -> Void) -> Void) {
+extension ChatDocumentPasteCoordinator: @retroactive StoryDocumentPasteCoordinator {
+    public func paste(_ signal: Signal<RichTextPaste, NoError>, chatSession: any StoryChatSession, completion: @escaping (RichTextPaste, (Updated_ChatTextInputState) -> Void) -> Void) {
         guard let interaction = chatSession.underlyingObject as? ChatInteraction else { return }
-        coordinator.paste(signal, interaction: interaction, completion: completion)
-    }
-
-    func dispose() {
-        coordinator.dispose()
+        paste(signal, interaction: interaction, completion: completion)
     }
 }
 
 private final class StoryCaptionSuggestionsHostImpl: StoryCaptionSuggestionsHost {
-    private let interaction: ChatInteraction
     private let helper: InputContextHelper
 
     init(context: any AccountContextProtocol, getHeight: @escaping () -> CGFloat, onSelectPeer: @escaping (Peer) -> Void) {
@@ -84,14 +59,11 @@ private final class StoryCaptionSuggestionsHostImpl: StoryCaptionSuggestionsHost
         interaction.movePeerToInput = onSelectPeer
         let helper = InputContextHelper(chatInteraction: interaction)
         helper.getHeight = getHeight
-        self.interaction = interaction
         self.helper = helper
     }
 
     func updateLayoutIfVisible(animated: Bool) {
-        if helper.accessoryView != nil {
-            helper.updateLayout(animated: animated)
-        }
+        if helper.accessoryView != nil { helper.updateLayout(animated: animated) }
     }
 
     func showMentions(_ peers: [Peer], in view: NSView, relativeView: NSView, animated: Bool) {
@@ -100,42 +72,20 @@ private final class StoryCaptionSuggestionsHostImpl: StoryCaptionSuggestionsHost
 
     func dismiss(in view: NSView?, relativeView: NSView) {
         helper.viewWillRemove()
-        if let view {
-            helper.context(with: nil, for: view, relativeView: relativeView, animated: false)
-        }
+        if let view { helper.context(with: nil, for: view, relativeView: relativeView, animated: false) }
     }
 }
 
-private final class StorySendAsViewHostImpl: StorySendAsViewHost {
-    private let sendAsView = ChatInputSendAsView(frame: NSMakeRect(0, 0, 40, 40))
-
-    var view: NSView { sendAsView }
-
-    func update(peers: [SendAsPeer], currentPeerId: PeerId, chatSession: any StoryChatSession, animated: Bool, photoSize: CGFloat) {
-        guard let interaction = chatSession.underlyingObject as? ChatInteraction else { return }
-        sendAsView.menuPresentation = .init(colors: darkAppearance.colors)
-        sendAsView.update(peers, currentPeerId: currentPeerId, chatInteraction: interaction, animated: animated, photoSize: photoSize)
-    }
-}
-
-private final class StoryReactionsListHostImpl: StoryReactionsListHost {
-    private let listView: ContextAddReactionsListView
-
-    var view: NSView { listView }
-
-    init(_ listView: ContextAddReactionsListView) {
-        self.listView = listView
-    }
-
-    func invokeFirst() {
-        listView.invokeFirst()
+extension LoomDocumentModalView.HostedControl: @retroactive StoryReactionsListHost {
+    public func invokeFirst() {
+        ContextAddReactionsListView.owner(of: view)?.invokeFirst()
     }
 }
 
 private final class StoryChatSessionAdapter: StoryChatSession {
     let chatInteraction: ChatInteraction
     private let inputContextHelper: InputContextHelper
-    private var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
+    private let contextQuery = ChatContextQuerySubscription()
 
     var underlyingObject: AnyObject { chatInteraction }
     var interactionContext: any AccountContextProtocol { chatInteraction.interactionContext }
@@ -148,8 +98,8 @@ private final class StoryChatSessionAdapter: StoryChatSession {
     var onToggleSendAs: ((PeerId) -> Void)?
     var onSendAppFile: ((TelegramMediaFile, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void)?
     var onSendPlainText: ((String) -> Void)?
-    var onAppendAttributedText: ((NSAttributedString) -> Void)?
-    var onPresentPreviewSenderWithJourney: (([URL], Bool, NSAttributedString?, AnalyticsContext?, AnalyticsMediaJourney?) -> Void)?
+    var onAppendAttributedText: ((Updated_ChatTextInputState) -> Void)?
+    var onPresentPreviewSenderWithJourney: (([URL], Bool, Updated_ChatTextInputState?, AnalyticsContext?, AnalyticsMediaJourney?) -> Void)?
     var onSendMediasWithAnalytics: (([Media], ChatTextInputState, Bool, ChatTextInputState?, Bool, Date?, Bool, AvailableMessageEffects.MessageEffect?, Bool, AnalyticsMediaSubmission?, Int, Set<Int>) -> Void)?
     var onSendMediaWithJourney: (([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?) -> Void)?
     var onSendRecordingMediaWithAnalytics: (([MediaSenderContainer], AnalyticsContext?, AnalyticsRecordingRequest?) -> Void)?
@@ -165,54 +115,38 @@ private final class StoryChatSessionAdapter: StoryChatSession {
         self.chatInteraction = interaction
         self.inputContextHelper = helper
 
-        helper.didScroll = { [weak self] in
-            self?.onInputContextDidScroll?()
-        }
-        interaction.toggleSendAs = { [weak self] peerId in
-            self?.onToggleSendAs?(peerId)
-        }
-        interaction.sendAppFile = { [weak self] file, _, _, _, _, _, _ in
-            self?.onSendAppFile?(file, nil, nil)
-        }
+        helper.didScroll = { [weak self] in self?.onInputContextDidScroll?() }
+        interaction.toggleSendAs = { [weak self] peerId in self?.onToggleSendAs?(peerId) }
+        interaction.sendAppFile = { [weak self] file, _, _, _, _, _, _ in self?.onSendAppFile?(file, nil, nil) }
         interaction.sendCreatedStickerWithAnalytics = { [weak self] file, analyticsContext, request in
             self?.onSendAppFile?(file, analyticsContext, request)
         }
         interaction.sendAppFileWithContext = { [weak self] file, _, _, _, _, _, _, analyticsContext in
             self?.onSendAppFile?(file, analyticsContext, nil)
         }
-        interaction.sendPlainText = { [weak self] text in
-            self?.onSendPlainText?(text)
+        interaction.sendPlainText = { [weak self] text in self?.onSendPlainText?(text) }
+        interaction.appendAttributedText = { [weak self] attr in self?.onAppendAttributedText?(attr) }
+        interaction.presentPreviewSender = { [weak interaction] urls, asMedia, caption, analyticsContext in
+            interaction?.showPreviewSender(urls, asMedia, caption, analyticsContext: analyticsContext, journey: nil)
         }
-        interaction.appendAttributedText = { [weak self] attr in
-            self?.onAppendAttributedText?(attr)
+        interaction.presentPreviewSenderWithJourney = { [weak self] urls, asMedia, caption, inheritedContext, journey in
+            self?.onPresentPreviewSenderWithJourney?(urls, asMedia, caption, inheritedContext, journey)
         }
-        interaction.presentPreviewSender = { [weak interaction] urls, asMedia, attributedString, analyticsContext in
-            interaction?.showPreviewSender(urls, asMedia, attributedString, analyticsContext: analyticsContext, journey: nil)
-        }
-        interaction.presentPreviewSenderWithJourney = { [weak self] urls, asMedia, attributedString, inheritedContext, journey in
-            self?.onPresentPreviewSenderWithJourney?(urls, asMedia, attributedString, inheritedContext, journey)
-        }
-        interaction.sendMessageWithAnalytics = { _, _, _, submission, part in
-            submission?.skip(part: part)
-        }
+        interaction.sendMessageWithAnalytics = { _, _, _, submission, part in submission?.skip(part: part) }
         interaction.sendMedias = { [weak interaction] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText in
             interaction?.sendMediasObserved(medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, submission: nil, part: 0)
         }
         interaction.sendMediasWithAnalytics = { [weak self] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, submission, part, spoilerIndices in
             self?.onSendMediasWithAnalytics?(medias, caption, isCollage, additionText, silent, atDate?.date, isSpoiler, messageEffect, leadingText, submission, part, spoilerIndices)
         }
-        interaction.sendMedia = { [weak interaction] container in
-            interaction?.sendMediaObserved(container, journey: nil)
-        }
+        interaction.sendMedia = { [weak interaction] container in interaction?.sendMediaObserved(container, journey: nil) }
         interaction.sendMediaWithJourney = { [weak self] media, journey, analyticsContext in
             self?.onSendMediaWithJourney?(media, journey, analyticsContext)
         }
         interaction.sendRecordingMediaWithAnalytics = { [weak self] media, analyticsContext, request in
             self?.onSendRecordingMediaWithAnalytics?(media, analyticsContext, request)
         }
-        interaction.attachFile = { [weak self] _ in
-            self?.onAttachFile?()
-        }
+        interaction.attachFile = { [weak self] _ in self?.onAttachFile?() }
         interaction.attachPhotoOrVideo = { [weak self] type in
             let mapped: StoryAttachMediaType?
             switch type {
@@ -222,10 +156,6 @@ private final class StoryChatSessionAdapter: StoryChatSession {
             }
             self?.onAttachPhotoOrVideo?(mapped)
         }
-    }
-
-    deinit {
-        contextQueryState?.1.dispose()
     }
 
     func startObservingInput() -> Disposable {
@@ -244,98 +174,48 @@ private final class StoryChatSessionAdapter: StoryChatSession {
             let value = update.value
             let animated = update.animated
             if value.inputQueryResult != oldValue.inputQueryResult || value.effectiveInput != oldValue.effectiveInput || value.state != oldValue.state {
-                if let (updatedContextQueryState, updatedContextQuerySignal) = contextQueryResultStateForChatInterfacePresentationState(value, context: self.chatInteraction.interactionContext, currentQuery: self.contextQueryState?.0) {
-                    self.contextQueryState?.1.dispose()
-                    var inScope = true
-                    var inScopeResult: ((ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?)?
-                    self.contextQueryState = (updatedContextQueryState, (updatedContextQuerySignal |> deliverOnMainQueue).start(next: { [weak self] result in
-                        if let strongSelf = self {
-                            if Thread.isMainThread && inScope {
-                                inScope = false
-                                inScopeResult = result
-                            } else {
-                                strongSelf.chatInteraction.update(animated: animated) {
-                                    $0.updatedInputQueryResult { previousResult in
-                                        return result(previousResult)
-                                    }
-                                }
-                            }
-                        }
-                    }))
-                    inScope = false
-                    if let inScopeResult {
-                        self.chatInteraction.update(animated: animated) {
-                            $0.updatedInputQueryResult { previousResult in
-                                return inScopeResult(previousResult)
-                            }
-                        }
-                    }
+                let query = contextQueryResultStateForChatInterfacePresentationState(value, context: self.chatInteraction.interactionContext, currentQuery: self.contextQuery.current)
+                self.contextQuery.subscribe(query) { [weak self] transform in
+                    self?.chatInteraction.update(animated: animated) { $0.updatedInputQueryResult(transform) }
                 }
             }
             self.onInputStateChanged?(value.effectiveInput, value.isEmojiSection, value.slowMode, value.inputQueryResult != oldValue.inputQueryResult, animated)
         })
     }
 
-    func setAlwaysPaidMessage(_ value: Bool) {
-        chatInteraction.update { $0.withUpdatedAlwaysPaidMessage(value) }
-    }
+    func setAlwaysPaidMessage(_ value: Bool) { chatInteraction.update { $0.withUpdatedAlwaysPaidMessage(value) } }
 
-    func setStarsState(_ state: StarsContext.State?) {
-        chatInteraction.update { $0.withUpdatedStarsState(state) }
-    }
+    func setStarsState(_ state: StarsContext.State?) { chatInteraction.update { $0.withUpdatedStarsState(state) } }
 
     func updateStoryPeer(_ peer: Peer?, paidMessage: StarsAmount?, alwaysPaidMessage: Bool, slowModeTimeout: Int32?, slowModeValidUntil: Int32?, timestamp: Int32) {
         chatInteraction.update { current in
-            var current = current
-            current = current.updatedPeer { _ in peer }
+            var current = current.updatedPeer { _ in peer }
             if peer != nil {
                 current = current.withUpdatedSendPaidMessageStars(paidMessage).withUpdatedAlwaysPaidMessage(alwaysPaidMessage)
             }
-            if slowModeTimeout != nil {
-                current = current.updateSlowMode { value in
-                    var value = value ?? SlowMode()
-                    value = value.withUpdatedValidUntil(slowModeValidUntil)
-                    if let timeout = slowModeValidUntil {
-                        if timeout > timestamp {
-                            value = value.withUpdatedTimeout(timeout - timestamp)
-                        } else {
-                            value = value.withUpdatedTimeout(nil)
-                        }
-                    }
-                    return value
-                }
-            } else {
-                current = current.updateSlowMode { _ in nil }
+            return current.updateSlowMode { value in
+                guard slowModeTimeout != nil else { return nil }
+                let mode = (value ?? SlowMode()).withUpdatedValidUntil(slowModeValidUntil)
+                guard let until = slowModeValidUntil else { return mode }
+                return mode.withUpdatedTimeout(until > timestamp ? until - timestamp : nil)
             }
-            return current
         }
     }
 
-    func updateEffectiveInputState(_ state: ChatTextInputState) {
-        chatInteraction.update { $0.withUpdatedEffectiveInputState(state) }
-    }
+    func updateEffectiveInputState(_ state: ChatTextInputState) { chatInteraction.update { $0.withUpdatedEffectiveInputState(state) } }
 
     func setSelectionState(active: Bool) {
-        if active {
-            chatInteraction.update { $0.withSelectionState() }
-        } else {
-            chatInteraction.update { $0.withoutSelectionState() }
-        }
+        chatInteraction.update { active ? $0.withSelectionState() : $0.withoutSelectionState() }
     }
 
-    func appendText(_ attributed: NSAttributedString) {
-        chatInteraction.appendText(attributed)
-    }
+    func appendText(_ text: Updated_ChatTextInputState) { chatInteraction.appendText(text) }
 
     func clean() {
-        contextQueryState?.1.dispose()
-        contextQueryState = nil
-        chatInteraction.clean()
+        contextQuery.cancel()
+        chatInteraction.endEmbeddedSession()
     }
 
-    func invalidateDocumentPastes() {
-        chatInteraction.invalidateDocumentPastes()
-    }
+    func invalidateDocumentPastes() { chatInteraction.invalidateDocumentPastes() }
 
     func captureDeferredSendAction() -> StoryDeferredSendAction {
         let action = chatInteraction.captureDeferredSendAction()
@@ -343,9 +223,7 @@ private final class StoryChatSessionAdapter: StoryChatSession {
     }
 
     func captureAnalyticsContext(inherited: AnalyticsContext?, sourcePeerId: PeerId?) -> AnalyticsContext {
-        if let inherited {
-            return chatInteraction.captureAnalyticsContext(inherited: inherited)
-        }
+        if let inherited { return chatInteraction.captureAnalyticsContext(inherited: inherited) }
         return chatInteraction.captureAnalyticsContext(sourcePeerId: sourcePeerId)
     }
 
@@ -353,8 +231,8 @@ private final class StoryChatSessionAdapter: StoryChatSession {
         chatInteraction.makeMediaAnalyticsJourney(context: context, entry: entry, mode: mode, source: .storiesViewer)
     }
 
-    func showPreviewSender(_ urls: [URL], asMedia: Bool, attributedString: NSAttributedString?, analyticsContext: AnalyticsContext?, journey: AnalyticsMediaJourney?) {
-        chatInteraction.showPreviewSender(urls, asMedia, attributedString, analyticsContext: analyticsContext, journey: journey)
+    func showPreviewSender(_ urls: [URL], asMedia: Bool, caption: Updated_ChatTextInputState?, analyticsContext: AnalyticsContext?, journey: AnalyticsMediaJourney?) {
+        chatInteraction.showPreviewSender(urls, asMedia, caption, analyticsContext: analyticsContext, journey: journey)
     }
 
     func sendMediaObserved(_ medias: [MediaSenderContainer], analyticsContext: AnalyticsContext?) {
@@ -365,21 +243,11 @@ private final class StoryChatSessionAdapter: StoryChatSession {
         chatInteraction.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext ?? Analytics.shared.unresolvedContext(), request: request)
     }
 
-    func attachFile() {
-        chatInteraction.attachFile(false)
-    }
+    func attachFile() { onAttachFile?() }
 
-    func attachPhotoOrVideo(_ type: StoryAttachMediaType?) {
-        let mapped: ChatInteraction.AttachMediaType?
-        switch type {
-        case .photo?: mapped = .photo
-        case .video?: mapped = .video
-        case nil: mapped = nil
-        }
-        chatInteraction.attachPhotoOrVideo(mapped)
-    }
+    func attachPhotoOrVideo(_ type: StoryAttachMediaType?) { onAttachPhotoOrVideo?(type) }
 
-    func processPasteboard(_ pasteboard: NSPasteboard, window: Window) -> Bool {
+    func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool {
         InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: chatInteraction, window: window)
     }
 
@@ -393,82 +261,82 @@ private final class StoryChatSessionAdapter: StoryChatSession {
 
 private func openStoryChatImpl(_ context: any AccountContextProtocol, peerId: PeerId, messageId: MessageId?, initial: ChatInitialAction?) {
     guard let context = context as? AccountContext else { return }
-    let controller = context.bindings.rootNavigation().controller as? ChatController
+    let controller = ChatController.binding(context.bindings.rootNavigation().controller)
     if controller?.chatLocation.peerId != peerId {
-        context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: initial))
+        context.bindings.rootNavigation().push(ChatController.makePage(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: initial))
     } else {
-        if let target = ChatFocusTarget(messageId: messageId) {
-            controller?.chatInteraction.focusMessageId(nil, target, .CenterEmpty)
-        }
+        if let target = ChatFocusTarget(messageId: messageId) { controller?.chatInteraction.focusMessageId(nil, target, .CenterEmpty) }
     }
 }
 
 private final class StoryEntertainmentHostImpl: StoryEntertainmentHost {
-    let entertainment: EntertainmentViewController
-    let emojiController: ViewController?
+    let entertainmentController: LoomScreenHost
+    let emojiController: LoomScreenHost?
     let emojiPanel = EmojiesPanel()
 
-    var entertainmentController: ViewController {
-        return entertainment
-    }
-
     init(context: AccountContext, size: NSSize, presentation: TelegramPresentationTheme, analyticsContext: AnalyticsContext) {
-        self.entertainment = EntertainmentViewController(size: size, context: context, mode: .stories, presentation: presentation)
+        self.entertainmentController = EntertainmentPanel.make(size: size, context: context, mode: .stories, presentation: presentation)
         self.emojiController = EmojiesController(context, panel: emojiPanel, presentation: presentation, glassSurface: true)
-        self.entertainment.analyticsContext = analyticsContext
+        self.entertainmentController.analyticsContext = analyticsContext
         self.emojiController?.analyticsContext = analyticsContext
     }
 
     func update(chatInteraction: AnyObject) {
         guard let chatInteraction = chatInteraction as? ChatInteraction else { return }
-        entertainment.update(with: chatInteraction)
+        EntertainmentPanel.binding(entertainmentController)?.update(with: chatInteraction)
     }
 
     func updateEmojiPanel(chatInteraction: AnyObject) {
         guard let chatInteraction = chatInteraction as? ChatInteraction else { return }
-        emojiPanel.update(with: entertainment.interactions, chatInteraction: chatInteraction)
+        emojiPanel.update(with: EntertainmentPanel.binding(entertainmentController)?.interactions, chatInteraction: chatInteraction)
     }
 }
 
-private final class StoryEmojiPopoverHostImpl: StoryEmojiPopoverHost {
-    private let context: AccountContext
-    private let presentation: TelegramPresentationTheme
-    private let emojiPanel = EmojiesPanel()
-    private var emojiController: ViewController?
-
-    init(context: AccountContext, presentation: TelegramPresentationTheme) {
-        self.context = context
-        self.presentation = presentation
-    }
-
-    func show(for anchor: Control, insert: @escaping (NSAttributedString) -> Void) {
-        guard let emoji = emojiController ?? EmojiesController(context, panel: emojiPanel, presentation: presentation, glassSurface: true) else { return }
-        emojiController = emoji
-        let interaction = EntertainmentInteractions(.emoji, peerId: context.peerId)
-        interaction.sendEmoji = { text, _ in insert(.init(string: text)) }
-        interaction.sendAnimatedEmoji = { sticker, _, _, _, _ in
+extension AppEmojiPicker: StoryEmojiPopoverHost {
+    func show(for anchor: LoomPresentationHost, insert: @escaping (Updated_ChatTextInputState) -> Void) {
+        interactions.sendEmoji = { text, _ in insert(Updated_ChatTextInputState(string: text)) }
+        interactions.sendAnimatedEmoji = { sticker, _, _, _, _ in
             let file = sticker.file._parse()
-            insert(.makeAnimated(file, text: (file.customEmojiText ?? file.stickerText ?? clown).fixed))
+            insert(.animated(file, text: (file.customEmojiText ?? file.stickerText ?? clown).fixed))
         }
-        emojiPanel.update(with: interaction, chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context))
-        showPopover(for: anchor, with: emoji)
+        panel.update(with: interactions, chatInteraction: chatInteraction)
+        LoomPopovers.show(controller, for: anchor)
     }
 }
 
 func installStoriesUIHooks() {
     var hooks = StoriesHooks(
-        generateLiveStreamBadge: generateLiveStreamBadge(fontSize:outerColor:),
-        generateTheme: { palette, cloudTheme, bubbled, fontSize, wallpaper in
-            return generateTheme(palette: palette, cloudTheme: cloudTheme, bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper)
-        },
-        findShareModal: { controller in
-            return findModal(LoomModalController.self, isAboveTo: controller)
-        },
-        executeInAppLink: { link, afterComplete in
-            execute(inapp: link as! inAppLink, afterComplete: afterComplete)
-        }
+        executeInAppLink: { link, afterComplete in execute(inapp: link as! inAppLink, afterComplete: afterComplete) }
     )
-    hooks.loomEnvironment = telegramLoomEnvironment
+    hooks.storyMedia = { context, input in
+        guard let context = context as? AccountContext else { return nil }
+        return context.loomAppData.storyMedia(peerId: input.peerId, archived: input.archived, panel: input.panel,
+            bar: input.bar, albums: input.albums, grid: input.grid, tiles: input.tiles, pending: input.pending, setPinned: input.setPinned,
+            archiveSelected: input.archiveSelected, deleteToken: input.deleteToken, deleteSelection: input.deleteSelection,
+            mutationToken: input.mutationToken, deleteAlbum: input.deleteAlbum, reorderAlbums: input.reorderAlbums,
+            storyAction: input.storyAction, list: input.list)
+    }
+    hooks.storyPost = { context, input in
+        guard let context = context as? AccountContext else { return nil }
+        return context.loomAppData.storyPost(mode: input.mode, author: input.author, story: input.story, premium: context.isPremium,
+            count: input.count, peerRecord: input.peerRecord, compactTitle: { $0._asPeer().compactDisplayTitle }, kind: {
+                let peer = $0._asPeer()
+                return peer.isUser ? "user" : peer.isGroup || peer.isSupergroup ? "group" : "channel"
+            }, updateAvatars: input.updateAvatars, showBoost: input.showBoost, repostMedia: input.repostMedia, rewrite: input.rewrite, prepare: input.prepare)
+    }
+    hooks.storyViewers = { context, input in
+        guard let context = context as? AccountContext else { return nil }
+        return context.loomAppData.storyViewers(peerId: input.peerId, story: input.story, isChannel: input.isChannel, premium: context.isPremium, timestamp: Int(context.timestamp), list: input.list, images: input.images, visible: input.visible, storyBlocks: { [weak context] in context?.storiesBlockedPeersContext }, name: { $0.compactDisplayTitle })
+    }
+    hooks.resolveStory = { ($0 as? AccountContext)?.loomAppData.resolveStory($1) ?? .single(nil) }
+    hooks.storyViewer = { context, state, dispatch in (context as? AccountContext)?.loomAppData.storyViewer(state: state, dispatch: dispatch) }
+    hooks.storyEditor = { context, state, peers in (context as? AccountContext)?.loomAppData.storyEditor(state: state, peers: peers) }
+    hooks.storySearch = { context, source, existing, tiles in
+        (context as? AccountContext)?.loomAppData.storySearch(source: source, existing: existing, tiles: tiles)
+    }
+    hooks.storyAlbum = { context, input in
+        (context as? AccountContext)?.loomAppData.storyAlbum(peerId: input.peerId, folderId: input.folderId, list: input.list, album: input.album, tiles: input.tiles, submit: input.submit)
+    }
     hooks.makeStoryCameraInset = { photo, frame, referenceSize in
         EditImageCanvasEntity.cameraInset(photo, frame: frame, referenceSize: referenceSize).map {
             RetainedStoryCanvasEdits(paintings: [], entities: [$0])
@@ -488,178 +356,86 @@ func installStoriesUIHooks() {
     hooks.dequeueLocationPinView = { mapView, annotation in
         return mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.reuseIdentifier, for: annotation)
     }
-    hooks.fixUndefinedEmojies = { text in
-        text.fixUndefinedEmojies()
-    }
+    hooks.fixUndefinedEmojies = { text, entities in fixingUndefinedEmojies(text, entities: entities) }
     hooks.selectStoryPrivacyPeers = { window, context, title, presentation, selectedPeerIds in
-        let behavior = SelectContactsBehavior(settings: [.contacts, .remote, .excludeBots], customTheme: { .initialize(presentation) })
-        return selectModalPeers(window: window, context: context, title: title, behavior: behavior, selectedPeerIds: selectedPeerIds)
+        LoomPeerPicker.present(window: window, context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]), selectedPeerIds: selectedPeerIds, presentation: presentation)
     }
     hooks.makeStoryEntertainment = { context, size, presentation, analyticsContext in
         guard let context = context as? AccountContext else { return nil }
         return StoryEntertainmentHostImpl(context: context, size: size, presentation: presentation, analyticsContext: analyticsContext)
     }
     hooks.makeStoryEmojiPopover = { context, presentation in
-        guard let context = context as? AccountContext else { return nil }
-        return StoryEmojiPopoverHostImpl(context: context, presentation: presentation)
+        AppEmojiPicker(context, presentation: presentation, glassSurface: true)
     }
     hooks.showStoryReactionsWindow = { context, peerId, selectedItems, view, presentation, name, react, onClose in
-        guard let collector = view as? (NSView & StickerFramesCollector) else { return }
+        guard let view = view as? LoomView, let source = ContextAddReactionsListView.stickerFrameSource(for: view) else { onClose(); return }
         let mapped: [EmojiesSectionRowItem.SelectedItem] = selectedItems.map { item in
             switch item {
-            case let .builtin(emoji):
-                return .init(source: .builtin(emoji), type: .transparent)
-            case let .custom(fileId):
-                return .init(source: .custom(fileId), type: .transparent)
+            case let .builtin(emoji): return .init(source: .builtin(emoji), type: .transparent)
+            case let .custom(fileId): return .init(source: .custom(fileId), type: .transparent)
             }
         }
         let window = ReactionsWindowController(context, peerId: peerId, selectedItems: mapped, react: { sticker, fromRect in
             react(sticker.file._parse(), fromRect)
         }, onClose: onClose, presentation: presentation, name: name)
-        window.show(collector)
+        window.show(source)
     }
-    hooks.premiumStatusControlSize = PremiumStatusControl.controlSize(_:_:left:)
-    hooks.makePremiumStatusLayer = { peer, context, left, isSelected in
-        guard let layer = PremiumStatusLayer.layer(peer, account: context.account, inlinePacksContext: context.inlinePacksContext, left: left, isSelected: isSelected, cached: nil, animated: false) else {
-            return nil
-        }
-        return (layer, { [weak layer] view in
-            layer?.visibilityView = view
-        })
-    }
-    hooks.animatedEmojies = { context, emojis in
-        context.diceCache.animatedEmojies(for: Set(emojis))
-    }
-    hooks.emojiesReactions = { context, count in
-        context.diceCache.emojies_reactions(count)
-    }
-    hooks.fileExtensions = { group in
-        switch group {
-        case .photo: return photoExts
-        case .video: return videoExts
-        case .audio: return audioExts
-        case .media: return mediaExts
-        }
-    }
-    hooks.openFilePanel = { exts, allowMultiple, canChooseDirectories, window, appearance, analyticsContext, cancelled, completion in
-        let resolvedAppearance = appearance ?? theme.appearance
-        if let cancelled {
-            filePanel(with: exts, allowMultiple: allowMultiple, canChooseDirectories: canChooseDirectories, for: window, appearance: resolvedAppearance, presentation: filePanelPresentation(analyticsContext), cancelled: cancelled, completion: completion)
-        } else {
-            filePanel(with: exts, allowMultiple: allowMultiple, canChooseDirectories: canChooseDirectories, for: window, appearance: resolvedAppearance, presentation: filePanelPresentation(analyticsContext), completion: completion)
-        }
-    }
-    hooks.showSavedPathSuccess = { path in
-        FilePanelsHooks.shared?.showSavedPathSuccess(path)
-    }
+    hooks.animatedEmojies = { context, emojis in context.diceCache.animatedEmojies(for: Set(emojis)) }
+    hooks.emojiesReactions = { context, count in context.diceCache.emojies_reactions(count) }
     hooks.startStoryRecording = { context, analyticsContext, journey, isAudio, autohold, sendMedia, sendRecordingMedia, resetState in
-        let state: ChatRecordingState
-        if isAudio {
-            state = ChatRecordingAudioState(context: context, liveUpload: false, autohold: autohold)
-            state.inheritAnalyticsContext(analyticsContext)
-            state.analyticsRecordingJourney = journey
-            state.start()
+        let state: ChatRecordingState = isAudio ? ChatRecordingAudioState(context: context, liveUpload: false, autohold: autohold) : ChatRecordingVideoState(context: context, liveUpload: false, autohold: autohold)
+        state.inheritAnalyticsContext(analyticsContext)
+        state.analyticsRecordingJourney = journey
+        if let video = state as? ChatRecordingVideoState {
+            guard VideoRecorderPresentationHooks.shared.present(context, video, sendMedia, sendRecordingMedia, resetState) != nil else { return nil }
         } else {
-            let videoState = ChatRecordingVideoState(context: context, liveUpload: false, autohold: autohold)
-            state = videoState
-            state.inheritAnalyticsContext(analyticsContext)
-            state.analyticsRecordingJourney = journey
-            guard let controller = VideoRecorderModalController(context: context, state: videoState, sendMedia: sendMedia, sendRecordedMedia: sendRecordingMedia, resetState: resetState) else {
-                return nil
-            }
-            showModal(with: controller, for: context.window)
+            state.start()
         }
-        return StoryRecordingSessionAdapter(state)
+        return state
     }
-    hooks.closeStoryVideoRecorder = {
-        closeModal(VideoRecorderModalController.self)
-    }
-    hooks.starReactionLiveLayers = StarReactionsLoomLibrary.liveLayers
-    hooks.makeStarSliderMapper = { realValue, maxRealValue, maxSliderValue, isLogarithmic, minValue in
-        let initial = Star_SliderAmount(realValue: realValue, maxRealValue: maxRealValue, maxSliderValue: maxSliderValue, isLogarithmic: isLogarithmic, minValue: minValue)
-        return StoryStarSliderMapper(
-            initialRealValue: initial.realValue,
-            initialSliderValue: initial.sliderValue,
-            minValue: initial.minValue,
-            sliderValueForReal: { initial.withRealValue($0).sliderValue },
-            clampedSliderValue: { initial.withSliderValue($0).sliderValue },
-            realValueForSlider: { initial.withSliderValue($0).realValue }
-        )
-    }
-    hooks.makeStarAmountBadgeLayout = { registry in
-        let badgeText = StarsAmountBadgeText(registry: registry)
-        return { label in
-            badgeText.record(label)
-        }
-    }
+    hooks.closeStoryVideoRecorder = { VideoRecorderPresentationHooks.shared.closeModal() }
     hooks.showStarsTopupPurchase = { context, peer, value, window in
         showStarsTopup(context: context, source: .purchase(peer, value), for: window)
     }
-    hooks.makeLiveStreamStarReactionsController = { context, peer, topPeers, onReact, presentation in
-        Star_ReactionsController(context: context, source: .liveStream(peer, topPeers, callback: .init(value: { count, _, _ in
-            onReact(count)
-        })), presentation: presentation)
-    }
-    hooks.makeStoryChatSession = { context, origin in
-        StoryChatSessionAdapter(context: context, origin: origin)
-    }
+    hooks.makeStoryChatSession = { context, origin in StoryChatSessionAdapter(context: context, origin: origin) }
     hooks.makeStoryCaptionSuggestions = { context, getHeight, onSelectPeer in
         StoryCaptionSuggestionsHostImpl(context: context, getHeight: getHeight, onSelectPeer: onSelectPeer)
     }
-    hooks.makeStorySendAsView = {
-        StorySendAsViewHostImpl()
+    hooks.makeStorySendAsView = { session in
+        guard let interaction = session.underlyingObject as? ChatInteraction,
+              let model = ChatInputSendAsModel(chatInteraction: interaction, standaloneSize: NSSize(width: 40, height: 40)) else { return nil }
+        model.setVisible(true, animated: false)
+        guard let view = model.screen.view as? LoomView else { return nil }
+        return (view, { peers, peerId, session, animated, photoSize in
+            guard let interaction = session.underlyingObject as? ChatInteraction else { return }
+            model.menuPresentation = darkAppearance
+            model.update(peers, currentPeerId: peerId, chatInteraction: interaction, animated: animated, photoSize: photoSize)
+        })
     }
     hooks.makeStoryDocumentPasteCoordinator = {
-        StoryDocumentPasteCoordinatorAdapter()
+        ChatDocumentPasteCoordinator()
     }
-    hooks.pasteboardAttributedText = InputPasteboardParser.attributedText
+    hooks.pasteboardRichText = InputPasteboardParser.richText
     hooks.makeStoryReactionsList = { context, available, maxCount, allowToAll, presentation, add, reveal in
         let width = ContextAddReactionsListView.width(for: available.count, maxCount: maxCount, allowToAll: allowToAll)
         let rect = NSMakeRect(0, 0, width + 20 + (allowToAll ? 0 : 20), 40 + 20)
         let panel = MenuPanelWindow(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-        let revealHandler: ((ContextAddReactionsListView & StickerFramesCollector) -> Void)? = reveal.map { reveal in
-            { view in reveal(view) }
-        }
-        let view = ContextAddReactionsListView(frame: rect, context: context, list: available, add: { value, _, fromRect in
+        let revealHandler: ((StickerFrameSource) -> Void)? = reveal.map { reveal in { source in reveal(source.view) } }
+        let view = ContextAddReactionsListView.make(frame: rect, context: context, list: available, add: { value, _, fromRect in
             add(value, fromRect)
-        }, radiusLayer: nil, revealReactions: revealHandler, presentation: presentation, hasBubble: false, aboveText: nil)
-        return (panel, StoryReactionsListHostImpl(view))
+        }, revealReactions: revealHandler, presentation: presentation, hasBubble: false, aboveText: nil)
+        return (panel, LoomDocumentModalView.HostedControl(view: view))
     }
     hooks.makeSeenPeerMenuItem = { title, peer, context, handler in
         ReactionPeerMenu(title: title, handler: handler, peer: peer, context: context, reaction: nil, destination: .common)
     }
-    hooks.transformStoryCaption = { peerId, text in
-        ChatAgentHooks.shared.transform?(peerId, .story, text)
-    }
-    hooks.swapEmojiQueryRange = { input in
-        guard let state = textInputStateContextQueryRangeAndType(input, includeContext: false),
-              state.1.contains(.swapEmoji) else { return nil }
-        return state.0
-    }
     hooks.openStoryChat = openStoryChatImpl(_:peerId:messageId:initial:)
-    hooks.verifyChatSendPayment = verifyChatSendPayment(for:header:information:ok:option:analyticsContext:successHandler:cancelHandler:dismissed:)
-    hooks.bindPreviewSendValidation = { controller, isCurrent in
-        ChatUIHooks.shared.bindPreviewSendValidation(controller, isCurrent)
-    }
-    hooks.attachPreviewJourney = { controller, journey in
-        ChatUIHooks.shared.attachPreviewJourney(controller, journey)
-    }
-    hooks.applyMessageEntities = { entities, text, context, options in
-        let monospacedPre = options.monospacedPre ?? theme.colors.monospacedPre
-        let monospacedCode = options.monospacedCode ?? theme.colors.monospacedCode
-        return ChatMessageEntities.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entities)], for: text, message: nil, context: context, fontSize: options.fontSize, openInfo: options.openInfo, hashtag: options.hashtag ?? { _ in }, textColor: options.textColor, linkColor: options.linkColor, monospacedPre: monospacedPre, monospacedCode: monospacedCode, underlineLinks: options.underlineLinks, isDark: true, bubbled: false)
-    }
-    hooks.detectStoryLinks = { attr, context in
-        ChatHistoryLink.detectLinks(attr, type: [.Links], context: context)
-    }
-    hooks.generateMentionEntities = { text in
-        generateTextEntities(text, enabledTypes: [.mention])
-    }
-    hooks.formatRelativeTimestamp = stringForRelativeTimestamp(relativeTimestamp:relativeTo:)
+    hooks.bindPreviewSendValidation = { AttachmentComposer.bindSendSourceValidation($1, to: $0) }
+    hooks.attachPreviewJourney = { AttachmentComposer.attachJourney($1, to: $0) }
     StoriesHooks.install(hooks)
 }
 
-func makeStoryCanvasController(context: any AccountContextProtocol, image: CGImage, setup: StoryCanvasSetup, previous: (any StoryCanvasEdits)?, apply: @escaping ((any StoryCanvasEdits)?) -> Void, cancel: @escaping () -> Void) -> ViewController? {
+func makeStoryCanvasController(context: any AccountContextProtocol, image: CGImage, setup: StoryCanvasSetup, previous: (any StoryCanvasEdits)?, apply: @escaping ((any StoryCanvasEdits)?) -> Void, cancel: @escaping () -> Void) -> LoomScreenHost? {
     let previous = previous as? RetainedStoryCanvasEdits
     let referenceSize = CGSize(width: image.width, height: image.height)
     var entities = previous?.entities.map { $0.cameraInsetFitted(to: referenceSize) } ?? []
@@ -671,45 +447,29 @@ func makeStoryCanvasController(context: any AccountContextProtocol, image: CGIma
     var options = EditImageCanvasOptions(embeddedInStory: true, storyPreviewFrame: setup.previewFrame, alone: true)
     options.pickStoryLocation = { window, previous, completion in
         let coordinate = previous.map { CLLocationCoordinate2D(latitude: $0.venue.latitude, longitude: $0.venue.longitude) } ?? setup.sourceLocation
-        guard let picker = LocationModalController(storyContext: context, coordinate: coordinate, selection: { venue, title, country in
-            completion(EditImageCanvasLocation(venue: venue, title: title, countryCode: country))
-        }) else { return }
-        showModal(with: picker, for: window)
+        let selection: (MediaArea.Venue, String, String?) -> Void = { completion(EditImageCanvasLocation(venue: $0, title: $1, countryCode: $2)) }
+        LoomScreens.present("location.picker", context: context, native: ["destination": SelectLocationDestination.story(coordinate), "story": selection], window: window)
     }
     let defaultLimit = EngineConfiguration.UserLimits.defaultValue.maxStoriesLinksCount
     let configuredLimit = context.appConfiguration.data?["stories_area_url_max"] as? Double
     if let configuredLimit, configuredLimit.isFinite, configuredLimit >= 0, configuredLimit <= Double(Int32.max) {
         options.maximumStoryLinks = Int(configuredLimit)
-    } else {
-        options.maximumStoryLinks = Int(defaultLimit)
-    }
+    } else { options.maximumStoryLinks = Int(defaultLimit) }
     options.pickStoryLink = { window, existing, completion in
         guard existing != nil || context.isPremium else {
             AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, theme, nil))
             return
         }
-        if let controller = StoryLinkPickerController(context: context, existing: existing, completion: completion) {
-            showModal(with: controller, for: window)
-        }
+        LoomScreens.present(StoryLinkPickerController(context: context, existing: existing, completion: completion), for: window)
     }
     let reactionLimitKey = "stories_suggested_reactions_limit_" + (context.isPremium ? "premium" : "default")
     let reactionLimit = context.appConfiguration.data?[reactionLimitKey] as? Double
     if let reactionLimit, reactionLimit.isFinite, reactionLimit >= 0, reactionLimit <= Double(Int32.max) {
         options.maximumStoryReactions = Int(reactionLimit)
-    } else {
-        options.maximumStoryReactions = Int(EngineConfiguration.UserLimits.defaultValue.maxStoriesSuggestedReactions)
-    }
-    options.loadStoryHeartArtwork = {
-        context.engine.stickers.availableReactions() |> take(1)
-            |> mapToSignal { available -> Signal<EditImageCanvasReaction?, NoError> in
-                guard let heart = available?.reactions.first(where: { $0.value == .builtin("❤") }) else { return .single(nil) }
-                return storyReactionArtwork(account: context.account, reaction: heart.value, file: heart.staticIcon._parse(), useFallback: false)
-            } |> deliverOnMainQueue
-    }
+    } else { options.maximumStoryReactions = Int(EngineConfiguration.UserLimits.defaultValue.maxStoriesSuggestedReactions) }
     options.makeStoryReactionPicker = { current, completion in
         return storyReactionPicker(context: context as! AccountContext, current: current, completion: completion)
     }
-    options.loadStoryWeather = { storyWeather(context: context) }
     switch setup.tool {
     case .draw: break
     case .text: options.initialTool = .text
@@ -717,15 +477,13 @@ func makeStoryCanvasController(context: any AccountContextProtocol, image: CGIma
     case .link: options.initialTool = .link
     case let .preview(point): options.initialTool = .storyPreview(point)
     }
-    return EditImageCanvasStoryController(image: image, actions: previous?.paintings ?? [], entities: entities,
-        context: context, updatedImage: { paintings, entities in
+    return LoomScreens.controller("media.image_canvas", context: context, native: ["image": image, "actions": previous?.paintings ?? [], "entities": entities,
+        "updated": { (paintings: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) in
             applied = true
             apply(paintings.isEmpty && entities.isEmpty ? nil : RetainedStoryCanvasEdits(paintings: paintings, entities: entities))
-        }, closeHandler: {
-            if !applied {
-                cancel()
-            }
-        }, options: options)
+        }, "close": {
+            if !applied { cancel() }
+        }, "options": options]) as? LoomScreenHost
 }
 
 private final class RetainedStoryCanvasEdits: StoryCameraInsetEdits {
@@ -770,49 +528,29 @@ private final class RetainedStoryCanvasEdits: StoryCameraInsetEdits {
     var hasAnimation: Bool { edits.hasAnimatedStickers }
     let mediaAreas: [MediaArea]
 
-    func archive() throws -> Data {
-        return try EditImageCanvasArchive.encode(paintings: paintings, entities: entities)
-    }
+    func archive() throws -> Data { try EditImageCanvasArchive.encode(paintings: paintings, entities: entities) }
 
-    func renderPhoto(_ image: CGImage) -> CGImage {
-        return edits.makeImage(image, interface: false)
-    }
+    func renderPhoto(_ image: CGImage) -> CGImage { edits.makeImage(image, interface: false) }
 
-    func videoOverlay(size: CGSize) -> ((Double) -> CGImage?)? {
-        guard let base = generateImage(size, contextGenerator: { size, context in
-            context.clear(CGRect(origin: .zero, size: size))
-        }, scale: 1) else { return nil }
-        if let animated = edits.videoOverlay(base: base) {
-            return animated
-        }
-        let overlay = renderPhoto(base)
-        return { _ in overlay }
-    }
+    func videoOverlay(size: CGSize) -> ((Double) -> CGImage?)? { edits.videoOverlay(size: size) }
 
-    func animatedPhotoFrames(_ image: CGImage) -> ((Double) -> CGImage?)? {
-        return edits.videoOverlay(base: image)
-    }
+    func animatedPhotoFrames(_ image: CGImage) -> ((Double) -> CGImage?)? { edits.videoOverlay(base: image) }
 
-    func renderAnimatedPhoto(_ image: CGImage) -> Signal<URL?, NoError> {
-        return edits.renderAnimatedPhoto(image)
-    }
+    func renderAnimatedPhoto(_ image: CGImage) -> Signal<URL?, NoError> { edits.renderAnimatedPhoto(image) }
 }
 
-private func storyReactionArtwork(account: Account, reaction: MessageReaction.Reaction, file: TelegramMediaFile,
-                                  useFallback: Bool = true) -> Signal<EditImageCanvasReaction?, NoError> {
+private func storyReactionArtwork(account: Account, reaction: MessageReaction.Reaction, file: TelegramMediaFile) -> Signal<EditImageCanvasReaction?, NoError> {
     return imageCanvasStickerPreview(account: account, file: file, size: CGSize(width: 384, height: 384))
         |> timeout(5, queue: .mainQueue(), alternate: .single(nil))
         |> map { image in
             var resolved = image
-            if resolved == nil, useFallback, case let .builtin(value) = reaction {
-                resolved = editImageCanvasEmojiImage(value)
-            }
+            if resolved == nil, case let .builtin(value) = reaction { resolved = editImageCanvasEmojiImage(value) }
             return resolved.map { EditImageCanvasReaction(reaction: reaction, image: $0, isTemplate: file.isCustomTemplateEmoji) }
         }
 }
 
 private func storyReactionPicker(context: AccountContext, current: MessageReaction.Reaction,
-                                 completion: @escaping (EditImageCanvasReaction) -> Void) -> ViewController? {
+                                 completion: @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenHost? {
     let selection: EmojiesSectionRowItem.SelectedItem.Source?
     switch current {
     case let .builtin(value): selection = .builtin(value)
@@ -847,9 +585,7 @@ private func storyReactionPicker(context: AccountContext, current: MessageReacti
                         return .complete()
                     }
                     reaction = .custom(file.fileId.id)
-                } else {
-                    return .single(nil)
-                }
+                } else { return .single(nil) }
                 return storyReactionArtwork(account: context.account, reaction: reaction, file: builtin?.staticIcon._parse() ?? file)
             } |> deliverOnMainQueue
         request.set(result.start(next: { [weak picker] selected in
@@ -857,77 +593,9 @@ private func storyReactionPicker(context: AccountContext, current: MessageReacti
             if let selected {
                 picker.closePopover()
                 completion(selected)
-            } else if let window = picker.window {
-                showModalText(for: window, text: L.storiesHooksInstall.reactionLoadFailed)
-            }
+            } else if let window = picker.window { LoomAppUI.toast(L.storiesHooksInstall.reactionLoadFailed, for: window) }
         }))
     }
     panel.update(with: interactions, chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context))
     return picker
-}
-
-private func storyWeather(context: any AccountContextProtocol) -> Signal<EditImageCanvasWeatherResult, NoError> {
-    let username = (context.appConfiguration.data?["weather_search_username"] as? String ?? "izweatherbot")
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !username.isEmpty else { return .single(.unavailable) }
-    let location: Signal<CLLocation?, NoError> = requestUserLocation()
-        |> map { result -> CLLocation? in
-            if case let .success(location) = result { return location }
-            return nil
-        }
-        |> `catch` { _ in .single(nil) }
-        |> timeout(15, queue: .mainQueue(), alternate: .single(nil))
-    return location |> mapToSignal { location -> Signal<EditImageCanvasWeatherResult, NoError> in
-        guard let location else { return .single(.locationUnavailable) }
-        let coordinate = location.coordinate
-        let weather = context.engine.peers.resolvePeerByName(name: username, referrer: nil)
-            |> filter {
-                if case .result = $0 { return true }
-                return false
-            }
-            |> take(1)
-            |> mapToSignal { result -> Signal<ChatContextResultCollection?, NoError> in
-                guard case let .result(peer?) = result else { return .single(nil) }
-                return context.engine.messages.requestChatContextResults(botId: peer.id, peerId: context.peerId, query: "",
-                    location: .single((coordinate.latitude, coordinate.longitude)), offset: "")
-                    |> map { $0?.results }
-                    |> `catch` { _ in .single(nil) }
-            }
-            |> timeout(8, queue: .mainQueue(), alternate: .single(nil))
-        return weather |> mapToSignal { collection -> Signal<EditImageCanvasWeatherResult, NoError> in
-            guard let result = collection?.results.first, let emoji = result.title,
-                  let temperature = result.description.flatMap(Double.init),
-                  let reading = EditImageCanvasWeather(emoji: emoji, temperature: temperature) else { return .single(.unavailable) }
-            return storyWeatherArtwork(context: context, reading: reading)
-        }
-    } |> deliverOnMainQueue
-}
-
-private func storyWeatherArtwork(context: any AccountContextProtocol, reading: EditImageCanvasWeather) -> Signal<EditImageCanvasWeatherResult, NoError> {
-    let animated = context.diceCache.animatedEmojies(for: [reading.emoji])
-        |> take(1)
-        |> map { items -> TelegramMediaFile? in
-            let emoji = reading.emoji
-            let stripped = emoji.replacingOccurrences(of: "\u{fe0f}", with: "")
-            return (items[emoji] ?? items[stripped] ?? items[stripped + "\u{fe0f}"])?.file._parse()
-        }
-        |> timeout(2, queue: .mainQueue(), alternate: .single(nil))
-    return animated |> mapToSignal { file -> Signal<EditImageCanvasWeatherResult, NoError> in
-        guard let file else { return .single(.weather(reading)) }
-        let preview = imageCanvasStickerPreview(account: context.account, file: file, size: CGSize(width: 256, height: 256))
-        let animation: Signal<EditImageCanvasStickerAnimation?, NoError>
-        if file.isAnimatedSticker || file.isVideoSticker {
-            animation = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)
-                |> map { EditImageCanvasStickerAnimation(kind: file.isVideoSticker ? .webm : .lottie, path: $0.storagePath) }
-        } else {
-            animation = .single(nil)
-        }
-        return combineLatest(preview, animation)
-            |> take(1)
-            |> map { image, animation -> EditImageCanvasWeatherResult in
-                let result = EditImageCanvasWeather(emoji: reading.emoji, temperature: reading.temperature, image: image, animation: animation)
-                return .weather(result ?? reading)
-            }
-            |> timeout(3, queue: .mainQueue(), alternate: .single(.weather(reading)))
-    }
 }

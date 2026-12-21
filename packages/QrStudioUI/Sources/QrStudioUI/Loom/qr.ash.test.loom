@@ -1,0 +1,7 @@
+test "a module gives one or two particles with stable endpoints" {
+    set(cells: [[0, 0], [1, 1]], births: [0.1, 0.2], modules: 2)
+    expect(count(fade) == 14)
+    expect(fade[0] == 0 && fade[2] == 1 && last(fade) == 0)
+    expect(last(shrink) == 0.6)
+    expect(count(particle([1, 1], 1, 120).times) == 14)
+}

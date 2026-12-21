@@ -1,0 +1,301 @@
+{
+  "width": 340,
+  "height": 540,
+  "scenarios": {
+    "pending": {
+      "state": {
+        "upgrading": true
+      }
+    },
+    "error": {
+      "state": {}
+    },
+    "done": {
+      "state": {}
+    },
+    "dated": {
+      "libraries": {
+        "app.fullDate": {
+          "value": "Dec 15, 2025 at 12:00 PM"
+        }
+      }
+    },
+    "giftTable": {
+      "state": {"convertPeriod": 30000000},
+      "height": 760,
+      "libraries": {
+        "payments.receipt": {
+          "value": {
+            "revision": 1,
+            "accountId": "1",
+            "serviceId": "777000",
+            "urlPrefix": "t.me/",
+            "linkPrefix": "https://t.me/",
+            "peerKind": "peer",
+            "now": 1765800000,
+            "showAnimatedScene": false,
+            "currencyTon": false,
+            "isTon": false,
+            "nanos": 0,
+            "txId": "",
+            "date": 1765800000,
+            "media": [],
+            "hasPhoto": false,
+            "backdrop": "",
+            "purpose": "starGift",
+            "flagGift": true,
+            "hasStarGift": true,
+            "value": 250,
+            "total": 250,
+            "peer": {
+              "id": "100",
+              "internalId": "100",
+              "name": "Alice Cooper",
+              "compact": "Alice",
+              "user": true,
+              "channel": false,
+              "creator": false,
+              "channelCreator": false,
+              "manageGifts": false
+            },
+            "transactionPeer": {
+              "id": "1",
+              "internalId": "1",
+              "name": "Me",
+              "compact": "Me",
+              "user": true,
+              "channel": false,
+              "creator": false,
+              "channelCreator": false,
+              "manageGifts": false
+            },
+            "ownerPeer": {
+              "id": "1",
+              "internalId": "1",
+              "name": "Me",
+              "compact": "Me",
+              "user": true,
+              "channel": false,
+              "creator": false,
+              "channelCreator": false,
+              "manageGifts": false
+            },
+            "hasReference": true,
+            "stock": {
+              "price": 250,
+              "remains": 1200,
+              "total": 5000
+            },
+            "gift": {
+              "title": "Desk Calendar",
+              "convertStars": 200,
+              "text": "Happy birthday, dear friend! Have a wonderful year 🎉",
+              "entities": [
+                {
+                  "type": "bold",
+                  "offset": 0,
+                  "length": 14
+                },
+                {
+                  "type": "italic",
+                  "offset": 21,
+                  "length": 6
+                }
+              ],
+              "hidden": false,
+              "saved": false,
+              "converted": false,
+              "fromProfile": false,
+              "upgraded": false,
+              "refunded": false,
+              "hasSender": false,
+              "canUpgrade": false,
+              "generic": {
+                "price": 250,
+                "remains": 1200,
+                "total": 5000
+              }
+            }
+          }
+        },
+        "app.fullDate": {
+          "value": "Dec 15, 2025 at 12:00 PM"
+        }
+      }
+    },
+    "uniqueTable": {
+      "height": 700,
+      "libraries": {
+        "payments.receipt": {
+          "value": {
+            "revision": 1,
+            "accountId": "1",
+            "serviceId": "777000",
+            "urlPrefix": "t.me/",
+            "linkPrefix": "https://t.me/",
+            "peerKind": "peer",
+            "now": 1765800000,
+            "showAnimatedScene": false,
+            "currencyTon": false,
+            "isTon": false,
+            "nanos": 0,
+            "txId": "",
+            "date": 1765800000,
+            "media": [],
+            "hasPhoto": false,
+            "backdrop": "",
+            "purpose": "starGift",
+            "flagGift": true,
+            "hasStarGift": true,
+            "value": 0,
+            "total": 0,
+            "peer": {
+              "id": "100",
+              "internalId": "100",
+              "name": "Alice Cooper",
+              "compact": "Alice",
+              "user": true,
+              "channel": false,
+              "creator": false,
+              "channelCreator": false,
+              "manageGifts": false
+            },
+            "transactionPeer": {
+              "id": "1",
+              "internalId": "1",
+              "name": "Me",
+              "compact": "Me",
+              "user": true,
+              "channel": false,
+              "creator": false,
+              "channelCreator": false,
+              "manageGifts": false
+            },
+            "ownerPeer": {
+              "id": "1",
+              "internalId": "1",
+              "name": "Me",
+              "compact": "Me",
+              "user": true,
+              "channel": false,
+              "creator": false,
+              "channelCreator": false,
+              "manageGifts": false
+            },
+            "hasReference": true,
+            "uniqueTitle": "Plush Pepe",
+            "uniqueNumber": 1842,
+            "uniqueOwner": "1",
+            "gift": {
+              "title": "Plush Pepe",
+              "hidden": false,
+              "saved": true,
+              "converted": false,
+              "fromProfile": false,
+              "upgraded": true,
+              "refunded": false,
+              "hasSender": false,
+              "canUpgrade": false,
+              "unique": {
+                "issued": 2500,
+                "total": 3000,
+                "attributes": [
+                  {
+                    "index": 0,
+                    "kind": "model",
+                    "name": "Aqua Plush",
+                    "rarity": "epic"
+                  },
+                  {
+                    "index": 1,
+                    "kind": "pattern",
+                    "name": "Ducky",
+                    "rarity": 15
+                  },
+                  {
+                    "index": 2,
+                    "kind": "backdrop",
+                    "name": "Midnight Blue with an extremely long backdrop name",
+                    "rarity": "legendary"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "app.fullDate": {
+          "value": "Dec 15, 2025 at 12:00 PM"
+        }
+      }
+    },
+    "paymentTable": {
+      "height": 620,
+      "libraries": {
+        "payments.receipt": {
+          "value": {
+            "revision": 1,
+            "accountId": "1",
+            "serviceId": "777000",
+            "urlPrefix": "t.me/",
+            "linkPrefix": "https://t.me/",
+            "peerKind": "peer",
+            "now": 1765800000,
+            "showAnimatedScene": false,
+            "currencyTon": false,
+            "isTon": false,
+            "nanos": 0,
+            "txId": "stx_9c2f7c1d8e0a4b6f9a3e5d7c1b2a4f6e",
+            "date": 1765800000,
+            "media": [],
+            "hasPhoto": false,
+            "backdrop": "",
+            "purpose": "payment",
+            "value": -120,
+            "total": -120,
+            "peer": {
+              "id": "200",
+              "internalId": "200",
+              "name": "Durger King",
+              "compact": "Durger King",
+              "user": false,
+              "channel": false,
+              "creator": false,
+              "channelCreator": false,
+              "manageGifts": false
+            },
+            "transactionPeer": {
+              "id": "1",
+              "internalId": "1",
+              "name": "Me",
+              "compact": "Me",
+              "user": true,
+              "channel": false,
+              "creator": false,
+              "channelCreator": false,
+              "manageGifts": false
+            },
+            "idTarget": "stx_9c2f7c1d8e0a4b6f9a3e5d7c1b2a4f6e",
+            "messageCount": 3,
+            "commission": 150
+          }
+        },
+        "app.fullDate": {
+          "value": "Dec 15, 2025 at 12:00 PM"
+        }
+      }
+    }
+  },
+  "state": {
+    "tx": {
+      "ready": true,
+      "buttonAction": "upgrade",
+      "buttonTitleKey": "Star.Transaction.Button.Upgrade",
+      "title": "Desk Calendar",
+      "isGift": true,
+      "rows": [],
+      "buttonTitle": "Upgrade",
+      "subtitle": "Gift",
+      "showScene": false
+    }
+  }
+}

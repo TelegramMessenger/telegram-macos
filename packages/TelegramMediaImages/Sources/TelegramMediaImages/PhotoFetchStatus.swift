@@ -1,9 +1,7 @@
-import Cocoa
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaResources
-import TGUIKit
 
 let progressiveRangeMap: [(Int, [Int])] = [
     (100, [0]),

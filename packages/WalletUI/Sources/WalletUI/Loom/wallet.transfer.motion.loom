@@ -1,0 +1,54 @@
+let transferCanvas = 150
+let transferSpin = 6.5
+let transferDrift = 6.283185307179586 / 26
+let transferGiftSize = [33, 36]
+let transferFlightTime = 0.5
+let transferLiftDelay = 0.1
+let transferPopTime = 1.3
+let transferFlightTimes = unit(61)
+
+func ex(x) = pow(2.718281828459045, x)
+func spring(t, d, w) = t <= 0 ? 0 : 1 - ex(0 - d * t) * (cos(w * t) + d / w * sin(w * t))
+func clamp01(x) = max(0, min(1, x))
+func steps(n, dur) = map(range(n), i => i * dur / (n - 1))
+func unit(n) = map(range(n), i => i / (n - 1))
+func dip(i) = i > 0 && i < 1.2 ? 5 * sin(2 * 3.141592653589793 * 2.2 * i) * ex(0 - i / 0.2) : 0
+func liftIn(t, fl) = spring(fl ? t - transferLiftDelay : t, 7, 14)
+func dipAt(t, fl) = fl ? dip(t - transferFlightTime) : 0
+func liftOut(f) = 1 - spring(f, 8, 13)
+func expansion(f) = pow(1 - min(1, f / 0.3), 3)
+
+func transferPose(elapsed, finish, flight, landed) {
+    let lift = liftIn(elapsed, flight) * (finish == nil ? 1 : liftOut(finish))
+    let drop = dipAt(elapsed, landed)
+    return [1 + 0.035 * lift - 0.004 * drop, drop - 2 * lift]
+}
+
+func transferPop(finish) = 1 + 0.3 * sin(3.141592653589793 * min(1, finish / 0.26))
+func transferShrink(finish) = clamp01((finish - 0.18) / 0.16)
+func transferAlpha(finish) = finish == nil ? 1 : clamp01(1 - (finish - 0.35) / 0.1)
+func transferHit(impact) = impact > 0 && impact < 0.36 ? 1 + 0.26 * sin(3.141592653589793 * impact / 0.36) * (1 - 0.3 * impact / 0.36) : 1
+func transferDiamondWidth(finish, impact) = finish == nil ? 34 * transferHit(impact) :
+    34 * transferPop(finish) * (1 - transferShrink(finish)) + 18 * transferShrink(finish)
+func transferGiftScale(finish) = transferPop(finish) * (1 - transferShrink(finish)) + 18 / transferGiftSize[0] * transferShrink(finish)
+func transferGiftPulse(elapsed) = 1 + 0.08 * sin(6.283185307179586 * max(0, elapsed) / 1.1)
+
+func transferSlot(fx, finish) {
+    let big = finish == nil ? 1 : expansion(finish)
+    let hop = finish == nil || finish >= 0.34 ? 0 : 11 * sin(3.141592653589793 * finish / 0.34)
+    let x = fx.collectible ? fx.amountEnd + 2 + transferGiftSize[0] / 2 - 19 * big : fx.pendingX
+    let y = fx.collectible ? fx.amountMid + (fx.h / 2 - fx.amountMid) * big : fx.pendingY
+    return [fx.iconX + (x - fx.iconX) * big, fx.iconY + (y - fx.iconY) * big - hop]
+}
+
+func transferCenter(fx, pose, slot) = [fx.w / 2 + pose[0] * (slot[0] - fx.w / 2), fx.h / 2 + pose[0] * (slot[1] - fx.h / 2) + pose[1]]
+
+func transferFlightX(origin, target, t) = origin + (target - origin) * t
+func transferFlightY(origin, target, t) {
+    let d = target - origin
+    let rise = 44 + max(0, 0 - d)
+    let b = 0 - 2 * rise - 2 * sqrt(max(0, rise * rise + rise * d))
+    return origin + b * t + (d - b) * t * t
+}
+func transferFlightWidth(from, to, t) = (from + (to - from) * t) * (1 + 0.28 * sin(3.141592653589793 * min(1, t / 0.75)))
+func transferFlightSpeed(t) = transferDrift + (transferSpin - transferDrift) * min(1, t / 0.6)

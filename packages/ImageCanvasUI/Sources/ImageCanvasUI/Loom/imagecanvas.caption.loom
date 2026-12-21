@@ -1,0 +1,93 @@
+state width = 200
+state height = 80
+state unit = 1
+state style = 0
+state right = false
+state empty = false
+state ink = "#2481cc"
+state alpha = 1
+state lightness = 0.4
+state lines = []
+state spans = nil
+state plan = nil
+
+func captionShadow(mode, k) = mode == 0 ? ["blur": 8 * k, "y": 4 * k, "alpha": 0.4] : nil
+func captionMetrics(side, fraction, mode, luminance, k) {
+    let low = max(10, side * 0.025)
+    let high = max(10, side * 0.25)
+    let size = low + (high - low) * fraction
+    let dark = mode == 1 && luminance > 0.99
+    return ["size": size, "padding": floor(size * 0.24), "color": mode != 1 ? "ink" : dark ? "black" : "white",
+        "cursor": dark ? "accent" : "white", "shade": captionShadow(mode, k)]
+}
+func boxWidth(measured, k) = max(224 * k, ceil(measured) + 20 * k)
+on configure(side, fraction, mode, luminance, k) {
+    plan = captionMetrics(side, fraction, mode, luminance, k)
+}
+on measure(measured, k) { plan = ["width": boxWidth(measured, k)] }
+on fit(measured, ascent, descent) { plan = ["height": ceil(max(measured, ascent - descent))] }
+func editorBounds(w, h, boxW, boxH, scale, locked) {
+    let k = locked ?? min(scale, w * 0.95 / max(1, boxW))
+    let x = ceil(boxW * k)
+    let y = ceil(boxH * k)
+    return ["scale": k, "frame": [floor((w - x) / 2), floor((h - y) / 2), x, y]]
+}
+on place(w, h, boxW, boxH, scale, locked) { plan = editorBounds(w, h, boxW, boxH, scale, locked) }
+
+func plateInk() = style == 1 ? ink : lightness > 0.7 ? "#000000" : "#ffffff"
+func small(d, limit) = d > 0 && d < limit
+func inset(a, b, limit) = small(a.x - b.x, limit) || small(b.x + b.w - a.x - a.w, limit)
+func matchWidth(a, b) = [...a, "x": b.x, "w": b.w]
+
+func mergeLine(rows, next) {
+    let prev = last(rows)
+    let limit = next.h * 0.5
+    if prev == nil { return [next] }
+    if inset(prev, next, limit) {
+        return mergeLine(slice(rows, 0, count(rows) - 1), matchWidth(prev, next)) + [next]
+    }
+    return rows + [inset(next, prev, limit) ? matchWidth(next, prev) : next]
+}
+
+func pair(x, y) = str(x) + " " + str(y)
+func arc(r, sweep, dx, dy) = "a" + pair(r, r) + " 0 0 " + str(sweep) + " " + pair(dx, dy)
+func corner(x, y, dx, dy) {
+    let r = abs(dx)
+    let sweep = dx * dy > 0 ? 1 : 0
+    return "M" + pair(x - dx, y) + arc(r, sweep, dx, dy) + arc(r, 1 - sweep, dx, -dy) + "Z"
+}
+func bridge(x, y, dx) {
+    let r = abs(dx)
+    let sweep = dx > 0 ? 1 : 0
+    return "M" + pair(x, y - r) + "v" + str(r * 2) + arc(r, sweep, dx, -r) + arc(r, sweep, -dx, -r) + "Z"
+}
+
+func edge(x, y, x0, y0, r, sign) {
+    let d = (x - x0) * sign
+    if abs(d) < 0.5 { return bridge(x, y, r * sign) }
+    if d >= 2 * r { return corner(x, y, r * sign, r) }
+    if d <= -2 * r { return corner(x0, y0, r * sign, -r) }
+    return ""
+}
+
+func piece(a, b) {
+    let radius = a.h * 0.2
+    let y = b.y + b.h
+    let joins = b == nil || abs(y - a.y) >= 15 * unit ? "" :
+        edge(a.x, a.y, b.x, y, radius, 1) + edge(a.x + a.w, a.y, b.x + b.w, y, radius, -1)
+    return [...a, "r": min(radius, a.w / 2), "joins": joins]
+}
+
+func plates() {
+    let measured = map(filter(lines, l => !l.blank), l => l.space && !right ? [...l, "w": l.w - floor(l.h * 0.145)] : l)
+    let rows = reduce(measured, [], (a, b) => mergeLine(a, b))
+    return map(rows, (a, i) => piece(a, i > 0 ? rows[i - 1] : nil))
+}
+
+ZStack(alignment: .topLeading) {
+    if !empty && style != 0 && count(lines) > 0 {
+        CanvasCaptionPlate(lines: plates(), ink: plateInk(), alpha: style == 1 ? alpha : 0.75,
+            unit: unit, width: width, height: height).id("plate")
+    }
+    if !empty && spans != nil { CanvasCaptionText(spans: spans, shade: captionShadow(style, unit)).id("caption") }
+}.frame(width: width, height: height)

@@ -1,0 +1,153 @@
+test "small rating matches the Swift bar and badge placement" {
+    set(rating: [
+        "formattedNextLevelStars": "100",
+        "formattedStars": "5",
+        "level": 1,
+        "nextLevelStars": 100,
+        "own": true,
+        "peer": ["id": "42", "kind": "user", "title": "Alicia Flores", "firstName": "Alicia", "lastName": "Flores", "phone": "", "deleted": false],
+        "pendingStars": nil,
+        "stars": 5,
+        "badge": ["backingScale": 2, "caption": ["stars": "5", "next": " / 100"], "crown": "Icon_Rating_Crown", "crownWidth": 24, "crownHeight": 24, "progress": 0.05]
+    ])
+    expect(abs(element("ratingFill").frame.width - 15.000000000000) < 0.000001)
+    expect(element("ratingBadge").frame.width == 102)
+    expect(element("ratingCaption").exists && element("ratingCaption").frame.width == 50 && element("ratingCaption").frame.height == 26)
+}
+
+test "middle rating matches the Swift bar and badge placement" {
+    set(rating: [
+        "formattedNextLevelStars": "800",
+        "formattedStars": "451",
+        "level": 3,
+        "nextLevelStars": 800,
+        "own": true,
+        "peer": ["id": "42", "kind": "user", "title": "Alicia Flores", "firstName": "Alicia", "lastName": "Flores", "phone": "", "deleted": false],
+        "pendingStars": nil,
+        "stars": 451,
+        "badge": ["backingScale": 2, "caption": ["stars": "451", "next": " / 800"], "crown": "Icon_Rating_Crown", "crownWidth": 24, "crownHeight": 24, "progress": 0.26526315789473687]
+    ])
+    expect(abs(element("ratingFill").frame.width - 79.578947368421) < 0.000001)
+    expect(element("ratingBadge").frame.width == 122)
+    expect(element("ratingCaption").exists)
+}
+
+test "next rating matches the Swift bar and badge placement" {
+    set(rating: [
+        "formattedNextLevelStars": "800",
+        "formattedStars": "785",
+        "level": 3,
+        "nextLevelStars": 800,
+        "own": true,
+        "peer": ["id": "42", "kind": "user", "title": "Alicia Flores", "firstName": "Alicia", "lastName": "Flores", "phone": "", "deleted": false],
+        "pendingStars": nil,
+        "stars": 785,
+        "badge": ["backingScale": 2, "caption": ["stars": "785", "next": " / 800"], "crown": "Icon_Rating_Crown", "crownWidth": 24, "crownHeight": 24, "progress": 0.968421052631579]
+    ])
+    expect(abs(element("ratingFill").frame.width - 290.526315789474) < 0.000001)
+    expect(element("ratingBadge").frame.width == 123)
+    expect(element("ratingCaption").exists)
+}
+
+test "negative rating matches the Swift bar and badge placement" {
+    set(rating: [
+        "formattedNextLevelStars": nil,
+        "formattedStars": "-1250",
+        "level": -1,
+        "nextLevelStars": nil,
+        "own": true,
+        "peer": ["id": "42", "kind": "user", "title": "Alicia Flores", "firstName": "Alicia", "lastName": "Flores", "phone": "", "deleted": false],
+        "pendingStars": nil,
+        "stars": -1250,
+        "badge": ["backingScale": 2, "caption": ["stars": "-1250", "next": nil], "crown": "Icon_Rating_Alert", "red": true, "crownWidth": 24, "crownHeight": 24, "progress": 0.5]
+    ])
+    expect(abs(element("ratingFill").frame.width - 150.000000000000) < 0.000001)
+    expect(element("ratingBadge").frame.width == 101)
+    expect(element("ratingCaption").exists)
+}
+
+test "maximum rating matches the Swift bar and badge placement" {
+    set(rating: [
+        "formattedNextLevelStars": nil,
+        "formattedStars": "24K",
+        "level": 100,
+        "nextLevelStars": nil,
+        "own": false,
+        "peer": ["id": "42", "kind": "user", "title": "Alicia Flores", "firstName": "Alicia", "lastName": "Flores", "phone": "", "deleted": false],
+        "pendingStars": nil,
+        "stars": 24000,
+        "badge": ["backingScale": 2, "caption": ["stars": "24K", "next": nil], "crown": "Icon_Rating_Crown", "crownWidth": 24, "crownHeight": 24, "progress": 1]
+    ])
+    expect(abs(element("ratingFill").frame.width - 300.000000000000) < 0.000001)
+    expect(element("ratingBadge").frame.width == 87)
+    expect(element("ratingCaption").exists)
+}
+
+test "noCaption rating matches the Swift bar and badge placement" {
+    set(rating: [
+        "formattedNextLevelStars": nil,
+        "formattedStars": "0",
+        "level": 1,
+        "nextLevelStars": nil,
+        "own": false,
+        "peer": ["id": "42", "kind": "user", "title": "Alicia Flores", "firstName": "Alicia", "lastName": "Flores", "phone": "", "deleted": false],
+        "pendingStars": nil,
+        "stars": 0,
+        "badge": ["backingScale": 2, "caption": nil, "crown": "Icon_Rating_Crown", "crownWidth": 24, "crownHeight": 24, "progress": 1]
+    ])
+    expect(abs(element("ratingFill").frame.width - 300.000000000000) < 0.000001)
+    expect(element("ratingBadge").frame.width == 56)
+    expect(!element("ratingCaption").exists)
+}
+
+test "empty rating has no badge or pending text" {
+    set(rating: ["own": false, "peer": nil, "level": 0, "stars": 0, "formattedStars": "", "badge": ["progress": 0, "width": 0, "crownWidth": 0, "caption": nil]])
+    expect(!element("ratingBadge").exists)
+    expect(!element("pending").exists)
+    expect(element("ratingFill").frame.width == 0)
+}
+
+test "pending points appear between the level and header" {
+    set(rating: [
+        "own": true, "level": 3, "stars": 451, "pendingStars": 501, "formattedStars": "451",
+        "badge": ["progress": 0.5, "crown": "Icon_Rating_Crown", "crownWidth": 24, "crownHeight": 24, "caption": nil]
+    ])
+    expect(pendingStars() == 50)
+    expect(element("pending").frame.y == element("level").frame.height)
+    expect(element("pending").frame.y + element("pending").frame.height <= element("header").frame.y)
+    expect(element("ratingBadge").frame.width == 56)
+    handle("primary")
+    expectCall("ui.done")
+}
+
+test "Rating badge derives locale-aware text and fractional progress from thresholds" {
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).formattedStars == "1,2K")
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).formattedNextLevelStars == "2K")
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).caption == "1,2K")
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).threshold == " / 2K")
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).progress == 0.25)
+    expect(ratingBadge(["stars": 1234567, "currentLevelStars": 1000000, "separator": "."]) == ["formattedStars": "1.2M", "formattedNextLevelStars": nil, "caption": "1.2M", "threshold": nil, "progress": 1, "alert": false, "red": false])
+    expect(ratingBadge(["stars": 999999999999999, "currentLevelStars": 1000000, "separator": "."]).caption == "999.9T")
+}
+
+test "Rating badge preserves negative, zero, owner, and inconsistent-threshold states" {
+    expect(ratingBadge(["stars": -1250, "own": true, "currentLevelStars": 0, "nextLevelStars": 1000, "separator": "."]) == ["formattedStars": "-1250", "formattedNextLevelStars": "1K", "caption": "-1250", "threshold": " / 1K", "progress": 0.5, "alert": true, "red": true])
+    expect(ratingBadge(["stars": 0, "currentLevelStars": 100, "nextLevelStars": 1000, "separator": "."]) == ["formattedStars": "0", "formattedNextLevelStars": "1K", "caption": nil, "threshold": " / 1K", "progress": 0, "alert": false, "red": true])
+    expect(ratingBadge(["stars": 0, "own": true, "currentLevelStars": 0, "nextLevelStars": 0, "separator": "."]).caption == "0")
+    expect(ratingBadge(["stars": 0, "own": true, "currentLevelStars": 0, "nextLevelStars": 0, "separator": "."]).progress == 0)
+}
+
+test "The rating comes from the peers API and the badge is derived in the document" {
+    scenario("live")
+    expect(rating.level == 3 && rating.own && rating.formattedStars == "451" && rating.formattedNextLevelStars == "800")
+    expect(rating.badge.caption == ["stars": "451", "next": " / 800"] && rating.badge.crown == "Icon_Rating_Crown" && rating.badge.backingScale == 2)
+    expect(abs(rating.badge.progress - 0.26526315789473687) < 0.000001)
+    expect(ratingPeerTitle(true) == "Alicia" && ratingPeerTitle(false) == "Alicia Flores")
+    expect(element("ratingBadge").frame.width == 122)
+}
+
+test "A negative rating from the API draws the alert crown in red" {
+    scenario("liveNegative")
+    expect(negativeRating() && rating.badge.crown == "Icon_Rating_Alert" && rating.badge.red && rating.badge.progress == 0.5)
+    expect(header() == "A negative rating indicates that Alicia Flores's payments are unreliable.")
+}

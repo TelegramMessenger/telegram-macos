@@ -5,13 +5,34 @@ meta analytics = "settings.data_storage"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 
+import app
+import autoDownload
 import dataStorage
+import navigate
+import transcription
 import ui
+import byteSize from "./byte-size.loom"
+import dates from "telegram:dates"
 
 state data = ["ready": false] from dataStorage.state()
+state locale = nil from app.locale()
 state focus = ""
-state speech = ["ready": false] from dataStorage.speech()
+state speech = ["ready": false] from transcription.settings()
 state loaded = false
+
+let groupedDownloads = dataStorageLayout == 1
+let sourceTitles = ["privateChats": "DataAndStorage.CategorySettings.PrivateChats", "groupChats": "DataAndStorage.CategorySettings.GroupChats", "channels": "DataAndStorage.CategorySettings.Channels"]
+func sourceChoices(id) {
+    let field = id == "groupChats" ? "groups" : id
+    return ["photo": data.photo[field], "video": data.video[field], "file": data.file[field]]
+}
+func sourceEnabled(id) {
+    let types = sourceChoices(id)
+    return types.photo || types.video || types.file
+}
+func usageLabel(bytes) = bytes != nil && bytes > 1_048_576 ? byteSize.label(bytes, 1000) : ""
+
+func categorySize(limit) = limit == nil ? "" : byteSize.autodownloadLabel(limit == 2_147_483_647 ? 1_610_612_736 : limit)
 
 func partialCategorySummary(types, size) {
     let prefix = join(slice(types, 0, count(types) - 1), l10n("AutoDownloadSettings.Delimeter"))
@@ -23,23 +44,16 @@ func categorySummary(peers) {
     let types = (peers.privateChats ? [l10n("AutoDownloadSettings.TypePrivateChats")] : [])
         + (peers.groups ? [l10n("AutoDownloadSettings.TypeGroupChats")] : [])
         + (peers.channels ? [l10n("AutoDownloadSettings.TypeChannels")] : [])
+    let size = categorySize(peers.fileSize)
     return count(types) == 0 ? l10n("AutoDownloadSettings.OffForAll")
-        : count(types) < 3 ? partialCategorySummary(types, peers.size)
-        : peers.size == "" ? l10n("AutoDownloadSettings.OnForAll") : l10n("AutoDownloadSettings.UpToForAll", peers.size)
+        : count(types) < 3 ? partialCategorySummary(types, size)
+        : size == "" ? l10n("AutoDownloadSettings.OnForAll") : l10n("AutoDownloadSettings.UpToForAll", size)
 }
 
 func proxyTitle(kind) = kind == "socks5" ? l10n("ProxySettings.Socks5")
     : kind == "mtp" ? l10n("ProxySettings.MTP")
     : kind == "web" ? l10n("ProxySettings.WEB")
     : l10n("ProxySettings.Disabled")
-
-func speechStatus(row) {
-    let status = row.downloading ? l10n("DataAndStorage.Speech.Status.Downloading")
-        : row.updating ? l10n("DataAndStorage.Speech.Status.UpdateAvailable")
-        : row.installed ? l10n("DataAndStorage.Speech.Status.Downloaded")
-        : l10n("DataAndStorage.Speech.Status.Available")
-    return row.size != "" ? status + " · " + row.size : status
-}
 
 on change(name) {
     if !loaded && (name == "data" || name == "speech") && data.ready && speech.ready {
@@ -54,156 +68,131 @@ on appear() {
 }
 on willAppear() {
     dataStorage.refreshUsage()
-    dataStorage.refreshSpeech()
+    transcription.refresh()
 }
+func usageIcon(id) = id == "storage" ? "icon.dataStorageUsage" : "icon.dataNetworkUsage"
+
 on resetConfirmed() { dataStorage.reset() }
-on confirmDeleteSpeechModels() { dataStorage.deleteSpeechModels() }
+on folderPicked(folder) { if folder.path != nil && folder.path != "" { dataStorage.setDownloadFolder(folder.path) } }
 
-component IconLink(id, icon, title, value) {
-    Row(id: id) {
-        RowIcon(name: icon)
-        RowTitle(text: title)
-        Spacer()
-        if value != "" {
-            RowValue(text: value).lineLimit(1).padding(leading: 16)
-        }
-        RowNext()
+on open(id) {
+    if groupedDownloads && sourceTitles[id] != nil {
+        if data.autoDownload { ui.open("settings.auto_download", ["sourceField": id, "choices": sourceChoices(id), "heading": sourceTitles[id]], "modal") }
+    } else if id == "folder" {
+        ui.pickFolder("folderPicked")
+    } else if id == "photo" || id == "video" || id == "file" {
+        if data.autoDownload { ui.open("settings.auto_download", ["category": id, "heading": id == "photo" ? "DataAndStorage.AutomaticDownload.Photo" : id == "video" ? "DataAndStorage.AutomaticDownload.Video" : "DataAndStorage.AutomaticDownload.Files"], "push") }
+    } else if id == "reset" {
+        if data.resetEnabled { ui.confirm("resetConfirmed", nil, l10n("DataAndStorage.Confirm.ResetSettings"), l10n("Modal.OK")) }
+    } else if id == "storage" {
+        ui.open("storage.usage", [:], "push")
+    } else if id == "network" {
+        ui.open("settings.network_usage", [:], "push")
+    } else if id == "transcription" {
+        ui.open("settings.transcription", [:], "push")
+    } else if id == "proxy" {
+        ui.open("proxy.list", [:], "push")
+    } else if id == "export" {
+        navigate.export()
+    }
+}
+on disabled(id) { }
+
+on toggleSource(id) {
+    if groupedDownloads && data.autoDownload && sourceTitles[id] != nil {
+        let choices = sourceChoices(id)
+        let next = !sourceEnabled(id)
+        if choices.photo != next { autoDownload.toggle("photo", id) }
+        if choices.video != next { autoDownload.toggle("video", id) }
+        if choices.file != next { autoDownload.toggle("file", id) }
+    }
+}
+on toggle(id) {
+    if id == "autoDownload" {
+        dataStorage.setAutoDownload(!data.autoDownload)
+    } else if id == "autoplayGifs" {
+        dataStorage.setAutoplayGifs(!data.autoplayGifs)
+    } else if id == "autoplayVideos" {
+        dataStorage.setAutoplayVideos(!data.autoplayVideos)
+    } else if id == "sensitive" {
+        setSensitive(!data.sensitive)
     }
 }
 
-component CategoryRow(id, title, desc, enabled) {
-    Row(id: id, height: 48, enabled: enabled) {
-        RowTitleDesc(title: title, desc: desc, enabled: enabled, descColor: "secondary").padding(trailing: 18)
-        Spacer()
-        RowNext()
+func verifyAgainText(outcome) = l10n("DataAndStorage.VerifyAgain.Error", dates.mediumDate(outcome.until, outcome.now, outcome.dates ?? locale.dates))
+
+func setSensitive(on) {
+    let outcome = await dataStorage.setSensitive(on, false)
+    if outcome.kind == "verifyAgain" { ui.toast(verifyAgainText(outcome)) }
+    else if outcome.kind == "verify" { ui.open("account.verifyage", ["country": outcome.country ?? ""], "modal") }
+    else if outcome.kind == "confirm" {
+        let confirmed = await ui.confirm(l10n("DataAndStorage.SensitiveContent.Confirm.Header"), l10n("DataAndStorage.SensitiveContent.Confirm.Text"), l10n("DataAndStorage.SensitiveContent.Confirm.Ok"))
+        if confirmed { await dataStorage.setSensitive(true, true) }
     }
 }
 
-component TableHeader(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, top: 4, bottom: 5, trailing: pageInset)
-}
 
-component TableFooter(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, top: 5, bottom: 0, trailing: pageInset)
-}
-
-component SpeechSwitch(title, on, id) {
-    Row(id: id) {
-        Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8)
-        Spacer()
-        RowSwitch(on: on)
-    }
-}
-
-SettingsScreen {
-    if loaded {
-        SectionGap()
-        Card {
-            IconLink(id: "storage", icon: "icon.dataStorageUsage", title: l10n("DataAndStorage.StorageUsage"), value: data.storage).onTap { dataStorage.open("storage") }
-            RowSeparator(inset: 34)
-            IconLink(id: "network", icon: "icon.dataNetworkUsage", title: l10n("DataAndStorage.NetworkUsage"), value: data.network).onTap { dataStorage.open("network") }
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("DataAndStorage.AutomaticDownload.Header"))
-        Card {
-            SwitchRow(title: l10n("DataAndStorage.AutomaticDownload"), on: data.autoDownload, id: "autoDownload").onTap { dataStorage.setAutoDownload(!data.autoDownload) }
-            RowSeparator()
-            CategoryRow(id: "photo", title: l10n("DataAndStorage.AutomaticDownload.Photo"), desc: categorySummary(data.photo), enabled: data.autoDownload).onTap { if data.autoDownload { dataStorage.openCategory("photo") } }
-            RowSeparator()
-            CategoryRow(id: "video", title: l10n("DataAndStorage.AutomaticDownload.Video"), desc: categorySummary(data.video), enabled: data.autoDownload).onTap { if data.autoDownload { dataStorage.openCategory("video") } }
-            RowSeparator()
-            CategoryRow(id: "file", title: l10n("DataAndStorage.AutomaticDownload.Files"), desc: categorySummary(data.file), enabled: data.autoDownload).onTap { if data.autoDownload { dataStorage.openCategory("file") } }
-            RowSeparator()
-            Row(id: "reset", enabled: data.resetEnabled) {
-                RowTitle(text: l10n("DataAndStorage.AutomaticDownload.Reset"), color: "accent", enabled: data.resetEnabled)
+SettingsPage(ready: loaded, table: true, sections: [
+    ["inset": 34, "rows": [
+        ["kind": "usage", "id": "storage", "title": l10n("DataAndStorage.StorageUsage"), "value": usageLabel(data.storage)],
+        ["kind": "usage", "id": "network", "title": l10n("DataAndStorage.NetworkUsage"), "value": usageLabel(data.network)]]],
+    ["gap": 16, "header": l10n("DataAndStorage.AutomaticDownload.Header"), "rows": [
+        ["kind": "switch", "id": "autoDownload", "title": l10n("DataAndStorage.AutomaticDownload"), "on": data.autoDownload],
+        ["kind": "source", "id": "privateChats", "hidden": !groupedDownloads],
+        ["kind": "source", "id": "groupChats", "hidden": !groupedDownloads],
+        ["kind": "source", "id": "channels", "hidden": !groupedDownloads],
+        ["kind": "category", "id": "photo", "title": l10n("DataAndStorage.AutomaticDownload.Photo"), "value": categorySummary(data.photo), "enabled": data.autoDownload],
+        ["kind": "category", "id": "video", "title": l10n("DataAndStorage.AutomaticDownload.Video"), "value": categorySummary(data.video), "enabled": data.autoDownload],
+        ["kind": "category", "id": "file", "title": l10n("DataAndStorage.AutomaticDownload.Files"), "value": categorySummary(data.file), "enabled": data.autoDownload],
+        ["kind": "reset", "id": "reset", "title": l10n("DataAndStorage.AutomaticDownload.Reset"), "enabled": data.resetEnabled]]],
+    ["rows": [
+        ["kind": "value", "id": "folder", "title": l10n("DataAndStorage.DownloadFolder"), "value": data.folder]]],
+    ["gap": 16, "header": l10n("DataAndStorage.Autoplay.Header"), "rows": [
+        ["kind": "switch", "id": "autoplayGifs", "title": l10n("DataAndStorage.Autoplay.GIFs"), "on": data.autoplayGifs],
+        ["kind": "switch", "id": "autoplayVideos", "title": l10n("DataAndStorage.Autoplay.Videos"), "on": data.autoplayVideos]]],
+    ["gap": 16, "header": l10n("PrivacySettings.ProxyHeader"), "rows": [
+        ["kind": "value", "id": "proxy", "title": l10n("PrivacySettings.UseProxy"), "value": proxyTitle(data.proxy)]]],
+    ["hidden": !data.canSensitive, "footer": l10n("DataAndStorage.SensitiveContent.Info"), "rows": [
+        ["kind": "switch", "id": "sensitive", "title": l10n("DataAndStorage.SensitiveContent"), "on": data.sensitive]]],
+    ["footer": l10n("ExportData.MenuRowInfo"), "rows": [
+        ["kind": "link", "id": "export", "title": l10n("ExportData.MenuRow")]]],
+    ["hidden": !speech.available, "rows": [
+        ["kind": "badge", "id": "transcription", "title": l10n("SpeechToText.Title")]]]
+]) {
+    slot row(r) {
+        if r.kind == "usage" {
+            Row(id: r.id) {
+                RowIcon(name: usageIcon(r.id))
+                RowTitle(text: r.title)
                 Spacer()
-            }.onTap { if data.resetEnabled { ui.confirm("resetConfirmed", nil, l10n("DataAndStorage.Confirm.ResetSettings"), l10n("Modal.OK")) } }
-        }
-        SectionGap()
-        Card {
-            Row(id: "folder") {
-                RowTitle(text: l10n("DataAndStorage.DownloadFolder"))
-                Spacer()
-                RowValue(text: data.folder).lineLimit(1).padding(leading: 16)
+                if r.value != "" { RowValue(text: r.value).lineLimit(1).padding(leading: 16) }
                 RowNext()
-            }.onTap { dataStorage.selectFolder() }
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("DataAndStorage.Autoplay.Header"))
-        Card {
-            SwitchRow(title: l10n("DataAndStorage.Autoplay.GIFs"), on: data.autoplayGifs, id: "autoplayGifs").onTap { dataStorage.setAutoplayGifs(!data.autoplayGifs) }
-            RowSeparator()
-            SwitchRow(title: l10n("DataAndStorage.Autoplay.Videos"), on: data.autoplayVideos, id: "autoplayVideos").onTap { dataStorage.setAutoplayVideos(!data.autoplayVideos) }
-        }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("PrivacySettings.ProxyHeader"))
-        Card {
-            Row(id: "proxy") {
-                RowTitle(text: l10n("PrivacySettings.UseProxy"))
+            }
+        } else if r.kind == "source" {
+            Row(id: r.id, enabled: data.autoDownload) {
+                RowIcon(name: "icon.notify." + r.id)
+                RowTitle(text: l10n(sourceTitles[r.id]), enabled: data.autoDownload)
                 Spacer()
-                RowValue(text: proxyTitle(data.proxy)).lineLimit(1).padding(leading: 16)
+                HStack(spacing: 0) {
+                    RowSwitch(on: data.autoDownload && sourceEnabled(r.id), enabled: data.autoDownload, controlled: true)
+                }.padding(leading: 12).frame(height: 39).id("toggle." + r.id).onTap { emit("toggleSource", r.id) }
+            }
+        } else if r.kind == "category" && groupedDownloads {
+            Row(id: r.id, enabled: r.enabled) {
+                RowTitle(text: r.title, enabled: r.enabled)
+                Spacer()
+                RowValue(text: r.value).padding(leading: 12).lineLimit(1)
+            }
+        } else if r.kind == "category" {
+            Row(id: r.id, height: 48, enabled: r.enabled) {
+                RowTitleDesc(title: r.title, desc: r.value, enabled: r.enabled, descColor: "secondary").padding(trailing: 18)
+                Spacer()
                 RowNext()
-            }.onTap { dataStorage.open("proxy") }
-        }
-        if data.canSensitive {
-            SectionGap()
-            Card { SwitchRow(title: l10n("DataAndStorage.SensitiveContent"), on: data.sensitive, id: "sensitive").onTap { dataStorage.setSensitive(!data.sensitive) } }
-            TableFooter(text: l10n("DataAndStorage.SensitiveContent.Info"))
-        }
-        if data.exportTitle != "" {
-            SectionGap()
-            Card { LinkRow(title: data.exportTitle, id: "export").onTap { dataStorage.open("export") } }
-            if data.exportInfo != "" {
-                TableFooter(text: data.exportInfo)
             }
-        }
-        if speech.available {
-            SectionGap()
-            Text(l10n("DataAndStorage.Speech.Header")).font(.caption).color(.listGray).padding(leading: headerInset, bottom: 5, trailing: pageInset)
-            Card {
-                SpeechSwitch(title: l10n("DataAndStorage.Speech.AutoDetect"), on: speech.autoDetect, id: "speechAutoDetect")
-                    .onTap { dataStorage.setSpeechAutoDetect(!speech.autoDetect) }
-                RowSeparator()
-                SpeechSwitch(title: l10n("DataAndStorage.Speech.TranscribeLocally"), on: speech.voice, id: "speechVoice")
-                    .onTap { dataStorage.setSpeechVoice(!speech.voice) }
-            }
-            SectionGap()
-            if count(speech.rows) > 0 {
-                Card {
-                    for row, index in speech.rows key row.id {
-                        if row.download {
-                            ActionRow(title: l10n("DataAndStorage.Speech.Download", row.name), id: row.id, color: "text")
-                                .onTap { dataStorage.downloadSpeechModel(row.language) }
-                        } else if speech.autoDetect {
-                            Row(id: row.id) {
-                                RowTitle(text: row.name)
-                                Spacer()
-                                RowValue(text: speechStatus(row)).lineLimit(1).padding(leading: 16)
-                            }.onTap {
-                                if !row.installed && !row.downloading { dataStorage.downloadSpeechModel(row.language) }
-                            }
-                        } else {
-                            SpeechSwitch(title: row.name + " · " + speechStatus(row), on: row.selected, id: row.id)
-                                .onTap {
-                                    if !row.selected || speech.canDeselect {
-                                        dataStorage.setSpeechLanguage(row.language, !row.selected)
-                                    }
-                                }
-                        }
-                        if index + 1 < count(speech.rows) { RowSeparator() }
-                    }
-                }
-            }
-            TableFooter(text: l10n("DataAndStorage.Speech.Footer"))
-            if speech.hasModels {
-                SectionGap()
-                Card {
-                    Row(id: "deleteSpeechModels") {
-                        Text(l10n("DataAndStorage.Speech.DeleteAll")).font(.body).color(.red).lineLimit(1).padding(bottom: 1)
-                        Spacer()
-                    }.onTap { ui.confirm("confirmDeleteSpeechModels", l10n("DataAndStorage.Speech.DeleteAll"), "", l10n("Alert.OK"), true) }
-                }
-            }
+        } else if r.kind == "reset" {
+            Row(id: r.id, enabled: r.enabled) { RowTitle(text: r.title, color: "accent", enabled: r.enabled); Spacer() }
+        } else {
+            Row(id: r.id) { RowTitle(text: r.title); Spacer(); TitleBadge(text: l10n("Badge.New")); RowNext(gap: 8) }
         }
     }
 }

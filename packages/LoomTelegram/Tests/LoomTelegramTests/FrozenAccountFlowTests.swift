@@ -1,6 +1,6 @@
 // Legacy behaviour (FrozenAccountController), each asserted below:
 // 1. The duck, title and the three options (violation, read-only, appeal with its deadline) (primary appeals).
-// 2. The accept button and Return run validateData: open freeze_appeal_url (default t.me/spambot) through the in-app link handler, then close (primary appeals).
+// 2. The accept button and Return run validateData: open freeze_appeal_url (default t.me/spambot) through the in-app link handler, then close (primary appeals, appeal link).
 // 3. The appeal link in the third option does the same; other links do nothing (appeal link).
 // 4. The close button closes without appealing (dismiss).
 // Changed on purpose: the deadline is freeze_until_date, as Telegram iOS's AccountFreezeInfoScreen shows it (legacy formatted freeze_since_date); without it the text has no date (appeal link).
@@ -13,22 +13,29 @@ final class FrozenAccountFlowTests: XCTestCase {
     private final class Calls {
         var actions: [String] = []
         var formatted: [Value] = []
+        var configKeys: [String] = []
     }
 
-    private func screen(deadline: Int, formatted: String = "", calls: Calls) throws -> LoomRuntime {
+    private func screen(deadline: Int, appealURL: Value = .null, formatted: String = "", calls: Calls) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("PasskeysUI/Sources/PasskeysUI/Loom/passkeys.frozenaccount.loom"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/passkeys.frozenaccount.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("frozenAccount.deadline") { _, _, update in
-            update(.int(deadline))
+        libraries.implementSource("account.config") { args, _, update in
+            let key = args.first?.asString ?? ""
+            calls.configKeys.append(key)
+            switch key {
+            case "freeze_until_date": update(deadline == 0 ? .null : .int(deadline))
+            case "freeze_appeal_url": update(appealURL)
+            default: update(.null)
+            }
             return {}
         }
-        libraries.implement("frozenAccount.formatDeadline") { args in
+        libraries.implement("app.fullDate") { args in
             calls.formatted.append(contentsOf: args)
             return .string(formatted)
         }
-        libraries.implementAction("frozenAccount.openAppeal") { _, _ in calls.actions.append("appeal") }
+        libraries.implementAction("navigate.url") { args, _ in calls.actions.append("url \(args.first?.asString ?? "")") }
         libraries.implementAction("ui.done") { args, _ in
             XCTAssertTrue(args.isEmpty)
             calls.actions.append("done")
@@ -68,21 +75,22 @@ final class FrozenAccountFlowTests: XCTestCase {
         XCTAssertEqual(try element("appeal-text", in: runtime).style.text, "Appeal via [@SpamBot](appeal) before \(deadline).")
         XCTAssertTrue(calls.actions.isEmpty)
         XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(calls.actions, ["appeal", "done"])
+        XCTAssertEqual(calls.actions, ["url https://t.me/spambot", "done"])
         XCTAssertTrue(calls.formatted.contains(.int(timestamp)))
         XCTAssertEqual(runtime.value(of: "deadline"), .int(timestamp))
+        XCTAssertEqual(Set(calls.configKeys), ["freeze_until_date", "freeze_appeal_url"])
     }
 
     func testAppealLinkWorksWithoutADeadline() throws {
         let calls = Calls()
-        let runtime = try screen(deadline: 0, calls: calls)
+        let runtime = try screen(deadline: 0, appealURL: .string("https://t.me/appealbot"), calls: calls)
         let text = try element("appeal-text", in: runtime)
         XCTAssertEqual(text.style.text, "Appeal via [@SpamBot](appeal) to prevent deletion.")
         let link = try XCTUnwrap(text.style.onLink)
         runtime.perform(action: link, on: text, arguments: [.string("other")])
         XCTAssertTrue(calls.actions.isEmpty)
         runtime.perform(action: link, on: text, arguments: [.string("appeal")])
-        XCTAssertEqual(calls.actions, ["appeal", "done"])
+        XCTAssertEqual(calls.actions, ["url https://t.me/appealbot", "done"])
         XCTAssertTrue(calls.formatted.isEmpty)
     }
 

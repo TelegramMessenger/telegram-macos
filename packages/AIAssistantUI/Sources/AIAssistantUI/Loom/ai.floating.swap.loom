@@ -1,0 +1,39 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+let seed = 12
+
+state swap = nil
+state generation = 0
+
+on run(value) {
+    swap = value
+    generation = generation + 1
+}
+
+func clampTo(value, limit) = min(max(value, 0), limit)
+
+ZStack(alignment: .topLeading) {
+    if swap != nil {
+        let x = clampTo(swap.x, swap.width)
+        let y = clampTo(swap.y, swap.height)
+        let reach = sqrt(pow(max(x, swap.width - x), 2) + pow(max(y, swap.height - y), 2))
+        let from = swap.forward ? seed : reach
+        let to = swap.forward ? reach : seed
+        let dx = x - swap.width / 2
+        let dy = y - swap.height / 2
+        let duration = swap.forward ? 0.6 : 0.5
+        let curve = swap.forward ? [0.22, 1, 0.36, 1] : [0.4, 0, 0.2, 1]
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(maskWidth: [from * 2, to * 2], maskHeight: [from * 2, to * 2], maskRadius: [from, to], maskX: [dx, dx], maskY: [dy, dy], maskCurve: "circular",
+                       opacity: swap.forward ? [0.7, 1] : [1, 0.7], duration: duration, curve: curve, restart: generation)
+            .id("ai.swap.front")
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(maskWidth: [from * 2, to * 2], maskHeight: [from * 2, to * 2], maskRadius: [from, to], maskX: [dx, dx], maskY: [dy, dy], maskCurve: "circular", maskInvert: true,
+                       opacity: swap.forward ? [1, 0.5] : [0.5, 1], duration: duration, curve: curve, restart: generation)
+            .id("ai.swap.back")
+    }
+}
+.hitThrough()
+.accessibility("", role: "none")

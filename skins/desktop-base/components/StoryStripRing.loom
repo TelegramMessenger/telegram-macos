@@ -1,0 +1,3 @@
+component StoryStripRing(total, unseen, active, close, live, loading, upload, progress, size) {
+    content
+}

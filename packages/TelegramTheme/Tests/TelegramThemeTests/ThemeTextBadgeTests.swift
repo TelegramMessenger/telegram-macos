@@ -1,0 +1,32 @@
+import AppKit
+import LoomUI
+import XCTest
+@testable import TelegramTheme
+
+final class ThemeTextBadgeTests: XCTestCase {
+    func testLabelsDetermineTheBitmapSizeAndKeepTheRimOutside() {
+        var palette = LoomTheme.light
+        palette.colors["badgeFill"] = NSColor.blue.cgColor
+        palette.colors["badgeInk"] = NSColor.red.cgColor
+        palette.colors["badgeRim"] = NSColor.black.cgColor
+        for scale: CGFloat in [1, 2] {
+            let space = CGColorSpaceCreateDeviceRGB()
+            let badge = TelegramThemeInk.badge
+            let fresh = badge.image(state: ["label": .string("NEW")], theme: palette, scale: scale, space: space)
+            let longer = badge.image(state: ["label": .string("NOUVEAU")], theme: palette, scale: scale, space: space)
+            XCTAssertEqual(fresh.height, Int(17 * scale))
+            XCTAssertGreaterThan(longer.width, fresh.width)
+            let warning = badge.image(state: ["label": .string("SCAM"), "kind": .string("warning")], theme: palette, scale: scale, space: space)
+            XCTAssertEqual(warning.height, Int(16 * scale))
+            for size in [7.0, 9.5, 11.0] {
+                func live(_ rim: Bool) -> CGImage {
+                    badge.image(state: ["kind": .string("live"), "fontSize": .double(size), "rim": .bool(rim)], theme: palette, scale: scale, space: space)
+                }
+                let plain = live(false)
+                let ring = live(true)
+                XCTAssertEqual(ring.width - plain.width, Int(4 * scale))
+                XCTAssertEqual(ring.height - plain.height, Int(4 * scale))
+            }
+        }
+    }
+}

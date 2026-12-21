@@ -1,0 +1,94 @@
+test "A link preview's menu offers position, size and removal" {
+    scenario("default")
+    tap("panel")
+    advance(25)
+    expectCall("ui.menu", args: [[
+        ["title": "Above the Message", "id": "link.above"],
+        ["title": "Below the Message", "id": "link.below", "icon": "menu_check_selected"],
+        ["separator": true],
+        ["title": "Larger Media", "id": "link.large"],
+        ["title": "Smaller Media", "id": "link.small", "icon": "menu_check_selected"],
+        ["separator": true],
+        ["title": "Remove Link Preview", "id": "link.remove", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+    expectEvent("partPick", args: ["", "link.large"], count: 1)
+}
+
+test "A link preview without a size choice offers only position and removal" {
+    scenario("linkPlain")
+    menu("panel")
+    expectCall("ui.menu", args: [[
+        ["title": "Above the Message", "id": "link.above", "icon": "menu_check_selected"],
+        ["title": "Below the Message", "id": "link.below"],
+        ["separator": true],
+        ["title": "Remove Link Preview", "id": "link.remove", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+}
+
+test "A forward's menu offers names, captions and another chat" {
+    scenario("forward")
+    menu("panel")
+    expectCall("ui.menu", args: [[
+        ["title": "Show Senders' Names", "id": "forward.showNames"],
+        ["title": "Hide Senders' Names", "id": "forward.hideNames", "icon": "menu_check_selected"],
+        ["separator": true],
+        ["title": "Show Captions", "id": "forward.showCaptions", "icon": "menu_check_selected"],
+        ["title": "Hide Captions", "id": "forward.hideCaptions"],
+        ["separator": true],
+        ["title": "Forward to Another Chat", "id": "forward.another", "icon": "menu_replace"]
+    ]], count: 1)
+}
+
+test "A protected forward without captions offers only the names" {
+    scenario("forwardProtected")
+    menu("panel")
+    expectCall("ui.menu", args: [[
+        ["title": "Show Senders' Names", "id": "forward.showNames", "icon": "menu_check_selected"],
+        ["title": "Hide Senders' Names", "id": "forward.hideNames"],
+        ["separator": true]
+    ]], count: 1)
+}
+
+test "An edited message with added media can move its caption or drop the media" {
+    scenario("edit")
+    menu("panel")
+    expectCall("ui.menu", args: [[
+        ["title": "Move Caption Down", "id": "edit.invert", "icon": "menu_sort_down"],
+        ["title": "Remove Media", "id": "edit.removeMedia", "icon": "menu_clear_history"]
+    ]], count: 1)
+}
+
+test "A reply's click scrolls and its menu replies in another chat" {
+    scenario("reply")
+    tap("panel")
+    expectEvent("partTap", count: 1)
+    expectCall("ui.menu", count: 0)
+    menu("panel")
+    expectCall("ui.menu", args: [[["title": "Reply in Another Chat", "id": "reply.another", "icon": "menu_replace"]]], count: 1)
+}
+
+test "A panel without a menu shows an empty one" {
+    scenario("none")
+    menu("panel")
+    expectCall("ui.menu", args: [[]], count: 1)
+}
+
+test "Accessory preview places measured spans, poll and quote in the same row" {
+    set(acc: accessoryContent(["left": 8, "media": 34, "cutout": 3, "lineY": 1, "headerH": 17, "messageH": 15.5,
+        "poll": "p", "pollW": 12, "pollH": 12, "scale": 2, "width": 200, "quoteW": 10, "title": "Reply", "text": "Hello"]))
+    expect(acc.headerX == 52 && acc.headerY == 3 && acc.messageX == 37 && acc.messageY == 20)
+    expect(acc.pollX == 52 && acc.pollY == 22.5 && acc.quoteX == 198 && acc.label == "Reply. Hello")
+    expect(accessoryProgress(0).kind == "radial" && accessoryProgress(0.5).value == 0.5)
+    expect(accessoryProgress("loading").kind == "loading" && accessoryProgress(nil) == nil)
+}
+
+test "The preview stripe keeps the quote palette and dash phase" {
+    scenario("stripe")
+    expect(accessoryStripe(acc.content).dash == 6 && accessoryStripe(acc.content).offset == 0)
+    expect(accessoryStripe(acc.content).third == "#a175eb")
+    expect(accessoryStripe(["main": "accent"]).base == "accent" && accessoryStripe(["main": "accent"]).second == nil)
+    expect(accessoryStripe(["main": "accent", "second": "text"]).offset == 5)
+    expect(accessoryStripe(["main": "accent", "second": "text", "secondaryAlpha": 0.2]).offset == -4)
+    expect(accessoryStripe([...acc.content, "secondaryAlpha": 0.2]).offset == -2)
+    expect(accessoryStripe([...acc.content, "secondaryAlpha": 0.2]).second == "accent")
+}

@@ -8,6 +8,8 @@ meta fixedHeight = 584
 import modelViewer
 
 state title = ""
+state sizeText = ""
+state format = nil
 state canOpen = false
 state canFinder = false
 state canSave = false
@@ -56,9 +58,7 @@ on tool(id) {
 }
 
 component ToolButton(id, symbol, label, active = false, enabled = true) {
-    ZStack {
-        Image(symbol).frame(width: 20, height: 20).contentMode("center").color(active ? .accent : .text)
-    }.frame(width: 36, height: 36).background(active ? "accent@0.15" : "track@0.35").cornerRadius(10)
+    ModelToolGlyph(symbol: symbol, active: active)
         .pressScale(0.95).disabled(!enabled).id("tool." + id)
         .accessibility(label, role: "button", help: label)
         .onTap { emit("tool", id) }
@@ -66,8 +66,8 @@ component ToolButton(id, symbol, label, active = false, enabled = true) {
 
 component InfoLine(title, value) {
     HStack(spacing: 0) {
-        Text(title + ": ").font(size: 12).color(.secondary).lineLimit(1)
-        Text(value).font(size: 12).lineLimit(1)
+        Label(text: title + ": ", role: .callout, tone: .secondary).lineLimit(1)
+        Label(text: value, role: .callout).lineLimit(1)
     }
 }
 
@@ -97,25 +97,24 @@ ZStack(alignment: .topLeading) {
     if status != "loaded" {
         VStack {
             Spacer()
-            Text(l10n(status == "failed" ? "Model.ViewerModalController.DisplayFailed" : "Model.ViewerModalController.Loading"))
-                .font(size: 13).color(.secondary).textAlign(.center).id("status")
+            Label(text: l10n(status == "failed" ? "Model.ViewerModalController.DisplayFailed" : "Model.ViewerModalController.Loading"), role: .secondary)
+                .textAlign(.center).id("status")
             Spacer()
         }.padding(h: 30, bottom: 60).fillWidth().fillHeight().zIndex(1)
     }
     if showsInfo {
-        VStack(spacing: 2, alignment: .leading) {
-            Text(title).font(size: 13, weight: .medium).lineLimit(1)
-            let info = modelViewer.info(stats)
-            InfoLine(title: l10n("Model.ViewerModalController.Size"), value: info.size)
-            if info.format != nil {
-                InfoLine(title: l10n("Model.ViewerModalController.Format"), value: upper(info.format))
+        ModelDetailsPanel {
+            Label(text: title, role: .headline).lineLimit(1)
+            InfoLine(title: l10n("Model.ViewerModalController.Size"), value: sizeText)
+            if format != nil {
+                InfoLine(title: l10n("Model.ViewerModalController.Format"), value: upper(format))
             }
-            if info.dimensions != nil {
+            if stats != nil && stats.dimensions != nil {
                 InfoLine(title: l10n("Model.ViewerModalController.Vertices"), value: modelCount(stats.vertices))
                 InfoLine(title: l10n("Model.ViewerModalController.Triangles"), value: modelCount(stats.triangles))
                 InfoLine(title: l10n("Model.ViewerModalController.Meshes"), value: modelCount(stats.meshes))
-                InfoLine(title: l10n("Model.ViewerModalController.Dimensions"), value: join(info.dimensions, " × "))
+                InfoLine(title: l10n("Model.ViewerModalController.Dimensions"), value: join(stats.dimensions, " × "))
             }
-        }.padding(h: 12, v: 10).frame(maxWidth: 284).background("card@0.85").cornerRadius(10).margin(leading: 16, top: 12).zIndex(1).id("info")
+        }.margin(leading: 16, top: 12).zIndex(1).id("info")
     }
 }.fillWidth().fillHeight()

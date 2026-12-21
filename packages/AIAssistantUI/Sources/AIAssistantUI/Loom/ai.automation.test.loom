@@ -1,0 +1,21 @@
+test "pause and delete rows reach their calls" {
+    expect(heading == "AIAssistant.AutomationController.Automation")
+    tap("pause")
+    expectCall("ai.setAutomationPaused", args: ["pauseResult", 4, true], count: 1)
+    handle("pauseResult", args: ["", true])
+    set(paused: true)
+    expect(!element("next-run").exists)
+    tap("delete")
+    expectCall("ui.confirm", count: 1)
+    handle("deleteConfirmed")
+    expectCall("ai.deleteAutomation", args: ["deleteResult", 4], count: 1)
+}
+
+test "a watch without text hides its sections" {
+    scenario("watch")
+    handle("appear")
+    expect(heading == "AIAssistant.AutomationController.Watch")
+    expect(!element("instructions").exists)
+    expect(!element("last-run").exists)
+    expect(element("repeats").exists)
+}

@@ -1,7 +1,5 @@
-import Cocoa
-import TGUIKit
+import QuartzCore
 import TelegramTheme
-import Localization
 import LoomCore
 import LoomUI
 
@@ -10,25 +8,25 @@ struct NewsShimmerMetrics {
     let lineHeight: CGFloat
     let nameWidth: CGFloat
     let rowHeight: CGFloat
+    let layout: NewsRowMeasurement.Geometry
 
     init() {
-        let name = NSAttributedString(string: "Channel Name News", attributes: [.font: NSFont.medium(.text)])
-        let body = NSAttributedString(string: "A\nA\nA", attributes: [.font: NSFont.normal(theme.fontSize)])
-        let nameSize = TextSystem.shapeAttributedText(name, maxWidth: .greatestFiniteMagnitude, alignment: .leading, lineLimit: 1)?.size ?? .zero
-        let bodySize = TextSystem.shapeAttributedText(body, maxWidth: .greatestFiniteMagnitude, alignment: .leading, lineLimit: 3)?.size ?? .zero
+        let nameSize = LoomCoreTextBackend.Label("Channel Name News", font: .medium(.text)).layout(width: .greatestFiniteMagnitude, lineLimit: 1)?.size ?? .zero
+        let bodySize = LoomCoreTextBackend.Label("A\nA\nA", font: .normal(theme.fontSize)).layout(width: .greatestFiniteMagnitude, lineLimit: 3)?.size ?? .zero
 
         self.headerHeight = max(NewsPostRowItem.avatarSize, nameSize.height)
         self.lineHeight = bodySize.height / 3
         self.nameWidth = nameSize.width
-        self.rowHeight = headerHeight + 4 + bodySize.height + NewsPostRowItem.verticalInset * 2
+        layout = NewsRowMeasurement.compactLayout(header: headerHeight, line: lineHeight)
+        self.rowHeight = NewsRowMeasurement.compactHeight(header: headerHeight, body: bodySize.height, hasFile: false, thumbnail: false, layout: layout)
     }
 
     func skeleton(width: CGFloat, height: CGFloat) -> Value {
         return .record([
             "width": .double(Double(width)),
             "height": .double(Double(height)),
-            "inset": .double(Double(NewsPostRowItem.horizontalInset)),
-            "top": .double(Double(NewsPostRowItem.verticalInset)),
+            "inset": .double(Double(layout.inset)),
+            "top": .double(Double(layout.padding)),
             "avatar": .double(Double(NewsPostRowItem.avatarSize)),
             "header": .double(Double(headerHeight)),
             "line": .double(Double(lineHeight)),
@@ -49,14 +47,7 @@ final class NewsShimmerRowItem: NewsRow {
         super.init(initialSize, stableId: stableId)
     }
 
-    private var rowHeight: CGFloat {
-        return metrics.rowHeight
-    }
-
     override var height: CGFloat {
-        if fills {
-            return max(hostedRemainingHeight ?? initialSize.height, rowHeight)
-        }
-        return rowHeight
+        fills ? NewsRowMeasurement.shimmerHeight(row: metrics.rowHeight, available: hostedRemainingHeight ?? initialSize.height) : metrics.rowHeight
     }
 }

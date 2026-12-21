@@ -1,7 +1,5 @@
-import Foundation
-import IdentifiedEquatable
+import Strings
 import Postbox
-import TelegramCore
 import TelegramUtils
 
 public enum ChatHistoryEntryId : Hashable, ValueEquatable {
@@ -79,9 +77,9 @@ public enum ChatHistoryEntryId : Hashable, ValueEquatable {
             } else {
                 return false
             }
-        case let .mediaId(id, entryId):
-            if case .mediaId(id, entryId) = rhs {
-                return true
+        case let .mediaId(id, lhsMessage):
+            if case let .mediaId(rhsId, rhsMessage) = rhs {
+                return id == rhsId && lhsMessage.stableId == rhsMessage.stableId
             } else {
                 return false
             }

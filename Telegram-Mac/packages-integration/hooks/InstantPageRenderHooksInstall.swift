@@ -1,4 +1,3 @@
-import Cocoa
 import SwiftMath
 import InstantPageRendering
 import RichTextEditorViews
@@ -23,7 +22,5 @@ func installInstantPageRenderHooks() {
             return nil
         }
         return InstantPageMathRenderResult(image: rendered.image, size: rendered.size, width: rendered.width, ascent: rendered.ascent, descent: rendered.descent)
-    }, detectLinks: { attributedString in
-        attributedString.detectLinks(type: [.Links], context: nil, openInfo: { _, _, _, _ in }, hashtag: nil, command: nil, applyProxy: nil, dotInMention: false)
     }))
 }

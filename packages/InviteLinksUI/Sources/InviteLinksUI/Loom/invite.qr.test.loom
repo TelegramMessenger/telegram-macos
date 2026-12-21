@@ -1,0 +1,20 @@
+test "share sends the QR with the logo and the link, then closes" {
+    set(link: "https://t.me/+qr")
+    handle("primary")
+    expectCall("app.shareImage", args: ["qr:logo:https://t.me/+qr", 768, 768, "https://t.me/+qr"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "save keeps the sheet open" {
+    set(link: "https://t.me/+qr")
+    handle("picked", args: ["saveImage"])
+    expectCall("app.saveImage", args: ["qr:logo:https://t.me/+qr", 768, 768, "qr-code.png"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "copy link copies the text" {
+    set(link: "https://t.me/+qr")
+    handle("picked", args: ["copyLink"])
+    expectCall("ui.copy", count: 1)
+    expectCall("ui.done", count: 0)
+}

@@ -8,11 +8,6 @@ public enum TelegramReadDelivery: String, Equatable {
     case sync
 }
 
-public enum TelegramReadInvocationKind: String, Equatable {
-    case source
-    case async
-}
-
 public struct TelegramReadPermission: RawRepresentable, Hashable {
     public let rawValue: String
 
@@ -55,44 +50,53 @@ extension TelegramReadSource {
     public var once: Bool { delivery == .once || delivery == .sync }
     public var supportsAsync: Bool { delivery != .live }
     public var isEventStream: Bool { TelegramEventKind(source: self) != nil }
-    public var preferredInvocationKind: TelegramReadInvocationKind {
-        supportsAsync ? .async : .source
-    }
 }
 
 public enum TelegramReadLibrary {
+    private static func readFunction(_ source: TelegramReadSource, kind: LoomFunction.Kind) -> LoomFunction {
+        let parameters = source.parameters
+        let names: [String] = parameters.map { $0.name }
+        let types: [String] = parameters.map { $0.displayType }
+        let optional: Int = parameters.reversed().prefix(while: { $0.omittable }).count
+        let example: String = kind == .source ? source.exampleSnippet : source.asyncExampleSnippet
+        return LoomFunction(source.rawValue, names,
+                            parameterTypes: types,
+                            optional: optional,
+                            kind: kind, access: .user,
+                            returnType: source.returnTypeName,
+                            permission: source.permission.rawValue,
+                            example: example,
+                            summary: source.summary)
+    }
+
+    private static func writeFunction(_ op: TelegramWriteOperation) -> LoomFunction {
+        let parameters = op.parameters
+        let names: [String] = parameters.map { $0.name }
+        let types: [String] = parameters.map { $0.displayType }
+        let optional: Int = parameters.reversed().prefix(while: { $0.omittable }).count
+        let permission: String? = op == .undo ? nil : op.permission.rawValue
+        return LoomFunction(op.rawValue, names,
+                            parameterTypes: types,
+                            optional: optional,
+                            kind: .async, access: .user, returnType: "TelegramWriteResult",
+                            permission: permission, summary: op.summary)
+    }
+
     public static let declaration: LoomLibrary = {
-        let readFunctions = TelegramReadSource.allCases.map { source in
-            LoomFunction(source.rawValue, source.parameters.map(\.name),
-                         parameterTypes: source.parameters.map(\.displayType),
-                         optional: source.parameters.reversed().prefix(while: \.omittable).count,
-                         kind: .source, access: .user,
-                         returnType: source.returnTypeName,
-                         permission: source.permission.rawValue,
-                         example: source.exampleSnippet,
-                         summary: source.summary)
+        var readFunctions: [LoomFunction] = []
+        for kind in [LoomFunction.Kind.source, LoomFunction.Kind.async] {
+            for source in TelegramReadSource.allCases where kind == .source || source.supportsAsync {
+                readFunctions.append(readFunction(source, kind: kind))
+            }
         }
-        let asyncReadFunctions = TelegramReadSource.allCases.filter(\.supportsAsync).map { source in
-            LoomFunction(source.rawValue, source.parameters.map(\.name),
-                         parameterTypes: source.parameters.map(\.displayType),
-                         optional: source.parameters.reversed().prefix(while: \.omittable).count,
-                         kind: .async, access: .user,
-                         returnType: source.returnTypeName,
-                         permission: source.permission.rawValue,
-                         example: source.asyncExampleSnippet,
-                         summary: source.summary)
-        }
-        let writeFunctions = TelegramWriteOperation.allCases.map { op in
-            LoomFunction(op.rawValue, op.parameters.map(\.name),
-                         parameterTypes: op.parameters.map(\.displayType),
-                         optional: op.parameters.reversed().prefix(while: \.omittable).count,
-                         kind: .async, access: .user, returnType: "TelegramWriteResult",
-                         permission: op == .undo ? nil : op.permission.rawValue, summary: op.summary)
+        var writeFunctions: [LoomFunction] = []
+        for op in TelegramWriteOperation.allCases {
+            writeFunctions.append(writeFunction(op))
         }
         return LoomLibrary(
             name: "telegram",
             summary: "TelegramEngine reads, live event streams, power queries, and app-confirmed writes.",
-            functions: readFunctions + asyncReadFunctions + writeFunctions
+            functions: readFunctions + writeFunctions
         )
     }()
 
@@ -125,14 +129,6 @@ public enum TelegramReadLibrary {
         return false
     }
 
-    public static var liveSources: [TelegramReadSource] {
-        TelegramReadSource.allCases.filter(\.isLive)
-    }
-
-    public static var asyncEligibleSources: [TelegramReadSource] {
-        TelegramReadSource.allCases.filter(\.supportsAsync)
-    }
-
     public static func make(backend: any TelegramReadBackend, grants: Set<TelegramReadPermission> = [],
                             limits: TelegramReadLimits = TelegramReadLimits()) -> LoomLibraries {
         make(backend: backend, grants: grants, limits: limits, now: { ProcessInfo.processInfo.systemUptime })
@@ -140,24 +136,7 @@ public enum TelegramReadLibrary {
 
     static func make(backend: any TelegramReadBackend, grants: Set<TelegramReadPermission>, limits: TelegramReadLimits,
                      now: @escaping () -> TimeInterval) -> LoomLibraries {
-        make(
-            backend: backend,
-            writeBackend: nil,
-            confirmer: nil,
-            eventBus: nil,
-            sharedHub: nil,
-            memoryTracker: nil,
-            journal: TelegramWriteJournal(),
-            pluginId: "app.document",
-            pluginName: "Loom Document",
-            isBackground: false,
-            visibility: { TelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) },
-            grants: grants,
-            limits: limits,
-            eventLimits: TelegramEventLimits.appDefault,
-            writeLimits: TelegramWriteLimits(),
-            now: now
-        )
+        make(backend: backend, grants: grants, limits: limits, eventLimits: .appDefault, now: now)
     }
 
     public static func make(
@@ -253,14 +232,13 @@ public enum TelegramReadLibrary {
                 let paged = source.isPaged
                 let guardedEmit: (Value) -> Void = { raw in
                     let value = paged ? TelegramReadPaging.normalized(raw) : raw
-                    if let tracker = effectiveTracker,
-                       value != .null,
-                       value != TelegramReadVisibility.suspended,
-                       value != TelegramReadVisibility.invalidated,
-                       value != TelegramReadVisibility.cleared,
-                       !tracker.admit(slotId: slotId, value: value, operation: source.rawValue) {
-                        reportReadError(call, source: source, reason: "memoryCapExceeded")
-                        return
+                    if let tracker = effectiveTracker {
+                        if value == .null || value == TelegramReadVisibility.suspended || value == TelegramReadVisibility.cleared {
+                            tracker.release(slotId: slotId)
+                        } else if value != TelegramReadVisibility.invalidated && !tracker.admit(slotId: slotId, value: value, operation: source.rawValue) {
+                            reportReadError(call, source: source, reason: "memoryCapExceeded")
+                            return
+                        }
                     }
                     emit(value)
                 }
@@ -285,10 +263,11 @@ public enum TelegramReadLibrary {
                     }
                 }
 
+                let acceptsDeltas = call.trust == .app && effectiveTracker == nil
                 let read = TelegramReadSubscription(
                     emit: guardedEmit,
                     applyListOps: { field, ops in
-                        call.trust == .app && effectiveTracker == nil && call.applyListOps(field: field, ops)
+                        acceptsDeltas && call.applyListOps(field: field, ops)
                     },
                     release: releaseSlot,
                     delivery: source.delivery,
@@ -303,6 +282,7 @@ public enum TelegramReadLibrary {
                         arguments: arguments,
                         visibilityScope: scope,
                         backend: backend,
+                        automaticDeltas: acceptsDeltas,
                         onSnapshot: read.publish,
                         onDelta: read.publishDelta,
                         onComplete: read.finish
@@ -356,23 +336,20 @@ public enum TelegramReadLibrary {
                         call.fail(TelegramAPIError(.rateLimited, operation: source.rawValue).value)
                         return
                     }
-                    let slotId = UUID()
-                    let releaseSlot: () -> Void = {
-                        effectiveTracker?.release(slotId: slotId)
-                        budget.release()
-                    }
                     let request = TelegramReadOnceRequest(
                         progressive: source.delivery == .progressive,
-                        release: releaseSlot,
+                        release: budget.release,
                         completion: { raw in
                             guard !call.isCancelled else { return }
                             let value = source.isPaged ? TelegramReadPaging.normalized(raw) : raw
-                            if let tracker = effectiveTracker,
-                               value != .null,
-                               !tracker.admit(slotId: slotId, value: value, operation: source.rawValue) {
-                                reportReadError(call, source: source, reason: "memoryCapExceeded")
-                                call.fail(TelegramAPIError(.memoryCapExceeded, operation: source.rawValue).value)
-                                return
+                            if let tracker = effectiveTracker, value != .null {
+                                let slotId = UUID()
+                                guard tracker.admit(slotId: slotId, value: value, operation: source.rawValue) else {
+                                    reportReadError(call, source: source, reason: "memoryCapExceeded")
+                                    call.fail(TelegramAPIError(.memoryCapExceeded, operation: source.rawValue).value)
+                                    return
+                                }
+                                tracker.release(slotId: slotId)
                             }
                             call.reply(value)
                         }
@@ -396,85 +373,6 @@ public enum TelegramReadLibrary {
         }
 
         return library
-    }
-
-    @discardableResult
-    public static func fetchOnce(
-        _ source: TelegramReadSource, values: [Value] = [], backend: any TelegramReadBackend,
-        trust: LoomTrust = .app, grants: Set<TelegramReadPermission> = [],
-        limits: TelegramReadLimits = TelegramReadLimits(), completion: @escaping (Value) -> Void
-    ) -> () -> Void {
-        fetchOnce(source, values: values, backend: backend, trust: trust, grants: grants,
-                  limits: limits, now: { ProcessInfo.processInfo.systemUptime }, completion: completion)
-    }
-
-    @discardableResult
-    static func fetchOnce(
-        _ source: TelegramReadSource, values: [Value], backend: any TelegramReadBackend,
-        trust: LoomTrust, grants: Set<TelegramReadPermission>, limits: TelegramReadLimits,
-        now: @escaping () -> TimeInterval, completion: @escaping (Value) -> Void
-    ) -> () -> Void {
-        guard trust == .app || (trust == .user && grants.contains(source.permission)) else {
-            completion(.null)
-            return {}
-        }
-        let budget = TelegramReadBudget(limits: limits, now: now)
-        guard let arguments = TelegramReadArguments(source.parameters, values), budget.acquire() == .acquired else {
-            completion(.null)
-            return {}
-        }
-        let paged = source.isPaged
-        let request = TelegramReadOnceRequest(
-            progressive: source.delivery == .progressive, release: budget.release,
-            completion: { completion(paged ? TelegramReadPaging.normalized($0) : $0) }
-        )
-        request.attach(backend.start(source, arguments: arguments, emit: request.publish, complete: request.finish))
-        return request.cancel
-    }
-
-    @available(macOS 10.15, *)
-    public static func fetchOnce(
-        _ source: TelegramReadSource, values: [Value] = [], backend: any TelegramReadBackend,
-        trust: LoomTrust = .app, grants: Set<TelegramReadPermission> = [],
-        limits: TelegramReadLimits = TelegramReadLimits()
-    ) async -> Value {
-        let holder = TelegramReadCancelHolder()
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                let cancel = fetchOnce(source, values: values, backend: backend, trust: trust, grants: grants, limits: limits) { value in
-                    continuation.resume(returning: value)
-                }
-                holder.set(cancel)
-            }
-        } onCancel: {
-            holder.cancel()
-        }
-    }
-}
-
-private final class TelegramReadCancelHolder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cancelled = false
-    private var cancelAction: (() -> Void)?
-
-    func set(_ cancel: @escaping () -> Void) {
-        lock.lock()
-        if cancelled {
-            lock.unlock()
-            cancel()
-            return
-        }
-        cancelAction = cancel
-        lock.unlock()
-    }
-
-    func cancel() {
-        lock.lock()
-        cancelled = true
-        let action = cancelAction
-        cancelAction = nil
-        lock.unlock()
-        action?()
     }
 }
 
@@ -726,17 +624,11 @@ private final class TelegramReadSubscription {
             }
             return
         }
-        let time = now()
-        updateCredits = min(
-            Double(limits.updateBurst),
-            updateCredits + max(0, time - lastUpdateTime) * limits.updatesPerSecond
-        )
-        lastUpdateTime = time
-        if updateCredits >= 1 {
+        if refillUpdateCredits() >= 1 {
             updateCredits -= 1
             lock.unlock()
             if !apply(delta.field, delta.ops), let fallback = delta.fallbackSnapshot {
-                publish(fallback())
+                publish(fallback(), admitted: true)
             }
             return
         }
@@ -747,6 +639,10 @@ private final class TelegramReadSubscription {
     }
 
     func publish(_ value: Value) {
+        publish(value, admitted: false)
+    }
+
+    private func publish(_ value: Value, admitted: Bool) {
         lock.lock()
         guard let emit else {
             lock.unlock()
@@ -771,14 +667,8 @@ private final class TelegramReadSubscription {
             close(emitEmpty: false)
             return
         }
-        if delivery == .live && !suspended && !cleared {
-            let time = now()
-            updateCredits = min(
-                Double(limits.updateBurst),
-                updateCredits + max(0, time - lastUpdateTime) * limits.updatesPerSecond
-            )
-            lastUpdateTime = time
-            if updateCredits >= 1 && pendingWork == nil {
+        if delivery == .live && !suspended && !cleared && !admitted {
+            if refillUpdateCredits() >= 1 && pendingWork == nil {
                 updateCredits -= 1
                 hasEmittedSnapshot = true
                 emit(value)
@@ -817,14 +707,16 @@ private final class TelegramReadSubscription {
         guard generation == nil || generation == updateGeneration,
               let emit, let value = pendingValue else { return }
         discardPending()
-        let time = now()
-        updateCredits = max(
-            0,
-            min(Double(limits.updateBurst), updateCredits + max(0, time - lastUpdateTime) * limits.updatesPerSecond) - 1
-        )
-        lastUpdateTime = time
+        updateCredits = max(0, refillUpdateCredits() - 1)
         hasEmittedSnapshot = true
         emit(value)
+    }
+
+    private func refillUpdateCredits() -> Double {
+        let time = now()
+        updateCredits = min(Double(limits.updateBurst), updateCredits + max(0, time - lastUpdateTime) * limits.updatesPerSecond)
+        lastUpdateTime = time
+        return updateCredits
     }
 
     private func discardPending() {

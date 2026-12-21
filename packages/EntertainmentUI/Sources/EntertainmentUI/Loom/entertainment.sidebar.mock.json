@@ -1,0 +1,8 @@
+{
+  "width": 360,
+  "height": 480,
+  "scenarios": {
+    "mounted": {"state": {"mounted": true}},
+    "legacy": {"state": {"mounted": true, "macOS26": false}}
+  }
+}

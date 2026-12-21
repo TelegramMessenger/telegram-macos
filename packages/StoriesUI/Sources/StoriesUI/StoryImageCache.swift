@@ -1,10 +1,10 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomUI
 import TelegramTheme
 import Postbox
 import SwiftSignalKit
 
-private let storyImageCache = ScopedImageCache(countLimit: 8, byteLimit: 20 * 1024 * 1024, idleTimeout: 60, closedScopeGrace: 0, volatileAfter: 30)
+private let storyImageCache = LoomScopedImageCache(countLimit: 8, byteLimit: 20 * 1024 * 1024, idleTimeout: 60, closedScopeGrace: 0, volatileAfter: 30)
 
 private func storyImageCacheKey(media: Media, arguments: TransformImageArguments, scale: CGFloat, highQuality: Bool) -> Int {
     var hasher = Hasher()
@@ -15,10 +15,10 @@ private func storyImageCacheKey(media: Media, arguments: TransformImageArguments
 
 func cachedStoryMedia(media: Media, arguments: TransformImageArguments, scale: CGFloat) -> Signal<TransformImageResult?, NoError> {
     if let value = storyImageCache.image(forKey: storyImageCacheKey(media: media, arguments: arguments, scale: scale, highQuality: true)) {
-        return .single(TransformImageResult(value.0, true, value.1))
+        return .single(TransformImageResult(value.0, true))
     }
     if let value = storyImageCache.image(forKey: storyImageCacheKey(media: media, arguments: arguments, scale: scale, highQuality: false)) {
-        return .single(TransformImageResult(value.0, false, value.1))
+        return .single(TransformImageResult(value.0, false))
     }
     return .single(nil)
 }
@@ -27,7 +27,7 @@ func cacheStoryMedia(_ result: TransformImageResult, media: Media, arguments: Tr
     guard let image = result.image else {
         return
     }
-    storyImageCache.setImage(image, sampleBuffer: result.sampleBuffer, forKey: storyImageCacheKey(media: media, arguments: arguments, scale: scale, highQuality: result.highQuality))
+    storyImageCache.setImage(image, sampleBuffer: nil, forKey: storyImageCacheKey(media: media, arguments: arguments, scale: scale, highQuality: result.highQuality))
     if result.highQuality {
         storyImageCache.removeImage(forKey: storyImageCacheKey(media: media, arguments: arguments, scale: scale, highQuality: false))
     }

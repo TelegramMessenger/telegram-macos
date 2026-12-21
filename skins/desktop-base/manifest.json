@@ -1,0 +1,13 @@
+{
+  "formatVersion": 2,
+  "id": "desktop-base",
+  "name": "Desktop",
+  "author": "Telegram",
+  "platform": "macos",
+  "version": "1.0.0",
+  "abstract": true,
+  "minimumBuild": 0,
+  "maximumBuild": 99999999,
+  "minimumLoom": 9,
+  "maximumLoom": 10
+}

@@ -1,0 +1,3 @@
+component GiftMessageBubble(body, messageBubblePath) {
+    Path(messageBubblePath).fill("#ffffff26").id("messageBubble").frame(width: body.bubbleWidth, height: body.bubbleHeight).accessibility(role: "none")
+}

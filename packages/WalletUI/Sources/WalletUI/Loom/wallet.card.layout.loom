@@ -1,0 +1,10 @@
+func gramX(widthScale, contentScale) = 20 * widthScale - contentScale
+func gramY(widthScale, contentScale) = 94 * widthScale - gramSide(contentScale) / 2 - 3 * contentScale
+func gramSide(contentScale) = 30 * contentScale
+func gramIcon(widthScale, contentScale) = [gramX(widthScale, contentScale), gramY(widthScale, contentScale), gramSide(contentScale), gramSide(contentScale)]
+func centerOf(box) = [box[0] + box[2] / 2, box[1] + box[3] / 2]
+func diamondGeometry(widthScale, contentScale, gram) {
+    let center = centerOf(gram)
+    let side = 96 * contentScale
+    return ["gram": gram, "diamond": [center[0] - side / 2, center[1] - side / 2, side, side], "width": 26 * 1.09 * 0.8 * contentScale, "leftInset": center[0] - 14 * contentScale, "balanceX": 20 * widthScale + 33.25 * contentScale]
+}

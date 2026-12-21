@@ -1,0 +1,80 @@
+test "boost stats computes premium percentage, prepaid artwork and anonymous months" {
+    set(data: [
+        "status": [
+            "level": 3, "boosts": 15, "current": 10, "next": 25,
+            "premiumValue": 42, "premiumTotal": 200,
+            "levelLabelWidth": 43
+        ],
+        "prepaid": [
+            ["id": "101", "quantity": 3, "months": 6],
+            ["id": "102", "quantity": 5, "months": 12],
+            ["id": "103", "quantity": 10, "stars": 1000, "boosts": 4]
+        ],
+        "boosters": [
+            ["id": "b1", "date": 1700000000, "expiresAt": 1707776000, "expires": 1716206400, "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": false],
+            ["id": "b2", "date": 1700000000, "expiresAt": 1715552000, "expires": 1724155200, "multiplier": 2, "giveaway": false, "gift": true, "unclaimed": true, "slug": "abc"],
+            ["id": "b3", "date": 1700000000, "expiresAt": 1731104000, "expires": 1732104000, "multiplier": 3, "giveaway": false, "gift": false, "unclaimed": false],
+            ["id": "b4", "stars": 500, "expires": 1734696000, "multiplier": 4, "giveaway": false, "gift": false]
+        ],
+        "boosterCount": 4, "loadingMore": false, "canLoadMore": false,
+        "giftsAvailable": true, "link": "https://t.me/test?boost"
+    ])
+    expect(element("overview").text == "Level 3 Premium Subscribers ~42 21.00% Active Boosts 15 Boosts to Level Up 10")
+    expect(element("prepaid.101").exists)
+    expect(element("prepaid.103").exists)
+    scroll(400)
+    expect(element("booster.b1").text == "To Be Distributed 1 3m • " + expiryDate(1716206400) + " 🏆 Giveaway")
+    expect(element("booster.b2").text == "Unclaimed 2 6m • " + expiryDate(1724155200) + " 🎁 Gift")
+    expect(element("booster.b3").text == "Unknown 3 12m • " + expiryDate(1732104000))
+    expect(element("booster.b4").text == "500 Stars 4 Boost expires on " + expiryDate(1734696000))
+}
+
+test "group boost actions keep their targets" {
+    set(isGroup: true, data: [
+        "status": ["level": 3, "boosts": 15, "current": 10, "next": 25, "levelLabelWidth": 43],
+        "prepaid": [], "boosters": [], "link": ""
+    ], peerId: "-1001")
+    expect(element("boost-track").frame.height == 30)
+    expect(element("boost-fill").frame.width == 200)
+    tap("boost")
+    expectCall("navigate.boost", args: ["-1001", false])
+    tap("giveaway")
+    expectCall("navigate.giveaway", args: ["-1001", nil, true])
+    focus("features")
+    key("return")
+    expectCall("navigate.boost", args: ["-1001", true])
+}
+
+test "the boost counter is as wide as its digits at the widest rounded digit, plus the bolt and insets" {
+    expect(boostDigitWidth() == 14)
+    expect(measuredStatus(["boosts": 15, "level": 3]).counterWidth == 78)
+    expect(measuredStatus(["boosts": 3236, "level": 3]).counterWidth == 106)
+}
+
+test "the source fills the data with the gifts setting, and boosters link their avatars, prizes and actions" {
+    set(peerId: "-1001")
+    set(source: [
+        "status": ["level": 1, "boosts": 2, "current": 0, "next": 5],
+        "prepaid": [["id": "7", "quantity": 2, "months": 3]],
+        "boosters": [
+            ["id": "p", "expires": 1716206400, "multiplier": 1, "giveaway": false, "gift": false, "peer": ["id": "42", "title": "Ann", "avatar": "peer:42", "deleted": false]],
+            ["id": "s", "stars": 10, "expires": 1716206400, "multiplier": 1, "giveaway": true, "gift": false],
+            ["id": "a", "date": 1700000000, "expiresAt": 1731104000, "expires": 1731104000, "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": false]
+        ],
+        "boosterCount": 5, "loadingMore": false, "canLoadMore": true, "link": "https://t.me/c?boost"
+    ], giftsConfig: true)
+    handle("change", args: ["source"])
+    expect(data.giftsAvailable && data.link == "https://t.me/c?boost")
+    expect(boosterAvatar(data.boosters[0]) == "peer:42:letters:13")
+    expect(boosterAvatar(data.boosters[1]) == "peerLook:giveawayStars")
+    expect(boosterAvatar(data.boosters[2]) == "peerLook:nonContacts.0")
+    expect(prepaidColors(3) == ["peerAvatarGreenBottom", "peerAvatarGreenTop"])
+    expect(boosterTitle(data.boosters[0]) == "Ann")
+    expect(boosterTitle(mergeRecord(data.boosters[0], ["peer": ["deleted": true, "title": ""]])) == "Deleted Account")
+    tap("prepaid.7")
+    expectCall("navigate.giveaway", args: ["-1001", "7", false])
+    scroll(400)
+    expect(element("booster.p").text == "Ann 1 Boost expires on " + expiryDate(1716206400))
+    tap("load-more")
+    expectCall("boosts.loadMore", args: ["-1001"])
+}

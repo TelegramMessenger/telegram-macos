@@ -1,0 +1,23 @@
+{
+  "state": {
+    "id": 4,
+    "group": {"ready": true, "name": "Research crew", "avatar": "agentAvatar:🧪:3:2:1", "ids": [1, 2, 79], "custom": [{"id": 1, "name": "Planner"}, {"id": 2, "name": "Searcher"}, {"id": 5, "name": "Writer"}], "maximum": 8, "discuss": true, "summary": false, "saving": false, "chat": true, "chatList": true, "members": [
+      {"id": 1, "name": "Planner", "role": "Breaks the task into steps", "avatar": "agentAvatar:🗺:1:2:3", "known": true},
+      {"id": 2, "name": "Searcher", "role": "Finds sources on the web", "avatar": "agentAvatar:🔎:4:1:2", "known": true},
+      {"id": 79, "name": "", "role": "", "avatar": "", "known": false}
+    ]}
+  },
+  "width": 420,
+  "height": 900,
+  "scenarios": {
+    "full": {"state": {"group": {"ready": true, "name": "A group with a rather long name that wraps onto a second line", "avatar": "", "ids": [1, 2], "custom": [], "maximum": 2, "discuss": false, "summary": true, "saving": true, "chat": false, "chatList": false, "members": [
+      {"id": 1, "name": "Planner", "role": "", "avatar": "", "known": true},
+      {"id": 2, "name": "", "role": "", "avatar": "", "known": false}
+    ]}}},
+    "unknown": {"state": {"group": {"ready": true, "name": "Crew", "avatar": "", "ids": [79, 50], "custom": [{"id": 5, "name": "Writer"}], "maximum": 8, "discuss": false, "summary": false, "saving": false, "chat": false, "chatList": false, "members": [
+      {"id": 79, "name": "", "role": "", "avatar": "", "known": false},
+      {"id": 50, "name": "", "role": "", "avatar": "", "known": false}
+    ]}}},
+    "loading": {"state": {"group": {"ready": false, "name": "", "avatar": "", "members": [], "ids": [], "custom": [], "maximum": 8, "discuss": false, "summary": false, "saving": false, "chat": false, "chatList": false}}}
+  }
+}

@@ -1,12 +1,8 @@
-import Cocoa
+import Foundation
 import AVFoundation
 import AppAnalytics
-import TGUIKit
-import Postbox
-import TelegramCore
 import SwiftSignalKit
-import TelegramContext
-import MediaSenderTypes
+import ChatModeTypes
 
 public protocol VideoCameraGLRenderer: AnyObject {
     var outputFormatDescription: CMFormatDescription? { get }
@@ -20,7 +16,7 @@ public protocol VideoCameraGLRenderer: AnyObject {
 
 public protocol VideoCameraMovieRecorderDelegate: AnyObject {
     func movieRecorderDidFinishPreparing(_ recorder: any VideoCameraMovieRecorder)
-    func movieRecorder(_ recorder: any VideoCameraMovieRecorder, didFailWithError error: Error?)
+    func movieRecorder(_ recorder: any VideoCameraMovieRecorder, didFailWithError _: Error?)
     func movieRecorderDidFinishRecording(_ recorder: any VideoCameraMovieRecorder)
 }
 
@@ -35,19 +31,17 @@ public protocol VideoCameraMovieRecorder: AnyObject {
 }
 
 public struct MediaRecorderHooks {
-    public var setPendingRecording: ((Any, Signal<[MediaSenderContainer], NoError>, AnalyticsContext, AnalyticsRecordingRequest?) -> Void)?
-    public var setPendingMediaWithContext: ((Any, Signal<[MediaSenderContainer], NoError>, AnalyticsContext) -> Void)?
     public var makeVideoCameraGLRenderer: (() -> any VideoCameraGLRenderer)?
     public var makeVideoCameraMovieRecorder: ((URL, any VideoCameraMovieRecorderDelegate, DispatchQueue) -> (any VideoCameraMovieRecorder)?)?
     public var videoMessageAudioSettings: ((Int32) -> [AnyHashable: Any]?)?
     public var videoMessageVideoSettings: ((Int32) -> [AnyHashable: Any]?)?
     public var saveBlurredThumbnail: ((CGImage, String) -> Bool)?
-    public let setPendingMedia: (Any, Signal<[MediaSenderContainer], NoError>) -> Void
+    public let setPendingRecording: (Any, Signal<[MediaSenderContainer], NoError>, AnalyticsContext, AnalyticsRecordingRequest?) -> Void
     public let clearRecordingState: (Any) -> Void
 
-    public init(setPendingMedia: @escaping (Any, Signal<[MediaSenderContainer], NoError>) -> Void,
+    public init(setPendingRecording: @escaping (Any, Signal<[MediaSenderContainer], NoError>, AnalyticsContext, AnalyticsRecordingRequest?) -> Void,
                 clearRecordingState: @escaping (Any) -> Void) {
-        self.setPendingMedia = setPendingMedia
+        self.setPendingRecording = setPendingRecording
         self.clearRecordingState = clearRecordingState
     }
 
@@ -63,8 +57,4 @@ public struct MediaRecorderHooks {
     public static func install(_ hooks: MediaRecorderHooks) {
         self.value = hooks
     }
-}
-
-public func installMediaRecorderHooks(_ hooks: MediaRecorderHooks) {
-    MediaRecorderHooks.install(hooks)
 }

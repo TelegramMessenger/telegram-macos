@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 import LoomPlugins
 
 public enum StudioEvent {
@@ -24,13 +23,11 @@ public final class StudioObservation {
 }
 
 public struct StudioBuild {
-    public let id: String
     public let name: String
     public let version: String
     public let digest: String
     public let permissions: [String]
     public let places: [String]
-    public let budgets: [String: String]
     public let files: [String]
 }
 
@@ -100,10 +97,6 @@ extension AssistantStudio {
         return path
     }
 
-    public func editHistory(_ id: String) -> [StudioEdit] {
-        isDraftAvailable ? edits.entries(id) : []
-    }
-
     @discardableResult
     public func undoEdit(_ id: String, seq: Int) throws -> [String: Data] {
         try requireDraftAccess()
@@ -126,10 +119,10 @@ extension AssistantStudio {
     public func build(_ id: String) throws -> StudioBuild {
         let (package, stamped) = try self.package(id, files: try draftFiles(id))
         let files = DraftStore.packageFiles(stamped)
-        return StudioBuild(id: id, name: package.manifest.name, version: package.manifest.version.description, digest: LoomPluginPackage.hash(files),
+        return StudioBuild(name: package.manifest.name, version: package.manifest.version.description, digest: LoomPluginPackage.hash(files),
                            permissions: package.manifest.requestedGrants.sorted(),
                            places: package.manifest.places(localize: environment.localize),
-                           budgets: package.budgetSummary, files: files.keys.sorted())
+                           files: files.keys.sorted())
     }
 
     public func exportPackage(_ id: String, sign: LoomPluginArchive.Sign? = nil, verifier: LoomPluginPackage.VerifySignature? = nil) throws -> LoomPluginExport {

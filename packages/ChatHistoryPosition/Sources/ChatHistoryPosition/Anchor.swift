@@ -1,5 +1,3 @@
-import Foundation
-
 public enum Line: UInt8, Hashable, Codable {
     case top
     case mid
@@ -45,17 +43,5 @@ public struct PresentedPoint: Hashable, Codable {
         self.key = key
         self.pointPx = pointPx
         self.screenYPx = screenYPx
-    }
-}
-
-public struct SavedAnchor: Hashable, Codable {
-    public var key: RowKey
-    public var order: HistoryOrder
-    public var distanceBelowTopPx: Px
-
-    public init(key: RowKey, order: HistoryOrder, distanceBelowTopPx: Px) {
-        self.key = key
-        self.order = order
-        self.distanceBelowTopPx = distanceBelowTopPx
     }
 }

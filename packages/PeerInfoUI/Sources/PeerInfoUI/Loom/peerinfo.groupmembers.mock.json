@@ -1,0 +1,26 @@
+{"width": 440, "height": 420, "state": {
+  "data": {"editing": false, "basicGroup": true, "highlightAdmins": true, "isAdmin": true, "memberCount": 160, "removing": {}, "background": "card", "text": "text", "secondary": "secondary", "border": "separator", "accent": "accent", "radius": 20, "accountId": "1", "basicRole": "owner", "now": 1700000000, "rows": []},
+  "memberStyles": [{"opacity": 1, "titleColor": "text"}, {"opacity": 0.8, "titleColor": "secondary"}],
+  "basicMembers": [
+    {"avatar": "", "id": "7", "peerNumber": 7, "role": "owner", "title": "Owner", "presence": "present", "until": 1800000000},
+    {"avatar": "", "id": "4", "peerNumber": 4, "role": "admin", "title": "Admin", "presence": "recently"},
+    {"avatar": "", "id": "5", "peerNumber": 5, "role": "member", "rank": "designer", "title": "Ann", "presence": "recently", "channelParticipant": true},
+    {"avatar": "", "id": "3", "peerNumber": 3, "role": "member", "title": "Bob", "presence": "none"}
+  ]},
+  "scenarios": {
+    "editing": {"state": {"data": {"editing": true, "basicGroup": true, "highlightAdmins": true, "isAdmin": true, "removing": {"3": true}, "background": "card", "text": "text", "secondary": "secondary", "border": "separator", "accent": "accent", "radius": 20, "accountId": "1", "basicRole": "owner", "now": 1700000000, "rows": []},
+      "basicMembers": [
+        {"avatar": "", "id": "7", "peerNumber": 7, "role": "owner", "title": "Owner", "presence": "present", "until": 1800000000},
+        {"avatar": "", "id": "4", "peerNumber": 4, "role": "admin", "title": "Admin", "presence": "recently", "deletable": true},
+        {"avatar": "", "id": "3", "peerNumber": 3, "role": "member", "title": "Bob", "presence": "recently", "deletable": true}
+      ]}},
+    "themed": {"state": {"data": {"editing": false, "basicGroup": true, "highlightAdmins": true, "isAdmin": true, "memberCount": 160, "removing": {}, "background": "#2B1D3A", "text": "#FFFFFF", "secondary": "#B9A9CC", "border": "#4A3A5C", "accent": "#E0A3FF", "radius": 20, "accountId": "1", "basicRole": "owner", "now": 1700000000, "rows": []}}},
+    "stories": {"state": {"storyLoadingShown": "4", "data": {"editing": false, "basicGroup": true, "highlightAdmins": true, "isAdmin": true, "removing": {}, "background": "card", "text": "text", "secondary": "secondary", "border": "separator", "accent": "accent", "radius": 20, "accountId": "1", "basicRole": "owner", "now": 1700000000, "rows": []},
+      "basicMembers": [
+        {"avatar": "", "id": "7", "peerNumber": 7, "role": "owner", "title": "Owner", "presence": "present", "until": 1800000000, "story": {"count": 3, "unseen": 2, "active": true, "close": false, "live": false, "rounded": false}},
+        {"avatar": "", "id": "4", "peerNumber": 4, "role": "admin", "title": "Admin", "presence": "recently", "story": {"count": 2, "unseen": 1, "active": true, "close": true, "live": false, "rounded": false}},
+        {"avatar": "", "id": "5", "peerNumber": 5, "role": "member", "title": "Ann", "presence": "recently", "story": {"count": 1, "unseen": 0, "active": false, "close": false, "live": false, "rounded": false}},
+        {"avatar": "", "id": "3", "peerNumber": 3, "role": "member", "title": "Bob", "presence": "none", "story": {"count": 1, "unseen": 1, "active": true, "close": false, "live": true, "rounded": false}}
+      ]}}
+  }
+}

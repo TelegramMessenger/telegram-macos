@@ -3,23 +3,81 @@ meta acceptsFocus = false
 meta structuralAnimation = 0.2
 
 state rows = []
+state bubble = nil
+state permitted = false
+state ranked = []
+state replacementRun = nil
+state appearRun = 0
+state appearing = false
 
-on update(nextRows) {
-    rows = nextRows
+func recentPosition(recent, id) {
+    let index = indexOf(recent, id)
+    return index >= 0 ? index : count(recent)
 }
 
-ScrollView(.horizontal) {
-    List(.horizontal, spacing: 0) {
-        for item in rows key item.id {
-            ZStack {
-                Media(item.media).frame(width: 30, height: 30)
-            }
-                .frame(width: 40, height: 40)
-                .cornerRadius(5)
-                .pressOpacity(1)
-                .accessibility(item.label, role: "button")
-                .onTap { emit("select", item.id) }
-                .id("swap." + item.id)
-        }
+on eligibility(ignorePremium, ownChat, premium, suggestionsEnabled) {
+    permitted = ignorePremium || (suggestionsEnabled && (ownChat || premium))
+}
+
+on rank(installed, featured, recent, query) {
+    ranked = []
+    let local = map(installed, (id, i) => ["id": id, "position": i])
+    let other = map(featured, (item, i) => ["id": item.id, "position": count(installed) + i, "alt": item.alt])
+    let candidates = local + filter(other, item => item.alt == query)
+    let groups = groupBy(candidates, item => item.id)
+    let ids = unique(map(candidates, item => item.id))
+    ranked = map(sortBy(ids, id => recentPosition(recent, id)), id => first(groups[id]).position)
+}
+
+on beginReplacement(start, length, allowed) {
+    replacementRun = allowed ? ["start": start, "length": length, "count": 0, "next": length > 0 ? start : nil] : nil
+}
+
+on replacementCandidate(matches, animated) {
+    if replacementRun != nil && replacementRun.next != nil {
+        let accepted = matches && !animated
+        let start = accepted ? replacementRun.next : replacementRun.start
+        let length = replacementRun.length
+        let previous = start - length
+        replacementRun = ["start": start, "length": length, "count": replacementRun.count + (accepted ? 1 : 0),
+            "next": accepted && previous >= 0 ? previous : nil]
     }
-}.frame(height: 40).fillWidth().cornerRadius(10).clip().id("swap.list")
+}
+
+on place(anchorX, anchorY, availableWidth, visible, animated, first, nextRows) {
+    if nextRows != nil { rows = nextRows }
+    let contentWidth = min(220, count(rows) * 40)
+    let width = contentWidth + 10
+    let centered = anchorX - width / 2
+    let x = min(max(10, centered), availableWidth - width - 10)
+    let notch = min(contentWidth - 29, max(10, floor(anchorX - x - 14.5)))
+    bubble = ["width": contentWidth, "notch": notch, "animated": animated && !first]
+    if animated && first {
+        appearRun += 1
+        appearing = true
+        debounce("swap.appear", 0.2) { appearing = false }
+    }
+    emit("placement", ["x": x, "y": anchorY - 55, "w": width, "h": 55, "visible": visible, "move": animated && !first])
+}
+
+func bubblePath(w, n) {
+    return "M10 0 H\(w - 10) c5.52285 0 10 4.47715 10 10 V27.5 c0 5.52285 -4.47715 10 -10 10 H\(n + 19)" +
+        " c-2.183 0 -5.523 3.11363 -7.6228 5.32853 c-0.7385 0.77903 -1.1078 1.16854 -1.46176 1.28746" +
+        " c-0.33794 0.11354 -0.62166 0.1132 -0.95879 -0.00114 c-0.35368 -0.11976 -0.72145 -0.50954 -1.45697 -1.28909" +
+        " c-2.08963 -2.21473 -5.39883 -5.32576 -7.49968 -5.32576 H10 c-5.52285 0 -10 -4.47715 -10 -10 V10 c0 -5.52285 4.47715 -10 10 -10 Z M0 45 H1"
+}
+
+component Suggestions(width) {
+    SwapSuggestions(width: width, rows: rows)
+}
+
+ZStack(alignment: .topLeading) {
+    if bubble != nil && bubble.width > 0 {
+        SwapSuggestionsBubble(path: bubblePath(bubble.width, bubble.notch), width: bubble.width)
+            .animation(duration: bubble.animated ? 0.2 : 0, curve: .easeOut)
+            .id("swap.bubble")
+        Suggestions(width: bubble.width).offset(x: 5, y: 5)
+    }
+}.fillWidth().fillHeight().cursor("arrow")
+    .keyframes(opacity: appearing ? [0, 1] : [], duration: 0.2, curve: "easeOut", restart: appearRun)
+    .id("swap.popup")

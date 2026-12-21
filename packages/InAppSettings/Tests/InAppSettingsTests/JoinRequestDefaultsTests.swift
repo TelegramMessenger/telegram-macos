@@ -1,0 +1,76 @@
+import Foundation
+import InAppSettings
+import Postbox
+import XCTest
+
+final class JoinRequestDefaultsTests: XCTestCase {
+    private func withGroup(_ id: PeerId, _ body: (PeerId, UserDefaults, String) -> Void) {
+        let key = "pendingRequests2_\(id)"
+        let defaults = UserDefaults.standard
+        let old = defaults.object(forKey: key)
+        defer { defaults.set(old, forKey: key) }
+        defaults.removeObject(forKey: key)
+        body(id, defaults, key)
+    }
+
+    func testRepeatedDismissedRequestDoesNotReopenTheBanner() {
+        withGroup(PeerId(18492352)) { group, _, _ in
+            let a = PeerId(1)
+            let b = PeerId(2)
+            let c = PeerId(3)
+            XCTAssertFalse(FastSettings.canBeShownPendingRequests([], for: group))
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests([a, a], for: group))
+            FastSettings.dismissPendingRequests([a, b, a], for: group)
+            XCTAssertFalse(FastSettings.canBeShownPendingRequests([b, a], for: group))
+            XCTAssertFalse(FastSettings.canBeShownPendingRequests([b, b, a], for: group))
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests([a, a, c], for: group))
+        }
+    }
+
+    func testDismissalsPreserveFirstSeenOrderAndHandleLargeReplays() {
+        withGroup(PeerId(18492353)) { group, defaults, key in
+            let page = (1...256).map { PeerId(Int64($0)) }
+            defaults.set([3, 1, 3], forKey: key)
+            let expected = [Int64(3), 1, 2] + (4...256).map(Int64.init)
+            FastSettings.dismissPendingRequests(page + page, for: group)
+            XCTAssertEqual(defaults.array(forKey: key) as? [Int64], expected)
+            FastSettings.dismissPendingRequests(Array(page.reversed()), for: group)
+            XCTAssertEqual(defaults.array(forKey: key) as? [Int64], expected)
+            XCTAssertFalse(FastSettings.canBeShownPendingRequests(page + page, for: group))
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests(page + [PeerId(257)], for: group))
+            defaults.set([1, 2, 2.5], forKey: key)
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests([PeerId(1)], for: group))
+            defaults.set(["invalid", "2"], forKey: key)
+            XCTAssertTrue(FastSettings.canBeShownPendingRequests(page, for: group))
+            FastSettings.dismissPendingRequests([PeerId(2)], for: group)
+            XCTAssertEqual(defaults.array(forKey: key) as? [Int64], [2])
+        }
+    }
+
+    func testRepeatedPageChecksReleaseTemporaryStorage() {
+        withGroup(PeerId(18492354)) { group, defaults, key in
+            let page = (1...256).map { PeerId(Int64($0)) }
+            defaults.set(page.map { $0.toInt64() }, forKey: key)
+            func check(_ count: Int) -> Int {
+                var visible = 0
+                for _ in 0..<count {
+                    autoreleasepool {
+                        if FastSettings.canBeShownPendingRequests(page, for: group) {
+                            visible += 1
+                        }
+                    }
+                }
+                return visible
+            }
+            XCTAssertEqual(check(128), 0)
+            var before = malloc_statistics_t()
+            var after = malloc_statistics_t()
+            malloc_zone_statistics(nil, &before)
+            let visible = check(128)
+            malloc_zone_statistics(nil, &after)
+            XCTAssertEqual(visible, 0)
+            XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 64)
+            XCTAssertLessThan(Int(after.size_in_use) - Int(before.size_in_use), 64 * 1024)
+        }
+    }
+}

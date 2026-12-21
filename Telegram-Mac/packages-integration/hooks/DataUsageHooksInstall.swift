@@ -1,33 +1,22 @@
-import Cocoa
-import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import DataUsageUI
-import HTMLBubbles
-import AudioPlayerCore
-import AudioPlayerUI
+import TelegramMedia
+import FeatureScreensUI
 import ChatModeTypes
-import ChatUI
-import InAppSettings
 import InputView
-import OnDeviceSpeech
 import TelegramTheme
 import TelegramUtils
-import ShareUI
-
-extension ChatInteraction: @retroactive StorageUsageChatInteraction {
-
-}
 
 final class DataUsageAddExceptionCallbackObject : ShareObject {
     private let callback:([PeerId])->Signal<Never, NoError>
-    private let exceptions: [StorageCacheException]
+    private let excluded: Set<PeerId>
     private let category: CacheStorageSettings.PeerStorageCategory
-    init(_ context: AccountContext, category: CacheStorageSettings.PeerStorageCategory, exceptions: [StorageCacheException], callback:@escaping([PeerId])->Signal<Never, NoError>) {
+    init(_ context: AccountContext, category: CacheStorageSettings.PeerStorageCategory, excluded: Set<PeerId>, callback:@escaping([PeerId])->Signal<Never, NoError>) {
         self.callback = callback
         self.category = category
-        self.exceptions = exceptions
+        self.excluded = excluded
         super.init(context)
     }
     
@@ -41,7 +30,7 @@ final class DataUsageAddExceptionCallbackObject : ShareObject {
     }
     
     override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        if exceptions.contains(where: { $0.peer.peer.id == peer.id }) {
+        if excluded.contains(peer.id) {
             return false
         }
         switch category {
@@ -56,13 +45,7 @@ final class DataUsageAddExceptionCallbackObject : ShareObject {
         }
     }
     
-    override func statusStyle(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> ControlStyle {
-        return ControlStyle(font: .normal(.text), foregroundColor: theme.colors.grayText, highlightColor: .white)
-    }
-    
-    override var interactionOk: String {
-        return L.modal.done
-    }
+    override var showsPresence: Bool { false }
     
     override var hasCaptionView: Bool {
         return false
@@ -97,49 +80,11 @@ func installDataUsageUIHooks() {
                 _ = player.playOrPause()
                 return
             }
-            let wrapper = APSingleWrapper(resource: file.resource, name: name, performer: performer, duration: file.duration, id: ChatHistoryEntryId.message(message))
+            let wrapper = APSingleWrapper(resource: file.resource, name: name, performer: performer, duration: file.duration, id: APEntryId.message(message))
             let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
             let object = InlineAudioPlayerView.ContextObject(controller: player, context: context as! AccountContext)
-            context.bindings.rootNavigation().header?.show(true, contextObject: object)
+            InlineAudioPlayerView.show(object, in: context.bindings.rootNavigation())
             player.start()
-        },
-        speechSettings: { account in
-            SpeechModels.shared.settings(account: account) |> map { snapshot in
-                DataUsageSpeechSettingsSnapshot(
-                    available: snapshot.available,
-                    autoDetect: snapshot.autoDetect,
-                    voiceOverride: snapshot.voiceOverride,
-                    languages: snapshot.languages.map {
-                        DataUsageSpeechLanguageStatus(
-                            language: $0.language,
-                            bytes: $0.bytes,
-                            selected: $0.selected,
-                            installed: $0.installed,
-                            downloading: $0.downloading,
-                            updating: $0.updating
-                        )
-                    },
-                    hasModels: snapshot.hasModels
-                )
-            }
-        },
-        refreshSpeech: {
-            SpeechModels.shared.refresh()
-        },
-        setSpeechAutoDetect: { enabled in
-            SpeechModels.shared.setAutoDetect(enabled)
-        },
-        setSpeechVoice: { enabled, account in
-            SpeechModels.shared.setLocalVoiceTranscription(enabled, account: account)
-        },
-        setSpeechLanguage: { language, enabled in
-            SpeechModels.shared.setLanguage(language, enabled: enabled)
-        },
-        downloadSpeechModel: { language in
-            SpeechModels.shared.download(language: language)
-        },
-        deleteSpeechModels: {
-            SpeechModels.shared.deleteModels()
         }
     ))
 }

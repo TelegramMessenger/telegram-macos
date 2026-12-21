@@ -117,7 +117,6 @@ SYNONYMS = {
     "navigate": ["navigation", "open"],
     "analytics": ["events"],
     "wallet": ["ton"],
-    "lab": ["labs", "screen-lab"],
     "profile": ["profiling", "xctrace", "instruments"],
 }
 

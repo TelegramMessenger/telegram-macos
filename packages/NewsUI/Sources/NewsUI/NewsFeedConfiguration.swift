@@ -2,28 +2,19 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-public let newsFeedAppConfigurationKey = "news_feed"
+let newsFeedAppConfigurationKey = "news_feed"
 
-public enum NewsFeedAccess: Equatable {
+public enum NewsFeedAccess: String {
     case enabled
     case premium
     case disabled
 }
 
-public func newsFeedAccess(appConfiguration: AppConfiguration) -> NewsFeedAccess? {
+func newsFeedAccess(appConfiguration: AppConfiguration) -> NewsFeedAccess? {
     guard let data = appConfiguration.data, let value = data[newsFeedAppConfigurationKey] as? String else {
         return nil
     }
-    switch value {
-    case "enabled":
-        return .enabled
-    case "premium":
-        return .premium
-    case "disabled":
-        return .disabled
-    default:
-        return nil
-    }
+    return NewsFeedAccess(rawValue: value)
 }
 
 public enum NewsFeedAvailability: Equatable {
@@ -46,7 +37,7 @@ public func newsFeedAvailability(appConfiguration: AppConfiguration, isPremium: 
     }
 }
 
-public func isNewsFeedEnabled(appConfiguration: AppConfiguration, isPremium: Bool, apiIsAvailable: Bool = newsFeedApiIsAvailable) -> Bool {
+func isNewsFeedEnabled(appConfiguration: AppConfiguration, isPremium: Bool, apiIsAvailable: Bool = newsFeedApiIsAvailable) -> Bool {
     return newsFeedAvailability(appConfiguration: appConfiguration, isPremium: isPremium, apiIsAvailable: apiIsAvailable) == .available
 }
 

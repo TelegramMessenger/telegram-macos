@@ -1,10 +1,12 @@
 import Foundation
 import AppKit
-import TGUIKit
+import LoomAppKit
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+#if !SHARE
 import InAppSettings
+#endif
 import BuildConfig
 
 public protocol SharedAccountContextProtocol: AnyObject {
@@ -21,17 +23,8 @@ public protocol SharedAccountContextProtocol: AnyObject {
     func switchToAccount(id: AccountRecordId, action: LaunchNavigation?)
     var hasActiveCall: Bool { get }
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { get set }
-    func dropCrossCall()
     func endCurrentCall() -> Signal<Bool, NoError>
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError>
     func updateStatusBarImage(_ image: NSImage?) -> Void
     #endif
 }
-
-#if !SHARE
-public extension SharedAccountContextProtocol {
-    func isLite() -> Bool {
-        return isLite(.any)
-    }
-}
-#endif

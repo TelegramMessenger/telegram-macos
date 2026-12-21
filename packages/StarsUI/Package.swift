@@ -9,21 +9,16 @@ let deps: [(String, String)] = [
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
-    ("InlineStickers", "../InlineStickers"),
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
-    ("HiddenChatHooks", "../HiddenChatHooks"),
     ("FeatureNavigation", "../FeatureNavigation"),
-    ("AvatarUI", "../AvatarUI"),
-    ("ModalAlerts", "../ModalAlerts"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("TelegramMedia", "../TelegramMedia"),
-    ("PremiumStatusViews", "../PremiumStatusViews"),
     ("SceneEffects", "../SceneEffects"),
-    ("InAppPurchaseManager", "../InAppPurchaseManager"),
+    ("TelegramHelpers", "../TelegramHelpers"),
     ("InputTextView", "../InputTextView"),
-    ("ShortPeerRow", "../ShortPeerRow"),
     ("AppAnalytics", "../AppAnalytics"),
+    ("LockdownMode", "../LockdownMode"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
 ]
 
 let package = Package(
@@ -33,7 +28,7 @@ let package = Package(
         .library(name: "StarsUI", targets: ["StarsUI"]),
     ],
     dependencies: [
-        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Stripe", path: "../../submodules/Stripe"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -41,15 +36,19 @@ let package = Package(
         .target(
             name: "StarsUI",
             dependencies: [
+                .product(name: "LockdownDialogs", package: "LockdownMode"),
+                .product(name: "Stripe", package: "Stripe"),
+                .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/StarsUI",
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom"], resources: [.copy("Resources/GiftCraftSounds")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "StarsUITests",
             dependencies: [
+                .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 "StarsUI",
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -61,7 +60,6 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "rnoise", package: "rnoise"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),

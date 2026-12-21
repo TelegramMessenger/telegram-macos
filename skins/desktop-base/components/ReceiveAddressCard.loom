@@ -1,0 +1,3 @@
+component ReceiveAddressCard() {
+    ZStack(alignment: .topLeading) { content }.frame(width: 256, height: 288).background("#ffffff").cornerRadius(20, curve: "continuous").clip().hardEdges()
+}

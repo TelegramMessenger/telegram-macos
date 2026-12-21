@@ -1,0 +1,9 @@
+{
+  "height": 900,
+  "state": {"current": {"seconds": 0}},
+  "scenarios": {
+    "week": {"state": {"current": {"seconds": 604800}}},
+    "custom": {"state": {"current": {"seconds": 259200}}},
+    "loading": {"state": {"current": null}}
+  }
+}

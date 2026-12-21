@@ -1,4 +1,3 @@
-import Foundation
 import SwiftSignalKit
 
 func starGiftPurchaseSignal<T, E>(count: Int, session: StarPurchaseSession, closesSessionOnCompletion: Bool = true, make: @escaping () -> Signal<T, E>) -> Signal<T, E>? {

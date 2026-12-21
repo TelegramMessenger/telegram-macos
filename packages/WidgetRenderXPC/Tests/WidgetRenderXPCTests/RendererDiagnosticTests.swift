@@ -1,58 +1,28 @@
 import AppKit
 import XCTest
+import WidgetSandbox
+import WidgetSandboxNova
 @testable import WidgetRenderXPC
+@testable import WidgetRenderServer
 
 final class RendererDiagnosticTests: XCTestCase {
-    private final class Service: NSObject, NSXPCListenerDelegate, WidgetRenderServiceXPC {
-        func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-            connection.exportedInterface = WidgetRenderXPCInterface.service()
-            connection.exportedObject = self
-            connection.resume()
-            return true
-        }
-        func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void) { reply(nil) }
-        func prewarm(width: Double, scale: Double) {}
-        func load() {}
-        func send(_ json: String) {}
-        func setTheme(_ theme: String) {}
-        func setVisible(_ visible: Bool) {}
-        func setSize(width: Double, height: Double, scale: Double) {}
-        func setViewport(top: Double, height: Double) {}
-        func update(settings: Data) {}
-        func input(_ event: Data) {}
-        func ask(_ request: Data, reply: @escaping (Data) -> Void) { reply(Data()) }
-        func shown(frame: Int) {}
-        func destroy() {}
-    }
-
     private func withRenderer(_ body: (RemoteWidgetRenderer) -> Void) {
         _ = NSApplication.shared
-        let service = Service()
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        defer { listener.invalidate() }
-        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: listener.endpoint), theme: "light", width: 32, selectsTextByDefault: false)
+        let service = StubRenderService()
+        defer { service.listener.invalidate() }
+        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: service.listener.endpoint), theme: "light", width: 32, selectsTextByDefault: false)
         defer { renderer.destroy() }
         withExtendedLifetime(service) { body(renderer) }
     }
 
     private func drain(_ receiver: Receiver) {
-        let deadline = Date().addingTimeInterval(2)
-        while receiver.budget.pending.blocks > 0, Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.001))
-        }
+        XCTAssertTrue(spinMain(until: { receiver.budget.pending.blocks == 0 }, timeout: 2, step: 0.001))
         XCTAssertEqual(receiver.budget.pending.blocks, 0)
         XCTAssertEqual(receiver.budget.pending.bytes, 0)
     }
 
     private func residentBytes() -> UInt64 {
-        var info = mach_task_basic_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count) }
-        }
-        return result == KERN_SUCCESS ? UInt64(info.resident_size) : 0
+        widgetTaskBytes(mach_task_basic_info_data_t.self, flavor: task_flavor_t(MACH_TASK_BASIC_INFO), field: \.resident_size)
     }
 
     func testStalledMainQueueGraphemeFloodBoundsRetainedBytes() {
@@ -125,5 +95,40 @@ final class RendererDiagnosticTests: XCTestCase {
             renderer.receiver.diag("layout", detail: "late")
             XCTAssertEqual(renderer.receiver.budget.pending.blocks, 0)
         }
+    }
+
+    func testDiagRateLimitCapsDelivery() {
+        withRenderer { renderer in
+            var diags = 0
+            renderer.onDiag = { _, _ in diags += 1 }
+            let receiver = renderer.receiver
+            let detail = String(repeating: "x", count: 4096)
+            for _ in 0 ..< (Receiver.maxDiagsPerSecond * 4) {
+                receiver.diag("k", detail: detail)
+            }
+            drain(receiver)
+            XCTAssertLessThanOrEqual(diags, Receiver.maxDiagsPerSecond + Receiver.maxPendingDiags)
+        }
+    }
+
+    func testDiagKindsCapHostState() throws {
+        QuickJSBackend.useNovaEverywhere()
+        let service = StubRenderService()
+        defer { service.listener.invalidate() }
+        var made: RemoteWidgetRenderer?
+        let host = try WidgetHost(html: "<div>a</div>", theme: WidgetTheme(), width: 320, options: WidgetHost.Options(), rendererFactory: { _, theme, width in
+            let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: service.listener.endpoint), theme: theme, width: width, selectsTextByDefault: false)
+            made = renderer
+            return renderer
+        })
+        defer { host.destroy() }
+        let renderer = try XCTUnwrap(made)
+        let detail = String(repeating: "x", count: 4000)
+        for i in 0 ..< (WidgetHost.maxDiagKinds + 64) {
+            renderer.receiver.diag("k\(i)", detail: detail)
+            if i % 16 == 15 { drain(renderer.receiver) }
+        }
+        drain(renderer.receiver)
+        XCTAssertLessThanOrEqual(host.diagnostics.diags.count, WidgetHost.maxDiagKinds + 8)
     }
 }

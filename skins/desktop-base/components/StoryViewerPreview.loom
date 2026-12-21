@@ -1,0 +1,3 @@
+component StoryViewerPreview(image) {
+    Image(image).frame(width: 30, height: 40).contentMode("fill").cornerRadius(5)
+}

@@ -1,0 +1,51 @@
+{
+  "state": {
+    "title": "Mini App",
+    "popup": {
+      "message": "Do you want to share your phone number with this bot?",
+      "buttons": [{"id": "ok", "type": "ok", "title": ""}]
+    }
+  },
+  "scenarios": {
+    "two": {
+      "state": {
+        "popup": {
+          "message": "Do you want to share your phone number with this bot?",
+          "buttons": [{"id": "share", "type": "default", "title": "Share"}, {"id": "cancel", "type": "cancel", "title": ""}]
+        }
+      }
+    },
+    "destructive": {
+      "state": {
+        "popup": {
+          "message": "Delete all saved data of this mini app?",
+          "buttons": [{"id": "delete", "type": "destructive", "title": "Delete"}, {"id": "close", "type": "close", "title": ""}]
+        }
+      }
+    },
+    "stacked": {
+      "state": {
+        "popup": {
+          "message": "Choose how to continue. This message is long enough to wrap onto a few lines in the narrow popup.",
+          "buttons": [{"id": "a", "type": "default", "title": "Open in Browser"}, {"id": "b", "type": "destructive", "title": "Report"}, {"id": "c", "type": "cancel", "title": ""}]
+        }
+      }
+    },
+    "stackedTwo": {
+      "state": {
+        "popup": {
+          "message": "Two stacked buttons.",
+          "buttons": [{"id": "a", "type": "default", "title": "Open in Browser"}, {"id": "b", "type": "default", "title": "Remind Me Later"}]
+        }
+      }
+    },
+    "noMessage": {
+      "state": {
+        "popup": {
+          "message": "",
+          "buttons": [{"id": "ok", "type": "ok", "title": ""}]
+        }
+      }
+    }
+  }
+}

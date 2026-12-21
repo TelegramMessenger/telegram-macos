@@ -1,0 +1,66 @@
+test "grid sticker and pack thumbnail only loop when attached and visible" {
+    handle("loadStickerPlayback")
+    expect(stickerPlaybackVariants[0].animation == "loop" && stickerPlaybackVariants[0].playable == [[false, false], [false, true]])
+    expect(stickerPlaybackVariants[1].animation == "loop" && stickerPlaybackVariants[1].playable == [[false, false], [false, true]])
+}
+
+test "sticker Lite Mode pauses playback for both emoji preferences" {
+    handle("loadStickerPlayback")
+    expect(stickerPlaybackVariants[2].animation == "loop" && stickerPlaybackVariants[2].playable == [[false, false], [false, false]])
+    expect(stickerPlaybackVariants[3].animation == "loop" && stickerPlaybackVariants[3].playable == [[false, false], [false, false]])
+}
+
+test "category icons use a one shot animation independently of sticker Lite Mode" {
+    handle("loadStickerPlayback")
+    expect(stickerPlaybackVariants[4].animation == "once" && stickerPlaybackVariants[4].playable == [[false, false], [false, true]])
+    expect(stickerPlaybackVariants[6].animation == "once" && stickerPlaybackVariants[6].playable == [[false, false], [false, true]])
+}
+
+test "category icons use the final frame under emoji Lite Mode" {
+    handle("loadStickerPlayback")
+    expect(stickerPlaybackVariants[5].animation == "last" && stickerPlaybackVariants[5].playable == [[false, false], [false, true]])
+    expect(stickerPlaybackVariants[7].animation == "last" && stickerPlaybackVariants[7].playable == [[false, false], [false, true]])
+}
+
+test "all native attachment and Lite Mode combinations have a playback plan" {
+    handle("loadStickerPlayback")
+    expect(count(stickerPlaybackVariants) == 8)
+    expect(count(where(stickerPlaybackVariants, "category", true)) == 4)
+    expect(count(where(stickerPlaybackVariants, "liteStickers", true)) == 4)
+    expect(count(where(stickerPlaybackVariants, "liteEmoji", true)) == 4)
+}
+
+test "emoji uses its animation preference while tab covers keep the first frame" {
+    handle("loadEmojiPlayback", args: ["reactions"])
+    expect(emojiPlaybackVariants[0].standard == "loop" && emojiPlaybackVariants[0].category == "once")
+    expect(emojiPlaybackVariants[1].standard == "first" && emojiPlaybackVariants[1].category == "last")
+    expect(emojiPlaybackVariants[0].singleFrame == "first" && emojiPlaybackVariants[1].singleFrame == "first")
+    expect(emojiPlaybackVariants[0].poolKey != emojiPlaybackVariants[1].poolKey)
+}
+
+test "topic and background modes pool still players regardless of emoji Lite Mode" {
+    handle("loadEmojiPlayback", args: ["forumTopic"])
+    expect(emojiPlaybackVariants[0] == emojiPlaybackVariants[1])
+    expect(emojiPlaybackVariants[0].standard == "first" && emojiPlaybackVariants[0].category == "last")
+    handle("loadEmojiPlayback", args: ["backgroundIcon"])
+    expect(emojiPlaybackVariants[0] == emojiPlaybackVariants[1])
+    expect(emojiPlaybackVariants[0].standard == "first" && emojiPlaybackVariants[0].category == "last")
+}
+
+test "offscreen emoji releases a carried player and pauses the available layer" {
+    handle("loadEmojiPlayback", args: ["reactions"])
+    expect(emojiPlaybackVariants[0].visibility[0] == ["release": true, "resume": false, "layers": [false, false, nil]])
+    expect(emojiPlaybackVariants[1].visibility[0] == emojiPlaybackVariants[0].visibility[0])
+}
+
+test "visible emoji keeps the external player and pauses only a carried inline layer under Lite Mode" {
+    handle("loadEmojiPlayback", args: ["reactions"])
+    expect(emojiPlaybackVariants[0].visibility[1] == ["release": false, "resume": true, "layers": [true, true, nil]])
+    expect(emojiPlaybackVariants[1].visibility[1] == ["release": false, "resume": false, "layers": [true, false, nil]])
+}
+
+test "a carried player hands off after failure stop or finish" {
+    handle("loadEmojiPlayback", args: ["reactions"])
+    expect(emojiPlaybackVariants[0].settled == ["failed", "stopped", "finished"])
+    expect(emojiPlaybackVariants[1].settled == emojiPlaybackVariants[0].settled)
+}

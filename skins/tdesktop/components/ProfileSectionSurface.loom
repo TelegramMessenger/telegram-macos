@@ -1,0 +1,9 @@
+component ProfileSectionSurface(part, height, first = false, colored = false) {
+    let body = part == "footer" ? (colored ? "clear" : "highlight") : "card"
+    let gap = part == "break" && !first ? min(9, height) : 0
+    ZStack(alignment: .center) {
+        if gap > 0 {
+            Rect().frame(height: gap).fillWidth().background("highlight")
+        }
+    }.frame(height: height).fillWidth().background(part == "header" ? (colored ? "clear" : "listBackground") : body).accessibility(role: "none")
+}

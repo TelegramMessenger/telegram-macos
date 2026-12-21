@@ -2,8 +2,6 @@
 import PackageDescription
 import Foundation
 
-let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
-
 let package = Package(
     name: "LoomWidgets",
     platforms: [.macOS(.v10_13)],
@@ -26,8 +24,7 @@ let package = Package(
                 .product(name: "Loom3D", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
             ],
-            path: "Sources/LoomWidgets",
-            swiftSettings: benchSettings),
+            path: "Sources/LoomWidgets"),
         .testTarget(
             name: "LoomWidgetsTests",
             dependencies: [

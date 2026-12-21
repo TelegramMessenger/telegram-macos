@@ -1,27 +1,21 @@
-import Foundation
 import Postbox
 import TelegramCore
 
 public extension EngineChatList.Item {
     var chatListIndex: ChatListIndex {
-        switch self.index {
+        switch index {
         case let .chatList(index):
             return index
         case let .forum(pinnedIndex, timestamp, threadId, namespace, id):
-            let index: UInt16?
-            
-            if threadId == 1, self.threadData?.isHidden == true {
-                index = 0
+            let pinning: UInt16?
+            if threadId == 1, threadData?.isHidden == true {
+                pinning = 0
+            } else if case let .index(value) = pinnedIndex {
+                pinning = UInt16(value + 1)
             } else {
-                switch pinnedIndex {
-                case .none:
-                    index = nil
-                case let .index(value):
-                    index = UInt16(value + 1)
-                }
+                pinning = nil
             }
-            
-            return ChatListIndex(pinningIndex: index, messageIndex: .init(id: MessageId(peerId: self.renderedPeer.peerId, namespace: namespace, id: id), timestamp: timestamp))
+            return ChatListIndex(pinningIndex: pinning, messageIndex: MessageIndex(id: MessageId(peerId: renderedPeer.peerId, namespace: namespace, id: id), timestamp: timestamp))
         }
     }
 }

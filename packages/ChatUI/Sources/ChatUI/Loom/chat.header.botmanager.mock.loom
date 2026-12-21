@@ -1,0 +1,13 @@
+scenario "default" {
+    library("ui.menu", ["value": "manage"])
+}
+
+scenario "revoke" {
+    state(width: 380, panel: ["chatId": "7", "avatar": "peer:7", "title": "Casey Bot", "isPaused": false, "canReply": true, "setupWidth": 24, "setupHeight": 24, "backingScale": 2])
+    library("ui.menu", ["value": "revoke"])
+}
+
+scenario "closed" {
+    state(width: 380, panel: ["chatId": "7", "avatar": "peer:7", "title": "Casey Bot", "isPaused": false, "canReply": true, "setupWidth": 24, "setupHeight": 24, "backingScale": 2])
+    library("ui.menu", ["value": nil])
+}

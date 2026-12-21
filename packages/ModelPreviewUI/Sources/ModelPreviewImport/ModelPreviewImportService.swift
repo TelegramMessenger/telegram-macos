@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import LoomPayloadTransport
 import Security
 import ModelPreviewCore
@@ -28,8 +29,8 @@ public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, M
         let service = ModelPreviewImportService(timeout: timeout)
         let listener = NSXPCListener.service()
         listener.delegate = service
-        listener.resume()
-        exit(EXIT_FAILURE)
+        withExtendedLifetime(service) { listener.resume() }
+        _exit(EXIT_FAILURE)
     }
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
@@ -97,7 +98,7 @@ public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, M
             reply(nil, "busy")
             return
         }
-        let watchdog = DispatchWorkItem { exit(EXIT_FAILURE) }
+        let watchdog = DispatchWorkItem { _exit(EXIT_FAILURE) }
         watchdogQueue.asyncAfter(deadline: .now() + timeout, execute: watchdog)
         guard fileExtension.utf8.count <= 16, ModelPreviewFileDescriptor.acceptable(file.fileDescriptor, maximumSize: limits.maxFileSize) else {
             watchdog.cancel()
@@ -172,21 +173,27 @@ public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, M
         file.seek(toFileOffset: 0)
         var total: Int64 = 0
         while true {
-            let chunk = file.readData(ofLength: 1 << 20)
-            if chunk.isEmpty {
+            let done: Bool = try autoreleasepool {
+                let chunk = file.readData(ofLength: 1 << 20)
+                if chunk.isEmpty {
+                    return true
+                }
+                total += Int64(chunk.count)
+                guard total <= maximumSize else {
+                    throw ModelPreviewImportError.tooLarge
+                }
+                output.write(chunk)
+                return false
+            }
+            if done {
                 break
             }
-            total += Int64(chunk.count)
-            guard total <= maximumSize else {
-                throw ModelPreviewImportError.tooLarge
-            }
-            output.write(chunk)
         }
     }
 }
 
-public enum ModelPreviewSandbox {
-    public static let isSandboxed: Bool = {
+enum ModelPreviewSandbox {
+    static let isSandboxed: Bool = {
         return hasSandboxEntitlement && hasContainer && !canListUserHome
     }()
 

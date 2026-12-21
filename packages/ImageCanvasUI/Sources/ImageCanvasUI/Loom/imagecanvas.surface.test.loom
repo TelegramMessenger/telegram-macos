@@ -1,0 +1,31 @@
+test "a dragged sticker stays centered as the canvas scales" {
+    set(width: 300, height: 200, items: [["id": 2, "kind": "media", "image": "sticker", "size": [40, 60], "x": 100, "y": 70, "zoom": 1.5, "reference": [200, 140], "rotation": 0, "mirror": true]])
+    expect(box(items[0]).x == 105 && box(items[0]).h == 135)
+    expect(box(items[0]).mirror)
+    expect(element("item.2").exists)
+    set(editing: 2)
+    expect(!element("item.2").exists)
+}
+test "ink follows the midpoint quadratic and the perpendicular vector control point" {
+    expect(penPath([[1, 1], [3, 7], [9, 9]]) == "M1 1Q3 7 6 8L9 9")
+    expect(midPoint([2, 3], [10, 3], [0.5, 0.25])[0] == 6 && midPoint([2, 3], [10, 3], [0.5, 0.25])[1] == 5)
+    expect(!direct(["action": "clear", "alpha": 1]))
+    expect(direct(["action": "draw", "alpha": 1, "points": [[10, 10]]]))
+}
+test "two sided arrows shorten both line ends and keep both heads" {
+    set(width: 200, items: [["id": 3, "kind": "vector", "type": 1, "ink": "#f00", "alpha": 1, "weight": 0, "reference": [200, 100], "start": [10, 30], "mid": [0.5, 0], "end": [190, 30]]])
+    expect(vectorPath(items[0]).w == 10)
+    expect(contains(vectorPath(items[0]).path, "M25 30"))
+    expect(contains(vectorPath(items[0]).heads, "M190 30"))
+}
+test "a bubble keeps its authored tail and has no background on export" {
+    set(width: 200, height: 120, overlay: true, items: [["id": "24", "kind": "bubble", "tailX": 0.25, "tail": 12, "reference": [200, 120], "zoom": 1, "size": [80, 60], "ink": "#2481cc", "alpha": 1, "weight": 0, "x": 100, "y": 50, "rotation": 0, "mirror": false]])
+    expect(box(items[0]).h == 104)
+    expect(contains(bubblePath(items[0], box(items[0])), "L42 94"))
+    expect(contains(bubblePath([...items[0], "tailX": 0.75], box(items[0])), "L82 94"))
+    expect(element("item.24").exists)
+    set(editing: "24", overlay: false)
+    expect(!element("item.24").exists)
+    set(sampling: true)
+    expect(element("item.24").exists)
+}

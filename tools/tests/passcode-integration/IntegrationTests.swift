@@ -2112,7 +2112,7 @@ final class LocalWipeTests: XCTestCase {
 
     func testColdStartLogoutShredsAndRelaunchesSoAFreshProfileGetsANewDeviceKey() throws {
         let source = try repositorySource("Telegram-Mac/app/AppDelegate.swift")
-        let coldStart = try offset(of: "ColdStartPasslockController(status:", in: source)
+        let coldStart = try offset(of: "ColdStartLock(status:", in: source)
         let logout = try offset(of: "logoutImpl: {", in: source, after: coldStart)
         let end = try XCTUnwrap(source.range(of: "})\n                if let coldStartLock {", range: logout ..< source.endIndex))
         let body = String(source[logout ..< end.lowerBound])
@@ -2157,27 +2157,27 @@ final class LocalWipeTests: XCTestCase {
 
     func testBothLockScreensConfirmWithADestructiveEraseButtonAndKeepTheLockOnFailure() throws {
         let catalog = try repositorySource("Telegram-Mac/en.lproj/Localizable.strings", encoding: .utf16)
-        for path in ["packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift", "packages/PasscodeUI/Sources/PasscodeUI/ColdStartLock.swift"] {
-            let prefix = path.contains("ColdStart") ? "coldStartPasslockController" : "passcodeLockController"
+        for path in ["packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeLock.swift", "packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/ColdStartLock.swift"] {
+            let prefix = path.contains("ColdStart") ? "L.coldStart.passlockController" : "L.passcode.lockController"
             let catalogPrefix = path.contains("ColdStart") ? "ColdStart.PasslockController" : "Passcode.LockController"
             let source = try repositorySource(path)
             let coldStart = path.contains("ColdStart")
-            let logout = try offset(of: coldStart ? "private func presentReset() {" : "genericView.logoutImpl = {", in: source)
+            let logout = try offset(of: coldStart ? "private func presentReset() {" : "lockModel.logoutImpl = {", in: source)
             let alert: String.Index
             let line: String
             if coldStart {
                 alert = try offset(of: "var data = ModalAlertData(", in: source, after: logout)
                 line = String(source[alert...].prefix(while: { $0 != "\n" }))
                 let choice = String(source[logout ..< alert])
-                XCTAssertTrue(choice.contains("} else {\n            information = strings().coldStartPasslockControllerEraseConfirmation\n        }"), path)
+                XCTAssertTrue(choice.contains("} else {\n            information = L.coldStart.passlockControllerEraseConfirmation\n        }"), path)
                 XCTAssertTrue(source[alert...].hasPrefix(line + "\n        data.isDestructive = true\n"), path)
-                for phrase in ["info: information", "ok: strings().\(prefix)LogOutAndErase"] {
+                for phrase in ["info: information", "ok: \(prefix)LogOutAndErase"] {
                     XCTAssertTrue(line.contains(phrase), "\(path): \(phrase)")
                 }
             } else {
                 alert = try offset(of: "verifyAlert(for: window, information: ", in: source, after: logout)
                 line = String(source[alert...].prefix(while: { $0 != "\n" }))
-                for phrase in ["information: strings().\(prefix)EraseConfirmation", "ok: strings().\(prefix)LogOutAndErase", "isDestructive: true"] {
+                for phrase in ["information: \(prefix)EraseConfirmation", "ok: \(prefix)LogOutAndErase", "isDestructive: true"] {
                     XCTAssertTrue(line.contains(phrase), "\(path): \(phrase)")
                 }
             }
@@ -2190,7 +2190,7 @@ final class LocalWipeTests: XCTestCase {
             let handler = String(source[handlerStart ..< handlerEnd.upperBound])
             XCTAssertTrue(handler.contains("start(next: { [weak self] loggedOut in"), path)
             XCTAssertLessThan(try offset(of: "if loggedOut {", in: handler), try offset(of: "self?.close()", in: handler))
-            XCTAssertLessThan(try offset(of: "self?.close()", in: handler), try offset(of: "alert(for: window, info: strings().\(prefix)EraseFailed)", in: handler))
+            XCTAssertLessThan(try offset(of: "self?.close()", in: handler), try offset(of: "alert(for: window, info: \(prefix)EraseFailed)", in: handler))
             XCTAssertTrue(catalog.contains("\"\(catalogPrefix).EraseFailed\" = \"Telegram couldn't start erasing local data. Make sure the disk has free space, then try again.\";"))
             XCTAssertFalse(handler.contains("start(completed:"), path)
             XCTAssertTrue(source.contains("logoutImpl:@escaping()->Signal<Bool, NoError>"), path)
@@ -2338,14 +2338,14 @@ final class LocalWipeTests: XCTestCase {
         let waitStart = try offset(of: "private func waitForLocalWipeLock(rootPath: String) -> Int32? {", in: source)
         let waitEnd = try XCTUnwrap(source.range(of: "\n    }\n", range: waitStart ..< source.endIndex))
         let waitBody = String(source[waitStart ..< waitEnd.upperBound])
-        for required in ["openLocalWipeLock(rootPath: rootPath)", "while !tryLocalWipeLock(lock) {", "addingTimeInterval(1.0)", "if tryLocalWipeLock(lock) {", "NSApp.abortModal()", "alert.runModal()", "alert.addButton(withTitle: strings().appDelegateQuit)", "releaseLocalWipeLock(lock)\n            return nil"] {
+        for required in ["openLocalWipeLock(rootPath: rootPath)", "while !tryLocalWipeLock(lock) {", "addingTimeInterval(1.0)", "if tryLocalWipeLock(lock) {", "NSApp.abortModal()", "runStartupAlert(title: L.appDelegate.waitingForLocalErasure, info: L.appDelegate.waitingForLocalErasureInfo, buttons: [L.appDelegate.quit])", "releaseLocalWipeLock(lock)\n            return nil"] {
             XCTAssertTrue(waitBody.contains(required), required)
         }
         XCTAssertFalse(waitBody.contains("acquireLocalWipeLock"))
         let confirmStart = try offset(of: "private func confirmLocalWipeRetry(rootPath: String) -> Bool {", in: source)
         let confirmEnd = try XCTUnwrap(source.range(of: "\n    }\n", range: confirmStart ..< source.endIndex))
         let confirmBody = String(source[confirmStart ..< confirmEnd.upperBound])
-        for required in ["strings().appDelegateLocalErasureFailedInfo(rootPath)", "alert.addButton(withTitle: strings().appDelegateTryAgain)", "alert.addButton(withTitle: strings().appDelegateQuit)", "case .alertFirstButtonReturn:\n                return true", "activateFileViewerSelecting"] {
+        for required in ["switch runStartupAlert(title: L.appDelegate.localErasureFailed, info: L.appDelegate.localErasureFailedInfo(rootPath), buttons: [L.appDelegate.tryAgain, L.appDelegate.quit, L.appDelegate.showFolder])", "case 0:\n                return true", "activateFileViewerSelecting"] {
             XCTAssertTrue(confirmBody.contains(required), required)
         }
         XCTAssertFalse(confirmBody.contains("Quit other apps"))
@@ -2494,7 +2494,7 @@ final class ProfileDataFormatTests: XCTestCase {
         let app = try repositorySource("Telegram-Mac/app/AppDelegate.swift")
         let check = try XCTUnwrap(app.range(of: "if case let .newerFormat(recorded) = profileDataAccess(rootPath: containerUrl.path) {")).lowerBound
         let refusal = app[check...]
-        XCTAssertNotNil(refusal.range(of: "refuseNewerProfile()\n                return\n            }\n            recoverFromCrashOnLaunchIfNeeded(containerPath: containerUrl.path)"))
+        XCTAssertNotNil(refusal.range(of: "refuseNewerProfile()\n            return\n        }\n        recoverFromCrashOnLaunchIfNeeded(containerPath: containerUrl.path)"))
         for later in ["performPendingLocalWipe(rootPath: rootPath, holdingLock: true)", "configureDatabasePasscodeTransactions()\n", "configureDatabaseDeviceKey()\n", "let appEncryption = AppEncryptionParameters(path: rootPath)", "AccountManager<TelegramAccountManagerTypes>(basePath:"] {
             let position = try XCTUnwrap(app.range(of: later), later).lowerBound
             XCTAssertLessThan(check, position, later)
@@ -2502,8 +2502,8 @@ final class ProfileDataFormatTests: XCTestCase {
         let refuse = try XCTUnwrap(app.range(of: "private func refuseNewerProfile() {"))
         let body = app[refuse.upperBound...].prefix(while: { $0 != "}" })
         XCTAssertNotNil(body.range(of: "refusedProfile = true"))
-        XCTAssertNotNil(body.range(of: "strings().appDelegateNewerData"))
-        XCTAssertEqual(body.components(separatedBy: "addButton(").count, 2)
+        XCTAssertNotNil(body.range(of: "runStartupAlert(title: L.appDelegate.newerData, info: L.appDelegate.newerDataInfo, buttons: [L.appDelegate.quit])"))
+        XCTAssertEqual(body.components(separatedBy: "buttons:").count, 2)
         XCTAssertNotNil(body.range(of: "NSApp.terminate(nil)"))
         XCTAssertNotNil(app.range(of: "if let containerUrl = self.containerUrl, !refusedProfile {\n            clearCrashMarker(folder: containerUrl)"))
         let launch = try XCTUnwrap(app.range(of: "private func launchApp(accountManager:")).lowerBound
@@ -2522,14 +2522,14 @@ final class ProfileDataFormatTests: XCTestCase {
     }
 
     func testTheLockScreenOnlyOffersTheOldLogOutWithARealPasscode() throws {
-        let controller = try repositorySource("packages/PasscodeUI/Sources/PasscodeUI/ColdStartLock.swift")
-        XCTAssertNotNil(controller.range(of: "genericView.logoutImpl = { [weak self] in\n            self?.presentReset()\n        }"))
-        XCTAssertNotNil(controller.range(of: "if coldStartEraseNeedsNoPasscodeConfirmation(passcode) {\n            information = strings().coldStartRecoveryResetConfirmation"))
+        let controller = try repositorySource("packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/ColdStartLock.swift")
+        XCTAssertNotNil(controller.range(of: "lockModel.logoutImpl = { [weak self] in\n            self?.presentReset()\n        }"))
+        XCTAssertNotNil(controller.range(of: "if coldStartEraseNeedsNoPasscodeConfirmation(passcode) {\n            information = L.coldStart.recoveryResetConfirmation"))
         XCTAssertNotNil(controller.range(of: "Logger.shared.log(\"ColdStartLock\", \"shown: status"))
         XCTAssertNotNil(controller.range(of: "guard let self, !self.unlocked else { return }\n            self.resetConfirmationDismiss = nil"))
         XCTAssertNotNil(controller.range(of: "self.recheckBeforeErase { [weak self] in\n                self?.erase()\n            }"))
         let app = try repositorySource("Telegram-Mac/app/AppDelegate.swift")
-        XCTAssertNotNil(app.range(of: "ColdStartPasslockController(status: status, passcode: passcode, checkNextValue:"))
+        XCTAssertNotNil(app.range(of: "ColdStartLock(status: status, passcode: passcode, checkNextValue:"))
         XCTAssertNotNil(app.range(of: "let passcode = coldStart.passcodeState()"))
     }
 }

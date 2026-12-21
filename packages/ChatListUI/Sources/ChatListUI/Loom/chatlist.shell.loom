@@ -1,0 +1,273 @@
+import "./chatlist.header-plan.loom"
+import "./chatlist.banners.loom"
+import "./chatlist.swipes.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+import rowFields from "./chatlist.row-fields.loom"
+
+state panels = ["navigation": 50, "underButtons": 50, "downloads": true, "undo": true]
+state frames = [:]
+state titleText = ""
+state sections = []
+state target = ""
+
+state dockedBars = false
+
+on configure(s) {
+    panels = headerPanels(s)
+    dockedBars = (s.tokens.dockedBars ?? 0) == 1
+}
+
+on title(forum) {
+    titleText = panels.mode == "forum" && forum != nil ? forum :
+        panels.mode == "saved" ? l10n("PeerList.Title.SavedMessages") :
+        panels.contacts ? l10n("PeerList.Title.Contacts") :
+        panels.mode == "archive" ? l10n("PeerList.Title.Archive") :
+        panels.mode == "forum" ? l10n("PeerList.Title.Forum") : l10n("PeerList.Title.Chats")
+}
+
+on arrange(w, buttons, sidebar, header, stories, scale) { frames = headerFrames(panels, w, buttons, sidebar, header, stories, scale) }
+
+func messageSections() = [256, 512, 8, 4, 16, 128, 2, -7, -6, -5]
+
+on beginSearch(s) {
+    let archive = s.mode == "archive" && panels.menu == "archiveMenu"
+    let directory = !archive && !s.peer && !s.forum && s.mode != "forum" && s.mode != "saved" && s.mode != "community"
+    let global = directory ? (s.downloads ? [-3] : []) + [-2, -1, 0] : []
+    sections = s.focus ? global + messageSections() : []
+    target = archive ? "archivedChats" : s.mode == "community" && s.hashtag ? "root" :
+        (panels.railWidth != nil && s.mode == "forum") || (s.forum && (s.short || (!s.mini && s.full))) ? "topics" : s.mode
+}
+
+state placeholder = ""
+state banner = ""
+
+func chooseBanner(s, hidden) {
+    let chats = s.plain && s.all && !s.mini
+    let suggestions = chats && !s.later
+    return hidden ? (s.dismissed ? "" : "hiddenChatsAdd") :
+        s.bids ? "auction" : s.forum ? "" :
+        s.suspicious && s.mode == "plain" && !s.mini ? "suspicious" :
+        chats && s.simLimited == true ? "simLimited" :
+        chats && s.crash ? "crashReport" :
+        suggestions && s.balance && s.stars ? "buyStars" :
+        suggestions && s.link ? "customLink" :
+        suggestions && s.grace ? "grace" :
+        suggestions && s.setup && !s.birthday ? "setupBirthday" :
+        suggestions && s.birthdays ? "birthdays" :
+        s.frozen ? "frozen" : s.unsupported && s.mode == "plain" && s.single ? "systemDeprecated" :
+        s.updates ? "sharedFolderUpdated" : ""
+}
+
+on rowPlan(s) {
+    let groups = !s.later && !s.short && (s.all || (!s.empty && !s.agents))
+    let main = s.plain && !s.forum
+    decision = [
+        "groups": groups, "archive": groups && s.plain && s.all && !s.groups && s.stories,
+        "assistant": main && s.all && s.assistant, "chats": main && s.chats,
+        "demo": main && s.dev, "extras": !s.later && s.all
+    ]
+}
+
+on listState(s) {
+    let hidden = s.hidden && contains(["plain", "folder", "filter", "community"], s.mode)
+    placeholder = s.loading ? (s.empty || !s.agents ? "loading" : "") : s.empty && !hidden ? "empty" : ""
+    banner = chooseBanner(s, hidden)
+}
+
+state decision = nil
+
+func forumRail() = panels.railWidth ?? 70
+
+on swipeProgress(delta, width, short) {
+    decision = delta == nil ? (short ? 0 : nil) : width <= forumRail() ? 1 : min(1, max(0, delta / (width - forumRail())))
+}
+
+on swipe(phase, value, width, keep) {
+    let end = max(0, width - keep)
+    decision = keep <= 0 ? nil : phase == "success" ? end : max(0, min(value, end))
+}
+state scopes = []
+
+func scope(tag) = [
+    "tag": tag, "options": tag == -4 ? 3 : tag == -3 ? 0 : tag == -2 || tag == -1 ? 2 : 1,
+    "list": tag == -2 ? "channels" : tag == -1 ? "bots" : tag == 0 ? "globalPosts" : "",
+    "peer": tag == -4 || tag > 0, "hashtag": tag <= -5,
+    "thisChat": tag == -7, "mine": tag == -6, "public": tag == -5
+]
+
+on searchScopes() { scopes = map([-4, -3, -2, -1, 0] + messageSections(), tag => scope(tag)) }
+
+on chooseHashtag(peer, broadcast, username, superTag) {
+    decision = !peer || (broadcast && username && !superTag) ? -5 : -7
+}
+
+on editSearch(query, hashtag) {
+    decision = hashtag && !startsWith(query, "#") && !startsWith(query, "$")
+}
+
+on selectTag(current, next) { decision = current == -4 && next == -4 }
+
+on slideSearch(current, next, query) {
+    decision = query == "" || (current != -4 && next != -4)
+}
+
+on escapeSearch(mini, focused, query, tagged) {
+    decision = mini ? "ignore" : !focused ? "focus" : query != "" ? "close" : tagged ? "clear" : ""
+}
+
+on escapeList(mode, navigation, first, highlighted, mini) {
+    decision = navigation && contains(["archive", "forum", "saved"], mode) ? "back" :
+        !first ? "first" : highlighted && !mini ? "clear" : "search"
+}
+
+on scrollUp(mode, force, searching, top, later) {
+    decision = force ? "scroll" : searching ? "cancel" :
+        top && later == false && contains(["archive", "folder", "filter", "forum"], mode) ? "back" :
+        top && later == false && mode == "saved" ? "stay" :
+        later == true ? "reload" : top ? "stories" : "top"
+}
+
+on archiveStatus(previous, toggle) { decision = previous == toggle ? 0 : toggle }
+
+on selection(mode, thread, mono) {
+    decision = !thread ? (mode == "saved" ? "empty" : "peer") :
+        mode == "forum" ? "topic" : mode == "saved" ? "saved" : mode == "community" || mono ? "peer" : "forum"
+}
+
+on directShortcut(mode, force) { decision = force || contains(["forum", "archive", "folder"], mode) }
+
+on shortcut(index, firstChat, firstHidden, secondHidden) {
+    decision = index + (firstChat ? (firstHidden ? 1 : 0) : secondHidden ? 2 : 1)
+}
+
+on navigationTitle(mode, filter, fallback) {
+    decision = mode == "filter" ? filter : fallback
+}
+
+on swipeIcon(id, maxSide, displayScale) {
+    let icon = swipeIconInfo(id)
+    let natural = 66 * 0.8 * (icon.scale ?? 1)
+    let side = natural > maxSide ? floor(maxSide * 1.5 * displayScale) / displayScale : natural
+    decision = icon == nil ? nil : [...icon, "side": side, "verticalOffset": (6 + (icon.offset ?? 0)) * side / 56]
+}
+
+state folderSwipeState = "idle"
+
+on folderSwipeCenter(x, left, right) {
+    let edgeWidth = (right - left) * 0.2
+    decision = x >= left + edgeWidth && x <= right - edgeWidth
+}
+
+on folderSwipeScroll(phase, momentum, dx, dy, centered) {
+    if momentum != "" {
+        decision = folderSwipeState == "suppressingMomentum"
+        if decision && (momentum == "ended" || momentum == "cancelled") { folderSwipeState = "idle" }
+    } else if phase == "" {
+        decision = false
+    } else if phase == "mayBegin" {
+        folderSwipeState = "idle"
+        decision = false
+    } else if phase == "ended" || phase == "cancelled" {
+        decision = folderSwipeState == "consuming"
+        folderSwipeState = decision ? "suppressingMomentum" : "idle"
+    } else {
+        if phase == "began" { folderSwipeState = centered ? "waiting" : "idle" }
+        if folderSwipeState == "waiting" && (dx != 0 || dy != 0) {
+            folderSwipeState = abs(dx) > abs(dy) ? "consuming" : "idle"
+        }
+        decision = folderSwipeState == "consuming"
+    }
+}
+
+on swipes(s) { decision = rowSwipes(s) }
+
+on bannerLayout(d, width) { decision = bannerLayout(d, width) }
+
+on auctionNotice(active, now, width) { decision = auctionNotice(active, now, width) }
+
+state caption = [:]
+
+func balanceCaption(amount, names) {
+    let stars = l10n("ChatList.SubscriptionsLowBalance_other", amount)
+    return count(names) == 1 ?
+        ["title": l10n("ChatList.SubscriptionsLowBalance.Single.Title", stars, names[0]), "info": l10n("ChatList.SubscriptionsLowBalance.Single.Text")] :
+        ["title": l10n("ChatList.SubscriptionsLowBalance.Multiple.Title", stars), "info": l10n("ChatList.SubscriptionsLowBalance.Multiple.Text")]
+}
+
+on describe(kind, s) {
+    caption = kind == "buyStars" ? balanceCaption(s.amount, s.names) :
+        kind == "hiddenChatsAdd" ? ["title": l10n("HiddenChats.Widget.AddChats"), "info": l10n("HiddenChats.AddChats.Info")] :
+        kind == "simLimited" ? ["title": l10n("SimBinding.Notice.LimitedTitle"), "info": l10n("SimBinding.Notice.LimitedPassiveText")] :
+        kind == "frozen" ? ["title": l10n("ChatList.FreezeAccount.Title"), "info": l10n("ChatList.FreezeAccount.Title")] : [:]
+}
+
+state dockFrames = [:]
+state bottomFrames = [:]
+
+state viewport = [:]
+
+on measureViewport(w, h, sidebar, stories) {
+    let top = headerExtent(panels, sidebar, 0)
+    viewport = ["navigation": headerExtent(panels, sidebar, stories), "search": [0, top, w, max(0, h - top)]]
+}
+
+on dock(w, h, inset, hasDownloads, hasUndo, scale) {
+    let bar = dockedBars ? 46 : 30
+    let downloads = panels.downloads && hasDownloads ? bar : 0
+    let undo = panels.undo && hasUndo ? 44 : 0
+    let width = dockedBars ? w : min(500, max(0, w - 40))
+    let left = floor((w - width) * scale / 2) / scale
+    let first = h - inset - (downloads > 0 ? downloads + (dockedBars ? 0 : 12) : 0)
+    let top = first - (undo > 0 ? undo + 12 : 0)
+    dockFrames = ["showDownloads": downloads > 0, "showUndo": undo > 0, "stacked": downloads + undo > 0,
+        "downloads": [left, first, width, bar], "undo": [12, top, w - 24, 44],
+        "downloadsExit": [left, h, width, bar], "undoExit": [12, h, w - 24, 44], "top": top]
+}
+
+func covered(w, table, x, y, width, height) = x < w && x + width > 0 && y < table && y + height > 0 ? table - y + 12 : 0
+
+on bottom(w, h, top, x, y, width, height, scroll, stacked, mini, inset) {
+    let bw = scroll ? (dockedBars ? 52 : 64) : 0
+    let bh = scroll ? (dockedBars ? 62 : 64) : 0
+    let shadow = dockedBars ? 5 : (bw - 40) / 2
+    let table = mini && width >= 0 ? min(h, max(0, y - 12)) : h
+    let visible = width > 0 && height > 0 && x < w && x + width > 0 && y < h && y + height > 0
+    let right = w - bw - (dockedBars ? 12 : 10)
+    let lifted = top - bh - (dockedBars ? 2 : 12 - shadow)
+    let centered = min(y + height / 2 - bh / 2, lifted)
+    let overlaps = right - 6 < x + width && right + bw + 6 > x && centered < y + height && centered + bh > y
+    let above = overlaps ? y - bh - 12 + shadow : centered
+    let adjusted = table > 0 && table < h ? min(above, table - 4 - bh + shadow) : above
+    let buttonY = visible ? adjusted : stacked || dockedBars ? lifted : top - bh - 10
+    bottomFrames = ["height": table, "button": scroll ? [right, buttonY, bw, bh] : nil,
+        "inset": max(max(inset, width >= 0 ? covered(w, table, x, y, width, height) : 0), bh > 0 ? covered(w, table, right, buttonY, bw, bh) : 0)]
+}
+
+Spacer().fillWidth().fillHeight()
+
+on syntheticRow(title, pinned, card) {
+    decision = title == nil
+        ? ["pinned": pinned, "card": card, "canMove": false, "tags": [], "tagLayout": nil, "swipe": nil]
+        : ["title": title, "myNotes": nil, "peerless": nil, "pinned": pinned, "card": card, "canMove": false, "tags": [], "tagLayout": nil, "swipe": nil]
+}
+
+on folderTag(title, marks, color, single, animated) {
+    decision = rowFields.folderTag(title, marks, color, single, animated)
+}
+
+on draftCaption(label, draft, previewLimit, prefixColor, bodyColor) {
+    decision = rowFields.draftCaption(label, draft, previewLimit, prefixColor, bodyColor)
+}
+
+on previewSpans(preview, still) {
+    decision = rowFields.previewSpans(preview, still)
+}
+
+on navigationOptions(mode, full, contacts, tokens) {
+    let sidebar = mode == "forum" && !full
+    decision = ["back": contacts || mode == "folder" || mode == "archive" || mode == "filter",
+                "slide": !sidebar && mode != "saved", "retainRail": sidebar && tokens.forumRailWidth != nil, "left": sidebar ? (tokens.forumRailWidth ?? 70) : 0, "focus": !contacts]
+}

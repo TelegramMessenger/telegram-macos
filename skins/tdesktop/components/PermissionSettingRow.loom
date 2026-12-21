@@ -1,0 +1,3 @@
+component PermissionSettingRow() {
+    HStack(spacing: 0) { content }.padding(h: 22).frame(height: 36).fillWidth().hoverColor("highlight").ripple("track")
+}

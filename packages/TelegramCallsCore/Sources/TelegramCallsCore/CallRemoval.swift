@@ -1,4 +1,3 @@
-import Foundation
 import TelegramCore
 
 func hangUpMakesCallRemovable(_ state: CallSessionState?, isOutgoing: Bool, hasCallContext: Bool) -> Bool {

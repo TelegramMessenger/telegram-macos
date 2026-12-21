@@ -1,0 +1,6 @@
+component ProfileEditorAction(height, top, bottom, press) {
+    ZStack(alignment: .topLeading) { content }.frame(height: height).fillWidth()
+        .hoverColor(press == "highlight" ? "highlight" : "")
+        .ripple(press == "highlight" ? "track" : "")
+        .pressColor(press == "highlight" ? "" : press)
+}

@@ -1,0 +1,14 @@
+test "the contact photo preview confirms only once" {
+    scenario("suggest")
+    expect(element("preview").exists)
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "a missing thumbnail cannot be submitted" {
+    scenario("set")
+    set(proposed: nil)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}

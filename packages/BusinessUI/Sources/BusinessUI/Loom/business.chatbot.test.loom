@@ -1,0 +1,109 @@
+test "configuration default all mode deduplicates and sorts peers and categories" {
+    set(cfg: [
+        "ready": true,
+        "bot": ["id": "42", "title": "Helper", "username": "helperbot", "avatar": "peer:42", "business": true],
+        "meUrlPrefix": "https://t.me/",
+        "categoryIds": ["30064771584", "30064772096", "30064771073", "30064771074"],
+        "access": "all",
+        "include": [],
+        "exclude": ["30064771074", "200", "100", "200", "30064771584"],
+        "rights": ["reply", "mark", "deleteSent", "deleteReceived"],
+        "saved": nil
+    ], changed: true)
+    handle("done")
+    expectCall("business.setChatbot", args: [["bot": "42", "categories": ["existingChats", "nonContacts"], "exclude": true, "excluded": ["100", "200"], "peers": ["100", "200"], "rights": 15]], count: 1)
+}
+
+test "configuration with no rights leaves readMessages disabled" {
+    set(cfg: [
+        "ready": true,
+        "bot": ["id": "42", "title": "Helper", "username": "helperbot", "avatar": "peer:42", "business": true],
+        "meUrlPrefix": "https://t.me/",
+        "categoryIds": ["30064771584", "30064772096", "30064771073", "30064771074"],
+        "access": "all",
+        "include": [],
+        "exclude": [],
+        "rights": [],
+        "saved": nil
+    ], changed: true)
+    handle("done")
+    expectCall("business.setChatbot", args: [["bot": "42", "categories": [], "exclude": true, "excluded": [], "peers": [], "rights": 0]], count: 1)
+}
+
+test "reply and readMessages can be saved and reopened independently" {
+    expect(rightMask(["reply"]) == 1)
+    expect(rightMask(["mark"]) == 2)
+    expect(decodeRights(1) == ["reply"])
+    expect(decodeRights(2) == ["mark"])
+    expect(decodeRights(0) == [])
+}
+
+test "configuration selected mode and rights mask match base fixtures" {
+    set(cfg: [
+        "ready": true,
+        "bot": ["id": "42", "title": "Helper", "username": "helperbot", "avatar": "peer:42", "business": true],
+        "meUrlPrefix": "https://t.me/",
+        "categoryIds": ["30064771584", "30064772096", "30064771073", "30064771074"],
+        "access": "selected",
+        "include": ["30064771073", "30", "10", "30064772096"],
+        "exclude": ["30064771584", "99", "5"],
+        "rights": ["stories", "transfer", "username"],
+        "saved": nil
+    ], changed: true)
+    handle("done")
+    expectCall("business.setChatbot", args: [["bot": "42", "categories": ["newChats", "contacts"], "exclude": false, "excluded": ["5", "99"], "peers": ["10", "30"], "rights": 10368]], count: 1)
+}
+
+test "configuration all rights mask equals 16383 and disconnect saves nil" {
+    set(cfg: [
+        "ready": true,
+        "bot": ["id": "42", "title": "Helper", "username": "helperbot", "avatar": "peer:42", "business": true],
+        "meUrlPrefix": "https://t.me/",
+        "categoryIds": ["30064771584", "30064772096", "30064771073", "30064771074"],
+        "access": "all",
+        "include": [],
+        "exclude": [],
+        "rights": ["reply", "mark", "deleteSent", "deleteReceived", "name", "bio", "avatar", "username", "view", "sell", "settings", "transfer", "transferStars", "stories"],
+        "saved": nil
+    ], changed: true)
+    handle("done")
+    expectCall("business.setChatbot", args: [["bot": "42", "categories": [], "exclude": true, "excluded": [], "peers": [], "rights": 16383]], count: 1)
+
+    handle("removeBot")
+    set(changed: true)
+    handle("done")
+    expectCall("business.setChatbot", args: [nil], count: 1)
+}
+
+test "saved configuration keeps the connected bot id when the bot peer is missing" {
+    set(cfg: ["ready": false], source: ["bot": nil, "connected": ["bot": "42", "exclude": true, "categories": [], "peers": ["100"], "excludePeers": [], "rightsMask": 15]])
+    handle("change", args: ["source"])
+    expect(state("cfg").ready == true && state("cfg").bot == nil)
+    expect(state("cfg").saved.bot == "42" && state("cfg").saved.peers == ["100"] && state("cfg").saved.rights == 15)
+}
+
+test "expanding and collapsing message permissions preserves rights" {
+    scenario("connected")
+    expect(!element("reply").exists)
+    tap("message")
+    expect(element("reply").exists)
+    tap("message")
+    expect(!element("reply").exists)
+    expect(rightMask(state("cfg").rights) == 15)
+}
+
+test "picking keeps hidden chats and offers the chat types of the list" {
+    scenario("connected")
+    expect(count(state("excludeRows")) == 2)
+    expect(state("cfg").exclude == ["existingChats", "100"])
+    expect(state("cfg").access == "all")
+    handle("pick", args: ["exclude"])
+    expectCall("ui.pickPeers", count: 1)
+    expect(call("pickOptions", ["exclude"]).categories == ["existingChats", "contacts", "nonContacts"])
+    expect(call("pickOptions", ["exclude"]).selected == ["existingChats", "100"])
+    expect(call("pickOptions", ["exclude"]).limit == 100)
+    expect(call("pickOptions", ["include"]).categories == ["newChats", "contacts", "nonContacts"])
+    set(cfg: mergeRecord(state("cfg"), ["exclude": ["existingChats", "100", "555"]]))
+    handle("picked", args: [["contacts", "300"]])
+    expect(state("cfg").exclude == ["contacts", "300", "555"])
+}

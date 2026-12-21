@@ -1,0 +1,88 @@
+test "places an ordinary native editor around its Loom field" {
+    handle("frame", args: [10.25, 8.5, 120.5, 16, false])
+    expect(geometry == [5.25, 0.5, 122.5, 34])
+    handle("frame", args: [10.25, 8.5, 120.5, 16.25, false])
+    expect(geometry == [5.25, 8.5, 122.5, 34])
+    handle("frame", args: [-1, 2, 80, 44.5, false])
+    expect(geometry == [-6, 2, 82, 45.5])
+}
+
+test "uses the native secure cell inset" {
+    handle("frame", args: [10.25, 8.5, 120.5, 16, true])
+    expect(geometry == [9.25, 8.5, 122.5, 26])
+}
+
+test "applies text fitting and capped height" {
+    handle("measuredHeight", args: [false, 12, nil])
+    expect(height == 16)
+    handle("measuredHeight", args: [false, 47.5, 44])
+    expect(height == 44)
+    handle("measuredHeight", args: [false, 42.25, 44])
+    expect(height == 42.25)
+    handle("measuredHeight", args: [true, 18, nil])
+    expect(height == 16)
+    handle("measuredHeight", args: [true, 27.25, nil])
+    expect(height == 21.25)
+}
+
+test "fits placeholder ink within the native field" {
+    handle("placePlaceholder", args: [90.75, 26, 37.5, 13.5, "start"])
+    expect(geometry == [4, 47.5, 6.25])
+    handle("placePlaceholder", args: [90.75, 26, 37.5, 13.5, "center"])
+    expect(geometry == [21, 47.5, 6.25])
+    handle("placePlaceholder", args: [90.75, 26, 37.5, 13.5, "end"])
+    expect(geometry == [43.25, 47.5, 6.25])
+    handle("placePlaceholder", args: [22, 16, 100, 18.5, "end"])
+    expect(geometry == [4, 18, -1.25])
+    handle("placePlaceholder", args: [3.5, 26, 37.5, 13.5, "center"])
+    expect(geometry == [4, 0, 6.25])
+}
+
+test "centers text in a one-line snapshot and aligns taller text to the top" {
+    handle("placeText", args: [34, 20.5])
+    expect(height == 5.75)
+    handle("placeText", args: [34.25, 20.5])
+    expect(height == 0)
+    handle("placeText", args: [28, 31.5])
+    expect(height == -2.75)
+}
+
+test "Configures the native limit and visible placeholder from the effective UTF-16 prefix" {
+    handle("configureEditing", args: [false, 0, 0])
+    expect(editing == ["prefixLength": 0, "showsPlaceholder": true, "characterLimit": 10000])
+    handle("configureEditing", args: [false, 9, 32])
+    expect(editing == ["prefixLength": 9, "showsPlaceholder": false, "characterLimit": 41])
+    handle("configureEditing", args: [true, 9, 32])
+    expect(editing == ["prefixLength": 0, "showsPlaceholder": true, "characterLimit": 32])
+    handle("configureEditing", args: [false, 9, -1])
+    expect(editing == ["prefixLength": 9, "showsPlaceholder": false, "characterLimit": 10000])
+    handle("configureEditing", args: [false, 9, 2147483647])
+    expect(editing.characterLimit == 2147483647)
+}
+
+test "Restores a protected prefix after a rejected or unauthorized edit" {
+    handle("checkPrefixEdit", args: [true, true])
+    expect(acceptsEdit)
+    handle("checkPrefixEdit", args: [true, false])
+    expect(!acceptsEdit)
+    handle("checkPrefixEdit", args: [false, true])
+    expect(!acceptsEdit)
+}
+
+test "Moves an immutable-prefix caret only outside IME composition" {
+    handle("routePrefixCaret", args: [8, 9, false])
+    expect(moveCaretToEnd)
+    handle("routePrefixCaret", args: [8, 9, true])
+    expect(!moveCaretToEnd)
+    handle("routePrefixCaret", args: [9, 9, false])
+    expect(!moveCaretToEnd)
+    handle("routePrefixCaret", args: [10, 9, false])
+    expect(!moveCaretToEnd)
+}
+
+test "Shakes only when the current post-publication selection ends at text end" {
+    handle("limitFeedback", args: [5, 14])
+    expect(!shakeAtLimit)
+    handle("limitFeedback", args: [14, 14])
+    expect(shakeAtLimit)
+}

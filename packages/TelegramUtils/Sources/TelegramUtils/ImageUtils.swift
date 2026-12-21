@@ -1,166 +1,77 @@
 import Cocoa
-import Postbox
-import TelegramCore
-import SwiftSignalKit
-import TGUIKit
 import ColorPalette
-#if !SHARE
-import TelegramMediaResources
-#if SHARE
-import TelegramThemeShare
-import TelegramContextShare
-#else
-import TelegramTheme
-import TelegramContext
-#endif
-#endif
-
-
-
+import TelegramCore
+import LoomAppKit; import Colors
 
 private extension PeerNameColors.Colors {
     init?(colors: EngineAvailableColorOptions.MultiColorPack) {
-        if colors.colors.isEmpty {
-            return nil
-        }
-        let secondary: NSColor?
-        let tertiary: NSColor?
-        
-        let main = NSColor(rgb: colors.colors[0])
-        if colors.colors.count > 1 {
-            secondary = NSColor(rgb: colors.colors[1])
-        } else {
-            secondary = nil
-        }
-        if colors.colors.count > 2 {
-            tertiary = NSColor(rgb: colors.colors[2])
-        } else {
-            tertiary = nil
-        }
-        self.init(main: main, secondary: secondary, tertiary: tertiary)
+        let values = colors.colors
+        guard let main = values.first else { return nil }
+        self.init(
+            main: NSColor(rgb: main),
+            secondary: values.count > 1 ? NSColor(rgb: values[1]) : nil,
+            tertiary: values.count > 2 ? NSColor(rgb: values[2]) : nil
+        )
     }
 }
 
-
 extension PeerNameColors {
-    
-    
     public func getProfile(_ color: PeerNameColor, dark: Bool = false, subject: Subject = .background, fallbackToRawColor: Bool = true) -> Colors {
+        let key = color.rawValue
+        func match(_ light: [Int32: Colors], _ darkColors: [Int32: Colors]) -> Colors? {
+            dark ? darkColors[key] ?? light[key] : light[key]
+        }
         switch subject {
-        case .background:
-            if dark, let colors = self.profileDarkColors[color.rawValue] {
-                return colors
-            } else if let colors = self.profileColors[color.rawValue] {
-                return colors
-            } else if fallbackToRawColor, case let .other(value) = color {
-                return Colors(main: NSColor(UInt32(bitPattern: value)))
-            } else {
-                return Colors(main: NSColor(rgb: 0xcc5049))
-            }
-        case .palette:
-            if dark, let colors = self.profilePaletteDarkColors[color.rawValue] {
-                return colors
-            } else if let colors = self.profilePaletteColors[color.rawValue] {
-                return colors
-            } else {
-                return self.getProfile(color, dark: dark, fallbackToRawColor: fallbackToRawColor)
-            }
-        case .stories:
-            if dark, let colors = self.profileStoryDarkColors[color.rawValue] {
-                return colors
-            } else if let colors = self.profileStoryColors[color.rawValue] {
-                return colors
-            } else {
-                return self.getProfile(color, dark: dark, fallbackToRawColor: fallbackToRawColor)
-            }
+        case .background: break
+        case .palette: if let colors = match(profilePaletteColors, profilePaletteDarkColors) { return colors }
+        case .stories: if let colors = match(profileStoryColors, profileStoryDarkColors) { return colors }
         }
+        if let colors = match(profileColors, profileDarkColors) { return colors }
+        if fallbackToRawColor, case let .other(value) = color { return Colors(main: NSColor(UInt32(bitPattern: value))) }
+        return Colors(main: NSColor(rgb: 0xcc5049))
     }
-    
+
     public static func with(availableReplyColors: EngineAvailableColorOptions, availableProfileColors: EngineAvailableColorOptions) -> PeerNameColors {
-        var colors: [Int32: Colors] = [:]
-        var darkColors: [Int32: Colors] = [:]
-        var displayOrder: [Int32] = []
-        var profileColors: [Int32: Colors] = [:]
-        var profileDarkColors: [Int32: Colors] = [:]
-        var profilePaletteColors: [Int32: Colors] = [:]
-        var profilePaletteDarkColors: [Int32: Colors] = [:]
-        var profileStoryColors: [Int32: Colors] = [:]
-        var profileStoryDarkColors: [Int32: Colors] = [:]
-        var profileDisplayOrder: [Int32] = []
-        
-        var nameColorsChannelMinRequiredBoostLevel: [Int32: Int32] = [:]
-        var nameColorsGroupMinRequiredBoostLevel: [Int32: Int32] = [:]
-        
-        if !availableReplyColors.options.isEmpty {
-            for option in availableReplyColors.options {
-                if let requiredChannelMinBoostLevel = option.value.requiredChannelMinBoostLevel {
-                    nameColorsChannelMinRequiredBoostLevel[option.key] = requiredChannelMinBoostLevel
-                }
-                if let requiredGroupMinBoostLevel = option.value.requiredGroupMinBoostLevel {
-                    nameColorsGroupMinRequiredBoostLevel[option.key] = requiredGroupMinBoostLevel
-                }
-                
-                if let parsedLight = PeerNameColors.Colors(colors: option.value.light.background) {
-                    colors[option.key] = parsedLight
-                }
-                if let parsedDark = (option.value.dark?.background).flatMap(PeerNameColors.Colors.init(colors:)) {
-                    darkColors[option.key] = parsedDark
-                }
-                
-                for option in availableReplyColors.options {
-                    if !displayOrder.contains(option.key) {
-                        displayOrder.append(option.key)
-                    }
-                }
-            }
-        } else {
-            let defaultValue = PeerNameColors.defaultValue
-            colors = defaultValue.colors
-            darkColors = defaultValue.darkColors
-            displayOrder = defaultValue.displayOrder
-        }
-            
-        if !availableProfileColors.options.isEmpty {
-            for option in availableProfileColors.options {
-                if let parsedLight = PeerNameColors.Colors(colors: option.value.light.background) {
-                    profileColors[option.key] = parsedLight
-                }
-                if let parsedDark = (option.value.dark?.background).flatMap(PeerNameColors.Colors.init(colors:)) {
-                    profileDarkColors[option.key] = parsedDark
-                }
-                if let parsedPaletteLight = PeerNameColors.Colors(colors: option.value.light.palette) {
-                    profilePaletteColors[option.key] = parsedPaletteLight
-                }
-                if let parsedPaletteDark = (option.value.dark?.palette).flatMap(PeerNameColors.Colors.init(colors:)) {
-                    profilePaletteDarkColors[option.key] = parsedPaletteDark
-                }
-                if let parsedStoryLight = (option.value.light.stories).flatMap(PeerNameColors.Colors.init(colors:)) {
-                    profileStoryColors[option.key] = parsedStoryLight
-                }
-                if let parsedStoryDark = (option.value.dark?.stories).flatMap(PeerNameColors.Colors.init(colors:)) {
-                    profileStoryDarkColors[option.key] = parsedStoryDark
-                }
-                for option in availableProfileColors.options {
-                    if !profileDisplayOrder.contains(option.key) {
-                        profileDisplayOrder.append(option.key)
-                    }
-                }
-            }
-        }
-        
+        let replies = availableReplyColors.options
+        let profile = availableProfileColors.options
+        let background = parsedColors(profile, pack: \.background)
+        let palette = parsedColors(profile, pack: \.palette)
+        let stories = parsedColors(profile, pack: \.stories)
+        let fallback = replies.isEmpty ? PeerNameColors.defaultValue : nil
+        let replyColors = fallback.map { (light: $0.colors, dark: $0.darkColors) } ?? parsedColors(replies, pack: \.background)
+        let channelBoostLevel = Dictionary(replies.compactMap { opt in opt.value.requiredChannelMinBoostLevel.map { (opt.key, $0) } }, uniquingKeysWith: { _, new in new })
+        let groupBoostLevel = Dictionary(replies.compactMap { opt in opt.value.requiredGroupMinBoostLevel.map { (opt.key, $0) } }, uniquingKeysWith: { _, new in new })
         return PeerNameColors(
-            colors: colors,
-            darkColors: darkColors,
-            displayOrder: displayOrder,
-            profileColors: profileColors,
-            profileDarkColors: profileDarkColors,
-            profilePaletteColors: profilePaletteColors,
-            profilePaletteDarkColors: profilePaletteDarkColors,
-            profileStoryColors: profileStoryColors,
-            profileStoryDarkColors: profileStoryDarkColors,
-            profileDisplayOrder: profileDisplayOrder,
-            nameColorsChannelMinRequiredBoostLevel: nameColorsChannelMinRequiredBoostLevel,
-            nameColorsGroupMinRequiredBoostLevel: nameColorsGroupMinRequiredBoostLevel
+            colors: replyColors.light,
+            darkColors: replyColors.dark,
+            displayOrder: fallback?.displayOrder ?? orderedKeys(replies),
+            profileColors: background.light,
+            profileDarkColors: background.dark,
+            profilePaletteColors: palette.light,
+            profilePaletteDarkColors: palette.dark,
+            profileStoryColors: stories.light,
+            profileStoryDarkColors: stories.dark,
+            profileDisplayOrder: orderedKeys(profile),
+            nameColorsChannelMinRequiredBoostLevel: channelBoostLevel,
+            nameColorsGroupMinRequiredBoostLevel: groupBoostLevel
         )
+    }
+
+    private static func parsedColors(
+        _ options: [EngineAvailableColorOptions.Option],
+        pack: (EngineAvailableColorOptions.ColorOption) -> EngineAvailableColorOptions.MultiColorPack?
+    ) -> (light: [Int32: Colors], dark: [Int32: Colors]) {
+        var light: [Int32: Colors] = [:]
+        var dark: [Int32: Colors] = [:]
+        for option in options {
+            if let value = pack(option.value.light).flatMap(Colors.init(colors:)) { light[option.key] = value }
+            if let value = option.value.dark.flatMap(pack).flatMap(Colors.init(colors:)) { dark[option.key] = value }
+        }
+        return (light, dark)
+    }
+
+    private static func orderedKeys(_ options: [EngineAvailableColorOptions.Option]) -> [Int32] {
+        var seen = Set<Int32>()
+        return options.compactMap { seen.insert($0.key).inserted ? $0.key : nil }
     }
 }

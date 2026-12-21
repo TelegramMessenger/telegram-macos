@@ -17,31 +17,15 @@ func fromMenu() = [fromItem("everyone", "NotificationSettings.Reactions.Everyone
 on select(id) { ui.menu("from", fromMenu()) }
 on menu(id) { if id == "from" { ui.menu("from", fromMenu()) } }
 on from(value) { notifications.setReactions(value) }
+on toggle(id) { if id == "messages" { notifications.setReactions(settings.messages == "nobody" ? "contacts" : "nobody") } else { notifications.toggleReactionSender() } }
+on open(id) { ui.open("settings.notificationsound", ["target": ["kind": "reactions"], "categoryTone": true], "push") }
 
-SettingsScreen {
-    if settings.loaded {
-        SectionGap()
-        Header(text: l10n("NotificationSettings.NotifyMeAbout"))
-        Card {
-            SwitchRow(title: l10n("NotificationSettings.Reactions.Messages"), on: settings.messages != "nobody", id: "messages").onTap { notifications.setReactions(settings.messages == "nobody" ? "contacts" : "nobody") }
-            if settings.messages != "nobody" {
-                RowSeparator()
-                SelectorRow(title: l10n("NotificationSettings.Reactions.From"), value: settings.messages == "everyone" ? l10n("NotificationSettings.Reactions.Everyone") : l10n("NotificationSettings.Reactions.Contacts"), id: "from")
-            }
-        }
-        if settings.messages != "nobody" {
-            SectionGap()
-            Header(text: l10n("NotificationSettings.Options"))
-            Card {
-                SwitchRow(title: l10n("NotificationSettings.Category.ShowSender"), on: settings.hideSender != "hide", id: "showSender").onTap { notifications.toggleReactionSender() }
-                RowSeparator()
-                Row(id: "sound") {
-                    RowTitle(text: l10n("NotificationSettings.Category.Sound"))
-                    Spacer()
-                    RowValue(text: tones.categoryTitle(settings.sound, settings.appTone, settings.defaultCloud, settings.file)).lineLimit(1).padding(leading: 16)
-                    RowNext()
-                }.onTap { notifications.reactionSound() }
-            }
-        }
-    }
-}
+SettingsPage(ready: settings.loaded, sections: [
+    ["header": l10n("NotificationSettings.NotifyMeAbout"), "rows": [
+        ["kind": "switch", "id": "messages", "title": l10n("NotificationSettings.Reactions.Messages"), "on": settings.messages != "nobody"],
+        ["kind": "selector", "id": "from", "title": l10n("NotificationSettings.Reactions.From"), "hidden": settings.messages == "nobody",
+         "value": settings.messages == "everyone" ? l10n("NotificationSettings.Reactions.Everyone") : l10n("NotificationSettings.Reactions.Contacts")]]],
+    ["hidden": settings.messages == "nobody", "header": l10n("NotificationSettings.Options"), "rows": [
+        ["kind": "switch", "id": "showSender", "title": l10n("NotificationSettings.Category.ShowSender"), "on": settings.hideSender != "hide"],
+        ["kind": "value", "id": "sound", "title": l10n("NotificationSettings.Category.Sound"), "value": tones.categoryTitle(settings.sound, settings.soundLegacy, settings)]]]
+])

@@ -1,0 +1,3 @@
+component GiftCraftBackdrop(g, size) {
+    Picture(name: g.bg.tile).frame(width: size, height: size).cornerRadius(size * 0.25).clip()
+}

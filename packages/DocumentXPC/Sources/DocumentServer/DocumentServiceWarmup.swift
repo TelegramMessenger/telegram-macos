@@ -1,4 +1,3 @@
-import AppKit
 import CoreText
 import Vision
 import DocumentXPC

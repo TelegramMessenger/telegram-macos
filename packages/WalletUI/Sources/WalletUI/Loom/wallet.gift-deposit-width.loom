@@ -1,0 +1,10 @@
+import text
+
+func giftDepositLabelWidth(title) = reduce(text.clusters(title, ["size": 13, "weight": "medium"]), 0, (m, c) => max(m, c.x + c.width)) + 10
+func giftDepositWidth(ok, cancel) {
+    let okWidth = giftDepositLabelWidth(ok) + 40
+    let cancelWidth = max(giftDepositLabelWidth(cancel) + 40, okWidth - 80)
+    let halves = 2 * (max(giftDepositLabelWidth(ok), giftDepositLabelWidth(cancel)) + 40) + 50
+    return round(max(cancelWidth + okWidth + 10 + 40, halves, 280))
+}
+func giftDepositModalWidth() = giftDepositWidth(l10n("Gift.MoveToWallet.Move"), l10n("Modal.Cancel"))

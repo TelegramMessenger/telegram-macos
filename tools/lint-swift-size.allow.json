@@ -1,0 +1,10 @@
+{
+  "packages/PlatformMac:sources": "Owner 2026-12-19: liquid glass moves from LoomNative into the platform layer (codex-glass); LoomNative shrinks by the same amount",
+  "packages/TelegramCoreBackend:sources": "Owner 2026-12-20: the shared engine API grows as per-screen libraries move into it",
+  "packages/LoomTelegramAPI:sources": "Owner 2026-12-20: the shared engine API grows as per-screen libraries move into it",
+  "packages/LoomTelegramAPI:tests": "Owner 2026-12-20: the shared engine API grows as per-screen libraries move into it",
+  "packages/SharedCore:sources": "Expose the legacy module name required by the pinned MetalEngine and media decoder without duplicating LoomNative.",
+  "packages/TelegramUtils:sources": "Share an overflow-checked staked balance calculation across wallet and peer cards after the engine removed totalBalance.",
+  "packages/WalletUI:sources": "Bridge username assignment, wallet authorization and verified collectible arrival to Loom. Keep signing and wallet events in the wallet target.",
+  "packages/WalletUI:tests": "Exercise collectible freshness and identity checks before craft deposit."
+}

@@ -8,13 +8,11 @@ args = parser.parse_args()
 repo = Path(__file__).resolve().parents[2]
 args.scratch.mkdir(parents=True, exist_ok=True)
 bridge = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/CodeSyntax.swift").read_text()
-apply = bridge[bridge.index("    public static func apply("):]
-instant = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageHooks.swift").read_text()
-instant = instant[instant.index("public func applyHighlightedCode("):]
-protocol = (repo / "packages/CodeHighlightXPC/Sources/CodeHighlightXPC/CodeHighlightProtocol.swift").read_text()
+apply = bridge[bridge.index("    public typealias Highlight"):]
+protocol = (repo / "packages/TelegramXPC/Sources/CodeHighlightXPC/CodeHighlightProtocol.swift").read_text()
 kinds = protocol[protocol.index("public enum CodeHighlightTokenKind"):protocol.index("public enum CodeHighlightLimits")]
 palette = bridge[bridge.index("public final class SyntaxterTheme"):bridge.index("public final class CodeSyntax")]
-source = "import Cocoa\nimport CoreText\n" + kinds + palette + "\nfinal class CodeSyntax {\n" + apply + "\n" + instant + r'''
+source = "import Cocoa\nimport CoreText\n" + kinds + palette + "\nfinal class CodeSyntax {\n" + apply + "\n" + r'''
 func lineRanges(_ text: NSAttributedString) -> [NSRange] {
     let typesetter = CTTypesetterCreateWithAttributedString(text)
     var offset = 0
@@ -28,17 +26,17 @@ func lineRanges(_ text: NSAttributedString) -> [NSRange] {
 }
 
 let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-let replacements: [(NSAttributedString, NSMutableAttributedString, Int) -> Void] = [
-    { CodeSyntax.apply($0, to: $1, offset: $2) },
-    { applyHighlightedCode($0, to: $1, offset: $2) }
-]
+func apply(_ highlight: CodeSyntax.Highlight, _ target: NSMutableAttributedString, _ offset: Int) {
+    CodeSyntax.apply(highlight, to: target.string, offset: offset) { range, color in
+        target.addAttribute(.foregroundColor, value: color, range: range)
+    }
+}
 var checks = 0
-for apply in replacements {
+do {
     let text = "let value = \"🙂\"\nprint(value)\nlet count = 1234\n"
     let plain = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.black])
     let before = lineRanges(plain)
-    let highlighted = NSMutableAttributedString(string: text, attributes: [.font: NSFont.boldSystemFont(ofSize: 27)])
-    highlighted.addAttribute(.foregroundColor, value: NSColor.red, range: NSRange(location: 0, length: 3))
+    let highlighted: CodeSyntax.Highlight = (text, [(NSRange(0..<3), .red)])
     apply(highlighted, plain, 0)
     precondition(plain.string == text)
     precondition(plain.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .red)
@@ -47,12 +45,12 @@ for apply in replacements {
     checks += 1
 
     let target = NSMutableAttributedString(string: "prefix let a=1 suffix")
-    let mismatch = NSAttributedString(string: "var b=2", attributes: [.foregroundColor: NSColor.red])
+    let mismatch: CodeSyntax.Highlight = ("var b=2", [(NSRange(0..<7), .red)])
     apply(mismatch, target, 7)
     precondition(target.attribute(.foregroundColor, at: 7, effectiveRange: nil) == nil)
     checks += 1
 
-    let valid = NSAttributedString(string: "let a=1", attributes: [.foregroundColor: NSColor.red])
+    let valid: CodeSyntax.Highlight = ("let a=1", [(NSRange(0..<7), .red)])
     for offset in [-1, Int.max, target.length] {
         apply(valid, target, offset)
         precondition(target.attribute(.foregroundColor, at: 7, effectiveRange: nil) == nil)
@@ -75,22 +73,22 @@ precondition(chatPalette.color(for: .important) == .orange)
 print("6 palette alias checks passed")
 '''
 presentation = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageCodeHighlight.swift").read_text()
-view = (repo / "packages/ChatUI/Sources/ChatUI/InstantPageV2View.swift").read_text()
-fields = view[view.index("    private var codeHighlights:"):view.index("    private var codeHighlightObserver:")]
-refresh = view[view.index("    private func refreshCodeHighlights("):view.index("    public func update(layout: InstantPageV2Layout")]
-value_equatable = (repo / "packages/IdentifiedEquatable/Sources/IdentifiedEquatable/ValueEquatable.swift").read_text()
-presentation = presentation.replace("import IdentifiedEquatable\n", "")
+view = (repo / "packages/ChatMessageContent/Sources/ChatMessageContent/ArticlePreview.swift").read_text()
+fields = view[view.index("    private var highlights:"):view.index("    private var highlightObserver:")]
+refresh = view[view.index("    func refreshHighlights("):view.index("\n}\n", view.index("    func refreshHighlights("))]
+value_equatable = (repo / "packages/Strings/Sources/IdentifiedEquatable/ValueEquatable.swift").read_text()
+presentation = presentation.replace("import Strings\n", "")
 source += "\n" + value_equatable + "\n" + presentation + "\nfinal class SyntheticHighlightRow: NSTableCellView {\n" + fields + refresh + r'''
     var invalidations = 0
-    func invalidateCodeHighlightPresentation() { self.needsDisplay = true }
+    func refreshText(refreshCode: Bool) { self.needsDisplay = true }
     override var needsDisplay: Bool {
         didSet { invalidations += 1 }
     }
     func configure(_ highlights: [InstantPageCodeHighlight]) {
-        self.codeHighlights = highlights
+        self.highlights = highlights
     }
     func receive(_ keys: Set<InstantPageCodeHighlightKey>? = nil) {
-        self.refreshCodeHighlights(keys: keys)
+        self.refreshHighlights(keys: keys)
     }
 }
 
@@ -111,15 +109,19 @@ let unrelated = InstantPageCodeHighlightKey(code: "other", language: "swift")
 let lookupLock = NSLock()
 var available = false
 var lookups = 0
-let presentationState = InstantPageCodeHighlight(key: key, string: base, ranges: ranges, complete: false) {
+func highlightedLines(_ color: NSColor) -> [CTLine] {
+    let highlighted = NSMutableAttributedString(attributedString: base)
+    apply((base.string, [(NSRange(0..<base.length), color)]), highlighted, 0)
+    let typesetter = CTTypesetterCreateWithAttributedString(highlighted)
+    return ranges.map { CTTypesetterCreateLineWithOffset(typesetter, CFRange(location: $0.location, length: $0.length), 100.0) }
+}
+let presentationState = InstantPageCodeHighlight(key: key, complete: false) {
     precondition(!Thread.isMainThread)
     lookupLock.lock()
     defer { lookupLock.unlock() }
     lookups += 1
     guard available else { return nil }
-    let highlighted = NSMutableAttributedString(string: base.string, attributes: [.foregroundColor: NSColor.red, .font: NSFont.boldSystemFont(ofSize: 24)])
-    highlighted.addAttribute(.foregroundColor, value: NSColor.blue, range: NSRange(location: 4, length: 5))
-    return highlighted
+    return highlightedLines(.red)
 }
 let row = SyntheticHighlightRow(frame: CGRect(x: 0, y: 0, width: 500, height: 300))
 row.configure([presentationState])
@@ -150,9 +152,9 @@ for (plain, colored) in zip(originalLines, coloredLines) {
 row.receive([key])
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
 precondition(row.invalidations == 1 && lookups == 2)
-let beforeBind = InstantPageCodeHighlight(key: key, string: base, ranges: ranges, complete: false) {
+let beforeBind = InstantPageCodeHighlight(key: key, complete: false) {
     precondition(!Thread.isMainThread)
-    return NSAttributedString(string: base.string, attributes: [.foregroundColor: NSColor.red])
+    return highlightedLines(.red)
 }
 let boundRow = SyntheticHighlightRow(frame: row.frame)
 boundRow.configure([beforeBind])
@@ -163,14 +165,14 @@ precondition(beforeBind.lines != nil)
 let started = DispatchSemaphore(value: 0)
 let resume = DispatchSemaphore(value: 0)
 var inFlightLookups = 0
-let inFlight = InstantPageCodeHighlight(key: key, string: base, ranges: ranges, complete: false) {
+let inFlight = InstantPageCodeHighlight(key: key, complete: false) {
     inFlightLookups += 1
     if inFlightLookups == 1 {
         started.signal()
         precondition(resume.wait(timeout: .now() + 5) == .success)
         return nil
     }
-    return NSAttributedString(string: base.string, attributes: [.foregroundColor: NSColor.red])
+    return highlightedLines(.red)
 }
 let firstSubscriber = SyntheticHighlightRow(frame: row.frame)
 let secondSubscriber = SyntheticHighlightRow(frame: row.frame)
@@ -183,10 +185,10 @@ resume.signal()
 waitUntil { firstSubscriber.invalidations == 1 && secondSubscriber.invalidations == 1 }
 precondition(inFlightLookups == 2)
 var admissionAttempts = 0
-let admissionRetry = InstantPageCodeHighlight(key: key, string: base, ranges: ranges, complete: false, retryDelays: [0.005, 0.005, 0.005, 0.005]) {
+let admissionRetry = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.005, 0.005, 0.005, 0.005]) {
     admissionAttempts += 1
     guard admissionAttempts >= 3 else { return nil }
-    return NSAttributedString(string: base.string, attributes: [.foregroundColor: NSColor.red])
+    return highlightedLines(.red)
 }
 let retryRow = SyntheticHighlightRow(frame: row.frame)
 retryRow.configure([admissionRetry])
@@ -198,7 +200,7 @@ precondition(admissionAttempts == 3 && retryRow.invalidations == 1)
 let retryOwner = NSObject()
 var exhaustedAttempts = 0
 var exhaustedCallbacks = 0
-let exhausted = InstantPageCodeHighlight(key: key, string: base, ranges: ranges, complete: false, retryDelays: [0.002, 0.002, 0.002, 0.002]) {
+let exhausted = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.002, 0.002, 0.002, 0.002]) {
     exhaustedAttempts += 1
     return nil
 }
@@ -211,8 +213,8 @@ RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
 precondition(exhaustedAttempts == 5 && exhaustedCallbacks == 1)
 
 var deduplicatedCallbacks = 0
-let deduplicated = InstantPageCodeHighlight(key: key, string: base, ranges: ranges, complete: false, retryDelays: []) {
-    return NSAttributedString(string: base.string, attributes: [.foregroundColor: NSColor.red])
+let deduplicated = InstantPageCodeHighlight(key: key, complete: false, retryDelays: []) {
+    return highlightedLines(.red)
 }
 for _ in 0 ..< 100 {
     deduplicated.refresh(owner: retryOwner) { changed in
@@ -227,7 +229,7 @@ precondition(deduplicatedCallbacks == 1)
 var deadOwner: NSObject? = NSObject()
 weak var releasedOwner = deadOwner
 var abandonedAttempts = 0
-let abandoned = InstantPageCodeHighlight(key: key, string: base, ranges: ranges, complete: false, retryDelays: [0.02, 0.02]) {
+let abandoned = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.02, 0.02]) {
     abandonedAttempts += 1
     return nil
 }
@@ -239,7 +241,7 @@ precondition(releasedOwner == nil)
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
 precondition(abandonedAttempts == 1)
 
-var releasedState: InstantPageCodeHighlight? = InstantPageCodeHighlight(key: key, string: base, ranges: ranges, complete: false, retryDelays: [0.02, 0.02]) { nil }
+var releasedState: InstantPageCodeHighlight? = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.02, 0.02]) { nil }
 weak var weakState = releasedState
 releasedState!.refresh(owner: retryOwner) { _ in preconditionFailure("Released state received a callback") }
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.005))
@@ -248,7 +250,7 @@ precondition(weakState == nil)
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
 
 var replacedAttempts = 0
-let replaced = InstantPageCodeHighlight(key: key, string: base, ranges: ranges, complete: false, retryDelays: [0.02, 0.02]) {
+let replaced = InstantPageCodeHighlight(key: key, complete: false, retryDelays: [0.02, 0.02]) {
     replacedAttempts += 1
     return nil
 }
@@ -283,10 +285,10 @@ for sample in 0 ..< 40 {
     var states: [InstantPageCodeHighlight] = []
     for index in 0 ..< rows.count {
         let rowKey = InstantPageCodeHighlightKey(code: base.string + "\(sample)-\(index)", language: "swift")
-        let state = InstantPageCodeHighlight(key: rowKey, string: base, ranges: ranges, complete: false) {
+        let state = InstantPageCodeHighlight(key: rowKey, complete: false) {
             let start = ProcessInfo.processInfo.systemUptime
             precondition(!Thread.isMainThread)
-            let result = NSAttributedString(string: base.string, attributes: [.foregroundColor: NSColor.blue])
+            let result = highlightedLines(.blue)
             lookupLock.lock()
             workerDurations.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
             lookupLock.unlock()

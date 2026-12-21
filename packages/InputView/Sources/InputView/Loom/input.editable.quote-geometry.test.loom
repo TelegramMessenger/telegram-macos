@@ -1,0 +1,25 @@
+test "plain fragments keep the base TextKit inset without paragraph spacing" {
+    handle("prepare")
+    expect(fragments[0].x == [-5])
+    expect(fragments[0].width == [-5])
+    expect(fragments[0].spacing == 0)
+}
+
+test "continued quotes preserve the physical leading and trailing inset order" {
+    handle("prepare")
+    expect(fragments[1].x == [-5, 9])
+    expect(fragments[1].width == [-5, -9, -7])
+    expect(fragments[1].spacing == 0)
+}
+
+test "quote boundaries add the first-fragment allowance and paragraph spacing" {
+    handle("prepare")
+    expect(fragments[2].x == [-5, 9])
+    expect(fragments[2].width == [-5, -9, -7, -18])
+    expect(fragments[2].spacing == 8)
+}
+
+test "document insets preserve first and last quote contributions in order" {
+    handle("prepare")
+    expect(bottomInsets == [[], [8], [7], [7, 8]])
+}

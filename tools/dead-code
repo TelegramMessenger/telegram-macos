@@ -1,0 +1,703 @@
+#!/usr/bin/env python3
+import argparse
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+DEFAULT_CONFIG = os.path.join(HERE, "dead-code.yml")
+DEFAULT_CACHE = os.path.join(ROOT, ".build", "dead-code")
+DEFAULT_BASELINE = os.path.join(HERE, "dead-code.baseline.json")
+
+STRUCT_DECL = re.compile(r"\bstruct\s+([A-Za-z_]\w*)\b")
+TYPE_DECL = re.compile(r"\b(?:class|struct|enum|protocol|actor|extension)\s+([A-Za-z_][\w.]*)\b")
+MEMORY_LAYOUT = re.compile(r"\bMemoryLayout\s*<\s*([A-Za-z_]\w*)\s*>")
+APP_INTENT_DESC = re.compile(r"\bstatic\s+var\s+description\b.*\bIntentDescription\b")
+IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
+IMPORT_RE = re.compile(r"^\s*(?:@testable\s+)?(?:@_exported\s+)?import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?([A-Za-z_]\w*)", re.M)
+EXPORTED_IMPORT_RE = re.compile(r"^\s*@_exported\s+import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?([A-Za-z_]\w*)", re.M)
+NSVIEW_TYPES = re.compile(
+    r"\b(?:NSView|NSControl|NSButton|NSImageView|NSTextField|NSSecureTextField|NSSearchField|NSTokenField|"
+    r"NSTextView|NSScrollView|NSClipView|NSScroller|NSTableView|NSOutlineView|NSTableRowView|"
+    r"NSTableCellView|NSTableHeaderView|NSCollectionView|NSStackView|NSSplitView|NSTabView|NSBox|"
+    r"NSVisualEffectView|NSSlider|NSSegmentedControl|NSProgressIndicator|NSPopUpButton|NSColorWell|"
+    r"NSDatePicker|NSLevelIndicator|NSPathControl|NSStepper|NSSwitch|NSOpenGLView|NSGridView|"
+    r"NSRulerView|NSMatrix|NSBrowser|NSComboBox|NSHostingView|MTKView|WKWebView|AVPlayerView|"
+    r"PDFView|SCNView|SKView|MKMapView|QLPreviewView)\b"
+)
+EXTERNAL_ROOTS = ("submodules", "core-xprojects", "tools/agent-harness")
+INACTIVE_COND_ROOTS = ("Telegram-Mac", "TelegramShare", "packages")
+DEBUG_ACTIVE_FLAGS = {"DEBUG": True, "BETA": False, "STABLE": False, "APP_STORE": False, "ALPHA": False, "PRODUCTION": False, "HARNESS": False, "RELEASE": False}
+COND_DIRECTIVE = re.compile(r"^\s*#\s*(if|elseif|else|endif)\b(.*)$")
+COND_FLAG = re.compile(r"\b(DEBUG|BETA|STABLE|APP_STORE|ALPHA|PRODUCTION|HARNESS|RELEASE)\b")
+TOP_LEVEL_PUBLIC_KINDS = frozenset(("class", "struct", "enum", "protocol", "typealias", "function.free", "var.global"))
+
+
+def find_index_stores(base_dir):
+    stores = []
+    if not os.path.isdir(base_dir):
+        return stores
+    for dirpath, dirs, _ in os.walk(base_dir):
+        if "v5" in dirs:
+            v5_dir = os.path.join(dirpath, "v5")
+            if os.path.isdir(os.path.join(v5_dir, "units")):
+                stores.append(dirpath)
+                dirs[:] = []
+    return sorted(set(stores))
+
+
+def build_indexes(cache_dir, verbose):
+    os.makedirs(cache_dir, exist_ok=True)
+    dd_dir = os.path.join(cache_dir, "dd")
+    harness_dir = os.path.join(cache_dir, "harness-build")
+    cli_dir = os.path.join(cache_dir, "cli-build")
+
+    commands = [
+        [
+            "xcodebuild",
+            "-workspace", os.path.join(ROOT, "Telegram-Mac.xcworkspace"),
+            "-scheme", "Telegram",
+            "-configuration", "Debug",
+            "-derivedDataPath", dd_dir,
+            "MACOSX_DEPLOYMENT_TARGET=12.0",
+            "COMPILER_INDEX_STORE_ENABLE=YES",
+            "CODE_SIGNING_ALLOWED=NO",
+            "-skipPackagePluginValidation",
+            "-disableAutomaticPackageResolution",
+            "build",
+        ],
+        [
+            "swift", "build",
+            "--package-path", os.path.join(ROOT, "tools", "agent-harness"),
+            "--scratch-path", harness_dir,
+            "--enable-index-store",
+        ],
+        [
+            "swift", "build",
+            "--package-path", os.path.join(ROOT, "packages", "LoomTelegramCLI"),
+            "--scratch-path", cli_dir,
+            "--enable-index-store",
+        ],
+    ]
+
+    for cmd in commands:
+        if verbose:
+            print("$ " + " ".join(cmd), file=sys.stderr)
+            result = subprocess.run(cmd, cwd=ROOT, stdout=sys.stderr)
+        else:
+            result = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if result.returncode != 0:
+            if not verbose and result.stdout:
+                tail = result.stdout.decode("utf-8", "replace").splitlines()[-80:]
+                print("\n".join(tail), file=sys.stderr)
+            raise SystemExit(result.returncode)
+
+
+def collect_plists_and_xibs():
+    plists = sorted(
+        glob.glob(os.path.join(ROOT, "Telegram-Mac", "Info.plist"))
+        + glob.glob(os.path.join(ROOT, "Telegram-Mac", "*", "Info.plist"))
+        + glob.glob(os.path.join(ROOT, "TelegramShare", "Info.plist"))
+        + glob.glob(os.path.join(ROOT, "tools", "agent-harness", "App", "Info.plist"))
+    )
+    xibs = sorted(
+        glob.glob(os.path.join(ROOT, "Telegram-Mac", "Base.lproj", "*.xib"))
+        + glob.glob(os.path.join(ROOT, "TelegramShare", "Base.lproj", "*.xib"))
+    )
+    return plists, xibs
+
+
+def package_of(rel_path):
+    parts = rel_path.split("/")
+    if parts[0] == "packages" and len(parts) > 1:
+        return parts[1]
+    return parts[0]
+
+
+def module_of(rel_path):
+    parts = rel_path.split("/")
+    if parts[0] == "packages" and len(parts) >= 4 and parts[2] == "Sources":
+        candidate = os.path.join(ROOT, "packages", parts[1], "Sources", parts[3])
+        if os.path.isdir(candidate):
+            return parts[3]
+        return parts[1]
+    return parts[0]
+
+
+def normalize_location(location):
+    parts = location.rsplit(":", 2)
+    if len(parts) == 3:
+        raw_path, line_str, col_str = parts
+    elif len(parts) == 2:
+        raw_path, line_str, col_str = parts[0], parts[1], "1"
+    else:
+        return None
+    full_path = os.path.normpath(os.path.join(ROOT, raw_path))
+    if not full_path.startswith(ROOT + os.sep):
+        return None
+    if os.path.islink(full_path):
+        return None
+    rel_path = os.path.relpath(full_path, ROOT).replace(os.sep, "/")
+    if rel_path.startswith(("submodules/", "third-party/", "core-xprojects/", "tools/agent-harness/")):
+        return None
+    try:
+        line_no = int(line_str)
+    except ValueError:
+        line_no = 0
+    return rel_path, line_no, col_str
+
+
+def build_reexport_map():
+    direct = {}
+    packages_dir = os.path.join(ROOT, "packages")
+    if os.path.isdir(packages_dir):
+        for dirpath, dirs, files in os.walk(packages_dir):
+            dirs[:] = [d for d in dirs if d not in (".git", ".build", "Tests", "Loom")]
+            for fn in files:
+                if not fn.endswith(".swift"):
+                    continue
+                full = os.path.join(dirpath, fn)
+                try:
+                    with open(full, encoding="utf-8", errors="ignore") as handle:
+                        head = handle.read(4096)
+                except OSError:
+                    continue
+                if "@_exported" not in head:
+                    continue
+                rel = os.path.relpath(full, ROOT).replace(os.sep, "/")
+                owner = module_of(rel)
+                for exported in EXPORTED_IMPORT_RE.findall(head):
+                    if exported != owner:
+                        direct.setdefault(exported, set()).add(owner)
+    closure = {}
+    for mod in list(direct.keys()):
+        seen = {mod}
+        stack = [mod]
+        while stack:
+            cur = stack.pop()
+            for parent in direct.get(cur, ()):
+                if parent not in seen:
+                    seen.add(parent)
+                    stack.append(parent)
+        closure[mod] = seen
+    return closure
+
+
+def run_rg_word_matches(names, globs):
+    if not names:
+        return set()
+    existing = [d for d in EXTERNAL_ROOTS if os.path.isdir(os.path.join(ROOT, d))]
+    if not existing:
+        return set()
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as handle:
+        for name in sorted(names):
+            handle.write(name + "\n")
+        pattern_path = handle.name
+    cmd = [
+        "rg", "-w", "-F", "-f", pattern_path, "-o", "--no-filename",
+        "--glob", "!**/.build/**",
+        "--glob", "!**/DerivedData/**",
+        "--glob", "!**/node_modules/**",
+    ]
+    for pattern in globs:
+        cmd.extend(["--glob", pattern])
+    cmd.extend(existing)
+    try:
+        result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        if result.returncode in (0, 1):
+            return set(result.stdout.splitlines())
+    except OSError:
+        pass
+    finally:
+        try:
+            os.unlink(pattern_path)
+        except OSError:
+            pass
+    return set()
+
+
+def find_external_swift_importers(target_modules):
+    if not target_modules:
+        return []
+    existing = [d for d in EXTERNAL_ROOTS if os.path.isdir(os.path.join(ROOT, d))]
+    if not existing:
+        return []
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as handle:
+        for mod in sorted(target_modules):
+            handle.write(f"import {mod}\n")
+        pattern_path = handle.name
+    cmd = [
+        "rg", "-l", "-F", "-f", pattern_path,
+        "--glob", "*.swift",
+        "--glob", "!**/.build/**",
+        "--glob", "!**/DerivedData/**",
+        "--glob", "!**/node_modules/**",
+    ] + existing
+    try:
+        result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        if result.returncode in (0, 1):
+            return [line for line in result.stdout.splitlines() if line]
+    except OSError:
+        pass
+    finally:
+        try:
+            os.unlink(pattern_path)
+        except OSError:
+            pass
+    return []
+
+
+class ExternalRefIndex:
+    def __init__(self, target_modules, global_names, objc_names):
+        self.reexports = build_reexport_map()
+        self.module_idents = {}
+        self.module_files = {}
+        expanded_modules = self.importer_modules(target_modules)
+        self._load_importers(expanded_modules)
+        self.global_hits = run_rg_word_matches(
+            global_names,
+            ("*.swift", "*.m", "*.mm", "*.h", "*.c", "*.cpp"),
+        )
+        self.non_swift_hits = run_rg_word_matches(
+            objc_names,
+            ("*.m", "*.mm", "*.h", "*.c", "*.cpp"),
+        )
+
+    def _load_importers(self, expanded_modules):
+        files = find_external_swift_importers(expanded_modules)
+        for rel in files:
+            full = os.path.join(ROOT, rel)
+            try:
+                with open(full, encoding="utf-8", errors="ignore") as handle:
+                    text = handle.read()
+            except OSError:
+                continue
+            imports = set(IMPORT_RE.findall(text)) & expanded_modules
+            if not imports:
+                continue
+            idents = set(IDENT_RE.findall(text))
+            for mod in imports:
+                self.module_idents.setdefault(mod, set()).update(idents)
+                self.module_files.setdefault(mod, []).append(idents)
+
+    def importer_modules(self, modules):
+        expanded = set()
+        for mod in modules:
+            expanded.add(mod)
+            expanded.update(self.reexports.get(mod, ()))
+        return expanded
+
+    def is_referenced(self, kind, name, modules, enclosing_type, attributes):
+        base = name.split("(", 1)[0]
+        expanded = self.importer_modules(modules)
+        if kind == "function.constructor" or base == "init":
+            if "(" in name and name.endswith(")"):
+                raw_labels = name[name.find("(") + 1:-1].split(":")
+                labels = [lbl for lbl in raw_labels if lbl and lbl != "_"]
+                if labels:
+                    label_set = set(labels)
+                    for mod in expanded:
+                        for file_idents in self.module_files.get(mod, ()):
+                            if label_set.issubset(file_idents):
+                                return True
+            if enclosing_type:
+                for mod in expanded:
+                    if enclosing_type in self.module_idents.get(mod, ()):
+                        return True
+            return False
+        if not base:
+            return False
+        if kind in TOP_LEVEL_PUBLIC_KINDS and base in self.global_hits:
+            return True
+        for mod in expanded:
+            if base in self.module_idents.get(mod, ()):
+                return True
+        if "objc" in attributes and base in self.non_swift_hits:
+            return True
+        return False
+
+
+class SourceCache:
+    def __init__(self):
+        self.lines_cache = {}
+        self.layout_structs_cache = {}
+        self.app_intents_cache = {}
+
+    def lines(self, rel_path):
+        if rel_path not in self.lines_cache:
+            full = os.path.join(ROOT, rel_path)
+            try:
+                with open(full, encoding="utf-8", errors="replace") as handle:
+                    self.lines_cache[rel_path] = handle.read().splitlines()
+            except OSError:
+                self.lines_cache[rel_path] = []
+        return self.lines_cache[rel_path]
+
+    def layout_structs(self, rel_path):
+        pkg = package_of(rel_path)
+        if pkg not in self.layout_structs_cache:
+            names = set()
+            base = os.path.join(ROOT, "packages", pkg) if rel_path.startswith("packages/") else os.path.join(ROOT, pkg)
+            if os.path.isdir(base):
+                for dirpath, dirs, files in os.walk(base):
+                    dirs[:] = [d for d in dirs if d not in (".git", ".build", "Tests")]
+                    for fn in files:
+                        if not fn.endswith(".swift"):
+                            continue
+                        try:
+                            with open(os.path.join(dirpath, fn), encoding="utf-8", errors="ignore") as handle:
+                                text = handle.read()
+                        except OSError:
+                            continue
+                        if "MemoryLayout" in text:
+                            names.update(MEMORY_LAYOUT.findall(text))
+            self.layout_structs_cache[pkg] = names
+        return self.layout_structs_cache[pkg]
+
+    def is_app_intents_file(self, rel_path):
+        if rel_path not in self.app_intents_cache:
+            self.app_intents_cache[rel_path] = any(line.strip() == "import AppIntents" for line in self.lines(rel_path)[:30])
+        return self.app_intents_cache[rel_path]
+
+    def enclosing_struct(self, rel_path, line_no):
+        lines = self.lines(rel_path)
+        if line_no <= 0 or line_no > len(lines):
+            return None
+        depth = 0
+        for idx in range(line_no - 1, -1, -1):
+            text = lines[idx]
+            depth += text.count("}") - text.count("{")
+            if depth < 0:
+                match = STRUCT_DECL.search(text)
+                if match:
+                    return match.group(1)
+                depth = 0
+        return None
+
+    def enclosing_type(self, rel_path, line_no):
+        lines = self.lines(rel_path)
+        if line_no <= 0 or line_no > len(lines):
+            return None
+        depth = 0
+        for idx in range(line_no - 1, -1, -1):
+            text = lines[idx]
+            depth += text.count("}") - text.count("{")
+            if depth < 0:
+                match = TYPE_DECL.search(text)
+                if match:
+                    return match.group(1).split(".")[-1]
+                depth = 0
+        return None
+
+    def signature_window(self, rel_path, line_no):
+        lines = self.lines(rel_path)
+        if line_no <= 0 or line_no > len(lines):
+            return ""
+        start = max(0, line_no - 2)
+        end = min(len(lines), line_no + 2)
+        return "\n".join(lines[start:end])
+
+
+def eval_debug_condition(expr):
+    if not COND_FLAG.search(expr):
+        return None
+    cleaned = expr.split("//", 1)[0].strip()
+    if any(tok in cleaned for tok in ("os(", "arch(", "canImport(", "swift(", "compiler(", "targetEnvironment(")):
+        return None
+    py_expr = cleaned.replace("&&", " and ").replace("||", " or ").replace("!", " not ")
+    for flag, val in DEBUG_ACTIVE_FLAGS.items():
+        py_expr = re.sub(r"\b" + flag + r"\b", str(val), py_expr)
+    if re.search(r"[^TrueFalseandornot()\s]", py_expr):
+        return None
+    try:
+        return bool(eval(py_expr, {"__builtins__": {}}, {}))
+    except Exception:
+        return None
+
+
+def collect_inactive_conditional_idents():
+    idents = set()
+    existing = [d for d in INACTIVE_COND_ROOTS if os.path.isdir(os.path.join(ROOT, d))]
+    if not existing:
+        return idents
+    cmd = [
+        "rg", "-l", r"^\s*#\s*(?:if|elseif)\b.*(?:DEBUG|APP_STORE|BETA|STABLE|ALPHA|PRODUCTION|HARNESS|RELEASE)",
+        "--glob", "*.swift",
+        "--glob", "!**/Tests/**",
+        "--glob", "!packages/Loom/**",
+    ] + existing
+    try:
+        result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        files = [line for line in result.stdout.splitlines() if line] if result.returncode in (0, 1) else []
+    except OSError:
+        files = []
+    for rel in files:
+        full = os.path.join(ROOT, rel)
+        try:
+            with open(full, encoding="utf-8", errors="ignore") as handle:
+                lines = handle.read().splitlines()
+        except OSError:
+            continue
+        stack = []
+        for line in lines:
+            match = COND_DIRECTIVE.match(line)
+            if match:
+                kw, rest = match.group(1), match.group(2)
+                if kw == "if":
+                    val = eval_debug_condition(rest)
+                    stack.append([val, val is True])
+                elif kw == "elseif" and stack:
+                    val = eval_debug_condition(rest)
+                    if stack[-1][1]:
+                        stack[-1][0] = False
+                    else:
+                        stack[-1][0] = val
+                        if val is True:
+                            stack[-1][1] = True
+                elif kw == "else" and stack:
+                    if stack[-1][0] is None:
+                        stack[-1][0] = None
+                    else:
+                        stack[-1][0] = not stack[-1][1]
+                elif kw == "endif" and stack:
+                    stack.pop()
+                continue
+            if any(frame[0] is False for frame in stack):
+                idents.update(IDENT_RE.findall(line))
+    return idents
+
+
+def is_public_declaration(item, hints):
+    acc = item.get("accessibility", "")
+    mods = set(item.get("modifiers", []))
+    return (
+        acc in ("public", "open")
+        or "public" in mods
+        or "open" in mods
+        or "redundantPublicAccessibility" in hints
+    )
+
+
+def is_indirectly_retained(item, rel_path, line_no, cache, ext_index, inactive_idents):
+    hints = set(item.get("hints", []))
+    kind = item.get("kind", "")
+    name = item.get("name", "")
+    lines = cache.lines(rel_path)
+    line_text = lines[line_no - 1] if 1 <= line_no <= len(lines) else ""
+    if "assignOnlyProperty" in hints:
+        layout_structs = cache.layout_structs(rel_path)
+        if layout_structs:
+            enclosing = cache.enclosing_struct(rel_path, line_no)
+            if enclosing in layout_structs:
+                return True
+    if "unused" in hints and kind == "var.static" and name == "description":
+        if cache.is_app_intents_file(rel_path) and APP_INTENT_DESC.search(line_text):
+            return True
+    if kind == "var.parameter" and NSVIEW_TYPES.search(cache.signature_window(rel_path, line_no)):
+        return True
+    base = name.split("(", 1)[0]
+    if base and base != "init" and kind != "module" and base in inactive_idents:
+        if "unused" in hints or "redundantPublicAccessibility" in hints:
+            return True
+    if is_public_declaration(item, hints):
+        modules = list(item.get("modules", []))
+        if not modules:
+            modules = [module_of(rel_path)]
+        enclosing = cache.enclosing_type(rel_path, line_no)
+        attributes = set(item.get("attributes", []))
+        if ext_index.is_referenced(kind, name, modules, enclosing, attributes):
+            return True
+    return False
+
+
+def run_periphery(cache_dir, config_path, verbose):
+    stores = []
+    for sub in ("dd/Index.noindex", "harness-build", "cli-build"):
+        stores.extend(find_index_stores(os.path.join(cache_dir, sub)))
+    stores = sorted(set(stores))
+    if not stores:
+        print(f"No index stores found in {cache_dir}; rerun without --skip-build.", file=sys.stderr)
+        raise SystemExit(2)
+
+    plists, xibs = collect_plists_and_xibs()
+    generic_cfg = {
+        "indexstores": stores,
+        "plists": plists,
+        "xibs": xibs,
+        "xcdatamodels": [],
+        "xcmappingmodels": [],
+        "testTargets": [],
+    }
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+        json.dump(generic_cfg, handle)
+        generic_path = handle.name
+
+    cmd = [
+        "periphery", "scan",
+        "--config", config_path,
+        "--generic-project-config", generic_path,
+        "--format", "json",
+        "--relative-results",
+        "--quiet",
+        "--disable-update-check",
+    ]
+    if verbose:
+        print(f"Scanning {len(stores)} index stores: " + ", ".join(stores), file=sys.stderr)
+    try:
+        result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    finally:
+        try:
+            os.unlink(generic_path)
+        except OSError:
+            pass
+    if result.returncode != 0:
+        print(result.stderr or result.stdout, file=sys.stderr)
+        raise SystemExit(result.returncode)
+    return json.loads(result.stdout)
+
+
+def collect_findings(raw_items, packages, exclude_loom):
+    cache = SourceCache()
+    package_filter = set(packages) if packages else None
+    candidates = []
+    target_modules = set()
+    global_names = set()
+    objc_names = set()
+
+    for item in raw_items:
+        norm = normalize_location(item.get("location", ""))
+        if norm is None:
+            continue
+        rel_path, line_no, _ = norm
+        pkg = package_of(rel_path)
+        if exclude_loom and pkg == "Loom":
+            continue
+        if package_filter is not None and pkg not in package_filter:
+            continue
+        candidates.append((item, rel_path, line_no, pkg))
+        hints = set(item.get("hints", []))
+        if is_public_declaration(item, hints):
+            modules = list(item.get("modules", [])) or [module_of(rel_path)]
+            target_modules.update(modules)
+            base = item.get("name", "").split("(", 1)[0]
+            if base and base != "init":
+                if item.get("kind", "") in TOP_LEVEL_PUBLIC_KINDS:
+                    global_names.add(base)
+                if "objc" in item.get("attributes", []):
+                    objc_names.add(base)
+
+    ext_index = ExternalRefIndex(target_modules, global_names, objc_names)
+    inactive_idents = collect_inactive_conditional_idents()
+    seen = set()
+    findings = []
+
+    for item, rel_path, line_no, pkg in candidates:
+        if is_indirectly_retained(item, rel_path, line_no, cache, ext_index, inactive_idents):
+            continue
+        kind = item.get("kind", "")
+        name = item.get("name", "")
+        hints = sorted(set(item.get("hints", [])))
+        location = f"{rel_path}:{line_no}"
+        key = (pkg, kind, name, location, tuple(hints))
+        if key in seen:
+            continue
+        seen.add(key)
+        findings.append({
+            "package": pkg,
+            "kind": kind,
+            "name": name,
+            "location": location,
+            "file": rel_path,
+            "line": line_no,
+            "hints": hints,
+        })
+
+    findings.sort(key=lambda entry: (entry["package"], entry["file"], entry["line"], entry["name"], entry["kind"]))
+    return findings
+
+
+def fingerprint(entry):
+    return f"{entry['package']}|{entry['file']}|{entry['kind']}|{entry['name']}|{','.join(entry['hints'])}"
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="tools/dead-code")
+    parser.add_argument("--package", action="append", default=[], help="limit output to package(s)")
+    parser.add_argument("--json", action="store_true", help="emit JSON output")
+    parser.add_argument("--summary", action="store_true", help="emit per-package counts only")
+    parser.add_argument("--skip-build", action="store_true", help="reuse existing index stores in cache dir")
+    parser.add_argument("--cache-dir", default=DEFAULT_CACHE, help="directory for index build caches")
+    parser.add_argument("--config", default=DEFAULT_CONFIG, help="Periphery YAML config path")
+    parser.add_argument("--exclude-loom", action="store_true", help="omit packages/Loom findings")
+    parser.add_argument("--ci", action="store_true", help="fail if findings exceed baseline")
+    parser.add_argument("--baseline", default=DEFAULT_BASELINE, help="baseline JSON path for --ci")
+    parser.add_argument("--write-baseline", metavar="PATH", help="write current findings as a baseline JSON")
+    parser.add_argument("--verbose", action="store_true")
+    args = parser.parse_args(argv)
+
+    if not args.skip_build:
+        build_indexes(args.cache_dir, args.verbose)
+
+    raw_items = run_periphery(args.cache_dir, args.config, args.verbose)
+    findings = collect_findings(raw_items, args.package, args.exclude_loom)
+
+    if args.write_baseline:
+        baseline_entries = sorted({fingerprint(entry) for entry in findings})
+        with open(args.write_baseline, "w", encoding="utf-8") as handle:
+            json.dump({"count": len(baseline_entries), "entries": baseline_entries}, handle, indent=1)
+            handle.write("\n")
+        print(f"Wrote {len(baseline_entries)} baseline entries to {args.write_baseline}", file=sys.stderr)
+
+    if args.ci:
+        if not os.path.isfile(args.baseline):
+            print(f"Missing baseline file: {args.baseline}", file=sys.stderr)
+            return 2
+        with open(args.baseline, encoding="utf-8") as handle:
+            known = set(json.load(handle).get("entries", []))
+        findings = [entry for entry in findings if fingerprint(entry) not in known]
+
+    if args.json:
+        by_package = {}
+        for entry in findings:
+            by_package.setdefault(entry["package"], []).append({
+                "kind": entry["kind"],
+                "name": entry["name"],
+                "location": entry["location"],
+                "hints": entry["hints"],
+            })
+        print(json.dumps({"total": len(findings), "packages": by_package}, indent=2))
+    elif args.summary:
+        counts = {}
+        for entry in findings:
+            counts[entry["package"]] = counts.get(entry["package"], 0) + 1
+        print(f"Total: {len(findings)}")
+        for pkg, count in sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])):
+            print(f"  {count:5d}  {pkg}")
+    else:
+        current_pkg = None
+        for entry in findings:
+            if entry["package"] != current_pkg:
+                if current_pkg is not None:
+                    print()
+                current_pkg = entry["package"]
+                print(f"[{current_pkg}]")
+            hints = ",".join(entry["hints"])
+            print(f"  {entry['kind']}  {entry['name']}  {entry['location']}  ({hints})")
+
+    if args.ci and findings:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

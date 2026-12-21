@@ -1,0 +1,8 @@
+{
+  "width": 320,
+  "height": 40,
+  "state": {"text": "By creating a wallet you agree to the [Terms of Service](https://telegram.org/tos).", "maxWidth": 320},
+  "scenarios": {
+    "wrapped": {"state": {"text": "By using the wallet you agree to the [Terms of Service](https://telegram.org/tos) and the [Privacy Policy](https://telegram.org/privacy) of the service."}}
+  }
+}

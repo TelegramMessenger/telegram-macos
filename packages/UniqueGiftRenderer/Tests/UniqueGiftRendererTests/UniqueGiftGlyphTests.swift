@@ -2,6 +2,33 @@ import XCTest
 import CoreGraphics
 @testable import UniqueGiftRenderer
 
+extension UniqueGiftBackgroundRenderer {
+    static func makeGlyphTemplate(from image: CGImage) -> CGImage? {
+        let width = image.width
+        let height = image.height
+        guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
+            return nil
+        }
+        let rect = CGRect(x: 0.0, y: 0.0, width: CGFloat(width), height: CGFloat(height))
+        context.draw(image, in: rect)
+        context.setBlendMode(.sourceIn)
+        context.setFillColor(color(0xffffff))
+        context.fill(rect)
+        return context.makeImage()
+    }
+
+    static func makeGlyphMask(from image: CGImage) -> CGImage? {
+        let width = image.width
+        let height = image.height
+        guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
+            return nil
+        }
+        let rect = CGRect(x: 0.0, y: 0.0, width: CGFloat(width), height: CGFloat(height))
+        context.draw(image, in: rect)
+        return context.makeImage()
+    }
+}
+
 private func makeStickerLikeImage(seed: Int) -> CGImage {
     let size = UniqueGiftBackgroundRenderer.glyphPixelSize
     let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: UniqueGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
@@ -15,23 +42,23 @@ private func makeStickerLikeImage(seed: Int) -> CGImage {
 private func pixels(_ image: CGImage) -> [UInt8] {
     let width = image.width
     let height = image.height
-    var bytes = [UInt8](repeating: 0, count: width * height * 4)
-    bytes.withUnsafeMutableBytes { buffer in
-        let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: UniqueGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    }
-    return bytes
+    let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: UniqueGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    return [UInt8](context.makeImage()!.dataProvider!.data! as Data)
 }
 
 private func footprint() -> Int {
-    var info = task_vm_info_data_t()
-    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
-    let result = withUnsafeMutablePointer(to: &info) {
-        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-        }
+    var words = [integer_t](repeating: 0, count: MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    var count = mach_msg_type_number_t(words.count)
+    let result = task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), &words, &count)
+    guard result == KERN_SUCCESS, let offset = MemoryLayout<task_vm_info_data_t>.offset(of: \task_vm_info_data_t.phys_footprint) else {
+        return 0
     }
-    return result == KERN_SUCCESS ? Int(info.phys_footprint) : 0
+    let index = offset / MemoryLayout<integer_t>.size
+    guard index + 1 < Int(count) else {
+        return 0
+    }
+    return Int(UInt64(UInt32(bitPattern: words[index])) | UInt64(UInt32(bitPattern: words[index + 1])) << 32)
 }
 
 final class UniqueGiftGlyphTests: XCTestCase {
@@ -193,19 +220,20 @@ final class UniqueGiftGlyphTests: XCTestCase {
 
     func testSixtyFourGlyphsCostAFifthOfTheEagerLayout() {
         let images = (0 ..< 64).map { makeStickerLikeImage(seed: $0) }
-        var eager: [UniqueGiftGlyph] = []
+        var eager: [CGImage] = []
         var lazy: [UniqueGiftGlyph] = []
         let start = footprint()
         for image in images {
             let template = UniqueGiftBackgroundRenderer.makeGlyphTemplate(from: image)!
-            eager.append(UniqueGiftGlyph(template: template, mask: UniqueGiftBackgroundRenderer.makeGlyphMask(from: template)!))
+            eager.append(template)
+            eager.append(UniqueGiftBackgroundRenderer.makeGlyphMask(from: template)!)
         }
         let afterEager = footprint()
         for image in images {
             lazy.append(UniqueGiftGlyph(image: image)!)
         }
         let afterLazy = footprint()
-        let eagerBytes = eager.reduce(0) { $0 + $1.byteCost }
+        let eagerBytes = eager.reduce(0) { $0 + $1.bytesPerRow * $1.height }
         let lazyBytes = lazy.reduce(0) { $0 + $1.byteCost }
         print("UniqueGiftGlyph x64: eager \(eagerBytes >> 10) KB (footprint +\((afterEager - start) >> 10) KB), mask-only \(lazyBytes >> 10) KB (footprint +\((afterLazy - afterEager) >> 10) KB)")
         XCTAssertEqual(lazyBytes * 5, eagerBytes)

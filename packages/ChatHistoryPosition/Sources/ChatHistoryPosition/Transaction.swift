@@ -1,5 +1,3 @@
-import Foundation
-
 public struct PositionTransaction {
     public var ops: [RowOp]
     public var window: WindowEdges?
@@ -9,11 +7,10 @@ public struct PositionTransaction {
     public var resolutions: [TargetResolution]
     public var animation: TransactionAnimation
     public var cause: TransactionCause
-    public var reset: ResetKind?
 
     public init(ops: [RowOp] = [], window: WindowEdges? = nil, lines: Lines? = nil, linesCurve: MotionCurve? = nil,
                 intents: [Intent] = [], resolutions: [TargetResolution] = [], animation: TransactionAnimation = .structural,
-                cause: TransactionCause = .history, reset: ResetKind? = nil) {
+                cause: TransactionCause = .history) {
         self.ops = ops
         self.window = window
         self.lines = lines
@@ -22,7 +19,6 @@ public struct PositionTransaction {
         self.resolutions = resolutions
         self.animation = animation
         self.cause = cause
-        self.reset = reset
     }
 }
 
@@ -41,7 +37,6 @@ public struct WindowEdges: Hashable, Codable {
 public enum RowOp: Hashable {
     case insert([RowSpec], at: InsertPoint)
     case delete([RowKey])
-    case deleteRun(first: RowKey, count: Int)
     case update(RowKey, heightPx: Px, location: ChangeLocation, byUser: Bool)
     case rename(RowKey, to: RowKey)
     case regroup([RowKey], into: RowSpec, location: ChangeLocation)
@@ -85,19 +80,17 @@ public enum TransactionCause: UInt8, Hashable {
     case send
 }
 
-public enum ResetKind: UInt8, Hashable {
-    case chat
-    case relocation
-    case relocationKeepingRows
-}
-
 public enum MotionCurve: Hashable, Codable {
     case easeOut(duration: Double)
     case bezier(x1: Double, y1: Double, x2: Double, y2: Double, duration: Double)
     case spring(mass: Double, stiffness: Double, damping: Double, duration: Double, delay: Double)
 
     public static let rows = MotionCurve.easeOut(duration: 0.2)
-    public static let navigation = MotionCurve.bezier(x1: 0.5, y1: Double(Float(1.0) + Float(0.4) / Float(3.0)), x2: 1, y2: 1, duration: 0.35)
+    public static let navigation = navigation(duration: 0.35)
+
+    public static func navigation(duration: Double) -> MotionCurve {
+        .bezier(x1: 0.5, y1: Double(Float(1.0) + Float(0.4) / Float(3.0)), x2: 1, y2: 1, duration: duration)
+    }
 
     public var duration: Double {
         switch self {

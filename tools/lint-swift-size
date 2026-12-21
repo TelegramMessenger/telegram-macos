@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+
+BASELINE = "tools/lint-swift-size.baseline.json"
+ALLOWLIST = "tools/lint-swift-size.allow.json"
+UPDATE = "python3 -B tools/lint-swift-size --update-baseline"
+POLICY = ("Owner rule (2026-12-19): Swift only shrinks. Every unit (a package's sources, a package's tests, the app target, "
+          "a tool) keeps at most its recorded line count, and the total keeps shrinking. Moving code to another package "
+          "grows that package and fails; delete the old code instead. A unit that has to grow needs a reason in "
+          f"{ALLOWLIST}. --update-baseline only lowers ceilings, drops deleted units and records new ones.")
+EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/", "core-xprojects/")
+
+
+def unit_of(path):
+    parts = path.split("/")
+    if parts[0] == "packages" and len(parts) > 2:
+        kind = "tests" if "Tests" in parts[2:-1] else "sources"
+        return f"packages/{parts[1]}:{kind}"
+    if parts[0] == "tools" and len(parts) > 2:
+        return f"tools/{parts[1]}"
+    return parts[0]
+
+
+def measure(revision=None):
+    if revision:
+        listing = subprocess.run(["git", "ls-tree", "-r", "--name-only", revision], capture_output=True, text=True, check=True).stdout
+    else:
+        listing = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], capture_output=True, text=True, check=True).stdout
+    units = {}
+    for path in listing.splitlines():
+        if not path.endswith(".swift") or path.startswith(EXCLUDED):
+            continue
+        if revision:
+            blob = subprocess.run(["git", "show", f"{revision}:{path}"], capture_output=True, check=False).stdout
+        else:
+            if not os.path.isfile(path) or os.path.islink(path):
+                continue
+            with open(path, "rb") as handle:
+                blob = handle.read()
+        unit = unit_of(path)
+        units[unit] = units.get(unit, 0) + blob.count(b"\n")
+    return units
+
+
+def load(path):
+    if not os.path.exists(path):
+        return {}
+    with open(path) as handle:
+        return json.load(handle)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=POLICY)
+    parser.add_argument("--ci", action="store_true", help="fail when a unit or the total grows")
+    parser.add_argument("--update-baseline", action="store_true", help="lower ceilings and record new units")
+    parser.add_argument("--top", type=int, default=25, help="units to list")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
+    os.chdir(root)
+
+    units = measure()
+    total = sum(units.values())
+    baseline = load(BASELINE)
+    allow = load(ALLOWLIST)
+    ceilings = baseline.get("units", {})
+    grown = [(unit, ceilings[unit], lines) for unit, lines in sorted(units.items())
+             if unit in ceilings and lines > ceilings[unit] and unit not in allow]
+    new = [(unit, lines) for unit, lines in sorted(units.items()) if unit not in ceilings and unit not in allow]
+    total_ceiling = baseline.get("total")
+    total_grew = total_ceiling is not None and total > total_ceiling
+
+    if args.json:
+        print(json.dumps({"total": total, "units": units, "grown": grown, "new": new}, indent=1, sort_keys=True))
+    else:
+        tests = sum(lines for unit, lines in units.items() if unit.endswith(":tests"))
+        tools = sum(lines for unit, lines in units.items() if unit.startswith("tools/"))
+        print(f"Swift lines: {total} (app and package sources {total - tests - tools}, tests {tests}, tools {tools})"
+              + (f", ceiling {total_ceiling}" if total_ceiling is not None else ""))
+        for unit, lines in sorted(units.items(), key=lambda item: -item[1])[:args.top]:
+            print(f"  {lines:8d}  {unit}")
+
+    if args.update_baseline:
+        lowered = {unit: min(lines, ceilings.get(unit, lines)) for unit, lines in units.items()}
+        for unit in allow:
+            if unit in units:
+                lowered[unit] = units[unit]
+        data = {"policy": POLICY, "total": min(total, total_ceiling) if total_ceiling is not None else total,
+                "units": dict(sorted(lowered.items()))}
+        with open(BASELINE, "w") as handle:
+            json.dump(data, handle, indent=1)
+            handle.write("\n")
+        print(f"{BASELINE}: total {data['total']}, {len(lowered)} units")
+        return 0
+
+    failures = []
+    for unit, ceiling, lines in grown:
+        failures.append(f"{unit} grew from {ceiling} to {lines} lines")
+    for unit, lines in new:
+        failures.append(f"{unit} is new ({lines} lines) and not in {BASELINE}")
+    if total_grew:
+        failures.append(f"the total grew from {total_ceiling} to {total} lines")
+    if failures:
+        print("\n".join(failures), file=sys.stderr)
+        print(POLICY, file=sys.stderr)
+        print(f"After a deletion, lower the ceilings with: {UPDATE}", file=sys.stderr)
+        return 1 if args.ci else 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

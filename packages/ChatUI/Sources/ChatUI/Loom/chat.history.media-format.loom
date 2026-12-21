@@ -1,0 +1,30 @@
+func audioClock(time) {
+    let seconds = round(time)
+    let minutes = (seconds < 0 ? ceil(seconds / 60) : floor(seconds / 60)) % 60
+    let hours = floor(seconds / 3600)
+    let clock = padStart(str(minutes), 2, "0") + ":" + padStart(str(seconds % 60), 2, "0")
+    return hours > 0 ? str(hours) + ":" + clock : clock
+}
+
+func audioSingle(x) = x <= 0 ? 0 : x < 16777216 && x == floor(x) ? x : audioSingleRounded(x)
+
+func audioSingleRounded(x) {
+    let a = x >= 4294967296 ? 32 : x >= 1 ? 0 : -32
+    let b = a + (x >= pow(2, a + 16) ? 16 : 0)
+    let c = b + (x >= pow(2, b + 8) ? 8 : 0)
+    let d = c + (x >= pow(2, c + 4) ? 4 : 0)
+    let e = d + (x >= pow(2, d + 2) ? 2 : 0)
+    let ulp = pow(2, e + (x >= pow(2, e + 1) ? 1 : 0) - 23)
+    let scaled = x / ulp
+    let whole = floor(scaled)
+    let rest = scaled - whole
+    return (rest > 0.5 || (rest == 0.5 && whole % 2 == 1) ? whole + 1 : whole) * ulp
+}
+
+func audioByteText(scaled, decimal, unit) = fixed(scaled, decimal || scaled != ceil(scaled) ? 1 : 0) + unit
+
+func audioByteSize(value, forceDecimal) =
+    value >= 1099511627776 ? audioByteText(value / 1099511627776.0, forceDecimal, " TB")
+        : value >= 1073741824 ? audioByteText(value / 1073741824.0, forceDecimal, " GB")
+        : value >= 1048576 ? audioByteText(value / 1048576.0, forceDecimal, " MB")
+        : value >= 1024 ? audioByteText(value / 1024.0, forceDecimal, " KB") : audioByteText(value, false, " B")

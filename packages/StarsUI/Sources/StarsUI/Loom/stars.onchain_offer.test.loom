@@ -1,0 +1,24 @@
+test "the gift floor rounds up to the next tenth and preserves nanograms" {
+    set(giftMinimum: 2500000001)
+    expect(offerMinimum() == 2600000000)
+    expect(offerAmount("2.599999999") == nil)
+    expect(offerAmount("2,6") == 2600000000)
+    expect(offerAmount("2.600000001") == 2600000001)
+    expect(offerAmount("1000000") == 1000000000000000)
+    expect(offerAmount("1000000.000000001") == nil)
+    expect(offerAmount("3.0000000001") == nil)
+}
+
+test "edits invalidate the funding draft while a wallet request is pending" {
+    set(amountText: "2,6", duration: 86400)
+    handle("primary")
+    expect(state("draft") == [2600000000, 86400])
+    handle("input", args: ["amount", "2.600000001"])
+    expect(state("draft") == [2600000001, 86400])
+    handle("durationPicked", args: [172800])
+    expect(state("draft") == [2600000001, 172800])
+    handle("primary")
+    expectCall("ui.publish", count: 1)
+    handle("offerSettled")
+    expect(state("draft") == nil)
+}

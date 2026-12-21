@@ -1,9 +1,9 @@
-import Foundation
 import AppKit
 import QuartzCore
 import CoreGraphics
 import CoreText
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import TelegramTheme; import Colors
+import LoomUI
 
 struct AIDuckFlightState {
     private(set) var counter = 0
@@ -124,22 +124,6 @@ final class AIDuckChatBubbleRenderer {
         }
     }
 
-    var membraneBounds: CGRect {
-        return rim.path?.boundingBoxOfPath ?? .zero
-    }
-
-    var isMorphing: Bool {
-        return morph != nil
-    }
-
-    var filmOpacity: Float {
-        return film.opacity
-    }
-
-    var dropletOpacity: Float {
-        return droplets.map(\.opacity).max() ?? 0
-    }
-
     var members: [Int64] {
         return physics?.members ?? []
     }
@@ -219,26 +203,18 @@ final class AIDuckChatBubbleRenderer {
 
     private(set) var avatarTransactions = 0
 
-    private func avatarOrder(_ physics: AIDuckBubblePhysics) -> [Int64] {
-        let members = physics.members
-        return members + physics.avatars.lazy.filter { !members.contains($0.id) }.map(\.id)
-    }
-
-    private func avatarsInSync(_ physics: AIDuckBubblePhysics) -> Bool {
-        guard avatars.count == physics.avatars.count, physics.avatars.allSatisfy({ avatars[$0.id] != nil }) else {
-            return false
-        }
-        return avatarOrder(physics) == syncedOrder
-    }
-
     private var syncedOrder: [Int64] = []
 
     private func syncAvatars() {
-        guard let physics, !avatarsInSync(physics) else {
+        guard let physics else {
+            return
+        }
+        let order = physics.avatars.map(\.id)
+        if avatars.count == order.count, order == syncedOrder, order.allSatisfy({ avatars[$0] != nil }) {
             return
         }
         avatarTransactions += 1
-        let live = Set(physics.avatars.map(\.id))
+        let live = Set(order)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer {
@@ -264,14 +240,14 @@ final class AIDuckChatBubbleRenderer {
             front.insertSublayer(layer, below: sheen)
             avatars[avatar.id] = layer
         }
-        let ordered = physics.members.compactMap { avatars[$0] } + physics.avatars.filter { !physics.members.contains($0.id) }.compactMap { avatars[$0.id] }
+        let ordered = order.compactMap { avatars[$0] }
         let current = (front.sublayers ?? []).filter { layer in ordered.contains { $0 === layer } }
         if !zip(current, ordered).allSatisfy({ $0 === $1 }) || current.count != ordered.count {
             for layer in ordered {
                 front.insertSublayer(layer, below: sheen)
             }
         }
-        syncedOrder = avatarOrder(physics)
+        syncedOrder = order
     }
 
     func avatarFrames() -> [Int64: CGRect] {
@@ -337,11 +313,10 @@ final class AIDuckChatBubbleRenderer {
     func clearFlights() {
         flights.removeAll()
         morph = nil
-        droplets.forEach { $0.removeFromSuperlayer() }
-        droplets.removeAll()
+        clearDroplets()
     }
 
-    private func applyMembrane(_ path: CGPath, center: CGPoint, size: CGSize, opacity: CGFloat, thinning: CGFloat, avatars: CGFloat = 1) {
+    private func applyMembrane(_ path: CGPath, center: CGPoint, size: CGSize, opacity: CGFloat, thinning: CGFloat, avatars: CGFloat) {
         let box = path.boundingBoxOfPath.insetBy(dx: -8, dy: -8)
         for layer in [film, sheen] {
             layer.frame = box
@@ -397,26 +372,43 @@ final class AIDuckChatBubbleRenderer {
         guard physics != nil else {
             return
         }
-        droplets.forEach { $0.removeFromSuperlayer() }
-        droplets.removeAll()
+        clearDroplets()
         morph = Morph(opening: opening, capsule: capsule, lastCapsule: capsule() ?? fallback, start: now, duration: duration)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if !opening {
             for i in 0 ..< AIDuckChatBubbleRenderer.dropletCount {
-                let side: CGFloat = i % 3 == 0 ? 3 : 2
-                let drop = CALayer()
-                drop.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-                drop.cornerRadius = side / 2
-                drop.backgroundColor = i % 2 == 0 ? CGColor(red: 0.78, green: 0.9, blue: 1, alpha: 0.9) : CGColor(red: 1, green: 0.8, blue: 0.95, alpha: 0.85)
-                drop.contentsScale = scale
-                drop.opacity = 0
-                front.addSublayer(drop)
-                droplets.append(drop)
+                droplets.append(makeDroplet(i))
             }
         }
         advanceMorph(now)
         CATransaction.commit()
+    }
+
+    private func clearDroplets() {
+        droplets.forEach { $0.removeFromSuperlayer() }
+        droplets.removeAll()
+    }
+
+    private func makeDroplet(_ index: Int) -> CALayer {
+        let side: CGFloat = index % 3 == 0 ? 3 : 2
+        let drop = CALayer()
+        drop.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        drop.cornerRadius = side / 2
+        drop.backgroundColor = index % 2 == 0 ? CGColor(red: 0.78, green: 0.9, blue: 1, alpha: 0.9) : CGColor(red: 1, green: 0.8, blue: 0.95, alpha: 0.85)
+        drop.contentsScale = scale
+        drop.opacity = 0
+        front.addSublayer(drop)
+        return drop
+    }
+
+    private func dropletPath(_ index: Int, capsule: CGRect, spread: CGFloat) -> (start: CGPoint, end: CGPoint) {
+        let angle = Double(index) / Double(AIDuckChatBubbleRenderer.dropletCount) * 2 * .pi + 0.3
+        let start = AIDuckChatBubbleRenderer.capsulePoint(capsule, angle: angle)
+        let dx = start.x - capsule.midX, dy = start.y - capsule.midY
+        let length = max(0.001, hypot(dx, dy))
+        let distance = (5 + CGFloat(index % 3) * 3) * spread
+        return (start, CGPoint(x: start.x + dx / length * distance, y: start.y + dy / length * distance - 3 * spread))
     }
 
     private var flyingBox: CGRect? {
@@ -491,18 +483,10 @@ final class AIDuckChatBubbleRenderer {
         let forming = state.opening ? 1 : smooth(0.45, 0.95, gathered)
         if !state.opening, !droplets.isEmpty {
             if gathered >= 1 {
-                droplets.forEach { $0.removeFromSuperlayer() }
-                droplets.removeAll()
+                clearDroplets()
             } else {
-                let pill = capsule
-                let middle = CGPoint(x: pill.midX, y: pill.midY)
                 for (i, drop) in droplets.enumerated() {
-                    let angle = Double(i) / Double(AIDuckChatBubbleRenderer.dropletCount) * 2 * .pi + 0.3
-                    let edge = AIDuckChatBubbleRenderer.capsulePoint(pill, angle: angle)
-                    let dx = edge.x - middle.x, dy = edge.y - middle.y
-                    let length = max(0.001, hypot(dx, dy))
-                    let distance = (5 + CGFloat(i % 3) * 3) * (1 - gathered)
-                    drop.position = CGPoint(x: edge.x + dx / length * distance, y: edge.y + dy / length * distance - 3 * (1 - gathered))
+                    drop.position = dropletPath(i, capsule: capsule, spread: 1 - gathered).end
                     let shown = gathered < 0.6 ? gathered / 0.6 * 0.8 : 0.8 + (gathered - 0.6) / 0.4 * 0.2
                     drop.opacity = Float(shown * (1 - smooth(0.82, 1, gathered)))
                     let size = 0.4 + 0.8 * gathered
@@ -538,44 +522,27 @@ final class AIDuckChatBubbleRenderer {
         for layer in [film, sheen, rim, glint, glintSmall] {
             layer.opacity = 0
         }
-        CATransaction.commit()
-        let count = AIDuckChatBubbleRenderer.dropletCount
-        for i in 0 ..< count {
-            let angle = Double(i) / Double(count) * 2 * .pi + 0.3
-            let start = AIDuckChatBubbleRenderer.capsulePoint(capsule, angle: angle)
-            let center = CGPoint(x: capsule.midX, y: capsule.midY)
-            let dx = start.x - center.x, dy = start.y - center.y
-            let length = max(0.001, hypot(dx, dy))
-            let distance: CGFloat = 5 + CGFloat(i % 3) * 3
-            let end = CGPoint(x: start.x + dx / length * distance, y: start.y + dy / length * distance - 3)
-            let side: CGFloat = i % 3 == 0 ? 3 : 2
-            let drop = CALayer()
-            drop.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-            drop.cornerRadius = side / 2
-            drop.backgroundColor = i % 2 == 0 ? CGColor(red: 0.78, green: 0.9, blue: 1, alpha: 0.9) : CGColor(red: 1, green: 0.8, blue: 0.95, alpha: 0.85)
-            drop.contentsScale = scale
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [1, 0.8, 0]
+        fade.keyTimes = [0, 0.4, 1]
+        let shrink = CABasicAnimation(keyPath: "transform.scale")
+        shrink.fromValue = 1.2
+        shrink.toValue = 0.4
+        let group = CAAnimationGroup()
+        group.duration = 0.3
+        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        for i in 0 ..< AIDuckChatBubbleRenderer.dropletCount {
+            let (start, end) = dropletPath(i, capsule: capsule, spread: 1)
+            let drop = makeDroplet(i)
             drop.position = end
-            drop.opacity = 0
-            front.addSublayer(drop)
-            CATransaction.commit()
             let move = CABasicAnimation(keyPath: "position")
             move.fromValue = NSValue(point: start)
             move.toValue = NSValue(point: end)
-            let fade = CAKeyframeAnimation(keyPath: "opacity")
-            fade.values = [1, 0.8, 0]
-            fade.keyTimes = [0, 0.4, 1]
-            let shrink = CABasicAnimation(keyPath: "transform.scale")
-            shrink.fromValue = 1.2
-            shrink.toValue = 0.4
-            let group = CAAnimationGroup()
             group.animations = [move, fade, shrink]
-            group.duration = 0.3
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
             drop.add(group, forKey: "duck.droplet")
             droplets.append(drop)
         }
+        CATransaction.commit()
     }
 
     func advanceFlights(_ now: CFTimeInterval) {
@@ -650,16 +617,7 @@ final class AIDuckChatBubbleRenderer {
         }
         context.setFillColor(presentation.contentFilter.apply(NSColor(srgbRed: 0.36, green: 0.52, blue: 0.78, alpha: 1)).cgColor)
         context.fillEllipse(in: CGRect(x: 0, y: 0, width: side, height: side))
-        let text = "+\(count)" as CFString
-        let font: CTFont? = NSFont.themed(count > 9 ? 26 : 30, weight: .bold)
-        let attributed = CFAttributedStringCreateMutable(nil, 0)!
-        CFAttributedStringReplaceString(attributed, CFRange(location: 0, length: 0), text)
-        let range = CFRange(location: 0, length: CFStringGetLength(text))
-        if let font {
-            CFAttributedStringSetAttribute(attributed, range, kCTFontAttributeName, font)
-        }
-        CFAttributedStringSetAttribute(attributed, range, kCTForegroundColorAttributeName, CGColor(gray: 1, alpha: 1))
-        let line = CTLineCreateWithAttributedString(attributed)
+        let line = LoomCoreTextBackend.line("+\(count)", font: NSFont.themed(count > 9 ? 26 : 30, weight: .bold), ink: CGColor(gray: 1, alpha: 1))
         let bounds = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
         context.textPosition = CGPoint(x: (CGFloat(side) - bounds.width) / 2 - bounds.minX, y: (CGFloat(side) - bounds.height) / 2 - bounds.minY)
         CTLineDraw(line, context)

@@ -1,104 +1,171 @@
 import AppKit
 import ChatHistoryModel
-import ChatModeTypes
 import Postbox
 import TelegramCore
 import TelegramTheme
-import TGUIKit
+import TelegramUtils
+import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 
+private let deliveryCases: [(MessageFlags, Bool, Bool)] = [(.Unsent, true, false), (.Failed, false, true), ([], false, false)]
+
 extension ChatHistoryMediaModeTests {
-    private func sendingEntry(_ message: Message, group: [Message]? = nil, groupInfo: MessageGroupInfo? = nil) -> ChatHistoryEntry {
-        func entry(_ message: Message) -> ChatHistoryEntry {
-            .MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
-        }
-        guard let group, let groupInfo else { return entry(message) }
-        return .groupedPhotos(group.map(entry), groupInfo: groupInfo)
+    private func checkDelivery(_ row: any ChatHistoryMessageRow, sending: Bool, failed: Bool, delivery: ChatCompactChrome.Delivery?,
+                               expected: (sending: Bool, failed: Bool), label: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(sending, expected.sending, label, file: file, line: line)
+        XCTAssertEqual(failed, expected.failed, label, file: file, line: line)
+        XCTAssertEqual(delivery?.clock != nil, expected.sending, label, file: file, line: line)
+        XCTAssertEqual(delivery?.failed != nil, expected.failed, label, file: file, line: line)
+        XCTAssertEqual(row.historyRowActions.sending, expected.sending, label, file: file, line: line)
+        XCTAssertEqual(row.historyRowActions.isFailed, expected.failed, label, file: file, line: line)
     }
 
-    private func sendingMessage(id: Int32, namespace: Int32 = Namespaces.Message.Local, flags: MessageFlags, peer: TelegramUser, media: [Media],
-                                group: MessageGroupInfo? = nil) -> Message {
-        var peers = SimpleDictionary<PeerId, Peer>()
-        peers[peer.id] = peer
-        return Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peer.id, namespace: namespace, id: id),
-                       globallyUniqueId: nil, groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, threadId: nil, timestamp: 1_800_000_000,
-                       flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [],
-                       media: media, peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
-                       associatedThreadInfo: nil, associatedStories: [:])
+    private func deliveryMessage(id: Int32 = 1, namespace: Int32 = Namespaces.Message.Local, flags: MessageFlags = [], chat: Peer,
+                                 extraPeers: [Peer] = [], media: [Media], group: MessageGroupInfo? = nil,
+                                 timestamp: Int32 = 1_800_000_000, attributes: [MessageAttribute] = []) -> Message {
+        var peers = SimpleDictionary<PeerId, Peer>([chat.id: chat])
+        for peer in extraPeers { peers[peer.id] = peer }
+        return makeChatTestMessage(
+            stableId: UInt32(id), id: MessageId(peerId: chat.id, namespace: namespace, id: id),
+            groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, timestamp: timestamp,
+            flags: flags, attributes: attributes, media: media, peers: peers
+        )
     }
 
-    private func audioFile(_ id: Int64, round: Bool) -> TelegramMediaFile {
-        let attributes: [TelegramMediaFileAttribute] = round
+    private func highlightedEntry(_ message: Message, highlight: String? = nil) -> ChatHistoryEntry {
+        let data = ChatHistoryEntryData(nil, MessageEntryAdditionalData(highlightFoundText: highlight.map { HighlightFoundText(query: $0, isMessage: true) }))
+        return .MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, data)
+    }
+
+    private func deliveryAudioFile(_ id: Int64, round: Bool) -> TelegramMediaFile {
+        let attrs: [TelegramMediaFileAttribute] = round
             ? [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)]
             : [.Audio(isVoice: false, duration: 150, title: "Track \(id)", performer: "Band", waveform: nil), .FileName(fileName: "track\(id).mp3")]
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id),
-                                 previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: round ? "video/mp4" : "audio/mpeg",
-                                 size: 600_000, attributes: attributes, alternativeRepresentations: [])
+        return makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), resource: LocalFileMediaResource(fileId: id),
+                                     mimeType: round ? "video/mp4" : "audio/mpeg", size: 600_000, attributes: attrs)
     }
 
-    func testOutgoingRoundVideoAndMusicShowSendingAndFailedStates() throws {
-        let context = try sharedCardAccount()
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient")
-        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
-        for round in [true, false] {
-            for (flags, sending, failed) in [(MessageFlags.Unsent, true, false), (MessageFlags.Failed, false, true), (MessageFlags(), false, false)] {
-                let message = sendingMessage(id: 1, namespace: flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local, flags: flags, peer: peer,
-                                             media: [audioFile(11, round: round)])
-                let item = try XCTUnwrap(ChatCompactMediaAudioItem.make(CGSize(width: 460, height: 0), entry: sendingEntry(message), interaction: interaction, presentation: theme),
-                                         "round \(round) flags \(flags)")
-                _ = item.makeSize(460, oldWidth: 0)
-                XCTAssertEqual(item.sending, sending)
-                XCTAssertEqual(item.isFailed, failed)
-                XCTAssertEqual(item.delivery?.clock != nil, sending, "round \(round)")
-                XCTAssertEqual(item.delivery?.failed != nil, failed, "round \(round)")
-                XCTAssertEqual(item.historyRowActions.sending, sending)
-                XCTAssertEqual(item.historyRowActions.isFailed, failed)
-                if sending || failed {
-                    XCTAssertTrue(item.statusMarks.isEmpty)
+    func testDeliveryStateResolution() {
+        let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let contact = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
+        for (flags, sending, failed) in [([.Unsent], true, false), ([.Failed, .Unsent], false, true), ([], false, false)] as [(MessageFlags, Bool, Bool)] {
+            let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Local, id: 1), timestamp: 1, flags: flags, media: [contact])
+            let state = ChatCompactChrome.Delivery.state([msg], updating: false)
+            XCTAssertEqual(state.sending, sending, "\(flags)")
+            XCTAssertEqual(state.failed, failed, "\(flags)")
+        }
+    }
+
+    func testOutgoingMediaAlbumDiceLocationAndCardSendingStates() throws {
+        try cardContext { _, peer, interaction in
+            let size = CGSize(width: 460, height: 0)
+            for round in [true, false] {
+                for (flags, sending, failed) in deliveryCases {
+                    let ns = flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local
+                    let msg = deliveryMessage(namespace: ns, flags: flags, chat: peer, media: [deliveryAudioFile(11, round: round)])
+                    let item = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: cardEntry(msg), interaction: interaction, presentation: theme), "round \(round) \(flags)")
+                    _ = item.makeSize(460, oldWidth: 0)
+                    checkDelivery(item, sending: item.sending, failed: item.isFailed, delivery: item.delivery, expected: (sending, failed), label: "round \(round)")
+                    if sending || failed { XCTAssertTrue(item.statusMarks.isEmpty) }
                 }
+            }
+
+            let info = MessageGroupInfo(stableId: 7)
+            for (flags, sending, failed) in deliveryCases.prefix(2) {
+                let entries = [21, 22].map { cardEntry(deliveryMessage(id: Int32($0), flags: flags, chat: peer, media: [deliveryAudioFile(Int64($0), round: false)], group: info)) }
+                let item = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: .groupedPhotos(entries, groupInfo: info), interaction: interaction, presentation: theme), "album \(flags)")
+                _ = item.makeSize(460, oldWidth: 0)
+                checkDelivery(item, sending: item.sending, failed: item.isFailed, delivery: item.delivery, expected: (sending, failed))
+            }
+
+            let media: [Media] = [TelegramMediaDice(emoji: "🎲"), TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)]
+            for item in media {
+                for (flags, sending, failed) in deliveryCases {
+                    let ns = flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local
+                    let entry = cardEntry(deliveryMessage(id: 31, namespace: ns, flags: flags, chat: peer, media: [item]))
+                    let row: ChatCompactStickerLocationRow = try XCTUnwrap(item is TelegramMediaDice
+                        ? ChatCompactStickerItem.make(size, entry: entry, interaction: interaction, presentation: theme)
+                        : ChatCompactLocationItem.make(size, entry: entry, interaction: interaction, presentation: theme), "\(item) \(flags)")
+                    _ = row.makeSize(460, oldWidth: 0)
+                    checkDelivery(row, sending: row.sending, failed: row.isFailed, delivery: row.delivery, expected: (sending, failed), label: "\(item)")
+                }
+            }
+
+            let contact = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: "BEGIN:VCARD\nEND:VCARD")
+            for (flags, sending, failed) in deliveryCases {
+                let ns = flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local
+                let msg = deliveryMessage(namespace: ns, flags: flags, chat: peer, media: [contact])
+                let item = try XCTUnwrap(ChatCompactCardItem.make(size, entry: highlightedEntry(msg), interaction: interaction, presentation: theme), "card \(flags)")
+                _ = item.makeSize(460, oldWidth: 0)
+                checkDelivery(item, sending: item.sending, failed: item.isFailed, delivery: item.delivery, expected: (sending, failed))
+                let frames = try XCTUnwrap(item.geometry?.rightFrames)
+                XCTAssertEqual(frames.state == nil, sending || failed)
+                XCTAssertEqual(frames.sending != nil, sending)
+                XCTAssertEqual(frames.failed != nil, failed)
             }
         }
     }
 
-    func testOutgoingMusicAlbumShowsSendingAndFailedStates() throws {
-        let context = try sharedCardAccount()
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient")
-        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
-        let info = MessageGroupInfo(stableId: 7)
-        for (flags, sending, failed) in [(MessageFlags.Unsent, true, false), (MessageFlags.Failed, false, true)] {
-            let messages = [21, 22].map { sendingMessage(id: Int32($0), flags: flags, peer: peer, media: [audioFile(Int64($0), round: false)], group: info) }
-            let item = try XCTUnwrap(ChatCompactGroupedAudioItem.make(CGSize(width: 460, height: 0), entry: sendingEntry(messages[0], group: messages, groupInfo: info),
-                                                                      interaction: interaction, presentation: theme), "flags \(flags)")
-            _ = item.makeSize(460, oldWidth: 0)
-            XCTAssertEqual(item.sending, sending)
-            XCTAssertEqual(item.isFailed, failed)
-            XCTAssertEqual(item.delivery?.clock != nil, sending)
-            XCTAssertEqual(item.delivery?.failed != nil, failed)
-            XCTAssertEqual(item.historyRowActions.sending, sending)
-            XCTAssertEqual(item.historyRowActions.isFailed, failed)
-        }
-    }
+    func testContactAndAttachmentRowsInSecretAndScheduledChats() throws {
+        try cardContext { context, regular, history in
+            TelegramUtilsHooks.install(.init(isLite: { _ in false }))
+            let secretId = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(3))
+            let secret = TelegramSecretChat(id: secretId, creationDate: 0, regularPeerId: regular.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
+            let secretInteraction = ChatInteraction(chatLocation: .peer(secretId), context: context, mode: .history)
+            let scheduled = ChatInteraction(chatLocation: .peer(regular.id), context: context, mode: .scheduled)
+            let size = CGSize(width: 460, height: 0)
+            let contact = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: "BEGIN:VCARD\nEND:VCARD")
 
-    func testOutgoingDiceAndLocationShowSendingAndFailedStates() throws {
-        let context = try sharedCardAccount()
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient")
-        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
-        let media: [Media] = [TelegramMediaDice(emoji: "🎲"), TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)]
-        for item in media {
-            for (flags, sending, failed) in [(MessageFlags.Unsent, true, false), (MessageFlags.Failed, false, true), (MessageFlags(), false, false)] {
-                let message = sendingMessage(id: 31, namespace: flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local, flags: flags, peer: peer, media: [item])
-                let entry = sendingEntry(message)
-                let row: ChatCompactStickerLocationRow = try XCTUnwrap(item is TelegramMediaDice
-                    ? ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme)
-                    : ChatCompactLocationItem.make(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme), "\(item) \(flags)")
-                _ = row.makeSize(460, oldWidth: 0)
-                XCTAssertEqual(row.sending, sending)
-                XCTAssertEqual(row.isFailed, failed)
-                XCTAssertEqual(row.delivery?.clock != nil, sending, "\(item)")
-                XCTAssertEqual(row.delivery?.failed != nil, failed, "\(item)")
-                XCTAssertEqual(row.historyRowActions.sending, sending)
-                XCTAssertEqual(row.historyRowActions.isFailed, failed)
+            let secretOut = deliveryMessage(id: 1, namespace: Namespaces.Message.Local, chat: secret, extraPeers: [regular], media: [contact])
+            let secretIn = deliveryMessage(id: 2, namespace: Namespaces.Message.SecretIncoming, flags: [.Incoming], chat: secret, extraPeers: [regular], media: [contact])
+            let cloud = deliveryMessage(id: 3, namespace: Namespaces.Message.Cloud, chat: regular, media: [contact])
+            XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(secretOut), interaction: secretInteraction))
+            XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(secretIn), interaction: secretInteraction))
+            XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(cloud, highlight: "Ada"), interaction: history))
+
+            for ns in [Namespaces.Message.ScheduledCloud, Namespaces.Message.ScheduledLocal] {
+                let msg = deliveryMessage(id: 1, namespace: ns, chat: regular, media: [contact])
+                XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(msg), interaction: scheduled), "ns \(ns)")
+            }
+            let schedCloud = deliveryMessage(id: 3, namespace: Namespaces.Message.ScheduledCloud, chat: regular, media: [contact])
+            XCTAssertFalse(ChatCompactCardItem.eligible(highlightedEntry(schedCloud), interaction: history))
+
+            let whenOnline = deliveryMessage(id: 4, namespace: Namespaces.Message.ScheduledCloud, chat: regular, media: [contact], timestamp: scheduleWhenOnlineTimestamp)
+            let repeating = deliveryMessage(id: 5, namespace: Namespaces.Message.ScheduledCloud, chat: regular, media: [contact], attributes: [ScheduledRepeatAttribute(repeatPeriod: 86400)])
+            for (msg, target, label) in [(secretOut, secretInteraction, "secret local"), (secretIn, secretInteraction, "secret in"),
+                                         (schedCloud, scheduled, "scheduled"), (whenOnline, scheduled, "when online"), (repeating, scheduled, "repeating")] {
+                let item = try XCTUnwrap(ChatCompactCardItem.make(size, entry: highlightedEntry(msg), interaction: target, presentation: theme), label)
+                _ = item.makeSize(460, oldWidth: 0)
+                let geometry = try XCTUnwrap(item.geometry, label)
+                XCTAssertTrue(geometry.drawable, label)
+                XCTAssertGreaterThan(geometry.height, 0, label)
+            }
+
+            let withTimer = deliveryMessage(id: 6, namespace: Namespaces.Message.Local, chat: secret, extraPeers: [regular], media: [contact],
+                                            attributes: [AutoremoveTimeoutMessageAttribute(timeout: 3600, countdownBeginTime: context.timestamp)])
+            let plainCard = try XCTUnwrap(ChatCompactCardItem.make(size, entry: highlightedEntry(secretOut), interaction: secretInteraction, presentation: theme))
+            let timerCard = try XCTUnwrap(ChatCompactCardItem.make(size, entry: highlightedEntry(withTimer), interaction: secretInteraction, presentation: theme))
+            XCTAssertNil(plainCard.countdownText)
+            let countdown = try XCTUnwrap(timerCard.countdownText)
+            let fullDate = try XCTUnwrap(timerCard.fullDate)
+            XCTAssertTrue(countdown.hasPrefix(fullDate))
+            XCTAssertGreaterThan(countdown.count, fullDate.count + 2)
+
+            let onlineCard = try XCTUnwrap(ChatCompactCardItem.make(size, entry: highlightedEntry(whenOnline), interaction: scheduled, presentation: theme))
+            XCTAssertEqual(onlineCard.fullDate, ChatUI.L.chat.dateScheduledUntilOnline)
+
+            let voice = localTestFile(1, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
+            let doc = localTestFile(2, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
+            for (media, name) in [(voice, "voice"), (doc, "file")] {
+                for (ns, ts, flags) in [(Namespaces.Message.ScheduledCloud, Int32(1_800_000_000), MessageFlags()),
+                                        (Namespaces.Message.ScheduledLocal, scheduleWhenOnlineTimestamp, MessageFlags.Unsent)] {
+                    let entry = bubbleTestEntry(deliveryMessage(namespace: ns, flags: flags, chat: regular, media: [media], timestamp: ts))
+                    let row = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry, interaction: scheduled, presentation: theme), "\(name) \(ns)")
+                    XCTAssertGreaterThan(row.height, 0)
+                    if ts == scheduleWhenOnlineTimestamp { XCTAssertFalse(row.fullDate.isEmpty) }
+                    XCTAssertNil(ChatCompactAttachmentItem.make(size, entry: entry, interaction: history, presentation: theme), "\(name) in history")
+                }
             }
         }
     }

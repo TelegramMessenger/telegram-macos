@@ -46,7 +46,7 @@ dropped=0
 while IFS= read -r file; do
     [ -e "$DEST_APP/$file" ] && continue
     case "$file" in
-        Contents/Frameworks/libswift*.dylib)
+        Contents/Frameworks/libswift*.dylib|Contents/Helpers/*.app/Contents/Frameworks/libswift*.dylib)
             archs=$(lipo -archs "$SOURCE_APP/$file")
             case " $archs " in
                 *" $ARCH "*) unexpected="$unexpected $file" ;;

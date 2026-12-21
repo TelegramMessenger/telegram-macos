@@ -1,0 +1,15 @@
+{
+  "width": 380,
+  "height": 600,
+  "state": {
+    "peerId": "100"
+  },
+  "scenarios": {
+    "paid": {"state": {"supportsPaid": true, "paidId": "9", "text": "⭐👍", "entities": [{"type": "customEmoji", "fileId": "9", "text": "⭐", "offset": 0, "length": 1}, {"type": "customEmoji", "fileId": "5", "text": "👍", "offset": 1, "length": 2}], "builtinIds": ["5"], "maximum": 4}},
+    "levelRequired": {"state": {"boost": {"status": {"level": 1}}, "text": "🤡🤡", "entities": [{"type": "customEmoji", "fileId": "1", "text": "🤡", "offset": 0, "length": 2}, {"type": "customEmoji", "fileId": "2", "text": "🤡", "offset": 2, "length": 2}]}},
+    "disabled": {"state": {"enabled": false, "supportsPaid": true}},
+    "saving": {"state": {"canSave": false, "supportsPaid": true}},
+    "saveFails": {"libraries": {"peers.setReactions": {"error": "failed"}}},
+    "boostRequired": {"libraries": {"peers.setReactions": {"error": "boostRequired"}}}
+  }
+}

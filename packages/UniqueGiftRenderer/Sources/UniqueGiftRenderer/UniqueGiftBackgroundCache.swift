@@ -53,7 +53,7 @@ public final class UniqueGiftBackgroundCache {
         self.sweepTimer?.cancel()
     }
 
-    public var byteCount: Int {
+    var byteCount: Int {
         self.lock.lock()
         defer { self.lock.unlock() }
         return self.totalBytes

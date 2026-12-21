@@ -1,0 +1,8 @@
+{
+  "width": 370,
+  "height": 420,
+  "state": {"title": "Turn On Lockdown Mode?", "information": "Lockdown Mode turns off links, previews and downloads from people you haven't messaged. Slide to confirm.", "hasWarning": true},
+  "scenarios": {
+    "plain": {"state": {"title": "Turn Off Lockdown Mode?", "information": "Short text.", "hasWarning": false}}
+  }
+}

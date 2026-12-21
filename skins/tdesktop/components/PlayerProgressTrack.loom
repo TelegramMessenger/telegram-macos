@@ -1,0 +1,7 @@
+component PlayerProgressTrack(position, lineWidth, ranges, preview, rangeColor, previewColor, fetching, fetchTint, expansion) {
+    Slider(position, lineWidth: lineWidth)
+        .layoutDirection(.leftToRight)
+        .linear(["align": "bottom", "round": false, "radius": 0])
+        .background("#E1EAEF@\(expansion)|#364554@\(expansion)")
+        .tint(fetching ? "#9DD1EF" : "accentFill")
+}

@@ -1,124 +1,91 @@
-import Foundation
+import ImageDecodeXPC
 import Cocoa
-import TGUIKit
+import LoomAppKit
+import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 
-func qrStudioCrossfadeContents(_ layer: CALayer) {
-    let transition = CATransition()
-    transition.type = .fade
-    transition.duration = 0.25
-    transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-    layer.add(transition, forKey: "contents")
-}
-
 func qrStudioTintKey(_ color: NSColor?) -> String {
-    guard let color = color?.usingColorSpace(.sRGB) else {
-        return "none"
-    }
-    return String(format: "%.4f-%.4f-%.4f-%.4f", Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent), Double(color.alphaComponent))
+    guard let c = color?.usingColorSpace(.sRGB) else { return "none" }
+    return String(format: "%.4f-%.4f-%.4f-%.4f", Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent), Double(c.alphaComponent))
 }
 
-private final class QrStudioWeakFrames {
-    weak var value: QrStudioExportSticker?
-
-    init(_ value: QrStudioExportSticker) {
-        self.value = value
-    }
-}
-
-private var qrStudioPhasedFrames: [String: QrStudioWeakFrames] = [:]
-
+private let qrStudioPhasedFrames = NSMapTable<NSString, QrStudioExportSticker>.strongToWeakObjects()
 private let qrStudioPhasedEpoch = CACurrentMediaTime()
+
+private extension QrStudioExportSticker {
+    func play(on layer: CALayer, key: String, group: Int, epoch: Double, paused: Bool, first: Bool) {
+        let plan = qrStudioMotion("frames", .int(frames.count), .double(period), .int(group), .int(qrStudioPhaseGroupCount),
+            .double(epoch), .double(CACurrentMediaTime()), .bool(paused), .bool(first))
+        LoomHostedKeyframes.sequence(plan, frames: frames, on: layer, key: key)
+    }
+}
 
 private final class QrStudioPhaseMember {
     weak var layer: CALayer?
     let group: Int
-
-    init(layer: CALayer, group: Int) {
-        self.layer = layer
-        self.group = group
-    }
+    init(layer: CALayer, group: Int) { self.layer = layer; self.group = group }
 }
 
 final class QrStudioPhasedAnimation {
-    static let groupCount = 6
     private static let animationKey = "qrPhasedFrames"
 
     let file: TelegramMediaFile
-    let tintKey: String
-    private let pixelSide: Int
     private var members: [ObjectIdentifier: QrStudioPhaseMember] = [:]
     private var firstFrameDisposable: Disposable?
     private var framesDisposable: Disposable?
-    private var placeholder: CGImage?
+    private var placeholder: ImageDecodeTask?
     private var firstFrame: CGImage?
     private var frames: QrStudioExportSticker?
     private var isPaused = false
 
-    private(set) var hasFrames = false
-    var hasPlaceholder: Bool {
-        return self.placeholder != nil || self.firstFrame != nil
-    }
+    var hasPreview: Bool { frames != nil || firstFrame != nil }
     var onFirstFrame: (() -> Void)?
 
-    init(context: any AccountContextProtocol, file: TelegramMediaFile, pointSize: CGSize, tint: NSColor? = nil, placeholderColor: NSColor? = nil) {
+    init(context: any AccountContextProtocol, file: TelegramMediaFile, pointSize: CGSize, tint: NSColor? = nil, placeholderColor: NSColor?) {
         self.file = file
-        self.tintKey = qrStudioTintKey(tint)
-        self.pixelSide = Int(floor(max(pointSize.width, pointSize.height) * System.backingScale))
-
-        if let placeholderColor = placeholderColor, let data = file.immediateThumbnailData {
-            let imageSize: CGSize
-            if let dimensions = file.dimensions {
-                imageSize = CGSize(width: CGFloat(dimensions.width), height: CGFloat(dimensions.height))
-            } else {
-                imageSize = CGSize(width: 512.0, height: 512.0)
-            }
-            self.placeholder = generateStickerPlaceholderImage(data: data, size: pointSize, scale: min(2.0, System.backingScale), imageSize: imageSize, backgroundColor: nil, foregroundColor: placeholderColor)
-        }
-
-        let framesKey = "\(file.fileId.id)-\(self.pixelSide)-\(self.tintKey)"
-        if let frames = qrStudioPhasedFrames[framesKey]?.value {
+        let tintKey = qrStudioTintKey(tint)
+        let pixelSide = Int(floor(max(pointSize.width, pointSize.height) * System.backingScale))
+        let framesKey = "\(file.fileId.id)-\(pixelSide)-\(tintKey)"
+        if let frames = qrStudioPhasedFrames.object(forKey: framesKey as NSString) {
             self.frames = frames
-            self.hasFrames = true
             return
         }
-
-        self.firstFrameDisposable = (qrStudioDecodeExportSticker(context: context, file: file, pixelSide: self.pixelSide, tint: tint, firstFrameOnly: true)
+        if let placeholderColor {
+            placeholder = qrStudioStickerPlaceholder(file: file, size: pointSize, scale: min(2, System.backingScale), color: placeholderColor) { [weak self] image in
+                guard let self, !self.hasPreview else { return }
+                self.show(image)
+            }
+        }
+        self.firstFrameDisposable = (qrStudioDecodeExportSticker(context: context, file: file, pixelSide: pixelSide, tint: tint, firstFrameOnly: true)
         |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self, self.frames == nil, let image = result?.frames.first else {
-                return
-            }
-            self.firstFrame = image
-            for member in self.members.values {
-                member.layer?.contents = image
-            }
+            guard let self, self.frames == nil, let image = result?.frames.first else { return }
+            self.show(image)
         })
-
-        self.framesDisposable = (qrStudioDecodeExportSticker(context: context, file: file, pixelSide: self.pixelSide, tint: tint, firstFrameOnly: false)
+        self.framesDisposable = (qrStudioDecodeExportSticker(context: context, file: file, pixelSide: pixelSide, tint: tint, firstFrameOnly: false)
         |> deliverOnMainQueue).start(next: { [weak self] frames in
-            guard let self = self, let frames = frames else {
-                return
-            }
-            qrStudioPhasedFrames[framesKey] = QrStudioWeakFrames(frames)
+            guard let self, let frames else { return }
+            qrStudioPhasedFrames.setObject(frames, forKey: framesKey as NSString)
             self.frames = frames
             let startsFromFirstFrame = self.firstFrame != nil
-            for (_, member) in self.members {
-                if let layer = member.layer {
-                    if !startsFromFirstFrame {
-                        qrStudioCrossfadeContents(layer)
-                    }
-                    self.apply(layer, group: member.group, startsFromFirstFrame: startsFromFirstFrame)
-                }
+            for member in self.members.values {
+                guard let layer = member.layer else { continue }
+                if !startsFromFirstFrame { qrStudioFade(layer) }
+                self.apply(layer, group: member.group, startsFromFirstFrame: startsFromFirstFrame)
             }
             self.firstFrame = nil
             self.firstFrameDisposable?.dispose()
-            if !self.hasFrames {
-                self.hasFrames = true
-                self.onFirstFrame?()
-            }
+            self.onFirstFrame?()
+            self.onFirstFrame = nil
         })
+    }
+
+    private func show(_ image: CGImage) {
+        firstFrame = image
+        for member in members.values { member.layer?.contents = image }
+        onFirstFrame?()
+        onFirstFrame = nil
     }
 
     deinit {
@@ -127,65 +94,76 @@ final class QrStudioPhasedAnimation {
     }
 
     func setPaused(_ isPaused: Bool) {
-        guard self.isPaused != isPaused else {
-            return
-        }
+        guard self.isPaused != isPaused else { return }
         self.isPaused = isPaused
-        for (_, member) in self.members {
-            if let layer = member.layer {
-                self.apply(layer, group: member.group)
-            }
+        for member in self.members.values {
+            if let layer = member.layer { self.apply(layer, group: member.group) }
         }
     }
 
     private func apply(_ layer: CALayer, group: Int, startsFromFirstFrame: Bool = false) {
         guard let frames = self.frames, !frames.frames.isEmpty else {
-            layer.contents = self.firstFrame ?? self.placeholder
+            layer.contents = self.firstFrame
             return
         }
-        let offset = frames.period * Double(group) / Double(QrStudioPhasedAnimation.groupCount)
-        layer.removeAnimation(forKey: QrStudioPhasedAnimation.animationKey)
-        if frames.isAnimated {
-            let elapsed = CACurrentMediaTime() - qrStudioPhasedEpoch + offset
-            let local = elapsed.truncatingRemainder(dividingBy: frames.period)
-            let index = min(frames.frames.count - 1, max(0, Int(Double(frames.frames.count) * local / frames.period)))
-            layer.contents = frames.frames[index]
-            guard !self.isPaused else {
-                return
-            }
-            let animation = CAKeyframeAnimation(keyPath: "contents")
-            animation.values = frames.frames
-            animation.duration = frames.period
-            animation.calculationMode = .discrete
-            animation.repeatCount = .infinity
-            animation.isRemovedOnCompletion = false
-            if startsFromFirstFrame {
-                layer.contents = frames.frames[0]
-                let start = qrStudioPhasedEpoch - offset + ceil(elapsed / frames.period) * frames.period
-                animation.beginTime = layer.convertTime(start, from: nil)
-            } else {
-                animation.timeOffset = offset
-                animation.beginTime = layer.convertTime(qrStudioPhasedEpoch, from: nil)
-            }
-            layer.add(animation, forKey: QrStudioPhasedAnimation.animationKey)
-        } else {
-            layer.contents = frames.frames.first
-        }
+        frames.play(on: layer, key: Self.animationKey, group: group, epoch: qrStudioPhasedEpoch, paused: isPaused, first: startsFromFirstFrame)
     }
 
     func attach(_ layer: CALayer, group: Int) {
         let key = ObjectIdentifier(layer)
-        if let current = self.members[key], current.layer === layer, current.group == group {
-            return
-        }
+        if let current = self.members[key], current.layer === layer, current.group == group { return }
         self.members[key] = QrStudioPhaseMember(layer: layer, group: group)
         self.apply(layer, group: group)
     }
 
     func detach(_ layer: CALayer) {
-        guard self.members.removeValue(forKey: ObjectIdentifier(layer)) != nil else {
+        guard self.members.removeValue(forKey: ObjectIdentifier(layer)) != nil else { return }
+        layer.removeAnimation(forKey: Self.animationKey)
+    }
+}
+
+private let qrStudioPlaneFrames = NSMapTable<NSNumber, QrStudioExportSticker>.strongToWeakObjects()
+
+final class QrStudioPlaneLayer: SimpleLayer {
+    private static let animationKey = "frames"
+
+    private var pixelSide = 0
+    private(set) var sticker: QrStudioExportSticker?
+    private var disposable: Disposable?
+
+    override init() {
+        super.init()
+        self.contentsGravity = .resizeAspect
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    deinit { self.disposable?.dispose() }
+
+    func update(pointSize: CGSize) {
+        let pixelSide = Int(floor(min(pointSize.width, pointSize.height) * System.backingScale))
+        guard pixelSide != self.pixelSide, pixelSide > 0 else { return }
+        self.pixelSide = pixelSide
+        if let sticker = qrStudioPlaneFrames.object(forKey: NSNumber(value: pixelSide)) {
+            self.apply(sticker)
             return
         }
-        layer.removeAnimation(forKey: QrStudioPhasedAnimation.animationKey)
+        self.disposable?.dispose()
+        self.disposable = (Signal<QrStudioExportSticker?, NoError> { subscriber in
+            subscriber.putNext(qrStudioDecodeExportPlane(pixelSide: pixelSide))
+            subscriber.putCompletion()
+            return EmptyDisposable
+        } |> runOn(Queue.concurrentDefaultQueue()) |> deliverOnMainQueue).start(next: { [weak self] sticker in
+            guard let self, let sticker, self.pixelSide == pixelSide else { return }
+            qrStudioPlaneFrames.setObject(sticker, forKey: NSNumber(value: pixelSide))
+            self.apply(sticker)
+        })
+    }
+
+    private func apply(_ sticker: QrStudioExportSticker) {
+        self.sticker = sticker
+        qrStudioNoActions {
+            sticker.play(on: self, key: Self.animationKey, group: 0, epoch: CACurrentMediaTime(), paused: false, first: false)
+        }
     }
 }

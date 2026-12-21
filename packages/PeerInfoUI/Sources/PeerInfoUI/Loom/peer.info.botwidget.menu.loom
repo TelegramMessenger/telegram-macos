@@ -1,0 +1,34 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+func botWidgetMenuItems(data) {
+    let head = [
+        data.showsInfo
+            ? ["title": l10n("BotProfileWidget.ViewWidget"), "id": "viewWidget", "icon": "menu_apps"]
+            : ["title": l10n("BotProfileWidget.ViewInfo"), "id": "viewInfo", "icon": "menu_show_info"],
+        ["title": l10n("BotProfileWidget.OpenChat"), "id": "openChat", "icon": "menu_show_message"],
+        ["title": l10n("BotProfileWidget.Search"), "id": "search", "icon": "menu_search"],
+    ]
+    return data.isSelf ? head : head + [
+        ["title": data.isMuted ? l10n("PeerInfo.Action.Unmute") : l10n("PeerInfo.Action.Mute"), "id": "mute", "icon": data.isMuted ? "menu_unmuted" : "menu_mute"],
+        ["title": l10n("BotProfileWidget.InviteToBot"), "id": "invite", "icon": "menu_add_member"],
+    ] + (data.hasUsername ? [["title": l10n("PeerInfo.Action.Share"), "id": "share", "icon": "menu_forward"]] : []) + [
+        ["title": l10n("BotProfileWidget.PrivacyPolicy"), "id": "privacyPolicy", "icon": "menu_show_info"],
+        ["title": l10n("PeerInfo.Action.Report"), "id": "report", "icon": "menu_report"],
+        ["separator": true],
+        ["title": data.isBlocked ? l10n("PeerInfo.RestartBot") : l10n("BotProfileWidget.StopBot"), "id": "stopBot", "icon": "menu_restrict", "destructive": true],
+    ]
+}
+
+on menu(data) {
+    ui.menu("picked", botWidgetMenuItems(data))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

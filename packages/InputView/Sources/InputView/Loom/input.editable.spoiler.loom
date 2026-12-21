@@ -1,0 +1,56 @@
+state emitterCount = 0
+state surfaceSize = [0, 0]
+state maxBirthRate = 100000
+state density = 0.35
+state sealedRate = 0
+
+state rects = []
+state spanArea = 0
+state emitterArea = 0
+state hasEmitter = false
+state newEmitter = false
+state hit = false
+
+func inset(rect, x, y) =
+    rect == nil || rect[3] < 4 ? nil : [rect[0] + x, rect[1] + y + 2, rect[2], rect[3] - 4]
+
+func area(rect) = rect == nil ? 0 : rect[2] * rect[3]
+
+func covers(rect, x, y) =
+    rect != nil && x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3]
+
+on reset() {
+    spanArea = 0
+    emitterArea = 0
+    hasEmitter = false
+}
+
+on shape(raw, x, y) {
+    rects = map(raw, rect => inset(rect, x, y))
+    spanArea = reduce(rects, spanArea, (total, rect) => total + area(rect))
+}
+
+on placeSpan() {
+    newEmitter = hasEmitter && emitterArea + spanArea > maxBirthRate / density
+    sealedRate = min(maxBirthRate, emitterArea * density)
+    emitterArea = (newEmitter ? 0 : emitterArea) + spanArea
+    hasEmitter = true
+    spanArea = 0
+}
+
+on press(words, x, y) {
+    hit = any(words, rect => covers(rect, x, y))
+}
+
+on finish() {
+    sealedRate = min(maxBirthRate, emitterArea * density)
+}
+
+ZStack(alignment: .topLeading) {
+    for index in range(emitterCount) key index {
+        Media("spoiler-dust:\(index)").fillWidth().fillHeight().accessibility(role: "none").hitThrough()
+    }
+}
+.frame(width: surfaceSize[0], height: surfaceSize[1])
+.accessibility(role: "none")
+.hitThrough()

@@ -3,7 +3,6 @@ import Foundation
 import LoomCompiler
 import LoomCompilerXPC
 import LoomPluginPublishing
-import LoomStore
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 
@@ -20,15 +19,8 @@ final class PluginPublisherTests: XCTestCase {
             .appendingPathComponent("Fixtures/ReviewNetwork")
     }
 
-    private func temporaryDirectory() throws -> URL {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: path) }
-        return path
-    }
-
     private func repositoryWithFixture() throws -> URL {
-        let root = try temporaryDirectory()
+        let root = try pluginTestDirectory()
         try FileManager.default.createDirectory(at: root.appendingPathComponent("sources"), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: fixture, to: root.appendingPathComponent("sources/\(pluginID)"))
         return root
@@ -65,27 +57,28 @@ final class PluginPublisherTests: XCTestCase {
             .write(to: url, atomically: true, encoding: .utf8)
     }
 
-    func testTheOfficialRepositoryURLIsAccepted() throws {
+    func testRepositoryURLKeygenAndEmptyIndex() throws {
         let base = try XCTUnwrap(URL(string: "https://raw.githubusercontent.com/TelegramMessenger/Loom-plugins/main/"))
         XCTAssertNotNil(LoomPluginNetwork.url(base.absoluteString))
-        let trust = LoomPluginInstallTrust(publisherKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
-        let repository = try XCTUnwrap(LoomPluginRepository(baseURL: base, trust: trust))
-        XCTAssertEqual(repository.link(pluginID).absoluteString,
-                       "https://raw.githubusercontent.com/TelegramMessenger/Loom-plugins/main/plugins/\(pluginID)")
-        XCTAssertEqual(base.appendingPathComponent("index.json").absoluteString,
-                       "https://raw.githubusercontent.com/TelegramMessenger/Loom-plugins/main/index.json")
-    }
+        let folder = try pluginTestDirectory().appendingPathComponent("keys")
+        let publicText = try LoomPluginPublisher.keygen(folder)
+        let privateURL = folder.appendingPathComponent(LoomPluginPublisher.privateKeyFile)
+        let key = try LoomPluginPublisher.privateKey(at: privateURL)
+        XCTAssertEqual(key.publicKey.rawRepresentation.base64EncodedString(), publicText)
+        let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: privateURL.path)[.posixPermissions] as? Int)
+        XCTAssertEqual(mode & 0o777, 0o600)
+        XCTAssertThrowsError(try LoomPluginPublisher.keygen(folder))
 
-    func testAnEmptyRepositoryGetsASignedEmptyIndex() throws {
-        let root = try temporaryDirectory()
-        let key = Curve25519.Signing.PrivateKey()
+        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey.rawRepresentation)
+        let repo = try XCTUnwrap(LoomPluginRepository(baseURL: base, trust: trust))
+        XCTAssertEqual(repo.link(pluginID).absoluteString, base.absoluteString + "plugins/\(pluginID)")
+
+        let root = try pluginTestDirectory()
         let report = try LoomPluginPublisher(repository: root, key: key, compile: compile).publish()
-        XCTAssertTrue(report.indexWritten)
-        XCTAssertEqual(report.published, [])
+        XCTAssertTrue(report.indexWritten && report.published.isEmpty)
         XCTAssertEqual(try entries(repository(root, key: key.publicKey)), [])
         XCTAssertThrowsError(try entries(repository(root, key: Curve25519.Signing.PrivateKey().publicKey)))
-        let again = try LoomPluginPublisher(repository: root, key: key, compile: compile).publish()
-        XCTAssertFalse(again.indexWritten)
+        XCTAssertFalse(try LoomPluginPublisher(repository: root, key: key, compile: compile).publish().indexWritten)
     }
 
     func testPublishedPackagesAndIndexVerifyThroughTheAppRepository() throws {
@@ -175,7 +168,7 @@ final class PluginPublisherTests: XCTestCase {
     }
 
     func testModelsAndSoundsPublishThroughTheServiceImportersAndInstall() throws {
-        let root = try temporaryDirectory()
+        let root = try pluginTestDirectory()
         let id = "org.example.assets"
         let source = root.appendingPathComponent("sources/\(id)")
         let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -224,8 +217,7 @@ final class PluginPublisherTests: XCTestCase {
         XCTAssertEqual(package.importedModels["koi.glb"], try LoomPluginPublisher.importModel(glb, "glb", ""))
 
         let trust = LoomPluginInstallTrust(publisherKey: key.publicKey.rawRepresentation)
-        let store = LoomStore(backend: LoomStoreMemoryBackend())
-        let registry = try LoomPluginRegistry(root: root.appendingPathComponent("installed"), store: { store },
+        let registry = try LoomPluginRegistry(pluginTestRoot: root.appendingPathComponent("installed"),
                                               verifier: trust.verifier, requireTrustedInstall: true, compile: compile)
         let plan = try registry.prepare(package, replaceGrants: true)
         try registry.install(plan, consent: LoomPluginReviewConsent(offered: plan.added, required: package.manifest.requiredGrants).grants)
@@ -233,16 +225,5 @@ final class PluginPublisherTests: XCTestCase {
 
         XCTAssertThrowsError(try LoomPluginPublisher.importModel(glb, "usdz", ""))
         XCTAssertThrowsError(try LoomPluginPublisher.decodeAudio(glb, "m4a", ""))
-    }
-
-    func testKeygenWritesAPrivateKeyOnlyTheOwnerReads() throws {
-        let folder = try temporaryDirectory().appendingPathComponent("keys")
-        let publicText = try LoomPluginPublisher.keygen(folder)
-        let privateURL = folder.appendingPathComponent(LoomPluginPublisher.privateKeyFile)
-        let key = try LoomPluginPublisher.privateKey(at: privateURL)
-        XCTAssertEqual(key.publicKey.rawRepresentation.base64EncodedString(), publicText)
-        let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: privateURL.path)[.posixPermissions] as? Int)
-        XCTAssertEqual(mode & 0o777, 0o600)
-        XCTAssertThrowsError(try LoomPluginPublisher.keygen(folder))
     }
 }

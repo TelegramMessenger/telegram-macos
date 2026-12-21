@@ -1,5 +1,4 @@
-import FeatureNavigation
-import TGUIKit
+import InputDataUI
 import InAppSettings
 import TelegramContext
 import AppAnalytics
@@ -45,18 +44,8 @@ extension ChatController {
             guard let self else { return }
             _ = context.engine.messages.togglePeerMessagesTranslationHidden(peerId: self.chatInteraction.peerId, hidden: true).startStandalone()
 
-            let peer = self.chatInteraction.peer
-            let text: String
-            if peer?.isChannel == true {
-                text = L.chat.translateMenuHideChannelTooltip
-            } else if peer?.isGroup == true || peer?.isSupergroup == true {
-                text = L.chat.translateMenuHideGroupTooltip
-            } else if peer?.isBot == true {
-                text = L.chat.translateMenuHideBotTooltip
-            } else {
-                text = L.chat.translateMenuHideUserTooltip
-            }
-            showModalText(for: context.window, text: text)
+            guard let text = ChatControllerToasts.text(["kind": .string("translationHidden"), "peer": ChatControllerToasts.peer(self.chatInteraction.peer)]) else { return }
+            LoomAppUI.toast(text, for: context.window)
         }
 
         chatInteraction.doNotTranslate = { code in

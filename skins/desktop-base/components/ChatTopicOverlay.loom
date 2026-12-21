@@ -1,0 +1,3 @@
+component ChatTopicOverlay(fade, animated, reveal) {
+    ZStack(alignment: .topLeading) { content }.fillWidth().fillHeight().opacity(fade).animation(duration: animated ? 0.2 : 0, curve: "easeOut").mask(reveal)
+}

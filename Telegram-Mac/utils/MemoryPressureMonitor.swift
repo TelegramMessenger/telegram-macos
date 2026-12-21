@@ -1,11 +1,10 @@
 import Cocoa
 import SwiftSignalKit
 import TelegramCore
-import Postbox
-import TGUIKit
+import LoomAppKit
+import LoomUI
 import TelegramTheme
 import UniqueGiftBackground
-import AvatarUI
 import ModelPreviewUI
 import ImageDecodeXPC
 import StoriesUI
@@ -25,7 +24,7 @@ public final class MemoryPressureMonitor {
     private var observers: [NSObjectProtocol] = []
 
     public static func anyContentOnScreen() -> Bool {
-        if NSApp.isHidden {
+        if Platform.current.application.isHidden {
             return false
         }
         if hasPictureInPicture {
@@ -34,7 +33,7 @@ public final class MemoryPressureMonitor {
         return NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain && $0.occlusionState.contains(.visible) })
     }
 
-    public init(isActive: @escaping () -> Bool = { NSApp.isActive }, isOnScreen: @escaping () -> Bool = MemoryPressureMonitor.anyContentOnScreen, inactiveTrimDelay: Double = 20, unusedReleaseDelay: Double = 3 * 60, secondaryReleaseDelay: Double = 30, secondaryReleaseInterval: Double = 2 * 60) {
+    public init(isActive: @escaping () -> Bool = { Platform.current.application.isActive }, isOnScreen: @escaping () -> Bool = MemoryPressureMonitor.anyContentOnScreen, inactiveTrimDelay: Double = 20, unusedReleaseDelay: Double = 3 * 60, secondaryReleaseDelay: Double = 30, secondaryReleaseInterval: Double = 2 * 60) {
         self.isActive = isActive
         self.isOnScreen = isOnScreen
         self.inactiveTrimDelay = inactiveTrimDelay
@@ -46,13 +45,13 @@ public final class MemoryPressureMonitor {
         self.source.resume()
 
         let center = NotificationCenter.default
-        self.observers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self.observers.append(center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main) { [weak self] _ in
             self?.becameInactive()
         })
-        self.observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        self.observers.append(center.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: .main) { [weak self] _ in
             self?.becameActive()
         })
-        for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification, NSApplication.didChangeOcclusionStateNotification, NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification] {
+        for name in [Platform.current.application.notification(.didHide), Platform.current.application.notification(.didUnhide), Platform.current.application.notification(.didChangeOcclusionState), NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification] {
             self.observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 DispatchQueue.main.async {
                     self?.updateUnusedRelease()
@@ -80,7 +79,6 @@ public final class MemoryPressureMonitor {
     private func handlePressure() {
         let event = self.source.data
         purgeImageCachesForMemoryPressure()
-        purgeAvatarClipImageCache()
         ImageDecodeClient.shared.purgeCache()
         purgeStoryImageCache()
         AIAssistantChats.releaseUnused()
@@ -146,7 +144,7 @@ public final class MemoryPressureMonitor {
     }
 
     private func releaseUnused() {
-        let images = ScopedImageCache.removeUnusedFromAll()
+        let images = LoomScopedImageCache.removeUnusedFromAll()
         releaseUnusedBuiltinBackground()
         UniqueGiftPatternGlyphs.shared.removeAll()
         ModelPreviewStore.shared.purge()
@@ -178,7 +176,7 @@ public final class MemoryPressureMonitor {
     }
 
     private static func releaseSecondaryDatabasePages() {
-        appDelegate?.sharedApplicationContextValue?.sharedContext.releaseSecondaryDatabaseMemory()
+        appDelegate?.sharedApplicationContextValue?.sharedContext.releaseDatabaseMemory(keepingPrimary: true)
     }
 
     private static func clearDatabaseCaches() {

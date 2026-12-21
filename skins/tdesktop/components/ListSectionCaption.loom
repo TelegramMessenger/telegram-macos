@@ -1,0 +1,6 @@
+component ListSectionCaption(text) {
+    let brands = [" mac ": " Mac ", " api ": " API ", " ton ": " TON ", " stars ": " Stars ", " gifs ": " GIFs ", " telegram ": " Telegram ", " premium ": " Premium ", " ai ": " AI "]
+    let restored = trim(reduce(keys(brands), " " + lower(text) + " ", (line, word) => replace(line, word, brands[word])))
+    let title = text == upper(text) ? upper(substring(restored, 0, 1)) + substring(restored, 1) : text
+    Text(title).font(size: 14, weight: "semibold").color(.accent)
+}

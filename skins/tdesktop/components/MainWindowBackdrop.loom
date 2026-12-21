@@ -1,0 +1,6 @@
+component MainWindowBackdrop(radius) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(.card).cornerRadius(radius).fillWidth().fillHeight().id("background")
+        Rect().fillWidth().fillHeight().opacity(0).id("glass").disabled(true).accessibility(role: "none")
+    }.fillWidth().fillHeight()
+}

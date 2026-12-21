@@ -8,11 +8,8 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("ShortPeerRow", "../ShortPeerRow"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
-    ("HiddenChatHooks", "../HiddenChatHooks"),
-    ("BasicAlerts", "../BasicAlerts"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
@@ -37,5 +34,6 @@ let package = Package(
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ChannelSettingsUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "ChannelSettingsUITests", dependencies: ["ChannelSettingsUI", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom")]),
     ]
 )

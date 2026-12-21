@@ -1,0 +1,9 @@
+test "Menu title and subtitle stay literal" {
+    handle("subtitleTitle", args: [["title": "Revert", "subtitle": "**Original**", "destructive": true]])
+    expect(state("items") == [["text": "Revert", "weight": "medium", "color": "red"], ["text": "\n**Original**", "color": "red"]])
+}
+
+test "Only links use the accent" {
+    handle("linkedTitle", args: [["parts": [["text": "Open ", "link": false], ["text": "Telegram", "link": true]], "ink": "text", "accent": "accent"]])
+    expect(state("items") == [["text": "Open ", "color": "text"], ["text": "Telegram", "weight": "bold", "color": "accent"]])
+}

@@ -1,0 +1,40 @@
+func galleryFit(size, maxSize) {
+    let byWidth = size.w > maxSize.w
+        ? ["w": maxSize.w, "h": ceil(size.h * maxSize.w / max(size.w, 1))]
+        : size
+    return byWidth.h > maxSize.h
+        ? ["w": ceil(byWidth.w * maxSize.h / max(byWidth.h, 1)), "h": maxSize.h]
+        : byWidth
+}
+
+func galleryPagerLayout(frame, viewport, insets, item) {
+    let available = [
+        "x": frame.x + insets.left, "y": frame.y + insets.top,
+        "w": frame.w - insets.left - insets.right, "h": frame.h - insets.top - insets.bottom
+    ]
+    let content = item == nil ? available : galleryFit(item, available)
+    let x = round((viewport.w - content.w + (insets.left + insets.right)) / 2)
+    let y = round((viewport.h - content.h + (insets.top + insets.bottom)) / 2)
+    return [
+        "available": available, "media": ["w": content.w, "h": content.h],
+        "presentation": [
+            "x": x + min(0, content.w), "y": y + min(0, content.h) - insets.top,
+            "w": abs(content.w), "h": abs(content.h)
+        ]
+    ]
+}
+
+func overlayFrame(width, item, y) = item == nil ? nil : [round((width - item.w) / 2), y, item.w, item.h]
+
+func galleryOverlayPositions(controlsBottom, badgeHeight) {
+    let messageCaption = 100
+    let bottom = controlsBottom == nil ? messageCaption : controlsBottom + 10
+    return [
+        "badge": bottom, "photoCaption": badgeHeight == nil ? bottom : bottom + badgeHeight + 10,
+        "messageCaption": messageCaption, "sponsored": 30
+    ]
+}
+
+func galleryControlsWidth(width) = width < 300 ? 220 : min(max(0, width - 10), 510)
+func gallerySponsoredWidth(width, pip) = pip ? max(0, width - 40) : galleryControlsWidth(width)
+func gallerySponsoredTextWidth(width, pip) = max(1, gallerySponsoredWidth(width, pip) - 106)

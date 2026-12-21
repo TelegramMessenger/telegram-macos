@@ -1,77 +1,30 @@
-import Cocoa
+import Foundation
+import CoreGraphics
 import InputDataUI
-import LoomCore
 import TelegramContext
 import TelegramTheme
-import TGUIKit
+import LoomAppKit
 
-public func EditImageCanvasController(
-    image: CGImage,
-    actions: [EditImageDrawTouch],
-    entities: [EditImageCanvasEntity] = [],
-    context: (any AccountContextProtocol)? = nil,
-    updatedImage: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void,
-    closeHandler: @escaping () -> Void,
-    alone: Bool = false,
-    options: EditImageCanvasOptions = EditImageCanvasOptions()
-) -> ModalViewController? {
-    guard let base = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()) else { return nil }
-    var resolvedOptions = options
-    resolvedOptions.alone = resolvedOptions.alone || alone
-    resolvedOptions.embeddedInStory = false
-    let screen = EditImageCanvasLoomLibrary.make(
-        image: image,
-        actions: actions,
-        entities: entities,
-        context: context,
-        updatedImage: updatedImage,
-        closeHandler: closeHandler,
-        options: resolvedOptions
-    )
-    return LoomScreens.make(
-        .bundled(id: "media.image_canvas", bundle: .module),
-        environment: EditImageCanvasLoomLibrary.environment(base),
-        account: context,
-        libraries: screen.libraries,
-        media: screen.media,
-        modal: screen.modal,
-        presentation: TelegramThemeHooks.shared.darkAppearance(),
-        meta: screen.meta,
-        onClose: screen.onClose
-    ) as? ModalViewController
-}
-
-public func EditImageCanvasStoryController(
-    image: CGImage,
-    actions: [EditImageDrawTouch],
-    entities: [EditImageCanvasEntity] = [],
-    context: (any AccountContextProtocol)? = nil,
-    updatedImage: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void,
-    closeHandler: @escaping () -> Void,
-    options: EditImageCanvasOptions
-) -> ViewController? {
-    guard let base = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()) else { return nil }
-    var resolvedOptions = options
-    resolvedOptions.embeddedInStory = true
-    let screen = EditImageCanvasLoomLibrary.make(
-        image: image,
-        actions: actions,
-        entities: entities,
-        context: context,
-        updatedImage: updatedImage,
-        closeHandler: closeHandler,
-        options: resolvedOptions
-    )
-    let controller = LoomScreens.make(
-        .bundled(id: "media.image_canvas", bundle: .module),
-        environment: EditImageCanvasLoomLibrary.environment(base),
-        account: context,
-        libraries: screen.libraries,
-        media: screen.media,
-        presentation: TelegramThemeHooks.shared.darkAppearance(),
-        meta: screen.meta,
-        onClose: screen.onClose
-    )
-    (controller as? LoomScreenController)?.isEmbeddedPage = true
-    return controller
+extension ImageCanvasLoomScreens {
+    static func drawing(_ args: LoomScreenArguments, paint: (LoomScreenArguments) -> (EditedImageData, EditImageCanvasOptions)?) -> LoomScreenConfiguration? {
+        let appearance = TelegramThemeHooks.shared.darkAppearance()
+        guard let image: CGImage = args.native("image"), let base = InputDataUIHooks.shared.loomEnvironment(appearance) else { return nil }
+        let preview = paint(args)
+        let options = preview?.1 ?? args.native("options") ?? EditImageCanvasOptions()
+        let canvas = EditImageCanvasLoomLibrary.make(image: image,
+            actions: preview?.0.paintings ?? args.native("actions") ?? [], entities: preview?.0.entities ?? args.native("entities") ?? [],
+            context: args.context, updatedImage: args.native("updated") ?? { _, _ in }, closeHandler: args.native("close") ?? {}, options: options)
+        var configuration = canvas.configuration
+        configuration.environment = EditImageCanvasLoomLibrary.environment(base)
+        configuration.presentation = appearance
+        if options.embeddedInStory {
+            configuration.modal = nil
+            configuration.configure = { content in
+                guard let screen = content as? LoomScreenController else { return }
+                canvas.session.connect(screen)
+                screen.isEmbeddedPage = true
+            }
+        }
+        return configuration
+    }
 }

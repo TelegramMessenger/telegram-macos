@@ -1,0 +1,10 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state draggable = false
+
+VStack(spacing: 0) {
+    if draggable { PluginDragBand() }
+    Spacer()
+}.fillWidth().fillHeight().hitThrough()

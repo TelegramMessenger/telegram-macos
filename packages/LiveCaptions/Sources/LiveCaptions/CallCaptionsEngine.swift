@@ -81,7 +81,7 @@ public final class CallCaptionsEngine {
         self.update = update
     }
 
-    public var openStreamCount: Int {
+    var openStreamCount: Int {
         dispatchPrecondition(condition: .onQueue(self.queue))
         return self.speakers.values.filter { $0.stream != nil }.count
     }
@@ -283,21 +283,11 @@ public final class CallCaptionsEngine {
                 $0.updatedAt == $1.updatedAt ? $0.speaker < $1.speaker : $0.updatedAt > $1.updatedAt
             }.prefix(self.configuration.maximumLines))
         }
-        if visible.map({ VisibleKey($0) }) != self.published.map({ VisibleKey($0) }) {
+        if !visible.elementsEqual(self.published, by: {
+            $0.id == $1.id && $0.text == $1.text && $0.isFinal == $1.isFinal
+        }) {
             self.published = visible
             self.update(visible)
-        }
-    }
-
-    private struct VisibleKey: Equatable {
-        let id: Int64
-        let text: String
-        let isFinal: Bool
-
-        init(_ line: CallCaptionLine) {
-            self.id = line.id
-            self.text = line.text
-            self.isFinal = line.isFinal
         }
     }
 }

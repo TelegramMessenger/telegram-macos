@@ -2,9 +2,11 @@ title "MessagePollStats.Title"
 meta analytics = "chat.poll_stats"
 meta priority = "medium"
 
-import pollStats
+import messages
 
-state stats = nil from pollStats.timeline()
+state peerId = ""
+state id = 0
+state stats = nil from messages.pollTimeline(str(peerId), id)
 
 func timelineChart(stats) = stats.chart ?? (stats.graphState == nil
     ? ["id": "votes", "state": "skeleton", "seriesCount": 2]
@@ -12,7 +14,7 @@ func timelineChart(stats) = stats.chart ?? (stats.graphState == nil
 
 on change(slot) {
     if slot == "stats" && stats.graphState == "onDemand" {
-        pollStats.loadTimeline()
+        messages.loadPollTimeline(str(peerId), id)
     }
 }
 

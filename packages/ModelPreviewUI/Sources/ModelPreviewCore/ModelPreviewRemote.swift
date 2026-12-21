@@ -34,14 +34,16 @@ public final class ModelPreviewRemote {
     private var receivingPages = false
     private var connectionReady = false
     private var probing = false
-    private var idleGeneration = 0
+    private var idleTask: DispatchWorkItem?
+    private var probeTimeoutTask: DispatchWorkItem?
+    private var activeTimeoutTask: DispatchWorkItem?
+    private var requestedDeadlineTasks: [UUID: DispatchWorkItem] = [:]
     var makeConnection: (String) -> NSXPCConnection = { NSXPCConnection(serviceName: $0) }
     var operationTimeout = ModelPreviewServiceInterface.serviceTimeout
     var idleTimeout: TimeInterval = 60
 
     private struct Pending {
         let ticket: ModelPreviewAdmission.Ticket
-        let requestedDeadline: DispatchTime?
         var deadline: DispatchTime
         let format: String
         let plugin: Bool
@@ -56,7 +58,19 @@ public final class ModelPreviewRemote {
         self.timeout = timeout
     }
 
-    deinit { connection?.invalidate() }
+    deinit {
+        idleTask?.cancel()
+        probeTimeoutTask?.cancel()
+        activeTimeoutTask?.cancel()
+        for task in requestedDeadlineTasks.values { task.cancel() }
+        connection?.invalidate()
+    }
+
+    var hasPendingTimeoutTimers: Bool {
+        return queue.sync {
+            probeTimeoutTask != nil || activeTimeoutTask != nil || !requestedDeadlineTasks.isEmpty
+        }
+    }
 
     public static func embeddedServiceName(in bundle: Bundle = .main) -> String? {
         let url = bundle.bundleURL.appendingPathComponent("Contents/XPCServices", isDirectory: true).appendingPathComponent(ModelPreviewServiceInterface.bundleName, isDirectory: true)
@@ -131,14 +145,19 @@ public final class ModelPreviewRemote {
                 completion(.failure(.busy))
                 return
             }
-            self.idleGeneration += 1
-            self.pending[id] = Pending(ticket: ticket, requestedDeadline: requestedDeadline, deadline: deadline, format: format, plugin: plugin, file: file, connection: connection, generation: self.connectionGeneration, completion: consume)
+            self.idleTask?.cancel()
+            self.idleTask = nil
+            self.pending[id] = Pending(ticket: ticket, deadline: deadline, format: format, plugin: plugin, file: file, connection: connection, generation: self.connectionGeneration, completion: consume)
             self.waiting.append(id)
             self.startNext()
-            if let requestedDeadline = requestedDeadline {
-                self.queue.asyncAfter(deadline: requestedDeadline) { [weak self] in
-                    self?.finish(id, .failure(.timeout))
+            if let requestedDeadline = requestedDeadline, self.pending[id] != nil {
+                let task = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.requestedDeadlineTasks.removeValue(forKey: id)
+                    self.finish(id, .failure(.timeout))
                 }
+                self.requestedDeadlineTasks[id] = task
+                self.queue.asyncAfter(deadline: requestedDeadline, execute: task)
             }
         }
         return id
@@ -155,6 +174,7 @@ public final class ModelPreviewRemote {
                 return
             }
             guard let entry = self.pending.removeValue(forKey: id) else { return }
+            self.requestedDeadlineTasks.removeValue(forKey: id)?.cancel()
             self.waiting.removeAll { $0 == id }
             entry.file.closeFile()
             entry.completion(.failure(.cancelled), { entry.ticket.finish() })
@@ -164,16 +184,20 @@ public final class ModelPreviewRemote {
     }
 
     private func scheduleIdleRelease() {
+        idleTask?.cancel()
+        idleTask = nil
         guard pending.isEmpty, active == nil, connection != nil else { return }
-        idleGeneration += 1
-        let generation = idleGeneration
-        queue.asyncAfter(deadline: .now() + idleTimeout) { [weak self] in
-            guard let self = self, self.idleGeneration == generation, self.pending.isEmpty, self.active == nil, let connection = self.connection else { return }
+        let task = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.idleTask = nil
+            guard self.pending.isEmpty, self.active == nil, let connection = self.connection else { return }
             self.connection = nil
             self.connectionReady = false
             self.probing = false
             connection.invalidate()
         }
+        idleTask = task
+        queue.asyncAfter(deadline: .now() + idleTimeout, execute: task)
     }
 
     private func startNext() {
@@ -199,27 +223,39 @@ public final class ModelPreviewRemote {
             service.ping { [weak self, weak connection = entry.connection] in
                 self?.queue.async {
                     guard let self = self, self.connection === connection else { return }
+                    self.probeTimeoutTask?.cancel()
+                    self.probeTimeoutTask = nil
                     self.connectionReady = true
                     self.probing = false
                     self.startNext()
                 }
             }
-            queue.asyncAfter(deadline: .now() + timeout) { [weak self, weak connection = entry.connection] in
-                guard let self = self, self.probing, !self.connectionReady, let connection = connection, self.connection === connection,
+            probeTimeoutTask?.cancel()
+            let probeTask = DispatchWorkItem { [weak self, weak connection = entry.connection] in
+                guard let self = self else { return }
+                self.probeTimeoutTask = nil
+                guard self.probing, !self.connectionReady, let connection = connection, self.connection === connection,
                       let head = self.waiting.first, self.pending[head]?.connection === connection else { return }
                 self.finish(head, .failure(.timeout))
             }
+            probeTimeoutTask = probeTask
+            queue.asyncAfter(deadline: .now() + timeout, execute: probeTask)
             return
         }
         waiting.removeFirst()
         active = id
         let started = DispatchTime.now()
         activeStarted = started
-        entry.deadline = min(started + timeout, entry.requestedDeadline ?? .distantFuture)
+        entry.deadline = min(started + timeout, entry.deadline)
         pending[id] = entry
-        queue.asyncAfter(deadline: entry.deadline) { [weak self] in
-            self?.finish(id, .failure(.timeout))
+        activeTimeoutTask?.cancel()
+        let activeTask = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.activeTimeoutTask = nil
+            self.finish(id, .failure(.timeout))
         }
+        activeTimeoutTask = activeTask
+        queue.asyncAfter(deadline: entry.deadline, execute: activeTask)
         guard #available(macOS 10.15, *) else { finish(id, .failure(.unavailable)); return }
         let policy: ModelPreviewServiceInterface.Policy = entry.plugin ? .plugin : .standard
         let request = id.uuidString
@@ -295,7 +331,13 @@ public final class ModelPreviewRemote {
 
     private func failAll(on connection: NSXPCConnection?) {
         guard let connection = connection else { return }
-        if self.connection === connection { self.connection = nil }
+        if self.connection === connection {
+            self.connection = nil
+            probeTimeoutTask?.cancel()
+            probeTimeoutTask = nil
+            idleTask?.cancel()
+            idleTask = nil
+        }
         let ids = pending.filter { $0.value.connection === connection }.map { $0.key }
         if let active = active, ids.contains(active) { finish(active, .failure(.connection)) }
         for id in ids { finish(id, .failure(.connection)) }
@@ -304,10 +346,17 @@ public final class ModelPreviewRemote {
 
     private func finish(_ id: UUID, _ result: Result<Data, ModelPreviewRemoteError>) {
         guard let entry = pending.removeValue(forKey: id) else { return }
+        requestedDeadlineTasks.removeValue(forKey: id)?.cancel()
         let now = DispatchTime.now()
         let wasActive = active == id
         let executionExpired = wasActive && activeStarted.map { now >= $0 + operationTimeout } == true
-        if wasActive { active = nil; activeStarted = nil; receivingPages = false }
+        if wasActive {
+            active = nil
+            activeStarted = nil
+            receivingPages = false
+            activeTimeoutTask?.cancel()
+            activeTimeoutTask = nil
+        }
         waiting.removeAll { $0 == id }
         let result: Result<Data, ModelPreviewRemoteError> = now >= entry.deadline ? .failure(.timeout) : result
         switch result {

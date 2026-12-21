@@ -1,9 +1,8 @@
-import Foundation
-import IdentifiedEquatable
+import Strings
 import TelegramCore
 import Postbox
 import UniqueGiftRenderer
-import LoomNative
+import ColorPalette
 
 public struct UniqueGiftBackgroundContent: Equatable {
     public enum Pattern: ValueEquatable {
@@ -29,7 +28,7 @@ public struct UniqueGiftBackgroundContent: Equatable {
     public let pattern: Pattern?
 
     public init(colors: UniqueGiftColors, pattern: Pattern?) {
-        let filter = presentation.contentFilter
+        let filter = ContentFilter.current
         self.colors = filter.isIdentity ? colors : colors.mapped { filter.apply(rgb: $0) }
         self.pattern = pattern
     }

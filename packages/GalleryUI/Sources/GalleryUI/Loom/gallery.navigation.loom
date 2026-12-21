@@ -4,10 +4,23 @@ meta structuralAnimation = 0
 
 state arrows = ["prev": false, "next": false, "showPrev": false, "showNext": false, "animated": false, "prevWidth": 0, "prevHeight": 0, "nextWidth": 0, "nextHeight": 0]
 
+func showArrows(prev, next, showPrev, showNext, animated) {
+    if prev != arrows.prev || next != arrows.next || showPrev != arrows.showPrev || showNext != arrows.showNext {
+        arrows = [...arrows, "prev": prev, "next": next, "showPrev": showPrev, "showNext": showNext, "animated": animated]
+    }
+}
+
+on imageSizes(prevWidth, prevHeight, nextWidth, nextHeight) {
+    arrows = [...arrows, "prevWidth": prevWidth, "prevHeight": prevHeight, "nextWidth": nextWidth, "nextHeight": nextHeight]
+}
+on pointer(x, width, prev, next, animated) { showArrows(prev, next, prev && x <= 80, next && x >= width - 80, animated) }
+on availability(prev, next) { showArrows(prev, next, arrows.showPrev, arrows.showNext, false) }
+on reset() { showArrows(arrows.prev, arrows.next, false, false, false) }
+
 HStack(spacing: 0, alignment: .top) {
     ZStack {
         if arrows.prev {
-            Image("galleryNavigation:prev").frame(width: arrows.prevWidth, height: arrows.prevHeight)
+            Icon(name: "galleryNavigation:prev").frame(width: arrows.prevWidth, height: arrows.prevHeight)
                 .opacity(arrows.showPrev ? 1 : 0)
                 .animation(duration: arrows.animated ? 0.25 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)")
                 .id("navigationPrevImage")
@@ -21,7 +34,7 @@ HStack(spacing: 0, alignment: .top) {
     Spacer()
     ZStack {
         if arrows.next {
-            Image("galleryNavigation:next").frame(width: arrows.nextWidth, height: arrows.nextHeight)
+            Icon(name: "galleryNavigation:next").frame(width: arrows.nextWidth, height: arrows.nextHeight)
                 .opacity(arrows.showNext ? 1 : 0)
                 .animation(duration: arrows.animated ? 0.25 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)")
                 .id("navigationNextImage")
@@ -34,4 +47,5 @@ HStack(spacing: 0, alignment: .top) {
     .id("navigationNext")
 }
 .fillWidth().fillHeight()
+.layoutDirection(.leftToRight)
 .id("navigation")

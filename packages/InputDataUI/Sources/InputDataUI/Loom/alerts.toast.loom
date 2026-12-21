@@ -1,0 +1,102 @@
+import ui
+import toast
+
+meta background = "clear"
+meta size = "fixed"
+meta acceptsFocus = false
+meta accessibilityLinkFrames = true
+
+state kind = "text"
+state text = ""
+state title = ""
+state button = ""
+state seconds = 0
+state forceDark = false
+state hasCallback = false
+state maxWidth = 480
+state icon = ["name": "", "width": 0, "height": 0]
+state chrome = nil
+state box = ["width": 0, "height": 0]
+state timing = ["fadeIn": 0, "fadeOut": 0, "duration": 0]
+state acted = false
+state closed = false
+state shown = false
+state hiding = false
+
+func readingSeconds(body, heading) = max(min(count(body + (heading == "" ? "" : " " + heading)) * 60 / 180 / 6, 10), 5)
+func showSeconds() = seconds > 0 ? seconds : (kind == "success" ? 1 : (timing.duration > 0 ? timing.duration / 1000 : readingSeconds(text, title)))
+func visibility() = hiding ? 0 : (shown || timing.fadeIn == 0 ? 1 : 0)
+func fadeSeconds() = (hiding ? timing.fadeOut : timing.fadeIn) / 1000
+func titleWidth() = max(1, min(380, maxWidth - 120))
+func textWidth() = max(1, min(400, maxWidth - 80))
+func radius() = box.height > 0 ? min(box.height / 2, 20) : 20
+
+func finish(reason) {
+    if !closed {
+        closed = true
+        ui.done(reason)
+    }
+}
+
+func act(value) {
+    if !acted {
+        acted = true
+        if hasCallback {
+            toast.invoke(value)
+        }
+        finish("dismiss")
+    }
+}
+
+on appear() {
+    shown = true
+    if timing.fadeOut > 0 {
+        after(showSeconds()) {
+            if !closed {
+                hiding = true
+            }
+        }
+    }
+    after(showSeconds() + timing.fadeOut / 1000) {
+        if !closed {
+            closed = true
+            ui.done("timeout")
+        }
+    }
+}
+
+on dismiss() {
+    finish("dismiss")
+}
+
+on cancel() {
+    finish("cancel")
+}
+
+on link(url) {
+    if hasCallback && !closed {
+        toast.invoke(url)
+    }
+}
+
+on action() {
+    act("action")
+}
+
+ZStack {
+    if kind == "success" {
+        ToastBadge(icon: icon, chrome: chrome)
+            .accessibility(l10n("VoiceOver.Common.Done"), role: "image")
+            .id("success")
+    } else {
+        Toast(title: title, text: text, button: button, chrome: chrome, dark: forceDark, titleWidth: titleWidth(), textWidth: textWidth(), radius: radius())
+            .geometry($box)
+            .onTap { act("") }
+            .onAccessibilityPress { act("") }
+            .accessibility(title == "" ? text : title + ". " + text, role: "button")
+            .id("toast")
+    }
+}
+    .opacity(visibility())
+    .animation(duration: fadeSeconds(), curve: "linear")
+    .id("fade")

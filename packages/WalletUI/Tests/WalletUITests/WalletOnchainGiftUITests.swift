@@ -1,4 +1,5 @@
 import XCTest
+import LoomCore
 import TelegramCore
 import WalletContext
 @testable import WalletUI
@@ -6,11 +7,11 @@ import WalletContext
 @available(macOS 10.15, *)
 final class WalletOnchainGiftUITests: WalletUITestCase {
     func testGiftOperationsAreDistinctAndKeepTheBackendDebitAndFeeSeparate() {
-        let fixtures: [(WalletOnchainGiftAction, String, Int64, Int64)] = [
-            (.buy, "Purchased", -1_500_000_001, 9_000_000),
-            (.buy, "Sold", 1_425_000_000, 4_000_000),
-            (.list, "Put on sale", -30_000_000, 7_000_000),
-            (.delist, "Removed from sale", 1_000_000, 6_000_000),
+        let fixtures: [(WalletOnchainGiftAction, String, Int64, Int64, String)] = [
+            (.buy, "Purchased", -1_500_000_001, 9_000_000, "purchased"),
+            (.buy, "Sold", 1_425_000_000, 4_000_000, "sold"),
+            (.list, "Put on sale", -30_000_000, 7_000_000, "listed"),
+            (.delist, "Removed from sale", 1_000_000, 6_000_000, "delisted"),
         ]
         let transactions = fixtures.enumerated().map { index, fixture in
             WalletContext.Transaction(id: String(index), logicalTime: String(index), timestamp: 100,
@@ -18,57 +19,29 @@ final class WalletOnchainGiftUITests: WalletUITestCase {
                                       amount: fixture.2, fee: fixture.3, peer: .unsupported, comment: nil,
                                       onchainGiftAction: fixture.0)
         }
-        let visible = walletVisibleTransactions(transactions)
-        XCTAssertEqual(visible, transactions)
-        for (transaction, fixture) in zip(visible, fixtures) {
-            XCTAssertEqual(transaction.onchainGiftAction.map { walletOnchainGiftActionTitle($0, direction: transaction.direction) }, fixture.1)
+        XCTAssertTrue(transactions.allSatisfy(\.isVisibleInWalletHistory))
+        let presentation = WalletHomeTestRow()
+        for (transaction, fixture) in zip(transactions, fixtures) {
+            let row = presentation.resolve([
+                "operation": ["kind": .string(fixture.4)],
+                "peer": .record(["kind": "unsupported"]), "decimal": ".", "grouping": ",",
+                "direction": transaction.direction == .incoming ? "incoming" : "outgoing",
+                "rawAmount": .int(Int(transaction.amount))
+            ])
+            XCTAssertEqual(row?["title"]?.asString, fixture.1)
             XCTAssertEqual(transaction.amount, fixture.2)
             XCTAssertEqual(transaction.fee, fixture.3)
         }
     }
-
-    func testOfferCounterpartyUsesStageAndPreservesTheServerAddress() throws {
-        let offer = WalletOnchainGiftAction.Offer(offerAddress: "escrow", counterpartyAddress: "server wallet")
-        let owner = StarGift.UniqueGift.Owner.address("other wallet")
-        let cases: [(WalletOnchainGiftAction, String)] = [
-            (.offerCreate(offer, price: 10, amount: 12, serviceFee: 2, expiresAt: nil), "recipient"),
-            (.offerCancel(offer, price: 10, refundAmount: 9, fine: 0), "recipient"),
-            (.offerDecline(offer, price: nil, refundAmount: 10), "seller"),
-            (.offerExpire(offer, price: nil, refundAmount: 10), "seller"),
-            (.offerAccept(offer, isBuyer: true, price: 10, serviceFee: 2), "seller"),
-            (.offerAccept(offer, isBuyer: false, price: 10, serviceFee: 2), "buyer"),
-        ]
-        for (action, role) in cases {
-            let details = try XCTUnwrap(WalletOnchainGiftOfferDetails(action, giftOwner: owner, walletAddress: nil))
-            XCTAssertEqual(details.counterpartyRole, role)
-            XCTAssertEqual(details.counterpartyAddress, "server wallet")
+    func testCraftGiftRequiresFreshWalletInventory() {
+        let item = WalletContext.Collectible(address: "nft", name: "Bear", kind: .gift, giftSlug: "Bear-1")
+        let other = WalletContext.Collectible(address: "other", name: "Bear", kind: .username, giftSlug: "Bear-1")
+        func inventory(_ refreshing: Bool) -> WalletContext.CollectiblesState {
+            .init(items: [other, item], nextOffset: nil, generation: 4, isRefreshing: refreshing, isLoadingMore: false, error: nil)
         }
-    }
-
-    func testOfferCounterpartyCanFallBackToAnotherGiftOwnersWallet() throws {
-        let offer = WalletOnchainGiftAction.Offer(offerAddress: "escrow", counterpartyAddress: nil)
-        let walletAddress = "UQAREREREREREREREREREREREREREREREREREREREREREbvW"
-        let rawWalletAddress = "0:" + String(repeating: "11", count: 32)
-        let owner = StarGift.UniqueGift.Owner.address(walletAddress)
-        let declined = WalletOnchainGiftAction.offerDecline(offer, price: nil, refundAmount: 10)
-        let accepted = WalletOnchainGiftAction.offerAccept(offer, isBuyer: false, price: 10, serviceFee: 2)
-        XCTAssertEqual(WalletOnchainGiftOfferDetails(declined, giftOwner: owner, walletAddress: nil)?.counterpartyAddress, walletAddress)
-        XCTAssertNil(WalletOnchainGiftOfferDetails(declined, giftOwner: owner, walletAddress: rawWalletAddress)?.counterpartyAddress)
-        XCTAssertNil(WalletOnchainGiftOfferDetails(accepted, giftOwner: owner, walletAddress: nil)?.counterpartyAddress)
-    }
-
-    func testPositiveOnchainNetworkFeesStaySeparateFromGiftAmounts() {
-        for testCase: (fee: Int64, result: WalletTransactionFeeDisplay) in [
-            (1, .fee(1)), (7_000_000, .fee(7_000_000)), (0, .none)
-        ] {
-            for isOutgoing in [false, true] {
-                XCTAssertEqual(
-                    walletTransactionFeeDisplay(isPreview: false, displayedFee: nil, transactionFee: testCase.fee,
-                                                isSelfTransfer: false, isOutgoing: isOutgoing, gasless: false,
-                                                isOnchainGift: true),
-                    testCase.result
-                )
-            }
-        }
+        XCTAssertNil(inventory(false).craftGift(slug: "Bear-1", after: 4))
+        XCTAssertNil(inventory(true).craftGift(slug: "Bear-1", after: 3))
+        XCTAssertNil(inventory(false).craftGift(slug: "Bear-2", after: 3))
+        XCTAssertEqual(inventory(false).craftGift(slug: "Bear-1", after: 3), item)
     }
 }

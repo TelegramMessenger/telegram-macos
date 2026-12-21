@@ -1,0 +1,24 @@
+meta sensitive = true
+
+state reveal = nil
+
+func panelFraction(t, duration) {
+    let remaining = 1 - min(1, t * 100 / duration)
+    return sqrt(max(0, 1 - remaining * remaining))
+}
+
+func progressAt(t, start, duration) = (start + (100 - start) * panelFraction(t, duration)) / 100
+
+func menuSample(t, tokens) = [
+    progressAt(t, tokens.menuStartWidth ?? 50, tokens.menuWidthDuration ?? 60),
+    progressAt(t, tokens.menuStartHeight ?? 30, tokens.menuHeightDuration ?? 90),
+    progressAt(t, tokens.menuStartOpacity ?? 0, tokens.menuOpacityDuration ?? 30),
+    panelFraction(t, 100)
+]
+
+on sample(milliseconds, tokens) {
+    let steps = max(1, ceil(milliseconds * 0.12))
+    reveal = ["band": (tokens.menuFadeBand ?? 0) / 100, "frames": map(range(steps + 1), i => menuSample(i / steps, tokens))]
+}
+
+Spacer()

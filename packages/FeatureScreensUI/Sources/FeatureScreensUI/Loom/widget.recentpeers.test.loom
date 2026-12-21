@@ -1,0 +1,15 @@
+test "popular peers open their chat" {
+    tap("peer-1")
+    expectCall("navigate.chat", args: ["1"], count: 1)
+}
+
+test "an empty popular list falls back to recent" {
+    scenario("noPopular")
+    expect(section == "recent")
+}
+
+test "user titles use the first name and deleted users their label" {
+    expect(compactTitle(["kind": "user", "firstName": "Anna", "lastName": "Smith"]) == "Anna")
+    expect(compactTitle(["kind": "bot", "firstName": "", "lastName": "", "phone": "", "deleted": true]) == "Deleted Account")
+    expect(compactTitle(["kind": "channel", "title": "Telegram News"]) == "Telegram News")
+}

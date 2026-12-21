@@ -1,10 +1,5 @@
-import Cocoa
+import Foundation
 import AVFoundation
-#if SHARE
-import TelegramThemeShare
-#else
-import TelegramTheme
-#endif
 
 open class CallAudioPlayer : NSObject, AVAudioPlayerDelegate {
     

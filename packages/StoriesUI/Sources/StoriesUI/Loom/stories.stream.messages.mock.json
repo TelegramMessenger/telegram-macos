@@ -1,0 +1,333 @@
+{
+  "width": 320,
+  "height": 400,
+  "state": {
+    "w": 320,
+    "h": 400,
+    "rows": [
+      {
+        "id": "m1",
+        "kind": "message",
+        "ins": false,
+        "flash": 0,
+        "d": 0,
+        "t0": 0,
+        "bw": 220,
+        "bh": 44,
+        "h": 50,
+        "blur": true,
+        "bg": "",
+        "spark": false,
+        "av": {
+          "n": "peer:1",
+          "x": 8,
+          "y": 11,
+          "label": "Peer"
+        },
+        "texts": [
+          {
+            "id": "t1",
+            "s": [
+              {
+                "text": "Alice",
+                "color": "#ffffff",
+                "size": 13,
+                "weight": "semibold"
+              }
+            ],
+            "x": 36,
+            "y": 5,
+            "glow": false
+          },
+          {
+            "id": "t2",
+            "s": [
+              {
+                "text": "Hello from the stream",
+                "color": "#ffffff",
+                "size": 13
+              }
+            ],
+            "x": 36,
+            "y": 22,
+            "glow": false
+          }
+        ],
+        "chips": [
+          {
+            "id": "c1",
+            "w": 40,
+            "h": 18,
+            "r": 9,
+            "x": 170,
+            "y": 13
+          }
+        ],
+        "icons": [
+          {
+            "id": "i1",
+            "n": "icon.star",
+            "w": 12,
+            "h": 12,
+            "x": 174,
+            "y": 16
+          }
+        ],
+        "labels": [
+          {
+            "id": "l1",
+            "s": [
+              {
+                "text": "25",
+                "color": "#ffffff",
+                "size": 11,
+                "weight": "semibold"
+              }
+            ],
+            "x": 188,
+            "y": 14,
+            "glow": false
+          }
+        ],
+        "label": "Alice",
+        "value": "Hello"
+      },
+      {
+        "id": "m2",
+        "kind": "message",
+        "ins": false,
+        "flash": 0,
+        "d": 0,
+        "t0": 0,
+        "bw": 220,
+        "bh": 44,
+        "h": 50,
+        "blur": false,
+        "bg": "#3d7bf0",
+        "spark": false,
+        "av": {
+          "n": "peer:2",
+          "x": 8,
+          "y": 11,
+          "label": "Peer"
+        },
+        "texts": [
+          {
+            "id": "t1",
+            "s": [
+              {
+                "text": "Alice",
+                "color": "#ffffff",
+                "size": 13,
+                "weight": "semibold"
+              }
+            ],
+            "x": 36,
+            "y": 5,
+            "glow": true
+          },
+          {
+            "id": "t2",
+            "s": [
+              {
+                "text": "Hello from the stream",
+                "color": "#ffffff",
+                "size": 13
+              }
+            ],
+            "x": 36,
+            "y": 22,
+            "glow": false
+          }
+        ],
+        "chips": [
+          {
+            "id": "c1",
+            "w": 40,
+            "h": 18,
+            "r": 9,
+            "x": 170,
+            "y": 13
+          }
+        ],
+        "icons": [
+          {
+            "id": "i1",
+            "n": "icon.star",
+            "w": 12,
+            "h": 12,
+            "x": 174,
+            "y": 16
+          }
+        ],
+        "labels": [
+          {
+            "id": "l1",
+            "s": [
+              {
+                "text": "25",
+                "color": "#ffffff",
+                "size": 11,
+                "weight": "semibold"
+              }
+            ],
+            "x": 188,
+            "y": 14,
+            "glow": false
+          }
+        ],
+        "label": "Alice",
+        "value": "Hello"
+      },
+      {
+        "id": "m3",
+        "kind": "message",
+        "ins": false,
+        "flash": 0,
+        "d": 0,
+        "t0": 0,
+        "bw": 220,
+        "bh": 44,
+        "h": 50,
+        "blur": false,
+        "bg": "#e0a000",
+        "spark": true,
+        "av": {
+          "n": "peer:3",
+          "x": 8,
+          "y": 11,
+          "label": "Peer"
+        },
+        "texts": [
+          {
+            "id": "t1",
+            "s": [
+              {
+                "text": "Alice",
+                "color": "#ffffff",
+                "size": 13,
+                "weight": "semibold"
+              }
+            ],
+            "x": 36,
+            "y": 5,
+            "glow": false
+          },
+          {
+            "id": "t2",
+            "s": [
+              {
+                "text": "Hello from the stream",
+                "color": "#ffffff",
+                "size": 13
+              }
+            ],
+            "x": 36,
+            "y": 22,
+            "glow": false
+          }
+        ],
+        "chips": [],
+        "icons": [],
+        "labels": [
+          {
+            "id": "l1",
+            "s": [
+              {
+                "text": "25",
+                "color": "#ffffff",
+                "size": 11,
+                "weight": "semibold"
+              }
+            ],
+            "x": 188,
+            "y": 14,
+            "glow": false
+          }
+        ],
+        "label": "Alice",
+        "value": "Hello"
+      }
+    ],
+    "fixed": [
+      {
+        "id": "f1",
+        "ins": false,
+        "cw": 120,
+        "pw": 80,
+        "live": false,
+        "remain": 5,
+        "t0": 0,
+        "members": "#00000033",
+        "tint": "#3d7bf033",
+        "color": "#3d7bf0",
+        "texts": [
+          {
+            "id": "ft",
+            "s": [
+              {
+                "text": "100 ⭐",
+                "color": "#ffffff",
+                "size": 12,
+                "weight": "semibold"
+              }
+            ],
+            "x": 30,
+            "y": 7,
+            "glow": false
+          }
+        ],
+        "av": {
+          "n": "peer:4",
+          "x": 4,
+          "y": 4
+        },
+        "label": "Pinned",
+        "value": ""
+      }
+    ],
+    "bubbles": [
+      {
+        "id": "ssr.1",
+        "av": "peer:5",
+        "star": "icon.star",
+        "text": "5",
+        "w": 40,
+        "h": 16,
+        "x": 30,
+        "y": 200,
+        "dx": [
+          0,
+          0
+        ],
+        "dy": [
+          0,
+          0
+        ],
+        "t": [
+          0,
+          1
+        ],
+        "op": [
+          1,
+          1
+        ],
+        "sc": [
+          1,
+          1
+        ],
+        "dur": 6
+      }
+    ]
+  },
+  "scenarios": {
+    "default": {},
+    "empty": {
+      "state": {
+        "rows": [],
+        "fixed": [],
+        "bubbles": []
+      }
+    }
+  }
+}

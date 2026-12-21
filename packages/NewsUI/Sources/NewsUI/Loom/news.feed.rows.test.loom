@@ -1,0 +1,67 @@
+test "reader and split view lock rows and suppress animated mode changes" {
+    handle("project", args: [[["active": true, "textExpanded": true, "overrideMode": 0]], ["reader": true, "readerMode": 1, "selectedTab": true]])
+    expect(state("rows")[0].mode == 1)
+    expect(state("rows")[0].locksMode)
+    expect(state("rows")[0].expanded)
+    expect(!state("rows")[0].animates)
+    handle("project", args: [[["overrideMode": 1]], ["hasReader": true, "displayMode": 1, "selectedTab": true]])
+    expect(state("rows")[0].mode == 0)
+    expect(state("rows")[0].locksMode)
+}
+
+test "transition keeps previously displayed modes until the rows become ready" {
+    handle("project", args: [[["displayedMode": 1, "previousOverride": 0], ["previousOverride": 0],
+        ["transitionReady": true, "overrideMode": 1], ["transitionReady": true]],
+        ["previousMode": 1, "displayMode": 0, "selectedTab": true]])
+    expect(state("rows")[0].mode == 1)
+    expect(state("rows")[1].mode == 0)
+    expect(state("rows")[2].mode == 1)
+    expect(state("rows")[3].mode == 0)
+    expect(state("rows")[0].animates)
+    handle("project", args: [[[:]], ["displayMode": 0, "transitionRemaining": true, "selectedTab": true]])
+    expect(!state("rows")[0].animates)
+}
+
+test "separators consider the next original row while feedback hides or replaces rows" {
+    handle("project", args: [[["fading": true, "liked": true], ["active": true, "hiddenPost": true],
+        ["panel": "fewerLikeThis", "panelFading": true, "panelTime": 1.5, "hiddenPost": true],
+        ["hiddenChannel": true, "restored": true, "appearTime": 2.5, "morphRestored": true],
+        ["hiddenChannel": true, "lingering": true], ["interests": true]],
+        ["recommended": true, "reader": true, "readerMode": 1]])
+    expect(count(state("rows")) == 4)
+    expect(state("rows")[0].hidesSeparator)
+    expect(!state("rows")[0].swipes)
+    expect(state("rows")[0].liked)
+    expect(state("rows")[1].kind == "panel")
+    expect(state("rows")[1].fading)
+    expect(state("rows")[1].panelTime == 1.5)
+    expect(state("rows")[2].appearTime == nil)
+    expect(!state("rows")[3].swipes)
+}
+
+test "channel feedback selects visible living posts in their existing order" {
+    handle("related", args: [[["id": "current", "channel": 1, "visible": true],
+        ["id": "first", "channel": 1, "visible": true, "hiddenChannel": true, "restored": true],
+        ["id": "hidden", "channel": 1, "visible": true, "hiddenChannel": true],
+        ["id": "anotherChannel", "channel": 2, "visible": true],
+        ["id": "offscreen", "channel": 1, "visible": false],
+        ["id": "panel", "channel": 1, "visible": true, "panel": "asking"],
+        ["id": "fading", "channel": 1, "visible": true, "fading": true],
+        ["id": "second", "channel": 1, "visible": true]], "current", 1])
+    expect(state("rows") == ["first", "second"])
+}
+
+test "search row plans keep result order and apply per-row presentation data" {
+    handle("search", args: [["second", "first"], ["scope": 2, "mode": 1, "overrides": ["first": 0], "expanded": ["second": true], "locked": true], "sand", "sun"])
+    expect(searchPlan.scrollToTop)
+    expect(searchPlan.rows == [["index": 0, "scope": 2, "mode": 1, "locked": true, "expanded": true, "query": "sand"], ["index": 1, "scope": 2, "mode": 0, "locked": true, "expanded": false, "query": "sand"]])
+}
+
+test "search scrolls to top only for a new query with posts" {
+    handle("search", args: [[], ["mode": 0], "sun", "sand"])
+    expect(!searchPlan.scrollToTop)
+    handle("search", args: [["first"], ["mode": 0], "sun", "sun"])
+    expect(!searchPlan.scrollToTop)
+    handle("search", args: [["first"], ["mode": 0], "sun", nil])
+    expect(searchPlan.scrollToTop)
+}

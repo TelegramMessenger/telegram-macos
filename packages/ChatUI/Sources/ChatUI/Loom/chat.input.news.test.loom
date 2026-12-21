@@ -1,0 +1,88 @@
+test "Resting title with icon and chevron" {
+    handle("update", args: [["accentOn": false, "af": [], "afd": 0.2, "afs": 0, "chevron": ["key": 0, "kind": "chevron", "since": 0, "size": 14, "x": 83, "y": 12.5], "chevronGhosts": [], "cw": 230, "cx": 31, "fd": 0.2, "glares": [], "glyphs": [["mode": "news", "delay": 0, "id": 1, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "N", "weight": "medium", "x": 0], ["mode": "news", "delay": 0, "id": 2, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "e", "weight": "medium", "x": 10.373091220855713], ["mode": "news", "delay": 0, "id": 3, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "w", "weight": "medium", "x": 18.34733748435974], ["mode": "news", "delay": 0, "id": 4, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "s", "weight": "medium", "x": 29.284640550613403], ["mode": "news", "delay": 0, "id": 5, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": " ", "weight": "medium", "x": 36.5804283618927], ["mode": "news", "delay": 0, "id": 6, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "1", "weight": "medium", "x": 40.247214555740356], ["mode": "news", "delay": 0, "id": 7, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "0", "weight": "medium", "x": 46.83662438392639]], "h": 40, "icon": ["key": 0, "kind": "unmuted", "since": 0, "size": 15, "x": 0, "y": 12], "iconGhosts": [], "motion": ["duration": 0], "roll": ["duration": 0], "th": 17, "tw": 56, "tx": 21, "ty": 12, "w": 320]])
+    expect(element("accent").frame.width == 316 && element("accent").frame.height == 36)
+    expect(element("accent").frame.x - element("accentLayer").frame.x == 2 && element("accent").frame.y - element("accentLayer").frame.y == 2)
+    expect(element("icon").frame.width == 15 && element("icon").frame.height == 15)
+    expect(element("icon").frame.x - element("content").frame.x == 0 && element("icon").frame.y - element("content").frame.y == 12)
+    expect(element("glyphText.1").text == "N")
+    expect(element("chevron").frame.x - element("content").frame.x == 83 && element("chevron").frame.y - element("content").frame.y == 12.5)
+    expect(element("glyphText.7").text == "0")
+    expect(!element("glareBand").exists)
+}
+
+test "Rolling title with outgoing icon and glare" {
+    handle("update", args: [["accentOn": true, "af": [0, 1], "afd": 0.18, "afs": 0.01, "chevron": "", "chevronGhosts": [["key": 13, "kind": "chevron", "since": 0.01, "size": 14, "x": 83, "y": 12.5]], "cw": 230, "cx": 31, "fd": 0.2, "glares": [["key": 14, "since": 0.01, "w": 320, "wd": 0.35, "ws": [], "wt": []]], "glyphs": [["mode": "news", "delay": 0, "id": 7, "ks": [], "kt": [], "ky": [], "out": true, "since": 0.01, "text": "0", "weight": "medium", "x": 46.83662438392639], ["mode": "news", "delay": 0, "id": 1, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "N", "weight": "medium", "x": 0], ["mode": "news", "delay": 0, "id": 2, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "e", "weight": "medium", "x": 10.373091220855713], ["mode": "news", "delay": 0, "id": 3, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "w", "weight": "medium", "x": 18.34733748435974], ["mode": "news", "delay": 0, "id": 4, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "s", "weight": "medium", "x": 29.284640550613403], ["mode": "news", "delay": 0, "id": 5, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": " ", "weight": "medium", "x": 36.5804283618927], ["mode": "news", "delay": 0, "id": 6, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "1", "weight": "medium", "x": 40.247214555740356], ["mode": "news", "delay": 0, "id": 10, "ks": [], "kt": [], "ky": [], "out": false, "since": 0.01, "text": "1", "weight": "medium", "x": 46.83662438392639]], "h": 40, "icon": ["key": 0, "kind": "unmuted", "since": 0.01, "size": 19, "x": 0, "y": 10], "iconGhosts": [["key": 11, "kind": "unmuted", "since": 0.01, "size": 15, "x": 0, "y": 12]], "motion": ["curve": "easeOut", "duration": 0.35], "roll": ["damping": 500, "duration": 0.4, "mass": 3, "springDuration": 0.5, "stiffness": 1000], "th": 17, "tw": 54, "tx": 25, "ty": 12, "w": 320]])
+    expect(element("accent").frame.width == 316 && element("accent").frame.height == 36)
+    expect(element("accent").frame.x - element("accentLayer").frame.x == 2 && element("accent").frame.y - element("accentLayer").frame.y == 2)
+    expect(element("icon").frame.width == 19 && element("icon").frame.height == 19)
+    expect(element("icon").frame.x - element("content").frame.x == 0 && element("icon").frame.y - element("content").frame.y == 10)
+    expect(element("glyphText.1").text == "N")
+    expect(element("glareBand").frame.width == 44 && element("glareBand").frame.height == 100)
+    expect(element("glyphText.7").text == "0" && element("glyphText.10").text == "1")
+    expect(element("iconGhost.11").exists && element("chevronGhost.13").exists)
+    expect(!element("chevron").exists)
+}
+
+test "Waiting on a News menu command replaces the chevron" {
+    handle("update", args: [["pending": true, "accentOn": false, "af": [], "afd": 0.2, "afs": 0, "chevron": ["key": 0, "kind": "chevron", "since": 0, "size": 14, "x": 83, "y": 12.5], "chevronGhosts": [], "cw": 230, "cx": 31, "fd": 0.2, "glares": [], "glyphs": [["mode": "news", "delay": 0, "id": 1, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "N", "weight": "medium", "x": 0], ["mode": "news", "delay": 0, "id": 2, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "e", "weight": "medium", "x": 10.373091220855713], ["mode": "news", "delay": 0, "id": 3, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "w", "weight": "medium", "x": 18.34733748435974], ["mode": "news", "delay": 0, "id": 4, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "s", "weight": "medium", "x": 29.284640550613403], ["mode": "news", "delay": 0, "id": 5, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": " ", "weight": "medium", "x": 36.5804283618927], ["mode": "news", "delay": 0, "id": 6, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "1", "weight": "medium", "x": 40.247214555740356], ["mode": "news", "delay": 0, "id": 7, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "0", "weight": "medium", "x": 46.83662438392639]], "h": 40, "icon": ["key": 0, "kind": "unmuted", "since": 0, "size": 15, "x": 0, "y": 12], "iconGhosts": [], "motion": ["duration": 0], "roll": ["duration": 0], "th": 17, "tw": 56, "tx": 21, "ty": 12, "w": 320]])
+    expect(element("pending").exists && !element("chevron").exists)
+    handle("update", args: [["accentOn": false, "af": [], "afd": 0.2, "afs": 0, "chevron": ["key": 0, "kind": "chevron", "since": 0, "size": 14, "x": 83, "y": 12.5], "chevronGhosts": [], "cw": 230, "cx": 31, "fd": 0.2, "glares": [], "glyphs": [["mode": "news", "delay": 0, "id": 1, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "N", "weight": "medium", "x": 0], ["mode": "news", "delay": 0, "id": 2, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "e", "weight": "medium", "x": 10.373091220855713], ["mode": "news", "delay": 0, "id": 3, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "w", "weight": "medium", "x": 18.34733748435974], ["mode": "news", "delay": 0, "id": 4, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "s", "weight": "medium", "x": 29.284640550613403], ["mode": "news", "delay": 0, "id": 5, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": " ", "weight": "medium", "x": 36.5804283618927], ["mode": "news", "delay": 0, "id": 6, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "1", "weight": "medium", "x": 40.247214555740356], ["mode": "news", "delay": 0, "id": 7, "ks": [], "kt": [], "ky": [], "out": false, "since": 0, "text": "0", "weight": "medium", "x": 46.83662438392639]], "h": 40, "icon": ["key": 0, "kind": "unmuted", "since": 0, "size": 15, "x": 0, "y": 12], "iconGhosts": [], "motion": ["duration": 0], "roll": ["duration": 0], "th": 17, "tw": 56, "tx": 21, "ty": 12, "w": 320]])
+    expect(!element("pending").exists && element("chevron").exists)
+}
+
+test "News opens the membership menu from a click" {
+    handle("update", args: [["w": 320, "h": 40, "glyphs": [], "chrome": ["pw": 320, "ph": 40, "w": 320, "h": 40, "x": 0, "y": 0, "hidden": true, "interactive": true, "menu": true, "label": "Added to News", "role": "button"]]])
+    tap("pill")
+    expectEvent("partMenu", args: [""], count: 1)
+    expectEvent("partTap", count: 0)
+}
+
+test "News opens muted and archived actions from the keyboard" {
+    handle("update", args: [["w": 320, "h": 40, "glyphs": [], "chrome": ["pw": 320, "ph": 40, "w": 320, "h": 40, "x": 0, "y": 0, "hidden": true, "interactive": true, "menu": true, "label": "Added to Chats", "role": "button"]]])
+    focus("pill")
+    key("return")
+    expectEvent("partMenu", args: [""], count: 1)
+}
+
+test "News opens notifying and unarchived actions from the context menu" {
+    handle("update", args: [["w": 320, "h": 40, "glyphs": [], "chrome": ["pw": 320, "ph": 40, "w": 320, "h": 40, "x": 0, "y": 0, "hidden": true, "interactive": true, "menu": true, "label": "Added to Chats", "role": "button"]]])
+    menu("pill")
+    expectEvent("partMenu", args: [""], count: 1)
+}
+
+test "An unjoined channel keeps the add action" {
+    handle("update", args: [["w": 320, "h": 40, "glyphs": [], "chrome": ["pw": 320, "ph": 40, "w": 320, "h": 40, "x": 0, "y": 0, "hidden": true, "interactive": true, "menu": false, "label": "Add to News", "role": "button"]]])
+    tap("pill")
+    expectEvent("partTap", count: 1)
+    expectEvent("partMenu", count: 0)
+}
+
+test "The news bar container keeps the legacy padding and edge" {
+    expect(newsContainer("add", 600, 52, 100, 2)[0] == 202 && newsContainer("add", 600, 52, 100, 2)[2] == 196 && newsContainer("add", 600, 52, 100, 2)[3] == 40)
+    expect(newsContainer("news", 600, 52, 100, 2)[0] == 218 && newsContainer("news", 600, 52, 100, 2)[2] == 164)
+    expect(newsContainer("add", 200, 52, 400, 2)[0] == 10 && newsContainer("add", 200, 52, 400, 2)[2] == 180)
+    expect(newsIconWidth("add") == 20 && newsIconWidth("news") == 0 && newsIconWidth("chats") == 26)
+    expect(newsChevronWidth("add") == 0 && newsChevronWidth("chats") == 20)
+}
+
+test "The news bar title is measured per character where the whole title draws" {
+    expect(newsTitleLayout("add").text == "Add to News" && newsTitleLayout("add").weight == "medium" && newsTitleLayout("news").weight == "regular")
+    expect(count(newsTitleLayout("add").glyphs) == 11 && newsTitleLayout("add").glyphs[0].x == 0 && newsTitleLayout("add").glyphs[1].x > 0)
+    expect(newsTitleLayout("add").width == 84 && newsTitleLayout("add").height == 17)
+    expect(abs(newsTitleLayout("add").glyphs[1].x - 9.37893295288086) < 0.0001 && abs(newsTitleLayout("add").glyphs[2].x - 17.81358528137207) < 0.0001 && abs(newsTitleLayout("add").glyphs[4].x - 30.120101928710938) < 0.0001 && abs(newsTitleLayout("add").glyphs[5].x - 35.26695954799652) < 0.0001 && abs(newsTitleLayout("add").glyphs[10].x - 76.44550800323486) < 0.0001)
+    expect(newsTitleLayout("add").glyphs[0].width == 10 && newsTitleLayout("add").glyphs[3].width == 0 && newsTitleLayout("add").glyphs[9].width == 12 && newsTitleLayout("add").glyphs[9].height == 17)
+    expect(newsBarLayout("add", 600, 52, 2).title[0] == 20 && newsBarLayout("add", 600, 52, 2).title[1] == 11.5)
+    expect(newsBarLayout("chats", 600, 52, 2).icon[1] == 10 && newsBarLayout("news", 600, 52, 2).chevron[1] == 13)
+}
+
+test "News inks and icons follow the mode the host sends" {
+    expect(newsInk("add") == "accentText" && newsInk("news") == "text" && newsInk("chats") == "text")
+    expect(newsContentModel(["glyphs": [["mode": "add"], ["mode": "chats"]]]).glyphs[0].color == "accentText" && newsContentModel(["glyphs": [["mode": "add"], ["mode": "chats"]]]).glyphs[1].color == "text")
+    expect(newsContentModel(["icon": ["kind": "plus"]]).icon.plus == "accentText" && newsContentModel(["icon": ["kind": "plus"]]).icon.name == "")
+    expect(newsContentModel(["icon": ["kind": "muted"]]).icon.name == "theme:Icon_FilterMuted:text" && newsContentModel(["icon": ["kind": "muted"]]).icon.plus == nil)
+    expect(newsContentModel(["icon": ["kind": "unmuted"]]).icon.name == "theme:Icon_FilterUnmuted:text")
+    expect(newsContentModel(["chevron": ["kind": "chevron"]]).chevron.name == "theme:Icon_HorizontalChevron:text")
+    expect(newsContentModel(["icon": "", "chevron": ""]).icon == "" && newsContentModel(["icon": "", "chevron": ""]).chevron == "")
+    expect(newsContentModel(["chevronGhosts": [["kind": "chevron"]]]).chevronGhosts[0].name == "theme:Icon_HorizontalChevron:text")
+    expect(newsContentModel([:]).accent == "accent")
+}

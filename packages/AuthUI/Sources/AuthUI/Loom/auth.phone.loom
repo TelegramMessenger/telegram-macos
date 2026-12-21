@@ -3,14 +3,19 @@ meta acceptsFocus = false
 meta ready = "data"
 meta analytics = "auth.phone"
 
-import authPhone
+import auth
 import ui
 
-state data = ["ready": false, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "", "separatorHeight": 0.5, "country": nil, "countryResolved": false, "countries": [], "codeWidth": 16, "typed": false] from authPhone.state()
+state data = ["ready": false, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "", "country": nil, "countryResolved": false, "countries": [], "codeWidth": 16, "typed": false, "numberPattern": nil, "numberLength": 0] from auth.step("phone")
 state lastError = ""
 
 func errorKind(error) = error == "invalidPhoneNumber" ? "invalid" : error == "limitExceeded" ? "flood" : error == "phoneBanned" ? "banned" : error == "phoneLimitExceeded" ? "generic" : error
 func errorText(kind) = kind == "invalid" ? l10n("PHONE_NUMBER_INVALID") : kind == "flood" ? l10n("Login.FloodWait") : kind == "banned" ? l10n("Login.New.PhoneBannedError") : kind == "timeout" ? l10n("Login.Error.Timeout") : kind == "appOutdated" ? l10n("Login.Error.AppOutdated") : kind == "generic" ? l10n("Login.Error.Undefined") : ""
+func phoneHint() {
+    let length = data.numberLength ?? 0
+    let hint = data.numberPattern == nil ? l10n("Login.phoneFieldPlaceholder") : replace(data.numberPattern, "X", "-")
+    return (data.numberPattern == nil && length > 0) || length >= count(hint) ? "" : padStart(substring(hint, length), count(hint))
+}
 func showsQr() = data.qrEnabled && !data.typed
 func countryName(country) = country.flag == "" ? country.name : "\(country.flag) \(country.name)"
 func countryTitle() {
@@ -29,7 +34,7 @@ on change(name) {
     }
 }
 
-on showCountries() {
+on country() {
     let choices = countryMenu(data.countries ?? [])
     if count(choices) > 0 {
         ui.menu("countryPicked", choices)
@@ -37,44 +42,36 @@ on showCountries() {
 }
 
 on countryPicked(id) {
-    authPhone.selectCountry(id)
+    auth.selectCountry(id)
+}
+
+component SignInOption(title) {
+    TextButtonFrame(title: title) {
+        Label(text: title, role: "authAction").lineLimit(1).textAlign(.center)
+    }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).pressScale(1.03).pressOpacity(1)
 }
 
 VStack(spacing: 0) {
     Spacer()
     if data.ready {
         VStack(spacing: 0) {
-            Media("lottie:login_airplane").frame(width: 140, height: 140).accessibility(role: "none")
-            Text(data.appName).font(size: 22, weight: .medium).color(.text).textAlign(.center).padding(top: 20)
-            Text(l10n("Login.New.PhoneNumber")).font(size: 13.5).color(.secondary).textAlign(.center).padding(top: 10)
-            ZStack(alignment: .top) {
-                VStack(spacing: 0) {
+            AuthHeader(title: data.appName, animation: "lottie:login_airplane", centered: true)
+            Label(text: l10n("Login.New.PhoneNumber"), role: "authInfo").textAlign(.center).padding(top: 10)
+            PhoneInput(country: countryTitle(), separator: 1) {
+                ZStack(alignment: .topLeading) {
+                    FieldInput(placeholder: l10n("Login.codePlaceholder")).frame(width: data.codeWidth, height: 18)
+                        .margin(leading: 10, top: 9).disabled(data.locked).id("phoneCode")
+                        .accessibility(l10n("VoiceOver.Login.PhoneCountryCode"))
                     ZStack(alignment: .topLeading) {
-                        HStack(spacing: 0) {
-                            Text(countryTitle()).font(size: 15).color(.text).lineLimit(1)
-                            Spacer()
-                        }.padding(leading: 10, top: 12, trailing: 24).fillWidth()
-                        HStack(spacing: 0) {
-                            Spacer()
-                            Image("icon.authPhoneCountryNext").frame(width: 7, height: 12).accessibility(role: "none")
-                        }.padding(top: 14, trailing: 10).fillWidth()
-                    }.frame(height: 40).fillWidth().id("country")
-                        .accessibility(l10n("Login.countryLabel"), role: "button", value: countryTitle())
-                        .pressOpacity(1)
-                        .onTap { emit("showCountries") }
-                        .onMenu { emit("showCountries") }
-                        .onLongPress { emit("showCountries") }
-                    ZStack(alignment: .topLeading) {
-                        TextField(l10n("Login.codePlaceholder")).font(size: 14).background(.clear).frame(width: data.codeWidth, height: 18)
-                            .margin(leading: 10, top: 9).disabled(data.locked).id("phoneCode")
-                            .accessibility(l10n("VoiceOver.Login.PhoneCountryCode"))
-                        TextField(l10n("Login.phoneFieldPlaceholder")).font(size: 14).background(.clear).frame(width: 250 - data.codeWidth, height: 18)
-                            .margin(leading: 20 + data.codeWidth, top: 9).disabled(data.locked).id("phoneNumber")
-                            .accessibility(l10n("VoiceOver.Login.PhoneNumber"))
-                    }.frame(width: 280, height: 40)
-                }
-                Divider().frame(width: 260, height: data.separatorHeight ?? 0.5).margin(top: 40)
-            }.frame(width: 280, height: 80).background(.surface).cornerRadius(10).margin(top: 20).id("phone-card")
+                        TintedLabel(text: phoneHint(), font: "authPhone", ink: "secondary").lineLimit(1)
+                            .margin(leading: 2, top: 2).accessibility(role: "none").hitThrough().id("phoneHint")
+                    }.frame(width: 250 - data.codeWidth, height: 20).clip().layoutDirection(.leftToRight)
+                        .margin(leading: 20 + data.codeWidth, top: 9)
+                    FieldInput(placeholder: l10n("Login.phoneFieldPlaceholder")).frame(width: 250 - data.codeWidth, height: 18)
+                        .margin(leading: 20 + data.codeWidth, top: 9).disabled(data.locked).id("phoneNumber")
+                        .accessibility(l10n("VoiceOver.Login.PhoneNumber"))
+                }.frame(width: 280, height: 40)
+            }.margin(top: 20).id("phone-card")
             ZStack(alignment: .top) {
                 for kind in [lastError] key kind {
                     ErrorLabel(text: errorText(kind), shown: data.error != "").transition(.fade)
@@ -83,23 +80,16 @@ VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 if showsQr() {
                     VStack(spacing: 0) {
-                        Button {
-                            Text(l10n("Login.QR.Login")).font(size: 13.5, weight: .medium).color(.accent).lineLimit(1).textAlign(.center)
-                        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).pressScale(1.03).pressOpacity(1).id("qr")
-                            .onTap { authPhone.qr() }
+                        SignInOption(title: l10n("Login.QR.Login")).id("qr")
+                            .onTap { auth.useQr() }
                         if data.passkeyAvailable {
-                            Button {
-                                Text(l10n("Auth.LoginWithPasskey")).font(size: 13.5, weight: .medium).color(.accent).lineLimit(1).textAlign(.center)
-                            }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).pressScale(1.03).pressOpacity(1).margin(top: -10).id("passkey")
-                                .onTap { authPhone.passkey() }
+                            SignInOption(title: l10n("Auth.LoginWithPasskey")).margin(top: -10).id("passkey")
+                                .onTap { auth.passkey() }
                         }
                     }
                 } else {
-                    Button {
-                        Text(l10n("Login.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center)
-                    }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(data.locked ? .secondary : .accent)
-                        .cornerRadius(18).pressScale(1.03).pressOpacity(1).disabled(data.locked).id("next")
-                        .onTap { if !data.locked { authPhone.submit() } }
+                    AuthButton(title: l10n("Login.Next"), enabled: !data.locked, variant: .next).id("next")
+                        .onTap { if !data.locked { auth.submitPhone() } }
                 }
             }.frame(height: 82).fillWidth()
         }.pixelCenter("round")

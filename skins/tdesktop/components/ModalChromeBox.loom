@@ -1,0 +1,4 @@
+component ModalChromeBox(corner, bordered = false, shadowed = true, filled = true, morphing = false, pixel = 0.5) {
+    ZStack(alignment: .topLeading) { content }.background(filled ? "modalContainer" : "clear").cornerRadius(corner).clip()
+        .shadow(color: "black", radius: shadowed && !morphing ? 12 : 0, x: 0, y: 0, opacity: shadowed && !morphing ? 0.24 : 0).id("modal.container")
+}

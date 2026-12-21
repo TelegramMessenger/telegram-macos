@@ -1,0 +1,17 @@
+{
+  "state": {"peerId": "10"},
+  "libraries": {
+    "account.config": {"value": 100},
+    "peers.peer": {"value": {"kind": "group", "avatar": "peer:10"}},
+    "peers.communities": {"value": {"ids": ["21", "22", "23"], "details": {"21": {"canManage": true, "linkedCount": 3}, "22": {"canManage": true}, "23": {"canManage": false, "linkedCount": 1}}}},
+    "peers.get": {"value": [{"id": "21", "title": "Design_Team *core*", "avatar": "peer:21"}, {"id": "22", "title": "A community with a long name that wraps past the edge", "avatar": "peer:22"}]}
+  },
+  "width": 400,
+  "height": 560,
+  "scenarios": {
+    "channel": {"libraries": {"peers.peer": {"value": {"kind": "channel", "avatar": "peer:11"}}, "peers.communities": {"value": {"ids": ["31"], "details": {"31": {"canManage": true, "linkedCount": 99}}}}, "peers.get": {"value": [{"id": "31", "title": "Only", "avatar": "peer:31"}]}}},
+    "bot": {"libraries": {"peers.peer": {"value": {"kind": "bot", "avatar": ""}}, "peers.communities": {"value": {"ids": [], "details": {}}}, "peers.get": {"value": []}}},
+    "atLimit": {"libraries": {"peers.communities": {"value": {"ids": ["21", "22"], "details": {"21": {"canManage": true, "linkedCount": 100}, "22": {"canManage": true, "linkedCount": 120}}}}}},
+    "wide": {"width": 900}
+  }
+}

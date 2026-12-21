@@ -8,37 +8,55 @@ meta width = 360
 meta modalBackground = "card"
 meta returnKey = "primary"
 meta analytics = "wallet.connected_app"
+meta headerContentInset = 56
 
 import ui
-import wallet
+import payments
+import navigate
 
 state app = ["id": "", "name": "", "domain": "", "url": "", "icon": ""]
+state apps = ["ready": false, "items": []] from payments.walletApps()
 state idle = true
 state button = ["title": "Wallet.ConnectedAppsController.Disconnect", "enabled": true, "destructive": true]
 
 func buttonFor(busy) = ["title": busy ? "Wallet.ConnectedAppsController.Disconnecting" : "Wallet.ConnectedAppsController.Disconnect", "enabled": !busy, "destructive": true]
 
+func isConnected() = any(apps.items, item => item.id == app.id && item.connected != false)
+
+on change(name) {
+    if name == "apps" && apps.ready && idle && !isConnected() { ui.done() }
+}
 on primary() {
     if idle {
         idle = false
         button = buttonFor(true)
-        wallet.disconnectApp(app.id, "disconnected")
+        payments.disconnectWallet(app.id)
     }
 }
 on disconnected(ok) {
     idle = true
     button = buttonFor(false)
-    if ok { ui.done() }
+    if ok { ui.done(l10n("Wallet.ConnectedAppsController.AppDisconnected", app.name)) }
+    else {
+        let answer = await ui.ask(["title": "Telegram", "text": l10n("Wallet.ConnectedAppsController.DisconnectFailed"), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
+    }
 }
 
-ScrollView { VStack(spacing: 0, alignment: .center) {
-    Spacer().frame(height: 10)
-    VStack(spacing: 0, alignment: .center) {
-        Image("\(app.icon):88").frame(width: 88, height: 88)
-        Text(app.name).font(size: 18, weight: "medium").color(.text).textAlign(.center).padding(top: 10).fillWidth()
-        Text(l10n("Wallet.ConnectedAppsController.AppInfoDescription")).font(size: 13).color(.text).textAlign(.center).padding(top: 10).fillWidth()
-    }.padding(leading: 20, top: 10, trailing: 20).fillWidth()
-    Spacer().frame(height: 23)
-    Text(app.domain).font(size: 14).color(.accent).textAlign(.center).padding(h: pageInset).fillWidth().accessibility(app.domain, role: "link").onTap { wallet.openUrl(app.url) }
-    Spacer().frame(height: 22)
-} }.background(.card).fillHeight()
+InfoSheet(card: true, bottom: 0, blocks: [
+    ["kind": "appIcon", "gap": 20],
+    ["kind": "title", "title": app.name, "size": 18, "top": 10],
+    ["kind": "text", "text": l10n("Wallet.ConnectedAppsController.AppInfoDescription"), "markdown": false, "top": 10],
+    ["kind": "domain", "gap": 23],
+    ["kind": "gap", "gap": 22]
+]) {
+    slot custom(b) {
+        if b.kind == "appIcon" {
+            let loaded = count(filter(apps.items, item => item.id == app.id && (item.iconLoaded ?? false))) > 0
+            VStack(spacing: 0, alignment: .center) {
+                ConnectedAppIcon(loaded: loaded, app: app)
+            }.fillWidth().pixelCenter("round")
+        } else {
+            Label(text: app.domain, role: .list, tone: .accent).textAlign(.center).padding(h: pageInset).fillWidth().accessibility(app.domain, role: "link").onTap { navigate.external(app.url) }
+        }
+    }
+}

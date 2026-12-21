@@ -1,0 +1,8 @@
+func fit(size, width, height) {
+    let scale = min(width / max(1, size.width), height / max(1, size.height))
+    return ["width": floor(size.width * scale), "height": floor(size.height * scale)]
+}
+
+func effect(size, sticker) = size == nil
+    ? ["width": 0, "height": 0]
+    : fit(size, sticker.width * 1.5, sticker.height * 1.5)

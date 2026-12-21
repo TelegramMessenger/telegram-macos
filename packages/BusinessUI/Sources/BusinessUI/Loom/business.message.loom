@@ -3,36 +3,94 @@ meta done = "Navigation.Done"
 meta doneEnabled = "changed"
 meta analytics = "settings.business.greeting"
 meta priority = "medium"
+meta navigationTitleState = "barTitle"
 
-import businessMessage
+import app
+import business
+import navigate
+import time
+import previews from "telegram:preview"
 import ui
+import dates from "telegram:dates"
 
 state kind = "greetings"
-state data = nil from businessMessage.data()
+state barTitle = ""
+state data = nil from business.message(kind)
+state now = 0 from time.now(60000)
+state locale = nil from app.locale()
 state draft = nil
-state recipients = [] from businessMessage.recipients(activeIds(draft))
+state recipientUpdate = nil from business.recipients(activeIds(draft))
+state recipients = []
+state contactLabel = ""
+state nonContactLabel = ""
 state deletedShortcut = nil
 state changed = false
+state picking = ""
 
 func away() = kind == "away"
+func dateLabel(timestamp) = timestamp == nil ? "" : dates.mediumDate(timestamp, floor(now), locale == nil ? nil : locale.dates)
 func messageKey() = away() ? "Business.AwayMessage" : "Business.GreetingMessage"
 func activeIds(settings) = (settings.recipientMode == "selected" ? settings.include : settings.exclude) ?? []
-func recipientStatus(peer) = peer.isContact == nil ? (peer.status ?? "") : l10n(peer.isContact ? "Business.Message.Contact" : "Business.Message.NonContact")
 func shortcut() = deletedShortcut != nil && data.shortcut.id == deletedShortcut ? nil : data.shortcut
-func needsSave() = draft != nil && (draft.enabled != data.saved.enabled || (draft.enabled && (
-    shortcut().id == nil || shortcut().id != data.saved.shortcutId ||
-    draft.recipientMode != data.saved.recipientMode || sort(activeIds(draft)) != sort(activeIds(data.saved)) ||
-    (away() ? draft.schedule != data.saved.schedule || draft.offline != data.saved.offline ||
-        (draft.schedule == "custom" && (draft.start != data.saved.start || draft.end != data.saved.end))
-        : draft.period != data.saved.period)
-)))
+func saveDraft() = !draft.enabled ? nil : [
+    "shortcutId": shortcut().id,
+    "exclude": draft.recipientMode == "all",
+    "ids": draft.recipientMode == "all" ? draft.exclude : draft.include,
+    "schedule": draft.schedule,
+    "start": draft.start,
+    "end": draft.end,
+    "offline": draft.offline,
+    "period": draft.period
+]
+func pickOptions(mode) = [
+    "categories": [mode == "selected" ? "newChats" : "existingChats", "contacts", "nonContacts"],
+    "selected": filter(activeIds(draft), id => contains(["existingChats", "newChats", "contacts", "nonContacts"], id) || contains(map(recipients, "id"), id)),
+    "limit": 100,
+    "categoriesTitle": l10n("Business.Message.SelectPeers.ChatTypes"),
+    "chatsTitle": l10n("Business.Message.SelectPeers.Chats"),
+    "limitText": l10n("Business.SelectPeers.Limit")
+]
+func normalizeSaved(raw) {
+    let includes = raw != nil && raw.exclude == false
+    let ids = raw?.ids ?? []
+    return [
+        "enabled": raw != nil,
+        "shortcutId": raw?.shortcutId,
+        "recipientMode": includes ? "selected" : "all",
+        "include": includes ? ids : [],
+        "exclude": includes ? [] : ids,
+        "schedule": raw?.schedule ?? "always",
+        "start": raw?.start,
+        "end": raw?.end,
+        "offline": raw?.offline ?? true,
+        "period": raw?.period ?? 7
+    ]
+}
+func savedState() = normalizeSaved(data?.saved)
+func scheduleChanged(saved) = away() ? draft.schedule != saved.schedule || draft.offline != saved.offline ||
+    (draft.schedule == "custom" && (draft.start != saved.start || draft.end != saved.end))
+    : draft.period != saved.period
+func needsSave() {
+    let saved = savedState()
+    return draft == nil ? false
+        : draft.enabled != saved.enabled ? true
+        : !draft.enabled ? false
+        : shortcut().id == nil || shortcut().id != saved.shortcutId ? true
+        : draft == saved ? false
+        : draft.recipientMode != saved.recipientMode || scheduleChanged(saved) ? true
+        : sort(activeIds(draft)) != sort(activeIds(saved))
+}
 
+on appear() { barTitle = kind == "away" ? "Business.AwayMessage.Title" : "Business.GreetingMessage.Title" }
 on change(name) {
     if name == "data" {
-        if draft == nil { draft = data.saved }
+        if draft == nil && data != nil { draft = savedState() }
         changed = needsSave()
-    } else if name == "recipients" {
-        recipients = map(recipients, peer => [...peer, "status": recipientStatus(peer)])
+    } else if name == "recipientUpdate" {
+        recipients = recipientUpdate
+        recipientUpdate = nil
+        contactLabel = l10n("Business.Message.Contact")
+        nonContactLabel = l10n("Business.Message.NonContact")
     }
 }
 
@@ -47,16 +105,18 @@ on toggle(id) {
 
 on open(id) {
     if id == "create_message" || id == "message" {
-        businessMessage.openEditor(shortcut().id)
+        navigate.businessMessage(kind, shortcut().id)
     } else if id == "schedule_always" {
         draft["schedule"] = "always"
     } else if id == "schedule_outside" {
         draft["schedule"] = "outside"
     } else if id == "schedule_custom" {
-        let now = businessMessage.now()
-        draft["schedule"] = "custom"
-        draft["start"] = now
-        draft["end"] = now + 604800
+        if draft.schedule != "custom" {
+            let current = floor(now)
+            draft["schedule"] = "custom"
+            draft["start"] = current
+            draft["end"] = current + 604800
+        }
     } else if id == "start_time" {
         ui.pickDate("startPicked", draft.start, l10n("Business.ScheduleStart"), l10n("Modal.Done"))
     } else if id == "end_time" {
@@ -66,7 +126,8 @@ on open(id) {
     } else if id == "recipient_selected" {
         draft["recipientMode"] = "selected"
     } else if id == "include_chats" || id == "exclude_chats" {
-        businessMessage.pickRecipients("recipientsPicked", draft.recipientMode, activeIds(draft))
+        picking = draft.recipientMode
+        ui.pickPeers("peersPicked", pickOptions(draft.recipientMode))
     } else {
         let peer = first(recipients, p => p.id == id)
         if peer != nil {
@@ -88,7 +149,7 @@ on menu(id) {
 
 on shortcutRemoved(id) {
     if id != nil && id == shortcut().id {
-        businessMessage.deleteShortcut(id)
+        business.deleteQuickReplies([id])
         deletedShortcut = id
         draft["enabled"] = false
         changed = needsSave()
@@ -101,6 +162,14 @@ on recipientRemoved(pick) {
     changed = needsSave()
 }
 
+on peersPicked(ids) {
+    let mode = picking
+    if mode != "" {
+        let current = (mode == "all" ? draft.exclude : draft.include) ?? []
+        let kept = filter(current, id => !contains(pickOptions(mode).selected, id) && !contains(ids, id))
+        emit("recipientsPicked", mode, ids + kept)
+    }
+}
 on recipientsPicked(mode, ids) {
     draft[mode == "all" ? "exclude" : "include"] = ids
     changed = needsSave()
@@ -115,7 +184,7 @@ on startPicked(timestamp) {
 on endPicked(timestamp) {
     draft["end"] = timestamp
     if draft.start > timestamp {
-        draft["start"] = min(timestamp, max(businessMessage.now(), timestamp - 86400))
+        draft["start"] = min(timestamp, max(floor(now), timestamp - 86400))
     }
     changed = needsSave()
 }
@@ -135,54 +204,73 @@ on done() {
         } else if draft.enabled && shortcut().id == nil {
             ui.shake(shortcut() == nil ? "create_message" : "message")
         } else {
-            businessMessage.save(draft, shortcut().id)
+            business.setMessage(kind, saveDraft())
             ui.toast(l10n("Business.Updated"))
             ui.done()
         }
     }
 }
 
-component Choice(id, title, checked) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: checked) }
+let initialRecipients = 10
+let recipientHeight = 44
+
+func hasRightMark(p) = p.verified == true || p.scam == true || p.fake == true || p.premium == true || p.emojiStatus == true
+func recipientBadges(p) {
+    let right = hasRightMark(p)
+    let width = right ? 16 + (p.scam == true || p.fake == true ? 20 : 0) + (p.verified == true && p.emojiStatus == true ? 18 : 0) : (p.markWidth ?? 16)
+    let trust = p.scam == true ? l10n("VoiceOver.Common.Scam") : p.fake == true ? l10n("VoiceOver.Common.Fake") : p.verified == true || p.verificationIcon == true ? l10n("VoiceOver.Common.Verified") : (p.trust ?? "")
+    return ["mark": right ? "peerStatus:\(p.id)" : (p.mark ?? ""), "markWidth": width, "leftMark": p.verificationIcon == true ? "peerStatus:\(p.id):left" : (p.leftMark ?? ""), "trust": trust]
 }
 
-component ScheduleDate(id, title, timestamp) {
-    Row(id: id) {
-        RowTitle(text: title)
-        Spacer()
-        RowValue(text: businessMessage.dateLabel(timestamp)).lineLimit(1).padding(leading: 16)
-        RowNext()
-    }
+component Recipient(peer) {
+    let status = peer.isContact == nil ? (peer.status ?? "") : peer.isContact ? contactLabel : nonContactLabel
+    let badges = recipientBadges(peer)
+    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: status, mark: badges.mark, markWidth: badges.markWidth, leftMark: badges.leftMark, trust: badges.trust, height: recipientHeight, photo: 30)
 }
 
 component ShortcutPreview(reply) {
     Card(trailing: 0) {
-        Row(id: "message", height: 70) {
+        BusinessMessageRow(id: "message") {
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 10, alignment: .top) {
-                    Image(reply.avatar).frame(width: 50, height: 50).cornerRadius(25).clip()
+                    Avatar(image: reply.avatar == "" ? "" : reply.avatar + ":letters:15", size: 50, shape: .circle)
                     VStack(spacing: 6, alignment: .leading) {
-                        Text(reply.title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
-                        Text(spans: reply.spans).font(.body).color(.secondary).lineLimit(4).disabled(true)
+                        Label(text: reply.title, role: .title).lineLimit(1)
+                        RichLabel(spans: previews.spans(reply.preview, false), role: .secondary).lineLimit(4).disabled(true)
                     }.fillWidth()
                 }.padding(trailing: 22).fillWidth()
-                HStack(spacing: 0) { Spacer(); Text(str(reply.count)).font(.body).color(.secondary) }.fillWidth()
+                HStack(spacing: 0) { Spacer(); Label(text: str(reply.count), role: .secondary) }.fillWidth()
             }.padding(leading: 2).margin(trailing: -4).frame(height: 50).fillWidth()
-        }.pressColor("#00000000").pressScale(1.03)
+        }.pressScale(1.03)
     }
 }
 
-SettingsScreen {
-    SectionGap()
-    StickerHeader(source: away() ? "lottie:business_away_message" : "lottie:business_greeting_message", text: l10n(messageKey() + ".Header"))
-    SectionGap()
-    if draft != nil {
-        Card {
-            SwitchRow(title: l10n(messageKey() + ".Enable"), on: draft.enabled, id: "enabled")
-        }
-        if draft.enabled {
-            SectionGap()
-            Header(text: upper(l10n(messageKey() + ".Title")))
+func off() = draft == nil || draft.enabled != true
+func selectedMode() = draft.recipientMode == "selected"
+
+SettingsPage(sections: [
+    ["id": "header"],
+    ["hidden": draft == nil, "rows": [["kind": "switch", "id": "enabled", "title": l10n(messageKey() + ".Enable"), "on": draft.enabled]]],
+    ["id": "message", "header": upper(l10n(messageKey() + ".Title")), "hidden": off()],
+    ["header": l10n("Business.Message.Schedule.Title"), "hidden": off(), "rows": [
+        ["kind": "check", "id": "schedule_always", "title": l10n("Business.Message.Schedule.AlwaysSend"), "on": draft.schedule == "always"],
+        ["kind": "check", "id": "schedule_outside", "title": l10n("Business.Message.Schedule.OutsideHours"), "on": draft.schedule == "outside"],
+        ["kind": "check", "id": "schedule_custom", "title": l10n("Business.Message.Schedule.Custom"), "on": draft.schedule == "custom"]]],
+    ["footer": l10n("Business.Away.OnlyOffline.Info"), "hidden": off() || !away(), "rows": [
+        ["kind": "switch", "id": "only_offline", "title": l10n("Business.Away.OnlyOffline"), "on": draft.offline]]],
+    ["hidden": off() || draft.schedule != "custom", "rows": [
+        ["kind": "value", "id": "start_time", "title": l10n("Business.Message.Schedule.Custom.StartTime"), "value": dateLabel(draft.start)],
+        ["kind": "value", "id": "end_time", "title": l10n("Business.Message.Schedule.Custom.EndTime"), "value": dateLabel(draft.end)]]],
+    ["header": l10n("Business.Message.Recepients.Title"), "hidden": off(), "rows": [
+        ["kind": "check", "id": "recipient_all", "title": l10n("Business.Message.Recepients.All"), "on": !selectedMode()],
+        ["kind": "check", "id": "recipient_selected", "title": l10n("Business.Message.Recepients.Selected"), "on": selectedMode()]]],
+    ["id": "recipients", "header": l10n(selectedMode() ? "Business.Message.Recepients.Include.Title" : "Business.Message.Recepients.Exclude.Title"), "hidden": off()],
+    ["id": "period", "header": l10n("Business.GreetingMessage.NoActivity.Title"), "hidden": off() || away()]
+]) {
+    slot section(s) {
+        if s.id == "header" {
+            StickerHeader(source: away() ? "lottie:business_away_message" : "lottie:business_greeting_message", text: l10n(messageKey() + ".Header"))
+        } else if s.id == "message" {
             let reply = shortcut()
             if reply == nil {
                 Card {
@@ -196,60 +284,34 @@ SettingsScreen {
             } else {
                 ShortcutPreview(reply: reply)
             }
-            SectionGap()
-            Header(text: l10n("Business.Message.Schedule.Title"))
-            Card {
-                Choice(id: "schedule_always", title: l10n("Business.Message.Schedule.AlwaysSend"), checked: draft.schedule == "always")
-                RowSeparator()
-                Choice(id: "schedule_outside", title: l10n("Business.Message.Schedule.OutsideHours"), checked: draft.schedule == "outside")
-                RowSeparator()
-                Choice(id: "schedule_custom", title: l10n("Business.Message.Schedule.Custom"), checked: draft.schedule == "custom")
-            }
-            if away() {
-                SectionGap()
-                Card {
-                    SwitchRow(title: l10n("Business.Away.OnlyOffline"), on: draft.offline, id: "only_offline")
-                }
-                Footer(text: l10n("Business.Away.OnlyOffline.Info"))
-            }
-            if draft.schedule == "custom" {
-                SectionGap()
-                Card {
-                    ScheduleDate(id: "start_time", title: l10n("Business.Message.Schedule.Custom.StartTime"), timestamp: draft.start)
-                    RowSeparator()
-                    ScheduleDate(id: "end_time", title: l10n("Business.Message.Schedule.Custom.EndTime"), timestamp: draft.end)
-                }
-            }
-            SectionGap()
-            Header(text: l10n("Business.Message.Recepients.Title"))
-            let selected = draft.recipientMode == "selected"
-            Card {
-                Choice(id: "recipient_all", title: l10n("Business.Message.Recepients.All"), checked: !selected)
-                RowSeparator()
-                Choice(id: "recipient_selected", title: l10n("Business.Message.Recepients.Selected"), checked: selected)
-            }
-            SectionGap()
-            Header(text: l10n(selected ? "Business.Message.Recepients.Include.Title" : "Business.Message.Recepients.Exclude.Title"))
-            let visible = filter(recipients, p => contains(activeIds(draft), p.id))
+        } else if s.id == "recipients" {
+            let selected = selectedMode()
+            let ids = activeIds(draft)
+            let visible = map(recipients, "id") == ids ? recipients : filter(recipients, p => contains(ids, p.id))
             Card {
                 Row(id: selected ? "include_chats" : "exclude_chats") {
                     RowIcon(name: "icon.chat_filter_add")
                     RowTitle(text: l10n(selected ? "Business.Message.Recepients.Include" : "Business.Message.Recepients.Exclude"), color: "accent")
                     Spacer()
                 }
-                for peer, i in visible key peer.id {
+                for peer, i in slice(visible, 0, initialRecipients) key peer.id {
                     RowSeparator(inset: i == 0 ? 34 : 40)
-                    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: peer.status, mark: peer.mark, markWidth: peer.markWidth, leftMark: peer.leftMark, trust: peer.trust, height: 44, photo: 30)
+                    Recipient(peer: peer)
+                }
+                if count(visible) > initialRecipients {
+                    List(spacing: 0) {
+                        for peer in slice(visible, initialRecipients, count(visible)) key peer.id {
+                            RowSeparator(inset: 40)
+                            Recipient(peer: peer)
+                        }
+                    }.frame(height: (count(visible) - initialRecipients) * recipientHeight)
                 }
             }
-            if !away() {
-                SectionGap()
-                Header(text: l10n("Business.GreetingMessage.NoActivity.Title"))
-                Card(trailing: 0) {
-                    StepSliderRow(value: draft.period / 7 - 1, steps: map([7, 14, 21, 28], days => l10n("Business.GreetingMessage.NoActivity.Days_other", days)), id: "period").id("period")
-                }
-                Header(text: l10n("Business.GreetingMessage.NoActivity.Info"))
+        } else {
+            Card(trailing: 0) {
+                StepSliderRow(value: draft.period / 7 - 1, steps: map([7, 14, 21, 28], days => l10n("Business.GreetingMessage.NoActivity.Days_other", days)), id: "period").id("period")
             }
+            Header(text: l10n("Business.GreetingMessage.NoActivity.Info"))
         }
     }
 }

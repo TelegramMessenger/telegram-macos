@@ -1,0 +1,21 @@
+test "a new profile photo offers a photo or video, then a sticker or emoji avatar" {
+    handle("menu", args: [["mode": "upload"]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Photo or Video", "id": "select", "icon": "menu_shared_media"],
+        ["title": "Sticker or Emoji", "id": "customize", "icon": "menu_view_sticker_set"],
+    ]], count: 1)
+    handle("picked", args: ["customize"])
+    expectEvent("pick", args: ["customize"], count: 1)
+}
+
+test "a contact photo offers only a photo or video" {
+    handle("menu", args: [["mode": "contact"]])
+    expectCall("ui.menu", args: ["picked", [["title": "Photo or Video", "id": "select", "icon": "menu_shared_media"]]], count: 1)
+}
+
+test "an avatar with stories offers to open the photo" {
+    handle("menu", args: [["mode": "story"]])
+    expect(count(avatarMenuItems(["mode": "story"])) == 1)
+    expect(avatarMenuItems(["mode": "story"])[0].id == "photo" && avatarMenuItems(["mode": "story"])[0].icon == "menu_shared_media")
+    expectCall("ui.menu", count: 1)
+}

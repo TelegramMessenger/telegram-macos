@@ -1,15 +1,9 @@
-import Cocoa
 import SceneKit
 
-public enum ModelPreviewLighting: Int, CaseIterable {
+public enum ModelPreviewLighting: Int {
     case studio
     case soft
     case dramatic
-
-    public var next: ModelPreviewLighting {
-        let all = ModelPreviewLighting.allCases
-        return all[(all.firstIndex(of: self)! + 1) % all.count]
-    }
 }
 
 public final class ModelPreviewStage {
@@ -24,14 +18,13 @@ public final class ModelPreviewStage {
     public init(model: ModelPreviewModel, orbit: ModelPreviewOrbit, lighting: ModelPreviewLighting = .studio, isDark: Bool) {
         self.scene = SCNScene()
         self.cameraNode = SCNNode()
-        self.turntable = SCNNode()
+        self.turntable = model.makeContentNode()
         self.lightsNode = SCNNode()
         self.lighting = lighting
         self.isDark = isDark
 
         scene.background.contents = NSColor.clear
 
-        turntable.addChildNode(model.makeContentNode())
         scene.rootNode.addChildNode(turntable)
 
         let camera = SCNCamera()

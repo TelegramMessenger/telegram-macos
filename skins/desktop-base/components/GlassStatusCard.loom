@@ -1,0 +1,3 @@
+component GlassStatusCard(appearance = nil) {
+    ZStack(alignment: .leading) { content }.glass(radius: 18, tintAlpha: 0.12, appearance: appearance, shadow: false, border: true)
+}

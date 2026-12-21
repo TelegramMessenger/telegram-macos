@@ -1,0 +1,116 @@
+{
+  "width": 400,
+  "height": 600,
+  "state": {
+    "view": {
+      "title": "Example App",
+      "inProgress": false,
+      "standalone": true
+    }
+  },
+  "scenarios": {
+    "back": {
+      "state": {
+        "view": {
+          "title": "Example App",
+          "isBackButton": true,
+          "backCaption": {
+            "width": 40,
+            "height": 18,
+            "generations": {
+              "black": 1,
+              "white": 1
+            }
+          },
+          "headerColor": "#202830",
+          "inProgress": false,
+          "main": {
+            "text": "Continue",
+            "textColor": "#ffffff",
+            "backgroundColor": "#2481cc",
+            "isLoading": false,
+            "isShining": false,
+            "isVisible": true
+          },
+          "standalone": true,
+          "badgePeerId": "1",
+          "verificationSize": [16, 16]
+        }
+      }
+    },
+    "buttons": {
+      "state": {
+        "view": {
+          "title": "Example App",
+          "inProgress": false,
+          "standalone": true,
+          "main": {
+            "text": "Continue",
+            "textColor": "#ffffff",
+            "backgroundColor": "#2481cc",
+            "isLoading": false,
+            "isShining": true,
+            "isVisible": true
+          },
+          "secondary": {
+            "text": "Later",
+            "textColor": "#ffffff",
+            "backgroundColor": "#8e8e93",
+            "isLoading": false,
+            "isShining": false,
+            "isVisible": true,
+            "position": "left"
+          },
+          "bottomBarColor": "#f1f1f1",
+          "estimatedProgress": 0.4
+        }
+      }
+    },
+    "loading": {
+      "state": {
+        "view": {
+          "title": "Example App",
+          "inProgress": true,
+          "standalone": true,
+          "main": {
+            "text": "Pay",
+            "textColor": "#ffffff",
+            "backgroundColor": "#2481cc",
+            "isLoading": true,
+            "isShining": false,
+            "isVisible": true
+          },
+          "secondary": {
+            "text": "Cancel",
+            "textColor": "#ffffff",
+            "backgroundColor": "#8e8e93",
+            "isLoading": false,
+            "isShining": false,
+            "isVisible": true,
+            "position": "top"
+          },
+          "bottomBarColor": "#202020"
+        }
+      }
+    },
+    "placeholder": {
+      "state": {
+        "view": {
+          "title": "Example App",
+          "inProgress": true,
+          "standalone": false,
+          "hasPlaceholder": true,
+          "secondary": {
+            "text": "Skip",
+            "textColor": "#ffffff",
+            "backgroundColor": "#8e8e93",
+            "isLoading": false,
+            "isShining": false,
+            "isVisible": true
+          },
+          "bottomBarColor": "#f1f1f1"
+        }
+      }
+    }
+  }
+}

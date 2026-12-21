@@ -6,12 +6,16 @@ meta swipeBackUsesDistanceThreshold = true
 meta structuralAnimation = 0
 meta priority = "medium"
 
-import autoNight
+import account
 import ui
 import format
 
-state night = ["ready": false, "schedule": nil, "system": false, "sun": nil] from autoNight.settings()
-state themes = ["local": [], "cloud": [], "localParent": "", "cloudSelection": nil, "extraCloud": nil] from autoNight.themes()
+let nightStart = 22
+let nightEnd = 9
+
+state night = ["ready": false, "schedule": nil, "system": false, "sun": nil] from account.nightSchedule()
+state themes = ["local": [], "cloud": [], "localParent": "", "cloudSelection": nil] from account.nightThemes()
+state locating = false
 
 func hour(h) = padStart(str(h), 2, "0") + ":00"
 func hours() = map(range(24), h => ["title": hour(h), "id": h])
@@ -19,65 +23,83 @@ func sunText() = night.sun != nil
     ? l10n("AutoNight.Settings.Sunrise.Desc", night.schedule.latitude == 0 ? "N/A" : format.time(night.sun.sunset), night.schedule.longitude == 0 ? "N/A" : format.time(night.sun.sunrise))
     : l10n("AutoNight.Settings.Sunrise.Desc.NA")
 
-func selectedTheme() = themes.cloudSelection ?? first(themes.local, t => t.parent == themes.localParent).id ?? ""
+let offeredThemes = ["nightAccent", "system", "monochromeDark"]
+func selectedTheme() = themes.cloudSelection.id ?? first(themes.local, t => t.parent == themes.localParent).id ?? ""
+func themeLoading(theme) = theme.hasFile == false ? theme.installed != true : theme.thumbnail == false
+func showsAddGlyph(theme) = theme.hasFile == false && theme.installed == true
 func themeCards() {
     let cloud = filterEq(themes.cloud, "hasFile", true)
-    let local = map(themes.local, t => ["id": t.id, "title": l10n("AppearanceSettings.ColorTheme." + t.id), "image": t.image])
+    let local = map(filter(map(offeredThemes, id => first(themes.local, t => t.id == id)), t => t != nil), t => ["id": t.id, "title": l10n("AppearanceSettings.ColorTheme." + t.id), "image": t.image])
     let cards = local + reverse(cloud)
-    return themes.extraCloud != nil ? cards + [themes.extraCloud] : cards
+    return themes.cloudSelection == nil || any(cloud, t => t.id == themes.cloudSelection.id) ? cards : cards + [themes.cloudSelection]
 }
 
-on open(id) { autoNight.setTheme(id) }
+on open(id) { account.setNightTheme(id) }
 on toggle(id) {
     if id == "sunrise" {
         let on = night.schedule.kind != "sunrise"
-        autoNight.sunrise(on)
-        if on { autoNight.locate("", false) }
+        if on { account.setNightMode("sunrise"); await account.locateNight() } else { account.setNightHours(nightStart, nightEnd) }
     }
 }
-on select(id) { if id == "from" { ui.menu("pickFrom", hours()) } else { ui.menu("pickTo", hours()) } }
-on pickFrom(h) { autoNight.from(h) }
-on pickTo(h) { autoNight.to(h) }
-on located(ok) { if !ok { ui.alert(l10n("AutoNight.Settings.UpdateLocation.Error")) } }
+on select(id) {
+    if id == "from" { ui.menu("pickFrom", hours()) }
+    else if id == "to" { ui.menu("pickTo", hours()) }
+    else if id == "disabled" { account.setNightMode("disabled") }
+    else if id == "scheduled" { account.setNightHours(nightStart, nightEnd) }
+    else if id == "system" { account.setNightMode("system") }
+}
+on pickFrom(h) { account.setNightHours(h, nil) }
+on pickTo(h) { account.setNightHours(nil, h) }
+on locate() {
+    if !locating {
+        locating = true
+        try {
+            await account.locateNight()
+        } catch err {
+            if err != "cancelled" { ui.alert(l10n("AutoNight.Settings.UpdateLocation.Error")) }
+        }
+        locating = false
+    }
+}
 
-SettingsScreen {
-    if night.ready {
-        let scheduled = night.schedule != nil
-        let sunrise = night.schedule.kind == "sunrise"
-        SectionGap()
-        Card {
-            Row(id: "disabled") { RowTitle(text: l10n("AutoNight.Settings.Disabled")); Spacer(); RowCheck(on: !scheduled && !night.system) }.onTap { autoNight.disable() }
-            RowSeparator()
-            Row(id: "scheduled") { RowTitle(text: l10n("AutoNight.Settings.Scheduled")); Spacer(); RowCheck(on: scheduled) }.onTap { autoNight.schedule() }
-            RowSeparator()
-            Row(id: "system") { RowTitle(text: l10n("AutoNight.Settings.SystemBased")); Spacer(); RowCheck(on: night.system) }.onTap { autoNight.system() }
-        }
-        if night.system { Header(text: l10n("AutoNight.Settings.SystemBasedDesc")) }
-        if scheduled {
-            SectionGap()
-            Card {
-                SwitchRow(title: l10n("AutoNight.Settings.SunsetAndSunrise"), on: sunrise, id: "sunrise")
-                RowSeparator()
-                if sunrise {
-                    Row(id: "update") { RowTitle(text: l10n("AutoNight.Settings.UpdateLocation"), color: "accent"); Spacer(); RowValue(text: night.schedule.geo ?? "").lineLimit(1).padding(leading: 16).offset(y: 1) }
-                        .onTap { autoNight.locate("located", true) }
-                } else {
-                    SelectorRow(title: l10n("AutoNight.Settings.From"), value: hour(night.schedule.from), id: "from")
-                    RowSeparator()
-                    SelectorRow(title: l10n("AutoNight.Settings.To"), value: hour(night.schedule.to), id: "to")
-                }
-            }
-            if sunrise { Footer(text: sunText()) }
-        }
-        if scheduled || night.system {
-            SectionGap()
-            Header(text: l10n("AutoNight.Settings.PreferredTheme"))
+func scheduled() = night.schedule != nil
+func sunrise() = night.schedule.kind == "sunrise"
+
+SettingsPage(ready: night.ready, sections: [
+    ["rows": [
+        ["kind": "check", "id": "disabled", "event": "select", "title": l10n("AutoNight.Settings.Disabled"), "on": !scheduled() && !night.system],
+        ["kind": "check", "id": "scheduled", "event": "select", "title": l10n("AutoNight.Settings.Scheduled"), "on": scheduled()],
+        ["kind": "check", "id": "system", "event": "select", "title": l10n("AutoNight.Settings.SystemBased"), "on": night.system]]],
+    ["header": l10n("AutoNight.Settings.SystemBasedDesc"), "gap": 0, "hidden": !night.system],
+    ["hidden": !scheduled(), "footer": sunrise() ? sunText() : nil, "rows": [
+        ["kind": "switch", "id": "sunrise", "title": l10n("AutoNight.Settings.SunsetAndSunrise"), "on": sunrise()],
+        ["kind": "location", "id": "update", "title": l10n("AutoNight.Settings.UpdateLocation"), "value": night.schedule.geo ?? "", "hidden": !sunrise()],
+        ["kind": "selector", "id": "from", "title": l10n("AutoNight.Settings.From"), "value": hour(night.schedule.from), "hidden": sunrise()],
+        ["kind": "selector", "id": "to", "title": l10n("AutoNight.Settings.To"), "value": hour(night.schedule.to), "hidden": sunrise()]]],
+    ["id": "themes", "header": l10n("AutoNight.Settings.PreferredTheme"), "hidden": !(scheduled() || night.system)]
+]) {
+    slot row(r) {
+        Row(id: r.id) { RowTitle(text: r.title, color: "accent"); Spacer(); RowTrailing(pending: locating) { RowValue(text: r.value).lineLimit(1).padding(leading: 16).offset(y: 1) } }
+            .onTap { emit("locate") }.busy(locating)
+    }
+    slot section(s) {
+        if s.id == "themes" {
             Card(trailing: 0) {
                 let selected = selectedTheme()
                 ThemeStrip(themes: themeCards(), selected: selected) {
                     slot card(theme) {
                         ThemeCard(id: theme.id, title: theme.title, image: theme.image, selected: theme.id == selected,
-                                  loading: theme.thumbnail == false, platform: theme.hasFile == false)
+                                  loading: themeLoading(theme), platform: theme.hasFile == false) {
+                            slot preview {
+                                ZStack {
+                                    AppearanceThumbnail(image: theme.image, palette: themes.thumbnailPalettes[theme.id], bubbled: themes.bubbled, centered: theme.hasFile == false, imageMode: theme.hasFile == false ? "center" : "stretch")
+                                    if showsAddGlyph(theme) {
+                                        Picture(name: "theme:Icon_AppearanceAddTheme:accentIcon").frame(width: 78, height: 53).contentMode("center").accessibility(role: "none")
+                                            .transition("fade|").animation(duration: 0.2, curve: "linear").id("theme.add." + theme.id)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

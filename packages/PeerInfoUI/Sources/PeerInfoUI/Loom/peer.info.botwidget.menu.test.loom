@@ -1,0 +1,68 @@
+test "another bot's menu keeps the destructive item last, after a separator" {
+    expect(count(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])) == 10)
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[0].id == "viewInfo")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[1].id == "openChat")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[2].id == "search")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[3].id == "mute")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[4].id == "invite")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[5].id == "share")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[6].id == "privacyPolicy")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[7].id == "report")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[8].separator == true)
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[9].id == "stopBot")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[9] == ["title": "Stop Bot", "id": "stopBot", "icon": "menu_restrict", "destructive": true])
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[3] == ["title": "Mute", "id": "mute", "icon": "menu_mute"])
+}
+
+test "the info screen offers the way back to the widget" {
+    expect(count(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])) == 10)
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[0].id == "viewWidget")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[1].id == "openChat")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[2].id == "search")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[3].id == "mute")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[4].id == "invite")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[5].id == "share")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[6].id == "privacyPolicy")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[7].id == "report")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[8].separator == true)
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[9].id == "stopBot")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": true])[0] == ["title": "View Widget", "id": "viewWidget", "icon": "menu_apps"])
+}
+
+test "share needs a username" {
+    expect(count(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])) == 9)
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])[0].id == "viewInfo")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])[1].id == "openChat")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])[2].id == "search")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])[3].id == "mute")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])[4].id == "invite")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])[5].id == "privacyPolicy")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])[6].id == "report")
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])[7].separator == true)
+    expect(botWidgetMenuItems(["isSelf": false, "isMuted": false, "isBlocked": false, "hasUsername": false, "showsInfo": false])[8].id == "stopBot")
+}
+
+test "the own bot keeps only navigation" {
+    expect(count(botWidgetMenuItems(["isSelf": true, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])) == 3)
+    expect(botWidgetMenuItems(["isSelf": true, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[0].id == "viewInfo")
+    expect(botWidgetMenuItems(["isSelf": true, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[1].id == "openChat")
+    expect(botWidgetMenuItems(["isSelf": true, "isMuted": false, "isBlocked": false, "hasUsername": true, "showsInfo": false])[2].id == "search")
+}
+
+test "the menu shows the exact titles, icons and the destructive stop for a muted, blocked bot" {
+    handle("menu", args: [["isSelf": false, "isMuted": true, "isBlocked": true, "hasUsername": true, "showsInfo": false]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "View Info", "id": "viewInfo", "icon": "menu_show_info"],
+        ["title": "Open Chat", "id": "openChat", "icon": "menu_show_message"],
+        ["title": "Search", "id": "search", "icon": "menu_search"],
+        ["title": "Unmute", "id": "mute", "icon": "menu_unmuted"],
+        ["title": "Invite to Bot", "id": "invite", "icon": "menu_add_member"],
+        ["title": "Share", "id": "share", "icon": "menu_forward"],
+        ["title": "Privacy Policy", "id": "privacyPolicy", "icon": "menu_show_info"],
+        ["title": "Report", "id": "report", "icon": "menu_report"],
+        ["separator": true],
+        ["title": "Restart Bot", "id": "stopBot", "icon": "menu_restrict", "destructive": true],
+    ]], count: 1)
+    handle("picked", args: ["stopBot"])
+    expectEvent("pick", args: ["stopBot"], count: 1)
+}

@@ -1,7 +1,6 @@
-import Foundation
 import Cocoa
 import CoreLocation
-import TGUIKit
+import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -9,6 +8,11 @@ import TelegramContext
 import TelegramTheme
 import AppAnalytics
 import InputDataUI
+
+public typealias PeerFolderChoice = (title: String, included: Bool, enabled: Bool, pick: () -> Void)
+public extension AppAction where Input == Peer, Output == Signal<[PeerFolderChoice], NoError> {
+    static var featurePeerFolders: Self { .init("feature.peerFolders") }
+}
 
 public enum PremiumBoardingSource: Equatable {
     case settings
@@ -32,9 +36,7 @@ public enum PremiumLimitKind: Equatable {
     case pin
     case pinInArchive
     case savedGifs
-    case folders
-    case chatInFolders
-    case pinInFolders(PeerGroupId)
+    case folders, chatInFolders, pinInFolders(PeerGroupId)
     case faveStickers
     case publicLink
     case channels
@@ -53,6 +55,7 @@ public enum InactiveChannelsReason {
 }
 
 public enum DateSelectorRequest {
+    case dateAction(title: String, doneTitle: String, action: String, callback: () -> Void)
     case schedule(PeerId)
     case date(title: String, doneTitle: String)
 }
@@ -78,12 +81,6 @@ public enum BoostChannelSource: Equatable {
     case noAds(Int32)
     case autotranslation(Int32)
     case wearStatus
-}
-
-public enum PaymentCheckoutResult {
-    case paid
-    case cancelled
-    case failed
 }
 
 public enum UserLocationRequestResult {
@@ -116,10 +113,14 @@ public struct SponsoredReportPage: Equatable {
 public struct CommunityViewPreview {
     public let messages: [Message]
     public let readCounters: EnginePeerReadCounters
+    public let unseenMentions: Int32
+    public let unseenReactions: Int32
 
-    public init(messages: [Message], readCounters: EnginePeerReadCounters) {
+    public init(messages: [Message], readCounters: EnginePeerReadCounters, unseenMentions: Int32 = 0, unseenReactions: Int32 = 0) {
         self.messages = messages
         self.readCounters = readCounters
+        self.unseenMentions = unseenMentions
+        self.unseenReactions = unseenReactions
     }
 }
 
@@ -159,6 +160,7 @@ public extension AppAction where Input == (Window, PremiumBoardingSource?, Bool,
 
 public extension AppAction where Input == PeerId, Output == Void {
     static var featureShowProfilePremiumBoarding: Self { .init("feature.showProfilePremiumBoarding") }
+    static var featureShowCommunityView: Self { .init("feature.showCommunityView") }
 }
 
 public extension AppAction where Input == (AnalyticsContext, (() -> NSView?)?), Output == Void {
@@ -181,10 +183,6 @@ public extension AppAction where Input == (Window, Date?, Int32?, DateSelectorRe
     static var featureSelectDate: Self { .init("feature.selectDate") }
 }
 
-public extension AppAction where Input == (Window, TimePickerOption, TimePickerOption, String, String, String, String, (TimePickerOption, TimePickerOption) -> Void), Output == Void {
-    static var featureSelectTimeRange: Self { .init("feature.selectTimeRange") }
-}
-
 public extension AppAction where Input == (InactiveChannelsReason, AnalyticsContext?), Output == Void {
     static var featureShowInactiveChannels: Self { .init("feature.showInactiveChannels") }
 }
@@ -205,28 +203,17 @@ public extension AppAction where Input == (Window, Peer, ChannelBoostStatus, MyB
     static var featureShowBoostInfo: Self { .init("feature.showBoostInfo") }
 }
 
-public extension AppAction where Input == (Peer, ChannelBoostStatus, MyBoostStatus?, BoostChannelSource), Output == ModalViewController? {
-    static var featureMakeBoostChannelModal: Self { .init("feature.makeBoostChannelModal") }
-}
 
-public extension AppAction where Input == (Date, Int, Bool, CGFloat?, (Date) -> Void), Output == ViewController? {
+public extension AppAction where Input == (Date, Int, Bool, CGFloat?, (Date) -> Void), Output == LoomPresentable? {
     static var featureMakeCalendarController: Self { .init("feature.makeCalendarController") }
 }
 
-public extension AppAction where Input == (BotPaymentInvoiceSource, TelegramMediaInvoice, AnalyticsContext?, ((PaymentCheckoutResult) -> Void)?), Output == ModalViewController? {
-    static var featureMakePaymentsCheckoutController: Self { .init("feature.makePaymentsCheckoutController") }
-}
 
 public extension AppAction where Input == (String, TelegramMediaWebpage), Output == Void {
     static var featureOpenInstantView: Self { .init("feature.openInstantView") }
 }
 
-public extension AppAction where Input == String, Output == Signal<ModalViewController?, NoError> {
-    static var featureMakeLocationPreviewController: Self { .init("feature.makeLocationPreviewController") }
-}
-
 public extension AppAction where Input == Void, Output == Void {
-    static var featureShowFullExportModal: Self { .init("feature.showFullExportModal") }
     static var featureBringMiniAppsToFront: Self { .init("feature.bringMiniAppsToFront") }
 }
 
@@ -242,24 +229,8 @@ public extension AppAction where Input == PeerId, Output == Signal<Bool, NoError
     static var featureConfirmLockdownChatExtendedSignal: Self { .init("feature.confirmLockdownChatExtendedSignal") }
 }
 
-public extension AppAction where Input == Message, Output == NSAttributedString {
-    static var featureChatListMessagePreview: Self { .init("feature.chatListMessagePreview") }
-}
-
-public extension AppAction where Input == (PeerId, String?, Int64, PeerId?, AnalyticsContext?), Output == Void {
-    static var featureOpenJoinChatBotWebView: Self { .init("feature.openJoinChatBotWebView") }
-}
-
 public extension AppAction where Input == Peer, Output == ContextMenuItem? {
     static var featureMakeGroupCallAvatarMenuItem: Self { .init("feature.makeGroupCallAvatarMenuItem") }
-}
-
-public extension AppAction where Input == String, Output == Signal<PeerId?, NoError> {
-    static var featureCreateSupergroup: Self { .init("feature.createSupergroup") }
-}
-
-public extension AppAction where Input == (Window, String), Output == Void {
-    static var featureShareLink: Self { .init("feature.shareLink") }
 }
 
 public extension AppAction where Input == Int64, Output == Bool {
@@ -278,37 +249,14 @@ public extension AppAction where Input == (String, [PeerId]), Output == Signal<[
     static var communitySelectChatToAdd: Self { .init("community.selectChatToAdd") }
 }
 
-public extension AppAction where Input == PeerId, Output == Void {
-    static var featureShowCommunityView: Self { .init("feature.showCommunityView") }
-}
-
 public extension AppAction where Input == (PeerId, Bool), Output == Signal<CommunityViewSnapshot, NoError> {
     static var featureCommunityViewSnapshot: Self { .init("feature.communityViewSnapshot") }
 }
 
-public extension AppAction where Input == Message, Output == ModalViewController? {
-    static var featureMakeStarReactionsModal: Self { .init("feature.makeStarReactionsModal") }
-}
 
-public extension AppAction where Input == (PeerId, Bool), Output == ModalViewController? {
-    static var featureMakeGiftingModal: Self { .init("feature.makeGiftingModal") }
-}
 
-public extension AppAction where Input == (TelegramMediaInvoice, MessageId, TelegramMediaImage, Int, Int, AnalyticsContext?), Output == ModalViewController? {
-    static var featureMakeStarPurchasePaidMediaModal: Self { .init("feature.makeStarPurchasePaidMediaModal") }
-}
 
-public extension AppAction where Input == (TelegramMediaInvoice, MessageId, AnalyticsContext?), Output == ModalViewController? {
-    static var featureMakeStarPurchaseMessageModal: Self { .init("feature.makeStarPurchaseMessageModal") }
-}
 
-public extension AppAction where Input == (PeerId, EnginePeer?, StarsContext.State.Transaction), Output == ModalViewController? {
-    static var featureMakeStarTransactionModal: Self { .init("feature.makeStarTransactionModal") }
-}
-
-public extension AppAction where Input == (PeerId, StarGift.Gift, GiftAuctionContext), Output == ModalViewController? {
-    static var featureMakeStarAuctionBidModal: Self { .init("feature.makeStarAuctionBidModal") }
-}
 
 public extension AppAction where Input == ([PeerId], (() -> NSView?)?), Output == Void {
     static var featureShowMultigift: Self { .init("feature.showMultigift") }
@@ -322,9 +270,10 @@ public extension AppAction where Input == (Window, FeaturePremiumBoardingPrompt,
     static var featureShowPremiumBoardingPrompt: Self { .init("feature.showPremiumBoardingPrompt") }
 }
 
-public extension AppAction where Input == EnginePeer, Output == ModalViewController? {
-    static var featureMakePremiumShowReadStatusModal: Self { .init("feature.makePremiumShowReadStatusModal") }
+public extension AppAction where Input == (Window, FeaturePremiumBoardingPrompt, Bool, AnalyticsContext?, (() -> ModalMorphRegion?)?), Output == Void {
+    static var featureShowPremiumBoardingPromptFromRegion: Self { .init("feature.showPremiumBoardingPromptFromRegion") }
 }
+
 
 public extension AppAction where Input == StoryPreloadInfo, Output == Signal<Never, NoError> {
     static var featurePreloadStoryMedia: Self { .init("feature.preloadStoryMedia") }
@@ -334,9 +283,6 @@ public extension AppAction where Input == (Window, NSView?), Output == Void {
     static var featureShowStoryCreator: Self { .init("feature.showStoryCreator") }
 }
 
-public extension AppAction where Input == (SearchStoryListContext.Source, TelegramPresentationTheme, SearchStoryListContext?, AnalyticsContext?), Output == ModalViewController? {
-    static var featureMakeStoryFoundListController: Self { .init("feature.makeStoryFoundListController") }
-}
 
 public extension AppAction where Input == Void, Output == Void {
     static var featurePushMyStories: Self { .init("feature.pushMyStories") }
@@ -360,10 +306,6 @@ public enum FeatureNavigationAppActions {
         }
     }
 
-    public static func selectDateObserved(_ context: any AccountContextProtocol, _ window: Window, _ defaultDate: Date?, _ repeatPeriod: Int32?, _ request: DateSelectorRequest, analyticsContext: AnalyticsContext, selectedAt: @escaping (Date, Int32?) -> Void, cancelled: @escaping () -> Void) {
-        AppActions.perform(.featureSelectDate, context, (window, defaultDate, repeatPeriod, request, analyticsContext, selectedAt, cancelled, nil))
-    }
-
     public static func showInactiveChannelsObserved(_ context: any AccountContextProtocol, _ reason: InactiveChannelsReason, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
@@ -378,69 +320,20 @@ public enum FeatureNavigationAppActions {
         AppActions.perform(.featureOpenStoryStats, context, (item, peer, origin))
     }
 
-    public static func makePaymentsCheckoutObserved(_ context: any AccountContextProtocol, _ source: BotPaymentInvoiceSource, _ invoice: TelegramMediaInvoice, analyticsContext inheritedAnalyticsContext: AnalyticsContext, completion: ((PaymentCheckoutResult) -> Void)?) -> ModalViewController? {
-        let analyticsContext: AnalyticsContext
-        if case let .message(messageId) = source {
-            analyticsContext = inheritedAnalyticsContext.restricting(peerId: messageId.peerId)
-        } else {
-            analyticsContext = inheritedAnalyticsContext
-        }
-        let lifetime = analyticsContext.beginPresentation()
-        let observedCompletion: ((PaymentCheckoutResult) -> Void)? = completion.map { completion in
-            return { result in
-                let delivery = analyticsContext.beginPresentation()
-                defer { delivery.end() }
-                completion(result)
-            }
-        }
-        let controller = AppActions.perform(.featureMakePaymentsCheckoutController, context, (source, invoice, analyticsContext, observedCompletion)) ?? nil
-        guard let controller else {
-            lifetime.end()
-            return nil
-        }
-        controller.analyticsContext = analyticsContext
-        (controller as? LoomModalController)?.currentPage.analyticsContext = analyticsContext
-        let onDeinit = controller.onDeinit
-        controller.onDeinit = {
-            onDeinit?()
-            lifetime.end()
-        }
-        return controller
-    }
 
-    public static func openJoinChatBotWebViewObserved(_ context: any AccountContextProtocol, _ botId: PeerId, _ url: String?, _ queryId: Int64, _ joinedPeerId: PeerId?, analyticsContext: AnalyticsContext) {
-        let inherited = joinedPeerId == nil ? Analytics.shared.unresolvedContext() : analyticsContext
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: joinedPeerId ?? botId, inherited: inherited).restricting(peerId: botId)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        AppActions.perform(.featureOpenJoinChatBotWebView, context, (botId, url, queryId, joinedPeerId, origin))
-    }
 }
 
 public struct FeatureNavigationHooks {
-    public var hasFeatureModal: (FeatureModalKind, ModalViewController?) -> Bool = { _, _ in false }
-    public var emptyChatControllerType: () -> ViewController.Type? = { nil }
-    public var isEmptyChatController: (ViewController) -> Bool = { _ in false }
-    public var emptyChatTakesTyping: (ViewController) -> Bool = { _ in false }
+    public var hasFeatureModal: (FeatureModalKind, ModalPresentable?) -> Bool = { _, _ in false }
+    public var isEmptyChatController: (LoomScreenHost) -> Bool = { _ in false }
+    public var emptyChatTakesTyping: (LoomScreenHost) -> Bool = { _ in false }
     public var requestUserLocation: () -> Signal<UserLocationRequestResult, NoError> = { .single(.disabled) }
-    public var fullExportRowTitle: () -> String = { "" }
-    public var fullExportRowInfo: () -> String = { "" }
-    public var applyGroupCallResult: (any SharedAccountContextProtocol, AnyObject) -> Void = { _, _ in }
-    public var makePreviewSenderWithContext: ([URL], AnyObject, Bool, NSAttributedString?, TelegramPresentationTheme?, AnalyticsContext) -> ModalViewController? = { _, _, _, _, _, _ in nil }
 
     public init() {}
 
-    private static var installed: FeatureNavigationHooks?
-
-    public static var shared: FeatureNavigationHooks {
-        return installed ?? FeatureNavigationHooks()
-    }
-
-    public static var isInstalled: Bool {
-        return installed != nil
-    }
+    public private(set) static var shared = FeatureNavigationHooks()
 
     public static func install(_ hooks: FeatureNavigationHooks) {
-        installed = hooks
+        shared = hooks
     }
 }

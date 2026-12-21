@@ -75,4 +75,25 @@ final class StatsChartTests: XCTestCase {
         XCTAssertTrue(view.element(id: "hours#1") === next)
         XCTAssertEqual(view.rect(of: next), frame)
     }
+
+    func testStatsChartResolvesRawKindRangeAndOptions() throws {
+        let day: Double = 86_400
+        let base: Double = 1_700_000_000
+        let x: [Value] = (0..<120).map { .double(base + Double($0) * day) }
+        let rawChart: Value = [
+            "id": "revenue", "state": "chart", "source": "revenue#1", "kind": "currency",
+            "x": .list(x), "currency": "TON", "rate": 5.25, "zoomable": false, "zoomed": false,
+            "series": [["id": "y0", "name": "Revenue", "color": "#3497ED", "values": .list((0..<120).map { .double(Double($0)) })]],
+        ]
+        let view = try makeView([rawChart])
+        let plot = try XCTUnwrap(view.element(id: "revenue#1"))
+        let options = ChartOptions.parse(plot.style.chartOptions)
+        XCTAssertEqual(plot.style.chartType, "stackedBars")
+        XCTAssertEqual(options.currency, "TON")
+        XCTAssertEqual(options.rate, 5.25)
+        XCTAssertEqual(options.xFormat, .day)
+        XCTAssertFalse(options.dualAxis)
+        XCTAssertFalse(options.zoomToPie)
+        XCTAssertEqual(options.minRange, 0.05)
+    }
 }

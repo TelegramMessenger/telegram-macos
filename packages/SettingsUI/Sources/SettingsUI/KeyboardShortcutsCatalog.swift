@@ -1,0 +1,27 @@
+import LoomAppKit
+import LoomCore
+import InputDataUI
+
+public enum KeyboardShortcutsCatalog {
+    public static let screenID = "settings.shortcuts"
+
+    private static var source: LoomScreenSource {
+        .bundled(id: screenID, bundle: .module)
+    }
+
+    public static func load() -> ShortcutCatalog? {
+        (try? source.bundledDocument()).flatMap(catalog(in:))
+    }
+
+    public static func catalog(in document: Document) -> ShortcutCatalog? {
+        ShortcutCatalog(plain: document.meta["shortcuts"]?.json)
+    }
+
+    #if DEBUG
+    public static func observe(_ apply: @escaping (ShortcutCatalog) -> Void) -> AnyObject {
+        source.observeDevelopment { document in
+            if let catalog = catalog(in: document) { apply(catalog) }
+        }
+    }
+    #endif
+}

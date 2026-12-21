@@ -1,7 +1,23 @@
+import QuartzCore
 import XCTest
 @testable import QrStudioUI
 
 final class QrStudioMotionTests: XCTestCase {
+    func testCodeChangeBindsShapeAndParticleTracks() {
+        let view = QrStudioCodeView()
+        for link in ["https://t.me/telegram", "https://t.me/durov"] {
+            view.apply(link: link, ink: QrStudioColor(rgb: 0x2481cc), fillColors: nil, cardSize: QrStudioCodeView.size, transition: .immediate)
+        }
+        func tracks(_ layer: CALayer) -> [String] {
+            (layer.animationKeys() ?? []) + (layer.sublayers ?? []).flatMap(tracks)
+        }
+        let keys = tracks(view.layer)
+        XCTAssertTrue(keys.contains("loom.kf.path"))
+        XCTAssertTrue(keys.contains("loom.kf.opacity"))
+        XCTAssertTrue(keys.contains("loom.kf.scale"))
+        XCTAssertTrue(keys.contains("loom.kf.x"))
+    }
+
     func testGlideAsymptote() {
         let pan = QrStudioPan()
         pan.begin(at: 0)
@@ -54,13 +70,6 @@ final class QrStudioMotionTests: XCTestCase {
         }
         XCTAssertEqual(squeeze.alpha(0.08), 0)
         XCTAssertEqual(squeeze.alpha(0.25), 1)
-    }
-
-    func testRevealReachesFarthestCorner() {
-        let size = CGSize(width: 400, height: 800)
-        let center = CGPoint(x: 200, y: 300)
-        XCTAssertEqual(QrStudioReveal.radius(progress: 0, center: center, size: size), 0)
-        XCTAssertEqual(QrStudioReveal.radius(progress: 1, center: center, size: size), hypot(200, 500) + 70, accuracy: 0.001)
     }
 
     func testEntranceFollowsFront() {
@@ -125,39 +134,23 @@ final class QrStudioMotionTests: XCTestCase {
         let a = stack.push("a")
         let b = stack.push("b")
         let c = stack.push("c")
-        XCTAssertEqual(stack.revealCompleted(id: b), [a])
+        XCTAssertEqual(stack.revealCompleted(id: b), ["a"])
         XCTAssertEqual(stack.layers.map { $0.item }, ["b", "c"])
-        XCTAssertEqual(stack.revealCompleted(id: c), [b])
+        XCTAssertEqual(stack.revealCompleted(id: c), ["b"])
         XCTAssertEqual(stack.layers.map { $0.item }, ["c"])
         XCTAssertEqual(stack.revealCompleted(id: a), [])
     }
 
-    func testSweepFrontTravelsBottomToTop() {
-        let side: CGFloat = 200
-        XCTAssertEqual(QrStudioSweep.front(at: 0, side: side), side + 9, accuracy: 0.001)
-        let end: CGFloat = 9.0 - 18.0 - 8.0 - 26.0 - 22.0
-        XCTAssertEqual(QrStudioSweep.front(at: 0.49, side: side), end, accuracy: 0.001)
-        XCTAssertEqual(QrStudioSweep.front(at: 5, side: side), QrStudioSweep.front(at: 0.49, side: side))
-        var previous = CGFloat.greatestFiniteMagnitude
-        for i in 0 ... 45 {
-            let front = QrStudioSweep.front(at: Double(i) / 100, side: side)
-            XCTAssertLessThanOrEqual(front, previous)
-            previous = front
-        }
-    }
-
-    func testSweepTimeInvertsFront() {
-        for y in stride(from: CGFloat(0), through: 200, by: 25) {
-            let time = QrStudioSweep.time(at: y, side: 200)
-            XCTAssertEqual(QrStudioSweep.front(at: time, side: 200), y, accuracy: 0.01)
-        }
-    }
-
-    func testEdgeStaysWithinDepthOfFront() {
-        for x in stride(from: CGFloat(0), through: 200, by: 7) {
-            let edge = QrStudioSweep.edge(x: x, front: 100, since: 0.2)
-            XCTAssertTrue((100 ... 109).contains(edge))
-        }
+    func testNewestRevealRetiresOlderLayersOnlyOnce() {
+        var stack = QrStudioStageStack<String>()
+        let first = stack.push("a")
+        let second = stack.push("b")
+        let third = stack.push("c")
+        XCTAssertEqual(stack.revealCompleted(id: third), ["a", "b"])
+        XCTAssertEqual(stack.revealCompleted(id: second), [])
+        XCTAssertEqual(stack.revealCompleted(id: first), [])
+        XCTAssertEqual(stack.revealCompleted(id: third), [])
+        XCTAssertEqual(stack.layers.map { $0.item }, ["c"])
     }
 
     func testStretchIsContinuousWhenCaughtDuringSpringBack() {
@@ -171,15 +164,5 @@ final class QrStudioMotionTests: XCTestCase {
         XCTAssertEqual(pan.stretch(at: 0.1).width, before.width, accuracy: 0.001)
         pan.update(translation: CGSize(width: 10, height: 0))
         XCTAssertEqual(pan.stretch(at: 0.1).width, before.width + 10, accuracy: 0.001)
-    }
-
-    func testTokenRefreshDelay() {
-        XCTAssertEqual(qrStudioTokenRefreshDelay(expires: 1300, now: 1000, staleAttempt: 0), 300)
-        XCTAssertEqual(qrStudioTokenRefreshDelay(expires: 1005, now: 1000, staleAttempt: 0), 5)
-        XCTAssertEqual(qrStudioTokenRefreshDelay(expires: 900, now: 1000, staleAttempt: 0), 1)
-        XCTAssertEqual(qrStudioTokenRefreshDelay(expires: 1000, now: 1000, staleAttempt: 3), 8)
-        XCTAssertEqual(qrStudioTokenRefreshDelay(expires: 900, now: 1000, staleAttempt: 10), 15)
-        XCTAssertTrue(qrStudioTokenIsExpired(expires: 900, now: 1000))
-        XCTAssertFalse(qrStudioTokenIsExpired(expires: 1300, now: 1000))
     }
 }

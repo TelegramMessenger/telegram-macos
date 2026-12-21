@@ -8,32 +8,21 @@ import navigate
 import ui
 
 state settings = nil from archive.settings()
-state newChatsAvailable = true from archive.newChatsAvailable()
+state newChatsAvailable = true from account.config("autoarchive_setting_available")
 state premium = false from account.isPremium()
 
 func keepUnmuted() = settings.keepArchivedUnmuted ?? false
 func keepFolders() = settings.keepArchivedFolders ?? false
 func archiveNewChats() = settings.automaticallyArchiveAndMuteNonContacts ?? false
 
+func field(id) = id == "unmuted" ? "keepArchivedUnmuted" : id == "folders" ? "keepArchivedFolders" : "automaticallyArchiveAndMuteNonContacts"
+
+on toggle(id) { archive.set(field(id), !(id == "unmuted" ? keepUnmuted() : id == "folders" ? keepFolders() : archiveNewChats())) }
+on disabled(id) { ui.alert(l10n("Archive.NewChats.Premium"), l10n("Alert.LearnMore"), "learnPremium") }
 on learnPremium() { navigate.premium() }
 
-Screen {
-    SectionGap()
-    Header(text: l10n("Archive.UnmutedChats.Title"))
-    Card { SwitchRow(title: l10n("Archive.UnmutedChats.Text"), on: keepUnmuted(), id: "unmuted").onTap { archive.set("unmuted", !keepUnmuted()) } }
-    Footer(text: l10n("Archive.UnmutedChats.Desc"))
-    SectionGap()
-    Header(text: l10n("Archive.Folders.Title"))
-    Card { SwitchRow(title: l10n("Archive.Folders.Text"), on: keepFolders(), id: "folders").onTap { archive.set("folders", !keepFolders()) } }
-    Footer(text: l10n("Archive.Folders.Desc"))
-    if newChatsAvailable {
-        SectionGap()
-        Header(text: l10n("Archive.NewChats.Title"))
-        Card {
-            SwitchRow(title: l10n("Archive.NewChats.Text"), on: archiveNewChats(), id: "newChats", enabled: premium).onTap {
-                if premium { archive.set("newChats", !archiveNewChats()) } else { ui.alert(l10n("Archive.NewChats.Premium"), l10n("Alert.LearnMore"), "learnPremium") }
-            }
-        }
-        Footer(text: l10n("Archive.NewChats.Desc"))
-    }
-}
+SettingsPage(sections: [
+    ["header": l10n("Archive.UnmutedChats.Title"), "rows": [["kind": "switch", "id": "unmuted", "title": l10n("Archive.UnmutedChats.Text"), "on": keepUnmuted()]], "footer": l10n("Archive.UnmutedChats.Desc")],
+    ["header": l10n("Archive.Folders.Title"), "rows": [["kind": "switch", "id": "folders", "title": l10n("Archive.Folders.Text"), "on": keepFolders()]], "footer": l10n("Archive.Folders.Desc")],
+    ["hidden": !newChatsAvailable, "header": l10n("Archive.NewChats.Title"), "rows": [["kind": "switch", "id": "newChats", "title": l10n("Archive.NewChats.Text"), "on": archiveNewChats(), "enabled": premium]], "footer": l10n("Archive.NewChats.Desc")]
+])

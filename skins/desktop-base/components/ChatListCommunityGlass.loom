@@ -1,0 +1,3 @@
+component ChatListCommunityGlass() {
+    ZStack { content }.glass(radius: 999, appearance: "light", interactive: true, shadow: true, border: true)
+}

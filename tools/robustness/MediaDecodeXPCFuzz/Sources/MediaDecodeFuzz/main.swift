@@ -22,13 +22,12 @@ final class MemorySource {
     init(_ data: Data) { self.data = data }
 }
 
-let memoryRead: MDInputRead = { context, offset, destination, count in
+let memoryRead: MDInputRead = { context, offset, sink, count in
     let source = Unmanaged<MemorySource>.fromOpaque(context!).takeUnretainedValue()
-    guard offset >= 0, count >= 0 else { return -1 }
+    guard let sink, offset >= 0, count >= 0 else { return -1 }
     if offset >= Int64(source.data.count) { return 0 }
     let available = min(Int(count), source.data.count - Int(offset))
-    source.data.copyBytes(to: destination!, from: Int(offset) ..< Int(offset) + available)
-    return Int32(available)
+    return MDInputSinkWrite(sink, source.data as CFData, offset, Int32(available))
 }
 
 func drain(_ decoder: OpaquePointer, frames: Int) {

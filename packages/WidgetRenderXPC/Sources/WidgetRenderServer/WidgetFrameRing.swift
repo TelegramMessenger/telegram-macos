@@ -1,4 +1,4 @@
-import AppKit
+import BoundedMemory
 import CoreVideo
 import IOSurface
 import Metal
@@ -15,6 +15,7 @@ final class WidgetFrameRing {
 
     enum Outcome {
         case idle
+        case unchanged
         case rendered
         case blocked
     }
@@ -36,6 +37,8 @@ final class WidgetFrameRing {
     private var needsFull = true
     private(set) var skipped = 0
     private(set) var rendered = 0
+    static var beginFrameCalls = 0
+    static var renderEvaluations = 0
 
     private static let shared: (device: MTLDevice, queue: MTLCommandQueue)? = {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
@@ -70,12 +73,12 @@ final class WidgetFrameRing {
             return nil
         }
         if let space = WidgetFrameRing.colorSpace {
-            IOSurfaceSetValue(unsafeBitCast(surface, to: IOSurfaceRef.self), kIOSurfaceColorSpace, space)
+            IOSurfaceSetValue(surface as IOSurfaceRef, kIOSurfaceColorSpace, space)
         }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .managed
-        guard let texture = device.makeTexture(descriptor: descriptor, iosurface: unsafeBitCast(surface, to: IOSurfaceRef.self), plane: 0) else {
+        guard let texture = device.makeTexture(descriptor: descriptor, iosurface: surface as IOSurfaceRef, plane: 0) else {
             return nil
         }
         return Slot(allocation: allocation, texture: texture, frame: -1)
@@ -199,7 +202,7 @@ final class WidgetFrameRing {
         }
         let surface = slot.surface
         surface.lock(options: [], seed: nil)
-        memset(surface.baseAddress, 0, surface.allocationSize)
+        SurfaceBytes.zero(surface)
         surface.unlock(options: [], seed: nil)
     }
 
@@ -207,23 +210,7 @@ final class WidgetFrameRing {
         return needsFull
     }
 
-    func needsRender(root: CALayer) -> Bool {
-        guard !slots.isEmpty else {
-            return false
-        }
-        guard !needsFull, let renderer = renderer, renderer.layer === root, renderer.bounds == CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight) else {
-            return true
-        }
-        renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
-        let changed = !renderer.updateBounds().isEmpty
-        renderer.endFrame()
-        if changed {
-            needsFull = true
-        }
-        return changed
-    }
-
-    func render(root: CALayer, completion: @escaping (Rendered) -> Void) -> Outcome {
+    func render(root: CALayer, beforeRender: () -> (() -> Void) = { {} }, completion: @escaping (Rendered) -> Void) -> Outcome {
         guard !slots.isEmpty else {
             return .idle
         }
@@ -250,17 +237,21 @@ final class WidgetFrameRing {
         if let free = free {
             renderer.setDestination(slots[free].texture)
         }
+        WidgetFrameRing.beginFrameCalls += 1
         renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
         let changed = !renderer.updateBounds().isEmpty || needsFull
-        guard changed, let slot = free else {
+        guard changed else {
             renderer.endFrame()
-            if changed {
-                needsFull = true
-                skipped += 1
-                return .blocked
-            }
-            return .idle
+            return .unchanged
         }
+        guard let slot = free else {
+            renderer.endFrame()
+            needsFull = true
+            skipped += 1
+            return .blocked
+        }
+        let finish = beforeRender()
+        defer { finish() }
         clear(slots[slot])
         renderer.addUpdate(bounds)
         renderer.render()
@@ -273,8 +264,13 @@ final class WidgetFrameRing {
         sent.insert(slot)
         let rendered = Rendered(number: number, slot: slot)
         let matrix = colorMatrix
+        let texture = slots[slot].texture
         let surface = slots[slot].surface
         if #available(macOS 10.14, *), let fence = queue.makeCommandBuffer() {
+            if matrix != nil, texture.storageMode == .managed, let blit = fence.makeBlitCommandEncoder() {
+                blit.synchronize(resource: texture)
+                blit.endEncoding()
+            }
             fence.addCompletedHandler { _ in
                 if let matrix {
                     WidgetColorMatrix.apply(matrix, to: surface)

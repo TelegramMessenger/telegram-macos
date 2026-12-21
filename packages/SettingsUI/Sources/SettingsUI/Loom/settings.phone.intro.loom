@@ -1,0 +1,32 @@
+meta presentation = "modal"
+meta closeButton = true
+meta width = 350
+meta headerContentInset = 56
+meta titleState = "title"
+meta analytics = "settings.account.phone_number"
+meta background = "card"
+meta ready = "ready"
+
+import account
+import app
+import ui
+
+state me = nil from account.me()
+state ready = false
+state title = ""
+
+on change(name) {
+    if name == "me" {
+        let phone = me.phone ?? ""
+        title = phone == "" ? "" : app.formatPhone("+" + phone)
+        ready = me != nil
+    }
+}
+
+on button(id) { ui.info(l10n("ChangePhone.UseMobile")) }
+
+InfoSheet(clear: true, blocks: [
+    ["kind": "sticker", "source": "lottie:change_sim", "size": 120, "gap": 10],
+    ["kind": "text", "text": l10n("ChangePhoneNumber.Intro.Description"), "color": "secondary", "inset": 30, "top": 10],
+    ["kind": "button", "id": "next", "title": l10n("Navigation.Next"), "radius": 10, "inset": 30, "gap": 24]
+])

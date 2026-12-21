@@ -1,10 +1,7 @@
-import Foundation
-import TelegramCore
 import Postbox
 import InAppSettings
-import MessageUtils
 
-public func bigEmojiMessage(_ settings: BaseApplicationSettings, message: Message) -> Bool {
+func bigEmojiMessage(_ settings: BaseApplicationSettings, message: Message) -> Bool {
     guard settings.bigEmoji,
           message.media.isEmpty,
           message.replyMarkup == nil,

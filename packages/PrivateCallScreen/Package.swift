@@ -33,7 +33,7 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "PeerAvatarHooks", path: "../PeerAvatarHooks"),
+        .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -42,23 +42,21 @@ let package = Package(
         .package(name: "CallVideoLayer", path: "../CallVideoLayer"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
         .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"),
-        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ],
     targets: [
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "PrivateCallScreen",
-            dependencies: [.product(name: "PeerAvatarHooks", package: "PeerAvatarHooks"), .product(name: "SharedCore", package: "SharedCore"),
+            dependencies: [.product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "LoomCore", package: "Loom"),
-                           .product(name: "LoomTelegram", package: "LoomTelegram"),
                            .product(name: "LoomUI", package: "Loom"),
                            .product(name: "InputDataUI", package: "InputDataUI"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
                            .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
                            .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil)],
             path: "Sources/",
-            exclude: ["Loom"], resources: [.process("Resources/Assets.xcassets")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom", "Icons"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PrivateCallScreenTests",
             dependencies: [
@@ -69,7 +67,6 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
                 .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
-                .product(name: "rnoise", package: "rnoise"),
             ],
             path: "Tests/PrivateCallScreenTests",
             linkerSettings: [

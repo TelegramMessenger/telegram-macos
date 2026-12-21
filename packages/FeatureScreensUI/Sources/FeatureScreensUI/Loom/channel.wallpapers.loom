@@ -1,0 +1,136 @@
+title "ChannelWallpaper.Title"
+meta presentation = "modal"
+meta titleState = "titleKey"
+meta button = "Modal.Apply"
+meta closeButton = true
+meta returnKey = "primary"
+meta width = 370
+meta height = 320
+meta analytics = "peer_info.wallpaper"
+meta ready = "data"
+
+import account
+import "./boost.levels.loom"
+import channelWallpapers
+import text
+import ui
+
+state customWallpaperLevel = nil from account.config("channel_custom_wallpaper_level_min")
+state isGroup = false
+state titleKey = "ChannelWallpaper.Title"
+state data = ["ready": false, "loaded": false, "tiles": [], "custom": nil, "installedTheme": ""] from channelWallpapers.state()
+state picked = ""
+state hovered = ""
+state customEdited = false
+state importedCustom = nil
+
+func hexColor(rgb) = "#" + padStart(hex(rgb), 6, "0")
+func tileColors(tile) = tile.plain == true ? ["background"] : map(tile.colors ?? [], rgb => hexColor(rgb))
+func tilePattern(tile, dark) {
+    let w = tile.imageWidth ?? 0
+    let h = tile.imageHeight ?? 0
+    let colors = count(tile.colors ?? [])
+    let fit = min(100 / max(1, w), 500 / max(1, h))
+    let fill = max(100 / max(1, w), 500 / max(1, h))
+    let tiled = colors > 1 && floor(w * fit) >= 1 && floor(w * fit) < 100
+    let width = tiled ? floor(w * fit) : ceil(w * fill)
+    let height = tiled ? floor(h * fit) : ceil(h * fill)
+    let top = round((500 - height) / 2)
+    return ["width": width, "height": height, "x": tiled ? 0 : round((100 - width) / 2), "y": colors == 0 ? top : 140 - (top + height), "repeat": tiled ? ceil(100 / width) : 1, "blend": colors > 1 && !dark, "intensity": abs(tile.intensity ?? 50) / 100]
+}
+func defaultTile() = ["id": "none", "emoji": "❌", "sticker": "", "image": "", "colors": []]
+func customTile() = customEdited ? importedCustom : data.custom
+func tiles() = data.loaded || customTile() != nil ? [customTile() ?? defaultTile()] + data.tiles : []
+func selectedId() = any(tiles(), tile => tile.id == picked) ? picked : (any(data.tiles, tile => tile.id == data.installedTheme) ? data.installedTheme : (customTile().id ?? "none"))
+
+on appear() { titleKey = isGroup ? "ChannelWallpaper.Title.Group" : "ChannelWallpaper.Title" }
+on primary() {
+    channelWallpapers.cancelImport()
+    ui.done(selectedId())
+}
+on close() {
+    channelWallpapers.cancelImport()
+    ui.done()
+}
+on imported(status, tile) {
+    if status == "invalid" {
+        ui.info(l10n("Appearance.CustomBackground.ImageError"))
+    } else {
+        if status == "applied" {
+            customEdited = true
+            importedCustom = tile
+            picked = tile.id ?? "none"
+        }
+    }
+}
+
+component WallpaperTile(tile, selected) {
+    let empty = tile.id == "none"
+    let label = empty ? l10n("ChannelWallpaper.NoWallpaper") : (tile.emoji == "" ? l10n("VoiceOver.Common.Wallpaper") : l10n("VoiceOver.Common.Wallpaper") + ", " + tile.emoji)
+    let pattern = tilePattern(tile, data.dark ?? false)
+    ChannelWallpaperTileArtwork(selected: selected, empty: empty, colors: tileColors(tile), rotation: tile.rotation ?? 0, phase: tile.phase, image: tile.image, repeat: pattern.repeat, x: pattern.x, y: pattern.y, width: pattern.width, height: pattern.height, blend: pattern.blend, intensity: pattern.intensity, emoji: tile.sticker == "" ? tile.emoji : "") {
+        if empty {
+            Label(text: l10n("ChannelWallpaper.NoWallpaper"), role: .secondary).textAlign(.center).frame(width: 100).offset(y: 40)
+        }
+        if tile.sticker != "" {
+            Media(tile.sticker + (hovered == tile.id ? ":play" : ":still")).frame(width: 30, height: 30).offset(x: 35, y: 100)
+        }
+        Overlay()
+            .onTap { picked = tile.id }
+            .onHover { hovered = hovering ? tile.id : "" }
+            .id(tile.id)
+            .accessibility(label, role: "button", value: selected ? l10n("VoiceOver.Common.Selected") : "")
+    }
+}
+
+FillScreen(bottom: 0) {
+    if data.ready {
+        let choices = tiles()
+        let selection = selectedId()
+        let canRemove = customTile().id == selection
+        SectionGap().frame(height: 10)
+        Card {
+            Row(id: "choose") {
+                RowIcon(name: "theme:Icon_AttachPhoto:accent")
+                RowTitle(text: l10n("ChannelWallpaper.ChooseFromFile"), color: "accent")
+                if data.boostLevel < boostLevel(customWallpaperLevel, 10) {
+                    Spacer().frame(width: 8)
+                    let label = l10n("Boost.Badge.Level", boostLevel(customWallpaperLevel, 10))
+                    BoostLevelBadge(width: 20 + ceil(text.measure(label, ["size": 12, "weight": "medium"])[0])) {
+                        Icon(name: "theme:Icon_EmojiLock:white", size: 14).margin(leading: 2)
+                        TintedLabel(text: label, font: 12, ink: "#FFFFFF", weight: "medium").lineLimit(1).margin(leading: 16)
+                    }.offset(y: 1).id("boostBadge")
+                }
+                Spacer()
+            }.onTap { channelWallpapers.importFile(selection, "imported") }
+            if canRemove {
+                RowSeparator(inset: data.iconWidth + 10)
+                Row(id: "remove") {
+                    RowIcon(name: "theme:Icon_Editor_Delete:red")
+                    RowTitle(text: l10n("ChannelWallpaper.RemoveWallpaper"), color: "red")
+                    Spacer()
+                }.onTap {
+                    customEdited = true
+                    importedCustom = nil
+                    picked = "none"
+                }
+            }
+        }
+        SectionGap()
+        Card(trailing: 0) {
+            VStack(spacing: 5, alignment: .leading) {
+                List(spacing: 5) {
+                    for row in range(ceil(count(choices) / 3)) key choices[row * 3].id {
+                        HStack(spacing: 5) {
+                            for tile in slice(choices, row * 3, row * 3 + 3) key tile.id {
+                                WallpaperTile(tile: tile, selected: tile.id == selection)
+                            }
+                        }.justify(.start)
+                    }
+                }
+                Spacer()
+            }.padding(10).frame(height: max(450, ceil(count(choices) / 3) * 145 + 15)).fillWidth().id("list")
+        }
+        SectionGap()
+    }
+}

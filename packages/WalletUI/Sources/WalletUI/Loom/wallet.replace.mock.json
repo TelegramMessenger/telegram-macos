@@ -1,0 +1,6 @@
+{
+  "state": {"creating": false},
+  "scenarios": {
+    "creating": {"state": {"creating": true}}
+  }
+}

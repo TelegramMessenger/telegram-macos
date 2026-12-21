@@ -38,8 +38,6 @@ public enum LoomSandboxViews {
 
     public static let materials: [String] = ["glass", "window", "light", "dark", "ultraDark", "hudWindow", "titlebar", "menu"]
 
-    public static let nativeControls: Set<NodeKind> = [.toggle, .stepSlider]
-
     public static let maximumSurfaces = 16
 
     public static func allowedViews(_ profile: Profile) -> [String] {

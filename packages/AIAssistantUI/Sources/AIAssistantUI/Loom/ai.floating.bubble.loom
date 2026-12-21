@@ -3,21 +3,16 @@ meta analytics = "ai.floating_bubble"
 meta acceptsFocus = false
 meta chrome = true
 
-import aiFloating
-
 enum Face { duck, sparkles, avatar, reply, busy }
 
 state bubble = [
-    "duck": false, "deform": false, "eagerness": 0, "live": false, "unread": 0, "selected": 0, "busyHold": false,
+    "duck": false, "deform": false, "eagerness": 0, "live": false, "unread": 0, "selected": 0, "busyHold": false, "busySlot": 0,
     "faceInputs": ["duck": false, "eagerness": 0, "hasAvatar": false, "busy": false, "finishing": false, "hasBusyIndicator": false, "animated": true],
     "ringInputs": ["duck": false, "busy": false, "hasBusyIndicator": false, "live": false],
-] from aiFloating.bubble()
+    "duckDimmed": false, "duckMirrored": false, "duckTurn": ["count": 0, "to": 1], "frost": "",
+]
 state lastNonDuckFace: Face = .sparkles
 state snap = false
-
-let ringPath = "M26 52 C40.3594 52 52 40.3594 52 26 C52 11.6406 40.3594 0 26 0 C11.6406 0 0 11.6406 0 26 C0 40.3594 11.6406 52 26 52"
-let ringArc = [0.05, 0.0501, 0.0509, 0.0529, 0.0569, 0.0634, 0.0732, 0.0868, 0.105, 0.1283, 0.1574, 0.193, 0.2356, 0.286, 0.3448, 0.4125, 0.49, 0.5675, 0.6352, 0.694, 0.7444, 0.787, 0.8226, 0.8517, 0.875, 0.8932, 0.9068, 0.9166, 0.9231, 0.9271, 0.9291, 0.9299, 0.93, 0.9299, 0.9291, 0.9271, 0.9231, 0.9166, 0.9068, 0.8932, 0.875, 0.8517, 0.8226, 0.787, 0.7444, 0.694, 0.6352, 0.5675, 0.49, 0.4125, 0.3448, 0.286, 0.2356, 0.193, 0.1574, 0.1283, 0.105, 0.0868, 0.0732, 0.0634, 0.0569, 0.0529, 0.0509, 0.0501, 0.05]
-let ringTurn = [0, 4.95, 9.9, 14.85, 19.8, 24.75, 29.7, 34.65, 39.6, 44.55, 49.5, 54.45, 59.4, 64.35, 69.3, 74.25, 79.2, 84.15, 89.1, 94.05, 99, 103.95, 108.9, 113.85, 118.8, 123.75, 128.7, 133.65, 138.6, 143.55, 148.5, 153.45, 158.4, 163.3113, 167.9906, 172.2059, 175.725, 178.316, 179.7469, 179.7855, 178.2, 174.7582, 169.2281, 161.3777, 150.975, 137.7879, 121.5844, 102.1324, 79.2, 56.2676, 36.8156, 20.6121, 7.425, -2.9777, -10.8281, -16.3582, -19.8, -21.3855, -21.3469, -19.916, -17.325, -13.8059, -9.5906, -4.9113, 0]
 
 func label(n) { n > 99 ? "99+" : "" + n }
 func faceFor(inputs) -> Face = inputs.duck ? Face.duck
@@ -43,25 +38,23 @@ ZStack(alignment: .center) {
     let stiffness = snap ? 1000000 : 320
     let damping = snap ? 2000 : 22
     let faceDuration = snap ? 0 : 0.22
-    Rect().frame(width: 56, height: 56).cornerRadius(28)
-        .glass(radius: 28, tint: "card@0.82", tintAlpha: 0, customTint: true)
+    AssistantBubbleGlass()
         .hidden(bubble.duck)
         .opacity(bubble.deform ? 0 : 1)
         .animation(duration: bubble.deform ? 0.08 : 0.2, curve: "linear")
         .id("glass")
-    Rect().frame(width: 56, height: 56)
+    HitArea(width: 56, height: 56)
         .accessibility(l10n("AIAssistant.ChatContents.Title"), role: "button", value: bubble.unread > 0 ? l10nPlural("VoiceOver.Chat.UnreadMessages", bubble.unread) : "")
         .onAccessibilityPress { emit("accessibilityPress") }
         .onMenu { emit("accessibilityMenu") }
         .id("bubbleAX")
-    Rect().frame(width: 56, height: 56).cornerRadius(28)
-        .background("card@0.96").border("separator@0.5", 0.5)
+    AssistantBubbleDisc()
         .opacity(bubble.deform ? 1 : 0)
         .animation(duration: bubble.deform ? 0.08 : 0.2, curve: "linear")
         .id("disc")
     ZStack(alignment: .center) {
         ZStack(alignment: .center) {
-            Image("sparkles").font(size: 22, weight: .semibold).color(.text)
+            SymbolIcon(name: "sparkles", ink: "text", size: 22, weight: "semibold")
         }.frame(width: 56, height: 56)
             .scale(face == Face.sparkles ? 1 : 0.4)
             .animation(mass: 1, stiffness: stiffness, damping: damping)
@@ -71,7 +64,7 @@ ZStack(alignment: .center) {
         .accessibility(role: "none").id("icon")
     ZStack(alignment: .center) {
         ZStack(alignment: .center) {
-            Media("bubble.avatar").frame(width: 40, height: 40)
+            Surface(role: .plain, shape: .capsule) { Media("bubble.avatar").frame(width: 40, height: 40) }.clip()
         }.frame(width: 56, height: 56)
             .scale(face == Face.avatar ? 1 : 0.4)
             .animation(mass: 1, stiffness: stiffness, damping: damping)
@@ -81,7 +74,7 @@ ZStack(alignment: .center) {
         .accessibility(role: "none").id("avatar")
     ZStack(alignment: .center) {
         ZStack(alignment: .center) {
-            Image("arrowshape.turn.up.left.fill").font(size: 22, weight: .semibold).color(.text)
+            SymbolIcon(name: "arrowshape.turn.up.left.fill", ink: "text", size: 22, weight: "semibold")
                 .keyframes(scale: bubble.eagerness == 2 ? [1, 1.12, 1] : [], times: [0, 0.5, 1], duration: 1.2, delay: 0.35, repeat: true, curve: "easeInOut")
         }.frame(width: 56, height: 56)
             .scale(face == Face.reply ? 1 : 0.4)
@@ -92,7 +85,9 @@ ZStack(alignment: .center) {
         .accessibility(role: "none").id("reply")
     ZStack(alignment: .center) {
         ZStack(alignment: .center) {
-            Media("bubble.busy").frame(width: 48, height: 48).id("busy")
+            if (bubble.busySlot ?? 0) > 0 {
+                Media("bubble.busy:\(bubble.busySlot)").frame(width: 48, height: 48).id("busy-\(bubble.busySlot)")
+            }
         }.frame(width: 56, height: 56)
             .scale(face == Face.reply ? 0.6 : 1)
             .animation(mass: 1, stiffness: stiffness, damping: damping)
@@ -100,33 +95,46 @@ ZStack(alignment: .center) {
         .opacity(face == Face.busy || bubble.busyHold ? 1 : 0)
         .animation(duration: faceDuration, curve: "easeInOut")
         .accessibility(role: "none").id("busyFace")
-    Media("bubble.frost").frame(width: 121, height: 121).accessibility(role: "none").id("frost")
+    let turn = bubble.duckTurn
     ZStack(alignment: .center) {
-        Media("bubble.duck").frame(width: 121, height: 121).id("duck")
+        if bubble.frost != "" {
+            AssistantDuckFrost(image: bubble.frost)
+                .id("frostMaterial")
+        }
+    }.frame(width: 121, height: 121)
+        .keyframes(opacity: turn.count > 0 ? [1, 0, 1] : [], times: [0, 0.45, 1], duration: 0.25, curve: "linear", restart: turn.count)
+        .accessibility(role: "none").id("frost")
+    ZStack(alignment: .center) {
+        ZStack(alignment: .center) {
+            Media("bubble.duck").frame(width: 121, height: 121)
+                .scale(x: bubble.duckMirrored ? -1 : 1, y: 1)
+                .keyframes(scaleX: turn.count > 0 ? [-turn.to, 0, turn.to * 1.06, turn.to] : [], times: [0, 0.45, 0.8, 1], curves: ["easeIn", "easeOut", "easeInOut"], duration: 0.25, restart: turn.count)
+                .id("duck")
+        }.frame(width: 121, height: 121)
+            .opacity(bubble.duckDimmed ? 0.6 : 1)
+            .animation(duration: 0.3, curve: "linear")
+            .id("duckDim")
         if showsRing(bubble.ringInputs) {
             ZStack(alignment: .center) {
-                Path(ringPath).frame(width: 52, height: 52)
-                    .border(bubble.live ? "red" : "text", 2.5).lineCap("round")
-                    .stroke(start: 0, end: 0.05)
-                    .keyframes(strokeEnd: ringArc, rotation: ringTurn, times: map(range(65), k => k / 64), duration: 1.5, repeat: true, curve: "linear", since: 0.001)
+                AssistantBubbleRing(live: bubble.live)
             }.frame(width: 56, height: 56)
                 .keyframes(rotation: [0, -360], duration: 0.9966777408637874, repeat: true, curve: "linear", since: 0.001)
                 .transition("|fade/0.25/linear")
                 .accessibility(role: "none").id("ring")
         }
         ZStack(alignment: .topLeading) {
-            Rect().frame(width: 80, height: 80)
+            Spacer().frame(width: 80, height: 80)
             if bubble.selected > 0 {
-                ZStack(alignment: .center) {
-                    Text(label(bubble.selected)).font(size: 11, weight: .medium).color(.accentText).lineLimit(1).pixelCenter("round").id("selectedText")
-                }.padding(h: 6).frame(minWidth: 22, height: 22).background(color(.accent, 0.88)).cornerRadius(11).glass(radius: 11, tint: .accent, tintAlpha: 0.78, interactive: false)
+                BubbleCount(variant: .selection) {
+                    Label(text: label(bubble.selected), role: .badge).lineLimit(1).pixelCenter("round").id("selectedText")
+                }
                     .transition("bounce").animation(duration: 0.2, curve: "easeOut").offset(x: 8, y: 8).id("selected")
             }
             if bubble.unread > 0 {
                 ZStack(alignment: .center) {
-                    ZStack(alignment: .center) {
-                        Text(label(bubble.unread)).font(size: 11, weight: .medium).color(.white).lineLimit(1).pixelCenter("round").id("unreadText")
-                    }.padding(h: 5).frame(minWidth: 18, height: 18).background(.red).cornerRadius(9)
+                    Surface(role: .live, shape: .capsule) { ZStack(alignment: .center) {
+                        Label(text: label(bubble.unread), role: .badge, tone: .onColor).lineLimit(1).pixelCenter("round").id("unreadText")
+                    }.padding(h: 5).frame(minWidth: 18, height: 18) }
                 }.frame(width: 60, height: 18).offset(x: 29.8, y: 11).id("unread")
             }
         }.frame(width: 80, height: 80)

@@ -27,7 +27,7 @@ func avatarDrawingImage(size: CGSize, flipped: Bool = false, draw: (CGSize, CGCo
     return context.makeImage()
 }
 
-func avatarPixelBuffer(from image: CGImage, zoom: CGFloat = 1, offset: CGPoint = .zero, background: CGImage? = nil) -> CVPixelBuffer? {
+func avatarPixelBuffer(from image: CGImage, zoom: CGFloat, offset: CGPoint, background: CGImage) -> CVPixelBuffer? {
     let size = CGSize(width: image.width, height: image.height)
     guard let frame = avatarDrawingFrame(size: size, zoom: zoom, offset: offset) else { return nil }
     let attributes = [kCVPixelBufferCGImageCompatibilityKey: kCFBooleanTrue, kCVPixelBufferCGBitmapContextCompatibilityKey: kCFBooleanTrue] as CFDictionary
@@ -38,20 +38,16 @@ func avatarPixelBuffer(from image: CGImage, zoom: CGFloat = 1, offset: CGPoint =
     guard let data = CVPixelBufferGetBaseAddress(buffer), let context = CGContext(data: data, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue) else { return nil }
     let rect = CGRect(origin: .zero, size: size)
     context.clear(rect)
-    if let background {
-        context.draw(background, in: rect)
-    }
+    context.draw(background, in: rect)
     context.draw(image, in: frame)
     return buffer
 }
 
-func avatarCompositedImage(from image: CGImage, zoom: CGFloat = 1, offset: CGPoint, background: CGImage? = nil) -> CGImage? {
+func avatarCompositedImage(from image: CGImage, zoom: CGFloat, offset: CGPoint, background: CGImage) -> CGImage? {
     let size = CGSize(width: image.width, height: image.height)
     guard let frame = avatarDrawingFrame(size: size, zoom: zoom, offset: offset) else { return nil }
     return avatarDrawingImage(size: size) { size, context in
-        if let background {
-            context.draw(background, in: CGRect(origin: .zero, size: size))
-        }
+        context.draw(background, in: CGRect(origin: .zero, size: size))
         context.draw(image, in: frame)
         return true
     }

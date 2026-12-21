@@ -1,0 +1,3 @@
+component ProfileRowRule(color) {
+    Spacer().accessibility(role: "none")
+}

@@ -1,0 +1,27 @@
+test "filters timezones and returns picked zone" {
+    set(data: [
+        "ready": true,
+        "timezones": [
+            ["id": "Europe/London", "title": "London", "utcOffset": 0],
+            ["id": "Asia/Kathmandu", "title": "Kathmandu", "utcOffset": 20700],
+            ["id": "America/New_York", "title": "New York", "utcOffset": -18000]
+        ],
+        "selected": ["id": "Europe/London", "title": "London", "utcOffset": 0]
+    ])
+    expect(element("timezone.Europe/London").exists)
+    expect(element("timezone.Asia/Kathmandu").exists)
+    tap("timezone.Asia/Kathmandu")
+    expectCall("ui.done", args: [["id": "Asia/Kathmandu", "offset": 20700, "title": "Kathmandu", "utc": "UTC+5.75"]], count: 1)
+}
+
+test "return confirms selected zone even when filtered empty" {
+    set(data: [
+        "ready": true,
+        "timezones": [["id": "Asia/Kathmandu", "title": "Kathmandu", "utcOffset": 20700]],
+        "selected": ["id": "Europe/London", "title": "London", "utcOffset": 0]
+    ])
+    set(query: "Atlantis")
+    expect(element("empty").exists)
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: [["id": "Europe/London", "offset": 0, "title": "London", "utc": "UTC+0"]], count: 1)
+}

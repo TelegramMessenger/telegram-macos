@@ -1,0 +1,33 @@
+import store
+
+state context = [:]
+state saved = "" from store.watch("value", "")
+state draft = ""
+state feedback = ""
+
+on change(name) {
+    if name == "saved" {
+        draft = saved ?? ""
+        if feedback == "Review in Telegram" { feedback = "Saved" }
+    }
+}
+on open(id) {
+    if id == "save" {
+        if (saved ?? "") == draft {
+            feedback = "Saved"
+        } else {
+            feedback = "Review in Telegram"
+            store.set("value", draft)
+        }
+    }
+}
+on storeError(reason, key) { feedback = "Couldn't save: \(reason)" }
+
+Screen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card { InputRow(text: $draft, id: "field", placeholder: "Value", limit: 200) }
+    if feedback != "" { Footer(text: feedback).contentTransition("textMorph").transition(.fade).id("feedback") }
+    SectionGap()
+    Card { ActionRow(title: "Save", id: "save") }
+}

@@ -1,0 +1,6 @@
+{
+  "state": {},
+  "scenarios": {
+    "chat": {"state": {"chat": {"id": "1", "title": "Design Review"}, "memberCount": 42}}
+  }
+}

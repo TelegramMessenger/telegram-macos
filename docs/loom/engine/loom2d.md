@@ -77,12 +77,12 @@ All trust levels also share these limits:
 
 ## Benchmarks
 
-Run `swift build -c release --product loom2dbench && .build/release/loom2dbench` in `packages/Loom`. The scenes mirror Box2D's samples: large pyramid, many bodies, tumbler and joint grid. Options: `--threads N` (default 1), `--quick`, `--only <name part>`, `--steps N`, `--repeat N` (run each scene N times, for profiling), `--phases` (per-phase ms from `P2World.profile`), `--trace N` (awake bodies and contacts every N steps), `--memory` (bytes per buffer), `--stats` (touching and one-point contacts, bundles). The table has avg, median, min, p95 and max ms, instructions per step (whole process, from `proc_pid_rusage`), allocations during timed steps and during their last half, bytes per body, and instructions per awake body-step. Instructions are the number to compare on a busy machine. When a scene falls asleep at a different step in two builds (the 1000-body pile at 60 Hz settles at a chaotic moment), compare instructions per awake body-step.
+Run `LOOM_BENCH=1 swift build -c release --product loom2dbench && .build/release/loom2dbench` in `packages/Loom` (without `LOOM_BENCH=1` the instruction columns read 0). The scenes mirror Box2D's samples: large pyramid, many bodies, tumbler and joint grid. Options: `--threads N` (default 1), `--quick`, `--only <name part>`, `--steps N`, `--repeat N` (run each scene N times, for profiling), `--phases` (per-phase ms from `P2World.profile`), `--trace N` (awake bodies and contacts every N steps), `--memory` (bytes per buffer), `--stats` (touching and one-point contacts, bundles). The table has avg, median, min, p95 and max ms, instructions per step (whole process, from `proc_pid_rusage`), allocations during timed steps and during their last half, bytes per body, and instructions per awake body-step. Instructions are the number to compare on a busy machine. When a scene falls asleep at a different step in two builds (the 1000-body pile at 60 Hz settles at a chaotic moment), compare instructions per awake body-step.
 
 Readable profiles: build with debug info and a dSYM, then record with xctrace:
 
 ```
-swift build -c release --product loom2dbench -Xswiftc -g
+LOOM_BENCH=1 swift build -c release --product loom2dbench -Xswiftc -g
 dsymutil .build/release/loom2dbench -o .build/release/loom2dbench.dSYM
 xctrace record --template 'Time Profiler' --output pyr.trace --launch -- .build/release/loom2dbench --only "100 rows" --threads 1
 ```

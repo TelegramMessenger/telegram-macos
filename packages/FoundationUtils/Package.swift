@@ -9,6 +9,9 @@ let package = Package(
         .library(
             name: "FoundationUtils",
             targets: ["FoundationUtils"]),
+        .library(
+            name: "ObjcUtils",
+            targets: ["ObjcUtils"]),
     ],
     dependencies: [
         .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
@@ -19,9 +22,20 @@ let package = Package(
             dependencies: [
                 .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
             ]),
+        .target(
+            name: "ObjcUtils",
+            dependencies: [],
+            path: "Sources/ObjcUtils",
+            publicHeadersPath: ".",
+            linkerSettings: [.linkedLibrary("z")]),
         .testTarget(
             name: "FoundationUtilsTests",
             dependencies: ["FoundationUtils"],
             path: "Tests/FoundationUtilsTests"),
+        .testTarget(
+            name: "ObjcUtilsTests",
+            dependencies: ["ObjcUtils"],
+            path: "Tests/ObjcUtilsTests",
+            resources: [.copy("Fixtures")]),
     ]
 )

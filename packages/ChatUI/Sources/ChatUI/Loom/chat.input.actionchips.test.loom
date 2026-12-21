@@ -1,0 +1,28 @@
+test "Compact popup stacks shortcuts and routes taps and menus by ID" {
+    handle("update", args: [["w": 106, "h": 68, "vertical": true, "glass": true, "chips": [
+        ["id": "summary", "w": 102, "h": 28, "lead": 2, "y": 2, "text": "Summary", "emoji": "custom", "es": 16, "tw": 55, "tx": 34, "ty": 6, "label": "Summary"],
+        ["id": "add", "w": 28, "h": 28, "lead": 2, "y": 8, "add": true, "plus": "plus", "px": 7, "py": 7, "label": "New shortcut"]
+    ]]])
+    expect(element("chips.root").frame.width == 106 && element("chips.root").frame.height == 68)
+    expect(element("chip.add").frame.y - element("chip.summary").frame.y == 36)
+    expect(element("chip.add").frame.x == element("chip.summary").frame.x)
+    expect(element("chip.emoji.summary").frame.width == 16)
+    tap("chip.add")
+    menu("chip.summary")
+    expectEvent("partTap", args: ["", "add"], count: 1)
+    expectEvent("partMenu", args: ["", "summary"], count: 1)
+}
+
+test "Composer shortcuts stay horizontal and remove stale keyed chips" {
+    handle("update", args: [["w": 108, "h": 34, "vertical": false, "glass": true, "chips": [
+        ["id": "summary", "w": 102, "h": 28, "lead": 2, "y": 3, "text": "Summary", "emoji": "", "tw": 55, "tx": 13, "ty": 6, "label": "Summary", "running": true],
+        ["id": "add", "w": 28, "h": 28, "lead": 8, "y": 3, "add": true, "plus": "plus", "px": 7, "py": 7, "label": "New shortcut"]
+    ]]])
+    expect(element("chips.root").frame.width == 108 && element("chips.root").frame.height == 34)
+    expect(element("chip.add").frame.y == element("chip.summary").frame.y)
+    expect(abs(element("chip.add").frame.x - element("chip.summary").frame.x) >= 36)
+    handle("update", args: [["w": 108, "h": 34, "vertical": false, "glass": true, "chips": [
+        ["id": "add", "w": 28, "h": 28, "lead": 2, "y": 3, "add": true, "plus": "plus", "px": 7, "py": 7, "label": "New shortcut"]
+    ]]])
+    expect(!element("chip.summary").exists && element("chip.add").exists)
+}

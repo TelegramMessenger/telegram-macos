@@ -1,0 +1,6 @@
+component EmojiAmountText(amount) {
+    Text {
+        Span("🤡").emoji("slot")
+        Span("  " + amount)
+    }.font(size: 13).color(.text)
+}

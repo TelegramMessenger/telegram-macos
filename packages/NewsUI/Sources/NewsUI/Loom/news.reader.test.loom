@@ -1,6 +1,7 @@
 test "centers the wide reader and opens a post reached by scrolling" {
-    expect(element("feed0").frame.x == 130)
-    expect(element("feed0").frame.width == 640)
+    expect(state("readerSize").width == 900)
+    expect(element("feed0").frame.x == (900 - wideCardWidth()) / 2)
+    expect(element("feed0").frame.width == wideCardWidth())
     expect(element("feed0").frame.y == 92)
     set(rows: [
         ["key": 1, "kind": "post", "mode": "expanded", "height": 2600, "x": ["nameH": 18, "columnW": 526]],
@@ -14,10 +15,15 @@ test "centers the wide reader and opens a post reached by scrolling" {
     expectCall("newsList.open", args: [28])
 }
 
-test "fits a narrow pane" {
+test "the narrow reader keeps both page insets and aligns the feed with the tabs and search" {
     scenario("narrow")
-    expect(element("feed0").frame.x == 0)
-    expect(element("feed0").frame.width == 380)
+    expect(state("readerSize").width == 380)
+    expect(state("columnWidth") == 600)
+    expect(element("feed0").frame.x == (wideCardWidth() - 600) / 2)
+    expect(element("feed0").frame.width == 380 - (wideCardWidth() - 600))
+    expect(element("feed0").frame.x * 2 + element("feed0").frame.width == 380)
+    expect(element("readerTabs").frame.x == element("feed0").frame.x)
+    expect(element("readerSearch").frame.x + element("readerSearch").frame.width == element("feed0").frame.x + element("feed0").frame.width)
 }
 
 test "shows the list's New posts pill and pull-to-refresh drop inside the card" {
@@ -57,6 +63,7 @@ test "collapses a long post behind Show more and expands it through the feed" {
     set(rows: [
         ["key": 5, "kind": "post", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526, "body": ["source": "news-body:5", "w": 526, "h": 60, "y": 34], "hasMore": true, "moreTitle": "Show more", "moreY": 98, "moreClip": 26]]
     ])
+    expect(element("news_post_native_5").frame.height == 60)
     expect(element("news_post_more_title_5").exists)
     expect(element("news_post_more_title_5").frame.y > element("news_post_body_5").frame.y + 59)
     tap("news_post_more_title_5")
@@ -86,13 +93,31 @@ test "draws the post body as text clipped to the collapsed height and grows it w
     expect(element("news_post_body_text_5").exists)
 }
 
-test "an unfocused or empty search never starts search mode; typing while focused does" {
-    type("readerSearch", "m")
-    expectCall("newsHome.search", args: ["m"])
-    expectCall("newsHome.searchState", args: [true, true], count: 0)
-    set(searchFocused: true, query: "")
+test "typing in the reader search searches in the reader and shows its empty state there" {
     type("readerSearch", "mars")
-    expectCall("newsHome.searchState", args: [true, true])
+    expectCall("newsHome.search", args: ["mars"])
+    expectCall("newsHome.searchState", args: [true, true], count: 0)
+    expect(searchStatus == "loading")
+    set(readerMatches: ["old", 3])
+    handle("change", args: ["readerMatches"])
+    expect(searchStatus == "loading")
+    set(readerMatches: ["mars", 0])
+    handle("change", args: ["readerMatches"])
+    expect(element("readerSearchEmpty").exists)
+    handle("readerQuery", args: ["  mars "])
+    expectCall("newsHome.search", args: ["mars"], count: 1)
+    expect(searchStatus == "empty")
+    set(readerMatches: ["mars", 2])
+    handle("change", args: ["readerMatches"])
+    expect(searchStatus == "posts")
+    set(readerMatches: ["mars", nil])
+    handle("change", args: ["readerMatches"])
+    expect(searchStatus == "failed")
+    handle("clearReaderQuery")
+    set(readerMatches: ["mars", 0])
+    handle("change", args: ["readerMatches"])
+    expect(searchStatus == "idle" && query == "")
+    expect(!element("readerSearchEmpty").exists)
 }
 
 test "a right-to-left drag shrinks the post toward the panel and commits Not interested past the threshold" {
@@ -150,7 +175,7 @@ test "undo plays the hide morph in reverse: the panel scrubs into its post and c
 test "draws a link preview from its parts and opens the anchor under the click" {
     set(rows: [
         ["key": 5, "kind": "post", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526, "hasMore": false, "moreTitle": "Show more", "moreY": 0, "moreClip": 0,
-          "preview": ["parts": [["s": [["text": "Example Domain"]], "x": 10, "y": 6]], "under": [["k": "rb", "i": "webpageBox", "x": 0, "y": 0, "w": 300, "h": 80, "c": "#3478f61a", "r": 4, "bn": "", "bx": 0, "by": 0, "bbw": 3, "bbh": 80]],
+          "preview": ["parts": [["s": [["text": "Example Domain"]], "x": 10, "y": 6]], "under": [["k": "rb", "i": "webpageBox", "x": 0, "y": 0, "w": 300, "h": 80, "c": "#3478f61a", "r": 4, "bar": ["c": "#3478f6ff", "h": 80, "mono": false, "w": 3, "x": 0, "y": 0]]],
                       "over": [], "anchors": [["id": "webpage", "x": 0, "y": 0, "w": 300, "h": 80]], "ox": 0, "oy": 11, "y": 34, "w": 526, "h": 97]]]
     ])
     expect(element("news_post_preview_text_5_0").exists)
@@ -161,7 +186,7 @@ test "draws a link preview from its parts and opens the anchor under the click" 
 test "a paid star chip sends a star through the feed even when reactions are closed" {
     set(rows: [
         ["key": 5, "kind": "post", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526, "hasMore": false, "moreTitle": "Show more", "moreY": 0, "moreClip": 0,
-          "reactions": ["y": 40, "chips": [["id": "s", "count": "12", "chosen": false, "w": 60, "h": 28, "stars": true, "starIcon": "icon.newsReactionStar", "chipBg": "#ffc00033", "chipFg": "#ffc000", "selection": "#ffc000"]],
+          "reactions": ["y": 40, "chips": [["id": "s", "count": "12", "chosen": false, "w": 60, "h": 28, "stars": true, "starIcon": "theme:Icon_Star_Currency", "chipBg": "#ffc00033", "chipFg": "#ffc000", "selection": "#ffc000"]],
                         "canReact": false, "canAdd": false, "add": [], "motion": false]]]
     ])
     tap("news_reaction_5_s")
@@ -201,8 +226,12 @@ test "a tap on a page without rows waits for the host and slides when it reports
     handle("showFeedPage", args: [1, true])
     expect(state("shownPage") == 1)
     expect(state("sliding") == true)
+    advance(199)
+    expect(state("tabChoice") == 1)
+    advance(1)
     expect(state("tabChoice") == nil)
-    advance(500)
+    expectCall("newsHome.selectTab", count: 1)
+    advance(300)
     handle("showFeedPage", args: [0, true])
     expect(state("shownPage") == 0)
     expect(state("sliding") == true)
@@ -212,9 +241,18 @@ test "a quick second tap keeps the latest choice until the host reports it" {
     set(rows1: [["key": 131073, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526]]])
     set(rows: [["key": 1, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526]]])
     select("readerTabs", 1)
+    expectCall("newsHome.selectTab", args: [1], count: 1)
+    advance(50)
     select("readerTabs", 0)
     expect(state("shownPage") == 0)
     handle("showFeedPage", args: [1, true])
+    expect(state("tabChoice") == 0)
+    expect(state("shownPage") == 0)
+    advance(199)
+    expectCall("newsHome.selectTab", count: 1)
+    advance(1)
+    expectCall("newsHome.selectTab", args: [0], count: 1)
+    expectCall("newsHome.selectTab", count: 2)
     expect(state("tabChoice") == 0)
     expect(state("shownPage") == 0)
     handle("showFeedPage", args: [0, true])
@@ -284,4 +322,321 @@ test "a fresh post that is not a landing keeps the lens and gets no landing wave
     ])
     expect(!element("news_post_landing_9").exists)
     expect(element("news_post_fresh_9").exists)
+}
+
+test "a cancelled swipe past one third returns to For You without selecting Added" {
+    set(rows1: [["key": 131073, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526]]])
+    handle("tabSwipe", args: ["began", 0, 0, 0])
+    handle("tabSwipe", args: ["changed", 0.5, -700, -320])
+    expect(swipeX == -320)
+    handle("tabSwipe", args: ["cancelled", 0.5, -700, -320])
+    expectCall("newsHome.selectTab", count: 0)
+    expect(swipeX == 0 && shownPage == 0 && tabChoice == nil && sliding)
+    advance(500)
+    expect(!sliding && !element("readerPage0").disabled)
+    expectCall("newsHome.selectTab", count: 0)
+}
+
+test "cancelling on Added keeps it active and a completed flick still selects For You" {
+    set(feed: 1, reduceMotion: true, rows: [["key": 1, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526]]])
+    handle("showFeedPage", args: [1, false])
+    handle("tabSwipe", args: ["changed", 0.5, 700, 320])
+    handle("tabSwipe", args: ["cancelled", 0.5, 700, 320])
+    expectCall("newsHome.selectTab", count: 0)
+    expect(swipeX == 0 && shownPage == 1 && tabChoice == nil && !sliding)
+    handle("tabSwipe", args: ["changed", 0.05, 700, 32])
+    handle("tabSwipe", args: ["ended", 0.05, 700, 32])
+    expectCall("newsHome.selectTab", args: [0], count: 1)
+    expect(shownPage == 0 && !sliding)
+}
+
+test "feedback panel matches Swift titles, height and actions" {
+    set(rows: [
+        ["key": 71, "kind": "feedback", "phase": "asking", "slim": false, "channelTitle": "Channel", "avatar": "peer:7", "doneChoice": nil],
+        ["key": 72, "kind": "feedback", "phase": "done", "slim": false, "channelTitle": "Channel", "avatar": "peer:7", "doneChoice": "hideChannel"],
+        ["key": 73, "kind": "feedback", "phase": "done", "slim": true, "channelTitle": "Channel", "avatar": "peer:7", "doneChoice": "hideChannel"],
+        ["key": 74, "kind": "feedback", "phase": "done", "slim": false, "channelTitle": "Channel", "avatar": "peer:7", "doneChoice": "fewerLikeThis"],
+        ["key": 75, "kind": "feedback", "phase": "done", "slim": true, "channelTitle": "Channel", "avatar": "peer:7", "doneChoice": "fewerLikeThis"]
+    ])
+    expect(element("news_row_71").frame.height == 138)
+    expect(element("news_feedback_title_71").text == "Post hidden. Tell us more?")
+    expect(element("news_feedback_text_71_hideChannel").text == "Don't show posts from Channel")
+    tap("news_feedback_71_hideChannel")
+    expectCall("newsList.feedback", args: [71, "hideChannel"])
+    expect(element("news_feedback_text_71_fewerLikeThis").text == "Don't show posts like this")
+    tap("news_feedback_71_fewerLikeThis")
+    expectCall("newsList.feedback", args: [71, "fewerLikeThis"])
+    tap("news_feedback_undo_71")
+    expectCall("newsList.feedback", args: [71, "undo"])
+    expect(element("news_row_72").frame.height == 138)
+    expect(element("news_feedback_confirmation_72").text == "You won't see posts from Channel")
+    expect(element("news_row_73").frame.height == 46)
+    expect(element("news_feedback_confirmation_73").text == "You won't see posts from Channel")
+    expect(element("news_row_74").frame.height == 138)
+    expect(element("news_feedback_confirmation_74").text == "You'll see fewer posts like this")
+    expect(element("news_row_75").frame.height == 46)
+    expect(element("news_feedback_confirmation_75").text == "You'll see fewer posts like this")
+}
+
+test "keeps the menu for a linked sidebar post with swipes and Remove from News" {
+    handle("postMenuShow", args: [["expanded": false, "forYou": true, "hasLink": true, "inNews": true, "joined": false, "key": 71, "locked": false, "protected": false, "reader": false, "shareableLink": true, "swipes": true]])
+    expectCall("ui.menu", args: ["postMenu", [
+        ["id": ["displayMode", 71], "image": "theme:NewsExpanded:text", "title": "Expand"],
+        ["id": ["open", 71], "title": "Show in Chat"],
+        ["icon": "menu_forward", "id": ["forward", 71], "title": "Forward"],
+        ["id": ["shareExternally", 71], "title": "Share Outside Telegram…"],
+        ["separator": true],
+        ["id": ["interesting", 71], "image": "theme:msg_emoji_like:text", "title": "Interesting"],
+        ["id": ["notInterested", 71], "image": "theme:msg_emoji_dislike:text", "title": "Not Interested"],
+        ["separator": true],
+        ["icon": "menu_channel", "id": ["openChannel", 71], "title": "Open Channel"],
+        ["icon": "menu_eye_slash", "id": ["hideFromForYou", 71], "title": "Hide Channel from For You"],
+        ["icon": "menu_copy_link", "id": ["copyLink", 71], "title": "Copy Link"],
+        ["separator": true],
+        ["icon": "menu_message", "id": ["addToChats", 71], "title": "Add to Chats"],
+        ["destructive": true, "icon": "menu_delete", "id": ["removeFromNews", 71], "title": "Remove from News"]
+    ]])
+    handle("postMenu", args: [["displayMode", 71]])
+    expectCall("newsList.menuPick", args: [71, "displayMode"])
+    handle("postMenu", args: [["open", 71]])
+    expectCall("newsList.menuPick", args: [71, "open"])
+    handle("postMenu", args: [["forward", 71]])
+    expectCall("newsList.menuPick", args: [71, "forward"])
+    handle("postMenu", args: [["shareExternally", 71]])
+    expectCall("newsList.menuPick", args: [71, "shareExternally"])
+    handle("postMenu", args: [["interesting", 71]])
+    expectCall("newsList.menuPick", args: [71, "interesting"])
+    handle("postMenu", args: [["notInterested", 71]])
+    expectCall("newsList.menuPick", args: [71, "notInterested"])
+    handle("postMenu", args: [["openChannel", 71]])
+    expectCall("newsList.menuPick", args: [71, "openChannel"])
+    handle("postMenu", args: [["hideFromForYou", 71]])
+    expectCall("newsList.menuPick", args: [71, "hideFromForYou"])
+    handle("postMenu", args: [["copyLink", 71]])
+    expectCall("newsList.menuPick", args: [71, "copyLink"])
+    expectCall("ui.toast", args: ["Copied to Clipboard"])
+    handle("postMenu", args: [["addToChats", 71]])
+    expectCall("newsList.join", args: [71, false])
+    handle("postMenu", args: [["removeFromNews", 71]])
+    expectCall("newsList.menuPick", args: [71, "removeFromNews"])
+}
+
+test "keeps the menu for a protected sidebar post without a link" {
+    handle("postMenuShow", args: [["expanded": true, "forYou": false, "hasLink": false, "inNews": false, "joined": false, "key": 72, "locked": false, "protected": true, "reader": false, "shareableLink": false, "swipes": false]])
+    expectCall("ui.menu", args: ["postMenu", [
+        ["id": ["displayMode", 72], "image": "theme:NewsCompact:text", "title": "Collapse"],
+        ["id": ["open", 72], "title": "Show in Chat"],
+        ["separator": true],
+        ["icon": "menu_channel", "id": ["openChannel", 72], "title": "Open Channel"],
+        ["separator": true],
+        ["icon": "menu_message", "id": ["addToChats", 72], "title": "Add to Chats"],
+        ["icon": "menu_add", "id": ["addToNews", 72], "title": "Add to News"]
+    ]])
+    handle("postMenu", args: [["displayMode", 72]])
+    expectCall("newsList.menuPick", args: [72, "displayMode"])
+    handle("postMenu", args: [["open", 72]])
+    expectCall("newsList.menuPick", args: [72, "open"])
+    handle("postMenu", args: [["openChannel", 72]])
+    expectCall("newsList.menuPick", args: [72, "openChannel"])
+    handle("postMenu", args: [["addToChats", 72]])
+    expectCall("newsList.join", args: [72, false])
+    handle("postMenu", args: [["addToNews", 72]])
+    expectCall("newsList.join", args: [72, true])
+}
+
+test "keeps the menu for a locked protected reader post from a joined channel" {
+    handle("postMenuShow", args: [["expanded": true, "forYou": true, "hasLink": true, "inNews": false, "joined": true, "key": 73, "locked": true, "protected": true, "reader": true, "shareableLink": true, "swipes": false]])
+    expectCall("ui.menu", args: ["postMenu", [
+        ["separator": true],
+        ["icon": "menu_channel", "id": ["openChannel", 73], "title": "Open Channel"],
+        ["icon": "menu_eye_slash", "id": ["hideFromForYou", 73], "title": "Hide Channel from For You"],
+        ["icon": "menu_copy_link", "id": ["copyLink", 73], "title": "Copy Link"]
+    ]])
+    handle("postMenu", args: [["openChannel", 73]])
+    expectCall("newsList.menuPick", args: [73, "openChannel"])
+    handle("postMenu", args: [["hideFromForYou", 73]])
+    expectCall("newsList.menuPick", args: [73, "hideFromForYou"])
+    handle("postMenu", args: [["copyLink", 73]])
+    expectCall("newsList.menuPick", args: [73, "copyLink"])
+    expectCall("ui.toast", args: ["Copied to Clipboard"])
+}
+
+test "keeps consecutive measured post and placeholder rows at the same offsets" {
+    set(rows: [
+        ["key": 101, "kind": "post", "mode": "compact", "height": 118, "width": 600, "header": 18, "textPH": 48, "thumb": "", "files": [["name": "report.pdf"]]],
+        ["key": 102, "kind": "post", "mode": "compact", "height": 96, "width": 600, "header": 18, "textPH": 0, "thumb": "testPhoto", "files": []],
+        ["key": 103, "kind": "stub", "height": 126],
+        ["key": 104, "kind": "post", "mode": "expanded", "height": 126, "reader": true, "x": ["nameH": 18, "columnW": 526, "body": ["source": "news-body:104", "w": 526, "h": 60, "y": 26]]]
+    ])
+    expect(element("news_row_101").frame.height == 118)
+    expect(element("news_row_102").frame.height == 96)
+    expect(element("news_row_103").frame.height == 126)
+    expect(element("news_row_104").frame.height == 126)
+    expect(element("news_row_102").frame.y - element("news_row_101").frame.y == 118)
+    expect(element("news_row_103").frame.y - element("news_row_102").frame.y == 96)
+    expect(element("news_row_104").frame.y - element("news_row_103").frame.y == 126)
+}
+
+test "formats compact counts identically to Swift base fixtures" {
+    set(rows: [
+        ["key": 201, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": nil, "forward": true, "forwards": 0, "views": -5, "feedback": false, "liked": false]]],
+        ["key": 202, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": 1, "forward": true, "forwards": 9, "views": 99, "feedback": false, "liked": false]]],
+        ["key": 203, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": 999, "forward": true, "forwards": 1000, "views": 1001, "feedback": false, "liked": false]]],
+        ["key": 204, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": 1050, "forward": true, "forwards": 1100, "views": 1250, "feedback": false, "liked": false]]],
+        ["key": 205, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": 1500, "forward": true, "forwards": 9999, "views": 10000, "feedback": false, "liked": false]]],
+        ["key": 206, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": 10500, "forward": true, "forwards": 99999, "views": 100000, "feedback": false, "liked": false]]],
+        ["key": 207, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": 100500, "forward": true, "forwards": 999999, "views": 1000000, "feedback": false, "liked": false]]],
+        ["key": 208, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": 1200000, "forward": true, "forwards": 1550000, "views": 10000000, "feedback": false, "liked": false]]],
+        ["key": 209, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": 1000000000, "forward": false, "forwards": nil, "views": nil, "feedback": false, "liked": false]]]
+    ])
+    expect(element("news_post_action_comments_201").text == "")
+    expect(element("news_post_action_forward_201").text == "")
+    expect(!element("news_post_action_views_201").exists)
+    expect(element("news_post_action_comments_202").text == "1")
+    expect(element("news_post_action_forward_202").text == "9")
+    expect(element("news_post_action_views_202").text == "99")
+    expect(element("news_post_action_comments_203").text == "999")
+    expect(element("news_post_action_forward_203").text == "1K")
+    expect(element("news_post_action_views_203").text == "1K")
+    expect(element("news_post_action_comments_204").text == "1K")
+    expect(element("news_post_action_forward_204").text == "1.1K")
+    expect(element("news_post_action_views_204").text == "1.2K")
+    expect(element("news_post_action_comments_205").text == "1.5K")
+    expect(element("news_post_action_forward_205").text == "9.9K")
+    expect(element("news_post_action_views_205").text == "10K")
+    expect(element("news_post_action_comments_206").text == "10.5K")
+    expect(element("news_post_action_forward_206").text == "99.9K")
+    expect(element("news_post_action_views_206").text == "100K")
+    expect(element("news_post_action_comments_207").text == "100.5K")
+    expect(element("news_post_action_forward_207").text == "999.9K")
+    expect(element("news_post_action_views_207").text == "1M")
+    expect(element("news_post_action_comments_208").text == "1.2M")
+    expect(element("news_post_action_forward_208").text == "1.5M")
+    expect(element("news_post_action_views_208").text == "10M")
+    expect(element("news_post_action_comments_209").text == "1B")
+}
+
+test "formats post files and durations identically to Swift base fixtures" {
+    set(rows: [
+        ["key": 210, "kind": "post", "mode": "expanded", "height": 540, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "files": ["y": 30, "rows": [
+            ["id": 0, "isVoice": true, "isMusic": false, "duration": 5, "sizeText": "12 KB", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 1, "isVoice": true, "isMusic": false, "duration": 65, "sizeText": "", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 2, "isVoice": true, "isMusic": false, "duration": 3600, "sizeText": "2 MB", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 3, "isVoice": false, "isMusic": true, "duration": 185, "sizeText": "", "fileName": "", "title": "Track", "performer": "Artist", "thumb": "", "progress": -1],
+            ["id": 4, "isVoice": false, "isMusic": true, "duration": 0, "sizeText": "", "fileName": "", "title": "OnlyTitle", "performer": "", "thumb": "", "progress": -1],
+            ["id": 5, "isVoice": false, "isMusic": true, "duration": 42, "sizeText": "", "fileName": "fallback.mp3", "title": "", "performer": "Band", "thumb": "", "progress": -1],
+            ["id": 6, "isVoice": false, "isMusic": true, "duration": 42, "sizeText": "", "fileName": "", "title": "", "performer": "Band", "thumb": "", "progress": -1],
+            ["id": 7, "isVoice": false, "isMusic": false, "duration": 0, "sizeText": "1 MB", "fileName": "report.pdf", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 8, "isVoice": false, "isMusic": false, "duration": 0, "sizeText": "512 bytes", "fileName": "script.swift", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 9, "isVoice": false, "isMusic": false, "duration": 0, "sizeText": "", "fileName": "README", "title": "", "performer": "", "thumb": "", "progress": -1]
+        ]]]],
+        ["key": 211, "kind": "post", "mode": "expanded", "height": 340, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "files": ["y": 30, "rows": [
+            ["id": 0, "isVoice": false, "isMusic": false, "duration": 0, "sizeText": "2 KB", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 1, "isVoice": true, "isMusic": false, "duration": -5, "sizeText": "", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 2, "isVoice": true, "isMusic": false, "duration": 0, "sizeText": "", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 3, "isVoice": true, "isMusic": false, "duration": 59, "sizeText": "", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 4, "isVoice": true, "isMusic": false, "duration": 60, "sizeText": "", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 5, "isVoice": true, "isMusic": false, "duration": 600, "sizeText": "", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
+            ["id": 6, "isVoice": true, "isMusic": false, "duration": 3661, "sizeText": "", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1]
+        ]]]]
+    ])
+    expect(element("news_post_file_210_0").text == "🎙 Voice message 0:05 · 12 KB")
+    expect(element("news_post_file_210_1").text == "🎙 Voice message 1:05")
+    expect(element("news_post_file_210_2").text == "🎙 Voice message 60:00 · 2 MB")
+    expect(element("news_post_file_210_3").text == "♫ Track Artist · 3:05")
+    expect(element("news_post_file_210_4").text == "♫ OnlyTitle")
+    expect(element("news_post_file_210_5").text == "♫ fallback.mp3 Band · 0:42")
+    expect(element("news_post_file_210_6").text == "♫ File Band · 0:42")
+    expect(element("news_post_file_210_7").text == "PDF report.pdf 1 MB")
+    expect(element("news_post_file_210_8").text == "SWIF script.swift 512 bytes")
+    expect(element("news_post_file_210_9").text == "FILE README")
+    expect(element("news_post_file_211_0").text == "FILE File 2 KB")
+    expect(element("news_post_file_211_1").text == "🎙 Voice message 0:00")
+    expect(element("news_post_file_211_2").text == "🎙 Voice message 0:00")
+    expect(element("news_post_file_211_3").text == "🎙 Voice message 0:59")
+    expect(element("news_post_file_211_4").text == "🎙 Voice message 1:00")
+    expect(element("news_post_file_211_5").text == "🎙 Voice message 10:00")
+    expect(element("news_post_file_211_6").text == "🎙 Voice message 61:01")
+}
+
+test "derives status badges and interests header from raw fields" {
+    set(rows: [
+        ["key": 220, "kind": "post", "mode": "compact", "height": 76, "width": 600, "header": 18, "name": "Alpha", "time": "1m", "statusEmoji": 42, "statusW": 16, "statusH": 16, "active": false, "thumb": "", "files": []],
+        ["key": 221, "kind": "post", "mode": "compact", "height": 76, "width": 600, "header": 18, "name": "Beta", "time": "2m", "statusKind": "verified", "statusW": 16, "statusH": 16, "active": true, "thumb": "", "files": []],
+        ["key": 222, "kind": "post", "mode": "compact", "height": 76, "width": 600, "header": 18, "name": "Gamma", "time": "3m", "statusW": 0, "statusH": 0, "active": false, "thumb": "", "files": []],
+        ["key": 223, "kind": "interests", "acknowledged": false, "header": 18, "chips": []],
+        ["key": 224, "kind": "interests", "acknowledged": true, "header": 18, "chips": []]
+    ])
+    expect(element("news_post_status_220").exists)
+    expect(element("news_post_status_221").exists)
+    expect(!element("news_post_status_222").exists)
+    expect(element("news_interests_title_223").text != "")
+    expect(element("news_interests_title_224").text != "")
+    expect(element("news_interests_title_223").text != element("news_interests_title_224").text)
+}
+
+test "formats relative post times identically to Swift base fixtures" {
+    set(now: 1764000000, rows: [
+        ["key": 230, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1764000010, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 231, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1764000000, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 232, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999999, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 233, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999995, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 234, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999941, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 235, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999940, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 236, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999881, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 237, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999880, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 238, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763996401, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 239, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763996400, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 240, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763992800, "dateText": "Nov 24", "thumb": "", "files": []],
+        ["key": 241, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763913601, "dateText": "Nov 23", "thumb": "", "files": []],
+        ["key": 242, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763913600, "dateText": "Nov 23", "thumb": "", "files": []],
+        ["key": 243, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763827200, "dateText": "Nov 22", "thumb": "", "files": []],
+        ["key": 244, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763481600, "dateText": "Nov 18", "thumb": "", "files": []],
+        ["key": 245, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763395201, "dateText": "Nov 17", "thumb": "", "files": []],
+        ["key": 246, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763395200, "dateText": "Nov 17", "thumb": "", "files": []]
+    ])
+    expect(element("news_post_time_230").text == "now")
+    expect(element("news_post_time_231").text == "now")
+    expect(element("news_post_time_232").text == "1s")
+    expect(element("news_post_time_233").text == "5s")
+    expect(element("news_post_time_234").text == "59s")
+    expect(element("news_post_time_235").text == "1m")
+    expect(element("news_post_time_236").text == "1m")
+    expect(element("news_post_time_237").text == "2m")
+    expect(element("news_post_time_238").text == "59m")
+    expect(element("news_post_time_239").text == "1h")
+    expect(element("news_post_time_240").text == "2h")
+    expect(element("news_post_time_241").text == "23h")
+    expect(element("news_post_time_242").text == "1d")
+    expect(element("news_post_time_243").text == "2d")
+    expect(element("news_post_time_244").text == "6d")
+    expect(element("news_post_time_245").text == "6d")
+    expect(element("news_post_time_246").text == "Nov 17")
+}
+
+test "Pending join ignores repeated menu choices" {
+    scenario("pending")
+    handle("postMenu", args: [["addToChats", 74]])
+    expectCall("newsList.join", count: 0)
+}
+
+test "a failed reader search replaces the empty result description" {
+    type("readerSearch", "  Mars  ")
+    expectCall("newsHome.search", args: ["Mars"])
+    set(readerMatches: ["Mars", 0])
+    handle("change", args: ["readerMatches"])
+    expect(contains(element("readerSearchDescription").text, "\"Mars\""))
+    set(readerMatches: ["Mars", nil])
+    handle("change", args: ["readerMatches"])
+    expect(!element("readerSearchDescription").exists)
+    expect(element("readerSearchStatus").text == "Couldn't load posts")
+}
+
+test "the page slide timer follows its configured duration" {
+    set(slideDuration: 0.6)
+    handle("showFeedPage", args: [1, true])
+    advance(500)
+    expect(state("sliding") == true)
+    advance(210)
+    expect(state("sliding") == false)
 }

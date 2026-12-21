@@ -1,0 +1,24 @@
+test "caption keeps native link and selection actions without duplicate translation" {
+    handle("caption", args: [["selectionOnly": true]])
+    expect(items == [["custom": "text"], ["custom": "translate"]])
+    handle("caption", args: [["selectionOnly": false]])
+    expect(items == [["custom": "text"]])
+}
+
+test "story page actions precede archive" {
+    handle("stories", args: [nil])
+    expect(items == [["custom": "page"], ["separator": true], ["id": "archive", "title": "Archive", "icon": "menu_archive"]])
+}
+
+test "media uses current page actions then falls back to selection on tabs that select messages" {
+    handle("media", args: [["hasPageItems": true, "mode": 1]])
+    expect(items == [["separator": true], ["custom": "page"]])
+    handle("media", args: [["hasPageItems": true, "mode": -6]])
+    expect(items == [["separator": true], ["custom": "page"]])
+    handle("media", args: [["hasPageItems": false, "mode": 1]])
+    expect(items == [["id": "select", "title": "Edit", "icon": "menu_edit"]])
+    handle("media", args: [["hasPageItems": false, "mode": -6]])
+    expect(items == [])
+    handle("media", args: [["hasPageItems": false, "mode": nil]])
+    expect(items == [])
+}

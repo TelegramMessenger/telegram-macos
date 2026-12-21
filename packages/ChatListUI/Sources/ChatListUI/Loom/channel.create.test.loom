@@ -1,0 +1,45 @@
+test "create needs a name" {
+    set(name: "")
+    handle("done")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("peers.createChannel", count: 0)
+}
+
+test "create sends the name and description once" {
+    handle("done")
+    handle("done")
+    expectCall("peers.createChannel", args: ["Design News", "Daily links about interface design.", ""], count: 1)
+}
+
+test "a required username must be available" {
+    scenario("usernameTaken")
+    handle("done")
+    expectCall("ui.shake", args: ["username"], count: 1)
+}
+
+test "revoking a link frees the slot" {
+    scenario("revoke")
+    set(revoking: "")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    expectCall("peers.revokePublicName", args: ["500"], count: 1)
+    handle("revokeFinished", args: [true])
+    expect(element("username").exists)
+    expect(!element("500").exists)
+}
+
+test "revocable channels are newest first and show their link" {
+    scenario("revoke")
+    expect(revocableChannels()[0].id == "500" && revocableChannels()[1].id == "501" && revocableChannels()[2].id == "502")
+    expect(revocableChannels()[0].status == "t.me/designweekly")
+    set(options: [...options, "channels": [["id": "9", "title": "No Link", "created": 1]]])
+    expect(revocableChannels()[0].status == "t.me/unknown")
+}
+
+test "short usernames are not validated" {
+    scenario("username")
+    set(username: "abcd")
+    expectCall("peers.checkPublicName", args: [""])
+    set(username: "abcde")
+    expectCall("peers.checkPublicName", args: ["abcde"])
+}

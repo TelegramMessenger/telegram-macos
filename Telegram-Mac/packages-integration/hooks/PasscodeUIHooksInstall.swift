@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation
 import SwiftSignalKit
-import PasscodeUI
+import FeatureScreensUI
 import PasscodeCore
 import WalletContext
 import BuildConfig

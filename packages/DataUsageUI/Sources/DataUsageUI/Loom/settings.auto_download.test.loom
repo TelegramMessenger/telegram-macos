@@ -1,0 +1,22 @@
+test "switches reach the library" {
+    scenario("video")
+    tap("privateChats")
+    expectCall("autoDownload.toggle", args: ["video", "privateChats"], count: 1)
+    tap("channels")
+    expectCall("autoDownload.toggle", args: ["video", "channels"], count: 1)
+    tap("preload")
+    expectCall("autoDownload.setPreload", args: [false], count: 1)
+    expect(element("size").exists)
+}
+test "the size section needs a file size" {
+    expect(!element("size").exists)
+}
+
+test "size writes use bytes and reject out-of-bounds steps" {
+    scenario("files")
+    handle("select", args: ["size", 1])
+    handle("select", args: ["size", -1])
+    handle("select", args: ["size", 9])
+    expectCall("autoDownload.setSize", args: ["file", 5242880], count: 1)
+    expectCall("autoDownload.setSize", count: 1)
+}

@@ -1,15 +1,15 @@
+import Foundation
 import CoreGraphics
 import CoreVideo
 import IOSurface
 import DocumentXPC
+import BoundedMemory
 
 enum DocumentSurfaceImage {
     @available(macOS 10.15, *)
     static func makePixelBuffer(_ surface: IOSurface) -> CVPixelBuffer? {
         guard DocumentLimits.validSurface(surface), surface.pixelFormat == kCVPixelFormatType_32RGBA || surface.pixelFormat == kCVPixelFormatType_32BGRA else { return nil }
-        var result: Unmanaged<CVPixelBuffer>?
-        let status = CVPixelBufferCreateWithIOSurface(kCFAllocatorDefault, surface, nil, &result)
-        guard let buffer = result?.takeRetainedValue(), status == kCVReturnSuccess,
+        guard let buffer = SurfaceBytes.pixelBuffer(surface),
               CVPixelBufferGetWidth(buffer) == surface.width, CVPixelBufferGetHeight(buffer) == surface.height,
               CVPixelBufferGetBytesPerRow(buffer) == surface.bytesPerRow, CVPixelBufferGetPixelFormatType(buffer) == surface.pixelFormat else { return nil }
         CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, CGColorSpaceCreateDeviceRGB(), .shouldPropagate)
@@ -17,22 +17,20 @@ enum DocumentSurfaceImage {
         return buffer
     }
 
-    static func make(_ surface: IOSurface) -> CGImage? {
-        guard DocumentLimits.validSurface(surface) else { return nil }
-        return make(owner: surface, bytes: surface.baseAddress, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, allocationSize: surface.allocationSize, bgra: surface.pixelFormat == 0x42475241)
+    static func make(_ surface: IOSurface, colorSpace: CGColorSpace = CGColorSpaceCreateDeviceRGB()) -> CGImage? {
+        guard DocumentLimits.validSurface(surface), let provider = SurfaceBytes.dataProvider(surface, count: surface.bytesPerRow * surface.height) else { return nil }
+        return make(provider: provider, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, bgra: surface.pixelFormat == 0x42475241, colorSpace: colorSpace)
     }
 
-    static func make(_ surface: IOSurface, colorSpace: CGColorSpace) -> CGImage? {
-        guard DocumentLimits.validSurface(surface) else { return nil }
-        return make(owner: surface, bytes: surface.baseAddress, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, allocationSize: surface.allocationSize, bgra: surface.pixelFormat == 0x42475241, colorSpace: colorSpace)
+    static func make(pixels: NSData, offset: Int = 0, width: Int, height: Int, bytesPerRow: Int, bgra: Bool = false, colorSpace: CGColorSpace = CGColorSpaceCreateDeviceRGB()) -> CGImage? {
+        guard DocumentLimits.validPixels(width: width, height: height, bytesPerRow: bytesPerRow),
+              offset >= 0, offset <= pixels.length, bytesPerRow * height <= pixels.length - offset else { return nil }
+        let data = Data(referencing: pixels)
+        guard let provider = CGDataProvider(data: data[offset ..< offset + bytesPerRow * height] as CFData) else { return nil }
+        return make(provider: provider, width: width, height: height, bytesPerRow: bytesPerRow, bgra: bgra, colorSpace: colorSpace)
     }
 
-    static func make(owner: AnyObject, bytes: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int, allocationSize: Int, bgra: Bool = false, colorSpace: CGColorSpace = CGColorSpaceCreateDeviceRGB()) -> CGImage? {
-        guard DocumentLimits.validPixels(width: width, height: height, bytesPerRow: bytesPerRow), allocationSize >= bytesPerRow * height, allocationSize <= DocumentLimits.maximumPixelBytes else { return nil }
-        let retained = Unmanaged.passRetained(owner)
-        guard let provider = CGDataProvider(dataInfo: retained.toOpaque(), data: bytes, size: bytesPerRow * height, releaseData: { info, _, _ in
-            if let info { Unmanaged<AnyObject>.fromOpaque(info).release() }
-        }) else { retained.release(); return nil }
+    private static func make(provider: CGDataProvider, width: Int, height: Int, bytesPerRow: Int, bgra: Bool, colorSpace: CGColorSpace) -> CGImage? {
         let info = bgra ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }

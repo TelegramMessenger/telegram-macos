@@ -1,0 +1,15 @@
+import LoomCore
+import LoomUI
+import SwiftSignalKit
+
+extension LoomCall {
+    public var ownerScreen: LoomScreenController? {
+        (origin as? LoomView).flatMap { LoomScreenController.owner(of: $0) }
+    }
+
+    public func complete<T, E>(_ signal: Signal<T, E>, value: @escaping (T) -> Value = { _ in .null }, error: @escaping (E) -> Value = { _ in .string("failed") }) {
+        waiveTimeout()
+        let disposable = (signal |> deliverOnMainQueue).start(next: { reply(value($0)) }, error: { fail(error($0)) }, completed: { reply(.null) })
+        onCancel { disposable.dispose() }
+    }
+}

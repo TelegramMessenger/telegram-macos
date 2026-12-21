@@ -1,0 +1,55 @@
+meta analytics = "passcode.lock"
+
+import ui
+
+state recovery = nil
+state smoothText = false
+
+func recoveryText(reason) =
+    reason == "waiting" ? l10n("DeviceKeyRecovery.Waiting") + "\n\n" + l10n("DeviceKeyRecovery.AutomaticContinuation") :
+    reason == "opening" ? l10n("ColdStart.Recovery.Opening") :
+    reason == "diskUnavailable" ? l10n("ColdStart.ShareExtension.DiskUnavailable") :
+    reason == "dataUnavailable" ? l10n("ColdStart.ShareExtension.DataUnavailable") :
+    l10n("ColdStart.Recovery.NotReady")
+
+func offersRetry(reason) = reason != "opening" && reason != "dataUnavailable"
+
+on rejected() {
+    ui.shakeWhole("passcodeField")
+}
+
+ZStack(alignment: .topLeading) {
+    VStack(spacing: 0, alignment: .center) {
+        Media("shareExtension:passcodeAnimation").frame(width: 150, height: 150).id("animation")
+        if recovery == nil {
+            HStack(spacing: 10, alignment: .top) {
+                ZStack(alignment: .leading) {
+                    FieldInput(placeholder: l10n("ShareExtension.Passcode.Placeholder"), size: 13).secure(true).secretField("share.passcode")
+                        .fillWidth().offset(y: -2).id("passcode")
+                        .accessibility(l10n("ShareExtension.Passcode.Placeholder"))
+                }.padding(h: 10).frame(height: 34).fillWidth().grow().background(.surface).cornerRadius(17).id("passcodeField")
+                Button {
+                    Image("icon.passcodeLogin")
+                }.spacing(0).justify(.center).frame(width: 26, height: 26).background(.accentIcon).cornerRadius(13)
+                    .pressScale(1.03).pressOpacity(1).margin(top: 4).id("unlock")
+                    .accessibility(l10n("VoiceOver.Common.Unlock"))
+                    .onTap { emit("unlock") }
+            }.padding(leading: 40, trailing: 44).margin(top: 20).fillWidth()
+        } else {
+            Text(recoveryText(recovery)).font(size: 13).smoothFonts(smoothText).color(.text).textAlign(.center)
+                .padding(h: 30).margin(top: 10).id("recovery")
+            if offersRetry(recovery) {
+                Button {
+                    Text(l10n("ColdStart.PasslockController.TryAgain")).font(size: 13, weight: .medium).color(.accentText).lineLimit(1)
+                }.spacing(0).justify(.center).padding(h: 7).frame(height: 30).background(.accent).cornerRadius(15)
+                    .pressScale(1.03).pressOpacity(1).margin(top: 10).id("retry")
+                    .onTap { emit("retry") }
+            }
+        }
+    }.padding(top: 90).fillWidth()
+
+    ImageButton(image: "icon.modalClose", width: 30, height: 30, scale: 1.03)
+        .margin(top: 10, leading: 10).id("cancel")
+        .accessibility(l10n("VoiceOver.Common.Close"))
+        .onTap { emit("cancel") }
+}.fillWidth().fillHeight().background(.card)

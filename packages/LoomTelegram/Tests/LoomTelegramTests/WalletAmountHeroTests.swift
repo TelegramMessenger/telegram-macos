@@ -16,23 +16,18 @@ final class WalletAmountHeroTests: XCTestCase {
         ])
     }
 
-    private func screen(_ result: Value) throws -> (LoomRuntime, [[Value]]) {
+    private func screen(_ result: Value) throws -> LoomRuntime {
         let source = """
-        import walletAmount
-        state fields = ["amount": "12345000000"]
-        Screen { WalletAmountHero(hero: walletAmount.hero(fields, 360, ["GRAM", "USDT", "Processing", "Failed"]), width: 360) }
+        state hero = [:]
+        Screen { WalletAmountHero(hero: hero, width: 360) }
         """
         let libraries = LoomTelegramLibraries.registry()
-        var calls: [[Value]] = []
-        libraries.implement("walletAmount.hero") { args in
-            calls.append(args)
-            return result
-        }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        runtime.set("hero", result)
         _ = runtime.flush()
         LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 360, height: 800))
-        return (runtime, calls)
+        return runtime
     }
 
     private func all(_ runtime: LoomRuntime, _ kind: NodeKind) -> [Element] {
@@ -53,13 +48,12 @@ final class WalletAmountHeroTests: XCTestCase {
     }
 
     func testDiamondHeroAmountAndFiatLine() throws {
-        let (runtime, calls) = try screen(measured(hero: "diamond", pending: false, fiat: "$36.66", status: ""))
-        XCTAssertEqual(calls.count, 1)
-        XCTAssertEqual(calls.first?[1], .int(360))
-        XCTAssertEqual(calls.first?[2], .list([.string("GRAM"), .string("USDT"), .string("Processing"), .string("Failed")]))
+        let runtime = try screen(measured(hero: "diamond", pending: false, fiat: "$36.66", status: ""))
         let media = all(runtime, .media)
         XCTAssertEqual(media.map(\.style.image), ["walletAmount.diamond"])
         XCTAssertEqual(media.first?.style.opacity, 1)
+        guard case let .record(playback)? = media.first?.style.playback else { return XCTFail("the hero states its diamond's width") }
+        XCTAssertEqual(try XCTUnwrap(playback["width"]?.asDouble), 110.0 * 78 / 118, accuracy: 0.0001)
         let texts = all(runtime, .text)
         let amount = try XCTUnwrap(texts.first { $0.style.spans != .null })
         XCTAssertEqual(LoomSpans.plainText(amount.style.spans), "+12.345 GRAM")
@@ -76,7 +70,7 @@ final class WalletAmountHeroTests: XCTestCase {
     }
 
     func testPendingDimsTheHeroShimmersTheAmountAndShowsTheStatus() throws {
-        let (runtime, _) = try screen(measured(hero: "diamond", pending: true, fiat: "—", status: "Processing"))
+        let runtime = try screen(measured(hero: "diamond", pending: true, fiat: "—", status: "Processing"))
         XCTAssertEqual(all(runtime, .media).first?.style.opacity, 0.5)
         let texts = all(runtime, .text)
         let amount = try XCTUnwrap(texts.first { $0.style.spans != .null })
@@ -90,16 +84,17 @@ final class WalletAmountHeroTests: XCTestCase {
     }
 
     func testLongAmountUsesItsFittedFontForTheLineMetrics() throws {
-        let (runtime, _) = try screen(measured(hero: "diamond", pending: false, fiat: "", status: "", integral: 36))
+        let runtime = try screen(measured(hero: "diamond", pending: false, fiat: "", status: "", integral: 36))
         let amount = try XCTUnwrap(all(runtime, .text).first { $0.style.spans != .null })
         XCTAssertEqual(amount.effectiveFont.size, 36)
     }
 
     func testUsdtImageAndNoHero() throws {
-        let (usdt, _) = try screen(measured(hero: "usdt", pending: false, fiat: "", status: ""))
+        let usdt = try screen(measured(hero: "usdt", pending: false, fiat: "", status: ""))
         XCTAssertTrue(all(usdt, .media).isEmpty)
-        XCTAssertEqual(all(usdt, .image).map(\.style.image), ["walletAmount:usdt"])
-        let (plain, _) = try screen(measured(hero: "", pending: false, fiat: "", status: ""))
+        XCTAssertEqual(all(usdt, .image).map(\.style.image), ["Wallet_TransactionUsdtLarge"])
+        XCTAssertEqual(all(usdt, .image).map(\.style.originalColors), [true])
+        let plain = try screen(measured(hero: "", pending: false, fiat: "", status: ""))
         XCTAssertTrue(all(plain, .media).isEmpty && all(plain, .image).isEmpty)
         let amount = try XCTUnwrap(all(plain, .text).first { $0.style.spans != .null })
         XCTAssertEqual(absolute(amount).minY, 16)
@@ -107,15 +102,14 @@ final class WalletAmountHeroTests: XCTestCase {
 
     func testIntroRollsTheAmountAndTheFiatFromOneClock() throws {
         let source = """
-        import walletAmount
+        state hero = [:]
         state intro = ["phase": "pending", "at": 0, "pace": 1]
-        Screen { WalletAmountHero(hero: walletAmount.hero(["amount": "1"], 360, []), width: 360, intro: intro) }
+        Screen { WalletAmountHero(hero: hero, width: 360, intro: intro) }
         """
         let libraries = LoomTelegramLibraries.registry()
-        let result = measured(hero: "diamond", pending: false, fiat: "$36.66", status: "")
-        libraries.implement("walletAmount.hero") { _ in result }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        runtime.set("hero", measured(hero: "diamond", pending: false, fiat: "$36.66", status: ""))
         _ = runtime.flush()
         func rolls() -> [String: LoomRecord] {
             var out: [String: LoomRecord] = [:]
@@ -138,7 +132,7 @@ final class WalletAmountHeroTests: XCTestCase {
         XCTAssertEqual(fiat["duration"]?.asDouble ?? 0, 0.185, accuracy: 1e-9)
     }
 
-    func testDetailsTableHidesThenScramblesAddressesDuringTheIntro() throws {
+    func testDetailsTableHidesAddressesUntilTheReveal() throws {
         let source = """
         import walletDetails
         state intro = ["phase": "pending", "tick": 0, "reveal": 0]
@@ -151,11 +145,6 @@ final class WalletAmountHeroTests: XCTestCase {
             "showAction": .bool(false), "height": .int(70), "valueMax": .int(180), "placeholderY": .int(11), "spans": .list([.record(["text": .string("AAAA")])]),
         ])
         libraries.implement("walletDetails.table") { _ in .record(["column": .int(80), "spoken": .string(""), "rows": .list([row])]) }
-        var scrambles: [[Value]] = []
-        libraries.implement("walletDetails.scramble") { args in
-            scrambles.append(args)
-            return .list([.record(["text": .string("xyzA"), "color": .string("text@0.35")])])
-        }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
         _ = runtime.flush()
@@ -165,12 +154,9 @@ final class WalletAmountHeroTests: XCTestCase {
             return found
         }
         XCTAssertEqual(address()?.style.opacity, 0)
-        XCTAssertTrue(scrambles.isEmpty)
         runtime.set("intro", .record(["phase": .string("reveal"), "tick": .int(3), "reveal": .double(0.5)]))
         _ = runtime.flush()
         XCTAssertEqual(address()?.style.opacity, 1)
-        XCTAssertEqual(address().map { LoomSpans.plainText($0.style.spans) }, "xyzA")
-        XCTAssertEqual(scrambles.last, [.list([.record(["text": .string("AAAA")])]), .int(3), .double(0.5)])
         runtime.set("intro", .record(["phase": .string(""), "tick": .int(3), "reveal": .double(2)]))
         _ = runtime.flush()
         XCTAssertEqual(address().map { LoomSpans.plainText($0.style.spans) }, "AAAA")

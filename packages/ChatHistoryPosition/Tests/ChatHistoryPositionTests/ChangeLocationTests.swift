@@ -2,82 +2,42 @@ import XCTest
 import ChatHistoryPosition
 
 final class ChangeLocationTests: XCTestCase {
-    func testEndKeepsTheDistanceFromTheTop() {
-        let location = ChangeLocation.end
-        XCTAssertEqual(location.map(pointPx: 0, oldHeightPx: 100, newHeightPx: 150), 0)
-        XCTAssertEqual(location.map(pointPx: 30, oldHeightPx: 100, newHeightPx: 150), 30)
-        XCTAssertEqual(location.map(pointPx: 100, oldHeightPx: 100, newHeightPx: 150), 100)
-        XCTAssertEqual(location.map(pointPx: 30, oldHeightPx: 100, newHeightPx: 60), 30)
-        XCTAssertEqual(location.map(pointPx: 80, oldHeightPx: 100, newHeightPx: 60), 60)
-        XCTAssertEqual(location.map(pointPx: 100, oldHeightPx: 100, newHeightPx: 0), 0)
+    private func assertMapping(_ location: ChangeLocation, oldHeight: Px = 100, newHeight: Px, _ cases: [(Px, Px)],
+                               file: StaticString = #filePath, line: UInt = #line) {
+        for (point, expected) in cases {
+            XCTAssertEqual(location.map(pointPx: point, oldHeightPx: oldHeight, newHeightPx: newHeight), expected, file: file, line: line)
+        }
     }
 
-    func testStartKeepsTheDistanceFromTheBottom() {
-        let location = ChangeLocation.start
-        XCTAssertEqual(location.map(pointPx: 30, oldHeightPx: 100, newHeightPx: 150), 80)
-        XCTAssertEqual(location.map(pointPx: 0, oldHeightPx: 100, newHeightPx: 150), 50)
-        XCTAssertEqual(location.map(pointPx: 100, oldHeightPx: 100, newHeightPx: 150), 150)
-        XCTAssertEqual(location.map(pointPx: 80, oldHeightPx: 100, newHeightPx: 60), 40)
-        XCTAssertEqual(location.map(pointPx: 30, oldHeightPx: 100, newHeightPx: 60), 0)
-        XCTAssertEqual(location.map(pointPx: 100, oldHeightPx: 100, newHeightPx: 60), 60)
-    }
-
-    func testAtSplitsPointsAboveAndBelow() {
-        let location = ChangeLocation.at(40)
-        XCTAssertEqual(location.map(pointPx: 10, oldHeightPx: 100, newHeightPx: 130), 10)
-        XCTAssertEqual(location.map(pointPx: 39, oldHeightPx: 100, newHeightPx: 130), 39)
-        XCTAssertEqual(location.map(pointPx: 40, oldHeightPx: 100, newHeightPx: 130), 70)
-        XCTAssertEqual(location.map(pointPx: 90, oldHeightPx: 100, newHeightPx: 130), 120)
-        XCTAssertEqual(location.map(pointPx: 100, oldHeightPx: 100, newHeightPx: 130), 130)
-        XCTAssertEqual(ChangeLocation.at(0).map(pointPx: 0, oldHeightPx: 100, newHeightPx: 130), 30)
-        XCTAssertEqual(ChangeLocation.at(100).map(pointPx: 99, oldHeightPx: 100, newHeightPx: 130), 99)
-    }
-
-    func testAtShrinkClampsPointsInsideTheRemovedSpan() {
-        let location = ChangeLocation.at(40)
-        XCTAssertEqual(location.map(pointPx: 10, oldHeightPx: 100, newHeightPx: 70), 10)
-        XCTAssertEqual(location.map(pointPx: 40, oldHeightPx: 100, newHeightPx: 70), 40)
-        XCTAssertEqual(location.map(pointPx: 55, oldHeightPx: 100, newHeightPx: 70), 40)
-        XCTAssertEqual(location.map(pointPx: 69, oldHeightPx: 100, newHeightPx: 70), 40)
-        XCTAssertEqual(location.map(pointPx: 70, oldHeightPx: 100, newHeightPx: 70), 40)
-        XCTAssertEqual(location.map(pointPx: 90, oldHeightPx: 100, newHeightPx: 70), 60)
-        XCTAssertEqual(location.map(pointPx: 100, oldHeightPx: 100, newHeightPx: 70), 70)
-        XCTAssertEqual(ChangeLocation.at(80).map(pointPx: 90, oldHeightPx: 100, newHeightPx: 50), 50)
-    }
-
-    func testWholeClampsToTheNewHeight() {
-        let location = ChangeLocation.whole
-        XCTAssertEqual(location.map(pointPx: 30, oldHeightPx: 100, newHeightPx: 60), 30)
-        XCTAssertEqual(location.map(pointPx: 80, oldHeightPx: 100, newHeightPx: 60), 60)
-        XCTAssertEqual(location.map(pointPx: 80, oldHeightPx: 100, newHeightPx: 150), 80)
-        XCTAssertEqual(location.map(pointPx: 100, oldHeightPx: 100, newHeightPx: 150), 100)
-        XCTAssertEqual(location.map(pointPx: 50, oldHeightPx: 100, newHeightPx: 0), 0)
-    }
-
-    func testReflowKeepsTheFractionToTheNearestPixel() {
-        let location = ChangeLocation.reflow
-        XCTAssertEqual(location.map(pointPx: 10, oldHeightPx: 100, newHeightPx: 150), 15)
-        XCTAssertEqual(location.map(pointPx: 33, oldHeightPx: 100, newHeightPx: 150), 50)
-        XCTAssertEqual(location.map(pointPx: 67, oldHeightPx: 100, newHeightPx: 150), 101)
-        XCTAssertEqual(location.map(pointPx: 100, oldHeightPx: 100, newHeightPx: 150), 150)
-        XCTAssertEqual(location.map(pointPx: 33, oldHeightPx: 100, newHeightPx: 70), 23)
-        XCTAssertEqual(location.map(pointPx: 50, oldHeightPx: 100, newHeightPx: 70), 35)
-        XCTAssertEqual(location.map(pointPx: 1, oldHeightPx: 3, newHeightPx: 2), 1)
-        XCTAssertEqual(location.map(pointPx: 1, oldHeightPx: 3, newHeightPx: 1), 0)
-        XCTAssertEqual(location.map(pointPx: 0, oldHeightPx: 100, newHeightPx: 150), 0)
-        XCTAssertEqual(location.map(pointPx: 20, oldHeightPx: 0, newHeightPx: 150), 0)
+    func testChangeLocationMappings() {
+        assertMapping(.end, newHeight: 150, [(0, 0), (30, 30), (100, 100)])
+        assertMapping(.end, newHeight: 60, [(30, 30), (80, 60)])
+        assertMapping(.end, newHeight: 0, [(100, 0)])
+        assertMapping(.start, newHeight: 150, [(30, 80), (0, 50), (100, 150)])
+        assertMapping(.start, newHeight: 60, [(80, 40), (30, 0), (100, 60)])
+        assertMapping(.at(40), newHeight: 130, [(10, 10), (39, 39), (40, 70), (90, 120), (100, 130)])
+        assertMapping(.at(0), newHeight: 130, [(0, 30)])
+        assertMapping(.at(100), newHeight: 130, [(99, 99)])
+        assertMapping(.at(-50), newHeight: 110, [(-20, 0)])
+        assertMapping(.at(40), newHeight: 70, [(10, 10), (40, 40), (55, 40), (69, 40), (70, 40), (90, 60), (100, 70)])
+        assertMapping(.at(80), newHeight: 50, [(90, 50)])
+        assertMapping(.whole, newHeight: 60, [(30, 30), (80, 60)])
+        assertMapping(.whole, newHeight: 150, [(80, 80), (100, 100)])
+        assertMapping(.whole, newHeight: 0, [(50, 0)])
+        assertMapping(.reflow, newHeight: 150, [(10, 15), (33, 50), (67, 101), (100, 150), (0, 0)])
+        assertMapping(.reflow, newHeight: 70, [(33, 23), (50, 35)])
+        assertMapping(.reflow, oldHeight: 3, newHeight: 2, [(1, 1)])
+        assertMapping(.reflow, oldHeight: 3, newHeight: 1, [(1, 0)])
+        assertMapping(.reflow, oldHeight: 0, newHeight: 150, [(20, 0)])
     }
 
     func testRegroupMapsIntoTheMergedRow() {
-        let memberHeights: [Px] = [100, 50, 80]
-        let runHeight = memberHeights.reduce(0, +)
-        let secondMemberOffset: Px = 100
-        let thirdMemberOffset: Px = 150
-        XCTAssertEqual(ChangeLocation.end.mapIntoRegroup(memberOffsetPx: secondMemberOffset, pointPx: 20, runHeightPx: runHeight, newHeightPx: 260), 120)
-        XCTAssertEqual(ChangeLocation.start.mapIntoRegroup(memberOffsetPx: secondMemberOffset, pointPx: 20, runHeightPx: runHeight, newHeightPx: 260), 150)
-        XCTAssertEqual(ChangeLocation.whole.mapIntoRegroup(memberOffsetPx: thirdMemberOffset, pointPx: 70, runHeightPx: runHeight, newHeightPx: 200), 200)
-        XCTAssertEqual(ChangeLocation.reflow.mapIntoRegroup(memberOffsetPx: secondMemberOffset, pointPx: 20, runHeightPx: runHeight, newHeightPx: 460), 240)
-        XCTAssertEqual(ChangeLocation.at(100).mapIntoRegroup(memberOffsetPx: 0, pointPx: 20, runHeightPx: runHeight, newHeightPx: 260), 20)
-        XCTAssertEqual(ChangeLocation.at(100).mapIntoRegroup(memberOffsetPx: thirdMemberOffset, pointPx: 10, runHeightPx: runHeight, newHeightPx: 260), 190)
+        let cases: [(ChangeLocation, Px, Px, Px, Px)] = [
+            (.end, 100, 20, 260, 120), (.start, 100, 20, 260, 150), (.whole, 150, 70, 200, 200),
+            (.reflow, 100, 20, 460, 240), (.at(100), 0, 20, 260, 20), (.at(100), 150, 10, 260, 190),
+        ]
+        for (loc, offset, point, newHeight, expected) in cases {
+            XCTAssertEqual(loc.mapIntoRegroup(memberOffsetPx: offset, pointPx: point, runHeightPx: 230, newHeightPx: newHeight), expected)
+        }
     }
 }

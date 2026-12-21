@@ -18,6 +18,15 @@ Attach a screenshot or video showing the result in the same scenario.
 
 If there is no visible result, explain why and provide relevant verification output instead.
 
+### Desktop skin changes
+
+If the change touches `skins/tdesktop` or how the Desktop skin looks, add:
+
+- **Difference from Telegram Desktop.** What our screen did differently from the same screen in Telegram Desktop: layout, spacing, colours, controls, behaviour.
+- **Three screenshots of the same scenario at the same size.** Telegram Desktop, ours before and ours after.
+- **What now matches, and what still differs on purpose.** Give a reason for each difference you keep.
+
+
 ## Confirmation
 
 Describe the testing steps, expected result, and actual result. Include the macOS version and app version/build used for behavior changes, or the content and links checked for documentation-only changes. Disclose any testing limitations.

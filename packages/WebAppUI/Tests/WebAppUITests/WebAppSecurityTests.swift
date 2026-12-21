@@ -161,7 +161,7 @@ final class WebAppSecurityTests: XCTestCase {
             for (key, value) in entries {
                 XCTAssertEqual(keychain.value(service, target + key), Data(value.utf8))
             }
-            XCTAssertNil(try transfer.pendingSource(toPrefix: target))
+            XCTAssertNil(keychain.value(WebAppSecureStorageTransfer.journalService, target))
             assertNoDataLoss(keychain)
         }
     }
@@ -198,7 +198,7 @@ final class WebAppSecurityTests: XCTestCase {
         XCTAssertEqual(keychain.value(service, target + "a"), Data("different-secret".utf8))
         XCTAssertEqual(keychain.value(service, target + "b"), Data("secret-b".utf8))
         XCTAssertEqual(keychain.value(service, target + "c"), Data("secret-c".utf8))
-        XCTAssertNil(try transfer.pendingSource(toPrefix: target))
+        XCTAssertNil(keychain.value(WebAppSecureStorageTransfer.journalService, target))
         assertNoDataLoss(keychain)
         XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         XCTAssertEqual(keychain.value(service, source + "a"), Data("secret-a".utf8))
@@ -237,11 +237,11 @@ final class WebAppSecurityTests: XCTestCase {
         XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         keychain.beforeOperation = nil
         keychain.failAt = nil
-        XCTAssertEqual(try transfer.pendingSource(toPrefix: target), source)
+        XCTAssertEqual(keychain.value(WebAppSecureStorageTransfer.journalService, target), Data(source.utf8))
         let recovered = try XCTUnwrap(try transfer.recover(toPrefix: target, activeUuids: []))
         XCTAssertEqual(recovered.source, source)
         XCTAssertEqual(recovered.conflicts, 0)
-        XCTAssertNil(try transfer.pendingSource(toPrefix: target))
+        XCTAssertNil(keychain.value(WebAppSecureStorageTransfer.journalService, target))
         for (key, value) in entries {
             XCTAssertEqual(keychain.value(service, target + key), Data(value.utf8))
         }
@@ -254,11 +254,11 @@ final class WebAppSecurityTests: XCTestCase {
         let transfer = WebAppSecureStorageTransfer(keychain: keychain.adapter)
         XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         keychain.failAt = nil
-        XCTAssertEqual(try transfer.pendingSource(toPrefix: target), source)
+        XCTAssertEqual(keychain.value(WebAppSecureStorageTransfer.journalService, target), Data(source.utf8))
         keychain.values[TestKeychain.Key(service: service, account: target + "c")] = Data("page-wrote-this".utf8)
         let recovered = try XCTUnwrap(try transfer.recover(toPrefix: target, activeUuids: []))
         XCTAssertEqual(recovered.conflicts, 1)
-        XCTAssertNil(try transfer.pendingSource(toPrefix: target))
+        XCTAssertNil(keychain.value(WebAppSecureStorageTransfer.journalService, target))
         XCTAssertEqual(keychain.value(service, target + "c"), Data("page-wrote-this".utf8))
         XCTAssertEqual(keychain.value(service, source + "c"), Data("secret-c".utf8))
         assertNoDataLoss(keychain)
@@ -336,14 +336,14 @@ final class WebAppSecurityTests: XCTestCase {
     func testLegacyTokenIsNeverReadAutomaticallyOrDeletedDuringExplicitImport() throws {
         let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy")
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter)
+        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
         XCTAssertNil(try store.read(accountId: 1, botId: 10, accessGranted: true))
         XCTAssertFalse(keychain.operations.contains { $0.key.service == WebAppBiometricTokenStore.legacyService })
         XCTAssertEqual(try store.importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true), Data("legacy".utf8))
         XCTAssertEqual(keychain.value(WebAppBiometricTokenStore.legacyService, "bot_id_10"), Data("legacy".utf8))
         XCTAssertNil(try store.read(accountId: 2, botId: 10, accessGranted: true))
-        XCTAssertFalse(store.containsLegacy(accountId: 1, botId: 10))
-        XCTAssertTrue(store.containsLegacy(accountId: 2, botId: 10))
+        XCTAssertFalse(store.saved(accountId: 1, botId: 10).legacyPending)
+        XCTAssertTrue(store.saved(accountId: 2, botId: 10).legacyPending)
     }
 
     func testEveryLegacyImportFailurePreservesOriginalToken() throws {
@@ -383,12 +383,12 @@ final class WebAppSecurityTests: XCTestCase {
     func testExplicitTokenRemovalDoesNotOfferLegacyTokenAgain() throws {
         let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy")
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter)
+        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
         _ = try store.importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true)
         try store.set(nil, accountId: 1, botId: 10, accessGranted: true)
         XCTAssertNil(try store.read(accountId: 1, botId: 10, accessGranted: true))
-        XCTAssertFalse(store.containsLegacy(accountId: 1, botId: 10))
-        XCTAssertTrue(store.containsLegacy(accountId: 2, botId: 10))
+        XCTAssertFalse(store.saved(accountId: 1, botId: 10).legacyPending)
+        XCTAssertTrue(store.saved(accountId: 2, botId: 10).legacyPending)
         XCTAssertEqual(keychain.value(WebAppBiometricTokenStore.legacyService, "bot_id_10"), Data("legacy".utf8))
     }
 
@@ -828,7 +828,7 @@ final class WebAppSecurityTests: XCTestCase {
         keychain.put(WebAppBiometricTokenStore.service, account, "planted-in-login-keychain")
         let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
         XCTAssertNil(try store.read(accountId: 1, botId: 10, accessGranted: true))
-        XCTAssertFalse(store.contains(accountId: 1, botId: 10))
+        XCTAssertFalse(store.keychain.lookup(service: WebAppBiometricTokenStore.service, account: account, store: .dataProtection) ?? false)
         try store.set(Data("real".utf8), accountId: 1, botId: 10, accessGranted: true)
         XCTAssertEqual(keychain.values[TestKeychain.Key(service: WebAppBiometricTokenStore.service, account: account, dataProtection: true)], Data("real".utf8))
         XCTAssertEqual(keychain.values[TestKeychain.Key(service: WebAppBiometricTokenStore.service, account: account)], Data("planted-in-login-keychain".utf8))

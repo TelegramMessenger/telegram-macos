@@ -1,6 +1,7 @@
-import Cocoa
-import AudioPlayerCore
+import Foundation
+import TelegramMedia
 import LoomCore
+import LoomTelegram
 import Postbox
 import RangeSet
 import SwiftSignalKit
@@ -42,7 +43,7 @@ final class InstantPageAudioPlayback: NSObject, APDelegate {
     }
 
     func sync(items: [String: InstantPageMedia]) {
-        guard activeController == nil, !items.isEmpty, let global = InstantPageHooks.shared.audioPlayer(), let song = global.currentSong else { return }
+        guard activeController == nil, !items.isEmpty, let global = InstantPageHooks.shared.audioPlayer() as? APController, let song = global.currentSong else { return }
         for (id, media) in items {
             if let wrapper = Self.wrapper(for: media), song.entry.isEqual(to: wrapper) {
                 adopt(global, id: id, wrapper: wrapper, owned: false)
@@ -62,7 +63,7 @@ final class InstantPageAudioPlayback: NSObject, APDelegate {
             return
         }
         guard let wrapper = Self.wrapper(for: media) else { return }
-        let audio = APSingleResourceController(context: context, wrapper: wrapper, streamable: true)
+        let audio = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, instantView: true)
         adopt(audio, id: id, wrapper: wrapper, owned: true)
         audio.start()
     }
@@ -121,7 +122,7 @@ final class InstantPageAudioPlayback: NSObject, APDelegate {
             }
             return nil
         }
-        guard InstantPageHooks.shared.audioPlayer() === adopted,
+        guard (InstantPageHooks.shared.audioPlayer() as? APController) === adopted,
               let wrapper = activeWrapper, let song = adopted.currentSong, song.entry.isEqual(to: wrapper) else {
             releaseController()
             emit()
@@ -172,13 +173,7 @@ final class InstantPageAudioPlayback: NSObject, APDelegate {
             if playing, controller.state.status == .playing, let duration,
                status.generationTimestamp.isFinite, status.generationTimestamp > 0,
                status.timestamp.isFinite, status.baseRate.isFinite, status.baseRate > 0 {
-                clock = .record([
-                    "duration": .double(duration),
-                    "begin": .double(status.generationTimestamp),
-                    "offset": .double(status.timestamp),
-                    "speed": .double(status.baseRate),
-                    "seek": .int(status.seekId)
-                ])
+                clock = LoomPlaybackClock.record(duration: duration, begin: status.generationTimestamp, offset: status.timestamp, speed: status.baseRate, seek: status.seekId)
             }
         }
         progress = progress.isFinite ? min(1, max(0, progress)) : 0
@@ -206,10 +201,6 @@ final class InstantPageAudioPlayback: NSObject, APDelegate {
     }
 
     func songDidChangedState(song: APSongItem, for controller: APController, animated: Bool) {
-        changed(for: controller)
-    }
-
-    func songDidStartPlaying(song: APSongItem, for controller: APController, animated: Bool) {
         changed(for: controller)
     }
 

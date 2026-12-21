@@ -1,0 +1,57 @@
+state phase = "idle"
+state initialOffset = 0
+state lastOffset = 0
+state boundary = nil
+state lastViewport = nil
+state lastRequest = nil
+state resetTop = false
+state requestPage = false
+state notify = false
+
+func paginationBoundary(heights) = count(heights) == 0 ? nil
+    : reduce(slice(heights, 0, max(0, count(heights) - floor(count(heights) / 6) - 1)), 0, (sum, height) => sum + height)
+
+on prepare(offset, sharedRows, inlinePage) {
+    phase = "updating"
+    initialOffset = offset ?? lastOffset
+    resetTop = !inlinePage && !sharedRows
+    if resetTop {
+        lastViewport = nil
+        lastRequest = nil
+    }
+}
+
+on finish(offset, heights) {
+    notify = false
+    if phase != "idle" {
+        if heights != nil { boundary = paginationBoundary(heights) }
+        lastOffset = offset ?? lastOffset
+        notify = phase == "updating" && initialOffset != lastOffset
+        phase = "idle"
+    }
+}
+
+on clear() {
+    phase = "clearing"
+    boundary = nil
+    lastViewport = nil
+    lastRequest = nil
+}
+
+on scrollChanged(offset, allowsPagination, viewport, time, hasLoader) {
+    let previous = lastOffset
+    lastOffset = offset
+    notify = phase == "idle" && previous != offset
+    requestPage = false
+    if notify && allowsPagination && offset > previous && boundary != nil && hasLoader && viewport != nil {
+        if viewport[1] > boundary && viewport != lastViewport {
+            lastViewport = viewport
+            if lastRequest == nil || time - lastRequest >= 0.05 {
+                lastRequest = time
+                requestPage = true
+            }
+        }
+    }
+}
+
+Spacer()

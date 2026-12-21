@@ -1,0 +1,18 @@
+component TranscribeButton(a, m = null) {
+    if a.tc {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                TranscribeAudioTranscribeGlyph(t: [...a.tc, "fold": a.transcript && !a.tc.pending, "preview": a.transcript.preview, "motion": m])
+            }.frame(width: a.tc.w, height: a.tc.h).background(a.tc.bl ? "serviceBackground" : a.tc.c).cornerRadius(4).clip()
+            if a.tc.pending {
+                Path("M4 0 H21 C23.209 0 25 1.791 25 4 V21 C25 23.209 23.209 25 21 25 H4 C1.791 25 0 23.209 0 21 V4 C0 1.791 1.791 0 4 0 Z")
+                    .border(a.tc.pc, 1.5).lineCap("round").frame(width: a.tc.w, height: a.tc.h)
+                    .keyframes(strokeStart: [0, 1], strokeStartCurve: "easeIn", strokeEnd: [0, 1], strokeEndCurve: "easeOut", duration: 1.25, repeat: true)
+            }
+        }.frame(width: a.tc.w, height: a.tc.h).margin(leading: a.tc.x, top: a.tc.y).animation(a.tc.round ? m : nil)
+            .pressScale(1.03).onTap { emit("chatAudio", a.id, "transcribe") }
+    }
+    if a.dots {
+        TypingDots(d: a.dots)
+    }
+}

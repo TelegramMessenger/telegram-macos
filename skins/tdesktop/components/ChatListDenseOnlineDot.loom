@@ -1,0 +1,9 @@
+component ChatListDenseOnlineDot(active, fill, size) {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            Circle().frame(width: 14, height: 14).fill(fill)
+            Circle().frame(width: 10, height: 10).fill(active ? "listSelectionText" : "onlineDot")
+        }.frame(width: 14, height: 14).margin(leading: size - 13, top: size - 15)
+            .transition("softGrow@0.1/0.15/easeOut|softShrink@0.1/0.15/easeOut")
+    }.frame(width: size, height: size).accessibility(role: "none")
+}

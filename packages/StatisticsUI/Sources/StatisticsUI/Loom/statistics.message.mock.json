@@ -1,0 +1,69 @@
+{
+  "width": 480,
+  "height": 800,
+  "libraries": {
+    "app.fullDate": {
+      "value": "Nov 20"
+    }
+  },
+  "state": {
+    "data": {
+      "ready": true,
+      "views": 2048,
+      "publicShares": 5,
+      "privateShares": 12,
+      "charts": [
+        {
+          "id": "interactions",
+          "chart": {
+            "id": "interactions",
+            "state": "skeleton",
+            "source": "chart:interactions#1",
+            "seriesCount": 2
+          }
+        },
+        {
+          "id": "reactions",
+          "chart": {
+            "id": "reactions",
+            "state": "unavailable",
+            "source": "chart:reactions#2"
+          }
+        }
+      ],
+      "forwards": [
+        {
+          "id": "f1",
+          "kind": "message",
+          "avatar": "icon.channelStatsLikes",
+          "title": "Forwarded channel",
+          "date": 1795176000,
+          "views": 1234,
+          "live": false
+        },
+        {
+          "id": "f2",
+          "kind": "story",
+          "avatar": "",
+          "title": "Story repost",
+          "date": 1795262400,
+          "views": 56,
+          "live": false
+        }
+      ]
+    },
+    "postId": "message:-1001:0:7"
+  },
+  "scenarios": {
+    "ready": {},
+    "loading": {
+      "state": {
+        "data": {
+          "ready": false,
+          "charts": [],
+          "forwards": []
+        }
+      }
+    }
+  }
+}

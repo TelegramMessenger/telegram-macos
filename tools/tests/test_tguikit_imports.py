@@ -1,0 +1,60 @@
+import importlib.machinery
+import importlib.util
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1]
+loader = importlib.machinery.SourceFileLoader("tguikit_imports", str(TOOLS / "tguikit-imports"))
+spec = importlib.util.spec_from_loader("tguikit_imports", loader)
+tool = importlib.util.module_from_spec(spec)
+loader.exec_module(tool)
+
+
+class RewriteSwiftTests(unittest.TestCase):
+    def test_plain_import_becomes_loom_native(self):
+        self.assertEqual(tool.rewrite_swift("import Cocoa\nimport TGUIKit\n"), "import Cocoa\nimport LoomNative\n")
+
+    def test_duplicate_import_is_dropped(self):
+        self.assertEqual(tool.rewrite_swift("import TGUIKit\nimport LoomNative\n"), "import LoomNative\n")
+
+    def test_testable_import_keeps_testable(self):
+        source = "@testable import TGUIKit\nimport XCTest\n"
+        self.assertEqual(tool.rewrite_swift(source), "@testable import LoomNative\nimport XCTest\n")
+
+    def test_plain_import_is_dropped_next_to_a_testable_one(self):
+        source = "@testable import LoomNative\nimport TGUIKit\n"
+        self.assertEqual(tool.rewrite_swift(source), "@testable import LoomNative\n")
+
+    def test_scoped_import_and_qualifiers(self):
+        source = "import protocol TGUIKit.Identifiable\nlet window = TGUIKit.Window()\n"
+        self.assertEqual(tool.rewrite_swift(source), "import protocol LoomNative.Identifiable\nlet window = LoomNative.Window()\n")
+
+    def test_strings_and_comments_keep_the_name(self):
+        source = 'let name = "TGUIKit.WindowSaver"\nlet x = TGUIKit.presentation // TGUIKit.View\n'
+        self.assertEqual(tool.rewrite_swift(source), 'let name = "TGUIKit.WindowSaver"\nlet x = LoomNative.presentation // TGUIKit.View\n')
+
+    def test_other_names_are_untouched(self):
+        source = "TGUIKitAccessibility.isEnabled\nTGUIKitTestBootstrap.install()\n"
+        self.assertEqual(tool.rewrite_swift(source), source)
+
+
+class RewriteManifestTests(unittest.TestCase):
+    def test_package_and_products_move(self):
+        source = ('dependencies: [.package(path: "../../packages/TGUIKit")],\n'
+                  'targets: [.target(name: "Lab", dependencies: ["TGUIKit"]), .testTarget(name: "T", dependencies: [.product(name: "TGUIKit", package: "TGUIKit")])]\n')
+        result = tool.rewrite_manifest(source)
+        self.assertNotIn("TGUIKit", result)
+        self.assertIn('.package(name: "LoomNative", path: "../../packages/LoomNative")', result)
+        self.assertEqual(result.count('.product(name: "LoomNative", package: "LoomNative")'), 2)
+
+    def test_existing_loom_native_drops_the_lines(self):
+        source = ('    dependencies: [\n        .package(path: "../../packages/TGUIKit"),\n        .package(path: "../../packages/LoomNative"),\n    ],\n'
+                  '            dependencies: [\n                .product(name: "LoomNative", package: "LoomNative"),\n                "TGUIKit",\n            ]),\n')
+        result = tool.rewrite_manifest(source)
+        self.assertNotIn("TGUIKit", result)
+        self.assertEqual(result.count("packages/LoomNative"), 1)
+        self.assertEqual(result.count('.product(name: "LoomNative", package: "LoomNative")'), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

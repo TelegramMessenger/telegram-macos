@@ -1,0 +1,156 @@
+test "Composer buttons route clicks and menus according to current chat capabilities" {
+    expect(fieldButtonRoute("entertainments", true, ["custom": false, "hasSidebar": true]).operation == "toggleSidebar")
+    expect(fieldButtonRoute("entertainments", true, ["custom": true, "hasSidebar": true]).operation == "openEntertainment")
+    expect(fieldButtonRoute("entertainments", true, ["custom": false, "hasSidebar": false]).operation == "openEntertainment")
+    expect(fieldButtonRoute("entertainments", false, [:]).operation == "")
+    expect(fieldButtonRoute("shortcuts", true, [:]).operation == "toggleShortcuts")
+    expect(fieldButtonRoute("shortcuts", false, [:]).operation == "openShortcutsMenu")
+    expect(fieldButtonRoute("keyboard", true, ["keyboardClosed": false]).payload.closed)
+    expect(!fieldButtonRoute("keyboard", true, ["keyboardClosed": true]).payload.closed)
+    expect(fieldButtonRoute("mute", true, ["silent": false]).payload.tooltip == "subscribers will receive a silent notification.")
+    expect(fieldButtonRoute("mute", true, ["silent": true]).payload.tooltip == "subscribers will be notified when you post.")
+    expect(fieldButtonRoute("gift", true, [:]).operation == "sendGift")
+    expect(fieldButtonRoute("suggestPost", true, [:]).operation == "suggestPost")
+    expect(fieldButtonRoute("scheduled", true, [:]).operation == "openScheduled")
+    expect(fieldButtonRoute("secretTimer", true, ["timerMenu": false]).operation == "openTimerSetup")
+    expect(fieldButtonRoute("secretTimer", false, ["timerMenu": false]).operation == "")
+    expect(fieldButtonRoute("secretTimer", true, ["timerMenu": true]).operation == "openTimerMenu")
+    expect(fieldButtonRoute("secretTimer", true, ["timerMenu": true]).payload.fromPress)
+    expect(!fieldButtonRoute("secretTimer", false, ["timerMenu": true]).payload.fromPress)
+    expect(fieldButtonRoute("secretTimer", true, ["timerMenu": true, "canSetTimer": true, "hasTimer": true]).payload.options == [["title": "Off", "id": "off"]])
+    expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "secretChat": true]).payload.options[0] == ["title": fieldButtonTimerOptions(["secretChat": true])[0].title, "id": 1])
+    expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "secretChat": true]).payload.options[44].id == 86400)
+    expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "secretChat": true]).payload.options[45].id == 86400)
+    expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "canSetTimer": true, "hasTimer": false]).payload.options == [])
+}
+
+test "The secret timer lists all legacy durations, including both ways to choose one day" {
+    expect(count(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])) == 53)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[0].seconds == nil)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[1].seconds == 1)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[30].seconds == 30)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[31].seconds == 60)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[38].seconds == 1800)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[39].seconds == 3600)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[45].seconds == 86400)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[46].seconds == 86400)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[51].seconds == 518400)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[52].seconds == 604800)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[0].title == "Off")
+    expect(count(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": false])) == 52)
+    expect(fieldButtonTimerOptions(["secretChat": false, "canSetTimer": false, "hasTimer": true]) == [])
+    expect(fieldButtonTimerOptions(["secretChat": false, "canSetTimer": true, "hasTimer": true]) == [fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[0]])
+}
+
+test "Timer icon and accessibility label retain their own duration boundaries" {
+    expect(fieldButtonTimerIcon(nil) == nil)
+    expect(fieldButtonTimerIcon(0) == "1s")
+    expect(fieldButtonTimerIcon(59) == "59s")
+    expect(fieldButtonTimerIcon(61) == "1m")
+    expect(fieldButtonTimerIcon(3600) == "1h")
+    expect(fieldButtonTimerIcon(86400) == "1d")
+    expect(fieldButtonTimerIcon(604800) == "7d")
+    expect(fieldButtonTimerIcon(604801) == "1w")
+    expect(fieldButtonTimerIcon(2419200) == "1M")
+    expect(fieldButtonTimerLabel(120) == "2 minutes")
+    expect(fieldButtonTimerLabel(7200) == "2 hours")
+    expect(fieldButtonTimerLabel(172800) == "2 days")
+}
+
+test "Emoji picker popover preserves window limits and suppresses hover over the sidebar" {
+    expect(fieldButtonPopover(["hover": true, "hidden": true, "custom": true]) == nil)
+    expect(fieldButtonPopover(["hover": true, "custom": false, "sidebar": true]) == nil)
+    expect(fieldButtonPopover(["hover": true, "custom": true, "sidebar": true, "windowHeight": 400, "width": 300, "buttonRight": 300]) == [
+        "frame": [0, 0, 350, 300], "insetX": 38, "insetY": 10, "reveal": false
+    ])
+    expect(fieldButtonPopover(["hover": false, "windowHeight": 700, "width": 300, "buttonRight": 280]) == [
+        "frame": [0, 0, 350, 450], "insetX": 58, "insetY": 10, "reveal": false
+    ])
+    expect(fieldButtonPopover(["hover": false, "windowHeight": 1200, "width": 300, "buttonRight": 300]).frame[3] == 550)
+}
+
+test "Skin tokens size the emoji popover from the space above the button and anchor it past the button" {
+    expect(fieldButtonPopover(["hover": true, "windowHeight": 760, "above": 600, "width": 300, "buttonRight": 300, "buttonWidth": 40, "tokens": ["emojiPanelWidth": 345, "emojiPanelMinHeight": 278, "emojiPanelMaxHeight": 640, "emojiPanelHeightRatio": 75, "emojiPanelOverhang": 36, "emojiPanelGap": 13, "emojiPanelReveal": 1]]) == [
+        "frame": [0, 0, 345, 430], "insetX": 69, "insetY": 6, "reveal": true
+    ])
+    expect(fieldButtonPopover(["hover": false, "windowHeight": 400, "above": 300, "tokens": ["emojiPanelWidth": 345, "emojiPanelMinHeight": 278, "emojiPanelMaxHeight": 640, "emojiPanelHeightRatio": 75, "emojiPanelOverhang": 36, "emojiPanelGap": 13]]).frame[3] == 278)
+    expect(fieldButtonPopover(["hover": false, "windowHeight": 1400, "above": 1200, "tokens": ["emojiPanelWidth": 345, "emojiPanelMinHeight": 278, "emojiPanelMaxHeight": 640, "emojiPanelHeightRatio": 75, "emojiPanelOverhang": 36, "emojiPanelGap": 13]]).frame[3] == 640)
+    expect(fieldButtonPopover(["hover": false, "windowHeight": 700, "width": 300, "buttonRight": 280, "tokens": ["emojiPanelWidth": 345]]) == [
+        "frame": [0, 0, 345, 450], "insetX": 58, "insetY": 10, "reveal": false
+    ])
+}
+
+test "Shown field controls dispatch native commands while hidden controls stay inert" {
+    set(s: ["w": 160, "h": 40, "anim": false, "move": ["duration": 0], "buttons": [
+        ["id": "entertainments", "x": 120, "y": 0, "w": 40, "h": 40, "iw": 24, "ih": 24, "ix": 8, "iy": 8, "icon": "", "hover": "", "state": "shown", "press": 1, "help": "", "label": "", "hold": "suppressTap"],
+        ["id": "secretTimer", "x": 80, "y": 0, "w": 40, "h": 40, "iw": 24, "ih": 24, "ix": 8, "iy": 8, "icon": "", "hover": "", "state": "shown", "press": 1, "help": "", "label": "", "hold": "suppressTap"],
+        ["id": "gift", "x": 40, "y": 0, "w": 40, "h": 40, "iw": 24, "ih": 24, "ix": 8, "iy": 8, "icon": "", "hover": "", "state": "hidden", "press": 1.03, "help": "", "label": "", "hold": "activateOnRelease"]
+    ]])
+    tap("tap.entertainments")
+    expectEvent("partFieldButton", args: ["", ["button": "entertainments", "operation": "openEntertainment", "payload": nil]], count: 1)
+    tap("tap.secretTimer")
+    expectEvent("partFieldButton", args: ["", ["button": "secretTimer", "operation": "openTimerSetup", "payload": nil]], count: 1)
+    expect(!element("tap.gift").visible)
+}
+
+test "Turning silent posting on says subscribers get a silent notification" {
+    handle("update", args: [["w": 80, "h": 40, "anim": false, "move": ["duration": 0], "buttons": [
+        ["id": "mute", "x": 0, "y": 0, "w": 40, "h": 40, "icon": "m", "hover": "", "iw": 24, "ih": 24, "ix": 8, "iy": 8, "state": "shown", "press": 1.03, "help": "", "label": "Silent", "hov": false, "hold": "suppressTap", "on": false],
+        ["id": "gift", "x": 40, "y": 0, "w": 40, "h": 40, "icon": "g", "hover": "", "iw": 24, "ih": 24, "ix": 8, "iy": 8, "state": "shown", "press": 1.03, "help": "", "label": "Gift", "hov": false, "hold": "suppressTap", "on": false]
+    ]]])
+    tap("tap.mute")
+    expectEvent("partFieldButton", args: ["", ["button": "mute", "operation": "toggleMute", "payload": ["tooltip": "subscribers will receive a silent notification."]]], count: 1)
+    expectCall("ui.tooltip", args: ["tap.mute", "subscribers will receive a silent notification."], count: 1)
+    tap("tap.gift")
+    expectEvent("partFieldButton", args: ["", ["button": "gift", "operation": "sendGift", "payload": nil]], count: 1)
+    expectCall("ui.tooltip", count: 1)
+}
+
+test "Turning silent posting off says subscribers will be notified" {
+    handle("update", args: [["w": 40, "h": 40, "anim": false, "move": ["duration": 0], "buttons": [
+        ["id": "mute", "x": 0, "y": 0, "w": 40, "h": 40, "icon": "m", "hover": "", "iw": 24, "ih": 24, "ix": 8, "iy": 8, "state": "shown", "press": 1.03, "help": "", "label": "Silent", "hov": false, "hold": "suppressTap", "on": true]
+    ]]])
+    tap("tap.mute")
+    expectCall("ui.tooltip", args: ["tap.mute", "subscribers will be notified when you post."], count: 1)
+}
+
+test "Secret timer primary and context menus retain the source gesture and carry timer ids" {
+    set(s: ["w": 40, "h": 40, "anim": false, "move": ["duration": 0], "buttons": [
+        ["facts": ["timerMenu": true, "canSetTimer": true, "hasTimer": true], "id": "secretTimer", "x": 0, "y": 0, "w": 40, "h": 40, "iw": 24, "ih": 24, "ix": 8, "iy": 8, "icon": "", "hover": "", "state": "shown", "press": 1, "help": "", "label": "Self-Destruct Timer", "hold": "menu"]
+    ]])
+    tap("tap.secretTimer")
+    menu("tap.secretTimer")
+    expectEvent("partFieldButton", args: ["", ["button": "secretTimer", "operation": "openTimerMenu", "payload": ["options": [["title": "Off", "id": "off"]], "fromPress": true]]], count: 1)
+    expectEvent("partFieldButton", args: ["", ["button": "secretTimer", "operation": "openTimerMenu", "payload": ["options": [["title": "Off", "id": "off"]], "fromPress": false]]], count: 1)
+}
+
+test "Composer buttons pick their theme icons from the chat state" {
+    expect(fieldButtonIcon("entertainments", ["emoji": true]) == "icon.chatEntertainment")
+    expect(fieldButtonIcon("entertainments", ["emoji": false]) == "icon.chatEntertainmentSticker")
+    expect(fieldButtonIcon("keyboard", ["keyboardClosed": true]) == "icon.chatDisabledReplyMarkup")
+    expect(fieldButtonIcon("keyboard", ["keyboardClosed": false]) == "icon.chatActiveReplyMarkup")
+    expect(fieldButtonIcon("mute", ["muted": true]) == "icon.inputChannelUnmute")
+    expect(fieldButtonIcon("mute", ["muted": false]) == "icon.inputChannelMute")
+    expect(fieldButtonIcon("scheduled", [:]) == "icon.chatInputScheduled")
+    expect(fieldButtonData("entertainments", [0, 0, 40, 40], true, ["emoji": true, "selectEntertainment": true]).icon == "icon.chatEntertainment.hover")
+    expect(fieldButtonData("entertainments", [0, 0, 40, 40], true, ["emoji": false, "selectEntertainment": false]).icon == "icon.chatEntertainmentSticker")
+    expect(fieldButtonData("entertainments", [0, 0, 40, 40], true, ["emoji": false]).hover == "icon.chatEntertainmentSticker.hover")
+    expect(fieldButtonData("gift", [0, 0, 40, 40], true, [:]).hover == "")
+    expect(fieldButtonData("secretTimer", [0, 0, 40, 40], true, ["timerDuration": 3600]).timerText == "1h")
+    expect(fieldButtonData("secretTimer", [0, 0, 40, 40], true, ["timerDuration": nil]).timerText == nil)
+    expect(fieldButtonHeight("secretTimer", [:]) == 40)
+}
+
+test "tooltip uses the supplied document element" {
+    handle("showInputTooltip", args: ["actions.tap.timer", "Unavailable"])
+    expectCall("ui.tooltip", args: ["actions.tap.timer", "Unavailable"], count: 1)
+}
+
+test "Composer field button glyph stays vertically centered in its 40 pt slot even with smaller icon metrics" {
+    set(s: ["w": 80, "h": 40, "anim": false, "move": ["duration": 0], "buttons": [
+        ["id": "entertainments", "x": 40, "y": 0, "w": 40, "h": 40, "iw": 24, "ih": 24, "icon": "icon.chatEntertainment", "hover": "", "state": "shown", "press": 1, "help": "", "label": "Emoji", "hold": "suppressTap"],
+        ["id": "gift", "x": 0, "y": 0, "w": 40, "h": 40, "iw": 24, "ih": 24, "icon": "icon.chatInputSendGift", "hover": "", "state": "shown", "press": 1.03, "help": "", "label": "Gift", "hold": "activateOnRelease"]
+    ]])
+    expect(element("icon.entertainments").frame.y + element("icon.entertainments").frame.height / 2 == element("tap.entertainments").frame.y + element("tap.entertainments").frame.height / 2)
+    expect(element("icon.gift").frame.y + element("icon.gift").frame.height / 2 == element("tap.gift").frame.y + element("tap.gift").frame.height / 2)
+}

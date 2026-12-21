@@ -1,23 +1,21 @@
+import InputView
 import Cocoa
 import ChatPermissions
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 
 import Postbox
 import InAppSettings
-import Localization
 import Strings
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMedia
 import ChatModeTypes
-import InlineStickerLayer
-import FeatureNavigation
 import InputDataUI
-import AppAnalytics
 import LoomCore
+import LoomTelegram
 import LoomUI
 
 public enum EntertainmentStickerDrag {
@@ -31,84 +29,36 @@ public enum EntertainmentDragItem {
 }
 
 public final class EntertainmentInteractions {
-    
-    public var current:EntertainmentState = .emoji
-    
-    public var sendEmoji:(String, CGRect?) ->Void = { _,_ in }
-    public var sendAnimatedEmoji:(StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) ->Void = { _, _, _, _, _ in}
-    public var sendLargeReaction:((StickerPackItem, NSRect?) ->Void)?
-    public var sendSticker:(TelegramMediaFile, Bool, Bool, ItemCollectionId?) ->Void = { _, _, _, _ in}
-    public var sendGIF:(TelegramMediaFile, Bool, Bool) ->Void = { _, _, _ in}
+    public var sendEmoji: (String, CGRect?) -> Void = { _, _ in }
+    public var sendAnimatedEmoji: (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void = { _, _, _, _, _ in }
+    var sendLargeReaction: ((StickerPackItem, NSRect?) -> Void)?
+    public var sendSticker: (TelegramMediaFile, Bool, Bool, ItemCollectionId?) -> Void = { _, _, _, _ in }
+    public var sendGIF: (TelegramMediaFile, Bool, Bool) -> Void = { _, _, _ in }
     public var dragItem: ((EntertainmentDragItem, CGImage?, EntertainmentStickerDrag) -> Void)?
-    
-    public var close:()->Void = {}
+    var close: () -> Void = {}
+    public var showStickerPremium: (TelegramMediaFile, NSView) -> Void = { _, _ in }
 
-    public var showStickerPremium:(TelegramMediaFile, NSView)->Void = { _, _ in }
-    
-    public let peerId:PeerId
-    
-    public init(_ defaultState: EntertainmentState, peerId:PeerId) {
-        current = defaultState
-        self.peerId = peerId
-    }
+    public init(_ _: EntertainmentState, peerId _: PeerId) {}
 }
 
-public final class EntertainmentView : View {
-    fileprivate static let tabsAreaHeight: CGFloat = 56
+private let entertainmentTabsAreaHeight: CGFloat = EntertainmentPanel.geometry()?.tabsHeight ?? 0
 
-    private var panel: NSView?
-    var didChangeTabsEdge: ((Bool) -> Void)?
-    var didChangeGlassBackground: ((Bool) -> Void)?
-
-    var showsTabsEdge: Bool = true {
-        didSet {
-            if oldValue != showsTabsEdge {
-                didChangeTabsEdge?(showsTabsEdge)
-            }
-        }
-    }
-
-    var showsGlassBackground: Bool = true {
-        didSet {
-            if oldValue != showsGlassBackground {
-                didChangeGlassBackground?(showsGlassBackground)
-            }
-        }
-    }
-    
-    func set(panel view: NSView) {
-        panel?.removeFromSuperview()
-        view.frame = bounds
-        view.autoresizingMask = [.width, .height]
-        addSubview(view)
-        panel = view
-    }
-    
-    public override func layout() {
-        super.layout()
-        self.panel?.frame = bounds
-    }
-    
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-    }
-}
-
-public enum EntertainmentViewControllerMode {
+public enum EntertainmentViewControllerMode: String {
     case common
     case selectAvatar
     case stories
     case intro
 }
 
-public class EntertainmentViewController<Context: AccountContextProtocol>: TelegramGenericViewController<EntertainmentView, Context> {
-    public override var defaultBarTitle: String {
-        return localizedString("Telegram.EntertainmentViewController")
+public final class EntertainmentPanel: NSObject {
+    private let context: any AccountContextProtocol
+    private var window: Window? { panelScreen?.window }
+    private let pageReady = MetaDisposable()
+
+    public static func binding(_ host: AnyObject) -> EntertainmentPanel? {
+        (host as? LoomScreenController)?.hostObject("entertainment.panel")
     }
+
     private let languageDisposable:MetaDisposable = MetaDisposable()
 
     public private(set) weak var chatInteraction: (any ChatInteractionProtocol)?
@@ -120,6 +70,7 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     }
 
     private let sections: [PanelSection]
+    private let plan: EntertainmentPanel.TabPlan
     private let lifecycle: EntertainmentSectionsLifecycle
     private var pageControls: [Int: EntertainmentHostedPageControl] = [:]
     private var pendingIndex: Int?
@@ -127,73 +78,55 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     private var pagerWheelRejected = false
 
     private let preparationDisposable = MetaDisposable()
-    private let tabsState = ValuePromise<Value>(ignoreRepeated: true)
-    private let shellState = ValuePromise<Value>(ignoreRepeated: true)
-    private let premiumState = ValuePromise<Value>(ignoreRepeated: true)
-    private lazy var premiumPreview: (any EntertainmentStickerPremiumPreview)? = EntertainmentUIHooks.shared.makeStickerPremiumPreview(context.account)
+    private lazy var premiumPreview = StickerPremiumPreview(account: context.account)
     private var premiumShown = false
-    private var panelScreen: LoomScreenController?
+    private weak var panelScreen: LoomScreenController?
+    private var willAppearFloating: (() -> Void)?
     private var glassSettingObserver: NSObjectProtocol?
     private var tabsTheme: PresentationTheme?
     public typealias Mode = EntertainmentViewControllerMode
     
-    private let mode: Mode
-    private let emoji: LoomScreenController?
+    private let initialTab: EntertainmentState?
+    private let storeTab: (EntertainmentState) -> Void
     private let emojiPanel = EmojiesPanel()
-    private let stickers: LoomScreenController?
     private let stickersChat = StickersPanelChat()
-    private let gifs: LoomScreenController?
-    private let gifChat = GifPanelChat()
+    private let gifChat = StickersPanelChat()
     
     private var selectedController: LoomScreenController {
         return sections[lifecycle.selectedIndex].controller
     }
 
-    private var stickersSelected: Bool {
-        guard let stickers else { return false }
-        return selectedController === stickers
+    private var selectedTab: EntertainmentState? {
+        guard sections.indices.contains(lifecycle.selectedIndex) else { return nil }
+        return sections[lifecycle.selectedIndex].state
     }
 
-    private var gifsSelected: Bool {
-        guard let gifs else { return false }
-        return selectedController === gifs
+    private func index(of state: EntertainmentState) -> Int? {
+        sections.firstIndex { $0.state == state }
     }
-    
-    private var emojiSelected: Bool {
-        guard let emoji else { return false }
-        return selectedController === emoji
-    }
-    
+
     public func prepareForPresentation() {
-        guard !self.isLoaded() else {
-            self.prepareReleasedData(of: self.selectedController)
-            self.warmShellMaterial()
+        guard let panelScreen else { return }
+        if panelScreen.isLoaded() {
+            prepareReleasedData(of: selectedController)
+            warmShellMaterial()
             return
         }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !self.isLoaded() else {
-                return
-            }
-            self.loadViewIfNeeded(NSMakeRect(0, 0, 350, min(max(self.context.window.frame.height - 250, 300), 550)))
+        DispatchQueue.main.async { [weak self, weak panelScreen] in
+            guard let self, let panelScreen, !panelScreen.isLoaded() else { return }
+            let size = EntertainmentPanel.geometry(windowHeight: self.context.window.frame.height)?.size ?? .zero
+            panelScreen.loadViewIfNeeded(size.bounds)
             self.warmShellMaterial()
-            self.preparationDisposable.set((self.ready.get() |> filter { $0 } |> take(1)).start(next: { [weak self] _ in
-                guard let self, self.view.window == nil, self.popover == nil else {
-                    return
-                }
-                self.viewWillDisappear(false)
-                self.viewDidDisappear(false)
+            self.preparationDisposable.set((panelScreen.ready.get() |> filter { $0 } |> take(1)).start(next: { [weak panelScreen] _ in
+                guard let panelScreen, panelScreen.view.window == nil, panelScreen.popover == nil else { return }
+                panelScreen.viewWillDisappear(false)
+                panelScreen.viewDidDisappear(false)
             }))
         }
     }
 
-    private func prepareReleasedData(of controller: ViewController) {
-        if let emoji, controller === emoji {
-            emoji.handle("prepare")
-        } else if let stickers, controller === stickers {
-            stickers.handle("prepare")
-        } else if let gifs, controller === gifs {
-            gifs.handle("prepare")
-        }
+    private func prepareReleasedData(of controller: LoomScreenController) {
+        controller.handle("prepare")
     }
 
     private func prepareHiddenSections() {
@@ -206,68 +139,28 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     public func update(with chatInteraction: any ChatInteractionProtocol) -> Void {
         self.chatInteraction = chatInteraction
         
-        let context = self.context
-        
-        let state: EntertainmentState
-        if mode == .selectAvatar {
-            state = .stickers
-        } else {
-            state = FastSettings.entertainmentState
-        }
-        
-        let interactions = EntertainmentInteractions(state, peerId: chatInteraction.peerId)
+        let interactions = EntertainmentInteractions(initialTab ?? FastSettings.entertainmentState, peerId: chatInteraction.peerId)
 
         interactions.close = { [weak self] in
-            self?.closePopover()
+            self?.panelScreen?.closePopover()
         }
         interactions.sendSticker = { [weak self] file, silent, scheduled, collectionId in
-            let cachedData = self?.chatInteraction?.presentationCachedData
-            if let peer = self?.chatInteraction?.peer, let text = permissionText(from: peer, for: .banSendStickers, cachedData: cachedData) {
-                showModalText(for: context.window, text: text)
-            } else {
-                let query = self?.stickersSelected == true ? self?.stickers?.currentState["query"]?.asString : self?.emojiQuery
-                self?.chatInteraction?.sendFile(file, silent: silent, query: query, scheduled: scheduled, collectionId: collectionId)
-            }
-            self?.closePopover()
+            self?.sendPickerFile(file, silent: silent, scheduled: scheduled, collectionId: collectionId, tab: .stickers)
         }
         interactions.sendGIF = { [weak self] file, silent, scheduled in
-            let cachedData = self?.chatInteraction?.presentationCachedData
-            if let peer = self?.chatInteraction?.peer, let text = permissionText(from: peer, for: .banSendGifs, cachedData: cachedData) {
-                showModalText(for: context.window, text: text)
-            } else {
-                let query = self?.gifsSelected == true ? self?.gifs?.currentState["query"]?.asString : self?.emojiQuery
-                self?.chatInteraction?.sendFile(file, silent: silent, query: query, scheduled: scheduled, collectionId: nil)
-            }
-            self?.closePopover()
+            self?.sendPickerFile(file, silent: silent, scheduled: scheduled, collectionId: nil, tab: .gifs)
         }
-        interactions.sendEmoji = { [weak self] emoji, fromRect in
-            if self?.mode == .selectAvatar {
-                _ = self?.chatInteraction?.sendPlainText(emoji)
-                self?.closePopover()
-            } else {
-                let cachedData = self?.chatInteraction?.presentationCachedData
-                if let peer = self?.chatInteraction?.peer, let text = permissionText(from: peer, for: .banSendText, cachedData: cachedData) {
-                    showModalText(for: context.window, text: text)
-                } else {
-                    self?.chatInteraction?.appendAttributedText(.initialize(string: emoji))
-                }
-            }
+        interactions.sendEmoji = { [weak self] emoji, _ in
+            guard let self, self.canSend(.banSendText) else { return }
+            self.chatInteraction?.appendAttributedText(Updated_ChatTextInputState(string: emoji))
         }
-        
-        interactions.sendAnimatedEmoji = { [weak self] sticker, _, info, _, fromRect in
-            if self?.mode == .selectAvatar {
-              
-            } else {
-                let cachedData = self?.chatInteraction?.presentationCachedData
-                if let peer = self?.chatInteraction?.peer, let text = permissionText(from: peer, for: .banSendText, cachedData: cachedData) {
-                    showModalText(for: context.window, text: text)
-                } else {
-                    let text = (sticker.file._parse().customEmojiText ?? sticker.file._parse().stickerText ?? "😀").normalizedEmoji
-                    self?.chatInteraction?.appendAttributedText(.makeAnimated(sticker.file._parse(), text: text, info: info?.id))
-                }
-            }
+        interactions.sendAnimatedEmoji = { [weak self] sticker, _, info, _, _ in
+            guard let self, self.canSend(.banSendText) else { return }
+            let file = sticker.file._parse()
+            let text = (file.customEmojiText ?? file.stickerText ?? "😀").normalizedEmoji
+            self.chatInteraction?.appendAttributedText(.animated(file, text: text, info: info?.id))
         }
-        
+
         interactions.showStickerPremium = { [weak self] file, _ in
             guard let self else { return }
             self.previewPremium(file)
@@ -276,200 +169,136 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
         
         emojiPanel.update(with: interactions, chatInteraction: chatInteraction)
         stickersChat.update(interactions: interactions, chatInteraction: chatInteraction)
-        gifChat.interactions = interactions
-        gifChat.chatInteraction = chatInteraction
-        gifs?.handle("chatUpdated")
-    }
-    
-
-    private var presentation: TelegramPresentationTheme? = nil
-    private let initialTab: EntertainmentState?
-    
-    public convenience init(size:NSSize, context:Context, mode: Mode = .common, presentation: TelegramPresentationTheme? = nil) {
-        self.init(size: size, context: context, mode: mode, presentation: presentation, initialTab: nil)
+        gifChat.update(interactions: interactions, chatInteraction: chatInteraction)
+        if let index = index(of: .gifs) { sections[index].controller.handle("chatUpdated") }
     }
 
-    init(size: NSSize, context: Context, mode: Mode, presentation: TelegramPresentationTheme?, initialTab: EntertainmentState?) {
-        self.mode = mode
-        self.presentation = presentation
+    private func canSend(_ rights: TelegramChatBannedRightsFlags) -> Bool {
+        let cachedData = chatInteraction?.presentationCachedData
+        guard let peer = chatInteraction?.peer, let text = permissionText(from: peer, for: rights, cachedData: cachedData) else { return true }
+        LoomAppUI.toast(text, for: context.window)
+        return false
+    }
+
+    private func sendPickerFile(_ file: TelegramMediaFile, silent: Bool, scheduled: Bool, collectionId: ItemCollectionId?, tab: EntertainmentState) {
+        if canSend(tab == .stickers ? .banSendStickers : .banSendGifs) {
+            let carriesQuery = selectedTab.map { plan.queryTabs[tab]?.contains($0) == true } ?? false
+            let query = carriesQuery ? selectedController.currentState["query"]?.asString : nil
+            chatInteraction?.sendFile(file, silent: silent, query: query, scheduled: scheduled, collectionId: collectionId)
+        }
+        panelScreen?.closePopover()
+    }
+
+    private let presentation: TelegramPresentationTheme?
+
+    public static func make(size: NSSize, context: any AccountContextProtocol, mode: Mode = .common, presentation: TelegramPresentationTheme? = nil, initialTab: EntertainmentState? = nil, storeTab: @escaping (EntertainmentState) -> Void = FastSettings.changeEntertainmentState) -> LoomScreenHost {
+        let panel = EntertainmentPanel(context: context, mode: mode, presentation: presentation, initialTab: initialTab, storeTab: storeTab)
+        return panel.makePanel(frame: size.bounds) ?? LoomScreenHost(frame: size.bounds)
+    }
+
+    private init(context: any AccountContextProtocol, mode: Mode, presentation: TelegramPresentationTheme?, initialTab: EntertainmentState?, storeTab: @escaping (EntertainmentState) -> Void) {
+        self.context = context
         self.initialTab = initialTab
-        if mode == .common || mode == .stories {
-            self.emoji = EmojiesController(context, mode: mode == .stories ? .stories : .emoji, panel: emojiPanel, presentation: presentation, glass: true, bottomInset: EntertainmentView.tabsAreaHeight, defersFullSetUntilShown: true)
-            self.emoji?.analyticsScreen = .chatInputEmoji
-        } else {
-            self.emoji = nil
+        self.storeTab = storeTab
+        self.presentation = presentation
+        let plan = EntertainmentPanel.tabPlan(stored: initialTab ?? FastSettings.entertainmentState, hostMode: mode.rawValue)
+        let emojiPanel = self.emojiPanel, stickersChat = self.stickersChat, gifChat = self.gifChat
+        let built = plan.tabs.compactMap { state -> PanelSection? in
+            let controller: LoomScreenController?
+            switch state {
+            case .emoji:
+                controller = EmojiesController(context, mode: plan.emojiMode, panel: emojiPanel, presentation: presentation, glass: true, bottomInset: entertainmentTabsAreaHeight, defersFullSetUntilShown: true)
+                controller?.analyticsScreen = .chatInputEmoji
+            case .stickers:
+                controller = StickersPanelController(context, mode: mode, chat: stickersChat, bottomInset: entertainmentTabsAreaHeight)
+            case .gifs:
+                controller = LoomScreens.controller("entertainment.gifs", context: context, native: ["mode": mode, "chat": gifChat, "bottomInset": entertainmentTabsAreaHeight]) as? LoomScreenController
+            }
+            return controller.map { PanelSection(state: state, controller: $0) }
         }
-        self.stickers = StickersPanelController(context, mode: mode, chat: stickersChat, bottomInset: EntertainmentView.tabsAreaHeight)
-        self.gifs = GifKeyboardController(context, mode: mode, chat: gifChat, bottomInset: EntertainmentView.tabsAreaHeight)
-
-        
-        
-        var built: [PanelSection] = []
-        if let emoji {
-            built.append(PanelSection(state: .emoji, controller: emoji))
-        }
-        if let stickers {
-            built.append(PanelSection(state: .stickers, controller: stickers))
-        }
-        if let gifs {
-            built.append(PanelSection(state: .gifs, controller: gifs))
-        }
-
-        let index: Int
-        if mode == .selectAvatar {
-            index = 0
-        } else {
-            index = max(0, min(Int((initialTab ?? FastSettings.entertainmentState).rawValue), built.count - 1))
-        }
+        let index = built.firstIndex { $0.state == plan.initial } ?? 0
         self.sections = built
+        self.plan = plan
         self.lifecycle = EntertainmentSectionsLifecycle(controllers: built.map { $0.controller }, selected: index)
-        super.init(context)
-        _frameRect = size.bounds
-        bar = .init(height: 0)
+        super.init()
     }
 
-
-    public override var popoverBackgroundColor: NSColor {
-        return .clear
-    }
-
-    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        self.view.background = .clear
-        self.applyGlassStyle()
-        self.tabsTheme = theme
-        self.updateTabsState()
-    }
-
-    private func applyGlassStyle() {
-        let usesMenuPanel = isLoaded() ? genericView.showsGlassBackground : true
-        emoji?.set("menuPanel", .bool(usesMenuPanel))
-        stickers?.set("menuPanel", .bool(usesMenuPanel))
-        gifs?.set("menuPanel", .bool(usesMenuPanel))
+    func setDocked(willFloat: (() -> Void)?) {
+        willAppearFloating = willFloat
+        updateShellState()
     }
     
     deinit {
         if let glassSettingObserver {
             NotificationCenter.default.removeObserver(glassSettingObserver)
         }
+        pageReady.dispose()
         languageDisposable.dispose()
         preparationDisposable.dispose()
         pendingDisposable.dispose()
     }
 
     
-    public override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        emoji?.handle("hostWillAppear")
-        stickers?.handle("hostWillAppear")
-        gifs?.handle("hostWillAppear")
-        lifecycle.willAppear(animated)
-        updateLocalizationAndTheme(theme: presentation ?? theme)
-    }
-    
-    public override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        cancelPendingSelect()
-        lifecycle.willDisappear(animated)
-        emoji?.handle("hostWillDisappear")
-        stickers?.handle("hostWillDisappear")
-        gifs?.handle("hostWillDisappear")
-        window?.removeAllHandlers(for: self)
+    private func perform(_ event: String, _ args: [Value]) {
+        guard let screen = panelScreen else { return }
+        let animated = screen.appearanceAnimated
+        switch event {
+        case "sectionChrome":
+            guard let visible = args.first else { return }
+            for section in sections { section.controller.set("menuPanel", visible) }
+        case "closePremium": closePremium()
+        case "show", "scrollUp":
+            guard let state = Self.state(args.first?.asString), let index = index(of: state) else { return }
+            if event == "show" { show(state) } else { sections[index].controller.handle("scrollup") }
+        case "selected":
+            if let index = args.first?.asInt { didSelect(index) }
+        case "paging":
+            if args.count == 2, let position = args[0].asFiniteDouble { didPage(position: position, animated: args[1].isTruthy) }
+        case "attach":
+            prepare(selectedController)
+            lifecycle.attachSelected()
+            pageReady.set((selectedController.ready.get() |> filter { $0 } |> take(1)).start(next: { [weak screen] _ in
+                screen?.set("pageReady", .bool(true))
+            }))
+            languageDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
+                guard let self else { return }
+                self.tabsTheme = self.presentation ?? appearance.presentation
+                self.updateTabsState()
+            }))
+        case "showPages":
+            if screen.popover != nil { willAppearFloating?() }
+            for section in sections { section.controller.handle("hostWillAppear") }
+            lifecycle.willAppear(animated)
+            updateTabsState()
+        case "hidePages":
+            cancelPendingSelect()
+            lifecycle.willDisappear(animated)
+            for section in sections { section.controller.handle("hostWillDisappear") }
+            window?.removeAllHandlers(for: self)
+        case "activate":
+            lifecycle.didAppear(animated)
+            installPagingHandlers()
+            prepareHiddenSections()
+        case "deactivate":
+            lifecycle.didDisappear(animated)
+            LoomCaches.relieveAllocatorSoon()
+        default: break
+        }
     }
 
-    
-    
-    public override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        lifecycle.didAppear(animated)
-        installPagingHandlers()
-        prepareHiddenSections()
-    }
-    public override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        lifecycle.didDisappear(animated)
-        closePremium()
-        LoomCaches.relieveAllocatorSoon()
-    }
-    
-    public override func initializer() -> EntertainmentView {
-        let rect = NSMakeRect(self._frameRect.minX, self._frameRect.minY, self._frameRect.width, self._frameRect.height - self.bar.height)
-        return EntertainmentView(frame: rect)
-    }
-
-    private var emojiQuery: String? {
-        guard emojiSelected else { return nil }
-        return emoji?.currentState["query"]?.asString
-    }
-
-    public override func firstResponder() -> NSResponder? {
-        if popover == nil {
-            return nil
-        }
-        if gifsSelected {
-            return gifs?.firstResponder()
-        }
-        if stickersSelected {
-            return stickers?.firstResponder()
-        }
-        if emojiSelected {
-            return emoji?.firstResponder()
-        }
-        return nil
-    }
-    
-    public override func becomeFirstResponder() -> Bool? {
-        return nil
-    }
-    
-    public override func escapeKeyAction() -> KeyHandlerResult {
-        if premiumShown {
-            closePremium()
+    private func escape() -> KeyHandlerResult {
+        if let selectedTab, plan.escapeTabs.contains(selectedTab),
+           selectedController.loomView?.handleTaking("key", [.string("escape")]) == true {
             return .invoked
         }
-        if stickersSelected, stickers?.loomView?.handleTaking("key", [.string("escape")]) == true {
-            return .invoked
-        }
-        if emojiSelected, emoji?.loomView?.handleTaking("key", [.string("escape")]) == true {
-            return .invoked
-        }
-        let result = self.selectedController.escapeKeyAction()
-        if result == .rejected {
-            return super.escapeKeyAction()
-        }
-        return result
-    }
-    
-    public override func viewDidLoad() {
-        super.viewDidLoad()
-
-        genericView.didChangeGlassBackground = { [weak self] _ in
-            self?.updateShellState()
-            self?.applyGlassStyle()
-        }
-
-        prepare(selectedController)
-        lifecycle.attachSelected()
-        pageControl(at: lifecycle.selectedIndex)
-        self.installPanel()
-        self.applyGlassStyle()
-
-        self.ready.set(selectedController.ready.get())
-
-        languageDisposable.set((combineLatest(appearanceSignal, ready.get() |> filter {$0} |> take(1))).start(next: { [weak self] _ in
-            self?.updateLocalizationAndTheme(theme: self?.presentation ?? theme)
-        }))
-    }
-
-    private var tabs: [EntertainmentState] {
-        return sections.map { $0.state }
+        return selectedController.escapeKeyAction()
     }
 
     private func prepare(_ controller: LoomScreenController) {
         guard !controller.isLoaded() else {
             return
         }
-        controller._frameRect = genericView.bounds
+        controller._frameRect = panelScreen?.bounds ?? .zero
         controller.loadViewIfNeeded()
     }
 
@@ -489,21 +318,14 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     }
 
     private func page(named name: String) -> LoomNativeControl? {
-        guard let state = EntertainmentPanelLoomLibrary.state(name), let index = sections.firstIndex(where: { $0.state == state }) else {
+        guard let state = EntertainmentPanel.state(name), let index = index(of: state) else {
             return nil
         }
         return pageControl(at: index)
     }
 
     public func show(_ state: EntertainmentState) {
-        guard let index = sections.firstIndex(where: { $0.state == state }) else {
-            return
-        }
-        select(index)
-    }
-
-    private func select(_ index: Int) {
-        guard sections.indices.contains(index), index != pendingIndex else {
+        guard let index = index(of: state), index != pendingIndex else {
             return
         }
         cancelPendingSelect()
@@ -544,11 +366,8 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
         }
         lifecycle.commit(index)
         let state = sections[index].state
-        if mode == .common || mode == .stories {
-            FastSettings.changeEntertainmentState(state)
-        }
-        chatInteraction?.setIsEmojiSection(state == .emoji)
-        applyGlassStyle()
+        storeTab(state)
+        chatInteraction?.setIsEmojiSection(state == plan.emojiSection)
     }
 
     private func didPage(position: Double, animated: Bool) {
@@ -560,17 +379,12 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
         lifecycle.track(position: CGFloat(position))
     }
 
-    private func showNextSection() {
-        select((lifecycle.selectedIndex + 1) % sections.count)
-    }
-
     private func installPagingHandlers() {
         window?.set(handler: { [weak self] _ -> KeyHandlerResult in
             guard let self, self.sections.count > 1 else {
                 return .rejected
             }
-            self.showNextSection()
-            return .invoked
+            return self.panelScreen?.handle("nextTab") == true ? .invoked : .rejected
         }, with: self, for: .Tab, priority: .high)
         window?.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
             return self?.handlePagerWheel(event) ?? .rejected
@@ -603,16 +417,14 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     }
 
     private func updateTabsState() {
-        guard isLoaded() else {
-            return
-        }
         let current = tabsTheme ?? presentation ?? theme
-        tabsState.set(EntertainmentPanelLoomLibrary.record(tabs: tabs, edge: genericView.showsTabsEdge, backing: current.colors.background, overrideDark: presentation?.colors.isDark, dark: current.colors.isDark))
+        let backing = current.colors.background.usingColorSpace(.sRGB).map(LoomColorComponents.rgbRecord) ?? .null
+        panelScreen?.set("data", EntertainmentPanel.record(tabs: sections.map(\.state), backing: backing, overrideDark: presentation?.colors.isDark, dark: current.colors.isDark))
     }
 
     private func previewPremium(_ file: TelegramMediaFile) {
         premiumShown = true
-        premiumState.set(premiumPreview?.rawRecord(file: file, width: genericView.frame.width, dark: theme.colors.isDark) ?? .null)
+        panelScreen?.set("premium", premiumPreview.rawRecord(file: file, width: panelScreen?.bounds.width ?? 0, dark: theme.colors.isDark))
     }
 
     private func closePremium() {
@@ -620,74 +432,137 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
             return
         }
         premiumShown = false
-        premiumState.set(.null)
-        premiumPreview?.reset()
+        panelScreen?.set("premium", .null)
+        premiumPreview.reset()
     }
 
     private func updateShellState() {
-        guard isLoaded() else {
-            return
-        }
-        shellState.set(shellSettings.value)
+        panelScreen?.set("shell", shellSettings.value)
     }
 
     private func warmShellMaterial() {
-        let settings = shellSettings
-        guard settings.floating, !settings.liquidGlass, settings.blurEnabled, !settings.liteBlur else {
+        guard let material = EntertainmentPanel.warmMaterial(shellSettings) else {
             return
         }
-        LoomMaterialWarmup.warm("menu", dark: (tabsTheme ?? presentation ?? theme).colors.isDark)
+        LoomMaterialWarmup.warm(material, dark: (tabsTheme ?? presentation ?? theme).colors.isDark)
     }
 
-    private var shellSettings: EntertainmentPanelLoomLibrary.ShellSettings {
-        .init(floating: genericView.showsGlassBackground, liquidGlass: System.liquidGlassAvailable && System.liquidGlass,
+    private var shellSettings: EntertainmentPanel.ShellSettings {
+        .init(floating: willAppearFloating == nil, liquidGlass: System.liquidGlassAvailable && System.liquidGlass,
               blurEnabled: System.blurEnabled, liteBlur: TelegramUtilsHooks.shared.isLite(.blur))
     }
 
-    private func installPanel() {
-        updateTabsState()
-        updateShellState()
-        genericView.didChangeTabsEdge = { [weak self] _ in
-            self?.updateTabsState()
-        }
+    private func makePanel(frame: NSRect) -> LoomScreenController? {
+        guard !sections.isEmpty else { return nil }
         glassSettingObserver = NotificationCenter.default.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.updateShellState()
         }
-        let context = self.context
-        let actions = EntertainmentPanelLoomLibrary.Actions(show: { [weak self] state in
-            self?.show(state)
-        }, closePremium: { [weak self] in
-            self?.closePremium()
-        }, premiumBoarding: { [weak self] in
-            AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .premiumStickers, false, nil, nil))
-            self?.closePremium()
-        }, scrollUp: { [weak self] state in
-            switch state {
-            case .emoji:
-                self?.emoji?.handle("scrollup")
-            case .stickers:
-                self?.stickers?.handle("scrollup")
-            case .gifs:
-                self?.gifs?.handle("scrollup")
-            }
-        }, selected: { [weak self] index in
-            self?.didSelect(index)
-        }, paging: { [weak self] position, animated in
-            self?.didPage(position: position, animated: animated)
-        })
-        let libraries = EntertainmentPanelLoomLibrary.make(state: tabsState.get(), shell: shellState.get(), premium: premiumState.get(), actions: actions)
         let layers: LoomHostedLayerFactory = { [weak self] element in
-            self?.premiumPreview?.hostedLayer(for: element)
+            self?.premiumPreview.hostedLayer(for: element)
         }
-        let initial = EntertainmentPanelLoomLibrary.initialState(index: lifecycle.selectedIndex)
-        guard let screen = EntertainmentPanelLoomController(context: context, libraries: libraries, layers: layers, state: initial, page: { [weak self] name in
+        let initial: [String: Value] = ["page": .int(lifecycle.selectedIndex)]
+        guard let screen = EntertainmentPanelLoomController(context: context, layers: layers, state: initial, page: { [weak self] name in
             self?.page(named: name)
         }) else {
-            return
+            return nil
         }
         screen.isEmbeddedPage = true
-        screen.loadViewIfNeeded(genericView.bounds)
+        screen.isPopoverScreen = true
+        screen.titleText = localizedString("Telegram.EntertainmentViewController")
+        screen._frameRect = frame
         panelScreen = screen
-        genericView.set(panel: screen.view)
+        updateTabsState()
+        updateShellState()
+        _ = screen.hostObject("entertainment.panel") { self }
+        screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
+        screen.hostedTextInputResponder = { [weak self] in
+            guard let self, self.panelScreen?.popover != nil else { return nil }
+            return self.selectedController.firstResponder()
+        }
+        screen.hostedEscape = { [weak self] in self?.escape() ?? .rejected }
+        return screen
+    }
+}
+
+extension EntertainmentPanel {
+    struct ShellSettings: Encodable {
+        let floating: Bool
+        let liquidGlass: Bool
+        let blurEnabled: Bool
+        let liteBlur: Bool
+
+        var value: Value { (try? LoomValueEncoder.encode(self)) ?? .null }
+    }
+
+    static let pagePrefix = "entertainment.page:"
+
+    private static let tabIds: [EntertainmentState: String] = [.emoji: "emoji", .stickers: "stickers", .gifs: "gifs"]
+
+    private static let planDocument: Document = {
+        guard let document = try? LoomScreenSource.bundled(id: "entertainment.panel.plan", bundle: .module).bundledDocument() else {
+            preconditionFailure("Missing bundled entertainment panel plan")
+        }
+        return document
+    }()
+
+    struct TabPlan {
+        let tabs: [EntertainmentState]
+        let initial: EntertainmentState?
+        let emojiMode: EmojiesControllerMode
+        let escapeTabs: Set<EntertainmentState>
+        let emojiSection: EntertainmentState?
+        let queryTabs: [EntertainmentState: Set<EntertainmentState>]
+    }
+
+    static func tabPlan(stored: EntertainmentState, hostMode: String) -> TabPlan {
+        let runtime = LoomRuntime(document: planDocument, trust: .app)
+        var plan: LoomRecord?
+        if runtime.handle("planTabs", [tabIds[stored].map(Value.string) ?? .null, .string(hostMode)]), case let .record(record)? = runtime.value(of: "tabPlan") {
+            plan = record
+        }
+        func states(_ key: String) -> [EntertainmentState] { (plan?[key]?.asList ?? []).compactMap { state($0.asString) } }
+        return TabPlan(tabs: states("tabs"), initial: state(plan?["initial"]?.asString),
+                       emojiMode: plan?["emojiMode"]?.asString.flatMap(EmojiesControllerMode.init(rawValue:)) ?? .emoji,
+                       escapeTabs: Set(states("escapeTabs")),
+                       emojiSection: state(plan?["emojiSection"]?.asString),
+                       queryTabs: [.stickers: Set(states("stickerQueryTabs")), .gifs: Set(states("gifQueryTabs"))])
+    }
+
+    struct Geometry {
+        let size: NSSize
+        let tabsHeight: CGFloat
+        let sidebarWidth: CGFloat
+        let sidebarInsets: NSEdgeInsets
+    }
+
+    static func geometry(windowHeight: CGFloat = 0) -> Geometry? {
+        let runtime = LoomRuntime(document: planDocument, trust: .app)
+        guard runtime.handle("planPanelGeometry", [.double(Double(windowHeight))]),
+              case let .record(plan)? = runtime.value(of: "panelGeometry"),
+              case let .record(size)? = plan["size"], case let .record(sidebar)? = plan["sidebar"],
+              case let .record(insets)? = sidebar["insets"] else { return nil }
+        func number(_ value: Value?) -> CGFloat { CGFloat(value?.asFiniteDouble ?? 0) }
+        return Geometry(size: NSSize(width: number(size["width"]), height: number(size["height"])), tabsHeight: number(plan["tabsHeight"]),
+                        sidebarWidth: number(sidebar["width"]),
+                        sidebarInsets: NSEdgeInsets(top: number(insets["top"]), left: number(insets["left"]), bottom: number(insets["bottom"]), right: number(insets["right"])))
+    }
+
+    static func warmMaterial(_ settings: ShellSettings) -> String? {
+        let runtime = LoomRuntime(document: planDocument, trust: .app)
+        guard runtime.handle("planWarmup", [settings.value]) else { return nil }
+        return runtime.value(of: "warmMaterial")?.asString
+    }
+
+    static func state(_ id: String?) -> EntertainmentState? {
+        tabIds.first { $0.value == id }?.key
+    }
+
+    static func record(tabs: [EntertainmentState], backing: Value, overrideDark: Bool?, dark: Bool) -> Value {
+        .record([
+            "tabs": .list(tabs.compactMap { tabIds[$0].map(Value.string) }),
+            "backing": backing,
+            "overrideDark": overrideDark.map(Value.bool) ?? .null,
+            "dark": .bool(dark),
+        ])
     }
 }

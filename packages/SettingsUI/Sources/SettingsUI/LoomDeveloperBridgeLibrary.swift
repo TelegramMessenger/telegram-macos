@@ -1,9 +1,11 @@
 #if !APP_STORE
-import AppKit
+import Foundation
 import AssistantStudio
+import LoomAppKit
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
+import LoomTools
 import LoomDeveloperBridge
 import LoomPlugins
 
@@ -13,7 +15,6 @@ protocol LoomDeveloperBridgeWorkspace: AnyObject {
     var key: String? { get }
     var dirty: Bool { get }
     var path: String { get set }
-    var notice: String { get set }
     var editingScreen: String? { get }
     func open(_ key: String, check: Bool)
     func load()
@@ -28,21 +29,34 @@ extension LoomDeveloperWorkspace: LoomDeveloperBridgeWorkspace {
     }
 
     func chooseToolFolder(_ url: URL, completion: @escaping (URL?) -> Void) throws -> () -> Void {
-        guard let window else { throw DeveloperBridgeError("closed", "Loom Developer is closed.") }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = url
-        panel.message = L.loomDeveloper.toolsOpenFolder(url.path)
-        panel.beginSheetModal(for: window) { response in completion(response == .OK ? panel.url : nil) }
-        return { panel.cancel(nil) }
+        let request = PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, allowsMultipleSelection: false, directoryURL: url,
+                                               message: L.loomDeveloper.toolsOpenFolder(url.path))
+        Platform.current.application.requestUserAttention(.informational)
+        let target: Window = window ?? context.window
+        let panel = Platform.current.filePanels.open(request, host: target.attachedSheet == nil ? .sheet(window: target) : .floating) { response in
+            completion(response.value?.first)
+        }
+        return { panel.cancel() }
     }
+}
+
+struct LoomDeveloperPairingRequest: Equatable {
+    let ticket: String
+    let name: String
+    let replacing: Bool
+    let allowReady: Bool
+}
+
+enum LoomDeveloperPairingDecision {
+    case allow
+    case always
+    case deny
 }
 
 final class LoomDeveloperBridgeLibrary {
     typealias Parser = (Data, @escaping (String?, String?, String?, [String: String]?) -> Void) -> Void
-    private weak var workspace: LoomDeveloperBridgeWorkspace?
+    private let resolveWorkspace: (Bool) -> LoomDeveloperBridgeWorkspace?
+    private var workspace: LoomDeveloperBridgeWorkspace? { resolveWorkspace(true) }
     private let parse: Parser
     private let inspectionQueue: DispatchQueue
     private let pairings: DeveloperPairings
@@ -54,13 +68,13 @@ final class LoomDeveloperBridgeLibrary {
     private var allowReady = false
     private var nextPairing: TimeInterval = 0
     private var denials = 0
-    private static let date = ISO8601DateFormatter()
     private var folderRequest: UUID?
     private var cancelFolder: (() -> Void)?
-    private var inspecting = false
-    private var active = true
+    private var inspecting = false, active = true
+    var onChange: (() -> Void)?
+    var isLocked: () -> Bool = { false }
 
-    init(workspace: LoomDeveloperBridgeWorkspace, endpoint: URL? = nil,
+    init(workspace: @escaping (_ create: Bool) -> LoomDeveloperBridgeWorkspace?, pairings: DeveloperPairings? = nil, endpoint: URL? = nil,
          parse: @escaping Parser = LoomCompilerClient.shared.parseDeveloperRequest,
          inspectionQueue: DispatchQueue = .global(qos: .userInitiated),
          uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
@@ -71,37 +85,47 @@ final class LoomDeveloperBridgeLibrary {
         self.inspectionQueue = inspectionQueue
         self.uptime = uptime
         self.schedule = schedule
-        self.workspace = workspace
+        resolveWorkspace = workspace
         let endpoint = try endpoint ?? DeveloperEndpoint.server()
         weak var bridge: LoomDeveloperBridgeLibrary?
         listener = try DeveloperListener(url: endpoint) { bytes, reply in
             guard let bridge else { return reply(DeveloperWire.failure(id: nil, Self.closed)) }
             bridge.receive(bytes, reply: reply)
         }
-        pairings = try DeveloperPairings(folder: DeveloperDirectory.privateFolder(endpoint.deletingLastPathComponent()))
+        self.pairings = try pairings ?? DeveloperPairings(folder: DeveloperDirectory.privateFolder(endpoint.deletingLastPathComponent()))
         bridge = self
     }
 
-    private static var closed: DeveloperBridgeError { DeveloperBridgeError("closed", "Loom Developer is closed.") }
+    private static var closed: DeveloperBridgeError {
+        DeveloperBridgeError("closed", "AI tools are off in Telegram. Turn on Allow AI Tools in Settings > General > Connect AI Tools and try again.")
+    }
 
-    var state: Value {
-        .record([
-            "available": .bool(true),
-            "pairing": .string(pairing?.request.params["name"] ?? ""),
-            "allowReady": .bool(pairing != nil && allowReady),
-            "replacing": .bool(pairings.tools.contains { $0.name == pairing?.request.params["name"] }),
-            "ticket": .string(pairing?.ticket.uuidString ?? ""),
-            "claudeDesktop": .bool(LoomDeveloperMCPLaunch.claudeDesktopInstalled),
-            "claudeAdded": .bool(LoomDeveloperMCPLaunch.claudeAdded),
-            "tools": .list(pairings.tools.map { tool in
-                .record(["name": .string(tool.name), "date": .string(Self.date.string(from: tool.date))])
-            })
-        ])
+    private static var locked: DeveloperBridgeError {
+        DeveloperBridgeError("locked", "Telegram is locked with a passcode. Unlock Telegram and try again.")
+    }
+
+    var pairingRequest: LoomDeveloperPairingRequest? {
+        guard let pairing else { return nil }
+        let name = pairing.request.params["name"] ?? ""
+        return LoomDeveloperPairingRequest(ticket: pairing.ticket.uuidString, name: name, replacing: pairings.tools.contains { $0.name == name }, allowReady: allowReady)
+    }
+
+    private func changed() { onChange?() }
+
+    func resetDenials() {
+        denials = 0
+        nextPairing = 0
+    }
+
+    func cancelPairing() {
+        guard let pairing else { return }
+        finish(pairing.ticket, response: DeveloperWire.failure(id: pairing.request.id, Self.locked))
     }
 
     func stop() {
         guard active else { return }
         active = false
+        let hadPairing = pairing != nil
         pairing = nil
         cancelFolder?()
         cancelFolder = nil
@@ -110,6 +134,7 @@ final class LoomDeveloperBridgeLibrary {
         for reply in replies { reply(DeveloperWire.failure(id: nil, Self.closed)) }
         listener?.stop()
         listener = nil
+        if hadPairing { changed() }
     }
 
     deinit { stop() }
@@ -154,7 +179,7 @@ final class LoomDeveloperBridgeLibrary {
         guard let reply = pending.removeValue(forKey: ticket) else { return }
         if pairing?.ticket == ticket {
             pairing = nil
-            workspace?.publish()
+            changed()
         }
         if folderRequest == ticket {
             folderRequest = nil
@@ -164,26 +189,33 @@ final class LoomDeveloperBridgeLibrary {
         reply(response)
     }
 
-    func decidePairing(ticket: String, allowed: Bool) {
+    private func complete(_ ticket: UUID, _ request: DeveloperRequest, authorize: Bool = true, _ result: () throws -> Any) {
+        guard active, pending[ticket] != nil else { return }
+        do {
+            if authorize { _ = try pairings.authorize(request) }
+            finish(ticket, response: DeveloperWire.response(id: request.id, result: try result()))
+        } catch { finish(ticket, response: DeveloperWire.failure(id: request.id, error)) }
+    }
+
+    func decidePairing(ticket: String, decision: LoomDeveloperPairingDecision) {
         guard let pairing, pairing.ticket.uuidString == ticket else { return }
         let response: [String: Any]
         do {
-            guard allowed else {
+            guard decision != .deny else {
                 denials += 1
                 nextPairing = uptime() + 60
                 throw DeveloperBridgeError("denied", "Pairing was denied.")
             }
             guard allowReady else { return }
-            let token = try pairings.allow(pairing.request.params["name"] ?? "")
+            let token = try pairings.allow(pairing.request.params["name"] ?? "", remember: decision == .always)
             response = DeveloperWire.response(id: pairing.request.id, result: ["token": token])
         } catch { response = DeveloperWire.failure(id: pairing.request.id, error) }
         finish(pairing.ticket, response: response)
     }
 
-    func remove(_ name: String) {
-        do { try pairings.remove(name) }
-        catch { workspace?.notice = error.localizedDescription }
-        workspace?.publish()
+    func remove(_ name: String) throws {
+        defer { changed() }
+        try pairings.remove(name)
     }
 
     private func project(_ key: String) throws -> LoomDeveloperProject {
@@ -226,6 +258,28 @@ final class LoomDeveloperBridgeLibrary {
     }
 
     private func perform(_ operation: DeveloperMethod, request: DeveloperRequest, ticket: UUID) throws {
+        if operation != .hello && isLocked() { throw Self.locked }
+        if operation == .hello {
+            return finish(ticket, response: DeveloperWire.response(id: request.id, result: ["version": 1, "name": "Loom Developer", "requestLimit": DeveloperWire.frameLimit, "fileLimit": DeveloperWire.fileLimit]))
+        }
+        if operation == .pair { return try pair(request, ticket: ticket) }
+        if DeveloperMethod.skinMethods.contains(operation) {
+            let drafts = try pairings.skinDrafts(for: request.token)
+            try TelegramSkins.shared.perform(operation, params: request.params, drafts: drafts) { [weak self] result in
+                guard let self else { return }
+                self.complete(ticket, request) {
+                    guard !self.isLocked() else { throw Self.locked }
+                    return try result()
+                }
+            }
+            return
+        }
+        if DeveloperMethod.lookupMethods.contains(operation) {
+            if operation == .docs { docs(request, ticket: ticket) } else { lookup(operation, request: request, ticket: ticket) }
+            return
+        }
+        if DeveloperMethod.appMethods.contains(operation) { return try dispatchTool(operation, request: request, ticket: ticket, app: true) }
+        if DeveloperMethod.screenMethods.contains(operation) || (operation == .tree && request.params["screen"] != nil) { return try dispatchTool(operation, request: request, ticket: ticket, app: false) }
         guard let workspace else { throw Self.closed }
         let params = request.params
         let key = params["project"] ?? ""
@@ -238,32 +292,16 @@ final class LoomDeveloperBridgeLibrary {
         }
         let result: Any
         switch operation {
-        case .hello:
-            result = ["version": 1, "name": "Loom Developer", "requestLimit": DeveloperWire.frameLimit, "fileLimit": DeveloperWire.fileLimit]
-        case .pair:
-            guard pairing == nil, folderRequest == nil else { throw DeveloperBridgeError("busy", "A user decision is already pending.") }
-            guard denials < 3 else { throw DeveloperBridgeError("cooldown", "Reopen Loom Developer to pair another tool.") }
-            guard uptime() >= nextPairing else { throw DeveloperBridgeError("cooldown", "Wait one minute after denying a pairing.") }
-            pairing = (ticket, request)
-            allowReady = false
-            workspace.publish()
-            schedule(1) { [weak self] in
-                guard self?.pairing?.ticket == ticket else { return }
-                self?.allowReady = true
-                self?.workspace?.publish()
-            }
-            NSApp?.requestUserAttention(.informationalRequest)
+        case .hello, .pair, .docs, .examples, .component, .api,
+             .skin_create, .skin_list, .skin_read, .skin_set_tokens, .skin_override, .skin_add_screen,
+             .skin_preview, .skin_screenshot, .skin_validate, .skin_export, .skin_reset, .skin_import, .skin_contracts, .skin_delete, .skin_history, .skin_undo, .skin_redo, .skin_goto:
             return
         case .list_projects:
             let tool = try pairings.tool(for: request.token)
             let projects = try visibleProjects(for: tool)
             workspace.projects.afterPreparingManifests(projects) { [weak self] in
-                guard let self, self.active, self.pending[ticket] != nil else { return }
-                do {
-                    _ = try self.pairings.authorize(request)
-                    let result = try self.visibleProjects(for: tool).map(self.describe)
-                    self.finish(ticket, response: DeveloperWire.response(id: request.id, result: result))
-                } catch { self.finish(ticket, response: DeveloperWire.failure(id: request.id, error)) }
+                guard let self else { return }
+                self.complete(ticket, request) { try self.visibleProjects(for: tool).map(self.describe) }
             }
             return
         case .create_project:
@@ -323,15 +361,26 @@ final class LoomDeveloperBridgeLibrary {
             result = workspace.runner.log.filter { $0.projectKey == key && $0.time.timeIntervalSince1970 > since }.map {
                 ["time": $0.time.timeIntervalSince1970, "text": $0.text, "error": $0.isError] as [String: Any]
             }
-        case .docs:
-            docs(request, ticket: ticket)
-            return
-        case .list_screens, .current_screen, .read_screen, .edit_screen, .write_screen, .revert_screen,
-             .read_components, .write_components, .history, .undo, .redo, .goto:
-            try screen(operation, request: request, ticket: ticket)
+        case .why, .diff, .query, .budget, .graph, .record_start, .record_stop, .replay, .step, .ast, .previews, .contract_test, .task, .list_screens, .current_screen, .read_screen, .edit_screen, .write_screen, .revert_screen,
+             .read_components, .write_components, .history, .undo, .redo, .goto, .design_review,
+             .list_apps, .create_app, .read_app, .write_app, .run_app, .stop_app, .inspect_app:
             return
         }
         finish(ticket, response: DeveloperWire.response(id: request.id, result: result))
+    }
+
+    private func pair(_ request: DeveloperRequest, ticket: UUID) throws {
+        guard pairing == nil, folderRequest == nil else { throw DeveloperBridgeError("busy", "A user decision is already pending.") }
+        guard denials < 3 else { throw DeveloperBridgeError("cooldown", "Open Loom Developer, or turn Allow AI Tools off and on in Settings > General > Connect AI Tools, to pair another tool.") }
+        guard uptime() >= nextPairing else { throw DeveloperBridgeError("cooldown", "Wait one minute after denying a pairing.") }
+        pairing = (ticket, request)
+        allowReady = false
+        changed()
+        schedule(1) { [weak self] in
+            guard let self, self.pairing?.ticket == ticket else { return }
+            self.allowReady = true
+            self.changed()
+        }
     }
 
     private func docs(_ request: DeveloperRequest, ticket: UUID) {
@@ -341,8 +390,26 @@ final class LoomDeveloperBridgeLibrary {
             return finish(ticket, response: DeveloperWire.response(id: request.id, result: fallback()))
         }
         tool("loom_docs", ["topic": query]) { [weak self] output in
-            guard let self, self.active, self.pending[ticket] != nil else { return }
-            self.finish(ticket, response: DeveloperWire.response(id: request.id, result: output["text"] as? String ?? fallback()))
+            self?.complete(ticket, request, authorize: false) { output["text"] as? String ?? fallback() }
+        }
+    }
+
+    private func lookup(_ operation: DeveloperMethod, request: DeveloperRequest, ticket: UUID) {
+        let params = request.params
+        inspectionQueue.async { [weak self] in
+            let output = Self.lookup(operation, params)
+            DispatchQueue.main.async {
+                self?.complete(ticket, request, authorize: false) { output }
+            }
+        }
+    }
+
+    static func lookup(_ operation: DeveloperMethod, _ params: [String: String]) -> [String: Any] {
+        let limit = params["limit"].flatMap { Int($0) }
+        switch operation {
+        case .examples: return LoomAgentDocs.examples(params["query"] ?? "", limit: limit ?? 12)
+        case .component: return LoomAgentDocs.component(params["name"] ?? "")
+        default: return LoomAgentDocs.api(params["query"] ?? "", limit: min(20, limit ?? 8))
         }
     }
 
@@ -350,51 +417,48 @@ final class LoomDeveloperBridgeLibrary {
         var arguments: [String: Any] = [:]
         for (key, value) in params {
             switch key {
-            case "dry_run": arguments[key] = value == "true"
-            case "steps", "version":
+            case "anonymize", "discard", "dry_run": arguments[key] = value == "true"
+            case "budget", "seconds", "step", "limit", "offset", "to", "points", "color", "tokens", "width", "steps", "version":
                 guard let number = Int(value) else { throw DeveloperBridgeError("invalid_params", "\(key) must be a whole number.") }
                 arguments[key] = number
-            case "edits":
-                guard let decoded = LoomJSON.decodeUTF8(Data(value.utf8), maxBytes: DeveloperWire.screenLimit, maxNodes: 1024, maxDepth: 4),
-                      case let .list(items) = decoded, !items.isEmpty, items.count <= 64 else {
-                    throw DeveloperBridgeError("invalid_params", "edits is a list of {\"old\": text, \"new\": text}.")
+            case "variants", "edits":
+                guard let decoded = LoomJSON.decodeUTF8(Data(value.utf8), maxBytes: DeveloperWire.screenLimit, maxNodes: 4096, maxDepth: 8),
+                      let items = decoded.json as? [[String: Any]], (1...(key == "variants" ? 12 : 64)).contains(items.count) else {
+                    throw DeveloperBridgeError("invalid_params", "Expected a bounded list of objects.")
                 }
-                arguments[key] = try items.map { item -> [String: Any] in
-                    guard case let .record(fields) = item, case let .string(old)? = fields["old"], Set(fields.keys).isSubset(of: ["old", "new"]) else {
-                        throw DeveloperBridgeError("invalid_params", "Every edit is {\"old\": text, \"new\": text}.")
+                if key == "edits" {
+                    guard let edits = items as? [[String: String]], edits.allSatisfy({ $0["op"] != nil || ($0["old"] != nil && Set($0.keys).isSubset(of: ["old", "new"])) }) else {
+                        throw DeveloperBridgeError("invalid_params", "Use structural operations or old/new text pairs.")
                     }
-                    guard let replacement = fields["new"] else { return ["old": old] }
-                    guard case let .string(new) = replacement else { throw DeveloperBridgeError("invalid_params", "Every edit is {\"old\": text, \"new\": text}.") }
-                    return ["old": old, "new": new]
                 }
+                arguments[key] = items
             default: arguments[key] = value
             }
         }
-        if operation == .edit_screen || operation == .write_screen { arguments["apply"] = true }
+        if operation == .task { arguments["id"] = arguments["screen"] }
+        if operation == .ast || operation == .edit_screen || operation == .write_screen { arguments["apply"] = true }
         return arguments
     }
 
-    private func screen(_ operation: DeveloperMethod, request: DeveloperRequest, ticket: UUID) throws {
-        guard let workspace else { throw Self.closed }
-        guard let tool = LoomDeveloperHooks.screenTool else {
-            throw DeveloperBridgeError("unavailable", "This Telegram build can't change its own screens.")
+    private func dispatchTool(_ operation: DeveloperMethod, request: DeveloperRequest, ticket: UUID, app: Bool) throws {
+        let kind = app ? "app" : "screen"
+        guard let tool = app ? LoomDeveloperHooks.appTool : LoomDeveloperHooks.screenTool else {
+            throw DeveloperBridgeError("unavailable", "The \(kind) tool is unavailable.")
         }
-        let arguments = try Self.screenArguments(operation, request.params)
-        if operation.changesScreen, let id = arguments["id"] as? String, workspace.editingScreen == id, workspace.dirty {
+        let arguments: [String: Any] = try app ? request.params : Self.screenArguments(operation, request.params)
+        if operation.changesScreen, let id = arguments["id"] as? String, let workspace = resolveWorkspace(false), workspace.editingScreen == id, workspace.dirty {
             throw DeveloperBridgeError("unsaved_changes", "Save or discard the open editor's changes to \(id) before changing it from a tool.")
         }
         tool("loom_" + operation.rawValue, arguments) { [weak self] output in
-            guard let self, self.active, self.pending[ticket] != nil else { return }
-            do {
-                _ = try self.pairings.authorize(request)
+            self?.complete(ticket, request) {
                 if output["ok"] as? Bool == false {
-                    throw DeveloperBridgeError("screen_refused", String((output["error"] as? String ?? "The screen tool failed.").prefix(1500)))
+                    throw DeveloperBridgeError("\(kind)_refused", String((output["error"] as? String ?? "The \(kind) tool failed.").prefix(1500)))
                 }
                 var result = output
                 result["ok"] = nil
-                guard JSONSerialization.isValidJSONObject(result) else { throw DeveloperBridgeError("invalid_response", "The screen tool returned a non-JSON value.") }
-                self.finish(ticket, response: DeveloperWire.response(id: request.id, result: result))
-            } catch { self.finish(ticket, response: DeveloperWire.failure(id: request.id, error)) }
+                guard JSONSerialization.isValidJSONObject(result) else { throw DeveloperBridgeError("invalid_response", "The \(kind) tool returned a non-JSON value.") }
+                return result
+            }
         }
     }
 
@@ -408,9 +472,8 @@ final class LoomDeveloperBridgeLibrary {
             guard let self, self.folderRequest == ticket else { return }
             self.folderRequest = nil
             self.cancelFolder = nil
-            guard let workspace, self.active, self.pending[ticket] != nil else { return }
-            do {
-                _ = try self.pairings.authorize(request)
+            guard let workspace else { return }
+            self.complete(ticket, request) {
                 guard let selected, try workspace.projects.toolFolder(selected).path == url.path else {
                     throw DeveloperBridgeError("denied", "Select the requested project folder to allow access.")
                 }
@@ -419,8 +482,8 @@ final class LoomDeveloperBridgeLibrary {
                 _ = try self.project(linked.key)
                 try workspace.projects.grantFolder(linked.key, to: self.pairings.tool(for: request.token), paired: Set(self.pairings.tools.map(\.identifier)))
                 workspace.open(linked.key, check: true)
-                self.finish(ticket, response: DeveloperWire.response(id: request.id, result: self.describe(linked)))
-            } catch { self.finish(ticket, response: DeveloperWire.failure(id: request.id, error)) }
+                return self.describe(linked)
+            }
         }
     }
 
@@ -438,18 +501,16 @@ final class LoomDeveloperBridgeLibrary {
             DispatchQueue.main.async {
                 guard let self else { return }
                 defer { self.inspecting = false }
-                guard self.active, self.pending[ticket] != nil else { return }
-                do {
-                    _ = try self.pairings.authorize(request)
+                self.complete(ticket, request) {
                     try self.checkAccess(key, token: request.token)
                     let value = try result.get()
                     let output: Any
                     if let package = value as? LoomPluginPackage {
-                        output = try LoomDeveloperInspection.preview(package, screenshot: operation == .screenshot)
+                        output = try LoomDeveloperInspection.preview(package, screenshot: operation == .screenshot, params: request.params)
                     } else { output = value }
                     _ = try self.pairings.authorize(request)
-                    self.finish(ticket, response: DeveloperWire.response(id: request.id, result: output))
-                } catch { self.finish(ticket, response: DeveloperWire.failure(id: request.id, error)) }
+                    return output
+                }
             }
         }
     }

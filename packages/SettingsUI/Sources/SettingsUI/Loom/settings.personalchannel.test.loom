@@ -1,0 +1,20 @@
+test "the selected channel follows the hide row and deferred rows continue the card" {
+    scenario("selected")
+    expect(contains([0, 16, 20], element("hide").frame.x))
+    expect(element("hide").frame.height >= 32 && element("hide").frame.height <= 72)
+    expect(element("24").frame.y - element("hide").frame.y == element("hide").frame.height + 1)
+    expect(element("1").frame.y - element("24").frame.y == 44)
+    expect(element("20").frame.y - element("19").frame.y == 44)
+    expect(element("25").frame.y - element("23").frame.y == 44)
+}
+
+test "picking a deferred channel sets it" {
+    tap("25")
+    expectCall("account.setPersonalChannel", args: ["25"])
+}
+
+test "the hide row clears the channel" {
+    scenario("few")
+    tap("hide")
+    expectCall("account.setPersonalChannel", args: [""])
+}

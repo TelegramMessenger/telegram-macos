@@ -234,23 +234,18 @@ final class VideoAvatarFlowTests: XCTestCase {
             let url = root.appendingPathComponent("AvatarEditorUI/Sources/AvatarEditorUI/Loom/avatar.video.loom")
             let libraries = LoomTelegramLibraries.registry()
             document = try Document(data: LoomCompiler.compile(String(contentsOf: url, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-            libraries.implementSource("videoAvatar.position") { [weak self] _, _, update in
-                self?.updatePosition = update
-                return {}
-            }
-            libraries.implementSource("videoAvatar.filmstrip") { [weak self] _, _, update in
-                self?.updateFilmstrip = update
-                return {}
-            }
-            for name in ["playback", "thumbnails", "preview", "export", "stop"] {
-                libraries.implementAction("videoAvatar.\(name)") { [weak self] arguments, _ in
-                    self?.calls.append(Call(name: name, arguments: arguments))
+            libraries.implementAsync("ui.request") { [weak self] arguments, call in
+                if case let .list(items)? = arguments.first, let name = items.first?.asString {
+                    self?.calls.append(Call(name: name, arguments: Array(items.dropFirst())))
                 }
+                call.reply(.null)
             }
             libraries.implementAction("ui.done") { [weak self] arguments, _ in
                 self?.calls.append(Call(name: "done", arguments: arguments))
             }
             runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            updatePosition = { [weak runtime] in runtime?.set("playhead", $0) }
+            updateFilmstrip = { [weak runtime] in runtime?.set("filmstrip", $0) }
             runtime.set("video", .record(["width": .int(640), "height": .int(360), "duration": .double(duration)]))
             runtime.activateSources()
             event("appear")
@@ -288,8 +283,21 @@ final class VideoAvatarFlowTests: XCTestCase {
 
         func pointer(_ id: String, _ phase: String, x: Double, y: Double = 10, clicks: Int = 0) throws {
             let element = try XCTUnwrap(element(id))
-            let action = try XCTUnwrap(element.style.onChange)
-            runtime.perform(action: action, on: element, arguments: [.record(["phase": .string(phase), "x": .double(x), "y": .double(y), "clicks": .int(clicks)])])
+            XCTAssertNotNil(element.style.onPress)
+            XCTAssertNotNil(element.style.onDrag)
+            let handler = id == "crop" ? "cropPointer" : "timelinePointer"
+            let send = { (phase: String, clicks: Int) in
+                self.runtime.handle(handler, [.record(["phase": .string(phase), "x": .double(x), "y": .double(y), "clicks": .int(clicks)])])
+            }
+            switch phase {
+            case "detach":
+                runtime.handle("disappear", [])
+            case "up" where clicks == 2:
+                send("up", 1)
+                send("double", 2)
+            default:
+                send(phase, clicks)
+            }
             _ = runtime.flush()
         }
 

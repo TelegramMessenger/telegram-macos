@@ -1,11 +1,9 @@
-import Cocoa
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import IdentifiedEquatable
 
 
-public struct AdditionalSettings: Codable, ValueEquatable {
+public struct AdditionalSettings: Codable, Equatable {
     public let useTouchId: Bool
     public let previewChats: Bool
     public let alwaysDarkMode: Bool?
@@ -32,14 +30,6 @@ public struct AdditionalSettings: Codable, ValueEquatable {
         try container.encode(self.useTouchId, forKey: "ti")
         try container.encode(self.previewChats, forKey: "pc")
         try container.encodeIfPresent(self.alwaysDarkMode, forKey: "adm")
-    }
-    
-    
-    public func isValueEqual(to rhs: AdditionalSettings) -> Bool {
-    
-    
-        let lhs = self
-        return lhs.useTouchId == rhs.useTouchId && lhs.previewChats == rhs.previewChats && lhs.alwaysDarkMode == rhs.alwaysDarkMode
     }
     
     public func withUpdatedTouchId(_ useTouchId: Bool) -> AdditionalSettings {

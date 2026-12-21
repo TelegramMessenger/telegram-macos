@@ -1,0 +1,304 @@
+test "camera swipes start past the threshold and settle using the latest eligibility" {
+    handle("stageScroll", args: [["phase": "began", "dx": 0, "dy": 0, "time": 1, "width": 400], [:]])
+    handle("stageScroll", args: [["phase": "changed", "dx": -12, "dy": 0, "time": 1.01, "width": 400], [:]])
+    expectEvent("dismissTrack", count: 0)
+    handle("stageScroll", args: [["phase": "changed", "dx": -148, "dy": 0, "time": 1.02, "width": 400], [:]])
+    expectEvent("dismissTrack", args: ["camera", 0.4])
+    handle("stageScroll", args: [["phase": "ended", "time": 1.03], ["busy": true]])
+    expectEvent("dismissSettle", args: ["camera", false])
+}
+
+test "a fast editor swipe completes while a stale velocity sample does not" {
+    handle("stageScroll", args: [["phase": "began", "dx": 0, "dy": 0, "time": 1, "height": 700, "inStage": true, "editing": true], ["hasSource": true, "draft": ["imported": true, "period": 24]]])
+    handle("stageScroll", args: [["phase": "changed", "dx": 0, "dy": 14, "time": 1.01, "height": 700, "inStage": true, "editing": true], ["hasSource": true, "draft": ["imported": true, "period": 24]]])
+    handle("stageScroll", args: [["phase": "changed", "dx": 0, "dy": 30, "time": 1.02, "height": 700, "inStage": true, "editing": true], ["hasSource": true, "draft": ["imported": true, "period": 24]]])
+    expectEvent("dismissTrack", args: ["editor", 44])
+    handle("stageScroll", args: [["phase": "ended", "time": 1.03, "height": 700], ["hasSource": true, "draft": ["imported": true, "period": 24]]])
+    expectEvent("dismissSettle", args: ["editor", true])
+    handle("settled", args: ["editor", ["hasSource": true]])
+    expectEvent("close", count: 1)
+    handle("stageScroll", args: [["phase": "began", "dx": 0, "dy": 0, "time": 2, "height": 700, "inStage": true, "editing": true], ["hasSource": true, "draft": ["imported": true, "period": 24]]])
+    handle("stageScroll", args: [["phase": "changed", "dx": 0, "dy": 30, "time": 2.01, "height": 700, "inStage": true, "editing": true], ["hasSource": true, "draft": ["imported": true, "period": 24]]])
+    handle("stageScroll", args: [["phase": "ended", "time": 2.2, "height": 700], ["hasSource": true, "draft": ["imported": true, "period": 24]]])
+    expectEvent("dismissSettle", args: ["editor", false])
+}
+
+test "draft confirmation clamps movement and does not settle twice" {
+    handle("stageScroll", args: [["phase": "began", "dx": 0, "dy": 0, "time": 1, "height": 700, "inStage": true, "editing": true], ["hasSource": true]])
+    handle("stageScroll", args: [["phase": "changed", "dx": 0, "dy": -30, "time": 1.01, "height": 700, "inStage": true, "editing": true], ["hasSource": true]])
+    expectEvent("dismissTrack", args: ["editor", -20])
+    expectEvent("close", count: 1)
+    handle("stageScroll", args: [["phase": "ended", "time": 1.02, "height": 700], ["hasSource": true]])
+    expectEvent("dismissSettle", count: 1)
+}
+
+test "Enhance uses accumulated then incremental movement without reversing the initial sign" {
+    handle("stageScroll", args: [["phase": "began", "dx": 6, "dy": 0, "time": 1, "width": 360, "inStage": true, "editing": true], ["hasSource": true, "enhance": 0.25]])
+    handle("stageScroll", args: [["phase": "changed", "dx": 44, "dy": 0, "time": 1.01, "width": 360, "inStage": true, "editing": true], ["hasSource": true, "enhance": 0.25]])
+    expectEvent("enhance", args: [0.5, true])
+    handle("stageScroll", args: [["phase": "changed", "dx": 50, "dy": 0, "time": 1.02, "width": 360, "inStage": true, "editing": true], ["hasSource": true, "enhance": 0.5]])
+    expectEvent("enhance", args: [0.75, false])
+    handle("stageScroll", args: [["phase": "changed", "dx": -300, "dy": 0, "time": 1.03, "width": 360, "inStage": true, "editing": true], ["hasSource": true, "enhance": 0.75]])
+    expectEvent("enhance", args: [0.0, false])
+    handle("stageScroll", args: [["phase": "cancelled", "time": 1.04], [:]])
+    expectEvent("endEnhance", count: 1)
+    expect(!enhancing)
+}
+
+test "Enhance ignores the caption editor and clamps negative enhancements" {
+    handle("stageScroll", args: [["phase": "began", "dx": 100, "dy": 0, "time": 1, "width": 360, "inStage": true, "editing": true], ["hasSource": true, "editingCaption": true, "enhance": 0]])
+    expectEvent("enhance", count: 0)
+    handle("stageScroll", args: [["phase": "began", "dx": -300, "dy": 0, "time": 2, "width": 360, "inStage": true, "editing": true], ["hasSource": true, "enhance": -0.1]])
+    expectEvent("enhance", args: [-1.0, true])
+}
+
+test "Rotation ignores jitter and resets at the threshold before snapping to eighth turns" {
+    handle("beginRotation", args: [0, false])
+    handle("rotateFrameBy", args: [["delta": 0.12]])
+    expect(policyResult == nil)
+    handle("rotateFrameBy", args: [["delta": 0.14]])
+    expect(policyResult == nil && rotating && rawAngle == 0)
+    handle("rotateFrameBy", args: [["delta": 0.78]])
+    expect(policyResult.snap && policyResult.angle > 0.785 && policyResult.angle < 0.786)
+    handle("rotateFrameBy", args: [["delta": 2.5]])
+    expect(!policyResult.snap && policyResult.angle < -3)
+}
+
+test "The camera inset stays in bounds and rotates immediately" {
+    handle("beginRotation", args: [0, true])
+    handle("placeInset", args: [["x": 0.2, "y": 0.9, "dx": -1, "dy": 1, "width": 0.4, "scale": 2, "rotation": 0.1, "constrained": true]])
+    expect(policyResult.x == 0 && policyResult.y == 1 && policyResult.width == 0.65 && policyResult.angle == 0.1)
+    handle("placeInset", args: [["x": 0.2, "y": 0.9, "dx": 0, "dy": 0, "width": 0.4, "scale": 0.01, "rotation": 0, "constrained": false]])
+    expect(policyResult.width == 0.025 && policyResult.angle == nil)
+}
+
+test "Playback keys prefer video tiles and leave active gestures alone" {
+    handle("playbackKey", args: [["editor": true, "audio": true]])
+    expect(policyResult == "media")
+    handle("playbackKey", args: [["tile": true, "editor": true, "video": true]])
+    expect(policyResult == "tile")
+    handle("playbackKey", args: [["tile": true, "insetGesture": true]])
+    expect(policyResult == nil)
+    handle("playbackKey", args: [["editor": true, "video": true, "adjustments": true]])
+    expect(policyResult == nil)
+}
+
+test "wheel samples and new gesture resets cannot carry camera movement forward" {
+    handle("stageScroll", args: [["phase": "", "dx": -150, "dy": 0, "time": 0.9, "width": 400], [:]])
+    expect(state("dx") == 0)
+    handle("stageScroll", args: [["phase": "began", "dx": -150, "dy": 0, "time": 1, "width": 400], [:]])
+    handle("stageScroll", args: [["phase": "began", "dx": 0, "dy": 0, "time": 2, "width": 400], [:]])
+    expectEvent("dismissSettle", args: ["camera", false])
+    expect(state("dx") == 0)
+}
+
+test "editor dismissal distinguishes a fresh import from edits in any other clip" {
+    handle("editorDismissal", args: [["hasSource": true, "draft": ["imported": true, "period": 24, "index": 0,
+        "active": ["colors": ["curves": ["all": [0, 0.25, 0.5, 0.75, 1]], "tints": [["color": 0, "intensity": 0]]]],
+        "clips": [["caption": "superseded by the active clip"], ["zoom": 1]]]]])
+    expect(state("policyResult") == "dismiss")
+    handle("editorDismissal", args: [["hasSource": true, "draft": ["imported": true, "period": 24, "index": 0,
+        "clips": [[:], ["coverTime": 0]]]]])
+    expect(state("policyResult") == "confirmDraft")
+    handle("editorDismissal", args: [["hasSource": true, "editingCaption": true, "draft": ["imported": true, "period": 24]]])
+    expect(state("policyResult") == nil)
+}
+
+test "draft exit checks valid color edits, restored drafts, and expiration" {
+    expect(!creationDraftConfirmation(["imported": true, "period": 24, "active": ["colors": ["values": ["brightness": 0], "curves": ["red": [1, 0]]]]]))
+    expect(creationDraftConfirmation(["imported": true, "period": 24, "active": ["colors": ["curves": ["blue": [0, 0.25, 0.5, 0.7, 1]]]]]))
+    expect(creationDraftConfirmation(["imported": true, "period": 24, "active": ["colors": ["tints": [["color": 0, "intensity": 0.4]]]]]))
+    expect(creationDraftConfirmation(["imported": true, "period": 24, "active": ["colors": ["blur": ["mode": 1, "intensity": 0.3]]]]))
+    expect(creationDraftConfirmation(["imported": true, "period": 24, "reopened": true]))
+    expect(creationDraftConfirmation(["imported": true, "period": 48]))
+    expect(creationDraftConfirmation(["imported": false, "period": 24]))
+}
+
+test "camera dismissal and stage routing respect exclusive gesture ownership" {
+    handle("cameraDismissal", args: [[ "requestingCamera": true ]])
+    expect(state("policyResult") == false)
+    handle("cameraDismissal", args: [[:]])
+    expect(state("policyResult"))
+    handle("stageRoute", args: [["inStage": true, "inDualPreview": true, "canMoveDual": true, "drag": true, "inCollageTile": true]])
+    expect(state("policyResult") == "dualPreview")
+    handle("stageRoute", args: [["inStage": true, "trimmingCollage": true, "inCollageTile": true, "drag": true]])
+    expect(state("policyResult") == "collage")
+    handle("stageRoute", args: [["inStage": true, "trimmingCollage": true, "canReorderCollage": true, "editor": true, "drag": true]])
+    expect(state("policyResult") == "framing")
+    handle("stageRoute", args: [["inStage": true, "editor": true, "framingIdle": true, "width": 200, "height": 300]])
+    expect(state("policyResult") == "preview")
+    handle("stageRoute", args: [["inStage": true, "editor": true, "dismissing": true, "drag": true]])
+    expect(state("policyResult") == "ignored")
+}
+
+test "preview taps select the inset before editing the preview" {
+    expect(creationPreviewTap(["hasSource": true, "inInset": true, "editingCaption": true]) == "selectInset")
+    expect(creationPreviewTap(["hasSource": true, "insetSelected": true, "editingCaption": true]) == "deselectInset")
+    expect(creationPreviewTap(["hasSource": true, "editingCaption": true]) == "focusStage")
+    expect(creationPreviewTap(["hasSource": true]) == "edit")
+    expect(creationPreviewTap(["hasSource": true, "editingSoundtrack": true, "inInset": true]) == "ignored")
+}
+
+test "draft menu presents recent items first and keeps tied items stable" {
+    expect(first(creationDraftMenu([["id": "older", "createdAt": 100], ["id": "recent", "createdAt": 200],
+        ["id": "tie", "createdAt": 200]])).id == "recent")
+    expect(last(creationDraftMenu([["id": "older", "createdAt": 100], ["id": "recent", "createdAt": 200],
+        ["id": "tie", "createdAt": 200]])).id == "older")
+}
+
+test "camera dismissal checks for a pending capture again when motion finishes" {
+    handle("stageScroll", args: [["phase": "began", "dx": -160, "dy": 0, "time": 1, "width": 400], [:]])
+    handle("stageScroll", args: [["phase": "ended", "time": 1.1], [:]])
+    expectEvent("dismissSettle", args: ["camera", true])
+    handle("settled", args: ["camera", ["capturePending": true]])
+    expectEvent("dismissSettle", args: ["camera", false])
+    expectEvent("dismissNow", count: 0)
+    handle("stageScroll", args: [["phase": "began", "dx": -160, "dy": 0, "time": 2, "width": 400], [:]])
+    handle("stageScroll", args: [["phase": "ended", "time": 2.1], [:]])
+    handle("settled", args: ["camera", [:]])
+    expectEvent("dismissNow", count: 1)
+}
+
+test "cancelled editor swipes and scrolling outside the preview cannot close or enhance" {
+    handle("stageScroll", args: [["phase": "began", "dx": 0, "dy": 400, "time": 1, "height": 700, "inStage": true, "editing": true], ["hasSource": true, "draft": ["imported": true, "period": 24]]])
+    handle("stageScroll", args: [["phase": "cancelled", "time": 1.1], ["hasSource": true]])
+    expectEvent("dismissSettle", args: ["editor", false])
+    handle("settled", args: ["editor", ["hasSource": true]])
+    expectEvent("close", count: 0)
+    handle("stageScroll", args: [["phase": "began", "dx": 15, "dy": 0, "time": 2, "width": 400, "editing": true], ["hasSource": true]])
+    expectEvent("enhance", count: 0)
+}
+
+test "Dual preview fling uses just the last tenth of a second and resets between drags" {
+    handle("stageDrag", args: [["route": "dualPreview", "cx": 50, "cy": 40, "dx": 0, "dy": 0, "time": 0]])
+    handle("stageDrag", args: [["dx": 100, "dy": 0, "time": 0.05]])
+    handle("stageDrag", args: [["dx": 110, "dy": 20, "time": 0.2]])
+    expect(policyResult.sx == 10 && policyResult.cy == 60)
+    handle("stageDrag", args: [["dx": 130, "dy": 20, "time": 0.25, "w": 380, "h": 130, "ended": true]])
+    expect(policyResult.corner == 0 && drag == nil && count(samples) == 0)
+    handle("stageDrag", args: [["route": "dualPreview", "cx": 50, "cy": 40, "dx": 0, "dy": 0, "time": 0.26, "w": 120, "h": 70, "ended": true]])
+    expect(policyResult.corner == 3)
+}
+
+test "Shared framing ends with the final gesture and rolls back any cancellation" {
+    handle("frameGesture", args: [["kind": "drag", "x": 4, "y": 6, "w": 8, "h": 8]])
+    expect(policyResult.begin && policyResult.change && policyResult.x == 0.5)
+    handle("frameGesture", args: [["kind": "magnify", "editor": true, "inStage": true]])
+    expect(!policyResult.begin && policyResult.change)
+    handle("frameGesture", args: [["kind": "drag", "ended": true, "cancelled": true]])
+    expect(!policyResult.finish && !policyResult.change)
+    handle("frameGesture", args: [["kind": "magnify", "ended": true]])
+    expect(policyResult.finish && !policyResult.apply && count(framing) == 0)
+    handle("frameGesture", args: [["kind": "magnify", "ended": true]])
+    expect(!policyResult.finish)
+    handle("frameGesture", args: [["kind": "rotate", "editor": true, "inStage": true]])
+    expect(policyResult.begin && policyResult.apply)
+    handle("framingRejected")
+    expect(count(framing) == 0)
+}
+
+test "Pinches starting over controls stay ignored through release" {
+    handle("frameGesture", args: [["kind": "magnify", "covered": true, "inStage": true]])
+    handle("frameGesture", args: [["kind": "magnify", "inStage": true]])
+    expect(!policyResult.camera)
+    handle("frameGesture", args: [["kind": "magnify", "ended": true, "inStage": true]])
+    expect(!policyResult.camera)
+    handle("frameGesture", args: [["kind": "magnify", "inStage": true]])
+    expect(policyResult.camera)
+    handle("reset")
+    expect(count(tracking) == 0)
+}
+
+test "Camera, editor and canvas share preview geometry across tall and short windows" {
+    handle("previewFrame", args: [["w": 420, "h": 700, "editor": false]])
+    expect(policyResult.h == 612 && policyResult.y == 10 && policyResult.radius == 19)
+    handle("previewFrame", args: [["w": 420, "h": 700, "editor": true]])
+    expect(policyResult.h == 628 && policyResult.w == 353.25)
+    handle("previewFrame", args: [["w": 380, "h": 850, "editor": true]])
+    expect(policyResult.x == 10 && policyResult.h == 640)
+}
+
+test "Caption measurement reserves the video note button and caps long captions" {
+    handle("captionWidth", args: [["width": 400, "editor": true, "video": true]])
+    expect(policyResult == 283)
+    handle("captionWidth", args: [["width": 400, "editor": true, "video": true, "adjustments": true]])
+    expect(policyResult == 324)
+    handle("captionHeight", args: [["height": 10]])
+    expect(policyResult == 37)
+    handle("captionHeight", args: [["height": 200]])
+    expect(policyResult == 115)
+}
+
+test "Collage selection and reordering share edges on uneven rows" {
+    handle("collageGuides", args: [["rows": [1, 2], "trim": 2]])
+    handle("stageRoute", args: [["inStage": true, "drag": true, "width": 200, "height": 400, "x": 100, "y": 200]])
+    expect(policyResult == "collage")
+    handle("resizeTile", args: [["w": 200, "h": 400, "x": 99, "y": 200]])
+    expect(policyResult == [:])
+    handle("resizeTile", args: [["w": 200, "h": 400, "x": 150, "y": 300]])
+    expect(policyResult.x == 0 && policyResult.y == 0 && policyResult.w == 100 && policyResult.h == 200)
+    handle("stageDrag", args: [["route": "collage", "localX": 150, "localY": 300, "dx": 2, "dy": 2, "w": 200, "h": 400]])
+    expect(policyResult.step == nil)
+    handle("stageDrag", args: [["localX": 150, "localY": 300, "dx": 27, "dy": -48, "w": 200, "h": 400]])
+    expect(policyResult.step.dx == 0.25 && policyResult.step.dy == -0.25)
+    handle("abandonDrag")
+    handle("collageGuides", args: [["rows": [1, 2]]])
+    handle("stageDrag", args: [["route": "collage", "localX": 125, "localY": 185, "dx": -50, "dy": 20, "w": 200, "h": 400]])
+    expect(policyResult.step.start == 0 && policyResult.step.target == 1)
+    handle("stageDrag", args: [["localX": 125, "localY": 185, "dx": 75, "dy": 20, "w": 200, "h": 400, "ended": true]])
+    expect(policyResult.step.target == nil)
+}
+
+test "Rotated inset handles resize from the center and ordinary framing reverses the vertical axis" {
+    handle("insetSelection", args: [["constrained": true, "x": 60, "y": 60, "size": 80, "rotation": 1.5707963267948966]])
+    handle("hitsHandle", args: [["x": 100, "y": 39]])
+    expect(policyResult)
+    handle("hitsHandle", args: [["x": 100, "y": 38]])
+    expect(!policyResult)
+    handle("stageDrag", args: [["route": "framing", "localX": 100, "localY": 150, "dx": 0, "dy": 50, "w": 200, "h": 400]])
+    expect(policyResult.step.scale == 2 && policyResult.step.angle == 0)
+    handle("stageDrag", args: [["localX": 100, "localY": 150, "dx": -100, "dy": -50, "w": 200, "h": 400, "ended": true]])
+    expect(abs(policyResult.step.angle - 1.5707963267948966) < 0.001)
+    handle("stageDrag", args: [["route": "framing", "localX": 50, "localY": 100, "dx": 50, "dy": 100, "w": 200, "h": 400]])
+    expect(policyResult.step.x == 0.5 && policyResult.step.y == 0.5 && policyResult.step.dx == 0.25 && policyResult.step.dy == -0.25)
+}
+
+test "Stage taps and drags use preview coordinates and skip covered chrome" {
+    handle("stageInput", args: [["kind": "tap", "x": 80, "y": 310], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true], nil])
+    expect(policyResult == ["route": "tap", "x": 0.25, "y": 0.75])
+    handle("stageInput", args: [["kind": "tap", "x": 80, "y": 310], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true, "covered": true], nil])
+    expect(policyResult == nil)
+    handle("stageInput", args: [["kind": "tap", "x": 230, "y": 310], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true], nil])
+    expect(policyResult == nil)
+    handle("stageInput", args: [["kind": "tap", "x": 80, "y": 310], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true, "canMoveDual": true, "inDualPreview": true], nil])
+    expect(policyResult.route == "swap")
+    handle("stageInput", args: [["kind": "drag", "x": 80, "y": 310, "dx": 50, "dy": -100, "ended": false], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true], nil])
+    expect(policyResult.begin && policyResult.step == ["dx": 0.25, "dy": 0.25, "x": 0.5, "y": 0.5])
+    handle("stageInput", args: [["kind": "tap", "x": 80, "y": 310], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true], nil])
+    expect(policyResult == nil)
+    handle("stageInput", args: [[...["kind": "drag", "x": 80, "y": 310, "dx": 50, "dy": -100, "ended": false], "ended": true], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true], nil])
+    expect(policyResult.finish && policyResult.apply && drag == nil)
+}
+
+test "Pinch and rotate share the frame until both finish" {
+    handle("stageInput", args: [["kind": "magnify", "x": 80, "y": 310, "amount": 0.25, "ended": false], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true], nil])
+    expect(policyResult.begin && policyResult.step == ["x": 0.25, "y": 0.25, "scale": 1.25])
+    handle("stageInput", args: [["kind": "rotate", "x": 80, "y": 310, "degrees": 90, "ended": false], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true], nil])
+    expect(!policyResult.begin && abs(policyResult.step.rotation - 1.5707963) < 0.0001)
+    handle("stageInput", args: [["kind": "rotate", "x": 80, "y": 310, "degrees": 90, "ended": true, "cancelled": true], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true], nil])
+    expect(!policyResult.finish && policyResult.step == nil)
+    handle("stageInput", args: [["kind": "magnify", "x": 80, "y": 310, "amount": 0.25, "ended": true], ["left": 30, "top": 10, "w": 200, "h": 400, "editor": true], nil])
+    expect(policyResult.finish && !policyResult.apply)
+}
+
+test "Camera pinch and scroll route to the edited tile when trimming" {
+    handle("stageInput", args: [["kind": "magnify", "x": 160, "y": 210, "amount": 0.25, "ended": true], ["left": 10, "top": 10, "w": 200, "h": 400, "editor": false], nil])
+    expect(policyResult == ["route": "zoom", "amount": 0.25])
+    handle("collageGuides", args: [["rows": [2], "trim": 1]])
+    handle("stageInput", args: [["kind": "magnify", "x": 160, "y": 210, "amount": 0.25, "ended": true], ["left": 10, "top": 10, "w": 200, "h": 400, "editor": false, "trimming": true], nil])
+    expect(policyResult.route == "resize" && policyResult.scale == 1.25)
+    handle("stageInput", args: [["kind": "scroll", "x": 160, "y": 210, "phase": "began", "dy": 10], ["left": 10, "top": 10, "w": 200, "h": 400, "editor": false, "trimming": true], [:]])
+    expect(policyResult.route == "resize" && abs(policyResult.scale - 1.06184) < 0.0001)
+    handle("stageInput", args: [["kind": "scroll", "x": 20, "y": 210, "phase": "began", "dy": 10], ["left": 10, "top": 10, "w": 200, "h": 400, "editor": false, "trimming": true], [:]])
+    expect(policyResult.route == "ignored")
+}

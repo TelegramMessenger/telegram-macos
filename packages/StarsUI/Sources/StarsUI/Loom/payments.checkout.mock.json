@@ -1,0 +1,160 @@
+{
+  "scenarios": {
+    "pending": {
+      "libraries": {
+        "payments.checkout": {
+          "value": {
+            "status": "ready",
+            "currency": "USD",
+            "merchant": "Shop",
+            "prices": [
+              {
+                "label": "Item",
+                "amount": 1000
+              }
+            ],
+            "tip": {
+              "max": 350,
+              "suggested": [
+                100,
+                200
+              ]
+            },
+            "requestedFields": {},
+            "info": {},
+            "shippingOptionIds": null,
+            "shipping": null,
+            "method": {
+              "title": "Visa",
+              "version": 0
+            },
+            "terms": null
+          }
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "handle": {
+            "name": "prepared",
+            "args": [
+              "ready"
+            ]
+          }
+        }
+      ]
+    },
+    "error": {
+      "libraries": {
+        "payments.checkout": {
+          "value": {
+            "status": "ready",
+            "currency": "USD",
+            "merchant": "Shop",
+            "prices": [
+              {
+                "label": "Item",
+                "amount": 1000
+              }
+            ],
+            "tip": {
+              "max": 350,
+              "suggested": [
+                100,
+                200
+              ]
+            },
+            "requestedFields": {},
+            "info": {},
+            "shippingOptionIds": null,
+            "shipping": null,
+            "method": {
+              "title": "Visa",
+              "version": 0
+            },
+            "terms": null
+          }
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "handle": {
+            "name": "prepared",
+            "args": [
+              "ready"
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "payment",
+            "args": [
+              "failed",
+              null,
+              "Provider declined"
+            ]
+          }
+        }
+      ]
+    },
+    "done": {
+      "libraries": {
+        "payments.checkout": {
+          "value": {
+            "status": "ready",
+            "currency": "USD",
+            "merchant": "Shop",
+            "prices": [
+              {
+                "label": "Item",
+                "amount": 1000
+              }
+            ],
+            "tip": {
+              "max": 350,
+              "suggested": [
+                100,
+                200
+              ]
+            },
+            "requestedFields": {},
+            "info": {},
+            "shippingOptionIds": null,
+            "shipping": null,
+            "method": {
+              "title": "Visa",
+              "version": 0
+            },
+            "terms": null
+          }
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "handle": {
+            "name": "prepared",
+            "args": [
+              "ready"
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "payment",
+            "args": [
+              "paid"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

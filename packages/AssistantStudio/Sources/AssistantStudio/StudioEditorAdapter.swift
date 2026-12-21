@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomTools
 
 public final class StudioEditorAdapter: StudioEditorSurface {
@@ -10,10 +10,7 @@ public final class StudioEditorAdapter: StudioEditorSurface {
     private var applying = false
     private var fallback = ""
 
-    public init(editor: LoomEditorView? = nil, path: String? = nil) {
-        self.path = path
-        attach(editor, path: path)
-    }
+    public init() {}
 
     public func attach(_ editor: LoomEditorView?, path: String?) {
         self.editor = editor

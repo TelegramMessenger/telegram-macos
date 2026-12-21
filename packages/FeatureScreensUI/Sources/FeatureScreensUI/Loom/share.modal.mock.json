@@ -1,0 +1,454 @@
+{
+  "height": 400,
+  "state": {
+    "ready": true,
+    "hasFolders": false,
+    "foldersData": {
+      "ready": true,
+      "folders": []
+    },
+    "defaultsData": {
+      "ready": true,
+      "selected": []
+    },
+    "items": {
+      "ready": true,
+      "rows": [
+        {
+          "id": "peer:100",
+          "kind": "peer",
+          "peerId": "100",
+          "threadId": "",
+          "aiId": 0,
+          "avatar": "",
+          "topicMedia": "",
+          "title": "Design Community",
+          "tokenTitle": "Design Community",
+          "status": "5 chats",
+          "statusActive": false,
+          "isSelf": false,
+          "isVerified": false,
+          "section": "",
+          "photoBadge": "",
+          "paidStars": 0,
+          "selectable": true,
+          "separator": true,
+          "isCommunity": true,
+          "isForum": false,
+          "isMonoforum": false,
+          "premiumRequired": false,
+          "countsTowardLimit": true,
+          "isScam": false,
+          "isFake": false,
+          "isPremium": false,
+          "hasEmojiStatus": false,
+          "hasVerificationIcon": false
+        },
+        {
+          "id": "peer:200",
+          "kind": "peer",
+          "peerId": "200",
+          "threadId": "",
+          "aiId": 0,
+          "avatar": "",
+          "topicMedia": "",
+          "title": "Lab Forum",
+          "tokenTitle": "Lab Forum",
+          "status": "1,204 members",
+          "statusActive": false,
+          "isSelf": false,
+          "isVerified": false,
+          "section": "",
+          "photoBadge": "",
+          "paidStars": 0,
+          "selectable": true,
+          "separator": true,
+          "isCommunity": false,
+          "isForum": true,
+          "isMonoforum": false,
+          "premiumRequired": false,
+          "countsTowardLimit": true,
+          "isScam": false,
+          "isFake": false,
+          "isPremium": false,
+          "hasEmojiStatus": false,
+          "hasVerificationIcon": false
+        },
+        {
+          "id": "peer:300",
+          "kind": "peer",
+          "peerId": "300",
+          "threadId": "",
+          "aiId": 0,
+          "avatar": "",
+          "topicMedia": "",
+          "title": "Alice",
+          "tokenTitle": "Alice",
+          "status": "last seen recently",
+          "statusActive": false,
+          "isSelf": false,
+          "isVerified": false,
+          "section": "",
+          "photoBadge": "",
+          "paidStars": 0,
+          "selectable": true,
+          "separator": true,
+          "isCommunity": false,
+          "isForum": false,
+          "isMonoforum": false,
+          "premiumRequired": false,
+          "countsTowardLimit": true,
+          "isScam": false,
+          "isFake": false,
+          "isPremium": false,
+          "hasEmojiStatus": false,
+          "hasVerificationIcon": false
+        },
+        {
+          "id": "peer:400",
+          "kind": "peer",
+          "peerId": "400",
+          "threadId": "",
+          "aiId": 0,
+          "avatar": "",
+          "topicMedia": "",
+          "title": "Bob",
+          "tokenTitle": "Bob",
+          "status": "online",
+          "statusActive": false,
+          "isSelf": false,
+          "isVerified": false,
+          "section": "",
+          "photoBadge": "",
+          "paidStars": 0,
+          "selectable": true,
+          "separator": true,
+          "isCommunity": false,
+          "isForum": false,
+          "isMonoforum": false,
+          "premiumRequired": false,
+          "countsTowardLimit": true,
+          "isScam": false,
+          "isFake": false,
+          "isPremium": false,
+          "hasEmojiStatus": false,
+          "hasVerificationIcon": false
+        }
+      ],
+      "communityChildren": {},
+      "scope": ""
+    }
+  },
+  "scenarios": {
+    "assistants": {
+      "state": {
+        "items": {
+          "ready": true,
+          "scope": "",
+          "communityChildren": {},
+          "rows": [
+            {
+              "id": "ai:7",
+              "kind": "ai",
+              "aiId": 7,
+              "avatar": "",
+              "title": "Assistant",
+              "status": "Online",
+              "photoBadge": "card"
+            },
+            {
+              "id": "ai:8",
+              "kind": "ai",
+              "aiId": 8,
+              "avatar": "",
+              "title": "Assistant",
+              "status": "",
+              "photoBadge": ""
+            }
+          ]
+        }
+      }
+    },
+    "forum-pending": {
+      "state": {
+        "destinations": [
+          {
+            "kind": "forum",
+            "peerId": "200",
+            "title": "Lab Forum",
+            "monoforum": false
+          }
+        ]
+      }
+    },
+    "community-pending": {
+      "theme": "dark",
+      "state": {
+        "destinations": [
+          {
+            "kind": "community",
+            "peerId": "100",
+            "title": "Design Community",
+            "monoforum": false
+          }
+        ]
+      }
+    },
+    "autoremove": {
+      "state": {
+        "hasFolders": false,
+        "hasCaptionView": false,
+        "blockCaptionView": true,
+        "alwaysEnableDone": true,
+        "canConfirm": true,
+        "items": {
+          "ready": true,
+          "scope": "",
+          "communityChildren": {},
+          "rows": [
+            {
+              "id": "peer:301",
+              "kind": "peer",
+              "peerId": "301",
+              "threadId": "",
+              "aiId": 0,
+              "avatar": "",
+              "topicMedia": "",
+              "title": "Alice",
+              "tokenTitle": "Alice",
+              "status": "last seen recently",
+              "statusActive": false,
+              "isSelf": false,
+              "isVerified": false,
+              "section": "",
+              "photoBadge": "",
+              "paidStars": 0,
+              "selectable": true,
+              "separator": true,
+              "isCommunity": false,
+              "isForum": false,
+              "isMonoforum": false,
+              "premiumRequired": false,
+              "countsTowardLimit": true,
+              "autoDeletion": 172800,
+              "isScam": false,
+              "isFake": false,
+              "isPremium": false,
+              "hasEmojiStatus": false,
+              "hasVerificationIcon": false
+            },
+            {
+              "id": "peer:302",
+              "kind": "peer",
+              "peerId": "302",
+              "threadId": "",
+              "aiId": 0,
+              "avatar": "",
+              "topicMedia": "",
+              "title": "Book Club",
+              "tokenTitle": "Book Club",
+              "status": "last seen recently",
+              "statusActive": false,
+              "isSelf": false,
+              "isVerified": false,
+              "section": "",
+              "photoBadge": "",
+              "paidStars": 0,
+              "selectable": true,
+              "separator": true,
+              "isCommunity": false,
+              "isForum": false,
+              "isMonoforum": false,
+              "premiumRequired": false,
+              "countsTowardLimit": true,
+              "autoDeletion": null,
+              "isScam": false,
+              "isFake": false,
+              "isPremium": false,
+              "hasEmojiStatus": false,
+              "hasVerificationIcon": false
+            },
+            {
+              "id": "peer:303",
+              "kind": "peer",
+              "peerId": "303",
+              "threadId": "",
+              "aiId": 0,
+              "avatar": "",
+              "topicMedia": "",
+              "title": "Bob",
+              "tokenTitle": "Bob",
+              "status": "last seen recently",
+              "statusActive": false,
+              "isSelf": false,
+              "isVerified": false,
+              "section": "",
+              "photoBadge": "",
+              "paidStars": 0,
+              "selectable": true,
+              "separator": true,
+              "isCommunity": false,
+              "isForum": false,
+              "isMonoforum": false,
+              "premiumRequired": false,
+              "countsTowardLimit": true,
+              "autoDeletion": 1209600,
+              "isScam": false,
+              "isFake": false,
+              "isPremium": false,
+              "hasEmojiStatus": false,
+              "hasVerificationIcon": false
+            }
+          ]
+        },
+        "autoremove": 172800
+      }
+    },
+    "picked": {
+      "state": {
+        "pickedIds": {
+          "300": true
+        },
+        "highlighted": "peer:400",
+        "tokens": [
+          {
+            "id": "300",
+            "title": "Alice",
+            "countsTowardLimit": true
+          }
+        ]
+      }
+    },
+    "focused": {
+      "state": {
+        "items": {
+          "ready": true,
+          "rows": [
+            {
+              "id": "peer:1",
+              "kind": "peer",
+              "peerId": "1",
+              "threadId": "",
+              "aiId": 0,
+              "avatar": "",
+              "topicMedia": "",
+              "title": "Saved Messages",
+              "tokenTitle": "Saved Messages",
+              "status": "last seen recently",
+              "statusActive": false,
+              "isSelf": true,
+              "isVerified": false,
+              "section": "",
+              "photoBadge": "",
+              "paidStars": 0,
+              "selectable": true,
+              "separator": true,
+              "isCommunity": false,
+              "isForum": false,
+              "isMonoforum": false,
+              "premiumRequired": false,
+              "countsTowardLimit": true,
+              "isScam": false,
+              "isFake": false,
+              "isPremium": false,
+              "hasEmojiStatus": false,
+              "hasVerificationIcon": false
+            },
+            {
+              "id": "peer:11",
+              "kind": "peer",
+              "peerId": "11",
+              "threadId": "",
+              "aiId": 0,
+              "avatar": "",
+              "topicMedia": "",
+              "title": "Alice",
+              "tokenTitle": "Alice",
+              "status": "last seen recently",
+              "statusActive": false,
+              "isSelf": false,
+              "isVerified": false,
+              "section": "popular",
+              "photoBadge": "",
+              "paidStars": 0,
+              "selectable": true,
+              "separator": true,
+              "isCommunity": false,
+              "isForum": false,
+              "isMonoforum": false,
+              "premiumRequired": false,
+              "countsTowardLimit": true,
+              "isScam": false,
+              "isFake": false,
+              "isPremium": false,
+              "hasEmojiStatus": false,
+              "hasVerificationIcon": false
+            },
+            {
+              "id": "peer:12",
+              "kind": "peer",
+              "peerId": "12",
+              "threadId": "",
+              "aiId": 0,
+              "avatar": "",
+              "topicMedia": "",
+              "title": "Bob",
+              "tokenTitle": "Bob",
+              "status": "last seen recently",
+              "statusActive": false,
+              "isSelf": false,
+              "isVerified": false,
+              "section": "popular",
+              "photoBadge": "",
+              "paidStars": 0,
+              "selectable": true,
+              "separator": true,
+              "isCommunity": false,
+              "isForum": false,
+              "isMonoforum": false,
+              "premiumRequired": false,
+              "countsTowardLimit": true,
+              "isScam": false,
+              "isFake": false,
+              "isPremium": false,
+              "hasEmojiStatus": false,
+              "hasVerificationIcon": false
+            },
+            {
+              "id": "peer:13",
+              "kind": "peer",
+              "peerId": "13",
+              "threadId": "",
+              "aiId": 0,
+              "avatar": "",
+              "topicMedia": "",
+              "title": "Carol",
+              "tokenTitle": "Carol",
+              "status": "last seen recently",
+              "statusActive": false,
+              "isSelf": false,
+              "isVerified": false,
+              "section": "recent",
+              "photoBadge": "",
+              "paidStars": 0,
+              "selectable": true,
+              "separator": true,
+              "isCommunity": false,
+              "isForum": false,
+              "isMonoforum": false,
+              "premiumRequired": false,
+              "countsTowardLimit": true,
+              "isScam": false,
+              "isFake": false,
+              "isPremium": false,
+              "hasEmojiStatus": false,
+              "hasVerificationIcon": false
+            }
+          ],
+          "communityChildren": {},
+          "scope": ""
+        }
+      }
+    }
+  }
+}

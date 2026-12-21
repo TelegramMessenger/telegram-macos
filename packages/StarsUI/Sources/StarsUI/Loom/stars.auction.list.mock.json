@@ -1,0 +1,92 @@
+{
+  "libraries": {
+    "time.now": {
+      "value": 1000
+    },
+    "gifts.activeBids": {
+      "value": {
+        "ready": true,
+        "timeDifference": 0,
+        "items": [
+          {
+            "id": "1",
+            "title": "Plush Pepe",
+            "sticker": "",
+            "round": 2,
+            "totalRounds": 5,
+            "amount": 1500,
+            "place": 2,
+            "date": 1085,
+            "perRound": 50,
+            "bidPeerId": null
+          },
+          {
+            "id": "2",
+            "title": "Snoop Dogg",
+            "sticker": "",
+            "round": 1,
+            "totalRounds": 3,
+            "amount": 700,
+            "place": 9,
+            "date": 1200,
+            "perRound": 5,
+            "bidPeerId": null
+          }
+        ]
+      }
+    }
+  },
+  "scenarios": {
+    "error": {
+      "libraries": {
+        "navigate.giftAuction": {
+          "error": "missing"
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "bid",
+            "args": [
+              "1"
+            ]
+          }
+        }
+      ]
+    },
+    "gone": {
+      "libraries": {
+        "navigate.giftAuction": {
+          "error": "notExists"
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "bid",
+            "args": [
+              "1"
+            ]
+          }
+        }
+      ]
+    },
+    "done": {
+      "libraries": {
+        "navigate.giftAuction": {
+          "value": null
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "bid",
+            "args": [
+              "1"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

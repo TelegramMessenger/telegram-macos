@@ -1,9 +1,11 @@
-import Cocoa
+import Foundation
+import QuartzCore
 import LoomUI
 
 final class NewsViewUpdates {
     static let shared = NewsViewUpdates()
     private static let order = 1_000_000
+    private static let commitKey = "news.updates"
 
     private final class Pending {
         weak var view: LoomView?
@@ -14,6 +16,10 @@ final class NewsViewUpdates {
     }
 
     private var pending: [ObjectIdentifier: Pending] = [:]
+
+    static func joinRunLoopCommit() {
+        CATransaction.setValue(true, forKey: commitKey)
+    }
     private var observer: CFRunLoopObserver?
 
     func request(_ view: LoomView?) {
@@ -31,6 +37,7 @@ final class NewsViewUpdates {
         observer = nil
         let views = pending.values.compactMap(\.view)
         pending.removeAll()
+        if views.contains(where: \.hasPendingUpdate) { NewsViewUpdates.joinRunLoopCommit() }
         for view in views where view.hasPendingUpdate {
             newsJumpNote("coalesced layout")
             NewsFeedTrace.section("layout") { view.updateNow() }

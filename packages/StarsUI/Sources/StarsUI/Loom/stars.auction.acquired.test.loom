@@ -1,0 +1,11 @@
+test "items show only recipients the peers read returns" {
+    set(items: [["round": 1, "position": 2, "peerId": "42", "date": 0, "bidAmount": 5], ["round": 2, "position": 1, "peerId": "77", "date": 0, "bidAmount": 6]])
+    set(people: [["id": "42", "kind": "user", "title": "Alice", "avatar": "peer:42"]])
+    expect(count(shownItems()) == 1 && shownItems()[0].peerTitle == "Alice" && shownItems()[0].number == "100")
+}
+
+test "a recipient link closes the modals and opens the profile" {
+    handle("peer", args: ["42"])
+    expectCall("ui.closeModals", args: [true], count: 1)
+    expectCall("navigate.peer", args: ["42"], count: 1)
+}

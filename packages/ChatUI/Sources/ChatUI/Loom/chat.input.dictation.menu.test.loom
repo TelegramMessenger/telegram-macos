@@ -1,0 +1,75 @@
+test "Live dictation offers dictate with ⌘R and the shortcut submenu" {
+    handle("menu", args: [["recorded": false, "live": true, "active": false, "recording": false, "shortcut": "automatic"]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Dictate", "id": "dictate", "key": "⌘R"],
+        ["title": "⌘R: Automatic", "items": [
+            ["title": "What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty.", "wrap": 240, "tail": false, "enabled": false],
+            ["separator": true],
+            ["title": "Automatic", "id": "shortcut.automatic", "checked": true],
+            ["title": "Record Message", "id": "shortcut.record", "checked": false],
+            ["title": "Dictate", "id": "shortcut.dictate", "checked": false],
+        ]],
+    ]], count: 1)
+}
+
+test "While dictating only the shortcut submenu is left, and without live dictation nothing" {
+    expect(count(dictationMenu(["live": true, "active": true, "shortcut": "dictate"])) == 1)
+    expect(dictationMenu(["live": true, "active": true, "shortcut": "dictate"])[0].title == "⌘R: Dictate")
+    handle("menu", args: [["recorded": false, "live": false, "active": false, "recording": false, "shortcut": "dictate"]])
+    expectCall("ui.menu", count: 0)
+}
+
+test "A recorded clip offers the language with its submenu and automatic punctuation" {
+    handle("menu", args: [["recorded": true, "manual": true, "selected": "de-DE", "punctuation": true,
+        "automatic": ["en-GB", "de-DE", "zz"], "preferred": ["en_US", "de-DE"], "options": [
+            ["id": "en-US", "code": "en", "title": "English", "flag": "🇺🇸", "rank": 0],
+            ["id": "fr", "code": "fr", "title": "French", "flag": nil, "rank": 2],
+            ["id": "de-DE", "code": "de", "title": "German", "flag": "🇩🇪", "rank": 1]
+        ]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Language: 🇩🇪 German", "items": [
+            ["title": "The language you speak while dictating. Automatic uses this chat's language and your system languages.", "wrap": 240, "tail": false, "enabled": false],
+            ["separator": true],
+            ["title": "Automatic (English, German)", "id": "auto", "checked": false],
+            ["separator": true],
+            ["title": "🇺🇸 English", "id": "lang:en", "checked": false],
+            ["title": "🇩🇪 German", "id": "lang:de", "checked": true],
+            ["separator": true],
+            ["title": "French", "id": "lang:fr", "checked": false],
+        ]],
+        ["title": "Automatic Punctuation", "id": "punctuation", "checked": true],
+    ]], count: 1)
+}
+
+test "Automatic language is checked and named plainly without suggestions" {
+    handle("menu", args: [["recorded": true, "manual": false, "selected": nil, "punctuation": false, "automatic": [], "preferred": [], "options": [["rank": 0, "id": "fr", "code": "fr", "title": "French", "flag": nil]]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Language: Automatic", "items": [
+            ["title": "The language you speak while dictating. Automatic uses this chat's language and your system languages.", "wrap": 240, "tail": false, "enabled": false],
+            ["separator": true],
+            ["title": "Automatic", "id": "auto", "checked": true],
+            ["separator": true],
+            ["title": "French", "id": "lang:fr", "checked": false],
+        ]],
+        ["title": "Automatic Punctuation", "id": "punctuation", "checked": false],
+    ]], count: 1)
+}
+
+test "The voice button shows the menu and reports the pick" {
+    handle("menu", args: [["recorded": false, "live": true, "active": true, "recording": false, "shortcut": "record"]])
+    expectCall("ui.menu", args: ["picked", [["title": "⌘R: Record Message", "items": [
+        ["title": "What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty.", "wrap": 240, "tail": false, "enabled": false],
+        ["separator": true],
+        ["title": "Automatic", "id": "shortcut.automatic", "checked": false],
+        ["title": "Record Message", "id": "shortcut.record", "checked": true],
+        ["title": "Dictate", "id": "shortcut.dictate", "checked": false],
+    ]]]], count: 1)
+    handle("picked", args: ["shortcut.dictate"])
+    expectEvent("pick", args: ["shortcut.dictate"], count: 1)
+}
+
+test "Recording hides start and a missing recognizer has no recorded menu" {
+    expect(count(dictationMenu(["live": true, "recording": true, "shortcut": "automatic"])) == 1)
+    expect(dictationMenu(["recorded": true]) == [])
+    expect(languageOption([["id": "en-GB"], ["id": "en-US"]], "en-US").id == "en-US")
+}

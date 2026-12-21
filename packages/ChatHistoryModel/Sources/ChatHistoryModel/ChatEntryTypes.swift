@@ -1,6 +1,5 @@
-import Cocoa
 
-public let simpleDif: Int32 = 10 * 60
+let simpleDif: Int32 = 10 * 60
 
 public enum ForwardItemType {
     case FullHeader;

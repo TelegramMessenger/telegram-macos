@@ -1,0 +1,73 @@
+test "catalogue prices sort by the numeric floor without a rarity badge" {
+    set(kind: "collection", price: true, items: [
+        ["id": "collection:1", "name": "Moon", "count": 12, "floorStars": 1000, "image": "art:1"],
+        ["id": "collection:2", "name": "Sun", "count": 4, "floorStars": 950, "image": "art:2"]
+    ])
+    expect(element("item.collection:1").text == "Moon 12 on sale 1,000")
+    expect(element("item.collection:1").frame.y < element("item.collection:2").frame.y)
+    tap("sortPrice")
+    expect(element("item.collection:2").frame.y < element("item.collection:1").frame.y)
+}
+
+test "a trait with no floor shows its rarity and formatted count" {
+    set(kind: "model", items: [["id": "model:1", "name": "Gold", "count": 1000, "rarity": 15]])
+    expect(element("item.model:1").text == "Gold 1.5% 1,000 on sale")
+}
+
+test "reset compares membership when the selection has the original size" {
+    set(items: [
+        ["id": "model:1", "name": "Moon"],
+        ["id": "model:2", "name": "Sun"],
+        ["id": "model:3", "name": "Star"]
+    ], checked: ["model:1", "model:2"], initial: ["model:1", "model:2"])
+    tap("item.model:1")
+    tap("item.model:3")
+    expect(element("reset").visible)
+    tap("item.model:3")
+    tap("item.model:1")
+    expect(checked == ["model:2", "model:1"])
+    expect(!element("reset").exists)
+    handle("primary")
+    expectCall("ui.done", args: [["model:2", "model:1"]])
+}
+
+test "sorting by price places collections without a floor price after priced ones" {
+    set(kind: "collection", price: true, items: [
+        ["id": "collection:1", "name": "Unpriced", "count": 50, "floorStars": nil, "image": "art:1"],
+        ["id": "collection:2", "name": "Moon", "count": 12, "floorStars": 1000, "image": "art:2"],
+        ["id": "collection:3", "name": "Sun", "count": 4, "floorStars": 950, "image": "art:3"]
+    ])
+    tap("sortPrice")
+    expect(element("item.collection:3").frame.y < element("item.collection:2").frame.y)
+    expect(element("item.collection:2").frame.y < element("item.collection:1").frame.y)
+}
+
+test "picker localizes sale counts and floor prices while owned counts stay ungrouped" {
+    set(kind: "collection", price: true, groupingSeparator: ".", items: [
+        ["id": "collection:1", "name": "Moon", "count": 12005, "floorStars": 1500, "image": "art:1"],
+        ["id": "model:1", "name": "Gold", "count": 12005, "owned": true]
+    ])
+    expect(element("item.collection:1").text == "Moon 12.005 on sale 1.500")
+    expect(element("item.model:1").text == "Gold 12005")
+}
+
+test "backdrop swatches keep the picker icon slot" {
+    set(kind: "backdrop", checked: ["backdrop:1"], useUnchecked: false, items: [["id": "backdrop:1", "name": "Dusk", "count": 1, "backdrop": ["#663399", "#220033"]]])
+    expect(element("swatch.backdrop:1").frame.width == 36)
+    expect(element("swatch.backdrop:1").frame.height == 36)
+    tap("item.backdrop:1")
+    expect(count(checked) == 0)
+}
+
+test "selecting and clearing crafted models preserves independent selections" {
+    set(kind: "model", items: [
+        ["id": "model:1", "name": "Silver", "crafted": true],
+        ["id": "model:2", "name": "Gold", "crafted": true],
+        ["id": "model:3", "name": "Plain"]
+    ], checked: ["model:1", "model:3"])
+    tap("selectCrafted")
+    expect(craftedChecked())
+    expect(count(checked) == 3)
+    tap("selectCrafted")
+    expect(checked == ["model:3"])
+}

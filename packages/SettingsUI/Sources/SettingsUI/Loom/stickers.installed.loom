@@ -1,0 +1,190 @@
+title "Telegram.InstalledStickerPacksController"
+meta analytics = "settings.stickers_emoji"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import app
+import account
+import navigate
+import stickers
+import ui
+
+state data = ["suggest": "all", "loop": false, "dynamicOrder": false] from stickers.preferences()
+state packs = nil from stickers.packs("stickers")
+state emojiPacks = nil from stickers.packs("emoji")
+state featured = nil from stickers.featured()
+state archivedPreload = nil from stickers.archived("stickers")
+state quick = nil from stickers.quickReaction()
+state premium = false from account.isPremium()
+
+func unreadFeatured() = count(filter(featured ?? [], pack => pack.unread))
+func unreadFeaturedText() = unreadFeatured() > 0 ? str(unreadFeatured()) : ""
+func reaction() = quick.selected.custom != nil && !premium ? quick.fallback : quick.selected
+func quickLabel() = reaction().emoji ?? ""
+func quickMedia() = reaction().custom != nil ? "emoji:" + reaction().custom : reaction().media != nil ? reaction().media + ":inline" : ""
+state focus = ""
+state removing = ""
+
+func suggestTitle(mode) = mode == "none" ? l10n("Stickers.SuggestNone") : mode == "installed" ? l10n("Stickers.SuggestAdded") : l10n("Stickers.SuggestAll")
+func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
+
+on appear() {
+    if focus != "" { ui.reveal(focus) }
+}
+func suggestMenu() = [
+    ["title": l10n("Stickers.SuggestAll"), "id": "all", "icon": "menu_view_sticker_set"],
+    ["title": l10n("Stickers.SuggestAdded"), "id": "installed", "icon": "menu_open_profile"],
+    ["title": l10n("Stickers.SuggestNone"), "id": "none", "icon": "menu_clear_history"]
+]
+
+on suggestPicked(mode) { stickers.setSuggest(mode) }
+on removePack(id) {
+    removing = id
+    ui.confirm("removeConfirmed", nil, l10n("InstalledStickers.Remove.Description"), l10n("InstalledStickers.Remove.Delete"))
+}
+on removeConfirmed() {
+    let target = removing
+    removing = ""
+    if target != "" && any(packs, pack => pack.id == target) {
+        stickers.remove("stickers", target, true)
+    }
+}
+on reorder(from, to) {
+    let items = packs
+    if from != to && from >= 0 && to >= 0 && from < count(items) && to < count(items) {
+        packs = moved(items, from, to)
+        stickers.reorder("stickers", map(packs, pack => pack.id))
+    }
+}
+
+component IconRow(id, icon, title) {
+    Row(id: id) {
+        RowIcon(name: icon)
+        RowTitle(text: title)
+        Spacer()
+        content
+    }
+}
+
+component PackRow(pack) {
+    let subtitle = l10n("Stickers.Set.Count1_other", pack.count)
+    Row(id: "pack-" + pack.id, height: 50) {
+        if pack.thumbnail != "" {
+            Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
+        } else {
+            Spacer().frame(width: 35)
+        }
+        Spacer().frame(width: 15)
+        VStack(spacing: 0, alignment: .leading) {
+            Label(pack.title, role: .row).lineLimit(1)
+            Spacer()
+            Label(subtitle, role: .secondary).lineLimit(1)
+        }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
+        ImageButton(image: "icon.proxyDeleteListItem", width: 30, height: 30)
+            .id("remove-" + pack.id)
+            .accessibility(l10n("VoiceOver.Common.Remove") + ", " + pack.title, role: "button")
+            .onTap { emit("removePack", pack.id) }
+    }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
+        .accessibilityAction(l10n("VoiceOver.Common.Remove")) { emit("removePack", pack.id) }
+        .onTap { navigate.url("https://t.me/addstickers/" + pack.shortName) }
+}
+
+component PackSkeletonRow(titleWidth, subtitleWidth, index) {
+    Row(id: "pack-skeleton-" + str(index), height: 50, enabled: false) {
+        ShimmerBlock(radius: 8).frame(width: 35, height: 35)
+        Spacer().frame(width: 15)
+        VStack(spacing: 0, alignment: .leading) {
+            ShimmerBlock(radius: 6).frame(width: titleWidth, height: 13)
+            Spacer()
+            ShimmerBlock(radius: 5).frame(width: subtitleWidth, height: 11)
+        }.padding(v: 9).frame(height: 50).grow()
+        ZStack {
+            ShimmerBlock(radius: 6).frame(width: 20, height: 20)
+        }.frame(width: 30, height: 30)
+    }.pixelCenter("round").accessibility(role: "none")
+}
+
+SettingsPage(sections: [
+    ["inset": 34, "rows": [
+        ["kind": "suggest", "id": "suggest"],
+        ["kind": "loop", "id": "loopAnimatedStickers"]]],
+    ["inset": 34, "rows": [
+        ["kind": "trending", "id": "trending", "hidden": featured != nil && count(featured) == 0],
+        ["kind": "archived", "id": "archived"],
+        ["kind": "customEmoji", "id": "customEmoji", "hidden": emojiPacks != nil && count(emojiPacks) == 0],
+        ["kind": "quick", "id": "quickReaction", "hidden": quick != nil && quickMedia() == ""]]],
+    ["table": true, "footer": l10n("InstalledStickers.DynamicPackOrderInfo"), "rows": [["kind": "dynamicOrder", "id": "dynamicPackOrder"]]],
+    ["id": "packs", "gap": 16, "table": true, "header": l10n("InstalledStickers.PacksTitle"), "footer": l10n("InstalledStickers.Descrpiption")]
+]) {
+    slot row(r) {
+        if r.kind == "suggest" {
+            Row(id: "suggest") {
+                RowIcon(name: "icon.installedStickersSuggest")
+                RowTitle(text: l10n("Stickers.SuggestStickers"))
+                Spacer()
+                RowValue(text: suggestTitle(data.suggest)).lineLimit(1).padding(leading: 16)
+            }.onTap { ui.menu("suggestPicked", suggestMenu()) }
+        } else if r.kind == "loop" {
+            IconRow(id: "loopAnimatedStickers", icon: "icon.installedStickersLoop", title: l10n("InstalledStickers.LoopAnimated")) {
+                RowSwitch(on: data.loop)
+            }.onTap { stickers.setLoop(!data.loop) }
+        } else if r.kind == "trending" {
+            IconRow(id: "trending", icon: "icon.installedStickersTrending", title: l10n("InstalledStickers.Tranding")) {
+                if featured == nil {
+                    ShimmerBlock(radius: 6).frame(width: 26, height: 14).margin(leading: 16).id("trendingLoading")
+                    RowNext()
+                } else {
+                    RowValue(text: unreadFeaturedText()).lineLimit(1).padding(leading: 16)
+                    RowNext()
+                }
+            }.onTap { ui.open("stickers.featured") }
+        } else if r.kind == "archived" {
+            IconRow(id: "archived", icon: "icon.installedStickersArchive", title: l10n("InstalledStickers.Archived")) {
+                RowNext()
+            }.onTap { ui.open("stickers.archived") }
+        } else if r.kind == "customEmoji" {
+            IconRow(id: "customEmoji", icon: "icon.installedStickersCustomEmoji", title: l10n("InstalledStickers.CustomEmoji")) {
+                RowNext()
+            }.onTap { ui.open("stickers.customEmoji") }
+        } else if r.kind == "quick" {
+            Row(id: "quickReaction", height: 42) {
+                RowIcon(name: "icon.installedStickersReactions")
+                RowTitle(text: l10n("Reaction.Settings.Quick.Title"))
+                Spacer()
+                if quickMedia() != "" {
+                    Media(quickMedia()).frame(width: 25, height: 25).id("quickReactionIcon").accessibility(l10n("VoiceOver.Common.Reactions"), role: "button", value: quickLabel())
+                } else {
+                    ShimmerBlock(radius: 12.5).frame(width: 25, height: 25).id("quickReactionLoading").accessibility(role: "none")
+                }
+            }.onTap { if quickMedia() != "" { app.pickQuickReaction("quickReactionIcon") } }
+        } else {
+            IconRow(id: "dynamicPackOrder", icon: "icon.installedStickersDynamicOrder", title: l10n("InstalledStickers.DynamicPackOrder")) {
+                RowSwitch(on: data.dynamicOrder)
+            }.onTap { stickers.toggleDynamicOrder() }
+        }
+    }
+    slot section(s) {
+        if packs == nil {
+            Card(trailing: 0) {
+                for row, i in [[148, 74], [184, 68], [132, 72], [168, 64], [140, 76]] key i {
+                    ZStack(alignment: .bottom) {
+                        PackSkeletonRow(titleWidth: row[0], subtitleWidth: row[1], index: i)
+                        if i < 4 { RowSeparator(inset: 50) }
+                    }
+                }
+            }
+        } else if count(packs) > 0 {
+            Card(trailing: 0) {
+                List(spacing: 0) {
+                    for pack, i in packs key pack.id {
+                        ZStack(alignment: .bottom) {
+                            PackRow(pack: pack)
+                            if i < count(packs) - 1 { RowSeparator(inset: 50) }
+                        }
+                    }.onMove { emit("reorder", from, to) }
+                }.frame(height: count(packs) * 50)
+            }
+        }
+    }
+    SectionGap()
+}

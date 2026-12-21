@@ -1,15 +1,17 @@
 import AppAnalytics
 import InputDataUI
-import LoomCore
 import TelegramContext
 import TelegramCore
 
-public func giftTransferConfirmController(context: any AccountContextProtocol, analyticsContext: AnalyticsContext?, gift: StarGift.UniqueGift, peer: EnginePeer, transferStars: Int64?, transfer: @escaping () -> Void) -> LoomScreenController? {
+func giftTransferConfirmController(context: any AccountContextProtocol, analyticsContext: AnalyticsContext?, gift: StarGift.UniqueGift, peer: EnginePeer, transferStars: Int64?, transfer: @escaping (_ needsTopUp: Bool) -> Void) -> LoomScreenController? {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let config = GiftTransferConfirmLoomLibrary.make(context: context, gift: gift, peer: peer, transfer: transfer)
     let screen = LoomScreens.make(.bundled(id: "stars.gift.transfer.confirm", bundle: .module), environment: environment, account: context,
-                                  state: ["gift": GiftTransferConfirmLoomLibrary.record(gift: gift, peer: peer, transferStars: transferStars, header: GiftTransferConfirmLoomLibrary.header(context: context, gift: gift, peer: peer, images: config.images))],
-                                  libraries: config.libraries, layers: config.layers, images: config.images) as? LoomScreenController
+                                  state: ["giftRecord": gift.loomRecord, "peerId": .string(String(peer.id.toInt64())), "stars": transferStars.map { .int(Int($0)) } ?? .null],
+                                  stickers: gift.file.map { [$0] } ?? []) as? LoomScreenController
     screen?.analyticsContext = analyticsContext
+    screen?.onPublish = { value in
+        if value == .bool(true) { transfer(false) }
+        else if value == "topup" { transfer(true) }
+    }
     return screen
 }

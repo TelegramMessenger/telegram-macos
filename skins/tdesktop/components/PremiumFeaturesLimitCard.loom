@@ -1,0 +1,15 @@
+component PremiumFeaturesLimitCard(r, width, infoSpans) {
+    let inner = width - 44
+    let text = inner - 28
+    VStack(spacing: 0, alignment: .leading) {
+        Text(r.title).font(size: 14, weight: .semibold).color("rowText").frame(maxWidth: text)
+        if infoSpans != nil {
+            RichLabel(spans: infoSpans, role: .text, tone: .secondary).frame(maxWidth: text).margin(top: 3)
+        } else {
+            Text(r.info).font(size: 13).color(.secondary).frame(maxWidth: text).margin(top: 3)
+        }
+        PremiumFeaturesLimitLine(r: r, width: text).margin(top: 10)
+    }.padding(leading: 14, top: 12, trailing: 14, bottom: 14).frame(width: inner)
+        .background("chatListHover").cornerRadius(8).margin(leading: 22)
+        .accessibility(r.title, value: r.info + ", " + l10n("Premium.Limit.Free") + " " + r.free + ", " + l10n("Premium.Limit.Premium") + " " + r.premium)
+}

@@ -4,9 +4,9 @@ meta ready = "data"
 meta analytics = "auth.email_setup"
 
 import ui
-import authEmailSetup
+import auth
 
-state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0] from authEmailSetup.state()
+state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0] from auth.step("emailSetup")
 state email = ""
 state lastErrorRevision = 0
 state lastError = ""
@@ -33,7 +33,7 @@ on change(name) {
 on submit() {
     if !data.locked {
         if trim(email) != "" && contains(trim(email), "@") {
-            authEmailSetup.submit(trim(email))
+            auth.submitEmail(trim(email))
         } else {
             ui.shakeWhole("emailBox")
         }
@@ -50,22 +50,19 @@ on fieldKey(name, id, send) {
 
 VStack(spacing: 0) {
     if data.ready {
-        Media("lottie:email_recovery:once").frame(width: 140, height: 140).accessibility(role: "none")
-        Text(l10n("AuthEmailSetup.Title")).font(size: 22, weight: .medium).color(.text).padding(top: 20)
-        Text(l10n("AuthEmailSetup.Description")).font(size: 13.5).color(.secondary).textAlign(.center).padding(top: 10)
-        ZStack(alignment: .leading) {
-            TextField(l10n("AuthEmailSetup.Placeholder"), text: $email).font(size: 14).background("#00000000").frame(height: 18).margin(h: 10, top: 10).alignSelf(.topLeading).fillWidth().disabled(data.locked).id("email")
+        AuthHeader(title: l10n("AuthEmailSetup.Title"), animation: "lottie:email_recovery:once")
+        Label(text: l10n("AuthEmailSetup.Description"), role: "authInfo").textAlign(.center).padding(top: 10)
+        AuthField {
+            TextInput(text: $email, placeholder: l10n("AuthEmailSetup.Placeholder"), fill: "#00000000").frame(height: 18).margin(h: 10, top: 10).alignSelf(.topLeading).fillWidth().disabled(data.locked).id("email")
                 .accessibility(l10n("AuthEmailSetup.Placeholder"))
-                .onChange { authEmailSetup.edit() }
+                .onChange { auth.clearError("emailSetup") }
                 .onTap { emit("submit") }
-        }.frame(width: 280, height: 40).background(.surface).cornerRadius(10, curve: "continuous").margin(top: 20).id("emailBox")
+        }.margin(top: 20).id("emailBox")
         ZStack(alignment: .top) {
             ErrorLabel(text: errorText(lastError), shown: data.error != "")
         }.padding(top: 10).frame(height: 40).fillWidth()
-        Button {
-            Text(l10n("Login.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
-        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(data.locked ? .secondary : .accent)
-            .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(data.locked).id("next")
+        AuthButton(title: l10n("Login.Next"), enabled: !data.locked)
+            .id("next")
             .onTap { emit("submit") }
     }
 }.pixelCenter("round").fillWidth().fillHeight()

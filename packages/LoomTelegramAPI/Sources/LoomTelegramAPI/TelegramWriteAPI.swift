@@ -328,12 +328,6 @@ public final class TelegramWriteJournal {
         self.maxEntries = max(1, maxEntries)
     }
 
-    public var allEntries: [TelegramWriteJournalEntry] {
-        lock.lock()
-        defer { lock.unlock() }
-        return entries
-    }
-
     public func entries(for pluginId: String) -> [TelegramWriteJournalEntry] {
         lock.lock()
         defer { lock.unlock() }
@@ -524,17 +518,11 @@ public final class TelegramWriteBroker {
     ) {
         let timestamp = now()
         guard trust == .app || trust == .user else {
-            let err = TelegramAPIError(.permissionDenied, operation: operation.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: operation.permission, decision: .denied, timestamp: timestamp, targetPeerId: nil, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, TelegramAPIError(.permissionDenied, operation: operation.rawValue), operation, operation.permission, .denied, timestamp, target: nil)
         }
 
         guard let arguments = TelegramReadArguments(operation.parameters, values) else {
-            let err = TelegramAPIError(.invalidArguments, operation: operation.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: operation.permission, decision: .failed, timestamp: timestamp, targetPeerId: nil, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, TelegramAPIError(.invalidArguments, operation: operation.rawValue), operation, operation.permission, .failed, timestamp, target: nil)
         }
 
         if operation == .undo {
@@ -546,29 +534,20 @@ public final class TelegramWriteBroker {
         let permission = operation.effectivePermission(from: grants)
         guard trust == .app || operation.isAuthorized(by: grants) else {
             let err = TelegramAPIError(.permissionDenied, message: "Missing \(operation.permission.rawValue) grant.", operation: operation.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: .denied, timestamp: timestamp, targetPeerId: primaryPeer(operation, arguments)?.string, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, err, operation, permission, .denied, timestamp, target: primaryPeer(operation, arguments)?.string)
         }
 
         let currentVisibility = visibility()
         if currentVisibility.isPrivate {
-            let err = TelegramAPIError(.privateSpaceSuspended, operation: operation.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: .denied, timestamp: timestamp, targetPeerId: primaryPeer(operation, arguments)?.string, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, TelegramAPIError(.privateSpaceSuspended, operation: operation.rawValue), operation, permission, .denied, timestamp, target: primaryPeer(operation, arguments)?.string)
         }
 
         if let secretErr = checkSecretAndHidden(operation, arguments: arguments, visibility: currentVisibility) {
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: .denied, timestamp: timestamp, targetPeerId: nil, errorCode: secretErr.code)
-            call.fail(secretErr.value)
-            return
+            return reject(call, secretErr, operation, permission, .denied, timestamp, target: nil)
         }
 
         if let semanticErr = validateWriteSemantics(operation, arguments: arguments) {
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: .failed, timestamp: timestamp, targetPeerId: primaryPeer(operation, arguments)?.string, errorCode: semanticErr.code)
-            call.fail(semanticErr.value)
-            return
+            return reject(call, semanticErr, operation, permission, .failed, timestamp, target: primaryPeer(operation, arguments)?.string)
         }
 
         let targetPeer = primaryPeer(operation, arguments)
@@ -579,30 +558,20 @@ public final class TelegramWriteBroker {
         if requiresSchedule,
            targetPeer.map({ scheduledMutePolicy?($0, operation, arguments.integer(1)) == true }) != true {
             let err = TelegramAPIError(.confirmationRequired, message: "The request is outside the saved quiet-hours policy.", operation: operation.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: .denied, timestamp: timestamp, targetPeerId: targetPeer?.string, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, err, operation, permission, .denied, timestamp, target: targetPeer?.string)
         }
 
         guard !isBackground, let confirmer, confirmer.isAvailable, let backend else {
             let err = TelegramAPIError(.confirmationUnavailable, message: "Writes require an interactive app confirmation sheet.", operation: operation.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: .denied, timestamp: timestamp, targetPeerId: targetPeer?.string, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, err, operation, permission, .denied, timestamp, target: targetPeer?.string)
         }
 
         guard journal.acquireWriteSlot(pluginId: pluginId, time: timestamp, limits: limits) else {
-            let err = TelegramAPIError(.rateLimited, operation: operation.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: .rateLimited, timestamp: timestamp, targetPeerId: targetPeer?.string, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, TelegramAPIError(.rateLimited, operation: operation.rawValue), operation, permission, .rateLimited, timestamp, target: targetPeer?.string)
         }
         if let right = operation.adminRight, let targetPeer, !backend.hasAdminRight(right, in: targetPeer) {
             journal.releaseWriteSlot(pluginId: pluginId, cancelledAt: nil)
-            let err = TelegramAPIError(.adminRequired, operation: operation.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: .denied, timestamp: timestamp, targetPeerId: targetPeer.string, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, TelegramAPIError(.adminRequired, operation: operation.rawValue), operation, permission, .denied, timestamp, target: targetPeer.string)
         }
 
         var verifiedText: [String]?
@@ -613,10 +582,7 @@ public final class TelegramWriteBroker {
                 let message = operation == .forward
                     ? "The exact forwarded content could not be verified."
                     : "Only your own messages can be changed, and their exact content must be verified."
-                let err = TelegramAPIError(.confirmationUnavailable, message: message, operation: operation.rawValue)
-                _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: .denied, timestamp: timestamp, targetPeerId: targetPeer?.string, errorCode: err.code)
-                call.fail(err.value)
-                return
+                return reject(call, TelegramAPIError(.confirmationUnavailable, message: message, operation: operation.rawValue), operation, permission, .denied, timestamp, target: targetPeer?.string)
             }
             verifiedText = text
         }
@@ -627,40 +593,8 @@ public final class TelegramWriteBroker {
 
         let proposal = buildProposal(operation: operation, permission: permission, arguments: arguments, backend: backend, timestamp: timestamp,
                                      verifiedText: verifiedText, usesQuietHours: requiresSchedule)
-        let expectedId = proposal.id
-        let expectedDigest = proposal.digest
-        let expectedAuthority = authority.id
-        let confirmation = makeConfirmationGate(call, proposal: proposal, confirmer: confirmer)
-        guard !call.isCancelled else { return }
-
-        confirmer.confirmWrite(proposal, authority: authority) { [weak self] receipt in
-            guard let self, confirmation.claim() else { return }
-            self.journal.releaseWriteSlot(pluginId: self.pluginId, cancelledAt: receipt == nil ? self.now() : nil)
-            guard !call.isCancelled else { return }
-
-            guard let receipt,
-                  receipt.proposalId == expectedId,
-                  receipt.digest == expectedDigest,
-                  receipt.authorityId == expectedAuthority else {
-                let entry = self.journal.record(
-                    pluginId: self.pluginId, operation: operation, permission: permission,
-                    decision: .cancelled, timestamp: self.now(), targetPeerId: targetPeer?.string,
-                    errorCode: .confirmationCancelled
-                )
-                call.reply(.record([
-                    "ok": .bool(false),
-                    "operation": .string(operation.rawValue),
-                    "status": .string("cancelled"),
-                    "confirmed": .bool(false),
-                    "errorCode": .string(TelegramAPIErrorCode.confirmationCancelled.rawValue),
-                    "journalId": .string(entry.id),
-                    "undoable": .bool(false),
-                    "undoToken": .null,
-                    "result": .null,
-                ]))
-                return
-            }
-
+        requestConfirmation(proposal, confirmer: confirmer, call: call) { [weak self] in
+            guard let self else { return }
             let latestVisibility = self.visibility()
             let authorizationError: TelegramAPIError?
             if self.now() - timestamp >= 45 {
@@ -679,9 +613,7 @@ public final class TelegramWriteBroker {
                     ?? self.validateWriteSemantics(operation, arguments: arguments)
             }
             if let err = authorizationError {
-                _ = self.journal.record(pluginId: self.pluginId, operation: operation, permission: permission, decision: .denied, timestamp: self.now(), targetPeerId: targetPeer?.string, errorCode: err.code)
-                call.fail(err.value)
-                return
+                return self.reject(call, err, operation, permission, .denied, self.now(), target: targetPeer?.string)
             }
 
             backend.executeWrite(operation, arguments: arguments) { result in
@@ -693,24 +625,9 @@ public final class TelegramWriteBroker {
                         decision: .executed, timestamp: self.now(), targetPeerId: targetPeer?.string,
                         undoPayload: execution.undoPayload, undoWindow: self.limits.undoWindowSeconds
                     )
-                    call.reply(.record([
-                        "ok": .bool(true),
-                        "operation": .string(operation.rawValue),
-                        "status": .string("executed"),
-                        "confirmed": .bool(true),
-                        "errorCode": .null,
-                        "journalId": .string(entry.id),
-                        "undoable": .bool(entry.undoable),
-                        "undoToken": entry.undoToken.map(Value.string) ?? .null,
-                        "result": execution.result,
-                    ]))
+                    call.reply(Self.reply(operation, status: "executed", entry: entry, result: execution.result))
                 case let .failure(error):
-                    _ = self.journal.record(
-                        pluginId: self.pluginId, operation: operation, permission: permission,
-                        decision: .failed, timestamp: self.now(), targetPeerId: targetPeer?.string,
-                        errorCode: error.code
-                    )
-                    call.fail(error.value)
+                    self.reject(call, error, operation, permission, .failed, self.now(), target: targetPeer?.string)
                 }
             }
         }
@@ -726,16 +643,10 @@ public final class TelegramWriteBroker {
     ) {
         guard let token = arguments.string(0),
               let original = journal.lookupUndo(token: token, pluginId: pluginId, now: timestamp) else {
-            let err = TelegramAPIError(.undoUnavailable, operation: TelegramWriteOperation.undo.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: .undo, permission: TelegramWritePermission.messagesWrite, decision: .failed, timestamp: timestamp, targetPeerId: nil, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, TelegramAPIError(.undoUnavailable, operation: TelegramWriteOperation.undo.rawValue), .undo, TelegramWritePermission.messagesWrite, .failed, timestamp, target: nil)
         }
         guard trust == .app || original.operation.isAuthorized(by: grants) else {
-            let err = TelegramAPIError(.permissionDenied, operation: TelegramWriteOperation.undo.rawValue)
-            _ = journal.record(pluginId: pluginId, operation: .undo, permission: original.permission, decision: .denied, timestamp: timestamp, targetPeerId: original.targetPeerId, errorCode: err.code)
-            call.fail(err.value)
-            return
+            return reject(call, TelegramAPIError(.permissionDenied, operation: TelegramWriteOperation.undo.rawValue), .undo, original.permission, .denied, timestamp, target: original.targetPeerId)
         }
         if let error = undoVisibilityError(peerId: original.targetPeerId) {
             call.fail(error.value)
@@ -769,38 +680,8 @@ public final class TelegramWriteBroker {
             isUndoable: false,
             createdAt: timestamp
         )
-        let expectedId = proposal.id
-        let expectedDigest = proposal.digest
-        let expectedAuthority = authority.id
-        let confirmation = makeConfirmationGate(call, proposal: proposal, confirmer: confirmer)
-        guard !call.isCancelled else { return }
-
-        confirmer.confirmWrite(proposal, authority: authority) { [weak self] receipt in
-            guard let self, confirmation.claim() else { return }
-            self.journal.releaseWriteSlot(pluginId: self.pluginId, cancelledAt: receipt == nil ? self.now() : nil)
-            guard !call.isCancelled else { return }
-            guard let receipt,
-                  receipt.proposalId == expectedId,
-                  receipt.digest == expectedDigest,
-                  receipt.authorityId == expectedAuthority else {
-                let entry = self.journal.record(
-                    pluginId: self.pluginId, operation: .undo, permission: original.permission,
-                    decision: .cancelled, timestamp: self.now(), targetPeerId: original.targetPeerId,
-                    errorCode: .confirmationCancelled
-                )
-                call.reply(.record([
-                    "ok": .bool(false),
-                    "operation": .string(TelegramWriteOperation.undo.rawValue),
-                    "status": .string("cancelled"),
-                    "confirmed": .bool(false),
-                    "errorCode": .string(TelegramAPIErrorCode.confirmationCancelled.rawValue),
-                    "journalId": .string(entry.id),
-                    "undoable": .bool(false),
-                    "undoToken": .null,
-                    "result": .null,
-                ]))
-                return
-            }
+        requestConfirmation(proposal, confirmer: confirmer, call: call) { [weak self] in
+            guard let self else { return }
             guard self.now() - timestamp < 45 else {
                 call.fail(TelegramAPIError(.confirmationExpired, operation: TelegramWriteOperation.undo.rawValue).value)
                 return
@@ -825,27 +706,62 @@ public final class TelegramWriteBroker {
                         pluginId: self.pluginId, operation: .undo, permission: consumed.permission,
                         decision: .undone, timestamp: self.now(), targetPeerId: consumed.targetPeerId
                     )
-                    call.reply(.record([
-                        "ok": .bool(true),
-                        "operation": .string(TelegramWriteOperation.undo.rawValue),
-                        "status": .string("undone"),
-                        "confirmed": .bool(true),
-                        "errorCode": .null,
-                        "journalId": .string(entry.id),
-                        "undoable": .bool(false),
-                        "undoToken": .null,
-                        "result": value,
-                    ]))
+                    call.reply(Self.reply(.undo, status: "undone", entry: entry, result: value))
                 case let .failure(error):
-                    _ = self.journal.record(
-                        pluginId: self.pluginId, operation: .undo, permission: consumed.permission,
-                        decision: .failed, timestamp: self.now(), targetPeerId: consumed.targetPeerId,
-                        errorCode: error.code
-                    )
-                    call.fail(error.value)
+                    self.reject(call, error, .undo, consumed.permission, .failed, self.now(), target: consumed.targetPeerId)
                 }
             }
         }
+    }
+
+    private func reject(_ call: LoomCall, _ error: TelegramAPIError, _ operation: TelegramWriteOperation, _ permission: TelegramReadPermission,
+                        _ decision: TelegramWriteDecision, _ timestamp: TimeInterval, target: String?) {
+        _ = journal.record(pluginId: pluginId, operation: operation, permission: permission, decision: decision, timestamp: timestamp, targetPeerId: target, errorCode: error.code)
+        call.fail(error.value)
+    }
+
+    private func requestConfirmation(_ proposal: TelegramWriteProposal, confirmer: any TelegramWriteConfirmer, call: LoomCall,
+                                     confirmed: @escaping () -> Void) {
+        let expectedId = proposal.id
+        let expectedDigest = proposal.digest
+        let expectedAuthority = authority.id
+        let confirmation = makeConfirmationGate(call, proposal: proposal, confirmer: confirmer)
+        guard !call.isCancelled else { return }
+
+        confirmer.confirmWrite(proposal, authority: authority) { [weak self] receipt in
+            guard let self, confirmation.claim() else { return }
+            self.journal.releaseWriteSlot(pluginId: self.pluginId, cancelledAt: receipt == nil ? self.now() : nil)
+            guard !call.isCancelled else { return }
+
+            guard let receipt,
+                  receipt.proposalId == expectedId,
+                  receipt.digest == expectedDigest,
+                  receipt.authorityId == expectedAuthority else {
+                let entry = self.journal.record(
+                    pluginId: self.pluginId, operation: proposal.operation, permission: proposal.permission,
+                    decision: .cancelled, timestamp: self.now(), targetPeerId: proposal.targetPeerId,
+                    errorCode: .confirmationCancelled
+                )
+                call.reply(Self.reply(proposal.operation, status: "cancelled", entry: entry, result: .null))
+                return
+            }
+            confirmed()
+        }
+    }
+
+    private static func reply(_ operation: TelegramWriteOperation, status: String, entry: TelegramWriteJournalEntry, result: Value) -> Value {
+        let confirmed = status != "cancelled"
+        return .record([
+            "ok": .bool(confirmed),
+            "operation": .string(operation.rawValue),
+            "status": .string(status),
+            "confirmed": .bool(confirmed),
+            "errorCode": confirmed ? .null : .string(TelegramAPIErrorCode.confirmationCancelled.rawValue),
+            "journalId": .string(entry.id),
+            "undoable": .bool(entry.undoable),
+            "undoToken": entry.undoToken.map(Value.string) ?? .null,
+            "result": result,
+        ])
     }
 
     private func makeConfirmationGate(_ call: LoomCall, proposal: TelegramWriteProposal,

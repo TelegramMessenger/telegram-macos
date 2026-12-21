@@ -3,53 +3,88 @@ meta presentation = "modal"
 meta header = true
 meta closeButton = true
 meta width = 280
+meta modalWidthState = "width"
 meta button = "Gift.MoveToWallet.Move"
 meta cancelButton = "Modal.Cancel"
 meta buttonLayout = "glass"
 meta buttonHeight = 80
 meta returnKey = "primary"
 meta modalBackground = "background"
+meta modalBackgroundState = "sheetFill"
+meta borderState = "monochrome"
 meta analytics = "app.alert"
 meta acceptsFocus = false
 
+import app
 import ui
-import walletTransaction
-import walletMoveGift
+import "./wallet.sheet.loom"
+import "./wallet.address.copy.loom"
+import text
+import "./wallet.gift-deposit-width.loom"
 
+state appearance = ["dark": false, "monochrome": false] from app.theme()
+state monochrome = false
+state sheetFill = "background"
 state width = 280
 state address = ""
-state addressSpans = []
 
+func updateSheet() {
+    monochrome = appearance.monochrome
+    sheetFill = sheetBackground(appearance.monochrome, appearance.dark)
+}
+on change(name) { if name == "appearance" { updateSheet() } }
+on appear() {
+    width = giftDepositModalWidth()
+    updateSheet()
+}
 on primary() { ui.done(true) }
 on cancel() { ui.done(false) }
-on copy() { walletTransaction.copyAddress(address) }
+on copy() {
+    if address == "" { ui.toast(l10n("Wallet.Format.AddressCopied")) } else { ui.copy(address, l10n("Wallet.Format.AddressCopied")) }
+}
+
+func moveGiftPath(titles, width) {
+    let measured = map(titles, title => text.measure(title, 12))
+    let chevron = text.measure("›", 14)
+    let available = max(0, width - 24 - 14 * 3 - chevron[0] * 2 - 25)
+    let total = measured[0][0] + measured[1][0] + measured[2][0]
+    let scale = total > available && total > 0 ? available / total : 1
+    let widths = map(measured, size => ceil(size[0] * scale))
+    let height = max(max(14, chevron[1]), max(measured[0][1], max(measured[1][1], measured[2][1])))
+    let chevronWidth = ceil(chevron[0])
+    return ["height": height, "items": [
+        ["kind": "icon", "image": "theme:Wallet_PathSettings:text:0.5", "after": 3],
+        ["kind": "text", "titleIndex": 0, "size": 12, "width": widths[0], "after": 4],
+        ["kind": "text", "size": 14, "width": chevronWidth, "after": 4],
+        ["kind": "icon", "image": "theme:Wallet_PathGram", "after": 3],
+        ["kind": "text", "titleIndex": 1, "size": 12, "width": widths[1], "after": 4],
+        ["kind": "text", "size": 14, "width": chevronWidth, "after": 4],
+        ["kind": "icon", "image": "theme:Wallet_PathGift:text:0.5", "after": 3],
+        ["kind": "text", "titleIndex": 2, "size": 12, "width": widths[2], "after": 0]
+    ]]
+}
 
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         Spacer().frame(height: 1)
         VStack(spacing: 0, alignment: .center) {
-            Text(l10n("Gift.MoveToWallet.Text")).font(size: 13).color("moveGiftGray").textAlign("center").id("intro")
+            TintedLabel(text: l10n("Gift.MoveToWallet.Text"), font: 13, ink: "darkGrayText").textAlign("center").id("intro")
         }.padding(h: pageInset).fillWidth()
         Spacer().frame(height: 16)
-        VStack(spacing: 0) {
-            VStack(spacing: 0, alignment: .center) {
-                Text(spans: addressSpans).textAlign("center").padding(h: 16, v: 12).fillWidth()
-            }.fillWidth().background("card").cornerRadius(10).pressScale(1.03).pressOpacity(1)
-                .accessibility(l10n("VoiceOver.Common.Copy"), value: address, role: "button").onTap { emit("copy") }.id("address")
-        }.padding(h: pageInset).fillWidth()
+        CopyWalletAddress(address: address)
         Spacer().frame(height: 16)
         VStack(spacing: 0, alignment: .center) {
-            Text(l10n("Gift.MoveToWallet.Location")).font(size: 13).color(.text).textAlign("center").id("appear")
+            Label(text: l10n("Gift.MoveToWallet.Location"), role: .text).textAlign("center").id("appear")
         }.padding(h: pageInset).fillWidth()
         Spacer().frame(height: 4)
         let titles = [l10n("AccountViewController.Title"), l10n("Wallet.Controller.Money"), l10n("Wallet.Controller.Collectibles")]
-        let path = walletMoveGift.path(titles, width)
+        let path = moveGiftPath(titles, width)
         HStack(spacing: 0, alignment: .center) {
             for item, index in slice(path.items, 0, 8) key index {
                 if item.kind == "text" {
-                    Text(item.titleIndex == nil ? "›" : titles[item.titleIndex]).font(size: item.size).color("moveGiftPath").lineLimit(1).frame(maxWidth: item.width).margin(trailing: item.after).accessibility(role: "none")
+                    MoveGiftPathLabel(item: item, titles: titles)
                 } else {
-                    Image(item.image).frame(width: 14, height: 14).contentMode("fit").margin(trailing: item.after).accessibility(role: "none")
+                    Picture(name: item.image).frame(width: 14, height: 14).contentMode("fit").margin(trailing: item.after).accessibility(role: "none")
                 }
             }
         }.frame(height: path.height).justify(.center).fillWidth().accessibility(join(titles, ", "), role: "group")

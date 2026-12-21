@@ -1,12 +1,10 @@
+import PlatformMac
 import AppKit
-import Darwin
-import Foundation
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import UniformTypeIdentifiers
 
 public struct LoomPluginModalRequest {
     public let id: String
@@ -54,7 +52,7 @@ public final class LoomPluginInterface {
     public var presentModal: PresentModal?
     public var showToast: ((String) -> Void)?
     public var selectTab: ((LoomPluginContribution) -> Bool)?
-    var currentEvent: () -> NSEvent? = { NSApp.currentEvent }
+    var currentEvent: () -> NSEvent? = { Platform.current.input.nativeEvent }
     private(set) var modal: LoomPluginModal?
     private(set) var pages: [LoomPluginPage] = []
     private var managerWindow: NSPanel?
@@ -63,13 +61,9 @@ public final class LoomPluginInterface {
     private var cancelInteraction: (() -> Void)?
     private var writeProposalId: UUID?
     private var pendingDownload: (() -> Void)?
-    private var working = false {
-        didSet {
-            if working != oldValue { workingChanged() }
-        }
-    }
-    public var showProgress: ((Bool) -> Void)?
-    private var progressShown = false
+    private var working = false { didSet { if working != oldValue { workingChanged() } } }
+    private var progress: LoomPluginModalPresentation?
+    private var progressDownloads = false
     private var loadGeneration = 0
     private var selectedJournal = ""
     private lazy var journalDate: DateFormatter = {
@@ -83,6 +77,9 @@ public final class LoomPluginInterface {
     public var didChange: (() -> Void)?
     public var origin: ((String) -> String?)?
     public var undo: ((String) -> Void)?
+    public var copyingPlugins: Set<String> = [] {
+        didSet { if oldValue != copyingPlugins { reload() } }
+    }
     public var editInDeveloper: ((String) -> Void)?
     public var showChanges: ((String) -> Void)?
     public var editedCopyRemoved: ((URL) -> Void)?
@@ -90,20 +87,14 @@ public final class LoomPluginInterface {
 
     public init(runtime: LoomPluginRuntime, parent: NSWindow, placementFile: URL, theme: @escaping () -> LoomTheme,
                 compile: @escaping LoomPluginPackage.Compile = LoomPluginPackage.compileIsolated,
-                 importModel: LoomPluginPackage.ImportModel? = nil,
+                importModel: LoomPluginPackage.ImportModel? = nil,
                 trust: LoomPluginInstallTrust? = nil, repository: LoomPluginRepository? = nil,
                 localize: @escaping (String) -> String = { Bundle.main.localizedString(forKey: $0, value: nil, table: nil) },
                 locale: @escaping () -> Locale = { .current }, placements: [String: LoomPluginPanelPlacement]? = nil,
                 dock: @escaping LoomPluginPanels.Dock) {
-        self.runtime = runtime
-        self.parent = parent
-        self.theme = theme
-        self.compile = compile
-        self.importModel = importModel
-        self.trust = trust
-        self.repository = repository
-        self.localize = localize
-        self.locale = locale
+        self.runtime = runtime; self.parent = parent; self.theme = theme; self.compile = compile
+        self.importModel = importModel; self.trust = trust; self.repository = repository
+        self.localize = localize; self.locale = locale
         runtime.appLocale = locale
         panels = LoomPluginPanels(parent: parent, persistence: placementFile, theme: theme, localize: localize, placements: placements, dock: dock)
         overlays = LoomPluginOverlays(runtime: runtime, theme: theme, locale: locale)
@@ -114,21 +105,20 @@ public final class LoomPluginInterface {
             guard let self, let permission = plugin.manifest.permissions.first(where: { $0.id == grant }) else { completion(false); return }
             let reason = self.runtime.registry.permissionReasons(plugin.manifest.id, locale: self.locale())[grant] ?? permission.reason
             self.confirm(heading: self.format("AllowPermission", plugin.manifest.name), detail: self.localize("Plugins.PermissionRequested"),
-                         reasons: [(grant, self.format("PublisherReason", plugin.manifest.author, reason))],
-                         primary: self.localize("Plugins.Save"), requiresDirectInput: true, bot: plugin.manifest.bot) { completion($0?.contains(grant) == true) }
+                         grant: (grant, self.format("PublisherReason", plugin.manifest.author, reason)),
+                         primary: self.localize("Plugins.Save"), requiresDirectInput: true, bot: plugin.manifest.bot, complete: completion)
         }
         runtime.confirmWrite = { [weak self] proposal, authority, done in
             guard let self else { done(nil); return }
             self.presentWriteConfirmation(proposal, authority: authority, done: done)
         }
         runtime.cancelWriteConfirmation = { [weak self] id in
-            guard let self, self.writeProposalId == id else { return }
-            self.cancelInteraction?()
+            if let self, self.writeProposalId == id { self.cancelInteraction?() }
         }
         runtime.confirmAction = { [weak self] plugin, title, message, button, _, completion in
             guard let self else { completion(false); return }
             self.confirm(heading: "\(plugin.manifest.name): \(title)", detail: message,
-                         reasons: [], primary: button, requiresDirectInput: true) { completion($0 != nil) }
+                         primary: button, requiresDirectInput: true, complete: completion)
         }
         runtime.confirmLocalWrite = { [weak self] plugin, fields, completion in
             guard let self else { completion(false); return }
@@ -136,16 +126,13 @@ public final class LoomPluginInterface {
         }
         runtime.openURLAction = { [weak self] plugin, url, completion in
             guard let self else { completion(false); return }
-            let host = url.host ?? url.scheme ?? ""
-            let fields = [TelegramWritePreviewField(label: self.localize("Plugins.Field.Host"), value: host),
+            let fields = [TelegramWritePreviewField(label: self.localize("Plugins.Field.Host"), value: url.host ?? url.scheme ?? ""),
                           TelegramWritePreviewField(label: self.localize("Plugins.Field.URL"), value: url.absoluteString)]
             self.presentMutationConfirmation(plugin: plugin.manifest.name, title: self.localize("Plugins.OpenLink"), primary: self.localize("Plugins.OpenLink"), fields: fields, done: completion)
         }
         runtime.authorizeMuteScheduleAction = { [weak self] plugin, peers, startMinute, endMinute, completion in
             guard let self else { completion(false); return }
-            let names = peers.map { peer in
-                self.peerTitle?(peer).map { "\($0) (\(peer.id))" } ?? peer.id
-            }.joined(separator: "\n")
+            let names = peers.map { peer in self.peerTitle?(peer).map { "\($0) (\(peer.id))" } ?? peer.id }.joined(separator: "\n")
             let fmt: (Int) -> String = { String(format: "%02d:%02d", $0 / 60, $0 % 60) }
             let fields = [
                 TelegramWritePreviewField(label: self.localize("Plugins.Field.QuietHours"), value: "\(fmt(startMinute))–\(fmt(endMinute))"),
@@ -154,15 +141,12 @@ public final class LoomPluginInterface {
             self.presentMutationConfirmation(plugin: plugin.manifest.name, title: self.localize("Plugins.SaveQuietHoursTitle"), primary: self.localize("Plugins.SavePolicy"), fields: fields, done: completion)
         }
         runtime.didChange = { [weak self] in
-            if let self, !self.runtime.available { self.cancelInteraction?() }
-            self?.reload()
-            self?.refreshOverlays()
-            self?.refreshWaitingUpdates()
-            self?.didChange?()
+            guard let self else { return }
+            if !self.runtime.available { self.cancelInteraction?() }
+            self.reload(); self.refreshOverlays(); self.refreshWaitingUpdates(); self.didChange?()
         }
         runtime.didInvalidate = { [weak self] id in
-            guard let self, self.runtime.registry.record(id) == nil else { return }
-            self.panels.removePlacements(plugin: id)
+            if let self, self.runtime.registry.record(id) == nil { self.panels.removePlacements(plugin: id) }
         }
         if let trust {
             let catalog = repository.flatMap { LoomPluginUpdateCatalog(repository: $0, compile: compile, importModel: importModel) }
@@ -174,9 +158,7 @@ public final class LoomPluginInterface {
         }
     }
 
-    public func startUpdates() {
-        updater?.start()
-    }
+    public func startUpdates() { updater?.start() }
 
     private func applyUpdate(_ plan: LoomPluginInstall) throws {
         let reopened = panels.openEntries(for: plan.package.manifest.id)
@@ -196,57 +178,41 @@ public final class LoomPluginInterface {
         for (id, outcome) in outcomes.sorted(by: { $0.key < $1.key }) {
             let name = runtime.registry.record(id)?.manifest.name ?? id
             switch outcome {
-            case let .updated(version):
-                showToast?(format("UpdatedToast", name, version.description))
-            case let .needsReview(version) where manual:
-                showToast?(format("UpdateNeedsReview", version.description))
+            case let .updated(version): showToast?(format("UpdatedToast", name, version.description))
+            case let .needsReview(version) where manual: showToast?(format("UpdateNeedsReview", version.description))
             case let .needsNewerApp(version, engine) where manual:
                 askToUpdateApp(LoomPluginEngineTooOld(required: engine, engine: .current, plugin: name + " " + version.description))
-            case .upToDate where manual:
-                showToast?(format("UpToDate", name))
-            case let .failed(reason) where manual:
-                showToast?(format("UpdateCheckFailed", String(reason.prefix(400))))
-            case .unavailable where manual:
-                showToast?(localize("Plugins.Unavailable"))
-            default:
-                break
+            case .upToDate where manual: showToast?(format("UpToDate", name))
+            case let .failed(reason) where manual: showToast?(format("UpdateCheckFailed", String(reason.prefix(400))))
+            case .unavailable where manual: showToast?(localize("Plugins.Unavailable"))
+            default: break
             }
         }
     }
 
     func appUpdateRequest(_ error: LoomPluginEngineTooOld) -> (heading: String, detail: String) {
-        let heading = error.plugin.map { format("UpdateTelegramTitle", $0) } ?? localize("Plugins.UpdateTelegramTitleAny")
-        return (heading, format("UpdateTelegramDetail", error.required.description, error.engine.description))
+        (error.plugin.map { format("UpdateTelegramTitle", $0) } ?? localize("Plugins.UpdateTelegramTitleAny"),
+         format("UpdateTelegramDetail", error.required.description, error.engine.description))
     }
 
     private func askToUpdateApp(_ error: LoomPluginEngineTooOld) {
         let request = appUpdateRequest(error)
-        guard let confirmAppUpdate else {
-            showToast?(request.heading + ". " + request.detail)
-            return
-        }
-        confirmAppUpdate(request.heading, request.detail)
+        if let confirmAppUpdate { confirmAppUpdate(request.heading, request.detail) }
+        else { showToast?(request.heading + ". " + request.detail) }
     }
 
     private func reviewUpdate(_ id: String, updater: LoomPluginUpdater) {
         working = true
+        if let manifest = runtime.registry.record(id)?.manifest {
+            showProgress(name: manifest.name, publisher: format("PublisherVersion", manifest.author, manifest.version.description),
+                         downloads: true, stage: "download")
+        }
         let generation = loadGeneration
         reload()
         updater.reviewPackage(id) { [weak self] result in
             guard let self, self.loadGeneration == generation else { return }
             self.working = false
-            guard self.runtime.available else {
-                self.reload()
-                return
-            }
-            do {
-                let plan = try self.runtime.registry.prepare(result.get(), replaceGrants: true)
-                self.prepareReview(plan) { [weak self] outcome in
-                    if case let .failure(error) = outcome, !(error is InstallCancelled) { self?.report(error) }
-                }
-            } catch {
-                self.report(error)
-            }
+            if self.runtime.available { self.reviewLoadedPackage(result) } else { self.reload() }
         }
     }
 
@@ -312,8 +278,8 @@ public final class LoomPluginInterface {
 
     private func refreshWaitingUpdates() {
         for page in pages {
-            let update = waitingUpdate(page.view.session.id)
-            page.view.floatingChrome?.setUpdate(update)
+            let update = waitingUpdate(page.surface.session.id)
+            page.surface.floatingChrome?.setUpdate(update)
             if let badge = page.badge {
                 badge.publish("update", update)
                 badge.updateNow()
@@ -340,37 +306,52 @@ public final class LoomPluginInterface {
         return badge
     }
 
-    private func surfaceChrome(_ record: LoomPluginRecord, title: String, width: CGFloat, closeTitle: String, inset: CGFloat) -> LoomView {
-        let icon = iconName(record)
-        return Self.view("plugin.surface", theme: theme(), state: [
-            "badge": .string(localize("Plugins.Provenance") + " · " + record.manifest.name + (record.origin == nil ? "" : " · " + localize("Plugins.Modified"))),
-            "icon": .string(icon),
-            "initial": .string(String(record.manifest.name.prefix(1)).uppercased()),
+    private func surfaceRoot(_ record: LoomPluginRecord, title: String, size: CGSize, hasChrome: Bool, isModal: Bool, inset: CGFloat) -> LoomView {
+        Self.view("plugin.surface", theme: theme(), state: [
+            "surfaceHeight": .double(size.height),
+            "hasChrome": .bool(hasChrome),
+            "name": .string(record.manifest.name),
+            "modified": .bool(record.origin != nil),
+            "icon": .string(iconName(record)),
             "title": .string(title),
-            "closeTitle": .string(closeTitle),
+            "isModal": .bool(isModal),
             "inset": .double(Double(inset))
-        ], size: NSSize(width: width, height: LoomPluginSurfaceView.chromeHeight), localize: localize, images: settingsImages)
+        ], size: size, localize: localize, images: settingsImages)
+    }
+
+    private func buildSurface(_ item: LoomPluginContribution, session: LoomPluginSession, record: LoomPluginRecord,
+                              size: CGSize, chromeInset: CGFloat,
+                              leading: [LoomPluginChromeControl]) -> LoomPluginSurfaceView? {
+        let ownsHeader = record.manifest.extensions.first(where: { $0.id == item.entryID })?.drawsOwnHeader == true
+        let hasChrome = !item.point.opensAsPage && !ownsHeader
+        let root = surfaceRoot(record, title: item.title, size: size, hasChrome: hasChrome, isModal: item.point == .modal, inset: chromeInset)
+        root.updateNow()
+        guard let content = root.element(id: "surfaceContent"),
+              let view = session.makeView(theme: theme(), locale: locale(), frame: CGRect(origin: .zero, size: root.rect(of: content).size)) else {
+            session.cancel()
+            return nil
+        }
+        let surface = LoomPluginSurfaceView(session: session, pluginView: view, root: root)
+        if ownsHeader { attachFloatingChrome(to: surface, record: record, leading: leading) }
+        return surface
+    }
+
+    private func trackPage(_ item: LoomPluginContribution, surface: LoomPluginSurfaceView, record: LoomPluginRecord,
+                           badge: LoomView? = nil, keepsInNavigation: Bool = false) -> LoomPluginPage {
+        attachComposer(to: surface, record: record)
+        surface.root.autoresizingMask = [.width, .height]
+        let page = LoomPluginPage(title: item.title, surface: surface, badge: badge, keepsInNavigation: keepsInNavigation)
+        pages.append(page)
+        surface.session.onCancel = { [weak self, weak page] in self?.closePage(page) }
+        return page
     }
 
     public func makeTabPage(_ item: LoomPluginContribution, size: CGSize, leadingInset: CGFloat) -> LoomPluginPage? {
         guard item.point == .tab || item.point == .emptyChat, runtime.available, let record = runtime.registry.record(item.pluginID),
-              let session = try? runtime.open(item, context: item.point == .tab ? .tab : .emptyChat) else { return nil }
-        let ownsHeader = record.manifest.extensions.first { $0.id == item.entryID }?.drawsOwnHeader == true
-        let frame = CGRect(x: 0, y: 0, width: size.width, height: max(0, size.height - (ownsHeader ? 0 : LoomPluginSurfaceView.chromeHeight)))
-        guard let view = session.makeView(theme: theme(), locale: locale(), frame: frame) else {
-            session.cancel()
-            return nil
-        }
-        let chrome = ownsHeader ? nil : surfaceChrome(record, title: item.title, width: size.width, closeTitle: "", inset: leadingInset)
-        let surface = LoomPluginSurfaceView(session: session, pluginView: view, chrome: chrome)
-        surface.onClose = { [weak session] in session?.cancel() }
-        if ownsHeader { attachFloatingChrome(to: surface, record: record, leading: []) }
-        attachComposer(to: surface, record: record)
-        surface.autoresizingMask = [.width, .height]
-        let page = LoomPluginPage(title: item.title, view: surface)
-        pages.append(page)
-        session.onCancel = { [weak self, weak page] in self?.closePage(page) }
-        return page
+              let session = try? runtime.open(item, context: item.point == .tab ? .tab : .emptyChat),
+              let surface = buildSurface(item, session: session, record: record, size: size,
+                                         chromeInset: leadingInset, leading: []) else { return nil }
+        return trackPage(item, surface: surface, record: record)
     }
 
     @discardableResult
@@ -379,41 +360,22 @@ public final class LoomPluginInterface {
               item.point == .modal || pushPage != nil,
               let session = try? runtime.open(item, context: context, gesture: gesture) else { return false }
         let isModal = item.point == .modal
-        let size = isModal ? LoomPluginModal.size(within: parent.frame)
-            : (parent.contentView?.bounds.size ?? parent.frame.size)
-        let ownsHeader = record.manifest.extensions.first(where: { $0.id == item.entryID })?.drawsOwnHeader == true
-        let chromeHeight = isModal && !ownsHeader ? LoomPluginSurfaceView.chromeHeight : 0
-        guard let view = session.makeView(theme: theme(), locale: locale(),
-                                          frame: CGRect(x: 0, y: 0, width: size.width, height: max(0, size.height - chromeHeight))) else {
-            session.cancel()
-            return false
-        }
-        let chrome = isModal && !ownsHeader ? surfaceChrome(record, title: item.title, width: size.width, closeTitle: localize("Plugins.Close"), inset: 0) : nil
-        let surface = LoomPluginSurfaceView(session: session, pluginView: view, chrome: chrome)
-        surface.onClose = { [weak session] in session?.cancel() }
-        if ownsHeader {
-            attachFloatingChrome(to: surface, record: record, leading: [isModal
-                ? LoomPluginChromeControl(id: "close", symbol: "xmark", label: localize("Plugins.Close"))
-                : LoomPluginChromeControl(id: "back", symbol: "chevron.left", label: localize("Plugins.Back"))])
-        }
+        let size = isModal ? LoomPluginModal.size(within: parent.frame) : (parent.contentView?.bounds.size ?? parent.frame.size)
+        let control = isModal ? LoomPluginChromeControl(id: "close", symbol: "xmark", label: localize("Plugins.Close"))
+            : LoomPluginChromeControl(id: "back", symbol: "chevron.left", label: localize("Plugins.Back"))
+        guard let surface = buildSurface(item, session: session, record: record, size: size,
+                                         chromeInset: 0, leading: [control]) else { return false }
         if isModal {
             let modal = LoomPluginModal(surface: surface, title: record.manifest.name, parent: parent)
-            modal.onClose = { [weak session] in session?.cancel() }
             self.modal = modal
             session.onCancel = { [weak self, weak modal] in self?.closeModal(modal) }
             modal.show()
             return true
         }
-        attachComposer(to: surface, record: record)
-        surface.autoresizingMask = [.width, .height]
-        let page = LoomPluginPage(title: item.title, view: surface, badge: surface.floatingChrome == nil ? pageBadge(record) : nil,
-                                  keepsInNavigation: record.manifest.extensions.first(where: { $0.id == item.entryID })?.keepsInNavigation == true)
-        pages.append(page)
-        session.onCancel = { [weak self, weak page] in self?.closePage(page) }
-        guard pushPage?(page) == true else {
-            session.cancel()
-            return false
-        }
+        let keeps = record.manifest.extensions.first(where: { $0.id == item.entryID })?.keepsInNavigation == true
+        let page = trackPage(item, surface: surface, record: record,
+                             badge: surface.floatingChrome == nil ? pageBadge(record) : nil, keepsInNavigation: keeps)
+        guard pushPage?(page) == true else { session.cancel(); return false }
         return true
     }
 
@@ -424,18 +386,13 @@ public final class LoomPluginInterface {
         chrome.setUpdate(waitingUpdate(id))
         chrome.onAction = { [weak self, weak surface] action in
             switch action {
-            case "details":
-                guard let self, self.runtime.available, self.runtime.registry.record(id) != nil else { return }
-                self.showDetails?(id)
-            case "back":
-                surface?.onBack?()
-            case "close":
-                surface?.onClose?()
-            default:
-                break
+            case "details": if let self, self.runtime.available, self.runtime.registry.record(id) != nil { self.showDetails?(id) }
+            case "back": surface?.onBack?()
+            case "close": surface?.session.cancel()
+            default: break
             }
         }
-        surface.floatingChrome = chrome
+        surface.attachFloatingChrome(chrome)
     }
 
     private func attachComposer(to surface: LoomPluginSurfaceView, record: LoomPluginRecord) {
@@ -449,7 +406,7 @@ public final class LoomPluginInterface {
                                           format: { [weak self] key, arguments in self?.format(key, arguments: arguments) ?? key })
         composer.uptime = { [weak runtime] in runtime?.uptime() ?? ProcessInfo.processInfo.systemUptime }
         session.composer = composer
-        surface.composer = composer
+        surface.attachComposer(composer)
         if let peer = session.context.peer, session.allows(LoomPluginManifest.composePermission), session.canSeePeer(peer.id) {
             composer.setTarget(peer, focus: false)
         }
@@ -468,12 +425,11 @@ public final class LoomPluginInterface {
     }
 
     private func closeSurfaces() {
-        modal?.close()
+        modal?.surface.session.cancel()
         for page in pages { page.close() }
     }
 
     public struct MenuGroup {
-        public let pluginID: String
         public let pluginName: String
         public let items: [LoomPluginContribution]
         public let more: [LoomPluginContribution]
@@ -492,7 +448,7 @@ public final class LoomPluginInterface {
         }
         return order.compactMap { id in
             guard let items = grouped[id], let record = runtime.registry.record(id) else { return nil }
-            return MenuGroup(pluginID: id, pluginName: record.manifest.name,
+            return MenuGroup(pluginName: record.manifest.name,
                              items: Array(items.prefix(Self.chatListMenuItemsPerPlugin)),
                              more: Array(items.dropFirst(Self.chatListMenuItemsPerPlugin)))
         }
@@ -540,23 +496,21 @@ public final class LoomPluginInterface {
         return view
     }
 
-    public func badge(for peer: LoomPluginPeer) -> NSView? {
+    public func badge(for peer: LoomPluginPeer) -> LoomView? {
         guard let label = runtime.badgeTitle(for: peer) else { return nil }
         return Self.view("plugin.badge", theme: theme(), state: ["title": .string(label)], size: NSSize(width: 70, height: 16))
     }
 
     public func confirmLink(_ item: LoomPluginContribution, context: LoomPluginContext) {
         guard let plugin = runtime.registry.record(item.pluginID) else { return }
-        confirm(heading: format("OpenTitle", plugin.manifest.name), detail: item.title, reasons: [], primary: localize("Plugins.Open")) { [weak self] answer in
-            if answer != nil { self?.present(item, context: context) }
+        confirm(heading: format("OpenTitle", plugin.manifest.name), detail: item.title, primary: localize("Plugins.Open")) { [weak self] answer in
+            if answer { self?.present(item, context: context) }
         }
     }
 
     public func dismiss() {
-        loadGeneration += 1
-        working = false
-        pendingDownload?()
-        pendingDownload = nil
+        closeProgress()
+        discardPendingLoad()
         for session in accessorySessions() { session.cancel() }
         cancelInteraction?()
         managerWindow?.orderOut(nil)
@@ -571,8 +525,8 @@ public final class LoomPluginInterface {
         interaction?.retheme?(context)
         panels.updateTheme()
         overlays.updateTheme()
-        modal?.surface.retheme(context.theme)
-        for page in pages { page.retheme(context.theme, localize: localize) }
+        modal?.surface.retheme(context)
+        for page in pages { page.retheme(context) }
         for session in accessorySessions() {
             session.liveView?.update(theme: session.uiContext(theme: context.theme))
         }
@@ -582,113 +536,74 @@ public final class LoomPluginInterface {
         guard runtime.available, !working else { return }
         guard url.isFileURL else { report(LoomPluginInstallFailure.repositoryLink); return }
         guard let trust else { report(LoomPluginInstallFailure.localSignature); return }
+        showProgress(name: url.deletingPathExtension().lastPathComponent, publisher: "", downloads: false, stage: "verify")
         startLoad { [compile, importModel] in try trust.local(Self.readArchive(url), compile: compile, importModel: importModel) }
     }
 
+    private var unavailableError: Error { LoomPluginError.unavailable(localize("Plugins.Unavailable")) }
+
     public func installReviewed(_ plan: LoomPluginInstall, attribution: String, completion: @escaping (Result<Set<String>, Error>) -> Void) {
         guard plan.studioRegistry === runtime.registry, runtime.available, !working, interaction == nil else {
-            completion(.failure(LoomPluginError.unavailable(localize("Plugins.Unavailable"))))
-            return
+            completion(.failure(unavailableError)); return
         }
-        prepareReview(plan, attribution: attribution) { [localize] result in
-            completion(result.mapError { error in
-                switch error as? InstallCancelled {
-                case .declined: return LoomPluginError.denied("The user declined")
-                case .unavailable: return LoomPluginError.unavailable(localize("Plugins.Unavailable"))
-                case nil: return error
-                }
-            })
-        }
+        reviewForInstall(plan, attribution: attribution, unavailable: { [localize] in localize("Plugins.Unavailable") }, completion: completion)
     }
 
     public func installReviewedInChat(_ plan: LoomPluginInstall, attribution: String,
                                       ask: @escaping (_ title: String, _ text: String, _ action: String, _ answer: @escaping (Bool?) -> Void) -> Void,
                                       completion: @escaping (Result<Set<String>, Error>) -> Void) {
         guard plan.studioRegistry === runtime.registry, runtime.available, !working, interaction == nil else {
-            completion(.failure(LoomPluginError.unavailable(localize("Plugins.Unavailable"))))
-            return
+            completion(.failure(unavailableError)); return
         }
         let generation = loadGeneration
         LoomPluginReview.analyze(plan.package) { [weak self] review in
             guard let self, self.loadGeneration == generation, self.runtime.available else {
-                completion(.failure(LoomPluginError.unavailable("Plugins are unavailable right now")))
-                return
+                completion(.failure(LoomPluginError.unavailable("Plugins are unavailable right now"))); return
             }
             let manifest = plan.package.manifest
             let consent = LoomPluginReviewConsent(offered: plan.added, required: manifest.requiredGrants)
             let assessment = review.assessment(for: consent.grants)
-            guard assessment.severity < .high else {
-                self.installReviewed(plan, attribution: attribution, completion: completion)
-                return
-            }
+            guard assessment.severity < .high else { self.installReviewed(plan, attribution: attribution, completion: completion); return }
             let title = self.format(plan.previous != nil ? "UpdateTitle" : "InstallTitle", manifest.name)
             let action = self.localize(plan.previous != nil ? "Plugins.Update" : "Plugins.Install")
             ask(title, self.chatReviewText(manifest, attribution: attribution, grants: consent.grants, severity: assessment.severity), action) { [weak self] approved in
                 guard let self else { return }
-                guard let approved else {
-                    self.installReviewed(plan, attribution: attribution, completion: completion)
-                    return
-                }
-                guard approved, self.runtime.available else {
-                    completion(.failure(LoomPluginError.denied("The user declined")))
-                    return
-                }
-                do {
-                    let reopened = self.panels.openEntries(for: manifest.id)
-                    try self.runtime.registry.install(plan, consent: consent.grants)
-                    if plan.keepsEdits { self.announceKeptEdits(manifest.id) }
-                    for (item, context) in reopened {
-                        if let updated = self.runtime.contributions(context).first(where: { $0.pluginID == item.pluginID && $0.entryID == item.entryID }) {
-                            self.present(updated, context: context)
-                        }
-                    }
-                    completion(.success(consent.grants))
-                } catch {
-                    completion(.failure(error))
-                }
+                guard let approved else { self.installReviewed(plan, attribution: attribution, completion: completion); return }
+                guard approved, self.runtime.available else { completion(.failure(LoomPluginError.denied("The user declined"))); return }
+                self.finishReviewedInstall(plan, consent: consent.grants, reopened: self.panels.openEntries(for: manifest.id),
+                                           toastOnUpdate: false, completion: completion)
             }
         }
     }
 
     public func installDevelopment(_ plan: LoomPluginInstall, completion: @escaping (Result<Set<String>, Error>) -> Void) {
-        guard runtime.available else {
-            completion(.failure(LoomPluginError.unavailable(localize("Plugins.Unavailable"))))
-            return
-        }
+        guard runtime.available else { completion(.failure(unavailableError)); return }
         let reopened = panels.openEntries(for: plan.package.manifest.id)
-        do {
+        completion(Result {
             let grants = try runtime.registry.installDevelopment(plan, trust: plan.package.trust)
-            for (item, context) in reopened {
-                if let updated = runtime.contributions(context).first(where: { $0.pluginID == item.pluginID && $0.entryID == item.entryID }) {
-                    present(updated, context: context)
-                }
-            }
-            refreshOverlays()
-            completion(.success(grants))
-        } catch {
-            completion(.failure(error))
-        }
+            reopen(reopened); refreshOverlays()
+            return grants
+        })
     }
 
     public func reviewDevelopment(_ plan: LoomPluginInstall, attribution: String, completion: @escaping (Result<Set<String>, Error>) -> Void) {
         guard plan.developmentFolder != nil, runtime.available, !working, interaction == nil else {
-            completion(.failure(LoomPluginError.unavailable(localize("Plugins.Unavailable"))))
-            return
+            completion(.failure(unavailableError)); return
         }
         guard !plan.added.isEmpty else {
-            do {
-                try runtime.registry.install(plan, consent: [])
-                completion(.success([]))
-            } catch {
-                completion(.failure(error))
-            }
+            completion(Result { try runtime.registry.install(plan, consent: []); return [] })
             return
         }
+        reviewForInstall(plan, attribution: attribution, unavailable: { "Plugins are unavailable right now" }, completion: completion)
+    }
+
+    private func reviewForInstall(_ plan: LoomPluginInstall, attribution: String, unavailable: @escaping () -> String,
+                                  completion: @escaping (Result<Set<String>, Error>) -> Void) {
         prepareReview(plan, attribution: attribution) { result in
             completion(result.mapError { error in
                 switch error as? InstallCancelled {
                 case .declined: return LoomPluginError.denied("The user declined")
-                case .unavailable: return LoomPluginError.unavailable("Plugins are unavailable right now")
+                case .unavailable: return LoomPluginError.unavailable(unavailable())
                 case nil: return error
                 }
             })
@@ -738,97 +653,78 @@ public final class LoomPluginInterface {
 
     public func confirmAction(heading: String, detail: String, primary: String, completion: @escaping (Bool) -> Void) {
         guard runtime.available else { completion(false); return }
-        confirm(heading: heading, detail: detail, reasons: [], primary: primary, requiresDirectInput: true) { completion($0 != nil) }
+        confirm(heading: heading, detail: detail, primary: primary, requiresDirectInput: true, complete: completion)
+    }
+
+    private func confirmSettingsAction(heading: String, detail: String, primary: String, destructive: Bool = false,
+                                       source: (() -> NSView?)?, verify: @escaping (LoomPluginInterface) -> Bool,
+                                       perform: @escaping (LoomPluginInterface) -> Void) {
+        confirm(heading: heading, detail: detail, primary: primary, destructive: destructive,
+                source: source, requiresDirectInput: true) { [weak self] accepted in
+            guard let self, accepted, verify(self) else { return }
+            perform(self)
+        }
     }
 
     public func handleSettingsAction(_ action: String, args: [Value], source: (() -> NSView?)? = nil) {
         guard runtime.available else { return }
-        let id = args.first?.asString ?? ""
+        let id = args.first?.asString ?? "", registry = runtime.registry, record = registry.record(id)
         do {
             switch action {
-            case "add":
-                guard !working else { return }
-                browseRepository(source: source)
-            case "open":
-                openPlugin(id)
-            case "enable":
-                guard let record = runtime.registry.record(id) else { return }
-                try runtime.registry.setEnabled(!record.enabled, plugin: id)
-            case "emptyChat":
-                guard let record = runtime.registry.record(id) else { return }
-                try runtime.registry.setShowsWhenNoChat(record.showsWhenNoChat != true, plugin: id)
+            case "add": if !working { browseRepository(source: source) }
+            case "open": openPlugin(id)
+            case "enable": if let record { try registry.setEnabled(!record.enabled, plugin: id) }
+            case "emptyChat": if let record { try registry.setShowsWhenNoChat(record.showsWhenNoChat != true, plugin: id) }
             case "toggleGrant":
-                guard let record = runtime.registry.record(id), let grant = args.dropFirst().first?.asString,
-                      record.manifest.requestedGrants.contains(grant) else { return }
-                if record.grants.contains(grant) {
-                    try runtime.registry.revoke(grant, plugin: id)
-                } else {
-                    try runtime.grantFromSettings(grant, record: record)
-                }
+                guard let record, let grant = args.dropFirst().first?.asString, record.manifest.requestedGrants.contains(grant) else { return }
+                if record.grants.contains(grant) { try registry.revoke(grant, plugin: id) }
+                else { try runtime.grantFromSettings(grant, record: record) }
             case "remove":
-                guard let record = runtime.registry.record(id) else { return }
-                confirm(heading: format("UninstallTitle", record.manifest.name), detail: localize("Plugins.UninstallBody"),
-                        reasons: [], primary: localize("Plugins.Uninstall"), destructive: true, source: source, requiresDirectInput: true) { [weak self] grants in
-                    guard let self, grants != nil, self.runtime.registry.record(id) == record else { return }
-                    do { try self.runtime.registry.remove(id) } catch { self.report(error) }
+                guard let record else { return }
+                confirmSettingsAction(heading: format("UninstallTitle", record.manifest.name), detail: localize("Plugins.UninstallBody"),
+                                      primary: localize("Plugins.Uninstall"), destructive: true, source: source,
+                                      verify: { $0.runtime.registry.record(id) == record }) { owner in
+                    do { try owner.runtime.registry.remove(id) } catch { owner.report(error) }
                 }
             case "details":
-                selectedJournal = id
-                runtime.registry.loadPackage(id, includingDisabled: true)
-                reload()
+                selectedJournal = id; registry.loadPackage(id, includingDisabled: true); reload()
             case "page":
-                guard let entryID = args.dropFirst().first?.asString,
-                      let item = runtime.contributions(LoomPluginPoint.settings).first(where: { $0.pluginID == id && $0.entryID == entryID }) else { return }
-                present(item, context: .settings)
-            case "undo":
-                guard runtime.registry.record(id) != nil, origin?(id) != nil else { return }
-                undo?(id)
+                if let entryID = args.dropFirst().first?.asString,
+                   let item = runtime.contributions(LoomPluginPoint.settings).first(where: { $0.pluginID == id && $0.entryID == entryID }) {
+                    present(item, context: .settings)
+                }
+            case "undo": if record != nil, origin?(id) != nil { undo?(id) }
             case "edit":
-                guard let record = runtime.registry.record(id), let editInDeveloper else { return }
-                guard record.origin == nil, record.developmentFolder == nil else {
-                    editInDeveloper(id)
-                    return
+                guard let record, let editInDeveloper else { return }
+                guard record.origin == nil, record.developmentFolder == nil else { editInDeveloper(id); return }
+                confirmSettingsAction(heading: format("EditTitle", record.manifest.name), detail: localize("Plugins.EditBody"),
+                                      primary: localize("Plugins.EditInDeveloper"), source: source,
+                                      verify: { $0.runtime.registry.record(id)?.sameIdentity(as: record) == true }) { _ in editInDeveloper(id) }
+            case "restore", "useUpdate":
+                guard let record, let origin = record.origin else { return }
+                let useUpdate = action == "useUpdate"
+                let heading: String
+                if useUpdate {
+                    guard let update = origin.update else { return }
+                    heading = format("UseUpdateTitle", record.manifest.name, update.version.description)
+                } else {
+                    heading = format("RestoreTitle", record.manifest.name)
                 }
-                confirm(heading: format("EditTitle", record.manifest.name), detail: localize("Plugins.EditBody"),
-                        reasons: [], primary: localize("Plugins.EditInDeveloper"), source: source, requiresDirectInput: true) { [weak self] grants in
-                    guard let self, grants != nil, self.runtime.registry.record(id)?.sameIdentity(as: record) == true else { return }
-                    editInDeveloper(id)
-                }
-            case "restore":
-                guard let record = runtime.registry.record(id), record.origin != nil else { return }
-                confirm(heading: format("RestoreTitle", record.manifest.name), detail: localize("Plugins.RestoreBody"),
-                        reasons: [], primary: localize("Plugins.Restore"), source: source, requiresDirectInput: true) { [weak self] grants in
-                    guard let self, grants != nil, self.runtime.registry.record(id)?.sameIdentity(as: record) == true else { return }
-                    self.restoreOriginal(id, useUpdate: false)
-                }
-            case "useUpdate":
-                guard let record = runtime.registry.record(id), let update = record.origin?.update else { return }
-                confirm(heading: format("UseUpdateTitle", record.manifest.name, update.version.description), detail: localize("Plugins.UseUpdateBody"),
-                        reasons: [], primary: localize("Plugins.UseUpdate"), source: source, requiresDirectInput: true) { [weak self] grants in
-                    guard let self, grants != nil, self.runtime.registry.record(id)?.sameIdentity(as: record) == true else { return }
-                    self.restoreOriginal(id, useUpdate: true)
-                }
-            case "showChanges":
-                guard runtime.registry.record(id)?.origin?.update != nil else { return }
-                showChanges?(id)
+                confirmSettingsAction(heading: heading, detail: localize(useUpdate ? "Plugins.UseUpdateBody" : "Plugins.RestoreBody"),
+                                      primary: localize(useUpdate ? "Plugins.UseUpdate" : "Plugins.Restore"), source: source,
+                                      verify: { $0.runtime.registry.record(id)?.sameIdentity(as: record) == true }) { $0.restoreOriginal(id, useUpdate: useUpdate) }
+            case "showChanges": if record?.origin?.update != nil { showChanges?(id) }
             case "keepEditing":
-                guard runtime.registry.record(id)?.origin != nil else { return }
-                try runtime.registry.dismissUpdate(id)
-                editInDeveloper?(id)
+                guard record?.origin != nil else { return }
+                try registry.dismissUpdate(id); editInDeveloper?(id)
             case "checkUpdates":
-                guard let updater, runtime.registry.record(id) != nil else { return }
-                updater.check(id, manual: true) { [weak self] outcomes in self?.announceUpdates(outcomes, manual: true) }
+                if let updater, record != nil { updater.check(id, manual: true) { [weak self] in self?.announceUpdates($0, manual: true) } }
             case "reviewUpdate":
-                guard !working, let updater, let update = runtime.registry.record(id)?.availableUpdate, !update.needsNewerApp else { return }
-                reviewUpdate(id, updater: updater)
-            case "autoUpdate":
-                guard let record = runtime.registry.record(id) else { return }
-                try runtime.registry.setAutoUpdate(record.autoUpdate == false, plugin: id)
+                if !working, let updater, let update = record?.availableUpdate, !update.needsNewerApp { reviewUpdate(id, updater: updater) }
+            case "autoUpdate": if let record { try registry.setAutoUpdate(record.autoUpdate == false, plugin: id) }
             case "autoUpdates":
-                try runtime.registry.setAutomaticUpdates(!runtime.registry.automaticUpdates)
-                updater?.automaticUpdatesChanged()
-            case "updateApp":
-                openAppUpdate?()
+                try registry.setAutomaticUpdates(!registry.automaticUpdates); updater?.automaticUpdatesChanged()
+            case "updateApp": openAppUpdate?()
             default: break
             }
         } catch { report(error) }
@@ -904,12 +800,7 @@ public final class LoomPluginInterface {
     public func closeSettings() {
         settingsChanged = nil
         selectedJournal = ""
-        if working {
-            loadGeneration += 1
-            working = false
-            pendingDownload?()
-            pendingDownload = nil
-        }
+        if working { discardPendingLoad() }
     }
 
     public func settingsState() -> [String: Value] {
@@ -922,7 +813,7 @@ public final class LoomPluginInterface {
             return Value.record([
                 "id": .string(id), "name": .string(plugin.manifest.name),
                 "initial": .string(String(plugin.manifest.name.prefix(1)).uppercased()),
-                "icon": .string(runtime.registry.icon(id, digest: plugin.digest) == nil ? "" : "plugin-icon:" + id + ":" + plugin.digest),
+                "icon": .string(iconName(plugin)),
                 "publisher": .string(format("PublisherVersion", plugin.manifest.author, plugin.manifest.version.description)),
                 "signer": .string(signerText(plugin.signer)),
                 "places": .string(id == selectedJournal ? installationPlaces(plugin.manifest) : ""),
@@ -948,17 +839,14 @@ public final class LoomPluginInterface {
                 "checkingUpdate": .bool(updater?.checking.contains(id) == true)
             ])
         }
-        let selected = plugins.first { value in
-            guard case let .record(record) = value else { return false }
-            return record["id"]?.asString == selectedJournal
-        }
-        let journal = selected == nil ? [] : runtime.registry.journal(selectedJournal)
+        let journal = runtime.available ? runtime.registry.journal(selectedJournal) : []
         return [
-            "plugins": .list(plugins), "selected": selected ?? .null,
-            "journal": .list(journal.reversed().enumerated().map { index, event in
-                .record(["id": .int(index), "time": .string(journalDate.string(from: event.time)),
-                         "operation": .string(event.operation), "result": .string(localize(event.allowed ? "Plugins.On" : "Plugins.Off"))])
+            "copyingPlugins": .list(copyingPlugins.sorted().map(Value.string)),
+            "plugins": .list(plugins), "selectedID": .string(selectedJournal),
+            "journal": .list(journal.map { event in
+                .record(["time": .string(journalDate.string(from: event.time)), "operation": .string(event.operation), "allowed": .bool(event.allowed)])
             }),
+            "journalLabels": .record(["allowed": .string(localize("Plugins.On")), "denied": .string(localize("Plugins.Off"))]),
             "busy": .bool(working), "available": .bool(runtime.available),
             "autoUpdates": .bool(runtime.registry.automaticUpdates),
             "updatable": .bool(records.contains { updater?.isUpdatable($0) == true })
@@ -968,17 +856,15 @@ public final class LoomPluginInterface {
     private func reload() {
         guard managerView != nil || settingsChanged != nil else { return }
         let state = settingsState()
-        for (name, value) in state { managerView?.publish(name, value) }
+        managerView?.publish(state)
         settingsChanged?(state)
     }
 
     private func report(_ error: Error) {
         working = false
+        closeProgress()
         reload()
-        if let tooOld = error as? LoomPluginEngineTooOld {
-            askToUpdateApp(tooOld)
-            return
-        }
+        if let tooOld = error as? LoomPluginEngineTooOld { askToUpdateApp(tooOld); return }
         showToast?(errorText(error))
     }
 
@@ -1035,8 +921,7 @@ public final class LoomPluginInterface {
         guard let presentation = shown else { return }
         guard let repository else {
             failed = true
-            presentation.view.publish("offline", .bool(true))
-            presentation.view.publish("loading", .bool(false))
+            presentation.view.publish(["offline": .bool(true), "loading": .bool(false)])
             return
         }
         request = repository.index { [weak self, weak presentation] result in
@@ -1045,11 +930,7 @@ public final class LoomPluginInterface {
             switch result {
             case let .success(values):
                 entries = values
-                if values.isEmpty {
-                    presentation.view.publish("offline", .bool(true))
-                } else {
-                    publish()
-                }
+                if values.isEmpty { presentation.view.publish("offline", .bool(true)) } else { publish() }
             case let .failure(error):
                 failed = true
                 toast(self.errorText((error as? LoomPluginInstallFailure) ?? .repositoryUnavailable))
@@ -1060,39 +941,27 @@ public final class LoomPluginInterface {
 
     private func chooseSignedFile(chosen: (() -> Void)? = nil) {
         guard let host = managerWindow?.isVisible == true ? managerWindow : parent, host.attachedSheet == nil else { return }
-        let panel = NSOpenPanel()
-        panel.message = localize("Plugins.SignedFileHelp")
-        if #available(macOS 11.0, *), let type = UTType(filenameExtension: "loomplugin") {
-            panel.allowedContentTypes = [type]
-        } else {
-            panel.allowedFileTypes = ["loomplugin"]
-        }
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.beginSheetModal(for: host) { [weak self] result in
-            guard result == .OK, let url = panel.url else { return }
-            chosen?()
-            self?.install(url)
+        let request = PlatformOpenPanelRequest(allowedFileExtensions: ["loomplugin"], message: localize("Plugins.SignedFileHelp"))
+        Platform.current.filePanels.open(request, host: .sheet(window: host)) { [weak self] result in
+            guard let url = result.value?.first else { return }
+            chosen?(); self?.install(url)
         }
     }
 
     package func download(_ entry: LoomPluginRepository.Entry, from repository: LoomPluginRepository) {
         guard runtime.available, !working else { return }
         working = true
+        showProgress(name: entry.name, publisher: format("PublisherVersion", entry.author, entry.version.description),
+                     downloads: true, stage: "download")
         let generation = loadGeneration
         reload()
-        pendingDownload = repository.archive(entry) { [weak self] result in
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.loadGeneration == generation else { return }
-                self.pendingDownload = nil
-                switch result {
-                case let .success(bytes):
-                    self.startLoad { [compile = self.compile, importModel = self.importModel] in
-                        try repository.package(bytes, entry: entry, compile: compile, importModel: importModel)
-                    }
-                case let .failure(error):
-                    self.report(error)
+        requestCatalog({ repository.archive(entry, complete: $0) }, generation: generation) { owner, result in
+            switch result {
+            case let .success(bytes):
+                owner.startLoad { [compile = owner.compile, importModel = owner.importModel] in
+                    try repository.package(bytes, entry: entry, compile: compile, importModel: importModel)
                 }
+            case let .failure(error): owner.report(error)
             }
         }
     }
@@ -1105,15 +974,12 @@ public final class LoomPluginInterface {
               let query = parts.queryItems, query.count == 1, let item = query.first else { return nil }
         let id: String
         switch (item.name, item.value) {
-        case let ("id", value?):
-            id = value
+        case let ("id", value?): id = value
         case let ("name", value?), let ("", value?):
             guard LoomPluginManifest.identifier(value) else { return nil }
             id = officialPrefix + value
-        case let (name, nil) where LoomPluginManifest.identifier(name):
-            id = officialPrefix + name
-        default:
-            return nil
+        case let (name, nil) where LoomPluginManifest.identifier(name): id = officialPrefix + name
+        default: return nil
         }
         return LoomPluginRepository.validID(id) ? id : nil
     }
@@ -1124,70 +990,106 @@ public final class LoomPluginInterface {
             if openable(id) != nil { openPlugin(id) } else { showDetails?(id) }
             return true
         }
-        guard let repository else {
-            showToast?(localize("Plugins.CatalogSoon"))
-            return true
-        }
+        guard let repository else { showToast?(localize("Plugins.CatalogSoon")); return true }
         guard !working else { return true }
         working = true
+        showProgress(name: String(id.dropFirst(id.hasPrefix(Self.officialPrefix) ? Self.officialPrefix.count : 0)), publisher: "",
+                     downloads: true, stage: "download")
         let generation = loadGeneration
-        pendingDownload = repository.index { [weak self] result in
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.loadGeneration == generation else { return }
-                self.pendingDownload = nil
-                self.working = false
-                switch result {
-                case let .success(entries):
-                    if let entry = entries.first(where: { $0.id == id }) {
-                        self.download(entry, from: repository)
-                    } else {
-                        self.showToast?(self.localize("Plugins.LinkNotFound"))
-                    }
-                case let .failure(error):
-                    self.report(error)
-                }
+        requestCatalog(repository.index, generation: generation) { owner, result in
+            owner.working = false
+            switch result {
+            case let .success(entries):
+                if let entry = entries.first(where: { $0.id == id }) { owner.download(entry, from: repository) }
+                else { owner.showToast?(owner.localize("Plugins.LinkNotFound")) }
+            case let .failure(error): owner.report(error)
             }
         }
         return true
     }
 
+    private func requestCatalog<Response>(_ start: (@escaping (Result<Response, Error>) -> Void) -> () -> Void,
+                                          generation: Int, completion: @escaping (LoomPluginInterface, Result<Response, Error>) -> Void) {
+        pendingDownload = start { [weak self] result in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.loadGeneration == generation else { return }
+                self.pendingDownload = nil
+                completion(self, result)
+            }
+        }
+    }
+
     private func workingChanged() {
-        if working {
-            guard !progressShown else { return }
-            progressShown = true
-            showProgress?(true)
-            return
-        }
+        guard !working else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            guard let self, !self.working, self.progressShown else { return }
-            self.progressShown = false
-            self.showProgress?(false)
+            guard let self, !self.working else { return }
+            self.closeProgress()
         }
+    }
+
+    private func showProgress(name: String, publisher: String, downloads: Bool, stage: String) {
+        progressDownloads = downloads
+        let state: [String: Value] = ["name": .string(name), "publisher": .string(publisher),
+                                      "downloads": .bool(downloads), "stage": .string(stage)]
+        if let progress { progress.view.publish(state); return }
+        guard runtime.available, interaction == nil else { return }
+        let cancel: (Bool) -> Void = { [weak self] dismiss in
+            guard let self, self.progress != nil else { return }
+            let shown = dismiss ? self.progress : nil
+            self.progress = nil
+            self.discardPendingLoad()
+            self.reload()
+            shown?.dismiss()
+        }
+        let request = LoomPluginModalRequest(id: "plugin.progress", state: state, media: nil, source: nil)
+        progress = launchModal(request, size: NSSize(width: 360, height: 330),
+                               event: { action, _ in if action == "cancel" { cancel(true) } }, closed: { cancel(false) })
+    }
+
+    private func showProgress(_ package: LoomPluginPackage, stage: String) {
+        let manifest = package.manifest
+        showProgress(name: manifest.name, publisher: format("PublisherVersion", manifest.author, manifest.version.description),
+                     downloads: progress != nil && progressDownloads, stage: stage)
+    }
+
+    private func closeProgress() {
+        guard let shown = progress else { return }
+        progress = nil
+        shown.detach?()
+        shown.dismiss()
+    }
+
+    private func discardPendingLoad() {
+        loadGeneration += 1
+        working = false
+        pendingDownload?()
+        pendingDownload = nil
     }
 
     private func startLoad(_ load: @escaping () throws -> LoomPluginPackage) {
         working = true
+        progress?.view.publish("stage", .string("verify"))
         let generation = loadGeneration
-        let done: (Result<Set<String>, Error>) -> Void = { [weak self] outcome in
-            if case let .failure(error) = outcome, !(error is InstallCancelled) { self?.report(error) }
-        }
         reload()
         queue.async { [weak self] in
             let result = Result { try load() }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.loadGeneration == generation, self.runtime.available else {
-                    done(.failure(InstallCancelled.unavailable))
-                    return
-                }
+                guard let self, self.loadGeneration == generation, self.runtime.available else { return }
                 self.working = false
-                do {
-                    let plan = try self.runtime.registry.prepare(result.get(), replaceGrants: true)
-                    self.prepareReview(plan, completion: done)
-                } catch {
-                    done(.failure(error))
-                    self.reload()
-                }
+                self.reviewLoadedPackage(result, reloadAfterFailure: true)
             }
+        }
+    }
+
+    private func reviewLoadedPackage(_ result: Result<LoomPluginPackage, Error>, reloadAfterFailure: Bool = false) {
+        do {
+            let plan = try runtime.registry.prepare(result.get(), replaceGrants: true)
+            prepareReview(plan) { [weak self] outcome in
+                if case let .failure(error) = outcome, !(error is InstallCancelled) { self?.report(error) }
+            }
+        } catch {
+            if !reloadAfterFailure || !(error is InstallCancelled) { report(error) }
+            if reloadAfterFailure { reload() }
         }
     }
 
@@ -1197,6 +1099,7 @@ public final class LoomPluginInterface {
                                completion: @escaping (Result<Set<String>, Error>) -> Void) {
         let generation = loadGeneration
         working = true
+        showProgress(plan.package, stage: "review")
         reload()
         LoomPluginReview.analyze(plan.package) { [weak self] review in
             guard let self, self.loadGeneration == generation, self.runtime.available else {
@@ -1212,7 +1115,6 @@ public final class LoomPluginInterface {
     struct ReviewSheet {
         let state: [String: Value]
         let media: LoomNativeControlFactory
-        let firstResponder: NSView?
         let attach: (LoomView) -> Void
         let update: (String, [Value]) -> Bool
         let acceptedGrants: () -> Set<String>?
@@ -1258,23 +1160,29 @@ public final class LoomPluginInterface {
             "observed": .list(review.observed.sorted().map(Value.string))
         ]) { _, value in value }
         weak var view: LoomView?
-        let confirmation = LoomPluginConfirmationControl(label: localize("Plugins.TypePhrase")) { input in
+        let label = localize("Plugins.TypePhrase")
+        lazy var confirmation = LoomPluginConfirmationControl(label: label) { input in
             consent.type(input)
             view?.publish("accepted", .bool(consent.canInstall(phrase: confirmationPhrase())))
         }
         let update: (String, [Value]) -> Bool = { action, args in
             if action == "grant", let grant = args.first?.asString, consent.offered.contains(grant) {
                 consent.toggle(grant)
-                confirmation.field.string = ""
+                if confirmationPhrase() != nil { confirmation.field.string = "" }
                 assessment = review.assessment(for: consent.grants)
-                for (name, value) in selectionState() { view?.publish(name, value) }
+                view?.publish(selectionState())
                 return true
             }
             return action == "accept" && !consent.canInstall(phrase: confirmationPhrase())
         }
         return ReviewSheet(state: state, media: { element, _ in element.style.image == "plugin:confirmation" ? confirmation : nil },
-                           firstResponder: confirmationPhrase() == nil ? nil : confirmation.field,
-                           attach: { view = $0 }, update: update,
+                           attach: { sheet in
+                               view = sheet
+                               guard confirmationPhrase() != nil else { return }
+                               DispatchQueue.main.async { [weak field = confirmation.field] in
+                                   if let field { field.window?.makeFirstResponder(field) }
+                               }
+                           }, update: update,
                            acceptedGrants: { consent.canInstall(phrase: confirmationPhrase()) ? consent.grants : nil })
     }
 
@@ -1291,43 +1199,45 @@ public final class LoomPluginInterface {
                 completion(.failure(action == "cancel" && self?.runtime.available == true ? InstallCancelled.declined : .unavailable))
                 return
             }
-            do {
-                try self.runtime.registry.install(plan, consent: grants)
-                if plan.keepsEdits { self.announceKeptEdits(plan.package.manifest.id) }
-                if plan.previous != nil {
-                    self.showToast?(self.format("UpdatedToast", plan.package.manifest.name, plan.package.manifest.version.description))
-                }
-                self.reopen(reopened)
-                completion(.success(grants))
-            } catch { completion(.failure(error)) }
+            self.finishReviewedInstall(plan, consent: grants, reopened: reopened, toastOnUpdate: true, completion: completion)
         }
         guard let shown else {
             runtime.registry.hideReviewIcon(plan.package)
             return
         }
         presentation.attach(shown.view)
-        if let field = presentation.firstResponder {
-            DispatchQueue.main.async { [weak field] in
-                guard let field, let window = field.window else { return }
-                window.makeFirstResponder(field)
+    }
+
+    private func finishReviewedInstall(_ plan: LoomPluginInstall, consent: Set<String>,
+                                       reopened: [(LoomPluginContribution, LoomPluginContext)], toastOnUpdate: Bool,
+                                       completion: (Result<Set<String>, Error>) -> Void) {
+        completion(Result {
+            try runtime.registry.install(plan, consent: consent)
+            let manifest = plan.package.manifest
+            if plan.keepsEdits { announceKeptEdits(manifest.id) }
+            if toastOnUpdate, plan.previous != nil {
+                showToast?(format("UpdatedToast", manifest.name, manifest.version.description))
             }
-        }
+            reopen(reopened)
+            return consent
+        })
     }
 
     private func presentMutationConfirmation(plugin: String, title: String, primary: String, fields: [TelegramWritePreviewField],
                                              done: @escaping (Bool) -> Void) {
-        presentDocument("plugin.writeConfirm", state: [
-            "heading": .string(title),
-            "pluginName": .string(plugin),
-            "primary": .string(primary),
-            "fields": Self.previewRecords(fields)
-        ], size: NSSize(width: 400, height: 420), requiresDirectInput: true) { action, _ in done(action == "confirm") }
+        presentWriteSheet(plugin: plugin, title: title, fields: fields, height: 420, state: ["primary": .string(primary)], done: done)
     }
 
-    private static func previewRecords(_ fields: [TelegramWritePreviewField]) -> Value {
-        .list(fields.enumerated().map { index, field in
+    private func presentWriteSheet(plugin: String, title: String, fields: [TelegramWritePreviewField], height: CGFloat,
+                                   state: [String: Value], done: @escaping (Bool) -> Void) {
+        var state = state
+        state["heading"] = .string(title)
+        state["pluginName"] = .string(plugin)
+        state["fields"] = .list(fields.enumerated().map { index, field in
             .record(["id": .string("f-\(index)"), "label": .string(field.label), "value": .string(field.value)])
         })
+        presentDocument("plugin.writeConfirm", state: state, size: NSSize(width: 400, height: height),
+                        requiresDirectInput: true) { action, _ in done(action == "confirm") }
     }
 
     private func presentWriteConfirmation(
@@ -1336,50 +1246,44 @@ public final class LoomPluginInterface {
         done: @escaping (TelegramWriteConfirmationReceipt?) -> Void
     ) {
         guard interaction == nil else { done(nil); return }
-        let undoNote: String
-        if proposal.operation == .undo {
-            undoNote = "Reverting a previous action cannot itself be undone."
-        } else if proposal.isUndoable {
-            undoNote = "This action is recorded in the journal and can be undone within 5 minutes."
-        } else {
-            undoNote = "This action is recorded in the journal and cannot be undone."
-        }
         writeProposalId = proposal.id
-        presentDocument("plugin.writeConfirm", state: [
-            "heading": .string(proposal.title),
-            "pluginName": .string(proposal.pluginName),
+        presentWriteSheet(plugin: proposal.pluginName, title: proposal.title, fields: proposal.fields, height: 480, state: [
             "permission": .string(proposal.permission.rawValue),
             "target": .string(proposal.targetTitle),
             "preview": .string(proposal.exactPreviewText ?? ""),
-            "fields": Self.previewRecords(proposal.fields),
-            "undoNote": .string(undoNote),
+            "operation": .string(proposal.operation.rawValue),
+            "undoable": .bool(proposal.isUndoable),
             "destructive": .bool(proposal.isDestructive),
-        ], size: NSSize(width: 400, height: 480), requiresDirectInput: true) { [weak self] action, _ in
+        ]) { [weak self] accepted in
             self?.writeProposalId = nil
-            if action == "confirm" {
-                done(proposal.approve(hostAuthority: authority))
-            } else {
-                done(nil)
-            }
+            done(accepted ? proposal.approve(hostAuthority: authority) : nil)
         }
     }
 
-    private func confirm(heading: String, detail: String, reasons: [(String, String)], primary: String, destructive: Bool = false,
+    private func confirm(heading: String, detail: String, grant: (id: String, reason: String)? = nil, primary: String, destructive: Bool = false,
                          source: (() -> NSView?)? = nil, requiresDirectInput: Bool = false, bot: LoomPluginManifest.Bot? = nil,
-                         complete: @escaping (Set<String>?) -> Void) {
-        let offered = Set(reasons.map(\.0))
-        var grants: Set<String> = []
+                         complete: @escaping (Bool) -> Void) {
+        func lines(_ text: String) -> CGFloat { CGFloat(max(1, (text.count + 51) / 52)) }
+        let labels = grant.map { permission($0.id, bot: bot) }
+        var height: CGFloat = 130 + lines(detail) * 17
+        if let grant, let labels { height += 51 + lines(labels.explanation) * 15 + lines(grant.reason) * 15 }
+        var allowed = false
+        func grants() -> Value {
+            guard let grant, let labels else { return .list([]) }
+            return .list([.record(["id": .string(grant.id), "title": .string(labels.title), "explanation": .string(labels.explanation),
+                                   "reason": .string(grant.reason), "allowed": .bool(allowed)])])
+        }
         weak var shown: LoomPluginModalPresentation?
         shown = presentDocument("plugin.consent", state: [
             "heading": .string(heading), "detail": .string(detail), "primary": .string(primary),
-            "destructive": .bool(destructive), "grants": grantValues(reasons, allowed: grants, bot: bot)
-        ], size: NSSize(width: 400, height: consentHeight(detail: detail, reasons: reasons, bot: bot)), source: source,
-           requiresDirectInput: requiresDirectInput, update: { [weak self] action, args in
-            guard let self, action == "toggle", let id = args.first?.asString, offered.contains(id) else { return false }
-            if !grants.insert(id).inserted { grants.remove(id) }
-            shown?.view.publish("grants", self.grantValues(reasons, allowed: grants, bot: bot))
+            "destructive": .bool(destructive), "grants": grants()
+        ], size: NSSize(width: 400, height: min(640, height)), source: source,
+           requiresDirectInput: requiresDirectInput, update: { action, args in
+            guard action == "toggle", let grant, args.first?.asString == grant.id else { return false }
+            allowed.toggle()
+            shown?.view.publish("grants", grants())
             return true
-        }) { action, _ in complete(action == "accept" ? grants : nil) }
+        }) { action, _ in complete(action == "accept" && (grant == nil || allowed)) }
     }
 
     @discardableResult
@@ -1388,6 +1292,7 @@ public final class LoomPluginInterface {
                                  update: ((String, [Value]) -> Bool)? = nil,
                                  done: @escaping (String, [Value]) -> Void) -> LoomPluginModalPresentation? {
         guard runtime.available, interaction == nil else { done("unavailable", []); return nil }
+        closeProgress()
         var presentation: LoomPluginModalPresentation?
         var finished = false
         let finish: (String, [Value], Bool) -> Void = { [weak self] action, args, dismiss in
@@ -1410,9 +1315,8 @@ public final class LoomPluginInterface {
             guard update?(action, args) != true else { return }
             finish(action, args, true)
         }
-        let closed = { finish("cancel", [], false) }
         let request = LoomPluginModalRequest(id: id, state: state, media: media, source: source)
-        guard let shown = presentModal.map({ $0(request, event, closed) }) ?? fallbackModal(request, size: size, event: event, closed: closed) else {
+        guard let shown = launchModal(request, size: size, event: event, closed: { finish("cancel", [], false) }) else {
             finished = true
             done("unavailable", [])
             return nil
@@ -1421,6 +1325,11 @@ public final class LoomPluginInterface {
         interaction = shown
         cancelInteraction = { finish("cancel", [], true) }
         return shown
+    }
+
+    private func launchModal(_ request: LoomPluginModalRequest, size: NSSize, event: @escaping (String, [Value]) -> Void,
+                             closed: @escaping () -> Void) -> LoomPluginModalPresentation? {
+        presentModal.map { $0(request, event, closed) } ?? fallbackModal(request, size: size, event: event, closed: closed)
     }
 
     private func fallbackModal(_ request: LoomPluginModalRequest, size: NSSize, event: @escaping (String, [Value]) -> Void,
@@ -1451,10 +1360,13 @@ public final class LoomPluginInterface {
 
     private static let directInputActions: Set<String> = ["accept", "confirm", "changes", "switch", "keep"]
 
+    private static let documentBundle = Bundle.main.resourceURL
+        .flatMap { Bundle(url: $0.appendingPathComponent("LoomPlugins_LoomPlugins.bundle")) } ?? Bundle.module
+
     static func view(_ id: String, theme: LoomTheme, state: [String: Value],
                      size: NSSize = NSSize(width: 660, height: 580), localize: @escaping (String) -> String = { $0 },
                      images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, natives: Bool = false) -> LoomView {
-        let folder = LoomPluginsResources.bundle.url(forResource: "Loom", withExtension: nil)!
+        let folder = documentBundle.url(forResource: "Loom", withExtension: nil)!
         let url = folder.appendingPathComponent(id + ".loomb")
         let doc: Document
         if let data = try? Data(contentsOf: url), let compiled = try? Document(data: data, limits: .bundled) {
@@ -1469,43 +1381,15 @@ public final class LoomPluginInterface {
                         frame: CGRect(origin: .zero, size: size), images: images, media: media, trust: .app)
     }
 
-    private func grantValues(_ reasons: [(String, String)], allowed: Set<String>, bot: LoomPluginManifest.Bot? = nil) -> Value {
-        .list(reasons.map { entry in
-            let text = permission(entry.0, bot: bot)
-            return .record(["id": .string(entry.0), "title": .string(text.title), "explanation": .string(text.explanation),
-                            "reason": .string(entry.1), "allowed": .bool(allowed.contains(entry.0))])
-        })
-    }
-
-    private func consentHeight(detail: String, reasons: [(String, String)], bot: LoomPluginManifest.Bot? = nil) -> CGFloat {
-        func lines(_ text: String) -> CGFloat {
-            CGFloat(max(1, (text.count + 51) / 52))
-        }
-        var height: CGFloat = 130 + lines(detail) * 17
-        for entry in reasons {
-            let text = permission(entry.0, bot: bot)
-            height += 34 + 17 + lines(text.explanation) * 15 + lines(entry.1) * 15
-        }
-        return min(640, height)
-    }
-
     private static func readArchive(_ url: URL) throws -> Data {
         guard url.pathExtension.lowercased() == "loomplugin" else { throw LoomPluginError.invalid("Choose a .loomplugin file") }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { throw LoomPluginError.invalid("Cannot open plugin file") }
-        defer { close(fd) }
-        var info = stat()
-        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, (0...LoomPluginPackage.maxArchive).contains(Int(info.st_size)) else {
-            throw LoomPluginError.invalid("Plugin file is not a bounded archive")
-        }
-        return try LoomPluginPackage.readFile(fd, size: Int(info.st_size))
+        return try LoomPluginPackage.readRegularFile(at: url, size: 0...LoomPluginPackage.maxArchive,
+                                                     openingError: "Cannot open plugin file", sizeError: "Plugin file is not a bounded archive")
     }
 
-    private func format(_ key: String, _ arguments: String...) -> String {
-        format(key, arguments: arguments)
-    }
+    private func format(_ key: String, _ arguments: String...) -> String { format(key, arguments: arguments) }
 
     private func format(_ key: String, arguments: [String]) -> String {
         let template = localize("Plugins." + key)
@@ -1525,59 +1409,45 @@ public final class LoomPluginInterface {
 
     private func signerText(_ signer: String?) -> String {
         guard let signer else { return localize("Plugins.LegacySigner") }
-        if signer.hasPrefix("developer:") { return format("SignedBy", String(signer.dropFirst("developer:".count))) }
-        return format("OfficialSigner", String(signer.prefix(16)))
+        return signer.hasPrefix("developer:")
+            ? format("SignedBy", String(signer.dropFirst("developer:".count)))
+            : format("OfficialSigner", String(signer.prefix(16)))
     }
 
-    private func severityText(_ severity: LoomPluginReview.Severity) -> String {
-        localize("Plugins.Severity." + severity.key)
-    }
+    private func severityText(_ severity: LoomPluginReview.Severity) -> String { localize("Plugins.Severity." + severity.key) }
+
+    private static let failureKeys: [LoomPluginInstallFailure: String] = [
+        .repositoryUnavailable: "Plugins.RepositoryUnavailable", .repositoryLink: "Plugins.RepositoryLink",
+        .repositorySignature: "Plugins.RepositorySignature", .repositoryPackage: "Plugins.RepositoryPackage",
+        .localSignature: "Plugins.LocalSignature"
+    ]
 
     private func errorText(_ error: Error) -> String {
         if error is LoomPluginEngineTooOld { return localize("Plugins.UpdateTelegram") }
-        switch error as? LoomPluginInstallFailure {
-        case .repositoryUnavailable: return localize("Plugins.RepositoryUnavailable")
-        case .repositoryLink: return localize("Plugins.RepositoryLink")
-        case .repositorySignature: return localize("Plugins.RepositorySignature")
-        case .repositoryPackage: return localize("Plugins.RepositoryPackage")
-        case .localSignature: return localize("Plugins.LocalSignature")
-        case nil: return format("PreparationFailed", String(error.localizedDescription.prefix(400)))
-        }
+        if let failure = error as? LoomPluginInstallFailure, let key = Self.failureKeys[failure] { return localize(key) }
+        return format("PreparationFailed", String(error.localizedDescription.prefix(400)))
     }
 
     private func permission(_ grant: String, bot: LoomPluginManifest.Bot? = nil) -> (title: String, explanation: String) {
-        if grant == LoomPluginManifest.botPermission, let bot {
-            return (format("Permission.Bot", bot.mention), format("Permission.Bot.Explain", bot.mention))
+        func labels(_ key: String, _ argument: String? = nil) -> (String, String) {
+            let arguments = argument.map { [$0] } ?? []
+            return (format(key, arguments: arguments), format(key + ".Explain", arguments: arguments))
         }
-        if grant == LoomPluginManifest.paymentsPermission, let bot {
-            return (format("Permission.PayBot", bot.mention), format("Permission.PayBot.Explain", bot.mention))
+        if let bot, let key = [LoomPluginManifest.botPermission: "Permission.Bot", LoomPluginManifest.paymentsPermission: "Permission.PayBot"][grant] {
+            return labels(key, bot.mention)
         }
         let parts = grant.split(separator: ":", maxSplits: 1).map(String.init)
         if parts.count == 2 {
-            let destination = parts[1]
-            if parts[0] == "network" {
-                return (format("Permission.Network", destination), format("Permission.Network.Explain", destination))
-            }
-            if parts[0] == LoomPluginManifest.socketPermission {
-                return (format("Permission.Socket", destination), format("Permission.Socket.Explain", destination))
-            }
-            if destination == "*" {
-                return (localize("Plugins.Permission.BroadLinks"), localize("Plugins.Permission.BroadLinks.Explain"))
-            }
-            if destination == "telegram" {
-                return (localize("Plugins.Permission.TelegramLinks"), localize("Plugins.Permission.TelegramLinks.Explain"))
-            }
-            return (format("Permission.Links", destination), format("Permission.Links.Explain", destination))
+            let dest = parts[1]
+            let scoped: [String: String] = ["network": "Permission.Network", LoomPluginManifest.socketPermission: "Permission.Socket"]
+            if let key = scoped[parts[0]] { return labels(key, dest) }
+            return dest == "*" ? labels("Permission.BroadLinks") : (dest == "telegram" ? labels("Permission.TelegramLinks") : labels("Permission.Links", dest))
         }
-        let key = "Plugins.Permission." + grant
-        let title = localize(key)
-        let explanation = localize(key + ".Explain")
+        let key = "Plugins.Permission." + grant, title = localize(key), explanation = localize(key + ".Explain")
         if title != key, explanation != key + ".Explain" { return (title, explanation) }
-        let category = grant.split(separator: ".").first.map(String.init) ?? grant
-        let categoryKey = "Plugins.Category." + category
+        let category = grant.split(separator: ".").first.map(String.init) ?? grant, categoryKey = "Plugins.Category." + category
         let name = localize(categoryKey)
-        let item = name == categoryKey ? grant : name
-        return (format("Permission.Read", item), format("Permission.Read.Explain", item))
+        return labels("Permission.Read", name == categoryKey ? grant : name)
     }
 
     private func requiredExplanation(_ missing: Set<String>, bot: LoomPluginManifest.Bot? = nil) -> String {

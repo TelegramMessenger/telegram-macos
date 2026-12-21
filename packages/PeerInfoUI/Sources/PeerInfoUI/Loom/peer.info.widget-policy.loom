@@ -1,0 +1,67 @@
+import "./peer.info.widget-geometry.loom"
+
+import text
+
+state result = nil
+
+func widgetChrome(d) {
+    let available = d.api && d.bot && d.cached && !d.thread && !d.controllerEditing && !d.draft
+    let shown = available && !d.showsInfo && !d.webRestricted
+    let title = shown ? d.title : nil
+    let status = shown && d.address != nil ? "@" + d.address : nil
+    let changed = shown != (d.previousTitle != nil) || title != d.previousTitle || status != d.previousStatus
+    let toggled = available && d.previousShowsInfo != nil && d.previousShowsInfo != d.showsInfo && d.inWindow
+    return [
+        "available": available, "shown": shown, "title": title, "status": status, "changed": changed,
+        "addressStatus": d.address == "" ? nil : status,
+        "showsInfo": available ? d.showsInfo : nil, "duration": toggled ? 0.25 : 0,
+        "cardInset": shown ? d.cardInset : 0, "cardCornerRadius": shown ? d.cardCornerRadius : 0
+    ]
+}
+
+func pillCaption(id, spans, size, width) {
+    let measured = width == 0 || count(spans) == 0 ? [0, 0] : text.measure(spans, size, width, 1)
+    return ["id": id, "spans": spans, "size": size, "x": 0, "y": 0, "w": measured[0], "h": measured[1]]
+}
+
+func widgetPill(d) {
+    let limits = widgetPillMeasure(d)
+    let title = pillCaption(0, [["text": d.title, "weight": "medium", "color": "text"]], 13, limits.titleWidth)
+    let status = pillCaption(1, d.status == "" ? [] : [["text": d.status, "color": "grayText"]], 11, limits.statusWidth)
+    let frames = widgetPillFrames(d, limits, [title.w, title.h], [status.w, status.h])
+    let captions = [[...title, "x": frames.title[0], "y": frames.title[1]], [...status, "x": frames.status[0], "y": frames.status[1]]]
+    return [...frames, "content": [...frames.content, "texts": filter(captions, t => t.w > 0), "label": d.title]]
+}
+
+func musicPill(d) {
+    let size = d.colorful ? 12 : 13
+    let lead = d.title ?? "Unknown Track"
+    let tail = " - " + (d.performer ?? "Unknown Performer")
+    let spans = [["text": lead, "weight": "semibold", "color": d.primary], ["text": tail, "color": d.secondary]]
+    let caption = pillCaption(0, spans, size, d.width == nil ? nil : max(1, d.width - (d.compact ? 44 : 60)))
+    return ["layout": d.compact ? "music" : "topicMusic", "label": lead + tail, "texts": [caption],
+        "textWidths": [caption.w], "contentWidth": caption.w + 44]
+}
+
+func balancePill(d) {
+    let parts = split(d.amount, d.separator)
+    let fraction = parts[1] ?? ""
+    let tail = d.separator + fraction + (fraction == "" ? "00" : count(fraction) == 1 ? "0" : "")
+    let title = pillCaption(0, [["text": d.title, "color": d.ink]], 12, nil)
+    let amount = pillCaption(1, [["text": parts[0], "weight": "semibold", "color": d.ink],
+        ["text": tail, "weight": "semibold", "size": 9, "color": d.ink]], 12, nil)
+    let inset = 8
+    return ["layout": "balance", "amount": parts[0] + tail, "texts": [title, amount], "leadingInset": inset,
+        "w": title.w + amount.w + d.iconWidth + d.chevronWidth + 5 + 2 * inset, "textWidths": [title.w, amount.w]]
+}
+
+on widgetPill(data) { result = widgetPill(data) }
+on musicPill(data) { result = musicPill(data) }
+on balancePill(data) { result = balancePill(data) }
+
+on pillMeasure(data) { result = widgetPillMeasure(data) }
+on pillFrames(data, measured, title, status) { result = widgetPillFrames(data, measured, title, status) }
+
+on chrome(data) { result = widgetChrome(data) }
+
+Spacer()

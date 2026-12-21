@@ -1,0 +1,3 @@
+component UpdateBarLabel(title, ink, icon) {
+    TintedLabel(text: title, font: 14, ink: ink, weight: "medium").lineLimit(1)
+}

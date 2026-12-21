@@ -4,21 +4,30 @@ meta returnKey = "primary"
 meta closeButton = true
 meta headerContentInset = 56
 meta ready = "settings"
+meta titleState = "heading"
 
 import tones from "./notification.tones.loom"
 import notifications
 import ui
+import "./settings.peer-title.shared.loom"
 
 state peer = ""
+state chat = nil
+state heading = nil
 state stories = false
+state category = "privateChats"
 state isNew = false
 state automatic = false
-state settings = ["ready": false, "mute": "default", "storyMute": "default", "enabled": true, "categoryStoryMute": "unmuted", "tone": "default", "cloud": nil, "maxSaved": 0] from notifications.exception()
+state settings = ["ready": false, "mute": "default", "storyMute": "default", "enabled": true, "categoryStoryMute": "unmuted", "tone": "default", "cloud": nil, "maxSaved": 0] from notifications.exception(peer, category)
 state toneRows = ["cloud": [], "alert": [], "classic": []]
 state mute = ""
 state previews = ""
 state sound = ""
+state awaitingUpload = false
 state menuId = ""
+state busy = ""
+
+on appear() { heading = chat == nil ? nil : ["text": peerTitle(chat)] }
 
 func peerMute() = stories ? settings.storyMute : settings.mute
 func inheritedMuteOn() = stories ? (settings.categoryStoryMute == "default" ? automatic : settings.categoryStoryMute == "unmuted") : settings.enabled
@@ -35,119 +44,135 @@ func previewsOn() {
     return previews != "" ? previews == "on" : setting == "default" ? inherited : setting == "show"
 }
 func selected() {
-    let id = sound != "" ? sound : settings.tone
-    return settings.cloud != nil && substring(id, 0, 6) == "cloud." && !any(settings.cloud, file => file.id == id) ? "default" : id
+    let id = sound != "" ? sound : tones.selectedId(settings.tone, settings.toneLegacy)
+    return tones.missingCloud(id, settings.cloud, awaitingUpload) ? "default" : id
 }
 func canAdd() = count(settings.cloud) < settings.maxSaved
-func defaultTitle() = tones.defaultTitle(settings.categoryTone == "default" || settings.categoryTone == settings.defaultCloud ? settings.appTone : settings.categoryTone)
-
-func builtinRow(t) = ["id": t.id, "title": t.id == "default" ? defaultTitle() : l10n(t.key)]
-func cloudRows() {
-    let files = settings.cloud ?? []
-    return any(files, f => f.stem == nil) ? map(files, f => f.stem != nil ? f : ["id": f.id, "stem": tones.cloudTitle(f)]) : files
+func defaultTitle() {
+    let category = tones.selectedId(settings.categoryTone, settings.categoryToneLegacy)
+    let app = tones.selectedId(settings.appTone, settings.appToneLegacy)
+    return tones.defaultTitle(category == "default" || category == settings.defaultCloud ? app : category)
 }
+func cloudRows() = map(settings.cloud ?? [], file => ["id": file.id, "title": tones.cloudTitle(file)])
 
 on change(slot) {
     if slot == "settings" && settings.ready {
+        if awaitingUpload && any(settings.cloud, file => file.id == sound) { awaitingUpload = false }
+        let label = defaultTitle()
         toneRows = [
             "cloud": cloudRows(),
-            "alert": map(tones.alertTones, t => builtinRow(t)),
-            "classic": map(tones.classicTones, t => builtinRow(t))
+            "alert": map(tones.alertTones, t => tones.builtinRow(t, label)),
+            "classic": map(tones.classicTones, t => tones.builtinRow(t, label))
         ]
     }
 }
 
-component ToneRow(title, on, id) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }.onTap { emit("pick", id) }
+component ToneRow(title, on, id, pending = false) {
+    ChoiceRow(id: id, title: title, on: on, pending: pending).onTap { emit("pick", id) }
 }
 
 on pick(id) {
-    notifications.playTone(id)
-    sound = id
+    if busy != "upload" && busy != id {
+        notifications.playTone(id)
+        sound = id
+        awaitingUpload = false
+    }
 }
 
-on uploaded(id) {
-    notifications.playTone(id)
-    sound = id
+on upload() {
+    if busy == "" {
+        busy = "upload"
+        try {
+            let id = await notifications.uploadTone()
+            if id != "" {
+                notifications.playTone(id)
+                sound = id
+                awaitingUpload = !any(settings.cloud, file => file.id == id)
+            }
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        busy = ""
+    }
 }
 
 on menu(id) {
-    if any(settings.cloud, file => file.id == id) {
+    if busy == "" && any(settings.cloud, file => file.id == id) {
         menuId = id
         ui.menu("toneMenu", [["title": l10n("Context.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]])
     }
 }
 
-on toneMenu(value) { if value == "remove" { notifications.removeTone(menuId) } }
+on toneMenu(value) {
+    let target = menuId
+    menuId = ""
+    if value == "remove" && busy == "" && any(settings.cloud, file => file.id == target) {
+        busy = target
+        try {
+            await notifications.removeTone(target)
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        busy = ""
+    }
+}
 
 on primary() {
-    notifications.saveException(pendingMute(), previews, sound)
+    notifications.saveException(peer, category, pendingMute(), previews, sound == "" || awaitingUpload ? sound : selected())
     ui.done()
 }
 
-FillScreen(bottom: 0) {
-    if settings.ready {
-        let alwaysOn = muteOn()
+on select(id) {
+    if id == "alwaysOn" || id == "alwaysOff" { mute = id == "alwaysOn" ? "on" : "off" } else { previews = id == "previewOn" ? "on" : "off" }
+}
+
+func tonesShown() = muteOn() || !stories
+
+FillPage(bottom: 0, ready: settings.ready, sections: [
+    ["hidden": isNew || automatic, "rows": [["kind": "remove", "id": "remove", "title": l10n("NotificationSettings.Exceptions.Remove")]]],
+    ["gap": isNew || automatic ? 10 : sectionGap, "header": stories ? l10n("NotificationSettings.Exception.StoriesHeader") : l10n("NotificationSettings.Exception.NotificationsHeader"), "rows": [
+        ["kind": "check", "id": "alwaysOn", "title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "on": muteOn(), "event": "select"],
+        ["kind": "check", "id": "alwaysOff", "title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "on": !muteOn(), "event": "select"]
+    ]],
+    ["hidden": !muteOn(), "header": stories ? l10n("NotificationSettings.Exception.AuthorNameHeader") : l10n("NotificationSettings.Exception.PreviewHeader"), "rows": [
+        ["kind": "check", "id": "previewOn", "title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "on": previewsOn(), "event": "select"],
+        ["kind": "check", "id": "previewOff", "title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "on": !previewsOn(), "event": "select"]
+    ]],
+    ["id": "cloud", "hidden": !tonesShown(), "header": upper(l10n("NotificationSound.Tones.Title")), "footer": l10n("NotificationSound.Tones.Info")],
+    ["id": "alert", "hidden": !tonesShown(), "header": l10n("NotificationSettings.Exception.AlertTonesHeader")],
+    ["id": "classic", "hidden": !tonesShown(), "header": l10n("NotificationSettings.Exception.ClassicTonesHeader")]
+]) {
+    slot row(r) {
+        ActionRow(title: r.title, id: r.id, color: "red").onTap {
+            notifications.removeExceptions(category, [peer])
+            ui.done()
+        }
+    }
+    slot section(s) {
         let tone = selected()
-        SectionGap().frame(height: 10)
-        if !isNew && !automatic {
-            Card {
-                ActionRow(title: l10n("NotificationSettings.Exceptions.Remove"), id: "remove", color: "red").onTap {
-                    notifications.removeExceptions([peer])
-                    ui.done()
-                }
-            }
-            SectionGap()
-        }
-        Header(text: stories ? l10n("NotificationSettings.Exception.StoriesHeader") : l10n("NotificationSettings.Exception.NotificationsHeader"))
-        Card {
-            Row(id: "alwaysOn") { RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOn")); Spacer(); RowCheck(on: alwaysOn) }.onTap { mute = "on" }
-            RowSeparator()
-            Row(id: "alwaysOff") { RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOff")); Spacer(); RowCheck(on: !alwaysOn) }.onTap { mute = "off" }
-        }
-        SectionGap()
-        if alwaysOn {
-            let shown = previewsOn()
-            Header(text: stories ? l10n("NotificationSettings.Exception.AuthorNameHeader") : l10n("NotificationSettings.Exception.PreviewHeader"))
-            Card {
-                Row(id: "previewOn") { RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOn")); Spacer(); RowCheck(on: shown) }.onTap { previews = "on" }
-                RowSeparator()
-                Row(id: "previewOff") { RowTitle(text: l10n("NotificationSettings.Exceptions.AlwaysOff")); Spacer(); RowCheck(on: !shown) }.onTap { previews = "off" }
-            }
-            SectionGap()
-        }
-        if alwaysOn || !stories {
-            Header(text: upper(l10n("NotificationSound.Tones.Title")))
+        if s.id == "cloud" {
             if count(settings.cloud) > 0 || canAdd() {
                 Card {
                     for file, i in toneRows.cloud key file.id {
                         if i > 0 { RowSeparator() }
-                        ToneRow(title: file.stem, on: tone == file.id, id: file.id)
+                        ToneRow(title: file.title, on: tone == file.id, id: file.id, pending: busy == file.id)
                     }
                     if canAdd() {
                         if count(settings.cloud) > 0 { RowSeparator() }
-                        Row(id: "upload") { RowIcon(name: "icon.notificationSoundAdd"); RowTitle(text: l10n("NotificationSound.Tones.Upload"), color: "accent"); Spacer() }.onTap { notifications.uploadTone("uploaded") }
+                        Row(id: "upload") { RowIcon(name: "icon.notificationSoundAdd"); RowTitle(text: l10n("NotificationSound.Tones.Upload"), color: "accent"); Spacer(); if busy == "upload" { RowSpinner() } }.onTap { emit("upload") }.busy(busy == "upload")
                     }
                 }
             }
-            Footer(text: l10n("NotificationSound.Tones.Info"))
-            SectionGap()
-            Header(text: l10n("NotificationSettings.Exception.AlertTonesHeader"))
+        } else {
+            let list = s.id == "alert" ? toneRows.alert : toneRows.classic
+            let last = (s.id == "alert" ? count(tones.alertTones) : count(tones.classicTones)) - 1
             Card {
-                for t, i in toneRows.alert key t.id {
+                for t, i in list key t.id {
                     ToneRow(title: t.title, on: tone == t.id, id: t.id)
-                    if i < count(tones.alertTones) - 1 { RowSeparator() }
+                    if i < last { RowSeparator() }
                 }
             }
-            SectionGap()
-            Header(text: l10n("NotificationSettings.Exception.ClassicTonesHeader"))
-            Card {
-                for t, i in toneRows.classic key t.id {
-                    ToneRow(title: t.title, on: tone == t.id, id: t.id)
-                    if i < count(tones.classicTones) - 1 { RowSeparator() }
-                }
-            }
-            SectionGap()
         }
     }
+    SectionGap()
 }

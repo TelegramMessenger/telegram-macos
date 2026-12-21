@@ -1,0 +1,22 @@
+component ContactListRow(id, avatar, title, status = "", statusColor = "secondary", selected = false, divider = false, leftMark = "", mark = "", markWidth = 16, trust = "", pressOpens = false) {
+    HStack(spacing: 0) {
+        Avatar(image: avatar, size: pickerRowPhoto)
+        VStack(spacing: 3, alignment: .leading) {
+            HStack(spacing: 0, alignment: .top) {
+                if leftMark != "" {
+                    ZStack { Media(leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2)
+                }
+                Text(title).font(size: 13, weight: "semibold").color("text").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
+                if mark != "" {
+                    ZStack { Media(mark).frame(width: markWidth, height: 16) }.padding(leading: 2, top: 1)
+                }
+            }
+            if status != "" {
+                Text(status).font(size: 13).color(statusColor).lineLimit(1)
+            }
+        }.padding(leading: pickerRowInset)
+        Spacer()
+    }.padding(leading: pickerRowInset, trailing: pickerRowInset).frame(height: pickerRowHeight).fillWidth()
+        .background(selected ? "highlight" : "clear").hoverColor("highlight").ripple("track")
+        .tapOnPress(pressOpens).onTap { emit("open", id) }.onMenu { emit("menu", id) }.id(id)
+}

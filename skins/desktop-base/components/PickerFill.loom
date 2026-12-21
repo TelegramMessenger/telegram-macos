@@ -1,0 +1,3 @@
+component PickerFill(tone) {
+    Rect().fill(pickerFillInks[tone] ?? "clear").cornerRadius(999)
+}

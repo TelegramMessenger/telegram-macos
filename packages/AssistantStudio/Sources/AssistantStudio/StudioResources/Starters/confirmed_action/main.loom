@@ -1,0 +1,42 @@
+import telegram
+
+state context = [:]
+state draftText = "Thanks! Looking into this now."
+state status = ""
+state undoToken = ""
+
+on open(id) {
+    if id == "propose" { emit("propose") } else if id == "undo" { emit("undoWrite") }
+}
+on propose() {
+    try {
+        let res = await telegram.write.saveDraft(context.peerId, draftText)
+        status = res.status ?? ""
+        undoToken = res.undoToken ?? ""
+    } catch err {
+        status = err.code ?? "error"
+    }
+}
+on undoWrite() {
+    try {
+        let res = await telegram.write.undo(undoToken)
+        status = res.status ?? ""
+        if res.ok == true { undoToken = "" }
+    } catch err {
+        status = err.code ?? "error"
+    }
+}
+
+Screen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card { InputRow(text: $draftText, id: "field", placeholder: "Draft", limit: 300) }
+    if status != "" { Footer(text: status).transition(.fade).id("status") }
+    SectionGap()
+    Card {
+        ActionRow(title: "Save draft…", id: "propose")
+        if undoToken != "" {
+            VStack(spacing: 0) { RowSeparator(); ActionRow(title: "Undo…", id: "undo") }.transition(.fade)
+        }
+    }
+}

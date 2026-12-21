@@ -1,0 +1,67 @@
+test "hideMembers visibility, editTag self-only and removable matrix match base fixtures" {
+    expect(element("hideMembers").exists)
+    expect(element("add").exists)
+    tap("hideMembers")
+    expectCall("peers.setMembersHidden", args: ["100", true])
+
+    handle("remove", args: ["10"])
+    handle("remove", args: ["1"])
+    handle("remove", args: ["31"])
+    expectCall("peers.setBanned", count: 0)
+
+    handle("remove", args: ["30"])
+    expectCall("peers.setBanned", args: ["100", "30", true])
+    handle("remove", args: ["32"])
+    expectCall("peers.setBanned", args: ["100", "32", true])
+
+    handle("picked", args: [["peer": "10", "action": "editTag"]])
+    expectCall("ui.request", args: [["editTag", "10"]])
+    handle("picked", args: [["peer": "32", "action": "editTag"]])
+    expectCall("ui.request", count: 1)
+}
+
+test "small group hides hideMembers below threshold, creator removes adminByOther and removingId blocks actions" {
+    scenario("smallGroup")
+    expect(!element("hideMembers").exists)
+
+    handle("remove", args: ["31"])
+    expectCall("peers.setBanned", args: ["100", "31", true])
+    handle("picked", args: [["peer": "31", "action": "editTag"]])
+    expectCall("ui.request", args: [["editTag", "31"]])
+
+    handle("remove", args: ["32"])
+    handle("picked", args: [["peer": "32", "action": "openInfo"]])
+    expectCall("peers.setBanned", count: 1)
+    expectCall("navigate.peer", count: 0)
+}
+
+test "channel hides hideMembers, add without invite permission and disables editTag" {
+    scenario("channel")
+    expect(!element("hideMembers").exists)
+    expect(!element("add").exists)
+
+    handle("picked", args: [["peer": "32", "action": "editTag"]])
+    expectCall("ui.request", count: 0)
+    handle("remove", args: ["32"])
+    expectCall("peers.setBanned", count: 0)
+    handle("picked", args: [["peer": "32", "action": "openInfo"]])
+    expectCall("navigate.peer", args: ["32"])
+}
+
+test "the document orders members by join date, keeps contacts out of the other members and words their presence" {
+    expect(count(contactRows()) == 2 && contactRows()[0].id == "1" && contactRows()[1].id == "10")
+    expect(count(otherRows()) == 3 && otherRows()[0].id == "30" && otherRows()[2].id == "32")
+    expect(byInvite([["id": "a", "invitedAt": 5], ["id": "b"], ["id": "c", "invitedAt": 1], ["id": "d", "invitedAt": 5]]) == [["id": "b"], ["id": "c", "invitedAt": 1], ["id": "a", "invitedAt": 5], ["id": "d", "invitedAt": 5]])
+    expect(memberStatus(["presence": ["status": "lastWeek"], "isBot": true]) == "last seen within a week")
+    expect(memberStatus(["isBot": true]) == "bot")
+}
+
+test "Directory search merges contacts and recent peers without duplicates" {
+    expect(count(directoryRows("")) == 5)
+    expect(count(directoryRows("  ADMINby ")) == 2)
+    expect(directoryRows("regular")[0].id == "32")
+    expect(count(directoryRows("nothing")) == 0)
+    handle("button", args: ["1"])
+    handle("button", args: ["10"])
+    expectCall("ui.ask", count: 0)
+}

@@ -1,0 +1,369 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import motion
+import time
+import ui
+
+state items = []
+state compact = false
+state panelWidth = nil
+on measureMenu(width) {
+    let desired = width + 60
+    let available = count(items) + (reveal ? 1 : 0)
+    let columns = min(available, max(7, ceil((desired - 14) / 32)))
+    panelWidth = 31 + max(desired, 14 + 32 * columns)
+}
+state starsGlow = []
+state size = [0, 0]
+state above = 0
+state aboveWidth = 0
+state glass = false
+state glassTint = ""
+state dark = false
+state plain = false
+state lite = false
+state frostColor = "#00000000"
+state bubble = true
+state behindWindow = false
+state reveal = false
+state canAddLarge = false
+
+state offset = 0
+state seen = []
+state shown = []
+state hovered = ""
+state moreHovered = false
+state reducedMotion = false from motion.reduced()
+state pressed = ""
+state holding = ""
+state large = ""
+state holdJob = nil
+state menuKey = ""
+state loading = false
+state retired = false
+state wheelTotal = 0
+state wheelDone = false
+state wheelConsumed = false
+
+state appearAt = []
+state appearKey = 0
+state appearing = false
+state opening = nil
+state tailStart = -1
+state revealStarts = []
+state collapsing = false
+state previewSprings = [:]
+state collapseMs = 0 from time.frame(running: collapsing, exact: true)
+
+func barX() = compact ? size[0] - 21 - barWidth() : 10
+func barY() = compact ? 2 : 5
+func barWidth() = compact ? min(size[0] - 31, max(60, aboveWidth + 24, 14 + docWidth() + (reveal ? stride() : 0))) : size[0] - 20
+func barHeight() = size[1] - 20
+func barMidY() = barY() + barHeight() / 2
+func tailRect() = compact ? [barX() + barWidth() - 21 - min(20, floor((barWidth() - 21) / 2)), barY() + barHeight(), 21, 18] : [barWidth() - 40, barY() + barHeight() - 10, 20, 20]
+func stride() = compact ? 32 : 40
+func cellWidth() = compact ? 32 : 37
+func cellHeight() = compact ? 32 : 34
+func docWidth() = count(items) * stride()
+func centred() = docWidth() < barWidth() && count(items) < 6
+func compactInset() = max(7, floor((barWidth() - docWidth() - (reveal ? stride() : 0)) / 2))
+func viewportX() = compact ? barX() + compactInset() : centred() ? barX() + (barWidth() - docWidth()) / 2 : barX()
+func viewportWidth() = compact ? barWidth() - 2 * compactInset() - (reveal ? stride() : 0) : centred() ? docWidth() : barWidth()
+func lift() = above > 0 ? above + (compact ? 5 : 2) : 0
+func itemX(index) = (compact ? 0 : 1) + index * stride()
+func itemY() = (compact ? 4 : 3) + lift()
+func visibleWidth(index) = max(0, min(itemX(index) + cellWidth() - offset, viewportWidth()) - max(itemX(index) - offset, 0))
+func visibleKeys() = map(filter(range(count(items)), index => visibleWidth(index) > 0), index => items[index].key)
+func hasMedia(item, index) = visibleWidth(index) > 0 || contains(shown, item.key)
+func showMoreX() = barX() + barWidth() - 26 - (compact ? compactInset() + 3 : 7)
+func showMoreY() = barY() + 7 + lift()
+func label(item) = item.stars ? l10n("VoiceOver.Common.Stars") : (item.emoji != "" ? item.emoji : (item.alt != "" ? item.alt : l10n("VoiceOver.Common.Emoji")))
+func hoverScale(active) = compact && active && !reducedMotion ? 1.24 : 1
+func pressScale(item) = holding == item.key ? 1.5 : (pressed == item.key ? 0.8 : hoverScale(hovered == item.key))
+func pressDuration(item) = holding == item.key ? 0.8 : 0.2
+
+func spring(t, omega, damping) {
+    let factor = sqrt(1 - damping * damping)
+    let phase = omega * factor * t
+    return 1 - pow(2.718281828459045, -damping * omega * t) * (cos(phase) + damping / factor * sin(phase))
+}
+func pillAt(t, start) {
+    let diameter = 10 + (barHeight() - 10) * spring(t, 22, 0.8)
+    let y = start[1] + (barMidY() - start[1]) * spring(t, 17, 0.55)
+    let stretch = t < 0.1 ? 0 : spring(t - 0.1, 15, 0.72)
+    let left = start[0] - diameter / 2 + (barX() + barHeight() / 2 - start[0]) * stretch
+    return [left, y - diameter / 2, diameter + (barWidth() - barHeight()) * stretch, diameter]
+}
+func pulledTail(t, y, target) {
+    let pull = spring(t, 16, 0.6)
+    let d = 12 + 8 * min(1, pull)
+    return [target[0] + 10 - d / 2, y + (target[1] + 10 - y) * pull - d / 2, d, d]
+}
+let duration = 1.1
+let samples = map(range(67), i => i / 60)
+func firstCovered(frames, x) {
+    let hit = first(frames, f => f.time > 0.08 && f.left <= x - 8 && f.right >= x + 8)
+    return hit?.time ?? 0.32
+}
+func openingFrame(t, start) {
+    let b = pillAt(t, start)
+    return ["time": t, "left": b[0], "right": b[0] + b[2], "y": b[1] + b[3] / 2, "w": b[2], "h": b[3]]
+}
+func pop(start) {
+    let alpha = map(samples, t => 1 - pow(1 - clamp((t - start) / 0.18, 0, 1), 3))
+    return ["opacity": alpha, "scale": map(alpha, a => 0.6 + 0.4 * a)]
+}
+func finishOpening() {
+    if appearing {
+        appearing = false
+        opening = nil
+        emit("appeared")
+    }
+}
+
+func collapseFactor() = min(1, collapseMs / 40) * min(1, collapseMs / 40)
+func collapseSize() = 20 - 12 * collapseFactor()
+func tail() = collapsing ? [tailRect()[0] + 10 - collapseSize() / 2, tailRect()[1] + 10 + (barMidY() - tailRect()[1] - 10) * collapseFactor() - collapseSize() / 2, collapseSize(), collapseSize()] : tailRect()
+
+on appear() {
+    seen = visibleKeys()
+    shown = seen
+}
+
+on change(name) {
+    if name == "collapseMs" && collapsing && collapseMs >= 40 { collapsing = false; bubble = false }
+}
+
+on appearFrom(x, y) {
+    let radius = barHeight() / 2
+    appearAt = [clamp(x, barX() + radius, barX() + barWidth() - radius), min(y, size[1] + 30) - 4]
+    let firstX = viewportX() + itemX(0) + cellWidth() / 2 - offset
+    let frames = map(samples, t => openingFrame(t, appearAt))
+    let target = tailRect()
+    tailStart = first(frames, f => f.right >= target[0] + 24)?.time ?? 0.32
+    let tails = map(frames, f => f.time < tailStart ? [0, target[1] + 10, 0] : pulledTail(f.time - tailStart, f.y, target))
+    let centres = map(range(min(ceil(viewportWidth() / stride()), count(items))), i => firstX + i * stride()) + (reveal ? [showMoreX() + 13] : [])
+    revealStarts = map(centres, x => firstCovered(frames, x))
+    opening = [
+        "x": map(frames, f => (f.left + f.right - size[0]) / 2),
+        "y": map(frames, f => f.y - barMidY()),
+        "widths": map(frames, f => f.w),
+        "heights": map(frames, f => f.h),
+        "tailY": map(tails, (t, i) => t[1] + t[2] / 2 - target[1] - 10 - frames[i].y + barMidY()),
+        "tailScale": map(tails, t => t[2] / 20),
+        "cells": map(revealStarts, t => pop(t)),
+        "hint": above > 0 ? map(frames, f => clamp((8 + above - f.y + f.h / 2) / above, 0, 1)) : nil
+    ]
+    appearKey = appearKey + 1
+    appearing = true
+    let key = appearKey
+    after(duration) { if appearing && key == appearKey { appearing = false; opening = nil; emit("appeared") } }
+}
+
+func scrolled() {
+    let now = visibleKeys()
+    let fresh = filter(now, key => !contains(shown, key))
+    if count(fresh) > 0 { shown = shown + fresh }
+    if !reveal {
+        if count(seen) > 0 { for key in filter(now, key => !contains(seen, key)) { emit("play", key) } }
+        seen = now
+    }
+}
+
+on wheel(dx, dy) {
+    wheelTotal = wheelTotal + abs(dx) + abs(dy)
+    if reveal && wheelTotal > 30 && !wheelDone {
+        wheelDone = true
+        wheelConsumed = true
+        expand()
+    } else {
+        wheelConsumed = false
+    }
+}
+
+on invokeFirst() {
+    if count(items) > 0 { emit("add", items[0].key) }
+}
+
+on retire() { retired = true }
+
+func expand() {
+    if !loading {
+        finishOpening()
+        if glass && bubble { collapsing = true } else { bubble = false }
+        loading = true
+        emit("expand")
+    }
+}
+
+func itemOf(key) = first(items, item => item.key == key)
+
+on press(key, down) {
+    let item = itemOf(key)
+    if item == nil { return }
+    if canAddLarge && !item.selected && !item.stars {
+        if down {
+            holding = key
+            holdJob.cancel()
+            holdJob = after(0.8) {
+                holdJob = nil
+                if hovered == key {
+                    large = key
+                    emit("large", key)
+                } else {
+                    holding = ""
+                }
+            }
+        } else if large != key {
+            holdJob.cancel()
+            holdJob = nil
+            holding = ""
+        }
+    } else {
+        pressed = down ? key : ""
+    }
+}
+
+on pointer(key, inside) {
+    if inside {
+        hovered = key
+        emit("hover", key)
+    } else if hovered == key {
+        hovered = ""
+    }
+}
+
+on longPress(key) {
+    if itemOf(key)?.stars == true { emit("stars", key) }
+}
+
+func tap(item) {
+    if large != item.key { emit("add", item.key) }
+}
+
+func menu(item) {
+    if item.stars {
+        emit("stars", item.key)
+    } else {
+        menuKey = item.key
+        ui.menu("pickQuick", [["id": "quick", "title": l10n("Chat.Context.Reaction.Quick"), "icon": "menu_add_to_favorites"]])
+    }
+}
+
+on previewSpring(key) { previewSprings[key] = (previewSprings[key] ?? 0) + 1 }
+on pickQuick(id) { if id == "quick" { emit("quick", menuKey) } }
+
+component Bar() {
+    ReactionsBar(barWidth: barWidth(), barHeight: barHeight(), barX: barX(), barY: barY(), bubble: bubble, tailRect: tailRect(), size: size)
+}
+
+component BlurBar() {
+    ReactionsBarBlur(dark: dark, behindWindow: behindWindow, size: size, barWidth: barWidth(), barHeight: barHeight(), barX: barX(), barY: barY(), bubble: bubble, tailRect: tailRect())
+}
+
+component GlassBar(b, t, motion) {
+    ReactionsBarGlass(b: b, t: t, motion: motion, glassTint: glassTint, dark: dark, bubble: bubble, collapsing: collapsing, size: size, duration: duration, appearKey: appearKey)
+}
+
+component ReactionArtwork(item, index) {
+    Media("reactions:item:" + item.key).frame(width: cellWidth(), height: cellHeight()).accessibility(role: "none").id("media-\(index)")
+}
+
+component Item(item, index) {
+    ZStack(alignment: .topLeading) {
+        if item.selected && !compact {
+            ReactionSelectionDisc(lite: lite, frost: frostColor, dark: dark, id: "selection-\(index)")
+        }
+        if hasMedia(item, index) {
+            if item.stars && !item.selected && count(starsGlow) > 0 {
+                StarsArtworkFrame(width: cellWidth(), height: cellHeight()) {
+                    StarsGlow(colors: starsGlow, width: 45, height: 42, x: -4, y: -4)
+                        .accessibility(role: "none").id("stars-glow-\(index)")
+                    ReactionArtwork(item: item, index: index)
+                }.id("stars-art-\(index)")
+            } else {
+                ReactionArtwork(item: item, index: index)
+            }
+        }
+        ZStack {}.frame(width: 0, height: 0).keyframes(scale: previewSprings[item.key] != nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [], duration: 0.35, restart: previewSprings[item.key] ?? 0).accessibility(role: "none").id("preview-spring-" + item.key)
+    }.frame(width: cellWidth(), height: cellHeight())
+        .scale(pressScale(item)).animation(duration: pressDuration(item), curve: "easeInOut").zIndex(holding == item.key ? 1 : 0)
+        .keyframes(y: appearing ? opening.y : nil, scale: appearing ? opening.cells[index]?.scale : nil, opacity: appearing ? opening.cells[index]?.opacity : nil, duration: duration, curve: "linear", restart: appearKey)
+        .margin(leading: itemX(index), top: itemY())
+        .onHover { emit("pointer", item.key, hovering) }
+        .onPress { emit("press", item.key, pressed) }
+        .onTap { tap(item) }
+        .onMenu { menu(item) }
+        .accessibility(label(item), role: "button", selected: item.selected)
+        .id("reaction-" + item.key)
+}
+
+component ShowMore() {
+    ZStack(alignment: .topLeading) {
+        ReactionMoreDisc(lite: lite, frost: frostColor, dark: dark)
+        for index in loading ? [0, 1, 2] : [2] key index {
+            Icon(name: "icon.reactionsShowMore", size: 26).contentMode("center")
+                .opacity(loading ? 0.4 + 0.3 * index : 1)
+                .offset(y: loading ? (index - 1) * 4 : 0).animation(duration: 0.25, curve: "spring")
+                .keyframes(y: loading ? [0, 3, 0] : [], times: [0, 0.5, 1], duration: 0.7, repeat: loading, delay: 0.25 + index * 0.08, curve: "easeInOut", restart: loading)
+        }
+    }.frame(width: 26, height: 26)
+        .pressScale(1.03)
+        .scale(retired ? 0.1 : hoverScale(moreHovered)).opacity(retired ? 0 : 1).animation(retired || (compact && !reducedMotion) ? 0.2 : 0)
+        .keyframes(y: appearing ? opening.y : nil, scale: appearing ? last(opening.cells).scale : nil, opacity: appearing ? last(opening.cells).opacity : nil, duration: duration, curve: "linear", restart: appearKey)
+        .margin(leading: showMoreX(), top: showMoreY())
+        .onHover {
+            if compact { moreHovered = hovering }
+            if hovering { emit("prepareReveal") }
+        }
+        .onPress { if pressed { emit("revealDown") } }
+        .onTap { expand() }
+        .disabled(loading)
+        .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+        .aboveNatives()
+        .id("showMore")
+}
+
+ZStack(alignment: .topLeading) {
+    if retired {
+    } else if glass {
+        GlassBar(b: [barX(), barY(), barWidth(), barHeight()], t: tail(), motion: appearing ? opening : nil)
+    } else if plain {
+        Bar()
+    } else {
+        BlurBar()
+    }
+    if !retired {
+    RoundedFrame(width: barWidth(), height: barHeight(), radius: 20) {
+        ScrollView(.horizontal, offset: $offset) {
+            ZStack(alignment: .topLeading) {
+                for item, index in slice(items, 0, 200) key item.key {
+                    if item.stars {
+                        Item(item: item, index: index).onLongPress { emit("longPress", item.key) }
+                    } else {
+                        Item(item: item, index: index)
+                    }
+                }
+            }.frame(width: docWidth(), height: barHeight())
+        }.frame(width: viewportWidth(), height: barHeight()).margin(leading: viewportX() - barX()).id("strip").onChange { scrolled() }
+    }.clip(!appearing).margin(leading: barX(), top: barY())
+    }
+    if plain && !glass && !retired && !compact {
+        RoundedFrame(width: barWidth(), height: barHeight(), radius: 20) {
+            if offset != 0 {
+                EdgeShadow(color: "background", edge: "leading").frame(width: 10, height: barHeight()).id("fadeLeading")
+            }
+            if offset != docWidth() - viewportWidth() {
+                EdgeShadow(color: "background", edge: "trailing").frame(width: 10, height: barHeight()).margin(leading: barWidth() - 10).id("fadeTrailing")
+            }
+        }.clip().margin(leading: barX(), top: barY()).aboveNatives().accessibility(role: "none")
+    }
+    if above > 0 && !retired {
+        Media("reactions:above").frame(width: aboveWidth, height: above).margin(leading: barX() + round((barWidth() - aboveWidth) / 2), top: barY() + 3).keyframes(opacity: appearing ? opening.hint : nil, duration: duration, curve: "linear", restart: appearKey)
+    }
+    if reveal {
+        ShowMore()
+    }
+}.frame(width: size[0], height: size[1]).layoutDirection(.leftToRight)

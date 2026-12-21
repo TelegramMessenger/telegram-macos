@@ -1,0 +1,11 @@
+scenario "call" {
+    width(760)
+    height(720)
+    state(facts: ["service": true, "call": true, "capture": false], size: ["w": 760, "h": 720])
+}
+
+scenario "quiet" {
+    width(760)
+    height(720)
+    state(facts: ["service": true, "call": false, "capture": false], size: ["w": 760, "h": 720])
+}

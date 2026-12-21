@@ -1,0 +1,58 @@
+scenario "browse" {
+    width(400)
+    height(560)
+    state(showSearch: false, query: "", results: nil,
+        playback: ["resource": "res.shared.1", "phase": "playing"],
+        browse: [
+            "savedLoading": false,
+            "saved": [
+                ["id": "saved_0_1_1", "title": "Harbor Lights", "performer": "Pale Kite Ensemble", "fileName": "harbor_lights.mp3",
+                 "size": 5242880, "duration": 215.0, "resource": "res.saved.1", "artworkResource": "art.saved.1"],
+                ["id": "saved_0_2_1", "title": "Morning Tram", "performer": "Ivo Lind", "fileName": "morning_tram.m4a",
+                 "size": 3145728, "duration": 3725.0, "resource": "res.saved.2", "artworkResource": nil]
+            ],
+            "shared": [
+                ["id": "shared_0_11_7", "title": "Velvet Static", "performer": "Mira Holt", "fileName": "velvet_static.mp3",
+                 "size": 4404019, "duration": 184.0, "resource": "res.shared.1", "artworkResource": nil],
+                ["id": "shared_0_12_7", "title": nil, "performer": nil, "fileName": "field_recording_04.wav",
+                 "size": 1572864, "duration": nil, "resource": "res.shared.2", "artworkResource": nil],
+                ["id": "shared_0_13_7", "title": "Quiet Orbit", "performer": "Lena Ostrova", "fileName": "quiet_orbit.flac",
+                 "size": 20971520, "duration": 61.0, "resource": "res.shared.3", "artworkResource": nil]
+            ]
+        ])
+}
+
+scenario "loading" {
+    width(400)
+    height(400)
+    state(showSearch: false, query: "", results: nil,
+        playback: ["resource": "res.saved.3", "phase": "paused"],
+        browse: [
+            "savedLoading": true,
+            "shared": nil,
+            "saved": [
+                ["id": "saved_0_3_1", "title": "Paper Boats", "performer": "Noel Arden", "fileName": "paper_boats.mp3",
+                 "size": 2936012, "duration": 142.0, "resource": "res.saved.3", "artworkResource": nil],
+                ["id": "saved_0_4_1", "title": "", "performer": "", "fileName": "untitled_demo.ogg",
+                 "size": 512, "duration": 30.0, "resource": "res.saved.4", "artworkResource": nil]
+            ]
+        ])
+}
+
+scenario "search" {
+    width(400)
+    height(400)
+    state(showSearch: true, query: "harbor", playback: nil,
+        browse: ["saved": [], "shared": [], "savedLoading": false],
+        results: [
+            "query": "harbor",
+            "tracks": [
+                ["id": "search_0_21_9", "title": "Harbor Lights", "performer": "Pale Kite Ensemble", "fileName": "harbor_lights.mp3",
+                 "size": 5242880, "duration": 215.0, "resource": "res.search.1", "artworkResource": nil],
+                ["id": "search_0_22_9", "title": "Harbor at Dusk", "performer": "Ivo Lind", "fileName": "harbor_dusk.mp3",
+                 "size": 6815744, "duration": 302.0, "resource": "res.search.2", "artworkResource": nil],
+                ["id": "search_0_23_9", "title": nil, "performer": nil, "fileName": "harbor_ambience.wav",
+                 "size": 9437184, "duration": nil, "resource": "res.search.3", "artworkResource": nil]
+            ]
+        ])
+}

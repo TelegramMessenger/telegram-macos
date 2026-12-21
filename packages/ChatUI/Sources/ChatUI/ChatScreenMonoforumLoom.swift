@@ -1,125 +1,116 @@
-import Cocoa
-import TGUIKit
+import QuartzCore
+import ChatCore
+import ChatHeaderPanels
 import TelegramCore
-import Postbox
-import SwiftSignalKit
-import Localization
 import TelegramContext
-import TelegramTheme
-import TelegramUtils
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
+import LoomAppKit
 import LoomUI
 
-protocol ChatMonoforumColumn: NSView {
-    func set(items: [MonoforumItem], selected: Int64?, chatInteraction: ChatInteraction, animated: Bool)
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition)
-}
+final class ChatScreenMonoforumHost {
+    let screen: LoomEmbeddedScreen
+    var view: LoomView { screen.view }
 
-extension MonoforumVerticalView: ChatMonoforumColumn {}
-
-final class ChatScreenMonoforumView: View, ChatMonoforumColumn {
-    private var screen: LoomEmbeddedScreen?
-    private var images: ChatScreenMonoforumImages?
-    private let natives = ChatScreenNatives()
-    private let session = ChatScreenMonoforumSession()
+    private let images: ChatScreenMonoforumImages
+    private weak var chatInteraction: ChatInteraction?
+    private var items: [EngineChatList.Item] = []
+    private var selectedId: Int64?
     private var record: [String: Value] = [:]
 
-    init?(frame frameRect: NSRect, chatInteraction: ChatInteraction) {
+    init?(frame: NSRect, chatInteraction: ChatInteraction) {
         let context = chatInteraction.interactionContext
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        super.init(frame: frameRect)
-        layer?.masksToBounds = false
-        backgroundColor = .clear
         let images = ChatScreenMonoforumImages(account: context.account)
-        let natives = self.natives
-        let libraries = ChatScreenMonoforumLoomLibrary.make(session)
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.screen.monoforum", bundle: .module), environment: environment, account: context as AnyObject, frame: bounds, state: ["m": ChatScreenMonoforumView.empty(bounds.size)], libraries: libraries, images: images, media: { element, _ in
-            natives.controls[element.style.image]
-        }) else { return nil }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.screen.monoforum", bundle: .module), environment: environment, account: context as AnyObject, frame: frame, images: images, rendersInitially: false) else { return nil }
         self.screen = screen
         self.images = images
-        session.view = self
-        session.loomView = screen.view
-        session.chatInteraction = chatInteraction
-        screen.view.frame = bounds
-        addSubview(screen.view)
+        self.chatInteraction = chatInteraction
+        screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
     }
 
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    static func empty(_ size: NSSize) -> Value {
-        .record(LoomRecord([
-            "w": .double(Double(size.width)),
-            "h": .double(Double(size.height)),
-            "toggle": .string(""),
-            "toggleW": .double(0),
-            "toggleH": .double(0),
-            "showToggle": .bool(true),
-            "rows": .list([]),
-            "movable": .list([.int(0), .int(0)]),
-            "fade": .double(Double(fade(size.height))),
-        ]))
-    }
-
-    static func fade(_ height: CGFloat) -> CGFloat {
-        max(0, 1 - ChatScreenMonoforum.fadeHeight / max(1, height))
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let screen, !isHidden, frame.contains(point) else { return nil }
-        return screen.view
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        backgroundColor = .clear
-        if let chatInteraction = session.chatInteraction {
-            set(items: session.items, selected: session.selectedId, chatInteraction: chatInteraction, animated: false)
+    private func perform(_ name: String, _ args: [Value]) {
+        guard let chatInteraction else { return }
+        switch name {
+        case "monoforumToggle":
+            chatInteraction.toggleMonoforumState()
+        case "monoforumSelect", "monoforumMenu":
+            guard let index = args.first?.asInt, index >= 0, index <= items.count else { return }
+            let item = index == 0 ? nil : items[index - 1]
+            if name == "monoforumSelect" {
+                let id = item.map(ChatHeaderState.MonoforumData.threadId) ?? 0
+                chatInteraction.updateChatLocationThread(id == 0 ? nil : id)
+            } else if let event = view.menuEvent {
+                let menu = chatInteraction.monoforumMenuItems(item)
+                if !menu.isEmpty { LoomMenuHost.present(menu, event: event, for: view) }
+            }
+        case "monoforumMove":
+            guard args.count == 2, let from = args[0].asInt, let to = args[1].asInt, items.indices.contains(from - 1), items.indices.contains(to - 1) else { return }
+            var reordered = items
+            reordered.move(at: from - 1, to: to - 1)
+            set(items: reordered, selected: selectedId, chatInteraction: chatInteraction, animated: false)
+        default:
+            break
         }
     }
 
-    func set(items: [MonoforumItem], selected: Int64?, chatInteraction: ChatInteraction, animated: Bool) {
-        guard let images else { return }
-        session.chatInteraction = chatInteraction
-        session.items = items
-        session.selectedId = selected
-        let column = ChatScreenMonoforum.column(items: items, selected: selected, chatInteraction: chatInteraction, size: frame.size, images: images, existing: natives.controls)
-        natives.controls = column.controls
-        session.pinned = column.range.pinned
-        session.lo = column.range.lo
-        record = column.record
+    func refreshTheme() {
+        if let chatInteraction {
+            set(items: items, selected: selectedId, chatInteraction: chatInteraction, animated: false)
+        }
+    }
+
+    func set(items: [EngineChatList.Item], selected: Int64?, chatInteraction: ChatInteraction, animated: Bool) {
+        self.chatInteraction = chatInteraction
+        self.items = items
+        self.selectedId = selected
+        record = ChatScreenMonoforum.column(items: items, selected: selected, chatInteraction: chatInteraction, size: view.frame.size, images: images)
         push(animated: animated)
     }
 
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        guard let screen else { return }
-        transition.updateFrame(view: screen.view, frame: NSRect(origin: .zero, size: size))
+    func updateLayout(frame: NSRect, transition: ContainedViewLayoutTransition) {
+        transition.updateFrame(view: view, frame: frame)
         guard !record.isEmpty else { return }
-        record["w"] = .double(Double(size.width))
-        record["h"] = .double(Double(size.height))
-        record["fade"] = .double(Double(ChatScreenMonoforumView.fade(size.height)))
+        record["w"] = .double(Double(frame.width))
+        record["h"] = .double(Double(frame.height))
         push(animated: transition.isAnimated)
+    }
+
+    func animateEntry(from start: NSPoint, to end: NSPoint, alpha: CGFloat, duration: Double) {
+        guard let offsets = motionOffsets(from: start, to: end) else { return }
+        _ = screen.handle("enter", offsets + [.double(Double(alpha)), .double(duration)])
+        view.mirrorKeyframes(of: "mfv.motion", onto: view)
+    }
+
+    private func motionOffsets(from start: NSPoint, to end: NSPoint) -> [Value]? {
+        guard let origin = view.layer?.position else { return nil }
+        let down: CGFloat = view.superview?.isFlipped == false ? -1 : 1
+        func offset(_ point: NSPoint) -> Value {
+            .list([.double(Double(point.x - origin.x)), .double(Double((point.y - origin.y) * down))])
+        }
+        return [offset(start), offset(end)]
+    }
+
+    func remove(to position: NSPoint?, animated: Bool) {
+        guard animated, let position, let offsets = motionOffsets(from: view.frame.origin, to: position) else {
+            view.removeFromSuperview()
+            return
+        }
+        _ = screen.handle("leave", offsets)
+        view.mirrorKeyframes(of: "mfv.motion", onto: view, holdsLastFrame: true) { [view] in
+            view.removeFromSuperview()
+        }
     }
 
     private var pushed: Value?
 
     private func push(animated: Bool) {
-        guard let screen else { return }
         let value = Value.record(LoomRecord(record))
         guard value != pushed else { return }
         pushed = value
         CATransaction.begin()
         CATransaction.setDisableActions(!animated)
-        _ = screen.handle("update", [value])
-        screen.view.updateNow()
+        if !screen.handle("update", [value]) { screen.view.updateNow() }
         CATransaction.commit()
     }
 }

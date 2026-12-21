@@ -1,0 +1,114 @@
+title "ProxySettings.Title"
+meta presentation = "modal"
+meta width = 280
+meta modalWidthState = "width"
+meta modalBackgroundState = "backdrop"
+meta borderState = "bordered"
+meta closeButton = false
+meta headerContentInset = 56
+meta ready = "theme"
+meta analytics = "app.alert"
+
+import app
+import proxy
+import text
+import ui
+
+state server = nil
+state theme = nil from app.theme()
+state checks = 0
+state status = nil from proxy.ping(server, checks)
+state width = 280
+state backdrop = "background"
+state bordered = false
+state finished = false
+
+func plainRow(title, value) = ["title": title, "value": value, "color": nil, "link": nil]
+func toned(title, value, color) = [...plainRow(title, value), "color": color]
+func filledRow(key, value) = (value ?? "") == "" ? [] : [plainRow(l10n(key), value)]
+
+func statusValue(server, status) = server.kind == "web" ? toned(l10n("Proxy.Status"), l10n("ProxySettings.Web.NotTested"), "secondary")
+    : status == nil ? [...plainRow(l10n("Proxy.Status"), l10n("Proxy.CheckStatus")), "link": "check"]
+    : status.state == "checking" ? toned(l10n("Proxy.Status"), l10n("ProxySettings.Item.Checking") + "...", "secondary")
+    : status.state == "unavailable" ? toned(l10n("Proxy.Status"), l10n("ProxySettings.Item.NeverConnected"), "red")
+    : plainRow(l10n("Proxy.Status"), l10n("Proxy.Alert.Ping", str(floor(status.seconds * 1000))))
+
+func credentialRows(server) = server.kind == "socks5" ? filledRow("Proxy.Username", server.username) + filledRow("Proxy.Password", server.password)
+    : server.kind == "mtp" ? [plainRow(l10n("ProxySettings.Secret"), server.secret ?? "")]
+    : []
+
+func alertRows(server, status) = server == nil ? [] : [plainRow(l10n("Proxy.Server"), server.address ?? server.host)]
+    + (server.address == nil ? [plainRow(l10n("Proxy.Port"), str(server.port))] : [])
+    + credentialRows(server) + [statusValue(server, status)]
+
+func alertInfo(kind) = l10n("Proxy.ForceEnable.Text") + (kind == "mtp" ? "\n\n" + l10n("Proxy.ForceEnable.MTPDesc")
+    : kind == "web" ? "\n\n" + l10n("ProxySettings.Web.Warning.Text") : "")
+func sheetWidth() = max(280, round(text.measure(l10n("Proxy.ForceEnable.Connect"), ["size": 13, "weight": "medium"])[0] + 90))
+func titleColumn(rows) = min(max(map(rows, row => text.measure(row.title, 13)[0])), max(1, width / 1.5 - 40)) + 20
+
+on appear() { width = sheetWidth() }
+on change(name) {
+    if name == "theme" && theme != nil {
+        bordered = theme.monochrome
+        backdrop = theme.monochrome ? (theme.dark ? "surface" : "card") : "background"
+    }
+}
+on link(url) {
+    if server.kind == "web" {
+        ui.confirm("warned", l10n("ProxySettings.Web.Warning.Title"), l10n("ProxySettings.Web.Warning.Text"), l10n("ProxySettings.Web.Warning.Enable"))
+    } else {
+        ui.confirm("warned", l10n("Proxy.Warning"), l10n("Proxy.WarningInfo"), l10n("Proxy.Proceed"))
+    }
+}
+on willDisappear() { checks = 0 }
+on warned() { if server.kind != "web" { checks = checks + 1 } }
+on primary() {
+    if server != nil && !finished {
+        finished = true
+        proxy.add(server)
+        ui.done()
+    }
+}
+on key(name) { if name == "return" { emit("primary") } else { ui.pass() } }
+
+component DetailRow(row, column, last) {
+    let lineHeight = text.measure("A", 13)[1]
+    let titleHeight = max(lineHeight, text.measure(row.title, 13, max(1, width / 1.5 - 40))[1])
+    TableRowFrame(rule: !last) { HStack(spacing: 0, alignment: .center) {
+        ZStack(alignment: .trailing) {
+            ColorFill(color: "separator@0.3") { HStack(spacing: 0, alignment: .center) {
+                Label(row.title, role: .secondary).frame(maxWidth: max(1, width / 1.5 - 40)).padding(h: 10).accessibility(role: "none")
+                Spacer()
+            }.pixelCenter("round").fillWidth().fillHeight() }.fillWidth().fillHeight()
+            Separator().frame(width: 1).fillHeight()
+        }.frame(width: column).fillHeight()
+        HStack(spacing: 0, alignment: .center) {
+            if row.link != nil {
+                Label("[" + row.value + "](" + row.link + ")").markdown("links").onLink { emit("link", url) }.selectable()
+                    .frame(maxWidth: max(1, width - 60 - column)).padding(v: (titleHeight + 8) / 2).accessibility(row.value, role: "staticText")
+            } else {
+                Label(row.value, tone: row.color == "red" ? "destructive" : row.color ?? "").selectable()
+                    .frame(maxWidth: max(1, width - 60 - column)).padding(v: (titleHeight + 8) / 2).accessibility(role: "none")
+            }
+            Spacer()
+        }.pixelCenter("round").padding(h: 10).fillWidth()
+    }.frame(minHeight: titleHeight + 8).fillWidth() }.fillWidth()
+        .accessibility(row.value == "" ? row.title : row.title + ": " + row.value, role: "groupWithChildren").id("row." + row.title)
+}
+
+AlertPage(color: backdrop) {
+    VStack(spacing: 0, alignment: .leading) {
+        if server != nil && theme != nil {
+            let rows = alertRows(server, status)
+            let column = titleColumn(rows)
+            AlertMessage(spans: [["text": alertInfo(server.kind)]], color: "darkGrayText", titled: true)
+            VStack(spacing: 0, alignment: .leading) {
+                AlertTable {
+                    for row, i in rows key row.title { DetailRow(row: row, column: column, last: i == count(rows) - 1) }
+                }
+            }.padding(h: pageInset).fillWidth().id("table")
+            Spacer().frame(height: 20)
+            AlertActions(ok: l10n("Proxy.ForceEnable.Connect"), monochrome: theme.monochrome, width: width)
+        }
+    }.fillWidth()
+}

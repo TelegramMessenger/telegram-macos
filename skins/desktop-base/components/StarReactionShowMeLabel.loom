@@ -1,0 +1,3 @@
+component StarReactionShowMeLabel() {
+    Text(l10n("Stars.ReactScreen.ShowMeInTop")).font(.body)
+}

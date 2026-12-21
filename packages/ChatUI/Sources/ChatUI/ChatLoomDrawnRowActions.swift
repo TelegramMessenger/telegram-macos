@@ -1,64 +1,43 @@
 import Cocoa
 import ChatModeTypes
-import InAppSettings
+import InputDataUI
+import LoomCore
 import LoomUI
 import Localization
-import MessageUtils
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
-import TelegramMediaUtils
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 
-final class ChatLoomDrawnMorphProxy: NSView {
-    private let image: CGImage?
+final class ChatLoomDrawnDateHover: LoomRuntimeDelegate {
+    private final class CounterLanguage: LoomEnvironment {
+        func localized(_ key: String) -> String { translate(key: key, []) }
 
-    init(frame: NSRect, image: CGImage?) {
-        self.image = image
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.contents = image
-        isHidden = true
+        func formatted(_ key: String, _ arguments: [Value]) -> String? {
+            guard key == "Stats.GroupTopPosterMessages_other", let count = arguments.first?.asInt else { return nil }
+            return L.stats.groupTopPosterMessages(count)
+        }
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    private static let document = try? LoomScreenSource.bundled(id: "chat.history.date-hover", bundle: .module).bundledDocument()
+
+    static func makePolicy() -> LoomRuntime? {
+        document.map { LoomRuntime(document: $0, environment: CounterLanguage(), trust: .app) }
     }
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    override func copy() -> Any {
-        let view = NSView(frame: bounds)
-        view.wantsLayer = true
-        view.layer?.contents = image
-        return view
-    }
-}
-
-final class ChatLoomDrawnDateHover {
-    private struct Cached {
-        let location: SearchMessagesLocation
-        let count: Int
-        let time: CFAbsoluteTime
-    }
-
-    static let longOverDelay: Double = 0.3
-    static let cacheLifetime: CFAbsoluteTime = 30
-
+    private var policy: LoomRuntime?
     private weak var list: ChatLoomHistoryList?
-    private(set) var hovered: Int?
-    private(set) var expanded: Int?
-    private var cache: [Int: Cached] = [:]
-    private let longOver = MetaDisposable()
+    private weak var hoveredItem: ChatLoomHistoryDateItem?
+    var hovered: Int? { policy?.value(of: "hovered")?.asInt }
+    private var expanded: Int? { policy?.value(of: "expanded")?.asInt }
     private let request = MetaDisposable()
-    private var requestId = 0
+    private var requestGeneration = 0
+
     private struct PreparedCount {
         weak var item: ChatLoomHistoryDateItem?
         let key: Int
@@ -68,80 +47,91 @@ final class ChatLoomDrawnDateHover {
     private var prepared: PreparedCount?
 
     deinit {
-        longOver.dispose()
         request.dispose()
     }
 
     func hover(_ key: Int?, list: ChatLoomHistoryList) {
+        let item = key.flatMap { list.item(for: $0) as? ChatLoomHistoryDateItem }
+        guard key != hovered || list !== self.list || item !== hoveredItem else { return }
+        if policy == nil, key != nil, let runtime = Self.makePolicy() {
+            runtime.delegate = self
+            policy = runtime
+        }
         self.list = list
-        guard key != hovered else { return }
-        cancel()
-        hovered = key
-        guard let key else { return }
-        if fresh(key) != nil { expand(key) }
-        longOver.set((Signal<Void, NoError>.single(()) |> delay(Self.longOverDelay, queue: .mainQueue())).start(next: { [weak self] in
-            self?.requestCount(key)
-        }))
+        hoveredItem = item
+        _ = policy?.handle("hover", [key.map(Value.int) ?? .null, Self.cacheSource(for: item?.messageCountLocation), .double(CFAbsoluteTimeGetCurrent())])
     }
 
     func cancel() {
-        requestId += 1
-        longOver.set(nil)
+        _ = policy?.handle("cancel")
+    }
+
+    private func invalidateRequest() {
+        requestGeneration += 1
         request.set(nil)
         prepared = nil
-        guard let previous = expanded else { return }
-        expanded = nil
-        list?.republishDrawn(keys: [previous])
     }
 
-    private func location(_ key: Int) -> SearchMessagesLocation? {
-        (list?.item(for: key) as? ChatHistoryDateSeparator)?.messageCountLocation
+    static func cacheSource(for location: SearchMessagesLocation?) -> Value {
+        guard case let .peer(peer, nil, nil, nil, thread, start, end)? = location else { return .null }
+        return .list([
+            .string(String(peer.toInt64())), thread.map { .string(String($0)) } ?? .null,
+            start.map { .int(Int($0)) } ?? .null, end.map { .int(Int($0)) } ?? .null
+        ])
     }
 
-    private func fresh(_ key: Int) -> Int? {
-        guard let entry = cache[key], let location = location(key), entry.location == location,
-              CFAbsoluteTimeGetCurrent() - entry.time < Self.cacheLifetime else { return nil }
-        return entry.count
-    }
-
-    private func requestCount(_ key: Int) {
-        guard hovered == key, let item = list?.item(for: key) as? ChatHistoryDateSeparator, let interaction = item.chatInteraction,
+    private func probe(_ key: Int, runtime: LoomRuntime) {
+        guard hovered == key, let item = hoveredItem, list?.item(for: key) === item, let interaction = item.chatInteraction,
               let location = item.messageCountLocation else { return }
-        if fresh(key) != nil {
-            expand(key)
-            return
-        }
-        requestId += 1
-        let id = requestId
-        request.set((chatDateMessageCount(context: interaction.interactionContext, location: location) |> deliverOnMainQueue).start(next: { [weak self] count in
-            guard let self, self.requestId == id, self.hovered == key, let count, count > 0, self.location(key) == location else { return }
-            let now = CFAbsoluteTimeGetCurrent()
-            self.cache = self.cache.filter { now - $0.value.time < Self.cacheLifetime }
-            self.cache[key] = Cached(location: location, count: count, time: now)
-            self.expand(key)
+        let source = Self.cacheSource(for: location)
+        _ = runtime.handle("probeChecked", [.int(key), source, .double(CFAbsoluteTimeGetCurrent())])
+        guard runtime.value(of: "fetch")?.isTruthy == true else { return }
+        let generation = requestGeneration
+        request.set((chatDateMessageCount(context: interaction.interactionContext, location: location) |> deliverOnMainQueue).start(next: { [weak self, weak item] count in
+            guard let self, let item, self.requestGeneration == generation, self.hovered == key,
+                  self.list?.item(for: key) === item, item.messageCountLocation == location else { return }
+            _ = self.policy?.handle("reply", [.int(key), source, count.map(Value.int) ?? .null, .double(CFAbsoluteTimeGetCurrent())])
         }))
     }
 
     func preparedCount(for key: Int, item: ChatLoomHistoryDateItem, width: CGFloat) -> LoomHostTextLayout? {
-        guard expanded == key, let count = cache[key]?.count else { return nil }
+        guard expanded == key, hoveredItem === item, let policy, let location = item.messageCountLocation,
+              case let .record(displayed)? = policy.value(of: "displayed"), displayed["source"] == Self.cacheSource(for: location) else { return nil }
         if let prepared, prepared.key == key, prepared.item === item, prepared.width == width {
             return prepared.layout
         }
+        let metrics = LoomRecord(ChatLoomDrawnService.dateMetrics)
+        let titleWidth = item.text.service?.size.width ?? 0
+        guard policy.handle("prepareCounter", [.double(Double(width)), .double(Double(titleWidth)),
+                                                .bool(item.monoforumState == .vertical), .record(metrics)]),
+              case let .record(plan)? = policy.value(of: "counterPlan"), let label = plan["label"]?.asString,
+              let textWidth = plan["width"]?.asFiniteDouble else { return nil }
         prepared = PreparedCount(item: item, key: key, width: width, layout: nil)
-        item.countText(count, glass: false, width: width) { [weak self, weak item] layout in
-            guard let self, let item, self.expanded == key, self.prepared?.item === item, self.prepared?.width == width else { return }
+        let generation = requestGeneration
+        item.prepareCountText(label, glass: false, width: textWidth) { [weak self, weak item] layout in
+            guard let self, let item, self.requestGeneration == generation, self.expanded == key,
+                  self.list?.item(for: key) === item, item.messageCountLocation == location,
+                  self.prepared?.item === item, self.prepared?.width == width else { return }
             self.prepared?.layout = layout
             if layout != nil { self.list?.republishDrawn(keys: [key]) }
         }
         return nil
     }
 
-    private func expand(_ key: Int) {
-        guard expanded != key else { return }
-        let previous = expanded
-        expanded = key
-        list?.republishDrawn(keys: Set([previous, key].compactMap { $0 }))
+    func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+        switch name {
+        case "invalidate":
+            invalidateRequest()
+        case "probe":
+            if let key = args.first?.asInt { probe(key, runtime: runtime) }
+        case "redraw":
+            if let key = args.first?.asInt { list?.republishDrawn(keys: [key]) }
+        default:
+            break
+        }
     }
+
+    func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
 }
 
 final class ChatLoomDrawnRowActionsState {
@@ -207,18 +197,6 @@ final class ChatLoomDrawnRowActionsState {
 }
 
 enum ChatLoomDrawnRowActions {
-    static let proxyLifetime: Double = 5
-
-    static func morphProxy(root: LoomView, rect: CGRect) -> NSView? {
-        guard root.window != nil, rect.width >= 1, rect.height >= 1 else { return nil }
-        let proxy = ChatLoomDrawnMorphProxy(frame: rect, image: ModalMorphTransition.controlImage(root, rect: rect))
-        root.addSubview(proxy)
-        DispatchQueue.main.asyncAfter(deadline: .now() + proxyLifetime) { [weak proxy] in
-            proxy?.removeFromSuperview()
-        }
-        return proxy
-    }
-
     static func chrome(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget, local: CGPoint, root: LoomView) -> Bool {
         if region == .avatar, let row = target.item as? ChatFloatingAvatarRow, row.peer != nil,
            target.regions.contains(where: { $0.region == .avatar && $0.frame.contains(local) }) {
@@ -231,7 +209,7 @@ enum ChatLoomDrawnRowActions {
         }
         if region == .factCheck, let text = target.item as? ChatCompactTextItem, let layout = text.factCheckLayout,
            let frame = target.regions.filter({ $0.region == region }).map(\.frame).last(where: { $0.contains(local) }) {
-            return factCheck(layout, frame: frame, local: local, root: root, rootRect: { $0.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY) })
+            return factCheck(layout, frame: frame, local: local, root: root, rootRect: target.rootRect)
         }
         return false
     }
@@ -242,11 +220,10 @@ enum ChatLoomDrawnRowActions {
         let what = layout.whatThisLayout.layoutSize
         let whatBox = CGRect(x: 10 + title.width + 6, y: 4, width: what.width + 6, height: what.height + 2)
         if whatBox.contains(point) {
-            tooltip(for: root, text: L.factCheck.infoSecond(layout.country), alignment: .left,
-                    rect: rootRect(whatBox.offsetBy(dx: frame.minX, dy: frame.minY)))
+            LoomTooltip.show(at: .init(view: root, rect: rootRect(whatBox.offsetBy(dx: frame.minX, dy: frame.minY))), text: L.factCheck.infoSecond(layout.country), alignment: .left)
             return true
         }
-        guard layout.text.lines.count > 2 else { return false }
+        guard layout.text.lineCount > 2 else { return false }
         let control = CGRect(x: frame.width - 15 - 10, y: frame.height - 15 - 2, width: 15, height: 15)
         if control.contains(point) {
             layout.chatInteraction.revealFactCheck(layout.message.id)
@@ -430,33 +407,6 @@ enum ChatLoomDrawnRowActions {
         }
         parameters.cancelOperation(cell.parent, media)
     }
-
-    static func openDate(_ item: any ChatHistoryDateSeparator) {
-        guard let interaction = item.chatInteraction else { return }
-        let canOpenCalendar: Bool
-        switch interaction.mode {
-        case .history, .thread:
-            canOpenCalendar = true
-        default:
-            canOpenCalendar = false
-        }
-        if canOpenCalendar, !interaction.isLogInteraction, !interaction.isGlobalSearchMessage {
-            let chatLocation = interaction.chatLocation
-            if let controller = ChatNavigationHooks.shared.makeCalendarModal(interaction.interactionContext, interaction.peerId, chatLocation.threadId, Date(timeIntervalSince1970: TimeInterval(item.timestamp)), { [weak interaction] date in
-                guard let interaction, interaction.chatLocation == chatLocation else { return }
-                interaction.jumpToDate(date)
-            }) {
-                showModal(with: controller, for: interaction.interactionContext.window)
-                return
-            }
-        }
-        if let location = item.messageCountLocation, case let .peer(_, _, _, _, _, minDate?, _) = location {
-            interaction.jumpToDate(Date(timeIntervalSince1970: TimeInterval(minDate)))
-        } else {
-            let timeDifference = interaction.mode == .scheduled ? 0 : interaction.interactionContext.timeDifference
-            interaction.jumpToDate(Date(timeIntervalSince1970: TimeInterval(item.timestamp) + timeDifference))
-        }
-    }
 }
 
 extension ChatLoomHistoryList {
@@ -465,7 +415,7 @@ extension ChatLoomHistoryList {
     func drawnServiceHit(atRoot point: CGPoint) -> (key: Int, item: HostedRowItem, region: ChatLoomDrawnService.Region)? {
         guard let owner = drawnRows, let hit = realizedRow(at: point), owner.registration(for: hit.key)?.families.contains(.service) == true,
               let item = self.item(for: hit.key) else { return nil }
-        let local = CGPoint(x: point.x - hit.rect.minX - drawnOffset(hit.key), y: point.y - hit.rect.minY)
+        let local = drawnSpace(key: hit.key, rect: hit.rect).local(point)
         if let warning = item as? ChatCompactUnsupportedItem {
             return warning.layout.pillRect(in: warning.cardFrame).contains(local) ? (hit.key, item, .updateApp) : nil
         }
@@ -480,23 +430,17 @@ extension ChatLoomHistoryList {
         return (hit.key, item, CGPoint(x: point.x - hit.rect.minX, y: point.y - hit.rect.minY))
     }
 
-    func drawnServiceMorphSource(key: Int, region: ChatLoomDrawnService.Region) -> NSView? {
-        guard let root = loomView, let owner = drawnRows, let row = drawnRowRect(key: key),
-              let frame = ChatLoomDrawnRowActionsState.state(for: owner).serviceRegions[key]?.first(where: { $0.region == region })?.frame else { return nil }
-        return ChatLoomDrawnRowActions.morphProxy(root: root, rect: frame.offsetBy(dx: row.minX + drawnOffset(key), dy: row.minY))
-    }
-
     func drawnVisualRegion(key: Int, local: CGPoint) -> ChatLoomVisualBubble.Region? {
         guard let owner = drawnRows, owner.registration(for: key)?.families.contains(.visual) == true else { return nil }
         let hits = (owner.visual.regions[key] ?? []).filter { $0.frame.contains(local) }
         return hits.last(where: { $0.kind != .media }) ?? hits.last
     }
 
-    func drawnDateHover(_ event: NSEvent) {
+    func drawnDateHover(_ event: NSEvent, exposed: Bool? = nil) {
         guard let owner = drawnRows, let root = loomView else { return }
         var key: Int?
         if let window = root.window, event.window === window, window.isKeyWindow,
-           window.contentView?.hitTest(event.locationInWindow)?.isDescendant(of: root) == true,
+           (exposed ?? (window.contentView?.hitTest(event.locationInWindow)?.isDescendant(of: root) == true)),
            let hit = drawnServiceHit(atRoot: root.convert(event.locationInWindow, from: nil)), hit.region == .datePill {
             key = hit.key
         }
@@ -505,7 +449,7 @@ extension ChatLoomHistoryList {
         dates.hover(key, list: self)
     }
 
-    func drawnInteractionView(for item: HostedRowItem, innerId: AnyHashable) -> NSView? {
+    func drawnInteractionRegion(for item: HostedRowItem, innerId: AnyHashable) -> InteractionContentAnchor.Region? {
         guard let root = loomView, let target = drawnTarget(for: item), let owner = drawnRows else { return nil }
         let visible = target.row.intersection(root.bounds)
         guard !visible.isNull, !visible.isEmpty else { return nil }
@@ -514,16 +458,16 @@ extension ChatLoomHistoryList {
         if let id = innerId.base as? ChatHistoryEntryId {
             switch id {
             case let .message(message):
-                frame = media.first(where: { $0.message == message.id })?.frame
+                frame = media.first(where: { $0.message == message.id })?.morphFrame
             case let .mediaId(index, _):
                 if let index = index.base as? Int {
-                    frame = media.first(where: { $0.index == index })?.frame
+                    frame = media.first(where: { $0.index == index })?.morphFrame
                 }
             default:
                 break
             }
         }
-        if frame == nil { frame = media.first?.frame }
+        if frame == nil { frame = media.first?.morphFrame }
         if frame == nil, let sticker = target.item as? ChatCompactStickerItem, sticker.staticSticker != nil {
             frame = sticker.geometry.content
         }
@@ -545,7 +489,7 @@ extension ChatLoomHistoryList {
             }
             if frame == nil, thumbs.count == 1 { frame = thumbs.first?.frame }
         }
-        guard let frame else { return nil }
-        return ChatLoomDrawnRowActions.morphProxy(root: root, rect: frame.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY))
+        guard let frame, frame.width >= 1, frame.height >= 1 else { return nil }
+        return InteractionContentAnchor.Region(view: root, rect: target.rootRect(frame))
     }
 }

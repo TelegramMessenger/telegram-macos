@@ -1,0 +1,54 @@
+meta analytics = "peer_info.media.polls"
+meta ready = "data"
+meta background = "clear"
+meta structuralAnimation = 0
+
+import peerMediaPolls
+import ui
+import "./peermedia.drawn.rows.loom"
+
+state data = ["ready": false, "rows": nil, "bubbled": false, "embeddedInProfile": false] from peerMediaPolls.state()
+state rows = []
+state chromeHover = -1
+state ix = [:]
+state live = [:]
+state retracting = []
+
+on pollRetraction(key, pending) {
+    retracting = pending ? retracting + [key] : filter(retracting, item => item != key)
+}
+
+func isLoading() = data.rows == nil
+
+on scrollEnd() {
+    if !isLoading() { peerMediaPolls.page("older") }
+}
+
+on pollsScrollTop() {
+    if !isLoading() { peerMediaPolls.page("newer") }
+}
+
+on peerMediaRowHover(key, hovering) {
+    chromeHover = hovering ? key : (chromeHover == key ? -1 : chromeHover)
+}
+
+on pollsVote(id, options, submit) { peerMediaPolls.vote(id, options, submit) }
+on pollsClose(id) { peerMediaPolls.close(id) }
+on pollsReveal(id) { peerMediaPolls.reveal(id) }
+on pollsVoteFailed() { ui.info(l10n("UnknownError")) }
+
+ZStack {
+    if data.bubbled && !data.embeddedInProfile { Wallpaper().fillWidth().fillHeight() }
+    ScrollView {
+        VStack(spacing: 0) {
+            if count(rows) > 0 { SectionGap() }
+            PeerMediaDrawnRows(rows: rows, ix: ix, live: live, hover: chromeHover, retracting: retracting)
+            if count(rows) > 0 { SectionGap() }
+        }.fillWidth()
+    }.fillWidth().fillHeight()
+    if isLoading() {
+        LoadingState().id("polls_loading").accessibility(l10n("VoiceOver.Common.Loading"))
+    } else if count(data.rows) == 0 {
+        EmptyState(text: l10n("Chat.EmptyChat")).id("polls_empty")
+    }
+}.fillWidth().fillHeight()

@@ -1,0 +1,23 @@
+state q = ""
+component Caption(good, text) {
+    HStack(spacing: 4, alignment: .center) {
+        Text(good ? "Good" : "Bad").font(size: 11, weight: .semibold).color(good ? "green" : "red")
+        Text(text).font(size: 11).color(.listGray).lineLimit(1)
+        Spacer()
+    }.padding(leading: 4, bottom: 6).fillWidth()
+}
+component Side(good) {
+    VStack(spacing: 0, alignment: .leading) {
+        Caption(good: good, text: good ? ".margin(h: 20, v: 10)" : ".padding(h: 20, v: 10)")
+        VStack(spacing: 0) {
+            if good { SearchField("Search", text: $q).margin(h: 20, v: 10) } else { SearchField("Search", text: $q).padding(h: 20, v: 10) }
+            VStack(spacing: 0) {
+                LinkRow(title: "Design", id: "a")
+                RowSeparator()
+                LinkRow(title: "Backend", id: "b")
+            }.background(.card).cornerRadius(cardCornerRadius).clip().margin(h: 20)
+            Spacer()
+        }.frame(height: 150).background(.background).cornerRadius(12, curve: "continuous").border(.separator, 1).fillWidth()
+    }.fillWidth()
+}
+HStack(spacing: 12, alignment: .top) { Side(good: false); Side(good: true) }.padding(14).fillWidth().fillHeight().background(.card)

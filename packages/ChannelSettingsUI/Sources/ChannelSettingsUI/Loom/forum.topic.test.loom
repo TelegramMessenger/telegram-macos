@@ -1,0 +1,65 @@
+test "a new topic starts from the letter icon and the create title" {
+    set(purpose: "create", peer: "1")
+    handle("appear")
+    expect(state("titleKey") == "ForumTopic.Title.Create")
+    expect(state("icon").kind == "letter")
+    expect(state("icon").title == "A")
+    expect(state("bar").title == "ForumTopic.Done.New")
+}
+
+test "an edited topic seeds its icon from the original emoji, letter colour or general mark" {
+    set(purpose: "edit", peer: "1", threadId: "5", name: "Chess", originalName: "Chess", originalIcon: "77", originalColor: 3)
+    handle("appear")
+    expect(state("titleKey") == "ForumTopic.Title.Edit")
+    expect(state("icon").kind == "emoji" && state("icon").fileId == "77")
+    expect(state("bar").title == "ForumTopic.Done.Edit")
+    expect(iconSpec() == "emoji:77")
+    set(titleKey: "", originalIcon: "")
+    handle("appear")
+    expect(state("icon").kind == "letter" && state("icon").color == 3 && state("icon").title == "Chess")
+    expect(iconSpec() == "letter:3:Chess")
+    set(titleKey: "", general: true, threadId: "1")
+    handle("appear")
+    expect(iconSpec() == "general")
+}
+
+test "appear after a pick keeps the picked icon" {
+    set(purpose: "edit", peer: "1", threadId: "5", name: "Chess", originalName: "Chess", originalIcon: "77")
+    handle("appear")
+    handle("pick", args: [["kind": "emoji", "fileId": "88", "premium": false]])
+    handle("appear")
+    expect(iconSpec() == "emoji:88")
+}
+
+test "the picker flies a sticker to the measured icon and only lands the current selection" {
+    set(iconBox: ["rootX": 25, "rootY": 65, "width": 30, "height": 30])
+    handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [130, 260], "effectId": "88"]])
+    expect(state("flight").path.x[0] == 90 && state("flight").path.y[0] == 180)
+    expect(state("flight").path.x[9] == 0 && state("flight").path.y[9] == 0)
+    expect(element("flyingIcon").exists)
+    handle("pick", args: [["kind": "emoji", "fileId": "89", "from": [40, 280], "effectId": "89"]])
+    advance(201)
+    expect(!element("flyingIcon").exists && state("previousIcon") == nil)
+    expectCall("ui.request", args: [["landed", "89", 160, 120]], count: 1)
+}
+
+test "ordinary editing and refused choices never play a sticker effect" {
+    handle("input", args: ["name", "Berlin"])
+    expect(state("previousIcon").spec == "letter:0:A")
+    advance(201)
+    handle("pick", args: [["kind": "emoji", "fileId": "88", "premium": true, "from": [120, 120], "effectId": "88"]])
+    expect(state("flight") == nil && iconSpec() == "letter:0:Berlin")
+    expectCall("ui.request", args: [["landed", "88", 160, 120]], count: 0)
+}
+
+test "free topic emoji are allowed without Premium while other premium emoji stay locked" {
+    set(me: ["premium": false], freeTopicEmoji: ["42"])
+    handle("pick", args: [["kind": "emoji", "fileId": "42", "isPremiumEmoji": true, "effectId": "42"]])
+    expect(iconSpec() == "emoji:42")
+    handle("pick", args: [["kind": "emoji", "fileId": "99", "isPremiumEmoji": true, "effectId": "99"]])
+    expect(iconSpec() == "emoji:42")
+    expectCall("ui.toast", count: 1)
+    set(me: ["premium": true])
+    handle("pick", args: [["kind": "emoji", "fileId": "99", "isPremiumEmoji": true, "effectId": "99"]])
+    expect(iconSpec() == "emoji:99")
+}

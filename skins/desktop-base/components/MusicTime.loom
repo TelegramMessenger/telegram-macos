@@ -1,0 +1,3 @@
+component MusicTime(text, palette = nil) {
+    Text(text).font(size: 11).monospaced("digits").color(palette == nil ? color(.text, opacity: 0.73) : color(.white, opacity: 0.84))
+}

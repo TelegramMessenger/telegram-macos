@@ -1,0 +1,11 @@
+component GiftPriceBadge(b, min = 0) {
+    if b.textHeight != nil {
+        let width = b.textWidth + 16
+        let height = max(min, b.textHeight + 6)
+        GiftPillText(p: b, height: height, ink: "white").frame(width: width, height: height)
+            .background("#00000040").cornerRadius(height / 2)
+    } else {
+        VStack(spacing: 0) { Text(spans: b.spans).lineLimit(1) }.pixelCenter().padding(h: 8, top: 3, bottom: 3).frame(minHeight: min)
+            .background("#00000040").cornerRadius(999)
+    }
+}

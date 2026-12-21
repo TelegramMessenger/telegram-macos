@@ -1,0 +1,93 @@
+test "additional prizes footer omits duplicate quantity without custom prize" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    set(additionalPrizes: true, quantity: 10, months: 12, prize: "")
+    expect(contains(element("").text, "All prizes: **10** Telegram Premium subscriptions for **12** months."))
+}
+
+test "additional prizes footer trims whitespace-only custom prize" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    set(additionalPrizes: true, quantity: 5, months: 6, prize: "   ")
+    expect(contains(element("").text, "All prizes: **5** Telegram Premium subscriptions for **6** months."))
+}
+
+test "additional prizes footer includes custom prize with subscriptions" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    set(additionalPrizes: true, quantity: 5, months: 6, prize: "Tesla")
+    expect(contains(element("").text, "All prizes: **5** Tesla with Telegram Premium subscriptions for **6** months."))
+}
+
+test "additional prizes footer formats single subscription with custom prize" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    set(additionalPrizes: true, quantity: 1, months: 3, prize: "Signed book")
+    expect(contains(element("").text, "All prizes: **1** Signed book with Telegram Premium subscriptions for **3** months."))
+}
+
+test "additional prizes footer formats 25 and 50 quantities" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    set(additionalPrizes: true, quantity: 25, months: 12, prize: "")
+    expect(contains(element("").text, "All prizes: **25** Telegram Premium subscriptions for **12** months."))
+    set(quantity: 50, prize: "Tickets")
+    expect(contains(element("").text, "All prizes: **50** Tickets with Telegram Premium subscriptions for **12** months."))
+}
+
+test "a prepaid launch spins in the button and keeps the modal open until it answers" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "appStore": false,
+        "prepaid": ["kind": "premium", "months": 6, "quantity": 7, "stars": 0, "boosts": 0, "icon": "giveaway:prepaid", "glyphWidth": 22, "glyphHeight": 22, "top": "#ff9988", "bottom": "#cc6666"]
+    ])
+    handle("change", args: ["setup"])
+    expect(element("prepaid.icon").frame.width == 35)
+    handle("launch")
+    handle("launch")
+    handle("closeButton")
+    expectCall("giveaway.purchase", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(button.loading == true)
+    expect(closable == false)
+    handle("purchaseResult", args: ["failed"])
+    expect(button.loading == false)
+    expect(closable == true)
+    expectCall("ui.alert", count: 1)
+    handle("closeButton")
+    expectCall("ui.done", count: 1)
+}
+
+test "a paid launch spins in the button while the invoice loads and can still be closed" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    handle("launch")
+    handle("launch")
+    expectCall("giveaway.purchase", count: 1)
+    expect(button.loading == true)
+    expect(closable == true)
+    handle("purchaseResult", args: ["invoiceMissing"])
+    expect(button.loading == false)
+    expect(canSubmit == true)
+    expectCall("ui.alert", count: 1)
+    handle("closeButton")
+    expectCall("ui.done", count: 1)
+}

@@ -1,5 +1,5 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -8,14 +8,18 @@ import ChatHistoryModel
 
 final class HTMLDemoChatListRowItem: ChatListRowItem {
     init(_ initialSize: NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, chat: ChatHTMLDemoPreview) {
-        super.init(initialSize, context: context, stableId: stableId, mode: .chat, messages: HTMLDemoChatListRowItem.previewMessages(chat), index: nil, readState: nil, pinnedType: .none, renderedPeer: EngineRenderedPeer(peer: EnginePeer(chat.peer)), isContact: true)
+        super.init(initialSize, context: context, stableId: stableId, mode: .chat, messages: HTMLDemoChatListRowItem.previewMessages(chat), index: nil, readState: nil, pinnedType: .none, renderedPeer: EngineRenderedPeer(peer: EnginePeer(chat.peer)))
     }
 
     override var hasRevealState: Bool {
         return false
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override var hasCustomMenu: Bool {
+        return true
+    }
+
+    override func menuItems() -> Signal<[ContextMenuItem], NoError> {
         return .single([])
     }
 

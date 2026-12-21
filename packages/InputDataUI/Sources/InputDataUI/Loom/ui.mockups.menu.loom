@@ -1,0 +1,13 @@
+state items = []
+
+func mockup(name) = ["title": name, "icon": "menu_edit", "items": [
+    ["title": "Open", "id": [name, nil], "icon": "menu_open_with"],
+    ["title": "As Modal", "id": [name, "modal"], "icon": "menu_view_replies"],
+    ["title": "As Page", "id": [name, "page"], "icon": "menu_forward"]
+]]
+
+on menu(m) {
+    items = count(m.names) == 0 ? [["title": "No mockups in " + (m.path ?? "the checkout")]] : map(m.names, name => mockup(name))
+}
+
+VStack {}

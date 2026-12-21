@@ -1,0 +1,213 @@
+test "recommended emoji tabs follow configuration order and search the sticker text" {
+    set(emojiCatalog: [
+        "requested": ["🐈", "🦊", "missing", "🐈"],
+        "candidates": [
+            ["id": "11", "media": "sticker:11", "stickerText": "🦊"],
+            ["id": "12", "media": "sticker:12", "stickerText": "🐈", "customEmojiText": "😺"],
+            ["id": "13", "media": "sticker:13", "stickerText": "🐈", "customEmojiText": "😻"]
+        ]
+    ])
+    expect(count(emojiTabs()) == 3)
+    expect(emojiTabs()[0].id == "emoji.12" && emojiTabs()[0].label == "😺")
+    expect(emojiTabs()[1].id == "emoji.11" && emojiTabs()[1].label == "🦊")
+    expect(emojiTabs()[2].id == "emoji.12" && emojiTabs()[2].label == "😺")
+    expect(first(emojiTabs()).media == "sticker:12")
+    handle("selectTab", args: ["emoji.12"])
+    expectCall("gifs.search", args: ["loaded", "emoji.12", "🐈", "", 1, 0])
+}
+
+test "the saved GIF limit toast formats the premium limit and opens the upgrade screen" {
+    set(
+        picked: "1_1",
+        saved: ["items": [["id": "1_2"]]], savedLimit: 1, savedPremiumLimit: 425
+    )
+    handle("menuPicked", args: ["save"])
+    expectCall("ui.toast", args: [
+        "An older GIF was replaced with this one. You can [increase the limit](premium) to 425 GIFs.",
+        "The Limit of Saved GIFs Reached", ["link": "limitLink"]
+    ])
+    expectCall("gifs.setSaved", args: ["1_1", true])
+    handle("limitLink", args: ["premium"])
+    expectCall("navigate.mediaLimit", args: ["savedGifs"])
+}
+
+test "sending a GIF preserves both send flags and closes only on success" {
+    handle("send", args: ["1_42", true, false])
+    expectEvent("sendMedia", args: ["1_42", true, false])
+    handle("sent", args: [false])
+    expectEvent("closePicker", count: 0)
+    handle("sent", args: [true])
+    expectEvent("closePicker", count: 1)
+}
+
+test "panel visibility and preparation reach the GIF source lifecycle" {
+    handle("hostWillAppear")
+    handle("willAppear")
+    expect(visible)
+    handle("willDisappear")
+    expect(!visible)
+    handle("hostWillDisappear")
+    handle("prepare")
+    expectEvent("visibility", args: ["hostWillAppear"])
+    expectEvent("visibility", args: ["willAppear"])
+    expectEvent("visibility", args: ["willDisappear"])
+    expectEvent("visibility", args: ["hostWillDisappear"])
+    expectEvent("visibility", args: ["prepare"])
+}
+
+test "grid packs valid GIFs into 3-column rows matching inline grid geometry" {
+    set(
+        width: 350,
+        saved: [
+            "items": [
+                ["id": "1_1", "file": true, "grid": true],
+                ["id": "skip", "file": false, "grid": false],
+                ["id": "1_2", "file": true, "grid": true],
+                ["id": "ext_3", "file": false, "grid": true],
+                ["id": "1_4", "file": true, "grid": true]
+            ],
+            "limit": 200
+        ]
+    )
+    expect(!element("skip").exists)
+    expect(element("row.1_1").exists && element("row.1_4").exists)
+    expect(element("row.1_1").frame.height == 100 && element("row.1_4").frame.height == 100)
+    expect(element("1_1").frame.x == 3 && element("1_1").frame.width == 114 && element("1_1").frame.height == 98)
+    expect(element("1_2").frame.x == 119 && element("1_2").frame.width == 114)
+    expect(element("ext_3").frame.x == 235 && element("ext_3").frame.width == 114)
+    expect(element("1_4").frame.x == 3 && element("1_4").frame.width == 114 && element("1_4").frame.y > element("1_1").frame.y)
+}
+
+test "full rows drop cell gaps when panel width fits without slack" {
+    set(
+        width: 340,
+        saved: [
+            "items": [
+                ["id": "1_1", "file": true, "grid": true],
+                ["id": "1_2", "file": true, "grid": true],
+                ["id": "1_3", "file": true, "grid": true],
+                ["id": "1_4", "file": true, "grid": true]
+            ],
+            "limit": 200
+        ]
+    )
+    expect(element("1_1").frame.x == 0 && element("1_1").frame.width == 116 && element("1_1").frame.height == 100)
+    expect(element("1_2").frame.x == 116 && element("1_2").frame.width == 116)
+    expect(element("1_3").frame.x == 232 && element("1_3").frame.width == 116)
+    expect(element("1_4").frame.x == 3 && element("1_4").frame.width == 114 && element("1_4").frame.height == 98)
+}
+
+test "isGridEntry fixtures 1" {
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": "photo"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": "photo"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": "photo"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "photo"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "photo"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": "photo"]) == true)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": "photo"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "photo"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "photo"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": "gif"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": "gif"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": "gif"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "gif"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "gif"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": "gif"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": "gif"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "gif"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "gif"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": "sticker"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": "sticker"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": "sticker"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "sticker"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "sticker"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": "sticker"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": "sticker"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "sticker"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "sticker"]) == true)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": ""]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": ""]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": ""]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": ""]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": ""]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": ""]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": ""]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": ""]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": ""]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": "video"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": "video"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": "video"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "video"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "video"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": "video"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": "video"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "video"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "video"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": "article"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": "article"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": "article"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "article"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "article"]) == false)
+}
+
+test "isGridEntry fixtures 2" {
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": "article"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": "article"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "article"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "article"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": "PHOTO"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": "PHOTO"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": "PHOTO"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "PHOTO"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "PHOTO"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": "PHOTO"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": "PHOTO"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "PHOTO"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "PHOTO"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": "GIF"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": "GIF"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": "GIF"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "GIF"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "GIF"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": "GIF"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": "GIF"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "GIF"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "GIF"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": "صورة"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": "صورة"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": "صورة"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "صورة"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "صورة"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": "صورة"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": "صورة"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "صورة"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "صورة"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "ext", "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": false, "id": "ext", "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": true, "hasPhoto": true, "id": "ext", "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": true, "id": "int", "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": true, "id": "int", "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) == false)
+    expect(isGridEntry(["file": false, "hasMedia": false, "hasPhoto": false, "id": "int", "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "int", "type": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]) == false)
+    expect(isGridEntry(["file": true, "hasMedia": true, "hasPhoto": false, "id": "1_1", "type": "gif"]) == true)
+    expect(isGridEntry(["file": true, "grid": true, "id": "1_1"]) == true)
+    expect(isGridEntry(["file": false, "grid": false, "id": "1_2"]) == false)
+    expect(isGridEntry(["file": true, "id": "1_3"]) == true)
+}
+
+test "GIF tab retention keeps saved active and search media ownership" {
+    set(tab: "trending", feeds: ["trending": ["items": [["id": "1_1"]]], "emoji.42": ["items": [["id": "1_2"]]]])
+    handle("disappear")
+    expectEvent("retainMedia", args: [["recent", "search", "trending"]])
+    expect(feeds["trending"].items[0].id == "1_1" && feeds["emoji.42"] == nil)
+}
+
+test "the restriction note names a timed, permanent or chat-wide GIF ban" {
+    expect(restrictionText(nil) == "")
+    expect(restrictionText(["untilDate": 2147483647, "personal": false]) == "Sending GIFs isn't allowed in this group.")
+    expect(restrictionText(["untilDate": 0, "personal": true]) == "The admins of this group have restricted your ability to send GIFs.")
+    expect(restrictionText(["untilDate": 2147483647, "personal": true]) == "The admins of this group have restricted your ability to send GIFs.")
+    expect(contains(restrictionText(["untilDate": 1798534800, "personal": true]), "restricted your ability to send GIFs until Dec 29, 2026 at "))
+}

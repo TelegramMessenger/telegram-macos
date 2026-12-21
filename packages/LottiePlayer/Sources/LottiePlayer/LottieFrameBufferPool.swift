@@ -5,7 +5,7 @@ final class LottieFrameBufferPool {
     static let shared = LottieFrameBufferPool(byteLimit: 4 * 1024 * 1024, idleTrim: 0.5)
 
     private var lock = os_unfair_lock()
-    private var buffers: [Int: [UnsafeMutableRawPointer]] = [:]
+    private var buffers: [Int: [[UInt8]]] = [:]
     private var pooledBytes = 0
     private var lastReturn: CFAbsoluteTime = 0
     private var trimScheduled = false
@@ -27,7 +27,7 @@ final class LottieFrameBufferPool {
         return pooledBytes
     }
 
-    func take(_ size: Int) -> UnsafeMutableRawPointer? {
+    func take(_ size: Int) -> [UInt8]? {
         let length = Self.length(size)
         os_unfair_lock_lock(&lock)
         if let buffer = buffers[length]?.popLast() {
@@ -36,15 +36,17 @@ final class LottieFrameBufferPool {
             return buffer
         }
         os_unfair_lock_unlock(&lock)
-        return malloc(length)
+        return [UInt8](repeating: 0, count: length)
     }
 
-    func give(_ buffer: UnsafeMutableRawPointer, size: Int) {
+    func give(_ buffer: [UInt8], size: Int) {
         let length = Self.length(size)
+        guard buffer.count == length else {
+            return
+        }
         os_unfair_lock_lock(&lock)
         guard pooledBytes + length <= byteLimit else {
             os_unfair_lock_unlock(&lock)
-            free(buffer)
             return
         }
         buffers[length, default: []].append(buffer)
@@ -62,9 +64,7 @@ final class LottieFrameBufferPool {
         buffers = [:]
         pooledBytes = 0
         os_unfair_lock_unlock(&lock)
-        for (_, list) in released {
-            for buffer in list { free(buffer) }
-        }
+        withExtendedLifetime(released) {}
     }
 
     private func scheduleTrim(after delay: Double) {
@@ -84,11 +84,5 @@ final class LottieFrameBufferPool {
         trimScheduled = false
         os_unfair_lock_unlock(&lock)
         trim()
-    }
-
-    func data(wrapping buffer: UnsafeMutableRawPointer, count: Int) -> Data {
-        return Data(bytesNoCopy: buffer, count: count, deallocator: .custom { pointer, count in
-            LottieFrameBufferPool.shared.give(pointer, size: count)
-        })
     }
 }

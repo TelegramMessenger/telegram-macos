@@ -76,7 +76,7 @@ complete. Keep the disposable and dispose it.
   `Support/WeakReference.swift`) or remove the entry on every exit path.
   - Bug that taught this: a static map of fading chat activity rows kept them, and through them the chat's
     `ChatInteraction`, alive whenever a chat closed mid-fade.
-- **Every cache needs a bound,** a count or byte budget plus idle eviction (see `ScopedImageCache` in LoomNative, `Graphics/ScopedImageCache.swift`), or a
+- **Every cache needs a bound,** a count or byte budget plus idle eviction (see Loom's `LoomScopedImageCache`, `packages/Loom/Sources/LoomUI/ScopedImageCache.swift`), or a
   written reason why its size is bounded, such as "one entry per conversation opened this session".
   - A cache of objects that hold live state (streaming turns, drafts, confirmations) must not be evicted while
     something still shows them.
@@ -145,7 +145,4 @@ complete. Keep the disposable and dispose it.
     first, and register a placeholder `NSImage` with `setName(_:)` for every image name the code loads.
 - **For subscriptions,** assert the count after N runs. For example, the pending map is empty after N completed,
   failed and timed-out requests.
-- **On the app,** repeat the two-snapshot diff after the fix. The type should stay flat.
-- **In a lab,** `SCREENLAB_HOLD=<s>` pauses screen-lab at the measured point and prints its pid for `leaks`, and the
-  Debug app's `TG_ISOLATED_PROFILE=1 TG_LOOM_LAB=<dir> TG_LOOM_LAB_SCENE=leaks` run writes `<dir>/leaks.txt`, where
-  every scene must say `freed`.
+- **On an isolated app run,** repeat the two-snapshot `leaks` diff with `TG_ISOLATED_PROFILE=<name>` after the fix. The type should stay flat.

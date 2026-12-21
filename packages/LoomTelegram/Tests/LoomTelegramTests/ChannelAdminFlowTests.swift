@@ -22,7 +22,9 @@ final class ChannelAdminFlowTests: XCTestCase {
         var infos: [String] = []
         var toasts: [String] = []
         var transfers: [[Value]] = []
+        var progress: LoomCall?
         var done = 0
+        var successes: [Value] = []
     }
 
     private let broadcastMask = ["changeInfo", "postMessages", "editMessages", "deleteMessages", "manageCalls", "inviteUsers", "addAdmins", "postStories", "editStories", "deleteStories", "manageDirect", "banUsers", "manageWelcomeMessages"]
@@ -47,7 +49,7 @@ final class ChannelAdminFlowTests: XCTestCase {
     private func screen(_ calls: Calls, info: Value, participant: Value, rank: String? = nil) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let url = root.appendingPathComponent("ChannelAdminUI/Sources/ChannelAdminUI/Loom/channel.admin.loom")
+        let url = root.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.admin.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("channelAdmin.info") { _, _, update in update(info); return {} }
         libraries.implementSource("peers.get") { args, _, update in
@@ -56,25 +58,30 @@ final class ChannelAdminFlowTests: XCTestCase {
             }
             return {}
         }
-        for name in ["update", "addMember", "joinRequests", "addGroupAdmin", "removeGroupAdmin", "upgrade", "checkTransfer", "upgradeForTransfer", "twoStep", "inactiveChannels"] {
+        for name in ["update", "addMember", "joinRequests", "addGroupAdmin", "removeGroupAdmin", "upgrade", "upgradeForTransfer", "twoStep"] {
             libraries.implementAction("channelAdmin.\(name)") { args, _ in
-                calls.actions.append(([name] + args.map { $0.text }).joined(separator: " "))
-                if name == "update" || name == "upgrade" { calls.updates.append(args) }
+                let rest = name == "twoStep" ? args : name == "upgradeForTransfer" ? Array(args.dropFirst()) : Array(args.dropFirst(2))
+                calls.actions.append(([name] + rest.map { $0.text }).joined(separator: " "))
+                if name == "update" || name == "upgrade" { calls.updates.append(rest) }
             }
         }
-        libraries.implementAction("channelAdmin.transfer") { args, _ in calls.transfers.append(args) }
-        libraries.implementAction("ui.confirm") { args, _ in calls.confirms.append(args) }
-        libraries.implementAction("ui.choose") { args, _ in calls.chooses.append(args) }
-        libraries.implementAction("ui.info") { args, _ in calls.infos.append(args[0].text) }
-        libraries.implementAction("ui.toast") { args, _ in calls.toasts.append(args[0].text) }
-        libraries.implementAction("ui.done") { _, _ in calls.done += 1 }
+        libraries.implementAction("ui.open") { args, _ in if args.first?.text == "channel.inactive" { calls.actions.append("inactiveChannels") } }
+        libraries.implementAsync("channelAdmin.checkTransfer") { args, call in
+            calls.actions.append("checkTransfer")
+            calls.progress = call
+            call.onCancel { calls.actions.append("checkTransfer:cancelled") }
+        }
+        libraries.implementAction("channelAdmin.transfer") { args, _ in calls.transfers.append([args[2], args[5]]) }
+        libraries.implementAction("ui.confirm") { a, _ in calls.confirms.append(a) }; libraries.implementAction("ui.choose") { a, _ in calls.chooses.append(a) }
+        libraries.implementAction("ui.info") { a, _ in calls.infos.append(a[0].text) }; libraries.implementAction("ui.toast") { a, _ in calls.toasts.append(a[0].text) }
+        libraries.implementAction("ui.done") { _, _ in calls.done += 1 }; libraries.implementAction("ui.success") { a, _ in calls.successes.append(a.first ?? .null) }
         let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
         let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
         let document = try Document(data: binary)
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.admins.rights"))
         let rankValue: Value = rank.map { .string($0) } ?? .null
-        let runtime = LoomRuntime(document: document, initialState: ["participant": participant, "rank": rankValue, "initialRank": rankValue, "rankText": .string(rank ?? "")], libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, initialState: ["peerId": "10", "adminId": "77", "participant": participant, "rank": rankValue, "initialRank": rankValue, "rankText": .string(rank ?? "")], libraries: libraries, trust: .app)
         runtime.activateSources()
         return runtime
     }
@@ -93,12 +100,17 @@ final class ChannelAdminFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(element.style.onTap, id), on: element)
     }
 
+    private func pump(_ runtime: LoomRuntime) {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        _ = runtime.flush()
+    }
+
     private func set(_ value: Value?) -> Set<String> { Set((value?.asList ?? []).map(\.text)) }
 
     func testBroadcastCreatorEditsRightsAndSaves() throws {
         let calls = Calls()
         let runtime = try screen(calls, info: info(kind: "broadcast", creator: true), participant: participant("member", rights: ["changeInfo", "postMessages", "inviteUsers"]))
-        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(true)]))
+        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(true), "loading": .bool(false)]))
         XCTAssertNotNil(row(runtime, "admin"))
         XCTAssertNil(row(runtime, "rank"))
         for id in ["changeInfo", "messages", "stories", "manageDirect", "inviteUsers", "manageCalls", "manageWelcomeMessages", "addAdmins", "dismiss"] {
@@ -146,8 +158,15 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.confirms[0][0], .string("transferConfirmed"))
         XCTAssertEqual(calls.confirms[0][1], .string("Channel.Admin.TransferOwnership.Confirm.Channel.Title"))
         runtime.handle("transferConfirmed")
-        XCTAssertEqual(calls.actions.last, "checkTransfer transferChecked")
-        runtime.handle("transferChecked", [.string("requestPassword")])
+        XCTAssertEqual(calls.actions.last, "checkTransfer")
+        calls.progress?.fail(.string("cancelled"))
+        pump(runtime)
+        XCTAssertTrue(calls.transfers.isEmpty)
+        XCTAssertTrue(calls.chooses.isEmpty)
+        pump(runtime)
+        runtime.handle("transferConfirmed")
+        calls.progress?.fail(.string("requestPassword"))
+        pump(runtime)
         XCTAssertEqual(calls.transfers.count, 1)
         XCTAssertEqual(calls.transfers[0][0], .string("transferred"))
         if case let .record(errors) = calls.transfers[0][1] {
@@ -156,6 +175,10 @@ final class ChannelAdminFlowTests: XCTestCase {
         } else {
             XCTFail("errors")
         }
+        runtime.handle("transferred")
+        XCTAssertEqual(calls.successes, [.int(2)], "a finished transfer shows the success check for 2 s")
+        XCTAssertEqual(calls.done, 1)
+        calls.done = 0
         runtime.handle("transferChecked", [.string("twoStepAuthMissing")])
         XCTAssertEqual(calls.chooses.count, 1)
         XCTAssertEqual(calls.chooses[0], [.string("transferChoice"), .string("Channel.TransferOwner.Error.Text"), .string("Channel.TransferOwner.Error.Enable2FA"), .string("Channel.TransferOwner.Error.Title")])
@@ -172,10 +195,98 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.done, 2)
     }
 
+    func testTransferWaitsOnItsRowThroughTheAutomaticStepsAndGivesItBackWhenAsked() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, info: info(kind: "group", creator: true), participant: participant("member", rights: groupMask))
+        try tap(runtime, "addAdmins")
+        try tap(runtime, "transfer")
+        runtime.handle("transferConfirmed")
+        pump(runtime)
+        XCTAssertEqual(runtime.value(of: "busy"), .string("transfer"))
+        let row = try XCTUnwrap(self.row(runtime, "transfer"))
+        XCTAssertTrue(row.style.busy)
+        XCTAssertFalse(row.style.disabled)
+        try tap(runtime, "transfer")
+        runtime.handle("transferConfirmed")
+        runtime.handle("primary")
+        try tap(runtime, "dismiss")
+        pump(runtime)
+        XCTAssertEqual(calls.confirms.count, 1)
+        XCTAssertEqual(calls.actions, ["checkTransfer"])
+        XCTAssertTrue(calls.updates.isEmpty)
+
+        calls.progress?.fail(.string("requestPassword"))
+        pump(runtime)
+        XCTAssertEqual(calls.actions.last, "upgradeForTransfer transferUpgraded")
+        XCTAssertEqual(runtime.value(of: "busy"), .string("transfer"))
+        XCTAssertTrue(try XCTUnwrap(self.row(runtime, "transfer")).style.busy)
+        XCTAssertTrue(calls.transfers.isEmpty)
+        runtime.handle("transferUpgraded", [.string("")])
+        _ = runtime.flush()
+        XCTAssertEqual(runtime.value(of: "busy"), .string(""))
+        XCTAssertFalse(try XCTUnwrap(self.row(runtime, "transfer")).style.busy)
+        XCTAssertEqual(calls.transfers.count, 1)
+
+        runtime.handle("transferConfirmed")
+        calls.progress?.fail(.string("adminsTooMuch"))
+        pump(runtime)
+        XCTAssertEqual(runtime.value(of: "busy"), .string(""))
+        XCTAssertEqual(calls.chooses.last?[1], .string("Group.TransferOwner.ErrorAdminsTooMuch"))
+
+        runtime.handle("transferConfirmed")
+        calls.progress?.fail(.string("requestPassword"))
+        pump(runtime)
+        XCTAssertEqual(runtime.value(of: "busy"), .string("transfer"))
+        runtime.handle("transferUpgraded", [.string("convert.generic")])
+        _ = runtime.flush()
+        XCTAssertEqual(runtime.value(of: "busy"), .string(""))
+        XCTAssertEqual(calls.infos.last, "UnknownError")
+
+        calls.actions = []
+        runtime.handle("transferConfirmed")
+        pump(runtime)
+        runtime.cancelPendingAwaits()
+        pump(runtime)
+        XCTAssertEqual(calls.actions, ["checkTransfer", "checkTransfer:cancelled"])
+        XCTAssertTrue(calls.transfers.count == 1)
+    }
+
+    private func loading(_ runtime: LoomRuntime) -> Value? {
+        if case let .record(fields)? = runtime.value(of: "button") { return fields["loading"] }
+        return nil
+    }
+
+    func testSaveWaitsInTheDoneButtonUntilItsReplyAndGivesItBackOnFailure() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, info: info(kind: "group", creator: true), participant: participant("none", admin: false))
+        try tap(runtime, "banUsers")
+        runtime.handle("primary")
+        _ = runtime.flush()
+        XCTAssertTrue(calls.actions.last?.hasPrefix("upgrade saved") == true)
+        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(true), "loading": .bool(true)]))
+        runtime.handle("primary")
+        runtime.handle("open", [.string("transfer")])
+        try tap(runtime, "dismiss")
+        XCTAssertEqual(calls.actions.filter { $0.hasPrefix("upgrade") }.count, 1)
+        XCTAssertEqual(calls.updates.count, 1)
+        XCTAssertTrue(calls.confirms.isEmpty)
+        runtime.handle("saved", [.string("convert.generic")])
+        _ = runtime.flush()
+        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(true), "loading": .bool(false)]))
+        XCTAssertEqual(calls.infos, ["UnknownError"])
+        runtime.handle("primary")
+        _ = runtime.flush()
+        XCTAssertEqual(loading(runtime), .bool(true))
+        runtime.handle("saved", [.string("")])
+        _ = runtime.flush()
+        XCTAssertEqual(calls.done, 1)
+        XCTAssertEqual(loading(runtime), .bool(true))
+    }
+
     func testSupergroupRankViewOnlyAndCreator() throws {
         let calls = Calls()
         let runtime = try screen(calls, info: info(kind: "supergroup", creator: false, mine: ["changeInfo", "addAdmins"], canAddAdmins: true), participant: participant("member", rights: ["changeInfo"], editable: false), rank: "Boss")
-        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(false)]))
+        XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Navigation.Done"), "enabled": .bool(false), "loading": .bool(false)]))
         XCTAssertNil(row(runtime, "rank"))
         XCTAssertNil(row(runtime, "dismiss"))
         for id in ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "stories", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"] {
@@ -262,5 +373,41 @@ final class ChannelAdminFlowTests: XCTestCase {
         runtime.handle("primary")
         XCTAssertEqual(calls.actions.last, "joinRequests saved true")
         XCTAssertNil(row(try screen(Calls(), info: info(kind: "broadcast", creator: true, bot: true, guardBot: true), participant: participant("member", rights: ["changeInfo"])), "joinRequests"))
+    }
+
+    func testStaysUnloadedWhenEmptyPeerQueryResolvesBeforeAdminInfo() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { root.deleteLastPathComponent() }
+        let url = root.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.admin.loom")
+        let libraries = LoomTelegramLibraries.registry()
+        var publishInfo: ((Value) -> Void)?
+        libraries.implementSource("channelAdmin.info") { _, _, update in
+            publishInfo = update
+            return {}
+        }
+        libraries.implementSource("peers.get") { args, _, update in
+            if case let .list(ids)? = args.first, !ids.isEmpty {
+                update(.list([.record(["id": .string("77"), "avatar": .string("peer:77"), "title": .string("Alex"), "status": .string("online"), "statusColor": .string("accent")])]))
+            } else {
+                update(.list([]))
+            }
+            return {}
+        }
+        for name in ["update", "addMember", "joinRequests", "addGroupAdmin", "removeGroupAdmin", "upgrade", "upgradeForTransfer", "twoStep", "transfer"] {
+            libraries.implementAction("channelAdmin.\(name)") { _, _ in }
+        }
+        for name in ["confirm", "choose", "info", "toast", "done", "open"] {
+            libraries.implementAction("ui.\(name)") { _, _ in }
+        }
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
+        let document = try Document(data: binary)
+        let runtime = LoomRuntime(document: document, initialState: ["peerId": "10", "adminId": "77", "participant": participant("member", rights: ["changeInfo"])], libraries: libraries, trust: .app)
+        runtime.activateSources()
+        _ = runtime.flush()
+        XCTAssertEqual(runtime.value(of: "loaded"), .bool(false))
+        publishInfo?(info(kind: "broadcast", creator: true))
+        _ = runtime.flush()
+        XCTAssertEqual(runtime.value(of: "loaded"), .bool(true))
     }
 }

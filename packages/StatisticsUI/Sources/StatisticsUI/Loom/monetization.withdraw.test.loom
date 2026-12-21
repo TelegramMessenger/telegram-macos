@@ -1,0 +1,20 @@
+test "withdraw closes the sheet with the amount for the monetization screen" {
+    scenario("filled")
+    tap("withdraw")
+    expectCall("ui.done", args: [25000], count: 1)
+}
+
+test "an amount above the balance shakes and stays open" {
+    handle("input", args: ["90000"])
+    expect(state("amountText") == "50000")
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "below the minimum the limit line replaces the button" {
+    handle("input", args: ["500"])
+    expect(element("limit").exists)
+    expect(!element("withdraw").exists)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}

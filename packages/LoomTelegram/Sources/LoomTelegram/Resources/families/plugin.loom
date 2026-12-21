@@ -1,0 +1,111 @@
+let pluginBadgeMetrics = [
+    "floating": ["icon": 18, "corner": 5, "initial": 11, "dot": 8, "ring": 12, "shift": 5, "radius": 16],
+    "page": ["icon": 16, "corner": 4, "initial": 10, "dot": 7, "ring": 11, "shift": 4, "radius": 12],
+    "bar": ["icon": 18, "corner": 5, "initial": 11, "dot": 8, "ring": 12, "shift": 5, "radius": 8]
+]
+component PluginBadge(name, icon = "", text = "", update = false, kind = "page") {
+    let m = pluginBadgeMetrics[kind] ?? pluginBadgeMetrics.page
+    HStack(spacing: 6, alignment: .center) {
+        ZStack(alignment: .topTrailing) {
+            if icon != "" {
+                Image(icon).frame(width: m.icon, height: m.icon).cornerRadius(m.corner).accessibility(role: "none").id("badge-icon")
+            } else {
+                ZStack {
+                    Text(upper(substring(name, 0, 1))).font(size: m.initial, weight: .bold).color("#FF9500").id("badge-initial")
+                }.frame(width: m.icon, height: m.icon).background("#ffffff").cornerRadius(m.corner).accessibility(role: "none").id("badge-icon")
+            }
+            if update {
+                ZStack {
+                    Rect().frame(width: m.dot, height: m.dot).background(.accent).cornerRadius(m.dot / 2)
+                }.frame(width: m.ring, height: m.ring).background("#ffffff").cornerRadius(m.ring / 2).offset(x: m.shift, y: -m.shift)
+                    .accessibility(role: "none").id("badge-update")
+            }
+        }.frame(width: m.icon, height: m.icon)
+        if text != "" {
+            Text(text).font(size: 12, weight: .semibold).color("#ffffff").lineLimit(1).id("badge-text")
+        }
+    }.padding(h: kind == "floating" ? (text == "" ? 7 : 10) : 8, v: kind == "floating" ? 0 : 4).frame(height: kind == "floating" ? 32 : nil).background("#FF9500").cornerRadius(m.radius)
+}
+let pluginTileMetrics = [
+    "row": ["size": 42, "radius": 10, "tint": 0.14, "symbol": 0],
+    "result": ["size": 36, "radius": 10, "tint": 0.12, "symbol": 18],
+    "install": ["size": 56, "radius": 13, "tint": 0.14, "symbol": 0],
+    "hero": ["size": 58, "radius": 16, "tint": 0.12, "symbol": 26]
+]
+component PluginTile(icon = "", initial = "", kind = "row") {
+    let m = pluginTileMetrics[kind] ?? pluginTileMetrics.row
+    if kind == "install" && icon != "" {
+        Picture(name: icon).frame(width: m.size, height: m.size).cornerRadius(m.radius, curve: "continuous").clip().padding(bottom: 8)
+    } else {
+        ZStack(alignment: .center) {
+            if icon != "" {
+                Picture(name: icon).frame(width: m.size, height: m.size).cornerRadius(m.radius, curve: "continuous").clip()
+            } else {
+                ZStack(alignment: .center) {
+                    if kind == "result" {
+                        SymbolIcon(name: "puzzlepiece.extension.fill", ink: "accent", size: m.symbol, weight: "medium").frame(width: 20, height: 20)
+                    } else if m.symbol > 0 {
+                        SymbolIcon(name: "puzzlepiece.extension.fill", ink: "accent", size: m.symbol, weight: "medium")
+                    } else {
+                        Label(text: initial, role: "monogram", tone: "accent")
+                    }
+                }.frame(width: m.size, height: m.size).background(color(.accent, m.tint)).cornerRadius(m.radius, curve: "continuous")
+            }
+        }
+    }
+}
+component PluginTag(text, kind = "plain") {
+    if kind == "modified" {
+        Label(text: text, role: "smallBold", tone: "accent").lineLimit(1)
+            .padding(h: 6, v: 2).background(color(.accent, 0.14)).cornerRadius(5, curve: "continuous")
+    } else {
+        Text(text).font(size: 9, weight: .semibold).lineLimit(1).color(.accent)
+            .padding(h: 4, v: 2).fillWidth().background(.background).cornerRadius(4)
+    }
+}
+component PluginFloatingButton(symbol) {
+    ZStack(alignment: .center) {
+        Image(symbol).frame(width: 14, height: 14).color(.text).accessibility(role: "none")
+    }.frame(width: 32, height: 32).glass(radius: 16, interactive: true).cornerRadius(16)
+}
+component PluginBarButton(title) {
+    Button(title).font(size: 12, weight: .semibold).lineLimit(1).padding(h: 6)
+}
+component PluginRiskDot(severe = false) {
+    Rect().background(severe ? "red" : "secondary").frame(width: 6, height: 6).cornerRadius(3)
+}
+component PluginMonogram(text, size = 32) {
+    ZStack(alignment: .center) {
+        Text(text).font(size: 14, weight: .semibold).color("#FFFFFF")
+    }.frame(width: size, height: size).background(.accent).cornerRadius(size / 2).clip()
+}
+component PluginSendButton(size = 32) {
+    Button {
+        Text("↑").font(size: size - 14, weight: .bold).color("#FFFFFF").offset(x: 0, y: -1).accessibility(role: "none")
+    }.frame(width: size, height: size).background(.accent).cornerRadius(size / 2).clip()
+}
+component PluginComposerField(kind = "field") {
+    if kind == "chip" {
+        ZStack { content }.background(.secondaryBackground).cornerRadius(10)
+    } else if kind == "backdrop" {
+        Rect().background(.background).cornerRadius(6)
+    } else if kind == "glass" {
+        ZStack(alignment: .leading) { content }.glass(radius: 999)
+    } else {
+        ZStack { content }.background(.secondaryBackground).cornerRadius(20)
+    }
+}
+component PluginPrompt(text, size = 13, mono = false, muted = false) {
+    if mono {
+        Text(text).font(size: size, weight: .semibold).monospaced().color(muted ? "secondary" : "accent")
+    } else {
+        Text(text).font(size: size, weight: .semibold).color(muted ? "secondary" : "accent")
+    }
+}
+component PluginDragBand() {
+    ZStack(alignment: .top) {
+        ZStack {}.fillWidth().frame(height: 10).id("panelStrip")
+        Rect().frame(width: 36, height: 4).background(color(.secondary, 0.45)).cornerRadius(2)
+            .margin(top: 4).accessibility(role: "none").id("panelHandle")
+    }.fillWidth().frame(height: 52).hitThrough().id("panelBand")
+}

@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation
 import CoreText
-import IdentifiedEquatable
+import Strings
 
 public struct InstantPageCodeHighlightKey: ValueEquatable, Hashable {
     public let code: String
@@ -36,9 +36,7 @@ public final class InstantPageCodeHighlight {
 
     private static let queue = DispatchQueue(label: "TelegramCodeHighlightPresentation", qos: .userInitiated)
     public let key: InstantPageCodeHighlightKey
-    private let string: NSAttributedString
-    private let ranges: [NSRange]
-    private let lookup: () -> NSAttributedString?
+    private let lookup: () -> [CTLine]?
     private let retryDelays: [TimeInterval]
     private let lock = NSLock()
     private var complete: Bool
@@ -50,14 +48,12 @@ public final class InstantPageCodeHighlight {
     private var observers: [ObjectIdentifier: Observer] = [:]
     private var coloredLines: [CTLine]?
 
-    public convenience init(key: InstantPageCodeHighlightKey, string: NSAttributedString, ranges: [NSRange], complete: Bool, lookup: @escaping () -> NSAttributedString?) {
-        self.init(key: key, string: string, ranges: ranges, complete: complete, retryDelays: [1, 2, 4, 8], lookup: lookup)
+    public convenience init(key: InstantPageCodeHighlightKey, ready: @escaping () -> Bool) {
+        self.init(key: key, complete: false, lookup: { ready() ? [] : nil })
     }
 
-    init(key: InstantPageCodeHighlightKey, string: NSAttributedString, ranges: [NSRange], complete: Bool, retryDelays: [TimeInterval], lookup: @escaping () -> NSAttributedString?) {
+    init(key: InstantPageCodeHighlightKey, complete: Bool, retryDelays: [TimeInterval] = [1, 2, 4, 8], lookup: @escaping () -> [CTLine]?) {
         self.key = key
-        self.string = string.copy() as! NSAttributedString
-        self.ranges = ranges
         self.complete = complete
         self.retryDelays = retryDelays
         self.lookup = lookup
@@ -124,13 +120,7 @@ public final class InstantPageCodeHighlight {
             guard let self else {
                 return
             }
-            var lines: [CTLine]?
-            if let highlighted = self.lookup(), highlighted.string == self.string.string {
-                let colored = self.string.mutableCopy() as! NSMutableAttributedString
-                applyHighlightedCode(highlighted, to: colored, offset: 0)
-                let typesetter = CTTypesetterCreateWithAttributedString(colored)
-                lines = self.ranges.map { CTTypesetterCreateLineWithOffset(typesetter, CFRange(location: $0.location, length: $0.length), 100.0) }
-            }
+            let lines = self.lookup()
             DispatchQueue.main.async { [weak self] in
                 self?.finish(lines: lines)
             }

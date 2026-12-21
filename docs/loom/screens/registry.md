@@ -4,7 +4,7 @@ A Loom screen is its `.loom` document plus its library. You no longer write a Sw
 
 | Registry | Lives in | Replaces |
 |---|---|---|
-| `LoomScreenRegistry` + `LoomScreens.open/controller/modal` | `InputDataUI/LoomScreenRegistry.swift` | `public func XController(context, …) -> ViewController?` factories, `XEntryTag: ItemListItemTag` focus enums, `FeatureNavigationHooks.makeX` / `SettingsNavigationHooks.makeX` entries that only build a Loom screen |
+| `LoomScreenRegistry` + `LoomScreens.open/present/controller/modal` | `InputDataUI/LoomScreenRegistry.swift` | `public func XController(context, …) -> ViewController?` factories, `XEntryTag` focus enums, `FeatureNavigationHooks.makeX` / `SettingsNavigationHooks.makeX` entries that only build a Loom screen |
 | `AppActions` + `AppAction<Input, Output>` | `TelegramContext/AppActions.swift` | per-feature `enum XHook { static var open: ((Context) -> Void)? }` closures installed from `Telegram-Mac/packages-integration/hooks/*Install.swift` |
 
 Reference migrations: `settings.privacy` (focus + hidden chats actions), `settings.blocked`, `sessions.websites` (cross-package, was `SettingsNavigationHooks.makeWebSessionsController`), `premium.lock` (modal, was `FeatureNavigationHooks.makePremiumLockModal`, opened from StarsUI and BoostUI).
@@ -18,9 +18,9 @@ LoomScreenRegistry.register("settings.privacy", bundle: .module, access: .app) {
 }
 
 // account-less screen, a template with placeholder names (feature.panel and FeaturePanel* do not exist); runs even when account == nil; arguments.context is optional
-LoomScreenRegistry.registerAccountless("feature.panel", bundle: .module) { arguments in
+LoomScreenRegistry.registerScreen("feature.panel", bundle: .module) { _, arguments in
     guard let request = arguments.native("request", as: FeaturePanelRequest.self) else { return nil }
-    return FeaturePanelLoomLibrary.make(request: request)
+    return LoomScreenConfiguration(libraries: FeaturePanelLoomLibrary.make(request: request))
 }
 
 // screen that also provides media, images, modal, meta, title, presentation, derived environment or post-create configure
@@ -33,13 +33,15 @@ LoomScreenRegistry.registerScreen("model.viewer", bundle: .module) { _, argument
 // account-backed screen that sets controller properties after creation (sectionControllers, sectionsBarFactory, analyticsContext, isEmbeddedPage, onDeinit, protection)
 LoomScreenRegistry.registerScreen("settings.selectcolor.parent", bundle: .module, requiresAccount: true) { _, arguments in
     guard let context = arguments.context, let peer = arguments.native("peer", as: Peer.self) else { return nil }
-    let parent = SelectColorParentLoomLibrary.make(context: context, peer: peer, callback: arguments.native("callback"))
+    let parent = SelectColorParentLoomLibrary.make(context: context, peer: peer)
     return LoomScreenConfiguration(
         libraries: parent.libraries,
         configure: { controller in
             guard let screen = controller as? LoomScreenController else { return }
             screen.sectionControllers = parent.controllers
-            screen.sectionsBarFactory = parent.bar
+            screen.sectionsBarFactory = {
+                $0.makeSectionsBar(source: .bundled(id: "settings.selectcolor.tabs", bundle: .module))
+            }
         }
     )
 }
@@ -48,14 +50,15 @@ LoomScreenRegistry.registerScreen("settings.selectcolor.parent", bundle: .module
 LoomScreens.open("settings.privacy", context: context, state: ["focus": .string("lockdown")])            // push or modal from meta
 LoomScreens.open("sessions.websites", context: context, presentation: .push, navigation: navigation)    // a specific navigation
 let controller = LoomScreens.controller("settings.blocked", context: context)                          // caller presents it
-let lock = LoomScreens.modal("premium.lock", context: context)                                          // ModalViewController?
+LoomScreens.present("premium.lock", context: context)
 let loading = LoomScreens.controller("auth.loading", environment: environment)                         // account == nil
-let viewer = LoomScreens.modal("model.viewer", environment: environment, native: ["request": request]) // ModalViewController? with account == nil
+let viewer: ModalPresentable? = LoomScreens.modal("model.viewer", environment: environment, native: ["request": request])
 ```
 
+- A controller that the caller places itself, such as a native slot in another document, loads its view on first access to `view`: call `loadViewIfNeeded()` before reading `loomView` or calling `handle`, or the hooks find no view and the first events are lost.
 - `state` is the screen's initial slot values. Typed arguments become state values: a focus tag becomes `"focus": .string(<element id>)`, an id becomes `.string`/`.int`, a flag `.bool`.
 - `native` is only for prefetched Swift values that can't be Loom values (an `AccountPrivacySettings` the caller already has, or an account-less screen's session/request/prompt). The library reads them with `arguments.native("key")` and must work without them when possible. Plugins and Loom can't pass them.
-- Account-less screens: `LoomScreenRegistry.register(_:bundle:access:makeLibraries:)` requires an `AccountContextProtocol` when `makeLibraries` is provided. Screens that open with `account == nil` (auth steps, alerts, proxy, passcode lock, private call chrome, video editors, model preview, wallet authorization, LaTeX formula, desktop capture strip, about) register with `registerAccountless(_:bundle:access:makeLibraries:)` (libraries only) or `registerScreen(_:bundle:access:requiresAccount:make:)` (returning `LoomScreenConfiguration?` when they also supply `media`, `images`, `mediaMeasure`, `layers`, `modal`, `meta`, `title`, `presentation`, derived `environment`, or `configure`). Inside either closure, `arguments.account` holds the raw `AnyObject?` and `arguments.context` casts it to `(any AccountContextProtocol)?`. Callers without an account use `LoomScreens.controller(_:environment:account:state:native:...)` or `LoomScreens.modal(_:environment:account:state:native:...)` (`account` defaults to `nil`).
+- For a screen that can open without an account, use `registerScreen` with its default `requiresAccount: false` and return a `LoomScreenConfiguration`. The closure can read the optional account from `arguments.context`. Swift callers can supply an environment to `LoomScreens.controller` or `LoomScreens.modal` and omit the account. The simpler `register` overload only invokes its library builder when an account context exists.
 - `presentation`: `.automatic` (the default) shows a modal-meta screen as a modal and pushes anything else onto `navigation ?? context.bindings.rootNavigation()`. `.push` and `.modal` refuse the other kind and return nil.
 - `access` (default `.app`): the lowest trust that may open the screen. `trust:` defaults to `.app` for Swift callers. A plugin or Dictator screen calls with its own trust, so app-only screens don't open from there. Register with `access: .user` only when a user plugin may open the screen.
 - From Loom: `ui.open("settings.privacy", ["focus": "lockdown"], "push")`. Its trust is the calling screen's trust. `ui.push` still pushes a page of the same bundle that shares the caller's libraries. Use `ui.open` for a registered screen with its own libraries.
@@ -86,7 +89,7 @@ Name keys `<feature>.<verb>`. Keys must be computed `static var` in a constraine
 ## Recipe: migrate one screen
 
 1. Find the factory: `grep -rn "func <Name>Controller\|LoomScreens.make(" packages/<Pkg>/Sources`. Read what it passes to `LoomScreens.make`: the source id, the libraries and their arguments, `state`, and `title`/`meta`/`media`/`images`/`modal`/`presentation` overrides.
-   - If it runs with `account == nil` and only needs `libraries`, register it with `registerAccountless`.
+   - If it runs with `account == nil` and only needs `libraries`, use `registerScreen` and return `LoomScreenConfiguration(libraries: libraries)`.
    - If it also supplies `media`, `images`, `mediaMeasure`, `layers`, `title`, `modal:`, `presentation:`, `meta` overrides, a derived `environment`, or post-create controller setup (`sectionControllers`, `sectionsBarFactory`, `analyticsContext`, `isEmbeddedPage`, `onDeinit`, screen protection), register it with `registerScreen` returning a `LoomScreenConfiguration` and move post-create setup into `configure`. Pass `requiresAccount: true` when the screen requires an `AccountContextProtocol`.
 2. Register it in `<Package>LoomScreens.register()`. Create that enum, and its call in `installLoomScreens()`, if the package has none yet. The `makeLibraries` or `make` closure replaces the old factory body. Map typed arguments to `arguments.state`/`arguments.native`.
 3. Turn the focus tag into a string. The tag's `rawValue` is already the element id the `.loom` reveals (`state focus = ""`, `ui.reveal(focus)`). Callers pass `"focus": .string("<rawValue>")`. Delete the `…EntryTag` enum once nothing else uses it (`grep -rn <Tag> packages Telegram-Mac TelegramShare tools`).
@@ -103,4 +106,4 @@ Batch size: 5–10 screens per commit, grouped by package. A screen whose factor
 
 ## Tests
 
-`packages/InputDataUI/Tests/InputDataUITests/LoomScreenRegistryTests.swift` covers state passing, push vs modal, trust (`.user`/`.untrusted` cannot open `.app` screens), account-less screen library execution and configuration (`registerAccountless`, `registerScreen`, `LoomScreens.modal(..., environment:)`), the `ui.open` declaration and typed `AppActions` keys. The flow tests of the migrated screens (`PrivacySecurityFlowTests` and others in `packages/LoomTelegram/Tests/LoomTelegramTests`) test the `.loom` itself and don't change.
+`packages/InputDataUI/Tests/InputDataUITests/LoomScreenRegistryTests.swift` covers state passing, push vs modal, trust (`.user`/`.untrusted` cannot open `.app` screens), account-less screen library execution and configuration (`registerScreen`, `LoomScreens.modal(..., environment:)`), the `ui.open` declaration and typed `AppActions` keys. The flow tests of the migrated screens (`PrivacySecurityFlowTests` and others in `packages/LoomTelegram/Tests/LoomTelegramTests`) test the `.loom` itself and don't change.

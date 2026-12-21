@@ -1,31 +1,20 @@
 import ChatListUI
 import Cocoa
-import TGUIKit
-import Postbox
-import TelegramCore
-import SwiftSignalKit
 import CallsUI
 import GroupCallScreenUI
-import ChatUI
-import ChatModeTypes
-import TelegramCallsCore
-import TelegramContext
-import TelegramUtils
-import TelegramMediaUtils
+import InAppSettings
+import OnDeviceSpeech
+import TelegramMedia
 import TelegramTheme
-import EntertainmentUI
-import AudioPlayerUI
-import DiceCache
-import PremiumStatusViews
-import Reactions
+import FeatureScreensUI
 import SceneEffects
-import SystemPermissions
+
 import InputTextView
+import InputView
+import LoomUI
 
 extension LoomRichInputControl: @retroactive GroupCallRichInput {
-    public func insertRichText(_ text: NSAttributedString) {
-        insert(text)
-    }
+    public func insertRichText(_ text: Updated_ChatTextInputState) { insert(text) }
 }
 
 extension DesktopCapturerWindow: @retroactive GroupCallDesktopCapturerPicker {
@@ -34,33 +23,18 @@ extension DesktopCapturerWindow: @retroactive GroupCallDesktopCapturerPicker {
         set { level = newValue }
     }
 
-    public func orderFrontPicker() {
-        orderFront(nil)
-    }
+    public func orderFrontPicker() { orderFront(nil) }
 
-    public func orderOutPicker() {
-        orderOut(nil)
-    }
+    public func orderOutPicker() { orderOut(nil) }
 }
 
 extension GroupCallContext {
-    var navigationLoomBinding: CallNavigationLoomView.Binding {
-        let state = navigationHeaderState |> map { model in
-            CallNavigationLoomView.State(
-                title: model.title,
-                status: model.status,
-                isMuted: model.isMuted,
-                isSpeaking: model.isSpeaking,
-                isConnected: model.isConnected,
-                canUnmute: model.canUnmute
-            )
-        }
-        return CallNavigationLoomView.Binding(
-            state: state,
+    var navigationLoomBinding: CallNavigationLoomContent.Binding {
+        CallNavigationLoomContent.Binding(
+            facts: navigationHeaderFacts,
             audioLevel: navigationHeaderAudioLevel,
             canBeRemoved: call.canBeRemoved,
             isFlat: call.sharedContext.isLite(.blur),
-            endLabel: { GroupCallContext.navigationEndCallLabel() },
             open: { [weak self] in self?.present() },
             mute: { [weak self] in self?.call.toggleIsMuted() },
             leave: { [weak self] in self?.leave() }
@@ -80,78 +54,78 @@ func installGroupCallScreenUIHooks() {
         sharedContext.concrete.showGroupCall(with: context)
     }, makeVolumeMenuItem: { volume, didUpdateValue in
         return SliderContextMenuItem(volume: volume, didUpdateValue)
-    }, generateFakeIconReversed: { foregroundColor, backgroundColor in
-        return generateFakeIconReversed(foregroundColor: foregroundColor, backgroundColor: backgroundColor)
-    }, generateScamIconReversed: { foregroundColor, backgroundColor in
-        return generateScamIconReversed(foregroundColor: foregroundColor, backgroundColor: backgroundColor)
-    }, reactionsListWidth: { count, maxCount, allowToAll in
-        return ContextAddReactionsListView.width(for: count, maxCount: maxCount, allowToAll: allowToAll)
     }, groupCallContext: { sharedContext in
         return sharedContext.concrete.groupCallContext
     }, makeMessageEmojiPicker: { context, onSendEmoji, onSendAnimatedEmoji in
-        let panel = EmojiesPanel()
-        guard let controller = EmojiesController(context, panel: panel, presentation: TelegramThemeHooks.shared.darkAppearance()) else { return nil }
-        let interactions = EntertainmentInteractions(.emoji, peerId: context.peerId)
-        interactions.sendEmoji = { emoji, _ in
+        AppEmojiPicker(context, presentation: TelegramThemeHooks.shared.darkAppearance(), sendEmoji: { emoji, _ in
             onSendEmoji(emoji)
-        }
-        interactions.sendAnimatedEmoji = { sticker, _, _, _, _ in
+        }, sendAnimatedEmoji: { sticker, _, _, _, _ in
             onSendAnimatedEmoji(sticker.file._parse())
-        }
-        guard let chatInteraction = AppActions.perform(.entertainmentMakeChatInteraction, context, context.peerId) else { return nil }
-        panel.update(with: interactions, chatInteraction: chatInteraction)
-        return controller
+        })?.controller
     })
-    hooks.emojiesReactions = { context, limit in
-        context.diceCache.emojies_reactions(limit)
+    hooks.callRoom = { context, session in
+        guard let context = context as? AccountContext else { return nil }
+        return context.loomAppData.callRoom(peer: session.data.call.peerId, state: { [weak session] count, update in
+            session?.subscribe(messages: count, update: update) ?? {}
+        }, levels: { [weak session] update in session?.subscribeLevels(update) ?? {} },
+        connection: { [weak session] update in session?.subscribeConnection(update) ?? {} },
+        perform: { [weak session] name, args in session?.perform(name, args) }, ban: { [weak session] peer, member in
+            session?.ban(peer, member)
+        })
     }
-    hooks.availableReactionsState = { context in
-        context.reactions.stateValue
+    hooks.settingsSession = { context, input in
+        guard let context = context as? AccountContext else { return nil }
+        let call = input.call
+        let manager = call.sharedContext.accountManager
+        return context.loomAppData.activeCall(peerId: call.peerId, creator: call.peer?.groupAccess.isCreator == true, settings: input.settings, captions: input.captionState, edit: { [weak input] edit in
+            guard let input else { return }
+            switch edit {
+            case let .title(title, force): call.updateTitle(title, force: force)
+            case let .identity(id): call.reconnect(as: id)
+            case let .comments(enabled): call.updateMessagesEnabled(isEnabled: enabled)
+            case let .record(on, title, orientation): call.setShouldBeRecording(on, title: on ? title : nil, videoOrientation: on ? orientation : nil)
+            case let .mute(muted): call.updateDefaultParticipantsAreMuted(isMuted: muted)
+            case let .input(value):
+                let mode: VoiceChatInputMode = value == "always" ? .always : value == "pushToTalk" ? .pushToTalk : .none
+                _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedMode(mode) }.start()
+            case let .noise(enabled):
+                _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedNoiseSuppression(enabled) }.start()
+            case let .captions(enabled): input.captions?.setEnabled(enabled)
+            case .resetLink: call.resetListenerLink()
+            }
+        }, end: { call.sharedContext.endGroupCall(terminate: true) })
     }
-    hooks.playCustomReactionEffect = { view, frame, context, fileId in
-        let effect = CustomReactionEffectView(frame: frame, context: context, fileId: fileId)
-        effect.isEventLess = true
-        effect.triggerOnFinish = { [weak effect] in effect?.removeFromSuperview() }
-        view.addSubview(effect)
-    }
-    hooks.hasPremiumStatusControl = { peer, left in
-        PremiumStatusControl.hasControl(peer, left: left)
-    }
-    hooks.premiumStatusControlSize = { peer, isBig, left in
-        PremiumStatusControl.controlSize(peer, isBig, left: left)
-    }
-    hooks.requestMicrophonePermission = {
-        requestMicrophonePermission()
-    }
-    hooks.openMicrophoneSystemSettings = {
-        openSystemSettings(.microphone)
-    }
-    hooks.makeCallLevelBarImage = { color in
-        CallSettingsLoom.levelBar(color)
+    hooks.emojiesReactions = { context, limit in context.diceCache.emojies_reactions(limit) }
+    hooks.makeCustomReactionEffect = { context, fileId, size in
+        CustomReactionEffect(frame: NSRect(origin: .zero, size: size), context: context, fileId: fileId).map(CustomReactionOverlay.init)
     }
     hooks.makeNewVoiceChatConfirmation = { context, newPeerId in
         makeNewCallConfirmation(accountContext: context, newPeerId: newPeerId, newCallType: .voiceChat)
     }
-    hooks.makeDisplayAsCreateController = { context, peerId, list, completion, canBeScheduled, isCreator in
-        GroupCallDisplayAsController(context: context, mode: .create, peerId: peerId, list: list, completion: completion, canBeScheduled: canBeScheduled, isCreator: isCreator)
-    }
     hooks.selectGroupCallJoiner = { context, peerId, completion, canBeScheduled in
-        selectGroupCallJoiner(context: context, peerId: peerId, completion: completion, canBeScheduled: canBeScheduled)
+        selectGroupCallJoiner(context: context, peerId: peerId, completion: completion, canBeScheduled: canBeScheduled, waiting: ambientInlineWait(context.window, bound: true))
     }
-    hooks.applyGroupCallResult = { sharedContext, callContext in
-        applyGroupCallResult(sharedContext, callContext)
-    }
-    hooks.isCallActionBlockedByPasscodeLock = { window in
-        callActionBlockedByPasscodeLock(window)
-    }
-    hooks.presentDesktopCapturerWindow = { mode, select, devices, microIsOff, context in
-        presentDesktopCapturerWindow(mode: mode, select: select, devices: devices, microIsOff: microIsOff, context: context)
-    }
-    hooks.makeAvatarMenuItem = { peer, context in
-        GroupCallAvatarMenuItem(peer, context: context)
-    }
-    hooks.findRichInput = { view, id in
-        LoomRichInputControl.find(in: view, id: id)
-    }
+    hooks.isCallActionBlockedByPasscodeLock = callActionBlockedByPasscodeLock
+    hooks.presentDesktopCapturerWindow = presentDesktopCapturerWindow
+    hooks.findRichInput = LoomRichInputControl.find
     GroupCallScreenUIHooks.install(hooks)
+}
+
+final class CustomReactionOverlay: LoomOverlayEffect {
+    let layer = CALayer()
+    private let effect: CustomReactionEffect
+
+    init(_ effect: CustomReactionEffect) { self.effect = effect }
+
+    deinit { effect.view.removeFromSuperview() }
+
+    func play(finished: @escaping () -> Void) {
+        guard let host = layer.superlayer?.superlayer?.delegate as AnyObject? as? LoomView else {
+            finished()
+            return
+        }
+        effect.triggerOnFinish = finished
+        effect.view.frame = layer.frame
+        host.addSubview(effect.view)
+    }
 }

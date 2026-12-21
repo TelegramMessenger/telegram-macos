@@ -1,0 +1,184 @@
+test "rows act through the wallet library" {
+    tap("show_phrase")
+    expectCall("navigate.showPhrase", count: 1)
+    tap("enable_backup")
+    expectCall("payments.enableBackup", count: 1)
+    tap("disable_backup")
+    expectCall("payments.disableBackup", count: 1)
+    tap("w1")
+    expectCall("navigate.openPrevious", args: ["w1"], count: 1)
+    tap("delete_wallet")
+    advance(1)
+    expectCall("ui.ask", count: 1)
+    expectCall("navigate.deleteWallet", count: 1)
+}
+
+test "a wallet without a phrase offers to enter it" {
+    scenario("enterPhrase")
+    expect(!element("show_phrase").exists)
+    tap("enter_phrase")
+    expectCall("navigate.enterPhrase", count: 1)
+}
+
+test "an unreadable wallet shows only the delete row" {
+    scenario("failed")
+    expect(!element("enter_phrase").exists)
+    expect(!element("enable_backup").exists)
+    expect(element("delete_wallet").exists)
+}
+
+test "a waiting backup row keeps its look and ignores taps until the wallet answers" {
+    scenario("pendingEnable")
+    expect(element("enable_backup").exists)
+    tap("enable_backup")
+    tap("show_phrase")
+    tap("delete_wallet")
+    expectCall("payments.enableBackup", count: 0)
+    expectCall("navigate.showPhrase", count: 0)
+    expectCall("ui.ask", count: 0)
+}
+
+test "a waiting previous wallet row ignores a second tap" {
+    scenario("pendingPrevious")
+    tap("w1")
+    expectCall("navigate.openPrevious", count: 0)
+}
+
+test "the last used day reads today, yesterday or a date in the app's language" {
+    expect(lastUsedText(1700010000, 1700010000, "en_GB") == "today")
+    expect(lastUsedText(1699923600, 1700010000, "en_GB") == "yesterday")
+    expect(lastUsedText(1699837200, 1700010000, "en_GB") == formatDate(1699837200, "d MMM yyyy", "en_GB"))
+    expect(lastUsedText(1700096400, 1700010000, "en_GB") == formatDate(1700096400, "d MMM yyyy", "en_GB"))
+    expect(lastUsedText(1710504000, 1800000000, "en_GB") == "15 Mar 2024")
+}
+
+test "the network fee shows its fiat value, or that it is under a cent" {
+    expect(feeText(["required": 1230000000, "unitsPerGram": 3, "currencySymbol": "$"]) == "1.23 Grams" + " (~$3.69)")
+    expect(feeText(["required": 1234567, "unitsPerGram": 3, "currencySymbol": "$"]) == "0.00123 Grams" + " (<$0.01)")
+    expect(feeText(["required": 1000000000, "unitsPerGram": nil, "currencySymbol": "$"]) == "1 Gram")
+    expect(feeText(["required": 1000000000, "unitsPerGram": 0, "currencySymbol": "$"]) == "1 Gram")
+    expect(feeText(["required": 412000000000, "unitsPerGram": 3, "currencySymbol": "$"]) == "412 Grams" + " (~$1,236.00)")
+}
+
+test "a question from the backup flow is asked here and its answer goes back with its number" {
+    handle("question", args: [4, "disableBackup", ["updatesPhrase": true]])
+    advance(1)
+    expectCall("ui.ask", count: 1)
+    expectCall("app.walletAnswer", args: [4, true, false], count: 1)
+    expect(questionSpec("disableBackup", ["updatesPhrase": true]).checked && questionSpec("disableBackup", ["updatesPhrase": true]).option == "Update Secret Phrase")
+    expect(questionSpec("finishDisableBackup", ["updatesPhrase": true]).text == "Your distributed encrypted backup will be deleted. Your wallet will switch to the new secret phrase. This secret phrase will be the only way to recover this wallet.")
+    expect(questionSpec("finishDisableBackup", ["updatesPhrase": false]).text == "Your distributed encrypted backup will be deleted. Your secret phrase will be the only way to recover this wallet.")
+    expect(questionSpec("topUpFee", ["code": "insufficientBalance", "required": 1000000000]).cancel == "Not now")
+    expect(questionSpec("topUpFee", ["code": "insufficientBalance", "required": 1000000000]).title == "Not Enough Grams")
+    expect(questionSpec("topUpZeroBalance", [:]).text == "You need a non-zero balance to update your secret phrase.")
+    expect(questionSpec("enterPhraseForBackup", [:]).ok == "Proceed")
+}
+
+test "a failed backup change names its reason" {
+    expect(disableBackupMessage(["code": "proofInvalid"]).title == "Couldn’t Verify Wallet")
+    expect(disableBackupMessage(["code": "proofExpired"]).text == "The wallet verification request expired. Click Disable to try again.")
+    expect(disableBackupMessage(["code": "rotationPending"]).title == "Secret Phrase Update Pending")
+    expect(disableBackupMessage(["code": "keyRotationFailed"]).text == "The secret phrase change could not be completed. Check your wallet state and try again.")
+    expect(disableBackupMessage([:]).title == "Couldn’t Disable Backup")
+    expect(disableBackupMessage(["code": "twoStepMissing"]).title == "Two-Step Verification Required" && disableBackupMessage(["code": "sessionTooNew", "seconds": 120]).text == "For your security, try again in 2 minutes.")
+    handle("notice", args: ["backupEnabled"])
+    expectCall("ui.toast", count: 1)
+}
+
+test "addressGroups fixtures 1" {
+    expect(addressGroups("") == [])
+    expect(addressGroups("A") == ["A"])
+    expect(addressGroups("AB") == ["AB"])
+    expect(addressGroups("ABC") == ["ABC"])
+    expect(addressGroups("ABCD") == ["ABCD"])
+    expect(addressGroups("ABCDE") == ["ABCD", "E"])
+    expect(addressGroups("UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr") == ["UQBx", "Kd3p", "Vn2s", "J0Yh", "8fQm", "R4tL", "z6Wc", "E1aG", "9bNk", "XyPo", "TuSi", "DvFr"])
+    expect(addressGroups("0:1111111111111111111111111111111111111111111111111111111111111111") == ["0:11", "1111", "1111", "1111", "1111", "1111", "1111", "1111", "1111", "1111", "1111", "1111", "1111", "1111", "1111", "1111", "11"])
+    expect(addressGroups("") == [])
+    expect(addressGroups("h") == ["h"])
+    expect(addressGroups("xR") == ["xR"])
+    expect(addressGroups("RBT") == ["RBT"])
+    expect(addressGroups("tykg") == ["tykg"])
+    expect(addressGroups("rSkXf") == ["rSkX", "f"])
+    expect(addressGroups("g1S02C") == ["g1S0", "2C"])
+    expect(addressGroups("uUBFek:") == ["uUBF", "ek:"])
+    expect(addressGroups("3bC0H7b:") == ["3bC0", "H7b:"])
+    expect(addressGroups("bxkRqx_So") == ["bxkR", "qx_S", "o"])
+    expect(addressGroups("3dFHMZxV_w") == ["3dFH", "MZxV", "_w"])
+    expect(addressGroups("Q1vRap_pMAo") == ["Q1vR", "ap_p", "MAo"])
+    expect(addressGroups("u0CEcB:ecSgS") == ["u0CE", "cB:e", "cSgS"])
+    expect(addressGroups("_iuB1SD9KTtJo") == ["_iuB", "1SD9", "KTtJ", "o"])
+    expect(addressGroups("qA-XcKHXjfXbA4") == ["qA-X", "cKHX", "jfXb", "A4"])
+    expect(addressGroups("K_9iQFWTOAgMPw_") == ["K_9i", "QFWT", "OAgM", "Pw_"])
+    expect(addressGroups(":qXdhz7-7b4vfHUR") == [":qXd", "hz7-", "7b4v", "fHUR"])
+    expect(addressGroups("FsXHGujpey_oc0alm") == ["FsXH", "Gujp", "ey_o", "c0al", "m"])
+    expect(addressGroups("YTyCA7TGxNlxqKJ8AT") == ["YTyC", "A7TG", "xNlx", "qKJ8", "AT"])
+    expect(addressGroups("SOhMIoEi0PlizrNt1RZ") == ["SOhM", "IoEi", "0Pli", "zrNt", "1RZ"])
+    expect(addressGroups("LPrXGDskDRcIMGNG6O-c") == ["LPrX", "GDsk", "DRcI", "MGNG", "6O-c"])
+    expect(addressGroups("oZDsGIhh7fzZ3vwjFLVmW") == ["oZDs", "GIhh", "7fzZ", "3vwj", "FLVm", "W"])
+    expect(addressGroups("v5QlydIxNr-WopeClJycdQ") == ["v5Ql", "ydIx", "Nr-W", "opeC", "lJyc", "dQ"])
+    expect(addressGroups("1qqvOkX2bD0eUJvHmF1VGGe") == ["1qqv", "OkX2", "bD0e", "UJvH", "mF1V", "GGe"])
+    expect(addressGroups("oY0N1RcoPY2oAT2RS1Qd8wnN") == ["oY0N", "1Rco", "PY2o", "AT2R", "S1Qd", "8wnN"])
+    expect(addressGroups("AiAtcaJy-wrnhYdxkpX:RWryf") == ["AiAt", "caJy", "-wrn", "hYdx", "kpX:", "RWry", "f"])
+    expect(addressGroups("Y7VqKofdB0bTxpj509AIhwj1Vc") == ["Y7Vq", "Kofd", "B0bT", "xpj5", "09AI", "hwj1", "Vc"])
+    expect(addressGroups("RV1FNizqZ2WvvIz51BWuoDwLt-v") == ["RV1F", "Nizq", "Z2Wv", "vIz5", "1BWu", "oDwL", "t-v"])
+    expect(addressGroups("wXhUV4Rze:ejU9MyC5yuJWhK3RbK") == ["wXhU", "V4Rz", "e:ej", "U9My", "C5yu", "JWhK", "3RbK"])
+    expect(addressGroups("OOfXUav4er8I4IFR9ax_dnDhKnBKD") == ["OOfX", "Uav4", "er8I", "4IFR", "9ax_", "dnDh", "KnBK", "D"])
+    expect(addressGroups("baTayZa29hk9UJMpFc1u9D-aUEKcol") == ["baTa", "yZa2", "9hk9", "UJMp", "Fc1u", "9D-a", "UEKc", "ol"])
+    expect(addressGroups("aE0tY_9Xh55OngHzHmYrveDqtGm6jpK") == ["aE0t", "Y_9X", "h55O", "ngHz", "HmYr", "veDq", "tGm6", "jpK"])
+    expect(addressGroups("b5ztz4H1IuBJyiEMOP6WDtvhu:nyihgO") == ["b5zt", "z4H1", "IuBJ", "yiEM", "OP6W", "Dtvh", "u:ny", "ihgO"])
+    expect(addressGroups("h0ETU2i87c0Fg4BhcxNzuOvSgJvKjgsHF") == ["h0ET", "U2i8", "7c0F", "g4Bh", "cxNz", "uOvS", "gJvK", "jgsH", "F"])
+    expect(addressGroups("e6JpTLIlhRM5t:FSMErQ_e3HKgD:4JvpDi") == ["e6Jp", "TLIl", "hRM5", "t:FS", "MErQ", "_e3H", "KgD:", "4Jvp", "Di"])
+    expect(addressGroups("wLc6CWP27xpOwVWvSJp_4pA_a9yZ7BH21Fh") == ["wLc6", "CWP2", "7xpO", "wVWv", "SJp_", "4pA_", "a9yZ", "7BH2", "1Fh"])
+    expect(addressGroups("FuFZ5incxMIQuskcbFnAvzQnFXRylHI2C7F3") == ["FuFZ", "5inc", "xMIQ", "uskc", "bFnA", "vzQn", "FXRy", "lHI2", "C7F3"])
+    expect(addressGroups("GOca2DuXuxMYuf6Ayu4UBrCNxcSITDBjGsrvM") == ["GOca", "2DuX", "uxMY", "uf6A", "yu4U", "BrCN", "xcSI", "TDBj", "Gsrv", "M"])
+    expect(addressGroups("4owfSGwVrGlLW6Jf1LjrfOpT-78Y6mtcwei-Zd") == ["4owf", "SGwV", "rGlL", "W6Jf", "1Ljr", "fOpT", "-78Y", "6mtc", "wei-", "Zd"])
+    expect(addressGroups("4EGgAhNaet30p:G1cGXHFqCweToC6ht0oGWFaAt") == ["4EGg", "AhNa", "et30", "p:G1", "cGXH", "FqCw", "eToC", "6ht0", "oGWF", "aAt"])
+    expect(addressGroups("-1TjpmHdhP3IaNXyz2BpiXSbbmorsN:FdYrS4nfa") == ["-1Tj", "pmHd", "hP3I", "aNXy", "z2Bp", "iXSb", "bmor", "sN:F", "dYrS", "4nfa"])
+    expect(addressGroups("UDAYSg9yBBSFtewe6T-BlPdxulVbOL6KHNx222K0v") == ["UDAY", "Sg9y", "BBSF", "tewe", "6T-B", "lPdx", "ulVb", "OL6K", "HNx2", "22K0", "v"])
+}
+
+test "addressGroups fixtures 2" {
+    expect(addressGroups("r:m1dK6ZHwVWZRfxyT0B2IA9YKUxxZre8tKJYt_RCN") == ["r:m1", "dK6Z", "HwVW", "ZRfx", "yT0B", "2IA9", "YKUx", "xZre", "8tKJ", "Yt_R", "CN"])
+    expect(addressGroups("VYcKlQxYUWdauG7FZ3WS49SLvPdCPM-eirOMXuzs8T1") == ["VYcK", "lQxY", "UWda", "uG7F", "Z3WS", "49SL", "vPdC", "PM-e", "irOM", "Xuzs", "8T1"])
+    expect(addressGroups("ylMepTeCE5vm68O1ikkQ9imnIZ3kIcPK5ZCtR5aM77Hl") == ["ylMe", "pTeC", "E5vm", "68O1", "ikkQ", "9imn", "IZ3k", "IcPK", "5ZCt", "R5aM", "77Hl"])
+    expect(addressGroups("zm1roPtgTfU0guTayZoP2K8qGM0wWg:G2auRCuA2m6hwL") == ["zm1r", "oPtg", "TfU0", "guTa", "yZoP", "2K8q", "GM0w", "Wg:G", "2auR", "CuA2", "m6hw", "L"])
+    expect(addressGroups("PtsgPaKil12U77vT76x9FL5p:_I:4OJgqqk7Gz2V8R-bQG") == ["Ptsg", "PaKi", "l12U", "77vT", "76x9", "FL5p", ":_I:", "4OJg", "qqk7", "Gz2V", "8R-b", "QG"])
+    expect(addressGroups("XGQwWy8zSB:c4wT6QvYa3Gus8Gp317LB4ZxvkRu:T:oXjVa") == ["XGQw", "Wy8z", "SB:c", "4wT6", "QvYa", "3Gus", "8Gp3", "17LB", "4Zxv", "kRu:", "T:oX", "jVa"])
+    expect(addressGroups("oNyu4KYl9T9WfblaB_VURayyXev9i4gAP-c5y1:4qO8rkWU2") == ["oNyu", "4KYl", "9T9W", "fbla", "B_VU", "Rayy", "Xev9", "i4gA", "P-c5", "y1:4", "qO8r", "kWU2"])
+    expect(addressGroups("x1PHS7oasnaCoFhiGypB76qgTii9D1gsim2lYyJA9LI7hc77J") == ["x1PH", "S7oa", "snaC", "oFhi", "GypB", "76qg", "Tii9", "D1gs", "im2l", "YyJA", "9LI7", "hc77", "J"])
+    expect(addressGroups("O2YYPDAiJywLj0fdKdNk2F-VLo67VSaA9sdMA5eYF7COPgBRC-") == ["O2YY", "PDAi", "JywL", "j0fd", "KdNk", "2F-V", "Lo67", "VSaA", "9sdM", "A5eY", "F7CO", "PgBR", "C-"])
+    expect(addressGroups("N5D4E0XnbxFUU6pGwxwgnCtJwZhOt-3F6ydBSw65dwHSrsgPdHx") == ["N5D4", "E0Xn", "bxFU", "U6pG", "wxwg", "nCtJ", "wZhO", "t-3F", "6ydB", "Sw65", "dwHS", "rsgP", "dHx"])
+    expect(addressGroups("LoScS4BTz9vd3dFZlDbXDXPFoSBk8R6NUy14LaDJxbl-BA6VIxf6") == ["LoSc", "S4BT", "z9vd", "3dFZ", "lDbX", "DXPF", "oSBk", "8R6N", "Uy14", "LaDJ", "xbl-", "BA6V", "Ixf6"])
+    expect(addressGroups("n9P63eTR0pIUh-WLo4V0lzNcq1eMvy5fgdP82ZrxKJH_sqlbCFY4g") == ["n9P6", "3eTR", "0pIU", "h-WL", "o4V0", "lzNc", "q1eM", "vy5f", "gdP8", "2Zrx", "KJH_", "sqlb", "CFY4", "g"])
+    expect(addressGroups("wc7NlkeMRcFkvFE9jL9d3DUh2kHYe2gyuqQaMo1-j5-ZsfJ2xoyfLM") == ["wc7N", "lkeM", "RcFk", "vFE9", "jL9d", "3DUh", "2kHY", "e2gy", "uqQa", "Mo1-", "j5-Z", "sfJ2", "xoyf", "LM"])
+    expect(addressGroups("ciCp9LGgmPArHgqy4fpow9HsYpvQUN3pY7iS1Li9MSuwwKapz3:i_GK") == ["ciCp", "9LGg", "mPAr", "Hgqy", "4fpo", "w9Hs", "YpvQ", "UN3p", "Y7iS", "1Li9", "MSuw", "wKap", "z3:i", "_GK"])
+    expect(addressGroups("6tqfYR4rZQ2iFujClKADPIVaByz2KXAEGuCe6keSekp2vLy3qXucGeLZ") == ["6tqf", "YR4r", "ZQ2i", "FujC", "lKAD", "PIVa", "Byz2", "KXAE", "GuCe", "6keS", "ekp2", "vLy3", "qXuc", "GeLZ"])
+    expect(addressGroups("4eHUx0uizeOhr2GzWEJCfxuF8Bsp:3H8LCCoUjVm:cq-Fx-DongYkoTWZ") == ["4eHU", "x0ui", "zeOh", "r2Gz", "WEJC", "fxuF", "8Bsp", ":3H8", "LCCo", "UjVm", ":cq-", "Fx-D", "ongY", "koTW", "Z"])
+    expect(addressGroups("vdJLOqw0o8m2L:ummcjXroxeXMy_FCanhoPXnqrUwdIe-zbZEYOuiy9lFO") == ["vdJL", "Oqw0", "o8m2", "L:um", "mcjX", "roxe", "XMy_", "FCan", "hoPX", "nqrU", "wdIe", "-zbZ", "EYOu", "iy9l", "FO"])
+    expect(addressGroups("OLASnpupxqTk_oR-cm_e20eBM1N7ErxvNlCsEYk7CYlIpg7KreockUU66Fm") == ["OLAS", "npup", "xqTk", "_oR-", "cm_e", "20eB", "M1N7", "Erxv", "NlCs", "EYk7", "CYlI", "pg7K", "reoc", "kUU6", "6Fm"])
+    expect(addressGroups("z8M0QYB57a40BK1khikgsGJ8_CkuBT30p3d-XIXCTg-kRkDOWgpr:h64TEfU") == ["z8M0", "QYB5", "7a40", "BK1k", "hikg", "sGJ8", "_Cku", "BT30", "p3d-", "XIXC", "Tg-k", "RkDO", "Wgpr", ":h64", "TEfU"])
+    expect(addressGroups("mu5TrT80SnePNosjVrzDl6YJioOelJ8a:aYFowX7n4yNyMLylO4ZlvRm98GGm") == ["mu5T", "rT80", "SneP", "Nosj", "VrzD", "l6YJ", "ioOe", "lJ8a", ":aYF", "owX7", "n4yN", "yMLy", "lO4Z", "lvRm", "98GG", "m"])
+    expect(addressGroups("NSS1pyhIy4fn7rUMPjyMgPGTGVSdSusXN5i1:eH4pkCY-nF-7Fz_qN_VmX_K8q") == ["NSS1", "pyhI", "y4fn", "7rUM", "PjyM", "gPGT", "GVSd", "SusX", "N5i1", ":eH4", "pkCY", "-nF-", "7Fz_", "qN_V", "mX_K", "8q"])
+    expect(addressGroups("_G:fb49zb:TkqWHtZay1fLKU_UndBXmwIaYggyJABqvD0RG3DBmgR8ZvPrbdkNE") == ["_G:f", "b49z", "b:Tk", "qWHt", "Zay1", "fLKU", "_Und", "BXmw", "IaYg", "gyJA", "BqvD", "0RG3", "DBmg", "R8Zv", "Prbd", "kNE"])
+    expect(addressGroups("4SuoqlhoI87hPwAFHc0KwIp9lG4Nrwwuaepcxp2sckiMKbH--JkY2Qp1hwzyFL_2") == ["4Suo", "qlho", "I87h", "PwAF", "Hc0K", "wIp9", "lG4N", "rwwu", "aepc", "xp2s", "ckiM", "KbH-", "-JkY", "2Qp1", "hwzy", "FL_2"])
+    expect(addressGroups("UEnxj62-:ShIG1:H6wTrj03S6:c-1q4eaO1BLW50n4eaWFPXmu8AT0__XAp882JS0") == ["UEnx", "j62-", ":ShI", "G1:H", "6wTr", "j03S", "6:c-", "1q4e", "aO1B", "LW50", "n4ea", "WFPX", "mu8A", "T0__", "XAp8", "82JS", "0"])
+    expect(addressGroups("u9dL:-_KEPbm5U_1M3D2NaBf8rC1VpAkM22UgeZNCvGE9nfC0GJvsbRoFGwK4RZs47") == ["u9dL", ":-_K", "EPbm", "5U_1", "M3D2", "NaBf", "8rC1", "VpAk", "M22U", "geZN", "CvGE", "9nfC", "0GJv", "sbRo", "FGwK", "4RZs", "47"])
+    expect(addressGroups("FpZ5UrAESFgX_F4naoUdtXDQ:MhAwxgR2qMzPg:QFK3A8N:WZzAlTukaGGCJOmukaWK") == ["FpZ5", "UrAE", "SFgX", "_F4n", "aoUd", "tXDQ", ":MhA", "wxgR", "2qMz", "Pg:Q", "FK3A", "8N:W", "ZzAl", "Tuka", "GGCJ", "Omuk", "aWK"])
+    expect(addressGroups("Q71kYPoXbcIyQXv4UkptK0QZfTZpch9tcCMhJNwr7R8fGtIfn6jrmG4QNuCLzuZa2nuW") == ["Q71k", "YPoX", "bcIy", "QXv4", "Ukpt", "K0QZ", "fTZp", "ch9t", "cCMh", "JNwr", "7R8f", "GtIf", "n6jr", "mG4Q", "NuCL", "zuZa", "2nuW"])
+    expect(addressGroups("xlSiY4_2xTqUhkcXNsUWgQ:8aeELozKi4GpiXtLSbfdMAJxWJfVrz9LI_q:HtmihVYP:n") == ["xlSi", "Y4_2", "xTqU", "hkcX", "NsUW", "gQ:8", "aeEL", "ozKi", "4Gpi", "XtLS", "bfdM", "AJxW", "JfVr", "z9LI", "_q:H", "tmih", "VYP:", "n"])
+    expect(addressGroups("eiuFVoKb-DI1M3CQPiDtpLnZ0DIQHvY-uHhij5Ls0nkCMnBd01pqmwwy3EjRbAQonmNhH5") == ["eiuF", "VoKb", "-DI1", "M3CQ", "PiDt", "pLnZ", "0DIQ", "HvY-", "uHhi", "j5Ls", "0nkC", "MnBd", "01pq", "mwwy", "3EjR", "bAQo", "nmNh", "H5"])
+}
+
+test "a waiting backup row stops spinning and takes taps while the system authorization prompt is up" {
+    scenario("pendingEnable")
+    set(authorizing: true)
+    tap("enable_backup")
+    expectCall("payments.enableBackup", count: 1)
+}
+
+test "amounts take the Mac's number separators from app.locale" {
+    set(locale: ["language": "en_GB", "decimalSeparator": ",", "groupingSeparator": " "])
+    expect(feeText(["required": 1230000000, "unitsPerGram": 3, "currencySymbol": "$"]) == "1,23 Grams" + " (~$3,69)")
+    expect(walletBalance(12500000000000) == "12 500 Grams")
+}

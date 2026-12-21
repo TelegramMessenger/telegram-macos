@@ -1,0 +1,43 @@
+func hwGlyphR(i, g) = [1.7, 2.3, 1.9, 3.8, 2.1, 1.8, 2.6, 3.4, 2.0, 2.4, 1.6, 3.0][(i * 7 + g * 5) % 12]
+func hwGlyphGap(i, g) = g > 1 && (i * 5 + g * 7) % 8 == 0
+func hwHandCmd(i, k) = k == 0 || hwGlyphGap(i, floor(k / 12)) || hwGlyphGap(i, floor((k - 1) / 12)) && k % 12 == 0 ? "M" : "L"
+func hwFixed(x) {
+    let tenths = round(x * 10)
+    return str(floor(tenths / 10)) + "." + str(tenths % 10)
+}
+func hwPoint(i, k) {
+    let r = hwGlyphR(i, floor(k / 12))
+    let bend = r * (1 - cos(k * 0.5236))
+    return hwHandCmd(i, k) + hwFixed(k * 0.6 + r * sin(k * 0.5236) + 2 + bend * 0.32) + " " + hwFixed(10 - bend * 0.95)
+}
+func hwScribble(i, w) = "M0 0 L0 0 " + join(map(range(floor((w - 6) / 0.6)), k => hwPoint(i, k)), " ") + " M" + str(w) + " 14"
+func hwWaveArea(width) = [max(300, width) + 360, 80]
+func hwWaveAt(i, x) = [x + (i % 16) * 22, 0]
+func hwTitleWidth(i, width) = min(max(40, width - 150), [150, 120, 170, 110, 140, 160, 125, 150, 135, 115, 165, 130][i % 12])
+func hwPreviewWidth(i, width) = min(max(40, width - 100), [210, 180, 240, 160, 200, 230, 190, 220, 170, 205, 235, 185][i % 12])
+func hwPenDelay(i) = i <= 0 ? 0 : 0.1 * pow(i, 0.75)
+func hwPenDuration(i) = max(0.35, 0.6 - i * 0.03)
+func hwPenTotal(i) = hwPenDelay(i) + hwPenDuration(i)
+func hwPenTimes(i) = [0, hwPenDelay(i) / hwPenTotal(i), 1]
+func hwRect(x0, x1, h) = "M" + str(x0) + " 0 H" + str(x1) + " V" + str(h) + " H" + str(x0) + " Z"
+
+component HWScribble(i, w, x, top, row, width) {
+    ShimmerScribble(path: hwScribble(i, w), width: w, area: hwWaveArea(width), at: hwWaveAt(row, x))
+        .margin(leading: x, top: top).accessibility(role: "none")
+}
+
+component HWAvatar(i, size, x, y, width) {
+    ShimmerDisc(size: size, area: hwWaveArea(width), at: hwWaveAt(i, x))
+        .margin(leading: x, top: y).accessibility(role: "none")
+}
+
+component HWRowInk(i, height, width) {
+    ZStack(alignment: .topLeading) {
+        if height >= 60 {
+            HWScribble(i: i, w: hwTitleWidth(i, width), x: 70, top: 11, row: i, width: width)
+            HWScribble(i: i + 3, w: hwPreviewWidth(i, width), x: 70, top: 34, row: i, width: width)
+        } else {
+            HWScribble(i: i, w: hwTitleWidth(i, width), x: 56, top: max(0, (height - 14) / 2), row: i, width: width)
+        }
+    }.frame(height: height).fillWidth().disabled(true).accessibility(role: "none")
+}

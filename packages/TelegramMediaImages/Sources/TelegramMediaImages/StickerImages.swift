@@ -1,28 +1,21 @@
 import ImageDecodeXPC
-import Cocoa
 import SwiftSignalKit
 import TelegramCore
-import FastBlur
+import ObjcUtils
 import Postbox
-import TGUIKit
-import AVFoundation
+import LoomAppKit
 import Accelerate
-import ColorPalette
-import ThemeSettings
 import RangeSet
-import ImageIO
 import FoundationUtils
-import TelegramMediaResources
-import Localization
 import TelegramUtils
-import TelegramContext
-import TelegramTheme
 
 public func chatMessageSlotSticker(postbox: Postbox, value: SlotMachineValue, scale: CGFloat, size: NSSize, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    
-    let signal: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(LocalFileReferenceMediaResource(localFilePath: "", randomId: 0), representation: CachedSlotMachineRepresentation(value: value, size: size), complete: true, fetch: true, attemptSynchronously: synchronousLoad) |> map { data in
+    let resource = LocalFileReferenceMediaResource(localFilePath: "", randomId: 0)
+    let representation = CachedSlotMachineRepresentation(value: value, size: size)
+    let signal: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true, fetch: true, attemptSynchronously: synchronousLoad) |> map { data in
         if data.complete {
-            return ImageRenderData(nil, data.read(), true)
+            let bytes = data.read()
+            return ImageRenderData(nil, bytes, true, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: bytes))
         } else {
             return ImageRenderData(nil, nil, false)
         }
@@ -35,8 +28,8 @@ public func chatMessageSlotSticker(postbox: Postbox, value: SlotMachineValue, sc
     }
 }
 
-func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> DrawingContext? {
-    let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
+func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
+    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
 
     let drawingRect = arguments.drawingRect
     let fittedSize = arguments.imageSize
@@ -65,7 +58,7 @@ func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRende
         let thumbnailDrawingSize = thumbnailContextSize
         thumbnailContextSize.width += thumbnailInset * 2.0
         thumbnailContextSize.height += thumbnailInset * 2.0
-        let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0, clear: true)
+        let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
         thumbnailContext.withFlippedContext(isHighQuality: false, { c in
             let cgImage = thumbnailImage
             c.setBlendMode(.normal)
@@ -73,21 +66,21 @@ func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRende
 
             c.draw(cgImage, in: CGRect(origin: CGPoint(x: thumbnailInset, y: thumbnailInset), size: thumbnailDrawingSize))
         })
-        stickerThumbnailAlphaBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+        stickerThumbnailAlphaBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
 
-        blurredThumbnailImage = thumbnailContext.generateImage()
+        blurredThumbnailImage = thumbnailContext.makeImage()
     }
 
-    context.withFlippedContext(isHighQuality: data.fullSizeData != nil, { c in
+    context.withFlippedContext(isHighQuality: fullSizeImage != nil, { c in
         if let color = arguments.emptyColor {
             c.setBlendMode(.normal)
             switch color {
             case let .color(color):
                 c.setFillColor(color.cgColor)
+                c.fill(drawingRect)
             default:
                 break
             }
-            c.fill(drawingRect)
         } else {
             c.setBlendMode(.copy)
         }
@@ -129,43 +122,4 @@ public func chatMessageDiceSticker(postbox: Postbox, file: TelegramMediaFile, em
             return drawPrerenderedSticker(arguments: arguments, data: data, scale: scale)
         })
     }
-}
-
-func drawChatMessageStickerPackThumbnail(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, fullSizeData: Data?) -> DrawingContext? {
-    let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
-
-    let drawingRect = arguments.drawingRect
-    let fittedSize = arguments.imageSize
-    let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-
-    var fullSizeImage: CGImage?
-    if let fullSizeData = fullSizeData {
-        if let image = isolatedCGImage(data: fullSizeData, sourceIdentity: data.fullSizeIdentity) {
-            fullSizeImage = image
-        }
-    }
-
-    context.withFlippedContext(isHighQuality: fullSizeImage != nil, { c in
-        if let color = arguments.emptyColor {
-            c.setBlendMode(.normal)
-            switch color {
-            case let .color(color):
-                c.setFillColor(color.cgColor)
-            default:
-                break
-            }
-            c.fill(drawingRect)
-        } else {
-            c.setBlendMode(.copy)
-        }
-
-        if let fullSizeImage = fullSizeImage {
-            let cgImage = fullSizeImage
-            c.setBlendMode(.normal)
-            c.interpolationQuality = .medium
-            c.draw(cgImage, in: fittedRect)
-        }
-    })
-
-    return context
 }

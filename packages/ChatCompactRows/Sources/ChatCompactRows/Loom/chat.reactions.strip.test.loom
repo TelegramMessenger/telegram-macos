@@ -1,0 +1,245 @@
+test "a short strip is centered without moving the tail or clipping the hint" {
+    set(items: [["alt": "A"], ["alt": "B"]])
+    set(hint: ["width": 140, "height": 16])
+    handle("measure", args: [240, 78, true])
+    expectEvent("panel", args: [["bar": [10, 5, 220, 58], "tail": [180, 53, 20, 20],
+        "shapes": [["frame": [10, 5, 220, 58], "radius": 20, "glassRadius": 20], ["frame": [180, 53, 20, 20], "radius": 10, "glassRadius": 10]],
+        "viewport": [80, 5, 80, 58], "grid": [0, 0, 80, 58], "more": [197, 30, 26, 26],
+        "hint": [50, 8, 140, 16], "leading": [10, 0, 10, 78], "trailing": [220, 0, 10, 78]]])
+}
+
+test "hiding the tail at the same size preserves the pill and removes the second mask shape" {
+    expect(count(panel(240, 54, true).shapes) == 2)
+    expect(panel(240, 54, false).shapes == [["frame": [10, 5, 220, 34], "radius": 20, "glassRadius": 17]])
+}
+
+test "only the visible cells mount before the strip is expanded" {
+    set(items: [["alt": "A"], ["alt": "B"], ["alt": "C"]])
+    set(availableWidth: 81)
+    expect(element("item-0").frame.x == 1 && element("item-0").frame.y == 3)
+    expect(element("item-1").frame.x == 41 && !element("item-2").exists)
+    set(deferred: true)
+    expect(element("item-2").frame.x == 81 && element("item-2").frame.width == 37)
+    tap("item-2")
+    expectEvent("add", args: [2])
+}
+
+test "a large reaction consumes release but the next click still works" {
+    set(items: [["alt": "A", "selected": false, "stars": false]])
+    set(allowLarge: true)
+    handle("hold", args: [0, true])
+    advance(799)
+    expect(activeScale(0) == 1.5)
+    expectEvent("large", count: 0)
+    advance(1)
+    expectEvent("large", args: [0])
+    handle("hold", args: [0, false])
+    handle("choose", args: [0])
+    expectEvent("add", count: 0)
+    handle("hold", args: [0, true])
+    handle("hold", args: [0, false])
+    handle("choose", args: [0])
+    expectEvent("add", count: 1)
+    advance(810)
+    expectEvent("large", count: 1)
+}
+
+test "a hold outside the cell cancels and selected reactions and stars use separate menus" {
+    set(items: [["alt": "A", "selected": true, "stars": false], ["alt": "B", "stars": true]])
+    set(allowLarge: true)
+    set(message: true)
+    handle("hold", args: [0, true])
+    handle("enter", args: [0, false])
+    handle("elapsed", args: [0])
+    expect(!consumed && held == -1)
+    handle("hold", args: [0, true])
+    handle("elapsed", args: [0])
+    expectEvent("quick", args: [0, [["title": "Set As Quick", "id": "setQuickReaction", "icon": "menu_add_to_favorites", "full": true]]])
+    handle("hold", args: [1, true])
+    handle("elapsed", args: [1])
+    expectEvent("stars", args: [1])
+    expectEvent("large", count: 0)
+}
+test "the cell menu routes ordinary and standalone star reactions to the quick action" {
+    set(items: [["alt": "A"], ["stars": true]])
+    set(availableWidth: 81)
+    set(message: true)
+    menu("item-0")
+    expectEvent("quick", args: [0, quickMenu()])
+    menu("item-1")
+    expectEvent("stars", args: [1])
+    expectEvent("quick", count: 1)
+    set(message: false)
+    menu("item-1")
+    expectEvent("quick", args: [1, quickMenu()])
+    expectEvent("stars", count: 1)
+    expectEvent("add", count: 0)
+}
+
+test "slot sizes and expand allowance" {
+    handle("widthFor", args:[12,7,true])
+    expect(outputWidth == 320)
+    handle("widthFor", args:[12,7,false])
+    expect(outputWidth == 280)
+    handle("widthFor", args:[12,nil,true])
+    expect(outputWidth == 480)
+}
+test "cursor grows a dot into the panel then reveals reactions and tail" {
+    handle("beginAppearance", args: [["bar":[10,5,320,40], "tail":[280,35,20,20], "hint":nil], 4, 120, 100, [30, 120, 300]])
+    expect(motion.pill[0] == 25 && motion.pill[1] == 81)
+    handle("appearAt", args: [0.04])
+    expect(motion.cells[0] == nil && motion.tail == nil)
+    handle("appearAt", args: [0.09])
+    expect(motion.cells[0][0] == 0 && motion.cells[1] == nil)
+    handle("appearAt", args: [0.4])
+    expect(motion.cells[0][0] == 1 && motion.cells[2][0] == 0 && motion.tail[2] == 12)
+    handle("appearAt", args: [0.9])
+    expect(motion.cells[2][1] == 1 && abs(motion.tail[2] - 20) < 0.2)
+    handle("appearAt", args: [1.1])
+    expect(motion == nil)
+}
+test "tail collapse uses a quadratic path" {
+    handle("collapseAt", args:[0.02, [280,35,20,20], [10,5,320,40]])
+    expect(!motion.done && motion.tail[2] == 17 && midY(motion.tail) == 40)
+    handle("collapseAt", args:[0.04, [280,35,20,20], [10,5,320,40]])
+    expect(motion.done && motion.tail[2] == 8 && midY(motion.tail) == 25)
+}
+
+
+test "custom media and star artwork retain original geometry" {
+    expect(playerStyle(["custom": true, "animated": false, "selected": true]).frame == [6, 5, 25, 24])
+    expect(playerStyle(["custom": true, "selected": true]).selection == [4, 2, 30, 30])
+    expect(playerStyle(["stars": true, "selected": false]).effect.frame == [0, 0, 37, 30])
+    expect(playerStyle(["stars": true, "selected": false]).glow == [-4, -4, 45, 42])
+    expect(playerStyle(["stars": true, "selected": true]).glow == nil)
+}
+
+test "selected and unselected static custom reactions mount as artwork and retain the cell envelope" {
+    set(items: [["custom": true, "animated": false], ["custom": true, "selected": true], ["custom": true, "animated": true]])
+    set(availableWidth: 121)
+    set(hint: ["width": 140, "height": 16])
+    expect(!hasLottie(items[0]) && !hasLottie(items[1]) && hasLottie(items[2]))
+    expect(cellFrame(0) == [1, 21, 37, 34])
+    tap("item-0")
+    expectEvent("add", args: [0])
+    menu("item-0")
+    expectEvent("quick", args: [0, quickMenu()])
+    expect(!element("selection-0").exists)
+    expect(element("selection-1").frame.x == 45 && element("selection-1").frame.y == 23)
+    expect(element("selection-1").frame.width == 30 && element("selection-1").frame.height == 30)
+    set(solid: true)
+    expect(element("selection-1").frame.x == 45 && element("selection-1").frame.width == 30)
+    handle("enter", args: [1, true])
+    expectEvent("preview", args: [1])
+    handle("hold", args: [1, true])
+    expect(activeScale(1) == 0.8)
+    handle("hold", args: [1, false])
+    tap("item-1")
+    expectEvent("add", args: [1])
+    menu("item-1")
+    expectEvent("quick", args: [1, quickMenu()])
+}
+
+test "viewport changes replay appearances only for newly visible reactions" {
+    handle("viewportChanged", args: [[0, 1], 0, 120])
+    expectEvent("edgeFades", args: [true, false])
+    expectEvent("appear", count: 0)
+    handle("viewportChanged", args: [[1, 2], 120, 120])
+    expectEvent("edgeFades", args: [false, true])
+    expectEvent("appear", args: [2])
+    handle("viewportChanged", args: [[1, 2], 120, 120])
+    expectEvent("appear", count: 1)
+}
+
+test "builtin animated custom and stars share the hosted-art layout and selection" {
+    set(items: [["alt": "A", "selected": true], ["custom": true, "animated": true, "selected": true], ["stars": true, "selected": true]])
+    set(availableWidth: 121)
+    expect(hasLottie(items[0]) && hasLottie(items[1]) && hasLottie(items[2]))
+    expect(playerStyle(items[1]).clip == 4 && playerStyle(items[1]).frame == [6, 5, 25, 24])
+    expect(element("media-0").frame.width == 37 && element("media-2").frame.height == 34)
+    expect(element("selection-0").frame.x == 5 && element("selection-1").frame.x == 45)
+    expect(element("selection-2").frame.width == 30 && element("selection-2").frame.y == 5)
+    set(solid: true)
+    expect(element("selection-0").frame.width == 30 && element("selection-1").frame.width == 30)
+    tap("item-0")
+    expectEvent("add", args: [0])
+    menu("item-1")
+    expectEvent("quick", args: [1, quickMenu()])
+    set(message: true)
+    menu("item-2")
+    expectEvent("stars", args: [2])
+}
+
+test "animation policy keeps the first frame and chooses hover playback from player state" {
+    set(items: [["alt": "A"], ["custom": true]])
+    handle("selectReady", args: [0])
+    expectEvent("preloadSelection", args: [0])
+    set(liteEmoji: true)
+    handle("selectReady", args: [0])
+    expectEvent("preloadSelection", count: 1)
+    handle("hoverPlayback", args: [0, ["playing": true, "single": true], false])
+    handle("hoverPlayback", args: [0, ["playing": false, "single": true], true])
+    handle("hoverPlayback", args: [1, ["playing": false, "single": true], false])
+    expectEvent("continueSelection", count: 0)
+    handle("hoverPlayback", args: [0, ["playing": false, "single": true], false])
+    expectEvent("continueSelection", args: [0])
+    handle("hoverPlayback", args: [0, ["loaded": true, "key": "appear"], false])
+    expectEvent("preloadSelection", count: 2)
+    handle("hoverPlayback", args: [0, ["loaded": true, "key": "select"], false])
+    expectEvent("replaySelection", args: [0])
+    handle("clipState", args: [0, "failed"])
+    expectEvent("removePreview", count: 0)
+    handle("clipState", args: [0, "playing"])
+    expectEvent("removePreview", args: [0, 0.016])
+}
+
+test "visible cells request timely appearances and carry everything except stars" {
+    set(items: [["alt": "A", "appearance": true], ["custom": true], ["stars": true, "appearance": true], ["custom": true, "animated": true]])
+    handle("visibleAppearance", args: [0, true])
+    expectEvent("requestAppearance", count: 0)
+    handle("visibleAppearance", args: [0, false])
+    expectEvent("requestAppearance", args: [0])
+    handle("visibleAppearance", args: [1, false])
+    expectEvent("previewSpring", args: [1])
+    handle("appearReady", args: [0, 0.101])
+    expectEvent("startAppearance", count: 0)
+    handle("appearReady", args: [0, 0.1])
+    expectEvent("startAppearance", args: [0])
+    handle("collectFrames", args: [[["index": 0, "lottie": true, "preview": true], ["index": 1, "preview": true],
+                                     ["index": 2, "lottie": true], ["index": 3]]])
+    expect(carryChoices == ["lottie", "preview", nil, nil])
+    handle("collectFrames", args: [[]])
+    expect(carryChoices == [])
+}
+
+test "the Stars glow paints only behind an unselected Stars cell" {
+    set(items: [["stars": true], ["stars": true, "selected": true], ["alt": "A"]])
+    set(availableWidth: 121)
+    expect(starsGlowPalette.reactionStarsGlowCore == "FFAC04" && starsGlowPalette.reactionStarsGlowHalo == "FFCA35")
+    expect(starsGlowStops == ["reactionStarsGlowCore@0.28", "reactionStarsGlowHalo@0.14", "reactionStarsGlowHalo@0"])
+    expect(element("stars-glow-0").frame.width == 45 && element("stars-glow-0").frame.height == 42)
+    expect(element("stars-art-0").frame == element("media-0").frame)
+    expect(!element("stars-glow-1").exists && !element("stars-glow-2").exists)
+    expect(element("media-0").frame.x == 1 && element("media-0").frame.y == 3)
+    expect(element("media-0").frame.width == 37 && element("media-0").frame.height == 34)
+    tap("item-0")
+    expectEvent("add", args: [0])
+}
+
+test "the strip supplies the Stars particle recipe in both selection states" {
+    expect(playerStyle(["stars": true, "selected": false]).effect.frame == [0, 0, 37, 30])
+    expect(playerStyle(["stars": true, "selected": true]).effect.frame == [0, 0, 25, 24])
+    expect(playerStyle(["stars": true, "selected": false]).effect.recipe == starsEmitterRecipe)
+    expect(playerStyle(["stars": true, "selected": true]).effect.recipe == starsEmitterRecipe)
+    expect(starsEmitterRecipe.birthRate == 20 && starsEmitterRecipe.lifetime == 1.5)
+    expect(starsEmitterRecipe.velocity == 10 && starsEmitterRecipe.velocityRange == 3)
+    expect(starsEmitterRecipe.scale == 0.1 && starsEmitterRecipe.scaleRange == 0.08)
+    expect(starsEmitterRecipe.alphaRange == 0.1 && starsEmitterRecipe.emissionRange == 360 && starsEmitterRecipe.direction == 0)
+    expect(starsEmitterRecipe.contentsScale == 1 && starsEmitterRecipe.layerBirthRate == 1)
+    expect(starsEmitterRecipe.shape == "circle" && starsEmitterRecipe.mode == "surface")
+    expect(starsEmitterRecipe.mass == 3 && starsEmitterRecipe.massRange == 2)
+    expect(starsEmitterRecipe.color == "FFBE27" && starsEmitterRecipe.colorStops == [0, 1, 1, 0])
+    expect(starsEmitterRecipe.width == 0.7 && starsEmitterRecipe.height == 0.7)
+    expect(starsEmitterRecipe.x == 0.5 && starsEmitterRecipe.y == 0.5)
+    expect(playerStyle(["custom": true]).effect == nil)
+}

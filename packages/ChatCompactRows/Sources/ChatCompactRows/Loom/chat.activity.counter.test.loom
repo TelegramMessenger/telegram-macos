@@ -1,0 +1,44 @@
+test "first layout uses explicit offsets and continues with measured advances" {
+    handle("roll", args: [[], [["text": "A", "width": 7], ["text": " ", "width": 20], ["text": "B", "width": 8]], [3], 0, false, 10])
+    expect([plan.glyphs[0].id, plan.glyphs[1].id, plan.glyphs[2].id] == [1, 2, 3])
+    expect([plan.glyphs[0].x, plan.glyphs[1].x, plan.glyphs[2].x] == [3, 10, 14])
+    expect([plan.glyphs[0].layout, plan.glyphs[1].layout, plan.glyphs[2].layout] == [0, 1, 2])
+    expect(plan.nextId == 3 && plan.end == nil && plan.reusable)
+}
+
+test "middle replacement keeps the prefix and suffix and rolls out old glyphs in order" {
+    handle("roll", args: [[
+        ["id": 1, "source": 0, "text": "A", "x": 0, "width": 7, "leaving": false, "since": 0, "delay": 0],
+        ["id": 2, "source": 1, "text": "5", "x": 7, "width": 6, "leaving": false, "since": 0, "delay": 0],
+        ["id": 3, "source": 2, "text": "9", "x": 13, "width": 6, "leaving": false, "since": 0, "delay": 0],
+        ["id": 4, "source": 3, "text": "s", "x": 19, "width": 5, "leaving": false, "since": 0, "delay": 0]
+    ], [["text": "A", "width": 7], ["text": "0", "width": 8], ["text": "0", "width": 8], ["text": "0", "width": 8], ["text": "s", "width": 5]], [], 4, true, 10])
+    expect([plan.glyphs[0].id, plan.glyphs[1].id, plan.glyphs[2].id, plan.glyphs[3].id, plan.glyphs[4].id, plan.glyphs[5].id, plan.glyphs[6].id] == [2, 3, 1, 5, 6, 7, 4])
+    expect([plan.glyphs[0].x, plan.glyphs[1].x, plan.glyphs[2].x, plan.glyphs[3].x, plan.glyphs[4].x, plan.glyphs[5].x, plan.glyphs[6].x] == [7, 13, 0, 7, 15, 23, 31])
+    expect([plan.glyphs[0].leaving, plan.glyphs[1].leaving, plan.glyphs[2].leaving, plan.glyphs[3].leaving, plan.glyphs[4].leaving, plan.glyphs[5].leaving, plan.glyphs[6].leaving] == [true, true, false, false, false, false, false])
+    expect([plan.glyphs[0].source, plan.glyphs[1].source, plan.glyphs[2].source, plan.glyphs[3].source, plan.glyphs[4].source, plan.glyphs[5].source, plan.glyphs[6].source] == [1, 2, nil, nil, nil, nil, nil])
+    expect([plan.glyphs[0].layout, plan.glyphs[1].layout, plan.glyphs[2].layout, plan.glyphs[3].layout, plan.glyphs[4].layout, plan.glyphs[5].layout, plan.glyphs[6].layout] == [nil, nil, 0, 1, 2, 3, 4])
+    expect([plan.glyphs[0].since, plan.glyphs[1].since, plan.glyphs[2].since, plan.glyphs[3].since, plan.glyphs[4].since, plan.glyphs[5].since, plan.glyphs[6].since] == [10, 10, 0, 10, 10, 10, 0])
+    expect(plan.glyphs[0].delay == 0 && plan.glyphs[1].delay == 0.012)
+    expect(plan.glyphs[3].delay == 0 && plan.glyphs[4].delay == 0.016 && plan.glyphs[5].delay == 0.032)
+    expect(plan.nextId == 7 && abs(plan.end - 10.432) < 0.000001 && !plan.reusable)
+}
+
+test "a second update keeps an exiting glyph only until its own cleanup deadline" {
+    handle("roll", args: [[
+        ["id": 1, "source": 0, "text": "4", "x": 0, "width": 7, "leaving": true, "since": 10, "delay": 0],
+        ["id": 2, "source": 1, "text": "5", "x": 6, "width": 7, "leaving": true, "since": 10, "delay": 0.1],
+        ["id": 3, "source": 2, "text": "6", "x": 0, "width": 8, "leaving": false, "since": 10, "delay": 0.2]
+    ], [["text": "6", "width": 7]], [], 3, true, 10.5])
+    expect([plan.glyphs[0].id, plan.glyphs[1].id] == [2, 3])
+    expect(plan.glyphs[0].source == 1 && plan.glyphs[0].leaving)
+    expect(plan.glyphs[1].layout == 0 && plan.glyphs[1].delay == 0.2)
+    expect(plan.nextId == 3 && abs(plan.end - 10.6) < 0.000001 && !plan.reusable)
+}
+
+test "nonanimated updates omit newly removed glyphs and support an empty result" {
+    handle("roll", args: [[["id": 1, "source": 0, "text": "X", "x": 2, "width": 7, "leaving": false, "since": 0, "delay": 0]], [], [], 1, false, 11])
+    expect(plan.glyphs == [] && plan.nextId == 1 && plan.end == nil)
+    handle("roll", args: [[], [["text": "A", "width": 7]], [], 1, false, 12])
+    expect(plan.glyphs[0].id == 2 && plan.glyphs[0].since == 0 && plan.glyphs[0].delay == 0)
+}

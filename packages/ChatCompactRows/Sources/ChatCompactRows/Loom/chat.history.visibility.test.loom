@@ -1,0 +1,22 @@
+test "Only private messages and their replacements carry the audience label" {
+    expect(visibilityTitle(["incoming": true, "privateMessage": false]) == nil)
+    expect(visibilityTitle(["replacement": true]) == "Only visible to you")
+    expect(visibilityTitle(["privateMessage": true, "incoming": true]) == "Only visible to you")
+    expect(visibilityTitle(["privateMessage": true, "handle": "helper", "name": "Alice"]) == "Only visible to @helper")
+    expect(visibilityTitle(["privateMessage": true, "handle": "", "name": "Alice"]) == "Only visible to Alice")
+}
+
+test "A long name fits the original pill and keeps the original content inset" {
+    handle("layout", args: [["width": 100, "title": "Only visible to @a_very_long_bot_username", "incoming": false,
+        "m": ["visibilityInset": 5, "visibilityIcon": 18, "visibilityGap": 1, "visibilityHeight": 20, "visibilityBottom": 10, "visibilityFont": 12, "visibilityWeight": 500]]])
+    expect(state("result").textWidth > 0 && state("result").textWidth <= 71)
+    expect(state("result").height == 30 && state("result").h == 20)
+    expect(state("result").width <= 100 && state("result").weight == "medium")
+}
+
+test "The unboxed label follows the message name font and reserves the icon gap" {
+    handle("layout", args: [["width": 145, "title": "Only visible to you", "incoming": true,
+        "m": ["visibilityInset": 0, "visibilityIcon": 14, "visibilityGap": 4, "visibilityHeight": 16, "visibilityBottom": 2, "visibilityFont": 13, "visibilityWeight": 600]]])
+    expect(state("result").width == 18 + state("result").textWidth)
+    expect(state("result").height == 18 && state("result").weight == "semibold")
+}

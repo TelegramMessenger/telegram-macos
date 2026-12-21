@@ -34,11 +34,9 @@ public struct ReactionBurstPattern {
 
     public static let frameRate: CGFloat = 60
     public static let frameCount: CGFloat = 91
-    public static let side: CGFloat = 512
-    public static let emojiSide: CGFloat = 500
     static let parentScale: CGFloat = 0.99
 
-    public static var duration: Double {
+    static var duration: Double {
         return Double(frameCount / frameRate)
     }
 

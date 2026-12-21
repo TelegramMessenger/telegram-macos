@@ -1,0 +1,37 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta height = 50
+meta widthState = "width"
+meta heightState = "height"
+
+state width = 380
+state height = 50
+state embedded = false
+state fill = ""
+state ink = ""
+
+func cancelIcon() = "icon.modalClose"
+func cancelSize() = imageSize(cancelIcon()) ?? [15, 15]
+func fieldWidth() = max(0, width - 30 - cancelSize()[0])
+
+RoundedFill(color: fill != "" ? fill : "background", radius: embedded ? height / 2 : 0) {
+    ZStack(alignment: .topLeading) {
+        ZStack {}.frame(width: fieldWidth(), height: 30).margin(leading: 10, top: round((height - 30) / 2)).id("field")
+        let size = cancelSize()
+        let x = fieldWidth() + 20
+        let y = round((height - size[1]) / 2)
+        if ink != "" {
+            IconButtonFrame(image: cancelIcon(), enabled: true, selected: false) {
+                TintedIcon(name: cancelIcon(), ink: ink)
+            }.frame(width: size[0], height: size[1]).margin(leading: x, top: y)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("cancel") }.id("cancel")
+        } else {
+            ImageButton(image: cancelIcon(), width: size[0], height: size[1], hardImage: true, animated: false)
+                .margin(leading: x, top: y).accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("cancel") }.id("cancel")
+        }
+        if !embedded {
+            VStack(spacing: 0) { Spacer(); Separator().id("separator") }.fillWidth().fillHeight()
+        }
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

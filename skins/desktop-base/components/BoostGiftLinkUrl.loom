@@ -1,0 +1,3 @@
+component BoostGiftLinkUrl(data) {
+    Text(data.linkBase + data.slug).font(.body).lineLimit(1).grow()
+}

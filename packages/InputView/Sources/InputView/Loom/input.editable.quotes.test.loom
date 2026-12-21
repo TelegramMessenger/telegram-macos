@@ -1,0 +1,45 @@
+test "a short quote keeps the plain icon and native editor margins" {
+    handle("configure", args: [[["id": 0, "rect": ["x": 12, "y": 24, "w": 140, "h": 48], "lineHeight": 16, "pasted": false, "collapsed": false]], 172, ["quote": ["w": 12, "h": 11]], false, false, nil])
+    expect(quotes[0].x == 9 && quotes[0].y == 20 && quotes[0].width == 154 && quotes[0].height == 56)
+    expect(!hasDisclosures)
+    expect(!quotes[0].disclosure && quotes[0].icon == "quote" && quotes[0].iconX == 138)
+    expect(quotes[0].buttonX == 138 && quotes[0].buttonY == 20 && quotes[0].buttonWidth == 25)
+}
+
+test "long and pasted quotes use the existing disclosure icons and VoiceOver labels" {
+    handle("configure", args: [[
+        ["id": 0, "rect": ["x": 12, "y": 24, "w": 140, "h": 49], "lineHeight": 16, "pasted": false, "collapsed": false],
+        ["id": 1, "rect": ["x": 12, "y": 110, "w": 140, "h": 16], "lineHeight": 16, "pasted": true, "collapsed": true]
+    ], 190, ["expand": ["w": 9, "h": 9], "collapse": ["w": 9, "h": 9]], true, true, 0.2])
+    expect(quotes[0].disclosure && quotes[0].icon == "expand" && quotes[0].label == "Collapse")
+    expect(quotes[1].disclosure && quotes[1].icon == "collapse" && quotes[1].label == "Expand")
+    expect(hasDisclosures)
+    expect(palette.dash == 6 && palette.offset == -2)
+}
+
+test "stripe spacing distinguishes original single, dual, and triple color treatments" {
+    expect(quoteStripe(false, false, nil).secondary == nil)
+    expect(quoteStripe(true, false, 1).offset == 5 && quoteStripe(true, false, 1).dash == 9)
+    expect(quoteStripe(true, false, 0.2).offset == -4)
+    expect(quoteStripe(true, true, 1).offset == 0 && quoteStripe(true, true, 1).dash == 6)
+    expect(dashPath(2, 6, 27) == "M0 0L0 0M0 3L3 0L3 6L0 9ZM0 21L3 18L3 24L0 27ZM3 27L3 27")
+}
+
+
+test "only disclosures receive taps and report their matching quote ID" {
+    set(controls: true)
+    handle("configure", args: [[
+        ["id": 4, "rect": ["x": 12, "y": 24, "w": 140, "h": 16], "lineHeight": 16, "pasted": false, "collapsed": false],
+        ["id": 8, "rect": ["x": 12, "y": 60, "w": 140, "h": 80], "lineHeight": 16, "pasted": false, "collapsed": false],
+        ["id": 10, "rect": ["x": 12, "y": 156, "w": 140, "h": 16], "lineHeight": 16, "pasted": true, "collapsed": true]
+    ], 190, ["quote": ["w": 12, "h": 11], "expand": ["w": 9, "h": 9], "collapse": ["w": 9, "h": 9]], false, false, nil])
+    expect(!element("quote-disclosure-4").exists)
+    expect(!element("quote-8").exists)
+    expect(element("quote-disclosure-8").exists && element("quote-disclosure-10").exists)
+    tap("quote-disclosure-8")
+    expectEvent("toggleQuote", args: [8])
+    tap("quote-disclosure-10")
+    expectEvent("toggleQuote", args: [10])
+    handle("configure", args: [[], 190, [:], false, false, nil])
+    expect(!hasDisclosures && !element("quote-disclosure-8").exists && !element("quote-disclosure-10").exists)
+}

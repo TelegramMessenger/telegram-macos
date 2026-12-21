@@ -1,0 +1,43 @@
+meta background = "clear"
+meta structuralAnimation = 0
+meta acceptsFocus = false
+meta widthState = "w"
+meta heightState = "h"
+state w = 0
+state h = 0
+state slides = []
+state page = 0
+state canPage = false
+state radius = 8
+
+on configure(ids) {
+    if slides != ids {
+        slides = ids
+        page = 0
+        canPage = count(ids) > 1
+    }
+}
+on select(index) {
+    let next = indexOf(slides, index)
+    if next >= 0 { page = next }
+}
+
+func indicatorOrigin(width, height, count, index) = [floor((width - (count - 1) * 12 - 6) / 2) + index * 12, height - 15]
+
+RoundedFrame(width: w, height: h, radius: radius) {
+    if count(slides) > 0 {
+        Pager(selection: $page) {
+            for slide in slides key slide {
+                Media("articleSlide:\(slide)").frame(width: w, height: h)
+            }
+        }.frame(width: w, height: h).id("slides")
+    }
+    if canPage {
+        ZStack(alignment: .topLeading) {
+            for slide, i in slides key slide {
+                let origin = indicatorOrigin(w, h, count(slides), i)
+                SlideDot(selected: i == page).offset(x: origin[0], y: origin[1]).id("dot.\(i)")
+            }
+        }.frame(width: w, height: h).aboveNatives().accessibility(role: "none")
+    }
+}.clip()

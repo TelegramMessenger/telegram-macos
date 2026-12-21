@@ -1,51 +1,61 @@
 import Cocoa
-import LoomNative
+import LoomCore
+import LoomAppKit; import Colors
+import InputView
 import LoomUI
-import TGUIKit
 
-public extension LoomView {
-    func textMenuItems(_ request: LoomTextMenu, nativeLink: (Any) -> Any = { $0 }) -> [ContextMenuItem] {
-        let executor = InputDataUIHooks.current?.globalLinkExecutor() ?? TextViewInteractions()
-        let text = request.text
-        let attributed = request.attributedText
-        let copyAttributed = copyAttributedText
-        let link = request.linkValue.map(nativeLink)
-        let resolved = link.flatMap { executor.resolveLink($0) ?? ($0 as? String) ?? ($0 as? LoomMarkdownLink)?.target }
-        let title = link.map { executor.localizeLinkCopy(executor.makeLinkType(($0, request.linkText ?? ""))) } ?? localizedString("Text.Copy")
-        let copy = ContextMenuItem(title, handler: {
-            guard !request.selectionOnly || request.selectionRange != nil else { return }
-            if let resolved {
-                LoomView.copyPlainText(resolved)
-            } else if let attributed, copyAttributed?(attributed) == true {
-                return
-            } else {
-                LoomView.copyTextToPasteboard(text)
-            }
-        }, itemImage: TextView.context_copy_animation)
-        var items = [copy]
-        if !request.selectionOnly, resolved == nil, let window = window as? Window, let translate = executor.translate?(text, window) {
-            items.append(translate)
-        }
-        return items
+public extension LoomMenuHost {
+    static func textItems(_ handler: String, facts: [String: Value], pick: @escaping (String) -> Void) -> [ContextMenuItem] {
+        items("ui.text.menu", bundle: .module, data: .record(LoomRecord(facts)), handler: handler) { pick($0.text) }
     }
 
+    static func copyItems(linkTitle: String?, resolved: Bool, selectionOnly: Bool = false, translation: ContextMenuItem?, copy: @escaping () -> Void) -> [ContextMenuItem] {
+        let data: Value = .record(["linkTitle": linkTitle.map(Value.string) ?? .null, "resolved": .bool(resolved),
+                                   "selectionOnly": .bool(selectionOnly), "translate": .bool(translation != nil)])
+        return items("ui.text.menu", bundle: .module, data: data, handler: "copy", custom: { $0["custom"]?.text == "translate" ? [translation].compactMap { $0 } : [] }) {
+            if $0.text == "copy" { copy() }
+        }
+    }
+}
+
+public extension TextViewFormattedDateData {
+    static let menuDocument = "ui.text.menu"
+    var menuData: [String: Value] { ["kind": .string("date"), "fullDate": .string(fullDate)] }
+
+    func contextMenuItems() -> [ContextMenuItem] {
+        menuPick.map { LoomMenuHost.textItems("date", facts: ["fullDate": .string(fullDate)], pick: $0) } ?? []
+    }
+}
+
+public extension LoomView {
     func showTextMenu(_ request: LoomTextMenu, nativeLink: (Any) -> Any = { $0 }) {
-        showMenu(textMenuItems(request, nativeLink: nativeLink))
+        let executor = InputDataUIHooks.current?.globalLinkExecutor() ?? TextViewInteractions()
+        let (text, attributed, copyAttributed) = (request.text, request.attributedText, copyAttributedText)
+        let link = request.linkValue.map(nativeLink)
+        let resolved = link.flatMap { executor.resolveLink($0) ?? ($0 as? String) ?? ($0 as? LoomMarkdownLink)?.target }
+        let title = link.map { executor.localizeLinkCopy(executor.makeLinkType(($0, request.linkText ?? ""))) }
+        let translate = !request.selectionOnly && resolved == nil ? (window as? Window).flatMap { executor.translation?(text, $0) } : nil
+        let facts: [String: Value] = ["kind": .string("copy"), "linkTitle": title.map(Value.string) ?? .null, "resolved": .bool(resolved != nil),
+                                      "selectionOnly": .bool(request.selectionOnly), "translate": .bool(translate != nil)]
+        LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: .module, data: facts, event: request.event, for: self) { id in
+            if id == "translate" { translate?() }
+            guard id == "copy", !request.selectionOnly || request.selectionRange != nil else { return }
+            if let resolved { LoomView.copyPlainText(resolved) }
+            else if let attributed, copyAttributed?(attributed) == true { return }
+            else { LoomView.copyTextToPasteboard(text) }
+        }
     }
 
     @discardableResult
     static func copyTextToPasteboard(_ text: String) -> Bool {
-        let executor = InputDataUIHooks.current?.globalLinkExecutor() ?? TextViewInteractions()
-        if !executor.copyAttributedString(NSAttributedString(string: text)) {
-            copyPlainText(text)
-        }
+        if !(InputDataUIHooks.current?.globalLinkExecutor() ?? TextViewInteractions()).copyAttributedString(NSAttributedString(string: text)) { copyPlainText(text) }
         return true
     }
 
     static func copyPlainText(_ text: String) {
-        let pb = NSPasteboard.general
+        let pb = Platform.current.pasteboard
         pb.clearContents()
-        pb.declareTypes([.string], owner: nil)
+        pb.declareTypes([.string])
         pb.setString(text, forType: .string)
     }
 }

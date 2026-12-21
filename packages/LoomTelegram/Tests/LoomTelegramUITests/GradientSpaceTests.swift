@@ -49,6 +49,20 @@ final class GradientSpaceTests: XCTestCase {
         XCTAssertNil(a.locations)
     }
 
+    func testSampleAtFillsTheElementWithTheColourUnderOnePoint() throws {
+        let view = try makeView("""
+        VStack(spacing: 0, justify: .start) {
+            Rect().frame(height: 30).fillWidth()
+            Rect().gradient(space: "card", samples: 2, sampleAt: 12.5).frame(height: 20).fillWidth().id("solid")
+        }.fillWidth().fillHeight()
+        """)
+        view.setGradientSpace("card", offset: 100) { GradientSpaceTests.grey($0) }
+        let solid = try gradient(view, "solid")
+        XCTAssertEqual(solid.colors as? [CGColor], [GradientSpaceTests.grey(142.5), GradientSpaceTests.grey(142.5)])
+        view.setGradientSpaceOffset("card", 90)
+        XCTAssertEqual(solid.colors as? [CGColor], [GradientSpaceTests.grey(132.5), GradientSpaceTests.grey(132.5)])
+    }
+
     func testMovingTheSpaceResamplesWithoutADocumentUpdate() throws {
         let view = try makeView(source)
         view.setGradientSpace("card", offset: 0) { GradientSpaceTests.grey($0) }

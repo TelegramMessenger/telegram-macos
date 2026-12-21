@@ -1,21 +1,35 @@
-import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 import LoomUI
-import InAppSettings
 import AppKit
-import TelegramComponents
-import TelegramMediaUtils
+import FeatureScreensUI
+import LockdownDialogs
+import TelegramMedia
 import EntertainmentUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
+private func installAccountWindowContent(on window: Window) {
+    guard let nativeContent = window.contentView else { return }
+    let content = FlippableView(frame: nativeContent.frame)
+    content.flip = false
+    content.wantsLayer = nativeContent.wantsLayer
+    content.autoresizingMask = nativeContent.autoresizingMask
+    content.autoresizesSubviews = nativeContent.autoresizesSubviews
+    window.contentView = content
+}
+
+private func accountWindowUnavailable(_ context: AccountContext) -> Signal<Bool, NoError> {
+    combineLatest(Signal<Bool, NoError>.single(false) |> then(context.account.loggedOut), context.engine.accountData.simBindState())
+    |> map { loggedOut, state in loggedOut || state?.restricted == true } |> filter { $0 } |> take(1)
+}
+
 final class SupportAccountContext {
     
-    private class ExternalChat {
+    private final class ExternalChat {
         
         struct Key: Hashable {
             let peerId: PeerId
@@ -23,52 +37,73 @@ final class SupportAccountContext {
         }
         
         let context: AccountContext
-        let parentContext: AccountContext
-        let navigation: MajorNavigationController
-        let splitView: LoomSplitView
-        weak var forumSidebarOwner: ViewController?
-        var entertainment: EntertainmentViewController?
-        init(context: AccountContext, parentContext: AccountContext, navigation: MajorNavigationController, splitView: LoomSplitView, entertainment: EntertainmentViewController? = nil) {
+        let navigation: LoomNavigationHost
+        let splitView: LoomSplit
+        weak var forumSidebarOwner: LoomScreenHost?
+        let subscriptions = DisposableSet()
+        lazy var entertainment = EntertainmentPanel.make(size: NSMakeSize(350, 350), context: context)
+
+        init(context: AccountContext, navigation: LoomNavigationHost, splitView: LoomSplit) {
             self.context = context
-            self.parentContext = parentContext
             self.navigation = navigation
             self.splitView = splitView
-            self.entertainment = entertainment
         }
+
+        deinit { subscriptions.dispose() }
     }
-    
-    var didUpdate:([AccountRecordId])->Void = { _ in }
+
+    private let didUpdate: () -> Void
     
     private let applicationContext: SharedApplicationContext
     
-    var accountIds: [AccountRecordId] {
-        return contexts.map { $0.context.account.id }
-    }
+    var accountIds: [AccountRecordId] { contexts.map { $0.context.account.id } }
     
-    private var contexts:[AuthorizedApplicationContext] = [] {
-        didSet {
-            self.didUpdate(contexts.map { $0.context.account.id })
+    private final class AccountWindow {
+        let application: AuthorizedApplicationContext
+        private weak var owner: SupportAccountContext?
+        private let subscriptions = DisposableSet()
+        private(set) var closed = false
+
+        var context: AccountContext { application.context }
+
+        init(application: AuthorizedApplicationContext, owner: SupportAccountContext) {
+            self.application = application
+            self.owner = owner
+            subscriptions.add(accountWindowUnavailable(context).start(next: { [weak self] _ in
+                Queue.mainQueue().async { [weak self] in self?.close() }
+            }))
+        }
+
+        func close() {
+            guard !closed else { return }
+            closed = true
+            owner?.close(account: context.account)
+        }
+
+        func presentWhenReady() {
+            subscriptions.add((application.ready |> deliverOnMainQueue).start(next: { [weak self] _ in
+                guard let self, !self.closed else { return }
+                self.context.window.makeKeyAndOrderFront(self.owner)
+            }))
+        }
+
+        func dispose() {
+            closed = true
+            subscriptions.dispose()
         }
     }
+
+    private var contexts: [AccountWindow] = [] { didSet { didUpdate() } }
     private var windows: [Window] = []
-    init(applicationContext: SharedApplicationContext) {
+    init(applicationContext: SharedApplicationContext, didUpdate: @escaping () -> Void) {
+        self.didUpdate = didUpdate
         self.applicationContext = applicationContext
     }
     
     func find(_ id: AccountRecordId) -> AccountContext? {
-        if let value = self.contexts.first(where: { $0.context.account.id == id }) {
-            return value.context
-        }
-        return nil
+        contexts.first { $0.context.account.id == id }?.context
     }
-    
-    private let disposable: DisposableDict<AccountRecordId> = DisposableDict()
-    private let chatDisposable: DisposableDict<ExternalChat.Key> = DisposableDict()
-    private let chatReadyDisposable: DisposableDict<ExternalChat.Key> = DisposableDict()
-    private let chatThemeDisposable: DisposableDict<ExternalChat.Key> = DisposableDict()
-    private let chatTitleDisposable: DisposableDict<ExternalChat.Key> = DisposableDict()
 
-    
     private var externalChats: [ExternalChat.Key : ExternalChat] = [:]
     
     func getExternalContext(peerId: PeerId, accountId: AccountRecordId) -> AccountContext? {
@@ -76,91 +111,58 @@ final class SupportAccountContext {
     }
     
     func openChat(peerId: PeerId, parent: AccountContext) {
-        if let external = externalChats[.init(peerId: peerId, accountId: parent.account.id)] {
+        let key = ExternalChat.Key(peerId: peerId, accountId: parent.account.id)
+        if let external = externalChats[key] {
             external.navigation.window?.makeKeyAndOrderFront(nil)
             return
         }
         confirmLockdownChatNavigation(context: parent, peerId: peerId) { [weak self] in
-            self?.openAuthorizedChat(peerId: peerId, parent: parent)
+            self?.openAuthorizedChat(key, parent: parent)
         }
     }
 
-    private func openAuthorizedChat(peerId: PeerId, parent: AccountContext) {
-        
-        if let external = externalChats[.init(peerId: peerId, accountId: parent.account.id)] {
+    private func openAuthorizedChat(_ key: ExternalChat.Key, parent: AccountContext) {
+        if let external = externalChats[key] {
             external.navigation.window?.makeKeyAndOrderFront(nil)
             return
         }
+        let peerId = key.peerId
+        let frame = Platform.current.screens.main?.frame ?? NSMakeRect(0, 0, 1920, 1080)
         
-        
-        let window: Window
-        
-        let frame = NSScreen.main?.frame ?? NSMakeRect(0, 0, 1920, 1080)
-        
-        window = Window(contentRect: frame.focus(NSMakeSize(500, 600)), styleMask: [.closable, .miniaturizable, .resizable, .titled], backing: .buffered, defer: true)
+        let window = Window(contentRect: frame.focus(NSMakeSize(500, 600)), styleMask: [.closable, .miniaturizable, .resizable, .titled], backing: .buffered, defer: true)
         window.minSize = NSMakeSize(400, 550)
         window.isReleasedWhenClosed = false
-        
+        installAccountWindowContent(on: window)
 
-        let context = AccountContext(sharedContext: parent.sharedContext, window: window, account: parent.account, isSupport: false, isExternal: true, initialData: AccountContextInitialData(isPremium: parent.isPremium, appConfiguration: parent.appConfiguration))
-        let accountId = context.account.id
-        
-        
-        let out = context.account.loggedOut
-        |> filter { $0 }
-        |> take(1)
-        |> deliverOnMainQueue
-        
-        self.chatDisposable.set(out.start(next: { [weak self] value in
-            self?.close(peerId: peerId, accountId: accountId)
-        }), forKey: .init(peerId: peerId, accountId: accountId))
-        
+        let context = AccountContext(sharedContext: parent.sharedContext, window: window, account: parent.account, isSupport: false, isExternal: true, initialData: AccountContextInitialData(isPremium: parent.isPremium, appConfiguration: .init(value: parent.appConfiguration)))
+        let chatController = ChatController.makePage(context: context, chatLocation: .peer(peerId))
+        let navigation = LoomNavigationHost(LoomScreenHost.self, chatController, window)
+        navigation.alwaysAnimate = true
+        navigation._frameRect = window.contentView?.bounds ?? window.bounds
+        let splitView = LoomSplit(frame: navigation._frameRect)
+        splitView.canChangeState = false
+        let external = ExternalChat(context: context, navigation: navigation, splitView: splitView)
+
         let titlePeers = context.engine.data.subscribe(
             TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId),
             TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)
         )
         let passcodeLocked: Signal<Bool, NoError> = appDelegate?.isPasscodeLocked ?? .single(false)
         let isSavedMessages = peerId == context.peerId
-        self.chatTitleDisposable.set(combineLatest(queue: .mainQueue(), titlePeers, passcodeLocked).start(next: { [weak window] peers, locked in
+        external.subscriptions.add(combineLatest(queue: .mainQueue(), titlePeers, passcodeLocked).start(next: { [weak window] peers, locked in
             window?.title = externalChatWindowTitle(chat: peers.0, account: peers.1, isSavedMessages: isSavedMessages, passcodeLocked: locked)
-        }), forKey: .init(peerId: peerId, accountId: accountId))
+        }))
 
-        let chatController = ChatController(context: context, chatLocation: .peer(peerId))
-        
-        let navigation = MajorNavigationController(EmptyChatViewController.self, chatController, window)
-        navigation.alwaysAnimate = true
-        navigation._frameRect = window.contentView?.bounds ?? window.bounds
-        
-        let closedChatNavigation = MajorNavigationController(ViewController.self, ViewController(), window)
-        
-        context.bindings = AccountContextBindings(rootNavigation: { [weak navigation] () -> MajorNavigationController in
-            guard let navigation else {
-                return closedChatNavigation
-            }
-            return navigation
-        }, mainController: { () -> MainViewController in
-            return parent.bindings.mainViewController
-        }, globalSearch: { search, peerId, cached in
-            
-        }, entertainment: { [weak self, weak context] () -> EntertainmentViewController in
-            guard let context = context else {
-                fatalError("Cannot use bindings. Account context is not exists")
-            }
-            guard let external = self?.externalChats[.init(peerId: peerId, accountId: parent.account.id)] else {
-                return EntertainmentViewController.init(size: NSZeroSize, context: context)
-            }
-            if external.entertainment == nil {
-                external.entertainment = EntertainmentViewController(size: NSMakeSize(350, 350), context: context)
-            }
-            return external.entertainment!
-        }, switchSplitLayout: { _ in
-           
-        }, needFullsize: {
-           
-        }, displayUpgradeProgress: { _ in
-                
-        })
-        
+        let closedChatNavigation = LoomNavigationHost(LoomScreenHost.self, LoomScreenHost(), window)
+        context.bindings = AccountContextBindings(rootNavigation: { [weak navigation] in
+            navigation ?? closedChatNavigation
+        }, mainController: {
+            parent.bindings.mainViewController.root
+        }, globalSearch: { _, _, _ in }, entertainment: { [weak external, weak context] in
+            guard let context else { fatalError("Account context no longer exists") }
+            return external?.entertainment ?? EntertainmentPanel.make(size: .zero, context: context)
+        }, switchSplitLayout: { _ in }, needFullsize: {})
+
         telegramUpdateTheme(theme, window: window, animated: false)
         let windowControls = DetachedWindowControls.install(on: window)
         let navigationBarEdgeInset: CGFloat = 12
@@ -168,53 +170,39 @@ final class SupportAccountContext {
             navigation?.navigationBarLeftPosition = max(0, width - navigationBarEdgeInset)
         }
 
-        let splitView = LoomSplitView(frame: window.contentView?.bounds ?? window.bounds)
-        splitView.canChangeState = false
-        splitView.autoresizingMask = [.width, .height]
-        self.externalChats[.init(peerId: peerId, accountId: context.account.id)] = ExternalChat(context: context, parentContext: parent, navigation: navigation, splitView: splitView)
-        window.contentView?.addSubview(splitView)
+        externalChats[key] = external
+        window.contentView?.addSubview(splitView.view)
         splitView.add(pane: navigation, proportion: LoomSplitProportion(min: splitView.bounds.width, max: .greatestFiniteMagnitude))
         splitView.needsLayout = true
         windowControls.bringToFront()
         splitView.layoutSubtreeIfNeeded()
-        self.chatThemeDisposable.set((themeSignal |> deliverOnMainQueue).start(next: { [weak windowControls] theme in
+        external.subscriptions.add((themeSignal |> deliverOnMainQueue).start(next: { [weak windowControls] theme in
             windowControls?.updateTheme(theme)
-        }), forKey: .init(peerId: peerId, accountId: accountId))
-        self.chatReadyDisposable.set(chatController.ready.get().start(next: { [weak window] _ in
+        }))
+        external.subscriptions.add(chatController.ready.get().start(next: { [weak self, weak window] _ in
             window?.makeKeyAndOrderFront(self)
-        }), forKey: .init(peerId: peerId, accountId: accountId))
+        }))
         
         window.closeInterceptor = { [weak self] in
-            self?.close(peerId: peerId, accountId: accountId)
+            self?.close(key)
             return true
         }
         
-        window.set(handler: { _ -> KeyHandlerResult in
-            appDelegate?.sharedApplicationContextValue?.notificationManager.updatePasslock(parent.sharedContext.accountManager.transaction { transaction -> Bool in
-                return transaction.getAccessChallengeData() != .none
-            })
+        let out = accountWindowUnavailable(context) |> deliverOnMainQueue
+        external.subscriptions.add(out.start(next: { [weak self] _ in self?.close(key) }))
+        guard externalChats[key] === external else { return }
+        window.set(shortcut: "lock_passcode", with: navigation, priority: .supreme) { _ -> KeyHandlerResult in
+            appDelegate?.sharedApplicationContextValue?.notificationManager.updatePasslock()
             return .invoked
-        }, with: navigation, for: .L, priority: .supreme, modifierFlags: [.command])
-
-        
-        var toRemove:[ViewController] = []
-        parent.bindings.rootNavigation().enumerateControllers({ controller, index in
-            if let controller = controller as? ChatController {
-                if controller.chatLocation.peerId == peerId {
-                    toRemove.append(controller)
-                }
-            }
-            return true
-        })
-        for remove in toRemove {
-            parent.bindings.rootNavigation().removeImmediately(remove)
         }
-        
 
-
+        let root = parent.bindings.rootNavigation()
+        if let top = root.stack.last, ChatController.binding(top)?.chatLocation.peerId == peerId {
+            root.removeImmediately(top)
+        }
     }
-    
-    func setForumSidebar(context: AccountContext, owner: ViewController, controller: ViewController?, open: Bool) {
+
+    func setForumSidebar(context: AccountContext, owner: LoomScreenHost, controller: LoomScreenHost?, open: Bool) {
         guard let external = externalChats.values.first(where: { $0.context === context }),
               external.navigation.controller === owner || external.forumSidebarOwner === owner else { return }
         external.forumSidebarOwner = controller == nil ? nil : owner
@@ -223,21 +211,17 @@ final class SupportAccountContext {
     }
 
     func open(account: Account) {
-        let showTags = TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.ChatList.FiltersDisplayTags())
-
-        let initialData = account.postbox.transaction { transaction -> AccountContextInitialData in
-            return AccountContextInitialData.read(transaction, peerId: account.peerId)
-        }
-        let data = combineLatest(TelegramEngine(account: account).peers.updatedChatListFilters(), chatListFolderSettings(account.postbox), showTags, initialData) |> map {
-            return (ChatListFolders(list: $0, sidebar: $1.sidebar, showTags: $2), $3)
-        }
-        |> deliverOnMainQueue
-        |> take(1)
-        
-        _ = data.start(next: { [self] folders, initialData in
-            if let value = self.contexts.first(where: { $0.context.account.id == account.id }) {
-                value.context.window.makeKeyAndOrderFront(nil)
-                value.context.window.deminiaturize(nil)
+        let folders = chatListFilterPreferences(engine: TelegramEngine(account: account))
+        let initialData = account.postbox.transaction { AccountContextInitialData.read($0, peerId: account.peerId) }
+        let data = combineLatest(folders, initialData, TelegramEngine(account: account).accountData.simBindState()) |> deliverOnMainQueue |> take(1)
+        _ = data.start(next: { [self] folders, initialData, state in
+            if state?.restricted == true {
+                self.applicationContext.sharedContext.switchToAccount(id: account.id, action: nil)
+                return
+            }
+            if let window = self.find(account.id)?.window {
+                window.makeKeyAndOrderFront(nil)
+                window.deminiaturize(nil)
                 return
             }
             
@@ -259,7 +243,8 @@ final class SupportAccountContext {
                 window.titleVisibility = .hidden
 
                 window.isReleasedWhenClosed = false
-                
+                installAccountWindowContent(on: window)
+
                 if !System.liquidGlass {
                     window.setTrafficLightsInset(NSPoint(x: 10, y: 6))
                 }
@@ -270,77 +255,61 @@ final class SupportAccountContext {
             let context = AccountContext(sharedContext: sharedContext, window: window, account: account, isSupport: true, initialData: initialData)
             let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: LaunchSettings.defaultSettings, callSession: sharedContext.getCrossAccountCallSession(), groupCallContext: sharedContext.getCrossAccountGroupCall(), inlinePlayerContext: sharedContext.getCrossInlinePlayer(), folders: folders)
 
-            let out = account.loggedOut
-            |> filter { $0 }
-            |> take(1)
-            |> deliverOnMainQueue
-            
-            self.disposable.set(out.start(next: { [weak self] value in
-                self?.close(account: account)
-            }), forKey: account.id)
-            
+            let entry = AccountWindow(application: applicationContext, owner: self)
+            if entry.closed {
+                entry.dispose()
+                self.windows.append(window)
+                return
+            }
+
+            applicationContext.rootView.frame = window.contentView?.bounds ?? applicationContext.rootView.frame
             window.contentView?.addSubview(applicationContext.rootView, positioned: .below, relativeTo: window.contentView?.subviews.first)
-            _ = applicationContext.ready.start(next: { [weak window] _ in
-                window?.makeKeyAndOrderFront(self)
-            })
-            
-            window.closeInterceptor = { [weak self] in
-                self?.close(account: account)
+            window.closeInterceptor = { [weak entry] in
+                entry?.close()
                 return true
             }
 
             telegramUpdateTheme(theme, window: window, animated: false)
             applicationContext.applyNewTheme()
-            self.contexts.append(applicationContext)
+            self.contexts.append(entry)
+            entry.presentWhenReady()
         })
         
     }
     
-    func close(peerId: PeerId, accountId: AccountRecordId) {
-        let key = ExternalChat.Key(peerId: peerId, accountId: accountId)
-        self.chatDisposable.set(nil, forKey: key)
-        self.chatReadyDisposable.set(nil, forKey: key)
-        self.chatThemeDisposable.set(nil, forKey: key)
-        self.chatTitleDisposable.set(nil, forKey: key)
-        let external = self.externalChats.removeValue(forKey: key)
-        if let external, let window = external.navigation.window {
-            window.closeInterceptor = nil
-            window.removeAllHandlers(for: external.navigation)
-        }
-        external?.navigation.window?.orderOut(nil)
-        external?.navigation.window?.contentView?.removeAllSubviews()
+    func close(peerIds: Set<PeerId>, accountId: AccountRecordId) {
+        for peerId in peerIds { close(.init(peerId: peerId, accountId: accountId)) }
     }
-    
-    func close(account: Account) {
-        guard let index = self.contexts.firstIndex(where: { $0.context.account.id == account.id }) else {
-            return
-        }
+
+    private func close(_ key: ExternalChat.Key) {
+        guard let external = externalChats.removeValue(forKey: key) else { return }
+        external.subscriptions.dispose()
+        guard let window = external.navigation.window else { return }
+        window.closeInterceptor = nil
+        window.removeAllHandlers(for: external.navigation)
+        window.orderOut(nil)
+        window.contentView?.subviews = []
+    }
+
+    private func close(account: Account) {
+        guard let index = contexts.firstIndex(where: { $0.context.account.id == account.id }) else { return }
+        self.contexts[index].dispose()
         let value = self.contexts.remove(at: index)
         value.context.window.closeInterceptor = nil
         self.windows.append(value.context.window)
         value.context.window.orderOut(nil)
-        value.context.window.contentView?.removeAllSubviews()
-    }
-    
-    func enumerateAccountContext(_ f:(AccountContext)->Void) {
-        for context in contexts {
-            f(context.context)
-        }
+        value.context.window.contentView?.subviews = []
     }
     
     func enumerateExternalChatContext(_ f:(AccountContext)->Void) {
-        for (_, value) in externalChats {
-            f(value.context)
-        }
+        externalChats.values.forEach { f($0.context) }
     }
     func enumerateApplicationContext(_ f:(AuthorizedApplicationContext)->Void) {
-        for context in contexts {
-            f(context)
-        }
+        contexts.forEach { f($0.application) }
     }
     
     deinit {
-        disposable.dispose()
+        contexts.forEach { $0.dispose() }
     }
 }
 

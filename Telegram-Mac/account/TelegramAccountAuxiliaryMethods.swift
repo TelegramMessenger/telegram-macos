@@ -2,10 +2,9 @@ import Foundation
 import ImageDecodeXPC
 import Postbox
 import SwiftSignalKit
-import TGGifConverterXPC
+import TelegramMedia
 import TelegramCore
 import TelegramMediaResources
-import TelegramMediaUtils
 
 let telegramAccountAuxiliaryMethods: AccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResource: { postbox, resource, range, tag in
     if let resource = resource as? LocalFileGifMediaResource {

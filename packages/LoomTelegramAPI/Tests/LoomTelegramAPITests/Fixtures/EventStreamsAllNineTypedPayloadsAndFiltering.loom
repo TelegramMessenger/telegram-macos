@@ -1,0 +1,11 @@
+import telegram
+state evMsg = nil from telegram.events.onNewMessage("mentions", "peer:2:42", true, nil, "deploy", 5)
+state evEdit = nil from telegram.events.onEdit("peer:2:42")
+state evDel = nil from telegram.events.onDelete("peer:2:42")
+state evReact = nil from telegram.events.onReaction("peer:2:42", "message:2:42:0:7")
+state evRead = nil from telegram.events.onReadState("peer:2:42")
+state evType = nil from telegram.events.onTyping("peer:2:42")
+state evChat = nil from telegram.events.onChatListChange("root")
+state evCall = nil from telegram.events.onCall("missed")
+state evStory = nil from telegram.events.onStoryPosted("peer:0:9")
+Text("Events")

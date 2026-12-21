@@ -1,0 +1,7 @@
+component ProfileBioFrame(remaining) {
+    HStack(spacing: 4, alignment: .top) {
+        slot input(15) {}
+        Text(str(remaining)).font(size: 15).color(remaining < 0 ? "red" : "secondary")
+            .lineLimit(1).textAlign(.trailing).frame(width: 34).padding(top: 2)
+    }.padding(h: 24, top: 12, bottom: 16).fillWidth().background("card")
+}

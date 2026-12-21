@@ -1,0 +1,37 @@
+component AssistantPanelGlass() {
+    Rect().fillWidth().fillHeight().cornerRadius(22)
+        .glass(radius: 22, tint: "card@0.82", tintAlpha: 0, customTint: true)
+}
+component AssistantBubbleGlass() {
+    Rect().frame(width: 56, height: 56).cornerRadius(28)
+        .glass(radius: 28, tint: "card@0.82", tintAlpha: 0, customTint: true)
+}
+component AssistantBubbleDisc() {
+    Circle().frame(width: 56, height: 56)
+        .background("card@0.96").border("separator@0.5", 0.5)
+}
+component AssistantHighlightSweep(side) {
+    Rect().frame(width: side, height: side)
+        .gradient(type: "conic", colors: ["#3385FF", "#73B8FF", "#3385FF", "#73B8FF", "#3385FF"], center: [0.5, 0.5], startAngle: -1.5707963267948966)
+}
+component AssistantHighlightGlow(path, width, height, inset) {
+    ZStack(alignment: .center) { content }.frame(width: width + inset * 2, height: height + inset * 2)
+        .mask {
+            ZStack(alignment: .center) {
+                Path(path).border("#000000", 1.5)
+                    .shadow(color: "#000000", radius: 5, x: 0, y: 0, opacity: 1, path: false)
+                    .frame(width: width, height: height)
+            }.frame(width: width + inset * 2, height: height + inset * 2)
+        }
+}
+component AssistantHighlightLine(path, width, height, inset) {
+    ZStack(alignment: .center) { content }.frame(width: width + inset * 2, height: height + inset * 2)
+        .mask {
+            ZStack(alignment: .center) {
+                Path(path).border("#000000", 1).frame(width: width, height: height)
+            }.frame(width: width + inset * 2, height: height + inset * 2)
+        }
+}
+component LeadedLabel(text, role = "primary", tone = "", points = 19) {
+    Label(text: text, role: role, tone: tone).lineHeight(points: points)
+}

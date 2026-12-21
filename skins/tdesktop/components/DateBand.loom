@@ -1,0 +1,4 @@
+component DateBand(text, ink, fill, tinted = false) {
+    let title = text == upper(text) ? upper(substring(lower(text), 0, 1)) + substring(lower(text), 1) : text
+    Text(title).font(size: 13, weight: "semibold").color(tinted ? ink : "text").padding(leading: 2).background(fill)
+}

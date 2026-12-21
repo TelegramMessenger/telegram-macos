@@ -1,11 +1,11 @@
-import Cocoa
+import Foundation
 
 public final class ApiEnvironment {
     public static var apiId:Int32 {
-        return 9
+        return Int32(ProcessInfo.processInfo.environment["TELEGRAM_API_ID"] ?? "") ?? 9
     }
     public static var apiHash:String {
-        return "3975f648bb682ee889f35483bc618d1c"
+        return ProcessInfo.processInfo.environment["TELEGRAM_API_HASH"] ?? ""
     }
     
     public static var bundleId: String {
@@ -17,9 +17,11 @@ public final class ApiEnvironment {
     
     
     
+    private static let groupContainerLock = NSLock()
+    private static var resolvedGroupContainer: URL?
+
     public static var containerURL: URL? {
-        let appGroupName = ApiEnvironment.group
-        let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)?.appendingPathComponent(prefix)
+        let containerUrl = legacyContainerURL?.appendingPathComponent(prefix)
         if let containerUrl = containerUrl {
             try? FileManager.default.createDirectory(at: containerUrl, withIntermediateDirectories: true, attributes: nil)
             return containerUrl
@@ -47,9 +49,12 @@ public final class ApiEnvironment {
     }
     
     public static var legacyContainerURL: URL? {
-        let appGroupName = ApiEnvironment.group
-        let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
-        return containerUrl
+        groupContainerLock.lock()
+        defer { groupContainerLock.unlock() }
+        if resolvedGroupContainer == nil {
+            resolvedGroupContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+        }
+        return resolvedGroupContainer
     }
     
     public static var group: String {
@@ -74,6 +79,16 @@ public final class ApiEnvironment {
             return nil
         }
         return value
+    }
+
+    public static func removeFreshLoginFolders() {
+        guard isolatedTestProfile == nil, let legacy = legacyContainerURL else {
+            return
+        }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: legacy.path)) ?? []
+        for name in names where name.hasPrefix("debug-fresh") {
+            try? FileManager.default.removeItem(at: legacy.appendingPathComponent(name))
+        }
     }
 
     public static var keychainScope: String? {

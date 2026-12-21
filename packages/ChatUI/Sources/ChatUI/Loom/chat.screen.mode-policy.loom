@@ -1,0 +1,96 @@
+state output = nil
+
+func firstHit(hits) = count(hits) > 0 ? hits[0] : -1
+
+func firstFocused(list) = firstHit(filter(range(count(list)), i => list[i].focused))
+
+func firstProcessing(list) = firstHit(filter(range(count(list)), i => list[i].processing))
+
+func tooltipAt(kind, list, index, back) = ["tooltip": kind, "list": list, "index": index, "back": back]
+
+func insertedTooltip(raw, inserted) {
+    let focused = firstFocused(inserted)
+    return raw.focus && focused >= 0 && inserted[focused].processing ? tooltipAt("processing", "inserted", focused, false) : nil
+}
+
+func focusedRemovalTooltip(raw, removed) {
+    let focused = firstFocused(removed)
+    return focused >= 0 && removed[focused].processing && !raw.remaining ? tooltipAt("published", "removed", focused, true) : nil
+}
+
+func removalTooltip(removed) {
+    let processing = firstProcessing(removed)
+    return processing >= 0 ? tooltipAt("published", "removed", processing, false) : nil
+}
+
+func processingTooltip(raw) {
+    let inserted = raw.inserted ?? []
+    let removed = raw.removed ?? []
+    return count(inserted) > 0 ? insertedTooltip(raw, inserted)
+        : (raw.focus ? focusedRemovalTooltip(raw, removed) : removalTooltip(removed))
+}
+
+func pinnedIndex(raw) {
+    let pins = raw.pins
+    let local = filter(range(count(pins)), i => !raw.thread || pins[i].sameThread || pins[i].accountThread)
+    let eligible = filter(local, i => pins[i].inRange && !pins[i].dismissed && !pins[i].atLimit)
+    return last(eligible) ?? last(local)
+}
+
+func switchInlineMode(fallback) = fallback == "pinned" ? "history" : fallback
+
+func switchInlineReturns(raw) {
+    let mode = switchInlineMode(raw.fallback)
+    return contains(["history", "thread", "scheduled"], mode)
+        ? map(raw.buttons ?? [], b => ["text": "@" + (b.username ?? "") + " " + b.query, "mode": mode])
+        : []
+}
+
+func emptyReplyPrompt(contents) {
+    let action = l10n("QuickReply.ChatRemoveGeneric.DeleteAction")
+    let greeting = l10n("QuickReply.ChatRemoveGreetingMessage.Title")
+    return contents == "greetingMessageInput" ? ["title": greeting, "text": greeting, "ok": action]
+        : contents == "awayMessageInput" ? ["title": l10n("QuickReply.ChatRemoveAwayMessage.Title"), "text": l10n("QuickReply.ChatRemoveAwayMessage.Text"), "ok": action]
+        : contents == "quickReplyMessageInput" ? ["title": l10n("QuickReply.ChatRemoveGeneric.Title"), "text": l10n("QuickReply.ChatRemoveGeneric.Text"), "ok": action]
+        : nil
+}
+
+func leaveChat(raw) = raw.recording ? ["blocked": true]
+    : raw.linkChanged ? ["text": l10n("Chat.Alert.Unsaved"), "ok": l10n("Chat.Alert.Unsaved.Reset")]
+    : raw.historyCount == 0 ? emptyReplyPrompt(raw.contents) : nil
+
+func escapeAction(raw) = raw.sidebar ? "sidebar"
+    : raw.transcribing ? "transcription"
+    : raw.themeEditing ? "theme"
+    : raw.botMenu ? "botMenu"
+    : raw.reporting ? "selection"
+    : raw.editing ? "edit"
+    : raw.reply && raw.selecting ? "reply"
+    : raw.selecting ? "selection"
+    : raw.requestEmpty != nil ? (raw.requestEmpty ? "clearInput" : "clearQuery")
+    : raw.search ? "search"
+    : raw.recording ? "recording"
+    : raw.reply ? "reply" : nil
+
+func arrowAction(raw) = raw.search || !raw.empty ? (raw.forward ? "reject" : "next")
+    : raw.forward ? "profile" : "reject"
+
+func backTitle(raw) = raw.returnInline ? l10n("Navigation.Cancel") : raw.single ? nil : l10n("Navigation.Close")
+
+func headerBack(raw) = raw.depth > 1 && (!raw.empty || (raw.stackBack && raw.single)) ? "back"
+    : raw.depth == 1 && raw.preview ? "close" : nil
+
+on format(raw) {
+    output = raw.kind == "leave" ? leaveChat(raw)
+        : raw.kind == "primary" ? !raw.additional && raw.mode != "thread" && raw.mode != "scheduled" && raw.mode != "pinned"
+        : raw.kind == "headerBack" ? headerBack(raw)
+        : raw.kind == "backTitle" ? backTitle(raw)
+        : raw.kind == "escape" ? escapeAction(raw)
+        : raw.kind == "arrow" ? arrowAction(raw)
+        : raw.kind == "pinnedIndex" ? pinnedIndex(raw)
+        : raw.kind == "processingTooltip" ? processingTooltip(raw)
+        : raw.kind == "switchInline" ? switchInlineReturns(raw)
+        : raw.kind == "scheduledButton" ? l10n("Chat.Scheduled.InlineButton.Error") : nil
+}
+
+Spacer()

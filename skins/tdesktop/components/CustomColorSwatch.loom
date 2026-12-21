@@ -1,0 +1,9 @@
+component CustomColorSwatch() {
+    ZStack {
+        ZStack(alignment: .topLeading) {
+            for d in [["#d33213", 8, 9.143], ["#f08200", 8, 0], ["#edb400", 16, 4.571], ["#70bb23", 16, 13.714], ["#5396fa", 8, 18.286], ["#9472ee", 0, 13.714], ["#eb6ca4", 0, 4.571]] key d[0] {
+                Rect().background(d[0]).cornerRadius(2.857).frame(width: 5.714, height: 5.714).margin(leading: d[1], top: d[2])
+            }
+        }.frame(width: 24, height: 24)
+    }.frame(width: 24, height: 36)
+}

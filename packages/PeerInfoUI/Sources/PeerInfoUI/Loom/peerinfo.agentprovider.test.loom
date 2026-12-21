@@ -1,0 +1,12 @@
+test "available providers retain server order" {
+    scenario("ready")
+    expect(catalog.items[0].id == "anthropic")
+    tap("provider.openai")
+    expectCall("ui.push", count: 1)
+}
+
+test "retry asks for a fresh catalog" {
+    scenario("failed")
+    tap("retry")
+    expect(reload == 1)
+}

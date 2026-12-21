@@ -1,0 +1,10 @@
+{
+  "state": {"data": {"empty": false, "items": [
+    {"id": "19", "title": "Cats", "count": 7, "thumbnail": "", "shortName": "cats", "collectionKey": "2:19"},
+    {"id": "27", "title": "Hearts", "count": 24, "thumbnail": "", "shortName": "hearts", "collectionKey": "2:27"}
+  ]}, "removingIds": {"27": true}, "viewportHeight": 600},
+  "scenarios": {
+    "empty": {"state": {"data": {"empty": true, "items": []}}},
+    "loading": {"state": {"data": null}}
+  }
+}

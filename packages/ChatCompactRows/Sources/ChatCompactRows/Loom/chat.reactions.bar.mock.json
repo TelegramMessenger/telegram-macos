@@ -1,0 +1,38 @@
+{
+  "width": 340,
+  "height": 60,
+  "state": {
+    "size": [340, 60],
+    "items": [
+      {"key": "stars", "selected": false, "stars": true, "emoji": "", "alt": ""},
+      {"key": "b1", "selected": false, "stars": false, "emoji": "👍", "alt": ""},
+      {"key": "b2", "selected": true, "stars": false, "emoji": "❤️", "alt": ""},
+      {"key": "b3", "selected": false, "stars": false, "emoji": "🔥", "alt": ""},
+      {"key": "b4", "selected": false, "stars": false, "emoji": "👏", "alt": ""},
+      {"key": "b5", "selected": false, "stars": false, "emoji": "😁", "alt": ""},
+      {"key": "b6", "selected": false, "stars": false, "emoji": "🤔", "alt": ""},
+      {"key": "b7", "selected": false, "stars": false, "emoji": "🤯", "alt": ""},
+      {"key": "c7001", "selected": false, "stars": false, "emoji": "", "alt": "✨"},
+      {"key": "c7002", "selected": false, "stars": false, "emoji": "", "alt": ""}
+    ],
+    "plain": true,
+    "reveal": true,
+    "canAddLarge": true,
+    "frostColor": "#D8D8D8FF"
+  },
+  "scenarios": {
+    "plain": {},
+    "dark": {"theme": "dark", "state": {"dark": true, "frostColor": "#2A2A2AFF"}},
+    "glass": {"state": {"glass": true, "plain": false, "glassTint": "#FFFFFF66"}},
+    "scroll": {"state": {"reveal": false}},
+    "loading": {"state": {"loading": true, "bubble": false}},
+    "few": {"width": 160, "state": {"size": [160, 60], "reveal": false, "bubble": false, "items": [
+      {"key": "b1", "selected": false, "stars": false, "emoji": "👍", "alt": ""},
+      {"key": "b2", "selected": false, "stars": false, "emoji": "❤️", "alt": ""},
+      {"key": "b3", "selected": false, "stars": false, "emoji": "🔥", "alt": ""}
+    ]}},
+    "blur": {"state": {"plain": false, "behindWindow": true}},
+    "blurDark": {"theme": "dark", "state": {"plain": false, "behindWindow": true, "dark": true}},
+    "rtl": {"direction": "rtl"}
+  }
+}

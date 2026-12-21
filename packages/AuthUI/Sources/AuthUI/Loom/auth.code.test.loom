@@ -1,0 +1,11 @@
+test "fragment delivery opens its link" {
+    set(data: ["ready": true, "locked": false, "kind": "fragment", "length": 5, "fragmentUrl": "https://fragment.com"])
+    tap("next")
+    expectCall("navigate.external", args: ["https://fragment.com"], count: 1)
+    expectCall("auth.submitSecret", count: 0)
+}
+
+test "a locked challenge ignores the submit button" {
+    set(data: ["ready": true, "locked": true, "kind": "sms", "length": 5])
+    expect(element("next").disabled)
+}

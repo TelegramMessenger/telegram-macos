@@ -8,25 +8,23 @@ meta single = true
 meta modalBackground = "card"
 meta analytics = "app.about"
 
-import about
+import app
+import time
 import ui
 
-state info = ["name": "", "shortVersion": nil, "buildNumber": nil, "channel": nil, "year": ""]
+state info = ["name": "", "version": "", "build": "", "channel": ""] from app.info()
+state now = 0 from time.now(60000)
 
 func versionText(info) {
-    let version = info.shortVersion ?? "1"
-    let build = info.buildNumber ?? "0"
-    return info.channel == nil ? "" : "\(version).\(build) \(info.channel)"
+    return info.channel == "" ? "" : "\(info.version).\(info.build) \(info.channel)"
 }
 
-VStack(spacing: 0, alignment: .center) {
-    Text {
-        Span(info.name).font(size: 15, weight: .medium).color(.text).link("copy")
-        Span("\n" + versionText(info)).font(size: 13, weight: .medium).link("copy")
-        Span("\n\n").font(size: 13, weight: .regular)
-        Span(l10n("About.Description")).font(size: 13, weight: .regular).color(.text)
-    }.font("aboutText").font(size: 15, weight: .medium).textAlign(.center).frame(maxWidth: 260).id("description")
-        .onLink { about.copyVersion(); ui.toast(l10n("Share.Link.Copied")) }
-    Spacer()
-    Text("Copyright © 2016 - \(info.year) TELEGRAM MESSENGER").font("aboutText").font(size: 13, weight: .regular).color(.secondary).textAlign(.center).frame(maxWidth: 260).id("copyright")
-}.pixelCenter("round").padding(top: 20, bottom: 20).frame(width: 300, height: 190).background(.card)
+on copyVersion() { ui.copy(versionText(info), l10n("Share.Link.Copied")) }
+
+Surface(role: .card) {
+    VStack(spacing: 0, alignment: .center) {
+        AboutVersionInfo(name: info.name, version: versionText(info), description: l10n("About.Description")).id("description")
+        Spacer()
+        Label(text: "Copyright © 2016 - \(time.dateParts(now).year) TELEGRAM MESSENGER", role: .secondary).textAlign(.center).frame(maxWidth: 260).id("copyright")
+    }.pixelCenter("round").padding(top: 20, bottom: 20).frame(width: 300, height: 190)
+}

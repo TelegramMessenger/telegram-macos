@@ -1,0 +1,3 @@
+component ChatSearchReveal(path) {
+    ZStack(alignment: .topLeading) { content }.fillWidth().mask(["path": path])
+}

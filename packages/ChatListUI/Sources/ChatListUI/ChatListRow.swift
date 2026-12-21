@@ -1,18 +1,15 @@
-import Cocoa
+import Foundation
 import SwiftSignalKit
-import TGUIKit
+import LoomAppKit
 
 open class ChatListRow {
     public let initialSize: NSSize
     public var oldWidth: CGFloat = 0
     private let _stableId: AnyHashable
+    private let rowHeight: CGFloat
 
-    public init(_ initialSize: NSSize) {
-        self.initialSize = initialSize
-        self._stableId = 0
-    }
-
-    public init(_ initialSize: NSSize, stableId: AnyHashable) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable = 0, height: CGFloat = 60) {
+        self.rowHeight = height
         self.initialSize = initialSize
         self._stableId = stableId
     }
@@ -22,27 +19,18 @@ open class ChatListRow {
     }
 
     open var height: CGFloat {
-        return 60
+        return rowHeight
     }
 
     open var width: CGFloat {
         return oldWidth == 0 ? initialSize.width : oldWidth
     }
 
-    @discardableResult open func makeSize(_ width: CGFloat = CGFloat.greatestFiniteMagnitude, oldWidth: CGFloat = 0) -> Bool {
+    open func makeSize(_ width: CGFloat = CGFloat.greatestFiniteMagnitude) {
         self.oldWidth = width
-        return true
     }
 
-    open func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    open func menuItems() -> Signal<[ContextMenuItem], NoError> {
         return .single([])
-    }
-
-    open var accessibilityLabel: String? {
-        return nil
-    }
-
-    open var accessibilityValue: String? {
-        return nil
     }
 }

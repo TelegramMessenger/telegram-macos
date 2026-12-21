@@ -1,0 +1,13 @@
+test "valid price clamps over limit and submits once" {
+    set(maximum: 500)
+    handle("input", args: ["amount", "750"])
+    expectCall("ui.shake", args: ["amount"])
+    handle("primary")
+    expectCall("ui.done", args: [500])
+}
+
+test "explicit close cancels only once" {
+    handle("closeButton")
+    handle("closeButton")
+    expectCall("ui.done", args: [], count: 1)
+}

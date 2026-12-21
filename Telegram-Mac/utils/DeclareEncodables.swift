@@ -7,6 +7,6 @@ private var telegramUIDeclaredEncodables: Void = {
     registerTelegramMediaResources()
 }()
 
-public func telegramUIDeclareEncodables() {
+func telegramUIDeclareEncodables() {
     let _ = telegramUIDeclaredEncodables
 }

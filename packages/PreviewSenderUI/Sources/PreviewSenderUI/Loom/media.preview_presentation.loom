@@ -1,0 +1,52 @@
+import "./media.preview_presentation.rules.loom"
+
+state decision = nil
+
+func maximumSingleHeight(windowHeight, composerHeight) {
+    let available = min(windowHeight - 130, 900) - (composerHeight + 60)
+    return windowHeight > 0 && available > 0 ? available : nil
+}
+
+on initialMode(asMedia, mediaOnlyOptions, urlsCanCollage, wantsCollage, slowMode, urlCount) {
+    let mode = asMedia && mediaOnlyOptions ? "media" : "file"
+    let grouped = canCollageState(false, mode, urlsCanCollage, mediaOnlyOptions) && (wantsCollage || slowMode)
+    decision = ["mode": slowMode && urlCount > 1 && !grouped ? "archive" : mode, "grouped": grouped]
+}
+
+on reconcileCollage(mode, urlsCanCollage, mediaOnlyOptions) {
+    decision = canCollageState(false, mode, urlsCanCollage, mediaOnlyOptions)
+}
+
+on delivery(mode, grouped, count, interactive, paid, above) {
+    let album = grouped && count > 1
+    decision = [
+        "album": album,
+        "stride": album ? 10 : max(1, count),
+        "captionItem": album && !paid ? (interactive ?? count - 1) : nil,
+        "leading": mode == "media" && above
+    ]
+}
+
+on planRows(mode, grouped, mediaCount, urlCount, windowHeight, composerHeight, singlePreview) {
+    let archive = mode == "archive"
+    let album = mode == "media" && grouped && (singlePreview != true || min(mediaCount, urlCount) > 1)
+    decision = [
+        "kind": archive ? "archive" : (album ? "album" : "single"),
+        "count": archive ? min(1, mediaCount) : min(mediaCount, urlCount),
+        "stride": album ? 10 : 1,
+        "previewWidth": singlePreview == true && album ? 308 : 320,
+        "showsRenderingPreview": mode == "media",
+        "maxHeight": archive || (!album && mediaCount == 1) ? maximumSingleHeight(windowHeight, composerHeight) : nil
+    ]
+}
+
+on singleHeight(windowHeight, composerHeight) {
+    decision = maximumSingleHeight(windowHeight, composerHeight)
+}
+
+on measureCaption(nativeHeight, currentHeight) {
+    let height = clamp(nativeHeight, 40, 180)
+    decision = abs(height - currentHeight) > 0.5 ? height : nil
+}
+
+Spacer()

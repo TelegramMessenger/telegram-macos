@@ -1,0 +1,26 @@
+test "GIF picker previews saved GIFs regardless of sticker flags" {
+    expect(pickerPlans[1].reference == "savedGif")
+    expect(count(pickerPlans[1].players) == 32)
+    expect(pickerPlans[1].players[0] == "gif" && pickerPlans[1].players[31] == "gif")
+}
+
+test "Sticker grid uses a cell anchor and only sticker-pack references" {
+    expect(pickerPlans[3].cellAnchor && pickerPlans[3].reference == "stickerPack" && !pickerPlans[3].requiresPack)
+    expect(pickerPlans[3].players[8] == nil)
+    expect(pickerPlans[3].players[8 + 16] == "sticker")
+}
+
+test "Emoji previews require a valid pack, while pack previews also admit standalone files" {
+    expect(pickerPlans[0].requiresPack && !pickerPlans[2].requiresPack)
+    expect(pickerPlans[0].reference == "emojiOrStickerPack" && pickerPlans[0].reference == pickerPlans[2].reference)
+    expect(!pickerPlans[0].cellAnchor && !pickerPlans[2].cellAnchor)
+    expect(pickerPlans[0].players[8] == "animatedSticker" && pickerPlans[2].players[8] == "animatedSticker")
+}
+
+test "Video stickers and WebM take precedence over other sticker forms" {
+    expect(pickerPlans[2].players[1 + 4 + 8 + 16] == "gif")
+    expect(pickerPlans[2].players[1 + 2 + 16] == "animatedSticker")
+    expect(pickerPlans[2].players[4 + 16] == "animatedSticker")
+    expect(pickerPlans[2].players[16] == "sticker")
+    expect(pickerPlans[2].players[0] == nil)
+}

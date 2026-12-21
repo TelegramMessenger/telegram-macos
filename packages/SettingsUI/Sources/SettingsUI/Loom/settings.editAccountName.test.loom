@@ -1,0 +1,28 @@
+test "initial values and cancel never write" {
+    set(firstName: "Alice", lastName: "Smith")
+    handle("appear")
+    expect(first == "Alice" && last == "Smith")
+    handle("cancel")
+    expectCall("ui.done", count: 1)
+    expectCall("account.updateProfile", count: 0)
+}
+test "empty names stay open" {
+    set(first: " ", last: "")
+    handle("primary")
+    expect(invalid && !saving)
+    expectCall("ui.focus", args: ["firstName"])
+    expectCall("ui.done", count: 0)
+}
+test "unchanged names do not write" {
+    set(firstName: "Alice", first: " Alice ")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    expectCall("account.updateProfile", count: 0)
+}
+test "last name only becomes first name without changing bio" {
+    set(first: " ", last: " Taylor ")
+    handle("primary")
+    handle("primary")
+    expectCall("account.updateProfile", args: ["Taylor", "", nil], count: 1)
+    expectCall("ui.done", args: [["firstName": "Taylor", "lastName": ""]], count: 1)
+}

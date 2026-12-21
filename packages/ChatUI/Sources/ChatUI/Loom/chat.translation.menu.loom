@@ -1,0 +1,35 @@
+state items = []
+
+func language(m, lang) {
+    let entry = ["title": lang.name, "id": ["language", lang.codes[0]]]
+    return contains(lang.codes, m.to) ? [...entry, "icon": "menu_check_selected"] : entry
+}
+
+func languages(m) {
+    let ordered = sortBy(m.languages, lang => (contains(lang.codes, m.to) ? "0" : "1") + lang.name)
+    let local = filter(ordered, lang => contains(lang.codes, m.local))
+    let rest = filter(ordered, lang => !contains(lang.codes, m.local))
+    return map(local + rest, lang => language(m, lang))
+}
+
+func tone(m, name, title) = ["title": title, "id": ["tone", name], "checked": m.tone == name]
+func tones(m) = [tone(m, "formal", l10n("ChatHeader.Tone.Formal")), tone(m, "neutral", l10n("ChatHeader.Tone.Neutral")), tone(m, "casual", l10n("ChatHeader.Tone.Casual"))]
+
+func settings(m) {
+    let hide = ["title": l10n("Chat.Translate.Menu.Hide"), "icon": "menu_clear_history", "id": "hide"]
+    let ignore = m.source == nil ? [] : [["title": l10n("Chat.Translate.Menu.DoNotTranslate", m.source), "icon": "menu_restrict", "id": "ignore"]]
+    return m.paywall ? [hide] : [
+        ["title": l10n("Chat.Translate.Menu.To"), "icon": "menu_translate", "items": languages(m), "betterInside": true],
+        ["title": l10n("ChatHeader.Tone"), "icon": "menu_tune_fork", "items": tones(m)]
+    ] + ignore + [hide, ["separator": true], ["title": l10n("Chat.TranslationPoweredByCocoon"), "icon": "menu_cocoon", "id": "about", "tail": false, "wrap": 200]]
+}
+
+on menu(m) {
+    let title = l10n("VoiceOver.Common.Translate")
+    let toggle = m.active ? l10n("Chat.Translate.ShowOriginal") : m.target == nil ? title : l10n("Chat.Translate.To", m.target)
+    let first = ["title": toggle, "icon": "menu_translate", "id": "toggle"]
+    items = !m.header ? settings(m) : m.restricted || !m.allowed ? []
+        : [["title": title, "icon": "menu_translate", "checked": m.active, "betterInside": true, "items": [first, ["separator": true]] + settings(m)]]
+}
+
+VStack {}

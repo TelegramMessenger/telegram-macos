@@ -1,0 +1,124 @@
+{
+  "width": 300,
+  "height": 360,
+  "state": {
+    "hash": "design",
+    "preview": {
+      "avatar": "peer:4294967296",
+      "title": "Design Chat",
+      "count": 10,
+      "participants": [
+        {
+          "kind": "user",
+          "firstName": "Alice",
+          "avatar": "peer:11"
+        },
+        {
+          "kind": "user",
+          "lastName": "Brown"
+        },
+        {
+          "kind": "channel",
+          "title": "News"
+        },
+        {
+          "kind": "user",
+          "firstName": "Dave",
+          "avatar": "peer:14"
+        }
+      ]
+    }
+  },
+  "libraries": {
+    "format.number": "10",
+    "peers.joinInvite": {
+      "value": {
+        "status": "joined",
+        "peer": "42"
+      }
+    }
+  },
+  "scenarios": {
+    "pending": {
+      "state": {
+        "phase": "joining",
+        "button": {
+          "loading": true
+        }
+      }
+    },
+    "flood": {
+      "libraries": {
+        "peers.joinInvite": {
+          "value": {
+            "status": "flood"
+          }
+        }
+      }
+    },
+    "webView": {
+      "libraries": {
+        "peers.joinInvite": {
+          "value": {
+            "status": "webView",
+            "webView": {
+              "bot": "7",
+              "url": "https://example.org",
+              "queryId": "1",
+              "peer": null
+            }
+          }
+        }
+      }
+    },
+    "noParticipants": {
+      "state": {
+        "preview": {
+          "title": "A rather long group title that wraps onto a second line",
+          "count": 1200,
+          "avatar": null,
+          "participants": null
+        }
+      },
+      "libraries": {
+        "format.number": "1,200"
+      }
+    },
+    "exact": {
+      "state": {
+        "preview": {
+          "avatar": "peer:5",
+          "title": "",
+          "count": 2,
+          "participants": [
+            {
+              "kind": "user",
+              "anonymous": true
+            },
+            {
+              "kind": "filter",
+              "category": 4
+            }
+          ]
+        }
+      },
+      "libraries": {
+        "format.number": "2"
+      }
+    },
+    "loading": {
+      "state": {
+        "preview": null
+      }
+    },
+    "tooMuchJoined": {
+      "libraries": {
+        "peers.joinInvite": {
+          "value": {
+            "status": "tooMuchJoined"
+          }
+        }
+      }
+    }
+  }
+}

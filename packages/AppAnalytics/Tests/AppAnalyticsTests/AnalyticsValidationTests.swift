@@ -1,6 +1,6 @@
 import XCTest
 import TelegramCore
-import LoomAppKit
+import LoomAppKit; import Colors
 @testable import AppAnalytics
 
 private enum ForgedFlow: AnalyticsFlowSpec {

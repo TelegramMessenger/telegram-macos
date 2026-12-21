@@ -1,0 +1,208 @@
+component Toast(title, text, button = "", chrome = nil, dark = false, titleWidth = 380, textWidth = 400, radius = 20) {
+    let tint = chrome != nil ? chrome.tint : "background"
+    let rim = chrome != nil ? (chrome.isDark ? "#00000000" : chrome.rim) : "#0000001f|#00000000"
+    let shade = chrome != nil ? (chrome.isDark ? "#00000000" : chrome.shadowColor) : "#000000ff|#00000000"
+    HStack(spacing: 0, alignment: .center) {
+        VStack(spacing: 5, alignment: .leading) {
+            if title != "" {
+                Text(title)
+                    .font(.row).fontWeight(dark ? "bold" : "medium")
+                    .color(dark ? "#ffffffff" : "text")
+                    .lineLimit(1)
+                    .frame(maxWidth: titleWidth)
+                    .id("title")
+            }
+            Text(text)
+                .markdown(["weight": "bold"])
+                .font(.body)
+                .color(dark ? "#ffffffff" : "text")
+                .frame(maxWidth: textWidth)
+                .onLink { emit("link", url) }
+                .id("text")
+        }
+        if button != "" {
+            Button {
+                Text(button).font(.body).fontWeight("medium").color("link").lineLimit(1)
+            }
+                .justify(.center)
+                .padding(h: 5)
+                .pressScale(1.03)
+                .pressOpacity(1)
+                .tapOnPress()
+                .onTap { emit("action") }
+                .accessibility(button, role: "button")
+                .id("button")
+        }
+    }
+    .padding(10)
+    .cornerRadius(radius)
+    .glass(radius: radius, tint: tint, tintAlpha: 0.9, appearance: dark ? "dark" : nil, shadow: false, border: false)
+    .border(rim, 0.5)
+    .shadow(color: shade, radius: 8, x: 0, y: -2, opacity: 0.12)
+}
+component ToastBadge(icon, chrome = nil) {
+    let tint = chrome != nil ? chrome.tint : "background"
+    let rim = chrome != nil ? (chrome.isDark ? "#00000000" : chrome.rim) : "#0000001f|#00000000"
+    let shade = chrome != nil ? (chrome.isDark ? "#00000000" : chrome.shadowColor) : "#000000ff|#00000000"
+    ZStack {
+        Icon(icon.name).frame(width: icon.width, height: icon.height).id("icon")
+    }
+    .pixelCenter("round")
+    .frame(width: 80, height: 80)
+    .cornerRadius(20)
+    .glass(radius: 20, tint: tint, tintAlpha: 0.9, shadow: false, border: false)
+    .border(rim, 0.5)
+    .shadow(color: shade, radius: 8, x: 0, y: -2, opacity: 0.12)
+}
+component PendingBadge(chrome, cancellable = false) {
+    Button {
+        InfiniteProgress(nil, lineWidth: 2).color(.text).frame(width: 18, height: 18).accessibility(role: "none").id("pendingSpinner")
+    }
+    .spacing(0)
+    .justify(.center)
+    .frame(width: 44, height: 44)
+    .cornerRadius(22)
+    .glass(radius: 22, tint: chrome.tint, tintAlpha: 0.9, shadow: false, border: false)
+    .border(chrome.rim, chrome.isDark ? 0 : chrome.hairline)
+    .shadow(color: chrome.shadowColor, radius: 8, x: 0, y: -2, opacity: chrome.isDark ? 0 : 0.12)
+    .pressScale(cancellable ? 1.03 : 1)
+    .pressOpacity(1)
+}
+component AlertTable() {
+    VStack(spacing: 0, alignment: .leading) { content }.background(.card).cornerRadius(cardCornerRadius).border(.separator, 1).clip().fillWidth()
+}
+component AlertTableRow(row, column, titleInk = "text", last = false, width = 340) {
+    HStack(spacing: 0, alignment: .center) {
+        HStack(spacing: 0, alignment: .center) {
+            Text(row.title).font(.body).color(titleInk).lineLimit(row.titleLines > 0 ? row.titleLines : 1000)
+                .frame(maxWidth: max(1, width / 1.5 - 40)).padding(h: 10).accessibility(role: "none")
+            Spacer()
+        }.pixelCenter("round").frame(width: column).fillHeight().background("separator@0.3").border(.separator, trailing: 1)
+        HStack(spacing: 0, alignment: .center) {
+            if row.icon != "" {
+                Image(row.icon).frame(width: 20, height: 20).contentMode("fit").margin(trailing: 5)
+                    .accessibility(row.iconLabel, role: "image")
+            }
+            Text(spans: row.spans).font(.body).color(.text).lineLimit(row.valueLines > 0 ? row.valueLines : 1000).selectable()
+                .onLink { emit("link", url) }.frame(maxWidth: max(1, width - 40 - column - 20 - row.reserve)).padding(v: (row.titleHeight + 8) / 2)
+                .accessibility(role: row.hasLink ? "staticText" : "none")
+            if row.badge != "" {
+                Spacer().frame(width: 6)
+                HStack(spacing: 0, alignment: .center) {
+                    Text(row.badge).font(size: 11).color(row.badgeColor).lineLimit(1).accessibility(role: "none")
+                }.padding(h: 5, v: 2).background(row.badgeBg).cornerRadius(999, curve: "continuous")
+                    .accessibility(row.title + ", " + row.badge, role: "staticText")
+            }
+            Spacer()
+        }.pixelCenter("round").padding(h: 10).fillWidth()
+    }.frame(minHeight: row.titleHeight + 8).fillWidth().border(.separator, bottom: last ? 0 : 1)
+}
+component AlertPage(color = nil, monochrome = false, dark = false) {
+    ScrollView { content }.background(color ?? (monochrome ? (dark ? "surface" : "card") : "background")).fillHeight()
+}
+component AlertDisclaimer(text) {
+    VStack(spacing: 0, alignment: .center) {
+        Label(text: text, role: .headline, tone: .destructive)
+            .textAlign(.center)
+            .id("disclaimer")
+    }.pixelCenter().padding(5).background(.red, opacity: 0.2).cornerRadius(5, curve: "continuous")
+}
+component AlertWideButton(title, color, tint = "", enabled = true, buttonWidth = nil, locksWidth = false, glass = nil) {
+    Button {
+        ZStack(alignment: .center) {
+            HStack(spacing: 6, alignment: .center) {
+                Text(title).font(.body).fontWeight("medium").color(color).lineLimit(1).textAlign(.center).opacity(enabled ? 1 : 0.5)
+            }
+        }
+    }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!enabled)
+        .frame(width: buttonWidth, maxWidth: locksWidth ? buttonWidth : "infinity")
+        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: glass)
+        .opacity(enabled ? 1 : 0.8)
+}
+component AlertPrimaryWideButton(title, enabled, destructive = false, tint = "red", glass = nil, buttonWidth = nil, locksWidth = false) {
+    AlertWideButton(title: title, color: destructive ? "#ffffff" : "accentText", tint: destructive ? tint : "accent",
+                    enabled: enabled, buttonWidth: buttonWidth, locksWidth: locksWidth, glass: glass)
+        .onTap { emit("primary") }.id("primary")
+}
+component AlertMessage(spans, color = "text", alignment = "center", titled = false, round = false, beforeOptions = false) {
+    VStack(spacing: 0, alignment: alignment == "leading" ? .leading : .center) {
+        Text(spans: spans)
+            .font(.body)
+            .color(color)
+            .textAlign(alignment)
+            .selectable()
+            .onLink { emit("link", url) }
+            .id("info")
+    }.pixelCenter(round ? "round" : "floor").padding(h: pageInset).fillWidth()
+    Spacer().frame(height: 20)
+}
+component AlertOptions(options, selected, width = 280, titled = false, afterMessage = false) {
+    VStack(spacing: 0, alignment: .center) {
+        VStack(spacing: 10, alignment: .leading) {
+            for opt, i in options key i {
+                HStack(spacing: 10, alignment: .center) {
+                    Checkbox(selected: selected[i], selectedImage: "check", unselectedImage: "icon.chatToggleUnselected")
+                    Text(spans: opt.spans)
+                        .font(.body)
+                        .color(.text)
+                        .padding(v: 2)
+                        .frame(maxWidth: max(40, width - 80))
+                        .onLink { emit("optionLink", url) }
+                }.pixelCenter().padding(trailing: 5).pressOpacity(1).onTap { emit("toggleOption", i) }.id("option.\(i)")
+            }
+        }
+    }.pixelCenter().fillWidth()
+    Spacer().frame(height: 20)
+}
+component AlertActions(ok, confirm = nil, enabled = true, destructive = false, monochrome = false, destructiveTint = "red", glass = nil, secondaryColor = "darkGrayText", stacks = false, width = 280, okTextWidth = nil, exactWidePrimary = false, cancel = "") {
+    if confirm != nil && stacks {
+        VStack(spacing: 10) {
+            AlertPrimaryWideButton(title: ok, enabled: enabled, destructive: destructive && monochrome, tint: destructiveTint, glass: glass)
+            AlertWideButton(title: confirm.text, color: secondaryColor, enabled: true, glass: glass).onTap { emit("secondary") }.id("secondary")
+        }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+    } else if confirm != nil {
+        let available = width - 50
+        let half = floor(available / 2)
+        let maxButtonWidth = available - 40
+        let okFit = min(okTextWidth != nil ? okTextWidth + 20 : 0, maxButtonWidth)
+        let secondFit = min(confirm.textWidth != nil ? confirm.textWidth + 20 : 0, maxButtonWidth)
+        let widePrimary = okFit > half
+        let locksWidths = exactWidePrimary && widePrimary
+        let fitsHalves = !widePrimary && secondFit <= half
+        let okWidth = fitsHalves ? nil : (widePrimary ? okFit : available - secondFit)
+        let secondWidth = fitsHalves ? nil : (widePrimary ? available - okFit : secondFit)
+        HStack(spacing: 10) {
+            AlertWideButton(title: confirm.text, color: secondaryColor, buttonWidth: secondWidth, locksWidth: locksWidths, glass: glass).onTap { emit("secondary") }.id("secondary")
+            AlertPrimaryWideButton(title: ok, enabled: enabled, destructive: destructive && monochrome, tint: destructiveTint, glass: glass, buttonWidth: okWidth, locksWidth: locksWidths)
+        }.justify(.start).padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+    } else {
+        VStack(spacing: 0) {
+            AlertPrimaryWideButton(title: ok, enabled: enabled, destructive: destructive && monochrome, tint: destructiveTint, glass: glass)
+        }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+    }
+}
+component ModerationPage(layout) {
+    if layout != "checklist" {
+        slot grouped {}
+    } else {
+        slot checklist {}
+    }
+}
+component ConfirmSlider(progress, ink, caption, ring = false, drawing = false, wave = 0, shimmer = false, width = 330, height = 46) {
+    let thumb = height - 8
+    ZStack(alignment: .topLeading) {
+        Rect().background(.grayBackground).cornerRadius(height / 2).frame(width: width, height: height).opacity(drawing ? 0 : 1)
+        Media("lockdownConfirm:particles").frame(width: width, height: height + 48).offset(y: -24).accessibility(role: "none")
+        ZStack(alignment: .center) {
+            RichLabel(spans: [["text": caption]], role: "textBold", loading: shimmer).lineLimit(1).textAlign(.center).id("label")
+        }.frame(width: max(0, width - 2 * thumb - 8), height: height).offset(x: thumb + 4).opacity(drawing ? 0 : 1).accessibility(role: "none").id("caption")
+        ZStack(alignment: .center) {
+            Media("lockdownConfirm:lock").frame(width: 24, height: 24).accessibility(role: "none")
+        }.frame(width: thumb, height: thumb).background(ink).cornerRadius(thumb / 2).offset(x: 4 + (width - thumb - 8) * progress, y: 4)
+            .keyframes(scale: wave > 0 ? [1, 0.9948, 0.9812, 0.962, 0.94, 0.918, 0.8987, 0.8852, 0.88, 0.9926, 1.087, 1.161, 1.215, 1.247, 1.259, 1.254, 1.235, 1.204, 1.167, 1.126, 1.087, 1.051, 1.024, 1.006, 1] : [], duration: 0.12, curve: "linear", restart: wave)
+            .accessibility(role: "none").id("thumb")
+        if ring {
+            Rect().border(.text, 2, opacity: 0.65).cornerRadius(height / 2).frame(width: width, height: height)
+        }
+    }.frame(width: width, height: height)
+}

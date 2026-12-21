@@ -1,10 +1,8 @@
-import Cocoa
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import IdentifiedEquatable
 
-public struct AutomaticMediaDownloadCategoryPeers: Codable, ValueEquatable {
+public struct AutomaticMediaDownloadCategoryPeers: Codable, Equatable {
     public let privateChats: Bool
     public let groupChats: Bool
     public let channels: Bool
@@ -53,27 +51,9 @@ public struct AutomaticMediaDownloadCategoryPeers: Codable, ValueEquatable {
     public func withUpdatedSizeLimit(_ sizeLimit: Int32?) -> AutomaticMediaDownloadCategoryPeers {
         return AutomaticMediaDownloadCategoryPeers(privateChats: self.privateChats, groupChats: self.groupChats, channels: channels, fileSize: sizeLimit)
     }
-    
-    public func isValueEqual(to rhs: AutomaticMediaDownloadCategoryPeers) -> Bool {
-    
-        let lhs = self
-        if lhs.privateChats != rhs.privateChats {
-            return false
-        }
-        if lhs.channels != rhs.channels {
-            return false
-        }
-        if lhs.groupChats != rhs.groupChats {
-            return false
-        }
-        if lhs.fileSize != rhs.fileSize {
-            return false
-        }
-        return true
-    }
 }
 
-public struct AutomaticMediaDownloadCategories: Codable, ValueEquatable {
+public struct AutomaticMediaDownloadCategories: Codable, Equatable {
     public let photo: AutomaticMediaDownloadCategoryPeers
     public let video: AutomaticMediaDownloadCategoryPeers
     public let files: AutomaticMediaDownloadCategoryPeers
@@ -109,24 +89,9 @@ public struct AutomaticMediaDownloadCategories: Codable, ValueEquatable {
     public func withUpdatedFiles(_ files: AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategories {
         return AutomaticMediaDownloadCategories(photo: photo, video: video, files: files)
     }
-    
-    public func isValueEqual(to rhs: AutomaticMediaDownloadCategories) -> Bool {
-    
-        let lhs = self
-        if lhs.photo != rhs.photo {
-            return false
-        }
-        if lhs.video != rhs.video {
-            return false
-        }
-        if lhs.files != rhs.files {
-            return false
-        }
-        return true
-    }
 }
 
-public struct AutomaticMediaDownloadSettings: Codable, ValueEquatable {
+public struct AutomaticMediaDownloadSettings: Codable, Equatable {
     public let categories: AutomaticMediaDownloadCategories
     public let automaticDownload: Bool
     public let downloadFolder: String
@@ -165,12 +130,6 @@ public struct AutomaticMediaDownloadSettings: Codable, ValueEquatable {
         try container.encode(self.downloadFolder, forKey: "d")
         try container.encode(self.automaticSaveDownloadedFiles, forKey: "ad")
         
-    }
-    
-    public func isValueEqual(to rhs: AutomaticMediaDownloadSettings) -> Bool {
-    
-        let lhs = self
-        return lhs.categories == rhs.categories && lhs.automaticDownload == rhs.automaticDownload && lhs.downloadFolder == rhs.downloadFolder && lhs.automaticSaveDownloadedFiles == rhs.automaticSaveDownloadedFiles
     }
     
     public func withUpdatedCategories(_ categories: AutomaticMediaDownloadCategories) -> AutomaticMediaDownloadSettings {

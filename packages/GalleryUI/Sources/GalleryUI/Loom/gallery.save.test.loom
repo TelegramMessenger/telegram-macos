@@ -1,0 +1,7 @@
+test "Finder links use the visible UTF16 offset and ignore the Markdown destination" {
+    expect(captionSpans("🎁 [Finder](unused)") == [["text": "🎁 "], ["text": "Finder", "link": "3", "color": "#2481cc"]])
+    expect(captionSpans("[Show In Finder]()")[0].link == "0")
+    expect(noticeText("file") == "Saved!\n[Show In Finder]()")
+    expect(noticeText("webVideo") == "Video saved\n[Show In Finder]()")
+    expect(noticeText("image") == "Image saved to\n[Downloads]()")
+}

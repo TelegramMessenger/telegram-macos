@@ -1,5 +1,5 @@
 import Foundation
-import IdentifiedEquatable
+import Strings
 import StoreKit
 import SwiftSignalKit
 import TelegramCore
@@ -140,19 +140,13 @@ public struct PremiumGiftProduct: Equatable {
     public let giftOption: PremiumGiftCodeOption
     public let storeProduct: InAppPurchaseProduct?
     
-    public var id: String {
-        return self.storeProduct?.id ?? ""
-    }
-    
     public var months: Int32 {
         return self.giftOption.months
     }
     
     public var price: String {
-        if let storeProduct = storeProduct {
-            return formatCurrencyAmount(storeProduct.priceCurrencyAndAmount.amount, currency: storeProduct.priceCurrencyAndAmount.currency)
-        }
-        return formatCurrencyAmount(giftOption.amount, currency: giftOption.currency)
+        let (currency, amount) = priceCurrencyAndAmount
+        return formatCurrencyAmount(amount, currency: currency)
     }
     
     public var priceCurrencyAndAmount:(currency: String, amount: Int64) {

@@ -1,0 +1,40 @@
+import chats
+import contacts
+import savedMessages
+import messages
+
+state results = []
+
+func record(name, value) { results = results + [name + ":" + "\(value)"] }
+
+on add(peerId, first, phone, share, entities) {
+    try { record("add", await contacts.add(peerId, first, "", phone, "note", share, entities)) } catch err { record("add", err) }
+}
+on importPhone(request) {
+    try { record("import", await contacts.import(request)) } catch err { record("import", err) }
+}
+on convert(peerId) {
+    try { record("convert", await chats.convertToBroadcastGroup(peerId)) } catch err { record("convert", err) }
+}
+on tag(reaction, title) {
+    try { record("tag", await savedMessages.setTagTitle(reaction, title)) } catch err { record("tag", err) }
+}
+on tagNow(reaction) { savedMessages.setTagTitle(reaction, "Ideas") }
+on factCheck(peerId, id, text, entities) {
+    try { record("factCheck", await messages.setFactCheck(peerId, id, text, entities)) } catch err { record("factCheck", err) }
+}
+on removeFactCheck(peerId, id) { messages.removeFactCheck(peerId, id) }
+on autoremove(peerId, seconds) {
+    try { record("autoremove", await chats.setAutoremove(peerId, seconds)) } catch err { record("autoremove", err) }
+}
+on pins(peerId, ids) {
+    try { record("pins", await chats.setPinnedTopics(peerId, ids)) } catch err { record("pins", err) }
+}
+on direct(peerId, enabled, stars) {
+    try { record("direct", await chats.setDirectMessages(peerId, enabled, stars)) } catch err { record("direct", err) }
+}
+on clear(peerId, forEveryone) {
+    try { record("clear", await chats.clearHistory(peerId, forEveryone)) } catch err { record("clear", err) }
+}
+
+VStack { Text("writes") }

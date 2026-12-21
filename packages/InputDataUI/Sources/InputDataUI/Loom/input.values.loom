@@ -1,5 +1,6 @@
 meta presentation = "modal"
 meta closeButton = true
+meta titleState = "promptTitle"
 meta width = 350
 meta height = 300
 meta returnKey = "primary"
@@ -7,12 +8,13 @@ meta analytics = "app.value_picker"
 
 import ui
 
+state promptTitle = ""
 state values = []
 state query = ""
 state done = false
 
 func searchable() = count(values) > 10
-func matches(v) = query == "" || any(v.words, w => substring(w, 0, utf16(query)) == lower(query))
+func matches(title, prefix, length) = prefix == "" || any(split(title, " ") ?? [], word => word != "" && substring(lower(word), 0, length) == prefix)
 
 on search(id, text) { query = text }
 
@@ -30,24 +32,24 @@ on primary() {
     }
 }
 
-VStack(spacing: 0) {
-    if searchable() {
-        SearchRow(text: $query, id: "search")
-        Divider()
-    }
+PageColumn(role: "card") {
+    let prefix = lower(query)
+    let prefixLength = utf16(query)
     ScrollView {
         VStack(spacing: 0) {
+            if searchable() {
+                SearchRow(text: $query, id: "search")
+                Separator()
+            }
             for v, index in values key index {
-                if matches(v) {
-                    HStack(spacing: 0) {
-                        Text(v.title).font(.row).color(.text).lineLimit(1)
-                        Spacer()
-                    }.pixelCenter("round").padding(h: pageInset).frame(height: 40).fillWidth().border(.separator, bottom: 1)
-                        .pressColor(.highlight).accessibility(v.title, role: "button").id("value-" + index)
+                if matches(v.title, prefix, prefixLength) {
+                    PressRow {
+                    ValuePickerRowFrame(title: v.title)
+                    }.fillWidth().accessibility(v.title, role: "button").id("value-" + index)
                         .onTap { emit("pick", index) }
                 }
             }
             Spacer().frame(height: 20)
         }.fillWidth()
     }.grow()
-}.background(.card).fillHeight()
+}.fillHeight()

@@ -1,0 +1,23 @@
+{
+  "width": 200,
+  "height": 40,
+  "state": {
+    "name": "Weather",
+    "icon": "",
+    "collapsed": false,
+    "update": ""
+  },
+  "scenarios": {
+    "collapsed": {
+      "state": {
+        "collapsed": true,
+        "update": "1.2"
+      }
+    },
+    "update": {
+      "state": {
+        "update": "1.2"
+      }
+    }
+  }
+}

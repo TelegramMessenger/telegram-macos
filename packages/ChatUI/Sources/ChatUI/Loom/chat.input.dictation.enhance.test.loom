@@ -1,0 +1,66 @@
+test "Two-pixel resting scale" {
+    handle("update", args: [["flow": ["on": false], "scale": 2, "lw": 68.5, "lh": 17, "pill": true, "w": 134, "h": 28, "tint": nil, "accent": "accent", "icon": "enhance", "label": "Enhance", "fg": "text", "dc": "grayText", "chevron": "chevron", "cw": 7, "ch": 10, "sheen": ["clear", "#ffffff47", "clear"], "rim": ["clear", "#ffffffd9", "clear"], "sr": 0, "working": false, "o": 1, "fd": 0, "as": [], "at": [], "ay": [], "ar": 0, "shrink": false, "a11y": "Enhance"]])
+    expect(element("enhance.icon").frame.x - element("enhance.root").frame.x == 12 && element("enhance.icon").frame.y - element("enhance.root").frame.y == 6)
+    expect(element("enhance.label").frame.x - element("enhance.root").frame.x == 33 && element("enhance.label").frame.y - element("enhance.root").frame.y == 5.5)
+    expect(element("enhance.divider").frame.x - element("enhance.root").frame.x == 109.5 && element("enhance.divider").frame.y - element("enhance.root").frame.y == 7)
+    expect(element("enhance.chevron").frame.x - element("enhance.root").frame.x == 119.5 && element("enhance.chevron").frame.y - element("enhance.root").frame.y == 9)
+    expect(element("enhance.tap").frame.width == 107.5)
+    tap("enhance.tap")
+    expectEvent("partEnhance", args: [""], count: 1)
+    tap("enhance.styles")
+    expectEvent("partStyles", args: [""], count: 1)
+}
+
+test "Wide landing target" {
+    handle("update", args: [["band": 46, "cx": 119.5, "cy": 9, "dw": 0.5, "dx": 109.5, "dy": 7, "flow": ["d": 0.52, "on": true, "run": 1, "pill": ["x": 12, "y": 38, "w": 134, "h": 28], "target": ["x": 9, "y": 70, "w": 370, "h": 66], "landing": 0.6], "iy": 6, "lx": 33, "ly": 5.5, "od": 2.8200000000000003, "ot": [0, 0.042553191489361694, 0.4326241134751773, 1], "ox": [-46, -46, 134, 134], "sd": 2.7, "split": 107.5, "st": [0, 0, 0.40740740740740744, 1], "sx": [-46, -46, 134, 134], "pill": false, "w": 134, "h": 28, "tint": nil, "accent": "accent", "icon": "enhance", "label": "Enhance", "fg": "text", "dc": "grayText", "chevron": "chevron", "cw": 7, "ch": 10, "sheen": ["clear", "#ffffff47", "clear"], "rim": ["clear", "#ffffffd9", "clear"], "sr": 0, "working": false, "o": 1, "fd": 0, "as": [], "at": [], "ay": [], "ar": 0, "shrink": false, "a11y": "Enhance"]])
+    expect(element("enhance.flow.body").frame.width == 378 && element("enhance.flow.body").frame.height == 68)
+    expect(!element("enhance.root").exists)
+}
+
+test "One-pixel working scale" {
+    handle("update", args: [["flow": ["on": false], "scale": 1, "lw": 33.5, "lh": 16, "pill": true, "w": 99, "h": 28, "tint": nil, "accent": "accent", "icon": "enhance", "label": "Enhance", "fg": "text", "dc": "grayText", "chevron": "chevron", "cw": 7, "ch": 10, "sheen": ["clear", "#ffffff47", "clear"], "rim": ["clear", "#ffffffd9", "clear"], "sr": 1, "working": true, "o": 1, "fd": 0, "as": [], "at": [], "ay": [], "ar": 0, "shrink": false, "a11y": "Enhance"]])
+    expect(element("enhance.icon").frame.x - element("enhance.root").frame.x == 12 && element("enhance.icon").frame.y - element("enhance.root").frame.y == 6)
+    expect(element("enhance.label").frame.x - element("enhance.root").frame.x == 33 && element("enhance.label").frame.y - element("enhance.root").frame.y == 6)
+    expect(element("enhance.divider").frame.x - element("enhance.root").frame.x == 74 && element("enhance.divider").frame.y - element("enhance.root").frame.y == 7)
+    expect(element("enhance.chevron").frame.x - element("enhance.root").frame.x == 84 && element("enhance.chevron").frame.y - element("enhance.root").frame.y == 9)
+    expect(element("enhance.tap").frame.width == 72.5)
+    tap("enhance.tap")
+    expectEvent("partEnhance", args: [""], count: 1)
+    tap("enhance.styles")
+    expectEvent("partStyles", args: [""], count: 1)
+}
+
+test "Short landing target" {
+    handle("update", args: [["band": 46, "cx": 84, "cy": 9, "dw": 1, "dx": 74, "dy": 7, "flow": ["d": 0.52, "on": true, "run": 2, "pill": ["x": 17.5, "y": -4.5, "w": 99, "h": 28], "target": ["x": 28.5, "y": 37.5, "w": 127.5, "h": 8.5], "landing": 0.6], "iy": 6, "lx": 33, "ly": 6, "od": 1.02, "ot": [0, 0.11764705882352941, 1, 1], "ox": [-46, -46, 99, 99], "sd": 0.9, "split": 72.5, "st": [0, 0, 1, 1], "sx": [-46, -46, 99, 99], "pill": false, "w": 99, "h": 28, "tint": nil, "accent": "accent", "icon": "enhance", "label": "Enhance", "fg": "text", "dc": "grayText", "chevron": "chevron", "cw": 7, "ch": 10, "sheen": ["clear", "#ffffff47", "clear"], "rim": ["clear", "#ffffffd9", "clear"], "sr": 1, "working": true, "o": 1, "fd": 0, "as": [], "at": [], "ay": [], "ar": 0, "shrink": false, "a11y": "Enhance"]])
+    expect(element("enhance.flow.body").frame.width == 135.5 && element("enhance.flow.body").frame.height == 10.5)
+    expect(!element("enhance.root").exists)
+}
+
+test "Dictation style defaults retain their original order and no custom artwork" {
+    expect(dictationStyleRows([], "fix", true)[0].checked)
+    expect(dictationStyleRows([], "fix", true)[0].icon == "menu_edit")
+    expect(dictationStyleRows([], "fix", true)[2].style == "formal")
+    expect(dictationStyleRows([], "fix", true)[3].style == "short")
+    expect(dictationStyleRows([], "fix", true)[4].style == "savage")
+    expect(dictationStyleRows([], "fix", true)[5].style == "biblical")
+    expect(dictationStyleRows([], "fix", true)[6].style == "posh")
+    expect(count(where(dictationStyleRows([], "fix", true), "separator", true)) == 2)
+    expect(count(where(dictationStyleRows([], "fix", true), "emoji", nil)) == 9)
+    expect(dictationStyleRows([], "fix", true)[8].editor && dictationStyleRows([], "fix", true)[8].icon == "menu_translate")
+}
+
+test "Dictation styles preserve cloud order and the selected large emoji identifier" {
+    expect(dictationStyleRows([["id": "custom_5", "title": "Custom", "fileId": "9223372036854775807"],
+         ["id": "short", "title": "Brief", "fileId": "0"], ["id": "formal", "title": "Formal"]], "custom_5", true)[2] ==
+         ["style": "custom_5", "title": "Custom", "checked": true, "emoji": "9223372036854775807"])
+    expect(dictationStyleRows([["id": "custom_5", "title": "Custom", "fileId": "9223372036854775807"],
+         ["id": "short", "title": "Brief", "fileId": "0"], ["id": "formal", "title": "Formal"]], "custom_5", true)[3] ==
+         ["style": "short", "title": "Brief", "checked": false, "emoji": nil])
+    expect(dictationStyleRows([["id": "short", "title": "Brief"], ["id": "formal", "title": "Formal"]], "", true)[3].style == "formal")
+}
+
+test "Dictation styles without context retain only Fix and the editor" {
+    expect(count(dictationStyleRows([["id": "formal", "title": "Formal", "fileId": "123"]], "formal", false)) == 3)
+    expect(dictationStyleRows([], "formal", false)[0].style == "fix" && !dictationStyleRows([], "formal", false)[0].checked)
+    expect(dictationStyleRows([], "formal", false)[1].separator && dictationStyleRows([], "formal", false)[2].editor)
+}

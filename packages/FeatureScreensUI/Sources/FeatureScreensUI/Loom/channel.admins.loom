@@ -1,0 +1,121 @@
+title "PeerInfo.Administrators"
+meta done = "Navigation.Edit"
+meta doneState = "bar"
+meta ready = "data"
+meta analytics = "peer_info.admins"
+
+import channelAdmins
+import ui
+import "./channel.admin.errors.loom"
+
+state peerId = ""
+state data = ["kind": nil, "broadcast": false, "forum": false, "memberCount": nil, "antispamMinSize": 0, "antispamOn": false, "canAdd": false, "canChangeInfo": false, "creator": false, "accountId": "", "signed": false, "showProfile": false, "admins": []] from channelAdmins.state(peerId)
+state editing = false
+state localSign = nil
+state localShow = nil
+state localAntispam = nil
+state antispamBusy = false
+state bar = ["title": "Navigation.Edit", "enabled": true, "hidden": true]
+
+func doneBar(editing, creator) = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true, "hidden": !creator]
+func signOn(localSign, signed) = localSign ?? signed
+func showOn(localShow, showProfile) = localShow ?? showProfile
+func isReady(d) = d.kind != nil
+func isGroup(d) = d.kind == "group" || (d.kind == "channel" && !d.broadcast)
+func hasEvents(d) = d.kind == "channel"
+func antispamShown(d) = hasEvents(d) && isGroup(d) && d.forum && (d.memberCount ?? 0) >= d.antispamMinSize
+func canSign(d) = hasEvents(d) && d.broadcast && d.canChangeInfo
+func sortedAdmins(admins) = sortBy(admins, a => a.invitedAt ?? -2147483648)
+func adminAvatar(id) = "peer:" + id
+func adminEditable(admin, creator, accountId) = !admin.isOwner && admin.promotedById != nil && admin.id != accountId && (creator || admin.promotedById == accountId)
+func adminRow(admin, creator, accountId) = ["id": admin.id, "avatar": adminAvatar(admin.id), "title": admin.title, "isOwner": admin.isOwner, "promotedBy": admin.promotedBy, "editable": adminEditable(admin, creator, accountId)]
+func adminRows(admins, creator, accountId) = map(admins, a => adminRow(a, creator, accountId))
+func status(admin) = admin.isOwner ? l10n("Admins.Owner")
+    : admin.promotedBy != nil ? l10n("Channel.Admins.PromotedBy", admin.promotedBy)
+    : l10n("Admins.Admin")
+
+let adminHeight = max(50, pickerRowHeight)
+let initialAdmins = 10
+
+component AdminRow(admin) {
+    PeerRow(id: admin.id, avatar: adminAvatar(admin.id), title: admin.title, status: status(admin), height: adminHeight, photo: max(36, pickerRowPhoto), inset: max(14, pickerRowInset), deleting: editing, deletable: adminEditable(admin, data.creator, data.accountId))
+}
+
+on change(name) {
+    if name == "data" || name == "editing" { bar = doneBar(editing, data.creator) }
+    if name == "data" && !antispamBusy { localAntispam = nil }
+}
+on done() {
+    editing = !editing
+    bar = doneBar(editing, data.creator)
+}
+on open(id) {
+    if id == "events" { channelAdmins.eventLog(peerId) }
+    if id == "add" { channelAdmins.add(peerId) }
+    if id != "events" && id != "add" && !editing { channelAdmins.open(peerId, id) }
+}
+on toggle(id) {
+    if id == "antispam" && !antispamBusy {
+        let next = !(localAntispam ?? data.antispamOn)
+        localAntispam = next
+        antispamBusy = true
+        try {
+            await channelAdmins.toggleAntispam(peerId, next)
+        } catch err {
+            localAntispam = nil
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        antispamBusy = false
+    }
+    if id == "sign" {
+        let next = !signOn(localSign, data.signed)
+        let show = showOn(localShow, data.showProfile)
+        localSign = next
+        localShow = show
+        channelAdmins.setSignatures(peerId, next, show)
+    }
+    if id == "show" {
+        let sign = signOn(localSign, data.signed)
+        let next = !showOn(localShow, data.showProfile)
+        localSign = sign
+        localShow = next
+        channelAdmins.setSignatures(peerId, sign, next)
+    }
+}
+on remove(id) { channelAdmins.remove(peerId, "removed", id) }
+on removed(e) { if e != "" { ui.info(adminRightsError(e, isGroup(data))) } }
+
+func hasAdmins() = count(data.admins) > 0
+func signed() = signOn(localSign, data.signed)
+
+SettingsPage(ready: isReady(data), sections: [
+    ["id": "admins", "hidden": !hasAdmins()],
+    ["hidden": !data.canAdd, "gap": 0, "tight": true, "footer": isGroup(data) ? l10n("Admins.GroupDescription") : l10n("Admins.ChannelDescription"), "rows": [
+        ["kind": "action", "id": "add", "title": l10n("Admins.AddAdmin")]]],
+    ["hidden": !hasEvents(data), "tight": true, "footer": antispamShown(data) ? l10n("ChannelAdmins.AggressiveAntiSpam.Info") : nil, "rows": [
+        ["kind": "link", "id": "events", "title": l10n("ChannelAdmins.RecentActions")],
+        ["kind": "switch", "id": "antispam", "title": l10n("ChannelAdmins.AggressiveAntiSpam"), "on": localAntispam ?? data.antispamOn, "pending": antispamBusy, "hidden": !antispamShown(data)]]],
+    ["hidden": !canSign(data), "gap": data.canAdd || hasAdmins() ? sectionGap : 0, "tight": true, "footer": signed() ? l10n("PeerInfo.SignMessagesAndShowAuthor.Desc") : l10n("PeerInfo.SignMessages.Desc"), "rows": [
+        ["kind": "switch", "id": "sign", "title": l10n("PeerInfo.SignMessages"), "on": signed()],
+        ["kind": "switch", "id": "show", "title": l10n("PeerInfo.ShowAuthorProfiles"), "on": showOn(localShow, data.showProfile), "hidden": !signed()]]]
+]) {
+    slot section(s) {
+        if s.id == "admins" {
+            Card {
+                for admin, i in slice(sortedAdmins(data.admins), 0, 10) key admin.id {
+                    if i > 0 { RowSeparator(inset: editing ? 84 : 46) }
+                    AdminRow(admin: admin)
+                }
+                if count(data.admins) > initialAdmins {
+                    List(spacing: 0) {
+                        for admin in slice(sortedAdmins(data.admins), initialAdmins, count(data.admins)) key admin.id {
+                            RowSeparator(inset: editing ? 84 : 46)
+                            AdminRow(admin: admin)
+                        }
+                    }.frame(height: (count(data.admins) - initialAdmins) * adminHeight)
+                }
+            }
+        }
+    }
+    if isReady(data) && (data.canAdd || hasAdmins() || canSign(data)) { SectionGap() }
+}

@@ -1,0 +1,12 @@
+test "an empty title stays in the editor" {
+    handle("primary")
+    expectCall("ui.shake", args: ["title"])
+    expectCall("peers.createCommunity", count: 0)
+}
+
+test "creation carries the selected chat and visibility once" {
+    scenario("named")
+    handle("primary")
+    handle("primary")
+    expectCall("peers.createCommunity", args: ["5", "Makers", false], count: 1)
+}

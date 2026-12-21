@@ -1,0 +1,5 @@
+test "the code goes to the formatted number" {
+    expect(shownPhone() == "+1 (202) 555-0123" && contains(footer(), "+1 (202) 555-0123"))
+    set(phone: "+12025550123")
+    expect(shownPhone() == "+1 (202) 555-0123")
+}

@@ -1,0 +1,4 @@
+component LiveLocationPreview(source) {
+    Media(source)
+        .frame(height: 330).fillWidth().cornerRadius(20)
+}

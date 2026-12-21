@@ -1,25 +1,16 @@
 import Cocoa
-import Foundation
-import TGUIKit
-import UniqueGiftBackground
+import LoomAppKit; import Colors; import FoundationUtils
 import TelegramCore
 import Postbox
-import SwiftSignalKit
-import Localization
-import ColorPalette
-import InAppSettings
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import AvatarUI
-import ModalAlerts
-import TelegramMediaUtils
 import TelegramMedia
 import CurrencyFormat
-import InlineStickerLayer
 import LoomCore
 import LoomUI
+import LoomTelegram
 
 extension StarGift.UniqueGift.Attribute.Rarity {
     public var badgeText: String {
@@ -62,57 +53,9 @@ extension StarGift.UniqueGift.Attribute.Rarity {
 }
 
 extension ProfileGiftsContext.State.StarGift {
-    public static func placeholder(gift: StarGift.UniqueGift) -> ProfileGiftsContext.State.StarGift {
-        return .init(gift: .unique(gift), reference: nil, fromPeer: nil, date: 0, text: nil, entities: nil, nameHidden: false, savedToProfile: false, pinnedToTop: false, convertStars: nil, canUpgrade: false, canExportDate: nil, upgradeStars: nil, transferStars: nil, canTransferDate: nil, canResaleDate: nil, collectionIds: nil, prepaidUpgradeHash: nil, upgradeSeparate: false, dropOriginalDetailsStars: nil, number: nil, isRefunded: false, canCraftAt: nil)
+    public static func placeholder(gift: StarGift.UniqueGift, reference: StarGiftReference? = nil) -> ProfileGiftsContext.State.StarGift {
+        return .init(gift: .unique(gift), reference: reference, fromPeer: nil, date: 0, text: nil, entities: nil, nameHidden: false, savedToProfile: false, pinnedToTop: false, convertStars: nil, canUpgrade: false, canExportDate: nil, upgradeStars: nil, transferStars: nil, canTransferDate: nil, canResaleDate: nil, collectionIds: nil, prepaidUpgradeHash: nil, upgradeSeparate: false, dropOriginalDetailsStars: nil, number: nil, isRefunded: false, canCraftAt: nil)
     }
-}
-
-public func makeGiftOriginalInfoString(_ gift: StarGift.UniqueGift, peerMap: [PeerId: EnginePeer], context: (any AccountContextProtocol)) -> NSAttributedString? {
-    for attr in gift.attributes {
-        switch attr {
-        case let .originalInfo(senderPeerId, recipientPeerId, date, text, entities):
-            let senderName = senderPeerId.flatMap { peerMap[$0]?._asPeer().displayTitle }
-            let recipientName = peerMap[recipientPeerId]?._asPeer().displayTitle ?? ""
-            let dateString = stringForMediumDate(timestamp: date)
-            let string = NSMutableAttributedString()
-            let originalId = UUID().uuidString
-            let recipientId = UUID().uuidString
-            let senderId = UUID().uuidString
-
-            if let text {
-                let attributedText = (AppActions.perform(.starsApplyMessageEntities, context, (entities ?? [], text, 13, { _, _, _, _ in }, nil, false, false)) ?? NSAttributedString()).mutableCopy() as! NSMutableAttributedString
-                let format = senderName != nil ? L.gift.uniqueOriginalInfoSenderWithText(senderId, recipientId, dateString, originalId) : L.gift.uniqueOriginalInfoWithText(recipientId, dateString, originalId)
-                string.append(string: format, color: theme.colors.text, font: .normal(.text))
-                let range = string.string.nsstring.range(of: originalId)
-                if range.location != NSNotFound {
-                    string.replaceCharacters(in: range, with: attributedText)
-                }
-            } else {
-                let format = senderName != nil ? L.gift.uniqueOriginalInfoSender(senderId, recipientId, dateString) : L.gift.uniqueOriginalInfo(recipientId, dateString)
-                string.append(string: format, color: theme.colors.text, font: .normal(.text))
-            }
-
-            let recipientRange = string.string.nsstring.range(of: recipientId)
-            if recipientRange.location != NSNotFound {
-                string.addAttribute(.link, value: recipientPeerId, range: recipientRange)
-                string.addAttribute(.foregroundColor, value: theme.colors.accent, range: recipientRange)
-                string.replaceCharacters(in: recipientRange, with: recipientName)
-            }
-
-            if let senderPeerId, let senderName {
-                let senderRange = string.string.nsstring.range(of: senderId)
-                if senderRange.location != NSNotFound {
-                    string.addAttribute(.link, value: senderPeerId, range: senderRange)
-                    string.addAttribute(.foregroundColor, value: theme.colors.accent, range: senderRange)
-                    string.replaceCharacters(in: senderRange, with: senderName)
-                }
-            }
-            return string
-        default:
-            break
-        }
-    }
-    return nil
 }
 
 extension StarGift.UniqueGift {
@@ -138,22 +81,31 @@ extension StarGift.UniqueGift {
     }
 }
 
+extension StarGift.UniqueGift.Attribute {
+    private var details: (name: String, file: TelegramMediaFile?, rarity: Rarity, heading: (id: String, title: () -> String)?) {
+        switch self {
+        case let .model(name, file, rarity, _): return (name, file, rarity, ("model", { L.gift.uniqueModel }))
+        case let .pattern(name, file, rarity): return (name, file, rarity, ("pattern", { L.gift.uniqueSymbol }))
+        case let .backdrop(name, _, _, _, _, _, rarity): return (name, nil, rarity, ("backdrop", { L.gift.uniqueBackdrop }))
+        case .originalInfo: return ("", nil, .permille(0), nil)
+        }
+    }
+
+    public var name: String { details.name }
+    public var file: TelegramMediaFile? { details.file }
+    public var rarity: Rarity { details.rarity }
+    var tableHeading: (id: String, title: () -> String)? { details.heading }
+}
+
 public func makeStarGiftAttributesFooter(gift: StarGift.UniqueGift, includeValue: Bool = true) -> ModalAlertData.Footer {
-    StarGiftAttributesFooter.footer(gift: gift, includeValue: includeValue)
+    .table(id: "footer", rows: transferAttributeRows(gift: gift, includeValue: includeValue))
 }
 
 func transferAttributeRows(gift unique: StarGift.UniqueGift, includeValue: Bool) -> [ModalAlertData.TableRow] {
-    var rows: [ModalAlertData.TableRow] = unique.attributes.compactMap { attribute -> ModalAlertData.TableRow? in
-        switch attribute {
-        case .model(let name, _, let rarity, _):
-            return .init(title: L.gift.uniqueModel, value: name, badge: .init(text: rarity.badgeText, color: rarity.badgeColor))
-        case .pattern(let name, _, let rarity):
-            return .init(title: L.gift.uniqueSymbol, value: name, badge: .init(text: rarity.badgeText, color: rarity.badgeColor))
-        case .backdrop(let name, _, _, _, _, _, let rarity):
-            return .init(title: L.gift.uniqueBackdrop, value: name, badge: .init(text: rarity.badgeText, color: rarity.badgeColor))
-        default:
-            return nil
-        }
+    var rows = unique.attributes.compactMap { attribute -> ModalAlertData.TableRow? in
+        guard let kind = attribute.tableHeading else { return nil }
+        let rarity = attribute.rarity
+        return .init(title: kind.title(), value: attribute.name, badge: .init(text: rarity.badgeText, color: rarity.badgeColor))
     }
 
     if let valueAmount = unique.valueAmount, let currency = unique.valueCurrency, includeValue {
@@ -169,26 +121,12 @@ public enum StarGiftNftSource: Equatable {
     case giftUpgrade(EnginePeer, StarGiftUpgradePreview, prepaidUpgradeHash: String)
     case quickLook(EnginePeer?, StarGift.UniqueGift)
     case craftSuccess(StarGift.UniqueGift)
-    case aboutCraft(StarGift.UniqueGift, fromManualShow: Bool)
-    case crafting(StarGift.UniqueGift)
 
     public var attributes: [StarGift.UniqueGift.Attribute] {
         switch self {
-        case let .preview(_, attributes):
-            return attributes.attributes
-        case let .upgrade(_, attributes, _):
-            return attributes.attributes
-        case let .giftUpgrade(_, attributes, _):
-            return attributes.attributes
-        case let .quickLook(_, gift):
-            return gift.attributes
-        case let .craftSuccess(gift):
-            return gift.attributes
-        case let .previewWear(_, gift):
-            return gift.attributes
-        case let .aboutCraft(gift, _):
-            return gift.attributes
-        case let .crafting(gift):
+        case let .preview(_, preview), let .upgrade(_, preview, _), let .giftUpgrade(_, preview, _):
+            return preview.attributes
+        case let .quickLook(_, gift), let .craftSuccess(gift), let .previewWear(_, gift):
             return gift.attributes
         }
     }
@@ -202,50 +140,20 @@ public enum StarGiftNftSource: Equatable {
         }
     }
 
-    public var isCrafting: Bool {
-        switch self {
-        case .aboutCraft, .crafting:
-            return true
-        default:
-            return false
-        }
-    }
-
-    public var craftGift: StarGift.UniqueGift? {
-        switch self {
-        case let .aboutCraft(gift, _):
-            return gift
-        case let .crafting(gift):
-            return gift
-        default:
-            return nil
-        }
-    }
-
     public var peer: EnginePeer? {
         switch self {
-        case .preview(let enginePeer, _):
-            return enginePeer
-        case .previewWear(let enginePeer, _):
-            return enginePeer
-        case .upgrade(let enginePeer, _, _):
-            return enginePeer
-        case .giftUpgrade(let enginePeer, _, _):
-            return enginePeer
-        case .quickLook(let enginePeer, _):
-            return enginePeer
-        case .aboutCraft, .crafting, .craftSuccess:
+        case let .preview(peer, _), let .previewWear(peer, _), let .upgrade(peer, _, _), let .giftUpgrade(peer, _, _):
+            return peer
+        case let .quickLook(peer, _):
+            return peer
+        case .craftSuccess:
             return nil
         }
     }
 
     public var isWearing: Bool {
-        switch self {
-        case .previewWear:
-            return true
-        default:
-            return false
-        }
+        if case .previewWear = self { return true }
+        return false
     }
 }
 
@@ -256,4 +164,26 @@ public struct GiftPinnedInfo: Equatable {
         self.pinnedInfo = pinnedInfo
         self.reference = reference
     }
+}
+
+func giftAuthorMenuItems(title: String, username: String?, about: EnginePeerCachedInfoItem<String?>, avatar: ContextMenuItem?, open: @escaping () -> Void) -> [ContextMenuItem] {
+    let bio: String?
+    if case let .known(text) = about { bio = text } else { bio = nil }
+    let data: Value = .record(["name": .string(title), "username": username.map(Value.string) ?? .null,
+                               "avatar": .bool(avatar != nil), "bio": bio.map(Value.string) ?? .null])
+    return LoomMenuHost.items("gift.author.menu", bundle: .module, data: data, custom: { _ in
+        avatar.map { [$0] } ?? []
+    }) { if $0.text == "open" { open() } }
+}
+
+enum StarGiftLoomFormat {
+    static func hex(_ color: NSColor) -> String {
+        LoomColorHex.clampedSRGB(color)
+    }
+
+}
+
+func collectibleRibbonHex(edge: Int32) -> [String] {
+    let outer = theme.contentFilter.apply(NSColor(UInt32(bitPattern: edge) & 0xffffff))
+    return GiftRibbonPalette.collectible(outer: outer).map(StarGiftLoomFormat.hex)
 }

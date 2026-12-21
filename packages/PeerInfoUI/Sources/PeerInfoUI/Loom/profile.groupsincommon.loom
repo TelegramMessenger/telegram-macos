@@ -1,0 +1,85 @@
+title "PeerInfo.GroupsInCommon"
+meta analytics = "peer_info.groups_in_common"
+meta background = "clear"
+meta ready = "data"
+meta priority = "medium"
+
+import peers
+import ui
+
+state standalone = false
+state peerId = ""
+state profileColors = nil
+state data = nil from peers.groupsInCommon(peerId)
+
+on open(id) { ui.publish(id) }
+on scrollEnd() {
+    if data.hasMore == true { peers.loadCommonGroups(peerId) }
+}
+
+let rowHeight = 46
+let directoryRowHeight = 57
+func usesDirectory() = !standalone && profileMediaList == 1
+
+component DirectoryRows(peers) {
+    ProfileInfoColumn(fill: "card") {
+        Spacer().frame(height: 2)
+        List(spacing: 0) {
+            for peer in peers key peer.id {
+                PressRow {
+                    HStack(spacing: 16, alignment: .center) {
+                        Avatar(image: "peer:" + peer.id + ":letters:18", size: 44)
+                        TintedLabel(text: peer.title, font: 15, weight: "semibold", smooth: true).lineLimit(1)
+                    }.justify(.start).padding(h: 18).frame(height: directoryRowHeight).fillWidth()
+                }.fillWidth().onTap { emit("open", peer.id) }.accessibility(peer.title, role: "button").id(peer.id)
+            }
+        }.frame(height: count(peers) * directoryRowHeight)
+        Spacer().frame(height: 8)
+    }
+}
+
+component GroupRow(peer) {
+    PeerRow(id: peer.id, avatar: "peer:" + peer.id, title: peer.title, height: rowHeight, photo: 32)
+}
+
+component ThemedRows(peers, theme) {
+    let textColor = theme.text
+    let borderColor = theme.border
+    let size = count(peers)
+    List(spacing: 0) {
+        for peer, i in peers key peer.id {
+            PressRow(kind: .none) {
+                HStack(spacing: 0) {
+                    Picture(name: "peer:" + peer.id).frame(width: 32, height: 32)
+                    TintedLabel(text: peer.title, font: 14, ink: textColor, weight: "medium").lineLimit(1).padding(leading: 10)
+                    Spacer()
+                }.padding(leading: 14, top: 2, trailing: 14).frame(height: rowHeight - 1).fillWidth()
+            }.fillWidth().onTap { emit("open", peer.id) }.id(peer.id)
+            if i == size - 1 { Spacer().frame(height: 1) } else { TintedDivider(ink: borderColor).padding(leading: 56, trailing: 14) }
+        }
+    }.frame(height: size * rowHeight)
+}
+
+ScrollPage(role: standalone ? "page" : "plain") {
+    VStack(spacing: 0) {
+        if standalone {
+            SectionGap()
+            if count(data.peers) > 0 {
+                LazySection(items: data.peers, height: rowHeight, inset: 42) { slot row(peer, i) { GroupRow(peer: peer) } }
+            }
+            SectionGap()
+        } else if usesDirectory() && count(data.peers) > 0 {
+            DirectoryRows(peers: data.peers)
+        } else if count(data.peers) > 0 {
+            ProfileSurface(fill: profileColors == nil ? "card" : profileColors.background, shape: .cardBottom) {
+                VStack(spacing: 0) {
+                    if profileColors == nil {
+                        LazyRows(items: data.peers, height: rowHeight, inset: 42) { slot row(peer, i) { GroupRow(peer: peer) } }
+                    } else {
+                        ThemedRows(peers: data.peers, theme: profileColors)
+                    }
+                }.fillWidth()
+            }.clip().fillWidth()
+        }
+    }.fillWidth()
+}

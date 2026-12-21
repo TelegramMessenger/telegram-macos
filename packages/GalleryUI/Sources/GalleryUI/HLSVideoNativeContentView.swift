@@ -1,18 +1,15 @@
 import MediaPlayerCore
-import ChunkMediaPlayer
-import VideoPreload
-import Foundation
+import TelegramMedia
 import AppKit
 import AVFoundation
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramMediaPlayer
 import RangeSet
-import LoomNative
+import LoomAppKit
 import HLSPlayback
 
-public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
+final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
     static func qualityFiles(file: FileMediaReference) -> (levels: [HLSLevel], files: [HLSNativeQualityFile])? {
         guard let qualitySet = HLSQualitySet(baseFile: file) else {
             return nil
@@ -54,24 +51,17 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
     private var requestedBaseRate: Double
     private var volume: Float
 
-    private let playbackCompletedListeners = Bag<() -> Void>()
 
-    private var initializedStatus = false
-    private var statusValue: MediaPlayerStatus?
+    private var reportedDuration: Double?
     private var seekId: Int = 0
     private let _status = ValuePromise<MediaPlayerStatus>()
-    public var status: Signal<MediaPlayerStatus, NoError> {
+    var status: Signal<MediaPlayerStatus, NoError> {
         return self._status.get()
     }
 
     private let _bufferingStatus = Promise<(RangeSet<Int64>, Int64)?>()
-    public var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
+    var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
         return self._bufferingStatus.get()
-    }
-
-    private let _ready = Promise<Void>()
-    public var ready: Signal<Void, NoError> {
-        return self._ready.get()
     }
 
     private let player: ChunkMediaPlayerV2
@@ -99,11 +89,10 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
     private let stats = HLSPlaybackStats()
     private var isEffectivelyPlaying = false
     private var isPlayRequested = false
-    private var enableSound = true
     private var downloadPriorityDisposables: [Disposable]?
     private var networkClass = "unknown"
 
-    public init?(engine: TelegramEngine, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, baseRate: Double, volume: Float, initialQuality: UniversalVideoContentVideoQuality) {
+    init?(engine: TelegramEngine, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, baseRate: Double, volume: Float, initialQuality: UniversalVideoContentVideoQuality) {
         guard let qualities = HLSVideoNativeContentView.qualityFiles(file: fileReference) else {
             return nil
         }
@@ -147,10 +136,6 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
 
         super.init(frame: .zero)
 
-        self.player.actionAtEnd = .action({ [weak self] in
-            self?.performActionAtEnd()
-        })
-
         self.playerView.frame = CGRect(origin: .zero, size: self.frame.size)
         self.addSubview(self.playerView)
 
@@ -158,7 +143,6 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
             self?.noteFirstFrameIfNeeded()
         }
 
-        self._ready.set(.single(Void()))
         self._bufferingStatus.set(.single(nil))
 
         self.playerStatusDisposable = (self.player.status
@@ -166,8 +150,7 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
             guard let self else {
                 return
             }
-            self.initializedStatus = true
-            self.statusValue = status
+            self.reportedDuration = status.duration
             self._status.set(status)
             self.noteStatus(status.status)
         })
@@ -269,7 +252,7 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
 
     private func updateDownloadPriority() {
         let isOn: Bool
-        if !self.enableSound || !self.isPlayRequested {
+        if !self.isPlayRequested {
             isOn = false
         } else if self.downloadPriorityDisposables != nil {
             isOn = self.controller.forwardBufferLength < 20.0
@@ -376,66 +359,47 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
         #endif
     }
 
-    private func performActionAtEnd() {
-        for listener in self.playbackCompletedListeners.copyItems() {
-            listener()
-        }
-    }
-
-    public var duration: Double {
-        if let statusValue = self.statusValue, statusValue.duration > 0.0 {
-            return statusValue.duration
+    var duration: Double {
+        if let reportedDuration, reportedDuration > 0.0 {
+            return reportedDuration
         }
         return self.approximateDuration
     }
 
-    public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
+    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
         transition.updateFrame(view: self.playerView, frame: CGRect(origin: .zero, size: size))
     }
 
-    public func play() {
+    func play() {
         self.notePlayRequested()
-        if !self.initializedStatus {
+        if self.reportedDuration == nil {
             self._status.set(MediaPlayerStatus(generationTimestamp: 0.0, duration: self.approximateDuration, dimensions: CGSize(), timestamp: 0.0, baseRate: self.requestedBaseRate, volume: self.volume, seekId: self.seekId, status: .buffering(initial: true, whilePlaying: true)))
         }
         self.player.play()
     }
 
-    public func pause() {
+    func pause() {
         self.isPlayRequested = false
         self.updateDownloadPriority()
         self.player.pause()
     }
 
-    public func togglePlayPause() {
+    func togglePlayPause() {
         self.player.togglePlayPause(faded: false)
     }
 
-    public func setSoundEnabled(_ value: Bool) {
-        if self.enableSound != value {
-            self.enableSound = value
-            if value {
-                self.player.playOnceWithSound(playAndRecord: false, seek: .none)
-            } else {
-                self.player.continuePlayingWithoutSound(seek: .none)
-            }
-            self.controller.setCap(value ? nil : self.preloadLevel)
-            self.updateDownloadPriority()
-        }
-    }
-
-    public func setVolume(_ value: Float) {
+    func setVolume(_ value: Float) {
         self.volume = value
         self.player.setVolume(volume: value)
     }
 
-    public func seek(_ timestamp: Double) {
+    func seek(_ timestamp: Double) {
         self.stats.noteSeek(now: CACurrentMediaTime())
         self.seekId += 1
         self.player.seek(timestamp: timestamp, play: nil)
     }
 
-    public func seek(_ timestamp: Double, play: Bool) {
+    func seek(_ timestamp: Double, play: Bool) {
         if play {
             self.notePlayRequested()
         }
@@ -444,38 +408,16 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
         self.player.seek(timestamp: timestamp, play: play)
     }
 
-    public func seekFrame(_ timestamp: Double) {
-        self.seek(timestamp)
+    func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
+        player.actionAtEnd = value.chunkAction
     }
 
-    public func playOnceWithSound(playAndRecord: Bool, actionAtEnd: MediaPlayerActionAtEnd) {
-        self.notePlayRequested()
-        self.player.playOnceWithSound(playAndRecord: playAndRecord, seek: .none)
-    }
-
-    public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
-        switch value {
-        case let .loop(f):
-            self.player.actionAtEnd = .loop(f)
-        case let .action(f):
-            self.player.actionAtEnd = .action(f)
-        case let .loopDisablingSound(f):
-            self.player.actionAtEnd = .loopDisablingSound(f)
-        case .stop:
-            self.player.actionAtEnd = .stop
-        }
-    }
-
-    public func setSoundMuted(soundMuted: Bool) {
-        self.player.setSoundMuted(soundMuted: soundMuted)
-    }
-
-    public func setBaseRate(_ baseRate: Double) {
+    func setBaseRate(_ baseRate: Double) {
         self.requestedBaseRate = baseRate
         self.player.setBaseRate(baseRate)
     }
 
-    public func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {
+    func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {
         switch videoQuality {
         case .auto:
             self.preferredVideoQuality = .auto
@@ -488,7 +430,7 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
         }
     }
 
-    public func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? {
+    func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? {
         if self.levels.isEmpty {
             return nil
         }
@@ -501,15 +443,7 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
         return (self.levels[currentLevel].key, self.preferredVideoQuality, available)
     }
 
-    public func addPlaybackCompleted(_ f: @escaping () -> Void) -> Int {
-        return self.playbackCompletedListeners.add(f)
-    }
-
-    public func removePlaybackCompleted(_ index: Int) {
-        self.playbackCompletedListeners.remove(index)
-    }
-
-    public func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
+    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
         self.playerView.setVideoLayerGravity(gravity)
     }
 }

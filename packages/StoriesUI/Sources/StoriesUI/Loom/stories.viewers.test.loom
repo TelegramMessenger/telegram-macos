@@ -1,0 +1,26 @@
+test "a Premium change updates the expired viewer list" {
+    set(story: [...story, "timestamp": 86401, "expiresAt": 0], isPremium: false)
+    expect(expired())
+    set(isPremium: true)
+    expect(!expired())
+}
+
+test "a view from the story's day reads today at its time, an older one its full date" {
+    set(story: [...story, "timestamp": 1765800000])
+    expect(viewDate(1765800000) == "today at " + formatDate(1765800000, "time"))
+    expect(viewDate(1765540800) == formatDate(1765540800, "mediumDateTime"))
+}
+
+test "a viewer menu action stays on the active list" {
+    set(source: "audience")
+    handle("viewerMenuPicked", args: [["peerId": "42", "action": "hide"]])
+    expectCall("stories.updateViewer", args: ["audience", "42", "hide", "viewerUpdated"], count: 1)
+}
+
+test "a delayed completion does not hide another viewer's spinner" {
+    handle("openStory", args: ["view-42"])
+    handle("storyOpened", args: ["view-1"])
+    expect(opening == "view-42")
+    handle("storyOpened", args: ["view-42"])
+    expect(opening == "")
+}

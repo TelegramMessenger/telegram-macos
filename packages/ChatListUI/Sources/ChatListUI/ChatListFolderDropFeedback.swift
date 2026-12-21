@@ -1,4 +1,8 @@
-import Cocoa
+import QuartzCore
+import InputDataUI
+import LoomCore
+import LoomUI
+import PlatformServices
 
 func chatListFolderDropMagnification(distance: CGFloat, length: CGFloat, horizontal: Bool) -> CGFloat {
     guard length > 0 else { return 1 }
@@ -77,47 +81,101 @@ func chatListFolderDropBackdropFrame(content: NSRect, bounds: NSRect, neighbors:
     return result.isNull ? .zero : result
 }
 
-class ChatListFolderDropPlateView: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        return nil
-    }
-}
-
-final class ChatListFolderDropOverlayView: ChatListFolderDropPlateView {
-    override var isFlipped: Bool { return true }
-}
-
 public typealias ChatListFolderDropAppearance = (identity: AnyObject, selected: Bool, images: () -> [(CGImage?, CGImage?, CGImage?)])
 
 let chatListFolderDropAccentDuration: TimeInterval = 0.7
 
-private func chatListFolderDropAnimateOpacity(_ layer: CALayer, to opacity: Float) {
-    let current = (layer.presentation() ?? layer).opacity
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    layer.opacity = opacity
-    let animation = CABasicAnimation(keyPath: "opacity")
-    animation.fromValue = current
-    animation.toValue = opacity
-    animation.duration = chatListFolderDropAccentDuration
-    animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-    layer.add(animation, forKey: "chatFolderDropAccent")
-    CATransaction.commit()
+private final class ChatListFolderDropImages: LoomImageSource {
+    var images: [String: CGImage] = [:]
+
+    func handles(_ name: String) -> Bool { images[name] != nil }
+
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        update(images[name], false)
+        return nil
+    }
 }
 
-func chatListFolderDropHighlightDuration(distance: CGFloat) -> TimeInterval {
-    let ratio: CGFloat = min(1, max(0, distance) / 560)
-    return 0.18 + 0.52 * Double(ratio)
+final class ChatListFolderDropOverlay {
+    private static let document: Document = {
+        let source = LoomScreenSource.bundled(id: "chatlist.folder-drop", bundle: .module)
+        guard let document = try? source.bundledDocument() else {
+            preconditionFailure("Missing folder drop overlay")
+        }
+        return document
+    }()
+
+    let view: LoomView
+    private let images = ChatListFolderDropImages()
+    private var generation = 0
+    private var order: [Int] = []
+    private var plates: [Int: LoomRecord] = [:]
+    private var replicas: [Int: [LoomRecord]] = [:]
+    private var nextOwner = 0
+
+    init(frame: NSRect, theme: LoomTheme) {
+        view = LoomView(document: Self.document, theme: theme, frame: frame, trust: .app, startsSources: false, rendersInitially: false)
+        view.images = images
+        view.allowsHitTest = { _ in false }
+        view.setAccessibilityElement(false)
+        resize(view.bounds)
+    }
+
+    var runtime: LoomRuntime { view.runtime }
+
+    func makeOwner() -> Int {
+        nextOwner += 1
+        order.append(nextOwner)
+        return nextOwner
+    }
+
+    func image(_ image: CGImage?) -> String {
+        guard let image else { return "" }
+        if let existing = images.images.first(where: { $0.value === image })?.key { return existing }
+        generation += 1
+        let name = "chatFolderDrop.\(generation)"
+        images.images[name] = image
+        return name
+    }
+
+    func resize(_ bounds: NSRect) {
+        view.frame.size = bounds.size
+        view.runtime.set("size", [.double(bounds.width), .double(bounds.height)])
+    }
+
+    func setPlate(_ plate: LoomRecord?, owner: Int) {
+        plates[owner] = plate
+    }
+
+    func setReplicas(_ records: [LoomRecord], owner: Int) {
+        replicas[owner] = records
+    }
+
+    func remove(owner: Int) {
+        plates[owner] = nil
+        replicas[owner] = nil
+        order.removeAll { $0 == owner }
+        let used = Set(replicas.values.flatMap { $0 }.flatMap { [$0["idle"], $0["accent"], $0["hover"]].compactMap { $0?.asString } })
+        images.images = images.images.filter { used.contains($0.key) }
+    }
+
+    func flush() {
+        let runtime = view.runtime
+        runtime.set("reduced", .bool(Platform.current.accessibility.reduceMotion))
+        runtime.set("plates", .list(order.compactMap { plates[$0].map(Value.record) }))
+        runtime.set("replicas", .list(order.flatMap { replicas[$0] ?? [] }.map(Value.record)))
+        view.updateNow()
+    }
+
+    func detach() {
+        view.removeFromSuperview()
+    }
 }
 
 final class ChatListFolderDropHighlight {
-    let content = CALayer()
-    let accent = CALayer()
-    let neutral = CALayer()
-    let band = CAGradientLayer()
+    let overlay: ChatListFolderDropOverlay
     private var targetId: Int32?
     private var deadline: TimeInterval = 0
-    private var initialized = false
     private var neutralTarget = false
     private var startFrame = NSRect.zero
     private var endFrame = NSRect.zero
@@ -125,231 +183,149 @@ final class ChatListFolderDropHighlight {
     private var duration: TimeInterval = 0
     private(set) var isDeferred = false
 
-    init(host: NSView, maskColor: NSColor) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        content.frame = host.bounds
-        content.zPosition = 1
-        accent.frame = host.bounds
-        neutral.frame = host.bounds
-        neutral.opacity = 0
-        content.addSublayer(accent)
-        content.addSublayer(neutral)
-        band.startPoint = NSPoint(x: 0.5, y: 0)
-        band.endPoint = NSPoint(x: 0.5, y: 1)
-        band.colors = [maskColor.withAlphaComponent(0).cgColor, maskColor.cgColor, maskColor.cgColor, maskColor.withAlphaComponent(0).cgColor]
-        band.locations = [0, 0.04, 0.96, 1]
-        content.mask = band
-        host.layer?.addSublayer(content)
-        CATransaction.commit()
+    init(overlay: ChatListFolderDropOverlay) {
+        self.overlay = overlay
     }
 
     var visibleFrame: NSRect {
         guard duration > 0 else { return endFrame }
-        if let current = band.presentation(), !current.frame.isEmpty {
-            return current.frame
-        }
-        let progress = min(1, max(0, (CACurrentMediaTime() - startTime) / duration))
-        let value = CGFloat(progress * progress * (3 - 2 * progress))
-        return NSRect(x: startFrame.minX + (endFrame.minX - startFrame.minX) * value, y: startFrame.minY + (endFrame.minY - startFrame.minY) * value, width: startFrame.width + (endFrame.width - startFrame.width) * value, height: startFrame.height + (endFrame.height - startFrame.height) * value)
+        let interpolation = decision("interpolate", record(startFrame), record(endFrame), .double(CACurrentMediaTime() - startTime), .double(duration))
+        return ChatListSlots(.record(interpolation)).rect("frame")
     }
 
     var remaining: TimeInterval {
         return max(0, deadline - CACurrentMediaTime())
     }
 
-    func resize(_ bounds: NSRect) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        content.frame = bounds
-        accent.frame = bounds
-        neutral.frame = bounds
-        CATransaction.commit()
-    }
-
     func seed(_ frame: NSRect, filterId: Int32) {
-        guard !initialized, !frame.isEmpty else { return }
-        let frame = NSRect(x: 0, y: frame.minY, width: content.bounds.width, height: frame.height)
-        initialized = true
+        guard targetId == nil, !frame.isEmpty else { return }
+        let frames = decision("seed", record(frame), .double(overlay.view.bounds.width))
+        let frame = ChatListSlots(.record(frames)).rect("frame")
         targetId = filterId
         startFrame = frame
         endFrame = frame
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        band.frame = frame
-        CATransaction.commit()
+        overlay.view.updateNow()
     }
 
     func move(to frame: NSRect, filterId: Int32, neutral: Bool, settling: Bool = false) {
-        guard initialized, !frame.isEmpty else { return }
-        let frame = NSRect(x: 0, y: frame.minY, width: content.bounds.width, height: frame.height)
-        if neutralTarget != neutral {
-            neutralTarget = neutral
-            for (layer, opacity) in [(accent, neutral ? Float(0) : 1), (self.neutral, neutral ? Float(1) : 0)] {
-                let current = (layer.presentation() ?? layer).opacity
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                layer.opacity = opacity
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = current
-                fade.toValue = opacity
-                fade.duration = 0.12
-                layer.add(fade, forKey: "chatFolderDropTone")
-                CATransaction.commit()
-            }
-        }
-        guard targetId != filterId || endFrame != frame else {
-            isDeferred = false
-            return
-        }
+        guard let previousId = targetId, !frame.isEmpty else { return }
         let now = CACurrentMediaTime()
-        let changedTarget = targetId != filterId
-        guard changedTarget || settling || now >= deadline else {
-            isDeferred = true
+        let change = decision("retarget", .record([
+            "filter": .int(Int(previousId)), "frame": record(endFrame),
+            "deadline": .double(deadline), "neutral": .bool(neutralTarget),
+        ]), .record([
+            "filter": .int(Int(filterId)), "frame": record(frame), "width": .double(overlay.view.bounds.width),
+            "neutral": .bool(neutral), "settling": .bool(settling), "now": .double(now),
+        ]))
+        if change["tone"]?.asList?.count == 2 {
+            neutralTarget = neutral
+        }
+        let disposition = change["disposition"]?.asString
+        isDeferred = disposition == "defer"
+        guard disposition == "travel" else {
+            overlay.view.updateNow()
             return
         }
-        isDeferred = false
+        let frame = ChatListSlots(.record(change)).rect("frame")
         let current = visibleFrame
-        duration = changedTarget ? chatListFolderDropHighlightDuration(distance: abs(frame.midY - current.midY)) : 0.14
+        let travel = decision("travel", record(current), record(frame), change["retargeted"] ?? .bool(false))
+        guard let duration = travel["duration"]?.asDouble else { return }
+        self.duration = duration
         targetId = filterId
         startFrame = current
         endFrame = frame
         startTime = now
         deadline = now + duration
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        band.frame = frame
-        let positions = CAKeyframeAnimation(keyPath: "position")
-        let bounds = CAKeyframeAnimation(keyPath: "bounds")
-        positions.values = (0...30).map { index -> NSValue in
-            let progress = CGFloat(index) / 30
-            let value = progress * progress * (3 - 2 * progress)
-            return NSValue(point: NSPoint(x: current.midX + (frame.midX - current.midX) * value, y: current.midY + (frame.midY - current.midY) * value))
-        }
-        bounds.values = (0...30).map { index -> NSValue in
-            let progress = CGFloat(index) / 30
-            let value = progress * progress * (3 - 2 * progress)
-            return NSValue(rect: NSRect(x: 0, y: 0, width: current.width + (frame.width - current.width) * value, height: current.height + (frame.height - current.height) * value))
-        }
-        let group = CAAnimationGroup()
-        group.animations = [positions, bounds]
-        group.duration = duration
-        band.add(group, forKey: "chatFolderDropTravel")
-        CATransaction.commit()
+        overlay.view.updateNow()
+    }
+
+    private func decision(_ event: String, _ values: Value...) -> LoomRecord {
+        overlay.runtime.handle(event, values)
+        if case let .record(record) = overlay.runtime.value(of: "result") { return record }
+        return [:]
+    }
+
+    private func record(_ frame: CGRect) -> Value {
+        [.double(frame.minX), .double(frame.minY), .double(frame.width), .double(frame.height)]
     }
 
     func remove() {
-        band.removeAllAnimations()
-        accent.removeAllAnimations()
-        neutral.removeAllAnimations()
-        content.removeFromSuperlayer()
+        overlay.runtime.set("band", .null)
+        overlay.view.updateNow()
     }
 }
 
 final class ChatListFolderDropFeedback {
+    private struct Images {
+        let idle: String
+        let accent: String
+        let hover: String
+    }
+
     let filterId: Int32
-    weak var view: NSView?
-    let contents: [NSView]
-    private let plate = CALayer()
-    private let overlay = ChatListFolderDropPlateView(frame: .zero)
-    private weak var host: NSView?
+    weak var row: ChatListFolderLoomSurface?
+    let contents: [ChatListFolderLoomSurface]
+    private let overlay: ChatListFolderDropOverlay
+    private let owner: Int
+    private let ownsOverlay: Bool
+    private let showsPlate: Bool
+    private let showsReplicas: Bool
+    private var rowOrigin: CGPoint
     private let horizontal: Bool
-    private let backdropColor: CGColor
-    private var replicas: [NSView] = []
-    private var idleLayers: [Int: CALayer] = [:]
-    private var accentLayers: [Int: CALayer] = [:]
-    private var hoverLayers: [Int: CALayer] = [:]
+    private var images: [Images] = []
     private let appearance: ChatListFolderDropAppearance?
-    private weak var highlight: ChatListFolderDropHighlight?
+    private let banded: Bool
     private var accented: Bool
     private var neutralHover = false
     private var selected = false
+    private var plateFrame = NSRect.zero
     private var frames: [NSRect] = []
     private var originalFrames: [NSRect] = []
-    private let animationKey = "chatFolderDrop"
-    private var hiddenSurfaces: [ChatListFolderLoomSurface] = []
     private var removed = false
 
-    init(filterId: Int32, view: NSView, contents: [NSView], backdropColor: CGColor, host: NSView? = nil, horizontal: Bool = false, appearance: ChatListFolderDropAppearance? = nil, highlight: ChatListFolderDropHighlight? = nil) {
+    init(filterId: Int32, row: ChatListFolderLoomSurface, contents: [ChatListFolderLoomSurface], overlay shared: ChatListFolderDropOverlay? = nil, horizontal: Bool = false, appearance: ChatListFolderDropAppearance? = nil, highlight: ChatListFolderDropHighlight? = nil) {
         self.filterId = filterId
-        self.view = view
+        self.row = row
+        self.rowOrigin = row.targetFrame.origin
         self.contents = contents
-        self.host = host
         self.horizontal = horizontal
-        self.backdropColor = backdropColor
         self.appearance = appearance
-        self.highlight = highlight
+        self.banded = highlight != nil
         self.accented = appearance?.selected ?? false
-        overlay.wantsLayer = true
-        overlay.setAccessibilityElement(false)
-        plate.opacity = 0
-        if appearance == nil {
-            if let host {
-                plate.zPosition = -1
-                host.layer?.addSublayer(plate)
-            } else {
-                overlay.layer = plate
-                view.addSubview(overlay, positioned: .above, relativeTo: nil)
-            }
+        self.showsPlate = appearance == nil
+        self.showsReplicas = shared != nil || appearance != nil
+        let view = row.view
+        if let shared {
+            overlay = shared
+            ownsOverlay = false
+        } else {
+            overlay = ChatListFolderDropOverlay(frame: view?.bounds ?? .zero, theme: view?.theme ?? .light)
+            ownsOverlay = true
+            view?.addSubview(overlay.view, positioned: .above, relativeTo: nil)
         }
-        if host != nil || appearance != nil {
-            let host = host ?? view
-            let images = appearance?.images() ?? []
-            originalFrames = contents.map { $0.convert($0.bounds, to: host) }
+        owner = overlay.makeOwner()
+        guard let view else { return }
+        if showsReplicas {
+            let host = shared?.view ?? view
+            let snapshots = appearance?.images() ?? []
+            originalFrames = contents.map { host.convert($0.targetFrame, from: view) }
             for (index, content) in contents.enumerated() {
-                let replica = ChatListFolderDropPlateView(frame: content.convert(content.bounds, to: host))
-                replica.wantsLayer = true
-                replica.setAccessibilityElement(false)
-                if index < images.count, images[index].0 !== images[index].1 {
-                    let idle = CALayer()
-                    idle.contents = images[index].0
-                    idle.contentsGravity = .resize
-                    idle.frame = replica.bounds
-                    idle.opacity = highlight == nil && accented ? 0 : 1
-                    replica.layer?.addSublayer(idle)
-                    idleLayers[index] = idle
-                    let accent = CALayer()
-                    accent.contents = images[index].1
-                    accent.contentsGravity = .resize
-                    accent.frame = highlight == nil ? replica.bounds : replica.frame
-                    accent.opacity = highlight != nil || accented ? 1 : 0
-                    if let highlight {
-                        highlight.accent.addSublayer(accent)
-                    } else {
-                        replica.layer?.addSublayer(accent)
-                    }
-                    accentLayers[index] = accent
-                    if highlight != nil || images[index].2 !== images[index].0 {
-                        let hover = CALayer()
-                        hover.contents = images[index].2
-                        hover.contentsGravity = .resize
-                        hover.frame = highlight == nil ? replica.bounds : replica.frame
-                        hover.opacity = highlight == nil ? 0 : 1
-                        if let highlight {
-                            highlight.neutral.addSublayer(hover)
-                        } else {
-                            replica.layer?.addSublayer(hover)
-                        }
-                        hoverLayers[index] = hover
-                    }
-                } else if index < images.count {
-                    replica.layer?.contents = images[index].0
-                } else if let content = content as? ChatListFolderLoomSurfaceView {
-                    replica.layer?.contents = content.surface.snapshot()
+                if index < snapshots.count, snapshots[index].0 !== snapshots[index].1 {
+                    let hover = banded || snapshots[index].2 !== snapshots[index].0 ? overlay.image(snapshots[index].2) : ""
+                    images.append(Images(idle: overlay.image(snapshots[index].0), accent: overlay.image(snapshots[index].1), hover: hover))
+                } else if index < snapshots.count {
+                    images.append(Images(idle: overlay.image(snapshots[index].0), accent: "", hover: ""))
+                } else {
+                    images.append(Images(idle: overlay.image(content.snapshot()), accent: "", hover: ""))
                 }
-                replica.layer?.contentsGravity = .resize
-                replica.layer?.opacity = Float(content.alphaValue)
-                host.addSubview(replica, positioned: .above, relativeTo: nil)
-                replicas.append(replica)
-                if let content = content as? ChatListFolderLoomSurfaceView {
-                    content.surface.hide()
-                    hiddenSurfaces.append(content.surface)
-                }
+                content.hide()
             }
+            publishReplicas(originalFrames, still: true)
         }
+        overlay.flush()
     }
 
-    func matches(filterId: Int32, contents: [NSView]) -> Bool {
+    func matches(filterId: Int32, contents: [ChatListFolderLoomSurface]) -> Bool {
         return self.filterId == filterId && self.contents.count == contents.count && zip(self.contents, contents).allSatisfy { $0 === $1 }
     }
 
@@ -361,23 +337,41 @@ final class ChatListFolderDropFeedback {
         return self.appearance?.identity === appearance?.identity
     }
 
-    private func updateAccent(_ accented: Bool, neutralHover: Bool) {
-        guard self.accented != accented || self.neutralHover != neutralHover else { return }
-        self.accented = accented
-        self.neutralHover = neutralHover
-        var layers: [(CALayer, Float)] = []
-        for (index, idle) in idleLayers {
-            layers.append((idle, accented || (neutralHover && hoverLayers[index] != nil) ? 0 : 1))
-        }
-        layers += accentLayers.values.map { ($0, accented ? Float(1) : 0) }
-        layers += hoverLayers.values.map { ($0, neutralHover && !accented ? Float(1) : 0) }
-        for (layer, target) in layers {
-            chatListFolderDropAnimateOpacity(layer, to: target)
-        }
+    private var currentFrames: [NSRect] {
+        frames.isEmpty ? originalFrames : frames
     }
 
-    var destination: NSView? {
-        return horizontal ? view : replicas.first ?? contents.first
+    private func publishReplicas(_ frames: [NSRect], still: Bool) {
+        let records: [LoomRecord] = zip(images, frames).enumerated().map { index, entry in
+            let (images, frame) = entry
+            let hasAccent = !images.accent.isEmpty
+            let hasHover = !images.hover.isEmpty
+            let idleOpacity: Double = banded ? 1 : (hasAccent && (accented || (neutralHover && hasHover)) ? 0 : 1)
+            return [
+                "key": .string("\(owner).\(index)"), "frame": rect(frame), "still": .bool(still), "banded": .bool(banded),
+                "idle": .string(images.idle), "accent": .string(images.accent), "hover": .string(images.hover),
+                "idleOpacity": .double(idleOpacity), "accentOpacity": .double(accented ? 1 : 0),
+                "hoverOpacity": .double(neutralHover && !accented ? 1 : 0),
+            ]
+        }
+        overlay.setReplicas(records, owner: owner)
+    }
+
+    private func publishPlate(still: Bool, impact: Bool = false) {
+        overlay.setPlate(["key": .string(String(owner)), "frame": rect(plateFrame), "selected": .bool(selected && !impact),
+                          "impact": .bool(impact), "still": .bool(still)], owner: owner)
+    }
+
+    private func rect(_ frame: NSRect) -> Value {
+        [.double(frame.minX), .double(frame.minY), .double(frame.width), .double(frame.height)]
+    }
+
+    var destination: CGRect? {
+        if horizontal { return row?.screenFrame }
+        guard showsReplicas, let frame = currentFrames.first else { return contents.first?.screenFrame }
+        let view = overlay.view
+        guard let window = view.window, window.isVisible, !view.isHiddenOrHasHiddenAncestor, view.visibleRect.intersects(frame) else { return nil }
+        return window.convertToScreen(view.convert(frame, to: nil))
     }
 
     var isSelection: Bool {
@@ -385,170 +379,86 @@ final class ChatListFolderDropFeedback {
     }
 
     var highlightFrame: NSRect {
-        return replicas.filter { !$0.bounds.isEmpty }.reduce(NSRect.null) { $0.union($1.frame) }.insetBy(dx: -4, dy: -3)
+        return currentFrames.filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -4, dy: -3)
     }
 
     var originalHighlightFrame: NSRect {
         return originalFrames.filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -4, dy: -3)
     }
 
+    func followRow() {
+        guard ownsOverlay, let origin = row?.targetFrame.origin, origin != rowOrigin else { return }
+        let dx = origin.x - rowOrigin.x, dy = origin.y - rowOrigin.y
+        rowOrigin = origin
+        plateFrame = plateFrame.isEmpty ? plateFrame : plateFrame.offsetBy(dx: dx, dy: dy)
+        if showsPlate, !plateFrame.isEmpty { publishPlate(still: true) }
+        if showsReplicas {
+            originalFrames = originalFrames.map { $0.offsetBy(dx: dx, dy: dy) }
+            frames = frames.map { $0.offsetBy(dx: dx, dy: dy) }
+            publishReplicas(currentFrames, still: true)
+        }
+        overlay.flush()
+    }
+
     var geometryMatches: Bool {
-        guard let host else { return true }
-        return originalFrames == contents.map { $0.convert($0.bounds, to: host) }
+        guard !ownsOverlay else { return true }
+        guard let view = row?.view else { return false }
+        return originalFrames == contents.map { overlay.view.convert($0.targetFrame, from: view) }
     }
 
-    func refreshGeometry() {
-        guard let host else { return }
-        originalFrames = contents.map { $0.convert($0.bounds, to: host) }
-    }
-
-    func update(scale: CGFloat, selected: Bool, offset: CGFloat = 0, backdrop: NSRect? = nil, accented: Bool? = nil, neutralHover: Bool = false) {
-        guard let view else { return }
-        let coordinateView = host ?? view
-        let contentFrames = contents.map { $0.convert($0.bounds, to: coordinateView) }
+    func update(scale: CGFloat, selected: Bool, offset: CGFloat = 0, sourceFrames: [NSRect]? = nil, backdrop: NSRect? = nil, accented: Bool? = nil, neutralHover: Bool = false, impact: Bool = false) {
+        guard let row, let view = row.view else { return }
+        rowOrigin = row.targetFrame.origin
+        if let sourceFrames { originalFrames = sourceFrames }
+        let host: LoomView? = ownsOverlay ? nil : overlay.view
+        let contentFrames = sourceFrames ?? contents.map { host?.convert($0.targetFrame, from: view) ?? $0.targetFrame }
         let next = chatListFolderDropContentFrames(contentFrames, scale: scale, offset: offset, horizontal: horizontal)
-        if let appearance {
-            if highlight == nil {
-                updateAccent(accented ?? appearance.selected, neutralHover: neutralHover)
-            }
-        } else {
-            updateBackdrop(contentFrames: contentFrames, next: next, coordinateView: coordinateView, selected: selected, backdrop: backdrop)
+        var accentChanged = false
+        if let appearance, !banded {
+            let accented = accented ?? appearance.selected
+            accentChanged = self.accented != accented || self.neutralHover != neutralHover
+            self.accented = accented
+            self.neutralHover = neutralHover
         }
-        guard replicas.count == contents.count, next != frames else { return }
-        frames = next
-        for (index, frame) in next.enumerated() {
-            let replica = replicas[index]
-            guard let layer = replica.layer else { continue }
-            let current = layer.presentation() ?? layer
-            let position = current.position
-            let bounds = current.bounds
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            replica.frame = frame
-            layer.removeAnimation(forKey: animationKey)
-            if let idle = idleLayers[index], let accent = accentLayers[index] {
-                for child in [idle, accent, hoverLayers[index]].compactMap({ $0 }) {
-                    let current = child.presentation() ?? child
-                    let position = current.position
-                    let bounds = current.bounds
-                    child.frame = highlight != nil && child !== idle ? frame : replica.bounds
-                    child.removeAnimation(forKey: animationKey)
-                    if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                        let movement = CABasicAnimation(keyPath: "position")
-                        movement.fromValue = NSValue(point: position)
-                        movement.toValue = NSValue(point: child.position)
-                        let resize = CABasicAnimation(keyPath: "bounds")
-                        resize.fromValue = NSValue(rect: bounds)
-                        resize.toValue = NSValue(rect: child.bounds)
-                        let group = CAAnimationGroup()
-                        group.animations = [movement, resize]
-                        group.duration = 0.14
-                        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                        child.add(group, forKey: animationKey)
-                    }
-                }
-            }
-            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                let movement = CABasicAnimation(keyPath: "position")
-                movement.fromValue = NSValue(point: position)
-                movement.toValue = NSValue(point: layer.position)
-                let resize = CABasicAnimation(keyPath: "bounds")
-                resize.fromValue = NSValue(rect: bounds)
-                resize.toValue = NSValue(rect: layer.bounds)
-                let group = CAAnimationGroup()
-                group.animations = [movement, resize]
-                group.duration = 0.14
-                group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                layer.add(group, forKey: animationKey)
-            }
-            CATransaction.commit()
+        if showsPlate {
+            updateBackdrop(contentFrames: contentFrames, next: next, bounds: (host?.bounds ?? row.targetFrame).insetBy(dx: 2, dy: 2), selected: selected, backdrop: backdrop, impact: impact)
         }
+        if showsReplicas, images.count == contents.count, next != frames || accentChanged {
+            if next != frames { frames = next }
+            publishReplicas(frames, still: false)
+        }
+        overlay.flush()
     }
 
-    private func updateBackdrop(contentFrames: [NSRect], next: [NSRect], coordinateView: NSView, selected: Bool, backdrop: NSRect?) {
+    private func updateBackdrop(contentFrames: [NSRect], next: [NSRect], bounds: NSRect, selected: Bool, backdrop: NSRect?, impact: Bool) {
         let content = next.filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }
-        let plateFrame = backdrop ?? chatListFolderDropBackdropFrame(content: content, bounds: coordinateView.bounds.insetBy(dx: 2, dy: 2), neighbors: [], horizontal: horizontal)
-        if plate.frame.isEmpty, host != nil {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            plate.frame = chatListFolderDropBackdropFrame(content: contentFrames.filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }, bounds: coordinateView.bounds.insetBy(dx: 2, dy: 2), neighbors: [], horizontal: horizontal)
-            CATransaction.commit()
+        let target = backdrop ?? chatListFolderDropBackdropFrame(content: content, bounds: bounds, neighbors: [], horizontal: horizontal)
+        if plateFrame.isEmpty {
+            plateFrame = ownsOverlay ? target : chatListFolderDropBackdropFrame(content: contentFrames.filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }, bounds: bounds, neighbors: [], horizontal: horizontal)
+            publishPlate(still: true)
+            overlay.flush()
         }
-        let current = plate.presentation() ?? plate
-        let position = current.position
-        let bounds = current.bounds
-        let opacity = current.opacity
-        let geometryChanged = plate.frame != plateFrame
-        let hadGeometry = !plate.frame.isEmpty
-        let selectionChanged = self.selected != selected
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if host == nil {
-            overlay.frame = plateFrame
-        } else {
-            plate.frame = plateFrame
-        }
-        plate.cornerRadius = min(12, plate.bounds.height / 2)
-        plate.backgroundColor = backdropColor
-        plate.borderWidth = 0
-        plate.opacity = selected ? 1 : 0
-        if geometryChanged && hadGeometry && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            let movement = CABasicAnimation(keyPath: "position")
-            movement.fromValue = NSValue(point: position)
-            movement.toValue = NSValue(point: plate.position)
-            let resize = CABasicAnimation(keyPath: "bounds")
-            resize.fromValue = NSValue(rect: bounds)
-            resize.toValue = NSValue(rect: plate.bounds)
-            let group = CAAnimationGroup()
-            group.animations = [movement, resize]
-            group.duration = 0.14
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            plate.add(group, forKey: "chatFolderDropBackdrop")
-        }
-        if selectionChanged {
-            let animation = CABasicAnimation(keyPath: "opacity")
-            animation.fromValue = opacity
-            animation.toValue = plate.opacity
-            animation.duration = 0.14
-            plate.add(animation, forKey: "chatFolderDropPlate")
-        }
-        CATransaction.commit()
+        plateFrame = target
         self.selected = selected
+        publishPlate(still: false, impact: impact)
     }
 
-    func impact(horizontal: Bool) {
-        update(scale: 1, selected: true)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        plate.opacity = 0
-        CATransaction.commit()
-        let animation = CAKeyframeAnimation(keyPath: "opacity")
-        animation.values = [0.35, 0.65, 0]
-        animation.keyTimes = [0, 0.25, 1]
-        animation.duration = 0.34
-        plate.add(animation, forKey: "chatFolderDropPlate")
+    func impact() {
+        update(scale: 1, selected: true, impact: true)
     }
 
     func remove() {
         guard !removed else { return }
         removed = true
-        plate.removeAllAnimations()
-        plate.removeFromSuperlayer()
-        overlay.removeFromSuperview()
-        for surface in hiddenSurfaces { surface.restore() }
-        hiddenSurfaces.removeAll()
-        for layer in Array(idleLayers.values) + Array(accentLayers.values) + Array(hoverLayers.values) {
-            layer.removeAllAnimations()
-            layer.removeFromSuperlayer()
+        if showsReplicas {
+            for surface in contents { surface.restore() }
         }
-        idleLayers.removeAll()
-        accentLayers.removeAll()
-        hoverLayers.removeAll()
-        for replica in replicas {
-            replica.layer?.removeAllAnimations()
-            replica.removeFromSuperview()
+        overlay.remove(owner: owner)
+        if ownsOverlay {
+            overlay.detach()
+        } else {
+            overlay.flush()
         }
-        replicas.removeAll()
     }
 
     deinit {

@@ -1,0 +1,250 @@
+{
+  "width": 350,
+  "height": 600,
+  "libraries": {
+    "app.rowContent": {
+      "value": {
+        "id": "message.10.0.101",
+        "token": 1,
+        "kind": "message",
+        "height": 70,
+        "title": "Design Team",
+        "date": "14:20",
+        "author": [{"text": "Sofia"}],
+        "forum": "Releases",
+        "preview": [{"text": "Ship the search update today"}],
+        "label": "Design Team, Sofia, Releases, Ship the search update today, 14:20",
+        "inset": 70,
+        "titleWidth": 210,
+        "authorWidth": 42,
+        "authorTop": 28,
+        "forumWidth": 150,
+        "previewWidth": 260,
+        "previewTop": 46,
+        "previewRTL": false,
+        "divider": true,
+        "messageState": "icon.chatListRead",
+        "peerKind": "group"
+      }
+    }
+  },
+  "actions": [
+    {
+      "handle": {
+        "name": "applyRaw",
+        "args": [
+          {
+            "mode": "active",
+            "target": "common",
+            "query": "Saved",
+            "listType": "",
+            "publicPosts": false,
+            "myMessages": false,
+            "messagesSource": "allChats",
+            "accountPeerId": "1",
+            "accountPeer": {"id": "1", "title": "Me"},
+            "localPeers": [
+              {"id": "11", "title": "Alice", "username": "alice", "unread": 3, "storyTotal": 2, "storyUnseen": 1},
+              {"id": "12", "title": "MiniBot", "username": "minibot", "hasWebApp": true, "isVerified": true},
+              {"id": "13", "title": "News Channel", "username": "news", "isChannel": true, "unread": 12, "muted": true}
+            ],
+            "remoteLocalPeers": [],
+            "remoteGlobalPeers": [
+              {"id": "21", "title": "Telegram News", "username": "telegram", "isChannel": true, "subscribers": 9500000, "isVerified": true},
+              {"id": "22", "title": "Design Chat", "username": "designchat", "isSupergroup": true, "subscribers": 420},
+              {"id": "23", "title": "Global Three", "username": "gthree"},
+              {"id": "24", "title": "Global Four", "username": "gfour"},
+              {"id": "25", "title": "Global Five", "username": "gfive"},
+              {"id": "26", "title": "Global Six", "username": "gsix"}
+            ],
+            "adPeers": [
+              {"id": "99", "title": "Sponsored Channel", "username": "sponsor", "isChannel": true, "adId": "ad1"}
+            ],
+            "messages": [
+              {"id": "message.10.0.101", "peerId": "10", "version": 1}
+            ],
+            "loading": false,
+            "visibility": {"isPrivate": false, "hiddenIds": []}
+          }
+        ]
+      }
+    }
+  ],
+  "update": {
+    "highlighted": "local.11"
+  },
+  "scenarios": {
+    "pending": {"state": {"reportingAd": "global.99"}},
+    "error": {"state": {"reportingAd": ""}},
+    "done": {"state": {"reportingAd": ""}},
+    "peers": {},
+    "messages": {
+      "actions": [
+        {
+          "handle": {
+            "name": "applyRaw",
+            "args": [
+              {
+                "mode": "active",
+                "target": "common",
+                "query": "ship",
+                "listType": "",
+                "publicPosts": false,
+                "myMessages": false,
+                "messagesSource": "groupChats",
+                "accountPeerId": "1",
+                "localPeers": [],
+                "remoteLocalPeers": [],
+                "remoteGlobalPeers": [],
+                "adPeers": [],
+                "messages": [
+                  {"id": "message.10.0.101", "peerId": "10", "version": 1},
+                  {"id": "message.10.0.102", "peerId": "10", "version": 2},
+                  {"id": "message.10.0.103", "peerId": "10", "version": 3}
+                ],
+                "loading": false,
+                "visibility": {"isPrivate": false, "hiddenIds": []}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "messages-dense": {
+      "state": {"tokens": {"searchSectionHeight": 28, "searchMessageHeight": 62, "chatRowAvatar": 46, "chatRowTextLeading": 68, "chatRowTitleTop": 10, "chatRowTextTop": 34, "chatNameFontSize": 13}},
+      "actions": [
+        {
+          "handle": {
+            "name": "applyRaw",
+            "args": [
+              {
+                "mode": "active",
+                "target": "common",
+                "query": "ship",
+                "listType": "",
+                "publicPosts": false,
+                "myMessages": false,
+                "messagesSource": "groupChats",
+                "accountPeerId": "1",
+                "localPeers": [],
+                "remoteLocalPeers": [],
+                "remoteGlobalPeers": [],
+                "adPeers": [],
+                "messages": [
+                  {"id": "message.10.0.101", "peerId": "10", "version": 1},
+                  {"id": "message.10.0.102", "peerId": "10", "version": 2},
+                  {"id": "message.10.0.103", "peerId": "10", "version": 3}
+                ],
+                "loading": false,
+                "visibility": {"isPrivate": false, "hiddenIds": []}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "recents": {
+      "actions": [
+        {
+          "handle": {
+            "name": "applyRaw",
+            "args": [
+              {
+                "mode": "recent",
+                "target": "common",
+                "query": "",
+                "accountPeerId": "1",
+                "accountPeer": {"id": "1", "title": "Me"},
+                "topPeers": [
+                  {"id": "11", "title": "Alice", "compactTitle": "Alice", "online": true},
+                  {"id": "12", "title": "Bob", "compactTitle": "Bob", "unread": 4},
+                  {"id": "13", "title": "Carol", "compactTitle": "Carol", "unread": 9, "muted": true},
+                  {"id": "14", "title": "David", "compactTitle": "David"}
+                ],
+                "recentPeers": [
+                  {"id": "11", "title": "Alice", "status": "online", "statusColor": "#3390ec", "unread": 2},
+                  {"id": "15", "title": "Secret Chat", "isSecret": true, "status": "last seen recently"},
+                  {"id": "16", "title": "Design Team", "status": "42 members"}
+                ],
+                "visibility": {"isPrivate": false, "hiddenIds": []}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "directory": {
+      "actions": [
+        {
+          "handle": {
+            "name": "applyRaw",
+            "args": [
+              {
+                "mode": "directoryBots",
+                "target": "common",
+                "query": "",
+                "accountPeerId": "1",
+                "recentBots": [
+                  {"id": "101", "title": "Wallet", "hasWebApp": true, "subscribers": 1250000},
+                  {"id": "102", "title": "Bot Two", "hasWebApp": true, "subscribers": 5400},
+                  {"id": "103", "title": "Bot Three", "hasWebApp": true},
+                  {"id": "104", "title": "Bot Four", "hasWebApp": true, "subscribers": 300},
+                  {"id": "105", "title": "Bot Five", "hasWebApp": true, "subscribers": 200},
+                  {"id": "106", "title": "Bot Six", "hasWebApp": true, "subscribers": 100}
+                ],
+                "recommendedBots": [
+                  {"id": "201", "title": "Top Mini App", "hasWebApp": true, "subscribers": 987654, "isVerified": true},
+                  {"id": "202", "title": "Popular Game", "hasWebApp": true, "subscribers": 432100}
+                ],
+                "visibility": {"isPrivate": false, "hiddenIds": []}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "empty": {
+      "actions": [
+        {
+          "handle": {
+            "name": "applyRaw",
+            "args": [
+              {
+                "mode": "active",
+                "target": "common",
+                "query": "zzzznone",
+                "accountPeerId": "1",
+                "localPeers": [],
+                "remoteLocalPeers": [],
+                "remoteGlobalPeers": [],
+                "adPeers": [],
+                "messages": [],
+                "loading": false,
+                "visibility": {"isPrivate": false, "hiddenIds": []}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "approval": {
+      "actions": [
+        {
+          "handle": {
+            "name": "applyRaw",
+            "args": [
+              {
+                "mode": "globalPosts",
+                "target": "common",
+                "query": "telegram",
+                "approvedGlobalPosts": false,
+                "postState": {"totalFree": 3, "remaining": 2, "price": 10},
+                "visibility": {"isPrivate": false, "hiddenIds": []}
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

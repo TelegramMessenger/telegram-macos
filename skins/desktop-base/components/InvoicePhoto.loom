@@ -1,0 +1,3 @@
+component InvoicePhoto(image, width, height) {
+    Picture(name: image).frame(width: width, height: height).cornerRadius(5)
+}

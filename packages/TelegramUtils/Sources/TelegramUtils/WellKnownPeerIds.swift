@@ -1,4 +1,3 @@
-import Foundation
 import Postbox
 import TelegramCore
 import RepliesPeerIds

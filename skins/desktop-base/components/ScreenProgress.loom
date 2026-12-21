@@ -1,0 +1,9 @@
+component ScreenProgress(p) {
+    ZStack(alignment: .topLeading) {
+        Spinner().color(p.color).frame(width: 24, height: 24).margin(leading: 3, top: 3)
+    }
+        .frame(width: 30, height: 30)
+        .backdrop(p.blur ? ["material": "window", "tint": p.tint] : nil)
+        .background(p.blur ? nil : p.fill)
+        .cornerRadius(15)
+}

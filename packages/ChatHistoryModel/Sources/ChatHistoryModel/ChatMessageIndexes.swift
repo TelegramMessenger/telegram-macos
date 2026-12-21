@@ -1,25 +1,18 @@
 import Cocoa
-import IdentifiedEquatable
+import Strings
 import Postbox
 import TelegramCore
-import TGUIKit
 
-public struct QuoteMessageIndex : Hashable {
+public struct QuoteMessageIndex: Hashable {
     public let messageId: MessageId
     public let index: Int
-    public init(messageId: MessageId, index: Int) {
-        self.messageId = messageId
-        self.index = index
-    }
+    public init(messageId: MessageId, index: Int) { self.messageId = messageId; self.index = index }
 }
 
-public struct DetailsMessageIndex : Hashable {
+public struct DetailsMessageIndex: Hashable {
     public let messageId: MessageId
     public let index: Int
-    public init(messageId: MessageId, index: Int) {
-        self.messageId = messageId
-        self.index = index
-    }
+    public init(messageId: MessageId, index: Int) { self.messageId = messageId; self.index = index }
 }
 
 public struct CodeSyntaxThemeKey: Hashable {
@@ -28,16 +21,13 @@ public struct CodeSyntaxThemeKey: Hashable {
     public let textFont: NSFont
     public let italicFont: NSFont
     public let mediumFont: NSFont
+
     public init(dark: Bool, textColor: NSColor, textFont: NSFont, italicFont: NSFont, mediumFont: NSFont) {
-        self.dark = dark
-        self.textColor = textColor
-        self.textFont = textFont
-        self.italicFont = italicFont
-        self.mediumFont = mediumFont
+        self.dark = dark; self.textColor = textColor; self.textFont = textFont; self.italicFont = italicFont; self.mediumFont = mediumFont
     }
 }
 
-public struct CodeSyntaxKey: Hashable, ValueEquatable {
+public struct CodeSyntaxKey: Hashable {
     public let messageId: MessageId
     public let range: NSRange
     public let language: String
@@ -45,11 +35,7 @@ public struct CodeSyntaxKey: Hashable, ValueEquatable {
     public let code: String
 
     public init(messageId: MessageId, range: NSRange, language: String, code: String = "", theme: CodeSyntaxThemeKey) {
-        self.messageId = messageId
-        self.range = range
-        self.language = language
-        self.theme = theme
-        self.code = code
+        self.messageId = messageId; self.range = range; self.language = language; self.theme = theme; self.code = code
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -59,56 +45,21 @@ public struct CodeSyntaxKey: Hashable, ValueEquatable {
         hasher.combine(code)
         hasher.combine(theme.textColor.hexString)
     }
-
-    public func isValueEqual(to other: CodeSyntaxKey) -> Bool {
-        let lhs = self
-        let rhs = other
-        if lhs.messageId != rhs.messageId {
-            return false
-        }
-        if lhs.range != rhs.range {
-            return false
-        }
-        if lhs.code != rhs.code {
-            return false
-        }
-        if lhs.language != rhs.language {
-            return false
-        }
-        if lhs.theme.textFont != rhs.theme.textFont {
-            return false
-        }
-        if lhs.theme.dark != rhs.theme.dark {
-            return false
-        }
-        if lhs.theme.textColor != rhs.theme.textColor {
-            return false
-        }
-        if lhs.theme.italicFont != rhs.theme.italicFont {
-            return false
-        }
-        if lhs.theme.mediumFont != rhs.theme.mediumFont {
-            return false
-        }
-        return true
-    }
 }
 
-public struct CodeSyntaxResult : ValueEquatable {
-    public let resut: NSAttributedString?
+public struct CodeSyntaxResult: ValueEquatable {
+    public typealias Highlight = (string: String, spans: [(range: NSRange, color: NSColor)])
+    public let highlight: Highlight?
     public let estimatedBytes: Int
 
-    public init(resut: NSAttributedString?) {
-        self.resut = resut
-        var attributeRuns = 0
-        resut?.enumerateAttributes(in: NSRange(location: 0, length: resut?.length ?? 0)) { _, _, _ in
-            attributeRuns += 1
-        }
-        self.estimatedBytes = (resut?.length ?? 0) * 2 + attributeRuns * 128 + 256
+    public init(highlight: Highlight?) {
+        self.highlight = highlight
+        self.estimatedBytes = (highlight?.string.utf16.count ?? 0) * 2 + (highlight?.spans.count ?? 0) * 128 + 256
     }
 
     public func isValueEqual(to other: CodeSyntaxResult) -> Bool {
-        return self.resut === other.resut
+        guard let lhs = highlight, let rhs = other.highlight else { return highlight == nil && other.highlight == nil }
+        return lhs.string.utf16.elementsEqual(rhs.string.utf16) && lhs.spans.elementsEqual(rhs.spans, by: ==)
     }
 }
 
@@ -127,9 +78,7 @@ public struct CodeSyntaxCache: ValueEquatable {
     }
 
     public mutating func touch(_ key: CodeSyntaxKey) -> Bool {
-        guard values[key] != nil else {
-            return false
-        }
+        guard values[key] != nil else { return false }
         sequence &+= 1
         access[key] = sequence
         return true
@@ -142,21 +91,12 @@ public struct CodeSyntaxCache: ValueEquatable {
     }
 
     public mutating func insert(_ result: CodeSyntaxResult, for key: CodeSyntaxKey) {
-        guard result.resut != nil else {
-            remove(key)
-            return
-        }
-        for obsolete in values.keys.filter({ $0.messageId == key.messageId && $0.range == key.range }) {
-            remove(obsolete)
-        }
+        guard result.highlight != nil else { remove(key); return }
+        for obsolete in values.keys where obsolete.messageId == key.messageId && obsolete.range == key.range { remove(obsolete) }
         let cost = result.estimatedBytes + key.code.utf8.count + key.language.utf8.count + 256
-        guard cost <= maximumBytes else {
-            return
-        }
+        guard cost <= maximumBytes else { return }
         while values.count >= maximumCount || byteCount > maximumBytes - cost {
-            guard let oldest = access.min(by: { $0.value < $1.value })?.key else {
-                break
-            }
+            guard let oldest = access.min(by: { $0.value < $1.value })?.key else { break }
             remove(oldest)
         }
         values[key] = result
@@ -165,7 +105,5 @@ public struct CodeSyntaxCache: ValueEquatable {
         _ = touch(key)
     }
 
-    public func isValueEqual(to other: CodeSyntaxCache) -> Bool {
-        self.values == other.values
-    }
+    public func isValueEqual(to other: CodeSyntaxCache) -> Bool { values == other.values }
 }

@@ -1,0 +1,83 @@
+test "Overlapping hours merge and the Sunday shift carries into Monday" {
+    handle("schedule", args: [["today": 0, "weekMinute": 20, "localOffset": 60, "local": false,
+        "intervals": [["start": 200, "end": 270], ["start": 80, "end": 200], ["start": 10070, "end": 10140]]]])
+    expect(result.open && result.next == nil)
+    expect(result.business[0].intervals == [["start": 80, "end": 270]])
+    expect(result.business[6].intervals == [["start": 1430, "end": 60]])
+    expect(result.local[6].intervals == [["start": 50, "end": 120]])
+}
+
+test "The next opening wraps the week and selects minutes, hours, or a symbolic date" {
+    handle("schedule", args: [["today": 6, "weekMinute": 10065, "localOffset": -120, "local": true,
+        "intervals": [["start": 10, "end": 90], ["start": 120, "end": 240]]]])
+    expect(!result.open && result.next == 25 && result.openingSeconds == nil)
+    expect(result.local[0].intervals == [["start": 1330, "end": 1410], ["start": 0, "end": 120]])
+    handle("presentation", args: [result, ["10": "12:10 AM", "90": "1:30 AM", "120": "2:00 AM", "240": "4:00 AM",
+        "1330": "10:10 PM", "1410": "11:30 PM", "0": "12:00 AM"], nil])
+    expect(result.today == "Opens in 25 minutes" && result.status == "Closed" && result.zone == "local time")
+    expect(result.days[0] == ["day": "Monday", "hours": ["10:10 PM - 11:30 PM", "12:00 AM - 2:00 AM"]])
+    expect(result.accessibility == "Closed, Opens in 25 minutes")
+}
+
+test "Consecutive full days never advertise a timezone toggle" {
+    handle("schedule", args: [["today": 0, "weekMinute": 180, "localOffset": 330, "local": true, "revealed": true,
+        "intervals": [["start": 0, "end": 10080]]]])
+    expect(result.open && result.clockMinutes == [])
+    handle("presentation", args: [result, [:], nil])
+    expect(result.open && result.today == "open 24 hours" && result.zone == nil && count(result.days) == 6)
+    expect(result.days[5].day == "Sunday")
+    expect(contains(result.accessibility, "Tuesday open 24 hours"))
+}
+
+test "The schedule keeps the near-hour boundary and long symbolic date source" {
+    handle("schedule", args: [["today": 0, "weekMinute": 0, "localOffset": 0, "local": false,
+        "intervals": [["start": 359, "end": 410]]]])
+    expect(result.openingSeconds == nil)
+    handle("presentation", args: [result, [:], nil])
+    expect(result.today == "Opens in 5 hours")
+
+    handle("schedule", args: [["today": 0, "weekMinute": 0, "localOffset": 0, "local": false,
+        "intervals": [["start": 360, "end": 410]]]])
+    expect(result.openingSeconds == 21600 && result.shiftOpeningDate)
+    handle("presentation", args: [result, [:], "today at 6:00 AM"])
+    expect(result.today == "Opens today at 6:00 AM")
+}
+
+test "An empty week remains closed without predicting an opening" {
+    handle("schedule", args: [["today": 3, "weekMinute": 5000, "localOffset": 0, "local": false, "intervals": []]])
+    expect(!result.open && result.next == nil)
+    handle("presentation", args: [result, [:], nil])
+    expect(result.status == "Closed" && result.today == "closed" && result.zone == nil)
+    expect(result.days[0].day == "Friday")
+}
+
+test "Expanded hours keep intervals below the zone and inside the arrow column" {
+    handle("layout", args: [["width": 260, "arrow": 12, "revealed": true,
+        "schedule": ["title": "Business hours", "open": true, "status": "Open", "today": "08:00–19:00",
+            "accessibility": "Open", "zone": "Local time", "days": [
+                ["day": "Monday", "hours": ["08:00–12:00", "13:00–19:00"]],
+                ["day": "Tuesday", "hours": ["Closed"]]]]]])
+    expect(result.title.text == "business hours" && result.status.y > result.title.y)
+    expect(result.zone.x + result.zone.width == 228)
+    expect(result.daysY == result.zone.y + result.zone.height)
+    expect(result.days[0].lines[1].y > result.days[0].lines[0].y)
+    expect(result.days[1].y == result.days[0].height)
+    expect(result.height == result.daysY + result.daysHeight + 10)
+}
+
+test "Collapsed hours hide weekdays and omit an unavailable zone" {
+    handle("layout", args: [["width": 180, "arrow": 12, "revealed": false,
+        "schedule": ["title": "Business hours", "open": false, "status": "Closed", "today": "Opens tomorrow",
+            "accessibility": "Closed", "days": [["day": "Monday", "hours": ["Closed"]]]]]])
+    expect(result.zone == nil && result.daysHeight == 0)
+    expect(result.height == result.daysY + 10 && result.today.x + result.today.width == 148)
+}
+
+test "Profile insets align business hours and right-align the local time zone with today" {
+    handle("layout", args: [["width": 431, "leading": 25, "trailing": 19, "arrow": 10, "revealed": false,
+        "schedule": ["title": "Business hours", "open": true, "status": "Open", "today": "6:00 am - 4:00 pm",
+            "accessibility": "Open", "zone": "local time", "days": []]]])
+    expect(result.title.x == 25 && result.status.x == 25 && result.daysX == 25 && result.rightEdge == 412)
+    expect(result.today.x + result.today.width == 396 && result.zone.x + result.zone.width == 396)
+    expect(result.zone.y >= result.today.y + result.today.height + 4)
+}

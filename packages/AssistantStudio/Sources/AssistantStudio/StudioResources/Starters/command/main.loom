@@ -1,0 +1,15 @@
+import store
+
+state context = [:]
+state last = "" from store.watch("last", "")
+
+on invoke(input) {
+    if (input.arguments ?? "") != "" { store.set("last", input.arguments) }
+}
+
+Screen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card { Text(context.arguments ?? "").font(.row).color(.text).padding(h: 14, v: 11).fillWidth().id("arguments") }
+    Footer(text: "Type the command again to replace it.")
+}

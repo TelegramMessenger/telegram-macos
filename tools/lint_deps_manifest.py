@@ -662,7 +662,63 @@ class Evaluator:
         return OPAQUE
 
 
+_DIRECTIVE = re.compile(r"[ \t]*#(if|elseif|else|endif)\b(.*)")
+
+
+def _active_on_macos(condition, start):
+    expression = condition.strip()
+    negated = False
+    while expression.startswith("!"):
+        negated = not negated
+        expression = expression[1:].strip()
+    match = re.fullmatch(r"os\(\s*(\w+)\s*\)", expression)
+    if match is None:
+        raise ManifestError(f"#if {condition.strip()} at {start} isn't supported in a manifest; only os(...) conditions are")
+    return (match.group(1) == "macOS") != negated
+
+
+def _blank(line):
+    return "".join(c if c in "\r\n" else " " for c in line)
+
+
+def macos_branches(text):
+    result = []
+    stack = []
+    active = True
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        match = _DIRECTIVE.match(line)
+        if match is None:
+            result.append(line if active else _blank(line))
+            offset += len(line)
+            continue
+        kind, rest = match.group(1), match.group(2)
+        if kind == "if":
+            taken = _active_on_macos(rest, offset)
+            stack.append((active, taken))
+            active = active and taken
+        elif not stack:
+            raise ManifestError(f"#{kind} at {offset} has no matching #if")
+        elif kind == "elseif":
+            parent, taken = stack[-1]
+            branch = _active_on_macos(rest, offset)
+            active = parent and not taken and branch
+            stack[-1] = (parent, taken or branch)
+        elif kind == "else":
+            parent, taken = stack[-1]
+            active = parent and not taken
+            stack[-1] = (parent, True)
+        else:
+            active = stack.pop()[0]
+        result.append(_blank(line))
+        offset += len(line)
+    if stack:
+        raise ManifestError("an #if in the manifest has no #endif")
+    return "".join(result)
+
+
 def evaluate(text):
+    text = macos_branches(text)
     parser = Parser(text)
     statements = parser.statements()
     evaluator = Evaluator(text)

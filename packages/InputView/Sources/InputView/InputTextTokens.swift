@@ -1,4 +1,5 @@
 import Foundation
+import LoomCore
 
 public final class InputTextTokens {
     public let pattern: NSRegularExpression
@@ -39,46 +40,80 @@ public final class InputTextTokens {
     }
 }
 
-public enum InputTextTokenRanges {
-    public static func edit(_ range: NSRange, tokens: [NSRange]) -> NSRange {
-        var result = range
-        for token in tokens.sorted(by: { $0.location < $1.location }) {
-            let tokenEnd = token.location + token.length
-            if result.length == 0 {
-                if result.location > token.location && result.location < tokenEnd {
-                    result = NSRange(location: tokenEnd, length: 0)
-                }
-            } else {
-                let resultEnd = result.location + result.length
-                if result.location < tokenEnd && resultEnd > token.location {
-                    let lower = min(result.location, token.location)
-                    let upper = max(resultEnd, tokenEnd)
-                    result = NSRange(location: lower, length: upper - lower)
-                }
-            }
-        }
-        return result
+enum InputTextTokenRanges {
+    private enum ClipboardAction: String {
+        case native, copyAttributed, copyExpanded, copyThenDelete, plain, handled
     }
 
-    public static func selection(_ proposed: NSRange, from old: NSRange, tokens: [NSRange]) -> NSRange {
-        if proposed.length > 0 {
-            return edit(proposed, tokens: tokens)
+    private static let runtime = EditableInputToken.document.map { LoomRuntime(document: $0, lazy: true, trust: .app) }
+    private static let lock = NSLock()
+
+    static func edit(_ range: NSRange, tokens: [NSRange]) -> NSRange {
+        adjust(range, from: nil, tokens: tokens)
+    }
+
+    static func selection(_ proposed: NSRange, from old: NSRange, tokens: [NSRange]) -> NSRange {
+        adjust(proposed, from: old.location, tokens: tokens)
+    }
+
+    static func copy(_ selection: NSRange, tokens: [NSRange], hasDelegate: Bool, offerAttributed: () -> Bool,
+                     offerExpanded: () -> (NSAttributedString, Bool), publishPlain: (String) -> Void, native: () -> Void) {
+        switch clipboardRoute(selection, tokens: tokens, isCut: false, hasDelegate: hasDelegate) {
+        case .copyAttributed:
+            if clipboardAction("clipboardCopyResult", [.bool(false), .bool(offerAttributed())]) == .native {
+                native()
+            }
+        case .copyExpanded:
+            let (copied, accepted) = offerExpanded()
+            if clipboardAction("clipboardCopyResult", [.bool(true), .bool(accepted)]) == .plain {
+                publishPlain(copied.string)
+            }
+        case .native:
+            native()
+        default:
+            break
         }
-        for token in tokens {
-            let tokenEnd = token.location + token.length
-            guard proposed.location > token.location && proposed.location < tokenEnd else {
-                continue
-            }
-            if proposed.location > old.location {
-                return NSRange(location: tokenEnd, length: 0)
-            }
-            if proposed.location < old.location {
-                return NSRange(location: token.location, length: 0)
-            }
-            let toStart = proposed.location - token.location
-            let toEnd = tokenEnd - proposed.location
-            return NSRange(location: toStart <= toEnd ? token.location : tokenEnd, length: 0)
+    }
+
+    static func cut(_ selection: NSRange, tokens: [NSRange], copy: () -> Void, delete: () -> Void, native: () -> Void) {
+        switch clipboardRoute(selection, tokens: tokens, isCut: true, hasDelegate: false) {
+        case .copyThenDelete:
+            copy()
+            delete()
+        case .native:
+            native()
+        default:
+            break
         }
-        return proposed
+    }
+
+    private static func clipboardRoute(_ selection: NSRange, tokens: [NSRange], isCut: Bool, hasDelegate: Bool) -> ClipboardAction {
+        clipboardAction("clipboardOperation", [bounds(selection) ?? .null, .list(tokens.compactMap(bounds)), .bool(isCut), .bool(hasDelegate)])
+    }
+
+    private static func clipboardAction(_ handler: String, _ arguments: [Value]) -> ClipboardAction {
+        guard let runtime else { return .handled }
+        lock.lock()
+        defer { lock.unlock() }
+        guard runtime.handle(handler, arguments), let action = runtime.value(of: "clipboardAction")?.asString else { return .handled }
+        return ClipboardAction(rawValue: action) ?? .handled
+    }
+
+    private static func adjust(_ range: NSRange, from oldLocation: Int?, tokens: [NSRange]) -> NSRange {
+        guard !tokens.isEmpty, let runtime, let proposed = bounds(range) else { return range }
+        let arguments: [Value] = [proposed, oldLocation.map(Value.int) ?? .null, .list(tokens.compactMap(bounds))]
+        lock.lock()
+        defer { lock.unlock() }
+        runtime.set("adjustedRange", .null)
+        guard runtime.handle("adjustRange", arguments),
+              let result = runtime.value(of: "adjustedRange")?.asList, result.count == 2,
+              let lower = result[0].asInt, let upper = result[1].asInt, lower >= 0, upper >= lower else { return range }
+        return NSRange(location: lower, length: upper - lower)
+    }
+
+    private static func bounds(_ range: NSRange) -> Value? {
+        guard range.location >= 0, range.location != NSNotFound,
+              range.length >= 0, range.length <= Int.max - range.location else { return nil }
+        return [.int(range.location), .int(NSMaxRange(range))]
     }
 }

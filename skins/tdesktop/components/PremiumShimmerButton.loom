@@ -1,0 +1,14 @@
+component PremiumShimmerButton(title, colors) {
+    TextButtonFrame(title: title) {
+        ZStack {
+            ZStack(alignment: .leading) {
+                Rect().frame(width: 320, height: 42).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
+                    .keyframes(x: [-480, 160, 160], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
+            }.frame(width: 0, height: 42)
+            HStack(spacing: 10) {
+                Text(title).font(size: 14, weight: .semibold).color(.white).lineLimit(1)
+                Media("lottie:premium_double").frame(width: 24, height: 24).color(.white)
+            }.padding(h: 40).frame(height: 42).pixelCenter("round")
+        }
+    }.frame(height: 42).gradient(colors: colors, angle: 45).cornerRadius(6).clip().ripple("#FFFFFF26")
+}

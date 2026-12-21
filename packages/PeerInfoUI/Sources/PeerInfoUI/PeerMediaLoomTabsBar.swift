@@ -1,180 +1,147 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit; import Colors
 import TelegramCore
 import TelegramTheme
-import InlineStickerLayer
 import InputDataUI
+import LoomCore
+import LoomUI
 
-final class PeerMediaLoomTabsBar: TitledBarView, LoomSectionsBar {
-    enum Tabs {
-        case visible(Account)
-        case hidden
-    }
-
+final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
+    static let source = LoomScreenSource.bundled(id: "peerinfo.media.tabs", bundle: .module)
     private static let horizontalInset: CGFloat = 30
     static let contentTabsInset: CGFloat = 12
-    private static let contentCornerRadius: CGFloat = 20
-    let tabsView = GlassTabsView(frame: .zero)
-    private let account: Account?
-    var select: ((Int) -> Void)?
+    static let tabsHeight: CGFloat = 40
+    private static var contentCornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
+    private let showsTabs: Bool
+    private let library: PeerMediaTabState
+    private weak var host: LoomSectionsBar?
+    private(set) var facts = PeerMediaTabsFacts()
     var selectProfileTab: ((Int) -> Void)?
-    var tabPressed: (() -> Void)?
+    var setMainTab: ((Int) -> Void)?
     var positionChanged: (() -> Void)?
     var scrollPage: ((NSEvent) -> Bool)?
-    var profileAppearance: PeerInfoCardAppearance?
-    private(set) var titles: [String] = []
-    private let inContent: Bool
+    var profileAppearance: PeerInfoCardAppearance? {
+        didSet {
+            facts.tint = profileAppearance.map { String(PeerInfoLoomRowsItem.hex($0.fill).prefix(7)) }
+            publish()
+        }
+    }
+    var titles: [String] { facts.titles }
+    var directoryId: Int?
     private let isProfileIntended: Bool
-    private let headerEdgeView: EdgeEffectView?
-    private var showsTabs: Bool { account != nil }
+    var drawsOutsideBar: Bool { isProfileIntended }
     private weak var sectionsContainer: NSView?
-    private var selected = 0
     private var appliedPosition: CGFloat?
-    private var giftTabIndex: Int?
-    private var giftIcons: [GlassTabsView.Icon] = []
 
     var attachedPageViews: [NSView] { sectionsContainer?.subviews.filter { !$0.isHidden } ?? [] }
 
     var headerOverflow: CGFloat? {
         didSet {
             sectionsContainer?.layer?.cornerRadius = headerOverflow == nil ? Self.contentCornerRadius : 0
-            if headerOverflow != oldValue { updateHeaderEdge(theme: theme) }
+            if headerOverflow != oldValue { updateHeaderEdge() }
         }
     }
 
     var isHeaderPinned = false {
-        didSet {
-            if isHeaderPinned != oldValue { updateHeaderEdge(theme: theme) }
-        }
+        didSet { if isHeaderPinned != oldValue { updateHeaderEdge() } }
     }
 
+    func setAccountCounts(_ counts: Value) { facts.accountCounts = counts; publish() }
     var contentHeight: CGFloat? {
-        guard inContent else { return nil }
-        return showsTabs ? Self.contentTabsInset * 2 + GlassTabsView.height : 0
+        guard facts.inContent else { return nil }
+        if directoryId != nil { return directoryId == -5 ? 62 : 64 }
+        if facts.accountCounts != .null { return 100 }
+        return showsTabs ? Self.contentTabsInset * 2 + Self.tabsHeight : 0
     }
 
     var searchBandStyle: LoomSearchBandStyle? {
-        guard inContent, showsTabs else { return nil }
-        let cancel = theme.icons.dismissPinned
+        guard facts.inContent, showsTabs else { return nil }
         let search = theme.search
         let customSearch = profileAppearance.map { appearance in
             let ink = appearance.mediaInk
-            return type(of: search).init(appearance.fill, search.searchImage.highlight(color: ink.accent), search.clearImage.highlight(color: ink.accent), search.placeholder, ink.text, ink.accent)
+            return type(of: search).init(appearance.fill, LoomImageTransform.tinted(search.searchImage, color: ink.accent, space: deviceColorSpace), LoomImageTransform.tinted(search.clearImage, color: ink.accent, space: deviceColorSpace), search.placeholder, ink.text, ink.accent)
         }
         return LoomSearchBandStyle(
-            background: profileAppearance?.fill ?? theme.colors.background,
+            background: profileAppearance?.fill,
             search: customSearch,
-            cancel: profileAppearance.map { cancel.highlight(color: $0.mediaInk.accent) } ?? cancel,
-            cornerRadius: GlassTabsView.height / 2
+            ink: profileAppearance?.mediaInk.accent
         )
     }
 
-    init(controller: ViewController, tabs: Tabs, inContent: Bool = false, isProfileIntended: Bool = false, menuItems: @escaping (Int) -> [ContextMenuItem]) {
-        switch tabs {
-        case let .visible(account): self.account = account
-        case .hidden: self.account = nil
-        }
-        self.inContent = inContent
+    init(account: Account? = nil, inContent: Bool = false, isProfileIntended: Bool = false) {
+        showsTabs = account != nil
         self.isProfileIntended = isProfileIntended
-        self.headerEdgeView = isProfileIntended ? EdgeEffectView(frame: .zero) : nil
-        super.init(controller: controller)
-        if isProfileIntended {
-            tabsView.makeCaption = { PeerMediaTabCaptionLoomLibrary() }
-        }
-        headerEdgeView?.isEventLess = true
-        isHidden = !showsTabs
-        addSubview(tabsView)
-        tabsView.shouldAnimateSelection = { [weak self] in
-            guard let window = self?.window else { return false }
-            return window.screen != nil && window.occlusionState.contains(.visible)
-        }
-        tabsView.didSelect = { [weak self] id in
+        facts.inContent = inContent
+        library = PeerMediaTabState(account: account, facts: facts)
+        library.select = { [weak self] index in
             guard let self else { return }
-            self.tabPressed?()
-            self.appliedPosition = CGFloat(id)
-            (self.selectProfileTab ?? self.select)?(Int(id))
+            if index < 0 { self.selectProfileTab?(index); return }
+            self.appliedPosition = CGFloat(index)
+            self.facts.selected = index
+            (self.selectProfileTab ?? self.host?.select)?(index)
         }
-        tabsView.menuItems = { _, index in menuItems(index) }
-        updateLocalizationAndTheme(theme: theme)
+        library.setMain = { [weak self] index in self?.setMainTab?(index) }
     }
 
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
+    func mount(in controller: LoomScreenController) -> LoomSectionsBar {
+        let visible = showsTabs && directoryId == nil
+        let bar = controller.makeSectionsBar(source: visible ? Self.source : nil, libraries: library.libraries, images: library.images, content: self, height: facts.accountCounts == .null ? Self.contentTabsInset * 2 + Self.tabsHeight : 100)
+        bar.view.isHidden = !visible
+        host = bar
+        return bar
     }
 
     func set(titles: [String], selected: Int) {
-        self.titles = titles
-        self.selected = selected
-        updateTabs(animated: false)
+        facts.titles = titles
+        set(selected: selected, animated: false)
     }
 
-    func setGiftIcons(_ icons: [GlassTabsView.Icon], at index: Int?, animated: Bool) {
-        guard giftTabIndex != index || animated else { return }
-        if icons.isEmpty && giftIcons.isEmpty {
-            giftTabIndex = index
-            return
-        }
-        giftIcons = icons
-        giftTabIndex = index
-        updateTabs(animated: animated)
+    func set(gifts: [PeerMediaTabsGift], at index: Int?) {
+        facts.gifts = gifts
+        facts.giftTab = index
+        publish()
     }
 
-    private func updateTabs(animated: Bool) {
-        guard let account else { return }
-        let tabs = titles.enumerated().map { GlassTabsView.Tab(id: Int64($0.offset), title: $0.element, icons: $0.offset == giftTabIndex ? giftIcons : []) }
-        tabsView.update(tabs: tabs, selected: Int64(selected), account: account, animated: animated)
+    func set(mainTabs: [Bool], own: Bool, canEdit: Bool) {
+        facts.main = mainTabs
+        facts.own = own
+        facts.canEdit = canEdit
+        publish()
+    }
+
+    func set(selected: Int, animated _: Bool) {
+        facts.selected = selected
         appliedPosition = CGFloat(selected)
-        needsLayout = true
-    }
-
-    func set(selected: Int, animated: Bool) {
-        self.selected = selected
-        applyPosition(CGFloat(selected), animated: animated)
+        library.publish(position: nil, animated: false)
+        publish()
     }
 
     func set(position: CGFloat, animated: Bool) {
-        applyPosition(position, animated: animated)
+        if !animated || appliedPosition != position {
+            appliedPosition = position
+            library.publish(position: position, animated: animated)
+        }
         positionChanged?()
     }
 
-    private func applyPosition(_ position: CGFloat, animated: Bool) {
-        guard !animated || appliedPosition != position else { return }
-        appliedPosition = position
-        tabsView.setSelection(position: position, animated: animated)
-    }
-
     func set(label: String?) {
-        tabsView.groupAccessibilityLabel = label
+        facts.label = label ?? ""
+        publish()
     }
 
-    override func scrollWheel(with event: NSEvent) {
-        if scrollPage?(event) != true {
-            super.scrollWheel(with: event)
-        }
-    }
+    private func publish() { library.publish(facts) }
 
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        if inContent {
-            backgroundColor = .clear
-        }
-        tabsView.updateLocalizationAndTheme(theme: theme)
-        updateHeaderEdge(theme: theme)
-    }
+    func barScrollWheel(_ event: NSEvent) -> Bool { scrollPage?(event) == true }
 
-    private func blockWidth(_ width: CGFloat) -> CGFloat {
-        isProfileIntended ? PeerInfoCardAppearance.cardWidth(for: width) : max(0, min(600, width - 40))
-    }
+    private var backingScaleFactor: CGFloat { host?.view.backingScaleFactor ?? System.backingScale }
+
+    private func blockWidth(_ width: CGFloat) -> CGFloat { directoryId != nil ? width : isProfileIntended ? PeerInfoCardAppearance.cardWidth(for: width) : max(0, min(600, width - 40)) }
 
     func searchBandFrame(_ strip: NSRect) -> NSRect? {
-        guard inContent, showsTabs else { return nil }
+        guard facts.inContent, showsTabs else { return nil }
         let width = blockWidth(strip.width)
         let x = strip.minX + floorToScreenPixels(backingScaleFactor, (strip.width - width) / 2)
-        return NSRect(x: x, y: strip.minY + Self.contentTabsInset, width: width, height: GlassTabsView.height)
+        return NSRect(x: x, y: strip.minY + Self.contentTabsInset, width: width, height: Self.tabsHeight)
     }
 
     func contentFrame(_ frame: NSRect) -> NSRect {
@@ -183,46 +150,37 @@ final class PeerMediaLoomTabsBar: TitledBarView, LoomSectionsBar {
         return NSRect(x: frame.minX + floorToScreenPixels(backingScaleFactor, (frame.width - width) / 2), y: top, width: width, height: max(0, frame.maxY - top))
     }
 
-    func attach(container: NSView) {
+    func attach(sections container: LoomView?) {
         sectionsContainer = container
-        (container as? SectionControllerView)?._backgroundColor = .clear
+        guard let container else { return updateHeaderEdge() }
+        container.backgroundToken = "clear"
         container.wantsLayer = true
         container.layer?.masksToBounds = true
-        container.layer?.cornerRadius = headerOverflow == nil ? Self.contentCornerRadius : 0
+        container.layer?.cornerRadius = directoryId == nil && headerOverflow == nil ? Self.contentCornerRadius : 0
         container.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        if let headerEdgeView {
-            container.superview?.addSubview(headerEdgeView, positioned: .above, relativeTo: container)
-            updateHeaderEdge(theme: theme)
-        }
+        updateHeaderEdge()
     }
 
-    override func viewDidMoveToSuperview() {
-        super.viewDidMoveToSuperview()
-        if superview == nil {
-            headerEdgeView?.removeFromSuperview()
-            sectionsContainer = nil
+    private func updateHeaderEdge() {
+        let frame = host?.view.frame ?? .zero
+        var shown = Value.null
+        if isProfileIntended, sectionsContainer != nil, let headerOverflow {
+            let page = contentFrame(frame)
+            shown = .record(["x": .double(page.minX - frame.minX), "width": .double(page.width), "tabsY": .double(frame.minY),
+                             "overflow": .double(headerOverflow), "pinned": .bool(isHeaderPinned), "blur": .bool(System.blurEnabled)])
         }
+        guard facts.edge != shown else { return }
+        facts.edge = shown
+        publish()
     }
 
-    private func updateHeaderEdge(theme: PresentationTheme) {
-        guard let headerEdgeView, headerEdgeView.superview != nil else { return }
-        guard let edge = PeerMediaProfileHeaderEdge(pageFrame: contentFrame(frame), headerOverflow: headerOverflow, pinned: isHeaderPinned, blurEnabled: System.blurEnabled) else {
-            headerEdgeView.isHidden = true
-            return
-        }
-        headerEdgeView.frame = edge.frame
-        headerEdgeView.change(opacity: edge.opacity, animated: false)
-        headerEdgeView.isHidden = false
-        headerEdgeView.update(color: theme.colors.listBackground, blur: edge.blur, alpha: PeerMediaProfileHeaderEdge.gradientAlpha, edge: .bottom, edgeSize: PeerMediaProfileHeaderEdge.fadeHeight, rect: edge.frame, transition: .immediate)
-    }
-
-    override func layout() {
-        super.layout()
-        updateHeaderEdge(theme: theme)
+    func barDidLayout(_ frame: NSRect) {
+        updateHeaderEdge()
         guard showsTabs else { return }
-        let tabsSize = tabsView.size(fitting: inContent ? blockWidth(bounds.width) : max(0, bounds.width - Self.horizontalInset * 2))
-        let x = floorToScreenPixels(backingScaleFactor, (bounds.width - tabsSize.width) / 2)
-        let y = inContent ? Self.contentTabsInset : floorToScreenPixels(backingScaleFactor, (bounds.height - tabsSize.height) / 2)
-        tabsView.apply(frame: NSRect(origin: NSPoint(x: x, y: y), size: tabsSize), transition: .immediate)
+        let maxWidth = facts.inContent ? blockWidth(frame.width) : max(0, frame.width - Self.horizontalInset * 2)
+        if facts.maxWidth != maxWidth {
+            facts.maxWidth = maxWidth
+            publish()
+        }
     }
 }

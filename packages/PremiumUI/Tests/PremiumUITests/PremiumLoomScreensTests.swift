@@ -2,19 +2,22 @@ import XCTest
 import FeatureNavigation
 import InputDataUI
 import LoomCore
+import SwiftSignalKit
 import TelegramContext
 @testable import PremiumUI
 
 final class PremiumLoomScreensTests: XCTestCase {
     private let screenIds = [
+        "premium.boarding",
         "premium.lock",
+        "premium.privacy_upsell",
         "premium.limit",
     ]
 
     override func tearDown() {
         screenIds.forEach(LoomScreenRegistry.unregister)
         AppActions.unregister(.featureShowPremiumBoardingPrompt)
-        AppActions.unregister(.featureMakePremiumShowReadStatusModal)
+        AppActions.unregister(.featureShowPremiumBoardingPromptFromRegion)
         AppActions.unregister(.featureFileSizeLimitExceed)
         AppActions.unregister(.featureShowFileLimit)
         super.tearDown()
@@ -34,8 +37,12 @@ final class PremiumLoomScreensTests: XCTestCase {
             XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
         }
         XCTAssertTrue(AppActions.isRegistered(.featureShowPremiumBoardingPrompt))
-        XCTAssertTrue(AppActions.isRegistered(.featureMakePremiumShowReadStatusModal))
+        XCTAssertTrue(AppActions.isRegistered(.featureShowPremiumBoardingPromptFromRegion))
         XCTAssertTrue(AppActions.isRegistered(.featureFileSizeLimitExceed))
         XCTAssertTrue(AppActions.isRegistered(.featureShowFileLimit))
+    }
+
+    func testDoubleLimitSource() {
+        XCTAssertEqual(PremiumLogEventsSource(loomName: "doubleLimits:dialog_filters").value, PremiumLogEventsSource.double_limits(.dialog_filters).value)
     }
 }

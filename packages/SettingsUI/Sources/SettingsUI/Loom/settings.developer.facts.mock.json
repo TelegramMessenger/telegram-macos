@@ -1,0 +1,213 @@
+{
+  "width": 480,
+  "height": 1250,
+  "libraries": {
+    "account.me": {
+      "value": {
+        "id": "777000",
+        "kind": "user",
+        "title": "Ann Lee",
+        "firstName": "Ann",
+        "lastName": "Lee",
+        "username": "ann",
+        "usernames": [
+          "ann"
+        ],
+        "phone": "14155550100",
+        "avatar": "",
+        "photo": false,
+        "premium": true,
+        "verified": false,
+        "scam": false,
+        "fake": false,
+        "deleted": false,
+        "isSelf": true,
+        "presence": {
+          "status": "online",
+          "at": 0
+        }
+      }
+    },
+    "account.stars": {
+      "value": {
+        "ready": true,
+        "balance": 1250,
+        "nanos": 0
+      }
+    },
+    "account.limits": {
+      "value": {
+        "premium": true,
+        "current": {
+          "folders": 30,
+          "pinnedChats": 10,
+          "channels": 1000
+        },
+        "free": {
+          "folders": 10,
+          "pinnedChats": 5,
+          "channels": 500
+        },
+        "max": {
+          "folders": 30,
+          "pinnedChats": 10,
+          "channels": 1000
+        }
+      }
+    },
+    "chats.list": {
+      "value": [
+        {
+          "id": "1",
+          "peer": {
+            "id": "1",
+            "title": "Bob"
+          },
+          "pinned": true,
+          "unread": 3,
+          "markedUnread": false,
+          "muted": false,
+          "date": 1780000000,
+          "text": "Hi"
+        },
+        {
+          "id": "2",
+          "peer": {
+            "id": "2",
+            "title": "News"
+          },
+          "pinned": false,
+          "unread": 12,
+          "markedUnread": false,
+          "muted": true,
+          "date": 1780000000,
+          "text": "Update"
+        },
+        {
+          "id": "3",
+          "peer": {
+            "id": "3",
+            "title": "Carol"
+          },
+          "pinned": false,
+          "unread": 0,
+          "markedUnread": true,
+          "muted": false,
+          "date": 1780000000,
+          "text": "See you"
+        },
+        {
+          "id": "4",
+          "peer": {
+            "id": "4",
+            "title": "Team"
+          },
+          "pinned": false,
+          "unread": 0,
+          "markedUnread": false,
+          "muted": true,
+          "date": 1780000000,
+          "text": "Done"
+        }
+      ]
+    },
+    "chats.folders": {
+      "value": [
+        {
+          "id": 2,
+          "title": "Work",
+          "emoticon": "",
+          "chats": 4,
+          "shared": false
+        },
+        {
+          "id": 3,
+          "title": "Family",
+          "emoticon": "",
+          "chats": 3,
+          "shared": true
+        }
+      ]
+    },
+    "contacts.list": {
+      "value": [
+        {
+          "id": "1",
+          "title": "Bob",
+          "presence": {
+            "status": "online",
+            "at": 0
+          }
+        },
+        {
+          "id": "3",
+          "title": "Carol",
+          "presence": {
+            "status": "recently",
+            "at": 0
+          }
+        },
+        {
+          "id": "5",
+          "title": "Dan",
+          "presence": {
+            "status": "online",
+            "at": 0
+          }
+        }
+      ]
+    },
+    "app.info": {
+      "value": {
+        "name": "Telegram",
+        "version": "13.6",
+        "build": "283798",
+        "channel": "Beta",
+        "liquidGlass": true
+      }
+    },
+    "app.theme": {
+      "value": {
+        "dark": false,
+        "name": "Day",
+        "accent": "#2481cc",
+        "bubbles": true,
+        "fontSize": 13
+      }
+    },
+    "app.locale": {
+      "value": {
+        "language": "en",
+        "baseLanguage": "",
+        "rtl": false,
+        "region": "US",
+        "uses24h": false
+      }
+    },
+    "settings.get": {
+      "sequence": [
+        {
+          "value": true
+        },
+        {
+          "value": false
+        }
+      ]
+    },
+    "app.formatPhone": {
+      "value": "+1 415 555 0100"
+    }
+  },
+  "scenarios": {
+    "dark": {
+      "theme": "dark"
+    },
+    "loading": {
+      "libraries": {
+        "account.me": {
+          "value": null
+        }
+      }
+    }
+  }
+}

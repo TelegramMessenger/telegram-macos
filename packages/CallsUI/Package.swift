@@ -7,23 +7,16 @@ let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramUtils", "../TelegramUtils"),
     ("MediaPlayerCore", "../MediaPlayerCore"),
     ("LottiePlayer", "../LottiePlayer"),
-    ("AudioRecording", "../AudioRecording"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("TelegramCallsCore", "../TelegramCallsCore"),
-    ("CallCaptions", "../CallCaptions"),
     ("PrivateCallScreen", "../PrivateCallScreen"),
     ("CallVideoLayer", "../CallVideoLayer"),
-    ("BasicAlerts", "../BasicAlerts"),
-    ("NoticeModals", "../NoticeModals"),
-    ("SystemPermissions", "../SystemPermissions"),
     ("InputDataUI", "../InputDataUI"),
-    ("HiddenChatHooks", "../HiddenChatHooks"),
-    ("ShortPeerRow", "../ShortPeerRow"),
     ("TgVoipWebrtc", "../../submodules/tgcalls"),
-    ("PerfLab", "../PerfLab"),
-    ("SceneEffects", "../SceneEffects"),
 ]
 
 let package = Package(
@@ -36,7 +29,6 @@ let package = Package(
         .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -44,7 +36,6 @@ let package = Package(
             dependencies: [
                 .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/CallsUI",
@@ -54,12 +45,14 @@ let package = Package(
             name: "CallsUITests",
             dependencies: [
                 "CallsUI",
-                .product(name: "NoticeModals", package: "NoticeModals"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramCallsCore", package: "TelegramCallsCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "rnoise", package: "rnoise"),
             ]),
     ]
 )

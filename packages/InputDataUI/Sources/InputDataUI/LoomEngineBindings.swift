@@ -1,0 +1,33 @@
+import LoomCore
+import LoomTelegram
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+
+extension PeerId: @retroactive LoomArgument {
+    public init?(loomArgument value: Value) {
+        guard let id = Int64(loomArgument: value) else { return nil }
+        self = PeerId(id)
+    }
+}
+
+extension PeerId: @retroactive LoomValueConvertible {
+    public var loomValue: Value { .string(String(toInt64())) }
+}
+
+extension LoomEmit {
+    public func observe<T, E>(_ signal: Signal<T, E>, _ transform: @escaping (T) -> Value) -> () -> Void {
+        let disposable = (signal |> deliverOnMainQueue).start(next: { self(transform($0)) })
+        return { disposable.dispose() }
+    }
+
+    @_disfavoredOverload
+    public func observe<T, E, R: LoomValueConvertible>(_ signal: Signal<T, E>, _ transform: @escaping (T) -> R) -> () -> Void {
+        observe(signal) { transform($0).loomValue }
+    }
+
+    public func follow<T, E>(_ signal: Signal<T, E>, _ next: @escaping (T) -> Void) -> () -> Void {
+        let disposable = (signal |> deliverOnMainQueue).start(next: next)
+        return { disposable.dispose() }
+    }
+}

@@ -1,0 +1,75 @@
+{
+  "width": 480,
+  "height": 900,
+  "libraries": {
+    "settings.get": {
+      "sequence": [
+        {
+          "value": false
+        },
+        {
+          "value": 30
+        },
+        {
+          "value": true
+        },
+        {
+          "value": [
+            "video",
+            "stickers",
+            "emoji",
+            "animations",
+            "blur"
+          ]
+        }
+      ]
+    },
+    "app.info": {
+      "value": {
+        "name": "Telegram",
+        "version": "12.3.1",
+        "build": "283598",
+        "channel": "Beta",
+        "liquidGlass": true
+      }
+    }
+  },
+  "scenarios": {
+    "dark": {
+      "theme": "dark"
+    },
+    "saving": {
+      "libraries": {
+        "settings.get": {
+          "sequence": [
+            {
+              "value": true
+            },
+            {
+              "value": 100
+            },
+            {
+              "value": true
+            },
+            {
+              "value": []
+            }
+          ]
+        }
+      }
+    },
+    "noGlass": {
+      "libraries": {
+        "app.info": {
+          "value": {
+            "name": "Telegram",
+            "version": "12.3.1",
+            "build": "283598",
+            "channel": "Beta",
+            "liquidGlass": false
+          }
+        }
+      }
+    }
+  }
+}

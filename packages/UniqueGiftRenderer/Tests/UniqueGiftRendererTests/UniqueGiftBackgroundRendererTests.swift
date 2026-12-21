@@ -12,9 +12,11 @@ struct Bitmap {
         self.width = image.width
         self.height = image.height
         var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        bytes.withUnsafeMutableBytes { buffer in
-            let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: UniqueGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        if let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: UniqueGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            if let data = context.makeImage()?.dataProvider?.data as Data?, data.count == bytes.count {
+                bytes = [UInt8](data)
+            }
         }
         self.bytes = bytes
     }
@@ -227,7 +229,7 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
     func testGrayGlyphMaskRendersTheSameAsTheTemplate() {
         let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 112.0, height: 133.0), giftCenterY: 44.0, cornerRadius: 10.0)
         let template = makeCircleGlyph()
-        let glyph = UniqueGiftGlyph(template: template, mask: UniqueGiftBackgroundRenderer.makeGlyphMask(from: template)!)
+        let glyph = UniqueGiftGlyph(image: template)!
         XCTAssertEqual(glyph.mask.colorSpace?.model, .monochrome)
         XCTAssertEqual(glyph.mask.alphaInfo, .none)
         let fromTemplate = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: template, scale: 2.0)!)
@@ -340,15 +342,19 @@ final class UniqueGiftCoreAnimationReferenceTests: XCTestCase {
         renderer.render()
         renderer.endFrame()
         let bytesPerRow = width * 4
-        let buffer = device.makeBuffer(length: bytesPerRow * height, options: .storageModeShared)!
+        let stagingDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        stagingDescriptor.storageMode = .managed
+        let staging = device.makeTexture(descriptor: stagingDescriptor)!
         let commandBuffer = queue.makeCommandBuffer()!
         let blit = commandBuffer.makeBlitCommandEncoder()!
-        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0), sourceSize: MTLSize(width: width, height: height, depth: 1), to: buffer, destinationOffset: 0, destinationBytesPerRow: bytesPerRow, destinationBytesPerImage: bytesPerRow * height)
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0), sourceSize: MTLSize(width: width, height: height, depth: 1), to: staging, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
+        blit.synchronize(resource: staging)
         blit.endEncoding()
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         renderer.layer = nil
-        let bgra = Array(UnsafeBufferPointer(start: buffer.contents().assumingMemoryBound(to: UInt8.self), count: bytesPerRow * height))
+        var bgra = [UInt8](repeating: 0, count: bytesPerRow * height)
+        staging.getBytes(&bgra, bytesPerRow: bytesPerRow, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         var rgba = [UInt8](repeating: 0, count: bgra.count)
         for index in stride(from: 0, to: bgra.count, by: 4) {
             rgba[index] = bgra[index + 2]

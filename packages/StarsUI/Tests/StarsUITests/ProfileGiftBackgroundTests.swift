@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 import UniqueGiftBackground
+import TelegramTheme
 @testable import StarsUI
 
 final class ProfileGiftBackgroundTests: XCTestCase {

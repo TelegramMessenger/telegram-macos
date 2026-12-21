@@ -1,0 +1,50 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state items = []
+
+func dateItems(m) = [
+    ["title": m.fullDate, "id": "copy", "tail": false],
+    ["separator": true],
+    ["title": l10n("Chat.Send.SetReminder"), "icon": "menu_schedule_message", "id": "remind"],
+    ["title": l10n("Chat.Send.AddToCalendar"), "icon": "menu_calendar", "id": "calendar"]
+]
+
+func offersTranslation(m) = m.translate && !m.selectionOnly && !m.resolved
+
+func copyRow(m) = ["title": m.linkTitle ?? l10n("Text.Copy"), "icon": "menu_copy", "id": "copy"]
+
+func translationRow() = ["title": l10n("Chat.Context.Translate"), "icon": "menu_translate", "id": "translate"]
+
+func hoverTitle(m) = m.name + (m.address != nil && m.address != "" ? " (@" + m.address + ")" : "")
+
+func hoverItems(m) = [["title": hoverTitle(m), "id": "open", "image": m.image ?? "", "iconSpace": m.image == nil]]
+
+func menuItems(m) = m.kind == "date" ? dateItems(m)
+    : m.kind == "hover" ? hoverItems(m)
+    : [copyRow(m)] + (offersTranslation(m) ? [translationRow()] : [])
+
+on menu(m) {
+    ui.menu("picked", menuItems(m))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+on date(m) {
+    items = dateItems(m)
+}
+
+on copy(m) {
+    items = [copyRow(m)] + (offersTranslation(m) ? [["custom": "translate"]] : [])
+}
+
+on translation(m) {
+    items = [translationRow()]
+}
+
+Spacer().frame(width: 0, height: 0)

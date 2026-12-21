@@ -1,0 +1,4 @@
+component GlassChip(glass, radius, fill = "track", tintAlpha = 0.4, wide = false) {
+    HStack(spacing: 0) { content }.frame(maxWidth: wide ? "infinity" : nil)
+        .background(fill == "track" ? "surface" : fill).cornerRadius(min(radius, 8)).clip()
+}

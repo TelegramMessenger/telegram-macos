@@ -1,25 +1,86 @@
 import scroll
+import ui
 
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
-state caption = ["blocks": [], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""]
+state caption = ["sections": [], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""]
 state box = ["top": 0, "bottom": 0]
 state offset = 0
 
 on scrollTo(y) { scroll.toOffset("captionScroll", y, false) }
 
+on textMenu(title) { ui.menu("textMenuPick", [["title": title, "id": "copy", "icon": "menu_copy"]]) }
+
+on textMenuPick(id) { if id == "copy" { emit("captionCopy") } }
+
+on wheel(delta, height, documentHeight, scrollOffset, folding) {
+    if !folding {
+        if scrollOffset == 0 {
+            let nextHeight = max(min(height - delta, min(documentHeight, 400)), min(100, documentHeight))
+            let nextOffset = nextHeight == 400 && documentHeight > 400 ? max(0, min(-delta, documentHeight - nextHeight)) : nil
+            emit("captionWheel", nextHeight, nextOffset)
+        } else {
+            emit("captionWheel", nil, max(0, min(scrollOffset - delta, documentHeight - height)))
+        }
+    }
+}
+
+component CaptionText(section) {
+    ZStack(alignment: .topLeading) {
+        MeasuredText(spans: section.text)
+            .padding(h: 2, v: 3)
+            .frame(width: section.textWidth + 4, height: section.textHeight + 6)
+            .offset(x: -2, y: -3)
+            .accessibility("", role: "staticText", value: section.spoken)
+            .onLink { emit("captionLink", url) }
+            .id(section.textId)
+    }
+    .frame(width: section.width, height: section.height)
+}
+
 ZStack(alignment: .topLeading) {
-    Rect().color("#000000").opacity(0.9).fillWidth().fillHeight()
-        .cornerRadius(5).margin(top: box.top, bottom: box.bottom).id("captionBox")
+    MediaPlate(kind: "caption", radius: 5) {}.opacity(0.9).fillWidth().fillHeight()
+        .margin(top: box.top, bottom: box.bottom).id("captionBox")
     ScrollView(offset: $offset) {
         VStack(spacing: 0, alignment: .leading) {
-            for block in slice(caption.blocks, 0, 512) key block.name {
-                Media(block.name).frame(width: block.width, height: block.height).id("captionBlock.\(block.name)")
+            for section in slice(caption.sections, 0, 512) key section.key {
+                let blocks = section.disclosureBlocks ?? []
+                MediaPlate(kind: "none", radius: count(blocks) > 0 ? 4 : 0) {
+                    if count(blocks) > 0 {
+                        for block, i in blocks key i {
+                            MediaCaptionQuote(block: block, id: "\(section.id).block.\(i)")
+                                .offset(x: block.x, y: block.y).accessibility(role: "none").id("\(section.id).block.\(i)")
+                        }
+                        FadingMediaCaption(width: section.width, height: section.height, fadeFrom: section.fadeLineBottom, id: "\(section.id).fade") { CaptionText(section: section) }
+                    } else {
+                        CaptionText(section: section)
+                    }
+                    for header in slice(section.headers, 0, 64) key header.index {
+                        Surface(role: "plain") {}.frame(width: header.width, height: header.height)
+                            .offset(x: header.x, y: header.y)
+                            .cursor("pointingHand")
+                            .onTap {
+                                emit("captionCopyCode", section.index, header.index)
+                                ui.toast(l10n("Share.Link.Copied"))
+                            }
+                            .id("\(section.id).code.\(header.index)")
+                    }
+                    if count(blocks) > 0 {
+                        MediaCaptionArrow(collapsed: section.collapsed, ink: blocks[0].main)
+                            .offset(x: section.width - 15, y: section.height - 13)
+                            .accessibility(role: "none").id(section.id + ".arrow")
+                    }
+                }
+                .layoutDirection(.leftToRight)
+                .frame(width: section.width, height: section.height)
+                .clip(section.quote)
+                .onTap { emit("captionTap", section.index) }
+                .id(section.id)
             }
             if count(caption.photo) > 0 {
-                Text(spans: caption.photo).frame(width: caption.photoWidth, height: caption.photoHeight)
+                MeasuredText(spans: caption.photo).frame(width: caption.photoWidth, height: caption.photoHeight)
                     .accessibility("", role: "staticText", value: caption.spoken)
                     .onLink {}
                     .id("captionPhoto")

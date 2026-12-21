@@ -1,0 +1,59 @@
+test "empty keeps its display and copy payload" {
+    set(address: "")
+    expect(element("address").text == "")
+    tap("address")
+    expectCall("ui.toast", args: ["TON address copied to clipboard"])
+}
+
+test "single character keeps its display and copy payload" {
+    set(address: "A")
+    expect(element("address").text == "A")
+    tap("address")
+    expectCall("ui.copy", args: ["A", "TON address copied to clipboard"])
+}
+
+test "line break keeps its display and copy payload" {
+    set(address: "abcdefghijklmnopq")
+    expect(element("address").text == "abcd efgh ijkl mnop\nq")
+    tap("address")
+    expectCall("ui.copy", args: ["abcdefghijklmnopq", "TON address copied to clipboard"])
+}
+
+test "TON address keeps its display and copy payload" {
+    set(address: "UQAREREREREREREREREREREREREREREREREREREREREREbvW")
+    expect(element("address").text == "UQAR ERER ERER ERER\nERER ERER ERER ERER\nERER ERER ERER EbvW")
+    tap("address")
+    expectCall("ui.copy", args: ["UQAREREREREREREREREREREREREREREREREREREREREREbvW", "TON address copied to clipboard"])
+}
+
+test "mixed direction and extended graphemes keeps its display and copy payload" {
+    set(address: "محفظةé🧑🏽‍💻🇦🇪ABCDEF")
+    expect(element("address").text == "محفظ ةé🧑🏽‍💻🇦🇪 ABCD EF")
+    tap("address")
+    expectCall("ui.copy", args: ["محفظةé🧑🏽‍💻🇦🇪ABCDEF", "TON address copied to clipboard"])
+}
+
+test "monochrome themes fill and border the sheet like the Swift did" {
+    handle("appear")
+    expect(sheetFill == "background" && !monochrome)
+    set(appearance: ["monochrome": true, "dark": false])
+    handle("appear")
+    expect(sheetFill == "card")
+    set(appearance: ["monochrome": true, "dark": true])
+    handle("change", args: ["appearance"])
+    expect(sheetFill == "surface")
+}
+
+test "the title names the linked owner or an unlinked wallet" {
+    set(peer: ["kind": "user", "username": "alice", "title": "Alice Kowalski", "firstName": "Alice", "lastName": "Kowalski", "phone": "", "deleted": false])
+    handle("change", args: ["peer"])
+    expect(headerTitle == "Alice’s wallet")
+    expect(linkText() == "@alice")
+    set(peer: ["kind": "channel", "username": "", "title": "TON News", "firstName": "", "lastName": "", "phone": "", "deleted": false])
+    handle("change", args: ["peer"])
+    expect(headerTitle == "TON News’s wallet")
+    expect(linkText() == "TON News")
+    set(peer: nil)
+    handle("appear")
+    expect(headerTitle == "Unlinked wallet")
+}

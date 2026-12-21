@@ -1,73 +1,62 @@
 import XCTest
+import Vision
+@testable import DocumentXPC
 @testable import DocumentServer
 
 final class DocumentRecognitionProgressTransportTests: XCTestCase {
-    func testProgressIsCoalescedBeforeCrossingXPC() throws {
-        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/DocumentServer/DocumentService.swift")
-        let text = try String(contentsOf: source)
-        let start = try XCTUnwrap(text.range(of: "func recognize(_ surface:"))
-        let end = try XCTUnwrap(text.range(of: "public enum DocumentSandbox", range: start.upperBound ..< text.endIndex))
-        let route = String(text[start.lowerBound ..< end.lowerBound])
-        XCTAssertTrue(route.contains("reportProgress ? DocumentRecognitionProgress"))
-        XCTAssertTrue(route.contains("transport.update(fraction)"))
+    func testProgressCoalescingFramerateInvalidFilterAndCancellation() {
+        var burst: [Double] = []
+        let burstProgress = DocumentRecognitionProgress(now: { 0 }) { burst.append($0) }
+        for step in 0 ... 1000 { burstProgress.update(Double(step) / 1000) }
+        XCTAssertEqual(burst, [0, 1])
+
+        var now: UInt64 = 0, framed: [Double] = []
+        let framedProgress = DocumentRecognitionProgress(now: { now }) { framed.append($0) }
+        framedProgress.update(0.1)
+        now = 16_666_666; framedProgress.update(0.2); XCTAssertEqual(framed, [0.1])
+        now = 16_666_667; framedProgress.update(0.3); XCTAssertEqual(framed, [0.1, 0.3])
+        now = 16_666_668; framedProgress.update(1); XCTAssertEqual(framed, [0.1, 0.3, 1])
+
+        var terminalNow: UInt64 = 0, terminal: [Double] = []
+        let terminalProgress = DocumentRecognitionProgress(now: { terminalNow }) { terminal.append($0) }
+        for _ in 0 ..< 100 { terminalProgress.update(1); terminalNow += 20_000_000 }
+        XCTAssertEqual(terminal, [1])
+
+        var filtered: [Double] = []
+        let filterProgress = DocumentRecognitionProgress(now: { 0 }) { filtered.append($0) }
+        for fraction in [Double.nan, .infinity, -.infinity, -0.1, 1.1] { filterProgress.update(fraction) }
+        XCTAssertTrue(filtered.isEmpty)
+        filterProgress.update(0.5); filterProgress.update(1); XCTAssertEqual(filtered, [0.5, 1])
+
+        var active = true, cancelNow: UInt64 = 0, cancelled: [Double] = []
+        let cancelProgress = DocumentRecognitionProgress(now: { cancelNow }) { if active { cancelled.append($0) } }
+        cancelProgress.update(0.1); active = false; cancelNow = 50_000_000
+        cancelProgress.update(0.5); cancelProgress.update(1); XCTAssertEqual(cancelled, [0.1])
+
+        let queue = DispatchQueue(label: "DocumentProgressTests")
+        let gate = DispatchSemaphore(value: 0)
+        queue.async { _ = gate.wait(timeout: .now() + 1) }
+        let updated = expectation(description: "coalesced receiver")
+        let receiver = DocumentProgressReceiver(queue: queue) { XCTAssertEqual($0, 7); XCTAssertEqual($1, 1); updated.fulfill() }
+        for index in 0 ... 1000 { receiver.progress(7, fraction: Double(index) / 1000) }
+        gate.signal()
+        wait(for: [updated], timeout: 1)
     }
 
-    func testBurstKeepsFirstAndFinalWithoutSendingIntermediateFractions() {
-        var sent: [Double] = []
-        let progress = DocumentRecognitionProgress(now: { 0 }) { sent.append($0) }
-        for step in 0 ... 1000 { progress.update(Double(step) / 1000) }
-        XCTAssertEqual(sent.count, 2)
-        XCTAssertEqual(sent.first, 0)
-        XCTAssertEqual(sent.last, 1)
-    }
+    @available(macOS 10.15, *)
+    func testVisionProgressHandlerOnlyInstalledWhenSubscribed() {
+        let plain = DocumentParser.recognitionRequests(progress: nil)
+        XCTAssertNil(plain.text.value(forKey: "progressHandler"))
+        XCTAssertTrue(plain.text.preferBackgroundProcessing && plain.text.usesLanguageCorrection)
+        XCTAssertEqual(plain.text.recognitionLevel, .accurate)
+        XCTAssertEqual(plain.qr.symbologies, [.qr])
 
-    func testIntermediateProgressIsSentAtMostOncePerDisplayFrame() {
-        var now: UInt64 = 0
-        var sent: [Double] = []
-        let progress = DocumentRecognitionProgress(now: { now }) { sent.append($0) }
-        progress.update(0.1)
-        now = 16_666_666
-        progress.update(0.2)
-        XCTAssertEqual(sent, [0.1])
-        now = 16_666_667
-        progress.update(0.3)
-        XCTAssertEqual(sent, [0.1, 0.3])
-        now = 16_666_668
-        progress.update(1)
-        XCTAssertEqual(sent, [0.1, 0.3, 1])
-    }
-
-    func testDuplicateTerminalFractionsDoNotFloodTransport() {
-        var now: UInt64 = 0
-        var sent: [Double] = []
-        let progress = DocumentRecognitionProgress(now: { now }) { sent.append($0) }
-        for _ in 0 ..< 100 {
-            progress.update(1)
-            now += 20_000_000
-        }
-        XCTAssertEqual(sent, [1])
-    }
-
-    func testInvalidFractionsNeverReachTransport() {
-        var sent: [Double] = []
-        let progress = DocumentRecognitionProgress(now: { 0 }) { sent.append($0) }
-        for fraction in [Double.nan, .infinity, -.infinity, -0.1, 1.1] { progress.update(fraction) }
-        XCTAssertTrue(sent.isEmpty)
-        progress.update(0.5)
-        progress.update(1)
-        XCTAssertEqual(sent, [0.5, 1])
-    }
-
-    func testCancellationAndCompletedRequestCanSuppressTheFinalTransportUpdate() {
-        var active = true
-        var now: UInt64 = 0
-        var sent: [Double] = []
-        let progress = DocumentRecognitionProgress(now: { now }) { if active { sent.append($0) } }
-        progress.update(0.1)
-        active = false
-        now = 50_000_000
-        progress.update(0.5)
-        progress.update(1)
-        XCTAssertEqual(sent, [0.1])
+        var fractions: [Double] = []
+        let subscribed = DocumentParser.recognitionRequests { fractions.append($0) }
+        subscribed.text.progressHandler(subscribed.text, 0.5, nil)
+        subscribed.text.progressHandler(subscribed.text, 1, nil)
+        XCTAssertEqual(fractions, [0.5, 1])
+        subscribed.text.cancel(); subscribed.qr.cancel()
+        XCTAssertNotNil(subscribed.text.value(forKey: "progressHandler"))
     }
 }

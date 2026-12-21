@@ -1,0 +1,26 @@
+component ModalChromeFooter(f, width, cancel = "") {
+    let title = f.cancel != "" ? f.cancel : cancel
+    ZStack(alignment: .topLeading) {
+        if f.subtitle != "" || f.footerView {
+            BuiltIn()
+        } else {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(height: f.height).fillWidth().background(f.flowsBehind ? "modalContainer" : "background").onTap {}.accessibility(role: "none")
+                HStack(spacing: 8, alignment: .center) {
+                    if f.extra != "" {
+                        ImageButton(image: f.extra, width: 34, height: 34, scale: 1.03, enabled: f.extraEnabled).onTap { emit("extra") }.id("modal.extra")
+                    }
+                    Spacer()
+                    if title != "" { BoxButton(title: title, color: f.cancelColor == "red" ? "red" : "accent").onTap { emit("cancel") }.id("modal.cancel") }
+                    if !f.hidden {
+                        if f.loading {
+                            ZStack(alignment: .center) { ButtonSpinner(color: "accent") }.frame(width: 64, height: 34).accessibility(label: f.label, value: f.busyLabel).id("modal.accept")
+                        } else {
+                            BoxButton(title: f.accept, color: f.destructive ? "red" : "accent", enabled: f.enabled).onTap { emit("accept") }.accessibility(label: f.label).id("modal.accept")
+                        }
+                    }
+                }.pixelCenter("round").padding(h: infoInset - 8).frame(height: f.height).fillWidth()
+            }.frame(height: f.height).fillWidth().id("modal.footer")
+        }
+    }.frame(height: f.height).fillWidth()
+}

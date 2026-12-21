@@ -1,0 +1,24 @@
+{
+  "state": {
+    "values": [
+      {"title": "April", "words": ["april"]},
+      {"title": "August", "words": ["august"]},
+      {"title": "December", "words": ["december"]},
+      {"title": "February", "words": ["february"]},
+      {"title": "January", "words": ["january"]},
+      {"title": "July", "words": ["july"]},
+      {"title": "June", "words": ["june"]},
+      {"title": "March", "words": ["march"]},
+      {"title": "May", "words": ["may"]},
+      {"title": "November", "words": ["november"]},
+      {"title": "October", "words": ["october"]},
+      {"title": "September", "words": ["september"]}
+    ]
+  },
+  "scenarios": {
+    "filtered": {"state": {"query": "ju"}},
+    "short": {"state": {"values": [{"title": "April", "words": ["april"]}]}},
+    "narrow": {"width": 320},
+    "wide": {"width": 620}
+  }
+}

@@ -1,0 +1,97 @@
+test "a tab's menu shows its page items and Close, and picks route to the tab" {
+    handle("tabMenu", args: [["id": "t1", "page": [["title": "Reload Page", "id": "reload", "icon": "menu_reload"]], "fullscreen": false]])
+    expectCall("ui.menu", args: ["browserMenuPicked", [
+        ["title": "Reload Page", "id": "reload", "icon": "menu_reload"],
+        ["title": "Close", "id": "browser.close", "icon": "menu_clear_history"]
+    ]], count: 1)
+    handle("browserMenuPicked", args: ["reload"])
+    expectCall("ui.publish", args: [["pageMenuPick", "t1", "reload"]], count: 1)
+    expect(menuTab == "t1")
+    handle("browserMenuPicked", args: ["browser.close"])
+    expectCall("ui.publish", args: [["closeTab", "t1"]], count: 0)
+}
+
+test "a fullscreen tab without page items shows no menu" {
+    handle("tabMenu", args: [["id": "t2", "page": [], "fullscreen": true]])
+    expectCall("ui.menu", count: 0)
+}
+
+test "the more menu adds popular apps and Close All" {
+    expect(moreMenuItems(["page": [["title": "Copy Link", "id": "copy", "icon": "menu_copy"]], "selectedId": "t1", "hasSelected": true, "fullscreen": false,
+        "recent": [["id": "11", "peer": ["user": ["firstName": "Wallet"]], "subscribers": 12345, "status": ["width": 16, "height": 16]]],
+        "recommended": [["id": "12", "peer": ["user": ["firstName": "Games", "lastName": nil]]]], "tabCount": 2]) == [
+        ["title": "Copy Link", "id": "copy", "icon": "menu_copy"],
+        ["title": "Close", "id": "browser.close", "icon": "menu_clear_history"],
+        ["separator": true],
+        ["title": "GROSSING APPS", "icon": "menu_apps", "items": [
+            ["title": "Wallet", "id": "browser.app:11", "image": "peer:11", "nameMark": ["source": "peerStatus:11", "width": 16, "height": 16], "spans": [["text": "Wallet"], ["text": " 12.3K", "color": "secondary"]]],
+            ["separator": true],
+            ["title": "Games", "id": "browser.app:12", "image": "peer:12", "nameMark": nil, "spans": nil]
+        ]],
+        ["title": "Close All", "id": "browser.closeAll", "destructive": true, "icon": "menu_close_multiple"]
+    ])
+    expect(moreMenuItems(["page": [], "selectedId": "", "hasSelected": false, "fullscreen": false, "recent": [], "recommended": [], "tabCount": 3]) == [])
+}
+
+test "more menu picks open an app, close all, or reach the selected page" {
+    handle("moreMenu", args: [["page": [["title": "Share", "id": "share_game", "icon": "menu_share"]], "selectedId": "t5", "hasSelected": true, "fullscreen": true, "recent": [], "recommended": [], "tabCount": 1]])
+    expectCall("ui.menu", args: ["browserMenuPicked", [["title": "Share", "id": "share_game", "icon": "menu_share"]]], count: 1)
+    handle("browserMenuPicked", args: ["share_game"])
+    expectCall("ui.publish", args: [["pageMenuPick", "t5", "share_game"]], count: 1)
+    handle("browserMenuPicked", args: ["browser.app:42"])
+    expectCall("ui.publish", args: [["openApp", "42"]], count: 1)
+    handle("browserMenuPicked", args: ["browser.closeAll"])
+    expectCall("ui.publish", args: [["hideAll"]], count: 1)
+}
+
+test "the More button and the tab's right click hand the menu to the document" {
+    handle("openMenu")
+    expectCall("ui.publish", args: [["moreMenu", "more", "moreMenu"]], count: 1)
+}
+
+test "Close from the tab menu closes that tab through the same confirmation path" {
+    handle("tabMenu", args: [["id": "t3", "page": [], "fullscreen": false]])
+    handle("requestClose", args: ["t3", true])
+    expectCall("ui.publish", args: [["closeTab", "t3"]], count: 0)
+    expect(tabMenuItems(["id": "t3", "page": [], "fullscreen": false]) == [["title": "Close", "id": "browser.close", "icon": "menu_clear_history"]])
+}
+
+test "website tabs without a favicon show a host initial or error" {
+    expect(siteInitial("telegram.org", false) == "T")
+    expect(siteInitial("telegram.org", true) == "!")
+    expect(siteInitial("", false) == "!")
+    expect(siteInitial(nil, false) == "!")
+}
+
+test "a failed page keeps its selected tab interactive" {
+    set(data: ["fullscreen": false, "tabs": [["id": "failed", "selected": true, "origin": ["kind": "website", "title": "Example"], "siteIcon": "", "pageError": true]]])
+    expect(element("error").exists)
+    expect(!element("content").exists)
+    tap("tab:failed")
+    expectCall("ui.publish", args: [["selectTab", "failed"]], count: 1)
+    menu("tab:failed")
+    expectCall("ui.publish", args: [["tabMenu", "failed", "tabMenu"]], count: 1)
+}
+
+test "the page address is the host, path, query and fragment without a trailing slash, as urlWithoutScheme built it" {
+    expect(pageAddress(["host": "core.telegram.org", "path": "/api/", "query": "", "fragment": ""]) == "core.telegram.org/api")
+    expect(pageAddress(["host": "core.telegram.org", "path": "/", "query": "", "fragment": ""]) == "core.telegram.org")
+    expect(pageAddress(["host": "example.com", "path": "", "query": "a=1", "fragment": "top"]) == "example.com?a=1#top")
+    expect(pageAddress(["host": "example.com", "path": "/x", "query": "a=/", "fragment": ""]) == "example.com/x?a=")
+    expect(urlSpans(["host": "example.com", "path": "/x", "query": "", "fragment": ""]) == [["text": "example.com", "tone": "primary"], ["text": "/x", "tone": "secondary"]])
+    expect(urlSpans(["host": "example.com", "path": "/", "query": "", "fragment": ""]) == [["text": "example.com", "tone": "primary"]])
+    expect(urlSpans(["host": "", "path": "/x", "query": "", "fragment": ""]) == [["text": "/x", "tone": "secondary"]])
+}
+
+test "a bot tab is titled with the bot's name and other tabs keep their own title" {
+    expect(originTitle(["kind": "bot", "peer": ["user": ["firstName": "Wallet", "lastName": "Bot"]]]) == "Wallet Bot")
+    expect(originTitle(["kind": "bot", "peer": ["user": ["firstName": nil, "lastName": nil]]]) == "Deleted Account")
+    expect(originTitle(["kind": "straight", "title": "Docs"]) == "Docs")
+    expect(originTitle(["kind": "instantView"]) == nil)
+}
+
+test "Mini App launch requests skip existing pages" {
+    set(data: ["tabs": [["id": "t1", "pageReady": true], ["id": "t2", "request": "launch"]]])
+    handle("change", args: ["data"])
+    expectCall("webApps.launch", args: ["launch"])
+}

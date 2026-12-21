@@ -1,0 +1,68 @@
+{
+  "width": 350,
+  "height": 350,
+  "state": {
+    "lock": {
+      "coldStart": true,
+      "touchId": false,
+      "verifying": false,
+      "recovery": null,
+      "canRetry": false
+    },
+    "look": {
+      "bubbled": false,
+      "sameColors": true,
+      "backgroundMode": "color"
+    }
+  },
+  "scenarios": {
+    "touchId": {
+      "state": {
+        "lock": {
+          "coldStart": false,
+          "touchId": true,
+          "verifying": false,
+          "recovery": null,
+          "canRetry": false
+        },
+        "look": {
+          "bubbled": true,
+          "sameColors": false,
+          "backgroundMode": "gradient"
+        }
+      }
+    },
+    "verifying": {
+      "state": {
+        "lock": {
+          "coldStart": false,
+          "touchId": false,
+          "verifying": true,
+          "recovery": null,
+          "canRetry": false
+        },
+        "look": {
+          "bubbled": false,
+          "sameColors": false,
+          "backgroundMode": "color"
+        }
+      }
+    },
+    "recovery": {
+      "state": {
+        "lock": {
+          "coldStart": true,
+          "touchId": false,
+          "verifying": false,
+          "recovery": "waiting",
+          "canRetry": true
+        },
+        "look": {
+          "bubbled": false,
+          "sameColors": true,
+          "backgroundMode": "color"
+        }
+      }
+    }
+  }
+}

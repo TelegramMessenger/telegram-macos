@@ -1,0 +1,22 @@
+test "rows reach the same calls" {
+    tap("messages")
+    expectCall("notifications.setReactions", args: ["nobody"], count: 1)
+    tap("from")
+    expectCall("ui.menu", count: 1)
+    menu("from")
+    expectCall("ui.menu", count: 2)
+    handle("from", args: ["everyone"])
+    expectCall("notifications.setReactions", args: ["everyone"], count: 1)
+    tap("showSender")
+    expectCall("notifications.toggleReactionSender", count: 1)
+    tap("sound")
+    expectCall("ui.open", args: ["settings.notificationsound", ["target": ["kind": "reactions"], "categoryTone": true], "push"], count: 1)
+    expectEvent("open", count: 0)
+    expectEvent("toggle", count: 0)
+}
+test "turning reactions on picks contacts" {
+    scenario("nobody")
+    expect(!element("from").exists && !element("showSender").exists)
+    tap("messages")
+    expectCall("notifications.setReactions", args: ["contacts"], count: 1)
+}

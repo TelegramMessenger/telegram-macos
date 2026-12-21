@@ -1,12 +1,8 @@
-#if canImport(AppKit)
-import AppKit
+import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasView {
-    // MARK: - Per-box collapse toggle (BlockQuoteBox)
-
-    /// Flips the `collapsed` flag on `box` (rebuild the box, relocate the caret, recompute).
+extension DocumentCanvasSession {
     func toggleCollapsed(box: BlockQuoteBox) {
         guard let (parentStack, index) = parentStackAndIndex(of: box),
               case .blockQuote(var bq) = box.currentBlock() else { return }
@@ -18,52 +14,31 @@ extension DocumentCanvasView {
             || (beforeAnchor >= oldStart && beforeAnchor < oldStart + oldSize)
         editing {
             let newBox = BlockQuoteBox(blockQuote: bq, mapper: mapper, width: effectiveWidth)
-            parentStack.boxes.replaceSubrange(index...index, with: [newBox])
+            parentStack.boxes[index] = newBox
             recomputeSpans()
-            if caretTouched {
-                if wasCollapsed {   // EXPANDING: caret into the first child leaf
-                    let caret = newBox.children.boxes.first?.leafRegions().first?.globalStart
-                        ?? (newBox.nodeStart + 1)
-                    anchor = caret; head = caret
-                } else {            // COLLAPSING: relocate the caret AFTER the folded atom into a real text
-                    // block — a keystroke on a display-only gap would be swallowed by the preview layout.
-                    let afterIndex = index + 1
-                    if afterIndex < parentStack.boxes.count, let next = parentStack.boxes[afterIndex] as? BlockBox {
-                        anchor = next.textStart; head = next.textStart
-                    } else {
-                        let trailing = BlockBox(paragraph: ParagraphBlock(id: .generate(), style: .body),
-                                                mapper: mapper, width: effectiveWidth)
-                        parentStack.boxes.insert(trailing, at: afterIndex)
-                        recomputeSpans()
-                        anchor = trailing.textStart; head = trailing.textStart
-                    }
-                }
-            } else {                // caret outside — preserve, shifted by the size delta
+            guard caretTouched else {
                 let delta = newBox.nodeSize - oldSize
-                func remap(_ p: Int) -> Int { p < oldStart ? p : p + delta }
-                anchor = remap(beforeAnchor); head = remap(beforeHead)
+                anchor = beforeAnchor < oldStart ? beforeAnchor : beforeAnchor + delta
+                head = beforeHead < oldStart ? beforeHead : beforeHead + delta
+                return
+            }
+            if wasCollapsed {
+                let caret = newBox.children.boxes.first?.leafRegions().first?.globalStart ?? (newBox.nodeStart + 1)
+                anchor = caret; head = caret
+            } else if parentStack.boxes.indices.contains(index + 1), let next = parentStack.boxes[index + 1] as? BlockBox {
+                anchor = next.textStart; head = next.textStart
+            } else {
+                insertBodyParagraph(in: parentStack, at: index + 1)
             }
         }
     }
 
-    /// The owning `BlockStack` + index for `box` — a recursive descent matching by identity (`===`).
     func parentStackAndIndex(of box: CanvasBlock) -> (BlockStack, Int)? {
-        func descend(_ stack: BlockStack) -> (BlockStack, Int)? {
-            for (i, b) in stack.boxes.enumerated() {
-                if b === box { return (stack, i) }
-                if let bq = b as? BlockQuoteBox, let found = descend(bq.children) { return found }
-                if let t = b as? TableBlockBox {
-                    for row in t.cells { for cell in row { if let found = descend(cell) { return found } } }
-                }
-            }
-            return nil
+        root.firstResultInTree { stack, index, candidate in
+            candidate === box ? (stack, index) : nil
         }
-        return descend(root)
     }
 
-    /// Walks the full box tree and returns the first `BlockQuoteBox` whose ACTIVE glyph rect (expanded →
-    /// collapse glyph, collapsed → expand glyph) contains `point` (with a small touch inset). Deepest
-    /// match wins so a nested quote's glyph beats its ancestor's.
     func firstBlockQuoteGlyphHit(at point: CGPoint) -> BlockQuoteBox? {
         func check(_ bq: BlockQuoteBox) -> BlockQuoteBox? {
             if !bq.collapsed {
@@ -90,4 +65,3 @@ extension DocumentCanvasView {
         return nil
     }
 }
-#endif

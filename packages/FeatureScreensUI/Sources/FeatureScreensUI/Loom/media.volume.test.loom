@@ -1,0 +1,17 @@
+test "desktop wheel uses the dominant axis and clamps volume" {
+    set(volume: 0.5)
+    handle("volumeWheel", args: [60, 12, true])
+    expect(volume == 0.6)
+    handle("volumeWheel", args: [0, 1, false])
+    expect(volume == 0.5)
+    handle("volumeWheel", args: [-800, 0, true])
+    expect(volume == 0)
+    handle("volumeWheel", args: [0, -800, true])
+    expect(volume == 1)
+    handle("volumeWheel", args: [0, 0, true])
+    expect(volume == 1)
+}
+
+test "only the compact slider uses the smaller hover area" {
+    expect(compact ? panelHover.margin == 8.5 && panelHover.top == 6 && panelHover.bottom == 10 && panelHover.delay == 0.3 : panelHover == nil)
+}

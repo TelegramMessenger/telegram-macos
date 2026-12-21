@@ -1,0 +1,77 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state label = ""
+
+func duration(seconds) = seconds < 60 ? "\(seconds)s" : "\(floor(seconds / 60)):\(padStart(str(seconds % 60), 2, "0"))"
+
+func elapsed(start, end) = start == 0 ? 0 : max(0, end - start)
+
+func compactingSubtitle(a, now) {
+    let action = a.compaction.count > 0
+        ? l10n("Chat.ActivityRowItem.Summarizing", l10nPlural("Chat.ActivityRowItem.MessageCount", a.compaction.count))
+        : l10n("Chat.ActivityRowItem.SummarizingEarlierMessages")
+    return action + " · " + duration(elapsed(a.start, now))
+}
+
+func compactedSubtitle(a, expanded) {
+    let messages = l10nPlural("Chat.ActivityRowItem.MessageCount", a.compaction.count)
+    let hint = expanded ? l10n("Chat.ActivityRowItem.TapToHideSummary") : l10n("Chat.ActivityRowItem.TapToReadSummary")
+    return l10n("Chat.ActivityRowItem.Summarized", messages, hint)
+}
+
+func stepSubtitle(a, now) {
+    let time = duration(elapsed(a.start, a.end ?? now))
+    let steps = a.total > 0 ? l10nPlural("Chat.ActivityRowItem.StepSuffix", a.total) : ""
+    return a.running ? "· " + time + steps : a.done ? l10n("Chat.ActivityRowItem.TookElapsed", time, steps)
+        : a.start == 0 ? substring(steps, 1) : l10n("Chat.ActivityRowItem.AfterElapsed", time, steps)
+}
+
+func subtitle(a, now, expanded) = a.compaction == nil ? stepSubtitle(a, now)
+    : a.running ? compactingSubtitle(a, now) : a.done ? compactedSubtitle(a, expanded)
+    : a.compaction.error ?? l10n("Chat.ActivityRowItem.NothingChanged")
+
+func spokenDuration(seconds) {
+    let minutes = floor(seconds / 60)
+    let remainder = seconds % 60
+    let secondText = l10nPlural("Chat.ActivityRowItem.SecondCount", remainder)
+    let minuteText = l10nPlural("Chat.ActivityRowItem.MinuteCount", minutes)
+    return minutes == 0 ? secondText : remainder == 0 ? minuteText : minuteText + " " + secondText
+}
+
+func spokenSummary(a, now) {
+    let suffix = endsWith(a.headline, "…") ? 1 : (endsWith(a.headline, "...") ? 3 : 0)
+    let headline = substring(a.headline, 0, count(a.headline) - suffix)
+    let spoken = spokenDuration(elapsed(a.start, a.end ?? now))
+    return join(filter([
+        a.running ? l10n("Chat.ActivityRowItem.Working") : nil,
+        headline != "" ? headline : nil,
+        a.title != headline ? a.title : nil,
+        a.running ? spoken : a.done ? l10n("Chat.ActivityRowItem.TookDuration", spoken)
+            : (a.start != 0 ? l10n("Chat.ActivityRowItem.AfterDuration", spoken) : nil),
+        a.total > 0 ? l10nPlural("Chat.ActivityRowItem.StepCount", a.total) : nil
+    ], part => part != nil), ", ")
+}
+
+func accessibility(a, now, expanded) = a.compaction == nil ? spokenSummary(a, now) : a.headline + ", " + subtitle(a, now, expanded)
+
+on earlier(messages, showing, concealing) {
+    label = messages <= 0 || concealing ? nil : showing ? l10n("Chat.ActivityRowItem.HideEarlierMessages")
+        : l10nPlural("Chat.ActivityRowItem.ShowEarlierMessages", messages)
+}
+
+on expanded(a, shown, grouped) {
+    let hidden = a.total - shown
+    label = ["more": hidden > 0 ? l10nPlural("Chat.ActivityRowItem.EarlierSteps", hidden) : nil,
+             "title": a.compaction == nil && shown > 0 && !grouped ? a.title : nil]
+}
+
+on subtitle(a, now, expanded) { label = subtitle(a, now, expanded) }
+on accessibility(a, now, expanded) { label = accessibility(a, now, expanded) }
+on stepTime(a, now, start, end, finished) {
+    let finish = end ?? (a.running ? now : a.end ?? now)
+    let seconds = max(0, finish - start)
+    label = finished && seconds < 1 ? "" : duration(seconds)
+}
+
+Spacer()

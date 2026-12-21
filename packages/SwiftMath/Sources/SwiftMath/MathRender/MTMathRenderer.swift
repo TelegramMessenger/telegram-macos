@@ -1,12 +1,4 @@
-import Foundation
-
-#if os(iOS) || os(visionOS)
-import UIKit
-#endif
-
-#if os(macOS)
 import AppKit
-#endif
 
 public struct MTMathRenderedFormula {
     public let image: MTImage
@@ -69,20 +61,6 @@ public enum MTMathRenderer {
         let size = CGSize(width: width, height: height)
         displayList.position = CGPoint(x: 0.0, y: displayList.descent)
 
-        #if os(iOS) || os(visionOS)
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let image = renderer.image { rendererContext in
-            rendererContext.cgContext.saveGState()
-            var transform = CGAffineTransform(scaleX: 1.0, y: -1.0)
-            transform = transform.translatedBy(x: 0.0, y: -size.height)
-            rendererContext.cgContext.concatenate(transform)
-            displayList.draw(rendererContext.cgContext)
-            rendererContext.cgContext.restoreGState()
-        }
-        return MTMathRenderedFormula(image: image, size: size, width: displayList.width, ascent: displayList.ascent, descent: displayList.descent)
-        #endif
-
-        #if os(macOS)
         let image = NSImage(size: size, flipped: false) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
@@ -93,6 +71,5 @@ public enum MTMathRenderer {
             return true
         }
         return MTMathRenderedFormula(image: image, size: size, width: displayList.width, ascent: displayList.ascent, descent: displayList.descent)
-        #endif
     }
 }

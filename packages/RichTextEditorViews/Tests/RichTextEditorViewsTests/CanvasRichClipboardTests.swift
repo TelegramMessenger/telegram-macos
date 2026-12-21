@@ -1,11 +1,8 @@
-#if canImport(AppKit)
 import AppKit
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
-/// Rich (attribute-preserving) copy/paste within the editor: selection→fragment extraction, multi-block
-/// fragment insertion, the full copy→paste round-trip via a fake pasteboard, and multi-line plain paste.
 @available(macOS 12, *)
 final class CanvasRichClipboardTests: AppKitTestCase {
     private final class FakePasteboard: TextPasteboard {
@@ -13,20 +10,20 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         var richFragment: Data?
         var hasStrings: Bool { !(string ?? "").isEmpty }
     }
-    private func canvas(_ blocks: [Block]) -> DocumentCanvasView {
-        let v = DocumentCanvasView()
+    private func canvas(_ blocks: [Block]) -> DocumentCanvasSession {
+        let v = DocumentCanvasSession()
         v.setBlocks(blocks, width: 400)
         _ = hostInWindow(v); v.frame = CGRect(x: 0, y: 0, width: 400, height: 400); v.layoutSubtreeIfNeeded()
         return v
     }
     private func bold(_ t: String) -> TextRun { TextRun(text: t, attributes: CharacterAttributes(bold: true)) }
-    private func paras(_ v: DocumentCanvasView) -> [ParagraphBlock] {
+    private func paras(_ v: DocumentCanvasSession) -> [ParagraphBlock] {
         v.currentBlocks().compactMap { if case .paragraph(let p) = $0 { return p } else { return nil } }
     }
 
     func test_selectedFragment_slicesRunsWithAttributes() {
         let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "ab"), bold("CD")]))])
-        v.selectedGlobalRange = (v.boxes[0].textStart + 1, v.boxes[0].textStart + 3)   // "bC"
+        v.selectedGlobalRange = (v.boxes[0].textStart + 1, v.boxes[0].textStart + 3)
         guard case .paragraph(let p) = v.selectedFragment().first else { return XCTFail() }
         XCTAssertEqual(p.runs.map(\.text).joined(), "bC")
         XCTAssertEqual(p.runs.first(where: { $0.attributes.bold })?.text, "C", "only the 'C' half keeps bold")
@@ -37,16 +34,45 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         let pb = FakePasteboard()
         let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "x"), bold("BOLD"), TextRun(text: "y")]))])
         v.pasteboard = pb
-        v.selectedGlobalRange = (v.boxes[0].textStart + 1, v.boxes[0].textStart + 5)   // "BOLD"
+        v.selectedGlobalRange = (v.boxes[0].textStart + 1, v.boxes[0].textStart + 5)
         v.copySelectionToPasteboard()
         XCTAssertEqual(pb.string, "BOLD", "plain text is on the pasteboard too")
         XCTAssertNotNil(pb.richFragment, "the rich fragment is written")
 
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)   // caret at the end
+        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
         v.pasteFromPasteboard()
         let runs = paras(v).first!.runs
         XCTAssertEqual(runs.map(\.text).joined(), "xBOLDyBOLD")
         XCTAssertEqual(runs.filter { $0.attributes.bold }.map(\.text).joined(), "BOLDBOLD", "pasted run keeps bold")
+    }
+
+    func test_fragmentEndingInTable_placesCaretInTailOrAtTableBoundary() {
+        for includeFirstParagraph in [false, true] {
+            for offset in [0, 2] {
+                let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "ab")]))])
+                v.setCaret(global: v.boxes[0].textStart + offset)
+                let table = Block.table(.empty(rows: 2, columns: 2))
+                let title = Block.paragraph(ParagraphBlock(id: BlockID("h"), style: .heading1, runs: [TextRun(text: "Title")]))
+                v.insertFragment(includeFirstParagraph ? [title, table] : [table])
+                let expected = offset == 0 ? ["ab"] : (includeFirstParagraph ? ["abTitle"] : ["ab", ""])
+                let texts = paras(v).map(\.text)
+                XCTAssertEqual(texts, offset == 0 && includeFirstParagraph ? ["Title", "ab"] : expected)
+                XCTAssertEqual(v.boxes.last is TableBlockBox, offset == 2 && includeFirstParagraph)
+                XCTAssertEqual(v.head, v.boxes.last?.textStart)
+                XCTAssertEqual(v.anchor, v.head)
+            }
+        }
+    }
+
+    func test_fragmentUsesUTF16OffsetsAcrossCombinedCharacters() throws {
+        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [
+            TextRun(text: "a"), bold("e\u{301}👋🏽"), TextRun(text: "b"),
+        ]))])
+        let start = v.boxes[0].textStart
+        v.selectedGlobalRange = (start + 1, start + 7)
+        guard case .paragraph(let fragment) = try XCTUnwrap(v.selectedFragment().first) else { return XCTFail() }
+        XCTAssertEqual(fragment.text, "e\u{301}👋🏽")
+        XCTAssertEqual(fragment.runs.filter { $0.attributes.bold }.map(\.text).joined(), "e\u{301}")
     }
 
     func test_paste_multiParagraphFragment_splitsAndMergesBoundaries() {
@@ -56,7 +82,7 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         let fragment = [Block.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "A")])),
                         Block.paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "B")]))]
         pb.richFragment = try! DocumentCodec.encode(Document(blocks: fragment))
-        v.setCaret(global: v.boxes[0].textStart + 5)   // Hello|World
+        v.setCaret(global: v.boxes[0].textStart + 5)
         v.pasteFromPasteboard()
         XCTAssertEqual(paras(v).map { $0.runs.map(\.text).joined() }, ["HelloA", "BWorld"])
     }
@@ -83,7 +109,7 @@ final class CanvasRichClipboardTests: AppKitTestCase {
 
     func test_paste_intoEmptyParagraph_preservesBlockStyles() {
         let pb = FakePasteboard()
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: []))])   // an empty paragraph
+        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: []))])
         v.pasteboard = pb
         let fragment = [Block.paragraph(ParagraphBlock(id: BlockID("h"), style: .heading1, runs: [TextRun(text: "Title")])),
                         Block.paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "body")]))]
@@ -159,4 +185,3 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         XCTAssertEqual(contexts, 1)
     }
 }
-#endif

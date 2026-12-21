@@ -3,15 +3,32 @@ meta analytics = "settings.appearance"
 meta rightButton = "more"
 meta priority = "medium"
 
-import appearance
+import themes
+import settings
+import account
+import navigate
+import app
 import ui
+import "./settings.namecolors.loom"
+import chatPreview from "./appearance.chatpreview.shared.loom"
 
-state data = ["ready": false, "bubbled": false, "dark": false, "nameColor": ""] from appearance.state()
+state data = ["ready": false, "bubbled": false, "dark": false, "nameColors": nil] from themes.catalog()
 state monochromeFirst = nil
 state focus = ""
+state me = nil from account.me()
+state manualScale = "100"
+state previewScale = 0
+state chosenScale = "100" from settings.get("app.interface_scale")
 state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
-state pendingTheme = ""
-state pendingRemove = ""
+state pendingRemove = nil
+state busy = ""
+state accentPreparation = nil
+state skinCatalog = ["selected": "builtin", "items": [], "busy": false, "refused": nil, "skipped": 0] from app.skinCatalog()
+state skinPending = ""
+state skinProgress = false
+state skinDelay = nil
+state skinTarget = ""
+state skinOperation = ""
 
 func isMonochrome(parent) = parent == "monochrome" || parent == "monochromeDark"
 func monochromePending() = !data.triedMonochrome && !isMonochrome(data.parent)
@@ -25,9 +42,15 @@ func standaloneThemeSelection(id) {
     let matches = filterEq(data.cloudThemes, "id", id)
     return count(matches) == 0 || any(matches, t => !t.hasSettings) ? id : ""
 }
+func featuredThemes() {
+    let item = first(skinCatalog.items, t => t.id == skinCatalog.selected)
+    let variants = skinCatalog.featured ?? []
+    return map(variants, v => ["id": v.id, "title": skinTitle(item) + (count(variants) < 2 ? "" : " " + l10n(v.dark ? "AppearanceSettings.ColorTheme.dark" : "AppearanceSettings.ColorTheme.day")),
+                              "look": v.dark ? item.preview.night : item.preview.day, "radius": skinBubbleRadius(item.preview)])
+}
 func themeSelection() {
     let current = data.presentationTheme
-    return current != nil && !current.hasSettings
+    return any(skinCatalog.featured ?? [], t => t.id == data.paletteName) ? data.paletteName : current != nil && !current.hasSettings
         ? standaloneThemeSelection(current.id)
         : data.localThemes[data.parent].id ?? ""
 }
@@ -51,8 +74,9 @@ func localThemeCard(t) = ["id": t.id, "title": l10n("AppearanceSettings.ColorThe
                           "isNew": isMonochrome(t.parent) && monochromePending()]
 func basePalette(base) = ["dayClassic", "day", "nightAccent", "nightAccent"][base]
 func cloudAccent(t) {
-    let settings = first(t.settings, s => basePalette(s.base) == data.paletteName)
-    return settings != nil ? ["color": settings.color, "messages": settings.messages, "cloud": t.id, "title": t.title] : nil
+    let index = findIndex(t.settings, s => basePalette(s.base) == data.paletteName)
+    let settings = t.settings[index]
+    return index >= 0 ? ["color": settings.color, "messages": settings.messages, "cloud": t.id, "title": t.title, "settingIndex": index] : nil
 }
 func accents() {
     let current = data.presentationSettings
@@ -63,7 +87,26 @@ func accents() {
         : count(settings) == 0 ? data.paletteAccents
         : data.paletteAccents + filter(map(settings, t => cloudAccent(t)), a => a != nil)
 }
+func accentTarget(id) {
+    let list = accents()
+    let index = findIndex(list, (a, i) => id == "a" + str(i))
+    return id == "custom" ? id : index < 0 ? nil : list[index].cloud ?? "local:\(index)"
+}
+func accentPreloads() = map(filter(accents(), a => a.cloud != nil), a => ["id": a.cloud, "index": a.settingIndex])
 func accentSelected(a) = a.color == data.currentAccent && a.cloud == data.activeCloud
+func hsbColor(argb) {
+    let red = floor(argb / 65536) % 256 / 255
+    let green = floor(argb / 256) % 256 / 255
+    let blue = argb % 256 / 255
+    let top = max(red, max(green, blue))
+    let low = min(red, min(green, blue))
+    let chroma = top - low
+    let sector = chroma == 0 ? 0
+        : top == red ? (blue == low ? 1 - (top - green) / chroma : 5 + (top - blue) / chroma)
+        : top == green ? (blue == low ? 1 + (top - red) / chroma : 3 - (top - blue) / chroma)
+        : red == low ? 3 + (top - green) / chroma : 5 - (top - red) / chroma
+    return ["hue": sector / 6 * 360, "saturation": top == 0 ? 0 : chroma / top, "brightness": top]
+}
 func hueLabel(hsb) = hsb.saturation < 0.15
     ? (hsb.brightness < 0.25 ? l10n("VoiceOver.Color.Black") : hsb.brightness > 0.85 ? l10n("VoiceOver.Color.White") : l10n("VoiceOver.Color.Gray"))
     : hsb.hue < 15 ? l10n("VoiceOver.Color.Red")
@@ -74,17 +117,36 @@ func hueLabel(hsb) = hsb.saturation < 0.15
     : hsb.hue < 250 ? l10n("VoiceOver.Color.Blue")
     : hsb.hue < 290 ? l10n("VoiceOver.Color.Violet")
     : hsb.hue < 345 ? l10n("VoiceOver.Color.Pink") : l10n("VoiceOver.Color.Red")
-func accentLabel(hsb) = l10n("VoiceOver.Common.Color") + ", " + hueLabel(hsb)
+func accentLabel(argb) = l10n("VoiceOver.Common.Color") + ", " + hueLabel(hsbColor(argb))
 func innerColors(messages) = !data.accentBubbles ? [] : count(messages) == 1 ? messages + messages : messages
 func swatch(a, i) = ["id": "a" + str(i), "color": rgba(a.color), "inner": map(innerColors(a.messages), color => rgba(color)), "selected": accentSelected(a),
-                     "cloud": a.cloud != nil, "label": a.title ?? accentLabel(a.hsb)]
+                     "cloud": a.cloud != nil, "cloudId": a.cloud, "label": a.title ?? accentLabel(a.color)]
 func monochromeContent() = data.saturation == 0 && data.tint == nil
 func fontTitle(family) = family == "system" ? l10n("Appearance.Settings.Font.System")
     : family == "rounded" ? l10n("Appearance.Settings.Font.Rounded")
     : family == "serif" ? l10n("Appearance.Settings.Font.Serif")
     : family == "monospaced" ? l10n("Appearance.Settings.Font.Monospaced")
     : family == "helveticaNeue" ? "Helvetica Neue" : family == "avenirNext" ? "Avenir Next" : ""
-func fontMenu() = map(data.families, f => f == data.fontFamily ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
+func fontMenu() = map(filter(data.families, f => fontTitle(f) != ""), f => f == data.fontFamily ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
+let maximumScaleIndex = 30
+func scalePercent(index) = index >= 0 && index <= maximumScaleIndex ? 50 + round(index) * 5 : 0
+
+func setScale(next) {
+    previewScale = 0
+    if chosenScale != next {
+        if next == "0" { manualScale = chosenScale }
+        chosenScale = next
+        settings.set("app.interface_scale", next)
+    }
+}
+
+on scalePreview(index) { previewScale = scalePercent(index) }
+on scaleCancel() { previewScale = 0 }
+on scaleCommit(index) {
+    let percent = scalePercent(index)
+    setScale(percent > 0 ? str(percent) : chosenScale)
+}
+
 func fontSizes() = [11, 12, 13, 14, 15, 16, 17, 18]
 func sizeIndex() {
     let index = indexOf(fontSizes(), floor(data.fontSize))
@@ -94,6 +156,65 @@ func autoNightTitle() = data.systemBased ? l10n("AutoNight.Settings.SystemBased"
 func dockLabel(fileName) {
     let name = replace(first(split(fileName ?? "", ".")), "_", " ")
     return name == "" ? l10n("AppearanceSettings.DockIcon") : name
+}
+func skinsShown() = data.skins == true
+func skinTitle(item) = item.official == true && startsWith(item.name, "Telegram ") ? substring(item.name, 9) : item.name
+func builtinThumbnail() = data.presentationTheme != nil && !data.presentationTheme.hasSettings ? data.presentationTheme.id : data.localThemes[data.parent].id ?? ""
+func skinCards() = [["id": "skin.builtin", "title": l10n("Appearance.Skin.Default"), "kind": "builtin"]]
+    + map(skinCatalog.items, item => ["id": "skin." + item.id, "title": skinTitle(item), "kind": "skin", "preview": item.preview])
+    + [["id": "createSkin", "title": l10n("Modal.Create"), "kind": "add"],
+       ["id": "importSkin", "title": l10n("Appearance.Skin.ImportShort"), "kind": "add"]]
+func skinLook(preview) = data.dark ? preview.night : preview.day
+func skinBubbleRadius(preview) = preview.bubbleRadius != nil ? min(7, round(preview.bubbleRadius * 0.45)) : 7
+func skinRefusal(refused) = contains(refused.message ?? "", "Incompatible skin") ? l10n("Appearance.Skin.Incompatible")
+    : (refused.message ?? "") == "" ? l10n("Appearance.Skin.Failed") : l10n("Appearance.Skin.Refused", refused.id, refused.message)
+func skinLoading(id) = skinCatalog.busy && (skinPending == "createSkin" ? skinPending : "skin." + skinPending) == id
+func skinError() = skinCatalog.refused == nil ? nil : skinRefusal(skinCatalog.refused)
+func skinFooter() = (skinCatalog.skipped > 0 ? l10n("Appearance.Skin.Partial") + " " : "") + l10n("Appearance.Skin.Help") + "\n" + l10n("Appearance.Skin.Connect")
+func skinItem(id) = first(skinCatalog.items, item => item.id == id)
+func userSkin(id) = skinItem(id)?.official == false
+func skinNames() = [l10n("Appearance.Skin.Default")] + map(skinCatalog.items, item => skinTitle(item))
+    + map(filter(skinCatalog.items, item => item.name != skinTitle(item)), item => item.name)
+func skinActions(id) {
+    let duplicate = ["id": "create", "title": l10n("LoomDeveloper.Duplicate"), "icon": "menu_copy"]
+    return userSkin(id) ? [
+        ["id": "edit", "title": l10n("Appearance.Skin.Edit"), "icon": "menu_edit"],
+        ["id": "export", "title": l10n("Appearance.Skin.Export"), "icon": "menu_save_as"],
+        ["separator": true],
+        ["id": "rename", "title": l10n("LoomDeveloper.Rename")],
+        duplicate,
+        ["separator": true],
+        ["id": "delete", "title": l10n("Modal.Delete"), "icon": "menu_delete", "destructive": true]
+    ] : [duplicate]
+}
+on link(url) {
+    if skinsShown() && url == "skin-mcp" { ui.open("settings.aitools", [:], "modal") }
+}
+on skinAction(action) {
+    if skinsShown() && !skinCatalog.busy && (action == "create" || userSkin(skinTarget)) {
+        let name = skinItem(skinTarget)?.name ?? ""
+        if action == "create" || action == "rename" {
+            skinOperation = action
+            let rename = action == "rename"
+            ui.modal("input.text", ["promptTitle": rename ? "Appearance.Skin.Rename" : "Appearance.Skin.Create",
+                "button": ["title": rename ? "LoomDeveloper.Rename" : "Modal.Create"], "placeholder": l10n("Appearance.Skin.Name"),
+                "text": rename ? name : "", "limit": 48, "unavailable": skinNames()], "skinNamed")
+        } else if action == "delete" {
+            let target = skinTarget
+            let answer = await ui.ask(["title": l10n("Appearance.Skin.Delete"), "text": l10n("Appearance.Skin.Confirm", name),
+                "plain": true, "ok": l10n("Modal.Delete"), "destructive": true])
+            if answer.ok && userSkin(target) && !skinCatalog.busy { app.manageSkin("delete", target, "") }
+        } else {
+            skinPending = skinTarget
+            app.manageSkin(action, skinTarget, "")
+        }
+    }
+}
+on skinNamed(name) {
+    if !skinCatalog.busy && trim(name) != "" && !any(skinNames(), item => lower(trim(item)) == lower(trim(name))) {
+        skinPending = skinOperation == "create" ? "createSkin" : skinTarget
+        app.manageSkin(skinOperation, skinTarget, trim(name))
+    }
 }
 func dockSelected(fileName, locked) = !locked && (fileName == data.dockSelection || (fileName == "Default.icns" && data.dockSelection == nil))
 
@@ -105,231 +226,369 @@ func dockIcon(d, i) {
 }
 
 on change(slot) {
+    if slot == "skinCatalog" {
+        skinDelay.cancel()
+        skinProgress = false
+        if skinCatalog.busy { skinDelay = after(0.25) { skinProgress = true } } else { skinPending = "" }
+    }
     if slot == "data" {
-        more["hidden"] = data.activeParent == nil || data.activeParent == "system"
+        more["hidden"] = !data.ready || data.activeParent == nil || data.activeParent == "system"
         if data.ready && monochromeFirst == nil { monochromeFirst = monochromePending() }
+        let candidates = accentPreloads()
+        let preparation = [data.accentRevision, candidates]
+        if accentPreparation != preparation {
+            accentPreparation = preparation
+            ui.publish(candidates)
+        }
     }
 }
 
-func cloudMenu(canEdit) = (canEdit ? [["title": l10n("Appearance.Theme.Edit"), "id": "edit", "icon": "menu_edit"]] : []) + [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"], ["separator": true], ["title": l10n("Appearance.Theme.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]]
-func moreMenu() = [["title": l10n("Appearance.NewTheme"), "id": "new", "icon": "menu_change_colors"], ["title": l10n("Appearance.ExportTheme"), "id": "export", "icon": "menu_save_as"]] + (data.activeCloud != nil ? [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"]] : []) + (data.activeCloud != nil || data.customAccent ? [["title": l10n("Appearance.Reset"), "id": "reset", "icon": "menu_reset"]] : [])
+func resolveMenuTarget(target) = target.cloud != nil
+    ? (any(accents(), a => a.cloud == target.cloud) ? target.cloud : "")
+    : (themeCreator(target.theme) != nil ? target.theme : "")
+func canEditMenuTarget(target) = target.cloud == nil && themeCreator(target.theme) == true
+func cloudMenuItem(target, action, title, icon) = ["title": title, "id": ["action": action, "target": target], "icon": icon]
+func cloudMenu(target, canEdit) = (canEdit ? [cloudMenuItem(target, "edit", l10n("Appearance.Theme.Edit"), "menu_edit")] : [])
+    + [cloudMenuItem(target, "share", l10n("Appearance.Theme.Share"), "menu_share"), ["separator": true],
+       ["title": l10n("Appearance.Theme.Remove"), "id": ["action": "remove", "target": target], "destructive": true, "icon": "menu_delete"]]
+func themeActions() = [["title": l10n("Appearance.NewTheme"), "id": "new", "icon": "menu_change_colors"], ["title": l10n("Appearance.ExportTheme"), "id": "export", "icon": "menu_save_as"]] + (data.activeCloud != nil ? [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"]] : []) + (data.activeCloud != nil || data.customAccent ? [["title": l10n("Appearance.Reset"), "id": "reset", "icon": "menu_reset"]] : [])
 
 on appear() { if focus != "" { ui.reveal(focus) } }
 
 on open(id) {
-    if data.ready {
-        if id == "theme_wallpaper" {
-            appearance.chatBackground(id)
-        } else if id == "name_color" {
-            appearance.nameColor()
-        } else if id == "theme_auto_night" {
-            appearance.autoNight()
-        } else {
-            appearance.pickTheme(id)
+    if id == "createSkin" || id == "importSkin" {
+        if skinsShown() && !skinCatalog.busy {
+            if id == "createSkin" {
+                skinTarget = skinItem(skinCatalog.selected) != nil ? skinCatalog.selected : "builtin"
+                emit("skinAction", "create")
+            } else { app.importSkin() }
         }
+    } else if startsWith(id, "skin.") == true {
+        let skin = substring(id, 5)
+        if skinsShown() && (skinCatalog.switching != nil ? skin != skinPending : !skinCatalog.busy && skin != skinCatalog.selected) {
+            skinProgress = false
+            skinPending = skin
+            app.chooseSkin(skin)
+        }
+    } else if data.ready {
+        if id == "theme_wallpaper" {
+            ui.publish(id)
+        } else if id == "name_color" {
+            ui.open("settings.selectcolor", [:], "push")
+        } else if id == "theme_auto_night" {
+            ui.push("settings.autonight")
+        } else if busy == "" {
+            busy = id
+            try {
+                if await themes.pickTheme(id, false) == "confirm" {
+                    busy = ""
+                    if await ui.confirm(l10n("DarkMode.Confirm.NightMode.Header"), l10n("DarkMode.Confirm.NightMode.Text"), l10n("DarkMode.Confirm.NightMode.OK")) && busy == "" {
+                        busy = id
+                        await themes.pickTheme(id, true)
+                    }
+                }
+            } catch err {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            busy = ""
+        }
+    }
+}
+on pickAccent(id) {
+    let target = accentTarget(id)
+    if busy == "" && target != nil {
+        busy = id
+        try {
+            await themes.accent(target)
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        busy = ""
     }
 }
 on toggle(id) {
     if data.ready {
         if id == "theme_night_mode" {
-            appearance.toggleDark(false)
+            themes.toggleDark(false)
         } else if id == "theme_chat_mode" {
-            appearance.bubbles(!data.bubbled)
+            themes.bubbles(!data.bubbled)
         } else if id == "theme_monochrome_content" {
-            appearance.monochrome(!monochromeContent())
+            themes.monochrome(!monochromeContent())
         }
     }
 }
 on confirmDark() {
     ui.confirm("darkConfirmed", l10n("DarkMode.Confirm.NightMode.Header"), l10n("DarkMode.Confirm.NightMode.Text"), l10n("DarkMode.Confirm.NightMode.OK"))
 }
-on darkConfirmed() { appearance.toggleDark(true) }
+on darkConfirmed() { themes.toggleDark(true) }
 
 on menu(id) {
     if data.ready {
-        if id == "theme_font_family" {
+        if startsWith(id, "skin.") && skinsShown() && !skinCatalog.busy {
+            skinTarget = substring(id, 5)
+            ui.menu("skinAction", skinActions(skinTarget))
+        } else if id == "theme_font_family" {
             ui.menu("pickFont", fontMenu())
         } else {
             let creator = themeCreator(id)
             if creator != nil {
-                pendingTheme = id
-                ui.menu("themeMenu", cloudMenu(creator))
+                ui.menu("themeMenu", cloudMenu(["theme": id], creator))
             }
         }
     }
 }
-on themeMenu(action) {
-    if action == "edit" { appearance.editTheme(pendingTheme) } else if action == "share" { appearance.shareTheme(pendingTheme) } else if action == "remove" {
-        pendingRemove = pendingTheme
-        ui.confirm("removeConfirmed", l10n("Appearance.Confirm.RemoveTitle"), l10n("Appearance.Confirm.RemoveText"), l10n("Appearance.Confirm.RemoveOK"))
+on themeMenu(choice) {
+    let action = choice.action
+    let target = choice.target
+    let resolved = resolveMenuTarget(target)
+    if resolved != "" {
+        if action == "edit" && canEditMenuTarget(target) {
+            if busy == "" {
+                busy = resolved
+                try {
+                    await themes.editTheme(resolved)
+                } catch err {
+                    if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                }
+                busy = ""
+            }
+        } else if action == "share" {
+            emit("shareTheme", data.slugs[resolved])
+        } else if action == "remove" {
+            pendingRemove = target
+            ui.confirm("removeConfirmed", l10n("Appearance.Confirm.RemoveTitle"), l10n("Appearance.Confirm.RemoveText"), l10n("Appearance.Confirm.RemoveOK"), true)
+        }
     }
 }
-on removeConfirmed() { appearance.removeTheme(pendingRemove) }
+on removeConfirmed() {
+    let target = pendingRemove
+    pendingRemove = nil
+    if target != nil {
+        let resolved = resolveMenuTarget(target)
+        if resolved != "" { themes.removeTheme(resolved) }
+    }
+}
 
 on select(id, index) {
     if data.ready {
-        if id == "theme_text_size" { appearance.fontSize(fontSizes()[index]) } else if id == "theme_font_family" { ui.menu("pickFont", fontMenu()) }
+        if id == "theme_text_size" { themes.fontSize(fontSizes()[index]) } else if id == "theme_font_family" { ui.menu("pickFont", fontMenu()) }
     }
 }
-on pickFont(value) { appearance.fontFamily(value) }
+on pickFont(value) { themes.fontFamily(value) }
 
-on rightButton() { if data.activeParent != "system" { ui.menu("moreMenu", moreMenu()) } }
+on rightButton() { if data.ready && data.activeParent != nil && data.activeParent != "system" { ui.menu("moreMenu", themeActions()) } }
+on shareTheme(slug) {
+    if (slug ?? "") != "" { ui.share(data.linkPrefix + "addtheme/" + slug) }
+}
 on moreMenu(action) {
-    if action == "new" { appearance.newTheme() } else if action == "export" { appearance.exportTheme() } else if action == "share" { appearance.shareCurrent() } else if action == "reset" { appearance.reset() }
+    if action == "new" { ui.open("settings.newtheme", nil, "modal") } else if action == "export" { app.exportTheme() } else if action == "share" { emit("shareTheme", data.activeSlug) } else if action == "reset" { themes.reset() }
 }
 
-component CustomDot(color, x, y) { Rect().background(color).cornerRadius(4.286).frame(width: 8.571, height: 8.571).margin(leading: x, top: y) }
-component SelectedRing(color) { Rect().border(color, 2).cornerRadius(16).frame(width: 32, height: 32) }
+func themeLoading(t) = t.hasFile == false ? t.installed != true : t.cached == false
 
-SettingsScreen {
-    SectionGap()
-    Header(text: l10n("AppearanceSettings.ColorTheme.Header"))
-    Card(trailing: 0) {
-        ZStack(alignment: .topLeading) {
-            if data.bubbled { Wallpaper(phase: 0) } else { Rect().background(data.backdrop != nil ? rgba(data.backdrop) : "card") }
-            if data.ready {
-                Media("appearance.preview:" + str(data.preview)).fillWidth()
-            } else {
-                VStack(spacing: 12, alignment: .leading) {
-                    HStack(spacing: 0) {
-                        Spacer()
-                        ShimmerBlock(radius: 12).frame(width: 210, height: 36)
-                    }.fillWidth()
-                    HStack(spacing: 0) {
-                        ShimmerBlock(radius: 12).frame(width: 240, height: 52)
-                        Spacer()
-                    }.fillWidth()
-                    HStack(spacing: 0) {
-                        Spacer()
-                        ShimmerBlock(radius: 12).frame(width: 176, height: 36)
-                    }.fillWidth()
-                }.padding(h: 16, v: 14).frame(height: 176).fillWidth()
-            }
-            if previewBorder() || !data.ready { VStack(spacing: 0) { Spacer(); Rect().background(.separator).frame(height: 1) }.fillWidth().fillHeight() }
-        }.fillWidth().accessibility(l10n("AppearanceSettings.ChatPreview.Header")).id("theme_preview")
-        if data.ready {
-            let availableAccents = accents()
-            ZStack(alignment: .bottomLeading) {
-                let selectedTheme = themeSelection()
-                ThemeStrip(themes: map(localThemes(), t => localThemeCard(t)) + filterEq(cloudThemes(), "hasSettings", nil), selected: selectedTheme) {
-                    slot card(t) {
-                        ThemeCard(id: t.id, title: t.title, image: "theme:" + t.id, selected: t.id == selectedTheme, loading: t.cached == false, platform: t.hasFile == false, isNew: t.isNew == true)
-                    }
+component ThemeThumbnail(id, fileless, installed) {
+    ZStack {
+        AppearanceThumbnail(image: "theme:" + id, palette: data.thumbnailPalettes[id], bubbled: data.bubbled, centered: fileless, imageMode: fileless ? "center" : "stretch")
+        if fileless && installed {
+            Picture(name: "theme:Icon_AppearanceAddTheme:accentIcon").frame(width: 78, height: 53).contentMode("center").accessibility(role: "none")
+                .transition("fade|").animation(duration: 0.2, curve: "linear").id("theme.add." + id)
+        }
+    }
+}
+
+component SkinPreview(card, thumbnail) {
+    if card.kind == "builtin" {
+        if thumbnail != "" {
+            let cloud = first(cloudThemes(), c => c.id == thumbnail)
+            ThemeThumbnail(id: thumbnail, fileless: cloud?.hasFile == false, installed: cloud?.installed == true)
+        }
+    } else if card.kind == "add" {
+        ZStack { Picture(name: card.id == "createSkin" ? "symbol:plus:20:accent" : "symbol:square.and.arrow.down:20:accent") }.frame(width: 78, height: 53).pixelCenter("round")
+    } else {
+        SkinThumbnail(look: skinLook(card.preview), radius: skinBubbleRadius(card.preview))
+    }
+}
+
+SettingsPage(sections: [
+    ["id": "preview", "header": l10n("AppearanceSettings.ColorTheme.Header")],
+    ["footer": isMonochrome(data.parent) ? l10n("Appearance.Settings.MonochromeInfo") : nil, "rows": [
+        ["kind": "switch", "id": "theme_night_mode", "title": l10n("Appearance.Settings.DarkMode"), "on": data.dark, "enabled": data.ready],
+        ["kind": "switch", "id": "theme_chat_mode", "title": l10n("Appearance.Settings.BubblesMode"), "on": data.bubbled, "enabled": data.ready],
+        ["kind": "link", "id": "theme_wallpaper", "title": l10n("GeneralSettings.ChatBackground"), "hidden": !data.bubbled],
+        ["kind": "nameColor", "id": "name_color"],
+        ["kind": "switch", "id": "theme_monochrome_content", "title": l10n("Appearance.Settings.Monochrome"), "on": monochromeContent(), "enabled": data.ready, "hidden": !isMonochrome(data.parent)]]],
+    ["id": "skins", "hidden": !skinsShown(), "header": l10n("Appearance.Skin.Header"), "error": skinError(), "footer": skinFooter()],
+    ["id": "scale", "header": l10n("Appearance.Settings.InterfaceScale")],
+    ["id": "text", "header": l10n("AppearanceSettings.TextSize.Header")],
+    ["header": l10n("Appearance.Settings.AutoNightHeader"), "rows": [["kind": "autoNight", "id": "theme_auto_night"]]],
+    ["id": "dock", "hidden": !data.ready || count(data.dock) == 0, "header": l10n("AppearanceSettings.DockIcon")]
+]) {
+    slot row(r) {
+        if r.kind == "nameColor" {
+            Row(id: "name_color") {
+                RowTitle(text: l10n("Appearance.YourNameColor"))
+                Spacer()
+                if data.nameColors != nil {
+                    PeerColorsStrip(colors: peerColorDots(data.nameColors)).margin(leading: 6)
+                } else {
+                    ShimmerBlock(radius: 6).frame(width: 44, height: 20).margin(leading: 6)
                 }
-                if count(availableAccents) > 0 { RowSeparator() }
-            }.fillWidth().id("theme_list")
-            if count(availableAccents) > 0 {
-                ScrollView(.horizontal) {
-                    Spacer().frame(width: 20)
-                    ZStack(alignment: .topLeading) { CustomDot(color: "#d33213", x: 12, y: 13.714) CustomDot(color: "#f08200", x: 12, y: 0) CustomDot(color: "#edb400", x: 24, y: 6.857) CustomDot(color: "#70bb23", x: 24, y: 20.571) CustomDot(color: "#5396fa", x: 12, y: 27.429) CustomDot(color: "#9472ee", x: 0, y: 20.571) CustomDot(color: "#eb6ca4", x: 0, y: 6.857) }.frame(width: 36, height: 36).margin(trailing: 20).pressOpacity(1).onTap { appearance.accent("custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button")
-                    if !any(availableAccents, a => accentSelected(a)) {
-                        ZStack {
-                            Rect().background(.accent).cornerRadius(18).frame(width: 36, height: 36)
-                            SelectedRing(color: rgba(data.ring))
-                        }.padding(trailing: 20).pressOpacity(1).accessibility(accentLabel(data.currentHSB), role: "button", value: l10n("VoiceOver.Common.Selected"))
-                    }
-                    for a in map(availableAccents, (a, i) => swatch(a, i)) key a.id {
-                        ZStack {
-                            Rect().background(a.color).cornerRadius(18).frame(width: 36, height: 36)
-                            if count(a.inner) > 0 { Rect().gradient(colors: a.inner, angle: 90).cornerRadius(6.857).frame(width: 13.714, height: 13.714) }
-                            if a.selected { SelectedRing(color: rgba(data.ring)) }
-                        }.padding(trailing: 20).pressOpacity(1).onTap { appearance.accent(a.id) }.onMenu { if a.cloud { pendingTheme = a.id; ui.menu("themeMenu", cloudMenu(false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
-                    }
-                }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id("theme_accent_list")
             }
         } else {
-            ZStack(alignment: .bottomLeading) {
-                HStack(spacing: 12) {
-                    for i in [0, 1, 2, 3, 4] key i {
-                        VStack(spacing: 6, alignment: .center) {
-                            ShimmerBlock(radius: 10).frame(width: 84, height: 58)
-                            ShimmerBlock(radius: 4).frame(width: 56, height: 11)
-                        }
-                    }
-                }.padding(h: 16, v: 12).fillWidth()
-                RowSeparator()
-            }.fillWidth().id("theme_list")
-            HStack(spacing: 20) {
-                for i in [0, 1, 2, 3, 4, 5, 6] key i {
-                    ShimmerBlock(radius: 18).frame(width: 36, height: 36)
+            Row(id: "theme_auto_night") {
+                RowTitle(text: l10n("Appearance.Settings.AutoNight"))
+                Spacer()
+                if !data.ready {
+                    ShimmerBlock(radius: 6).frame(width: 60, height: 13).margin(leading: 16)
+                } else {
+                    RowValue(text: autoNightTitle()).lineLimit(1).padding(leading: 16)
                 }
-                Spacer()
-            }.padding(h: pageInset, v: 12).fillWidth().id("theme_accent_list")
-        }
-    }
-    SectionGap()
-    Card {
-        SwitchRow(title: l10n("Appearance.Settings.DarkMode"), on: data.dark, id: "theme_night_mode", enabled: data.ready)
-        RowSeparator()
-        SwitchRow(title: l10n("Appearance.Settings.BubblesMode"), on: data.bubbled, id: "theme_chat_mode", enabled: data.ready)
-        if data.bubbled {
-            RowSeparator()
-            LinkRow(title: l10n("GeneralSettings.ChatBackground"), id: "theme_wallpaper")
-        }
-        RowSeparator()
-        Row(id: "name_color") {
-            RowTitle(text: l10n("Appearance.YourNameColor"))
-            Spacer()
-            if data.nameColor != "" {
-                Image(data.nameColor).frame(width: data.nameColorWidth, height: 24).margin(leading: 6)
-            } else {
-                ShimmerBlock(radius: 6).frame(width: 44, height: 20).margin(leading: 6)
-            }
-        }
-        if isMonochrome(data.parent) {
-            RowSeparator()
-            SwitchRow(title: l10n("Appearance.Settings.Monochrome"), on: monochromeContent(), id: "theme_monochrome_content", enabled: data.ready)
-        }
-    }
-    if isMonochrome(data.parent) { Footer(text: l10n("Appearance.Settings.MonochromeInfo")) }
-    SectionGap()
-    Header(text: l10n("AppearanceSettings.TextSize.Header"))
-    Card {
-        StepSliderRow(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), id: "theme_text_size", markers: [11, 15]).id("theme_text_size")
-        if !data.ready {
-            Row(id: "theme_font_family", enabled: false) {
-                RowTitle(text: l10n("Appearance.Settings.Font"))
-                Spacer()
-                ShimmerBlock(radius: 6).frame(width: 54, height: 13)
                 RowNext()
             }
-        } else {
-            SelectorRow(title: l10n("Appearance.Settings.Font"), value: fontTitle(data.fontFamily), id: "theme_font_family")
         }
     }
-    SectionGap()
-    Header(text: l10n("Appearance.Settings.AutoNightHeader"))
-    Card {
-        Row(id: "theme_auto_night") {
-            RowTitle(text: l10n("Appearance.Settings.AutoNight"))
-            Spacer()
-            if !data.ready {
-                ShimmerBlock(radius: 6).frame(width: 60, height: 13).margin(leading: 16)
-            } else {
-                RowValue(text: autoNightTitle()).lineLimit(1).padding(leading: 16)
-            }
-            RowNext()
-        }
-    }
-    if data.ready && count(data.dock) > 0 {
-        let dockHeight = 70 + ceil(count(data.dock) / 4) * 70
-        SectionGap()
-        Header(text: l10n("AppearanceSettings.DockIcon"))
-        Card(trailing: 0) {
-            ZStack {
-                Wallpaper()
+    slot section(sec) {
+        if sec.id == "preview" {
+            Card(trailing: 0) {
                 ZStack(alignment: .topLeading) {
-                    for d in map(data.dock, (d, i) => dockIcon(d, i)) key d.id {
-                        ZStack(alignment: .topLeading) {
-                            Image(d.image).frame(width: 60, height: 60)
-                            Rect().frame(width: 56, height: 56).cornerRadius(14).border(.accent, 2).scale(d.selected ? 1 : 0.94).opacity(d.selected ? 1 : 0).animation(duration: 0.2, curve: "easeOut").margin(leading: 2, top: 2)
-                            Rect().background(.accent).frame(width: 6, height: 6).cornerRadius(3).margin(leading: 27, top: 60).opacity(d.selected ? 1 : 0).animation(duration: 0.18, curve: "easeOut")
-                            if d.locked { ZStack { Image("icon.premiumLock") }.frame(width: 24, height: 24).gradient(colors: ["#F977CC", "#1391FF"], start: [0, 0], end: [1, 1]).cornerRadius(12).margin(leading: 36) }
-                            if d.loading { ZStack { Spinner().frame(width: 30, height: 30).color("#ffffff99") }.frame(width: 50, height: 50).background("#00000033").cornerRadius(10).margin(leading: 5, top: 5) }
-                        }.frame(width: 60, height: 70).pressScale(1.03).disabled(d.loading).onTap { if !d.selected { appearance.dockIcon(d.id) } }.accessibility(d.label, role: "button", value: d.selected).margin(leading: d.x, top: d.y)
+                    if data.bubbled { Wallpaper(phase: 0) } else { ColorFill(color: data.backdrop != nil ? rgba(data.backdrop) : "card") }
+                    if data.ready {
+                        Media("appearance.preview:" + str(data.preview), state: chatPreview.sample()).fillWidth()
+                    } else {
+                        VStack(spacing: 12, alignment: .leading) {
+                            HStack(spacing: 0) {
+                                Spacer()
+                                ShimmerBlock(radius: 12).frame(width: 210, height: 36)
+                            }.fillWidth()
+                            HStack(spacing: 0) {
+                                ShimmerBlock(radius: 12).frame(width: 240, height: 52)
+                                Spacer()
+                            }.fillWidth()
+                            HStack(spacing: 0) {
+                                Spacer()
+                                ShimmerBlock(radius: 12).frame(width: 176, height: 36)
+                            }.fillWidth()
+                        }.padding(h: 16, v: 14).frame(height: 176).fillWidth()
                     }
-                }.frame(width: 280, height: dockHeight - 40).backdrop(material: "light").cornerRadius(10).border("#ffffff33", 1)
-            }.frame(height: dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock_icon")
+                    if previewBorder() || !data.ready { VStack(spacing: 0) { Spacer(); Surface(role: "rule") {}.frame(height: 1).fillWidth() }.fillWidth().fillHeight() }
+                }.fillWidth().accessibility(l10n("AppearanceSettings.ChatPreview.Header")).id("theme_preview")
+                if data.ready {
+                    let availableAccents = accents()
+                    ZStack(alignment: .bottomLeading) {
+                        let selectedTheme = themeSelection()
+                        ThemeStrip(themes: featuredThemes() + map(localThemes(), t => localThemeCard(t)) + filterEq(cloudThemes(), "hasSettings", nil), selected: selectedTheme) {
+                            slot card(t) {
+                                ZStack(alignment: .topLeading) {
+                                    ThemeCard(id: t.id, title: t.title, image: "theme:" + t.id, selected: t.id == selectedTheme, loading: themeLoading(t), platform: t.hasFile == false, isNew: t.isNew == true) {
+                                        slot preview {
+                                            if t.look != nil { SkinThumbnail(look: t.look, radius: t.radius) }
+                                            else { ThemeThumbnail(id: t.id, fileless: t.hasFile == false, installed: t.installed == true) }
+                                        }
+                                    }
+                                    if busy == t.id { ZStack { BusyIndicator(variant: .tile) }.frame(width: 80, height: 55).margin(leading: 10) }
+                                }.busy(busy == t.id)
+                            }
+                        }
+                        if count(availableAccents) > 0 { RowSeparator() }
+                    }.fillWidth().id("theme_list")
+                    if count(availableAccents) > 0 {
+                        ScrollView(.horizontal) {
+                            Spacer().frame(width: 20)
+                            CustomColorSwatch().margin(trailing: 20).pressOpacity(1).onTap { emit("pickAccent", "custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button")
+                            if !any(availableAccents, a => accentSelected(a)) {
+                                AccentSwatch(color: "accent", selected: true, ring: "card").padding(trailing: 20).pressOpacity(1).accessibility(accentLabel(data.currentAccent), role: "button", value: l10n("VoiceOver.Common.Selected"))
+                            }
+                            for a in map(availableAccents, (a, i) => swatch(a, i)) key a.id {
+                                AccentSwatch(color: a.color, inner: a.inner, selected: a.selected, ring: "card", busy: busy == a.id).padding(trailing: 20).pressOpacity(1).busy(busy == a.id).onTap { emit("pickAccent", a.id) }.onMenu { if a.cloud { ui.menu("themeMenu", cloudMenu(["cloud": a.cloudId], false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
+                            }
+                        }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id("theme_accent_list")
+                    }
+                } else {
+                    ZStack(alignment: .bottomLeading) {
+                        HStack(spacing: 12) {
+                            for i in [0, 1, 2, 3, 4] key i {
+                                VStack(spacing: 6, alignment: .center) {
+                                    ShimmerBlock(radius: 10).frame(width: 84, height: 58)
+                                    ShimmerBlock(radius: 4).frame(width: 56, height: 11)
+                                }
+                            }
+                        }.padding(h: 16, v: 12).fillWidth()
+                        RowSeparator()
+                    }.fillWidth().id("theme_list")
+                    HStack(spacing: 20) {
+                        for i in [0, 1, 2, 3, 4, 5, 6] key i {
+                            ShimmerBlock(radius: 18).frame(width: 36, height: 36)
+                        }
+                        Spacer()
+                    }.padding(h: pageInset, v: 12).fillWidth().id("theme_accent_list")
+                }
+            }
+        } else if sec.id == "skins" {
+            let selectedSkin = "skin." + (skinCatalog.selected ?? "builtin")
+            let thumbnail = builtinThumbnail()
+            Card(trailing: 0) {
+                ThemeStrip(themes: skinCards(), selected: selectedSkin) {
+                    slot card(s) {
+                        ZStack(alignment: .topLeading) {
+                            ThemeCard(id: s.id, title: s.title, image: "", selected: s.id == selectedSkin, platform: s.kind == "add") {
+                                slot preview { SkinPreview(card: s, thumbnail: thumbnail) }
+                            }
+                            if skinProgress && skinLoading(s.id) { ThemeCardProgress(reduceMotion: env.reduceMotion) }
+                        }.busy(skinLoading(s.id))
+                    }
+                }
+            }.id("skin_list")
+        } else if sec.id == "scale" {
+            let automatic = chosenScale == "0"
+            let title = l10n("Appearance.Settings.InterfaceScale.Default")
+            let percent = previewScale > 0 ? previewScale : parseInt(automatic ? manualScale : chosenScale)
+            let index = (percent - 50) / 5
+            let value = automatic && previewScale == 0 ? l10n("Appearance.Settings.InterfaceScale.Auto") : str(percent) + "%"
+            CardStack(clip: false) {
+                SettingsSectionRowFrame {
+                    SettingsSectionIcon(image: "scale", name: "symbol:eye:16:gray", iconSize: 20)
+                    SettingsSectionRowTitle(title: title, color: "text")
+                    Spacer()
+                    Switch(on: automatic)
+                }.onTap { setScale(automatic ? manualScale : "0") }.id("default_scale").accessibility(title, role: "checkBox", value: automatic)
+                HStack(spacing: 20) {
+                    SettingsScaleSlider(value: index, maximum: maximumScaleIndex, preview: previewScale,
+                                        avatar: me.avatar ?? "", author: l10n("Appearance.Settings.InterfaceScale.Author"),
+                                        reply: l10n("Appearance.Settings.InterfaceScale.Reply"), message: l10n("AppearanceSettings.ChatPreview.2"))
+                        .frame(height: 22).fillWidth().grow().id("interface_scale")
+                        .accessibility(l10n("Appearance.Settings.InterfaceScale"), role: "slider", value: value)
+                        .accessibilityAdjustable(increment: { emit("scaleCommit", index + 1) }, decrement: { emit("scaleCommit", index - 1) })
+                    SettingsRowValue(text: value).counter().textAlign(.trailing).frame(minWidth: 46).id("interface_scale_value")
+                }.padding(leading: rowInset * 3, trailing: rowInset, bottom: 10).fillWidth()
+            }.fillWidth().margin(h: pageInset)
+        } else if sec.id == "text" {
+            CardStack(clip: false) {
+                SettingsSectionRowFrame {
+                    SettingsSectionIcon(image: "font", name: "symbol:textformat:16:gray", iconSize: 20)
+                    SettingsSectionRowTitle(title: l10n("Appearance.Settings.Font"), color: "text")
+                    Spacer()
+                    if data.ready { RowValue(text: fontTitle(data.fontFamily)) } else { ShimmerBlock(radius: 6).frame(width: 54, height: 13) }
+                    RowNext()
+                }.tapOnPress().onTap { if data.ready { emit("select", "theme_font_family") } }.disabled(!data.ready).id("theme_font_family")
+                    .accessibility(l10n("Appearance.Settings.Font"), role: "button", value: data.ready ? fontTitle(data.fontFamily) : "")
+                HStack(spacing: 0) {
+                    StepControl(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), markers: [11, 15], variant: .accessible).frame(height: 22).fillWidth().grow()
+                        .onChange { emit("select", "theme_text_size", newValue) }.id("theme_text_size")
+                        .accessibility(l10n("AppearanceSettings.TextSize.Header"), role: "slider", value: str(fontSizes()[sizeIndex()]))
+                }.padding(leading: rowInset, trailing: rowInset, bottom: 10).fillWidth()
+            }.fillWidth().margin(h: pageInset)
+        } else {
+            let dockHeight = 70 + ceil(count(data.dock) / 4) * 70
+            Card(trailing: 0) {
+                ZStack {
+                    Wallpaper()
+                    DockIconPanel(width: 280, height: dockHeight - 40) {
+                        for d in map(data.dock, (d, i) => dockIcon(d, i)) key d.id {
+                            AppIconTile(image: d.image, selected: d.selected, locked: d.locked, loading: d.loading).id("dock." + d.id).disabled(d.loading).onTap { if d.locked { navigate.premium("settings") } else if !d.selected { themes.dockIcon(d.id) } }.accessibility(d.label, role: "button", value: d.selected).margin(leading: d.x, top: d.y)
+                        }
+                    }
+                }.frame(height: dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock_icon")
+            }
         }
     }
 }

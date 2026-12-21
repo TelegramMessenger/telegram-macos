@@ -1,0 +1,84 @@
+import "./peer.info.header-palette.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+
+state width = 0
+state height = 0
+state colors = []
+state stops = []
+state sample = nil
+state result = nil
+state tone = nil
+state light = ["active": false, "night": 0]
+state decor = ["pattern": false, "opacity": 0]
+state dimming = 0
+
+let black = [0, 0, 0, 1]
+let white = [1, 1, 1, 1]
+func linearChannel(v) = v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+func luminance(c) = 0.2126 * linearChannel(c[0]) + 0.7152 * linearChannel(c[1]) + 0.0722 * linearChannel(c[2])
+func overlayChannel(v, source, amount) {
+    let blend = v < 0.5 ? 2 * v * source : 1 - 2 * (1 - v) * (1 - source)
+    return v + (blend - v) * amount
+}
+func overlay(c, source, amount) = [overlayChannel(c[0], source, amount), overlayChannel(c[1], source, amount), overlayChannel(c[2], source, amount), 1]
+func cardMix(c, ink, amount) = headerLerp([c[0], c[1], c[2], 1], ink, amount)
+func materialBlend(from, to, fraction) = ["from": from, "to": to, "fraction": fraction]
+func cardTone(edge) {
+    let light = luminance(edge)
+    let l = light > 0.008856 ? 116 * pow(light, 1 / 3.0) - 16 : 903.3 * light
+    let x = clamp((l - 52) / 14, 0, 1)
+    return l < 26 ? ["lift": 0.06, "shade": 0] : ["lift": 0, "shade": 0.06 + 0.048 * x * x * (3 - 2 * x)]
+}
+func cardFill(c, tone) = tone.lift > 0 ? cardMix(c, white, tone.lift) : cardMix(overlay(c, 0, 0.12), black, tone.shade)
+func readable(c, light) = (luminance(c) + 0.05) / (light + 0.05) >= 3.5
+func cardPalette(edge) {
+    let fill = cardFill(edge, cardTone(edge))
+    let light = luminance(fill)
+    let soft = overlay(overlay(fill, 1, 1), 1, 0.5)
+    let label = reduce(range(35), soft, (current, i) =>
+        headerHSB(current)[1] <= 0.3 && readable(current, light) ? current : cardMix(soft, white, (i + 1) * 0.02))
+    let darkInk = light > 0.179
+    return ["fill": fill, "label": label, "separator": [1, 1, 1, 0.15], "highlight": materialBlend(fill, white, 0.10),
+            "text": darkInk ? black : white, "accent": darkInk ? cardMix(fill, black, 0.84) : (readable(label, light) ? label : white)]
+}
+
+on card(edge) { result = cardPalette(edge) }
+on cover(colored, editing) {
+    decor = ["pattern": colored && !editing, "opacity": colored ? 1 : 0]
+}
+on music(amount, available) {
+    let night = amount > 0.001 && decor.pattern && available ? amount : 0
+    let change = abs(light.night - night) >= 0.01 || (night == 0 && light.night != 0)
+    let active = night > 0
+    if change { dimming = night * 0.5 }
+    light = ["active": active, "night": change ? night : light.night, "amount": night,
+             "updateCover": active != light.active, "updateCards": change]
+}
+on sampleCard(y) {
+    let base = tone == nil ? nil : headerSampleStops(stops, y)
+    sample = base == nil ? nil : dimming > 0 ? materialBlend(base, black, dimming) : cardFill(base, tone)
+}
+on cardMaterial(color) {
+    sample = cardFill(color, tone)
+}
+on sampleLight(y) {
+    sample = count(stops) == 3 ? materialBlend(headerSampleStops(stops, y), white, 0.3) : white
+}
+
+on gradient(raw) {
+    stops = count(raw) == 0 ? [] : headerGradientStops(raw)
+    colors = map(stops, c => headerHex(c))
+    tone = count(stops) == 3 ? cardTone(stops[2]) : nil
+}
+on sampleColor(y) {
+    sample = count(stops) == 3 ? headerSampleStops(stops, y) : nil
+}
+
+if count(colors) == 3 {
+    ProfileBackdrop(colors: colors, width: width, height: max(437, height)).id("profile-gradient")
+}

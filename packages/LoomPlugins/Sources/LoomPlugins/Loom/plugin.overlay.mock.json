@@ -1,0 +1,5 @@
+{
+  "width": 380, "height": 110,
+  "state": {"draggable": true},
+  "scenarios": {"composer": {"state": {"draggable": false}}}
+}

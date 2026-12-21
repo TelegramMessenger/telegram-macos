@@ -1,0 +1,202 @@
+test "groups a gift value of 1234" {
+    set(model: ["purpose": "unavailableGift", "txId": "", "stock": ["price": 1234]])
+    handle("change", args: ["model"])
+    expect(count(state("tx").rows) == 1)
+    expect(state("tx").rows[0].id == "value")
+    expect(state("tx").rows[0].right == "1,234")
+    expect(state("tx").rows[0].rightSpans == [["text": "1,234"]])
+}
+
+test "groups a gift value of 987654321" {
+    set(model: ["purpose": "unavailableGift", "txId": "", "stock": ["price": 987654321]])
+    handle("change", args: ["model"])
+    expect(count(state("tx").rows) == 1)
+    expect(state("tx").rows[0].id == "value")
+    expect(state("tx").rows[0].right == "987,654,321")
+    expect(state("tx").rows[0].rightSpans == [["text": "987,654,321"]])
+}
+
+test "groups a gift value of -1234" {
+    set(model: ["purpose": "unavailableGift", "txId": "", "stock": ["price": -1234]])
+    handle("change", args: ["model"])
+    expect(count(state("tx").rows) == 1)
+    expect(state("tx").rows[0].id == "value")
+    expect(state("tx").rows[0].right == "-1,234")
+    expect(state("tx").rows[0].rightSpans == [["text": "-1,234"]])
+}
+
+test "groups a gift value of 9007199254740993" {
+    set(model: ["purpose": "unavailableGift", "txId": "", "stock": ["price": parseInt("9007199254740993")]])
+    handle("change", args: ["model"])
+    expect(count(state("tx").rows) == 1)
+    expect(state("tx").rows[0].id == "value")
+    expect(state("tx").rows[0].right == "9,007,199,254,740,992")
+    expect(state("tx").rows[0].rightSpans == [["text": "9,007,199,254,740,992"]])
+}
+
+test "groups a gift value of 9223372036854775807" {
+    set(model: ["purpose": "unavailableGift", "txId": "", "stock": ["price": parseInt("9223372036854775807")]])
+    handle("change", args: ["model"])
+    expect(count(state("tx").rows) == 1)
+    expect(state("tx").rows[0].id == "value")
+    expect(state("tx").rows[0].right == "9,223,372,036,854,775,807")
+    expect(state("tx").rows[0].rightSpans == [["text": "9,223,372,036,854,775,807"]])
+}
+
+test "groups a gift value of -9223372036854775808" {
+    set(model: ["purpose": "unavailableGift", "txId": "", "stock": ["price": parseInt("-9223372036854775808")]])
+    handle("change", args: ["model"])
+    expect(count(state("tx").rows) == 1)
+    expect(state("tx").rows[0].id == "value")
+    expect(state("tx").rows[0].right == "-9,223,372,036,854,775,808")
+    expect(state("tx").rows[0].rightSpans == [["text": "-9,223,372,036,854,775,808"]])
+}
+
+test "groups the localized broadcast message count" {
+    set(model: ["purpose": "payment", "txId": "", "broadcastCount": 1234])
+    handle("change", args: ["model"])
+    expect(state("tx").descSpans[0].text == "1,234 Messages")
+}
+
+test "A pending upgrade cannot start another lookup" {
+    scenario("pending")
+    handle("action")
+    expectCall("gifts.previewUpgrade", count: 0)
+}
+
+test "a link to a deleted message says it doesn't exist" {
+    handle("messageNotExist")
+    expectCall("ui.toast", args: ["Message doesn't exist"])
+}
+
+test "the date row formats the transaction time in the document" {
+    scenario("dated")
+    set(model: ["purpose": "unavailableGift", "txId": "", "stock": ["price": 5, "firstSale": 1765800000, "lastSale": 1765900000]])
+    handle("change", args: ["model"])
+    expect(count(state("tx").rows) == 3)
+    expect(state("tx").rows[0].id == "firstSale" && state("tx").rows[0].left == "First Sale" && state("tx").rows[0].right == "Dec 15, 2025 at 12:00 PM")
+    expect(state("tx").rows[1].id == "lastSale" && state("tx").rows[1].left == "Last Sale" && state("tx").rows[1].right == "Dec 15, 2025 at 12:00 PM")
+    expect(state("tx").rows[2].id == "value" && state("tx").rows[2].left == "Value" && state("tx").rows[2].right == "5")
+}
+
+test "a failed outgoing TON transfer appends its status to the date" {
+    scenario("dated")
+    set(model: ["purpose": "payment", "txId": "", "isTon": true, "value": -5, "failed": true, "date": 1765800000, "giveawayId": 1])
+    handle("change", args: ["model"])
+    expect(count(state("tx").rows) == 3)
+    expect(state("tx").rows[0].id == "giveawayGift" && state("tx").rows[0].left == "Gift" && state("tx").rows[0].right == "-5 Stars")
+    expect(state("tx").rows[1].id == "giveawayReason" && state("tx").rows[1].left == "Reason" && state("tx").rows[1].right == "Giveaway")
+    expect(state("tx").rows[2].id == "date" && state("tx").rows[2].left == "Date" && state("tx").rows[2].right == "Dec 15, 2025 at 12:00 PM — Not Completed")
+}
+
+test "the table gives every row the widest label's column and two-line rows 16 pt more" {
+    scenario("dated")
+    set(model: ["purpose": "unavailableGift", "txId": "", "stock": ["price": 5, "firstSale": 1765800000, "lastSale": 1765900000]])
+    handle("change", args: ["model"])
+    expect(state("tx").tableWidth == 300 || state("tx").tableWidth == 340)
+    expect(state("tx").tableLeftWidth == max(max(state("tx").rows[0].leftCaption.width, state("tx").rows[1].leftCaption.width), state("tx").rows[2].leftCaption.width) + 20)
+    expect(state("tx").rows[0].height == 40 && state("tx").rows[1].height == 40 && state("tx").rows[2].height == 40)
+    expect(state("tx").rows[0].leftCaption.height == 16)
+    expect(state("tx").rows[2].rightWidth == state("tx").tableWidth - state("tx").tableLeftWidth - 20 - 25)
+    expect(state("tx").rows[0].leftCaption.spans == [["text": "First Sale"]])
+}
+
+test "a rarity badge takes its colour and stays beside a short value" {
+    set(model: ["purpose": "starGift", "txId": "", "gift": ["unique": ["issued": 1, "total": 2, "attributes": [["index": 0, "kind": "model", "name": "Cat", "rarity": "epic"], ["index": 1, "kind": "backdrop", "name": "Sky", "rarity": 25]]]]])
+    handle("change", args: ["model"])
+    expect(state("tx").rows[1].badgeColor == "#af52deff")
+    expect(state("tx").rows[1].badgeCaption.spans == [["text": state("tx").rows[1].badgeText, "size": 11, "color": "#af52deff"]])
+    expect(state("tx").rows[1].badgeWrapped == false)
+    expect(state("tx").rows[1].height == 40)
+    expect(state("tx").rows[2].badgeText == "2.5%")
+    expect(state("tx").rows[2].badgeColor == "accent")
+}
+
+test "a long value pushes its badge under it and the row grows by the badge" {
+    set(model: ["purpose": "starGift", "txId": "", "gift": ["unique": ["issued": 1, "total": 2, "attributes": [["index": 0, "kind": "model", "name": "An extraordinarily long model name that wraps", "rarity": "rare"]]]]])
+    handle("change", args: ["model"])
+    expect(state("tx").rows[1].badgeWrapped == true)
+    expect(state("tx").rows[1].rightWidth == state("tx").tableWidth - state("tx").tableLeftWidth - 20)
+    expect(state("tx").rows[1].height == 16 + 8 + state("tx").rows[1].rightHeight + 5 + state("tx").rows[1].badgeCaption.height + 4)
+}
+
+test "the gift comment becomes spans from its entities" {
+    set(model: ["purpose": "starGift", "txId": "", "gift": ["text": "hi bold 🙂", "entities": [["type": "bold", "offset": 3, "length": 4], ["type": "customEmoji", "offset": 8, "length": 2, "fileId": "42"]]]])
+    handle("change", args: ["model"])
+    expect(last(state("tx").rows).id == "comment")
+    expect(last(state("tx").rows).rightSpans == [["text": "hi "], ["text": "bold", "weight": "bold"], ["text": " "], ["text": "🙂", "emoji": "42"]])
+    expect(last(state("tx").rows).rightA11y == "hi bold 🙂")
+}
+
+test "the affiliate reason reads its markdown link in the document" {
+    set(model: ["purpose": "payment", "txId": "", "commission": 200, "peer": ["id": "5", "compact": "Bot", "internalId": "5"], "value": 10])
+    handle("change", args: ["model"])
+    expect(state("tx").rows[0].id == "affiliate")
+    expect(state("tx").rows[0].rightSpans == [["text": "Affiliate Program", "weight": "medium", "color": "accent", "link": "affiliate"]])
+}
+
+test "an outgoing gift description inserts the name as plain text" {
+    set(model: ["purpose": "starGift", "txId": "", "value": -10, "transactionPeer": ["id": "9", "name": "**Ann** [x](y)"], "gift": ["convertStars": 5, "saved": true]])
+    handle("change", args: ["model"])
+    expect(indexOf(state("tx").descSpans[0].text, "**Ann** [x](y) ") == 0)
+    expect(state("tx").descSpans[0].weight == nil)
+    expect(last(state("tx").descSpans).link == "stars")
+    expect(last(state("tx").descSpans).color == "accent")
+}
+
+test "the message fee description sets the share in medium" {
+    set(model: ["purpose": "payment", "txId": "", "messageCount": 3, "commission": 200])
+    handle("change", args: ["model"])
+    expect(state("tx").descSpans[1] == ["text": "80%", "weight": "medium"])
+    expect(last(state("tx").descSpans).link == "changeFee")
+}
+
+test "the header writes whole Stars without a fraction and TON cut to two digits" {
+    expect(transactionAmountText(["isTon": false, "total": 100]) == "100")
+    expect(transactionAmountText(["isTon": false, "total": -120]) == "-120")
+    expect(transactionAmountText(["isTon": false, "total": -0.5]) == "-0.5")
+    expect(transactionAmountText(["isTon": true, "total": -1500000000]) == "1.5")
+    expect(transactionTonText(["value": -1234567890123]) == "-1,234.56")
+    expect(transactionTonText(["value": 5000]) == "0")
+}
+
+test "the description reads Markdown in the document: medium bold for the fee, accent links, a literal peer name and a grey suffix" {
+    expect(describedText("You receive **80%** of it. [Change Fee >](changeFee)", "", "medium", nil) == ["spans": [["text": "You receive "], ["weight": "medium", "text": "80%"], ["text": " of it. "], ["color": "accent", "link": "changeFee", "text": "Change Fee >"]], "speech": "You receive 80% of it. Change Fee >"])
+    expect(describedText("{transaction-peer-name} kept it. [More >](stars)", "A **b** [c](d)", "semibold", "Only you.") == ["spans": [["text": "A **b** [c](d) kept it. "], ["color": "accent", "link": "stars", "text": "More >"], ["text": "\n\n"], ["text": "Only you.", "color": "secondary"]], "speech": "A **b** [c](d) kept it. More >\n\nOnly you."])
+}
+
+test "Stars link opens the shared promo" {
+    handle("descLink", args: ["stars"])
+    expectCall("ui.modal", args: ["stars.promo", [:], ""], count: 1)
+}
+
+test "copying and sharing a collectible use the account link prefix" {
+    set(model: ["purpose": "unavailableGift", "txId": "", "linkPrefix": "https://example.test/", "uniqueTitle": "Ann’s Gift", "uniqueNumber": 10003])
+    handle("change", args: ["model"])
+    handle("actionPicked", args: ["shareNft"])
+    expectCall("ui.share", args: ["https://example.test/nft/AnnsGift-10003"])
+    handle("actionPicked", args: ["copyNft"])
+    expectCall("ui.copy", args: ["https://example.test/nft/AnnsGift-10003", "Copied to Clipboard"])
+}
+
+test "a transaction without a collectible has no link to share" {
+    set(model: ["purpose": "payment", "txId": "", "linkPrefix": "https://example.test/"])
+    handle("change", args: ["model"])
+    handle("actionPicked", args: ["shareNft"])
+    expectCall("ui.share", count: 0)
+}
+
+test "the gift conversion window follows the account setting" {
+    set(convertPeriod: 900)
+    expect(convertDeadline(["hasReference": true, "date": 1, "gift": ["convertStars": 1]]) == 901)
+    set(convertPeriod: -1)
+    expect(convertDeadline(["hasReference": true, "date": 1, "gift": ["convertStars": 1]]) == 1)
+    set(convertPeriod: nil)
+    expect(convertDeadline(["hasReference": true, "date": 1, "gift": ["convertStars": 1]]) == 7776001)
+}
+
+test "a gift badge opens the recipient catalog with its full peer id" {
+    handle("badge", args: ["sendGift", "9007199254740993"])
+    expectCall("ui.modal", args: ["stars.gifting", ["recipient": "9007199254740993"], ""])
+    expectCall("ui.done", count: 1)
+}

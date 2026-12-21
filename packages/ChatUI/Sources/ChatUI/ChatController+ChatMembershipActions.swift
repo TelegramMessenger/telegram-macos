@@ -1,11 +1,10 @@
-import Cocoa
-import TGUIKit
-import TelegramCore
+import ChatCore
+import LoomAppKit
 import Postbox
 import SwiftSignalKit
-import AlertsUI
 import LockdownDialogs
 import InputDataUI
+import LoomCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -15,29 +14,19 @@ extension ChatController {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: PeerId = self.chatInteraction.peerId
-        chatInteraction.showDeleterSetup = { [weak self] control in
-            guard let strongSelf = self else {
-                return
+        chatInteraction.showDeleterSetup = { [weak self] in
+            guard let self, let peer = self.chatInteraction.peer else { return nil }
+            let seconds = self.chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue
+            let plan = ChatMembershipPresentation.plan([
+                "kind": .string("deleteTimer"), "canSet": .bool(peer.canManageDestructTimer),
+                "seconds": seconds.map { .int(Int($0)) } ?? .null
+            ])
+            if plan?["action"]?.asString == "tooltip" { return plan?["text"]?.asString }
+            if plan?["action"]?.asString == "settings", let modal = LoomScreens.modal("settings.chatautodelete", context: context, state: ["onlyDelete": .bool(true), "peerId": .string(String(peer.id.toInt64()))]) {
+                modal.screen.titleText = plan?["title"]?.asString
+                LoomScreens.present(modal, for: context.window)
             }
-            if let peer = strongSelf.chatInteraction.peer {
-                if !peer.canManageDestructTimer {
-                    if let timeout = strongSelf.chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue {
-                        switch timeout {
-                        case .secondsInDay:
-                            tooltip(for: control, text: L.chat.inputAutoDelete1Day)
-                        case .secondsInWeek:
-                            tooltip(for: control, text: L.chat.inputAutoDelete7Days)
-                        default:
-                            break
-                        }
-                    }
-                } else {
-                    if let modal = LoomScreens.modal("settings.chatautodelete", context: context, state: ["onlyDelete": .bool(true)], native: ["peer": peer]) as? LoomModalController {
-                        modal.screen.titleText = L.autoremoveMessages.titleDeleteOnly
-                        showModal(with: modal, for: context.window)
-                    }
-                }
-            }
+            return nil
         }
 
         chatInteraction.toggleNotifications = { [weak self] isMuted in
@@ -47,56 +36,23 @@ extension ChatController {
             let peerId = self.chatInteraction.presentation.peer?.associatedPeerId ?? self.chatLocation.peerId
             if isMuted == nil || isMuted == true {
                 _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: self.chatLocation.threadId).start()
-            } else {
-                var options:[ModalOptionSet] = []
-                
-                options.append(ModalOptionSet(title: L.chatList.mute1Hour, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.mute4Hours, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.mute8Hours, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.mute1Day, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.mute3Days, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.muteForever, selected: true, editable: true))
-                
-                let intervals:[Int32] = [60 * 60, 60 * 60 * 4, 60 * 60 * 8, 60 * 60 * 24, 60 * 60 * 24 * 3, Int32.max]
-                
-                showModal(with: ModalOptionSetController(context: context, options: options, selectOne: true, actionText: (L.chat.inputMute, theme.colors.accent), title: L.peerInfo.notifications, result: { [weak self] result in
-                    
-                    for (i, option) in result.enumerated() {
-                        inner: switch option {
-                        case .selected:
-                            _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: self?.chatLocation.threadId, muteInterval: intervals[i]).start()
-                            break
-                        default:
-                            break inner
-                        }
-                    }
-                    
-                }), for: context.window)
+            } else if let environment = InputDataUIHooks.shared.loomEnvironment(theme) {
+                LoomScreens.present("chat.notifications.mute", environment: environment, account: context, for: context.window, native: ["presentation": theme], onResult: { [weak self] result in
+                    guard let seconds = result.asInt, let interval = Int32(exactly: seconds) else { return }
+                    _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: self?.chatLocation.threadId, muteInterval: interval).start()
+                })
             }
         }
 
         chatInteraction.removeAndCloseChat = { [weak self] in
+            let progress = LoomSpinnerBinding.current
             if let strongSelf = self, let window = strongSelf.window {
                 confirmLockdownDestructiveAction(for: window, scope: .extended, title: L.confirm.delete, information: strongSelf.chatInteraction.peer?.compactDisplayTitle ?? L.confirm.delete, action: L.confirm.delete) { [weak strongSelf] confirmed in
                     guard confirmed, let strongSelf else { return }
-                    _ = showModalProgress(signal: context.engine.peers.removePeerChat(peerId: strongSelf.chatInteraction.peerId, reportChatSpam: false), for: window).start(next: { [weak strongSelf] in
+                    _ = withLoomSpinner(context.engine.peers.removePeerChat(peerId: strongSelf.chatInteraction.peerId, reportChatSpam: false), progress: progress, window: window).start(next: { [weak strongSelf] in
                         strongSelf?.navigationController?.close()
                     })
                 }
-            }
-        }
-
-        chatInteraction.removeChatInteractively = { [weak self] in
-            if let strongSelf = self {
-                let signal = ChatUIHooks.shared.removeChatInteractively(context, strongSelf.chatInteraction.peerId, strongSelf.chatInteraction.peer?.id) |> filter {$0} |> mapToSignal { _ -> Signal<ChatLocation?, NoError> in
-                    return context.globalPeerHandler.get() |> take(1)
-                   } |> deliverOnMainQueue
-                
-                strongSelf.deleteChatDisposable.set(signal.start(next: { [weak strongSelf] location in
-                    if location == strongSelf?.chatInteraction.chatLocation {
-                        strongSelf?.context.bindings.rootNavigation().close()
-                    }
-                }))
             }
         }
 
@@ -111,49 +67,32 @@ extension ChatController {
         }
 
         chatInteraction.joinGroupCall = { [weak self] activeCall, joinHash in
-            let groupCall = self?.chatInteraction.presentation.groupCall
-            var currentActiveCall = groupCall?.activeCall
-            var activeCall: CachedChannelData.ActiveCall? = activeCall
-            if currentActiveCall == nil {
-                activeCall = nil
-            }
-            if activeCall != currentActiveCall {
-                currentActiveCall = activeCall
-            } 
-            if let activeCall = currentActiveCall {
-                let join:(PeerId, Date?, Bool)->Void = { joinAs, _, _ in
-                    _ = ChatUIHooks.shared.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, groupCall?.data?.info, joinHash, nil).start(next: { result in
-                        switch result {
-                        case let .samePeer(callContext):
-                            ChatNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
-                            if let joinHash = joinHash {
-                                callContext.call.joinAsSpeakerIfNeeded(joinHash)
-                            }
-                        case let .success(callContext):
-                            ChatNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
-                        default:
-                            alert(for: context.window, info: L.error.anError)
-                        }
-                    })
-                }
-                if groupCall?.data?.info?.isStream == true {
+            guard let self else { return }
+            let groupCall = self.chatInteraction.presentation.groupCall
+            let currentCall = groupCall?.activeCall == nil ? nil : activeCall
+            let joinPeer = groupCall?.callJoinPeerId
+            let plan = ChatMembershipPresentation.plan([
+                "kind": .string("groupCall"), "active": .bool(currentCall != nil),
+                "stream": .bool(groupCall?.data?.info?.isStream == true), "hasIdentity": .bool(joinPeer != nil),
+                "canStart": .bool(self.chatInteraction.peer?.groupAccess.canMakeVoiceChat == true)
+            ])
+            if let currentCall {
+                let join = self.groupCallJoiner(currentCall, peerId: peerId, info: groupCall?.data?.info, joinHash: joinHash)
+                switch plan?["action"]?.asString {
+                case "joinSelf":
                     join(context.account.peerId, nil, false)
-                } else if let callJoinPeerId = groupCall?.callJoinPeerId {
-                    join(callJoinPeerId, nil, false)
-                } else {
+                case "joinAs":
+                    if let joinPeer { join(joinPeer, nil, false) }
+                case "pickIdentity":
                     ChatNavigationHooks.shared.selectGroupCallJoiner(context, peerId, join)
+                default:
+                    break
                 }
-            } else if let peer = self?.chatInteraction.peer {
-                if peer.groupAccess.canMakeVoiceChat {
-                    verifyAlert_button(for: context.window, information: L.voiceChat.chatStartNew, ok: L.voiceChat.chatStartNewOK, successHandler: { _ in
-                        ChatUIHooks.shared.createVoiceChat(context, peerId)
-                    })
+            } else if plan?["action"] == .string("start"), let spec = plan?["spec"] {
+                LoomAsk.present(for: context.window, spec: spec, appName: appName, images: nil) { answer in
+                    guard case let .record(result) = answer, result["ok"] == .bool(true) else { return }
+                    ChatUIHooks.shared.createVoiceChat(context, peerId, false)
                 }
-            }
-        }
-
-        chatInteraction.returnGroup = { [weak self] in
-            if let strongSelf = self, let _ = strongSelf.window {
             }
         }
 
@@ -162,19 +101,23 @@ extension ChatController {
         }
 
         chatInteraction.openBank = { card in
-            _ = showModalProgress(signal: context.engine.payments.getBankCardInfo(cardNumber: card), for: context.window).start(next: { info in
+            _ = withLoomSpinner(context.engine.payments.getBankCardInfo(cardNumber: card), progress: LoomSpinnerBinding.current, window: context.window).start(next: { info in
                 if let info = info {
-                    
-                    let values: [ValuesSelectorValue<String>] = info.urls.map {
-                        return ValuesSelectorValue(localized: $0.title, value: $0.url)
+                    LoomScreens.present("input.values", context: context, state: ["promptTitle": .record(["text": .string(info.title)]), "values": .list(info.urls.map { .record(["title": .string($0.title)]) })]) {
+                        if let i = $0.asInt, info.urls.indices.contains(i) { LinkHooks.shared.openExternalLink(info.urls[i].url, false) }
                     }
-                    
-                    if let modal = ValuesSelectorModalController(values: values, selected: nil, title: info.title, onComplete: { selected in
-                        LinkHooks.shared.openExternalLink(selected.value, false)
-                    }) { showModal(with: modal, for: context.window) }
-                 
                 }
             })
         }
+    }
+}
+
+
+private enum ChatMembershipPresentation {
+    private static let document = ChatPresentationDocument("chat.membership.presentation", bundle: .module)
+
+    static func plan(_ facts: [String: Value]) -> LoomRecord? {
+        guard case let .record(plan)? = document.format(.record(facts)) else { return nil }
+        return plan
     }
 }

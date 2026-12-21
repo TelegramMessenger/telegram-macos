@@ -5,17 +5,26 @@ meta ready = "subscription"
 meta width = 340
 meta analytics = "stars.subscription"
 
-import stars
-import ui
+import app
+import dates from "telegram:dates"
 import navigate
+import stars
+import text
+import time
+import ui
 
-state subscription = nil from stars.subscription()
+state subscriptionId = ""
+state subscription = nil from stars.subscription(subscriptionId)
+state now = 0 from time.now(60000)
+state locale = nil from app.locale()
 state button = ["enabled": false]
 state finished = false
-state heroImage = ""
-state heroPhoto = false
 
-func action(s) = s.status == "active" ? (s.bot ? "Star.SubScreen.Action.Bot" : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Open")) : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Renew")
+func isBot(s) = s.peer.kind == "bot"
+func peerName(s) = s.peer.deleted ? l10n("Peer.DeletedUser") : s.peer.title
+func heroImage(s) = s.photo ?? (s.peer.avatar == "" ? "" : s.peer.avatar + ":letters:20")
+
+func action(s) = s.status == "active" ? (isBot(s) ? "Star.SubScreen.Action.Bot" : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Open")) : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Renew")
 
 func subscriptionAmount(s) {
     let amount = s.amountNanos == 0 ? s.amount : (s.amount * 1000000000.0 + s.amountNanos) / 1000000000.0
@@ -24,14 +33,15 @@ func subscriptionAmount(s) {
 
 on change(name) {
     if name == "subscription" && subscription != nil {
-        button = ["title": action(subscription), "enabled": subscription.status != "expired" || (subscription.inviteHash ?? "") != ""]
+        let renewable = subscription.status != "expired" || (subscription.inviteHash ?? "") != ""
+        button = ["title": action(subscription), "enabled": renewable, "hidden": !renewable, "collapsed": !renewable]
     }
 }
 
 on openPeer() {
     if !finished {
         finished = true
-        stars.openSubscriptionChat()
+        navigate.chat(subscription.peer.id)
         ui.done()
     }
 }
@@ -39,7 +49,7 @@ on openPeer() {
 on cancel() {
     if !finished && subscription.status == "active" && !subscription.refulfil {
         finished = true
-        stars.setSubscriptionCancelled(true)
+        stars.setSubscriptionCancelled(subscription.id, true)
         ui.toast(l10n("Star.SubScreen.Cancelled.Alert"))
         ui.done()
     }
@@ -49,16 +59,16 @@ on primary() {
     if button.enabled && !finished {
         if subscription.status == "expired" {
             finished = true
-            stars.renewSubscription()
+            navigate.invite(subscription.inviteHash)
             ui.done()
         } else {
             finished = true
             if subscription.refulfil {
-                stars.fulfilSubscription()
+                stars.fulfilSubscription(subscription.id)
             } else if subscription.status == "cancelled" {
-                stars.setSubscriptionCancelled(false)
+                stars.setSubscriptionCancelled(subscription.id, false)
             }
-            stars.openSubscriptionChat()
+            navigate.chat(subscription.peer.id)
             ui.closeModals(true)
         }
     }
@@ -67,95 +77,66 @@ on primary() {
 on link(url) { navigate.link(url) }
 
 component SubscriptionNote(text, color = "listGray") {
-    Text(text).font(size: 13).color(color).textAlign(.center).padding(h: 34, v: 15)
+    TintedLabel(text: text, font: 13, ink: color).textAlign(.center).padding(h: 34, v: 15)
+}
+
+func subscriptionLabelWidth(width) = max(1, width / 1.5 - 40)
+func subscriptionLabelColumn(labels) = reduce(labels, 0, (largest, label) => max(largest, label.width ?? 0)) + 20
+func subscriptionValueWidth(width, column, peer) = max(1, width - 40 - column - 20 - (peer ? 25 : 0))
+func subscriptionRowHeight(label, value) = (label.height ?? 0) + 8 + (value.height ?? 0)
+
+func measured(spans, width, lines) {
+    let size = text.measure(spans, 13, width, lines)
+    return ["width": size[0], "height": size[1]]
 }
 
 component SubscriptionDetails(s, width = 340) {
-    let peerLabel = l10n(s.bot ? "Star.SubScreen.Row.SubBot" : "Star.SubScreen.Row.Sub")
-    let peer = [["id": "peer", "label": peerLabel, "value": s.peerTitle, "layoutRevision": s.layoutRevision]]
+    let peerLabel = l10n(isBot(s) ? "Star.SubScreen.Row.SubBot" : "Star.SubScreen.Row.Sub")
+    let peer = [["id": "peer", "label": peerLabel, "value": peerName(s)]]
     let product = s.title == nil ? [] : [["id": "product", "label": l10n("Star.SubScreen.Row.Sub"), "value": s.title]]
-    let dates = [
-        ["id": "subscribed", "label": l10n("Star.SubScreen.Row.Subd"), "value": stars.subscriptionDate(s.date, false)],
-        ["id": "renews", "label": l10n("Star.SubScreen.Row.Renew"), "value": stars.subscriptionDate(s.renewDate, false)]
+    let dateRows = [
+        ["id": "subscribed", "label": l10n("Star.SubScreen.Row.Subd"), "value": dates.fullDate(s.date)],
+        ["id": "renews", "label": l10n("Star.SubScreen.Row.Renew"), "value": dates.fullDate(s.renewDate)]
     ]
-    let rows = peer + product + dates
-    let table = stars.subscriptionTable(rows, width)
+    let rows = peer + product + dateRows
+    let labelWidth = subscriptionLabelWidth(width)
+    let labels = map(rows, row => measured([["text": row.label ?? ""]], labelWidth, nil))
+    let column = subscriptionLabelColumn(labels)
+    let values = map(rows, row => measured([row.id == "peer" ? ["text": row.value ?? "", "weight": "medium"] : ["text": row.value ?? ""]],
+        subscriptionValueWidth(width, column, row.id == "peer"), row.id == "peer" ? 1 : nil))
+    let heights = map(range(count(rows)), index => subscriptionRowHeight(labels[index], values[index]))
     VStack(spacing: 0) {
-        VStack(spacing: 0, alignment: .leading) {
-            for metrics, index in table.rows key rows[index].id {
-                let row = rows[index]
-                let height = metrics.labelHeight + 8 + metrics.valueHeight
-                ZStack(alignment: .topLeading) {
-                    Rect().fill(color(.separator, opacity: 0.3)).frame(width: table.column).fillHeight().border(.separator, trailing: 1)
-                    HStack(spacing: 0) {
-                        HStack(spacing: 0) {
-                            if metrics.labelSpans != nil {
-                                Text(spans: metrics.labelSpans)
-                            } else {
-                                Text(row.label)
-                            }
-                            Spacer()
-                        }.padding(h: 10).frame(width: table.column)
-                        if row.id == "peer" {
-                            Image(s.avatar).frame(width: 20, height: 20).margin(leading: 10, trailing: 5).accessibility(role: "none")
-                            if metrics.valueSpans != nil {
-                                Text(spans: metrics.valueSpans).font(size: 13, weight: .medium).color(.accentIcon).lineLimit(1)
-                                    .id("peer").accessibility(role: "link").pressOpacity(1).onTap { emit("openPeer") }
-                            } else {
-                                Text(row.value).font(size: 13, weight: .medium).color(.accentIcon).lineLimit(1)
-                                    .id("peer").accessibility(role: "link").pressOpacity(1).onTap { emit("openPeer") }
-                            }
-                        } else if metrics.valueSpans != nil {
-                            Text(spans: metrics.valueSpans).margin(leading: 10)
-                        } else {
-                            Text(row.value).margin(leading: 10)
-                        }
-                    }.justify(.start).pixelCenter("round").frame(height: height).padding(trailing: 10).fillWidth()
-                }.frame(height: height).fillWidth()
-                    .border(.separator, bottom: index + 1 < count(rows) ? 1 : 0)
-            }
-        }.font(size: 13).background(.card).cornerRadius(20, curve: "continuous").clip().border(.separator, 1).fillWidth()
+        StarsSubscriptionTable(rows: rows, labels: labels, values: values, heights: heights, column: column, avatar: s.peer.avatar)
     }.padding(h: pageInset)
 }
 
 component SubscriptionPrice(amount) {
-    let label = l10n("Star.SubScreen.Price", "#" + amount)
-    let marker = findIndex(range(count(label)), i => substring(label, i, i + 1) == "#")
-    if marker >= 0 {
-        Text {
-            Span(substring(label, 0, marker))
-            Span("🤡").emoji("lottie:star_currency_new:plain")
-            Span("  " + substring(label, marker + 1))
-        }.font(size: 13).color(.listGray).textAlign(.center).padding(h: pageInset).accessibility(role: "none").id("heroPrice")
-    } else {
-        Text(label).font(size: 13).color(.listGray).textAlign(.center).padding(h: pageInset).accessibility(role: "none").id("heroPrice")
-    }
+    StarsSubscriptionPrice(amount: amount)
 }
 
 component SubscriptionHero(s) {
     let amount = subscriptionAmount(s)
     ZStack(alignment: .topLeading) {
-        Media("starSubscription:scene").frame(height: 150).fillWidth().accessibility(role: "none").id("hero-scene")
+        StarsScene(role: "receipt", id: "hero-scene")
         VStack(spacing: 0, alignment: .center) {
             Spacer().frame(height: 20)
-            if heroPhoto {
-                Image(heroImage).contentMode("fill").frame(width: 80, height: 80).cornerRadius(40, curve: "continuous").clip().accessibility(role: "none").id("heroPhoto")
+            if s.photo != nil {
+                StarsSubscriptionHeroPhoto(image: s.photo).id("heroPhoto")
             } else {
                 ZStack(alignment: .bottomTrailing) {
-                    Image(heroImage).frame(width: 80, height: 80).accessibility(role: "none")
-                    Image("icon.avatarStarBadgeLarge").offset(x: 4).accessibility(role: "none")
+                    Picture(name: heroImage(s)).frame(width: 80, height: 80).accessibility(role: "none")
+                    Picture(name: "icon.avatarStarBadgeLarge").offset(x: 4).accessibility(role: "none")
                 }.frame(width: 80, height: 80).id("heroAvatar")
             }
             Spacer().frame(height: 10)
-            Text(l10n("Star.SubScreen.Title")).font(size: 18, weight: .medium).color(.text).textAlign(.center).selectable().padding(h: pageInset)
-                .accessibility(l10n("Star.SubScreen.Title"), role: "staticText", value: s.peerTitle + ", " + l10n("Star.SubScreen.Price", amount)).id("heroTitle")
+            Label(text: l10n("Star.SubScreen.Title"), role: .titleMedium).textAlign(.center).selectable().padding(h: pageInset)
+                .accessibility(l10n("Star.SubScreen.Title"), role: "staticText", value: peerName(s) + ", " + l10n("Star.SubScreen.Price", amount)).id("heroTitle")
             Spacer().frame(height: 5)
             SubscriptionPrice(amount: amount)
             Spacer().frame(height: 2)
         }.fillWidth().aboveNatives().id("hero-content")
         HStack(spacing: 0) {
-            ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
-                .glass(radius: 999)
+            SheetIconButton(image: "icon.glassClose")
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
                 .onTap { ui.done() }
                 .id("dismiss")
@@ -169,13 +150,13 @@ FillScreen(bottom: 10) {
         SubscriptionHero(s: subscription).fillWidth()
         SectionGap().frame(height: 10)
         SubscriptionDetails(s: subscription)
-        Text(l10n("Star.Transaction.Tos")).font(size: 13).color(.listGray).textAlign(.center)
+        Label(text: l10n("Star.Transaction.Tos"), role: .text, tone: .muted).accessibility(role: "").textAlign(.center)
             .markdown().id("terms").onLink { emit("link", url) }.padding(h: 34, v: 15).fillWidth()
         if subscription.status == "active" {
-            SubscriptionNote(text: l10n("Star.SubScreen.Status.Active", stars.subscriptionDate(subscription.renewDate, true))).fillWidth()
+            SubscriptionNote(text: l10n("Star.SubScreen.Status.Active", dates.mediumDate(subscription.renewDate, floor(now), locale == nil ? nil : locale.dates))).fillWidth()
             if !subscription.refulfil {
                 HStack(spacing: 0) {
-                    Text(l10n("Star.SubScreen.Status.Active.Cancel")).font(size: 13, weight: .medium).color(.red)
+                    Label(text: l10n("Star.SubScreen.Status.Active.Cancel"), role: .textMedium, tone: .destructive)
                         .textAlign(.center).id("cancel").accessibility(role: "link").pressOpacity(1).onTap { emit("cancel") }
                 }.justify(.center).pixelCenter("round").padding(h: 34, v: 15).fillWidth()
             }

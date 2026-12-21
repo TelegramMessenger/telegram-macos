@@ -1,0 +1,16 @@
+import ui
+import "./wallet.collectible.menu.items.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+on menu(data) {
+    ui.menu("picked", collectibleMenuItems(data))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

@@ -1,0 +1,11 @@
+export func profileSeparator(position, plain) =
+    position != nil && position != "legacy" && (plain || position == "first" || position == "inner")
+
+export func profileRoundTop(position) = position == "first" || position == "single"
+export func profileRoundBottom(position) = position == "last" || position == "single"
+
+export func profileActionWidth(row, width) {
+    let accessory = row.toggle != nil || row.permissionSwitch != nil ? 52 : row.contextOnly || row.check != nil ? 40 : 0
+    let icon = row.iconWidth == nil ? 0 : row.iconWidth + 20
+    return row.nameWidth ?? max(1, width - accessory - icon)
+}

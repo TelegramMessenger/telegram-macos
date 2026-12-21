@@ -1,4 +1,3 @@
-import Foundation
 import TelegramCore
 
 func chatListFolderSelectionIsLocked(_ data: FilterData, selectsAnotherFolder: Bool, isPremium: Bool, freeLimit: Int) -> Bool {

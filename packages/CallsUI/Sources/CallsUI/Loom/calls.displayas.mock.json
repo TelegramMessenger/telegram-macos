@@ -1,0 +1,34 @@
+{
+    "width": 340,
+    "height": 300,
+    "state": {"selected": "10"},
+    "libraries": {
+        "app.now": {"value": 1700000000},
+        "time.now": {"value": 1699999999},
+        "calls.displayAs": {
+            "value": {
+                "ready": true,
+                "account": {"id": "10", "user": {"firstName": "Alice"}},
+                "peers": [{"id": "20", "title": "News"}]
+            },
+            "publish": [
+                {
+                    "delayMs": 100,
+                    "value": {
+                        "ready": true,
+                        "account": {"id": "10", "user": {"firstName": "Alice"}},
+                        "peers": [{"id": "30", "title": "Sports"}, {"id": "20", "title": "News"}]
+                    }
+                },
+                {
+                    "delayMs": 200,
+                    "value": {
+                        "ready": true,
+                        "account": {"id": "10", "user": {"firstName": "Alice"}},
+                        "peers": []
+                    }
+                }
+            ]
+        }
+    }
+}

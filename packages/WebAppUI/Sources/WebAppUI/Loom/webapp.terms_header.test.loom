@@ -1,0 +1,12 @@
+test "the info link reserves a second line under the title" {
+    handle("measure", args: [["title": "Bot", "markWidth": nil, "info": []], 340])
+    expect(measuredHeight > 80)
+    expect(measuredHeight < 110)
+    handle("measure", args: [["title": "Bot", "markWidth": 14, "info": [["text": "More about this bot", "link": "info"]]], 340])
+    expect(measuredHeight > 110)
+}
+
+test "a status badge leaves space beside a wrapped title" {
+    handle("measure", args: [["title": "A long title for this web app", "markWidth": 22, "info": []], 130])
+    expect(measuredHeight > 110)
+}

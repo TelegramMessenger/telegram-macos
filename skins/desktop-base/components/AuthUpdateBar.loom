@@ -1,0 +1,3 @@
+component AuthUpdateBar(tint) {
+    ZStack { content }.fillWidth().frame(height: 40).glass(radius: 0, tint: tint, interactive: true)
+}

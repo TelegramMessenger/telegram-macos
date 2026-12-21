@@ -1,24 +1,11 @@
-#if canImport(AppKit)
-import AppKit
+import Foundation
+import LoomUI
 import CoreText
 import RichTextEditorCore
 
-/// A transcription of the iOS `richTextPackButtonRow` (itself a pinned copy of the renderer's button
-/// row layout), parameterized by `RichTextButtonMetrics` so it packs with the macOS V2 values.
-///
-/// The STRUCTURE deliberately mirrors the iOS original rather than being reorganised:
-/// - `justify` splits the available width into equal columns, chunked at `maximumButtonsPerRow`.
-/// - `left` / `center` / `right` hug the label and wrap greedily, still capped per row.
-/// - EACH WRAPPED ROW is aligned on its own width, so a short last row re-aligns on itself.
-/// - One RTL rule covers all four modes: a row lays out in the page's READING direction, so `left`
-///   means leading (the right edge when `isRTL`) and the first pill sits at the reading start.
-
-/// Transcription of `Strings.isSingleEmoji` (the check behind the renderer's `.url` icon exemption
-/// and the inline label emoji inset): one rendered glyph AND at least one emoji scalar. The package
-/// cannot import `Strings`, so keep this in step with `packages/Strings` if that rule ever changes.
 func richTextStringIsSingleEmoji(_ string: String) -> Bool {
     guard !string.isEmpty else { return false }
-    let line = CTLineCreateWithAttributedString(NSAttributedString(string: string))
+    let line = LoomCoreTextBackend.line(string)
     guard CTLineGetGlyphCount(line) == 1 else { return false }
     return string.unicodeScalars.contains { scalar in
         if scalar.properties.isEmoji && scalar.properties.isEmojiPresentation { return true }
@@ -39,14 +26,6 @@ func richTextStringIsSingleEmoji(_ string: String) -> Bool {
     }
 }
 
-/// The room the renderer reserves on EACH side of this pill for its corner action icon, or 0 for an
-/// icon-less pill. Transcribes `instantPageButtonIconAllowance` + the `InstantPageButtonUIModel` icon
-/// rules: url/copy draw an 8pt icon (reserve 28 at pill height 32), share/profile a 10pt one (30); a
-/// single-emoji URL draws none; a DISABLED button labelled exactly "Open"/"Profile" still gets its
-/// icon. `.unsupported` is an opaque action blob — which icon (if any) the renderer would pick is
-/// unknowable here, so it keeps the flat `blockIconReserve` approximation (url/copy's 28, the most
-/// common arm). The editor draws NO badge, but it must reserve the same room or its labels would
-/// ellipsise at a different point than the sent message's.
 @available(macOS 12, *)
 func richTextButtonBadgeReserve(_ button: ButtonRef, metrics: RichTextButtonMetrics) -> CGFloat {
     let inset = max(5.0, (metrics.blockRowHeight * 0.3).rounded())
@@ -70,9 +49,6 @@ func richTextButtonBadgeReserve(_ button: ButtonRef, metrics: RichTextButtonMetr
     }
 }
 
-/// Per-side inner padding for a row pill, and the tighter value it falls back to when its label does
-/// not fit there. A link button is chrome-less at 0 in both cases; `min` guarantees the fallback can
-/// never hand a button MORE room than it started with.
 @available(macOS 12, *)
 private func rowButtonPadding(_ button: ButtonRef, metrics: RichTextButtonMetrics) -> CGFloat {
     return button.isLink ? 0.0 : metrics.blockHorizontalPadding
@@ -83,9 +59,6 @@ private func rowButtonMinimumPadding(_ button: ButtonRef, metrics: RichTextButto
     return min(rowButtonPadding(button, metrics: metrics), metrics.blockMinimumHorizontalPadding)
 }
 
-/// Room a badge-bearing pill keeps clear on EACH side BEYOND `padding`. The attachment builder already
-/// subtracts `padding` per side from the cap it is handed, so only the difference is taken off on top
-/// of it — making the total clearance `max(padding, reserve)`, never their sum.
 @available(macOS 12, *)
 private func rowButtonExtraSideInset(_ button: ButtonRef, padding: CGFloat, metrics: RichTextButtonMetrics) -> CGFloat {
     let reserve = richTextButtonBadgeReserve(button, metrics: metrics)
@@ -95,14 +68,6 @@ private func rowButtonExtraSideInset(_ button: ButtonRef, padding: CGFloat, metr
     return max(0.0, reserve - padding)
 }
 
-/// Measures one row pill against the width its frame will occupy, choosing its padding: comfortable
-/// when the label fits there, tight when it does not.
-///
-/// **A pill's inner padding is a preference, not a constraint.** The two-try shape is deliberate over
-/// solving for the padding directly: truncation is decided by the typesetter's cluster break, not by a
-/// width formula we could invert. The tight retry at `blockMinimumHorizontalPadding` (6.0) mirrors the
-/// renderer's `instantPageBlockButtonMeasureV2` fallback, winning the padding difference back as label
-/// room for a truncating label.
 @available(macOS 12, *)
 private func richTextMeasureRowButton(
     button: ButtonRef,
@@ -123,7 +88,6 @@ private func richTextMeasureRowButton(
     return measured(padding: minimum)
 }
 
-/// Where a row's content starts within the available width, given its leftover space.
 @available(macOS 12, *)
 private func rowSlackOffset(alignment: ButtonRowAlignment, slack: CGFloat, isRTL: Bool) -> CGFloat {
     switch alignment {
@@ -138,11 +102,6 @@ private func rowSlackOffset(alignment: ButtonRowAlignment, slack: CGFloat, isRTL
     }
 }
 
-/// Lays out one button row. Frames come back in MODEL order (frame *i* belongs to pill *i*); reading
-/// direction lives in the frames themselves.
-///
-/// `measure` builds a pill attachment at a given cap AND per-side horizontal padding — supplied by the
-/// caller so this file stays free of the mapper.
 @available(macOS 12, *)
 func richTextPackButtonRow(
     buttons: [ButtonRef],
@@ -165,7 +124,6 @@ func richTextPackButtonRow(
     }
 }
 
-/// Equal columns filling the width, wrapping at the schema's cap.
 @available(macOS 12, *)
 private func packJustified(
     buttons: [ButtonRef],
@@ -181,16 +139,11 @@ private func packJustified(
     while index < buttons.count {
         let upper = min(index + metrics.maximumButtonsPerRow, buttons.count)
         let rowButtons = Array(buttons[index ..< upper])
-        // The renderer clamps the gap at degenerate widths (`min(spacing, availableWidth / gapCount)`)
-        // so spacing can never eat the whole row; without it pill widths clamp to 0 where the sent
-        // message still distributes width.
         let gapCount = max(0, rowButtons.count - 1)
         let spacing = gapCount == 0 ? 0.0 : min(metrics.blockSpacing, availableWidth / CGFloat(gapCount))
         let totalSpacing = spacing * CGFloat(gapCount)
         let buttonWidth = max(0.0, (availableWidth - totalSpacing) / CGFloat(rowButtons.count))
         for (position, button) in rowButtons.enumerated() {
-            // Cap the label at the column it will be stretched to. The pill centres its label, so the
-            // clearance is kept on BOTH sides — otherwise a long centred label runs under the badge.
             attachments.append(richTextMeasureRowButton(button: button, pillWidth: buttonWidth,
                                                         metrics: metrics, measure: measure).attachment)
             let column = isRTL ? (rowButtons.count - 1 - position) : position
@@ -203,8 +156,6 @@ private func packJustified(
     return (attachments, frames, max(0.0, y - metrics.blockSpacing))
 }
 
-/// Left / centre / right: every pill hugs its label, rows fill greedily, each row placed at its own
-/// origin (a short last row re-aligns on itself).
 @available(macOS 12, *)
 private func packHugging(
     buttons: [ButtonRef],
@@ -214,16 +165,12 @@ private func packHugging(
     isRTL: Bool,
     measure: (ButtonRef, CGFloat?, CGFloat) -> ButtonTextAttachment
 ) -> (attachments: [ButtonTextAttachment], frames: [CGRect], totalHeight: CGFloat) {
-    // Pass 1 — measure each pill at its natural width, capped so even the longest label fits
-    // `availableWidth` on its own (the builder ellipsises past the cap). Pass 2 depends on that: a
-    // row can then never overflow, and an over-long single label truncates instead.
     let measured: [(attachment: ButtonTextAttachment, width: CGFloat)] = buttons.map { button in
         let (attachment, extra) = richTextMeasureRowButton(button: button, pillWidth: availableWidth,
                                                            metrics: metrics, measure: measure)
         return (attachment, min(availableWidth, attachment.size.width + extra * 2.0))
     }
 
-    // Pass 2a — greedy packing, still capped at the schema's per-row maximum.
     var rows: [[Int]] = []
     var currentRow: [Int] = []
     var currentWidth: CGFloat = 0.0
@@ -244,7 +191,6 @@ private func packHugging(
         rows.append(currentRow)
     }
 
-    // Pass 2b — place each row at its own origin.
     var frames = [CGRect](repeating: .zero, count: measured.count)
     var y: CGFloat = 0.0
     for row in rows {
@@ -252,7 +198,6 @@ private func packHugging(
             + metrics.blockSpacing * CGFloat(max(0, row.count - 1))
         let slack = max(0.0, availableWidth - rowWidth)
         var x = rowSlackOffset(alignment: alignment, slack: slack, isRTL: isRTL)
-        // The first button sits at the reading start, so on an RTL page the pills run right-to-left.
         let visualOrder = isRTL ? Array(row.reversed()) : row
         for index in visualOrder {
             frames[index] = CGRect(x: x, y: y, width: measured[index].width, height: metrics.blockRowHeight)
@@ -262,4 +207,3 @@ private func packHugging(
     }
     return (measured.map(\.attachment), frames, max(0.0, y - metrics.blockSpacing))
 }
-#endif

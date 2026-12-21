@@ -1,0 +1,128 @@
+{
+  "width": 380,
+  "height": 420,
+  "state": {
+    "amount": 50,
+    "position": 3000,
+    "peerTitle": "Alice",
+    "perkTiers": [
+      {
+        "minimum": 0,
+        "period": 300,
+        "length": 30,
+        "emojis": 1
+      }
+    ],
+    "colorTiers": [
+      {
+        "minimum": 0,
+        "rgb": 16753156
+      }
+    ],
+    "preview": {
+      "id": "m1",
+      "kind": "message",
+      "ins": false,
+      "flash": 0,
+      "d": 0,
+      "t0": 0,
+      "bw": 220,
+      "bh": 44,
+      "h": 50,
+      "blur": false,
+      "bg": "#3d7bf0",
+      "spark": true,
+      "av": {
+        "n": "peer:1",
+        "x": 8,
+        "y": 11,
+        "label": "Peer"
+      },
+      "texts": [
+        {
+          "id": "t1",
+          "s": [
+            {
+              "text": "You",
+              "color": "#ffffff",
+              "size": 13,
+              "weight": "semibold"
+            }
+          ],
+          "x": 36,
+          "y": 5,
+          "glow": false
+        },
+        {
+          "id": "t2",
+          "s": [
+            {
+              "text": "Great stream!",
+              "color": "#ffffff",
+              "size": 13
+            }
+          ],
+          "x": 36,
+          "y": 22,
+          "glow": false
+        }
+      ],
+      "chips": [
+        {
+          "id": "c1",
+          "w": 40,
+          "h": 18,
+          "r": 9,
+          "x": 170,
+          "y": 13
+        }
+      ],
+      "icons": [
+        {
+          "id": "i1",
+          "n": "icon.star",
+          "w": 12,
+          "h": 12,
+          "x": 174,
+          "y": 16
+        }
+      ],
+      "labels": [
+        {
+          "id": "l1",
+          "s": [
+            {
+              "text": "50",
+              "color": "#ffffff",
+              "size": 11,
+              "weight": "semibold"
+            }
+          ],
+          "x": 188,
+          "y": 14,
+          "glow": false
+        }
+      ],
+      "label": "You",
+      "value": "Great"
+    },
+    "wallet": {
+      "balance": 1000
+    }
+  },
+  "scenarios": {
+    "default": {},
+    "high": {
+      "state": {
+        "amount": 2500,
+        "position": 8000,
+        "colorTiers": [
+          {
+            "minimum": 0,
+            "rgb": 15409708
+          }
+        ]
+      }
+    }
+  }
+}

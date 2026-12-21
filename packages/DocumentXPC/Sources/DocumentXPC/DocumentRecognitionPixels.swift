@@ -1,4 +1,4 @@
-import AppKit
+import QuartzCore
 
 public enum DocumentRecognitionPixels {
     static func snapshot(_ image: CGImage) -> DocumentMappedData? {

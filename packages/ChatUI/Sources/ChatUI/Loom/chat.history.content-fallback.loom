@@ -1,0 +1,136 @@
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state fallbackRow = nil
+state bubbleRadius = 12
+
+func hasFact(bits, place) = floor(bits / place) % 2 == 1
+
+func summarySource(bits) = hasFact(bits, 1) ? "restriction"
+    : hasFact(bits, 2) ? "loading"
+    : hasFact(bits, 4) ? "generic"
+    : hasFact(bits, 8) ? "caption"
+    : hasFact(bits, 16) ? "richText"
+    : hasFact(bits, 32) ? "poll"
+    : hasFact(bits, 64) ? "todo"
+    : "media"
+
+state summarySources = map(range(128), bits => summarySource(bits))
+state output = nil
+state availableWidth = 0
+state frames = nil
+
+let focusPulseHalf = 0.5
+let focusPulseSteps = 20
+let focusPulsePeak = 0.5
+
+func focusSpring(t) {
+    let mass = 3
+    let stiffness = 1000
+    let damping = 500
+    let spread = sqrt(damping * damping - 4 * mass * stiffness)
+    let slow = (spread - damping) / (2 * mass)
+    let fast = (-spread - damping) / (2 * mass)
+    return 1 + (fast * pow(2.718281828459045, slow * t) - slow * pow(2.718281828459045, fast * t)) / (slow - fast)
+}
+
+func focusPulseStep(i) = focusPulsePeak * focusSpring(focusPulseHalf * min(i, 2 * focusPulseSteps - i) / focusPulseSteps)
+
+state focusPulseCurve = []
+state focusPulseTimes = []
+state focusPulse = 0
+state focusPulseShown = false
+
+on focus {
+    if count(focusPulseCurve) == 0 {
+        focusPulseCurve = map(range(2 * focusPulseSteps + 1), i => focusPulseStep(i))
+        focusPulseTimes = map(range(2 * focusPulseSteps + 1), i => i / (2 * focusPulseSteps))
+    }
+    focusPulse = focusPulse + 1
+    focusPulseShown = true
+    let pulse = focusPulse
+    after(2 * focusPulseHalf) {
+        if focusPulse == pulse { focusPulseShown = false }
+    }
+}
+
+on resetFocus {
+    focusPulseShown = false
+}
+
+func origin(bubble) = [bubble ? 8 : 0, 8]
+func measureWidth(row) = max(1, min(420, row.width - row.left - row.right - 2 * origin(row.bubble)[0]))
+
+func measuredFrames(row, body, update) {
+    let text = origin(row.bubble)
+    let updateTop = text[1] + ceil(body[1]) + 4
+    let contentWidth = ceil(max(body[0], update == nil ? 0 : update[0])) + 2 * text[0]
+    let contentHeight = ceil(update == nil ? body[1] : updateTop + update[1] - text[1]) + 2 * text[1]
+    let left = row.bubble && !row.incoming ? max(0, row.width - row.right - contentWidth) : row.left
+    return [
+        "content": [left, 2, contentWidth, contentHeight],
+        "body": [left + text[0], 2 + text[1], body[0], body[1]],
+        "update": [left + text[0], 2 + updateTop, update == nil ? 0 : update[0], update == nil ? 0 : update[1]],
+        "height": contentHeight + 4
+    ]
+}
+
+on measure(row) {
+    availableWidth = measureWidth(row)
+}
+
+on format(source) {
+    output = source == "loading" ? l10n("Chat.InlineRequest.Loading")
+        : source == "poll" ? l10n("VoiceOver.Chat.Poll")
+        : source == "todo" ? l10n("Chat.Message.Todo.Title.Single")
+        : l10n("VoiceOver.Chat.Message")
+}
+
+on place(row, body, update) {
+    frames = measuredFrames(row, body, update)
+}
+
+on key(name, modifiers) {
+    if fallbackRow.direct && contains(modifiers, "shift") && (name == "left" || name == "right") {
+        emit("textSelectionKey", name == "right")
+    } else {
+        emit("passKey")
+    }
+}
+
+component FallbackContent(p) {
+    ContentFallback(p: p, bubbleRadius: bubbleRadius)
+}
+
+component FallbackGroup(p) {
+    ZStack(alignment: .topLeading) {
+        FallbackContent(p: p)
+    }.frame(width: p.width, height: p.height).layoutDirection(.leftToRight)
+        .accessibility(p.spoken, role: "groupWithChildren", selected: p.selected)
+        .accessibilityAction(p.updateTitle) { emit("updateApp") }.onMenu { emit("menu") }.id("fallback-row")
+}
+
+ZStack(alignment: .topLeading) {
+    if fallbackRow {
+        let p = fallbackRow
+        if p.selecting {
+            FallbackGroup(p: p).onAccessibilityPress { emit("select") }.onTap { emit("select") }
+        } else {
+            FallbackGroup(p: p)
+        }
+    }
+    if focusPulseShown {
+        ChatFocusPulseFill()
+            .opacity(0)
+            .keyframes(opacity: focusPulseCurve, times: focusPulseTimes, duration: 2 * focusPulseHalf, curve: "linear", restart: focusPulse)
+            .fillWidth()
+            .fillHeight()
+            .aboveNatives()
+            .hitThrough()
+            .accessibility(role: "none")
+            .id("focus.pulse")
+    }
+}.fillWidth().fillHeight()

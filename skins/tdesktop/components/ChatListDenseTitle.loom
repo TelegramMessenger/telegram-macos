@@ -1,0 +1,4 @@
+component ChatListDenseTitle(text, monoforum = false, nameSize = 0, active = false, smooth = false, ink = "") {
+    Text(text).font(monoforum ? "chatListSearchTitle" : (nameSize > 0 ? nameSize : 13)).fontWeight("semibold")
+        .smoothFonts(smooth).color(active ? "listSelectionText" : (ink == "" || ink == "text" ? "chatName" : ink))
+}

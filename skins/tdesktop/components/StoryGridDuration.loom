@@ -1,0 +1,6 @@
+component StoryGridDuration(text, live = false) {
+    HStack(spacing: 6, alignment: .center) {
+        Path("M0 1 Q0 -1 2 0 L8 4 Q9 5 8 6 L2 10 Q0 11 0 9 Z").fill("white").frame(width: 8, height: 11)
+        Text(text).font(size: 14, weight: "medium").color("white").lineLimit(1)
+    }.padding(h: 5).frame(height: 21).background("black@0.5").cornerRadius(5).alignSelf(.bottomLeading).margin(leading: 4, bottom: 2)
+}

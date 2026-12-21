@@ -1,0 +1,5 @@
+component EmptyChatCaption(text, bubbled = false) {
+    TintedLabel(text: text, font: 13, ink: "serviceText", weight: "semibold")
+        .lineLimit(1).textAlign(.center).padding(h: 11).frame(height: 25)
+        .background("serviceBackground").cornerRadius(12.5).id("emptyMessage")
+}

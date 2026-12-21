@@ -1,0 +1,3 @@
+component PreviewDialogLabel(text, caption = false) {
+    Text(text).font(size: 14, weight: "medium").color(caption ? "accent" : "secondary").accessibility(role: "staticText")
+}

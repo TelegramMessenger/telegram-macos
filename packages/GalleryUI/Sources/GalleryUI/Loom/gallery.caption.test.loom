@@ -1,0 +1,71 @@
+test "wheel resizes the caption within its document and panel bounds" {
+    handle("wheel", args: [-50, 130, 800, 0, false])
+    expectEvent("captionWheel", args: [180, nil])
+    handle("wheel", args: [-1000, 130, 800, 0, false])
+    expectEvent("captionWheel", args: [400, 400])
+    handle("wheel", args: [120, 300, 800, 0, false])
+    expectEvent("captionWheel", args: [180, nil], count: 2)
+    handle("wheel", args: [1000, 130, 800, 0, false])
+    expectEvent("captionWheel", args: [100, nil])
+    handle("wheel", args: [-200, 60, 60, 0, false])
+    expectEvent("captionWheel", args: [60, nil])
+    handle("wheel", args: [200, 60, 60, 0, false])
+    expectEvent("captionWheel", args: [60, nil], count: 2)
+    handle("wheel", args: [-30, 80, 150, 0, false])
+    expectEvent("captionWheel", args: [110, nil])
+}
+
+test "wheel scrolls after the caption grows to its maximum height" {
+    handle("wheel", args: [-100, 350, 800, 0, false])
+    expectEvent("captionWheel", args: [400, 100])
+    handle("wheel", args: [-100, 350, 400, 0, false])
+    expectEvent("captionWheel", args: [400, nil])
+}
+
+test "wheel offsets stay within the scrollable caption" {
+    handle("wheel", args: [40, 400, 800, 20, false])
+    expectEvent("captionWheel", args: [nil, 0])
+    handle("wheel", args: [-80, 400, 800, 390, false])
+    expectEvent("captionWheel", args: [nil, 400])
+}
+
+test "wheel leaves an animating disclosure alone" {
+    handle("wheel", args: [-50, 400, 800, 20, true])
+    expectEvent("captionWheel", count: 0)
+}
+
+test "a tap on a caption section asks the host to unfold it" {
+    set(caption: ["sections": [["key": "s7", "id": "captionSection.7", "index": 0, "textId": "caption.7", "text": [], "width": 300, "height": 60, "textWidth": 300, "textHeight": 80, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 300, "height": 77, "main": "accent", "opaque": "accent", "secondary": "red", "tertiary": "green", "secondaryAlpha": 1]], "collapsed": true, "fadeLineBottom": 27, "headers": [], "spoken": "Notes"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
+    expect(element("captionSection.7.block.0").frame.width == 300)
+    expect(element("captionSection.7.block.0.icon").frame.width == 10)
+    expect(element("captionSection.7.block.0.icon").frame.height == 10)
+    expect(element("captionSection.7.arrow").frame.width == 10 && element("captionSection.7.arrow").frame.height == 7)
+    tap("captionSection.7")
+    expectEvent("captionTap", args: [0])
+}
+
+test "a code header copies its block and confirms without unfolding" {
+    set(caption: ["sections": [["key": "s3", "id": "captionSection.3", "index": 1, "textId": "caption.3", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 240, "height": 67, "main": "#81b8ea", "opaque": "#81b8ea", "codeFill": "#203040", "header": ["title": "Swift", "width": 34, "height": 16]]], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 240, "height": 22]], "spoken": "swift"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
+    expect(element("captionSection.3.block.0").exists && !element("captionSection.3.block.0.icon").exists)
+    tap("captionSection.3.code.0", x: 229, y: 11)
+    expectEvent("captionCopyCode", args: [1, 0])
+    expectCall("ui.toast", count: 1)
+    expectEvent("captionTap", count: 0)
+}
+
+test "a right-to-left interface keeps a section's code headers over their text" {
+    scenario("rtl")
+    set(caption: ["sections": [["key": "s4", "id": "captionSection.4", "index": 0, "textId": "caption.4", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 100, "height": 22]], "spoken": "swift"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
+    expect(element("captionSection.4").frame.x > 100)
+    expect(element("captionSection.4.code.0").frame.x == element("captionSection.4").frame.x)
+}
+
+test "caption text menus copy only for the copy action" {
+    handle("textMenu", args: ["Copy Link"])
+    expectCall("ui.menu", args: ["textMenuPick", [["title": "Copy Link", "id": "copy", "icon": "menu_copy"]]])
+    handle("textMenuPick", args: [nil])
+    handle("textMenuPick", args: ["unknown"])
+    expectEvent("captionCopy", count: 0)
+    handle("textMenuPick", args: ["copy"])
+    expectEvent("captionCopy", count: 1)
+}

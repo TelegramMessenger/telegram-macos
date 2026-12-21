@@ -1,5 +1,4 @@
-import Postbox
-import MessageUtils
+import ChatModeTypes
 
 extension ChatController {
     func findAndSetEditableMessage() -> Bool {
@@ -10,32 +9,12 @@ extension ChatController {
                 guard let item = item as? ChatHistoryMessageRow else {
                     return true
                 }
-                if item.messages.count > 1 {
-                    var effectiveMessage: Message?
-                    for message in item.messages {
-                        if !message.text.isEmpty {
-                            effectiveMessage = message
-                            break
-                        }
-                    }
-                    effectiveMessage = effectiveMessage ?? item.messages.first
-                    
-                    if let message = effectiveMessage {
-                        if canEditMessage(message, chatInteraction: chatInteraction, context: context)  {
-                            chatInteraction.beginEditingMessage(message)
-                            edited = true
-                            return false
-                        }
-                    }
-                } else if let message = item.message {
-                    if canEditMessage(message, chatInteraction: chatInteraction, context: context)  {
-                        chatInteraction.beginEditingMessage(message)
-                        edited = true
-                        return false
-                    }
+                let message = item.messages.count > 1 ? item.messages.first(where: { !$0.text.isEmpty }) ?? item.messages.first : item.message
+                if let message, canEditMessage(message, chatInteraction: chatInteraction, context: context) {
+                    chatInteraction.beginEditingMessage(message)
+                    edited = true
+                    return false
                 }
-                
-                
                 return true
             })
             return edited

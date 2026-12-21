@@ -7,7 +7,7 @@ final class SuspiciousRevokeFlowTests: XCTestCase {
     private func document(_ libraries: LoomLibraries) throws -> Document {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let file = root.appendingPathComponent("PasskeysUI/Sources/PasskeysUI/Loom/passkeys.suspiciousrevoke.loom")
+        let file = root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/passkeys.suspiciousrevoke.loom")
         let source = try String(contentsOf: file, encoding: .utf8)
         return try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
     }
@@ -79,27 +79,34 @@ final class SuspiciousRevokeFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["start", "beep", "beep", "done", "cancel"])
     }
 
+    private func frameInScreen(_ element: Element) -> CGRect {
+        guard let parent = element.layoutParent else { return element.frame }
+        let origin = frameInScreen(parent).origin
+        return element.frame.offsetBy(dx: origin.x, dy: origin.y)
+    }
+
     func testNoticeUsesLegacyInsetsAndCentersTheHandInItsBadge() throws {
         let libraries = LoomTelegramLibraries.registry()
         let runtime = LoomRuntime(document: try document(libraries), libraries: libraries, trust: .app)
         for width: CGFloat in [280, 340] {
             LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: width, height: 500))
-            let warning = try element(runtime, "warning")
-            let badge = try element(runtime, "handBadge")
+            let warning = frameInScreen(try element(runtime, "warning"))
+            let badgeElement = try element(runtime, "handBadge")
+            let badge = frameInScreen(badgeElement)
             let hand = try element(runtime, "hand")
-            let title = try element(runtime, "title")
-            let details = try element(runtime, "details")
+            let title = frameInScreen(try element(runtime, "title"))
+            let details = frameInScreen(try element(runtime, "details"))
             let button = try element(runtime, "acknowledge")
 
-            XCTAssertEqual(warning.frame.minY, 20)
-            XCTAssertEqual(badge.frame, CGRect(x: (width - 80) / 2, y: warning.frame.maxY + 20, width: 80, height: 80))
-            XCTAssertTrue(hand.parent === badge)
-            XCTAssertEqual(hand.frame, CGRect(origin: .zero, size: badge.frame.size).insetBy(dx: 5, dy: 5))
+            XCTAssertEqual(warning.minY, 20)
+            XCTAssertEqual(badge, CGRect(x: (width - 80) / 2, y: warning.maxY + 20, width: 80, height: 80))
+            XCTAssertTrue(hand.parent === badgeElement)
+            XCTAssertEqual(hand.frame, CGRect(origin: .zero, size: badge.size).insetBy(dx: 5, dy: 5))
             XCTAssertEqual(hand.style.image, "lottie:hand_animation:once")
             XCTAssertNotNil(hand.style.foreground)
-            XCTAssertEqual(title.frame.minY, badge.frame.maxY + 20)
-            XCTAssertEqual(details.frame.minY, title.frame.maxY + 10)
-            XCTAssertEqual(button.frame, CGRect(x: 20, y: details.frame.maxY + 20, width: width - 40, height: 40))
+            XCTAssertEqual(title.minY, badge.maxY + 20)
+            XCTAssertEqual(details.minY, title.maxY + 10)
+            XCTAssertEqual(frameInScreen(button), CGRect(x: 20, y: details.maxY + 20, width: width - 40, height: 40))
             let label = try XCTUnwrap(button.children.first)
             XCTAssertEqual(label.frame.midY, (button.frame.height - button.style.padding.vertical) / 2, accuracy: 0.5)
         }

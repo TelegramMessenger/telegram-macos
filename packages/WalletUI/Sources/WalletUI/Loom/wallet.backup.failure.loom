@@ -1,0 +1,23 @@
+import "./wallet.error.text.loom"
+
+func backupFailureKey(code) = contains(["keyMismatch", "identityMismatch", "proofInvalid", "phraseOutdated"], code) ? "BackupVerifyFailed"
+    : code == "rotationPending" ? "BackupRotationPending" : code == "proofExpired" ? "BackupProofExpired"
+    : code == "invalidPhrase" ? "InvalidPhrase" : code == "unavailable" ? "WalletChanged" : ""
+
+func backupFailureTitle(failure) = failure.code == "rotationPending" ? l10n("Wallet.AuthorizedOperation.RotationPendingTitle")
+    : failure.code == "proofExpired" ? l10n("Wallet.AuthorizedOperation.ProofExpiredTitle")
+    : backupFailureKey(failure.code) != "" ? l10n("Wallet.AuthorizedOperation." + backupFailureKey(failure.code) + "Title")
+    : walletErrorMessage(failure).title ?? l10n("Wallet.AuthorizedOperation.EnableBackupFailedTitle")
+
+func backupFailureText(failure) = backupFailureKey(failure.code) != "" ? l10n("Wallet.AuthorizedOperation." + backupFailureKey(failure.code) + "Info")
+    : walletErrorMessage(failure).text ?? l10n("Wallet.AuthorizedOperation.CheckNetworkInfo")
+
+func backupFailureChoice(code) = contains(["keyMismatch", "identityMismatch", "proofInvalid", "invalidPhrase", "rotationPending"], code) ? "enterPhrase"
+    : code == "proofExpired" || code == "network" ? "retry" : ""
+
+func backupFailureSpec(failure) {
+    let choice = backupFailureChoice(failure.code)
+    let message = ["title": backupFailureTitle(failure), "text": backupFailureText(failure), "palette": "wallet"]
+    return choice == "" ? [...message, "ok": l10n("Modal.OK"), "single": true]
+        : [...message, "ok": l10n(choice == "retry" ? "Wallet.AuthorizedOperation.Retry" : "Wallet.AuthorizedOperation.EnterCurrentPhrase"), "cancel": l10n("Wallet.AuthorizedOperation.Cancel")]
+}

@@ -1,0 +1,23 @@
+title "Checkout.ShippingMethod"
+meta presentation = "modal"
+meta button = "Modal.Cancel"
+meta analytics = "payments.shipping_method"
+
+import format
+import ui
+
+state currency = "USD"
+state options = []
+
+on primary() { ui.done() }
+on open(id) { ui.done(id) }
+
+FormPage(sections: [["id": "options"]]) {
+    slot section(s) {
+        if count(options) > 0 {
+            ListSection(items: options, separators: true) {
+                slot row(option) { Row(id: option.id) { RowTitle(text: option.title); Spacer(); Label(text: format.currency(sum(option.prices), currency), role: .rowValue).padding(top: 1) } }
+            }
+        }
+    }
+}

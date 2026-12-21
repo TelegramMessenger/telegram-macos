@@ -1,42 +1,35 @@
-import TGUIKit
+import Foundation
+import InstantPageRendering
+import LoomAppKit
 import SwiftSignalKit
 import ChatHistoryModel
-import LocalAnimations
+import Postbox
+import TelegramContext
+import InputDataUI
+import LoomCore
+import FeatureNavigation
 
 extension ChatController {
     func installMessageBlocksActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
         chatInteraction.toggleQuote = { [weak self] index in
-            self?.updateState { current in
-                var current = current
-                if current.quoteRevealed.contains(index) {
-                    current.quoteRevealed.remove(index)
-                } else {
-                    current.quoteRevealed.insert(index)
-                }
-                return current
+            self?.mutateState { current in
+                current.quoteRevealed.formSymmetricDifference([index])
             }
         }
 
         chatInteraction.toggleDetails = { [weak self] index in
-            self?.updateState { current in
-                var current = current
-                if current.detailsExpanded.contains(index) {
-                    current.detailsExpanded.remove(index)
-                } else {
-                    current.detailsExpanded.insert(index)
-                }
-                return current
+            self?.mutateState { current in
+                current.detailsExpanded.formSymmetricDifference([index])
             }
         }
 
-        chatInteraction.interactionEnqueueCodeSyntax = { [weak self] messageId, range, code, language, theme in
-            assertOnMainThread()
+        chatInteraction.interactionEnqueueCodeSyntax = { [weak self] key, theme in
+            assert(Thread.isMainThread)
             guard let self else {
                 return
             }
-            let key = ChatUIHooks.shared.makeCodeSyntaxKey(messageId, range, language, code, theme)
             var cached = false
             _ = self.uiState.modify { current in
                 var current = current
@@ -46,13 +39,13 @@ extension ChatController {
             guard !cached, self.codeSyntaxHighlightDisposables[key] == nil else {
                 return
             }
-            let obsolete = self.codeSyntaxHighlightDisposables.keys.filter { $0.messageId == messageId && $0.range == range }
+            let obsolete = self.codeSyntaxHighlightDisposables.keys.filter { $0.messageId == key.messageId && $0.range == key.range }
             for previous in obsolete {
                 self.codeSyntaxHighlightDisposables.removeValue(forKey: previous)?.dispose()
             }
             let signal: Signal<CodeSyntaxResult, NoError> = Signal { subscriber in
-                ChatUIHooks.shared.highlightCodeSyntax(code, language, theme) { highlighted in
-                    subscriber.putNext(.init(resut: highlighted))
+                CodeSyntax.syntax(code: key.code, language: key.language, theme: theme) { highlighted in
+                    subscriber.putNext(.init(highlight: highlighted))
                     subscriber.putCompletion()
                 }
                 return EmptyDisposable
@@ -65,61 +58,47 @@ extension ChatController {
                     return
                 }
                 disposable.dispose()
-                guard result.resut != nil else {
+                guard result.highlight != nil else {
                     return
                 }
-                self.updateState { current in
-                    var current = current
+                self.mutateState { current in
                     current.codeSyntaxes.insert(result, for: key)
-                    return current
                 }
             })
         }
 
         chatInteraction.openPhoneNumberContextMenu = { [weak self] phoneNumber in
             let point = context.window.mouseLocationOutsideOfEventStream
-            let view = context.window.contentView?.hitTest(point)
-            
-            if let view, let event = Control.currentInteractionEvent {
-                
-                let signal = context.engine.peers.resolvePeerByPhone(phone: phoneNumber) |> deliverOnMainQueue
-                
-                _ = signal.startStandalone(next: { [weak view] peer in
-                    
-                    if let view = view {
-                        let menu = ContextMenu()
-                        
-                        menu.addItem(ContextMenuItem(L.context.copyToClipboard, handler: {
-                            copyToClipboard(phoneNumber)
-                            showModalText(for: context.window, text: L.share.linkCopied)
-                        }, itemImage: MenuAnimation.menu_copy.value))
-                        
-                        menu.addItem(ContextSeparatorItem())
-
-                        let item: ContextMenuItem
-                        if let peer {
-                            item = ReactionPeerMenu(title: peer._asPeer().displayTitle, handler: { [weak self] in
-                                self?.chatInteraction.openInfo(peer.id, true, nil, nil)
-                            }, peer: peer._asPeer(), context: context, reaction: nil, message: nil)
-                        } else {
-                            item = ContextMenuItem(L.chat.contextPhoneNotTelegram)
-                            item.isEnabled = false
-                        }
-                        menu.addItem(item)
-                        
-                        AppMenu.show(menu: menu, event: event, for: view)
-                    }
-                })
-                
-                
+            guard let view = context.window.contentView?.hitTest(point), let event = Platform.current.input.nativeEvent else {
+                return
             }
+            let signal = context.engine.peers.resolvePeerByPhone(phone: phoneNumber) |> deliverOnMainQueue
+            _ = signal.startStandalone(next: { [weak self, weak view] peer in
+                guard let view else {
+                    return
+                }
+                let found = peer?._asPeer()
+                LoomMenuHost.show("chat.phone.menu", bundle: .module, data: ["peer": ChatController.menuPeer(found)], event: event, for: view, account: context, options: ChatController.menuPeerOptions(found, context: context)) { [weak self] id in
+                    switch id {
+                    case "copy":
+                        Platform.current.pasteboard.copy(phoneNumber)
+                        LoomAppUI.toast(L.share.linkCopied, for: context.window)
+                    case "peer":
+                        if let found {
+                            self?.chatInteraction.openInfo(found.id, true, nil, nil)
+                        }
+                    default:
+                        break
+                    }
+                }
+            })
         }
 
         chatInteraction.openTonAddressContextMenu = { [weak self] address in
             guard #available(macOS 10.15, *), let walletContext = ChatHistoryUIHooks.shared.walletHooks.walletContext(context) else {
                 return
             }
-            guard let event = Control.currentInteractionEvent, let window = event.window, let view = window.contentView?.hitTest(window.mouseLocationOutsideOfEventStream) else {
+            guard let event = Platform.current.input.nativeEvent, let window = event.window, let view = window.contentView?.hitTest(window.mouseLocationOutsideOfEventStream) else {
                 return
             }
             self?.tonAddressMenuDisposable.set((ChatHistoryUIHooks.shared.walletHooks.resolveTonAddress(context, walletContext, address)
@@ -128,23 +107,47 @@ extension ChatController {
                 guard let view, let resolved else {
                     return
                 }
-                let menu = ContextMenu()
-                if context.appConfiguration.getBoolValue("wallet_available", orElse: false) {
-                    menu.addItem(ContextMenuItem(L.chat.controllerSendMoney, handler: resolved.send, itemImage: MenuAnimation.menu_gram.value))
+                let owner = resolved.owner?._asPeer()
+                let data: [String: Value] = [
+                    "walletAvailable": .bool(context.appConfiguration.getBoolValue("wallet_available", orElse: false)),
+                    "owner": ChatController.menuPeer(owner),
+                ]
+                LoomMenuHost.show("chat.ton.menu", bundle: .module, data: data, event: event, for: view, account: context, options: ChatController.menuPeerOptions(owner, context: context)) { [weak self] id in
+                    switch id {
+                    case "send":
+                        resolved.send()
+                    case "copy":
+                        Platform.current.pasteboard.copy(address)
+                        LoomAppUI.toast(L.chat.controllerAddressCopied, for: context.window)
+                    case "explorer":
+                        resolved.openExplorer()
+                    case "owner":
+                        if let owner {
+                            self?.chatInteraction.openInfo(owner.id, false, nil, nil)
+                        }
+                    default:
+                        break
+                    }
                 }
-                menu.addItem(ContextMenuItem(L.chat.controllerCopyAddress, handler: {
-                    copyToClipboard(address)
-                    showModalText(for: context.window, text: L.chat.controllerAddressCopied)
-                }, itemImage: MenuAnimation.menu_copy.value))
-                menu.addItem(ContextMenuItem(L.chat.controllerViewInExplorer, handler: resolved.openExplorer, itemImage: MenuAnimation.menu_search.value))
-                if let owner = resolved.owner {
-                    menu.addItem(ContextSeparatorItem())
-                    menu.addItem(ReactionPeerMenu(title: owner._asPeer().displayTitle, handler: { [weak self] in
-                        self?.chatInteraction.openInfo(owner.id, false, nil, nil)
-                    }, peer: owner._asPeer(), context: context, reaction: nil, message: nil))
-                }
-                AppMenu.show(menu: menu, event: event, for: view)
             }))
         }
+    }
+
+    static func menuPeer(_ peer: Peer?) -> Value {
+        guard let peer else {
+            return .null
+        }
+        return .record(["title": .string(peer.displayTitle), "image": .string(FeaturePeerAvatars.name(peer.id))])
+    }
+
+    static func menuPeerOptions(_ peer: Peer?, context: any AccountContextProtocol) -> LoomMenuHost.Options {
+        var options = LoomMenuHost.Options()
+        guard let peer else {
+            return options
+        }
+        let avatars = FeaturePeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        avatars.update([peer])
+        options.images = avatars
+        return options
     }
 }

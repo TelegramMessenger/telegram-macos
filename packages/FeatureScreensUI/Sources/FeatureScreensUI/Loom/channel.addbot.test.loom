@@ -1,0 +1,17 @@
+test "requested bot rights include welcome messages and ignore unknown tokens" {
+    set(adminId: "17", requestedRights: "POST_MESSAGES+manage_welcome_messages+other", info: ["ready": true, "admin": ["id": "17", "title": "Bot"], "kind": "broadcast", "mine": ["manageWelcomeMessages"]], bots: [["id": "17"]])
+    handle("change", args: ["bots"])
+    expect(state("setup").kind == "channel")
+    expect(contains(state("setup").rights, "postMessages"))
+    expect(contains(state("setup").rights, "welcome"))
+    expect(state("setup").allowed == ["welcome"])
+}
+
+test "manage chat alone requests no additional rights" {
+    set(adminId: "17", requestedRights: "manage_chat", info: ["ready": true, "admin": ["id": "17"], "kind": "group"], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    expect(state("setup").rights == [])
+    set(requestedRights: "")
+    handle("change", args: ["info"])
+    expect(state("setup").rights == ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages"])
+}

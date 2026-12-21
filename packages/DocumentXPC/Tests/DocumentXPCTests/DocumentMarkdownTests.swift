@@ -62,4 +62,29 @@ final class DocumentMarkdownTests: XCTestCase {
         }
     }
 
+    func testMarkdownWireBoundsTruncationSlicesAndCorruptionFailClosed() throws {
+        let small = try XCTUnwrap(DocumentParser.importMarkdown(data: Data("# Title\n\n**bold** [link](a.md)\n".utf8)))
+        let smallWire = try XCTUnwrap(DocumentWire.encode(small))
+        XCTAssertLessThan(smallWire.count, 512)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        XCTAssertEqual(try encoder.encode(small), try encoder.encode(try XCTUnwrap(DocumentWire.decode(DocumentMarkdownText.self, data: smallWire))))
+
+        let emoji = try XCTUnwrap(DocumentParser.importMarkdown(data: Data("> **🦆** [link](other.md)\n".utf8)))
+        let emojiWire = try XCTUnwrap(DocumentWire.encode(emoji))
+        for count in 0 ..< emojiWire.count { XCTAssertNil(DocumentWire.decode(DocumentMarkdownText.self, data: Data(emojiWire.prefix(count)))) }
+        XCTAssertNil(DocumentWire.decode(DocumentMarkdownText.self, data: emojiWire + Data([0])))
+        XCTAssertEqual(DocumentWire.decode(DocumentMarkdownText.self, data: (Data([9, 8, 7]) + emojiWire).dropFirst(3))?.text, emoji.text)
+
+        let tiny = try XCTUnwrap(DocumentParser.importMarkdown(data: Data("# x".utf8)))
+        let wire = try XCTUnwrap(DocumentWire.encode(tiny))
+        for offset in stride(from: 8, through: 49, by: 4) {
+            var changed = wire
+            changed.replaceSubrange(offset ..< offset + 4, with: [255, 255, 255, 255])
+            XCTAssertNil(DocumentWire.decode(DocumentMarkdownText.self, data: changed), "offset \(offset)")
+        }
+        var invalidUTF8 = wire
+        invalidUTF8[12] = 255
+        XCTAssertNil(DocumentWire.decode(DocumentMarkdownText.self, data: invalidUTF8))
+    }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import IOSurface
+import ImageDecodeTransportNative
 
 public enum ImageDecodeOutcome {
     case success(ImageDecodeResult)
@@ -44,7 +45,7 @@ final class ImageDecodeSessionState {
 
     static func key(_ data: Data) -> UInt64 {
         var hasher = Hasher()
-        data.withUnsafeBytes { hasher.combine(bytes: $0) }
+        ImageDecodeWords.combine(data, into: &hasher)
         return UInt64(bitPattern: Int64(hasher.finalize()))
     }
 
@@ -106,13 +107,25 @@ final class ImageDecodeSessionState {
 
 public final class ImageDecodeClient {
     public static var cacheCostLimit = 64 * 1024 * 1024
-    private final class CacheKey: NSObject {
-        let data: NSData?
+    struct OptionsKey: Hashable {
+        private var options: ImageDecodeOptions
+        private let formatsRestricted: Bool
+
+        init(_ options: ImageDecodeOptions, formatsRestricted: Bool = ImageDecodeImageIOPolicy.formatsRestricted) {
+            self.options = options
+            self.options.sourceIdentity = nil
+            self.formatsRestricted = formatsRestricted
+        }
+    }
+
+    struct CacheKey: Hashable {
+        let data: Data?
         let identity: String?
         let count: Int
-        let options: NSDictionary
+        let options: OptionsKey
         let dataHash: Int
-        init(data: Data, options: NSDictionary, identity: String? = nil) {
+
+        init(data: Data, options: OptionsKey, identity: String? = nil) {
             self.identity = identity
             self.count = data.count
             self.options = options
@@ -123,46 +136,57 @@ public final class ImageDecodeClient {
                 hasher.combine(data.count)
                 self.dataHash = hasher.finalize()
             } else {
-                self.data = data as NSData
+                self.data = data
                 self.dataHash = Self.sampledHash(data)
             }
         }
-        override var hash: Int { return dataHash ^ options.hash }
+
+        init(data: Data, options: ImageDecodeOptions, identity: String? = nil, formatsRestricted: Bool = ImageDecodeImageIOPolicy.formatsRestricted) {
+            self.init(data: data, options: OptionsKey(options, formatsRestricted: formatsRestricted), identity: identity)
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(dataHash)
+            hasher.combine(options)
+        }
 
         static func sampledHash(_ data: Data) -> Int {
             var hasher = Hasher()
             hasher.combine(data.count)
-            data.withUnsafeBytes { bytes in
-                let window = 64
-                guard bytes.count > window * 4 else { hasher.combine(bytes: bytes); return }
+            let window = 64
+            if data.count <= window * 4 {
+                hasher.combine(Array(data))
+            } else {
                 for index in 0 ..< 8 {
-                    let start = (bytes.count - window) * index / 7
-                    hasher.combine(bytes: UnsafeRawBufferPointer(rebasing: bytes[start ..< start + window]))
+                    let start = data.startIndex + (data.count - window) * index / 7
+                    hasher.combine(data[start ..< start + window])
                 }
             }
             return hasher.finalize()
         }
-        override func isEqual(_ object: Any?) -> Bool {
-            guard let other = object as? CacheKey else { return false }
-            if other === self { return true }
-            guard count == other.count, identity == other.identity, options.isEqual(other.options) else { return false }
-            if identity != nil { return true }
-            guard let data, let otherData = other.data else { return false }
-            return data.isEqual(to: otherData as Data)
+
+        static func == (lhs: CacheKey, rhs: CacheKey) -> Bool {
+            guard lhs.dataHash == rhs.dataHash, lhs.count == rhs.count, lhs.identity == rhs.identity, lhs.options == rhs.options else { return false }
+            if lhs.identity != nil { return true }
+            return lhs.data == rhs.data
         }
     }
 
-    private struct IdentityKey: Hashable {
+    struct IdentityKey: Hashable {
         let address: UInt
         let count: Int
         let digest: Int
-        let options: NSDictionary
+        let options: OptionsKey
 
-        init(data: Data, options: NSDictionary) {
-            self.address = data.withUnsafeBytes { UInt(bitPattern: $0.baseAddress) }
+        init(data: Data, options: OptionsKey) {
+            self.address = ImageDecodeDataStorageIdentity(data)
             self.count = data.count
             self.digest = IdentityKey.digest(data)
             self.options = options
+        }
+
+        init(data: Data, options: ImageDecodeOptions, formatsRestricted: Bool = ImageDecodeImageIOPolicy.formatsRestricted) {
+            self.init(data: data, options: OptionsKey(options, formatsRestricted: formatsRestricted))
         }
 
         private static let seed: (UInt64, UInt64) = {
@@ -173,51 +197,52 @@ public final class ImageDecodeClient {
             return (UInt64(bitPattern: Int64(first.finalize())) | 1, UInt64(bitPattern: Int64(second.finalize())) | 1)
         }()
 
-        private static func fold(_ bytes: UnsafeRawBufferPointer, _ state: inout (UInt64, UInt64, UInt64, UInt64)) {
-            var index = 0
-            while index + 32 <= bytes.count {
-                state.0 = (state.0 ^ bytes.loadUnaligned(fromByteOffset: index, as: UInt64.self)) &* 0x9E3779B97F4A7C15
-                state.1 = (state.1 ^ bytes.loadUnaligned(fromByteOffset: index + 8, as: UInt64.self)) &* 0xC2B2AE3D27D4EB4F
-                state.2 = (state.2 ^ bytes.loadUnaligned(fromByteOffset: index + 16, as: UInt64.self)) &* 0x165667B19E3779F9
-                state.3 = (state.3 ^ bytes.loadUnaligned(fromByteOffset: index + 24, as: UInt64.self)) &* 0x27D4EB2F165667C5
+        private static func fold(_ data: NSData, _ range: Range<Int>, _ words: inout [UInt64], _ state: inout (UInt64, UInt64, UInt64, UInt64)) {
+            let blocks = range.count / 32
+            if words.count < blocks * 4 { words = [UInt64](repeating: 0, count: blocks * 4) }
+            if blocks > 0 { data.getBytes(&words, range: NSRange(location: range.lowerBound, length: blocks * 32)) }
+            for block in 0 ..< blocks {
+                let index = block * 4
+                state.0 = (state.0 ^ words[index]) &* 0x9E3779B97F4A7C15
+                state.1 = (state.1 ^ words[index + 1]) &* 0xC2B2AE3D27D4EB4F
+                state.2 = (state.2 ^ words[index + 2]) &* 0x165667B19E3779F9
+                state.3 = (state.3 ^ words[index + 3]) &* 0x27D4EB2F165667C5
                 state.0 = (state.0 << 31) | (state.0 >> 33)
                 state.1 = (state.1 << 29) | (state.1 >> 35)
                 state.2 = (state.2 << 27) | (state.2 >> 37)
                 state.3 = (state.3 << 33) | (state.3 >> 31)
-                index += 32
             }
-            var tail: UInt64 = 0
-            while index < bytes.count {
-                tail = (tail << 8) | UInt64(bytes[index])
-                index += 1
-            }
-            state.0 = (state.0 ^ tail) &* 0x9E3779B97F4A7C15
+            var tail = [UInt8](repeating: 0, count: range.count - blocks * 32)
+            if !tail.isEmpty { data.getBytes(&tail, range: NSRange(location: range.lowerBound + blocks * 32, length: tail.count)) }
+            var value: UInt64 = 0
+            for byte in tail { value = (value << 8) | UInt64(byte) }
+            state.0 = (state.0 ^ value) &* 0x9E3779B97F4A7C15
         }
 
         static func digest(_ data: Data) -> Int {
+            let edge = 4096
+            let window = 64
+            let windows = 32
             var hasher = Hasher()
             hasher.combine(data.count)
-            data.withUnsafeBytes { bytes in
-                let edge = 4096
-                let window = 64
-                let windows = 32
-                guard bytes.count > edge * 2 + window * windows else {
-                    hasher.combine(bytes: bytes)
-                    return
-                }
-                var state = (seed.0, seed.1, seed.0 ^ 0x9E3779B97F4A7C15, seed.1 ^ 0xC2B2AE3D27D4EB4F)
-                fold(UnsafeRawBufferPointer(rebasing: bytes[0 ..< edge]), &state)
-                fold(UnsafeRawBufferPointer(rebasing: bytes[bytes.count - edge ..< bytes.count]), &state)
-                let span = bytes.count - edge * 2 - window
-                for index in 0 ..< windows {
-                    let start = edge + span * index / (windows - 1)
-                    fold(UnsafeRawBufferPointer(rebasing: bytes[start ..< start + window]), &state)
-                }
-                hasher.combine(state.0)
-                hasher.combine(state.1)
-                hasher.combine(state.2)
-                hasher.combine(state.3)
+            guard data.count > edge * 2 + window * windows else {
+                ImageDecodeWords.combine(data, into: &hasher)
+                return hasher.finalize()
             }
+            let bytes = data as NSData
+            var words = [UInt64](repeating: 0, count: edge / 8)
+            var state = (seed.0, seed.1, seed.0 ^ 0x9E3779B97F4A7C15, seed.1 ^ 0xC2B2AE3D27D4EB4F)
+            fold(bytes, 0 ..< edge, &words, &state)
+            fold(bytes, data.count - edge ..< data.count, &words, &state)
+            let span = data.count - edge * 2 - window
+            for index in 0 ..< windows {
+                let start = edge + span * index / (windows - 1)
+                fold(bytes, start ..< start + window, &words, &state)
+            }
+            hasher.combine(state.0)
+            hasher.combine(state.1)
+            hasher.combine(state.2)
+            hasher.combine(state.3)
             return hasher.finalize()
         }
 
@@ -225,6 +250,7 @@ public final class ImageDecodeClient {
             hasher.combine(address)
             hasher.combine(count)
             hasher.combine(digest)
+            hasher.combine(options)
         }
     }
 
@@ -236,7 +262,7 @@ public final class ImageDecodeClient {
     private final class IdentityIndex {
         private let lock = NSLock()
         private var keys: [IdentityKey: CacheKey] = [:]
-        private var identities: [ObjectIdentifier: IdentityKey] = [:]
+        private var identities: [CacheKey: IdentityKey] = [:]
 
         var count: Int {
             lock.lock()
@@ -257,19 +283,19 @@ public final class ImageDecodeClient {
         func insert(_ key: IdentityKey, for cacheKey: CacheKey) {
             lock.lock()
             defer { lock.unlock() }
-            if let previous = identities.removeValue(forKey: ObjectIdentifier(cacheKey)), keys[previous] === cacheKey {
+            if let previous = identities.removeValue(forKey: cacheKey), keys[previous] == cacheKey {
                 keys.removeValue(forKey: previous)
             }
-            if let replaced = keys.updateValue(cacheKey, forKey: key), replaced !== cacheKey, identities[ObjectIdentifier(replaced)] == key {
-                identities.removeValue(forKey: ObjectIdentifier(replaced))
+            if let replaced = keys.updateValue(cacheKey, forKey: key), replaced != cacheKey, identities[replaced] == key {
+                identities.removeValue(forKey: replaced)
             }
-            identities[ObjectIdentifier(cacheKey)] = key
+            identities[cacheKey] = key
         }
 
         func remove(_ cacheKey: CacheKey) {
             lock.lock()
             defer { lock.unlock() }
-            if let key = identities.removeValue(forKey: ObjectIdentifier(cacheKey)), keys[key] === cacheKey {
+            if let key = identities.removeValue(forKey: cacheKey), keys[key] == cacheKey {
                 keys.removeValue(forKey: key)
             }
         }
@@ -329,7 +355,7 @@ public final class ImageDecodeClient {
         var connectionLosses = 0
         var slot: Int32 = -1
         var sendGeneration: UInt64 = 0
-        var sentOptions: NSDictionary?
+        var sentOptionsKey: OptionsKey?
         var busyCount = 0
         var retryAfter: TimeInterval = 0
         var deadline: TimeInterval?
@@ -353,6 +379,7 @@ public final class ImageDecodeClient {
         let cost: Int
         let retryWhenBusy: Bool
         var retryWhenUnavailable = false
+        var deadline: TimeInterval? = nil
         let payloadKey: UInt64?
         let completion: (ImageDecodeOutcome) -> Void
     }
@@ -386,9 +413,6 @@ public final class ImageDecodeClient {
     private var sendSequence: UInt64 = 0
     private let makeConnection: () -> NSXPCConnection?
     private let cachesResults: Bool
-    #if DEBUG || LOOM_BENCH
-    private var diagnostics: ImageDecodeDiagnostics?
-    #endif
     private let cache: ImageDecodeCache<CacheKey, CachedResult>
     private let identityIndex: IdentityIndex
     private let admission = ImageDecodeAdmission(maximumCount: ImageDecodeLimits.maximumQueued, maximumBytes: ImageDecodeLimits.maximumPendingBytes)
@@ -401,6 +425,7 @@ public final class ImageDecodeClient {
     private var requestOrder: [UUID] = []
     private var coalesced: [CacheKey: UUID] = [:]
     private var waiterRequests: [UUID: UUID] = [:]
+    private var timeoutWorkItems: [UUID: DispatchWorkItem] = [:]
     private var admissionWaiters: [AdmissionWaiter] = []
     static let maximumAdmissionWaiters = ImageDecodeLimits.maximumQueued * 4
     private var cancelledSlots: [UUID: (slot: Int32, key: UInt64, dispatched: Bool)] = [:]
@@ -414,6 +439,9 @@ public final class ImageDecodeClient {
     private var connectionFailures = 0
     private var visibleConsumers: Set<UUID> = []
     private var heartbeatPending = false
+    private var handshakeTimeoutTask: DispatchWorkItem?
+    private var heartbeatTask: DispatchWorkItem?
+    private var heartbeatTimeoutTask: DispatchWorkItem?
     private var progressWatchdog: DispatchSourceTimer?
     private var lastProgressTime: TimeInterval = 0
     var progressTimeout: TimeInterval = 10
@@ -422,7 +450,7 @@ public final class ImageDecodeClient {
     var synchronousTimeout: TimeInterval = 30
     var makeBoard: () -> IOSurface? = ImageDecodeLimits.makeBoard
     var payloadKeyForData: (Data) -> UInt64 = ImageDecodeSessionState.key
-    var readBoard: (IOSurface?, Int32) -> UInt32? = { board, slot in board.flatMap { ImageDecodeLimits.boardAddress($0, slot: slot) }?.pointee }
+    var readBoard: (IOSurface?, Int32) -> UInt32? = { board, slot in board.flatMap { ImageDecodeLimits.marker($0, slot: slot) }?.value }
     private var instanceLog: ((String) -> Void)?
     public var log: ((String) -> Void)? {
         get { instanceLog ?? Self.defaultLog }
@@ -440,16 +468,14 @@ public final class ImageDecodeClient {
         }
     }
 
-    #if DEBUG || LOOM_BENCH
-    public convenience init(cachesResults: Bool = true, diagnostics: ImageDecodeDiagnostics?, makeConnection: @escaping () -> NSXPCConnection?) {
-        self.init(cachesResults: cachesResults, makeConnection: makeConnection)
-        self.diagnostics = diagnostics
-    }
-    #endif
-
     deinit {
         reconnectTask?.cancel()
+        handshakeTimeoutTask?.cancel()
+        heartbeatTask?.cancel()
+        heartbeatTimeoutTask?.cancel()
         progressWatchdog?.cancel()
+        for item in timeoutWorkItems.values { item.cancel() }
+        timeoutWorkItems.removeAll()
         connection?.invalidate()
         for request in requests.values {
             for waiter in request.waiters { waiter.completion(.unavailable) }
@@ -494,20 +520,8 @@ public final class ImageDecodeClient {
     }
 
     public func uncached() -> ImageDecodeClient {
-        #if DEBUG || LOOM_BENCH
-        return uncached(diagnostics: nil)
-        #else
-        return makeUncachedClient()
-        #endif
+        makeUncachedClient()
     }
-
-    #if DEBUG || LOOM_BENCH
-    public func uncached(diagnostics: ImageDecodeDiagnostics?) -> ImageDecodeClient {
-        let client = makeUncachedClient()
-        client.diagnostics = diagnostics ?? self.diagnostics
-        return client
-    }
-    #endif
 
     private func makeUncachedClient() -> ImageDecodeClient {
         let client = ImageDecodeClient(cachesResults: false, makeConnection: makeConnection)
@@ -519,10 +533,6 @@ public final class ImageDecodeClient {
         client.responseTimeout = responseTimeout
         client.progressTimeout = progressTimeout
         return client
-    }
-
-    public func prewarm(_ data: Data, options: ImageDecodeOptions = ImageDecodeOptions()) {
-        decode(data, options: options) { _ in }
     }
 
     public func decodeBatch(_ values: [(Data, ImageDecodeOptions)], completion: @escaping ([ImageDecodeResult?]) -> Void) {
@@ -558,18 +568,21 @@ public final class ImageDecodeClient {
                 }
             }
             guard let cost = Self.requestCost(data: value.0, options: value.1) else { receive(.unavailable); continue }
+            if let hit = cached(value.0, options: value.1) { receive(.success(hit)); continue }
             let ticket = admission.reserve(cost: cost)
             guard ticket != nil || waitForCapacity else { receive(.unavailable); continue }
             pending.append((cost, index, value.0, value.1, ticket, receive))
         }
-        queue.async { [weak self] in
-            let ordered = pending.sorted { $0.cost == $1.cost ? $0.index < $1.index : $0.cost < $1.cost }
-            for entry in ordered {
-                guard let self = self else { entry.receive(.unavailable); continue }
-                if let ticket = entry.ticket {
-                    self.enqueue(entry.data, options: entry.options, ticket: ticket, id: ids[entry.index], retryWhenUnavailable: waitForCapacity, completion: entry.receive)
-                } else {
-                    self.waitForAdmission(AdmissionWaiter(id: ids[entry.index], data: entry.data, options: entry.options, cost: entry.cost, retryWhenBusy: true, retryWhenUnavailable: waitForCapacity, payloadKey: nil, completion: entry.receive))
+        if !pending.isEmpty {
+            queue.async { [weak self] in
+                let ordered = pending.sorted { $0.cost == $1.cost ? $0.index < $1.index : $0.cost < $1.cost }
+                for entry in ordered {
+                    guard let self = self else { entry.receive(.unavailable); continue }
+                    if let ticket = entry.ticket {
+                        self.enqueue(entry.data, options: entry.options, ticket: ticket, id: ids[entry.index], retryWhenUnavailable: waitForCapacity, completion: entry.receive)
+                    } else {
+                        self.waitForAdmission(AdmissionWaiter(id: ids[entry.index], data: entry.data, options: entry.options, cost: entry.cost, retryWhenBusy: true, retryWhenUnavailable: waitForCapacity, payloadKey: nil, completion: entry.receive))
+                    }
                 }
             }
         }
@@ -586,14 +599,27 @@ public final class ImageDecodeClient {
     }
 
     public func cancellablePrefetchBatch(_ values: [(Data, ImageDecodeOptions)], completion: @escaping () -> Void) -> ImageDecodeTask {
-        if values.count <= ImageDecodeLimits.maximumQueued, values.allSatisfy({ value in
-            guard Self.requestCost(data: value.0, options: value.1) != nil else { return false }
-            return cached(value.0, options: value.1) != nil
-        }) {
+        var misses: [(Data, ImageDecodeOptions)] = []
+        let withinLimit = values.count <= ImageDecodeLimits.maximumQueued
+        var allValid = withinLimit
+        for value in values {
+            guard Self.requestCost(data: value.0, options: value.1) != nil else {
+                allValid = false
+                continue
+            }
+            if cached(value.0, options: value.1) == nil {
+                misses.append(value)
+            }
+        }
+        if misses.isEmpty && allValid {
             completion()
             return ImageDecodeTask {}
         }
-        return ImageDecodeTask(cancellation: decodeBatch(values, waitForCapacity: false, onResult: { _, _ in }, completion: completion))
+        if misses.isEmpty {
+            Self.completionQueue.async(execute: completion)
+            return ImageDecodeTask {}
+        }
+        return ImageDecodeTask(cancellation: decodeBatch(misses, waitForCapacity: false, onResult: { _, _ in }, completion: completion))
     }
 
     public func decode(_ data: Data, options: ImageDecodeOptions = ImageDecodeOptions(), completion: @escaping (ImageDecodeResult?) -> Void) {
@@ -622,7 +648,16 @@ public final class ImageDecodeClient {
         return task
     }
 
+    private func cancelTimeout(_ id: UUID) {
+        timeoutWorkItems.removeValue(forKey: id)?.cancel()
+    }
+
+    var pendingTimeoutCount: Int {
+        queue.sync { timeoutWorkItems.count }
+    }
+
     private func cancelRequest(_ id: UUID, failure: ImageDecodeOutcome = .unavailable) {
+        cancelTimeout(id)
         if let index = admissionWaiters.firstIndex(where: { $0.id == id }) {
             let waiter = admissionWaiters.remove(at: index)
             updateWaitingCount()
@@ -645,7 +680,7 @@ public final class ImageDecodeClient {
     }
 
     private func coalescingKey(_ data: Data, options: ImageDecodeOptions) -> CacheKey? {
-        return cachesResults ? CacheKey(data: data, options: options.dictionary, identity: options.sourceIdentity) : nil
+        return cachesResults ? CacheKey(data: data, options: OptionsKey(options), identity: options.sourceIdentity) : nil
     }
 
     private func join(_ key: CacheKey?, id: UUID, retryWhenBusy: Bool, retryWhenUnavailable: Bool, deadline: TimeInterval? = nil, completion: @escaping (ImageDecodeOutcome) -> Void) -> Bool {
@@ -676,16 +711,22 @@ public final class ImageDecodeClient {
             if let ticket = ticket {
                 self.enqueue(data, options: options, ticket: ticket, id: id, retryWhenBusy: retryWhenBusy, retryWhenUnavailable: retryWhenUnavailable, deadline: deadline, payloadKey: payloadKey, completion: receive)
             } else {
-                self.waitForAdmission(AdmissionWaiter(id: id, data: data, options: options, cost: cost, retryWhenBusy: retryWhenBusy, retryWhenUnavailable: retryWhenUnavailable, payloadKey: payloadKey, completion: receive))
+                self.waitForAdmission(AdmissionWaiter(id: id, data: data, options: options, cost: cost, retryWhenBusy: retryWhenBusy, retryWhenUnavailable: retryWhenUnavailable, deadline: deadline, payloadKey: payloadKey, completion: receive))
             }
-            if let timeout = timeout {
-                self.queue.asyncAfter(deadline: .now() + timeout) { [weak self] in self?.cancelRequest(id, failure: .busy) }
+            if let timeout = timeout,
+               self.requests[id] != nil || self.waiterRequests[id] != nil || self.admissionWaiters.contains(where: { $0.id == id }) {
+                let work = DispatchWorkItem { [weak self] in
+                    self?.timeoutWorkItems.removeValue(forKey: id)
+                    self?.cancelRequest(id, failure: .busy)
+                }
+                self.timeoutWorkItems[id] = work
+                self.queue.asyncAfter(deadline: .now() + timeout, execute: work)
             }
         }
     }
 
     private func waitForAdmission(_ waiter: AdmissionWaiter) {
-        if !coalesced.isEmpty, join(coalescingKey(waiter.data, options: waiter.options), id: waiter.id, retryWhenBusy: waiter.retryWhenBusy, retryWhenUnavailable: waiter.retryWhenUnavailable, completion: waiter.completion) {
+        if !coalesced.isEmpty, join(coalescingKey(waiter.data, options: waiter.options), id: waiter.id, retryWhenBusy: waiter.retryWhenBusy, retryWhenUnavailable: waiter.retryWhenUnavailable, deadline: waiter.deadline, completion: waiter.completion) {
             return
         }
         guard admissionWaiters.count < Self.maximumAdmissionWaiters else {
@@ -704,12 +745,13 @@ public final class ImageDecodeClient {
         defer { updateWaitingCount() }
         while let waiter = admissionWaiters.first, let ticket = admission.reserve(cost: waiter.cost, bypassingWaiters: true) {
             admissionWaiters.removeFirst()
-            enqueue(waiter.data, options: waiter.options, ticket: ticket, id: waiter.id, retryWhenBusy: waiter.retryWhenBusy, retryWhenUnavailable: waiter.retryWhenUnavailable, payloadKey: waiter.payloadKey, completion: waiter.completion)
+            enqueue(waiter.data, options: waiter.options, ticket: ticket, id: waiter.id, retryWhenBusy: waiter.retryWhenBusy, retryWhenUnavailable: waiter.retryWhenUnavailable, deadline: waiter.deadline, payloadKey: waiter.payloadKey, completion: waiter.completion)
         }
     }
 
     private func enqueue(_ data: Data, options: ImageDecodeOptions, ticket: ImageDecodeAdmission.Ticket, id: UUID = UUID(), retryWhenBusy: Bool = true, retryWhenUnavailable: Bool = false, deadline: TimeInterval? = nil, payloadKey: UInt64? = nil, completion: @escaping (ImageDecodeOutcome) -> Void) {
         if let cached = cached(data, options: options) {
+            ticket.release()
             completion(.success(cached))
             return
         }
@@ -720,7 +762,11 @@ public final class ImageDecodeClient {
         }
         let request = Request(id: id, data: data, options: options, admission: ticket, retryWhenBusy: retryWhenBusy, retryWhenUnavailable: retryWhenUnavailable, payloadKey: payloadKey ?? payloadKeyForData(data), coalescingKey: key, completion: completion)
         request.deadline = deadline
-        guard !session.contains(key: request.key) else { completion(.terminalFailure); return }
+        guard !session.contains(key: request.key) else {
+            ticket.release()
+            completion(.terminalFailure)
+            return
+        }
         requests[id] = request
         requestOrder.append(id)
         if let key = key { coalesced[key] = id }
@@ -787,7 +833,7 @@ public final class ImageDecodeClient {
     func releaseDrawn(_ drawn: ImageDecodeRedraw.Drawn) -> Bool {
         guard cachesResults else { return false }
         let image = drawn.image
-        return cache.removeValue(forKey: CacheKey(data: drawn.data, options: drawn.options.dictionary, identity: drawn.options.sourceIdentity)) { $0.result.image === image }
+        return cache.removeValue(forKey: CacheKey(data: drawn.data, options: OptionsKey(drawn.options), identity: drawn.options.sourceIdentity)) { $0.result.image === image }
     }
 
     private func connect() {
@@ -800,10 +846,30 @@ public final class ImageDecodeClient {
         let delay = max(nextConnectionTime - now, session.connectionDelay(now: now))
         if delay > 0 {
             let expired = requests.filter { $0.value.deadline.map { $0 <= now + delay } ?? false }.map { $0.key }
-            if !expired.isEmpty {
-                log?("ImageDecodeService failing \(expired.count) synchronous requests paused for \(String(format: "%.2f", delay)) s")
+            var expiredWaiters: [AdmissionWaiter] = []
+            if !admissionWaiters.isEmpty {
+                var remainingWaiters: [AdmissionWaiter] = []
+                remainingWaiters.reserveCapacity(admissionWaiters.count)
+                for waiter in admissionWaiters {
+                    if waiter.deadline.map({ $0 <= now + delay }) ?? false {
+                        expiredWaiters.append(waiter)
+                    } else {
+                        remainingWaiters.append(waiter)
+                    }
+                }
+                if !expiredWaiters.isEmpty {
+                    admissionWaiters = remainingWaiters
+                    updateWaitingCount()
+                }
+            }
+            if !expired.isEmpty || !expiredWaiters.isEmpty {
+                log?("ImageDecodeService failing \(expired.count + expiredWaiters.count) synchronous requests paused for \(String(format: "%.2f", delay)) s")
                 for id in expired { finish(id, result: nil) }
-                guard prewarmRequested || !requests.isEmpty || !visibleConsumers.isEmpty else {
+                for waiter in expiredWaiters {
+                    cancelTimeout(waiter.id)
+                    waiter.completion(.unavailable)
+                }
+                guard prewarmRequested || !requests.isEmpty || !admissionWaiters.isEmpty || !visibleConsumers.isEmpty else {
                     cancelReconnectIfIdle()
                     return
                 }
@@ -854,16 +920,22 @@ public final class ImageDecodeClient {
                     self.serviceProgress = ImageDecodeServiceProgress.shared(process: self.processIdentity)
                     self.serviceProgress?.heartbeat(completed: completed)
                     self.serviceProgress?.noteReply()
+                    self.handshakeTimeoutTask?.cancel()
+                    self.handshakeTimeoutTask = nil
                     self.state = .ready
                     if !self.visibleConsumers.isEmpty { self.updateVisibility() }
                     self.schedulePump()
                 }
             }
         }
-        queue.asyncAfter(deadline: .now() + responseTimeout) { [weak self] in
+        handshakeTimeoutTask?.cancel()
+        let handshakeTimeout = DispatchWorkItem { [weak self] in
             guard let self = self, self.generation == generation, self.state == .starting else { return }
+            self.handshakeTimeoutTask = nil
             self.lost(generation: generation, reason: "handshake timeout")
         }
+        handshakeTimeoutTask = handshakeTimeout
+        queue.asyncAfter(deadline: .now() + responseTimeout, execute: handshakeTimeout)
     }
 
     private func schedulePump() {
@@ -882,7 +954,7 @@ public final class ImageDecodeClient {
                 guard let slot = slots.next() else { break }
                 request.slot = slot
                 request.sendGeneration &+= 1
-                if let board = self.board { ImageDecodeLimits.boardAddress(board, slot: slot)?.pointee = 0 }
+                if let board = self.board { ImageDecodeLimits.marker(board, slot: slot)?.value = 0 }
                 pending.append((id, slot))
             }
             self.send(pending)
@@ -899,37 +971,72 @@ public final class ImageDecodeClient {
             guard let request = requests[id] else { continue }
             guard !session.contains(key: request.key) else { finish(id, result: nil, terminal: true); continue }
             let sendGeneration = request.sendGeneration
+            let formatsRestricted = ImageDecodeImageIOPolicy.formatsRestricted
             let sentOptions = request.options.dictionary
-            request.sentOptions = sentOptions
+            let requestOptions = request.options
+            request.sentOptionsKey = OptionsKey(requestOptions, formatsRestricted: formatsRestricted)
             Self.noteSent()
             let sequence = sendSequence
             sendSequence &+= 1
             Self.receiveReply { [weak self] in
                 guard let self else { return }
-                let dispatched = self.queue.sync { () -> Bool in
-                    guard self.generation == generation, self.state == .ready else { return false }
+                let action = self.queue.sync { () -> Int in
+                    guard self.generation == generation, self.state == .ready else { return 0 }
                     if let current = self.requests[id], current.sendGeneration == sendGeneration {
                         current.dispatched = true
+                        self.startProgressWatchdog()
+                        return 1
                     } else if self.cancelledSlots[id] != nil {
-                        self.cancelledSlots[id]?.dispatched = true
+                        return 2
                     } else {
-                        return false
+                        return 0
                     }
-                    self.startProgressWatchdog()
-                    return true
                 }
-                guard dispatched else { return }
+                if action == 2 {
+                    let releaseSlot: () -> Void = { [weak self] in
+                        self?.queue.async { [weak self] in
+                            guard let self, self.generation == generation else { return }
+                            if self.cancelledSlots.removeValue(forKey: id) != nil {
+                                self.stopProgressWatchdogIfIdle()
+                                if self.cancelledSlots.isEmpty { self.cancelledRequestOwner = nil }
+                                self.schedulePump()
+                            }
+                        }
+                    }
+                    guard let proxy = connection.synchronousRemoteObjectProxyWithErrorHandler({ [weak self] error in
+                        self?.queue.async { [weak self] in self?.connectionFailed(error, generation: generation, phase: "skip") }
+                    }) as? ImageDecodeServiceXPC else {
+                        releaseSlot()
+                        return
+                    }
+                    proxy.skipSequence?(sequence, reply: releaseSlot)
+                    return
+                }
+                guard action == 1 else { return }
                 let proxy = connection.synchronousRemoteObjectProxyWithErrorHandler { [weak self] error in self?.queue.async { [weak self] in self?.connectionFailed(error, generation: generation, phase: "decode") } } as? ImageDecodeServiceXPC
                 proxy?.decode?(request.data, options: sentOptions, slot: slot, sequence: sequence) { [weak self] surface, pixels, metadata in
                     progress?.noteReply()
-                    #if DEBUG || LOOM_BENCH
-                    let replyReceived = self?.diagnostics?.recordReply(surface: surface != nil, pixels: pixels != nil)
-                    #endif
+                    let isBusy = metadata?["status"] as? String == "busy"
+                    let decodedResult: ImageDecodeResult?
+                    if isBusy {
+                        decodedResult = nil
+                    } else {
+                        decodedResult = metadata.flatMap { metadata -> ImageDecodeResult? in
+                            if let type = requestOptions.format.pluginImageType {
+                                guard metadata["type"] as? String == type, metadata["count"] as? Int == 1,
+                                      let width = metadata["width"] as? Int, let height = metadata["height"] as? Int,
+                                      max(width, height) <= ImageDecodeLimits.maximumPluginImageSide else { return nil }
+                            }
+                            return ImageDecodeResult(surface: surface, pixels: pixels, metadata: metadata,
+                                                     maximumPixelSize: requestOptions.maxPixelSize,
+                                                     expectsPixels: !requestOptions.probeOnly && requestOptions.format != .svgSlots,
+                                                     displayColorSpace: requestOptions.displayColorSpace,
+                                                     preserveSourceColorSpace: requestOptions.preserveSourceColorSpace,
+                                                     preserveSourceBitDepth: requestOptions.preserveSourceBitDepth)
+                        }
+                    }
                     self?.queue.async { [weak self] in
                         guard let self = self else { return }
-                        #if DEBUG || LOOM_BENCH
-                        if let replyReceived = replyReceived { self.diagnostics?.recordQueueDelay(since: replyReceived) }
-                        #endif
                         guard generation == self.generation else { return }
                         self.noteProgress()
                         if self.cancelledSlots.removeValue(forKey: id) != nil {
@@ -939,7 +1046,7 @@ public final class ImageDecodeClient {
                             return
                         }
                         guard let current = self.requests[id], current.slot == slot, current.sendGeneration == sendGeneration else { return }
-                        if metadata?["status"] as? String == "busy" {
+                        if isBusy {
                             current.slot = -1
                             current.dispatched = false
                             self.stopProgressWatchdogIfIdle()
@@ -954,28 +1061,8 @@ public final class ImageDecodeClient {
                             self.schedulePump()
                             return
                         }
-                        #if DEBUG || LOOM_BENCH
-                        let validationStarted = self.diagnostics.map { _ in ProcessInfo.processInfo.systemUptime }
-                        #endif
-                        let result = metadata.flatMap { metadata -> ImageDecodeResult? in
-                            let options = current.options
-                            if let type = options.format.pluginImageType {
-                                guard metadata["type"] as? String == type, metadata["count"] as? Int == 1,
-                                      let width = metadata["width"] as? Int, let height = metadata["height"] as? Int,
-                                      max(width, height) <= ImageDecodeLimits.maximumPluginImageSide else { return nil }
-                            }
-                            return ImageDecodeResult(surface: surface, pixels: pixels, metadata: metadata,
-                                                     maximumPixelSize: options.maxPixelSize,
-                                                     expectsPixels: !options.probeOnly && options.format != .svgSlots,
-                                                     displayColorSpace: options.displayColorSpace,
-                                                     preserveSourceColorSpace: options.preserveSourceColorSpace,
-                                                     preserveSourceBitDepth: options.preserveSourceBitDepth)
-                        }
-                        #if DEBUG || LOOM_BENCH
-                        if let validationStarted = validationStarted { self.diagnostics?.recordValidationDuration(ProcessInfo.processInfo.systemUptime - validationStarted) }
-                        #endif
-                        if result != nil { self.connectionFailures = 0 }
-                        self.finish(id, result: result, terminal: result == nil)
+                        if decodedResult != nil { self.connectionFailures = 0 }
+                        self.finish(id, result: decodedResult, terminal: decodedResult == nil)
                     }
                 }
             }
@@ -1008,20 +1095,49 @@ public final class ImageDecodeClient {
     }
 
     private func stopProgressWatchdogIfIdle() {
+        if requests.isEmpty && cancelledSlots.isEmpty {
+            cancelHeartbeat()
+        }
         guard !requests.values.contains(where: { $0.dispatched }), !cancelledSlots.values.contains(where: { $0.dispatched }) else { return }
         progressWatchdog?.cancel()
         progressWatchdog = nil
+    }
+
+    private func cancelHeartbeat() {
+        heartbeatPending = false
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
+        heartbeatTimeoutTask?.cancel()
+        heartbeatTimeoutTask = nil
     }
 
     private func scheduleHeartbeat() {
         guard state == .ready, (!requests.isEmpty || !cancelledSlots.isEmpty), !heartbeatPending else { return }
         heartbeatPending = true
         let generation = self.generation
-        queue.asyncAfter(deadline: .now() + heartbeatInterval) { [weak self] in
-            guard let self = self, self.generation == generation, self.state == .ready else { return }
-            guard !self.requests.isEmpty || !self.cancelledSlots.isEmpty else { self.heartbeatPending = false; return }
-            var answered = false
-            guard let connection = self.connection else { return }
+        let task = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.heartbeatTask = nil
+            guard self.generation == generation, self.state == .ready else {
+                self.heartbeatPending = false
+                return
+            }
+            guard !self.requests.isEmpty || !self.cancelledSlots.isEmpty else {
+                self.heartbeatPending = false
+                return
+            }
+            guard let connection = self.connection else {
+                self.heartbeatPending = false
+                return
+            }
+            self.heartbeatTimeoutTask?.cancel()
+            let timeoutTask = DispatchWorkItem { [weak self] in
+                guard let self = self, self.generation == generation, self.state == .ready else { return }
+                self.heartbeatTimeoutTask = nil
+                self.lost(generation: generation, reason: "heartbeat timeout")
+            }
+            self.heartbeatTimeoutTask = timeoutTask
+            self.queue.asyncAfter(deadline: .now() + self.responseTimeout, execute: timeoutTask)
             self.controlQueue.async { [weak self] in
                 let proxy = connection.synchronousRemoteObjectProxyWithErrorHandler { [weak self] _ in
                     self?.queue.async { [weak self] in self?.lost(generation: generation) }
@@ -1029,7 +1145,8 @@ public final class ImageDecodeClient {
                 proxy?.pingProgress? { [weak self] sandboxed, completed in
                     self?.queue.async { [weak self] in
                         guard let self = self, self.generation == generation, self.state == .ready else { return }
-                        answered = true
+                        self.heartbeatTimeoutTask?.cancel()
+                        self.heartbeatTimeoutTask = nil
                         self.heartbeatPending = false
                         self.serviceProgress?.heartbeat(completed: completed)
                         if sandboxed {
@@ -1041,10 +1158,14 @@ public final class ImageDecodeClient {
                     }
                 }
             }
-            self.queue.asyncAfter(deadline: .now() + self.responseTimeout) { [weak self] in
-                guard !answered else { return }
-                self?.lost(generation: generation, reason: "heartbeat timeout")
-            }
+        }
+        heartbeatTask = task
+        queue.asyncAfter(deadline: .now() + heartbeatInterval, execute: task)
+    }
+
+    var hasPendingIdleTimers: Bool {
+        return queue.sync {
+            handshakeTimeoutTask != nil || heartbeatTask != nil || heartbeatTimeoutTask != nil
         }
     }
 
@@ -1052,15 +1173,19 @@ public final class ImageDecodeClient {
         guard let request = requests.removeValue(forKey: id) else { return }
         requestOrder.removeAll { $0 == id }
         if let key = request.coalescingKey, coalesced[key] == id { coalesced.removeValue(forKey: key) }
-        for waiter in request.waiters { waiterRequests.removeValue(forKey: waiter.id) }
+        for waiter in request.waiters {
+            waiterRequests.removeValue(forKey: waiter.id)
+            cancelTimeout(waiter.id)
+        }
+        cancelTimeout(id)
         let poisoned = session.contains(key: request.key)
         let result = poisoned ? nil : result
-        if cachesResults, let result = result, let sentOptions = request.sentOptions {
+        if cachesResults, let result = result, let sentOptionsKey = request.sentOptionsKey {
             let cost = request.data.count + (result.image.map { $0.bytesPerRow * $0.height } ?? 0) + request.options.svgSlots.reduce(0) { $0 + $1.pixels.count } + (request.options.displayColorSpace?.profile.count ?? 0)
             if cost <= 32 * 1024 * 1024 {
-                let cacheKey = CacheKey(data: request.data, options: sentOptions, identity: request.options.sourceIdentity)
-                let indexed = request.data.count > ImageDecodeLimits.maximumMainThreadLookupBytes && request.options.svgSlots.isEmpty
-                if indexed { identityIndex.insert(IdentityKey(data: request.data, options: sentOptions), for: cacheKey) }
+                let cacheKey = CacheKey(data: request.data, options: sentOptionsKey, identity: request.options.sourceIdentity)
+                let indexed = request.options.sourceIdentity == nil && request.data.count > ImageDecodeLimits.maximumMainThreadLookupBytes && request.options.svgSlots.isEmpty
+                if indexed { identityIndex.insert(IdentityKey(data: request.data, options: sentOptionsKey), for: cacheKey) }
                 if !cache.insert(CachedResult(result: result, payloadKey: request.key), forKey: cacheKey, cost: cost), indexed {
                     identityIndex.remove(cacheKey)
                 }
@@ -1083,16 +1208,16 @@ public final class ImageDecodeClient {
     private func cachedEntry(_ data: Data, options: ImageDecodeOptions) -> CachedResult? {
         guard cachesResults else { return nil }
         if Thread.isMainThread, (options.displayColorSpace?.profile.count ?? 0) > ImageDecodeLimits.maximumMainThreadLookupBytes { return nil }
-        let dictionary = options.dictionary
-        let indexed = data.count > ImageDecodeLimits.maximumMainThreadLookupBytes && options.svgSlots.isEmpty
-        if indexed, let key = identityIndex.cacheKey(for: IdentityKey(data: data, options: dictionary)),
+        let optionsKey = OptionsKey(options)
+        let indexed = options.sourceIdentity == nil && data.count > ImageDecodeLimits.maximumMainThreadLookupBytes && options.svgSlots.isEmpty
+        if indexed, let key = identityIndex.cacheKey(for: IdentityKey(data: data, options: optionsKey)),
            let result = cache.value(forKey: key) { return result }
-        if Thread.isMainThread {
+        if Thread.isMainThread, options.sourceIdentity == nil || !options.svgSlots.isEmpty {
             guard let cost = Self.requestCost(data: data, options: options), cost <= ImageDecodeLimits.maximumMainThreadLookupBytes else { return nil }
         }
         let identityIndex = self.identityIndex
-        return cache.value(forKey: CacheKey(data: data, options: dictionary, identity: options.sourceIdentity), whileHeld: indexed && !Thread.isMainThread ? { stored, _ in
-            identityIndex.insert(IdentityKey(data: data, options: dictionary), for: stored)
+        return cache.value(forKey: CacheKey(data: data, options: optionsKey, identity: options.sourceIdentity), whileHeld: indexed && !Thread.isMainThread ? { stored, _ in
+            identityIndex.insert(IdentityKey(data: data, options: optionsKey), for: stored)
         } : nil)
     }
 
@@ -1170,7 +1295,9 @@ public final class ImageDecodeClient {
             log?("ImageDecodeService lost generation=\(generation) phase=\(state == .starting ? "handshake" : "ready") reason=\(reason) requests=\(requests.count) dispatched=\(requests.values.filter { $0.dispatched }.count) cancelled=\(cancelledSlots.count) visible=\(!visibleConsumers.isEmpty) retry=\(retry) failures=\(connectionFailures + 1)")
         }
         state = .stopped
-        heartbeatPending = false
+        handshakeTimeoutTask?.cancel()
+        handshakeTimeoutTask = nil
+        cancelHeartbeat()
         progressWatchdog?.cancel()
         progressWatchdog = nil
         for tombstone in cancelledSlots.values {
@@ -1200,6 +1327,15 @@ public final class ImageDecodeClient {
             if !stalled, readBoard(board, request.slot) == 2 {
                 session.attribute(key: request.key)
                 log?("ImageDecodeService failed while decoding payload \(request.key)")
+            }
+        }
+        if !retry && !stalled && !admissionWaiters.isEmpty {
+            let failedWaiters = admissionWaiters
+            admissionWaiters.removeAll()
+            updateWaitingCount()
+            for waiter in failedWaiters {
+                cancelTimeout(waiter.id)
+                waiter.completion(.unavailable)
             }
         }
         for (id, request) in requests {

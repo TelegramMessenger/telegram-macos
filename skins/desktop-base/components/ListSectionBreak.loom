@@ -1,0 +1,1 @@
+component ListSectionBreak(gap = sectionGap, first = false) { Spacer().frame(height: gap) }

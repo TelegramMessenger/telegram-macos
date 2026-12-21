@@ -1,0 +1,16 @@
+test "choose a skin and restore the built-in design" {
+    expect(element("tdesktop").exists)
+    tap("tdesktop")
+    expectCall("app.chooseSkin", args: ["tdesktop"])
+    tap("builtin")
+    expectCall("app.chooseSkin", args: ["builtin"])
+}
+test "open the system file panel" {
+    tap("add")
+    expectCall("app.importSkin", count: 1)
+}
+test "a refused skin shows the app's reason and the built-in design stays checked" {
+    scenario("failed")
+    expect(refusalText(catalog.refused) == "Couldn’t open the skin “tdesktop”: Remove unknown token composerBotMenuHeight. See loom_docs telegram-skins.")
+    expect(element("builtin").exists)
+}

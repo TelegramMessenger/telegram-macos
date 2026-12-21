@@ -1,0 +1,3 @@
+component MessageHighlightFill(color, height) {
+    Rect().background(color).frame(height: height).fillWidth()
+}

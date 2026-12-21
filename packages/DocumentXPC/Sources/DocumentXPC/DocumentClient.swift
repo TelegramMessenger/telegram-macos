@@ -1,7 +1,8 @@
 import Foundation
-import AppKit
 import IOSurface
 import CommonCrypto
+import BoundedMemory
+import DocumentNative
 
 public final class DocumentCancellation {
     public init() {}
@@ -162,7 +163,6 @@ public final class DocumentClient {
 
     private enum Operation {
         case receivedPDF(Data)
-        case pdf(Data, Int, Int, Int, Bool)
         case pdfNatural(Data, Int, Bool)
         case text(Data, DocumentTextFormat, DocumentMarkdownLockdown? = nil)
         case vision(CGImage, DocumentRecognitionMode)
@@ -200,7 +200,7 @@ public final class DocumentClient {
         let lock = NSLock()
         var count = 0
         var bytes = 0
-        var waiting: [(id: UUID, cost: Int, enqueue: () -> Void)] = []
+        var waiting: [(id: UUID, owner: ObjectIdentifier, cost: Int, enqueue: () -> Void, fail: () -> Void)] = []
         var waitingBytes = 0
 
         func release(_ cost: Int) {
@@ -217,6 +217,24 @@ public final class DocumentClient {
             }
             lock.unlock()
             for enqueue in ready { enqueue() }
+        }
+
+        func drain(owner: ObjectIdentifier) -> [() -> Void] {
+            lock.lock()
+            var removed: [() -> Void] = []
+            var kept: [(id: UUID, owner: ObjectIdentifier, cost: Int, enqueue: () -> Void, fail: () -> Void)] = []
+            kept.reserveCapacity(waiting.count)
+            for item in waiting {
+                if item.owner == owner {
+                    waitingBytes -= item.cost
+                    removed.append(item.fail)
+                } else {
+                    kept.append(item)
+                }
+            }
+            waiting = kept
+            lock.unlock()
+            return removed
         }
     }
     private let queue = DispatchQueue(label: "org.telegram.Document.client", qos: .userInitiated, autoreleaseFrequency: .workItem)
@@ -244,7 +262,6 @@ public final class DocumentClient {
         get { admissionState.bytes }
         set { admissionState.bytes = newValue }
     }
-    let phoneFormattingCache = DocumentPhoneFormattingCache()
     let contactCache = DocumentContactCache()
     let contactRequests = DocumentContactRequests()
     let contactPrefetcher = DocumentContactPrefetcher()
@@ -289,6 +306,7 @@ public final class DocumentClient {
     private var idleClose: DispatchWorkItem?
     var lazyRecognition = false
     var preemptsWarmup = false
+    private var warmupPreempted = false
     var lazyPDFBuffers = false
     private var preparingPDFBuffers = false
     private var pdfBuffersRequested = false
@@ -339,6 +357,10 @@ public final class DocumentClient {
         connection?.invalidate()
         let warmCompletions = self.warmCompletions
         callbacks.async { warmCompletions.forEach { $0(false) } }
+        let droppedWaiters = admissionState.drain(owner: ObjectIdentifier(self))
+        if !droppedWaiters.isEmpty {
+            callbacks.async { droppedWaiters.forEach { $0() } }
+        }
         for request in requests {
             callbacks.async {
                 if !request.cancellation.isCancelled { request.completion(nil, nil, nil).1() }
@@ -420,25 +442,7 @@ public final class DocumentClient {
             if prewarm { self.parserWarmLeases += 1 }
             self.cancelIdleClose()
             self.holdWarmthIfNeeded()
-            if self.keepalive == nil {
-                let timer = DispatchSource.makeTimerSource(queue: self.queue)
-                timer.schedule(deadline: .now() + self.keepaliveInterval, repeating: self.keepaliveInterval, leeway: .seconds(1))
-                timer.setEventHandler { [weak self] in
-                    guard let self, self.warmLeases > 0 else { return }
-                    if self.state == .ready {
-                        if self.warmed || self.parserWarmLeases == 0 || !self.lossBudget.allowsWarmth {
-                            self.proxy()?.ping { _ in }
-                        } else {
-                            self.wantsPrewarm = true
-                            self.pump()
-                        }
-                    } else if self.lossBudget.allowsWarmth {
-                        self.connect()
-                    }
-                }
-                self.keepalive = timer
-                timer.resume()
-            }
+            self.updateKeepalive()
             if self.lossBudget.allowsWarmth {
                 self.wantsPrewarm = self.wantsPrewarm || (prewarm && !self.warmed)
                 self.connect()
@@ -453,13 +457,14 @@ public final class DocumentClient {
                     if self.warmLeases == 0 {
                         if self.warmthHeld { self.proxy()?.releaseWarmth?() }
                         self.warmthHeld = false
-                        self.keepalive?.cancel()
-                        self.keepalive = nil
+                        self.updateKeepalive()
                         if self.requests.isEmpty && self.warmCompletions.isEmpty {
                             self.reconnect?.cancel()
                             self.reconnect = nil
                         }
                         self.scheduleIdleClose()
+                    } else {
+                        self.updateKeepalive()
                     }
                 }
             }
@@ -467,17 +472,55 @@ public final class DocumentClient {
         return cancellation
     }
 
+    private func updateKeepalive() {
+        let needsKeepalive = warmLeases > 0 && (
+            state != .ready ||
+            !warmthHeld ||
+            (!warmed && parserWarmLeases > 0 && lossBudget.allowsWarmth)
+        )
+        if !needsKeepalive {
+            keepalive?.cancel()
+            keepalive = nil
+            return
+        }
+        guard keepalive == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + keepaliveInterval, repeating: keepaliveInterval, leeway: .seconds(1))
+        timer.setEventHandler { [weak self] in
+            guard let self, self.warmLeases > 0 else { return }
+            if self.state == .ready {
+                if self.warmed || self.parserWarmLeases == 0 || !self.lossBudget.allowsWarmth {
+                    if self.warmthHeld {
+                        self.updateKeepalive()
+                    } else {
+                        self.proxy()?.ping { _ in }
+                    }
+                } else {
+                    self.wantsPrewarm = true
+                    self.pump()
+                }
+            } else if self.lossBudget.allowsWarmth {
+                self.connect()
+            }
+        }
+        keepalive = timer
+        timer.resume()
+    }
+
     private func holdWarmthIfNeeded() {
         guard state == .ready, warmLeases > 0, !warmthHeld, let retain = proxy()?.retainWarmth else { return }
         warmthHeld = true
         retain({})
+        updateKeepalive()
     }
 
     private func finishPrewarm(_ success: Bool) {
         warming = false
+        warmupPreempted = false
         warmed = success
         wantsPrewarm = false
         if success { warmLosses = 0 }
+        updateKeepalive()
         let completions = warmCompletions
         warmCompletions.removeAll()
         callbacks.async { completions.forEach { $0(success) } }
@@ -496,12 +539,13 @@ public final class DocumentClient {
             return
         }
         warming = true
+        warmupPreempted = false
         let generation = self.generation
         setTimeout(warmupTimeout, generation: generation)
         prewarm { [weak self] success in
             self?.queue.async { [weak self] in
                 guard let self, self.generation == generation, self.warming else { return }
-                if !success {
+                if !success && !self.warmupPreempted {
                     self.note("warmup failed generation=\(generation)")
                     self.recordWarmupFailure()
                 }
@@ -511,7 +555,7 @@ public final class DocumentClient {
                         self?.queue.async { [weak self] in
                             guard let self, self.generation == generation, self.warming else { return }
                             if let buffers, buffers.count == 2, buffers.allSatisfy(DocumentReceivedPDFWire.validBuffer), IOSurfaceGetID(buffers[0]) != IOSurfaceGetID(buffers[1]) {
-                                for buffer in buffers { _ = buffer.baseAddress }
+                                for buffer in buffers { _ = DocumentLimits.mapIntoProcess(buffer) }
                                 self.receivedPDFBuffers = buffers
                             }
                             self.completePrewarm(success)
@@ -532,17 +576,6 @@ public final class DocumentClient {
         }
         finishPrewarm(success)
         pump()
-    }
-
-    @discardableResult
-    public func renderPDF(data: Data, page: Int = 0, size: CGSize, includeText: Bool = true, completion: @escaping (DocumentPDFPage?) -> Void) -> DocumentCancellation {
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, page >= 0, page <= Int(Int32.max), size.width.isFinite, size.height.isFinite, size.width >= 1, size.height >= 1, size.width <= 8192, size.height <= 8192 else { return reject { completion(nil) } }
-        let width = Int(size.width.rounded(.up)), height = Int(size.height.rounded(.up))
-        guard DocumentLimits.validPixels(width: width, height: height, bytesPerRow: IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * 4)) else { return reject { completion(nil) } }
-        return submit(.pdf(data, page, width, height, includeText), cost: data.count + width * height * 4) { reply, surface, _ in
-            guard let metadata = DocumentWire.decode(DocumentPDFMetadata.self, data: reply), metadata.isValid, page < metadata.pageCount, let surface, metadata.renderedSize.width <= CGFloat(surface.width), metadata.renderedSize.height <= CGFloat(surface.height), let fullImage = DocumentLimits.image(surface), let image = fullImage.cropping(to: CGRect(origin: .zero, size: metadata.renderedSize)) else { return (reply == nil, { completion(nil) }) }
-            return (true, { completion(DocumentPDFPage(imageSize: metadata.imageSize, image: image, text: metadata.text, pageCount: metadata.pageCount, pageSize: metadata.pageSize)) })
-        }
     }
 
     @discardableResult
@@ -575,7 +608,7 @@ public final class DocumentClient {
                 return (true, { completion(result) })
             }
             guard let metadata = DocumentWire.decode(DocumentPDFMetadata.self, data: reply), metadata.isValid, page < metadata.pageCount, let surface, metadata.renderedSize.width == CGFloat(surface.width), metadata.renderedSize.height == CGFloat(surface.height), let image = DocumentLimits.image(surface, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { return (reply == nil, { completion(nil) }) }
-            return (true, { completion(DocumentPDFPage(imageSize: metadata.imageSize, image: image, text: metadata.text, pageCount: metadata.pageCount, pageSize: metadata.pageSize)) })
+            return (true, { completion(DocumentPDFPage(imageSize: metadata.imageSize, image: image, pageCount: metadata.pageCount)) })
         }
     }
 
@@ -596,16 +629,6 @@ public final class DocumentClient {
     }
 
     @discardableResult
-    public func importText(data: Data, format: DocumentTextFormat, completion: @escaping (DocumentAttributedText?) -> Void) -> DocumentCancellation {
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumRichTextBytes else { return reject { completion(nil) } }
-        if format.isSanitized { return importSanitizedText(data: data, format: format, completion: completion) }
-        return submit(.text(data, format), cost: data.count) { reply, _, _ in
-            guard let value = DocumentWire.decode(DocumentAttributedText.self, data: reply), value.isValid else { return (reply == nil, { completion(nil) }) }
-            return (true, { completion(value) })
-        }
-    }
-
-    @discardableResult
     public func importInlineMarkdown(data: Data, arriving: Bool = false, display: Bool = true, lockdown: DocumentMarkdownLockdown? = nil, completion: @escaping (DocumentInlineMarkdown?) -> Void) -> DocumentCancellation {
         guard !data.isEmpty, data.count <= DocumentTextPolicy.maximumInputBytes else { return reject { completion(nil) } }
         guard lockdown?.isValid != false else { return reject { completion(nil) } }
@@ -621,16 +644,6 @@ public final class DocumentClient {
         guard !data.isEmpty, data.count <= DocumentTextPolicy.maximumInputBytes else { return reject { completion(nil) } }
         return submit(.text(data, .preparedMarkdown), cost: data.count) { reply, _, _ in
             guard let value = DocumentWire.decode(DocumentPreparedMarkdown.self, data: reply), value.isValid else { return (reply == nil, { completion(nil) }) }
-            return (true, { completion(value) })
-        }
-    }
-
-    @available(macOS 12.0, *)
-    @discardableResult
-    public func importMarkdown(data: Data, sanitized: Bool = false, completion: @escaping (DocumentMarkdownText?) -> Void) -> DocumentCancellation {
-        guard !data.isEmpty, data.count <= 2_097_152 else { return reject { completion(nil) } }
-        return submit(.text(data, sanitized ? .sanitizedMarkdown : .markdown), cost: data.count) { reply, _, _ in
-            guard let value = DocumentWire.decode(DocumentMarkdownText.self, data: reply), value.isValid, !sanitized || value.isSanitized else { return (reply == nil, { completion(nil) }) }
             return (true, { completion(value) })
         }
     }
@@ -691,10 +704,22 @@ public final class DocumentClient {
 
     private func submit(_ operation: Operation, cost: Int, progress: ((Double) -> Void)? = nil, waitForAdmission: Bool = false, completion: @escaping (Data?, IOSurface?, NSData?) -> (Bool, () -> Void)) -> DocumentCancellation {
         let cancellation = DocumentCancellation()
+        let callbacks = self.callbacks
+        let fail: () -> Void = {
+            if !cancellation.isCancelled { completion(nil, nil, nil).1() }
+        }
         let enqueue = { [weak self, weak admissionState] in
-            guard let self else { admissionState?.release(cost); return }
+            guard let self else {
+                admissionState?.release(cost)
+                callbacks.async(execute: fail)
+                return
+            }
             self.queue.async { [weak self, admissionState = self.admissionState] in
-                guard let self else { admissionState.release(cost); return }
+                guard let self else {
+                    admissionState.release(cost)
+                    callbacks.async(execute: fail)
+                    return
+                }
                 let request = Request(id: self.nextID, operation: operation, cost: cost, cancellation: cancellation, progress: progress, completion: completion)
                 self.nextID &+= 1
                 self.requests.append(request)
@@ -721,7 +746,7 @@ public final class DocumentClient {
             enqueue()
         } else if waitForAdmission, admissionState.waiting.count < 256, cost <= 16 * 1024 * 1024 - admissionState.waitingBytes {
             let id = UUID()
-            admissionState.waiting.append((id, cost, enqueue))
+            admissionState.waiting.append((id, ObjectIdentifier(self), cost, enqueue, fail))
             admissionState.waitingBytes += cost
             cancellation.install { [weak admissionState] in
                 guard let admissionState else { return }
@@ -734,7 +759,7 @@ public final class DocumentClient {
             admission.unlock()
         } else {
             admission.unlock()
-            callbacks.async { if !cancellation.isCancelled { completion(nil, nil, nil).1() } }
+            callbacks.async(execute: fail)
         }
         return cancellation
     }
@@ -812,6 +837,7 @@ public final class DocumentClient {
                 self.timeout = nil
                 self.state = .ready
                 self.holdWarmthIfNeeded()
+                self.updateKeepalive()
                 self.pump()
             }
         }
@@ -828,17 +854,24 @@ public final class DocumentClient {
         return proxy
     }
 
-    private static func digest(prefix: String, bytes: UnsafeRawBufferPointer) -> Data {
+    private static func digest(prefix: String, update: (inout CC_SHA256_CTX) -> Bool) -> Data? {
         var context = CC_SHA256_CTX()
         CC_SHA256_Init(&context)
-        prefix.utf8CString.withUnsafeBytes { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG($0.count)) }
-        _ = CC_SHA256_Update(&context, bytes.baseAddress, CC_LONG(bytes.count))
-        var result = Data(count: Int(CC_SHA256_DIGEST_LENGTH))
-        result.withUnsafeMutableBytes { _ = CC_SHA256_Final($0.bindMemory(to: UInt8.self).baseAddress, &context) }
+        let tag = Array(prefix.utf8CString)
+        _ = CC_SHA256_Update(&context, tag, CC_LONG(tag.count))
+        guard update(&context) else { return nil }
+        var result = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        _ = CC_SHA256_Final(&result, &context)
+        return Data(result)
+    }
+
+    private static func digest(prefix: String, bytes: Data) -> Data {
+        let storage = bytes as NSData
+        guard let result = digest(prefix: prefix, update: { document_digest_data(&$0, storage as CFData) }) else { preconditionFailure("digest input exceeds CC_LONG") }
         return result
     }
 
-    private func inputDigest(prefix: String, bytes: UnsafeRawBufferPointer) -> Data {
+    private func inputDigest(prefix: String, bytes: Data) -> Data {
         #if DEBUG
         testDidHashBytes?(bytes.count)
         #endif
@@ -846,7 +879,7 @@ public final class DocumentClient {
     }
 
     static func usesBGRATransport(_ image: CGImage) -> Bool {
-        image.bitmapInfo.intersection(.byteOrderMask) == .byteOrder32Little && image.alphaInfo == .premultipliedFirst
+        image.bitmapInfo.intersection(.byteOrderMask) == .byteOrder32Little && (image.alphaInfo == .premultipliedFirst || image.alphaInfo == .noneSkipFirst)
     }
 
     static func drawPixels(image: CGImage, context: CGContext) {
@@ -854,18 +887,11 @@ public final class DocumentClient {
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
     }
 
-    static func initializePixels(image: CGImage, context: CGContext, allocationSize: Int) {
+    static func initializePixels(image: CGImage, context: CGContext, surface: IOSurface) {
         drawPixels(image: image, context: context)
-        guard let bytes = context.data else { return }
-        let pixelBytes = context.width * 4
-        let row = context.bytesPerRow
-        if row > pixelBytes {
-            for y in 0 ..< context.height {
-                memset(bytes.advanced(by: y * row + pixelBytes), 0, row - pixelBytes)
-            }
-        }
-        let count = row * context.height
-        if allocationSize > count { memset(bytes.advanced(by: count), 0, allocationSize - count) }
+        guard document_bitmap_clear_padding(context, context.width * 4) else { return }
+        let count = context.bytesPerRow * context.height
+        if surface.allocationSize > count { SurfaceBytes.zero(surface, offset: count, count: surface.allocationSize - count) }
     }
 
     private static func pixelDigestScratchBytes(_ image: CGImage) -> Int {
@@ -876,7 +902,7 @@ public final class DocumentClient {
         let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, image.width * 4)
         guard DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: row) else { return nil }
         for height in [min(64, image.height), 1] {
-            if let context = CGContext(data: nil, width: image.width, height: height, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue), context.data != nil {
+            if let context = CGContext(data: nil, width: image.width, height: height, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue), document_bitmap_ready(context) {
                 return context
             }
         }
@@ -884,26 +910,29 @@ public final class DocumentClient {
     }
 
     static func pixelDigest(image: CGImage, prefix: String, context: CGContext? = nil, didHashBytes: ((Int) -> Void)? = nil) -> Data? {
-        guard let context = context ?? makePixelDigestContext(image: image), let bytes = context.data else { return nil }
+        guard let context = context ?? makePixelDigestContext(image: image), document_bitmap_ready(context) else { return nil }
         let row = context.bytesPerRow
-        var hash = CC_SHA256_CTX()
-        CC_SHA256_Init(&hash)
-        prefix.utf8CString.withUnsafeBytes { _ = CC_SHA256_Update(&hash, $0.baseAddress, CC_LONG($0.count)) }
-        context.setBlendMode(.copy)
-        for top in stride(from: 0, to: image.height, by: context.height) {
-            memset(bytes, 0, row * context.height)
-            context.draw(image, in: CGRect(x: 0, y: context.height - image.height + top, width: image.width, height: image.height))
-            let size = row * min(context.height, image.height - top)
-            didHashBytes?(size)
-            _ = CC_SHA256_Update(&hash, bytes, CC_LONG(size))
+        return digest(prefix: prefix) { hash in
+            context.setBlendMode(.copy)
+            for top in stride(from: 0, to: image.height, by: context.height) {
+                guard document_bitmap_fill(context, 0) else { return false }
+                context.draw(image, in: CGRect(x: 0, y: context.height - image.height + top, width: image.width, height: image.height))
+                let size = row * min(context.height, image.height - top)
+                didHashBytes?(size)
+                guard document_digest_bitmap(&hash, context, size) else { return false }
+            }
+            return true
         }
-        var result = Data(count: Int(CC_SHA256_DIGEST_LENGTH))
-        result.withUnsafeMutableBytes { _ = CC_SHA256_Final($0.bindMemory(to: UInt8.self).baseAddress, &hash) }
-        return result
     }
 
-    private func pixelDigest(image: CGImage, prefix: String, pixels: UnsafeRawBufferPointer?, context: CGContext?) -> Data? {
-        if let pixels { return inputDigest(prefix: prefix, bytes: pixels) }
+    private func pixelDigest(image: CGImage, prefix: String, pixels: CGContext?, context: CGContext?) -> Data? {
+        if let pixels, document_bitmap_ready(pixels) {
+            let length = pixels.bytesPerRow * pixels.height
+            #if DEBUG
+            testDidHashBytes?(length)
+            #endif
+            return Self.digest(prefix: prefix) { document_digest_bitmap(&$0, pixels, length) }
+        }
         guard let context else { return nil }
         #if DEBUG
         return Self.pixelDigest(image: image, prefix: prefix, context: context, didHashBytes: testDidHashBytes)
@@ -912,12 +941,8 @@ public final class DocumentClient {
         #endif
     }
 
-    static func pdfDigest(data: Data, page: Int, width: Int, height: Int, includeText: Bool = true) -> Data {
-        pdfRequestDigest(payload: data.withUnsafeBytes { digest(prefix: "pdf", bytes: $0) }, page: page, width: width, height: height, includeText: includeText)
-    }
-
     private static func pdfRequestDigest(payload: Data, page: Int, width: Int, height: Int, includeText: Bool) -> Data {
-        payload.withUnsafeBytes { digest(prefix: "pdf-request:\(page):\(width):\(height)" + (includeText ? "" : ":image"), bytes: $0) }
+        digest(prefix: "pdf-request:\(page):\(width):\(height)" + (includeText ? "" : ":image"), bytes: payload)
     }
 
     static func nativeIdentityData(_ data: Data, kind: Int32) -> Data {
@@ -926,30 +951,28 @@ public final class DocumentClient {
         return data
     }
 
-    private func identify(_ request: Request, pixels: UnsafeRawBufferPointer? = nil) -> Bool {
+    private func identify(_ request: Request, pixels: CGContext? = nil) -> Bool {
         if !request.digest.isEmpty { return true }
         switch request.operation {
         case let .receivedPDF(data):
-            request.culpritDigest = data.withUnsafeBytes { inputDigest(prefix: "pdf", bytes: $0) }
-            request.digest = data.withUnsafeBytes { inputDigest(prefix: "native:\(DocumentNativeKind.receivedPDFPreview.rawValue)", bytes: $0) }
+            request.culpritDigest = inputDigest(prefix: "pdf", bytes: data)
+            request.digest = inputDigest(prefix: "native:\(DocumentNativeKind.receivedPDFPreview.rawValue)", bytes: data)
         case let .pdfNatural(data, page, includeText):
-            request.culpritDigest = data.withUnsafeBytes { inputDigest(prefix: "pdf", bytes: $0) }
+            request.culpritDigest = inputDigest(prefix: "pdf", bytes: data)
             request.digest = Self.pdfRequestDigest(payload: request.culpritDigest, page: page, width: 0, height: 0, includeText: includeText)
-        case let .pdf(data, page, width, height, includeText):
-            request.culpritDigest = data.withUnsafeBytes { inputDigest(prefix: "pdf", bytes: $0) }
-            request.digest = Self.pdfRequestDigest(payload: request.culpritDigest, page: page, width: width, height: height, includeText: includeText)
         case let .text(data, format, _):
-            request.culpritDigest = data.withUnsafeBytes { inputDigest(prefix: "text", bytes: $0) }
-            request.digest = data.withUnsafeBytes { inputDigest(prefix: "text:\(format.rawValue)", bytes: $0) }
+            request.culpritDigest = inputDigest(prefix: "text", bytes: data)
+            request.digest = inputDigest(prefix: "text:\(format.rawValue)", bytes: data)
         case let .native(data, kind, image):
+            let identityData = Self.nativeIdentityData(data, kind: kind)
             if [DocumentNativeKind.sizedImage.rawValue, DocumentNativeKind.favicon.rawValue, DocumentNativeKind.receivedPDFPreview.rawValue, DocumentNativeKind.wallpaper.rawValue, DocumentNativeKind.preparedSVG.rawValue, DocumentNativeKind.boundedImage.rawValue].contains(kind) {
-                request.culpritDigest = Self.nativeIdentityData(data, kind: kind).withUnsafeBytes { inputDigest(prefix: "pdf", bytes: $0) }
+                request.culpritDigest = inputDigest(prefix: "pdf", bytes: identityData)
             }
-            let bytesDigest = Self.nativeIdentityData(data, kind: kind).withUnsafeBytes { inputDigest(prefix: "native:\(kind)", bytes: $0) }
+            let bytesDigest = inputDigest(prefix: "native:\(kind)", bytes: identityData)
             if let image {
                 guard var digestData = pixelDigest(image: image, prefix: "native-pixels:\(image.width):\(image.height)", pixels: pixels, context: request.pixelDigestContext) else { return false }
                 digestData.append(bytesDigest)
-                request.digest = digestData.withUnsafeBytes { inputDigest(prefix: "native:\(kind)", bytes: $0) }
+                request.digest = inputDigest(prefix: "native:\(kind)", bytes: digestData)
             } else {
                 request.digest = bytesDigest
             }
@@ -996,14 +1019,10 @@ public final class DocumentClient {
         loadFailurePolicyIfNeeded()
         let image: CGImage?
         switch request.operation {
-        case let .pdf(_, _, width, height, _):
-            request.surface = DocumentLimits.makeSurface(width: width, height: height)
-            guard request.surface != nil else { return false }
-            image = nil
         case let .native(_, _, value): image = value
         case let .subject(value, _, space, _):
             guard let surface = DocumentLimits.makeSurface(width: value.width, height: value.height, clear: false, bgra: Self.usesBGRATransport(value)), let context = DocumentLimits.context(surface, colorSpace: space), let scratch = Self.makePixelDigestContext(image: value) else { return false }
-            Self.initializePixels(image: value, context: context, allocationSize: surface.allocationSize)
+            Self.initializePixels(image: value, context: context, surface: surface)
             request.surface = surface
             request.pixelDigestContext = scratch
             return !failurePolicy.hasAnyPoison || identify(request)
@@ -1028,11 +1047,10 @@ public final class DocumentClient {
             let bgra: Bool
             if case .vision = request.operation { bgra = Self.usesBGRATransport(image) } else { bgra = false }
             guard let surface = takeSurface(width: image.width, height: image.height, bgra: bgra), let context = DocumentLimits.context(surface) else { return false }
-            Self.initializePixels(image: image, context: context, allocationSize: surface.allocationSize)
+            Self.initializePixels(image: image, context: context, surface: surface)
             request.surface = surface
-            let pixels = UnsafeRawBufferPointer(start: surface.baseAddress, count: surface.bytesPerRow * surface.height)
             let hasPoison = failurePolicy.hasAnyPoison
-            if hasPoison && !bgra { return identify(request, pixels: pixels) }
+            if hasPoison && !bgra { return identify(request, pixels: context) }
             let scratch: CGContext?
             #if DEBUG
             if let makeContext = testMakePixelDigestContext { scratch = makeContext(image) }
@@ -1073,6 +1091,9 @@ public final class DocumentClient {
     private func pump() {
         let preempting = preemptsWarmup && requests.contains(where: { !$0.cancellation.isCancelled })
         guard state == .ready, active == nil, awaitingNaturalDelivery == nil, !warming || preempting, !preparingPDFBuffers else { return }
+        if preempting, warming {
+            warmupPreempted = true
+        }
         if wantsPrewarm, preempting, !warming {
             finishPrewarm(true)
         }
@@ -1087,9 +1108,9 @@ public final class DocumentClient {
         while let request = requests.first {
             guard !request.cancellation.isCancelled, prepareForDispatch(request), !failurePolicy.contains(request.digest), !failurePolicy.contains(request.culpritDigest) else { finish(request, reply: nil); continue }
             if case .receivedPDF = request.operation, prepareReceivedPDFBuffersIfNeeded() { return }
-            let marker = board.flatMap { DocumentLimits.boardAddress($0) }
+            let marker = board.flatMap { DocumentLimits.boardWord($0) }
             guard let proxy = proxy(), marker != nil || !requiresBoard else { lost(generation: generation, reason: "board unavailable"); return }
-            marker?.pointee = DocumentLimits.boardSlotIdle
+            marker?.value = DocumentLimits.boardSlotIdle
             active = request
             let generation = self.generation
             let receiveParts: (Data?, IOSurface?, NSData?) -> Void = { [weak self, weak request] data, surface, pixels in
@@ -1137,7 +1158,6 @@ public final class DocumentClient {
                     proxy.parseNative(data, request: request.id, kind: DocumentNativeKind.receivedPDFPreview.rawValue, surface: nil, reply: reply)
                 }
             case let .pdfNatural(data, page, includeText): proxy.renderPDFNatural(data, request: request.id, page: Int32(page), includeText: includeText, reply: receive)
-            case let .pdf(data, page, width, height, includeText): proxy.renderPDF(data, request: request.id, page: Int32(page), width: Int32(width), height: Int32(height), surface: request.surface!, includeText: includeText, reply: reply)
             case let .text(data, format, lockdown):
                 if let lockdown {
                     guard let parse = proxy.importLockdownMarkdown else { reply(nil); break }
@@ -1178,7 +1198,7 @@ public final class DocumentClient {
                 self.timeout?.cancel()
                 self.timeout = nil
                 if let buffers, buffers.count == 2, buffers.allSatisfy(DocumentReceivedPDFWire.validBuffer), IOSurfaceGetID(buffers[0]) != IOSurfaceGetID(buffers[1]) {
-                    for buffer in buffers { _ = buffer.baseAddress }
+                    for buffer in buffers { _ = DocumentLimits.mapIntoProcess(buffer) }
                     self.receivedPDFBuffers = buffers
                 }
                 self.pump()
@@ -1235,6 +1255,7 @@ public final class DocumentClient {
         pdfBuffersRequested = false
         warmthHeld = false
         warmed = false
+        updateKeepalive()
         timeout?.cancel()
         timeout = nil
         remoteProxy = nil
@@ -1247,9 +1268,11 @@ public final class DocumentClient {
         connection?.invalidate()
     }
 
+    #if DEBUG
     var isConnected: Bool {
         queue.sync { state != .stopped }
     }
+    #endif
 
     private func note(_ text: String) {
         let line = "DocumentClient[\(name)] " + text
@@ -1289,7 +1312,7 @@ public final class DocumentClient {
         var poisoned = false
         var suspected = false
         if let active {
-            let slot = board.flatMap({ DocumentLimits.boardAddress($0) })?.pointee
+            let slot = board.flatMap({ DocumentLimits.boardWord($0) })?.value
             var culprit = slot == DocumentLimits.boardSlotCulprit
             let suspect = slot == DocumentLimits.boardSlotSuspect
             #if DEBUG
@@ -1320,6 +1343,7 @@ public final class DocumentClient {
         let warmupFailed = wasWarming || (wasStarting && requests.isEmpty)
         finishPrewarm(false)
         if warmupFailed { recordWarmupFailure() }
+        updateKeepalive()
         if wasStarting { finishAll() }
         else if !requests.isEmpty { connect() }
         let retry = reconnectWhileWarm()
@@ -1391,6 +1415,7 @@ public final class DocumentClient {
         for request in requests { finish(request, reply: nil) }
     }
 
+    #if DEBUG
     var admittedRequestCount: Int {
         admission.lock()
         defer { admission.unlock() }
@@ -1402,6 +1427,7 @@ public final class DocumentClient {
         defer { admission.unlock() }
         return admittedBytes
     }
+    #endif
 }
 
 enum DocumentMemoryPressure {

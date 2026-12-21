@@ -1,0 +1,3 @@
+component LiveTextSelectionSweep() {
+    Rect().fill("#AAAAAA99")
+}

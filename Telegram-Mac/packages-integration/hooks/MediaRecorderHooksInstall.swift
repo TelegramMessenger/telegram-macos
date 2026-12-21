@@ -1,47 +1,24 @@
-import Cocoa
 import AVFoundation
-import AppAnalytics
-import TGUIKit
-import Postbox
-import TelegramCore
 import SwiftSignalKit
 import MediaRecorder
-import TelegramMediaUtils
-import TGVideoCameraMovie
+import TelegramMedia
 import ChatUI
 
-private final class TGVideoCameraGLRendererBridge: VideoCameraGLRenderer {
-    private let renderer = TGVideoCameraGLRenderer()
+extension TGVideoCameraGLRenderer: @retroactive VideoCameraGLRenderer {}
 
-    var outputFormatDescription: CMFormatDescription? {
-        return renderer.outputFormatDescription
-    }
-
-    var orientation: AVCaptureVideoOrientation {
-        get { return renderer.orientation }
-        set { renderer.orientation = newValue }
-    }
-
-    var mirror: Bool {
-        get { return renderer.mirror }
-        set { renderer.mirror = newValue }
-    }
-
-    var decorationFrame: Int {
-        get { return renderer.decorationFrame }
-        set { renderer.decorationFrame = newValue }
-    }
+public extension VideoCameraGLRenderer where Self: TGVideoCameraGLRenderer {
+    var outputFormatDescription: CMFormatDescription? { (self as TGVideoCameraGLRenderer).outputFormatDescription }
 
     func setDecorationWatermark(_ watermark: CGImage, planeFrames: CGImage, planeFrameCount: Int) {
-        renderer.setDecorationWatermark(watermark, planeFrames: planeFrames, planeFrameCount: planeFrameCount)
+        setDecorationWatermark(Optional(watermark), planeFrames: planeFrames, planeFrameCount: planeFrameCount)
     }
 
     func prepareForInput(with inputFormatDescription: CMFormatDescription, outputRetainedBufferCountHint: Int) -> Bool {
-        return renderer.prepareForInput(with: inputFormatDescription, outputRetainedBufferCountHint: outputRetainedBufferCountHint)
+        prepareForInput(with: Optional(inputFormatDescription), outputRetainedBufferCountHint: outputRetainedBufferCountHint)
     }
 
     func renderPixelBuffer(_ pixelBuffer: CVPixelBuffer) -> CVPixelBuffer? {
-        return renderer.copyRenderedPixelBuffer(pixelBuffer)?.takeRetainedValue()
+        return copyRenderedPixelBuffer(pixelBuffer)?.takeRetainedValue()
     }
 }
 
@@ -100,34 +77,17 @@ private final class TGVideoCameraMovieRecorderBridge: NSObject, VideoCameraMovie
 }
 
 func installMediaRecorderUIHooks() {
-    var hooks = MediaRecorderHooks(setPendingMedia: { chatInteraction, data in
-        guard let chatInteraction = chatInteraction as? ChatInteraction else {
-            return
-        }
-        chatInteraction.mediaPromise.set(data)
-    }, clearRecordingState: { chatInteraction in
-        guard let chatInteraction = chatInteraction as? ChatInteraction else {
-            return
-        }
-        chatInteraction.update({ $0.withoutRecordingState() })
-    })
-    hooks.setPendingMediaWithContext = { chatInteraction, data, analyticsContext in
-        guard let chatInteraction = chatInteraction as? ChatInteraction else { return }
-        chatInteraction.recordingMediaPromise.set(data |> map { ($0, analyticsContext) })
-    }
-    hooks.setPendingRecording = { chatInteraction, data, analyticsContext, request in
+    var hooks = MediaRecorderHooks(setPendingRecording: { chatInteraction, data, analyticsContext, request in
         guard let chatInteraction = chatInteraction as? ChatInteraction else {
             request?.end()
             return
         }
         chatInteraction.recordingSubmissionPromise.set(data |> map { ($0, analyticsContext, request) })
-    }
-    hooks.makeVideoCameraGLRenderer = {
-        return TGVideoCameraGLRendererBridge()
-    }
-    hooks.makeVideoCameraMovieRecorder = { url, delegate, callbackQueue in
-        return TGVideoCameraMovieRecorderBridge(url: url, delegate: delegate, callbackQueue: callbackQueue)
-    }
+    }, clearRecordingState: { chatInteraction in
+        (chatInteraction as? ChatInteraction)?.update { $0.withoutRecordingState() }
+    })
+    hooks.makeVideoCameraGLRenderer = { TGVideoCameraGLRenderer() }
+    hooks.makeVideoCameraMovieRecorder = TGVideoCameraMovieRecorderBridge.init
     hooks.videoMessageAudioSettings = { bitrate in
         return TGMediaVideoConversionPresetSettings.audioSettings(for: TGMediaVideoConversionPresetVideoMessage, bitrate: bitrate)
     }
@@ -138,5 +98,5 @@ func installMediaRecorderUIHooks() {
     hooks.saveBlurredThumbnail = { thumbnail, path in
         return thumbnail.blurred.saveToFile(path)
     }
-    installMediaRecorderHooks(hooks)
+    MediaRecorderHooks.install(hooks)
 }

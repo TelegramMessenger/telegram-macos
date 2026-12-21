@@ -3,7 +3,7 @@ import Foundation
 internal enum SpeechModelPolicy {
     static func allowsDownload(connected: Bool, wifi: Bool, autoDownload: Bool, replacingInstalled: Bool, explicit: Bool) -> Bool {
         guard connected else { return false }
-        return replacingInstalled ? wifi && autoDownload : autoDownload || explicit
+        return explicit || (replacingInstalled ? wifi && autoDownload : autoDownload)
     }
 
     static func shouldRefresh(elapsedSinceAttempt: TimeInterval?, elapsedInProcess: TimeInterval?, cachedAge: TimeInterval,

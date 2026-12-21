@@ -1,0 +1,22 @@
+{
+  "width": 220,
+  "height": 220,
+  "state": {
+    "ring": {"phase": "playing", "progress": 0.85},
+    "videoLayout": {
+      "opening": 2,
+      "aspect": 1,
+      "events": [
+        ["map", true, [0.083333, 0.083333, 0.833333], null],
+        ["shape", true, 1],
+        ["shape", true, 2],
+        ["shape", true, 3]
+      ]
+    }
+  },
+  "scenarios": {
+    "heartStart": {"state": {"ring": {"phase": "playing", "progress": 0.2}}},
+    "hexagon": {"state": {"eventIndex": 3}},
+    "squircle": {"state": {"eventIndex": 4}}
+  }
+}

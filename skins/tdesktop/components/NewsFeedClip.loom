@@ -1,0 +1,3 @@
+component NewsFeedClip(modern = false) {
+    ZStack(alignment: .topLeading) { content }.clip()
+}

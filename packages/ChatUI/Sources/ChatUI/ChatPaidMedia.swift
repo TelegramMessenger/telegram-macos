@@ -1,17 +1,17 @@
 import Cocoa
 import TelegramCore
 import Postbox
-import TGUIKit
+import LoomAppKit; import Colors
 import LocalAnimations
 import TelegramUtils
 import InlineStickerLayer
+import InputTextView
+import ChatModeTypes
 
 enum ChatPaidMediaItem {
     struct Full {
-        let arguments: TransformImageArguments
         let media: Media
-        let viewType: ChatMediaContentView.Type
-        let position: LayoutPositionFlags
+        let position: CACornerMask
         let rect: NSRect
     }
     struct Preview {
@@ -23,52 +23,53 @@ enum ChatPaidMediaItem {
     case preview(Preview)
 }
 
-func makePaidPreviewItem(media: TelegramExtendedMedia, rect: CGRect, position: LayoutPositionFlags, bubble: ImageCorners?) -> ChatPaidMediaItem {
-    let corners = ImageCorners.chatMedia(position, bubble: bubble)
+func makePaidPreviewItem(media: TelegramExtendedMedia, rect: CGRect, position: CACornerMask, bubble: LoomImageOptions?) -> ChatPaidMediaItem {
+    let corners = LoomImageOptions.chatMedia(position, bubble: bubble)
 
     switch media {
     case let .preview(dimensions, immediateThumbnailData, _):
-        let arguments = TransformImageArguments(corners: corners, imageSize: dimensions?.size ?? rect.size, boundingSize: rect.size, intrinsicInsets: NSEdgeInsets())
+        let arguments = TransformImageArguments(corners: corners, imageSize: dimensions?.size ?? rect.size, boundingSize: rect.size)
         return .preview(ChatPaidMediaItem.Preview(arguments: arguments, image: .init(imageId: .init(namespace: 0, id: 0), representations: [], immediateThumbnailData: immediateThumbnailData, reference: nil, partialReference: nil, flags: []), rect: rect))
     case let .full(media):
-        
-        var size: NSSize
-        if let media = media as? TelegramMediaImage {
-            size = media.representationForDisplayAtSize(.init(width: 1280, height: 1280))?.dimensions.size ?? rect.size
-        } else if let file = media as? TelegramMediaFile {
-            size = file.dimensions?.size ?? rect.size
-        } else {
-            size = rect.size
-        }
-        
-        let arguments = TransformImageArguments(corners: corners, imageSize: size, boundingSize: rect.size, intrinsicInsets: NSEdgeInsets())
-
-        return .full(ChatPaidMediaItem.Full(arguments: arguments, media: media, viewType: ChatLayoutUtils.contentNode(for: media), position: position, rect: rect))
+        return .full(ChatPaidMediaItem.Full(media: media, position: position, rect: rect))
     }
     
 }
 
 enum ChatPaidMedia {
-    static func badgeLayout(_ message: Message, media: TelegramMediaPaidContent) -> TextViewLayout {
-        let text = NSMutableAttributedString()
-        if messageMainPeer(.init(message))?._asPeer().isAdmin == true {
-            text.append(string: "\(clown) \(media.amount)", color: NSColor(0xffffff), font: .normal(.small))
-            text.insertEmbedded(.embedded(name: XTR_ICON, color: NSColor(0xffffff), resize: false), for: clown)
-        } else {
-            text.append(string: L.paidMedia.statusPurchased, color: NSColor(0xffffff), font: .normal(.small))
+    struct Presentation {
+        let label: TelegramTextLayout
+        let unlock: Bool
+
+        func overlay(in content: CGRect) -> ChatLoomVisualBubble.Paid.Overlay? {
+            guard let plan = ChatCompactPaidPresentation.overlay(content, text: label.layoutSize, unlock: unlock) else { return nil }
+            return (text: label, frame: plan.frame, textOrigin: plan.textOrigin, radius: plan.radius, unlock: unlock)
         }
-        let layout = TextViewLayout(text)
-        layout.measure(width: .greatestFiniteMagnitude)
-        return layout
     }
 
-    static func unlockLayout(_ media: TelegramMediaPaidContent) -> TextViewLayout {
-        let attr = NSMutableAttributedString()
-        attr.append(string: L.paidMedia.unlockFor(Int(media.amount)), color: .white, font: .medium(.text))
-        attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file), for: "#")
-        let layout = TextViewLayout(attr)
-        layout.measure(width: .greatestFiniteMagnitude)
-        return layout
+    static func presentation(_ message: Message, media: TelegramMediaPaidContent, preview: Bool) -> Presentation? {
+        let admin = messageMainPeer(.init(message))?._asPeer().isAdmin == true
+        guard let plan = ChatCompactPaidPresentation.label(amount: media.amount, preview: preview, admin: admin, symbol: clown) else { return nil }
+        return Presentation(label: label(plan).paragraph.layout(width: .greatestFiniteMagnitude), unlock: plan.kind == "unlock")
+    }
+
+    static func label(_ plan: (kind: String, text: String)) -> ChatTextSpans {
+        let white = NSColor(0xffffff)
+        switch plan.kind {
+        case "unlock":
+            let source = plan.text as NSString
+            let mark = source.range(of: "#")
+            guard mark.location != NSNotFound else { return ChatTextSpans(plan.text, color: .white, font: .medium(.text)) }
+            return ChatTextSpans(source.substring(to: mark.location), color: .white, font: .medium(.text))
+                .appending(.embedded(LocalAnimatedSticker.star_currency_new.file, color: .white, font: .normal(.text)))
+                .appending(ChatTextSpans(source.substring(from: NSMaxRange(mark)), color: .white, font: .medium(.text)))
+        case "price":
+            let composer = ChatTextComposer(plan.text, color: white, font: .normal(.small))
+            composer.insertEmbedded(.bundled(name: XTR_ICON, color: white, resize: false), for: clown)
+            return composer.spans(color: white)
+        default:
+            return ChatTextSpans(plan.text, color: white, font: .normal(.small))
+        }
     }
 
     static func buy(_ media: TelegramMediaPaidContent, messageId: MessageId, image: TelegramMediaImage, payment: ChatPaidMediaPurchase, interaction: ChatInteraction) {
@@ -82,6 +83,7 @@ enum ChatPaidMedia {
         }.count
         let photoCount = media.extendedMedia.count - videoCount
         let origin = interaction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
-        payment.open(context: interaction.interactionContext, messageId: messageId, image: image, photoCount: photoCount, videoCount: videoCount, analyticsContext: origin)
+        payment.open(context: interaction.interactionContext, messageId: messageId, image: image, photoCount: photoCount, videoCount: videoCount, analyticsContext: origin,
+                     progress: LoomSpinnerBinding.current ?? interaction.messageProgress(messageId))
     }
 }

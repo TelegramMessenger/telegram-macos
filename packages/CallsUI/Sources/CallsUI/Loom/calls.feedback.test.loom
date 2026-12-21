@@ -1,0 +1,20 @@
+test "picked reasons become hashtags in list order after the comment" {
+    set(video: true)
+    tap("echo")
+    tap("pixelated_video")
+    type("comment", "Froze")
+    tap("logs")
+    handle("primary")
+    expectCall("calls.rate", args: ["sample", 2, "Froze\n#pixelated_video #echo", false, false], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a voice call hides the video reasons" {
+    expect(!element("distorted_video").exists)
+    expect(!element("pixelated_video").exists)
+    expect(element("echo").exists)
+    tap("dropped")
+    tap("dropped")
+    handle("primary")
+    expectCall("calls.rate", args: ["sample", 2, "", false, true], count: 1)
+}

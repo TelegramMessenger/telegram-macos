@@ -1,0 +1,79 @@
+test "toolbar routes each icon and Return to the editor" {
+    tap("ai")
+    expectCall("ui.publish", args: ["ai"], count: 1)
+    tap("format")
+    tap("list")
+    tap("quote")
+    tap("table")
+    tap("attach")
+    expectCall("ui.publish", args: ["format"])
+    expectCall("ui.publish", args: ["list"])
+    expectCall("ui.publish", args: ["quote"])
+    expectCall("ui.publish", args: ["table"])
+    expectCall("ui.publish", args: ["attach"])
+    tap("link")
+    tap("emoji")
+    expectCall("ui.publish", args: ["link"], count: 1)
+    expectCall("ui.publish", args: ["emoji"])
+    key("return")
+    expectCall("ui.publish", args: ["return"], count: 1)
+    tap("send")
+    expectCall("messages.prepareDraft", args: ["sendReady"])
+    tap("close")
+    expectCall("ui.publish", args: ["cancel"])
+}
+
+test "premium badges keep the toolbar hit targets" {
+    set(isPremium: false)
+    expect(element("ai").frame.width == 30 && element("ai").frame.height == 30)
+    tap("ai", x: 26, y: 26)
+    expectCall("ui.alert", count: 1)
+    expectCall("ui.publish", args: ["ai"], count: 0)
+    tap("list", x: 26, y: 26)
+    tap("table", x: 26, y: 26)
+    expectCall("ui.publish", args: ["list"])
+    expectCall("ui.publish", args: ["table"])
+    set(isSecretChat: true)
+    expect(!element("ai").exists && !element("attach").exists)
+    tap("quote")
+    expectCall("ui.publish", args: ["quote"])
+}
+
+test "locked send keeps its action and context menu" {
+    set(status: ["needsPremium": true, "contentHeight": 300], hasSendMenu: true)
+    tap("send", x: 8, y: 30)
+    expectCall("messages.prepareDraft", args: ["sendReady"])
+    menu("send")
+    expectCall("ui.publish", args: ["sendMenu"])
+}
+
+test "a direct draft commits its own snapshot" {
+    handle("sendReady", args: [7, "direct"])
+    expectCall("messages.commitDraft", args: [7, "direct"], count: 1)
+}
+
+test "a secret draft waits for confirmation and uses the fallback once" {
+    handle("sendReady", args: [8, "secretFallback"])
+    expectCall("messages.commitDraft", count: 0)
+    handle("confirmSecretSend")
+    handle("confirmSecretSend")
+    expectCall("messages.commitDraft", args: [8, "secretFallback"], count: 1)
+}
+
+test "a draft with restricted formatting only strips it after confirmation" {
+    handle("sendReady", args: [9, "needsPremium"])
+    expectCall("messages.commitDraft", count: 0)
+    handle("confirmPremiumSend", args: [true])
+    expectCall("messages.commitDraft", args: [9, "stripFormatting"], count: 1)
+}
+
+test "Closing while composing lets the input handle Escape before confirming discard" {
+    set(status: ["needsPremium": true, "contentHeight": 300])
+    handle("close")
+    expectCall("ui.publish", args: ["close"])
+    expectCall("ui.confirm", count: 0)
+    handle("closeRequested")
+    expectCall("ui.confirm", count: 1)
+    handle("confirmDiscard")
+    expectCall("ui.publish", args: ["discard"])
+}

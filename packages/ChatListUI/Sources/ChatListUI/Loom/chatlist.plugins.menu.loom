@@ -1,0 +1,10 @@
+state items = []
+
+func entries(list) = map(list, entry => ["title": entry.title, "id": entry.index, "icon": "menu_apps"])
+func groupRows(group) = entries(group.visible) + (count(group.more) == 0 ? [] : [["title": group.title, "icon": "menu_apps", "items": entries(group.more)]])
+
+on menu(groups) {
+    items = reduce(groups, [], (rows, group) => rows + groupRows(group))
+}
+
+VStack {}

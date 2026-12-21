@@ -1,22 +1,19 @@
 import ImageDecodeXPC
-import Foundation
 import SwiftSignalKit
 import Postbox
-import TGUIKit
+import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomUI
 import TelegramCore
 import Accelerate
-import QuartzCore
-import CoreMedia
 import LottieRenderXPC
 import AppKit
 
-public protocol SE_LottieRendererBridge: NSObject {
+protocol SE_LottieRendererBridge: NSObject {
     var hasTerminalFailure: Bool { get }
     func renderFrameIfPossible(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32) -> Bool
     func startFrame() -> Int32
     func endFrame() -> Int32
     func fps() -> Int32
-    func setColor(_ color: NSColor, forKeyPath keyPath: String)
 }
 
 extension LottieRemoteRenderer : SE_LottieRendererBridge {
@@ -27,7 +24,7 @@ final class SE_RenderAtomic<T> {
     private var lock: pthread_mutex_t
     private var value: T
     
-    public init(value: T) {
+    init(value: T) {
         self.lock = pthread_mutex_t()
         self.value = value
         pthread_mutex_init(&self.lock, nil)
@@ -37,7 +34,7 @@ final class SE_RenderAtomic<T> {
         pthread_mutex_destroy(&self.lock)
     }
     
-    public func with<R>(_ f: (T) -> R) -> R {
+    func with<R>(_ f: (T) -> R) -> R {
         pthread_mutex_lock(&self.lock)
         let result = f(self.value)
         pthread_mutex_unlock(&self.lock)
@@ -45,7 +42,7 @@ final class SE_RenderAtomic<T> {
         return result
     }
     
-    public func modify(_ f: (T) -> T) -> T {
+    func modify(_ f: (T) -> T) -> T {
         pthread_mutex_lock(&self.lock)
         let result = f(self.value)
         self.value = result
@@ -54,7 +51,7 @@ final class SE_RenderAtomic<T> {
         return result
     }
     
-    public func swap(_ value: T) -> T {
+    func swap(_ value: T) -> T {
         pthread_mutex_lock(&self.lock)
         let previous = self.value
         self.value = value
@@ -65,13 +62,13 @@ final class SE_RenderAtomic<T> {
 }
 
 
-public let SE_lottieThreadPool: ThreadPool = ThreadPool(threadCount: 4, threadPriority: 1.0)
+let SE_lottieThreadPool: ThreadPool = ThreadPool(threadCount: 4, threadPriority: 1.0)
 private let SE_webPThreadPool = ThreadPool(threadCount: 4, threadPriority: 1.0)
 public let SE_lottieStateQueue = Queue(name: "lottieStateQueue", qos: .utility)
 
 
 
-public enum SE_LottiePlayerState : Equatable {
+enum SE_LottiePlayerState : Equatable {
     case initializing
     case failed
     case playing
@@ -81,14 +78,8 @@ public enum SE_LottiePlayerState : Equatable {
 
 public protocol SE_RenderedFrame {
     var duration: TimeInterval { get }
-    var data: Data? { get }
     var image: CGImage? { get }
-    var backingScale: Int { get }
-    var size: NSSize { get }
-    var key: SE_LottieAnimationEntryKey { get }
     var frame: Int32 { get }
-    var mirror: Bool { get }
-    var bytesPerRow: Int { get }
 }
 
 
@@ -185,15 +176,9 @@ private final class SE_RenderFpsLoop {
         var values: [SE_RenderFpsToken: RenderFpsCallback] = [:]
     }
     
-    private let duration: Double
     private var timer: SwiftSignalKit.Timer?
     private let values:QueueLocalObject<Values>
-    private let queue: Queue
     init(duration: Double, queue: Queue) {
-        
-        
-        self.duration = duration
-        self.queue = queue
         self.values = .init(queue: queue, generate: {
             return .init()
         })
@@ -250,68 +235,43 @@ final class SE_RenderedLottieFrame : SE_RenderedFrame, Equatable {
     static func ==(lhs: SE_RenderedLottieFrame, rhs: SE_RenderedLottieFrame) -> Bool {
         return lhs.frame == rhs.frame
     }
-    var bufferSize: Int {
-        let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
-        return s.h * bytesPerRow
-    }
-    
-    var bytesPerRow: Int {
-        let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
-        let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
-        return bytesPerRow
-    }
-    var mirror: Bool {
-        return key.mirror
-    }
     var duration: TimeInterval {
         return 1.0 / Double(self.fps)
     }
     var image: CGImage? {
-        if let data = data {
-            return data.withUnsafeBytes({ pointer in
-                let bytes = pointer.baseAddress!.assumingMemoryBound(to: UInt8.self)
-                return generateImagePixel(size, scale: CGFloat(backingScale), pixelGenerator: { (_, pixelData, bytesPerRow) in
-                    
-                    let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
-                    let mutableBytes = UnsafeMutableRawPointer(mutating: bytes)
-                    var buffer = vImage_Buffer(data: mutableBytes, height: vImagePixelCount(s.h), width: vImagePixelCount(s.w), rowBytes: bytesPerRow)
-                               
-                    if self.key.mirror {
-                        vImageHorizontalReflect_ARGB8888(&buffer, &buffer, vImage_Flags(kvImageDoNotTile))
+        guard let data else { return nil }
+        let width = Int(size.width) * backingScale
+        let height = Int(size.height) * backingScale
+        let stride = LoomBitmap.rowBytes(width)
+        guard width > 0, height > 0, data.count / stride >= height else { return nil }
+        var pixels = Array(data)
+        if key.mirror {
+            for row in 0 ..< height {
+                for x in 0 ..< width / 2 {
+                    let left = row * stride + x * 4
+                    let right = row * stride + (width - 1 - x) * 4
+                    for channel in 0 ..< 4 {
+                        pixels.swapAt(left + channel, right + channel)
                     }
-                    
-                    memcpy(pixelData, mutableBytes, bufferSize)
-                })
-            })
-            
+                }
+            }
         }
-        return nil
-    }
-    
-    
-    deinit {
-
+        return LoomBitmap.image(pixels, width: width, height: height, bytesPerRow: stride, space: deviceColorSpace)
     }
 }
 
 
 private final class SE_RendererState  {
-    fileprivate let animation: SE_LottieAnimation
     private(set) var frames: [SE_RenderedFrame]
-    private(set) var previousFrame:SE_RenderedFrame?
-    private(set) var cachedFrames:[Int32 : SE_RenderedFrame]
     private(set) var currentFrame: Int32
     private(set) var startFrame:Int32
     private(set) var _endFrame: Int32
     private(set) var cancelled: Bool
     private(set) weak var container: SE_RenderContainer?
-    private(set) var renderIndex: Int32?
-    init(cancelled: Bool, animation: SE_LottieAnimation, container: SE_RenderContainer?, frames: [SE_RenderedLottieFrame], cachedFrames: [Int32 : SE_RenderedLottieFrame], currentFrame: Int32, startFrame: Int32, endFrame: Int32) {
-        self.animation = animation
+    init(cancelled: Bool, container: SE_RenderContainer?, frames: [SE_RenderedLottieFrame], currentFrame: Int32, startFrame: Int32, endFrame: Int32) {
         self.cancelled = cancelled
         self.container = container
         self.frames = frames
-        self.cachedFrames = cachedFrames
         self.currentFrame = currentFrame
         self.startFrame = startFrame
         self._endFrame = endFrame
@@ -325,8 +285,6 @@ private final class SE_RendererState  {
         self.frames = frames
     }
     func addFrame(_ frame: SE_RenderedFrame) {
-        let prev = frame.frame == 0 ? nil : self.frames.last ?? previousFrame
-        self.container?.cacheFrame(prev, frame)
         self.frames = self.frames + [frame]
     }
     
@@ -340,24 +298,13 @@ private final class SE_RendererState  {
 
     func takeFirst() -> SE_RenderedFrame {
         var frames = self.frames
-        if frames.first?.frame == endFrame {
-            self.previousFrame = nil
-        } else {
-            self.previousFrame = frames.last
-        }
         let prev = frames.removeFirst()
-        self.renderIndex = prev.frame
         self.frames = frames
         return prev
     }
     
     func renderFrame(at frame: Int32) -> SE_RenderedFrame? {
-        let rendered = container?.render(at: frame, frames: frames, previousFrame: previousFrame)
-        return rendered
-    }
-    
-    deinit {
-        
+        return container?.render(at: frame)
     }
     
     func cancel() -> SE_RendererState {
@@ -441,38 +388,9 @@ private final class SE_PlayerRenderer {
         }
     }
     
-    func playAgain() {
-        self.layer.with { container -> Void in
-            if let container = container {
-                self.play(container)
-            }
-        }
-    }
-    
-    
-    func updateSize(_ size: NSSize) {
-        self.animation = self.animation.withUpdatedSize(size)
-    }
-    
-    func setColors(_ colors: [LottieColor]) {
-        self.layer.with { container -> Void in
-            for color in colors {
-                container?.setColor(color.color, keyPath: color.keyPath)
-            }
-        }
-    }
-    
-    private var getCurrentFrame:()->Int32? = { return nil }
-    var currentFrame: Int32? {
-        return self.getCurrentFrame()
-    }
     private var getTotalFrames:()->Int32? = { return nil }
     var totalFrames: Int32? {
         return self.getTotalFrames()
-    }
-    private var jumpTo:(Int32)->Void = { _ in }
-    func jump(to frame: Int32) -> Void {
-        self.jumpTo(frame)
     }
     
     private func play(_ player: SE_RenderContainer) {
@@ -509,24 +427,15 @@ private final class SE_PlayerRenderer {
             break
         }
         
-        let initialState = SE_RendererState(cancelled: false, animation: self.animation, container: player, frames: [], cachedFrames: [:], currentFrame: currentFrame, startFrame: startFrame, endFrame: endFrame)
+        let initialState = SE_RendererState(cancelled: false, container: player, frames: [], currentFrame: currentFrame, startFrame: startFrame, endFrame: endFrame)
         
         var stateValue:SE_RenderAtomic<SE_RendererState?>? = SE_RenderAtomic(value: initialState)
         let updateState:(_ f:(SE_RendererState?)->SE_RendererState?)->Void = { [weak stateValue] f in
             _ = stateValue?.modify(f)
         }
         
-        self.getCurrentFrame = { [weak stateValue] in
-            return stateValue?.with { $0?.renderIndex }
-        }
         self.getTotalFrames = { [weak stateValue] in
             return stateValue?.with { $0?.endFrame }
-        }
-        
-        self.jumpTo = { [weak stateValue] frame in
-            _ = stateValue?.with { state in
-                state?.updateCurrentFrame(frame)
-            }
         }
         
         var framesTask: ThreadPoolTask? = nil
@@ -591,25 +500,7 @@ private final class SE_PlayerRenderer {
                         }
                         
                         previousFrame = current.frame
-                        
-                        if let triggerOn = renderer.animation.triggerOn {
-                            switch triggerOn.0 {
-                            case .first:
-                                if currentState(stateValue)?.startFrame == current.frame {
-                                    DispatchQueue.main.async(execute: triggerOn.1)
-                                }
-                            case .last:
-                                if endFrame - 2 == current.frame {
-                                    DispatchQueue.main.async(execute: triggerOn.1)
-                                }
-                            case let .custom(index):
-                                if index == current.frame {
-                                    DispatchQueue.main.async(execute: triggerOn.1)
-                                }
-                            }
-                            
-                        }
-                        
+
                         let finish:()->Void = {
                             renderer.finished = true
                             cancelled = true
@@ -773,17 +664,14 @@ private final class SE_PlayerRenderer {
     
 }
 
-public final class SE_AnimationPlayerContext {
+final class SE_AnimationPlayerContext {
     private let rendererRef: QueueLocalObject<SE_PlayerRenderer>
     private let publishedFrame: Atomic<Int32?>
-    private let publishedTotalFrames: Atomic<Int32?>
     fileprivate let animation: SE_LottieAnimation
-    public init(_ animation: SE_LottieAnimation, maxRefreshRate: Int = 60, displayFrame: @escaping(SE_RenderedFrame, SE_LottieRunLoop)->Void, release:@escaping()->Void, updateState: @escaping(SE_LottiePlayerState)->Void) {
+    init(_ animation: SE_LottieAnimation, maxRefreshRate: Int = 60, displayFrame: @escaping(SE_RenderedFrame, SE_LottieRunLoop)->Void, release:@escaping()->Void, updateState: @escaping(SE_LottiePlayerState)->Void) {
         self.animation = animation
         let publishedFrame = Atomic<Int32?>(value: nil)
-        let publishedTotalFrames = Atomic<Int32?>(value: nil)
         self.publishedFrame = publishedFrame
-        self.publishedTotalFrames = publishedTotalFrames
         self.rendererRef = QueueLocalObject(queue: animation.runOnQueue, generate: {
             return SE_PlayerRenderer(animation: animation, displayFrame: { frame, loop in
                 _ = publishedFrame.swap(frame.frame)
@@ -797,40 +685,11 @@ public final class SE_AnimationPlayerContext {
         
         self.rendererRef.with { renderer in
             renderer.initializeAndPlay(maxRefreshRate: maxRefreshRate)
-            _ = publishedTotalFrames.swap(renderer.totalFrames)
         }
     }
     
-    public func playAgain() {
-        self.rendererRef.with { renderer in
-            if renderer.finished {
-                renderer.playAgain()
-            }
-        }
-    }
-    
-    public func setColors(_ colors: [LottieColor]) {
-        self.rendererRef.with { renderer in
-            renderer.setColors(colors)
-        }
-    }
-    
-    public func updateSize(_ size: NSSize) {
-        self.rendererRef.with { renderer in
-            renderer.updateSize(size)
-        }
-    }
-    public var currentFrame:Int32? {
+    var currentFrame:Int32? {
         return publishedFrame.with { $0 }
-    }
-    public var totalFrames:Int32? {
-        return publishedTotalFrames.with { $0 }
-    }
-    
-    public func jump(to frame: Int32) -> Void {
-        self.rendererRef.with { renderer in
-            renderer.jump(to: frame)
-        }
     }
 }
 
@@ -841,26 +700,21 @@ public struct SE_LottieAnimationEntryKey : Hashable {
     public let size: CGSize
     public let backingScale: Int
     public let key:LottieAnimationKey
-    public let fitzModifier: EmojiFitzModifier?
     public let colors: [LottieColor]
     public let mirror: Bool
-    public init(key: LottieAnimationKey, size: CGSize, backingScale: Int = Int(System.backingScale), fitzModifier: EmojiFitzModifier? = nil, colors: [LottieColor] = [], mirror: Bool = false) {
+    public init(key: LottieAnimationKey, size: CGSize, backingScale: Int = Int(System.backingScale), colors: [LottieColor] = [], mirror: Bool = false) {
         self.key = key
         self.size = size
         self.backingScale = backingScale
-        self.fitzModifier = fitzModifier
         self.colors = colors
         self.mirror = mirror
     }
     
     public func withUpdatedColors(_ colors: [LottieColor]) -> SE_LottieAnimationEntryKey {
-        return SE_LottieAnimationEntryKey(key: key, size: size, backingScale: backingScale, fitzModifier: fitzModifier, colors: colors, mirror: mirror)
+        return SE_LottieAnimationEntryKey(key: key, size: size, backingScale: backingScale, colors: colors, mirror: mirror)
     }
     public func withUpdatedBackingScale(_ backingScale: Int) -> SE_LottieAnimationEntryKey {
-        return SE_LottieAnimationEntryKey(key: key, size: size, backingScale: backingScale, fitzModifier: fitzModifier, colors: colors, mirror: mirror)
-    }
-    public func withUpdatedSize(_ size: CGSize) -> SE_LottieAnimationEntryKey {
-        return SE_LottieAnimationEntryKey(key: key, size: size, backingScale: backingScale, fitzModifier: fitzModifier, colors: colors, mirror: mirror)
+        return SE_LottieAnimationEntryKey(key: key, size: size, backingScale: backingScale, colors: colors, mirror: mirror)
     }
     
     public func hash(into hasher: inout Hasher) {
@@ -868,9 +722,6 @@ public struct SE_LottieAnimationEntryKey : Hashable {
         hasher.combine(size.height)
         hasher.combine(backingScale)
         hasher.combine(key)
-        if let fitzModifier = fitzModifier {
-            hasher.combine(fitzModifier)
-        }
         for color in colors {
             hasher.combine(color.keyPath)
             hasher.combine(color.color.argb)
@@ -956,24 +807,12 @@ public enum SE_LottiePlayPolicy : Hashable {
 public struct LottieColor : Equatable {
     public let keyPath: String
     public let color: NSColor
-    public init(keyPath: String, color: NSColor) {
-        self.keyPath = keyPath
-        self.color = color
-    }
-}
-
-public enum SE_LottiePlayerTriggerFrame : Equatable {
-    case first
-    case last
-    case custom(Int32)
 }
 
 public protocol SE_RenderContainer : AnyObject {
     var hasTerminalFailure: Bool { get }
-    func render(at frame: Int32, frames: [SE_RenderedFrame], previousFrame: SE_RenderedFrame?) -> SE_RenderedFrame?
-    func cacheFrame(_ previous: SE_RenderedFrame?, _ current: SE_RenderedFrame)
+    func render(at frame: Int32) -> SE_RenderedFrame?
     func markFinished()
-    func setColor(_ color: NSColor, keyPath: String)
     
     var endFrame: Int32 { get }
     var startFrame: Int32 { get }
@@ -987,21 +826,12 @@ public protocol SE_RenderContainer : AnyObject {
 final class SE_RenderedWebpFrame : SE_RenderedFrame, Equatable {
     
     let frame: Int32
-    let size: NSSize
-    let backingScale: Int
     let key: SE_LottieAnimationEntryKey
     private let webpData: RemoteWebPImageFrame
-    init(key: SE_LottieAnimationEntryKey, frame: Int32, size: NSSize, webpData: RemoteWebPImageFrame, backingScale: Int) {
+    init(key: SE_LottieAnimationEntryKey, frame: Int32, webpData: RemoteWebPImageFrame) {
         self.key = key
-        self.backingScale = backingScale
-        self.size = size
         self.frame = frame
         self.webpData = webpData
-    }
-    
-    var bytesPerRow: Int {
-        let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
-        return DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
     }
     
     var image: CGImage? {
@@ -1009,12 +839,6 @@ final class SE_RenderedWebpFrame : SE_RenderedFrame, Equatable {
     }
     var duration: TimeInterval {
         return webpData.duration
-    }
-    var data: Data? {
-        return nil
-    }
-    var mirror: Bool {
-        return key.mirror
     }
     static func == (lhs: SE_RenderedWebpFrame, rhs: SE_RenderedWebpFrame) -> Bool {
         return lhs.key == rhs.key
@@ -1035,20 +859,14 @@ private final class SE_WebPRenderer : SE_RenderContainer {
         self.decoder = decoder
     }
     
-    func render(at frame: Int32, frames: [SE_RenderedFrame], previousFrame: SE_RenderedFrame?) -> SE_RenderedFrame? {
+    func render(at frame: Int32) -> SE_RenderedFrame? {
         if let webpFrame = self.decoder.frame(at: UInt(frame), decodeForDisplay: true) {
-            return SE_RenderedWebpFrame(key: animation.key, frame: frame, size: animation.size, webpData: webpFrame, backingScale: animation.backingScale)
+            return SE_RenderedWebpFrame(key: animation.key, frame: frame, webpData: webpFrame)
         } else {
             return nil
         }
     }
-    func cacheFrame(_ previous: SE_RenderedFrame?, _ current: SE_RenderedFrame) {
-        
-    }
     func markFinished() {
-        
-    }
-    func setColor(_ color: NSColor, keyPath: String) {
         
     }
     var endFrame: Int32 {
@@ -1091,17 +909,10 @@ private final class SE_LottieRenderer : SE_RenderContainer {
         return bridge?.startFrame() ?? 0
     }
     
-    func setColor(_ color: NSColor, keyPath: String) {
-        self.bridge?.setColor(color, forKeyPath: keyPath)
-    }
-    
-    func cacheFrame(_ previous: SE_RenderedFrame?, _ current: SE_RenderedFrame) {
-        
-    }
     func markFinished() {
        
     }
-    func render(at frame: Int32, frames: [SE_RenderedFrame], previousFrame: SE_RenderedFrame?) -> SE_RenderedFrame? {
+    func render(at frame: Int32) -> SE_RenderedFrame? {
         let s:(w: Int, h: Int) = (w: Int(animation.size.width) * animation.backingScale, h: Int(animation.size.height) * animation.backingScale)
         
         var data: Data?
@@ -1111,7 +922,7 @@ private final class SE_LottieRenderer : SE_RenderContainer {
         }
         if data == nil {
             func renderFrame(s: (w: Int, h: Int), bridge: SE_LottieRendererBridge?, frame: Int32) -> Data? {
-                let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
+                let bytesPerRow = LoomBitmap.rowBytes(s.w)
                 let bufferSize = s.h * bytesPerRow
 
                 var data = Data(count: bufferSize)
@@ -1135,11 +946,6 @@ private final class SE_LottieRenderer : SE_RenderContainer {
         }
         
         return nil
-    }
-    
-    deinit {
-        var bp:Int = 0
-        bp += 1
     }
 }
 
@@ -1167,14 +973,6 @@ public final class SE_LottieAnimation : Equatable {
     public let runOnQueue: Queue
     public var onFinish:(()->Void)?
 
-    public var triggerOn:(SE_LottiePlayerTriggerFrame, ()->Void, ()->Void)? {
-        didSet {
-            var bp = 0
-            bp += 1
-        }
-    }
-
-    
     public init(compressed: Data, key: SE_LottieAnimationEntryKey, type: SE_LottieAnimationType = .lottie, playPolicy: SE_LottiePlayPolicy = .loop, maximumFps: Int = 60, colors: [LottieColor] = [], postbox: Postbox? = nil, runOnQueue: Queue = SE_lottieStateQueue, metalSupport: Bool = false) {
         self.compressed = compressed
         self.key = key.withUpdatedColors(colors)
@@ -1191,9 +989,6 @@ public final class SE_LottieAnimation : Equatable {
         let size = key.size
         return size
     }
-    public var viewSize: NSSize {
-        return key.size
-    }
     public var backingScale: Int {
         return key.backingScale
     }
@@ -1201,30 +996,13 @@ public final class SE_LottieAnimation : Equatable {
     public func withUpdatedBackingScale(_ scale: Int) -> SE_LottieAnimation {
         return SE_LottieAnimation(compressed: self.compressed, key: self.key.withUpdatedBackingScale(scale), type: self.type, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: self.colors, postbox: self.postbox, runOnQueue: self.runOnQueue, metalSupport: self.metalSupport)
     }
-    public func withUpdatedColors(_ colors: [LottieColor]) -> SE_LottieAnimation {
-        return SE_LottieAnimation(compressed: self.compressed, key: self.key, type: self.type, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue, metalSupport: self.metalSupport)
-    }
-    public func withUpdatedPolicy(_ playPolicy: SE_LottiePlayPolicy) -> SE_LottieAnimation {
-        return SE_LottieAnimation(compressed: self.compressed, key: self.key, type: self.type, playPolicy: playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue, metalSupport: self.metalSupport)
-    }
-    public func withUpdatedSize(_ size: CGSize) -> SE_LottieAnimation {
-        return SE_LottieAnimation(compressed: self.compressed, key: self.key.withUpdatedSize(size), type: self.type, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue, metalSupport: self.metalSupport)
-    }
-    
-    var bufferSize: Int {
-        let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
-        let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
-
-        return s.h * bytesPerRow
-    }
-    
     
     public func initialize() -> SE_RenderContainer? {
         switch type {
         case .lottie:
             if !self.compressed.isEmpty {
                 let color = self.colors.first(where: { $0.keyPath == "" }).map { $0.color.usingColorSpace(.deviceRGB) ?? .black }
-                let options = LottieRenderOptions(fitzModifier: self.key.fitzModifier?.rawValue, color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] })
+                let options = LottieRenderOptions(color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] })
                 if let bridge = LottieRenderPool.shared?.makeRenderer(data: self.compressed, options: options) {
                     for color in self.colors {
                         bridge.setColor(color.color, forKeyPath: color.keyPath)
@@ -1247,10 +1025,10 @@ public final class SE_LottieAnimation : Equatable {
 
 
 
-public struct SE_LottieRunLoop : Hashable {
-    public let fps: Int
+struct SE_LottieRunLoop : Hashable {
+    let fps: Int
     
-    public func hash(into hasher: inout Hasher) {
+    func hash(into hasher: inout Hasher) {
         hasher.combine(fps)
     }
 }
@@ -1258,40 +1036,12 @@ public struct SE_LottieRunLoop : Hashable {
 
 open class SE_LottiePlayerView : View {
     private var context: SE_AnimationPlayerContext?
-    private var _ignoreCachedContext: Bool = false
-    private let _currentState: Atomic<SE_LottiePlayerState> = Atomic(value: .initializing)
-    public var currentState: SE_LottiePlayerState {
-        return _currentState.with { $0 }
-    }
-    
-    private let stateValue: ValuePromise<SE_LottiePlayerState> = ValuePromise(.initializing, ignoreRepeated: true)
-    public var state: Signal<SE_LottiePlayerState, NoError> {
-        return stateValue.get()
-    }
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
     }
     
     public required override init() {
         super.init()
-    }
-    
-    private var temporary: SE_LottieAnimation?
-    public func updateVisible() {
-        if self.visibleRect == .zero {
-            self.temporary = self.animation
-        } else {
-            if let temporary = temporary {
-                self.set(temporary)
-            }
-            self.temporary = nil
-        }
-    }
-    
-    public var animation: SE_LottieAnimation?
-    
-    public var contextAnimation: SE_LottieAnimation? {
-        return context?.animation
     }
     
     public override var isFlipped: Bool {
@@ -1314,11 +1064,6 @@ open class SE_LottiePlayerView : View {
         }
     }
     
-    deinit {
-        var bp:Int = 0
-        bp += 1
-    }
-    
     public required init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
@@ -1329,20 +1074,7 @@ open class SE_LottiePlayerView : View {
         }
     }
     
-    public func playIfNeeded() {
-        if let context = self.context, context.animation.playPolicy == .once {
-            context.playAgain()
-        }
-    }
-    
-    public func playAgain() {
-        self.context?.playAgain()
-    }
-    
     public var currentFrame: Int32? {
-        if _ignoreCachedContext {
-            return nil
-        }
         if let context = self.context {
             return context.currentFrame
         } else {
@@ -1350,36 +1082,8 @@ open class SE_LottiePlayerView : View {
         }
     }
     
-    public func ignoreCachedContext() {
-        _ignoreCachedContext = true
-    }
-    
-    public var totalFrames: Int32? {
-        if _ignoreCachedContext {
-            return nil
-        }
-        if let context = self.context {
-            return context.totalFrames
-        } else {
-            return nil
-        }
-    }
-    
-    public func setColors(_ colors: [LottieColor]) {
-        context?.setColors(colors)
-    }
-    
-    
-    
-    public func set(_ animation: SE_LottieAnimation?, reset: Bool = false, saveContext: Bool = false, animated: Bool = false) {
-        assertOnMainThread()
-        _ignoreCachedContext = false
-        
-        self.animation = animation
-        
-        if animation == nil {
-            self.temporary = nil
-        }
+    public func set(_ animation: SE_LottieAnimation?, reset: Bool = false, animated: Bool = false) {
+        assert(Thread.isMainThread)
         
         var accept: Bool = true
         switch animation?.playPolicy {
@@ -1390,12 +1094,11 @@ open class SE_LottiePlayerView : View {
         }
         
         if let animation = animation, accept {
-            self.stateValue.set(self._currentState.modify { _ in .initializing })
             if self.context?.animation != animation || reset {
                 let fallback = SimpleLayer()
                 fallback.frame = CGRect(origin: CGPoint(), size: self.frame.size)
                 fallback.contentsGravity = .resizeAspect
-                fallback.contents = theme.icons.chatEntertainmentSticker
+                fallback.contents = theme.icons[.chatEntertainmentSticker]
                 self.layer?.addSublayer(fallback)
                 if animated {
                     fallback.animateAlpha(from: 0, to: 1, duration: 0.2)
@@ -1421,16 +1124,11 @@ open class SE_LottiePlayerView : View {
                             view.removeFromSuperlayer()
                         }
                     })
-                }, updateState: { [weak self] state in
-                    guard let `self` = self else {
-                        return
-                    }
-                    self.stateValue.set(self._currentState.modify { _ in state } )
+                }, updateState: { _ in
                 })
             }
         } else {
             self.context = nil
-            //self.stateValue.set(self._currentState.modify { _ in .stoped })
         }
     }
 }

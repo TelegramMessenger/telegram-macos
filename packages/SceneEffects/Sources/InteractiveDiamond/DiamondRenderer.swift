@@ -63,15 +63,12 @@ final class DiamondRenderer: ComputeState {
         let texture: MTLTexture
         var uniforms: LensUniforms
         let edges: [SIMD4<Float>]
-        let hull: [SIMD2<Float>]
     }
 
     enum Failure: LocalizedError {
-        case unavailable, resource(String)
+        case resource(String)
         var errorDescription: String? {
             switch self {
-            case .unavailable:
-                return "Metal unavailable"
             case .resource(let name):
                 return "Metal resource failure: \(name)."
             }
@@ -164,11 +161,7 @@ final class DiamondRenderer: ComputeState {
         self.lensVertices = renderData.lensVertices
         vertexCount = geometry.vertices.count
         planeCount = geometry.planes.count
-        guard let vb = geometry.vertices.withUnsafeBytes({ bytes in
-            device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
-        }), let pb = geometry.planes.withUnsafeBytes({ bytes in
-            device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
-        }) else { throw Failure.resource("geometry") }
+        guard let vb = Self.makeBuffer(device, geometry.vertices), let pb = Self.makeBuffer(device, geometry.planes) else { throw Failure.resource("geometry") }
         vertexBuffer = vb
         planeBuffer = pb
         vertexBuffer.label = "GramDiamond • bevelled cut"
@@ -177,20 +170,12 @@ final class DiamondRenderer: ComputeState {
         mainSparkleVertexCount = sparkles.main.count
         smallSparkleVertexCount = sparkles.small.count
         streakVertexCount = sparkles.streakVertices.count
-        guard let main = sparkles.main.withUnsafeBytes({ bytes in
-            device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
-        }), let small = sparkles.small.withUnsafeBytes({ bytes in
-            device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
-        }), let streaks = sparkles.streakVertices.withUnsafeBytes({ bytes in
-            device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
-        }) else { throw Failure.resource("sparkle contours") }
+        guard let main = Self.makeBuffer(device, sparkles.main), let small = Self.makeBuffer(device, sparkles.small), let streaks = Self.makeBuffer(device, sparkles.streakVertices) else { throw Failure.resource("sparkle contours") }
         mainSparkleBuffer = main
         smallSparkleBuffer = small
         streakBuffer = streaks
         let anchors = renderData.anchors
-        guard let anchorBuffer = anchors.withUnsafeBytes({ bytes in
-            device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
-        }) else { throw Failure.resource("sparkle anchors") }
+        guard let anchorBuffer = Self.makeBuffer(device, anchors) else { throw Failure.resource("sparkle anchors") }
         sparkleAnchorBuffer = anchorBuffer
 
         self.sdrPipelines = try Pipelines(device: device, sampleCount: sampleCount, pixelFormat: .bgra8Unorm)
@@ -203,6 +188,10 @@ final class DiamondRenderer: ComputeState {
         depth.depthCompareFunction = .always
         guard let ss = device.makeDepthStencilState(descriptor: depth) else { throw Failure.resource("sparkle depth") }
         sparkleDepthState = ss
+    }
+
+    private static func makeBuffer<Element>(_ device: MTLDevice, _ values: [Element]) -> MTLBuffer? {
+        return device.makeBuffer(bytes: values, length: values.count * MemoryLayout<Element>.stride, options: .storageModeShared)
     }
 
     private static func makePipeline(device: MTLDevice, library: MTLLibrary, sampleCount: Int, pixelFormat: MTLPixelFormat,
@@ -279,7 +268,7 @@ final class DiamondRenderer: ComputeState {
                 viewport: SIMD4(uniforms.viewport.x * 0.5, uniforms.viewport.y * 0.5, pixelsPerPoint, Float(edges.count)),
                 parameters: SIMD4(min(1, strength), yaw, radius, lightBackground ? 1 : 0),
                 center: SIMD4(center.x, center.y, source.preservesColors ? 1 : 0, 0)),
-            edges: edges, hull: hull)
+            edges: edges)
     }
 
     private func uniforms(size: CGSize, time: Float, motion: DiamondMotion, style: DiamondStyle,
@@ -349,7 +338,7 @@ final class DiamondRenderer: ComputeState {
                         referenceCrownFlash: flashes.0, referencePavilionFlash: flashes.1, tint: style.tint)
     }
 
-    func encode(encoder: MTLRenderCommandEncoder, size: CGSize, time: Float, starBursts: [DiamondStarBurst], starOffset: CGPoint, motion: DiamondMotion, style: DiamondStyle, grow: Float, pixelsPerPoint: Float, reduceMotion: Bool, lightBackground: Bool, refractionSource: InteractiveDiamondView.RefractionSource?, refractionStrength: Float, highlightBoost: Float, colorPixelFormat: MTLPixelFormat, refractionUpdated: ((InteractiveDiamondView.RefractionGeometry?) -> Void)? = nil) {
+    func encode(encoder: MTLRenderCommandEncoder, size: CGSize, time: Float, starBursts: [DiamondStarBurst], starOffset: CGPoint, motion: DiamondMotion, style: DiamondStyle, grow: Float, pixelsPerPoint: Float, reduceMotion: Bool, lightBackground: Bool, refractionSource: InteractiveDiamondView.RefractionSource?, refractionStrength: Float, highlightBoost: Float, colorPixelFormat: MTLPixelFormat) {
         guard let pipelines = colorPixelFormat == .rgba16Float ? self.hdrPipelines : self.sdrPipelines else { return }
         let sparklePipeline = pipelines.sparkle
         let referenceHighlightPipeline = pipelines.referenceHighlight
@@ -357,15 +346,6 @@ final class DiamondRenderer: ComputeState {
             reduceMotion: reduceMotion, heldProgress: refractionStrength, highlightBoost: highlightBoost)
         let lens = self.lens(source: refractionSource, strength: refractionStrength, yaw: motion.renderedYaw,
             pipeline: refractionSource == nil ? nil : pipelines.lens, uniforms: u, pixelsPerPoint: pixelsPerPoint, lightBackground: lightBackground)
-        if let refractionUpdated {
-            refractionUpdated(lens.map { lens in
-                InteractiveDiamondView.RefractionGeometry(
-                    center: CGPoint(x: CGFloat(lens.uniforms.center.x), y: CGFloat(lens.uniforms.center.y)),
-                    hull: lens.hull.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) },
-                    strength: CGFloat(refractionStrength), rotation: motion.renderedYaw
-                )
-            })
-        }
         let stonePipeline: MTLRenderPipelineState
         if let lens {
             stonePipeline = lens.pipeline
@@ -428,10 +408,8 @@ final class DiamondRenderer: ComputeState {
         encoder.setFragmentBuffer(planeBuffer, offset: 0, index: 2)
         if var lens {
             encoder.setFragmentBytes(&lens.uniforms, length: MemoryLayout<LensUniforms>.stride, index: 3)
-            lens.edges.withUnsafeBufferPointer { buffer in
-                if let base = buffer.baseAddress {
-                    encoder.setFragmentBytes(base, length: buffer.count * MemoryLayout<SIMD4<Float>>.stride, index: 4)
-                }
+            if !lens.edges.isEmpty {
+                encoder.setFragmentBytes(lens.edges, length: lens.edges.count * MemoryLayout<SIMD4<Float>>.stride, index: 4)
             }
             encoder.setFragmentTexture(lens.texture, index: 0)
         }
@@ -448,9 +426,7 @@ final class DiamondRenderer: ComputeState {
                 func draw(_ instances: [DiamondSparkleGeometry.HighlightInstance], buffer: MTLBuffer, vertexCount: Int) {
                     guard !instances.isEmpty else { return }
                     encoder.setVertexBuffer(buffer, offset: 0, index: 0)
-                    instances.withUnsafeBytes { bytes in
-                        encoder.setVertexBytes(bytes.baseAddress!, length: bytes.count, index: 3)
-                    }
+                    encoder.setVertexBytes(instances, length: instances.count * MemoryLayout<DiamondSparkleGeometry.HighlightInstance>.stride, index: 3)
                     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertexCount,
                                            instanceCount: instances.count)
                 }

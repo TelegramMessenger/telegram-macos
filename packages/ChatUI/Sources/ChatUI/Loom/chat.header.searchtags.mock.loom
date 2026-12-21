@@ -1,13 +1,14 @@
 scenario "default" {
     width(900)
     height(40)
+    library("ui.menu", ["value": "label"])
 }
 
 scenario "empty-free" {
     state(width: 900, panel: [
         "isPremium": false,
         "tags": [],
-        "unlock": ["w": 88, "bg": "", "lock": "chatHeaderCluster:unlock.lock:2", "lockW": 24, "lockH": 24, "textHeight": 16],
+        "unlock": ["lock": "chatHeaderCluster:unlock.lock:2", "lockW": 24, "lockH": 24],
         "addTags": nil
     ])
 }
@@ -17,7 +18,7 @@ scenario "empty-premium" {
         "isPremium": true,
         "tags": [],
         "unlock": nil,
-        "addTags": ["bg": "", "chevron": "chatHeaderCluster:premium.chevron:1", "chevronW": 7, "chevronH": 12, "titleWidth": 57, "titleHeight": 16, "secondWidth": 148, "secondHeight": 16]
+        "addTags": ["chevron": "chatHeaderCluster:premium.chevron:1", "chevronW": 7, "chevronH": 12]
     ])
 }
 
@@ -25,9 +26,9 @@ scenario "one-free" {
     state(width: 900, panel: [
         "isPremium": false,
         "tags": [
-            ["bg": "", "count": "12345", "countX": 159, "emoji": "searchtag:44", "emojiY": 5, "enabled": false, "key": "44", "kind": "tag", "label": "Work with a long title", "lock": "", "selected": true, "textY": 5, "title": "Work with a long title", "titleX": 26, "value": "Selected, 12345", "w": 212]
+            ["key": "44", "reaction": ["custom": 44], "title": "Work with a long title", "titled": true, "count": 12345, "selected": true, "emojiLabel": "📚", "fileEmojiLabel": ""]
         ],
-        "unlock": ["w": 88, "bg": "", "lock": "chatHeaderCluster:unlock.lock:2", "lockW": 24, "lockH": 24, "textHeight": 16],
+        "unlock": ["lock": "chatHeaderCluster:unlock.lock:2", "lockW": 24, "lockH": 24],
         "addTags": nil
     ])
 }
@@ -37,11 +38,11 @@ scenario "many-rtl" {
     state(width: 900, panel: [
         "isPremium": true,
         "tags": [
-            ["bg": "", "count": "12345", "countX": 159, "emoji": "searchtag:44", "emojiY": 5, "enabled": true, "key": "44", "kind": "tag", "label": "Work with a long title", "lock": "", "selected": false, "textY": 5, "title": "Work with a long title", "titleX": 26, "value": "12345", "w": 212],
-            ["bg": "", "count": "", "countX": 31, "emoji": "searchtag:91", "emojiY": 5, "enabled": true, "key": "91", "kind": "tag", "label": "★", "lock": "", "selected": false, "textY": 5, "title": "", "titleX": 26, "value": "", "w": 35],
-            ["bg": "", "count": "", "countX": 26, "emoji": "searchtag:5", "emojiY": 5, "enabled": true, "key": "5", "kind": "tag", "label": "Tag", "lock": "", "selected": false, "textY": 5, "title": "", "titleX": 26, "value": "", "w": 30],
-            ["bg": "", "count": "2", "countX": 59, "emoji": "searchtag:10", "emojiY": 5, "enabled": true, "key": "10", "kind": "tag", "label": "علامة", "lock": "", "selected": true, "textY": 5, "title": "علامة", "titleX": 26, "value": "Selected, 2", "w": 81],
-            ["bg": "", "count": "1", "countX": 26, "emoji": "searchtag:11", "emojiY": 5, "enabled": true, "key": "11", "kind": "tag", "label": "☆", "lock": "", "selected": false, "textY": 5, "title": "", "titleX": 26, "value": "1", "w": 46]
+            ["key": "44", "reaction": ["custom": 44], "title": "Work with a long title", "titled": true, "count": 12345, "selected": false, "emojiLabel": "📚", "fileEmojiLabel": ""],
+            ["key": "91", "title": "", "titled": true, "count": 0, "selected": false, "emojiLabel": "★", "fileEmojiLabel": ""],
+            ["key": "5", "reaction": ["custom": 5], "title": "", "titled": false, "count": 0, "selected": false, "emojiLabel": "", "fileEmojiLabel": ""],
+            ["key": "10", "title": "علامة", "titled": true, "count": 2, "selected": true, "emojiLabel": "🏷", "fileEmojiLabel": ""],
+            ["key": "11", "title": "", "titled": false, "count": 1, "selected": false, "emojiLabel": "☆", "fileEmojiLabel": ""]
         ],
         "unlock": nil,
         "addTags": nil

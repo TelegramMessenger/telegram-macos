@@ -2,19 +2,19 @@ import Foundation
 import LoomUI
 import LoomPlugins
 
-public struct StudioItem: Codable, Equatable {
+struct StudioItem: Codable, Equatable {
     public struct Version: Codable, Equatable {
         public let version: String
-        public let date: Date
-        public let summary: String
-        public let grants: [String]
+        let date: Date
+        let summary: String
+        let grants: [String]
         let digest: String?
     }
 
     public let id: String
     public var name: String
-    public var versions: [Version]
-    public var removed: Bool
+    var versions: [Version]
+    var removed: Bool
 
     public var current: Version? { versions.last }
 }

@@ -1,0 +1,9 @@
+test "the phone frame takes the outline image's size" {
+    expect(phoneSize().width >= 0 && phoneSize().height >= 0)
+}
+
+test "Understood and the close button close the sheet" {
+    handle("primary")
+    tap("dismiss")
+    expectCall("ui.done", count: 2)
+}

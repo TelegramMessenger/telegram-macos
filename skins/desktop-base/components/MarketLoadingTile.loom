@@ -1,0 +1,3 @@
+component MarketLoadingTile(width, height) {
+    ZStack { content }.frame(width: width, height: height).cornerRadius(16, curve: "continuous").clip()
+}

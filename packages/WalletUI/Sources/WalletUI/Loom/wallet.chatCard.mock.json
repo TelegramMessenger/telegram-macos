@@ -1,0 +1,8 @@
+{
+  "height": 160,
+  "scenarios": {
+    "filled": {"state": {"formatted": "12.5", "name": "My wallet", "address": "UQBy4mR3kV0p9QwErTyUiOpAsDfGhJkLzXcVbNm1234567890ab", "glyphs": false}},
+    "crisp": {"state": {"formatted": "12.5", "name": "My wallet", "address": "UQBy4mR3kV0p9QwErTyUiOpAsDfGhJkLzXcVbNm1234567890ab", "glyphs": false, "scale": 1}},
+    "incoming": {"state": {"formatted": "12.5", "name": "My wallet", "address": "UQBy4mR3kV0p9QwErTyUiOpAsDfGhJkLzXcVbNm1234567890ab", "glyphs": false, "incoming": true}}
+  }
+}

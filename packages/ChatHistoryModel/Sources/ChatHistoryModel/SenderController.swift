@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import FoundationUtils
 import TelegramCore
 import ObjcUtils
@@ -6,7 +6,7 @@ import Postbox
 import SwiftSignalKit
 import AVFoundation
 import QuickLook
-import TGUIKit
+import LoomAppKit
 import ImageDecodeXPC
 import InAppSettings
 import TelegramMediaResources
@@ -15,156 +15,76 @@ import TelegramUtils
 import TelegramTheme
 import ChatModeTypes
 import TelegramMediaImages
-import MediaFetchPolicy
-import MediaSenderTypes
 import InputView
 
-
-
 public class Sender: NSObject {
-    
     private static func previewForFile(_ path: String, isSecretRelated: Bool, account: Account, colorQuality: Float? = nil) -> [TelegramMediaImageRepresentation] {
-        var preview:[TelegramMediaImageRepresentation] = []
-        
-//        if isDirectory(path) {
-//            let image = NSWorkspace.shared.icon(forFile: path)
-//            image.lockFocus()
-//            let imageRep = NSBitmapImageRep(focusedViewRect: NSMakeRect(0, 0, image.size.width, image.size.height))
-//            image.unlockFocus()
-//            
-//            let compressedData: Data? = imageRep?.representation(using: .jpeg, properties: [:])
-//            if let compressedData = compressedData {
-//                let resource = LocalFileMediaResource(fileId: arc4random64())
-//                account.postbox.mediaBox.storeResourceData(resource.id, data: compressedData)
-//                preview.append(TelegramMediaImageRepresentation(dimensions: image.size, resource: resource))
-//            }
-//            return preview
-//        }
-        
         let mimeType = MIMEType(path)
-       
-        
-        if mimeType.hasPrefix("video") {
-            
-           
-            
-            let options = NSMutableDictionary()
-            options.setValue(320 as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
-            options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-
-            let colorQuality: Float = 0.3
-            options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-            
-            let fullSizeImage: CGImage?
+        let isVideo = mimeType.hasPrefix("video")
+        let image: CGImage?
+        let destinationQuality: Float
+        let destinationSize: Int
+        if isVideo {
+            destinationQuality = 0.3
+            destinationSize = 320
             if let frame = PendingVideoRenders.shared.info(for: path)?.frame, let source = remoteImageSourceCreateWithData(frame as CFData, nil) {
-                fullSizeImage = remoteImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary)
+                image = remoteImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary)
             } else {
                 let asset = AVAsset(url: URL(fileURLWithPath: path))
                 let imageGenerator = AVAssetImageGenerator(asset: asset)
                 imageGenerator.maximumSize = CGSize(width: 320, height: 320)
                 imageGenerator.appliesPreferredTrackTransform = true
-                fullSizeImage = try? imageGenerator.copyCGImage(at: CMTime(seconds: 0.0, preferredTimescale: asset.duration.timescale), actualTime: nil)
-            }
-            
-            if let image = fullSizeImage {
-                
-                let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
-                    CGImageDestinationSetProperties(colorDestination, nil)
-                    
-                    CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
-                    if CGImageDestinationFinalize(colorDestination) {
-                        let resource = LocalFileMediaResource(fileId: arc4random64(), isSecretRelated: isSecretRelated)
-                        account.postbox.mediaBox.storeResourceData(resource.id, data: mutableData as Data)
-                        preview.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(image.size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-                    }
-                }
+                image = try? imageGenerator.copyCGImage(at: CMTime(seconds: 0.0, preferredTimescale: asset.duration.timescale), actualTime: nil)
             }
         } else if mimeType.hasPrefix("audio/") {
+            destinationQuality = colorQuality ?? 0.7
+            destinationSize = 320
             let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-            var artworkData: Data? = nil
-            if let item = AVMetadataItem.metadataItems(from: asset.commonMetadata, filteredByIdentifier: .commonIdentifierArtwork).first, let data = item.dataValue {
-                artworkData = data
-            }
+            var artworkData = AVMetadataItem.metadataItems(from: asset.commonMetadata, filteredByIdentifier: .commonIdentifierArtwork).first?.dataValue
             if artworkData == nil {
                 for format in asset.availableMetadataFormats {
-                    let items = asset.metadata(forFormat: format)
-                    if let item = items.first(where: { $0.commonKey == .commonKeyArtwork }), let data = item.dataValue {
+                    if let data = asset.metadata(forFormat: format).first(where: { $0.commonKey == .commonKeyArtwork })?.dataValue {
                         artworkData = data
                         break
                     }
                 }
             }
-
-            if let thumbData = artworkData {
-                let options = NSMutableDictionary()
-                options.setValue(320 as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
-
-                let destQuality: Float = colorQuality ?? 0.7
-                options.setObject(destQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-                options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-
-                let sourceOptions = NSMutableDictionary()
-                sourceOptions.setValue(320 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-                sourceOptions.setObject(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as NSString)
-                sourceOptions.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-
-                if let imageSource = remoteImageSourceCreateWithData(thumbData as CFData, sourceOptions) {
-                    if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, sourceOptions) {
-                        let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                        if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
-                            CGImageDestinationSetProperties(colorDestination, nil)
-                            CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
-                            if CGImageDestinationFinalize(colorDestination) {
-                                let resource = LocalFileMediaResource(fileId: arc4random64(), isSecretRelated: isSecretRelated)
-                                account.postbox.mediaBox.storeResourceData(resource.id, data: mutableData as Data)
-                                preview.append(TelegramMediaImageRepresentation(dimensions: image.size.pixel, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-                            }
-                        }
-                    }
-                }
-            }
-        } else if (mimeType.hasPrefix("image") || mimeType.hasSuffix("pdf") && !mimeType.hasPrefix("image/webp")), let thumbData = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-            
-            let options = NSMutableDictionary()
-            options.setValue((colorQuality != nil ? 320 * 2 : 320) as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
-            
-            let colorQuality: Float = colorQuality ?? 0.7
-            options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-            options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-
-            let sourceOptions = NSMutableDictionary()
-            sourceOptions.setValue(320 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-            sourceOptions.setObject(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as NSString)
-            sourceOptions.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-            
-            if let imageSource = remoteImageSourceCreateWithData(thumbData as CFData, sourceOptions) {
-                let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, sourceOptions)
-                if let image = image {
-                    
-                   let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                    
-                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
-                        CGImageDestinationSetProperties(colorDestination, nil)
-                        CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
-                        if CGImageDestinationFinalize(colorDestination) {
-                            let resource = LocalFileMediaResource(fileId: arc4random64(), isSecretRelated: isSecretRelated)
-                            account.postbox.mediaBox.storeResourceData(resource.id, data: mutableData as Data)
-                            preview.append(TelegramMediaImageRepresentation(dimensions: image.size.pixel, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-                        }
-                    }
-                }
-                
-            }
+            image = artworkData.flatMap(filePreviewThumbnail)
+        } else if (mimeType.hasPrefix("image") || mimeType.hasSuffix("pdf") && !mimeType.hasPrefix("image/webp")),
+                  let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+            destinationQuality = colorQuality ?? 0.7
+            destinationSize = colorQuality == nil ? 320 : 640
+            image = filePreviewThumbnail(data)
+        } else {
+            return []
         }
-        return preview
+        guard let image else { return [] }
+        let options = NSMutableDictionary()
+        options.setValue(destinationSize as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
+        options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
+        options.setObject(destinationQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, kUTTypeJPEG, 1, options) else {
+            return []
+        }
+        CGImageDestinationSetProperties(destination, nil)
+        CGImageDestinationAddImage(destination, image, options)
+        guard CGImageDestinationFinalize(destination) else { return [] }
+        let resource = LocalFileMediaResource(fileId: arc4random64(), isSecretRelated: isSecretRelated)
+        account.postbox.mediaBox.storeResourceData(resource.id, data: data as Data)
+        let dimensions = isVideo ? PixelDimensions(image.size) : image.size.pixel
+        return [TelegramMediaImageRepresentation(dimensions: dimensions, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)]
+    }
+    private static func filePreviewThumbnail(_ data: Data) -> CGImage? {
+        let options = NSMutableDictionary()
+        options.setValue(320 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
+        options.setObject(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as NSString)
+        options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
+        guard let source = remoteImageSourceCreateWithData(data as CFData, options) else { return nil }
+        return remoteImageSourceCreateThumbnailAtIndex(source, 0, options)
     }
 
-    public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, mediaPreview: TelegramMediaWebpage? = nil, emptyHandler:(()->Void)? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil) -> Signal<[MessageId?],NoError> {
-        return enqueue(input: input, context: context, peerId: peerId, replyId: replyId, threadId: threadId, replyStoryId: replyStoryId, disablePreview: disablePreview, linkBelowMessage: linkBelowMessage, largeMedia: largeMedia, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, mediaPreview: mediaPreview, emptyHandler: emptyHandler, customChatContents: customChatContents, messageEffect: messageEffect, sendPaidMessageStars: sendPaidMessageStars, suggestPost: suggestPost, ephemeralBotPeerId: ephemeralBotPeerId, observedResult: nil)
-    }
-
-    public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, mediaPreview: TelegramMediaWebpage? = nil, emptyHandler:(()->Void)? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil, observedResult: ((Int, [MessageId?]) -> Void)?) -> Signal<[MessageId?],NoError> {
+    public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, mediaPreview: TelegramMediaWebpage? = nil, emptyHandler:(()->Void)? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil, observedResult: ((Int, [MessageId?]) -> Void)? = nil) -> Signal<[MessageId?],NoError> {
         
         var inset:Int = 0
         let dynamicEmojiOrder = context.stickerSettings.dynamicPackOrder
@@ -178,9 +98,11 @@ public class Sender: NSObject {
         
         
         if FastSettings.isPossibleReplaceEmojies {
-            let text = ChatHistoryModelHooks.shared.replaceEmojis(input.attributedString(), input.literalRanges)
-            if text != input.attributedString() {
-                input = ChatTextInputState(inputText: text.string, selectionRange: 0 ..< text.string.length, attributes: chatTextAttributes(from: text))
+            let replacements = ChatHistoryModelHooks.shared.replaceEmojis(input.inputText, input.literalRanges)
+            if !replacements.isEmpty {
+                var replaced = replacements.reversed().reduce(input.textInputState()) { $0.replacingCharacters(in: $1.range.location ..< NSMaxRange($1.range), with: $1.emoji) }
+                replaced.selectionRange = 0 ..< replaced.length
+                input = replaced.textInputState()
             }
         }
         
@@ -200,12 +122,6 @@ public class Sender: NSObject {
         
         
         
-        let parsingUrlType: ParsingType
-        if peerId.namespace != Namespaces.Peer.SecretChat {
-            parsingUrlType = [.Hashtags]
-        } else {
-            parsingUrlType = [.Links, .Hashtags]
-        }
         
         
 
@@ -214,7 +130,7 @@ public class Sender: NSObject {
             inset += message.length
             
 
-            var attributes:[MessageAttribute] = [TextEntitiesMessageAttribute(entities: subState.messageTextEntities(parsingUrlType, extractDates: peerId.namespace == Namespaces.Peer.CloudUser))]
+            var attributes:[MessageAttribute] = [textEntities(for: subState, peerId: peerId)]
             if let date = atDate {
                 attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: repeatPeriod))
             }
@@ -256,206 +172,168 @@ public class Sender: NSObject {
             }
         }
 
-        if let customChatContents = customChatContents {
+        if let customChatContents {
             return observe(customChatContents.enqueueMessages(messages: mapped))
-        } else {
-            
-            if !mapped.isEmpty {
-                let inlineMedia = input.inlineMedia.map { $0.key }
-                let preparedMessages: Signal<[EnqueueMessage], NoError>
-                if atDate == nil, suggestPost == nil, replyStoryId == nil {
-                    if let ephemeralBotPeerId {
-                        preparedMessages = .single(ephemeralBotCommand(botPeerId: ephemeralBotPeerId, text: input.inputText).apply(to: mapped))
-                    } else if mayContainTypedEphemeralBotCommand(input.inputText) {
-                        let text = input.inputText
-                        preparedMessages = context.engine.peers.peerCommands(id: peerId) |> take(1) |> map { commands in
-                            return resolveEphemeralBotCommand(text: text, peerCommands: commands)?.apply(to: mapped) ?? mapped
-                        }
-                    } else {
-                        preparedMessages = .single(mapped)
-                    }
-                } else {
-                    preparedMessages = .single(mapped)
-                }
-                return observe(preparedMessages |> mapToSignal { messages in
-                    return enqueueMessages(account: context.account, peerId: peerId, messages: messages)
-                } |> mapToSignal { value in
-                    let emojis = emojiText.recentEmojiCandidates
-                    var saves: [Signal<Void, NoError>] = []
-                    if !emojis.isEmpty {
-                        saves.append(saveUsedEmoji(emojis, postbox: context.account.postbox))
-                    }
-                    if !inlineMedia.isEmpty {
-                        saves.append(saveAnimatedUsedEmoji(inlineMedia, postbox: context.account.postbox))
-                    }
-                    if !saves.isEmpty {
-                        return combineLatest(saves) |> map { _ in
-                            return value
-                        }
-                    }
-                    return .single(value)
-                } |> deliverOnMainQueue)
-            } else {
-                DispatchQueue.main.async {
-                    emptyHandler?()
-                }
-                return .complete()
-            }
         }
-        
+        guard !mapped.isEmpty else {
+            DispatchQueue.main.async {
+                emptyHandler?()
+            }
+            return .complete()
+        }
+
+        let inlineMedia = input.inlineMedia.map { $0.key }
+        let allowsEphemeralBot = atDate == nil && suggestPost == nil && replyStoryId == nil
+        let preparedMessages: Signal<[EnqueueMessage], NoError>
+        if allowsEphemeralBot, let ephemeralBotPeerId {
+            preparedMessages = .single(ephemeralBotCommand(botPeerId: ephemeralBotPeerId, text: input.inputText).apply(to: mapped))
+        } else if allowsEphemeralBot, mayContainTypedEphemeralBotCommand(input.inputText) {
+            let text = input.inputText
+            preparedMessages = context.engine.peers.peerCommands(id: peerId) |> take(1) |> map { commands in
+                return resolveEphemeralBotCommand(text: text, peerCommands: commands)?.apply(to: mapped) ?? mapped
+            }
+        } else {
+            preparedMessages = .single(mapped)
+        }
+        return observe(preparedMessages |> mapToSignal { messages in
+            return enqueueMessages(account: context.account, peerId: peerId, messages: messages)
+        } |> mapToSignal { value in
+            let emojis = emojiText.recentEmojiCandidates
+            var saves: [Signal<Void, NoError>] = []
+            if !emojis.isEmpty {
+                saves.append(saveUsedEmoji(emojis, postbox: context.account.postbox))
+            }
+            if !inlineMedia.isEmpty {
+                saves.append(saveAnimatedUsedEmoji(inlineMedia, postbox: context.account.postbox))
+            }
+            guard !saves.isEmpty else { return .single(value) }
+            return combineLatest(saves) |> map { _ in value }
+        } |> deliverOnMainQueue)
     }
-    
+
     public static func enqueue(message:EnqueueMessage, context: any AccountContextProtocol, peerId:PeerId) ->Signal<[MessageId?],NoError> {
         return  enqueueMessages(account: context.account, peerId: peerId, messages: [message])
             |> deliverOnMainQueue
     }
     
     public static func generateMedia(for container:MediaSenderContainer, account: Account, isSecretRelated: Bool, isCollage: Bool = false, isUniquelyReferencedTemporaryFile: Bool = true, customPreview: String? = nil, runQueue: Queue? = resourcesQueue, preferredRandomId: Int64? = nil) -> Signal<(Media,String), NoError> {
-        let signal = Signal<(Media,String), NoError> { (subscriber) in
-            
+        let signal = Signal<(Media, String), NoError> { subscriber in
             let path = container.path
-            var media:Media!
-            
-            var randomId: Int64 = 0
-            if let preferredRandomId = preferredRandomId {
-                randomId = preferredRandomId
-            } else {
-                arc4random_buf(&randomId, 8)
+            let randomId = preferredRandomId ?? arc4random64()
+
+            func previews(_ path: String) -> [TelegramMediaImageRepresentation] {
+                return previewForFile(path, isSecretRelated: isSecretRelated, account: account)
             }
-            
-            func makeFileMedia(_ isMedia: Bool) {
+
+            func file(mimeType: String, resource: TelegramMediaResource, previews: [TelegramMediaImageRepresentation], attributes: [TelegramMediaFileAttribute], videoCover: TelegramMediaImage? = nil) -> TelegramMediaFile {
+                return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil,
+                                         resource: resource, previewRepresentations: previews, videoThumbnails: [], videoCover: videoCover,
+                                         immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attributes, alternativeRepresentations: [])
+            }
+
+            func fileMedia(isMedia: Bool) -> TelegramMediaFile {
                 let mimeType = resolvedMIMEType(for: container)
-                let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: isMedia)
+                let attributes = fileAttributes(for: mimeType, path: path, isMedia: isMedia)
                 let resource: TelegramMediaResource
                 if path.isDirectory {
                     resource = LocalFileArchiveMediaResource(randomId: randomId, path: path)
                 } else if PendingVideoRenders.shared.info(for: path) != nil {
                     resource = LocalFileVideoMediaResource(randomId: randomId, path: path)
                 } else {
-                    resource = LocalFileReferenceMediaResource(localFilePath:path,randomId:randomId, size: fileSize(path))
+                    resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, size: fileSize(path))
                 }
-                media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attrs, alternativeRepresentations: [])
+                return file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: attributes)
             }
-            
-            if !container.isFile {
+
+            func recordingResource(_ id: Int64?) -> TelegramMediaResource {
+                if let id, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+                    let resource = LocalFileMediaResource(fileId: id, size: fileSize(path), isSecretRelated: isSecretRelated)
+                    account.postbox.mediaBox.storeResourceData(resource.id, data: data)
+                    return resource
+                }
+                return LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile, size: fileSize(path))
+            }
+
+            func photo(_ imageData: Data) -> TelegramMediaImage? {
+                let dimension: CGFloat = FastSettings.photoDimension
+                let options = NSMutableDictionary()
+                options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
+                options.setValue(dimension as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
+                options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
+                guard let source = remoteImageSourceCreateWithData(imageData as CFData, nil),
+                      let image = remoteImageSourceCreateThumbnailAtIndex(source, 0, options) else {
+                    return nil
+                }
+                let size = image.size
+                guard size.width / 10 <= size.height, size.height >= 40 else { return nil }
+                let data = compressImageToJPEG(image, quality: 0.75)
+                let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).jpeg"
+                FileManager.default.createFile(atPath: path, contents: data)
+                let scaledSize = size.fitted(CGSize(width: dimension, height: dimension))
+                let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile)
+                let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(scaledSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+                return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: randomId), representations: [representation],
+                                          immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            }
+
+            let media: Media
+            if container.isFile {
+                media = fileMedia(isMedia: false)
+            } else {
                 let mimeType = MIMEType(path)
-                if let container = container as? VoiceSenderContainer {
-                    let mimeType = voiceMime
-                    var attrs:[TelegramMediaFileAttribute] = []
-                    let memoryWaveform:Data? = container.data.waveform
-                    
-                    let resource: TelegramMediaResource
-                    if let id = container.id, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                        resource = LocalFileMediaResource(fileId: id, size: fileSize(path), isSecretRelated: isSecretRelated)
-                        account.postbox.mediaBox.storeResourceData(resource.id, data: data)
-                    } else {
-                        resource = LocalFileReferenceMediaResource(localFilePath:path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile, size: fileSize(path))
-                    }
-                    
-                    attrs.append(.Audio(isVoice: true, duration: Int(container.data.duration), title: nil, performer: nil, waveform: memoryWaveform))
-                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attrs, alternativeRepresentations: [])
-                } else if let container = container as? VideoMessageSenderContainer {
-                    var attrs:[TelegramMediaFileAttribute] = []
-                    
-                    let resource: TelegramMediaResource
-                    if let id = container.id, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                        resource = LocalFileMediaResource(fileId: id, size: fileSize(path), isSecretRelated: isSecretRelated)
-                        account.postbox.mediaBox.storeResourceData(resource.id, data: data)
-                    } else {
-                        resource = LocalFileReferenceMediaResource(localFilePath:path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile, size: fileSize(path))
-                    }
-                    
-                    
-                    attrs.append(TelegramMediaFileAttribute.Video(duration: Double(container.duration), size: PixelDimensions(container.size), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil))
-                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attrs, alternativeRepresentations: [])
-
+                if let voice = container as? VoiceSenderContainer {
+                    let resource = recordingResource(voice.id)
+                    let attribute = TelegramMediaFileAttribute.Audio(isVoice: true, duration: Int(voice.data.duration), title: nil, performer: nil, waveform: voice.data.waveform)
+                    media = file(mimeType: voiceMime, resource: resource, previews: [], attributes: [attribute])
+                } else if let video = container as? VideoMessageSenderContainer {
+                    let resource = recordingResource(video.id)
+                    let side = Int32(exactly: video.size.width * 10) ?? 0, inset = side / 12
+                    let rect = TelegramMediaVideoDisplayMetadata.Rect(x: inset, y: inset, w: side - 2 * inset, h: side - 2 * inset)
+                    let metadata: TelegramMediaVideoDisplayMetadata? = video.shape == .circle || side < 12 ? nil : .init(events: [
+                        .init(pts: 0, isInstant: true, data: .trackMap(primary: rect, secondary: nil)),
+                        .init(pts: 0, isInstant: true, data: .shape(video.shape))
+                    ])
+                    let attribute = TelegramMediaFileAttribute.Video(duration: Double(video.duration), size: PixelDimensions(video.size), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil, displayMetadata: metadata)
+                    media = file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: [attribute])
                 } else if mimeType.hasPrefix("image/webp") {
-                    let resource = LocalFileReferenceMediaResource(localFilePath:path, randomId: randomId, isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
-                    
-                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: fileAttributes(for: mimeType, path: path, isMedia: true), alternativeRepresentations: [])
-                } else if mimeType.hasPrefix("image/") && !mimeType.hasSuffix("gif"), let imageData = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                    
-                    let dimension: CGFloat = FastSettings.photoDimension
-                   
-                    let options = NSMutableDictionary()
-                    options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-                    options.setValue(dimension as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-                    options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-
-                    
-                    if let imageSource = remoteImageSourceCreateWithData(imageData as CFData, nil) {
-                        
-                        let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options)
-                        
-                        if let image = image {
-                           
-                            let size = image.size
-                            
-                            if size.width / 10 > size.height || size.height < 40 {
-                                makeFileMedia(true)
-                            } else {
-                                let data = compressImageToJPEG(image, quality: 0.75)
-                                let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).jpeg"
-                                FileManager.default.createFile(atPath: path, contents: data)
-
-                                
-                                let scaledSize = size.fitted(CGSize(width: dimension, height: dimension))
-                                let resource = LocalFileReferenceMediaResource(localFilePath:path,randomId:randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile)
-                                
-                                media = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: randomId), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(scaledSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-                            }
-                            
-                        } else {
-                            makeFileMedia(true)
-                        }
+                    let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
+                    media = file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: fileAttributes(for: mimeType, path: path, isMedia: true))
+                } else if mimeType.hasPrefix("image/"), !mimeType.hasSuffix("gif"), let imageData = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+                    if let image = photo(imageData) {
+                        media = image
                     } else {
-                       makeFileMedia(true)
+                        media = fileMedia(isMedia: true)
                     }
-                    
-                    
-                } else if mimeType.hasPrefix("video") {
-                    let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: true, inCollage: isCollage)
-                    
+                } else if mimeType.hasPrefix("video") || mimeType.hasPrefix("image/gif") {
+                    let attributes = fileAttributes(for: mimeType, path: path, isMedia: true, inCollage: isCollage)
+                    let resource: TelegramMediaResource
                     let videoCover: TelegramMediaImage?
-                    if let customPreview {
-                        let representations = previewForFile(customPreview, isSecretRelated: isSecretRelated, account: account, colorQuality: 1.0)
-                        videoCover = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                    if mimeType.hasPrefix("video") {
+                        videoCover = customPreview.map { preview in
+                            let representations = previewForFile(preview, isSecretRelated: isSecretRelated, account: account, colorQuality: 1)
+                            return TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                        }
+                        resource = LocalFileVideoMediaResource(randomId: randomId, path: path)
                     } else {
                         videoCover = nil
+                        resource = LocalFileGifMediaResource(randomId: randomId, path: path)
                     }
-                    
-                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: LocalFileVideoMediaResource(randomId: randomId, path: container.path), previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], videoCover: videoCover, immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: attrs, alternativeRepresentations: [])
-                } else if mimeType.hasPrefix("image/gif") {
-                    let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: true, inCollage: isCollage)
-                    
-                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: LocalFileGifMediaResource(randomId: randomId, path: container.path), previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: attrs, alternativeRepresentations: [])
+                    media = file(mimeType: "video/mp4", resource: resource, previews: previews(path), attributes: attributes, videoCover: videoCover)
                 } else {
-                    makeFileMedia(true)
+                    media = fileMedia(isMedia: true)
                 }
-            } else {
-                makeFileMedia(false)
             }
-            
-            
-            
-            subscriber.putNext((media,container.caption))
+            subscriber.putNext((media, container.caption))
             subscriber.putCompletion()
-            
             return EmptyDisposable
-            
         }
-        if let runQueue = runQueue {
-            return signal |> runOn(runQueue)
-        } else {
-            return signal
-        }
+        return runQueue.map { signal |> runOn($0) } ?? signal
     }
-    
+
     public static func fileAttributes(for mime:String, path:String, isMedia:Bool = false, inCollage: Bool = false) -> [TelegramMediaFileAttribute] {
         var attrs:[TelegramMediaFileAttribute] = []
         
         if mime.hasPrefix("audio/") {
-            //AVURLAsset* asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:nil];
             let asset = AVURLAsset(url: URL(fileURLWithPath: path))
             let tags = audioTags(asset)
             let parts = path.nsstring.lastPathComponent.components(separatedBy: "-")
@@ -473,40 +351,38 @@ public class Sender: NSObject {
             }
             attrs.append(.Audio(isVoice: false, duration: Int(CMTimeGetSeconds(asset.duration)), title: defaultTitle, performer: defaultPerformer, waveform: nil))
         }
+        func videoFileName() -> TelegramMediaFileAttribute {
+            return .FileName(fileName: path.nsstring.lastPathComponent.nsstring.deletingPathExtension.appending(".mp4"))
+        }
+
         if mime.hasPrefix("video"), isMedia {
             if let pending = PendingVideoRenders.shared.info(for: path) {
-                attrs.append(TelegramMediaFileAttribute.Video(duration: pending.duration, size: PixelDimensions(pending.dimensions), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
-                attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent.nsstring.deletingPathExtension.appending(".mp4")))
+                attrs.append(.Video(duration: pending.duration, size: PixelDimensions(pending.dimensions), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
+                attrs.append(videoFileName())
                 if !inCollage, !pending.hasAudio {
                     attrs.append(.Animated)
                 }
                 return attrs
             }
             let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-            let video = asset.tracks(withMediaType: AVMediaType.video).first
-            let audio = asset.tracks(withMediaType: AVMediaType.audio).first
+            let video = asset.tracks(withMediaType: .video).first
+            let hasAudio = asset.tracks(withMediaType: .audio).first != nil
             let isEditedPhoto = EditedPhotoVideos.shared.contains(path: path)
-            if let video = video {
-                var size = video.naturalSize.applying(video.preferredTransform)
-                size = NSMakeSize(floor(abs(size.width)), floor(abs(size.height)))
-                attrs.append(TelegramMediaFileAttribute.Video(duration: Double(CMTimeGetSeconds(asset.duration)), size: PixelDimensions(size), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
-                attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent.nsstring.deletingPathExtension.appending(".mp4")))
-                if !inCollage, !isEditedPhoto {
-                    if audio == nil, let size = fileSize(path), size < Int32(10 * 1024 * 1024), mime.hasSuffix("mp4") {
-                        attrs.append(TelegramMediaFileAttribute.Animated)
-                    }
-                }
-                
+            if let video {
+                let size = video.naturalSize.applying(video.preferredTransform)
+                let dimensions = PixelDimensions(NSMakeSize(floor(abs(size.width)), floor(abs(size.height))))
+                attrs.append(.Video(duration: Double(CMTimeGetSeconds(asset.duration)), size: dimensions, flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
+                attrs.append(videoFileName())
                 if !mime.hasSuffix("mp4") {
                     attrs.append(.hintFileIsLarge)
                 }
-                if !inCollage, audio == nil, !isEditedPhoto, !attrs.contains(.Animated) {
+                if !inCollage, !hasAudio, !isEditedPhoto {
                     attrs.append(.Animated)
                 }
                 return attrs
             }
         }
-        
+
         if mime.hasSuffix("gif"), isMedia {
             let size = isolatedImageData(contentsOf: URL(fileURLWithPath: path)).flatMap {
                 ImageDecodeClient.shared.decodeSynchronously($0, options: ImageDecodeOptions(probeOnly: true))?.originalSize
@@ -515,7 +391,7 @@ public class Sender: NSObject {
             if !inCollage {
                 attrs.append(TelegramMediaFileAttribute.Animated)
             }
-            attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent.nsstring.deletingPathExtension.appending(".mp4")))
+            attrs.append(videoFileName())
 
         } else if mime.hasPrefix("image"), !mime.hasPrefix("image/webp"),
                   let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)),
@@ -524,9 +400,6 @@ public class Sender: NSObject {
             attrs.append(TelegramMediaFileAttribute.ImageSize(size: size.pixel))
             attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent))
             
-            if mime.hasPrefix("image/webp") {
-                attrs.append(.Sticker(displayText: "", packReference: nil, maskData: nil))
-            }
         } else if mime.hasPrefix("image/webp") {
             var size: NSSize = NSMakeSize(512, 512)
             if let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)) {
@@ -538,22 +411,17 @@ public class Sender: NSObject {
             attrs.append(.Sticker(displayText: "", packReference: nil, maskData: nil))
 
         } else {
-            let getname:(String)->String = { path in
-                var result: String = path.nsstring.lastPathComponent
-                if result.contains("tg_temp_archive_") {
-                    result = "Telegram Archive"
-                }
-                if path.isDirectory {
-                    result += ".zip"
-                }
-                return result
+            let fileName = path.nsstring.lastPathComponent
+            var displayName = fileName.contains("tg_temp_archive_") ? "Telegram Archive" : fileName
+            if path.isDirectory {
+                displayName += ".zip"
             }
-            attrs.append(TelegramMediaFileAttribute.FileName(fileName: getname(path)))
+            attrs.append(.FileName(fileName: displayName))
         }
         return attrs
     }
     
-    public static func forwardMessages(messageIds:[MessageId], context: any AccountContextProtocol, peerId:PeerId, replyId: EngineMessageReplySubject?, threadId: Int64?, hideNames: Bool = false, hideCaptions: Bool = false, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, sendPaidMessageStars: StarsAmount? = nil) -> Signal<[MessageId?], NoError> {
+    public static func forwardMessages(messageIds:[MessageId], context: any AccountContextProtocol, peerId:PeerId, replyId _: EngineMessageReplySubject?, threadId: Int64?, hideNames: Bool = false, hideCaptions: Bool = false, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, sendPaidMessageStars: StarsAmount? = nil) -> Signal<[MessageId?], NoError> {
         
         var fwdMessages:[EnqueueMessage] = []
         
@@ -610,23 +478,8 @@ public class Sender: NSObject {
         
         for path in media {
             
-            var attributes:[MessageAttribute] = []
-            if FastSettings.isChannelMessagesMuted(peerId) || silent {
-                attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
-            }
-            if let date = atDate {
-                attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: repeatPeriod))
-            }
-            if let sendAsPeerId = sendAsPeerId {
-                attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
-            }
-            if let query = query, !query.isEmpty {
-                attributes.append(EmojiSearchQueryMessageAttribute(query: query))
-            }
-            
-            if let sendPaidMessageStars {
-                attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))
-            }
+            var attributes: [MessageAttribute] = []
+            appendMediaRoutingAttributes(to: &attributes, peerId: peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, query: query, paidStars: sendPaidMessageStars)
             
             if isSpoiler {
                 attributes.append(MediaSpoilerMessageAttribute())
@@ -655,22 +508,10 @@ public class Sender: NSObject {
             })
         }
         
-        return combineLatest(senders) |> deliverOnMainQueue |> mapToSignal { results -> Signal<[MessageId?], NoError> in
-            
-            let result = results.reduce([], { messageIds, current -> [MessageId?] in
-                return messageIds + current
-            })
-            
-            return .single(result)
-            
-        }  |> take(1) 
-    }
-    
-    public static func enqueue(media:Media, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, query: String? = nil, collectionId: ItemCollectionId? = nil, customChatContents: ChatCustomContentsProtocol? = nil, sendPaidMessageStars: StarsAmount? = nil) ->Signal<[MessageId?],NoError> {
-        return enqueue(media: media, context: context, peerId: peerId, replyId: replyId, threadId: threadId, replyStoryId: replyStoryId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: sendPaidMessageStars, observedResult: nil)
+        return combineLatest(senders) |> deliverOnMainQueue |> map { $0.flatMap { $0 } } |> take(1)
     }
 
-    public static func enqueue(media:Media, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, query: String? = nil, collectionId: ItemCollectionId? = nil, customChatContents: ChatCustomContentsProtocol? = nil, sendPaidMessageStars: StarsAmount? = nil, observedResult: ((Int, [MessageId?]) -> Void)?) ->Signal<[MessageId?],NoError> {
+    public static func enqueue(media:Media, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, query: String? = nil, collectionId: ItemCollectionId? = nil, customChatContents: ChatCustomContentsProtocol? = nil, sendPaidMessageStars: StarsAmount? = nil, observedResult: ((Int, [MessageId?]) -> Void)? = nil) ->Signal<[MessageId?],NoError> {
         return enqueue(media: [media], caption: ChatTextInputState(), context: context, peerId: peerId, replyId: replyId, threadId: threadId, replyStoryId: replyStoryId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: sendPaidMessageStars, observedResult: observedResult)
     }
 
@@ -684,38 +525,14 @@ public class Sender: NSObject {
         return false
     }
 
-    public static func enqueue(media:[Media], caption: ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, isCollage: Bool = false, additionText: ChatTextInputState? = nil, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, query: String? = nil, collectionId: ItemCollectionId? = nil, isSpoiler: Bool = false, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, leadingText: Bool = false, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, spoilerIndices: Set<Int> = []) ->Signal<[MessageId?],NoError> {
-        return enqueue(media: media, caption: caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, replyStoryId: replyStoryId, isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, query: query, collectionId: collectionId, isSpoiler: isSpoiler, customChatContents: customChatContents, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: sendPaidMessageStars, suggestPost: suggestPost, spoilerIndices: spoilerIndices, observedResult: nil)
-    }
-
-    public static func enqueue(media:[Media], caption: ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, isCollage: Bool = false, additionText: ChatTextInputState? = nil, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, query: String? = nil, collectionId: ItemCollectionId? = nil, isSpoiler: Bool = false, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, leadingText: Bool = false, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, spoilerIndices: Set<Int> = [], observedResult: ((Int, [MessageId?]) -> Void)?) ->Signal<[MessageId?],NoError> {
+    public static func enqueue(media:[Media], caption: ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, isCollage: Bool = false, additionText: ChatTextInputState? = nil, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, query: String? = nil, collectionId: ItemCollectionId? = nil, isSpoiler: Bool = false, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, leadingText: Bool = false, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, spoilerIndices: Set<Int> = [], observedResult: ((Int, [MessageId?]) -> Void)? = nil) ->Signal<[MessageId?],NoError> {
         
         let dynamicEmojiOrder: Bool = context.stickerSettings.dynamicPackOrder
         
-        let parsingUrlType: ParsingType
-        if peerId.namespace != Namespaces.Peer.SecretChat {
-            parsingUrlType = [.Hashtags]
-        } else {
-            parsingUrlType = [.Links, .Hashtags]
-        }
         
-        var attributes:[MessageAttribute] = [TextEntitiesMessageAttribute(entities: caption.messageTextEntities(parsingUrlType, extractDates: peerId.namespace == Namespaces.Peer.CloudUser))]
+        var attributes:[MessageAttribute] = [textEntities(for: caption, peerId: peerId)]
         let caption = Atomic(value: caption)
-        if FastSettings.isChannelMessagesMuted(peerId) || silent {
-            attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
-        }
-        if let date = atDate {
-            attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: repeatPeriod))
-        }
-        if let sendAsPeerId = sendAsPeerId {
-            attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
-        }
-        if let query = query, !query.isEmpty {
-            attributes.append(EmojiSearchQueryMessageAttribute(query: query))
-        }
-        if let sendPaidMessageStars {
-            attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))
-        }
+        appendMediaRoutingAttributes(to: &attributes, peerId: peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, query: query, paidStars: sendPaidMessageStars)
         if isSpoiler {
             attributes.append(MediaSpoilerMessageAttribute())
         }
@@ -740,14 +557,7 @@ public class Sender: NSObject {
         let count = media.count
         let inlineMdeia = caption.with { $0.inlineMedia }
         for (i, media) in media.enumerated() {
-            let text: String
-            if media.isInteractiveMedia {
-                text = caption.swap(.init()).inputText
-            } else if i == count - 1 {
-                text =  caption.swap(.init()).inputText
-            } else {
-                text = ""
-            }
+            let text = media.isInteractiveMedia || i == count - 1 ? caption.swap(.init()).inputText : ""
             var messageAttributes = attributes
             if !isSpoiler, spoilerIndices.contains(i), canHaveSpoiler(media) {
                 messageAttributes.append(MediaSpoilerMessageAttribute())
@@ -766,20 +576,9 @@ public class Sender: NSObject {
                 let subState = input.subInputState(from: NSMakeRange(inset, message.length))
                 inset += message.length
 
-                var attributes:[MessageAttribute] = [TextEntitiesMessageAttribute(entities: subState.messageTextEntities(parsingUrlType, extractDates: peerId.namespace == Namespaces.Peer.CloudUser))]
+                var attributes:[MessageAttribute] = [textEntities(for: subState, peerId: peerId)]
 
-                if FastSettings.isChannelMessagesMuted(peerId) || silent {
-                    attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
-                }
-                if let date = atDate {
-                    attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: repeatPeriod))
-                }
-                if let sendAsPeerId = sendAsPeerId {
-                    attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
-                }
-                if let sendPaidMessageStars {
-                    attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))
-                }
+                appendMediaRoutingAttributes(to: &attributes, peerId: peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, paidStars: sendPaidMessageStars)
                 
                 return EnqueueMessage.message(text: subState.inputText, attributes: attributes, inlineStickers: subState.inlineMedia, mediaReference: nil, threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: dynamicEmojiOrder ? subState.upstairCollections : [])
             }
@@ -797,6 +596,27 @@ public class Sender: NSObject {
             return ids
         }
     }
-    
-    
+
+    private static func textEntities(for state: ChatTextInputState, peerId: PeerId) -> TextEntitiesMessageAttribute {
+        let parsing: [MessageTextEntityType] = peerId.namespace == Namespaces.Peer.SecretChat ? [.Url, .Hashtag] : [.Hashtag]
+        return TextEntitiesMessageAttribute(entities: state.messageTextEntities(parsing, extractDates: peerId.namespace == Namespaces.Peer.CloudUser))
+    }
+
+    private static func appendMediaRoutingAttributes(to attributes: inout [MessageAttribute], peerId: PeerId, silent: Bool, atDate: Date?, repeatPeriod: Int32?, sendAsPeerId: PeerId?, query: String? = nil, paidStars: StarsAmount?) {
+        if FastSettings.isChannelMessagesMuted(peerId) || silent {
+            attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
+        }
+        if let atDate {
+            attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(atDate.timeIntervalSince1970), repeatPeriod: repeatPeriod))
+        }
+        if let sendAsPeerId {
+            attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
+        }
+        if let query, !query.isEmpty {
+            attributes.append(EmojiSearchQueryMessageAttribute(query: query))
+        }
+        if let paidStars {
+            attributes.append(PaidStarsMessageAttribute(stars: paidStars, postponeSending: false))
+        }
+    }
 }

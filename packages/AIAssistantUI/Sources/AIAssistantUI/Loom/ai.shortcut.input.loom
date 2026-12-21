@@ -10,9 +10,8 @@ state value = ""
 on submit(id) { emit("primary") }
 on primary() { if trim(value) == "" { ui.shake("value") } else { ui.done(trim(value)) } }
 
-Screen {
-    SectionGap()
-    Header(text: prompt)
-    Card { InputRow(text: $value, id: "value", placeholder: prompt, limit: 1000, counter: true) }
+FormPage(sections: [
+    ["gap": sectionGap, "header": prompt, "rows": [["kind": "input", "id": "value", "value": $value, "placeholder": prompt, "limit": 1000, "counter": true]]]
+]) {
     SectionGap()
 }

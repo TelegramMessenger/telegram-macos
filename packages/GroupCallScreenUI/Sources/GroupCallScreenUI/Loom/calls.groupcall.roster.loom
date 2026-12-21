@@ -1,0 +1,136 @@
+func activeVideo(videos, endpoint) = endpoint == nil ? nil : first(videos, v => v.endpoint == endpoint)
+func isSpeaking(call, p) = p.speaking && !(p.peerId == call.account.peerId && call.isMuted)
+
+func dominantVideo(call, pin) {
+    let endpoint = pin.permanent ?? pin.focused.id
+    let shown = endpoint != nil && any(call.activeVideos, v => v.endpoint == endpoint && v.mode == "main")
+    let owner = shown ? first(call.participants, p => p.camera == endpoint || p.screen == endpoint) : nil
+    return owner == nil ? nil : [
+        "peerId": owner.peerId, "endpoint": endpoint, "screencast": owner.camera != endpoint,
+        "permanent": endpoint == pin.permanent,
+    ]
+}
+
+func rosterMember(peer, values) = mergeRecord([
+    "about": "", "joined": 0, "joinedVideo": false, "audioSource": nil, "presentationAudioSource": nil,
+    "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "volume": nil, "speaking": false, "isAdmin": false,
+    "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false, "invite": "",
+    "isSelf": false, "hasState": false, "hideRaisedHand": false, "isSpeaking": false, "isVertical": false,
+    "hasVideo": false, "videoMode": false, "videoEndpoint": "", "presentationEndpoint": "", "rank": 0,
+], mergeRecord(peer, values))
+
+func participantMember(call, p, index, dominant, fullscreen, hands, dragged) {
+    let camera = activeVideo(call.activeVideos, p.camera)
+    let screen = activeVideo(call.activeVideos, p.screen)
+    let listed = any(call.activeVideos, v => v.mode == "list" && (v.endpoint == p.camera || v.endpoint == p.screen))
+    let vertical = fullscreen && dominant != nil && listed
+        && (dominant.peerId != p.peerId || (p.camera != nil && p.screen != nil))
+    return mergeRecord(p, [
+        "invite": "",
+        "isSelf": p.peerId == call.account.peerId,
+        "about": p.peerId == call.account.peerId ? call.account.about : p.about,
+        "volume": dragged.peerId == p.peerId ? dragged.volume : p.volume,
+        "hasState": true,
+        "hideRaisedHand": contains(hands, p.peerId),
+        "isSpeaking": isSpeaking(call, p),
+        "isVertical": vertical,
+        "hasVideo": listed,
+        "videoMode": count(call.activeVideos) > 0,
+        "videoEndpoint": camera.endpoint ?? "",
+        "presentationEndpoint": screen.endpoint ?? "",
+        "rank": (camera != nil || screen != nil ? 1000 : 0) - index
+            + (vertical && screen != nil ? 10000000 + screen.order : 0)
+            + (vertical && camera != nil ? 1000000 + camera.order : 0),
+    ])
+}
+
+func callRoster(call, dominant, fullscreen, hands, dragged) {
+    let joined = any(call.participants, p => p.peerId == call.account.peerId)
+    let offset = joined ? 0 : 1
+    let own = joined ? [] : [rosterMember(call.account, [
+        "isSelf": true, "volume": dragged.peerId == call.account.peerId ? dragged.volume : nil, "hideRaisedHand": contains(hands, call.account.peerId),
+        "videoMode": count(call.activeVideos) > 0,
+    ])]
+    let members = map(call.participants, (p, i) => participantMember(call, p, i + offset, dominant, fullscreen, hands, dragged))
+    let pending = filter(call.invited, p => !any(call.participants, m => m.peerId == p.peerId))
+    let invited = map(pending, (p, i) => rosterMember(p, ["rank": -(count(call.participants) + offset + i), "videoMode": count(call.activeVideos) > 0]))
+    let newestFirst = sortBy(own + members + invited, m => -m.joined)
+    return sortBy(newestFirst, m => -m.rank)
+}
+
+func videoOwner(members, endpoint) = first(members, m => m.videoEndpoint == endpoint || m.presentationEndpoint == endpoint)
+func shownVideos(call, mode) = reverse(sortBy(filter(call.activeVideos, v => v.mode == mode), v => v.order))
+func videoMembers(call, members, mode) = unique(filter(map(shownVideos(call, mode), v => videoOwner(members, v.endpoint)), m => m != nil))
+
+func coversLocalScreen(call, member, endpoint) = member.isSelf && member.videoEndpoint != endpoint
+    && !startsWith(call.screencastDevice ?? "", "desktop_capturer_window")
+
+func callTiles(call, members, dominant) {
+    let shown = filter(shownVideos(call, "main"), v => videoOwner(members, v.endpoint) != nil)
+    return map(shown, v => callTile(call, videoOwner(members, v.endpoint), v.endpoint, dominant))
+}
+func callTile(call, member, endpoint, dominant) = [
+    "key": member.peerId + "_" + endpoint,
+    "endpoint": endpoint,
+    "peerId": member.peerId,
+    "name": member.isSelf ? nil : member.title,
+    "isMuted": member.muted,
+    "isSpeaking": member.isSpeaking,
+    "mutedByYou": member.mutedByYou,
+    "pinMode": dominant.endpoint == endpoint ? (dominant.permanent ? "permanent" : "focused") : nil,
+    "isScreencast": member.videoEndpoint != endpoint,
+    "selfPresentation": coversLocalScreen(call, member, endpoint),
+    "videoPaused": member.videoEndpoint == endpoint ? member.cameraPaused : member.screenPaused,
+]
+
+func memberRowsFor(member, index, dominant) {
+    let row = mergeRecord(member, ["index": index, "key": member.peerId, "endpoint": ""])
+    let endpoints = filter([member.presentationEndpoint, member.videoEndpoint], e => e != "" && e != dominant.endpoint)
+    return member.isVertical ? map(endpoints, e => mergeRecord(row, ["key": member.peerId + "_" + e, "endpoint": e])) : [row]
+}
+func memberRows(members, dominant) {
+    let stacked = count(filter(members, m => m.isVertical))
+    return reduce(slice(members, 0, stacked), [], (rows, m, i) => rows + memberRowsFor(m, i, dominant))
+        + map(slice(members, stacked, count(members)), (m, i) => mergeRecord(m, ["index": stacked + i, "key": m.peerId, "endpoint": ""]))
+}
+
+func outsideSpeaker(call, members, dominant, previous) {
+    let speaking = map(filter(call.participants, p => p.speaking), p => first(members, m => m.peerId == p.peerId))
+    let kept = previous == nil ? nil : first(members, m => m.peerId == previous.peerId)
+    return dominant == nil ? nil :
+        kept != nil && kept.isSpeaking && kept.hasVideo && dominant.peerId != kept.peerId ? previous :
+        speakerTip(first(speaking, m => m.isSpeaking && m.hasVideo && !m.isSelf && m.peerId != dominant.peerId))
+}
+func speakerTip(m) = m == nil ? nil : [
+    "peerId": m.peerId, "name": m.compactTitle, "avatar": m.avatar, "hasVideo": m.hasVideo,
+    "videoEndpoint": m.videoEndpoint == "" ? nil : m.videoEndpoint,
+    "presentationEndpoint": m.presentationEndpoint == "" ? nil : m.presentationEndpoint,
+]
+
+func callMode(call, own) =
+    call.isStream || call.isConference || count(call.activeVideos) > 0 ? "video" :
+    own.joinedVideo == false || (call.mutePermission == false && !call.canManageCall) ? "voice" :
+    call.videoAllowed || call.hasVideo || call.hasScreencast ? "video" : "voice"
+
+func captionSpeaker(members, speaker) {
+    let member = speaker == 0 ? first(members, m => m.isSelf) :
+        first(members, m => m.hasState && (m.audioSource == speaker || m.presentationAudioSource == speaker))
+    return member == nil ? nil : member.title
+}
+
+func nextCameraTip(shown, call, members, dismissed, now) {
+    let own = first(members, m => m.isSelf)
+    let coaches = own.isSpeaking == true && !own.hasVideo && count(call.activeVideos) > 0
+    let tip = dismissed ? nil : shown ?? (coaches ? ["since": now] : nil)
+    return tip == nil || tip.since + 30 < now || call.networkState == "connecting" ? nil : tip
+}
+
+func videoRequesters(call) {
+    let own = call.account.peerId
+    let members = map(call.participants, p => [
+        "id": p.peerId, "video": p.camera,
+        "presentation": p.screen ?? (p.peerId == own ? call.presentationEndpoint : nil),
+        "local": p.peerId == own,
+    ])
+    return filter(members, m => m.video != nil || m.presentation != nil)
+}

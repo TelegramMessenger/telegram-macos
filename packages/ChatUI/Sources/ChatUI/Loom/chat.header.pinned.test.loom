@@ -6,6 +6,16 @@ test "No pinned message loaded" {
     expect(element("open").text == "")
     expect(!element("dismiss").exists)
     expect(!element("button").exists)
+    expect(!element("indicator-track").exists)
+}
+
+test "The pinned indicator keeps the original bottom-to-top geometry at both ends and in the middle" {
+    expect(pinnedIndicatorLayout(0, 0) == ["itemHeight": 30, "listHeight": 30, "listY": 0, "dotY": 0])
+    expect(pinnedIndicatorLayout(2, 1) == ["itemHeight": 14, "listHeight": 30, "listY": 0, "dotY": 0])
+    expect(pinnedIndicatorLayout(3, 2) == ["itemHeight": 8, "listHeight": 28, "listY": 2, "dotY": 2])
+    expect(pinnedIndicatorLayout(127, 0) == ["itemHeight": 12, "listHeight": 1776, "listY": -1746, "dotY": 18])
+    expect(pinnedIndicatorLayout(127, 19) == ["itemHeight": 12, "listHeight": 1776, "listY": -1489, "dotY": 9])
+    expect(pinnedIndicatorLayout(127, 126) == ["itemHeight": 12, "listHeight": 1776, "listY": 0, "dotY": 0])
 }
 
 test "One pin has a dismiss action" {
@@ -14,7 +24,7 @@ test "One pin has a dismiss action" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "pinIndex": 0, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -31,11 +41,13 @@ test "One pin has a dismiss action" {
     expect(element("dismiss").frame.x - element("open").frame.x == 346)
     expect(element("dismiss").frame.y - element("open").frame.y == 8)
     tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expectEvent("openPinned", args: [""])
     menu("open", x: 5, y: 20)
-    expectCall("chatHeader.pinnedMenu", args: [""])
+    advance(25)
+    expectCall("ui.menu", args: [[["title": "Hide pinned message", "id": "hide", "icon": "menu_unpin"]]], count: 1)
+    expectEvent("hidePinned", args: [""], count: 1)
     tap("dismiss")
-    expectCall("chatHeader.dismissPinned", args: [""])
+    expectEvent("dismissPinned", args: [""])
 }
 
 test "Two pins show the previous-message label" {
@@ -44,7 +56,7 @@ test "Two pins show the previous-message label" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 14, "count": 2, "index": 1, "animated": false],
+        "pinIndex": 1, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -61,9 +73,9 @@ test "Two pins show the previous-message label" {
     expect(element("dismiss").frame.x - element("open").frame.x == 346)
     expect(element("dismiss").frame.y - element("open").frame.y == 8)
     tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expectEvent("openPinned", args: [""])
     tap("dismiss")
-    expectCall("chatHeader.dismissPinned", args: [""])
+    expectEvent("dismissPinned", args: [""])
 }
 
 test "Many pins keep their position and RTL preview" {
@@ -72,7 +84,7 @@ test "Many pins keep their position and RTL preview" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 1776, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 12, "count": 127, "index": 19, "animated": false],
+        "pinIndex": 19, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -89,9 +101,9 @@ test "Many pins keep their position and RTL preview" {
     expect(element("dismiss").frame.x - element("open").frame.x == 346)
     expect(element("dismiss").frame.y - element("open").frame.y == 8)
     tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expectEvent("openPinned", args: [""])
     tap("dismiss")
-    expectCall("chatHeader.dismissPinned", args: [""])
+    expectEvent("dismissPinned", args: [""])
 }
 
 test "An unloaded message keeps the loading preview" {
@@ -100,7 +112,7 @@ test "An unloaded message keeps the loading preview" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "pinIndex": 0, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -117,9 +129,9 @@ test "An unloaded message keeps the loading preview" {
     expect(element("dismiss").frame.x - element("open").frame.x == 346)
     expect(element("dismiss").frame.y - element("open").frame.y == 8)
     tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expectEvent("openPinned", args: [""])
     tap("dismiss")
-    expectCall("chatHeader.dismissPinned", args: [""])
+    expectEvent("dismissPinned", args: [""])
 }
 
 test "Long RTL button replaces the dismiss control" {
@@ -128,7 +140,7 @@ test "Long RTL button replaces the dismiss control" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": "فتح التفاصيل والتنقل إلى الرسالة الطويلة جدًا", "buttonWidth": 241, "buttonHeight": 24,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "pinIndex": 0, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -146,7 +158,7 @@ test "Long RTL button replaces the dismiss control" {
     expect(element("button").frame.width == 241)
     expect(element("button").frame.y - element("open").frame.y == 8)
     tap("button", x: 5, y: 10)
-    expectCall("chatHeader.activatePinnedButton", args: [""])
+    expectEvent("activatePinnedButton", args: [""])
 }
 
 test "An empty markup title hides both controls" {
@@ -155,7 +167,7 @@ test "An empty markup title hides both controls" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": "", "buttonWidth": 6, "buttonHeight": 8,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "pinIndex": 0, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -170,7 +182,7 @@ test "An empty markup title hides both controls" {
     expect(!element("dismiss").exists)
     expect(!element("button").exists)
     tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expectEvent("openPinned", args: [""])
 }
 
 test "A call preview takes precedence over markup" {
@@ -179,7 +191,7 @@ test "A call preview takes precedence over markup" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": true, "markupTitle": "فتح التفاصيل والتنقل إلى الرسالة الطويلة جدًا", "buttonWidth": 81, "buttonHeight": 24,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "pinIndex": 0, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -197,9 +209,9 @@ test "A call preview takes precedence over markup" {
     expect(element("button").frame.width == 81)
     expect(element("button").frame.y - element("open").frame.y == 8)
     tap("button", x: 5, y: 10)
-    expectCall("chatHeader.activatePinnedButton", args: [""])
+    expectEvent("activatePinnedButton", args: [""])
     tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expectEvent("openPinned", args: [""])
 }
 
 test "One task keeps the running label" {
@@ -208,7 +220,7 @@ test "One task keeps the running label" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": true,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "pinIndex": 0, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -222,8 +234,13 @@ test "One task keeps the running label" {
     expect(element("open").text == "Running task Task text")
     expect(!element("dismiss").exists)
     expect(!element("button").exists)
-    tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expect(element("pinned-tasks").exists)
+    expect(element("pinned-tasks").frame.x - element("open").frame.x == 339)
+    expect(element("pinned-tasks").frame.y - element("open").frame.y == 3)
+    expect(element("pinned-tasks").frame.width == 34)
+    expect(element("pinned-tasks").frame.height == 34)
+    tap("open", x: 356, y: 20)
+    expectEvent("openPinned", args: [""])
 }
 
 test "Many tasks show their position without a dismiss control" {
@@ -232,7 +249,7 @@ test "Many tasks show their position without a dismiss control" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": true,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 28, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 8, "count": 3, "index": 1, "animated": false],
+        "pinIndex": 1, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -247,7 +264,7 @@ test "Many tasks show their position without a dismiss control" {
     expect(!element("dismiss").exists)
     expect(!element("button").exists)
     tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expectEvent("openPinned", args: [""])
 }
 
 test "Photo preview keeps its caption" {
@@ -256,7 +273,7 @@ test "Photo preview keeps its caption" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "pinIndex": 0, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -268,14 +285,15 @@ test "Photo preview keeps its caption" {
     ])
     expect(element("open").frame.width == 380)
     expect(element("open").text == "Pinned message Photo")
+    expect(!element("pinned-tasks").exists)
     expect(element("dismiss").exists)
     expect(!element("button").exists)
     expect(element("dismiss").frame.x - element("open").frame.x == 346)
     expect(element("dismiss").frame.y - element("open").frame.y == 8)
     tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expectEvent("openPinned", args: [""])
     tap("dismiss")
-    expectCall("chatHeader.dismissPinned", args: [""])
+    expectEvent("dismissPinned", args: [""])
 }
 
 test "Poll preview keeps its question" {
@@ -284,7 +302,7 @@ test "Poll preview keeps its question" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:3", "listH": 30, "dot": "chatHeaderCluster:particles:dot:4", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "pinIndex": 0, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -301,9 +319,9 @@ test "Poll preview keeps its question" {
     expect(element("dismiss").frame.x - element("open").frame.x == 346)
     expect(element("dismiss").frame.y - element("open").frame.y == 8)
     tap("open", x: 5, y: 20)
-    expectCall("chatHeader.openPinned", args: [""])
+    expectEvent("openPinned", args: [""])
     tap("dismiss")
-    expectCall("chatHeader.dismissPinned", args: [""])
+    expectEvent("dismissPinned", args: [""])
 }
 
 test "A narrow panel preserves its controls" {
@@ -312,7 +330,7 @@ test "A narrow panel preserves its controls" {
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "pinIndex": 0, "pinAnimated": false,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": nil, "entering": false,
@@ -336,7 +354,7 @@ test "An upward transition keeps the outgoing preview first" {
         "dismiss": "chatHeaderCluster:dismiss:4", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:5", "listH": 30, "dot": "chatHeaderCluster:particles:dot:6", "dotH": 14, "count": 2, "index": 1, "animated": true],
+        "pinIndex": 1, "pinAnimated": true,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": true, "entering": false,
@@ -366,7 +384,7 @@ test "Overlapping transitions keep older previews first" {
         "dismiss": "chatHeaderCluster:dismiss:7", "dismissWidth": 24, "dismissHeight": 24,
         "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
         "tasks": false,
-        "particles": ["list": "chatHeaderCluster:particles:list:8", "listH": 30, "dot": "chatHeaderCluster:particles:dot:9", "dotH": 30, "count": 1, "index": 0, "animated": true],
+        "pinIndex": 0, "pinAnimated": true,
         "items": [
             [
                 "key": "1", "height": 38, "leaving": true, "entering": false,
@@ -394,4 +412,75 @@ test "Overlapping transitions keep older previews first" {
     expect(!element("button").exists)
     expect(element("dismiss").frame.x - element("open").frame.x == 346)
     expect(element("dismiss").frame.y - element("open").frame.y == 8)
+}
+
+test "A pending unpin shows the spinner over the dismiss control and ignores taps" {
+    set(width: 380, panel: [
+        "pending": "dismiss", "totalCount": 1, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "pinIndex": 0, "pinAnimated": false,
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Pinned text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Pinned text",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("dismissWait").exists)
+    expect(element("dismissWait").frame.width == 16)
+    expectEvent("dismissPinned", count: 0)
+    tap("open", x: 5, y: 20)
+    expectEvent("openPinned", args: [""])
+}
+
+test "Closing the pinned menu without a pick hides nothing" {
+    scenario("closed")
+    set(width: 380, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Pinned text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Pinned text",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    menu("open", x: 5, y: 20)
+    advance(25)
+    expectCall("ui.menu", count: 1)
+    expectEvent("hidePinned", count: 0)
+}
+
+
+test "Fallback glyphs retain the pinned thumbnail, text coordinates and banner actions" {
+    set(width: 380, panel: [
+        "totalCount": 1, "pinIndex": 0, "scale": 2, "previewWidth": 310, "protect": true,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "items": [[
+            "key": "7", "height": 38, "glyphs": true, "glyphRevision": 2, "headerLabel": "Pinned message", "messageLabel": "Special preview",
+            "headerWidth": 97, "headerHeight": 16, "messageWidth": 140, "messageHeight": 16,
+            "mediaInset": 36, "hasMedia": true, "thumbRound": true, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+        ]]
+    ])
+    expect(element("pinned-thumbnail.7").frame.width == 30 && element("pinned-thumbnail.7").frame.height == 30)
+    expect(element("pinned-heading.7").frame.x - element("open").frame.x == 68)
+    expect(element("pinned-summary.7").frame.x - element("open").frame.x == 32)
+    expect(element("pinned-summary.7").frame.y - element("pinned-heading.7").frame.y == 16)
+    expect(pinnedBannerLabel(["items": [["headerLabel": "Pinned message", "messageLabel": "Special preview"]]]) == "Pinned message. Special preview")
+    tap("open", x: 5, y: 20)
+    expectEvent("openPinned", args: [""])
+    menu("open")
+    advance(25)
+    expectEvent("hidePinned", args: [""])
+    tap("dismiss")
+    expectEvent("dismissPinned", args: [""])
 }

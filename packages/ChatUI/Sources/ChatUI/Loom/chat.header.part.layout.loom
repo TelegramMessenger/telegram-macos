@@ -1,0 +1,232 @@
+import text
+import format
+import dates from "telegram:dates"
+
+func headerTokens(m) = m.tokens ?? [:]
+func headerIconOpacity(m) = (headerTokens(m).headerIconOpacity ?? 40) * 0.01
+func headerTextTop(m, key, y) = headerTokens(m)[key] == nil ? nil : headerTokens(m)[key] - y
+func headerClusterWidth(n) = n > 0 ? n * 40 + (n > 1 ? 8 : 0) : 0
+func headerCount(flags) = count(filter(flags, x => x))
+func headerBeside(width) = width == nil ? 0 : width + 4
+func headerTextX(avatar, companions) = 4 + avatar + 17 * companions + 8
+func headerLeft(f) = f.inset + (f.back ? 50 : 0)
+func headerCustomActionIndices(f) {
+    let flags = f.flags ?? []
+    let indices = range(count(flags))
+    return f.plain ? filter(indices, index => flags[index]) : indices
+}
+
+func headerClusterActions(f) {
+    let indices = headerCustomActionIndices(f)
+    return ["call": indices[0], "search": indices[1], "count": count(indices), "hasCustom": count(indices) > 0]
+}
+
+func headerClusterRoute(action, f, done) {
+    let customButton = action == "call" || action == "search"
+    let index = customButton ? headerClusterActions(f)[action] : nil
+    return index != nil ? ["effect": "custom", "index": index, "anchor": "cluster|" + action, "refresh": action == "call"] :
+        action == "clusterMenu" ? ["effect": done ? "done" : "menu"] :
+        customButton || action == "toggleForum" || action == "sidePanel" || action == "infoPanel" ? ["effect": action] : nil
+}
+
+func headerSearch(f) = f.search || (f.actionCount == nil ? f.actions : f.actionCount > 1)
+func headerMenu(f) = f.preview == nil ? f.menu : !f.preview && (f.done || !f.botForum || (f.thread && !f.pinnedMode))
+func headerCompanions(ids) = count(ids) > 4 ? slice(ids, 0, 3) + [last(ids)] : ids
+
+func headerPeer(f) {
+    let history = f.history && !f.report
+    let call = f.group ? f.participants == 0 && !f.scheduled : f.canCall && !f.own && !f.monoforum
+    return ["call": f.custom || (history && f.peer && call), "status": f.peer && !f.report && (f.saved || (f.history && !f.own))]
+}
+
+func headerBadge(count) = count > 99 ? "99+" : count > 0 ? str(count) : nil
+
+func headerButtons(f) {
+    let search = ["id": "search", "on": headerSearch(f) && !f.done]
+    let first = (f.stripMetrics.searchFirst ?? 0) == 1
+    return map(filter((first ? [search] : []) + [
+        ["id": "call", "on": f.call && !f.done],
+        ["id": "forum", "on": f.forum && !f.done],
+        ["id": "panel", "on": f.panel && !f.done],
+        ["id": "infoPanel", "on": f.info == true && !f.done && (headerTokens(f.stripMetrics).peerSidebarWidth ?? 0) > 0]
+    ] + (first ? [] : [search]) + [["id": "menu", "on": f.menu]], b => b.on), b => b.id)
+}
+
+func headerEdge(f, buttons, gap) = f.w - 12 - headerClusterWidth(buttons) - gap
+
+func headerPluginReserve(f, buttons) {
+    let space = headerEdge(f, buttons, buttons > 0 ? 10 : 0) - headerLeft(f)
+    return f.plugin != nil && !f.done && space >= f.plugin + 136 ? f.plugin + 10 : 0
+}
+
+func headerSpace(f, buttons, gap) = max(0, headerEdge(f, buttons, gap) - headerPluginReserve(f, f.shown) - headerLeft(f))
+
+func headerTitleWidth(f, activity) {
+    let line = headerBeside(f.leftW) + headerBeside(f.lockW) + f.titleW + headerBeside(f.rightW)
+    return ceil(headerTextX(f.avatar, f.companions) + max(max(line, f.statusW), max(activity, 160)) + 14)
+}
+
+func headerAccessory(f) {
+    let buttons = headerCount([f.call, f.forum, f.search, f.menu])
+    let space = headerSpace(f, buttons, buttons > 0 ? 10 : 0)
+    let line = f.titleRaw + (f.rightW ?? 0) + (f.leftW ?? 0) + (f.lockW ?? 0)
+    let title = min(260, max(220, max(line, f.statusRaw) + f.avatar + 30))
+    return space - title - 10 >= 320 ? [headerLeft(f) + title + 10, 12, space - title - 10, 40] : nil
+}
+
+func headerPinned(f) {
+    let buttons = f.done ? headerCount([f.call, f.forum, headerSearch(f), f.menu]) : f.shown
+    let space = headerSpace(f, buttons, 10)
+    let title = f.titled ? min(space - 290, headerTitleWidth(f, 0)) : space - 290
+    let width = space - 10 - title
+    return f.pin && space >= 550 ? [headerLeft(f) + space - width, 12, width, 40] : nil
+}
+
+func headerGlass(f, count) {
+    let cluster = headerClusterWidth(count)
+    return ["y": 12, "left": headerLeft(f), "back": f.inset, "cluster": cluster, "clusterX": f.w - 12 - cluster, "edge": headerEdge(f, count, count > 0 ? 10 : 0), "gap": 10,
+            "avatar": f.avatar, "text": headerTextX(f.avatar, f.companions)]
+}
+
+func headerBandLayout(f, count) {
+    let band = min(f.stripMetrics.headerBand, f.h)
+    let avatar = f.topic ? f.avatar : min(f.avatar, f.stripMetrics.avatarLimit ?? f.avatar)
+    let cluster = count * 40 - (count > 1 && f.menu ? headerTokens(f.stripMetrics).headerMenuOverlap ?? 0 : 0)
+    return ["band": band, "y": round((band - 40) / 2), "left": f.back ? 52 : 0, "back": 0, "cluster": cluster, "clusterX": f.w - 4 - cluster, "edge": f.w - 4 - cluster, "gap": 4,
+            "avatar": avatar, "text": avatar > 0 ? 4 + avatar + 8 : f.back ? 0 : headerTokens(f.stripMetrics).headerTitleX ?? 16]
+}
+
+func headerBubble(shown, x, y, w) = ["shown": shown, "x": x, "y": y, "w": w, "h": 40]
+
+func headerTitleFont() = ["size": 13, "weight": "medium"]
+
+func headerTitleHeight(title) = title == "" ? 0 : text.measure(title, headerTitleFont())[1]
+
+func headerTextWidths(facts) {
+    if facts.titleText == nil {
+        return [:]
+    }
+    return [
+        "titleW": text.measure(facts.titleText, headerTitleFont())[0], "titleRaw": text.size(facts.titleText, headerTitleFont())[0],
+        "statusW": text.measure(facts.statusText ?? "", 11)[0], "statusRaw": text.size(facts.statusText ?? "", 11)[0]
+    ]
+}
+
+func activityIndicatorWidth(kind) = kind == 4 ? 24 : 26
+func activityNaturalWidth(a) = ceil(text.size(a.text, 13)[0]) + 1
+func activityPreferredWidth(a) = a == nil ? 0 : activityNaturalWidth(a) + activityIndicatorWidth(a.kind)
+func headerActivity(a, width) {
+    let available = width - activityIndicatorWidth(a.kind)
+    let off = ["on": false, "kind": 0]
+    let label = a == nil || a.kind == 0 || available < 1 ? nil : available >= activityNaturalWidth(a) ? a.text :
+        a.compact != nil && text.size(a.compact, 13)[0] < available ? a.compact :
+        text.size(a.fallback, 13)[0] < available ? a.fallback : nil
+    return label == nil ? off : ["on": true, "kind": a.kind, "text": label, "color": "accent", "h": text.measure(label, 13, available, 1)[1]]
+}
+
+func headerPlan(facts) {
+    let activity = facts.scheduled || facts.pinnedMode ? nil : facts.typing
+    let inputs = mergeRecord(mergeRecord(facts, headerTextWidths(facts)), ["menu": headerMenu(facts), "companions": min(4, facts.companions ?? 0), "avatar": max(32, facts.avatar ?? 0)])
+    let buttons = headerButtons(inputs)
+    let f = mergeRecord(inputs, ["shown": count(buttons)])
+    let badge = f.badgeCount == nil ? f.badge : headerBadge(f.badgeCount)
+    let banded = (f.stripMetrics.headerBand ?? 0) > 0
+    let g = banded ? headerBandLayout(f, count(buttons)) : headerGlass(f, count(buttons))
+    let plugin = headerPluginReserve(f, count(buttons)) > 0
+    let flat = (f.stripMetrics.panelInset ?? 12) == 0
+    let accessory = flat ? nil : headerAccessory(f)
+    let pinned = flat ? nil : headerPinned(f)
+    let room = max(0, (pinned == nil ? (plugin ? g.edge - (f.plugin + g.gap) : g.edge) : pinned[0] - 10) - g.left)
+    let title = !banded && f.compact && pinned == nil && f.titled ? min(room, headerTitleWidth(f, f.activity ?? activityPreferredWidth(activity))) : room
+    let pill = f.inline && accessory != nil ? accessory[0] - 10 - g.left : title
+    let statusWidth = max(0, pill - g.text - 14)
+    return [
+        "accessory": accessory,
+        "pinned": pinned,
+        "avatarShown": g.avatar > 0, "avatarSize": f.avatar,
+        "status": statusWidth, "act": headerActivity(activity, statusWidth), "spokenActivity": activity.text,
+        "bar": [
+            "buttons": buttons, "done": f.done,
+            "bar": banded,
+            "band": g.band ?? 0,
+            "text": banded ? g.text : nil,
+            "back": banded ? ["shown": f.back, "x": 0, "y": 0, "w": 52, "h": g.band, "close": f.close] :
+                mergeRecord(headerBubble(f.back, g.back, g.y, 40), ["close": f.close]),
+            "edge": headerBubble(!f.back && !banded, 0, g.y, f.inset),
+            "titleHit": banded ? ["shown": pill > 0, "x": g.left, "y": 0, "w": pill, "h": g.band] : nil,
+            "pill": mergeRecord(headerBubble(pill > 0, g.left, g.y, pill), ["ax": 4, "ay": (40 - g.avatar) / 2, "aw": g.avatar, "ah": g.avatar]),
+            "cluster": banded ? ["shown": count(buttons) > 0, "x": g.clusterX, "y": 0, "w": g.cluster + 4, "h": g.band] :
+                headerBubble(count(buttons) > 0, g.clusterX, g.y, g.cluster),
+            "plugin": headerBubble(plugin, g.edge - (f.plugin ?? 0), g.y, f.plugin ?? 0),
+            "badge": badge == nil ? nil : ["shown": true, "x": g.left, "y": g.y, "textWidth": f.badgeW, "text": badge, "color": f.badgeColor]
+        ]
+    ]
+}
+
+func headerKind(f) {
+    let mode = f.mode
+    return f.monoforum ? "monoforum" :
+        mode == "link" || mode == "custom" || mode == "pinned" || mode == "scheduled" ? mode :
+        f.topic ? "topic" :
+        mode == "comments" || mode == "replies" || mode == "topic" || mode == "saved" || mode == "archive" ? mode :
+        f.savedPreview ? "saved" :
+        f.own ? "self" : ""
+}
+
+func headerTitleText(kind, f) {
+    return kind == "link" ? (f.name != "" ? f.name : f.status) :
+        kind == "custom" || kind == "topic" ? f.name :
+        kind == "pinned" ? l10nPlural("Chat.Title.PinnedMessages", f.pins) :
+        kind == "scheduled" ? l10n("Chat.Title.ScheduledMessages") :
+        kind == "comments" || kind == "replies" ? l10n("Chat.Title.Discussion") :
+        kind == "saved" ? (f.notes ? l10n("Peer.MyNotes") : f.peer) :
+        kind == "self" ? l10n("Peer.SavedMessages") : nil
+}
+
+func headerStatusText(kind, f) {
+    let replies = f.replies ?? 0
+    return f.connection != "" ? lower(l10n("Chat.ConnectingStatus." + f.connection)) :
+        kind == "monoforum" ? (f.chats > 0 ? l10nPlural("Chat.Title.Chats", f.chats) : l10nPlural("Chat.Title.Topic", replies)) :
+        kind == "link" ? (f.name != "" ? f.status : "") :
+        kind == "custom" ? f.status :
+        kind == "topic" ? (replies > 0 ? l10nPlural("Chat.Title.Topic", replies) : l10n("PeerInfo.TopicStatus.In", f.peer)) :
+        kind == "comments" ? l10nPlural("Chat.Title.Comments", replies) :
+        kind == "replies" ? l10nPlural("Chat.Title.Replies", replies) :
+        kind == "saved" ? (f.replies == nil ? "" : l10nPlural("SharedMedia.SavedCount", replies)) :
+        kind == "pinned" || kind == "scheduled" || kind == "self" ? "" : nil
+}
+
+let headerServicePhones = ["42777", "42470", "4240004"]
+
+func headerNumbered(key, n) = replace(l10n(key, n), str(n), format.number(n))
+func headerWithOnline(label, online) = online > 1 ? label + ", " + l10n("Peer.Status.Member.Online_other", online) : label
+func headerUserPlain(s) = s.phone != nil && contains(headerServicePhones, s.phone) || s.replies == true || s.support == true || s.bot == true
+func headerUserOnline(s, f) = s.kind == "user" && !headerUserPlain(s) && dates.userOnline(s.presence, f.now, f.timeDifference)
+func headerGroupOnline(s, f) = count(filter(s.presences ?? [], p => dates.userOnline(p, f.now, f.timeDifference)))
+
+func headerSubjectStatus(s, f) {
+    return s.kind == "user" ? (
+            s.phone != nil && contains(headerServicePhones, s.phone) ? l10n("Peer.ServiceNotifications") :
+            s.replies == true ? l10n("Peer.RepliesNotifications") :
+            s.support == true ? l10n("Presence.Support") :
+            s.bot == true ? (s.botUsers == nil ? l10n("Presence.bot") : headerNumbered("Peer.Status.Users_other", s.botUsers)) :
+            s.presence != nil ? dates.userPresence(s.presence, f.now, f.timeDifference) : l10n("Peer.Status.recently")) :
+        s.kind == "group" ? headerWithOnline(headerNumbered("Peer.Status.Member_other", s.members ?? 0), headerGroupOnline(s, f)) :
+        s.kind == "channel" ? (
+            s.members == nil ? (s.broadcast ? l10n("Peer.Status.channel") : l10n("Peer.Status.group")) :
+            s.broadcast ? headerNumbered("Peer.Status.Subscribers_other", s.members) :
+            headerWithOnline(s.members > 0 ? headerNumbered("Peer.Status.Member_other", s.members) : l10n("Peer.Status.group"), s.online ?? 0)) :
+        ""
+}
+
+func headerTrimSuffix(text, suffix) = endsWith(text, suffix) ? substring(text, 0, count(text) - count(suffix)) : text
+
+func headerTitlePlan(f) {
+    let kind = headerKind(f)
+    let subject = f.subject
+    let status = headerStatusText(kind, f) ?? (subject == nil ? nil : headerSubjectStatus(subject, f))
+    let label = f.working && status != nil ? headerTrimSuffix(headerTrimSuffix(status, "…"), "...") : status
+    let plain = f.connection != "" || kind == "custom"
+    let active = !plain && headerStatusText(kind, f) == nil && subject != nil && headerUserOnline(subject, f)
+    return ["title": headerTitleText(kind, f) ?? (subject == nil ? nil : subject.title), "status": label, "plain": plain, "ink": active ? "accent" : "secondary"]
+}

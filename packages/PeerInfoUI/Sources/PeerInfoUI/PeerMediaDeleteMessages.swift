@@ -1,19 +1,16 @@
-import Foundation
-import Cocoa
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import TGUIKit
+import LoomAppKit
 import TelegramContext
-import AlertsUI
 import LockdownDialogs
-import Localization
 import TelegramTheme
-import MessageUtils
+import ChatModeTypes
 import InputDataUI
+import LoomCore
 
 func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, interactions: any PeerInfoMediaChatInteraction, messageIds: [MessageId], disposable: MetaDisposable) {
-                
+                let pendingWork = PeerInfoWork.current
                 let adminsPromise = ValuePromise<[RenderedChannelParticipant]>([])
                 _ = context.peerChannelMemberCategoriesContextsManager.admins(peerId: peerId, updated: { membersState in
                     if case .loading = membersState.loadingState, membersState.list.isEmpty {
@@ -24,7 +21,7 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                 })
                 
                 
-                disposable.set(combineLatest(queue: .mainQueue(), context.account.postbox.messagesAtIds(messageIds), adminsPromise.get()).start( next:{ [weak interactions] messages, admins in
+                disposable.set(combineLatest(queue: .mainQueue(), context.engine.profileMessages(messageIds), adminsPromise.get()).start( next:{ [weak interactions] messages, admins in
                     if let interactions = interactions {
                         var canDelete:Bool = !messageIds.contains(where: isExpandedSharedMediaMessageId)
                         var canDeleteForEveryone = true
@@ -68,46 +65,30 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                             let isAdmin = admins.filter({$0.peer.id == messages[0].author?.id}).first != nil
                             if mustManageDeleteMessages(messages, for: peer, account: context.account), let memberId = messages[0].author?.id, !isAdmin {
                                 
-                                let options:[ModalOptionSet] = [ModalOptionSet(title: L.supergroup.deleteRestrictionDeleteMessage, selected: true, editable: true),
-                                                                ModalOptionSet(title: L.supergroup.deleteRestrictionBanUser, selected: false, editable: true),
-                                                                ModalOptionSet(title: L.supergroup.deleteRestrictionReportSpam, selected: false, editable: true),
-                                                                ModalOptionSet(title: L.supergroup.deleteRestrictionDeleteAllMessages, selected: false, editable: true)]
-                                showModal(with: ModalOptionSetController(context: context, options: options, actionText: (L.modal.ok, theme.colors.accent), title: L.supergroup.deleteRestrictionTitle, result: { [weak interactions] result in
+                                let titles = [L.supergroup.deleteRestrictionDeleteMessage, L.supergroup.deleteRestrictionBanUser, L.supergroup.deleteRestrictionReportSpam, L.supergroup.deleteRestrictionDeleteAllMessages]
+                                let options = titles.map { Value.record(["title": .string($0), "editable": .bool(true)]) }
+                                LoomScreens.present("input.options", context: context, state: ["promptTitle": .record(["text": .string(L.supergroup.deleteRestrictionTitle)]), "button": .record(["title": .string(L.modal.ok)]), "options": .list(options), "selection": .list([.bool(true), .bool(false), .bool(false), .bool(false)])]) { [weak interactions] value in
+                                    guard let result = value.asList, result.count == 4 else { return }
                                     confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.supergroup.deleteRestrictionTitle, information: peer.compactDisplayTitle + "\n\n" + L.chat.confirmDeleteMessages1(messages.count), action: L.confirm.delete) { [weak interactions] confirmed in
                                         guard confirmed else { return }
                                         var signals:[Signal<Void, NoError>] = []
-                                        if result[0] == .selected {
-                                            signals.append(context.engine.messages.deleteMessagesInteractively(messageIds: messages.map {$0.id}, type: .forEveryone))
-                                        }
-                                        if result[1] == .selected {
-                                            signals.append(context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peer.id, memberId: memberId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)))
-                                        }
-                                        if result[2] == .selected {
-                                            signals.append(context.engine.peers.reportPeerMessages(messageIds: messageIds, reason: .spam, message: ""))
-                                        }
-                                        if result[3] == .selected {
-                                            signals.append(context.engine.messages.clearAuthorHistory(peerId: peer.id, memberId: memberId))
-                                        }
-                                    
-                                        _ = showModalProgress(signal: combineLatest(signals), for: context.window).start()
+                                        if result[0] == .bool(true) { signals.append(context.engine.messages.deleteMessagesInteractively(messageIds: messages.map {$0.id}, type: .forEveryone)) }
+                                        if result[1] == .bool(true) { signals.append(context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peer.id, memberId: memberId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max))) }
+                                        if result[2] == .bool(true) { signals.append(context.engine.peers.reportPeerMessages(messageIds: messageIds, reason: .spam, message: "")) }
+                                        if result[3] == .bool(true) { signals.append(context.engine.messages.clearAuthorHistory(peerId: peer.id, memberId: memberId)) }
+                                        _ = peerInfoWork(combineLatest(signals), work: pendingWork, window: context.window).start()
                                         interactions?.clearSelection()
                                     }
-                                }), for: context.window)
+                                }
                             } else {
                                 let thrid:String? = (canDeleteForEveryone ? peer.isUser ? L.chat.messageDeleteForMeAndPerson(peer.compactDisplayTitle) : L.chat.confirmDeleteMessagesForEveryone : nil)
                                 
-                                verifyAlert(for: context.window, header: thrid == nil ? L.chat.confirmActionUndonable : L.chat.confirmDeleteMessages1(messages.count), information: thrid == nil ? _mustDeleteForEveryoneMessage ? L.chat.confirmDeleteForEveryone(messages.count) : L.chat.confirmDeleteMessages1(messages.count) : nil, ok: L.confirm.delete, option: thrid, successHandler: { [weak interactions] result in
+                                LoomAppUI.ask(thrid == nil ? _mustDeleteForEveryoneMessage ? L.chat.confirmDeleteForEveryone(messages.count) : L.chat.confirmDeleteMessages1(messages.count) : "", title: thrid == nil ? L.chat.confirmActionUndonable : L.chat.confirmDeleteMessages1(messages.count), ok: L.confirm.delete, option: thrid, checked: true, destructive: true, for: context.window) { [weak interactions] answer in
                                     
-                                    guard interactions != nil else {
+                                    guard interactions != nil, answer.ok else {
                                         return
                                     }
-                                    let type:InteractiveMessagesDeletionType
-                                    switch result {
-                                    case .basic:
-                                        type = .forLocalPeer
-                                    case .thrid:
-                                        type = .forEveryone
-                                    }
+                                    let type: InteractiveMessagesDeletionType = answer.checked ? .forEveryone : .forLocalPeer
                                     let scope = type == .forEveryone ? L.chat.confirmDeleteScopeForEveryone : L.chat.confirmDeleteScopeForMe
                                     confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.chat.confirmDeleteMessages1(messages.count), information: peer.compactDisplayTitle + "\n\n" + scope, action: L.confirm.delete) { [weak interactions] confirmed in
                                         if confirmed {
@@ -115,7 +96,7 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                                             interactions?.clearSelection()
                                         }
                                     }
-                                })
+                                }
                             }
                         }
                     }

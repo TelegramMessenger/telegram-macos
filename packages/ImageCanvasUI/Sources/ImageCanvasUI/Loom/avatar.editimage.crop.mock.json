@@ -1,0 +1,18 @@
+{
+  "scenarios": {
+    "rect": {
+      "state": { "w": 300, "h": 200, "cw": 304, "ch": 204, "rx": 40, "ry": 30, "rw": 180, "rh": 130, "circle": false }
+    },
+    "circle": {
+      "state": { "w": 300, "h": 200, "cw": 304, "ch": 204, "rx": 60, "ry": 10, "rw": 180, "rh": 180, "circle": true, "aspect": "square" }
+    },
+    "items": {
+      "state": { "w": 300, "h": 200, "cw": 360, "ch": 260, "rx": 0, "ry": 0, "rw": 300, "rh": 200, "circle": false,
+        "items": [
+          { "id": "1", "x": 30, "y": 40, "w": 90, "h": 60, "image": "" },
+          { "id": "2", "x": 150, "y": 70, "w": 80, "h": 100, "image": "" }
+        ],
+        "selectedItem": "2" }
+    }
+  }
+}

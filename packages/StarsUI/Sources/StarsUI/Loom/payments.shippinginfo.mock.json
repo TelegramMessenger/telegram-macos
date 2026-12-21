@@ -1,0 +1,111 @@
+{
+  "state": {
+    "countries": [
+      {
+        "id": "US",
+        "title": "United States"
+      },
+      {
+        "id": "AE",
+        "title": "United Arab Emirates"
+      }
+    ]
+  },
+  "scenarios": {
+    "full": {
+      "height": 1000,
+      "state": {
+        "address1": "1 Infinite Loop",
+        "address2": "",
+        "city": "Cupertino",
+        "region": "CA",
+        "country": "US",
+        "postcode": "95014",
+        "name": "John Appleseed",
+        "email": "john@example.com",
+        "phone": "+1 408 555 0100"
+      }
+    },
+    "address": {
+      "state": {
+        "address1": "",
+        "country": ""
+      }
+    },
+    "receiver": {
+      "state": {
+        "name": "",
+        "phone": ""
+      }
+    },
+    "nameEmail": {
+      "state": {
+        "address1": "Street",
+        "country": "AE",
+        "name": "Name",
+        "email": ""
+      }
+    },
+    "emailPhone": {
+      "width": 320,
+      "state": {
+        "email": "",
+        "phone": ""
+      }
+    },
+    "error": {
+      "height": 1000,
+      "state": {
+        "address1": "1 Infinite Loop",
+        "address2": "",
+        "city": "Cupertino",
+        "region": "CA",
+        "country": "US",
+        "postcode": "95014",
+        "name": "John Appleseed",
+        "email": "john@example.com",
+        "phone": "+1 408 555 0100"
+      },
+      "libraries": {
+        "payments.validate": {
+          "error": "postcodeInvalid"
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "done": {
+      "height": 1000,
+      "state": {
+        "address1": "1 Infinite Loop",
+        "address2": "",
+        "city": "Cupertino",
+        "region": "CA",
+        "country": "US",
+        "postcode": "95014",
+        "name": "John Appleseed",
+        "email": "john@example.com",
+        "phone": "+1 408 555 0100"
+      },
+      "libraries": {
+        "payments.validate": {
+          "value": 1
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    }
+  }
+}

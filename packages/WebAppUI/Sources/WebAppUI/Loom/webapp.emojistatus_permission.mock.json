@@ -1,0 +1,93 @@
+{
+  "width": 340,
+  "height": 330,
+  "libraries": {
+    "time.tick": {
+      "value": 0
+    },
+    "app.theme": {
+      "value": {
+        "dark": false,
+        "monochrome": false
+      }
+    },
+    "stickers.statusEmoji": {
+      "value": [
+        "1",
+        "2"
+      ]
+    }
+  },
+  "scenarios": {
+    "long": {
+      "libraries": {
+        "app.theme": {
+          "value": {
+            "dark": false,
+            "monochrome": true
+          }
+        },
+        "stickers.statusEmoji": {
+          "value": [
+            "1"
+          ]
+        }
+      },
+      "state": {
+        "data": {
+          "ready": true,
+          "bot": "A Bot With A Considerably Longer Display Name",
+          "name": "Alexandra Konstantinopoulou-Smythe",
+          "avatar": "account:avatar"
+        }
+      }
+    },
+    "noemoji": {
+      "libraries": {
+        "app.theme": {
+          "value": {
+            "dark": false,
+            "monochrome": false
+          }
+        },
+        "stickers.statusEmoji": {
+          "value": []
+        }
+      },
+      "state": {
+        "data": {
+          "ready": true,
+          "bot": "Bot",
+          "name": "Alice",
+          "avatar": "account:avatar"
+        }
+      }
+    },
+    "loading": {
+      "libraries": {
+        "app.theme": {
+          "value": {
+            "dark": false,
+            "monochrome": false
+          }
+        },
+        "stickers.statusEmoji": {
+          "value": []
+        }
+      },
+      "state": {
+        "data": {
+          "ready": false
+        }
+      }
+    }
+  },
+  "state": {
+    "data": {
+      "ready": true,
+      "bot": "Example Bot",
+      "name": "Alice Cooper",
+      "avatar": "account:avatar"
+    }
+  }
+}

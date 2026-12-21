@@ -1,4 +1,3 @@
-import Cocoa
 import QuartzCore
 import simd
 
@@ -13,7 +12,6 @@ final class ChatNeuralMosaicRaster {
 
     private struct Grid {
         let size: NSSize
-        let scale: CGFloat
         let center: SIMD2<Float>
         let radius: Float
         let cell: Float
@@ -38,7 +36,7 @@ final class ChatNeuralMosaicRaster {
         buffer?.deallocate()
     }
 
-    private static func smoothstep(_ edge0: Float, _ edge1: Float, _ x: Float) -> Float {
+    fileprivate static func smoothstep(_ edge0: Float, _ edge1: Float, _ x: Float) -> Float {
         let t = min(1, max(0, (x - edge0) / (edge1 - edge0)))
         return t * t * (3 - 2 * t)
     }
@@ -52,15 +50,16 @@ final class ChatNeuralMosaicRaster {
         guard width > 0, height > 0 else {
             return nil
         }
-        var data = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = data.withUnsafeMutableBytes { bytes -> Bool in
-            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-                return false
-            }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), context.height == height else {
+            return nil
         }
-        return drawn ? (data, width, height) : nil
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        context.clear(rect)
+        context.draw(image, in: rect)
+        guard let data = ChatNeuralBitmap.packedRows(of: context, rowLength: width * 4) else {
+            return nil
+        }
+        return (data, width, height)
     }
 
     private func sample(_ source: (data: [UInt8], width: Int, height: Int), _ u: Float, _ v: Float) -> SIMD3<Float> {
@@ -78,8 +77,8 @@ final class ChatNeuralMosaicRaster {
         return top + (bottom - top) * ty
     }
 
-    private func makeGrid(size: NSSize, scale: CGFloat, center: SIMD2<Float>, radius: Float, cell: Float, space: CGColorSpace) -> Grid? {
-        if let grid, grid.size == size, grid.scale == scale, grid.center == center, grid.radius == radius, grid.cell == cell, grid.space == space {
+    private func makeGrid(size: NSSize, center: SIMD2<Float>, radius: Float, cell: Float, space: CGColorSpace) -> Grid? {
+        if let grid, grid.size == size, grid.center == center, grid.radius == radius, grid.cell == cell, grid.space == space {
             return grid
         }
         guard cell > 0, radius > 0, let source = pixels(space: space) else {
@@ -105,7 +104,7 @@ final class ChatNeuralMosaicRaster {
                 tiles.append(Tile(position: position, color: color, tint: tint, inside: inside, radius: cell * (0.2 + 0.2 * sqrt(luminance)) * (0.7 + 0.3 * depth)))
             }
         }
-        let grid = Grid(size: size, scale: scale, center: center, radius: radius, cell: cell, space: space, rowMin: rowMin, columnMin: columnMin, rows: rows, columns: columns, tiles: tiles)
+        let grid = Grid(size: size, center: center, radius: radius, cell: cell, space: space, rowMin: rowMin, columnMin: columnMin, rows: rows, columns: columns, tiles: tiles)
         self.grid = grid
         return grid
     }
@@ -133,9 +132,9 @@ final class ChatNeuralMosaicRaster {
         return created
     }
 
-    func render(_ frame: ChatNeuralFrame, pieces: [SIMD4<Float>], info: [SIMD4<Float>], center: SIMD2<Float>, radius: Float, cell: Float, size: NSSize, scale: CGFloat, space: CGColorSpace) -> CGImage? {
+    func render(_ frame: ChatNeuralFrame, homes: [SIMD2<Float>], time: Float, settling: Float, center: SIMD2<Float>, radius: Float, cell: Float, size: NSSize, scale: CGFloat, space: CGColorSpace) -> CGImage? {
         let width = max(1, Int(max(1, size.width * scale))), height = max(1, Int(max(1, size.height * scale)))
-        guard let grid = makeGrid(size: size, scale: scale, center: center, radius: radius, cell: cell, space: space) else {
+        guard let grid = makeGrid(size: size, center: center, radius: radius, cell: cell, space: space) else {
             return nil
         }
         let s = Float(scale)
@@ -177,17 +176,21 @@ final class ChatNeuralMosaicRaster {
             }
         }
 
-        for (piece, value) in zip(pieces, info) {
-            let lift = value.x
-            if let home = tileIndex(grid, x: piece.z, y: piece.w), simd_distance(SIMD2(piece.z, piece.w), grid.tiles[home].position) < cell * 0.3 {
-                vacancy[home] = max(vacancy[home], ChatNeuralMosaicRaster.smoothstep(0, 0.25, lift))
+        for (index, particle) in frame.particles.enumerated() {
+            let home = homes[index % homes.count]
+            let cycle = (time * 0.12 + Float(index) * 0.618).truncatingRemainder(dividingBy: 1)
+            let lift = Self.smoothstep(0.06, 0.2, cycle) * (1 - Self.smoothstep(0.42, 0.56, cycle)) * settling
+            let tile = tileIndex(grid, x: home.x, y: home.y)
+            if let tile, simd_distance(home, grid.tiles[tile].position) < cell * 0.3 {
+                vacancy[tile] = max(vacancy[tile], Self.smoothstep(0, 0.25, lift))
             }
             guard lift >= 0.01 else {
                 continue
             }
-            let color = tileIndex(grid, x: piece.z, y: piece.w).map { grid.tiles[$0].color } ?? .zero
+            let piece = home + (SIMD2(particle.x, particle.y) - home) * lift
+            let color = tile.map { grid.tiles[$0].color } ?? .zero
             let r = cell * (0.22 + 0.2 * sqrt(ChatNeuralMosaicRaster.luminance(color))) * (1 + 0.4 * lift)
-            let strength = 0.3 * lift * value.z
+            let strength = 0.3 * lift * min(1, particle.w * 1.4 + 0.3)
             let ratio = abs(strength) / ChatNeuralRaster.cutoff
             let reach = max(r + px * 0.7, r * sqrt(6) * (ratio > 1 ? sqrt(log(ratio)) : 0))
             let low = r - px * 0.7, high = r + px * 0.7
@@ -282,26 +285,18 @@ final class ChatNeuralMosaicRaster {
     }
 }
 
-private final class ChatNeuralMosaicDriver {
+private final class ChatNeuralMosaicDriver: ChatNeuralFrameDriver<CGImage?> {
     static let queue = DispatchQueue(label: "chat.neural.mosaic", qos: .userInteractive)
 
-    private let lock = NSLock()
     private var cloud = ChatNeuralCloud(seed: UInt64.random(in: 1 ... UInt64.max))
     private let started = CACurrentMediaTime()
-    private var timer: DispatchSourceTimer?
-    private var size: NSSize = .zero
-    private var scale: CGFloat = 2
     private var space = ChatNeuralTint.srgbSpace
     private var homes: [SIMD2<Float>] = []
     private var homesSize: NSSize = .zero
     private var settleStart: Double?
-    private var generation = 0
-    private var pending: (image: CGImage?, built: Int)?
-    private var delivering = false
     private let raster: ChatNeuralMosaicRaster
     let radiusFactor: Float
     let tilesPerRadius: Float
-    var show: ((CGImage?) -> Void)?
 
     init(image: CGImage, radiusFactor: Float, tilesPerRadius: Float) {
         self.raster = ChatNeuralMosaicRaster(image: image)
@@ -311,36 +306,17 @@ private final class ChatNeuralMosaicDriver {
 
     func configure(size: NSSize? = nil, scale: CGFloat? = nil, space: CGColorSpace? = nil) {
         lock.lock()
-        if let size, size != self.size {
-            self.size = size
-            generation += 1
-        }
-        if let scale, scale != self.scale {
-            self.scale = scale
-            generation += 1
-        }
+        configureGeometry(size: size, scale: scale)
         if let space, space.model == .rgb {
             self.space = space
         }
         lock.unlock()
     }
 
-    func start() {
-        guard timer == nil else {
-            return
-        }
-        let timer = DispatchSource.makeTimerSource(queue: ChatNeuralMosaicDriver.queue)
-        timer.schedule(deadline: .now(), repeating: 1.0 / 60, leeway: .milliseconds(2))
-        timer.setEventHandler { [weak self] in
+    func updateTimer(running: Bool) {
+        updateTimer(running: running, on: Self.queue) { [weak self] in
             self?.draw()
         }
-        timer.resume()
-        self.timer = timer
-    }
-
-    func stop() {
-        timer?.cancel()
-        timer = nil
     }
 
     func settle() {
@@ -349,11 +325,6 @@ private final class ChatNeuralMosaicDriver {
             settleStart = CACurrentMediaTime() - started
         }
         lock.unlock()
-    }
-
-    private func smooth(_ a: Float, _ b: Float, _ x: Float) -> Float {
-        let t = min(max((x - a) / (b - a), 0), 1)
-        return t * t * (3 - 2 * t)
     }
 
     private func makeHomes(size: NSSize, radius: Float, cell: Float) {
@@ -388,150 +359,47 @@ private final class ChatNeuralMosaicDriver {
         let cell = radius / tilesPerRadius
         makeHomes(size: size, radius: radius, cell: cell)
         let homes = self.homes
-        let settling = settleStart.map { 1 - smooth(Float($0), Float($0) + 0.6, Float(time)) } ?? 1
+        let settling = settleStart.map { 1 - ChatNeuralMosaicRaster.smoothstep(Float($0), Float($0) + 0.6, Float(time)) } ?? 1
         lock.unlock()
         guard size.width > 0, size.height > 0, !homes.isEmpty else {
             return
         }
-        var pieces: [SIMD4<Float>] = []
-        var info: [SIMD4<Float>] = []
-        pieces.reserveCapacity(frame.particles.count)
-        info.reserveCapacity(frame.particles.count)
-        for (index, particle) in frame.particles.enumerated() {
-            let home = homes[index % homes.count]
-            let cycle = (Float(time) * 0.12 + Float(index) * 0.618).truncatingRemainder(dividingBy: 1)
-            let lift = smooth(0.06, 0.2, cycle) * (1 - smooth(0.42, 0.56, cycle)) * settling
-            let current = home + (SIMD2(particle.x, particle.y) - home) * lift
-            pieces.append(SIMD4(current.x, current.y, home.x, home.y))
-            info.append(SIMD4(lift, particle.z, min(1, particle.w * 1.4 + 0.3), 0))
-        }
-        let image = raster.render(frame, pieces: pieces, info: info, center: SIMD2(Float(size.width / 2), Float(size.height / 2)), radius: radius, cell: cell, size: size, scale: scale, space: space)
-        lock.lock()
-        pending = (image, built)
-        let schedule = !delivering
-        delivering = true
-        lock.unlock()
-        if schedule {
-            DispatchQueue.main.async { [weak self] in
-                self?.apply()
-            }
-        }
-    }
-
-    private func apply() {
-        lock.lock()
-        let item = pending
-        pending = nil
-        delivering = false
-        let current = generation
-        let show = self.show
-        lock.unlock()
-        guard let item, item.built == current else {
-            return
-        }
-        show?(item.image)
-    }
-
-    deinit {
-        timer?.cancel()
+        let image = raster.render(frame, homes: homes, time: Float(time), settling: settling, center: SIMD2(Float(size.width / 2), Float(size.height / 2)), radius: radius, cell: cell, size: size, scale: scale, space: space)
+        deliver(image, built: built)
     }
 }
 
-public final class ChatNeuralMosaicView: NSView {
+public final class ChatNeuralMosaicSurface {
+    public let layer = CALayer()
     private let canvas = CALayer()
-    private let driver: ChatNeuralMosaicDriver?
+    private let driver: ChatNeuralMosaicDriver
 
-    public init(frame frameRect: NSRect, image: CGImage, radiusFactor: CGFloat = 0.46, tilesPerRadius: CGFloat = 8) {
-        let driver = ChatNeuralMosaicDriver(image: image, radiusFactor: Float(radiusFactor), tilesPerRadius: Float(tilesPerRadius))
-        driver.configure(size: frameRect.size)
-        self.driver = driver
-        super.init(frame: frameRect)
-        driver.show = { [weak self] image in
-            self?.show(image)
-        }
-        wantsLayer = true
+    public init(image: CGImage, radiusFactor: CGFloat = 0.46, tilesPerRadius: CGFloat = 8) {
+        driver = ChatNeuralMosaicDriver(image: image, radiusFactor: Float(radiusFactor), tilesPerRadius: Float(tilesPerRadius))
         canvas.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull(), "hidden": NSNull()]
         canvas.contentsGravity = .resize
-        canvas.frame = bounds
-        layer?.addSublayer(canvas)
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    public static var isAvailable: Bool {
-        return true
-    }
-
-    public override var wantsUpdateLayer: Bool {
-        return true
-    }
-
-    public override func updateLayer() {
-    }
-
-    public override var isFlipped: Bool {
-        return true
-    }
-
-    private func show(_ image: CGImage?) {
-        canvas.contents = image
-        canvas.frame = layer?.bounds ?? bounds
-    }
-
-    public override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        updateScale()
-        updateTimer()
-    }
-
-    public override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        updateScale()
-    }
-
-    public override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        updateScale()
-        canvas.frame = layer?.bounds ?? bounds
-    }
-
-    public override func viewDidHide() {
-        super.viewDidHide()
-        updateTimer()
-    }
-
-    public override func viewDidUnhide() {
-        super.viewDidUnhide()
-        updateTimer()
-    }
-
-    private func updateScale() {
-        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        driver?.configure(size: bounds.size, scale: scale, space: window?.colorSpace?.cgColorSpace)
-        canvas.contentsScale = scale
-    }
-
-    private lazy var windowWatch = ChatNeuralWindowWatch { [weak self] in
-        self?.updateTimer()
-    }
-
-    private func updateTimer() {
-        windowWatch.watch(window)
-        if ChatNeuralWindowWatch.isVisible(window) && !isHiddenOrHasHiddenAncestor {
-            driver?.start()
-        } else {
-            driver?.stop()
+        layer.addSublayer(canvas)
+        driver.show = { [weak self] image in
+            self?.canvas.contents = image
         }
+    }
+
+    public func update(size: CGSize, scale: CGFloat, space: CGColorSpace) {
+        driver.configure(size: size, scale: scale, space: space)
+        canvas.contentsScale = scale
+        canvas.frame = CGRect(origin: .zero, size: size)
+    }
+
+    public func setPlaying(_ playing: Bool) {
+        driver.updateTimer(running: playing)
     }
 
     public func settle(completion: @escaping () -> Void) {
-        driver?.settle()
+        driver.settle()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: completion)
     }
 
     deinit {
-        driver?.stop()
+        driver.stop()
     }
 }

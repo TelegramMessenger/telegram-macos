@@ -7,33 +7,38 @@ meta analytics = "media_editor.drawing"
 meta returnKey = "returnKey"
 meta structuralAnimation = 0
 meta widthState = "width"
+meta width = 720
+meta height = 600
+meta sizeToWindow = "modalSize"
 
 import ui
-import imageCanvas
 
 state width = 720
+state modalSize = nil
 state toolDragStartSize = -1
+state pickerSpectrumPos = nil
+state pickerHex = ""
 state data = [
     "tool": "pen",
     "tools": [],
-    "mode": "drawing",
+    "selectedKind": "none",
+    "isStickerPickerShown": false,
     "canUndo": false,
     "canRedo": false,
     "canClear": false,
-    "hasChanges": false,
     "isEditingText": false,
-    "hasSelectedEntity": false,
     "isExporting": false,
     "stickersAvailable": false,
-    "centerKind": "none",
+    "isZoomed": false,
+    "zoom": 1,
+    "imageWidth": 0,
     "drawType": "stroke",
     "vectorType": "oneSidedArrow",
     "currentColor": "#FF453A",
     "currentColorAlpha": 1,
-    "currentColorIsPreset": true,
-    "currentColorKey": "",
-    "hasSizeSlider": true,
-    "sizeSliderValue": 0.23,
+    "currentRGBA": nil,
+    "pickerSegment": 0,
+    "size": 0.23,
     "sizePreviewDiameter": 0,
     "selectedText": nil,
     "colorPickerOpen": false,
@@ -45,10 +50,113 @@ state data = [
     "storyCanvasX": 0,
     "storyCanvasY": 0,
     "storyCanvasWidth": 0,
-    "storyCanvasHeight": 0
-] from imageCanvas.state()
+    "storyCanvasHeight": 0,
+    "selection": nil,
+    "eyedropper": nil
+]
+
+on hostResized() { ui.publish(["resized"]) }
+
+on canvasChanged(snapshot) { data = snapshot }
 
 let presetColors = ["#FF453A", "#FF8A00", "#FFD60A", "#34C759", "#63E6E2", "#0A84FF", "#BF5AF2", "#FFFFFF"]
+let fontTitles = ["San Francisco", "Typewriter", "Avenir Next", "Courier New", "Noteworthy", "Georgia", "Papyrus", "Snell Roundhand"]
+let fontFaces = ["", "AmericanTypewriter", "AvenirNext-DemiBoldItalic", "CourierNewPS-BoldMT", "Noteworthy-Bold", "Georgia-Bold", "Papyrus", "SnellRoundhand-Bold"]
+
+let textStyleArt = ["regular": "Default", "filled": "Filled", "semi": "Semi"]
+func toolHasBand(id) = id != "blur" && id != "eraser"
+func toolHasTip(id) = id != "eraser"
+func toolTipAbove(id) = id == "pen" || id == "arrow" || id == "eraser"
+func toolLabelKey(id) = id == "pen" ? "VoiceOver.ImageEditor.Pen"
+    : id == "arrow" ? "VoiceOver.ImageEditor.Arrow"
+    : id == "marker" ? "VoiceOver.ImageEditor.Marker"
+    : id == "neon" ? "VoiceOver.ImageEditor.Neon"
+    : id == "blur" ? "VoiceOver.ImageEditor.Blur"
+    : id == "eraser" ? "VoiceOver.ImageEditor.Eraser" : ""
+func toolLabel(id) = id == "pen" ? l10n("VoiceOver.ImageEditor.Pen")
+    : id == "arrow" ? l10n("VoiceOver.ImageEditor.Arrow")
+    : id == "marker" ? l10n("VoiceOver.ImageEditor.Marker")
+    : id == "neon" ? l10n("VoiceOver.ImageEditor.Neon")
+    : id == "blur" ? l10n("VoiceOver.ImageEditor.Blur")
+    : id == "eraser" ? l10n("VoiceOver.ImageEditor.Eraser") : ""
+func hexByte(s, i) = max(0, indexOf("0123456789ABCDEF", upper(substring(s, i, i + 1)))) * 16 + max(0, indexOf("0123456789ABCDEF", upper(substring(s, i + 1, i + 2))))
+func hex2(n) = upper(padStart(hex(max(0, min(255, n))), 2, "0"))
+func darkenHex(s) {
+    let o = startsWith(s, "#") ? 1 : 0
+    return "#" + hex2(round((hexByte(s, o) / 255) * 0.7 * 255)) + hex2(round((hexByte(s, o + 2) / 255) * 0.7 * 255)) + hex2(round((hexByte(s, o + 4) / 255) * 0.7 * 255))
+}
+func fontTitle(id) = id >= 0 && id < count(fontTitles) ? fontTitles[id] : ""
+func fontSpans(id) = id > 0 && id < count(fontFaces) ? [["text": fontTitle(id), "name": fontFaces[id]]] : [["text": fontTitle(id)]]
+func hasSelectedEntity() = data.selectedKind == nil ? (data.hasSelectedEntity == true) : data.selectedKind != "none"
+
+func stickerSelected() = data.selectedKind == "sticker" || data.selectedKind == "reaction"
+
+func mode() {
+    let selected = data.selectedKind == "text" ? "text" : "drawing"
+    let current = data.isStickerPickerShown || stickerSelected() ? "sticker" : selected
+    return data.selectedKind == nil ? (data.mode ?? "drawing") : current
+}
+
+func centerKind() {
+    let kind = data.selectedKind
+    let nativeControl = contains(["shape", "bubble", "vector"], kind)
+    let zoom = kind == "none" && data.isZoomed ? "zoom" : "none"
+    let current = stickerSelected() ? "sticker" : (nativeControl ? kind : zoom)
+    let resolved = kind == nil ? (data.centerKind ?? "none") : current
+    return data.isEditingText ? "none" : resolved
+}
+
+let selKappa = 0.5522847498
+func selPoint(r, c, s, x, y) = str(r + x * c - y * s) + " " + str(r + x * s + y * c)
+func selLine(r, c, s, x, y) = " L" + selPoint(r, c, s, x, y)
+func selCurve(r, c, s, x1, y1, x2, y2, x, y) = " C" + selPoint(r, c, s, x1, y1) + " " + selPoint(r, c, s, x2, y2) + " " + selPoint(r, c, s, x, y)
+func selCorner(o, side) = o.shape == "ellipse" ? side / 2 : min(12, side / 2)
+func selReach(o) = ceil(sqrt(o.w * o.w + o.h * o.h) / 2) + 2
+func selOutlinePath(o) {
+    let r = selReach(o)
+    let c = cos(o.rotation)
+    let s = sin(o.rotation)
+    let a = o.w / 2
+    let b = o.h / 2
+    let rx = selCorner(o, o.w)
+    let ry = selCorner(o, o.h)
+    let kx = rx * selKappa
+    let ky = ry * selKappa
+    let lines = o.shape != "ellipse"
+    return "M0 0 L0 0 M" + selPoint(r, c, s, a, 0)
+        + (lines ? selLine(r, c, s, a, b - ry) : "")
+        + selCurve(r, c, s, a, b - ry + ky, a - rx + kx, b, a - rx, b)
+        + (lines ? selLine(r, c, s, -a + rx, b) : "")
+        + selCurve(r, c, s, -a + rx - kx, b, -a, b - ry + ky, -a, b - ry)
+        + (lines ? selLine(r, c, s, -a, -b + ry) : "")
+        + selCurve(r, c, s, -a, -b + ry - ky, -a + rx - kx, -b, -a + rx, -b)
+        + (lines ? selLine(r, c, s, a - rx, -b) : "")
+        + selCurve(r, c, s, a - rx + kx, -b, a, -b + ry - ky, a, -b + ry)
+        + " Z M" + str(r * 2) + " " + str(r * 2)
+}
+func selDash(o) {
+    let c = abs(cos(o.rotation))
+    let s = abs(sin(o.rotation))
+    let rx = selCorner(o, o.w)
+    let ry = selCorner(o, o.h)
+    let straightW = o.w / 2 - rx
+    let straightH = o.h / 2 - ry
+    let halfW = straightW * c + straightH * s + sqrt(rx * rx * c * c + ry * ry * s * s)
+    let halfH = straightW * s + straightH * c + sqrt(rx * rx * s * s + ry * ry * c * c)
+    return (halfW + halfH) * 4 / (o.shape == "ellipse" ? 10 : 12) * 0.25
+}
+func selGuidePath(g, l) = "M0 0 L0 0 M" + str(l - cos(g[2]) * l) + " " + str(l - sin(g[2]) * l) + " L" + str(l + cos(g[2]) * l) + " " + str(l + sin(g[2]) * l) + " M" + str(l * 2) + " " + str(l * 2)
+func selSnapPath(sel) {
+    let w = sel.frame[2]
+    let h = sel.frame[3]
+    let vertical = sel.snapX ? " M" + str(w / 2) + " 0 L" + str(w / 2) + " " + str(h) : ""
+    let horizontal = sel.snapY ? " M0 " + str(h / 2) + " L" + str(w) + " " + str(h / 2) : ""
+    return "M0 0 L0 0" + vertical + horizontal + " M" + str(w) + " " + str(h)
+}
+
+func colorIsPreset() = data.currentColorAlpha >= 1 && contains(presetColors, data.currentColor)
+func hasSizeSlider() = data.selectedKind == nil ? data.hasSizeSlider : data.size != nil
+func sliderValue() = data.selectedKind == nil ? (data.sizeSliderValue ?? 0.5) : (data.size ?? 0.5)
 
 func viewportW() = data.viewportWidth > 0 ? data.viewportWidth : width
 func viewportH() = data.viewportHeight > 0 ? data.viewportHeight : 600
@@ -69,23 +177,116 @@ func canvasW() = data.embeddedInStory ? max(1, data.storyCanvasWidth) : max(1, v
 func canvasH() = data.embeddedInStory ? max(1, data.storyCanvasHeight) : max(1, toolsRowY() - 4 - canvasTop())
 func sliderHeight() = min(240, canvasH())
 func sliderY() = floor(canvasTop() + canvasH() / 2 - sliderHeight() / 2)
+func sliderTrackH() = sliderHeight() - 24
+func sliderValueAtY(y) = 1 - clamp((y - 12) / max(1, sliderTrackH()), 0, 1)
 func swatchAvailable() = max(0, controlsWidth() - 88)
 func swatchSide() = min(30, floor(swatchAvailable() / 9))
 func swatchSpacing() = (swatchAvailable() - 8 * swatchSide()) / 9
 func modePillWidth() = min(254, max(1, controlsWidth() - 96))
-func vectorNextLabel() = data.vectorType == "oneSidedArrow" ? l10n("EditImage.CanvasControls.SwitchToTwoSidedArrow") : (data.vectorType == "twoSidedArrow" ? l10n("EditImage.CanvasControls.SwitchToLine") : l10n("EditImage.CanvasControls.SwitchToOneSidedArrow"))
+func nextVectorType(type) = type == "oneSidedArrow" ? "twoSidedArrow" : (type == "twoSidedArrow" ? "line" : "oneSidedArrow")
+func nextDrawType(type) = type == "fill" ? "stroke" : "fill"
+func nextTextStyle(style) = style == "regular" ? "filled" : (style == "filled" ? "semi" : "regular")
+func nextTextAlignment(alignment) = alignment == "left" ? "center" : (alignment == "center" ? "right" : "left")
+func vectorNextLabel() = l10n(["twoSidedArrow": "EditImage.CanvasControls.SwitchToTwoSidedArrow", "line": "EditImage.CanvasControls.SwitchToLine", "oneSidedArrow": "EditImage.CanvasControls.SwitchToOneSidedArrow"][nextVectorType(data.vectorType)])
 func pickerW() = min(320, viewportW() - 32)
 func pickerH() = min(520, viewportH() - 32)
 func pickerX() = floor((viewportW() - pickerW()) / 2)
 func pickerY() = max(16, floor((viewportH() - pickerH()) / 2))
 
+let pickerPalette = [
+    "FFFFFF", "EBEBEB", "D6D6D6", "C2C2C2", "ADADAD", "999999", "858585", "707070", "5C5C5C", "474747", "333333", "000000",
+    "00374A", "011D57", "11053B", "2E063D", "3C071B", "5C0701", "5A1C00", "583300", "563D00", "666100", "4F5504", "263E0F",
+    "004D65", "012F7B", "1A0A52", "450D59", "551029", "831100", "7B2900", "7A4A00", "785800", "8D8602", "6F760A", "38571A",
+    "016E8F", "0042A9", "2C0977", "61187C", "791A3D", "B51A00", "AD3E00", "A96800", "A67B01", "C4BC00", "9BA50E", "4E7A27",
+    "008CB4", "0056D6", "371A94", "7A219E", "99244F", "E22400", "DA5100", "D38301", "D19D01", "F5EC00", "C3D117", "669D34",
+    "00A1D8", "0061FE", "4D22B2", "982ABC", "B92D5D", "FF4015", "FF6A00", "FFAB01", "FDC700", "FEFB41", "D9EC37", "76BB40",
+    "01C7FC", "3A87FE", "5E30EB", "BE38F3", "E63B7A", "FF6250", "FF8648", "FEB43F", "FECB3E", "FFF76B", "E4EF65", "96D35F",
+    "52D6FC", "74A7FF", "864FFE", "D357FE", "EE719E", "FF8C82", "FFA57D", "FFC777", "FFD977", "FFF994", "EAF28F", "B1DD8B",
+    "93E3FD", "A7C6FF", "B18CFE", "E292FE", "F4A4C0", "FFB5AF", "FFC5AB", "FFD9A8", "FEE4A8", "FFFBB9", "F2F7B7", "CDE8B5",
+    "CBF0FF", "D3E2FF", "D9C9FE", "EFCAFF", "F9D3E0", "FFDBD8", "FFE2D6", "FFECD4", "FFF2D5", "FEFCDD", "F7FADB", "DFEED4"
+]
+let pickerFixed = ["000000", "0161FD", "32C759", "FFCC02", "FF3A30"]
+let pickerHexDigit = "[0-9A-Fa-f]"
+
+func hexRGB(s) {
+    let o = startsWith(s, "#") ? 1 : 0
+    return [hexByte(s, o) / 255, hexByte(s, o + 2) / 255, hexByte(s, o + 4) / 255]
+}
+func rgbHex(c) = hex2(round(c[0] * 255)) + hex2(round(c[1] * 255)) + hex2(round(c[2] * 255))
+func pickerRGBA() {
+    let c = hexRGB(data.currentColor)
+    return data.currentRGBA ?? [c[0], c[1], c[2], data.currentColorAlpha]
+}
+func hsvOf(c) {
+    let hi = max(c[0], max(c[1], c[2]))
+    let d = hi - min(c[0], min(c[1], c[2]))
+    let sector = hi == c[0] ? (c[1] - c[2]) / d : (hi == c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4)
+    let h = d == 0 ? 0 : sector / 6
+    return [d > 0 && h <= 0 ? h + 1 : h, hi == 0 ? 0 : d / hi, hi]
+}
+func hsvRGB(h, s, v) {
+    let i = floor(h * 6)
+    let f = h * 6 - i
+    let p = v * (1 - s)
+    let q = v * (1 - f * s)
+    let t = v * (1 - (1 - f) * s)
+    let k = i - floor(i / 6) * 6
+    return k == 0 ? [v, t, p] : (k == 1 ? [q, v, p] : (k == 2 ? [p, v, t] : (k == 3 ? [p, q, v] : (k == 4 ? [t, p, v] : [v, p, q]))))
+}
+func spectrumColor(x, y) {
+    let yy = clamp(y, 0, 1)
+    return hsvRGB(clamp(x, 0, 1), yy < 0.5 ? yy * 2 : 1, yy < 0.5 ? 1 : 1 - (yy - 0.5) * 2 * 0.9)
+}
+func spectrumPosition(c) {
+    let hsv = hsvOf(c)
+    return hsv[2] >= 0.999 ? [hsv[0], hsv[1] / 2] : [hsv[0], 0.5 + (1 - hsv[2]) / 1.8]
+}
+func hueKey(c) {
+    let hsv = hsvOf(c)
+    let deg = hsv[0] * 360
+    let gray = hsv[2] < 0.25 ? "VoiceOver.Color.Black" : (hsv[2] > 0.85 ? "VoiceOver.Color.White" : "VoiceOver.Color.Gray")
+    let hue = deg >= 15 && deg < 42 ? "VoiceOver.Color.Orange"
+        : deg >= 42 && deg < 70 ? "VoiceOver.Color.Yellow"
+        : deg >= 70 && deg < 165 ? "VoiceOver.Color.Green"
+        : deg >= 165 && deg < 195 ? "VoiceOver.Color.Cyan"
+        : deg >= 195 && deg < 250 ? "VoiceOver.Color.Blue"
+        : deg >= 250 && deg < 290 ? "VoiceOver.Color.Violet"
+        : deg >= 290 && deg < 345 ? "VoiceOver.Color.Pink" : "VoiceOver.Color.Red"
+    return hsv[1] < 0.15 ? gray : hue
+}
+func gridIndex(x, y, w, h) = clamp(floor(y / (h / 10)), 0, 9) * 12 + clamp(floor(x / (w / 12)), 0, 11)
+func gridLabel(i) {
+    let row = floor(i / 12)
+    let column = i - row * 12
+    return l10n("VoiceOver.ImageEditor.ShadeOf", l10n(hueKey(hexRGB(pickerPalette[i]))), row == 0 ? column + 1 : row, row == 0 ? 12 : 9)
+}
+func sliderValueAt(x, w) = clamp((x - 15) / max(1, w - 30), 0, 1)
+func pickerHexInput(s) {
+    let six = pickerHexDigit + pickerHexDigit + pickerHexDigit + pickerHexDigit + pickerHexDigit + pickerHexDigit
+    let five = pickerHexDigit + pickerHexDigit + pickerHexDigit + pickerHexDigit + pickerHexDigit
+    let signed = regexMatches(s, "^[# ]*[+]" + five + "[# ]*$") ? "0" + regexExtract(s, five) : (regexMatches(s, "^[# ]*-00000[# ]*$") ? "000000" : nil)
+    return regexMatches(s, "^[# ]*" + six + "[# ]*$") ? upper(regexExtract(s, six)) : (signed == nil ? nil : upper(signed))
+}
+func percentText(v) = str(round(v * 100)) + "%"
+func channelText(v) = str(round(v * 255))
+func pickerContentW() = pickerW() - 20
+func pickerContentH() = min(250, pickerH() - 270)
+func pickerSegmentW() = (pickerContentW() - 4) / 3
+func pickerSpectrumKnob() = pickerSpectrumPos ?? spectrumPosition(pickerRGBA())
+func pickerSwatchStep() = (pickerW() - 100) / 5
+
+on windowSize(width, height) {
+    let inset = min(40, max(16, (height - 600) / 2))
+    modalSize = [max(320, width - inset * 2), max(400, height - inset * 2)]
+}
+
 on appear() {
-    imageCanvas.didAppear()
+    ui.publish(["didAppear"])
 }
 
 on undo() {
     if !data.isEditingText && data.canUndo {
-        imageCanvas.undo()
+        ui.publish(["undo"])
     } else {
         ui.beep()
     }
@@ -93,7 +294,7 @@ on undo() {
 
 on redo() {
     if !data.isEditingText && data.canRedo {
-        imageCanvas.redo()
+        ui.publish(["redo"])
     } else {
         ui.beep()
     }
@@ -106,48 +307,77 @@ on clearAll() {
 }
 
 on clearAllConfirmed() {
-    imageCanvas.clearAll()
+    ui.publish(["clearAll"])
 }
 
 on toggleDrawType() {
-    imageCanvas.toggleDrawType()
+    ui.publish(["setDrawType", nextDrawType(data.drawType)])
 }
 
 on cycleVectorType() {
-    imageCanvas.cycleVectorType()
+    ui.publish(["setVectorType", nextVectorType(data.vectorType)])
 }
 
 on flip() {
-    imageCanvas.flip()
+    ui.publish(["flip"])
 }
 
 on zoomOut() {
-    imageCanvas.zoomOut()
+    ui.publish(["zoomOut"])
 }
 
 on endTextEditing(commit) {
-    imageCanvas.endTextEditing(commit)
+    ui.publish(["endTextEditing", commit])
 }
 
 on cycleTextStyle() {
-    imageCanvas.cycleTextStyle()
+    if data.selectedText != nil {
+        ui.publish(["setTextStyle", nextTextStyle(data.selectedText.style)])
+    }
 }
 
 on cycleTextAlignment() {
-    imageCanvas.cycleTextAlignment()
+    if data.selectedText != nil {
+        ui.publish(["setTextAlignment", nextTextAlignment(data.selectedText.alignment)])
+    }
 }
 
 on openFontsMenu() {
-    imageCanvas.showFontsMenu("fontPicked", "text-font")
+    ui.publish(["menu", "fontsMenu", "text-font"])
+}
+
+func fontMenuItem(font, index) = ["title": font[0], "id": index, "spans": [font[1] == "" ? ["text": font[0], "color": "#ffffff"] : ["text": font[0], "color": "#ffffff", "weight": font[1]]]]
+
+on fontsMenu() {
+    let fonts = [["San Francisco", "semibold"], ["Typewriter", ""], ["Avenir Next", "semibold"], ["Courier New", "bold"], ["Noteworthy", "bold"], ["Georgia", "bold"], ["Papyrus", ""], ["Snell Roundhand", "bold"]]
+    ui.menu("fontPicked", map(fonts, (font, index) => fontMenuItem(font, index)))
 }
 
 on fontPicked(fontId) {
-    imageCanvas.setTextFont(fontId)
+    ui.publish(["setTextFont", fontId])
+}
+
+func shortcutTool(key) = ["L": "pen", "A": "arrow", "E": "eraser"][key]
+
+on windowShortcut(name) {
+    if name == "undo" {
+        emit("undo")
+    } else if name == "redo" {
+        emit("redo")
+    } else if name == "paste" {
+        emit("pasteImage")
+    } else if data.isEditingText || (name == "delete" && !hasSelectedEntity()) || (name != "delete" && shortcutTool(name) == nil) {
+        ui.pass()
+    } else if name == "delete" {
+        emit("deleteSelected")
+    } else {
+        emit("selectTool", shortcutTool(name))
+    }
 }
 
 on selectTool(tool) {
     if !data.isEditingText {
-        imageCanvas.selectTool(tool)
+        ui.publish(["selectTool", tool])
     }
 }
 
@@ -156,65 +386,186 @@ on dragToolSize(tool, currentSize, dy, ended) {
         toolDragStartSize = currentSize
     }
     let next = max(0, min(1, toolDragStartSize - dy / 200))
-    imageCanvas.updateSize(next, ended)
-    imageCanvas.previewSize(ended ? nil : next)
+    ui.publish(["updateSize", next, ended])
+    ui.publish(["previewSize", ended ? nil : next])
     if ended {
         toolDragStartSize = -1
     }
 }
 
-on sizeChanged(payload) {
-    if payload != nil {
-        imageCanvas.updateSize(payload.value, payload.final == true)
-        imageCanvas.previewSize(payload.preview)
+on sizePick(y, final) {
+    let value = sliderValueAtY(y)
+    ui.publish(["updateSize", value, final])
+    ui.publish(["previewSize", final ? nil : value])
+}
+
+on sizeStep(delta) {
+    let next = clamp(sliderValue() + delta, 0, 1)
+    if next != sliderValue() {
+        ui.publish(["updateSize", next, true])
+        ui.publish(["previewSize", nil])
     }
+}
+
+on sizeScroll(dy, precise) {
+    ui.publish(["updateSize", clamp(sliderValue() + dy / (precise ? 300 : 30), 0, 1), true])
+    ui.publish(["previewSize", nil])
 }
 
 on selectPresetColor(hex) {
-    imageCanvas.selectColor(hex, true)
+    ui.publish(["selectColor", hex, true])
 }
 
 on showColorPicker() {
-    imageCanvas.showColorPicker()
+    pickerHex = rgbHex(pickerRGBA())
+    pickerSpectrumPos = nil
+    ui.publish(["showColorPicker"])
 }
 
-on hideColorPicker() {
-    imageCanvas.hideColorPicker()
+on openEyedropper() {
+    ui.publish(["openEyedropper"])
 }
 
-on hideEyedropper() {
-    imageCanvas.hideEyedropper()
+on pickerBackgroundTap() {
 }
 
-on plus() {
-    if data.mode == "drawing" {
-        imageCanvas.showShapesMenu("shapePicked", "plus")
-    } else if data.mode == "sticker" {
-        imageCanvas.showStickers("plus")
-    } else {
-        imageCanvas.addText()
+on pickerSegment(index) {
+    ui.publish(["setPickerSegment", index])
+}
+
+on pickerColor(r, g, b, a, fromSpectrum) {
+    ui.publish(["setColor", r, g, b, a])
+    pickerHex = rgbHex([r, g, b])
+    if !fromSpectrum {
+        pickerSpectrumPos = nil
     }
 }
 
+on pickGrid(index) {
+    let c = hexRGB(pickerPalette[index])
+    emit("pickerColor", c[0], c[1], c[2], pickerRGBA()[3], false)
+}
+
+on pickFixed(hex) {
+    let c = hexRGB(hex)
+    emit("pickerColor", c[0], c[1], c[2], 1, false)
+}
+
+on pickSpectrum(x, y) {
+    let p = [clamp(x, 0, 1), clamp(y, 0, 1)]
+    let c = spectrumColor(p[0], p[1])
+    pickerSpectrumPos = p
+    emit("pickerColor", c[0], c[1], c[2], pickerRGBA()[3], true)
+}
+
+on adjustSpectrum(dx, dy) {
+    let current = pickerSpectrumKnob()
+    let p = [clamp(current[0] + dx, 0, 1), clamp(current[1] + dy, 0, 1)]
+    if p[0] != current[0] || p[1] != current[1] {
+        emit("pickSpectrum", p[0], p[1])
+    }
+}
+
+on pickChannel(channel, value) {
+    let c = pickerRGBA()
+    emit("pickerColor", channel == 0 ? value : c[0], channel == 1 ? value : c[1], channel == 2 ? value : c[2], channel == 3 ? value : c[3], false)
+}
+
+on adjustChannel(channel, delta) {
+    let c = pickerRGBA()
+    let next = clamp(c[channel] + delta, 0, 1)
+    if next != c[channel] {
+        emit("pickChannel", channel, next)
+    }
+}
+
+on pickerHexEntered() {
+    let parsed = pickerHexInput(pickerHex)
+    if parsed != nil {
+        let c = hexRGB(parsed)
+        ui.publish(["setColor", c[0], c[1], c[2], pickerRGBA()[3]])
+        pickerHex = parsed
+        pickerSpectrumPos = nil
+    } else {
+        pickerHex = rgbHex(pickerRGBA())
+    }
+}
+
+on hideColorPicker() {
+    ui.publish(["hideColorPicker"])
+}
+
+on hideEyedropper() {
+    ui.publish(["hideEyedropper"])
+}
+
+on plus() {
+    if mode() == "drawing" {
+        ui.publish(["menu", "shapesMenu", "plus"])
+    } else if mode() == "sticker" {
+        ui.publish(["showStickers", "plus"])
+    } else {
+        ui.publish(["addText"])
+    }
+}
+
+func shapeSpec(kind) {
+    let width = round(data.imageWidth * 0.5) / data.zoom
+    let height = kind == "bubble" ? round(width * 0.7) : kind == "star" ? width : round(width * 0.75)
+    return kind == "arrow" ? ["kind": kind, "lineWidth": 0.3, "half": data.imageWidth * 0.25 / data.zoom]
+        : kind == "bubble" ? ["kind": kind, "lineWidth": 0.15, "width": width, "height": height, "tailX": 0.16, "tailY": height * 0.18]
+        : ["kind": kind, "lineWidth": 0.15, "width": width, "height": height]
+}
+
 on shapePicked(kind) {
-    imageCanvas.addShape(kind)
+    ui.publish(["addShape", shapeSpec(kind)])
+}
+
+func shapeMenuItem(kind, key) = ["title": l10n(key), "id": kind, "image": "theme:Icon_EditImageShape" + capitalize(kind)]
+
+on shapesMenu() {
+    ui.menu("shapePicked", [
+        shapeMenuItem("rectangle", "EditImage.CanvasController.ShapeRectangle"),
+        shapeMenuItem("ellipse", "EditImage.CanvasController.ShapeEllipse"),
+        shapeMenuItem("bubble", "EditImage.CanvasController.ShapeBubble"),
+        shapeMenuItem("star", "EditImage.CanvasController.ShapeStar"),
+        shapeMenuItem("arrow", "EditImage.CanvasController.ShapeArrow")
+    ])
+}
+
+func entityMenuItem(entity, action, key) = ["title": l10n(key), "id": [entity.id, action]]
+
+func entityMenuItems(entity) = [["title": l10n("Message.Context.Delete"), "id": [entity.id, "delete"], "destructive": true]]
+    + (entity.kind == "text" || entity.kind == "location" || entity.kind == "link" || entity.kind == "reaction" ? [entityMenuItem(entity, "edit", "Message.Context.Edit")] : [])
+    + (entity.kind == "reaction" || entity.kind == "sticker" || entity.kind == "bubble" ? [entityMenuItem(entity, "flip", "EditImage.CanvasController.Flip")] : [])
+    + (contains(["location", "link", "reaction", "weather"], entity.kind) ? [entityMenuItem(entity, "changeStyle", "EditImage.CanvasController.ChangeStyle")] : [])
+    + (entity.cutOut ? [entityMenuItem(entity, "cutOut", "EditImage.CanvasController.CutOut")] : [])
+    + (entity.moveForward ? [entityMenuItem(entity, "moveForward", "EditImage.CanvasController.MoveForward")] : [])
+    + (entity.kind != "weather" ? [entityMenuItem(entity, "duplicate", "EditImage.CanvasController.Duplicate")] : [])
+
+on entityMenu(entity) {
+    ui.menu("entityPicked", entityMenuItems(entity))
+}
+
+on entityPicked(pick) {
+    ui.publish(["entityAction", pick[0], pick[1]])
 }
 
 on selectMode(mode) {
     if mode == "drawing" {
-        imageCanvas.modeDraw()
+        ui.publish(["modeDraw"])
     } else if mode == "sticker" {
         if data.stickersAvailable {
-            imageCanvas.showStickers("mode-sticker")
+            ui.publish(["showStickers", "mode-sticker"])
         }
     } else if mode == "text" {
-        imageCanvas.addText()
+        ui.publish(["addText"])
     }
 }
 
 on done() {
     if !data.isExporting {
-        imageCanvas.commitDone("doneFinished")
+        ui.publish(["commitDone", "doneFinished"])
     }
 }
 
@@ -233,7 +584,7 @@ on returnKey() {
 }
 
 on cancel() {
-    imageCanvas.prepareCancel("cancelReady")
+    ui.publish(["prepareCancel", "cancelReady"])
 }
 
 on cancelReady(hasChanges) {
@@ -245,70 +596,89 @@ on cancelReady(hasChanges) {
 }
 
 on discardConfirmed() {
-    imageCanvas.finishCancel()
+    ui.publish(["finishCancel"])
     ui.done(false)
 }
 
 on close() {
     if data.eyedropperOpen {
-        imageCanvas.hideEyedropper()
+        ui.publish(["hideEyedropper"])
     } else if data.colorPickerOpen {
-        imageCanvas.hideColorPicker()
+        ui.publish(["hideColorPicker"])
     } else if data.isEditingText {
-        imageCanvas.endTextEditing(true)
-    } else if data.hasSelectedEntity {
-        imageCanvas.deselectEntity()
+        ui.publish(["endTextEditing", true])
+    } else if hasSelectedEntity() {
+        ui.publish(["deselectEntity"])
     } else {
         emit("cancel")
     }
 }
 
 on deleteSelected() {
-    if !data.isEditingText && data.hasSelectedEntity {
-        imageCanvas.deleteSelected()
+    if !data.isEditingText && hasSelectedEntity() {
+        ui.publish(["deleteSelected"])
     }
 }
 
 on pasteImage() {
-    imageCanvas.pasteImage()
+    ui.publish(["pasteImage"])
 }
 
-on notice(key) {
-    ui.toast(l10n(key))
+func noticeKey(kind) = ["linkLimit": "EditImage.CanvasController.LinkStickerLimit", "reactionLimit": "EditImage.CanvasController.ReactionStickerLimit", "subjectNotFound": "Gallery.Subject.NotFound"][kind] ?? kind
+
+on notice(kind) {
+    ui.toast(l10n(noticeKey(kind)))
 }
 
-component CanvasGlassIcon(id, image, label, size = 40, tint = nil, enabled = true, dimmed = false) {
-    ImageButton(image: image, width: size, height: size, scale: 1.03, enabled: enabled, hardImage: true)
-        .glass(radius: 999, tint: tint, appearance: "dark", interactive: true)
+component SelectionMarks(sel, w, h) {
+    ZStack(alignment: .topLeading) {
+        if sel.snapX || sel.snapY {
+            CanvasSnapGuide(path: selSnapPath(sel))
+                .frame(width: sel.frame[2], height: sel.frame[3])
+                .offset(x: sel.frame[0], y: sel.frame[1])
+        }
+        if sel.guide != nil {
+            let l = max(w, h)
+            CanvasRotationGuide(path: selGuidePath(sel.guide, l))
+                .frame(width: l * 2, height: l * 2)
+                .offset(x: sel.guide[0] - l, y: sel.guide[1] - l)
+        }
+        if sel.outline != nil {
+            let r = selReach(sel.outline)
+            CanvasSelectionOutline(path: selOutlinePath(sel.outline), dash: selDash(sel.outline))
+                .frame(width: r * 2, height: r * 2)
+                .offset(x: sel.outline.x - r, y: sel.outline.y - r)
+        }
+        for handle, i in slice(sel.handles, 0, 9) key i {
+            CanvasHandle(kind: handle[2] == "tail" || handle[2] == "mid" ? "point" : "scale")
+                .frame(width: 11, height: 11)
+                .offset(x: handle[0] - 5.5, y: handle[1] - 5.5)
+        }
+    }
+        .frame(width: w, height: h)
+        .clip()
+        .accessibility(role: "none")
+}
+
+component CanvasGlassIcon(id, image, label, size = 40, kind = "plain", enabled = true, dimmed = false) {
+    CanvasAction(variant: .overlay, image: image, enabled: enabled, size: size, kind: kind)
         .opacity(dimmed ? 0.4 : 1)
         .id(id)
         .accessibility(label, role: "button")
 }
 
-component CanvasGlassPill(id, title, color = "#ffffff", image = "", padH = 32, enabled = true, dimmed = false) {
-    TextButton(title: title, size: 14, weight: "medium", color: color, height: 40, padH: padH, scale: 1.03, enabled: enabled, image: image)
-        .glass(radius: 999, appearance: "dark", interactive: true)
-        .opacity(dimmed ? 0.4 : 1)
-        .id(id)
-        .accessibility(title, role: "button")
-}
-
 component ModeOption(id, title, selected, mode) {
-    Button {
+    TextButtonFrame(title: title, selected: selected) {
         ZStack {
             if selected {
-                Rect()
-                    .background("#ffffff", opacity: 0.1)
-                    .cornerRadius(17, curve: "continuous")
+                CanvasModeHighlight()
                     .fillWidth()
                     .frame(height: 34)
                     .margin(h: 3)
                     .matchedGeometry("canvas-mode-pill")
                     .animation(duration: 0.25, curve: "easeOut")
             }
-            Text(title)
-                .font(size: 14, weight: "medium")
-                .color("#ffffff")
+            Label(title, role: "title", tone: "onColor")
                 .lineLimit(1)
                 .textAlign(.center)
                 .padding(h: 8)
@@ -326,27 +696,82 @@ component ModeOption(id, title, selected, mode) {
         .onTap { emit("selectMode", mode) }
 }
 
+component PickerCaption(text) {
+    Label(text, role: "smallStrong", tone: "onColorMuted")
+        .accessibility(role: "none")
+}
+
+component PickerGradientSlider(id, colors, value, width, label, valueText, channel, checker = false) {
+    CanvasGradientSlider(colors: colors, position: value, width: width, checker: checker)
+        .id(id)
+        .accessibility(label, role: "slider", value: valueText)
+        .accessibilityAdjustable(increment: { emit("adjustChannel", channel, 0.05) }, decrement: { emit("adjustChannel", channel, -0.05) })
+        .onPress { if pressed { emit("pickChannel", channel, sliderValueAt(x, width)) } }
+        .onDrag { if !ended { emit("pickChannel", channel, sliderValueAt(x + dx, width)) } }
+        .dragThreshold(0)
+}
+
+component CanvasArea() {
+    Media("canvas:area")
+        .accessibility(l10n("VoiceOver.Common.Photo"), role: "image")
+        .onPress { ui.publish(["pointer", pressed ? "down" : "up", x, y]) }
+        .onDrag { if !ended { ui.publish(["pointer", "drag", x + dx, y + dy]) } }
+        .dragThreshold(0)
+        .onMenu { ui.publish(["pointer", "menu", x, y]) }
+        .onMagnify { ui.publish(["pinch", magnification, x, y, ended]) }
+        .onRotate { ui.publish(["twist", degrees, ended]) }
+        .onScroll { ui.publish(["pan", dx, dy]) }
+        .dropKinds("files,image")
+        .onDrop { ui.publish(["dropImage", pasteboard]) }
+}
+
+component CanvasTextEditing(w, h) {
+    ZStack(alignment: .topLeading) {
+        CanvasEditScrim()
+            .frame(width: w, height: h)
+            .onPress { if pressed { ui.publish(["endTextEditing", true]) } }
+            .id("canvas-edit-scrim")
+        Media("canvas:caption")
+            .frame(width: w, height: h)
+            .hitThrough()
+    }
+        .frame(width: w, height: h)
+        .accessibility(role: "none")
+}
+
 ZStack(alignment: .topLeading) {
     if data.embeddedInStory {
-        Media("canvas:area")
-            .frame(width: canvasW(), height: canvasH())
-            .cornerRadius(19, curve: "continuous")
-            .clip()
-            .margin(leading: canvasLeft(), top: canvasTop())
-            .id("canvas-area")
+        MediaTileClip(corners: [19, 19, 19, 19]) {
+            CanvasArea()
+                .frame(width: canvasW(), height: canvasH())
+                .id("canvas-area")
+            if data.isEditingText {
+                CanvasTextEditing(w: canvasW(), h: canvasH())
+            }
+            if data.selection != nil {
+                SelectionMarks(sel: data.selection, w: canvasW(), h: canvasH())
+                    .id("canvas-selection")
+            }
+        }.margin(leading: canvasLeft(), top: canvasTop())
     } else {
-        Media("canvas:area")
+        CanvasArea()
             .frame(width: canvasW(), height: canvasH())
             .margin(leading: canvasLeft(), top: canvasTop())
             .id("canvas-area")
+        if data.isEditingText {
+            CanvasTextEditing(w: canvasW(), h: canvasH())
+                .margin(leading: canvasLeft(), top: canvasTop())
+        }
+        if data.selection != nil {
+            SelectionMarks(sel: data.selection, w: canvasW(), h: canvasH())
+                .margin(leading: canvasLeft(), top: canvasTop())
+                .id("canvas-selection")
+        }
     }
 
     if data.sizePreviewDiameter > 0 {
         let d = data.sizePreviewDiameter
-        Circle()
-            .fill("#ffffff")
-            .border("#919191", 1)
-            .shadow(color: "#000000", radius: 20, x: 0, y: 0, opacity: 0.5)
+        CanvasBrushPreview()
             .frame(width: d, height: d)
             .margin(leading: floor(canvasLeft() + canvasW() / 2 - d / 2), top: floor(canvasTop() + canvasH() / 2 - d / 2))
             .id("size-preview")
@@ -354,26 +779,22 @@ ZStack(alignment: .topLeading) {
     }
 
     if data.weatherLoading {
-        ZStack {
-            Spinner()
-                .color("#ffffff")
-                .frame(width: 14, height: 14)
-        }
-            .pixelCenter()
-            .frame(width: 40, height: 40)
-            .background("#00000099")
-            .cornerRadius(20)
+        BusyIndicator(variant: .plate)
             .margin(leading: floor(canvasLeft() + canvasW() / 2 - 20), top: floor(canvasTop() + canvasH() / 2 - 20))
             .id("weather-loading")
             .accessibility(l10n("EditImage.CanvasController.LookingUpWeather"), role: "progressIndicator")
     }
 
-    if data.hasSizeSlider {
-        Media("canvas:sizeSlider:\(data.sizeSliderValue)")
-            .frame(width: 30, height: sliderHeight())
+    if hasSizeSlider() {
+        CanvasSizeSlider(position: sliderValue(), track: sliderTrackH(), height: sliderHeight())
             .margin(leading: 14, top: sliderY())
             .id("size-slider")
-            .onChange { emit("sizeChanged", newValue) }
+            .accessibility(l10n("VoiceOver.ImageEditor.BrushSize"), role: "slider", value: percentText(sliderValue()))
+            .accessibilityAdjustable(increment: { emit("sizeStep", 0.1) }, decrement: { emit("sizeStep", -0.1) })
+            .onPress { emit("sizePick", y, !pressed) }
+            .onDrag { if !ended { emit("sizePick", y + dy, false) } }
+            .onScroll { emit("sizeScroll", dy, precise) }
+            .dragThreshold(0)
     }
 
     ZStack {
@@ -382,17 +803,17 @@ ZStack(alignment: .topLeading) {
                 CanvasGlassPill(id: "text-cancel", title: l10n("Modal.Cancel"))
                     .onTap { emit("endTextEditing", false) }
                 Spacer()
-                CanvasGlassPill(id: "text-done", title: l10n("Navigation.Done"), color: "#3e88f7")
+                CanvasGlassPill(id: "text-done", title: l10n("Navigation.Done"), kind: "done")
                     .onTap { emit("endTextEditing", true) }
             }
                 .fillWidth()
                 .frame(height: 40)
         } else {
             HStack(spacing: 8) {
-                CanvasGlassIcon(id: "undo", image: "canvas:undo", label: l10n("VoiceOver.Common.Undo"), enabled: data.canUndo, dimmed: !data.canUndo)
+                CanvasGlassIcon(id: "undo", image: "theme:Icon_EditImageUndo:white", label: l10n("VoiceOver.Common.Undo"), enabled: data.canUndo, dimmed: !data.canUndo)
                     .onTap { emit("undo") }
                 if data.canRedo {
-                    CanvasGlassIcon(id: "redo", image: "canvas:redo", label: l10n("VoiceOver.Common.Redo"))
+                    CanvasGlassIcon(id: "redo", image: "theme:Icon_EditImageRedo:white", label: l10n("VoiceOver.Common.Redo"))
                         .onTap { emit("redo") }
                 }
                 Spacer()
@@ -402,37 +823,37 @@ ZStack(alignment: .topLeading) {
                 .fillWidth()
                 .frame(height: 40)
 
-            if data.centerKind == "shape" {
+            if centerKind() == "shape" {
                 HStack(spacing: 8) {
                     CanvasGlassIcon(
                         id: "toggle-draw-type",
-                        image: data.drawType == "fill" ? "canvas:shapeFill" : "canvas:shapeStroke",
+                        image: data.drawType == "fill" ? "theme:Icon_EditImageShapeFill:white" : "theme:Icon_EditImageShapeStroke:white",
                         label: data.drawType == "fill" ? l10n("EditImage.CanvasControls.SwitchToOutline") : l10n("EditImage.CanvasControls.SwitchToFill")
                     ).onTap { emit("toggleDrawType") }
                 }
-            } else if data.centerKind == "bubble" {
+            } else if centerKind() == "bubble" {
                 HStack(spacing: 8) {
                     CanvasGlassIcon(
                         id: "toggle-draw-type",
-                        image: data.drawType == "fill" ? "canvas:shapeFill" : "canvas:shapeStroke",
+                        image: data.drawType == "fill" ? "theme:Icon_EditImageShapeFill:white" : "theme:Icon_EditImageShapeStroke:white",
                         label: data.drawType == "fill" ? l10n("EditImage.CanvasControls.SwitchToOutline") : l10n("EditImage.CanvasControls.SwitchToFill")
                     ).onTap { emit("toggleDrawType") }
-                    CanvasGlassIcon(id: "flip", image: "canvas:entityFlip", label: l10n("EditImage.CanvasController.Flip"))
+                    CanvasGlassIcon(id: "flip", image: "theme:Icon_EditImageEntityFlip:white", label: l10n("EditImage.CanvasController.Flip"))
                         .onTap { emit("flip") }
                 }
-            } else if data.centerKind == "vector" {
+            } else if centerKind() == "vector" {
                 HStack(spacing: 8) {
-                    CanvasGlassIcon(id: "cycle-vector-type", image: "canvas:vector:" + data.vectorType, label: vectorNextLabel())
+                    CanvasGlassIcon(id: "cycle-vector-type", image: "glyph:vector:" + data.vectorType, label: vectorNextLabel())
                         .onTap { emit("cycleVectorType") }
                 }
-            } else if data.centerKind == "sticker" {
+            } else if centerKind() == "sticker" {
                 HStack(spacing: 8) {
-                    CanvasGlassIcon(id: "flip", image: "canvas:entityFlip", label: l10n("EditImage.CanvasController.Flip"))
+                    CanvasGlassIcon(id: "flip", image: "theme:Icon_EditImageEntityFlip:white", label: l10n("EditImage.CanvasController.Flip"))
                         .onTap { emit("flip") }
                 }
-            } else if data.centerKind == "zoom" {
+            } else if centerKind() == "zoom" {
                 HStack(spacing: 8) {
-                    CanvasGlassPill(id: "zoom-out", title: l10n("EditImage.CanvasControls.ZoomOut"), image: "canvas:zoomOut", padH: 28)
+                    CanvasGlassPill(id: "zoom-out", title: l10n("EditImage.CanvasControls.ZoomOut"), image: "theme:Icon_EditImageZoomOut:white")
                         .onTap { emit("zoomOut") }
                 }
             }
@@ -444,30 +865,17 @@ ZStack(alignment: .topLeading) {
 
     if data.selectedText != nil {
         HStack(spacing: 8) {
-            ImageButton(image: "canvas:textStyle:" + data.selectedText.style, width: 40, height: 40, scale: 1.03, hardImage: true)
+            CanvasImageButton(image: "theme:Icon_EditImageText" + textStyleArt[data.selectedText.style], width: 40, height: 40, scale: 1.03)
                 .id("text-style")
                 .accessibility(l10n("EditImage.CanvasControls.TextStyle"), role: "button")
                 .onTap { emit("cycleTextStyle") }
-            ImageButton(image: "canvas:textAlign:" + data.selectedText.alignment, width: 40, height: 40, scale: 1.03, hardImage: true)
+            CanvasImageButton(image: "glyph:textAlign:" + data.selectedText.alignment, width: 40, height: 40, scale: 1.03)
                 .id("text-alignment")
                 .accessibility(l10n("EditImage.CanvasControls.TextAlignment"), role: "button")
                 .onTap { emit("cycleTextAlignment") }
-            Button {
-                HStack(spacing: 6) {
-                    Image("canvas:fontLabel:" + str(data.selectedText.fontId))
-                    Image("canvas:fontArrow")
-                }.pixelCenter()
-            }
-                .spacing(0)
-                .justify(.center)
-                .padding(h: 10)
-                .frame(height: 32)
-                .glass(radius: 999, appearance: "dark", interactive: true)
-                .pressScale(1.03)
-                .pressOpacity(1)
-                .tapOnPress()
+            CanvasFontButton(title: data.selectedText.fontTitle ?? fontTitle(data.selectedText.fontId), spans: fontSpans(data.selectedText.fontId))
                 .id("text-font")
-                .accessibility(data.selectedText.fontTitle, role: "button")
+                .accessibility(data.selectedText.fontTitle ?? fontTitle(data.selectedText.fontId), role: "button")
                 .onTap { emit("openFontsMenu") }
         }
             .justify(.center)
@@ -476,45 +884,13 @@ ZStack(alignment: .topLeading) {
             .margin(leading: controlsX(), top: textSettingsY())
             .id("text-settings-row")
     } else {
-        HStack(spacing: 24, alignment: .top) {
+        CanvasToolStrip {
             for t in data.tools key t.id {
-                ZStack(alignment: .topLeading) {
-                    Image("canvas:toolShadow:" + t.id)
-                        .frame(width: 24, height: 88)
-                        .contentMode("stretch")
-                        .offsetX(-2)
-                    if t.tipAbove {
-                        Image("canvas:toolBg:" + t.id)
-                            .frame(width: 20, height: 88)
-                            .contentMode("stretch")
-                        if t.hasTip {
-                            Image("canvas:toolTip:" + t.id + ":" + t.color)
-                                .frame(width: 20, height: 88)
-                                .contentMode("stretch")
-                        }
-                    } else {
-                        if t.hasTip {
-                            Image("canvas:toolTip:" + t.id + ":" + t.color)
-                                .frame(width: 20, height: 88)
-                                .contentMode("stretch")
-                        }
-                        Image("canvas:toolBg:" + t.id)
-                            .frame(width: 20, height: 88)
-                            .contentMode("stretch")
-                    }
-                    if t.hasBand {
-                        Rect()
-                            .frame(width: 17, height: 12 * (0.08 + 0.92 * t.size))
-                            .cornerRadius(1)
-                            .gradient(colors: [t.darkColor, t.color, t.color, t.darkColor], angle: 0, stops: [0, 0.15, 0.85, 1])
-                            .offset(x: 1.5, y: 32)
-                    }
-                }
-                    .frame(width: 20, height: 88)
+                CanvasToolPen(tool: t.id, color: t.color, shade: darkenHex(t.color), size: t.size, tipAbove: toolTipAbove(t.id), tip: toolHasTip(t.id), band: toolHasBand(t.id))
                     .offsetY(t.id == data.tool ? 10 : 24)
                     .animation(duration: 0.25, curve: "easeOut")
                     .id("tool-" + t.id)
-                    .accessibility(l10n(t.labelKey), role: "radioButton", value: t.id == data.tool)
+                    .accessibility(toolLabel(t.id), role: "radioButton", value: t.id == data.tool)
                     .onTap { emit("selectTool", t.id) }
                     .onDrag {
                         if t.id == data.tool {
@@ -525,64 +901,30 @@ ZStack(alignment: .topLeading) {
         }
             .justify(.center)
             .frame(width: controlsWidth(), height: toolsHeight())
-            .clip()
-            .mask {
-                Rect()
-                    .fillWidth()
-                    .fillHeight()
-                    .gradient(colors: ["#ffffff", "#ffffff", "#ffffff00"], angle: 90, stops: [0, 0.8, 1])
-            }
             .margin(leading: controlsX(), top: toolsRowY())
             .id("tools-row")
     }
 
     HStack(spacing: 0) {
         ZStack {
-            if data.currentColorIsPreset {
-                Image("canvas:spectrum")
-                    .frame(width: 30, height: 30)
+            if colorIsPreset() {
+                Icon(name: "theme:Icon_EditImageRoundSpectrum", size: 30)
+                    .id("color-spectrum")
             } else {
-                ZStack {
-                    Circle()
-                        .fill(.clear)
-                        .border("#ffffff", 2)
-                        .frame(width: 28, height: 28)
-                    Circle()
-                        .fill(data.currentColor, opacity: data.currentColorAlpha)
-                        .frame(width: 22, height: 22)
-                }
-                    .pixelCenter()
-                    .frame(width: 30, height: 30)
+                CanvasColorWell(color: data.currentColor, alpha: data.currentColorAlpha)
             }
         }
             .pixelCenter()
             .frame(width: 44, height: 44)
             .id("color-picker-btn")
-            .accessibility(l10n("VoiceOver.Common.Color"), role: "button", value: data.currentColorKey != "" ? l10n(data.currentColorKey) : "")
+            .accessibility(l10n("VoiceOver.Common.Color"), role: "button", value: l10n(hueKey(pickerRGBA())))
             .onTap { emit("showColorPicker") }
             .onLongPress { emit("showColorPicker") }
 
         HStack(spacing: max(0, swatchSpacing())) {
             for hex, idx in presetColors key idx {
                 let selected = data.currentColorAlpha >= 1 && hex == data.currentColor
-                let side = swatchSide()
-                ZStack {
-                    if selected {
-                        Circle()
-                            .fill(.clear)
-                            .border("#ffffff", 2)
-                            .frame(width: max(2, side - 2), height: max(2, side - 2))
-                        Circle()
-                            .fill(hex)
-                            .frame(width: max(2, side - 10), height: max(2, side - 10))
-                    } else {
-                        Circle()
-                            .fill(hex)
-                            .frame(width: max(2, side - 6), height: max(2, side - 6))
-                    }
-                }
-                    .pixelCenter()
-                    .frame(width: side, height: side)
+                CanvasPresetSwatch(color: hex, selected: selected, side: swatchSide())
                     .pressScale(1.03)
                     .id("swatch-" + str(idx))
                     .accessibility(l10n("VoiceOver.Common.Color") + " " + hex, role: "radioButton", value: selected)
@@ -594,7 +936,7 @@ ZStack(alignment: .topLeading) {
             .grow()
             .frame(height: 44)
 
-        CanvasGlassIcon(id: "plus", image: "canvas:add", label: l10n("VoiceOver.Common.Add"), size: 44)
+        CanvasGlassIcon(id: "plus", image: "theme:Icon_EditImageAdd:white", label: l10n("VoiceOver.Common.Add"), size: 44)
             .onTap { emit("plus") }
     }
         .pixelCenter()
@@ -604,24 +946,23 @@ ZStack(alignment: .topLeading) {
 
     ZStack {
         HStack(spacing: 0) {
-            CanvasGlassIcon(id: "cancel", image: "canvas:close", label: l10n("VoiceOver.Common.Cancel"))
+            CanvasGlassIcon(id: "cancel", image: "glyph:close", label: l10n("VoiceOver.Common.Cancel"))
                 .onTap { emit("cancel") }
             Spacer()
-            CanvasGlassIcon(id: "done", image: "canvas:check", label: l10n("VoiceOver.Common.Done"), tint: "#3e88f7")
+            CanvasGlassIcon(id: "done", image: "glyph:check", label: l10n("VoiceOver.Common.Done"), kind: "done")
                 .onTap { emit("done") }
         }
             .fillWidth()
             .frame(height: 40)
 
-        HStack(spacing: 0) {
-            ModeOption(id: "mode-drawing", title: l10n("EditImage.CanvasControls.Draw"), selected: data.mode == "drawing", mode: "drawing")
+        CanvasGlassBar {
+            ModeOption(id: "mode-drawing", title: l10n("EditImage.CanvasControls.Draw"), selected: mode() == "drawing", mode: "drawing")
             if data.stickersAvailable {
-                ModeOption(id: "mode-sticker", title: l10n("EditImage.CanvasControls.Sticker"), selected: data.mode == "sticker", mode: "sticker")
+                ModeOption(id: "mode-sticker", title: l10n("EditImage.CanvasControls.Sticker"), selected: mode() == "sticker", mode: "sticker")
             }
-            ModeOption(id: "mode-text", title: l10n("EditImage.CanvasControls.Text"), selected: data.mode == "text", mode: "text")
+            ModeOption(id: "mode-text", title: l10n("EditImage.CanvasControls.Text"), selected: mode() == "text", mode: "text")
         }
             .frame(width: modePillWidth(), height: 40)
-            .glass(radius: 20, appearance: "dark")
             .id("mode-segments")
             .accessibility(role: "radioGroup")
     }
@@ -630,24 +971,174 @@ ZStack(alignment: .topLeading) {
         .id("mode-row")
 
     if data.colorPickerOpen {
-        Rect()
-            .background("#000000", opacity: 0.25)
+        MediaPlate(kind: "dim")
             .fillWidth()
             .fillHeight()
             .id("color-picker-backdrop")
             .accessibility(role: "none")
             .onTap { emit("hideColorPicker") }
-        Media("canvas:colorPicker")
+        let rgba = pickerRGBA()
+        let opaque = rgbHex(rgba)
+        let segment = clamp(data.pickerSegment ?? 0, 0, 2)
+        let cw = pickerContentW()
+        let ch = pickerContentH()
+        CanvasPickerPanel {
+            HitArea(width: pickerW(), height: pickerH())
+                .accessibility(role: "none")
+                .onTap { emit("pickerBackgroundTap") }
+            CanvasImageButton(image: "glyph:pickerClose", width: 32, height: 32, scale: 1.03)
+                .margin(leading: 12, top: 12)
+                .id("picker-close")
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { emit("hideColorPicker") }
+            Label(l10n("EditImage.CanvasColorPicker.Title"), role: "heading", tone: "onColor")
+                .lineLimit(1)
+                .textAlign(.center)
+                .frame(width: pickerW(), height: 32)
+                .margin(top: 12)
+                .id("picker-title")
+                .accessibility(role: "staticText")
+            ImageButton(image: "theme:Icon_EditImageEyedropper:white", width: 32, height: 32, scale: 1.03)
+                .margin(leading: pickerW() - 44, top: 12)
+                .id("picker-eyedropper")
+                .accessibility(l10n("EditImage.CanvasColorPicker.PickFromImage"), role: "button")
+                .onTap { emit("openEyedropper") }
+
+            CanvasPickerSegments(titles: [l10n("EditImage.CanvasColorPicker.Grid"), l10n("EditImage.CanvasColorPicker.Spectrum"), l10n("EditImage.CanvasColorPicker.Sliders")], selected: segment, width: pickerSegmentW())
+                .frame(width: cw, height: 32)
+                .margin(leading: 10, top: 56)
+
+            if segment == 0 {
+                CanvasColorGrid(cells: map(pickerPalette, (hex, i) => ["hex": hex, "label": gridLabel(i), "selected": hex == opaque]), columns: 12, rows: 10, width: cw, height: ch)
+                    .margin(leading: 10, top: 100)
+                    .id("picker-grid")
+                    .onPress { if pressed { emit("pickGrid", gridIndex(x, y, cw, ch)) } }
+                    .onDrag { if !ended { emit("pickGrid", gridIndex(x + dx, y + dy, cw, ch)) } }
+                    .dragThreshold(0)
+                let selectedIndex = indexOf(pickerPalette, opaque)
+                if selectedIndex >= 0 {
+                    let row = floor(selectedIndex / 12)
+                    let column = selectedIndex - row * 12
+                    CanvasCellMark(onLight: 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2] > 0.5)
+                        .frame(width: cw / 12 + 0.5, height: ch / 10 + 0.5)
+                        .margin(leading: 10 + column * cw / 12, top: 100 + row * ch / 10)
+                        .id("picker-cell-selection")
+                        .accessibility(role: "none")
+                }
+            } else if segment == 1 {
+                let knob = pickerSpectrumKnob()
+                ZStack(alignment: .topLeading) {
+                    CanvasSpectrum(width: cw, height: ch, radius: 10)
+                        .accessibility(role: "none")
+                    HitArea(width: cw, height: ch / 2)
+                        .id("picker-hue")
+                        .accessibility(l10n("VoiceOver.ImageEditor.Hue"), role: "slider", value: l10n(hueKey(rgba)))
+                        .accessibilityAdjustable(increment: { emit("adjustSpectrum", 1 / 24, 0) }, decrement: { emit("adjustSpectrum", -1 / 24, 0) })
+                    HitArea(width: cw, height: ch / 2)
+                        .margin(top: ch / 2)
+                        .id("picker-shade")
+                        .accessibility(l10n("VoiceOver.ImageEditor.Shade"), role: "slider", value: percentText(1 - knob[1]))
+                        .accessibilityAdjustable(increment: { emit("adjustSpectrum", 0, -0.05) }, decrement: { emit("adjustSpectrum", 0, 0.05) })
+                    CanvasSpectrumKnob(color: "#" + opaque)
+                        .margin(leading: knob[0] * cw - 14, top: knob[1] * ch - 14)
+                }
+                    .frame(width: cw, height: ch)
+                    .margin(leading: 10, top: 100)
+                    .id("picker-spectrum")
+                    .onPress { if pressed { emit("pickSpectrum", x / cw, y / ch) } }
+                    .onDrag { emit("pickSpectrum", (x + dx) / cw, (y + dy) / ch) }
+                    .dragThreshold(0)
+            } else {
+                let sw = cw - 8
+                ZStack(alignment: .topLeading) {
+                    for name, i in ["Red", "Green", "Blue"] key i {
+                        let low = [i == 0 ? 0 : rgba[0], i == 1 ? 0 : rgba[1], i == 2 ? 0 : rgba[2]]
+                        let high = [i == 0 ? 1 : rgba[0], i == 1 ? 1 : rgba[1], i == 2 ? 1 : rgba[2]]
+                        PickerCaption(text: l10n("EditImage.CanvasColorPicker." + name))
+                            .margin(top: i * 56)
+                        PickerGradientSlider(id: "picker-channel-" + str(i), colors: ["#" + rgbHex(low), "#" + rgbHex(high)], value: rgba[i], width: sw - 56, label: l10n("VoiceOver.Color." + name), valueText: channelText(rgba[i]), channel: i)
+                            .margin(top: i * 56 + 16)
+                        Label(channelText(rgba[i]), role: "headline", tone: "onColor")
+                            .textAlign(.trailing)
+                            .lineLimit(1)
+                            .frame(width: 60, height: 30)
+                            .margin(leading: sw - 60, top: i * 56 + 16)
+                            .accessibility(role: "none")
+                    }
+                    PickerCaption(text: l10n("EditImage.CanvasColorPicker.HexColor"))
+                        .margin(top: 174)
+                    CanvasHexField(text: $pickerHex)
+                        .frame(width: 110, height: 26)
+                        .margin(leading: sw - 110, top: 168)
+                        .id("picker-hex")
+                        .accessibility(l10n("VoiceOver.ImageEditor.HexColor"))
+                        .onTap { emit("pickerHexEntered") }
+                }
+                    .frame(width: sw, height: ch - 16)
+                    .margin(leading: 14, top: 108)
+                    .id("picker-sliders")
+            }
+
+            VStack(spacing: 6, alignment: .leading) {
+                PickerCaption(text: l10n("EditImage.CanvasColorPicker.Opacity"))
+                HStack(spacing: 0) {
+                    PickerGradientSlider(id: "picker-opacity", colors: ["#" + opaque + "00", "#" + opaque + "FF"], value: rgba[3], width: pickerW() - 76, label: l10n("VoiceOver.ImageEditor.Opacity"), valueText: percentText(rgba[3]), channel: 3, checker: true)
+                    Spacer()
+                    Label(percentText(rgba[3]), role: "headline", tone: "onColor")
+                        .lineLimit(1)
+                        .accessibility(role: "none")
+                }
+                    .frame(width: cw, height: 30)
+                HStack(spacing: 0, alignment: .top) {
+                    CanvasColorPreview(color: "#" + opaque, alpha: rgba[3])
+                        .id("picker-preview")
+                        .accessibility(role: "none")
+                    ZStack(alignment: .topLeading) {
+                        for hex, i in pickerFixed key i {
+                            CanvasFixedSwatch(fill: "#" + hex)
+                                .pressScale(1.03)
+                                .margin(leading: floor(16 + pickerSwatchStep() * i + (pickerSwatchStep() - 32) / 2), top: 16)
+                                .id("picker-fixed-" + str(i))
+                                .accessibility(l10n("VoiceOver.Common.Color") + " #" + hex, role: "button", value: "#" + hex)
+                                .onTap { emit("pickFixed", hex) }
+                        }
+                    }
+                        .frame(width: cw - 64, height: 64)
+                }
+                    .margin(top: 12)
+            }
+                .margin(leading: 10, top: 100 + ch + 16)
+        }
             .frame(width: pickerW(), height: pickerH())
             .margin(leading: pickerX(), top: pickerY())
+            .aboveNatives()
+            .transition("springGrow@0.9/0.3|")
             .id("color-picker")
+            .accessibility(role: "group")
     }
 
     if data.eyedropperOpen {
-        Media("canvas:eyedropper")
+        ZStack {}
             .frame(width: canvasW(), height: canvasH())
             .margin(leading: canvasLeft(), top: canvasTop())
+            .cursor("crosshair")
+            .onHover { ui.publish(["hoverEyedropper", hovering, x, y]) }
+            .onPress { if !pressed { ui.publish(["pickEyedropper", x, y]) } }
+            .aboveNatives()
             .id("eyedropper")
+            .accessibility(role: "none")
+        if data.eyedropper != nil {
+            let e = data.eyedropper
+            ZStack(alignment: .topLeading) {
+                CanvasLoupe(image: e.image, imageWidth: e.w, imageHeight: e.h, cellX: e.cellX, cellY: e.cellY, color: e.color)
+                    .offset(x: e.x - 74, y: e.y - 74)
+            }
+                .frame(width: canvasW(), height: canvasH())
+                .clip()
+                .margin(leading: canvasLeft(), top: canvasTop())
+                .id("eyedropper-loupe")
+                .accessibility(role: "none")
+        }
     }
 }
     .fillWidth()

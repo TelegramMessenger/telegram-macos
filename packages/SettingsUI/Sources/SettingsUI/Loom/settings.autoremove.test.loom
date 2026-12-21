@@ -1,0 +1,39 @@
+test "global message expiry preserves selection and applies when returning" {
+    set(current: ["seconds": 86400])
+    handle("customPicked", args: ["172800"])
+    expect(timeout() == 172800)
+    handle("open", args: ["0"])
+    expect(timeout() == 0)
+    handle("back")
+    expectCall("globalAutoremove.commit", args: [0])
+    expectCall("navigate.back", count: 1)
+}
+
+test "enabling from off asks for confirmation with the formatted duration before selecting" {
+    set(current: ["seconds": 0])
+    handle("open", args: ["172800"])
+    expect(selectedSeconds == nil)
+    expectCall("ui.confirm", args: ["confirmSelect", "Self-Destruct Timer", "Are you sure you want all messages in your new private chats and in new groups you create to be automatically deleted for everyone  2 days after they are sent?", "Enable Auto-Deletion"])
+    handle("confirmSelect")
+    expect(timeout() == 172800)
+}
+
+test "enabling from nil asks for confirmation and picking off skips confirmation" {
+    set(current: ["seconds": nil])
+    handle("open", args: ["0"])
+    expectCall("ui.confirm", count: 0)
+    expect(timeout() == 0)
+    handle("customPicked", args: ["604800"])
+    expectCall("ui.confirm", count: 1)
+    handle("confirmSelect")
+    expect(timeout() == 604800)
+}
+
+test "swiping back saves the local choice once despite a concurrent refresh" {
+    set(current: ["seconds": 86400])
+    handle("open", args: ["604800"])
+    set(current: ["seconds": 172800])
+    handle("removed")
+    handle("removed")
+    expectCall("globalAutoremove.commit", args: [604800], count: 1)
+}

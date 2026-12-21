@@ -1,0 +1,184 @@
+import AppKit
+import PlatformServices
+
+extension NSImage: PlatformApplicationIcon {
+    public func bitmap(pixelSize: CGSize) -> CGImage? {
+        var rect = CGRect(origin: .zero, size: pixelSize)
+        return cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    }
+}
+
+public extension PlatformApplicationIcon {
+    var nativeImage: NSImage? {
+        if let image = self as? NSImage { return image }
+        return bitmap(pixelSize: size).map { NSImage(cgImage: $0, size: size) }
+    }
+}
+
+public extension PlatformApplication {
+    var nativeMainMenu: NSMenu? {
+        get { (self as? MacApplication)?.application?.mainMenu }
+        set { (self as? MacApplication)?.application?.mainMenu = newValue }
+    }
+
+    var nativeServicesMenu: NSMenu? {
+        get { (self as? MacApplication)?.application?.servicesMenu }
+        set { (self as? MacApplication)?.application?.servicesMenu = newValue }
+    }
+
+    var nativeAppearance: NSAppearance {
+        if #available(macOS 10.14, *), let appearance = (self as? MacApplication)?.application?.effectiveAppearance {
+            return appearance
+        }
+        return NSAppearance.current
+    }
+}
+
+final class MacApplication: PlatformApplication, PlatformInput {
+    fileprivate var application: NSApplication? {
+        return NSApp
+    }
+
+    var isRightToLeft: Bool { application?.userInterfaceLayoutDirection == .rightToLeft }
+    var delegate: AnyObject? {
+        get { application?.delegate }
+        set { NSApplication.shared.delegate = newValue as? NSApplicationDelegate }
+    }
+
+    func runModal(for window: AnyObject) -> Int {
+        guard let window = window as? NSWindow, let application else { return -1 }
+        return application.runModal(for: window).rawValue
+    }
+
+    func stopModal(code: Int?) {
+        if let code {
+            application?.stopModal(withCode: .init(rawValue: code))
+        } else {
+            application?.stopModal()
+        }
+    }
+
+    func abortModal() {
+        application?.abortModal()
+    }
+
+    func sendAction(named name: String, from sender: AnyObject?) -> Bool {
+        application?.sendAction(NSSelectorFromString(name), to: nil, from: sender) ?? false
+    }
+
+    var isVisible: Bool { application?.occlusionState.contains(.visible) == true }
+    var isRunning: Bool { application?.isRunning == true }
+    var icon: PlatformApplicationIcon? {
+        get { application?.applicationIconImage }
+        set { NSApplication.shared.applicationIconImage = newValue?.nativeImage }
+    }
+
+    func setActivationPolicy(_ policy: PlatformActivationPolicy) {
+        switch policy {
+        case .regular: NSApplication.shared.setActivationPolicy(.regular)
+        case .accessory: NSApplication.shared.setActivationPolicy(.accessory)
+        case .prohibited: NSApplication.shared.setActivationPolicy(.prohibited)
+        }
+    }
+
+    func run() {
+        NSApplication.shared.run()
+    }
+
+    var isActive: Bool {
+        return application?.isActive ?? false
+    }
+
+    var isHidden: Bool {
+        return application?.isHidden ?? false
+    }
+
+    func activate(ignoringOtherApps: Bool) {
+        application?.activate(ignoringOtherApps: ignoringOtherApps)
+    }
+
+    func activateCooperatively() {
+        if #available(macOS 14.0, *) {
+            application?.activate()
+        } else {
+            NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
+        }
+    }
+
+    func hide() {
+        application?.hide(nil)
+    }
+
+    func terminate() {
+        application?.terminate(nil)
+    }
+
+    var dockBadgeLabel: String? {
+        get { return application?.dockTile.badgeLabel }
+        set { application?.dockTile.badgeLabel = newValue }
+    }
+
+    func requestUserAttention(_ request: PlatformAttentionRequest) -> Int {
+        switch request {
+        case .informational:
+            return application?.requestUserAttention(.informationalRequest) ?? 0
+        case .critical:
+            return application?.requestUserAttention(.criticalRequest) ?? 0
+        }
+    }
+
+    var effectiveAppearance: PlatformAppearance {
+        guard #available(macOS 10.14, *), let application = application else {
+            return .light
+        }
+        return application.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+    }
+
+    func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
+        switch event {
+        case .didBecomeActive: return NSApplication.didBecomeActiveNotification
+        case .didResignActive: return NSApplication.didResignActiveNotification
+        case .didHide: return NSApplication.didHideNotification
+        case .didUnhide: return NSApplication.didUnhideNotification
+        case .willTerminate: return NSApplication.willTerminateNotification
+        case .willResignActive: return NSApplication.willResignActiveNotification
+        case .didChangeScreenParameters: return NSApplication.didChangeScreenParametersNotification
+        case .didChangeOcclusionState: return NSApplication.didChangeOcclusionStateNotification
+        case .didFinishLaunching: return NSApplication.didFinishLaunchingNotification
+        }
+    }
+
+    func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation {
+        AppearanceObservation(handler)
+    }
+
+    var mouseLocation: CGPoint {
+        return NSEvent.mouseLocation
+    }
+
+    var pressedMouseButtons: Int {
+        return NSEvent.pressedMouseButtons
+    }
+}
+
+final class AppearanceObservation: NSObject, PlatformObservation {
+    private var observation: NSKeyValueObservation?
+
+    init(_ handler: @escaping () -> Void) {
+        super.init()
+        if #available(macOS 10.14, *) {
+            observation = NSApp?.observe(\.effectiveAppearance, options: [.new], changeHandler: { _, _ in
+                DispatchQueue.main.async(execute: handler)
+            })
+        }
+    }
+
+    func cancel() {
+        observation?.invalidate()
+        observation = nil
+    }
+
+    deinit {
+        cancel()
+    }
+}

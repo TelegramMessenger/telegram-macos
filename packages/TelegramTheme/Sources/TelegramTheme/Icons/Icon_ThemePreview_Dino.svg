@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 48 48">
+<defs><clipPath id="disc"><circle cx="24" cy="24" r="24"/></clipPath></defs>
+<circle cx="24" cy="24" r="24" fill="#FFD43B"/>
+<g clip-path="url(#disc)">
+<path fill="#22A447" d="M17 13.5L19.5 7.5L23.5 12Z M24 11.5L28 6L30.5 12Z M31 12.5L36 8.5L36.5 15Z"/>
+<path fill="#2FC15A" d="M2 50C2 34 7 19 22 14C33 10.5 44.5 15.5 46.5 26C47.7 32.5 44 38.5 37.5 39.5L31 40.3C31.2 44 32.2 47.4 34 50Z"/>
+<path fill="#2FC15A" d="M31 41.5C34.5 41 36.5 43 36 46L32 46.5Z"/>
+<circle cx="16.5" cy="24.5" r="4.6" fill="#FFFFFF"/>
+<circle cx="17.4" cy="25.1" r="2.9" fill="#1B1B1F"/>
+<circle cx="18.4" cy="24" r="1" fill="#FFFFFF"/>
+<ellipse cx="19" cy="33" rx="3.2" ry="2.2" fill="#FF8FA0" fill-opacity="0.55"/>
+<path fill="none" stroke="#17803A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M28.5 32.5L31 29.8L33.5 32.5L36 29.8L38.5 32.5L41 29.8L43 32"/>
+<path fill="none" stroke="#17803A" stroke-width="1.5" stroke-linecap="round" d="M35 21.5L37.5 20.5M41 21.5L43.5 20.5"/>
+</g>
+</svg>

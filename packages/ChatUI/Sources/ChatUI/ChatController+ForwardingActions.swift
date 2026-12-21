@@ -1,7 +1,4 @@
-import TGUIKit
-import Postbox
-import MessageUtils
-import AppAnalytics
+import ChatModeTypes
 
 extension ChatController {
     func installForwardingActions() {
@@ -12,7 +9,7 @@ extension ChatController {
             self.chatInteraction.forwardMessagesObserved(messages, analyticsContext: self.chatInteraction.captureAnalyticsContext())
         }
 
-        let presentForwardingPicker: ([Message], AnalyticsContext, AnalyticsFlows.ChatForwardPicker.EntryPoint?, AnalyticsForwardPickerJourney?) -> Void = { [weak self] messages, analyticsContext, entry, journey in
+        chatInteraction.presentForwardingPicker = { [weak self] messages, analyticsContext, entry, journey in
             guard let strongSelf = self else {
                 journey?.discard()
                 return
@@ -24,28 +21,15 @@ extension ChatController {
             }
             if let customChatContents = strongSelf.chatInteraction.mode.customChatContents, customChatContents.canForwardMessages {
                 journey?.discard()
-                if let object = customChatContents.forwardObject(messages.map { $0.id }), let modal = ChatUIHooks.shared.makeShareModal?(object) {
-                    strongSelf.chatInteraction.update({ $0.withoutSelectionState() })
-                    showModal(with: modal, for: context.window)
+                if let object = customChatContents.forwardObject(messages.map { $0.id }) {
+                    ChatUIHooks.shared.showShare(context, object) {
+                        strongSelf.chatInteraction.update({ $0.withoutSelectionState() })
+                    }
                 }
                 return
             }
             let messages = messages.map(messageForForwarding)
-            if let modal = ChatUIHooks.shared.makeForwardMessagesShareModalObserved(context, messages, strongSelf.chatInteraction.getMessages, analyticsContext: analyticsContext, entry: entry, journey: journey) {
-                showModal(with: modal, for: context.window)
-            }
-        }
-
-        chatInteraction.forwardMessagesWithContext = { messages, origin in
-            presentForwardingPicker(messages, origin, nil, nil)
-        }
-
-        chatInteraction.forwardMessagesWithSource = { messages, origin, entry in
-            presentForwardingPicker(messages, origin, entry, nil)
-        }
-
-        chatInteraction.forwardMessagesWithJourney = { messages, origin, entry, journey in
-            presentForwardingPicker(messages, origin, entry, journey)
+            ChatUIHooks.shared.showForwardPicker(context, messages, strongSelf.chatInteraction.getMessages, analyticsContext: analyticsContext, entry: entry, journey: journey)
         }
     }
 }

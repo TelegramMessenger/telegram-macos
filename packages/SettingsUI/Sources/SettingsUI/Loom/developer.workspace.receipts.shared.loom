@@ -1,0 +1,20 @@
+func pathParts(path) = filter(split(path, "/") ?? [], part => part != "")
+
+func fileBaseName(path) = last(pathParts(path)) ?? (startsWith(path, "/") ? "/" : "")
+
+func changedFileNames(paths) = join(map(paths ?? [], path => fileBaseName(path)), ", ")
+
+func feedbackMessage(outcome, value, failure) = outcome == "save"
+    ? (failure == nil ? l10n("LoomDeveloper.SavedFile", value) : l10n("LoomDeveloper.SaveFailed", value, failure))
+    : outcome == "undo" ? l10n("LoomDeveloper.ToastUndone", value)
+    : outcome == "redo" ? l10n("LoomDeveloper.ToastRedone", value)
+    : outcome == "assistantFiles" ? l10n("LoomDeveloper.UndoAssistant", changedFileNames(value))
+    : outcome == "assistantScreen" ? l10n("LoomDeveloper.UndoAssistant", value + ".loom")
+    : outcome == "deletedFile" ? l10n("LoomDeveloper.ToastDeleted", fileBaseName(value))
+    : outcome == "deletedProject" ? l10n("LoomDeveloper.ToastDeleted", value.name ?? fileBaseName(value.key))
+    : l10n(["setupAdded": "LoomDeveloper.ToolSetupClaudeAdded", "setupAlreadyAdded": "LoomDeveloper.ToolSetupClaudeAlready",
+           "setupMissing": "LoomDeveloper.ToolSetupClaudeMissing", "setupFailed": "LoomDeveloper.ToolSetupClaudeFailed"][outcome] ?? "")
+
+func saveMessage(save) = feedbackMessage("save", save.file, save.failure)
+
+func noticeText(notice, value) = notice == "appAccess" ? l10n("LoomDeveloper.AppNotice") : notice == "changes" ? l10n("LoomDeveloper.EditedCopyChanges", value) : ""

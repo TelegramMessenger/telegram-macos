@@ -6,7 +6,7 @@ let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
-    ("FilePanelHooks", "../FilePanelHooks"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramTheme", "../TelegramTheme"),
     ("LottiePlayer", "../LottiePlayer"),
@@ -22,7 +22,7 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -30,13 +30,13 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/QrStudioUI",
             exclude: ["Loom"], resources: [.copy("Resources/QrStudioNoGifts.tgs")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "QrStudioUITests", dependencies: [
             "QrStudioUI",
-            .product(name: "rnoise", package: "rnoise"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),

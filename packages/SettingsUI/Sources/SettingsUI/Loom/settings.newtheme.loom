@@ -1,22 +1,244 @@
 title "NewTheme.Title"
 meta presentation = "modal"
 meta button = "NewTheme.Create"
+meta buttonState = "button"
 meta closeButton = true
 meta headerContentInset = 56
 meta returnKey = "primary"
 meta analytics = "settings.appearance.theme_creation"
 
-import newTheme
+import app
+import themes
+import time
 import ui
 
 state name = ""
 state initialized = false
 state invalid = false
-state submittedName = ""
-state attempt = 0
-state suggestedName = nil from newTheme.suggestedName()
-state creation = "idle" from newTheme.create(submittedName, attempt)
-state closeReady = false from ui.after(creation == "created" ? 0.2 : 0)
+state creating = false
+state created = false
+state button = ["loading": false]
+state appearance = nil from app.theme()
+state suggestedName = nil
+state closeReady = false from ui.after(created ? 0.2 : 0)
+
+let themeColorCatalog = [
+    ["8e0000", "Berry"],
+    ["dec196", "Brandy"],
+    ["800b47", "Cherry"],
+    ["ff7f50", "Coral"],
+    ["db5079", "Cranberry"],
+    ["dc143c", "Crimson"],
+    ["e0b0ff", "Mauve"],
+    ["ffc0cb", "Pink"],
+    ["ff0000", "Red"],
+    ["ff007f", "Rose"],
+    ["80461b", "Russet"],
+    ["ff2400", "Scarlet"],
+    ["f1f1f1", "Seashell"],
+    ["ff3399", "Strawberry"],
+    ["ffbf00", "Amber"],
+    ["eb9373", "Apricot"],
+    ["fbe7b2", "Banana"],
+    ["a1c50a", "Citrus"],
+    ["b06500", "Ginger"],
+    ["ffd700", "Gold"],
+    ["fde910", "Lemon"],
+    ["ffa500", "Orange"],
+    ["ffe5b4", "Peach"],
+    ["ff6b53", "Persimmon"],
+    ["e4d422", "Sunflower"],
+    ["f28500", "Tangerine"],
+    ["ffc87c", "Topaz"],
+    ["ffff00", "Yellow"],
+    ["384910", "Clover"],
+    ["83aa5d", "Cucumber"],
+    ["50c878", "Emerald"],
+    ["b5b35c", "Olive"],
+    ["00ff00", "Green"],
+    ["00a86b", "Jade"],
+    ["29ab87", "Jungle"],
+    ["bfff00", "Lime"],
+    ["0bda51", "Malachite"],
+    ["98ff98", "Mint"],
+    ["addfad", "Moss"],
+    ["315ba1", "Azure"],
+    ["0000ff", "Blue"],
+    ["0047ab", "Cobalt"],
+    ["4f69c6", "Indigo"],
+    ["017987", "Lagoon"],
+    ["71d9e2", "Aquamarine"],
+    ["120a8f", "Ultramarine"],
+    ["000080", "Navy"],
+    ["2f519e", "Sapphire"],
+    ["76d7ea", "Sky"],
+    ["008080", "Teal"],
+    ["40e0d0", "Turquoise"],
+    ["9966cc", "Amethyst"],
+    ["4d0135", "Blackberry"],
+    ["614051", "Eggplant"],
+    ["c8a2c8", "Lilac"],
+    ["b57edc", "Lavender"],
+    ["ccccff", "Periwinkle"],
+    ["843179", "Plum"],
+    ["660099", "Purple"],
+    ["d8bfd8", "Thistle"],
+    ["da70d6", "Orchid"],
+    ["240a40", "Violet"],
+    ["3f2109", "Bronze"],
+    ["370202", "Chocolate"],
+    ["7b3f00", "Cinnamon"],
+    ["301f1e", "Cocoa"],
+    ["706555", "Coffee"],
+    ["796989", "Rum"],
+    ["4e0606", "Mahogany"],
+    ["782d19", "Mocha"],
+    ["c2b280", "Sand"],
+    ["882d17", "Sienna"],
+    ["780109", "Maple"],
+    ["f0e68c", "Khaki"],
+    ["b87333", "Copper"],
+    ["b94e48", "Chestnut"],
+    ["eed9c4", "Almond"],
+    ["fffdd0", "Cream"],
+    ["b9f2ff", "Diamond"],
+    ["a98307", "Honey"],
+    ["fffff0", "Ivory"],
+    ["eae0c8", "Pearl"],
+    ["eff2f3", "Porcelain"],
+    ["d1bea8", "Vanilla"],
+    ["ffffff", "White"],
+    ["808080", "Gray"],
+    ["000000", "Black"],
+    ["e8f1d4", "Chrome"],
+    ["36454f", "Charcoal"],
+    ["0c0b1d", "Ebony"],
+    ["c0c0c0", "Silver"],
+    ["f5f5f5", "Smoke"],
+    ["262335", "Steel"],
+    ["4fa83d", "Apple"],
+    ["80b3c4", "Glacier"],
+    ["febaad", "Melon"],
+    ["c54b8c", "Mulberry"],
+    ["a9c6c2", "Opal"],
+    ["54a5f8", "Blue"],
+]
+
+let themeAdjectives = [
+    "Ancient",
+    "Antique",
+    "Autumn",
+    "Baby",
+    "Barely",
+    "Baroque",
+    "Blazing",
+    "Blushing",
+    "Bohemian",
+    "Bubbly",
+    "Burning",
+    "Buttered",
+    "Classic",
+    "Clear",
+    "Cool",
+    "Cosmic",
+    "Cotton",
+    "Cozy",
+    "Crystal",
+    "Dark",
+    "Daring",
+    "Darling",
+    "Dawn",
+    "Dazzling",
+    "Deep",
+    "Deepest",
+    "Delicate",
+    "Delightful",
+    "Divine",
+    "Double",
+    "Downtown",
+    "Dreamy",
+    "Dusky",
+    "Dusty",
+    "Electric",
+    "Enchanted",
+    "Endless",
+    "Evening",
+    "Fantastic",
+    "Flirty",
+    "Forever",
+    "Frigid",
+    "Frosty",
+    "Frozen",
+    "Gentle",
+    "Heavenly",
+    "Hyper",
+    "Icy",
+    "Infinite",
+    "Innocent",
+    "Instant",
+    "Luscious",
+    "Lunar",
+    "Lustrous",
+    "Magic",
+    "Majestic",
+    "Mambo",
+    "Midnight",
+    "Millenium",
+    "Morning",
+    "Mystic",
+    "Natural",
+    "Neon",
+    "Night",
+    "Opaque",
+    "Paradise",
+    "Perfect",
+    "Perky",
+    "Polished",
+    "Powerful",
+    "Rich",
+    "Royal",
+    "Sheer",
+    "Simply",
+    "Sizzling",
+    "Solar",
+    "Sparkling",
+    "Splendid",
+    "Spicy",
+    "Spring",
+    "Stellar",
+    "Sugared",
+    "Summer",
+    "Sunny",
+    "Super",
+    "Sweet",
+    "Tender",
+    "Tenacious",
+    "Tidal",
+    "Toasted",
+    "Totally",
+    "Tranquil",
+    "Tropical",
+    "True",
+    "Twilight",
+    "Twinkling",
+    "Ultimate",
+    "Ultra",
+    "Velvety",
+    "Vibrant",
+    "Vintage",
+    "Virtual",
+    "Warm",
+    "Warmest",
+    "Whipped",
+    "Wild",
+    "Winsome"
+]
+
+let hexDigits = "0123456789abcdef"
+
+func hexByte(hex, offset) = indexOf(hexDigits, substring(hex, offset, offset + 1)) * 16 + indexOf(hexDigits, substring(hex, offset + 1, offset + 2))
+
+func catalogColors() = map(themeColorCatalog, entry => ["name": entry[1], "r": hexByte(entry[0], 0), "g": hexByte(entry[0], 2), "b": hexByte(entry[0], 4)])
 
 func colorDistance(accent, candidate) {
     let redMean = floor((accent.r + candidate.r) / 2)
@@ -29,46 +251,53 @@ func colorDistance(accent, candidate) {
 }
 
 func themeName(input) {
-    let nearest = minBy(input.colors, candidate => colorDistance(input.accent, candidate))
-    return nearest == nil ? "" : input.adjective + " " + nearest.name
+    let candidates = input.colors ?? catalogColors()
+    let nearest = minBy(candidates, candidate => colorDistance(input.accent, candidate))
+    let adjective = input.adjectiveSeed == nil ? input.adjective : themeAdjectives[input.adjectiveSeed % count(themeAdjectives)]
+    return nearest == nil ? "" : adjective + " " + nearest.name
 }
 
 on input(id, value) { invalid = false }
 on submit(id) { emit("primary") }
 
 on primary() {
-    if submittedName == "" {
+    if !creating {
         if isEmpty(trim(name)) {
             invalid = true
             ui.shake("name")
         } else {
-            creation = "creating"
-            submittedName = name
-            attempt += 1
+            let submitted = name
+            creating = true
+            button = ["loading": true]
+            try {
+                await themes.create(submitted)
+                app.exportTheme(submitted)
+                created = true
+            } catch err {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                creating = false
+                button = ["loading": false]
+            }
         }
     }
 }
 
+func accentRecord(hex) = ["r": hexByte(lower(hex), 1), "g": hexByte(lower(hex), 3), "b": hexByte(lower(hex), 5)]
+
 on change(slot) {
-    if slot == "suggestedName" && !initialized {
+    if slot == "appearance" && appearance != nil && suggestedName == nil && count(appearance.accent) == 7 {
+        suggestedName = ["adjectiveSeed": floor(time.media() * 1000), "accent": accentRecord(appearance.accent)]
+    }
+    if (slot == "suggestedName" || slot == "appearance") && suggestedName != nil && !initialized {
         name = themeName(suggestedName)
         initialized = true
     }
-    if slot == "creation" {
-        if creation == "created" {
-            newTheme.export(submittedName)
-        }
-        if creation == "failed" || creation == "cancelled" {
-            submittedName = ""
-            if creation == "failed" { ui.info(l10n("UnknownError")) }
-        }
-    }
-    if slot == "closeReady" && closeReady && creation == "created" { ui.done() }
+    if slot == "closeReady" && closeReady && created { ui.done() }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card { InputRow(text: $name, id: "name", placeholder: l10n("NewTheme.Placeholder"), limit: 100, counter: true) }
-    if invalid { InputError(text: l10n("NewTheme.EmptyTextError")).padding(bottom: 1) }
-    Footer(text: l10n("NewTheme.Desc"))
+FormPage(sections: [["id": "name", "footer": l10n("NewTheme.Desc")]]) {
+    slot section(s) {
+        Card { InputRow(text: $name, id: "name", placeholder: l10n("NewTheme.Placeholder"), limit: 100, counter: true) }
+        if invalid { InputError(text: l10n("NewTheme.EmptyTextError")).padding(bottom: 1) }
+    }
 }

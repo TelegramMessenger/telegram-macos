@@ -24,92 +24,54 @@ final class FormCapabilityTests: XCTestCase {
         XCTAssertEqual(f.function("format.dateTime")?.access, .public)
     }
 
-    func testMenuItemsReplyWithTheirIdOrIndex() {
+    func testMenuItemParsingCoversFieldsSlidersSubmenusAndEvents() throws {
+        let spans: Value = .list([.record(["text": .string("🎉"), "emoji": .string("42")]), .record(["text": .string(" Work")])])
+        let emojiId = Value.int(9_007_199_254_740_993)
         let items = LoomMenuItem.parse(.list([
             .string("Every hour"),
-            .record(["title": .string("Every day"), "id": .int(1440)]),
+            .record(["title": .string("Remove"), "id": .string("remove"), "destructive": .bool(true), "icon": .string("menu_delete"), "checked": .bool(true), "picks": .bool(false), "iconSpace": .bool(true)]),
             .record(["separator": .bool(true)]),
-            .record(["title": .string("Remove"), "id": .string("remove"), "destructive": .bool(true), "icon": .string("menu_delete")]),
-            .record(["title": .string("Plain"), "id": .null]),
-        ]))
-        XCTAssertEqual(items.map { $0.title }, ["Every hour", "Every day", "", "Remove", "Plain"])
-        XCTAssertEqual(items.map { $0.reply }, [.int(0), .int(1440), .int(2), .string("remove"), .int(4)])
-        XCTAssertEqual(items.map { $0.separator }, [false, false, true, false, false])
-        XCTAssertEqual(items.map { $0.destructive }, [false, false, false, true, false])
-        XCTAssertEqual(items.map { $0.icon }, [nil, nil, nil, "menu_delete", nil])
-        XCTAssertEqual(LoomMenuItem.parse(.string("x")), [])
-    }
-
-    func testMenuItemsCarryPeerRows() {
-        let items = LoomMenuItem.parse(.list([
-            .record(["title": .string("Send as..."), "enabled": .bool(false)]),
-            .record(["title": .string("Lab News"), "id": .int(1), "avatar": .string("peer:42"), "status": .string("1,250 subscribers"), "ring": .bool(true)]),
-            .record(["title": .string("Lab Group"), "id": .int(2), "avatar": .string("peer:43"), "status": .string("group"), "lock": .bool(true)]),
-        ]))
-        XCTAssertEqual(items.map { $0.avatar }, ["", "peer:42", "peer:43"])
-        XCTAssertEqual(items.map { $0.status }, ["", "1,250 subscribers", "group"])
-        XCTAssertEqual(items.map { $0.ring }, [false, true, false])
-        XCTAssertEqual(items.map { $0.lock }, [false, false, true])
-        XCTAssertEqual(items.map { $0.reply }, [.int(0), .int(1), .int(2)])
-    }
-
-    func testMenuItemsCarryAccountRows() {
-        let items = LoomMenuItem.parse(.list([
+            .record(["title": .string("Lab News"), "id": .int(1), "avatar": .string("peer:42"), "status": .string("1,250 subscribers"), "ring": .bool(true), "lock": .bool(true)]),
             .record(["title": .string("Work"), "id": .int(0), "image": .string("mainMenuAccount:1"), "badge": .string("12"), "badgeSpace": .bool(true)]),
-            .record(["title": .string("Quiet"), "id": .int(1), "image": .string("mainMenuAccount:2"), "badge": .string(""), "badgeSpace": .bool(true)]),
-            .record(["title": .string("Lock Telegram"), "id": .int(2), "icon": .string("menu_lock")]),
+            .record(["title": .string("Mute"), "icon": .string("menu_mute"), "items": .list([.record(["title": .string("1h"), "id": .int(3600)]), .record(["separator": .bool(true)]), .record(["title": .string("Forever"), "id": .string("forever")])])]),
+            .record(["spans": spans, "id": .int(1), "enabled": .bool(false), "hover": .bool(true), "key": .string("⌘R"), "wrap": .int(240)]),
+            .record(["title": .string("Bad"), "spans": .string("x"), "wrap": .int(-5), "enabled": .null, "picks": .null]),
+            .record(["id": .string("style"), "emoji": emojiId, "checked": .bool(true)]),
         ]))
-        XCTAssertEqual(items.map { $0.image }, ["mainMenuAccount:1", "mainMenuAccount:2", ""])
-        XCTAssertEqual(items.map { $0.badge }, ["12", "", ""])
-        XCTAssertEqual(items.map { $0.badgeSpace }, [true, true, false])
-        XCTAssertEqual(items.map { $0.icon }, [nil, nil, "menu_lock"])
-    }
+        XCTAssertEqual(LoomMenuItem.parse(.string("x")), [])
+        XCTAssertEqual(items[0].reply, .int(0))
+        XCTAssertTrue((items[1].reply, items[1].destructive, items[1].icon, items[1].checked, items[1].picks, items[1].iconSpace) == (.string("remove"), true, "menu_delete", true, false, true))
+        XCTAssertTrue(items[2].separator)
+        XCTAssertTrue((items[3].avatar, items[3].status, items[3].ring, items[3].lock) == ("peer:42", "1,250 subscribers", true, true))
+        XCTAssertTrue((items[4].image, items[4].badge, items[4].badgeSpace) == ("mainMenuAccount:1", "12", true))
+        XCTAssertEqual(items[5].submenu.map(\.reply), [.int(3600), .int(1), .string("forever")])
+        XCTAssertTrue((items[6].title, items[6].spans, items[6].enabled, items[6].hovers, items[6].key, items[6].wrap) == ("🎉 Work", spans, false, true, "⌘R", 240))
+        XCTAssertTrue((items[7].spans, items[7].wrap, items[7].enabled, items[7].picks) == (.null, 0, true, true))
+        XCTAssertEqual(items[8].display["emoji"], emojiId)
 
-    func testMenuItemsCarrySubmenus() {
-        let items = LoomMenuItem.parse(.list([
-            .record(["title": .string("Mute"), "icon": .string("menu_mute"), "items": .list([
-                .record(["title": .string("For 1 Hour"), "id": .int(3600)]),
-                .record(["separator": .bool(true)]),
-                .record(["title": .string("Forever"), "id": .string("forever")]),
-            ])]),
-            .record(["title": .string("Remove"), "id": .string("remove")]),
+        let sliders = LoomMenuItem.parse(.list([
+            .record(["title": .string("Rate"), "id": .string("rate"), "slider": .record(["min": .double(0.2), "max": .double(2.5), "mid": .int(1), "value": .double(3), "icon": .string("menu_speed")])]),
+            .record(["title": .string("Volume"), "slider": .record(["value": .double(0.4), "icon": .string("menu_speaker"), "iconOff": .string("menu_speaker_muted"), "line": .string("#112233")])]),
+            .record(["slider": .record(["icon": .string("speed"), "mutedIcon": .string("slow"), "onChange": .string("rate")])]),
+            .record(["title": .string("1.0x"), "follow": .string("x"), "slider": .record(["min": .int(2), "max": .int(2)])]),
+            .record(["title": .string("Plain"), "slider": .string("no")]),
         ]))
-        XCTAssertEqual(items.map { $0.submenu.count }, [3, 0])
-        XCTAssertEqual(items[0].submenu.map { $0.reply }, [.int(3600), .int(1), .string("forever")])
-        XCTAssertEqual(items[0].submenu.map { $0.separator }, [false, true, false])
-        XCTAssertEqual(items[0].icon, "menu_mute")
-    }
+        let rate = try XCTUnwrap(sliders[0].slider)
+        XCTAssertEqual(rate, LoomMenuSlider(min: 0.2, max: 2.5, value: 2.5, mid: 1, icon: "menu_speed"))
+        XCTAssertEqual(rate.record(line: "#ffffff"), .record(["min": .double(0.2), "max": .double(2.5), "value": .double(2.5), "mid": .double(1), "line": .string("#ffffff")]))
+        let volume = try XCTUnwrap(sliders[1].slider)
+        XCTAssertTrue((volume.min, volume.max, volume.value, volume.iconOff) == (0, 1, 0.4, "menu_speaker_muted"))
+        XCTAssertTrue((sliders[2].sliderEvent, sliders[2].slider?.iconOff, sliders[2].display.isEmpty) == ("rate", "slow", true))
+        XCTAssertEqual(sliders[3].display["follow"], .string("x"))
+        XCTAssertNil(sliders[3].slider)
+        XCTAssertNil(sliders[4].slider)
 
-    func testMenuItemsCarryTheCheckedChoice() {
-        let items = LoomMenuItem.parse(.list([
-            .record(["title": .string("6 hours"), "id": .int(21600)]),
-            .record(["title": .string("2 days"), "id": .int(172800), "checked": .bool(true)]),
-        ]))
-        XCTAssertEqual(items.map { $0.checked }, [false, true])
-    }
-
-    func testMenuItemsCarrySpansHoverAndEnabled() {
-        let spans: Value = .list([.record(["text": .string("🎉"), "emoji": .string("42")]), .record(["text": .string(" Work")])])
-        let items = LoomMenuItem.parse(.list([
-            .record(["spans": spans, "id": .int(1), "enabled": .bool(false)]),
-            .record(["title": .string("Default"), "id": .int(2), "hover": .bool(true)]),
-            .record(["title": .string("Named"), "spans": spans, "enabled": .null]),
-            .record(["title": .string("Bad"), "spans": .string("x")]),
-        ]))
-        XCTAssertEqual(items.map { $0.title }, ["🎉 Work", "Default", "Named", "Bad"])
-        XCTAssertEqual(items.map { $0.spans }, [spans, .null, spans, .null])
-        XCTAssertEqual(items.map { $0.hovers }, [false, true, false, false])
-        XCTAssertEqual(items.map { $0.enabled }, [false, true, true, true])
-    }
-
-    func testMenuItemsCarryKeyEquivalentsAndWrapWidths() {
-        let items = LoomMenuItem.parse(.list([
-            .record(["title": .string("Dictate"), "key": .string("⌘R")]),
-            .record(["title": .string("Info"), "wrap": .int(240), "enabled": .bool(false)]),
-            .record(["title": .string("Plain"), "wrap": .int(-5)]),
-        ]))
-        XCTAssertEqual(items.map { $0.key }, ["⌘R", "", ""])
-        XCTAssertEqual(items.map { $0.wrap }, [0, 240, 0])
+        XCTAssertEqual(LoomMenuEvents(.record(["open": .string("o"), "close": .string("c"), "slide": .string("r")])),
+                       LoomMenuEvents(.record(["open": .string("o"), "close": .string("c"), "slide": .string("r"), "other": .string("x")])))
+        let partial = LoomMenuEvents(.record(["open": .string("o"), "close": .string(""), "slide": .null]))
+        XCTAssertTrue((partial.open, partial.close, partial.slide) == ("o", nil, nil))
+        let none = LoomMenuEvents(.string("hover"))
+        XCTAssertTrue((none.open, none.close, none.slide) == (nil, nil, nil))
     }
 
     func testDatePickerStartsAtCurrentMovedAhead() {

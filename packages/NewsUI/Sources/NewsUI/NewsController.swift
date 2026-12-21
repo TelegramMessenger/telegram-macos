@@ -2,123 +2,134 @@ import Cocoa
 import InputDataUI
 import LoomCore
 import LoomUI
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 
-public final class NewsController<Context: AccountContextProtocol>: TelegramGenericViewController<View, Context> {
+public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
+    private let context: Context
+    private let keyWindow = MetaDisposable()
+    public private(set) lazy var controller: LoomScreenHost = makePane()
+    private var pane: LoomScreenController? { controller as? LoomScreenController }
+
     let model: NewsFeedModel
-    private let searchCloseDisposable = MetaDisposable()
-    private let pagesDisposable = MetaDisposable()
     private var feeds: NewsHomeFeeds?
     var home: LoomScreenController?
-    private var homeFrameObserver: NSObjectProtocol?
     private var searchActive = false
     private var routingWheel = false
     private var searchQuery = ""
-    private var reader: NewsReaderLoomLibrary?
+    private var readerSearchQuery = ""
+    private var reader: NewsReaderController?
     private var readerScreen: LoomScreenController?
     private let reading = NewsReadingChannel()
     private lazy var viewed: NewsViewedStore = {
         let store = NewsViewedStore(basePath: context.account.basePath)
+        NewsViewedStore.active = store
         reading.tracker = NewsViewedTracker(store: store)
         return store
     }()
     public var revealReader: (() -> Bool)?
-    private var unloadWork: DispatchWorkItem?
     private var unloaded = false
     private var unloadedLists = false
     private var pendingReaderRestore: NewsReaderSnapshot?
-    private(set) var lastUnload: NewsUnloadStats?
+    private var defersHome = false
+    private var pendingHome: LoomScreenController?
+    private var readerPane: (() -> NSSize?)?
 
-    public override var wantsContainerGlass: Bool {
-        return false
-    }
+    private lazy var unloadTimer = NewsDeadlineTimer { [weak self] in self?.unload() }
+    public convenience init(_ context: Context) { self.init(context, service: makeNewsFeedService(context: context)) }
 
-    public override var containerCornerRadius: CGFloat {
-        return 0
-    }
-
-    public override convenience init(_ context: Context) {
-        self.init(context, service: makeNewsFeedService(context: context))
+    public func makeStandaloneFeed() -> NewsPaneSession {
+        let feed = NewsPaneSession(context)
+        feed.model.standalone = true
+        feed.viewed = viewed
+        feed.reading.tracker = NewsViewedTracker(store: viewed)
+        return feed
     }
 
     init(_ context: Context, service: any NewsFeedService) {
-        self.model = NewsFeedModel(context: context, service: service)
-        super.init(context)
-        self.bar = .init(height: 0)
-        self.insets = NSEdgeInsets()
+        self.context = context
+        model = NewsFeedModel(context: context, service: service)
+        super.init()
     }
 
-    public func updateFeedAccess(_ isEnabled: Bool) {
-        model.updateFeedAccess(isEnabled)
+    private func makePane() -> LoomScreenHost {
+        let media: LoomNativeControlFactory = { [weak self] element, _ in
+            guard element.style.image == "news:home", let home = self?.home else { return nil }
+            return LoomDocumentModalView.HostedControl(view: home.view)
+        }
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI,
+              let screen = LoomScreens.make(.bundled(id: "news.pane", bundle: .module), environment: environment, account: context, media: media) as? LoomScreenController else { return LoomScreenHost() }
+        screen.isEmbeddedPage = true
+        screen.hostedEscape = { [weak self] in self?.escape() ?? .rejected }
+        screen.onEvent = { [weak self] event, args in
+            guard let self else { return }
+            switch event {
+            case "attach": self.attach()
+            case "prepare": self.prepare()
+            case "activate": self.activate()
+            case "hide": self.hide()
+            case "suspend": self.suspend()
+            case "insets":
+                self.model.setBottomInset(self.controller.containerContentInsets.bottom)
+                self.home?.handle("insets", args)
+            case "focusSearch": self.home?.handle("focusSearch", args)
+            case "scrollToTop":
+                if !self.reading.scrollChannelsToTop() { self.model.scrollActiveListToTop() }
+            default: break
+            }
+        }
+        return screen
     }
 
-    public func preload() {
-        model.preload()
-    }
+    deinit { keyWindow.dispose() }
+
+    public func updateFeedAccess(_ isEnabled: Bool) { model.updateFeedAccess(isEnabled) }
+    public func preload() { model.preload() }
+    public func setReaderShown(_ shown: Bool) { reader?.setShown(shown) }
+    public func attachReader() { reader?.attach() }
 
     public func prewarmReader(paneSize: NSSize) {
         guard readerScreen == nil else { return }
         if let arguments = model.arguments {
             NewsFeedTrace.section("reader.warmup") {
-                NewsContentWarmup.run(model: model, arguments: arguments, rowWidth: NewsReaderLoomLibrary.rowWidth(paneWidth: paneSize.width))
+                NewsContentWarmup.run(model: model, arguments: arguments, rowWidth: NewsReaderController.rowWidth(paneWidth: paneSize.width))
             }
         }
         guard NewsFeedTrace.section("prewarm.reader", { createReader(paneWidth: paneSize.width) }) != nil else { return }
         reader?.setShown(false)
         setHasReader(true)
         NewsIdlePasses.run("news.readerView", [{ [weak self] in
-            self?.prewarmReaderView(paneSize: paneSize)
+            guard let self, let readerScreen = self.readerScreen, let reader = self.reader, !readerScreen.isLoaded() else { return }
+            NewsFeedTrace.section("prewarmReaderView") {
+                readerScreen.loadViewIfNeeded(NSRect(origin: .zero, size: paneSize))
+                reader.prewarmView()
+            }
+            NewsFeedTrace.log("reader view prewarmed \(paneSize) rows width \(reader.rowsWidth)")
         }])
     }
 
-    private func prewarmReaderView(paneSize: NSSize) {
-        guard let readerScreen, let reader, !readerScreen.isLoaded() else { return }
-        NewsFeedTrace.section("prewarmReaderView") {
-            readerScreen.loadViewIfNeeded(NSRect(origin: .zero, size: paneSize))
-            reader.prewarmView()
-        }
-        NewsFeedTrace.log("reader view prewarmed \(paneSize) rows width \(reader.rowsWidth)")
-    }
-
-    public func setReaderShown(_ shown: Bool) {
-        reader?.setShown(shown)
-    }
-
     private func setHomeListsShown(_ shown: Bool) {
-        model.forYouList.feed.setDormant(!shown)
-        model.addedList.feed.setDormant(!shown)
-        if !shown {
-            model.images.purge()
-        }
+        model.lists.forEach { $0.feed.setDormant(!shown) }
+        if !shown { model.images.purge() }
     }
 
     public func makeReader(paneWidth: CGFloat? = nil) -> LoomScreenController? {
-        if let readerScreen {
-            NewsFeedTrace.log("reader reused rows \(model.readerList?.count ?? 0)")
-            setHasReader(true)
-            return readerScreen
-        }
-        let screen = createReader(paneWidth: paneWidth)
-        if screen != nil {
-            setHasReader(true)
-        }
+        if readerScreen != nil { NewsFeedTrace.log("reader reused rows \(model.readerList?.count ?? 0)") }
+        guard let screen = readerScreen ?? createReader(paneWidth: paneWidth) else { return nil }
+        setHasReader(true)
         return screen
     }
 
     private func setHasReader(_ hasReader: Bool) {
         model.setHasReader(hasReader)
-        model.forYouList.feed.headersOnly = hasReader
-        model.addedList.feed.headersOnly = hasReader
+        model.lists.forEach { $0.feed.headersOnly = hasReader }
     }
 
     func pickTab(_ index: Int) -> Bool {
         guard let home else { return false }
-        let handled = NewsFeedTrace.section("home.pick") {
-            reading.holdingHomeUpdates { home.handle("pick", [.int(index)]) }
-        }
+        let handled = NewsFeedTrace.section("home.pick") { reading.holdingHomeUpdates { home.handle("pick", [.int(index)]) } }
         NewsFeedTrace.section("home.swap") { home.loomView?.updateNow() }
         return handled
     }
@@ -129,47 +140,31 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         pendingReaderRestore = nil
         NewsFeedTrace.log("reader created\(restoring != nil ? " from snapshot" : "")")
         let reader = NewsFeedTrace.section("reader.library") {
-            NewsReaderLoomLibrary(model: model, arguments: arguments, rowWidth: paneWidth.map { NewsReaderLoomLibrary.rowWidth(paneWidth: $0) }, restoring: restoring)
+            NewsReaderController(model: model, arguments: arguments, rowWidth: paneWidth.map(NewsReaderController.rowWidth(paneWidth:)), restoring: restoring)
         }
         reader.reading = reading
-        reader.headerActions = NewsHomeLoomLibrary.Actions(selectTab: { [weak self] index in
-            _ = self?.pickTab(index)
-        }, reloadFeed: { [weak self] in
-            self?.model.reloadFeed()
-        }, markAllRead: { [weak self] in
-            self?.model.markAllRead()
-        }, setMode: { [weak self] mode in
-            self?.model.setReaderMode(mode)
-        }, search: { [weak self] text in
-            self?.applySearch(text)
-            if self?.home?.currentState["query"]?.text != text {
-                self?.home?.set("query", .string(text))
-            }
-        }, searchState: { [weak self] focused, animated in
-            if focused {
-                self?.showSearch(animated: animated)
-            } else {
-                self?.hideSearch(animated: animated)
-            }
-        }, searchResponder: { [weak self] responder in
-            self?.context.isInGlobalSearch = responder
-        })
+        reader.headerActions = NewsHomeActions(
+            selectTab: { [weak self] in _ = self?.pickTab($0) },
+            setMode: { [weak self] in self?.model.setReaderMode($0) },
+            search: { [weak self] in self?.searchInReader($0) }
+        )
         guard let screen = NewsFeedTrace.section("reader.make", { reader.makeScreen(context: context) }) else { return nil }
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.probe("reader.idle") { [weak screen] in screen?.loomView?.metrics.idleWork }
+            NewsFeedTrace.probe("reader.idle", owner: screen) { $0.loomView?.metrics.idleWork }
+            NewsFeedTrace.probe("reader.idle.realize", owner: screen) { $0.loomView?.metrics.idleRealize }
+            NewsFeedTrace.probe("reader.idle.layout", owner: screen) { $0.loomView?.metrics.idleLayout }
+            NewsFeedTrace.probe("reader.idle.render", owner: screen) { $0.loomView?.metrics.idleRender }
             screen.onStateUpdate = { [weak screen] in
-                guard let metrics = screen?.loomView?.metrics else { return }
-                NewsFeedTrace.span("reader.update", ms: metrics.lastFlush + metrics.lastLayout + metrics.lastRender)
+                guard let m = screen?.loomView?.metrics else { return }
+                NewsFeedTrace.span("reader.update", ms: m.lastFlush + m.lastLayout + m.lastRender)
+                NewsFeedTrace.span("reader.update.flush", ms: m.lastFlush)
+                NewsFeedTrace.span("reader.update.layout", ms: m.lastLayout)
+                NewsFeedTrace.span("reader.update.render", ms: m.lastRender)
             }
         }
-        NewsFeedTrace.section("reader.query") { reader.setQuery(searchQuery) }
         self.reader = reader
-        self.readerScreen = screen
+        readerScreen = screen
         return screen
-    }
-
-    public func attachReader() {
-        reader?.attach()
     }
 
     public func dismissReader() {
@@ -178,55 +173,47 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         pendingReaderRestore = nil
         reading.publish(.null)
         model.setHasReader(false)
+        if !readerSearchQuery.isEmpty {
+            let query = readerSearchQuery
+            endReaderSearch()
+            home?.set("query", .string(query))
+            applySearch(query)
+            showSearch(animated: false)
+        }
         let keepsHeaders = readerPane?() != nil
-        model.forYouList.feed.headersOnly = keepsHeaders
-        model.addedList.feed.headersOnly = keepsHeaders
+        model.lists.forEach { $0.feed.headersOnly = keepsHeaders }
     }
 
-    public override func viewDidLoad() {
-        super.viewDidLoad()
+    private func attach() {
+        keyWindow.set((controller.isKeyWindow.get() |> filter { $0 }).start(next: { [weak self] _ in self?.model.trackAddedReading() }))
         NewsFeedTrace.section("home.model") {
-            model.attach(atomicSize: atomicSize, bottomInset: containerContentInsets.bottom, onContent: { [weak self] in
-                self?.readyOnce()
-            })
+            model.attach(atomicSize: controller.atomicSize, bottomInset: controller.containerContentInsets.bottom) { [weak self] in self?.pane?.set("ready", .bool(true)) }
         }
         if !defersHome {
             NewsFeedTrace.section("home.install") {
-                installHome(initialPage: model.currentPage, frame: NSRect(origin: .zero, size: genericView.frame.size))
+                if let home = makeHome(initialPage: model.currentPage) {
+                    mountHome(home, frame: controller.bounds)
+                }
             }
         }
         setHomeListsShown(model.isShown)
     }
 
-    private var defersHome = false
-    private var pendingHome: LoomScreenController?
-    private var readerPane: (() -> NSSize?)?
-
     public func prewarm(bounds: NSRect, readerPane: @escaping () -> NSSize?, stillHidden: @escaping () -> Bool, settle: CFTimeInterval = NewsIdlePasses.newsSettle) {
-        guard !isLoaded() else { return }
+        guard !controller.isLoaded() else { return }
         self.readerPane = readerPane
-        let quiet = NewsIdlePasses.newsQuietInput
         #if DEBUG
         if NewsFeedTrace.enabled {
-            LoomScreenController.initTrace = { id, step, elapsed in
-                NewsFeedTrace.log(String(format: "screen init %@ %@ %.2f ms", id, step, elapsed * 1000))
-            }
+            LoomScreenController.initTrace = { NewsFeedTrace.log(String(format: "screen init %@ %@ %.2f ms", $0, $1, $2 * 1000)) }
         }
         #endif
         let homeSource = LoomScreenSource.bundled(id: "news.home", bundle: .module)
         let readerSource = LoomScreenSource.bundled(id: "news.reader", bundle: .module)
-        if readerPane() != nil {
-            readerSource.prepareDocumentOffMain()
-            homeSource.prepareDocumentOffMain()
-        } else {
-            homeSource.prepareDocumentOffMain()
-            readerSource.prepareDocumentOffMain()
-        }
+        let ordered = readerPane() != nil ? [readerSource, homeSource] : [homeSource, readerSource]
+        ordered.forEach { $0.prepareDocumentOffMain() }
         var waits: [String: Int] = [:]
         let prepared: (LoomScreenSource, String) -> Bool = { source, id in
-            if source.isDocumentPrepared {
-                return true
-            }
+            if source.isDocumentPrepared { return true }
             let waited = (waits[id] ?? 0) + 1
             waits[id] = waited
             guard waited <= NewsIdlePasses.preparedWaitLimit else {
@@ -238,21 +225,19 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             return false
         }
         NewsIdlePasses.runGated("news.prewarm", [{ [weak self] in
-            guard let self, stillHidden(), !self.isLoaded() else { return true }
+            guard let self, stillHidden(), !self.controller.isLoaded() else { return true }
             self.defersHome = true
-            NewsFeedTrace.section("prewarm.load") { self.loadViewIfNeeded(bounds) }
+            NewsFeedTrace.section("prewarm.load") { self.controller.loadViewIfNeeded(bounds) }
             return true
         }, {
-            guard stillHidden(), readerPane() != nil else { return true }
-            return prepared(readerSource, "news.reader")
+            stillHidden() && readerPane() != nil ? prepared(readerSource, "news.reader") : true
         }, { [weak self] in
             guard let self, stillHidden(), let pane = readerPane() else { return true }
             guard prepared(readerSource, "news.reader") else { return false }
             self.prewarmReader(paneSize: pane)
             return true
         }, {
-            guard stillHidden() else { return true }
-            return prepared(homeSource, "news.home")
+            stillHidden() ? prepared(homeSource, "news.home") : true
         }, { [weak self] in
             guard let self, stillHidden(), self.home == nil, self.pendingHome == nil else { return true }
             guard prepared(homeSource, "news.home") else { return false }
@@ -260,15 +245,15 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             return true
         }, { [weak self] in
             guard let self, stillHidden(), let pending = self.pendingHome, !pending.isLoaded() else { return true }
-            NewsController.traceStep("home.eval", pending) { pending.loadViewIfNeeded(NSRect(x: 0, y: 0, width: bounds.width, height: 1)) }
+            Self.traceStep("home.eval", pending) { pending.loadViewIfNeeded(NSRect(x: 0, y: 0, width: bounds.width, height: 1)) }
             return true
         }, { [weak self] in
             guard let self, stillHidden(), let pending = self.pendingHome, pending.isLoaded() else { return true }
-            NewsController.traceStep("home.pages", pending) { NewsController.warm(pending, level: 2) }
+            Self.traceStep("home.pages", pending) { Self.warm(pending, level: 2) }
             return true
         }, { [weak self] in
             guard let self, stillHidden(), let pending = self.pendingHome, pending.isLoaded() else { return true }
-            NewsController.traceStep("home.tabs", pending) { NewsController.warm(pending, level: 1) }
+            Self.traceStep("home.tabs", pending) { Self.warm(pending, level: 1) }
             return true
         }, { [weak self] in
             guard let self, stillHidden() else { return true }
@@ -276,12 +261,12 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             NewsFeedTrace.section("home.mount") { self.mountPendingHome() }
             NewsFeedTrace.log(String(format: "home.mount %.2f ms", (CACurrentMediaTime() - started) * 1000))
             return true
-        }], quiet: quiet, settle: settle)
+        }], quiet: NewsIdlePasses.newsQuietInput, settle: settle)
     }
 
     private func expectReader() {
-        guard readerScreen == nil, model.arguments != nil, let pane = readerPane?() else { return }
-        guard NewsFeedTrace.section("reader.expected", { createReader(paneWidth: pane.width) }) != nil else { return }
+        guard readerScreen == nil, model.arguments != nil, let pane = readerPane?(),
+              NewsFeedTrace.section("reader.expected", { createReader(paneWidth: pane.width) }) != nil else { return }
         reader?.setShown(false)
         setHasReader(true)
     }
@@ -290,193 +275,121 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         if unloaded {
             unloaded = false
             NewsFeedTrace.section("home.restore") {
-                for list in [model.forYouList.feed, model.addedList.feed] {
-                    list.placeRestored()
-                }
+                model.lists.forEach { $0.feed.placeRestored() }
             }
-            if unloadedLists {
-                unloadedLists = false
-                model.startTransitions(restoring: true)
-            }
+            if unloadedLists { unloadedLists = false; model.startTransitions(restoring: true) }
             model.resumeFeeds()
             return
         }
         guard home == nil else { return }
-        if pendingHome == nil {
-            pendingHome = makeHome(initialPage: model.currentPage)
-        }
+        if pendingHome == nil { pendingHome = makeHome(initialPage: model.currentPage) }
         mountPendingHome()
-    }
-
-    private func scheduleUnload() {
-        guard NewsUnload.enabled, isLoaded() else { return }
-        unloadWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            self?.unloadWork = nil
-            self?.unload()
-        }
-        unloadWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + NewsUnload.delay, execute: work)
-    }
-
-    private func cancelUnload() {
-        unloadWork?.cancel()
-        unloadWork = nil
     }
 
     private func unload() {
         guard !unloaded, !model.isShown, !searchActive, let home, home.view.window == nil else { return }
-        if let readerScreen, readerScreen.isLoaded(), readerScreen.view.window != nil {
-            return
-        }
+        if let readerScreen, readerScreen.isLoaded(), readerScreen.view.window != nil { return }
         let started = CACurrentMediaTime()
-        let lists = [model.forYouList.feed, model.addedList.feed].filter { !$0.headersOnly }
+        let lists = model.lists.map(\.feed).filter { !$0.headersOnly }
         let snapshots = lists.map { $0.takeSnapshot(headers: true) }
         let readerSnapshot = reader?.snapshot()
-        if reader != nil, readerSnapshot == nil {
-            NewsFeedTrace.log("unload skipped: reader busy")
-            return
-        }
+        if reader != nil, readerSnapshot == nil { NewsFeedTrace.log("unload skipped: reader busy"); return }
         readerScreen?.loomView?.runtime.stopSources()
         reader = nil
         readerScreen = nil
         unloadedLists = !lists.isEmpty
-        if unloadedLists {
-            model.stopTransitions()
-        }
-        model.suspendFeeds()
-        for (list, snapshot) in zip(lists, snapshots) {
-            list.unload(retaining: snapshot?.retained ?? [:])
-            list.restore(snapshot)
-        }
-        model.images.purge()
+        model.suspendFeeds(lists, snapshots: snapshots)
         unloaded = true
-        if unloadedLists {
-            reading.forgetReading()
-        }
+        if unloadedLists { reading.forgetReading() }
         pendingReaderRestore = readerSnapshot
-        if readerSnapshot != nil {
-            LoomScreenSource.bundled(id: "news.reader", bundle: .module).prepareDocumentOffMain()
-        }
+        if readerSnapshot != nil { LoomScreenSource.bundled(id: "news.reader", bundle: .module).prepareDocumentOffMain() }
         LoomCaches.relieveAllocatorSoon(after: 1)
-        let all = snapshots + (readerSnapshot?.pages ?? [])
-        lastUnload = NewsUnloadStats(snapshots: all.compactMap { $0 }, ms: (CACurrentMediaTime() - started) * 1000)
-        NewsFeedTrace.log("unload \(String(format: "%.1f", (CACurrentMediaTime() - started) * 1000)) ms lists \(all.compactMap { $0 }.map { "\($0.records.count)/\($0.fullRecords)/\($0.retained.count)" }.joined(separator: " "))")
+        let all = (snapshots + (readerSnapshot?.pages ?? [])).compactMap { $0 }
+        NewsFeedTrace.log("unload \(NewsFeedTrace.ms(from: started)) ms lists \(all.map { "\($0.records.count)/\($0.fullRecords)/\($0.retained.count)" }.joined(separator: " "))")
     }
 
     private func mountPendingHome() {
         guard home == nil, let pending = pendingHome else { return }
         pendingHome = nil
-        mountHome(pending, frame: NSRect(origin: .zero, size: genericView.frame.size))
-    }
-
-    private func installHome(initialPage: Int, frame: NSRect) {
-        guard let home = makeHome(initialPage: initialPage) else { return }
-        mountHome(home, frame: frame)
+        mountHome(pending, frame: controller.bounds)
     }
 
     private static func warm(_ home: LoomScreenController, level: Int) {
-        guard let runtime = home.loomView?.runtime, let current = runtime.value(of: "deferred")?.asInt, current > level else { return }
+        guard let current = home.loomView?.runtime.value(of: "deferred")?.asInt, current > level else { return }
         _ = home.handle("warm", [.int(level)])
     }
 
     private func makeHome(initialPage: Int, deferred: Int = 0) -> LoomScreenController? {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI, let arguments = model.arguments else {
-            return nil
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI, let arguments = model.arguments else { return nil }
+        let feeds = NewsHomeFeeds(context: context, arguments: arguments, surface: model.surface, pages: model.lists, avatars: model.avatars, images: model.images) { [weak model] in
+            model?.isActiveSurface($0) ?? true
         }
-        let feeds = NewsHomeFeeds(context: context, arguments: arguments, surface: model.surface, pages: [model.forYouList, model.addedList], avatars: model.avatars, images: model.images, isActive: { [weak model] scope in
-            model?.isActiveSurface(scope) ?? true
-        })
         feeds.onNewPosts = { [weak self] tab in
-            if tab == 0 {
-                self?.model.forYouList.feed.scrollToTop(animated: true)
-            } else {
-                self?.model.pillTapped()
-            }
+            if tab == 0 { self?.model.replaceForYou() } else { self?.model.goToTopOfAdded() }
         }
-        feeds.hasReader = { [weak model] in
-            model?.stateValue.with { $0.hasReader } ?? false
-        }
+        feeds.hasReader = { [weak model] in model?.stateValue.with(\.hasReader) ?? false }
         feeds.openPost = { [weak self, weak feeds] scope, item in
             guard let self, self.revealReader?() == true, let reader = self.reader else { return false }
             reader.select(item.post, searchPosts: scope == 2 ? feeds?.search?.posts : nil)
-            self.model.updateState { current in
-                var state = current
-                state.selectedPostId = item.post.messageId
-                return state
-            }
+            self.model.updateState { $0.selectedPostId = item.post.messageId }
             return true
         }
         self.feeds = feeds
-        let actions = NewsHomeLoomLibrary.Actions(selectTab: { [weak self] index in
-            self?.selectTab(index)
-        }, reloadFeed: { [weak self] in
-            self?.model.reloadFeed()
-        }, markAllRead: { [weak self] in
-            self?.model.markAllRead()
-        }, setMode: { [weak self] mode in
-            guard let self else { return }
-            if self.model.stateValue.with({ $0.hasReader }) {
-                self.model.setReaderMode(mode)
-            } else {
-                self.model.changeDisplayMode(mode)
-            }
-        }, search: { [weak self] text in
-            self?.applySearch(text)
-            self?.reader?.setQuery(text)
-        }, searchState: { [weak self] focused, animated in
-            if focused {
-                self?.showSearch(animated: animated)
-            } else {
-                self?.hideSearch(animated: animated)
-            }
-        }, searchResponder: { [weak self] responder in
-            self?.context.isInGlobalSearch = responder
-        })
-        let feature = NewsHomeLoomLibrary.make(state: model.displayModeState, actions: actions, feeds: feeds)
-        feature.libraries.implementAction("newsHome.openSettings") { [weak self] _, _ in
-            self?.openSettings()
-        }
-        NewsSettingsLoomLibrary.register(into: feature.libraries, context: context, model: model)
-        reading.register(into: feature.libraries)
-        NewsViewedLibrary.register(into: feature.libraries, store: viewed)
-        feature.libraries.implementAction("newsHome.jumpToPost") { [weak self] args, _ in
-            guard let self, let identity = args.first?.asString else { return }
-            self.reader?.jumpToPost(identity: identity)
-        }
-        feature.libraries.implementAction("newsHome.prepareChannel") { [weak self, weak feeds] args, _ in
-            guard let self, let key = args.first?.asInt, let item = feeds?.rows(forKey: key)?.row(forKey: key) as? NewsPostRowItem else { return }
-            self.reader?.prepareChannelJump(item.post.peer.id)
-        }
-        feature.libraries.implementAction("newsHome.jumpToChannel") { [weak self, weak feeds] args, _ in
-            guard let self, let key = args.first?.asInt, let item = feeds?.rows(forKey: key)?.row(forKey: key) as? NewsPostRowItem else { return }
-            if let reader = self.reader {
-                reader.jumpToChannel(item.post.peer.id)
-            } else {
-                item.open()
-            }
-        }
+        let actions = NewsHomeActions(
+            selectTab: { [weak self] in self?.selectTab($0) },
+            reloadFeed: { [weak self] in self?.model.reloadFeed() },
+            markAllRead: { [weak self] in self?.model.markAllRead() },
+            setMode: { [weak self] in self?.model.changeDisplayMode($0) },
+            search: { [weak self] text in
+                guard let self else { return }
+                if !text.isEmpty, !self.readerSearchQuery.isEmpty { self.reader?.clearQuery(); self.endReaderSearch() }
+                self.applySearch(text)
+            },
+            searchState: { [weak self] focused, animated in
+                if focused { self?.showSearch(animated: animated) } else { self?.hideSearch(animated: animated) }
+            },
+            searchResponder: { [weak self] in self?.context.isInGlobalSearch = $0 }
+        )
+        let host = NewsFeedHost(
+            feeds: feeds,
+            actions: actions,
+            state: model.displayModeState,
+            reading: reading,
+            viewed: viewed,
+            openSettings: { [weak self] in
+                guard let self else { return }
+                _ = LoomScreens.open("news.settings", context: self.context, native: ["model": self.model], presentation: .modal)
+            },
+            jumpToPost: { [weak self] in self?.reader?.jumpToPost(identity: $0) },
+            prepareChannel: { [weak self] in self?.reader?.prepareChannelJump(identity: $0) }
+        )
         model.onStartTab = { [weak self] index in
             guard let self else { return }
             self.home?.set("page", .int(index))
             self.home?.set("pos", .int(index))
-            self.model.selectPage(index) { _, _ in }
+            self.model.selectPage(index)
         }
-        var initialState = NewsHomeLoomLibrary.initialState()
-        initialState["page"] = .int(initialPage)
-        initialState["pos"] = .int(initialPage)
-        initialState["bottomInset"] = .double(Double(containerContentInsets.bottom))
-        if deferred > 0 {
-            initialState["deferred"] = .int(deferred)
+        model.clockUpdated = { [weak self] now in
+            guard let self else { return }
+            let value = Value.int(Int(now))
+            self.home?.set("now", value)
+            self.readerScreen?.set("now", value)
         }
-        guard let home = NewsFeedTrace.section("home.make", { LoomScreens.make(.bundled(id: "news.home", bundle: .module), environment: environment, account: context, state: initialState, libraries: feature.libraries, media: feature.media, layers: feature.layers, images: feature.images, hostTextRegistry: feeds.hostText) as? LoomScreenController }) else {
-            return nil
-        }
+        var initialState = NewsHomeChrome.initialState(standalone: model.standalone)
+        for name in ["page", "pos"] { initialState[name] = .int(initialPage) }
+        initialState["now"] = .int(Int(context.timestamp))
+        initialState["bottomInset"] = .double(Double(controller.containerContentInsets.bottom))
+        if deferred > 0 { initialState["deferred"] = .int(deferred) }
+        guard let home = NewsFeedTrace.section("home.make", { LoomScreens.make(.bundled(id: "news.home", bundle: .module), environment: environment, account: context, state: initialState, media: feeds.media, layers: NewsRefreshDropMedia.layers, images: feeds.imageSource, hostTextRegistry: feeds.hostText) as? LoomScreenController }) else { return nil }
+        _ = home.hostObject("news.feed") { host }
         home.isEmbeddedPage = true
+        if model.standalone { home.popFromStack = { [weak self] in self?.pane?.leave() } }
         let reading = self.reading
-        home.onEvent = { name, _ in
-            if name == "channelsReplaced" {
-                reading.channelsReplaced()
+        home.onEvent = { [weak feeds, weak home] name, _ in
+            if name == "resized" { feeds?.viewResized() }
+            if name == "releaseSearch" {
+                home?.handle("searchClosed")
+                feeds?.closeSearch()
             }
         }
         home.pageExternalScroll = { [weak self] event in
@@ -484,44 +397,31 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             return self?.routeSearchWheel(event) ?? false
         }
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.probe("home.idle") { [weak home] in home?.loomView?.metrics.idleWork }
+            NewsFeedTrace.probe("home.idle", owner: home) { $0.loomView?.metrics.idleWork }
             home.onStateUpdate = { [weak home] in
                 reading.homeUpdated()
                 guard let home else { return }
-                if let metrics = home.loomView?.metrics {
-                    NewsFeedTrace.span("home.update", ms: metrics.lastFlush + metrics.lastLayout + metrics.lastRender)
-                }
-                NewsController.traceUpdate("home", home, over: 4)
+                if let m = home.loomView?.metrics { NewsFeedTrace.span("home.update", ms: m.lastFlush + m.lastLayout + m.lastRender) }
+                Self.traceUpdate("home", home, over: 4)
             }
         } else {
-            home.onStateUpdate = {
-                reading.homeUpdated()
-            }
+            home.onStateUpdate = { reading.homeUpdated() }
         }
         return home
     }
 
     private func mountHome(_ home: LoomScreenController, frame: NSRect) {
         guard let feeds else { return }
-        if !home.isLoaded() {
-            home.set("deferred", .int(0))
-        }
+        if !home.isLoaded() { home.set("deferred", .int(0)) }
         NewsFeedTrace.section("home.load") { home.loadViewIfNeeded(frame) }
-        NewsController.traceStep("home.warm", home) { NewsController.warm(home, level: 0) }
-        NewsController.traceStep("home.frame", home) { home.view.frame = genericView.bounds }
-        home.view.autoresizingMask = [.width, .height]
-        genericView.autoresizesSubviews = true
-        NewsFeedTrace.section("home.add") { genericView.addSubview(home.view) }
+        Self.traceStep("home.warm", home) { Self.warm(home, level: 0) }
         self.home = home
+        pane?.set("mounted", .bool(true))
         NewsFeedTrace.section("home.startTab") { model.resolveStartTab() }
         if let loomView = home.loomView {
             loomView.nativesFollowAncestorScale = true
             loomView.imageReleaseDelay = NewsRowImages.hiddenReleaseDelay
             NewsFeedTrace.section("home.attach") { feeds.attach(view: loomView) }
-            loomView.postsFrameChangedNotifications = true
-            homeFrameObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: loomView, queue: .main) { [weak feeds] _ in
-                feeds?.viewResized()
-            }
         }
     }
 
@@ -529,38 +429,47 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         guard NewsFeedTrace.enabled else { return body() }
         let started = CACurrentMediaTime()
         NewsFeedTrace.section(tag, body)
-        traceUpdate("\(tag) \(String(format: "%.2f", (CACurrentMediaTime() - started) * 1000)) ms,", screen)
+        traceUpdate("\(tag) \(NewsFeedTrace.ms(from: started, digits: 2)) ms,", screen)
     }
 
     private static func traceUpdate(_ step: String, _ screen: LoomScreenController, over threshold: Double = 0) {
-        guard NewsFeedTrace.enabled, let metrics = screen.loomView?.metrics, metrics.lastFlush + metrics.lastLayout + metrics.lastRender >= threshold else { return }
-        NewsFeedTrace.log(String(format: "%@ update flush %.2f layout %.2f render %.2f elements %d layers %d created %d texts %d", step, metrics.lastFlush, metrics.lastLayout, metrics.lastRender, metrics.elements, metrics.liveLayers, metrics.createdLayers, metrics.textLayouts))
+        guard NewsFeedTrace.enabled, let m = screen.loomView?.metrics, m.lastFlush + m.lastLayout + m.lastRender >= threshold else { return }
+        NewsFeedTrace.log(String(format: "%@ update flush %.2f layout %.2f render %.2f elements %d layers %d created %d texts %d", step, m.lastFlush, m.lastLayout, m.lastRender, m.elements, m.liveLayers, m.createdLayers, m.textLayouts))
+    }
+
+    private func searchInReader(_ query: String) {
+        guard query != readerSearchQuery else { return }
+        if query.isEmpty { endReaderSearch(); return }
+        if readerSearchQuery.isEmpty {
+            if home?.currentState["query"]?.text.isEmpty == false { home?.set("query", .string("")) }
+            applySearch("")
+            hideSearch(animated: true)
+        }
+        readerSearchQuery = query
+    }
+
+    private func endReaderSearch() {
+        guard !readerSearchQuery.isEmpty else { return }
+        readerSearchQuery = ""
+        reader?.clearSearch()
+        if !searchActive { model.setSearchVisible(false) }
     }
 
     private func applySearch(_ text: String) {
-        if searchQuery != text {
-            reader?.clearSearch()
-        }
+        if searchQuery != text { reader?.clearSearch() }
         searchQuery = text
-        if searchActive {
-            home?.handle("search", [.string(text)])
-        }
+        if searchActive { home?.handle("search", [.string(text)]) }
     }
 
     private func routeSearchWheel(_ event: NSEvent) -> Bool {
         guard !routingWheel, searchActive, let loomView = home?.loomView, loomView.window === event.window,
-              loomView.convert(event.locationInWindow, from: nil).y < NewsHomeLoomLibrary.searchTop,
-              let scroll = loomView.scrollElement(id: "posts") else {
-            return false
-        }
+              let searchTop = loomView.runtime.value(of: "searchTop")?.asDouble,
+              loomView.convert(event.locationInWindow, from: nil).y < searchTop,
+              let scroll = loomView.scrollElement(id: "posts") else { return false }
         routingWheel = true
         loomView.scrollWheel(with: event, scrolling: scroll)
         routingWheel = false
         return true
-    }
-
-    private func openSettings() {
-        _ = LoomScreens.open("news.settings", context: context, native: ["model": model], presentation: .modal)
     }
 
     private func selectTab(_ index: Int) {
@@ -569,56 +478,35 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             model.scrollActiveListToTop()
         } else {
             reading.willSwitchTab(to: index)
-            NewsFeedTrace.section("selectPage") { model.selectPage(index) { _, _ in } }
+            NewsFeedTrace.section("selectPage") { model.selectPage(index) }
         }
-    }
-
-    public override func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
-        super.updateContainerContentInsets(insets, transition: transition)
-        guard isLoaded() else {
-            return
-        }
-        model.setBottomInset(insets.bottom)
-        home?.handle("insets", [.double(Double(insets.bottom))])
     }
 
     private func showSearch(animated: Bool) {
-        guard !searchActive, isLoaded(), let feeds, let home else {
-            return
-        }
-        searchCloseDisposable.set(nil)
+        guard !searchActive, controller.isLoaded(), let feeds, let home else { return }
         _ = feeds.openSearch()
         searchActive = true
-        model.searchLink = NewsFeedModel.SearchLink(presentation: { [weak home] arguments in
-            _ = home?.handle("presentation", arguments)
-        }, tracking: { [weak home] shown, activity in
-            _ = home?.handle("tracking", [.bool(shown), .bool(activity)])
-        }, closeReveal: { [weak home] in
-            home?.loomView?.closeReveal()
-        })
+        model.searchLink = NewsFeedModel.SearchLink(
+            presentation: { [weak home] in _ = home?.handle("presentation", $0) },
+            tracking: { [weak home] in _ = home?.handle("tracking", [.bool($0), .bool($1)]) },
+            closeReveal: { [weak home] in home?.loomView?.closeReveal() }
+        )
         home.handle("searchOpen", [.int(feeds.searchSession)])
         home.handle("searching", [.bool(true), .bool(animated)])
         model.setSearchVisible(true)
         model.updatePill(animated: animated)
-        let presentation = model.stateValue.with { $0 }
-        home.handle("presentation", NewsSearchLoomLibrary.presentationArguments(state: presentation))
+        home.handle("presentation", NewsSearchFeed.presentationArguments(state: model.stateValue.with { $0 }))
         model.trackNewsReading()
         home.handle("search", [.string(searchQuery)])
         home.handle("searchMode", [.bool(animated)])
         home.handle("searchPanel", [.bool(true), .bool(animated)])
-        pagesDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(animated ? 0.3 : 0, queue: .mainQueue())).startStrict(next: { [weak self] _ in
-            self?.home?.handle("pagesGone", [.bool(true)])
-        }))
     }
 
     private func hideSearch(animated: Bool) {
-        guard searchActive, let home else {
-            return
-        }
+        guard searchActive, let home else { return }
         searchActive = false
         reader?.clearSearch()
         model.searchLink = nil
-        pagesDisposable.set(nil)
         home.handle("pagesGone", [.bool(false)])
         home.handle("dismiss")
         home.handle("searching", [.bool(false), .bool(animated)])
@@ -627,32 +515,27 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         home.handle("searchMode", [.bool(animated)])
         home.handle("searchPanel", [.bool(false), .bool(animated)])
         model.searchDidClose()
-        searchCloseDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(0.6, queue: .mainQueue())).startStrict(next: { [weak self] _ in
-            self?.home?.handle("searchClosed")
-            self?.feeds?.closeSearch()
-        }))
     }
 
-    public override func escapeKeyAction() -> KeyHandlerResult {
-        guard context.layout != .minimisize else {
+    private func cancelSearchOnEscape() -> KeyHandlerResult {
+        guard context.layout != .minimisize else { return .rejected }
+        if !readerSearchQuery.isEmpty || reader?.hasQuery == true {
+            reader?.clearQuery()
+            endReaderSearch()
             return .invoked
         }
-        guard let home else {
-            return .rejected
-        }
-        let state = home.currentState
-        if state["searchFocused"]?.isTruthy != true {
-            return home.handle("focusSearch", [.null]) ? .invoked : .rejected
-        } else if !(state["query"]?.text ?? "").isEmpty {
-            return home.handle("cancelSearch") ? .invoked : .rejected
-        }
-        return .rejected
+        return paneKey("clear")
     }
 
-    public override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
+    private func paneKey(_ key: String) -> KeyHandlerResult {
+        home?.loomView?.handleTaking("paneKey", [.string(key)]) == true ? .invoked : .rejected
+    }
+
+    private func escape() -> KeyHandlerResult { context.layout == .minimisize ? .invoked : paneKey("escape") }
+
+    private func prepare() {
         reading.expectPlacement()
-        cancelUnload()
+        unloadTimer.cancel()
         expectReader()
         ensureHome()
         setHomeListsShown(true)
@@ -660,111 +543,28 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         home?.handle("opened", [])
     }
 
-    public override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
+    private func activate() {
         model.isShown = true
         model.didAppear()
         reading.appeared()
-
-        context.window.set(handler: { [weak self] _ in
-            return self?.escapeKeyAction() ?? .invokeNext
-        }, with: self, for: .Escape, priority: .low)
-
-        context.window.set(handler: { [weak self] _ in
-            guard let self, !self.searchActive else { return .rejected }
-            self.home?.handle("pick", [.int(self.model.currentPage == 1 ? 0 : 1)])
-            return .invoked
-        }, with: self, for: .Tab, priority: .high)
+        context.window.set(handler: { [weak self] _ in self?.cancelSearchOnEscape() ?? .rejected }, with: self, for: .Escape, priority: .high)
+        context.window.set(handler: { [weak self] _ in self?.escape() ?? .invokeNext }, with: self, for: .Escape, priority: .low)
+        context.window.set(handler: { [weak self] _ in self?.paneKey("tab") ?? .rejected }, with: self, for: .Tab, priority: .high)
     }
 
-    public override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
+    private func hide() {
         context.window.removeAllHandlers(for: self)
         model.willDisappear()
         home?.handle("pinchCancel", [])
     }
 
-    public override func windowDidBecomeKey() {
-        super.windowDidBecomeKey()
-        model.trackAddedReading()
-    }
-
-    public override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
+    private func suspend() {
         model.isShown = false
         model.didDisappear()
         setHomeListsShown(false)
-        if readerScreen == nil {
-            pendingReaderRestore = nil
-        }
-        scheduleUnload()
+        if readerScreen == nil { pendingReaderRestore = nil }
+        if NewsUnload.enabled, controller.isLoaded() { unloadTimer.schedule(after: NewsUnload.delay) }
     }
 
-    public override func focusSearch(animated: Bool, text: String? = nil) {
-        _ = home?.handle("focusSearch", [text.map { .string($0) } ?? .null])
-    }
-
-    public override func scrollup(force: Bool = false) {
-        super.scrollup(force: force)
-        if reading.scrollChannelsToTop() {
-            return
-        }
-        model.scrollActiveListToTop()
-    }
-
-    deinit {
-        searchCloseDisposable.dispose()
-        pagesDisposable.dispose()
-        if let homeFrameObserver {
-            NotificationCenter.default.removeObserver(homeFrameObserver)
-        }
-    }
 }
 
-#if LOOM_BENCH
-protocol NewsBenchReaderDriving: AnyObject {
-    func benchReaderJump(posts: Int) -> String?
-    func benchReaderTopIdentity() -> String?
-    func benchJumpToPost(identity: String)
-    func benchResetViewed()
-    func benchOpenNewPosts()
-    var benchReaderJumpTrace: (rows: Int, ms: Double)? { get }
-    var benchUnload: NewsUnloadStats? { get }
-    var benchIsUnloaded: Bool { get }
-}
-
-extension NewsController: NewsBenchReaderDriving {
-    func benchReaderJump(posts: Int) -> String? {
-        reader?.benchJump(posts: posts)
-    }
-
-    func benchReaderTopIdentity() -> String? {
-        reader?.benchTopIdentity()
-    }
-
-    func benchJumpToPost(identity: String) {
-        reader?.jumpToPost(identity: identity)
-    }
-
-    func benchResetViewed() {
-        viewed.reset()
-        reading.tracker?.isVisible = { true }
-    }
-
-    func benchOpenNewPosts() {
-        reader?.benchOpenNewPosts()
-    }
-
-    var benchReaderJumpTrace: (rows: Int, ms: Double)? {
-        reader?.lastJumpBuild
-    }
-
-    var benchUnload: NewsUnloadStats? {
-        lastUnload
-    }
-
-    var benchIsUnloaded: Bool {
-        unloaded
-    }
-}
-#endif

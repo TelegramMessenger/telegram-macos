@@ -1,3 +1,10 @@
-func savedPeerTitle(chat) = chat.title ?? (chat.peerKind == "account" ? l10n("Peer.MyNotes")
-    : chat.peerKind == "anonymous" ? l10n("ChatList.AuthorHidden")
-    : chat.peerKind == "deleted" ? l10n("Peer.DeletedUser") : "")
+import dates from "telegram:dates"
+
+func savedPeerTitle(chat) =
+    chat.isSelf == true || chat.peerKind == "account" ? l10n("Peer.MyNotes") :
+    (chat.anonymous == true && chat.userPeer == true) || chat.peerKind == "anonymous" ? l10n("ChatList.AuthorHidden") :
+    chat.deleted == true || chat.peerKind == "deleted" ? l10n("Peer.DeletedUser") : chat.title ?? ""
+
+func savedPeerAvatar(chat) = chat.isSelf == true ? "chatList:myNotes" : chat.anonymous == true ? "chatList:hiddenAuthor" : chat.avatar
+
+func savedPeerDate(chat, clock) = chat.messageDate == nil || clock == nil ? (chat.date ?? "") : dates.messageListDate(chat.messageDate, clock.now, clock.dates)

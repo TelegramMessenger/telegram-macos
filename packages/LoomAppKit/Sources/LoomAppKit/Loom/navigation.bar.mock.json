@@ -1,0 +1,106 @@
+{
+  "width": 420,
+  "height": 64,
+  "state": {
+    "w": 420,
+    "h": 64,
+    "inset": 50,
+    "blur": true,
+    "bar": {
+      "title": "Privacy and Security",
+      "status": "",
+      "back": {
+        "kind": "back",
+        "label": "Back"
+      },
+      "actions": [
+        {
+          "id": "0",
+          "title": "Done",
+          "image": "",
+          "label": "Done",
+          "enabled": true,
+          "hidden": false,
+          "loading": false,
+          "menu": false
+        }
+      ]
+    },
+    "barX": 0,
+    "barY": 0,
+    "barW": 420,
+    "barH": 64,
+    "barLeading": 0
+  },
+  "scenarios": {
+    "icons": {
+      "state": {
+        "bar": {
+          "title": "Shared Media",
+          "status": "128 photos",
+          "back": {
+            "kind": "close",
+            "label": "Close"
+          },
+          "actions": [
+            {
+              "id": "0",
+              "title": "",
+              "image": "icon.chatSearch",
+              "label": "Search",
+              "enabled": true,
+              "hidden": false,
+              "loading": false,
+              "menu": false
+            },
+            {
+              "id": "1",
+              "title": "",
+              "image": "icon.chatActions",
+              "label": "More",
+              "enabled": true,
+              "hidden": false,
+              "loading": false,
+              "menu": true
+            }
+          ]
+        }
+      }
+    },
+    "loading": {
+      "state": {
+        "bar": {
+          "title": "Edit Profile",
+          "status": "",
+          "back": {
+            "kind": "back",
+            "label": "Back"
+          },
+          "actions": [
+            {
+              "id": "0",
+              "title": "Save",
+              "image": "",
+              "label": "Save",
+              "enabled": true,
+              "hidden": false,
+              "loading": true,
+              "menu": false
+            }
+          ]
+        }
+      }
+    },
+    "customCentre": {
+      "state": {
+        "barLeading": 72,
+        "bar": {
+          "title": null,
+          "status": null,
+          "back": null,
+          "actions": []
+        }
+      }
+    }
+  }
+}

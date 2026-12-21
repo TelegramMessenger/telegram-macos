@@ -1,0 +1,14 @@
+component PremiumLimitScale(freeTitle, free, premiumTitle, premium, colors) {
+    HStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Text(freeTitle).font(size: 13, weight: .semibold).color("rowText").lineLimit(1)
+            Spacer()
+            Text(free).font(size: 13, weight: .semibold).color("rowText").lineLimit(1)
+        }.padding(leading: 11, trailing: 11).frame(width: 160, height: 30).background("highlight").pixelCenter("round")
+        HStack(spacing: 0) {
+            Text(premiumTitle).font(size: 13, weight: .semibold).color(.white).lineLimit(1)
+            Spacer()
+            Text(premium).font(size: 13, weight: .semibold).color(.white).lineLimit(1)
+        }.padding(h: 11).frame(width: 160, height: 30).gradient(colors: colors, angle: 45).pixelCenter("round")
+    }.cornerRadius(5).clip().fillWidth()
+}

@@ -41,6 +41,12 @@ framework_source_roots() {
         nova-engine)
             echo "$1/submodules/nova"
             ;;
+        speech-native)
+            printf '%s\n' \
+                "$1/third-party/speech-native" \
+                "$1/submodules/telegram-ios/third-party/tinyasr/patches" \
+                "$1/submodules/telegram-ios/third-party/mtproto-engine/rust-toolchain.toml"
+            ;;
         *)
             ;;
     esac
@@ -62,7 +68,7 @@ framework_dependencies() {
 
 framework_extra_fingerprint() {
     case "$1" in
-        wallet-engine|mtproto-engine|nova-engine)
+        wallet-engine|mtproto-engine|nova-engine|speech-native)
             CARGO_BIN=""
             if [ -n "${CARGO:-}" ]; then
                 CARGO_BIN="$CARGO"
@@ -85,7 +91,8 @@ framework_extra_fingerprint() {
 framework_reset_outputs() {
     case "$2" in
         wallet-engine)
-            rm -rf "$1/packages/WalletEngine/wallet_engineFFI.xcframework"
+            rm -rf "$1/packages/WalletEngine/wallet_engineFFI.xcframework" \
+                "$1/packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift"
             ;;
         mtproto-engine)
             rm -rf "$1/submodules/telegram-ios/submodules/MTProtoRustEngine/MTProtoEngineFFI.xcframework"
@@ -107,6 +114,10 @@ framework_outputs_consistent() {
             ;;
         nova-engine)
             (cd "$1/third-party/widget-sandbox/packages/nova-engine" && shasum -a 256 -s -c manifest.sha256)
+            ;;
+        speech-native)
+            local BUILD_DIR="$(framework_build_dir "$1" "$2")"
+            (cd "$BUILD_DIR" && shasum -a 256 -s -c manifest.sha256)
             ;;
         *)
             ;;
@@ -148,7 +159,9 @@ framework_required_outputs() {
             ;;
         wallet-engine)
             local XCFRAMEWORK="$1/packages/WalletEngine/wallet_engineFFI.xcframework"
+            local BINDINGS="$1/packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift"
             printf '%s\n' "$BUILD_DIR/libwallet_engine.a" "$BUILD_DIR/WalletEngineFFI.swift" \
+                "$BINDINGS" \
                 "$XCFRAMEWORK/Info.plist" "$XCFRAMEWORK/macos-arm64_x86_64/libwallet_engine.a" \
                 "$XCFRAMEWORK/macos-arm64_x86_64/Headers/"{wallet_engineFFI.h,module.modulemap}
             ;;
@@ -164,6 +177,9 @@ framework_required_outputs() {
             printf '%s\n' "$BUILD_DIR/libnova_embed_ffi.a" "$PACKAGE_DIR/manifest.sha256" "$PACKAGE_DIR/BUILD_INFO" \
                 "$XCFRAMEWORK/Info.plist" "$XCFRAMEWORK/macos-arm64_x86_64/libnova_embed_ffi.a" \
                 "$XCFRAMEWORK/macos-arm64_x86_64/Headers/NovaEngineFFI/"{nova_engine.h,module.modulemap}
+            ;;
+        speech-native)
+            printf '%s\n' "$BUILD_DIR/libtelegram_speech.a" "$BUILD_DIR/manifest.sha256"
             ;;
         *) return 1 ;;
     esac

@@ -1,0 +1,19 @@
+component MusicTrackRow(item, active, playing, palette = nil) {
+    let artist = item.artist ?? ""
+    let name = artist == "" ? [["text": item.title, "weight": "semibold"]] : [["text": artist, "weight": "semibold"], ["text": " – " + item.title]]
+    let status = active && (item.elapsed ?? "") != "" ? item.elapsed + " / " + item.length : item.length
+    HStack(spacing: 10) {
+        ZStack {
+            Circle().frame(width: 36, height: 36).background("#40A7E3|#5288C1")
+            if (item.artwork ?? "") != "" {
+                Image(item.artwork).contentMode(.fill).frame(width: 36, height: 36).cornerRadius(18).clip()
+                Circle().frame(width: 36, height: 36).background("#00000066")
+            }
+            TintedIcon(name: active && playing ? "td_audio_playlist_pause" : "td_audio_playlist_play", ink: "white", size: 24)
+        }.frame(width: 36, height: 36)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(spans: name).font(size: 13).color("text").lineLimit(1).frame(height: 18)
+            Text(status).font(size: 13).color("#A0ACB6|#708499").lineLimit(1).frame(height: 18)
+        }.grow()
+    }.padding(h: 17, top: 7, bottom: 6).frame(height: 49).fillWidth().hoverColor("highlight").ripple("track")
+}

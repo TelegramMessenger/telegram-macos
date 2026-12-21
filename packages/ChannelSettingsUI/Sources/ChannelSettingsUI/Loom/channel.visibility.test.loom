@@ -1,0 +1,84 @@
+test "revoke list sorts newest first and hides when under limit or collectible" {
+    set(data: [
+        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [
+            ["id": "10", "title": "First", "username": "first", "created": 100],
+            ["id": "20", "title": "Third", "username": "third", "created": 300],
+            ["id": "30", "title": "Second", "username": nil, "created": 200]
+        ],
+        "adminedCount": 10, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
+    ])
+    expect(element("public-about").exists == typeOptions())
+    expect(element("private-about").exists == typeOptions())
+    tap("public")
+    expect(element("increaseLimit").exists)
+    expect(element("20").frame.y < element("30").frame.y)
+    expect(element("30").frame.y < element("10").frame.y)
+
+    set(data: [
+        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [["id": "10", "title": "First", "username": "first", "created": 100]],
+        "adminedCount": 10, "isPremium": true, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
+    ])
+    expect(!element("increaseLimit").exists)
+    expect(element("username").exists)
+
+    set(data: [
+        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [["id": "10", "title": "First", "username": "first", "created": 100]],
+        "adminedCount": 20, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [["username": "frag", "active": true, "editable": false]],
+        "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
+    ])
+    expect(!element("increaseLimit").exists)
+    expect(element("username").exists)
+}
+
+test "permanent link strips https prefix and removing the username saves nothing without a yes" {
+    set(data: [
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 2], "joined": ["7"], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
+    ])
+    tap("private")
+    expect(contains(element("link").text, "t.me/+secret"))
+    expect(!contains(element("link").text, "https://"))
+    handle("done")
+    advance(1)
+    expectCall("peers.setVisibility", count: 0)
+    expect(state("busy") == "")
+}
+
+test "legacy group saves new username and skips confirmation when staying private" {
+    set(peerId: "100", data: [
+        "ready": true, "kind": "group", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
+    ])
+    handle("done")
+    expectCall("ui.confirm", count: 0)
+    expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
+    expect(state("busy") == "")
+
+    tap("public")
+    handle("typed", args: ["fresh_group"])
+    set(validation: ["name": "fresh_group", "status": "available", "format": ""])
+    expect(element("status").exists)
+    handle("done")
+    expectCall("peers.setVisibility", args: ["100", ["address": "fresh_group", "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
+}
+
+test "the title names a channel or a group from the host's flag" {
+    handle("appear")
+    expect(state("titleKey") == (typeOptions() ? "PeerInfo.ChannelType" : "Telegram.ChannelVisibilityController.Channel"))
+    set(isChannel: false)
+    handle("appear")
+    expect(state("titleKey") == (typeOptions() ? "PeerInfo.GroupType" : "Telegram.ChannelVisibilityController.Group"))
+}

@@ -1,0 +1,9 @@
+component SidebarFolderEdit(icon, title, width) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: width, height: 62)
+        TintedIcon(name: "td_sidebar_edit", ink: "#8393A3|#768C9E", size: 36)
+            .margin(leading: round((width - 36) / 2), top: 6).accessibility(role: "none")
+        Text(title).font(size: 11, weight: .semibold).color("#8897A6|#768C9E").textAlign(.center).lineLimit(1)
+            .frame(width: width - 12).margin(leading: 6, top: 40, bottom: 6)
+    }.frame(width: width).background("#293A4C|#0E1621").ripple("#1E2B38|#1E2733")
+}

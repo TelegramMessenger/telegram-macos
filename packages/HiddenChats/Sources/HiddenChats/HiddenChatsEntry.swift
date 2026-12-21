@@ -1,6 +1,5 @@
 import AppKit
 import FoundationUtils
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 
@@ -11,6 +10,7 @@ public final class HiddenChatsEntry {
     public var enter: ((Account, any HiddenChatsSpaceSlot, NSView) -> Void)?
     public var addChats: ((Account) -> Void)?
     public var deleteCurrentSpace: ((Account) -> Void)?
+    public var leave: ((Account) -> Void)?
 
     private struct EnterTarget {
         let query: String

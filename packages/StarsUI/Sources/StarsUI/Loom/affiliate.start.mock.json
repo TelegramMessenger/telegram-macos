@@ -1,0 +1,81 @@
+{
+  "state": {
+    "data": {
+      "ready": true,
+      "commission": 102,
+      "minCommission": 0,
+      "duration": 3,
+      "minDuration": 0,
+      "hasProgram": false,
+      "ending": false
+    },
+    "prepared": true
+  },
+  "scenarios": {
+    "program": {
+      "state": {
+        "data": {
+          "ready": true,
+          "commission": 250,
+          "minCommission": 100,
+          "duration": 12,
+          "minDuration": 6,
+          "hasProgram": true,
+          "ending": false
+        }
+      }
+    },
+    "ending": {
+      "state": {
+        "data": {
+          "ready": true,
+          "commission": 250,
+          "minCommission": 100,
+          "duration": 2147483647,
+          "minDuration": 6,
+          "hasProgram": true,
+          "ending": true
+        }
+      }
+    },
+    "loading": {
+      "state": {
+        "data": {
+          "ready": false,
+          "commission": 102,
+          "minCommission": 0,
+          "duration": 3,
+          "minDuration": 0,
+          "hasProgram": false,
+          "ending": false
+        }
+      }
+    },
+    "programTall": {
+      "height": 1200,
+      "state": {
+        "data": {
+          "ready": true,
+          "commission": 250,
+          "minCommission": 100,
+          "duration": 12,
+          "minDuration": 6,
+          "hasProgram": true,
+          "ending": false
+        }
+      }
+    },
+    "narrow": {
+      "width": 320,
+      "height": 1200
+    }
+  },
+  "libraries": {
+    "peers.starRefProgram": {
+      "value": {
+        "program": null
+      }
+    },
+    "time.now": 1800000000
+  }
+}

@@ -1,15 +1,12 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit; import Colors
 import ChatListUI
 import ChatUI
 import HiddenChats
 import ImageDecodeXPC
-import InputDataUI
-import LoomCore
 import LoomStore
-import LoomTelegram
 import LoomTelegramAPI
-import LoomTelegramEngineReads
+import TelegramCoreBackend
 import LoomTools
 import LoomUI
 import Postbox
@@ -103,7 +100,7 @@ enum LoomDemoBrowser {
                 account.window.makeKeyAndOrderFront(nil)
                 _ = (ForumUI.openTopic(threadId, peerId: id.peerId, context: account, messageId: id) |> take(1)).start()
             } else {
-                ChatUIHooks.shared.navigateToChatWithFocus(account.bindings.rootNavigation(), account, .peer(id.peerId), .init(messageId: id), nil)
+                ChatUIHooks.shared.navigateToChatWithFocus(account, .peer(id.peerId), .init(messageId: id), nil)
             }
         }
         if threadId != nil, id.peerId.namespace == Namespaces.Peer.CloudChannel {

@@ -6,88 +6,8 @@
 //  MIT license. See the LICENSE file for details.
 //
 
-import Cocoa
 import Foundation
 import CoreText
-
-// MARK: - Inter Element Spacing
-
-enum InterElementSpaceType : Int {
-    case invalid = -1
-    case none = 0
-    case thin
-    case nsThin    // Thin but not in script mode
-    case nsMedium
-    case nsThick
-}
-
-var interElementSpaceArray = [[InterElementSpaceType]]()
-private let interElementLock = NSLock()
-
-func getInterElementSpaces() -> [[InterElementSpaceType]] {
-    if interElementSpaceArray.isEmpty {
-        
-        interElementLock.lock()
-        defer { interElementLock.unlock() }
-        guard interElementSpaceArray.isEmpty else { return interElementSpaceArray }
-        
-        interElementSpaceArray =
-        //   ordinary   operator   binary     relation  open       close     punct     fraction
-        [  [.none,     .thin,     .nsMedium, .nsThick, .none,     .none,    .none,    .nsThin],    // ordinary
-           [.thin,     .thin,     .invalid,  .nsThick, .none,     .none,    .none,    .nsThin],    // operator
-           [.nsMedium, .nsMedium, .invalid,  .invalid, .nsMedium, .invalid, .invalid, .nsMedium],  // binary
-           [.nsThick,  .nsThick,  .invalid,  .none,    .nsThick,  .none,    .none,    .nsThick],   // relation
-           [.none,     .none,     .invalid,  .none,    .none,     .none,    .none,    .none],      // open
-           [.none,     .thin,     .nsMedium, .nsThick, .none,     .none,    .none,    .nsThin],    // close
-           [.nsThin,   .nsThin,   .invalid,  .nsThin,  .nsThin,   .nsThin,  .nsThin,  .nsThin],    // punct
-           [.nsThin,   .thin,     .nsMedium, .nsThick, .nsThin,   .none,    .nsThin,  .nsThin],    // fraction
-           [.nsMedium, .nsThin,   .nsMedium, .nsThick, .none,     .none,    .none,    .nsThin]]    // radical
-    }
-    return interElementSpaceArray
-}
-
-
-// Get's the index for the given type. If row is true, the index is for the row (i.e. left element) otherwise it is for the column (right element)
-func getInterElementSpaceArrayIndexForType(_ type:MTMathAtomType, row:Bool) -> Int {
-    switch type {
-        case .color, .textcolor, .colorBox, .ordinary, .placeholder:   // A placeholder is treated as ordinary
-            return 0
-        case .largeOperator:
-            return 1
-        case .binaryOperator:
-            return 2;
-        case .relation:
-            return 3;
-        case .open:
-            return 4;
-        case .close:
-            return 5;
-        case .punctuation:
-            return 6;
-        case .fraction,  // Fraction and inner are treated the same.
-             .inner:
-            return 7;
-        case .radical:
-            if row {
-                // Radicals have inter element spaces only when on the left side.
-                // Note: This is a departure from latex but we don't want \sqrt{4}4 to look weird so we put a space in between.
-                // They have the same spacing as ordinary except with ordinary.
-                return 8;
-            } else {
-                // Treat radical as ordinary on the right side
-                return 0
-            }
-        // Numbers, variables, and unary operators are treated as ordinary
-        case .number, .variable, .unaryOperator:
-            return 0
-        // Decorative types (accent, underline, overline) are treated as ordinary
-        case .accent, .underline, .overline:
-            return 0
-        // Special types that don't typically participate in spacing are treated as ordinary
-        case .boundary, .space, .style, .table:
-            return 0
-    }
-}
 
 // MARK: - Italics
 // mathit
@@ -443,17 +363,9 @@ class MTTypesetter {
 
     static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle) -> MTMathListDisplay? {
         let finalizedList = mathList?.finalized
-        // default is not cramped, no width constraint
         return self.createLineForMathList(finalizedList, font:font, style:style, cramped:false, maxWidth: 0)
     }
 
-    static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, maxWidth:CGFloat) -> MTMathListDisplay? {
-        let finalizedList = mathList?.finalized
-        // default is not cramped
-        return self.createLineForMathList(finalizedList, font:font, style:style, cramped:false, maxWidth: maxWidth)
-    }
-
-    // Internal
     static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, cramped:Bool) -> MTMathListDisplay? {
         return self.createLineForMathList(mathList, font:font, style:style, cramped:cramped, spaced:false, maxWidth: 0)
     }
@@ -484,8 +396,6 @@ class MTTypesetter {
         )
     }
     
-    static var placeholderColor: MTColor { MTColor.blue }
-
     init(withFont font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool, maxWidth:CGFloat = 0) {
         self.font = font
         self.displayAtoms = [MTDisplay]()
@@ -576,38 +486,6 @@ class MTTypesetter {
         return max(scaled, 6.0)
     }
     
-    // MARK: - Spacing
-    
-    // Returned in units of mu = 1/18 em.
-    func getSpacingInMu(_ type: InterElementSpaceType) -> Int {
-        // let valid = [MTLineStyle.display, .text]
-        switch type {
-            case .invalid:  return -1
-            case .none:     return 0
-            case .thin:     return 3
-            case .nsThin:   return style.isNotScript ? 3 : 0;
-            case .nsMedium: return style.isNotScript ? 4 : 0;
-            case .nsThick:  return style.isNotScript ? 5 : 0;
-        }
-    }
-    
-    func getInterElementSpace(_ left: MTMathAtomType, right:MTMathAtomType) -> CGFloat {
-        let leftIndex = getInterElementSpaceArrayIndexForType(left, row: true)
-        let rightIndex = getInterElementSpaceArrayIndexForType(right, row: false)
-        let spaceArray = getInterElementSpaces()[Int(leftIndex)]
-        let spaceTypeObj = spaceArray[Int(rightIndex)]
-        let spaceType = spaceTypeObj
-        assert(spaceType != .invalid, "Invalid space between \(left) and \(right)")
-        
-        let spaceMultipler = self.getSpacingInMu(spaceType)
-        if spaceMultipler > 0 {
-            // 1 em = size of font in pt. space multipler is in multiples mu or 1/18 em
-            return CGFloat(spaceMultipler) * styleFont.mathTable!.muUnit
-        }
-        return 0
-    }
-    
-    
     // MARK: - Subscript/Superscript
     
     func scriptStyle() -> MTLineStyle {
@@ -633,7 +511,7 @@ class MTTypesetter {
     
     // make scripts for the last atom
     // index is the index of the element which is getting the sub/super scripts.
-    func makeScripts(_ atom: MTMathAtom?, display:MTDisplay?, index:UInt, delta:CGFloat) {
+    func makeScripts(_ atom: MTMathAtom?, display:MTDisplay?, delta:CGFloat) {
         guard let atom = atom else { return }
         guard atom.subScript != nil || atom.superScript != nil else { return }
         guard let mathTable = styleFont.mathTable else { return }
@@ -641,14 +519,11 @@ class MTTypesetter {
         var superScriptShiftUp = 0.0
         var subscriptShiftDown = 0.0
 
-        display?.hasScript = true
         if !(display is MTCTLineDisplay), let display = display {
-            // get the font in script style
             let scriptFontSize = Self.getStyleSize(self.scriptStyle(), font:font)
             let scriptFont = font.copy(withSize: scriptFontSize)
             let scriptFontMetrics = scriptFont.mathTable
 
-            // if it is not a simple line then
             if let scriptFontMetrics = scriptFontMetrics {
                 superScriptShiftUp = display.ascent - scriptFontMetrics.superscriptBaselineDropMax
                 subscriptShiftDown = display.descent + scriptFontMetrics.subscriptBaselineDropMin
@@ -657,69 +532,43 @@ class MTTypesetter {
 
         if atom.superScript == nil {
             guard let _subscript = MTTypesetter.createLineForMathList(atom.subScript, font:font, style:self.scriptStyle(), cramped:self.subscriptCramped()) else { return }
-            _subscript.type = .ssubscript
-            _subscript.index = Int(index)
 
             subscriptShiftDown = fmax(subscriptShiftDown, mathTable.subscriptShiftDown);
             subscriptShiftDown = fmax(subscriptShiftDown, _subscript.ascent - mathTable.subscriptTopMax);
-            // add the subscript
             _subscript.position = CGPointMake(currentPosition.x, currentPosition.y - subscriptShiftDown);
             displayAtoms.append(_subscript)
-            // update the position
             currentPosition.x += _subscript.width + mathTable.spaceAfterScript;
             return;
         }
         
         guard let superScript = MTTypesetter.createLineForMathList(atom.superScript, font:font, style:self.scriptStyle(), cramped:self.superScriptCramped()) else { return }
-        superScript.type = .superscript
-        superScript.index = Int(index);
         superScriptShiftUp = fmax(superScriptShiftUp, self.superScriptShiftUp());
         superScriptShiftUp = fmax(superScriptShiftUp, superScript.descent + mathTable.superscriptBottomMin);
 
         if atom.subScript == nil {
             superScript.position = CGPointMake(currentPosition.x, currentPosition.y + superScriptShiftUp);
             displayAtoms.append(superScript)
-            // update the position
             currentPosition.x += superScript.width + mathTable.spaceAfterScript;
             return;
         }
         guard let ssubscript = MTTypesetter.createLineForMathList(atom.subScript, font:font, style:self.scriptStyle(), cramped:self.subscriptCramped()) else { return }
-        ssubscript.type = .ssubscript
-        ssubscript.index = Int(index)
         subscriptShiftDown = fmax(subscriptShiftDown, mathTable.subscriptShiftDown);
 
-        // joint positioning of subscript & superscript
         let subSuperScriptGap = (superScriptShiftUp - superScript.descent) + (subscriptShiftDown - ssubscript.ascent);
         if (subSuperScriptGap < mathTable.subSuperscriptGapMin) {
-            // Set the gap to atleast as much
             subscriptShiftDown += mathTable.subSuperscriptGapMin - subSuperScriptGap;
             let superscriptBottomDelta = mathTable.superscriptBottomMaxWithSubscript - (superScriptShiftUp - superScript.descent);
             if (superscriptBottomDelta > 0) {
-                // superscript is lower than the max allowed by the font with a subscript.
                 superScriptShiftUp += superscriptBottomDelta;
                 subscriptShiftDown -= superscriptBottomDelta;
             }
         }
-        // The delta is the italic correction above that shift superscript position
         superScript.position = CGPointMake(currentPosition.x + delta, currentPosition.y + superScriptShiftUp);
         displayAtoms.append(superScript)
         ssubscript.position = CGPointMake(currentPosition.x, currentPosition.y - subscriptShiftDown);
         displayAtoms.append(ssubscript)
         currentPosition.x += max(superScript.width + delta, ssubscript.width) + mathTable.spaceAfterScript;
     }
-    
-    // MARK: - Helper Functions
-
-    /// Safely converts an NSRange location to UInt, returning 0 if the location is invalid (NSNotFound)
-    /// This prevents "Negative value is not representable" crashes when converting NSNotFound to UInt
-    private func safeUIntFromLocation(_ location: Int) -> UInt {
-        if location == NSNotFound || location < 0 {
-            return 0
-        }
-        return UInt(location)
-    }
-
-    // MARK: - Fractions
 
     func numeratorShiftUp(_ hasRule:Bool) -> CGFloat {
         if hasRule {
@@ -1158,10 +1007,7 @@ class MTTypesetter {
             return self.addLimitsToDisplay(glyphDisplay, forOperator:op, delta:delta)
         } else {
             // Create a regular node
-            let line = NSMutableAttributedString(string: op.nucleus)
-            // add the font
-            line.addAttribute(kCTFontAttributeName as NSAttributedString.Key, value:styleFont.ctFont!, range:NSMakeRange(0, line.length))
-            let displayAtom = MTCTLineDisplay(withString: line, position: currentPosition, range: op.indexRange, font: styleFont, atoms: [op])
+            let displayAtom = MTCTLineDisplay(text: op.nucleus, position: currentPosition, range: op.indexRange, font: styleFont, atoms: [op])
             return self.addLimitsToDisplay(displayAtom, forOperator:op, delta:0)
         }
     }
@@ -1207,7 +1053,7 @@ class MTTypesetter {
             return opsDisplay;
         } else {
             currentPosition.x += display!.width;
-            self.makeScripts(op, display:display, index:safeUIntFromLocation(op.indexRange.location), delta:delta)
+            self.makeScripts(op, display:display, delta:delta)
             return display;
         }
     }
@@ -1753,42 +1599,6 @@ class MTTypesetter {
         display.position = currentPosition;
 
         return display;
-    }
-
-    /// Determines if an accent can use Unicode composition for inline rendering.
-    /// Unicode combining characters only work correctly for single base characters.
-    /// Multi-character expressions and arrow accents need font-based rendering.
-    func canUseUnicodeComposition(_ accent: MTAccent) -> Bool {
-        // Check if innerList has exactly one simple character
-        guard let innerList = accent.innerList,
-              innerList.atoms.count == 1,
-              let firstAtom = innerList.atoms.first else {
-            return false
-        }
-
-        // Only allow simple variable/number atoms
-        guard firstAtom.type == .variable || firstAtom.type == .number else {
-            return false
-        }
-
-        // Check that the atom doesn't have subscripts/superscripts
-        guard firstAtom.subScript == nil && firstAtom.superScript == nil else {
-            return false
-        }
-
-        // Exclude arrow accents - they need stretching from font glyphs
-        // These Unicode combining characters only apply to single preceding characters
-        let arrowAccents: Set<String> = [
-            "\u{20D6}",  // overleftarrow
-            "\u{20D7}",  // overrightarrow / vec
-            "\u{20E1}"   // overleftrightarrow
-        ]
-
-        if arrowAccents.contains(accent.nucleus) {
-            return false
-        }
-
-        return true
     }
 
     // MARK: - Table

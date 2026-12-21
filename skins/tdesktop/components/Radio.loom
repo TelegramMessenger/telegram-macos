@@ -1,0 +1,6 @@
+component Radio(selected, selectedImage = "icon.chatToggleSelected", unselectedImage = "icon.chatToggleUnselected") {
+    ZStack(alignment: .center) {
+        Circle().frame(width: 22, height: 22).border(selected ? "accentFill" : "controlOff", 2)
+        Circle().fill("accentFill").frame(width: 10, height: 10).scale(selected ? 1 : 0.01).opacity(selected ? 1 : 0)
+    }.frame(width: 22, height: 22).animation(duration: 0.12, curve: "linear").accessibility(role: "radioButton", value: selected)
+}

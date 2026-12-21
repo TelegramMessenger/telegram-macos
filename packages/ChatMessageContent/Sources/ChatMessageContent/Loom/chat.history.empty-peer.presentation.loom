@@ -1,0 +1,339 @@
+import text
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = true
+meta accessibilityLinkFrames = true
+
+state output = nil
+state card = nil
+state historyMotion = nil
+
+func compactWelcomeEditor() = profileFieldLayout == 1
+
+func part(text, style) = ["text": text, "style": style]
+func medium(text) = part(text, "medium")
+func heading(title, body) = [medium(title), part("\n\n", "gap"), part(body, "body")]
+
+func strongPieces(item) {
+    let pieces = split(item.text, "**") ?? [item.text]
+    let closed = count(pieces) % 2 == 1 ? count(pieces) : count(pieces) - 1
+    return filter(map(range(count(pieces)), i => mergeRecord(item, ["text": pieces[i], "strong": i % 2 == 1 && i < closed])), piece => piece.text != "")
+}
+
+func strongParts(parts) = reduce(parts, [], (acc, item) => acc + strongPieces(item))
+
+func textCard(text) = ["parts": [medium(text)]]
+func centeredCard(text) = mergeRecord(textCard(text), ["firstLineOnly": false])
+func emptyCard() = centeredCard(l10n("Chat.EmptyChat"))
+
+func businessCard(title, body, image) = ["parts": heading(title, body), "image": image]
+
+func customCard(p) =
+    p.note != nil ? ["parts": heading(p.note.title, p.note.text)] :
+    p.kind == "greeting" ? businessCard(l10n("Chat.Empty.Business.GreetingMessage"), l10n("Chat.Empty.Business.GreetingMessage.Info"), "greeting") :
+    p.kind == "away" ? businessCard(l10n("Chat.Empty.Business.AwayMessage"), l10n("Chat.Empty.Business.AwayMessage.Info"), "away") :
+    p.kind == "quickReply" ? quickReplyCard(p.shortcut) :
+    p.kind == "welcome" ? businessCard(l10n(compactWelcomeEditor() ? "WelcomeMessage.Desktop.Title" : "WelcomeMessage.Empty.Title"), l10n(compactWelcomeEditor() ? "WelcomeMessage.Desktop.About" : "WelcomeMessage.Empty.Text"), "greeting") :
+    p.kind == "hashtag" ? textCard(l10n("Chat.Empty.searchHashtag")) :
+    p.kind == "assistant" ? assistantCard() : textCard(l10n("Chat.EmptyChat"))
+
+func quickReplyCard(shortcut) = [
+    "parts": strongParts(heading(l10n("Chat.Empty.Business.QuickReply"), l10n("Chat.Empty.Business.QuickReply.Info1", shortcut))
+        + [part("\n", "gap"), part(l10n("Chat.Empty.Business.QuickReply.Info2"), "body")]),
+    "image": "quickReply"
+]
+
+func assistantCard() = ["parts": heading(l10n("Chat.EmptyPeerItem.WhatCanIDoForYou"), l10n("Chat.EmptyPeerItem.AssistantCapabilities"))
+    + [part("\n\n", "gap"), part(l10n("Chat.EmptyPeerItem.AssistantExamples"), "secondary"),
+       part("\n\n", "gap"), part(l10n("Chat.EmptyPeerItem.AssistantPrivacy"), "privacy")]]
+
+func threadCard(mode) = centeredCard(mode == "comments" ? l10n("Chat.Empty.Comments") : mode == "replies" ? l10n("Chat.Empty.Replies")
+    : mode == "topic" ? l10n("ChatEmpty.Topic") : l10n("ChatEmpty.SavedMessages"))
+
+func lineCard(lines) = ["parts": map(range(count(lines) * 2 - 1), i => i % 2 == 0 ? medium(lines[floor(i / 2)]) : part("\n", "gap"))]
+
+func secretCard() = lineCard([
+    l10n("Chat.SecretChat.EmptyHeader"), l10n("Chat.SecretChat.1Feature"), l10n("Chat.SecretChat.2Feature"),
+    l10n("Chat.SecretChat.3Feature"), l10n("Chat.SecretChat.4Feature")
+])
+
+func groupCard(limit) = lineCard([
+    l10n("EmptyGroupInfo.Title"), l10n("EmptyGroupInfo.Subtitle"),
+    l10n("EmptyGroupInfo.Line1", formatNumber(limit) ?? ""),
+    l10n("EmptyGroupInfo.Line2"), l10n("EmptyGroupInfo.Line3"), l10n("EmptyGroupInfo.Line4")
+])
+
+func historyCard(p) =
+    p.secret ? secretCard() :
+    p.group && p.creator ? (p.hasThread ? emptyCard() : groupCard(p.groupLimit)) :
+    p.stars != nil && p.peer != nil ? centeredCard(l10n("Chat.Empty.PaidMessage", p.peer, l10nPlural("Star.List.Item.Count", p.stars))) :
+    p.restriction != nil ? ["parts": [part(p.restriction, "restricted")]] : emptyCard()
+
+func initialCard(p) =
+    p.inaccessible && p.peer != nil ? textCard(p.channel ? l10n("Chat.Channel.Unaccessible") : l10n("Chat.Group.Unaccessible")) :
+    p.mode == "history" || p.mode == "preview" ? historyCard(p) :
+    p.mode == "scheduled" || p.mode == "pinned" ? emptyCard() :
+    p.mode == "custom" ? customCard(p) :
+    p.mode == "link" ? mergeRecord(businessCard(l10n("ChatEmpty.BusinessLink.Title"), l10n("ChatEmpty.BusinessLink.Text"), "link"), ["link": p.link]) :
+    threadCard(p.mode)
+
+on initial(p) {
+    let card = initialCard(p)
+    output = mergeRecord(card, [
+        "compact": !(p.mode == "history" && p.cloudUser) && p.mode != "link" && card.firstLineOnly == false && card.image == nil && card.link == nil,
+        "observe": p.cloudUser && p.mode != "custom" && p.mode != "link"
+    ])
+}
+
+on paid(p) {
+    output = !p.inaccessible && !p.secret && p.peer != nil && p.stars != nil
+        && (p.mode == "history" || p.mode == "preview") && !(p.group && p.creator) && !p.hasIntro
+}
+
+func managedBot(p) {
+    return ["variant": "managed", "left": true, "parts": [
+        part(p.title + " ", "bold"),
+        part(l10n("ChatEmpty.ManagedBot.IsReady") + "\n\n" + l10n("ChatEmpty.ManagedBot.Tap"), "body"),
+        part(l10n("ChatEmpty.ManagedBot.Start"), "bold"),
+        part(l10n("ChatEmpty.ManagedBot.TestInfo"), "body"),
+        part(p.manager ?? "bot manager", "bold"),
+        part(".\n\n" + l10n("ChatEmpty.ManagedBot.EditInfo"), "body"),
+        part(l10n("ChatEmpty.ManagedBot.Here"), "managerLink")
+    ]]
+}
+
+func botCard(p) {
+    let about = p.description == "" ? (p.about ?? "") : p.description
+    let text = p.scam ? l10n("PeerInfo.ScamWarning") : p.fake ? l10n("PeerInfo.FakeWarning") : about == "" ? l10n("Chat.EmptyChat") : about
+    return ["variant": "bot", "parts": [medium(text)], "left": true, "detectLinks": true]
+}
+
+func introCard(p) = ["variant": "intro", "parts": [
+    medium(p.intro.title == "" ? l10n("Chat.EmptyChat") : p.intro.title),
+    medium("\n"),
+    part(p.intro.text == "" ? l10n("Chat.EmptyChat.Info") : p.intro.text, "body")
+], "intro": l10n("ChatEmpty.BusinessIntro.How", p.introName), "greetingSticker": !p.intro.hasSticker]
+
+func profileCard(p) =
+    p.description != nil && p.description != "" ? botCard(p) :
+    p.managed ? managedBot(p) :
+    p.description != nil ? botCard(p) :
+    p.requiresPremium && !p.premium ? ["variant": "premium", "parts": strongParts([medium(l10n("Chat.Empty.PremiumRequiredState", p.name))]), "detectLinks": true] :
+    p.intro != nil ? introCard(p) : [:]
+
+on profile(p) {
+    output = p.hasCachedUser && p.mode == "history" && p.title != nil && !p.restricted ? profileCard(p) : nil
+}
+
+on measureWidth(width, stand, options) {
+    output = stand ? options.stand : min(width - options.margin, options.maximum)
+}
+
+func centerIn(total, extent) = round((total - extent) / 2)
+
+func premiumTitle() = l10n("Chat.Empty.PremiumRequired.Action")
+func premiumTitleSize() = text.measure(premiumTitle(), ["style": "appText", "size": 13, "weight": "medium"], 1000000, 1)
+
+func placement(p) {
+    let padding = p.padding
+    let offset = p.vertical ? p.verticalOffset : 0
+    let textWidth = p.body.w
+    let textHeight = p.body.h
+    let panelWidth = p.media || p.stand || p.link ? max(textWidth + padding, p.minimumWidth) : textWidth + padding
+    let premiumHeight = p.premium ? premiumTitleSize()[1] + 20 : 0
+    let panelHeight = textHeight + padding + (p.media.h ?? 0) + (p.stand ? p.stand.h + padding + 10 : 0)
+        + (p.premium ? premiumHeight + padding : 0) + (p.sticker ? p.sticker.h + 10 : 0) + (p.link ? p.link.h + 8 : 0)
+    let panelX = centerIn(p.w, panelWidth) + offset
+    let centeredY = centerIn(p.h, panelHeight)
+    let panelY = p.bottom > 0 ? max(0, min(centeredY, p.h - p.bottom - p.obstructionGap - panelHeight)) : centeredY
+    let bodyX = centerIn(panelWidth, textWidth)
+    let bodyY = p.stand ? padding + p.stand.h + 10 : p.media ? p.media.h + 10 : p.sticker ? 10 : centerIn(panelHeight, textHeight)
+    let radius = p.media || p.stand || p.body.lines != 1 ? 20 : textHeight / 2
+    return ["x": panelX, "y": panelY, "w": panelWidth, "h": panelHeight, "bodyX": bodyX, "bodyY": bodyY, "radius": radius,
+        "premiumHeight": premiumHeight, "offset": offset, "bodyBottom": bodyY + textHeight]
+}
+
+func joinIntroLine(widths, i, neighbor) =
+    neighbor >= 0 && neighbor < count(widths) && abs(widths[i] - widths[neighbor]) < 40
+        ? map(widths, (w, index) => index == neighbor ? max(widths[i], w) : w)
+        : widths
+
+func introLineWidths(lines) {
+    let order = sortBy(range(0, count(lines)), i => -lines[i].w)
+    return reduce(order, map(lines, line => line.w), (widths, i) => joinIntroLine(joinIntroLine(widths, i, i - 1), i, i + 1))
+}
+
+func introLinePoint(x, y) = str(x) + " " + str(y) + " "
+func introLineTo(x, y) = "L" + introLinePoint(x, y)
+func introTurn(x, y, r, sx, sy, ex, ey) {
+    let control = r * 0.4477152501692064
+    return "C" + introLinePoint(x + sx * control, y + sy * control)
+        + introLinePoint(x + ex * control, y + ey * control)
+        + introLinePoint(x + ex * r, y + ey * r)
+}
+
+func introInnerRadius(rects, i) = i == 0 || i + 1 == count(rects) ? 5 : max(0, min(5, floor((rects[i + 1].y - rects[i - 1].b) / 2)))
+
+func introRightStep(rects, i, outer) {
+    let a = rects[i]
+    let b = rects[i + 1]
+    let expands = b.r > a.r
+    let y = expands ? b.y : a.b
+    let r = introInnerRadius(rects, expands ? i : i + 1)
+    return a.r == b.r ? "" : expands
+        ? introLineTo(a.r, y - r) + introTurn(a.r, y, r, 0, -1, 1, 0)
+            + introLineTo(b.r - outer, y) + introTurn(b.r, y, outer, -1, 0, 0, 1)
+        : introLineTo(a.r, y - outer) + introTurn(a.r, y, outer, 0, -1, -1, 0)
+            + introLineTo(b.r + r, y) + introTurn(b.r, y, r, 1, 0, 0, 1)
+}
+
+func introLeftStep(rects, i, outer) {
+    let a = rects[i]
+    let b = rects[i - 1]
+    let expands = b.x < a.x
+    let y = expands ? b.b : a.y
+    let r = introInnerRadius(rects, expands ? i : i - 1)
+    return a.x == b.x ? "" : expands
+        ? introLineTo(a.x, y + r) + introTurn(a.x, y, r, 0, 1, -1, 0)
+            + introLineTo(b.x + outer, y) + introTurn(b.x, y, outer, 1, 0, 0, -1)
+        : introLineTo(a.x, y + outer) + introTurn(a.x, y, outer, 0, 1, 1, 0)
+            + introLineTo(b.x - r, y) + introTurn(b.x, y, r, -1, 0, 0, -1)
+}
+
+func introOutline(rects) {
+    let top = first(rects)
+    let bottom = last(rects)
+    let outer = count(rects) == 1 ? (top.b - top.y) / 2 : 10
+    let right = reduce(range(0, count(rects) - 1), "", (path, i) => path + introRightStep(rects, i, outer))
+    let left = reduce(reverse(range(1, count(rects))), "", (path, i) => path + introLeftStep(rects, i, outer))
+    return "M" + introLinePoint(top.x + outer, top.y)
+        + introLineTo(top.r - outer, top.y) + introTurn(top.r, top.y, outer, -1, 0, 0, 1) + right
+        + introLineTo(bottom.r, bottom.b - outer) + introTurn(bottom.r, bottom.b, outer, 0, -1, -1, 0)
+        + introLineTo(bottom.x + outer, bottom.b) + introTurn(bottom.x, bottom.b, outer, 1, 0, 0, -1) + left
+        + introLineTo(top.x, top.y + outer) + introTurn(top.x, top.y, outer, 0, 1, 1, 0) + "Z"
+}
+
+func introUpperEdge(w, r) {
+    return "M" + introLinePoint(r, 0)
+        + introLineTo(w - r, 0) + introTurn(w, 0, r, -1, 0, 0, 1)
+        + introLineTo(0, r) + introTurn(0, 0, r, 0, 1, 1, 0) + "Z"
+}
+
+func introOverlaps(rects, i, radius) {
+    let rect = rects[i]
+    let above = i == 0 || rect.x < rects[i - 1].x
+    let below = i + 1 == count(rects) || rect.x < rects[i + 1].x
+    let width = rect.r - rect.x
+    return above && below && rect.b - rect.y < 3 * radius
+        ? [["path": introUpperEdge(width, radius), "x": rect.x, "y": rect.b - 2 * radius, "w": width, "h": radius]]
+        : []
+}
+
+func introShape(intro) {
+    let lines = intro.lines
+    let widths = introLineWidths(lines)
+    let originX = floor((intro.label.w - reduce(widths, 0, (maxWidth, width) => max(maxWidth, width))) / 2)
+    let originY = first(lines).y - 3
+    let rects = map(lines, (line, i) => [
+        "x": floor((intro.label.w - widths[i]) / 2) - originX,
+        "r": floor((intro.label.w - widths[i]) / 2) - originX + widths[i] + 20,
+        "y": line.y - 3 - originY, "b": line.y + line.h + 2 - originY
+    ])
+    let width = reduce(rects, 0, (right, rect) => max(right, rect.r))
+    let height = rects[count(rects) - 1].b
+    let outline = ["path": introOutline(rects), "x": 0, "y": 0, "w": width, "h": height]
+    let radius = count(rects) == 1 ? height / 2 : 10
+    let contours = reduce(range(0, count(rects)), [outline], (paths, i) => paths + introOverlaps(rects, i, radius))
+    return ["contours": contours, "w": intro.label.w + 20,
+            "h": originY + height, "textX": 10, "textY": 2]
+}
+
+on introPillLayout(intro) { output = introShape(intro) }
+
+on labelMenuItems(facts) {
+    let copy = ["id": "copy", "title": facts.copy ?? l10n("Text.Copy"), "icon": "menu_copy"]
+    output = facts.translate == nil ? [copy] : [copy, [
+        "id": "translate", "title": facts.translate, "icon": "menu_translate", "enabled": facts.translateEnabled
+    ]]
+}
+
+component EmptyPeerLabel(label, x, y, interactive = true, accessible = true, smooth = false) {
+    let inkX = 2
+    let inkY = 3
+    ZStack(alignment: .topLeading) {
+        if interactive {
+            MeasuredText(spans: label.spans).padding(h: inkX, v: inkY).frame(width: label.w + inkX * 2, height: label.h + inkY * 2)
+                .offset(x: -inkX, y: -inkY).id(label.id + ".ink").onLink { emit("openLink", url) }
+                .accessibility(role: "staticTextValue", value: label.spoken)
+            for region in label.hover key region.id {
+                HitArea(width: region.w, height: region.h).offset(x: region.x, y: region.y)
+                    .onHover { emit("hoverLink", region.token, hovering) }.accessibility(role: "none")
+            }
+        } else {
+            MeasuredText(spans: label.spans, smooth: smooth).padding(h: inkX, v: inkY).frame(width: label.w + inkX * 2, height: label.h + inkY * 2)
+                .offset(x: -inkX, y: -inkY).id(label.id + ".ink")
+                .accessibility(role: accessible ? "staticTextValue" : "none", value: label.spoken)
+        }
+        for e in label.emoji key e.source {
+            Media(e.source).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y)
+                .pixelSnap(false).hitThrough().accessibility(role: "none")
+        }
+    }.frame(width: label.w, height: label.h).offset(x: x, y: y).id(label.id)
+        .onMenu { if interactive && label.mayMenu { emit("labelMenu", label.id) } }
+}
+
+HistoryEmptyMotion(m: historyMotion) {
+    ZStack(alignment: .topLeading) {
+        if card {
+            let p = card
+            let g = placement(p)
+            ZStack(alignment: .topLeading) {
+                EmptyChatGlass(width: g.w, height: g.h, radius: g.radius, tint: p.background, assistant: p.assistant)
+                    .accessibility(role: "none")
+                if p.media {
+                    Picture(name: p.media.source).contentMode("stretch").frame(width: p.media.w, height: p.media.h)
+                        .offset(x: centerIn(g.w, p.media.w), y: 0).id("empty-peer-media").accessibility(role: "none")
+                }
+                if p.stand.colors {
+                    EmptyPeerStandArt(colors: p.stand.colors, width: p.stand.w, height: p.stand.h, pattern: p.stand.pattern, code: p.stand.code)
+                        .offset(x: centerIn(g.w, p.stand.w), y: p.padding).id("empty-peer-art").accessibility(role: "none")
+                } else if p.stand {
+                    Icon(name: p.stand.source).frame(width: p.stand.w, height: p.stand.h)
+                        .offset(x: centerIn(g.w, p.stand.w), y: p.padding).id("empty-peer-art")
+                }
+                EmptyPeerLabel(label: p.body, x: g.bodyX, y: g.bodyY)
+                if !p.stand && !p.media && p.sticker {
+                    Media(p.sticker.source).frame(width: p.sticker.w, height: p.sticker.h).pressScale(1.03)
+                        .offset(x: centerIn(g.w, p.sticker.w), y: g.bodyBottom + 10)
+                        .onTap { emit("sendSticker") }.id("empty-peer-sticker")
+                        .accessibility(l10n("StickerPack.Editing.SendSticker"), role: "button")
+                }
+                if p.premium {
+                    let title = premiumTitle()
+                    let buttonWidth = premiumTitleSize()[0] + 20
+                    EmptyPeerPremiumButton(title: title, width: buttonWidth, height: g.premiumHeight, accent: p.accent) {
+                        TintedLabel(text: title, font: "appText", ink: "accentText", weight: "medium", smooth: p.scale == 1).lineLimit(1)
+                            .accessibility(role: "none").id("empty-peer-premium-title")
+                    }.offset(x: centerIn(g.w, buttonWidth) + g.offset, y: g.bodyBottom + 10)
+                        .pressScale(1.03).onTap { emit("premium", "empty-peer-premium") }
+                        .id("empty-peer-premium").accessibility(title, role: "button")
+                }
+                if p.link {
+                    EmptyPeerLabel(label: p.link, x: centerIn(g.w, p.link.w) + g.offset, y: g.bodyBottom + 8, interactive: false)
+                }
+            }.frame(width: g.w, height: g.h).offset(x: g.x, y: g.y).id("empty-peer-card")
+            if p.intro {
+                let intro = p.intro
+                let shape = introShape(intro)
+                ZStack(alignment: .topLeading) {
+                    ServiceContour(p: shape, color: p.background)
+                    EmptyPeerLabel(label: intro.label, x: shape.textX, y: shape.textY, interactive: false, accessible: false)
+                }.frame(width: shape.w, height: shape.h).offset(x: centerIn(p.w, shape.w) + g.offset, y: g.y + g.h + 10)
+                    .pressScale(1.03).onTap { emit("premium", "empty-peer-intro") }
+                    .id("empty-peer-intro").accessibility(intro.label.spoken, role: "button")
+            }
+        }
+    }.fillWidth().fillHeight()
+}

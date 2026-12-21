@@ -13,20 +13,6 @@ public struct LoomPluginInstallTrust {
     let developer: LoomPluginPackage.VerifySignature
     let publisherSigner: String?
 
-    @available(macOS 10.15, *)
-    public init(publisherKey: Data?) {
-        let key = publisherKey.flatMap { try? Curve25519.Signing.PublicKey(rawRepresentation: $0) }
-        official = key.map { LoomPluginPackage.ed25519(keys: [Self.publisherKeyID: $0]) }
-        publisherSigner = key.map(LoomPluginPackage.signerID)
-        developer = LoomPluginDeveloperVerifier.verify
-    }
-
-    init(official: LoomPluginPackage.VerifySignature?, publisherSigner: String? = nil, developer: @escaping LoomPluginPackage.VerifySignature) {
-        self.official = official
-        self.publisherSigner = publisherSigner
-        self.developer = developer
-    }
-
     public var verifier: LoomPluginPackage.VerifySignature {
         { signature, digest in
             if signature.keyID == Self.developerKeyID { return try developer(signature, digest) }
@@ -55,8 +41,16 @@ public struct LoomPluginInstallTrust {
         }
         return try LoomPluginMetadata.decode(LoomPluginSignature.self, from: bytes)
     }
+}
 
-
+extension LoomPluginInstallTrust {
+    @available(macOS 10.15, *)
+    public init(publisherKey: Data?) {
+        let key = publisherKey.flatMap { try? Curve25519.Signing.PublicKey(rawRepresentation: $0) }
+        official = key.map { LoomPluginPackage.ed25519(keys: [Self.publisherKeyID: $0]) }
+        publisherSigner = key.map(LoomPluginPackage.signerID)
+        developer = LoomPluginDeveloperVerifier.verify
+    }
 }
 
 public struct LoomPluginRepository {

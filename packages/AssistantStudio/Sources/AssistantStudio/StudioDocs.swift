@@ -1,7 +1,5 @@
 import Foundation
 import LoomCompiler
-import LoomCore
-import LoomPlugins
 import LoomTelegram
 
 enum StudioDocs {

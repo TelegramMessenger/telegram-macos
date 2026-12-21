@@ -1,0 +1,25 @@
+{
+  "state": {"assistant": {"enabled": false, "finishSound": true, "lockWithMac": false, "providers": [], "connection": "notRunning", "status": {"paired": false}}},
+  "width": 480,
+  "height": 1620,
+  "scenarios": {
+    "waiting": {"state": {"assistant": {"enabled": true, "finishSound": true, "lockWithMac": true, "providers": [], "connection": "connected", "status": {"paired": false, "pairingRequested": true}}}},
+    "paired": {"state": {"assistant": {"enabled": true, "finishSound": false, "lockWithMac": true, "connection": "connected", "savedProvider": "openai",
+      "providers": [
+        {"id": "openai", "title": "OpenAI", "keyPage": "https://platform.openai.com", "local": false, "signIn": false},
+        {"id": "ollama", "title": "Ollama", "keyPage": "https://ollama.com", "local": true, "signIn": false},
+        {"id": "chatgpt", "title": "ChatGPT", "keyPage": "https://chatgpt.com", "local": false, "signIn": true}],
+      "status": {"paired": true, "model": "gpt-5", "providerTitle": "OpenAI", "voice": false, "appUpdate": {"version": "1.4", "build": 210, "state": "available"},
+        "deepMemory": true, "learnUsage": false, "phase": "ready", "ready": true, "detail": "", "hasKey": true, "provider": "openai"}}, "error": "The key was rejected."}},
+    "local": {"state": {"busy": true, "error": "Stopped.", "assistant": {"enabled": true, "finishSound": true, "lockWithMac": false, "connection": "connected", "savedProvider": "ollama",
+      "providers": [
+        {"id": "openai", "title": "OpenAI", "keyPage": "https://platform.openai.com", "local": false, "signIn": false},
+        {"id": "ollama", "title": "Ollama", "keyPage": "", "local": true, "signIn": false}],
+      "status": {"paired": true, "model": "", "providerTitle": "Ollama", "voice": true, "phase": "provisioning", "ready": false, "detail": "Pulling", "hasKey": true, "provider": "ollama", "learnUsage": true}}}},
+    "dark": {"theme": "dark", "state": {"assistant": {"enabled": true, "finishSound": false, "lockWithMac": true, "connection": "connected", "savedProvider": "chatgpt",
+      "providers": [
+        {"id": "openai", "title": "OpenAI", "keyPage": "https://platform.openai.com", "local": false, "signIn": false},
+        {"id": "chatgpt", "title": "ChatGPT", "keyPage": "https://chatgpt.com", "local": false, "signIn": true}],
+      "status": {"paired": true, "model": "gpt-5", "providerTitle": "ChatGPT", "voice": false, "deepMemory": false, "learnUsage": true, "phase": "ready", "ready": true, "detail": "", "hasKey": false, "signInEnded": true, "provider": "chatgpt"}}}}
+  }
+}

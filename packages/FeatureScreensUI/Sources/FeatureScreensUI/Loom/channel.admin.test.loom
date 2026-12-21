@@ -1,0 +1,19 @@
+test "adding a group admin puts permissions before the title and omits dismissal" {
+    set(info: ["kind": "group", "creator": true, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "none", "admin": false])
+    handle("change", args: ["info"])
+    expect(state("button").title == "Modal.Save")
+    expect(element("changeInfo").exists)
+    expect(element("rank").exists)
+    expect(element("rank").frame.y > element("changeInfo").frame.y)
+    expect(!element("dismiss").exists)
+}
+
+test "a read only group admin closes without saving" {
+    set(info: ["kind": "group", "creator": false, "mask": ["changeInfo"], "admin": ["id": "77"]], participant: ["kind": "member", "admin": true, "rights": ["changeInfo"], "editable": false])
+    handle("change", args: ["info"])
+    expect(state("button").title == "Modal.OK")
+    expect(!element("rank").exists)
+    expect(!element("dismiss").exists)
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}

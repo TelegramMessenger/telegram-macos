@@ -11,7 +11,6 @@ struct ChatNeuralFrame {
     var core = SIMD4<Float>(0, 0, 0, 0)
     var disk = SIMD4<Float>(0, 0, 0, 0)
     var mark = SIMD4<Float>(0, 0, 0, 0)
-    var time: Float = 0
     var flare = SIMD4<Float>(0, 0, 0, 0)
     var glints: [SIMD4<Float>] = []
     var glintInfo: [SIMD4<Float>] = []
@@ -150,9 +149,9 @@ struct ChatNeuralCloud {
     private var cursor: SIMD2<Float>?
     private var torn: [Int] = []
     private var warp: Double = 0
-    private var burstCount = 0
-    private var tearCount = 0
-    private var landCount = 0
+    private(set) var bursts = 0
+    private(set) var tears = 0
+    private(set) var landings = 0
     var quiet = false
     var side: Float?
     var reach: Float?
@@ -247,18 +246,6 @@ struct ChatNeuralCloud {
 
     var engaged: Bool {
         return grab != nil || burst != nil || tension > 0.03 || !sparks.isEmpty || !riders.isEmpty
-    }
-
-    var bursts: Int {
-        return burstCount
-    }
-
-    var tears: Int {
-        return tearCount
-    }
-
-    var landings: Int {
-        return landCount
     }
 
     private func span(_ size: NSSize) -> Float {
@@ -362,7 +349,7 @@ struct ChatNeuralCloud {
     }
 
     private mutating func tear(_ held: Grab, at time: Double, size: NSSize) {
-        tearCount += 1
+        tears += 1
         let scale = effect(size) / 116
         let unit = sqrt(span(size) / 20)
         let center = heart(size)
@@ -420,7 +407,7 @@ struct ChatNeuralCloud {
     }
 
     private mutating func bang(at time: Double, size: NSSize, spot: SIMD2<Float>?) {
-        burstCount += 1
+        bursts += 1
         strands.removeAll(keepingCapacity: true)
         let pieces = torn
         torn.removeAll()
@@ -673,7 +660,7 @@ struct ChatNeuralCloud {
                     booms.append(Boom(neuron: nearest, start: time, strength: 0.75, seed: nextValue()))
                     charge[nearest] = 1
                     kick = max(kick, 0.6)
-                    landCount += 1
+                    landings += 1
                 }
                 strands.swapAt(index, strands.count - 1)
                 strands.removeLast()
@@ -937,7 +924,6 @@ struct ChatNeuralCloud {
         frame.mark = SIMD4(reveal, 0, radius / morph.radius, 0)
         frame.flare = SIMD4(flash, ignite * (1 - ChatNeuralCloud.ramp(elapsed, from: 0.1, to: 0.28)), afterglow * ignite, elapsed + 1)
         frame.core = SIMD4(center.x, center.y, morph.radius * (0.5 + flash * 0.95), flash * 1.7)
-        frame.time = Float(time)
     }
 
     private func applyBurst(_ burst: Burst, to frame: inout ChatNeuralFrame, time: Double, size: NSSize) {
@@ -1167,30 +1153,89 @@ struct ChatNeuralCloud {
     }
 }
 
-private final class ChatNeuralDriver {
+class ChatNeuralFrameDriver<Output> {
+    let lock = NSLock()
+    private(set) var size: NSSize = .zero
+    private(set) var scale: CGFloat = 2
+    var generation = 0
+    private var timer: DispatchSourceTimer?
+    private var pending: (output: Output, built: Int)?
+    var show: ((Output) -> Void)?
+
+    func configureGeometry(size: NSSize?, scale: CGFloat?) {
+        if let size, size != self.size {
+            self.size = size
+            generation += 1
+        }
+        if let scale, scale != self.scale {
+            self.scale = scale
+            generation += 1
+        }
+    }
+
+    func updateTimer(running: Bool, on queue: DispatchQueue, draw: @escaping () -> Void) {
+        guard running else {
+            stop()
+            return
+        }
+        guard timer == nil else {
+            return
+        }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: 1.0 / 60, leeway: .milliseconds(2))
+        timer.setEventHandler(handler: draw)
+        timer.resume()
+        self.timer = timer
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    func deliver(_ output: Output, built: Int) {
+        lock.lock()
+        let schedule = pending == nil
+        pending = (output, built)
+        lock.unlock()
+        if schedule {
+            DispatchQueue.main.async { [weak self] in
+                self?.apply()
+            }
+        }
+    }
+
+    private func apply() {
+        lock.lock()
+        let item = pending
+        pending = nil
+        let current = generation
+        let show = self.show
+        lock.unlock()
+        guard let item, item.built == current else {
+            return
+        }
+        show?(item.output)
+    }
+
+    deinit {
+        timer?.cancel()
+    }
+}
+
+private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutput> {
     static let queue = DispatchQueue(label: "chat.neural.render", qos: .userInteractive)
 
-    private let lock = NSLock()
     private var cloud = ChatNeuralCloud(seed: UInt64.random(in: 1 ... UInt64.max))
     private let started = CACurrentMediaTime() - Double.random(in: 0 ... 10)
-    private var timer: DispatchSourceTimer?
     private var color: NSColor = .labelColor
     private var space: CGColorSpace?
     private var tint: ChatNeuralTint?
-    private var size: NSSize = .zero
-    private var scale: CGFloat = 2
     private var mask: ChatNeuralMask?
     private var skips = false
     private var holds = 0
     private var engaged = false
-    private var bursts = 0
-    private var tears = 0
-    private var landings = 0
-    private var generation = 0
-    private var pending: (output: ChatNeuralRasterOutput, built: Int)?
-    private var delivering = false
     private let raster = ChatNeuralRaster()
-    var show: ((ChatNeuralRasterOutput) -> Void)?
     var settled: (() -> Void)?
     var burst: (() -> Void)?
     var tore: (() -> Void)?
@@ -1269,14 +1314,7 @@ private final class ChatNeuralDriver {
             self.space = space
             tint = nil
         }
-        if let size, size != self.size {
-            self.size = size
-            generation += 1
-        }
-        if let scale, scale != self.scale {
-            self.scale = scale
-            generation += 1
-        }
+        configureGeometry(size: size, scale: scale)
         lock.unlock()
     }
 
@@ -1299,22 +1337,14 @@ private final class ChatNeuralDriver {
         lock.unlock()
     }
 
-    func start() {
-        guard timer == nil else {
-            return
-        }
-        let timer = DispatchSource.makeTimerSource(queue: ChatNeuralDriver.queue)
-        timer.schedule(deadline: .now(), repeating: 1.0 / 60, leeway: .milliseconds(2))
-        timer.setEventHandler { [weak self] in
-            self?.draw(step: true)
-        }
-        timer.resume()
-        self.timer = timer
+    func updateTimer(window: NSWindow?, hidden: Bool) {
+        updateTimer(running: ChatNeuralWindowWatch.isVisible(window) && !hidden)
     }
 
-    func stop() {
-        timer?.cancel()
-        timer = nil
+    func updateTimer(running: Bool) {
+        updateTimer(running: running, on: Self.queue) { [weak self] in
+            self?.draw(step: true)
+        }
     }
 
     func redraw() {
@@ -1331,24 +1361,18 @@ private final class ChatNeuralDriver {
             holds = 2
         }
         if step {
+            let tears = cloud.tears
+            let bursts = cloud.bursts
+            let landings = cloud.landings
             cloud.step(to: time, size: size)
-            if cloud.tears != tears {
-                tears = cloud.tears
-                if let tore {
-                    DispatchQueue.main.async(execute: tore)
-                }
+            if cloud.tears != tears, let tore {
+                DispatchQueue.main.async(execute: tore)
             }
-            if cloud.bursts != bursts {
-                bursts = cloud.bursts
-                if let burst {
-                    DispatchQueue.main.async(execute: burst)
-                }
+            if cloud.bursts != bursts, let burst {
+                DispatchQueue.main.async(execute: burst)
             }
-            if cloud.landings != landings {
-                landings = cloud.landings
-                if let landed {
-                    DispatchQueue.main.async(execute: landed)
-                }
+            if cloud.landings != landings, let landed {
+                DispatchQueue.main.async(execute: landed)
             }
             if engaged, !cloud.engaged {
                 engaged = false
@@ -1386,387 +1410,177 @@ private final class ChatNeuralDriver {
         deliver(output, built: built)
         return nil
     }
-
-    private func deliver(_ output: ChatNeuralRasterOutput, built: Int) {
-        lock.lock()
-        pending = (output, built)
-        let schedule = !delivering
-        delivering = true
-        lock.unlock()
-        if schedule {
-            DispatchQueue.main.async { [weak self] in
-                self?.apply()
-            }
-        }
-    }
-
-    private func apply() {
-        lock.lock()
-        let item = pending
-        pending = nil
-        delivering = false
-        let current = generation
-        let show = self.show
-        lock.unlock()
-        guard let item, item.built == current else {
-            return
-        }
-        show?(item.output)
-    }
-
-    deinit {
-        timer?.cancel()
-    }
 }
 
-public final class ChatNeuralActivityView: NSView, CALayerDelegate {
-    public var color: NSColor = .labelColor {
-        didSet {
-            driver.configure(color: color)
-            driver.redraw()
+public final class ChatNeuralActivitySurface {
+    public let layer = CALayer()
+    private var centersInkOnResize: Bool
+    private let canvas = CALayer()
+    private let driver = ChatNeuralDriver()
+    private var color: NSColor?
+    private var space: CGColorSpace?
+    private var size: CGSize = .zero
+    private var scale: CGFloat = 2
+    private var boundsOfInk: CGRect?
+    private weak var window: NSWindow?
+    private var playing = false
+    private lazy var windowWatch = ChatNeuralWindowWatch { [weak self] in self?.updateTimer() }
+
+    public convenience init() {
+        self.init(cloudSide: nil)
+    }
+
+    public convenience init(cloudSide: CGFloat) {
+        self.init(cloudSide: Optional(cloudSide))
+    }
+
+    private init(cloudSide: CGFloat?) {
+        centersInkOnResize = cloudSide != nil
+        driver.setSide(cloudSide)
+        canvas.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull(), "hidden": NSNull()]
+        canvas.contentsGravity = .resize
+        layer.addSublayer(canvas)
+        driver.show = { [weak self] output in
+            self?.show(output)
         }
     }
 
-    public var isQuiet: Bool = false {
-        didSet {
-            driver.setQuiet(isQuiet)
+    private func show(_ output: ChatNeuralRasterOutput) {
+        canvas.contents = output.image
+        boundsOfInk = output.image == nil ? nil : output.rect
+        placeInk()
+    }
+
+    public func update(size: CGSize, scale: CGFloat, tint: CGColor, space: CGColorSpace) {
+        update(size: size, scale: scale, color: NSColor(cgColor: tint) ?? .black, space: space)
+    }
+
+    public func update(size: CGSize, scale: CGFloat, color: NSColor, space: CGColorSpace?) {
+        let oldSize = self.size
+        guard oldSize != size || self.scale != scale || self.color != color || self.space != space else { return }
+        let changedColor = self.color != color
+        self.size = size
+        self.scale = scale
+        self.color = color
+        self.space = space
+        driver.configure(color: changedColor ? color : nil, space: space, size: size, scale: scale)
+        canvas.contentsScale = scale
+        if oldSize != size, let rect = boundsOfInk {
+            if centersInkOnResize {
+                boundsOfInk = rect.offsetBy(dx: (size.width - oldSize.width) / 2, dy: (size.height - oldSize.height) / 2)
+            } else if rect.origin == .zero, rect.size == oldSize {
+                boundsOfInk = CGRect(origin: .zero, size: size)
+            }
+            placeInk()
         }
+        driver.redraw()
+    }
+
+    public func setPlaying(_ playing: Bool, in window: NSWindow?) {
+        self.playing = playing
+        self.window = window
+        windowWatch.watch(window)
+        updateTimer()
+    }
+
+    public var cloudSide: CGFloat? {
+        didSet {
+            centersInkOnResize = (cloudSide ?? 0) > 0
+            driver.setSide(cloudSide)
+        }
+    }
+
+    public var settled: (() -> Void)? {
+        get { driver.settled }
+        set { driver.settled = newValue }
+    }
+
+    public var burst: (() -> Void)? {
+        get { driver.burst }
+        set { driver.burst = newValue }
+    }
+
+    public var tore: (() -> Void)? {
+        get { driver.tore }
+        set { driver.tore = newValue }
+    }
+
+    public var landed: (() -> Void)? {
+        get { driver.landed }
+        set { driver.landed = newValue }
+    }
+
+    public func setQuiet(_ quiet: Bool) {
+        driver.setQuiet(quiet)
     }
 
     public func excite() {
         driver.excite()
     }
 
-    public var isInteractive = false {
-        didSet {
-            window?.invalidateCursorRects(for: self)
-        }
+    public func setReach(_ reach: CGFloat?) {
+        driver.setReach(reach)
     }
 
-    public var cloudSide: CGFloat? {
-        didSet {
-            driver.setSide(cloudSide)
-        }
-    }
-
-    public var effectSide: CGFloat? {
-        didSet {
-            driver.setReach(effectSide)
-        }
-    }
-
-    public private(set) var cloudCenter: CGPoint?
-
-    public func stretch(to frame: NSRect, cloudCenter center: CGPoint?) {
-        guard self.frame != frame || cloudCenter != center else {
-            return
-        }
-        cloudCenter = center
+    public func setAnchor(_ center: CGPoint?) {
         driver.setAnchor(center)
-        self.frame = frame
-        window?.invalidateCursorRects(for: self)
-        if window != nil, !isHidden, let output = driver.flush() {
+    }
+
+    public func flush() {
+        if let output = driver.flush() {
             show(output)
         }
     }
 
-    public var interactionChanged: ((Bool) -> Void)?
-    public var burst: (() -> Void)?
-    public private(set) var reached: NSPoint?
-
-    private var dragging = false
-    private var interacting = false
-    private var movedAt: CFTimeInterval = 0
-    private var tappedAt: CFTimeInterval = 0
-    private var pull: Float = 0
-    private var notch = 0
-    private var buttonWatch: Timer?
-    private let driver = ChatNeuralDriver()
-    private let canvas = CALayer()
-    private var shown: NSRect?
-
-    public override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        driver.configure(size: frameRect.size)
-        driver.show = { [weak self] output in
-            self?.show(output)
-        }
-        driver.settled = { [weak self] in
-            self?.settle()
-        }
-        driver.tore = { [weak self] in
-            guard let self, self.window != nil else {
-                return
-            }
-            self.pull = 0
-            self.notch = 0
-            self.tap(.levelChange)
-        }
-        driver.burst = { [weak self] in
-            guard let self, self.window != nil else {
-                return
-            }
-            self.pull = 0
-            self.notch = 0
-            self.tap(.levelChange)
-            self.burst?()
-        }
-        driver.landed = { [weak self] in
-            guard let self, self.window != nil else {
-                return
-            }
-            self.tap(.alignment)
-        }
-        wantsLayer = true
-        canvas.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull(), "hidden": NSNull()]
-        canvas.contentsGravity = .resize
-        layer?.addSublayer(canvas)
+    public func grab(at point: CGPoint) -> Bool {
+        driver.grab(at: point)
     }
 
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    public func drag(to point: CGPoint) -> Float? {
+        driver.drag(to: point)
     }
 
-    public override var wantsUpdateLayer: Bool {
-        return true
+    public func release() -> Bool {
+        driver.release()
     }
 
-    public override func updateLayer() {
+    public func calm() {
+        driver.calm()
     }
 
-    public override var isFlipped: Bool {
-        return true
+    public func setPlaying(_ playing: Bool) {
+        self.playing = playing
+        window = nil
+        windowWatch.watch(nil)
+        driver.updateTimer(running: playing)
     }
 
-    public override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        updateScale()
-        updateTimer()
-        if window == nil {
-            drop()
-            if interacting {
-                driver.calm()
-            }
-            settle()
-        }
+    public func morph(radius: CGFloat, mark: CGImage, markSize: CGSize, completion: @escaping () -> Void) {
+        driver.morph(in: size, scale: scale, radius: radius, mark: mark, markSize: markSize, completion: completion)
     }
 
-    private func show(_ output: ChatNeuralRasterOutput) {
-        canvas.contents = output.image
-        shown = output.image == nil ? nil : output.rect
-        place()
-    }
-
-    private func place() {
-        guard let rect = shown, let layer else {
-            return
-        }
-        let y = layer.contentsAreFlipped() ? rect.minY : layer.bounds.height - rect.maxY
-        canvas.frame = NSRect(x: rect.minX, y: y, width: rect.width, height: rect.height)
-    }
-
-    private func settle() {
-        guard interacting, !dragging else {
-            return
-        }
-        interacting = false
-        interactionChanged?(false)
-    }
-
-    private var grip: NSRect {
-        guard let cloudSide, cloudSide > 0 else {
-            return bounds
-        }
-        let center = cloudCenter ?? CGPoint(x: bounds.midX, y: bounds.midY)
-        return NSRect(x: center.x - cloudSide / 2, y: center.y - cloudSide / 2, width: cloudSide, height: cloudSide)
-    }
-
-    public override func hitTest(_ point: NSPoint) -> NSView? {
-        let view = super.hitTest(point)
-        guard view === self, isInteractive, let superview else {
-            return view
-        }
-        return grip.contains(convert(point, from: superview)) ? view : nil
-    }
-
-    public override var mouseDownCanMoveWindow: Bool {
-        return isInteractive ? false : super.mouseDownCanMoveWindow
-    }
-
-    public override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        return isInteractive ? true : super.acceptsFirstMouse(for: event)
-    }
-
-    private func tap(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {
-        tappedAt = CACurrentMediaTime()
-        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
-    }
-
-    private static func notch(_ pull: Float) -> Int {
-        return Int(pow(min(1, max(0, pull)), 1.6) * 14)
-    }
-
-    private func watch() {
-        let now = CACurrentMediaTime()
-        if now - movedAt > 0.4, NSEvent.pressedMouseButtons & 1 == 0 {
-            drop()
-            return
-        }
-        guard pull > 0.45, pull < 1 else {
-            return
-        }
-        let beat = 0.42 - 0.34 * Double((pull - 0.45) / 0.55)
-        if now - tappedAt >= beat {
-            tap(.generic)
-        }
-    }
-
-    public override func resetCursorRects() {
-        super.resetCursorRects()
-        if isInteractive {
-            addCursorRect(grip, cursor: .openHand)
-        }
-    }
-
-    public override func mouseDown(with event: NSEvent) {
-        guard isInteractive, !dragging, driver.grab(at: convert(event.locationInWindow, from: nil)) else {
-            super.mouseDown(with: event)
-            return
-        }
-        dragging = true
-        movedAt = CACurrentMediaTime()
-        reached = event.locationInWindow
-        pull = 0
-        notch = 0
-        let timer = Timer(timeInterval: 0.04, repeats: true) { [weak self] _ in
-            self?.watch()
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        buttonWatch = timer
-        NSCursor.closedHand.push()
-        tap(.alignment)
-        if !interacting {
-            interacting = true
-            interactionChanged?(true)
-        }
-    }
-
-    public override func mouseDragged(with event: NSEvent) {
-        guard dragging else {
-            super.mouseDragged(with: event)
-            return
-        }
-        movedAt = CACurrentMediaTime()
-        reached = event.locationInWindow
-        guard let pull = driver.drag(to: convert(event.locationInWindow, from: nil)) else {
-            return
-        }
-        self.pull = pull
-        let level = ChatNeuralActivityView.notch(pull)
-        if level != notch {
-            notch = level
-            if movedAt - tappedAt > 0.03 {
-                tap(.alignment)
-            }
-        }
-    }
-
-    public override func mouseUp(with event: NSEvent) {
-        guard dragging else {
-            super.mouseUp(with: event)
-            return
-        }
-        drop()
-    }
-
-    private func drop() {
-        guard dragging else {
-            return
-        }
-        dragging = false
-        buttonWatch?.invalidate()
-        buttonWatch = nil
-        NSCursor.pop()
-        if pull > 0.15, pull < 1 {
-            tap(.generic)
-        }
-        pull = 0
-        notch = 0
-        if !driver.release() {
-            settle()
-        }
-    }
-
-    public override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        updateScale()
-    }
-
-    public override func setFrameSize(_ newSize: NSSize) {
-        let old = bounds.size
-        super.setFrameSize(newSize)
-        updateScale()
-        guard var rect = shown, old != newSize else {
-            return
-        }
-        if let cloudSide, cloudSide > 0 {
-            rect = rect.offsetBy(dx: (newSize.width - old.width) / 2, dy: (newSize.height - old.height) / 2)
-        } else if rect.origin == .zero, rect.size == old {
-            rect = NSRect(origin: .zero, size: newSize)
-        }
-        shown = rect
-        place()
-    }
-
-    public override func viewDidHide() {
-        super.viewDidHide()
-        updateTimer()
-        drop()
-        if interacting {
-            driver.calm()
-        }
-        settle()
-    }
-
-    public override func viewDidUnhide() {
-        super.viewDidUnhide()
-        updateTimer()
-    }
-
-    private var backingScale: CGFloat {
-        return window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-    }
-
-    public func morph(radius: CGFloat, mark: CGImage, markSize: NSSize, completion: @escaping () -> Void) {
-        let badge = radius * 2
-        let badgeOrigin = NSPoint(x: (bounds.width - badge) / 2, y: (bounds.height - badge) / 2)
-        let rect = NSRect(x: badgeOrigin.x + round((badge - markSize.width) / 2), y: badgeOrigin.y + round((badge - markSize.height) / 2), width: markSize.width, height: markSize.height)
-        let mask = ChatNeuralMask(mark, rect: rect, pixelSize: CGSize(width: bounds.width * backingScale, height: bounds.height * backingScale), scale: backingScale)
-        driver.beginMorph(radius: Float(radius), mask: mask)
-        DispatchQueue.main.asyncAfter(deadline: .now() + ChatNeuralCloud.morphDuration, execute: completion)
-    }
-
-    private func updateScale() {
-        let scale = backingScale
-        driver.configure(space: window?.colorSpace?.cgColorSpace, size: bounds.size, scale: scale)
-        canvas.contentsScale = scale
-    }
-
-    private lazy var windowWatch = ChatNeuralWindowWatch { [weak self] in
-        self?.updateTimer()
+    private func placeInk() {
+        guard let rect = boundsOfInk else { return }
+        let y = layer.contentsAreFlipped() ? rect.minY : size.height - rect.maxY
+        canvas.frame = CGRect(x: rect.minX, y: y, width: rect.width, height: rect.height)
     }
 
     private func updateTimer() {
-        windowWatch.watch(window)
-        if ChatNeuralWindowWatch.isVisible(window) && !isHiddenOrHasHiddenAncestor {
-            driver.start()
-        } else {
-            driver.stop()
-        }
+        driver.updateTimer(window: window, hidden: !playing)
     }
 
     deinit {
-        buttonWatch?.invalidate()
         driver.stop()
+    }
+}
+
+private extension ChatNeuralDriver {
+    func morph(in size: CGSize, scale: CGFloat, radius: CGFloat, mark: CGImage, markSize: CGSize, completion: @escaping () -> Void) {
+        let badge = radius * 2
+        let badgeOrigin = CGPoint(x: (size.width - badge) / 2, y: (size.height - badge) / 2)
+        let rect = CGRect(x: badgeOrigin.x + round((badge - markSize.width) / 2), y: badgeOrigin.y + round((badge - markSize.height) / 2), width: markSize.width, height: markSize.height)
+        let mask = ChatNeuralMask(mark, rect: rect, pixelSize: CGSize(width: size.width * scale, height: size.height * scale), scale: scale)
+        beginMorph(radius: Float(radius), mask: mask)
+        DispatchQueue.main.asyncAfter(deadline: .now() + ChatNeuralCloud.morphDuration, execute: completion)
     }
 }

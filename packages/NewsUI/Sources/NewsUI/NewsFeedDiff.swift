@@ -1,9 +1,19 @@
-import Foundation
 
 struct NewsStableDiff<Entry> {
     let deleted: [Int]
     let inserted: [(Int, Entry)]
     let updated: [(Int, Entry)]
+}
+
+@inline(__always)
+func newsPartitionIndex(count: Int, _ isBefore: (Int) -> Bool) -> Int {
+    var low = 0
+    var high = count
+    while low < high {
+        let middle = (low + high) / 2
+        if isBefore(middle) { low = middle + 1 } else { high = middle }
+    }
+    return low
 }
 
 func newsStableDiff<Entry: Equatable>(left: [Entry], right: [Entry], id: (Entry) -> AnyHashable) -> NewsStableDiff<Entry> {
@@ -49,16 +59,7 @@ private func newsLongestIncreasingRun(_ values: [Int]) -> [Int] {
     var tails: [Int] = []
     var previous = [Int](repeating: -1, count: values.count)
     for (position, value) in values.enumerated() {
-        var low = 0
-        var high = tails.count
-        while low < high {
-            let middle = (low + high) / 2
-            if values[tails[middle]] < value {
-                low = middle + 1
-            } else {
-                high = middle
-            }
-        }
+        let low = newsPartitionIndex(count: tails.count) { values[tails[$0]] < value }
         if low > 0 {
             previous[position] = tails[low - 1]
         }

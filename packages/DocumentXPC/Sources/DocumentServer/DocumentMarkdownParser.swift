@@ -1,9 +1,9 @@
-import AppKit
+import Foundation
 import DocumentXPC
 
 extension DocumentParser {
     @available(macOS 12.0, *)
-    public static func importMarkdown(data: Data, sanitized: Bool = false) -> DocumentMarkdownText? {
+    static func importMarkdown(data: Data, sanitized: Bool = false) -> DocumentMarkdownText? {
         guard !data.isEmpty, data.count <= 2_097_152, let string = try? NSAttributedString(markdown: data, options: .init()), string.length <= 400_000 else { return nil }
         var runs: [DocumentMarkdownText.Run] = []
         var valid = true

@@ -1,4 +1,3 @@
-import Foundation
 
 public enum HiddenChatsAutologinGuard {
     public static func isProtected(_ visibility: HiddenChatsVisibility?) -> Bool {

@@ -2,7 +2,11 @@
   "width": 400,
   "height": 720,
   "libraries": {
-    "editAccountInfo.state": {
+    "app.formatPhone": {"value": "+1 555 0100"},
+    "account.updateProfile": {
+      "value": null
+    },
+    "account.profile": {
       "value": {
         "firstName": "Ada",
         "lastName": "Lovelace",
@@ -17,7 +21,7 @@
         "usernames": [],
         "phone": "15550100",
         "formattedPhone": "+1 555 0100",
-        "nameColorWidth": 24,
+        "nameColors": {"name": {"main": "#3e88f7", "secondary": "#f9ae63", "tertiary": null}, "profile": {"main": "#9c5ad6", "secondary": "#5ac8fa", "tertiary": "#f8d34a"}, "isGroup": false},
         "channel": null,
         "avatar": "",
         "uploadProgress": null,
@@ -26,6 +30,29 @@
     }
   },
   "scenarios": {
+    "pending": {
+      "state": {
+        "lastName": "Byron",
+        "submitted": {
+          "firstName": "Ada",
+          "lastName": "Byron",
+          "about": "Mathematician"
+        },
+        "canSave": false,
+        "bar": {
+          "title": "Navigation.Done",
+          "enabled": false,
+          "loading": true
+        }
+      }
+    },
+    "saveFails": {
+      "libraries": {
+        "account.updateProfile": {
+          "error": "failed"
+        }
+      }
+    },
     "wide": {
       "width": 937
     },
@@ -61,6 +88,72 @@
           "value": true
         }
       }
-    }
+    },
+    "birthday-business": {
+      "height": 1200,
+      "libraries": {
+        "account.profile": {
+          "value": {
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "cachedProfile": {
+              "about": "Mathematician",
+              "birthday": {"day": 10, "month": 12, "year": 1815},
+              "businessHoursTimeZoneId": "Europe/London",
+              "businessLocationAddress": "London"
+            },
+            "defaultAboutLimit": 32,
+            "premiumAboutLimit": 140,
+            "premium": false,
+            "birthdayPrivacy": "enableContacts",
+            "username": "ada",
+            "usernames": [],
+            "phone": "15550100",
+            "formattedPhone": "+1 555 0100",
+            "nameColors": {"name": {"main": "#3e88f7", "secondary": "#f9ae63", "tertiary": null}, "profile": {"main": "#9c5ad6", "secondary": "#5ac8fa", "tertiary": "#f8d34a"}, "isGroup": false},
+            "channel": {
+              "title": "Notes"
+            },
+            "avatar": "",
+            "uploadProgress": null,
+            "uploadImage": null
+          }
+        },
+        "account.canAdd": {
+          "value": true
+        }
+      }
+    },
+    "hours-only": {
+      "height": 1200,
+      "theme": "dark",
+      "libraries": {
+        "account.profile": {
+          "value": {
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "cachedProfile": {
+              "about": "Mathematician",
+              "businessHoursTimeZoneId": "Europe/London"
+            },
+            "defaultAboutLimit": 32,
+            "premiumAboutLimit": 140,
+            "premium": false,
+            "birthdayPrivacy": "disableEveryone",
+            "username": "ada",
+            "usernames": [],
+            "phone": "15550100",
+            "formattedPhone": "+1 555 0100",
+            "nameColors": {"name": {"main": "#3e88f7", "secondary": "#f9ae63", "tertiary": null}, "profile": {"main": "#9c5ad6", "secondary": "#5ac8fa", "tertiary": "#f8d34a"}, "isGroup": false},
+            "channel": null,
+            "avatar": "",
+            "uploadProgress": null,
+            "uploadImage": null
+          }
+        }
+      }
+    },
+    "birthday-saving": {"height": 1200, "libraries": {"account.profile": {"value": {"firstName": "Ada", "lastName": "Lovelace", "cachedProfile": {"about": "Mathematician", "birthday": {"day": 10, "month": 12, "year": 1815}, "businessHoursTimeZoneId": "Europe/London", "businessLocationAddress": "London"}, "defaultAboutLimit": 32, "premiumAboutLimit": 140, "premium": false, "birthdayPrivacy": "enableContacts", "username": "ada", "usernames": [], "phone": "15550100", "formattedPhone": "+1 555 0100", "nameColors": {"name": {"main": "#3e88f7", "secondary": "#f9ae63", "tertiary": null}, "profile": {"main": "#9c5ad6", "secondary": "#5ac8fa", "tertiary": "#f8d34a"}, "isGroup": false}, "channel": {"title": "Notes"}, "avatar": "", "uploadProgress": null, "uploadImage": null}}, "account.canAdd": {"value": true}}, "state": {"savingBirthday": "birthday"}},
+    "birthday-removing": {"height": 1200, "libraries": {"account.profile": {"value": {"firstName": "Ada", "lastName": "Lovelace", "cachedProfile": {"about": "Mathematician", "birthday": {"day": 10, "month": 12, "year": 1815}, "businessHoursTimeZoneId": "Europe/London", "businessLocationAddress": "London"}, "defaultAboutLimit": 32, "premiumAboutLimit": 140, "premium": false, "birthdayPrivacy": "enableContacts", "username": "ada", "usernames": [], "phone": "15550100", "formattedPhone": "+1 555 0100", "nameColors": {"name": {"main": "#3e88f7", "secondary": "#f9ae63", "tertiary": null}, "profile": {"main": "#9c5ad6", "secondary": "#5ac8fa", "tertiary": "#f8d34a"}, "isGroup": false}, "channel": {"title": "Notes"}, "avatar": "", "uploadProgress": null, "uploadImage": null}}, "account.canAdd": {"value": true}}, "state": {"savingBirthday": "birthday_remove"}}
   }
 }

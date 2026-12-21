@@ -1,0 +1,79 @@
+let scrambleChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+func scrambleChar(source, srcLen, target, dstLen, progress, seed, denom, index) {
+    let reveal = 0.15 + 0.8 * (index + 1) / denom
+    let dstCh = index < dstLen ? substring(target, index, index + 1) : ""
+    let pick = random(seed * 131 + index * 17 + 1, 62)
+    return progress >= reveal && index < dstLen ? dstCh :
+        dstCh == " " ? " " :
+        progress < 0.1 && index < srcLen ? substring(source, index, index + 1) :
+        substring(scrambleChars, pick, pick + 1)
+}
+
+func scrambleText(source, target, progress, seed) {
+    let srcLen = count(source)
+    let dstLen = count(target)
+    let length = max(0, round(srcLen + (dstLen - srcLen) * min(1, progress * 2)))
+    let denom = max(dstLen, 1) + 1
+    return join(map(range(length), i => scrambleChar(source, srcLen, target, dstLen, progress, seed, denom, i)), "")
+}
+
+func makeIcon(asset, sticker, rgb, monoRgb, keyPaths, monochrome) = [
+    "asset": asset,
+    "sticker": sticker,
+    "rgb": monochrome ? monoRgb : rgb,
+    "keyPaths": keyPaths
+]
+
+func sessionDevice(apiId, platform, device, system) {
+    let os = lower((platform ?? "") + " " + (system ?? ""))
+    let model = lower(device ?? "")
+    let browser = contains(model, "edg/") || contains(model, "edgios/") || contains(model, "edga/") ? "Edge" :
+        contains(model, "chrome") ? "Chrome" : contains(model, "safari") ? "Safari" : contains(model, "firefox") ? "Firefox" : nil
+    let desktop = contains(os, "windows") ? "Windows" : contains(os, "macos") ? "Mac" :
+        contains(os, "ubuntu") || contains(os, "unity") ? "Ubuntu" : contains(os, "linux") ? "Linux" : nil
+    return contains([5, 6, 24, 1026, 1083, 2458, 2521, 21724], apiId) ? "Android" :
+        contains([2040, 17349, 611335], apiId) ? (desktop ?? "Linux") :
+        apiId == 2834 ? "Mac" :
+        contains([2496, 739222, 1025907], apiId) ? (browser ?? "Web") :
+        contains(model, "chromebook") ? "Other" : browser != nil ? browser :
+        contains(model, "iphone") ? "Phone" : contains(model, "ipad") ? "Tablet" :
+        contains([1, 7, 10840, 16352], apiId) ? "Phone" : desktop != nil ? desktop :
+        contains(os, "android") ? "Android" : contains(os, "ios") ? "Phone" : "Other"
+}
+
+func deviceIcon(current, platform, device, system, monochrome) {
+    let p = lower(platform ?? "")
+    let d = lower(device ?? "")
+    let s = lower(system ?? "")
+    let sysMac = contains(p, "macos") || contains(s, "macos")
+    let sysUbuntu = contains(p, "ubuntu") || contains(s, "ubuntu")
+    let sysLinux = contains(p, "linux") || contains(s, "linux")
+    let sysWin = contains(p, "windows") || contains(s, "windows")
+    let mac = makeIcon("Icon_Device_Apple", "device_mac", 31231, 6842472, [], monochrome)
+    let ipad = makeIcon("Icon_Device_Ipad2", "device_ipad", 31231, 6842472, ["apple.apple.Заливка 1"], monochrome)
+    return current ? mac :
+        contains(d, "xbox") ? makeIcon("Icon_Device_Xbox", nil, 3524441, 10526880, [], monochrome) :
+        contains(d, "chrome") && !contains(d, "chromebook") ? makeIcon("Icon_Device_Chrome", "device_chrome", 3524441, 10526880, ["Vector 20.Vector 20.Обводка 1", "Ellipse 18.Ellipse 18.Обводка 1"], monochrome) :
+        contains(d, "brave") ? makeIcon("Icon_Device_Brave", nil, 16749824, 10526880, [], monochrome) :
+        contains(d, "vivaldi") ? makeIcon("Icon_Device_Vivaldi", nil, 16727088, 6579300, [], monochrome) :
+        contains(d, "safari") ? makeIcon("Icon_Device_Safari", "device_safari", 31231, 6842472, ["Com 2.Com 2.Заливка 1"], monochrome) :
+        contains(d, "firefox") ? makeIcon("Icon_Device_Firefox", "device_firefox", 16749824, 10526880, [], monochrome) :
+        contains(d, "opera") ? makeIcon("Icon_Device_Opera", nil, 16727088, 6579300, [], monochrome) :
+        contains(p, "android") ? makeIcon("Icon_Device_Android", "device_android", 3524441, 10526880, ["Eye L.Eye L.Заливка 1", "Eye R.Eye R.Заливка 1"], monochrome) :
+        sysMac && !contains(d, "iphone") && !contains(d, "ipad") ? mac :
+        contains(d, "ipad") ? ipad :
+        contains(d, "iphone") || contains(p, "ios") ? makeIcon("Icon_Device_Iphone2", "device_iphone", 31231, 6842472, ["apple.apple.Заливка 1"], monochrome) :
+        sysUbuntu ? makeIcon("Icon_Device_Ubuntu", "device_ubuntu", 31231, 6842472, ["Ellipse 25.Ellipse 24.Обводка 1", "Ellipse 24.Ellipse 24.Обводка 1", "Union.Union.Заливка 1"], monochrome) :
+        sysLinux ? makeIcon("Icon_Device_Linux", "device_linux", 9342611, 9342606, [], monochrome) :
+        sysWin ? makeIcon("Icon_Device_Windows", "device_windows", 31231, 6842472, ["Union.Union.Заливка 1"], monochrome) :
+        ipad
+}
+
+func joined(first, second) = join(filter([trim(first), trim(second)], part => part != ""), " ")
+
+func prefixWithDots(value, maxLen) = count(value) > maxLen ? substring(value, 0, maxLen - 3) + "..." : value
+
+func formatApp(appName, appVersion, platform, systemVersion) = trim(appName + " " + prefixWithDots(appVersion, 30) + ", " + platform + " " + systemVersion)
+
+func formatLocation(ip, country) = trim(ip + " " + country)

@@ -1,0 +1,467 @@
+{
+  "width": 350,
+  "height": 520,
+  "scenarios": {
+    "recent": {
+      "state": {
+        "saved": {
+          "items": [
+            {
+              "id": "g1",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g2",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g3",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g4",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g5",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g6",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g7",
+              "type": "gif",
+              "hasMedia": true
+            }
+          ],
+          "limit": 200,
+          "premiumLimit": 400
+        },
+        "emojiCatalog": {
+          "requested": [
+            "👍",
+            "😂"
+          ],
+          "candidates": [
+            {
+              "id": "e1",
+              "media": "emoji:1",
+              "stickerText": "👍",
+              "customEmojiText": null
+            },
+            {
+              "id": "e2",
+              "media": "emoji:2",
+              "stickerText": "😂",
+              "customEmojiText": "LOL"
+            }
+          ]
+        }
+      }
+    },
+    "trending": {
+      "state": {
+        "saved": {
+          "items": [
+            {
+              "id": "g1",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g2",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g3",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g4",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g5",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g6",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g7",
+              "type": "gif",
+              "hasMedia": true
+            }
+          ],
+          "limit": 200,
+          "premiumLimit": 400
+        },
+        "emojiCatalog": {
+          "requested": [
+            "👍",
+            "😂"
+          ],
+          "candidates": [
+            {
+              "id": "e1",
+              "media": "emoji:1",
+              "stickerText": "👍",
+              "customEmojiText": null
+            },
+            {
+              "id": "e2",
+              "media": "emoji:2",
+              "stickerText": "😂",
+              "customEmojiText": "LOL"
+            }
+          ]
+        },
+        "tab": "trending",
+        "menuPanel": false
+      }
+    },
+    "emoji-tab": {
+      "state": {
+        "saved": {
+          "items": [
+            {
+              "id": "g1",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g2",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g3",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g4",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g5",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g6",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g7",
+              "type": "gif",
+              "hasMedia": true
+            }
+          ],
+          "limit": 200,
+          "premiumLimit": 400
+        },
+        "emojiCatalog": {
+          "requested": [
+            "👍",
+            "😂"
+          ],
+          "candidates": [
+            {
+              "id": "e1",
+              "media": "emoji:1",
+              "stickerText": "👍",
+              "customEmojiText": null
+            },
+            {
+              "id": "e2",
+              "media": "emoji:2",
+              "stickerText": "😂",
+              "customEmojiText": "LOL"
+            }
+          ]
+        },
+        "tab": "emoji.e2",
+        "menuPanel": false,
+        "offset": 20
+      }
+    },
+    "searching": {
+      "state": {
+        "saved": {
+          "items": [
+            {
+              "id": "g1",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g2",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g3",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g4",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g5",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g6",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g7",
+              "type": "gif",
+              "hasMedia": true
+            }
+          ],
+          "limit": 200,
+          "premiumLimit": 400
+        },
+        "searchFocused": true,
+        "query": "cat",
+        "menuPanel": false,
+        "offset": 30,
+        "search": {
+          "query": "cat",
+          "loading": false,
+          "items": [
+            {
+              "id": "g10",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g11",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g12",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g13",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g14",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g15",
+              "type": "gif",
+              "hasMedia": true
+            }
+          ]
+        }
+      }
+    },
+    "search-loading": {
+      "state": {
+        "saved": {
+          "items": [
+            {
+              "id": "g1",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g2",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g3",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g4",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g5",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g6",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g7",
+              "type": "gif",
+              "hasMedia": true
+            }
+          ],
+          "limit": 200,
+          "premiumLimit": 400
+        },
+        "query": "cat",
+        "search": {
+          "query": "cat",
+          "loading": true,
+          "items": []
+        }
+      }
+    },
+    "search-empty": {
+      "state": {
+        "saved": {
+          "items": [
+            {
+              "id": "g1",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g2",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g3",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g4",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g5",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g6",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g7",
+              "type": "gif",
+              "hasMedia": true
+            }
+          ],
+          "limit": 200,
+          "premiumLimit": 400
+        },
+        "query": "zzzz",
+        "menuPanel": false,
+        "search": {
+          "query": "zzzz",
+          "loading": false,
+          "items": []
+        }
+      }
+    },
+    "restriction": {
+      "state": {
+        "restriction": {"untilDate": 0, "personal": true}
+      }
+    },
+    "panel-trending": {
+      "state": {
+        "saved": {
+          "items": [
+            {
+              "id": "g1",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g2",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g3",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g4",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g5",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g6",
+              "type": "gif",
+              "hasMedia": true
+            },
+            {
+              "id": "g7",
+              "type": "gif",
+              "hasMedia": true
+            }
+          ],
+          "limit": 200,
+          "premiumLimit": 400
+        },
+        "emojiCatalog": {
+          "requested": [
+            "👍",
+            "😂"
+          ],
+          "candidates": [
+            {
+              "id": "e1",
+              "media": "emoji:1",
+              "stickerText": "👍",
+              "customEmojiText": null
+            },
+            {
+              "id": "e2",
+              "media": "emoji:2",
+              "stickerText": "😂",
+              "customEmojiText": "LOL"
+            }
+          ]
+        },
+        "tab": "trending",
+        "menuPanel": false,
+        "bottomInset": 56
+      }
+    }
+  }
+}

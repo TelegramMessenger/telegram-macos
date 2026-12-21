@@ -1,0 +1,136 @@
+import walletCollectibleGrid
+import "./wallet.collectible.text.loom"
+import "./wallet.collectible.colors.loom"
+import "./wallet.collectible.menu.items.loom"
+import "./wallet.sticker.rules.loom"
+
+func tileRadius(side) = floor(side * 0.2)
+func tileArt(side) = side * (0.7 / (1 - stickerArtInset() * 2))
+func tileUnit(n) = map(range(n), i => i / (n - 1))
+func wiggleTimes() = map(range(41), i => i * 0.8 / 40 / 2.2) + [1]
+func wiggleRotation() = map(range(41), i => 0.16 * sin(i / 40 * 3 * 3.141592653589793) * (1 - i / 40) * 180 / 3.141592653589793) + [0]
+func wiggleScale() = map(range(41), i => 1 + 0.08 * sin(i / 40 * 3.141592653589793)) + [1]
+func returnScale() = map(tileUnit(25), f => 1 - 0.022 * sin(3.141592653589793 * f))
+func tileKey(kind, side, t, address) = "walletTile:" + kind + ":" + side + ":" + t.revision + ":" + address
+func tileSerial(t) = t.gift == nil ? "" : t.gift.number != nil ? "#" + t.gift.number : (collectibleSerial(t.gift.name ?? "").suffix ?? "")
+
+func silhouetteHue(r, g, b, top, span) = span == 0 ? 0 : (top == r ? ((g - b) / span + (g < b ? 6 : 0)) : (top == g ? (b - r) / span + 2 : (r - g) / span + 4)) / 6
+func silhouetteFromHsb(h, s, v) {
+    let i = floor(h * 6) % 6
+    let f = h * 6 - floor(h * 6)
+    let p = v * (1 - s)
+    let q = v * (1 - f * s)
+    let u = v * (1 - (1 - f) * s)
+    return i == 0 ? [v, u, p] : i == 1 ? [q, v, p] : i == 2 ? [p, v, u] : i == 3 ? [p, q, v] : i == 4 ? [u, p, v] : [v, p, q]
+}
+func silhouetteByte(x) = lower(padStart(hex(floor(max(0, min(1, x)) * 255)), 2, "0"))
+func multipliedHsb(components, factors) {
+    let top = max(components[0], max(components[1], components[2]))
+    let span = top - min(components[0], min(components[1], components[2]))
+    let hue = silhouetteHue(components[0], components[1], components[2], top, span)
+    return silhouetteFromHsb(min(1, hue * factors[0]), min(1, (top == 0 ? 0 : span / top) * factors[1]), min(1, top * factors[2]))
+}
+
+func silhouetteColor(outer) {
+    let c = multipliedHsb(collectibleRGBComponents(outer), [1, 1.1, 0.86])
+    return "#" + silhouetteByte(c[0]) + silhouetteByte(c[1]) + silhouetteByte(c[2])
+}
+
+func ribbonColors(outer, filter) = outer == nil
+    ? map(["#34a4fc", "#6fd3ff"], (day, index) => filteredHex(day, filter) + "|" + filteredHex(["#142e42", "#354f5b"][index], filter))
+    : map([[0.97, 1.45, 0.89], [1.01, 1.22, 1.04]], factors => collectibleHex(multipliedHsb(collectibleFiltered(collectibleRGBComponents(outer), filter), factors)))
+func filteredHex(value, filter) = collectibleHex(collectibleFiltered(map([1, 3, 5], at => hexByte(substring(value, at, at + 2)) / 255), filter))
+func hexByte(pair) = reduce(range(2), 0, (sum, at) => sum * 16 + indexOf("0123456789abcdef", substring(pair, at, at + 1)))
+
+func tileMotion(motions, address) = first(filter(motions, m => m.id == address)) ?? ["id": address, "wiggle": nil, "returnAt": nil]
+func movedTile(motions, address, change) {
+    let next = [...tileMotion(motions, address), ...change]
+    return filter(motions, m => m.id != address) + (next.wiggle == nil && next.returnAt == nil ? [] : [next])
+}
+func restartsReturn(motions, address, since) {
+    let current = tileMotion(motions, address).returnAt
+    return since == nil || current == nil || abs(current - since) >= 0.001
+}
+func tileWithStage(tile, address) {
+    let t = tile ?? [:]
+    let stage = t.stage ?? [:]
+    return [...t, "taken": stickerTaken(stage, address), "canPick": stickerCanPick(stage, address, t.gift != nil, t.hasArt == true),
+            "menu": stickerMenu(stage, address, t.gift != nil, t.hasArt == true, t.canStyle)]
+}
+func tileWithMotion(tile, motions, address) {
+    let motion = tileMotion(motions, address)
+    return [...tileWithStage(tile, address), "wiggle": motion.wiggle, "returnAt": motion.returnAt]
+}
+func tileSide(width) = max(0, floor((width - 40 - 20) / 3))
+func tilePlace(index, side) = [index % 3 * (side + 10), floor(index / 3) * (side + 10)]
+func tileGlassTint(inner, outer, filter) {
+    let shades = map([inner, outer], shade => map(collectibleFiltered(collectibleRGBComponents(shade), filter), c => round(c * 255) / 255))
+    return map(range(3), i => shades[0][i] * 0.65 + shades[1][i] * 0.35) + [0.85]
+}
+
+component CollectibleTile(address, t, side, pressed = false) {
+    let r = tileRadius(side)
+    let icon = tileArt(side)
+    let cell = t.outer != nil && t.hasArt == true
+    let glass = cell && t.glass == true && t.gift != nil && t.inner != nil
+    let animation = !cell && t.gift != nil && t.lottie == true
+    let taken = t.taken == true
+    let wiggles = t.wiggle != nil
+    let serial = tileSerial(t)
+    ZStack(alignment: .topLeading) {
+        if !glass {
+            ZStack(alignment: .topLeading) {
+                WalletTilePlaceholder(side: side, radius: r)
+                if t.photo == true || animation {
+                    WalletTileClip(side: side, radius: r) {
+                        if t.photo == true {
+                            Picture(name: "walletTilePhoto:" + address).frame(width: side, height: side)
+                                .keyframes(rotation: wiggles ? wiggleRotation() : nil, scale: wiggles ? wiggleScale() : nil, times: wiggleTimes(), duration: 2.2, repeat: true, since: t.wiggle)
+                        }
+                        if animation {
+                            Media("wallet.collectibleLottie:" + address).frame(width: side, height: side)
+                        }
+                    }
+                }
+            }.frame(width: side, height: side).opacity(taken && !cell ? 0.35 : 1).accessibility(role: "none")
+        }
+        if glass {
+            WalletTileGlass(side: side, radius: r, tint: tileGlassTint(t.inner, t.outer, t.contentFilter))
+                .accessibility(role: "none")
+        }
+        if cell {
+            WalletTileClip(side: side - 2, radius: r) {
+                Picture(name: tileKey("background", side, t, address)).frame(width: side - 2, height: side - 2)
+            }.offset(x: 1, y: 1)
+                .opacity(taken ? 0 : 1).accessibility(role: "none")
+            Picture(name: tileKey("art@\(stickerArtInset())", side, t, address)).frame(width: icon, height: icon).pixelSnap(false)
+                .offset(x: (side - icon) / 2, y: (side - icon) / 2).opacity(taken ? 0 : 1).accessibility(role: "none")
+                .keyframes(rotation: wiggles ? wiggleRotation() : nil, scale: wiggles ? wiggleScale() : nil, times: wiggleTimes(), duration: 2.2, repeat: true, since: t.wiggle)
+            WalletTileClip(side: side, radius: r) {
+                Picture(name: tileKey(glass ? "backgroundPattern" : "background", side, t, address)).frame(width: side, height: side)
+                Glyph(name: tileKey("art@\(stickerArtInset())", side, t, address), color: silhouetteColor(t.outer ?? 0)).frame(width: icon, height: icon)
+                    .offset(x: (side - icon) / 2, y: (side - icon) / 2)
+            }
+                .opacity(taken ? 1 : 0).accessibility(role: "none")
+        }
+        if serial != "" {
+            GiftRibbon(text: serial, colors: ribbonColors(t.outer, t.contentFilter), glass: t.glass)
+                .offset(x: side - 56, y: -2).id("collectibleRibbon_" + address)
+        }
+    }.frame(width: side, height: side).layoutDirection(.leftToRight).clip()
+        .opacity(pressed ? 0.7 : 1)
+        .keyframes(scale: t.returnAt != nil ? returnScale() : nil, times: tileUnit(25), duration: 0.4, since: t.returnAt)
+        .cursor(t.canPick == true ? "openHand" : "arrow")
+        .onPress { emit("collectiblePress", address, pressed, x, y) }
+        .onLongPress(delay: t.canPick == true ? 0.25 : 10) { emit("collectibleHold", address, t.canPick == true) }
+        .onDrag { emit("collectibleDrag", address, x + dx, y + dy, ended, t.canPick == true) }
+        .onMagnify { walletCollectibleGrid.magnify(magnification) }
+        .onRotate { walletCollectibleGrid.rotate(degrees) }
+        .onAppear { walletCollectibleGrid.appeared(address) }
+        .onDisappear { walletCollectibleGrid.disappeared(address) }
+        .onTap { emit("collectibleTap", address) }
+        .onMenu { if t.menu != nil { walletCollectibleGrid.menu(address, t.menu) } }
+        .accessibility(t.name ?? "", role: "button", value: t.subtitle ?? "")
+        .accessibilityAction(tileTitles(t)) { walletCollectibleGrid.perform(address, tileMenu(t)[action].id) }
+        .id("collectible_" + address)
+}

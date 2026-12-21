@@ -1,0 +1,12 @@
+component AlertMessage(spans, color = "text", alignment = "center", titled = false, round = false, beforeOptions = false) {
+    VStack(spacing: 0, alignment: .leading) {
+        Text(spans: map(spans, span => [...span, "size": (span.size ?? 13) + 1]))
+            .font(size: 14)
+            .color(.text)
+            .textAlign(.leading)
+            .selectable()
+            .onLink { emit("link", url) }
+            .id("info")
+    }.padding(h: infoInset, top: titled ? 0 : 22).fillWidth()
+    Spacer().frame(height: beforeOptions ? 8 : 14)
+}

@@ -1,0 +1,23 @@
+test "Flat select bar shows Forward and Delete with the count and a Cancel" {
+    set(flat: true)
+    handle("update", args: [["w": 600, "h": 52, "motion": ["duration": 0], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "icon": "", "iconX": 0, "iconY": 0, "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": "Delete"], "forward": ["x": 548, "y": 0, "w": 40, "h": 40, "icon": "", "iconX": 0, "iconY": 0, "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": "Forward"], "count": ["x": 230, "y": 0, "w": 140, "h": 40, "text": "2 messages selected", "muted": false, "textX": 10, "textY": 11, "textW": 120, "textH": 18, "n": 2]]])
+    expect(element("forward").exists && element("delete").exists && element("cancel").exists)
+    expect(!element("countText").exists)
+    expect(element("forward").frame.x < element("delete").frame.x && element("delete").frame.x < element("cancel").frame.x)
+    expect(element("forward").frame.height == 34)
+    tap("cancel")
+    expectEvent("partTap", args: ["", "cancel"])
+    tap("forward")
+    expectEvent("partTap", args: ["", "forward"])
+}
+
+test "Glass select bar keeps the round buttons and the count pill" {
+    handle("update", args: [["w": 600, "h": 52, "motion": ["duration": 0], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "icon": "", "iconX": 0, "iconY": 0, "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": "Delete"], "forward": ["x": 548, "y": 0, "w": 40, "h": 40, "icon": "", "iconX": 0, "iconY": 0, "iconW": 0, "iconH": 0, "alpha": 1, "enabled": true, "label": "Forward"], "count": ["x": 230, "y": 0, "w": 140, "h": 40, "text": "2 messages selected", "muted": false, "textX": 10, "textY": 11, "textW": 120, "textH": 18]]])
+    expect(element("countText").text == "2 messages selected")
+    expect(element("delete").frame.width == 40 && !element("cancel").exists)
+}
+
+test "Selection buttons tint the theme's action icons with the text key" {
+    expect(selectionIcon("delete") == "theme:Icon_MessageActionPanelDelete:text")
+    expect(selectionIcon("forward") == "theme:Icon_MessageActionPanelForward:text")
+}

@@ -43,13 +43,16 @@ final class WidgetInputCaptureTests: XCTestCase {
         let content = try XCTUnwrap(window.contentView)
         let draft = NSTextView(frame: NSRect(x: 0, y: 0, width: 360, height: 40))
         content.addSubview(draft)
-        let host = LoomWidgetHostView(frame: NSRect(x: 0, y: 44, width: 360, height: 160))
-        content.addSubview(host)
+        let host = LoomWidgetHostView()
         let document = try LoomCompiler.compile(source, trust: .untrusted)
         let session = LoomWidgetSession(document: document, state: [:], theme: .light, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
         let view = session.makeView(width: 360)
+        view.frame = NSRect(x: 0, y: 44, width: 360, height: 160)
+        content.addSubview(view)
         host.captureHint = "Press Esc to exit"
         host.display(view)
+        host.setPlayable(true)
+        XCTAssertTrue(LoomWidgetHostView.router(for: view) === host)
         host.returnToInput = { window.makeFirstResponder(draft) }
         window.makeFirstResponder(draft)
         view.updateNow()

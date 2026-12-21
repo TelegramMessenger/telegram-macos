@@ -1,0 +1,142 @@
+meta background = "clear"
+
+state output = nil
+
+func hasPeer(peers, id) = any(peers, peer => peer.id == id)
+func forwardCandidate(peer) = !peer.isSelf && !peer.deleted && peer.canSend
+func forwardTitle(peer) = peer.isSelf ? l10n("Peer.SavedMessages") : count(peer.title) > 20 ? substring(peer.title, 0, 17) + "..." : peer.title
+func recipient(peer) = ["kind": "peer", "index": peer.index, "title": forwardTitle(peer)]
+func separator(show) = show ? [["kind": "separator"]] : []
+
+func forwardHistory(self, recent, favorite, dialogs) = [recipient(self)]
+    + separator(count(recent) + count(favorite) + count(dialogs) > 0)
+    + map(filter(recent, peer => !peer.secret), peer => recipient(peer))
+    + separator(count(recent) > 0)
+    + map(favorite, peer => recipient(peer))
+    + separator(count(recent) + count(favorite) > 0 && count(dialogs) > 0)
+    + map(filter(dialogs, peer => !peer.secret), peer => recipient(peer))
+
+func forwardMenu(input) {
+    let recent = slice(filter(input.recent, peer => forwardCandidate(peer)), 0, 5)
+    let favorite = slice(filter(input.favorite, peer => forwardCandidate(peer) && !hasPeer(recent, peer.id)), 0, 5)
+    let excluded = recent + favorite
+    let dialogs = slice(filter(reverse(input.dialogs), peer => forwardCandidate(peer) && !hasPeer(excluded, peer.id)), 0, 5)
+    return forwardHistory(input.selfPeer, recent, favorite, dialogs)
+        + (input.hasFolders ? [["kind": "separator"], ["kind": "folders", "title": l10n("Chat.Context.Folders")]] : [])
+        + [["kind": "more", "title": l10n("Chat.Context.Forward.More")]]
+}
+
+func pinKind(v) = v.scheduled || v.deleted || !v.sent || !v.samePeer || v.service || v.custom || v.ephemeralNoReply ? ""
+    : v.channelCanPin && v.canSend ? (!v.thread && (v.pinned || !v.pinnedMode) ? (v.supergroup ? "supergroup" : "channel") : "")
+    : v.isSelf ? "self"
+    : (!v.pinned && v.pinnedMode) ? ""
+    : v.groupCanPin ? "group"
+    : v.dialogCanPin && v.hasDialogPeer ? "dialog" : ""
+
+func asksPin(kind, pinned) = !pinned && (kind == "supergroup" || kind == "group" || kind == "dialog")
+func pinOption(kind, older, peer) = kind == "dialog" ? l10n("Chat.Confirm.PinFor", peer)
+    : older ? nil : l10n("Message.Context.Confirm.NotifyPin")
+
+func pinPlan(v, kind) = kind == "" ? nil : [
+    "title": l10n(v.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"),
+    "rule": kind == "supergroup" ? "channel" : kind == "dialog" ? "user" : kind,
+    "unpin": v.pinned,
+    "silent": kind == "supergroup" || kind == "channel" || kind == "self",
+    "spec": asksPin(kind, v.pinned) ? [
+        "title": nil,
+        "text": l10n(v.older ? "Chat.Confirm.PinOld" : "Message.Context.Confirm.Pin1"),
+        "ok": l10n("Message.Context.Pin"),
+        "option": pinOption(kind, v.older, v.peerTitle),
+        "checked": kind != "dialog"
+    ] : nil,
+    "unchecked": ["silent": kind == "supergroup", "peerOnly": kind == "dialog"],
+    "checked": ["silent": kind == "group", "peerOnly": false]
+]
+
+func mediaEntry(action, title) = [["action": action, "title": title]]
+
+func ringtoneAction(r) = r.saved ? "remove"
+    : r.size < r.maxSize && r.duration < r.maxDuration && r.count < r.maxCount ? "add" : nil
+
+func ringtoneEntry(ringtone) {
+    let saved = ringtone.saved
+    return ringtoneAction(ringtone) != nil
+        ? [["action": saved ? "removeRingtone" : "addRingtone",
+            "title": l10n(saved ? "Chat.Context.SaveRingtone.Remove" : "Chat.Context.SaveRingtone.Add"),
+            "success": l10n(saved ? "Chat.Context.SaveRingtone.RemoveSuccess" : "Chat.Context.SaveRingtone.AddSuccess")]]
+        : []
+}
+
+func fileMediaMenu(f) {
+    let gif = f.video && f.animated
+        ? (f.gifSaved ? mediaEntry("removeGif", l10n("Message.Context.RemoveGif")) : mediaEntry("addGif", l10n("Message.Context.SaveGif")))
+        : []
+    let knownSticker = f.sticker && f.stickerSaved != nil
+    let stickerSet = knownSticker && f.stickerSet ? mediaEntry("stickerSet", l10n("Context.ViewStickerSet")) : []
+    let sticker = knownSticker
+        ? (f.stickerSaved ? mediaEntry("removeSticker", l10n("Chat.Context.RemoveFavoriteSticker"))
+            : mediaEntry("addSticker", l10n("Chat.Context.AddFavoriteSticker")))
+        : []
+    let sound = f.ringtone != nil ? ringtoneEntry(f.ringtone) : []
+    return gif + stickerSet + sticker + sound
+        + (!f.story && !f.processing ? mediaEntry("saveFile", l10n("Chat.Context.SaveMedia")) : [])
+}
+
+func mediaMenu(f) = f.file ? fileMediaMenu(f)
+    : f.image && !f.story
+        ? (f.complete ? mediaEntry("copyImage", l10n("Chat.Context.CopyMedia")) : []) + mediaEntry("saveImage", l10n("Chat.Context.SaveMedia"))
+        : []
+
+func mediaFavoriteFeedback(f) {
+    let gif = f.media == "gif"
+    let limit = !f.removed && !f.premium && !f.premiumBlocked && f.count >= f.defaultLimit
+    let title = limit ? l10n(gif ? "Chat.Context.FavoriteGifs.Limit.Title" : "Chat.Context.FavoriteStickers.Limit.Title") : nil
+    let text = limit ? l10n(gif ? "Chat.Context.FavoriteGifs.Limit.Info" : "Chat.Context.FavoriteStickers.Limit.Info", str(f.premiumLimit))
+        : gif ? l10n(f.removed ? "Chat.Context.Gif.Removed" : "Chat.Context.Gif.Added")
+        : l10n(f.removed ? "Chat.Context.Sticker.RemovedFromFavorites" : "Chat.Context.Sticker.AddedToFavorites")
+    return ["title": title, "text": text]
+}
+
+func downloadOption(title, size) = title + " (" + size + ")"
+
+func videoDownload(f) {
+    let original = f.premium && f.originalSize != nil
+        ? [["original": true, "title": downloadOption(l10n("Gallery.Context.Original"), f.originalSize)]]
+        : []
+    let variants = sortBy(filter(f.variants, variant => variant.size != nil), variant => variant.key)
+    return ["title": l10n("Gallery.Context.SaveVideo"), "options": original
+        + map(variants, variant => ["key": variant.key, "title": downloadOption(str(variant.quality) + "p", variant.size)])]
+}
+
+func blockAuthor(f) = [
+    "title": l10n(f.user ? "Chat.Context.BlockUser.Header" : "Chat.Context.BlockGroup.Header"),
+    "text": l10n(f.user ? "Chat.Context.BlockUser.Info" : "Chat.Context.BlockGroup.Info", f.name),
+    "ok": l10n(f.user ? "Chat.Context.BlockUser.OK" : "Chat.Context.BlockGroup.OK"),
+    "cancel": l10n(f.user ? "Chat.Context.BlockUser.Cancel" : "Chat.Context.BlockGroup.Cancel"),
+    "option": l10n(f.user ? "Chat.Context.BlockUser.Third" : "Chat.Context.BlockGroup.Third"),
+    "checked": true
+]
+
+func stopPoll(quiz) = [
+    "title": l10n(quiz ? "Chat.Quiz.Stop.Confirm.Header" : "Chat.Poll.Stop.Confirm.Header"),
+    "text": l10n(quiz ? "Chat.Quiz.Stop.Confirm.Text" : "Chat.Poll.Stop.Confirm.Text"),
+    "ok": l10n("Alert.Confirm.Stop")
+]
+
+on format(input) {
+    if input.kind == "blockAuthor" { output = blockAuthor(input) }
+    else if input.kind == "stopPoll" { output = stopPoll(input.quiz) }
+    else if input.kind == "sendNow" { output = ["title": l10n("Chat.VideoProccessing.SendNow.Header"), "text": l10n("Chat.VideoProccessing.SendNow.Info"), "ok": l10n("Chat.VideoProccessing.SendNow.OK")] }
+    else if input.kind == "ringtone" { output = ringtoneAction(input) }
+    else if input.kind == "ringtoneFeedback" { output = l10n(input.removed ? "Chat.Context.SaveRingtone.RemoveSuccess" : "Chat.Context.SaveRingtone.AddSuccess") }
+    else if input.kind == "downloadFeedback" { output = l10n(input.local ? "Gallery.Context.Alert.Downloaded" : "Gallery.Context.Alert.Downloading") }
+    else if input.kind == "forwardTitle" { output = forwardTitle(input) }
+    else if input.kind == "forward" { output = forwardMenu(input) }
+    else if input.kind == "folder" { output = map(input.peers, peer => recipient(peer)) }
+    else if input.kind == "media" { output = mediaMenu(input) }
+    else if input.kind == "mediaFavoriteFeedback" { output = mediaFavoriteFeedback(input) }
+    else if input.kind == "videoDownload" { output = videoDownload(input) }
+    else { output = pinPlan(input, pinKind(input)) }
+}
+
+Spacer()

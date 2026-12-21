@@ -1,0 +1,12 @@
+{
+  "height": 1500,
+  "state": {"sounds": {"ready": true, "tone": "cloud.7", "maxSavedCount": 3, "cloud": [{"id": "cloud.7", "fileName": "Night.m4a"}, {"id": "cloud.8", "fileName": null, "voice": true}]}},
+  "scenarios": {
+    "full": {"state": {"sounds": {"ready": true, "tone": "modern.3", "maxSavedCount": 2, "cloud": [{"id": "cloud.7", "fileName": "Night.m4a"}, {"id": "cloud.8", "fileName": "beep.mp3", "voice": false}]}}},
+    "missing": {"state": {"sounds": {"ready": true, "tone": "cloud.9", "maxSavedCount": 5, "cloud": []}}},
+    "nocloud": {"state": {"sounds": {"ready": true, "tone": "classic.2", "maxSavedCount": 5, "cloud": null}}},
+    "loading": {"state": {"sounds": {"ready": false, "tone": "default", "maxSavedCount": 0, "cloud": null}}},
+    "remove-pending": {"state": {"busy": "cloud.8"}},
+    "upload-pending": {"theme": "dark", "state": {"busy": "upload"}}
+  }
+}

@@ -1,0 +1,35 @@
+import app
+import "./settings.search.catalog.loom"
+import "./settings.search.text.loom"
+
+state matched = []
+state languages = []
+state displayed = []
+state entries = []
+
+func settingsLanguageOrder(saved, official, active) = count(official) == 0 ? []
+    : unique(filter(saved, code => code != active && !contains(official, code)) + filter(official, code => code != active))
+
+on search(items, query) {
+    let terms = app.wordTokens(lower(query))
+    matched = count(terms) == 0 ? [] : filter(range(count(items)), index =>
+        matchesSettingsTokens(app.wordTokens(indexedText(items[index])), terms))
+}
+
+on catalog(facts) {
+    entries = settingsEntries(facts)
+}
+
+on questions(list) {
+    entries = faqEntries(list)
+}
+
+on display(items) {
+    displayed = map(items, item => ["title": searchText(item.title), "breadcrumbs": searchPath(item)])
+}
+
+on languageOrder(saved, official, active) {
+    languages = settingsLanguageOrder(saved, official, active)
+}
+
+Spacer()

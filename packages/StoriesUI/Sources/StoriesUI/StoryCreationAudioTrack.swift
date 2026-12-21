@@ -1,9 +1,10 @@
 import AVFoundation
 import CoreImage
 import SwiftSignalKit
+import TelegramMedia
 
 struct StoryCreationAudioTrack {
-    struct Timing: Codable, Equatable {
+    struct Timing: Codable {
         var start: Double
         var trim: ClosedRange<Double>
         var volume: Float = 1
@@ -51,7 +52,7 @@ struct StoryCreationAudioTrack {
         return Dictionary(uniqueKeysWithValues: tracks.map { ($0.trackID, volume) })
     }
 
-    func waveform() -> [CGImage] {
+    func waveform() -> [Double] {
         let asset = AVURLAsset(url: file.url)
         guard let track = asset.tracks(withMediaType: .audio).first,
               let reader = try? AVAssetReader(asset: asset) else { return [] }
@@ -62,49 +63,34 @@ struct StoryCreationAudioTrack {
         guard reader.canAdd(output) else { return [] }
         reader.add(output)
         guard reader.startReading() else { return [] }
-        let tileCount = 8
-        let barsPerTile = 10
-        var peaks = [Int](repeating: 0, count: tileCount * barsPerTile)
+        var peaks = [Int](repeating: 0, count: 80)
         while let sample = output.copyNextSampleBuffer(), let data = CMSampleBufferGetDataBuffer(sample) {
             let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds - sourceStart
             guard time.isFinite else { continue }
-            let count = CMBlockBufferGetDataLength(data) / MemoryLayout<Int16>.size
+            let count = CMBlockBufferGetDataLength(data) / 2
             guard count > 0 else { continue }
-            var values = [Int16](repeating: 0, count: count)
-            let copied = values.withUnsafeMutableBytes { buffer in
-                CMBlockBufferCopyDataBytes(data, atOffset: 0, dataLength: buffer.count, destination: buffer.baseAddress!)
-            }
-            guard copied == noErr else { continue }
-            for (index, value) in values.enumerated() {
+            var bytes = [UInt8](repeating: 0, count: count * 2)
+            guard CMBlockBufferCopyDataBytes(data, atOffset: 0, dataLength: bytes.count, destination: &bytes) == noErr else { continue }
+            for index in 0 ..< count {
+                let value = Int16(bitPattern: UInt16(bytes[index * 2]) | UInt16(bytes[index * 2 + 1]) << 8)
                 let position = max(0, min(1, (time + Double(index) / 8000) / duration))
                 let bin = min(peaks.count - 1, Int(position * Double(peaks.count)))
                 peaks[bin] = max(peaks[bin], abs(Int(value)))
             }
         }
-        let peak = max(1, peaks.max() ?? 1)
-        return (0..<tileCount).compactMap { index in
-            guard let context = CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
-                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-            context.setFillColor(CGColor(red: 0.09, green: 0.19, blue: 0.26, alpha: 1))
-            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
-            context.setFillColor(CGColor(red: 0.38, green: 0.77, blue: 1, alpha: 1))
-            for bar in 0..<barsPerTile {
-                let height = max(2, CGFloat(peaks[index * barsPerTile + bar]) * 28 / CGFloat(peak))
-                context.fill(CGRect(x: CGFloat(bar * 4 + 1), y: (40 - height) / 2, width: 2, height: height))
-            }
-            return context.makeImage()
-        }
+        let peak = Double(max(1, peaks.max() ?? 1))
+        return peaks.map { Double($0) / peak }
     }
 
     static func makePhotoVideo(_ image: CGImage, duration: Double) -> Signal<StoryDraftFile?, NoError> {
         return Signal { subscriber in
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
-            let file = StoryDraftFile(url, owned: true)
+            let complete: (StoryDraftFile?) -> Void = { subscriber.putNext($0); subscriber.putCompletion() }
+
+            let file = StoryDraftFile.temporary("mp4")
             let width = max(18, image.width / 18 * 18)
             let height = width * 16 / 9
-            guard duration.isFinite, duration > 0, let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
+            guard duration.isFinite, duration > 0, let writer = try? AVAssetWriter(outputURL: file.url, fileType: .mp4) else {
+                complete(nil)
                 return EmptyDisposable
             }
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -115,14 +101,12 @@ struct StoryCreationAudioTrack {
                 kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height
             ])
             guard writer.canAdd(input) else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
+                complete(nil)
                 return EmptyDisposable
             }
             writer.add(input)
             guard writer.startWriting() else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
+                complete(nil)
                 return EmptyDisposable
             }
             writer.startSession(atSourceTime: .zero)
@@ -132,8 +116,7 @@ struct StoryCreationAudioTrack {
             }
             guard let buffer else {
                 writer.cancelWriting()
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
+                complete(nil)
                 return EmptyDisposable
             }
             let source = CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: CGFloat(width) / CGFloat(image.width),
@@ -147,16 +130,14 @@ struct StoryCreationAudioTrack {
                 guard !finished else { return }
                 guard writer.status == .writing else {
                     finished = true
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
+                    complete(nil)
                     return
                 }
                 while input.isReadyForMoreMediaData, index < frames {
                     guard adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: 30)) else {
                         finished = true
                         writer.cancelWriting()
-                        subscriber.putNext(nil)
-                        subscriber.putCompletion()
+                        complete(nil)
                         return
                     }
                     index += 1
@@ -166,8 +147,7 @@ struct StoryCreationAudioTrack {
                     writer.endSession(atSourceTime: CMTime(seconds: duration, preferredTimescale: 600))
                     input.markAsFinished()
                     writer.finishWriting {
-                        subscriber.putNext(writer.status == .completed ? file : nil)
-                        subscriber.putCompletion()
+                        complete(writer.status == .completed ? file : nil)
                     }
                 }
             }

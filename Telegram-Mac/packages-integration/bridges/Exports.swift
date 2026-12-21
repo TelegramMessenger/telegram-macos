@@ -5,6 +5,5 @@
 #if SHARE
 @_exported import TelegramThemeShare
 @_exported import TelegramContextShare
-@_exported import AvatarUIShare
 @_exported import TelegramUtilsShare
 #endif

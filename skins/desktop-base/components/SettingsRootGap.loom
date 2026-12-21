@@ -1,0 +1,3 @@
+component SettingsRootGap(height, joined = false) {
+    Spacer().frame(height: height)
+}

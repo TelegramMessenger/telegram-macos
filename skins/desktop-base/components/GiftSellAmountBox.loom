@@ -1,0 +1,3 @@
+component GiftSellAmountBox() {
+    HStack(spacing: 0, alignment: .center) { content }.pixelCenter("round").frame(height: 40).background(.card).cornerRadius(10, curve: "continuous").clip()
+}

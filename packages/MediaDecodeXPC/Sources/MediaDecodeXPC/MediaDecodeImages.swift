@@ -3,6 +3,7 @@ import CoreImage
 import CoreGraphics
 import CoreVideo
 import VideoToolbox
+import MediaDecodeTransport
 
 public enum MediaDecodeVideoColor {
     static let matrices: [CFString] = [kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_2020]
@@ -106,27 +107,16 @@ public enum MediaDecodeImages {
     }
 
     public static func thumbnailImage(_ buffer: CVPixelBuffer) -> CGImage? {
-        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA else { return nil }
-        guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
-        guard let bytes = CVPixelBufferGetBaseAddress(buffer) else {
-            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-            return nil
-        }
-        let retained = Unmanaged.passRetained(buffer)
-        guard let provider = CGDataProvider(dataInfo: retained.toOpaque(), data: bytes, size: CVPixelBufferGetBytesPerRow(buffer) * CVPixelBufferGetHeight(buffer), releaseData: { context, _, _ in
-            guard let context else { return }
-            let buffer = Unmanaged<CVPixelBuffer>.fromOpaque(context).takeRetainedValue()
-            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-        }) else {
-            retained.release()
-            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-            return nil
-        }
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        let row = CVPixelBufferGetBytesPerRow(buffer)
+        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
+              MediaDecodeLimits.validPlane(width: width, height: height, bytesPerRow: row, bytesPerElement: 4, offset: 0, allocationSize: CVPixelBufferGetDataSize(buffer)),
+              let provider = MDPixelBufferCreateDataProvider(buffer, row * height) else { return nil }
         var colorSpace = CGColorSpaceCreateDeviceRGB()
         if let value = CVBufferGetAttachment(buffer, kCVImageBufferCGColorSpaceKey, nil)?.takeUnretainedValue(), CFGetTypeID(value) == CGColorSpace.typeID {
-            colorSpace = unsafeBitCast(value, to: CGColorSpace.self)
+            colorSpace = value as! CGColorSpace
         }
-        return CGImage(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
     public static func firstFrameGeometry(size: CGSize, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize) -> (CGAffineTransform, CGSize)? {
@@ -162,9 +152,11 @@ public enum MediaDecodeImages {
         var sourceSize = size
         var imageTransform = display
         let decoded: CGImage
+        let ownsDecoded: Bool
         if CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA {
             guard let image = thumbnailImage(buffer) else { return nil }
             decoded = image
+            ownsDecoded = false
         } else {
             let defaults: [(CFString, CFString)] = [
                 (kCVImageBufferColorPrimariesKey, width >= 1280 || height > 576 ? kCVImageBufferColorPrimaries_ITU_R_709_2 : kCVImageBufferColorPrimaries_SMPTE_C),
@@ -198,6 +190,14 @@ public enum MediaDecodeImages {
             CVBufferSetAttachment(rgb, kCVImageBufferCGColorSpaceKey, colorSpace, .shouldPropagate)
             guard let image = thumbnailImage(rgb) else { return nil }
             decoded = image
+            ownsDecoded = true
+        }
+        if ownsDecoded, imageTransform.isIdentity,
+           decoded.width == Int(outputSize.width),
+           decoded.height == Int(outputSize.height),
+           Int(sourceSize.width) == decoded.width,
+           Int(sourceSize.height) == decoded.height {
+            return decoded
         }
         let colorSpace = decoded.colorSpace ?? CGColorSpaceCreateDeviceRGB()
         guard let target = CGContext(data: nil, width: Int(outputSize.width), height: Int(outputSize.height), bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
@@ -207,62 +207,19 @@ public enum MediaDecodeImages {
         return target.makeImage()
     }
 
-    private struct SamplePosition {
-        let lower: Int
-        let upper: Int
-        let fraction: Float
-
-        init(_ position: Float, limit: Int) {
-            let lower = Int(floor(position))
-            self.lower = max(0, min(limit - 1, lower))
-            self.upper = max(0, min(limit - 1, lower + 1))
-            self.fraction = position - Float(lower)
-        }
-    }
-
     private static func resampledYUV(_ buffer: CVPixelBuffer, width: Int, height: Int, rotated: Bool) -> CVPixelBuffer? {
         guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
               CVPixelBufferGetPlaneCount(buffer) == 2 else { return nil }
         let sourceWidth = CVPixelBufferGetWidth(buffer), sourceHeight = CVPixelBufferGetHeight(buffer)
         let chromaWidth = CVPixelBufferGetWidthOfPlane(buffer, 1), chromaHeight = CVPixelBufferGetHeightOfPlane(buffer, 1)
+        guard CVPixelBufferGetWidthOfPlane(buffer, 0) == sourceWidth, CVPixelBufferGetHeightOfPlane(buffer, 0) == sourceHeight,
+              chromaWidth == (sourceWidth + 1) / 2, chromaHeight == (sourceHeight + 1) / 2 else { return nil }
         let horizontalChroma = CVBufferGetAttachment(buffer, "org.telegram.MediaDecode.thumbnailChroma422" as CFString, nil)?.takeUnretainedValue() as? Bool == true
         let unscaled = width == sourceWidth && height == sourceHeight
         let shift: Float = (rotated || unscaled) && !horizontalChroma ? 0 : 0.25
-        let columns = (0 ..< width).map { column -> (SamplePosition, SamplePosition) in
-            let position = (Float(column) + 0.5) * Float(sourceWidth) / Float(width) - 0.5
-            return (SamplePosition(position, limit: sourceWidth), SamplePosition(position / 2 - shift, limit: chromaWidth))
-        }
         var output: CVPixelBuffer?
         guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_4444AYpCbCr8, nil, &output) == kCVReturnSuccess, let output,
-              CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard CVPixelBufferLockBaseAddress(output, []) == kCVReturnSuccess else { return nil }
-        defer { CVPixelBufferUnlockBaseAddress(output, []) }
-        guard let luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self),
-              let chroma = CVPixelBufferGetBaseAddressOfPlane(buffer, 1)?.assumingMemoryBound(to: UInt8.self),
-              let destination = CVPixelBufferGetBaseAddress(output)?.assumingMemoryBound(to: UInt8.self) else { return nil }
-        let lumaStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), chromaStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
-        let destinationStride = CVPixelBufferGetBytesPerRow(output)
-        for row in 0 ..< height {
-            let position = (Float(row) + 0.5) * Float(sourceHeight) / Float(height) - 0.5
-            let y = SamplePosition(position, limit: sourceHeight)
-            let uv = SamplePosition(horizontalChroma ? floor(position / 2) : position / 2 - shift, limit: chromaHeight)
-            let yTop = luma + y.lower * lumaStride, yBottom = luma + y.upper * lumaStride
-            let uvTop = chroma + uv.lower * chromaStride, uvBottom = chroma + uv.upper * chromaStride
-            let target = destination + row * destinationStride
-            for column in 0 ..< width {
-                let (x, cx) = columns[column]
-                let top = Float(yTop[x.lower]) * (1 - x.fraction) + Float(yTop[x.upper]) * x.fraction
-                let bottom = Float(yBottom[x.lower]) * (1 - x.fraction) + Float(yBottom[x.upper]) * x.fraction
-                target[column * 4] = 255
-                target[column * 4 + 1] = UInt8(clamping: Int(top * (1 - y.fraction) + bottom * y.fraction + 0.5))
-                for component in 0 ..< 2 {
-                    let top = Float(uvTop[cx.lower * 2 + component]) * (1 - cx.fraction) + Float(uvTop[cx.upper * 2 + component]) * cx.fraction
-                    let bottom = Float(uvBottom[cx.lower * 2 + component]) * (1 - cx.fraction) + Float(uvBottom[cx.upper * 2 + component]) * cx.fraction
-                    target[column * 4 + 2 + component] = UInt8(clamping: Int(top * (1 - uv.fraction) + bottom * uv.fraction + 0.5))
-                }
-            }
-        }
+              MDPixelBufferResampleYUV(buffer, output, shift, horizontalChroma, MediaDecodeLimits.maximumSurfaceBytes) else { return nil }
         if let attachments = CVBufferGetAttachments(buffer, .shouldPropagate) { CVBufferSetAttachments(output, attachments, .shouldPropagate) }
         return output
     }

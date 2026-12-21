@@ -1,39 +1,48 @@
 meta presentation = "modal"
 meta button = "Modal.Done"
+meta buttonState = "button"
 meta closeButton = true
 meta width = 300
 meta height = 300
 meta returnKey = "primary"
 meta analytics = "stickers.set.title"
 
-import stickerPack
 import ui
 
 state name = ""
 state renaming = nil
+state saving = false
+state button = ["loading": false]
 
 on submit(id) { if id == "title" { emit("primary") } }
 
 on primary() {
-    let value = trim(name)
-    if value == "" {
-        stickerPack.titleBlocked()
-        ui.shake("title")
-    } else {
-        stickerPack.titleAccepted()
-        ui.done(value)
+    if !saving {
+        let value = trim(name)
+        if value == "" {
+            emit("titleBlocked")
+            ui.shake("title")
+        } else {
+            saving = true
+            button = ["loading": true]
+            try {
+                await ui.request(["submit", value])
+                ui.done(value)
+            } catch err {
+                saving = false
+                button = ["loading": false]
+                if err != "cancelled" { ui.alert(l10n("UnknownError")) }
+            }
+        }
     }
 }
 
 on close() {
-    stickerPack.titleCancelled()
+    emit("titleCancelled")
     ui.done()
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card {
-        InputRow(text: $name, id: "title", placeholder: l10n("StickerPack.Editing.NamePlaceholder"), limit: 64)
-    }
-    Footer(text: renaming == nil ? "" : l10n(renaming ? "StickerPack.PreviewModalController.EditNameText" : "StickerPack.Editing.NewSetText"))
-}
+FormPage(sections: [
+    ["footer": renaming == nil ? "" : l10n(renaming ? "StickerPack.PreviewModalController.EditNameText" : "StickerPack.Editing.NewSetText"), "rows": [
+        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("StickerPack.Editing.NamePlaceholder"), "limit": 64]]]
+])

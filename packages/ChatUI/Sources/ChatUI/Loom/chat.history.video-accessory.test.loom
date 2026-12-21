@@ -1,0 +1,29 @@
+test "Remote streaming badges show a duration and the file size above the width threshold" {
+    handle("measure", args: [["width": 200, "bytes": 1048576, "duration": 61, "streamable": true, "controls": true], ["state": "remote"], nil])
+    expect(layout.text == "01:01\n1 MB" && layout.control == "download" && layout.limit == 154)
+    handle("place", args: [layout, [40, 24], [18, 16], 2])
+    expect(layout.frame == [8, 8, 86, 36] && layout.icon == [11, 10, 18, 16] && layout.button == [6, 4, 28, 28])
+    expect(layout.text == [40, 6.5] && layout.radius == 8 && layout.ring == nil)
+    handle("measure", args: [["width": 100, "bytes": 1024, "duration": 3621, "streamable": true, "controls": true, "compact": true], ["state": "remote"], nil])
+    expect(layout.text == "1:00:21" && layout.control == "compact")
+}
+
+test "Fetch progress switches between byte counts and percentages" {
+    handle("measure", args: [["width": 201, "bytes": 2097152, "duration": 60, "streamable": true, "controls": true], ["state": "fetching", "progress": 0.5], nil])
+    expect(layout.text == "01:00\n1.0 MB / 2 MB" && layout.counter && layout.control == "ring")
+    handle("place", args: [layout, [120, 25], nil, 1])
+    expect(layout.ring == [6, 6, 24, 24] && layout.icon == nil && layout.button == nil && layout.text == [40, 7])
+    handle("measure", args: [["width": 149, "bytes": 300, "duration": 2, "compact": true, "controls": true], ["state": "paused", "progress": 0.25], nil])
+    expect(layout.text == "25%" && layout.control == "cancel")
+    handle("measure", args: [["width": 150, "bytes": 300, "duration": 2, "streamable": true], ["state": "fetching", "progress": 0.5], nil])
+    expect(layout.text == "150 B / 300 B" && layout.control == nil)
+}
+
+test "Local playback uses the player clock, rate, buffering width and animation label" {
+    handle("measure", args: [["width": 120, "duration": 90, "buffering": true], ["state": "local"], ["duration": 90, "timestamp": 10.5, "generated": 2, "now": 4, "rate": 2, "playing": true]])
+    expect(layout.text == "01:15" && layout.limit == 94 && !layout.counter)
+    handle("place", args: [layout, [40, 12], nil, 2])
+    expect(layout.frame == [8, 8, 66, 18] && layout.buffer == [49, 4, 10, 10] && layout.radius == 9)
+    handle("measure", args: [["width": 120, "duration": 3, "animated": true], ["state": "local"], nil])
+    expect(layout.text == "GIF")
+}

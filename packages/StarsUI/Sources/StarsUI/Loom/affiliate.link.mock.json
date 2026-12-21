@@ -1,0 +1,102 @@
+{
+  "state": {
+    "bot": "Weather Bot",
+    "commission": 150,
+    "months": 12,
+    "link": {
+      "url": "https://t.me/weatherbot?start=_tgr_abcdef123456",
+      "participants": 3
+    },
+    "peerId": "1001",
+    "botId": "501"
+  },
+  "libraries": {
+    "peers.affiliateTargets": {
+      "value": [
+        {
+          "id": "1001",
+          "kind": "user",
+          "title": "Anna Petrova",
+          "avatar": "peer:1001"
+        },
+        {
+          "id": "2002",
+          "kind": "channel",
+          "title": "Weather News",
+          "avatar": "peer:2002"
+        }
+      ]
+    },
+    "peers.peer": {
+      "value": {
+        "id": "1001",
+        "kind": "user",
+        "title": "Anna Petrova",
+        "avatar": "peer:1001"
+      }
+    },
+    "peers.connectAffiliate": {
+      "value": {
+        "url": "https://t.me/weatherbot?start=_tgr_news",
+        "participants": 7,
+        "commission": 150,
+        "months": 12
+      }
+    }
+  },
+  "width": 340,
+  "height": 520,
+  "scenarios": {
+    "single": {
+      "state": {
+        "months": 2147483647,
+        "link": {
+          "url": "https://t.me/weatherbot?start=_tgr_x",
+          "participants": 0
+        }
+      },
+      "libraries": {
+        "peers.affiliateTargets": {
+          "value": [
+            {
+              "id": "1001",
+              "kind": "user",
+              "title": "Anna Petrova",
+              "avatar": "peer:1001"
+            }
+          ]
+        }
+      }
+    },
+    "one": {
+      "state": {
+        "months": 1,
+        "link": {
+          "url": "https://t.me/weatherbot?start=_tgr_y",
+          "participants": 1
+        }
+      }
+    },
+    "connecting": {
+      "state": {
+        "months": 30,
+        "connecting": true
+      }
+    },
+    "noLink": {
+      "state": {
+        "link": null
+      }
+    },
+    "loading": {
+      "libraries": {
+        "peers.affiliateTargets": {
+          "value": []
+        },
+        "peers.peer": {
+          "value": null
+        }
+      }
+    }
+  }
+}

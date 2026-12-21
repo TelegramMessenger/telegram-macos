@@ -5,27 +5,21 @@ meta background = "card"
 meta modalBackground = "card"
 meta analytics = "gifts.auction.about"
 
-import stars
 import ui
 
-state gift = nil from stars.auctionInfo()
+state gift = ""
+state roundSize = nil
 
 on primary() { ui.done() }
 
-FillScreen(bottom: 30) {
-    SectionGap()
-    VStack(spacing: 20, alignment: .center) {
-        Media(gift == nil ? "" : "stars:auctionGift").frame(width: 100, height: 100).id("gift")
-        Text {
-            Span(l10n("Star.Auction.Info.Title"))
-            Span("\n")
-            Span(l10n("Star.Auction.Info.Subtitle")).font(size: 13, weight: .regular).color(.secondary)
-        }.font(.title).color(.text).textAlign(.center).id("heading")
-        let roundSize = gift.roundSize ?? 50
-        OptionsList(options: [
-            ["image": "icon.auctionTopBidders", "title": l10n("Star.Auction.Info.TopBidders", roundSize), "text": l10n("Star.Auction.Info.TopBiddersDescription", roundSize, roundSize)],
-            ["image": "icon.auctionBidCarryover", "title": l10n("Star.Auction.Info.BidCarryover"), "text": l10n("Star.Auction.Info.BidCarryoverDescription", roundSize)],
-            ["image": "icon.auctionMissedBidders", "title": l10n("Star.Auction.Info.MissedBidders"), "text": l10n("Star.Auction.Info.MissedBiddersDescription")]
-        ]).id("options")
-    }.padding(h: pageInset).fillWidth().pixelCenter("round")
-}.background(.card)
+func giftsPerRound() = roundSize ?? 50
+
+InfoSheet(card: true, bottom: 30, blocks: [
+    ["kind": "sticker", "id": "gift", "source": gift, "gap": sectionGap],
+    ["kind": "heading", "id": "heading", "title": l10n("Star.Auction.Info.Title"), "text": l10n("Star.Auction.Info.Subtitle"), "gap": 20],
+    ["kind": "options", "id": "options", "gap": 20, "options": [
+        ["image": "icon.auctionTopBidders", "title": l10n("Star.Auction.Info.TopBidders", giftsPerRound()), "text": l10n("Star.Auction.Info.TopBiddersDescription", giftsPerRound(), giftsPerRound())],
+        ["image": "icon.auctionBidCarryover", "title": l10n("Star.Auction.Info.BidCarryover"), "text": l10n("Star.Auction.Info.BidCarryoverDescription", giftsPerRound())],
+        ["image": "icon.auctionMissedBidders", "title": l10n("Star.Auction.Info.MissedBidders"), "text": l10n("Star.Auction.Info.MissedBiddersDescription")]
+    ]]
+])

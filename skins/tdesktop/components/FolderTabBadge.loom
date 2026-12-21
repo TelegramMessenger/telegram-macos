@@ -1,0 +1,5 @@
+component FolderTabBadge(text, fill, ink, width, height, smooth = false) {
+    HStack(spacing: 0) {
+        Text(text).font(size: 12, weight: .semibold).smoothFonts(smooth).color(ink).lineLimit(1).counter().offsetY(-0.5)
+    }.justify(.center).pixelCenter("round").frame(width: width, height: height).background(fill).cornerRadius(height / 2).accessibility(role: "none")
+}

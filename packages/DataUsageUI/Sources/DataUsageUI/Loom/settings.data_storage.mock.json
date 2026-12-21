@@ -1,0 +1,29 @@
+{
+  "width": 500,
+  "height": 900,
+  "state": {
+    "loaded": true,
+    "speech": {"ready": true, "available": false},
+    "data": {
+      "ready": true,
+      "storage": 2100000000,
+      "network": 1048576,
+      "autoDownload": true,
+      "photo": {"privateChats": true, "groups": true, "channels": true, "fileSize": null},
+      "video": {"privateChats": true, "groups": true, "channels": true, "fileSize": 10485760},
+      "file": {"privateChats": false, "groups": false, "channels": false, "fileSize": 1048576},
+      "resetEnabled": true,
+      "folder": "~/Downloads",
+      "autoplayGifs": true,
+      "autoplayVideos": false,
+      "proxy": "disabled",
+      "canSensitive": false,
+      "sensitive": false
+    }
+  },
+  "scenarios": {
+    "everything": {"state": {"data": {"ready": true, "storage": 2100000000, "network": 5000000, "autoDownload": true, "photo": {"privateChats": true, "groups": false, "channels": true, "fileSize": 1048576}, "video": {"privateChats": true, "groups": true, "channels": true, "fileSize": 10485760}, "file": {"privateChats": true, "groups": false, "channels": false, "fileSize": null}, "resetEnabled": true, "folder": "~/Downloads", "autoplayGifs": true, "autoplayVideos": false, "proxy": "socks5", "canSensitive": true, "sensitive": true}, "speech": {"ready": true, "available": true}}},
+    "off": {"state": {"data": {"ready": true, "storage": null, "network": null, "autoDownload": false, "photo": {"privateChats": true, "groups": true, "channels": true, "fileSize": null}, "video": {"privateChats": true, "groups": true, "channels": true, "fileSize": 10485760}, "file": {"privateChats": false, "groups": false, "channels": false, "fileSize": 1048576}, "resetEnabled": false, "folder": "~/Downloads", "autoplayGifs": true, "autoplayVideos": false, "proxy": "mtp", "canSensitive": false, "sensitive": false}}},
+    "loading": {"state": {"loaded": false}}
+  }
+}

@@ -18,13 +18,21 @@ USAGE = """tgprecommit: the checks a change must pass before it is committed, on
 
   --typecheck   also typecheck the touched Swift targets and, for Telegram-Mac/ files, the app in debug and release flavours (tools/tgcheck)
   --1013        also build the touched packages for x86_64 macOS 10.13 with the Command Line Tools (slow)
-  --run-tests   also run the affected swift test and testcache commands it lists (never xcodebuild suites)
+  --run-tests   also run the affected swift test and testcache commands it lists (never xcodebuild suites); without
+                ../loom-ui-refactoring they run in parallel through tools/tgtest
   --quick       skip the localization check (about 20 s)
 
 Checks: forbidden files (.loomb, symlinks, moved submodule pointers), no comments in added Swift and .loom lines,
-Localizable.strings stays UTF-16, localization accessors are fresh, tools/lint-deps (when present), Loom host logic
-(lint-hosts.py), package manifests (lint-packages.py), markdown links and doc paths. It prints the tests that cover the
-change. Exit 1 when a check fails."""
+Localizable.strings stays UTF-16, localization accessors are fresh, tools/lint-deps (when present), no new full-window
+modal progress (tools/lint-modal-progress, for Swift and .loom changes), no new NSView use across app and package sources,
+no new native UI in feature code (tools/lint-native-ui; AppKit dependency growth only warns), no new platform API calls
+outside PlatformMac (tools/lint-platform), screen libraries that only shrink (tools/lint-libraries, for
+*LoomLibrary*.swift changes), skin branches
+(tools/lint-skin-branches), raw visual markup in done waves and contracts redefined in core screens (tools/lint-skin-coverage,
+for .loom changes; other growth only warns), skin gates (tools/skins/verify: every screen for skin, contract or
+engine changes, --changed with the screens a Loom document or mock change reaches), the prelude family split (tools/loom/split-prelude.py --check), Loom host logic (lint-hosts.py), package
+manifests (lint-packages.py), markdown links and doc paths. It prints the tests that cover the change. Exit 1 when a
+check fails."""
 
 STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 ALLOWED_GITLINKS = ("packages/Loom", "tools/agent-harness")
@@ -242,6 +250,14 @@ def check_l10n(change, report, quick):
     run_tool("localization accessors (tools/l10n gen --check --check-translations)", [sys.executable, "-B", "tools/l10n", "gen", "--check", "--check-translations"], report)
 
 
+def check_loom_bindings(change, report):
+    touched = change.paths((".swift",)) + [p for p in change.paths() if p.endswith("TelegramLibraries.json") or p.startswith("tools/loom-bindings")]
+    if not touched:
+        report.add("typed Loom bindings", "skip", ["no Swift or library declaration changes"])
+        return
+    run_tool("typed Loom bindings (tools/loom-bindings --check)", [sys.executable, "-B", "tools/loom-bindings", "--check"], report)
+
+
 def check_lint_deps(change, report):
     for candidate in ("tools/lint-deps", "tools/lint-deps.py", "tools/lint-deps/lint-deps"):
         full = os.path.join(ROOT, candidate)
@@ -250,6 +266,127 @@ def check_lint_deps(change, report):
             run_tool("dependency rules (%s)" % candidate, command, report)
             return
     report.add("dependency rules", "skip", ["tools/lint-deps is not in this tree yet"])
+
+
+def check_modal_progress(change, report):
+    touched = change.paths((".swift", ".loom")) + [p for p in change.paths(include_deleted=True) if p.startswith("tools/lint-modal-progress")]
+    if not touched:
+        report.add("modal progress", "skip", ["no Swift or .loom changes"])
+        return
+    tool = os.path.join(ROOT, "tools", "lint-modal-progress")
+    if not os.path.isfile(tool):
+        report.add("modal progress", "skip", ["tools/lint-modal-progress is not in this tree yet"])
+        return
+    run_tool("modal progress (tools/lint-modal-progress --ci)", [sys.executable, "-B", tool, "--ci"], report)
+
+
+def check_native_ui(change, report):
+    touched = change.paths((".swift",)) + [p for p in change.paths(include_deleted=True) if p.startswith("tools/lint-native-ui")]
+    if not touched:
+        report.add("native UI", "skip", ["no Swift changes"])
+        return
+    tool = os.path.join(ROOT, "tools", "lint-native-ui")
+    if not os.path.isfile(tool):
+        report.add("native UI", "skip", ["tools/lint-native-ui is not in this tree yet"])
+        return
+    arguments = ["--base", change.fork_point() if change.mode == "base" else "HEAD"]
+    if change.mode == "staged":
+        arguments.append("--staged")
+    run_tool("native UI (tools/lint-native-ui --ci)", [sys.executable, "-B", tool, "--ci", *arguments], report)
+
+
+def check_platform(change, report):
+    touched = change.paths((".swift",)) + [p for p in change.paths(include_deleted=True) if p.startswith("tools/lint-platform")]
+    if not touched:
+        report.add("platform API", "skip", ["no Swift changes"])
+        return
+    tool = os.path.join(ROOT, "tools", "lint-platform")
+    if not os.path.isfile(tool):
+        report.add("platform API", "skip", ["tools/lint-platform is not in this tree yet"])
+        return
+    run_tool("platform API (tools/lint-platform --ci)", [sys.executable, "-B", tool, "--ci"], report)
+
+
+def check_libraries(change, report):
+    touched = [p for p in change.paths(include_deleted=True) if "LoomLibrar" in p and p.endswith(".swift") or p.startswith("tools/lint-libraries")]
+    if not touched:
+        report.add("screen libraries", "skip", ["no *LoomLibrary*.swift changes"])
+        return
+    tool = os.path.join(ROOT, "tools", "lint-libraries")
+    if not os.path.isfile(tool):
+        report.add("screen libraries", "skip", ["tools/lint-libraries is not in this tree yet"])
+        return
+    arguments = ["--base", change.fork_point() if change.mode == "base" else "HEAD"]
+    run_tool("screen libraries (tools/lint-libraries --ci)", [sys.executable, "-B", tool, "--ci", *arguments], report)
+
+
+def check_skin_branches(change, report):
+    if not change.paths((".swift", ".loom")) and not [p for p in change.paths(include_deleted=True) if p.startswith("tools/lint-skin-branches")]:
+        report.add("skin branches", "skip", ["no Swift or .loom changes"])
+        return
+    run_tool("skin branches (tools/lint-skin-branches --ci)", [sys.executable, "-B", os.path.join(ROOT, "tools", "lint-skin-branches"), "--ci"], report)
+
+
+def check_tguikit_imports(change, report):
+    if not change.paths((".swift",)):
+        report.add("TGUIKit imports", "skip", ["no Swift changes"])
+        return
+    run_tool("TGUIKit imports (tools/tguikit-imports --check; run it without --check to move them to LoomNative)", [sys.executable, "-B", os.path.join(ROOT, "tools", "tguikit-imports"), "--check"], report)
+
+
+SHARE_ASSET_PATHS = ("TelegramShare/", "Telegram-Mac/Assets.xcassets/", "packages/TelegramTheme/", "packages/TelegramIconsTheme/", "tools/share-assets/", "Telegram.xcodeproj/project.pbxproj")
+
+
+def check_share_assets(change, report):
+    if not [p for p in change.paths(include_deleted=True) if p.startswith(SHARE_ASSET_PATHS)]:
+        report.add("share extension assets", "skip", ["no share asset or theme changes"])
+        return
+    run_tool("share extension assets (tools/share-assets/share_assets.py check)", [sys.executable, "-B", os.path.join(ROOT, "tools", "share-assets", "share_assets.py"), "check"], report)
+
+
+SKIN_PATHS = ("skins/", "tools/skins/", "packages/LoomTelegram/", "packages/LoomTelegramCLI/", "packages/LoomCompilerXPC/",
+              "packages/Loom/", "packages/LoomAppKit/Sources/LoomAppKit/Loom/", "packages/InputDataUI/Sources/InputDataUI/Loom/alerts.modal",
+              "tools/lint-skin-coverage")
+SCREEN_FILES = (".loom", ".mock.json")
+
+
+def check_skins(change, report):
+    paths = change.paths(include_deleted=True)
+    base = change.fork_point() if change.mode == "base" else "HEAD"
+    verify = [sys.executable, "-B", os.path.join(ROOT, "tools", "skins", "verify"), "--base", base]
+    if [p for p in paths if p == "packages/Loom" or p.startswith(SKIN_PATHS)]:
+        run_tool("skin gates (tools/skins/verify)", verify, report, timeout=1800)
+        return
+    screens = [p for p in paths if p.startswith("packages/") and "/Loom/" in p and p.endswith(SCREEN_FILES)]
+    if not screens:
+        report.add("skin gates", "skip", ["no skin, contract or Loom screen changes"])
+        return
+    run_tool("skin gates (tools/skins/verify --changed)", verify + ["--changed"] + screens, report, timeout=900)
+
+
+def check_skin_coverage(change, report):
+    owned = ("tools/lint-skin-coverage", "tools/tests/test_lint_skin_coverage.py", "packages/LoomTelegram/Sources/LoomTelegram/Resources/")
+    touched = change.paths((".loom",)) + [p for p in change.paths(include_deleted=True) if p.startswith(owned)]
+    if not touched:
+        report.add("skin coverage", "skip", ["no .loom changes"])
+        return
+    tool = os.path.join(ROOT, "tools", "lint-skin-coverage")
+    if not os.path.isfile(tool):
+        report.add("skin coverage", "skip", ["tools/lint-skin-coverage is not in this tree yet"])
+        return
+    run_tool("skin coverage (tools/lint-skin-coverage --ci)", [sys.executable, "-B", tool, "--ci"], report)
+
+
+def check_prelude_split(change, report):
+    resources = "packages/LoomTelegram/Sources/LoomTelegram/Resources/"
+    owned = (resources + "prelude.loom", resources + "families/", resources + "contracts.json", "tools/loom/split-prelude.py")
+    if not [p for p in change.paths(include_deleted=True) if p.startswith(owned)]:
+        report.add("prelude families", "skip", ["no prelude or contract changes"])
+        return
+    if not os.path.isdir(os.path.join(ROOT, resources, "families")):
+        report.add("prelude families", "skip", ["the prelude is not split in this tree"])
+        return
+    run_tool("prelude families (tools/loom/split-prelude.py --check)", [sys.executable, "-B", os.path.join(ROOT, "tools", "loom", "split-prelude.py"), "--check"], report)
 
 
 def coordination_tool(name):
@@ -364,6 +501,20 @@ def affected_tests(change):
     return lines, runnable
 
 
+def tgtest_command(command):
+    tgtest = os.path.join(HERE, "tgtest")
+    package = re.search(r"--package-path\s+(\S+)", command)
+    classes = re.search(r'--filter\s+"?([^"\s]+)"?', command)
+    arguments = [tgtest]
+    if package:
+        arguments += ["--package", package.group(1)]
+    elif "--affected" in command or not classes:
+        arguments += ["--package", "packages/Loom"]
+    if classes:
+        arguments += classes.group(1).split("|")
+    return " ".join('"%s"' % argument for argument in arguments)
+
+
 def typecheck_targets(change, report):
     files = [p for p in change.paths((".swift",), include_deleted=True) if p.startswith("packages/") or p.startswith("Telegram-Mac/")]
     if not files:
@@ -418,7 +569,18 @@ def main(argv):
     check_comments(change, report)
     check_strings_encoding(change, report)
     check_l10n(change, report, "--quick" in flags)
+    check_loom_bindings(change, report)
     check_lint_deps(change, report)
+    check_modal_progress(change, report)
+    check_native_ui(change, report)
+    check_platform(change, report)
+    check_libraries(change, report)
+    check_skin_branches(change, report)
+    check_tguikit_imports(change, report)
+    check_share_assets(change, report)
+    check_skins(change, report)
+    check_skin_coverage(change, report)
+    check_prelude_split(change, report)
     check_hosts_and_manifests(change, report)
     check_docs(change, report)
     if "--typecheck" in flags:
@@ -439,9 +601,11 @@ def main(argv):
         for command in runnable:
             if "../loom-ui-refactoring/tools/testcache.sh" in command:
                 if testcache is None:
-                    report.add("tests: " + command[:90], "skip", ["../loom-ui-refactoring/tools/testcache.sh not found"])
-                    continue
-                command = command.replace("../loom-ui-refactoring/tools/testcache.sh", testcache).replace('"$PWD"', '"%s"' % ROOT)
+                    command = tgtest_command(command)
+                else:
+                    command = command.replace("../loom-ui-refactoring/tools/testcache.sh", testcache).replace('"$PWD"', '"%s"' % ROOT)
+            elif command.startswith("swift test"):
+                command = tgtest_command(command)
             run_tool("tests: " + command[:90], ["/bin/bash", "-c", command], report, timeout=3600)
     print("\n%s" % ("FAILED" if report.failed else "All checks passed."))
     return 1 if report.failed else 0

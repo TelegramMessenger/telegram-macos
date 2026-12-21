@@ -1,0 +1,29 @@
+test "Chip widths distinguish empty, text, tag and avatar layouts" {
+    handle("measure", args: [[["empty": true], ["text": 14, "tag": true], ["avatars": 1, "builtin": true],
+        ["avatars": 1], ["avatars": 3], ["avatars": 0, "tag": true]], ["width": 500, "edge": 10, "icon": 16, "height": 26, "gap": 5]])
+    expect([plan.frames[0].w, plan.frames[1].w, plan.frames[2].w, plan.frames[3].w, plan.frames[4].w, plan.frames[5].w] == [34, 71, 55, 58, 81, 48])
+    expect(plan.w == 372 && plan.h == 26 && plan.oneLine)
+}
+
+test "A wrapped row caps following rows at its chip count and accepts an exact fit" {
+    handle("measure", args: [[["text": 40], ["text": 30], ["empty": true], ["empty": true], ["empty": true]],
+        ["width": 157, "edge": 10, "icon": 16, "height": 26, "gap": 5]])
+    expect([plan.frames[0].y, plan.frames[1].y, plan.frames[2].y, plan.frames[3].y, plan.frames[4].y] == [0, 0, 31, 31, 62] && plan.w == 157 && plan.h == 88 && !plan.oneLine)
+    handle("measure", args: [[["empty": true], ["empty": true]], ["width": 10, "height": 26, "gap": 5]])
+    expect(plan.w == 34 && plan.h == 57 && !plan.oneLine)
+    handle("measure", args: [[], ["width": 10, "height": 26, "gap": 5]])
+    expect(plan.w == 0 && plan.h == 0 && !plan.oneLine)
+}
+
+test "Count excludes my vote and chosen order breaks ties before unselected reactions" {
+    handle("order", args: [[["index": 0, "count": 1], ["index": 1, "count": 2, "order": 1],
+        ["index": 2, "count": 1], ["index": 3, "count": 2, "order": 0], ["index": 4, "count": 5]]])
+    expect(plan == [4, 3, 1, 0, 2])
+}
+
+test "Ordinary reactions cannot overtake a star already before them" {
+    handle("order", args: [[["index": 0, "count": 1, "stars": true], ["index": 1, "count": 2], ["index": 2, "count": 8]]])
+    expect(plan == [0, 2, 1])
+    handle("order", args: [[["index": 0, "count": 5], ["index": 1, "count": 2, "stars": true], ["index": 2, "count": 8]]])
+    expect(plan == [0, 1, 2])
+}

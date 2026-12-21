@@ -1,0 +1,8 @@
+component PreviewComposerBox(height) {
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 0, alignment: .bottom) {
+            content
+        }.fillWidth().frame(height: height)
+        Rect().background("#40A7E3|#6396CB").fillWidth().frame(height: 2).margin(trailing: 4)
+    }.padding(leading: 28, trailing: 24).fillWidth().frame(height: height)
+}

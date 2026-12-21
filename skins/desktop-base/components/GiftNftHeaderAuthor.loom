@@ -1,0 +1,6 @@
+component GiftNftHeaderAuthor(info, h) {
+    ButtonFrame {
+        TintedLabel(text: info, font: "body", ink: "white@0.8").lineLimit(1).padding(h: 6, v: 1)
+    }.spacing(0).background(h.authorPillColor).cornerRadius(999, curve: "continuous")
+        .pressOpacity(1).onTap { emit("giftNftHeaderAuthorTap") }.id("headerAuthor")
+}

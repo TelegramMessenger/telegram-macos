@@ -8,6 +8,8 @@ import ImageDecodeNative
 import SvgCore
 import ImageDecodeTransport
 import BoundedInflateNative
+import BoundedMemory
+import ImageDecodeTransportNative
 
 public final class ImageDecodeService: NSObject, NSXPCListenerDelegate {
     public static let decodeWorkerCount = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
@@ -15,10 +17,6 @@ public final class ImageDecodeService: NSObject, NSXPCListenerDelegate {
     private let lock = NSLock()
     private var connections: [ObjectIdentifier: NSXPCConnection] = [:]
     private let idle: ImageDecodeIdleExit?
-
-    public static func traceFrameworkLoads() {
-        ImageDecodeTraceFrameworkLoads()
-    }
 
     public static func loadedFrameworks() -> (paths: [String], appKitLoadBacktrace: [String]) {
         return (ImageDecodeLoadedFrameworks(), ImageDecodeAppKitLoadBacktrace())
@@ -31,7 +29,7 @@ public final class ImageDecodeService: NSObject, NSXPCListenerDelegate {
         let listener = NSXPCListener.service()
         listener.delegate = service
         withExtendedLifetime(service) { listener.resume() }
-        exit(EXIT_FAILURE)
+        _exit(EXIT_FAILURE)
     }
 
     public override init() {
@@ -124,7 +122,7 @@ final class ImageDecodeSession: NSObject, ImageDecodeServiceXPC {
     }
 
     func attachBoard(_ board: IOSurface) {
-        guard ImageDecodeLimits.boardAddress(board, slot: 0) != nil else { return }
+        guard ImageDecodeLimits.marker(board, slot: 0) != nil else { return }
         lock.lock()
         self.board = board
         lock.unlock()
@@ -152,7 +150,7 @@ final class ImageDecodeSession: NSObject, ImageDecodeServiceXPC {
                 let closed = self.closed
                 self.lock.unlock()
                 guard !closed else { reply(nil, nil, nil); return }
-                let marker = board.flatMap { ImageDecodeLimits.boardAddress($0, slot: slot) }
+                let marker = board.flatMap { ImageDecodeLimits.marker($0, slot: slot) }
                 var outputTicket: ImageDecodeServiceAdmission.Ticket?
                 let result = ImageDecodeWatchdog.shared.guarded(marker: marker) { ImageDecodeEngine.decode(data, options: options, session: sources, retainOutput: { outputTicket = $0 }) }
                 ticket.release()
@@ -173,6 +171,7 @@ struct DecodeOptions {
     let probe: Bool
     let format: ImageDecodeFormat
     let size: CGSize
+    let stickerSide: Double
     let scale: Double
     let opaque: Bool
     let background: CGColor?
@@ -214,6 +213,8 @@ struct DecodeOptions {
         self.format = format
         self.size = CGSize(width: width, height: height)
         self.scale = scale
+        stickerSide = values["stickerSide"] as? Double ?? 512
+        guard (1...65536).contains(stickerSide) else { return nil }
         self.opaque = values["opaque"] as? Bool ?? false
         self.background = Self.color(values["background"])
         self.foreground = Self.color(values["foreground"])
@@ -461,7 +462,7 @@ public enum ImageDecodeEngine {
     private static func decode(_ encodedData: Data, options: DecodeOptions, session: SourceSession?, workingSet: ImageDecodeWorkingSet, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> (IOSurface?, Data?, NSDictionary)? {
         let pluginImageType = options.format.pluginImageType
         if pluginImageType != nil, !options.format.permitsPluginImageData(encodedData) { return nil }
-        let compressed = encodedData.starts(with: [0x1f, 0x8b])
+        let compressed = options.format != .stickerThumbnail && encodedData.starts(with: [0x1f, 0x8b])
         let raster = options.format == .automatic || options.format == .webP || pluginImageType != nil
         let initialBytes = encodedData.count + options.slotBytes + (options.displayColorSpace?.profile.count ?? 0)
         let parserBytes = ImageDecodeWorkingSet.hasRasterHeader(encodedData) ? 65536 : encodedData.count * 8 + 65536
@@ -474,6 +475,22 @@ public enum ImageDecodeEngine {
             data = encodedData
         }
         switch options.format {
+        case .stickerThumbnail:
+            guard !data.isEmpty, data.count <= 16 * 1024 else { return nil }
+            let alphabet = Array("AACAAAAHAAALMAAAQASTAVAAAZaacaaaahaaalmaaaqastava.az0123456789-,".utf8)
+            let size = options.size
+            let factor = max(size.width, size.height) / options.stickerSide
+            var svg = #"<svg width="\#(size.width)" height="\#(size.height)"><path transform="scale(\#(factor))" d="M"#
+            for byte in data {
+                if byte >= 192 {
+                    svg.unicodeScalars.append(Unicode.Scalar(alphabet[Int(byte) - 192]))
+                } else {
+                    if byte >= 64 { svg += byte < 128 ? "-" : "," }
+                    svg += String(byte & 63)
+                }
+            }
+            svg += #"z"/></svg>"#
+            return try self.svg(Data(svg.utf8), options: options, workingSet: workingSet, retainOutput: retainOutput)
         case .svg, .svgNano, .svgPrepared, .svgSlots:
             return try svg(data, options: options, workingSet: workingSet, retainOutput: retainOutput)
         case .automatic, .webP, .pluginPNG, .pluginJPEG:
@@ -743,37 +760,34 @@ public enum ImageDecodeEngine {
         let drawSpace = staged?.source ?? colorSpace
         if bytesPerPixel == 4, surfacesAvailable, let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: rowBytes, .pixelFormat: 0x42475241]), ImageDecodeLimits.validSurface(surface), surface.lock(options: [], seed: nil) == kIOReturnSuccess {
             defer { surface.unlock(options: [], seed: nil) }
-            func draw(_ space: CGColorSpace) -> Bool {
-                memset(surface.baseAddress, 0, surface.allocationSize)
-                guard let context = CGContext(data: surface.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: surface.bytesPerRow, space: space, bitmapInfo: ImageDecodeLimits.bitmapInfo) else { return false }
+            func draw(_ space: CGColorSpace, convertingWith converter: vImageConverter?) -> Bool {
+                guard let context = SurfaceBytes.context(surface, width: width, height: height, bytesPerRow: surface.bytesPerRow, space: space, bitmapInfo: ImageDecodeLimits.bitmapInfo) else { return false }
+                context.setBlendMode(.copy)
                 context.interpolationQuality = .high
                 context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-                return true
+                guard let converter else { return true }
+                return ImageDecodeDisplayConversion.convert(converter, context: context)
             }
-            if let conversion, draw(drawSpace), ImageDecodeDisplayConversion.convert(conversion, pixels: surface.baseAddress, width: width, height: height, rowBytes: surface.bytesPerRow) {
+            if let conversion, draw(drawSpace, convertingWith: conversion) {
                 return (surface, nil, width, height, surface.bytesPerRow)
             }
-            guard draw(colorSpace) else { return nil }
+            if conversion != nil {
+                SurfaceBytes.zero(surface)
+            }
+            guard draw(colorSpace, convertingWith: nil) else { return nil }
             return (surface, nil, width, height, surface.bytesPerRow)
         }
-        var data = Data(count: rowBytes * height)
-        let rendered = data.withUnsafeMutableBytes { bytes -> Bool in
-            guard let base = bytes.baseAddress else { return false }
-            func draw(_ space: CGColorSpace) -> Bool {
-                guard let context = CGContext(data: base, width: width, height: height, bitsPerComponent: namedColorSpace?.bitsPerComponent ?? 8, bytesPerRow: rowBytes, space: space, bitmapInfo: namedColorSpace?.bitmapInfo ?? ImageDecodeLimits.bitmapInfo) else { return false }
+        guard height > 0, rowBytes <= ImageDecodeLimits.maximumOutputBytes / height else { return nil }
+        func render(_ space: CGColorSpace, convertingWith converter: vImageConverter?) -> Data? {
+            HeapBytes.render(width: width, height: height, bitsPerComponent: namedColorSpace?.bitsPerComponent ?? 8, bytesPerRow: rowBytes, space: space, bitmapInfo: namedColorSpace?.bitmapInfo ?? ImageDecodeLimits.bitmapInfo, limit: ImageDecodeLimits.maximumOutputBytes) { context in
                 context.interpolationQuality = .high
                 context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-                return true
+                guard let converter else { return true }
+                return ImageDecodeDisplayConversion.convert(converter, context: context)
             }
-            if let conversion, draw(drawSpace), ImageDecodeDisplayConversion.convert(conversion, pixels: base, width: width, height: height, rowBytes: rowBytes) {
-                return true
-            }
-            if conversion != nil {
-                memset(base, 0, bytes.count)
-            }
-            return draw(colorSpace)
         }
-        return rendered ? (nil, data, width, height, rowBytes) : nil
+        guard let pixels = conversion.flatMap({ render(drawSpace, convertingWith: $0) }) ?? render(colorSpace, convertingWith: nil), pixels.count == rowBytes * height else { return nil }
+        return (nil, pixels, width, height, rowBytes)
     }
 
 }
@@ -781,10 +795,8 @@ public enum ImageDecodeEngine {
 enum ImageDecodeSandbox {
     static let isSandboxed: Bool = {
         guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil), (value as? Bool) == true,
-              ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil,
-              let entry = getpwuid(getuid()), let home = entry.pointee.pw_dir else { return false }
-        if let directory = opendir(home) { closedir(directory); return false }
-        return true
+              ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil else { return false }
+        return ImageDecodeUserHomeIsUnreadable()
     }()
 }
 
@@ -805,11 +817,7 @@ enum ImageDecodeDisplayConversion {
         if let cached = converters.first(where: { CFEqual($0.source, source) && CFEqual($0.destination, destination) }) {
             return (cached.source, cached.converter)
         }
-        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        var sourceFormat = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: Unmanaged.passUnretained(source), bitmapInfo: info, version: 0, decode: nil, renderingIntent: .defaultIntent)
-        var destinationFormat = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: Unmanaged.passUnretained(destination), bitmapInfo: info, version: 0, decode: nil, renderingIntent: .defaultIntent)
-        var error = vImage_Error(kvImageNoError)
-        guard let converter = vImageConverter_CreateWithCGImageFormat(&sourceFormat, &destinationFormat, nil, vImage_Flags(kvImageNoFlags), &error)?.takeRetainedValue(), error == kvImageNoError else { return nil }
+        guard let converter = ImageDecodeCreateDisplayConverter(source, destination) else { return nil }
         if converters.count >= 8 { converters.removeFirst() }
         converters.append((source, destination, converter))
         return (source, converter)
@@ -822,11 +830,7 @@ enum ImageDecodeDisplayConversion {
         return space.model == .rgb && space.numberOfComponents == 3 && !CGColorSpaceUsesExtendedRange(space)
     }
 
-    static func convert(_ converter: vImageConverter, pixels: UnsafeMutableRawPointer, width: Int, height: Int, rowBytes: Int) -> Bool {
-        var buffer = vImage_Buffer(data: pixels, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
-        var destination = buffer
-        guard vImageConverter_MustOperateOutOfPlace(converter, &buffer, &destination, vImage_Flags(kvImageNoFlags)) == kvImageNoError else { return false }
-        let flags = width * height > 256 * 256 ? vImage_Flags(kvImageNoFlags) : vImage_Flags(kvImageDoNotTile)
-        return vImageConvert_AnyToAny(converter, &buffer, &destination, nil, flags) == kvImageNoError
+    static func convert(_ converter: vImageConverter, context: CGContext) -> Bool {
+        ImageDecodeConvertBitmapContextInPlace(converter, context)
     }
 }

@@ -84,11 +84,7 @@ final class InstantPageTableSpanTests: XCTestCase {
     }
     
     private func richMessageLayout(_ rows: [InstantPageTableRow]) -> InstantPageV2Layout {
-        let page = InstantPage(blocks: [.table(title: .empty, rows: rows, bordered: true, striped: false, compact: false)], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(content))
-        let theme = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
-        return layoutInstantPageV2(webpage: webpage, instantPage: page, boundingWidth: 320.0, horizontalInset: 17.0, theme: theme)
+        return instantPageTestLayout([.table(title: .empty, rows: rows, bordered: true, striped: false, compact: false)], inset: 17.0)
     }
     
     func testRichMessageTableWithMaliciousSpansReturnsPromptly() {
@@ -117,5 +113,44 @@ final class InstantPageTableSpanTests: XCTestCase {
                     row(cell(colspan: 1, rowspan: 1, text: .plain("y")))]
         XCTAssertEqual(tableRowsWithClampedSpans(rows), rows)
         XCTAssertGreaterThan(richMessageLayout(rows).contentSize.height, 0.0)
+    }
+
+    func testBothTableLayoutsFinishSpansBeforeFinalRowCells() throws {
+        let rows = [
+            row(cell(colspan: 1, rowspan: 3, text: .plain("spanning")),
+                cell(colspan: 1, rowspan: 1, text: .plain("first"))),
+            row(),
+            row(cell(colspan: 1, rowspan: 1, text: .plain("last")))
+        ]
+        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let reader = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
+                                           bordered: true, striped: true, boundingWidth: 320, media: [:], webpage: webpage)
+        XCTAssertEqual(reader.cells.map { $0.text?.plainText }, ["first", "spanning", "last"])
+        let rich = try XCTUnwrap(richMessageLayout(rows).items.compactMap { item -> InstantPageV2TableItem? in
+            guard case let .table(table) = item else { return nil }
+            return table
+        }.first)
+        for frames in [reader.cells.map(\.frame), rich.cells.map(\.frame)] {
+            guard frames.count == 3 else { return XCTFail("Expected three laid out cells") }
+            XCTAssertEqual(frames[0].minY, frames[1].minY)
+            XCTAssertLessThan(frames[1].minX, frames[0].minX)
+            XCTAssertEqual(frames[2].minX, frames[0].minX)
+            XCTAssertGreaterThan(frames[2].minY, frames[0].minY)
+            XCTAssertEqual(frames[1].maxY, frames[2].maxY)
+        }
+    }
+
+    func testRichTableRevealHeightGrowsInRowOrder() {
+        let rows = ["one", "two", "three"].map { row(cell(colspan: 1, rowspan: 1, text: .plain($0))) }
+        let layout = richMessageLayout(rows)
+        let map = layout.computeRevealCostMap()
+        guard case .hidden? = map.resolvedReveal(revealedCount: 0, layout: layout).first,
+              case .table? = map.resolvedReveal(revealedCount: 1, layout: layout).first,
+              case .full? = map.resolvedReveal(revealedCount: map.total, layout: layout).first else {
+            return XCTFail("Expected hidden, partial and full table reveal")
+        }
+        let partial = map.revealedContentSize(revealedCount: 1, layout: layout)
+        XCTAssertGreaterThan(partial.height, 0)
+        XCTAssertLessThan(partial.height, map.revealedContentSize(revealedCount: map.total, layout: layout).height)
     }
 }

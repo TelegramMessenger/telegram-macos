@@ -1,0 +1,10 @@
+component MiniAppPill(text, active = false, width = nil, height = nil, smooth = false, glass = true) {
+    ZStack {
+        Text(text).font(size: 12, weight: .semibold).smoothFonts(smooth)
+            .color(active ? "chatPillSelectedText" : "filledButtonText").lineLimit(1).textAlign(.center)
+    }.frame(width: width, height: 20)
+        .background(active ? "chatPillSelected" : "filledButton")
+        .hoverColor(active ? "chatPillSelected" : "filledButtonHover")
+        .ripple(active ? "buttonRipple" : "accentHighlight")
+        .cornerRadius(4).hardEdges()
+}

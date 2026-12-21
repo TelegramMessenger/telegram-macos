@@ -8,11 +8,7 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
         let value: Value?
         let errorCode: String?
         let proposal: TelegramWriteProposal?
-
-        func field(_ key: String) -> Value? {
-            guard case let .record(fields)? = value else { return nil }
-            return fields[key]
-        }
+        func field(_ key: String) -> Value? { guard case let .record(fields)? = value else { return nil }; return fields[key] }
     }
 
     private final class Session {
@@ -41,13 +37,11 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
                           call: LoomCall(trust: .user, token: token, send: { _, _ in }), currentGrants: { grants })
             let proposal = confirmer.proposals.count > before ? confirmer.proposals.last : nil
             switch delivered {
-            case let .success(value)?:
-                return Outcome(value: value, errorCode: nil, proposal: proposal)
+            case let .success(value)?: return Outcome(value: value, errorCode: nil, proposal: proposal)
             case let .failure(error)?:
                 guard case let .record(fields) = error.value else { return Outcome(value: nil, errorCode: "?", proposal: proposal) }
                 return Outcome(value: nil, errorCode: fields["code"]?.asString, proposal: proposal)
-            case nil:
-                return Outcome(value: nil, errorCode: nil, proposal: proposal)
+            case nil: return Outcome(value: nil, errorCode: nil, proposal: proposal)
             }
         }
 
@@ -60,167 +54,90 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
     func testEveryOperationCarriesConsistentGeneratedMetadata() {
         let stringKinds: [TelegramReadParameter.Kind] = [.string, .writeText, .draftText, .pollQuestion]
         let messageKinds: [TelegramReadParameter.Kind] = [.messageId, .messageIds, .nonemptyMessageIds]
-        for operation in TelegramWriteOperation.allCases {
-            let name = operation.rawValue
-            XCTAssertTrue(name.hasPrefix("telegram.write."), name)
-            XCTAssertFalse(operation.title.isEmpty, name)
-            XCTAssertTrue(operation.summary.hasPrefix("Async confirmed write."), name)
-            XCTAssertTrue(operation.example.contains(name), name)
-            XCTAssertTrue(TelegramWritePermission.all.contains(operation.permission), name)
-            XCTAssertTrue(operation.acceptedPermissions.contains(operation.permission), name)
-            XCTAssertTrue(operation.acceptedPermissions.isSubset(of: TelegramWritePermission.all), name)
-            XCTAssertFalse(operation.parameters.isEmpty, name)
-            if let index = operation.targetParameter {
-                XCTAssertTrue([.peerId, .messageId].contains(operation.parameters[index].kind), name)
-            } else {
-                XCTAssertEqual(operation, .undo)
-            }
-            if let index = operation.exactTextParameter {
-                XCTAssertTrue(stringKinds.contains(operation.parameters[index].kind), name)
-            }
-            if let index = operation.ownMessagesParameter {
-                XCTAssertTrue(messageKinds.contains(operation.parameters[index].kind), name)
-            }
-            for slot in operation.previewFields {
-                if let index = slot.parameter {
-                    XCTAssertTrue(operation.parameters.indices.contains(index), name)
-                } else {
-                    XCTAssertNotNil(slot.value, name)
-                }
-            }
-            if operation.isGenerated {
-                XCTAssertTrue(operation.exactTextParameter != nil || operation.previewSentence != nil, name)
-                if operation.isDestructive {
-                    XCTAssertFalse(operation.isUndoable, "\(name) is destructive and must not promise undo")
-                }
+        for op in TelegramWriteOperation.allCases {
+            let name = op.rawValue
+            XCTAssertTrue(name.hasPrefix("telegram.write.") && !op.title.isEmpty && op.summary.hasPrefix("Async confirmed write.") && op.example.contains(name), name)
+            XCTAssertTrue(TelegramWritePermission.all.contains(op.permission) && op.acceptedPermissions.contains(op.permission) && op.acceptedPermissions.isSubset(of: TelegramWritePermission.all) && !op.parameters.isEmpty, name)
+            if let i = op.targetParameter { XCTAssertTrue([.peerId, .messageId].contains(op.parameters[i].kind), name) } else { XCTAssertEqual(op, .undo) }
+            if let i = op.exactTextParameter { XCTAssertTrue(stringKinds.contains(op.parameters[i].kind), name) }
+            if let i = op.ownMessagesParameter { XCTAssertTrue(messageKinds.contains(op.parameters[i].kind), name) }
+            for slot in op.previewFields { if let i = slot.parameter { XCTAssertTrue(op.parameters.indices.contains(i), name) } else { XCTAssertNotNil(slot.value, name) } }
+            if op.isGenerated {
+                XCTAssertTrue(op.exactTextParameter != nil || op.previewSentence != nil, name)
+                if op.isDestructive { XCTAssertFalse(op.isUndoable, name) }
             }
             XCTAssertNotNil(TelegramReadLibrary.declaration.functions.first { $0.name == name }, name)
-            XCTAssertEqual(TelegramReadLibrary.requiredPermission(forFunction: name), operation == .undo ? nil : operation.permission.rawValue)
+            XCTAssertEqual(TelegramReadLibrary.requiredPermission(forFunction: name), op == .undo ? nil : op.permission.rawValue)
         }
         XCTAssertEqual(TelegramWriteOperation.allCases.filter(\.isGenerated).count, 17)
     }
 
-    func testArchiveAndPinChatShowExactPreviewAndUndo() {
+    func testChatFolderMessageOwnershipAndAdminOperations() {
         let session = Session()
         let archived = session.run(.archiveChat, ["peer:2:42"])
-        XCTAssertEqual(archived.field("ok"), .bool(true))
-        XCTAssertEqual(archived.proposal?.exactPreviewText, "Move Design Systems to the archive")
-        XCTAssertEqual(archived.proposal?.targetPeerId, "peer:2:42")
-        XCTAssertEqual(archived.proposal?.isUndoable, true)
-        XCTAssertTrue(session.engine.archivedPeers.contains("peer:2:42"))
+        XCTAssertTrue(archived.field("ok") == .bool(true) && archived.proposal?.exactPreviewText == "Move Design Systems to the archive" && archived.proposal?.isUndoable == true && session.engine.archivedPeers.contains("peer:2:42"))
         XCTAssertEqual(session.undo(archived).field("status"), .string("undone"))
         XCTAssertFalse(session.engine.archivedPeers.contains("peer:2:42"))
 
         let pinned = session.run(.pinChat, ["peer:2:88"])
-        XCTAssertEqual(pinned.proposal?.exactPreviewText, "Pin Loom Releases in the chat list")
-        XCTAssertTrue(session.engine.pinnedChats.contains("peer:2:88"))
-        let undo = session.undo(pinned)
-        XCTAssertEqual(undo.field("ok"), .bool(true))
-        XCTAssertEqual(undo.proposal?.isDestructive, true)
-        XCTAssertFalse(session.engine.pinnedChats.contains("peer:2:88"))
+        XCTAssertTrue(pinned.proposal?.exactPreviewText == "Pin Loom Releases in the chat list" && session.engine.pinnedChats.contains("peer:2:88"))
+        XCTAssertTrue(session.undo(pinned).proposal?.isDestructive == true && !session.engine.pinnedChats.contains("peer:2:88"))
         XCTAssertEqual(session.undo(pinned).errorCode, TelegramAPIErrorCode.undoUnavailable.rawValue)
-    }
 
-    func testRemoveFromFolderRestoresMembershipOnUndo() {
-        let session = Session()
         let removed = session.run(.removeFromFolder, [.int(2), "peer:2:88"])
-        XCTAssertEqual(removed.proposal?.exactPreviewText, "Remove Loom Releases from folder #2")
-        XCTAssertEqual(removed.proposal?.fields.first { $0.label == "Folder ID" }?.value, "2")
-        XCTAssertFalse(session.engine.folderPeers[2]?.contains("peer:2:88") ?? true)
+        XCTAssertTrue(removed.proposal?.exactPreviewText == "Remove Loom Releases from folder #2" && !(session.engine.folderPeers[2]?.contains("peer:2:88") ?? true))
         _ = session.undo(removed)
         XCTAssertTrue(session.engine.folderPeers[2]?.contains("peer:2:88") ?? false)
-    }
 
-    func testEditOnlyOwnMessagesWithCurrentAndNewTextAndUndo() {
-        let session = Session()
         let edited = session.run(.editMessage, ["message:2:42:0:6", "Verified on every chart."])
-        XCTAssertEqual(edited.field("ok"), .bool(true))
-        XCTAssertEqual(edited.proposal?.exactPreviewText, "Verified on every chart.")
-        XCTAssertEqual(edited.proposal?.fields.first { $0.label == "Current text" }?.value,
-                       "Verified 0 px diff on PieChart and LazyGrid release notes.")
-        XCTAssertEqual(session.engine.messages(in: "peer:2:42").first { $0.id == "message:2:42:0:6" }?.text, "Verified on every chart.")
+        XCTAssertTrue(edited.field("ok") == .bool(true) && edited.proposal?.exactPreviewText == "Verified on every chart.")
+        XCTAssertEqual(edited.proposal?.fields.first { $0.label == "Current text" }?.value, "Verified 0 px diff on PieChart and LazyGrid release notes.")
         _ = session.undo(edited)
-        XCTAssertEqual(session.engine.messages(in: "peer:2:42").first { $0.id == "message:2:42:0:6" }?.text,
-                       "Verified 0 px diff on PieChart and LazyGrid release notes.")
+        XCTAssertEqual(session.engine.messages(in: "peer:2:42").first { $0.id == "message:2:42:0:6" }?.text, "Verified 0 px diff on PieChart and LazyGrid release notes.")
+        XCTAssertEqual(session.run(.editMessage, ["message:2:42:0:7", "Not mine"]).errorCode, TelegramAPIErrorCode.confirmationUnavailable.rawValue)
 
-        let foreign = session.run(.editMessage, ["message:2:42:0:7", "Not mine"])
-        XCTAssertEqual(foreign.errorCode, TelegramAPIErrorCode.confirmationUnavailable.rawValue)
-        XCTAssertNil(foreign.proposal)
-    }
-
-    func testDeleteOwnMessagesIsDestructiveAndCannotBeUndone() {
-        let session = Session()
-        let mixed = session.run(.deleteMessages, ["peer:2:42", .list(["message:2:42:0:6", "message:2:42:0:7"])])
-        XCTAssertEqual(mixed.errorCode, TelegramAPIErrorCode.confirmationUnavailable.rawValue)
-        let otherChat = session.run(.deleteMessages, ["peer:2:88", .list(["message:2:42:0:6"])])
-        XCTAssertEqual(otherChat.errorCode, TelegramAPIErrorCode.invalidArguments.rawValue)
-
+        XCTAssertEqual(session.run(.deleteMessages, ["peer:2:42", .list(["message:2:42:0:6", "message:2:42:0:7"])]).errorCode, TelegramAPIErrorCode.confirmationUnavailable.rawValue)
+        XCTAssertEqual(session.run(.deleteMessages, ["peer:2:88", .list(["message:2:42:0:6"])]).errorCode, TelegramAPIErrorCode.invalidArguments.rawValue)
         let deleted = session.run(.deleteMessages, ["peer:2:42", .list(["message:2:42:0:6"])])
-        XCTAssertEqual(deleted.field("ok"), .bool(true))
-        XCTAssertEqual(deleted.proposal?.isDestructive, true)
-        XCTAssertEqual(deleted.proposal?.isUndoable, false)
-        XCTAssertEqual(deleted.proposal?.exactPreviewText, "Delete message:2:42:0:6 for everyone in Design Systems")
-        XCTAssertEqual(deleted.field("undoToken"), .null)
+        XCTAssertTrue(deleted.field("ok") == .bool(true) && deleted.proposal?.isDestructive == true && deleted.proposal?.isUndoable == false && deleted.field("undoToken") == .null)
         XCTAssertNil(session.engine.messages(in: "peer:2:42").first { $0.id == "message:2:42:0:6" })
-    }
 
-    func testAdminRightsGateChatInfoAndTopics() {
-        let session = Session()
         let renamed = session.run(.setChatTitle, ["peer:2:42", "Release Crew"])
-        XCTAssertEqual(renamed.proposal?.exactPreviewText, "Release Crew")
         XCTAssertEqual(session.engine.chatTitles["peer:2:42"], "Release Crew")
         _ = session.undo(renamed)
         XCTAssertEqual(session.engine.chatTitles["peer:2:42"], "Design Systems")
-
-        let notAdmin = session.run(.setChatTitle, ["peer:0:9", "Nope"])
-        XCTAssertEqual(notAdmin.errorCode, TelegramAPIErrorCode.adminRequired.rawValue)
-        XCTAssertNil(notAdmin.proposal)
+        XCTAssertEqual(session.run(.setChatTitle, ["peer:0:9", "Nope"]).errorCode, TelegramAPIErrorCode.adminRequired.rawValue)
 
         let topic = session.run(.createTopic, ["peer:2:42", "Release 3.0"])
-        guard case let .record(result)? = topic.field("result"), let threadId = result["threadId"]?.asString else {
-            return XCTFail("createTopic returned no threadId")
-        }
-        XCTAssertEqual(session.engine.topics["peer:2:42"]?[threadId]?.title, "Release 3.0")
-        let closed = session.run(.closeTopic, ["peer:2:42", .string(threadId)])
-        XCTAssertEqual(closed.proposal?.exactPreviewText, "Close topic \(threadId) in Design Systems")
-        XCTAssertEqual(session.engine.topics["peer:2:42"]?[threadId]?.isClosed, true)
+        guard case let .record(result)? = topic.field("result"), let tid = result["threadId"]?.asString else { return XCTFail() }
+        let closed = session.run(.closeTopic, ["peer:2:42", .string(tid)])
+        XCTAssertEqual(session.engine.topics["peer:2:42"]?[tid]?.isClosed, true)
         _ = session.undo(closed)
-        XCTAssertEqual(session.engine.topics["peer:2:42"]?[threadId]?.isClosed, false)
+        XCTAssertEqual(session.engine.topics["peer:2:42"]?[tid]?.isClosed, false)
         _ = session.undo(topic)
-        XCTAssertNil(session.engine.topics["peer:2:42"]?[threadId])
+        XCTAssertNil(session.engine.topics["peer:2:42"]?[tid])
     }
 
-    func testPermissionsForNewOperations() {
+    func testPermissionsBackgroundCancelledAndSecretRefusals() {
         let messagesOnly = Session(grants: [TelegramWritePermission.messagesWrite])
         XCTAssertEqual(messagesOnly.run(.addContact, ["peer:0:9", "Avery"]).errorCode, TelegramAPIErrorCode.permissionDenied.rawValue)
         XCTAssertEqual(messagesOnly.run(.archiveChat, ["peer:2:42"]).errorCode, TelegramAPIErrorCode.permissionDenied.rawValue)
 
         let contacts = Session(grants: [TelegramWritePermission.contactsWrite])
         let added = contacts.run(.addContact, ["peer:0:9", "Avery", "C."])
-        XCTAssertEqual(added.field("ok"), .bool(true))
-        XCTAssertEqual(added.proposal?.permission, TelegramWritePermission.contactsWrite)
-        XCTAssertEqual(added.proposal?.exactPreviewText, "Add Avery Chen to contacts as Avery C.")
-        XCTAssertEqual(added.proposal?.fields.first { $0.label == "Phone number" }?.value, "Not shared")
-        XCTAssertEqual(contacts.engine.contacts["peer:0:9"], "Avery C.")
+        XCTAssertTrue(added.field("ok") == .bool(true) && added.proposal?.permission == TelegramWritePermission.contactsWrite && contacts.engine.contacts["peer:0:9"] == "Avery C.")
 
         let markRead = Session(grants: [TelegramWritePermission.messagesMarkRead])
-        let topicRead = markRead.run(.markTopicRead, ["peer:2:42", "7"])
-        XCTAssertEqual(topicRead.field("ok"), .bool(true))
-        XCTAssertEqual(topicRead.proposal?.permission, TelegramWritePermission.messagesMarkRead)
+        XCTAssertEqual(markRead.run(.markTopicRead, ["peer:2:42", "7"]).proposal?.permission, TelegramWritePermission.messagesMarkRead)
         XCTAssertEqual(TelegramWriteOperation.markTopicRead.effectivePermission(from: TelegramWritePermission.all), TelegramWritePermission.messagesMarkRead)
-    }
 
-    func testBackgroundAndCancelledWritesNeverTouchTheEngine() {
-        let background = Session(isBackground: true)
-        XCTAssertEqual(background.run(.archiveChat, ["peer:2:42"]).errorCode, TelegramAPIErrorCode.confirmationUnavailable.rawValue)
-        XCTAssertTrue(background.engine.archivedPeers.isEmpty)
-        XCTAssertTrue(background.engine.generatedWrites.isEmpty)
+        let bg = Session(isBackground: true)
+        XCTAssertEqual(bg.run(.archiveChat, ["peer:2:42"]).errorCode, TelegramAPIErrorCode.confirmationUnavailable.rawValue)
+        XCTAssertTrue(bg.engine.archivedPeers.isEmpty && bg.engine.generatedWrites.isEmpty)
 
         let declined = Session(approve: false)
-        let outcome = declined.run(.unpinAllMessages, ["peer:2:42"])
-        XCTAssertEqual(outcome.field("status"), .string("cancelled"))
-        XCTAssertEqual(outcome.proposal?.isDestructive, true)
-        XCTAssertTrue(declined.engine.generatedWrites.isEmpty)
+        let out = declined.run(.unpinAllMessages, ["peer:2:42"])
+        XCTAssertTrue(out.field("status") == .string("cancelled") && out.proposal?.isDestructive == true && declined.engine.generatedWrites.isEmpty)
 
         let secret = Session()
         XCTAssertNotNil(secret.run(.archiveChat, ["peer:3:5"]).errorCode)

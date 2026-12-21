@@ -1,0 +1,8 @@
+component GiftNftHeaderAuthor(info, h) {
+    ButtonFrame {
+        let caption = h.authorPillColor != "" ? info : l10n("Star.Transaction.Released.By", h.authorName)
+        let at = indexOf(caption, "@")
+        Text(spans: at < 0 ? [["text": caption, "color": "#FFFFFFCC"]] : [["text": substring(caption, 0, at), "color": "#FFFFFFCC"], ["text": substring(caption, at), "color": "#FFFFFF", "weight": "medium"]]).font(size: 12).lineLimit(1).padding(h: 8).frame(height: 18)
+    }.spacing(0).background("#00000066").cornerRadius(999, curve: "continuous")
+        .pressOpacity(1).onTap { emit("giftNftHeaderAuthorTap") }.id("headerAuthor")
+}

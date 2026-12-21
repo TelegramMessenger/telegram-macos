@@ -1,0 +1,73 @@
+import "./wallet.gram-format.loom"
+
+func walletFiatChoice(rates) = rates == nil ? nil : rates.selected ?? rates.usd
+
+func walletFiatIncrement(digits) {
+    let lastIndex = count(digits) - 1
+    let prefix = substring(digits, 0, lastIndex)
+    let digit = parseInt(substring(digits, lastIndex))
+    return lastIndex < 0 ? "1" : (digit == 9 ? walletFiatIncrement(prefix) + "0" : prefix + str(digit + 1))
+}
+
+func walletFiatRoundedDigits(value, precision) {
+    let parts = split(lower(str(value)), "e")
+    let decimal = split(parts[0], ".")
+    let point = count(decimal[0]) + (parseInt(parts[1] ?? "0") ?? 0)
+    let wholeDigits = max(1, point)
+    let raw = decimal[0] + (decimal[1] ?? "")
+    let digits = padStart(raw, count(raw) + max(0, 1 - point), "0")
+    let cutoff = wholeDigits + precision
+    let allDigits = padEnd(digits, cutoff + 1, "0")
+    let kept = substring(allDigits, 0, cutoff)
+    let dropped = parseInt(substring(allDigits, cutoff, cutoff + 1))
+    let odd = parseInt(substring(kept, cutoff - 1)) % 2 == 1
+    let nonzeroTail = trimFractionZeros(substring(allDigits, cutoff + 1)) != ""
+    return dropped > 5 || (dropped == 5 && (odd || nonzeroTail)) ? walletFiatIncrement(kept) : kept
+}
+
+func walletPositiveFiat(value, decimalSeparator, groupingSeparator) {
+    let tiny = value < 0.005 && value >= 0.0000000005
+    let precision = tiny ? 9 : 2
+    let digits = walletFiatRoundedDigits(value, precision)
+    let split = count(digits) - precision
+    let whole = substring(digits, 0, split)
+    let fraction = substring(digits, split)
+    let grouped = parseInt(whole) == nil ? whole : groupGrams(whole, groupingSeparator)
+    return grouped + decimalSeparator + (tiny ? trimFractionZeros(fraction) : fraction)
+}
+
+func walletFiatRoundsToZero(value, positions) = abs(value) < 0.5 / pow(10, positions)
+
+func walletFiatText(value, symbol, decimalSeparator, groupingSeparator, maxDecimals) {
+    let magnitude = abs(value)
+    let tiny = maxDecimals < 9 && walletFiatRoundsToZero(magnitude, maxDecimals) && !walletFiatRoundsToZero(magnitude, 9)
+    let precision = tiny ? 9 : maxDecimals
+    let digits = walletFiatRoundedDigits(magnitude, precision)
+    let split = count(digits) - precision
+    let whole = substring(digits, 0, split)
+    let fraction = substring(digits, split)
+    let grouped = parseInt(whole) == nil ? whole : groupGrams(whole, groupingSeparator)
+    let sign = value < 0 && (precision > 0 || parseInt(whole) != 0) ? "-" : ""
+    return symbol + sign + grouped + (precision > 0 ? decimalSeparator + (tiny ? trimFractionZeros(fraction) : fraction) : "")
+}
+
+func walletDecimalExponent(value) {
+    let parts = split(lower(str(value)), "e")
+    let decimal = split(parts[0], ".")
+    let fraction = decimal[1] ?? ""
+    let exponent = parseInt(parts[1] ?? "0") ?? 0
+    return decimal[0] != "0" ? count(decimal[0]) - 1 + exponent : exponent - 1 - walletLeadingZeros(fraction)
+}
+
+func walletLeadingZeros(digits) = startsWith(digits, "0") ? 1 + walletLeadingZeros(substring(digits, 1)) : 0
+
+func walletTonFiat(nanograms, rate, symbol, decimalSeparator, groupingSeparator, maxDecimals) =
+    walletFiatText(parseDouble(str(nanograms)) / 1000000000 * rate, symbol, decimalSeparator, groupingSeparator, maxDecimals)
+
+func walletTonFiatPrecise(nanograms, rate, symbol, decimalSeparator, groupingSeparator) {
+    let converted = parseDouble(str(nanograms)) / 1000000000 * rate
+    let measurable = converted != 0 && converted * 0 == 0
+    let exponent = measurable ? walletDecimalExponent(abs(converted)) : 0
+    let positions = measurable ? min(8, max(2, 1 - exponent)) : 2
+    return walletFiatText(converted, symbol, decimalSeparator, groupingSeparator, positions)
+}

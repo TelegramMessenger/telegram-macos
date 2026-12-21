@@ -1,1 +1,0 @@
-../../../../packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckChatBubbleView.swift

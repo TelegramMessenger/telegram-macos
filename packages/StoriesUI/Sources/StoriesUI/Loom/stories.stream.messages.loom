@@ -2,6 +2,7 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+import text
 import "./stories.stream.row.loom"
 
 state w = 0
@@ -10,54 +11,121 @@ state rows = []
 state fixed = []
 state bubbles = []
 state hidden = false
-state stops = [0, 0, 1, 1]
-state endColor = "#000000FF"
+
+func streamOpacity(t) = t <= 0.15 ? 0.5 + t / 0.3 : t <= 0.7 ? 1 - 0.2 * (t - 0.15) / 0.55 : 0.8 * (1 - t) / 0.3
+func streamScale(t) = t <= 0.25 ? 0.9 + 0.6 * t : 1.05 - 0.05 * (t - 0.25) / 0.75
+func streamDrift(b, t) {
+    let sine = sin(2 * 3.141592653589793 * b.cycles * t + b.phase)
+    let x = b.start + b.drift * t + sine * 12 * (1 - 0.15 * t)
+    return t == 0 ? 0 : min(76, max(24, x)) - b.start
+}
+
+func streamFlight(b) {
+    let times = sort(map(range(49), i => i / 48) + [0.15, 0.7])
+    let width = text.measure(b.text, ["size": 10, "weight": "bold", "design": "rounded", "rendered": true])[0] + 32.5
+    return [...b, "w": width, "h": 16, "x": b.start - width / 2, "t": times,
+        "dx": map(times, t => streamDrift(b, t)), "dy": map(times, t => -b.y * t),
+        "op": map(times, t => streamOpacity(t)), "sc": map(times, t => streamScale(t))]
+}
+
+state streamPlan = ["rows": [], "fixed": []]
+state bubbleIndex = 0
+
+func streamWinners(pinned, now) {
+    let live = filter(pinned, m => m.stars != nil && m.date + m.lifetime > now)
+    let speakers = unique(map(live, "author"))
+    let groups = groupBy(live, "author")
+    let best = map(speakers, speaker => first(sortBy(groups[speaker], m => -m.stars)))
+    return sortBy(best, m => -m.stars)
+}
+
+func streamEntry(m, previous, v, delay, rank) {
+    let old = first(previous[m.id] ?? [])
+    return [...m, "position": rank < 0 ? nil : rank + 1,
+        "ins": old == nil ? v.animated : old.ins, "d": old == nil ? (v.animated ? delay : 0) : old.d,
+        "it0": old.it0 ?? v.time, "flash": old.flash ?? 0]
+}
+
+func streamChanges(v, prior) {
+    let previous = groupBy(prior.rows + prior.fixed, "id")
+    let initial = count(prior.rows) + count(prior.fixed) == 0
+    let pins = streamWinners(v.pinned, v.now)
+    let visible = filter(v.messages, m => v.minimum == nil || (m.stars ?? 0) >= v.minimum)
+    let byId = groupBy(visible, "id")
+    let ids = unique(map(visible, "id"))
+    let lastIndex = count(ids) - (count(pins) > 0 ? 0 : 1)
+    let next = map(range(count(ids)), i => streamEntry(byId[ids[i]][0], previous, v,
+        initial ? (lastIndex - i) * 0.05 : 0, indexOf(v.top, byId[ids[i]][0].author)))
+    let fresh = filter(next, m => previous[m.id] == nil)
+    let paid = filter(fresh, m => m.stars != nil)
+    let raised = filter(next, m => previous[m.id] != nil && previous[m.id][0].stars != nil && m.stars != nil && m.stars > previous[m.id][0].stars)
+    let deltas = map(raised, m => [...m, "stars": m.stars - previous[m.id][0].stars])
+    return ["rows": next, "fixed": map(pins, m => streamEntry(m, previous, v, 0, -1)),
+        "scroll": contains(map(fresh, "author"), v.me),
+        "reactions": initial ? [] : filter(paid + deltas, m => m.author != "")]
+}
+
+on prepareStream(v) {
+    streamPlan = streamChanges(v, streamPlan)
+}
+
+func streamSpawn(reaction, star) {
+    bubbleIndex = bubbleIndex + 1
+    let id = "ssr." + str(bubbleIndex)
+    let seed = bubbleIndex * 5
+    let duration = 5 + 3 * random(seed)
+    let bubble = streamFlight(["id": id, "av": reaction.author, "star": star, "text": str(reaction.stars),
+        "y": h, "dur": duration, "start": 24 + 52 * random(seed + 1), "cycles": 0.6 + 0.6 * random(seed + 2),
+        "phase": 6.283185307179586 * random(seed + 3), "drift": 8.4 * random(seed + 4) - 4.2])
+    bubbles = slice(bubbles, max(0, count(bubbles) - 59), count(bubbles)) + [bubble]
+    after(duration + 0.25) { bubbles = filter(bubbles, b => b.id != id) }
+}
+
+func streamRow(raw, entry) = [...raw, "ins": entry.ins, "d": entry.d, "t0": entry.it0, "flash": entry.flash]
+
+on commitStream(v) {
+    let entries = groupBy(streamPlan.rows + streamPlan.fixed, "id")
+    let messages = map(v.rows, r => streamRow(r, entries[r.id][0]))
+    let pins = map(v.fixed, r => [...r, "ins": entries[r.id][0].ins, "it0": entries[r.id][0].it0])
+    let spacer = ["id": "ssm.-1", "kind": "spacer", "h": 40]
+    let data = [...v, "rows": count(pins) > 0 ? messages + [spacer] : messages, "fixed": pins]
+    if v.animated { withAnimation(0.2) { apply(data) } }
+    else { apply(data) }
+    for reaction in streamPlan.reactions { streamSpawn(reaction, v.star) }
+}
+
+on flashRow(id, time) {
+    streamPlan = [...streamPlan, "rows": map(streamPlan.rows, r => r.id == id ? [...r, "flash": time] : r)]
+    rows = map(rows, r => r.id == id ? [...r, "flash": time] : r)
+}
 
 func apply(v) {
     w = v.w
     h = v.h
     rows = v.rows
     fixed = v.fixed
-    bubbles = v.bubbles
     hidden = v.hidden
-    stops = v.stops
-    endColor = v.endColor
-}
-
-on update(v) {
-    if v.animated {
-        withAnimation(0.2) { apply(v) }
-    } else {
-        apply(v)
-    }
 }
 
 ZStack(alignment: .topLeading) {
-    ScrollView(anchor: .bottom) {
+    StoryStreamScroll(w: w, h: h, hidden: hidden, pinned: count(fixed) > 0) {
         List(spacing: 0) {
             Spacer().frame(width: w, height: 35).id("ssm.pad")
             for r in rows key r.id {
                 if r.kind == "spacer" {
                     Spacer().frame(width: w, height: r.h).id(r.id)
                 } else {
-                    StreamMessage(r: r, w: w)
+                    StreamMessage(raw: r, w: w)
                 }
             }
         }
     }
-        .id("ssm.scroll")
-        .frame(width: w, height: max(0, h - 5))
-        .opacity(hidden ? 0 : 1)
-        .animation(duration: 0.2, curve: "easeOut")
-        .mask {
-            ZStack {}.frame(width: w, height: max(0, h - 5)).gradient(colors: ["#00000000", "#000000FF", "#000000FF", endColor], stops: stops, start: [0.5, 0], end: [0.5, 1])
-        }
         .id("ssm.list")
     if count(fixed) > 0 {
         ScrollView(.horizontal) {
             List(.horizontal, spacing: 0) {
                 for f in fixed key f.id {
-                    StreamFixed(f: f)
+                    StreamFixed(raw: f)
                 }
             }
         }

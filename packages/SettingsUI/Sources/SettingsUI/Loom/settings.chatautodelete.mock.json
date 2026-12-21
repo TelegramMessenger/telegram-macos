@@ -1,0 +1,24 @@
+{
+  "libraries": {"chats.setAutoremove": {"value": null}, "chats.clearHistory": {"value": null}},
+  "state": {
+    "peerId": "1001",
+    "peer": {"id": "1001", "kind": "user", "title": "Anna Petrova", "firstName": "Anna", "lastName": "Petrova", "phone": "", "isSelf": false, "deleted": false},
+    "chat": {"id": "1001", "autoremoveTimeout": 86400, "canSetAutoremove": true, "canClearHistory": true, "canClearForEveryone": true}
+  },
+  "scenarios": {
+    "tall": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}}},
+    "custom": {"height": 600, "state": {"pickedTimeout": 3600,
+      "peer": {"id": "-2001", "kind": "group", "title": "Group", "firstName": "", "lastName": "", "phone": "", "isSelf": false, "deleted": false},
+      "chat": {"id": "-2001", "autoremoveTimeout": 3600, "canSetAutoremove": true, "canClearHistory": true, "canClearForEveryone": false}}},
+    "noclear": {"height": 600, "state": {
+      "peer": {"id": "-1002001", "kind": "channel", "title": "Channel", "firstName": "", "lastName": "", "phone": "", "isSelf": false, "deleted": false},
+      "chat": {"id": "-1002001", "autoremoveTimeout": null, "canSetAutoremove": true, "canClearHistory": false, "canClearForEveryone": false}}},
+    "onlydelete": {"height": 600, "state": {"onlyDelete": true}},
+    "notimer": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": false}}}, "state": {
+      "peer": {"id": "-2001", "kind": "group", "title": "Group", "firstName": "", "lastName": "", "phone": "", "isSelf": false, "deleted": false},
+      "chat": {"id": "-2001", "autoremoveTimeout": null, "canSetAutoremove": false, "canClearHistory": true, "canClearForEveryone": false}}},
+    "loading": {"height": 600, "state": {"chat": null}},
+    "pending": {"height": 600, "state": {"pickedTimeout": 604800, "pendingTimeout": 604800, "button": {"loading": true}}},
+    "saveFails": {"height": 600, "libraries": {"chats.setAutoremove": {"error": "failed"}}}
+  }
+}

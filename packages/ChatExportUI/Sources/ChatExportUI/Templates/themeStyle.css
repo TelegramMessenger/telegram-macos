@@ -1,0 +1,26 @@
+html, body { background-color: {{background}}; }
+.page_wrap { background-color: {{background}}; color: {{text}}; }
+.page_wrap a { color: {{link}}; }
+.page_body { background-color: {{background}}; }
+.page_header { background-color: {{background}}; border-bottom: 1px solid {{border}}; }
+.bold { color: {{text}}; }
+.details { color: {{secondaryText}}; }
+.with_divider { border-top: 1px solid {{border}}; }
+.message { color: {{text}}; }
+.list_page .entry { color: {{text}}; }
+.default .from_name { color: {{accent}}; }
+.default .media .description { color: {{text}}; }
+.default:hover { background-color: {{surface}}; }
+pre, .text pre { background-color: {{surface}}; color: {{text}}; border: 1px solid {{border}}; }
+code, .text code { background-color: {{surface}}; color: {{accent}}; }
+.text blockquote { border-left: 3px solid {{accent}}; }
+.reactions .reaction { background-color: {{surface}}; color: {{accent}}; }
+.service .body { background-color: {{surface}}; color: {{text}}; }
+.spoiler { background: {{surface}}; }
+.chats_body, .chats_sidebar, .chats_sidebar_header { background-color: {{background}}; }
+.chats_sidebar { border-right: 1px solid {{border}}; }
+.chats_sidebar_header { border-bottom: 1px solid {{border}}; }
+.dialog:hover, .dialog.active { background-color: {{surface}}; }
+.page_header.chat_header .content.bubble { background-color: {{surface}}; border: 1px solid {{border}}; }
+.scroll_down_btn { background-color: {{surface}}; border: 1px solid {{border}}; color: {{text}}; }
+.webpage_preview { border-left-color: {{accent}}; }

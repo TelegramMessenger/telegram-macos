@@ -1,15 +1,15 @@
 import AppKit
 import InputDataUI
 import TelegramContext
-import TGUIKit
+import LoomAppKit
+import LoomUI
 
-public func showStoryCreator(context: any AccountContextProtocol, window: Window, source: NSView? = nil) {
-    let existing = activeModalControllers(for: window).contains {
-        ($0 as? LoomModalController)?.screen.screenId == "stories.creation"
+func showStoryCreator(context: any AccountContextProtocol, window: Window, source: NSView? = nil) {
+    let existing = LoomModals.controllers(in: window).contains {
+        ($0 as? LoomScreenModal)?.screen.screenId == "stories.creation"
     }
     guard !existing else { return }
-    guard let controller = StoryCreationController(context: context, availableSize: window.contentView?.frame.size) else { return }
-    showModal(with: controller, for: window, animationType: .alpha, morphSource: source.map { view in
-        return { [weak view] in view }
-    })
+    _ = LoomModalMorphContext.withSource(source.map { source in { [weak source] in source } } ?? LoomModalMorphContext.current) {
+        LoomScreens.present("stories.creation", context: context, style: .fade, window: window)
+    }
 }

@@ -1,0 +1,12 @@
+{
+  "state": {"key": "agent.7", "access": {"level": "full", "folders": []}, "folderList": [], "folders": []},
+  "width": 480,
+  "height": 520,
+  "scenarios": {
+    "ask": {"state": {"access": {"level": "ask", "folders": [2]}, "folders": [
+      {"id": "folder.1", "folderId": 1, "title": "Work", "on": false},
+      {"id": "folder.2", "folderId": 2, "title": "📚 Study", "on": true}]}},
+    "readOnly": {"state": {"access": {"level": "readOnly", "folders": []}}},
+    "dark": {"theme": "dark", "state": {"access": {"level": "ask", "folders": [1]}, "folders": [{"id": "folder.1", "folderId": 1, "title": "Work", "on": true}]}}
+  }
+}

@@ -14,8 +14,8 @@ state canAddAccount = true from account.canAdd()
 
 exclusive on primary() {
     let warning = await account.logoutWarning()
-    if warning != nil && warning != "" {
-        if await ui.confirm(l10n("Account.Confirm.Logout"), warning) {
+    if warning != nil {
+        if await ui.confirm(l10n("Account.Confirm.Logout"), logoutWarningText(warning.balance), l10n("LogoutOptions.LogOut"), true) {
             ui.closeModals()
             account.logout()
         }
@@ -24,12 +24,20 @@ exclusive on primary() {
 
 on willDisappear() { time.cancelAwaits() }
 
+func logoutGrams(nanotons, decimalSeparator, groupingSeparator) {
+    let magnitude = nanotons < 0 ? -nanotons : nanotons
+    let text = formatUnits(nanotons, 9, magnitude > 0 && magnitude < 100000000 ? 9 : 1, 0, decimalSeparator, groupingSeparator)
+    return text == "1" ? l10n("TonAmountFormat.Gram", text) : l10n("TonAmountFormat.Grams", text)
+}
+
+func logoutWarningText(balance) = balance == nil ? l10n("Account.Confirm.LogoutText") : l10n("Wallet.LogoutWarning.BackupsWillBeDeleted", logoutGrams(balance, nil, nil))
+
 component LogoutOption(id, icon, title, description) {
     Row(id: id, height: 49) {
         RowIcon(name: icon)
         VStack(spacing: 4, alignment: .leading) {
-            Text(title).font(.row).lineLimit(1)
-            Text(description).font(.body).lineLimit(4)
+            Label(text: title, role: .row).lineLimit(1)
+            Label(text: description, role: .primary).lineLimit(4)
         }.justify(.spaceBetween).padding(top: 5, bottom: 5).fillHeight().accessibility(title, help: description)
         Spacer()
         RowNext(gap: 3)
@@ -43,29 +51,29 @@ component SeparatedLogoutOption() {
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Header(text: l10n("LogoutOptions.AlternativeOptionsSection"))
-    Card(trailing: 0) {
-        if canAddAccount {
-            SeparatedLogoutOption {
-                LogoutOption(id: "addAccount", icon: "icon.logoutOptionAddAccount", title: l10n("LogoutOptions.AddAccountTitle"), description: l10n("LogoutOptions.AddAccountText")).onTap { account.add() }
+FormPage(sections: [["id": "options", "header": l10n("LogoutOptions.AlternativeOptionsSection")]]) {
+    slot section(s) {
+        Card(trailing: 0) {
+            if canAddAccount {
+                SeparatedLogoutOption {
+                    LogoutOption(id: "addAccount", icon: "icon.logoutOptionAddAccount", title: l10n("LogoutOptions.AddAccountTitle"), description: l10n("LogoutOptions.AddAccountText")).onTap { account.add() }
+                }
             }
-        }
-        SeparatedLogoutOption {
-            LogoutOption(id: "setPasscode", icon: "icon.logoutOptionSetPasscode", title: l10n("LogoutOptions.SetPasscodeTitle"), description: l10n("LogoutOptions.SetPasscodeText")).onTap { ui.closeModals(); navigate.passcode() }
-        }
-        SeparatedLogoutOption {
-            LogoutOption(id: "clearCache", icon: "icon.logoutOptionClearCache", title: l10n("LogoutOptions.ClearCacheTitle"), description: l10n("LogoutOptions.ClearCacheText")).onTap { ui.closeModals(); navigate.storage() }
-        }
-        SeparatedLogoutOption {
-            LogoutOption(id: "changePhoneNumber", icon: "icon.logoutOptionChangePhoneNumber", title: l10n("LogoutOptions.ChangePhoneNumberTitle"), description: l10n("LogoutOptions.ChangePhoneNumberText")).onTap { ui.closeModals(); navigate.changePhone() }
-        }
-        LogoutOption(id: "contactSupport", icon: "icon.logoutOptionContactSupport", title: l10n("LogoutOptions.ContactSupportTitle"), description: l10n("LogoutOptions.ContactSupportText")).onTap(exclusive: true) {
-            let choice = await ui.choose(l10n("Account.Confirm.AskQuestion"), l10n("Account.Confirm.GoToFaq"))
-            if choice != nil {
-                ui.closeModals()
-                if choice == 1 { navigate.faq() } else { navigate.support() }
+            SeparatedLogoutOption {
+                LogoutOption(id: "setPasscode", icon: "icon.logoutOptionSetPasscode", title: l10n("LogoutOptions.SetPasscodeTitle"), description: l10n("LogoutOptions.SetPasscodeText")).onTap { ui.closeModals(); navigate.passcode() }
+            }
+            SeparatedLogoutOption {
+                LogoutOption(id: "clearCache", icon: "icon.logoutOptionClearCache", title: l10n("LogoutOptions.ClearCacheTitle"), description: l10n("LogoutOptions.ClearCacheText")).onTap { ui.closeModals(); navigate.storage() }
+            }
+            SeparatedLogoutOption {
+                LogoutOption(id: "changePhoneNumber", icon: "icon.logoutOptionChangePhoneNumber", title: l10n("LogoutOptions.ChangePhoneNumberTitle"), description: l10n("LogoutOptions.ChangePhoneNumberText")).onTap { ui.closeModals(); navigate.changePhone() }
+            }
+            LogoutOption(id: "contactSupport", icon: "icon.logoutOptionContactSupport", title: l10n("LogoutOptions.ContactSupportTitle"), description: l10n("LogoutOptions.ContactSupportText")).onTap(exclusive: true) {
+                let choice = await ui.choose(l10n("Account.Confirm.AskQuestion"), l10n("Account.Confirm.GoToFaq"))
+                if choice != nil {
+                    ui.closeModals()
+                    if choice == 1 { navigate.faq() } else { navigate.support() }
+                }
             }
         }
     }

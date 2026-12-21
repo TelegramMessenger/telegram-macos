@@ -114,14 +114,6 @@ public final class HiddenChatsContext {
     private let associatedValue = Atomic<[PeerId: Set<PeerId>]>(value: [:])
     private let associatedDisposable = MetaDisposable()
 
-    private final class WeakAccountBox {
-        weak var value: Account?
-
-        init(_ value: Account) {
-            self.value = value
-        }
-    }
-
     private static func linkedPeers(account: Account?, peerIds: Set<PeerId>) -> Signal<[PeerId: Set<PeerId>], NoError> {
         guard let account = account else {
             return .single([:])
@@ -179,13 +171,12 @@ public final class HiddenChatsContext {
             _ = self.hiddenValue.swap(Set(cached.peerIds))
         }
         HiddenChatsEntry.shared.registerSlotFiles([HiddenChatsContext.chatsFilePrefix + "u" + String(userId.toInt64()), HiddenChatsContext.prefsFilePrefix + "u" + String(userId.toInt64())])
-        let weakAccount = WeakAccountBox(account)
         self.associatedPromise.set(combineLatest(settings, self.privatePromise.get())
         |> map { settings, privateState -> Set<PeerId> in
             return Set(settings.peerIds).union(privateState?.peerIds ?? [])
         }
         |> distinctUntilChanged
-        |> mapToSignal { watched -> Signal<[PeerId: Set<PeerId>], NoError> in
+        |> mapToSignal { [weak account] watched -> Signal<[PeerId: Set<PeerId>], NoError> in
             if watched.isEmpty {
                 return .single([:])
             }
@@ -194,7 +185,7 @@ public final class HiddenChatsContext {
             |> map { views -> [PeerId: Set<PeerId>] in
                 return (views.views[key] as? AssociatedPeerIdsView)?.associatedPeerIds ?? [:]
             }
-            let linked = HiddenChatsContext.linkedPeers(account: weakAccount.value, peerIds: watched)
+            let linked = HiddenChatsContext.linkedPeers(account: account, peerIds: watched)
             return combineLatest(secretChats, linked)
             |> map { secretChats, linked -> [PeerId: Set<PeerId>] in
                 return secretChats.merging(linked, uniquingKeysWith: { $0.union($1) })
@@ -541,13 +532,13 @@ public final class HiddenChatsContext {
             return []
         }
         var result = Set<PeerId>()
-        var offset = 0
-        while offset < data.count {
-            var value: Int64 = 0
-            withUnsafeMutableBytes(of: &value) { buffer in
-                _ = data.copyBytes(to: buffer, from: offset ..< offset + 8)
+        var offset = data.startIndex
+        while offset < data.endIndex {
+            var value: UInt64 = 0
+            for byte in 0 ..< 8 {
+                value |= UInt64(data[offset + byte]) << UInt64(8 * byte)
             }
-            result.insert(PeerId(Int64(littleEndian: value)))
+            result.insert(PeerId(Int64(bitPattern: value)))
             offset += 8
         }
         return result

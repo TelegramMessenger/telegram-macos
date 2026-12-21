@@ -3,6 +3,7 @@ import Darwin
 import HLSPlayback
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
+import MediaDecodeTransport
 
 public enum MediaDecodeTimingProbe {
     public static func read(file: FileHandle, fragment: Bool) -> Data? {
@@ -28,17 +29,6 @@ public enum MediaDecodeTimingProbe {
     private static func fragmentBytes(_ descriptor: Int32) -> Data? {
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0, info.st_size <= 64 * 1024 * 1024 else { return nil }
-        var data = Data(count: Int(info.st_size))
-        let complete = data.withUnsafeMutableBytes { buffer -> Bool in
-            var offset = 0
-            while offset < buffer.count {
-                let count = pread(descriptor, buffer.baseAddress!.advanced(by: offset), buffer.count - offset, off_t(offset))
-                if count < 0 && errno == EINTR { continue }
-                guard count > 0 else { return false }
-                offset += count
-            }
-            return true
-        }
-        return complete ? data : nil
+        return MDFileCopyBytes(descriptor, Int(info.st_size)) as Data?
     }
 }

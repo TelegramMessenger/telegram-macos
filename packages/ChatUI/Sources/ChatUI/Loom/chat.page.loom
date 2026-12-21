@@ -1,0 +1,10 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta containerCornerRadius = 0
+meta priority = "medium"
+meta column = true
+
+on willAppear() { emit("prepare") }
+
+Media("chat").fillWidth().fillHeight().id("chat")

@@ -1,0 +1,7 @@
+test "the cover keeps its snapshot until the first rendered particle frame" {
+    expect(element("snapshot").exists)
+    handle("particlesStarted")
+    expect(!element("snapshot").exists)
+    expect(element("transition-shield").exists)
+    menu("transition-shield")
+}

@@ -1,0 +1,16 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta accessibilityLinkFrames = true
+meta structuralAnimation = 0
+
+state text = ""
+state maxWidth = 320.0
+
+ZStack(alignment: .topLeading) {
+    Label(text: text, role: .note, tone: .secondary)
+        .markdown(["links": true, "linkColor": .accent])
+        .textAlign(.center)
+        .frame(maxWidth: maxWidth)
+        .onLink { emit("link", url) }
+        .id("text")
+}

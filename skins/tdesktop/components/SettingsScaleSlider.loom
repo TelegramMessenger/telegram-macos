@@ -1,0 +1,54 @@
+component SettingsScaleSlider(value, maximum, preview, avatar, author, reply, message) {
+    let current = value
+    let fraction = clamp(current / max(1, maximum), 0, 1)
+    ZStack(alignment: .center) {
+        Slider(current, min: 0, max: maximum, lineWidth: 3, step: 1)
+            .linear(["align": "center", "round": true, "live": false])
+            .tint("#40A7E3|#5288C1").background("#E1EAEF|#364554")
+            .frame(height: 15).fillWidth().margin(leading: 7, trailing: 8).cursor("pointingHand")
+            .onScrub {
+                if phase == "start" { emit("scalePreview", current) }
+                else if phase == "move" && value != nil { emit("scalePreview", round(value)) }
+                else if phase == "end" { emit("scaleCancel") }
+            }
+            .onChange { emit("scaleCommit", round(newValue)) }
+            .accessibility(role: "slider")
+        HStack(spacing: 0, alignment: .center) {
+            if fraction > 0 { Rect().fill(.clear).frame(height: 1).grow(fraction) }
+            Circle().fill("#40A7E3|#5288C1").frame(width: 15, height: 15)
+            if fraction < 1 { Rect().fill(.clear).frame(height: 1).grow(1 - fraction) }
+        }.fillWidth().pixelCenter("shares").hitThrough().accessibility(role: "none")
+        if preview > 0 {
+            let scale = preview / 100
+            let panelWidth = min(382, 280 * scale)
+            let bubbleWidth = panelWidth - 40 * scale - min(40 * scale, 42)
+            let lines = ceil(169 * scale / (bubbleWidth - 26 * scale))
+            let panelHeight = (108 + (lines - 1) * 17) * scale
+            let center = clamp(fraction, min(0.5, (panelWidth / 2 - 55) / 294), max(0.5, 1 - (panelWidth / 2 - 55) / 294))
+            HStack(spacing: 0, alignment: .center) {
+                if center > 0 { Rect().fill(.clear).frame(height: 1).grow(center) }
+                ZStack(alignment: .center) {
+                    HStack(spacing: 7 * scale, alignment: .bottom) {
+                        if avatar != "" { Avatar(image: avatar, size: 33 * scale, shape: .circle).offsetY(7 * scale) }
+                        ZStack(alignment: .bottomLeading) {
+                            Path("M0 15 Q7 13 7 1 L25 1 L25 15 Z").fill("card").frame(width: 23 * scale, height: 13 * scale).offsetX(-7 * scale)
+                            VStack(spacing: 2 * scale, alignment: .leading) {
+                                VStack(spacing: 0, alignment: .leading) {
+                                    Text(author).font(size: 13 * scale, weight: .bold).color(.accent).lineLimit(1)
+                                    Text(reply).font(size: 13 * scale).color("rowText").lineLimit(1)
+                                }.padding(leading: 11 * scale, trailing: 6 * scale, v: 2 * scale)
+                                    .frame(width: bubbleWidth - 26 * scale, height: 38 * scale, alignment: .leading)
+                                    .background("buttonHover").border("accent", leading: 3 * scale).cornerRadius(5 * scale)
+                                Text(message).font(size: 13 * scale).color("rowText").lineLimit(lines)
+                            }.padding(h: 13 * scale, top: 9 * scale, bottom: 8 * scale)
+                                .frame(width: bubbleWidth, height: panelHeight - 32 * scale).background("card").cornerRadius(16 * scale)
+                        }.frame(width: bubbleWidth, height: panelHeight - 32 * scale)
+                    }.padding(v: 16 * scale).frame(width: panelWidth, height: panelHeight).background("emptyChatBackground")
+                        .cornerRadius(6 * scale).shadow(color: "#00000040|#00000066", radius: 9 * scale, y: scale)
+                        .offset(x: -panelWidth / 2, y: -5 - panelHeight)
+                }.frame(width: 0, height: 22)
+                if center < 1 { Rect().fill(.clear).frame(height: 1).grow(1 - center) }
+            }.fillWidth().pixelCenter("shares").hitThrough().accessibility(role: "none").transition("fade/0.15|fade/0.15")
+        }
+    }.frame(height: 22).fillWidth()
+}

@@ -1,0 +1,5 @@
+component ChatSearchReveal(path) {
+    ZStack(alignment: .topLeading) {
+        if path != "M3000 0 H3000 V400 H3000 Z" { content }
+    }.fillWidth()
+}

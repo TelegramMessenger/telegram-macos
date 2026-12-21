@@ -1,0 +1,3 @@
+component RecipientInfoText(info) {
+    Text(spans: info).font(size: 13).textAlign("center").onLink { emit("openPeer") }.id("info")
+}

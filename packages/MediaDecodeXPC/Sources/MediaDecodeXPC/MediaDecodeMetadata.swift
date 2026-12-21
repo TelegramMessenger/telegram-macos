@@ -1,22 +1,11 @@
 import Foundation
 import Darwin
-import CoreMedia
-import CoreGraphics
-import CoreVideo
 
 public struct MediaDecodeMetadata {
     public let duration: Double
     public let audioDuration: Double
-    public let audioStart: Double
-    public let displaySize: CGSize
-    public let frameRate: Double
-    public let hasVideo: Bool
-    public let hasAudio: Bool
-    public let title: String?
-    public let performer: String?
-    public let artwork: CVPixelBuffer?
 
-    init?(wire: Data, title: String?, performer: String?, artwork: CVPixelBuffer?) {
+    init?(wire: Data, title: String?, performer: String?) {
         guard let values = MediaDecodeWire.decode(wire, count: 9),
               title.map({ $0.utf8.count <= 4096 }) ?? true,
               performer.map({ $0.utf8.count <= 4096 }) ?? true else { return nil }
@@ -27,14 +16,6 @@ public struct MediaDecodeMetadata {
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]) else { return nil }
         self.duration = numbers[0]
         self.audioDuration = numbers[1]
-        self.audioStart = numbers[2]
-        self.displaySize = CGSize(width: numbers[3], height: numbers[4])
-        self.frameRate = numbers[5]
-        self.hasVideo = values[7] == 1
-        self.hasAudio = values[8] == 1
-        self.title = title
-        self.performer = performer
-        self.artwork = artwork
     }
 }
 
@@ -52,10 +33,10 @@ final class MediaDecodeMetadataCache {
         return "\(info.st_dev):\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec):\(info.st_mtimespec.tv_nsec):\(info.st_ctimespec.tv_sec):\(info.st_ctimespec.tv_nsec)"
     }
 
-    func value(_ path: String) -> MediaDecodeMetadata? {
-        guard let key = key(path) else { return nil }
+    func lookup(_ path: String) -> (key: String?, value: MediaDecodeMetadata?) {
+        guard let key = key(path) else { return (nil, nil) }
         lock.lock(); defer { lock.unlock() }
-        return values[key]
+        return (key, values[key])
     }
 
     func store(_ value: MediaDecodeMetadata, key: String) {

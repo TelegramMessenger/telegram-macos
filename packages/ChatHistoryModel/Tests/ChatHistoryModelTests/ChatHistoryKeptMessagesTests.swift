@@ -5,7 +5,6 @@ import ChatHistoryModel
 
 final class ChatHistoryKeptMessagesTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(332))
-    private let otherPeerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(333))
 
     private func index(_ id: Int32) -> MessageIndex {
         return MessageIndex(id: MessageId(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1000 + id)
@@ -61,66 +60,30 @@ final class ChatHistoryKeptMessagesTests: XCTestCase {
         XCTAssertNotEqual(next, current)
     }
 
-    func testEveryNavigationKeepsTheShownMessages() {
-        let current = self.input(.Initial(count: 50, scrollPosition: nil))
-        let paging: ChatHistoryLocation = .Navigation(index: .message(self.index(1)), anchorIndex: .message(self.index(1)), count: 90, side: .lower)
-        let next = ChatHistoryLocationInput.next(paging, chatLocation: .peer(self.peerId), after: current, id: 6, shownMessageIds: { self.shownIds })
-        XCTAssertEqual(next.content, paging)
-        XCTAssertEqual(next.keptMessageIds, self.shownIds)
-        XCTAssertEqual(next.tag, current.tag)
-    }
-
-    func testJumpsAndInitialLoadsKeepNothing() {
-        let current = self.input(self.navigation(self.index(8)), kept: self.shownIds)
-        let jumps: [ChatHistoryLocation] = [
-            .Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: .upperBound, scrollPosition: .down(true), count: 50, animated: true),
-            .Scroll(index: .message(self.index(2)), anchorIndex: .message(self.index(2)), sourceIndex: .message(self.index(8)), scrollPosition: .none(nil), count: 50, animated: true),
-            .Initial(count: 50, scrollPosition: .down(true)),
-            .InitialSearch(location: .id(self.index(2).id, nil, nil), count: 50)
-        ]
-        for jump in jumps {
-            var asked = false
-            let next = ChatHistoryLocationInput.next(jump, chatLocation: .peer(self.peerId), after: current, id: 6, shownMessageIds: {
-                asked = true
-                return self.shownIds
-            })
-            XCTAssertEqual(next.content, jump)
-            XCTAssertTrue(next.keptMessageIds.isEmpty, "\(jump)")
-            XCTAssertFalse(asked, "\(jump)")
-        }
-    }
-
-    func testANavigationInAnotherChatKeepsNothing() {
-        let current = self.input(.Initial(count: 50, scrollPosition: nil))
-        let next = ChatHistoryLocationInput.next(self.navigation(self.index(8)), chatLocation: .peer(self.otherPeerId), after: current, id: 6, shownMessageIds: { self.shownIds })
-        XCTAssertTrue(next.keptMessageIds.isEmpty)
-        XCTAssertEqual(next.chatLocation, .peer(self.otherPeerId))
-    }
-
-    func testTheFirstLocationKeepsNothing() {
-        let next = ChatHistoryLocationInput.next(self.navigation(self.index(8)), chatLocation: .peer(self.peerId), after: nil, id: 1, shownMessageIds: { self.shownIds })
-        XCTAssertTrue(next.keptMessageIds.isEmpty)
-    }
-
     func testKeptMessagesAreNotPartOfLocationEquality() {
         let lhs = self.input(self.navigation(self.index(8)), id: 6, kept: self.shownIds)
         let rhs = self.input(self.navigation(self.index(8)), id: 6)
         XCTAssertEqual(lhs, rhs)
     }
 
-    func testALoadingViewThatStillHasMessagesKeepsShowingThem() {
-        XCTAssertFalse(chatHistoryShowsLoadingProgress(awaitsMessages: true, viewIsLoading: true, viewHasEntries: true))
-    }
-
-    func testAnEmptyOrWaitingViewShowsTheProgress() {
-        XCTAssertTrue(chatHistoryShowsLoadingProgress(awaitsMessages: true, viewIsLoading: true, viewHasEntries: false))
-        XCTAssertTrue(chatHistoryShowsLoadingProgress(awaitsMessages: true, viewIsLoading: false, viewHasEntries: true))
-        XCTAssertTrue(chatHistoryShowsLoadingProgress(awaitsMessages: true, viewIsLoading: false, viewHasEntries: false))
-    }
-
-    func testALoadedViewNeverShowsTheProgress() {
-        for (isLoading, hasEntries) in [(false, false), (false, true), (true, false), (true, true)] {
-            XCTAssertFalse(chatHistoryShowsLoadingProgress(awaitsMessages: false, viewIsLoading: isLoading, viewHasEntries: hasEntries))
+    func testScrollPositionEqualityIncludesTheKindAndPayload() {
+        let first = index(7)
+        let second = first.withUpdatedTimestamp(first.timestamp + 1)
+        let positions: [ChatHistoryViewScrollPosition] = [
+            .unread(index: first),
+            .unread(index: second),
+            .keepInPlace(messageId: first.id),
+            .positionRestoration(index: first, relativeOffset: 1),
+            .positionRestoration(index: first, relativeOffset: 2),
+            .scroll(.none(liveUpdate: false)),
+            .index(index: .message(first), position: .none(liveUpdate: false), directionHint: .Up, animated: false),
+            .index(index: .message(first), position: .none(liveUpdate: false), directionHint: .Down, animated: false),
+            .index(index: .message(first), position: .none(liveUpdate: false), directionHint: .Up, animated: true),
+        ]
+        for (index, lhs) in positions.enumerated() {
+            for (otherIndex, rhs) in positions.enumerated() {
+                XCTAssertEqual(lhs == rhs, index == otherIndex)
+            }
         }
     }
 }

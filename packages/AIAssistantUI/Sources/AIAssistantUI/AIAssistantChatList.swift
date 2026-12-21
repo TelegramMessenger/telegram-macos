@@ -1,6 +1,4 @@
-import Localization
-import Cocoa
-import TGUIKit
+import Foundation
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -97,10 +95,6 @@ extension AIAssistantChats {
         }
         open(id)
         contents.shareText(comment.isEmpty ? text : comment + "\n\n" + text)
-    }
-
-    public func isInChatList(_ id: Int32) -> Bool {
-        return store.conversation(id)?.chatList == true
     }
 
     public func setChatList(_ id: Int32, _ shown: Bool) {

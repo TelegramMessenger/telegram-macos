@@ -1,0 +1,76 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+
+func frame(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+
+func lastLine(f, line, width) {
+    let needed = line.width + f.stamp[0] + 10
+    let below = line.single ? f.m.historyInset + f.avatar + line.inset + needed > line.block
+        : max(f.size[0], max(f.forward, f.name - 8)) < needed
+    let extend = !below && line.single && (!line.reaction || f.stamp[0] > 0)
+    let inner = f.m.bubblePadding * 2 + 6
+    let fit = extend ? max(f.size[0], needed) + inner : width
+    return ["below": below, "width": line.reaction ? max(fit, line.size[0] + inner) : fit]
+}
+
+func needsStampRow(f) {
+    let statusBottom = floor(f.size[1] / 2) + 2 + f.previewStatusHeight
+    let stampTop = f.size[1] + f.m.rowTopOffset - 2 - f.stamp[1] - f.m.timestampBottomInset
+    return f.below && statusBottom > stampTop
+}
+
+func stampFit(f, width) {
+    let below = f.previewStatusHeight == nil || f.caption != nil ? f.below : needsStampRow(f)
+    let caption = f.line == nil ? ["below": below, "width": width] : lastLine(f, f.line, width)
+    return f.chips == nil ? caption : lastLine(f, f.chips, f.music ? caption.width : width)
+}
+
+func place(f, width, base, y) {
+    let m = f.m
+    let wide = m.historyWideWidth > 0 && f.row >= m.historyWideWidth
+    let leading = f.incoming || wide
+    let x = f.centered ? round((f.row - (width + m.centeredThreadTailInset)) / 2)
+        : leading ? m.historyInset + f.avatar + (wide ? f.wide : 0) : f.row - width - m.historyInset
+    let h = (f.attachment ? base : max(f.stamp[1] + 8, base)) + f.comments[1]
+    let content = frame(x + m.bubblePadding + (leading ? 6 : 0), y, f.size[0], f.size[1])
+    let stamp = frame(x + width - f.stamp[0] - m.bubblePadding - (leading ? 0 : 6),
+        h - 2 - f.stamp[1] - m.timestampBottomInset - f.comments[1], f.stamp[0], f.stamp[1])
+    let bottom = content.y + content.h
+    let caption = f.caption == nil ? nil : frame(content.x, bottom + 7, f.caption[0], f.caption[1])
+    let end = caption == nil ? bottom : max(bottom, caption.y + caption.h)
+    let reactions = f.chips == nil ? nil : frame(content.x, end + 7, f.chips.size[0], f.chips.size[1])
+    return ["leading": leading, "height": h + f.bottom, "bubble": frame(x, 2, width, h - 4),
+        "content": content, "stamp": stamp, "caption": caption, "reactions": reactions]
+}
+
+func card(f) {
+    let inner = f.m.bubblePadding * 2 + 6
+    let fit = stampFit(f, f.size[0] + inner)
+    let extra = f.attachment && (f.reply != nil || f.header > 0) ? 7 : 0
+    let y = f.m.rowTopOffset + f.header + (f.reply ?? 0) + extra
+    let height = f.size[1] + f.m.rowTopOffset + y + f.captionHeight + (fit.below ? f.stamp[1] : 0)
+        + (f.chips == nil ? 0 : 7 + f.chips.size[1])
+    let minimum = max(f.attachment ? 0 : 8, max(f.name, max(f.forward, f.replyWidth)))
+    let width = max(f.comments[0], max(fit.width, minimum + inner))
+    return place(f, width, height, y)
+}
+
+func invoice(f) {
+    let inset = f.m.bubblePadding
+    let inner = 2 * inset + 6
+    let full = f.photo
+    let width = full ? f.size[0] + 8 : max(f.size[0], f.name) + inner
+    let top = f.top
+    let y = top + f.header + (f.reply ?? 0) + (full ? 0 : 9)
+        - (f.header == 0 && f.reply == nil ? (full ? 8 : 9) : 0)
+    let available = f.size[0] - (full ? 2 * inset : 0) - (f.stamp[0] + 10)
+    let height = f.size[1] + y + top + (f.last > available ? f.stamp[1] : 0)
+    return place(f, f.reply == nil ? width : max(width, f.replyWidth + inner), height, y)
+}
+
+on layout(f) { plan = f.photo == nil ? card(f) : invoice(f) }
+on music(f) { plan = stampFit(f, 0) }
+
+Spacer()

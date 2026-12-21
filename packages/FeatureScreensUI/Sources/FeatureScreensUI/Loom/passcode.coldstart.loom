@@ -1,0 +1,145 @@
+title ""
+meta presentation = "modal"
+meta analytics = "passcode.lock"
+meta width = 350
+meta height = 350
+meta header = false
+meta size = "fixed"
+meta closable = false
+meta fullScreen = true
+meta priority = "supreme"
+
+meta sensitive = true
+import ui
+
+state lock = ["coldStart": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false]
+state look = ["bubbled": false, "sameColors": false]
+
+func usesServiceLinkStyle(look) = look.backgroundMode == "gradient" || look.backgroundMode == "background" || look.sameColors == false
+
+func showsLogout(coldStart, recovery) = !coldStart || recovery == nil
+
+func recoveryOffersRetry(reason) =
+    reason == "waiting" || reason == "deviceKeyUnavailable" || reason == "databaseUnavailable" || reason == "notReady" || reason == "damaged"
+
+func recoveryActions(coldStart, reason) =
+    !coldStart || reason == nil ? [] :
+    reason == "opening" ? ["quit"] :
+    ["reset", "quit"]
+
+func recoveryText(reason, coldStart) =
+    reason == "waiting" ? l10n("DeviceKeyRecovery.Waiting") + "\n\n" + l10n("DeviceKeyRecovery.AutomaticContinuation") :
+    reason == "opening" ? l10n("ColdStart.Recovery.Opening") :
+    reason == "deviceKeyUnavailable" ? l10n("ColdStart.PasslockController.KeyUnavailable") :
+    reason == "databaseUnavailable" ? l10n("ColdStart.PasslockController.DiskUnavailable") :
+    reason == "deviceKeyMissing" ? l10n(coldStart ? "ColdStart.PasslockController.KeyMissing" : "Passcode.LockController.KeyMissing") :
+    reason == "deviceKeyMismatch" ? l10n(coldStart ? "ColdStart.PasslockController.KeyMismatch" : "Passcode.LockController.KeyMismatch") :
+    reason == "deviceKeyDamaged" ? l10n(coldStart ? "ColdStart.PasslockController.KeyDamaged" : "Passcode.LockController.KeyDamaged") :
+    reason == "damaged" ? l10n(coldStart ? "ColdStart.PasslockController.EncryptionKeyDamaged" : "Passcode.LockController.EncryptionKeyDamaged") :
+    l10n("ColdStart.Recovery.NotReady")
+
+func retryTitle(coldStart, reason, canRetry) = (canRetry && recoveryOffersRetry(reason)) ? l10n(coldStart ? "ColdStart.PasslockController.TryAgain" : "Passcode.LockController.TryAgain") : ""
+func recoveryActionTitle(kind) = l10n(kind == "reset" ? "ColdStart.Recovery.Reset" : "AppDelegate.Quit")
+
+on lockRejected() {
+    ui.shake("passcode")
+}
+
+on lockFocus() {
+    ui.focus("passcode")
+}
+
+on appear() { emit("start") }
+
+on unlock() {
+    emit("command", "submit")
+}
+
+on lockUnlocked() {
+    ui.done(true)
+}
+
+on link(url) {
+    emit("command", "reset")
+}
+
+component PasscodeEntry(verifying) {
+    PasscodeField(verifying: verifying) {
+        FieldInput(placeholder: l10n("Passcode.EnterPasscodePlaceholder"), fill: "#00000000").secure(true).secretField("coldStartLock.passcode").fillWidth().id("passcode")
+            .accessibility(l10n("Passcode.EnterPasscodePlaceholder"))
+    }
+}
+
+component LogoutLink(bubbled, serviceLink) {
+    ServicePill(visible: bubbled) {
+        if serviceLink {
+            TintedRichLabel(spans: [["text": l10n("Passcode.Lost.Description"), "color": "emptyChatServiceText"]], font: 13).markdown(["weight": "links", "link": "bold"]).textAlign(.center)
+                .padding(leading: 10, top: 2, bottom: 3, trailing: 10)
+                .onLink { emit("link", url) }
+        } else {
+            TintedLabel(text: l10n("Passcode.Lost.Description"), font: 13, ink: "emptyChatServiceText").markdown(["weight": "links", "link": "bold"]).textAlign(.center)
+                .padding(leading: 10, top: 2, bottom: 3, trailing: 10)
+                .onLink { emit("link", url) }
+        }
+    }.margin(h: 10, bottom: 10).id("logout")
+}
+
+component TouchIdBlock() {
+    VStack(spacing: 0, alignment: .center) {
+        HStack(spacing: 10, alignment: .center) {
+            VStack { Separator(role: "strong") }.grow().id("orLeading")
+            Label(text: l10n("Passcode.Or"), role: "list", tone: "secondary").lineLimit(1)
+            VStack { Separator(role: "strong") }.grow().id("orTrailing")
+        }.pixelCenter().fillWidth()
+        Spacer()
+        LockButton(title: l10n("Passcode.UseTouchId"), icon: "icon.passcodeTouchId").id("touchId")
+            .onTap { emit("command", "touchId") }
+    }.frame(width: 240, height: 76).margin(top: 10)
+}
+
+component RecoveryPanel(text, retry, actions) {
+    VStack(spacing: 0, alignment: .center) {
+        Label(text: text, role: "text", tone: "secondary").textAlign(.center).frame(maxWidth: 360).padding(h: pageInset).id("recovery")
+        if retry != "" {
+            LockButton(title: retry).margin(top: 16).id("retry")
+                .onTap { emit("command", "retry") }
+        }
+        for kind, index in slice(actions, 0, 4) key kind {
+            TextButton(title: recoveryActionTitle(kind), size: 13, color: "accent", padH: 8, height: 28, scale: 1.03).id("action\(index)").margin(top: index == 0 ? 12 : 4)
+                .onTap { emit("command", kind) }
+        }
+    }.pixelCenter()
+}
+
+ZStack {
+    if look.bubbled {
+        Wallpaper(phase: 0).id("wallpaper").fillWidth().fillHeight().accessibility(role: "none")
+    } else {
+        Surface(role: "chatBackground").id("background").fillWidth().fillHeight().accessibility(role: "none")
+    }
+    if lock.recovery == nil {
+        VStack(spacing: 0, alignment: .center) {
+            Spacer()
+            if lock.touchId {
+                Spacer().frame(height: 86)
+            }
+            PasscodeEntry(verifying: lock.verifying)
+            if lock.touchId {
+                TouchIdBlock()
+            }
+            Spacer()
+            if showsLogout(lock.coldStart, lock.recovery) {
+                LogoutLink(bubbled: look.bubbled, serviceLink: usesServiceLinkStyle(look))
+            }
+        }.fillWidth().fillHeight()
+    } else {
+        VStack(spacing: 0, alignment: .center) {
+            Spacer()
+            RecoveryPanel(text: recoveryText(lock.recovery, lock.coldStart), retry: retryTitle(lock.coldStart, lock.recovery, lock.canRetry), actions: recoveryActions(lock.coldStart, lock.recovery))
+            Spacer()
+            if showsLogout(lock.coldStart, lock.recovery) {
+                LogoutLink(bubbled: look.bubbled, serviceLink: usesServiceLinkStyle(look))
+            }
+        }.fillWidth().fillHeight()
+    }
+}.fillWidth().fillHeight()

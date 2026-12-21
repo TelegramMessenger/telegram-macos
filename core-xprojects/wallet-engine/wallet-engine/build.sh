@@ -79,12 +79,16 @@ CARGO="$CARGO_BIN" CARGO_TARGET_DIR="$ENGINE_CARGO_DIR/xtask" "$CARGO_BIN" run \
     --locked \
     -- bindings swift
 
-mkdir -p "$PACKAGE_DIR/Sources/WalletEngineFFI"
-cp "$SOURCE_DIR/bindings/swift/Sources/WalletEngineFFI/WalletEngineFFI.swift" "$PACKAGE_DIR/Sources/WalletEngineFFI/"
+BINDINGS_DIR="$(mktemp -d "$BUILD_DIR/wallet-bindings.XXXXXX")"
+trap 'rm -rf "$BINDINGS_DIR"' EXIT
+cp "$SOURCE_DIR/bindings/swift/Sources/WalletEngineFFI/WalletEngineFFI.swift" "$BINDINGS_DIR/full.swift"
 
-python3 "$SCRIPT_DIR/apply-ffi-availability.py" \
+python3 -I "$SCRIPT_DIR/apply-ffi-availability.py" \
     "$SCRIPT_DIR/ffi-availability.txt" \
-    "$PACKAGE_DIR/Sources/WalletEngineFFI/WalletEngineFFI.swift"
+    "$BINDINGS_DIR/full.swift"
+python3 -I "$SCRIPT_DIR/prune-ffi.py" \
+    "$SCRIPT_DIR/ffi-allowlist.txt" \
+    "$BINDINGS_DIR/full.swift" > "$BINDINGS_DIR/pruned.swift"
 
 HEADERS_DIR="$BUILD_DIR/headers"
 rm -rf "$HEADERS_DIR"
@@ -99,5 +103,9 @@ xcodebuild -create-xcframework \
     -output "$PACKAGE_DIR/wallet_engineFFI.xcframework"
 
 lipo -info "$BUILD_DIR/libwallet_engine.a"
-cp "$PACKAGE_DIR/Sources/WalletEngineFFI/WalletEngineFFI.swift" "$BUILD_DIR/WalletEngineFFI.swift"
+mkdir -p "$PACKAGE_DIR/Sources/WalletEngineFFI"
+mv "$BINDINGS_DIR/full.swift" "$BUILD_DIR/WalletEngineFFI.swift"
+if [ ! -f "$PACKAGE_DIR/Sources/WalletEngineFFI/WalletEngineFFI.swift" ] || ! cmp -s "$BINDINGS_DIR/pruned.swift" "$PACKAGE_DIR/Sources/WalletEngineFFI/WalletEngineFFI.swift"; then
+    mv "$BINDINGS_DIR/pruned.swift" "$PACKAGE_DIR/Sources/WalletEngineFFI/WalletEngineFFI.swift"
+fi
 echo "wallet-engine artifacts updated in $PACKAGE_DIR"

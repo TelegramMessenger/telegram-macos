@@ -1,0 +1,68 @@
+component NavigationBarContent(bar, width, height, leading = 0) {
+    let rawActions = filter(bar.actions ?? [], a => a.hidden != true)
+    let primary = first(bar.actions ?? [])
+    let colored = bar.colored == true
+    let profileEdit = primary.id == "edit" && primary.style == "plain"
+    let profileRoot = bar.back != nil && (bar.profileRoot ?? (profileEdit || colored))
+    let actions = profileRoot ? filter(rawActions, a => !(a.id == "edit" && a.style == "plain" && a.editing != true)) : rawActions
+    let iconInk = colored ? "#FFFFFF" : profileRoot ? "rowText" : "grayIcon"
+    let titleInk = colored ? "#FFFFFF" : "boxTitle"
+    let statusInk = colored ? "#FFFFFF@0.75" : "grayIcon"
+    let actionInk = colored ? "#FFFFFF" : "accent"
+    let buttonHover = colored ? "#FFFFFF20" : "highlight"
+    let buttonRipple = colored ? "#FFFFFF30" : "track"
+    let textHover = colored ? "#FFFFFF20" : "buttonHover"
+    let textRipple = colored ? "#FFFFFF30" : "buttonRipple"
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: width, height: height).opacity(0).onTap {}.accessibility(role: "none")
+        HStack(spacing: 0, alignment: .center) {
+            if bar.back != nil && !profileRoot {
+                Button {
+                    if bar.back.kind == "close" {
+                        Path("M3 3 L13 13 M13 3 L3 13").border(iconInk, 1.5).lineCap("round").frame(width: 16, height: 16)
+                    } else {
+                        Path("M15 8 L1.5 8 M8 1.5 L1.5 8 L8 14.5").border(iconInk, 1.4).lineCap("round").lineJoin("round").frame(width: 16, height: 16)
+                    }
+                }.justify(.center).pixelCenter("round").frame(width: 40, height: 40).cornerRadius(20)
+                    .hoverColor(buttonHover).ripple(buttonRipple).pressScale(1).pressOpacity(1)
+                    .animation(duration: 0.12, curve: "easeOut")
+                    .onTap { emit("navigationBack") }.accessibility(bar.back.label, role: "button").id("navigation.back")
+                    .margin(leading: 6, trailing: 6)
+            } else {
+                Rect().frame(width: 22, height: 1).opacity(0).accessibility(role: "none")
+            }
+            if bar.title != nil {
+                VStack(spacing: 1, alignment: .leading) {
+                    Text(bar.title).font(size: 16, weight: "semibold").color(titleInk).lineLimit(1).accessibility(role: "staticTextValue").id("navigation.title")
+                    if (bar.status ?? "") != "" { Text(bar.status).font(size: 13).color(statusInk).lineLimit(1).id("navigation.status") }
+                }.justify(.start).pixelCenter("round").fillWidth()
+            } else {
+                Rect().frame(height: 1).fillWidth().opacity(0).accessibility(role: "none")
+            }
+            for a in actions key a.id {
+                if a.loading == true {
+                    ZStack { Spinner().frame(width: 18, height: 18).color(actionInk) }.frame(width: 40, height: 40).accessibility(a.label, role: "progressIndicator")
+                } else if (a.title ?? "") != "" {
+                    TextButton(title: a.title, size: 14, weight: "semibold", color: actionInk, hover: textHover, highlight: textHover, radius: 4, height: 34, padH: 18).ripple(textRipple)
+                        .disabled(a.enabled == false).onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? a.title).id("navigation.action." + a.id)
+                } else {
+                    Button {
+                        Image(a.image).tint(colored ? "#FFFFFF" : nil).hardEdges(true)
+                    }.justify(.center).pixelCenter("round").frame(width: 40, height: 40).cornerRadius(20)
+                        .hoverColor(buttonHover).ripple(buttonRipple).pressScale(1).pressOpacity(1)
+                        .animation(duration: 0.12, curve: "easeOut")
+                        .disabled(a.enabled == false).onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? "").id("navigation.action." + a.id)
+                }
+            }
+            if profileRoot {
+                Button {
+                    Path("M0 0 L12 12 M12 0 L0 12").border(iconInk, 1.5).lineCap("round").frame(width: 12, height: 12)
+                }.justify(.center).pixelCenter("round").frame(width: 44, height: 44).cornerRadius(22)
+                    .hoverColor(buttonHover).ripple(buttonRipple).pressScale(1).pressOpacity(1)
+                    .onTap { emit("navigationBack") }.accessibility(l10n("Navigation.Close"), role: "button").id("navigation.close")
+            }
+            Rect().frame(width: 8, height: 1).opacity(0).accessibility(role: "none")
+        }.padding(leading: leading).frame(width: width, height: height)
+        if bar.back.kind == "sidebar" { SplitPaneDivider() }
+    }.frame(width: width, height: height).id("navigation.content")
+}

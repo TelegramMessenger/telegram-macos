@@ -1,0 +1,31 @@
+test "rows write the general settings" {
+    tap("spellWhileTyping")
+    expectCall("settings.set", args: ["input.spell_check", false], count: 1)
+    tap("bigEmoji")
+    expectCall("settings.set", args: ["emoji.large", false], count: 1)
+    tap("forceTouchReact")
+    expectCall("settings.set", args: ["app.force_touch", "react"], count: 1)
+    tap("sendCmdEnter")
+    expectCall("settings.set", args: ["input.send_with", "cmd_enter"], count: 1)
+    tap("liteMode")
+    expectCall("ui.open", args: ["settings.litemode"], count: 1)
+    tap("calls")
+    expectCall("ui.open", args: ["calls.settings"], count: 1)
+}
+test "the assistant hides the contacts tab and shows the customization rows" {
+    scenario("assistant")
+    expect(!element("contactsTab").exists)
+    expect(element("predictEmoji").exists)
+    scroll(100000)
+    tap("loomDeveloper")
+    expectCall("navigate.loomDeveloper", count: 1)
+    tap("aiTools")
+    expectCall("ui.open", args: ["settings.aitools", [:], "modal"], count: 1)
+}
+test "the page shows once every setting has arrived" {
+    scenario("loading")
+    expect(!element("liteMode").exists)
+    set(liteMode: true)
+    handle("change", args: ["liteMode"])
+    expect(element("liteMode").exists)
+}

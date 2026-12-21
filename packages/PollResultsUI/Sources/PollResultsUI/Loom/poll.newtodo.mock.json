@@ -1,24 +1,6 @@
 {
   "width": 400,
   "height": 720,
-  "libraries": {
-    "newTodo.initialData": {
-      "value": {
-        "ready": true,
-        "mode": "create",
-        "title": null,
-        "titleEntities": [],
-        "tasks": [],
-        "titleLimit": 32,
-        "taskTextLimit": 64,
-        "taskLimit": 30,
-        "othersCanComplete": null,
-        "othersCanAdd": null,
-        "premium": true,
-        "focusedTaskId": null
-      }
-    }
-  },
   "scenarios": {
     "multi": {
       "actions": [
@@ -40,30 +22,57 @@
       ]
     },
     "append": {
+      "state": {
+        "original": {
+          "mode": "append",
+          "title": "Groceries",
+          "titleEntities": [],
+          "tasks": [
+            {
+              "text": "Old task",
+              "entities": [],
+              "taskId": 1
+            }
+          ],
+          "othersCanComplete": true,
+          "othersCanAdd": true,
+          "focusedTaskId": null,
+          "peerId": "123",
+          "id": 42
+        }
+      },
       "libraries": {
-        "newTodo.initialData": {
-          "value": {
-            "ready": true,
-            "mode": "append",
-            "title": "Groceries",
-            "titleEntities": [],
-            "tasks": [
-              {
-                "text": "Old task",
-                "entities": [],
-                "taskId": 1
-              }
-            ],
-            "titleLimit": 32,
-            "taskTextLimit": 64,
-            "taskLimit": 30,
-            "othersCanComplete": true,
-            "othersCanAdd": true,
-            "premium": true,
-            "focusedTaskId": null
-          }
+        "account.isPremium": {
+          "value": true
         }
       }
+    },
+    "othersCanComplete": {
+      "state": {
+        "othersCanComplete": true
+      }
+    },
+    "othersCanAdd": {
+      "state": {
+        "othersCanComplete": true,
+        "othersCanAdd": true
+      }
+    }
+  },
+  "state": {
+    "original": {
+      "mode": "create",
+      "title": null,
+      "titleEntities": [],
+      "tasks": [],
+      "othersCanComplete": null,
+      "othersCanAdd": null,
+      "focusedTaskId": null
+    }
+  },
+  "libraries": {
+    "account.isPremium": {
+      "value": true
     }
   }
 }

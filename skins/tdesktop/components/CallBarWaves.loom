@@ -1,0 +1,11 @@
+component CallBarWaves(flat, colors, level, tone = "", audio = 0) {
+    let fills = tone == "private" ? ["accentFill", "accentFill"]
+        : tone == "privateMuted" || tone == "idle" ? ["secondary", "secondary"]
+        : tone == "live" ? ["storyUnreadStart", "storyUnreadEnd"]
+        : tone == "muted" ? ["accent", "teal"]
+        : tone == "forceMuted" ? ["pink", "purple", "accent"]
+        : colors
+    ZStack(alignment: .topLeading) {
+        Rect().gradient(colors: fills, start: [0, 0.5], end: [1, 0.5]).frame(height: max(0, level - 2)).fillWidth()
+    }
+}

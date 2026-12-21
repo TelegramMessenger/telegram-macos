@@ -1,18 +1,29 @@
 meta analytics = "premium.feature"
 meta background = "clear"
 
-import premiumFeatures
+import account
+import app
+import premium
 import perks from "./premium-perk-copy.loom"
 import ui
 
-state data = ["width": 380, "height": 530, "initial": "stories", "text": "#000000", "background": "#ffffff", "dots": "#999999cc", "surface": "#f4f4f4", "gray": "#999999", "border": "#eeeeee"]
+state accountLimits = nil from account.limits()
+state data = ["width": 380, "height": 530, "initial": "stories", "text": "#000000", "dots": "#999999cc"]
 state page = -1
 state dir = "pushFromRight"
+state effect = nil
+state stickerCount = 0
 state position = 0.0
 state carouselAxis = 0
 state carouselSwipe = 0.0
+state accepting = false
+state helloShown = []
+state helloPhrases = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+state helloPositions = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+state helloSeed = 0
+state helloPending = 0
 
-func slides() = [
+let slides = [
     ["id": "stories", "kind": "extra", "decoration": "none", "position": "top"],
     ["id": "business", "kind": "extra", "decoration": "none", "position": "top"],
     ["id": "double_limits", "kind": "double", "decoration": "none", "position": "top"],
@@ -48,59 +59,139 @@ func slides() = [
     ["id": "rich_formatting", "kind": "video", "decoration": "badgeStars", "position": "top"]
 ]
 
-func total() = count(slides())
-func current() = page >= 0 ? page : max(0, findIndex(slides(), s => s.id == data.initial))
-func listSlide() = slides()[current()].kind == "extra" || slides()[current()].kind == "double"
+func total() = count(slides)
+func current() = page >= 0 ? page : max(0, findIndex(slides, s => s.id == data.initial))
 func wrapUnit(p) = p - floor(p)
-func source(s) = "premiumFeatures:slide:" + s.id + ":" + s.kind + ":" + s.decoration + ":" + s.position
+on demoPlayback(timestamp) {
+    effect = timestamp > 8 ? "reset" : timestamp > 0.85 ? "start" : nil
+}
 
-func featureTitle(id) = data.limits == nil ? "" : perks.perkTitle(id)
-func featureInfo(id) = data.limits == nil ? "" : perks.perkInfo(id, data.limits)
-func acceptHeight() = data.accept.height ?? 0
+func resolvedLimits() = data.limits ?? (accountLimits == nil ? nil : [
+    "channels": accountLimits.max.channels, "pins": accountLimits.max.pinnedChats,
+    "publicLinks": accountLimits.max.publicLinks, "savedGifs": accountLimits.max.savedGifs,
+    "favoriteStickers": accountLimits.max.favedStickers, "bio": accountLimits.max.aboutLength,
+    "captions": accountLimits.max.captionLength, "folders": accountLimits.max.folders,
+    "chatsInFolder": accountLimits.max.folderChats,
+    "uploadBytes": floor(accountLimits.free.uploadParts / 2) * 1024 * 1024
+])
+func resolvedFree() = data.free ?? (accountLimits == nil ? nil : [
+    "channels": accountLimits.free.channels, "pins": accountLimits.free.pinnedChats,
+    "publicLinks": accountLimits.free.publicLinks, "savedGifs": accountLimits.free.savedGifs,
+    "favoriteStickers": accountLimits.free.favedStickers, "bio": accountLimits.free.aboutLength,
+    "captions": accountLimits.free.captionLength, "folders": accountLimits.free.folders,
+    "chatsInFolder": accountLimits.free.folderChats, "accounts": 3
+])
+func featureTitle(id) = resolvedLimits() == nil ? "" : perks.perkTitle(id)
+func featureInfo(id) = resolvedLimits() == nil ? "" : perks.perkInfo(id, resolvedLimits())
+func acceptHeight() = data.accept == nil ? 0 : 40
+
+let defaultLimitColors = [
+    "channels": "#5ba0ffff", "pinnedChats": "#798affff", "publicLinks": "#9377ffff",
+    "savedGifs": "#ac64f3ff", "favoriteStickers": "#c456aeff", "bio": "#cf579aff",
+    "captions": "#db5887ff", "folders": "#db496fff", "chatsInFolder": "#e95d44ff", "accounts": "#f2822aff"
+]
+func limitColor(key) = data.limitColors[key] ?? defaultLimitColors[key]
 
 func limitRow(title, info, free, premium, color) = [
     "title": title, "info": info, "free": str(free), "premium": str(premium), "color": color
 ]
 
-func limitRows() = data.limits == nil ? [] : [
-    limitRow(l10n("Premium.Boarding.Double.GroupsAndChannels"), l10n("Premium.Boarding.Double.GroupsAndChannels.Info", str(data.limits.channels)), data.free.channels, data.limits.channels, data.limitColors.channels),
-    limitRow(l10n("Premium.Boarding.Double.PinnedChats"), l10n("Premium.Boarding.Double.PinnedChats.Info", str(data.limits.pins)), data.free.pins, data.limits.pins, data.limitColors.pinnedChats),
-    limitRow(l10n("Premium.Boarding.Double.PublicLinks"), l10n("Premium.Boarding.Double.PublicLinks.Info", str(data.limits.publicLinks)), data.free.publicLinks, data.limits.publicLinks, data.limitColors.publicLinks),
-    limitRow(l10n("Premium.Boarding.Double.SavedGifs"), l10n("Premium.Boarding.Double.SavedGifs.Info", str(data.limits.savedGifs)), data.free.savedGifs, data.limits.savedGifs, data.limitColors.savedGifs),
-    limitRow(l10n("Premium.Boarding.Double.FavedStickers"), l10n("Premium.Boarding.Double.FavedStickers.Info", str(data.limits.favoriteStickers)), data.free.favoriteStickers, data.limits.favoriteStickers, data.limitColors.favoriteStickers),
-    limitRow(l10n("Premium.Boarding.Double.Bio"), l10n("Premium.Boarding.Double.Bio.Info"), data.free.bio, data.limits.bio, data.limitColors.bio),
-    limitRow(l10n("Premium.Boarding.Double.Captions"), l10n("Premium.Boarding.Double.Captions.Info"), data.free.captions, data.limits.captions, data.limitColors.captions),
-    limitRow(l10n("Premium.Boarding.Double.Folders"), l10n("Premium.Boarding.Double.Folders.Info", str(data.limits.folders)), data.free.folders, data.limits.folders, data.limitColors.folders),
-    limitRow(l10n("Premium.Boarding.Double.ChatsPerFolder"), l10n("Premium.Boarding.Double.ChatsPerFolder.Info", str(data.limits.chatsInFolder)), data.free.chatsInFolder, data.limits.chatsInFolder, data.limitColors.chatsInFolder),
-    limitRow(l10n("Premium.Boarding.Double.Accounts"), l10n("Premium.Boarding.Double.Accounts.Info", "4"), data.free.accounts, data.free.accounts + 1, data.limitColors.accounts)
-]
+func limitRows() {
+    let lim = resolvedLimits()
+    let free = resolvedFree()
+    return lim == nil || free == nil ? [] : [
+        limitRow(l10n("Premium.Boarding.Double.GroupsAndChannels"), l10n("Premium.Boarding.Double.GroupsAndChannels.Info", str(lim.channels)), free.channels, lim.channels, limitColor("channels")),
+        limitRow(l10n("Premium.Boarding.Double.PinnedChats"), l10n("Premium.Boarding.Double.PinnedChats.Info", str(lim.pins)), free.pins, lim.pins, limitColor("pinnedChats")),
+        limitRow(l10n("Premium.Boarding.Double.PublicLinks"), l10n("Premium.Boarding.Double.PublicLinks.Info", str(lim.publicLinks)), free.publicLinks, lim.publicLinks, limitColor("publicLinks")),
+        limitRow(l10n("Premium.Boarding.Double.SavedGifs"), l10n("Premium.Boarding.Double.SavedGifs.Info", str(lim.savedGifs)), free.savedGifs, lim.savedGifs, limitColor("savedGifs")),
+        limitRow(l10n("Premium.Boarding.Double.FavedStickers"), l10n("Premium.Boarding.Double.FavedStickers.Info", str(lim.favoriteStickers)), free.favoriteStickers, lim.favoriteStickers, limitColor("favoriteStickers")),
+        limitRow(l10n("Premium.Boarding.Double.Bio"), l10n("Premium.Boarding.Double.Bio.Info"), free.bio, lim.bio, limitColor("bio")),
+        limitRow(l10n("Premium.Boarding.Double.Captions"), l10n("Premium.Boarding.Double.Captions.Info"), free.captions, lim.captions, limitColor("captions")),
+        limitRow(l10n("Premium.Boarding.Double.Folders"), l10n("Premium.Boarding.Double.Folders.Info", str(lim.folders)), free.folders, lim.folders, limitColor("folders")),
+        limitRow(l10n("Premium.Boarding.Double.ChatsPerFolder"), l10n("Premium.Boarding.Double.ChatsPerFolder.Info", str(lim.chatsInFolder)), free.chatsInFolder, lim.chatsInFolder, limitColor("chatsInFolder")),
+        limitRow(l10n("Premium.Boarding.Double.Accounts"), l10n("Premium.Boarding.Double.Accounts.Info", "4"), free.accounts, free.accounts + 1, limitColor("accounts"))
+    ]
+}
 
 func extraRow(icon, title, info) = [
-    "title": title, "info": info, "icon": "premium-features:extra:" + icon
+    "title": title, "info": info, "icon": "theme:" + icon
 ]
 
 func storiesRows() = [
-    extraRow("priority", l10n("PremiumBoarding.Stories.PriorityOrder.Title"), l10n("PremiumBoarding.Stories.PriorityOrder.Info")),
-    extraRow("stealth", l10n("PremiumBoarding.Stories.StealthMode.Title"), l10n("PremiumBoarding.Stories.StealthMode.Info")),
-    extraRow("highQuality", l10n("PremiumBoarding.Stories.HighQuality.Title"), l10n("PremiumBoarding.Stories.HighQuality.Info")),
-    extraRow("permanentViews", l10n("PremiumBoarding.Stories.PermanentHistoryView.Title"), l10n("PremiumBoarding.Stories.PermanentHistoryView.Info")),
-    extraRow("expiratationDuration", l10n("PremiumBoarding.Stories.ExpirationDuration.Title"), l10n("PremiumBoarding.Stories.ExpirationDuration.Info")),
-    extraRow("saveToGallery", l10n("PremiumBoarding.Stories.SaveToGallery.Title"), l10n("PremiumBoarding.Stories.SaveToGallery.Info")),
-    extraRow("longerCaption", l10n("PremiumBoarding.Stories.LongerCaption.Title"), l10n("PremiumBoarding.Stories.LongerCaption.Info")),
-    extraRow("linksAndFormating", l10n("PremiumBoarding.Stories.LinkFormatting.Title"), l10n("PremiumBoarding.Stories.LinkFormatting.Info"))
+    extraRow("Icon_PremiumBoarding_PriorityOrder", l10n("PremiumBoarding.Stories.PriorityOrder.Title"), l10n("PremiumBoarding.Stories.PriorityOrder.Info")),
+    extraRow("Icon_PremiumBoarding_StealthMode", l10n("PremiumBoarding.Stories.StealthMode.Title"), l10n("PremiumBoarding.Stories.StealthMode.Info")),
+    extraRow("Icon_PremiumBoarding_HighQuality:#9A64EE", l10n("PremiumBoarding.Stories.HighQuality.Title"), l10n("PremiumBoarding.Stories.HighQuality.Info")),
+    extraRow("Icon_PremiumBoarding_PermanentViewsHistory", l10n("PremiumBoarding.Stories.PermanentHistoryView.Title"), l10n("PremiumBoarding.Stories.PermanentHistoryView.Info")),
+    extraRow("Icon_PremiumBoarding_ExpirationDurations", l10n("PremiumBoarding.Stories.ExpirationDuration.Title"), l10n("PremiumBoarding.Stories.ExpirationDuration.Info")),
+    extraRow("Icon_PremiumBoarding_SaveStoriesToGallery", l10n("PremiumBoarding.Stories.SaveToGallery.Title"), l10n("PremiumBoarding.Stories.SaveToGallery.Info")),
+    extraRow("Icon_PremiumBoarding_LongerCaptions", l10n("PremiumBoarding.Stories.LongerCaption.Title"), l10n("PremiumBoarding.Stories.LongerCaption.Info")),
+    extraRow("Icon_PremiumBoarding_LinksAndFormatting", l10n("PremiumBoarding.Stories.LinkFormatting.Title"), l10n("PremiumBoarding.Stories.LinkFormatting.Info"))
 ]
 
 func businessRows() = [
-    extraRow("business_location", l10n("PremiumBoarding.Business.Location"), l10n("PremiumBoarding.Business.Location.Info")),
-    extraRow("business_hours", l10n("PremiumBoarding.Business.OpeningHours"), l10n("PremiumBoarding.Business.OpeningHours.Info")),
-    extraRow("business_quick_replies", l10n("PremiumBoarding.Business.QuickReplies"), l10n("PremiumBoarding.Business.QuickReplies.Info")),
-    extraRow("business_greeting_messages", l10n("PremiumBoarding.Business.GreetingMessages"), l10n("PremiumBoarding.Business.GreetingMessages.Info")),
-    extraRow("business_away_messages", l10n("PremiumBoarding.Business.AwayMessages"), l10n("PremiumBoarding.Business.AwayMessages.Info")),
-    extraRow("business_intro", l10n("PremiumBoarding.Business.Intro"), l10n("PremiumBoarding.Business.Intro.Info")),
-    extraRow("business_links", l10n("PremiumBoarding.Business.Links"), l10n("PremiumBoarding.Business.Links.Info"))
+    extraRow("Icon_Premium_Business_Feature_Location", l10n("PremiumBoarding.Business.Location"), l10n("PremiumBoarding.Business.Location.Info")),
+    extraRow("Icon_Premium_Business_Feature_Hours", l10n("PremiumBoarding.Business.OpeningHours"), l10n("PremiumBoarding.Business.OpeningHours.Info")),
+    extraRow("Icon_Premium_Business_Feature_Reply", l10n("PremiumBoarding.Business.QuickReplies"), l10n("PremiumBoarding.Business.QuickReplies.Info")),
+    extraRow("Icon_Premium_Business_Feature_Greeting", l10n("PremiumBoarding.Business.GreetingMessages"), l10n("PremiumBoarding.Business.GreetingMessages.Info")),
+    extraRow("Icon_Premium_Business_Feature_Away", l10n("PremiumBoarding.Business.AwayMessages"), l10n("PremiumBoarding.Business.AwayMessages.Info")),
+    extraRow("Icon_Premium_Business_Feature_Intro:#676BFF", l10n("PremiumBoarding.Business.Intro"), l10n("PremiumBoarding.Business.Intro.Info")),
+    extraRow("Icon_Premium_Business_Feature_Links", l10n("PremiumBoarding.Business.Links"), l10n("PremiumBoarding.Business.Links.Info"))
 ]
 
-func extraRows(id) = data.limits == nil ? [] : id == "stories" ? storiesRows() : businessRows()
+func extraRows(id) = resolvedLimits() == nil ? [] : id == "stories" ? storiesRows() : businessRows()
+
+let helloWords = ["Вітаю", "你好", "Hello", "سلام", "Bonjour", "Guten tag", "שלום", "नमस्ते", "Ciao", "こんにちは", "Hei", "Olá", "Привет", "Zdravo", "Hola", "Привіт", "Salom", "Halo"]
+let helloPoints = [
+    [315, 83], [676, 18], [880, 130], [90, 214], [550, 150], [1130, 220], [220, 440],
+    [1080, 350], [85, 630], [1180, 550], [150, 810], [1010, 770], [40, 1000], [1130, 1000]
+]
+
+func helloActive() = slides[current()].decoration == "hello"
+
+func helloSpawn(phrase, position) {
+    helloSeed = helloSeed + 1
+    let seed = helloSeed * 8
+    let duration = 1.75 + random(seed) * 0.5
+    let item = ["key": helloSeed, "phrase": phrase, "position": position, "dx": random(seed + 1) * 60 - 30, "dy": random(seed + 2) * 10 - 5,
+        "opacity": 0.4 + random(seed + 3) * 0.2, "from": 0.4 + random(seed + 4) * 0.2, "to": 0.9 + random(seed + 5) * 0.3, "duration": duration]
+    helloPhrases = filter(helloPhrases, p => p != phrase)
+    helloPositions = filter(helloPositions, p => p != position)
+    helloShown = helloShown + [item]
+    after(duration) { emit("helloDone", item.key) }
+}
+
+on helloDone(key) {
+    let item = first(helloShown, h => h.key == key)
+    helloShown = filter(helloShown, h => h.key != key)
+    helloPhrases = helloPhrases + [item.phrase]
+    helloPositions = helloPositions + [item.position]
+    if helloActive() && count(helloPhrases) > 0 && count(helloPositions) > 0 {
+        let seed = helloSeed * 8 + 6
+        helloSpawn(helloPhrases[random(seed, count(helloPhrases))], helloPositions[random(seed + 1, count(helloPositions))])
+    }
+}
+
+on helloAppear(phrase, position) {
+    helloPending = helloPending - 1
+    helloSpawn(phrase, position)
+}
+
+func helloStart() {
+    let missing = 13 - count(helloShown) - helloPending
+    if missing > 0 {
+        helloSeed = helloSeed + 1
+        let phrases = slice(sortBy(helloPhrases, p => random(helloSeed * 1000 + p)), 0, missing)
+        let positions = slice(sortBy(helloPositions, p => random(helloSeed * 1000 + 500 + p)), 0, missing)
+        helloPhrases = filter(helloPhrases, p => !contains(phrases, p))
+        helloPositions = filter(helloPositions, p => !contains(positions, p))
+        helloPending = helloPending + missing
+        for i in range(missing) {
+            after(max(0.01, random(helloSeed * 100 + i) * 0.8)) {
+                emit("helloAppear", phrases[i], positions[i])
+            }
+        }
+    }
+}
 
 on next(id, p) {
     dir = "pushFromRight"
@@ -137,6 +228,26 @@ on carouselScroll(dx, dy, phase, momentum, precise) {
     }
 }
 
+on goBack() { try { await ui.request(["back"]) } catch _ {} }
+
+on acceptTap() {
+    if data.accept.kind == "ok" {
+        emit("goBack")
+    } else if data.accept != nil && acceptEnabled() && !accepting {
+        accepting = true
+        if data.accept.offer?.activateForFree != true { premium.logAccept() }
+        try {
+            await ui.request(["accept"])
+            accepting = false
+        } catch err {
+            if err != "cancelled" {
+                accepting = false
+                if err == "invoiceMissing" { ui.toast(l10n("Payments.Invoice.NotExists")) }
+            }
+        }
+    }
+}
+
 on page(id, i) {
     dir = i > current() ? "pushFromRight" : "pushFromLeft"
     page = i
@@ -154,113 +265,98 @@ on key(name) {
     }
 }
 
-component ListHeader(title, width, height) {
-    HStack(spacing: 0) {
-        Text(title).font(size: 15, weight: .medium).color(data.text).lineLimit(1)
-    }.justify(.center).pixelCenter("round").frame(width: width, height: 50).background(data.background).border(data.border, bottom: 1)
-        .accessibility(title, role: "text")
-    Rect().background(data.border).frame(width: width, height: 1).offset(y: height - 1)
+component ListHeader(title, width) {
+    PremiumFeaturesHeader(title: title, width: width)
 }
 
-component LimitLine(r, width) {
-    let half = width / 2
-    ZStack(alignment: .leading) {
-        HStack(spacing: 0) {
-            Rect().background(data.surface).frame(width: half, height: 30)
-            Rect().background(r.color).frame(width: width - half, height: 30)
-        }
-        HStack(spacing: 0) {
-            Text(l10n("Premium.Limit.Free")).font(size: 13, weight: .medium).color(data.text).lineLimit(1)
-            Spacer()
-            Text(r.free).font(size: 13, weight: .medium).color(data.text).lineLimit(1)
-        }.pixelCenter().padding(leading: 10, trailing: 12).frame(width: half, height: 30)
-        HStack(spacing: 0) {
-            Text(l10n("Premium.Limit.Premium")).font(size: 13, weight: .medium).color(.white).lineLimit(1)
-            Spacer()
-            Text(r.premium).font(size: 13, weight: .medium).color(.white).lineLimit(1)
-        }.pixelCenter().padding(h: 10).frame(width: width - half, height: 30).offset(x: half)
-    }.frame(width: width, height: 30).cornerRadius(4, curve: "circular").clip()
+component ListBottomFade(width, height) {
+    PremiumFeaturesBottomFade(width: width, height: height)
+}
+
+func limitInfoSpans(info) {
+    let runs = app.linkRuns(info)
+    return any(runs, run => run.link != nil) ? map(runs, run => ["text": run.text, "color": run.link != nil ? "link" : nil]) : nil
+}
+
+component LimitCard(r, width) {
+    let infoSpans = limitInfoSpans(r.info)
+    PremiumFeaturesLimitCard(r: r, width: width, infoSpans: infoSpans)
 }
 
 component LimitsList(width, height) {
     ZStack(alignment: .topLeading) {
-        ScrollView {
-            VStack(spacing: 0, alignment: .leading) {
-                Rect().frame(width: width, height: 15)
+        ScrollPage {
+            VStack(spacing: 10, alignment: .leading) {
+                Spacer().frame(width: width, height: 46)
                 for r in limitRows() key r.title {
-                    let infoSpans = premiumFeatures.limitInfoSpans(r.info)
-                    VStack(spacing: 0, alignment: .leading) {
-                        Text(r.title).font(size: 14, weight: .medium).color(data.text).frame(maxWidth: width - 50).margin(leading: 25)
-                        if infoSpans != nil {
-                            Text(spans: infoSpans).font(size: 13).color(data.gray).frame(maxWidth: width - 50).margin(leading: 25, top: 4)
-                        } else {
-                            Text(r.info).font(size: 13).color(data.gray).frame(maxWidth: width - 50).margin(leading: 25, top: 4)
-                        }
-                        HStack(spacing: 0) { LimitLine(r: r, width: width - 40) }.padding(leading: 20, top: 8)
-                    }.accessibility(r.title, value: r.info + ", " + l10n("Premium.Limit.Free") + " " + r.free + ", " + l10n("Premium.Limit.Premium") + " " + r.premium)
-                    Rect().frame(width: width, height: 15)
+                    LimitCard(r: r, width: width)
                 }
+                Spacer().frame(width: width, height: 14)
             }
-        }.background(data.background).frame(width: width, height: height - 50).offset(y: 50).id("limits")
-        ListHeader(title: l10n("Premium.Boarding.Double.Title"), width: width, height: height)
+        }.frame(width: width, height: height).id("limits")
+        ListHeader(title: l10n("Premium.Boarding.Double.Title"), width: width)
+        ListBottomFade(width: width, height: height)
     }.frame(width: width, height: height)
 }
 
 component ExtraList(s, width, height) {
+    let rows = extraRows(s.id)
+    PremiumFeaturesExtraList(s: s, width: width, height: height, rows: rows, featureTitle: featureTitle(s.id))
+}
+
+component HelloPhrases(width, height) {
     ZStack(alignment: .topLeading) {
-        ScrollView {
-            VStack(spacing: 0, alignment: .leading) {
-                Rect().frame(width: width, height: 15)
-                for r in extraRows(s.id) key r.title {
-                    HStack(spacing: 10, alignment: .top) {
-                        Image(r.icon).frame(width: 24, height: 24).accessibility(role: "none")
-                        VStack(spacing: 4, alignment: .leading) {
-                            Text(r.title).font(size: 14, weight: .medium).color(data.text).frame(maxWidth: width - 100)
-                            Text(r.info).font(size: 13).color(data.gray).frame(maxWidth: width - 100)
-                        }
-                    }.padding(leading: 20, bottom: 8).accessibility(r.title, value: r.info)
-                    Rect().frame(width: width, height: 15)
-                }
-            }
-        }.background(data.background).frame(width: width, height: height - 50).offset(y: 50).id("extra")
-        ListHeader(title: featureTitle(s.id), width: width, height: height)
-    }.frame(width: width, height: height)
+        for h in slice(helloShown, 0, 14) key h.key {
+            let point = helloPoints[h.position]
+            PremiumHelloPhrase(text: helloWords[h.phrase], opacity: h.opacity, from: h.from, to: h.to, duration: h.duration)
+                .offset(x: (width - height) / 2 + point[0] / 1180 * height + h.dx, y: point[1] / 1180 * height + h.dy).id("hello-\(h.key)")
+        }
+    }.frame(width: width, height: height).onAppear { helloStart() }.id("hello")
+}
+
+let phoneImage = "theme:Icon_Premium_Iphone"
+
+func phoneSize() {
+    let size = imageSize(phoneImage)
+    return size == nil ? data.phone : ["width": size[0], "height": size[1]]
 }
 
 component DemoSlide(s, width, height) {
-    let phone = data.phone
-    let y = phone == nil ? nil : (s.position == "bottom" ? height - phone.height - 20 : 20)
+    let clock = s.decoration == "fasterStars"
+    let hello = s.decoration == "hello"
     ZStack(alignment: .topLeading) {
-        Media(source(s)).frame(width: width, height: height).accessibility(role: "none")
-        Image("premium-features:phone").frame(width: phone.width, height: phone.height).offset(x: phone.x, y: y).aboveNatives().accessibility(role: "none")
+        if hello {
+            HelloPhrases(width: width, height: height)
+        }
+        PremiumPhoneDemo(width: width, height: height, phone: phoneSize(), outline: phoneImage,
+            video: "premiumVideo:" + s.id, decoration: hello ? "" : "premiumScene:" + s.decoration,
+            position: s.position, effect: clock ? effect : nil, clock: clock)
     }.frame(width: width, height: height).clip()
 }
 
+func selectedSticker(p, items) = items > 0 ? round(p * items) % items : 0
+
 component StickersCarousel(width, height) {
-    ZStack(alignment: .topLeading) {
-        Media("premiumFeatures:carousel").frame(width: width, height: height).value(position).accessibility(l10n("VoiceOver.Common.Sticker"), role: "image")
-        Media("premiumFeatures:carouselEffects").frame(width: width, height: height).value(position).accessibility(role: "none")
-    }.frame(width: width, height: height).onScroll { emit("carouselScroll", dx, dy, phase, momentum, precise) }
+    let items = min(15, stickerCount)
+    PremiumStickerCarousel(width: width, height: height, items: items, position: position,
+        selected: selectedSticker(position, items), label: l10n("VoiceOver.Common.Sticker"))
+        .onScroll { emit("carouselScroll", dx, dy, phase, momentum, precise) }
 }
+
+func acceptEnabled() = data.accept.offer == nil ? (data.accept.enabled ?? true) :
+    data.accept.offer.canPay || data.accept.offer.activateForFree
 
 component AcceptButton() {
     let offer = data.accept.offer
     let title = offer == nil ? (data.accept.title ?? l10n("Modal.OK")) : perks.paymentTitle(offer, offer.activateForFree, offer.canPay, offer.renewal)
-    let enabled = offer == nil ? (data.accept.enabled ?? true) : offer.canPay || offer.activateForFree
-    let shimmer = data.accept.kind != "ok"
-    let height = acceptHeight()
-    Button {
-        ZStack {
-            Text(title).font(size: 13, weight: .medium).color("white").lineLimit(1)
-            if shimmer {
-                Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
-                    .keyframes(x: [-((data.width - 40) / 2 + 160), (data.width - 40) / 2 + 160, (data.width - 40) / 2 + 160], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
-            }
-        }.frame(width: data.width - 40, height: height).pixelCenter()
-    }.frame(width: data.width - 40, height: height).gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, shimmer ? 1 : 0], end: [1, 0])
-        .cornerRadius(20).clip().pressScale(1.03).pressOpacity(1).opacity(enabled ? 1 : 0.7)
+    let enabled = acceptEnabled()
+    PremiumButton(width: data.width - 40, height: acceptHeight(), sweep: (data.width - 40) / 2 + 160, shimmer: data.accept.kind != "ok") {
+        ButtonLoading(loading: accepting, color: "white") {
+            Label(text: title, role: .textMedium, tone: .onColor).lineLimit(1)
+        }
+    }.opacity(enabled ? 1 : 0.7)
         .disabled(!enabled).accessibility(title, role: "button").id("accept")
-        .onTap { premiumFeatures.accept() }
+        .onTap { emit("acceptTap") }
 }
 
 component FeatureSlide(s, width, height, text) {
@@ -274,26 +370,29 @@ component FeatureSlide(s, width, height, text) {
         } else {
             StickersCarousel(width: width, height: height - 174)
         }
-        VStack(spacing: 10, alignment: .center) {
-            Text(featureTitle(s.id)).font(size: 15, weight: "medium").color(text).textAlign(.center).frame(maxWidth: width - 40)
-            Text(featureInfo(s.id)).font(size: 13).color(text).textAlign(.center).frame(maxWidth: width - 40)
+        VStack(spacing: 5, alignment: .center) {
+            TintedLabel(text: featureTitle(s.id), font: 16, ink: text, weight: "semibold").textAlign(.center).frame(maxWidth: width - pageInset * 2)
+            Label(text: featureInfo(s.id), role: .secondary).textAlign(.center).frame(maxWidth: width - pageInset * 2 - 8)
             Spacer()
-        }.padding(top: 20).frame(width: width, height: 114)
-    }.frame(width: width, height: height - 60)
+        }.padding(top: 18).frame(width: width, height: 108)
+    }.frame(width: width, height: height - 66)
 }
 
 ZStack(alignment: .topLeading) {
+    let active = current()
+    let activeSlide = slides[active]
+    let isListSlide = activeSlide.kind == "extra" || activeSlide.kind == "double"
     VStack(spacing: 0) {
-        Rect().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0]).frame(width: data.width, height: data.height - 174)
-        Rect().background(acceptHeight() > 0 ? data.background : "clear").frame(width: data.width, height: 174)
+        PremiumFeaturesBackdrop(data: data)
+        ColorFill(color: acceptHeight() > 0 ? "background" : "clear") {}.frame(width: data.width, height: 174)
     }
-    Slideshow(page: current(), count: total(), dir: dir, width: data.width, height: data.height - 60, on: "#976FFF", off: data.dots, id: "slides") {
-        for s, i in slides() key s.id {
-            if current() == i { FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id) }
+    Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides", tapTop: isListSlide ? data.height - 174 : 0) {
+        for s in [activeSlide] key s.id {
+            FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)
         }
     }
-    ImageButton(image: listSlide() ? "premium-features:back:gray" : "premium-features:back:white", width: 28, height: 34, scale: 1.03, animated: false).aboveNatives().onTap { premiumFeatures.back() }.accessibility(l10n("VoiceOver.Common.Back"), role: "button").margin(leading: 10, top: 10)
+    SheetIconButton(image: "icon.navigationBack", hardImage: true).flipsForRightToLeft().aboveNatives().onTap { emit("goBack") }.accessibility(l10n("VoiceOver.Common.Back"), role: "button").margin(leading: 10, top: 7).id("back")
     if acceptHeight() > 0 {
-        AcceptButton().margin(leading: 20, top: data.height - acceptHeight() - 10)
+        AcceptButton().margin(leading: pageInset, top: data.height - acceptHeight() - pageInset)
     }
 }.frame(width: data.width, height: data.height)

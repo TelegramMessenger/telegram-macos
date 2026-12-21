@@ -1,29 +1,7 @@
 import Foundation
-import LoomNative
 import MetalKit
 import Accelerate
 import MetalEngine
-
-
-extension sizable {
-    static func size() -> Int {
-        return MemoryLayout<Self>.size
-    }
-    static func stride() -> Int {
-        return MemoryLayout<Self>.stride
-    }
-    static func size(_ count: Int) -> Int {
-        return MemoryLayout<Self>.size * count
-    }
-    static func stride(_ count: Int) -> Int {
-        return MemoryLayout<Self>.stride * count
-    }
-}
-
-protocol sizable {
-    static func size(_ count: Int) -> Int
-    static func stride(_ count: Int) -> Int
-}
 
 private var metalLibraryValue: MTLLibrary?
 func metalLibrary(device: MTLDevice) -> MTLLibrary? {
@@ -89,7 +67,6 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     final class BlurState: ComputeState {
         let computePipelineStateBGRADownscale: MTLComputePipelineState
         let computePipelineStateBiPlanarDownscale: MTLComputePipelineState
-        let computePipelineStateTriPlanarDownscale: MTLComputePipelineState
         let computePipelineStateHorizontal: MTLComputePipelineState
         let computePipelineStateVertical: MTLComputePipelineState
         
@@ -99,14 +76,12 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
             }
             guard let computePipelineStateBGRADownscale = makeComputePipelineState(device: device, library: library, name: "videoBGRADownscale"),
                   let computePipelineStateBiPlanarDownscale = makeComputePipelineState(device: device, library: library, name: "videoBiPlanarDownscale"),
-                  let computePipelineStateTriPlanarDownscale = makeComputePipelineState(device: device, library: library, name: "videoTriPlanarDownscale"),
                   let computePipelineStateHorizontal = makeComputePipelineState(device: device, library: library, name: "gaussianBlurHorizontal"),
                   let computePipelineStateVertical = makeComputePipelineState(device: device, library: library, name: "gaussianBlurVertical") else {
                 return nil
             }
             self.computePipelineStateBGRADownscale = computePipelineStateBGRADownscale
             self.computePipelineStateBiPlanarDownscale = computePipelineStateBiPlanarDownscale
-            self.computePipelineStateTriPlanarDownscale = computePipelineStateTriPlanarDownscale
             self.computePipelineStateHorizontal = computePipelineStateHorizontal
             self.computePipelineStateVertical = computePipelineStateVertical
         }
@@ -128,17 +103,6 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         
         required init?(device: MTLDevice) {
             guard let pipelineState = makeVideoRenderPipelineState(device: device, fragmentFunctionName: "videoBiPlanarFragment") else {
-                return nil
-            }
-            self.pipelineState = pipelineState
-        }
-    }
-    
-    final class TriPlanarRenderState: RenderToLayerState {
-        let pipelineState: MTLRenderPipelineState
-        
-        required init?(device: MTLDevice) {
-            guard let pipelineState = makeVideoRenderPipelineState(device: device, fragmentFunctionName: "videoTriPlanarFragment") else {
                 return nil
             }
             self.pipelineState = pipelineState
@@ -208,14 +172,6 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
                 encoder.setFragmentTexture(biPlanar.uv, index: 1)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
             })
-        case let .triPlanar(triPlanar):
-            context.renderToLayer(spec: renderSpec, state: TriPlanarRenderState.self, layer: self, commands: { encoder, placement in
-                encodeVideoGeometry(encoder: encoder, placement: placement, spec: renderSpec, video: videoTextures)
-                encoder.setFragmentTexture(triPlanar.y, index: 0)
-                encoder.setFragmentTexture(triPlanar.u, index: 1)
-                encoder.setFragmentTexture(triPlanar.v, index: 2)
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
-            })
         case let .bgra(bgra):
             context.renderToLayer(spec: renderSpec, state: BGRARenderState.self, layer: self, commands: { encoder, placement in
                 encodeVideoGeometry(encoder: encoder, placement: placement, spec: renderSpec, video: videoTextures)
@@ -264,12 +220,6 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
                 computeEncoder.setTexture(biPlanar.y, index: 0)
                 computeEncoder.setTexture(biPlanar.uv, index: 1)
                 computeEncoder.setTexture(downscaledTexture, index: 2)
-            case let .triPlanar(triPlanar):
-                computeEncoder.setComputePipelineState(blurState.computePipelineStateTriPlanarDownscale)
-                computeEncoder.setTexture(triPlanar.y, index: 0)
-                computeEncoder.setTexture(triPlanar.u, index: 1)
-                computeEncoder.setTexture(triPlanar.v, index: 2)
-                computeEncoder.setTexture(downscaledTexture, index: 3)
             }
             computeEncoder.dispatchThreadgroups(threadgroupCount, threadsPerThreadgroup: threadgroupSize)
             

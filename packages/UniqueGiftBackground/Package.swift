@@ -6,7 +6,6 @@ let deps: [(String, String)] = [
     ("UniqueGiftRenderer", "../UniqueGiftRenderer"),
     ("SharedCore", "../SharedCore"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
 ]
 

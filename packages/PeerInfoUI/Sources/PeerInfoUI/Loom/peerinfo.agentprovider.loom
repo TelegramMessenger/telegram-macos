@@ -4,14 +4,17 @@ meta closeButton = true
 meta width = 380
 meta height = 400
 
-import agentProvider
+import "./peer.info.agent-icon.loom"
+import agents
 import ui
 
+state agentIcons = [:]
 state botName = ""
 state reload = 0
-state catalog = ["status": "loading", "items": []] from agentProvider.providers(reload)
+state catalog = ["status": "loading", "items": []] from agents.providers(reload)
 state finished = false
 
+func providerIcon(provider) = provider.icon ?? "agentProvider:\(provider.iconEmojiId ?? ""):\(provider.name)"
 func providerFor(id) = find(catalog.items, provider => id == "provider.\(provider.id)")
 
 on open(id) {
@@ -22,7 +25,7 @@ on open(id) {
         } else if catalog.status == "ready" {
             let provider = providerFor(id)
             if provider != nil {
-                let keyPageProvider = [...provider, "keyUrl": provider.keyUrl ?? ""]
+                let keyPageProvider = [...provider, "icon": providerIcon(provider), "keyUrl": provider.keyUrl ?? ""]
                 ui.push("peerinfo.agentprovider.key", ["provider": keyPageProvider], "connected")
             }
         }
@@ -32,8 +35,7 @@ on open(id) {
 on connected(name) {
     if !finished {
         finished = true
-        agentProvider.connected(l10n("Agent.ProviderController.Connected", name), l10n("Agent.ProviderController.Ready", botName), l10n("Agent.ProviderController.Start"))
-        ui.done()
+        ui.done(["title": l10n("Agent.ProviderController.Connected", name), "text": l10n("Agent.ProviderController.Ready", botName), "button": l10n("Agent.ProviderController.Start")])
     }
 }
 
@@ -45,34 +47,27 @@ on close() {
 }
 
 component ProviderLabel(provider) {
-    Image(provider.icon).frame(width: 30, height: 30).padding(trailing: 10).accessibility(role: "none")
+    AgentIcon(image: providerIcon(provider), name: provider.name, side: 30, ready: agentIcons[providerIcon(provider)]).padding(trailing: 10)
     RowTitleDesc(title: provider.name, desc: provider.vendor, descColor: "secondary")
     Spacer()
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Header(text: l10n("Agent.ProviderController.ProviderHeader"))
-    if catalog.status == "loading" {
-        Card {
-            Row(id: "loading", enabled: false) {
-                RowTitle(text: l10n("Agent.ProviderController.LoadingProviders"), enabled: false)
-                Spacer()
-                RowLoading()
-            }
-        }
-    } else if catalog.status == "failed" {
-        Card { ActionRow(title: l10n("Agent.ProviderController.LoadFailed"), id: "retry") }
-    } else if count(catalog.items) > 0 {
-        Card {
-            for provider, index in catalog.items key provider.id {
-                if index > 0 { RowSeparator(inset: 40) }
-                Row(id: "provider.\(provider.id)", height: 48) {
-                    ProviderLabel(provider: provider)
-                    RowNext()
+FormPage(sections: [["id": "providers", "header": l10n("Agent.ProviderController.ProviderHeader"), "footer": l10n("Agent.ProviderController.SelectProvider")]]) {
+    slot section(s) {
+        if catalog.status == "loading" {
+            PageRows(rows: [["kind": "action", "id": "loading", "title": l10n("Agent.ProviderController.LoadingProviders"), "enabled": false, "loading": true]])
+        } else if catalog.status == "failed" {
+            PageRows(rows: [["kind": "action", "id": "retry", "title": l10n("Agent.ProviderController.LoadFailed")]])
+        } else if count(catalog.items) > 0 {
+            Card {
+                for provider, index in catalog.items key provider.id {
+                    if index > 0 { RowSeparator(inset: 40) }
+                    Row(id: "provider.\(provider.id)", height: 48) {
+                        ProviderLabel(provider: provider)
+                        RowNext()
+                    }
                 }
             }
         }
     }
-    Footer(text: l10n("Agent.ProviderController.SelectProvider"))
 }

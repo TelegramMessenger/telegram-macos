@@ -2,6 +2,7 @@ import Foundation
 
 struct ComposerMarkdownMatch {
     let range: NSRange
+    let delimitedRange: NSRange
     let groups: [NSRange]
 
     func range(at index: Int) -> NSRange {
@@ -11,6 +12,17 @@ struct ComposerMarkdownMatch {
 
 struct ComposerMarkdownScanner {
     private static let backtick: UInt16 = 0x60
+
+    static func mayContainMarkup(_ text: String) -> Bool {
+        text.utf8.contains { byte in
+            switch byte {
+            case UInt8(ascii: "`"), UInt8(ascii: "*"), UInt8(ascii: "_"), UInt8(ascii: "~"), UInt8(ascii: "|"):
+                return true
+            default:
+                return false
+            }
+        }
+    }
 
     private enum Delimiter: Int, CaseIterable {
         case code, bold, italic, strike, spoiler
@@ -161,7 +173,8 @@ struct ComposerMarkdownScanner {
             }
             let closing = NSRange(location: closingIndex, length: count)
             let groups = [lead, NSRange(location: opening, length: count), NSRange(location: body, length: closingIndex - body), closing, trailing, Self.missing, Self.missing, Self.missing, Self.missing]
-            return ComposerMarkdownMatch(range: NSRange(location: lead.location, length: NSMaxRange(trailing) - lead.location), groups: groups)
+            return ComposerMarkdownMatch(range: NSRange(location: lead.location, length: NSMaxRange(trailing) - lead.location),
+                                         delimitedRange: NSRange(location: opening, length: NSMaxRange(closing) - opening), groups: groups)
         }
         return nil
     }
@@ -174,7 +187,8 @@ struct ComposerMarkdownScanner {
             return nil
         }
         let groups = [Self.missing, Self.missing, Self.missing, Self.missing, Self.missing, lead, NSRange(location: opening, length: width), NSRange(location: body, length: closingIndex - body), trailing]
-        return ComposerMarkdownMatch(range: NSRange(location: lead.location, length: NSMaxRange(trailing) - lead.location), groups: groups)
+        return ComposerMarkdownMatch(range: NSRange(location: lead.location, length: NSMaxRange(trailing) - lead.location),
+                                     delimitedRange: NSRange(location: opening, length: closingIndex + width - opening), groups: groups)
     }
 
     func firstMatch(anchorStart: Int, from start: Int) -> ComposerMarkdownMatch? {

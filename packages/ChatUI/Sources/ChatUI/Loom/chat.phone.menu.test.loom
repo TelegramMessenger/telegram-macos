@@ -1,0 +1,19 @@
+test "a phone number on Telegram offers copy, then the peer" {
+    handle("menu", args: [["peer": ["title": "Alice Smith", "image": "peer:7"]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Copy to Clipboard", "id": "copy", "icon": "menu_copy"],
+        ["separator": true],
+        ["title": "Alice Smith", "id": "peer", "image": "peer:7"],
+    ]], count: 1)
+    handle("picked", args: ["peer"])
+    expectEvent("pick", args: ["peer"], count: 1)
+}
+
+test "a phone number not on Telegram greys out the last row" {
+    handle("menu", args: [["peer": nil]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Copy to Clipboard", "id": "copy", "icon": "menu_copy"],
+        ["separator": true],
+        ["title": "This number is not on Telegram", "enabled": false],
+    ]], count: 1)
+}

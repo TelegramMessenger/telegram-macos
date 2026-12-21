@@ -1,0 +1,3 @@
+component WalletButtonSpinner() {
+    Spinner().color(.accentText).frame(width: 20, height: 20).accessibility(role: "none")
+}

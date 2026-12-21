@@ -1,0 +1,15 @@
+component GifPanelTab(item, selected) {
+    let icon = item.id == "recent" || item.id == "trending"
+    ZStack(alignment: .topLeading) {
+        Rect().fill(color(.accent, opacity: 0.16)).frame(width: 30, height: 30)
+            .cornerRadius(8).margin(leading: 3, top: 3).opacity(selected ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+        if icon {
+            Picture(name: item.image).frame(width: 24, height: 24).margin(leading: 6, top: 6)
+        } else {
+            Media(item.media + ":inline").frame(width: 24, height: 24).cornerRadius(4).clip().margin(leading: 6, top: 6)
+        }
+    }.frame(width: 36, height: 36).cornerRadius(8).hoverColor("chatListHover").ripple("track").id("tab." + item.id)
+        .accessibility(item.label != "" ? item.label : l10n("VoiceOver.Common.GIFs"), role: "button")
+        .pressOpacity(1)
+        .onTap { emit("selectTab", item.id) }
+}

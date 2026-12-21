@@ -1,0 +1,140 @@
+{
+  "width": 380,
+  "height": 500,
+  "state": {
+    "data": {
+      "folderId": 1,
+      "peerId": 1,
+      "list": {
+        "isCached": false,
+        "isLoading": false,
+        "peerId": 1
+      },
+      "album": {
+        "isCached": false,
+        "hasMore": false,
+        "isLoading": false,
+        "peerId": 1
+      },
+      "items": [
+        {
+          "id": "s1",
+          "hasThumbnail": true,
+          "duration": 12,
+          "streamable": false,
+          "seenCount": 40,
+          "live": false,
+          "timestamp": 1765000000,
+          "selectable": true
+        },
+        {
+          "id": "s2",
+          "hasThumbnail": true,
+          "duration": 70,
+          "streamable": true,
+          "seenCount": null,
+          "live": false,
+          "timestamp": 1765000000,
+          "selectable": true
+        },
+        {
+          "id": "s3",
+          "hasThumbnail": false,
+          "duration": null,
+          "streamable": false,
+          "seenCount": null,
+          "live": false,
+          "timestamp": 1765000000,
+          "selectable": true
+        },
+        {
+          "id": "s4",
+          "hasThumbnail": true,
+          "duration": null,
+          "streamable": false,
+          "seenCount": 3,
+          "live": true,
+          "timestamp": 1765000000,
+          "selectable": true
+        }
+      ],
+      "albumIds": [
+        "s2"
+      ],
+      "albumTotal": 1
+    },
+    "source": "fixture",
+    "albumLimit": 1000,
+    "backingScale": 2
+  },
+  "scenarios": {
+    "default": {},
+    "smooth": {
+      "state": {
+        "data": {
+          "folderId": 1,
+          "peerId": 1,
+          "list": {
+            "isCached": false,
+            "isLoading": false,
+            "peerId": 1
+          },
+          "album": {
+            "isCached": false,
+            "hasMore": false,
+            "isLoading": false,
+            "peerId": 1
+          },
+          "items": [
+            {
+              "id": "s1",
+              "hasThumbnail": true,
+              "duration": 12,
+              "streamable": false,
+              "seenCount": 40,
+              "live": false,
+              "timestamp": 1765000000,
+              "selectable": true
+            },
+            {
+              "id": "s2",
+              "hasThumbnail": true,
+              "duration": 70,
+              "streamable": true,
+              "seenCount": null,
+              "live": false,
+              "timestamp": 1765000000,
+              "selectable": true
+            },
+            {
+              "id": "s3",
+              "hasThumbnail": false,
+              "duration": null,
+              "streamable": false,
+              "seenCount": null,
+              "live": false,
+              "timestamp": 1765000000,
+              "selectable": true
+            },
+            {
+              "id": "s4",
+              "hasThumbnail": true,
+              "duration": null,
+              "streamable": false,
+              "seenCount": 3,
+              "live": true,
+              "timestamp": 1765000000,
+              "selectable": true
+            }
+          ],
+          "albumIds": [
+            "s2"
+          ],
+          "albumTotal": 1
+        },
+        "albumLimit": 1000,
+        "backingScale": 1
+      }
+    }
+  }
+}

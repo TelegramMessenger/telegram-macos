@@ -4,63 +4,120 @@ meta header = true
 meta headerContentInset = 56
 meta width = 280
 meta button = "Gift.MoveToWallet.Move"
+meta buttonState = "button"
+meta closable = "closable"
 meta cancelButton = "Modal.Cancel"
 meta buttonLayout = "glass"
 meta buttonHeight = 80
 meta returnKey = "primary"
 meta modalBackground = "background"
+meta modalBackgroundState = "sheetFill"
+meta borderState = "monochrome"
 meta analytics = "app.alert"
 meta widthState = "width"
+meta modalWidthState = "modalWidth"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+import app
 import ui
-import walletGiftDeposit
+import "./wallet.sheet.loom"
+import account
+import gifts
+import "./wallet.gram-format.loom"
+import "./wallet.gift-deposit-width.loom"
+import "./wallet.error.text.loom"
 
+state appearance = ["dark": false, "monochrome": false] from app.theme()
+state monochrome = false
+state sheetFill = "background"
 state width = 280
-state profileName = ""
-state phone = ""
-state avatar = ""
-state feeAmount = "" from walletGiftDeposit.fee()
+state modalWidth = 280
+state me = nil from account.me()
+state feeEstimate = nil from gifts.depositFee()
+state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
+state moving = false
+state closable = true
+state button = ["loading": false]
 
-on primary() { ui.done(true) }
+func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
+func depositProfileName(name) = name == "" ? l10n("AccountSettings.MyProfile") : name
+func depositPhone(number) = number == "" ? "" : "+" + number
+
+func updateSheet() {
+    monochrome = appearance.monochrome
+    sheetFill = sheetBackground(appearance.monochrome, appearance.dark)
+}
+on change(name) { if name == "appearance" { updateSheet() } }
+on appear() {
+    modalWidth = giftDepositModalWidth()
+    updateSheet()
+}
+
+on primary() {
+    if !moving {
+        moving = true
+        closable = false
+        button = ["loading": true]
+        gifts.prepareDeposit()
+    }
+}
+
+on moved(ok, failure) {
+    if ok {
+        ui.done(true)
+    } else {
+        moving = false
+        closable = true
+        button = ["loading": false]
+        if failure != nil { emit("failed", failure) }
+    }
+}
+
+func failureSpec(failure) = [
+    "title": failure.kind == "deposit" ? "Telegram" : walletErrorMessage(failure)?.title ?? l10n("Wallet.SendController.TransferFailedTitle"),
+    "text": failure.kind == "deposit" ? l10n("UnknownError") : walletErrorMessage(failure)?.text ?? l10n("Wallet.SendController.SendFailedInfo"),
+    "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"
+]
+
+on failed(failure) { let answer = await ui.ask(failureSpec(failure)) }
+
+on cancel() {
+    if !moving { ui.done(false) }
+}
+
+func depositFee(nanograms) {
+    let amount = nanograms == nil ? "" : gramAmount(nanograms, locale.decimalSeparator, locale.groupingSeparator, 5)
+    return amount == "" ? "" : l10n("Wallet.SendController.NetworkFee") + " " + l10n(amount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", amount)
+}
 
 ScrollView {
     VStack(spacing: 0, alignment: .top) {
         Spacer().frame(height: 1)
+        let profileName = depositProfileName(me.title ?? "")
+        let phone = depositPhone(me.phone ?? "")
         let intro = l10n("Gift.MoveToGifts.Text")
         let location = l10n("Gift.MoveToWallet.Location")
         let profile = l10n("AccountSettings.MyProfile")
         let gifts = l10n("PeerMedia.Gifts")
         let contact = profileName + (phone == "" ? "" : ", " + phone)
         let path = profile + " › " + gifts
-        let fee = feeAmount == "" ? "" : l10n("Wallet.SendController.NetworkFee") + " " + l10n(feeAmount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", feeAmount)
+        let fee = depositFee(feeEstimate)
         let feeLabel = fee == "" ? "" : ", " + fee
 
         VStack(spacing: 0, alignment: .center) {
-            Text(intro)
-                .font(size: 13).color(.text).textAlign(.center).fillWidth().id("intro")
+            Label(text: intro, role: .text).textAlign(.center).fillWidth().id("intro")
             Spacer().frame(height: 14)
-            HStack(spacing: 12, alignment: .center) {
-                Image(avatar).frame(width: 40, height: 40).accessibility(role: "none").id("avatar")
-                VStack(spacing: 2, alignment: .leading) {
-                    Text(profileName).font(size: 14, weight: "medium").color(.text).lineLimit(1).id("name")
-                    if phone != "" {
-                        Text(phone).font(size: 13).color(.secondary).lineLimit(1).id("phone")
-                    }
-                }.fillWidth()
-            }.pixelCenter().padding(leading: 12, trailing: 8).frame(height: 64).fillWidth()
-                .background(.giftDepositProfile).cornerRadius(14).id("profile")
-            Text(location)
-                .font(size: 13).color(.text).textAlign(.center).fillWidth().padding(top: 16).id("location")
+            GiftDepositRecipient(avatar: avatarLetters(me.avatar ?? "", 16), profileName: profileName, phone: phone)
+            Label(text: location, role: .text).textAlign(.center).fillWidth().padding(top: 16).id("location")
             Spacer().frame(height: 8)
             HStack(spacing: 4, alignment: .top) {
-                Image("walletGiftDeposit:Wallet_PathUser").frame(width: 14, height: 14).offset(y: 1).accessibility(role: "none")
-                Text(profile).font(size: 12).color(.giftDepositPath)
+                Picture(name: "theme:Wallet_PathUser:text:0.5").frame(width: 14, height: 14).offset(y: 1).accessibility(role: "none")
+                TintedLabel(text: profile, font: 12, ink: "text@0.5")
                     .lineLimit(1).frame(maxWidth: max(1, width / 2 - 50))
-                Text("›").font(size: 14).color(.giftDepositPath).offset(y: -1).accessibility(role: "none")
-                Image("walletGiftDeposit:Wallet_PathGift").frame(width: 14, height: 14).offset(y: 1).accessibility(role: "none")
-                Text(gifts).font(size: 12).color(.giftDepositPath)
+                TintedLabel(text: "›", font: 14, ink: "text@0.5").offset(y: -1).accessibility(role: "none")
+                Picture(name: "theme:Wallet_PathGift:text:0.5").frame(width: 14, height: 14).offset(y: 1).accessibility(role: "none")
+                TintedLabel(text: gifts, font: 12, ink: "text@0.5")
                     .lineLimit(1).frame(maxWidth: max(1, width / 2 - 50))
             }.frame(height: 16).id("path")
             if fee == "" {
@@ -68,7 +125,7 @@ ScrollView {
             } else {
                 Spacer().frame(height: 12)
                 VStack(spacing: 0, alignment: .top) {
-                    Text(fee).font(size: 12).color(.secondary).textAlign(.center).lineLimit(1).fillWidth()
+                    Label(text: fee, role: .note, tone: .secondary).textAlign(.center).lineLimit(1).fillWidth()
                         .transition("fade").animation(duration: 0.2, curve: "easeOut").id("fee")
                 }.frame(height: 16).fillWidth()
             }

@@ -1,0 +1,92 @@
+test "Gradient and pattern previews share the foreground frame" {
+    set(data: ["ready": false, "names": [], "emojis": [:], "stickers": [:], "patterns": [], "gradients": [["id": "g1", "colors": [16711680, 255]], ["id": "g2", "colors": [255, 65280]]]])
+    expect(element("preview.gradient.g1").frame.width == 150)
+    expect(element("preview").frame.height == 150)
+    handle("pickColor", args: ["g2"])
+    advance(250)
+    expect(!element("preview.gradient.g1").exists)
+    expect(element("preview.gradient.g2").frame.height == 150)
+    handle("pickColor", args: ["p1-sample-d"])
+    advance(250)
+    expect(!element("preview.gradient.g2").exists)
+    expect(element("preview.pattern").frame.x == element("preview").frame.x)
+    expect(element("preview.pattern").frame.y == element("preview").frame.y)
+    expect(element("preview.pattern").frame.width == 150)
+    expect(element("preview.pattern").frame.height == 150)
+    handle("pickColor", args: ["p1-sample-n"])
+    expect(element("preview.pattern").exists)
+    handle("pickColor", args: ["g1"])
+    advance(250)
+    expect(!element("preview.pattern").exists)
+    expect(element("preview").frame.width == 150)
+}
+
+test "Switching avatar modes keeps the preview and Escape dismisses the premium overlay" {
+    tap("item.e")
+    expect(element("emojis").exists)
+    tap("item.s")
+    expect(element("stickers").exists)
+    handle("picker", args: [["event": "premium", "file": "p", "preview": ["width": 540, "dark": false, "sticker": "avatarConstructor:preview"]]])
+    advance(250)
+    expect(element("unlockPremium").exists)
+    key("escape")
+    advance(250)
+    expect(!element("premium").exists)
+    expect(element("previewTitle").exists)
+    expect(element("preview").frame.width == 150)
+}
+
+test "Preview scale rounds down without changing export zoom or monogram" {
+    set(item: "m", seeded: true, monogram: "AB")
+    handle("setZoom", args: [0])
+    expect(previewScale() == 0.5)
+    handle("setZoom", args: [1])
+    expect(previewScale() == 1)
+    handle("setZoom", args: [0.557])
+    expect(previewScale() == 0.77)
+    expect(currentText() == "AB")
+    expect(currentFile() == nil)
+    expect(element("preview.text.AB").exists)
+    handle("primary")
+    expectCall("ui.request", args: [["set", "", "g1", "AB", 0.5 + 0.3 * 0.557, 0.0, 0.0]])
+}
+
+test "Switching a pattern palette preserves the dragged sticker and exports its exact zoom" {
+    handle("picker", args: [["file": ["key": "sticker", "width": 512, "height": 512]]])
+    handle("setZoom", args: [0.625])
+    handle("drag", args: [["x": 5, "y": -1.25]])
+    handle("pickColor", args: ["p1-sample-d"])
+    handle("pickColor", args: ["p1-sample-n"])
+    advance(250)
+    expect(element("preview.pattern").exists)
+    expect(previewScale() == 0.81)
+    expect(ox == 2.375 && oy == -1.25)
+    expect(element("preview.sticker.sticker").exists)
+    expect(currentText() == nil)
+    handle("primary")
+    expectCall("ui.request", args: [["set", "sticker", "p1-sample-n", "", 0.5 + 0.3 * 0.625, 2.375, -1.25]])
+}
+
+test "Dragging the sticker moves it by the fitted inset and double click resets it" {
+    handle("picker", args: [["file": ["key": "wide", "width": 512, "height": 256]]])
+    expect(previewFit(currentFile()).width == 120 && previewFit(currentFile()).height == 60)
+    expect(previewInset(currentFile()).x == 15 && previewInset(currentFile()).y == 45)
+    handle("dragPreview", args: [15, -9, true])
+    expect(ox == 1 && oy == -0.2)
+    handle("dragPreview", args: [45, 90, false])
+    expect(ox == 2 && oy == 2)
+    handle("drag", args: [["x": 0, "y": 0]])
+    expect(ox == 0 && oy == 0)
+    set(item: "m", seeded: true, monogram: "AB")
+    handle("dragPreview", args: [30, 30, true])
+    expect(ox == 0 && oy == 0)
+}
+
+test "the exported foreground scale maps the zoom onto 0.5 to 0.8" {
+    set(zoom: 0.0)
+    expect(exportScale() == 0.5)
+    set(zoom: 1.0)
+    expect(exportScale() == 0.8)
+    set(zoom: 0.5)
+    expect(exportScale() == 0.65)
+}

@@ -1,0 +1,86 @@
+import "./gallery.geometry.loom"
+
+state decision = nil
+
+func contentClick(x, width, prev, next, selectedText) =
+    x > width - 80 && next ? "next" :
+    x < 80 && prev ? "prev" :
+    selectedText ? "ignore" : "dismiss"
+
+func pageClick(x, width, selectedText, control, recognition, pip) =
+    !(x > 80 && x < width - 80) ? "edge" :
+    selectedText ? "clearSelection" :
+    (control && !recognition) || pip ? "ignore" : "dismiss"
+
+func releasedDrag(dx, dy, recognized) =
+    abs(dx) >= 10 || abs(dy) >= 10 ? (recognized ? "forward" : "consume") : "click"
+
+func captionDistance(x, y, anchorX, anchorY) {
+    let dx = x - anchorX
+    let dy = y - anchorY
+    return sqrt(dx * dx + dy * dy)
+}
+
+func captionHover(x, y, left, top, width, height, locked) {
+    let right = left + width
+    let bottom = top + height
+    let distance = min(
+        min(captionDistance(x, y, left, top), captionDistance(x, y, right, top)),
+        min(min(captionDistance(x, y, right, bottom), captionDistance(x, y, left, bottom)),
+            captionDistance(x, y, left + width / 2, top + height / 2))
+    )
+    let near = distance < max(150, height)
+    return ["cancelAutohide": near, "opacity": locked ? nil : (near ? 1 : 0)]
+}
+
+func captionDelay(pointerOnMedia) = pointerOnMedia ? 5 : 1.5
+func captionOpacity(pointerOnCaption) = pointerOnCaption ? 1 : 0
+
+func videoVisibility(facts) {
+    let outside = !facts.insideVideo && !facts.insideControls && !facts.rootHidden
+    let fullscreenClick = facts.fullscreen == true && facts.click == true && !facts.insideControls
+    let hidden = (facts.leftDown ? facts.pip : outside) || fullscreenClick
+    return [
+        "hide": facts.forceHidden || (facts.rootHidden != nil && hidden && !facts.menu),
+        "hideCursor": facts.rootHidden != nil && fullscreenClick && !facts.paused && !facts.menu
+    ]
+}
+
+func hidesIdleVideo(inMenu, insideControls, contextMenu) = !inMenu && !insideControls && !contextMenu
+
+on pagerContentClick(x, width, prev, next, selectedText) { decision = contentClick(x, width, prev, next, selectedText) }
+on pagerClick(x, width, selectedText, control, recognition, pip) { decision = pageClick(x, width, selectedText, control, recognition, pip) }
+on pagerDragRelease(dx, dy, recognized) { decision = releasedDrag(dx, dy, recognized) }
+on pagerCaptionHover(x, y, left, top, width, height, locked) { decision = captionHover(x, y, left, top, width, height, locked) }
+on pagerCaptionDelay(pointerOnMedia) { decision = captionDelay(pointerOnMedia) }
+on pagerCaptionOpacity(pointerOnCaption) { decision = captionOpacity(pointerOnCaption) }
+on videoHover(facts) { decision = videoVisibility(facts) }
+on videoIdle(inMenu, insideControls, contextMenu) { decision = hidesIdleVideo(inMenu, insideControls, contextMenu) }
+on videoIdleDelay() { decision = 1 }
+on videoWindowAttached(pointerOnMedia, forceHidden) { decision = !pointerOnMedia || forceHidden }
+
+on gifPlayerFrame(size, quarterTurn) {
+    let w = quarterTurn ? size.h : size.w
+    let h = quarterTurn ? size.w : size.h
+    decision = ["x": floor((size.w - w) / 2), "y": floor((size.h - h) / 2), "w": w, "h": h]
+}
+
+on pagerLayout(frame, viewport, insets, item) { decision = galleryPagerLayout(frame, viewport, insets, item) }
+on pagerOverlays(width, controlsBottom, badge, caption, photo, sponsored) {
+    let y = galleryOverlayPositions(controlsBottom, badge.h)
+    decision = [
+        "badge": overlayFrame(width, badge, y.badge),
+        "caption": overlayFrame(width, caption, photo ? y.photoCaption : y.messageCaption),
+        "sponsored": overlayFrame(width, sponsored, y.sponsored)
+    ]
+}
+
+on pagerProgress(width, height) {
+    let side = 40
+    decision = ["progress": overlayFrame(width, ["w": side, "h": side], round((height - side) / 2))]
+}
+on pagerCaptionWidth(mediaWidth, pagerWidth) { decision = min(mediaWidth + 240, min(pagerWidth - 200, 600)) }
+on pagerLiveBadge(frame, badgeHeight) { decision = ["x": frame.x + 16, "y": frame.y + frame.h - 10 - badgeHeight] }
+on sponsoredTextWidth(width, pip) { decision = gallerySponsoredTextWidth(width, pip) }
+
+Spacer()

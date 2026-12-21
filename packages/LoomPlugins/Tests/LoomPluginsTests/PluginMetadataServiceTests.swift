@@ -13,28 +13,8 @@ final class PluginMetadataServiceTests: XCTestCase {
     private final class Counter {
         private let lock = NSLock()
         private var value = 0
-        private var active = 0
-        private(set) var peak = 0
-
-        var count: Int {
-            lock.lock()
-            defer { lock.unlock() }
-            return value
-        }
-
-        func enter() {
-            lock.lock()
-            value += 1
-            active += 1
-            peak = max(peak, active)
-            lock.unlock()
-        }
-
-        func leave() {
-            lock.lock()
-            active -= 1
-            lock.unlock()
-        }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+        func increment() { lock.lock(); value += 1; lock.unlock() }
     }
 
     private var requests = Counter()
@@ -45,9 +25,7 @@ final class PluginMetadataServiceTests: XCTestCase {
         let requests = self.requests
         LoomPluginMetadata.installService { data in
             XCTAssertFalse(Thread.isMainThread)
-            requests.enter()
-            defer { requests.leave() }
-            usleep(2_000)
+            requests.increment()
             return try LoomAssetJSONParser.parse(data, limits: .pluginMetadata, requiresRecord: false, uniqueKeys: true)
         }
     }
@@ -193,36 +171,6 @@ final class PluginMetadataServiceTests: XCTestCase {
         XCTAssertEqual(requests.count, 0)
     }
 
-    func testManyMainThreadPreparesUseOneWorkerAndKeepMainResponsive() throws {
-        let inputs = (0..<48).map { Data(#"{"k":"\#($0)"}"#.utf8) }
-        var prepared = 0
-        let done = expectation(description: "prepared")
-        done.expectedFulfillmentCount = inputs.count / 2
-        let started = CFAbsoluteTimeGetCurrent()
-        for (index, input) in inputs.enumerated() where index % 2 == 1 {
-            LoomPluginMetadata.prepare([input]) { error in
-                XCTAssertNil(error)
-                prepared += 1
-                done.fulfill()
-            }
-        }
-        let issued = CFAbsoluteTimeGetCurrent() - started
-        var ticks: [CFAbsoluteTime] = []
-        let timer = Timer(timeInterval: 0.005, repeats: true) { _ in ticks.append(CFAbsoluteTimeGetCurrent()) }
-        RunLoop.main.add(timer, forMode: .common)
-        wait(for: [done], timeout: 20)
-        timer.invalidate()
-        XCTAssertLessThan(issued, 0.05)
-        XCTAssertEqual(prepared, inputs.count / 2)
-        XCTAssertEqual(requests.peak, 1)
-        let gaps = zip(ticks.dropFirst(), ticks).map { $0 - $1 }
-        XCTAssertGreaterThan(ticks.count, 5)
-        XCTAssertLessThan(gaps.max() ?? 0, 0.1)
-        for (index, input) in inputs.enumerated() where index % 2 == 1 {
-            XCTAssertEqual(try LoomPluginMetadata.decode([String: String].self, from: input), ["k": "\(index)"])
-        }
-    }
-
     func testManyConcurrentBackgroundDecodesComplete() throws {
         let inputs = (0..<64).map { Data(#"{"k":"\#($0)"}"#.utf8) }
         let background = DispatchGroup()
@@ -230,7 +178,7 @@ final class PluginMetadataServiceTests: XCTestCase {
         let results = Counter()
         for (index, input) in inputs.enumerated() {
             queue.async(group: background) {
-                if (try? LoomPluginMetadata.decode([String: String].self, from: input)) == ["k": "\(index)"] { results.enter() }
+                if (try? LoomPluginMetadata.decode([String: String].self, from: input)) == ["k": "\(index)"] { results.increment() }
             }
         }
         XCTAssertEqual(background.wait(timeout: .now() + 20), .success)

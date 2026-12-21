@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import CoreGraphics
 import SwiftSignalKit
 
 public enum TelegramIconsDisplay {
@@ -20,14 +21,13 @@ public enum TelegramIconsDisplay {
         if CFEqual(source, deviceRGB), target.name == CGColorSpace.sRGB {
             return image.copy(colorSpace: target) ?? image
         }
-        let opaque: Bool
+        let alpha: CGImageAlphaInfo
         switch image.alphaInfo {
         case .none, .noneSkipFirst, .noneSkipLast:
-            opaque = true
+            alpha = .noneSkipFirst
         default:
-            opaque = false
+            alpha = .premultipliedFirst
         }
-        let alpha: CGImageAlphaInfo = opaque ? .noneSkipFirst : .premultipliedFirst
         guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: (image.width * 4 + 63) & ~63, space: target, bitmapInfo: alpha.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
             return image
         }
@@ -35,9 +35,5 @@ public enum TelegramIconsDisplay {
         context.interpolationQuality = .none
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return context.makeImage() ?? image
-    }
-
-    public static func prepare(_ value: (CGImage, NSEdgeInsets)) -> (CGImage, NSEdgeInsets) {
-        return (prepare(value.0), value.1)
     }
 }

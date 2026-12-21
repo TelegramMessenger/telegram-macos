@@ -1,0 +1,47 @@
+meta presentation = "modal"
+meta header = false
+meta width = 400
+meta fixedHeight = 220
+meta button = "Gift.Context.Show"
+meta cancelButton = "Modal.Cancel"
+meta buttonHeight = 60
+meta background = "card"
+meta modalBackground = "card"
+
+import ui
+import time
+
+state scrolling = ""
+state delta = 0
+state year = 2026
+state month = 1
+state first = ["year": 2013, "month": 8]
+state last = ["year": 2026, "month": 12]
+
+func minMonth() = year == first.year ? first.month : 1
+func maxMonth() = year == last.year ? last.month : 12
+func months() = map(range(minMonth(), maxMonth() + 1), m => ["value": m, "title": formatDate(time.dayStart(year, m, 1) + 43200, ["pattern": "LLLL", "calendar": "gregorian"])])
+func years() = map(range(first.year, last.year + 1), y => ["value": y, "title": str(y)])
+
+on wheelDelta(id, dy, precise) {
+    if scrolling != id { scrolling = id; delta = 0 }
+    delta = delta - (precise ? dy : dy * 44)
+    if abs(delta) >= 44 {
+        let shift = (delta > 0 ? 1 : -1) * floor(abs(delta) / 44)
+        delta = delta - shift * 44
+        emit("wheelChoice", id, (id == "years" ? year : month) + shift)
+    }
+}
+on wheelChoice(id, value) {
+    if id == "years" { year = min(last.year, max(first.year, value)) }
+    month = min(maxMonth(), max(minMonth(), id == "months" ? value : month))
+}
+on primary() { ui.done(time.dayStart(year, month, 1)) }
+on cancel() { ui.done() }
+
+Surface(role: "card") {
+    HStack(spacing: 0) {
+        CalendarMonthWheel(items: months(), selected: month, id: "months")
+        CalendarMonthWheel(items: years(), selected: year, id: "years")
+    }.frame(height: 220).fillWidth()
+}

@@ -1,0 +1,11 @@
+test "both readers use the same account font setting" {
+    handle("fontPicked", args: ["georgia"])
+    handle("fontPicked", args: ["sans"])
+    expectCall("articles.setSerif", args: [true], count: 1)
+    expectCall("articles.setSerif", args: [false], count: 1)
+}
+
+test "page navigation is local to this reader" {
+    handle("openPage", args: ["p2"])
+    expectCall("ui.publish", args: [["push", "p2"]], count: 1)
+}

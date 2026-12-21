@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import runpy
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/loom"))
+import layout_gate
+LOOM = ROOT / "tools/loom/loom"
+GOLDENS = ROOT / "skins/goldens"
+coverage = runpy.run_path(str(ROOT / "tools/lint-skin-coverage"))
+CONTRACTS = coverage["load_contracts"](str(ROOT))
+POLICY = (ROOT / "packages/LoomTelegram/Sources/LoomTelegram/Prelude.swift").read_text()
+PROTECTED = re.findall(r'"([a-z0-9_.]+)"', POLICY[POLICY.index("enum LoomSkinPolicy"):POLICY.index("public static func isProtected")])
+
+USAGE = """tools/skins/verify: the gates every official skin passes before it ships (docs/loom/skins/architecture.md, gates).
+
+  tools/skins/verify                  every skin in skins/ and the built-in look
+  tools/skins/verify tdesktop         one skin (builtin is the look without a skin)
+  --base <revision>                   also compare each mock and layout with the same scenario from Git
+  --update                            record the golden shot hashes in skins/goldens/<skin>.json
+  --jobs <n>                          run up to n loom processes at once, across every skin (default: cores, at most 16)
+  --out <dir>                         keep the shots that differ from the goldens
+  --changed <path>...                 gates 3 and 4 only for the core screens these files reach: a screen's document,
+                                      mock or test, or a module it imports; any other path checks every screen. With
+                                      --update it records only those screens' shots. tools/tgprecommit passes a change's
+                                      Loom files, so a landing that edits a screen runs its gates in seconds
+
+Gates: 1 the package is current and every layer of its chain composes with no failures (loom skin-report);
+2 each implemented contract keeps its parameters, events, element ids and roles on the contract's sample (inside the
+composer); 3 every core screen that calls a contract directly or through components passes its loom test with the skin;
+4 their shots, day and night, match the goldens. Exit 1 when a gate fails."""
+
+
+def is_protected(screen):
+    return any(screen.startswith(prefix) for prefix in PROTECTED)
+
+
+class Document:
+    def __init__(self, file, text=None):
+        self.file = file
+        text = file.read_text(encoding="utf-8") if text is None else text
+        try:
+            parsed = coverage["parse_text"](text)
+        except coverage["LoomSyntaxError"] as error:
+            line = text.count("\n", 0, error.offset) + 1
+            raise ValueError(f"{file}:{line}: {error}") from error
+        self.calls = {name: [] for name in parsed.components}
+        self.calls[None] = []
+        for name, _, owner in parsed.calls:
+            self.calls[owner].append(name)
+        self.imported = {}
+        self.modules = set()
+        plain = Counter(parsed.imports) - Counter(parsed.aliases.values())
+        self.imports = [("", path) for path in plain] + list(parsed.aliases.items())
+
+    def link(self, documents):
+        for alias, path in self.imports:
+            if path.startswith("loom:"):
+                continue
+            host = coverage["host_module_path"](path)
+            if host is not None:
+                target = ROOT / host
+                if target not in documents:
+                    raise ValueError(f"{self.file}: unresolved import {path}")
+            else:
+                target = Path(coverage["module_target"](self.file, path))
+                root = next(parent for parent in self.file.parents if parent.name == "Loom")
+                if target not in documents or root not in target.parents:
+                    raise ValueError(f"{self.file}: unresolved import {path}")
+            module = documents[target]
+            self.modules.add(target)
+            for name in module.calls:
+                if name is None:
+                    continue
+                key = f"{alias}.{name}" if alias else name
+                if key in self.calls or (key in self.imported and self.imported[key] != (module, name)):
+                    raise ValueError(f"{self.file}: ambiguous component {key}")
+                self.imported[key] = (module, name)
+
+
+def screen_contracts(screen, prelude):
+    pending = [(screen, None)]
+    seen = set()
+    contracts = set()
+    while pending:
+        document, owner = pending.pop()
+        if (document, owner) in seen:
+            continue
+        seen.add((document, owner))
+        scope = screen if document is prelude else document
+        for name in document.calls[owner]:
+            if name in scope.calls:
+                pending.append((scope, name))
+            elif name in scope.imported:
+                pending.append(scope.imported[name])
+            elif name in prelude.calls:
+                if name in CONTRACTS:
+                    contracts.add(name)
+                pending.append((prelude, name))
+    return tuple(sorted(contracts))
+
+
+def matrix():
+    prelude = Document(ROOT / coverage["PRELUDE"], coverage["read_prelude"](str(ROOT)))
+    documents = {}
+    missing = CONTRACTS.keys() - prelude.calls.keys()
+    if missing:
+        raise ValueError(f"{prelude.file}: missing contracts {', '.join(sorted(missing))}")
+    for file in sorted(ROOT.glob("packages/*/Sources/**/Loom/**/*.loom")):
+        if file.name.endswith(coverage["SKIPPED"]) or ".build" in file.parts:
+            continue
+        document = Document(file)
+        shadows = CONTRACTS.keys() & document.calls.keys()
+        if shadows:
+            raise ValueError(f"{file}: shadows contracts {', '.join(sorted(shadows))}")
+        documents[file] = document
+    modules = dict(documents)
+    for path in coverage["host_module_paths"](ROOT):
+        modules[ROOT / path] = Document(ROOT / path)
+    for document in modules.values():
+        document.link(modules)
+    result = {}
+    ids = {}
+    for file, document in documents.items():
+        if not document.calls[None]:
+            continue
+        contracts = screen_contracts(document, prelude)
+        if not contracts:
+            continue
+        if file.stem in ids:
+            if file.resolve() == ids[file.stem].resolve() and contracts == result[ids[file.stem]]:
+                continue
+            raise ValueError(f"{file}: duplicate screen id with {ids[file.stem]}")
+        ids[file.stem] = file
+        result[file] = contracts
+    return result, modules
+
+
+SCREEN_SUFFIXES = (".test.loom", ".mock.loom", ".mock.json", ".loom")
+
+
+def reached_screens(screens, modules, changed):
+    owners = {}
+    for file in screens:
+        pending, seen = [file], set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            owners.setdefault(current, set()).add(file)
+            pending.extend(modules[current].modules if current in modules else [])
+    reached = set()
+    for path in changed:
+        target = (ROOT / path).resolve() if not Path(path).is_absolute() else Path(path).resolve()
+        suffix = next((suffix for suffix in SCREEN_SUFFIXES if target.name.endswith(suffix)), None)
+        if suffix is None or "Loom" not in target.parts:
+            return list(screens)
+        document = target.with_name(target.name[:-len(suffix)] + ".loom")
+        if document not in modules and target.exists():
+            return list(screens)
+        reached |= owners.get(document, set())
+    return [file for file in screens if file in reached]
+
+
+def is_skin(folder):
+    return (folder / "manifest.json").is_file() or (folder / "skin.json").is_file()
+
+
+def environment(skin, screen):
+    env = dict(os.environ, LOOM_SHOT_SYMBOLS="1", LOOM_LOCALE="en_US", LOOM_CLOCK_LOCALE="en_AU", LOOM_TIMEZONE="UTC", TZ="UTC")
+    env.pop("LOOM_SKIN_SOURCE", None)
+    env.pop("LOOM_SKIN_PROTECTED", None)
+    if skin != "builtin":
+        env.update(LOOM_SKIN_SOURCE=str(ROOT / "skins" / skin), LOOM_SKIN_STRICT="1")
+        if is_protected(screen):
+            env["LOOM_SKIN_PROTECTED"] = "1"
+    return env
+
+
+def run(command, env=None):
+    result = subprocess.run([str(part) for part in command], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return result.returncode, result.stdout
+
+
+def screen_ids():
+    ids = {file.name[:-len(".loom")] for file in ROOT.glob("packages/*/Sources/**/Loom/**/*.loom")
+           if not file.name.endswith(coverage["SKIPPED"]) and ".build" not in file.parts}
+    for file in [*ROOT.glob("packages/*/Sources/**/*.swift"), *ROOT.glob("Telegram-Mac/**/*.swift")]:
+        if not file.is_file():
+            continue
+        text = file.read_text(encoding="utf-8", errors="replace")
+        if "LoomSkinHost.present(" in text:
+            ids.update(re.findall(r'LoomSkinHost\.present\("([a-z0-9_.]+)"', text))
+    return ids
+
+
+def presentation_problems(skin):
+    folder = ROOT / "skins" / skin
+    source = folder / "style.json" if (folder / "style.json").is_file() else folder / "skin.json"
+    if not source.is_file():
+        return []
+    data = json.loads(source.read_text(encoding="utf-8"))
+    presentations = (data if source.name == "style.json" else data.get("style", {})).get("presentations", {})
+    if not presentations:
+        return []
+    known = screen_ids()
+    return [f"{source}: presentations.{key} names no screen (no Loom document or LoomSkinHost.present host has that id)"
+            for key in sorted(presentations) if key != "*" and key not in known]
+
+
+def compose(skin):
+    problems = presentation_problems(skin)
+    code, output = run([sys.executable, "-B", ROOT / "skins/pack.py", ROOT / "skins" / skin, "--check"])
+    if code:
+        problems.append(output.strip() or f"skins/pack.py {skin} --check failed")
+    code, output = run([LOOM, "skin-report", ROOT / "skins" / skin], environment("builtin", ""))
+    try:
+        report = json.loads(output[output.index("{"):])
+    except ValueError:
+        return problems + [output.strip()[-400:]], {}
+    for key, reason in sorted(report.get("failures", {}).items()):
+        problems.append(f"{key}: {reason}")
+    if code and not problems:
+        problems.append("loom skin-report failed")
+    return problems, report
+
+
+def golden_path(skin):
+    return GOLDENS / f"{skin}.json"
+
+
+def screen_arguments(file, profiles, root=None):
+    args = ["--repo", root or ROOT]
+    if profiles:
+        args.extend(["--profile", profiles[is_protected(file.stem)]])
+    return args
+
+
+def screen_environment(file):
+    env = environment("builtin", file.stem)
+    env["LOOM_DEVELOPER_CLI"] = "1"
+    return env
+
+
+def check_test(file, skin, out, profiles):
+    env = screen_environment(file)
+    code, output = run([env["LOOM_BIN"], "test", file, *screen_arguments(file, profiles)], env)
+    return ([f"{file.stem}: loom test failed\n{output.strip()[-800:]}"] if code else []), {}
+
+
+def base_tree(revision, scratch):
+    commit = layout_gate.git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
+    root = Path(scratch) / "reference"
+    root.mkdir()
+    paths = ["packages/*/Sources/*/Loom/*", "packages/*/Sources/Loom/*", "packages/LoomTelegram/Sources/LoomTelegram/Resources",
+             "Telegram-Mac/en.lproj/Localizable.strings", "tools/loom/theme", "skins"]
+    with subprocess.Popen(["git", "archive", commit, "--", *paths], cwd=ROOT, stdout=subprocess.PIPE) as archive:
+        subprocess.run(["tar", "-x", "-C", root], stdin=archive.stdout, check=True)
+        if archive.wait():
+            raise ValueError(f"Unable to load fixtures for {revision}")
+    return root
+
+
+def base_shots(file, skin, reference, folder):
+    root, profiles = reference
+    previous = root / file.relative_to(ROOT)
+    if not previous.is_file() or not any(previous.with_suffix(suffix).exists() for suffix in (".mock.json", ".mock.loom")):
+        return []
+    env = screen_environment(file)
+    env.update(LOOM_SHOT_TREE="1", LOOM_LAYOUT_RESOURCES=str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources"))
+    folder.mkdir()
+    code, output = run([env["LOOM_BIN"], "shot", previous, *screen_arguments(previous, profiles, root), "--all", folder], env)
+    return [f"{skin}/{file.stem}: Git reference failed {output.strip()[-500:]}"] if code else []
+
+
+def check_shots(file, skin, out, profiles, reference=None):
+    screen = file.stem
+    env = screen_environment(file)
+    env["LOOM_SHOT_TREE"] = "1"
+    failures = []
+    shots = {}
+    with tempfile.TemporaryDirectory() as scratch:
+        code, output = run([env["LOOM_BIN"], "shot", file, *screen_arguments(file, profiles), "--all", scratch], env)
+        if code:
+            return [f"{screen}: loom shot failed\n{output.strip()[-800:]}"], shots
+        prior = Path(scratch) / "before"
+        if reference:
+            failures.extend(base_shots(file, skin, reference, prior))
+        compare_reference = reference and not failures
+        if compare_reference:
+            for old in sorted(prior.glob("*.png")):
+                if not (Path(scratch) / old.name).exists():
+                    print(f"{skin}/{screen}/{old.name} removed since Git reference")
+        for png in sorted(Path(scratch).glob("*.png")):
+            data = png.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
+            shots[f"{screen}/{png.name}"] = digest
+            sidecar = png.with_suffix(".png.json")
+            layout = png.with_suffix(".png.layout")
+            old_issues = None
+            if compare_reference:
+                old = prior / png.name
+                label = f"{skin}/{screen}/{png.name}"
+                if not old.exists():
+                    old_issues = []
+                    print(label + " new since Git reference")
+                else:
+                    old_issues = json.loads(old.with_suffix(".png.layout").read_text())
+                    digest_before = hashlib.sha256(old.read_bytes()).hexdigest()
+                    if digest_before != digest:
+                        previous_tree = old.with_suffix(".png.json")
+                        print(label + " changed since Git reference" + explain_trees([previous_tree, sidecar]))
+                        destination = tree_cache(digest_before)
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        os.replace(previous_tree, destination)
+            if layout.exists():
+                failures.extend(layout_gate.compare_shot(screen, skin, png.stem, json.loads(layout.read_text()), old_issues))
+            if sidecar.exists():
+                destination = tree_cache(digest)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(sidecar, destination)
+            if out:
+                keep = Path(out) / skin / screen
+                keep.mkdir(parents=True, exist_ok=True)
+                (keep / png.name).write_bytes(data)
+    return (failures if shots else [f"{screen}: loom shot produced no images"]), shots
+
+
+def screen_checks(file):
+    checks = []
+    if file.with_suffix(".test.loom").exists():
+        checks.append(check_test)
+    if file.with_suffix(".mock.json").exists() or file.with_suffix(".mock.loom").exists():
+        checks.append(check_shots)
+    return checks
+
+
+def prepare(skin, screens, scratch):
+    if skin == "builtin":
+        problems = runpy.run_path(str(ROOT / "skins/pack.py"))["test_contracts"]()
+        return problems, {}, None if problems else {}
+    problems, report = compose(skin)
+    if problems:
+        return problems, report, None
+    return export_profiles(skin, screens, scratch, report)
+
+
+def export_profiles(skin, screens, scratch, report, root=None):
+    folder = Path(scratch) / ("previous" if root else "current") / skin
+    folder.mkdir(parents=True)
+    profiles = {}
+    for file in screens:
+        protected = is_protected(file.stem)
+        if protected in profiles:
+            continue
+        env = environment(skin, file.stem)
+        if root:
+            env["LOOM_SKIN_SOURCE"] = str(root / "skins" / skin)
+            env["LOOM_LAYOUT_RESOURCES"] = str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources")
+        env.pop("LOOM_DEVELOPER_CLI", None)
+        profile = folder / ("protected" if protected else "ordinary")
+        code, output = run([env["LOOM_BIN"], "export-profile", profile], env)
+        if code:
+            return [f"{skin}: cannot export {profile.name} profile\n{output.strip()[-800:]}"], report, None
+        profiles[protected] = profile
+    return [], report, profiles
+
+
+def prepare_pair(skin, screens, scratch, reference):
+    problems, report, profiles = prepare(skin, screens, scratch)
+    if profiles is None or reference is None:
+        return problems, report, profiles, None
+    before = {}
+    if skin != "builtin":
+        if not is_skin(reference / "skins" / skin):
+            return problems, report, profiles, None
+        errors, _, before = export_profiles(skin, screens, scratch, {}, reference)
+        if errors:
+            return ["Git reference " + error for error in errors], report, None, None
+    return problems, report, profiles, (reference, before)
+
+
+def recorded_counts(skins):
+    counts = Counter()
+    for skin in skins:
+        try:
+            shots = json.loads(golden_path(skin).read_text()).get("shots", {})
+        except (OSError, ValueError, AttributeError):
+            continue
+        counts.update(key.split("/", 1)[0] for key in shots)
+    return counts
+
+
+def tree_cache(digest):
+    return ROOT / ".build" / "skin-trees" / (digest + ".json")
+
+
+def explain_pixels(before, after):
+    if not before or not after or not re.fullmatch("[a-f0-9]{64}", before):
+        return ""
+    return explain_trees([tree_cache(before), tree_cache(after)])
+
+
+def explain_trees(paths):
+    if not all(path.exists() for path in paths):
+        return " (semantic baseline unavailable)"
+    code, output = run([os.environ["LOOM_BIN"], "diff", *paths, "--json"], dict(os.environ, LOOM_DEVELOPER_CLI="1"))
+    if code:
+        return " (tree comparison failed)"
+    changes = json.loads(output)["changes"]
+    if not changes:
+        return " (pixels only, check rasterization or untracked drawing)"
+    return " " + json.dumps(changes[:8], separators=(",", ":"))
+
+
+def compare(skin, update, out, problems, report, shots, only=None):
+    system = platform.mac_ver()[0].split(".")[0]
+    path = golden_path(skin)
+    if update:
+        if problems:
+            return problems
+        GOLDENS.mkdir(parents=True, exist_ok=True)
+        recorded = shots
+        if only is not None and path.exists():
+            kept = json.loads(path.read_text()).get("shots", {})
+            recorded = {key: value for key, value in kept.items() if key.split("/", 1)[0] not in only}
+            recorded.update(shots)
+        path.write_text(json.dumps({"macOS": system, "chain": report.get("chain", []), "shots": recorded}, indent=2, sort_keys=True) + "\n")
+        print(f"{skin}: recorded {len(shots)} golden shots in {path.relative_to(ROOT)}")
+        return problems
+    if not path.exists():
+        return problems + [f"{skin}: no goldens; record them with tools/skins/verify {skin} --update and read the shots"]
+    goldens = json.loads(path.read_text())
+    if goldens.get("macOS") != system:
+        print(f"{skin}: goldens were recorded on macOS {goldens.get('macOS')}, this is {system}; shots are compared on that version only")
+        return problems
+    expected = goldens.get("shots", {})
+    if only is not None:
+        expected = {key: value for key, value in expected.items() if key.split("/", 1)[0] in only}
+    for key in sorted(set(expected) | set(shots)):
+        if expected.get(key) != shots.get(key):
+            state = "missing" if key not in shots else ("new" if key not in expected else "changed")
+            problems.append(f"{skin}: shot {key} {state}" + explain_pixels(expected.get(key), shots.get(key)) + (f" (kept in {out}/{skin})" if out else ""))
+    return problems
+
+
+def verify_all(skins, update, out, screens, jobs=4, only=None, base=None):
+    results = {}
+    with tempfile.TemporaryDirectory() as scratch:
+        reference = base_tree(base, scratch) if base else None
+        with ThreadPoolExecutor(max_workers=max(1, min(jobs, len(skins)))) as pool:
+            prepared = dict(zip(skins, pool.map(lambda skin: prepare_pair(skin, screens, scratch, reference), skins)))
+        ready = [skin for skin in skins if prepared[skin][2] is not None]
+        weight = recorded_counts(ready)
+        tasks = [(skin, file, check) for skin in ready for file in screens for check in screen_checks(file)]
+        order = sorted(range(len(tasks)), key=lambda index: (-weight[tasks[index][1].stem] if tasks[index][2] is check_shots else 0, index))
+        outcomes = [None] * len(tasks)
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            futures = {}
+            for index in order:
+                skin, file, check = tasks[index]
+                extra = {"reference": prepared[skin][3]} if check is check_shots else {}
+                futures[pool.submit(check, file, skin, out, prepared[skin][2], **extra)] = index
+            for future, index in futures.items():
+                outcomes[index] = future.result()
+    for skin in skins:
+        problems, report, profiles, _ = prepared[skin]
+        if profiles is None:
+            results[skin] = problems
+            continue
+        shots = {}
+        for (owner, _, _), (errors, images) in zip(tasks, outcomes):
+            if owner == skin:
+                problems = problems + errors
+                shots.update(images)
+        results[skin] = compare(skin, update, out, problems, report, shots, only)
+    return results
+
+
+def verify(skin, update, out, screens, jobs=4):
+    return verify_all([skin], update, out, screens, jobs)[skin]
+
+
+def main():
+    parser = argparse.ArgumentParser(usage=USAGE)
+    parser.add_argument("skins", nargs="*")
+    parser.add_argument("--update", action="store_true")
+    parser.add_argument("--out")
+    parser.add_argument("--base")
+    parser.add_argument("--jobs", type=int, default=min(16, os.cpu_count() or 4))
+    parser.add_argument("--changed", nargs="+", metavar="PATH")
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    skins = args.skins or ["builtin"] + sorted(path.name for path in (ROOT / "skins").iterdir() if is_skin(path))
+    try:
+        screens, modules = matrix()
+    except (ValueError, OSError) as error:
+        sys.exit(f"skin matrix: {error}")
+    only = None
+    if args.changed is not None:
+        reached = reached_screens(list(screens), modules, args.changed)
+        if len(reached) < len(screens):
+            if not reached:
+                print("no core screen that calls a contract reaches the changed files")
+                sys.exit(0)
+            screens = {file: screens[file] for file in reached}
+            only = {file.stem for file in reached}
+            print(f"checking {len(reached)} core screens the change reaches: {', '.join(sorted(only))}")
+    if not os.environ.get("LOOM_BIN"):
+        code, output = run([LOOM, "--print-bin-path"], environment("builtin", ""))
+        if code or not Path(output.strip()).is_file():
+            sys.exit(output.strip() or "Cannot find the Loom compiler")
+        os.environ["LOOM_BIN"] = output.strip()
+    failed = False
+    known = []
+    for skin in skins:
+        if skin != "builtin" and not is_skin(ROOT / "skins" / skin):
+            print(f"{skin}: no skins/{skin}/manifest.json")
+            failed = True
+        else:
+            known.append(skin)
+    try:
+        results = verify_all(known, args.update, args.out, screens, args.jobs, only, args.base) if known else {}
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"skin verification failed: {error}")
+    for skin in known:
+        for problem in results[skin]:
+            print(problem)
+        print(f"{skin}: {'FAILED' if results[skin] else 'ok'}")
+        failed = failed or bool(results[skin])
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

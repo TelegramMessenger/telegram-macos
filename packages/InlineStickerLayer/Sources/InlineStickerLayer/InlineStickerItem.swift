@@ -1,12 +1,10 @@
-import Cocoa
-import IdentifiedEquatable
+import Foundation
+import CoreGraphics
+import Strings
 import TelegramUtils
-import LoomNative
 import TelegramCore
 import Postbox
-import SwiftSignalKit
 import InputView
-import TelegramTheme
 import LottiePlayer
 
 public final class InlineStickerItem : NSObject {
@@ -45,51 +43,6 @@ public final class InlineStickerItem : NSObject {
         self.source = source
         self.playPolicy = playPolicy
         super.init()
-    }
-
-    public static func apply(to attr: NSMutableAttributedString, associatedMedia: [MediaId : Media], entities: [MessageTextEntity], isPremium: Bool, ignoreSpoiler: Bool = false, offset: Int = 0, playPolicy: LottiePlayPolicy? = nil) {
-        var spoilerRanges: [NSRange] = []
-        if ignoreSpoiler {
-            for entity in entities {
-                guard case .Spoiler = entity.type else {
-                    continue
-                }
-                spoilerRanges.append(NSRange(location: entity.range.lowerBound, length: entity.range.upperBound - entity.range.lowerBound))
-            }
-        }
-        for entity in entities.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
-            guard case let .CustomEmoji(_, fileId) = entity.type else {
-                continue
-            }
-            let range = NSRange(location: entity.range.lowerBound + offset, length: entity.range.upperBound - entity.range.lowerBound)
-            if spoilerRanges.contains(where: { $0.intersection(range) != nil }) {
-                continue
-            }
-            embed(fileId: fileId, at: range, in: attr, associatedMedia: associatedMedia, playPolicy: playPolicy)
-        }
-    }
-
-    public static func apply(to attr: NSMutableAttributedString, associatedMedia: [MediaId : Media], playPolicy: LottiePlayPolicy? = nil) {
-        var found: [(range: NSRange, fileId: Int64)] = []
-        attr.enumerateAttribute(TextInputAttributes.customEmoji, in: attr.range, options: []) { value, range, _ in
-            if let value = value as? TextInputTextCustomEmojiAttribute {
-                found.append((range, value.fileId))
-            }
-        }
-        for item in found.reversed() {
-            embed(fileId: item.fileId, at: item.range, in: attr, associatedMedia: associatedMedia, playPolicy: playPolicy)
-        }
-    }
-
-    private static func embed(fileId: Int64, at range: NSRange, in attr: NSMutableAttributedString, associatedMedia: [MediaId : Media], playPolicy: LottiePlayPolicy?) {
-        guard let range = attr.range.intersection(range), range.length > 0 else {
-            return
-        }
-        var attributes = attr.attributes(at: range.lowerBound, effectiveRange: nil)
-        let emoji = attr.string.nsstring.substring(with: range)
-        let file = associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
-        attributes[TextInputAttributes.embedded] = InlineStickerItem(source: .attribute(.init(fileId: fileId, file: file, emoji: emoji)), playPolicy: playPolicy)
-        attr.replaceCharacters(in: range, with: NSAttributedString(string: clown, attributes: attributes))
     }
 }
 

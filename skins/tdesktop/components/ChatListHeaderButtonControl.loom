@@ -1,0 +1,26 @@
+component ChatListHeaderButtonControl(image, label, id, spinning = false, retina = false, plain = true) {
+    Button {
+        ZStack {
+            if image == "icon.chatListBack" {
+                Svg("""<svg viewBox="0 0 16 16" width="16" height="16"><path d="M8.5 1.25 L2 8 L8.5 14.75 M2 8 H15.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>""").color(.secondary)
+                    .frame(width: 16, height: 16).accessibility(role: "none")
+            } else if image == "icon.chatListComposeOptions" {
+                VStack(spacing: 2) {
+                    Rect().background(.secondary).frame(width: 4, height: 4).cornerRadius(2)
+                    Rect().background(.secondary).frame(width: 4, height: 4).cornerRadius(2)
+                    Rect().background(.secondary).frame(width: 4, height: 4).cornerRadius(2)
+                }.accessibility(role: "none")
+            } else if plain {
+                TemplateIcon(name: image, ink: "text")
+            } else {
+                Image(image).accessibility(role: "none")
+            }
+            if spinning {
+                let adjustment = retina ? -0.5 : 0
+                Spinner().frame(width: 11, height: 11).color(.accentIcon).offset(x: adjustment, y: adjustment)
+                    .animation(duration: 0.2, curve: "easeOut").transition(.fade).accessibility(role: "none")
+            }
+        }.pixelCenter("round").frame(width: 30, height: 30)
+    }.frame(width: 30, height: 30).justify(.center).cornerRadius(15)
+        .hoverColor("highlight").ripple("track").pressOpacity(1).pressScale(1).id(id).accessibility(label, role: "button")
+}

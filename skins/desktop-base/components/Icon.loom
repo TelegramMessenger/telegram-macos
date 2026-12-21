@@ -1,0 +1,3 @@
+component Icon(name, role = "original", size = nil) {
+    Image(name).tint(iconRoleTints[role]).contentMode("fit").frame(width: size, height: size).accessibility(role: "none")
+}

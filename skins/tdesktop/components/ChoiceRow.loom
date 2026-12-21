@@ -1,0 +1,5 @@
+component ChoiceRow(id, title, on, enabled = true, multiple = false, pending = nil, locked = false, mark = "") {
+    ChoiceContentRow(id: id, on: on, enabled: enabled, multiple: multiple, locked: locked, loading: pending == true) {
+        Text(title).font(.row).color(enabled ? "text" : "secondary")
+    }.opacity(enabled ? 1 : 0.5).busy(pending == true)
+}

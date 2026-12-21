@@ -1,0 +1,64 @@
+test "the colour drawer keeps the selected swatch and preserves gradient rotation" {
+    set(selectedColor: nil, data: ["argb": [4278190080, 4294967295], "rotation": 45])
+    handle("toggleColor")
+    expect(state("hexText") == "#FFFFFF")
+    handle("select", args: ["colors", 0])
+    expect(state("hexText") == "#000000")
+    handle("add", args: ["colors"])
+    expect(state("selectedColor") == 1)
+    expectCall("wallpaperPreview.setColors", args: [[4278190080, 4278190080, 4294967295], 45])
+    handle("remove", args: ["colors"])
+    expect(state("selectedColor") == 0)
+    expectCall("wallpaperPreview.setColors", args: [[4278190080], nil])
+    handle("pickColor", args: ["#ff0000"])
+    expectCall("wallpaperPreview.setColors", args: [[4294901760, 4294967295], 45])
+}
+
+test "the pattern drawer only selects a default when there is a pattern" {
+    set(data: ["patterns": [], "argb": []])
+    handle("togglePattern")
+    expectCall("wallpaperPreview.selectPattern", count: 0)
+    handle("togglePattern")
+    set(data: ["patterns": [["id": "p1"], ["id": "p2"]], "argb": []])
+    handle("togglePattern")
+    expectCall("wallpaperPreview.selectPattern", args: ["p1"])
+}
+
+test "sharing includes the pattern settings and skips missing files" {
+    set(data: ["wallpaperKind": "pattern", "slug": "abc", "linkPrefix": "https://t.me/", "argb": [4278190080, 4294967295], "rotation": 315, "hasPattern": true, "wallpaperIntensity": -40, "isBlurred": true])
+    handle("share")
+    expectCall("ui.share", args: ["https://t.me/bg/abc?mode=blur&bg_color=000000~ffffff&intensity=-40&rotation=315"])
+    handle("rotate")
+    expectCall("wallpaperPreview.rotate", args: [nil])
+}
+
+test "applying to both peers checks Premium and keeps custom presentations open" {
+    set(data: ["argb": [], "premium": false])
+    handle("toggleForBoth")
+    handle("apply")
+    expectCall("navigate.premium", args: ["settings", true])
+    expectCall("wallpaperPreview.apply", count: 0)
+    set(data: ["argb": [], "premium": true, "custom": true])
+    handle("apply")
+    expectCall("wallpaperPreview.apply", args: [true])
+    expectCall("ui.done")
+}
+
+test "the original wallpaper determines the preview conversation and only chats have a service row" {
+    expect(previewSample(["initialKind": "image"]) == previewSample(["initialKind": "file", "initialPattern": false]))
+    expect(count(previewSample(["initialKind": "image"]).messages) == 2)
+    set(data: ["initialKind": "file", "initialPattern": true, "chatPeerName": "Ada"])
+    expect(previewSample(data).messages[0].text != previewSample(["initialKind": "image"]).messages[0].text)
+    expect(previewSample(data).messages[1].time == 66000 && previewSample(data).messages[0].time == 66120)
+    expect(previewSample(data).messages[1].incoming && count(previewSample(data).messages) == 3)
+    expect(contains(previewSample(data).messages[2].service, "Ada"))
+}
+
+test "the modal fits the wallpaper or a wide custom image inside the available window" {
+    handle("measureModal", args: [480, 480, 584, 1040, 1580, 0, 0])
+    expect(modalSize == [285, 434])
+    handle("measureModal", args: [480, 960, 800, 1040, 1580, 2000, 1000])
+    expect(modalSize == [860, 500])
+    handle("measureModal", args: [260, 400, 800, 1040, 1580, 500, 1000])
+    expect(modalSize == [260, 395])
+}

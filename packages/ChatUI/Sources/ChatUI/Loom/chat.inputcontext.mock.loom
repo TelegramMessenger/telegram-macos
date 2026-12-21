@@ -1,0 +1,48 @@
+scenario "default" {
+    library("ui.menu", ["value": "set"])
+}
+
+scenario "silent" {
+    library("ui.menu", ["value": "silent"])
+}
+
+scenario "schedule" {
+    library("ui.menu", ["value": "schedule"])
+}
+
+scenario "closed" {
+    library("ui.menu", ["value": nil])
+}
+
+scenario "mentions" {
+    width(400)
+    height(300)
+    state(width: 400, kind: "mentions", selected: "anna", highlighted: "paul", rows: [
+        ["id": "anna", "kind": "peer", "height": 44, "avatar": "peer:1", "title": "Anna Lee", "username": "anna"],
+        ["id": "paul", "kind": "peer", "height": 44, "avatar": "peer:2", "title": "Paul Moss", "username": "paulm"],
+        ["id": "nora", "kind": "peer", "height": 44, "avatar": "peer:3", "title": "Nora Quinn"],
+        ["id": "start", "kind": "command", "height": 40, "avatar": "peer:4", "command": "start", "detail": "Begin a new session"],
+        ["id": "tag", "kind": "hashtag", "height": 40, "hashtag": "weekend"],
+        ["id": "quick", "kind": "quickHashtag", "height": 50, "hashtag": "weekend", "username": "travelnotes", "channel": true]
+    ])
+}
+
+scenario "messages" {
+    width(400)
+    height(300)
+    state(width: 400, kind: "searchMessages", selected: "m1", highlighted: "m2", rows: [
+        ["id": "m1", "kind": "message", "height": 46, "avatar": "peer:1", "title": "Anna Lee",
+         "detail": "See you at the station at nine", "selectedDetail": "See you at the station at nine", "timestamp": 1805114400, "now": 1805115600, "timeDifference": 0, "dates": ["h12": false, "monthFirst": false, "separator": "."]],
+        ["id": "m2", "kind": "message", "height": 46, "avatar": "peer:2", "title": "Paul Moss",
+         "detail": "The tickets are in the shared folder", "selectedDetail": "The tickets are in the shared folder", "timestamp": 1805048400, "now": 1805115600, "timeDifference": 0, "dates": ["h12": false, "monthFirst": false, "separator": "."]],
+        ["id": "m3", "kind": "message", "height": 46, "avatar": "peer:3", "title": "Nora Quinn",
+         "detail": "Weekend plan attached", "selectedDetail": "Weekend plan attached", "timestamp": 1803895200, "now": 1805115600, "timeDifference": 0, "dates": ["h12": false, "monthFirst": false, "separator": "."]],
+        ["id": "web", "kind": "webView", "height": 40, "title": "Open Web App"],
+        ["id": "switch", "kind": "switchPeer", "height": 40, "title": "Switch to Chat"],
+        ["id": "limit", "kind": "restricted", "height": 40, "title": "Sending messages is restricted in this group"]
+    ])
+}
+
+scenario "escape" {
+    state(escapedText: "anna")
+}

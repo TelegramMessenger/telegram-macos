@@ -36,10 +36,6 @@ final class HTMLDocumentBubblesTests: NovaTestCase {
     func testSizeLimit() {
         XCTAssertTrue(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 256 * 1024))
         XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 256 * 1024 + 1))
-        XCTAssertNil(HTMLDocumentBubbles.decode(Data(count: 256 * 1024 + 1)))
-        XCTAssertEqual(HTMLDocumentBubbles.decode("<b>hi</b>".data(using: .utf8)!), "<b>hi</b>")
-        XCTAssertNil(HTMLDocumentBubbles.decode(Data([0xFF, 0xFE, 0xFD])))
-        XCTAssertNil(HTMLDocumentBubbles.decode(Data()))
     }
 
     func testAllowlist() {
@@ -71,59 +67,12 @@ final class HTMLDocumentBubblesTests: NovaTestCase {
         XCTAssertNotNil(HTMLDocumentBubbles.document(in: message(author: 99, media: [html]), allowlist: [99]))
     }
 
-    func testHeightHint() {
-        XCTAssertEqual(HTMLDocumentBubbles.heightHint("<div class=\"widget\" data-height=\"320\">x</div>"), 320)
-        XCTAssertEqual(HTMLDocumentBubbles.heightHint("<div DATA-HEIGHT='210'>"), 210)
-        XCTAssertEqual(HTMLDocumentBubbles.heightHint("<div data-height=90>"), 90)
-        XCTAssertEqual(HTMLDocumentBubbles.heightHint("<div data-height=\"5\">"), 40)
-        XCTAssertEqual(HTMLDocumentBubbles.heightHint("<div data-height=\"99999\">"), 1200)
-        XCTAssertNil(HTMLDocumentBubbles.heightHint("<div data-width=\"300\">"))
-        XCTAssertNil(HTMLDocumentBubbles.heightHint("<div data-height=\"auto\">"))
-    }
-
     func testPreviewUsesBoundedMarkupHints() {
         let html = "<!--prelude--><style>.sample { display: none }</style><div CLASS='open widget' data-width=320 data-height='210' data-morph>First &amp; <b>second</b></div>"
-        XCTAssertEqual(HTMLDocumentBubbles.widthHint(html), 320)
-        XCTAssertEqual(HTMLDocumentBubbles.heightHint(html), 210)
-        XCTAssertTrue(HTMLDocumentBubbles.isMorphable(html))
         XCTAssertTrue(HTMLBubbleState.isWidget(html))
         XCTAssertEqual(HTMLBubbleState.plainText(from: html), "First & second")
         XCTAssertFalse(HTMLBubbleState.isWidget("<div class=widget>"))
         XCTAssertFalse(HTMLBubbleState.isWidget("<div title='class=widget'>"))
-        XCTAssertNil(HTMLDocumentBubbles.heightHint("<script>const text = 'data-height=500'</script>"))
         XCTAssertFalse(HTMLBubbleState.looksLikeHTML("<!--unfinished"))
-    }
-
-    func testStyleSetting() {
-        let defaults = UserDefaults(suiteName: "HTMLDocumentBubblesStyleTests")!
-        defaults.removePersistentDomain(forName: "HTMLDocumentBubblesStyleTests")
-        XCTAssertEqual(HTMLDocumentBubbles.style(defaults), .bare)
-        defaults.set("full", forKey: HTMLDocumentBubbles.styleKey)
-        XCTAssertEqual(HTMLDocumentBubbles.style(defaults), .full)
-        defaults.set("Bubble", forKey: HTMLDocumentBubbles.styleKey)
-        XCTAssertEqual(HTMLDocumentBubbles.style(defaults), .bubble)
-        defaults.set("CARD", forKey: HTMLDocumentBubbles.styleKey)
-        XCTAssertEqual(HTMLDocumentBubbles.style(defaults), .card)
-        defaults.set("bare", forKey: HTMLDocumentBubbles.styleKey)
-        XCTAssertEqual(HTMLDocumentBubbles.style(defaults), .bare)
-        defaults.set("weird", forKey: HTMLDocumentBubbles.styleKey)
-        XCTAssertEqual(HTMLDocumentBubbles.style(defaults), .bare)
-        defaults.removePersistentDomain(forName: "HTMLDocumentBubblesStyleTests")
-    }
-
-    func testBubbleWidth() {
-        XCTAssertEqual(HTMLDocumentBubbles.bubbleWidth("<div class=\"widget\">x</div>"), HTMLDocumentBubbles.bubbleWidth)
-        XCTAssertEqual(HTMLDocumentBubbles.bubbleWidth("<div data-width=\"320\">"), 320)
-        XCTAssertEqual(HTMLDocumentBubbles.bubbleWidth("<div data-width=\"50\">"), 200)
-        XCTAssertEqual(HTMLDocumentBubbles.bubbleWidth("<div data-width=\"900\">"), 480)
-        XCTAssertLessThanOrEqual(HTMLDocumentBubbles.bubbleWidth, HTMLDocumentBubbles.bubbleWidthRange.upperBound)
-    }
-
-    func testDocumentsHideStatsByDefault() {
-        UserDefaults.standard.removeObject(forKey: HTMLDocumentBubbles.statsKey)
-        let state = HTMLDocumentBubbles.makeState(html: "<div class=\"widget\" data-height=\"200\">x</div>")
-        XCTAssertFalse(state.showsStats)
-        XCTAssertEqual(state.heightHint, 200)
-        XCTAssertEqual(HTMLBubbleStatsOverlay.reservedHeight(state), 0)
     }
 }

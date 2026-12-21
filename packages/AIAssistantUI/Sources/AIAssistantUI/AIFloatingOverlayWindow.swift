@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit
 
 final class AIFloatingOverlayWindow: Window {
     var closeRequest: (() -> Void)?

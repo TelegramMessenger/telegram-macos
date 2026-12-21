@@ -75,10 +75,10 @@ public final class WidgetSurfaceAllocation {
     }
 }
 
-public enum WidgetSurfaceColor {
-    public static let sRGB: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
+enum WidgetSurfaceColor {
+    static let sRGB: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
 
-    public static func adopt(_ surface: IOSurface) {
+    static func adopt(_ surface: IOSurface) {
         surface.removeAllAttachments()
         if let sRGB { surface.setAttachment(sRGB, forKey: kIOSurfaceColorSpace as String) }
     }

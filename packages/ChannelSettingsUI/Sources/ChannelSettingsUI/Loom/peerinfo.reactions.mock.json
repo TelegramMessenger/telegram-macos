@@ -1,0 +1,23 @@
+{
+  "state": {
+    "catalog": [
+      {"id": "👍", "title": "Thumbs Up", "isEnabled": true, "isPremium": false},
+      {"id": "❤", "title": "Red Heart", "isEnabled": true, "isPremium": false},
+      {"id": "🔥", "title": "Fire", "isEnabled": true, "isPremium": false},
+      {"id": "custom:5", "title": "Custom", "isEnabled": true, "isPremium": true},
+      {"id": "🤯", "title": "Off", "isEnabled": false, "isPremium": false}
+    ]
+  },
+  "scenarios": {
+    "loading": {"state": {"catalog": null}},
+    "some": {"state": {"allowed": {"chat": "some", "ids": ["👍", "custom:5"]}}},
+    "none": {"state": {"allowed": {"chat": "none", "ids": []}}},
+    "channel": {"state": {"mode": "channel", "allowed": {"chat": "some", "ids": ["❤"]}}},
+    "channelAll": {"state": {"mode": "channel"}},
+    "quick": {"state": {"mode": "quick", "quick": {"selected": {"emoji": "🔥"}}, "catalog": [
+      {"id": "👍", "title": "Thumbs Up", "isEnabled": true, "isPremium": false},
+      {"id": "🔥", "title": "Fire", "isEnabled": true, "isPremium": false}
+    ]}},
+    "quickEmpty": {"state": {"mode": "quick", "catalog": null}}
+  }
+}

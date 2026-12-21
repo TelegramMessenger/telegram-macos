@@ -3,9 +3,9 @@ test "search and menu stay in order" {
     expect(element("search").frame.x < element("menu").frame.x)
     expect(element("menu").frame.x < element("unknown").frame.x)
     tap("search")
-    expectCall("chatHeader.search", args: [""])
+    expectEvent("search", args: [""])
     tap("menu")
-    expectCall("chatHeader.clusterMenu", args: [""])
+    expectEvent("clusterMenu", args: [""])
 }
 
 test "the done state keeps the same tap routing" {
@@ -13,7 +13,16 @@ test "the done state keeps the same tap routing" {
     expect(element("search").frame.x < element("menu").frame.x)
     expect(element("menu").frame.x < element("unknown").frame.x)
     tap("search")
-    expectCall("chatHeader.search", args: [""])
+    expectEvent("search", args: [""])
     tap("menu")
-    expectCall("chatHeader.clusterMenu", args: [""])
+    expectEvent("clusterMenu", args: [""])
+}
+
+test "buttons speak their default names unless the host names them" {
+    expect(clusterLabel(["id": "menu"], false) == "More" && clusterLabel(["id": "menu"], true) == "Done")
+    expect(clusterLabel(["id": "call"], false) == "Call" && clusterLabel(["id": "call", "alternate": true], false) == "Video Chat")
+    expect(clusterLabel(["id": "forum"], false) == "Topics" && clusterLabel(["id": "forum", "alternate": true], false) == "Show Chats")
+    expect(clusterLabel(["id": "search"], false) == "Search" && clusterLabel(["id": "panel"], false) == "Plugin panels")
+    expect(clusterLabel(["id": "call", "label": "New Chat"], false) == "New Chat")
+    expect(clusterValue(["id": "forum", "selected": true]) == "Selected" && clusterValue(["id": "forum"]) == "Not Selected" && clusterValue(["id": "menu"]) == "")
 }

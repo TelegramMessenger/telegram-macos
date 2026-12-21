@@ -108,8 +108,9 @@ public struct LoomWidgetPackage: Equatable {
         var context = CC_SHA256_CTX()
         CC_SHA256_Init(&context)
         func append(_ text: String) {
-            var length = UInt64(text.utf8.count).bigEndian
-            withUnsafeBytes(of: &length) { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG($0.count)) }
+            let count = UInt64(text.utf8.count)
+            let length = (0 ..< 8).map { UInt8(truncatingIfNeeded: count >> (56 - 8 * UInt64($0))) }
+            _ = CC_SHA256_Update(&context, length, CC_LONG(length.count))
             var bytes = Array(text.utf8)
             _ = CC_SHA256_Update(&context, &bytes, CC_LONG(bytes.count))
         }

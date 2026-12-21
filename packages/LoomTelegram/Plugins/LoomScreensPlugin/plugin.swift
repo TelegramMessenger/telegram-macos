@@ -4,26 +4,35 @@ import PackagePlugin
 @main
 struct LoomScreensPlugin: BuildToolPlugin {
     func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {
-        let folder = target.directory.appending("Loom")
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.string) else { return [] }
-        let inputs = names.filter { !$0.hasPrefix(".") && !$0.hasSuffix(".loomb") }.sorted().map { folder.appending($0) }
-        guard let resources = resourcesDirectory(context.package) else {
-            throw MissingLoomTelegramResources()
+        let tool = try context.tool(named: "loom-screens").path
+        var commands: [Command] = []
+        for name in ["Icons", "Loom"] {
+            let folder = target.directory.appending(name)
+            guard let files = try? FileManager.default.contentsOfDirectory(atPath: folder.string) else { continue }
+            let output = context.pluginWorkDirectory.appending(name)
+            let icons = name == "Icons"
+            let names = files.filter { icons ? $0.hasSuffix(".svg") : !$0.hasPrefix(".") && !$0.hasSuffix(".loomb") }
+            var inputs = [folder, tool] + names.sorted().map { folder.appending($0) }
+            var arguments = [folder.string, output.string]
+            if icons {
+                arguments.insert("--icons", at: 0)
+            } else {
+                guard let resources = resourcesDirectory(context.package) else { throw MissingLoomTelegramResources() }
+                let libraries = resources.appending("TelegramLibraries.json")
+                arguments += [context.pluginWorkDirectory.appending("cache").string, libraries.string]
+                inputs += [resources.appending("prelude.loom"), resources.appending("contracts.json"), libraries]
+                for group in ["families", "modules"] {
+                    let directory = resources.appending(group)
+                    let files = try FileManager.default.contentsOfDirectory(atPath: directory.string)
+                    inputs.append(directory)
+                    inputs += files.filter { $0.hasSuffix(".loom") }.sorted().map { directory.appending($0) }
+                }
+            }
+            let description = icons ? "icons" : "Loom screens"
+            commands.append(.buildCommand(displayName: "Compiling \(description) of \(target.name)", executable: tool,
+                                          arguments: arguments, inputFiles: inputs, outputFiles: [output]))
         }
-        let prelude = resources.appending("prelude.loom")
-        let libraries = resources.appending("TelegramLibraries.json")
-        let tool = try context.tool(named: "loom-screens")
-        let output = context.pluginWorkDirectory.appending("Loom")
-        let cache = context.pluginWorkDirectory.appending("cache")
-        return [
-            .buildCommand(
-                displayName: "Compiling Loom screens of \(target.name)",
-                executable: tool.path,
-                arguments: [folder.string, output.string, cache.string, libraries.string],
-                inputFiles: [folder] + inputs + [prelude, libraries, tool.path],
-                outputFiles: [output]
-            ),
-        ]
+        return commands
     }
 
     private func resourcesDirectory(_ package: Package) -> Path? {

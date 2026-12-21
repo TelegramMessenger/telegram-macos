@@ -28,9 +28,9 @@ struct ModelPreviewFailurePolicy {
         defer { close(descriptor) }
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0, info.st_size <= 65536 else { return }
-        var bytes = Data(count: Int(info.st_size))
-        let count = bytes.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
-        guard count == bytes.count, let decoded = try? JSONDecoder().decode([Record].self, from: bytes) else { return }
+        var bytes = [UInt8](repeating: 0, count: Int(info.st_size))
+        let count = read(descriptor, &bytes, bytes.count)
+        guard count == bytes.count, let decoded = try? JSONDecoder().decode([Record].self, from: Data(bytes)) else { return }
         records = Array(decoded.filter { $0.digest.count == Int(CC_SHA256_DIGEST_LENGTH) && $0.size > 0 && $0.size <= ModelPreviewLimits.standard.maxFileSize && ModelPreviewFormat.importExtensions.contains($0.format) }.suffix(Self.maximumRecords))
     }
 
@@ -86,9 +86,9 @@ struct ModelPreviewFailurePolicy {
         var offset: Int64 = 0
         while offset < size {
             let length = min(buffer.count, Int(size - offset))
-            let count = buffer.withUnsafeMutableBytes { pread(descriptor, $0.baseAddress, length, off_t(offset)) }
-            guard count > 0 else { return nil }
-            buffer.withUnsafeBytes { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG(count)) }
+            let count = pread(descriptor, &buffer, length, off_t(offset))
+            guard count > 0, count <= length else { return nil }
+            _ = CC_SHA256_Update(&context, buffer, CC_LONG(count))
             offset += Int64(count)
         }
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))

@@ -1,0 +1,78 @@
+test "Cancel clears search and restores the topic list once" {
+    expect(element("rows").exists)
+    expect(!state("searching"))
+    handle("cancelSearch")
+    expectEvent("search", count: 0)
+    type("search", "example")
+    expect(state("searching"))
+    expect(element("results").exists)
+    expect(!element("rows").exists)
+    expectEvent("search", args: ["example"], count: 1)
+    handle("cancelSearch")
+    expect(state("query") == "")
+    expect(!state("searching"))
+    expect(element("rows").exists)
+    expect(!element("results").exists)
+    handle("cancelSearch")
+    expectEvent("search", args: [""], count: 1)
+}
+
+test "Update preserves the title and the available new topic action" {
+    set(title: "Forum Topics", canCreate: false)
+    expect(state("title") == "Forum Topics")
+    expect(!element("newTopic").exists)
+    set(title: "Forum Topics", canCreate: true)
+    expect(element("newTopic").exists)
+    tap("newTopic")
+    tap("newTopic")
+    expectEvent("newTopic", count: 1)
+    handle("reappear")
+    handle("createTopic")
+    expectEvent("newTopic", count: 2)
+}
+
+test "Sidebar shortcuts act only on active search results" {
+    handle("sidebarKey", args: ["return"])
+    expectEvent("selectResult", count: 0)
+    type("search", "topic")
+    handle("sidebarKey", args: ["return"])
+    expectEvent("selectResult", count: 1)
+    handle("sidebarKey", args: ["escape"])
+    expect(!state("searching"))
+    expectEvent("search", args: [""], count: 1)
+    expectEvent("dismiss", count: 0)
+}
+
+test "Compact sidebar dismisses on escape, selection and topic creation" {
+    handle("selected")
+    expectEvent("dismiss", count: 0)
+    set(compact: true)
+    type("search", "topic")
+    handle("sidebarKey", args: ["escape"])
+    expect(state("searching"))
+    expectEvent("dismiss", count: 1)
+    handle("selected")
+    handle("createTopic")
+    expectEvent("dismiss", count: 3)
+    expectEvent("newTopic", count: 1)
+    handle("navigationWillChange")
+    expectEvent("navigate", count: 1)
+    handle("dismissOverlay")
+    expectEvent("dismiss", count: 4)
+}
+
+test "Saved directory closes independently of the sidebar" {
+    set(directory: true)
+    expect(!element("chatCount").exists)
+    expect(element("rows").exists)
+    set(title: "Saved Messages", savedCount: 3)
+    expect(element("chatCount").exists)
+    expect(element("title").exists)
+    expect(element("rows").exists)
+    expect(!element("openSearch").exists)
+    tap("close")
+    expectEvent("closeDirectory", count: 1)
+    handle("selected")
+    expectEvent("closeDirectory", count: 2)
+    expectEvent("dismiss", count: 0)
+}

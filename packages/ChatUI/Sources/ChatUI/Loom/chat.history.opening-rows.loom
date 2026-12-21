@@ -1,0 +1,81 @@
+state nextRow = nil
+state rowCount = 0
+state anchor = 0
+state lower = 0
+state upper = 0
+state beforeHeight = 0
+state afterHeight = 0
+state anchorHeight = 0
+state viewportHeight = 0
+state sideHeight = 0
+state accountsForAnchor = false
+state preferAfter = true
+
+state openingAnchor = 0
+state lastRead = 0
+state unreadHeight = 0
+state unreadAvailable = 0
+
+func centeredNext() {
+    let before = lower > 0 && (lower == anchor || beforeHeight < sideHeight)
+    let after = upper < rowCount && (upper == anchor + 1 || afterHeight < sideHeight)
+    let uncovered = accountsForAnchor && anchorHeight + beforeHeight + afterHeight < viewportHeight + 1
+    return after && (preferAfter || !before) ? upper
+        : before ? lower - 1
+        : uncovered ? (upper < rowCount ? upper : lower > 0 ? lower - 1 : nil)
+        : nil
+}
+
+on center(count, at, viewport, anchorSize, focus) {
+    rowCount = count
+    anchor = at
+    lower = at
+    upper = at + 1
+    beforeHeight = 0
+    afterHeight = 0
+    anchorHeight = anchorSize
+    viewportHeight = max(0, viewport)
+    accountsForAnchor = !focus.inner && focus.whole && focus.offset == 0 && anchorHeight > 0 && anchorHeight < viewportHeight
+    sideHeight = accountsForAnchor ? max(0, (viewportHeight - anchorHeight) / 2) + 1 : viewportHeight / 2
+    preferAfter = true
+    nextRow = centeredNext()
+}
+
+on centeredRow(height) {
+    if nextRow != nil {
+        if nextRow < anchor {
+            lower = nextRow
+            beforeHeight = beforeHeight + height
+            preferAfter = true
+        } else {
+            upper = nextRow + 1
+            afterHeight = afterHeight + height
+            preferAfter = false
+        }
+        nextRow = centeredNext()
+    }
+}
+
+on unread(divider, previous, available) {
+    openingAnchor = divider
+    lastRead = previous
+    unreadHeight = 0
+    unreadAvailable = available
+    nextRow = previous > divider ? divider : nil
+}
+
+on unreadRow(height) {
+    if nextRow != nil {
+        unreadHeight = unreadHeight + height
+        if unreadHeight >= unreadAvailable {
+            nextRow = nil
+        } else if nextRow == 0 {
+            openingAnchor = lastRead
+            nextRow = nil
+        } else {
+            nextRow = nextRow - 1
+        }
+    }
+}
+
+Spacer()

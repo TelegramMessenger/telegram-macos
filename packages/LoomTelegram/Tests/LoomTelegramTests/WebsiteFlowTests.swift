@@ -4,17 +4,6 @@ import LoomCore
 import LoomTelegram
 
 final class WebsiteFlowTests: XCTestCase {
-    static let legacyBehaviour = [
-        "the page loads the website once when it appears (file URLs get read access to their folder) and keeps one full-size web view through loading, loaded and failed states: testLoadsOnceOnAppearanceAndKeepsOneFullPageWebViewThroughNavigationStates",
-        "the browser menu shows Open Main Page only on a subpage, then Copy Link (copies the current URL and shows Copied to Clipboard) and Reload Page: testMenuShowsHomeOnlyForSubpagesAndCopiesTheLatestDisplayedURL",
-        "the browser's back, forward, reload, stop, address bar and history items drive the web view; typed addresses pass the extended link Lockdown check: testNavigationPassesBackForwardReloadStopAddressAndHistoryToWebKit",
-        "Escape and window.close() go back when there is history and close the tab otherwise: testEscapeAndWebCloseGoBackIfPossibleOrReturnAResultToCloseTheTab",
-        "the agent's close closes the tab; a local file enters fullscreen once loaded and closes the tab when fullscreen is exited: testAgentCloseAndLocalFileFullscreenExitCloseEvenWithBackHistory",
-        "popups (target=_blank) open TON sites in a new tab behind the baseline link Lockdown check and other links through Telegram's link handler: testPopupRoutesTONAndStandardLinksThroughTheBrowserPolicy",
-        "a main-frame oauth_request answers oauth_supported, then asks Telegram to authorize the URL for the page origin, showing the login widget when needed: testMainFrameOAuthAcknowledgesMissingOrMalformedDataAndSubmitsTheRequestToTelegram",
-        "an accepted authorization sends oauth_result_confirmed with result_url when there is one, a refusal or a cancelled widget sends oauth_result_failed: testOAuthAcceptedWithOrWithoutURLAndFailureUseTheWebsiteProtocol",
-    ]
-
     func testLoadsOnceOnAppearanceAndKeepsOneFullPageWebViewThroughNavigationStates() throws {
         let flow = try Flow()
         XCTAssertEqual(flow.document.meta["analytics"], .string("browser.tonsite"))
@@ -29,7 +18,7 @@ final class WebsiteFlowTests: XCTestCase {
 
         flow.send("appear")
         flow.send("reappear", expected: false)
-        XCTAssertEqual(flow.calls, [Call("website.load")])
+        XCTAssertEqual(flow.calls, [Call("ui.publish", [["load"]])])
 
         for state in [Self.loading, Self.loaded, Self.failure, Self.loaded] {
             flow.update(state)
@@ -56,10 +45,9 @@ final class WebsiteFlowTests: XCTestCase {
         flow.pick("copy")
         flow.pick("reload")
         XCTAssertEqual(flow.calls, [
-            Call("website.navigate", [.string("address"), .string("tonsite://example.ton")]),
-            Call("website.copyLink", [.string("tonsite://example.ton/unavailable")]),
-            Call("ui.toast", [.string("Copied to Clipboard")]),
-            Call("website.navigate", [.string("reload"), .null]),
+            Call("ui.publish", [[.string("address"), .string("tonsite://example.ton")]]),
+            Call("ui.copy", ["tonsite://example.ton/unavailable", "Copied to Clipboard"]),
+            Call("ui.publish", [[.string("reload"), .null]]),
         ])
         XCTAssertEqual(flow.runtime.value(of: "page"), Self.failure)
     }
@@ -75,13 +63,13 @@ final class WebsiteFlowTests: XCTestCase {
         flow.send("history", [.bool(false), .int(0)])
         flow.send("history", [.bool(true), .int(1)])
         XCTAssertEqual(flow.calls, [
-            Call("website.navigate", [.string("back"), .null]),
-            Call("website.navigate", [.string("forward"), .null]),
-            Call("website.navigate", [.string("reload"), .null]),
-            Call("website.navigate", [.string("stop"), .null]),
-            Call("website.navigate", [.string("address"), .string("example.ton/path")]),
-            Call("website.navigate", [.string("backHistory"), .int(0)]),
-            Call("website.navigate", [.string("forwardHistory"), .int(1)]),
+            Call("ui.publish", [[.string("back"), .null]]),
+            Call("ui.publish", [[.string("forward"), .null]]),
+            Call("ui.publish", [[.string("reload"), .null]]),
+            Call("ui.publish", [[.string("stop"), .null]]),
+            Call("ui.publish", [[.string("address"), .string("example.ton/path")]]),
+            Call("ui.publish", [[.string("backHistory"), .int(0)]]),
+            Call("ui.publish", [[.string("forwardHistory"), .int(1)]]),
         ])
     }
 
@@ -92,8 +80,8 @@ final class WebsiteFlowTests: XCTestCase {
         flow.send("webClosed")
         flow.send("key", [.string("tab")], expected: false)
         XCTAssertEqual(flow.calls, [
-            Call("website.navigate", [.string("back"), .null]),
-            Call("website.navigate", [.string("back"), .null]),
+            Call("ui.publish", [[.string("back"), .null]]),
+            Call("ui.publish", [[.string("back"), .null]]),
         ])
 
         flow.update(Self.loading)
@@ -108,7 +96,7 @@ final class WebsiteFlowTests: XCTestCase {
         flow.send("agentClose")
         flow.send("fileLoaded")
         flow.send("fullscreenExited")
-        XCTAssertEqual(flow.calls, [Call("ui.done"), Call("website.enterFullscreen"), Call("ui.done")])
+        XCTAssertEqual(flow.calls, [Call("ui.done"), Call("ui.publish", [["fullscreen"]]), Call("ui.done")])
     }
 
     func testPopupRoutesTONAndStandardLinksThroughTheBrowserPolicy() throws {
@@ -117,21 +105,21 @@ final class WebsiteFlowTests: XCTestCase {
         for url in urls {
             flow.send("popup", [.string(url)])
         }
-        XCTAssertEqual(flow.calls, urls.map { Call("website.openPopup", [.string($0)]) })
+        XCTAssertEqual(flow.calls, urls.map { Call("ui.publish", [["popup", .string($0)]]) })
     }
 
     func testMainFrameOAuthAcknowledgesMissingOrMalformedDataAndSubmitsTheRequestToTelegram() throws {
         let flow = try Flow()
-        let invalid = "malformed"
-        let valid = #"{"url":"https://example.com/login"}"#
+        let invalid = ""
+        let valid = "request"
         flow.send("oauthRequest", [.string("")])
         flow.send("oauthRequest", [.string(invalid)])
         flow.send("oauthRequest", [.string(valid)])
         flow.send("unknownWebEvent", expected: false)
-        let supported = Call("website.oauthReply", [.string("oauth_supported"), .null])
+        let supported = Call("ui.publish", [["reply", .string("oauth_supported"), .null]])
         XCTAssertEqual(flow.calls, [
-            supported, supported, Call("website.authorize", [.string(invalid)]),
-            supported, Call("website.authorize", [.string(valid)]),
+            supported, supported,
+            supported, Call("messages.authorizeLink", ["page", .string(valid)]),
         ])
     }
 
@@ -142,9 +130,9 @@ final class WebsiteFlowTests: XCTestCase {
         flow.send("oauthResult", [.bool(true), .null])
         flow.send("oauthResult", [.bool(false), url])
         XCTAssertEqual(flow.calls, [
-            Call("website.oauthReply", [.string("oauth_result_confirmed"), url]),
-            Call("website.oauthReply", [.string("oauth_result_confirmed"), .null]),
-            Call("website.oauthReply", [.string("oauth_result_failed"), .null]),
+            Call("ui.publish", [["reply", .string("oauth_result_confirmed"), url]]),
+            Call("ui.publish", [["reply", .string("oauth_result_confirmed"), .null]]),
+            Call("ui.publish", [["reply", .string("oauth_result_failed"), .null]]),
         ])
     }
 
@@ -165,7 +153,6 @@ final class WebsiteFlowTests: XCTestCase {
 
         private final class Capture {
             var calls: [Call] = []
-            var push: ((Value) -> Void)?
         }
 
         var calls: [Call] { capture.calls }
@@ -176,12 +163,7 @@ final class WebsiteFlowTests: XCTestCase {
             let capture = Capture()
             self.capture = capture
             let registry = LoomTelegramLibraries.registry()
-            registry.implementSource("website.state") { _, _, update in
-                capture.push = update
-                return { capture.push = nil }
-            }
-            for name in ["website.load", "website.navigate", "website.copyLink", "website.openPopup", "website.enterFullscreen",
-                         "website.authorize", "website.oauthReply", "ui.toast", "ui.done"] {
+            for name in ["ui.publish", "ui.copy", "messages.authorizeLink", "ui.done"] {
                 registry.implementAction(name) { args, _ in capture.calls.append(Call(name, args)) }
             }
             var packages = URL(fileURLWithPath: #filePath)
@@ -194,13 +176,13 @@ final class WebsiteFlowTests: XCTestCase {
                 "WebApp.Reload": "Reload Page",
                 "Share.Link.Copied": "Copied to Clipboard",
             ])
-            runtime = LoomRuntime(document: document, environment: environment, initialState: [:], libraries: registry, trust: .app)
+            runtime = LoomRuntime(document: document, environment: environment, initialState: ["source": "page"], libraries: registry, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()
         }
 
         func update(_ state: Value) {
-            capture.push?(state)
+            runtime.set("page", state)
             _ = runtime.flush()
         }
 

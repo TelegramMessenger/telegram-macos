@@ -7,12 +7,7 @@ import XCTest
 import LoomAssetServer
 @_spi(LoomPluginTools) @testable import LoomPlugins
 
-final class PluginArchiveTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        LoomPluginArchive.installLocalParser(archive: LoomAssetArchiveParser.files, installed: LoomAssetArchiveParser.installedFiles)
-    }
-
+final class PluginArchiveTests: PluginArchiveTestCase {
     let files: [String: Data] = [
         "plugin.json": Data(#"{"format": 1, "id": "org.example.archive", "name": "Archive", "version": "1.2.3", "author": "Example", "minimumEngineVersion": "1.0.0", "documents": {"main": "documents/main.loom"}, "permissions": [], "extensions": [{"id": "about", "point": "settings", "document": "main", "title": "About"}], "networkAllowlist": []}"#.utf8),
         "documents/main.loom": Data(#"Text("Привет").padding(12)"#.utf8),
@@ -25,6 +20,8 @@ final class PluginArchiveTests: XCTestCase {
 
     func testTheWriterProducesArchivesTheStrictReaderAccepts() throws {
         let archive = try LoomPluginArchive.make(files)
+        XCTAssertEqual(LoomPluginPackage.sha256Hex(archive), "e5242c4c0d0911111f0783cb792b7e7a3993ab9b128b3ca3829d5d00af9fb852")
+        XCTAssertEqual(LoomPluginPackage.hash(files), "42083e0ccbb94e5195f96e2430e6f13345a8ec8aa26914a72265a99b88c6c0b7")
         XCTAssertEqual(try LoomAssetArchiveParser.files(archive), files)
         XCTAssertThrowsError(try LoomPluginArchive.make(files.merging(["tests/main.test.loom": Data()]) { $1 }), "tests are not package members")
         XCTAssertThrowsError(try LoomPluginArchive.make([:]))

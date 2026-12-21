@@ -1,0 +1,200 @@
+test "Action title geometry for plain" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#000000ff", "h": 40, "key": 0, "kind": "action", "mode": "plain", "title": "Continue", "titleHeight": 17, "titleWidth": 61, "w": 141, "weight": "regular"]])
+    expect(element("title.0").text == "Continue")
+    expect(element("title.0").frame.x == 170 && element("title.0").frame.y == 341)
+    tap("title.0")
+    expectEvent("partTap", count: 1)
+}
+
+test "Action title geometry for accent" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#ffffffff", "h": 40, "key": 1, "kind": "action", "mode": "accent", "title": "Continue", "titleHeight": 17, "titleWidth": 61.5, "w": 221.5, "weight": "medium"]])
+    expect(element("title.1").text == "Continue")
+    expect(element("title.1").frame.x == 170 && element("title.1").frame.y == 341)
+    tap("title.1")
+    expectEvent("partTap", count: 1)
+}
+
+test "Action title geometry for short bot" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#ffffffff", "h": 40, "key": 2, "kind": "action", "mode": "bot", "title": "Continue", "titleHeight": 17, "titleWidth": 108, "w": 72, "weight": "medium"]])
+    expect(element("title.2").text == "Continue")
+    expect(element("title.2").frame.x == 170 && element("title.2").frame.y == 341)
+    tap("title.2")
+    expectEvent("partTap", count: 1)
+}
+
+test "Action title geometry for wide bot" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#ffffffff", "h": 40, "key": 3, "kind": "action", "mode": "bot", "title": "Continue", "titleHeight": 18.5, "titleWidth": 108.5, "w": 200, "weight": "medium"]])
+    expect(element("title.3").text == "Continue")
+    expect(element("title.3").frame.x == 170 && element("title.3").frame.y == 341)
+    tap("title.3")
+    expectEvent("partTap", count: 1)
+}
+
+test "Setup positions with no progress" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "action": "Continue", "actionColor": "#ffffffff", "actionX": 14, "actionY": 7, "bw": 84, "bx": 384, "by": 21, "fillW": 3, "h": 72, "key": 0, "kind": "setup", "lines": 2, "motion": ["curve": "easeOut", "duration": 0], "progress": false, "text": "", "textColor": "#999999ff", "textW": 352, "textY": 45, "title": "Set up chat", "titleColor": "#000000ff", "titleY": 27, "track": "#99999933", "trackY": 51, "w": 480]])
+    expect(element("setupTitle").frame.x == 16 && element("setupTitle").frame.y == 341)
+    expect(element("setupText").frame.x == 16 && element("setupText").frame.y == 359)
+    expect(element("setupButton").frame.x == 384 && element("setupButton").frame.y == 335)
+    expect(!element("setupTrack").exists && !element("setupFill").exists)
+    tap("setupButton")
+    expectEvent("partTap", count: 1)
+}
+
+test "Setup positions with negative progress" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "action": "Continue", "actionColor": "#ffffffff", "actionX": 14, "actionY": 7, "bw": 84, "bx": 74, "by": 13, "fillW": 3, "h": 56, "key": 1, "kind": "setup", "lines": 1, "motion": ["curve": "easeOut", "duration": 0], "progress": true, "text": "A setup detail that needs to wrap on narrow widths.", "textColor": "#999999ff", "textW": 42, "textY": 26, "title": "Set up chat", "titleColor": "#000000ff", "titleY": 8, "track": "#99999933", "trackY": 45, "w": 170]])
+    expect(element("setupTitle").frame.x == 131 && element("setupTitle").frame.y == 330)
+    expect(element("setupText").frame.x == 131 && element("setupText").frame.y == 348)
+    expect(element("setupButton").frame.x == 189 && element("setupButton").frame.y == 335)
+    expect(element("setupTrack").frame.x == 131 && element("setupTrack").frame.y == 367)
+    expect(abs(element("setupFill").frame.width - 3) < 0.000001)
+    tap("setupButton")
+    expectEvent("partTap", count: 1)
+}
+
+test "Setup positions with in progress" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "action": "Continue", "actionColor": "#ffffffff", "actionX": 14, "actionY": 7, "bw": 84, "bx": 74, "by": 27, "fraction": 0.4, "h": 84, "key": 2, "kind": "setup", "lines": 2, "motion": ["curve": "easeOut", "duration": 0.3], "progress": true, "text": "A setup detail that needs to wrap on narrow widths.", "textColor": "#999999ff", "textW": 42, "textY": 33, "title": "Set up chat", "titleColor": "#000000ff", "titleY": 15, "track": "#99999933", "trackY": 65, "w": 170]])
+    expect(element("setupTitle").frame.x == 131 && element("setupTitle").frame.y == 323)
+    expect(element("setupText").frame.x == 131 && element("setupText").frame.y == 341)
+    expect(element("setupButton").frame.x == 189 && element("setupButton").frame.y == 335)
+    expect(element("setupTrack").frame.x == 131 && element("setupTrack").frame.y == 373)
+    expect(abs(element("setupFill").frame.width - 16.8) < 0.000001)
+    tap("setupButton")
+    expectEvent("partTap", count: 1)
+}
+
+test "Setup positions with progress past completion" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "action": "Continue", "actionColor": "#ffffffff", "actionX": 14, "actionY": 7, "bw": 84, "bx": 384, "by": 21, "fraction": 1.5, "h": 72, "key": 3, "kind": "setup", "lines": 2, "motion": ["curve": "easeOut", "duration": 0.3], "progress": true, "text": "A setup detail that needs to wrap on narrow widths.", "textColor": "#999999ff", "textW": 352, "textY": 34, "title": "Set up chat", "titleColor": "#000000ff", "titleY": 16, "track": "#99999933", "trackY": 53, "w": 480]])
+    expect(element("setupTitle").frame.x == 16 && element("setupTitle").frame.y == 330)
+    expect(element("setupText").frame.x == 16 && element("setupText").frame.y == 348)
+    expect(element("setupButton").frame.x == 384 && element("setupButton").frame.y == 335)
+    expect(element("setupTrack").frame.x == 16 && element("setupTrack").frame.y == 367)
+    expect(abs(element("setupFill").frame.width - 352) < 0.000001)
+    tap("setupButton")
+    expectEvent("partTap", count: 1)
+}
+
+test "Frozen caption and tap" {
+    handle("update", args: [["details": "See details", "h": 40, "kind": "frozen", "textColor": "#999999ff", "title": "Frozen account", "titleColor": "#ff3b30ff", "w": 480]])
+    expect(element("frozen").text == "Frozen account\nSee details")
+    tap("frozen")
+    expectEvent("partTap", count: 1)
+}
+
+test "Block caption" {
+    handle("update", args: [["color": "#999999ff", "h": 40, "kind": "block", "text": "**Muted**", "w": 480]])
+    expect(element("block").text == "**Muted**")
+}
+
+test "Restricted caption" {
+    handle("update", args: [["color": "#999999ff", "h": 40, "kind": "restricted", "text": "Read only", "w": 480]])
+    expect(element("restricted").text == "Read only")
+}
+
+test "The setup panel centres its measured text and button" {
+    handle("update", args: [["kind": "setup", "key": 1, "title": "Set up", "text": "Details", "lines": 1, "titleColor": "text", "textColor": "grayText", "titleH": 16, "textH": 13, "textW": 200, "progress": true, "track": "grayText", "fillW": 50, "motion": ["duration": 0], "action": "Open", "actionColor": "white", "actionW": 34, "actionH": 16, "accent": "accent", "accentPressed": "accent", "bw": 62, "bx": 326, "w": 400, "h": 52]])
+    expect(element("setupText").frame.y - element("setupTitle").frame.y == 18)
+    expect(element("setupTrack").frame.y - element("setupTitle").frame.y == 37)
+    expect(element("setupButton").frame.y - element("setupTitle").frame.y == 5)
+}
+
+test "A pending action swaps the title for the spinner and ignores taps" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#ffffffff", "h": 40, "key": 0, "kind": "action", "mode": "accent", "title": "Join", "titleHeight": 17, "titleWidth": 30, "w": 190, "weight": "medium", "pending": true]])
+    expect(element("spinner").exists)
+    expect(element("spinner").frame.width == 18)
+    expectEvent("partTap", count: 0)
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#ffffffff", "h": 40, "key": 0, "kind": "action", "mode": "accent", "title": "Join", "titleHeight": 17, "titleWidth": 30, "w": 190, "weight": "medium"]])
+    expect(!element("spinner").exists)
+    tap("title.0")
+    expectEvent("partTap", count: 1)
+}
+
+test "The broadcast group info button explains who can post" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#000000ff", "h": 40, "key": 9, "kind": "action", "mode": "plain", "title": "Mute", "titleHeight": 17, "titleWidth": 40, "w": 300, "weight": "regular",
+        "chrome": ["pw": 400, "ph": 52, "x": 12, "y": 0, "w": 300, "h": 40, "tint": nil, "appearance": "light", "hidden": false, "motion": ["duration": 0], "interactive": true, "press": true, "menu": false, "label": "Mute", "role": "button", "tooltip": "",
+            "additions": [["id": "right.gigagroup_info", "side": "right", "kind": "gigagroup_info", "help": true, "icon": "i", "iconW": 24, "iconH": 24, "iconX": 8, "iconY": 8, "x": 348, "y": 0, "label": "Info"]]]]])
+    tap("addition.right.gigagroup_info")
+    expectCall("ui.tooltip", args: ["addition.right.gigagroup_info", "Only admins can send messages in this group."], count: 1)
+    expectEvent("partAddition", count: 0)
+}
+
+test "Other buttons beside the input run their action" {
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#000000ff", "h": 40, "key": 10, "kind": "action", "mode": "plain", "title": "Join", "titleHeight": 17, "titleWidth": 40, "w": 300, "weight": "regular",
+        "chrome": ["pw": 400, "ph": 52, "x": 12, "y": 0, "w": 300, "h": 40, "tint": nil, "appearance": "light", "hidden": false, "motion": ["duration": 0], "interactive": true, "press": true, "menu": false, "label": "Join", "role": "button", "tooltip": "",
+            "additions": [["id": "right.channel_gift", "side": "right", "kind": "channel_gift", "help": false, "icon": "g", "iconW": 24, "iconH": 24, "iconX": 8, "iconY": 8, "x": 348, "y": 0, "label": "Gift"]]]]])
+    tap("addition.right.channel_gift")
+    expectEvent("partAddition", args: ["", "right"], count: 1)
+    expectCall("ui.tooltip", count: 0)
+}
+
+test "Flat panels make the whole strip one text button without an accent pill" {
+    set(flat: true)
+    handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#ffffffff", "h": 40, "key": 4, "kind": "action", "mode": "accent", "title": "Join", "titleHeight": 17, "titleWidth": 30, "w": 190, "weight": "medium", "chrome": ["pw": 600, "ph": 52, "x": 205, "y": 0, "w": 190, "h": 40, "interactive": true, "press": true, "menu": false, "additions": [], "motion": ["duration": 0]]]])
+    expect(lower(element("title.4").text) == "join")
+    expect(!element("accent").exists)
+    expect(element("pill").frame.width == 600 && element("pill").frame.height == 52)
+    tap("pill")
+    expectEvent("partTap", count: 1)
+}
+
+test "Frozen notice and side buttons take their localized text from the document" {
+    handle("update", args: [["h": 40, "kind": "frozen", "textColor": "#999999ff", "titleColor": "#ff3b30ff", "w": 480]])
+    expect(element("frozen").text == "Your Account is Frozen\nClick to view details")
+    expect(additionLabel("gigagroup_info") == "Info" && additionLabel("monoforum_suggestion") == "Suggest Post" && additionLabel("channel_gift") == "Gift")
+}
+
+test "Action and setup panels measure their text like the old composer labels" {
+    expect(stateActionTitleSize("Continue", "bot")[0] == 60 && stateActionTitleSize("Continue", "bot")[1] == 17 && stateActionTitleSize("Continue", "plain")[0] == 59 && stateActionTitleSize("Mute", "plain")[0] == 33)
+    expect(stateActionContainer("Join", "accent", 400, 40)[0] == 106 && stateActionContainer("Join", "accent", 400, 40)[1] == 0 && stateActionContainer("Join", "accent", 400, 40)[2] == 188 && stateActionContainer("Join", "accent", 400, 40)[3] == 40)
+    expect(stateActionContainer("Mute", "plain", 400, 40)[0] == 143.5 && stateActionContainer("Mute", "plain", 400, 40)[1] == 0 && stateActionContainer("Mute", "plain", 400, 40)[2] == 113 && stateActionContainer("Mute", "plain", 400, 40)[3] == 40)
+    expect(stateActionContainer("Continue", "bot", 400, 40)[0] == 10 && stateActionContainer("Continue", "bot", 400, 40)[1] == 0 && stateActionContainer("Continue", "bot", 400, 40)[2] == 380 && stateActionContainer("Continue", "bot", 400, 40)[3] == 40)
+    expect(setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 56]).bw == 84 && setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 56]).bx == 74 && setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 56]).textW == 42 && setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 56]).titleH == 16 && setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 56]).textH == 13 && setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 56]).lines == 1 && setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 56]).actionW == 56 && setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 56]).actionH == 16)
+    expect(abs(setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 56]).fillW - 16.8) < 0.000001)
+    expect(setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 84]).lines == 2)
+    expect(setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 0.4, "w": 170, "h": 84]).textH == 26)
+    expect(setupGeometry(["action": "Continue", "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "progress": true, "fraction": 1.5, "w": 480, "h": 72]).fillW == 352)
+    expect(setupGeometry(["action": "Continue", "title": "Set up chat", "text": "", "progress": false, "w": 480, "h": 72]).fillW == 3)
+    expect(setupGeometry(["action": "Open", "title": "Set up", "text": "Details", "progress": true, "fraction": 0, "w": 400, "h": 52]).bx == 326)
+}
+
+test "A bot title wider than its container is clipped to it" {
+    handle("update", args: [["kind": "action", "mode": "bot", "title": "Continue to the bot", "key": 2, "w": 72, "h": 40]])
+    expect(element("title.2").frame.width <= 72)
+    expect(element("title.2").frame.x >= 164)
+}
+
+test "The setup panel measures its copy and places the button from the raw facts" {
+    handle("update", args: [["kind": "setup", "key": 0, "title": "Set up chat", "text": "A setup detail", "action": "Continue", "fraction": 0.5, "animated": false, "w": 480, "h": 72]])
+    expect(element("setupButton").frame.x + element("setupButton").frame.width == element("setupTitle").frame.x + 452)
+    expect(element("setupButton").frame.height == 30)
+    expect(element("setupTrack").frame.x == element("setupTitle").frame.x)
+    expect(element("setupTrack").frame.width == element("setupButton").frame.x - element("setupTitle").frame.x - 16)
+    expect(abs(element("setupFill").frame.width * 2 - element("setupTrack").frame.width) < 0.000001)
+    expect(element("setupText").frame.y > element("setupTitle").frame.y + 10)
+    expect(element("setupTrack").frame.y > element("setupText").frame.y + 10)
+    tap("setupButton")
+    expectEvent("partTap", count: 1)
+}
+
+test "The setup panel shows no track without progress and clamps the fill" {
+    handle("update", args: [["kind": "setup", "key": 0, "title": "Set up chat", "text": "", "action": "Continue", "fraction": nil, "animated": false, "w": 480, "h": 72]])
+    expect(!element("setupTrack").exists && !element("setupFill").exists)
+    handle("update", args: [["kind": "setup", "key": 0, "title": "Set up chat", "text": "", "action": "Continue", "fraction": -0.3, "animated": false, "w": 480, "h": 72]])
+    expect(element("setupFill").frame.width == 3)
+    handle("update", args: [["kind": "setup", "key": 0, "title": "Set up chat", "text": "", "action": "Continue", "fraction": 1.4, "animated": true, "w": 480, "h": 72]])
+    expect(element("setupFill").frame.width == element("setupTrack").frame.width)
+}
+
+test "The setup details take a second line only when the panel has room" {
+    handle("update", args: [["kind": "setup", "key": 0, "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "action": "Continue", "fraction": 0.2, "animated": false, "w": 170, "h": 56]])
+    expect(element("setupText").frame.height < 20)
+    expect(element("setupTrack").frame.width == 42)
+    handle("update", args: [["kind": "setup", "key": 1, "title": "Set up chat", "text": "A setup detail that needs to wrap on narrow widths.", "action": "Continue", "fraction": 0.2, "animated": false, "w": 170, "h": 84]])
+    expect(element("setupText").frame.height > 20)
+}
+
+
+test "Notices keep their text inside the panel insets" {
+    expect(stateBarModel(["kind": "block", "w": 456, "h": 40, "text": "Muted"]).maxW == 400)
+    expect(stateBarModel(["kind": "restricted", "w": 40, "h": 40, "text": "Read only"]).maxW == 0)
+    expect(stateBarModel(["kind": "frozen", "w": 456, "h": 40]).maxW == 416)
+}

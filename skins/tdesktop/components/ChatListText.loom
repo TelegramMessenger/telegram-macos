@@ -1,0 +1,10 @@
+component ChatListText(text, role = "preview", active = false, smooth = false, ink = "") {
+    let style = chatListTextRoles[role] ?? chatListTextRoles.preview
+    let desktop = ["topicSender": 14, "forumTitle": 14, "forumStatus": 14, "topicDate": 14, "storyTitle": 11, "preview": 13, "dateDense": 13, "date": 13, "sender": 13, "activity": 13, "section": 13, "title": 13, "titleSmall": 13]
+    let weights = ["forumTitle": "semibold", "title": "semibold", "titleSmall": "semibold"]
+    let inks = ["topicSender": "#168ACD|#73B9F5", "forumTitle": "text", "forumStatus": "secondary", "topicDate": "#999999|#8696A8", "sender": "chatListService", "activity": "chatListService", "preview": "chatListPreview", "previewFixed": "chatListPreview",
+        "date": "chatListDate", "dateDense": "chatListDate", "section": "sectionBarText"]
+    let resolvedInk = ink != "" && ink != "text" ? ink : (role == "title" || role == "titleSmall" ? "chatName" : (inks[role] ?? (ink != "" ? ink : style.ink)))
+    Text(text).font(desktop[role] ?? style.font).fontWeight(weights[role] ?? style.weight).smoothFonts(smooth)
+        .color(active ? style.active : resolvedInk)
+}

@@ -1,0 +1,45 @@
+test "typing a leading hyphen and space produces a bullet in the current undo group" {
+    handle("classify", args: [" ", [45, 32], true, true])
+    expect(candidate.needsLineStart && replacement == nil)
+    handle("validate", args: [true, false])
+    expect(replacement.text == "• " && !replacement.ownUndo)
+    handle("validate", args: [false, false])
+    expect(replacement == nil)
+    handle("classify", args: [" ", [45, 32], false, true])
+    expect(candidate == nil && replacement == nil)
+}
+
+test "typing a second hyphen requests a reversible em dash anywhere on a line" {
+    handle("classify", args: ["-", [45, 45], false, true])
+    expect(!candidate.needsLineStart)
+    handle("validate", args: [false, false])
+    expect(replacement.text == "—" && replacement.ownUndo)
+    handle("validate", args: [true, false])
+    expect(replacement.text == "—" && replacement.ownUndo)
+    handle("classify", args: ["-", [45, 45], true, false])
+    expect(candidate == nil && replacement == nil)
+}
+
+test "the native code-context fact protects a candidate from automatic formatting" {
+    handle("classify", args: [" ", [45, 32], true, true])
+    handle("validate", args: [true, true])
+    expect(replacement == nil)
+    handle("classify", args: ["-", [45, 45], true, true])
+    handle("validate", args: [false, true])
+    expect(replacement == nil)
+}
+
+test "multi-character edits and Unicode lookalikes do not trigger a replacement" {
+    handle("classify", args: ["- ", [45, 32], true, true])
+    expect(candidate == nil)
+    handle("classify", args: ["--", [45, 45], true, true])
+    expect(candidate == nil)
+    handle("classify", args: [" ", [8211, 32], true, true])
+    expect(candidate == nil)
+    handle("classify", args: [" ", [45, 160], true, true])
+    expect(candidate == nil)
+    handle("classify", args: ["-", [56898, 45], true, true])
+    expect(candidate == nil)
+    handle("classify", args: [nil, [], true, true])
+    expect(candidate == nil)
+}

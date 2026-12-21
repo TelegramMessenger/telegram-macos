@@ -1,0 +1,4 @@
+test "keeps what was typed" {
+    expectCall("store.set", args: ["last", "buy milk"])
+    expect(element("arguments").text == "buy milk")
+}

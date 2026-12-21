@@ -1,0 +1,36 @@
+component SheetIconButton(image, hardImage = false, tint = nil, appearance = nil) {
+    let gift = appearance == "gift" || appearance == "profile"
+    let file = appearance == "fileMore" || appearance == "fileRemove"
+    let overlay = appearance == "mediaMore" || appearance == "mediaRemove"
+    let ink = appearance == "profile" && tint == nil ? "rowText" : contains(image, ":black") ? "#000000" : "#FFFFFF"
+    Button {
+        if appearance == "mediaRemove" || appearance == "fileRemove" {
+            Path("M1.3 1.3 L10.7 10.7 M10.7 1.3 L1.3 10.7").border(file ? "grayIcon" : "#FFFFFF", 1.6).frame(width: 9.5, height: 9.5)
+        } else if appearance == "mediaMore" || appearance == "fileMore" {
+            VStack(spacing: 3) {
+                for i in range(3) {
+                    Circle().background(file ? "grayIcon" : "#FFFFFF").frame(width: 3, height: 3)
+                }
+            }
+        } else if appearance == "profile" {
+            Path("M0 0 L12 12 M12 0 L0 12").border(ink, 1.5).lineCap("round").frame(width: 12, height: 12)
+        } else if gift && contains(image, "Close") {
+            Path("M2 2 L14 14 M14 2 L2 14").border(ink, 1.5).lineCap("round").frame(width: 16, height: 16)
+        } else if gift && image != "" || appearance == "mediaMenu" {
+            VStack(spacing: 2.5) {
+                for i in range(3) {
+                    Circle().background(gift ? ink : "grayIcon").frame(width: 4, height: 4)
+                }
+            }
+        } else if image == "icon.glassClose" {
+            Svg("""<svg viewBox="0 0 96 96" width="32" height="32"><path d="M33.4 33.4L62.6 62.6M62.6 33.4L33.4 62.6" fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round"/></svg>""").color(tint != nil ? "#FFFFFF" : "#999999|#737E87").hoverTint(tint != nil ? "#FFFFFF" : "#8A8A8A|#ABB3BA").frame(width: 32, height: 32).accessibility(role: "none")
+        } else if hardImage {
+            Image(image).hoverTint(tint == nil ? "#8A8A8A|#ABB3BA" : nil).hardEdges().accessibility(role: "none")
+        } else {
+            Image(image).hoverTint(tint == nil ? "#8A8A8A|#ABB3BA" : nil).accessibility(role: "none")
+        }
+    }.justify(.center).pixelCenter("round").frame(width: overlay ? 24 : file ? 32 : 36, height: overlay ? 26 : file ? 32 : 36)
+        .background(gift ? "clear" : tint != nil ? tint : "clear")
+        .hoverColor(gift || overlay ? "#FFFFFF12" : tint != nil ? tint : file ? "highlight" : nil)
+        .cornerRadius(18).ripple(gift || overlay || tint != nil ? "#FFFFFF26" : "track").pressScale(1).pressOpacity(1)
+}

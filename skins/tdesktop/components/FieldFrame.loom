@@ -1,0 +1,8 @@
+component FieldFrame(counter = "", over = false) {
+    ZStack(alignment: .bottomTrailing) {
+        content
+        if counter != "" {
+            Text(counter).font(size: 11).color(over ? "red" : "secondary").padding(trailing: 2)
+        }
+    }.padding(leading: 22, top: 12, bottom: 11, trailing: 22).fillWidth()
+}

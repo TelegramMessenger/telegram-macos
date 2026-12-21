@@ -1,0 +1,23 @@
+test "peer title clears the back button and shares the bar with search" {
+    expect(element("peerHeader").frame.x >= 52 && element("peerHeader").frame.y == 5)
+    expect(element("peerHeader").frame.height == 40)
+    expect(!element("search").exists)
+    handle("setSearching", args: [true])
+    expectEvent("focusSearch", count: 1)
+    expect(element("peerHeader").frame.width == 220 && element("peerSearch").frame.x == element("peerHeader").frame.x + element("peerHeader").frame.width + 10)
+    expect(element("peerSearch").frame.width >= 296 && element("peerSearch").frame.x + element("peerSearch").frame.width <= 650 - 48)
+    expect(element("search").exists)
+    expect(element("search").frame.width == element("peerSearch").frame.width)
+    set(query: "member")
+    handle("setSearching", args: [false])
+    expect(!element("search").exists && state("query") == "")
+}
+
+test "header follows the leading window inset and reserves room on narrow bars" {
+    scenario("inset")
+    expect(element("peerHeader").frame.x == 84)
+    set(navigation: ["barW": 650, "barH": 50, "barLeading": 232, "bar": [:]], searching: true)
+    expect(element("peerHeader").frame.x == 254 && element("peerHeader").frame.width >= 164)
+    expect(element("peerSearch").frame.x == element("peerHeader").frame.x + element("peerHeader").frame.width + 10)
+    expect(element("peerSearch").frame.width == 160)
+}

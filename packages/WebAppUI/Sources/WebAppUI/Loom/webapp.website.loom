@@ -2,31 +2,22 @@ meta analytics = "browser.tonsite"
 meta background = "clear"
 
 import ui
-import website
+import messages
 
-state page = [
-    "title": "",
-    "url": "",
-    "mainPage": "",
-    "canGoBack": false,
-    "canGoForward": false,
-    "estimatedProgress": 0,
-    "isSecure": false,
-    "backList": [],
-    "forwardList": [],
-    "error": "",
-] from website.state()
+state source = ""
+
+state page = ["url": "", "mainPage": "", "canGoBack": false]
 state menu = []
 state menuHome = ""
 
-on appear() { website.load() }
-on back() { website.navigate("back", nil) }
-on reload() { website.navigate("reload", nil) }
-on stop() { website.navigate("stop", nil) }
-on forward() { website.navigate("forward", nil) }
-on address(url) { website.navigate("address", url) }
+on appear() { ui.publish(["load"]) }
+on back() { ui.publish(["back", nil]) }
+on reload() { ui.publish(["reload", nil]) }
+on stop() { ui.publish(["stop", nil]) }
+on forward() { ui.publish(["forward", nil]) }
+on address(url) { ui.publish(["address", url]) }
 on history(forward, index) {
-    website.navigate(forward ? "forwardHistory" : "backHistory", index)
+    ui.publish([forward ? "forwardHistory" : "backHistory", index])
 }
 
 on menuRequested() {
@@ -45,19 +36,18 @@ on menuRequested() {
 on menuPicked(id) {
     if id == "home" {
         if menuHome != "" {
-            website.navigate("address", menuHome)
+            ui.publish(["address", menuHome])
         }
     } else if id == "copy" {
-        website.copyLink(page.url)
-        ui.toast(l10n("Share.Link.Copied"))
+        ui.copy(page.url, l10n("Share.Link.Copied"))
     } else if id == "reload" {
-        website.navigate("reload", nil)
+        ui.publish(["reload", nil])
     }
 }
 
 on closePage() {
     if page.canGoBack {
-        website.navigate("back", nil)
+        ui.publish(["back", nil])
     } else {
         ui.done()
     }
@@ -66,22 +56,22 @@ on closePage() {
 on escape() { emit("closePage") }
 on webClosed() { emit("closePage") }
 on agentClose() { ui.done() }
-on fileLoaded() { website.enterFullscreen() }
+on fileLoaded() { ui.publish(["fullscreen"]) }
 on fullscreenExited() { ui.done() }
-on popup(url) { website.openPopup(url) }
+on popup(url) { ui.publish(["popup", url]) }
 
 on oauthRequest(request) {
-    website.oauthReply("oauth_supported", nil)
+    ui.publish(["reply", "oauth_supported", nil])
     if request != "" {
-        website.authorize(request)
+        messages.authorizeLink(source, request)
     }
 }
 
 on oauthResult(accepted, url) {
     if accepted {
-        website.oauthReply("oauth_result_confirmed", url)
+        ui.publish(["reply", "oauth_result_confirmed", url])
     } else {
-        website.oauthReply("oauth_result_failed", nil)
+        ui.publish(["reply", "oauth_result_failed", nil])
     }
 }
 

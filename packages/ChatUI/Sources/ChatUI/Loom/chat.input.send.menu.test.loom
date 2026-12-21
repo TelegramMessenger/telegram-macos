@@ -1,0 +1,98 @@
+test "A private chat offers silent send, send when online and scheduling" {
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    expect(state("items") == [
+        ["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"],
+        ["title": "Send When Online", "icon": "menu_online", "id": "online"],
+        ["title": "Schedule Message", "icon": "menu_schedule_message", "id": "schedule"],
+    ])
+}
+
+test "Saved Messages offers only a reminder" {
+    handle("rows", args: [["effect": false, "send": true, "isSelf": true, "mode": "history", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    expect(state("items") == [["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "schedule"]])
+}
+
+test "A secret chat, a paid chat and the scheduled list offer only silent send" {
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": true, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    expect(state("items") == [["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"]])
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "thread", "secret": false, "paid": true, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    expect(state("items") == [["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"]])
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "scheduled", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    expect(state("items") == [["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"]])
+}
+
+test "Without online status the group skips send when online" {
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": false, "paid": false, "whenOnline": false, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    expect(state("items") == [
+        ["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"],
+        ["title": "Schedule Message", "icon": "menu_schedule_message", "id": "schedule"],
+    ])
+}
+
+test "Live dictation adds dictate and the shortcut submenu after a separator" {
+    handle("rows", args: [["effect": false, "send": true, "isSelf": true, "mode": "history", "secret": false, "paid": false, "whenOnline": false, "live": true, "transcriber": true, "recording": false, "shortcut": "record"]])
+    expect(state("items") == [
+        ["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "schedule"],
+        ["separator": true],
+        ["title": "Dictate", "icon": "menu_voice", "id": "dictate", "key": "⌘R"],
+        ["title": "⌘R: Record Message", "items": [
+            ["title": "What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty.", "wrap": 240, "tail": false, "enabled": false],
+            ["separator": true],
+            ["title": "Automatic", "id": "shortcut.automatic", "checked": false],
+            ["title": "Record Message", "id": "shortcut.record", "checked": true],
+            ["title": "Dictate", "id": "shortcut.dictate", "checked": false],
+        ]],
+    ])
+}
+
+test "The effect badge offers Remove in a chat and nothing in the scheduled list" {
+    handle("rows", args: [["effect": true, "isSelf": false, "mode": "thread", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    expect(state("items") == [["title": "Remove", "icon": "menu_clear_history", "id": "removeEffect", "destructive": true]])
+    handle("rows", args: [["effect": true, "isSelf": false, "mode": "scheduled", "secret": false, "paid": false, "whenOnline": true, "live": true, "transcriber": true, "recording": false, "shortcut": "dictate"]])
+    expect(state("items") == [
+        ["title": "Dictate", "icon": "menu_voice", "id": "dictate", "key": "⌘R"],
+        ["title": "⌘R: Dictate", "items": [
+            ["title": "What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty.", "wrap": 240, "tail": false, "enabled": false],
+            ["separator": true],
+            ["title": "Automatic", "id": "shortcut.automatic", "checked": false],
+            ["title": "Record Message", "id": "shortcut.record", "checked": false],
+            ["title": "Dictate", "id": "shortcut.dictate", "checked": true],
+        ]],
+    ])
+}
+
+test "Dictation needs a transcriber and no recording, and nothing is offered without send facts" {
+    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": false, "recording": false, "shortcut": "automatic"]])
+    expect(state("items") == [])
+    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": true, "recording": true, "shortcut": "automatic"]])
+    expect(state("items") == [])
+    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    expect(count(state("items")) == 2)
+    expect(state("items")[0] == ["title": "Dictate", "icon": "menu_voice", "id": "dictate", "key": "⌘R"])
+}
+
+test "The send menu keeps the silent shortcut and returns the choice" {
+    handle("menu", args: [["send": true, "mode": "scheduled", "isSelf": false]])
+    expectCall("ui.menu", args: ["picked", [["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"]]], count: 1)
+    handle("picked", args: ["silent"])
+    expectEvent("pick", args: ["silent"], count: 1)
+}
+
+test "Rewrite follows send items and is separated from them" {
+    handle("rows", args: [["effect": false, "send": true, "isSelf": true, "mode": "history", "secret": false, "paid": false, "live": false, "recording": false, "hasText": true, "autoRewrite": false]])
+    expect(state("items") == [
+        ["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "schedule"],
+        ["separator": true],
+        ["title": "Rewrite with AI", "icon": "menu_translate", "id": "rewrite"]
+    ])
+}
+
+test "Auto-rewrite can be turned off without a leading separator" {
+    handle("rows", args: [["effect": false, "send": true, "isSelf": true, "mode": "other", "secret": false, "paid": false, "live": false, "recording": false, "hasText": true, "autoRewrite": true]])
+    expect(state("items") == [["title": "Turn Off Auto-Rewrite", "icon": "menu_translate", "id": "stopRewrite"]])
+}
+
+test "A secret draft offers no rewrite" {
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": true, "paid": false, "live": false, "recording": false, "hasText": true]])
+    expect(state("items") == [["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"]])
+}

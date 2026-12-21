@@ -1,0 +1,202 @@
+test "A focused scheduled video that arrives still processing shows the processing tooltip" {
+    handle("format", args: [["kind": "processingTooltip", "focus": true, "inserted": [["focused": false, "processing": true], ["focused": true, "processing": true]], "removed": [], "remaining": true]])
+    expect(output.tooltip == "processing")
+    expect(output.list == "inserted")
+    expect(output.index == 1)
+    expect(output.back == false)
+    handle("format", args: [["kind": "processingTooltip", "focus": true, "inserted": [["focused": true, "processing": false]], "removed": [], "remaining": true]])
+    expect(output == nil)
+    handle("format", args: [["kind": "processingTooltip", "focus": false, "inserted": [["focused": false, "processing": true]], "removed": [], "remaining": true]])
+    expect(output == nil)
+}
+
+test "The focused video leaving an emptied schedule goes back and shows it published in the chat" {
+    handle("format", args: [["kind": "processingTooltip", "focus": true, "inserted": [], "removed": [["focused": true, "processing": true]], "remaining": false]])
+    expect(output.tooltip == "published")
+    expect(output.list == "removed")
+    expect(output.index == 0)
+    expect(output.back == true)
+    handle("format", args: [["kind": "processingTooltip", "focus": true, "inserted": [], "removed": [["focused": true, "processing": true]], "remaining": true]])
+    expect(output == nil)
+    handle("format", args: [["kind": "processingTooltip", "focus": true, "inserted": [], "removed": [["focused": false, "processing": true]], "remaining": false]])
+    expect(output == nil)
+}
+
+test "Without a focus target the first processing video that leaves the schedule shows it published here" {
+    handle("format", args: [["kind": "processingTooltip", "focus": false, "inserted": [], "removed": [["focused": false, "processing": false], ["focused": false, "processing": true]], "remaining": true]])
+    expect(output.tooltip == "published")
+    expect(output.index == 1)
+    expect(output.back == false)
+    handle("format", args: [["kind": "processingTooltip", "focus": false, "inserted": [], "removed": [["focused": false, "processing": false]], "remaining": true]])
+    expect(output == nil)
+}
+
+test "A switch-inline button returns to the chat it came from with the bot mention typed" {
+    handle("format", args: [["kind": "switchInline", "fallback": "pinned", "buttons": [["username": "gif", "query": "cats"]]]])
+    expect(count(output) == 1)
+    expect(output[0].text == "@gif cats")
+    expect(output[0].mode == "history")
+    handle("format", args: [["kind": "switchInline", "fallback": "scheduled", "buttons": [["username": nil, "query": "x"]]]])
+    expect(output[0].text == "@ x")
+    expect(output[0].mode == "scheduled")
+    handle("format", args: [["kind": "switchInline", "fallback": "thread", "buttons": [["username": "bot", "query": ""]]]])
+    expect(output[0].text == "@bot ")
+    expect(output[0].mode == "thread")
+    handle("format", args: [["kind": "switchInline", "fallback": "preview", "buttons": [["username": "bot", "query": "q"]]]])
+    expect(count(output) == 0)
+}
+
+test "Scheduled chats say inline buttons wake up once the message is sent" {
+    handle("format", args: [["kind": "scheduledButton"]])
+    expect(output == "The buttons will become active as soon as the message is sent.")
+}
+
+test "Back protects the recording and prompts only for an edited link" {
+    handle("format", args: [["kind": "leave", "recording": true, "linkChanged": true]])
+    expect(output.blocked == true)
+    handle("format", args: [["kind": "leave", "linkChanged": false]])
+    expect(output == nil)
+    handle("format", args: [["kind": "leave", "linkChanged": true]])
+    expect(output.title == nil)
+    expect(output.text == "You have unsaved changes.\nReset?")
+    expect(output.ok == "Reset")
+}
+
+test "Back confirms deletion only for empty reply editors" {
+    handle("format", args: [["kind": "leave", "contents": "greetingMessageInput", "historyCount": 0]])
+    expect(output.title == "Remove Greeting Message")
+    expect(output.text == output.title)
+    handle("format", args: [["kind": "leave", "contents": "awayMessageInput", "historyCount": 0]])
+    expect(output.title == "Remove Away Message")
+    expect(output.text == "You didn't create an away message. Exiting will remove it.")
+    handle("format", args: [["kind": "leave", "contents": "quickReplyMessageInput", "historyCount": 0]])
+    expect(output.title == "Remove Shortcut")
+    expect(output.text == "You didn't create a quick reply message. Exiting will remove the shortcut.")
+    expect(output.ok == "Delete")
+    handle("format", args: [["kind": "leave", "contents": "quickReplyMessageInput", "historyCount": 1]])
+    expect(output == nil)
+    handle("format", args: [["kind": "leave", "contents": "quickReplyMessageInput", "historyCount": nil]])
+    expect(output == nil)
+    handle("format", args: [["kind": "leave", "contents": "welcomeMessages", "historyCount": 0]])
+    expect(output == nil)
+}
+
+test "Escape dismisses the frontmost editor first" {
+    handle("format", args: [["kind": "escape", "sidebar": true, "transcribing": true]])
+    expect(output == "sidebar")
+    handle("format", args: [["kind": "escape", "transcribing": true, "themeEditing": true]])
+    expect(output == "transcription")
+    handle("format", args: [["kind": "escape", "themeEditing": true, "botMenu": true]])
+    expect(output == "theme")
+    handle("format", args: [["kind": "escape", "botMenu": true, "selecting": true]])
+    expect(output == "botMenu")
+    handle("format", args: [["kind": "escape", "reporting": true, "editing": true]])
+    expect(output == "selection")
+    handle("format", args: [["kind": "escape", "selecting": true, "editing": true]])
+    expect(output == "edit")
+    handle("format", args: [["kind": "escape", "selecting": true, "reply": true]])
+    expect(output == "reply")
+    handle("format", args: [["kind": "escape", "selecting": true]])
+    expect(output == "selection")
+    handle("format", args: [["kind": "escape", "editing": true, "requestEmpty": false]])
+    expect(output == "edit")
+}
+
+test "Escape clears inline queries before search and preserves drafts" {
+    handle("format", args: [["kind": "escape", "requestEmpty": false, "search": true]])
+    expect(output == "clearQuery")
+    handle("format", args: [["kind": "escape", "requestEmpty": true, "search": true]])
+    expect(output == "clearInput")
+    handle("format", args: [["kind": "escape", "search": true, "recording": true]])
+    expect(output == "search")
+    handle("format", args: [["kind": "escape", "recording": true, "reply": true, "empty": true]])
+    expect(output == "recording")
+    handle("format", args: [["kind": "escape", "reply": true, "empty": true]])
+    expect(output == "reply")
+    handle("format", args: [["kind": "escape", "reply": true, "empty": false]])
+    expect(output == "reply")
+    handle("format", args: [["kind": "escape"]])
+    expect(output == nil)
+}
+
+test "Arrow keys enter the profile only from an idle composer" {
+    handle("format", args: [["kind": "arrow", "forward": true, "search": false, "empty": true]])
+    expect(output == "profile")
+    handle("format", args: [["kind": "arrow", "forward": false, "search": false, "empty": true]])
+    expect(output == "reject")
+    handle("format", args: [["kind": "arrow", "forward": true, "search": true, "empty": true]])
+    expect(output == "reject")
+    handle("format", args: [["kind": "arrow", "forward": false, "search": false, "empty": false]])
+    expect(output == "next")
+}
+
+test "Inline returns cancel and split chats close" {
+    handle("format", args: [["kind": "backTitle", "returnInline": true, "single": true]])
+    expect(output == "Cancel")
+    handle("format", args: [["kind": "backTitle", "returnInline": true, "single": false]])
+    expect(output == "Cancel")
+    handle("format", args: [["kind": "backTitle", "returnInline": false, "single": false]])
+    expect(output == "Close")
+    handle("format", args: [["kind": "backTitle", "returnInline": false, "single": true]])
+    expect(output == nil)
+}
+
+test "Pinned history picks the newest eligible pin in the thread" {
+    handle("format", args: [["kind": "pinnedIndex", "thread": true, "pins": [
+        ["sameThread": true, "inRange": true],
+        ["accountThread": true, "inRange": true],
+        ["sameThread": true, "inRange": true, "dismissed": true],
+        ["sameThread": true, "inRange": true, "atLimit": true],
+        ["sameThread": true, "inRange": false],
+        ["inRange": true]
+    ]]])
+    expect(output == 1)
+    handle("format", args: [["kind": "pinnedIndex", "thread": false, "pins": [["sameThread": true, "inRange": true], ["inRange": true]]]])
+    expect(output == 1)
+}
+
+test "Without an eligible pin only the last local pin can be the fallback" {
+    handle("format", args: [["kind": "pinnedIndex", "thread": true, "pins": [["sameThread": true, "dismissed": true], ["inRange": true]]]])
+    expect(output == 0)
+    handle("format", args: [["kind": "pinnedIndex", "thread": true, "pins": [["inRange": true]]]])
+    expect(output == nil)
+    handle("format", args: [["kind": "pinnedIndex", "thread": false, "pins": []]])
+    expect(output == nil)
+}
+
+test "comments, replies and forum topics keep the parent page on the stack" {
+    handle("format", args: [["kind": "primary", "mode": "history"]])
+    expect(output)
+    handle("format", args: [["kind": "primary", "mode": "thread"]])
+    expect(!output)
+}
+
+test "pushed chats, pinned and scheduled routes keep the parent page on the stack in every skin" {
+    handle("format", args: [["kind": "primary", "mode": "history", "additional": false]])
+    expect(output)
+    handle("format", args: [["kind": "primary", "mode": "history", "additional": true]])
+    expect(!output)
+    handle("format", args: [["kind": "primary", "mode": "history", "additional": false, "stackBack": true]])
+    expect(output)
+    handle("format", args: [["kind": "primary", "mode": "history", "additional": true, "stackBack": true]])
+    expect(!output)
+    handle("format", args: [["kind": "primary", "mode": "pinned"]])
+    expect(!output)
+    handle("format", args: [["kind": "primary", "mode": "scheduled"]])
+    expect(!output)
+    handle("format", args: [["kind": "primary", "mode": "pinned", "stackBack": true]])
+    expect(!output)
+    handle("format", args: [["kind": "primary", "mode": "scheduled", "stackBack": true]])
+    expect(!output)
+    handle("format", args: [["kind": "primary", "mode": "thread", "stackBack": true]])
+    expect(!output)
+}
+
+test "stack back shows on nested comments and one column history, hides on split root" {
+    expect(headerBack(["stackBack": true, "depth": 3, "empty": false]) == "back")
+    expect(headerBack(["stackBack": true, "depth": 2, "empty": true, "single": false]) == nil)
+    expect(headerBack(["stackBack": true, "depth": 2, "empty": true, "single": true]) == "back")
+    expect(headerBack(["stackBack": false, "depth": 2, "empty": true, "single": true]) == nil)
+    expect(headerBack(["stackBack": true, "depth": 1, "preview": true]) == "close")
+    expect(headerBack(["stackBack": true, "depth": 1]) == nil)
+}

@@ -1,0 +1,8 @@
+{
+  "scenarios": {
+    "named": {"state": {"name": "Frozen Jet", "initialized": true}},
+    "invalid": {"state": {"name": "", "invalid": true, "initialized": true}},
+    "long": {"state": {"name": "A very long theme name that is close to the one hundred character limit of the field", "initialized": true}},
+    "creating": {"state": {"name": "Frozen Jet", "initialized": true, "creating": true, "button": {"loading": true}}}
+  }
+}

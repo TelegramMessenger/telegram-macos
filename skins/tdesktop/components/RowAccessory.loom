@@ -1,0 +1,9 @@
+component RowAccessory(kind, text = "", on = false, enabled = true, pending = false) {
+    if kind == "value" {
+        Text(text).font(.row).color(enabled ? "accent" : "secondary")
+    } else if kind == "next" {
+        Spacer().frame(width: 0, height: 0).accessibility(role: "none")
+    } else {
+        slot content() { Text(text).font(.row).color(.accent) }
+    }
+}

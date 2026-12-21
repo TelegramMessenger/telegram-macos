@@ -1,11 +1,31 @@
 title "News.Settings.EditInterests"
 
 import newsSettings
-import ui
 import "./news.settings.parts.loom"
 
 state interests = nil from newsSettings.interests()
+state startedInterests = false
+state interestAttemptsExhausted = false
 state picked = nil
+
+on appear() {
+    if !startedInterests {
+        startedInterests = true
+        emit("refreshInterests", 1)
+    }
+}
+
+on refreshInterests(attempt) {
+    try { await newsSettings.refreshInterests() } catch err { }
+    if interests == nil {
+        if attempt < 3 {
+            let next = attempt + 1
+            after(next * 1.5) { emit("refreshInterests", next) }
+        } else {
+            interestAttemptsExhausted = true
+        }
+    }
+}
 
 on interest(id) {
     let current = newsSettingsSelectedInterests(interests, picked)
@@ -15,5 +35,5 @@ on interest(id) {
 
 Screen {
     SectionGap()
-    NewsSettingsInterestsCard(interests: interests, picked: picked)
+    NewsSettingsInterestsCard(interests: interests ?? (interestAttemptsExhausted ? ["failed": true] : nil), picked: picked)
 }

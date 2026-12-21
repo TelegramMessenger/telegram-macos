@@ -1,20 +1,50 @@
 meta presentation = "modal"
 meta closeButton = true
-meta width = 300
-meta height = 300
+meta headerContentInset = modalHeaderHeight
+meta titleState = "promptTitle"
+meta button = "Modal.Save"
+meta buttonState = "button"
+meta buttonEnabled = "valid"
+meta buttonLayout = "glass"
+meta cancelButton = "Modal.Cancel"
+meta autoFocus = true
+meta background = "clear"
+meta modalBackground = "card"
+meta width = 340
 meta analytics = "app.text_input"
 
 import ui
+import navigate
 
+state promptTitle = ""
+state button = [:]
 state text = ""
 state placeholder = ""
 state limit = 255
+state unavailable = []
+state allowEmpty = false
+state valid = false
+state edited = false
 state finished = false
 
-on submit(id) { if !finished { if utf16(text) > limit { ui.shake("text") } else { finished = true; ui.done(text) } } }
-on primary() { if !finished { if utf16(text) > limit { ui.shake("text") } else { finished = true; ui.done(text) } } }
+func taken(value) = any(unavailable, item => lower(trim(item)) == lower(trim(value)))
+func accepts(value) = utf16(value) <= limit && (allowEmpty || trim(value) != "") && !taken(value)
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card { InputRow(text: $text, id: "text", placeholder: placeholder, limit: limit, counter: limit > 30) }
+on appear() { valid = accepts(text) }
+on input(id, value) { edited = true; valid = accepts(value) }
+on submit(id) { emit("primary") }
+on key(name) {
+    if name == "return" { emit("primary") }
+    else if name == "escape" { navigate.back() }
+    else { ui.pass() }
 }
+on primary() {
+    if !finished && accepts(text) {
+        finished = true
+        ui.done(text)
+    }
+}
+
+ScrollView {
+    PromptInput(text: $text, id: "text", label: placeholder, limit: limit, issue: edited && taken(text) ? l10n("Input.Text.NameInUse") : "")
+}.fillHeight()

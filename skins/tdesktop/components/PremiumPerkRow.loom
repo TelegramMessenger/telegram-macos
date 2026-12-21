@@ -1,0 +1,20 @@
+component PremiumPerkRow(title, detail, icon, tint, isNew = false, separator = false) {
+    HStack(spacing: 0) {
+        ZStack {
+            Rect().background(.white).frame(width: 20, height: 20).accessibility(role: "none")
+            Image(icon).tint(tint).frame(width: 24, height: 24)
+        }.frame(width: 24, height: 24).margin(leading: 22, top: 10, trailing: 14).alignSelf(.top)
+        VStack(spacing: 2, alignment: .leading) {
+            if isNew {
+                HStack(spacing: 5, alignment: .center) {
+                    Text(title).font(size: 13, weight: .semibold).color("rowText")
+                    Image("icon.newBadge").accessibility(role: "none")
+                }
+            } else {
+                Text(title).font(size: 13, weight: .semibold).color("rowText")
+            }
+            Text(detail).font(size: 12).color(.secondary)
+        }.padding(top: 9, bottom: 9, trailing: 8).fillWidth()
+        Image("icon.premiumGiftingPerkNext").flipsForRightToLeft().frame(width: 7, height: 12).margin(trailing: 22)
+    }.fillWidth().pixelCenter("round").hoverColor(.highlight).ripple("track")
+}

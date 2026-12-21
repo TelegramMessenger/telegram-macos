@@ -1,0 +1,71 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta analytics = "widget.stickers"
+meta ready = "data"
+
+import stickers
+import app
+import ui
+
+state data = nil from stickers.preferences()
+state packs = [] from stickers.featured()
+state shownPacks = []
+
+func cellWidth(packs) = 290 / max(1, count(packs))
+func sample(items, seed) = map(slice(sortBy(range(count(items)), i => random(seed + i)), 0, 3), i => items[i])
+
+on change(name) {
+    if name == "packs" && count(shownPacks) == 0 {
+        shownPacks = sample(packs, floor(app.now() * 1000))
+    }
+}
+
+on packAdded(shortName) {
+    let index = findIndex(shownPacks, pack => pack.shortName == shortName)
+    if index >= 0 && count(packs) > 0 {
+        shownPacks[index] = packs[floor(random(floor(app.now() * 1000)) * count(packs))]
+    }
+}
+
+on link(url) { ui.open("stickers.featured", nil, "push") }
+
+component Choice(id, title, icon, x) {
+    let selected = data.suggest == id
+    WidgetPill(selected: selected) {
+    ZStack {
+        HStack(spacing: 4) {
+            Picture(name: "icon.widgetStickers." + icon + (selected ? ".active" : ""))
+            Label(text: title, role: .noteMedium, tone: selected ? "accent" : "primary").lineLimit(1)
+        }
+    }.frame(width: 90, height: 30)
+    }.pressScale(0.95).accessibility(title, role: "radio", value: selected).id(id).margin(leading: x, top: 53).onTap { stickers.setSuggest(id) }
+}
+
+component Pack(p, width) {
+    let id = str(p.id)
+    VStack(spacing: 6, alignment: .center) {
+        Media(p.thumbnail).frame(width: 72, height: 72)
+        Label(text: p.title, role: .noteMedium).textAlign(.center).lineLimit(2).frame(maxWidth: width - 10)
+    }.padding(top: 6).frame(width: width, alignment: .top).fillHeight().pressScale(0.95).onTap { ui.publish(p.shortName) }.accessibility(p.title, role: "button").id("pack." + id)
+}
+
+ZStack(alignment: .topLeading) {
+    ContentCard(variant: .widget) {
+    Label(text: l10n("EmptyChat.Stickers"), role: .textMedium).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 18)
+    if data != nil {
+        Choice(id: "none", title: l10n("EmptyChat.Stickers.None"), icon: "none", x: 15)
+        Choice(id: "installed", title: l10n("EmptyChat.Stickers.MySets"), icon: "mysets", x: 115)
+        Choice(id: "all", title: l10n("EmptyChat.Stickers.AllSets"), icon: "allsets", x: 215)
+        VStack(spacing: 10, alignment: .center) {
+            Label(text: l10n("EmptyChat.Stickers.Trending"), role: .textMedium).textAlign(.center).lineLimit(1)
+            HStack(spacing: 0, alignment: .top) {
+                let width = cellWidth(shownPacks)
+                for p in shownPacks key str(p.id) { Pack(p: p, width: width) }
+            }.frame(width: 290).fillHeight()
+        }.frame(width: 290, height: 144).id("packs").margin(leading: 15, top: 103)
+    }
+    ZStack(alignment: .bottom) {
+        Label(text: l10n("Widged.Stickers.InfoText"), role: .text, tone: .secondary).markdown().textAlign(.center).frame(width: 290).id("desc")
+    }.frame(width: 320, height: 300)
+    }
+}.frame(width: 320, height: 320)

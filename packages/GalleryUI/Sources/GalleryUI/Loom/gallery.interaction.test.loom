@@ -1,0 +1,132 @@
+test "content click uses strict margins and prefers next when margins overlap" {
+    expect(contentClick(80, 1000, true, true, false) == "dismiss")
+    expect(contentClick(920, 1000, true, true, false) == "dismiss")
+    expect(contentClick(79, 1000, true, true, true) == "prev")
+    expect(contentClick(921, 1000, true, true, true) == "next")
+    expect(contentClick(60, 100, true, true, false) == "next")
+    expect(contentClick(20, 1000, false, true, true) == "ignore")
+}
+
+test "pager sends the boundary to the media view before checking text selection and controls" {
+    handle("pagerClick", args: [80, 1000, true, true, false, true])
+    expect(state("decision") == "edge")
+    handle("pagerClick", args: [920, 1000, true, true, false, true])
+    expect(state("decision") == "edge")
+    handle("pagerClick", args: [500, 1000, true, true, false, true])
+    expect(state("decision") == "clearSelection")
+    handle("pagerClick", args: [500, 1000, false, true, false, false])
+    expect(state("decision") == "ignore")
+    handle("pagerClick", args: [500, 1000, false, true, true, false])
+    expect(state("decision") == "dismiss")
+    handle("pagerClick", args: [500, 1000, false, false, false, true])
+    expect(state("decision") == "ignore")
+}
+
+test "release after a ten point drag forwards to recognized text or consumes the gesture" {
+    expect(releasedDrag(9, -9, true) == "click")
+    expect(releasedDrag(-10, 0, true) == "forward")
+    expect(releasedDrag(0, 10, false) == "consume")
+}
+
+test "caption proximity uses its center and corners and respects page transitions" {
+    expect(captionHover(400, 199, 0, 0, 800, 100, false) == ["cancelAutohide": true, "opacity": 1])
+    expect(captionHover(400, 200, 0, 0, 800, 100, false) == ["cancelAutohide": false, "opacity": 0])
+    expect(captionHover(-75, -75, 0, 0, 800, 100, true) == ["cancelAutohide": true, "opacity": nil])
+    expect(captionHover(-200, 0, 0, 0, 800, 220, false) == ["cancelAutohide": true, "opacity": 1])
+    expect(captionDelay(true) == 5 && captionDelay(false) == 1.5)
+    expect(captionOpacity(true) == 1 && captionOpacity(false) == 0)
+}
+
+test "video overlay gives root, PiP, fullscreen clicks, menus and forced hide the original precedence" {
+    expect(videoVisibility([:]) == ["hide": false, "hideCursor": false])
+    expect(videoVisibility(["forceHidden": true]) == ["hide": true, "hideCursor": false])
+    expect(videoVisibility(["rootHidden": false]) == ["hide": true, "hideCursor": false])
+    expect(videoVisibility(["rootHidden": true]) == ["hide": false, "hideCursor": false])
+    expect(videoVisibility(["rootHidden": false, "leftDown": true, "pip": true]) == ["hide": true, "hideCursor": false])
+    expect(videoVisibility(["rootHidden": false, "leftDown": true, "pip": false]) == ["hide": false, "hideCursor": false])
+    expect(videoVisibility(["rootHidden": false, "fullscreen": true, "click": true]) == ["hide": true, "hideCursor": true])
+    expect(videoVisibility(["rootHidden": false, "fullscreen": true, "click": true, "paused": true]) == ["hide": true, "hideCursor": false])
+    expect(videoVisibility(["rootHidden": false, "fullscreen": true, "click": true, "menu": true]) == ["hide": false, "hideCursor": false])
+    expect(videoVisibility(["rootHidden": false, "fullscreen": true, "click": true, "menu": true, "forceHidden": true]) ==
+        ["hide": true, "hideCursor": false])
+}
+
+test "idle visibility stays on while using controls or a menu" {
+    expect(hidesIdleVideo(false, false, false))
+    expect(!hidesIdleVideo(true, false, false))
+    expect(!hidesIdleVideo(false, true, false))
+    expect(!hidesIdleVideo(false, false, true))
+    handle("videoIdleDelay")
+    expect(state("decision") == 1)
+    handle("videoWindowAttached", args: [true, false])
+    expect(!state("decision"))
+    handle("videoWindowAttached", args: [true, true])
+    expect(state("decision"))
+    handle("videoWindowAttached", args: [false, false])
+    expect(state("decision"))
+}
+
+test "fit and focus keep the original rounding with asymmetric pager insets" {
+    handle("pagerLayout", args: [
+        ["x": 11, "y": 17, "w": 900, "h": 600],
+        ["w": 900, "h": 600], ["left": 5, "right": 15, "top": 20, "bottom": 95], ["w": 1920, "h": 1080]
+    ])
+    expect(decision.available == ["x": 16, "y": 37, "w": 880, "h": 485])
+    expect(decision.presentation == ["x": 29, "y": 95, "w": 863, "h": 485])
+    handle("pagerLayout", args: [
+        ["x": 11, "y": 17, "w": 900, "h": 600],
+        ["w": 900, "h": 600], ["left": 5, "right": 15, "top": 20, "bottom": 95], nil
+    ])
+    expect(decision.presentation == ["x": 20, "y": 95, "w": 880, "h": 485])
+    handle("pagerLayout", args: [
+        ["x": 0, "y": 0, "w": 50, "h": 80],
+        ["w": 50, "h": 80], ["left": 35, "right": 35, "top": 25, "bottom": 45], nil
+    ])
+    expect(decision.available == ["x": 35, "y": 25, "w": -20, "h": 10])
+    expect(decision.media == ["w": -20, "h": 10])
+    expect(decision.presentation == ["x": 50, "y": 45, "w": 20, "h": 10])
+}
+
+test "pager chrome places photo badges and captions above controls" {
+    expect(galleryOverlayPositions(160.5, 30) == ["badge": 170.5, "photoCaption": 210.5, "messageCaption": 100, "sponsored": 30])
+    expect(galleryOverlayPositions(160.5, nil) == ["badge": 170.5, "photoCaption": 170.5, "messageCaption": 100, "sponsored": 30])
+    expect(galleryOverlayPositions(nil, 30) == ["badge": 100, "photoCaption": 140, "messageCaption": 100, "sponsored": 30])
+    expect(galleryOverlayPositions(nil, nil) == ["badge": 100, "photoCaption": 100, "messageCaption": 100, "sponsored": 30])
+    handle("pagerOverlays", args: [901, 160.5, ["w": 120, "h": 30], ["w": 600, "h": 50], true, nil])
+    expect(decision.badge == [391, 170.5, 120, 30])
+    expect(decision.caption == [151, 210.5, 600, 50])
+    expect(decision.sponsored == nil)
+    handle("pagerOverlays", args: [320, nil, nil, ["w": 301, "h": 80], false, ["w": 220, "h": 40]])
+    expect(decision.badge == nil && decision.caption == [10, 100, 301, 80])
+    expect(decision.sponsored == [50, 30, 220, 40])
+    handle("pagerProgress", args: [901, 601])
+    expect(decision.progress == [431, 281, 40, 40])
+    handle("pagerCaptionWidth", args: [320, 640])
+    expect(decision == 440)
+    handle("pagerCaptionWidth", args: [1920, 1200])
+    expect(decision == 600)
+    handle("pagerLiveBadge", args: [["x": 29, "y": 95, "w": 863, "h": 485], 30])
+    expect(decision == ["x": 45, "y": 540])
+}
+
+test "sponsored text uses the compact, capped, and picture-in-picture card widths" {
+    handle("sponsoredTextWidth", args: [299.5, false])
+    expect(decision == 114)
+    handle("sponsoredTextWidth", args: [300, false])
+    expect(decision == 184)
+    handle("sponsoredTextWidth", args: [720, false])
+    expect(decision == 404)
+    handle("sponsoredTextWidth", args: [720, true])
+    expect(decision == 574)
+    handle("sponsoredTextWidth", args: [120, true])
+    expect(decision == 1)
+}
+
+test "GIF playback stays centered across quarter turns and resizes" {
+    handle("gifPlayerFrame", args: [["w": 321, "h": 180], true])
+    expect(decision == ["x": 70, "y": -71, "w": 180, "h": 321])
+    handle("gifPlayerFrame", args: [["w": 179.5, "h": 320], true])
+    expect(decision == ["x": -71, "y": 70, "w": 320, "h": 179.5])
+    handle("gifPlayerFrame", args: [["w": 179.5, "h": 320], false])
+    expect(decision == ["x": 0, "y": 0, "w": 179.5, "h": 320])
+}

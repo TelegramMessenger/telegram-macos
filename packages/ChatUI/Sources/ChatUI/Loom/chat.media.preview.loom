@@ -1,0 +1,99 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import "./chat.history.drawn.visual.loom"
+import format
+
+state media = null
+state editorCanResize = false
+
+on resolveEditorResize(kind, map, spoiler) {
+    editorCanResize = kind == "visual" && !map && !spoiler
+}
+
+func fileSubtitle(m) = format.bytes(m.size)
+
+func musicTitle(m) = m.trackTitle ?? m.name ?? ""
+
+func audioSubtitle(m) = (m.performer ?? "") != "" ? m.performer : format.duration(m.duration)
+
+func tileLabel(t) = t.photo ? l10n("VoiceOver.Common.Photo")
+    : t.video ? l10n("VoiceOver.Common.Video")
+    : t.voice ? l10n("VoiceOver.Common.VoiceMessage")
+    : t.music ? ((t.name ?? "") != "" ? t.name : l10n("VoiceOver.Common.Music"))
+    : t.sticker || t.animatedSticker ? l10n("VoiceOver.Common.Sticker")
+    : (t.name ?? "") != "" ? t.name : l10n("VoiceOver.Common.File")
+
+func mediaLabel(m) = m ? join(map(m.a, t => tileLabel(t)), ", ") : ""
+
+func waveformWidth(width) = clamp(width - 60, 0, 200)
+
+state waveWidth = 0
+on measureWaveform(width) { waveWidth = waveformWidth(width) }
+
+func waveformBar(x, peak) = ["x": x * 4, "adjusted": min(12, peak * 12) - 3]
+
+func waveformCircle(x, y) {
+    let cx = x + 1
+    let cy = y + 1
+    let k = 0.5522847498
+    return "M\(cx) \(y) C\(cx + k) \(y) \(x + 2) \(cy - k) \(x + 2) \(cy)"
+        + " C\(x + 2) \(cy + k) \(cx + k) \(y + 2) \(cx) \(y + 2)"
+        + " C\(cx - k) \(y + 2) \(x) \(cy + k) \(x) \(cy)"
+        + " C\(x) \(cy - k) \(cx - k) \(y) \(cx) \(y) Z"
+}
+
+func waveformRect(x, y, right) = "M\(x) \(y) H\(right) V19 H\(x) Z"
+func waveformBox(width) = "M0 0 L0 20 M\(width) 0 L\(width) 20 "
+
+component PreviewWaveform(m) {
+    let width = waveformWidth(m.w)
+    let flat = m.peaks == nil
+    let inset = flat ? max(0, 2 - width) : 0
+    let pathWidth = max(width, flat ? 2 : 0) + inset
+    let bars = flat ? [] : map(range(count(m.peaks)), i => waveformBar(i, m.peaks[i]))
+    let tall = filter(bars, bar => bar.adjusted > 2)
+    let tops = flat ? waveformCircle(inset, 18) : join(map(tall, bar => waveformCircle(bar.x, 19 - bar.adjusted)), " ")
+    let bottoms = flat ? waveformCircle(inset + width - 2, 18) : join(map(bars, bar => waveformCircle(bar.x, 18)), " ")
+    let bodies = flat ? (width > 2 ? "M\(inset + 1) 18 H\(inset + width - 1) V20 H\(inset + 1) Z" : "")
+        : join(map(tall, bar => waveformRect(bar.x, 20 - bar.adjusted, bar.x + 2)), " ")
+    let box = waveformBox(pathWidth)
+    MediaPreviewWaveform(m: m, width: width, bars: bars, tops: tops, bottoms: bottoms, bodies: bodies, box: box)
+}
+
+component PreviewFile(m) {
+    MediaPreviewFile(m: m, fileSubtitle: fileSubtitle(m: m), musicTitle: musicTitle(m), audioSubtitle: audioSubtitle(m: m))
+}
+
+component PreviewVoice(m) {
+    ZStack(alignment: .topLeading) {
+        MediaPreviewIcon(m: m)
+        if waveformWidth(m.w) > 0 {
+            PreviewWaveform(m: m)
+        }
+        InkLabel(text: format.duration(m.duration), role: .secondary, ink: m.gc).lineLimit(1)
+            .offset(x: 50, y: 22).id("mediaPreviewSubtitle")
+    }.frame(width: m.w, height: m.h)
+}
+
+ZStack(alignment: .topLeading) {
+    if media {
+        if media.kind == "visual" {
+            VisualBubble(b: media.b)
+            if media.amount != nil {
+                PreviewPaid(m: media)
+            }
+        } else if media.kind == "round" {
+            RoundedFrame(width: media.w, height: media.h, radius: media.w / 2) {
+                VisualBubble(b: media.b)
+            }.clip().id("mediaPreviewRound")
+        } else if media.kind == "sticker" {
+            Media(media.s).frame(width: media.w, height: media.h).id("mediaPreviewSticker")
+        } else if media.kind == "file" || media.kind == "music" {
+            PreviewFile(m: media)
+        } else if media.kind == "voice" {
+            PreviewVoice(m: media)
+        }
+    }
+}.fillWidth().fillHeight().accessibility(mediaLabel(m: media), role: "image").id("mediaPreview")

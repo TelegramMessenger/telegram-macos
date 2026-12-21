@@ -4,40 +4,55 @@ meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 
-import liteMode
+import app
+import settings
 import ui
 
-state lite = ["enabled": false, "lowBattery": 10, "liquidGlass": false, "liquidGlassAvailable": false, "keys": []] from liteMode.state()
+state saving = false from settings.get("power.saving")
+state lowBattery = 10 from settings.get("power.low_battery")
+state liquidGlass = false from settings.get("power.liquid_glass")
+state keys = [] from settings.get("power.keys")
+state info = ["liquidGlass": false] from app.info()
 
-SettingsScreen {
-    SectionGap()
-    Card { SwitchRow(title: l10n("LiteMode.EnableText"), on: lite.enabled, id: "enabled").onTap { liteMode.toggle() } }
-    Footer(text: l10n("LiteMode.Info"))
-    SectionGap()
-    Header(text: l10n("LiteMode.LowPower"))
-    Card(trailing: 0) {
-        StepSliderRow(value: round(lite.lowBattery / 10) - 1, steps: [["label": "10"], ["label": "20"], ["label": "30"], ["label": "40"], ["label": "50"], ["label": "60"], ["label": "70"], ["label": "80"], ["label": "90"], ["label": "100"]], id: "lowBattery")
-            .onChange { liteMode.setLowBattery((newValue + 1) * 10) }
+let liteKeys = ["video", "gif", "stickers", "emoji", "emoji_effects", "animations", "blur", "menu_animations"]
+
+func toggleKey(name) {
+    settings.set("power.keys", contains(keys, name) ? filter(keys, x => x != name) : keys + [name])
+}
+
+on toggle(id) {
+    if id == "enabled" {
+        settings.set("power.saving", !saving)
+    } else if id == "liquidGlass" {
+        settings.set("power.liquid_glass", !liquidGlass)
     }
-    Footer(text: lite.lowBattery == 100 ? l10n("LiteMode.LowPower.InfoFull") : l10n("LiteMode.LowPower.Info", str(lite.lowBattery)))
-    if lite.liquidGlassAvailable {
-        SectionGap()
+}
+
+on disabled(id) { ui.toast(l10n("LiteMode.DisableAlert")) }
+
+SettingsPage(sections: [
+    ["footer": l10n("LiteMode.Info"), "rows": [["kind": "switch", "id": "enabled", "title": l10n("LiteMode.EnableText"), "on": saving]]],
+    ["header": l10n("LiteMode.LowPower"), "trailing": 0, "footer": lowBattery == 100 ? l10n("LiteMode.LowPower.InfoFull") : l10n("LiteMode.LowPower.Info", str(lowBattery)),
+     "rows": [["kind": "slider", "id": "lowBattery"]]],
+    ["hidden": !info.liquidGlass, "footer": l10n("LiteMode.Key.liquidGlass.Info"),
+     "rows": [["kind": "switch", "id": "liquidGlass", "title": l10n("LiteMode.Key.liquidGlass.Title"), "on": saving ? false : liquidGlass, "enabled": !saving]]],
+    ["id": "keys"]
+]) {
+    slot row(r) {
+        StepSliderRow(value: round(lowBattery / 10) - 1, steps: [["label": "10"], ["label": "20"], ["label": "30"], ["label": "40"], ["label": "50"], ["label": "60"], ["label": "70"], ["label": "80"], ["label": "90"], ["label": "100"]], id: "lowBattery")
+            .onChange { settings.set("power.low_battery", (newValue + 1) * 10) }
+    }
+    slot section(s) {
         Card {
-            SwitchRow(title: l10n("LiteMode.Key.liquidGlass.Title"), on: lite.enabled ? false : lite.liquidGlass, id: "liquidGlass", enabled: !lite.enabled)
-                .onTap { if lite.enabled { ui.toast(l10n("LiteMode.DisableAlert")) } else { liteMode.toggleLiquidGlass() } }
-        }
-        Footer(text: l10n("LiteMode.Key.liquidGlass.Info"))
-    }
-    SectionGap()
-    Card {
-        for item, i in lite.keys key item.key {
-            if i > 0 { RowSeparator(inset: 34) }
-            Row(id: item.key, height: 48, enabled: !lite.enabled) {
-                RowIcon(name: "icon.liteMode." + item.key)
-                RowTitleDesc(title: l10n("LiteMode.Key." + item.key + ".Title"), desc: l10n("LiteMode.Key." + item.key + ".Info"), enabled: !lite.enabled).padding(trailing: 18)
-                Spacer()
-                RowSwitch(on: lite.enabled ? false : item.on, enabled: !lite.enabled)
-            }.onTap { if lite.enabled { ui.toast(l10n("LiteMode.DisableAlert")) } else { liteMode.toggleKey(item.key) } }
+            for name, i in liteKeys key name {
+                if i > 0 { RowSeparator(inset: 34) }
+                Row(id: name, height: 48, enabled: !saving) {
+                    RowIcon(name: "icon.liteMode." + name)
+                    RowTitleDesc(title: l10n("LiteMode.Key." + name + ".Title"), desc: l10n("LiteMode.Key." + name + ".Info"), enabled: !saving).padding(trailing: 18)
+                    Spacer()
+                    RowSwitch(on: saving ? false : contains(keys, name), enabled: !saving)
+                }.onTap { if saving { ui.toast(l10n("LiteMode.DisableAlert")) } else { toggleKey(name) } }
+            }
         }
     }
 }

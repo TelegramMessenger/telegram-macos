@@ -1,0 +1,9 @@
+component ChatListOnlineDot(active, visible = true) {
+    ZStack {
+        Circle().frame(width: 14, height: 14).fill(active ? "listSelection" : "card")
+        Circle().frame(width: 10, height: 10).fill(active ? "listSelectionText" : "onlineDot")
+    }.frame(width: 14, height: 14)
+        .scale(visible ? 1 : 0.01).opacity(visible ? 1 : 0)
+        .animation(duration: 0.15, curve: "easeOut")
+        .accessibility(role: "none")
+}

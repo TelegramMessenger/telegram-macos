@@ -1,0 +1,14 @@
+{
+  "builtin/input.text/input.text-default": {
+    "contrast/@0.0.0.0.0": 1
+  },
+  "builtin/input.text/input.text-default-dark": {},
+  "desktop-base/input.text/input.text-default": {
+    "contrast/@0.0.0.0.0": 1
+  },
+  "desktop-base/input.text/input.text-default-dark": {},
+  "tdesktop/input.text/input.text-default": {
+    "contrast/@0.0.0.0.0": 1
+  },
+  "tdesktop/input.text/input.text-default-dark": {}
+}

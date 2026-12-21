@@ -1,15 +1,22 @@
 title "Premium.ShowStatus.ShowYourLastSeen"
 meta presentation = "modal"
 meta closeButton = true
+meta titleState = "heading"
 
 import premiumPrivacy
+import peers
 import ui
 
 state readTime = false
-state peer = nil
+state peerId = ""
+state peer = nil from peers.peer(peerId)
+state heading = "Premium.ShowStatus.ShowYourLastSeen"
+
+on appear() {
+    if readTime { heading = "Premium.ShowStatus.ShowYourReadDate" }
+}
 state submitted = false
 state animateShimmer = true
-state successNotice = ""
 
 func userName(user) =
     user.anonymous ? l10n("ChatList.AuthorHidden") :
@@ -20,17 +27,15 @@ func userName(user) =
 
 func peerName(peer) =
     peer == nil ? "" :
+    peer.user != nil ? userName(peer.user) :
     peer.kind == "user" ? userName(peer) :
     (peer.title ?? "") != "" ? peer.title : " "
-
-on privacyUpdated(sharedReadTime) {
-    successNotice = sharedReadTime ? l10n("Premium.ShowStatus.Success.ReadTime") : l10n("Premium.ShowStatus.Success.LastSeen")
-}
 
 on updatePrivacy() {
     if !submitted {
         submitted = true
         premiumPrivacy.update(readTime)
+        ui.toast(readTime ? l10n("Premium.ShowStatus.Success.ReadTime") : l10n("Premium.ShowStatus.Success.LastSeen"))
         ui.done()
     }
 }
@@ -43,35 +48,29 @@ on subscribe() {
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    VStack(spacing: 0) {
-        let name = peerName(peer)
-        ZStack {
-            Rect().background(.accent).cornerRadius(35, curve: "continuous").frame(width: 70, height: 70)
-            Media(readTime ? "lottie:show_status_read:tint:loop" : "lottie:show_status_profile:tint:loop").frame(width: 70, height: 70).color(.accentText)
-        }.padding(bottom: 10)
-        Text(l10n(readTime ? "Premium.ShowStatus.ShowYourReadDate.Info" : "Premium.ShowStatus.ShowYourLastSeen.Info", name))
-            .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
-        TextButton(title: l10n(readTime ? "Premium.ShowStatus.ShowMyReadTime" : "Premium.ShowStatus.ShowMyStatus"), weight: "medium", color: "accentText", background: "accent", radius: 20, height: 40, scale: 1.03)
-            .fillWidth().margin(h: pageInset).onTap { emit("updatePrivacy") }.id("privacy")
-        HStack(spacing: 10) {
-            Rect().background(.separator).frame(width: 60, height: 1)
-            Text(l10n("Premium.ShowStatus.Or")).font(.body).color(.secondary).padding(bottom: 1)
-            Rect().background(.separator).frame(width: 60, height: 1)
-        }.frame(height: 40).pixelCenter("round")
-        Text(l10n("Premium.ShowStatus.UpgradeToPremium")).font(.title).color(.text).textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
-        Text(l10n(readTime ? "Premium.ShowStatus.UpgradeToPremium.Read.Info" : "Premium.ShowStatus.UpgradeToPremium.LastSeen.Info", name))
-            .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
-        Button {
-            ZStack {
-                Text(l10n("Premium.ShowStatus.Subscribe")).font(.headline).color(.accentText).lineLimit(1).textAlign(.center).fillWidth()
-                if animateShimmer {
-                    Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
-                        .keyframes(x: [-310, 310, 310], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
-                }
-            }.frame(height: 40).fillWidth()
-        }.frame(height: 40).fillWidth().background("#6B93FF").cornerRadius(20, curve: "continuous").clip()
-            .pressScale(1.03).pressOpacity(1).margin(h: pageInset).onTap { emit("subscribe") }.id("premium")
-    }.fillWidth().pixelCenter("round")
+on button(id) { emit("updatePrivacy") }
+
+InfoSheet(blocks: [
+    ["kind": "sticker", "source": readTime ? "lottie:show_status_read:tint:loop" : "lottie:show_status_profile:tint:loop", "size": 70, "circle": "accent", "badge": 70, "tint": "accentText", "gap": 10],
+    ["kind": "text", "text": l10n(readTime ? "Premium.ShowStatus.ShowYourReadDate.Info" : "Premium.ShowStatus.ShowYourLastSeen.Info", peerName(peer)), "markdown": "medium", "gap": 10, "bottom": 10],
+    ["kind": "button", "id": "privacy", "title": l10n(readTime ? "Premium.ShowStatus.ShowMyReadTime" : "Premium.ShowStatus.ShowMyStatus")],
+    ["kind": "or"],
+    ["kind": "title", "title": l10n("Premium.ShowStatus.UpgradeToPremium"), "bottom": 10],
+    ["kind": "text", "text": l10n(readTime ? "Premium.ShowStatus.UpgradeToPremium.Read.Info" : "Premium.ShowStatus.UpgradeToPremium.LastSeen.Info", peerName(peer)), "markdown": "medium", "bottom": 10],
+    ["kind": "subscribe"]
+]) {
+    slot custom(b) {
+        if b.kind == "or" {
+            VStack(spacing: 0, alignment: .center) {
+                HStack(spacing: 10) {
+                    VStack { Separator() }.frame(width: 60, height: 1)
+                    Label(text: l10n("Premium.ShowStatus.Or"), role: .secondary).padding(bottom: 1)
+                    VStack { Separator() }.frame(width: 60, height: 1)
+                }.frame(height: 40).pixelCenter("round")
+            }.fillWidth().pixelCenter("round")
+        } else {
+            let subscribeTitle = l10n("Premium.ShowStatus.Subscribe")
+            PrivacyUpsellButton(subscribeTitle: subscribeTitle, animateShimmer: animateShimmer)
+        }
+    }
 }

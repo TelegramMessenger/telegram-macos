@@ -1,0 +1,16 @@
+{
+  "width": 30,
+  "height": 100,
+  "scenarios": {
+    "default": {
+      "state": {
+        "volume": 0.8
+      }
+    },
+    "low": {
+      "state": {
+        "volume": 0.2
+      }
+    }
+  }
+}

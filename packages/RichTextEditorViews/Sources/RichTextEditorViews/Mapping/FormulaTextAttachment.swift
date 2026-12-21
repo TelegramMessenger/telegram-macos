@@ -1,6 +1,4 @@
-#if canImport(AppKit)
 import AppKit
-import RichTextEditorCore
 
 public struct RichTextFormulaRenderResult {
     public let image: NSImage
@@ -20,7 +18,6 @@ public enum RichTextFormulaRenderer {
 
 @available(macOS 12, *)
 final class FormulaTextAttachment: NSTextAttachment {
-    let latex: String
     private let imageSize: CGSize
     private let descent: CGFloat
 
@@ -28,7 +25,6 @@ final class FormulaTextAttachment: NSTextAttachment {
         guard !latex.isEmpty,
               let r = RichTextFormulaRenderer.render?(latex, fontSize, color)
         else { return nil }
-        self.latex = latex
         self.imageSize = r.size
         self.descent = r.descent
         super.init(data: nil, ofType: nil)
@@ -38,8 +34,6 @@ final class FormulaTextAttachment: NSTextAttachment {
 
     override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: NSTextLocation,
                                    textContainer: NSTextContainer?, proposedLineFragment: CGRect, position: CGPoint) -> CGRect {
-        // Image height = ascent + descent; lowering the bottom by `descent` lands the math baseline on the text baseline.
         return CGRect(x: 0, y: -descent, width: imageSize.width, height: imageSize.height)
     }
 }
-#endif

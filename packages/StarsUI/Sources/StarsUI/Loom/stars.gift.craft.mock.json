@@ -1,0 +1,998 @@
+{
+  "width": 380,
+  "height": 537,
+  "theme": "dark",
+  "libraries": {
+    "gifts.crafting": {
+      "value": {
+        "ready": true,
+        "collection": {
+          "id": "5170233102089322756",
+          "title": "Resistance Dog",
+          "sticker": "sticker:9000"
+        },
+        "initial": {
+          "id": "ResistanceDog-12",
+          "title": "Resistance Dog",
+          "number": 12,
+          "chancePermille": 220,
+          "canCraftAt": null,
+          "onchain": false,
+          "ref": true,
+          "model": {
+            "name": "Hooded",
+            "rarity": 20,
+            "crafted": false,
+            "sticker": "sticker:9001",
+            "image": "giftCraft:model:9001:512"
+          },
+          "backdrop": {
+            "id": 7,
+            "name": "Graphite",
+            "rarity": 20,
+            "center": 5394507,
+            "edge": 3749682,
+            "pattern": 2631460,
+            "text": 16777215
+          },
+          "symbol": {
+            "id": "501",
+            "name": "Horse",
+            "rarity": 10,
+            "emoji": "emoji:501",
+            "image": "giftCraft:symbol:501"
+          }
+        },
+        "owned": [
+          {
+            "id": "ResistanceDog-77",
+            "title": "Resistance Dog",
+            "number": 77,
+            "chancePermille": 90,
+            "canCraftAt": null,
+            "onchain": false,
+            "ref": true,
+            "model": {
+              "name": "Forester",
+              "rarity": 24,
+              "crafted": false,
+              "sticker": "sticker:9002",
+              "image": "giftCraft:model:9002:512"
+            },
+            "backdrop": {
+              "id": 8,
+              "name": "Copper",
+              "rarity": 15,
+              "center": 13469279,
+              "edge": 12084049,
+              "pattern": 10900283,
+              "text": 16777215
+            },
+            "symbol": {
+              "id": "502",
+              "name": "Bone",
+              "rarity": 8,
+              "emoji": "emoji:502",
+              "image": "giftCraft:symbol:502"
+            }
+          },
+          {
+            "id": "ResistanceDog-250",
+            "title": "Resistance Dog",
+            "number": 250,
+            "chancePermille": 150,
+            "canCraftAt": null,
+            "onchain": false,
+            "ref": true,
+            "model": {
+              "name": "Frost",
+              "rarity": 17,
+              "crafted": false,
+              "sticker": "sticker:9003",
+              "image": "giftCraft:model:9003:512"
+            },
+            "backdrop": {
+              "id": 9,
+              "name": "Pink Rose",
+              "rarity": 12,
+              "center": 14845620,
+              "edge": 12409739,
+              "pattern": 12667268,
+              "text": 16777215
+            },
+            "symbol": {
+              "id": "503",
+              "name": "Anchor",
+              "rarity": 6,
+              "emoji": "emoji:503",
+              "image": "giftCraft:symbol:503"
+            }
+          },
+          {
+            "id": "ResistanceDog-1999",
+            "title": "Resistance Dog",
+            "number": 1999,
+            "chancePermille": 40,
+            "canCraftAt": null,
+            "onchain": false,
+            "ref": true,
+            "model": {
+              "name": "Wanderer",
+              "rarity": 20,
+              "crafted": false,
+              "sticker": "sticker:9004",
+              "image": "giftCraft:model:9004:512"
+            },
+            "backdrop": {
+              "id": 10,
+              "name": "Marine Blue",
+              "rarity": 15,
+              "center": 5539021,
+              "edge": 3303071,
+              "pattern": 2643603,
+              "text": 16777215
+            },
+            "symbol": {
+              "id": "504",
+              "name": "Elephant",
+              "rarity": 3,
+              "emoji": "emoji:504",
+              "image": "giftCraft:symbol:504"
+            }
+          },
+          {
+            "id": "ResistanceDog-3141",
+            "title": "Resistance Dog",
+            "number": 3141,
+            "chancePermille": 310,
+            "canCraftAt": null,
+            "onchain": false,
+            "ref": true,
+            "model": {
+              "name": "Breaker",
+              "rarity": 11,
+              "crafted": false,
+              "sticker": "sticker:9005",
+              "image": "giftCraft:model:9005:512"
+            },
+            "backdrop": {
+              "id": 9,
+              "name": "Pink Rose",
+              "rarity": 12,
+              "center": 14845620,
+              "edge": 12409739,
+              "pattern": 12667268,
+              "text": 16777215
+            },
+            "symbol": {
+              "id": "505",
+              "name": "Snowflake",
+              "rarity": 5,
+              "emoji": "emoji:505",
+              "image": "giftCraft:symbol:505"
+            }
+          }
+        ],
+        "ownedLoading": false,
+        "permilles": [
+          [
+            90
+          ],
+          [
+            80,
+            200
+          ],
+          [
+            70,
+            190,
+            460
+          ],
+          [
+            60,
+            180,
+            450,
+            1000
+          ]
+        ],
+        "mintedFirstSource": false,
+        "candidates": [
+          {
+            "name": "Torchbearer",
+            "rarity": "legendary",
+            "sticker": "sticker:9006",
+            "image": "giftCraft:model:9006:512"
+          },
+          {
+            "name": "Neon Rebel",
+            "rarity": "legendary",
+            "sticker": "sticker:9007",
+            "image": "giftCraft:model:9007:512"
+          },
+          {
+            "name": "Wanderer Prime",
+            "rarity": "epic",
+            "sticker": "sticker:9008",
+            "image": "giftCraft:model:9008:512"
+          }
+        ],
+        "introCount": 3,
+        "pickFirst": false,
+        "timeOffset": 0,
+        "glass": true
+      }
+    }
+  },
+  "scenarios": {
+    "four": {
+      "height": 603,
+      "actions": [
+        {
+          "handle": {
+            "name": "picked",
+            "args": [
+              1,
+              {
+                "id": "ResistanceDog-77",
+                "title": "Resistance Dog",
+                "number": 77,
+                "chancePermille": 90,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Forester",
+                  "rarity": 24,
+                  "crafted": false,
+                  "sticker": "sticker:9002",
+                  "image": "giftCraft:model:9002:512"
+                },
+                "backdrop": {
+                  "id": 8,
+                  "name": "Copper",
+                  "rarity": 15,
+                  "center": 13469279,
+                  "edge": 12084049,
+                  "pattern": 10900283,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "502",
+                  "name": "Bone",
+                  "rarity": 8,
+                  "emoji": "emoji:502",
+                  "image": "giftCraft:symbol:502"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "picked",
+            "args": [
+              2,
+              {
+                "id": "ResistanceDog-250",
+                "title": "Resistance Dog",
+                "number": 250,
+                "chancePermille": 150,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Frost",
+                  "rarity": 17,
+                  "crafted": false,
+                  "sticker": "sticker:9003",
+                  "image": "giftCraft:model:9003:512"
+                },
+                "backdrop": {
+                  "id": 9,
+                  "name": "Pink Rose",
+                  "rarity": 12,
+                  "center": 14845620,
+                  "edge": 12409739,
+                  "pattern": 12667268,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "503",
+                  "name": "Anchor",
+                  "rarity": 6,
+                  "emoji": "emoji:503",
+                  "image": "giftCraft:symbol:503"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "picked",
+            "args": [
+              3,
+              {
+                "id": "ResistanceDog-1999",
+                "title": "Resistance Dog",
+                "number": 1999,
+                "chancePermille": 40,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Wanderer",
+                  "rarity": 20,
+                  "crafted": false,
+                  "sticker": "sticker:9004",
+                  "image": "giftCraft:model:9004:512"
+                },
+                "backdrop": {
+                  "id": 10,
+                  "name": "Marine Blue",
+                  "rarity": 15,
+                  "center": 5539021,
+                  "edge": 3303071,
+                  "pattern": 2643603,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "504",
+                  "name": "Elephant",
+                  "rarity": 3,
+                  "emoji": "emoji:504",
+                  "image": "giftCraft:symbol:504"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "tick",
+            "args": [
+              1.5
+            ]
+          }
+        }
+      ]
+    },
+    "pinkPair": {
+      "actions": [
+        {
+          "handle": {
+            "name": "picked",
+            "args": [
+              1,
+              {
+                "id": "ResistanceDog-3141",
+                "title": "Resistance Dog",
+                "number": 3141,
+                "chancePermille": 310,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Breaker",
+                  "rarity": 11,
+                  "crafted": false,
+                  "sticker": "sticker:9005",
+                  "image": "giftCraft:model:9005:512"
+                },
+                "backdrop": {
+                  "id": 9,
+                  "name": "Pink Rose",
+                  "rarity": 12,
+                  "center": 14845620,
+                  "edge": 12409739,
+                  "pattern": 12667268,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "505",
+                  "name": "Snowflake",
+                  "rarity": 5,
+                  "emoji": "emoji:505",
+                  "image": "giftCraft:symbol:505"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "picked",
+            "args": [
+              2,
+              {
+                "id": "ResistanceDog-250",
+                "title": "Resistance Dog",
+                "number": 250,
+                "chancePermille": 150,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Frost",
+                  "rarity": 17,
+                  "crafted": false,
+                  "sticker": "sticker:9003",
+                  "image": "giftCraft:model:9003:512"
+                },
+                "backdrop": {
+                  "id": 9,
+                  "name": "Pink Rose",
+                  "rarity": 12,
+                  "center": 14845620,
+                  "edge": 12409739,
+                  "pattern": 12667268,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "503",
+                  "name": "Anchor",
+                  "rarity": 6,
+                  "emoji": "emoji:503",
+                  "image": "giftCraft:symbol:503"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "tick",
+            "args": [
+              1.5
+            ]
+          }
+        }
+      ]
+    },
+    "pickFirst": {
+      "libraries": {
+        "gifts.crafting": {
+          "value": {
+            "ready": true,
+            "collection": {
+              "id": "5170233102089322756",
+              "title": "Resistance Dog",
+              "sticker": "sticker:9000"
+            },
+            "initial": null,
+            "owned": [
+              {
+                "id": "ResistanceDog-77",
+                "title": "Resistance Dog",
+                "number": 77,
+                "chancePermille": 90,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Forester",
+                  "rarity": 24,
+                  "crafted": false,
+                  "sticker": "sticker:9002",
+                  "image": "giftCraft:model:9002:512"
+                },
+                "backdrop": {
+                  "id": 8,
+                  "name": "Copper",
+                  "rarity": 15,
+                  "center": 13469279,
+                  "edge": 12084049,
+                  "pattern": 10900283,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "502",
+                  "name": "Bone",
+                  "rarity": 8,
+                  "emoji": "emoji:502",
+                  "image": "giftCraft:symbol:502"
+                }
+              },
+              {
+                "id": "ResistanceDog-250",
+                "title": "Resistance Dog",
+                "number": 250,
+                "chancePermille": 150,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Frost",
+                  "rarity": 17,
+                  "crafted": false,
+                  "sticker": "sticker:9003",
+                  "image": "giftCraft:model:9003:512"
+                },
+                "backdrop": {
+                  "id": 9,
+                  "name": "Pink Rose",
+                  "rarity": 12,
+                  "center": 14845620,
+                  "edge": 12409739,
+                  "pattern": 12667268,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "503",
+                  "name": "Anchor",
+                  "rarity": 6,
+                  "emoji": "emoji:503",
+                  "image": "giftCraft:symbol:503"
+                }
+              },
+              {
+                "id": "ResistanceDog-1999",
+                "title": "Resistance Dog",
+                "number": 1999,
+                "chancePermille": 40,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Wanderer",
+                  "rarity": 20,
+                  "crafted": false,
+                  "sticker": "sticker:9004",
+                  "image": "giftCraft:model:9004:512"
+                },
+                "backdrop": {
+                  "id": 10,
+                  "name": "Marine Blue",
+                  "rarity": 15,
+                  "center": 5539021,
+                  "edge": 3303071,
+                  "pattern": 2643603,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "504",
+                  "name": "Elephant",
+                  "rarity": 3,
+                  "emoji": "emoji:504",
+                  "image": "giftCraft:symbol:504"
+                }
+              },
+              {
+                "id": "ResistanceDog-3141",
+                "title": "Resistance Dog",
+                "number": 3141,
+                "chancePermille": 310,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Breaker",
+                  "rarity": 11,
+                  "crafted": false,
+                  "sticker": "sticker:9005",
+                  "image": "giftCraft:model:9005:512"
+                },
+                "backdrop": {
+                  "id": 9,
+                  "name": "Pink Rose",
+                  "rarity": 12,
+                  "center": 14845620,
+                  "edge": 12409739,
+                  "pattern": 12667268,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "505",
+                  "name": "Snowflake",
+                  "rarity": 5,
+                  "emoji": "emoji:505",
+                  "image": "giftCraft:symbol:505"
+                }
+              }
+            ],
+            "ownedLoading": false,
+            "permilles": [
+              [
+                90
+              ],
+              [
+                80,
+                200
+              ],
+              [
+                70,
+                190,
+                460
+              ],
+              [
+                60,
+                180,
+                450,
+                1000
+              ]
+            ],
+            "mintedFirstSource": false,
+            "candidates": [
+              {
+                "name": "Torchbearer",
+                "rarity": "legendary",
+                "sticker": "sticker:9006",
+                "image": "giftCraft:model:9006:512"
+              },
+              {
+                "name": "Neon Rebel",
+                "rarity": "legendary",
+                "sticker": "sticker:9007",
+                "image": "giftCraft:model:9007:512"
+              },
+              {
+                "name": "Wanderer Prime",
+                "rarity": "epic",
+                "sticker": "sticker:9008",
+                "image": "giftCraft:model:9008:512"
+              }
+            ],
+            "introCount": 3,
+            "pickFirst": true,
+            "timeOffset": 0,
+            "glass": true
+          }
+        }
+      }
+    },
+    "intro": {
+      "libraries": {
+        "gifts.crafting": {
+          "value": {
+            "ready": true,
+            "collection": {
+              "id": "5170233102089322756",
+              "title": "Resistance Dog",
+              "sticker": "sticker:9000"
+            },
+            "initial": {
+              "id": "ResistanceDog-12",
+              "title": "Resistance Dog",
+              "number": 12,
+              "chancePermille": 220,
+              "canCraftAt": null,
+              "onchain": false,
+              "ref": true,
+              "model": {
+                "name": "Hooded",
+                "rarity": 20,
+                "crafted": false,
+                "sticker": "sticker:9001",
+                "image": "giftCraft:model:9001:512"
+              },
+              "backdrop": {
+                "id": 7,
+                "name": "Graphite",
+                "rarity": 20,
+                "center": 5394507,
+                "edge": 3749682,
+                "pattern": 2631460,
+                "text": 16777215
+              },
+              "symbol": {
+                "id": "501",
+                "name": "Horse",
+                "rarity": 10,
+                "emoji": "emoji:501",
+                "image": "giftCraft:symbol:501"
+              }
+            },
+            "owned": [
+              {
+                "id": "ResistanceDog-77",
+                "title": "Resistance Dog",
+                "number": 77,
+                "chancePermille": 90,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Forester",
+                  "rarity": 24,
+                  "crafted": false,
+                  "sticker": "sticker:9002",
+                  "image": "giftCraft:model:9002:512"
+                },
+                "backdrop": {
+                  "id": 8,
+                  "name": "Copper",
+                  "rarity": 15,
+                  "center": 13469279,
+                  "edge": 12084049,
+                  "pattern": 10900283,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "502",
+                  "name": "Bone",
+                  "rarity": 8,
+                  "emoji": "emoji:502",
+                  "image": "giftCraft:symbol:502"
+                }
+              },
+              {
+                "id": "ResistanceDog-250",
+                "title": "Resistance Dog",
+                "number": 250,
+                "chancePermille": 150,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Frost",
+                  "rarity": 17,
+                  "crafted": false,
+                  "sticker": "sticker:9003",
+                  "image": "giftCraft:model:9003:512"
+                },
+                "backdrop": {
+                  "id": 9,
+                  "name": "Pink Rose",
+                  "rarity": 12,
+                  "center": 14845620,
+                  "edge": 12409739,
+                  "pattern": 12667268,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "503",
+                  "name": "Anchor",
+                  "rarity": 6,
+                  "emoji": "emoji:503",
+                  "image": "giftCraft:symbol:503"
+                }
+              },
+              {
+                "id": "ResistanceDog-1999",
+                "title": "Resistance Dog",
+                "number": 1999,
+                "chancePermille": 40,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Wanderer",
+                  "rarity": 20,
+                  "crafted": false,
+                  "sticker": "sticker:9004",
+                  "image": "giftCraft:model:9004:512"
+                },
+                "backdrop": {
+                  "id": 10,
+                  "name": "Marine Blue",
+                  "rarity": 15,
+                  "center": 5539021,
+                  "edge": 3303071,
+                  "pattern": 2643603,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "504",
+                  "name": "Elephant",
+                  "rarity": 3,
+                  "emoji": "emoji:504",
+                  "image": "giftCraft:symbol:504"
+                }
+              },
+              {
+                "id": "ResistanceDog-3141",
+                "title": "Resistance Dog",
+                "number": 3141,
+                "chancePermille": 310,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Breaker",
+                  "rarity": 11,
+                  "crafted": false,
+                  "sticker": "sticker:9005",
+                  "image": "giftCraft:model:9005:512"
+                },
+                "backdrop": {
+                  "id": 9,
+                  "name": "Pink Rose",
+                  "rarity": 12,
+                  "center": 14845620,
+                  "edge": 12409739,
+                  "pattern": 12667268,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "505",
+                  "name": "Snowflake",
+                  "rarity": 5,
+                  "emoji": "emoji:505",
+                  "image": "giftCraft:symbol:505"
+                }
+              }
+            ],
+            "ownedLoading": false,
+            "permilles": [
+              [
+                90
+              ],
+              [
+                80,
+                200
+              ],
+              [
+                70,
+                190,
+                460
+              ],
+              [
+                60,
+                180,
+                450,
+                1000
+              ]
+            ],
+            "mintedFirstSource": false,
+            "candidates": [
+              {
+                "name": "Torchbearer",
+                "rarity": "legendary",
+                "sticker": "sticker:9006",
+                "image": "giftCraft:model:9006:512"
+              },
+              {
+                "name": "Neon Rebel",
+                "rarity": "legendary",
+                "sticker": "sticker:9007",
+                "image": "giftCraft:model:9007:512"
+              },
+              {
+                "name": "Wanderer Prime",
+                "rarity": "epic",
+                "sticker": "sticker:9008",
+                "image": "giftCraft:model:9008:512"
+              }
+            ],
+            "introCount": 0,
+            "pickFirst": false,
+            "timeOffset": 0,
+            "glass": true
+          }
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "tick",
+            "args": [
+              0.6
+            ]
+          }
+        }
+      ]
+    },
+    "loading": {
+      "libraries": {
+        "gifts.crafting": {
+          "value": {
+            "ready": false
+          }
+        }
+      }
+    },
+    "success": {
+      "actions": [
+        {
+          "tap": "craft.button"
+        },
+        {
+          "handle": {
+            "name": "crafted",
+            "args": [
+              {
+                "outcome": "success",
+                "gift": {
+                  "id": "ResistanceDog-5000",
+                  "title": "Resistance Dog",
+                  "number": 5000,
+                  "chancePermille": null,
+                  "canCraftAt": null,
+                  "onchain": false,
+                  "ref": true,
+                  "model": {
+                    "name": "Torchbearer",
+                    "rarity": "legendary",
+                    "crafted": true,
+                    "sticker": "sticker:9006",
+                    "image": "giftCraft:model:9006:512"
+                  },
+                  "backdrop": {
+                    "id": 11,
+                    "name": "Lavender",
+                    "rarity": 14,
+                    "center": 8747486,
+                    "edge": 8411831,
+                    "pattern": 6373296,
+                    "text": 16777215
+                  },
+                  "symbol": {
+                    "id": "506",
+                    "name": "Phone",
+                    "rarity": 4,
+                    "emoji": "emoji:506",
+                    "image": "giftCraft:symbol:506"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "fail": {
+      "actions": [
+        {
+          "handle": {
+            "name": "picked",
+            "args": [
+              1,
+              {
+                "id": "ResistanceDog-77",
+                "title": "Resistance Dog",
+                "number": 77,
+                "chancePermille": 90,
+                "canCraftAt": null,
+                "onchain": false,
+                "ref": true,
+                "model": {
+                  "name": "Forester",
+                  "rarity": 24,
+                  "crafted": false,
+                  "sticker": "sticker:9002",
+                  "image": "giftCraft:model:9002:512"
+                },
+                "backdrop": {
+                  "id": 8,
+                  "name": "Copper",
+                  "rarity": 15,
+                  "center": 13469279,
+                  "edge": 12084049,
+                  "pattern": 10900283,
+                  "text": 16777215
+                },
+                "symbol": {
+                  "id": "502",
+                  "name": "Bone",
+                  "rarity": 8,
+                  "emoji": "emoji:502",
+                  "image": "giftCraft:symbol:502"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "tick",
+            "args": [
+              1.5
+            ]
+          }
+        },
+        {
+          "tap": "craft.button"
+        },
+        {
+          "handle": {
+            "name": "crafted",
+            "args": [
+              {
+                "outcome": "fail"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

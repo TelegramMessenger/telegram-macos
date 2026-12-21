@@ -1,0 +1,16 @@
+test "birthday digits fly from the row to the top centre of the window on the native parabola" {
+    handle("fly", args: [["x": 100, "y": 300], ["w": 1000, "h": 800], 800, ["birthday:digit:0", "birthday:digit:1"], 80])
+    expect(count(digits) == 2)
+    expect(element("birthday:digit:0").frame.x == 460 && element("birthday:digit:0").frame.y == -40)
+    expect(element("birthday:digit:1").frame.x == 540 && element("birthday:digit:1").frame.width == 80)
+    expect(birthdayParabola(digits[1].from, digits[1].to)[0].x == 180 && birthdayParabola(digits[1].from, digits[1].to)[0].y == 340)
+    expect(birthdayParabola(digits[1].from, digits[1].to)[9].x == 580 && abs(birthdayParabola(digits[1].from, digits[1].to)[9].y) < 0.001)
+    expect(abs(birthdayParabola(digits[1].from, digits[1].to)[3].y - 422.222) < 0.001)
+    expect(abs(birthdayParabola(digits[1].from, digits[1].to)[7].y - 227.654) < 0.001)
+    expect(birthdayPathAt(birthdayParabola(digits[1].from, digits[1].to), 0.5).x == 380)
+}
+
+test "a digit that starts at its target flies in a straight line" {
+    expect(birthdayParabola(["x": 10, "y": 10], ["x": 12, "y": 12])[9].y == 12)
+    expect(abs(birthdayParabola(["x": 10, "y": 10], ["x": 12, "y": 12])[4].y - (10 + 8 / 9.0)) < 0.0001)
+}

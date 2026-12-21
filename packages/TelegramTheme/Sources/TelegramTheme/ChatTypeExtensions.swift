@@ -1,8 +1,6 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import Postbox
-import ColorPalette
-import TGUIKit
 
 public extension Message {
     func isIncoming(_ account: Account, _ isBubbled: Bool) -> Bool {
@@ -34,18 +32,13 @@ public extension TelegramMediaFile {
         return nil
     }
     var isEmojiAnimatedSticker: Bool {
-        if let fileName = fileName {
-            return fileName.hasPrefix("telegram-animoji") && fileName.hasSuffix("tgs") && isSticker
-        }
-        return false
+        guard let fileName else { return false }
+        return fileName.hasPrefix("telegram-animoji") && fileName.hasSuffix("tgs") && isSticker
     }
 
-    var animatedEmojiFitzModifier: EmojiFitzModifier? {
-        if isEmojiAnimatedSticker, let fitz = self.stickerText?.basicEmoji.1 {
-            return EmojiFitzModifier(emoji: fitz)
-        } else {
-            return nil
-        }
+    var animatedEmojiFitzModifier: Int32? {
+        guard isEmojiAnimatedSticker, let modifier = stickerText?.basicEmoji.1?.unicodeScalars.first else { return nil }
+        return Int32(modifier.value) - 0x1f3fb
     }
 }
 

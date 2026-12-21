@@ -1,0 +1,30 @@
+test "collage shows per-tile more, toggle, and add pills" {
+    set(w: 320, h: 200, tiles: [["x": 0, "y": 0], ["x": 162, "y": 0]], kind: "collage", blockID: "photos")
+    expect(element("more-0").visible && element("more-1").visible && element("toggle").visible && element("add").visible)
+    tap("more-1")
+    tap("toggle")
+    tap("add")
+    expectEvent("more", args: [1], count: 1)
+    expectEvent("toggle", args: ["slideshow"], count: 1)
+    expectEvent("add", args: ["photos", nil], count: 1)
+}
+
+test "slideshow toggles to collage and appends to the existing group" {
+    set(w: 320, h: 200, tiles: [["x": 0, "y": 0]], kind: "slider", blockID: "slides")
+    expect(element("more-0").visible && element("toggle").visible && element("add").visible)
+    tap("toggle")
+    tap("add")
+    expectEvent("toggle", args: ["collage"], count: 1)
+    expectEvent("add", args: ["slides", nil], count: 1)
+}
+
+test "individual photos and videos hide toggle and add converts them to a group" {
+    set(w: 320, h: 200, tiles: [["x": 0, "y": 0]], kind: "singleImage", blockID: "photo")
+    expect(element("more-0").visible && !element("toggle").exists && element("add").visible)
+    tap("add")
+    expectEvent("add", args: [nil, "photo"], count: 1)
+    set(kind: "singleVideo", blockID: "video")
+    expect(element("more-0").visible && !element("toggle").exists && element("add").visible)
+    tap("add")
+    expectEvent("add", args: [nil, "video"], count: 1)
+}

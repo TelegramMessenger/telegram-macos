@@ -1,0 +1,14 @@
+{
+  "libraries": {
+    "account.updateTheme": {
+      "value": true
+    }
+  },
+  "scenarios": {
+    "ready": {"state": {"data": {"ready": true, "title": "Studio", "slug": "studio", "linkPrefix": "https://t.me/", "hasFile": true, "revision": 0, "dark": false}, "initialized": true, "title": "Studio", "slug": "studio"}},
+    "choosingPalette": {"state": {"data": {"ready": true, "title": "Studio", "slug": "studio", "linkPrefix": "https://t.me/", "hasFile": true, "revision": 0, "dark": false}, "initialized": true, "title": "Studio", "slug": "studio", "operation": "palette"}},
+    "saving": {"state": {"data": {"ready": true, "title": "Studio", "slug": "studio", "linkPrefix": "https://t.me/", "hasFile": true, "revision": 0, "dark": false}, "initialized": true, "title": "Studio", "slug": "studio", "operation": "save", "button": {"loading": true}}},
+    "slugTaken": {"libraries": {"account.updateTheme": {"error": "taken"}}},
+    "saveFails": {"libraries": {"account.updateTheme": {"error": "failed"}}}
+  }
+}

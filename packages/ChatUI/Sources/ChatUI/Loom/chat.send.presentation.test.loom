@@ -1,0 +1,107 @@
+test "a paid message prompts before offering to replenish Stars" {
+    handle("format", args: [["kind": "payment", "answer": nil, "peer": "Example", "price": 5, "skipConfirmation": false, "priceIsCurrent": true, "canAfford": false]])
+    expect(state("output") == ["action": "ask", "spec": [
+        "title": "Confirm Payment",
+        "text": "**Example** charges **5 Stars** per incoming message. Would you like to pay **5 Stars** to send **1 messages**?",
+        "ok": "Pay for 1 Messages", "option": "Don't ask again", "checked": false
+    ]])
+}
+
+test "the saved payment preference sends directly or opens the Stars purchase" {
+    handle("format", args: [["kind": "payment", "answer": nil, "skipConfirmation": true, "priceIsCurrent": true, "canAfford": true]])
+    expect(state("output") == ["action": "send", "remember": nil])
+    handle("format", args: [["kind": "payment", "answer": nil, "skipConfirmation": true, "priceIsCurrent": true, "canAfford": false]])
+    expect(state("output") == ["action": "purchase"])
+}
+
+test "accepting a payment carries the chosen preference only if affordable" {
+    handle("format", args: [["kind": "payment", "answer": false, "priceIsCurrent": true, "canAfford": true]])
+    expect(state("output") == ["action": "send", "remember": false])
+    handle("format", args: [["kind": "payment", "answer": true, "priceIsCurrent": true, "canAfford": true]])
+    expect(state("output") == ["action": "send", "remember": true])
+    handle("format", args: [["kind": "payment", "answer": true, "priceIsCurrent": true, "canAfford": false]])
+    expect(state("output") == ["action": "purchase"])
+}
+
+test "a changed price supersedes both sending and opening the Stars purchase" {
+    handle("format", args: [["kind": "payment", "answer": true, "priceIsCurrent": false, "canAfford": false]])
+    expect(state("output") == ["action": "priceChanged", "spec": [
+        "title": "Price Changed",
+        "text": "The price for sending messages to this chat has changed, so your message was not sent. Review the new price and send it again.",
+        "ok": "OK", "single": true
+    ]])
+}
+
+test "paid sending of several messages names the total and the count" {
+    handle("format", args: [["kind": "paidConfirm", "peer": "Example", "price": 5, "count": 3]])
+    expect(state("output") == [
+        "title": "Confirm Payment",
+        "text": "**Example** charges **5 Stars** per incoming message. Would you like to pay **15 Stars** to send **3 messages**?",
+        "ok": "Pay for 3 Messages", "option": "Don't ask again", "checked": false
+    ])
+    handle("format", args: [["kind": "paidConfirm", "peer": "Example", "price": 5, "count": 2, "alwaysAsk": true]])
+    expect(state("output").option == nil)
+    handle("format", args: [["kind": "priceChanged"]])
+    expect(state("output").title == "Price Changed")
+    expect(state("output").single)
+}
+
+test "caption overage describes the characters to remove and offers Premium when eligible" {
+    handle("format", args: [["kind": "captionLimit", "length": 1031, "limit": 1024, "premium": false, "premiumBlocked": false]])
+    expect(state("output") == ["title": nil, "text": "Your message is too long to be saved. Please remove 7 characters.", "ok": "OK", "third": "Double the Limit"])
+    handle("format", args: [["kind": "captionLimit", "length": 2050, "limit": 2048, "premium": true, "premiumBlocked": false]])
+    expect(state("output").single && state("output").third == nil)
+    handle("format", args: [["kind": "captionLimit", "length": 1025, "limit": 1024, "premium": false, "premiumBlocked": true]])
+    expect(state("output").single && state("output").third == nil)
+}
+
+test "send failures preserve the message and forward permission error order" {
+    handle("format", args: [["kind": "emptyDraft"]])
+    expect(state("output") == "You can't send an empty message.")
+    handle("format", args: [["kind": "editFailed"]])
+    expect(state("output").text == "An error occurred, please try again later.")
+    handle("format", args: [["kind": "editAttachment"]])
+    expect(state("output").text == "Sorry, you can't attach new media while editing a message.")
+    handle("format", args: [["kind": "forwardPermission", "errors": ["First restriction", "Second restriction", "First restriction"]]])
+    expect(state("output").text == "First restriction\n\nSecond restriction\n\nFirst restriction")
+}
+
+test "Secret Chat conversion offers Send for text and an explanation for media-only drafts" {
+    handle("format", args: [["kind": "secretRichText", "hasPlainText": true]])
+    expect(state("output") == [
+        "title": "Send as Formatted Text?",
+        "text": "Secret Chats support text formatting. The text will be sent without rich layouts, embedded media, or buttons.",
+        "ok": "Send"
+    ])
+    handle("format", args: [["kind": "secretRichText", "hasPlainText": false]])
+    expect(state("output") == [
+        "title": nil,
+        "text": "This draft has no text that can be sent in a Secret Chat. Add text or use the chat’s attachment menu to send files.",
+        "ok": "OK", "single": true
+    ])
+}
+
+test "recording privacy and system permission feedback use the matching prompt" {
+    handle("format", args: [["kind": "recordingPrivacy", "peer": "Example"]])
+    expect(state("output") == "Example doesn't accept voice and video messages")
+    handle("format", args: [["kind": "recordingPermission", "needsCamera": false]])
+    expect(state("output") == ["title": nil, "text": "Telegram needs access to your microphone to record voice messages.", "ok": "OK", "third": "Settings"])
+    handle("format", args: [["kind": "recordingPermission", "needsCamera": true]])
+    expect(state("output") == ["title": nil, "text": "Telegram needs access to your microphone and camera to record video messages.", "ok": "OK", "third": "Settings"])
+}
+
+test "paste preserves an existing draft and merges text around the selection when editing" {
+    handle("format", args: [["kind": "editorSeed", "paste": true, "editing": false, "draft": true]])
+    expect(state("output") == ["source": "paste", "merge": false, "clear": false, "restore": false])
+    handle("format", args: [["kind": "editorSeed", "paste": true, "editing": true, "draft": true]])
+    expect(state("output") == ["source": "paste", "merge": true, "clear": false, "restore": false])
+    handle("format", args: [["kind": "editorSeed", "paste": true, "editing": false, "draft": false]])
+    expect(state("output") == ["source": "paste", "merge": true, "clear": true, "restore": true])
+}
+
+test "secret chat fallback takes priority over the premium prompt" {
+    handle("format", args: [["kind": "editorSend", "content": true, "rich": true, "secret": true, "premium": false, "fallback": true]])
+    expect(state("output") == "secretFallback")
+    handle("format", args: [["kind": "editorSend", "content": false, "editing": true]])
+    expect(state("output") == "delete")
+}

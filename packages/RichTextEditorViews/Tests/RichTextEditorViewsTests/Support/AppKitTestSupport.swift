@@ -1,15 +1,14 @@
-#if canImport(AppKit)
 import AppKit
-import RichTextEditorViews
+@testable import RichTextEditorViews
+import RichTextEditorCore
 import SwiftMath
 import XCTest
 
-/// Base class for AppKit view-layer tests. Boots a headless NSApplication once per process.
 @available(macOS 12, *)
 class AppKitTestCase: XCTestCase {
     private static let boot: Void = {
         _ = NSApplication.shared
-        NSApp.setActivationPolicy(.accessory)   // do NOT call NSApp.run()
+        NSApp.setActivationPolicy(.accessory)
         RichTextFormulaRenderer.render = { latex, fontSize, color in
             guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, textColor: color, mode: .text) else {
                 return nil
@@ -19,7 +18,8 @@ class AppKitTestCase: XCTestCase {
     }()
     override func setUp() { super.setUp(); _ = AppKitTestCase.boot }
 
-    /// Renders a view offscreen and returns its bitmap (replaces UIGraphicsImageRenderer{drawHierarchy}).
+    func snapshot(_ session: DocumentCanvasSession) -> NSBitmapImageRep { snapshot(session.view) }
+
     func snapshot(_ view: NSView) -> NSBitmapImageRep {
         view.layoutSubtreeIfNeeded()
         let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
@@ -27,7 +27,6 @@ class AppKitTestCase: XCTestCase {
         return rep
     }
 
-    /// A solid-color NSImage of a given size (replaces UIGraphicsImageRenderer content factories).
     func image(of size: CGSize, fill: NSColor = .systemTeal) -> NSImage {
         let img = NSImage(size: size)
         img.lockFocus()
@@ -37,8 +36,9 @@ class AppKitTestCase: XCTestCase {
         return img
     }
 
-    /// Hosts a view in a borderless offscreen window and makes it first responder.
-    /// Use ONLY for responder-routing / edit-menu tests; keep pure draw/geometry tests windowless.
+    @discardableResult
+    func hostInWindow(_ session: DocumentCanvasSession) -> NSWindow { hostInWindow(session.view) }
+
     @discardableResult
     func hostInWindow(_ view: NSView) -> NSWindow {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800),
@@ -49,4 +49,29 @@ class AppKitTestCase: XCTestCase {
         return w
     }
 }
-#endif
+
+@available(macOS 12, *)
+extension DocumentCanvasSession {
+    func box(containingGlobal pos: Int) -> (box: CanvasBlock, local: Int)? {
+        for box in boxes where pos >= box.textStart && pos <= box.textStart + box.textLength {
+            return (box, pos - box.textStart)
+        }
+        return nil
+    }
+
+    func setParagraphs(_ paragraphs: [ParagraphBlock], width: CGFloat) {
+        setBlocks(paragraphs.map { .paragraph($0) }, width: width)
+    }
+
+    func currentParagraphs() -> [ParagraphBlock] {
+        boxes.compactMap { ($0 as? BlockBox)?.currentParagraph() }
+    }
+
+    func mediaBoxesInSelection<T: CanvasBlock>(of type: T.Type) -> [T] {
+        guard selFrom != selTo else { return [] }
+        return boxes.compactMap { box in
+            guard let media = box as? T, selFrom <= media.nodeStart, media.nodeStart < selTo else { return nil }
+            return media
+        }
+    }
+}

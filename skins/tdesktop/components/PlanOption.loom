@@ -1,0 +1,13 @@
+component PlanOption(title, price, selected, discount = "", badge = "accent", last = false) {
+    HStack(spacing: 0, alignment: .center) {
+        Radio(selected: selected)
+            .frame(width: 22, height: 22).margin(leading: 22, trailing: 13).accessibility(role: "none")
+        Text(title).font(size: 13, weight: .semibold).color("rowText").lineLimit(1)
+        if discount != "" {
+            Text(discount).font(size: 11, weight: .semibold).color(.white).lineLimit(1).textAlign(.center)
+                .padding(h: 5, v: 1).background(badge).cornerRadius(4).margin(leading: 8)
+        }
+        Spacer()
+        Text(price).font(size: 13).color(.secondary).lineLimit(1).padding(trailing: 22)
+    }.frame(height: 39).fillWidth().pixelCenter("round").hoverColor(.highlight).ripple("track")
+}

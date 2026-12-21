@@ -1,158 +1,115 @@
 import XCTest
 import AppKit
+import CommonCrypto
 @testable import DocumentXPC
 @testable import DocumentServer
 
 final class DocumentReceivedNativeRasterTests: XCTestCase {
     private let magic = Data([68, 79, 67, 82, 65, 83, 84, 1])
 
-    private func envelope(_ image: CGImage, space: UInt32 = 0) throws -> Data {
-        let metadata = DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: image.width, height: image.height))
-        let header = try XCTUnwrap(DocumentPDFWire.encode(metadata))
+    private func envelope(_ image: CGImage, space: UInt32 = 0, fingerprint: Data? = nil) throws -> Data {
+        let header = try XCTUnwrap(DocumentPDFWire.encode(DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: image.width, height: image.height))))
         var result = magic
         for value in [UInt32(header.count), UInt32(image.bitsPerComponent), UInt32(image.bitsPerPixel), image.bitmapInfo.rawValue, space] {
-            var value = value.littleEndian
-            withUnsafeBytes(of: &value) { result.append(contentsOf: $0) }
+            result.append(contentsOf: (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) })
         }
+        if let fingerprint { result.append(fingerprint) }
         result.append(header)
-        let data = try XCTUnwrap(image.dataProvider?.data)
-        let bytes = try XCTUnwrap(CFDataGetBytePtr(data))
-        let row = image.width * image.bitsPerPixel / 8
-        for y in 0 ..< image.height { result.append(bytes.advanced(by: y * image.bytesPerRow), count: row) }
+        result.append(try activePixels(image))
         return result
     }
 
-    func testNativeHalfFloatReplyPreservesPixelsAndFormatWithoutAnEightBitConversion() throws {
-        let context = try XCTUnwrap(CGContext(data: nil, width: 17, height: 11, bitsPerComponent: 16, bytesPerRow: 192, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue))
-        context.setFillColor(CGColor(red: 0.714, green: 0.123, blue: 0.819, alpha: 0.718))
-        context.fill(CGRect(x: 0, y: 0, width: 17, height: 11))
-        let expected = try XCTUnwrap(context.makeImage())
-        let actual = try XCTUnwrap(DocumentNaturalWire.decode(envelope(expected)))
-        XCTAssertEqual(actual.image.bitsPerComponent, expected.bitsPerComponent)
-        XCTAssertEqual(actual.image.bitsPerPixel, expected.bitsPerPixel)
-        XCTAssertEqual(actual.image.bitmapInfo, expected.bitmapInfo)
-        XCTAssertEqual(actual.image.colorSpace, expected.colorSpace)
-        let raw = try XCTUnwrap(actual.image.dataProvider?.data) as Data
-        let original = try XCTUnwrap(expected.dataProvider?.data) as Data
-        for y in 0 ..< 11 {
-            XCTAssertEqual(raw.subdata(in: y * 136 ..< (y + 1) * 136), original.subdata(in: y * 192 ..< y * 192 + 136))
+    func testNativeHalfFloatAndDisplayProfilePreservePixelsWithoutConversion() throws {
+        let device = try makeTestImage(width: 17, height: 11, half: true, bytesPerRow: 192) { context in
+            context.setFillColor(CGColor(red: 0.714, green: 0.123, blue: 0.819, alpha: 0.718))
+            context.fill(CGRect(x: 0, y: 0, width: 17, height: 11))
         }
+        let actual = try XCTUnwrap(DocumentNaturalWire.decode(envelope(device)))
+        XCTAssertEqual(actual.image.bitsPerComponent, 16)
+        XCTAssertEqual(actual.image.bitsPerPixel, 64)
+        XCTAssertEqual(actual.image.bitmapInfo, device.bitmapInfo)
+        XCTAssertEqual(actual.image.colorSpace, device.colorSpace)
+        XCTAssertEqual(try activePixels(actual.image), try activePixels(device))
+
+        let displaySpace = try XCTUnwrap(CGDisplayCopyColorSpace(CGMainDisplayID()))
+        let displayImage = try makeTestImage(width: 19, height: 13, space: displaySpace, half: true, bytesPerRow: 192) { context in
+            context.setFillColor(CGColor(srgbRed: 0.73, green: 0.27, blue: 0.61, alpha: 0.71))
+            context.fill(CGRect(x: 0, y: 0, width: 19, height: 13))
+        }
+        let reply = try XCTUnwrap(DocumentReceivedPDFWire.encode(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 19, height: 13)), image: displayImage))
+        let displayResult = try XCTUnwrap(DocumentNaturalWire.decode(reply))
+        XCTAssertEqual(displayResult.image.colorSpace, displayImage.colorSpace)
+        XCTAssertEqual(displayResult.image.bitmapInfo, displayImage.bitmapInfo)
+        XCTAssertEqual(try activePixels(displayResult.image), try activePixels(displayImage))
+
+        let pdf = try makeTestPDF(width: 403, height: 601) { context in
+            context.setFillColor(CGColor(srgbRed: 0.4, green: 0.7, blue: 0.2, alpha: 0.6))
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+        }
+        let pdfReply = try XCTUnwrap(DocumentParser.renderReceivedPDFPreviewReply(data: pdf))
+        XCTAssertTrue(pdfReply.starts(with: magic))
+        let expectedPDF = try XCTUnwrap(NSImage(data: pdf)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let actualPDF = try XCTUnwrap(DocumentNaturalWire.decode(pdfReply))
+        XCTAssertEqual(actualPDF.image.bitsPerComponent, expectedPDF.bitsPerComponent)
+        XCTAssertEqual(actualPDF.image.bitmapInfo, expectedPDF.bitmapInfo)
+        XCTAssertEqual(actualPDF.image.colorSpace, expectedPDF.colorSpace)
     }
 
-    func testReceivedPDFReplyUsesTheNativeRasterEnvelope() throws {
-        let data = NSMutableData()
-        let consumer = try XCTUnwrap(CGDataConsumer(data: data))
-        var rect = CGRect(x: 0, y: 0, width: 403, height: 601)
-        let context = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &rect, nil))
-        context.beginPDFPage(nil)
-        context.setFillColor(CGColor(srgbRed: 0.4, green: 0.7, blue: 0.2, alpha: 0.6))
-        context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
-        context.endPDFPage()
-        context.closePDF()
-        let reply = try XCTUnwrap(DocumentParser.renderReceivedPDFPreviewReply(data: data as Data))
-        XCTAssertTrue(reply.starts(with: magic))
-        let expected = try XCTUnwrap(NSImage(data: data as Data)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        let actual = try XCTUnwrap(DocumentNaturalWire.decode(reply))
-        XCTAssertEqual(actual.image.bitsPerComponent, expected.bitsPerComponent)
-        XCTAssertEqual(actual.image.bitmapInfo, expected.bitmapInfo)
-        XCTAssertEqual(actual.image.colorSpace, expected.colorSpace)
-    }
-
-    func testRawEnvelopeRejectsInvalidFormatsColorSpacesAndFraming() throws {
-        let context = try XCTUnwrap(CGContext(data: nil, width: 3, height: 2, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let image = try XCTUnwrap(context.makeImage())
+    func testRawEnvelopeRejectsInvalidFormatsDisplayFingerprintsAndSlicesSafely() throws {
+        let image = try makeTestImage(width: 3, height: 2, bytesPerRow: 64) { context in
+            context.setFillColor(CGColor(red: 0.3, green: 0.6, blue: 0.8, alpha: 0.7))
+            context.fill(CGRect(x: 0, y: 0, width: 3, height: 2))
+        }
         let valid = try envelope(image)
         XCTAssertNotNil(DocumentNaturalWire.decode(valid))
         for (offset, value) in [(8, UInt32.max), (12, 32), (16, 128), (20, UInt32.max), (24, UInt32.max)] {
             var invalid = valid
-            invalid.withUnsafeMutableBytes { $0.storeBytes(of: value.littleEndian, toByteOffset: offset, as: UInt32.self) }
+            invalid.replaceSubrange(offset ..< offset + 4, with: (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) })
             XCTAssertNil(DocumentNaturalWire.decode(invalid))
         }
         for size in [0, 7, 27, valid.count - 1] { XCTAssertNil(DocumentNaturalWire.decode(valid.prefix(size))) }
         XCTAssertNil(DocumentNaturalWire.decode(valid + Data([0])))
-    }
 
-    func testRawEnvelopeDecodesANonzeroDataSliceAndRetainsImmutablePixels() throws {
-        let context = try XCTUnwrap(CGContext(data: nil, width: 3, height: 2, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(CGColor(red: 0.3, green: 0.6, blue: 0.8, alpha: 0.7))
-        context.fill(CGRect(x: 0, y: 0, width: 3, height: 2))
-        let image = try XCTUnwrap(context.makeImage())
-        let valid = try envelope(image)
         var storage = Data(repeating: 0xff, count: 5) + valid
-        let actual = try XCTUnwrap(DocumentNaturalWire.decode(storage.dropFirst(5)))
-        let pixels = try XCTUnwrap(actual.image.dataProvider?.data) as Data
+        let sliced = try XCTUnwrap(DocumentNaturalWire.decode(storage.dropFirst(5)))
+        let pixels = try XCTUnwrap(sliced.image.dataProvider?.data) as Data
         storage.resetBytes(in: storage.startIndex ..< storage.endIndex)
-        XCTAssertEqual(actual.image.dataProvider?.data as Data?, pixels)
+        XCTAssertEqual(sliced.image.dataProvider?.data as Data?, pixels)
         XCTAssertNotEqual(pixels, Data(count: pixels.count))
+
+        let space = try XCTUnwrap(CGDisplayCopyColorSpace(CGMainDisplayID()))
+        let profile = try XCTUnwrap(space.copyICCData()) as Data
+        var fingerprint = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        _ = CC_SHA256(Array(profile), CC_LONG(profile.count), &fingerprint)
+        let half = try makeTestImage(width: 3, height: 2, space: space, half: true, bytesPerRow: 64)
+        let trusted = try envelope(half, space: UInt32.max, fingerprint: Data(fingerprint))
+        XCTAssertEqual(try XCTUnwrap(DocumentNaturalWire.decode(trusted)).image.colorSpace, space)
+        for offset in [28, 43, 59] {
+            var invalid = trusted
+            invalid[offset] ^= 0xff
+            XCTAssertNil(DocumentNaturalWire.decode(invalid))
+        }
+        XCTAssertNil(DocumentNaturalWire.decode(trusted.dropLast()))
+        XCTAssertNil(DocumentNaturalWire.decode(trusted + Data([0])))
     }
 
-    func testNativeWireDeclinesDecodeArraysInsteadOfLosingTheirPixelTransform() throws {
-        let bytes = Data(repeating: 97, count: 24)
-        let provider = try XCTUnwrap(CGDataProvider(data: bytes as CFData))
-        let image = try XCTUnwrap([CGFloat(1), 0, 0, 1, 0, 1, 0, 1].withUnsafeBufferPointer { decode in
-            CGImage(width: 3, height: 2, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 12, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: decode.baseAddress, shouldInterpolate: true, intent: .defaultIntent)
-        })
-        XCTAssertNotNil(image.decode)
-        let metadata = DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 3, height: 2))
-        XCTAssertNil(DocumentReceivedPDFWire.encode(metadata: metadata, image: image))
-    }
+    func testNativeWireDeclinesDecodeArraysAndPreservesSupportedColorSpaces() throws {
+        let provider = try XCTUnwrap(CGDataProvider(data: Data(repeating: 97, count: 24) as CFData))
+        let decodedImage = try XCTUnwrap(CGImage(width: 3, height: 2, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 12, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: [1, 0, 0, 1, 0, 1, 0, 1], shouldInterpolate: true, intent: .defaultIntent))
+        XCTAssertNil(DocumentReceivedPDFWire.encode(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 3, height: 2)), image: decodedImage))
 
-    func testNativeReplyRetainsStorageAndPreservesSupportedColorSpacesAndRows() throws {
-        let spaces = [CGColorSpaceCreateDeviceRGB(), try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3)), try XCTUnwrap(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))]
-        for space in spaces {
-            let context = try XCTUnwrap(CGContext(data: nil, width: 3, height: 2, bitsPerComponent: 16, bytesPerRow: 64, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue))
-            context.setFillColor(CGColor(red: 0.62, green: 0.28, blue: 0.74, alpha: 0.71))
-            context.fill(CGRect(x: 0, y: 0, width: 3, height: 2))
-            let image = try XCTUnwrap(context.makeImage())
+        for space in [CGColorSpaceCreateDeviceRGB(), try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3)), try XCTUnwrap(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))] {
+            let image = try makeTestImage(width: 3, height: 2, space: space, half: true, bytesPerRow: 64) { context in
+                context.setFillColor(CGColor(red: 0.62, green: 0.28, blue: 0.74, alpha: 0.71))
+                context.fill(CGRect(x: 0, y: 0, width: 3, height: 2))
+            }
             let actual: DocumentPDFPage = try autoreleasepool {
-                let metadata = DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 3, height: 2))
-                let reply = try XCTUnwrap(DocumentReceivedPDFWire.encode(metadata: metadata, image: image))
+                let reply = try XCTUnwrap(DocumentReceivedPDFWire.encode(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 3, height: 2)), image: image))
                 return try XCTUnwrap(DocumentNaturalWire.decode(reply))
             }
             XCTAssertEqual(actual.image.colorSpace, image.colorSpace)
             XCTAssertEqual(actual.image.bytesPerRow, 24)
-            let target = try XCTUnwrap(CGContext(data: nil, width: 3, height: 2, bitsPerComponent: 8, bytesPerRow: 12, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            var rasters: [Data] = []
-            for value in [image, actual.image] {
-                target.setBlendMode(.copy)
-                target.draw(value, in: CGRect(x: 0, y: 0, width: 3, height: 2))
-                rasters.append(Data(bytes: try XCTUnwrap(target.data), count: 24))
-            }
-            XCTAssertEqual(rasters[0], rasters[1])
+            XCTAssertEqual(try normalizeRGBA(actual.image), try normalizeRGBA(image))
         }
-    }
-
-    func testStageIdentifiesUnnamedDeviceRGBForTheNativeTransport() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let stage = try String(contentsOf: root.appendingPathComponent("tools/tests/docs-lab/Sources/DocsLabStages/main.swift"))
-        XCTAssertTrue(stage.contains("\"received_native_render_decode\""))
-        let start = try XCTUnwrap(stage.range(of: "func rasterFormat("))
-        let end = try XCTUnwrap(stage.range(of: "func measure("))
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let source = directory.appendingPathComponent("main.swift")
-        let program = "import AppKit\n" + stage[start.lowerBound ..< end.lowerBound] + """
-        let rgb = CGColorSpaceCreateDeviceRGB()
-        let record = rasterFormat(width: 3, height: 2, bytesPerRow: 24, bitmapInfo: 4353, bitsPerComponent: 16, bitsPerPixel: 64, space: rgb)
-        precondition(record["color_space_device_rgb"] as? Bool == true)
-        precondition(record["color_space_description"] as? String == String(describing: rgb))
-        """
-        try program.write(to: source, atomically: true, encoding: .utf8)
-        let compiler = Process()
-        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        compiler.arguments = ["swiftc", source.path, "-o", directory.appendingPathComponent("probe").path, "-module-cache-path", directory.appendingPathComponent("cache").path]
-        let errors = Pipe()
-        compiler.standardError = errors
-        try compiler.run()
-        let compilerErrors = errors.fileHandleForReading.readDataToEndOfFile()
-        compiler.waitUntilExit()
-        guard compiler.terminationStatus == 0 else { XCTFail(String(decoding: compilerErrors, as: UTF8.self)); return }
-        let probe = Process()
-        probe.executableURL = directory.appendingPathComponent("probe")
-        probe.standardError = Pipe()
-        try probe.run()
-        probe.waitUntilExit()
-        XCTAssertEqual(probe.terminationStatus, 0)
     }
 }

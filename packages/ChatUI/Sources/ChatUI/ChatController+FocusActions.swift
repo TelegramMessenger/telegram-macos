@@ -1,5 +1,6 @@
-import Cocoa
-import TGUIKit
+import InputDataUI
+import Foundation
+import LoomAppKit; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -23,7 +24,7 @@ extension ChatController {
                     let table = strongSelf.genericView.history
                     for index in 0 ..< table.count {
                         if let item = table.item(at: index) as? ChatHistoryMessageRow, item.message?.id == focusTarget.messageId {
-                            table.scroll(to: .center(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: true), inset: 0), inset: NSEdgeInsets(), toVisible: true)
+                            table.scroll(to: .center(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: true), inset: 0), toVisible: true)
                             return
                         }
                     }
@@ -39,35 +40,19 @@ extension ChatController {
                             return
                         }
                         let accept: Bool
-                        if let value = value {
-                            switch value {
-                            case let .channel(channel):
-                                accept = channel.participationStatus == .member || value.addressName != nil
-                            case let .legacyGroup(group):
-                                accept = group.membership == .Member || value.addressName != nil
-                            default:
-                                accept = false
-                            }
-
-                        } else {
+                        switch value {
+                        case let .channel(channel):
+                            accept = channel.participationStatus == .member || value?.addressName != nil
+                        case let .legacyGroup(group):
+                            accept = group.membership == .Member || value?.addressName != nil
+                        default:
                             accept = false
                         }
                         if accept {
-                            strongSelf.navigationController?.push(ChatAdditionController(context: context, chatLocation: .peer(focusTarget.messageId.peerId), focusTarget: focusTarget))
+                            strongSelf.navigationController?.push(ChatController.makePage(context: context, chatLocation: .peer(focusTarget.messageId.peerId), focusTarget: focusTarget, additional: true))
                         } else {
-                            let text: String
-                            if let peer = value {
-                                if peer._asPeer().isChannel {
-                                    text = L.chat.toastQuoteChatUnavailbalePrivateChannel
-                                } else if peer._asPeer().isGroup || peer._asPeer().isSupergroup {
-                                    text = L.chat.toastQuoteChatUnavailbalePrivateGroup
-                                } else {
-                                    text = L.chat.toastQuoteChatUnavailbalePrivateChat
-                                }
-                            } else {
-                                text = L.chat.toastQuoteChatUnavailbalePrivateChat
-                            }
-                            showModalText(for: context.window, text: text)
+                            guard let text = ChatControllerToasts.text(["kind": .string("quoteUnavailable"), "peer": ChatControllerToasts.peer(value?._asPeer())]) else { return }
+                            LoomAppUI.toast(text, for: context.window)
                         }
                     }))
                     return
@@ -75,20 +60,14 @@ extension ChatController {
 
                 switch strongSelf.mode {
                 case .history, .thread, .customChatContents:
-                    var fromIndex: MessageIndex?
                     let innerId: AnyHashable?
 
-                    if let fromId = fromId, let message = strongSelf.messageInCurrentHistoryView(fromId) {
-                        fromIndex = MessageIndex(message)
-                    } else {
-                        if let message = strongSelf.anchorMessageInCurrentHistoryView() {
-                            fromIndex = MessageIndex(message)
-                        }
-                    }
+                    let fromMessage = fromId.flatMap { strongSelf.messageInCurrentHistoryView($0) }
+                    let fromIndex = (fromMessage ?? strongSelf.anchorMessageInCurrentHistoryView()).map { MessageIndex($0) }
                     if let pollOptionData = focusTarget.pollOptionId {
                         innerId = pollOptionData
-                    } else if let fromId = fromId, let message = strongSelf.messageInCurrentHistoryView(fromId) {
-                        switch message.replyAttribute?.innerSubject {
+                    } else {
+                        switch fromMessage?.replyAttribute?.innerSubject {
                         case let .todoItem(id):
                             innerId = id
                         case let .pollOption(data):
@@ -96,8 +75,6 @@ extension ChatController {
                         case nil:
                             innerId = nil
                         }
-                    } else {
-                        innerId = nil
                     }
                     let historyView = preloadedChatHistoryViewForLocation(.InitialSearch(location: .id(focusTarget.messageId, focusTarget.string, focusTarget.range), count: strongSelf.requestCount), context: context, chatLocation: chatLocation, chatLocationContextHolder: strongSelf.chatLocationContextHolder, tag: locationTag, additionalData: [])
 
@@ -108,19 +85,15 @@ extension ChatController {
                             case .Loading:
                                 return .single((nil, true))
                             case let .HistoryView(view, _, _, _):
-                                for entry in view.entries {
-                                    if entry.message.id == focusTarget.messageId {
-                                        return .single((entry.message, false))
-                                    }
-                                }
-                                return .single((nil, false))
+                                return .single((view.entries.first(where: { $0.message.id == focusTarget.messageId })?.message, false))
                             }
                         } |> take(until: { index in
                             return SignalTakeAction(passthrough: index.0 != nil, complete: !index.1)
                         }) |> map { $0.0 }
 
+                    let shown = withLoomSpinner(signal, progress: LoomSpinnerBinding.current, window: context.window)
                     strongSelf.chatInteraction.loadingMessage.set(.single(true) |> delay(0.2, queue: Queue.mainQueue()))
-                    strongSelf.messageIndexDisposable.set(showModalProgress(signal: signal, for: context.window).start(next: { [weak strongSelf] message in
+                    strongSelf.messageIndexDisposable.set(shown.start(next: { [weak strongSelf] message in
                         guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
                               strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else {
                             return
@@ -134,19 +107,19 @@ extension ChatController {
                             let fromIndex = fromIndex ?? toIndex
                             let locationId = strongSelf.takeNextHistoryLocationId()
                             let requestCount = strongSelf.requestCount
-                            let scroll = state
-                                .swap(to: ChatHistoryEntryId.message(message)).text(string: focusTarget.string, range: focusTarget.range, innerId: innerId)
-                                .focus(action: { [weak strongSelf] view in
+                            let scroll = state.swap(to: ChatHistoryEntryId.message(message)) { previous in
+                                TableScrollFocus(focus: previous.focus, string: focusTarget.string, range: focusTarget.range, innerId: innerId) { [weak strongSelf] in
                                     guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
                                           strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else {
                                         return
                                     }
                                     if strongSelf.locationValue?.id == locationId {
-                                        let content: ChatHistoryLocation = .Scroll(index: .message(toIndex), anchorIndex: .message(toIndex), sourceIndex: .message(fromIndex), scrollPosition: .none(nil), count: requestCount, animated: state.animated)
+                                        let content: ChatHistoryLocation = .Scroll(index: .message(toIndex), anchorIndex: .message(toIndex), sourceIndex: .message(fromIndex), scrollPosition: .none(liveUpdate: false), count: requestCount, animated: state.animated)
                                         strongSelf.setLocation(content)
                                     }
-                                    state.action?(view)
-                                })
+                                    previous.action?()
+                                }
+                            }
                             let content: ChatHistoryLocation = .Scroll(index: .message(toIndex), anchorIndex: .message(toIndex), sourceIndex: .message(fromIndex), scrollPosition: scroll, count: requestCount, animated: state.animated)
                             strongSelf.setLocation(.init(content: content, chatLocation: chatLocation, tag: locationTag, id: locationId))
                         }
@@ -158,12 +131,8 @@ extension ChatController {
                     }))
                 case .scheduled:
                     strongSelf.navigationController?.back()
-                    (strongSelf.navigationController?.controller as? ChatController)?.chatInteraction.focusMessageId(fromId, focusTarget, state)
-                case .pinned:
-                    break
-                case .customLink:
-                    break
-                case .preview:
+                    ChatController.binding(strongSelf.navigationController?.controller)?.chatInteraction.focusMessageId(fromId, focusTarget, state)
+                case .pinned, .customLink, .preview:
                     break
                 }
             }

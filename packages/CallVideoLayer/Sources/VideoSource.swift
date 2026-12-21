@@ -17,10 +17,6 @@ public final class VideoSourceOutput {
     }
     
     open class DataBuffer {
-        open var pixelBuffer: CVPixelBuffer? {
-            return nil
-        }
-        
         public init() {
         }
     }
@@ -43,29 +39,13 @@ public final class VideoSourceOutput {
         }
     }
     
-    public final class TriPlanarTextureLayout {
-        public let y: MTLTexture
-        public let u: MTLTexture
-        public let v: MTLTexture
-        
-        public init(y: MTLTexture, u: MTLTexture, v: MTLTexture) {
-            self.y = y
-            self.u = u
-            self.v = v
-        }
-    }
-    
     public enum TextureLayout {
         case bgra(BGRATextureLayout)
         case biPlanar(BiPlanarTextureLayout)
-        case triPlanar(TriPlanarTextureLayout)
     }
     
     public final class NativeDataBuffer: DataBuffer {
         private let pixelBufferValue: CVPixelBuffer
-        override public var pixelBuffer: CVPixelBuffer? {
-            return self.pixelBufferValue
-        }
         
         public init(pixelBuffer: CVPixelBuffer) {
             self.pixelBufferValue = pixelBuffer

@@ -8,21 +8,43 @@ final class LocalizedStringTable {
         fileprivate var nonASCII: [String: String] = [:]
 
         init(capacity: Int = 0) {
+            guard capacity > 0 else { return }
+            let estimatedBytesPerKey = 32
+            keyBytes.reserveCapacity(capacity * estimatedBytesPerKey)
             values.reserveCapacity(capacity)
             keyOffsets.reserveCapacity(capacity + 1)
         }
 
-        mutating func set(_ value: String, forKey key: String, suffix: String = "") {
-            if isASCII(key) && isASCII(suffix) {
+        @inline(__always)
+        private mutating func appendASCII(_ key: String) -> Bool {
+            if #available(macOS 26.0, *), key.isContiguousUTF8 {
+                var utf8 = key.utf8Span
+                guard utf8.checkForASCII() else { return false }
                 keyBytes.append(contentsOf: key.utf8)
-                keyBytes.append(contentsOf: suffix.utf8)
+            } else {
+                guard isASCII(key) else { return false }
+                keyBytes.append(contentsOf: key.utf8)
+            }
+            return true
+        }
+
+        @inline(__always)
+        mutating func set(_ value: String, forKey key: String, suffix: String = "") {
+            if (suffix.isEmpty || isASCII(suffix)) && appendASCII(key) {
+                if !suffix.isEmpty {
+                    keyBytes.append(contentsOf: suffix.utf8)
+                }
                 keyOffsets.append(UInt32(keyBytes.count))
                 values.append(value)
                 return
             }
+            setNonASCII(value, forKey: key, suffix: suffix)
+        }
+
+        @inline(never)
+        private mutating func setNonASCII(_ value: String, forKey key: String, suffix: String) {
             let fullKey = suffix.isEmpty ? key : key + suffix
-            let normalized = fullKey.precomposedStringWithCanonicalMapping
-            if isASCII(normalized) {
+            if let normalized = asciiAliasForNonASCIIKey(fullKey) {
                 keyBytes.append(contentsOf: normalized.utf8)
                 keyOffsets.append(UInt32(keyBytes.count))
                 values.append(value)
@@ -151,22 +173,35 @@ final class LocalizedStringTable {
     }
 
     private func lookupNonASCII(_ key: String) -> String? {
-        let normalized = key.precomposedStringWithCanonicalMapping
-        if isASCII(normalized) {
-            var normalized = normalized
-            normalized.makeContiguousUTF8()
-            return normalized.utf8.withContiguousStorageIfAvailable({ utf8 -> String? in
-                guard let base = utf8.baseAddress else {
-                    return nil
-                }
-                return find(UnsafeRawPointer(base), utf8.count, localizedStringTableHash(UnsafeRawPointer(base), utf8.count).hash)
-            }) ?? nil
+        if let ascii = asciiAliasForNonASCIIKey(key) {
+            return self[ascii]
         }
         return nonASCII.isEmpty ? nil : nonASCII[key]
     }
 }
 
-private func isASCII(_ string: String) -> Bool {
+@inline(__always)
+func asciiAliasForNonASCIIKey(_ key: String) -> String? {
+    let scalars = key.unicodeScalars
+    guard let first = scalars.firstIndex(where: { !$0.isASCII }) else { return nil }
+    var ascii = String.UnicodeScalarView()
+    for scalar in scalars[first...] {
+        switch scalar.value {
+        case 0 ..< 128: ascii.append(scalar)
+        case 0x037E: ascii.append(";")
+        case 0x1FEF: ascii.append("`")
+        case 0x212A: ascii.append("K")
+        default: return nil
+        }
+    }
+    return String(scalars[..<first]) + String(ascii)
+}
+
+func isASCII(_ string: String) -> Bool {
+    if #available(macOS 26.0, *), string.isContiguousUTF8 {
+        var bytes = string.utf8Span
+        return bytes.checkForASCII()
+    }
     return !string.utf8.contains(where: { $0 >= 0x80 })
 }
 

@@ -1,0 +1,12 @@
+component PostSearchApprovalNotice(title, status, description = "") {
+    VStack(spacing: 0, alignment: .center) {
+        Text(title).font(size: 16, weight: .semibold).color("boxTitle").lineLimit(1).textAlign(.center)
+        Text(status).font(size: 13).color(.secondary).textAlign(.center).margin(top: 4)
+        content
+        if description != "" {
+            Text(description).font(size: 12).color(.secondary).textAlign(.center).margin(top: 12)
+        } else {
+            Spacer().frame(height: 10)
+        }
+    }.padding(h: 20).justify(.center).pixelCenter()
+}

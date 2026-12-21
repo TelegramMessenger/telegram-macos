@@ -1,0 +1,6 @@
+component SidebarPanel() {
+    ZStack(alignment: .topLeading) {
+        content
+        SplitPaneDivider()
+    }.fillWidth().fillHeight().background(.card)
+}

@@ -1,8 +1,8 @@
-import Cocoa
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import IdentifiedEquatable
+import Strings
 
 public enum LiteModeKey : String {
     case any

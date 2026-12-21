@@ -1,0 +1,12 @@
+test "the starting card signals readiness once while arrows wrap" {
+    set(leadingCardCount: 1, includesAppIcon: true)
+    handle("appear")
+    expectCall("ui.publish", args: ["widgetCarousel:leading:0"])
+    tap("previous")
+    expect(state("selected") == 4)
+    handle("key", args: ["right"])
+    expect(state("selected") == 0)
+    set(firstReady: true)
+    handle("appear")
+    expectCall("ui.publish", count: 1)
+}

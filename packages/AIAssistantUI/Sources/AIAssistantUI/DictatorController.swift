@@ -2,7 +2,9 @@ import Cocoa
 import InputDataUI
 import LocalAgent
 import TelegramContext
-import TGUIKit
+import LoomAppKit
+import LoomUI
+import PlatformServices
 
 public enum DictatorReleaseLink {
     public static var open: ((any AccountContextProtocol, String) -> Void)?
@@ -21,7 +23,7 @@ public enum DictatorArtwork {
             return lookup.url
         }
         lock.unlock()
-        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: DictatorInstall.bundleIdentifier)
+        let url = Platform.current.workspace.urlForApplication(withBundleIdentifier: DictatorInstall.bundleIdentifier)
         lock.lock()
         lookup = (now, url)
         lock.unlock()
@@ -37,7 +39,9 @@ public enum DictatorArtwork {
         if let cached {
             return cached
         }
-        guard let source = installed.map({ NSWorkspace.shared.icon(forFile: $0.path) }) ?? NSImage(named: "DictatorAppIcon") else {
+        let iconSize = CGSize(width: 1024, height: 1024)
+        let installedIcon = installed.flatMap { Platform.current.workspace.iconImage(forFile: $0.path, pixelSize: iconSize) }.map { NSImage(cgImage: $0, size: iconSize) }
+        guard let source = installedIcon ?? NSImage(named: "DictatorAppIcon") else {
             return AIAssistantArtwork.badge(size: size, cornerRadius: size / 4)
         }
         let composed = NSImage(size: NSMakeSize(size, size), flipped: false) { rect in
@@ -56,18 +60,10 @@ public enum DictatorArtwork {
         lock.unlock()
         return image
     }
-}
-
-public func DictatorModalController(context: any AccountContextProtocol) -> ModalViewController? {
-    guard DictatorInstaller.runsOnThisMac, let environment = (context as? LoomUIContextProviding)?.loomUI,
-          let controller = LoomScreens.make(
-            .bundled(id: "ai.dictator", bundle: .module),
-            environment: environment,
-            account: context,
-            libraries: DictatorLoomLibrary.make(context: context),
-            images: DictatorLoomLibrary.images(fallback: (context as? LoomUIContextProviding)?.loomImages)
-          ) as? LoomModalController else { return nil }
-    AIAssistantProtectedScreens.protect(controller)
-    AIAssistantProtectedScreens.protect(controller.screen)
-    return controller
+    static func images(fallback: LoomImageSource?) -> LoomImageSource {
+        LoomChainedImageSource(.exact("dictator:artwork"), fallback: fallback, fallbackOptions: .always) { _, _, _, _, update in
+            update(DictatorArtwork.icon(size: 80), false)
+            return nil
+        }
+    }
 }

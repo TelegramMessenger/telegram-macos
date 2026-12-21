@@ -1,29 +1,149 @@
-import quickPreview
+import motion
 import ui
 
 meta background = "clear"
 meta acceptsFocus = false
+meta size = "fixed"
+meta header = false
+meta modalBackground = "clear"
 
 state width = 500
 state height = 500
-state hasInitialMedia = false
 state preview = nil
 state released = false
+state surfaces = []
+state activeSlot = 0
+state motions = [:]
+state motionRun = 0
 
-func currentPreview() = preview ?? (hasInitialMedia ? 0 : nil)
-
-if currentPreview() != nil {
-    Media("quickPreview:" + str(currentPreview())).frame(width: width, height: height).id("preview")
+func size(w, h) = ["width": w, "height": h]
+func aspectFit(dimensions, bounds) {
+    let scale = min(bounds.width / max(1, dimensions.width), bounds.height / max(1, dimensions.height))
+    return size(floor(dimensions.width * scale), floor(dimensions.height * scale))
+}
+func downsize(dimensions, bounds) {
+    let widthFit = dimensions.width > bounds.width ? size(bounds.width, ceil(dimensions.height * bounds.width / max(dimensions.width, 1))) : dimensions
+    return widthFit.height > bounds.height ? size(ceil(widthFit.width * bounds.height / max(widthFit.height, 1)), bounds.height) : widthFit
+}
+func mediaSize(item, bounds) {
+    let normal = item.dimensions ?? bounds
+    let square = item.premiumEffect || item.customEmoji
+    let animatedBounds = square ? size(200, 200) : size(bounds.width - 80, bounds.height - 80)
+    return item.kind == "animatedSticker" ? (item.dimensions == nil ? animatedBounds : aspectFit(normal, animatedBounds))
+        : item.kind == "sticker" ? (item.dimensions == nil ? bounds : aspectFit(normal, size(min(300, bounds.width), min(300, bounds.height))))
+        : item.kind == "gif" ? (item.dimensions == nil ? bounds : aspectFit(normal, size(bounds.width, bounds.height - 40)))
+        : downsize(normal, bounds)
+}
+func previewLayout(item, bounds) {
+    let media = mediaSize(item, bounds)
+    let origin = ["x": round((bounds.width - media.width) / 2), "y": round((bounds.height - media.height) / 2)]
+    let mediaFrame = mergeRecord(media, origin)
+    let animated = item.kind == "animatedSticker"
+    let effectBounds = size(media.width * 1.5, media.height * 1.5)
+    let effectSize = item.dimensions != nil ? aspectFit(item.dimensions, effectBounds) : effectBounds
+    let effect = animated && item.premiumEffect ? mergeRecord(effectSize,
+        ["x": origin.x + media.width + 19 - effectSize.width, "y": round((bounds.height - effectSize.height) / 2) - 1.5]) : nil
+    let caption = animated ? (item.stickerText ?? item.emojiText) : item.kind == "sticker" ? item.stickerText : nil
+    return ["frame": mediaFrame, "effect": effect, "caption": caption, "captionBottom": animated ? origin.y - 20 : nil]
 }
 
+func groupID(slot) = "previewGroup." + str(slot)
+func captionID(slot) = "previewCaption." + str(slot)
+func pictureID(item, slot) {
+    let prefix = item.kind == "sticker" || item.kind == "image" ? "quickPreview.image:"
+        : item.kind == "video" ? "quickPreview.video:" : item.kind == "gif" ? "quickPreview.gif:" : "quickPreview.animation:"
+    return prefix + str(item.kind == "sticker" ? slot : item.revision)
+}
+func effectID(item) = "quickPreview.effect:" + str(item.revision)
+func surface(item, slot, bounds, reuseEffect) {
+    let layout = previewLayout(item, bounds)
+    let effect = layout.effect != nil ? (reuseEffect ?? effectID(item)) : nil
+    return ["slot": slot, "picture": pictureID(item, slot), "effect": effect,
+        "artwork": [["name": pictureID(item, slot), "frame": layout.frame, "radius": item.kind == "gif" ? 5 : 0]], "effects": effect == nil ? [] : [["name": effect, "frame": layout.effect]],
+        "caption": layout.caption, "captionBottom": layout.captionBottom, "revision": item.revision]
+}
+func grow(id) = ["id": id, "kind": "grow"]
+func fadeIn(id) = ["id": id, "kind": "fadeIn"]
+func fadeOut(id) = ["id": id, "kind": "fadeOut"]
+func growScale() = motion.springSamples(0.5, 1, 57.42474775016477, 0.6559132733999383, 41, 0.2)
+func motionScale(m) = m != nil && m.kind == "grow" ? growScale() : []
+func motionOpacity(m) = m == nil ? [] : m.kind == "fadeIn" ? [0, 1] : m.kind == "fadeOut" ? [1, 0] : []
+func restingOpacity(m) = m != nil && m.kind == "fadeOut" ? 0 : 1
+func play(list) {
+    motionRun += 1
+    for m in list {
+        motions[m.id] = mergeRecord(m, ["run": motionRun])
+        if m.kind == "fadeOut" {
+            let name = m.id
+            after(0.2) {
+                surfaces = map(surfaces, surface => mergeRecord(surface, ["artwork": filter(surface.artwork, artwork => artwork.name != name),
+                    "effects": filter(surface.effects, effect => effect.name != name)]))
+                motions[name] = nil
+            }
+        }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    for surface in surfaces key surface.slot {
+        ZStack(alignment: .topLeading) {
+            for picture in surface.artwork key picture.name {
+                StickerPreviewArtwork(layer: picture, revision: surface.revision).opacity(restingOpacity(motions[picture.name]))
+                    .keyframes(scale: motionScale(motions[picture.name]), opacity: motionOpacity(motions[picture.name]), opacityCurve: "easeOut", duration: 0.2, restart: motions[picture.name]?.run ?? 0)
+            }
+            for effect in surface.effects key effect.name {
+                StickerPreviewArtwork(layer: effect, revision: surface.revision).opacity(restingOpacity(motions[effect.name]))
+                    .keyframes(opacity: motionOpacity(motions[effect.name]), opacityCurve: "easeOut", duration: 0.2, restart: motions[effect.name]?.run ?? 0)
+            }
+            if surface.caption != nil && surface.caption != "" {
+                ZStack(alignment: surface.captionBottom == nil ? .top : .bottom) {
+                    Label(text: surface.caption, role: "emojiLarge").textAlign(.center).selectable(true).id(captionID(surface.slot))
+                        .keyframes(scale: motionScale(motions[captionID(surface.slot)]), duration: 0.2, restart: motions[captionID(surface.slot)]?.run ?? 0)
+                }.frame(width: width, height: max(36, surface.captionBottom ?? 36))
+            }
+        }.frame(width: width, height: height).id(groupID(surface.slot))
+    }
+}.frame(width: width, height: height)
+
+on willDisappear() { emit("stopTracking") }
+
 on appear() {
-    if currentPreview() != nil {
-        quickPreview.track("previewDragged", "previewReleased")
+    if preview != nil && count(surfaces) == 0 {
+        let current = surface(preview, activeSlot, size(width, height), nil)
+        surfaces = [current]
+        emit("display", preview.revision, current.picture, current.effect)
+        emit("track")
     }
 }
 
 on previewDragged(next) {
-    if !released && next != nil && next != currentPreview() {
+    if !released && next != nil && next.revision != preview.revision {
+        let previousIndex = findIndex(surfaces, surface => surface.slot == activeSlot)
+        let previous = surfaces[previousIndex]
+        let changedKind = next.kind != preview.kind
+        let slot = changedKind ? next.revision : previous.slot
+        var current = surface(next, slot, size(width, height), changedKind ? nil : previous.effect)
+        var moves = []
+        if changedKind {
+            surfaces = filter(surfaces, surface => surface.slot != previous.slot) + [current]
+            motions = [:]
+            activeSlot = slot
+        } else {
+            if next.kind == "gif" || next.kind == "image" {
+                current = mergeRecord(current, ["artwork": previous.artwork + current.artwork])
+                moves = moves + [fadeOut(previous.picture)]
+            }
+            if next.kind == "gif" || next.kind == "animatedSticker" { moves = moves + [fadeIn(current.picture)] }
+            if next.kind == "image" || next.kind == "sticker" { moves = moves + [grow(current.picture)] }
+            if current.caption != nil { moves = moves + [grow(captionID(slot))] }
+            if next.kind == "animatedSticker" {
+                current = mergeRecord(current, ["effects": filter(previous.effects, effect => effect.name != current.effect) + current.effects])
+                if current.effect == nil && previous.effect != nil { moves = moves + [fadeOut(previous.effect)] }
+            }
+            surfaces[previousIndex] = current
+        }
+        emit("display", next.revision, current.picture, current.effect)
+        play(moves)
         preview = next
     }
 }

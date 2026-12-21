@@ -1,0 +1,1 @@
+component ListSectionBreak(gap = sectionGap, first = false) { Rect().frame(height: first ? 6 : 8).fillWidth().background(first ? "clear" : "divider") }

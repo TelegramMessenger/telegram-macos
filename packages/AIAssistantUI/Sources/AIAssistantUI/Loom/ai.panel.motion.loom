@@ -1,0 +1,45 @@
+state result = nil
+state morphFade = nil
+
+func phase(start, end, t) {
+    let u = clamp((t - start) / (end - start), 0, 1)
+    return u * u * (3 - 2 * u)
+}
+
+func duckTransform(o, pivot) {
+    let shift = 0.32 * phase(0, 0.35, o)
+    return [1 - shift, 0, 0, 1 - shift, pivot[0] * shift, pivot[1] * shift]
+}
+
+func panelFrame(s, base, size, anchor, pos) {
+    let w = max(1, s[2])
+    let h = max(1, s[3])
+    let scale = base[2] > 0 && base[3] > 0 ? max(w / base[2], h / base[3]) : 1
+    return ["x": pos[0] + s[0] - base[0] + (0.5 - anchor[0]) * size[0] * (1 - scale),
+            "y": pos[1] + s[1] - base[1] + (0.5 - anchor[1]) * size[1] * (1 - scale),
+            "w": w, "h": h, "radius": clamp(s[4], 0, 1) * min(w, h) / 2, "open": s[5], "scale": scale]
+}
+
+on morph(states, times, duration, since, base, size, anchor, position, pivot, duck, opening) {
+    let frames = map(states, s => panelFrame(s, base, size, anchor, position))
+    let clock = ["absolute": true, "since": since, "duration": max(0.001, duration), "keep": true, "times": times, "curve": "linear"]
+    let panel = [...clock, "x": map(frames, f => f.x), "y": map(frames, f => f.y), "scale": map(frames, f => f.scale),
+                 "opacity": duck ? map(frames, f => phase(0, 0.2, f.open)) : []]
+    let fade = min(morphFade == nil ? 0.22 : morphFade / 1000, duration * 0.4)
+    let tail = [...clock, "times": [0, 1 - fade / max(duration, 0.001), 1]]
+    let reveal = !opening && !duck && duration > 0
+    result = ["panel": panel,
+              "clip": [...clock, "x": map(frames, f => size[0] / 2), "y": map(frames, f => size[1] / 2), "width": map(frames, f => f.w / f.scale),
+                       "height": map(frames, f => f.h / f.scale), "cornerRadius": map(frames, f => f.radius / f.scale)],
+              "host": [...clock, "opacity": map(frames, f => phase(0.35, 0.9, f.open))],
+              "icon": [...clock, "x": map(frames, f => size[0] / 2), "y": map(frames, f => size[1] / 2), "scale": map(frames, f => 1 / f.scale), "opacity": map(frames, f => duck ? 0 : 1 - phase(0.04, 0.4, f.open))],
+              "duck": duck ? [...clock, "opacity": map(frames, f => 1 - phase(0.02, 0.3, f.open)), "matrix": map(frames, f => duckTransform(f.open, pivot))] : nil,
+              "hide": reveal ? [...tail, "opacity": [1, 1, 0]] : nil, "show": reveal ? [...tail, "opacity": [0, 0, 1]] : nil]
+}
+
+on settle(from, to) {
+    result = ["settle": ["absolute": true, "duration": 0.2, "times": [0, 1], "curve": [0.25, 0.1, 0.25, 1],
+                         "x": [from[0], to[0]], "y": [from[1], to[1]], "width": [from[2], to[2]], "height": [from[3], to[3]]]]
+}
+
+Spacer()

@@ -38,78 +38,47 @@ final class PeerMediaPaginationTests: XCTestCase {
         )
     }
 
+    private func requestNext(_ loadMore: ValuePipe<Void>) {
+        loadMore.putNext(())
+        drainMainQueue()
+    }
+
     private func drainMainQueue() {
         let done = expectation(description: "drain")
-        DispatchQueue.main.async {
-            DispatchQueue.main.async {
-                done.fulfill()
-            }
-        }
+        DispatchQueue.main.async { DispatchQueue.main.async { done.fulfill() } }
         wait(for: [done], timeout: 5)
     }
 
     func testBotPaginationDeduplicatesResultsAcrossPagesAndStopsAtEmptyOffset() {
-        let loadMore = ValuePipe<Void>()
-        var requestedOffsets: [String] = []
-        var emissions: [[String]] = []
-        let pages: [String: ChatContextResultCollection] = [
-            "": makeCollection(ids: ["a", "b"], nextOffset: "page-2"),
-            "page-2": makeCollection(ids: ["b", "c"], nextOffset: "")
-        ]
-        let disposable = sendAudioBotSearchResults(loadMore: loadMore.signal(), request: { offset in
-            requestedOffsets.append(offset)
-            return .single(pages[offset])
-        }).start(next: { results in
-            emissions.append(results.map(\.id))
-        })
-        defer { disposable.dispose() }
-
-        drainMainQueue()
-        XCTAssertEqual(requestedOffsets, [""])
-        XCTAssertEqual(emissions, [["a", "b"]])
-
-        loadMore.putNext(())
-        drainMainQueue()
-        XCTAssertEqual(requestedOffsets, ["", "page-2"])
-        XCTAssertEqual(emissions, [["a", "b"], ["a", "b", "c"]])
-
-        loadMore.putNext(())
-        drainMainQueue()
-        XCTAssertEqual(requestedOffsets, ["", "page-2"])
-        XCTAssertEqual(emissions, [["a", "b"], ["a", "b", "c"]])
+        checkBotPagination(first: ["a", "b"], second: ["b", "c"], combined: ["a", "b", "c"], nextOffset: "")
     }
 
     func testBotPaginationStopsOnRepeatedOffsetCycle() {
+        checkBotPagination(first: ["a"], second: ["b"], combined: ["a", "b"], nextOffset: "page-2")
+    }
+
+    private func checkBotPagination(first: [String], second: [String], combined: [String], nextOffset: String) {
         let loadMore = ValuePipe<Void>()
         var requestedOffsets: [String] = []
         var emissions: [[String]] = []
-        let pages: [String: ChatContextResultCollection] = [
-            "": makeCollection(ids: ["a"], nextOffset: "loop"),
-            "loop": makeCollection(ids: ["b"], nextOffset: "")
+        let pages = [
+            "": makeCollection(ids: first, nextOffset: "page-2"),
+            "page-2": makeCollection(ids: second, nextOffset: nextOffset)
         ]
         let disposable = sendAudioBotSearchResults(loadMore: loadMore.signal(), request: { offset in
             requestedOffsets.append(offset)
-            if offset == "loop" {
-                return .single(self.makeCollection(ids: ["b"], nextOffset: "loop"))
-            }
             return .single(pages[offset])
-        }).start(next: { results in
-            emissions.append(results.map(\.id))
-        })
+        }).start(next: { emissions.append($0.map(\.id)) })
         defer { disposable.dispose() }
 
         drainMainQueue()
         XCTAssertEqual(requestedOffsets, [""])
-        XCTAssertEqual(emissions, [["a"]])
-
-        loadMore.putNext(())
-        drainMainQueue()
-        XCTAssertEqual(requestedOffsets, ["", "loop"])
-        XCTAssertEqual(emissions, [["a"], ["a", "b"]])
-
-        loadMore.putNext(())
-        drainMainQueue()
-        XCTAssertEqual(requestedOffsets, ["", "loop"])
+        XCTAssertEqual(emissions, [first])
+        for _ in 0..<2 {
+            requestNext(loadMore)
+            XCTAssertEqual(requestedOffsets, ["", "page-2"])
+            XCTAssertEqual(emissions, [first, combined])
+        }
     }
 
     func testBotPaginationIgnoresLoadMoreWhileInFlightAndRetriesAfterNilOrEmptyCompletion() {
@@ -124,17 +93,14 @@ final class PeerMediaPaginationTests: XCTestCase {
                 subscribers.append(subscriber)
                 return EmptyDisposable
             }
-        }).start(next: { results in
-            emissions.append(results.map(\.id))
-        })
+        }).start(next: { emissions.append($0.map(\.id)) })
         defer { disposable.dispose() }
 
         drainMainQueue()
         XCTAssertEqual(requestedOffsets, [""])
         XCTAssertEqual(emissions, [])
 
-        loadMore.putNext(())
-        drainMainQueue()
+        requestNext(loadMore)
         XCTAssertEqual(requestedOffsets, [""])
 
         subscribers[0].putNext(nil)
@@ -142,16 +108,14 @@ final class PeerMediaPaginationTests: XCTestCase {
         drainMainQueue()
         XCTAssertEqual(emissions, [[]])
 
-        loadMore.putNext(())
-        drainMainQueue()
+        requestNext(loadMore)
         XCTAssertEqual(requestedOffsets, ["", ""])
 
         subscribers[1].putCompletion()
         drainMainQueue()
         XCTAssertEqual(emissions, [[], []])
 
-        loadMore.putNext(())
-        drainMainQueue()
+        requestNext(loadMore)
         XCTAssertEqual(requestedOffsets, ["", "", ""])
 
         subscribers[2].putNext(makeCollection(ids: ["final"], nextOffset: nil))
@@ -159,8 +123,7 @@ final class PeerMediaPaginationTests: XCTestCase {
         drainMainQueue()
         XCTAssertEqual(emissions, [[], [], ["final"]])
 
-        loadMore.putNext(())
-        drainMainQueue()
+        requestNext(loadMore)
         XCTAssertEqual(requestedOffsets, ["", "", ""])
     }
 
@@ -185,15 +148,12 @@ final class PeerMediaPaginationTests: XCTestCase {
                     secondDisposed = true
                 }
             }
-        }).start(next: { results in
-            emissions.append(results.map(\.id))
-        })
+        }).start(next: { emissions.append($0.map(\.id)) })
 
         drainMainQueue()
         XCTAssertEqual(emissions, [["first"]])
 
-        loadMore.putNext(())
-        drainMainQueue()
+        requestNext(loadMore)
         XCTAssertNotNil(secondSubscriber)
         XCTAssertFalse(secondDisposed)
 
@@ -237,8 +197,7 @@ final class PeerMediaPaginationTests: XCTestCase {
         XCTAssertEqual(emissions.count, 1)
         XCTAssertNil(emissions[0])
 
-        loadMore.putNext(())
-        drainMainQueue()
+        requestNext(loadMore)
         XCTAssertEqual(requestCount, 1)
 
         subscribers[0].putCompletion()
@@ -246,8 +205,7 @@ final class PeerMediaPaginationTests: XCTestCase {
         XCTAssertEqual(emissions.count, 2)
         XCTAssertEqual(emissions[1]?.count, 0)
 
-        loadMore.putNext(())
-        drainMainQueue()
+        requestNext(loadMore)
         XCTAssertEqual(requestCount, 2)
         XCTAssertFalse(disposedFlags[1])
 
@@ -282,9 +240,7 @@ final class PeerMediaPaginationTests: XCTestCase {
                 state.cursor = page.1
                 return page.2
             }
-        ).start(next: { value in
-            emissions.append(value)
-        })
+        ).start(next: { emissions.append($0) })
         defer { disposable.dispose() }
 
         drainMainQueue()
@@ -293,14 +249,12 @@ final class PeerMediaPaginationTests: XCTestCase {
         XCTAssertNil(emissions[0])
         XCTAssertEqual(emissions[1], ["m1"])
 
-        loadMore.putNext(())
-        drainMainQueue()
+        requestNext(loadMore)
         XCTAssertEqual(requestedCursors, [nil, 10])
         XCTAssertEqual(emissions.count, 3)
         XCTAssertEqual(emissions[2], ["m1", "m2"])
 
-        loadMore.putNext(())
-        drainMainQueue()
+        requestNext(loadMore)
         XCTAssertEqual(requestedCursors, [nil, 10])
     }
 }

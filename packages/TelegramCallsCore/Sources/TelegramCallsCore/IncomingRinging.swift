@@ -1,4 +1,4 @@
-import Foundation
+import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -8,7 +8,7 @@ public enum IncomingRingingAction: Equatable {
     case ignore
 }
 
-public let incomingConferenceRingingTimeout: Double = 90
+let incomingConferenceRingingTimeout: Double = 90
 
 public func incomingRingingAction(_ id: CallSessionInternalId, hasActiveCall: Bool, activeCallId: CallSessionInternalId?, activeConferenceSourceId: CallSessionInternalId?, presentingId: CallSessionInternalId?, acceptedOnThisDevice: Bool = true) -> IncomingRingingAction {
     if activeCallId == id || activeConferenceSourceId == id || presentingId == id {
@@ -23,11 +23,27 @@ public func incomingRingingAction(_ id: CallSessionInternalId, hasActiveCall: Bo
     return .present
 }
 
-public func incomingRingingTimeout(isIncomingConference: Bool) -> Double? {
+func incomingRingingTimeout(isIncomingConference: Bool) -> Double? {
     isIncomingConference ? incomingConferenceRingingTimeout : nil
 }
 
-public func sessionAcceptsIncomingCalls(_ flags: AccountSessionFlags?) -> Bool {
+enum ConferenceInvitationStatus: Equatable {
+    case ringing
+    case accepted
+    case ended
+
+    init(media: [Media]) {
+        guard let action = media.lazy.compactMap({ $0 as? TelegramMediaAction }).first,
+              case let .conferenceCall(invite) = action.action,
+              !invite.flags.contains(.isMissed), invite.duration == nil else {
+            self = .ended
+            return
+        }
+        self = invite.flags.contains(.isActive) ? .accepted : .ringing
+    }
+}
+
+func sessionAcceptsIncomingCalls(_ flags: AccountSessionFlags?) -> Bool {
     flags?.contains(.acceptsIncomingCalls) ?? true
 }
 

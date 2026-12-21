@@ -1,0 +1,412 @@
+test "operation shows the transfer card and preserves its input gate" {
+    set(data: ["ready": true, "kind": "operation", "domain": "app.example", "iconVersion": 0, "feeNanograms": "10000000", "inputOpen": false, "processing": false])
+    expect(element("transferCard").exists && !element("card").exists)
+    expect(element("fee").text == "Fee: 0.01 Grams.")
+    handle("primary", args: [])
+    expectCall("payments.approveWalletRequest", count: 0)
+    set(data: ["ready": true, "kind": "operation", "domain": "app.example", "iconVersion": 0, "inputOpen": true, "processing": false])
+    expect(element("transferCard").exists && !element("fee").exists)
+    handle("primary", args: [])
+    expectCall("payments.approveWalletRequest", count: 1)
+}
+
+test "connection uses the home card and retains its close action" {
+    set(data: ["ready": true, "kind": "connection", "applicationName": "Example", "domain": "app.example", "iconVersion": 0, "permissions": [], "inputOpen": true, "processing": false])
+    expect(element("card").exists && !element("transferCard").exists)
+    handle("close", args: [])
+    expectCall("payments.rejectWalletRequest", args: [])
+}
+
+test "cell signing formats fields with clamped depth indentation" {
+    set(data: [
+        "ready": true, "kind": "operation", "domain": "app.example", "iconVersion": 0, "inputOpen": true, "processing": false,
+        "signing": ["kind": "cell", "fields": [
+            ["name": "a", "value": "1", "depth": 0],
+            ["name": "b", "value": "2", "depth": 2],
+            ["name": "deep", "value": "3", "depth": 7],
+            ["name": "neg", "value": "4", "depth": -1]
+        ]]
+    ])
+    expect(element("signingFields").text == "a: 1\n    b: 2\n        deep: 3\nneg: 4")
+}
+
+test "single signMessage includes valid_until, comment and stateInit" {
+    set(data: [
+        "ready": true, "kind": "operation", "domain": "app.example", "iconVersion": 0, "inputOpen": true, "processing": false,
+        "signing": ["kind": "message", "validUntil": 1700000000],
+        "messages": [[
+            "id": "m1", "destination": "EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG",
+            "rawDestination": "EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG",
+            "amountNanograms": "1500000000", "payloadKind": "comment", "payload": "Hello", "stateInit": "INIT_BOC"
+        ]]
+    ])
+    expect(element("signingFields").text == "valid_until: 1700000000\n\naddress: EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG\namount: 1.5 Grams\ncomment: Hello\nstateInit (BOC/Base64): INIT_BOC")
+}
+
+test "multiple signMessages number each message and include raw payload and stateInit" {
+    set(data: [
+        "ready": true, "kind": "operation", "domain": "app.example", "iconVersion": 0, "inputOpen": true, "processing": false,
+        "signing": ["kind": "message"],
+        "messages": [
+            [
+                "id": "m1", "destination": "EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG",
+                "rawDestination": "EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG",
+                "amountNanograms": "1000000000", "payloadKind": "empty"
+            ],
+            [
+                "id": "m2", "destination": "UQAREREREREREREREREREREREREREREREREREREREREREbvW",
+                "rawDestination": "UQAREREREREREREREREREREREREREREREREREREREREREbvW",
+                "amountNanograms": "all", "payloadKind": "raw", "payload": "RAW_BOC", "stateInit": "STATE_BOC"
+            ]
+        ]
+    ])
+    expect(element("signingFields").text == "message: 1\naddress: EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG\namount: 1 Gram\n\nmessage: 2\naddress: UQAREREREREREREREREREREREREREREREREREREREREREbvW\namount: All Balance\npayload (BOC/Base64): RAW_BOC\nstateInit (BOC/Base64): STATE_BOC")
+}
+
+test "transfer summary adds nanograms without floating-point loss" {
+    expect(connectTransferTotal([["amountNanograms": "1000000001"], ["amountNanograms": "2"]]) == "1000000003")
+    expect(connectTransferTotal([["amountNanograms": "99999999999999999999"], ["amountNanograms": "2"]]) == "100000000000000000001")
+    expect(connectTransferTotal([["amountNanograms": "5"], ["amountNanograms": "all"], ["amountNanograms": ""]]) == "all")
+    expect(connectTransferTotal([["amountNanograms": ""], ["amountNanograms": "all"]]) == nil)
+    expect(connectTransferTotal([]) == "0")
+}
+
+test "transfer summary deduplicates recipients and keeps the address line split" {
+    expect(connectRecipient([["destination": "AAAABBBBCCCCDDDDEEEEFFFFGGGG"]]) == "AAAA BBBB CCCC DDDD EEEE FFFF\nGGGG")
+    expect(connectRecipient([["destination": "AAAA"], ["destination": "AAAA"]]) == "AAAA")
+    expect(connectRecipient([["destination": "AAAA"], ["destination": "BBBB"], ["destination": "AAAA"]]) == "2 recipients")
+    expect(connectTransferSummary(["messages": [["destination": "AAAA"]], "decimalSeparator": ","], "1000000003", "$3.00").details == "$3.00, AAAA")
+    expect(connectTransferSummary(["messages": []], "1000000003", nil).spoken == "1.000000003 TON")
+    expect(connectTransferSummary(["messages": []], "9223372036854775808", nil).amount == "9223372036.854775808")
+    expect(connectTransferSummary(["messages": []], "all", nil).textual)
+}
+
+test "Loom sizes the transfer card and wires the operation details" {
+    set(data: ["ready": true, "kind": "operation", "messages": [["destination": "AAAA", "amountNanograms": "1"]]])
+    set(viewportWidth: 400)
+    handle("change", args: ["data"])
+    expect(element("transferCard").frame.width == connectTransferLayout(400).width && element("transferCard").frame.width >= 360)
+    expect(element("transferCard").frame.height == 220)
+    expectCall("app.walletTransfer")
+    set(viewportWidth: 600)
+    expect(element("transferCard").frame.width == 361)
+    set(viewportWidth: 300)
+    expect(element("transferCard").frame.width == connectTransferLayout(300).width && element("transferCard").frame.width >= 260)
+    expect(element("transferCard").frame.height == connectTransferLayout(300).height)
+}
+
+test "connection initial gives way to the decoded icon" {
+    set(data: ["ready": true, "kind": "connection", "applicationName": "  example", "domain": "app.example", "iconVersion": 0, "iconLoaded": false, "permissions": [], "inputOpen": true, "processing": false])
+    expect(element("appIcon").exists && element("appInitial").text == "E")
+    set(data: ["ready": true, "kind": "connection", "applicationName": "  example", "domain": "app.example", "iconVersion": 1, "iconLoaded": true, "permissions": [], "inputOpen": true, "processing": false])
+    expect(element("appIcon").exists && !element("appInitial").exists)
+}
+
+test "fiatFee fixtures 1" {
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "0", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+}
+
+test "fiatFee fixtures 2" {
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "999", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,16")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,16")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,50")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,50")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "4999999", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,16")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,16")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,50")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,50")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+}
+
+test "fiatFee fixtures 3" {
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "5000000", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,31")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,31")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$1,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€1,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9999999", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,31")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,31")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$1,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€1,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000000", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,31")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,31")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$1,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€1,00")
+}
+
+test "fiatFee fixtures 4" {
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "10000001", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,03")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,04")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,04")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,39")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,39")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$1,23")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€1,23")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "12345678", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,12")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,12")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,25")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,25")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,62")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,62")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,79")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,79")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$7,81")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€7,81")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$25,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€25,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "250000000", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$0,50")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€0,50")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "$1,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "€1,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$2,50")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€2,50")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$3,14")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€3,14")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$31,25")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€31,25")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$100,00")
+}
+
+test "fiatFee fixtures 5" {
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€100,00")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "1000000000", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "$1,23")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "€1,23")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$61,73")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€61,73")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "$123,46")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "€123,46")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$308,64")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€308,64")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$387,85")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€387,85")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$3 858,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€3 858,02")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$12 345,68")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€12 345,68")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "<$0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "<€0,01")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "123456789012", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 0.01, "fiatSymbol": "$", "groupingSeparator": " "]) == "$92 233 720,37")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 0.01, "fiatSymbol": "€", "groupingSeparator": " "]) == "€92 233 720,37")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 0.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$4 611 686 018,43")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 0.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€4 611 686 018,43")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 1, "fiatSymbol": "$", "groupingSeparator": " "]) == "$9 223 372 036,85")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 1, "fiatSymbol": "€", "groupingSeparator": " "]) == "€9 223 372 036,85")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 2.5, "fiatSymbol": "$", "groupingSeparator": " "]) == "$23 058 430 092,14")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 2.5, "fiatSymbol": "€", "groupingSeparator": " "]) == "€23 058 430 092,14")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 3.14159, "fiatSymbol": "$", "groupingSeparator": " "]) == "$28 976 053 357,26")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 3.14159, "fiatSymbol": "€", "groupingSeparator": " "]) == "€28 976 053 357,26")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 31.25, "fiatSymbol": "$", "groupingSeparator": " "]) == "$288 230 376 151,71")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 31.25, "fiatSymbol": "€", "groupingSeparator": " "]) == "€288 230 376 151,71")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 100, "fiatSymbol": "$", "groupingSeparator": " "]) == "$922 337 203 685,48")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 100, "fiatSymbol": "€", "groupingSeparator": " "]) == "€922 337 203 685,48")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 0.0000001, "fiatSymbol": "$", "groupingSeparator": " "]) == "$922,34")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": 0.0000001, "fiatSymbol": "€", "groupingSeparator": " "]) == "€922,34")
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "9223372036854775807", "fiatRate": nil, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "all", "fiatRate": 2, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "feeNanograms": "", "fiatRate": 2, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+    expect(fiatFee(["decimalSeparator": ",", "fiatRate": 2, "fiatSymbol": "$", "groupingSeparator": " "]) == nil)
+}
+
+test "signMessage submission text formats valid_until as a medium date and short time" {
+    expect(submissionText(["signing": ["kind": "message", "validUntil": 1700000000]]) == "The app can submit this transfer until " + formatDate(1700000000, "dateTime") + ".")
+    expect(submissionText(["signing": ["kind": "message"]]) != "" && !contains(submissionText(["signing": ["kind": "message"]]), "until"))
+    expect(submissionText(["signing": ["kind": "text", "validUntil": 1700000000]]) == "")
+}
+
+test "the header icon is the loaded app icon or its initial, only when signing or asked by a bot" {
+    expect(connectHeaderIcon(["iconLoaded": true, "iconVersion": 3, "applicationName": "Fragment"]) == ["image": "walletTC:appIcon:3", "size": 36, "cornerRadius": 18, "plain": true])
+    expect(connectHeaderIcon(["iconLoaded": false, "iconVersion": 3, "applicationName": "  fragment"]) == ["letter": "F", "color": "#2aabee", "size": 36, "cornerRadius": 18, "plain": true])
+    expect(connectHeaderIcon(["iconLoaded": false, "iconVersion": 3, "applicationName": ""]).letter == "")
+    set(data: ["ready": true, "kind": "operation", "signing": ["kind": "binary"], "domain": "a.org", "iconLoaded": false, "iconVersion": 1, "applicationName": "App", "messages": []])
+    handle("change", args: ["data"])
+    expect(state("headerIcon").letter == "A")
+    set(data: ["ready": true, "kind": "connection", "domain": "a.org", "iconLoaded": true, "iconVersion": 2, "applicationName": "App", "permissions": []])
+    handle("change", args: ["data"])
+    expect(state("headerIcon") == nil)
+}
+
+test "approving hands over the texts for its outcome, which may show after the sheet has closed" {
+    expect(approvalNotices(["kind": "connection", "applicationName": "Fragment"]) == ["failed": "Unable to connect this app. Please try again.", "connected": "You are now connected to Fragment.", "connectedTitle": "Connection Successful"])
+    expect(approvalNotices(["kind": "operation", "applicationName": "Fragment"]).failed != approvalNotices(["kind": "connection", "applicationName": "Fragment"]).failed)
+    expect(approvalNotices(["kind": "operation", "applicationName": "Fragment"]).connected == nil)
+    set(data: ["ready": true, "kind": "connection", "applicationName": "Fragment", "inputOpen": true, "processing": false])
+    handle("primary")
+    expectCall("payments.approveWalletRequest", args: [approvalNotices(["kind": "connection", "applicationName": "Fragment"])], count: 1)
+}
+
+test "a signing sheet takes the page background, every other request the card color" {
+    set(data: ["ready": true, "kind": "connection", "applicationName": "Fragment"])
+    handle("change", args: ["data"])
+    expect(state("fill") == "card")
+    set(data: ["ready": true, "kind": "operation", "applicationName": "Fragment", "signing": ["kind": "binary"]])
+    handle("change", args: ["data"])
+    expect(state("fill") == "background")
+    set(data: ["ready": true, "kind": "operation", "applicationName": "Fragment", "messages": []])
+    handle("change", args: ["data"])
+    expect(state("fill") == "card")
+}
+
+test "the shown request takes the Mac's separators and the app language from app.locale" {
+    set(data: ["kind": "operation", "feeNanograms": "1234500000000", "fiatRate": nil, "fiatSymbol": "$"], locale: ["language": "en", "decimalSeparator": ",", "groupingSeparator": " "])
+    expect(shown().decimalSeparator == "," && shown().groupingSeparator == " " && shown().language == "en")
+    expect(contains(feeText(shown()), "1 234,5"))
+}
+
+test "raw fees and transfer amounts keep exact decimal digits" {
+    expect(connectDigits("000") == "0" && connectDigits("00012") == "12")
+    expect(connectDigits("01.5") == "" && connectDigits("١") == "" && connectDigits("-1") == "" && connectDigits(nil) == "")
+    expect(connectTransferTotal([["amountNanograms": "000123456789012345678901"], ["amountNanograms": "0001"]]) == "123456789012345678902")
+    expect(connectTransferTotal([["amountNanograms": "1a"]]) == nil)
+    expect(fiatFee(["feeNanograms": "not a number", "fiatRate": 2.0]) == nil)
+}

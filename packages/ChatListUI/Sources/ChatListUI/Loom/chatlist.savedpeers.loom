@@ -3,15 +3,19 @@ meta background = "card"
 meta ready = "data"
 meta priority = "medium"
 
-import chatList
 import peers
-import savedPeers
+import account
+import savedMessages
+import navigate
+import app
 import ui
 import "./chatlist.saved-peer.view.loom"
 
-state data = ["ready": false, "items": []] from chatList.saved()
-state query = "" from savedPeers.query()
-state matches = ["query": "", "items": []] from savedPeers.search(query)
+state data = ["ready": false, "items": []] from savedMessages.list()
+state search = ["active": false, "query": "", "responder": false]
+state freezeSince = 0 from account.config("freeze_since_date")
+state me = nil from account.me()
+state matches = ["query": "", "items": []] from savedMessages.search(search.query)
 state marks = [] from peers.get(map(matches.items, "id"))
 state menuId = ""
 state deleteId = ""
@@ -24,12 +28,22 @@ func isMyNotes(chat) = chat.id == data.accountPeerId
 
 func titleOrSpace(title) = (title ?? "") == "" ? " " : title
 
-func userTitle(names) {
-    let name = names[0] ?? names[1]
-    return name == nil ? l10n("Peer.DeletedUser") : name == "" ? titleOrSpace(names[2]) : name
+on savedToggleSearch() {
+    search = ["active": !search.active, "query": "", "responder": false]
 }
 
-func searchTitle(peer) = peer.anonymous ? l10n("ChatList.AuthorHidden") : peer.names != nil ? userTitle(peer.names) : titleOrSpace(peer.title)
+on savedEditSearch(active, query, responder) {
+    search = ["active": active, "query": query, "responder": responder]
+}
+
+func searchTitle(peer) {
+    let user = peer.user
+    let name = user.firstName ?? user.lastName
+    return user == nil ? titleOrSpace(peer.title) :
+        user.anonymous ? l10n("ChatList.AuthorHidden") :
+        user.firstName != nil && user.lastName != nil ? user.firstName + " " + user.lastName :
+        name == nil ? l10n("Peer.DeletedUser") : name == "" ? titleOrSpace(user.phone) : name
+}
 
 func menuItems(chat) = filter([
     data.privateSpace ? ["title": l10n("HiddenChats.ShowInMainList"), "id": "unhide", "icon": "menu_show"] : nil,
@@ -44,9 +58,9 @@ func menuItems(chat) = filter([
 
 on menu(id) {
     let chat = find(data.items, chat => chat.id == id)
-    if chat != nil && savedPeers.isFrozen() == false {
+    if chat != nil && (freezeSince ?? 0) == 0 {
         menuId = id
-        savedPeers.trackMenu("open")
+        app.chatListMenu("chat.saved_chats", "open")
         ui.menu("picked", menuItems(chat))
     }
 }
@@ -54,14 +68,19 @@ on menu(id) {
 on picked(action) {
     let chat = find(data.items, chat => chat.id == menuId)
     menuId = ""
-    if chat != nil && savedPeers.isFrozen() == false {
-        if action == "preview" { savedPeers.preview(chat.id) }
-        if action == "window" && isMyNotes(chat) { savedPeers.openInWindow() }
-        if action == "pin" { savedPeers.pin(chat.id, chat.pinned) }
-        if action == "unhide" { savedPeers.unhide(chat.id) }
+    if chat != nil && (freezeSince ?? 0) == 0 {
+        if action == "preview" { navigate.savedPreview(chat.id) }
+        if action == "window" && isMyNotes(chat) { navigate.savedWindow() }
+        if action == "pin" {
+            app.chatListMenu("chat.saved_chats", chat.pinned ? "unpin" : "pin")
+            try { await savedMessages.togglePin(chat.id) } catch err {
+                ui.info(err == "failed" ? l10n("UnknownError") : l10n("ChatList.Context.PinError.Topics_other", parseInt(err)))
+            }
+        }
+        if action == "unhide" { savedMessages.unhide(chat.id) }
         if action == "delete" {
             deleteId = chat.id
-            savedPeers.trackMenu("delete")
+            app.chatListMenu("chat.saved_chats", "delete")
             ui.confirm("deleteConfirmed", nil, l10n("Chat.Context.DeleteSaved"), l10n("Confirm.Delete"))
         }
     }
@@ -70,10 +89,15 @@ on picked(action) {
 on deleteConfirmed() {
     let id = deleteId
     deleteId = ""
-    if id != "" { savedPeers.delete(id) }
-}
-on pinError(limit) {
-    ui.info(limit == nil ? l10n("UnknownError") : l10n("ChatList.Context.PinError.Topics_other", limit))
+    if id != "" && (freezeSince ?? 0) == 0 {
+        let title = l10n("Confirm.Delete")
+        let name = me.firstName != "" ? me.firstName : me.lastName
+        let info = join(filter([name, l10n("Chat.Context.DeleteSaved")], text => text != nil && text != ""), "\n\n")
+        try {
+            let confirmed = await ui.confirmDestructive(title, info, title)
+            if confirmed { savedMessages.delete(id) }
+        } catch err {}
+    }
 }
 
 on reorder(from, to) {
@@ -82,46 +106,46 @@ on reorder(from, to) {
     if from != to && from >= 0 && to >= 0 && from < count(pinned) && to < count(pinned) {
         let reordered = moved(pinned, from, to)
         data.items = reverse(reordered + filterEq(items, "pinned", false))
-        savedPeers.reorder(map(reordered, "id"))
+        savedMessages.reorder(map(reordered, "id"))
     }
 }
 
 component SavedChat(chat) {
     //TODOLOOM(E-046) ChatListRow needs rich previews, sender lines, thumbnails and chat-list interaction parity.
     let title = savedPeerTitle(chat)
-    ChatListRow(id: chat.id, avatar: chat.avatar, title: title, text: chat.text, spans: chat.spans, date: chat.date, pinned: chat.pinned, muted: chat.muted)
-        .onTap { if chat.threadId != nil { chatList.openSaved(chat.threadId) } }
+    ChatListRow(id: chat.id, avatar: savedPeerAvatar(chat), title: title, text: chat.text, spans: chat.spans, date: savedPeerDate(chat, data.clock), pinned: chat.pinned, muted: chat.muted)
+        .onTap { if chat.threadId != nil { navigate.savedChat(chat.threadId) } }
 }
 
 component SearchPeer(peer, mark) {
     VStack(spacing: 0) {
-        PeerRow(id: "search-" + peer.id, avatar: "peer:" + peer.id, title: peer.fullName ?? searchTitle(peer), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: 40, photo: 30, inset: 10)
-            .onTap { chatList.openSaved(peer.id) }
+        PeerRow(id: "search-" + peer.id, avatar: "peer:" + peer.id, title: searchTitle(peer), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: 40, photo: 30, inset: 10)
+            .onTap { navigate.savedChat(peer.id) }
         Spacer()
-        Divider().padding(leading: (mark.leftMark ?? "") == "" ? 50 : 68)
+        Separator().padding(leading: (mark.leftMark ?? "") == "" ? 50 : 68)
     }.frame(height: 40).fillWidth()
 }
 
-if query != "" && matches.query != "" {
+if search.query != "" && matches.query != "" {
     if count(matches.items) == 0 {
-        FillScreen(bottom: 0) { EmptyState().id("empty-search").accessibility(l10n("RequestJoin.List.SearchEmpty.Header")) }.background(.card)
+        ScrollPage(role: .card) { EmptyState().id("empty-search").accessibility(l10n("RequestJoin.List.SearchEmpty.Header")); Spacer().frame(height: 0) }
     } else {
         let hasMarks = count(marks) != 0
         let marksById = hasMarks ? groupBy(marks, item => item.id) : nil
-        ScrollView {
+        ScrollPage(role: .card) {
             List(spacing: 0) {
                 for peer in matches.items key peer.id {
                     let mark = hasMarks ? find(marksById == nil ? marks : marksById[peer.id], item => item.id == peer.id) : nil
                     SearchPeer(peer: peer, mark: mark)
                 }
             }
-        }.background(.card).fillHeight()
+        }
     }
 } else {
     let items = reverse(data.items)
     let pinned = filterEq(items, "pinned", true)
     let recent = filterEq(items, "pinned", false)
-    ScrollView {
+    ScrollPage(role: .card) {
         List(spacing: 0) {
             if count(pinned) > 0 {
                 VStack(spacing: 0) {
@@ -131,5 +155,5 @@ if query != "" && matches.query != "" {
             }
             for chat in recent key chat.id { SavedChat(chat: chat) }
         }
-    }.background(.card).fillHeight()
+    }
 }

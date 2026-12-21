@@ -1,0 +1,752 @@
+test "closing prepares the viewer and dismisses it once" {
+    handle("requestClose")
+    expectCall("ui.publish", args: [["prepareClose"]])
+    expectCall("ui.done")
+    expect(state("closing") == true)
+    handle("requestClose")
+    expect(state("closing") == true)
+}
+
+test "Owner pinned photo" {
+    handle("planStoryMenu", args: [["copy": true, "hasMedia": true, "mine": true, "pinned": true, "share": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_clear_history", "id": "pin", "title": "Remove From Profile"],
+        ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
+        ["destructive": false, "icon": "menu_share", "id": "share", "title": "Share"],
+        ["destructive": false, "icon": "menu_copy_link", "id": "copyLink", "title": "Copy Link"],
+    ])
+}
+
+test "Owner unpinned story without file" {
+    handle("planStoryMenu", args: [["mine": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_save_to_profile", "id": "pin", "title": "Post to Profile"],
+    ])
+}
+
+test "Public story with no premium" {
+    handle("planStoryMenu", args: [["copy": true, "hasMedia": true, "share": true, "stats": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_copy_link", "id": "copyLink", "title": "Copy Link"],
+        ["destructive": false, "icon": "menu_share", "id": "share", "title": "Share"],
+        ["destructive": false, "icon": "menu_statistics", "id": "statistics", "title": "Statistics"],
+        ["destructive": false, "icon": "menu_hd_lock", "id": "premiumQuality", "title": "Increase Quality"],
+        ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
+        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
+        ["destructive": false, "icon": "menu_archive", "id": "archive", "title": "Hide Stories"],
+        ["destructive": false, "icon": "menu_report", "id": "report", "title": "Report"],
+    ])
+}
+
+test "Premium archived story at high quality" {
+    handle("planStoryMenu", args: [["archived": true, "hasMedia": true, "highQuality": true, "premium": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_sd", "id": "quality", "title": "Lower Quality"],
+        ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
+        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
+        ["destructive": false, "icon": "menu_unarchive", "id": "unarchive", "title": "Unhide Stories"],
+        ["destructive": false, "icon": "menu_report", "id": "report", "title": "Report"],
+    ])
+}
+
+test "Premium unarchived story at lower quality" {
+    handle("planStoryMenu", args: [["hasMedia": true, "premium": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_hd", "id": "quality", "title": "Increase Quality"],
+        ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
+        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
+        ["destructive": false, "icon": "menu_archive", "id": "archive", "title": "Hide Stories"],
+        ["destructive": false, "icon": "menu_report", "id": "report", "title": "Report"],
+    ])
+}
+
+test "Protected story does not offer save" {
+    handle("planStoryMenu", args: [["copy": true, "hasMedia": true, "protected": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_copy_link", "id": "copyLink", "title": "Copy Link"],
+        ["destructive": false, "icon": "menu_hd_lock", "id": "premiumQuality", "title": "Increase Quality"],
+        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
+        ["destructive": false, "icon": "menu_archive", "id": "archive", "title": "Hide Stories"],
+        ["destructive": false, "icon": "menu_report", "id": "report", "title": "Report"],
+    ])
+}
+
+test "Public story without saved media" {
+    handle("planStoryMenu", args: [["copy": true, "share": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_copy_link", "id": "copyLink", "title": "Copy Link"],
+        ["destructive": false, "icon": "menu_share", "id": "share", "title": "Share"],
+        ["destructive": false, "icon": "menu_hd_lock", "id": "premiumQuality", "title": "Increase Quality"],
+        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
+        ["destructive": false, "icon": "menu_archive", "id": "archive", "title": "Hide Stories"],
+        ["destructive": false, "icon": "menu_report", "id": "report", "title": "Report"],
+    ])
+}
+
+test "Channel admin can save to profile and delete" {
+    handle("planStoryMenu", args: [["channel": true, "copy": true, "delete": true, "hasMedia": true, "post": true, "premium": true, "share": true, "stats": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_copy_link", "id": "copyLink", "title": "Copy Link"],
+        ["destructive": false, "icon": "menu_share", "id": "share", "title": "Share"],
+        ["destructive": false, "icon": "menu_statistics", "id": "statistics", "title": "Statistics"],
+        ["destructive": false, "icon": "menu_hd", "id": "quality", "title": "Increase Quality"],
+        ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
+        ["destructive": false, "icon": "menu_save_to_profile", "id": "pin", "title": "Post to Profile"],
+        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
+        ["destructive": false, "icon": "menu_archive", "id": "archive", "title": "Hide Stories"],
+        ["separator": true],
+        ["destructive": true, "icon": "menu_delete", "id": "delete", "title": "Delete"],
+    ])
+}
+
+test "Own pinned channel story can be deleted" {
+    handle("planStoryMenu", args: [["channel": true, "hasMedia": true, "ownItem": true, "pinned": true, "post": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_hd_lock", "id": "premiumQuality", "title": "Increase Quality"],
+        ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
+        ["destructive": false, "icon": "menu_clear_history", "id": "pin", "title": "Remove From Posts"],
+        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
+        ["destructive": false, "icon": "menu_archive", "id": "archive", "title": "Hide Stories"],
+        ["separator": true],
+        ["destructive": true, "icon": "menu_delete", "id": "delete", "title": "Delete"],
+    ])
+}
+
+test "Live channel offers pin and report only" {
+    handle("planStoryMenu", args: [["channel": true, "hasMedia": true, "live": true, "post": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_save_to_profile", "id": "pin", "title": "Post to Profile"],
+        ["destructive": false, "icon": "menu_report", "id": "report", "title": "Report"],
+    ])
+}
+
+test "Live service story has no actions" {
+    handle("planStoryMenu", args: [["hasMedia": true, "live": true, "service": true]])
+    expect(count(state("storyMenuRows")) == 0)
+}
+
+test "Service post skips user actions" {
+    handle("planStoryMenu", args: [["copy": true, "hasMedia": true, "service": true, "share": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_copy_link", "id": "copyLink", "title": "Copy Link"],
+        ["destructive": false, "icon": "menu_share", "id": "share", "title": "Share"],
+        ["destructive": false, "icon": "menu_hd_lock", "id": "premiumQuality", "title": "Increase Quality"],
+        ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
+    ])
+}
+
+test "User ownership flag does not grant channel permissions" {
+    handle("planStoryMenu", args: [["hasMedia": true, "ownItem": true]])
+    expect(state("storyMenuRows") == [
+        ["destructive": false, "icon": "menu_hd_lock", "id": "premiumQuality", "title": "Increase Quality"],
+        ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
+        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
+        ["destructive": false, "icon": "menu_archive", "id": "archive", "title": "Hide Stories"],
+        ["destructive": false, "icon": "menu_report", "id": "report", "title": "Report"],
+    ])
+}
+
+test "viewer geometry matches Swift case 1" {
+    set(data: ["viewportWidth": 540, "viewportHeight": 80, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 450.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 40)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 80, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 2" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": false, "itemBefore": false, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == false)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": false, "itemBefore": false, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == false)
+}
+
+test "viewer geometry matches Swift case 3" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": false, "itemBefore": false, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": false, "itemBefore": false, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == false)
+}
+
+test "viewer geometry matches Swift case 4" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": true, "itemBefore": false, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == false)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": true, "itemBefore": false, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 5" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": false, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": false, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 6" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": false, "itemBefore": true, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": false, "itemBefore": true, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == false)
+}
+
+test "viewer geometry matches Swift case 7" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": false, "itemBefore": true, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": false, "itemBefore": true, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == false)
+}
+
+test "viewer geometry matches Swift case 8" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": true, "itemBefore": true, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": true, "itemBefore": true, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 9" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": true, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": true, "itemAfter": false, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 10" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": false, "itemBefore": false, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == false)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": false, "itemBefore": false, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 11" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": false, "itemBefore": false, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": false, "itemBefore": false, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 12" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": true, "itemBefore": false, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == false)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": true, "itemBefore": false, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 13" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": false, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": false, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 14" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": false, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": false, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 15" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": false, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": false, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 16" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": true, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": false, "hasNextSlice": true, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 17" {
+    set(data: ["viewportWidth": 900, "viewportHeight": 701, "contentWidth": nil, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 630.0)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 601)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 701, "contentWidth": 190, "storyBottom": nil, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "viewer geometry matches Swift case 18" {
+    set(data: ["viewportWidth": 690, "viewportHeight": 470, "contentWidth": 277.5, "storyBottom": 397.25, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "prev")
+    expect(element("nextButton").frame.x == 483.75)
+    handle("updateTooltip")
+    expect(state("tooltips")[0].bottom == 387.25)
+    expect(element("prevButton").visible == true)
+    set(data: ["viewportWidth": 390, "viewportHeight": 470, "contentWidth": 190, "storyBottom": 397.25, "hasPrevSlice": true, "hasNextSlice": true, "itemBefore": true, "itemAfter": true, "tooltip": ["revision": 1, "kind": "messageSent", "icon": ""]], hoveredNav: "next")
+    expect(element("nextButton").visible == true)
+}
+
+test "the emoji limit and a missing message show their toasts" {
+    handle("notice", args: ["emojiLimit"])
+    expectCall("ui.toast", args: ["Emoji limit reached. Add Stars to increase limit."])
+    handle("notice", args: ["messageNotExist"])
+    expectCall("ui.toast", args: ["Message doesn't exist"])
+}
+
+test "native views report live input limits, copies, music and failures to the viewer" {
+    handle("notice", args: ["liveInputLimit"])
+    expectCall("ui.toast", args: ["Limit reached. Add Stars to increase limit."])
+    handle("notice", args: ["linkCopied"])
+    expectCall("ui.toast", args: ["Copied to Clipboard"])
+    handle("notice", args: ["musicAddedToProfile"])
+    expectCall("ui.toast", args: ["Audio added to your profile"])
+    handle("notice", args: ["error"])
+    expectCall("ui.info", args: ["An error occurred, please try again later."])
+}
+
+test "the avatar menu lists the profile, username and bio, then the chat action" {
+    handle("planAvatarMenu", args: [["title": "Ada Lovelace", "username": "ada", "about": "Analyst", "isChannel": false]])
+    expect(state("avatarMenuRows") == [
+        ["custom": "avatar"],
+        ["id": "profile", "title": "Ada Lovelace", "icon": "menu_open_profile"],
+        ["id": "username", "title": "ada", "icon": "menu_atsign"],
+        ["id": "about", "title": "Analyst", "icon": "menu_bio", "tail": false, "wrap": 200],
+        ["separator": true],
+        ["id": "chat", "title": "Send Message", "icon": "menu_read"],
+    ])
+    handle("planAvatarMenu", args: [["title": "News", "username": nil, "about": "", "isChannel": true]])
+    expect(state("avatarMenuRows") == [
+        ["custom": "avatar"],
+        ["id": "profile", "title": "News", "icon": "menu_open_profile"],
+        ["separator": true],
+        ["id": "chat", "title": "Open Channel", "icon": "menu_read"],
+    ])
+    handle("planAvatarMenu", args: [["title": "Empty", "username": "", "about": "", "isChannel": false]])
+    expect(state("avatarMenuRows") == [
+        ["custom": "avatar"],
+        ["id": "profile", "title": "Empty", "icon": "menu_open_profile"],
+        ["id": "username", "title": "", "icon": "menu_atsign"],
+        ["separator": true],
+        ["id": "chat", "title": "Send Message", "icon": "menu_read"],
+    ])
+}
+
+test "the swipe resistance is the old logarithmic curve" {
+    expect(scrollResistance(1) == 0.0)
+    expect(scrollResistance(-1) == -0.0)
+    expect(scrollResistance(2) == 5.383456975917413)
+    expect(scrollResistance(-2) == -5.383456975917413)
+    expect(scrollResistance(6) == 13.916034406992232)
+    expect(scrollResistance(-6) == -13.916034406992232)
+    expect(scrollResistance(25) == 25.0)
+    expect(scrollResistance(-25) == -25.0)
+    expect(scrollResistance(59.5) == 31.734497809642033)
+    expect(scrollResistance(-59.5) == -31.734497809642033)
+    expect(scrollResistance(120) == 37.182948358827055)
+    expect(scrollResistance(-120) == -37.182948358827055)
+    expect(scrollResistance(150) == 38.916034406992225)
+    expect(scrollResistance(-150) == -38.916034406992225)
+    expect(scrollResistance(300) == 44.29949138290964)
+    expect(scrollResistance(-300) == -44.29949138290964)
+}
+
+test "scroll deltas snap to one point instead of crossing zero" {
+    expect(scrollAdvance(0, 40) == 0)
+    expect(scrollAdvance(15, -30) == 1)
+    expect(scrollAdvance(-15, 30) == -1)
+    expect(scrollAdvance(1, 24) == 25)
+    expect(scrollAdvance(-20, -100) == -120)
+}
+
+test "a vertical drag keeps its direction and settles the page when it ends" {
+    set(data: ["ready": true])
+    handle("stageScroll", args: [0, 15, "began"])
+    expectCall("ui.publish", args: [["dragStart"]], count: 1)
+    expect(state("swipeY") == 15)
+    handle("stageScroll", args: [0, -30, "changed"])
+    expect(state("swipeY") == 1)
+    expectCall("ui.publish", args: [["dragStage", 0.0, false]], count: 1)
+    handle("stageScroll", args: [0, 24, "changed"])
+    expect(state("swipeY") == 25)
+    expectCall("ui.publish", args: [["dragStage", 25.0, false]], count: 1)
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["dragStage", 0, true]], count: 1)
+    expectCall("ui.publish", args: [["dragEnd"]], count: 1)
+    expectCall("ui.publish", args: [["cubeFinished", false, 0.2]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", true, 0.2]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", false, 1]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", true, 0]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", false, 0]], count: 0)
+    expect(state("swipeY") == 0)
+    expect(state("swipeX") == 0)
+}
+
+test "a horizontal swipe turns the cube toward the next peer and finishes it" {
+    set(data: ["ready": true, "hasNextSlice": true])
+    handle("stageScroll", args: [-30, 0, "began"])
+    expectCall("ui.publish", args: [["swipeStart", false]], count: 1)
+    set(data: ["ready": true, "hasNextSlice": true, "pages": ["1", "2"], "cube": ["key": 3, "outgoing": "1", "incoming": "2", "direction": "left", "x": 270, "y": 20, "w": 360, "h": 640]])
+    expect(stageCube().progress == 0)
+    expect(stageCube().box == [270, 20, 360, 640])
+    handle("stageScroll", args: [-30, 0, "changed"])
+    expect(state("swipeX") == -60)
+    expect(state("cubeProgress") == 0.2)
+    expect(stageCube().progress == 0.2)
+    handle("stageScroll", args: [-90, 0, "changed"])
+    expect(state("swipeX") == -150)
+    expect(state("cubeProgress") == 1)
+    expect(state("cubeSettled") == true)
+    expectCall("ui.publish", args: [["cubeFinished", false, 0.2]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", true, 0.2]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", false, 1]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", true, 0]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", false, 0]], count: 0)
+    handle("stageScroll", args: [-30, 0, "changed"])
+    expect(state("cubeProgress") == 1)
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["dragStage", 0, true]], count: 1)
+    expectCall("ui.publish", args: [["dragEnd"]], count: 0)
+    expect(state("swipeX") == 0)
+    advance(250)
+    expectCall("ui.publish", args: [["cubeFinished", true, 0.2]], count: 1)
+}
+
+test "a swipe toward a missing peer resists, cancels and closes past the middle" {
+    set(data: ["ready": true, "hasPrevSlice": false])
+    handle("stageScroll", args: [30, 0, "began"])
+    expectCall("ui.publish", args: [["swipeStart", true]], count: 1)
+    set(data: ["ready": true, "hasPrevSlice": false, "pages": ["2", "1"], "cube": ["key": 4, "outgoing": "1", "incoming": "2", "direction": "right", "x": 270, "y": 20, "w": 360, "h": 640]])
+    handle("stageScroll", args: [270, 0, "changed"])
+    expect(state("swipeX") == 300)
+    expect(state("cubeProgress") == scrollResistance(300) / 300)
+    handle("stageScroll", args: [0, 0, "ended"])
+    expect(state("cubeProgress") == 0)
+    advance(250)
+    expectCall("ui.publish", args: [["cubeFinished", false, 1]], count: 1)
+    handle("swipeCancelled", args: [true, 1])
+    expectCall("ui.publish", args: [["prepareClose"]], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a short swipe toward a peer cancels without closing" {
+    set(data: ["ready": true, "hasNextSlice": true])
+    handle("stageScroll", args: [-30, 0, "began"])
+    set(data: ["ready": true, "hasNextSlice": true, "pages": ["1", "2"], "cube": ["key": 5, "outgoing": "1", "incoming": "2", "direction": "left", "x": 270, "y": 20, "w": 360, "h": 640]])
+    handle("stageScroll", args: [-30, 0, "changed"])
+    handle("stageScroll", args: [0, 0, "cancelled"])
+    expect(state("cubeProgress") == 0)
+    advance(250)
+    expectCall("ui.publish", args: [["cubeFinished", false, 0.2]], count: 1)
+    handle("swipeCancelled", args: [false, 0.2])
+    expectCall("ui.publish", args: [["prepareClose"]], count: 0)
+}
+
+test "a group change from a key turns the cube on its own" {
+    set(data: ["ready": true, "hasNextSlice": true, "pages": ["1", "2"], "cube": ["key": 6, "outgoing": "1", "incoming": "2", "direction": "left", "x": 270, "y": 20, "w": 360, "h": 640]])
+    expect(stageCube().progress == 0)
+    expect(stagePages() == ["1", "2"])
+    handle("cubeRun", args: [6])
+    expect(stageCube().progress == 1)
+    advance(240)
+    expectCall("ui.publish", args: [["cubeFinished", false, 0.2]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", true, 0.2]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", false, 1]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", true, 0]], count: 0)
+    expectCall("ui.publish", args: [["cubeFinished", false, 0]], count: 0)
+    advance(10)
+    expectCall("ui.publish", args: [["cubeFinished", true, 0]], count: 1)
+}
+
+test "a swipe that starts over reactions, a focused reply or a running transition does not turn the cube" {
+    set(data: ["ready": true, "hasReactions": true])
+    handle("stageScroll", args: [-30, 0, "began"])
+    expectCall("ui.publish", args: [["closeReactions", false]], count: 1)
+    set(data: ["ready": true, "isInputFocused": true])
+    handle("stageScroll", args: [-30, 0, "began"])
+    expectCall("ui.publish", args: [["resetInput"]], count: 1)
+    set(data: ["ready": true, "inTransition": true])
+    handle("stageScroll", args: [-30, 0, "began"])
+    handle("stageScroll", args: [0, 40, "began"])
+    set(data: ["ready": false])
+    handle("stageScroll", args: [-30, 0, "began"])
+    expectCall("ui.publish", args: [["swipeStart"]], count: 0)
+    expectCall("ui.publish", args: [["dragStart"]], count: 0)
+    expect(state("swipeX") == 0)
+    expect(state("swipeY") == 0)
+}
+
+test "momentum and plain wheel events are ignored" {
+    set(data: ["ready": true, "hasNextSlice": true])
+    handle("stageScroll", args: [-30, 0, ""])
+    handle("stageScroll", args: [0, 40, ""])
+    expectCall("ui.publish", args: [["swipeStart"]], count: 0)
+    expectCall("ui.publish", args: [["dragStart"]], count: 0)
+}
+
+test "pulling down closes the viewer, or leaves the reply first" {
+    set(data: ["ready": true])
+    handle("stageScroll", args: [0, 10, "began"])
+    handle("stageScroll", args: [0, 60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["prepareClose"]], count: 1)
+    set(data: ["ready": true, "isInputFocused": true, "hasReactions": true])
+    handle("stageScroll", args: [0, 10, "began"])
+    handle("stageScroll", args: [0, 60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["closeReactions", false]], count: 1)
+    set(data: ["ready": true, "isInputFocused": true])
+    handle("stageScroll", args: [0, 10, "began"])
+    handle("stageScroll", args: [0, 60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["resetInput"]], count: 1)
+    expectCall("ui.publish", args: [["prepareClose"]], count: 1)
+}
+
+test "pulling up opens viewers on an own or channel story and the reply elsewhere" {
+    set(data: ["ready": true, "hasStory": true, "ownGroup": true])
+    handle("stageScroll", args: [0, -10, "began"])
+    handle("stageScroll", args: [0, -60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["showViewers"]], count: 1)
+    expectCall("ui.publish", args: [["haptic"]], count: 1)
+    set(data: ["ready": true, "hasStory": true, "isChannel": true])
+    handle("stageScroll", args: [0, -10, "began"])
+    handle("stageScroll", args: [0, -60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["showViewers"]], count: 2)
+    set(data: ["ready": true, "hasStory": true, "hasInput": true])
+    handle("stageScroll", args: [0, -10, "began"])
+    handle("stageScroll", args: [0, -60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["focusInput"]], count: 1)
+    expectCall("ui.publish", args: [["haptic"]], count: 3)
+    expectCall("ui.publish", args: [["showViewers"]], count: 2)
+}
+
+test "pulling up without a story closes reactions, leaves the reply, focuses it or beeps" {
+    set(data: ["ready": true, "hasReactions": true])
+    handle("stageScroll", args: [0, -10, "began"])
+    handle("stageScroll", args: [0, -60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["closeReactions", true]], count: 1)
+    set(data: ["ready": true, "isInputFocused": true])
+    handle("stageScroll", args: [0, -10, "began"])
+    handle("stageScroll", args: [0, -60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["resetInput"]], count: 1)
+    set(data: ["ready": true, "hasInput": true])
+    handle("stageScroll", args: [0, -10, "began"])
+    handle("stageScroll", args: [0, -60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["focusInput"]], count: 1)
+    set(data: ["ready": true])
+    handle("stageScroll", args: [0, -10, "began"])
+    handle("stageScroll", args: [0, -60, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    expectCall("ui.publish", args: [["beep"]], count: 1)
+    expectCall("ui.publish", args: [["haptic"]], count: 0)
+}
+
+test "a hovered peer preview opens its group and disappears below the side width threshold" {
+    set(data: ["viewportWidth": 760, "viewportHeight": 600, "contentWidth": 360, "hasPrevGroup": true, "prevPreview": ["avatar": "peer:1", "mediaKey": "", "title": "Alice"]], hoveredPreview: "prev")
+    expect(element("prevPreview").frame.height == 150)
+    expect(element("prevPreview").frame.y == 225)
+    tap("prevPreview")
+    expectCall("ui.publish", args: [["prevGroup"]], count: 1)
+    expectCall("ui.publish", args: [["previous"]], count: 0)
+    set(data: ["viewportWidth": 759, "viewportHeight": 600, "contentWidth": 360, "hasPrevGroup": true, "prevPreview": ["avatar": "peer:1", "mediaKey": "", "title": "Alice"]])
+    expect(!element("prevPreview").exists)
+}
+
+test "a tooltip keeps its action until dismissal and releases its entry after the exit" {
+    set(data: ["viewportWidth": 400, "storyBottom": 500, "tooltip": ["revision": 7, "kind": "message", "icon": "", "entryId": 17]])
+    handle("updateTooltip")
+    expect(element("tooltipText").exists)
+    expect(element("tooltipText").text != "")
+    tap("tooltipButton")
+    expectCall("ui.publish", args: [["openTooltipChat", 17]], count: 1)
+    set(data: ["tooltipDismissal": ["revision": 7, "shrinks": true, "pivotX": 10, "pivotY": 20]])
+    handle("updateTooltip")
+    expect(element("tooltipText.leaving.7").disabled)
+    handle("tooltipExitStarted", args: [7])
+    advance(199)
+    expect(element("tooltipText.leaving.7").exists)
+    advance(2)
+    expect(!element("tooltipText.leaving.7").exists)
+    expectCall("ui.publish", args: [["releaseTooltip", 7]], count: 1)
+}
+
+test "tooltips derive their text, animation, tint and button from the raw event" {
+    expect(tooltipKind(["kind": "media", "media": ["count": 1, "sticker": false, "animated": true, "video": true, "music": false, "image": false]]) == "gifSent")
+    expect(tooltipKind(["kind": "media", "media": ["count": 2, "sticker": true, "animated": false, "video": false, "music": false, "image": false]]) == "reactionSent")
+    expect(tooltipKind(["kind": "media", "media": ["count": 1, "sticker": false, "animated": false, "video": false, "music": false, "image": true]]) == "photoSent")
+    expect(tooltipKind(["kind": "media", "media": ["count": 0, "sticker": false, "animated": false, "video": false, "music": false, "image": false]]) == "mediaSent")
+    expect(tooltipKind(["kind": "pinned", "channel": true]) == "savedToProfileChannel")
+    expect(tooltipKind(["kind": "unpinned", "channel": false]) == "removedFromProfile")
+    expect(tooltipKind(["kind": "privacy", "closeFriends": false, "contacts": true]) == "contacts")
+    expect(tooltipIcon(["kind": "privacy", "closeFriends": true, "contacts": false, "revision": 3, "icon": ""]) == "storyViewer:tooltipAnimation:3:menu_add_to_favorites:tint")
+    expect(tooltipIcon(["kind": "privacy", "closeFriends": false, "contacts": false, "revision": 3, "icon": ""]) == "storyViewer:tooltipAnimation:3:menu_create_group:tint")
+    expect(tooltipIcon(["kind": "message", "revision": 4, "icon": ""]) == "storyViewer:tooltipAnimation:4:menu_success")
+    expect(tooltipIcon(["kind": "restricted", "revision": 6, "icon": ""]) == "storyViewer:tooltipAnimation:6:menu_clear_history:tint")
+    expect(tooltipIcon(["kind": "custom", "animation": "menu_speaker_muted", "revision": 8, "icon": ""]) == "storyViewer:tooltipAnimation:8:menu_speaker_muted:tint")
+    expect(tooltipIcon(["kind": "reaction", "revision": 5, "icon": "storyViewer:tooltipIcon:5"]) == "storyViewer:tooltipIcon:5")
+    expect(tooltipHasButton(["kind": "media"]) && tooltipHasButton(["kind": "reaction"]) && !tooltipHasButton(["kind": "linkCopied"]))
+    expect(timeLeft(1499) == "00:24:59" && timeLeft(0) == "00:00:00" && timeLeft(86400) == "24:00:00")
+    expect(contains(tooltipText(["kind": "slowMode", "seconds": 65]), "01:05."))
+    expect(contains(tooltipText(["kind": "stealthModeActive", "seconds": 300]), " 00:05:00 "))
+    expect(tooltipText(["kind": "restricted", "argument": "No stickers"]) == "No stickers")
+}
+
+test "adjacent previews hide under a menu, a popover, a modal or a transition" {
+    set(data: ["viewportWidth": 1200, "viewportHeight": 700, "contentWidth": 360, "hasPrevGroup": true, "prevPreview": ["avatar": "peer:1", "mediaKey": "", "title": "Alice"], "hasMenu": false, "hasPopover": false, "hasModal": false, "inTransition": false])
+    expect(element("prevPreview").exists)
+    set(data: ["viewportWidth": 1200, "viewportHeight": 700, "contentWidth": 360, "hasPrevGroup": true, "prevPreview": ["avatar": "peer:1", "mediaKey": "", "title": "Alice"], "hasMenu": false, "hasPopover": true, "hasModal": false, "inTransition": false])
+    expect(!element("prevPreview").exists)
+    set(data: ["viewportWidth": 1200, "viewportHeight": 700, "contentWidth": 360, "hasPrevGroup": true, "prevPreview": ["avatar": "peer:1", "mediaKey": "", "title": "Alice"], "hasMenu": true, "hasPopover": false, "hasModal": false, "inTransition": false])
+    expect(!element("prevPreview").exists)
+    set(data: ["viewportWidth": 1200, "viewportHeight": 700, "contentWidth": 360, "hasPrevGroup": true, "prevPreview": ["avatar": "peer:1", "mediaKey": "", "title": "Alice"], "hasMenu": false, "hasPopover": false, "hasModal": false, "inTransition": true])
+    expect(!element("prevPreview").exists)
+}
+
+test "the quality notices toast their title and text" {
+    handle("notice", args: ["qualityLowered"])
+    expectCall("ui.toast", count: 1)
+    handle("notice", args: ["qualityRaised"])
+    expectCall("ui.toast", count: 2)
+}
+
+test "Viewer requests stay with the active playback session" {
+    set(session: "scope")
+    handle("viewerRequest", args: ["stories.viewerMessage", "ticket0"])
+    expectCall("stories.viewerMessage", args: ["scope", "ticket0"])
+    handle("viewerRequest", args: ["stories.viewerPeer", "ticket1"])
+    expectCall("stories.viewerPeer", args: ["scope", "ticket1"])
+    handle("viewerRequest", args: ["stories.viewerLink", "ticket2"])
+    expectCall("stories.viewerLink", args: ["scope", "ticket2"])
+    handle("viewerRequest", args: ["stories.viewerDelete", "ticket3"])
+    expectCall("stories.viewerDelete", args: ["scope", "ticket3"])
+    handle("viewerRequest", args: ["stories.viewerPin", "ticket4"])
+    expectCall("stories.viewerPin", args: ["scope", "ticket4"])
+    handle("viewerRequest", args: ["stories.viewerReact", "ticket5"])
+    expectCall("stories.viewerReact", args: ["scope", "ticket5"])
+    handle("viewerRequest", args: ["stories.viewerStealth", "ticket6"])
+    expectCall("stories.viewerStealth", args: ["scope", "ticket6"])
+    handle("viewerRequest", args: ["stories.viewerArchive", "ticket7"])
+    expectCall("stories.viewerArchive", args: ["scope", "ticket7"])
+    handle("viewerRequest", args: ["stories.viewerOpenPost", "ticket8"])
+    expectCall("stories.viewerOpenPost", args: ["scope", "ticket8"])
+}
+
+test "Playback and arrows step through items before changing peers" {
+    set(data: ["ready": true, "itemBefore": true, "itemAfter": true, "hasNextSlice": true, "hasPrevSlice": true])
+    handle("advanceStory", args: [false])
+    handle("key", args: ["left"])
+    expectCall("ui.publish", args: [["next"]], count: 1)
+    expectCall("ui.publish", args: [["previous"]], count: 1)
+    set(data: ["ready": true, "hasNextSlice": true, "hasPrevSlice": true])
+    handle("advanceStory", args: [true])
+    handle("advanceStory", args: [false])
+    expectCall("ui.publish", args: [["prevGroup"]], count: 1)
+    expectCall("ui.publish", args: [["nextGroup"]], count: 1)
+}
+
+test "Back at the beginning restarts and advancing beyond the last story closes" {
+    set(data: ["ready": true])
+    handle("advanceStory", args: [true])
+    expectCall("ui.publish", args: [["restart"]], count: 1)
+    handle("advanceStory", args: [false])
+    expect(closing)
+    expectCall("ui.publish", args: [["prepareClose"]], count: 1)
+}
+
+test "A popover blocks autoplay and group navigation clears active input first" {
+    set(data: ["ready": true, "hasPopover": true, "hasReactions": true, "itemAfter": true])
+    handle("advanceStory", args: [false])
+    expectCall("ui.publish", args: [["closeReactions", false]], count: 0)
+    handle("advanceStory", args: [true])
+    expectCall("ui.publish", args: [["closeReactions", false]], count: 1)
+    set(data: ["ready": true, "isInputFocused": true, "itemAfter": true])
+    handle("keyControl", args: ["down"])
+    handle("advanceStory", args: [false])
+    expectCall("ui.publish", args: [["resetInput"]], count: 1)
+    expectCall("ui.publish", args: [["next"]], count: 0)
+}
+
+test "An empty page delegates pending item navigation without closing the viewer" {
+    set(data: ["ready": true, "hasStory": false])
+    handle("advanceStory", args: [false])
+    expectCall("ui.publish", args: [["next"]], count: 1)
+    expect(!closing)
+}
+
+test "the timeout only dismisses the latest tooltip" {
+    set(data: ["tooltip": ["revision": 8, "kind": "message"]])
+    handle("updateTooltip")
+    advance(3000)
+    set(data: ["tooltip": ["revision": 9, "kind": "message"]])
+    handle("updateTooltip")
+    advance(4499)
+    expectCall("ui.publish", args: [["closeTooltip", 8]], count: 0)
+    expectCall("ui.publish", args: [["closeTooltip", 9]], count: 0)
+    advance(2)
+    expectCall("ui.publish", args: [["closeTooltip", 9]], count: 1)
+}
+
+test "after deletion prefer the next item and fall back to the previous one" {
+    handle("storyDeleted", args: [true, true])
+    expectCall("ui.publish", args: [["next"]], count: 1)
+    expectCall("ui.publish", args: [["previous"]], count: 0)
+    handle("storyDeleted", args: [false, true])
+    expectCall("ui.publish", args: [["previous"]], count: 1)
+}
+
+test "cancelling a delete skips the mutation and confirming uses the requested revision" {
+    scenario("deleteConfirmation")
+    handle("confirmStoryDelete", args: [41])
+    advance(1)
+    expectCall("ui.publish", args: [["confirmDelete", 41]], count: 0)
+    handle("confirmStoryDelete", args: [42])
+    advance(1)
+    expectCall("ui.confirm", count: 2)
+    expectCall("ui.publish", args: [["confirmDelete", 42]], count: 1)
+}

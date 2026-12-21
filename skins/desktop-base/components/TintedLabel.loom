@@ -1,0 +1,3 @@
+component TintedLabel(text, font = "body", ink = "text", weight = "regular", smooth = false) {
+    Text(text).font(font).fontWeight(weight).color(ink).smoothFonts(smooth)
+}

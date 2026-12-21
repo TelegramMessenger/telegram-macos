@@ -1,0 +1,4 @@
+component GlassPill(glass, tint) {
+    HStack(spacing: 10) { content }.padding(h: 10).frame(height: 28).pixelCenter("round")
+        .background(tint).cornerRadius(14)
+}

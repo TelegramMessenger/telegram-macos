@@ -1,4 +1,3 @@
-import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -21,21 +20,6 @@ public struct StickerSettings: Codable, Equatable {
         self.emojiStickerSuggestionMode = emojiStickerSuggestionMode
         self.trendingClosedOn = trendingClosedOn
         self.dynamicPackOrder = dynamicPackOrder
-    }
-    
-    public init(decoder: PostboxDecoder) {
-        self.emojiStickerSuggestionMode = EmojiStickerSuggestionMode(rawValue: decoder.decodeInt32ForKey("emojiStickerSuggestionMode", orElse: 0))!
-        self.trendingClosedOn = decoder.decodeOptionalInt64ForKey("t.c.o")
-        self.dynamicPackOrder = decoder.decodeOptionalBoolForKey("dpo") ?? true
-    }
-    
-    public func encode(_ encoder: PostboxEncoder) {
-        encoder.encodeInt32(self.emojiStickerSuggestionMode.rawValue, forKey: "emojiStickerSuggestionMode")
-        if let trendingClosedOn = self.trendingClosedOn {
-            encoder.encodeInt64(trendingClosedOn, forKey: "t.c.o")
-        }
-        encoder.encodeBool(dynamicPackOrder, forKey: "dpo")
-
     }
     
     public init(from decoder: Decoder) throws {

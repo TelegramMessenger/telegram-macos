@@ -1,5 +1,4 @@
 import Foundation
-import LoomCompiler
 import LoomCore
 import LoomUI
 
@@ -22,7 +21,6 @@ public struct LoomDeveloperScreen: Equatable {
 }
 
 public protocol LoomDeveloperScreenHost: AnyObject {
-    var canApply: Bool { get }
     func screens() -> [LoomDeveloperScreen]
     func screen(_ id: String) -> LoomDeveloperScreen?
     func source(of id: String) -> String?
@@ -42,8 +40,6 @@ public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
         self.bundled = bundled
         self.notes = notes
     }
-
-    public var canApply: Bool { resolver().directory != nil }
 
     public func screens() -> [LoomDeveloperScreen] {
         let resolver = self.resolver()
@@ -120,12 +116,8 @@ public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
                 return [LoomDeveloperDiagnostic(file: file, line: 0, column: 0, message: problem)]
             }
             return []
-        } catch let error as CompileError {
-            return [LoomDeveloperDiagnostic(file: file, line: error.line, column: error.column, message: error.message)]
-        } catch let error as LoomCompilation.Failure {
-            return [LoomDeveloperDiagnostic(file: file, line: error.line, column: error.column, message: error.message)]
         } catch {
-            return [LoomDeveloperDiagnostic(file: file, line: 0, column: 0, message: (error as? LocalizedError)?.errorDescription ?? "\(error)")]
+            return [LoomDeveloperDiagnostic(error: error, file: file, usesCompilerFile: false)]
         }
     }
 
@@ -185,7 +177,6 @@ public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
 }
 
 public final class LoomDeveloperScreenRunner: LoomDeveloperKindRunner {
-    public let kind = LoomDeveloperKind.screen
     public private(set) var phase: LoomDeveloperRunner.Phase = .stopped
     public private(set) var runningKey: String?
     public private(set) var diagnostics: [LoomDeveloperDiagnostic] = []
@@ -230,11 +221,7 @@ public final class LoomDeveloperScreenRunner: LoomDeveloperKindRunner {
     }
 
     public func text(_ key: String) -> String {
-        let id = LoomDeveloperKind.id(key)
-        if let url = draftURL(id), let draft = try? LoomDeveloperProjects.readBounded(url, limit: LoomRuntimeLimits.sourceBytes) {
-            return String(decoding: draft, as: UTF8.self)
-        }
-        return host.source(of: id) ?? ""
+        draftText(key) ?? host.source(of: LoomDeveloperKind.id(key)) ?? ""
     }
 
     public func save(_ key: String, text: String, byAssistant: Bool = false) throws {

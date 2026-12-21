@@ -1,0 +1,25 @@
+{
+  "libraries": {"ui.ask": {"value": {"button": "ok", "ok": true, "checked": false}}},
+  "state": {"now": 1700000900, "locale": {"language": "en_GB", "decimalSeparator": ".", "groupingSeparator": ","}, "info": {"ready": true, "phase": "wallet", "canSign": false, "canExportPhrase": true, "canEnableBackup": true, "backupEnabled": true, "previous": [
+    {"id": "w1", "address": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "balance": 1000000000, "lastUsedAt": 1700000500},
+    {"id": "w2", "address": "EQCa7Hn3Lp0Qw8ZrT2bVx5KyMs9DfG4jUe6NoPiRtWlBhCkA", "balance": 12500000000, "lastUsedAt": 1699910000},
+    {"id": "w3", "address": "UQD0zYx1Wv2Ut3Sr4Qp5On6Ml7Kj8Ih9Gf0Ed1Cb2Aa3Zz4Y", "balance": null, "lastUsedAt": 1690000000},
+    {"id": "w4", "address": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "balance": 3000000000, "lastUsedAt": 1600000000}
+  ]}},
+  "scenarios": {
+    "pendingEnable": {"state": {"info": {"ready": true, "phase": "wallet", "canSign": true, "canExportPhrase": true, "canEnableBackup": true, "backupEnabled": false, "previous": [], "pending": "enable_backup"}}},
+    "pendingDisable": {"state": {"info": {"ready": true, "phase": "wallet", "canSign": true, "canExportPhrase": true, "canEnableBackup": false, "backupEnabled": true, "previous": [], "pending": "disable_backup"}}},
+    "pendingPrevious": {"state": {"now": 1700000900, "info": {"ready": true, "phase": "wallet", "canSign": false, "canExportPhrase": true, "canEnableBackup": true, "backupEnabled": true, "previous": [
+      {"id": "w1", "address": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "balance": 1000000000, "lastUsedAt": 1700000500}
+    ], "pending": "w1"}}},
+    "loading": {"state": {"info": {"ready": false, "phase": "wallet", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "previous": []}}},
+    "enterPhrase": {"state": {"info": {"ready": true, "phase": "wallet", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "previous": []}}},
+    "signOnly": {"state": {"info": {"ready": true, "phase": "wallet", "canSign": true, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "previous": []}}},
+    "backupOff": {"state": {"info": {"ready": true, "phase": "wallet", "canSign": true, "canExportPhrase": false, "canEnableBackup": true, "backupEnabled": false, "previous": []}}},
+    "backupOnly": {"state": {"info": {"ready": false, "phase": "wallet", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": true, "previous": []}}},
+    "failed": {"state": {"info": {"ready": true, "phase": "failed", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "previous": []}}},
+    "settingUp": {"state": {"now": 1700000900, "info": {"ready": false, "phase": "creating", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "previous": [
+      {"id": "w9", "address": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "balance": 0, "lastUsedAt": 1700000001}
+    ]}}}
+  }
+}

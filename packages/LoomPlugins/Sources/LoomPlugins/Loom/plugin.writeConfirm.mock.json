@@ -2,8 +2,13 @@
   "state": {"heading": "Send a message?", "pluginName": "Weather Widget", "permission": "messages.send", "target": "Saved Messages", "preview": "Tomorrow: 21°, light rain in the afternoon.", "fields": [
     {"id": "f-0", "label": "Chat", "value": "Saved Messages"},
     {"id": "f-1", "label": "Silent", "value": "No"}
-  ], "undoNote": "This action is recorded in the journal and can be undone within 5 minutes.", "destructive": false},
+  ], "operation": "telegram.write.sendText", "undoable": true, "destructive": false},
   "width": 400,
   "height": 480,
-  "scenarios": {"dark": {"theme": "dark"}}
+  "scenarios": {
+    "dark": {"theme": "dark"},
+    "local": {"state": {"target": "", "preview": "", "fields": [], "operation": ""}},
+    "undo": {"state": {"preview": "", "operation": "telegram.write.undo", "undoable": false}},
+    "fieldsOnly": {"state": {"target": "", "preview": "", "operation": ""}}
+  }
 }

@@ -1,0 +1,30 @@
+test "the title is the call title when it has one" {
+    scenario("titled")
+    expect(element("title").exists)
+    expect(state("callTitle") == "Design and Engineering Video Coordination")
+}
+
+test "the group title stands in for an untitled call" {
+    expect(state("callTitle") == nil)
+    expect(peerTitle(state("peer")) == "Weekly Sync")
+}
+
+test "a user reads as their name" {
+    scenario("user")
+    expect(peerTitle(state("peer")) == "Anna Petrova")
+}
+
+test "a deleted user reads as deleted" {
+    scenario("deleted")
+    expect(peerTitle(state("peer")) == "Deleted Account")
+}
+
+test "the avatar asks for the peer with 20 point letters" {
+    expect(element("avatar").exists)
+}
+
+test "joining hands back once" {
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [true], count: 1)
+}

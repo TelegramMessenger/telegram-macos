@@ -1,0 +1,19 @@
+{
+  "width": 380,
+  "height": 380,
+  "state": {
+    "data": {
+      "text": "By signing up for Telegram, you agree not to:\n\n- Use our service to send spam or scam users.\n- Promote violence on publicly viewable Telegram bots, groups or channels.\n- Post illegal pornographic content on publicly viewable Telegram bots, groups or channels.\n\nWe reserve the right to update these Terms of Service later.",
+      "entities": [],
+      "age": null,
+      "active": true
+    }
+  },
+  "scenarios": {
+    "deleting": {
+      "state": {
+        "deleting": true
+      }
+    }
+  }
+}

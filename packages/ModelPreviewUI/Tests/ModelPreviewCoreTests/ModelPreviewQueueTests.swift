@@ -195,4 +195,22 @@ final class ModelPreviewQueueTests: XCTestCase {
         wait(for: [third], timeout: 2)
         XCTAssertEqual(service.snapshot().accepted, 2)
     }
+
+    func testCompletedImportCancelsProbeOperationAndRequestedDeadlineTimers() throws {
+        guard #available(macOS 15, *) else { return }
+        let service = SlowService(delay: 0)
+        let listener = NSXPCListener.anonymous()
+        listener.delegate = service
+        listener.resume()
+        defer { listener.invalidate() }
+        let remote = self.remote(service, listener: listener)
+        let done = expectation(description: "import completes")
+        remote.importModel(path: try file(0).path, fileExtension: "obj", deadline: .now() + 10) { result, finish in
+            defer { finish() }
+            XCTAssertEqual(result, .success(service.payload))
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
+        XCTAssertFalse(remote.hasPendingTimeoutTimers)
+    }
 }

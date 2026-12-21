@@ -1,0 +1,5 @@
+{
+  "width": 390, "height": 660,
+  "state": {"width": 390, "height": 660, "backdrop": true, "barHeight": 50, "barKey": "profile:bar"},
+  "scenarios": {"detached": {"state": {"leading": 76, "header": 52, "card": 20, "overflow": 14}}}
+}

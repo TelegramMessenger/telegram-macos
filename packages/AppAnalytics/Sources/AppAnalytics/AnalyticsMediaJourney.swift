@@ -1,4 +1,3 @@
-import Foundation
 
 private final class WeakAnalyticsMediaSubmissionGroup {
     weak var value: AnalyticsMediaSubmissionGroup?
@@ -177,14 +176,6 @@ public final class AnalyticsMediaJourney: AnalyticsRevocable {
         }
     }
 
-    public func close() {
-        scope?.perform {
-            guard let stage = stage, stage != .submitting else { return }
-            flow?.step(.close)
-            finish(.abandoned)
-        }
-    }
-
     public func fail(_ reason: Spec.LastBlocker) {
         scope?.perform {
             guard let stage = stage, stage != .submitting else { return }
@@ -212,17 +203,6 @@ public final class AnalyticsMediaJourney: AnalyticsRevocable {
 
     fileprivate func complete(part: Int, result: Spec.SubmissionResult?) {
         resolve(part: part, result: result.map(PartResult.result))
-    }
-
-    fileprivate func complete(part: Int, buildResult: () -> Spec.SubmissionResult?) {
-        scope?.perform {
-            guard stage == .submitting, partResults[part] == nil else { return }
-            guard (0..<expectedParts).contains(part) else {
-                discard()
-                return
-            }
-            complete(part: part, result: buildResult())
-        }
     }
 
     fileprivate func skip(part: Int) {
@@ -354,10 +334,6 @@ public final class AnalyticsMediaSubmission {
 
     public func complete(part: Int, result: AnalyticsFlows.ChatMediaCompose.SubmissionResult?) {
         journey.complete(part: part, result: result)
-    }
-
-    public func complete(part: Int, buildResult: () -> AnalyticsFlows.ChatMediaCompose.SubmissionResult?) {
-        journey.complete(part: part, buildResult: buildResult)
     }
 
     public func skip(part: Int) {

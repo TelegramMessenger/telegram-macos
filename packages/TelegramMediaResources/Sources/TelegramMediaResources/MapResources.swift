@@ -5,20 +5,15 @@ import TelegramCore
 import MapKit
 import SwiftSignalKit
 
-public struct MapSnapshotMediaResourceId {
-    public let latitude: Double
-    public let longitude: Double
-    public let width: Int32
-    public let height: Int32
-    public let zoom: Int32
-    public var uniqueId: String {
+struct MapSnapshotMediaResourceId {
+    let latitude: Double
+    let longitude: Double
+    let width: Int32
+    let height: Int32
+    let zoom: Int32
+    var uniqueId: String {
         return "map-\(latitude)-\(longitude)-\(width)x\(height)-\(zoom)"
     }
-    
-    public var hashValue: Int {
-        return self.uniqueId.hashValue
-    }
-
 }
 
 public class MapSnapshotMediaResource: TelegramMediaResource {
@@ -107,10 +102,23 @@ private func adjustGMapLatitude(_ latitude: Double, offset: Int, zoom: Int) -> D
 
 
 
-public func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+internal func encodeMapSnapshotJPEG(_ image: NSImage) -> Data? {
+    if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        return NSBitmapImageRep(cgImage: cgImage).representation(using: .jpeg, properties: [.compressionFactor: 0.7])
+    }
+    guard let tiffData = image.tiffRepresentation, let imageRep = NSBitmapImageRep(data: tiffData) else {
+        return nil
+    }
+    return imageRep.representation(using: .jpeg, properties: [.compressionFactor: 0.7])
+}
+
+internal func fetchMapSnapshotResource(
+    resource: MapSnapshotMediaResource,
+    startSnapshot: @escaping (MKMapSnapshotter.Options, @escaping (NSImage?, Error?) -> Void) -> (() -> Void)
+) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal { subscriber in
         let disposable = MetaDisposable()
-        
+
         Queue.concurrentDefaultQueue().async {
             let options = MKMapSnapshotter.Options()
             let latitude = adjustGMapLatitude(resource.latitude, offset: -10, zoom: Int(resource.zoom))
@@ -119,27 +127,34 @@ public func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Sign
             options.showsPointsOfInterest = false
             options.showsBuildings = true
             options.size = CGSize(width: CGFloat(resource.width + 1), height: CGFloat(resource.height + 24))
-           // options.scale = 2.0
-            let snapshotter = MKMapSnapshotter(options: options)
-            snapshotter.start(with: DispatchQueue.global(), completionHandler: { result, error in
-                if let image = result?.image, let data = image.tiffRepresentation(using: .jpeg, factor: 0.6) {
-                    let imageRep = NSBitmapImageRep(data: data)
-                    let compressedData: Data? = imageRep?.representation(using: NSBitmapImageRep.FileType.jpeg, properties: [:])
-                    if let data = compressedData {
-                        
-                        let tempFile = TempBox.shared.tempFile(fileName: "image.jpg")
-                        if let _ = try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic) {
-                            subscriber.putNext(.tempFile(tempFile))
-                            subscriber.putCompletion()
-                        }
+            let cancel = startSnapshot(options) { image, _ in
+                defer {
+                    subscriber.putCompletion()
+                }
+                if let image = image, let data = encodeMapSnapshotJPEG(image) {
+                    let tempFile = TempBox.shared.tempFile(fileName: "image.jpg")
+                    if let _ = try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic) {
+                        subscriber.putNext(.tempFile(tempFile))
                     }
                 }
-            })
+            }
             disposable.set(ActionDisposable {
-                snapshotter.cancel()
+                cancel()
             })
         }
         return disposable
+    }
+}
+
+public func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+    return fetchMapSnapshotResource(resource: resource) { options, completion in
+        let snapshotter = MKMapSnapshotter(options: options)
+        snapshotter.start(with: DispatchQueue.global()) { result, error in
+            completion(result?.image, error)
+        }
+        return {
+            snapshotter.cancel()
+        }
     }
 }
 

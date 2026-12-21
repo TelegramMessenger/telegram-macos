@@ -1,0 +1,17 @@
+state avatar = ""
+state avatars = []
+state size = 60
+
+if count(avatars) == 2 {
+    HStack(spacing: 0) {
+        HStack(spacing: 12, alignment: .center) {
+            Avatar(image: avatars[0], size: 45, shape: .circle).accessibility(role: "none").id("avatar.from")
+            Icon(name: "theme:Icon_Affiliate_Chevron:grayIcon").flipsForRightToLeft()
+            Avatar(image: avatars[1], size: 45, shape: .circle).accessibility(role: "none").id("avatar.to")
+        }.frame(height: 55).pixelCenter("round")
+    }.justify(.center).padding(top: 20).fillWidth()
+} else {
+    VStack(spacing: 0, alignment: .center) {
+        Avatar(image: avatar, size: size, shape: .circle).accessibility(role: "none").id("avatar")
+    }.padding(top: 20).fillWidth()
+}

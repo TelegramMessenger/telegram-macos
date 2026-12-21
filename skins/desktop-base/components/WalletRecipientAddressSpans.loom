@@ -1,0 +1,3 @@
+component WalletRecipientAddressSpans(spans, kern, width, height) {
+    Text(spans: spans).font("walletAddress").kerning(kern).frame(width: width, height: height, alignment: .leading)
+}

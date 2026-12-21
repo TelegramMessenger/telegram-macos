@@ -1,0 +1,6 @@
+export func twoDigits(value) = value < 10 ? "0" + str(value) : str(value)
+func clockLeft(seconds) = twoDigits(floor(seconds / 3600)) + ":" + twoDigits(floor(seconds / 60) % 60) + ":" + twoDigits(seconds % 60)
+export func timeLeft(seconds) = seconds <= 0 ? "00:00:00"
+    : seconds <= 86400 ? clockLeft(seconds)
+    : seconds < 604800 ? l10n("Timer.Days_other", 1 + floor((seconds - 1) / 86400))
+    : l10n("Timer.Weeks_other", 1 + floor((seconds - 1) / 604800))

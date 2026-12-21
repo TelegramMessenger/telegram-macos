@@ -1,0 +1,55 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state layout = nil
+
+func buttonTitle(f) {
+    if f.kind == "suggestPhoto" { return l10n("ChatService.Suggest.View") }
+    if f.kind == "setTheme" { return l10n("Chat.Service.SetTheme.Button.View") }
+    if f.kind == "community" { return l10n("Alert.View") }
+    if !f.incoming { return l10n("ChatService.UpdateBackground") }
+    return f.forBoth && f.installed ? l10n("ChatService.RemoveBackground") : l10n("ChatService.ViewBackground")
+}
+
+func caption(value) = [["text": value, "size": 13, "weight": "regular"]]
+
+on labels(f) {
+    let picture = f.kind == "suggestPhoto" || f.kind == "wallpaper" ? 100 : 80
+    let footer = f.kind == "community" ? 34 : 30
+    layout = ["info": f.text != nil ? caption(f.text) : nil, "width": f.kind == "suggestPhoto" ? 160 : 180,
+              "button": caption(buttonTitle(f)), "ink": f.blur ? "white" : "underSelectedColor",
+              "picture": picture, "height": 10 + picture + 10 + (f.text != nil ? 10 : 0) + footer + 10]
+}
+
+func box(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+
+func usable(s) = s != nil && s.w > 0 && s.h > 0
+
+func centered(s, width, y) = box(floor((width - s.w) / 2), y, s.w, s.h)
+
+func actionCardFooter(f, picture, textY) {
+    let text = f.info == nil ? nil : centered(f.info, f.width, textY)
+    let buttonY = text == nil ? textY : text.y + text.h + 10
+    let button = centered(["w": ceil(f.button.w) + 20, "h": f.buttonHeight], f.width, buttonY)
+    let label = box(
+        button.x + floor((button.w - f.button.w) / 2),
+        button.y + floor((button.h - f.button.h) / 2),
+        f.button.w, f.button.h
+    )
+    return ["picture": picture, "text": text, "button": button, "label": label, "radius": button.h / 2]
+}
+
+on place(f) {
+    let picture = centered(["w": f.side, "h": f.side], f.width, 10)
+    let textY = picture.y + picture.h + 10
+    if f.kind == "wallpaper" && f.upload != nil {
+        layout = usable(f.upload) ? [
+            "picture": picture, "text": centered(f.upload, f.width, textY),
+            "progress": box(picture.x + picture.w / 2 - 20, picture.y + picture.h / 2 - 20, 40, 40)
+        ] : nil
+    } else {
+        layout = usable(f.button) && (f.info == nil || usable(f.info)) ? actionCardFooter(f, picture, textY) : nil
+    }
+}
+
+Spacer()

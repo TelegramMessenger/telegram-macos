@@ -1,0 +1,907 @@
+{
+ "width": 320,
+ "height": 859,
+ "state": {
+  "page": {
+   "rtl": false,
+   "fonts": {
+    "kicker": {
+     "size": 15,
+     "factor": 0.685,
+     "weight": "regular",
+     "serif": false,
+     "color": "#000000",
+     "ascender": 14.501953125,
+     "descender": -3.1640625,
+     "capHeight": 10.56884765625,
+     "xHeight": 7.8955078125
+    },
+    "header": {
+     "size": 24,
+     "factor": 0.685,
+     "weight": "regular",
+     "serif": false,
+     "color": "#000000",
+     "ascender": 23.203125,
+     "descender": -5.0625,
+     "capHeight": 16.91015625,
+     "xHeight": 12.26953125
+    },
+    "subheader": {
+     "size": 19,
+     "factor": 0.685,
+     "weight": "regular",
+     "serif": false,
+     "color": "#000000",
+     "ascender": 18.369140625,
+     "descender": -4.0078125,
+     "capHeight": 13.38720703125,
+     "xHeight": 9.97314453125
+    },
+    "paragraph": {
+     "size": 17,
+     "factor": 1.0,
+     "weight": "regular",
+     "serif": false,
+     "color": "#000000",
+     "ascender": 16.435546875,
+     "descender": -3.5859375,
+     "capHeight": 11.97802734375,
+     "xHeight": 8.9482421875
+    },
+    "caption": {
+     "size": 15,
+     "factor": 1.0,
+     "weight": "regular",
+     "serif": false,
+     "color": "#79828b",
+     "ascender": 14.501953125,
+     "descender": -3.1640625,
+     "capHeight": 10.56884765625,
+     "xHeight": 7.8955078125
+    },
+    "table": {
+     "size": 15,
+     "factor": 1.0,
+     "weight": "regular",
+     "serif": false,
+     "color": "#000000",
+     "ascender": 14.501953125,
+     "descender": -3.1640625,
+     "capHeight": 10.56884765625,
+     "xHeight": 7.8955078125
+    },
+    "pullQuote": {
+     "size": 15,
+     "factor": 1.0,
+     "weight": "regular",
+     "serif": false,
+     "color": "#000000",
+     "ascender": 14.501953125,
+     "descender": -3.1640625,
+     "capHeight": 10.56884765625,
+     "xHeight": 7.8955078125
+    },
+    "h3": {
+     "size": 17,
+     "factor": 0.685,
+     "weight": "medium",
+     "serif": true,
+     "color": "#000000",
+     "ascender": 16.435546875,
+     "descender": -3.5859375,
+     "capHeight": 11.97802734375,
+     "xHeight": 8.9482421875
+    },
+    "h4": {
+     "size": 17,
+     "factor": 0.685,
+     "weight": "medium",
+     "serif": true,
+     "color": "#000000",
+     "ascender": 16.435546875,
+     "descender": -3.5859375,
+     "capHeight": 11.97802734375,
+     "xHeight": 8.9482421875
+    },
+    "mono": {
+     "size": 17,
+     "factor": 1.0,
+     "weight": "regular",
+     "serif": false,
+     "color": "#000000",
+     "ascender": 15.77978515625,
+     "descender": -4.00927734375,
+     "capHeight": 12.39306640625,
+     "xHeight": 9.296875
+    }
+   },
+   "colors": {
+    "background": "#ffffff",
+    "text": "#000000",
+    "secondary": "#79828b",
+    "link": "#007ee5",
+    "linkBackground": "#007ee512",
+    "marker": "#fef3bc",
+    "accent": "#000000",
+    "separator": "#79828b",
+    "border": "#e2e2e2",
+    "tableHeader": "#f4f4f4",
+    "panel": "#f3f4f5",
+    "panelPrimary": "#000000",
+    "panelAccent": "#007ee5",
+    "checkboxForeground": "#ffffff",
+    "checklistBorder": "#e2e2e2"
+   },
+   "blocks": [
+    {
+     "kind": "text",
+     "type": "kicker",
+     "style": "kicker",
+     "id": "t1",
+     "spans": [
+      {
+       "text": "Kicker"
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "type": "header",
+     "style": "header",
+     "id": "t2",
+     "spans": [
+      {
+       "text": "Header"
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "type": "subheader",
+     "style": "subheader",
+     "id": "t3",
+     "spans": [
+      {
+       "text": "Subheader"
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "type": "heading",
+     "style": "h3",
+     "id": "t4",
+     "spans": [
+      {
+       "text": "Heading three"
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "type": "paragraph",
+     "style": "paragraph",
+     "id": "t5",
+     "spans": [
+      {
+       "text": "Plain, "
+      },
+      {
+       "text": "bold",
+       "bold": true
+      },
+      {
+       "text": ", "
+      },
+      {
+       "text": "italic",
+       "italic": true
+      },
+      {
+       "text": ", "
+      },
+      {
+       "text": "mono",
+       "mono": true
+      },
+      {
+       "text": ", "
+      },
+      {
+       "text": "struck",
+       "strike": true
+      },
+      {
+       "text": ", "
+      },
+      {
+       "text": "a link",
+       "link": "link0"
+      },
+      {
+       "text": " and "
+      },
+      {
+       "text": "marked",
+       "marked": true
+      },
+      {
+       "text": " text that wraps onto a second line."
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "type": "paragraph",
+     "style": "paragraph",
+     "id": "t6",
+     "spans": [
+      {
+       "text": "Second paragraph."
+      }
+     ]
+    },
+    {
+     "kind": "divider",
+     "type": "divider",
+     "id": "d7"
+    },
+    {
+     "kind": "list",
+     "type": "list",
+     "id": "l8",
+     "ordered": false,
+     "items": [
+      {
+       "id": "li9",
+       "spans": [
+        {
+         "text": "First bullet"
+        }
+       ]
+      },
+      {
+       "id": "li10",
+       "spans": [
+        {
+         "text": "Second bullet that is long enough to wrap"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "list",
+     "type": "list",
+     "id": "l11",
+     "ordered": true,
+     "items": [
+      {
+       "id": "li12",
+       "spans": [
+        {
+         "text": "One"
+        }
+       ],
+       "number": "1."
+      },
+      {
+       "id": "li13",
+       "spans": [
+        {
+         "text": "Two"
+        }
+       ],
+       "number": "2."
+      }
+     ]
+    },
+    {
+     "kind": "list",
+     "type": "list",
+     "id": "l14",
+     "ordered": false,
+     "items": [
+      {
+       "id": "li15",
+       "spans": [
+        {
+         "text": "Done"
+        }
+       ],
+       "checked": true
+      },
+      {
+       "id": "li16",
+       "spans": [
+        {
+         "text": "Open"
+        }
+       ],
+       "checked": false
+      }
+     ]
+    },
+    {
+     "kind": "code",
+     "type": "preformatted",
+     "id": "c17",
+     "spans": [
+      {
+       "text": "let x = 1\nprint(x)"
+      }
+     ],
+     "language": "swift"
+    },
+    {
+     "kind": "code",
+     "type": "preformatted",
+     "id": "c18",
+     "spans": [
+      {
+       "text": "plain code"
+      }
+     ],
+     "language": ""
+    },
+    {
+     "kind": "quote",
+     "type": "blockQuote",
+     "id": "q19",
+     "paragraphs": [
+      [
+       {
+        "text": "A quote that says something."
+       }
+      ]
+     ],
+     "caption": [],
+     "rtl": false
+    },
+    {
+     "kind": "pullQuote",
+     "type": "pullQuote",
+     "id": "p20",
+     "spans": [
+      {
+       "text": "Pull quote"
+      }
+     ],
+     "caption": [
+      {
+       "text": "Author"
+      }
+     ]
+    },
+    {
+     "kind": "details",
+     "type": "details",
+     "id": "x21",
+     "spans": [
+      {
+       "text": "Closed details"
+      }
+     ],
+     "blocks": [
+      {
+       "kind": "text",
+       "type": "paragraph",
+       "style": "paragraph",
+       "id": "t22",
+       "spans": [
+        {
+         "text": "Hidden"
+        }
+       ]
+      }
+     ],
+     "expanded": false,
+     "detailsIndex": 0
+    },
+    {
+     "kind": "details",
+     "type": "details",
+     "id": "x23",
+     "spans": [
+      {
+       "text": "Open details"
+      }
+     ],
+     "blocks": [
+      {
+       "kind": "text",
+       "type": "paragraph",
+       "style": "paragraph",
+       "id": "t24",
+       "spans": [
+        {
+         "text": "Shown body"
+        }
+       ]
+      }
+     ],
+     "expanded": true,
+     "detailsIndex": 1
+    },
+    {
+     "kind": "buttons",
+     "type": "buttonRow",
+     "id": "b25",
+     "align": "left",
+     "buttons": [
+      {
+       "id": "bt26",
+       "label": "Open"
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "type": "footer",
+     "style": "caption",
+     "id": "t27",
+     "spans": [
+      {
+       "text": "Footer"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "scenarios": {
+  "night": {
+   "theme": "dark",
+   "state": {
+    "page": {
+     "rtl": false,
+     "fonts": {
+      "kicker": {
+       "size": 15,
+       "factor": 0.685,
+       "weight": "regular",
+       "serif": false,
+       "color": "#b0b0b0",
+       "ascender": 14.501953125,
+       "descender": -3.1640625,
+       "capHeight": 10.56884765625,
+       "xHeight": 7.8955078125
+      },
+      "header": {
+       "size": 24,
+       "factor": 0.685,
+       "weight": "regular",
+       "serif": false,
+       "color": "#b0b0b0",
+       "ascender": 23.203125,
+       "descender": -5.0625,
+       "capHeight": 16.91015625,
+       "xHeight": 12.26953125
+      },
+      "subheader": {
+       "size": 19,
+       "factor": 0.685,
+       "weight": "regular",
+       "serif": false,
+       "color": "#b0b0b0",
+       "ascender": 18.369140625,
+       "descender": -4.0078125,
+       "capHeight": 13.38720703125,
+       "xHeight": 9.97314453125
+      },
+      "paragraph": {
+       "size": 17,
+       "factor": 1.0,
+       "weight": "regular",
+       "serif": false,
+       "color": "#b0b0b0",
+       "ascender": 16.435546875,
+       "descender": -3.5859375,
+       "capHeight": 11.97802734375,
+       "xHeight": 8.9482421875
+      },
+      "caption": {
+       "size": 15,
+       "factor": 1.0,
+       "weight": "regular",
+       "serif": false,
+       "color": "#6a6a6a",
+       "ascender": 14.501953125,
+       "descender": -3.1640625,
+       "capHeight": 10.56884765625,
+       "xHeight": 7.8955078125
+      },
+      "table": {
+       "size": 15,
+       "factor": 1.0,
+       "weight": "regular",
+       "serif": false,
+       "color": "#b0b0b0",
+       "ascender": 14.501953125,
+       "descender": -3.1640625,
+       "capHeight": 10.56884765625,
+       "xHeight": 7.8955078125
+      },
+      "pullQuote": {
+       "size": 15,
+       "factor": 1.0,
+       "weight": "regular",
+       "serif": false,
+       "color": "#b0b0b0",
+       "ascender": 14.501953125,
+       "descender": -3.1640625,
+       "capHeight": 10.56884765625,
+       "xHeight": 7.8955078125
+      },
+      "h3": {
+       "size": 17,
+       "factor": 0.685,
+       "weight": "medium",
+       "serif": true,
+       "color": "#b0b0b0",
+       "ascender": 16.435546875,
+       "descender": -3.5859375,
+       "capHeight": 11.97802734375,
+       "xHeight": 8.9482421875
+      },
+      "h4": {
+       "size": 17,
+       "factor": 0.685,
+       "weight": "medium",
+       "serif": true,
+       "color": "#b0b0b0",
+       "ascender": 16.435546875,
+       "descender": -3.5859375,
+       "capHeight": 11.97802734375,
+       "xHeight": 8.9482421875
+      },
+      "mono": {
+       "size": 17,
+       "factor": 1.0,
+       "weight": "regular",
+       "serif": false,
+       "color": "#b0b0b0",
+       "ascender": 15.77978515625,
+       "descender": -4.00927734375,
+       "capHeight": 12.39306640625,
+       "xHeight": 9.296875
+      }
+     },
+     "colors": {
+      "background": "#000000",
+      "text": "#b0b0b0",
+      "secondary": "#6a6a6a",
+      "link": "#5ac8fa",
+      "linkBackground": "#5ac8fa33",
+      "marker": "#313131",
+      "accent": "#b0b0b0",
+      "separator": "#6a6a6a",
+      "border": "#303030",
+      "tableHeader": "#131313",
+      "panel": "#131313",
+      "panelPrimary": "#b0b0b0",
+      "panelAccent": "#50b6f3",
+      "checkboxForeground": "#ffffff",
+      "checklistBorder": "#303030"
+     },
+     "blocks": [
+      {
+       "kind": "text",
+       "type": "kicker",
+       "style": "kicker",
+       "id": "t1",
+       "spans": [
+        {
+         "text": "Kicker"
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "type": "header",
+       "style": "header",
+       "id": "t2",
+       "spans": [
+        {
+         "text": "Header"
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "type": "subheader",
+       "style": "subheader",
+       "id": "t3",
+       "spans": [
+        {
+         "text": "Subheader"
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "type": "heading",
+       "style": "h3",
+       "id": "t4",
+       "spans": [
+        {
+         "text": "Heading three"
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "type": "paragraph",
+       "style": "paragraph",
+       "id": "t5",
+       "spans": [
+        {
+         "text": "Plain, "
+        },
+        {
+         "text": "bold",
+         "bold": true
+        },
+        {
+         "text": ", "
+        },
+        {
+         "text": "italic",
+         "italic": true
+        },
+        {
+         "text": ", "
+        },
+        {
+         "text": "mono",
+         "mono": true
+        },
+        {
+         "text": ", "
+        },
+        {
+         "text": "struck",
+         "strike": true
+        },
+        {
+         "text": ", "
+        },
+        {
+         "text": "a link",
+         "link": "link0"
+        },
+        {
+         "text": " and "
+        },
+        {
+         "text": "marked",
+         "marked": true
+        },
+        {
+         "text": " text that wraps onto a second line."
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "type": "paragraph",
+       "style": "paragraph",
+       "id": "t6",
+       "spans": [
+        {
+         "text": "Second paragraph."
+        }
+       ]
+      },
+      {
+       "kind": "divider",
+       "type": "divider",
+       "id": "d7"
+      },
+      {
+       "kind": "list",
+       "type": "list",
+       "id": "l8",
+       "ordered": false,
+       "items": [
+        {
+         "id": "li9",
+         "spans": [
+          {
+           "text": "First bullet"
+          }
+         ]
+        },
+        {
+         "id": "li10",
+         "spans": [
+          {
+           "text": "Second bullet that is long enough to wrap"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "list",
+       "type": "list",
+       "id": "l11",
+       "ordered": true,
+       "items": [
+        {
+         "id": "li12",
+         "spans": [
+          {
+           "text": "One"
+          }
+         ],
+         "number": "1."
+        },
+        {
+         "id": "li13",
+         "spans": [
+          {
+           "text": "Two"
+          }
+         ],
+         "number": "2."
+        }
+       ]
+      },
+      {
+       "kind": "list",
+       "type": "list",
+       "id": "l14",
+       "ordered": false,
+       "items": [
+        {
+         "id": "li15",
+         "spans": [
+          {
+           "text": "Done"
+          }
+         ],
+         "checked": true
+        },
+        {
+         "id": "li16",
+         "spans": [
+          {
+           "text": "Open"
+          }
+         ],
+         "checked": false
+        }
+       ]
+      },
+      {
+       "kind": "code",
+       "type": "preformatted",
+       "id": "c17",
+       "spans": [
+        {
+         "text": "let x = 1\nprint(x)"
+        }
+       ],
+       "language": "swift"
+      },
+      {
+       "kind": "code",
+       "type": "preformatted",
+       "id": "c18",
+       "spans": [
+        {
+         "text": "plain code"
+        }
+       ],
+       "language": ""
+      },
+      {
+       "kind": "quote",
+       "type": "blockQuote",
+       "id": "q19",
+       "paragraphs": [
+        [
+         {
+          "text": "A quote that says something."
+         }
+        ]
+       ],
+       "caption": [],
+       "rtl": false
+      },
+      {
+       "kind": "pullQuote",
+       "type": "pullQuote",
+       "id": "p20",
+       "spans": [
+        {
+         "text": "Pull quote"
+        }
+       ],
+       "caption": [
+        {
+         "text": "Author"
+        }
+       ]
+      },
+      {
+       "kind": "details",
+       "type": "details",
+       "id": "x21",
+       "spans": [
+        {
+         "text": "Closed details"
+        }
+       ],
+       "blocks": [
+        {
+         "kind": "text",
+         "type": "paragraph",
+         "style": "paragraph",
+         "id": "t22",
+         "spans": [
+          {
+           "text": "Hidden"
+          }
+         ]
+        }
+       ],
+       "expanded": false,
+       "detailsIndex": 0
+      },
+      {
+       "kind": "details",
+       "type": "details",
+       "id": "x23",
+       "spans": [
+        {
+         "text": "Open details"
+        }
+       ],
+       "blocks": [
+        {
+         "kind": "text",
+         "type": "paragraph",
+         "style": "paragraph",
+         "id": "t24",
+         "spans": [
+          {
+           "text": "Shown body"
+          }
+         ]
+        }
+       ],
+       "expanded": true,
+       "detailsIndex": 1
+      },
+      {
+       "kind": "buttons",
+       "type": "buttonRow",
+       "id": "b25",
+       "align": "left",
+       "buttons": [
+        {
+         "id": "bt26",
+         "label": "Open"
+        }
+       ]
+      },
+      {
+       "kind": "text",
+       "type": "footer",
+       "style": "caption",
+       "id": "t27",
+       "spans": [
+        {
+         "text": "Footer"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

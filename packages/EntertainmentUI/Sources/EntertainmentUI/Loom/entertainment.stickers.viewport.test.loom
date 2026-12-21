@@ -1,0 +1,24 @@
+test "tab placement keeps measured offsets including zero and falls back only for a missing header" {
+    handle("resolveTabPlacement", args: [0])
+    expect(tabPlacement == ["kind": "measured", "offset": 0, "animated": true])
+    handle("resolveTabPlacement", args: [-8.25])
+    expect(tabPlacement == ["kind": "measured", "offset": -8.25, "animated": true])
+    handle("resolveTabPlacement", args: [nil])
+    expect(tabPlacement == ["kind": "anchor", "offset": 0])
+}
+
+test "only visible scroll outside catalog application reports choosing activity" {
+    handle("planScrollActivity")
+    expect(scrollActivityMask == 4)
+}
+
+test "chat and story stickers report the input screen, the intro picker its own screen, avatar selection none" {
+    handle("planAnalytics", args: ["common"])
+    expect(analyticsScreen == "chat.input.stickers")
+    handle("planAnalytics", args: ["stories"])
+    expect(analyticsScreen == "chat.input.stickers")
+    handle("planAnalytics", args: ["intro"])
+    expect(analyticsScreen == "app.sticker_picker")
+    handle("planAnalytics", args: ["selectAvatar"])
+    expect(analyticsScreen == nil)
+}

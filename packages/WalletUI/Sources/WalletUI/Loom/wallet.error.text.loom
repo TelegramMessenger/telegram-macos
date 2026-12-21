@@ -1,0 +1,27 @@
+func walletWait(seconds) = seconds < 60 ? l10nPlural("Timer.Seconds", seconds)
+    : seconds < 3600 ? l10nPlural("Timer.Minutes", floor(seconds / 60))
+    : seconds < 86400 ? l10nPlural("Timer.Hours", floor(seconds / 3600))
+    : seconds < 7 * 86400 ? l10nPlural("Timer.Days", floor(seconds / 86400))
+    : seconds < 30 * 86400 ? l10nPlural("Timer.Weeks", floor(seconds / (7 * 86400)))
+    : seconds < 360 * 86400 ? l10nPlural("Timer.Months", floor(seconds / (30 * 86400)))
+    : l10nPlural("Timer.Years", max(1, floor(seconds / (365 * 86400))))
+
+func walletErrorKey(code) {
+    let keys = [
+        "phraseOutdated": "PhraseChanged", "twoStepMissing": "TwoStepRequired", "passwordTooNew": "PasswordTooNew", "sessionTooNew": "SessionTooNew",
+        "backupDisabled": "BackupDisabled", "backupUnavailable": "BackupUnavailable", "keyRotationFailed": "KeyRotationFailed",
+        "proofInvalid": "ProofInvalid", "proofExpired": "ProofExpired", "rotationPending": "RotationPending", "commentTooLong": "CommentTooLong",
+        "encryptionRecipientUnavailable": "EncryptRecipientUnavailable", "encryptionFailed": "EncryptFailed", "decryptionFailed": "DecryptFailed",
+        "keyMismatch": "WalletKeyChanged"
+    ]
+    return keys[code ?? ""]
+}
+
+func walletErrorMessage(failure) {
+    let key = walletErrorKey(failure.code)
+    let path = "Wallet.AuthorizedOperation."
+    return key == nil ? nil : [
+        "title": l10n(path + (key == "EncryptRecipientUnavailable" ? "EncryptFailed" : key) + "Title"),
+        "text": failure.seconds == nil ? l10n(path + key + "Info") : l10n(path + key + "Info", walletWait(failure.seconds))
+    ]
+}

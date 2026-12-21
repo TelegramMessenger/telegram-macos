@@ -1,0 +1,9 @@
+test "a story's music offers Saved Messages, then the profile" {
+    handle("menu", args: [[:]])
+    expect(count(musicMenuItems()) == 2)
+    expect(musicMenuItems()[0].id == "saved" && musicMenuItems()[0].icon == "menu_bookmark")
+    expect(musicMenuItems()[1].id == "profile" && musicMenuItems()[1].icon == "menu_music_add")
+    expectCall("ui.menu", count: 1)
+    handle("picked", args: ["profile"])
+    expectEvent("pick", args: ["profile"], count: 1)
+}

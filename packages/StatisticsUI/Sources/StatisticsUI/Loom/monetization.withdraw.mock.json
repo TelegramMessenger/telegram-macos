@@ -1,0 +1,11 @@
+{
+  "width": 380,
+  "height": 230,
+  "state": {
+    "data": {"ready": true, "openingBalance": 50000, "availableBalance": 50000, "configuredMinimum": 1000, "configuredMaximum": 10000000}
+  },
+  "scenarios": {
+    "empty": {},
+    "filled": {"state": {"amountText": "25000", "filled": true}}
+  }
+}

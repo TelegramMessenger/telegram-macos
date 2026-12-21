@@ -1,0 +1,123 @@
+test "link tooltips disclose decoded destinations except addresses" {
+    expect(destination("https://example.com/a%20b", "https://example.com/a b", false) == "https://example.com/a b")
+    expect(destination("https://example.com", nil, false) == "https://example.com")
+    expect(destination("address", nil, true) == "" && destination(nil, nil, false) == "")
+    expect(shortURL("1234567890123456789012345678901234567890123456789012345678901234567890a") == "1234567890123456789012345678901234567890123456789012345678901234567...")
+    expect(isHiddenLink(["url": "https://example.com", "shown": "here"]) && !isHiddenLink(["url": "https://example.com", "shown": "https://example.com"]))
+    expect(!isHiddenLink(["url": "#part", "shown": "here"]) && !isHiddenLink(["url": "tg://user?id=42", "shown": "Ada"]) && !isHiddenLink(["url": "tel:42", "shown": "call"]))
+}
+
+test "a spoiler reveals once and its dust leaves after the fade" {
+    set(paragraphs: [["id": "p", "kind": "paragraph", "x": 10, "y": 20, "w": 200, "h": 40, "spans": [["text": "Read the guide"]], "lines": [["index": 0, "x": 0, "y": 0, "w": 180, "h": 18, "links": [["id": "p/link.0.0", "x": 40, "w": 60, "url": "https://example.com/a%20b", "decoded": "https://example.com/a b", "shown": "the guide"]]]], "spoilers": [["x": 4, "y": 16, "w": 80, "h": 18]]]])
+    expect(articleDust()[0].x == 14 && articleDust()[0].y == 36 && element("p/spoiler.0").exists)
+    tap("p/spoiler.0")
+    handle("reveal")
+    expect(revealed && !element("p/spoiler.0").exists && element("ink.0").exists)
+    expectEvent("revealText", count: 1)
+    advance(350)
+    expect(!element("ink.0").exists)
+}
+
+test "table scroll clamps at both edges and narrower content releases the offset" {
+    set(tableText: [["cells": [], "title": []]])
+    handle("layoutTables", args: [[["index": 0, "x": 0, "y": 0, "w": 200, "h": 80, "contentWidth": 400, "scrolls": true, "titleHeight": 0, "outer": ["x": 0, "y": 0, "w": 400, "h": 60], "ink": "#000000", "radius": 4, "cells": [], "lines": []]]])
+    expect(element("thumb.0").frame.width == 96)
+    handle("wheel", args: [20, 20, 1, 5])
+    expect(!wheelTaken)
+    handle("wheel", args: [20, 20, 10, 0])
+    expect(wheelTaken && position(tables[0]) == 0)
+    handle("wheel", args: [20, 200, -300, 0])
+    expect(!wheelTaken)
+    handle("wheel", args: [20, 20, -300, 0])
+    expect(position(tables[0]) == 200 && thumbOffset(tables[0], 96) == 96)
+    handle("layoutTables", args: [[mergeRecord(tables[0], ["contentWidth": 200, "scrolls": false])]])
+    expect(!element("track.0").exists && position(tables[0]) == 0)
+}
+
+test "a wide formula keeps its image size inside the article viewport" {
+    set(blocks: [["kind": "formula", "index": 4, "image": "articleFormula:example", "x": 2, "y": 10, "w": 200, "h": 44, "clip": true,
+        "placement": ["x": 3, "y": 2, "w": 300, "h": 40]]])
+    expect(element("block.0").frame.width == 200 && element("formula.4").frame.width == 300)
+    expect(element("formula.4").frame.height == 40)
+}
+
+test "article buttons activate on a click and disabled ones swallow it" {
+    set(articleButtons: [["id": "first", "x": 0, "y": 0, "w": 60, "h": 20, "labelPad": 7, "labelWidth": 27, "labelHeight": 18, "ascent": 13, "enabled": true, "label": "Open", "spans": [["text": "Open"]], "url": "https://example.com"],
+        ["id": "second", "x": 70, "y": 0, "w": 60, "h": 20, "labelPad": 7, "labelWidth": 27, "labelHeight": 18, "ascent": 13, "enabled": false, "label": "Off", "spans": [["text": "Off"]]]])
+    handle("buttonPress", args: ["first", true, true])
+    expect(pressedButton == "first")
+    handle("buttonPress", args: ["first", false, false])
+    expect(pressedButton == "")
+    expectEvent("button", count: 0)
+    handle("buttonPress", args: ["first", true, true])
+    set(pressedButton: "")
+    handle("buttonPress", args: ["first", false, true])
+    expectEvent("button", count: 0)
+    handle("buttonPress", args: ["first", true, true])
+    handle("buttonPress", args: ["first", false, true])
+    expectEvent("button", args: ["first"])
+    expect(element("second").exists)
+}
+
+test "a wide table cuts its spoiler dust at the viewport and moves it with the cells" {
+    set(tableText: [["title": [], "cells": [["index": 0, "x": 0, "y": 0, "w": 400, "h": 40, "paragraphs": [["id": "cell", "kind": "paragraph", "x": 150, "y": 10, "w": 100, "h": 18, "spans": [], "spoilers": [["x": 0, "y": 0, "w": 100, "h": 18]]]]]]]])
+    handle("layoutTables", args: [[["index": 0, "x": 5, "y": 7, "w": 200, "h": 80, "contentWidth": 400, "scrolls": true, "titleHeight": 0, "outer": ["x": 0, "y": 0, "w": 400, "h": 60], "ink": "#000000", "radius": 4, "cells": [], "lines": []]]])
+    expect(articleDust()[0].x == 155 && articleDust()[0].w == 50 && articleDust()[0].y == 17)
+    handle("wheel", args: [20, 20, -100, 0])
+    expect(articleDust()[0].x == 55 && articleDust()[0].w == 100)
+}
+
+test "a link opens on a single click, selects on more, and a section link flashes its target" {
+    set(paragraphs: [["id": "p", "kind": "paragraph", "x": 10, "y": 20, "w": 200, "h": 40, "spans": [["text": "Read the guide"]], "lines": [["index": 0, "x": 0, "y": 0, "w": 180, "h": 18, "links": [["id": "p/link.0.0", "x": 40, "w": 60, "url": "https://example.com/a%20b", "decoded": "https://example.com/a b", "shown": "the guide"]]]]]])
+    handle("selectionChanged", args: [true])
+    tap("p/link.0.0")
+    expectEvent("clearSelection", count: 1)
+    expectEvent("open", args: ["p/link.0.0", true])
+    set(clicks: 2)
+    tap("p/link.0.0")
+    expectEvent("select", count: 1)
+    set(canCopy: false)
+    tap("p/link.0.0")
+    expectEvent("pass", count: 1)
+    set(clicks: 1, highlights: [], anchors: [["name": "part", "rect": ["x": 0, "y": 90, "w": 200, "h": 20]], ["name": "closed", "rect": nil, "text": " Inside "]],
+        paragraphs: [["id": "q", "kind": "paragraph", "x": 10, "y": 20, "w": 200, "h": 40, "spans": [["text": "Jump"]], "lines": [["index": 0, "x": 0, "y": 0, "w": 180, "h": 18,
+            "links": [["id": "jump", "x": 0, "w": 30, "url": "#part", "shown": "Jump"], ["id": "closed", "x": 40, "w": 30, "url": "#closed", "shown": "Jump"], ["id": "tag", "x": 80, "w": 30, "url": "#tag", "shown": "#tag"]]]]]])
+    tap("jump")
+    expect(count(highlights) == 1 && highlights[0].rect.y == 90)
+    tap("closed")
+    expectEvent("anchorTooltip", count: 1)
+    tap("tag")
+    expectEvent("open", args: ["tag", false])
+}
+
+test "inline formula and pill render in the shaped paragraph on the same canvas" {
+    set(buttonPalette: ["inlineFill": "blue", "inlineInk": "white"], paragraphs: [
+        ["id": "p", "kind": "paragraph", "x": 6, "y": 4, "w": 240, "h": 23, "spans": [["text": "An inline attachment"]],
+        "marks": [["x": 1, "y": 2, "w": 27, "h": 12, "color": "yellow"]],
+        "formulas": [["x": 48, "y": 2, "w": 15, "h": 12, "source": "articleFormula:fixture"]],
+        "buttons": [["id": "inline", "inline": true, "x": 68, "y": 0, "w": 60, "h": 18, "labelPad": 7, "labelWidth": 27,
+                     "labelHeight": 18, "ascent": 13, "enabled": true, "label": "Open", "spans": [["text": "Open"]]]]]
+    ])
+    expect(element("p").visible && element("inline").visible)
+    expect(!element("article-fallback-ink").exists)
+    handle("buttonPress", args: ["inline", true, true])
+    handle("buttonPress", args: ["inline", false, true])
+    expectEvent("button", args: ["inline"])
+}
+
+test "thinking text and its emoji use one inset canvas across media rebinds" {
+    set(paragraphs: [["kind": "thinking", "id": "thought", "x": 12, "y": 16, "w": 156.5, "h": 24,
+        "spans": [["text": "Considering the answer"]],
+        "emoji": [["source": "articleEmoji:sample", "x": 70, "y": 4, "w": 17, "h": 17]]]])
+    expect(element("thought/shimmer").visible && element("thought").visible)
+    expect(element("thought/shimmer").frame.width == 164.5)
+    expect(element("thought/shimmer").frame.height == 32)
+    expect(!element("articleEmoji:sample").exists)
+    set(thinkingAttached: true, emojiSession: 3)
+    expect(element("articleEmoji:sample").visible)
+    expect(emojiSession == 3)
+    set(emojiSession: 4)
+    expect(emojiSession == 4 && element("articleEmoji:sample").visible)
+    set(thinkingAttached: false, paragraphs: [])
+    expect(!element("thought/shimmer").exists && !element("articleEmoji:sample").exists)
+}

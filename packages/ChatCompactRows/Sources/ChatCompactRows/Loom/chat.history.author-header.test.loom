@@ -1,0 +1,133 @@
+test "ordinary author-only header" {
+    handle("place", args: [
+        ["left": 15, "right": 210, "authorTop": 10, "author": ["w": 61, "h": 15]],
+        ["bubbleInset": 11, "verificationGap": 4, "trailingTop": 10, "boost": ["w": 14, "h": 14]]
+    ])
+    expect(state("ink").name.x == 15)
+expect(state("ink").name.y == 9)
+expect(state("ink").name.w == 61)
+expect(state("ink").name.h == 15)
+    expect(state("ink").verification == nil && state("ink").status == nil && state("ink").badge == nil)
+}
+
+test "verification uses pre-shaped height and status uses pre-truncation width" {
+    handle("place", args: [
+        ["left": 8.25, "right": 220, "authorTop": 10, "author": ["w": 34, "h": 15],
+         "verification": ["w": 16, "h": 12], "verificationAuthorHeight": 19,
+         "status": ["w": 18, "h": 18], "statusAuthorWidth": 51],
+        ["bubbleInset": 11, "verificationGap": 4, "trailingTop": 10, "boost": ["w": 14, "h": 14]]
+    ])
+    expect(state("ink").name.x == 28.25)
+expect(state("ink").name.y == 9)
+expect(state("ink").name.w == 34)
+expect(state("ink").name.h == 15)
+    expect(state("ink").verification.x == 8.25)
+expect(state("ink").verification.y == 12)
+expect(state("ink").verification.w == 16)
+expect(state("ink").verification.h == 12)
+    expect(state("ink").status.x == 80.25)
+expect(state("ink").status.y == 9)
+expect(state("ink").status.w == 18)
+expect(state("ink").status.h == 18)
+}
+
+test "trailing rank and boost keep standard top with a displaced invoice author" {
+    handle("place", args: [
+        ["left": 10, "right": 190, "authorTop": 19, "author": ["w": 66, "h": 15],
+         "boost": ["w": 10, "h": 11, "lead": 3.5, "hasIcon": true],
+         "badge": ["w": 25, "h": 12], "badgeBackground": true],
+        ["bubbleInset": 11, "verificationGap": 4, "trailingTop": 10, "boost": ["w": 14, "h": 14],
+         "padding": ["left": 3, "right": 5, "top": 2, "bottom": 2]]
+    ])
+    expect(state("ink").name.y == 18)
+    expect(state("ink").boostLabel.x == 169)
+expect(state("ink").boostLabel.y == 9)
+expect(state("ink").boostLabel.w == 10)
+expect(state("ink").boostLabel.h == 11)
+    expect(state("ink").boostIcon.x == 155)
+expect(state("ink").boostIcon.y == 7)
+expect(state("ink").boostIcon.w == 14)
+expect(state("ink").boostIcon.h == 14)
+    expect(state("ink").badge.x == 126.5)
+expect(state("ink").badge.y == 9)
+expect(state("ink").badge.w == 25)
+expect(state("ink").badge.h == 12)
+    expect(state("ink").outline.x == 123.5)
+expect(state("ink").outline.y == 7)
+expect(state("ink").outline.w == 33)
+expect(state("ink").outline.h == 16)
+    expect(state("ink").radius == 8)
+}
+
+test "hidden author and missing boost image still fit their independent adornments" {
+    handle("place", args: [
+        ["left": 10, "right": 190, "authorTop": 10, "author": ["w": 0, "h": 15],
+         "verification": ["w": 16, "h": 18], "verificationAuthorHeight": 15, "status": ["w": 18, "h": 18], "statusAuthorWidth": 0,
+         "boost": ["w": 10, "h": 11, "lead": 3.5, "hasIcon": false], "badge": ["w": 25, "h": 12], "badgeBackground": false],
+        ["bubbleInset": 11, "verificationGap": 4, "trailingTop": 10, "boost": ["w": 14, "h": 14]]
+    ])
+    expect(state("ink").name == nil)
+    expect(state("ink").verification.y == 7)
+    expect(state("ink").status.x == 31)
+    expect(state("ink").boostIcon == nil && state("ink").boostLabel.x == 169)
+    expect(state("ink").badge.x == 126.5 && state("ink").outline == nil && state("ink").radius == nil)
+}
+
+test "media leading offsets the name without moving its bubble-aligned rank" {
+    handle("place", args: [
+        ["left": 24.5, "right": 267.25, "authorTop": 10, "author": ["w": 48.5, "h": 16],
+         "verification": ["w": 14, "h": 11], "verificationAuthorHeight": 16,
+         "status": ["w": 13, "h": 13], "statusAuthorWidth": 48.5,
+         "badge": ["w": 31.5, "h": 11], "badgeBackground": true,
+         "boost": ["w": 8, "h": 13, "lead": 3, "hasIcon": true]],
+        ["bubbleInset": 11, "verificationGap": 4, "trailingTop": 10,
+         "boost": ["w": 14, "h": 14], "padding": ["left": 3, "right": 5, "top": 2, "bottom": 2]]
+    ])
+    expect(state("ink").name.x == 42.5 && state("ink").verification.x == 24.5 && state("ink").verification.y == 11)
+    expect(state("ink").status.x == 92 && state("ink").status.y == 9)
+    expect(state("ink").boostLabel.x == 248.25 && state("ink").boostIcon.x == 234.25 && state("ink").boostIcon.y == 8)
+    expect(state("ink").badge.x == 199.75 && state("ink").outline.x == 196.75 && state("ink").radius == 7.5)
+}
+
+test "forwarded list text places verification, status, boost and rank relative to the author" {
+    handle("placeList", args: [
+        ["author": ["x": 40, "y": 6, "w": 56, "h": 15], "forwardInset": 7,
+         "verification": ["w": 12, "h": 12], "status": ["w": 14, "h": 13],
+         "badge": ["w": 30, "h": 11], "badgeBackground": true,
+         "boost": ["w": 8, "h": 13, "lead": 3, "hasIcon": true]],
+        ["verificationGap": 4, "trailingTop": 6, "badgeGap": 6, "badgeStatusOverlap": 6,
+         "boost": ["w": 14, "h": 14], "padding": ["left": 3, "right": 5, "top": 2, "bottom": 3]]
+    ])
+    expect(state("ink").name.x == 49 && state("ink").verification.x == 33 && state("ink").verification.y == 7)
+    expect(state("ink").status.x == 106 && state("ink").status.y == 6)
+    expect(state("ink").boostIcon.x == 120 && state("ink").boostIcon.y == 6 && state("ink").boostLabel.x == 134)
+    expect(state("ink").badge.x == 144 && state("ink").badge.y == 7)
+    expect(state("ink").outline.x == 141 && state("ink").outline.h == 16 && state("ink").radius == 8)
+}
+
+test "list media keeps its measured name and fixed trailing top when the status is narrower than the overlap" {
+    handle("placeList", args: [
+        ["author": ["x": 27.125, "y": 7.25, "w": 15, "h": 18], "forwardInset": 0,
+         "status": ["w": 1, "h": 5], "badge": ["w": 30, "h": 11], "badgeBackground": false],
+        ["verificationGap": 4, "trailingTop": 6, "badgeGap": 6, "badgeStatusOverlap": 6,
+         "boost": ["w": 14, "h": 14]]
+    ])
+    expect(state("ink").name.x == 27.125 && state("ink").name.y == 7.25)
+    expect(state("ink").status.x == 43.125 && state("ink").status.y == 7.25)
+    expect(state("ink").badge.x == 48.125 && state("ink").badge.y == 7)
+    expect(state("ink").verification == nil && state("ink").boostLabel == nil && state("ink").outline == nil)
+}
+
+test "plain list rank can reset a prior bubbled layout without retaining its trailing boxes" {
+    handle("place", args: [
+        ["left": 12, "right": 250, "authorTop": 10, "author": ["w": 48, "h": 14],
+         "status": ["w": 13, "h": 13], "statusAuthorWidth": 48, "badge": ["w": 29, "h": 10]],
+        ["bubbleInset": 11, "verificationGap": 4, "trailingTop": 10, "boost": ["w": 14, "h": 14]]
+    ])
+    handle("placeList", args: [
+        ["author": ["x": 12, "y": 6, "w": 48, "h": 14], "forwardInset": 0],
+        ["verificationGap": 4, "trailingTop": 6, "badgeGap": 6, "badgeStatusOverlap": 6]
+    ])
+    expect(state("ink").name.x == 12 && state("ink").name.y == 6 && state("ink").name.w == 48)
+    expect(state("ink").status == nil && state("ink").badge == nil && state("ink").outline == nil)
+}

@@ -1,0 +1,223 @@
+meta presentation = "modal"
+meta closeButton = true
+meta titleState = "heading"
+meta width = 380
+meta height = 300
+
+import account
+import "./boost.levels.loom"
+import boosts
+import navigate
+import text
+import ui
+
+state status = ["level": 0, "count": 0, "floor": 0, "next": nil, "boosted": false, "slots": []]
+state premium = false from account.isPremium()
+state peerTitle = ""
+state compactTitle = ""
+state avatar = ""
+state group = false
+state peerId = ""
+state locationPeerId = nil
+state infoOnly = false
+state creator = false
+state onlyFeatures = false
+state target = ["kind": "basic", "amount": 0]
+state boostLink = ""
+state colorLevels = []
+state autoTranslationLevel = nil from account.config("channel_autotranslation_level_min")
+state linkIconLevel = nil from account.config("channel_bg_icon_level_min")
+state profileColorLevel = nil from account.config("channel_profile_color_level_min")
+state profileIconLevel = nil from account.config("channel_profile_bg_icon_level_min")
+state emojiStatusLevel = nil from account.config("channel_emoji_status_level_min")
+state wallpaperLevel = nil from account.config("channel_wallpaper_level_min")
+state customWallpaperLevel = nil from account.config("channel_custom_wallpaper_level_min")
+state noAdsLevel = nil from account.config("channel_restrict_sponsored_level_min")
+state emojiPackLevel = nil from account.config("group_emoji_stickers_level_min")
+state audioTranscriptionLevel = nil from account.config("group_transcribe_level_min")
+state heading = ""
+state applying = false
+
+let adminTitles = [
+    "nameColor": "ChannelBoost.EnableColors", "nameIcon": "ChannelBoost.NameIcon",
+    "profileColor": "ChannelBoost.ProfileColor", "profileIcon": "ChannelBoost.ProfileIcon",
+    "emojiStatus": "ChannelBoost.EmojiStatus", "emojiPack": "ChannelBoost.EmojiPack",
+    "reactions": "ChannelBoost.EnableReactions", "wallpaper": "ChannelBoost.EnableWallpapers",
+    "autotranslation": "ChannelBoost.Autotranslation"
+]
+let boostGradient = ["premiumGradientStart", "premiumAccent", "premiumGradientEnd"]
+
+func admin() = infoOnly && creator
+func samePeer() = locationPeerId == peerId
+func appliedBoostCount() = count(status.slots, slot => slot.peerId == peerId)
+func firstFreeSlot() = find(status.slots, slot => slot.peerId == nil).id
+func hasSlotsOnOtherPeers() = any(status.slots, slot => slot.peerId != nil && slot.peerId != peerId)
+func baseTitle() = group ? "ChannelBoost.Title.Group" : "ChannelBoost.Title.Channel"
+func adminTitle() = adminTitles[target.kind] ?? baseTitle()
+func titleForStatus() =
+    status.next == nil ? l10n("ChannelBoost.MaxLevelReached") :
+    status.boosted ? (samePeer() ? l10n("ChannelBoost.YouBoostedChannel", compactTitle) : l10n("ChannelBoost.YouBoostedOtherChannel")) :
+    admin() ? l10n(adminTitle()) :
+    status.level == 0 ? l10n(baseTitle()) :
+    l10n(group ? "ChannelBoost.HelpUpgradeGroup" : "ChannelBoost.HelpUpgradeChannel")
+
+func remaining() = max(0, status.next - status.count)
+func more() = l10n("ChannelBoost.MoreBoosts_other", remaining())
+func reached() = l10n(group ? "ChannelBoost.BoostedChannelReachedLevel.Group" : "ChannelBoost.BoostedChannelReachedLevel.Channel", str(status.level))
+func featureText() = [
+    "nameColor": "ChannelBoost.EnableColorsText",
+    "nameIcon": "ChannelBoost.EnableNameIconLevelText",
+    "profileColor": "ChannelBoost.EnableProfileColorLevelText",
+    "profileIcon": "ChannelBoost.EnableProfileIconLevelText",
+    "emojiStatus": group ? "ChannelBoost.EnableEmojiStatusLevelText.Group" : "ChannelBoost.EnableEmojiStatusLevelText",
+    "wallpaper": group ? "ChannelBoost.EnableWallpapersText.Group" : "ChannelBoost.EnableWallpapersText",
+    "autotranslation": "ChannelBoost.EnableAutoTranslationText",
+    "noAds": "ChannelBoost.EnableNoAdsLevelText"
+][target.kind]
+func infoText() =
+    target.kind == "reactions" ? l10n(group ? "ChannelBoost.EnableReactionsText.Group" : "ChannelBoost.EnableReactionsText", str(status.level + 1), str(status.level)) :
+    featureText() != nil ? l10n(featureText(), str(target.amount)) :
+    status.level == 0 ? l10n(group ? "ChannelBoost.ZeroLevelText.Group" : "ChannelBoost.ZeroLevelText.Channel", more()) :
+    l10n(group ? "ChannelBoost.IncreaseLimitText.Group" : "ChannelBoost.IncreaseLimitText.Channel", more())
+func overviewText() =
+    status.next == nil ? l10n(group ? "ChannelBoost.MaxLevelReachedText.Group" : "ChannelBoost.MaxLevelReachedText.Channel", str(status.level)) :
+    status.boosted ? (status.level > 0 ? reached() :
+        remaining() == 0 ? l10n("ChannelBoost.EnabledStoriesForChannelText") : l10n("ChannelBoost.EnableStoriesMoreRequired", more())) :
+    infoOnly ? infoText() :
+    remaining() == 0 ? reached() : l10n("ChannelBoost.BoostedChannelMoreRequired.New", more())
+func description() {
+    let unblock = target.kind == "unblockText" || target.kind == "unblockSlowmode"
+    let missing = unblock ? target.amount - appliedBoostCount() : 0
+    return missing > 0 ?
+        l10n(target.kind == "unblockText" ? "ChannelBoost.UnblockText.Group.Full_other" : "ChannelBoost.UnblockSlowmode.Group.Full_other", missing) :
+        overviewText()
+}
+
+func progress() = status.next == nil ? 1 : min(1, max(0, (status.count - status.floor) / max(1, status.next - status.floor)))
+func levels() = (onlyFeatures ? range(1, 11) : range(status.level + 1, 11)) +
+    (!group && boostLevel(noAdsLevel, 50) > 10 && (onlyFeatures || status.level < boostLevel(noAdsLevel, 50)) ? [boostLevel(noAdsLevel, 50)] : [])
+func levelLabelWidth(title) = text.measure(title, ["size": 13, "weight": "medium"])[0]
+func boostDigitWidth() = reduce([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 0, (widest, digit) => max(widest, text.measure(str(digit), ["size": 20, "weight": "bold", "design": "rounded"])[0]))
+func counterBadgeWidth(digits) = count(digits) * boostDigitWidth() + 50
+func perk(kind, title) = ["kind": kind, "title": title]
+func nameColors(level) = level >= 1 ? count(colorLevels, required => required == 1) : 0
+func linkColors(level) = count(colorLevels, required => required <= level)
+func perks(level) {
+    let names = group ? 0 : nameColors(level)
+    let links = group ? 0 : linkColors(level)
+    return filter([
+        !group && level >= boostLevel(autoTranslationLevel, 3) ? perk("autoTranslation", l10n("ChannelBoost.Autotranslation")) : nil,
+        perk("story", l10n("ChannelBoost.Table.StoriesPerDay_other", level)),
+        !group ? perk("reaction", l10n("ChannelBoost.Table.CustomReactions_other", level)) : nil,
+        names > 0 ? perk("nameColor", l10n("ChannelBoost.Table.NameColor_other", names)) : nil,
+        group && level >= boostLevel(audioTranscriptionLevel, 9) ? perk("audioTranscription", l10n("ChannelBoost.Table.AudioTranscription")) : nil,
+        level >= boostLevel(profileColorLevel, 5) ? perk("profileColor", l10n(group ? "ChannelBoost.Table.ProfileColor.Group_other" : "ChannelBoost.Table.ProfileColor_other", 8 * min(level - boostLevel(profileColorLevel, 5) + 1, 2))) : nil,
+        level >= boostLevel(profileIconLevel, 7) ? perk("profileIcon", l10n(group ? "ChannelBoost.Table.ProfileLogo.Group" : "ChannelBoost.Table.ProfileLogo")) : nil,
+        group && level >= boostLevel(emojiPackLevel, 9) ? perk("emojiPack", l10n("ChannelBoost.Table.EmojiPack")) : nil,
+        links > 0 ? perk("linkColor", l10n("ChannelBoost.Table.StyleForHeaders_other", links)) : nil,
+        !group && level >= boostLevel(linkIconLevel, 4) ? perk("linkIcon", l10n("ChannelBoost.Table.HeadersLogo")) : nil,
+        level >= boostLevel(emojiStatusLevel, 8) ? perk("emojiStatus", l10n("ChannelBoost.Table.EmojiStatus")) : nil,
+        level >= boostLevel(wallpaperLevel, 9) ? perk("wallpaper", l10n(group ? "ChannelBoost.Table.Wallpaper.Group_other" : "ChannelBoost.Table.Wallpaper_other", 8)) : nil,
+        level >= boostLevel(customWallpaperLevel, 10) ? perk("customWallpaper", l10n(group ? "ChannelBoost.Table.CustomWallpaper.Group" : "ChannelBoost.Table.CustomWallpaper")) : nil,
+        !group && level >= boostLevel(noAdsLevel, 50) ? perk("noAds", l10n("ChannelBoost.Table.NoAds")) : nil
+    ], entry => entry != nil)
+}
+
+on appear() { heading = titleForStatus() }
+on change(name) { if name == "status" { heading = titleForStatus() } }
+
+on accept() {
+    if !applying {
+        let slot = firstFreeSlot()
+        if status.next == nil {
+            ui.done()
+        } else if slot != nil {
+            applying = true
+            let updated = await boosts.boost(peerId, slot)
+            applying = false
+            if updated != nil {
+                status = [
+                    "level": updated.level ?? status.level,
+                    "count": updated.count ?? status.count,
+                    "floor": updated.floor ?? status.floor,
+                    "next": updated.level != nil ? updated.next : status.next,
+                    "boosted": updated.boosted ?? status.boosted,
+                    "slots": updated.slots ?? status.slots,
+                ]
+                ui.confetti()
+            } else {
+                ui.info(l10n("UnknownError"))
+            }
+        } else if hasSlotsOnOtherPeers() {
+            navigate.boost(peerId, "reassign")
+            ui.done()
+        } else if premium {
+            ui.info(l10n("Boost.GiftToGetMore.Title") + "\n\n" + l10n("Boost.GiftToGetMore.Info", peerTitle))
+        } else {
+            navigate.premium("channelBoost:\(peerId)")
+        }
+    }
+}
+
+component BoostMeter(width, fraction) {
+    let count = str(status.count)
+    let level = l10n("ChannelBoost.Level", str(status.level))
+    let fillWidth = width * fraction
+    BoostLevelBar(width: width, fraction: fraction, count: count, badgeWidth: counterBadgeWidth(count), level: level,
+        next: status.next != nil ? l10n("ChannelBoost.Level", str(status.level + 1)) : nil,
+        levelInside: fillWidth >= 10 + levelLabelWidth(level), nextInside: fillWidth >= width - 10, colors: boostGradient)
+}
+
+component PerkLevel(level) {
+    let title = l10n("ChannelBoost.Table.LevelUnlocks_other", level)
+    BoostLevelDivider(title: title, pillWidth: levelLabelWidth(title) + 24).id("level-\(level)")
+}
+
+FillScreen(bottom: onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
+    if onlyFeatures {
+        StickerHeaderContent(source: "lottie:menu_lighting", size: 60, bottom: 10) {
+            BoostFeaturesIntro()
+        }
+    } else {
+        VStack(spacing: 0) {
+            if !samePeer() {
+                BoostPeerChip(avatar: avatar, peerTitle: peerTitle)
+                SectionGap().frame(height: 20)
+            }
+            BoostMeter(width: 340, fraction: progress())
+            Label(text: description(), role: .text).markdown("medium").textAlign(.center).padding(top: 10).fillWidth()
+        }.pixelCenter("round").padding(h: pageInset, top: 10).fillWidth()
+        if admin() && status.next != nil {
+            SectionGap()
+            Card(trailing: 0) {
+                ZStack(alignment: .trailing) {
+                    Label(text: boostLink, role: .text).selectable().padding(leading: 14, trailing: 59, v: 12).fillWidth()
+                    ImageButton(image: "icon.fastCopyLink", scale: 1.03).padding(trailing: 10)
+                        .accessibility(l10n("VoiceOver.Common.Copy")).id("copy")
+                        .onTap { ui.copy(boostLink, l10n("Share.Link.Copied")) }
+                }.pixelCenter("round")
+            }
+            SectionGap().frame(height: 10)
+            Label(text: l10n("Boost.GetBoosts"), role: .text).accessibility(role: "").markdown("medium").textAlign(.center)
+                .padding(h: 27, top: 6, bottom: 5).fillWidth().id("giveaway").onLink { navigate.giveaway(peerId, nil, group) }
+        } else {
+            BoostAcceptButton(status: status, group: group, boostGradient: boostGradient, applying: applying)
+        }
+    }
+    List(spacing: 0) {
+        for level in levels() key level {
+            VStack(spacing: 0) {
+                PerkLevel(level: level)
+                for entry in perks(level) key entry.kind {
+                    HStack(spacing: 20) {
+                        Picture(name: "icon.boostPerk." + entry.kind)
+                        Label(text: entry.title, role: .textMedium).lineLimit(1)
+                        Spacer()
+                    }.pixelCenter("round").padding(h: pageInset).frame(height: 40).fillWidth().id("perk-\(level)-\(entry.kind)")
+                }
+            }.fillWidth()
+        }
+    }
+}
+
+on boostsOverviewPeerTap() { ui.done(); navigate.chat(peerId) }

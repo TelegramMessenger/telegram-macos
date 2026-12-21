@@ -1,0 +1,3 @@
+component BusinessMessageRow(id) {
+    Row(id: id, height: 70) { content }.pressColor("#00000000")
+}

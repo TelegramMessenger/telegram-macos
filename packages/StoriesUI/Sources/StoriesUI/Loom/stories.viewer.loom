@@ -6,14 +6,27 @@ meta header = false
 meta background = "clear"
 meta modalBackground = "clear"
 meta acceptsFocus = false
+meta autoFocus = false
+meta fullScreen = true
+meta backdrop = "blur"
+meta ready = "stageReady"
+meta readyWithoutTimeout = true
 meta widthState = "width"
 meta analytics = "stories.viewer"
 meta closable = true
 meta structuralAnimation = 0
 
+import "./stories.viewer.clock.loom"
+import account
+import motion
 import ui
-import storyViewer
+import stories
 
+state session = ""
+state stealth = nil from stories.stealthMode()
+
+state premium = nil from account.isPremium()
+state stageReady = false
 state width = 900
 state hoveredZone = ""
 state hoveredNav = ""
@@ -21,25 +34,31 @@ state hoveredChevron = ""
 state hoveredPreview = ""
 state hoveredClose = false
 state closing = false
-state handledDeleteRev = 0
-state pendingDeleteTarget = nil
+state tooltipTimeout = nil
 state activeTooltipRevision = 0
 state tooltips = []
+state storyMenuRows = []
+state avatarMenuRows = nil
+state swipeX = 0
+state swipeY = 0
+state reactionPopRun = 0
+state pageAppearRun = 0
+state cubeKey = 0
+state cubeProgress = 0.0
+state cubeSettled = false
 
 state data = [
     "ready": false,
     "viewportWidth": 900,
     "viewportHeight": 700,
-    "contentX": 270,
-    "contentY": 20,
     "contentWidth": 360,
-    "contentHeight": 700,
-    "storyBottom": 610,
-    "hasNextGroup": false,
-    "hasPrevGroup": false,
+    "storyBottom": nil,
     "hasNextSlice": false,
     "hasPrevSlice": false,
-    "hasOverlay": false,
+    "itemBefore": false,
+    "itemAfter": false,
+    "hasMenu": false,
+    "hasPopover": false,
     "inTransition": false,
     "isNotMainScreen": false,
     "hasModal": false,
@@ -54,20 +73,38 @@ state data = [
     "isTextEmpty": true,
     "isReadingText": false,
     "isRecording": false,
-    "isPaused": false,
     "isOwnStory": false,
+    "pages": [],
+    "hasStory": false,
     "hasInput": false,
-    "isLiveStream": false,
+    "ownGroup": false,
+    "isChannel": false,
     "prevPreview": nil,
     "nextPreview": nil,
     "tooltip": nil,
     "tooltipDismissal": nil,
-    "pendingDelete": nil
-] from storyViewer.state()
+    "cube": nil
+] from stories.viewer(session)
+
+on viewerRequest(operation, ticket) {
+    if operation == "stories.viewerMessage" { stories.viewerMessage(session, ticket) }
+    if operation == "stories.viewerPeer" { stories.viewerPeer(session, ticket) }
+    if operation == "stories.viewerLink" { stories.viewerLink(session, ticket) }
+    if operation == "stories.viewerDelete" { stories.viewerDelete(session, ticket) }
+    if operation == "stories.viewerPin" { stories.viewerPin(session, ticket) }
+    if operation == "stories.viewerReact" { stories.viewerReact(session, ticket) }
+    if operation == "stories.viewerStealth" { stories.viewerStealth(session, ticket) }
+    if operation == "stories.viewerArchive" { stories.viewerArchive(session, ticket) }
+    if operation == "stories.viewerOpenPost" { stories.viewerOpenPost(session, ticket) }
+}
 
 func vw() = data.viewportWidth > 0 ? data.viewportWidth : width
 func vh() = data.viewportHeight > 0 ? data.viewportHeight : 700
 func contentW() = data.contentWidth > 0 ? data.contentWidth : 360
+func storyBottom() = data.storyBottom ?? max(40, (data.viewportHeight ?? 0) - 90)
+func canGoBack() = data.hasPrevGroup ?? (data.hasPrevSlice || data.itemBefore)
+func canGoForward() = data.hasNextGroup ?? (data.hasNextSlice || data.itemAfter)
+
 func halfSize() = max(0, (vw() - contentW()) / 2)
 func halfHeight() = max(200, vh() / 3)
 func navY() = (vh() - halfHeight()) / 2
@@ -78,8 +115,23 @@ func previewW() = 84.375
 func previewH() = 150
 func previewX() = floor((halfSize() - previewW()) / 2)
 func previewY() = floor((halfHeight() - previewH()) / 2)
-func showPreview(preview) = preview != nil && !data.hasOverlay && halfSize() >= 200
+func hasOverlay() = data.hasModal || data.hasMenu || data.hasPopover || data.inTransition
+func showPreview(preview) = preview != nil && !hasOverlay() && halfSize() >= 200
 func closeHighlighted() = hoveredClose || hoveredZone != ""
+func scrollAdvance(current, delta) = current == 0 ? current
+    : current > 0 && current + delta <= 0 ? 1
+    : current < 0 && current + delta >= 0 ? -1
+    : current + delta
+func scrollResistance(delta) = (delta > 0 ? 25 : -25) * (log(abs(delta), 25) ?? 0)
+func swipeNeighbor(back) = back ? data.hasPrevSlice : data.hasNextSlice
+func cubeDuration() = 0.25
+func stagePages() = data.cube == nil ? data.pages : [data.cube.outgoing, data.cube.incoming]
+func stageCube() = data.cube == nil ? nil : [
+    "progress": data.cube.key == cubeKey ? cubeProgress : 0.0,
+    "direction": data.cube.direction,
+    "settle": true,
+    "box": [data.cube.x, data.cube.y, data.cube.w, data.cube.h]
+]
 func formatTransform(name) = name == "formatBold" ? "bold"
     : name == "formatItalic" ? "italic"
     : name == "formatUnderline" ? "underline"
@@ -89,13 +141,96 @@ func formatTransform(name) = name == "formatBold" ? "bold"
     : name == "formatUrl" ? "url"
     : ""
 
+func storyMenuItem(title, id, icon) = ["title": title, "id": id, "icon": icon, "destructive": false]
+
+func storyMenuPin(story) {
+    let title = story.mine
+        ? (story.pinned ? l10n("Story.MyInput.RemoveFromProfile") : l10n("Story.MyInput.SaveToProfile"))
+        : (story.pinned ? l10n("Story.ChannelInput.RemoveFromProfile") : l10n("Story.ChannelInput.SaveToProfile"))
+    return storyMenuItem(title, "pin", story.pinned ? "menu_clear_history" : "menu_save_to_profile")
+}
+
+func storyMenuSave() = storyMenuItem(l10n("Story.MyInput.SaveMedia"), "save", "menu_save_as")
+
+func storyMenuQuality(story) = (premium ?? story.premium ?? false)
+    ? storyMenuItem(story.highQuality ? l10n("Story.Context.LowerQuality") : l10n("Story.Context.IncreaseQuality"),
+        "quality", story.highQuality ? "menu_sd" : "menu_hd")
+    : storyMenuItem(l10n("Story.Context.IncreaseQuality"), "premiumQuality", "menu_hd_lock")
+
+func storyMenuArchive(story) = story.archived
+    ? storyMenuItem(l10n("Story.Controls.Menu.Unarchive"), "unarchive", "menu_unarchive")
+    : storyMenuItem(l10n("Story.Controls.Menu.Archive"), "archive", "menu_archive")
+
+func ownStoryMenu(story) = [storyMenuPin(story)]
+    + (story.hasMedia ? [storyMenuSave()] : [])
+    + (story.share ? [storyMenuItem(l10n("Story.MyInput.Share"), "share", "menu_share")] : [])
+    + (story.copy ? [storyMenuItem(l10n("Story.MyInput.CopyLink"), "copyLink", "menu_copy_link")] : [])
+
+func storyMenuModeration(story) {
+    let canDelete = story.channel && (story.delete || story.ownItem)
+    return (story.channel && story.post ? [storyMenuPin(story)] : [])
+        + (story.live ? [] : [storyMenuItem(l10n("Story.Controls.Menu.StealtMode"), "stealth", "menu_eye_slash"), storyMenuArchive(story)])
+        + (canDelete ? [["separator": true], ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true]]
+            : [storyMenuItem(l10n("Story.Controls.Menu.Report"), "report", "menu_report")])
+}
+
+func otherStoryMenu(story) = (story.copy ? [storyMenuItem(l10n("Story.Controls.Menu.CopyLink"), "copyLink", "menu_copy_link")] : [])
+    + (story.share ? [storyMenuItem(l10n("Story.Controls.Menu.Share"), "share", "menu_share")] : [])
+    + (story.stats ? [storyMenuItem(l10n("Story.Controls.Menu.Statistics"), "statistics", "menu_statistics")] : [])
+    + (story.live ? [] : [storyMenuQuality(story)])
+    + (story.hasMedia && !story.protected && !story.live ? [storyMenuSave()] : [])
+    + (story.service ? [] : storyMenuModeration(story))
+
+on planStoryMenu(story) {
+    storyMenuRows = story.mine ? ownStoryMenu(story) : otherStoryMenu(story)
+}
+
+func avatarMenu(peer) = [["custom": "avatar"], ["id": "profile", "title": peer.title, "icon": "menu_open_profile"]]
+    + (peer.username != nil ? [["id": "username", "title": peer.username, "icon": "menu_atsign"]] : [])
+    + (peer.about != "" ? [["id": "about", "title": peer.about, "icon": "menu_bio", "tail": false, "wrap": 200]] : [])
+    + [["separator": true], ["id": "chat", "title": l10n(peer.isChannel ? "Story.AvatarContext.OpenChannel" : "Story.AvatarContext.SendMessage"), "icon": "menu_read"]]
+
+on planAvatarMenu(peer) {
+    avatarMenuRows = avatarMenu(peer)
+}
+
+on reactionPop() { reactionPopRun += 1 }
+
+on pageAppear() { pageAppearRun += 1 }
+
+on notice(kind) {
+    if kind == "emojiLimit" {
+        ui.toast(l10n("Story.Input.EmojiLimitReached"))
+    } else if kind == "messageNotExist" {
+        ui.toast(l10n("Chat.Open.MessageNotExist"))
+    } else if kind == "liveEmojiLimit" {
+        ui.toast(l10n("Story.LiveStream.Input.EmojiLimitReached"))
+    } else if kind == "liveInputLimit" {
+        ui.toast(l10n("Story.LiveStream.Input.LimitReached"))
+    } else if kind == "linkCopied" {
+        ui.toast(l10n("Share.Link.Copied"))
+    } else if kind == "musicSaved" {
+        ui.toast(l10n("Audio.Playlist.Alert.SavedSuccess"))
+    } else if kind == "musicAddedToProfile" {
+        ui.toast(l10n("Audio.Playlist.Alert.AddedToProfile"))
+    } else if kind == "qualityLowered" {
+        ui.toast(l10n("Story.Context.LowerQuality.Tooltip.Text"), l10n("Story.Context.LowerQuality.Tooltip.Title"))
+    } else if kind == "qualityRaised" {
+        ui.toast(l10n("Story.Context.IncreaseQuality.Tooltip.Text"), l10n("Story.Context.IncreaseQuality.Tooltip.Title"))
+    } else if kind == "error" {
+        ui.info(l10n("UnknownError"))
+    }
+}
+
 on requestClose() {
     if !closing {
         closing = true
-        storyViewer.prepareClose()
+        ui.publish(["prepareClose"])
         ui.done()
     }
 }
+
+on willDisappear() { ui.publish(["prepareClose"]) }
 
 on close() {
     emit("requestClose")
@@ -103,39 +238,39 @@ on close() {
 
 on backdropTap() {
     if data.isInputFocused {
-        storyViewer.resetInput()
+        ui.publish(["resetInput"])
     } else {
         emit("requestClose")
     }
 }
 
 on change(name) {
+    if name == "stealth" && stealth != nil { ui.publish(["stealth", stealth.activeUntil, stealth.cooldownUntil]) }
     if name == "data" {
         emit("updateTooltip")
     }
-    if name == "data" && data.pendingDelete != nil && data.pendingDelete.revision != handledDeleteRev {
-        handledDeleteRev = data.pendingDelete.revision
-        pendingDeleteTarget = data.pendingDelete
-        storyViewer.showDeleteConfirmation("deleteConfirmed", handledDeleteRev)
-    }
 }
 
-func tooltipLayer(tooltip, width, bottom, dismissal) = ["tooltip": tooltip, "width": width, "bottom": bottom, "dismissal": dismissal]
+func tooltipLayer(tooltip, width, bottom, dismissal, maxWidth) = ["tooltip": tooltip, "width": width, "bottom": bottom, "dismissal": dismissal, "maxWidth": maxWidth]
 
 on updateTooltip() {
     let revision = data.tooltip != nil ? data.tooltip.revision : 0
     if revision != activeTooltipRevision {
+        tooltipTimeout.cancel()
         let replacedRevision = activeTooltipRevision
         let dismissal = data.tooltipDismissal
         if replacedRevision != 0 && dismissal != nil && dismissal.revision == replacedRevision {
             tooltips = map(tooltips, layer => layer.tooltip.revision == replacedRevision
-                ? tooltipLayer(layer.tooltip, layer.width, layer.bottom, dismissal) : layer)
+                ? tooltipLayer(layer.tooltip, layer.width, layer.bottom, dismissal, layer.maxWidth) : layer)
         } else if replacedRevision != 0 {
             tooltips = filter(tooltips, layer => layer.tooltip.revision != replacedRevision)
         }
         activeTooltipRevision = revision
         if data.tooltip != nil {
-            tooltips.append(tooltipLayer(data.tooltip, vw(), max(40, data.storyBottom - 10), nil))
+            tooltipTimeout = after(4.5) {
+                if activeTooltipRevision == revision { ui.publish(["closeTooltip", revision]) }
+            }
+            tooltips.append(tooltipLayer(data.tooltip, vw(), max(40, storyBottom() - 10), nil, max(120, contentW() - 20)))
         }
     }
 }
@@ -149,36 +284,64 @@ on tooltipExitStarted(revision) {
 
 on removeTooltip(revision) {
     tooltips = filter(tooltips, layer => layer.tooltip.revision != revision)
-    storyViewer.releaseTooltip(revision)
+    ui.publish(["releaseTooltip", revision])
 }
 
-on deleteConfirmed(revision) {
-    if pendingDeleteTarget != nil && pendingDeleteTarget.revision == revision {
-        let target = pendingDeleteTarget
-        pendingDeleteTarget = nil
-        storyViewer.confirmDelete(target.peerId, target.storyId)
+on confirmStoryDelete(revision) {
+    let confirmed = await ui.confirm(nil, l10n("Story.Confirm.Delete"), l10n("Modal.Delete"))
+    if confirmed { ui.publish(["confirmDelete", revision]) }
+}
+
+on storyDeleted(hasNext, hasPrevious) {
+    if hasNext || hasPrevious {
+        ui.publish([hasNext ? "next" : "previous"])
+    } else {
+        emit("requestClose")
     }
 }
 
 on escape() {
     if data.isRecording {
-        storyViewer.stopRecording()
+        ui.publish(["stopRecording"])
     } else if data.isReadingText {
-        storyViewer.stopReadingText()
+        ui.publish(["stopReadingText"])
     } else if data.isInputFocused {
         if data.hasReactions {
-            storyViewer.closeReactions(false)
+            ui.publish(["closeReactions", false])
         } else {
-            storyViewer.resetInput()
+            ui.publish(["resetInput"])
         }
     } else if data.hasReactions {
-        storyViewer.closeReactions(false)
+        ui.publish(["closeReactions", false])
     } else if data.hasLikePanel {
-        storyViewer.closeLikePanel()
+        ui.publish(["closeLikePanel"])
     } else {
         emit("requestClose")
     }
 }
+
+func stepStory(back, group) {
+    if group ? data.inTransition : !back && data.hasPopover { return }
+    if data.hasReactions {
+        ui.publish(["closeReactions", false])
+    } else if group && data.isInputFocused {
+        ui.publish(["resetInput"])
+    } else if group {
+        ui.publish([back ? "prevGroup" : "nextGroup"])
+    } else if data.ready && !data.hasPopover && !data.isInputFocused && !data.inTransition {
+        if data.hasStory == false || (back ? data.itemBefore : data.itemAfter) {
+            ui.publish([back ? "previous" : "next"])
+        } else if swipeNeighbor(back) {
+            ui.publish([back ? "prevGroup" : "nextGroup"])
+        } else if back {
+            ui.publish(["restart"])
+        } else {
+            emit("requestClose")
+        }
+    }
+}
+
+on advanceStory(back) { stepStory(back, false) }
 
 on key(name) {
     if data.isNotMainScreen {
@@ -186,24 +349,128 @@ on key(name) {
     } else {
         let fmt = formatTransform(name)
         if fmt != "" {
-            storyViewer.formatInput(fmt)
+            ui.publish(["formatInput", fmt])
         } else if name == "left" || name == "right" {
             if data.hasReactions || (data.ready && !data.isInputFocused && !data.inTransition) {
-                if name == "left" {
-                    storyViewer.previous()
-                } else {
-                    storyViewer.next()
-                }
+                stepStory((name == "left") != env.rtl, false)
             } else {
                 ui.pass()
             }
         } else if name == "zoomIn" {
-            storyViewer.zoom("in")
+            ui.publish(["zoom", "in"])
         } else if name == "zoomOut" {
-            storyViewer.zoom("out")
+            ui.publish(["zoom", "out"])
         } else {
             emit("keyControl", name)
         }
+    }
+}
+
+on stageScroll(dx, dy, phase) {
+    let horizontal = env.rtl ? -dx : dx
+    let goingBack = swipeX > 0
+    let value = min(abs(swipeX / 300), 1)
+    if phase == "began" {
+        if !data.inTransition && data.ready {
+            if horizontal == 0 {
+                swipeY = dy
+                if dy != 0 {
+                    ui.publish(["dragStart"])
+                }
+            } else if data.hasReactions {
+                ui.publish(["closeReactions", false])
+            } else if data.isInputFocused {
+                ui.publish(["resetInput"])
+            } else {
+                swipeX = horizontal
+                cubeSettled = false
+                ui.publish(["swipeStart", horizontal > 0])
+            }
+        }
+    } else if phase == "changed" {
+        if swipeX != 0 || swipeY != 0 {
+            let previous = swipeX
+            let advanced = scrollAdvance(swipeX, horizontal)
+            if advanced == 0 {
+                swipeY = scrollAdvance(swipeY, dy)
+            }
+            swipeX = min(max(advanced, -300), 300)
+            let hasNeighbor = swipeNeighbor(swipeX > 0)
+            let delta = hasNeighbor ? swipeX : scrollResistance(swipeX)
+            if swipeX != 0 && data.cube != nil && !cubeSettled {
+                cubeKey = data.cube.key
+                if hasNeighbor && abs(abs(previous) - abs(swipeX)) > 60 {
+                    cubeSettled = true
+                    let animates = cubeProgress != 1.0
+                    cubeProgress = 1.0
+                    after(animates ? cubeDuration() : 0) { ui.publish(["cubeFinished", true, value]) }
+                } else {
+                    cubeProgress = min(abs(delta / 300), 1)
+                }
+            }
+            if swipeY != 0 && data.ready {
+                ui.publish(["dragStage", scrollResistance(swipeY), false])
+            }
+        }
+    } else if phase == "ended" || phase == "cancelled" {
+        if swipeX != 0 || swipeY != 0 {
+            if data.ready {
+                ui.publish(["dragStage", 0, true])
+                if swipeY > 50 {
+                    if !data.isInputFocused {
+                        emit("requestClose")
+                    } else if data.hasReactions {
+                        ui.publish(["closeReactions", false])
+                    } else {
+                        ui.publish(["resetInput"])
+                    }
+                } else if swipeY < -50 {
+                    if data.hasStory {
+                        if data.ownGroup || data.isChannel {
+                            ui.publish(["showViewers"])
+                        } else if data.hasInput {
+                            ui.publish(["focusInput"])
+                        }
+                        ui.publish(["haptic"])
+                    } else if data.hasReactions {
+                        ui.publish(["closeReactions", true])
+                    } else if data.isInputFocused {
+                        ui.publish(["resetInput"])
+                    } else if data.hasInput {
+                        ui.publish(["focusInput"])
+                    } else {
+                        ui.publish(["beep"])
+                    }
+                }
+            }
+            if swipeY != 0 {
+                ui.publish(["dragEnd"])
+            }
+            if swipeX != 0 && data.cube != nil && !cubeSettled {
+                cubeKey = data.cube.key
+                cubeSettled = true
+                let completes = !(value < 0.5 || (!swipeNeighbor(goingBack) && value > 0.5))
+                let target = completes ? 1.0 : 0.0
+                let animates = cubeProgress != target
+                cubeProgress = target
+                after(animates ? cubeDuration() : 0) { ui.publish(["cubeFinished", completes, value]) }
+            }
+            swipeX = 0
+            swipeY = 0
+        }
+    }
+}
+
+on cubeRun(key) {
+    cubeKey = key
+    cubeSettled = true
+    cubeProgress = 1.0
+    after(cubeDuration()) { ui.publish(["cubeFinished", true, 0]) }
+}
+
+on swipeCancelled(back, value) {
+    if !swipeNeighbor(back) && value > 0.5 {
+        emit("requestClose")
     }
 }
 
@@ -211,38 +478,38 @@ on keyControl(name) {
     if name == "up" {
         if data.isOwnStory {
             if !data.hasOverlayModal {
-                storyViewer.showViewers()
+                ui.publish(["showViewers"])
             } else {
                 ui.pass()
             }
         } else {
             if !data.isInputFocused || data.isTextEmpty {
-                storyViewer.nextGroup()
+                stepStory(false, true)
             }
             ui.pass()
         }
     } else if name == "down" {
         if data.isInputFocused || data.isTextEmpty {
-            storyViewer.prevGroup()
+            stepStory(true, true)
         }
         ui.pass()
     } else if name == "delete" {
         if !data.isInputFocused && data.isOwnStory {
-            storyViewer.requestDelete()
+            ui.publish(["requestDelete"])
         } else {
             ui.pass()
         }
     } else if name == "space" {
         if !data.isInputFocused && !data.hasModal {
-            storyViewer.toggleSpacePause(false)
+            ui.publish(["toggleSpacePause", false])
         } else {
             ui.pass()
         }
     } else if name == "spaceUp" {
-        storyViewer.toggleSpacePause(true)
+        ui.publish(["toggleSpacePause", true])
     } else if name == "record" {
         if data.isTextEmpty {
-            storyViewer.startRecordingShortcut()
+            ui.publish(["startRecordingShortcut"])
         } else {
             ui.pass()
         }
@@ -253,7 +520,7 @@ on keyControl(name) {
 
 component BackdropZone(zoneId, x, y, w, h) {
     if w > 0 && h > 0 {
-        Rect().background(.clear).frame(width: w, height: h).margin(leading: x, top: y).id(zoneId)
+        Surface(role: "plain") {}.frame(width: w, height: h).margin(leading: x, top: y).id(zoneId)
             .accessibilityRole("none")
             .onHover { hoveredZone = hovering ? zoneId : (hoveredZone == zoneId ? "" : hoveredZone) }
             .onTap { emit("backdropTap") }
@@ -261,15 +528,17 @@ component BackdropZone(zoneId, x, y, w, h) {
 }
 
 component NavPreview(side, preview) {
-    ZStack {
-        if preview.mediaKey != "" {
-            Image(preview.mediaKey).frame(width: previewW(), height: previewH()).contentMode("fill")
-        }
-        Rect().background("#00000099").frame(width: previewW(), height: previewH())
-        if preview.avatar != "" {
-            Image(preview.avatar).frame(width: 40, height: 40).cornerRadius(20).clip()
-        }
-    }.frame(width: previewW(), height: previewH()).cornerRadius(10).clip()
+    MediaPlate(kind: "none", radius: 10) {
+        ZStack {
+            if preview.mediaKey != "" {
+                Picture(name: preview.mediaKey).frame(width: previewW(), height: previewH()).contentMode("fill")
+            }
+            MediaPlate(kind: "strong") {}.frame(width: previewW(), height: previewH())
+            if preview.avatar != "" {
+                Avatar(image: preview.avatar, size: 40, shape: .circle)
+            }
+        }.frame(width: previewW(), height: previewH())
+    }.frame(width: previewW(), height: previewH()).clip()
         .margin(leading: previewX(), top: previewY())
         .opacity(hoveredPreview == side ? 1 : 0)
         .pressScale(1.03)
@@ -277,11 +546,7 @@ component NavPreview(side, preview) {
         .accessibility(preview.title + ", " + l10n("VoiceOver.Common.Story"))
         .onHover { hoveredPreview = hovering ? side : (hoveredPreview == side ? "" : hoveredPreview) }
         .onTap {
-            if side == "next" {
-                storyViewer.nextGroup()
-            } else {
-                storyViewer.prevGroup()
-            }
+            stepStory(side != "next", true)
         }
 }
 
@@ -293,9 +558,10 @@ component NavButton(side, x, hasGroup, preview) {
     let active = hasGroup && (hoveredNav == side || hoveredChevron == side || hoveredPreview == side)
     if !navHidden() && halfSize() > 0 {
         ZStack(alignment: .topLeading) {
-            Rect().background(.clear).frame(width: halfSize(), height: halfHeight())
-            Image(isNext ? "storyViewer:next" : "storyViewer:prev")
-                .frame(width: 36, height: 36)
+            Surface(role: "plain") {}.frame(width: halfSize(), height: halfHeight())
+            Icon(name: "theme:Icon_StoryChevron:white", size: 36)
+                .scale(x: isNext ? 1 : -1, y: 1)
+                .flipsForRightToLeft()
                 .contentMode("center")
                 .margin(leading: chevronX, top: chevronY)
                 .opacity((hoveredChevron == side || hoveredPreview == side) ? 1 : 0.8)
@@ -312,38 +578,69 @@ component NavButton(side, x, hasGroup, preview) {
             .accessibility(isNext ? l10n("VoiceOver.Common.Next") : l10n("VoiceOver.Common.Previous"))
             .onHover { hoveredNav = hovering ? side : (hoveredNav == side ? "" : hoveredNav) }
             .onTap {
-                if isNext {
-                    storyViewer.next()
-                } else {
-                    storyViewer.previous()
-                }
+                stepStory(!isNext, false)
             }
     }
 }
 
-func tooltipText(tooltip) = tooltip.kind == "reactionSent" ? l10n("Story.Tooltip.ReactionSent")
-    : tooltip.kind == "stickerSent" ? l10n("Story.Tooltip.StickerSent")
-    : tooltip.kind == "gifSent" ? l10n("Story.Tooltip.GifSent")
-    : tooltip.kind == "videoSent" ? l10n("Story.Tooltip.VideoSent")
-    : tooltip.kind == "audioSent" ? l10n("Story.Tooltip.AudioSent")
-    : tooltip.kind == "mediaSent" ? l10n("Story.Tooltip.MediaSent")
-    : tooltip.kind == "photoSent" ? l10n("Story.Tooltip.PhotoSent")
-    : tooltip.kind == "messageSent" ? l10n("Story.Tooltip.MessageSent")
-    : tooltip.kind == "savedToProfileChannel" ? l10n("Story.Tooltip.SavedToProfile.Channel")
-    : tooltip.kind == "savedToProfile" ? l10n("Story.Tooltip.SavedToProfile")
-    : tooltip.kind == "removedFromProfileChannel" ? l10n("Story.Tooltip.RemovedFromProfile.Channel")
-    : tooltip.kind == "removedFromProfile" ? l10n("Story.Tooltip.RemovedFromProfile")
-    : tooltip.kind == "linkCopied" ? l10n("Story.Tooltip.LinkCopied")
-    : tooltip.kind == "noViews" ? l10n("Story.Alert.NoViews")
-    : tooltip.kind == "saveToGalleryPremium" ? l10n("Story.Tooltip.SaveToGallery.Premium")
-    : tooltip.kind == "archive" ? l10n("Story.Tooltip.Archive", tooltip.argument)
-    : tooltip.kind == "unarchive" ? l10n("Story.Tooltip.Unarchive", tooltip.argument)
-    : tooltip.kind == "closeFriends" ? l10n("Story.Tooltip.CloseFriends", tooltip.argument)
-    : tooltip.kind == "contacts" ? l10n("Story.Tooltip.Contacts", tooltip.argument)
-    : tooltip.kind == "selectedContacts" ? l10n("Story.Tooltip.SelectedContacts", tooltip.argument)
-    : tooltip.kind == "stealthModeActive" ? l10n("Story.Tooltip.StealthMode.Active", tooltip.argument)
-    : tooltip.kind == "stealthModeActivate" ? l10n("Story.Tooltip.StealthMode.Activate", "5", "25")
-    : (tooltip.argument ?? "")
+func mediaTooltipKind(media) = media == nil ? "mediaSent"
+    : media.count > 1 ? "reactionSent"
+    : media.sticker ? "stickerSent"
+    : media.video && media.animated ? "gifSent"
+    : media.video ? "videoSent"
+    : media.music ? "audioSent"
+    : media.image ? "photoSent" : "mediaSent"
+
+func tooltipKind(tooltip) = tooltip.kind == "media" ? mediaTooltipKind(tooltip.media)
+    : tooltip.kind == "reaction" ? "reactionSent"
+    : tooltip.kind == "message" ? "messageSent"
+    : tooltip.kind == "pinned" ? (tooltip.channel ? "savedToProfileChannel" : "savedToProfile")
+    : tooltip.kind == "unpinned" ? (tooltip.channel ? "removedFromProfileChannel" : "removedFromProfile")
+    : tooltip.kind == "privacy" ? (tooltip.closeFriends ? "closeFriends" : tooltip.contacts ? "contacts" : "selectedContacts")
+    : tooltip.kind
+
+func tooltipText(tooltip) {
+    let kind = tooltipKind(tooltip)
+    return kind == "reactionSent" ? l10n("Story.Tooltip.ReactionSent")
+        : kind == "stickerSent" ? l10n("Story.Tooltip.StickerSent")
+        : kind == "gifSent" ? l10n("Story.Tooltip.GifSent")
+        : kind == "videoSent" ? l10n("Story.Tooltip.VideoSent")
+        : kind == "audioSent" ? l10n("Story.Tooltip.AudioSent")
+        : kind == "mediaSent" ? l10n("Story.Tooltip.MediaSent")
+        : kind == "photoSent" ? l10n("Story.Tooltip.PhotoSent")
+        : kind == "messageSent" ? l10n("Story.Tooltip.MessageSent")
+        : kind == "savedToProfileChannel" ? l10n("Story.Tooltip.SavedToProfile.Channel")
+        : kind == "savedToProfile" ? l10n("Story.Tooltip.SavedToProfile")
+        : kind == "removedFromProfileChannel" ? l10n("Story.Tooltip.RemovedFromProfile.Channel")
+        : kind == "removedFromProfile" ? l10n("Story.Tooltip.RemovedFromProfile")
+        : kind == "linkCopied" ? l10n("Story.Tooltip.LinkCopied")
+        : kind == "noViews" ? l10n("Story.Alert.NoViews")
+        : kind == "saveToGalleryPremium" ? l10n("Story.Tooltip.SaveToGallery.Premium")
+        : kind == "archive" ? l10n("Story.Tooltip.Archive", tooltip.argument)
+        : kind == "unarchive" ? l10n("Story.Tooltip.Unarchive", tooltip.argument)
+        : kind == "closeFriends" ? l10n("Story.Tooltip.CloseFriends", tooltip.argument)
+        : kind == "contacts" ? l10n("Story.Tooltip.Contacts", tooltip.argument)
+        : kind == "selectedContacts" ? l10n("Story.Tooltip.SelectedContacts", tooltip.argument)
+        : kind == "stealthModeActive" ? l10n("Story.Tooltip.StealthMode.Active", timeLeft(tooltip.seconds ?? 0))
+        : kind == "stealthModeActivate" ? l10n("Story.Tooltip.StealthMode.Activate", "5", "25")
+        : kind == "slowMode" ? l10n("Channel.SlowMode.ToolTip", twoDigits(floor((tooltip.seconds ?? 0) / 60)), twoDigits((tooltip.seconds ?? 0) % 60))
+        : (tooltip.argument ?? "")
+}
+
+func tooltipAnimation(tooltip) = tooltip.kind == "custom" && (tooltip.animation ?? "") != "" ? tooltip.animation
+    : tooltip.kind == "restricted" || tooltip.kind == "slowMode" || tooltip.kind == "noViews" ? "menu_clear_history"
+    : tooltip.kind == "saveToGalleryPremium" ? "menu_save_as"
+    : tooltip.kind == "stealthModeActive" || tooltip.kind == "stealthModeActivate" ? "menu_eye_slash"
+    : tooltip.kind == "privacy" ? (tooltip.closeFriends ? "menu_add_to_favorites" : "menu_create_group")
+    : "menu_success"
+
+func tooltipIcon(tooltip) {
+    let animation = tooltipAnimation(tooltip)
+    return (tooltip.icon ?? "") != "" ? tooltip.icon
+        : "storyViewer:tooltipAnimation:" + str(tooltip.revision) + ":" + animation + (animation != "menu_success" ? ":tint" : "")
+}
+
+func tooltipHasButton(tooltip) = tooltip.kind == "media" || tooltip.kind == "reaction" || tooltip.kind == "message"
 
 component ViewerTooltip(layer) {
     let tooltip = layer.tooltip
@@ -351,36 +648,32 @@ component ViewerTooltip(layer) {
     let leaving = dismissal != nil
     let shrink = leaving && dismissal.shrinks
     let suffix = leaving ? ".leaving." + str(tooltip.revision) : ""
-    let maxW = max(120, tooltip.maxWidth > 0 ? tooltip.maxWidth : contentW() - 20)
+    let maxW = layer.maxWidth ?? max(120, contentW() - 20)
     ZStack(alignment: .bottom) {
         ZStack {
-            ZStack {
+            MediaBlurPlate(radius: 10) {
                 if !leaving {
-                    Rect().frame(width: 0, height: 0, maxWidth: "infinity", maxHeight: "infinity")
-                        .background(.clear).pressOpacity(1).id("tooltipClose")
+                    Surface(role: "plain") {}.frame(width: 0, height: 0, maxWidth: "infinity", maxHeight: "infinity")
+                        .pressOpacity(1).id("tooltipClose")
                         .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                        .onTap { storyViewer.closeTooltip() }
+                        .onTap { ui.publish(["closeTooltip", tooltip.revision]) }
                 }
                 HStack(spacing: 10) {
-                    if tooltip.icon != "" {
-                        Media(tooltip.icon).frame(width: 24, height: 24).accessibilityRole("none").id("tooltipIcon" + suffix)
-                    }
-                    Text(tooltipText(tooltip)).font(size: 13).color(.text).markdown().disabled(leaving).id("tooltipText" + suffix)
+                    Media(tooltipIcon(tooltip)).frame(width: 24, height: 24).accessibilityRole("none").id("tooltipIcon" + suffix)
+                    Label(tooltipText(tooltip)).markdown().disabled(leaving).id("tooltipText" + suffix)
                         .accessibilityRole(leaving ? "none" : "")
-                        .onLink { if !leaving { storyViewer.openTooltipLink(url) } }
-                    if tooltip.hasButton {
+                        .onLink { if !leaving { ui.publish(["openTooltipLink", url]) } }
+                    if tooltipHasButton(tooltip) {
                         Spacer()
                         TextButton(title: l10n("Story.Tooltip.Button.ViewInChat"), size: 13, weight: "medium", color: "accent", padH: 10, padV: 10, scale: 1.03)
                             .id("tooltipButton" + suffix)
                             .disabled(leaving)
                             .accessibilityRole(leaving ? "none" : "button")
-                            .onTap { if !leaving { storyViewer.openTooltipChat(tooltip.entryId) } }
+                            .onTap { if !leaving { ui.publish(["openTooltipChat", tooltip.entryId]) } }
                     }
                 }.padding(leading: 16, trailing: 16, top: 5, bottom: 5)
                     .frame(minHeight: 40, maxWidth: maxW)
             }.frame(maxWidth: maxW)
-                .backdrop(material: "ultraDark")
-                .cornerRadius(10)
                 .clip()
                 .id(leaving ? "tooltip" + suffix : "tooltip." + str(tooltip.revision))
                 .keyframes(opacity: leaving ? [] : [0, 1], duration: 0.2, curve: "easeOut")
@@ -392,18 +685,22 @@ component ViewerTooltip(layer) {
     }.frame(width: layer.width, height: layer.bottom).aboveNatives()
 }
 
-ZStack(alignment: .topLeading) {
+StoryViewerCanvas(width: vw(), height: vh()) {
     BackdropZone(zoneId: "leftTop", x: 0, y: 0, w: halfSize(), h: cornerHeight())
     BackdropZone(zoneId: "leftBottom", x: 0, y: bottomZoneY(), w: halfSize(), h: cornerHeight())
     BackdropZone(zoneId: "rightTop", x: vw() - halfSize(), y: 0, w: halfSize(), h: cornerHeight())
     BackdropZone(zoneId: "rightBottom", x: vw() - halfSize(), y: bottomZoneY(), w: halfSize(), h: cornerHeight())
 
-    Media("storyViewer:stage").frame(width: vw(), height: vh()).id("stage")
+    ZStack(alignment: .topLeading) {
+        for page in slice(stagePages(), 0, 2) key page {
+            Media("storyViewer:page:" + page).frame(width: vw(), height: vh()).backface(false).id("stage." + page)
+        }
+    }.frame(width: vw(), height: vh()).cube(stageCube()).id("stageCube")
 
-    NavButton(side: "prev", x: 0, hasGroup: data.hasPrevGroup, preview: data.prevPreview)
-    NavButton(side: "next", x: halfSize() + contentW(), hasGroup: data.hasNextGroup, preview: data.nextPreview)
+    NavButton(side: "prev", x: 0, hasGroup: canGoBack(), preview: data.prevPreview)
+    NavButton(side: "next", x: halfSize() + contentW(), hasGroup: canGoForward(), preview: data.nextPreview)
 
-    ImageButton(image: closeHighlighted() ? "storyViewer:closeHover" : "storyViewer:close", width: 50, height: 50, scale: 1.03)
+    ImageButton(image: closeHighlighted() ? "theme:Icon_StoryClose:white" : "theme:Icon_StoryClose:white:0.53", width: 50, height: 50, scale: 1.03)
         .margin(leading: vw() - 50)
         .id("close")
         .accessibility(l10n("VoiceOver.Common.Close"))
@@ -413,27 +710,31 @@ ZStack(alignment: .topLeading) {
     if data.hasReactions && data.reactionsWidth > 0 && data.reactionsHeight > 0 {
         Media("storyViewer:reactions")
             .frame(width: data.reactionsWidth, height: data.reactionsHeight)
-            .offset(x: (vw() - data.reactionsWidth) / 2, y: data.storyBottom - data.reactionsHeight + 15)
+            .offset(x: (vw() - data.reactionsWidth) / 2, y: storyBottom() - data.reactionsHeight + 15)
             .id("reactionsOverlay")
             .transition("springGrow@0.1|fade").animation(duration: 0.2, curve: "easeOut")
     }
 
     if data.hasLikePanel {
         ZStack(alignment: .topLeading) {
-            Rect().background(.clear).frame(width: vw(), height: vh())
+            Surface(role: "plain") {}.frame(width: vw(), height: vh())
             if data.likesWidth > 0 && data.likesHeight > 0 {
                 Media("storyViewer:likes")
                     .frame(width: data.likesWidth, height: data.likesHeight)
-                    .offset(x: floor((vw() - data.likesWidth) / 2), y: data.storyBottom - data.likesHeight + 15)
+                    .offset(x: floor((vw() - data.likesWidth) / 2), y: storyBottom() - data.likesHeight + 15)
                     .id("likesPanel")
             }
         }.frame(width: vw(), height: vh()).id("likesOverlay")
             .accessibility(l10n("VoiceOver.Common.Close"), role: "group")
-            .accessibilityAction([l10n("VoiceOver.Common.Close")]) { storyViewer.closeLikePanel() }
-            .onTap { storyViewer.closeLikePanel() }
+            .accessibilityAction([l10n("VoiceOver.Common.Close")]) { ui.publish(["closeLikePanel"]) }
+            .onTap { ui.publish(["closeLikePanel"]) }
     }
+
+    ZStack {}.frame(width: 0, height: 0).keyframes(scale: reactionPopRun > 0 ? [0.1, 1] : [], duration: 0.25, curve: "easeInOut", restart: reactionPopRun).accessibility(role: "none").id("reaction.pop")
+    ZStack {}.frame(width: 0, height: 0).keyframes(scale: pageAppearRun > 0 ? motion.springSamples(0.94, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [], duration: 0.4, restart: pageAppearRun).accessibility(role: "none").id("page.appear")
 
     for layer in slice(tooltips, 0, 257) key layer.tooltip.revision {
         ViewerTooltip(layer: layer)
     }
-}.frame(width: vw(), height: vh()).backdrop(material: "ultraDark").id("viewerRoot")
+}.id("viewerRoot")
+    .onScroll { emit("stageScroll", dx, dy, phase) }

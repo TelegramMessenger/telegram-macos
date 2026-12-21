@@ -1,0 +1,154 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+state measurement = nil
+state chips = []
+state channels = []
+
+func sticker(months, stars) = stars != nil
+    ? stars <= 1000 ? "premium_gift_3" : stars < 2500 ? "premium_gift_6" : "premium_gift_12"
+    : months == 12 ? "premium_gift_12" : months == 6 ? "premium_gift_6" : "premium_gift_3"
+
+func badgeText(stars, quantity) = stars == nil ? "X" + str(quantity) : str(stars)
+func starText(stars) = l10nPlural("Chat.Giveaway.Message.Stars", stars)
+
+func countryText(names) {
+    let size = count(names)
+    let joined = size <= 1 ? first(names) : join(slice(names, 0, size - 1), l10n("Chat.Giveaway.Message.CountriesDelimiter"))
+        + l10n("Chat.Giveaway.Message.CountriesLastDelimiter") + last(names)
+    let result = size == 0 ? "" : l10n("Chat.Giveaway.Message.CountriesFrom", joined)
+    return result == "" ? nil : result
+}
+
+func livePrize(a) = a.stars == nil
+    ? l10nPlural("Chat.Giveaway.Message.Subscriptions", a.quantity) + "\n" + l10nPlural("Chat.Giveaway.Message.Months", a.months)
+    : l10n("Chat.Giveaway.Message.Stars.PrizeText", starText(a.stars), l10nPlural("Chat.Giveaway.Message.StarWinners", a.quantity))
+
+func results(a) = [
+    "sticker": sticker(a.months, a.stars), "badge": badgeText(a.stars, a.quantity), "premium": a.stars == nil,
+    "header": l10nPlural("Chat.Giveaway.Message.WinnersSelectedTitle", a.quantity),
+    "prize": l10nPlural("Chat.Giveaway.Message.WinnersSelectedText", a.quantity),
+    "winner": a.stars == nil ? l10nPlural("Chat.Giveaway.Message.WinnersInfo", a.quantity)
+        : l10nPlural("Chat.Giveaway.Message.WinnersInfo.Star", a.quantity, starText(a.stars)),
+    "with": l10n("Giveaway.with")
+]
+
+func active(a) = [
+    "sticker": sticker(a.months, a.stars), "badge": badgeText(a.stars, a.quantity), "premium": a.stars == nil,
+    "header": l10n("Chat.Giveaway.Message.PrizeTitle"),
+    "prize": livePrize(a),
+    "description": a.description == nil ? nil : "**" + str(a.quantity) + "** " + a.description,
+    "participants": a.newSubscribers ? l10n("Chat.Giveaway.Message.ParticipantsNew") : l10n("Chat.Giveaway.Message.Participants"),
+    "country": countryText(a.countries), "with": l10n("Giveaway.with"),
+    "winner": l10n("Chat.Giveaway.Message.DateTitle")
+]
+
+func giftDescription(a, months) = a.stars != nil
+    ? l10nPlural("ChatGift.Info.GiveawayStars", a.stars, a.channel, a.formattedStars)
+    : a.giveaway ? a.unclaimed ? l10n("ChatGift.Info.Unclaimed", a.channel, months) : l10n("ChatGift.Info.FromGiveAway", a.channel, months)
+    : a.incoming ? l10n("ChatGift.Info.Unclaimed.Gift.You", months) : l10n("ChatGift.Info.Unclaimed.Gift", months)
+
+func gift(a) {
+    let months = max(3, round(a.days / 30))
+    return [
+        "header": a.giveaway ? (a.unclaimed ? l10n("ChatGift.Title.Unclaimed") : l10n("ChatGift.Title.Claimed")) : l10n("ChatGift.Title.Gift"),
+        "description": giftDescription(a, str(months)),
+        "action": a.giveaway ? (a.link ? l10n("Chat.Message.OpenGiftLink") : l10n("Chat.Message.OpenGiftStars")) : l10n("Chat.Message.ViewGiftLink"),
+        "sticker": sticker(months, nil), "blur": !a.giveaway && a.blur
+    ]
+}
+
+on present(a) { plan = a.results ? results(a) : active(a) }
+on presentGift(a) { plan = gift(a) }
+
+func centeredFrame(container, y, width, height) = [round((container - width) / 2), y, width, height]
+
+on measureGift(header, info, title) {
+    let width = max(header[0], info[0])
+    let container = width + 20
+    let headerY = 100
+    let infoY = headerY + header[1] + 10
+    let actionY = infoY + info[1] + 10
+    let actionW = title[0] + 20
+    let actionH = title[1] + 10
+    let action = centeredFrame(container, actionY, actionW, actionH)
+    measurement = [
+        "width": width, "height": actionY + 40,
+        "sticker": centeredFrame(container, 0, 90, 90),
+        "header": centeredFrame(container, headerY, header[0], header[1]),
+        "info": centeredFrame(container, infoY, info[0], info[1]),
+        "action": action,
+        "title": [action[0] + round((actionW - title[0]) / 2), actionY + floor((actionH - title[1]) / 2), title[0], title[1]]
+    ]
+}
+
+func chipOrigin(width, row, scale) = floor(((width - row) / 2) * scale) / scale
+
+func centeredLabel(width, y, size) = centeredFrame(width, y, size[0], size[1])
+
+func channelFrame(chip, y, title) {
+    let top = chip[1] + y
+    return ["chip": [chip[0], top, chip[2], 20], "avatar": [chip[0] + 1, top + 1, 18, 18],
+            "label": [chip[0] + 24, top + round((20 - title[1]) / 2), title[0], title[1]]]
+}
+
+on measure(width, scale, sizes, names) {
+    chips = []
+    channels = []
+    var pending = nil
+    var y = 0
+    for name in names {
+        let chip = 24 + name[0] + 5
+        if pending != nil {
+            let row = pending + 5 + chip
+            if row <= width {
+                let x = chipOrigin(width, row, scale)
+                chips.append([x, y, pending, 20])
+                chips.append([x + pending + 5, y, chip, 20])
+                pending = nil
+            } else {
+                chips.append([chipOrigin(width, pending, scale), y, pending, 20])
+                pending = chip
+            }
+            y += 25
+        } else {
+            pending = chip
+        }
+    }
+    if pending != nil {
+        chips.append([chipOrigin(width, pending, scale), y, pending, 20])
+    }
+    let channelHeight = count(chips) == 0 ? 0 : last(chips)[1] + 20
+    let header = centeredLabel(width, 100, sizes.header)
+    let prizeY = 105 + sizes.header[1]
+    let description = sizes.description == nil ? nil : centeredLabel(width, prizeY, sizes.description)
+    let separator = description == nil ? nil : centeredLabel(width, prizeY + description[3] + 3, sizes.separator)
+    let mid = separator == nil ? 0 : separator[1] + separator[3] / 2
+    let prize = centeredLabel(width, separator == nil ? prizeY : separator[1] + separator[3] + 5, sizes.prize)
+    let next = prize[1] + prize[3] + 10
+    let participants = sizes.participants == nil ? nil : centeredLabel(width, next, sizes.participants)
+    let top = participants == nil ? next : next + participants[3] + 5
+    let bottom = top + channelHeight + 10
+    let country = sizes.country == nil ? nil : centeredLabel(width, bottom, sizes.country)
+    let winner = centeredLabel(width, country == nil ? bottom : bottom + country[3] + 10, sizes.winner)
+    let end = winner[1] + winner[3]
+    let title = sizes.title
+    for chip in chips {
+        channels.append(channelFrame(chip, top, names[count(channels)]))
+    }
+    measurement = [
+        "sticker": centeredFrame(width, 0, 90, 90), "badge": centeredLabel(width, 95 - sizes.badge[1], sizes.badge),
+        "header": header, "description": description, "separator": separator,
+        "left": separator == nil ? nil : [0, mid, separator[0] - 5, sizes.border],
+        "right": separator == nil ? nil : [separator[0] + separator[2] + 5, mid, separator[0] - 10, sizes.border],
+        "prize": prize, "participants": participants, "channels": channels, "country": country, "winner": winner,
+        "action": title == nil ? nil : [0, end + 10, width, 30],
+        "title": title == nil ? nil : centeredLabel(width, end + 10 + floor((30 - title[1]) / 2), title),
+        "height": end + (title == nil ? 0 : 40) - (channelHeight == 0 ? 10 : 0)
+    ]
+    chips = []
+    channels = []
+}
+
+Spacer()

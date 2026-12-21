@@ -1,0 +1,84 @@
+// swift-tools-version:5.9
+
+import PackageDescription
+import Foundation
+
+let deps: [(String, String)] = [
+    ("AppAnalytics", "../AppAnalytics"),
+    ("ApiCredentials", "../ApiCredentials"),
+    ("HiddenChats", "../HiddenChats"),
+    ("ChatHistoryModel", "../ChatHistoryModel"),
+    ("ChatModeTypes", "../ChatModeTypes"),
+    ("FeatureNavigation", "../FeatureNavigation"),
+    ("TelegramMedia", "../TelegramMedia"),
+    ("HostedRows", "../HostedRows"),
+    ("InlineStickerLayer", "../InlineStickerLayer"),
+    ("InputDataUI", "../InputDataUI"),
+    ("LocalAnimations", "../LocalAnimations"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
+    ("LottiePlayer", "../LottiePlayer"),
+    ("MediaRecorder", "../MediaRecorder"),
+    ("SharedCore", "../SharedCore"),
+    ("TelegramContext", "../TelegramContext"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
+    ("TelegramTheme", "../TelegramTheme"),
+    ("TelegramUtils", "../TelegramUtils"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
+]
+
+let package = Package(
+    name: "FeatureScreensUI",
+    platforms: [.macOS(.v10_13)],
+    products: [
+        .library(name: "FeatureScreensUI", targets: ["FeatureScreensUI"]),
+    ],
+    dependencies: [
+        .package(name: "LockdownMode", path: "../LockdownMode"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
+    ] + deps.map { .package(name: $0.0, path: $0.1) },
+    targets: [
+        .target(
+            name: "CrashSignalMarker",
+            path: "Sources/CrashSignalMarker"),
+        .target(
+            name: "FeatureScreensUI",
+            dependencies: [
+                .product(name: "LockdownDialogs", package: "LockdownMode"),
+                "CrashSignalMarker",
+                .product(name: "RichTextEditorCore", package: "RichTextEditor"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
+            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+            path: "Sources/FeatureScreensUI",
+            exclude: ["Loom"],
+            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .target(
+            name: "CrashSignalMarkerTestSupport",
+            dependencies: ["CrashSignalMarker"],
+            path: "Tests/CrashSignalMarkerTestSupport"),
+        .testTarget(
+            name: "FeatureScreensUITests",
+            dependencies: [
+                "FeatureScreensUI",
+                "CrashSignalMarkerTestSupport",
+                .product(name: "AppAnalytics", package: "AppAnalytics"),
+                .product(name: "TelegramMedia", package: "TelegramMedia"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+                .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LocalAnimations", package: "LocalAnimations"),
+                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "MediaRecorder", package: "MediaRecorder"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
+            ],
+            path: "Tests/FeatureScreensUITests"),
+    ]
+)

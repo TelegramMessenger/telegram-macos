@@ -1,0 +1,143 @@
+test "empty" {
+    set(botUsername: "", premium: false, configuredEndings: [])
+    set(usernameCheck: ["username": "bot", "status": "checking", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["kind": "tooShort"], "premium": false, "text": ""])
+    expect(element("username-footer").text == "Usernames must have at least 5 characters.")
+}
+
+test "too long" {
+    set(botUsername: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", premium: false, configuredEndings: [])
+    set(usernameCheck: ["username": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaabot", "status": "valid", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["kind": "tooLong", "limit": 32], "premium": false, "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"])
+    expect(element("username-footer").text == "A username can't be longer than 32 characters.")
+}
+
+test "numeric first" {
+    set(botUsername: "1helper", premium: false, configuredEndings: [])
+    set(usernameCheck: ["username": "1helperbot", "status": "valid", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["kind": "startsWithNumber"], "premium": false, "text": "1helper"])
+    expect(element("username-footer").text == "Usernames can't start with a number.")
+}
+
+test "unsupported" {
+    set(botUsername: "helper-now", premium: false, configuredEndings: [])
+    set(usernameCheck: ["username": "helper-nowbot", "status": "taken", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["kind": "invalid"], "premium": false, "text": "helper-now"])
+    expect(element("username-footer").text == "This username is invalid.")
+}
+
+test "no configured endings" {
+    set(botUsername: "helper", premium: false, configuredEndings: [])
+    set(usernameCheck: ["username": "helperbot", "status": "valid", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": true, "error": false, "issue": ["kind": "hint"], "premium": false, "text": "helper"])
+    expect(element("username-footer").text == "Choose a username for your bot. It must end in 'bot'. Like this, for example: TetrisBot or tetris_bot.")
+}
+
+test "pending" {
+    set(botUsername: "helper", premium: false, configuredEndings: ["ai", "agent", "app", "game"])
+    set(usernameCheck: ["username": "helperbot", "status": "checking", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": false, "issue": ["endings": ["ai", "agent", "app", "game"], "freeEnding": "bot", "kind": "premiumHint"], "premium": false, "text": "helper"])
+    expect(element("username-footer").text == "Must end in 'bot' – or 'ai', 'agent', 'app' or 'game' with [Telegram Premium](premium).")
+}
+
+test "accepted" {
+    set(botUsername: "helper", premium: false, configuredEndings: ["ai", "agent", "app", "game"])
+    set(usernameCheck: ["username": "helperbot", "status": "valid", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": true, "error": false, "issue": ["endings": ["ai", "agent", "app", "game"], "freeEnding": "bot", "kind": "premiumHint"], "premium": false, "text": "helper"])
+    expect(element("username-footer").text == "Must end in 'bot' – or 'ai', 'agent', 'app' or 'game' with [Telegram Premium](premium).")
+}
+
+test "server invalid" {
+    set(botUsername: "helper", premium: false, configuredEndings: [])
+    set(usernameCheck: ["username": "helperbot", "status": "invalid", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["kind": "invalid"], "premium": false, "text": "helper"])
+    expect(element("username-footer").text == "This username is invalid.")
+}
+
+test "taken" {
+    set(botUsername: "helper", premium: false, configuredEndings: [])
+    set(usernameCheck: ["username": "helperbot", "status": "taken", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["kind": "taken"], "premium": false, "text": "helper"])
+    expect(element("username-footer").text == "This username is already taken.")
+}
+
+test "server suffix error" {
+    set(botUsername: "helper", premium: false, configuredEndings: ["ai", "agent", "app", "game"])
+    set(usernameCheck: ["username": "helperbot", "status": "suffixNotAllowed", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["endings": ["ai", "agent", "app", "game"], "freeEnding": "bot", "kind": "premiumHint"], "premium": false, "text": "helper"])
+    expect(element("username-footer").text == "Must end in 'bot' – or 'ai', 'agent', 'app' or 'game' with [Telegram Premium](premium).")
+}
+
+test "premium suffix" {
+    set(botUsername: "helperapp", premium: false, configuredEndings: ["ai", "agent", "app", "game"])
+    set(usernameCheck: ["username": "helperapp", "status": "premiumRequired", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["ending": "app", "kind": "premiumRequired"], "premium": false, "text": "helperapp"])
+    expect(element("username-footer").text == "Usernames ending in 'app' require Telegram Premium. [Subscribe >](premium)")
+}
+
+test "explicit suffix limit" {
+    set(botUsername: "helperapp", premium: true, configuredEndings: ["ai", "agent", "app", "game"])
+    set(usernameCheck: ["username": "helperapp", "status": "suffixLimit", "limit": 3])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["endings": ["ai", "agent", "app", "game"], "kind": "suffixLimit", "limit": 3], "premium": true, "text": "helperapp"])
+    expect(element("username-footer").text == "You can only have 3 usernames ending in 'ai', 'agent', 'app' or 'game' across all your bots.")
+}
+
+test "default suffix limit" {
+    set(botUsername: "helperapp", premium: true, configuredEndings: ["ai", "agent", "app", "game"])
+    set(usernameCheck: ["username": "helperapp", "status": "suffixLimit", "limit": nil])
+    handle("change", args: ["usernameCheck"])
+    expect(state("username") == ["available": false, "error": true, "issue": ["endings": ["ai", "agent", "app", "game"], "kind": "suffixLimit", "limit": 2], "premium": true, "text": "helperapp"])
+    expect(element("username-footer").text == "You can only have 2 usernames ending in 'ai', 'agent', 'app' or 'game' across all your bots.")
+}
+
+test "a failed create gives the button back and shows the username error" {
+    scenario("error")
+    expectCall("peers.createBot", count: 1)
+    expect(state("button").loading == false)
+    expect(state("submitting") == false)
+    expectCall("ui.info", count: 1)
+}
+
+test "a created bot keeps the spinner and closes the form" {
+    scenario("done")
+    expect(state("button").loading == true)
+    expectCall("ui.done", count: 1)
+}
+
+test "Configured endings are normalized and the longest typed ending wins" {
+    expect(botEndings(["AI", "ai", "", "Bot", "app", 2]) == ["ai", "app"])
+    expect(botEndings(nil) == [])
+    expect(botEndings("ai,app") == [])
+    expect(botCandidate("MyChatGPT", true, ["gpt", "chatgpt"]).ending == "chatgpt")
+    expect(botCandidate("DurgerKingApp", true, ["app"]).full == "DurgerKingApp")
+    expect(botCandidate("helperapp", true, []).full == "helperappbot")
+    expect(botSuffix("FooBot", []) == "")
+    expect(botSuffix("bot", []) == "bot")
+    expect(botSuffix("agent", ["agent"]) == "bot")
+    expect(botSuffix("helperbo", []) == "bot")
+}
+
+test "Only locally valid and eligible names are checked" {
+    expect(botLookup("a", false, []) == "")
+    expect(botLookup("ab", false, []) == "abbot")
+    expect(botLookup("1abc", true, []) == "")
+    expect(botLookup("ab_cd", false, []) == "ab_cdbot")
+    expect(botLookup("a-b", true, []) == "")
+    expect(botLookup("helperapp", false, ["app"]) == "")
+    expect(botLookup("helperapp", true, ["app"]) == "helperapp")
+    expect(botLookup("aaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false, []) != "")
+    expect(botLookup("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false, []) == "")
+    expect(botLookup("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaapp", true, ["app"]) != "")
+}

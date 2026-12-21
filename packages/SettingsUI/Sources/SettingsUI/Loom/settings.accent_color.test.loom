@@ -1,0 +1,39 @@
+test "typed and picked colours become components and back" {
+    expect(hexComponents("#12abEF") == [18 / 255, 171 / 255, 239 / 255])
+    expect(swatchColor(hexComponents("#2481CC")) == "#2481CC" && swatchColor(hexComponents("#00ff00")) == "#00FF00")
+}
+
+test "gradient edits keep the neighbours and at least one colour" {
+    expect(replacedColor(["a", "b", "c"], 1, "x") == ["a", "x", "c"])
+    expect(duplicatedColor(["a", "b"], 0) == ["a", "a", "b"] && duplicatedColor(["a", "b"], 1) == ["a", "b", "b"])
+    expect(removedColor(["a", "b", "c"], 2) == ["a", "b"] && removedColor(["a"], 0) == ["a"])
+}
+
+test "the messages segment edits up to four colours and the accent one" {
+    set(colors: [])
+    set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0], [0, 1, 0]]])
+    handle("change", args: ["data"])
+    expect(state("colors") == [[0, 0, 1]] && state("hexText") == "#0000FF")
+    handle("select", args: ["mode", 1])
+    expect(state("selected") == 1 && count(state("colors")) == 2 && state("hexText") == "#FF0000")
+    handle("select", args: ["colors", 1])
+    expect(state("index") == 1 && state("hexText") == "#00FF00")
+    handle("add", args: ["colors"])
+    handle("add", args: ["colors"])
+    handle("add", args: ["colors"])
+    expect(count(state("colors")) == 4 && state("index") == 3)
+    handle("remove", args: ["colors"])
+    expect(count(state("colors")) == 3 && state("index") == 2)
+    handle("hex", args: ["colors", "12ab"])
+    expect(state("hexText") == "#12AB" && count(state("colors")) == 3)
+    handle("hex", args: ["colors", "12abef"])
+    expect(state("hexText") == "#12ABEF" && state("colors")[2] == [18 / 255, 171 / 255, 239 / 255])
+    handle("select", args: ["mode", 0])
+    expect(state("colors") == [[0, 0, 1]] && state("index") == 0)
+}
+
+test "the messages segment needs bubbles and transparent drawing" {
+    set(data: ["ready": true, "bubbled": false, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
+    handle("select", args: ["mode", 1])
+    expect(state("selected") == 0)
+}

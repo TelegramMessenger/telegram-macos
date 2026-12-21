@@ -7,41 +7,10 @@
 //
 
 import Cocoa
-import Foundation
-import QuartzCore
 import CoreText
 import SwiftUI
 
-func isIos6Supported() -> Bool {
-    if !MTDisplay.initialized {
-#if os(iOS) || os(visionOS)
-        let reqSysVer = "6.0"
-        let currSysVer = UIDevice.current.systemVersion
-        if currSysVer.compare(reqSysVer, options: .numeric) != .orderedAscending {
-            MTDisplay.supported = true
-        }
-#else
-        MTDisplay.supported = true
-#endif
-        MTDisplay.initialized = true
-    }
-    return MTDisplay.supported
-}
-
-// The Downshift protocol allows an MTDisplay to be shifted down by a given amount.
-protocol DownShift {
-    var shiftDown:CGFloat { set get }
-}
-
-// MARK: - MTDisplay
-
-/// The base class for rendering a math equation.
 public class MTDisplay:NSObject {
-    
-    // needed for isIos6Supported() func above
-    static var initialized = false
-    static var supported = false
-    
     /// Draws itself in the given graphics context.
     public func draw(_ context:CGContext) {
         if self.localBackgroundColor != nil {
@@ -58,31 +27,6 @@ public class MTDisplay:NSObject {
         CGRectMake(self.position.x, self.position.y - self.descent, self.width, self.ascent + self.descent)
     }
     
-    /// For debugging. Shows the object in quick look in Xcode.
-#if os(iOS) || os(visionOS)
-    func debugQuickLookObject() -> Any {
-        let size = CGSizeMake(self.width, self.ascent + self.descent);
-        UIGraphicsBeginImageContext(size);
-        
-        // get a reference to that context we created
-        let context = UIGraphicsGetCurrentContext()!
-        // translate/flip the graphics context (for transforming from CG* coords to UI* coords
-        context.translateBy(x: 0, y: size.height);
-        context.scaleBy(x: 1.0, y: -1.0);
-        // move the position to (0,0)
-        context.translateBy(x: -self.position.x, y: -self.position.y);
-        
-        // Move the line up by self.descent
-        context.translateBy(x: 0, y: self.descent);
-        // Draw self on context
-        self.draw(context)
-        
-        // generate a new UIImage from the graphics context we drew onto
-        let img = UIGraphicsGetImageFromCurrentImageContext()
-        return img as Any
-    }
-#endif
-    
     /// The distance from the axis to the top of the display
     public var ascent:CGFloat = 0
     /// The distance from the axis to the bottom of the display
@@ -93,9 +37,6 @@ public class MTDisplay:NSObject {
     var position = CGPoint.zero
     /// The range of characters supported by this item
     public var range:NSRange=NSMakeRange(0, 0)
-    /// Whether the display has a subscript/superscript following it.
-    public var hasScript:Bool = false
-    /// The text color for this display
     var textColor: MTColor?
     /// The local color, if the color was mutated local with the color command
     var localTextColor: MTColor?
@@ -104,36 +45,26 @@ public class MTDisplay:NSObject {
     
 }
 
-/// Special class to be inherited from that implements the DownShift protocol
-class MTDisplayDS : MTDisplay, DownShift {
+class MTDisplayDS : MTDisplay {
     
     var shiftDown: CGFloat = 0
     
 }
 
-// MARK: - MTCTLineDisplay
+class MTCTLineDisplay : MTDisplay {
+    
+    var line:CTLine!
+    private(set) var text: String = ""
+    private var coreFont: CTFont?
 
-/// A rendering of a single CTLine as an MTDisplay
-public class MTCTLineDisplay : MTDisplay {
+    fileprivate(set) var atoms = [MTMathAtom]()
     
-    /// The CTLine being displayed
-    public var line:CTLine!
-    /// The attributed string used to generate the CTLineRef. Note setting this does not reset the dimensions of
-    /// the display. So set only when
-    var attributedString:NSAttributedString? {
-        didSet {
-            line = CTLineCreateWithAttributedString(attributedString!)
-        }
-    }
-    
-    /// An array of MTMathAtoms that this CTLine displays. Used for indexing back into the MTMathList
-    public fileprivate(set) var atoms = [MTMathAtom]()
-    
-    init(withString attrString:NSAttributedString?, position:CGPoint, range:NSRange, font:MTFont?, atoms:[MTMathAtom]) {
+    init(text: String, position:CGPoint, range:NSRange, font:MTFont?, atoms:[MTMathAtom]) {
         super.init()
         self.position = position
-        self.attributedString = attrString
-        self.line = CTLineCreateWithAttributedString(attrString!)
+        self.text = text
+        self.coreFont = font?.ctFont
+        self.line = MTTextLine.make(text, font: coreFont)
         self.range = range
         self.atoms = atoms
         // We can't use typographic bounds here as the ascent and descent returned are for the font and not for the line.
@@ -144,76 +75,22 @@ public class MTCTLineDisplay : MTDisplay {
         // Some glyphs (especially italic/oblique accented characters) extend beyond their advance width.
         // Using max() ensures we account for overhang while maintaining proper spacing for normal glyphs.
         let typographicWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-        if isIos6Supported() {
-            let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-            self.ascent = max(0, CGRectGetMaxY(bounds) - 0);
-            self.descent = max(0, 0 - CGRectGetMinY(bounds));
-            // Use the maximum of visual and typographic width to handle both:
-            // 1. Overhanging glyphs (visual > typographic) - prevents clipping
-            // 2. Normal glyphs (typographic >= visual) - maintains correct spacing
-            let visualWidth = CGRectGetMaxX(bounds)
-            self.width = max(typographicWidth, visualWidth);
-        } else {
-            // Our own implementation of the ios6 function to get glyph path bounds.
-            self.computeDimensions(font, typographicWidth: typographicWidth)
-        }
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        self.ascent = max(0, CGRectGetMaxY(bounds) - 0)
+        self.descent = max(0, 0 - CGRectGetMinY(bounds))
+        let visualWidth = CGRectGetMaxX(bounds)
+        self.width = max(typographicWidth, visualWidth)
     }
     
     override var textColor: MTColor? {
         set {
             super.textColor = newValue
-            let attrStr = attributedString!.mutableCopy() as! NSMutableAttributedString
-            let foregroundColor = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
-            attrStr.addAttribute(foregroundColor, value:self.textColor!.cgColor, range:NSMakeRange(0, attrStr.length))
-            self.attributedString = attrStr
+            line = MTTextLine.make(text, font: coreFont, ink: self.textColor?.cgColor)
         }
         get { super.textColor }
     }
-
-    func computeDimensions(_ font:MTFont?, typographicWidth: CGFloat) {
-        let runs = CTLineGetGlyphRuns(line) as NSArray
-        var maxVisualWidth: CGFloat = 0
-        var currentX: CGFloat = 0
-
-        for obj in runs {
-            let run = obj as! CTRun?
-            let numGlyphs = CTRunGetGlyphCount(run!)
-            var glyphs = [CGGlyph]()
-            glyphs.reserveCapacity(numGlyphs)
-            CTRunGetGlyphs(run!, CFRangeMake(0, numGlyphs), &glyphs);
-            let bounds = CTFontGetBoundingRectsForGlyphs(font!.ctFont, .horizontal, glyphs, nil, numGlyphs);
-            let ascent = max(0, CGRectGetMaxY(bounds) - 0);
-            // Descent is how much the line goes below the origin. However if the line is all above the origin, then descent can't be negative.
-            let descent = max(0, 0 - CGRectGetMinY(bounds));
-            if (ascent > self.ascent) {
-                self.ascent = ascent;
-            }
-            if (descent > self.descent) {
-                self.descent = descent;
-            }
-
-            // Calculate visual width using glyph extent
-            // Get the rightmost edge of this run's glyphs
-            let runVisualWidth = CGRectGetMaxX(bounds)
-            let runRightEdge = currentX + runVisualWidth
-
-            // Get advances to know where next run starts
-            var advances = [CGSize](repeating: CGSize.zero, count: numGlyphs)
-            CTRunGetAdvances(run!, CFRangeMake(0, numGlyphs), &advances)
-            for advance in advances {
-                currentX += advance.width
-            }
-
-            if (runRightEdge > maxVisualWidth) {
-                maxVisualWidth = runRightEdge
-            }
-        }
-
-        // Use maximum of typographic and visual width
-        self.width = max(typographicWidth, maxVisualWidth)
-    }
     
-    override public func draw(_ context: CGContext) {
+    override func draw(_ context: CGContext) {
         super.draw(context)
         context.saveGState()
         
@@ -231,33 +108,12 @@ public class MTCTLineDisplay : MTDisplay {
 /// It can render itself using the draw method.
 public class MTMathListDisplay : MTDisplay {
 
-    /**
-          The type of position for a line, i.e. subscript/superscript or regular.
-     */
-    public enum LinePosition : Int {
-        /// Regular
-        case regular
-        /// Positioned at a subscript
-        case ssubscript
-        /// Positioned at a superscript
-        case superscript
-    }
-    
-    /// Where the line is positioned
-    public var type:LinePosition = .regular
-    /// An array of MTDisplays which are positioned relative to the position of the
-    /// the current display.
     public fileprivate(set) var subDisplays = [MTDisplay]()
-    /// If a subscript or superscript this denotes the location in the parent MTList. For a
-    /// regular list this is NSNotFound
-    public var index: Int = 0
     
     init(withDisplays displays:[MTDisplay], range:NSRange) {
         super.init()
         self.subDisplays = displays
         self.position = CGPoint.zero
-        self.type = .regular 
-        self.index = NSNotFound
         self.range = range
         self.recomputeDimensions()
     }
@@ -321,16 +177,10 @@ public class MTMathListDisplay : MTDisplay {
 // MARK: - MTFractionDisplay
 
 /// Rendering of an MTFraction as an MTDisplay
-public class MTFractionDisplay : MTDisplay {
+class MTFractionDisplay : MTDisplay {
     
-    /** A display representing the numerator of the fraction. Its position is relative
-     to the parent and is not treated as a sub-display.
-     */
-    public fileprivate(set) var numerator:MTMathListDisplay?
-    /** A display representing the denominator of the fraction. Its position is relative
-     to the parent is not treated as a sub-display.
-     */
-    public fileprivate(set) var denominator:MTMathListDisplay?
+    fileprivate(set) var numerator:MTMathListDisplay?
+    fileprivate(set) var denominator:MTMathListDisplay?
     
     var numeratorUp:CGFloat=0 { didSet { self.updateNumeratorPosition() } }
     var denominatorDown:CGFloat=0 { didSet { self.updateDenominatorPosition() } }
@@ -357,17 +207,17 @@ public class MTFractionDisplay : MTDisplay {
         }
     }
 
-    override public var ascent:CGFloat {
+    override var ascent:CGFloat {
         set { super.ascent = newValue }
         get { (numerator?.ascent ?? 0) + self.numeratorUp }
     }
 
-    override public var descent:CGFloat {
+    override var descent:CGFloat {
         set { super.descent = newValue }
         get { (denominator?.descent ?? 0) + self.denominatorDown }
     }
 
-    override public var width:CGFloat {
+    override var width:CGFloat {
         set { super.width = newValue }
         get { max(numerator?.width ?? 0, denominator?.width ?? 0) }
     }
@@ -400,7 +250,7 @@ public class MTFractionDisplay : MTDisplay {
         get { super.textColor }
     }
 
-    override public func draw(_ context:CGContext) {
+    override func draw(_ context:CGContext) {
         super.draw(context)
         numerator?.draw(context)
         denominator?.draw(context)
@@ -429,14 +279,8 @@ public class MTFractionDisplay : MTDisplay {
 /// Rendering of an MTRadical as an MTDisplay
 class MTRadicalDisplay : MTDisplay {
     
-    /** A display representing the radicand of the radical. Its position is relative
-     to the parent is not treated as a sub-display.
-     */
-    public fileprivate(set) var radicand:MTMathListDisplay?
-    /** A display representing the degree of the radical. Its position is relative
-     to the parent is not treated as a sub-display.
-     */
-    public fileprivate(set) var degree:MTMathListDisplay?
+    fileprivate(set) var radicand:MTMathListDisplay?
+    fileprivate(set) var degree:MTMathListDisplay?
     
     override var position: CGPoint {
         set {
@@ -506,7 +350,7 @@ class MTRadicalDisplay : MTDisplay {
         self.radicand!.position = CGPointMake(self.position.x + _radicalShift + _radicalGlyph!.width, self.position.y);
     }
 
-    override public func draw(_ context: CGContext) {
+    override func draw(_ context: CGContext) {
         super.draw(context)
         
         // draw the radicand & degree at its position
@@ -561,7 +405,7 @@ class MTGlyphDisplay : MTDisplayDS {
         self.range = range
     }
 
-    override public func draw(_ context: CGContext) {
+    override func draw(_ context: CGContext) {
         super.draw(context)
         context.saveGState()
 
@@ -617,7 +461,7 @@ class MTGlyphConstructionDisplay:MTDisplayDS {
         self.position = CGPoint.zero
     }
     
-    override public func draw(_ context: CGContext) {
+    override func draw(_ context: CGContext) {
         super.draw(context)
         context.saveGState()
         
@@ -879,4 +723,13 @@ class MTAccentDisplay : MTDisplay {
         context.restoreGState();
     }
     
+}
+
+enum MTTextLine {
+    static func make(_ text: String, font: CTFont?, ink: CGColor? = nil) -> CTLine {
+        var attributes: [CFString: Any] = [:]
+        if let font { attributes[kCTFontAttributeName] = font }
+        if let ink { attributes[kCTForegroundColorAttributeName] = ink }
+        return CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, text as CFString, attributes as CFDictionary))
+    }
 }

@@ -14,7 +14,7 @@ final class SplitTestPane: LoomSplitPane {
         view = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 300))
     }
 
-    var splitPaneView: NSView { view }
+    var splitPaneSlot: LoomSplitSlot { LoomSplitSlot(view) }
     var splitPaneInsets: NSEdgeInsets { insets }
     func splitPaneSetSlot(leading: CGFloat, trailing: CGFloat) { slot = (leading, trailing) }
     func splitPaneWillAppear(_ animated: Bool) { events.append("willAppear") }

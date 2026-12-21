@@ -1,5 +1,3 @@
-import Foundation
-import ChatPermissions
 import TelegramCore
 import Postbox
 import TelegramTheme
@@ -9,10 +7,7 @@ extension Message {
     public func newReactions(with reaction: UpdateMessageReaction, isTags: Bool) -> [UpdateMessageReaction] {
         var updated:[UpdateMessageReaction] = []
         if let reactions = self.effectiveReactions(isTags: isTags) {
-            
-            let sorted = reactions.sorted(by: <)
-            
-            updated = sorted.compactMap { value in
+            updated = ChatReactionsLayout.ordered(reactions).compactMap { value in
                 if value.isSelected {
                     switch value.value {
                     case let .builtin(emoji):

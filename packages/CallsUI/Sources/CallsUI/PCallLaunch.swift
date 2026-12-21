@@ -1,235 +1,94 @@
-import Cocoa
 import SwiftSignalKit
 import TelegramCore
-import InAppSettings
 import Postbox
-import TGUIKit
-import CoreGraphics
+import LoomCore
+import LoomAppKit
 import TelegramVoip
 import TelegramCallsCore
-import BasicAlerts
-import SystemPermissions
 import TelegramUtils
-import Localization
 import TelegramContext
 import AppAnalytics
 
-public enum PCallResult {
-    case success(PCallSession)
-    case fail
-    case samePeer(PCallSession)
+public enum PCallResult { case success(PCallSession), fail, samePeer(PCallSession) }
+
+public func phoneCall(context: any AccountContextProtocol, peerId: PeerId, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
+    phoneCall(account: context.account, sharedContext: context.sharedContext, window: context.window, peerId: peerId, ignoreSame: ignoreSame, isVideo: isVideo)
 }
 
-public func phoneCall(context: any AccountContextProtocol, peerId:PeerId, ignoreSame:Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
-    return phoneCall(account: context.account, sharedContext: context.sharedContext, window: context.window, peerId: peerId, ignoreSame: ignoreSame, isVideo: isVideo)
-}
-
-public func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: Window?, peerId:PeerId, ignoreSame:Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
-    
+func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: Window?, peerId: PeerId, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
     let alertWindow = window ?? CallsCoreHooks.shared.activeWindow()
-    
-    let signal: Signal<(Bool, Bool?), NoError>
-    if isVideo {
-        signal = combineLatest(queue: .mainQueue(), requestMicrophonePermission(), requestCameraPermission() |> map(Optional.init))
-    } else {
-        signal = combineLatest(queue: .mainQueue(), requestMicrophonePermission(), .single(nil))
+    let permissions: Signal<(Bool, Bool?), NoError> = combineLatest(queue: .mainQueue(), requestMicrophonePermission(), isVideo ? (requestCameraPermission() |> map(Optional.init)) : .single(nil))
+    let isVideoPossible = account.postbox.transaction { transaction -> Bool in
+        let appConfig = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
+        return (VideoCallsConfiguration(appConfiguration: appConfig).videoCallsSupport == .full || isVideo) && ((transaction.getPeerCachedData(peerId: peerId) as? CachedUserData)?.videoCallsAvailable ?? true)
     }
-    
-    
-    var isVideoPossible = account.postbox.transaction { transaction -> VideoCallsConfiguration in
-        let appConfiguration: AppConfiguration = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
-        return VideoCallsConfiguration(appConfiguration: appConfiguration)
-    }
-    |> map { callsConfiguration -> Bool in
-        let isVideoPossible: Bool
-        switch callsConfiguration.videoCallsSupport {
-        case .disabled:
-            isVideoPossible = isVideo
-        case .full:
-            isVideoPossible = true
-        case .onlyVideo:
-            isVideoPossible = isVideo
+    return combineLatest(queue: .mainQueue(), permissions, isVideoPossible, sharedContext.activeAccounts |> take(1)) |> mapToSignal { permissions, isVideoPossible, activeAccounts -> Signal<PCallResult, NoError> in
+        if activeAccounts.accounts.contains(where: { $0.1.peerId == peerId }) {
+            if let alertWindow { CallNotices.show("sameDevice", for: alertWindow) }
+            return .complete()
         }
-        return isVideoPossible
-    }
-    
-    isVideoPossible = combineLatest(isVideoPossible, account.postbox.transaction {
-        ($0.getPeerCachedData(peerId: peerId) as? CachedUserData)?.videoCallsAvailable ?? true
-    }) |> map {
-        $0.0 && $0.1
-    }
-    
-    let accounts = sharedContext.activeAccounts |> take(1)
-    
-    
-    return combineLatest(queue: .mainQueue(), signal, isVideoPossible, accounts) |> mapToSignal { values -> Signal<PCallResult, NoError> in
-        
-        let (microAccess, _) = values.0
-        let isVideoPossible = values.1
-        let activeAccounts = values.2
-        
-        for activeAccount in activeAccounts.accounts {
-            if activeAccount.1.peerId == peerId {
-                if let alertWindow {
-                    alert(for: alertWindow, info: L.call.sameDeviceError)
-                }
-                return .complete()
-            }
+        guard permissions.0 else {
+            if let alertWindow { CallNotices.show("microphoneDenied", for: alertWindow, onResult: { if $0 == .string("settings") { openSystemSettings(.microphone) } }) }
+            return .complete()
         }
-        if microAccess {
-            return getPrivateCallSessionData(account, accountManager: sharedContext.accountManager, peerId: peerId)
+        return getPrivateCallSessionData(account, accountManager: sharedContext.accountManager, peerId: peerId)
             |> deliverOnMainQueue
             |> mapToSignal { data -> Signal<PCallResult, NoError> in
                 let hooks = PhoneCallUIHooks.shared
-                let currentCall = hooks.getCrossAccountCallSession(sharedContext)
-                let currentGroupCall = hooks.getCrossAccountGroupCall(sharedContext)
+                let (currentCall, currentGroupCall) = (hooks.getCrossAccountCallSession(sharedContext), hooks.getCrossAccountGroupCall(sharedContext))
                 let isRecall = ignoreSame && currentGroupCall == nil && currentCall?.peerId == peerId && currentCall?.account.id == account.id
-                let canClaimCallSlot = {
-                    return !sharedContext.hasActiveCall || (isRecall
-                        && hooks.getCrossAccountCallSession(sharedContext) === currentCall
-                        && hooks.getCrossAccountGroupCall(sharedContext) == nil)
-                }
-
+                let canClaimCallSlot = { !sharedContext.hasActiveCall || (isRecall && hooks.getCrossAccountCallSession(sharedContext) === currentCall && hooks.getCrossAccountGroupCall(sharedContext) == nil) }
                 return makeNewCallConfirmation(sharedContext: sharedContext, account: account, window: alertWindow, newPeerId: peerId, newCallType: .call, ignoreSame: isRecall)
-                |> filter { $0 }
-                |> mapToSignal { _ -> Signal<Bool, NoError> in
-                    if canClaimCallSlot() {
-                        return .single(true)
+                    |> filter { $0 }
+                    |> mapToSignal { _ -> Signal<Bool, NoError> in
+                        if canClaimCallSlot() { return .single(true) }
+                        guard hooks.getCrossAccountCallSession(sharedContext) === currentCall, hooks.getCrossAccountGroupCall(sharedContext) === currentGroupCall else { return .complete() }
+                        return sharedContext.endCurrentCall()
                     }
-                    guard hooks.getCrossAccountCallSession(sharedContext) === currentCall,
-                          hooks.getCrossAccountGroupCall(sharedContext) === currentGroupCall else {
-                        return .complete()
+                    |> filter { $0 } |> take(1) |> deliverOnMainQueue
+                    |> mapToSignal { _ -> Signal<PCallResult, NoError> in
+                        guard canClaimCallSlot() else { return .single(.fail) }
+                        let (id, requestResolved) = (CallSessionInternalId(), Atomic(value: false))
+                        let dropRequest = { account.callSessionManager.drop(internalId: id, reason: .disconnect, debugLog: .single(nil)) }
+                        return account.callSessionManager.request(peerId: peerId, isVideo: isVideo, enableVideo: isVideoPossible, internalId: id)
+                            |> deliverOnMainQueue
+                            |> map { id -> PCallResult in
+                                guard !requestResolved.swap(true) else { return .fail }
+                                guard canClaimCallSlot() else { dropRequest(); return .fail }
+                                Analytics.shared.send(AnalyticsEvents.callStart(video: isVideo))
+                                return .success(PCallSession(sharedContext: sharedContext, account: account, isOutgoing: true, incomingConferenceSource: nil, incomingParticipants: [], peerId: peerId, id: id, initialState: nil, startWithVideo: isVideo, isVideoPossible: isVideoPossible, data: data))
+                            }
+                            |> afterDisposed { if !requestResolved.swap(true) { dropRequest() } }
                     }
-                    return sharedContext.endCurrentCall()
-                }
-                |> filter { $0 }
-                |> take(1)
-                |> deliverOnMainQueue
-                |> mapToSignal { _ -> Signal<PCallResult, NoError> in
-                    guard canClaimCallSlot() else {
-                        return .single(.fail)
-                    }
-
-                    let id = CallSessionInternalId()
-                    let requestResolved = Atomic(value: false)
-                    let dropRequest = {
-                        account.callSessionManager.drop(internalId: id, reason: .disconnect, debugLog: .single(nil))
-                    }
-                    return account.callSessionManager.request(peerId: peerId, isVideo: isVideo, enableVideo: isVideoPossible, internalId: id)
-                    |> deliverOnMainQueue
-                    |> map { id -> PCallResult in
-                        guard !requestResolved.swap(true) else {
-                            return .fail
-                        }
-                        guard canClaimCallSlot() else {
-                            dropRequest()
-                            return .fail
-                        }
-                        Analytics.shared.send(AnalyticsEvents.callStart(video: isVideo))
-                        return .success(PCallSession(sharedContext: sharedContext, account: account, isOutgoing: true, incomingConferenceSource: nil, incomingParticipants: [], peerId: peerId, id: id, initialState: nil, startWithVideo: isVideo, isVideoPossible: isVideoPossible, data: data))
-                    }
-                    |> afterDisposed {
-                        if !requestResolved.swap(true) {
-                            dropRequest()
-                        }
-                    }
-                }
             }
-        } else {
-            if let alertWindow {
-                verifyAlert_button(for: alertWindow, information: L.requestAcces.errorHaveNotAccessCall, ok: L.modal.ok, cancel: "", option: L.requestAcces.errorConirmSettings, successHandler: { result in
-                    switch result {
-                    case .thrid:
-                        openSystemSettings(.microphone)
-                    default:
-                        break
-                    }
-                })
-            }
-            return .complete()
-        }
     }
 }
 
-public enum CallConfirmationType {
-    case call
-    case voiceChat
-}
+public enum CallConfirmationType: String { case call, voiceChat }
 
 public func makeNewCallConfirmation(accountContext: any AccountContextProtocol, newPeerId: PeerId?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
-    return makeNewCallConfirmation(sharedContext: accountContext.sharedContext, account: accountContext.account, window: accountContext.window, newPeerId: newPeerId, newCallType: newCallType, ignoreSame: ignoreSame)
+    makeNewCallConfirmation(sharedContext: accountContext.sharedContext, account: accountContext.account, window: accountContext.window, newPeerId: newPeerId, newCallType: newCallType, ignoreSame: ignoreSame)
 }
 
-public func makeNewCallConfirmation(sharedContext: any SharedAccountContextProtocol, account: Account, window: Window?, newPeerId: PeerId?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
-    if sharedContext.hasActiveCall {
-        let currentCallType: CallConfirmationType
-        let currentPeerId: PeerId?
-        let currentAccount: Account
-        if let session = PhoneCallUIHooks.shared.getCrossAccountCallSession(sharedContext) {
-            currentPeerId = session.peerId
-            currentAccount = session.account
-            currentCallType = .call
-        } else if let groupCall = PhoneCallUIHooks.shared.getCrossAccountGroupCall(sharedContext) {
-            currentPeerId = groupCall.call.peerId
-            currentAccount = groupCall.call.account
-            currentCallType = .voiceChat
-        } else {
-            fatalError("wtf")
-        }
-        if ignoreSame, newPeerId == currentPeerId {
-            return .single(true)
-        }
-        let from = currentAccount.postbox.transaction { transaction in
-            if let currentPeerId {
-                return transaction.getPeer(currentPeerId)
-            } else {
-                return nil
-            }
-        }
-        let to: Signal<Peer?, NoError>
-        if let newPeerId {
-            to = account.postbox.transaction {
-                return $0.getPeer(newPeerId)
-            }
-        } else {
-            to = .single(nil)
-        }
-        
-        return combineLatest(from, to) |> map { (from: $0, to: $1) }
-        |> deliverOnMainQueue
-        |> mapToSignal { values in
-            let header: String
-            let text: String
-            switch currentCallType {
-            case .call:
-                header = L.call.confirmDiscardCallHeader
-            case .voiceChat:
-                header = L.call.confirmDiscardVoiceHeader
-            }
-            switch newCallType {
-            case .call:
-                switch currentCallType {
-                case .call:
-                    text = L.call.confirmDiscardCallToCallText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
-                case .voiceChat:
-                    text = L.call.confirmDiscardVoiceToCallText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
-                }
-            case .voiceChat:
-                switch currentCallType {
-                case .call:
-                    text = L.call.confirmDiscardCallToVoiceText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
-                case .voiceChat:
-                    text = L.call.confirmDiscardVoiceToVoiceText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
-                }
-            }
-            guard let window = window ?? CallsCoreHooks.shared.activeWindow() else {
-                return .single(false)
-            }
-            return verifyAlertSignal(for: window, header: header, information: text, ok: L.modal.yes, cancel: L.modal.cancel)
-            |> filter { $0 == .basic }
-            |> map { _ in true }
-        }
+func makeNewCallConfirmation(sharedContext: any SharedAccountContextProtocol, account: Account, window: Window?, newPeerId: PeerId?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
+    guard sharedContext.hasActiveCall else { return .single(true) }
+    let (currentPeerId, currentAccount, currentCallType): (PeerId?, Account, CallConfirmationType)
+    if let session = PhoneCallUIHooks.shared.getCrossAccountCallSession(sharedContext) {
+        (currentPeerId, currentAccount, currentCallType) = (session.peerId, session.account, .call)
+    } else if let groupCall = PhoneCallUIHooks.shared.getCrossAccountGroupCall(sharedContext) {
+        (currentPeerId, currentAccount, currentCallType) = (groupCall.call.peerId, groupCall.call.account, .voiceChat)
     } else {
-        return .single(true)
+        fatalError("wtf")
+    }
+    if ignoreSame, newPeerId == currentPeerId { return .single(true) }
+    let from: Signal<Peer?, NoError> = currentPeerId.map { id in currentAccount.postbox.transaction { $0.getPeer(id) } } ?? .single(nil)
+    let to: Signal<Peer?, NoError> = newPeerId.map { id in account.postbox.transaction { $0.getPeer(id) } } ?? .single(nil)
+    return combineLatest(from, to) |> deliverOnMainQueue |> mapToSignal { fromPeer, toPeer in
+        guard let window = window ?? CallsCoreHooks.shared.activeWindow() else { return .single(false) }
+        let arguments: [Value] = [.string(currentCallType.rawValue), .string(newCallType.rawValue), .string(fromPeer?.displayTitle ?? ""), .string(toPeer?.displayTitle ?? "")]
+        return Signal<Bool, NoError> { subscriber in
+            CallNotices.show("replaceCall", arguments, for: window, onResult: { if $0 == .bool(true) { subscriber.putNext(true) } }, onClose: { subscriber.putCompletion() })
+            return EmptyDisposable
+        }
     }
 }

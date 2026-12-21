@@ -1,0 +1,4 @@
+component ProfileAvatarFrame(width, height, move, interactive) {
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).animation(duration: move, curve: "easeOut")
+        .hoverColor("#00000000").ripple("#00000000").pressScale(1).pressOpacity(1)
+}

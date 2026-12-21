@@ -6,16 +6,20 @@ import LoomTelegram
 final class GiftTransferHeaderLoomTests: XCTestCase {
     private func header(_ overrides: [String: Value] = [:]) -> Value {
         var fields: [String: Value] = [
-            "title": .string("Transfer Gift"), "bold": .bool(false), "label": .string("Desk Calendar #234, Alice"), "height": .double(120),
-            "artwork": .double(60), "stickerSize": .double(50), "radius": .double(10), "rowHeight": .double(70), "rowWidth": .double(165), "giftOnly": .bool(false),
-            "backdrop": .string("uniqueGiftBackdrop:363738,e0f0f,6c6868,7,30.0,10.0,0"), "sticker": .string("giftTransferHeader:sticker"),
-            "ribbon": .bool(false), "ribbonArt": .string(""), "ribbonText": .string(""), "ribbonGlass": .bool(false), "chevron": .string("icon.giftTransferChevron"), "avatar": .string("peer:42"),
-            "onlyTon": .string(""), "buy": .bool(false), "buyTon": .string(""), "buyStars": .string(""), "starsSelected": .bool(true), "close": .bool(false),
+            "gift": ["name": "Desk Calendar", "number": 234, "sticker": "sticker:7", "backdrop": ["center": 12, "edge": 23, "pattern": 34, "patternId": "7"]],
+            "kind": "transfer", "peerId": "42", "peerTitle": "Alice", "isSelf": false,
+            "currency": "stars", "restricted": false, "tonOnly": false, "close": false, "glass": false,
         ]
         for (key, value) in overrides {
             fields[key] = value
         }
         return .record(fields)
+    }
+
+    private final class Strings: LoomEnvironment {
+        func localized(_ key: String) -> String {
+            ["Gift.Transfer.Confirmation.Title": "Transfer Gift", "StarGift.Sell.Alert.OnlyTon": "Only TON"][key] ?? key
+        }
     }
 
     private func runtime(_ header: Value) throws -> LoomRuntime {
@@ -25,7 +29,7 @@ final class GiftTransferHeaderLoomTests: XCTestCase {
         let source = try String(contentsOf: path, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, initialState: ["header": header], libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: Strings(), initialState: ["header": header], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -48,34 +52,46 @@ final class GiftTransferHeaderLoomTests: XCTestCase {
         XCTAssertEqual(root.style.accessibilityLabel, "Transfer Gift")
         XCTAssertEqual(root.style.accessibilityValue, .string("Desk Calendar #234, Alice"))
         XCTAssertEqual(element(runtime, "header.title")?.style.text, "Transfer Gift")
+        XCTAssertEqual(element(runtime, "header.gift")?.style.corners, .record(["all": .int(10), "curve": "continuous"]))
         XCTAssertEqual(element(runtime, "header.avatar")?.style.image, "peer:42")
-        XCTAssertEqual(elements(runtime, matching: { $0.style.image == "icon.giftTransferChevron" }).count, 1)
+        XCTAssertEqual(elements(runtime, matching: { $0.style.image == "theme:Icon_Affiliate_Chevron:grayIcon:0.8" }).count, 1)
         XCTAssertNil(element(runtime, "header.close"))
         XCTAssertNil(element(runtime, "header.ribbon"))
         XCTAssertNil(element(runtime, "buy.stars"))
     }
 
+    func testHeaderDerivesAccessibilityValueFromGiftAndPeer() throws {
+        for (peer, expected) in [(Value.string("Alice"), "Desk Calendar #234, Alice"), (.string(""), "Desk Calendar #234, "), (.null, "Desk Calendar #234")] {
+            let runtime = try runtime(header(["peerTitle": peer]))
+            XCTAssertEqual(element(runtime, "header")?.style.accessibilityValue, .string(expected))
+        }
+    }
+
     func testBuyHeaderDrawsBothCurrencyChipsAndTheOnlyTonCaptionOnlyWhenGiven() throws {
-        let toggle = try runtime(header(["buy": .bool(true), "buyTon": .string("Pay in TON"), "buyStars": .string("Pay in Stars"), "height": .double(140)]))
+        let toggle = try runtime(header(["kind": "buy"]))
         XCTAssertNotNil(element(toggle, "buy.stars")?.style.onTap)
         XCTAssertNotNil(element(toggle, "buy.ton")?.style.onTap)
         XCTAssertNil(element(toggle, "header.onlyTon"))
         XCTAssertEqual(element(toggle, "buy.stars")?.style.accessibilityValue, .bool(true))
         XCTAssertEqual(element(toggle, "buy.ton")?.style.accessibilityValue, .bool(false))
-        let switched = try runtime(header(["buy": .bool(true), "buyTon": .string("Pay in TON"), "buyStars": .string("Pay in Stars"), "starsSelected": .bool(false), "height": .double(140)]))
+        let switched = try runtime(header(["kind": "buy", "currency": "ton"]))
         XCTAssertEqual(element(switched, "buy.stars")?.style.accessibilityValue, .bool(false))
         XCTAssertEqual(element(switched, "buy.ton")?.style.accessibilityValue, .bool(true))
-        let onlyTon = try runtime(header(["onlyTon": .string("Only TON"), "height": .double(137)]))
+        let onlyTon = try runtime(header(["kind": "buy", "tonOnly": true]))
         XCTAssertEqual(element(onlyTon, "header.onlyTon")?.style.text, "Only TON")
         XCTAssertNil(element(onlyTon, "buy.stars"))
     }
 
     func testOnchainHeaderDrawsRibbonOnTheLargeArtworkWithoutAvatarAndChevron() throws {
-        let runtime = try runtime(header(["giftOnly": .bool(true), "bold": .bool(true), "ribbon": .bool(true), "ribbonArt": .string("giftTransferHeader:ribbonArt:g#ff0000ff"), "ribbonText": .string("giftTransferHeader:ribbonText:#234"), "artwork": .double(116), "stickerSize": .double(100), "radius": .double(16), "rowHeight": .double(126), "rowWidth": .double(116), "height": .double(176), "chevron": .string(""), "avatar": .string(""), "close": .bool(true)]))
-        XCTAssertNotNil(element(runtime, "header.ribbon"))
-        XCTAssertEqual(elements(runtime, matching: { $0.style.image.hasPrefix("giftTransferHeader:ribbon") }).map(\.style.image), ["giftTransferHeader:ribbonArt:g#ff0000ff", "giftTransferHeader:ribbonText:#234"])
+        let runtime = try runtime(header(["kind": "onchain", "glass": true, "close": true]))
+        let ribbon = try XCTUnwrap(element(runtime, "header.ribbon"))
+        XCTAssertEqual(ribbon.style.width, 58)
+        XCTAssertEqual(element(runtime, "header.gift")?.style.width, 116)
+        XCTAssertEqual(element(runtime, "header.gift")?.style.corners, .record(["all": 16, "curve": "continuous"]))
+        XCTAssertEqual(elements(runtime, matching: { $0.style.image == "sticker:7" }).first?.style.width, 100)
+        XCTAssertEqual(elements(runtime, matching: { $0.style.text == "#234" }).count, 1)
         XCTAssertNil(element(runtime, "header.avatar"))
-        XCTAssertEqual(elements(runtime, matching: { $0.style.image == "icon.giftTransferChevron" }).count, 0)
+        XCTAssertEqual(elements(runtime, matching: { $0.style.image == "theme:Icon_Affiliate_Chevron:grayIcon:0.8" }).count, 0)
         XCTAssertNotNil(element(runtime, "header.close")?.style.onTap)
     }
 }

@@ -1,0 +1,11 @@
+component Header(title = "", score = 0) {
+    HStack {
+        Text(title).font(size: 17, weight: .bold)
+        Spacer()
+        Text("\(score)").font(.headline).color(.secondary).id("score")
+    }
+}
+
+component Footer(text = "") {
+    Text(text).font(.caption).color(.secondary)
+}

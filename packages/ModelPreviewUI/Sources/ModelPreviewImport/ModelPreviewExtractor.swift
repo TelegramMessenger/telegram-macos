@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import QuartzCore
 import SceneKit
 import ModelIO
@@ -8,12 +7,12 @@ import simd
 import ModelPreviewCore
 import LoomWireBytes
 
-public enum ModelPreviewExtractor {
+enum ModelPreviewExtractor {
 
-    public static func extract(_ root: SCNNode, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
+    static func extract(_ root: SCNNode, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
         var state = State(limits: limits)
         var rigBuilder = SceneKitRigBuilder(root: root, limits: limits)
-        try rigBuilder.collectSkinners(from: root)
+        try rigBuilder.collectSkinners()
 
         var stack: [SCNNode] = [root]
         while let node = stack.popLast() {
@@ -31,36 +30,10 @@ public enum ModelPreviewExtractor {
             }
             stack.append(contentsOf: node.childNodes.reversed())
         }
-        guard !state.meshes.isEmpty else {
-            throw ModelPreviewImportError.emptyModel
-        }
-        let skeleton: ModelPreviewPayload.Skeleton?
-        let animations: [ModelPreviewPayload.AnimationClip]
-        if !rigBuilder.joints.isEmpty {
-            skeleton = ModelPreviewPayload.Skeleton(joints: rigBuilder.joints)
-            animations = try rigBuilder.extractAnimations(from: root)
-        } else {
-            skeleton = nil
-            animations = []
-        }
-        let payload = ModelPreviewPayload(
-            meshes: state.meshes,
-            materials: state.materials,
-            textures: state.textures.textures,
-            skeleton: skeleton,
-            animations: animations
-        )
-        do {
-            try payload.validate(limits: limits)
-        } catch ModelPreviewPayloadError.limitExceeded {
-            throw ModelPreviewImportError.tooComplex
-        } catch {
-            throw ModelPreviewImportError.failed
-        }
-        return payload
+        return try finalize(state: state, joints: rigBuilder.joints, extractAnimations: rigBuilder.extractAnimations)
     }
 
-    public static func extract(_ asset: MDLAsset, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
+    static func extract(_ asset: MDLAsset, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
         var state = State(limits: limits)
         var mdlRig = ModelIORigBuilder(limits: limits)
         try mdlRig.collect(from: asset)
@@ -76,10 +49,10 @@ public enum ModelPreviewExtractor {
                 if let bind, !mdlRig.joints.isEmpty {
                     let d = bind.geometryBindTransform
                     let geomBind = simd_float4x4(columns: (
-                        SIMD4<Float>(Float(d.columns.0.x), Float(d.columns.0.y), Float(d.columns.0.z), Float(d.columns.0.w)),
-                        SIMD4<Float>(Float(d.columns.1.x), Float(d.columns.1.y), Float(d.columns.1.z), Float(d.columns.1.w)),
-                        SIMD4<Float>(Float(d.columns.2.x), Float(d.columns.2.y), Float(d.columns.2.z), Float(d.columns.2.w)),
-                        SIMD4<Float>(Float(d.columns.3.x), Float(d.columns.3.y), Float(d.columns.3.z), Float(d.columns.3.w))
+                        SIMD4<Float>(d.columns.0),
+                        SIMD4<Float>(d.columns.1),
+                        SIMD4<Float>(d.columns.2),
+                        SIMD4<Float>(d.columns.3)
                     ))
                     try appendMDLMesh(mesh, transform: geomBind, bind: bind, rig: mdlRig, state: &state)
                 } else {
@@ -93,18 +66,19 @@ public enum ModelPreviewExtractor {
         for i in 0 ..< asset.count {
             try walk(asset.object(at: i), parentTransform: matrix_identity_float4x4)
         }
+        return try finalize(state: state, joints: mdlRig.joints, extractAnimations: mdlRig.extractAnimations)
+    }
+
+    private static func finalize(
+        state: State,
+        joints: [ModelPreviewPayload.Joint],
+        extractAnimations: () throws -> [ModelPreviewPayload.AnimationClip]
+    ) throws -> ModelPreviewPayload {
         guard !state.meshes.isEmpty else {
             throw ModelPreviewImportError.emptyModel
         }
-        let skeleton: ModelPreviewPayload.Skeleton?
-        let animations: [ModelPreviewPayload.AnimationClip]
-        if !mdlRig.joints.isEmpty {
-            skeleton = ModelPreviewPayload.Skeleton(joints: mdlRig.joints)
-            animations = try mdlRig.extractAnimations(from: asset)
-        } else {
-            skeleton = nil
-            animations = []
-        }
+        let skeleton = joints.isEmpty ? nil : ModelPreviewPayload.Skeleton(joints: joints)
+        let animations = joints.isEmpty ? [] : try extractAnimations()
         let payload = ModelPreviewPayload(
             meshes: state.meshes,
             materials: state.materials,
@@ -113,7 +87,7 @@ public enum ModelPreviewExtractor {
             animations: animations
         )
         do {
-            try payload.validate(limits: limits)
+            try payload.validate(limits: state.limits)
         } catch ModelPreviewPayloadError.limitExceeded {
             throw ModelPreviewImportError.tooComplex
         } catch {
@@ -141,31 +115,84 @@ public enum ModelPreviewExtractor {
             self.textures = TextureStore(limits: limits)
         }
 
-        mutating func materialIndex(_ material: SCNMaterial) throws -> Int32 {
-            if let index = materialIndices[ObjectIdentifier(material)] {
+        mutating func materialIndex(_ material: AnyObject, build: (inout TextureStore) -> ModelPreviewPayload.Material) throws -> Int32 {
+            let key = ObjectIdentifier(material)
+            if let index = materialIndices[key] {
                 return index
             }
             guard materials.count < limits.maxMaterials else {
                 throw ModelPreviewImportError.tooComplex
             }
             let index = Int32(materials.count)
-            materials.append(ModelPreviewExtractor.material(material, textures: &textures))
-            materialIndices[ObjectIdentifier(material)] = index
+            materials.append(build(&textures))
+            materialIndices[key] = index
             return index
         }
 
-        mutating func materialIndex(_ material: MDLMaterial) throws -> Int32 {
-            if let index = materialIndices[ObjectIdentifier(material)] {
-                return index
-            }
-            guard materials.count < limits.maxMaterials else {
+        mutating func appendMesh(
+            _ mesh: ModelPreviewPayload.Mesh,
+            material: (inout State) throws -> Int32
+        ) throws {
+            guard meshes.count < limits.maxMeshes else {
                 throw ModelPreviewImportError.tooComplex
             }
-            let index = Int32(materials.count)
-            materials.append(ModelPreviewExtractor.mdlMaterial(material, textures: &textures))
-            materialIndices[ObjectIdentifier(material)] = index
-            return index
+            vertices += mesh.positions.count / 3
+            triangles += mesh.indices.count / 3
+            guard vertices <= limits.maxVertices, triangles <= limits.maxTriangles else {
+                throw ModelPreviewImportError.tooComplex
+            }
+            guard mesh.positions.allSatisfy({ $0.isFinite }) else {
+                throw ModelPreviewImportError.failed
+            }
+            var mesh = mesh
+            mesh.material = try material(&self)
+            meshes.append(mesh)
         }
+    }
+
+    private struct VertexSource {
+        let positions: [Float]
+        let normals: [Float]?
+        let texcoords: [Float]?
+        let skin: SkinVertexData?
+        let transform: simd_float4x4
+        let normalMatrix: simd_float3x3
+
+        func append(to mesh: inout ModelPreviewPayload.Mesh, position: Int, normal: Int?, texcoord: Int?) {
+            let offset = position * 3
+            let point = transform * SIMD4<Float>(positions[offset], positions[offset + 1], positions[offset + 2], 1)
+            mesh.positions.append(contentsOf: [point.x, point.y, point.z])
+            if let normal, let normals {
+                let at = normal * 3
+                let value = transformedNormal(normals[at], normals[at + 1], normals[at + 2], matrix: normalMatrix)
+                mesh.normals.append(contentsOf: [value.x, value.y, value.z])
+            }
+            if let texcoord, let texcoords {
+                mesh.texcoords.append(contentsOf: [texcoords[texcoord * 2], texcoords[texcoord * 2 + 1]])
+            }
+            if let skin {
+                let range = position * 4 ..< position * 4 + 4
+                mesh.jointIndices.append(contentsOf: skin.indices[range])
+                mesh.jointWeights.append(contentsOf: skin.weights[range])
+            }
+        }
+    }
+
+    private static func normalTransform(_ transform: simd_float4x4) -> (matrix: simd_float3x3, mirrored: Bool) {
+        let linear = simd_float3x3(
+            SIMD3(transform.columns.0.x, transform.columns.0.y, transform.columns.0.z),
+            SIMD3(transform.columns.1.x, transform.columns.1.y, transform.columns.1.z),
+            SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z)
+        )
+        let determinant = simd_determinant(linear)
+        let normalMatrix = abs(determinant) > .leastNormalMagnitude ? simd_transpose(simd_inverse(linear)) : linear
+        return (normalMatrix, determinant < 0)
+    }
+
+    private static func transformedNormal(_ x: Float, _ y: Float, _ z: Float, matrix: simd_float3x3) -> SIMD3<Float> {
+        let value = matrix * SIMD3<Float>(x, y, z)
+        let length = simd_length(value)
+        return length > 0 && length.isFinite ? value / length : SIMD3<Float>(0, 1, 0)
     }
 
     private struct Corner: Hashable {
@@ -195,11 +222,9 @@ public enum ModelPreviewExtractor {
         let bound = UInt32(clamping: vertexCount)
         let validSkin: SkinVertexData? = skinData.flatMap { $0.indices.count == vertexCount * 4 && $0.weights.count == vertexCount * 4 ? $0 : nil }
 
-        let linear = simd_float3x3(SIMD3(transform.columns.0.x, transform.columns.0.y, transform.columns.0.z), SIMD3(transform.columns.1.x, transform.columns.1.y, transform.columns.1.z), SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z))
-        let determinant = simd_determinant(linear)
-        let normalMatrix = abs(determinant) > .leastNormalMagnitude ? simd_transpose(simd_inverse(linear)) : linear
-        let mirrored = determinant < 0
+        let (normalMatrix, mirrored) = normalTransform(transform)
 
+        let source = VertexSource(positions: positions, normals: normals, texcoords: texcoords, skin: validSkin, transform: transform, normalMatrix: normalMatrix)
         let materials = geometry.materials
         var remap = [Int32](repeating: -1, count: vertexCount)
         var keys: [Corner: Int32] = [:]
@@ -219,36 +244,9 @@ public enum ModelPreviewExtractor {
             } else {
                 keys.removeAll(keepingCapacity: true)
             }
-            var meshPositions: [Float] = []
-            var meshNormals: [Float] = []
-            var meshTexcoords: [Float] = []
-            var meshJointIndices: [UInt16] = []
-            var meshJointWeights: [Float] = []
-            var indices: [UInt32] = []
-            indices.reserveCapacity(corners.count / layout.channels)
+            var mesh = ModelPreviewPayload.Mesh(positions: [], normals: [], texcoords: [], indices: [], material: -1)
+            mesh.indices.reserveCapacity(corners.count / layout.channels)
             var used: Int32 = 0
-
-            func emit(_ position: UInt32, _ normal: UInt32, _ texcoord: UInt32) {
-                let source = Int(position)
-                let point = transform * SIMD4<Float>(positions[source * 3], positions[source * 3 + 1], positions[source * 3 + 2], 1)
-                meshPositions.append(contentsOf: [point.x, point.y, point.z])
-                if withNormals, let normals = normals {
-                    let at = Int(normal)
-                    var value = normalMatrix * SIMD3<Float>(normals[at * 3], normals[at * 3 + 1], normals[at * 3 + 2])
-                    let length = simd_length(value)
-                    value = length > 0 && length.isFinite ? value / length : SIMD3<Float>(0, 1, 0)
-                    meshNormals.append(contentsOf: [value.x, value.y, value.z])
-                }
-                if withTexcoords, let texcoords = texcoords {
-                    let at = Int(texcoord)
-                    meshTexcoords.append(contentsOf: [texcoords[at * 2], texcoords[at * 2 + 1]])
-                }
-                if let skin = validSkin {
-                    let base = source * 4
-                    meshJointIndices.append(contentsOf: [skin.indices[base], skin.indices[base + 1], skin.indices[base + 2], skin.indices[base + 3]])
-                    meshJointWeights.append(contentsOf: [skin.weights[base], skin.weights[base + 1], skin.weights[base + 2], skin.weights[base + 3]])
-                }
-            }
 
             let stride = layout.channels
             var start = 0
@@ -273,8 +271,6 @@ public enum ModelPreviewExtractor {
                     if shared {
                         if remap[Int(position)] < 0 {
                             remap[Int(position)] = used
-                            used += 1
-                            emit(position, position, position)
                         }
                         index = remap[Int(position)]
                     } else {
@@ -285,42 +281,25 @@ public enum ModelPreviewExtractor {
                         } else {
                             keys[key] = used
                             index = used
-                            used += 1
-                            emit(position, normal, texcoord)
                         }
                     }
-                    indices.append(UInt32(index))
+                    if index == used {
+                        used += 1
+                        source.append(to: &mesh, position: Int(position), normal: withNormals ? Int(normal) : nil, texcoord: withTexcoords ? Int(texcoord) : nil)
+                    }
+                    mesh.indices.append(UInt32(index))
                 }
             }
-            guard !indices.isEmpty else {
+            guard !mesh.indices.isEmpty else {
                 continue
             }
-            guard state.meshes.count < state.limits.maxMeshes else {
-                throw ModelPreviewImportError.tooComplex
+            if !withNormals { mesh.normals = [] }
+            if !withTexcoords { mesh.texcoords = [] }
+            try state.appendMesh(mesh) { state in
+                guard !materials.isEmpty else { return -1 }
+                let mat = materials[elementIndex % materials.count]
+                return try state.materialIndex(mat) { ModelPreviewExtractor.material(mat, textures: &$0) }
             }
-
-            state.vertices += Int(used)
-            state.triangles += indices.count / 3
-            guard state.vertices <= state.limits.maxVertices, state.triangles <= state.limits.maxTriangles else {
-                throw ModelPreviewImportError.tooComplex
-            }
-            guard meshPositions.allSatisfy({ $0.isFinite }) else {
-                throw ModelPreviewImportError.failed
-            }
-
-            var materialIndex: Int32 = -1
-            if !materials.isEmpty {
-                materialIndex = try state.materialIndex(materials[elementIndex % materials.count])
-            }
-            state.meshes.append(ModelPreviewPayload.Mesh(
-                positions: meshPositions,
-                normals: withNormals ? meshNormals : [],
-                texcoords: withTexcoords ? meshTexcoords : [],
-                indices: indices,
-                material: materialIndex,
-                jointIndices: validSkin != nil ? meshJointIndices : [],
-                jointWeights: validSkin != nil ? meshJointWeights : []
-            ))
         }
     }
 
@@ -331,17 +310,9 @@ public enum ModelPreviewExtractor {
         }
         let normData = readMDLFloatAttribute(mesh, name: MDLVertexAttributeNormal, components: 3).flatMap { $0.count == vertexCount * 3 ? $0 : nil }
         let uvData = readMDLFloatAttribute(mesh, name: MDLVertexAttributeTextureCoordinate, components: 2).flatMap { $0.count == vertexCount * 2 ? $0 : nil }
-        let skinData: SkinVertexData?
-        if let bind, !rig.joints.isEmpty {
-            skinData = readMDLSkinWeights(mesh: mesh, bind: bind, rig: rig)
-        } else {
-            skinData = nil
-        }
-
-        let linear = simd_float3x3(SIMD3(transform.columns.0.x, transform.columns.0.y, transform.columns.0.z), SIMD3(transform.columns.1.x, transform.columns.1.y, transform.columns.1.z), SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z))
-        let determinant = simd_determinant(linear)
-        let normalMatrix = abs(determinant) > .leastNormalMagnitude ? simd_transpose(simd_inverse(linear)) : linear
-        let mirrored = determinant < 0
+        let skinData = bind.flatMap { readMDLSkinWeights(mesh: mesh, bind: $0, rig: rig) }
+        let (normalMatrix, mirrored) = normalTransform(transform)
+        let source = VertexSource(positions: posData, normals: normData, texcoords: uvData, skin: skinData, transform: transform, normalMatrix: normalMatrix)
 
         guard let submeshes = mesh.submeshes as? [MDLSubmesh] else { return }
         var remap = [Int32](repeating: -1, count: vertexCount)
@@ -352,13 +323,8 @@ public enum ModelPreviewExtractor {
                 continue
             }
             for i in 0 ..< remap.count { remap[i] = -1 }
-            var meshPositions: [Float] = []
-            var meshNormals: [Float] = []
-            var meshTexcoords: [Float] = []
-            var meshJointIndices: [UInt16] = []
-            var meshJointWeights: [Float] = []
-            var indices: [UInt32] = []
-            indices.reserveCapacity(rawTris.count)
+            var output = ModelPreviewPayload.Mesh(positions: [], normals: [], texcoords: [], indices: [], material: -1)
+            output.indices.reserveCapacity(rawTris.count)
             var used: Int32 = 0
 
             var cursor = 0
@@ -371,51 +337,16 @@ public enum ModelPreviewExtractor {
                     if remap[src] < 0 {
                         remap[src] = used
                         used += 1
-                        let pt = transform * SIMD4<Float>(posData[src * 3], posData[src * 3 + 1], posData[src * 3 + 2], 1)
-                        meshPositions.append(contentsOf: [pt.x, pt.y, pt.z])
-                        if let normData {
-                            var n = normalMatrix * SIMD3<Float>(normData[src * 3], normData[src * 3 + 1], normData[src * 3 + 2])
-                            let l = simd_length(n)
-                            n = l > 0 && l.isFinite ? n / l : SIMD3<Float>(0, 1, 0)
-                            meshNormals.append(contentsOf: [n.x, n.y, n.z])
-                        }
-                        if let uvData {
-                            meshTexcoords.append(contentsOf: [uvData[src * 2], uvData[src * 2 + 1]])
-                        }
-                        if let skinData {
-                            let base = src * 4
-                            meshJointIndices.append(contentsOf: [skinData.indices[base], skinData.indices[base + 1], skinData.indices[base + 2], skinData.indices[base + 3]])
-                            meshJointWeights.append(contentsOf: [skinData.weights[base], skinData.weights[base + 1], skinData.weights[base + 2], skinData.weights[base + 3]])
-                        }
+                        source.append(to: &output, position: src, normal: src, texcoord: src)
                     }
-                    indices.append(UInt32(remap[src]))
+                    output.indices.append(UInt32(remap[src]))
                 }
             }
-            guard !indices.isEmpty else { continue }
-            guard state.meshes.count < state.limits.maxMeshes else {
-                throw ModelPreviewImportError.tooComplex
+            guard !output.indices.isEmpty else { continue }
+            try state.appendMesh(output) { state in
+                guard let mat = submesh.material else { return -1 }
+                return try state.materialIndex(mat) { ModelPreviewExtractor.mdlMaterial(mat, textures: &$0) }
             }
-            state.vertices += Int(used)
-            state.triangles += indices.count / 3
-            guard state.vertices <= state.limits.maxVertices, state.triangles <= state.limits.maxTriangles else {
-                throw ModelPreviewImportError.tooComplex
-            }
-            guard meshPositions.allSatisfy({ $0.isFinite }) else {
-                throw ModelPreviewImportError.failed
-            }
-            var materialIndex: Int32 = -1
-            if let mat = submesh.material {
-                materialIndex = try state.materialIndex(mat)
-            }
-            state.meshes.append(ModelPreviewPayload.Mesh(
-                positions: meshPositions,
-                normals: meshNormals,
-                texcoords: meshTexcoords,
-                indices: indices,
-                material: materialIndex,
-                jointIndices: skinData != nil ? meshJointIndices : [],
-                jointWeights: skinData != nil ? meshJointWeights : []
-            ))
         }
     }
 
@@ -461,21 +392,27 @@ public enum ModelPreviewExtractor {
         let localPaths = bind.jointPaths ?? rig.jointPaths
         let jointMap: [Int] = localPaths.map { rig.jointIndex(forPath: $0) ?? 0 }
         let jointCount = rig.joints.count
-        var outIndices = [UInt16](repeating: 0, count: count * 4)
-        var outWeights = [Float](repeating: 0, count: count * 4)
-        let nComps = min(idxComps, wtComps)
-        for v in 0 ..< count {
-            var pairs: [(UInt16, Float)] = []
-            pairs.reserveCapacity(nComps)
-            let idxStart = v * idxData.stride
-            let wtStart = v * wtData.stride
-            for k in 0 ..< nComps {
-                let rawIdx = readMDLIntComponent(idxBytes, format: idxAttr.format, offset: idxStart + k * idxWidth)
-                let rawWt = readMDLFloatComponent(wtBytes, format: wtAttr.format, offset: wtStart + k * wtWidth)
-                guard rawIdx >= 0, rawWt.isFinite, rawWt > 0 else { continue }
-                let mapped = rawIdx < jointMap.count ? jointMap[rawIdx] : rawIdx
-                guard mapped >= 0, mapped < jointCount else { continue }
-                pairs.append((UInt16(mapped), rawWt))
+        return packSkinWeights(vertexCount: count, components: min(idxComps, wtComps)) { v, k in
+            let rawIdx = readMDLIntComponent(idxBytes, format: idxAttr.format, offset: v * idxData.stride + k * idxWidth)
+            let rawWt = readMDLFloatComponent(wtBytes, format: wtAttr.format, offset: v * wtData.stride + k * wtWidth)
+            guard rawIdx >= 0, rawWt.isFinite, rawWt > 0 else { return nil }
+            let mapped = rawIdx < jointMap.count ? jointMap[rawIdx] : rawIdx
+            guard mapped >= 0, mapped < jointCount else { return nil }
+            return (UInt16(mapped), rawWt)
+        }
+    }
+
+    static func packSkinWeights(vertexCount: Int, components: Int, influence: (Int, Int) -> (UInt16, Float)?) -> SkinVertexData {
+        var outIndices = [UInt16](repeating: 0, count: vertexCount * 4)
+        var outWeights = [Float](repeating: 0, count: vertexCount * 4)
+        var pairs: [(UInt16, Float)] = []
+        pairs.reserveCapacity(components)
+        for v in 0 ..< vertexCount {
+            pairs.removeAll(keepingCapacity: true)
+            for k in 0 ..< components {
+                if let pair = influence(v, k) {
+                    pairs.append(pair)
+                }
             }
             let (ji, jw) = normalizeInfluences(pairs)
             let base = v * 4
@@ -705,6 +642,15 @@ public enum ModelPreviewExtractor {
         let l = simd_length(q)
         guard l.isFinite, l > 1e-6 else { return SIMD4<Float>(0, 0, 0, 1) }
         return q / l
+    }
+
+    static func dedupeSortedTimes<T: FloatingPoint>(_ sorted: [T], epsilon: T) -> [T] {
+        var result: [T] = []
+        for t in sorted {
+            if let last = result.last, abs(t - last) <= epsilon { continue }
+            result.append(t)
+        }
+        return result
     }
 
     static func channel(of semantic: SCNGeometrySource.Semantic, in geometry: SCNGeometry) -> Int {
@@ -1016,28 +962,22 @@ private struct SceneKitRigBuilder {
     let root: SCNNode
     let limits: ModelPreviewLimits
     var joints: [ModelPreviewPayload.Joint] = []
-    var boneNodes: [SCNNode] = []
     var boneIndexByObject: [ObjectIdentifier: Int] = [:]
     var boneIndexByName: [String: Int] = [:]
     var boneIndexByPath: [String: Int] = [:]
     var skeletonRootToSceneRoot: simd_float4x4 = matrix_identity_float4x4
     var skeletonRootInverse: simd_float4x4 = matrix_identity_float4x4
-    var skeletonContainer: SCNNode?
 
-    init(root: SCNNode, limits: ModelPreviewLimits) {
-        self.root = root
-        self.limits = limits
-    }
-
-    mutating func collectSkinners(from node: SCNNode) throws {
+    mutating func collectSkinners() throws {
         var skinners: [SCNSkinner] = []
-        node.enumerateHierarchy { current, _ in
+        root.enumerateHierarchy { current, _ in
             if !current.isHidden, let skinner = current.skinner, !skinner.bones.isEmpty {
                 skinners.append(skinner)
             }
         }
         guard !skinners.isEmpty else { return }
 
+        var skeletonContainer: SCNNode?
         var rawInverseBind: [ObjectIdentifier: simd_float4x4] = [:]
         var orderedBones: [SCNNode] = []
         var seen = Set<ObjectIdentifier>()
@@ -1076,9 +1016,7 @@ private struct SceneKitRigBuilder {
         }
 
         for (index, bone) in orderedBones.enumerated() {
-            let id = ObjectIdentifier(bone)
-            boneIndexByObject[id] = index
-            boneNodes.append(bone)
+            boneIndexByObject[ObjectIdentifier(bone)] = index
         }
 
         for (index, bone) in orderedBones.enumerated() {
@@ -1152,28 +1090,12 @@ private struct SceneKitRigBuilder {
             return nil
         }
         let boneMap: [Int] = skinner.bones.map { boneIndexByObject[ObjectIdentifier($0)] ?? 0 }
-        let nComps = min(idxComps, wtComps)
-        var outIndices = [UInt16](repeating: 0, count: vertexCount * 4)
-        var outWeights = [Float](repeating: 0, count: vertexCount * 4)
-        for v in 0 ..< vertexCount {
-            var pairs: [(UInt16, Float)] = []
-            pairs.reserveCapacity(nComps)
-            let iBase = v * idxComps
-            let wBase = v * wtComps
-            for k in 0 ..< nComps {
-                let bi = rawIndices[iBase + k]
-                let bw = rawWeights[wBase + k]
-                guard bi >= 0, bi < boneMap.count, bw.isFinite, bw > 0 else { continue }
-                pairs.append((UInt16(boneMap[bi]), bw))
-            }
-            let (ji, jw) = ModelPreviewExtractor.normalizeInfluences(pairs)
-            let base = v * 4
-            for k in 0 ..< 4 {
-                outIndices[base + k] = ji[k]
-                outWeights[base + k] = jw[k]
-            }
+        return ModelPreviewExtractor.packSkinWeights(vertexCount: vertexCount, components: min(idxComps, wtComps)) { v, k in
+            let bi = rawIndices[v * idxComps + k]
+            let bw = rawWeights[v * wtComps + k]
+            guard bi >= 0, bi < boneMap.count, bw.isFinite, bw > 0 else { return nil }
+            return (UInt16(boneMap[bi]), bw)
         }
-        return ModelPreviewExtractor.SkinVertexData(indices: outIndices, weights: outWeights)
     }
 
     private func resolveJointIndex(targetPath: String, ownerNode: SCNNode) -> Int? {
@@ -1194,16 +1116,24 @@ private struct SceneKitRigBuilder {
     }
 
     private struct RawChannel {
-        var times: [Float] = []
         var translations: [(Float, SIMD3<Float>)] = []
         var rotations: [(Float, SIMD4<Float>)] = []
         var scales: [(Float, SIMD3<Float>)] = []
     }
 
-    func extractAnimations(from root: SCNNode) throws -> [ModelPreviewPayload.AnimationClip] {
+    func extractAnimations() throws -> [ModelPreviewPayload.AnimationClip] {
         var clips: [ModelPreviewPayload.AnimationClip] = []
         var usedNames = Set<String>()
         var totalKeyframes = 0
+
+        func appendClip(name: String, channels: [Int: RawChannel], duration: Float) throws {
+            guard !channels.isEmpty else { return }
+            let clipDuration = min(limits.maxAnimationDuration, max(0, duration.isFinite ? duration : 0))
+            let tracks = try buildTracks(from: channels, duration: clipDuration, totalKeyframes: &totalKeyframes)
+            guard !tracks.isEmpty else { return }
+            let uniqueName = try ModelPreviewExtractor.uniqueClipName(name, used: &usedNames, maxBytes: limits.maxNameBytes)
+            clips.append(ModelPreviewPayload.AnimationClip(name: uniqueName, duration: clipDuration, tracks: tracks, events: []))
+        }
 
         var entries: [(node: SCNNode, key: String, player: SCNAnimationPlayer)] = []
         let entryLimit = limits.maxAnimationClips + limits.maxJoints * 8
@@ -1241,12 +1171,7 @@ private struct SceneKitRigBuilder {
                     maxDuration = max(maxDuration, subDur)
                     try collectPropertyAnimation(sub, ownerNode: entry.node, fallbackDuration: subDur, into: &channels, remainingSamples: &remainingSamples)
                 }
-                guard !channels.isEmpty else { continue }
-                let clipDuration = min(limits.maxAnimationDuration, max(0, maxDuration.isFinite ? maxDuration : 0))
-                let tracks = try buildTracks(from: channels, duration: clipDuration, totalKeyframes: &totalKeyframes)
-                guard !tracks.isEmpty else { continue }
-                let uniqueName = try ModelPreviewExtractor.uniqueClipName(entry.key, used: &usedNames, maxBytes: limits.maxNameBytes)
-                clips.append(ModelPreviewPayload.AnimationClip(name: uniqueName, duration: clipDuration, tracks: tracks, events: []))
+                try appendClip(name: entry.key, channels: channels, duration: maxDuration)
             } else if boneIndexByObject[ObjectIdentifier(entry.node)] != nil {
                 let dur = Float(ca.duration > 0 ? ca.duration : scnAnim.duration)
                 directBoneDuration = max(directBoneDuration, dur)
@@ -1255,12 +1180,7 @@ private struct SceneKitRigBuilder {
                 var channels: [Int: RawChannel] = [:]
                 let dur = Float(ca.duration > 0 ? ca.duration : scnAnim.duration)
                 try collectPropertyAnimation(ca, ownerNode: entry.node, fallbackDuration: dur, into: &channels, remainingSamples: &remainingSamples)
-                guard !channels.isEmpty else { continue }
-                let clipDuration = min(limits.maxAnimationDuration, max(0, dur.isFinite ? dur : 0))
-                let tracks = try buildTracks(from: channels, duration: clipDuration, totalKeyframes: &totalKeyframes)
-                guard !tracks.isEmpty else { continue }
-                let uniqueName = try ModelPreviewExtractor.uniqueClipName(entry.key, used: &usedNames, maxBytes: limits.maxNameBytes)
-                clips.append(ModelPreviewPayload.AnimationClip(name: uniqueName, duration: clipDuration, tracks: tracks, events: []))
+                try appendClip(name: entry.key, channels: channels, duration: dur)
             }
         }
 
@@ -1268,12 +1188,7 @@ private struct SceneKitRigBuilder {
             guard clips.count < limits.maxAnimationClips else {
                 throw ModelPreviewImportError.tooComplex
             }
-            let clipDuration = min(limits.maxAnimationDuration, max(0, directBoneDuration.isFinite ? directBoneDuration : 0))
-            let tracks = try buildTracks(from: directBoneChannels, duration: clipDuration, totalKeyframes: &totalKeyframes)
-            if !tracks.isEmpty {
-                let uniqueName = try ModelPreviewExtractor.uniqueClipName("default", used: &usedNames, maxBytes: limits.maxNameBytes)
-                clips.append(ModelPreviewPayload.AnimationClip(name: uniqueName, duration: clipDuration, tracks: tracks, events: []))
-            }
+            try appendClip(name: "default", channels: directBoneChannels, duration: directBoneDuration)
         }
 
         return clips
@@ -1339,6 +1254,12 @@ private struct SceneKitRigBuilder {
         let isRoot = joints[jointIndex].parentIndex < 0
         let rootTransform = isRoot ? skeletonRootToSceneRoot : matrix_identity_float4x4
         let applyRootTransform = isRoot && rootTransform != matrix_identity_float4x4
+        let (_, rootRotation, rootScale) = applyRootTransform ? ModelPreviewExtractor.decomposeTRS(rootTransform) : (.zero, SIMD4<Float>(0, 0, 0, 1), SIMD3<Float>(1, 1, 1))
+
+        func appendRotation(_ raw: SIMD4<Float>, at time: Float) {
+            let q = applyRootTransform ? (simd_quatf(vector: rootRotation) * simd_quatf(vector: raw)).normalized.vector : raw
+            channel.rotations.append((time, q))
+        }
 
         for (time, rawValue) in samples {
             guard let nsValue = rawValue as? NSValue else { continue }
@@ -1355,40 +1276,24 @@ private struct SceneKitRigBuilder {
                 }
             case "orientation":
                 let v = nsValue.scnVector4Value
-                var q = ModelPreviewExtractor.normalizeQuat(SIMD4<Float>(Float(v.x), Float(v.y), Float(v.z), Float(v.w)))
-                if applyRootTransform {
-                    let (_, rq, _) = ModelPreviewExtractor.decomposeTRS(rootTransform)
-                    q = (simd_quatf(vector: rq) * simd_quatf(vector: q)).normalized.vector
-                }
-                channel.rotations.append((time, q))
+                appendRotation(ModelPreviewExtractor.normalizeQuat(SIMD4<Float>(Float(v.x), Float(v.y), Float(v.z), Float(v.w))), at: time)
             case "rotation":
                 let v = nsValue.scnVector4Value
                 let axis = SIMD3<Float>(Float(v.x), Float(v.y), Float(v.z))
                 let l = simd_length(axis)
                 let angle = Float(v.w)
-                var q = l > 1e-6 && angle.isFinite ? simd_quatf(angle: angle, axis: axis / l).normalized.vector : SIMD4<Float>(0, 0, 0, 1)
-                if applyRootTransform {
-                    let (_, rq, _) = ModelPreviewExtractor.decomposeTRS(rootTransform)
-                    q = (simd_quatf(vector: rq) * simd_quatf(vector: q)).normalized.vector
-                }
-                channel.rotations.append((time, q))
+                appendRotation(l > 1e-6 && angle.isFinite ? simd_quatf(angle: angle, axis: axis / l).normalized.vector : SIMD4<Float>(0, 0, 0, 1), at: time)
             case "eulerAngles":
                 let v = nsValue.scnVector3Value
                 let qx = simd_quatf(angle: Float(v.x), axis: SIMD3<Float>(1, 0, 0))
                 let qy = simd_quatf(angle: Float(v.y), axis: SIMD3<Float>(0, 1, 0))
                 let qz = simd_quatf(angle: Float(v.z), axis: SIMD3<Float>(0, 0, 1))
-                var q = (qz * qy * qx).normalized.vector
-                if applyRootTransform {
-                    let (_, rq, _) = ModelPreviewExtractor.decomposeTRS(rootTransform)
-                    q = (simd_quatf(vector: rq) * simd_quatf(vector: q)).normalized.vector
-                }
-                channel.rotations.append((time, q))
+                appendRotation((qz * qy * qx).normalized.vector, at: time)
             case "scale":
                 let v = nsValue.scnVector3Value
                 var s = SIMD3<Float>(Float(v.x), Float(v.y), Float(v.z))
                 if applyRootTransform {
-                    let (_, _, rs) = ModelPreviewExtractor.decomposeTRS(rootTransform)
-                    s *= rs
+                    s *= rootScale
                 }
                 if s.x.isFinite && s.y.isFinite && s.z.isFinite {
                     channel.scales.append((time, s))
@@ -1419,11 +1324,7 @@ private struct SceneKitRigBuilder {
             for (t, _) in rSorted { rawTimes.append(min(duration, max(0, t))) }
             for (t, _) in sSorted { rawTimes.append(min(duration, max(0, t))) }
             rawTimes.sort()
-            var times: [Float] = []
-            for t in rawTimes {
-                if let last = times.last, abs(t - last) <= 1e-5 { continue }
-                times.append(t)
-            }
+            let times = ModelPreviewExtractor.dedupeSortedTimes(rawTimes, epsilon: 1e-5)
             guard !times.isEmpty else { continue }
             guard times.count <= limits.maxKeyframesPerTrack else {
                 throw ModelPreviewImportError.tooComplex
@@ -1433,14 +1334,18 @@ private struct SceneKitRigBuilder {
                 throw ModelPreviewImportError.tooComplex
             }
 
-            var outT: [Float] = []
-            if !tSorted.isEmpty {
-                outT.reserveCapacity(times.count * 3)
+            func resampleVec3(_ source: [(Float, SIMD3<Float>)]) -> [Float] {
+                guard !source.isEmpty else { return [] }
+                var out: [Float] = []
+                out.reserveCapacity(times.count * 3)
                 for time in times {
-                    let v = sampleVec3(tSorted, at: time)
-                    outT.append(contentsOf: [v.x, v.y, v.z])
+                    let v = sampleVec3(source, at: time)
+                    out.append(contentsOf: [v.x, v.y, v.z])
                 }
+                return out
             }
+
+            let outT = resampleVec3(tSorted)
             var outR: [Float] = []
             if !rSorted.isEmpty {
                 outR.reserveCapacity(times.count * 4)
@@ -1449,15 +1354,7 @@ private struct SceneKitRigBuilder {
                     outR.append(contentsOf: [q.x, q.y, q.z, q.w])
                 }
             }
-            var outS: [Float] = []
-            if !sSorted.isEmpty {
-                outS.reserveCapacity(times.count * 3)
-                for time in times {
-                    let v = sampleVec3(sSorted, at: time)
-                    outS.append(contentsOf: [v.x, v.y, v.z])
-                }
-            }
-            guard !outT.isEmpty || !outR.isEmpty || !outS.isEmpty else { continue }
+            let outS = resampleVec3(sSorted)
             tracks.append(ModelPreviewPayload.AnimationTrack(
                 jointIndex: UInt32(jointIndex),
                 times: times,
@@ -1469,8 +1366,8 @@ private struct SceneKitRigBuilder {
         return tracks
     }
 
-    private func sampleVec3(_ samples: [(Float, SIMD3<Float>)], at time: Float) -> SIMD3<Float> {
-        guard let first = samples.first else { return .zero }
+    private func sample<T>(_ samples: [(Float, T)], at time: Float, fallback: T, blend: (T, T, Float) -> T) -> T {
+        guard let first = samples.first else { return fallback }
         if samples.count == 1 || time <= first.0 { return first.1 }
         if let last = samples.last, time >= last.0 { return last.1 }
         var lo = 0
@@ -1481,26 +1378,18 @@ private struct SceneKitRigBuilder {
         }
         let span = samples[hi].0 - samples[lo].0
         let u = span > 1e-7 ? min(1, max(0, (time - samples[lo].0) / span)) : 0
-        return simd_mix(samples[lo].1, samples[hi].1, SIMD3<Float>(repeating: u))
+        return blend(samples[lo].1, samples[hi].1, u)
+    }
+
+    private func sampleVec3(_ samples: [(Float, SIMD3<Float>)], at time: Float) -> SIMD3<Float> {
+        sample(samples, at: time, fallback: .zero) { simd_mix($0, $1, SIMD3<Float>(repeating: $2)) }
     }
 
     private func sampleQuat(_ samples: [(Float, SIMD4<Float>)], at time: Float) -> SIMD4<Float> {
-        guard let first = samples.first else { return SIMD4<Float>(0, 0, 0, 1) }
-        if samples.count == 1 || time <= first.0 { return first.1 }
-        if let last = samples.last, time >= last.0 { return last.1 }
-        var lo = 0
-        var hi = samples.count - 1
-        while lo + 1 < hi {
-            let mid = (lo + hi) >> 1
-            if samples[mid].0 <= time { lo = mid } else { hi = mid }
+        sample(samples, at: time, fallback: SIMD4<Float>(0, 0, 0, 1)) { q0v, q1v, u in
+            let aligned = simd_dot(q0v, q1v) < 0 ? -q1v : q1v
+            return ModelPreviewExtractor.normalizeQuat(simd_slerp(simd_quatf(vector: q0v), simd_quatf(vector: aligned), u).vector)
         }
-        let span = samples[hi].0 - samples[lo].0
-        let u = span > 1e-7 ? min(1, max(0, (time - samples[lo].0) / span)) : 0
-        let q0 = simd_quatf(vector: samples[lo].1)
-        var q1v = samples[hi].1
-        if simd_dot(samples[lo].1, q1v) < 0 { q1v = -q1v }
-        let q1 = simd_quatf(vector: q1v)
-        return ModelPreviewExtractor.normalizeQuat(simd_slerp(q0, q1, u).vector)
     }
 }
 
@@ -1511,10 +1400,6 @@ private struct ModelIORigBuilder {
     var indexByPath: [String: Int] = [:]
     var indexByName: [String: Int] = [:]
     var boundAnimations: [MDLPackedJointAnimation] = []
-
-    init(limits: ModelPreviewLimits) {
-        self.limits = limits
-    }
 
     mutating func collect(from asset: MDLAsset) throws {
         var foundSkeleton: MDLSkeleton?
@@ -1603,8 +1488,7 @@ private struct ModelIORigBuilder {
         return nil
     }
 
-    func extractAnimations(from asset: MDLAsset) throws -> [ModelPreviewPayload.AnimationClip] {
-        guard !joints.isEmpty else { return [] }
+    func extractAnimations() throws -> [ModelPreviewPayload.AnimationClip] {
         var clips: [ModelPreviewPayload.AnimationClip] = []
         var usedNames = Set<String>()
         var totalKeyframes = 0
@@ -1624,11 +1508,7 @@ private struct ModelIORigBuilder {
             let rTimes = packed.rotations.keyTimes.map(\.doubleValue)
             let sTimes = packed.scales.keyTimes.map(\.doubleValue)
             let rawTimes = (tTimes + rTimes + sTimes).filter { $0.isFinite }.sorted()
-            var uniqueTimes: [Double] = []
-            for t in rawTimes {
-                if let last = uniqueTimes.last, abs(t - last) <= 1e-5 { continue }
-                uniqueTimes.append(t)
-            }
+            let uniqueTimes = ModelPreviewExtractor.dedupeSortedTimes(rawTimes, epsilon: 1e-5)
             guard let minTime = uniqueTimes.first, let maxTime = uniqueTimes.last else { continue }
             guard uniqueTimes.count <= limits.maxKeyframesPerTrack else {
                 throw ModelPreviewImportError.tooComplex
@@ -1638,7 +1518,6 @@ private struct ModelIORigBuilder {
             let hasT = !tTimes.isEmpty
             let hasR = !rTimes.isEmpty
             let hasS = !sTimes.isEmpty
-            guard hasT || hasR || hasS else { continue }
             var seenJoint = Set<Int>()
             let mappedJoints = paths.enumerated().compactMap { localIndex, path -> (Int, Int)? in
                 guard let jointIndex = self.jointIndex(forPath: path), seenJoint.insert(jointIndex).inserted else { return nil }
@@ -1660,20 +1539,22 @@ private struct ModelIORigBuilder {
                 if hasS { sampledS.append(packed.scales.float3Array(atTime: t)) }
             }
 
+            func flattenVec3(_ sampled: [[SIMD3<Float>]], localIndex: Int, fallback: SIMD3<Float>) -> [Float] {
+                var out: [Float] = []
+                out.reserveCapacity(shiftedTimes.count * 3)
+                for step in 0 ..< shiftedTimes.count {
+                    let arr = sampled[step]
+                    let v = localIndex < arr.count ? arr[localIndex] : fallback
+                    let safe = (v.x.isFinite && v.y.isFinite && v.z.isFinite) ? v : fallback
+                    out.append(contentsOf: [safe.x, safe.y, safe.z])
+                }
+                return out
+            }
+
             var tracks: [ModelPreviewPayload.AnimationTrack] = []
             for (localIndex, jointIdx) in mappedJoints {
-                var outT: [Float] = []
+                let outT = hasT ? flattenVec3(sampledT, localIndex: localIndex, fallback: joints[jointIdx].bindTranslation) : []
                 var outR: [Float] = []
-                var outS: [Float] = []
-                if hasT {
-                    outT.reserveCapacity(shiftedTimes.count * 3)
-                    for step in 0 ..< shiftedTimes.count {
-                        let arr = sampledT[step]
-                        let v = localIndex < arr.count ? arr[localIndex] : joints[jointIdx].bindTranslation
-                        let safe = (v.x.isFinite && v.y.isFinite && v.z.isFinite) ? v : joints[jointIdx].bindTranslation
-                        outT.append(contentsOf: [safe.x, safe.y, safe.z])
-                    }
-                }
                 if hasR {
                     outR.reserveCapacity(shiftedTimes.count * 4)
                     for step in 0 ..< shiftedTimes.count {
@@ -1682,15 +1563,7 @@ private struct ModelIORigBuilder {
                         outR.append(contentsOf: [q.x, q.y, q.z, q.w])
                     }
                 }
-                if hasS {
-                    outS.reserveCapacity(shiftedTimes.count * 3)
-                    for step in 0 ..< shiftedTimes.count {
-                        let arr = sampledS[step]
-                        let v = localIndex < arr.count ? arr[localIndex] : joints[jointIdx].bindScale
-                        let safe = (v.x.isFinite && v.y.isFinite && v.z.isFinite) ? v : joints[jointIdx].bindScale
-                        outS.append(contentsOf: [safe.x, safe.y, safe.z])
-                    }
-                }
+                let outS = hasS ? flattenVec3(sampledS, localIndex: localIndex, fallback: joints[jointIdx].bindScale) : []
                 tracks.append(ModelPreviewPayload.AnimationTrack(
                     jointIndex: UInt32(jointIdx),
                     times: shiftedTimes,
@@ -1699,7 +1572,6 @@ private struct ModelIORigBuilder {
                     scales: outS
                 ))
             }
-            guard !tracks.isEmpty else { continue }
             let name = try ModelPreviewExtractor.uniqueClipName(packed.name, used: &usedNames, maxBytes: limits.maxNameBytes)
             clips.append(ModelPreviewPayload.AnimationClip(name: name, duration: duration, tracks: tracks, events: []))
         }
@@ -1719,7 +1591,7 @@ struct TextureStore {
 
     mutating func add(_ contents: Any) -> Int32 {
         let key = TextureStore.key(contents)
-        if let key = key, let index = indices[key] {
+        if let index = indices[key] {
             return index
         }
         guard textures.count < limits.maxTextures, let image = TextureStore.image(from: contents, maxDimension: limits.maxTextureDimension) else {
@@ -1737,13 +1609,11 @@ struct TextureStore {
         let index = Int32(textures.count)
         textures.append(ModelPreviewPayload.Texture(width: width, height: height, pixels: Data(bytes: pointer, count: count)))
         bytes += count
-        if let key = key {
-            indices[key] = index
-        }
+        indices[key] = index
         return index
     }
 
-    private static func key(_ contents: Any) -> String? {
+    private static func key(_ contents: Any) -> String {
         if let url = contents as? URL {
             return url.absoluteString
         }

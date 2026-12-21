@@ -1,35 +1,7 @@
-import ImageDecodeXPC
-import Cocoa
-import CoreVideo
 import ImageIO
 import CoreServices
-import TGUIKit
-import FastBlur
-
-public extension CVImageBuffer {
-    var cgImage: CGImage?
-    {
-        let imageBuffer: CVImageBuffer = self
-        
-        CVPixelBufferLockBaseAddress(imageBuffer, CVPixelBufferLockFlags.readOnly)
-        
-        let baseAddress = CVPixelBufferGetBaseAddress(imageBuffer)
-        
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(imageBuffer)
-        let width = CVPixelBufferGetWidth(imageBuffer);
-        let height = CVPixelBufferGetHeight(imageBuffer)
-        
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        
-        var bitmapInfo: UInt32 = CGBitmapInfo.byteOrder32Little.rawValue
-        bitmapInfo |= CGImageAlphaInfo.premultipliedFirst.rawValue & CGBitmapInfo.alphaInfoMask.rawValue
-        let context = CGContext(data: baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapInfo)
-        let quartzImage = context?.makeImage()
-        CVPixelBufferUnlockBaseAddress(imageBuffer, CVPixelBufferLockFlags.readOnly);
-        
-        return quartzImage
-    }
-}
+import FoundationUtils
+import ObjcUtils
 
 public extension CGImage {
     func saveToFile(_ path:String) -> Bool {
@@ -66,17 +38,17 @@ public extension CGImage {
         
         let thumbnailContextSmallSize = thumbnailContextSize.aspectFitted(NSMakeSize(50, 50))
         
-        let thumbnailContext = DrawingContext(size: thumbnailContextSmallSize, scale: 1.0)
+        let thumbnailContext = CGContext.bitmap(size: thumbnailContextSmallSize, scale: 1.0)
         
         
         
         thumbnailContext.withContext { ctx in
             ctx.interpolationQuality = .none
-            ctx.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
+            ctx.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSmallSize))
         }
         
-        telegramFastBlurMore(Int32(thumbnailContextSmallSize.width), Int32(thumbnailContextSmallSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.bytes)
+        telegramFastBlurMore(Int32(thumbnailContextSmallSize.width), Int32(thumbnailContextSmallSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
         
-        return thumbnailContext.generateImage()!
+        return thumbnailContext.makeImage()!
     }
 }

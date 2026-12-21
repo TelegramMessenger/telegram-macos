@@ -1,0 +1,46 @@
+test "Done keeps the spinner in the button and closes once when the timer is saved" {
+    handle("select", args: ["timeout", 2])
+    handle("primary")
+    handle("primary")
+    expectCall("chats.setAutoremove", args: ["1001", 604800], count: 1)
+    expect(state("button").loading == true)
+    expectCall("ui.done", count: 1)
+}
+
+test "a failed save gives Done back with the error" {
+    scenario("saveFails")
+    handle("select", args: ["timeout", 2])
+    handle("primary")
+    expect(state("button").loading == false)
+    expect(pendingTimeout == nil)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "Done with the same timer closes without saving" {
+    handle("primary")
+    expectCall("chats.setAutoremove", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "clearing for both sides waits for the write and then closes" {
+    scenario("tall")
+    expect(element("clear").exists)
+    tap("clear")
+    expectCall("ui.ask", args: [["title": "Clear Chat History", "text": confirmText(), "ok": "Clear", "option": "Delete for Me and Anna Petrova", "destructive": true]])
+    expectCall("chats.clearHistory", args: ["1001", true], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a group without the both-sides option asks plainly" {
+    scenario("notimer")
+    expect(!element("timeout").exists)
+    tap("clear")
+    expectCall("ui.ask", args: [["title": "Clear Chat History", "text": confirmText(), "ok": "Clear", "option": nil, "destructive": true]])
+    expectCall("chats.clearHistory", count: 0)
+}
+
+test "a public channel cannot be cleared" {
+    scenario("noclear")
+    expect(!element("clear").exists)
+}

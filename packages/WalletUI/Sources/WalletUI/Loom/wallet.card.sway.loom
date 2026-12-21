@@ -1,0 +1,16 @@
+let swayBase = 2 * 3.141592653589793 / 26
+let swayLimit = 0.3 * 0.18
+
+func swayRate(rate, previous, rotation, time) {
+    let passed = previous == nil ? 0 : time - previous[1]
+    let turned = previous == nil ? 0 : atan2(sin(rotation - previous[0]), cos(rotation - previous[0]))
+    return passed > 0 ? rate + (turned / passed - rate) * min(1, passed * 3) : rate
+}
+
+func swayFast(rate) = abs(rate) > swayBase * 1.5
+
+func swayRoll(roll, rate, passed) {
+    let target = swayFast(rate) ? clamp(0.006 * (rate - swayBase * (rate >= 0 ? 1 : -1)), 0 - swayLimit, swayLimit) : 0
+    let next = roll + (target - roll) * (1 - pow(2.718281828459045, 0 - passed * 2.5))
+    return target == 0 && abs(next) < 0.0001 ? 0 : next
+}

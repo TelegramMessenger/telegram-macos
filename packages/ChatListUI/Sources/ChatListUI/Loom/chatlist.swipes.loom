@@ -1,0 +1,58 @@
+let swipeIcons = [
+    "pin": ["group": "0", "name": "anim_pin"],
+    "unpin": ["group": "0", "name": "anim_unpin", "tint": "un Outlines.Group 1.Stroke 1"],
+    "mute": ["group": "2", "name": "anim_mute", "tint": "un Outlines.Group 1.Stroke 1"],
+    "unmute": ["group": "2", "name": "anim_unmute"],
+    "delete": ["group": "4", "name": "anim_delete"],
+    "archive": ["group": "5", "name": "anim_archive", "offset": 2, "tint": "box2.box2.Fill 1"],
+    "unarchive": ["group": "5", "name": "anim_unarchive", "scale": 0.52, "offset": -6, "tint": "box2.box2.Fill 1"],
+    "read": ["group": "7", "name": "anim_read"],
+    "unread": ["group": "7", "name": "anim_unread", "tint": "Oval.Oval.Stroke 1"],
+    "collapse": ["group": "9", "name": "anim_hide", "scale": 1.1, "offset": 2, "tint": "Path 2.Path 2.Fill 1"],
+    "hide": ["group": "10", "name": "anim_hide", "scale": 1.1, "offset": 2, "tint": "Path 2.Path 2.Fill 1"],
+    "unhide": ["group": "10", "name": "anim_hide", "offset": -15, "tint": "Path 2.Path 2.Fill 1", "flip": true],
+    "closeTopic": ["group": "12", "name": "anim_pause"],
+    "reopenTopic": ["group": "12", "name": "anim_play"]
+]
+
+let swipeCommands = ["reopenTopic": "topic", "closeTopic": "topic", "unpin": "pin", "unmute": "mute", "unread": "read", "unarchive": "archive", "unhide": "hide"]
+func swipeCommand(id) = swipeCommands[id] ?? id
+
+func swipeIconInfo(id) = swipeIcons[id]
+
+func swipeButton(id, label, tone, fill, destructive, closes) = [
+    "id": id, "title": label, "color": "chatListSwipeFill." + tone, "iconColor": "chatListSwipeInk." + tone, "textColor": "secondary",
+    "destructive": destructive, "fill": fill, "closeOnUpdate": closes, "animationGroup": swipeIconInfo(id).group
+]
+
+func swipeAction(id) = id == "delete" ? swipeButton(id, l10n("ChatList.Swiping.Delete"), "destructive", false, true, false) :
+    id == "mute" || id == "unmute" ? swipeButton(id, id == "mute" ? l10n("ChatList.Swiping.Mute") : l10n("ChatList.Swiping.Unmute"), "neutral", false, false, false) :
+    swipeButton(id, id == "closeTopic" ? l10n("ChatList.RowView.Close") : l10n("ChatList.RowView.Reopen"), "inactive", false, false, false)
+
+func archiveSwipes(s) {
+    let hide = s.hidden ? swipeButton("unhide", l10n("ChatList.RevealAction.Pin"), "constructive", false, false, false) :
+        swipeButton("hide", l10n("ChatList.RevealAction.Hide"), "quiet", true, false, false)
+    return [s.hideable ? [hide] : [], [swipeButton("collapse", l10n("ChatList.RevealAction.Collapse"), "inactive", false, false, false)]]
+}
+
+func topicSwipes(s) {
+    let actions = [s.muted ? "unmute" : "mute"]
+        + (s.canDelete ? ["delete"] : [])
+        + (s.canClose ? [s.closed ? "reopenTopic" : "closeTopic"] : [])
+    return [[], map(actions, id => swipeAction(id))]
+}
+
+func chatSwipes(s) {
+    let unread = s.hasUnreadMessages || s.markedUnread || s.mention
+    let canRead = !s.archived && (!s.forum || unread)
+    let markUnread = !s.secret && !s.forum && !unread
+    let leading = !canRead ? [] : markUnread ? [swipeButton("unread", l10n("ChatList.Swiping.Unread"), "accent", false, false, true)] :
+        [swipeButton("read", l10n("ChatList.Swiping.Read"), "quiet", false, false, true)]
+    let pin = s.pinned ? swipeButton("unpin", l10n("ChatList.Swiping.Unpin"), "constructive", false, false, false) :
+        swipeButton("pin", l10n("ChatList.Swiping.Pin"), "constructive", false, false, false)
+    let archive = !s.all ? [] : s.archived ? [swipeButton("unarchive", l10n("ChatList.Swiping.Unarchive"), "inactive", true, false, false)] :
+        [swipeButton("archive", l10n("ChatList.Swiping.Archive"), "inactive", true, false, false)]
+    return [leading, [pin, swipeAction("delete")] + archive]
+}
+
+func rowSwipes(s) = s == nil ? [[], []] : s.group ? archiveSwipes(s) : s.topic ? topicSwipes(s) : chatSwipes(s)

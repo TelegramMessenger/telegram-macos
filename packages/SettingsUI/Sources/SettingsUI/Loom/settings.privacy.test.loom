@@ -1,0 +1,56 @@
+test "privacy rows pass their rule IDs unchanged" {
+    set(data: ["loaded": true, "privacy": [
+        "phoneNumber": ["mode": "nobody"],
+        "presence": ["mode": "contacts"],
+        "voiceCalls": ["mode": "everybody"]
+    ]])
+    tap("phoneNumber")
+    expectCall("account.openPrivacy", args: ["phoneNumber"])
+    tap("presence")
+    expectCall("account.openPrivacy", args: ["presence"])
+    tap("voiceCalls")
+    expectCall("account.openPrivacy", args: ["voiceCalls"])
+}
+
+test "the account timeout selection preserves its server value" {
+    handle("accountTimeoutPicked", args: [15811200])
+    expectCall("account.setAccountTimeout", args: [15811200])
+}
+
+test "the passkey and login email glyphs sit on a white plate drawn by the document" {
+    scenario("neither")
+    expect(element("passkeys.plate").exists && element("passkeys.plate").frame.width == 24 && element("passkeys.plate").frame.height == 24)
+    expect(element("passkeys.plate").frame.x > element("passkeys").frame.x && element("passkeys.plate").frame.x < element("passkeys").frame.x + 40)
+    expect(element("passkeys.plate").frame.y > element("passkeys").frame.y && element("passkeys.plate").frame.y + 24 < element("passkeys").frame.y + element("passkeys").frame.height)
+    expect(element("loginEmail.plate").exists && element("loginEmail.plate").frame.width == 24 && element("loginEmail.plate").frame.height == 24)
+    expect(element("loginEmail.plate").frame.x == element("passkeys.plate").frame.x && element("loginEmail.plate").frame.y - element("loginEmail").frame.y == element("passkeys.plate").frame.y - element("passkeys").frame.y)
+    expect(platedIcons["icon.privacy.passkey"] == "theme:Icon_Passkey_Settings" && platedIcons["icon.privacy.loginEmail"] == "theme:Icon_PrivacySettings_Email")
+}
+
+test "connected websites open the website sessions list" {
+    set(data: ["loaded": true, "webSessions": true, "webSessionCount": 2])
+    tap("webSessions")
+    expectCall("ui.open", args: ["sessions.websites", nil, "push"], count: 1)
+}
+
+test "archive and payment rows follow grouped privacy availability" {
+    set(archiveAvailable: false, premium: false, archiveState: ["automaticallyArchiveAndMuteNonContacts": false])
+    expect(!element("archiveAndMute").exists)
+    expect(element("clearPayments").exists == groupedSecurity)
+    set(archiveState: ["automaticallyArchiveAndMuteNonContacts": true])
+    expect(element("archiveAndMute").exists == groupedSecurity)
+    handle("toggle", args: ["archiveAndMute"])
+    expectCall("archive.set", count: groupedSecurity ? 1 : 0)
+    set(archiveState: ["automaticallyArchiveAndMuteNonContacts": false])
+    expect(element("archiveAndMute").exists == groupedSecurity)
+}
+
+test "the protected fallback uses the host grouping and exposes platform options" {
+    set(groupedSecurity: true, data: ["loaded": true])
+    expect(element("clearPayments").exists && element("advanced").exists)
+    expect(!element("cloudDraft").exists)
+    tap("clearPayments")
+    expectCall("ui.open", args: ["settings.privacy.payment", [:], "modal"])
+    tap("advanced")
+    expect(element("cloudDraft").exists && element("hiddenChats").exists)
+}

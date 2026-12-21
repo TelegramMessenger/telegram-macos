@@ -1,0 +1,74 @@
+{
+  "width": 320,
+  "height": 320,
+  "state": {
+    "data": {
+      "suggest": "installed"
+    },
+    "shownPacks": [
+      {
+        "id": "1",
+        "title": "Cats",
+        "shortName": "pack1",
+        "thumbnail": ""
+      },
+      {
+        "id": "2",
+        "title": "Dogs and other pets with long names",
+        "shortName": "pack2",
+        "thumbnail": ""
+      },
+      {
+        "id": "3",
+        "title": "Space",
+        "shortName": "pack3",
+        "thumbnail": ""
+      }
+    ],
+    "packs": [
+      {
+        "id": "1",
+        "title": "Cats",
+        "shortName": "pack1",
+        "thumbnail": ""
+      },
+      {
+        "id": "2",
+        "title": "Dogs and other pets with long names",
+        "shortName": "pack2",
+        "thumbnail": ""
+      },
+      {
+        "id": "3",
+        "title": "Space",
+        "shortName": "pack3",
+        "thumbnail": ""
+      }
+    ]
+  },
+  "scenarios": {
+    "none": {
+      "state": {
+        "data": {
+          "suggest": "none"
+        },
+        "shownPacks": [
+          {
+            "id": "1",
+            "title": "Cats",
+            "shortName": "pack1",
+            "thumbnail": ""
+          }
+        ],
+        "packs": [
+          {
+            "id": "1",
+            "title": "Cats",
+            "shortName": "pack1",
+            "thumbnail": ""
+          }
+        ]
+      }
+    }
+  }
+}

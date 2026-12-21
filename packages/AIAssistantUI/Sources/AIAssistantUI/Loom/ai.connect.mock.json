@@ -1,0 +1,13 @@
+{
+  "state": {"paired": false, "phase": "waiting", "error": ""},
+  "width": 380,
+  "height": 640,
+  "scenarios": {
+    "failed": {"state": {"error": "Dictator isn't running. Open it on this Mac and try again."}},
+    "dark": {"theme": "dark", "state": {"error": "Stopped."}},
+    "connecting": {"state": {"phase": "connecting", "button": {"loading": true}}},
+    "pairFailed": {"libraries": {"ai.acceptPairing": {"error": {"kind": "stopped"}}}, "actions": [{"handle": "primary"}, {"advance": 10}]},
+    "pairCancelled": {"libraries": {"ai.acceptPairing": {"error": "cancelled"}}, "actions": [{"handle": "primary"}, {"advance": 10}]},
+    "paired": {"libraries": {"ai.acceptPairing": {"value": "paired"}}, "actions": [{"handle": "primary"}, {"advance": 10}]}
+  }
+}

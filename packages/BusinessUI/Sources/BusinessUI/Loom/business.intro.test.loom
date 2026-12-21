@@ -1,0 +1,32 @@
+test "the saved start page fills the draft once" {
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Hello", "text": "Welcome", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    expect(ready && title == "Hello" && message == "Welcome" && sticker == "sticker:1" && !canSave)
+    set(intro: ["enabled": true, "title": "Other", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    expect(title == "Hello")
+}
+
+test "a picked sticker marks the draft changed" {
+    handle("picked", args: ["sticker:2"])
+    expect(sticker == "sticker:2" && canSave)
+}
+
+test "done saves the start page through the API" {
+    set(ready: false)
+    set(intro: ["enabled": false, "title": "", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    set(title: "Hi")
+    handle("input", args: ["title", "Hi"])
+    handle("done")
+    expectCall("business.setIntro", args: ["Hi", "", ""], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "reset removes the start page" {
+    set(title: "Hi", sticker: "sticker:3")
+    handle("reset")
+    expectCall("business.setIntro", args: ["", "", ""], count: 1)
+    expect(title == "" && sticker == "" && !canSave)
+}

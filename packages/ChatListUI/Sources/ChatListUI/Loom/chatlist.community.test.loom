@@ -11,9 +11,11 @@ test "Initial and loaded empty community" {
     handle("change", args: ["data"])
     expect(element("community-title").text == "Community")
     expect(element("add").text == "Add a Chat to Community")
+    expect(element("add").frame.height == 40)
+    expect(element("add.icon").frame.width == 22 && element("add.icon").frame.height == 22)
     expect(!element("pending").exists)
     tap("add")
-    expectCall("community.pickViewChat", args: ["Add a Chat to Community"])
+    expectCall("ui.pickCommunityChat", args: ["Add a Chat to Community"])
 }
 
 test "A public address grants access while adding is banned" {
@@ -37,10 +39,10 @@ test "A public address grants access while adding is banned" {
     expect(!element("pending").exists && !element("add").exists)
     expect(element("8589934598").text == "Public Chat")
     handle("open", args: ["8589934598"])
-    expectCall("communityList.updateSelection", args: [])
-    expectCall("communityList.openForum", args: ["8589934598"])
+    expectCall("chats.refreshSelection", args: [])
+    expectCall("navigate.communityForum", args: ["8589934598"])
     handle("addChat")
-    expectCall("community.pickViewChat", count: 0)
+    expectCall("ui.pickCommunityChat", count: 0)
 }
 
 test "Linked rows keep their titles, previews and section order" {
@@ -113,6 +115,8 @@ test "Linked rows keep their titles, previews and section order" {
     expect(element("8589934597").text == "Forum 2.01.-30 First preview")
     expect(element("102").text == "Preview Bot 4.01.-30 Bot preview")
     expect(element("8589934602").text == "Forum Tabs")
+    expect(element("hidden-8589934601").frame.width == 20 && element("hidden-8589934601").frame.height == 20)
+    expect(element("hidden-8589934601").frame.y == element("8589934601").frame.y + 42)
     expect(element("8589934601").text == "Private Chat 1.01.-30 Private preview")
     expect(element("8589934598").text == "Public Chat")
     expect(element("101").text == "مرحبًا Community with a very long name that is deliberately wider than the row")
@@ -128,26 +132,35 @@ test "Linked rows keep their titles, previews and section order" {
     expect(element("101").frame.y < element("103").frame.y)
     expect(element("103").frame.y < element("104").frame.y)
     handle("pending")
-    expectCall("communityList.requests", args: [])
+    expectCall("navigate.communityRequests", args: [])
     handle("open", args: ["8589934597"])
-    expectCall("communityList.openForum", args: ["8589934597"])
+    expectCall("navigate.communityForum", args: ["8589934597"])
     handle("open", args: ["8589934602"])
-    expectCall("communityList.openChat", args: ["8589934602"])
+    expectCall("navigate.communityChat", args: ["8589934602"])
     handle("open", args: ["104"])
     expectCall("ui.toast", args: ["This group is invite-only.\nOnly its members can view it."])
     handle("open", args: ["101"])
-    expectCall("communityList.openChat", args: ["101"])
+    expectCall("navigate.communityChat", args: ["101"])
     handle("menu", args: ["8589934601"])
     expectCall("ui.menu", args: ["chatMenu", [["title": "Show in Main List", "id": "unhide", "icon": "menu_show"],
         ["separator": true], ["title": "Remove from Community", "id": "remove", "icon": "menu_delete", "destructive": true]]])
     handle("chatMenu", args: ["unhide"])
-    expectCall("communityList.unhide", args: ["8589934601"])
+    expectCall("savedMessages.unhide", args: ["8589934601"])
+    handle("rowMenu", args: [["kind": "topic", "frozen": false, "hidden": false, "plugins": [], "unread": false, "sensitive": true,
+        "pinMessages": true, "pinned": false, "muted": false, "general": false, "manageTopics": false, "deleteMessages": false,
+        "ownedByMe": false, "generalHidden": false, "closed": false]])
+    expectCall("ui.menu", args: ["rowMenuPick", [["title": "Pin", "icon": "menu_pin", "id": ["pin"]],
+        ["title": "Mute", "icon": "menu_mute", "id": ["mute"]]], "rowMenuHover"])
+    handle("rowMenuPick", args: [["pin"]])
+    expectCall("ui.rowMenuPick", args: [["pin"]])
+    handle("rowMenuHover", args: [["sound", "modern:1"]])
+    expectCall("ui.rowMenuHover", args: [["sound", "modern:1"]])
     handle("addChat")
-    expectCall("community.pickViewChat", args: ["Add a Chat to Community"])
+    expectCall("ui.pickCommunityChat", args: ["Add a Chat to Community"])
     handle("communityViewChatPicked", args: ["8589934598"])
-    expectCall("community.openViewAddChat", count: 0)
+    expectCall("navigate.addCommunityChat", count: 0)
     handle("communityViewChatPicked", args: ["8589934799"])
-    expectCall("community.openViewAddChat", args: ["8589934799"])
+    expectCall("navigate.addCommunityChat", args: ["8589934799"])
 }
 
 test "Compact frozen list keeps the back button and opens a forum as a chat" {
@@ -219,12 +232,12 @@ test "Compact frozen list keeps the back button and opens a forum as a chat" {
     expect(element("community-back").visible && !element("search").exists)
     expect(!element("community-more").exists && !element("community-title").exists)
     handle("open", args: ["8589934597"])
-    expectCall("communityList.updateSelection", args: [])
-    expectCall("communityList.openChat", args: ["8589934597"])
-    expectCall("communityList.openForum", count: 0)
+    expectCall("chats.refreshSelection", args: [])
+    expectCall("navigate.communityChat", args: ["8589934597"])
+    expectCall("navigate.communityForum", count: 0)
     handle("menu", args: ["8589934601"])
     expectCall("ui.menu", count: 0)
-    expectCall("communityList.chatMenu", count: 0)
+    expectCall("ui.communityChatMenu", count: 0)
 }
 
 test "The link limit includes peers whose records are missing" {
@@ -241,11 +254,11 @@ test "The link limit includes peers whose records are missing" {
     expectCall("ui.menu", args: ["communityMenu", [["title": "Edit Community", "id": "edit", "icon": "menu_edit"],
         ["separator": true], ["title": "Show as One Chat", "id": "one", "icon": ""]]])
     handle("addChat")
-    expectCall("community.pickViewChat", count: 0)
+    expectCall("ui.pickCommunityChat", count: 0)
 }
 
 test "Search results keep their order, titles and navigation arguments" {
-    set(searching: true, query: "news")
+    set(searching: true, query: "community")
     set(matches: [
         "loading": true, "completed": false,
         "peers": [["avatar": "peer:101", "id": "101", "title": "مرحبًا Community with a very long name that is deliberately wider than the row"]],
@@ -270,19 +283,26 @@ test "Search results keep their order, titles and navigation arguments" {
     expect(element("message-8589934597-0-11").frame.y < element("message-107-0-14").frame.y)
     expect(element("message-107-0-14").frame.y < element("message-102-0-13").frame.y)
     tap("message-8589934597-0-11")
-    expectCall("communityList.openChat", args: ["8589934597", 11, 0, "7"])
+    expectCall("navigate.communityChat", args: ["8589934597", 11, 0, "7"])
     tap("message-107-0-14")
-    expectCall("communityList.openChat", args: ["107", 14, 0, nil])
+    expectCall("navigate.communityChat", args: ["107", 14, 0, nil])
     tap("message-102-0-13")
-    expectCall("communityList.openChat", args: ["102", 13, 0, nil])
+    expectCall("navigate.communityChat", args: ["102", 13, 0, nil])
     handle("scrollEnd")
     expect(state("page") == 0)
     menu("peer-101")
-    expectCall("communityList.searchMenu", args: ["101"])
+    expectCall("ui.communitySearchMenu", args: ["101"])
     tap("peer-101")
-    expectCall("communityList.rememberSearchPeer", args: ["101"])
-    expectCall("communityList.openChat", args: ["101", nil, nil, nil])
+    expectCall("chats.rememberCommunityPeer", args: ["101"])
+    expectCall("navigate.communityChat", args: ["101", nil, nil, nil])
     expect(!state("searching") && state("query") == "")
+}
+
+test "Search filters keep the query and reset pagination" {
+    set(searching: true, query: "news", page: 2, messageSource: "groups")
+    tap("filter-photos")
+    expect(state("filter") == "photos" && state("messageSource") == "all")
+    expect(state("page") == 0 && state("query") == "news" && state("searching"))
 }
 
 test "An empty search pages only when an incomplete result has arrived" {
@@ -292,11 +312,118 @@ test "An empty search pages only when an incomplete result has arrived" {
     handle("scrollEnd")
     expect(state("page") == 0)
     handle("key", args: ["return"])
-    expectCall("communityList.openChat", count: 0)
+    expectCall("navigate.communityChat", count: 0)
     set(matches: ["peers": [], "messages": [], "loading": false, "completed": true])
     handle("scrollEnd")
     expect(state("page") == 0)
     set(matches: ["peers": [], "messages": [], "loading": false, "completed": false])
     handle("scrollEnd")
     expect(state("page") == 1)
+}
+
+test "Unread, mention and reaction badges sit beside the preview" {
+    set(data: [
+        "title": "Community", "ready": true, "selected": nil, "frozen": false, "compact": false,
+        "isCreator": false, "hasAdminRights": false, "bansLinkManagement": true,
+        "linkedCount": 3, "linkedLimit": 100, "pending": nil, "collapsed": nil,
+        "folders": ["hasFilters": false, "sidebar": false],
+        "items": [
+            ["id": "201", "avatar": "peer:201", "title": "Games",
+             "text": "Mentioned you", "date": "23:02", "threadId": nil, "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 1, "timestamp": 300,
+             "isForum": false, "forumAsTabs": true, "canViewHistory": true, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 1, "markedUnread": false, "badgeMuted": false, "badgeWidth": 20, "mention": true, "reaction": false],
+            ["id": "202", "avatar": "peer:202", "title": "Music",
+             "text": "Reacted", "date": "22:41", "threadId": nil, "pinned": false, "muted": true,
+             "member": true, "bot": false, "previewCount": 1, "timestamp": 200,
+             "isForum": false, "forumAsTabs": true, "canViewHistory": true, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 12, "markedUnread": false, "badgeMuted": true, "badgeWidth": 24, "mention": false, "reaction": true],
+            ["id": "203", "avatar": "peer:203", "title": "Movies",
+             "text": "All read", "date": "22:00", "threadId": nil, "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 1, "timestamp": 100,
+             "isForum": false, "forumAsTabs": true, "canViewHistory": true, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false, "badgeWidth": 20, "mention": false, "reaction": false]
+        ]
+    ])
+    handle("change", args: ["data"])
+    expect(element("mention-201").exists && !element("reaction-201").exists)
+    expect(element("badges-201").text == "")
+    expect(element("reaction-202").exists && !element("mention-202").exists)
+    expect(element("badges-202").text == "12")
+    expect(!element("badges-203").exists)
+    expect(element("mention-201").frame.x > element("201").frame.x + 200)
+    expect(element("reaction-202").frame.x > element("202").frame.x + 200)
+}
+
+test "Group previews name their sender above a one-line preview" {
+    set(data: [
+        "title": "Community", "ready": true, "selected": nil, "frozen": false, "compact": false,
+        "isCreator": false, "hasAdminRights": false, "bansLinkManagement": true,
+        "linkedCount": 2, "linkedLimit": 100, "pending": nil, "collapsed": nil,
+        "folders": ["hasFilters": false, "sidebar": false],
+        "items": [
+            ["id": "301", "avatar": "peer:301", "title": "Games",
+             "text": "See you tonight", "date": "23:02", "threadId": nil, "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 1, "timestamp": 300, "sender": "Alex",
+             "isForum": false, "forumAsTabs": true, "canViewHistory": true, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "302", "avatar": "peer:302", "title": "News",
+             "text": "Channel post", "date": "22:41", "threadId": nil, "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 1, "timestamp": 200, "sender": nil,
+             "isForum": false, "forumAsTabs": true, "canViewHistory": true, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false]
+        ]
+    ])
+    handle("change", args: ["data"])
+    expect(element("301").text == "Games 23:02 Alex See you tonight")
+    expect(element("302").text == "News 22:41 Channel post")
+}
+
+test "A skin's title buttons move back to the title row and give search the full width" {
+    set(data: [
+        "title": nil, "ready": true, "selected": nil, "frozen": false, "compact": false,
+        "isCreator": false, "hasAdminRights": false, "bansLinkManagement": false,
+        "linkedCount": 0, "linkedLimit": 100, "pending": nil, "collapsed": nil,
+        "folders": ["hasFilters": false, "sidebar": false],
+        "items": []
+    ])
+    set(windowControlsInset: 0)
+    handle("change", args: ["data"])
+    expect(element("community-back").frame.y > element("community-title").frame.y + 20)
+    expect(element("search").frame.x > 40)
+    set(titleActionWidth: 38)
+    expect(element("community-back").frame.x == 10 && element("community-back").frame.y < element("search").frame.y - 20)
+    expect(element("search").frame.x == 10)
+}
+
+test "Peer search matches titles case-insensitively and typed in the Russian layout" {
+    expect(titleMatches("Design Community", ""))
+    expect(titleMatches("Design Community", "COMM"))
+    expect(titleMatches("Design Community", "сщььгтшен"))
+    expect(!titleMatches("Design Community", "news"))
+    set(searching: true, query: "des")
+    set(matches: ["loading": false, "completed": true, "messages": [],
+        "peers": [["avatar": "peer:1", "id": "1", "title": "Design Community"], ["avatar": "peer:2", "id": "2", "title": "News"]]])
+    expect(element("peer-1").exists && !element("peer-2").exists)
+}
+
+test "A preview by the account itself is signed You" {
+    expect(senderLabel(["sender": "Lab User", "senderIsMe": true]) == "You")
+    expect(senderLabel(["sender": "Alice", "senderIsMe": false]) == "Alice")
+    expect(senderLabel(["sender": nil]) == "")
+}
+
+test "preview space accounts for mentions reactions and measured unread counts" {
+    expect(previewReserve(["unread": 1, "mention": true]) == 24)
+    expect(previewReserve(["unread": 0, "markedUnread": true]) == badgeReserve(0))
+    expect(previewReserve(["unread": 4321, "reaction": true]) == badgeReserve(4321) + 24)
+    expect(badgeReserve(4321) > badgeReserve(1))
+    expect(lastTimestamp(["timestamps": [11, 54, 32]]) == 54)
+}
+
+test "preview dates are written by the document from the message date and the clock" {
+    expect(savedPeerDate(["messageDate": 1592222400], ["now": 1797496072, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "15.06.20")
+    expect(savedPeerDate(["messageDate": 1592222400], ["now": 1797496072, "dates": ["h12": false, "monthFirst": true, "separator": "/"]]) == "6/15/20")
+    expect(savedPeerDate(["messageDate": nil], ["now": 1797496072, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "")
+    expect(savedPeerDate(["date": "11:40"], nil) == "11:40")
 }

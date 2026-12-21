@@ -1,0 +1,32 @@
+{
+  "width": 400,
+  "height": 700,
+  "libraries": {
+    "ui.confirmDestructive": {"value": true},
+    "peers.leaveChannels": {"value": null},
+    "account.limits": {"value": {"premium": false, "free": {"channels": 500}, "max": {"channels": 1000}}},
+    "account.config": {"value": false},
+    "time.now": {"value": 1797260400},
+    "time.tzOffset": {"value": 0},
+    "peers.inactiveChannels": {"value": [
+      {"id": "101", "title": "Old News", "lastActivityDate": 1789387200},
+      {"id": "102", "title": "Quiet Club with a rather long title that does not fit in one row", "lastActivityDate": 1765713600},
+      {"id": "103", "title": "Photo Drafts", "lastActivityDate": 1463227200}
+    ]}
+  },
+  "scenarios": {
+    "selected": {"state": {"selected": ["102", "103"]}},
+    "pending": {"state": {"selected": ["102"], "submitted": true, "leaving": true, "button": {"title": "InactiveChannels.OK", "enabled": true, "loading": true}}},
+    "declined": {"state": {"selected": ["102"]}, "libraries": {"ui.confirmDestructive": {"value": false}}},
+    "leaveFails": {"state": {"selected": ["102"]}, "libraries": {"peers.leaveChannels": {"error": "failed"}}},
+    "premium": {"state": {"reason": "Join.ChannelsTooMuch"}, "libraries": {"account.limits": {"value": {"premium": true, "free": {"channels": 500}, "max": {"channels": 1000}}}, "peers.inactiveChannels": {"value": [
+      {"id": "101", "title": "Old News", "lastActivityDate": 1789387200}
+    ]}}},
+    "blocked": {"libraries": {"account.config": {"value": true}, "peers.inactiveChannels": {"value": [
+      {"id": "101", "title": "Old News", "lastActivityDate": 1789387200},
+      {"id": "102", "title": "Quiet Club", "lastActivityDate": 1765713600}
+    ]}}},
+    "loading": {"libraries": {"peers.inactiveChannels": {"value": null}}},
+    "empty": {"libraries": {"account.config": {"value": true}, "peers.inactiveChannels": {"value": []}}}
+  }
+}

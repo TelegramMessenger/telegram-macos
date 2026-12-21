@@ -1,4 +1,6 @@
-import mainShell
+import app
+import text
+import theme
 import time
 import ui
 
@@ -7,7 +9,8 @@ meta acceptsFocus = false
 meta chrome = true
 meta structuralAnimation = 0
 
-state update = ["phase": "unavailable"] from mainShell.update()
+state update = ["status": "unavailable"] from app.update()
+state inks = [] from theme.components(["accent", "green", "red"])
 state compact = false
 state parentWidth = 400
 state wasInstalling = false
@@ -16,34 +19,31 @@ state smoothText = false
 state visible = false
 state critical = false
 state lastUpdatePresentation = nil
-state preferredWidth = 40
-state refreshCaption = false
+state tokens = [:]
+state bar = ["height": 40, "gap": 12, "screen": 400]
 state run = 0
-state age = 0 from time.tick(86400000, 2, run, visible && !critical && (update.agesUpdate ?? true))
+state age = 0 from time.tick(86400000, 2, run, visible && !critical && update.store != true)
 state shakes = 0 from time.tick(3600000, 0, run, visible && !compact)
 
 on change(slot) {
-    if slot == "update" {
+    if slot == "update" || slot == "inks" {
         let presentation = updatePresentation()
         if presentation != lastUpdatePresentation {
             lastUpdatePresentation = presentation
             springCapsule = wasInstalling != installing()
             wasInstalling = installing()
-            if update.phase == "unavailable" {
+            if update.status != "ready" && !installing() {
                 visible = false
                 critical = false
-            } else if update.phase == "ready" || update.phase == "critical" {
+            } else if update.status == "ready" {
                 if !visible {
                     run += 1
                 }
-                critical = critical || update.phase == "critical"
+                critical = critical || update.critical == true
                 visible = true
             }
-            preferredWidth = capsuleWidth()
+            bar = barFrame()
         }
-    }
-    if slot == "update" || slot == "age" {
-        refreshCaption = age > 0 && visible && !critical && update.agesUpdate && (update.phase == "ready" || installing())
     }
     if slot == "shakes" && shakes > 0 && visible && !compact {
         ui.shake("install-update", true)
@@ -54,64 +54,78 @@ on layout(isCompact, width) {
     springCapsule = false
     compact = isCompact
     parentWidth = width ?? parentWidth
-    preferredWidth = capsuleWidth()
+    bar = barFrame()
+}
+
+on skin(next) {
+    tokens = next
+    bar = barFrame()
 }
 
 func tint() {
     return critical || age >= 2 ? "red" : age == 1 ? "green" : "accent"
 }
 
-func foregroundFor(rgb) {
-    let lightness = 0.2126 * rgb.red + 0.7152 * rgb.green + 0.0722 * rgb.blue
-    return rgb == nil ? nil : lightness > 0.8 ? "#000000" : "#ffffff"
-}
+func lightness(rgb) = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 
-func foreground() = foregroundFor(critical || age >= 2 ? update.redRGB : age == 1 ? update.greenRGB : update.accentRGB)
+func foregroundFor(rgb) = rgb == nil ? nil : lightness(rgb) > 0.8 ? "#000000" : "#ffffff"
 
-func titleSpans() = foreground() == "#000000" ? update.blackTitle : update.whiteTitle
+func foreground() = foregroundFor(critical || age >= 2 ? inks[2] : age == 1 ? inks[1] : inks[0])
 
-func installing() = update.phase == "installing"
+func titleFont() = ["size": 14, "weight": "medium"]
 
-func expandedWidth() = installing() ? 60 : 40 + (update.titleWidth ?? 0)
+func titleSize() = text.measure(l10n("Update.UpdateTelegram"), titleFont(), 280, 1)
 
-func capsuleWidth() = compact ? 40 : expandedWidth()
+func titleSpans() = [["text": l10n("Update.UpdateTelegram"), "size": 14, "weight": "medium", "color": foreground()]]
 
-func updatePresentation() = [update.phase, update.agesUpdate, expandedWidth(), foregroundFor(update.accentRGB), foregroundFor(update.greenRGB),
-                             foregroundFor(update.redRGB), update.titleHeight, update.whiteTitle, update.blackTitle]
+func installing() = update.status == "installing"
 
-func capsuleLeft() = round((parentWidth - capsuleWidth()) / 2) - floor((parentWidth - 400) / 2)
+func expandedWidth() = installing() ? 60 : 40 + titleSize()[0]
+
+func docked() = (tokens.dockedBars ?? 0) == 1
+
+func capsuleWidth() = docked() ? parentWidth : compact ? 40 : expandedWidth()
+
+func barHeight() = docked() ? 46 : 40
+
+func screenWidth() = docked() ? max(400, parentWidth) : 400
+
+func barFrame() = ["width": capsuleWidth(), "height": barHeight(), "gap": docked() ? 0 : 12, "screen": screenWidth()]
+
+func updatePresentation() = [update.status, update.critical, update.store, expandedWidth(), map(inks, c => foregroundFor(c))]
+
+func capsuleLeft() = round((parentWidth - capsuleWidth()) / 2) - floor((parentWidth - screenWidth()) / 2)
 
 if visible {
     ZStack(alignment: .topLeading) {
-        ZStack {
+        UpdateCapsule(width: capsuleWidth(), tint: tint(), height: barHeight()) {
             ZStack {
                 VStack(spacing: 0) {
                     if installing() {
-                        Spinner().frame(width: 24, height: 24).color(foreground()).id("progress")
-                    } else if compact {
-                        Image(foreground() == "#000000" ? "icon.appUpdate.black" : "icon.appUpdate.white").id("icon")
+                        BusyIndicator(variant: .tinted, ink: foreground()).frame(width: 24, height: 24).id("progress")
+                    } else if compact && !docked() {
+                        Picture(name: foreground() == "#000000" ? "icon.appUpdate.black" : "icon.appUpdate.white").id("icon")
+                    } else if docked() {
+                        UpdateBarLabel(title: compact || parentWidth < 260 ? "" : l10n("Update.UpdateTelegram"), ink: foreground(),
+                                       icon: foreground() == "#000000" ? "icon.appUpdate.black" : "icon.appUpdate.white")
+                            .accessibilityRole("none").id("title")
                     } else {
-                        if update.titleHeight != nil {
-                            Text(spans: titleSpans() ?? []).smoothFonts(smoothText)
-                                .frame(width: capsuleWidth() - 40, height: update.titleHeight)
-                                .accessibilityRole("none").id("title")
-                        } else {
-                            Text(l10n("Update.UpdateTelegram")).font(size: 14, weight: .medium)
-                                .color(foreground()).lineLimit(1).textAlign(.leading).frame(width: capsuleWidth() - 40)
-                                .accessibilityRole("none").id("title")
-                        }
+                        MeasuredText(spans: titleSpans(), smooth: smoothText)
+                            .frame(width: capsuleWidth() - 40, height: titleSize()[1])
+                            .accessibilityRole("none").id("title")
                     }
                 }.fillWidth().fillHeight().justify(.center).pixelCenter("round")
-                Glare(radius: 20).fillWidth().fillHeight().opacity(installing() ? 0 : 1).animation(0.2)
+                UpdateShine(radius: 20).fillWidth().fillHeight().opacity(installing() ? 0 : 1).animation(0.2)
             }.fillWidth().fillHeight()
-        }.frame(width: capsuleWidth(), height: 40).glass(radius: 20, tint: tint(), interactive: true)
+        }
             .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: springCapsule ? 0.2 : 0)
             .margin(leading: capsuleLeft())
             .id("install-update").cursor("pointingHand")
             .accessibility(l10n("Update.UpdateTelegram"), role: "button")
             .onTap {
                 if !installing() {
-                    mainShell.install()
+                    app.installUpdateWithNotes()
+                    if update.store == true { visible = false }
                 }
             }
     }.fillWidth().padding(top: 20, bottom: 20)

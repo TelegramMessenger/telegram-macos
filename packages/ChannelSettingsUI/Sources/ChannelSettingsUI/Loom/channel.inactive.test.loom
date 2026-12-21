@@ -1,0 +1,150 @@
+test "inactive channels derives peer avatars and leaves selected channels" {
+    set(
+        reason: "Join.ChannelsTooMuch",
+        data: [
+            "isPremium": false,
+            "premiumIsBlocked": false,
+            "freeLimit": 500,
+            "premiumLimit": 1000,
+            "now": 1797260400,
+            "timeZone": "UTC",
+            "channels": [
+                ["id": "101", "title": "Old News", "compactTitle": "Old", "lastActivityDate": 1789387200],
+                ["id": "102", "title": "Quiet Club", "compactTitle": "Quiet", "lastActivityDate": 1765713600]
+            ]
+        ]
+    )
+    handle("change", args: ["data"])
+    expect(element("_id_peer_101").exists)
+    expect(element("_id_peer_102").exists)
+    handle("pick", args: ["_id_peer_102"])
+    expect(state("selected") == ["102"])
+    handle("primary")
+    expectCall("peers.leaveChannels", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "inactiveActivity fixtures 1" {
+    expect(inactiveActivity(0, 0, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(0, 1797260400, "UTC") == ["count": 57, "unit": "year"])
+    expect(inactiveActivity(-2147483648, 2147483647, "UTC") == ["count": 136, "unit": "year"])
+    expect(inactiveActivity(2147483647, -2147483648, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(-8640000, 0, "UTC") == ["count": 3, "unit": "month"])
+    expect(inactiveActivity(1797260401, 1797260400, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1797346800, 1797260400, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1831820400, 1797260400, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1797260400, 1797260400, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1797174000, 1797260400, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1797087600, 1797260400, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1797001200, 1797260400, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1796914800, 1797260400, "UTC") == ["count": 1, "unit": "week"])
+    expect(inactiveActivity(1796828400, 1797260400, "UTC") == ["count": 1, "unit": "week"])
+    expect(inactiveActivity(1796742000, 1797260400, "UTC") == ["count": 1, "unit": "week"])
+    expect(inactiveActivity(1796655600, 1797260400, "UTC") == ["count": 1, "unit": "week"])
+    expect(inactiveActivity(1796396400, 1797260400, "UTC") == ["count": 1, "unit": "week"])
+    expect(inactiveActivity(1796310000, 1797260400, "UTC") == ["count": 2, "unit": "week"])
+    expect(inactiveActivity(1796137200, 1797260400, "UTC") == ["count": 2, "unit": "week"])
+    expect(inactiveActivity(1796050800, 1797260400, "UTC") == ["count": 2, "unit": "week"])
+    expect(inactiveActivity(1795791600, 1797260400, "UTC") == ["count": 2, "unit": "week"])
+    expect(inactiveActivity(1795705200, 1797260400, "UTC") == ["count": 3, "unit": "week"])
+    expect(inactiveActivity(1795532400, 1797260400, "UTC") == ["count": 3, "unit": "week"])
+    expect(inactiveActivity(1795446000, 1797260400, "UTC") == ["count": 3, "unit": "week"])
+    expect(inactiveActivity(1795186800, 1797260400, "UTC") == ["count": 3, "unit": "week"])
+    expect(inactiveActivity(1795100400, 1797260400, "UTC") == ["count": 4, "unit": "week"])
+    expect(inactiveActivity(1794927600, 1797260400, "UTC") == ["count": 4, "unit": "week"])
+    expect(inactiveActivity(1794841200, 1797260400, "UTC") == ["count": 4, "unit": "week"])
+    expect(inactiveActivity(1794754800, 1797260400, "UTC") == ["count": 4, "unit": "week"])
+    expect(inactiveActivity(1794668400, 1797260400, "UTC") == ["count": 1, "unit": "month"])
+    expect(inactiveActivity(1797206400, 1797289200, "UTC") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1738324800, 1740744000, "UTC") == ["count": 1, "unit": "month"])
+    expect(inactiveActivity(1738324800, 1740830400, "UTC") == ["count": 1, "unit": "month"])
+    expect(inactiveActivity(1738324800, 1740916800, "UTC") == ["count": 1, "unit": "month"])
+    expect(inactiveActivity(1706702400, 1709121600, "UTC") == ["count": 4, "unit": "week"])
+    expect(inactiveActivity(1706702400, 1709208000, "UTC") == ["count": 1, "unit": "month"])
+    expect(inactiveActivity(1706702400, 1709294400, "UTC") == ["count": 1, "unit": "month"])
+    expect(inactiveActivity(1780228800, 1782820800, "UTC") == ["count": 1, "unit": "month"])
+    expect(inactiveActivity(1740744000, 1743163200, "UTC") == ["count": 1, "unit": "month"])
+    expect(inactiveActivity(1740744000, 1743076800, "UTC") == ["count": 4, "unit": "week"])
+    expect(inactiveActivity(1794657600, 1797260400, "UTC") == ["count": 1, "unit": "month"])
+    expect(inactiveActivity(1791979200, 1797260400, "UTC") == ["count": 2, "unit": "month"])
+    expect(inactiveActivity(1784030400, 1797260400, "UTC") == ["count": 5, "unit": "month"])
+    expect(inactiveActivity(1781438400, 1797260400, "UTC") == ["count": 6, "unit": "month"])
+    expect(inactiveActivity(1778760000, 1797260400, "UTC") == ["count": 7, "unit": "month"])
+    expect(inactiveActivity(1768392000, 1797260400, "UTC") == ["count": 11, "unit": "month"])
+    expect(inactiveActivity(1765800000, 1797249600, "UTC") == ["count": 11, "unit": "month"])
+    expect(inactiveActivity(1765713600, 1797249600, "UTC") == ["count": 1, "unit": "year"])
+    expect(inactiveActivity(1752494400, 1797249600, "UTC") == ["count": 1, "unit": "year"])
+    expect(inactiveActivity(1749902400, 1797249600, "UTC") == ["count": 1, "unit": "year"])
+}
+
+test "inactiveActivity fixtures 2" {
+    expect(inactiveActivity(1747310400, 1797249600, "UTC") == ["count": 1, "unit": "year"])
+    expect(inactiveActivity(1747224000, 1797249600, "UTC") == ["count": 2, "unit": "year"])
+    expect(inactiveActivity(1718366400, 1797249600, "UTC") == ["count": 2, "unit": "year"])
+    expect(inactiveActivity(1715688000, 1797249600, "UTC") == ["count": 3, "unit": "year"])
+    expect(inactiveActivity(1463227200, 1797249600, "UTC") == ["count": 11, "unit": "year"])
+    expect(inactiveActivity(1709208000, 1740744000, "UTC") == ["count": 1, "unit": "year"])
+    expect(inactiveActivity(1709208000, 1740830400, "UTC") == ["count": 1, "unit": "year"])
+    expect(inactiveActivity(1709208000, 1787918400, "UTC") == ["count": 2, "unit": "year"])
+    expect(inactiveActivity(1709208000, 1788004800, "UTC") == ["count": 2, "unit": "year"])
+    expect(inactiveActivity(1709208000, 1790596800, "UTC") == ["count": 3, "unit": "year"])
+    expect(inactiveActivity(1709208000, 1790683200, "UTC") == ["count": 3, "unit": "year"])
+    expect(inactiveActivity(1709208000, 1798718400, "UTC") == ["count": 3, "unit": "year"])
+    expect(inactiveActivity(1709208000, 1835352000, "UTC") == ["count": 4, "unit": "year"])
+    expect(inactiveActivity(1709208000, 1835438400, "UTC") == ["count": 4, "unit": "year"])
+    expect(inactiveActivity(1797192000, 1797274800, "Asia/Dubai") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1796929200, 1797192000, "Asia/Dubai") == ["count": 1, "unit": "week"])
+    expect(inactiveActivity(1709830800, 1710172800, "America/New_York") == ["count": 1, "unit": "week"])
+    expect(inactiveActivity(1709917200, 1710172800, "America/New_York") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1730476800, 1730826000, "America/New_York") == ["count": 1, "unit": "week"])
+    expect(inactiveActivity(1730563200, 1730826000, "America/New_York") == ["count": 0, "unit": "week"])
+    expect(inactiveActivity(1794571200, 1797163200, "Pacific/Auckland") == ["count": 1, "unit": "month"])
+}
+
+test "the limit card and the channel list come from the source" {
+    expect(element("_id_premium").exists)
+    expect(element("_id_peer_101").exists)
+    expect(element("_id_peer_103").exists)
+    expect(!element("_id_loading").exists)
+}
+
+test "a premium user sees the reason instead of the limit" {
+    scenario("premium")
+    expect(element("_id_text").exists)
+    expect(!element("_id_premium").exists)
+}
+
+test "an empty list closes with OK" {
+    scenario("empty")
+    expect(!element("_id_peer_101").exists)
+    handle("primary")
+    expectCall("peers.leaveChannels", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "the list shows a spinner while loading" {
+    scenario("loading")
+    expect(element("_id_loading").exists)
+}
+
+test "a declined Lockdown prompt gives the button back without leaving" {
+    scenario("declined")
+    handle("change", args: ["data"])
+    handle("primary")
+    expectCall("ui.confirmDestructive", count: 1)
+    expectCall("peers.leaveChannels", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(submitted == false)
+    expect(button.enabled == true)
+}
+
+test "a failed leave gives the button back with the error" {
+    scenario("leaveFails")
+    handle("change", args: ["data"])
+    handle("primary")
+    expectCall("peers.leaveChannels", args: [["102"]], count: 1)
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(button.loading == false)
+    expect(button.enabled == true)
+}

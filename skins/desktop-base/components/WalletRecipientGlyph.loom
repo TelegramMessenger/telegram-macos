@@ -1,0 +1,3 @@
+component WalletRecipientGlyph(glyph, font, ink, opacity, width, height) {
+    Text(glyph).font(font).color(ink, opacity: opacity).textAlign(.center).lineLimit(1).frame(width: width, height: height)
+}

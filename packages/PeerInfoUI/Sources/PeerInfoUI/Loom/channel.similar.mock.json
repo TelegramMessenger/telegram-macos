@@ -1,0 +1,86 @@
+{
+  "libraries": {
+    "peers.recommendedChannels": {
+      "value": {
+        "channels": [
+          {
+            "id": "101",
+            "avatar": null,
+            "title": "Mountain Weather",
+            "subscribers": 12400,
+            "markWidth": null,
+            "verificationIcon": false,
+            "trust": null
+          },
+          {
+            "id": "102",
+            "avatar": null,
+            "title": "Coastal Forecasts",
+            "subscribers": 8210,
+            "markWidth": null,
+            "verificationIcon": false,
+            "trust": null
+          }
+        ]
+      }
+    }
+  },
+  "scenarios": {
+    "themed": {
+      "libraries": {
+        "peers.recommendedChannels": {
+          "value": {
+            "channels": [
+              {
+                "id": "101",
+                "avatar": null,
+                "title": "Mountain Weather",
+                "subscribers": 12400,
+                "markWidth": null,
+                "verificationIcon": false,
+                "trust": null
+              }
+            ]
+          }
+        }
+      },
+      "state": {
+        "plainList": false,
+        "premium": false,
+        "premiumLimit": 50,
+        "hasProfileTheme": true
+      }
+    },
+    "themedplain": {
+      "libraries": {
+        "peers.recommendedChannels": {
+          "value": {
+            "channels": [
+              {
+                "id": "101",
+                "avatar": null,
+                "title": "Mountain Weather",
+                "subscribers": 12400,
+                "markWidth": null,
+                "verificationIcon": false,
+                "trust": null
+              }
+            ]
+          }
+        }
+      },
+      "state": {
+        "plainList": true,
+        "premium": false,
+        "premiumLimit": 50,
+        "hasProfileTheme": true
+      }
+    }
+  },
+  "state": {
+    "plainList": false,
+    "premium": false,
+    "premiumLimit": 50,
+    "hasProfileTheme": false
+  }
+}

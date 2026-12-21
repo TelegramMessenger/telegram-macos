@@ -81,19 +81,21 @@ component ShortcutRow(shortcut) {
     Row(id: "shortcut." + item.id, height: 0) {
         ZStack {
             HStack(spacing: 12) {
-                VStack(spacing: 0) {
-                    Text(item.icon).font(size: 17).lineLimit(1)
-                }.frame(width: 32, height: 32).pixelCenter("round").background(.surface).cornerRadius(9, curve: "continuous")
+                Surface(role: .surface, shape: .glyphTile) {
+                    VStack(spacing: 0) {
+                        Label(text: item.icon, role: .subtitle).lineLimit(1)
+                    }.frame(width: 32, height: 32).pixelCenter("round")
+                }
                 VStack(spacing: 0, alignment: .leading) {
-                    Text(item.title).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+                    Label(text: item.title, role: .textMedium).lineLimit(1)
                     Spacer().frame(height: 2)
-                    if item.summary != "" { Text(item.summary).font(size: 11).color(.secondary).lineLimit(1) }
+                    if item.summary != "" { Label(text: item.summary, role: .small, tone: .secondary).lineLimit(1) }
                 }.fillWidth()
             }.pixelCenter().padding(trailing: item.pinned ? 54 : 30).fillWidth()
             HStack(spacing: 8) {
                 Spacer()
-                if item.pinned { Image("icon.shortcutLibraryPinned") }
-                Image("icon.shortcutLibraryMore")
+                if item.pinned { Picture(name: "icon.shortcutLibraryPinned") }
+                Picture(name: "icon.shortcutLibraryMore")
             }.pixelCenter().fillWidth().fillHeight()
         }.fillWidth().padding(v: 10)
     }.onTap { emit("openShortcut", item.id) }.onMenu { emit("openShortcut", item.id) }.accessibility(item.label)

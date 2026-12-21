@@ -1,0 +1,8 @@
+{
+  "state": {"settings": {"loaded": true, "messages": "contacts", "hideSender": "show", "sound": "default", "appTone": "modern.1", "defaultCloud": null, "file": null}},
+  "scenarios": {
+    "everyone": {"state": {"settings": {"loaded": true, "messages": "everyone", "hideSender": "hide", "sound": "classic.2", "appTone": "default", "defaultCloud": null, "file": null}}},
+    "nobody": {"state": {"settings": {"loaded": true, "messages": "nobody", "hideSender": "show", "sound": "default", "appTone": "default", "defaultCloud": null, "file": null}}},
+    "loading": {"state": {"settings": {"loaded": false, "messages": "nobody"}}}
+  }
+}

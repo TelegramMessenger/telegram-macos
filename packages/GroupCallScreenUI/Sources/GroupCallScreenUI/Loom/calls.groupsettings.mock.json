@@ -1,0 +1,23 @@
+{
+  "width": 460,
+  "height": 1700,
+  "state": {
+    "call": {"ready": true, "canManage": true, "title": "Weekly sync", "isStream": false, "mode": "none", "noise": true, "mutedByDefault": false, "hasActiveVideo": false, "scheduledAt": null, "recordingStart": null, "timeOffset": 0, "messagesEnabled": {"canChange": true, "isEnabled": true}, "joinAs": "1", "account": {"id": "1", "title": "Ruslan", "avatar": ""}, "peers": [{"id": "2", "title": "Loom Builders", "avatar": "", "kind": "channel", "subscribers": 1240}], "peer": {"isCreator": true}, "callPeer": {"isChannel": false, "isGigagroup": false}},
+    "captions": {"available": true, "enabled": false},
+    "devices": {"ready": true, "input": [{"id": "mic", "title": "MacBook Pro Microphone"}], "output": [{"id": "spk", "title": "MacBook Pro Speakers"}], "selected": {"input": "", "output": "spk"}},
+    "title": "Weekly sync",
+    "titleLoaded": true,
+    "inputLevel": 0.5
+  },
+  "scenarios": {
+    "pending": {"state": {"pending": "end"}},
+    "error": {"libraries": {"calls.endGroup": {"error": "failed"}}, "actions": [{"handle": "endCall"}, {"advance": 10}]},
+    "done": {"actions": [{"handle": "endCall"}, {"advance": 10}]},
+    "pushToTalk": {"state": {"call": {"ready": true, "canManage": true, "title": "", "isStream": false, "mode": "pushToTalk", "shortcut": {"modifier": "⌥", "keys": ["Space"], "mouse": []}, "permission": false, "noise": false, "mutedByDefault": true, "hasActiveVideo": true, "scheduledAt": null, "recordingStart": 100, "timeOffset": 0, "messagesEnabled": {"canChange": false}, "peers": [], "peer": {"isCreator": true}, "callPeer": {"isChannel": true, "isGigagroup": false}}, "captions": {"available": false}, "devices": {"ready": true, "input": [], "output": [], "selected": {"input": "", "output": ""}}}},
+    "member": {"state": {"call": {"ready": true, "canManage": false, "isStream": false, "mode": "always", "shortcut": null, "permission": true, "noise": true, "peers": null, "peer": null, "messagesEnabled": {"canChange": false}}, "captions": {"available": true, "enabled": true}, "recordVideo": false}},
+    "stream": {"state": {"credentials": {"reference": "1", "keyLength": 20}, "call": {"ready": true, "canManage": true, "isStream": true, "mode": "none", "noise": true, "scheduledAt": 1, "peers": [], "peer": {"isCreator": true}, "messagesEnabled": {"canChange": true, "isEnabled": false}}, "captions": {"available": false}}},
+    "streamLoading": {"state": {"call": {"ready": true, "canManage": false, "isStream": true, "mode": "none", "peers": null, "peer": {"isCreator": true}, "messagesEnabled": {"canChange": false}}, "captions": {"available": false}}},
+    "recordingSetup": {"state": {"call": {"ready": true, "canManage": true, "title": "", "isStream": false, "mode": "none", "noise": true, "mutedByDefault": false, "scheduledAt": null, "recordingStart": null, "messagesEnabled": {"canChange": false}, "peers": null, "peer": {"isCreator": false}, "callPeer": {"isChannel": false, "isGigagroup": true}}, "captions": {"available": false}, "recordVideo": true, "portrait": true}},
+    "loading": {"state": {"call": {"ready": false}}}
+  }
+}

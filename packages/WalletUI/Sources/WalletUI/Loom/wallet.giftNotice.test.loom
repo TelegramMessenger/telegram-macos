@@ -1,0 +1,38 @@
+test "sale errors name their reason, pass the server's text through and fall back to the general error" {
+    expect(giftNotice("saleError", ["code": "notOwner"]) == ["style": "info", "text": "This gift does not belong to your wallet."])
+    expect(giftNotice("saleError", ["code": "itemNotFound"]).text == "This gift could not be found.")
+    expect(giftNotice("saleError", ["code": "walletUnavailable"]).text == "Open or set up your wallet to continue.")
+    expect(giftNotice("saleError", ["code": "disallowedStarGift"]).text == "User is not accepting gifts")
+    expect(giftNotice("saleError", ["text": "From the server"]).text == "From the server")
+    expect(giftNotice("saleError", [:]).text == "An error occurred, please try again later.")
+}
+
+test "amounts and the deadline are written with the wallet's separators" {
+    expect(giftNotice("offerFunded", ["amount": 1500000000, "until": 1733000000, "decimal": ",", "grouping": " ", "locale": "en_US", "zone": "UTC"]).text == "1,5 Gram held until November 30 at 8:53 PM.")
+    expect(giftNotice("insufficientBalance", ["amount": 12345000000001, "decimal": ".", "grouping": ","]).text == "Your Wallet needs at least 12,345.000000001 TON for this action.")
+    expect(giftNotice("useEarnings", ["amount": 2000000000, "decimal": ".", "grouping": ","]).password == "Enter your Two-Step Verification password to move 2 Gram to your Wallet.")
+}
+
+test "every notice keeps its surface" {
+    expect(giftNotice("listingInProgress", [:]).style == "plainToast" && giftNotice("listingInProgress", [:]).title == nil)
+    expect(giftNotice("offerSubmitted", [:]).style == "toast" && giftNotice("withdrawalFunded", [:]).style == "toast")
+    expect(giftNotice("declineOffer", [:]).style == "ask" && giftNotice("setUpWallet", [:]).ok == "Open Wallet")
+    expect(giftNotice("transferFailed", [:]).title == "Transfer Failed")
+    expect(giftNotice("offerExpired", [:]) == ["style": "info", "text": "This offer action expired. Open the offer again to continue."])
+}
+
+test "a gift moved to the profile offers to open it" {
+    expect(giftNotice("movedToGifts", [:]) == ["style": "buttonToast", "text": "Gift moved to your account.", "button": "View"])
+}
+
+test "a plain notice has one button, a question two and the earnings question a close button" {
+    expect(noticeQuestion(giftNotice("offerExpired", [:])).single == true && noticeQuestion(giftNotice("offerExpired", [:])).ok == "OK")
+    expect(noticeQuestion(giftNotice("declineOffer", [:])).single == nil && noticeQuestion(giftNotice("declineOffer", [:])).closeButton == nil)
+    expect(noticeQuestion(giftNotice("useEarnings", ["amount": 2000000000, "decimal": ".", "grouping": ","])).closeButton == true)
+}
+
+test "only an accepted question answers, and the earnings question answers with the texts of the password prompt" {
+    expect(noticeAnswer(giftNotice("offerExpired", [:]), true) == nil && noticeAnswer(giftNotice("setUpWallet", [:]), true) == true && noticeAnswer(giftNotice("setUpWallet", [:]), false) == false)
+    expect(noticeAnswer(giftNotice("useEarnings", ["amount": 2000000000, "decimal": ".", "grouping": ","]), true).password == "Enter your Two-Step Verification password to move 2 Gram to your Wallet.")
+    expect(noticeAnswer(giftNotice("useEarnings", ["amount": 2000000000, "decimal": ".", "grouping": ","]), false) == nil)
+}

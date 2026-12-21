@@ -1,6 +1,9 @@
 meta presentation = "modal"
 meta header = false
+meta aboveNativesInScrolls = true
 meta width = 320
+meta modalWidthState = "sendDialogWidth"
+meta measureOutsideScrollState = "includeDialogChrome"
 meta height = 300
 meta modalBackground = "card"
 meta background = "card"
@@ -8,64 +11,134 @@ meta ready = "session"
 meta returnKey = "returnPressed"
 meta analytics = "chat.media_composer"
 
-import previewSender
+import messages
+import app
+import format
+import account
+import settings
 import ui
+import "./media.preview_presentation.rules.loom"
+import "./media.preview_toolbar.loom"
 
+state limits = nil from account.limits()
+state largePhotos = false from settings.get("media.send_large_photos")
+state includeDialogChrome = mediaSendDialog == 1
+state sendDialogWidth = mediaSendDialog == 1 ? 364 : nil
+state selectedEffect = ""
+state flyingEffect = ""
+state hoveredAttachment = ""
 state openEditor = false
 state sent = false
 state closing = false
 state pendingSend = nil
+state dropCount = nil
+state dropTargeted = false
 
 state session = [
     "ready": false,
     "isAppFile": false,
     "mode": "file",
     "isCollage": false,
-    "isSpoiler": false,
-    "sort": "down",
+    "captionAbove": false,
     "payAmount": nil,
     "canMedia": false,
-    "canCollage": false,
-    "canSpoiler": false,
+    "mediaOnlyOptions": false,
+    "urlsCanCollage": false,
+    "spoilerAttachments": [],
     "totalCount": 0,
     "mediaCount": 0,
-    "canHaveCaption": false,
+    "firstCanHaveCaption": false,
+    "firstIsVideo": false,
+    "firstHasVideoCover": false,
+    "firstIsImage": false,
+    "chatComposer": false,
     "hasPeer": false,
     "isSecretChat": false,
     "isChannel": false,
-    "canMakePaid": false,
-    "isSingleVideo": false,
-    "hasVideoCover": false,
-    "sendLargePhotos": false,
+    "isUserPeer": false,
+    "paidMediaAllowed": false,
     "isPreparing": true,
-    "isRenderingEdit": false,
     "canCancelRender": false,
     "pendingRenderSend": false,
     "captionLength": 0,
     "captionDirty": false,
-    "captionPlaceholder": "PreviewSender.CommentPlaceholder",
     "composerHeight": 40,
     "hasEmojiPicker": false,
-    "isPremium": false,
-    "captionLimit": 1024,
-    "paidMessageStars": 0,
-    "paidMessageStarsText": "",
+    "peerTitle": "",
+    "paidMessageStarsPerItem": 0,
     "effectId": "",
+    "effectOrigin": false,
     "sendMode": "normal",
     "slowModeLocked": false,
     "slowModeActive": false,
-    "totalBoostNeed": 0,
-    "canSendSilent": false,
+    "isNormalState": false,
     "isSelfChat": false,
     "canScheduleWhenOnline": false,
-    "canUseSendMenu": false,
-    "canScheduleInMenu": false,
-    "hasMessageEffectsPanel": false,
+    "historyOrThread": false,
     "rows": [],
     "empty": false
-] from previewSender.state()
+] from messages.attachmentDraft()
 
-func effectiveSort() = session.mode != "media" ? "down" : session.sort
+func localeDecimalSep() {
+    let s = formatNumber(1.5, 1) ?? "1.5"
+    return substring(s, 1, count(s) - 1)
+}
+
+func prettyUnit(n, idx) {
+    let keys = ["K", "M", "B", "T"]
+    let tenths = floor(n / 100)
+    let whole = floor(tenths / 10)
+    let frac = tenths - whole * 10
+    return tenths < 10000 || idx >= 3
+        ? (frac == 0 ? str(whole) + keys[idx] : str(whole) + localeDecimalSep() + str(frac) + keys[idx])
+        : prettyUnit(whole, idx + 1)
+}
+
+func paidStarsTotal(perItem, totalCount) = totalCount > 0 ? perItem * totalCount : 0
+func paidStarsText(n) = n <= 0 ? "" : (n < 1000 ? str(n) : prettyUnit(n, 0))
+func canSpoilerState(isAppFile, canMedia, mode, isSecretChat, hasPayAmount, eligible) = !isAppFile && canMedia && mode == "media" && !isSecretChat && !hasPayAmount && eligible > 0
+func isSpoilerState(eligible, hidden) = eligible > 0 && hidden == eligible
+func canHaveCaptionState(isAppFile, mediaCount, firstCanHaveCaption, isCollage) = isAppFile || (mediaCount == 1 ? firstCanHaveCaption : (isCollage && mediaCount > 0))
+func isSingleVideoState(isAppFile, totalCount, mode, firstIsVideo) = !isAppFile && totalCount == 1 && mode == "media" && firstIsVideo
+func hasVideoCoverState(isAppFile, totalCount, mode, firstIsVideo, firstHasVideoCover) = isSingleVideoState(isAppFile, totalCount, mode, firstIsVideo) && firstHasVideoCover
+func canMakePaidState(isChannel, paidMediaAllowed) = isChannel && paidMediaAllowed
+func canUseSendMenuState(hasPeer, slowModeLocked, isNormalState) = hasPeer && !slowModeLocked && isNormalState
+func canSendSilentState(hasPeer, isSelfChat) = hasPeer && !isSelfChat
+func hasMessageEffectsPanelState(isUserPeer, isSelfChat) = isUserPeer && !isSelfChat
+func isSinglePhotoState(chatComposer, mode, totalCount, rowCount, firstIsImage) = chatComposer && mode == "media" && totalCount == 1 && rowCount == 1 && firstIsImage
+
+func captionPlaceholder(rows) = l10n(count(rows) == 1 && (rows[0].album || rows[0].canHaveCaption)
+    ? "PreviewSender.CaptionPlaceholder" : "PreviewSender.CommentPlaceholder")
+
+func effectiveSort() = session.mode == "media" && session.captionAbove ? "up" : "down"
+func eligibleAttachments() = session.spoilerAttachments ?? []
+func spoilerItem(id) = first(filter(eligibleAttachments(), item => item.id == id))
+func sessionCanCollage() = canCollageState(session.isAppFile, session.mode, session.urlsCanCollage, session.mediaOnlyOptions)
+func sessionCanSpoiler() = canSpoilerState(session.isAppFile, session.canMedia, session.mode, session.isSecretChat, session.payAmount != nil, count(eligibleAttachments()))
+func sessionIsSpoiler() = isSpoilerState(count(eligibleAttachments()), count(filter(eligibleAttachments(), item => item.spoiler)))
+func sessionCanHaveCaption() = canHaveCaptionState(session.isAppFile, session.mediaCount, session.firstCanHaveCaption, session.isCollage)
+func sessionIsSingleVideo() = isSingleVideoState(session.isAppFile, session.totalCount, session.mode, session.firstIsVideo)
+func sessionHasVideoCover() = hasVideoCoverState(session.isAppFile, session.totalCount, session.mode, session.firstIsVideo, session.firstHasVideoCover)
+func sessionCanMakePaid() = canMakePaidState(session.isChannel, session.paidMediaAllowed)
+func sessionCanUseSendMenu() = canUseSendMenuState(session.hasPeer, session.slowModeLocked, session.isNormalState)
+func sessionCanSendSilent() = canSendSilentState(session.hasPeer, session.isSelfChat)
+func sessionHasMessageEffectsPanel() = hasMessageEffectsPanelState(session.isUserPeer, session.isSelfChat)
+func sessionPaidMessageStars() = paidStarsTotal(session.paidMessageStarsPerItem, session.totalCount)
+func sessionCaptionLimit() = limits != nil ? limits.current.captionLength : 1024
+func paymentConfirmationText(messages, stars) {
+    let amount = l10n("Star.List.Item.Count_other", stars)
+    return l10n("Chat.PayStars.Confirm.Text", session.peerTitle, amount, amount, l10n("Chat.PayStars.Confirm.Medias_other", messages))
+}
+func sessionSinglePhoto() = isSinglePhotoState(session.chatComposer, session.mode, session.totalCount, count(session.rows), session.firstIsImage)
+
+func offerGrouping() = mediaSendDialog == 1 && session.totalCount > 1 && !session.slowModeActive && sessionCanCollage()
+func offerDocument() = mediaSendDialog == 1 && session.canMedia == true && !session.isAppFile && session.mode != "archive" && (!session.slowModeActive || session.totalCount == 1)
+func showEditHint() = mediaSendDialog == 1 && session.mode == "media" && session.totalCount == 1 && session.firstIsImage == true
+func dialogControlsHeight() = (showEditHint() ? 32 : 0) + (offerGrouping() ? 42 : 0) + (offerDocument() ? 42 : 0)
+
+func dialogTitle() = session.mode == "archive" ? l10n("PreviewSender.Title.Archive") :
+    session.totalCount == 1 ? l10n(session.mode == "file" ? "PreviewSender.Dialog.File" : session.firstIsVideo ? "PreviewSender.Dialog.Video" : session.firstIsImage ? "PreviewSender.Dialog.Image" : "PreviewSender.Dialog.File")
+    : l10n(session.mode == "file" ? "PreviewSender.SendFile_other" : "PreviewSender.SendMedia_other", session.totalCount)
 
 func headerTitle() = session.mode == "file"
     ? l10n("PeerMedia.Title.Search.Files_other", session.totalCount)
@@ -76,32 +149,60 @@ func headerTitle() = session.mode == "file"
 func optionMenuItems() = (session.canMedia ? [["id": "media", "title": l10n("PreviewSender.SendAsMedia"), "icon": session.mode == "media" ? "menu_check_selected" : ""]] : [])
     + [["id": "file", "title": l10n("PreviewSender.SendAsFile"), "icon": session.mode == "file" ? "menu_check_selected" : ""]]
     + (session.totalCount > 1 ? [["id": "archive", "title": l10n("PreviewSender.Archive"), "icon": session.mode == "archive" ? "menu_check_selected" : ""]] : [])
-    + (session.canCollage && session.totalCount > 1 ? [
+    + (sessionCanCollage() && session.totalCount > 1 ? [
         ["separator": true],
         ["id": "grouped", "title": l10n("PreviewSender.Grouped"), "icon": session.isCollage ? "menu_check_selected" : ""],
         ["id": "ungrouped", "title": l10n("PreviewSender.Ungrouped"), "icon": !session.isCollage ? "menu_check_selected" : ""]
     ] : [])
-    + (session.canSpoiler || session.mode == "media" ? [["separator": true]] : [])
-    + (session.totalCount == 1 && session.mode == "media" && session.isSingleVideo ? (
-        [["id": "videoCover", "title": l10n(session.hasVideoCover ? "PreviewSender.ChangeVideoCover" : "PreviewSender.UploadVideoCover"), "icon": "menu_shared_media"]]
-        + (session.hasVideoCover ? [["id": "removeVideoCover", "title": l10n("PreviewSender.RemoveVideoCover"), "icon": "menu_delete"]] : [])
+    + (sessionCanSpoiler() || session.mode == "media" ? [["separator": true]] : [])
+    + (sessionIsSingleVideo() ? (
+        [["id": "videoCover", "title": l10n(sessionHasVideoCover() ? "PreviewSender.ChangeVideoCover" : "PreviewSender.UploadVideoCover"), "icon": "menu_shared_media"]]
+        + (sessionHasVideoCover() ? [["id": "removeVideoCover", "title": l10n("PreviewSender.RemoveVideoCover"), "icon": "menu_delete"]] : [])
     ) : [])
-    + (session.canSpoiler ? [["id": "spoiler", "title": l10n(session.isSpoiler ? "PreviewSender.SpoilerTooltip.Disable" : "PreviewSender.SpoilerTooltip.Enable"), "icon": "menu_send_spoiler"]] : [])
+    + (sessionCanSpoiler() ? [["id": "spoiler", "title": l10n(sessionIsSpoiler() ? "PreviewSender.SpoilerTooltip.Disable" : "PreviewSender.SpoilerTooltip.Enable"), "icon": "menu_send_spoiler"]] : [])
     + (session.mode == "media" && session.hasPeer ? (
         [["id": "sort", "title": l10n(effectiveSort() == "down" ? "PreviewSender.MoveTextUp" : "PreviewSender.MoveTextDown"), "icon": effectiveSort() == "up" ? "menu_sort_down" : "menu_sort_up"]]
-        + (session.canMakePaid ? [["id": "paid", "title": l10n(session.payAmount != nil ? "PreviewSender.RemovePaid" : "PreviewSender.MakePaid"), "icon": "menu_paid"]] : [])
+        + (sessionCanMakePaid() ? [["id": "paid", "title": l10n(session.payAmount != nil ? "PreviewSender.RemovePaid" : "PreviewSender.MakePaid"), "icon": "menu_paid"]] : [])
     ) : [])
     + (session.mode == "media" ? [
         ["separator": true],
-        ["id": "largePhotos", "title": l10n("GeneralSettings.SendLargePhotos"), "checked": session.sendLargePhotos, "icon": "menu_hd"]
+        ["id": "largePhotos", "title": l10n("GeneralSettings.SendLargePhotos"), "checked": largePhotos, "icon": "menu_hd"]
     ] : [])
 
-func sendMenuItems() = (session.canSendSilent ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]] : [])
-    + (session.canScheduleInMenu
+func canScheduleInMenu() = !session.isSecretChat && (session.historyOrThread || session.sendMode == "scheduled")
+func sendMenuItems(effects) = (sessionCanSendSilent() ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]] : [])
+    + (canScheduleInMenu()
         ? [["id": "schedule", "title": l10n(session.isSelfChat ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]]
-            + (!session.isSelfChat && session.canScheduleWhenOnline ? [["id": "online", "title": l10n("Chat.Send.SendWhenOnline"), "icon": "menu_online"]] : [])
-            + (session.canSpoiler ? [["id": "spoiler", "title": l10n("PreviewSender.SendAsSpoiler"), "icon": "menu_send_spoiler"]] : [])
+            + (!session.isSelfChat && session.sendMode != "scheduled" && session.canScheduleWhenOnline ? [["id": "online", "title": l10n("Chat.Send.SendWhenOnline"), "icon": "menu_online"]] : [])
+            + ((effects ? count(eligibleAttachments()) > 0 : sessionCanSpoiler()) ? [["id": "spoiler", "title": l10n("PreviewSender.SendAsSpoiler"), "icon": "menu_send_spoiler"]] : [])
         : [])
+
+func dialogSendItems() = sessionCanUseSendMenu() ? filter(sendMenuItems(false), a => a.id != "spoiler") : []
+func dialogLargePhoto(row) = row.attachment.image == true && !row.attachment.sticker && ((row.attachment.pixelWidth ?? 0) > 1280 || (row.attachment.pixelHeight ?? 0) > 1280)
+func dialogMediaItems() = (session.mode == "media" && count(filter(session.rows, row => dialogLargePhoto(row))) > 0 ? [["id": "largePhotos", "title": l10n("PreviewSender.Dialog.HighQuality"), "icon": "menu_hd", "checked": largePhotos]] : [])
+    + (sessionCanSpoiler() ? [["id": "spoiler", "title": l10n("PreviewSender.SpoilerTooltip.Enable"), "icon": "menu_send_spoiler", "checked": sessionIsSpoiler()]] : [])
+    + (session.mode == "media" && session.captionLength > 0 && sessionCanHaveCaption() && session.totalCount <= 10
+        ? [["id": "sort", "title": l10n(session.captionAbove ? "PreviewSender.MoveTextDown" : "PreviewSender.MoveTextUp"), "icon": session.captionAbove ? "menu_sort_down" : "menu_sort_up"]] : [])
+    + (session.mode == "media" && sessionCanMakePaid() ? [["id": "paid", "title": l10n(session.payAmount != nil ? "PreviewSender.RemovePaid" : "PreviewSender.MakePaid"), "icon": "menu_paid"]] : [])
+
+func dialogMenuItems(header) {
+    let archive = header && !session.isPreparing && session.totalCount > 0 ? (session.mode == "archive"
+        ? [["id": session.canMedia ? "media" : "file", "title": l10n("PreviewSender.Dialog.Unpack"), "icon": "menu_unarchive"]]
+        : [["id": "archive", "title": l10n("PreviewSender.Dialog.Pack"), "icon": "menu_archive"]]) : []
+    let send = dialogSendItems()
+    let media = dialogMediaItems()
+    return archive + send + (count(send) > 0 && count(media) > 0 ? [["separator": true]] : []) + media
+}
+
+func dialogEditItems(key, actions) {
+    let item = spoilerItem(key)
+    let editable = session.mode == "media" && count(filter(actions, a => a.id == "edit")) > 0
+    let photo = count(filter(actions, a => a.id == "paint")) > 0
+    return [["id": ["key": key, "action": "replace"], "title": l10n("PreviewSender.Dialog.Replace"), "icon": "menu_replace"]]
+        + (editable ? [["id": ["key": key, "action": "edit"], "title": l10n(photo ? "PreviewSender.Dialog.EditImage" : "PreviewSender.Dialog.EditVideo"), "icon": "menu_edit"]] : [])
+        + (sessionCanSpoiler() && item != nil ? [["id": ["key": key, "action": "spoiler"], "title": l10n("PreviewSender.SpoilerTooltip.Enable"), "icon": "menu_send_spoiler", "checked": item.spoiler]] : [])
+        + (sessionIsSingleVideo() ? filter(optionMenuItems(), a => a.id == "videoCover" || a.id == "removeVideoCover") : [])
+}
 
 func attachmentMenuItems(attachment) = [[
     "id": attachment.id,
@@ -109,59 +210,118 @@ func attachmentMenuItems(attachment) = [[
     "icon": "menu_send_spoiler"
 ]]
 
+on effectLanded(id) {
+    if id == flyingEffect { flyingEffect = "" }
+}
+
 on change(name) {
     if name == "session" {
+        let next = session.effectId ?? ""
+        if next != selectedEffect {
+            selectedEffect = next
+            flyingEffect = session.effectOrigin ? next : ""
+            if flyingEffect != "" { app.flyMessageEffect("effectLanded", next) }
+        }
+        if session.ready {
+            app.setCaptionPlaceholder(mediaSendDialog == 1 ? "" : captionPlaceholder(session.rows))
+        }
         if session.empty && !sent && !closing {
             closing = true
-            previewSender.prepareClose()
+            app.closeAttachmentDraft()
             ui.done()
         } else if session.ready && openEditor {
             openEditor = false
-            previewSender.openPrimaryEditor()
+            app.editFirstAttachment()
         }
     }
 }
 
+on dropEntered(fileCount) {
+    if session.acceptsMoreMedia == true {
+        dropCount = fileCount
+        dropTargeted = false
+        app.holdAttachmentDrop()
+    }
+}
+
+on dropMoved(targeted) {
+    if dropCount != nil {
+        dropTargeted = targeted
+    }
+}
+
+on dropExited() {
+    dropCount = nil
+    dropTargeted = false
+}
+
+on dropped(files) {
+    if dropCount != nil {
+        app.addDroppedFiles(files)
+    }
+}
+
 on openOptions() {
-    if !session.isAppFile {
+    if mediaSendDialog == 1 && !session.isAppFile {
+        emit("dialogMenu", "actionsButton")
+    } else if !session.isAppFile {
         ui.menu("optionPicked", optionMenuItems())
     }
 }
 
 on optionPicked(choice) {
     if choice == "media" {
-        previewSender.setMode("media")
+        app.setAttachmentMode("media")
     } else if choice == "file" {
-        previewSender.setMode("file")
+        app.setAttachmentMode("file")
     } else if choice == "archive" {
-        previewSender.setMode("archive")
-    } else if choice == "grouped" {
-        previewSender.setCollage(true)
-    } else if choice == "ungrouped" {
-        previewSender.setCollage(false)
+        app.setAttachmentMode("archive")
+    } else if choice == "grouped" || choice == "ungrouped" {
+        let grouped = choice == "grouped"
+        app.groupAttachments(grouped)
+        settings.set("media.group_attachments", grouped)
     } else if choice == "videoCover" {
-        previewSender.editVideoCover()
+        app.editVideoCover()
     } else if choice == "removeVideoCover" {
-        previewSender.removeVideoCover()
+        app.removeVideoCover()
     } else if choice == "spoiler" {
-        previewSender.toggleSpoiler()
+        app.setAttachmentSpoiler(nil, !sessionIsSpoiler())
     } else if choice == "sort" {
-        previewSender.toggleSort()
+        app.positionCaption(effectiveSort() == "down")
     } else if choice == "paid" {
-        previewSender.togglePaid()
+        app.priceAttachments()
     } else if choice == "largePhotos" {
-        let nextEnabled = !session.sendLargePhotos
-        previewSender.toggleLargePhotos()
+        let nextEnabled = !largePhotos
+        settings.set("media.send_large_photos", nextEnabled)
         ui.toast(l10n(nextEnabled ? "GeneralSettings.SendLargePhotos.Tooltip.Enabled" : "GeneralSettings.SendLargePhotos.Tooltip.Disabled"))
     }
 }
 
+on dialogMenu(anchor) {
+    let items = dialogMenuItems(anchor == "actionsButton")
+    if sessionHasMessageEffectsPanel() && sessionCanUseSendMenu() {
+        app.openSendMenu("dialogPicked", anchor, items, true, l10n("Chat.Context.MessageEffect.Add"))
+    } else if count(items) > 0 {
+        ui.menu("dialogPicked", items)
+    }
+}
+
+on dialogPicked(choice) {
+    if choice == "silent" || choice == "schedule" || choice == "online" {
+        emit("sendMenuPicked", choice)
+    } else {
+        emit("optionPicked", choice)
+    }
+}
+
 on openSendMenu() {
-    if session.canUseSendMenu {
-        if session.hasMessageEffectsPanel {
-            previewSender.openSendMenu("sendMenuPicked", "sendButton", false)
+    if mediaSendDialog == 1 && !session.isAppFile {
+        emit("dialogMenu", "sendButton")
+    } else if sessionCanUseSendMenu() {
+        if sessionHasMessageEffectsPanel() {
+            app.openSendMenu("sendMenuPicked", "sendButton", sendMenuItems(true), true, l10n("Chat.Context.MessageEffect.Add"))
         } else {
-            let items = sendMenuItems()
+            let items = sendMenuItems(false)
             if count(items) > 0 {
                 ui.menu("sendMenuPicked", items)
             }
@@ -169,8 +329,19 @@ on openSendMenu() {
     }
 }
 
+func effectBadgeMenuItems() = session.historyOrThread
+    ? [["id": "removeEffect", "title": l10n("Modal.Remove"), "icon": "menu_clear_history", "destructive": true]] : []
+
+on openEffectMenu() {
+    if sessionCanUseSendMenu() {
+        app.openSendMenu("sendMenuPicked", "effectBadge", effectBadgeMenuItems(), sessionHasMessageEffectsPanel(), l10n("Chat.Context.MessageEffect.Add"))
+    }
+}
+
 on sendMenuPicked(choice) {
-    if choice == "silent" {
+    if choice == "removeEffect" {
+        app.clearMessageEffect()
+    } else if choice == "silent" {
         emit("send", true, "", nil, "sendMenu")
     } else if choice == "schedule" {
         emit("send", false, "pick", nil, "sendMenu")
@@ -182,16 +353,17 @@ on sendMenuPicked(choice) {
 }
 
 on attachmentMenu(key, x, y) {
-    if session.canSpoiler && !session.isPreparing {
-        let attachment = previewSender.attachmentAt(key, x, y)
-        if attachment != nil && attachment.canSpoiler {
+    if sessionCanSpoiler() && !session.isPreparing {
+        let attachment = spoilerItem(key)
+        if attachment != nil {
             ui.menu("attachmentPicked", attachmentMenuItems(attachment))
         }
     }
 }
 
 on attachmentPicked(id) {
-    previewSender.toggleAttachmentSpoiler(id)
+    let item = spoilerItem(id)
+    if item != nil { app.setAttachmentSpoiler(id, !item.spoiler) }
 }
 
 on enterPressed(via) {
@@ -200,42 +372,42 @@ on enterPressed(via) {
 
 on returnPressed() {
     if !sent && !closing {
-        previewSender.returnKey("enterPressed")
+        app.captionReturn("enterPressed")
     }
 }
 
 on send(silent, schedule, spoiler, via) {
     if !sent && !closing {
         pendingSend = ["silent": silent, "schedule": schedule, "spoiler": spoiler, "via": via]
-        previewSender.prepareSend("sendResult")
+        messages.prepareAttachments("sendResult")
     }
 }
 
 on sendReady() {
     if !sent && !closing && pendingSend != nil {
         if session.isPreparing {
-            previewSender.trackStep("blocked:preparation")
+            app.trackMediaStep("blocked:preparation")
             ui.shake("sendButton")
-        } else if session.captionLength > session.captionLimit {
-            previewSender.trackStep("blocked:captionLimit")
-            if session.isPremium {
-                ui.info(l10n("Chat.Input.Error.MessageTooLong_other", session.captionLength - session.captionLimit))
+        } else if session.captionLength > sessionCaptionLimit() {
+            app.trackMediaStep("blocked:captionLimit")
+            if limits != nil && limits.premium {
+                ui.info(l10n("Chat.Input.Error.MessageTooLong_other", session.captionLength - sessionCaptionLimit()))
             } else {
-                ui.choose("captionLimitChoice", l10n("Chat.Input.Error.MessageTooLong_other", session.captionLength - session.captionLimit), l10n("Premium.GetPremium.Double"))
+                ui.choose("captionLimitChoice", l10n("Chat.Input.Error.MessageTooLong_other", session.captionLength - sessionCaptionLimit()), l10n("Premium.GetPremium.Double"))
             }
         } else if session.sendMode == "disabled" {
             pendingSend = nil
         } else if session.sendMode == "scheduled" {
-            previewSender.send("sendResult", pendingSend.silent, "pick", pendingSend.spoiler, pendingSend.via)
+            messages.sendAttachments("sendResult", pendingSend.silent, "pick", pendingSend.spoiler, pendingSend.via)
         } else if !session.isAppFile && session.slowModeLocked {
-            previewSender.trackStep("blocked:slowMode")
-            previewSender.shakeCaption(false)
-        } else if !session.isAppFile && (!session.canHaveCaption || session.mediaCount > 10) && session.slowModeActive && session.captionLength > 0 {
-            previewSender.trackStep("blocked:slowMode")
-            previewSender.slowModeTooltip("sendButton", l10n("SlowMode.Multiple.Error"))
-            previewSender.shakeCaption(true)
+            app.trackMediaStep("blocked:slowMode")
+            app.shakeCaption(false)
+        } else if !session.isAppFile && (!sessionCanHaveCaption() || session.mediaCount > 10) && session.slowModeActive && session.captionLength > 0 {
+            app.trackMediaStep("blocked:slowMode")
+            ui.tooltip("sendButton", l10n("SlowMode.Multiple.Error"))
+            app.shakeCaption(true)
         } else {
-            previewSender.send("sendResult", pendingSend.silent, pendingSend.schedule, pendingSend.spoiler, pendingSend.via)
+            messages.sendAttachments("sendResult", pendingSend.silent, pendingSend.schedule, pendingSend.spoiler, pendingSend.via)
         }
     }
 }
@@ -245,39 +417,48 @@ on sendResult(status, detail) {
         emit("sendReady")
     } else if status == "resend" {
         if !sent && !closing && pendingSend != nil {
-            previewSender.prepareSend("sendResult")
+            messages.prepareAttachments("sendResult")
         }
     } else if status == "sent" {
         sent = true
         pendingSend = nil
-        previewSender.closeSent()
+        app.closeSentDraft()
+    } else if status == "confirmPayment" {
+        app.confirmSendPayment(
+            l10n("Chat.PayStars.Confirm.Title"),
+            paymentConfirmationText(detail.messages, detail.stars),
+            l10n("Chat.PayStars.Confirm.Pay.Media_other", detail.messages),
+            l10n("Chat.PayStars.Confirm.Checkbox")
+        )
     } else if status == "permissionError" {
         ui.toast(detail)
     } else if status == "boostNeeded" {
         ui.confirm("boostConfirmed", nil, l10n("BoostGroup.ChatInput.SendMedia"), l10n("BoostGroup.ChatInput.Boost"), false)
     } else if status == "sourceInvalid" {
         ui.shake("sendButton")
+    } else if status == "slowModeMultiple" {
+        ui.tooltip("sendButton", l10n("SlowMode.Multiple.Error"))
     }
 }
 
 on captionLimitChoice(choice) {
     if choice == 1 {
-        previewSender.openCaptionLimitPremium(session.captionLength)
+        app.openCaptionLimitPremium(session.captionLength)
     }
 }
 
 on boostConfirmed() {
-    previewSender.boostToUnrestrict()
+    app.boostToUnrestrict()
 }
 
 on close() {
     if sent || closing {
         ui.done()
     } else if session.captionDirty {
-        previewSender.confirmDiscard("discardConfirmed")
+        app.confirmDraftDiscard("discardConfirmed", l10n("MediaSender.DiscardChanges.Header"), l10n("MediaSender.DiscardChanges.Text"), l10n("MediaSender.DiscardChanges.OK"))
     } else {
         closing = true
-        previewSender.prepareClose()
+        app.closeAttachmentDraft()
         ui.done()
     }
 }
@@ -285,137 +466,226 @@ on close() {
 on discardConfirmed() {
     if !sent && !closing {
         closing = true
-        previewSender.prepareClose()
+        app.closeAttachmentDraft()
         ui.done()
     }
 }
 
-ZStack {
-    Media("previewSender.dropzone").fillWidth().fillHeight().hitThrough().aboveNatives().id("dropzone")
+on albumMove(from, to) { app.moveAttachment(from, to) }
+on edit(key) { app.editAttachment(key) }
+on paint(key) { app.paintAttachment(key) }
+on delete(key) { app.deleteAttachment(key) }
+
+func attachmentHeight(facts, width, natural) = facts.sticker ? width :
+    facts.maxHeight > 0 && natural > facts.maxHeight ? facts.maxHeight - 12 : natural
+
+on showEditMenu(key, actions) {
+    if mediaSendDialog == 1 && !session.isAppFile {
+        if !session.isPreparing { ui.menu("editPicked", dialogEditItems(key, actions)) }
+    } else {
+        ui.menu("editPicked", map(actions, a => ["id": ["key": key, "action": a.id], "title": a.title]))
+    }
+}
+
+on editPicked(choice) {
+    if choice == "videoCover" || choice == "removeVideoCover" { emit("optionPicked", choice) }
+    if choice.action == "replace" { app.replaceAttachment(choice.key) }
+    if choice.action == "spoiler" { emit("attachmentPicked", choice.key) }
+    if choice.action == "edit" { emit("edit", choice.key) }
+    if choice.action == "paint" { emit("paint", choice.key) }
+    if choice.action == "delete" { emit("delete", choice.key) }
+}
+
+func singlePreviewSize(facts, width, fallback) {
+    let originalWidth = max(1, facts.pixelWidth ?? width)
+    let originalHeight = max(1, facts.pixelHeight ?? fallback)
+    let fittedWidth = clamp(originalWidth, 20, width)
+    let limit = min(245, round(fittedWidth * 1.5))
+    let natural = max(1, round(originalHeight * fittedWidth / originalWidth))
+    let fittedHeight = min(limit, natural)
+    return ["w": max(20, round(fittedWidth * fittedHeight / natural)), "h": fittedHeight, "row": max(36, fittedHeight)]
+}
+
+component AttachmentRow(row, source) {
+    let facts = row.attachment
+    if facts == nil {
+        Media(source).fillWidth().frame(height: row.album ? row.height + 12 : row.height)
+            .margin(h: mediaSendDialog == 1 && !row.album ? 28 : 0)
+            .onMenu { emit("attachmentMenu", row.key, x, y) }.id("row." + row.id)
+    } else if mediaSendDialog == 1 && !session.isAppFile && session.mode != "archive" && (facts.kind == "file" || facts.kind == "music" || facts.kind == "voice") {
+        let thumb = facts.kind == "file" && facts.documentBytes != nil
+        let width = sendDialogWidth - 56
+        let contentWidth = width - 67
+        let height = thumb ? 64 : 44
+        ZStack(alignment: .topTrailing) {
+            ZStack(alignment: .leading) {
+                if thumb {
+                    MediaPreviewFile(m: ["thumbSource": "previewSender.thumb:" + row.key, "name": facts.fileName, "w": contentWidth],
+                        fileSubtitle: format.bytes(facts.documentBytes), musicTitle: "", audioSubtitle: "")
+                } else {
+                    Media(source).frame(width: contentWidth, height: height).accessibility(attachmentLabel(facts), role: "image")
+                }
+            }.frame(width: width, height: height, alignment: .leading)
+            AttachmentButtons(key: row.key, facts: facts, single: session.totalCount == 1, file: true).margin(top: 2, trailing: 1).aboveNatives()
+        }.frame(width: width, height: height).margin(h: 28).id("row." + row.id)
+            .onMenu { emit("showEditMenu", row.key, attachmentActions(facts, 0, 1)) }
+    } else if mediaSendDialog == 1 && facts.interactive && (facts.image || facts.video) {
+        let width = sendDialogWidth - 56
+        let size = singlePreviewSize(facts, width, facts.pixelHeight == nil ? app.attachmentHeight(row.key, width) : nil)
+        ZStack(alignment: .topTrailing) {
+            ContentCard(width: width, height: size.row, variant: .dialog) {
+                Media(source).frame(width: size.w, height: size.h)
+                if facts.preview != nil {
+                    PreviewRendering(preview: facts.preview).frame(width: size.w, height: size.h).aboveNatives()
+                }
+            }
+            ZStack { Spacer() }.frame(width: width, height: size.row).aboveNatives()
+                .accessibility(attachmentLabel(facts), role: "button")
+                .onTap { emit("edit", row.key) }
+                .onMenu { emit("showEditMenu", row.key, attachmentActions(facts, 0, 1)) }.id(row.key + "edit")
+            GlassEditBar(width: 48) {
+                AttachmentButtons(key: row.key, facts: facts, single: session.totalCount == 1, file: false)
+            }.margin(top: 5, trailing: 5).aboveNatives()
+        }.frame(width: width, height: size.row).margin(h: 28).id("row." + row.id)
+    } else {
+        let width = facts.width - (facts.interactive ? 20 : 40)
+        let natural = app.attachmentHeight(row.key, facts.width - (facts.interactive ? 20 : 80))
+        let interactive = facts.interactive || facts.probablySticker
+        let editable = facts.image || facts.video
+        let actions = attachmentActions(facts, 0, 1)
+        PreviewAttachment(source: source, kind: facts.kind, width: width, height: attachmentHeight(facts, width, natural),
+            interactive: interactive, toolbarWidth: editBarWidth(editable, facts.video), preview: facts.preview) {
+            if hoveredAttachment == row.key {
+                PreviewEditBar(key: row.key, canEdit: editable, isVideo: facts.video, canDelete: facts.deletable, isInteractiveMedia: interactive)
+            }
+        }.accessibility(attachmentLabel(facts), role: "image")
+            .accessibilityAction(map(actions, a => a.title)) {
+                if actions[action].id == "edit" { emit("edit", row.key) }
+                if actions[action].id == "paint" { emit("paint", row.key) }
+                if actions[action].id == "delete" { emit("delete", row.key) }
+            }.onHover { hoveredAttachment = hovering ? row.key : "" }
+            .onMenu { emit("attachmentMenu", row.key, x, y) }.id("row." + row.id)
+    }
+}
+
+ScreenFill(fill: .card) {
     ScrollView {
         VStack(spacing: 0) {
-            if session.singlePhoto {
+            if sessionSinglePhoto() {
                 let row = session.rows[0]
-                Media("previewSender.photo:" + row.key)
-                    .fillWidth()
-                    .frame(height: row.height)
-                    .onMenu { emit("attachmentMenu", row.key, x, y) }
-                    .id("row." + row.id)
+                AttachmentRow(row: row, source: "previewSender.photo:" + row.key)
             } else {
-                Spacer().frame(height: 44)
                 if count(session.rows) > 1 && !(session.mode == "media" && session.isCollage) {
                     for row in session.rows key row.id {
-                        Media("previewSender.row:" + row.key)
-                            .fillWidth()
-                            .frame(height: row.height)
-                            .onMenu { emit("attachmentMenu", row.key, x, y) }
-                            .id("row." + row.id)
+                        AttachmentRow(row: row, source: "previewSender.row:" + row.key)
                     }.onMove {
                         if from != to {
-                            previewSender.reorder(from, to)
+                            app.reorderAttachments(from, to)
                         }
                     }
                 } else {
                     for row in session.rows key row.id {
-                        Media("previewSender.row:" + row.key)
-                            .fillWidth()
-                            .frame(height: row.height)
-                            .onMenu { emit("attachmentMenu", row.key, x, y) }
-                            .id("row." + row.id)
+                        AttachmentRow(row: row, source: "previewSender.row:" + row.key)
                     }
                 }
-                Spacer().frame(height: session.composerHeight + 16)
             }
         }.fillWidth()
     }.fillWidth().fillHeight().id("mediaScroll")
-        .padding(top: session.singlePhoto ? 44 : 0, bottom: session.singlePhoto ? session.composerHeight + 16 : 0)
+        .margin(top: mediaSendDialog == 1 ? 56 : 44, bottom: session.composerHeight + (mediaSendDialog == 1 ? 83 + dialogControlsHeight() : 16))
 
-    ZStack {
-        Rect().fill(.card).fillWidth().frame(height: 44).alignSelf(.top)
+    if mediaSendDialog == 1 {
         HStack(spacing: 0) {
-            ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
-                .glass(radius: 18)
-                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                .onTap { emit("close") }
-                .id("closeButton")
+            Label(text: dialogTitle(), role: .coverName).lineLimit(1).id("headerTitle")
             Spacer()
-            if !session.isAppFile {
-                ImageButton(image: "icon.chatActions", width: 36, height: 36, scale: 1.03)
-                    .glass(radius: 18)
+            if !session.isAppFile && count(dialogMenuItems(true)) > 0 {
+                SheetIconButton(image: "icon.chatActions", appearance: "mediaMenu")
                     .tapOnPress()
                     .accessibility(l10n("VoiceOver.Common.More"), role: "button")
                     .onTap { emit("openOptions") }
                     .id("actionsButton")
             }
-        }.pixelCenter().padding(h: 10).fillWidth().frame(height: 50)
-        Text(headerTitle())
-            .font(size: 13, weight: .medium)
-            .color(.text)
-            .lineLimit(1)
-            .textAlign(.center)
-            .padding(h: 56)
-            .id("headerTitle")
-    }.pixelCenter().fillWidth().frame(height: 50).alignSelf(.top).id("headerBar")
+        }.padding(leading: 28, trailing: 6).fillWidth().frame(height: 48).alignSelf(.top).id("headerBar")
+    } else {
+        ZStack {
+            Surface(role: .card, shape: .rectangle) {}.fillWidth().frame(height: 44).alignSelf(.top)
+            HStack(spacing: 0) {
+                SheetIconButton(image: "icon.glassClose")
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                    .onTap { emit("close") }
+                    .id("closeButton")
+                Spacer()
+                if !session.isAppFile {
+                    SheetIconButton(image: "icon.chatActions")
+                        .tapOnPress()
+                        .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                        .onTap { emit("openOptions") }
+                        .id("actionsButton")
+                }
+            }.pixelCenter().padding(h: 10).fillWidth().frame(height: 50)
+            Label(text: headerTitle(), role: .textMedium)
+                .lineLimit(1)
+                .textAlign(.center)
+                .padding(h: 56)
+                .id("headerTitle")
+        }.pixelCenter().fillWidth().frame(height: 50).alignSelf(.top).id("headerBar")
+    }
 
     ZStack(alignment: .bottomTrailing) {
-        VStack(spacing: 0) {
-            ZStack {
-                HStack(spacing: 0, alignment: .bottom) {
-                    Media("previewSender.caption")
-                        .fillWidth()
-                        .frame(height: session.composerHeight)
-                        .id("captionInput")
+        PreviewComposerPanel {
+            if showEditHint() {
+                HStack(spacing: 0) {
+                    PreviewDialogLabel(text: l10n("PreviewSender.Dialog.EditHint")).lineLimit(1).id("editHint")
+                    Spacer()
+                }.padding(leading: 28, top: 11).fillWidth().frame(height: 32)
+            }
+            if offerGrouping() {
+                HStack(spacing: 12) {
+                    PreviewDialogCheckbox(selected: session.isCollage)
+                    Label(text: l10n("PreviewSender.Dialog.Group"), role: .list).lineLimit(1)
+                    Spacer()
+                }.padding(top: 20).fillWidth().frame(height: 42).margin(h: 28)
+                    .onTap { emit("optionPicked", session.isCollage ? "ungrouped" : "grouped") }.id("groupAttachments")
+            }
+            if offerDocument() {
+                HStack(spacing: 12) {
+                    PreviewDialogCheckbox(selected: session.mode == "file")
+                    Label(text: l10n(session.totalCount == 1 ? "PreviewSender.Dialog.Document" : "PreviewSender.Dialog.Documents"), role: .list).lineLimit(1)
+                    Spacer()
+                }.padding(top: 20).fillWidth().frame(height: 42).margin(h: 28)
+                    .onTap { emit("optionPicked", session.mode == "file" ? "media" : "file") }.id("sendAsDocument")
+            }
+            if mediaSendDialog == 1 {
+                HStack(spacing: 0) {
+                    PreviewDialogLabel(text: l10n(count(session.rows) == 1 && (session.rows[0].album || session.rows[0].canHaveCaption) ? "PreviewSender.Dialog.Caption" : "PreviewSender.Dialog.Comment"), caption: true).lineLimit(1).id("captionHint")
+                    Spacer()
+                }.padding(leading: 28, top: 18).fillWidth().frame(height: 29)
+            }
+            PreviewComposerBox(height: session.composerHeight) {
+                    Media("previewSender.caption").fillWidth().frame(height: session.composerHeight).id("captionInput")
                     if session.canCancelRender {
                         ImageButton(image: "icon.chatInlineDismiss", width: 40, height: 40, scale: 1.03)
                             .accessibility(l10n("VoiceOver.Common.Cancel"), role: "button")
-                            .onTap { previewSender.cancelRender() }
+                            .onTap { app.cancelMediaRender() }
                             .animation(duration: 0.2, curve: "easeOut")
                             .id("renderCancelButton")
                     } else if session.hasEmojiPicker {
-                        ImageButton(image: "icon.chatEntertainment", width: 40, height: 40)
+                        IconAction(variant: .emoji)
                             .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
-                            .onHover { if hovering { previewSender.showEmoji("emojiButton") } }
-                            .onTap { previewSender.showEmoji("emojiButton") }
+                            .onHover { if hovering { app.openEmojiPicker("emojiButton") } }
+                            .onTap { app.openEmojiPicker("emojiButton") }
                             .animation(duration: 0.2, curve: "easeOut")
                             .id("emojiButton")
                     }
-                    Spacer().frame(width: 6)
-                    if session.paidMessageStars > 0 {
-                        Button {
-                            HStack(spacing: 4) {
-                                Image("icon.chatInputStar").accessibility(role: "none")
-                                Text(session.paidMessageStarsText).font(size: 13, weight: .medium).color(.accentText)
-                            }.padding(h: 8).pixelCenter()
-                        }
-                        .frame(minWidth: 40, height: 32)
-                        .background(.accent)
-                        .pressColor(.accent, opacity: 0.8)
-                        .cornerRadius(16)
-                        .pressScale(1.03)
-                        .disabled(session.isPreparing)
-                        .opacity((session.isPreparing || session.pendingRenderSend) ? 0.5 : 1)
-                        .margin(bottom: 4, trailing: 4)
-                        .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
-                        .onTap { emit("send", false, "", nil, "sendControl") }
-                        .onMenu { emit("openSendMenu") }
-                        .onLongPress { emit("openSendMenu") }
-                        .animation(duration: 0.2, curve: "easeOut")
-                        .id("sendButton")
-                    } else {
-                        Button {
-                            Image("icon.sendMessageLarge")
-                                .frame(width: 40, height: 40)
-                                .offsetY(-4)
-                                .accessibility(role: "none")
-                                .id("sendGlyph")
-                        }
-                            .frame(width: 40, height: 32)
-                            .background(.accent)
-                            .pressColor(.accent, opacity: 0.8)
-                            .cornerRadius(16)
-                            .clip()
+                    if mediaSendDialog != 1 {
+                        Spacer().frame(width: 6)
+                        if sessionPaidMessageStars() > 0 {
+                            PreviewSenderSendButton(kind: .paid) {
+                                HStack(spacing: 4) {
+                                    Picture(name: "icon.chatInputStar").accessibility(role: "none")
+                                    Label(text: paidStarsText(sessionPaidMessageStars()), role: .textMedium, tone: .onAccent)
+                                }.padding(h: 8).pixelCenter()
+                            }
                             .pressScale(1.03)
-                            .pressOpacity(1)
                             .disabled(session.isPreparing)
                             .opacity((session.isPreparing || session.pendingRenderSend) ? 0.5 : 1)
                             .margin(bottom: 4, trailing: 4)
@@ -425,26 +695,77 @@ ZStack {
                             .onLongPress { emit("openSendMenu") }
                             .animation(duration: 0.2, curve: "easeOut")
                             .id("sendButton")
+                        } else {
+                            PreviewSenderSendButton(kind: .glyph) {
+                                Picture(name: "icon.sendMessageLarge")
+                                    .frame(width: 40, height: 40)
+                                    .offsetY(-4)
+                                    .accessibility(role: "none")
+                                    .id("sendGlyph")
+                            }
+                                .pressScale(1.03)
+                                .pressOpacity(1)
+                                .disabled(session.isPreparing)
+                                .opacity((session.isPreparing || session.pendingRenderSend) ? 0.5 : 1)
+                                .margin(bottom: 4, trailing: 4)
+                                .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
+                                .onTap { emit("send", false, "", nil, "sendControl") }
+                                .onMenu { emit("openSendMenu") }
+                                .onLongPress { emit("openSendMenu") }
+                                .animation(duration: 0.2, curve: "easeOut")
+                                .id("sendButton")
+                        }
                     }
-                }.padding(leading: 12).fillWidth().frame(height: session.composerHeight).cornerRadius(20).clip()
-                    .animation(duration: 0.2, curve: "easeOut")
-            }.fillWidth().frame(height: session.composerHeight).glass(radius: 20)
+            }
                 .animation(duration: 0.2, curve: "easeOut")
                 .id("composerBox")
-        }.padding(leading: 8, trailing: 8, top: 6, bottom: 10).fillWidth().background(.card)
+            if mediaSendDialog == 1 {
+                HStack(spacing: 6) {
+                    if session.acceptsMoreMedia == true {
+                        ActionButton(title: l10n("Navigation.Add"), variant: .dialog)
+                            .onTap { app.chooseAttachments() }.id("addAttachments")
+                    }
+                    Spacer()
+                    ActionButton(title: l10n("Modal.Cancel"), variant: .dialog)
+                        .onTap { emit("close") }.id("closeButton")
+                    let stars = sessionPaidMessageStars()
+                    ActionButton(title: l10n("Modal.Send") + (stars > 0 ? " ★ " + paidStarsText(stars) : ""), enabled: !session.isPreparing, variant: .dialog)
+                        .disabled(session.isPreparing)
+                        .onTap { emit("send", false, "", nil, "sendControl") }
+                        .onMenu { emit("openSendMenu") }
+                        .onLongPress { emit("openSendMenu") }
+                        .id("sendButton")
+                }.padding(h: 10).fillWidth().frame(height: 54).id("dialogActions")
+            }
+        }
             .animation(duration: 0.2, curve: "easeOut")
 
         if session.effectId != "" {
-            Media("previewSender.effect:" + session.effectId)
+            MessageEffectPreview(key: "previewSender.effect:" + session.effectId, width: 16, height: 16)
+                .opacity(flyingEffect == session.effectId ? 0 : 1)
                 .frame(width: 16, height: 16)
-                .margin(trailing: 18, bottom: 15)
+                .margin(trailing: mediaSendDialog == 1 ? 10 : 18, bottom: mediaSendDialog == 1 ? 35 : 15)
                 .tapOnPress()
-                .onTap { previewSender.openSendMenu("sendMenuPicked", "effectBadge", true) }
-                .onLongPress { previewSender.openSendMenu("sendMenuPicked", "effectBadge", true) }
+                .onTap { emit("openEffectMenu") }
+                .onLongPress { emit("openEffectMenu") }
                 .transition("fade|fade")
                 .animation(duration: 0.2, curve: "easeOut")
                 .id("effectBadge")
         }
     }.fillWidth().alignSelf(.bottom).id("composerContainer")
 
-}.fillWidth().fillHeight().background(.card)
+    ZStack {
+        if dropCount != nil {
+            let title = l10n("Preview.Dragging.AddItems_other", dropCount)
+            ZStack {
+                ContentCard(targeted: dropTargeted, variant: .dropTarget) {
+                    TintedLabel(text: title + "\n", font: 18, ink: "secondary").lineLimit(2).lineBreak(.middle).textAlign(.center)
+                        .padding(h: 10).pixelCenter("round").accessibility(value: title, role: "staticTextValue").id("dropTitle")
+                }
+            }.fillWidth().fillHeight().dropKinds("files").onDropHover { emit("dropMoved", hovering) }.onDrop { emit("dropped", files) }
+                .transition(.fade).animation(duration: 0.25, curve: "easeOut").id("dropCard")
+        }
+    }.padding(8).fillWidth().fillHeight().hitThrough().aboveNatives()
+        .dropKinds("files").onDropHover { if hovering { emit("dropEntered", count(files)) } else { emit("dropExited") } }.id("dropzone")
+
+}

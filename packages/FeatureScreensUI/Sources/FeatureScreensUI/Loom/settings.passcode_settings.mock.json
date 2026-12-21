@@ -1,0 +1,9 @@
+{
+  "state": {"data": {"ready": true, "hasPasscode": false, "timeout": null, "biometric": false, "useTouchId": false, "walletAvailable": false, "walletProtection": null, "walletBiometricsAvailable": false}},
+  "scenarios": {
+    "on": {"state": {"data": {"ready": true, "hasPasscode": true, "timeout": 300, "biometric": true, "useTouchId": true, "walletAvailable": false, "walletProtection": null, "walletBiometricsAvailable": false}}},
+    "nobio": {"state": {"data": {"ready": true, "hasPasscode": true, "timeout": -1, "biometric": false, "useTouchId": false, "walletAvailable": true, "walletProtection": null, "walletBiometricsAvailable": false}}},
+    "wallet": {"state": {"data": {"ready": true, "hasPasscode": true, "timeout": 3600, "biometric": true, "useTouchId": false, "walletAvailable": true, "walletProtection": {"enabled": true, "biometricsEnabled": false}, "walletBiometricsAvailable": true}}},
+    "loading": {"state": {"data": {"ready": false}}}
+  }
+}

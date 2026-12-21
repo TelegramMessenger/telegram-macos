@@ -10,3 +10,25 @@ test "pages hidden channels and unhides one" {
     handle("hiddenResult", args: [10, false, nil])
     expect(!element("hidden_10").exists)
 }
+
+test "unhide errors show generic error unless limit is reported" {
+    set(page: ["attempt": 0, "items": [["peerId": 10, "title": "Alpha", "avatar": "peer:10", "status": "1K subscribers"]], "nextOffset": nil, "count": 1, "failed": false])
+    handle("change", args: ["page"])
+    tap("unhide_10")
+    handle("hiddenResult", args: [10, false, "generic"])
+    expectCall("ui.info", args: ["An error occurred, please try again later."])
+    expect(element("hidden_10").exists)
+    tap("unhide_10")
+    handle("hiddenResult", args: [10, false, "limit"])
+    expectCall("ui.info", args: ["You've reached the limit of hidden channels."])
+}
+
+test "formats raw channel usernames with leading @" {
+    set(page: ["attempt": 0, "items": [
+        ["peerId": 11, "title": "Named", "avatar": "peer:11", "username": "news_chan"],
+        ["peerId": 12, "title": "Private", "avatar": "peer:12", "username": ""]
+    ], "nextOffset": nil, "count": 2, "failed": false])
+    handle("change", args: ["page"])
+    expect(contains(element("hidden_11").text, "@news_chan"))
+    expect(!contains(element("hidden_12").text, "@"))
+}

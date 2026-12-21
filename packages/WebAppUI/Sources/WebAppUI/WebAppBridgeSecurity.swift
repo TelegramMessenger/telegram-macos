@@ -1,6 +1,28 @@
 import Foundation
 
 enum WebAppBridgeSecurity {
+    static let eventProxySource = "var TelegramWebviewProxyProto = function() {}; " +
+        "TelegramWebviewProxyProto.prototype.postEvent = function(eventName, eventData) { " +
+        "window.webkit.messageHandlers.performAction.postMessage({'eventName': eventName, 'eventData': eventData}); " +
+        "}; " +
+        "var TelegramWebviewProxy = new TelegramWebviewProxyProto();"
+
+    static let loginProxySource = """
+    var TelegramWebviewProxyProto = function() {};
+    TelegramWebviewProxyProto.prototype.postEvent = function(eventName, eventData) {
+        if (eventName !== "oauth_request") return;
+        var url = null;
+        if (typeof eventData === "string" && eventData.length <= 65536) {
+            try {
+                var data = JSON.parse(eventData);
+                if (data && typeof data.url === "string") url = data.url;
+            } catch (_) {}
+        }
+        window.webkit.messageHandlers.performAction.postMessage({eventName: eventName, url: url});
+    };
+    var TelegramWebviewProxy = new TelegramWebviewProxyProto();
+    """
+
     static func isSensitive(_ event: String) -> Bool {
         return event.hasPrefix("web_app_biometry_") || event.hasPrefix("web_app_secure_storage_") || event.hasPrefix("web_app_device_storage_") || event.hasPrefix("biometry_") || event.hasPrefix("secure_storage_") || event.hasPrefix("device_storage_") || [
             "web_app_read_text_from_clipboard", "clipboard_text_received",

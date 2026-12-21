@@ -1,78 +1,13 @@
 import Cocoa
 import ImageIO
 import ImageDecodeXPC
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 
-public func capIcon(for text:NSAttributedString, size:NSSize = NSMakeSize(50, 50), cornerRadius:CGFloat = 4, background:NSColor = .border) -> CGImage? {
-    return generateImage(size, contextGenerator: { (size, ctx) in
-        ctx.clear(NSMakeRect(0, 0, size.width, size.height))
-        ctx.round(size, cornerRadius)
-        ctx.setFillColor(background.cgColor)
-        ctx.fill(NSMakeRect(0, 0, size.width, size.height))
-        
-        let line = CTLineCreateWithAttributedString(text)
-        
-        let rect = CTLineGetBoundsWithOptions(line, [.excludeTypographicLeading])
-        
+public let playerPlayThumb = ThemeGlyph.play.precomposed(.white)
 
-        ctx.textMatrix = CGAffineTransform(scaleX: 1.0, y: 1.0)
-        ctx.textPosition = NSMakePoint(floorToScreenPixels(System.backingScale, (size.width - rect.width)/2.0), floorToScreenPixels(System.backingScale, (size.height - rect.height)/2.0) + 6 )
-        
-        CTLineDraw(line, ctx)
-        
-    })
-}
-
-public let playerPlayThumb = generateImage(NSMakeSize(40.0,40.0), contextGenerator: { size, context in
-    
-    context.clear(NSMakeRect(0.0,0.0,size.width,size.height))
-    
-    let position:NSPoint = NSMakePoint(14.0, 10.0)
-    context.move(to: position)
-    context.addLine(to: NSMakePoint(position.x, position.y + 20.0))
-    context.addLine(to: NSMakePoint(position.x + 15.0, position.y + 10.0 ))
-    context.setFillColor(NSColor.white.cgColor)
-    context.fillPath()
-    
-})!
-
-
-public let stopFetchStreamableControl = generateImage(CGSize(width: 6, height: 6), contextGenerator: { size, context in
-    context.clear(CGRect(origin: CGPoint(), size: size))
-    context.round(size, 2)
-    context.setFillColor(NSColor.white.cgColor)
-    context.fill(NSMakeRect(0, 0, size.width, size.height))
-})
-
-
-public struct PreviewOptions: OptionSet {
-    public var rawValue: UInt32
-    
-    public init(rawValue: UInt32) {
-        self.rawValue = rawValue
-    }
-    
-    public init() {
-        self.rawValue = 0
-    }
-    
-    public init(_ flags: PreviewOptions) {
-        var rawValue: UInt32 = 0
-        
-        
-        if flags.contains(PreviewOptions.file) {
-            rawValue |= PreviewOptions.file.rawValue
-        }
-        
-        if flags.contains(PreviewOptions.media) {
-            rawValue |= PreviewOptions.media.rawValue
-        }
-        
-        self.rawValue = rawValue
-    }
-    
-    public static let media = PreviewOptions(rawValue: 1)
-    public static let file = PreviewOptions(rawValue: 8)
+public enum PreviewOptions: UInt32 {
+    case media = 1
+    case file = 8
 }
 
 private let senderOptionsHeaderImageExtensions: Set<String> = ["jpg", "jpeg", "jpe", "jfif", "png", "heic", "heif"]
@@ -103,36 +38,27 @@ public func takeSenderOptions(for urls:[URL]) -> [PreviewOptions] {
     var options:[PreviewOptions] = []
     for url in urls {
         let mime = MIMEType(url.path)
-        
-        if mime.hasPrefix("image") {
-            if let size = senderOptionsHeaderImageSize(url) ?? NSImage(isolatedContentsOf: url)?.size {
-                if size.width / 10 > size.height || size.height < 40 {
-                    continue
-                } else if size.height / 10 > size.width || size.width < 40 {
-                    continue
-                }
-            } else {
+        let isImage = mime.hasPrefix("image")
+        if isImage {
+            guard let size = senderOptionsHeaderImageSize(url) ?? NSImage(isolatedContentsOf: url)?.size else {
+                continue
+            }
+            if size.width / 10 > size.height || size.height < 40 || size.height / 10 > size.width || size.width < 40 {
+                continue
+            }
+            if mime == "image/webp" {
+                options.removeAll(where: { $0 == .media })
                 continue
             }
         }
-        
-        let media = mime.hasPrefix("image") || mime.hasSuffix("gif") || mime.hasPrefix("video/mp4") || mime.hasPrefix("video/mov") || mime.hasSuffix("m4v")
 
-        if media {
-            if !options.contains(.media) {
-                options.append(.media)
-            }
-        } else {
-            if !options.contains(.file) {
-                options.append(.file)
-            }
-        }
-        if mime == "image/webp" {
-            options.removeAll(where: { $0 == .media })
+        let media = isImage || mime.hasSuffix("gif") || mime.hasPrefix("video/mp4") || mime.hasPrefix("video/mov") || mime.hasSuffix("m4v")
+        let option: PreviewOptions = media ? .media : .file
+        if !options.contains(option) {
+            options.append(option)
         }
     }
-    
-    
+
     if options.isEmpty {
         options.append(.file)
     }

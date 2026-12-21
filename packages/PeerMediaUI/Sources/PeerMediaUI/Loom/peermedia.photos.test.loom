@@ -1,0 +1,237 @@
+test "standardQuality matches Swift roundToStandardQuality across all boundaries and ties" {
+    set(data: [
+        "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
+        "tile": 92, "columns": 4, "embedded": false, "dateColor": nil,
+        "rows": [[
+            "id": "line.1", "gap": 0,
+            "items": [[
+                "id": "v1", "thumbnail": true, "seconds": 65, "streamable": true,
+                "animated": false, "video": true, "timestamp": 1795262400, "sensitive": false,
+                "forward": false, "delete": false, "copyProtected": false, "processing": false,
+                "media": "file",
+                "qualities": [
+                    "premium": true,
+                    "originalBytes": 12582912,
+                    "variants": [
+                        ["height": 4320, "bytes": 100],
+                        ["height": 0, "bytes": 100],
+                        ["height": 144, "bytes": 100],
+                        ["height": 240, "bytes": 100],
+                        ["height": 360, "bytes": 100],
+                        ["height": 419, "bytes": 100],
+                        ["height": 420, "bytes": 100],
+                        ["height": 421, "bytes": 100],
+                        ["height": 480, "bytes": 100],
+                        ["height": 599, "bytes": 100],
+                        ["height": 600, "bytes": 100],
+                        ["height": 601, "bytes": 100],
+                        ["height": 718, "bytes": 100],
+                        ["height": 720, "bytes": 100],
+                        ["height": 899, "bytes": 100],
+                        ["height": 900, "bytes": 100],
+                        ["height": 901, "bytes": 100],
+                        ["height": 1080, "bytes": 100],
+                        ["height": 1259, "bytes": 100],
+                        ["height": 1260, "bytes": 100],
+                        ["height": 1261, "bytes": 100],
+                        ["height": 1440, "bytes": 100],
+                        ["height": 1799, "bytes": 100],
+                        ["height": 1800, "bytes": 100],
+                        ["height": 1801, "bytes": 100],
+                        ["height": 2160, "bytes": 1025]
+                    ]
+                ]
+            ]]
+        ]]
+    ])
+    menu("v1")
+    expectCall("ui.menu", args: ["menuPicked", [
+        ["id": ["action": "showMessage", "message": "v1", "quality": nil], "title": "Show Message", "icon": "menu_show_message", "destructive": false],
+        ["title": "Save Video", "icon": "menu_save_as", "items": [
+            ["id": ["action": "save", "message": "v1", "quality": -1], "title": "Original (12 MB)"],
+            ["id": ["action": "save", "message": "v1", "quality": 0], "title": "360p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 144], "title": "360p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 240], "title": "360p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 360], "title": "360p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 419], "title": "360p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 420], "title": "360p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 421], "title": "480p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 480], "title": "480p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 599], "title": "480p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 600], "title": "480p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 601], "title": "720p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 718], "title": "720p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 720], "title": "720p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 899], "title": "720p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 900], "title": "720p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 901], "title": "1080p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 1080], "title": "1080p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 1259], "title": "1080p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 1260], "title": "1080p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 1261], "title": "1440p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 1440], "title": "1440p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 1799], "title": "1440p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 1800], "title": "1440p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 1801], "title": "2160p (100 B)"],
+            ["id": ["action": "save", "message": "v1", "quality": 2160], "title": "2160p (1.0 KB)"],
+            ["id": ["action": "save", "message": "v1", "quality": 4320], "title": "2160p (100 B)"]
+        ]]
+    ]])
+}
+
+test "videoDuration formats minutes and hours including 32-bit signed hour wrap" {
+    set(data: [
+        "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
+        "tile": 92, "columns": 4, "embedded": false, "dateColor": nil,
+        "rows": [[
+            "id": "line.d", "gap": 0,
+            "items": [
+                ["id": "s1", "thumbnail": true, "seconds": 65, "streamable": true, "sensitive": false, "forward": false, "delete": false, "copyProtected": false, "processing": false],
+                ["id": "s2", "thumbnail": true, "seconds": 3661, "streamable": false, "sensitive": false, "forward": false, "delete": false, "copyProtected": false, "processing": false]
+            ]
+        ]]
+    ])
+    expect(element("duration.s1").text == "01:05")
+    expect(element("duration.s2").text == "1:01:01")
+}
+
+test "missing-bytes HLS variants do not change the saved height" {
+    set(data: [
+        "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
+        "tile": 92, "columns": 4, "embedded": false, "dateColor": nil,
+        "rows": [[
+            "id": "line.2", "gap": 0,
+            "items": [[
+                "id": "v2", "thumbnail": true, "seconds": 10, "streamable": true,
+                "animated": false, "video": true, "sensitive": false,
+                "forward": false, "delete": false, "copyProtected": false, "processing": false,
+                "media": "file",
+                "qualities": [
+                    "premium": false,
+                    "originalBytes": 5000,
+                    "variants": [
+                        ["height": 360],
+                        ["height": 1080, "bytes": 2048]
+                    ]
+                ]
+            ]]
+        ]]
+    ])
+    menu("v2")
+    expectCall("ui.menu", args: ["menuPicked", [
+        ["id": ["action": "showMessage", "message": "v2", "quality": nil], "title": "Show Message", "icon": "menu_show_message", "destructive": false],
+        ["title": "Save Video", "icon": "menu_save_as", "items": [
+            ["id": ["action": "save", "message": "v2", "quality": 1080], "title": "1080p (2 KB)"]
+        ]]
+    ]])
+}
+
+test "saving a downloaded quality says so and a click on the notice reveals that file" {
+    scenario("downloaded")
+    handle("menuPicked", args: [["action": "save", "message": "v1", "quality": 240]])
+    advance(25)
+    expectCall("media.save", args: ["", "v1", 240], count: 1)
+    expectCall("ui.toast", args: ["Downloaded. [Show in Finder](finder)", nil, ["tap": "revealSaved", "value": ["action": "save", "message": "v1", "quality": 240]]], count: 1)
+    handle("revealSaved", args: [["action": "save", "message": "v1", "quality": 240]])
+    expectCall("ui.publish", args: [["action": "reveal", "id": "v1", "quality": 240]], count: 1)
+    expectCall("ui.publish", args: [["action": "downloads"]], count: 0)
+}
+
+test "a started download says so and a click on the notice opens the downloads" {
+    scenario("downloading")
+    handle("menuPicked", args: [["action": "save", "message": "v1", "quality": -1]])
+    advance(25)
+    expectCall("ui.toast", args: ["Downloading. [Show in Downloads](manager)", nil, ["tap": "openDownloads"]], count: 1)
+    handle("openDownloads")
+    expectCall("ui.publish", args: [["action": "downloads"]], count: 1)
+    expectCall("ui.publish", args: [["action": "reveal", "id": "v1", "quality": 240]], count: 0)
+}
+
+test "a save through the save panel shows no notice" {
+    scenario("saved")
+    handle("menuPicked", args: [["action": "save", "message": "p1", "quality": nil]])
+    advance(25)
+    expectCall("media.save", args: ["", "p1", nil], count: 1)
+    expectCall("ui.toast", count: 0)
+}
+
+test "empty media fills the viewport and the first photo remains selectable" {
+    set(data: ["ready": true, "loading": false, "embedded": false, "rows": []])
+    expect(element("empty").frame.width == element("root").frame.width)
+    expect(element("empty").frame.height == element("root").frame.height)
+    set(data: ["ready": true, "loading": false, "embedded": false, "tile": 92, "selected": [:], "rows": [
+        ["id": "row", "gap": 0, "items": [["id": "p1", "thumbnail": true]]]
+    ]])
+    tap("p1")
+    expectCall("ui.publish", args: [["action": "select", "id": "p1"]], count: 1)
+    expectCall("ui.publish", args: [["action": "open", "id": "p1"]], count: 0)
+}
+
+test "placeholder and sensitive labels follow the media and account flags" {
+    expect(needsPlaceholder(["image": true]))
+    expect(needsPlaceholder(["missingPreview": true]))
+    expect(!needsPlaceholder(["image": true, "spoiler": true]))
+    expect(!needsPlaceholder(["missingPreview": true, "secret": true]))
+    expect(sensitiveLabel(["sensitive": true], false) == "18+")
+    expect(sensitiveLabel(["sensitive": true], true) == nil)
+    expect(sensitiveLabel(["sensitive": false], false) == nil)
+}
+
+test "month sections start at the newest photo and retain older breaks" {
+    set(data: ["ready": true, "tile": 92, "rows": [
+        ["id": "line.a", "gap": 0, "items": [["id": "a", "thumbnail": true, "timestamp": 1794744000]]],
+        ["id": "date.oct", "timestamp": 1792065600, "items": []],
+        ["id": "line.b", "gap": 0, "items": [["id": "b", "thumbnail": true, "timestamp": 1790942400]]]
+    ]])
+    expect(element("date.first").exists == profileMonths())
+    expect(element("date.oct").frame.y > element("line.a").frame.y)
+    expect(element("line.b").frame.y > element("date.oct").frame.y)
+    expect(first(monthRows(data.rows, true)).timestamp == 1794744000)
+    expect(slice(monthRows(data.rows, true), 1) == data.rows)
+    expect(count(monthRows(monthRows(data.rows, true), true)) == 4)
+    expect(monthRows(data.rows, false) == data.rows)
+    expect(monthRows([], true) == [])
+}
+
+test "month titles omit the year within three months of a year boundary" {
+    expect(monthTitle(1760529600, 1768478400) == monthTitle(1760529600, 1760529600))
+    expect(monthTitle(1757937600, 1768478400) != monthTitle(1757937600, 1757937600))
+    expect(monthTitle(1768478400, 1794744000) == monthTitle(1768478400, 1768478400))
+}
+
+test "the scroll date follows the first picture across partial rows and month breaks" {
+    set(data: ["ready": true, "tile": 92, "rows": [
+        ["id": "a", "items": [["id": "p1", "timestamp": 1795262400, "thumbnail": true]]],
+        ["id": "b", "items": [["id": "p2", "timestamp": 1794744000, "thumbnail": true]]],
+        ["id": "date.oct", "timestamp": 1793386800, "items": []],
+        ["id": "c", "items": [["id": "p3", "timestamp": 1792065600, "thumbnail": true]]]
+    ]])
+    expect(topPhoto(data.rows, sectionOffsets(data.rows, 93), 93, 1) == 1795262400)
+    expect(topPhoto(data.rows, sectionOffsets(data.rows, 93), 93, 126) == 1794744000)
+    expect(topPhoto(data.rows, sectionOffsets(data.rows, 93), 93, 219) == 1792065600)
+    handle("liveScroll", args: ["changed", 133, nil, 1])
+    expect(dateShown == profileMonths())
+    advance(800)
+    handle("liveScroll", args: ["changed", 248, nil, 2])
+    advance(999)
+    expect(dateShown == profileMonths())
+    expect(scrollStamp == (profileMonths() ? 1792065600 : nil))
+    advance(1)
+    expect(!dateShown)
+    handle("liveScroll", args: ["changed", 40, nil, 3])
+    handle("liveScroll", args: ["changed", 0, nil, 4])
+    expect(!dateShown)
+}
+
+test "profile photo gutters preserve square thumbnails and the tapped message" {
+    expect(photoGrid(431, 4, 108, true) == ["tile": 104, "art": 104, "left": 4, "gap": 2, "line": 106, "step": 106])
+    expect(photoGrid(431, 4, 108, false) == ["tile": 108, "art": 107, "left": 0, "gap": 0, "line": 109, "step": 108])
+    set(width: 431, data: ["ready": true, "tile": 108, "columns": 4, "rows": [
+        ["id": "row", "gap": 0, "items": [
+            ["id": "p1", "thumbnail": true, "timestamp": 1795262400],
+            ["id": "p2", "thumbnail": true, "timestamp": 1795262400]
+        ]]
+    ]])
+    tap("p2")
+    expectCall("ui.publish", args: [["action": "open", "id": "p2"]], count: 1)
+}

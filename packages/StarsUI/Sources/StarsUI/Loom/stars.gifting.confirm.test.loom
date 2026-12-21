@@ -1,0 +1,41 @@
+test "the confirm caption ink follows the accent lightness" {
+    set(accentInk: [0.2, 0.5, 0.9, 1])
+    expect(confirmInk() == "#ffffff")
+    set(accentInk: [0.95, 0.95, 0.9, 1])
+    expect(confirmInk() == "#000000")
+}
+
+test "caption fit widths pad measured captions and skip empty ones" {
+    expect(fitWidth("") == 0)
+    expect(fitWidth("Send") == captionSize("Send")[0] + 20)
+    expect(count(caption("", "text").spans) == 0)
+    expect(caption("Send", "text").spans[0].style == "appText")
+}
+
+test "confirmation buttons keep the native frames for every fit width" {
+    expect(str(buttonLayout(260, 68, 63)) == str(["okWidth": 105, "cancelWidth": 105, "okX": 135]))
+    expect(str(buttonLayout(299, 124, 85)) == str(["okWidth": 124, "cancelWidth": 124, "okX": 154]))
+    expect(str(buttonLayout(340, 242, 63)) == str(["okWidth": 242, "cancelWidth": 48, "okX": 78]))
+    expect(str(buttonLayout(310, 233, 61)) == str(["okWidth": 233, "cancelWidth": 27, "okX": 57]))
+    expect(str(buttonLayout(330, 264, 61)) == str(["okWidth": 264, "cancelWidth": 16, "okX": 46]))
+    expect(str(buttonLayout(366, 68, 188)) == str(["okWidth": 128, "cancelWidth": 188, "okX": 208]))
+    expect(str(buttonLayout(340, 420, 63)) == str(["okWidth": 420, "cancelWidth": -130, "okX": -100]))
+}
+
+test "button captions are measured in the document" {
+    set(width: 340, confirmTitle: "Transfer", cancelTitle: "Cancel")
+    expect(caption("Transfer", confirmInk()).height == 16)
+    expect(fitWidth("Cancel") == caption("Cancel", "text").width + 20)
+    expect(element("primary").frame.width == 145)
+}
+
+test "the alert measures the recipient header and follows the palette" {
+    set(heading: "Recipient", appearance: ["monochrome": true, "dark": true])
+    handle("appear")
+    expect(headed && bordered && background == "surface" && glassAppearance == "dark")
+    expect(confirmationWidth(100, 72) == 302)
+    expect(confirmationWidth(40, 40) == 260)
+    set(heading: "", appearance: ["monochrome": false, "dark": false])
+    handle("appear")
+    expect(!headed && !bordered && background == "background" && glassAppearance == "light" && dialogWidth == 340)
+}

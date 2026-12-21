@@ -1,19 +1,36 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import AlertsUI
 import LockdownDialogs
 import ChatHistoryModel
 import FeatureNavigation
 import InputDataUI
-import LocalAnimations
 import TelegramContext
 import TelegramUtils
+import LoomCore
+
+private extension TelegramEngine {
+    func clearScheduledMessages(peerId: PeerId, threadId: Int64?) -> Signal<Void, NoError> {
+        guard let threadId else {
+            return messages.clearHistoryInteractively(peerId: peerId, threadId: nil, type: .scheduledMessages)
+        }
+        return account.postbox.transaction { transaction in
+            var ids: [MessageId] = []
+            for namespace in Namespaces.Message.allScheduled {
+                transaction.withAllMessages(peerId: peerId, namespace: namespace) { message in
+                    if message.threadId == threadId { ids.append(message.id) }
+                    return true
+                }
+            }
+            return ids
+        } |> mapToSignal { self.messages.deleteMessagesInteractively(messageIds: $0, type: .forLocalPeer) }
+    }
+}
 
 extension ChatController {
-    func buildChatActionsMenu() -> ContextMenu? {
+    func buildChatActionsMenu() -> LoomMenuHost? {
         let context = self.context
         let chatLocation = self.chatLocation
 
@@ -22,340 +39,242 @@ extension ChatController {
         }
 
         let chatInteraction = self.chatInteraction
+        var facts: [String: Value] = [:]
+        var actions: [String: () -> Void] = [:]
+        var customRows: [String: [ContextMenuItem]] = [:]
+
         if let user = chatInteraction.presentation.mainPeer as? TelegramUser,
            let botInfo = user.botInfo,
            botInfo.flags.contains(.hasForum),
            user.restrictionText(context.contentSettings) == nil {
-            let menu = ContextMenu(betterInside: true)
-            menu.addItem(ContextMenuItem(L.context.menuSearch, handler: { [weak self] in
+            facts["botForum"] = .record(["managedByUser": .bool(botInfo.flags.contains(.forumManagedByUser))])
+            actions["search"] = { [weak self] in
                 self?.chatInteraction.update { current in
                     current.updatedSearchMode(.init(inSearch: true))
                 }
                 self?.genericView.applySearchResponder()
-            }, itemImage: MenuAnimation.menu_search.value))
-            if botInfo.flags.contains(.forumManagedByUser) {
-                menu.addItem(ContextMenuItem(L.forumTopic.titleCreate, handler: { [weak self] in
-                    self?.chatInteraction.updateChatLocationThread(Message.newTopicThreadId)
-                }, itemImage: MenuAnimation.menu_edit.value))
             }
-            return menu
+            actions["createTopic"] = { [weak self] in
+                self?.chatInteraction.updateChatLocationThread(Message.newTopicThreadId)
+            }
+        } else {
+            guard let peerView = self.currentPeerView, peerViewMainPeer(peerView)?.restrictionText(context.contentSettings) == nil else {
+                return nil
+            }
+            buildChatActionsFacts(&facts, actions: &actions, customRows: &customRows, peerView: peerView)
         }
 
-        guard let peerView = self.currentPeerView, peerViewMainPeer(peerView)?.restrictionText(context.contentSettings) == nil else {
-            return nil
-        }
-
-        let menu = ContextMenu(betterInside: true)
-        let mode = self.mode
-        var items: [ContextMenuItem] = []
-        let peerId = chatLocation.peerId
-
-        switch self.mode {
-        case .scheduled:
-            items.append(ContextMenuItem(L.chat.contextClearScheduled, handler: {
-                verifyAlert_button(for: context.window, header: L.chat.contextClearScheduledConfirmHeader, information: L.chat.contextClearScheduledConfirmInfo, ok: L.chat.contextClearScheduledConfirmOK, successHandler: { _ in
-                    confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.chat.contextClearScheduledConfirmHeader, information: L.chat.contextClearScheduledConfirmInfo, action: L.chat.contextClearScheduledConfirmOK) { confirmed in
-                        guard confirmed else { return }
-                        if let threadId = chatLocation.threadId {
-                            let signal = context.account.postbox.transaction { transaction -> [MessageId] in
-                                var messageIds: [MessageId] = []
-                                for namespace in Namespaces.Message.allScheduled {
-                                    transaction.withAllMessages(peerId: peerId, namespace: namespace) { message in
-                                        if message.threadId == threadId {
-                                            messageIds.append(message.id)
-                                        }
-                                        return true
-                                    }
-                                }
-                                return messageIds
-                            } |> mapToSignal { messageIds in
-                                return context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: .forLocalPeer)
-                            }
-                            _ = signal.start()
-                        } else {
-                            _ = context.engine.messages.clearHistoryInteractively(peerId: peerId, threadId: nil, type: .scheduledMessages).start()
-                        }
-                    }
-                })
-            }, itemImage: MenuAnimation.menu_schedule_message.value))
-        case .history:
-
-            if let peer = peerViewMainPeer(peerView), TelegramUtilsHooks.shared.peerIsForum(peer) && peer.displayForumAsTabs(splitState: context.layout) && chatSidebarKind(chatInteraction.presentation) != .forum {
-                items.append(ContextMenuItem(L.forumTopic.contextNew, handler: {
-                    ChatUIHooks.shared.createForumTopic(peer.id, context)
-                }, itemImage: MenuAnimation.menu_plus.value))
-
-                items.append(ContextSeparatorItem())
-            }
-
-            switch chatLocation {
-            case let .peer(peerId):
-
-                items.append(ContextMenuItem(L.chat.contextEdit1, handler: { [weak self] in
-                    self?.changeState()
-                }, itemImage: MenuAnimation.menu_edit.value))
-
-                if peerId != repliesPeerId {
-                    items.append(ContextMenuItem(L.chat.contextInfo, handler: { [weak self] in
-                        self?.chatInteraction.openInfo(peerId, false, nil, nil)
-                    }, itemImage: MenuAnimation.menu_show_info.value))
-                }
-
-
-                if let notificationSettings = peerView.notificationSettings as? TelegramPeerNotificationSettings, !self.isAdChat {
-                    if chatInteraction.peerId != context.peerId && chatSidebarKind(chatInteraction.presentation) == nil {
-                        let isMuted = notificationSettings.isRemovedFromTotalUnreadCount(default: chatInteraction.presentation.mutedByDefault)
-                        items.append(ContextMenuItem(!isMuted ? L.chat.contextEnableNotifications : L.chat.contextDisableNotifications, handler: { [weak self] in
-                            self?.chatInteraction.toggleNotifications(isMuted)
-                        }, itemImage: isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value))
-                    }
-                }
-
-                if let peer = peerView.peers[peerView.peerId], let mainPeer = peerViewMainPeer(peerView), !mainPeer.isMonoForum {
-
-                    var activeCall = (peerView.cachedData as? CachedGroupData)?.activeCall
-                    activeCall = activeCall ?? (peerView.cachedData as? CachedChannelData)?.activeCall
-
-                    let canDeleteForAll: Bool? = (peerView.cachedData as? CachedChannelData)?.flags.contains(.canDeleteHistory)
-
-                    if peer.groupAccess.canMakeVoiceChat {
-                        var isLiveStream: Bool = false
-                        if let peer = peer as? TelegramChannel {
-                            isLiveStream = peer.isChannel || peer.flags.contains(.isGigagroup)
-                        }
-                        items.append(ContextMenuItem(isLiveStream ? L.peerInfo.actionLiveStream : L.peerInfo.actionVoiceChat, handler: { [weak self] in
-                            self?.makeVoiceChat(activeCall, callJoinPeerId: nil)
-                        }, itemImage: MenuAnimation.menu_video_chat.value))
-                    }
-                    if peer.isUser, peer.id != context.peerId {
-                        if !peer.isBot, !isServicePeer(peer) {
-                            items.append(ContextMenuItem(L.peerInfo.actionVideoCall, handler: { [weak self] in
-                                self?.chatInteraction.call(isVideo: true)
-                            }, itemImage: MenuAnimation.menu_video_call.value))
-                        }
-
-                        if !isServicePeer(peer) {
-                            items.append(ContextMenuItem(L.chat.contextCreateGroup, handler: { [weak self] in
-                                self?.createGroup()
-                            }, itemImage: MenuAnimation.menu_create_group.value))
-                        }
-                        if !isServicePeer(peer), chatInteraction.presentation.sendPaidMessageStars == nil {
-                            items.append(ContextMenuItem(L.peerInfo.chatBackground, handler: { [weak self] in
-                                self?.showChatThemeSelector()
-                            }, itemImage: MenuAnimation.menu_change_colors.value))
-                        }
-                    }
-                    let deleteChat = { [weak self] in
-                        guard let `self` = self else { return }
-                        let signal = ChatUIHooks.shared.removeChatInteractively(context, self.chatInteraction.peerId, self.chatInteraction.peer?.id) |> filter { $0 } |> mapToSignal { _ -> Signal<ChatLocation?, NoError> in
-                            return context.globalPeerHandler.get() |> take(1)
-                        } |> deliverOnMainQueue
-
-                        self.deleteChatDisposable.set(signal.start(next: { [weak self] location in
-                            if location == self?.chatInteraction.chatLocation {
-                                self?.context.bindings.rootNavigation().close()
-                            }
-                        }))
-                    }
-
-                    let animation: LocalAnimatedSticker
-                    let text: String
-                    if peer.isGroup {
-                        text = L.chatList.contextDeleteAndExit
-                        animation = .menu_delete
-                    } else if peer.isChannel {
-                        text = L.chatList.contextLeaveChannel
-                        animation = .menu_leave
-                    } else if peer.isSupergroup {
-                        text = L.chatList.contextLeaveGroup
-                        animation = .menu_leave
-                    } else {
-                        text = L.chatList.contextDeleteChat
-                        animation = .menu_delete
-                    }
-
-                    if self.chatInteraction.hiddenChatsFloor == nil, ChatNavigationHooks.shared.canExportChat(peer, peerView.cachedData) {
-                        items.append(ContextMenuItem(ChatNavigationHooks.shared.chatExportMenuTitle(), handler: {
-                            ChatNavigationHooks.shared.showChatExport(context, mainPeer)
-                        }, itemImage: MenuAnimation.menu_file.value))
-                    }
-
-                    if !items.isEmpty {
-                        items.append(ContextSeparatorItem())
-                    }
-
-                    if peer.canManageDestructTimer && context.peerId != peer.id, !isServicePeer(peer) && !peer.isSecretChat, chatInteraction.presentation.sendPaidMessageStars == nil {
-
-                        let best: (Int32) -> MenuAnimation = { value in
-                            if value == Int32.secondsInDay {
-                                return MenuAnimation.menu_autodelete_1d
-                            }
-                            if value == Int32.secondsInWeek {
-                                return MenuAnimation.menu_autodelete_1w
-                            }
-                            if value == Int32.secondsInMonth {
-                                return MenuAnimation.menu_autodelete_1m
-                            }
-                            if value == 0 {
-                                return MenuAnimation.menu_autodelete_never
-                            }
-                            return MenuAnimation.menu_autodelete_customize
-                        }
-
-                        var selected: Int32 = 0
-                        var values: [Int32] = [0, .secondsInDay, .secondsInWeek, .secondsInMonth]
-
-                        if let timeout = chatInteraction.presentation.messageSecretTimeout?.timeout {
-                            if !values.contains(timeout.effectiveValue) {
-                                values.append(timeout.effectiveValue)
-                            }
-                            selected = timeout.effectiveValue
-                        }
-                        let item = ContextMenuItem(L.chat.contextAutoDelete, handler: {
-                            clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
-                        }, itemImage: selected == 0 ? MenuAnimation.menu_secret_chat.value : best(selected).value)
-
-                        let submenu = ContextMenu()
-
-                        let updateTimer: (Int32) -> Void = { value in
-                            _ = showModalProgress(signal: context.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: peerId, timeout: value == 0 ? nil : value), for: context.window).start()
-                        }
-
-                        for value in values {
-                            if value == 0 {
-                                submenu.addItem(ContextMenuItem(L.autoremoveMessages.never, handler: {
-                                    updateTimer(value)
-                                }, state: selected == value ? .on : nil, itemImage: best(value).value))
-                            } else {
-                                submenu.addItem(ContextMenuItem(autoremoveLocalized(Int(value)), handler: {
-                                    updateTimer(value)
-                                }, state: selected == value ? .on : nil, itemImage: best(value).value))
-                            }
-                        }
-
-                        item.submenu = submenu
-                        items.append(item)
-                    }
-                    if peer.canClearHistory || (peer.canManageDestructTimer && context.peerId != peer.id) {
-                        items.append(ContextMenuItem(L.chat.contextClearHistory, handler: {
-                            clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
-                        }, itemImage: MenuAnimation.menu_clear_history.value))
-                    }
-
-
-                    items.append(ContextMenuItem(text, handler: deleteChat, itemMode: .destruct, itemImage: animation.value))
-
-                }
-            case .thread:
-                break
-            }
-        case .pinned:
-            items.append(ContextMenuItem(L.chat.contextEdit1, handler: { [weak self] in
-                self?.changeState()
-            }, itemImage: MenuAnimation.menu_edit.value))
-        case .thread:
-            items.append(ContextMenuItem(L.chat.contextEdit1, handler: { [weak self] in
-                self?.changeState()
-            }, itemImage: MenuAnimation.menu_edit.value))
-            let threadId = self.chatLocation.threadId
-            if let threadId = threadId, let threadData = chatInteraction.presentation.threadInfo, let peer = chatInteraction.peer {
-                if threadData.isOwnedByMe || peer.isAdmin {
-                    if !mode.isSavedMessagesThread {
-                        items.append(ContextMenuItem(!threadData.isClosed ? L.chatList.contextPause : L.chatList.contextStart, handler: {
-                            _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !threadData.isClosed).start()
-                        }, itemImage: !threadData.isClosed ? MenuAnimation.menu_pause.value : MenuAnimation.menu_play.value))
-
-                        items.append(ContextSeparatorItem())
-                    }
-                    if threadId != 1 {
-                        items.append(ContextMenuItem(L.chatList.contextDelete, handler: {
-                            _ = ChatUIHooks.shared.removeThreadInteractively(context, peerId, threadId, nil).start()
-                        }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
-                    }
-                }
-            }
-        case let .customChatContents(contents):
-            let custom = contents.headerMenuItems
-            items.append(contentsOf: custom)
-            if case .aiAssistant = contents.kind {
-            } else {
-                if !custom.isEmpty {
-                    items.append(ContextSeparatorItem())
-                }
-                items.append(ContextMenuItem(L.chat.contextEdit1, handler: { [weak self] in
-                    self?.changeState()
-                }, itemImage: MenuAnimation.menu_edit.value))
-            }
-        case let .customLink(contents):
-            items.append(ContextMenuItem(L.chat.contextBusinessLinkEditName, handler: {
-                contents.editName?()
-            }, itemImage: MenuAnimation.menu_edit.value))
-        case .preview:
-            break
-        }
-
-        let sidebarItems = forumSidebarMenuItems()
-        if !sidebarItems.isEmpty {
-            items = sidebarItems + (items.isEmpty ? [] : [ContextSeparatorItem()]) + items
-        }
-
-        if let translation = chatTranslationMenuItem(chatInteraction: chatInteraction) {
-            if !items.isEmpty {
-                items.insert(ContextSeparatorItem(), at: 0)
-            }
-            items.insert(translation, at: 0)
-        }
-
+        let items = LoomMenuHost.items("chat.actions.menu", bundle: .module, data: .record(LoomRecord(facts)), custom: { fields in
+            customRows[fields["custom"]?.text ?? ""] ?? []
+        }, pick: { id in
+            actions[id.asList.map { $0.map { $0.text }.joined(separator: ":") } ?? id.text]?()
+        })
         guard !items.isEmpty else {
             return nil
         }
+        return LoomMenuHost.menu(items, betterInside: true)
+    }
 
-        for item in items {
-            menu.addItem(item)
+    private func buildChatActionsFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: [ContextMenuItem]], peerView: PeerView) {
+        let context = self.context
+        let chatLocation = self.chatLocation
+        let chatInteraction = self.chatInteraction
+        let mode = self.mode
+        let peerId = chatLocation.peerId
+
+        actions["edit"] = { [weak self] in
+            self?.toggleSelection()
+        }
+
+        switch mode {
+        case .scheduled:
+            facts["mode"] = .string("scheduled")
+            actions["clearScheduled"] = {
+                LoomAppUI.ask(L.chat.contextClearScheduledConfirmInfo, title: L.chat.contextClearScheduledConfirmHeader, ok: L.chat.contextClearScheduledConfirmOK, for: context.window) { answer in
+                    guard answer.ok else { return }
+                    confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.chat.contextClearScheduledConfirmHeader, information: L.chat.contextClearScheduledConfirmInfo, action: L.chat.contextClearScheduledConfirmOK) { confirmed in
+                        guard confirmed else { return }
+                        _ = context.engine.clearScheduledMessages(peerId: peerId, threadId: chatLocation.threadId).start()
+                    }
+                }
+            }
+        case .history:
+            facts["mode"] = .string("history")
+            if let peer = peerViewMainPeer(peerView), peerIsChannelForum(peer) && peer.displayForumAsTabs(splitState: context.layout) && chatSidebarKind(chatInteraction.presentation) != .forum {
+                facts["forumTab"] = .bool(true)
+                actions["newTopic"] = {
+                    ChatUIHooks.shared.createForumTopic(peer.id, context)
+                }
+            }
+            if case let .peer(peerId) = chatLocation {
+                facts["locationPeer"] = .bool(true)
+                facts["repliesChat"] = .bool(peerId == repliesPeerId)
+                actions["info"] = { [weak self] in
+                    self?.chatInteraction.openInfo(peerId, false, nil, nil)
+                }
+                if let notificationSettings = peerView.notificationSettings as? TelegramPeerNotificationSettings, !self.isAdChat,
+                   chatInteraction.peerId != context.peerId, chatSidebarKind(chatInteraction.presentation) == nil {
+                    let isMuted = notificationSettings.isRemovedFromTotalUnreadCount(default: chatInteraction.presentation.mutedByDefault)
+                    facts["muted"] = .bool(isMuted)
+                    actions["notifications"] = { [weak self] in
+                        self?.chatInteraction.toggleNotifications(isMuted)
+                    }
+                }
+                if let peer = peerView.peers[peerView.peerId], let mainPeer = peerViewMainPeer(peerView), !mainPeer.isMonoForum {
+                    buildChatActionsPeerFacts(&facts, actions: &actions, peerView: peerView, peer: peer, mainPeer: mainPeer)
+                }
+            }
+        case .pinned:
+            facts["mode"] = .string("pinned")
+        case .thread:
+            facts["mode"] = .string("thread")
+            if let threadId = chatLocation.threadId, let threadData = chatInteraction.presentation.threadInfo, let peer = chatInteraction.peer {
+                facts["thread"] = .record([
+                    "manages": .bool(threadData.isOwnedByMe || peer.isAdmin),
+                    "savedThread": .bool(mode.isSavedMessagesThread),
+                    "closed": .bool(threadData.isClosed),
+                    "general": .bool(threadId == 1),
+                ])
+                actions["toggleTopic"] = {
+                    _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !threadData.isClosed).start()
+                }
+                actions["deleteTopic"] = {
+                    _ = ChatUIHooks.shared.removeChatInteractively(context, peerId, threadId, nil).start()
+                }
+            }
+        case let .customChatContents(contents):
+            let header = contents.headerMenuItems
+            facts["mode"] = .string("custom")
+            facts["headerItems"] = .bool(!header.isEmpty)
+            if case .aiAssistant = contents.kind {
+                facts["assistant"] = .bool(true)
+            }
+            customRows["header"] = header
+        case let .customLink(contents):
+            facts["mode"] = .string("customLink")
+            actions["editLinkName"] = {
+                contents.editName?()
+            }
+        case .preview:
+            facts["mode"] = .string("preview")
+        }
+
+        let sidebarItems = forumSidebarMenuItems()
+        facts["sidebar"] = .bool(!sidebarItems.isEmpty)
+        customRows["sidebar"] = sidebarItems
+        if let translation = chatTranslationMenuItem(chatInteraction: chatInteraction) {
+            facts["translation"] = .bool(true)
+            customRows["translation"] = [translation]
         }
         if mode == .history, let plugins = ChatPluginHooks.chatMenu?(context, peerId), !plugins.isEmpty {
-            if !items.isEmpty { menu.addItem(ContextSeparatorItem()) }
-            for item in plugins { menu.addItem(item) }
+            facts["plugins"] = .bool(true)
+            customRows["plugins"] = plugins
         }
-        return menu
+    }
+
+    private func buildChatActionsPeerFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: PeerView, peer: Peer, mainPeer: Peer) {
+        let context = self.context
+        let chatInteraction = self.chatInteraction
+        let peerId = chatLocation.peerId
+        var activeCall = (peerView.cachedData as? CachedGroupData)?.activeCall
+        activeCall = activeCall ?? (peerView.cachedData as? CachedChannelData)?.activeCall
+        let canDeleteForAll: Bool? = (peerView.cachedData as? CachedChannelData)?.flags.contains(.canDeleteHistory)
+        var isLiveStream = false
+        if let peer = peer as? TelegramChannel {
+            isLiveStream = peer.isChannel || peer.flags.contains(.isGigagroup)
+        }
+        let kind: String = peer.isGroup ? "group" : peer.isChannel ? "channel" : peer.isSupergroup ? "supergroup" : "chat"
+        let canExport = self.chatInteraction.hiddenChatsFloor == nil && ChatNavigationHooks.shared.canExportChat(peer, peerView.cachedData)
+        let paidMessages = chatInteraction.presentation.sendPaidMessageStars != nil
+        let canManageTimer = peer.canManageDestructTimer && context.peerId != peer.id
+        var record: [String: Value] = [
+            "voiceChat": .bool(peer.groupAccess.canMakeVoiceChat),
+            "liveStream": .bool(isLiveStream),
+            "user": .bool(peer.isUser),
+            "me": .bool(peer.id == context.peerId),
+            "bot": .bool(peer.isBot),
+            "servicePeer": .bool(isServicePeer(peer)),
+            "paidMessages": .bool(paidMessages),
+            "exportTitle": canExport ? Value.string(ChatNavigationHooks.shared.chatExportMenuTitle()) : Value.null,
+            "clearHistory": .bool(peer.canClearHistory || canManageTimer),
+            "kind": .string(kind),
+        ]
+        if canManageTimer, !isServicePeer(peer), !peer.isSecretChat, !paidMessages {
+            var selected: Int32 = 0
+            var values: [Int32] = [0, .secondsInDay, .secondsInWeek, .secondsInMonth]
+            if let timeout = chatInteraction.presentation.messageSecretTimeout?.timeout {
+                if !values.contains(timeout.effectiveValue) {
+                    values.append(timeout.effectiveValue)
+                }
+                selected = timeout.effectiveValue
+            }
+            record["timer"] = .record([
+                "selected": .int(Int(selected)),
+                "values": .list(values.map { .record(["value": .int(Int($0)), "label": .string($0 == 0 ? "" : autoremoveLocalized(Int($0)))]) }),
+            ])
+            for value in values {
+                actions["timer:\(value)"] = {
+                    _ = pendingToast(context.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: peerId, timeout: value == 0 ? nil : value), for: context.window).start()
+                }
+            }
+        }
+        facts["peer"] = .record(LoomRecord(record))
+        actions["voiceChat"] = { [weak self] in
+            self?.makeVoiceChat(activeCall, callJoinPeerId: nil)
+        }
+        actions["videoCall"] = { [weak self] in
+            self?.chatInteraction.call(isVideo: true)
+        }
+        actions["createGroup"] = { [weak self] in
+            self?.createGroup()
+        }
+        actions["background"] = { [weak self] in
+            self?.showChatThemeSelector()
+        }
+        actions["export"] = {
+            ChatNavigationHooks.shared.showChatExport(context, mainPeer)
+        }
+        actions["autoDelete"] = {
+            clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
+        }
+        actions["clearHistory"] = {
+            clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
+        }
+        actions["leave"] = { [weak self] in
+            self?.removeChatInteractively()
+        }
     }
 
     func openPhotoFromHeader() {
         let bubbles = genericView.bubblesView
         if bubbles.hasStories {
-            chatInteraction.openStories({ [weak self] peerId, _, _ in
-                if self?.chatInteraction.peerId == peerId {
-                    return self?.genericView.bubblesView.storyTransitionControl
-                } else {
-                    return nil
-                }
-            }, { [weak self] signal in
-                guard let self = self else { return }
+            guard uiState.with({ $0.storyState }) != nil else { return }
+            let peerId = chatInteraction.peerId
+            ChatUIHooks.shared.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
+                return self?.chatInteraction.peerId == peerId ? self?.genericView.bubblesView.storyTransitionSlot : nil
+            }, setProgress: { [weak self] signal in
+                guard let self else { return }
                 SetOpenStoryDisposable(self.genericView.bubblesView.pushStoryLoading(signal: signal))
-            })
-        } else {
-            if chatInteraction.mode == .history, chatInteraction.peerId != chatInteraction.interactionContext.peerId {
-                if let peer = chatInteraction.presentation.mainPeer, let large = peer.largeProfileImage {
-                    showPhotosGallery(context: chatInteraction.interactionContext, peerId: peer.id, firstStableId: AnyHashable(large.resource.id.stringRepresentation), bubbles, nil)
-                    return
-                }
-            }
+            }), true, analyticsContext: chatInteraction.captureAnalyticsContext(sourcePeerId: peerId))
+        } else if chatInteraction.mode == .history, chatInteraction.peerId != chatInteraction.interactionContext.peerId,
+                  let peer = chatInteraction.presentation.mainPeer, let large = peer.largeProfileImage, let page {
+            ChatNavigationHooks.shared.showPhotosGallery(chatInteraction.interactionContext, peer.id, large.resource.id.stringRepresentation, page)
         }
     }
 
     func updateBubblesBackButton() {
         guard isLoaded() else { return }
-        guard let nav = navigationController else {
-            genericView.bubblesView.hasBackButton = false
-            genericView.bubblesView.isCloseButton = false
-            return
-        }
-        let prev = nav.previousController
-        let previousIsEmpty = prev.map(FeatureNavigationHooks.shared.isEmptyChatController) ?? false
-        let stackHas = nav.stackCount > 1 && !previousIsEmpty
-        let isClose = mode == .preview && nav.stackCount <= 1
-        genericView.bubblesView.hasBackButton = stackHas || isClose
-        genericView.bubblesView.isCloseButton = isClose
+        let header = genericView.bubblesView, nav = navigationController, stacked = usesChatStackBack
+        let empty = nav?.previousController.map(FeatureNavigationHooks.shared.isEmptyChatController) ?? false
+        let action = ChatModePolicy.output([
+            "kind": .string("headerBack"), "stackBack": .bool(stacked), "depth": .int(nav?.stack.count ?? 0),
+            "single": .bool(context.layout == .single), "empty": .bool(empty), "preview": .bool(mode == .preview)
+        ])?.asString
+        let close = action == "close", back = close || action == "back"
+        guard header.hasBackButton != back || header.isCloseButton != close else { return }
+        header.hasBackButton = back
+        header.isCloseButton = close
+        if stacked { header.updateHeaderLayout?(.immediate) }
     }
 
     func openPeerInfoFromHeader() {
@@ -369,24 +288,17 @@ extension ChatController {
         }
         let origin = chatInteraction.captureAnalyticsContext()
         if chatInteraction.mode == .history {
-            if chatInteraction.presentation.reportMode != nil {
-
-            } else if chatInteraction.peerId == repliesPeerId {
-
-            } else if chatInteraction.peerId == chatInteraction.interactionContext.peerId {
-                if let controller = ChatUIHooks.shared.makePeerMediaControllerObserved(chatInteraction.interactionContext, chatInteraction.peerId, isBot: false, analyticsContext: origin) {
-                    chatInteraction.interactionContext.bindings.rootNavigation().push(controller)
-                }
+            guard chatInteraction.presentation.reportMode == nil, chatInteraction.peerId != repliesPeerId else { return }
+            if chatInteraction.peerId == chatInteraction.interactionContext.peerId {
+                if openSavedDirectory() { return }
+                let context = chatInteraction.interactionContext
+                ChatUIHooks.shared.pushPeerMedia(nil, context, chatInteraction.peerId, nil, origin)
             } else {
                 switch chatInteraction.chatLocation {
                 case let .peer(peerId):
                     chatInteraction.openInfoObserved(peerId, false, nil, nil, analyticsContext: origin)
                 case let .thread(data):
-                    if data.isMonoforumPost {
-                        chatInteraction.openInfoObserved(PeerId(data.threadId), false, nil, nil, analyticsContext: origin)
-                    } else {
-                        chatInteraction.openInfoObserved(data.peerId, false, nil, nil, analyticsContext: origin)
-                    }
+                    chatInteraction.openInfoObserved(data.isMonoforumPost ? PeerId(data.threadId) : data.peerId, false, nil, nil, analyticsContext: origin)
                 }
             }
         } else if chatInteraction.mode == .preview {
@@ -400,7 +312,7 @@ extension ChatController {
                 }
             }
             navigationController?.modal?.close()
-            ChatUIHooks.shared.pushPeerInfoObserved(context.bindings.rootNavigation(), context, peerId, threadInfo, nil, nil, nil, analyticsContext: origin)
+            ChatUIHooks.shared.pushPeerInfoObserved(nil, context, peerId, threadInfo, nil, nil, nil, analyticsContext: origin)
         } else if chatInteraction.presentation.isTopicMode {
             chatInteraction.openInfoObserved(chatInteraction.peerId, false, nil, nil, analyticsContext: origin)
         } else if chatInteraction.mode.isSavedMessagesThread, let threadId = chatInteraction.chatLocation.threadId {
@@ -408,24 +320,45 @@ extension ChatController {
         }
     }
 
+    func removeChatInteractively() {
+        let context = self.context
+        let signal = ChatUIHooks.shared.removeChatInteractively(context, chatInteraction.peerId, nil, chatInteraction.peer?.id) |> filter { $0 } |> mapToSignal { _ -> Signal<ChatLocation?, NoError> in
+            return context.globalPeerHandler.get() |> take(1)
+        } |> deliverOnMainQueue
+
+        deleteChatDisposable.set(signal.start(next: { [weak self] location in
+            if location == self?.chatInteraction.chatLocation {
+                self?.context.bindings.rootNavigation().close()
+            }
+        }))
+    }
+
     func createGroup() {
         ChatUIHooks.shared.createGroupDirectly(context, [self.chatLocation.peerId])
+    }
+
+    func groupCallJoiner(_ activeCall: CachedChannelData.ActiveCall, peerId: PeerId, info: GroupCallInfo?, joinHash: String?) -> (PeerId, Date?, Bool) -> Void {
+        let context = self.context
+        return { joinAs, _, _ in
+            _ = ChatUIHooks.shared.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, info, joinHash, nil).start(next: { result in
+                switch result {
+                case let .samePeer(callContext), let .success(callContext):
+                    ChatNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
+                    if case .samePeer = result, let joinHash {
+                        callContext.call.joinAsSpeakerIfNeeded(joinHash)
+                    }
+                default:
+                    LoomAppUI.info(L.error.anError, for: context.window)
+                }
+            })
+        }
     }
 
     func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?) {
         let context = self.context
         let peerId = self.chatLocation.peerId
         if let activeCall = current {
-            let join:(PeerId, Date?, Bool)->Void = { joinAs, _, _ in
-                _ = ChatUIHooks.shared.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, nil, nil, nil).start(next: { result in
-                    switch result {
-                    case let .samePeer(callContext), let .success(callContext):
-                        ChatNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
-                    default:
-                        alert(for: context.window, info: L.error.anError)
-                    }
-                })
-            }
+            let join = groupCallJoiner(activeCall, peerId: peerId, info: nil, joinHash: nil)
             
             if let callJoinPeerId = callJoinPeerId {
                 join(callJoinPeerId, nil, false)
@@ -433,7 +366,7 @@ extension ChatController {
                 ChatNavigationHooks.shared.selectGroupCallJoiner(context, peerId, join)
             }
         } else {
-            ChatUIHooks.shared.createVoiceChatCanBeScheduled(context, peerId, true)
+            ChatUIHooks.shared.createVoiceChat(context, peerId, true)
         }
     }
 

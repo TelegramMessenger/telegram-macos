@@ -94,12 +94,10 @@ final class ChatAIRewriteLight {
     private let rimPasses = [CAGradientLayer(), CAGradientLayer()]
     private let passes = [CAGradientLayer(), CAGradientLayer()]
     private let flecks = CAShapeLayer()
-    private let dark: Bool
     private var size: CGSize = .zero
     private var radius: CGFloat = 0
 
     init(dark: Bool) {
-        self.dark = dark
         interior.mask = clip
         interior.backgroundColor = color(0.11, 0.25, 0.89, dark ? 0.08 : 0.04).cgColor
         layer.addSublayer(aura)

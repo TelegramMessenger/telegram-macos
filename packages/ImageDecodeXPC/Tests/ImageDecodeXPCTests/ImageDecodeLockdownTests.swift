@@ -5,57 +5,11 @@ import IOSurface
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer
 
-private final class DelayedLockdownReply: NSObject, NSXPCListenerDelegate, ImageDecodeServiceXPC {
-    let received: () -> Void
-    let result: (IOSurface?, Data?, NSDictionary)
-    private let lock = NSLock()
-    private var pending: (() -> Void)?
-    private var connection: NSXPCConnection?
-
-    init(result: (IOSurface?, Data?, NSDictionary), received: @escaping () -> Void) {
-        self.result = result
-        self.received = received
-    }
-
-    func ping(reply: @escaping (Bool) -> Void) { reply(true) }
-    func memory(reply: @escaping (UInt64) -> Void) { reply(0) }
-    func loadedFrameworks(reply: @escaping ([String], [String]) -> Void) { reply([], []) }
-    func attachBoard(_ board: IOSurface) {}
-
-    func decode(_ data: Data, options: NSDictionary, slot: Int32, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void) {
-        lock.lock()
-        pending = { reply(self.result.0, self.result.1, self.result.2) }
-        lock.unlock()
-        received()
-    }
-
-    func releaseReply() {
-        lock.lock()
-        let pending = self.pending
-        self.pending = nil
-        lock.unlock()
-        pending?()
-    }
-
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        self.connection = connection
-        connection.exportedInterface = ImageDecodeLimits.interface()
-        connection.exportedObject = ImageDecodeServiceTransport(self)
-        connection.resume()
-        return true
-    }
-
-    func close() { connection?.invalidate() }
-}
-
 final class ImageDecodeLockdownTests: XCTestCase {
     private func isolated(_ method: String, body: () throws -> Void) throws {
         guard #available(macOS 14.2, *) else { throw XCTSkip("ImageIO allowlists require macOS 14.2") }
         let key = "IMAGE_DECODE_LOCKDOWN_TEST_CHILD"
-        if ProcessInfo.processInfo.environment[key] == method {
-            try body()
-            return
-        }
+        if ProcessInfo.processInfo.environment[key] == method { try body(); return }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.arguments[0])
         process.arguments = ["-XCTest", "ImageDecodeXPCTests.ImageDecodeLockdownTests/\(method)", Bundle(for: Self.self).bundleURL.path]
@@ -72,18 +26,12 @@ final class ImageDecodeLockdownTests: XCTestCase {
     }
 
     private func encoded(_ type: String) throws -> Data {
-        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-        memset(bitmap.bitmapData, 255, bitmap.bytesPerRow * bitmap.pixelsHigh)
-        let data = NSMutableData()
-        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, type as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, try XCTUnwrap(bitmap.cgImage), nil)
-        XCTAssertTrue(CGImageDestinationFinalize(destination))
-        return data as Data
+        try makeEncodedImage(type, width: 4, height: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue, red: 1, green: 1, blue: 1)
     }
 
     func testAppImagePolicyIsForwardedAtStartupAndWhenEnablingLockdown() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        for path in ["Telegram-Mac/app/main.swift", "packages/SettingsUI/Sources/SettingsUI/LockdownLoomLibrary.swift"] {
+        for path in ["Telegram-Mac/app/main.swift", "Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift"] {
             let source = try String(contentsOf: root.appendingPathComponent(path))
             XCTAssertTrue(source.contains("if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }"), path)
         }
@@ -97,15 +45,11 @@ final class ImageDecodeLockdownTests: XCTestCase {
         try isolated(#function.replacingOccurrences(of: "()", with: "")) {
             let bmp = try encoded("com.microsoft.bmp")
             let supported = try ["public.jpeg", "public.png", "com.compuserve.gif", "public.tiff"].map { try encoded($0) }
-            let service = ImageDecodeService()
-            service.requiresSandbox = false
-            let listener = NSXPCListener.anonymous()
-            listener.delegate = service
-            listener.resume()
+            let service = ImageDecodeService(); service.requiresSandbox = false
+            let listener = NSXPCListener.anonymous(); listener.delegate = service; listener.resume()
             defer { service.invalidateAll(); listener.invalidate() }
             let connection = NSXPCConnection(listenerEndpoint: listener.endpoint)
-            connection.remoteObjectInterface = ImageDecodeLimits.interface()
-            connection.resume()
+            connection.remoteObjectInterface = ImageDecodeLimits.interface(); connection.resume()
             defer { connection.invalidate() }
             let proxy = connection.remoteObjectProxyWithErrorHandler { XCTFail("Service connection failed: \($0)") } as! ImageDecodeServiceXPC
             func decode(_ data: Data, restricted: Bool, incremental: Bool = false, probe: Bool = false) -> NSDictionary? {
@@ -113,10 +57,7 @@ final class ImageDecodeLockdownTests: XCTestCase {
                 var result: NSDictionary?
                 let options = ImageDecodeOptions(maxPixelSize: 4, incremental: incremental, probeOnly: probe).dictionary.mutableCopy() as! NSMutableDictionary
                 options["restrictImageFormats"] = restricted
-                proxy.decode(data, options: options, slot: 0) { _, _, metadata in
-                    result = metadata
-                    completed.fulfill()
-                }
+                proxy.decode(data, options: options, slot: 0) { _, _, metadata in result = metadata; completed.fulfill() }
                 wait(for: [completed], timeout: 5)
                 return result
             }
@@ -135,24 +76,19 @@ final class ImageDecodeLockdownTests: XCTestCase {
 
     func testClientPolicyChangesCacheKeysAndSurvivesNewConnections() throws {
         try isolated(#function.replacingOccurrences(of: "()", with: "")) {
-            let bmp = try encoded("com.microsoft.bmp")
-            let png = try encoded("public.png")
+            let bmp = try encoded("com.microsoft.bmp"), png = try encoded("public.png")
             let options = ImageDecodeOptions(maxPixelSize: 4)
             XCTAssertNil(options.dictionary["restrictImageFormats"])
-            let service = ImageDecodeService()
-            service.requiresSandbox = false
-            let listener = NSXPCListener.anonymous()
-            listener.delegate = service
-            listener.resume()
+            let service = ImageDecodeService(); service.requiresSandbox = false
+            let listener = NSXPCListener.anonymous(); listener.delegate = service; listener.resume()
             defer { service.invalidateAll(); listener.invalidate() }
             let endpoint = listener.endpoint
             let client = ImageDecodeClient { NSXPCConnection(listenerEndpoint: endpoint) }
             let uncached = client.uncached()
             func decode(_ data: Data, using client: ImageDecodeClient) -> ImageDecodeResult? {
-                let completed = expectation(description: "Client image policy reply")
-                var result: ImageDecodeResult?
-                client.decode(data, options: options) { result = $0; completed.fulfill() }
-                wait(for: [completed], timeout: 5)
+                let done = expectation(description: "reply"); var result: ImageDecodeResult?
+                client.decode(data, options: options) { result = $0; done.fulfill() }
+                wait(for: [done], timeout: 5)
                 return result
             }
             XCTAssertNotNil(decode(bmp, using: client)?.image)
@@ -174,24 +110,20 @@ final class ImageDecodeLockdownTests: XCTestCase {
             let bmp = try encoded("com.microsoft.bmp")
             let options = ImageDecodeOptions(maxPixelSize: 4)
             let result = try XCTUnwrap(ImageDecodeEngine.decode(bmp, options: options))
-            let received = expectation(description: "Unrestricted request received")
-            let completed = expectation(description: "Unrestricted reply delivered")
-            let service = DelayedLockdownReply(result: result) { received.fulfill() }
-            let listener = NSXPCListener.anonymous()
-            listener.delegate = service
-            listener.resume()
-            defer { service.close(); listener.invalidate() }
-            let endpoint = listener.endpoint
-            let client = ImageDecodeClient { NSXPCConnection(listenerEndpoint: endpoint) }
-            client.decode(bmp, options: options) { result in
-                XCTAssertNotNil(result?.image)
-                completed.fulfill()
+            let received = expectation(description: "received"), completed = expectation(description: "delivered")
+            let service = FakeImageDecodeService()
+            service.onDecode = { [weak service] _, _, _, _, reply in
+                service?.hold { reply(result.0, result.1, result.2) }
+                received.fulfill()
             }
-            wait(for: [received], timeout: 5)
-            ImageDecodeImageIOPolicy.restrictFormats()
-            service.releaseReply()
-            wait(for: [completed], timeout: 5)
-            XCTAssertNil(client.decodeSynchronously(bmp, options: options))
+            withFakeClient(service, cachesResults: true, disableBoard: false) { client, service in
+                client.decode(bmp, options: options) { XCTAssertNotNil($0?.image); completed.fulfill() }
+                wait(for: [received], timeout: 5)
+                ImageDecodeImageIOPolicy.restrictFormats()
+                service.releaseHeld()
+                wait(for: [completed], timeout: 5)
+                XCTAssertNil(client.decodeSynchronously(bmp, options: options))
+            }
         }
     }
 }

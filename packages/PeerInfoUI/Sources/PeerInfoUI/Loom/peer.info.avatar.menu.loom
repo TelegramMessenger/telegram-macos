@@ -1,0 +1,21 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+func avatarMenuItems(data) = data.mode == "story"
+    ? [["title": l10n("PeerInfo.Context.OpenPhoto"), "id": "photo", "icon": "menu_shared_media"]]
+    : [["title": l10n("EditAvatar.PhotoOrVideo"), "id": "select", "icon": "menu_shared_media"]] + (data.mode == "upload"
+        ? [["title": l10n("EditAvatar.Customize"), "id": "customize", "icon": "menu_view_sticker_set"]]
+        : [])
+
+on menu(data) {
+    ui.menu("picked", avatarMenuItems(data))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

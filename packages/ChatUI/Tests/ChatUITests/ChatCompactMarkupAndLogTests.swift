@@ -1,0 +1,294 @@
+import AppKit
+import ChatHistoryModel
+import HostedRows
+import LoomCompiler
+import LoomCore
+import LoomUI
+import Postbox
+import TelegramTheme
+import TelegramUtils
+import LoomAppKit; import Colors
+import XCTest
+@testable import TelegramCore
+@testable import ChatUI
+
+final class ChatCompactMarkupSupportTests: XCTestCase {
+    private let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_857_803_525))
+
+    override func setUp() {
+        super.setUp()
+        UITestBootstrap.install()
+    }
+
+    func testStyledCustomEmojiMarkupAndSuggestedPostCommandExclusion() throws {
+        func makeEntry(_ button: ReplyMarkupButton) -> (Message, ChatHistoryEntry) {
+            let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: botId, namespace: Namespaces.Message.Cloud, id: 3_877_785), timestamp: 1_700_000_000,
+                                          text: "Try it", attributes: [ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.inline], placeholder: nil)])
+            return (msg, .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()))
+        }
+        let styled = ReplyMarkupButton(title: "Tonplay", titleWhenForwarded: nil, action: .url("https://telegram.me/tonplay/dapp"), style: .init(color: .primary, iconFileId: 5_368_324_170_671_202_286))
+        let (msg, entry) = makeEntry(styled)
+        XCTAssertTrue(ChatCompactChrome.markupSupported(msg))
+        let rebuilt = ChatCompactChrome.markupSource(msg, entry: entry, presentation: theme, isIncoming: false)
+        XCTAssertTrue(rebuilt.supported && rebuilt.source?.rows.first?.first?.title.string == clown_space + "Tonplay")
+        XCTAssertEqual(try XCTUnwrap(rebuilt.source.flatMap { ChatCompactChrome.markup($0, width: 280, scale: 2) }).rows.first?.count, 1)
+        XCTAssertFalse(ChatCompactChrome.markupSupported(makeEntry(.init(title: "Approve", titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)).0))
+    }
+}
+
+extension ChatHistoryMediaModeTests {
+    func testChannelSignatureRichMediaCallbackCursorProtectedRichLinkAndReceiptButtons() throws {
+        installChatDrawnRowsHooksIfNeeded()
+        try cardContext { context, peer, interaction in
+            func makeEntry(_ msg: Message, _ render: ChatItemRenderType) -> ChatHistoryEntry {
+                .MessageEntry(msg, msg.index, false, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+            }
+            let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_004))
+            let channel = makeChatTestChannel(id: channelId, title: "Channel", info: .broadcast(.init(flags: [])))
+            let channelInt = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
+            let txMarkup = ReplyMarkupMessageAttribute(rows: [.init(buttons: [.init(title: "TX Hash", titleWhenForwarded: nil, action: .url("https://example.com/tx"), style: nil)])], flags: [.inline], placeholder: nil)
+            let basePost = cardMessage(chat: channel, media: []).withUpdatedAuthor(channel).withUpdatedFlags([.Incoming]).withUpdatedText("Deposit completed\nFunds credited")
+            for render: ChatItemRenderType in [.bubble, .list] {
+                for (sig, visible) in [("\u{206A}\u{206C}\u{206E}\u{206E}\u{206A}", false), ("", false), ("Editor", true)] {
+                    let post = basePost.withUpdatedAttributes([ViewCountMessageAttribute(count: 27), AuthorSignatureMessageAttribute(signature: sig), txMarkup])
+                    let row = try XCTUnwrap(prepareRows([makeEntry(post, render)], interaction: channelInt, width: 460).first as? ChatCompactTextItem)
+                    XCTAssertEqual(row.chrome.channel?.views.attributedString.string, "27")
+                    XCTAssertEqual(row.chrome.channel?.signature?.attributedString.string, visible ? sig : nil)
+                    XCTAssertEqual(row.chrome.channel?.signatureName, visible ? sig : nil)
+                    let layout = try XCTUnwrap(row.textRowLayout(width: 460, textOffset: 0))
+                    XCTAssertTrue(layout.body.layout.attributedString.string == post.text && layout.extras.anchors.contains { $0.id == "markup:0:0" })
+                }
+            }
+
+            let imgId = MediaId(namespace: Namespaces.Media.LocalImage, id: 7_790_001)
+            let img = TelegramMediaImage(imageId: imgId, representations: [.init(dimensions: PixelDimensions(1280, 720), resource: LocalFileMediaResource(fileId: imgId.id), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let imgPage = InstantPage(blocks: [.image(id: imgId, caption: .init(text: .empty, credit: .empty), url: nil, webpageId: nil, spoiler: false)], media: [imgId: EngineMedia(img)], isComplete: true, rtl: false, url: "", views: nil)
+            let imgMsg = cardMessage(chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedAttributes([RichTextMessageAttribute(instantPage: imgPage, fullInstantPage: nil)])
+            for render: ChatItemRenderType in [.bubble, .list] {
+                let item = try XCTUnwrap(prepareRows([makeEntry(imgMsg, render)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
+                let layout = try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0))
+                let media = try XCTUnwrap(ChatDrawnRowsHooks.shared.richDocumentMediaConfig(item)(img, CGSize(width: 460, height: 160), 0, false))
+                XCTAssertTrue(media.parent.id == imgMsg.id && media.parent.media.first?.id == imgId && layout.extras.anchors.contains { $0.id == "richtext:media:0" })
+            }
+
+            let payload = MemoryBuffer(data: Data("ping".utf8))
+            func ipBtn(_ title: String) -> InstantPageButton { .init(text: .plain(title), action: .callback(requiresPassword: false, data: payload), color: nil) }
+            let mixedPage = InstantPage(blocks: [
+                .buttonRow(alignment: .justify, buttons: [ipBtn("Callback"), ipBtn("Tours")]),
+                .paragraph(.concat([.plain("Select text here, tap "), .textButton(ipBtn("Open")), .plain(" or "), .url(text: .plain("telegram.org"), url: "https://telegram.org", webpageId: nil)])),
+                .details(title: .concat([.plain("More "), .url(text: .plain("docs"), url: "https://telegram.org/docs", webpageId: nil)]), blocks: [.paragraph(.plain("Inside"))], expanded: true)
+            ], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+            let mixedMsg = cardMessage(id: 202, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedAttributes([RichTextMessageAttribute(instantPage: mixedPage, fullInstantPage: nil)])
+            let mixedItem = try XCTUnwrap(prepareRows([cardEntry(mixedMsg)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
+            let mixedBubble = try XCTUnwrap(mixedItem.textRowLayout(width: 460, textOffset: 0))
+            let btnAnchor = try XCTUnwrap(mixedBubble.extras.anchors.first { $0.id == "richtext:button:0" })
+            let cbTarget = ChatLoomDrawnRowTarget(key: 1, item: mixedItem, actions: .compactMessage(mixedItem, message: mixedMsg), row: CGRect(x: 0, y: 0, width: 460, height: mixedItem.height), dx: 0, bubble: mixedBubble.backdrop.frame, time: nil, texts: [], body: nil, selectables: [], regions: mixedBubble.extras.regions, anchors: mixedBubble.extras.anchors)
+            var callbacks: [MemoryBuffer] = []
+            interaction.requestMessageActionCallback = { id, web, cb in XCTAssertEqual(id, mixedMsg.id); XCTAssertFalse(web); if let cb { callbacks.append(cb.data) } }
+            let center = CGPoint(x: btnAnchor.frame.midX, y: btnAnchor.frame.midY)
+            XCTAssertTrue(ChatLoomDrawnRegionActions.activateAnchor(target: cbTarget, local: center, pressed: center, clickCount: 1))
+            XCTAssertEqual(callbacks, [payload])
+
+            let hovers = mixedBubble.extras.texts.map { $0.hover(selecting: false) { _ in 0 } }
+            for (_, rect) in mixedBubble.extras.anchors.filter({ $0.id.hasPrefix("richtext:button:") }) {
+                XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: rect.midX, y: rect.midY), over: hovers), .arrow)
+            }
+            let para = try XCTUnwrap(hovers.first { $0.selectable && $0.richText?.label.string.hasPrefix("Select text here") == true })
+            XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: para.frame.minX + 16, y: para.frame.minY + 8), over: hovers), .iBeam)
+            XCTAssertTrue(stride(from: para.frame.minX, to: para.frame.maxX, by: 2).contains { ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: $0, y: para.frame.maxY - 8), over: hovers) == .pointingHand })
+            let detAnchor = try XCTUnwrap(mixedBubble.extras.anchors.first { $0.id.hasPrefix("richtext:details:") })
+            XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: detAnchor.frame.minX + 8, y: detAnchor.frame.midY), over: hovers), .arrow)
+            XCTAssertTrue(stride(from: detAnchor.frame.minX, to: detAnchor.frame.maxX, by: 2).contains { ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: $0, y: detAnchor.frame.midY), over: hovers) == .pointingHand })
+
+            let number = "+15550123456"
+            let protPage = InstantPage(blocks: [.paragraph(.plain("Protected")), .paragraph(.url(text: .plain("Call"), url: "tel:" + number, webpageId: nil))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+            let protMsg = cardMessage(id: 203, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming, .CopyProtected]).withUpdatedAttributes([RichTextMessageAttribute(instantPage: protPage, fullInstantPage: nil)])
+            let protRow = try XCTUnwrap(prepareRows([cardEntry(protMsg)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
+            let protBubble = try XCTUnwrap(protRow.textRowLayout(width: 460, textOffset: 0))
+            XCTAssertTrue(protBubble.extras.texts.allSatisfy { !$0.selectable })
+            let protLink = try XCTUnwrap(protBubble.extras.texts.first { $0.richText?.links.isEmpty == false })
+            XCTAssertFalse(protLink.layout.mayItems)
+            let protHover = protLink.hover(selecting: false) { _ in 0 }
+            let hit = try XCTUnwrap(stride(from: protHover.frame.minX + 1, to: protHover.frame.maxX, by: 1).lazy.compactMap { ChatLoomDrawnRowInteraction.link(at: CGPoint(x: $0, y: protHover.frame.midY), over: [protHover]) }.first)
+            var openedPhone: String?
+            interaction.openPhoneNumberContextMenu = { openedPhone = $0 }
+            hit.layout.interactions.processURL(hit.value)
+            XCTAssertEqual(openedPhone, number)
+
+            let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9_310_002))
+            let group = makeChatTestGroup(id: groupId, title: "Receipt", participantCount: 3)
+            let sender = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_310_003)), name: "Bot")
+            let groupInt = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
+            let pdf = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_310_001), resource: LocalFileMediaResource(fileId: 9_310_001), mimeType: "application/pdf", size: 2048, attributes: [.FileName(fileName: "Receipt.pdf")])
+            let buttons = ["Approve", "Reject"].enumerated().map { ReplyMarkupButton(title: $0.element, titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: MemoryBuffer(data: Data([UInt8($0.offset)]))), style: nil) }
+            let plainPdf = cardMessage(chat: group, media: [pdf], peers: [sender]).withUpdatedAuthor(sender).withUpdatedFlags([.Incoming])
+            let btnPdf = plainPdf.withUpdatedAttributes([ReplyMarkupMessageAttribute(rows: [.init(buttons: buttons)], flags: [.inline], placeholder: nil)])
+            let sourceURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/ChatUI/Loom/chat.history.list.drawn.loomb")
+            let doc = try Document(data: LoomScreenBuild.binary(at: sourceURL, profile: .telegram), limits: .bundled)
+            for render: ChatItemRenderType in [.bubble, .list] {
+                let item = try XCTUnwrap(prepareRows([makeEntry(btnPdf, render)], interaction: groupInt, width: 460).first as? ChatCompactAttachmentItem)
+                let pItem = try XCTUnwrap(prepareRows([makeEntry(plainPdf, render)], interaction: groupInt, width: 460).first as? ChatCompactAttachmentItem)
+                XCTAssertGreaterThan(item.height, pItem.height)
+                let scope = ChatLoomDrawnRows(textOffset: 0)
+                guard case let .registered(row) = try XCTUnwrap(item.audioRow(width: 460, live: nil)).admit(key: 1, prefix: "receipt", palette: LoomTheme.light.identity, registry: scope.registry, images: ChatLoomBubbleImages(limit: 64), shape: .masked, remainingEntries: 64, remainingCost: 1 << 20) else { return XCTFail("admission failed") }
+                XCTAssertEqual(row.anchors.map(\.id), ["markup:0:0", "markup:0:1"])
+                let frame = CGRect(x: 0, y: 0, width: 460, height: item.height)
+                var ui = LoomUIContext(theme: .light, localize: { $0 })
+                ui.libraries = ui.libraries.merged(with: LoomLibraries.rowData(scope))
+                let view = LoomView(document: doc, context: ui, frame: frame, trust: .app, rendersInitially: false, hostTextRegistry: scope.registry)
+                scope.setVerification(key: 1, revision: 1, value: row.value)
+                view.runtime.set("rows", .list([.record(LoomRecord(shape: LoomTableRow.revisionShape, values: [.double(item.height), .int(0), .int(1), .int(1), .null]))]))
+                view.updateNow()
+                XCTAssertTrue(view.element(id: "mk0_0") != nil && view.element(id: "mk0_1") != nil)
+                let target = ChatLoomDrawnRowTarget(key: 1, item: item, actions: .compactMessage(item, message: btnPdf), row: frame, dx: 0, bubble: item.chromeBubble, time: nil, texts: [], body: nil, selectables: [], regions: row.regions, anchors: row.anchors)
+                var clicked: [MemoryBuffer] = []
+                groupInt.requestMessageActionCallback = { id, web, cb in XCTAssertEqual(id, btnPdf.id); XCTAssertFalse(web); if let cb { clicked.append(cb.data) } }
+                for (_, rect) in row.anchors {
+                    XCTAssertTrue(frame.contains(rect) && ChatLoomDrawnRegionActions.activateAnchor(target: target, local: CGPoint(x: rect.midX, y: rect.midY), pressed: CGPoint(x: rect.midX, y: rect.midY), clickCount: 1))
+                }
+                XCTAssertEqual(clicked, [MemoryBuffer(data: Data([0])), MemoryBuffer(data: Data([1]))])
+            }
+        }
+    }
+
+    func testAdminLogRepeatedEditsCardKindsAndReadOnlyTodo() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, historyInt in
+            let logInt = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history, isLogInteraction: true)
+            let original = cardMessage(chat: peer, media: []).withUpdatedText("Original")
+            let (edit1, edit2) = (original.withUpdatedText("First edit"), original.withUpdatedText("Second edit"))
+            func logRow(_ msg: Message, _ ev: AdminLogEvent) -> HostedRowItem {
+                ChatEventLogHistory.makeItem(NSSize(width: 460, height: 120), entry: .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(eventLog: ev))), interaction: logInt, presentation: theme, compact: true)
+            }
+            let ev1 = AdminLogEvent(id: 100, peerId: peer.id, date: 1_800_000_010, action: .editMessage(prev: original, new: edit1))
+            let ev2 = AdminLogEvent(id: 101, peerId: peer.id, date: 1_800_000_020, action: .editMessage(prev: edit1, new: edit2))
+            let (older, newer) = (logRow(edit1, ev1), logRow(edit2, ev2))
+            XCTAssertTrue(edit1.stableId == edit2.stableId && older.stableId != newer.stableId && logRow(edit2, ev2).stableId == newer.stableId)
+            let model = ChatLoomHistoryModel()
+            model.container.frame = NSRect(x: 0, y: 0, width: 460, height: 120)
+            model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, newer)], updated: [], state: .down(false)))
+            model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(1, older)], updated: []))
+            XCTAssertTrue(model.positionBridge.engine.rowCount == 2 && model.index(of: newer) == 0 && model.index(of: older) == 1)
+
+            func hlEntry(_ msg: Message, query: String = "") -> ChatHistoryEntry {
+                .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(highlightFoundText: .init(query: query, isMessage: true)), nil))
+            }
+            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 9_390_001), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Pick", textEntities: [], options: [.init(text: "Red", entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil), .init(text: "Green", entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)], correctAnswers: nil, results: .init(voters: nil, totalVoters: 4, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+            let todo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Plan", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])
+            let contact = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
+            let invoice = TelegramMediaInvoice(title: "Sneakers", description: "Limited", photo: nil, receiptMessageId: nil, currency: "XTR", totalAmount: 1999, startParam: "lab", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: TelegramMediaInvoice.lastVersion)
+            let giveaway = TelegramMediaGiveaway(flags: [], channelPeerIds: [], countries: [], quantity: 3, prize: .premium(months: 3), untilDate: 1_900_000_000, prizeDescription: nil)
+            for media in [contact as Media, poll, todo, giveaway, invoice] {
+                let msg = cardMessage(chat: peer, media: [media])
+                XCTAssertTrue(ChatCompactCardItem.eligible(hlEntry(msg), interaction: logInt) && ChatCompactCardItem.eligible(hlEntry(msg, query: "x"), interaction: logInt))
+                XCTAssertNotNil(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: hlEntry(msg), interaction: logInt, presentation: theme, channelCommentButton: nil))
+            }
+            XCTAssertTrue(ChatCompactCardItem.eligible(hlEntry(cardMessage(chat: peer, media: [contact])), interaction: historyInt))
+            XCTAssertFalse(ChatCompactCardItem.eligible(hlEntry(cardMessage(chat: peer, media: [poll])), interaction: historyInt))
+            let todoItem = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: hlEntry(cardMessage(chat: peer, media: [todo])), interaction: logInt, presentation: theme, channelCommentButton: nil))
+            _ = todoItem.makeSize(460, oldWidth: 0)
+            XCTAssertTrue(todoItem.activate("todo:item:0", morph: nil))
+        }
+    }
+
+    func testRefusalFallbackPreviewCopyProtectionAndLifetime() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, interaction in
+            let size = CGSize(width: 460, height: 0)
+            let photoEntry = bubbleTestEntry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [localTestPhoto(1)]))
+            XCTAssertTrue(ChatLoomHistoryItems.compact(size, entry: photoEntry, interaction: interaction, presentation: theme, channelCommentButton: nil) is ChatCompactMediaItem)
+            let cached = HostedRowItem(size, stableId: photoEntry.stableId)
+            var preps: [ChatLoomHistoryItems.Candidate] = []
+            XCTAssertTrue(ChatLoomHistoryItems.compact(size, entry: photoEntry, interaction: interaction, presentation: theme, channelCommentButton: nil, surface: .history(assistant: false), prepared: { preps.append($0); return $0 == .media ? cached : nil }) === cached)
+            XCTAssertEqual(preps, [.media])
+
+            let map = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)
+            let locEntry = bubbleTestEntry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [map]))
+            let loc = try XCTUnwrap(ChatCompactLocationItem.make(size, entry: locEntry, interaction: interaction, presentation: theme))
+            XCTAssertFalse(try XCTUnwrap(ChatLoomHistoryList.refusalFallback(for: loc, size: size) as? ChatHistoryContentFallbackItem).textLayout.value.string.isEmpty)
+            let emptyEntry = bubbleTestEntry(bubbleMessage(id: 2, flags: [.Incoming], peer: peer, author: peer, media: []))
+            XCTAssertTrue(type(of: ChatLoomHistoryItems.fallback(size, entry: emptyEntry, interaction: interaction, presentation: theme, channelCommentButton: nil)) != HostedRowItem.self)
+            XCTAssertNil(ChatHistoryContentFallbackItem.make(size, entry: emptyEntry, interaction: interaction, presentation: theme, channelCommentButton: nil))
+            XCTAssertFalse(try XCTUnwrap(ChatHistoryContentFallbackItem.make(size, entry: emptyEntry, interaction: interaction, presentation: theme, channelCommentButton: nil, lastResort: true)).textLayout.value.string.isEmpty)
+
+            let refusals = ChatLoomRefusedRows()
+            XCTAssertTrue(refusals.record(loc, width: 300, palette: 1) && !refusals.record(loc, width: 300, palette: 1))
+            func resolved(_ w: CGFloat, _ p: Int) -> HostedRowItem { refusals.resolve([loc], width: w, palette: p, isCompact: { _ in true }, fallback: { HostedRowItem(size, stableId: $0.stableId) })[0] }
+            let rep = resolved(300, 1)
+            XCTAssertTrue(rep !== loc && resolved(300, 1) === rep && resolved(520, 1) === loc && resolved(300, 2) === loc)
+            XCTAssertTrue(refusals.resolve([rep], width: 520, palette: 1, isCompact: { _ in true }, fallback: { _ in nil })[0] === loc)
+
+            let leakRefusals = ChatLoomRefusedRows()
+            weak var origRef: HostedRowItem?
+            weak var repRef: HostedRowItem?
+            autoreleasepool {
+                let row = ChatCompactLocationItem.make(size, entry: locEntry, interaction: interaction, presentation: theme)!
+                origRef = row
+                leakRefusals.record(row, width: 300, palette: 1)
+                let list = leakRefusals.resolve([row], width: 300, palette: 1, isCompact: { _ in true }, fallback: { HostedRowItem(size, stableId: $0.stableId) })
+                repRef = list[0]
+                XCTAssertTrue(leakRefusals.resolve(list, width: 300, palette: 1, isCompact: { _ in true }, fallback: { _ in nil })[0] === list[0])
+                XCTAssertTrue(leakRefusals.resolve([], width: 300, palette: 1, isCompact: { _ in true }, fallback: { _ in nil }).isEmpty)
+                XCTAssertTrue(leakRefusals.resolve([row], width: 300, palette: 1, isCompact: { _ in true }, fallback: { HostedRowItem(size, stableId: $0.stableId) })[0] === row)
+            }
+            XCTAssertTrue(repRef == nil && origRef == nil)
+
+            let logInt = ChatInteraction(chatLocation: .peer(context.peerId), context: context, isLogInteraction: true)
+            let caption = "Write to Alice and include a longer note that wraps as the preview narrows."
+            let range = (caption as NSString).range(of: "Alice")
+            let attrs: [MessageAttribute] = [InlineBotMessageAttribute(peerId: peer.id, title: "Mock Bot"), TextEntitiesMessageAttribute(entities: [.init(range: range.location ..< NSMaxRange(range), type: .TextMention(peerId: peer.id))])]
+            let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming, .CopyProtected], author: peer, text: caption, attributes: attrs, media: [TelegramMediaUnsupported()], peers: SimpleDictionary([peer.id: peer]))
+            let row = ChatMessagePreview.makeRow(size, entry: bubbleTestEntry(msg), interaction: logInt, presentation: theme)
+            let item = try XCTUnwrap(row as? ChatHistoryContentFallbackItem)
+            _ = item.makeSize(size.width, oldWidth: 0)
+            let preview = try XCTUnwrap((row as? any HostedRowPreviewItem)?.mountPreview(in: CGRect(x: 0, y: 10, width: 0, height: item.height)))
+            let view = preview.view
+            let frame = CGRect(x: 0, y: 10, width: size.width, height: item.height)
+            let window = Window(contentRect: NSRect(x: -10_000, y: -10_000, width: 460, height: 220), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView?.addSubview(view)
+            preview.place(in: frame)
+            XCTAssertTrue(view.frame == frame && view.subviews.isEmpty)
+            XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-bubble"))), item.contentFrame)
+            XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-body"))), item.bodyFrame)
+            XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-update"))), item.updateFrame)
+
+            let interactions = item.textLayout.label.interactions
+            let prev = (interactions.processURL, interactions.copy, interactions.copyValue)
+            defer { interactions.processURL = prev.0; interactions.copy = prev.1; interactions.copyValue = prev.2 }
+            var opened = 0
+            interactions.processURL = { _ in opened += 1 }
+            let group = try XCTUnwrap(view.accessibilityChildren()?.first as? NSAccessibilityElement)
+            XCTAssertEqual(group.accessibilityLabel(), caption)
+            let links = try XCTUnwrap(group.accessibilityChildren() as? [NSAccessibilityElement])
+            XCTAssertTrue(links.map { $0.accessibilityLabel() } == ["Alice"] && links.first?.accessibilityPerformPress() == true && opened == 1)
+
+            var copied = false
+            interactions.copy = { copied = true; return true }
+            interactions.copyValue = { _, _ in copied = true; return true }
+            view.setTextSelection(try XCTUnwrap(view.element(id: "fallback-body-ink")), range)
+            XCTAssertEqual(view.selectedText, "Alice")
+            let origH = item.height
+            _ = item.makeSize(255, oldWidth: size.width)
+            let narrow = CGRect(x: 12, y: 20, width: 255, height: item.height)
+            XCTAssertTrue(narrow.height > origH && preview.bind(item, in: narrow, animated: false))
+            XCTAssertTrue(try XCTUnwrap(view.copyAttributedText)(try XCTUnwrap(view.selectedAttributedText)) && !copied)
+
+            let resPage = InstantPage(blocks: [.paragraph(.plain("Reserved"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+            let reserved = try XCTUnwrap(ChatHistoryContentFallbackItem.make(size, entry: bubbleTestEntry(msg.withUpdatedAttributes(attrs + [RichTextMessageAttribute(instantPage: resPage, fullInstantPage: nil)])), interaction: logInt, presentation: theme, channelCommentButton: nil, lastResort: true))
+            XCTAssertTrue((reserved as? any HostedRowPreviewItem)?.mountPreview(in: frame) == nil && !preview.bind(reserved, in: frame, animated: false))
+            _ = reserved.makeSize(size.width, oldWidth: 0)
+            let mount = try XCTUnwrap(ChatHistoryContentFallbackMount(item: reserved, frame: frame))
+            let canvas = mount.view
+            canvas.setTextSelection(try XCTUnwrap(canvas.element(id: "fallback-body-ink")), range)
+            let copyFn = try XCTUnwrap(canvas.copyAttributedText), selectedAttr = try XCTUnwrap(canvas.selectedAttributedText)
+            XCTAssertTrue(canvas.subviews.isEmpty && canvas.selectedText == "Alice" && copyFn(selectedAttr) && !copied)
+            mount.update(item: item, size: narrow.size)
+            XCTAssertEqual(canvas.rect(of: try XCTUnwrap(canvas.element(id: "fallback-body"))), item.bodyFrame)
+            let callerFrame = CGRect(x: 0, y: 10, width: 600, height: item.height)
+            preview.place(in: callerFrame)
+            XCTAssertTrue(view.frame == callerFrame && item.oldWidth == narrow.width && item.height == narrow.height)
+        }
+    }
+}

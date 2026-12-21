@@ -1,0 +1,31 @@
+component IconAction(image = "", size = 36, enabled = true, scale = 0.96, palette = nil, variant = "standard") {
+    if variant == "close" || variant == "dismiss" {
+        SheetIconButton(image: "icon.glassClose").frame(width: 36, height: 36).cornerRadius(18)
+    } else if variant == "musicClose" {
+        ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
+            .glass(radius: 18, tint: palette == nil ? nil : palette.top, tintAlpha: palette == nil ? nil : 0.6, appearance: palette == nil ? nil : "dark").tint(palette == nil ? .text : .white)
+    } else if variant == "emoji" {
+        Button {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(width: 24, height: 24).border("grayIcon", width: 1.6).cornerRadius(12)
+                Rect().frame(width: 3, height: 3).background("grayIcon").cornerRadius(1.5).margin(leading: 7, top: 8)
+                Rect().frame(width: 3, height: 3).background("grayIcon").cornerRadius(1.5).margin(leading: 14, top: 8)
+                Path("M1 1 C4 4.5 8 4.5 11 1").border("grayIcon", 1.6).lineCap("round").frame(width: 12, height: 5).margin(leading: 6, top: 13)
+            }.frame(width: 24, height: 24)
+        }.justify(.center).frame(width: 40, height: 40).cornerRadius(20).accessibility(role: "button")
+    } else if variant == "sheet" {
+        SheetIconButton(image: image).frame(width: size, height: size).cornerRadius(size / 2)
+    } else if variant == "floating" {
+        ImageButton(image: image, width: size, height: size, background: "panelBackground", hover: "highlight", radius: size / 2, scale: 1)
+            .ripple("track").shadow(color: "black", radius: 1.5, y: 0.5, opacity: 0.25)
+    } else if variant == "primary" {
+        ImageButton(image: image, width: 38, height: 38, background: "filledButton", hover: "filledButtonHover", radius: 19, scale: 1)
+            .ripple("accentHighlight")
+    } else if variant == "map" {
+        Button {
+            Icon(name: image)
+        }.frame(width: 40, height: 40).justify(.center).glass(radius: 20, interactive: true)
+    } else {
+        SheetIconButton(image: image).frame(width: size, height: size).cornerRadius(size / 2).disabled(!enabled)
+    }
+}

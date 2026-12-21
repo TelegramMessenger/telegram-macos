@@ -1,0 +1,19 @@
+component PremiumFeaturesLimitLine(r, width) {
+    let half = width / 2
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0) {
+            Rect().background("track").frame(width: half, height: 30)
+            Rect().background(r.color).frame(width: width - half, height: 30)
+        }
+        HStack(spacing: 0) {
+            Text(l10n("Premium.Limit.Free")).font(size: 13, weight: .semibold).color("rowText").lineLimit(1)
+            Spacer()
+            Text(r.free).font(size: 13, weight: .semibold).color("rowText").lineLimit(1)
+        }.pixelCenter().padding(h: 11).frame(width: half, height: 30)
+        HStack(spacing: 0) {
+            Text(l10n("Premium.Limit.Premium")).font(size: 13, weight: .semibold).color(.white).lineLimit(1)
+            Spacer()
+            Text(r.premium).font(size: 13, weight: .semibold).color(.white).lineLimit(1)
+        }.pixelCenter().padding(h: 11).frame(width: width - half, height: 30).offset(x: half)
+    }.frame(width: width, height: 30).cornerRadius(5).clip()
+}

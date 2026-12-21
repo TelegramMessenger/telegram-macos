@@ -5,7 +5,7 @@ import TelegramCore
 import TelegramUtils
 import LoomUI
 
-public extension AppAction where Input == (MessageId, EngineFeedRecommendation?), Output == Void {
+public extension AppAction where Input == (MessageId, EngineFeedRecommendation?, (from: String, to: String)?), Output == Void {
     static var newsOpenMessage: Self { .init("news.openMessage") }
 }
 
@@ -23,9 +23,10 @@ public extension AppAction where Input == (MessageId, () -> Void), Output == Voi
 
 public extension AppAction where Input == MessageId, Output == Void {
     static var newsStarReactionsSheet: Self { .init("news.starReactionsSheet") }
+    static var newsOpenComments: Self { .init("news.openComments") }
 }
 
-public extension AppAction where Input == (PeerId, EngineFeedRecommendation?), Output == Void {
+public extension AppAction where Input == (PeerId, EngineFeedRecommendation?, (from: String, to: String)?), Output == Void {
     static var newsOpenPeer: Self { .init("news.openPeer") }
 }
 
@@ -39,14 +40,6 @@ public extension AppAction where Input == ([Media], Message, Int, (Int) -> NSVie
 
 public extension AppAction where Input == ([MessageId], () -> Void), Output == Void {
     static var newsForward: Self { .init("news.forward") }
-}
-
-public extension AppAction where Input == (URL, NSView, () -> Void), Output == Void {
-    static var newsShareExternally: Self { .init("news.shareExternally") }
-}
-
-public extension AppAction where Input == MessageId, Output == Void {
-    static var newsOpenComments: Self { .init("news.openComments") }
 }
 
 public extension AppAction where Input == ([ContextReaction], (MessageReaction.Reaction, NSRect?) -> Void), Output == LoomMenuPresenter.TopPanel? {

@@ -1,0 +1,7 @@
+{
+  "state": {"amount": 1250000000000},
+  "scenarios": {
+    "fragment": {"state": {"selected": "fragment"}},
+    "long": {"state": {"amount": 123456789123456789}}
+  }
+}

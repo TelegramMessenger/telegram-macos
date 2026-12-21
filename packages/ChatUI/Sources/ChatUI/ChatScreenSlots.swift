@@ -1,5 +1,4 @@
 import Cocoa
-import TGUIKit
 import LoomCore
 import LoomUI
 
@@ -16,162 +15,152 @@ enum ChatScreenSlot: String, CaseIterable {
     }
 }
 
-final class ChatScreenSlotView: View {
-    private(set) var slot: ChatScreenSlot = .history
-
-    convenience init(slot: ChatScreenSlot) {
-        self.init(frame: .zero)
-        self.slot = slot
-    }
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        backgroundColor = .clear
-        layer?.masksToBounds = false
-        autoresizesSubviews = false
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        return hit === self ? nil : hit
-    }
-
-    var hostView: NSView? {
-        var view = superview
-        while let current = view, !(current is ChatScreenLoomRootView) {
-            view = current.superview
-        }
-        return view?.superview
-    }
-
-    override var nextResponder: NSResponder? {
-        get {
-            hostView ?? super.nextResponder
-        }
-        set {
-            super.nextResponder = newValue
-        }
-    }
-
-    override func isAccessibilityElement() -> Bool {
-        false
-    }
-}
-
-final class ChatScreenSlotControl: LoomNativeControl {
-    let view: NSView
-
-    init(_ view: NSView) {
-        self.view = view
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}
-
-final class ChatScreenLoomRootView: NSView {
-    weak var loomView: NSView?
-
-    override var isFlipped: Bool {
-        true
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        if hit === self || (hit != nil && hit === loomView) {
-            return nil
-        }
-        return hit
-    }
-
-    override func isAccessibilityElement() -> Bool {
-        false
-    }
-}
-
-#if DEBUG
-enum ChatScreenLoomDebug {
-    static var slotReattaches = 0
-}
-#endif
-
 final class ChatScreenSlots {
-    private let controls: [ChatScreenSlot: ChatScreenSlotControl]
-    let byMedia: [String: ChatScreenSlotControl]
-    private var attached = false
+    private typealias Member = (id: String, control: LoomSplitSlot, order: Int)
+    private let chromeControl: LoomDocumentModalView.HostedControl?
+    private var attachedThrough = 0
+    private weak var rootView: LoomView?
+    private var members: [ChatScreenSlot: [Member]] = [:]
+    private var mounted = 0
+    private var published: Value = .null
+    private(set) var viewportFrame = NSRect.zero
+    var viewportOrigin: NSPoint { viewportFrame.origin }
+    var viewportSize: NSSize { viewportFrame.size }
 
-    init(chrome: ChatScreenChromeView?) {
-        var controls: [ChatScreenSlot: ChatScreenSlotControl] = [:]
-        var byMedia: [String: ChatScreenSlotControl] = [:]
-        for slot in ChatScreenSlot.allCases {
-            let view: NSView
-            if slot == .chrome {
-                guard let chrome else { continue }
-                view = chrome
-            } else {
-                view = ChatScreenSlotView(slot: slot)
-            }
-            let control = ChatScreenSlotControl(view)
-            controls[slot] = control
-            byMedia[slot.media] = control
+    init(chrome: LoomView?) {
+        chromeControl = chrome.map { LoomDocumentModalView.HostedControl(view: $0) }
+    }
+
+    func control(named name: String) -> LoomNativeControl? {
+        if name == ChatScreenSlot.chrome.media { return chromeControl }
+        return members.values.lazy.flatMap { $0 }.first { $0.id == name }?.control
+    }
+
+    func controls(in slot: ChatScreenSlot) -> [LoomNativeControl] {
+        if slot == .chrome { return chromeControl.map { [$0] } ?? [] }
+        guard let rootView, let list = members[slot] else { return [] }
+        return list.compactMap { $0.control.view.superview === rootView ? $0.control : nil }
+    }
+
+    func contains(_ id: ObjectIdentifier) -> Bool {
+        if let chrome = chromeControl?.view, ObjectIdentifier(chrome) == id { return true }
+        guard let rootView else { return false }
+        return members.values.contains { list in
+            list.contains { ObjectIdentifier($0.control.view) == id && $0.control.view.superview === rootView }
         }
-        self.controls = controls
-        self.byMedia = byMedia
     }
 
-    func view(_ slot: ChatScreenSlot) -> NSView? {
-        controls[slot]?.view
+    func mountHistoryAccessory(_ control: LoomSplitSlot, above anchor: ObjectIdentifier) {
+        insert(control, slot: .history, positioned: .above, relativeTo: anchor)
     }
 
-    var views: [NSView] {
-        ChatScreenSlot.allCases.compactMap { controls[$0]?.view }
+    func mount(_ control: LoomSplitSlot, slot: ChatScreenSlot, positioned place: NSWindow.OrderingMode = .above, relativeTo other: ObjectIdentifier? = nil) {
+        let child = control.view
+        guard let rootView, child.superview !== rootView, slot != .chrome else { return }
+        if slot == .history, let model = child.enclosingChatHistoryModel, child === model.container {
+            model.projectedViewportFrame = viewportFrame
+        }
+        child.setFrameOrigin(frameInRoot(child.frame).origin)
+        insert(control, slot: slot, positioned: place, relativeTo: other)
+        child.nextResponder = rootView
     }
 
-    func ensure(in loom: NSView, rect: NSRect) {
-        for slot in ChatScreenSlot.allCases {
-            guard let current = view(slot) else { continue }
-            if current.superview !== loom {
-                #if DEBUG
-                if current.superview != nil || attached {
-                    ChatScreenLoomDebug.slotReattaches += 1
+    func mountHeader(_ control: LoomSplitSlot, frame: NSRect) {
+        guard let rootView, control.view.superview !== rootView else { return }
+        control.view.frame = frame
+        insert(control, slot: .header, positioned: .above, relativeTo: nil)
+        control.view.nextResponder = rootView
+    }
+
+    private func insert(_ control: LoomSplitSlot, slot: ChatScreenSlot, positioned place: NSWindow.OrderingMode, relativeTo other: ObjectIdentifier?) {
+        prune()
+        for key in members.keys {
+            members[key]?.removeAll { $0.control.view === control.view }
+        }
+        mounted += 1
+        let member: Member = ("\(slot.media):\(mounted)", control, mounted)
+        var list = members[slot] ?? []
+        if let other, let index = list.firstIndex(where: { ObjectIdentifier($0.control.view) == other }) {
+            list.insert(member, at: place == .below ? index : index + 1)
+        } else {
+            list.append(member)
+        }
+        members[slot] = list
+        sync()
+    }
+
+    private func prune() {
+        for key in members.keys {
+            members[key]?.removeAll { $0.order <= attachedThrough && $0.control.view.superview == nil }
+        }
+    }
+
+    private func sync() {
+        var record = LoomRecord()
+        for slot in ChatScreenSlot.allCases where slot != .chrome {
+            record[slot.rawValue] = .list((members[slot] ?? []).map { .string($0.id) })
+        }
+        let value = Value.record(record)
+        guard value != published else { return }
+        published = value
+        if let rootView {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            _ = rootView.handle("slots", [value])
+            rootView.updateNow()
+            CATransaction.commit()
+        }
+        attachedThrough = mounted
+    }
+
+    func headerContentFrame(of id: ObjectIdentifier) -> NSRect? {
+        guard let child = members[.header]?.first(where: { ObjectIdentifier($0.control.view) == id })?.control.view else { return nil }
+        return child.frame.offsetBy(dx: -viewportOrigin.x, dy: -viewportOrigin.y)
+    }
+
+    func frameInRoot(_ frame: NSRect) -> NSRect {
+        frame.offsetBy(dx: viewportOrigin.x, dy: viewportOrigin.y)
+    }
+
+    func ensure(in loom: LoomView, rect: NSRect) {
+        rootView = loom
+        loom.nativesFollowPaintOrder = true
+        if members.values.contains(where: { $0.contains { $0.order <= attachedThrough && $0.control.view.superview == nil } }) {
+            prune()
+            sync()
+        }
+        let offset = CGPoint(x: rect.minX - viewportOrigin.x, y: rect.minY - viewportOrigin.y)
+        viewportFrame = rect
+        for (slot, list) in members {
+            for member in list where member.control.view.superview === loom {
+                let view = member.control.view
+                if slot == .history, let model = view.enclosingChatHistoryModel, view === model.container {
+                    model.projectedViewportFrame = rect
                 }
-                #endif
-                loom.addSubview(current)
-            }
-            if current.frame != rect {
-                current.frame = rect
-            }
-        }
-        attached = true
-        order(in: loom)
-    }
-
-    private func order(in loom: NSView) {
-        var previous: NSView?
-        for slot in ChatScreenSlot.allCases {
-            guard let current = view(slot), current.superview === loom else { continue }
-            if let previous {
-                let subviews = loom.subviews
-                if let lower = subviews.firstIndex(where: { $0 === previous }), let upper = subviews.firstIndex(where: { $0 === current }), upper < lower {
-                    loom.addSubview(current, positioned: .above, relativeTo: previous)
+                if offset != .zero {
+                    view.setFrameOrigin(NSPoint(x: view.frame.minX + offset.x, y: view.frame.minY + offset.y))
+                }
+                if slot != .header, slot != .monoforum, view.nextResponder !== loom {
+                    view.nextResponder = loom
                 }
             }
-            previous = current
+        }
+        if let chrome = chromeControl?.view as? LoomView {
+            chrome.bypassesLoomParentResponder = false
+            if chrome.superview !== loom {
+                loom.addSubview(chrome)
+            }
+            if chrome.frame != rect {
+                chrome.frame = rect
+            }
         }
     }
 
-    func accessibleSubviews(chrome: NSView?) -> [NSView] {
-        var result: [NSView] = []
-        for slot in ChatScreenSlot.allCases {
-            if slot == .chrome, let chrome {
-                result.append(chrome)
-            } else {
-                result.append(contentsOf: view(slot)?.subviews ?? [])
-            }
+    var accessibleControls: [LoomNativeControl] {
+        ChatScreenSlot.allCases.flatMap { slot -> [LoomNativeControl] in
+            let direct = controls(in: slot)
+            guard slot == .history else { return direct }
+            return direct.filter { $0.view.enclosingChatHistoryModel?.isViewportAccessory($0.view) != true }
         }
-        return result
     }
 }

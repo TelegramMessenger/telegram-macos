@@ -1,104 +1,96 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import TelegramContext
 import TelegramTheme
 import InputDataUI
-import LoomCore
 import LoomUI
 
-class AIFloatingPlainView: NSView {
-    override var isFlipped: Bool {
-        return true
-    }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        autoresizesSubviews = false
-        layer?.disableActions()
-        if #available(macOS 10.15, *) {
-            layer?.cornerCurve = .continuous
-        }
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func accessibilityChildren() -> [Any]? {
-        return super.accessibilityChildren().map(TGUIKitAccessibility.inReadingOrder)
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        return (event?.window as? Window)?.acceptFirstMouse ?? true
-    }
-}
-
-final class AIFloatingPanelView: AIFloatingPlainView {
+final class AIFloatingPanelView {
     static let size = NSSize(width: 380, height: 660)
 
     static let cornerRadius: CGFloat = 22
 
     private static let canvasInset: CGFloat = 24
 
-    let container = AIFloatingPlainView(frame: .zero)
-    let host = AIFloatingPlainView(frame: .zero)
     let sheets = AIFloatingSheetHost(frame: .zero)
     let icon = CALayer()
-    private var screen: LoomEmbeddedScreen?
+    let clip = CALayer()
+    private var screen: LoomEmbeddedScreen!
     private var symbol: CGImage?
 
-    init(frame frameRect: NSRect, context: any AccountContextProtocol) {
-        super.init(frame: frameRect)
-        layer?.masksToBounds = false
-        container.layer?.masksToBounds = false
-        if #available(macOS 14.0, *) {
-            container.clipsToBounds = false
+    var content: LoomView { screen.view }
+
+    var frame: NSRect {
+        didSet {
+            guard frame != oldValue else { return }
+            content.frame = frame.insetBy(dx: -AIFloatingPanelView.canvasInset, dy: -AIFloatingPanelView.canvasInset)
+            layoutChat()
         }
-        addSubview(container)
-        installScreen(context: context)
-        container.addSubview(host)
-        container.addSubview(sheets)
-        sheets.layer?.cornerRadius = AIFloatingPanelView.cornerRadius
-        host.layer?.cornerRadius = AIFloatingPanelView.cornerRadius
-        host.layer?.masksToBounds = true
-        icon.zPosition = 10
-        icon.opacity = 0
-        icon.contentsGravity = .center
-        icon.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
-        layer?.addSublayer(icon)
-        if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
-            self.symbol = symbol.precomposed(theme.colors.text, flipVertical: false)
-        }
-        setAvatar(nil)
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    var isAttached: Bool {
+        content.superview != nil
     }
 
-    private func installScreen(context: any AccountContextProtocol) {
+    var clipping = false {
+        didSet {
+            guard clipping != oldValue, let layer = content.layer else { return }
+            if clipping {
+                clip.bounds = CGRect(origin: .zero, size: frame.size)
+                clip.position = CGPoint(x: layer.bounds.midX, y: layer.bounds.midY)
+                clip.cornerRadius = AIFloatingPanelView.cornerRadius
+            }
+            layer.mask = clipping ? clip : nil
+        }
+    }
+
+    convenience init?(frame: NSRect, context: any AccountContextProtocol) {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
-            return
+            return nil
         }
+        self.init(frame: frame, environment: environment, account: context as AnyObject)
+    }
+
+    init?(frame: NSRect, environment: LoomUIEnvironment, account: AnyObject?) {
+        self.frame = frame
         let inset = AIFloatingPanelView.canvasInset
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "ai.floating.panel", bundle: .module),
             environment: environment,
-            account: context as AnyObject,
-            frame: bounds.insetBy(dx: -inset, dy: -inset),
+            account: account,
+            frame: frame.insetBy(dx: -inset, dy: -inset),
+            media: { [weak self] element, _ in
+                guard let self, element.style.image == "panel.chat" else { return nil }
+                return LoomViewSlot(self.sheets)
+            },
             prefetchImages: false
         ) else {
-            return
+            return nil
         }
-        screen.view.layer?.masksToBounds = false
-        if #available(macOS 14.0, *) {
-            screen.view.clipsToBounds = false
-        }
-        screen.view.setAccessibilityElement(false)
-        screen.view.setAccessibilityHidden(true)
-        container.addSubview(screen.view)
         self.screen = screen
+        let view = screen.view
+        view.layer?.masksToBounds = false
+        if #available(macOS 14.0, *) {
+            view.clipsToBounds = false
+        }
+        view.firstMouse = { event in (event?.window as? Window)?.acceptFirstMouse ?? true }
+        view.hostHitTest = { [weak self] point, fallback in
+            self?.frame.contains(point) == true ? fallback() : nil
+        }
+        view.onHostLayout = { [weak self] in
+            self?.layoutChat()
+        }
+        clip.backgroundColor = CGColor(gray: 0, alpha: 1)
+        if #available(macOS 10.15, *) {
+            clip.cornerCurve = .continuous
+        }
+        icon.zPosition = 10
+        icon.opacity = 0
+        icon.contentsScale = Platform.current.screens.main?.backingScaleFactor ?? 2
+        view.layer?.addSublayer(icon)
+        if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
+            self.symbol = symbol.precomposed(theme.colors.text, flipVertical: false)
+        }
     }
 
     func setAvatar(_ image: CGImage?) {
@@ -121,21 +113,8 @@ final class AIFloatingPanelView: AIFloatingPlainView {
         CATransaction.commit()
     }
 
-    override func layout() {
-        super.layout()
-        container.frame = bounds
-        let inset = AIFloatingPanelView.canvasInset
-        screen?.view.frame = bounds.insetBy(dx: -inset, dy: -inset)
-        host.frame = bounds
-        host.subviews.first?.frame = host.bounds
-        sheets.frame = bounds
-        window?.invalidateCursorRects(for: self)
-    }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        for zone in AIFloatingPanelResize.cursorRects(in: bounds, flipped: isFlipped) {
-            addCursorRect(zone.rect, cursor: AIFloatingPanelResize.cursor(for: zone.edges))
-        }
+    private func layoutChat() {
+        sheets.subviews.first?.frame = sheets.bounds
+        sheets.window?.invalidateCursorRects(for: sheets)
     }
 }

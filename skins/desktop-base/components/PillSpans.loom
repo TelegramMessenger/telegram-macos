@@ -1,0 +1,3 @@
+component PillSpans(spans, size, weight = "regular") {
+    Text(spans: spans).font(size: size, weight: weight)
+}

@@ -1,0 +1,12 @@
+{
+  "libraries": {
+    "account.sendLoginEmailCode": {"value": {"email": "fixture@example.test", "length": 7}, "delayMs": 10}
+  },
+  "scenarios": {
+    "dark": {"theme": "dark"},
+    "code": {"state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}},
+    "codeError": {"theme": "dark", "state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6, "error": "Invalid code, please try again."}},
+    "sending": {"state": {"email": "fixture@example.test", "nextAttempt": 1, "activeSend": 1}},
+    "verifying": {"theme": "dark", "state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6, "nextAttempt": 1, "activeVerify": 1}}
+  }
+}

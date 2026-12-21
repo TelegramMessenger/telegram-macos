@@ -1,7 +1,10 @@
 import Foundation
+import TelegramCore
+import LoomCore
 import SwiftSignalKit
 import TelegramContext
-import InAppSettings
+import InputDataUI
+import LoomAppKit; import TelegramTheme
 
 public struct SettingsAgentItem: Equatable {
     public let id: Int64
@@ -10,11 +13,38 @@ public struct SettingsAgentItem: Equatable {
 }
 
 public enum SettingsAgentSearch {
+    public static func catalog<Context: AccountContextProtocol>(context: Context, privacy: Signal<AccountPrivacySettings?, NoError>, recent: Bool) -> Signal<(Value, (LoomCall) -> Void), NoError> {
+        let entries = settingsSearchableItems(context: context, privacySettings: privacy)
+        let menu = recent ? Signal<[SettingsSearchableItem<Context>]?, NoError>.single(nil) |> then(entries |> map(Optional.some)) : entries |> map(Optional.some)
+        let faq: Signal<[SettingsSearchableItem<Context>], NoError> = recent ? (LoomSkinHost.token("accountInfoLayout", screen: "settings.root") == 1 ? .single([]) |> then(faqSearchableItems(context: context)) : .single([])) : faqSearchableItems(context: context)
+        let history: Signal<[SettingsSearchableItemId]?, NoError> = recent ? context.engine.settingsSearchRecentItems() |> map(Optional.some) : .single(nil)
+        return combineLatest(menu, faq, history) |> map { items, questions, ids in
+            let record: Value = ["items": items.map { .list($0.map(\.value)) } ?? .null,
+                                 "faq": .list(questions.map(\.value)), "recentIds": ids.map { .list($0.map { .string(String($0.index)) }) } ?? .null]
+            return (record, { call in
+                guard let items, let root: SettingsRootData<Context> = call.ownerScreen?.hostObject("settings.root") else { return }
+                root.catalog = items + questions
+            })
+        }
+    }
+
+    public static func openResult<Context: AccountContextProtocol>(context: Context, id: Int64, index: Int?, call: LoomCall) {
+        guard let root: SettingsRootData<Context> = call.ownerScreen?.hostObject("settings.root"),
+              let position = index ?? root.catalog.firstIndex(where: { $0.id.index == id }), root.catalog.indices.contains(position) else { return call.reply() }
+        let item = root.catalog[position]
+        guard item.id.index == id else { return call.reply() }
+        context.engine.addRecentSettingsSearchItem(item.id)
+        if let load = item.load { return call.complete(load(context), value: { $0 }) }
+        item.open(context, context.bindings.rootNavigation()) { presentSettingsSearchController($0, context: context) }
+        call.reply()
+    }
+
     public static func search<Context: AccountContextProtocol>(context: Context, query: String, limit: Int = 15) -> Signal<[SettingsAgentItem], NoError> {
-        return settingsSearchableItems(context: context, archivedStickerPacks: .single(nil), privacySettings: .single(nil))
+        return settingsSearchableItems(context: context, privacySettings: .single(nil))
             |> take(1)
             |> map { items in
-                return searchSettingsItems(items: items, query: query).filter { opensScreen($0.id) }.prefix(limit).map { SettingsAgentItem(id: $0.id.index, title: $0.title, path: $0.breadcrumbs) }
+                let found = Array(searchSettingsItems(items: items, query: query).filter { opensScreen($0.id) }.prefix(limit))
+                return zip(found, settingsSearchDisplayTexts(found)).map { SettingsAgentItem(id: $0.id.index, title: $1.title, path: $1.breadcrumbs) }
             }
     }
 
@@ -30,19 +60,19 @@ public enum SettingsAgentSearch {
     }
 
     public static func open<Context: AccountContextProtocol>(context: Context, id: Int64) -> Signal<Bool, NoError> {
-        return settingsSearchableItems(context: context, archivedStickerPacks: .single(nil), privacySettings: .single(nil))
+        return settingsSearchableItems(context: context, privacySettings: .single(nil))
             |> take(1)
             |> deliverOnMainQueue
             |> map { items in
                 guard let item = items.first(where: { $0.id.index == id }), opensScreen(item.id) else {
                     return false
                 }
-                item.present(context, context.bindings.rootNavigation(), { presentation, controller in
-                    if case .push = presentation, let controller {
-                        context.bindings.rootNavigation().push(controller)
-                    }
-                })
+                item.open(context, context.bindings.rootNavigation()) { presentSettingsSearchController($0, context: context) }
                 return true
             }
     }
+}
+
+func presentSettingsSearchController(_ controller: LoomScreenHost, context: any AccountContextProtocol) {
+    _ = LoomScreens.present(controller, presentation: .automatic, push: { context.bindings.rootNavigation().push($0) }, show: { LoomScreens.present($0, for: context.window) })
 }

@@ -1,3 +1,4 @@
+import PlatformServices
 import LoomAssetServer
 import LoomAssetWire
 import AppKit
@@ -150,23 +151,17 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
 
     private static let menus: Void = {
         WidgetRendererEnvironment.presentMenu = { items, anchor, view, _, completion in
-            var current: NSView? = view
-            while let candidate = current {
-                if let session = menuOwners.object(forKey: candidate), let root = session.renderer?.view {
-                    session.presentMenu(items, anchor: view.convert(anchor, to: root), in: root, completion: completion)
-                    return
-                }
-                current = candidate.superview
+            guard let session = menuOwners.object(forKey: view) else {
+                return completion(nil)
             }
-            completion(nil)
+            session.presentMenu(items, anchor: anchor, completion: completion)
         }
     }()
 
-    private func presentMenu(_ items: [WidgetMenuItem], anchor: CGRect, in root: NSView, completion: @escaping (Int?) -> Void) {
+    private func presentMenu(_ items: [WidgetMenuItem], anchor: CGRect, completion: @escaping (Int?) -> Void) {
         guard let client = client, !destroyed, !items.isEmpty, items.count <= WidgetRemoteMenu.maxItems else {
             return completion(nil)
         }
-        let top = root.isFlipped ? anchor.minY : root.bounds.height - anchor.maxY
         let remote = WidgetRemoteMenu(items: items.map { item in
             let kind: WidgetRemoteMenu.Kind
             switch item.kind {
@@ -178,15 +173,10 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
                 kind = .separator
             }
             return WidgetRemoteMenu.Item(kind: kind, title: String(item.title.prefix(WidgetRemoteMenu.maxTitle)), enabled: item.enabled, selected: item.selected)
-        }, x: Double(anchor.minX), top: Double(top), width: Double(anchor.width), height: Double(anchor.height))
-        client.menu(WidgetRenderReplyEncoder.encode(remote)) { [weak self] choice in
-            DispatchQueue.main.async {
-                guard let self = self, !self.destroyed else {
-                    return
-                }
-                let finish = WidgetNativeWatchdog.shared.begin()
-                defer { finish() }
-                completion(choice >= 0 && choice < items.count ? choice : nil)
+        }, x: Double(anchor.minX), top: Double(anchor.minY), width: Double(anchor.width), height: Double(anchor.height))
+        client.menu(WidgetRenderReplyEncoder.encode(remote)) { [weak self, count = items.count] choice in
+            self?.onMain { _ in
+                completion(choice >= 0 && choice < count ? choice : nil)
             }
         }
     }
@@ -371,23 +361,22 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             scheduleAnimationFrame(lastFrame + interval)
             return
         }
-        guard ring.needsRender(root: root) else {
-            blockedSince = nil
-            scheduleAnimationFrame(ring.nextFrameTime)
-            return
-        }
         let generation = self.generation
         let size = stage.size
         let top = stage.top
         let sizes = self.sizes
-        let finish = WidgetNativeWatchdog.shared.begin()
-        defer { finish() }
-        let outcome = ring.render(root: root) { [weak self] rendered in
+        WidgetFrameRing.renderEvaluations += 1
+        let outcome = ring.render(root: root, beforeRender: { WidgetNativeWatchdog.shared.begin() }) { [weak self] rendered in
             guard let self = self, !self.destroyed, self.generation == generation else {
                 return
             }
             self.produced = true
             self.client?.frame(rendered.number, slot: rendered.slot, width: Double(size.width), height: Double(size.height), top: Double(top), sizes: sizes)
+        }
+        if outcome == .unchanged {
+            blockedSince = nil
+            scheduleAnimationFrame(ring.nextFrameTime)
+            return
         }
         if outcome == .idle {
             WidgetRenderSession.emptyRenders += 1
@@ -851,7 +840,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             cgEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(min(input.phase, 255)))
             cgEvent.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(min(input.momentumPhase, 255)))
             cgEvent.setIntegerValueField(.scrollWheelEventIsContinuous, value: input.precise ? 1 : 0)
-            cgEvent.location = CGPoint(x: stage.window.frame.minX + location.x, y: (NSScreen.screens.first?.frame.height ?? 0) - (stage.window.frame.minY + location.y))
+            cgEvent.location = CGPoint(x: stage.window.frame.minX + location.x, y: (Platform.current.screens.primary?.frame.height ?? 0) - (stage.window.frame.minY + location.y))
             if let event = NSEvent(cgEvent: cgEvent) {
                 stage.hit(location)?.scrollWheel(with: event)
             }

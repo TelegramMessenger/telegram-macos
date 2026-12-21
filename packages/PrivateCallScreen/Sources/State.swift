@@ -1,59 +1,17 @@
-import Foundation
 import TelegramCore
-import Localization
 import Postbox
-import QuartzCore
 import CoreFoundation
 
 
 public extension PeerCallSessionTerminationReason {
     var recall: Bool {
-        let recall:Bool
         switch self {
-        case .ended(let reason):
-            switch reason {
-            case .busy:
-                recall = true
-            default:
-                recall = false
-            }
-        case .error(let reason):
-            switch reason {
-            case .disconnected:
-                recall = true
-            default:
-                recall = false
-            }
-        }
-        return recall
-    }
-}
-
-
-private extension EnginePeer {
-    var compactDisplayTitle: String {
-        switch self {
-        case let .user(user):
-            if let firstName = user.firstName, !firstName.isEmpty {
-                return firstName
-            } else if let lastName = user.lastName, !lastName.isEmpty {
-                return lastName
-            } else if let _ = user.phone {
-                return ""
-            } else {
-                return "Deleted Account"
-            }
-        case let .legacyGroup(group):
-            return group.title
-        case let .channel(channel):
-            return channel.title
-        case let .community(community):
-            return community.title
-        case .secretChat:
-            return ""
+        case .ended(.busy), .error(.disconnected):
+            return true
+        default:
+            return false
         }
     }
-
 }
 
 
@@ -77,23 +35,6 @@ public enum PeerCallSessionTerminationReason: Equatable {
     case error(PeerCallSessionError)
 }
 
-enum PeerCallStatusValue: Equatable {
-    case text(String, Int32?)
-    case timer(Double, Int32?)
-    
-    var hasTimer: Bool {
-        switch self {
-        case .timer:
-            return true
-        default:
-            return false
-        }
-    }
-}
-
-
-
-
 public struct ExternalPeerCallState: Equatable {
     public enum State: Equatable {
        case waiting
@@ -113,6 +54,17 @@ public struct ExternalPeerCallState: Equatable {
        case active(Bool)
        case paused(Bool)
 
+        var isInactive: Bool {
+            if case .inactive = self { return true }
+            return false
+        }
+
+        var isPermitted: Bool {
+            switch self {
+            case .notAvailable: return false
+            case let .inactive(value), let .active(value), let .paused(value): return value
+            }
+        }
    }
    
    
@@ -165,190 +117,23 @@ public struct ExternalPeerCallState: Equatable {
 }
 
 
-extension ExternalPeerCallState.State {
-    func statusText(_ accountPeer: EnginePeer?, _ videoState: ExternalPeerCallState.VideoState, isConference: Bool) -> PeerCallStatusValue {
-        let statusValue: PeerCallStatusValue
-        switch self {
-        case .waiting, .connecting:
-            statusValue = .text(L.call.statusConnecting, nil)
-        case let .requesting(ringing):
-            if ringing {
-                statusValue = .text(L.call.statusRinging, nil)
-            } else {
-                statusValue = .text(L.call.statusRequesting, nil)
-            }
-        case let .terminated(reason), let .terminating(reason):
-            if let reason = reason {
-                switch reason {
-                case let .ended(type):
-                    switch type {
-                    case .busy:
-                        statusValue = .text(L.call.statusBusy, nil)
-                    case .hungUp, .missed:
-                        statusValue = .text(L.call.statusEnded, nil)
-                    case .switchedToConference:
-                        statusValue = .text(L.call.statusSwitchingToConference, nil)
-                    }
-                case .error:
-                    statusValue = .text(L.call.statusFailed, nil)
-                }
-            } else {
-                statusValue = .text(L.call.statusEnded, nil)
-            }
-        case .ringing:
-            if let accountPeer = accountPeer {
-                if isConference {
-                    statusValue = .text(L.call.statusGroupCallAccount(accountPeer.addressName ?? accountPeer.compactDisplayTitle), nil)
-                } else {
-                    statusValue = .text(L.call.statusCallingAccount(accountPeer.addressName ?? accountPeer.compactDisplayTitle), nil)
-                }
-            } else {
-                if isConference {
-                    statusValue = .text(L.call.statusGroupCall, nil)
-                } else {
-                    statusValue = .text(L.call.statusCalling, nil)
-                }
-            }
-        case .active(let timestamp, let reception, _), .reconnecting(let timestamp, let reception, _):
-            if case .reconnecting = self {
-                statusValue = .text(L.call.statusConnecting, reception)
-            } else {
-                statusValue = .timer(timestamp, reception)
-            }
-        }
-        return statusValue
-    }
-}
-
-enum SmallVideoSource : Equatable {
-    case incoming
-    case outgoing
-}
-
-public struct PeerCallState : Equatable {
+struct PeerCallState : Equatable {
     
-    public enum SecretKeyViewState : Equatable {
-        case revealed
-        case concealed
-        
-        var rev: SecretKeyViewState {
-            switch self {
-            case .concealed:
-                return .revealed
-            case .revealed:
-                return .concealed
-            }
-        }
-    }
+    var peer: EnginePeer?
+    var accountPeer: EnginePeer?
     
-    public var peer: EnginePeer?
-    public var accountPeer: EnginePeer?
-    
-    public var secretKeyViewState: SecretKeyViewState = .concealed
-    
-    var actions: [PeerCallAction] = []
-    
-    var smallVideo: SmallVideoSource = .outgoing
-    
-    var statusTooltip: String? = nil
+    var hasExternalState: Bool = false
     
     var mouseInside: Bool = true
     
-    public var externalState: ExternalPeerCallState = .init(state: .connecting, videoState: .notAvailable, remoteVideoState: .inactive, isMuted: false, isOutgoingVideoPaused: true, remoteAspectRatio: 1.0, remoteAudioState: .active, remoteBatteryLevel: .normal, isScreenCapture: false, canBeRemoved: false, participants: [], conferenceReference: nil, supportsConferenceCalls: true)
-    
-    var status: PeerCallStatusValue {
-        if self.externalState.canBeRemoved {
-            return .text(L.call.statusEnded, nil)
-        }
-        return self.externalState.state.statusText(accountPeer, externalState.videoState, isConference: externalState.conferenceReference != nil)
-    }
-    
-    var isActive: Bool {
-        if externalState.canBeRemoved {
-            return false
-        }
-        switch externalState.state {
-        case .active, .reconnecting, .connecting, .requesting:
-            return true
-        default:
-            return false
-        }
-    }
-    
-    var title: String? {
-        if let peer = peer?._asPeer() as? TelegramUser {
-            return [peer.firstName, peer.lastName].compactMap { $0 }.joined(separator: " ")
-        }
-        return nil
-    }
-    var compactTitle: String {
-        if let peer = peer?._asPeer() as? TelegramUser {
-            return peer.firstName ?? peer.lastName ?? ""
-        }
-        return ""
-    }
-    
-    var reception: Int32? {
-        switch externalState.state {
-        case let .active(_, reception, _):
-            return reception
-        case let .reconnecting(_, reception, _):
-            return reception
-        default:
-            return nil
-        }
-    }
-    
-    var seconds: Int32 {
-        switch externalState.state {
-        case let .active(referenceTime, _, _):
-            return Int32(CFAbsoluteTimeGetCurrent() - referenceTime)
-        case let .reconnecting(referenceTime, _, _):
-            return Int32(CFAbsoluteTimeGetCurrent() - referenceTime)
-        default:
-            return 0
-        }
-    }
+    var externalState: ExternalPeerCallState = .init(state: .connecting, videoState: .notAvailable, remoteVideoState: .inactive, isMuted: false, isOutgoingVideoPaused: true, remoteAspectRatio: 1.0, remoteAudioState: .active, remoteBatteryLevel: .normal, isScreenCapture: false, canBeRemoved: false, participants: [], conferenceReference: nil, supportsConferenceCalls: true)
     
     var secretKey: String? {
         switch self.externalState.state {
-        case .active(_, _, let emoji):
-            return emoji
-        case .reconnecting(_, _, let emoji):
+        case .active(_, _, let emoji), .reconnecting(_, _, let emoji):
             return emoji
         default:
             return nil
-        }
-    }
-    
-    var stateIndex: Int {
-        if externalState.conferenceReference != nil {
-            return 3
-        }
-        switch externalState.state {
-        case .waiting:
-            return 0
-        case .ringing:
-            return 0
-        case .requesting:
-            return 0
-        case .connecting:
-            if seconds > 2 {
-                return 2
-            } else {
-                return 1
-            }
-        case let .active(_, reception, _):
-            if let reception = reception, reception < 2, seconds > 2 {
-                return 2
-            }
-            return 1
-        case .reconnecting:
-            return 2
-        case .terminating:
-            return 0
-        case .terminated:
-            return 0
         }
     }
 }

@@ -1,0 +1,26 @@
+component DownloadsCapsule(width, title, status, progress, downloading, scale = 1, duration = 0.2) {
+    Button {
+        ZStack(alignment: .topLeading) {
+            ZStack {
+                InfiniteProgress(progress, lineWidth: 2).color("accentFill").frame(width: 32, height: 32)
+                    .opacity(downloading ? 1 : 0).animation(duration: duration, curve: "easeOut")
+                ZStack {
+                    ZStack(alignment: .topLeading) {
+                        Rect().background("filledButtonText").frame(width: 12, height: 14).cornerRadius(2)
+                        Rect().background("accentFill").frame(width: 7, height: 7).rotation(45).margin(leading: 8.5, top: -3.5)
+                    }.frame(width: 12, height: 14).clip()
+                }.frame(width: downloading ? 24 : 32, height: downloading ? 24 : 32).background("accentFill").cornerRadius(downloading ? 12 : 16)
+                    .animation(duration: duration, curve: "easeOut")
+            }.frame(width: 36, height: 36).margin(leading: 9, top: 5).accessibility(role: "none")
+            Text(title).font(size: 13, weight: .semibold).color(.text).lineLimit(1).lineBreak(.middle)
+                .frame(width: max(0, width - 93), alignment: .leading).margin(leading: 57, top: 5)
+            Text(status).font(size: 12).color(.secondary).lineLimit(1).lineBreak(.middle)
+                .frame(width: max(0, width - 93), alignment: .leading).margin(leading: 57, top: 24)
+            HStack(spacing: 0) {
+                Spacer()
+                Image("next").flipsForRightToLeft().accessibility(role: "none")
+            }.frame(width: width - 10, height: 46)
+            Rect().background("shadowLine").frame(width: width, height: 1)
+        }.frame(width: width, height: 46)
+    }.spacing(0).fillWidth().frame(height: 46).background("card").hoverColor("chatListHover").ripple("track")
+}

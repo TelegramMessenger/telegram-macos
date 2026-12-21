@@ -1,0 +1,15 @@
+{
+  "scenarios": {
+    "folders": {
+      "state": {
+        "folders": [{"id": 2, "title": "Work"}, {"id": 3, "title": "News"}, {"id": 5, "title": "Friends"}],
+        "selected": [3, 5]
+      }
+    },
+    "all": {
+      "state": {
+        "folders": [{"id": 2, "title": "Work"}]
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+component ChatInputSlowModeGlass(sl, idp) {
+    ChatInputSlowModeFace(sl: sl, idp: idp)
+        .glass(radius: 999, tint: sl.tint, shadow: true, border: true, interactive: true)
+}

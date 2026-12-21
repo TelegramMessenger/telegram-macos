@@ -1,0 +1,89 @@
+test "rows change the call settings" {
+    tap("comments")
+    expectCall("calls.setGroupComments", args: ["", false], count: 1)
+    tap("onlyAdmins")
+    expectCall("calls.muteNewMembers", args: ["", true], count: 1)
+    tap("ptt")
+    expectCall("ui.publish", args: [["checkPermission"]], count: 1)
+    expectCall("calls.setInputMode", args: ["", "pushToTalk"], count: 1)
+    tap("noise")
+    expectCall("calls.setNoiseSuppression", args: ["", false], count: 1)
+    tap("captions")
+    expectCall("calls.setGroupCaptions", args: ["", true], count: 1)
+    tap("resetLink")
+    expectCall("calls.resetGroupLink", args: [""], count: 1)
+    tap("end")
+    expectCall("ui.ask", count: 1)
+    tap("output")
+    expectCall("ui.menu", count: 1)
+    tap("self")
+    expectCall("calls.joinGroupAs", args: ["", "1"], count: 1)
+}
+
+test "push to talk shows the modes and the shortcut" {
+    scenario("pushToTalk")
+    tap("modeAlways")
+    expectCall("calls.setInputMode", args: ["", "always"], count: 1)
+    tap("shortcutButton")
+    expectCall("ui.publish", args: [["recordShortcut"]], count: 1)
+    expect(!element("comments").exists)
+}
+
+test "a stream shows the credentials and one end row" {
+    scenario("stream")
+    expect(element("server-url").exists)
+    expect(!element("ptt").exists)
+    expect(!element("resetLink").exists)
+    tap("revokeKey")
+    expectCall("ui.ask", count: 1)
+    tap("server-url")
+    expectCall("ui.copy", count: 1)
+}
+
+test "a pending request cannot run twice" {
+    scenario("pending")
+    handle("endCall", args: [])
+    expectCall("calls.endGroup", args: [""], count: 0)
+    set(pending: "")
+    handle("endCall", args: [])
+    expectCall("calls.endGroup", args: [""], count: 1)
+    advance(10)
+    expect(pending == "")
+}
+
+test "the empty title takes the keyboard when the opening animation ends, unless another field has it" {
+    set(title: "", didFocus: false, presented: false)
+    set(opening: ["pending": false, "remaining": 0.3])
+    advance(100)
+    expect(!presented)
+    advance(400)
+    expect(presented)
+    expect(didFocus)
+}
+
+test "a field that already has the keyboard keeps it" {
+    set(title: "", didFocus: false, presented: false, focused: "recordName")
+    set(opening: ["pending": false, "remaining": 0])
+    advance(200)
+    expect(!presented)
+    expect(!didFocus)
+}
+
+test "the push-to-talk shortcut joins the modifier, the keys in capitals and the mouse buttons" {
+    scenario("pushToTalk")
+    expect(element("shortcut").exists)
+    expect(shortcutText(["modifier": "⌘", "keys": ["k"], "mouse": [3]]) == "⌘K + MOUSE3")
+    expect(shortcutText(["modifier": "", "keys": ["a", "b"], "mouse": []]) == "A + B")
+    expect(shortcutText(["modifier": "⌥", "keys": [], "mouse": [3, 4]]) == "⌥ + MOUSE3 +  + MOUSE4")
+    expect(shortcutText(["modifier": "", "keys": [], "mouse": [5]]) == "MOUSE5")
+    expect(contains(element("shortcut").text, "⌥SPACE"))
+}
+
+test "a recorded shortcut is saved with the text the old Swift code stored" {
+    handle("shortcutRecorded", args: [["modifier": "⌘", "keys": ["k"], "mouse": [3]]])
+    expectCall("ui.publish", args: [["saveShortcut", "⌘K + MOUSE3"]], count: 1)
+    handle("shortcutRecorded", args: [["modifier": "⌥", "keys": [], "mouse": [3, 4]]])
+    expectCall("ui.publish", args: [["saveShortcut", "⌥ + MOUSE3 +  + MOUSE4"]], count: 1)
+    handle("shortcutRecorded", args: [["modifier": "", "keys": ["a", "b"], "mouse": []]])
+    expectCall("ui.publish", args: [["saveShortcut", "A + B"]], count: 1)
+}

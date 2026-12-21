@@ -1,0 +1,31 @@
+test "a quote continues at the end or immediately before a line feed" {
+    handle("resolveContinuation", args: [0, 65, nil, true])
+    expect(continuesQuote == true)
+    handle("resolveContinuation", args: [0, 56832, 10, true])
+    expect(continuesQuote == true)
+}
+
+test "a selection or an unquoted preceding unit cannot continue a quote" {
+    handle("resolveContinuation", args: [2, 65, nil, true])
+    expect(continuesQuote == false)
+    handle("resolveContinuation", args: [0, 65, nil, false])
+    expect(continuesQuote == false)
+}
+
+test "a trailing line feed and a caret inside a line do not continue a quote" {
+    handle("resolveContinuation", args: [0, 10, nil, true])
+    expect(continuesQuote == false)
+    handle("resolveContinuation", args: [0, 65, 66, true])
+    expect(continuesQuote == false)
+    handle("resolveContinuation", args: [0, 65, 13, true])
+    expect(continuesQuote == false)
+}
+
+test "the pending quote applies only at the recorded collapsed selection" {
+    handle("resolvePendingQuote", args: [12, 12, 0])
+    expect(appliesQuote == true)
+    handle("resolvePendingQuote", args: [12, 11, 0])
+    expect(appliesQuote == false)
+    handle("resolvePendingQuote", args: [12, 12, 1])
+    expect(appliesQuote == false)
+}

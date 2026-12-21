@@ -1,33 +1,19 @@
-import Cocoa
-import CoreText
-import InAppSettings
+import QuartzCore
 import InstantPageRendering
 import LoomCore
 import LoomUI
-import MessageUtils
+import ChatModeTypes
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMedia
 import TelegramTheme
 import HostedRows
-import TGUIKit
+import LoomAppKit; import Colors
 
-protocol ChatLoomRichDocumentHost: HostedRowItem {
-    var context: any AccountContextProtocol { get }
-    var chatInteraction: ChatInteraction { get }
-    var message: Message? { get }
-    var presentation: TelegramPresentationTheme { get }
-    var richDocumentLayout: InstantPageV2Layout { get }
-    var richDocumentDownload: AutomaticMediaDownloadSettings { get }
-    var richDocumentAutoplay: AutoplayMediaPreferences { get }
-    var richDocumentMediaCorners: ImageCorners? { get }
-    var richDocumentBubbled: Bool { get }
-}
-
-protocol ChatLoomRichRevealHost: ChatLoomRichDocumentHost {
+protocol ChatLoomRichRevealHost: ChatDrawnRichDocumentRow {
     var isStreaming: Bool { get }
     var richCostMap: InstantPageV2RevealCostMap? { get }
     var loomRevealedRichContentSize: CGSize { get }
@@ -57,17 +43,55 @@ enum ChatLoomRichShowMore {
 }
 
 extension ChatLoomDrawnRichText {
-    static func cutMask(_ data: (CGImage, NSEdgeInsets), bands: [CGRect], incoming: Bool, bubble: CGRect, richTop: CGFloat) -> CGImage? {
-        let zones = bands.map { CGRect(x: 0, y: richTop - bubble.minY + $0.minY, width: bubble.width, height: $0.height) }
-        let size = bubble.size
-        let cuts = ChatUnsupportedPapercutEdges.resolveBands(zones, backgroundSize: size)
-        guard !cuts.isEmpty else { return nil }
-        return ChatLoomDrawnRichTextImages.composedCut(data, size: size, cuts: cuts, incoming: incoming)
+    private static let edgeTiles = ChatLoomDrawnCache<String, (image: CGImage, width: CGFloat)>(limit: 4)
+
+    private static func edgeTile(_ name: String, scale: CGFloat) -> Value {
+        let tile = edgeTiles.value("\(name)@\(scale)") { () -> (image: CGImage, width: CGFloat)? in
+            guard let asset = TelegramVectorIcons.named(name), asset.size.width > 0 else { return nil }
+            var rect = CGRect(origin: .zero, size: asset.size)
+            guard let image = asset.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)]) else { return nil }
+            return (image, asset.size.width)
+        }
+        guard let tile else { return .null }
+        return .record(LoomRecord(["image": .string(ChatLoomDrawnGeneratedImages.name(tile.image)), "width": .double(tile.width)]))
     }
 
-    static func cutBackdrop(_ backdrop: ChatLoomBubbleBackdrop, mask: CGImage) -> ChatLoomBubbleBackdrop {
-        ChatLoomBubbleBackdrop(frame: backdrop.frame, fill: backdrop.fill, mask: backdrop.fill, slice: "slice 0.0 0.0 0.0 0.0",
-                               assetScale: System.backingScale, maskName: ChatLoomDrawnGeneratedImages.name(mask))
+    static func tornBackdrop(bands: [CGRect], incoming: Bool, bubble: CGRect, richTop: CGFloat) -> ChatLoomDrawnElement? {
+        let zones = bands.map { CGRect(x: 0, y: richTop - bubble.minY + $0.minY, width: bubble.width, height: $0.height) }
+        let cuts = ChatUnsupportedPapercutEdges.resolveBands(zones, backgroundSize: bubble.size)
+        guard !cuts.isEmpty else { return nil }
+        let scale = max(1, System.backingScale)
+        let pixel = 1 / scale
+        let tail = ChatUnsupportedPapercutTailInsets(incoming: incoming)
+        let left = ceil((1 - pixel + tail.left) * scale) / scale
+        let right = floor((bubble.width - (1 - pixel) - tail.right) * scale) / scale
+        var solids: [Value] = []
+        var edges: [Value] = []
+        var cursor: CGFloat = 0
+        func solid(to end: CGFloat) {
+            if end > cursor {
+                solids.append(.record(LoomRecord(["y": .double(cursor), "h": .double(end - cursor)])))
+            }
+        }
+        func edge(_ top: Bool, at y: CGFloat) {
+            guard right > left else { return }
+            let tile = edgeTile(top ? "Icon_Unsupported_Edge_Top" : "Icon_Unsupported_Edge_Bottom", scale: scale)
+            guard tile != .null else { return }
+            edges.append(.record(LoomRecord([
+                "tile": tile, "y": .double(floor(y * scale) / scale), "h": .double(top ? 10 - pixel : 10)
+            ])))
+        }
+        for cut in cuts {
+            solid(to: cut.frame.minY)
+            if cut.hasTopEdge { edge(true, at: cut.frame.minY - 1) }
+            if cut.hasBottomEdge { edge(false, at: cut.frame.maxY - 9) }
+            cursor = cut.frame.maxY
+        }
+        solid(to: bubble.height)
+        var element = ChatLoomDrawnElement.rect("tornBackdrop", bubble, color: .clear)
+        element.custom = "tornBackdrop"
+        element.extra = ["solids": .list(solids), "edges": .list(edges), "left": .double(left), "width": .double(max(0, right - left))]
+        return element
     }
 
     static func panels(_ items: [InstantPageV2UnsupportedItem], context: any AccountContextProtocol, origin: CGPoint, chrome: inout ChatLoomDrawnChrome) -> Bool {
@@ -79,7 +103,6 @@ extension ChatLoomDrawnRichText {
                 index += 1
                 var element = ChatLoomDrawnElement.rect("rtPanel\(index)", panel.rect, color: blurred ? .clear : panel.flatColor, radius: panel.cornerRadius)
                 element.continuous = false
-                element.clip = true
                 if blurred { element.material = panel.blurTint }
                 if let mask = panel.mask {
                     element.custom = "rtMaskPanel"
@@ -92,14 +115,10 @@ extension ChatLoomDrawnRichText {
     }
 
     static func mediaControl(argument: String, item: HostedRowItem, size: NSSize) -> LoomNativeControl? {
-        guard let item = item as? ChatLoomRichDocumentHost else { return nil }
+        guard let item = item as? ChatDrawnRichDocumentRow else { return nil }
         let parts = argument.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard parts.count >= 2, let index = Int(parts[1]) else { return nil }
         switch parts[0] {
-        case "m":
-            guard parts.count == 6, let media = item.richDocumentLayout.allMedias().first(where: { $0.index == index }) else { return nil }
-            return ChatLoomDrawnRichTextMediaControl(item: item, media: media, isFile: parts[2] == "1", spoiler: parts[3] == "1",
-                                                     square: parts[4] == "1", flags: parts[5], size: size)
         case "model":
             guard let media = item.richDocumentLayout.allMedias().first(where: { $0.index == index }),
                   let file = media.media as? TelegramMediaFile,
@@ -110,7 +129,19 @@ extension ChatLoomDrawnRichText {
         }
     }
 
-    static func mediaConfig(_ item: ChatLoomRichDocumentHost) -> (Media, CGSize, Int, Bool) -> (parent: Message, parameters: ChatMediaLayoutParameters)? {
+    static func mapSnapshot(_ map: TelegramMediaMap, size: CGSize) -> MapSnapshotMediaResource {
+        let scale: CGFloat = 2.0
+        var pw = max(1, Int((size.width > 0 ? size.width : 320) * scale))
+        var ph = max(1, Int((size.height > 0 ? size.height : 120) * scale))
+        let maxW = 1280
+        if pw > maxW {
+            ph = Int(CGFloat(ph) * CGFloat(maxW) / CGFloat(pw))
+            pw = maxW
+        }
+        return MapSnapshotMediaResource(latitude: map.latitude, longitude: map.longitude, width: Int32(pw), height: Int32(ph), zoom: 15)
+    }
+
+    static func mediaConfig(_ item: ChatDrawnRichDocumentRow) -> (Media, CGSize, Int, Bool) -> (parent: Message, parameters: ChatMediaLayoutParameters)? {
         return { [weak item] media, size, mediaIndex, isFile in
             guard let item = item, let message = item.message else { return nil }
             let context = item.context
@@ -119,15 +150,7 @@ extension ChatLoomDrawnRichText {
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: item.presentation)
             let automaticDownload = item.richDocumentDownload.isDownloable(message.withUpdatedMedia([media]))
             if let map = media as? TelegramMediaMap {
-                let scale: CGFloat = 2.0
-                var pw = max(1, Int((size.width > 0 ? size.width : 320) * scale))
-                var ph = max(1, Int((size.height > 0 ? size.height : 120) * scale))
-                let maxW = 1280
-                if pw > maxW {
-                    ph = Int(CGFloat(ph) * CGFloat(maxW) / CGFloat(pw))
-                    pw = maxW
-                }
-                let resource = MapSnapshotMediaResource(latitude: map.latitude, longitude: map.longitude, width: Int32(pw), height: Int32(ph), zoom: 15)
+                let resource = mapSnapshot(map, size: size)
                 let parameters = ChatMediaMapLayoutParameters(map: map, resource: resource, presentation: presentation, automaticDownload: true, execute: {
                     openLocationPreview(context: context, map: map, peer: parent.effectiveAuthor, messageId: parent.id)
                 }, imageSize: size.width > 0 && size.height > 0 ? size : nil, cornerRadius: item.richDocumentBubbled ? 0 : 8)
@@ -189,43 +212,6 @@ extension ChatLoomDrawnRichText {
     }
 }
 
-final class ChatLoomDrawnRichTextMediaControl: LoomNativeControl {
-    private let content: ChatMediaContentView
-
-    init?(item: ChatLoomRichDocumentHost, media: InstantPageMedia, isFile: Bool, spoiler: Bool, square: Bool, flags: String, size: NSSize) {
-        guard size.width > 0, size.height > 0,
-              let (parent, parameters) = ChatLoomDrawnRichText.mediaConfig(item)(media.media, size, media.index, isFile) else { return nil }
-        if spoiler { parameters.forceSpoiler = true }
-        _ = parameters.makeLabelsForWidth(size.width)
-        var position: LayoutPositionFlags = []
-        if flags.contains("t") { position.insert(.top) }
-        if flags.contains("b") { position.insert(.bottom) }
-        if flags.contains("l") { position.insert(.left) }
-        if flags.contains("r") { position.insert(.right) }
-        if !position.isEmpty {
-            parameters.bubbleCorners = { [weak item] in
-                item?.richDocumentMediaCorners
-            }
-        }
-        let contentClass: ChatMediaContentView.Type
-        if isFile, media.media is TelegramMediaFile {
-            contentClass = ChatFileContentView.self
-        } else {
-            contentClass = ChatLayoutUtils.contentNode(for: media.media)
-        }
-        let view = contentClass.init(frame: NSRect(origin: .zero, size: size))
-        (view as? ChatInteractiveContentView)?.squareCorners = square
-        view.update(with: media.media, size: size, context: item.context, parent: parent, parameters: parameters, animated: false,
-                    positionFlags: position.isEmpty ? nil : position)
-        view.updateLayout(size: size, transition: .immediate)
-        self.content = view
-    }
-
-    var view: NSView { content }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}
-
 extension ChatLoomDrawnRichTextReveal {
     static var streams: [AnyHashable: Entry] = [:]
 
@@ -244,7 +230,7 @@ extension ChatLoomDrawnRichTextReveal {
     }
 
     static func isActive(_ item: any ChatLoomRichRevealHost) -> Bool {
-        ChatLoomDrawnRichText.engineReveal && streams[item.stableId] != nil
+        streams[item.stableId] != nil
     }
 
     static func end(_ item: any ChatLoomRichRevealHost) {
@@ -259,7 +245,7 @@ extension ChatLoomDrawnRichTextReveal {
                    finalized: nil, latest: length, noAnimate: noAnimate)
         }
         if costMap.draftSegments.isEmpty {
-            var stream = streams[.main] ?? fresh(costMap.total, noAnimate: instant)
+            var stream = streams[.main] ?? fresh(costMap.total, noAnimate: false)
             if item.isStreaming, stream.latest != costMap.total {
                 stream.observations.append((now, costMap.total))
                 stream.latest = costMap.total
@@ -273,7 +259,7 @@ extension ChatLoomDrawnRichTextReveal {
         var next: [Key: Stream] = [:]
         for segment in costMap.draftSegments {
             let key = Key.segment(segment.key)
-            if segment.noAnimate || instant {
+            if segment.noAnimate {
                 next[key] = fresh(segment.cost, noAnimate: true)
                 continue
             }

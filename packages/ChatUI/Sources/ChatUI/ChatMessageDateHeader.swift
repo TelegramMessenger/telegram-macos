@@ -1,12 +1,12 @@
-import Cocoa
-import HostedRows
-import TGUIKit
+import Foundation
+import CoreText
+import ChatDrawnRows
+import LoomAppKit; import ColorEquality; import FoundationUtils
 import TelegramCore
 import Postbox
-import ChatHistoryModel
 import ChatModeTypes
-import InAppSettings
-import Localization
+import InputDataUI
+import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramTheme
@@ -15,6 +15,15 @@ import SwiftSignalKit
 
 
 
+
+private enum ChatDatePillPolicy {
+    private static let document = try? LoomScreenSource.bundled(id: "chat.history.date-pill", bundle: .module).bundledDocument()
+    static func evaluate(_ handler: String, _ facts: [String: Value]) -> Value? {
+        guard let document else { return nil }
+        let runtime = LoomRuntime(document: document, trust: .app)
+        return runtime.handle(handler, [.record(facts)]) ? runtime.value(of: "output") : nil
+    }
+}
 
 private func chatDateFormat(languageCode: String, withYear: Bool) -> String {
     let fixed = withYear ? "dd MMMM yyyy" : "dd MMMM"
@@ -94,10 +103,39 @@ protocol ChatHistoryDateSeparator: AnyObject where Self: ChatHistoryStickItem {
     var timestamp: Int32 { get }
     var chatInteraction: ChatInteraction? { get }
     var presentation: TelegramPresentationTheme { get }
-    var isBubbled: Bool { get }
 }
 
 extension ChatHistoryDateSeparator {
+    func activateDate(jumpDirectly: Bool = false, beforeCalendarOrDirectJump: () -> Void = {}) {
+        guard let interaction = chatInteraction else { return }
+        let mode: String
+        switch interaction.mode {
+        case .history: mode = "history"
+        case .thread: mode = "thread"
+        default: mode = "other"
+        }
+        let action = ChatDatePillPolicy.evaluate("activate", ["direct": .bool(jumpDirectly), "mode": .string(mode),
+                                                             "log": .bool(interaction.isLogInteraction), "search": .bool(interaction.isGlobalSearchMessage)])?.asString
+            ?? (jumpDirectly ? "direct" : "jump")
+        if action == "direct" {
+            beforeCalendarOrDirectJump()
+        } else if action == "calendar" {
+            let chatLocation = interaction.chatLocation
+            if ChatNavigationHooks.shared.showCalendar(interaction, Date(timeIntervalSince1970: TimeInterval(timestamp)), beforeCalendarOrDirectJump, { [weak interaction] date in
+                guard let interaction, interaction.chatLocation == chatLocation else { return }
+                interaction.jumpToDate(date)
+            }) {
+                return
+            }
+        }
+        if let location = messageCountLocation, case let .peer(_, _, _, _, _, minDate?, _) = location {
+            interaction.jumpToDate(Date(timeIntervalSince1970: TimeInterval(minDate)))
+        } else {
+            let timeDifference = interaction.mode == .scheduled ? 0 : interaction.interactionContext.timeDifference
+            interaction.jumpToDate(Date(timeIntervalSince1970: TimeInterval(timestamp) + timeDifference))
+        }
+    }
+
     var messageCountLocation: SearchMessagesLocation? {
         guard let interaction = chatInteraction, !interaction.isLogInteraction, !interaction.isGlobalSearchMessage,
               interaction.peerId.namespace != Namespaces.Peer.SecretChat, interaction.hiddenChatsFloor == nil else {
@@ -116,415 +154,209 @@ extension ChatHistoryDateSeparator {
     }
 }
 
-class ChatDateStickView : ChatHistoryStickView {
-    private let containerView = Control()
-    private let contentView = View()
-    private var separatorLabel: ChatLoomHistorySeparatorLabel?
-    private var separatorCounter: ChatLoomHistorySeparatorLabel?
-    private var preparedCount: LoomHostTextLayout?
-    private var countRequest: (count: Int, glass: Bool, width: CGFloat)?
-    private var countRevision = 0
-    private let countDisposable = MetaDisposable()
+final class ChatLoomHistoryDateMount {
+    private let screen: LoomEmbeddedScreen
+    private let registry: LoomHostText
+    private let floating: Bool
+    private(set) var item: ChatLoomHistoryDateItem
+    private var visible = true
+    private var generation = 0
+    private var inkVersion = 0
+    private var published: Value = .null
+    private var pointer: CGPoint?
+    private var titleInk: (line: CTLine?, palette: Int?) = (nil, nil)
+    private var titleSpans: Value = .list([])
     private var countLocation: SearchMessagesLocation?
-    private var cachedCount: (value: Int, timestamp: CFAbsoluteTime)?
-    private var expanded = false
-    private var scrollVisible = true
-    private var dateTrackingArea: NSTrackingArea?
-    private var requestId = 0
-    #if DEBUG
-    static var debugForceBlur = false
-    private let glassView = LiquidGlassView(frame: .zero, hasShadow: true, hasBorder: true, forceBlur: ChatDateStickView.debugForceBlur)
-    #else
-    private let glassView = LiquidGlassView(frame: .zero, hasShadow: true, hasBorder: true)
-    #endif
-    private var appliedColors: (presentation: TelegramPresentationTheme, usesGlass: Bool)?
-    public required init(frame frameRect: NSRect) {
-        self.contentView.isEventLess = true
-        self.glassView.isEventLess = true
-        super.init(frame: frameRect)
-        layer?.masksToBounds = false
-        containerView.layer?.masksToBounds = false
-        addSubview(containerView)
-        containerView.addSubview(glassView)
-        containerView.addSubview(contentView)
-        containerView.set(handler: { [weak self] _ in
-            self?.updateDateVisibility(animated: true)
-            self?.showCachedCount()
-        }, for: .Hover)
-        containerView.set(handler: { [weak self] _ in
-            self?.requestCount()
-        }, for: .LongOver)
-        containerView.set(handler: { [weak self] _ in
-            self?.cancelCount()
-            self?.updateDateVisibility(animated: true)
-        }, for: .Normal)
-        
-        containerView.set(handler: { [weak self] _ in
-            guard let self, let item = self.item as? ChatHistoryDateSeparator, let interaction = item.chatInteraction else { return }
-            var ignore: Bool = false
-            let table: ChatHistoryViewport? = item.chatHistory
-            if let table {
-                let row = table.visibleRows()
-                if row.length > 0 {
-                    let minRow = max(0, row.location)
-                    let maxRow = min(table.count - 1, row.location + row.length - 1)
-                    for i in minRow ... maxRow {
-                        if let underItem = table.item(at: i) as? ChatHistoryDateSeparator, underItem.timestamp == item.timestamp {
-                            ignore = true
-                            break
-                        }
-                    }
-                }
-            }
-            if self.header && !ignore {
-                self.cancelCount()
-                if let location = item.messageCountLocation, case let .peer(_, _, _, _, _, minDate?, _) = location {
-                    interaction.jumpToDate(Date(timeIntervalSince1970: TimeInterval(minDate)))
-                } else {
-                    let timeDifference = interaction.mode == .scheduled ? 0 : interaction.interactionContext.timeDifference
-                    interaction.jumpToDate(Date(timeIntervalSince1970: TimeInterval(item.timestamp) + timeDifference))
-                }
-                return
-            }
-            let canOpenCalendar: Bool
-            switch interaction.mode {
-            case .history, .thread:
-                canOpenCalendar = true
-            default:
-                canOpenCalendar = false
-            }
-            if canOpenCalendar, !interaction.isLogInteraction, !interaction.isGlobalSearchMessage {
-                let chatLocation = interaction.chatLocation
-                if let controller = ChatNavigationHooks.shared.makeCalendarModal(interaction.interactionContext, interaction.peerId, chatLocation.threadId, Date(timeIntervalSince1970: TimeInterval(item.timestamp)), { [weak interaction] date in
-                    guard let interaction, interaction.chatLocation == chatLocation else { return }
-                    interaction.jumpToDate(date)
-                }) {
-                    self.cancelCount()
-                    showModal(with: controller, for: interaction.interactionContext.window)
-                    return
-                }
-            }
-            if let location = item.messageCountLocation, case let .peer(_, _, _, _, _, minDate?, _) = location {
-                interaction.jumpToDate(Date(timeIntervalSince1970: TimeInterval(minDate)))
-            } else {
-                let timeDifference = interaction.mode == .scheduled ? 0 : interaction.interactionContext.timeDifference
-                interaction.jumpToDate(Date(timeIntervalSince1970: TimeInterval(item.timestamp) + timeDifference))
-            }
-        }, for: .Click)
-    }
-    
-    deinit {
-        countDisposable.dispose()
+    private let countRequest = MetaDisposable()
+    private var countRevision = 0
+    private var countLayoutRevision = 0
+
+    var view: LoomView { screen.view }
+
+    init?(item: ChatLoomHistoryDateItem, frame: CGRect, floating: Bool, list: ChatLoomHistoryList) {
+        let context = item.chatInteraction?.interactionContext
+        let appearance: LoomTheme = item.presentation.colors.isDark ? .dark : .light
+        let environment = (context as? LoomUIContextProviding)?.loomUI ?? LoomUIEnvironment {
+            LoomUIContext(theme: appearance, localize: { $0 })
+        }
+        let registry = LoomHostText(limit: 2, keepsTextForRegistration: true)
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.history.date-pill", bundle: .module),
+                                              environment: environment, account: context as AnyObject?, frame: frame,
+                                              automaticallyUpdatesAppearance: false, prefetchImages: false,
+                                              rendersInitially: false, hostTextRegistry: registry) else { return nil }
+        self.screen = screen
+        self.registry = registry
+        self.item = item
+        self.floating = floating
+        countLocation = item.messageCountLocation
+        screen.forwardScroll(to: list.root)
+        screen.onEvent = { [weak self] name, arguments in self?.onEvent(name, arguments) }
+        view.autoresizingMask = []
+        view.passesThroughNonInteractive = true
+        render()
     }
 
-    private func cancelCount(animated: Bool = true) {
-        requestId += 1
-        countDisposable.set(nil)
-        setExpanded(false, animated: animated)
-    }
+    deinit { countRequest.dispose() }
 
-    private func showCachedCount() {
-        guard window != nil, containerView.layer?.opacity != 0,
-              let item = item as? ChatHistoryDateSeparator, item.messageCountLocation == countLocation,
-              let cachedCount, CFAbsoluteTimeGetCurrent() - cachedCount.timestamp < 30 else {
-            return
-        }
-        setExpanded(true, animated: true)
-    }
-
-    private func requestCount() {
-        guard window != nil, containerView.layer?.opacity != 0, containerView.controlState == .Hover,
-              let item = item as? ChatHistoryDateSeparator, let interaction = item.chatInteraction,
-              let location = countLocation, item.messageCountLocation == location else {
-            return
-        }
-        if let cachedCount, CFAbsoluteTimeGetCurrent() - cachedCount.timestamp < 30 {
-            showCachedCount()
-            return
-        }
-        requestId += 1
-        let currentRequestId = requestId
-        countDisposable.set((chatDateMessageCount(context: interaction.interactionContext, location: location)
-        |> deliverOnMainQueue).start(next: { [weak self] count in
-            guard let self, self.requestId == currentRequestId,
-                  let item = self.item as? ChatHistoryDateSeparator, item.messageCountLocation == location,
-                  self.containerView.controlState == .Hover, let count, count > 0 else {
-                return
+    func update(item: ChatLoomHistoryDateItem, visible: Bool) {
+        if self.item !== item {
+            let location = item.messageCountLocation
+            if self.item.chatInteraction !== item.chatInteraction || self.item.timestamp != item.timestamp ||
+                self.item.presentation !== item.presentation || countLocation != location {
+                generation += 1
+                cancelCount()
+                countLocation = location
+                registry.unregister("date-count")
             }
-            self.cachedCount = (count, CFAbsoluteTimeGetCurrent())
-            self.setExpanded(true, animated: true)
+            self.item = item
+            inkVersion += 1
+            titleInk.line = nil
+        }
+        self.visible = visible
+        render()
+    }
+
+    func setVisible(_ visible: Bool, animated: Bool = false) {
+        guard self.visible != visible else { return }
+        self.visible = visible
+        render(animated: animated)
+    }
+
+    func pointerMoved(windowPoint: CGPoint?) {
+        guard floating else { return }
+        let point = windowPoint.flatMap { point in
+            view.window?.isKeyWindow == true && !view.isHiddenOrHasHiddenAncestor ? view.convert(point, from: nil) : nil
+        }
+        guard pointer != point else { return }
+        pointer = point
+        screen.handle("datePointer", [point.map { .list([.double($0.x), .double($0.y)]) } ?? .null])
+    }
+
+    func render(animated: Bool = false) {
+        let item = self.item
+        let location = item.messageCountLocation
+        if countLocation != location {
+            countLocation = location
+            generation += 1
+            cancelCount()
+            registry.unregister("date-count")
+        }
+        let presentation = datePresentation()
+        screen.presentationOverride = presentation
+        let allowsBlur = !TelegramUtilsHooks.shared.isLite(.blur)
+        let glass = floating && allowsBlur
+        let layout = item.label(glass: glass) { [weak self, weak item] in
+            guard let self, self.item === item else { return }
+            self.render()
+        }
+        if layout == nil, glass, published == .null { return }
+        if let layout, titleInk.line !== layout.lines.first || titleInk.palette != view.theme.identity {
+            titleInk = (layout.lines.first, view.theme.identity)
+            let revision = registry.register("date-title", layout.withPaletteIdentity(view.theme.identity))
+            titleSpans = LoomHostText.spans(id: "date-title", generation: revision, text: layout.string as String)
+        }
+        let size = view.bounds.size
+        let next: Value = .record([
+            "generation": .int(generation), "inkVersion": .int(inkVersion), "w": .double(size.width), "h": .double(size.height),
+            "title": .string(item.accessibilityLabel ?? ""), "spans": titleSpans,
+            "text": .record(["w": .double(Double(layout?.size.width ?? 0)), "h": .double(Double(layout?.size.height ?? 0))]),
+            "pinned": .bool(floating), "scrolling": .bool(visible), "vertical": .bool(item.monoforumState == .vertical),
+            "list": .bool(!item.isBubbled), "allowsBlur": .bool(allowsBlur),
+            "lite": .bool(TelegramUtilsHooks.shared.isLite(.animations)),
+            "reduceMotion": .bool(Platform.current.accessibility.reduceMotion),
+            "nativeGlass": .bool(System.liquidGlass), "forceBlur": .bool(false),
+            "dark": .bool(presentation.colors.isDark), "systemDark": .bool(theme.colors.isDark),
+            "glassColor": .string(ChatLoomTextBubble.color(presentation.colors.background)),
+            "serviceColor": .string(ChatLoomTextBubble.color(presentation.chatServiceItemColor)),
+            "enabled": .bool(item.chatInteraction != nil), "canFetch": .bool(countLocation != nil),
+            "metrics": .record(LoomRecord(ChatLoomDrawnService.dateMetrics))
+        ])
+        guard published != next else { return }
+        published = next
+        screen.handle("dateUpdate", [next, .bool(animated)])
+        view.updateNow()
+    }
+
+    private func datePresentation() -> TelegramPresentationTheme {
+        var result = item.presentation
+        item.chatHistory?.enumerateItems(with: { row in
+            if let message = row as? ChatHistoryMessageRow {
+                result = message.presentation
+                return false
+            }
+            if let date = row as? ChatHistoryDateSeparator {
+                result = date.presentation
+                return false
+            }
+            return true
+        })
+        return result
+    }
+
+    private func onEvent(_ name: String, _ arguments: [Value]) {
+        switch name {
+        case "dateHover":
+            screen.handle("dateHoverAt", [arguments.first ?? .bool(false), .double(CFAbsoluteTimeGetCurrent())])
+        case "datePress":
+            let keyboard = arguments.first?.isTruthy == true
+            let direct = !keyboard && ChatDatePillPolicy.evaluate("click", [
+                "floating": .bool(floating), "visibleDate": .bool(visibleInlineItem())
+            ])?.isTruthy == true
+            item.activateDate(jumpDirectly: direct) { screen.handle("dateNavigation") }
+        case "dateFetchCount":
+            fetch()
+        case "datePrepareCount":
+            if arguments.count == 3, let label = arguments[0].asString, let width = arguments[1].asFiniteDouble {
+                prepareCount(label, glass: arguments[2].isTruthy, width: width)
+            }
+        case "dateCancelCount":
+            cancelCount()
+        default:
+            break
+        }
+    }
+
+    private func visibleInlineItem() -> Bool {
+        guard floating, let table = item.chatHistory else { return false }
+        let range = table.visibleRows()
+        guard range.length > 0, range.location < table.count else { return false }
+        let upper = range.location + min(range.length, table.count - range.location)
+        return (range.location..<upper).contains { index in
+            (table.item(at: index) as? ChatHistoryDateSeparator)?.timestamp == item.timestamp
+        }
+    }
+
+    private func fetch() {
+        guard let interaction = item.chatInteraction, let location = countLocation, location == item.messageCountLocation else { return }
+        countRevision += 1
+        let revision = countRevision
+        countRequest.set((chatDateMessageCount(context: interaction.interactionContext, location: location) |> deliverOnMainQueue).start(next: { [weak self] count in
+            guard let self, self.countRevision == revision, self.item.messageCountLocation == location else { return }
+            self.screen.handle("dateReply", [count.map(Value.int) ?? .null, .double(CFAbsoluteTimeGetCurrent())])
         }))
     }
 
-    private var usesGlass: Bool {
-        return header && !TelegramUtilsHooks.shared.isLite(.blur)
-    }
-
-    private func updateCountLayout(_ item: ChatLoomHistoryDateItem, width: CGFloat) {
-        guard expanded, let cachedCount else { return }
-        let request = (count: cachedCount.value, glass: usesGlass, width: width)
-        if let countRequest, countRequest == request { return }
-        countRequest = request
+    private func cancelCount() {
         countRevision += 1
-        let revision = countRevision
-        item.countText(request.count, glass: request.glass, width: width) { [weak self, weak item] layout in
-            guard let self, let item, self.item === item, self.countRevision == revision, self.expanded else { return }
-            self.preparedCount = layout
+        countLayoutRevision += 1
+        countRequest.set(nil)
+    }
+
+    private func prepareCount(_ label: String, glass: Bool, width: CGFloat) {
+        countLayoutRevision += 1
+        let revision = countLayoutRevision
+        let item = self.item
+        item.prepareCountText(label, glass: glass, width: width) { [weak self, weak item] layout in
+            guard let self, self.item === item, self.countLayoutRevision == revision else { return }
+            let counter: Value
             if let layout {
-                let label = self.separatorCounter ?? ChatLoomHistorySeparatorLabel(container: self.contentView)
-                self.separatorCounter = label
-                label.update(layout)
-            }
-            self.updateLayout(size: self.frame.size, transition: .immediate)
-        }
-    }
-
-    private func setExpanded(_ expanded: Bool, animated: Bool) {
-        guard self.expanded != expanded, item is ChatHistoryDateSeparator else {
-            return
-        }
-        self.expanded = expanded
-        if !expanded {
-            countRequest = nil
-            countRevision += 1
-        }
-        let animate = animated && !TelegramUtilsHooks.shared.isLite(.animations) && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let transition: ContainedViewLayoutTransition = animate ? .animated(duration: 0.25, curve: .easeOut) : .immediate
-        updateLayout(size: frame.size, transition: transition)
-    }
-
-    public override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil {
-            cancelCount(animated: false)
-        }
-        updateTrackingAreas()
-        updateDateVisibility(animated: false)
-    }
-
-    public override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let dateTrackingArea {
-            removeTrackingArea(dateTrackingArea)
-            self.dateTrackingArea = nil
-        }
-        if header, window != nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
-            addTrackingArea(area)
-            dateTrackingArea = area
-        }
-    }
-
-    public override func mouseEntered(with event: NSEvent) {
-        super.mouseEntered(with: event)
-        updateDateVisibility(animated: true)
-    }
-
-    public override func mouseMoved(with event: NSEvent) {
-        super.mouseMoved(with: event)
-        updateDateVisibility(animated: true)
-    }
-
-    public override func mouseExited(with event: NSEvent) {
-        super.mouseExited(with: event)
-        updateDateVisibility(animated: true)
-    }
-
-    public override func hitTest(_ point: NSPoint) -> NSView? {
-        return header && containerView.layer?.opacity == 0 ? nil : super.hitTest(point)
-    }
-    
-    public override func mouseDown(with event: NSEvent) {
-        if header, let model = enclosingChatHistoryModel {
-            model.rowHitTest(windowPoint: event.locationInWindow)?.mouseDown(with: event)
-            return
-        }
-        super.mouseDown(with: event)
-    }
-    
-    public override func mouseUp(with event: NSEvent) {
-        if header, let model = enclosingChatHistoryModel {
-            model.rowHitTest(windowPoint: event.locationInWindow)?.mouseUp(with: event)
-            return
-        }
-        super.mouseUp(with: event)
-    }
-    
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public override var backdorColor: NSColor {
-        return .clear
-    }
-    
-    public override func updateIsVisible(_ visible: Bool, animated: Bool) {
-        scrollVisible = visible
-        updateDateVisibility(animated: animated)
-    }
-
-    private func updateDateVisibility(animated: Bool) {
-        let pointerNearDate: Bool
-        if header, let window, window.isKeyWindow, !isHiddenOrHasHiddenAncestor {
-            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-            pointerNearDate = containerView.frame.insetBy(dx: -12, dy: -6).intersection(bounds).contains(point)
-        } else {
-            pointerNearDate = false
-        }
-        let visible = scrollVisible || pointerNearDate
-        containerView.isHidden = !header && !visible
-        let opacity: Float = visible ? 1 : 0
-        if containerView.layer?.opacity != opacity {
-            containerView.change(opacity: CGFloat(opacity), animated: animated)
-        }
-        if !visible {
-            cancelCount(animated: false)
-        }
-    }
-    
-    
-    public override func viewWillMove(toSuperview newSuperview: NSView?) {
-        super.viewWillMove(toSuperview: newSuperview)
-        if let newSuperview {
-            glassView.parksWhenHidden = newSuperview is NSTableView || (!(newSuperview is ChatLoomStickyHeaderContainer) && item?.historyHostsRowsInLoom == true)
-        }
-    }
-
-    public override var header: Bool {
-        didSet {
-            updateColors()
-            if header != oldValue {
-                updateTrackingAreas()
-                updateDateVisibility(animated: false)
-            }
-        }
-    }
-    
-    
-    public override func updateColors() {
-        super.updateColors()
-        
-        if let item = item as? ChatHistoryDateSeparator {
-            var presentation = item.presentation
-            if let table = item.chatHistory {
-                table.enumerateItems(with: { item in
-                    if let item = item as? ChatHistoryMessageRow {
-                        presentation = item.presentation
-                        return false
-                    } else if let item = item as? ChatHistoryDateSeparator {
-                        presentation = item.presentation
-                        return false
-                    }
-                    return true
-                })
-            }
-            let usesGlass = self.usesGlass
-            if let appliedColors = self.appliedColors, appliedColors.presentation === presentation, appliedColors.usesGlass == usesGlass {
-                return
-            }
-            let styleChanged = self.appliedColors.flatMap { $0.usesGlass != usesGlass } ?? false
-            let animated = styleChanged && !TelegramUtilsHooks.shared.isLite(.animations) && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            self.appliedColors = (presentation, usesGlass)
-            glassView.updateLocalizationAndTheme(theme: presentation)
-            if animated {
-                glassView.isHidden = false
-                glassView.change(opacity: usesGlass ? 1 : 0, animated: true, completion: { [weak self] _ in
-                    guard let self, self.appliedColors?.usesGlass == false else {
-                        return
-                    }
-                    self.glassView.isHidden = true
-                })
+                let generation = self.registry.register("date-count", layout.withPaletteIdentity(self.view.theme.identity))
+                counter = .record(["w": .double(layout.size.width), "h": .double(layout.size.height),
+                                   "spans": LoomHostText.spans(id: "date-count", generation: generation, text: layout.string as String)])
             } else {
-                glassView.change(opacity: usesGlass ? 1 : 0, animated: false)
-                glassView.isHidden = !usesGlass
+                counter = .null
             }
-            let previousBackground = containerView.layer?.presentation()?.backgroundColor ?? containerView.layer?.backgroundColor
-            containerView.backgroundColor = usesGlass ? .clear : presentation.chatServiceItemColor
-            if animated, let layer = containerView.layer, let previousBackground, let background = layer.backgroundColor {
-                layer.animate(from: previousBackground, to: background, keyPath: "backgroundColor", timingFunction: .easeOut, duration: 0.2)
-            }
-            if styleChanged {
-                if animated {
-                    let fade = CATransition()
-                    fade.type = .fade
-                    fade.duration = 0.2
-                    contentView.layer?.add(fade, forKey: "styleFade")
-                }
-                updateLayout(size: frame.size, transition: .immediate)
-            }
-        }
-        
-    }
-    
-    
-    public override var wantsUpdateLayer: Bool { border == nil }
-
-    public override func updateLayer() {}
-    
-    public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        super.updateLayout(size: size, transition: transition)
-        
-        guard let item = item as? ChatLoomHistoryDateItem else {
-            return
-        }
-        
-        let metrics = ChatHistoryMetrics.current
-        let columnWidth = ChatLoomDrawnService.centeringWidth(rowWidth: size.width, list: !item.isBubbled)
-        let availableWidth = max(0, columnWidth - (item.monoforumState == .vertical ? metrics.datePillVerticalTopicWidthInset : metrics.datePillMaximumWidthInset))
-        let label = separatorLabel ?? ChatLoomHistorySeparatorLabel(container: contentView)
-        separatorLabel = label
-        let layout = item.label(glass: usesGlass) { [weak self] in guard let self else { return }; self.updateLayout(size: self.frame.size, transition: .immediate) }
-        label.update(layout)
-        let text = label.view
-        let textSize = layout?.size ?? .zero
-        updateCountLayout(item, width: size.width)
-        let countSize = preparedCount?.size ?? .zero
-        let dateWidth = min(textSize.width, availableWidth)
-        let countWidth = expanded && countSize.width > 0 ? countSize.width + metrics.dateCounterGap : 0
-        let pillSize = NSMakeSize(dateWidth + countWidth + metrics.servicePillHorizontalInset * 2, textSize.height + metrics.servicePillVerticalInset * 2)
-        let offset = item.monoforumState == .vertical ? metrics.serviceVerticalTopicOffset : 0
-        let rect = NSRect(x: floor((columnWidth - pillSize.width) / 2) + offset, y: floor((size.height - pillSize.height) / 2), width: pillSize.width, height: pillSize.height)
-        containerView.layer?.cornerRadius = pillSize.height / 2
-        contentView.layer?.cornerRadius = pillSize.height / 2
-        glassView.cornerRadius = pillSize.height / 2
-        transition.updateFrame(view: containerView, frame: rect)
-        transition.updateFrame(view: glassView, frame: rect.size.bounds)
-        glassView.updateLayout(size: rect.size, transition: transition)
-        transition.updateFrame(view: contentView, frame: rect.size.bounds)
-        transition.updateFrame(view: text, frame: NSRect(x: metrics.servicePillHorizontalInset, y: metrics.servicePillVerticalInset, width: dateWidth, height: textSize.height))
-        if let counter = separatorCounter?.view {
-            transition.updateFrame(view: counter, frame: NSRect(x: metrics.servicePillHorizontalInset + dateWidth + metrics.dateCounterGap, y: expanded ? metrics.servicePillVerticalInset : 11, width: countSize.width, height: countSize.height))
-            transition.updateAlpha(view: counter, alpha: expanded ? 1 : 0)
-        }
-    }
-
-    public override func set(item: HostedRowItem, animated: Bool) {
-        if let date = item as? ChatHistoryDateSeparator {
-            let previous = self.item as? ChatHistoryDateSeparator
-            let location = date.messageCountLocation
-            if previous !== date {
-                countRequest = nil
-                countRevision += 1
-            }
-            if previous?.chatInteraction !== date.chatInteraction || previous?.timestamp != date.timestamp || previous?.presentation !== date.presentation || countLocation != location {
-                cancelCount(animated: false)
-                cachedCount = nil
-                preparedCount = nil
-                separatorCounter?.update(nil)
-                countLocation = location
-            }
-            containerView.setAccessibilityLabel(item.accessibilityLabel ?? "")
-        }
-        super.set(item: item, animated: animated)
-        updateLayout(size: frame.size, transition: .immediate)
-    }
-    
-    public override func onInsert(_ animation: NSTableView.AnimationOptions, appearAnimated: Bool) {
-        if let item = item as? ChatHistoryDateSeparator, !TelegramUtilsHooks.shared.isLite(.animations) {
-            if item.isBubbled, appearAnimated {
-                self.containerView.layer?.animateScaleSpring(from: 0.5, to: 1, duration: 0.4, bounce: false)
-                self.containerView.layer?.animateAlpha(from: 0, to: 1, duration: 0.35)
-            }
+            self.screen.handle("dateCounter", [counter])
         }
     }
 }

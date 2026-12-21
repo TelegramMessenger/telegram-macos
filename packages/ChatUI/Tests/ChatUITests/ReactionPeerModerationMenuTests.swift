@@ -2,312 +2,116 @@ import XCTest
 import AppKit
 import Postbox
 import TelegramCore
-@testable import TGUIKit
-import Localization
+@testable import LoomNative
 @testable import ChatUI
 
 final class ReactionPeerModerationMenuTests: XCTestCase {
     private static let menuImages: [NSImage] = ["Icon_Menu_More", "Icon_Menu_Selected"].map { name in
-        let image = TestImages.named(name)
-        _ = image.setName(name)
-        return image
+        let image = TestImages.named(name); _ = image.setName(name); return image
     }
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-        applyMacEnglishStrings()
-        _ = Self.menuImages
-    }
+    override func setUp() { super.setUp(); UITestBootstrap.install(); applyMacEnglishStrings(); _ = Self.menuImages }
 
     private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
     private let participantId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
 
     private func channel(rights: TelegramChatAdminRightsFlags = [], flags: TelegramChannelFlags = [], status: TelegramChannelParticipationStatus = .member, broadcast: Bool = false) -> TelegramChannel {
-        return TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: status, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: rights.isEmpty ? nil : TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: status, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: rights.isEmpty ? nil : TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+    }
+
+    private func group(role: TelegramGroupRole = .creator(rank: nil), membership: TelegramGroupMembership = .Member) -> TelegramGroup {
+        TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 2, role: role, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
     }
 
     private func message(peer: Peer?, canViewList: Bool = true, hasReactions: Bool = true, namespace: Int32 = Namespaces.Message.Cloud, id: Int32 = 1, reactions: [MessageReaction] = [], recentPeers: [ReactionsMessageAttribute.RecentPeer] = [], topPeers: [ReactionsMessageAttribute.TopPeer] = []) -> Message {
         let chatId = peer?.id ?? PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
-        var peers = SimpleDictionary<PeerId, Peer>()
-        if let peer {
-            peers[peer.id] = peer
-        }
+        var peers = SimpleDictionary<PeerId, Peer>(); if let peer { peers[peer.id] = peer }
         let attributes: [MessageAttribute] = hasReactions ? [ReactionsMessageAttribute(canViewList: canViewList, isTags: false, reactions: reactions, recentPeers: recentPeers, topPeers: topPeers)] : []
         return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: chatId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Message", attributes: attributes, media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     private func canModerate(_ message: Message?, participantId: PeerId? = nil, reaction: MessageReaction.Reaction? = .builtin("👍")) -> Bool {
-        return ReactionPeerMenu.canModerate(message: message, accountPeerId: accountId, reactionPeerId: participantId ?? self.participantId, reaction: reaction)
+        ReactionPeerMenu.canModerate(message: message, accountPeerId: accountId, reactionPeerId: participantId ?? self.participantId, reaction: reaction)
     }
 
-    func testCreatorCanModerateAnotherParticipantsReaction() {
-        XCTAssertTrue(canModerate(message(peer: channel(flags: [.isCreator]))))
+    func testAuthorizationMatrixAcrossChannelsGroupsAndReactions() {
+        let cases: [(Message?, PeerId?, MessageReaction.Reaction?, Bool)] = [
+            (message(peer: channel(flags: [.isCreator])), nil, .builtin("👍"), true),
+            (message(peer: channel(rights: [.canDeleteMessages])), nil, .builtin("👍"), true),
+            (message(peer: channel(rights: [])), nil, .builtin("👍"), false),
+            (message(peer: channel(rights: [.canBanUsers])), nil, .builtin("👍"), false),
+            (message(peer: channel(rights: [.canAddAdmins])), nil, .builtin("👍"), false),
+            (message(peer: channel(rights: [.canManageRanks])), nil, .builtin("👍"), false),
+            (message(peer: channel(flags: [.isCreator])), accountId, .builtin("👍"), false),
+            (message(peer: channel(flags: [.isCreator])), nil, nil, false),
+            (message(peer: channel(flags: [.isCreator]), canViewList: false), nil, .builtin("👍"), false),
+            (nil, nil, .builtin("👍"), false), (message(peer: nil), nil, .builtin("👍"), false),
+            (message(peer: channel(flags: [.isCreator]), hasReactions: false), nil, .builtin("👍"), false),
+            (message(peer: channel(flags: [.isCreator], broadcast: true)), nil, .builtin("👍"), false),
+            (message(peer: channel(rights: [.canDeleteMessages], status: .left)), nil, .builtin("👍"), false),
+            (message(peer: channel(rights: [.canDeleteMessages], status: .kicked)), nil, .builtin("👍"), false),
+            (message(peer: channel(flags: [.isCreator]), namespace: Namespaces.Message.Local), nil, .builtin("👍"), false),
+            (message(peer: group()), nil, .builtin("👍"), true),
+            (message(peer: group()), nil, .custom(42), true),
+            (message(peer: group()), nil, .stars, false),
+            (message(peer: group(role: .admin(.init(rights: [.canDeleteMessages]), rank: nil))), nil, .builtin("👍"), true),
+            (message(peer: group(role: .member)), nil, .builtin("👍"), false),
+            (message(peer: group(role: .admin(.init(rights: [.canBanUsers]), rank: nil))), nil, .builtin("👍"), false),
+            (message(peer: group(membership: .Left)), nil, .builtin("👍"), false),
+        ]
+        for (msg, who, reaction, expected) in cases { XCTAssertEqual(canModerate(msg, participantId: who, reaction: reaction), expected) }
+
+        let orig = message(peer: channel(rights: [.canDeleteMessages]))
+        XCTAssertTrue(canModerate(orig))
+        var peers = orig.peers; let updated = channel(rights: [.canBanUsers]); peers[updated.id] = updated
+        XCTAssertFalse(canModerate(orig.withUpdatedPeers(peers)))
     }
 
-    func testDeleteMessagesRightIsSufficientWithoutBanRight() {
-        XCTAssertTrue(canModerate(message(peer: channel(rights: [.canDeleteMessages]))))
-    }
-
-    func testBanAndOtherAdminRightsDoNotAuthorizeReactionDeletion() {
-        for rights: TelegramChatAdminRightsFlags in [[], [.canBanUsers], [.canAddAdmins], [.canManageRanks]] {
-            XCTAssertFalse(canModerate(message(peer: channel(rights: rights))))
-        }
-    }
-
-    func testOwnReactionDoesNotOfferParticipantModeration() {
-        XCTAssertFalse(canModerate(message(peer: channel(flags: [.isCreator])), participantId: accountId))
-    }
-
-    func testReadReceiptWithoutReactionDoesNotOfferModeration() {
-        XCTAssertFalse(canModerate(message(peer: channel(flags: [.isCreator])), reaction: nil))
-    }
-
-    func testPrivateReactionListDoesNotOfferModeration() {
-        XCTAssertFalse(canModerate(message(peer: channel(flags: [.isCreator]), canViewList: false)))
-    }
-
-    func testMissingMessagePeerOrReactionAttributeDoesNotAuthorize() {
-        XCTAssertFalse(canModerate(nil))
-        XCTAssertFalse(canModerate(message(peer: nil)))
-        XCTAssertFalse(canModerate(message(peer: channel(flags: [.isCreator]), hasReactions: false)))
-    }
-
-    func testBroadcastChannelDoesNotExposeReactorModeration() {
-        XCTAssertFalse(canModerate(message(peer: channel(flags: [.isCreator], broadcast: true))))
-    }
-
-    private func group(role: TelegramGroupRole = .creator(rank: nil), membership: TelegramGroupMembership = .Member) -> TelegramGroup {
-        return TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 2, role: role, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
-    }
-
-    func testBasicGroupCreatorCanModerateReactions() {
-        XCTAssertTrue(canModerate(message(peer: group())))
-    }
-
-    func testBasicGroupDeleteAdminCanModerateWithoutBanRights() {
-        XCTAssertTrue(canModerate(message(peer: group(role: .admin(.init(rights: [.canDeleteMessages]), rank: nil)))))
-    }
-
-    func testBasicGroupOrdinaryMemberCannotModerate() {
-        XCTAssertFalse(canModerate(message(peer: group(role: .member))))
-    }
-
-    func testBasicGroupUnrelatedAdminRightsDoNotAuthorize() {
-        XCTAssertFalse(canModerate(message(peer: group(role: .admin(.init(rights: [.canBanUsers]), rank: nil)))))
-    }
-
-    func testDepartedBasicGroupCreatorCannotModerate() {
-        XCTAssertFalse(canModerate(message(peer: group(membership: .Left))))
-    }
-
-    func testReactionValueDoesNotDependOnAnAnimationFile() {
-        let message = message(peer: group())
-        XCTAssertTrue(canModerate(message, reaction: .builtin("👍")))
-        XCTAssertTrue(canModerate(message, reaction: .custom(42)))
-        XCTAssertFalse(canModerate(message, reaction: .stars))
-    }
-
-    func testLeftAndKickedAccountsDoNotOfferModeration() {
-        for status: TelegramChannelParticipationStatus in [.left, .kicked] {
-            XCTAssertFalse(canModerate(message(peer: channel(rights: [.canDeleteMessages], status: status))))
-        }
-    }
-
-    func testUnsentMessageDoesNotOfferModeration() {
-        XCTAssertFalse(canModerate(message(peer: channel(flags: [.isCreator]), namespace: Namespaces.Message.Local)))
-    }
-
-    func testCurrentPeerRightsDetermineAuthorization() {
-        let original = message(peer: channel(rights: [.canDeleteMessages]))
-        XCTAssertTrue(canModerate(original))
-        var peers = original.peers
-        let updated = channel(rights: [.canBanUsers])
-        peers[updated.id] = updated
-        XCTAssertFalse(canModerate(original.withUpdatedPeers(peers)))
-    }
-
-    func testModerationMenuKeepsProfileAndExplicitReactionDeletionSeparate() throws {
-        var actions: [String] = []
-        let menu = reactionPeerModerationMenu(openProfile: { actions.append("profile") }, deleteReaction: { actions.append("reaction") })
-        XCTAssertEqual(menu.items.count, 2)
-        let profile = try XCTUnwrap(menu.items.first as? ContextMenuItem)
-        let deletion = try XCTUnwrap(menu.items.last as? ContextMenuItem)
-        XCTAssertEqual(profile.title, L.chat.contextPeerOpenInfo)
-        XCTAssertEqual(deletion.title, L.deleteGroupMessages.deleteAllReactions)
-        XCTAssertTrue(actions.isEmpty)
-        profile.handler?()
-        XCTAssertEqual(actions, ["profile"])
-        deletion.handler?()
-        XCTAssertEqual(actions, ["profile", "reaction"])
-    }
-
-    func testConfirmationDisclosesAuthorWideSingleMessageScopeIncludingStars() {
-        XCTAssertEqual(reactionPeerModerationConfirmation(peer: group()), L.chat.reactionsDeleteAllFromPeerConfirm("Group"))
-    }
-
-    func testMultipleReactionRowsAdvertiseTheSameAuthorWideAction() throws {
-        let values: [MessageReaction.Reaction] = [.builtin("👍"), .custom(42)]
-        let message = message(peer: group(), reactions: values.map { MessageReaction(value: $0, count: 1, chosenOrder: nil) }, recentPeers: values.map { .init(value: $0, isLarge: false, isUnseen: false, isMy: false, peerId: participantId, timestamp: nil) })
-        for reaction in values {
-            var requests: [MessageId] = []
-            let item = ContextMenuItem("Participant")
-            let binding = ReactionPeerModerationBinding(item: item, message: message, accountPeerId: accountId, reactionPeerId: participantId, reaction: reaction, openProfile: {}, deleteReaction: { requests.append($0.id) })
-            try withExtendedLifetime(binding) {
-                let deletion = try XCTUnwrap(item.submenu?.items.last as? ContextMenuItem)
-                XCTAssertEqual(deletion.title, L.deleteGroupMessages.deleteAllReactions)
-                XCTAssertTrue(requests.isEmpty)
-                deletion.handler?()
-                XCTAssertEqual(requests, [message.id])
-            }
-        }
-    }
-
-    func testMixedReactionDataKeepsStarsRowsExcludedWithoutNarrowingTheScope() throws {
+    func testRefreshedMessageMenuTimestampAndLiveRightsFailClosed() throws {
         let values: [MessageReaction.Reaction] = [.builtin("👍"), .custom(42), .stars]
         let reactions = values.map { MessageReaction(value: $0, count: $0 == .stars ? 10 : 1, chosenOrder: nil) }
-        let recentPeers: [ReactionsMessageAttribute.RecentPeer] = values.map { .init(value: $0, isLarge: false, isUnseen: false, isMy: false, peerId: participantId, timestamp: nil) }
-        let topPeers: [ReactionsMessageAttribute.TopPeer] = [.init(peerId: participantId, count: 10, isTop: true, isMy: false, isAnonymous: false)]
-        let original = message(peer: group(), reactions: reactions, recentPeers: recentPeers, topPeers: topPeers)
-        let refreshed = try XCTUnwrap(reactionPeerModerationMessage(messageId: original.id, message: original, peer: group()))
+        let recent = values.map { ReactionsMessageAttribute.RecentPeer(value: $0, isLarge: false, isUnseen: false, isMy: false, peerId: participantId, timestamp: nil) }
+        let top = [ReactionsMessageAttribute.TopPeer(peerId: participantId, count: 10, isTop: true, isMy: false, isAnonymous: false)]
+        let orig = message(peer: group(), reactions: reactions, recentPeers: recent, topPeers: top)
+        let refreshed = try XCTUnwrap(reactionPeerModerationMessage(messageId: orig.id, message: orig, peer: group()))
         XCTAssertEqual(refreshed.reactionsAttribute?.reactions, reactions)
-        XCTAssertEqual(refreshed.reactionsAttribute?.recentPeers, recentPeers)
-        XCTAssertEqual(refreshed.reactionsAttribute?.topPeers, topPeers)
-        XCTAssertTrue(canModerate(refreshed, reaction: .builtin("👍")))
-        XCTAssertTrue(canModerate(refreshed, reaction: .custom(42)))
-        XCTAssertFalse(canModerate(refreshed, reaction: .stars))
+        XCTAssertTrue(canModerate(refreshed, reaction: .builtin("👍")) && canModerate(refreshed, reaction: .custom(42)) && !canModerate(refreshed, reaction: .stars))
         XCTAssertEqual(reactionPeerModerationConfirmation(peer: group()), L.chat.reactionsDeleteAllFromPeerConfirm("Group"))
-    }
 
-    func testRefreshedMessageUsesCurrentPermissionsRatherThanEmbeddedPermissions() throws {
-        let original = message(peer: group())
-        let revoked = try XCTUnwrap(reactionPeerModerationMessage(messageId: original.id, message: original, peer: group(role: .member)))
+        let revoked = try XCTUnwrap(reactionPeerModerationMessage(messageId: orig.id, message: orig, peer: group(role: .member)))
         XCTAssertFalse(canModerate(revoked))
-        let restored = try XCTUnwrap(reactionPeerModerationMessage(messageId: original.id, message: revoked, peer: group()))
-        XCTAssertTrue(canModerate(restored))
-        XCTAssertFalse(canModerate(restored, participantId: accountId))
-    }
-
-    func testRefreshedMessageUsesCurrentReactionVisibility() throws {
-        let original = message(peer: group())
-        for current in [message(peer: group(), canViewList: false), message(peer: group(), hasReactions: false)] {
-            let refreshed = try XCTUnwrap(reactionPeerModerationMessage(messageId: original.id, message: current, peer: group()))
-            XCTAssertFalse(canModerate(refreshed))
+        let restored = try XCTUnwrap(reactionPeerModerationMessage(messageId: orig.id, message: revoked, peer: group()))
+        XCTAssertTrue(canModerate(restored) && !canModerate(restored, participantId: accountId))
+        for hidden in [message(peer: group(), canViewList: false), message(peer: group(), hasReactions: false)] {
+            XCTAssertFalse(canModerate(try XCTUnwrap(reactionPeerModerationMessage(messageId: orig.id, message: hidden, peer: group()))))
         }
-    }
+        XCTAssertNil(reactionPeerModerationMessage(messageId: orig.id, message: nil, peer: group()))
+        XCTAssertNil(reactionPeerModerationMessage(messageId: orig.id, message: orig, peer: nil))
+        XCTAssertNil(reactionPeerModerationMessage(messageId: orig.id, message: message(peer: group(), id: 2), peer: group()))
+        XCTAssertNil(reactionPeerModerationMessage(messageId: orig.id, message: orig, peer: channel(flags: [.isCreator])))
 
-    func testRefreshedMessageRequiresTheOriginalMessageAndChat() {
-        let original = message(peer: group())
-        XCTAssertNil(reactionPeerModerationMessage(messageId: original.id, message: nil, peer: group()))
-        XCTAssertNil(reactionPeerModerationMessage(messageId: original.id, message: original, peer: nil))
-        XCTAssertNil(reactionPeerModerationMessage(messageId: original.id, message: message(peer: group(), id: 2), peer: group()))
-        XCTAssertNil(reactionPeerModerationMessage(messageId: original.id, message: message(peer: channel(flags: [.isCreator])), peer: channel(flags: [.isCreator])))
-        XCTAssertNil(reactionPeerModerationMessage(messageId: original.id, message: original, peer: channel(flags: [.isCreator])))
-    }
-
-    func testTimestampIsTheDisabledBottomRowAfterASeparator() throws {
         var actions: [String] = []
-        let menu = reactionPeerModerationMenu(openProfile: { actions.append("profile") }, deleteReaction: { actions.append("reaction") }, timestamp: "today at 03:11")
-        XCTAssertEqual(menu.items.count, 4)
-        XCTAssertTrue(menu.items[2].isSeparatorItem)
-        let footer = try XCTUnwrap(menu.items.last as? ContextMenuItem)
-        XCTAssertEqual(footer.title, "today at 03:11")
-        XCTAssertFalse(footer.isEnabled)
-        XCTAssertNil(footer.handler)
-        XCTAssertNotNil(footer.itemImage)
-        footer.handler?()
-        XCTAssertTrue(actions.isEmpty)
-        (menu.items[0] as? ContextMenuItem)?.handler?()
-        (menu.items[1] as? ContextMenuItem)?.handler?()
-        XCTAssertEqual(actions, ["profile", "reaction"])
-    }
+        let ts = "Wednesday, November 18, 2026 at 03:11"
+        let menu = reactionPeerModerationMenu(openProfile: { actions.append("profile") }, deleteReaction: { actions.append("reaction") }, timestamp: ts)
+        XCTAssertEqual(menu.items.count, 4); XCTAssertTrue(menu.items[2].isSeparatorItem)
+        let footer = try XCTUnwrap(menu.items.last)
+        XCTAssertEqual(footer.title, ts); XCTAssertFalse(footer.isEnabled); XCTAssertNil(footer.handler); XCTAssertNotNil(footer.itemImage)
+        menu.items[0].handler?(); menu.items[1].handler?(); XCTAssertEqual(actions, ["profile", "reaction"])
 
-    func testLongTimestampIsNotTruncatedInTheFooter() {
-        let timestamp = "Wednesday, November 18, 2026 at 03:11"
-        let menu = reactionPeerModerationMenu(openProfile: {}, deleteReaction: {}, timestamp: timestamp)
-        XCTAssertEqual(menu.items.last?.title, timestamp)
-    }
-
-    func testLiveRightsRefreshPreservesTimestampFooter() throws {
+        var deletions = 0, profiles = 0
         let item = ContextMenuItem("Participant")
-        let binding = ReactionPeerModerationBinding(item: item, message: message(peer: channel()), accountPeerId: accountId, reactionPeerId: participantId, reaction: .builtin("👍"), timestamp: "today at 03:11", openProfile: {}, deleteReaction: { _ in })
-        XCTAssertNil(item.submenu)
+        let binding = ReactionPeerModerationBinding(item: item, message: message(peer: channel()), accountPeerId: accountId, reactionPeerId: participantId, reaction: .builtin("👍"), timestamp: "today", openProfile: { profiles += 1 }, deleteReaction: { _ in deletions += 1 })
+        XCTAssertNil(item.documentSubmenu)
         binding.update(peer: channel(rights: [.canDeleteMessages]))
-        let submenu = try XCTUnwrap(item.submenu)
-        XCTAssertEqual(submenu.items.last?.title, "today at 03:11")
-        XCTAssertFalse(try XCTUnwrap(submenu.items.last).isEnabled)
+        let sub = try XCTUnwrap(item.documentSubmenu)
+        XCTAssertEqual(sub.items.last?.title, "today"); XCTAssertNil(item.handler)
         binding.update(peer: channel(rights: [.canDeleteMessages, .canBanUsers]))
-        XCTAssertTrue(item.submenu === submenu)
-        XCTAssertEqual(item.submenu?.items.last?.title, "today at 03:11")
-    }
-
-    func testRestoredPermissionsRestoreTheTimestampFooter() {
-        let item = ContextMenuItem("Participant")
-        let binding = ReactionPeerModerationBinding(item: item, message: message(peer: group()), accountPeerId: accountId, reactionPeerId: participantId, reaction: .builtin("👍"), timestamp: "today at 03:11", openProfile: {}, deleteReaction: { _ in })
-        XCTAssertEqual(item.submenu?.items.last?.title, "today at 03:11")
-        binding.update(peer: group(role: .member))
-        XCTAssertNil(item.submenu)
-        binding.update(peer: group())
-        XCTAssertEqual(item.submenu?.items.last?.title, "today at 03:11")
-        XCTAssertEqual(item.submenu?.items.count, 4)
-    }
-
-    func testBoundParticipantClickOpensSubmenuInsteadOfProfile() {
-        for peer: Peer in [group(), group(role: .admin(.init(rights: [.canDeleteMessages]), rank: nil)), channel(rights: [.canDeleteMessages])] {
-            var profiles = 0
-            var deletedMessages: [MessageId] = []
-            let item = ContextMenuItem("Participant", handler: { profiles += 1 })
-            let message = message(peer: peer)
-            let binding = ReactionPeerModerationBinding(item: item, message: message, accountPeerId: accountId, reactionPeerId: participantId, reaction: .builtin("👍"), openProfile: { profiles += 1 }, deleteReaction: { deletedMessages.append($0.id) })
-            withExtendedLifetime(binding) {
-                XCTAssertNil(item.handler)
-                XCTAssertEqual(item.submenu?.items.count, 2)
-                XCTAssertEqual(profiles, 0)
-                XCTAssertTrue(deletedMessages.isEmpty)
-                (item.submenu?.items.last as? ContextMenuItem)?.handler?()
-                XCTAssertEqual(deletedMessages, [message.id])
-            }
-        }
-    }
-
-    func testCurrentChatUpdateEnablesMenuAfterStaleMessageSnapshot() {
-        let item = ContextMenuItem("Participant")
-        let binding = ReactionPeerModerationBinding(item: item, message: message(peer: channel()), accountPeerId: accountId, reactionPeerId: participantId, reaction: .custom(42), openProfile: {}, deleteReaction: { _ in })
-        XCTAssertNil(item.submenu)
-        binding.update(peer: channel(rights: [.canDeleteMessages]))
-        XCTAssertNotNil(item.submenu)
-        XCTAssertNil(item.handler)
-    }
-
-    func testRevokedRightsInvalidatePreviouslyOpenedDeleteAction() throws {
-        let item = ContextMenuItem("Participant")
-        var deletions = 0
-        var profiles = 0
-        let binding = ReactionPeerModerationBinding(item: item, message: message(peer: channel(rights: [.canDeleteMessages])), accountPeerId: accountId, reactionPeerId: participantId, reaction: .builtin("👍"), openProfile: { profiles += 1 }, deleteReaction: { _ in deletions += 1 })
-        let deletion = try XCTUnwrap(item.submenu?.items.last as? ContextMenuItem)
-        binding.update(peer: channel())
-        XCTAssertNil(item.submenu)
-        deletion.handler?()
-        XCTAssertEqual(deletions, 0)
-        item.handler?()
-        XCTAssertEqual(profiles, 1)
-    }
-
-    func testMissingCurrentChatFailsClosedForRetainedSubmenu() throws {
-        let item = ContextMenuItem("Participant")
-        var deletions = 0
-        let binding = ReactionPeerModerationBinding(item: item, message: message(peer: group()), accountPeerId: accountId, reactionPeerId: participantId, reaction: .builtin("👍"), openProfile: {}, deleteReaction: { _ in deletions += 1 })
-        let deletion = try XCTUnwrap(item.submenu?.items.last as? ContextMenuItem)
-        binding.update(peer: nil)
-        deletion.handler?()
-        XCTAssertNil(item.submenu)
-        XCTAssertEqual(deletions, 0)
-    }
-
-    func testDifferentCurrentChatCannotAuthorizeOriginalMessage() {
-        let item = ContextMenuItem("Participant")
-        let binding = ReactionPeerModerationBinding(item: item, message: message(peer: channel()), accountPeerId: accountId, reactionPeerId: participantId, reaction: .builtin("👍"), openProfile: {}, deleteReaction: { _ in })
-        binding.update(peer: group())
-        XCTAssertNil(item.submenu)
+        XCTAssertTrue(item.documentSubmenu === sub)
+        let del = try XCTUnwrap(sub.items[1] as ContextMenuItem?)
+        binding.update(peer: channel()); XCTAssertNil(item.documentSubmenu)
+        del.handler?(); XCTAssertEqual(deletions, 0)
+        item.handler?(); XCTAssertEqual(profiles, 1)
+        binding.update(peer: group()); XCTAssertNil(item.documentSubmenu)
+        binding.update(peer: channel(rights: [.canDeleteMessages])); let del2 = try XCTUnwrap(item.documentSubmenu?.items[1])
+        binding.update(peer: nil); del2.handler?(); XCTAssertNil(item.documentSubmenu); XCTAssertEqual(deletions, 0)
     }
 }

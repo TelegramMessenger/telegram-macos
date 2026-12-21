@@ -1,0 +1,60 @@
+test "Reply actions keep the attachment order and only send to a peer" {
+    handle("attach", args: [[:]])
+    expect(count(state("items")) == 2)
+    expect(state("items")[0].id == "attachMedia")
+    expect(state("items")[1].id == "attachFile")
+    handle("copyLinkMenu", args: [[:]])
+    expect(state("items")[0].id == "copyLink")
+    handle("starPriceMenu", args: [["hasPeer": true]])
+    expect(count(state("items")) == 4)
+    expect(state("items")[0].id == "send")
+    expect(state("items")[1].separator)
+    expect(state("items")[2].id == "setPrice")
+    expect(state("items")[3].id == "resetPrice")
+    expect(state("items")[3].destructive)
+    handle("starPriceMenu", args: [["hasPeer": false]])
+    expect(count(state("items")) == 2)
+    expect(state("items")[0].id == "setPrice")
+    expect(state("items")[1].id == "resetPrice")
+}
+
+test "Viewer names truncate without changing the target" {
+    handle("viewers", args: [["peers": [["index": 0, "name": "123456789012345678901"], ["index": 1, "name": "Bob"]]]])
+    expect(state("items") == [["custom": "viewer", "index": 0, "title": "12345678901234567..."], ["custom": "viewer", "index": 1, "title": "Bob"]])
+}
+
+test "Media links show the URL as a disabled row" {
+    handle("area", args: [["kind": "link", "url": "https://example.org"]])
+    expect(state("items")[0].id == "open" && state("items")[1].separator)
+    expect(state("items")[2] == ["title": "https://example.org", "enabled": false])
+    handle("area", args: [["kind": "venue"]])
+    expect(count(state("items")) == 1 && state("items")[0].icon == "menu_location")
+    handle("area", args: [["kind": "channelMessage"]])
+    expect(state("items")[0].icon == "menu_show_message")
+    handle("area", args: [["kind": "starGift"]])
+    expect(state("items")[0].id == "open")
+    handle("area", args: [["kind": "weather"]])
+    expect(count(state("items")) == 0)
+}
+
+test "Stream actions distinguish admin, own, send-as and partial messages" {
+    handle("message", args: [["author": "Ada", "hasText": true, "admin": true, "account": false, "sendAs": false, "full": true]])
+    expect(state("items")[0].custom == "avatar" && state("items")[1].title == "Ada")
+    expect(count(state("items")) == 7)
+    expect(state("items")[1].id == "profile")
+    expect(state("items")[2].separator)
+    expect(state("items")[3].id == "copy")
+    expect(state("items")[4].id == "report")
+    expect(state("items")[5].separator)
+    expect(state("items")[6].id == "delete")
+    expect(state("items")[6].destructive)
+    handle("message", args: [["author": "Bob", "hasText": false, "admin": true, "account": false, "sendAs": true, "full": true]])
+    expect(count(state("items")) == 4)
+    expect(state("items")[1].id == "profile")
+    expect(state("items")[2].separator)
+    expect(state("items")[3].id == "deleteMine")
+    handle("message", args: [["author": "Me", "hasText": true, "admin": false, "account": true, "sendAs": false, "full": true]])
+    expect(state("items")[5].id == "deleteMine")
+    handle("message", args: [["author": nil, "hasText": true, "admin": true, "account": false, "sendAs": false, "full": false]])
+    expect(count(state("items")) == 1 && state("items")[0].id == "copy")
+}

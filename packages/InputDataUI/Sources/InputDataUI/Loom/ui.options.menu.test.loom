@@ -1,0 +1,8 @@
+test "Widget choices preserve source indices, disabled options and selection" {
+    handle("menu", args: [[["kind": "header", "title": "Language"], ["kind": "option", "title": "English", "enabled": true, "selected": true],
+        ["kind": "separator"], ["kind": "option", "title": "Other", "enabled": false, "selected": false]]])
+    expectCall("ui.menu", args: ["picked", [["title": "Language", "enabled": false], ["title": "English", "id": 1, "enabled": true, "checked": true],
+        ["separator": true], ["title": "Other", "id": 3, "enabled": false, "checked": false]]], count: 1)
+    handle("picked", args: [1])
+    expectEvent("pick", args: [1], count: 1)
+}

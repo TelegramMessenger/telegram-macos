@@ -1,0 +1,29 @@
+import "./developer.workspace.receipts.shared.loom"
+
+state text = ""
+state greeting = nil
+state assistantSize = [360, 400]
+
+func undoTitle(change, value) = change == "saveScreen" ? l10n("LoomDeveloper.UndoSaveScreen", value)
+    : change == "discardDraft" ? l10n("LoomDeveloper.UndoDiscardDraft", value)
+    : change == "assistantScreen" ? l10n("LoomDeveloper.UndoAssistant", value + ".loom")
+    : change == "assistantFiles" ? l10n("LoomDeveloper.UndoAssistant", changedFileNames(value))
+    : change == "newProject" ? l10n("LoomDeveloper.UndoNewProject", value)
+    : change == "openFolder" ? l10n("LoomDeveloper.UndoOpenFolder", value)
+    : change == "duplicateProject" ? l10n("LoomDeveloper.UndoDuplicate", value)
+    : change == "duplicateFile" ? l10n("LoomDeveloper.UndoDuplicate", fileBaseName(value))
+    : change == "newFile" ? l10n("LoomDeveloper.UndoNewFile", fileBaseName(value))
+    : ""
+
+func assistantTitle(name, edited) = (edited == nil ? name : l10n("LoomDeveloper.EditedCopyTitle", edited)) + " · Loom Developer"
+
+on assistant(name, edited) {
+    text = assistantTitle(name, edited)
+    greeting = edited == nil ? nil : l10n("LoomDeveloper.EditedCopyGreeting", edited)
+}
+
+on undo(change, value) {
+    text = undoTitle(change, value)
+}
+
+Spacer()

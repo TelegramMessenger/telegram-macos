@@ -2,6 +2,8 @@
 
 How current Telegram macOS screens look, and which Loom components produce that look. Build new UI from these parts so every screen feels like the same app.
 
+**Start with [guidelines.md](guidelines.md)**: the owner's accepted and rejected designs as checkable rules (layout, motion, glass), the anti-patterns with fixes, before/after pictures and the self-review checklist. [snippets.md](snippets.md) has 14 compiled recipes. Where this page and the guidelines disagree, the guidelines are newer.
+
 Agents read the compact version: `loom docs design` (the `design` topic of `loomc-telegram docs` and of the `loom_docs` tool). It holds the rules, compiled snippets and tables of components, colours, fonts, spacing, radii and motion measured from the prelude, the theme and every app screen. `tools/loom/design-guide.py` generates it from `tools/loom/design-guide.template.md` into `packages/LoomTelegram/Sources/LoomTelegram/Resources/design.md`; rerun `python3 -I tools/loom/design-guide.py` after editing the template or after a large UI change, and `DesignGuideTests` compiles every snippet. All components named here live in the Telegram prelude, [`packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom`](../../../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom) (documented in [prelude.md](../../../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.md)). Compile with `--prelude-telegram`.
 
 Reference screens worth copying:
@@ -12,7 +14,7 @@ Reference screens worth copying:
 | Modal with search, list and inline states | `packages/LoomPlugins/Sources/LoomPlugins/Loom/plugin.url.loom` |
 | Settings page | `packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom` |
 | Settings empty state | `settings.personalchannel.loom`, `plugin.settings.loom` |
-| Empty search inside a modal | `packages/ShareUI/Sources/ShareUI/Loom/share.modal.loom` |
+| Empty search inside a modal | `packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/share.modal.loom` |
 | Glass close on a custom header | `premium.boarding.loom`, `settings.themepreview.loom` |
 
 ## 1. Foundations
@@ -74,7 +76,7 @@ These names are constants declared at the top of the Telegram prelude (`prelude.
 
 ### Glass
 
-Glass (`.glass(radius:, tint:, appearance:, interactive:)`) is for floating chrome: modal close/more buttons, navigation bar buttons (`BarBack`, `BarImageButton`, `BarTextButton`), modal bottom buttons (`ModalButtons` with `glass: true`). Content (rows, cards, lists) is never glass. Chrome buttons use `appearance: "chrome"`; the primary button uses `tint: .accent` (or `.red` when destructive).
+Glass (`.glass(radius:, tint:, appearance:, interactive:)`) is for floating chrome: modal close/more buttons, navigation bar buttons (`BarBack`, `BarImageButton`, `BarTextButton`), modal bottom buttons (`ModalButtons` with `glass: true`). Badges and small pills use dark baked glass, and controls over full-bleed media (a map, a photo) float as glass ([guidelines §4](guidelines.md#4-glass)). Content (rows, cards, lists) is never glass. Chrome buttons use `appearance: "chrome"`; the primary button uses `tint: .accent` (or `.red` when destructive).
 
 ## 2. Modal anatomy
 
@@ -92,7 +94,8 @@ Glass (`.glass(radius:, tint:, appearance:, interactive:)`) is for floating chro
 └──────────────────────────────────────┘
 ```
 
-- **Close**: top-left, 36 pt glass circle, `icon.glassClose` (or `icon.modalClose` inside `ModalPage`). 10 pt from the edge, vertically centered in the 56 pt header. Emits `close`. There is no Cancel button.
+- **Close**: top-left, 36 pt glass circle, `icon.glassClose` (or `icon.modalClose` inside `ModalPage`). 10 pt from the edge, vertically centered in the 56 pt header. Emits `close`. There is no Cancel button. **Back** is the same glass circle with `icon.navigationBack`.
+- **Header over scrolling content**: a `variableBlur` backdrop, `BarFade` and the title, with content scrolling under it. A solid fill with a divider is the old style. Snippet: `loom docs design "Header over scrolling content"`.
 - **Title**: centered, 14 pt medium, `.text`; optional subtitle 13 pt `.secondary`.
 - **More**: optional glass `…` top-right (`rightImage:` + `rightChrome: true`), emits `right`.
 - **Content**: cards on `.background`, hero centered, text centered.

@@ -1,0 +1,34 @@
+import "./peer.info.identity.loom"
+
+state result = nil
+state memory = identityMemory
+
+on place(d) {
+    let step = identityPlaceStep(memory, d)
+    memory = step.memory
+    result = step.result
+}
+
+on snapshot(serial, captured) {
+    let step = identitySnapshotStep(memory, result, serial, captured)
+    memory = step.memory
+    result = step.result
+}
+
+on badges(f) {
+    result = identityBadgeSlots(f)
+}
+
+on measure(t) {
+    result = identityTextMetrics(t)
+}
+
+on clearSlide() {
+    memory = [...memory, "slide": nil]
+}
+
+on clearFade() {
+    memory = [...memory, "fade": nil]
+}
+
+Spacer()

@@ -1,4 +1,3 @@
-import Foundation
 import Vision
 
 @available(macOS 10.15, *)

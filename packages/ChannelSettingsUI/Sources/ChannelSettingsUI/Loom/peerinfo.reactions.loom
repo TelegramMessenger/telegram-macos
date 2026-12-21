@@ -1,23 +1,46 @@
 title "Reaction.Settings.Title"
 meta analytics = "peer_info.reactions"
 meta priority = "medium"
+meta done = "Modal.Save"
+meta doneState = "saveState"
+meta widthState = "width"
 
-import reactions
+import account
+import peers
+import stickers
+import navigate
+import ui
 
-state peer = 0
+state width = 364
+state hasPicker = false
+state peer = ""
 state mode = "group"
 state allowed = ["chat": "all", "ids": []]
-state settings = nil from reactions.settings(peer, mode, allowed)
+state catalog = nil from stickers.availableReactions()
+state quick = nil from stickers.quickReaction()
+state me = nil from account.me()
 state draft = nil
+state saving = false
+state saveState = ["hidden": true]
 
-func enabledReactions() = filter(settings.catalog ?? [], reaction => reaction.isEnabled)
-func reactionKeys(rows) = map(rows, reaction => reaction.key)
+func selectionKey(id) = id == "stars" || (startsWith(id, "custom:") && regexMatches(substring(id, 7), "^-?[0-9]+$") && parseInt(substring(id, 7)) != nil) ? id : "builtin:" + id
+func enabledReactions() = filter(catalog ?? [], reaction => reaction.isEnabled)
+func reactionKeys(rows) = map(rows, reaction => selectionKey(reaction.id))
 func chatChoice() = draft.chat ?? allowed.chat ?? "all"
+func quickId() = quick?.selected?.emoji ?? (quick?.selected?.custom != nil ? "custom:" + quick.selected.custom : nil)
+
+func reactionRecord(key) = key == "stars" ? ["stars": true]
+    : (startsWith(key, "custom:") ? ["custom": substring(key, 7)]
+       : (startsWith(key, "builtin:") ? ["builtin": substring(key, 8)] : ["builtin": key]))
+
+func commitPayload(commit) = commit.chat == "none" ? ["allowed": "empty"]
+    : (commit.chat == "all" ? ["allowed": "all"]
+       : ["allowed": map(commit.keys, key => reactionRecord(key))])
 
 func selectedKeys(rows) {
     return draft != nil ? draft.selected
-        : (settings != nil && chatChoice() == "all" ? reactionKeys(rows)
-           : map(allowed.ids ?? [], id => reactions.selectionKey(id)))
+        : (catalog != nil && chatChoice() == "all" ? reactionKeys(rows)
+           : map(allowed.ids ?? [], id => selectionKey(id)))
 }
 
 func commitChoice(chat, selected, enabledCount) {
@@ -25,89 +48,198 @@ func commitChoice(chat, selected, enabledCount) {
         : (count(selected) == 0 ? "none" : (count(selected) == enabledCount ? "all" : "some"))
 }
 
-func setDraft(chat, selected, enabledCount) {
-    draft = ["chat": chat, "selected": selected, "loaded": settings != nil,
+func makeDraft(chat, selected, enabledCount) {
+    return ["chat": chat, "selected": selected,
              "commit": ["chat": commitChoice(chat, selected, enabledCount), "keys": selected]]
 }
 
 func chooseChat(chat) {
     let rows = enabledReactions()
-    let selected = selectedKeys(rows)
-    let defaults = count(rows) > 2 ? reactionKeys(slice(rows, 0, 2)) : []
-    let next = chat == "some" ? filter(selected, key => contains(defaults, key)) : selected
-    setDraft(chat, next, count(rows))
-    reactions.setChat(chat)
+    let defaults = reactionKeys(filter(rows, row => row.id == "👍" || row.id == "👎"))
+    let selected = draft.selected ?? map(allowed.ids ?? [], id => selectionKey(id))
+    draft = makeDraft(chat, count(selected) > 0 ? selected : defaults, count(rows))
+}
+
+func saveBar() = ["hidden": mode != "group", "enabled": !saving && catalog != nil, "loading": saving]
+
+on appear() { saveState = saveBar() }
+on done() { emit("barButton", "save") }
+
+on barButton(id) {
+    if id == "save" && mode == "group" && !saving && catalog != nil && peer != "" {
+        if hasPicker { try { await ui.request(["closePicker"]) } catch _ {} }
+        if draft == nil {
+            navigate.back()
+        } else {
+            saving = true
+            saveState = saveBar()
+            try {
+                await peers.setReactions(peer, commitPayload(draft.commit))
+                navigate.back()
+            } catch _ {
+                saving = false
+                saveState = saveBar()
+                ui.info(l10n("UnknownError"))
+            }
+        }
+    }
 }
 
 func toggleReaction(id) {
     let rows = enabledReactions()
     let selected = selectedKeys(rows)
-    let key = reactions.selectionKey(id)
+    let key = selectionKey(id)
     let next = contains(selected, key) ? filter(selected, value => value != key) : selected + [key]
-    setDraft(chatChoice(), next, count(rows))
-    reactions.toggle(id)
+    draft = makeDraft(chatChoice(), next, count(rows))
+    if mode != "group" { emit("saveDraft") }
 }
 
 func toggleAll() {
     let rows = enabledReactions()
-    let premium = reactions.isPremium()
+    let premium = me?.premium == true
     let next = count(selectedKeys(rows)) == 0 ? reactionKeys(filter(rows, reaction => !reaction.isPremium || premium)) : []
-    setDraft(chatChoice(), next, count(rows))
-    reactions.toggleAll()
+    draft = makeDraft(chatChoice(), next, count(rows))
+    if mode != "group" { emit("saveDraft") }
+}
+
+on saveDraft() {
+    if mode != "quick" && peer != "" && draft != nil {
+        try { await peers.setReactions(peer, commitPayload(draft.commit)) } catch _ {}
+    }
 }
 
 on change(name) {
-    if name == "settings" && settings != nil && draft != nil && !draft.loaded {
-        let rows = enabledReactions()
-        let selected = draft.chat == "all" ? reactionKeys(rows) : draft.selected
-        setDraft(draft.chat, selected, count(rows))
-        reactions.draftChanged()
+    if name == "catalog" || name == "saving" { saveState = saveBar() }
+}
+
+func groupInfo() = shownChat() == "some" ? l10n("Reaction.Settings.Group.Some.Info") :
+    shownChat() == "none" ? l10n("Reaction.Settings.Group.None.Info") : l10n("Reaction.Settings.Group.All.Info")
+
+func shownChat() = chatChoice()
+func allRowsSelected() = catalog != nil && draft == nil && shownChat() == "all"
+func shownSelection() = mode == "quick" || allRowsSelected() ? [] : selectedKeys(enabledReactions())
+func allowOn() = catalog != nil && (allRowsSelected() ? count(enabledReactions()) > 0 : count(shownSelection()) > 0)
+
+on open(id) {
+    if hasPicker && mode == "group" && !saving {
+        if id == "add" && shownChat() == "some" {
+            try { await ui.request(["pick", "picked", "add-title", pickerIds()]) } catch _ {}
+        } else if id == "all" || id == "none" {
+            try { await ui.request(["closePicker"]) } catch _ {}
+        }
+    }
+    if !saving && catalog != nil && id != shownChat() && (id == "all" || id == "some" || id == "none") { chooseChat(id) }
+}
+on toggle(id) {
+    if id == "allow" { toggleAll() }
+}
+
+func pickerIds() {
+    let ids = map(shownSelection(), key => startsWith(key, "custom:") ? substring(key, 7) : find(catalog ?? [], row => selectionKey(row.id) == key).fileId)
+    return filter(ids, id => id != nil)
+}
+
+on picked(fileId, emoji) {
+    let match = find(catalog ?? [], row => row.fileId == fileId)
+    if hasPicker && mode == "group" && !saving && shownChat() == "some" && parseInt(fileId) != nil && match.id != "stars" && match.isEnabled != false {
+        toggleReaction(match.id ?? ("custom:" + fileId))
+        try { await ui.request(["syncPicker", pickerIds()]) } catch _ {}
     }
 }
 
-Screen {
-    let rows = enabledReactions()
-    let chat = settings == nil ? "all" : chatChoice()
-    let allRowsSelected = settings != nil && draft == nil && chat == "all"
-    let selected = mode == "quick" || allRowsSelected ? [] : selectedKeys(rows)
-    SectionGap()
-    if mode == "quick" {
-        Header(text: l10n("Reaction.Settings.Quick.Info"))
-    } else {
-        if mode == "group" {
-            Card {
-                Row(id: "all") { RowTitle(text: l10n("Reaction.Settings.Group.All")); Spacer(); RowCheck(on: chat == "all") }
-                    .onTap { chooseChat("all") }
-                RowSeparator()
-                Row(id: "some") { RowTitle(text: l10n("Reaction.Settings.Group.Some")); Spacer(); RowCheck(on: chat == "some") }
-                    .onTap { chooseChat("some") }
-                RowSeparator()
-                Row(id: "none") { RowTitle(text: l10n("Reaction.Settings.Group.None")); Spacer(); RowCheck(on: chat == "none") }
-                    .onTap { chooseChat("none") }
-            }
-            Footer(text: l10n("Reaction.Settings.Allow.Group.Info"))
-        } else {
-            Card {
-                SwitchRow(title: l10n("Reaction.Settings.Allow"), on: settings != nil && (allRowsSelected ? count(rows) > 0 : count(selected) > 0), id: "allow")
-                    .onTap { toggleAll() }
-            }
-            Footer(text: l10n("Reaction.Settings.Allow.Channel.Info"))
-        }
-        SectionGap()
+on removeReaction(id) {
+    if !saving && contains(shownSelection(), selectionKey(id)) {
+        toggleReaction(id)
+        try { await ui.request(["syncPicker", pickerIds()]) } catch _ {}
     }
-    if count(rows) > 0 && (mode != "group" || chat == "some") {
-        Card {
-            List(spacing: 0) {
-                for reaction, i in rows key reaction.id {
-                    if i > 0 { RowSeparator(inset: 30) }
-                    Row(id: reaction.id) {
-                        Image("reaction:" + reaction.id).frame(width: 30, height: 22).padding(top: 2, trailing: 10)
-                        RowTitle(text: reaction.title)
-                        Spacer()
-                        if mode == "quick" { RowCheck(on: settings.quick == nil ? i == 0 : settings.quick == reaction.key) }
-                        else { RowSwitch(on: allRowsSelected || contains(selected, reaction.key)) }
+}
+
+func groupOptions() {
+    let rows = filter(enabledReactions(), item => item.id != "stars")
+    let custom = filter(unique(shownSelection() + map(allowed.ids ?? [], id => selectionKey(id))), key => startsWith(key, "custom:") && !any(rows, row => row.id == key))
+    return map(custom, key => ["id": key, "title": l10n("Reaction.Settings.Title")]) + rows
+}
+
+component GroupReactionPicker(selected) {
+    Grid(columns: max(1, floor((width - 2 * pageInset - 20) / 40))) {
+        for reaction in filter(groupOptions(), item => !hasPicker || contains(selected, selectionKey(item.id))) key reaction.id {
+            let checked = contains(selected, selectionKey(reaction.id))
+            SelectionFrame(selected: checked) {
+                ZStack {
+                    if startsWith(reaction.id, "custom:") {
+                        InfoSticker(source: "emoji:" + substring(reaction.id, 7), size: 24)
+                    } else {
+                        Label(text: reaction.id == "❤" ? "❤️" : reaction.id, role: .title).lineLimit(1)
                     }
-                    .onTap { if mode == "quick" { reactions.setQuick(reaction.id) } else { toggleReaction(reaction.id) } }
+                }.fillWidth().frame(height: 36)
+            }.id(reaction.id).busy(saving)
+                .accessibility(reaction.title, role: "button", value: l10n(checked ? "VoiceOver.Common.Selected" : "VoiceOver.Common.NotSelected"))
+                .onTap { if hasPicker { emit("removeReaction", reaction.id) } else if !saving { toggleReaction(reaction.id) } }
+        }
+    }.spacing(4).padding(10)
+}
+
+component ReactionTitle(reaction) {
+    Picture(name: "reaction:" + reaction.id).frame(width: 30, height: 22).padding(top: 2, trailing: 10)
+    RowTitle(text: reaction.title)
+}
+
+SettingsPage(sections: [
+    ["id": "quick", "header": l10n("Reaction.Settings.Quick.Info"), "hidden": mode != "quick"],
+    ["id": "options", "footer": groupInfo(), "hidden": mode != "group"],
+    ["footer": l10n("Reaction.Settings.Allow.Channel.Info"), "hidden": mode == "group" || mode == "quick", "rows": [
+        ["kind": "switch", "id": "allow", "title": l10n("Reaction.Settings.Allow"), "on": allowOn()]]],
+    ["id": "gap", "hidden": mode != "channel"],
+    ["id": "reactions", "header": mode == "group" ? l10n("Reaction.Settings.Group.Some.Title") : nil, "gap": mode == "group" ? sectionGap : 0, "hidden": mode == "group" ? shownChat() != "some" || catalog == nil || count(groupOptions()) == 0 : count(enabledReactions()) == 0]
+]) {
+    slot section(s) {
+        if s.id == "options" {
+            Card(trailing: 0) {
+                VStack(spacing: 0, alignment: .leading) {
+                    for option in ["all", "some", "none"] key option {
+                        let title = l10n(option == "all" ? "Reaction.Settings.Group.All" : option == "some" ? "Reaction.Settings.Group.Some" : "Reaction.Settings.Group.None")
+                        Row(id: option, enabled: !saving && catalog != nil) {
+                            DesktopRadio(selected: shownChat() == option)
+                            Spacer().frame(width: 13)
+                            RowTitle(text: title)
+                            Spacer()
+                        }.onTap { emit("open", option) }.accessibility(title, role: "radioButton", value: shownChat() == option)
+                    }
+                }
+            }
+        }
+        if s.id == "reactions" {
+            let selected = shownSelection()
+            let currentQuick = quickId()
+            if mode == "group" {
+                Card {
+                    if !hasPicker || count(selected) > 0 { GroupReactionPicker(selected: selected) }
+                    if hasPicker {
+                        Row(id: "add", enabled: !saving) {
+                            RowTitle(text: l10n("ChannelReactions.Add")).id("add-title")
+                            Spacer()
+                            RowNext()
+                        }.pixelCenter()
+                    }
+                }
+            } else {
+                Card {
+                    List(spacing: 0) {
+                        for reaction, i in enabledReactions() key reaction.id {
+                            if i > 0 { RowSeparator(inset: 30) }
+                            if mode == "quick" {
+                                ChoiceContentRow(id: reaction.id, on: currentQuick == nil ? i == 0 : selectionKey(currentQuick) == selectionKey(reaction.id)) {
+                                    ReactionTitle(reaction: reaction)
+                                }.onTap { stickers.setQuickReaction(reactionRecord(reaction.id)) }
+                            } else {
+                                Row(id: reaction.id, enabled: !saving) {
+                                    ReactionTitle(reaction: reaction)
+                                    Spacer()
+                                    RowSwitch(on: allRowsSelected() || contains(selected, selectionKey(reaction.id)))
+                                }.onTap { if hasPicker { emit("removeReaction", reaction.id) } else if !saving { toggleReaction(reaction.id) } }
+                            }
+                        }
+                    }
                 }
             }
         }

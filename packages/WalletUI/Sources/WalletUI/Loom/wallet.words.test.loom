@@ -1,0 +1,29 @@
+test "the phrase ends with Done" {
+    expect(button.title == "Wallet.WordsController.Done")
+}
+
+test "the phrase continues when the backup is being turned off" {
+    scenario("backup")
+    handle("appear")
+    expect(button.title == "Wallet.WordsController.Continue")
+    expect(button.enabled)
+}
+
+test "hiding and locking dismiss the standalone phrase" {
+    handle("hidden")
+    expectCall("ui.done", count: 1)
+    set(locked: true)
+    handle("change", args: ["locked"])
+    expectCall("ui.done", count: 2)
+}
+
+test "backup keeps its confirmation and waits before verification" {
+    scenario("backup")
+    handle("hidden")
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("ui.ask", count: 1)
+    set(readLongEnough: true)
+    handle("primary")
+    expectCall("app.verifySecretTexts", count: 1)
+}

@@ -1,0 +1,17 @@
+test "pending mode is a small spinner pill that cancels only when allowed" {
+    set(data: ["mode": "pending", "cancellable": false])
+    expect(element("pending").exists == true)
+    expect(element("pendingSpinner").exists == true)
+    tap("pending")
+    expect(dismissed == false)
+    set(data: ["mode": "pending", "cancellable": true])
+    tap("pending")
+    expect(dismissed == true)
+    expectCall("ui.done", args: ["cancel"])
+}
+
+test "dismiss closes without cancelling" {
+    handle("dismiss")
+    expect(dismissed == true)
+    expectCall("ui.done", args: ["dismiss"])
+}

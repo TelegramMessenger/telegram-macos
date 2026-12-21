@@ -1,41 +1,58 @@
-#if canImport(AppKit)
 import AppKit
+import LoomCore
+import LoomUI
 
-/// Pluggable spoiler "dust" overlay. The package ships a private-API-free default; a host may inject a
-/// richer effect via RichTextEditorView.spoilerEffectProvider.
 @available(macOS 12, *)
 public protocol SpoilerEffect: AnyObject {
     var nsView: NSView { get }
-    var isRevealed: Bool { get }
     func update(size: CGSize, color: NSColor, lineRects: [CGRect], wordRects: [CGRect])
-    func dissolve(explodingAt point: CGPoint?, completion: @escaping () -> Void)
+    func dissolve(explodingAt _: CGPoint?, completion: @escaping () -> Void)
 }
 
-/// Minimal fallback: translucent fill over the hidden rects that cross-fades out on reveal. No private API.
 @available(macOS 12, *)
-final class DefaultSpoilerEffectView: NSView, SpoilerEffect {
-    private(set) var isRevealed = false
-    private var fillColor: NSColor = .secondaryLabelColor
-    private var rects: [CGRect] = []
-    var nsView: NSView { self }
-    override init(frame frameRect: NSRect) { super.init(frame: frameRect); wantsLayer = true }
-    required convenience init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+final class DefaultSpoilerEffect: SpoilerEffect {
+    private static let document = RichEditorLoom.requiredDocument("rich.editor.spoiler-cover")
+
+    private let view: LoomView
+
+    var nsView: NSView { view }
+
+    init(frame: NSRect) {
+        view = LoomView(document: Self.document, frame: frame, trust: .app, startsSources: false, rendersInitially: false, usesContextInk: true)
+        view.backgroundToken = "clear"
+        view.acceptsFocus = false
+        view.hostHitTest = { _, _ in nil }
+        view.hostAccessibilityHitTest = { _, _ in nil }
+    }
+
     func update(size: CGSize, color: NSColor, lineRects: [CGRect], wordRects: [CGRect]) {
-        fillColor = color; rects = wordRects.isEmpty ? lineRects : wordRects
-        needsDisplay = true
+        var fillColor = NSColor.clear.cgColor
+        view.effectiveAppearance.performAsCurrentDrawingAppearance { fillColor = color.withAlphaComponent(1).cgColor }
+        view.performPresentationUpdate {
+            if view.frame.size != size { view.setFrameSize(size) }
+            if view.theme.colors["editorSpoiler"] != fillColor { view.theme.colors["editorSpoiler"] = fillColor }
+            view.runtime.handle("updateCover", [.list(lineRects.map(Self.geometry)), .list(wordRects.map(Self.geometry))])
+            view.updateNow()
+        }
     }
-    override func draw(_ dirtyRect: NSRect) {
-        guard !isRevealed else { return }
-        fillColor.withAlphaComponent(0.9).setFill()
-        for r in rects { NSBezierPath(roundedRect: r, xRadius: 2, yRadius: 2).fill() }
+
+    private static func geometry(_ rect: CGRect) -> Value {
+        .record(["x": .double(rect.minX), "y": .double(rect.minY), "width": .double(rect.width), "height": .double(rect.height)])
     }
-    func dissolve(explodingAt point: CGPoint?, completion: @escaping () -> Void) {
-        guard !isRevealed else { completion(); return }
-        isRevealed = true
-        NSAnimationContext.runAnimationGroup({ ctx in ctx.duration = 0.3; animator().alphaValue = 0 },
-                                             completionHandler: { [weak self] in self?.removeFromSuperview(); completion() })
+
+    func dissolve(explodingAt _: CGPoint?, completion: @escaping () -> Void) {
+        view.runtime.handle("dissolve")
+        guard let duration = view.runtime.value(of: "duration")?.asDouble, duration > 0 else {
+            completion()
+            return
+        }
+        let view = self.view
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = duration
+            view.animator().alphaValue = 0
+        }, completionHandler: { [weak view] in
+            view?.removeFromSuperview()
+            completion()
+        })
     }
 }
-#endif

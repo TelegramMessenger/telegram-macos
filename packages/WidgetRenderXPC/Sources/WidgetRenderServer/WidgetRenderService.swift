@@ -1,18 +1,19 @@
-import AppKit
+import PlatformMac
+import Foundation
 import Security
 import WidgetRenderXPC
 
 public final class WidgetRenderService: NSObject, NSXPCListenerDelegate {
     public static func prepareApplication() {
-        let application = NSApplication.shared
-        application.setActivationPolicy(.prohibited)
+        MacPlatform.install()
+        Platform.current.application.setActivationPolicy(.prohibited)
     }
 
     public var requiresSandbox = true
     private let connectionsLock = NSLock()
     private var connections: [ObjectIdentifier: NSXPCConnection] = [:]
 
-    public func invalidateAll() {
+    func invalidateAll() {
         connectionsLock.lock()
         let all = Array(connections.values)
         connectionsLock.unlock()
@@ -58,8 +59,8 @@ public final class WidgetRenderService: NSObject, NSXPCListenerDelegate {
     }
 }
 
-public enum WidgetRenderSandbox {
-    public static let isSandboxed: Bool = {
+enum WidgetRenderSandbox {
+    static let isSandboxed: Bool = {
         return hasSandboxEntitlement && ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
     }()
 

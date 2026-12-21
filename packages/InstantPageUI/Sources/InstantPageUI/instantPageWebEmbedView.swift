@@ -1,25 +1,18 @@
-import Cocoa
-import Localization
 import TelegramUtils
-import TelegramMediaImages
-import MediaFetchPolicy
-import TelegramTheme
-import TelegramCore
+import TelegramMedia
 import SwiftSignalKit
 import RangeSet
 
-import TGUIKit
-import TelegramContext
-import AudioPlayerCore
+import LoomAppKit
 import WebKit
 import LockdownMode
 import LockdownDialogs
 
 final class InstantPageWebView : WKWebView {
     
-    public var enableScrolling: Bool = true
+    var enableScrolling: Bool = true
     
-    public override func scrollWheel(with event: NSEvent) {
+    override func scrollWheel(with event: NSEvent) {
         if enableScrolling {
             super.scrollWheel(with: event)
         } else {
@@ -44,7 +37,7 @@ final class InstantPageWebEmbed: NSObject, WKNavigationDelegate {
             "}; " +
         "var TelegramWebviewProxy = new TelegramWebviewProxyProto();"
 
-        let configuration = WKWebViewConfiguration()
+        let configuration = WKWebViewConfiguration.sharingAppLifetimeProcessPool()
         LockdownMode.applyWebLockdown(to: configuration)
         let userController = WKUserContentController()
         let userScript = WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false)

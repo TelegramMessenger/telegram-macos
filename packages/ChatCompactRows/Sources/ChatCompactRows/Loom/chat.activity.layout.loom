@@ -1,0 +1,92 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+
+let stepHeight = 22
+let textInset = 30
+let padding = 6
+
+func box(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+
+func appendStep(result, width, h) = [
+    "y": result.y + h, "steps": result.steps + [box(textInset - 2, result.y, width - textInset + 2, h)]
+]
+
+func section(y, h) = h == nil ? nil : y + floor((stepHeight - h) / 2)
+
+func ioHeight(h) = h == nil ? nil : h + 40
+func groupHeight(group) = group ? 20 : 0
+func rowHeight(step) = groupHeight(step.group) + stepHeight
+    + (step.expanded ? (ioHeight(step.input) ?? 0) + (ioHeight(step.output) ?? 0) + 4 : 0)
+
+on constraints(f) {
+    let full = f.row - f.left - f.inset
+    let width = max(40, f.bubble ? min(full, 460) : f.selecting ? f.row - f.left - 46 : full)
+    let visible = [f.stop || f.retry, f.details, f.toggle]
+    let buttons = 30 * count(filter(visible, b => b))
+    let available = width - textInset - buttons
+    let title = width - textInset - 22 - 70
+    plan = ["width": width, "buttons": buttons, "visible": visible, "oneLine": f.oneLine,
+            "stop": f.stop, "readable": f.readable,
+            "headline": max(40, available - (f.oneLine ? f.stats + 4 : 0)),
+            "subtitle": max(40, available - (f.oneLine ? 44 : 0)),
+            "step": max(40, title), "stepIO": max(40, title - 14), "group": max(40, width - textInset - 4),
+            "io": max(60, width - textInset - 42), "body": max(40, width - textInset), "earlier": max(40, width - 40)]
+}
+
+func controls(m, expanded) {
+    let toggle = m.readable
+        ? (expanded ? l10n("Chat.ActivityRowItem.HideSummary") : l10n("Chat.ActivityRowItem.ShowSummary"))
+        : (expanded ? l10n("Chat.ActivityRowItem.HideSteps") : l10n("Chat.ActivityRowItem.ShowSteps"))
+    return filter([
+        ["region": "action", "symbol": m.stop ? "stop.fill" : "arrow.clockwise", "size": 10, "weight": "bold",
+         "tip": m.stop ? l10n("Chat.ActivityRowItem.Stop") : l10n("Chat.ActivityRowItem.Retry")],
+        ["region": "details", "symbol": "info.circle", "size": 13, "weight": "regular", "tip": l10n("Chat.ActivityRowItem.Details")],
+        ["region": "toggle", "symbol": expanded ? "chevron.up" : "chevron.down", "size": 11, "weight": "semibold", "tip": toggle]
+    ], (b, i) => m.visible[i])
+}
+
+on sections(m, headline, subtitle, title, summary, more, steps, expanded, earlier) {
+    let width = m.width
+    let actions = controls(m, expanded)
+    let header = max(24, ceil(headline + (m.oneLine ? 0 : subtitle)) + 2)
+    let heights = map(steps, step => rowHeight(step))
+    let first = header + 2
+    let next = first + (title == nil ? 0 : stepHeight)
+    let lastLabel = next + (summary == nil ? 0 : summary + padding * 2)
+    let top = lastLabel + (more == nil ? 0 : stepHeight)
+    let list = reduce(heights, ["y": top, "steps": []], (result, h) => appendStep(result, width, h))
+    let buttons = map(actions, (b, i) => box(width - 22 - 30 * i, floor((header - 22) / 2), 22, 22))
+    plan = ["height": earlier + (expanded ? list.y + 2 : header), "headerHeight": header,
+            "width": width, "buttonsWidth": m.buttons, "subtitle": m.subtitle, "title": section(first, title), "summary": summary == nil ? nil : next + padding,
+            "more": section(lastLabel, more), "steps": list.steps, "buttons": buttons, "controls": actions,
+            "header": box(0, 0, max(0, width - count(buttons) * 30), header)]
+}
+
+func center(y, x, size) = box(x, y + round((stepHeight - size[1]) / 2), size[0], size[1])
+func ioBlock(y, width, height) = height == nil ? nil : box(22, y, width - 26, height)
+
+on step(width, group, icon, title, mark, time, chevron, fraction, inputText, outputText) {
+    let input = ioHeight(inputText)
+    let output = ioHeight(outputText)
+    let y = groupHeight(group != nil)
+    let markX = width - mark[0] - 2
+    let track = max(0, width - 74)
+    let top = y + stepHeight + 2
+    plan = [
+        "group": box(2, floor((y - (group ?? 0)) / 2) + 2, 0, 0), "header": box(0, y, width, stepHeight),
+        "icon": center(y, 2, icon), "title": center(y, 22, title), "mark": center(y, markX, mark),
+        "time": center(y, markX - time[0] - 6, time),
+        "chevron": chevron == nil ? nil : center(y, 28 + title[0], chevron),
+        "track": box(22, y + stepHeight - 3, track, 2),
+        "bar": fraction == nil ? nil : box(22, y + stepHeight - 3, max(2, track * fraction), 2),
+        "input": ioBlock(top, width, input), "output": ioBlock(top + (input ?? 0), width, output)
+    ]
+}
+
+on block(width, height, label) {
+    plan = ["label": box(2, floor((18 - label) / 2), 0, 0), "box": box(0, 18, width, height - 24), "text": box(8, 26, 0, 0)]
+}
+
+Spacer()

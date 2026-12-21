@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import CoreAudio
 import ProfileMusicAnalysis
 import SwiftSignalKit
@@ -98,9 +98,7 @@ final class ProfileGiftMusic {
             var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
             var value = fallback
             var size = UInt32(MemoryLayout<T>.size)
-            withUnsafeMutablePointer(to: &value) { pointer in
-                _ = AudioObjectGetPropertyData(device, &address, 0, nil, &size, UnsafeMutableRawPointer(pointer))
-            }
+            _ = AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value)
             return value
         }
 
@@ -112,24 +110,5 @@ final class ProfileGiftMusic {
 
     deinit {
         playback.dispose()
-    }
-}
-
-struct ProfileGiftDrag {
-    let start: CGPoint
-    var dragged = false
-    private var samples: [(point: CGPoint, time: TimeInterval)]
-
-    init(at point: CGPoint, time: TimeInterval) {
-        start = point
-        samples = [(point, time)]
-    }
-
-    mutating func record(_ point: CGPoint, at time: TimeInterval) -> CGSize {
-        samples.append((point, time))
-        samples.removeAll { time - $0.time > 0.1 }
-        guard let first = samples.first, time - first.time > 0.001 else { return .zero }
-        let duration = time - first.time
-        return CGSize(width: (point.x - first.point.x) / duration, height: (point.y - first.point.y) / duration)
     }
 }

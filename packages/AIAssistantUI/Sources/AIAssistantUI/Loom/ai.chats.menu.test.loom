@@ -1,0 +1,44 @@
+test "auto mode lists the actions with Auto checked, then the chats with their busy and unread accessories" {
+    handle("menu", args: [["pinned": nil, "current": nil, "chats": [
+        ["id": 4, "title": "Plans", "avatar": "aichat:7", "busy": true, "unread": 0],
+        ["id": 5, "title": "Notes", "avatar": "aichat:8", "busy": false, "unread": 120]
+    ]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Auto", "id": "auto", "image": "symbol:wand.and.stars:13:text", "checked": true],
+        ["title": "New Chat", "id": "new", "image": "symbol:square.and.pencil:13:text", "checked": false],
+        ["title": "New Temporary Chat", "id": "temporary", "image": "symbol:eye.slash:13:text", "checked": false],
+        ["separator": true],
+        ["accessory": ["spinner": true, "color": "secondary@0.75", "width": 14, "height": 14, "gap": 0], "extra": 9, "title": "Plans", "id": ["chat", 4], "image": "aichat:7", "checked": false],
+        ["accessory": ["text": "99+", "color": "accentText", "gap": 0], "extra": 9, "title": "Notes", "id": ["chat", 5], "image": "aichat:8", "checked": false]
+    ]], count: 1)
+    handle("picked", args: [["chat", 4]])
+    expectEvent("pick", args: [["chat", 4]], count: 1)
+}
+
+test "a pinned chat is checked and the open chat comes first above a separator" {
+    handle("menu", args: [["pinned": 4, "current": ["title": "Alice", "avatar": "aichat:9", "busy": false, "unread": 2], "chats": [
+        ["id": 4, "title": "Plans", "avatar": "aichat:7", "busy": false, "unread": 3]
+    ]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["accessory": ["text": "2", "color": "accentText", "gap": 0], "extra": 9, "title": "Alice", "id": "current", "image": "aichat:9", "checked": false],
+        ["separator": true],
+        ["title": "Auto", "id": "auto", "image": "symbol:wand.and.stars:13:text", "checked": false],
+        ["title": "New Chat", "id": "new", "image": "symbol:square.and.pencil:13:text", "checked": false],
+        ["title": "New Temporary Chat", "id": "temporary", "image": "symbol:eye.slash:13:text", "checked": false],
+        ["separator": true],
+        ["accessory": ["text": "3", "color": "accentText", "gap": 6], "extra": 3, "title": "Plans", "id": ["chat", 4], "image": "aichat:7", "checked": true]
+    ]], count: 1)
+}
+
+test "a pinned chat without a peer uses the bubble symbol" {
+    handle("menu", args: [["pinned": 7, "current": nil, "chats": [
+        ["id": 7, "title": "Notes", "avatar": nil, "busy": false, "unread": 0]
+    ]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Auto", "id": "auto", "image": "symbol:wand.and.stars:13:text", "checked": false],
+        ["title": "New Chat", "id": "new", "image": "symbol:square.and.pencil:13:text", "checked": false],
+        ["title": "New Temporary Chat", "id": "temporary", "image": "symbol:eye.slash:13:text", "checked": false],
+        ["separator": true],
+        ["title": "Notes", "id": ["chat", 7], "image": "symbol:bubble.left:13:text", "checked": true]
+    ]], count: 1)
+}

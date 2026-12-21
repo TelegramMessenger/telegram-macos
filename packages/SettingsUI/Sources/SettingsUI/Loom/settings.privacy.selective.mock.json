@@ -1,0 +1,14 @@
+{
+  "height": 900,
+  "state": {
+    "data": {"kind": "profilePhoto", "premium": false, "exceptionUsers": {"disable": [], "enable": [], "p2pDisable": [], "p2pEnable": []}, "enableForPremium": false, "enableForBots": false, "hasBirthday": false, "hasFallbackPhoto": true, "fallbackAvatar": "", "uploading": false, "initial": {"setting": "contacts"}}
+  },
+  "libraries": {
+    "account.setBirthday": {"sequence": [{"value": null}, {"error": "flood"}, {"error": "failed"}, {"error": "cancelled"}]}
+  },
+  "scenarios": {
+    "photo": {"state": {"setting": "contacts"}},
+    "remove-pending": {"state": {"setting": "contacts", "busy": "removePhoto"}},
+    "voice-locked": {"state": {"setting": "everybody", "data": {"kind": "voiceMessages", "premium": false, "exceptionUsers": {"disable": [], "enable": [], "p2pDisable": [], "p2pEnable": []}, "enableForPremium": false, "enableForBots": false, "hasBirthday": false, "hasFallbackPhoto": false, "fallbackAvatar": "", "uploading": false, "initial": {"setting": "everybody"}}}}
+  }
+}

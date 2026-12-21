@@ -12,7 +12,10 @@ typedef struct TinylidModel TinylidModel;
 
 uint32_t tinyasr_version(void);
 tinyasr_models *tinyasr_load(const uint8_t *, size_t, const uint8_t *, size_t, char *, size_t);
+uint32_t tinyasr_lang_count(const tinyasr_models *);
+const char *tinyasr_lang(const tinyasr_models *, uint32_t);
 void tinyasr_free(tinyasr_models *);
+void tinyasr_set_threads(tinyasr_models *, uint32_t);
 tinyasr_session *tinyasr_session_new(const tinyasr_models *, const char *, const char *, double (*)(void), uint32_t);
 const char *tinyasr_session_push(tinyasr_session *, const float *, size_t);
 const char *tinyasr_session_finish(tinyasr_session *);
@@ -30,5 +33,8 @@ int32_t tinylid_predict(const TinylidModel *, const float *, size_t, uint32_t, i
 
 bool telegram_speech_validate_vad(const uint8_t *, size_t);
 bool telegram_speech_unpack(const char *source, const char *destination, size_t maximum_size);
+tinyasr_models *telegram_speech_load_recognizer(const char *model_path, const char *vad_path);
+TinylidModel *telegram_speech_load_language_model(const char *path);
+bool telegram_speech_validate_vad_file(const char *path);
 
 #endif

@@ -14,7 +14,7 @@ test "An empty catalog shows only the default theme" {
     expect(!element("removeWallpaper").exists)
     expect(!element("loadMore").exists)
     tap("none")
-    expectCall("chatThemeSelector.preview", args: ["none", true])
+    expectCall("app.previewChatTheme", args: ["none", true])
 }
 
 test "An empty collectible page still offers the next page" {
@@ -23,7 +23,7 @@ test "An empty collectible page still offers the next page" {
     expect(element("loadMore").text == "Show More")
     expect(element("none").frame.x < element("loadMore").frame.x)
     tap("loadMore")
-    expectCall("chatThemeSelector.loadMore", args: [])
+    expectCall("themes.moreChatThemes", args: [])
 }
 
 test "A unique gift keeps the wallpaper check and transfer arguments" {
@@ -31,35 +31,34 @@ test "A unique gift keeps the wallpaper check and transfer arguments" {
     expect(element("removeWallpaper").visible)
     expect(!element("apply").exists)
     tap("gift:Long-Gift")
-    expectCall("chatThemeSelector.preview", args: ["gift:Long-Gift", true])
+    expectCall("app.previewChatTheme", args: ["gift:Long-Gift", true])
     tap("apply")
-    expectCall("chatThemeSelector.checkOwner", args: ["gift:Long-Gift", "ownerChecked"])
-    handle("ownerChecked", args: ["gift:Long-Gift", "transfer", "سارة صاحبة الاسم الطويل جدًا"])
-    expectCall("chatThemeSelector.apply", count: 0)
+    expectCall("ui.confirm", count: 1)
+    expectCall("themes.applyChat", count: 0)
     handle("transferConfirmed")
-    expectCall("chatThemeSelector.apply", args: ["gift:Long-Gift", true])
+    expectCall("themes.applyChat", args: ["gift:Long-Gift", true])
     expectCall("ui.done", args: [false])
 }
 
 test "RTL catalog preserves gift order and the distinct emoji IDs" {
     scenario("many")
-    expect(element("none").frame.x < element("gift:Long-Gift").frame.x)
-    expect(element("gift:Long-Gift").frame.x < element("emoji:❤️").frame.x)
-    expect(element("emoji:❤️").frame.x < element("gift:9007199254740993").frame.x)
-    expect(element("gift:9007199254740993").frame.x < element("emoji:❤").frame.x)
-    expect(element("emoji:❤").frame.x < element("emoji:👩🏽‍❤️‍👩🏻").frame.x)
-    expect(element("emoji:👩🏽‍❤️‍👩🏻").frame.x < element("emoji:").frame.x)
-    expect(element("emoji:").frame.x < element("loadMore").frame.x)
+    expect(element("none").frame.x > element("gift:Long-Gift").frame.x)
+    expect(element("gift:Long-Gift").frame.x > element("emoji:❤️").frame.x)
+    expect(element("emoji:❤️").frame.x > element("gift:9007199254740993").frame.x)
+    expect(element("gift:9007199254740993").frame.x > element("emoji:❤").frame.x)
+    expect(element("emoji:❤").frame.x > element("emoji:👩🏽‍❤️‍👩🏻").frame.x)
+    expect(element("emoji:👩🏽‍❤️‍👩🏻").frame.x > element("emoji:").frame.x)
+    expect(element("emoji:").frame.x > element("loadMore").frame.x)
     expect(element("emoji:❤️").text == "")
     expect(element("emoji:❤").text == "❤")
     expect(element("emoji:👩🏽‍❤️‍👩🏻").text == "👩🏽‍❤‍👩🏻")
     expect(element("emoji:").text == "")
     tap("emoji:❤️")
-    expectCall("chatThemeSelector.preview", args: ["emoji:❤️", true])
+    expectCall("app.previewChatTheme", args: ["emoji:❤️", true])
     tap("gift:9007199254740993")
-    expectCall("chatThemeSelector.preview", args: ["gift:9007199254740993", true])
+    expectCall("app.previewChatTheme", args: ["gift:9007199254740993", true])
     tap("colorful")
-    expectCall("chatThemeSelector.preview", args: ["gift:9007199254740993", false])
+    expectCall("app.previewChatTheme", args: ["gift:9007199254740993", false])
 }
 
 test "An unknown installed theme falls back to the default wallpaper" {
@@ -69,8 +68,8 @@ test "An unknown installed theme falls back to the default wallpaper" {
     expect(!element("apply").exists)
     expect(element("removeWallpaper").visible)
     handle("select", args: ["emoji:👻"])
-    expectCall("chatThemeSelector.preview", count: 0)
+    expectCall("app.previewChatTheme", count: 0)
     tap("removeWallpaper")
-    expectCall("chatThemeSelector.removeWallpaper", args: [])
+    expectCall("themes.removeChatWallpaper", args: [])
     expectCall("ui.done", args: [true])
 }

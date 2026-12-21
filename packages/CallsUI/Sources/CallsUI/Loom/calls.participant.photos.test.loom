@@ -1,0 +1,19 @@
+
+test "keeps the live profile thumbnail for a still first photo" {
+    handle("photosLoaded", args: [[]])
+    expect(photoIndices == [-1])
+    expect(!gallery.loaded)
+    handle("photosLoaded", args: [[false, true, false]])
+    expect(photoIndices == [-1, 1, 2])
+    expect(gallery == ["count": 3, "loaded": true])
+}
+
+test "uses the first moving photo and keeps at most ten media pages" {
+    handle("photosLoaded", args: [[true, false, false, false, false, false, false, false, false, false, false]])
+    expect(photoIndices == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(gallery.count == 10)
+    handle("page", args: ["photos", 9])
+    expect(page == 9)
+    tap("next")
+    expect(page == 0)
+}

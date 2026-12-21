@@ -2,22 +2,17 @@ import Cocoa
 import HTMLBubbles
 import Quartz
 import GalleryUI
-import InstantPageUI
-import AudioPlayerCore
+import TelegramMedia
 import ChatListUI
-import TGUIKit
+import LoomAppKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import HiddenChats
-import HiddenSpaceUI
-import SelectPeersUI
-import WidgetUI
+
+import TelegramCoreBackend
 import SettingsUI
-import InAppSettings
-import AboutFeatureUI
-import LocalAnimations
-import Localization
+import InputDataUI
 
 final class HiddenChatsCoordinator {
     static let shared = HiddenChatsCoordinator()
@@ -27,6 +22,7 @@ final class HiddenChatsCoordinator {
 
     private var transition: HiddenSpaceRevealTransition?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var workspaceObservations: [PlatformObservation] = []
     private let passcodeDisposable = MetaDisposable()
     private let hideDisposable = MetaDisposable()
     private var idleTimer: Foundation.Timer?
@@ -55,6 +51,9 @@ final class HiddenChatsCoordinator {
             }
             self?.pickChatsToHide(context: appContext.context)
         }
+        HiddenChatsEntry.shared.leave = { [weak self] account in
+            self?.leave(context: HiddenChatsContext.context(for: account), animated: true)
+        }
         HiddenChatsEntry.shared.deleteCurrentSpace = { [weak self] account in
             let hidden = HiddenChatsContext.context(for: account)
             guard hidden.isPrivate, let store = HiddenChatsEntry.shared.spaceStore else {
@@ -63,26 +62,10 @@ final class HiddenChatsCoordinator {
             _ = hidden.deleteSpace(store: store).start()
             self?.leave(context: hidden, animated: true)
         }
-        HiddenSpaceAbout.present = { context in
-            let configuration = AboutFeatureConfiguration(
-                headerSticker: LocalAnimatedSticker.monkey_unsee,
-                headerBackgroundColor: .clear,
-                title: HiddenSpaceAbout.title,
-                description: HiddenSpaceAbout.description,
-                features: HiddenSpaceAbout.features.map { AboutFeatureConfiguration.Feature(icon: $0.icon, title: $0.title, description: $0.description) },
-                footerText: HiddenSpaceAbout.footer,
-                buttonTitle: L.monetization.introUnderstood
-            )
-            if let controller = AboutFeatureModalController(context: context, configuration: configuration) {
-                showModal(with: controller, for: context.window)
-            }
-        }
-        let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            let observer = workspace.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
+        for event: PlatformWorkspaceEvent in [.willSleep, .screensDidSleep, .sessionDidResignActive] {
+            self.workspaceObservations.append(Platform.current.workspace.observe(event) { [weak self] in
                 self?.leaveAll()
             })
-            self.observers.append((workspace, observer))
         }
         let distributed = DistributedNotificationCenter.default()
         let lockObserver = distributed.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: { [weak self] _ in
@@ -103,41 +86,23 @@ final class HiddenChatsCoordinator {
         let hidden = HiddenChatsContext.context(for: account)
         if hidden.isPrivate {
             if hidden.activeSlotIndex != slot.index {
-                for peerId in hidden.current.hiddenPeerIds {
-                    appDelegate?.supportAccountContextValue?.close(peerId: peerId, accountId: account.id)
-                }
+                appDelegate?.supportAccountContextValue?.close(peerIds: hidden.current.hiddenPeerIds, accountId: account.id)
                 closeHiddenOverlays(context: appContext.context, peerIds: hidden.current.hiddenPeerIds)
-                closeAllModals(window: appContext.context.window)
+                LoomModals.closeAll(in: appContext.context.window)
                 hidden.closeMainSessions(at: appContext.context.timestamp)
                 hidden.enterPrivate(slot: slot)
-                let context = appContext.context
-                appContext.updateHiddenChatsMode(true, card: WidgetHiddenSpaceCard(explain: {
-                    HiddenSpaceAbout.show(context: context)
-                }, hideChats: { [weak self] in
-                    self?.pickChatsToHide(context: context)
-                }, leave: { [weak self] in
-                    self?.leave(context: hidden, animated: true)
-                }))
+                appContext.updateHiddenChatsMode(true)
             }
             appContext.context.cancelGlobalSearch.set(true)
             return
         }
-        let transition = HiddenSpaceRevealTransition(window: window, origin: origin)
+        let transition = HiddenSpaceRevealTransition(context: appContext.context, window: window, origin: origin)
         self.transition = transition
         hidden.closeMainSessions(at: appContext.context.timestamp)
-        for peerId in hidden.current.hiddenPeerIds {
-            appDelegate?.supportAccountContextValue?.close(peerId: peerId, accountId: account.id)
-        }
+        appDelegate?.supportAccountContextValue?.close(peerIds: hidden.current.hiddenPeerIds, accountId: account.id)
         self.pauseLogging()
         hidden.enterPrivate(slot: slot)
-        let context = appContext.context
-        appContext.updateHiddenChatsMode(true, card: WidgetHiddenSpaceCard(explain: {
-            HiddenSpaceAbout.show(context: context)
-        }, hideChats: { [weak self] in
-            self?.pickChatsToHide(context: context)
-        }, leave: { [weak self] in
-            self?.leave(context: hidden, animated: true)
-        }))
+        appContext.updateHiddenChatsMode(true)
         self.startIdleTimer()
         DispatchQueue.main.async(execute: { [weak self] in
             guard let transition = self?.transition else {
@@ -152,8 +117,7 @@ final class HiddenChatsCoordinator {
     private func pickChatsToHide(context: AccountContext) {
         let hidden = HiddenChatsContext.context(for: context.account)
         let excluded = Array(hidden.current.hiddenPeerIds) + [context.peerId]
-        let behavior = SelectChatsBehavior(settings: [.contacts, .remote, .groups, .channels, .bots], excludePeerIds: excluded, limit: 100)
-        let signal = selectModalPeers(window: context.window, context: context, title: L.hiddenChats.hideChats, limit: 100, behavior: behavior)
+        let signal = LoomPeerPicker.present(window: context.window, context: context, title: L.hiddenChats.hideChats, source: .chats(settings: [.contacts, .remote, .groups, .channels, .bots], excludePeerIds: excluded), limit: 100)
         |> mapToSignal { peerIds -> Signal<Never, NoError> in
             scrubHiddenChatTraces(context: context, peerIds: Set(peerIds))
             return hidden.hide(peerIds) |> then(unpinHiddenChats(context: context, peerIds: Set(peerIds)))
@@ -194,7 +158,6 @@ final class HiddenChatsCoordinator {
     }
 
     private func closeHiddenOverlays(context: AccountContext, peerIds: Set<PeerId>) {
-        closeInstantView()
         closeGalleryViewer(false)
         closePipVideo()
         if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
@@ -203,8 +166,8 @@ final class HiddenChatsCoordinator {
         if let song = context.sharedContext.getAudioPlayer()?.currentSong, case let .song(message) = song.entry, peerIds.contains(message.id.peerId) {
             context.sharedContext.endInlinePlayer(animated: false)
         }
-        let navigation = context.bindings.mainViewController.effectiveNavigation
-        if let list = navigation.controller as? ChatListController, list.mode.isForumLike {
+        let navigation = context.bindings.mainViewController.navigation
+        if let list = PeerListSession.binding(navigation.controller), list.mode.isForumLike {
             navigation.close(animated: false)
         }
     }
@@ -218,21 +181,19 @@ final class HiddenChatsCoordinator {
         var leaveTransition: HiddenSpaceRevealTransition?
         if animated, let appContext = appDelegate?.currentApplicationContext, appContext.context.account.id == hidden.accountId {
             let context = appContext.context
-            let searchView = context.bindings.mainViewController.chatList.genericView.searchView
+            let searchView = context.bindings.mainViewController.chatList.pane.searchView.searchView
             let origin: NSView = searchView.window === context.window ? searchView : (context.window.contentView ?? searchView)
-            leaveTransition = HiddenSpaceRevealTransition(window: context.window, origin: origin)
+            leaveTransition = HiddenSpaceRevealTransition(context: context, window: context.window, origin: origin)
         }
         let hiddenPeerIds = hidden.current.hiddenPeerIds
         hidden.leavePrivate()
         UNUserNotifications.current?.clearNotifies(peerIds: hiddenPeerIds)
-        for peerId in hiddenPeerIds {
-            appDelegate?.supportAccountContextValue?.close(peerId: peerId, accountId: hidden.accountId)
-        }
+        appDelegate?.supportAccountContextValue?.close(peerIds: hiddenPeerIds, accountId: hidden.accountId)
         if let appContext = appDelegate?.currentApplicationContext, appContext.context.account.id == hidden.accountId {
             scrubHiddenChatTraces(context: appContext.context, peerIds: hiddenPeerIds)
             closeHiddenOverlays(context: appContext.context, peerIds: hiddenPeerIds)
-            closeAllModals(window: appContext.context.window)
-            appContext.updateHiddenChatsMode(false, card: nil)
+            LoomModals.closeAll(in: appContext.context.window)
+            appContext.updateHiddenChatsMode(false)
         }
         if let leaveTransition = leaveTransition {
             self.transition = leaveTransition

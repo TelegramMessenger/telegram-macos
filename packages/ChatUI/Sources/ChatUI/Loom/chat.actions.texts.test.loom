@@ -1,0 +1,50 @@
+test "suggested post publishing names the reward or says it is free" {
+    handle("suggestPublish", args: [["currency": "ton", "ton": "8.5", "percent": "85%", "author": "Ann"]])
+    expect(state("spec").info == "You will receive 8.5 TON (85%) for publishing this post.")
+    expect(state("spec").confirmText == "Do you really want to publish this post from Ann? You will receive 8.5 TON (85%) for publishing this post. It must remain visible for at least 24 hours after publication.")
+    expect(state("spec").now == "Post Now")
+    expect(state("spec").acceptTitle == "Accept Terms")
+    expect(state("spec").confirmOk == "Publish")
+    handle("suggestPublish", args: [["currency": "stars", "stars": 50, "percent": "85%", "author": "Ann"]])
+    expect(state("spec").info == "You will receive 50 Stars (85%) for publishing this post.")
+    handle("suggestPublish", args: [["author": "Ann", "percent": "85%"]])
+    expect(state("spec").info == "Select date and time to publish this post.")
+    expect(state("spec").confirmText == "Do you really want to publish this post from Ann?")
+    handle("suggestDate", args: [["date": 1797508800]])
+    expect(state("spec") == suggestDateText(1797508800))
+    expect(contains(state("spec"), "Post at Dec "))
+    expect(contains(state("spec"), ",  at " + shortTime(dateParts(1797508800).hour, dateParts(1797508800).minute)))
+}
+
+test "join errors" {
+    handle("joinError", args: [["error": "generic"]])
+    expect(state("spec") == ["text": "An error occurred, please try again later."])
+    handle("joinError", args: [["error": "tooMuchUsers"]])
+    expect(state("spec") == ["text": "Sorry, this group is full. You cannot add any more members here."])
+    handle("joinError", args: [["error": "inviteRequestSent"]])
+    expect(state("spec") == ["toast": "You will be able to send messages once the admins approve your request.", "title": "Request to join sent"])
+    handle("joinError", args: [["error": "tooMuchJoined"]])
+    expect(state("spec") == nil)
+}
+
+test "attachment menu bots" {
+    handle("attachDisclaimer", args: [["install": true, "bot": "Shop"]])
+    expect(state("spec").title == "Terms of Use")
+    expect(state("spec").ok == "Continue")
+    expect(state("spec").description == "**Shop** shortcuts will be added in your attachment menu and Settings.")
+    handle("attachDisclaimer", args: [["install": false, "bot": "Shop"]])
+    expect(state("spec").description == nil)
+    handle("attachMissing", args: [["bot": "shopbot"]])
+    expect(state("spec") == "Sorry, @shopbot doesn't seem to exist.")
+    handle("attachAdded", args: [["bot": "Shop"]])
+    expect(state("spec") == "\"Shop\" added to your attachment menu.")
+}
+
+test "editing and links" {
+    handle("editCancel", args: [[:]])
+    expect(state("spec") == ["text": "Are you sure you want to discard all changes?", "ok": "Discard", "cancel": "No"])
+    handle("voiceChatUnavailable", args: [[:]])
+    expect(state("spec") == "Video Chat no longer available")
+    handle("linkCopied", args: [[:]])
+    expect(state("spec") == "Copied to Clipboard")
+}

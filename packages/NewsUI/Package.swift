@@ -27,9 +27,6 @@ let coreXprojects = URL(fileURLWithPath: #filePath).deletingLastPathComponent().
 let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.appendingPathComponent($0.path).path, "-l\($0.name)"] }
 
 let deps: [(String, String)] = [
-    ("AlertsUI", "../AlertsUI"),
-    ("LockdownDialogs", "../LockdownDialogs"),
-    ("AvatarUI", "../AvatarUI"),
     ("InputDataUI", "../InputDataUI"),
     ("SharedCore", "../SharedCore"),
     ("HiddenChats", "../HiddenChats"),
@@ -38,18 +35,11 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("LocalAnimations", "../LocalAnimations"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("InlineStickers", "../InlineStickers"),
-    ("Reactions", "../Reactions"),
+    ("ChatModeTypes", "../ChatModeTypes"),
     ("SceneEffects", "../SceneEffects"),
-    ("PremiumStatusViews", "../PremiumStatusViews"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("MessageTextUtils", "../MessageTextUtils"),
     ("TelegramMedia", "../TelegramMedia"),
-    ("ShortPeerRow", "../ShortPeerRow"),
-    ("Translate", "../Translate"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
 ]
-
-let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let package = Package(
     name: "NewsUI",
@@ -58,8 +48,7 @@ let package = Package(
         .library(name: "NewsUI", targets: ["NewsUI"]),
     ],
     dependencies: [
-        .package(path: "../MessageUtils"),
-        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -67,20 +56,21 @@ let package = Package(
         .target(
             name: "NewsUI",
             dependencies: [
-                .product(name: "MessageDateFormatting", package: "MessageUtils"),
+                .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/NewsUI",
-            exclude: ["Loom"], swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "NewsUITests",
             dependencies: [
                 "NewsUI",
                 .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "rnoise", package: "rnoise"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),

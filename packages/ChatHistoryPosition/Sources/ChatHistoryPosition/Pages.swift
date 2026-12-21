@@ -1,42 +1,23 @@
-import Foundation
-
 struct PageRequests {
-    enum State: Hashable {
-        case idle
-        case requested(since: PositionTime)
-    }
-
-    var older = State.idle
-    var newer = State.idle
+    private(set) var olderRequested = false
+    private(set) var newerRequested = false
 
     mutating func settle(_ direction: PageDirection) {
         switch direction {
-        case .older: older = .idle
-        case .newer: newer = .idle
+        case .older: olderRequested = false
+        case .newer: newerRequested = false
         }
-    }
-
-    mutating func reset() {
-        older = .idle
-        newer = .idle
     }
 
     mutating func evaluate(aboveViewportPx above: Px, belowViewportPx below: Px, aheadPx: Px, travel: Int, edges: WindowEdges,
-                           now: PositionTime, requireOlder: Bool, requireNewer: Bool, into requests: inout [AdapterRequest]) {
-        if !edges.containsOldest, case .idle = older, (travel <= 0 && above < aheadPx) || requireOlder {
-            older = .requested(since: now)
+                           requireOlder: Bool, requireNewer: Bool, into requests: inout [AdapterRequest]) {
+        if !edges.containsOldest, !olderRequested, (travel <= 0 && above < aheadPx) || requireOlder {
+            olderRequested = true
             requests.append(.loadPage(.older))
         }
-        if !edges.containsNewest, case .idle = newer, (travel >= 0 && below < aheadPx) || requireNewer {
-            newer = .requested(since: now)
+        if !edges.containsNewest, !newerRequested, (travel >= 0 && below < aheadPx) || requireNewer {
+            newerRequested = true
             requests.append(.loadPage(.newer))
         }
-    }
-
-    var outstanding: [PageDirection] {
-        var result: [PageDirection] = []
-        if case .requested = older { result.append(.older) }
-        if case .requested = newer { result.append(.newer) }
-        return result
     }
 }

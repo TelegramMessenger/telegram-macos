@@ -1,0 +1,9 @@
+{
+  "libraries": {
+    "payments.starsInvoice": {"value": {"kind": "bot", "item": "Sample Invoice", "merchant": {"kind": "bot", "title": "Example Merchant"}, "localizationRevision": 0, "count": 250, "balance": 500, "balanceNanos": 0, "photos": 0, "videos": 0, "avatar": "", "invoiceHasPhoto": false}}
+  },
+  "scenarios": {
+    "error": {"actions": [{"handle": "primary"}, {"handle": {"name": "payment", "args": [{"status": "failed", "reason": "alreadyPaid", "message": ""}]}}]},
+    "done": {"actions": [{"handle": "primary"}, {"handle": {"name": "payment", "args": [{"status": "paid"}]}}]}
+  }
+}

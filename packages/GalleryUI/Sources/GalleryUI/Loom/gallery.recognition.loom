@@ -1,0 +1,384 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import text
+
+state size = ["width": 0, "height": 0]
+state recognition = nil
+state translation = nil
+state progress = 0
+state progressShown = false
+state selection = nil
+state selectedText = nil
+state hover = nil
+state subject = nil
+
+func chipHeight() = 28
+func chipFixedWidth() = 2 * 12 + 15 + 6
+
+func distance(a, b) = sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]))
+
+func point(p, area) = [p[0] * area.width, area.height - p[1] * area.height]
+
+func quadPath(points) =
+    "M\(points[0][0]) \(points[0][1]) L\(points[1][0]) \(points[1][1]) L\(points[2][0]) \(points[2][1]) L\(points[3][0]) \(points[3][1]) Z"
+
+func framed(path, area) = "M0 0 L0 0 " + path + " M\(area.width) \(area.height)"
+
+func blockRect(block, area) {
+    let width = distance(block.tl, block.tr)
+    let height = distance(block.tl, block.bl)
+    let centerX = (block.tl[0] + block.tr[0] + block.bl[0] + block.br[0]) / 4
+    let centerY = (block.tl[1] + block.tr[1] + block.bl[1] + block.br[1]) / 4
+    let x = (centerX - width / 2) * area.width
+    let y = (centerY - height / 2) * area.height
+    let h = height * area.height
+    return [x, area.height - y - h, width * area.width, h]
+}
+
+func blockAngle(block) {
+    let rotation = atan2(block.tr[1] - block.tl[1], block.tr[0] - block.tl[0])
+    return rotation > 0.03 ? rotation : 0
+}
+
+func blockQuad(block, area) = quadPath([point(block.tl, area), point(block.tr, area), point(block.br, area), point(block.bl, area)])
+
+func intersects(a, b) = a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+
+func selectionRect(s) = [min(s.from[0], s.to[0]), min(s.from[1], s.to[1]), abs(s.to[0] - s.from[0]), abs(s.to[1] - s.from[1])]
+
+func isSelected(block, s, area) {
+    let rect = blockRect(block, area)
+    let center = [rect[0] + rect[2] / 2 - 2, rect[1] + rect[3] / 2 - 2, 5, 5]
+    let selected = selectionRect(s)
+    return intersects(selected, rect) && intersects(selected, center)
+}
+
+func blocks(value) = value == nil || value.blocks == nil ? [] : value.blocks
+
+func selectedBlocks(value, s, area) = s == nil ? [] : filter(blocks(value), b => isSelected(b, s, area))
+
+func selectionText(value, s, area) {
+    let picked = selectedBlocks(value, s, area)
+    return count(picked) == 0 ? nil : join(map(picked, b => b.text), "\n")
+}
+
+func rotatedRectPath(rect, angle) {
+    let cx = rect[0] + rect[2] / 2
+    let cy = rect[1] + rect[3] / 2
+    let c = cos(angle)
+    let s = sin(angle)
+    let corners = [[rect[0], rect[1]], [rect[0] + rect[2], rect[1]], [rect[0] + rect[2], rect[1] + rect[3]], [rect[0], rect[1] + rect[3]]]
+    return quadPath(map(corners, p => [cx + (p[0] - cx) * c + (p[1] - cy) * s, cy - (p[0] - cx) * s + (p[1] - cy) * c]))
+}
+
+func fittedFontSize(label, width) {
+    let fits = first(filter(range(20), i => text.size(label, ["size": 30 - i, "weight": "medium"])[0] <= width))
+    return fits == nil ? 10 : 30 - fits
+}
+
+func translatedRect(label, rect, area) {
+    let fontSize = fittedFontSize(label, rect[2])
+    let measured = text.measure(label, ["size": fontSize, "weight": "medium"], max(0.0001, area.width - rect[0]), 1)
+    let shown = area.width - rect[0] <= 0 && measured[0] == 0 ? "…" : label
+    let box = shown == label ? measured : text.measure(shown, ["size": fontSize, "weight": "medium"], 0.0001, 1)
+    let height = max(box[1], rect[3])
+    return ["text": shown, "fontSize": fontSize, "width": box[0], "height": box[1],
+            "rect": [rect[0], rect[1] + rect[3] - height, max(box[0], rect[2]), height]]
+}
+
+func translatedItems(value, area) {
+    let source = blocks(value)
+    let total = min(count(source), count(value.texts))
+    return map(range(total), i => [...translatedRect(value.texts[i], blockRect(source[i], area), area), "angle": blockAngle(source[i])])
+}
+
+func backdropPath(items) = join(map(items, item => rotatedRectPath([item.rect[0] - 4, item.rect[1] - 4, item.rect[2] + 8, item.rect[3] + 8], item.angle)), " ")
+
+func schemeLength(link) = startsWith(lower(link), "https://") ? 8 : (startsWith(lower(link), "http://") ? 7 : 0)
+
+func withoutSlash(value) = endsWith(value, "/") ? substring(value, 0, count(value) - 1) : value
+
+func firstLine(payload) = regexExtract(payload, "[^\\n\\r]+")
+
+func codeDisplayText(code) =
+    code.link != nil ? withoutSlash(substring(code.link, schemeLength(code.link))) :
+    (firstLine(code.payload) ?? code.payload)
+
+func codeCorners(code, area) = [point(code.tl, area), point(code.tr, area), point(code.br, area), point(code.bl, area)]
+
+func codeBounds(corners) {
+    let xs = map(corners, p => p[0])
+    let ys = map(corners, p => p[1])
+    let left = min(min(xs[0], xs[1]), min(xs[2], xs[3]))
+    let right = max(max(xs[0], xs[1]), max(xs[2], xs[3]))
+    let top = min(min(ys[0], ys[1]), min(ys[2], ys[3]))
+    let bottom = max(max(ys[0], ys[1]), max(ys[2], ys[3]))
+    return [left, top, right - left, bottom - top]
+}
+
+func codeArea(bounds) {
+    let left = round(bounds[0] - 8)
+    let top = round(bounds[1] - 8)
+    return [left, top, round(bounds[0] + bounds[2] + 8) - left, round(bounds[1] + bounds[3] + 8) - top]
+}
+
+func codeOutline(corners, bounds) {
+    let cx = bounds[0] + bounds[2] / 2
+    let cy = bounds[1] + bounds[3] / 2
+    let offset = 8 * 0.7 * sqrt(2)
+    return quadPath(map(corners, p => [p[0] + (p[0] - cx) / max(1, distance(p, [cx, cy])) * offset,
+                                       p[1] + (p[1] - cy) / max(1, distance(p, [cx, cy])) * offset]))
+}
+
+func codeChip(code, area) {
+    let corners = codeCorners(code, area)
+    let bounds = codeBounds(corners)
+    let label = codeDisplayText(code)
+    let limit = max(20, min(280, area.width - 12) - chipFixedWidth())
+    let labelWidth = min(limit, text.measure(label, ["size": 13, "weight": "medium"])[0])
+    let width = chipFixedWidth() + labelWidth
+    let upBottom = area.height - bounds[1] - bounds[3]
+    let gap = 8 + floor(bounds[3] * 0.1)
+    let below = upBottom - gap - chipHeight()
+    let above = area.height - bounds[1] + gap
+    let y = below >= 6 ? below : (above + chipHeight() > area.height - 6 ? area.height - bounds[1] - bounds[3] / 2 - chipHeight() / 2 : above)
+    let x = max(6, min(area.width - width - 6, bounds[0] + bounds[2] / 2 - width / 2))
+    return ["label": label, "labelWidth": labelWidth, "frame": [floor(x), area.height - floor(y) - chipHeight(), width, chipHeight()]]
+}
+
+func codes(value, area) =
+    value == nil || value.barcodes == nil ? [] : map(value.barcodes, code => [
+        "corners": codeCorners(code, area), "bounds": codeBounds(codeCorners(code, area)), "chip": codeChip(code, area)
+    ])
+
+func near(i) = hover == "near-\(i)" || hover == "area-\(i)" || hover == "chip-\(i)" || hover == "chipzone-\(i)"
+func highlighted(i) = hover == "area-\(i)" || hover == "chip-\(i)"
+
+func overdampedRemaining(t) {
+    let fast = (-500 - sqrt(500 * 500 - 4 * 3 * 1000)) / 6
+    let slow = (-500 + sqrt(500 * 500 - 4 * 3 * 1000)) / 6
+    let a = 1 / (1 - slow / fast)
+    return a * pow(2.718281828459045, slow * t) + (1 - a) * pow(2.718281828459045, fast * t)
+}
+
+func bounceRemaining(t) {
+    let omega = sqrt(900 / 5)
+    let zeta = 88 / (2 * sqrt(900 * 5))
+    let decay = zeta * omega
+    let damped = omega * sqrt(1 - zeta * zeta)
+    return pow(2.718281828459045, -decay * t) * (cos(damped * t) + decay / damped * sin(damped * t))
+}
+
+func publishSelection() {
+    let next = selectionText(recognition, selection, size)
+    if next != selectedText {
+        selectedText = next
+        emit("selection", next)
+    }
+}
+
+func interactive() = recognition != nil && translation == nil
+
+on result(value, translated) {
+    recognition = value
+    translation = translated
+    if value != nil && value.progress != nil {
+        progress = value.progress
+        progressShown = true
+    } else if value != nil {
+        progressShown = false
+    }
+    if value == nil || value.barcodes == nil || count(value.barcodes) == 0 { hover = nil }
+    publishSelection()
+}
+
+func dragSelection(began, ended, px, py) {
+    if interactive() {
+        if began {
+            selection = ["from": [px, py], "to": [px, py], "finished": false]
+        } else if ended {
+            if recognition.progress != nil {
+                selection = nil
+            } else if selection != nil {
+                selection = [...selection, "to": [px, py], "finished": true]
+            }
+        } else if selection != nil {
+            selection = [...selection, "to": [px, py]]
+        }
+        publishSelection()
+    }
+}
+
+on selectionDrag(began, ended, px, py) {
+    dragSelection(began, ended, px, py)
+}
+
+on cancelSelection() {
+    selection = nil
+    publishSelection()
+}
+
+on liftSubject(source, rect) {
+    subject = ["source": source, "rect": rect, "id": (subject == nil ? 0 : subject.id) + 1, "leaving": false]
+    let id = subject.id
+    after(0.85) {
+        if subject != nil && subject.id == id {
+            subject = [...subject, "leaving": true]
+        }
+        emit("subjectShown")
+    }
+    after(1.1) {
+        if subject != nil && subject.id == id { subject = nil }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    let area = size
+    let parts = codes(recognition, area)
+
+    ZStack(alignment: .topLeading) {
+        if selection != nil && !selection.finished {
+            let rect = selectionRect(selection)
+            LiveTextSelectionSweep().frame(width: rect[2], height: rect[3]).offset(x: rect[0], y: rect[1]).id("selectionSweep")
+        }
+        for block, i in slice(selectedBlocks(recognition, selection, area), 0, 400) key i {
+            LiveTextSelectedPath(path: framed(blockQuad(block, area), area)).frame(width: area.width, height: area.height).id("selected-\(i)")
+        }
+        if interactive() {
+            for block, i in slice(blocks(recognition), 0, 400) key i {
+                let rect = blockRect(block, area)
+                Spacer().frame(width: rect[2], height: rect[3]).offset(x: rect[0], y: rect[1])
+                    .rotation(-blockAngle(block) * 180 / 3.141592653589793)
+                    .cursor("iBeam").id("block-\(i)")
+            }
+        }
+    }
+    .frame(width: area.width, height: area.height)
+    .dragThreshold(1)
+    .onDrag { dragSelection(began, ended, x + dx, y + dy) }
+    .id("selectionLayer")
+
+    ZStack(alignment: .bottomLeading) {
+        ProgressMeter(variant: .highlight).frame(width: floor(area.width * progress * 2) / 2, height: 2)
+            .animation(duration: 0.2, curve: "linear").id("progressLine")
+    }
+    .frame(width: area.width, height: area.height)
+    .opacity(progressShown ? 1 : 0)
+    .animation(duration: 0.2, curve: "easeOut")
+    .hitThrough()
+    .id("progress")
+
+    if interactive() {
+        for part, i in slice(parts, 0, 20) key i {
+            let zone = codeArea(part.bounds)
+            Spacer().frame(width: zone[2] + 64, height: zone[3] + 64).offset(x: zone[0] - 32, y: zone[1] - 32)
+                .onHover { hover = hovering ? "near-\(i)" : nil }.id("codeNear-\(i)")
+            if near(i) {
+                let chip = part.chip.frame
+                Spacer().frame(width: chip[2] + 16, height: chip[3] + 16).offset(x: chip[0] - 8, y: chip[1] - 8)
+                    .onHover { hover = hovering ? "chipzone-\(i)" : nil }.id("chipNear-\(i)")
+            }
+        }
+    }
+
+    for part, i in slice(parts, 0, 20) key i {
+        let zone = codeArea(part.bounds)
+        LiveTextCodeOutline(path: framed(codeOutline(part.corners, part.bounds), area))
+            .frame(width: area.width, height: area.height)
+            .opacity(highlighted(i) ? 1 : 0)
+            .animation(duration: 0.15, curve: "easeOut")
+            .hitThrough()
+            .id("codeOutline-\(i)")
+        Spacer().frame(width: zone[2], height: zone[3]).offset(x: zone[0], y: zone[1])
+            .cursor("pointingHand")
+            .onHover { hover = hovering ? "area-\(i)" : nil }
+            .onTap { emit("openBarcode", i) }
+            .onMenu { emit("barcodeMenu", i) }
+            .disabled(!interactive())
+            .accessibility("", role: "none")
+            .id("codeArea-\(i)")
+    }
+
+    for part, i in slice(parts, 0, 20) key i {
+        if interactive() && near(i) {
+            let chip = part.chip
+            LiveTextCodeChip(text: chip.label, textWidth: chip.labelWidth)
+                .frame(width: chip.frame[2], height: chip.frame[3])
+                .keyframes(scale: map(range(31), k => 0.9 + 0.1 * (1 - overdampedRemaining(k * 0.5 / 30))), duration: 0.5, curve: "linear")
+                .offset(x: chip.frame[0], y: chip.frame[1])
+                .cursor("pointingHand")
+                .onHover { hover = hovering ? "chip-\(i)" : nil }
+                .onTap { emit("openBarcode", i) }
+                .onMenu { emit("barcodeMenu", i) }
+                .transition("fade/0.15/easeOut|fade/0.15/easeOut")
+                .accessibility(chip.label, role: "button")
+                .id("codeChip-\(i)")
+        }
+    }
+
+    if translation != nil {
+        ZStack(alignment: .topLeading) {
+            if translation.texts == nil {
+                for block, i in slice(blocks(translation), 0, 400) key i {
+                    let rect = blockRect(block, area)
+                    LiveTextShimmer(width: rect[2], height: rect[3])
+                        .offset(x: rect[0], y: rect[1])
+                        .rotation(-blockAngle(block) * 180 / 3.141592653589793)
+                        .transition("fade/0.2/easeOut|fade/0.2/easeOut")
+                        .id("shimmer-\(i)")
+                }
+            } else {
+                let items = translatedItems(translation, area)
+                LiveTextBackdrop(path: framed(backdropPath(items), area))
+                    .frame(width: area.width, height: area.height)
+                    .transition("fade/0.2/easeOut|fade/0.2/easeOut")
+                    .id("translationBackdrop")
+                for item, i in slice(items, 0, 400) key i {
+                    LiveTextTranslation(text: item.text, size: item.fontSize)
+                        .frame(width: item.width, height: item.height)
+                        .offset(x: item.rect[0], y: item.rect[1] + item.rect[3] - item.height)
+                        .rotation(-item.angle * 180 / 3.141592653589793)
+                        .transition("fade/0.2/easeOut|fade/0.2/easeOut")
+                        .id("translated-\(i)")
+                }
+            }
+        }
+        .frame(width: area.width, height: area.height)
+        .clip()
+        .hitThrough()
+        .id("translation")
+    }
+
+    if subject != nil {
+        let rect = subject.rect
+        let frames = map(range(49), k => k * 0.8 / 48)
+        ZStack(alignment: .topLeading) {
+            LiveTextSubjectDim().frame(width: area.width, height: area.height)
+                .keyframes(opacity: [0, 1], duration: 0.25, curve: "easeOut").id("subjectDim")
+            ZStack(alignment: .topLeading) {
+                LiveTextSubject(source: subject.source)
+                    .frame(width: rect[2] * area.width, height: rect[3] * area.height)
+                    .keyframes(shadowOpacity: [0, 0.95, 0.6], times: [0, 0.35, 1], duration: 0.7, curve: "linear")
+                    .id("subjectImage-\(subject.id)")
+            }
+            .scale(1.04)
+            .keyframes(scale: map(frames, t => 1.04 - 0.04 * bounceRemaining(t)), duration: 0.8, curve: "linear")
+            .offset(x: rect[0] * area.width, y: area.height - (rect[1] + rect[3]) * area.height)
+            .id("subjectLift-\(subject.id)")
+        }
+        .frame(width: area.width, height: area.height)
+        .opacity(subject.leaving ? 0 : 1)
+        .animation(duration: 0.25, curve: "easeOut")
+        .hitThrough()
+        .accessibility("", role: "none")
+        .id("subject-\(subject.id)")
+    }
+}
+.fillWidth().fillHeight()
+.geometry($size)
+.hitThrough(!interactive())
+.layoutDirection(.leftToRight)
+.accessibility("", role: "none")
+.id("recognition")

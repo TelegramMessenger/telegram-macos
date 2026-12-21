@@ -1,19 +1,10 @@
-import Cocoa
-import Foundation
-import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import Localization
-import ColorPalette
-import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import InputDataUI
-import BasicAlerts
 import ChatModeTypes
 import MapKit
-import FoundationUtils
 
 
 final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtocol {
@@ -48,7 +39,7 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
             self.shortcut = shortcut
             self.shortcutId = shortcutId
             
-            self.updateHistoryViewRequest(reload: false)
+            self.updateHistoryViewRequest()
         }
         
         deinit {
@@ -58,35 +49,33 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
             self.historyViewDisposable?.dispose()
         }
         
-        private func updateHistoryViewRequest(reload: Bool) {
+        private func updateHistoryViewRequest() {
             if let shortcutId = self.shortcutId {
-                if self.historyViewDisposable == nil || reload {
-                    self.historyViewDisposable?.dispose()
-                    
-                    self.historyViewDisposable = (self.context.account.viewTracker.quickReplyMessagesViewForLocation(quickReplyId: shortcutId)
-                    |> deliverOn(self.queue)).start(next: { [weak self] view, update, _ in
-                        guard let self else {
-                            return
-                        }
-                        if update == .FillHole {
-                            self.nextUpdateIsHoleFill = true
-                            self.updateHistoryViewRequest(reload: true)
-                            return
-                        }
-                        
-                        let nextUpdateIsHoleFill = self.nextUpdateIsHoleFill
-                        self.nextUpdateIsHoleFill = false
-                        
-                        self.sourceHistoryView = view
-                        
-                        if !view.entries.contains(where: { $0.message.id.namespace == Namespaces.Message.QuickReplyCloud }) {
-                            self.shortcutId = nil
-                        }
+                self.historyViewDisposable?.dispose()
 
-                        
-                        self.updateHistoryView(updateType: nextUpdateIsHoleFill ? .FillHole : .Generic)
-                    })
-                }
+                self.historyViewDisposable = (self.context.account.viewTracker.quickReplyMessagesViewForLocation(quickReplyId: shortcutId)
+                |> deliverOn(self.queue)).start(next: { [weak self] view, update, _ in
+                    guard let self else {
+                        return
+                    }
+                    if update == .FillHole {
+                        self.nextUpdateIsHoleFill = true
+                        self.updateHistoryViewRequest()
+                        return
+                    }
+
+                    let nextUpdateIsHoleFill = self.nextUpdateIsHoleFill
+                    self.nextUpdateIsHoleFill = false
+
+                    self.sourceHistoryView = view
+
+                    if !view.entries.contains(where: { $0.message.id.namespace == Namespaces.Message.QuickReplyCloud }) {
+                        self.shortcutId = nil
+                    }
+
+
+                    self.updateHistoryView(updateType: nextUpdateIsHoleFill ? .FillHole : .Generic)
+                })
             } else {
                 if self.sourceHistoryView == nil {
                     let sourceHistoryView = MessageHistoryView(tag: nil, namespaces: .just(Namespaces.Message.allQuickReply), entries: [], holeEarlier: false, holeLater: false, isLoading: false)
@@ -156,7 +145,7 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
                                 pendingMessage.message = messageView.message
                                 if let message = pendingMessage.message, message.id.namespace == Namespaces.Message.QuickReplyCloud, let threadId = message.threadId {
                                     self.shortcutId = Int32(clamping: threadId)
-                                    self.updateHistoryViewRequest(reload: true)
+                                    self.updateHistoryViewRequest()
                                 } else {
                                     self.updateHistoryView(updateType: .Generic)
                                 }
@@ -176,14 +165,6 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
             let _ = self.context.engine.messages.deleteMessagesInteractively(messageIds: ids, type: .forEveryone).startStandalone()
         }
         
-        func editMessage(id: EngineMessage.Id, text: String, media: RequestEditMessageMedia, entities: TextEntitiesMessageAttribute?, webpagePreviewAttribute: WebpagePreviewMessageAttribute?, disableUrlPreview: Bool) {
-        }
-        
-        func quickReplyUpdateShortcut(value: String) {
-            if let shortcutId = self.shortcutId {
-                self.context.engine.accountData.editMessageShortcut(id: shortcutId, shortcut: value)
-            }
-        }
         func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
             let messages = self.mergedHistoryView?.entries.map { $0.message } ?? []
             
@@ -217,7 +198,6 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
         return 20
     }
     
-    private let queue: Queue
     private let impl: QueueLocalObject<Impl>
     
     init(context: (any AccountContextProtocol), kind: ChatCustomContentsKind, shortcutId: Int32?) {
@@ -240,7 +220,6 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
         }
         
         let queue = Queue()
-        self.queue = queue
         self.impl = QueueLocalObject(queue: queue, generate: {
             return Impl(queue: queue, context: context, shortcut: initialShortcut, shortcutId: shortcutId)
         })
@@ -261,19 +240,6 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
         }
     }
     
-    func editMessage(id: EngineMessage.Id, text: String, media: RequestEditMessageMedia, entities: TextEntitiesMessageAttribute?, webpagePreviewAttribute: WebpagePreviewMessageAttribute?, disableUrlPreview: Bool) {
-        self.impl.with { impl in
-            impl.editMessage(id: id, text: text, media: media, entities: entities, webpagePreviewAttribute: webpagePreviewAttribute, disableUrlPreview: disableUrlPreview)
-        }
-    }
-    
-    func quickReplyUpdateShortcut(value: String) {
-        self.kind = .quickReplyMessageInput(shortcut: value)
-        self.impl.with { impl in
-            impl.quickReplyUpdateShortcut(value: value)
-        }
-    }
-    
     func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
         return self.impl.signalWith({ impl, subscriber in
             return impl.messagesAtIds(ids, album: album).startStandalone(next: { messages in
@@ -286,5 +252,4 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
     func loadMore() {
         
     }
-    var hashtagSearchResultsUpdate: ((SearchMessagesResult, SearchMessagesState)) -> Void = { _ in }
 }

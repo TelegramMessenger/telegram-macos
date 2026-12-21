@@ -1,0 +1,19 @@
+component RecentActionsPanel(title, settings, info, loading) {
+    VStack(spacing: 0) {
+        ZStack { content }.fillWidth().grow().clip()
+        ZStack(alignment: .trailing) {
+            ZStack {
+                if loading {
+                    BusyIndicator(variant: .standard).frame(width: 18, height: 18)
+                } else {
+                    Text(settings).font(size: 14, weight: "semibold").color("accent").lineLimit(1)
+                }
+            }.frame(height: 46).fillWidth().background("card").hoverColor("highlight").ripple("track")
+                .id("filters").accessibility(settings, role: "button").onTap { emit("open", "filters") }
+            ZStack {
+                TintedIcon(name: "td_menu_faq", ink: "accent", size: 28)
+            }.frame(width: 44, height: 46).ripple("track").margin(trailing: 2)
+                .id("info").accessibility(info, role: "button").onTap { emit("open", "info") }
+        }.frame(height: 46).fillWidth()
+    }.fillWidth().fillHeight()
+}

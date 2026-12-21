@@ -1,0 +1,7 @@
+component AddProxyRow(title) {
+    HStack(spacing: 0) {
+        Icon(name: "icon.proxyAddProxy")
+        RowTitle(text: title, color: "accent").padding(leading: 10, bottom: 2)
+        Spacer()
+    }.padding(leading: 18, top: 2, trailing: 22).frame(height: 40).fillWidth().hoverColor("highlight").ripple("track")
+}

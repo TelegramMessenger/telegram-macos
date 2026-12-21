@@ -1,11 +1,9 @@
-import Cocoa
+import Foundation
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaImages
-import MediaFetchPolicy
+import TelegramMedia
 
 final class InstantPageMediaWatcher {
     private final class Memory {
@@ -18,7 +16,7 @@ final class InstantPageMediaWatcher {
         let fetch = MetaDisposable()
         let observe = MetaDisposable()
         let memory: Memory
-        var status: MediaResourceStatus?
+        var status: EngineMediaResource.FetchStatus?
         var ring = ""
         var progress: Float = 0
         var live = false
@@ -125,7 +123,7 @@ final class InstantPageMediaWatcher {
             watch.fetch.set(item.startFetch(context: context))
         }
         if item.observesStatus, let resource = item.statusResource {
-            watch.observe.set((context.account.postbox.mediaBox.resourceStatus(resource) |> deliverOnMainQueue).start(next: { [weak self, weak watch] status in
+            watch.observe.set((context.engine.resources.status(resource: EngineMediaResource(resource)) |> deliverOnMainQueue).start(next: { [weak self, weak watch] status in
                 guard let self, let watch else { return }
                 self.apply(status, to: watch, key: key)
             }))
@@ -141,7 +139,7 @@ final class InstantPageMediaWatcher {
         }
     }
 
-    private func apply(_ status: MediaResourceStatus, to watch: Watch, key: String) {
+    private func apply(_ status: EngineMediaResource.FetchStatus, to watch: Watch, key: String) {
         watch.status = status
         var ring = ""
         var progress: Float = 0

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 @available(macOS 12.0, *)
 public struct DocumentMarkdownText: Codable {
@@ -17,7 +17,7 @@ public struct DocumentMarkdownText: Codable {
             self.columns = columns
         }
 
-        var nativeKind: PresentationIntent.Kind? {
+        public var nativeKind: PresentationIntent.Kind? {
             guard identity > 0, identity <= 100_000, value >= 0, value <= 1_000_000_000, (hint?.utf8.count ?? 0) <= 32768, columns.count <= 32, columns.allSatisfy({ (0 ... 2).contains($0) }) else { return nil }
             switch kind {
             case 0: return .paragraph
@@ -109,25 +109,5 @@ public struct DocumentMarkdownText: Codable {
             end += run.length
         }
         return end == units.count
-    }
-
-    public func makeAttributedString(baseURL: URL?) -> NSAttributedString? {
-        guard isValid else { return nil }
-        let result = NSMutableAttributedString(string: text)
-        for run in runs {
-            var attributes: [NSAttributedString.Key: Any] = [:]
-            var intent: PresentationIntent?
-            for component in run.components.reversed() {
-                guard let kind = component.nativeKind else { return nil }
-                intent = PresentationIntent(kind, identity: component.identity, parent: intent)
-            }
-            if let intent { attributes[NSAttributedString.Key("NSPresentationIntent")] = intent }
-            if run.inline != 0 { attributes[NSAttributedString.Key("NSInlinePresentationIntent")] = InlinePresentationIntent(rawValue: run.inline) }
-            if let link = run.link, let url = URL(string: link, relativeTo: baseURL) { attributes[.link] = url }
-            if let image = run.image, let url = URL(string: image, relativeTo: baseURL) { attributes[NSAttributedString.Key("NSImageURL")] = url }
-            if let alternate = run.alternate { attributes[NSAttributedString.Key("NSAlternateDescription")] = alternate }
-            result.addAttributes(attributes, range: NSRange(location: run.location, length: run.length))
-        }
-        return result
     }
 }

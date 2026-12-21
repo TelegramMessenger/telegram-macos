@@ -28,14 +28,12 @@ final class AuthWordFlowTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("AuthUI/Sources/AuthUI/Loom/auth.word.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("authWord.state") { [unowned self] _, _, update in
-            self.update = update
-            update(initial)
-            return {}
+        libraries.implementSource("auth.step") { [unowned self] args, _, update in
+            XCTAssertEqual(args.first, .string("word")); self.update = update; update(initial); return {}
         }
-        libraries.implementAction("authWord.submit") { [unowned self] args, _ in self.calls.append("submit:\(args.count)") }
-        libraries.implementAction("authWord.edited") { [unowned self] _, _ in self.calls.append("edited") }
-        libraries.implementAction("authWord.resend") { [unowned self] _, _ in self.calls.append("resend") }
+        libraries.implementAction("auth.submitSecret") { [unowned self] args, _ in self.calls.append("submit:\(args.first?.text ?? "")") }
+        libraries.implementAction("auth.checkWord") { [unowned self] _, _ in self.calls.append("edited") }
+        libraries.implementAction("auth.resendCode") { [unowned self] _, _ in self.calls.append("resend") }
         libraries.implementAction("ui.shakeWhole") { [unowned self] args, _ in self.calls.append("shake:" + (args.first?.text ?? "")) }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.word"))
@@ -75,14 +73,14 @@ final class AuthWordFlowTests: XCTestCase {
     func testNextAndReturnAskTheSecretFieldToSubmitWithoutTheWord() throws {
         let runtime = try makeRuntime(state())
         let field = try XCTUnwrap(find(runtime, "word"))
-        XCTAssertEqual(field.style.secretField, "authWord.word")
+        XCTAssertEqual(field.style.secretField, "auth.word")
         XCTAssertNil(field.style.binding)
         XCTAssertNil(field.style.onTap)
         XCTAssertFalse(runtime.document.state.contains { $0.name == "word" })
         try tap(runtime, "next")
         XCTAssertTrue(runtime.handle("fieldKey", [.string("return"), .string("word"), .bool(false)]))
         _ = runtime.flush()
-        XCTAssertEqual(calls, ["submit:0", "submit:0"])
+        XCTAssertEqual(calls, ["submit:word", "submit:word"])
     }
 
     func testLockedStepDisablesTheFieldAndNext() throws {

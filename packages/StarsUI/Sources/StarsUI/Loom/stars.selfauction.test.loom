@@ -1,0 +1,17 @@
+test "a model and a pattern produce a matching preview and header" {
+    set(limited: ["id": "limited", "palette": ["dark": false, "background": "#ffffff", "text": "#101010"]])
+    set(traits: [["kind": "backdrop", "center": 1, "edge": 2, "pattern": 3], ["kind": "pattern", "id": "42"], ["kind": "model", "sticker": "sticker:5"]])
+    handle("change", args: ["traits"])
+    expect(state("preview").model == "sticker:5")
+    expect(state("preview").backdrop == "uniqueGiftBackdrop:1,2,3,42,,h,96.0")
+    expect(state("preview").upgraded.sticker == "sticker:5")
+    set(rotation: 1)
+    handle("change", args: ["rotation"])
+    expect(state("preview").backdrop == "uniqueGiftBackdrop:1,2,3,42,f,h,96.0")
+}
+
+test "a gift without models has no upgraded card" {
+    set(traits: [])
+    handle("change", args: ["traits"])
+    expect(state("preview").upgraded == nil)
+}

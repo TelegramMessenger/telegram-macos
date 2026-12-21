@@ -1,9 +1,12 @@
 import Cocoa
-import IdentifiedEquatable
+import Strings
 import Metal
-import LoomNative
+import LoomAppKit; import ColorEquality; import FoundationUtils
+import LoomUI
 
-public final class InteractiveDiamondView: View {
+public final class InteractiveDiamondView: NSObject {
+    public let slot = LoomLayerSlot()
+    private var displayOptionsObservation: PlatformObservation?
     public enum Appearance: UInt32, CaseIterable, Sendable {
         case blue = 0
         case white = 1
@@ -25,13 +28,6 @@ public final class InteractiveDiamondView: View {
         public let rotation: CGFloat
         public let time: CFTimeInterval
         public let transferEnergy: CGFloat?
-    }
-
-    public struct RefractionGeometry {
-        public var center: CGPoint
-        public var hull: [CGPoint]
-        public let strength: CGFloat
-        public let rotation: Float
     }
 
     public struct RefractionSource: ValueEquatable {
@@ -70,12 +66,7 @@ public final class InteractiveDiamondView: View {
     private var diamondWidth: CGFloat = 0.0
     private var walletScale: CGFloat = 1.0
     private var walletLeftInset: CGFloat = .greatestFiniteMagnitude
-    private var expandedSize = CGSize.zero
-    private var transferSize = CGSize.zero
-    private var completingTransferSize = CGSize.zero
-    private var openingSize = CGSize.zero
-    private var hitSide: CGFloat = 0.0
-    private var dragScale: CGFloat = 0.0
+    private var metricsScale: CGFloat = 0.0
     private var expansionStyle: ExpansionStyle = .centered
     private var expandedCenter: CGPoint?
     private var refractionSource: RefractionSource?
@@ -102,8 +93,13 @@ public final class InteractiveDiamondView: View {
         }
     }
 
+    private func canvasSize(_ side: CGFloat) -> CGSize {
+        let scaled = side * self.metricsScale
+        return CGSize(width: scaled, height: scaled)
+    }
+
     var starCanvasSize: CGSize {
-        let base = self.completingTransferSize
+        let base = self.canvasSize(240.0)
         guard let container = self.starContainer else {
             return base
         }
@@ -114,7 +110,7 @@ public final class InteractiveDiamondView: View {
     }
 
     public func setRenderingContainer(_ container: CALayer?) {
-        let parent = container ?? self.layer
+        let parent = container ?? self.slot.view.layer
         guard self.diamondLayer.superlayer !== parent else { return }
         self.diamondLayer.removeFromSuperlayer()
         parent?.addSublayer(self.diamondLayer)
@@ -137,9 +133,16 @@ public final class InteractiveDiamondView: View {
         self.diamondLayer.resetAnimation()
     }
 
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        self.layer?.masksToBounds = false
+    public init(frame frameRect: NSRect) {
+        super.init()
+        slot.view.frame = frameRect
+        slot.onMove = { [weak self] changed in
+            if changed { self?.viewDidMoveToWindow() }
+        }
+        slot.interaction(accepts: { [weak self] in self?.accepts($0) ?? false }, press: { [weak self] in self?.mouseDown(with: $0) }, zoom: { [weak self] in
+            self?.updateMagnification(phase: $0.phase, delta: $0.magnification) ?? false
+        })
+        self.slot.view.layer?.masksToBounds = false
         self.diamondLayer.isRenderingEnabled = false
         var style = DiamondStyle()
         style.animationMode = .continuous
@@ -149,7 +152,7 @@ public final class InteractiveDiamondView: View {
         style.mainSparkleOnRotation = true
         style.releaseTilt = 2.6
         self.diamondLayer.update(style: style)
-        self.layer?.addSublayer(self.diamondLayer)
+        self.slot.view.layer?.addSublayer(self.diamondLayer)
         self.diamondLayer.onHold = { [weak self] holding in
             self?.setHolding(holding)
         }
@@ -158,7 +161,7 @@ public final class InteractiveDiamondView: View {
             if self.expansionStyle != .centered {
                 self.applyExpansion()
             } else {
-                self.updateExpansion(at: CACurrentMediaTime())
+                self.updateExpansion(at: diamondFrameTime())
             }
             if let onMotionUpdated = self.onMotionUpdated {
                 if let state = self.diamondLayer.animationState {
@@ -172,23 +175,19 @@ public final class InteractiveDiamondView: View {
                 }
             }
         }
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(self.reduceMotionChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(self.applicationWillResignActive), name: NSApplication.willResignActiveNotification, object: nil)
+        self.displayOptionsObservation = Platform.current.accessibility.observeDisplayOptions { [weak self] in self?.reduceMotionChanged() }
+        NotificationCenter.default.addObserver(self, selector: #selector(self.applicationWillResignActive), name: Platform.current.application.notification(.willResignActive), object: nil)
         self.reduceMotionChanged()
-    }
-
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
         self.landingFeedback?.cancel()
-        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        self.displayOptionsObservation?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 
-    @objc private func reduceMotionChanged() {
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    private func reduceMotionChanged() {
+        let reduceMotion = Platform.current.accessibility.reduceMotion
         self.diamondLayer.setReduceMotion(reduceMotion)
         if reduceMotion {
             self.expansion = nil
@@ -202,30 +201,30 @@ public final class InteractiveDiamondView: View {
         self.cancelInteraction()
     }
 
-    public override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        self.diamondLayer.isInHierarchy = self.window != nil
-        if self.window == nil { self.cancelInteraction() }
+    private func viewDidMoveToWindow() {
+        self.diamondLayer.isInHierarchy = self.slot.view.window != nil
+        if self.slot.view.window == nil { self.cancelInteraction() }
     }
 
-    public override func hitTest(_ point: NSPoint) -> NSView? {
-        guard self.isInteractionEnabled, self.animationMode == .continuous, !self.isHidden, let superview = self.superview else {
-            return nil
+    private func accepts(_ point: NSPoint) -> Bool {
+        guard self.isInteractionEnabled, self.animationMode == .continuous, !self.slot.view.isHidden, let superview = self.slot.view.superview else {
+            return false
         }
-        let local = self.convert(point, from: superview)
+        let local = self.slot.view.convert(point, from: superview)
         if self.expansionStyle == .wallet {
             let radius = self.restingSize.width * (30.0 * 0.9 / 96.0) * self.walletScale
-            return hypot(local.x - self.diamondLayer.position.x, local.y - self.diamondLayer.position.y) <= radius ? self : nil
+            return hypot(local.x - self.diamondLayer.position.x, local.y - self.diamondLayer.position.y) <= radius
         }
-        let area = CGRect(x: self.bounds.midX - self.hitSide / 2.0, y: self.bounds.midY - self.hitSide / 2.0, width: self.hitSide, height: self.hitSide)
-        return area.contains(local) ? self : nil
+        let hitSide = 64.0 * self.metricsScale
+        let area = CGRect(x: self.slot.view.bounds.midX - hitSide / 2.0, y: self.slot.view.bounds.midY - hitSide / 2.0, width: hitSide, height: hitSide)
+        return area.contains(local)
     }
 
-    public override func mouseDown(with event: NSEvent) {
-        guard let window = self.window, !self.isTracking else { return }
+    private func mouseDown(with event: NSEvent) {
+        guard let window = self.slot.view.window, !self.isTracking else { return }
         self.isTracking = true
-        var previous = self.convert(event.locationInWindow, from: nil)
-        let pressStart = (position: previous, time: CACurrentMediaTime())
+        var previous = self.slot.view.convert(event.locationInWindow, from: nil)
+        let pressStart = (position: previous, time: diamondFrameTime())
         var samples: [(x: CGFloat, time: CFTimeInterval)] = [(previous.x, pressStart.time)]
         self.cancelLandingFeedback()
         self.diamondLayer.updateDrag(state: .began)
@@ -234,8 +233,8 @@ public final class InteractiveDiamondView: View {
             if next.type == .pressure { continue }
             let wasHolding = self.isHolding
             let releasePower = CGFloat(self.diamondLayer.refractionStrength)
-            let now = CACurrentMediaTime()
-            let position = self.convert(next.locationInWindow, from: nil)
+            let now = diamondFrameTime()
+            let position = self.slot.view.convert(next.locationInWindow, from: nil)
             samples.append((position.x, now))
             while samples.count > 2 && samples[0].time < now - 0.08 {
                 samples.removeFirst()
@@ -248,14 +247,14 @@ public final class InteractiveDiamondView: View {
             let tapDirection: Float?
             if state == .ended, self.diamondLayer.diamondStyle.tapToSpin, now - pressStart.time < 0.25,
                hypot(position.x - pressStart.position.x, position.y - pressStart.position.y) < 10.0 {
-                let centerX = self.expansionStyle == .wallet ? self.diamondLayer.position.x : self.bounds.midX
+                let centerX = self.expansionStyle == .wallet ? self.diamondLayer.position.x : self.slot.view.bounds.midX
                 tapDirection = position.x < centerX ? -1.0 : 1.0
             } else {
                 tapDirection = nil
             }
             self.diamondLayer.updateDrag(
                 state: state, translation: translation, velocity: velocity,
-                scale: self.expansionStyle == .wallet ? min(self.restingSize.width, self.restingSize.height) : self.dragScale,
+                scale: self.expansionStyle == .wallet ? min(self.restingSize.width, self.restingSize.height) : self.canvasSize(220.0).width,
                 releaseImpulse: self.expansionStyle == .wallet ? nil : 3.0 * 6.5,
                 allowsFlingBurst: self.expansionStyle == .wallet, tapSpinDirection: tapDirection
             )
@@ -275,8 +274,8 @@ public final class InteractiveDiamondView: View {
         let landing = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.landingFeedback = nil
-            guard self.window != nil, self.isRenderingEnabled, self.isInteractionEnabled,
-                  !self.isHolding, NSApp.isActive else { return }
+            guard self.slot.view.window != nil, self.isRenderingEnabled, self.isInteractionEnabled,
+                  !self.isHolding, Platform.current.application.isActive else { return }
             self.onLanding?(min(1.0, power))
         }
         self.landingFeedback = landing
@@ -286,12 +285,6 @@ public final class InteractiveDiamondView: View {
     private func cancelLandingFeedback() {
         self.landingFeedback?.cancel()
         self.landingFeedback = nil
-    }
-
-    public override func magnify(with event: NSEvent) {
-        if !self.updateMagnification(phase: event.phase, delta: event.magnification) {
-            super.magnify(with: event)
-        }
     }
 
     func updateMagnification(phase: NSEvent.Phase, delta: CGFloat) -> Bool {
@@ -316,17 +309,17 @@ public final class InteractiveDiamondView: View {
 
     private func setHolding(_ holding: Bool) {
         guard self.isHolding != holding else { return }
-        let now = CACurrentMediaTime()
+        let now = diamondFrameTime()
         self.updateExpansion(at: now)
         self.isHolding = holding
         if self.expansionStyle != .centered {
-            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            if Platform.current.accessibility.reduceMotion {
                 self.diamondLayer.resetGrowth()
             }
             self.applyExpansion()
             return
         }
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if Platform.current.accessibility.reduceMotion {
             self.expansion = nil
             self.grip = holding ? 1.0 : 0.0
         } else {
@@ -362,7 +355,7 @@ public final class InteractiveDiamondView: View {
             self.diamondLayer.usesHighFrameRate = true
             self.diamondLayer.interactionScale = 1.0
             self.diamondLayer.refractionStrength = 0.0
-            self.diamondLayer.position = CGPoint(x: self.bounds.midX, y: self.bounds.midY)
+            self.diamondLayer.position = CGPoint(x: self.slot.view.bounds.midX, y: self.slot.view.bounds.midY)
             self.diamondLayer.renderSize = CGSize(width: 150.0, height: 150.0)
             return
         }
@@ -386,13 +379,13 @@ public final class InteractiveDiamondView: View {
         }
         self.updateRefractionPosition()
         if self.openingScale != nil {
-            self.diamondLayer.renderSize = self.openingSize
+            self.diamondLayer.renderSize = self.canvasSize(320.0)
         } else if self.diamondLayer.isCompletingTransfer || self.diamondLayer.hasStarBursts {
             self.diamondLayer.renderSize = self.starCanvasSize
         } else if expanded {
-            self.diamondLayer.renderSize = self.expandedSize
+            self.diamondLayer.renderSize = self.canvasSize(220.0)
         } else if self.diamondLayer.hasTransferAnimation {
-            self.diamondLayer.renderSize = self.transferSize
+            self.diamondLayer.renderSize = self.canvasSize(96.0)
         } else {
             self.diamondLayer.renderSize = self.restingSize
         }
@@ -419,6 +412,7 @@ public final class InteractiveDiamondView: View {
         self.diamondLayer.resetGrowth()
         self.applyExpansion()
     }
+
 
     public func updateWalletTilt(pitch: CGFloat, roll: CGFloat, scale: CGFloat, leftInset: CGFloat) {
         guard self.expansionStyle == .wallet else { return }
@@ -451,13 +445,13 @@ public final class InteractiveDiamondView: View {
         self.onLanding = nil
         self.onMotionUpdated = nil
         self.updateRefractionSource(nil)
-        self.frame = CGRect(x: self.frame.midX - 75.0, y: self.frame.midY - 75.0, width: 150.0, height: 150.0)
+        self.slot.view.frame = CGRect(x: self.slot.view.frame.midX - 75.0, y: self.slot.view.frame.midY - 75.0, width: 150.0, height: 150.0)
         self.applyExpansion()
     }
 
     public func setTint(_ color: NSColor?, amount: CGFloat) {
         var style = self.diamondLayer.diamondStyle
-        if let color, amount > 0.001, let converted = color.usingColorSpace(self.window?.colorSpace ?? .sRGB) {
+        if let color, amount > 0.001, let converted = color.usingColorSpace(self.slot.view.window?.colorSpace ?? .sRGB) {
             style.tint = SIMD4(Float(converted.redComponent), Float(converted.greenComponent), Float(converted.blueComponent), Float(min(1.0, amount)))
         } else {
             style.tint = .zero
@@ -545,16 +539,10 @@ public final class InteractiveDiamondView: View {
         let isInteractive = animationMode == .continuous
         let downward = expansionStyle == .downward
         let wallet = expansionStyle == .wallet
-        let scale = metricsScale
         self.restingSize = size
         self.diamondWidth = diamondWidth
         self.expandedCenter = expandedCenter
-        self.expandedSize = CGSize(width: 220.0 * scale, height: 220.0 * scale)
-        self.transferSize = CGSize(width: 96.0 * scale, height: 96.0 * scale)
-        self.completingTransferSize = CGSize(width: 240.0 * scale, height: 240.0 * scale)
-        self.openingSize = CGSize(width: 320.0 * scale, height: 320.0 * scale)
-        self.hitSide = 64.0 * scale
-        self.dragScale = 220.0 * scale
+        self.metricsScale = metricsScale
         var style = self.diamondLayer.diamondStyle
         if returningFromFlight {
             style.rotationSpeed = 2.0 * .pi / 26.0
@@ -576,7 +564,7 @@ public final class InteractiveDiamondView: View {
             style.referenceAnimationLoops = loop
         }
         style.swayScale = isInteractive ? 1.0 : 0.0
-        style.floatAmplitude = isInteractive && downward ? Float(1.5 * scale) : 0.0
+        style.floatAmplitude = isInteractive && downward ? Float(1.5 * metricsScale) : 0.0
         style.floatPeriod = 3.2
         self.diamondLayer.highlightBoost = isInteractive ? 0.4 : 0.0
         style.mainSparkleOnRotation = isInteractive

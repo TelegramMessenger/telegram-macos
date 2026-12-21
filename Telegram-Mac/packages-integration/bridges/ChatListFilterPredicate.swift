@@ -1,5 +1,3 @@
-import Cocoa
-import TGUIKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore

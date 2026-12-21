@@ -1,0 +1,30 @@
+test "stop reports agent errors and refreshes after successful retry" {
+    handle("open", args: ["task-action"])
+    expect(state("stopping"))
+    expectCall("ai.stopTask", args: ["stopResult"])
+    handle("stopResult", args: [["kind": "agent", "message": "Failed • try again"]])
+    expect(!state("stopping"))
+    expectCall("ui.info", args: ["Failed • try again"])
+    handle("open", args: ["task-action"])
+    handle("stopResult", args: [nil])
+    expect(!state("stopping"))
+    expect(state("stopRevision") == 1)
+    expect(state("revision") == 1)
+    expectCall("ai.stopTask", args: ["stopResult"], count: 2)
+}
+
+test "only matching task detail replies update the error and transport polling" {
+    handle("open", args: ["task-action"])
+    handle("stopResult", args: [nil])
+    set(reply: ["revision": 0, "detail": nil, "error": ["kind": "agent", "message": "Stale"]])
+    handle("change", args: ["reply"])
+    expect(state("error") == nil)
+    set(reply: ["revision": 1, "detail": nil, "error": ["kind": "transport", "message": "Disconnected"]])
+    handle("change", args: ["reply"])
+    expect(state("error") == "Could not reach the local agent: Disconnected")
+    expect(state("pollArmed"))
+    set(reply: ["revision": 1, "detail": nil, "error": ["kind": "stopped"]])
+    handle("change", args: ["reply"])
+    expect(state("error") == "Stopped.")
+    expect(!state("pollArmed"))
+}

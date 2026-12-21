@@ -1,0 +1,329 @@
+[
+  {
+    "description": "Guide to what you can build in Telegram for the user: panels, side panels, message and chat menu buttons, header buttons, chat-list badges, widgets, settings pages, commands, links, foreground confirmed writes and background automations. Without arguments returns the overview and the build loop. topic: points, permissions, telegram (every read and confirmed write with parameters), images (where avatars, photos and gift stickers come from), libraries, views, design (Telegram's components, colors, spacing and motion; read before building any view), language (full reference), tests, examples, screens, limits. query searches one index of every add-on reference (Telegram reads and confirmed writes, places, starters, tools, permissions, libraries, the Loom language, views, modifiers and the design guide). Write the query in English, translating the user's request yourself, e.g. \"unread mentions\", \"a widget with my Stars balance\" or \"put it on the right\": matches have the exact signature, permission, result shape and a usage line, records lists the fields of the returned records, and docs lists the best documentation sections (id, title, excerpt, size; the best one in full when it fits). id returns one section by its id, at most 8 KB; part pages through a longer section or topic. A topic longer than 12 KB returns its contents and part 1. Read it before building and whenever unsure a feature exists.",
+    "name": "addon_capabilities",
+    "parameters": {
+      "id": {
+        "description": "A section id from a query result, e.g. telegram.chats.list, place/sidePanel, modifier/padding or design/typography. Returns that section, at most 8 KB.",
+        "type": "string"
+      },
+      "part": {
+        "description": "Part number for a long section or topic; the reply names the next part.",
+        "type": "integer"
+      },
+      "query": {
+        "description": "What to find, in English (translate the user's request). Returns matching reads, confirmed writes, places, starters, tools and limits with signatures, permissions, result records and usage, and the best documentation sections.",
+        "type": "string"
+      },
+      "topic": {
+        "description": "overview, points, permissions, telegram, images, libraries, views, design, language, tests, examples, screens or limits.",
+        "type": "string"
+      }
+    },
+    "required": [],
+    "rule": "allow",
+    "subtitle": "Places, data and limits for add-ons",
+    "title": "What can be built"
+  },
+  {
+    "description": "Lists what the assistant made for the user (with versions, enabled state and permissions), the drafts being built, other installed add-ons (names only).",
+    "name": "addon_list",
+    "parameters": {},
+    "required": [],
+    "rule": "allow",
+    "subtitle": "What the assistant made, drafts and installed add-ons",
+    "title": "Add-ons"
+  },
+  {
+    "description": "Creates a draft from a starter that already compiles and passes its test, and returns its files. kind: panel, side_panel, menu_action, header_button, chat_badge, widget, settings_page, page, modal_window, automation, watcher, command, chart or confirmed_action (see addon_capabilities overview). name is what the user will see (Russian or non-ASCII names generate clean IDs automatically). Nothing changes in Telegram until addon_apply.",
+    "name": "addon_new",
+    "parameters": {
+      "id": {
+        "description": "Optional assistant.<name>; generated automatically from name when omitted.",
+        "type": "string"
+      },
+      "kind": {
+        "description": "Starter kind: panel, side_panel, menu_action, header_button, chat_badge, widget, settings_page, page, modal_window, automation, watcher, command, chart or confirmed_action.",
+        "type": "string"
+      },
+      "name": {
+        "description": "Name the user sees, in their language.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind",
+      "name"
+    ],
+    "rule": "allow",
+    "subtitle": "A working starter with a test",
+    "title": "Start an add-on"
+  },
+  {
+    "description": "Returns the files of a draft (plugin.json, documents/*.loom, tests/*), or of the latest applied version of something the assistant made when there is no draft. Read before changing anything.",
+    "name": "addon_read",
+    "parameters": {
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      },
+      "path": {
+        "description": "One file only, e.g. documents/main.loom.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "rule": "allow",
+    "subtitle": "Files of a draft or of something the assistant made",
+    "title": "Read an add-on"
+  },
+  {
+    "description": "Writes files into a draft (creating it when new). files maps paths to full text; null deletes a file. Paths: plugin.json, documents/<name>.loom, l10n/<lang>.json, tests/<document>.test.loom, tests/<document>.mock.json. Only the draft changes; check, test, preview, then apply.",
+    "name": "addon_write",
+    "parameters": {
+      "files": {
+        "description": "Path to full file text, or null to delete.",
+        "type": "object"
+      },
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "files"
+    ],
+    "rule": "allow",
+    "subtitle": "Change draft files",
+    "title": "Edit an add-on"
+  },
+  {
+    "description": "Validates plugin.json and compiles every document in Telegram's sandboxed compiler with the add-on rules (allowed views, permissions for every data call, budgets). Returns errors with file, line and column and a hint.",
+    "name": "addon_check",
+    "parameters": {
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "rule": "allow",
+    "subtitle": "Compile and validate without showing anything",
+    "title": "Check an add-on"
+  },
+  {
+    "description": "Runs tests/*.test.loom against each document with scripted data, then opens every entry once with a built-in sample account and runs background entries, reporting failures, budget and latency problems. addon_apply refuses drafts that changed since their last passing test.",
+    "name": "addon_test",
+    "parameters": {
+      "filter": {
+        "description": "Run only tests whose name contains this.",
+        "type": "string"
+      },
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "rule": "allow",
+    "subtitle": "Run its tests and a smoke run",
+    "title": "Test an add-on"
+  },
+  {
+    "description": "Renders one entry of a draft with the sample account (never the user's data) to a PNG and returns the image, visible texts, the element tree with frames, state, emitted events and timings. actions run in order first: {\"tap\": \"id or text\"}, {\"type\": [\"id\", \"text\"]}, {\"set\": {\"slot\": value}}, {\"scroll\": dy}, {\"handle\": \"name\", \"args\": []}. Check the night theme too.",
+    "name": "addon_preview",
+    "parameters": {
+      "actions": {
+        "description": "Interactions to run before the capture.",
+        "items": {
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "entry": {
+        "description": "Extension id from plugin.json; the first visible one by default.",
+        "type": "string"
+      },
+      "height": {
+        "description": "Default 480.",
+        "type": "number"
+      },
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      },
+      "payload": {
+        "description": "Arguments for a command or link entry.",
+        "type": "string"
+      },
+      "theme": {
+        "description": "day or night.",
+        "type": "string"
+      },
+      "width": {
+        "description": "Default 360.",
+        "type": "number"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "rule": "allow",
+    "subtitle": "Render a draft to an image",
+    "title": "Preview an add-on"
+  },
+  {
+    "description": "Shows what an installed add-on is doing now: version, enabled state and any notice (why it was stopped), granted permissions, each open view's element tree, state, emitted events and timings, and the recent access journal. Live content requires the assistant's read-messages permission to be set to Allow. Use it when a view is empty or wrong, or to find a bug the user reports.",
+    "name": "addon_inspect",
+    "parameters": {
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "rule": "allow",
+    "subtitle": "Live views, state, events, access journal and timings",
+    "title": "Inspect a running add-on"
+  },
+  {
+    "description": "Installs or updates the tested draft in Telegram. Telegram always shows the user an install sheet with each permission and its reason; nothing changes unless they accept, and permissions start unchecked. Applies live: open panels reload, menus, badges and widgets update at once. The version goes up by itself and every applied version is kept for undo.",
+    "name": "addon_apply",
+    "parameters": {
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      },
+      "summary": {
+        "description": "One line in the user's language saying what this version does or fixes.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "summary"
+    ],
+    "rule": "confirm",
+    "subtitle": "Install or update it in Telegram",
+    "title": "Apply an add-on"
+  },
+  {
+    "description": "Undoes the last applied change (or returns to version), reinstalling the earlier files as a new version through the same install sheet. Undoing the first version removes the add-on. Removed add-ons come back with their last version.",
+    "name": "addon_rollback",
+    "parameters": {
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      },
+      "version": {
+        "description": "Version from addon_history to return to.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "rule": "confirm",
+    "subtitle": "Go back to an earlier version",
+    "title": "Undo an add-on change"
+  },
+  {
+    "description": "Every applied version of something the assistant made, with dates, summaries and permissions.",
+    "name": "addon_history",
+    "parameters": {
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "rule": "allow",
+    "subtitle": "Applied versions",
+    "title": "Add-on history"
+  },
+  {
+    "description": "Turns an installed add-on off (its views close, background work stops, data stays) or back on. The user confirms in Telegram.",
+    "name": "addon_set_enabled",
+    "parameters": {
+      "enabled": {
+        "description": "true to turn on, false to turn off.",
+        "type": "boolean"
+      },
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "enabled"
+    ],
+    "rule": "confirm",
+    "subtitle": "Keeps its data",
+    "title": "Turn an add-on on or off"
+  },
+  {
+    "description": "Removes an add-on the assistant made, with its stored data; the user confirms in Telegram. Its history stays, so addon_rollback can bring the last version back.",
+    "name": "addon_remove",
+    "parameters": {
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "rule": "confirm",
+    "subtitle": "Deletes it and its data",
+    "title": "Remove an add-on"
+  },
+  {
+    "description": "Asks the user in Telegram to allow a permission the installed add-on declares (for example messages.read after they declined it at install). Returns whether they allowed it. You can never grant permissions yourself.",
+    "name": "addon_request_permission",
+    "parameters": {
+      "id": {
+        "description": "assistant.<name> for an add-on.",
+        "type": "string"
+      },
+      "permission": {
+        "description": "A permission declared in plugin.json, e.g. messages.read or network:api.example.com.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "permission"
+    ],
+    "rule": "confirm",
+    "subtitle": "The user answers in Telegram",
+    "title": "Ask for a permission"
+  },
+  {
+    "description": "Makes a local copy of an installed plugin from any publisher as a Loom Developer project and opens it, so the user can fix a bug or change it with you. The copy runs instead of the original under the same id, is marked Modified, and keeps exactly the permissions the user gave the original; a permission it adds waits for the user's review in Telegram. Settings → Plugins → Restore Original brings the original back, and a publisher update never replaces the user's edits. Returns the project's id and folder: change its files with addon_read and addon_write while it is open in Loom Developer. For a plugin that already is a Loom Developer project it opens that project.",
+    "name": "addon_edit_installed",
+    "parameters": {
+      "id": {
+        "description": "The installed plugin's id, as addon_list shows it.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "rule": "confirm",
+    "subtitle": "An editable copy in Loom Developer",
+    "title": "Edit an installed plugin"
+  }
+]

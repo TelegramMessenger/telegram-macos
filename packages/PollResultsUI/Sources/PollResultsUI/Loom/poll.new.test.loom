@@ -1,0 +1,280 @@
+test "singleLine filter strips all unicode newlines and remaps UTF-16 entities" {
+    handle("fieldInput", args: ["opt_1", "Hello world", [["type": "bold", "offset": 0, "length": 5]]])
+    expect(state("options")[0].text == "Hello world")
+    expect(state("options")[0].entities == [["type": "bold", "offset": 0, "length": 5]])
+
+    handle("fieldInput", args: ["opt_1", "First\nLine" + base64Decode("DQ==") + "Two" + base64Decode("DQo=") + "Three" + base64Decode("Cw==") + "Four" + base64Decode("DA==") + "Five" + base64Decode("woU=") + "Six" + base64Decode("4oCo") + "Seven" + base64Decode("4oCp") + "Eight", [
+        ["type": "bold", "offset": 0, "length": 5],
+        ["type": "italic", "offset": 6, "length": 4],
+        ["type": "customEmoji", "offset": 5, "length": 1, "fileId": "99", "text": "\n"],
+        ["type": "url", "offset": 10, "length": 6, "url": "https://t.me"]
+    ]])
+    expect(state("options")[0].text == "FirstLineTwoThreeFourFiveSixSevenEight")
+    expect(state("options")[0].entities == [
+        ["type": "bold", "offset": 0, "length": 5],
+        ["type": "italic", "offset": 5, "length": 4],
+        ["type": "url", "offset": 9, "length": 3, "url": "https://t.me"]
+    ])
+
+    handle("fieldInput", args: ["opt_1", "😀\n🎉" + base64Decode("DQo=") + "OK", [
+        ["type": "customEmoji", "offset": 0, "length": 2, "fileId": "1", "text": "😀"],
+        ["type": "customEmoji", "offset": 3, "length": 2, "fileId": "2", "text": "🎉"],
+        ["type": "bold", "offset": 7, "length": 2],
+        ["type": "underline", "offset": 0, "length": 9]
+    ]])
+    expect(state("options")[0].text == "😀🎉OK")
+    expect(state("options")[0].entities == [
+        ["type": "customEmoji", "offset": 0, "length": 2, "fileId": "1", "text": "😀"],
+        ["type": "customEmoji", "offset": 2, "length": 2, "fileId": "2", "text": "🎉"],
+        ["type": "bold", "offset": 4, "length": 2],
+        ["type": "underline", "offset": 0, "length": 6]
+    ])
+
+    handle("fieldInput", args: ["opt_1", "", []])
+    expect(state("options")[0].text == "")
+    expect(state("options")[0].entities == [])
+
+    handle("fieldInput", args: ["opt_1", "\n" + base64Decode("DQo=") + base64Decode("4oCo"), [["type": "bold", "offset": 0, "length": 4]]])
+    expect(state("options")[0].text == "")
+    expect(state("options")[0].entities == [])
+
+    handle("fieldInput", args: ["opt_1", "a\nb", [
+        ["type": "bold", "offset": -1, "length": 2],
+        ["type": "bold", "offset": 0, "length": 0],
+        ["type": "bold", "offset": 0, "length": 100]
+    ]])
+    expect(state("options")[0].text == "ab")
+    expect(state("options")[0].entities == [["type": "bold", "offset": 0, "length": 2]])
+}
+
+test "singleLine filter strips CRLF-only line breaks" {
+    handle("fieldInput", args: ["opt_1", "a" + base64Decode("DQo=") + "b", [
+        ["type": "bold", "offset": 0, "length": 4],
+        ["type": "italic", "offset": 2, "length": 2]
+    ]])
+    expect(state("options")[0].text == "ab")
+    expect(state("options")[0].entities == [
+        ["type": "bold", "offset": 0, "length": 2],
+        ["type": "italic", "offset": 1, "length": 1]
+    ])
+
+    handle("fieldInput", args: ["opt_1", "x" + base64Decode("DQo=") + base64Decode("DQo=") + "y", [["type": "url", "offset": 0, "length": 6]]])
+    expect(state("options")[0].text == "xy")
+    expect(state("options")[0].entities == [["type": "url", "offset": 0, "length": 2]])
+}
+
+test "question filter strips leading newlines, collapses runs over two, preserves CRLF and remaps entities" {
+    handle("fieldInput", args: ["question", "Hello\n\nWorld", [["type": "bold", "offset": 7, "length": 5]]])
+    expect(state("question") == "Hello\n\nWorld")
+    expect(state("questionEntities") == [["type": "bold", "offset": 7, "length": 5]])
+
+    handle("fieldInput", args: ["question", "\n\nHello\n\n\n\nWorld\n\n\n!", [
+        ["type": "bold", "offset": 2, "length": 5],
+        ["type": "italic", "offset": 11, "length": 5],
+        ["type": "spoiler", "offset": 0, "length": 20],
+        ["type": "code", "offset": 7, "length": 4]
+    ]])
+    expect(state("question") == "Hello\n\nWorld\n\n!")
+    expect(state("questionEntities") == [
+        ["type": "bold", "offset": 0, "length": 5],
+        ["type": "italic", "offset": 7, "length": 5],
+        ["type": "spoiler", "offset": 0, "length": 15],
+        ["type": "code", "offset": 5, "length": 2]
+    ])
+
+    handle("fieldInput", args: ["question", "\n" + base64Decode("DQo=") + "😀\n\n\n🎉", [
+        ["type": "customEmoji", "offset": 3, "length": 2, "fileId": "5", "text": "😀"],
+        ["type": "customEmoji", "offset": 8, "length": 2, "fileId": "6", "text": "🎉"]
+    ]])
+    expect(state("question") == base64Decode("DQo=") + "😀\n\n🎉")
+    expect(state("questionEntities") == [
+        ["type": "customEmoji", "offset": 2, "length": 2, "fileId": "5", "text": "😀"],
+        ["type": "customEmoji", "offset": 6, "length": 2, "fileId": "6", "text": "🎉"]
+    ])
+
+    handle("fieldInput", args: ["question", "\n\n\n", [["type": "bold", "offset": 0, "length": 3]]])
+    expect(state("question") == "")
+    expect(state("questionEntities") == [])
+}
+
+test "anonymous and allowAddingOptions stay mutually exclusive across modes" {
+    expect(state("isAnonymous") == true && state("allowAddingOptions") == false)
+    handle("toggleAllowAddingOptions")
+    expect(state("isAnonymous") == false && state("allowAddingOptions") == true)
+    handle("toggleMultiple")
+    expect(state("mode") == "multiple" && state("isAnonymous") == false && state("allowAddingOptions") == true)
+    handle("toggleShowWhoVoted")
+    expect(state("mode") == "multiple" && state("isAnonymous") == true && state("allowAddingOptions") == false)
+    handle("toggleQuiz")
+    expect(state("mode") == "quiz" && state("isAnonymous") == true && state("allowAddingOptions") == false)
+    handle("toggleAllowAddingOptions")
+    expect(state("mode") == "quiz" && state("isAnonymous") == false && state("allowAddingOptions") == true)
+    handle("toggleAllowAddingOptions")
+    expect(state("mode") == "quiz" && state("isAnonymous") == false && state("allowAddingOptions") == false)
+    handle("toggleShowWhoVoted")
+    expect(state("mode") == "quiz" && state("isAnonymous") == true && state("allowAddingOptions") == false)
+    handle("toggleShowWhoVoted")
+    expect(state("mode") == "quiz" && state("isAnonymous") == false && state("allowAddingOptions") == false)
+}
+
+test "rewriteOptions fixtures 1" {
+    expect(rewriteOptions([["entities": [], "id": "opt_1", "selected": false, "text": "a"], ["entities": [], "id": "opt_2", "selected": true, "text": "b"]], ["Alpha", "Beta"]) == [["entities": [], "id": "opt_1", "selected": false, "text": "Alpha"], ["entities": [], "id": "opt_2", "selected": true, "text": "Beta"]])
+    expect(rewriteOptions([["entities": [], "id": "opt_1", "selected": false, "text": "  "], ["entities": [], "id": "opt_2", "selected": true, "text": "one"], ["entities": [], "id": "opt_3", "selected": false, "text": "\t\n"], ["entities": [], "id": "opt_4", "selected": false, "text": "two"]], ["One!", "Two!"]) == [["entities": [], "id": "opt_1", "selected": false, "text": "  "], ["entities": [], "id": "opt_2", "selected": true, "text": "One!"], ["entities": [], "id": "opt_3", "selected": false, "text": "\t\n"], ["entities": [], "id": "opt_4", "selected": false, "text": "Two!"]])
+    expect(rewriteOptions([["entities": [], "id": "opt_1", "selected": false, "text": "a"], ["entities": [], "id": "opt_2", "selected": false, "text": "b"]], ["A"]) == [["entities": [], "id": "opt_1", "selected": false, "text": "A"], ["entities": [], "id": "opt_2", "selected": false, "text": "b"]])
+    expect(rewriteOptions([["entities": [], "id": "opt_1", "selected": false, "text": ""], ["entities": [], "id": "opt_2", "selected": true, "text": "   "]], []) == [["entities": [], "id": "opt_1", "selected": false, "text": ""], ["entities": [], "id": "opt_2", "selected": true, "text": "   "]])
+    expect(rewriteOptions([["entities": [], "id": "opt_1", "selected": false, "text": "😀"], ["entities": [], "id": "opt_2", "selected": true, "text": "שלום"]], ["🎉", "שלום!"]) == [["entities": [], "id": "opt_1", "selected": false, "text": "🎉"], ["entities": [], "id": "opt_2", "selected": true, "text": "שלום!"]])
+}
+
+test "pre-send rewrite state machine handles replacement, second tap cancel and stale drafts" {
+    handle("fieldInput", args: ["question", "fav color", []])
+    handle("fieldInput", args: ["opt_1", "blu", []])
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 1)
+    expectCall("messages.sendPoll", count: 0)
+    handle("rewriteFinished", args: [["question": "Favorite color?", "options": ["Blue"]]])
+    expectCall("messages.sendPoll", count: 1)
+
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 2)
+    handle("primary")
+    expectCall("messages.cancelPollRewrite", count: 1)
+    expectCall("messages.sendPoll", count: 2)
+
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 3)
+    handle("fieldInput", args: ["question", "edited", []])
+    handle("rewriteFinished", args: [["question": "Stale", "options": ["Stale"]]])
+    expectCall("messages.sendPoll", count: 2)
+}
+
+test "setting rows switch their options" {
+    scenario("tall")
+    tap("allowRevoting")
+    expect(state("allowRevoting") == false)
+    tap("shuffleOptions")
+    expect(state("shuffleOptions") == true)
+    tap("hideResults")
+    expect(state("hideResults") == false)
+    tap("showWhoVoted")
+    expect(state("isAnonymous") == true)
+    tap("multipleChoice")
+    expect(state("mode") == "multiple")
+    tap("limitDuration")
+    expect(state("limitDuration") == false)
+    expect(!element("deadline").exists)
+}
+
+test "channel rows restrict the poll and pick countries" {
+    scenario("channelMultiple")
+    expect(!element("showWhoVoted").exists)
+    tap("restrictToSubscribers")
+    expect(state("restrictToSubscribers") == true)
+    tap("allowedCountries")
+    expectCall("ui.modal", count: 1)
+    handle("countriesPicked", args: [[["id": "FR", "name": "France"]]])
+    expect(pollDraft().countries == ["FR"])
+    expect(countrySummary() == "France")
+}
+
+test "quiz hint waits for the radio buttons and skips a dismissed quiz" {
+    handle("toggleQuiz")
+    handle("quizAnchor", args: ["opt_1"])
+    advance(100)
+    expectCall("ui.tooltip", count: 0)
+    advance(110)
+    expectCall("ui.tooltip", count: 1)
+    handle("toggleQuiz")
+    handle("quizAnchor", args: ["opt_1"])
+    handle("toggleQuiz")
+    handle("quizAnchor", args: ["opt_1"])
+    handle("toggleQuiz")
+    handle("quizAnchor", args: ["opt_1"])
+    advance(210)
+    expectCall("ui.tooltip", count: 1)
+}
+
+test "Only a loaded map shows the centered location pin" {
+    scenario("tall")
+    set(attachments: ["opt_1": ["type": "other", "isLocation": true, "hasThumbnail": false, "image": "media:pending"]])
+    expect(!element("pin.opt_1").exists)
+    set(attachments: ["opt_1": ["type": "other", "isLocation": true, "hasThumbnail": true, "image": "media:map"]])
+    expect(element("pin.opt_1").frame.width == 10)
+    expect(element("pin.opt_1").frame.x == element("attach.opt_1").frame.x + 7)
+    expect(element("pin.opt_1").frame.y == element("attach.opt_1").frame.y + 7)
+    set(attachments: ["opt_1": ["type": "other", "isLocation": false, "hasThumbnail": true, "image": "media:photo"]])
+    expect(!element("pin.opt_1").exists)
+}
+
+test "attachment and duration controls open their menus" {
+    scenario("tall")
+    tap("attach.opt_1")
+    expect(state("pendingAttachSlot") == "opt_1")
+    expectCall("ui.menu", count: 1)
+    tap("deadline")
+    expectCall("ui.menu", count: 2)
+}
+
+test "uploading stickers and photos keep their attachment targets" {
+    scenario("tall")
+    set(attachments: ["opt_1": ["type": "sticker", "image": "media:sticker", "uploading": true, "progress": 0.3], "opt_2": ["type": "photo", "image": "media:photo", "uploading": true, "progress": 0.7]])
+    expect(element("attach.opt_1").frame.width == 24 && element("attach.opt_1").frame.height == 24)
+    expect(element("attach.opt_2").frame.width == 24 && element("attach.opt_2").frame.height == 24)
+    tap("attach.opt_1")
+    expect(state("pendingAttachSlot") == "opt_1")
+    tap("attach.opt_2")
+    expect(state("pendingAttachSlot") == "opt_2")
+    expectCall("ui.menu", count: 2)
+}
+
+test "delete removes the empty option that has the keyboard and keeps the others" {
+    set(options: [["id": "opt_1", "text": "A", "entities": [], "selected": false], ["id": "opt_2", "text": "", "entities": [], "selected": false], ["id": "opt_3", "text": "", "entities": [], "selected": false]])
+    focus("opt_1")
+    handle("key", args: ["delete"])
+    expect(count(state("options")) == 3)
+    focus("opt_3")
+    handle("key", args: ["delete"])
+    expect(count(state("options")) == 2 && state("options")[0].id == "opt_1" && state("options")[1].id == "opt_2")
+    expectCall("messages.removePollMedia", args: ["", "opt_3"], count: 1)
+}
+
+test "prepared media starts an upload for the original draft slot" {
+    set(session: "first")
+    tap("attach.opt_1")
+    handle("attachPicked", args: ["file"])
+    expectCall("ui.publish", args: [["slot": "opt_1", "kind": "file"]], count: 1)
+    expectCall("messages.uploadPollMedia", count: 0)
+    tap("attach.opt_2")
+    handle("prepared", args: ["opt_1"])
+    expectCall("messages.uploadPollMedia", args: ["first", "opt_1"], count: 1)
+    expectCall("messages.uploadPollMedia", args: ["first", "opt_2"], count: 0)
+}
+
+test "removing an uploading attachment cancels only its own slot" {
+    set(session: "second")
+    set(attachments: ["opt_1": ["uploading": true, "progress": 0.5, "type": "file"]])
+    tap("attach.opt_1")
+    handle("attachPicked", args: ["delete"])
+    expectCall("messages.removePollMedia", args: ["second", "opt_1"], count: 1)
+    expectCall("messages.removePollMedia", args: ["second", "opt_2"], count: 0)
+    expectCall("messages.uploadPollMedia", count: 0)
+}
+
+test "sticker and emoji pickers retain the correct field anchors" {
+    scenario("tall")
+    tap("attach.opt_2")
+    handle("attachPicked", args: ["sticker"])
+    expectCall("ui.publish", args: [["slot": "opt_2", "kind": "sticker", "anchor": "attach.opt_2"]], count: 1)
+    handle("openEmoji", args: ["question", "emoji.question"])
+    expectCall("ui.publish", args: [["emoji": "question", "anchor": "emoji.question"]], count: 1)
+    handle("emojiPicked", args: ["question", "🎨", nil])
+    expect(state("question") == "🎨")
+    expect(state("options")[1].text == "")
+    expectCall("messages.uploadPollMedia", count: 0)
+}
+
+test "offscreen quiz options have no hint anchor" {
+    handle("toggleQuiz")
+    handle("quizAnchor", args: [""])
+    advance(210)
+    expectCall("ui.tooltip", count: 0)
+}

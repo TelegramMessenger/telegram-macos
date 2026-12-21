@@ -1,0 +1,3 @@
+component ChatRowWriting(reveal) {
+    ZStack(alignment: .topLeading) { content }.frame(height: 70).fillWidth().mask(reveal)
+}

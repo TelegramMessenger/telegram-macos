@@ -1,8 +1,8 @@
+import InputDataUI
 import HostedRows
-import TGUIKit
+import LoomAppKit
 import TelegramCore
 import SwiftSignalKit
-import AlertsUI
 import ChatHistoryModel
 import TelegramTheme
 
@@ -11,57 +11,32 @@ extension ChatController {
         let context = self.context
         let chatInteraction = self.chatInteraction
         chatInteraction.revealFactCheck = { [weak self] messageId in
-            self?.updateState { current in
-                var current = current
-                if current.factCheck.contains(messageId) {
-                    current.factCheck.remove(messageId)
-                } else {
-                    current.factCheck.insert(messageId)
-                }
-                return current
+            self?.mutateState { current in
+                current.factCheck.formSymmetricDifference([messageId])
             }
         }
 
         chatInteraction.togglePollSolution = { [weak self] messageId in
-            self?.updateState { current in
-                var current = current
-                if current.solutionRevealed.contains(messageId) {
-                    current.solutionRevealed.remove(messageId)
-                } else {
-                    current.solutionRevealed.insert(messageId)
-                }
-                return current
+            self?.mutateState { current in
+                current.solutionRevealed.formSymmetricDifference([messageId])
             }
         }
 
         chatInteraction.vote = { [weak self] messageId, opaqueIdentifiers, submit in
             guard let `self` = self else {return}
             
-            self.updateState { state in
-                var state = state
-                var data = state.pollAnswers
-                data[messageId] = ChatPollStateData(identifiers: opaqueIdentifiers, isLoading: submit && !opaqueIdentifiers.isEmpty)
-                state.pollAnswers = data
-                return state
+            self.mutateState { state in
+                state.pollAnswers[messageId] = ChatPollStateData(identifiers: opaqueIdentifiers, isLoading: submit && !opaqueIdentifiers.isEmpty)
             }
             
-            let signal:Signal<TelegramMediaPoll?, RequestMessageSelectPollOptionError>
-
             if submit {
-                if opaqueIdentifiers.isEmpty {
-                    signal = showModalProgress(signal: (context.engine.messages.requestMessageSelectPollOption(messageId: messageId, opaqueIdentifiers: []) |> deliverOnMainQueue), for: context.window)
-                } else {
-                    signal = (context.engine.messages.requestMessageSelectPollOption(messageId: messageId, opaqueIdentifiers: opaqueIdentifiers) |> deliverOnMainQueue)
-                }
+                let request = context.engine.messages.requestMessageSelectPollOption(messageId: messageId, opaqueIdentifiers: opaqueIdentifiers) |> deliverOnMainQueue
+                guard let signal = opaqueIdentifiers.isEmpty ? self.chatInteraction.messageWait(request, on: messageId) : request else { return }
                 
                 self.selectMessagePollOptionDisposables.set(signal.start(next: { [weak self] poll in
                     if let poll = poll {
-                        self?.updateState { state in
-                            var state = state
-                            var data = state.pollAnswers
-                            data.removeValue(forKey: messageId)
-                            state.pollAnswers = data
-                            return state
+                        self?.mutateState { state in
+                            state.pollAnswers.removeValue(forKey: messageId)
                         }
                         var once: Bool = true
                         self?.afterNextTransaction = { [weak self] in
@@ -70,7 +45,7 @@ extension ChatController {
                                     if let item = item as? ChatHistoryMessageRow, let message = item.message, message.id == messageId, let `self` = self {
                                         
                                         let entry = item.entry.withUpdatedMessageMedia(poll)
-                                        let size = self.atomicSize.with { $0 }
+                                        guard let size = self.page?.atomicSize.with({ $0 }) else { return false }
                                         let updatedItem: HostedRowItem = ChatLoomHistoryItems.item(size, entry: entry, interaction: self.chatInteraction, presentation: theme, channelCommentButton: item.historyChannelCommentButton)
 
                                         _ = updatedItem.makeSize(size.width, oldWidth: 0)
@@ -101,47 +76,19 @@ extension ChatController {
 
                 }, error: { [weak self] error in
                     switch error {
-                    case .generic:
-                        let restrictionSignal = context.account.postbox.transaction { transaction -> String? in
-                            guard let message = transaction.getMessage(messageId) else {
-                                return nil
-                            }
-                            guard let poll = message.anyMedia as? TelegramMediaPoll else {
-                                return nil
-                            }
-                            return pollVoteRestrictionText(poll: poll, chatPeer: message.peers[message.id.peerId])
-                        } |> deliverOnMainQueue
-                        _ = restrictionSignal.start(next: { text in
-                            if let text {
-                                showModalText(for: context.window, text: text)
+                    case .generic, .restrictedToSubscribers:
+                        let message = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId))
+                        _ = (message |> deliverOnMainQueue).start(next: { result in
+                            if let message = result?._asMessage(), let poll = message.anyMedia as? TelegramMediaPoll,
+                               let text = pollVoteRestrictionText(poll: poll, chatPeer: message.peers[message.id.peerId]) {
+                                LoomAppUI.toast(text, for: context.window)
                             } else {
-                                alert(for: context.window, info: L.unscoped.unknownError)
-                            }
-                        })
-                    case .restrictedToSubscribers:
-                        let restrictionSignal = context.account.postbox.transaction { transaction -> String? in
-                            guard let message = transaction.getMessage(messageId) else {
-                                return nil
-                            }
-                            guard let poll = message.anyMedia as? TelegramMediaPoll else {
-                                return nil
-                            }
-                            return pollVoteRestrictionText(poll: poll, chatPeer: message.peers[message.id.peerId])
-                        } |> deliverOnMainQueue
-                        _ = restrictionSignal.start(next: { text in
-                            if let text {
-                                showModalText(for: context.window, text: text)
-                            } else {
-                                alert(for: context.window, info: L.unscoped.unknownError)
+                                LoomAppUI.info(L.unscoped.unknownError, for: context.window)
                             }
                         })
                     }
-                    self?.updateState { state in
-                        var state = state
-                        var data = state.pollAnswers
-                        data.removeValue(forKey: messageId)
-                        state.pollAnswers = data
-                        return state
+                    self?.mutateState { state in
+                        state.pollAnswers.removeValue(forKey: messageId)
                     }
 
                 }), forKey: messageId)

@@ -1,0 +1,6 @@
+component BarBlur(height) {
+    ZStack {}
+        .frame(height: 0)
+        .fillWidth()
+        .accessibility(role: "none")
+}

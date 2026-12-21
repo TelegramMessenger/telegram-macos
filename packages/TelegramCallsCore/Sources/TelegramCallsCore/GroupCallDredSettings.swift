@@ -1,4 +1,3 @@
-import Foundation
 
 struct GroupCallDredSettings: Equatable {
     static let lossAppConfigurationKey = "group_call_dred_loss"

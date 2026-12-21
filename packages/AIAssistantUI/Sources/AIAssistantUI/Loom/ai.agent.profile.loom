@@ -6,6 +6,7 @@ import "./ai.error.loom"
 import "./ai.agent.removal.loom"
 import "./ai.agent.routines.loom"
 import aiAgentProfile
+import format
 import ui
 
 on close() { ui.done() }
@@ -17,7 +18,7 @@ state data = [
     "role": "",
     "avatar": "",
     "animation": "",
-    "instructionsPreview": "",
+    "instructionsPrefix": "",
     "speed": "auto",
     "accessLevel": "full",
     "folderCount": 0,
@@ -29,6 +30,15 @@ state data = [
 ] from aiAgentProfile.state()
 state pickedRoutine = ["key": "", "title": "", "isHook": false]
 state reportedLoadError = false
+
+func profileAgent() = data.agent ?? data
+
+func profileAvatar(avatar, mode) =
+    avatar.emoji == nil ? (avatar ?? "") :
+    "agentAvatar:\(avatar.emoji):\(avatar.palette):\(avatar.shape):\(mode)"
+
+func profileAnimation(avatar) = data.animationFile == nil ? (data.animation ?? "") :
+    "agentAvatarAnim:\(data.animationFile):\(avatar.emoji):\(avatar.palette):\(avatar.shape)"
 
 func speedTitle(speed) = speed == "fast"
     ? l10n("AIAgent.ProfileController.SpeedFast")
@@ -46,9 +56,9 @@ func removalText() {
     let hooks = count(filterEq(data.routines, "kind", "hook"))
     let removed = removedItemsText(count(data.routines) - hooks, hooks)
     let groups = data.groups
-    return l10n("AIAgent.ProfileController.RemovalConfirmation", data.name)
+    return l10n("AIAgent.ProfileController.RemovalConfirmation", profileAgent().name)
         + (removed != "" ? " " + removed : "")
-        + (count(groups) > 0 ? " " + leaveGroupsText(count(groups), first(groups).name, count(filterEq(groups, "onlyMember", true))) : "")
+        + (count(groups) > 0 ? " " + leaveGroupsText(count(groups), first(groups).name, count(filter(groups, group => count(group.members) <= 1))) : "")
 }
 
 func accessSummary(level, folders) {
@@ -57,36 +67,38 @@ func accessSummary(level, folders) {
 }
 
 component ProfileAction(title, symbol, color = "accent") {
-    VStack(spacing: 4, alignment: .center) {
-        HStack(spacing: 0) { Image("symbol:" + symbol + ":18:" + color) }.padding(top: 0.5).frame(height: 22.5).pixelCenter()
-        Text(title).font(size: 12).color(color).textAlign(.center).lineLimit(1)
-    }.pixelCenter().padding(h: 4, top: 8, bottom: 8.5).frame(minWidth: 60).grow().background(.card).cornerRadius(12, curve: "continuous").pressScale(0.95).id("action." + symbol).accessibility(title, role: "button")
+    Surface(role: .card, shape: .panelSmooth) { VStack(spacing: 4, alignment: .center) {
+        HStack(spacing: 0) { Icon(name: "symbol:" + symbol + ":18:" + color) }.padding(top: 0.5).frame(height: 22.5).pixelCenter()
+        TintedLabel(text: title, font: 12, ink: color).textAlign(.center).lineLimit(1)
+    }.pixelCenter().fillWidth() }.pixelCenter().padding(h: 4, top: 8, bottom: 8.5).frame(minWidth: 60).grow().pressScale(0.95).id("action." + symbol).accessibility(title, role: "button")
 }
 
 component ProfileHeader(name, role, avatar, animation) {
     VStack(spacing: 0, alignment: .center) {
         ZStack {
-            Image(avatar).frame(width: 96, height: 96).cornerRadius(48).clip()
+            Avatar(image: avatar, size: 96, shape: .circle)
             if animation != "" {
-                Media(animation).frame(width: 96, height: 96).cornerRadius(48).clip()
+                Surface(role: .plain, shape: .capsule) { Media(animation).id("avatar-animation").frame(width: 96, height: 96) }.clip()
+                    .transition("|fade/0.25/easeOut")
             }
         }.frame(width: 96, height: 96)
-        Text(name).font(size: 18, weight: .medium).color(.text).textAlign(.center).lineLimit(2).padding(h: 30, top: 12)
+        Label(text: name, role: .titleMedium).textAlign(.center).lineLimit(2).padding(h: 30, top: 12)
         if role != "" {
-            Text(role).font(.body).color(.secondary).textAlign(.center).lineLimit(3).padding(h: 30, top: 4)
+            Label(text: role, role: .secondary).textAlign(.center).lineLimit(3).padding(h: 30, top: 4)
         }
         HStack(spacing: 10) { content }.justify(.center).padding(h: 40, top: 16).frame(maxWidth: 439)
     }.padding(top: 8, bottom: 4).fillWidth().pixelCenter().accessibility(role == "" ? name : name + ", " + role)
 }
 
-component PlainFooter(text) {
-    Text(text).font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
-}
+func routineIcon(routine) = "symbol:" + (routine.kind == "hook" ? "bolt" : routine.kind == "watch" ? "bell" : "clock") + ":15:accent:row"
+func routineNextRun(routine) = routine.nextRun == nil || (routine.everyMinutes > 0 && routine.everyMinutes % 1440 != 0) ? nil
+    : routine.everyMinutes <= 0 ? format.dateTime(routine.nextRun) : formatDate(routine.nextRun, "time")
+func routineSeparatorInset(routine) = (imageSize(routineIcon(routine)) ?? [16])[0] + 10
 
 component RoutineRow(routine) {
     Row(id: "routine." + routine.key, height: 48) {
-        Image("symbol:" + routine.symbol + ":15:accent:row").offset(y: 1).padding(trailing: 10)
-        RowTitleDesc(title: routineTitle(routine), desc: routineDescription(routine)).padding(trailing: 8)
+        Icon(name: routineIcon(routine)).offset(y: 1).padding(trailing: 10)
+        RowTitleDesc(title: routineTitle(routine), desc: routineDescription([...routine, "nextRunText": routineNextRun(routine)])).padding(trailing: 8)
         Spacer()
         HStack(spacing: 0) { RowSwitch(on: !routine.paused) }.onTap { aiAgentProfile.toggleRoutine("actionFailed", routine.key) }.id("routine." + routine.key + ".switch")
     }
@@ -94,7 +106,7 @@ component RoutineRow(routine) {
 
 component GroupRow(group, detail) {
     Row(id: "group." + str(group.id), height: 48) {
-        HStack(spacing: 0) { Image(group.avatar).frame(width: 30, height: 30) }.padding(top: 2, trailing: 10).frame(width: 40, height: 32)
+        HStack(spacing: 0) { Avatar(image: profileAvatar(group.avatar, 2), size: 30) }.padding(top: 2, trailing: 10).frame(width: 40, height: 32)
         RowTitleDesc(title: group.name, desc: detail)
         Spacer()
         RowNext()
@@ -118,7 +130,7 @@ on menu(id) {
     if id == "speed" { ui.menu("speedPicked", speedMenu()) }
 }
 on speedPicked(value) {
-    if value != data.speed { aiAgentProfile.setSpeed("actionFailed", value) }
+    if value != profileAgent().speed { aiAgentProfile.setSpeed("actionFailed", value) }
 }
 on more(choice) {
     if choice == "access" { aiAgentProfile.openAccess() }
@@ -142,10 +154,29 @@ on deleteAgentConfirmed() {
     aiAgentProfile.delete("actionFailed")
 }
 
-Screen {
-    if data.ready {
-        SectionGap()
-        ProfileHeader(name: data.name, role: data.role, avatar: data.avatar, animation: data.animation) {
+on open(row) {
+    if row == "access" { aiAgentProfile.openAccess() }
+    if row == "delete" { emit("confirmDeleteAgent") }
+}
+on toggle(row) {
+    if row == "chat_list" { aiAgentProfile.toggleChatList() }
+}
+
+InfoColumn(bottom: 20, ready: data.ready, blocks: [
+    ["kind": "profile", "gap": sectionGap],
+    ["kind": "section", "gap": sectionGap, "section": ["id": "routines", "header": l10n("AIAgent.ProfileController.Routines"), "footer": data.loaded && count(data.routines) == 0 ? l10n("AIAgent.ProfileController.NoRoutines", profileAgent().name) : l10n("AIAgent.ProfileController.RoutinesInfo"), "plain": true]],
+    ["kind": "section", "gap": sectionGap, "section": ["header": l10n("AIAgent.ProfileController.Settings"), "rows": [
+        ["kind": "instructions", "id": "instructions"],
+        ["kind": "selector", "id": "speed", "title": l10n("AIAgent.ProfileController.Speed"), "value": speedTitle(profileAgent().speed)],
+        ["kind": "value", "id": "access", "title": l10n("AIAgent.ProfileController.Access"), "value": accessSummary(data.accessLevel, data.folderCount)],
+        ["kind": "switch", "id": "chat_list", "title": l10n("AIAgent.ProfileController.ShowInChatList"), "on": data.chatList]]]],
+    ["kind": "section", "gap": sectionGap, "hidden": count(data.groups) == 0, "section": ["id": "groups", "header": l10n("AIAgent.ProfileController.Groups")]],
+    ["kind": "section", "gap": sectionGap, "section": ["rows": [
+        ["kind": "action", "id": "delete", "title": l10n("AIAgent.ProfileController.DeleteAgent"), "color": "red"]]]]
+]) {
+    slot custom(b) {
+        let agent = profileAgent()
+        ProfileHeader(name: agent.name, role: agent.role, avatar: profileAvatar(agent.avatar, 1), animation: profileAnimation(agent.avatar)) {
             ProfileAction(title: l10n("AIAgent.ProfileController.Message"), symbol: "bubble.left.fill").onTap { aiAgentProfile.message() }
             ProfileAction(title: l10n("AIAgent.ProfileController.Edit"), symbol: "pencil").onTap { aiAgentProfile.edit() }
             ProfileAction(title: l10n("AIAgent.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {
@@ -157,63 +188,47 @@ Screen {
                 ])
             }
         }
-        SectionGap()
-        Header(text: l10n("AIAgent.ProfileController.Routines"))
-        Card {
-            for routine in data.routines key routine.key {
-                RoutineRow(routine: routine).onTap { aiAgentProfile.openRoutine(routine.key) }.onMenu {
-                    pickedRoutine = ["key": routine.key, "title": routineTitle(routine), "isHook": routine.kind == "hook"]
-                    ui.menu("routineMenu", [
-                        ["title": l10n("AIAgent.ProfileController.Edit"), "id": "edit", "icon": "menu_edit"],
-                        ["title": routine.paused ? l10n("AIAgent.ProfileController.TurnOn") : l10n("AIAgent.ProfileController.TurnOff"), "id": "toggle", "icon": routine.paused ? "menu_play" : "menu_pause"],
-                        ["separator": true],
-                        ["title": l10n("AIAgent.ProfileController.Delete"), "id": "delete", "destructive": true, "icon": "menu_delete"],
-                    ])
+    }
+    slot row(r) {
+        let agent = profileAgent()
+        Row(id: "instructions", height: 48) {
+            let preview = replace(agent.instructions == nil ? data.instructionsPrefix : substring(trim(agent.instructions), 0, 140), "\n", " ")
+            RowTitleDesc(title: l10n("AIAgent.ProfileController.Instructions"), desc: preview != "" ? preview : l10n("AIAgent.ProfileController.NotSet"))
+            Spacer()
+            RowNext()
+        }.onTap { aiAgentProfile.editInstructions() }
+    }
+    slot section(s) {
+        if s.id == "routines" {
+            Card {
+                for routine in data.routines key routine.key {
+                    RoutineRow(routine: routine).onTap { aiAgentProfile.openRoutine(routine.key) }.onMenu {
+                        pickedRoutine = ["key": routine.key, "title": routineTitle(routine), "isHook": routine.kind == "hook"]
+                        ui.menu("routineMenu", [
+                            ["title": l10n("AIAgent.ProfileController.Edit"), "id": "edit", "icon": "menu_edit"],
+                            ["title": routine.paused ? l10n("AIAgent.ProfileController.TurnOn") : l10n("AIAgent.ProfileController.TurnOff"), "id": "toggle", "icon": routine.paused ? "menu_play" : "menu_pause"],
+                            ["separator": true],
+                            ["title": l10n("AIAgent.ProfileController.Delete"), "id": "delete", "destructive": true, "icon": "menu_delete"],
+                        ])
+                    }
+                    RowSeparator(inset: routineSeparatorInset(routine))
                 }
-                RowSeparator(inset: routine.iconWidth + 10)
+                Row(id: "add_routine") {
+                    Icon(name: "symbol:plus:15:accent:row").offset(y: 1).padding(trailing: 10)
+                    RowTitle(text: l10n("AIAgent.ProfileController.AddRoutine"), color: "accent")
+                    Spacer()
+                }.onTap { aiAgentProfile.addRoutine(l10n("AIAgent.ProfileController.DailyScheduleDraft")) }
             }
-            Row(id: "add_routine") {
-                Image("symbol:plus:15:accent:row").offset(y: 1).padding(trailing: 10)
-                RowTitle(text: l10n("AIAgent.ProfileController.AddRoutine"), color: "accent")
-                Spacer()
-            }.onTap { aiAgentProfile.addRoutine() }
-        }
-        PlainFooter(text: data.loaded && count(data.routines) == 0 ? l10n("AIAgent.ProfileController.NoRoutines", data.name) : l10n("AIAgent.ProfileController.RoutinesInfo"))
-        SectionGap()
-        Header(text: l10n("AIAgent.ProfileController.Settings"))
-        Card {
-            Row(id: "instructions", height: 48) {
-                RowTitleDesc(title: l10n("AIAgent.ProfileController.Instructions"), desc: data.instructionsPreview != "" ? data.instructionsPreview : l10n("AIAgent.ProfileController.NotSet"))
-                Spacer()
-                RowNext()
-            }.onTap { aiAgentProfile.editInstructions() }
-            RowSeparator()
-            SelectorRow(title: l10n("AIAgent.ProfileController.Speed"), value: speedTitle(data.speed), id: "speed")
-            RowSeparator()
-            Row(id: "access") {
-                RowTitle(text: l10n("AIAgent.ProfileController.Access"))
-                Spacer()
-                RowValue(text: accessSummary(data.accessLevel, data.folderCount)).lineLimit(1).padding(leading: 16)
-                RowNext()
-            }.onTap { aiAgentProfile.openAccess() }
-            RowSeparator()
-            SwitchRow(title: l10n("AIAgent.ProfileController.ShowInChatList"), on: data.chatList, id: "chat_list").onTap { aiAgentProfile.toggleChatList() }
-        }
-        if count(data.groups) > 0 {
-            SectionGap()
-            Header(text: l10n("AIAgent.ProfileController.Groups"))
+        } else if s.id == "groups" {
+            let agent = profileAgent()
             Card {
                 for group, i in data.groups key group.id {
                     if i > 0 { RowSeparator(inset: 40) }
-                    let members = l10n("AIAgent.ProfileController.Members_other", group.memberCount)
-                    let detail = group.isLead ? l10n("AIAgent.ProfileController.LeadMembers", members) : members
+                    let members = l10n("AIAgent.ProfileController.Members_other", count(group.members))
+                    let detail = first(group.members) == agent.id ? l10n("AIAgent.ProfileController.LeadMembers", members) : members
                     GroupRow(group: group, detail: detail).onTap { aiAgentProfile.openGroup(group.id) }
                 }
             }
-        }
-        SectionGap()
-        Card {
-            ActionRow(title: l10n("AIAgent.ProfileController.DeleteAgent"), id: "delete", color: "red").onTap { emit("confirmDeleteAgent") }
         }
     }
 }

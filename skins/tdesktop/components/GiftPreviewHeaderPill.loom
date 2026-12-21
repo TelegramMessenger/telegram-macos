@@ -1,0 +1,8 @@
+component GiftPreviewHeaderPill(text, ink, width) {
+    TintedLabel(text: text, font: 13, ink: "white", weight: "semibold")
+        .textAlign(.center)
+        .frame(maxWidth: max(120, width - 80))
+        .padding(h: 12, top: 3, bottom: 4)
+        .background("serviceBackground")
+        .cornerRadius(12)
+}

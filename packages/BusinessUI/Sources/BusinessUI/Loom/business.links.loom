@@ -2,14 +2,26 @@ title "Business.Links.Title"
 meta analytics = "settings.business.links"
 meta priority = "medium"
 
+import account
+import business
+import navigate
 import ui
-import businessLinks
+import entities from "telegram:entities"
 
-state links = ["ready": false, "limit": 5, "items": []] from businessLinks.list()
-state me = ["ready": false, "prefix": "", "displayPrefix": "", "phone": "", "username": ""] from businessLinks.me()
+state source = nil from business.links()
+state owner = nil from account.me()
+state limitConfig = nil from account.config("business_chat_links_limit")
+state prefixConfig = nil from account.config("me_url_prefix")
+state links = ["ready": false, "limit": 5, "items": []]
+state me = ["ready": false, "prefix": "", "displayPrefix": "", "phone": "", "username": ""]
 state creating = false
 state removing = ""
+state renaming = ""
 
+func urlPrefix() = prefixConfig == nil ? "https://t.me/" : string(prefixConfig)
+func displayPrefix(p) = count(split(p, "://") ?? []) > 1 ? join(slice(split(p, "://"), 1, count(split(p, "://"))), "://") : p
+func derivedMe() = ["ready": owner != nil, "prefix": urlPrefix(), "displayPrefix": displayPrefix(urlPrefix()),
+    "phone": owner == nil ? "" : owner.phone, "username": owner == nil ? "" : owner.username]
 func simpleLink(path) = "[\(me.displayPrefix)\(path)](\(me.prefix)\(path))"
 func info() = !me.ready || me.phone == "" ? "" : (me.username != "" ? l10n("Business.Links.CreateInfo.Full", simpleLink(me.username), simpleLink("+" + me.phone)) : l10n("Business.Links.CreateInfo.Phone", simpleLink("+" + me.phone)))
 func linkMenu(link) = [
@@ -20,89 +32,109 @@ func linkMenu(link) = [
     ["title": l10n("Business.Links.Item.Delete"), "id": ["action": "delete", "link": link], "destructive": true, "icon": "menu_clear_history"]
 ]
 
+on change(slot) {
+    if slot == "source" || slot == "limitConfig" {
+        links = ["ready": source != nil, "limit": limitConfig ?? 5, "items": source ?? []]
+    } else if slot == "owner" || slot == "prefixConfig" {
+        me = derivedMe()
+    }
+}
 on open(id) {
     if id == "add" {
         if links.ready && !creating {
             if count(links.items) < links.limit {
                 creating = true
-                businessLinks.create("created")
+                try {
+                    let link = await business.createLink()
+                    creating = false
+                    if link != nil { navigate.businessLink(link) }
+                } catch e {
+                    creating = false
+                    if e == "limit" { ui.toast(l10n("Premium.Limit.Reached")) } else if e != "cancelled" { ui.info(l10n("UnknownError")) }
+                }
             } else {
                 ui.toast(l10n("Premium.Limit.Reached"))
             }
         }
     } else {
-        businessLinks.open(id)
+        navigate.businessLink(id)
     }
 }
-on created(link, status) {
-    creating = false
-    if status == "created" {
-        businessLinks.open(link)
-    } else if status == "limit" {
-        ui.toast(l10n("Premium.Limit.Reached"))
-    }
-}
-on link(url) { businessLinks.share(url) }
+on link(url) { ui.share(url) }
 on menu(id) {
     if id != "add" { ui.menu("linkAction", linkMenu(id)) }
 }
 on linkAction(selection) {
     if selection.action == "copy" {
-        businessLinks.copy(selection.link)
-        ui.toast(l10n("Share.Link.Copied"))
+        ui.copy(selection.link, l10n("Share.Link.Copied"))
     } else if selection.action == "share" {
-        businessLinks.share(selection.link)
+        ui.share(selection.link)
     } else if selection.action == "rename" {
-        businessLinks.rename(selection.link)
+        renaming = selection.link
+        ui.modal("business.linkname", ["name": (first(links.items, l => l.link == selection.link) ?? ["name": ""]).name], "renamed")
     } else if selection.action == "delete" {
         removing = selection.link
         ui.confirm("removeConfirmed", nil, l10n("Business.Links.ConfirmRemove"))
+    }
+}
+on renamed(name) {
+    let link = renaming
+    renaming = ""
+    if link != "" && name != nil && any(links.items, l => l.link == link) {
+        links["items"] = map(links.items, l => l.link == link ? mergeRecord(l, ["name": name]) : l)
+        business.renameLink(link, name)
     }
 }
 on removeConfirmed() {
     if removing != "" {
         let link = removing
         removing = ""
-        businessLinks.remove(link)
+        if any(links.items, l => l.link == link) {
+            links["items"] = filter(links.items, l => l.link != link)
+            business.deleteLink(link)
+        }
     }
 }
 
-SettingsScreen {
-    SectionGap()
-    StickerHeader(source: "lottie:business_links", text: l10n("Business.Links.Info"))
-    SectionGap()
-    Card {
-        Row(id: "add") { RowIcon("icon.businessLinksAdd"); RowTitle(text: l10n("Business.Links.Create"), color: "accent"); Spacer() }
-    }
-    if info() != "" {
-        Footer(text: info())
-    }
-    SectionGap()
-    if count(links.items) > 0 {
-        Header(text: l10n("Business.Links.Block"))
-        Card(trailing: 0) {
-            for l, i in links.items key l.link {
-                ZStack(alignment: .bottom) {
-                    Row(id: l.link, height: 50) {
-                        Image("icon.businessLink").padding(trailing: 10)
-                        VStack(spacing: 0, alignment: .leading) {
-                            HStack(spacing: 0, alignment: .top) {
-                                Text(l.name != "" ? l.name : l.link).font(size: 13, weight: "medium").color(.text).lineLimit(1)
-                                Spacer().frame(minWidth: 10)
-                                Text(l10n("Business.Links.Item.Clicks_other", l.clicks)).font(size: 11).color(.secondary).lineLimit(1)
-                            }
-                            Spacer()
-                            if l.text == "" {
-                                Text(l10n("Business.Links.Item.NoText")).font(.body).color(.secondary).lineLimit(1).padding(trailing: 10)
-                            } else {
-                                Text(spans: l.spans).font(.body).color(.secondary).lineLimit(1).disabled(true).padding(trailing: 10)
-                            }
-                        }.padding(top: 8, bottom: 8).fillHeight().fillWidth()
+SettingsPage(sections: [
+    ["id": "header"],
+    ["footer": info() != "" ? info() : nil, "rows": [["kind": "add", "id": "add"]]],
+    ["id": "gap"],
+    ["id": "links", "gap": 0, "header": l10n("Business.Links.Block"), "hidden": count(links.items) == 0]
+]) {
+    slot section(s) {
+        if s.id == "header" {
+            StickerHeader(source: "lottie:business_links", text: l10n("Business.Links.Info"))
+        } else if s.id == "links" {
+            Card(trailing: 0) {
+                for l, i in links.items key l.link {
+                    ZStack(alignment: .bottom) {
+                        Row(id: l.link, height: 50) {
+                            Surface(role: "accent", shape: "capsule") {
+                                Icon(name: "theme:Icon_ExportedInvitation_Link:white", role: "onAccent", size: 24)
+                            }.frame(width: 30, height: 30).margin(trailing: 10)
+                            VStack(spacing: 0, alignment: .leading) {
+                                HStack(spacing: 0, alignment: .top) {
+                                    Label(text: l.name != "" ? l.name : l.link, role: .headline).lineLimit(1)
+                                    Spacer().frame(minWidth: 10)
+                                    Label(text: l10n("Business.Links.Item.Clicks_other", l.clicks), role: .small, tone: .secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                if l.text == "" {
+                                    Label(text: l10n("Business.Links.Item.NoText"), role: .secondary).lineLimit(1).padding(trailing: 10)
+                                } else {
+                                    RichLabel(spans: entities.spans(l.text, l.entities, ["only": ["spoiler", "customEmoji", "underline"]]), role: .secondary).lineLimit(1).disabled(true).padding(trailing: 10)
+                                }
+                            }.padding(top: 8, bottom: 8).fillHeight().fillWidth()
+                        }
+                        if i < count(links.items) - 1 { RowSeparator() }
                     }
-                    if i < count(links.items) - 1 { RowSeparator() }
                 }
             }
         }
+    }
+    slot row(r) {
+        Row(id: "add") { RowIcon("theme:Icon_Business_Links_Add:accent"); RowTitle(text: l10n("Business.Links.Create"), color: "accent"); Spacer(); if creating { RowSpinner() } }.busy(creating)
     }
     SectionGap()
 }

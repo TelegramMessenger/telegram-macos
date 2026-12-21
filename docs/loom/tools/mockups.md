@@ -60,6 +60,8 @@ The mockup compiles in-process with the current checkout prelude (`packages/Loom
 
 Changing the presentation needs the mockup to be opened again; every other change reloads in place.
 
+A mockup has no screen id, so a selected skin doesn't style it: it gets the skin's font but neither its component implementations nor its palette keys. To look at a skin's implementation, copy it into `mockups/` under another name and call that. A skin-only palette key (such as tdesktop's `toast`) resolves to the built-in key it derives from. For skin colours use a real screen or `LOOM_SKIN_SOURCE=… loom shot` ([skins/architecture.md](../skins/architecture.md)).
+
 ### Fake data
 
 Every top-level key of `<name>.json` that matches a `state` in the mockup replaces that state's initial value, so the `.loom` keeps placeholder values and the JSON drives what is shown. Any key can also be read with `mock.state("key")`.
@@ -96,7 +98,7 @@ Saving the JSON reloads the mockup with the new data.
 ## Sandbox
 
 - Mockups get no account: no Telegram sources or actions are bound, and they run at `user` trust, so app-only library functions (`access: .app`) are refused even if the environment implements them. A mockup cannot read chats, send messages or change settings; its buttons can only toast, log and close.
-- `tgdev mock open` and `reload` only present things, so they work while Allow Input is off.
+- `tgdev mock open` and `reload` only present things, so they work while Allow Input is off. They still need the app's main window, so on a fresh isolated profile (`not_found: A logged-in account not found`) launch with `TG_OFFLINE_SEED=<any empty folder>` to get the offline fixture account.
 - Mockup names are checked before any file access, so names cannot leave `mockups/`.
 - A compile error keeps the last good version on screen and is logged (`Mockup <name> keeps its last version: …`); `tgdev mock reload` returns it as `compile_failed` with line and column.
 

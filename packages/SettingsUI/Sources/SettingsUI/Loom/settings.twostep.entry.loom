@@ -7,7 +7,7 @@ meta swipeBackUsesDistanceThreshold = true
 
 import ui
 import text
-import twoStep
+import account
 
 state mode = "setup"
 state stage = "entry"
@@ -38,7 +38,7 @@ func footer() = stage == "entry" ? (mode == "setup" ? l10n("TwoStepAuth.SetupPas
     : ""
 
 on appear() {
-    if stage == "entry" { twoStep.forgetNew() }
+    if stage == "entry" { account.twoStepForgetNew() }
     bar = doneBar()
 }
 
@@ -62,12 +62,12 @@ on done() {
         ui.beep()
     } else {
         if stage == "entry" && valueLength > 0 {
-            twoStep.holdPassword()
-            twoStep.show("settings.twostep.entry", next("reentry"), false, true, titleOf("reentry"))
+            account.twoStepHoldPassword()
+            ui.publish(["settings.twostep.entry", next("reentry"), false, true, titleOf("reentry")])
         }
-        if stage == "reentry" && valueLength > 0 { twoStep.matchPassword("matched") }
+        if stage == "reentry" && valueLength > 0 { account.twoStepMatchPassword("matched") }
         if stage == "hint" {
-            if mode == "setup" { twoStep.show("settings.twostep.entry", next("email"), false, true, titleOf("email")) } else { emit("save") }
+            if mode == "setup" { ui.publish(["settings.twostep.entry", next("email"), false, true, titleOf("email")]) } else { emit("save") }
         }
         if stage == "email" {
             if value != "" { emit("save") } else { if mode == "setupEmail" { ui.shake("value") } else { ui.confirm("save", nil, l10n("TwoStepAuth.EmailSkipAlert"), l10n("TwoStep.AuthEmailSkip")) } }
@@ -81,7 +81,7 @@ on done() {
 
 on matched(same) {
     if same {
-        twoStep.show("settings.twostep.entry", next("hint"), false, true, titleOf("hint"))
+        ui.publish(["settings.twostep.entry", next("hint"), false, true, titleOf("hint")])
     } else {
         error = l10n("TwoStepAuth.SetupPasswordConfirmFailed")
         ui.shake("value")
@@ -93,10 +93,10 @@ on save() {
     if !updating {
         updating = true
         error = ""
-        if stage == "code" { twoStep.confirmEmail("codeConfirmed", value) }
-        if stage == "email" && mode == "setupEmail" { twoStep.setEmail("saved", value) }
-        if stage == "email" && mode != "setupEmail" { twoStep.setPassword("saved", mode != "setup", hint, value) }
-        if stage == "hint" { twoStep.setPassword("saved", mode != "setup", value, "") }
+        if stage == "code" { account.twoStepConfirmEmail("codeConfirmed", value) }
+        if stage == "email" && mode == "setupEmail" { account.twoStepSetEmail("saved", value) }
+        if stage == "email" && mode != "setupEmail" { account.twoStepSetPassword("saved", mode != "setup", hint, value) }
+        if stage == "hint" { account.twoStepSetPassword("saved", mode != "setup", value, "") }
         bar = doneBar()
     }
 }
@@ -107,10 +107,10 @@ on saved(r) {
         if r.result == "password" {
             if r.pendingEmail != nil {
                 let length = r.pendingEmail.codeLength ?? 0
-                twoStep.show("settings.twostep", manage(false, true, stage == "email" ? value : "", length), true, false)
-                twoStep.show("settings.twostep.entry", ["mode": "enterCode", "stage": "code", "codeLength": length, "pattern": stage == "email" ? value : "", "hasSecureValues": hasSecureValues], false, true, titleOf("code"))
+                ui.publish(["settings.twostep", manage(false, true, stage == "email" ? value : "", length), true, false])
+                ui.publish(["settings.twostep.entry", ["mode": "enterCode", "stage": "code", "codeLength": length, "pattern": stage == "email" ? value : "", "hasSecureValues": hasSecureValues], false, true, titleOf("code")])
             } else {
-                twoStep.show("settings.twostep", manage(mode == "setupEmail", false, "", 0), true, true)
+                ui.publish(["settings.twostep", manage(mode == "setupEmail", false, "", 0), true, true])
                 ui.success()
             }
         }
@@ -128,7 +128,7 @@ on saved(r) {
 on codeConfirmed(e) {
     updating = false
     if e == "" {
-        twoStep.show("settings.twostep", manage(true, false, "", 0), true, true)
+        ui.publish(["settings.twostep", manage(true, false, "", 0), true, true])
         ui.success()
     } else {
         error = e == "invalidCode" ? l10n("TwoStepAuth.RecoveryCodeInvalid") : e == "expired" ? l10n("TwoStepAuth.RecoveryCodeExpired") : e == "flood" ? l10n("TwoStepAuth.FloodError") : e == "invalidEmail" ? l10n("TwoStepAuth.Error.InvalidEmail") : l10n("TwoStepAuth.GenericError")

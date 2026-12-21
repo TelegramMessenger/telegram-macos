@@ -21,6 +21,8 @@ public final class MediaDecodePrefetch<Element> {
     private var generation: UInt64 = 0
     private var seekTime: CMTime?
     private var busy = MediaDecodeBackoff(initial: 0.002, maximum: 0.032)
+    private var retryWork: DispatchWorkItem?
+    private var retryToken: UInt64 = 0
 
     public init(capacity: Int, read: @escaping (@escaping (Result<Element?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (CMTime, @escaping (Bool) -> Void) -> Void) {
         self.capacity = max(1, min(32, capacity))
@@ -28,10 +30,8 @@ public final class MediaDecodePrefetch<Element> {
         self.seekInput = seek
     }
 
-    public var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return values.count
+    deinit {
+        retryWork?.cancel()
     }
 
     public func start() {
@@ -61,7 +61,12 @@ public final class MediaDecodePrefetch<Element> {
         failure = nil
         ended = false
         seekTime = time
+        busy.reset()
+        retryToken &+= 1
+        let work = retryWork
+        retryWork = nil
         lock.unlock()
+        work?.cancel()
         pump()
     }
 
@@ -72,7 +77,12 @@ public final class MediaDecodePrefetch<Element> {
         values.removeAll()
         seekTime = nil
         failure = .closed
+        busy.reset()
+        retryToken &+= 1
+        let work = retryWork
+        retryWork = nil
         lock.unlock()
+        work?.cancel()
     }
 
     private func pump() {
@@ -81,8 +91,12 @@ public final class MediaDecodePrefetch<Element> {
         let current = generation
         if let time = seekTime {
             seekTime = nil
+            retryToken &+= 1
+            let work = retryWork
+            retryWork = nil
             pending = true
             lock.unlock()
+            work?.cancel()
             seekInput(time) { [weak self] accepted in
                 guard let self else { return }
                 self.lock.lock()
@@ -93,25 +107,32 @@ public final class MediaDecodePrefetch<Element> {
             }
             return
         }
-        guard !ended, values.count < capacity else { lock.unlock(); return }
+        guard retryWork == nil, !ended, values.count < capacity else { lock.unlock(); return }
         pending = true
         lock.unlock()
         read { [weak self] result in
             guard let self else { return }
             self.lock.lock()
+            self.pending = false
             if current == self.generation, self.active, case .failure(.busy) = result {
                 let delay = self.busy.next()
-                self.lock.unlock()
-                DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + delay) { [weak self] in
+                self.retryToken &+= 1
+                let token = self.retryToken
+                let previous = self.retryWork
+                let work = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     self.lock.lock()
-                    self.pending = false
+                    guard self.retryToken == token else { self.lock.unlock(); return }
+                    self.retryWork = nil
                     self.lock.unlock()
                     self.pump()
                 }
+                self.retryWork = work
+                self.lock.unlock()
+                previous?.cancel()
+                DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + delay, execute: work)
                 return
             }
-            self.pending = false
             self.busy.reset()
             if current == self.generation, self.active {
                 switch result {

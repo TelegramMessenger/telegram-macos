@@ -7,7 +7,7 @@ meta height = 300
 meta analytics = "app.link_input"
 meta returnKey = "primary"
 
-import inputURL
+import app
 import ui
 
 state text = ""
@@ -17,23 +17,23 @@ state decodedDefaultURL = nil
 state hosts = []
 
 func detectLink(candidate) {
-    let detected = inputURL.detect(candidate)
-    let normalized = detected == nil ? inputURL.normalize(candidate) : candidate
-    return detected ?? (normalized == candidate ? nil : inputURL.detect(normalized))
+    let detected = app.urlDetect(candidate)
+    let normalized = detected == nil ? app.urlNormalize(candidate) : candidate
+    return detected ?? (normalized == candidate ? nil : app.urlDetect(normalized))
 }
 
 func inspectLink(candidate) {
     let link = detectLink(candidate)
-    let authority = inputURL.authority(link ?? candidate)
+    let authority = app.urlAuthority(link ?? candidate)
     let host = authority.host
     let hasHost = host != nil && host != "" && (authority.hasScheme || authority.user == nil)
     return ["url": link, "host": hasHost ? lower(host) : nil]
 }
 
 on appear() {
-    decodedDefaultURL = inputURL.decode(defaultURL)
+    decodedDefaultURL = app.urlDecode(defaultURL)
     if decodedDefaultURL == nil {
-        inputURL.readClipboard("clipboard")
+        app.clipboardURL("clipboard")
     } else {
         url = decodedDefaultURL
     }
@@ -66,15 +66,9 @@ on primary() {
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Header(text: l10n("InputFormatter.Text.Header"))
-    Card() {
-        InputRow(text: $text, id: "text", placeholder: l10n("InputFormatter.Text.Placeholder"), limit: 10000, counter: true)
-    }
-    SectionGap()
-    Header(text: l10n("InputFormatter.URL.Header"))
-    Card() {
-        InputRow(text: $url, id: "url", placeholder: l10n("InputFormatter.URL.Placeholder"), limit: 10000, counter: true)
-    }
-}
+FormPage(sections: [
+    ["header": l10n("InputFormatter.Text.Header"), "rows": [
+        ["kind": "input", "id": "text", "value": $text, "placeholder": l10n("InputFormatter.Text.Placeholder"), "limit": 10000, "counter": true]]],
+    ["header": l10n("InputFormatter.URL.Header"), "rows": [
+        ["kind": "input", "id": "url", "value": $url, "placeholder": l10n("InputFormatter.URL.Placeholder"), "limit": 10000, "counter": true]]]
+])

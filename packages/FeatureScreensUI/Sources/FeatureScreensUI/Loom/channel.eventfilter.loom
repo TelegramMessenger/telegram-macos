@@ -1,0 +1,126 @@
+title "ChannelAdmins.RecentActions"
+meta presentation = "modal"
+meta width = 350
+meta height = 300
+meta button = "Modal.Done"
+meta closeButton = true
+meta ready = "model"
+meta analytics = "peer_info.recent_actions.event_types"
+
+import account
+import peers
+import ui
+
+state model = ["ready": false, "channel": false, "admins": []]
+state botId = nil from account.config("telegram_antispam_user_id")
+state antiSpamBot = nil from peers.peer(botId ?? "")
+state events = ["restrictions", "newMembers", "newAdmins", "groupInfo", "deletedMessages", "editedMessages", "voiceChats", "sendMessages", "pinnedMessages", "leavingMembers", "invites"]
+state excludedAdmins = []
+state expanded = []
+
+func filterName(key) = l10n("ChannelEventFilter." + key)
+func toggle(values, id) = contains(values, id) ? filter(values, value => value != id) : values + [id]
+func adminTitle(peer) {
+    let user = peer.user
+    let name = (user?.firstName ?? "") + (user?.firstName != nil && user?.lastName != nil ? " " : "") + (user?.lastName ?? "")
+    return user == nil ? (peer.deleted ? l10n("Peer.DeletedUser") : (peer.title ? peer.title : (peer.phone ? peer.phone : " ")))
+        : user.anonymous ? l10n("ChatList.AuthorHidden")
+        : user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser")
+        : name ? name : (user.phone ? user.phone : " ")
+}
+
+func administrators() {
+    let bot = antiSpamBot
+    return bot == nil ? model.admins : [bot] + filter(model.admins, admin => admin.id != bot.id)
+}
+
+func groups() = [
+    ["id": "members", "title": filterName("MembersAndAdmins"), "events": (model.channel ? [] : [["id": "restrictions", "title": filterName("NewRestrictions")]]) + [
+        ["id": "newAdmins", "title": filterName("NewAdmins")],
+        ["id": "newMembers", "title": filterName("NewMembers")],
+        ["id": "leavingMembers", "title": filterName("LeavingMembers")],
+    ]],
+    ["id": "settings", "title": filterName(model.channel ? "ChannelSettings" : "GroupSettings"), "events": [
+        ["id": "groupInfo", "title": filterName(model.channel ? "ChannelInfo" : "GroupInfo")],
+    ] + (model.channel ? [] : [["id": "invites", "title": filterName("Invites")]]) + [
+        ["id": "voiceChats", "title": filterName("VoiceChats")],
+    ]],
+    ["id": "messages", "title": filterName("Messages"), "events": [
+        ["id": "deletedMessages", "title": filterName("DeletedMessages")],
+        ["id": "editedMessages", "title": filterName("EditedMessages")],
+        ["id": "pinnedMessages", "title": filterName("PinnedMessages")],
+    ]],
+]
+
+on expand(id) { expanded = toggle(expanded, id) }
+on toggleGroup(id) {
+    let group = find(groups(), group => group.id == id)
+    let children = map(group.events, "id")
+    events = all(children, child => contains(events, child)) ? filter(events, event => !contains(children, event)) : events + filter(children, child => !contains(events, child))
+}
+on toggleEvent(id) { events = toggle(events, id) }
+on toggleAdmins() { excludedAdmins = count(excludedAdmins) == 0 ? map(administrators(), "id") : [] }
+on toggleAdmin(id) { excludedAdmins = toggle(excludedAdmins, id) }
+on primary() {
+    if model.ready {
+        let ids = map(administrators(), "id")
+        let selected = filter(events, event => any(groups(), group => contains(map(group.events, "id"), event)))
+        ui.done(["events": events, "excludedAdmins": excludedAdmins, "allAdmins": ids, "expanded": expanded,
+            "full": count(events) == 11, "selectedEvents": count(events) == 0 ? nil : selected,
+            "selectedAdmins": count(excludedAdmins) == 0 ? nil : filter(ids, id => !contains(excludedAdmins, id))])
+    }
+}
+
+let adminHeight = 42
+let firstAdmins = 10
+
+component AdminOption(admin, firstRow) {
+    RowSeparator(inset: firstRow ? 38 : 110)
+    PeerRow(id: admin.id, avatar: "peer:\(admin.id)", title: adminTitle(admin), status: admin.creator ? l10n("Admins.Owner") : l10n("Admins.Admin"), height: adminHeight, photo: 30, select: "left", picked: !contains(excludedAdmins, admin.id), passLeft: true)
+        .margin(leading: 36).onTap { emit("toggleAdmin", admin.id) }
+}
+
+FillPage(ready: model.ready, bottom: 10, sections: [
+    ["id": "events", "header": l10n("Channel.EventFilter.EventsHeader"), "tight": true],
+    ["id": "admins", "header": l10n("Channel.EventFilter.AdminsHeader"), "tight": true]
+]) {
+    slot section(s) {
+        if s.id == "events" {
+            Card {
+                let sections = groups()
+                for group, index in sections key group.id {
+                    if index > 0 {
+                        RowSeparator(inset: contains(expanded, sections[index - 1].id) ? 74 : 38)
+                    }
+                    let chosen = count(filter(group.events, event => contains(events, event.id)))
+                    let total = count(group.events)
+                    ActionFilterRow(id: group.id, title: group.title, on: chosen == total, expanded: contains(expanded, group.id), counter: "\(chosen)/\(total)")
+                    if contains(expanded, group.id) {
+                        for event, child in group.events key event.id {
+                            RowSeparator(inset: child == 0 ? 38 : 74)
+                            ActionFilterRow(id: event.id, title: event.title, on: contains(events, event.id), expanded: false, child: true)
+                        }
+                    }
+                }
+            }
+        } else {
+            Card {
+                ActionFilterRow(id: "admins", title: l10n("Chanel.EventFilter.AllAdmins.New"), on: count(excludedAdmins) == 0, expanded: contains(expanded, "admins"))
+                if contains(expanded, "admins") {
+                    let admins = administrators()
+                    let head = antiSpamBot == nil || any(slice(model.admins, 0, firstAdmins), a => a.id == antiSpamBot.id) ? firstAdmins : firstAdmins + 1
+                    for admin, index in slice(admins, 0, head) key admin.id {
+                        AdminOption(admin: admin, firstRow: index == 0)
+                    }
+                    if count(admins) > head {
+                        List(spacing: 0) {
+                            for admin in slice(admins, head, count(admins)) key admin.id {
+                                AdminOption(admin: admin, firstRow: false)
+                            }
+                        }.frame(height: (count(admins) - head) * adminHeight)
+                    }
+                }
+            }
+        }
+    }
+}

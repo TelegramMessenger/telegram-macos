@@ -1,0 +1,60 @@
+component ModalChromeHeader(header, height, titleOpacity) {
+    let actions = header.hasActions == true
+    let barHeight = actions ? min(height, 48) : height
+    let compact = barHeight == 48
+    let corner = header.corner ?? 9
+    let distance = max(-100, header.slide ?? 0)
+    let positions = distance == 0 ? [] : map(range(25), i => distance * (1 - sqrt(1 - (1 - i / 24) * (1 - i / 24))))
+    let back = header.left != nil && !header.left.close
+    let leftClose = header.left != nil && header.left.close
+    let giftMenu = header.directory == -5 && header.right != nil && !header.right.close
+    let rightClose = header.right != nil && header.right.close
+    let showClose = giftMenu || (!actions && (leftClose || rightClose))
+    ZStack(alignment: .topLeading) {
+        Rect().frame(height: barHeight).fillWidth().background(actions ? "card" : "modalContainer").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
+        HStack(spacing: 0, alignment: .center) {
+            if back {
+                Button {
+                    HeaderGlyph(variant: .back, icon: "", width: 32, height: 32)
+                }.justify(.center).pixelCenter("round").frame(width: 44, height: 44).cornerRadius(22).ripple("track").pressScale(1).pressOpacity(1)
+                    .onTap { emit("headerButton", "left") }.accessibility(header.left.label, role: "button").id("modal.left")
+                    .margin(leading: 7, trailing: 15)
+            } else {
+                Rect().frame(width: compact ? 24 : 26, height: 1).opacity(0).accessibility(role: "none")
+            }
+            HStack(spacing: 9, alignment: .center) {
+                Text(header.title ?? "").font(size: compact ? 16 : 18, weight: actions ? "bold" : "semibold").color("boxTitle").lineLimit(1).opacity(titleOpacity).animation(duration: 0.15, curve: "easeOut").accessibility(role: "staticTextValue").id("modal.title")
+                if (header.subtitle ?? "") != "" { Text(header.subtitle).font(size: 13).color("grayIcon").lineLimit(1).offsetY(1).id("modal.subtitle") }
+                if header.badge != nil { ModalChromeBadge(badge: header.badge) }
+            }.justify(.start).pixelCenter("round").fillWidth()
+            if giftMenu {
+                Button {
+                    HeaderGlyph(variant: .action, id: "menu", icon: "", width: 32, height: 32)
+                }.justify(.center).frame(width: 42, height: 42).cornerRadius(21).ripple("track")
+                    .onTap { emit("headerButton", "right") }.accessibility(label: header.right.label).id("modal.right")
+            } else if header.right != nil && !rightClose {
+                if header.right.kind == "letter" {
+                    ModalChromeSideButton(b: header.right, side: "right")
+                } else if header.right.kind == "text" {
+                    TextButton(title: header.right.title, size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30).ripple("buttonRipple")
+                        .onTap { emit("headerButton", "right") }.accessibility(label: header.right.label).id("modal.right")
+                } else {
+                    ImageButton(image: header.right.image, width: 40, height: 40, radius: 20, hardImage: true).ripple("track")
+                        .onTap { emit("headerButton", "right") }.accessibility(label: header.right.label).id("modal.right")
+                }
+                if !showClose { Rect().frame(width: 10, height: 1).opacity(0).accessibility(role: "none") }
+            }
+            if showClose {
+                IconAction(variant: .sheet, image: "icon.glassClose", size: compact ? 48 : 44)
+                    .onTap { emit("headerButton", giftMenu ? "close" : leftClose ? "left" : "right") }
+                    .accessibility(giftMenu ? l10n("Navigation.Close") : leftClose ? header.left.label : header.right.label, role: "button").id(giftMenu ? "modal.close" : leftClose ? "modal.left" : "modal.right")
+                    .margin(leading: giftMenu ? 0 : 8, trailing: compact ? 0 : 9)
+            }
+            if (header.right == nil || rightClose) && !showClose {
+                Rect().frame(width: compact ? 24 : 26, height: 1).opacity(0).accessibility(role: "none")
+            }
+        }.pixelCenter("round").frame(height: barHeight).fillWidth()
+    }.frame(height: height).fillWidth().cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).clip()
+        .keyframes(x: positions, duration: 0.24, curve: "linear", restart: header.restart ?? 0)
+        .transition(distance == 0 ? "|" : "|slideRight/0.24/easeOut").id("modal.header")
+}

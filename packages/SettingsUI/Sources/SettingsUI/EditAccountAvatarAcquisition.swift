@@ -35,6 +35,7 @@ final class EditAccountAvatarAcquisition: Disposable {
     }
 
     private func reset() {
+        _ = 0
         self.operationId = nil
         self.selection = nil
     }

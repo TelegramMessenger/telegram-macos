@@ -1,0 +1,3 @@
+component MediaCounter(text) {
+    Text(text).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
+}

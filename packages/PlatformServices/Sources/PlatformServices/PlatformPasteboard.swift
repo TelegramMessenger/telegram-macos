@@ -1,0 +1,60 @@
+import Foundation
+import CoreGraphics
+
+public struct PlatformPasteboardType: RawRepresentable, Hashable {
+    public let rawValue: String
+
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public init(_ rawValue: String) { self.init(rawValue: rawValue) }
+
+    public static let fileNames = PlatformPasteboardType("NSFilenamesPboardType")
+    public static let string = PlatformPasteboardType("public.utf8-plain-text")
+    public static let rtf = PlatformPasteboardType("public.rtf")
+    public static let rtfd = PlatformPasteboardType("com.apple.flat-rtfd")
+    public static let html = PlatformPasteboardType("public.html")
+    public static let png = PlatformPasteboardType("public.png")
+    public static let tiff = PlatformPasteboardType("public.tiff")
+    public static let pdf = PlatformPasteboardType("com.adobe.pdf")
+    public static let fileURL = PlatformPasteboardType("public.file-url")
+    public static let url = PlatformPasteboardType("public.url")
+    public static let concealed = PlatformPasteboardType("org.nspasteboard.ConcealedType")
+}
+
+public struct PlatformPasteboardItem {
+    public let types: [PlatformPasteboardType]
+    public let fileURL: URL?
+
+    public init(types: [PlatformPasteboardType], fileURL: URL?) {
+        self.types = types
+        self.fileURL = fileURL
+    }
+}
+
+public protocol PlatformPasteboardReading {
+    var filePaths: [String]? { get }
+    func string(forType type: PlatformPasteboardType) -> String?
+    func data(forType type: PlatformPasteboardType) -> Data?
+    func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType?
+}
+
+public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
+    var pasteboardItems: [PlatformPasteboardItem] { get }
+    var canReadImage: Bool { get }
+    var changeCount: Int { get }
+    var types: [PlatformPasteboardType] { get }
+    @discardableResult func clearContents() -> Int
+    @discardableResult func declareTypes(_ types: [PlatformPasteboardType]) -> Int
+    @discardableResult func addTypes(_ types: [PlatformPasteboardType]) -> Int
+    @discardableResult func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool
+    @discardableResult func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool
+    var hasString: Bool { get }
+    @discardableResult func writeFileURLs(_ urls: [URL]) -> Bool
+    @discardableResult func write(fileURLs: [URL], images: [CGImage]) -> Bool
+}
+
+public extension PlatformPasteboard {
+    @discardableResult func copy(_ string: String) -> Bool {
+        clearContents()
+        return setString(string, forType: .string)
+    }
+}

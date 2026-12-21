@@ -2,19 +2,28 @@ title "SendAudio.Title"
 meta presentation = "modal"
 meta closeButton = true
 meta fixedHeight = 500
+meta modalWidthState = "pickerWidth"
+meta headerState = "headed"
 meta rightButton = "searchButton"
 meta analytics = "chat.attach.audio"
 
 import format
-import sendAudio
+import messages
+import media
 import ui
 
-state searchButton = ["image": "icon.audioSearch", "label": "VoiceOver.Common.Search"]
+state searchButton = ["image": "theme:Icon_TouchBar_Search:accentIcon", "label": "VoiceOver.Common.Search"]
+state headed = mediaSendDialog != 1
+state pickerWidth = mediaSendDialog == 1 ? 364 : nil
+state expanded = []
+state picks = []
+state comment = ""
 state showSearch = false
 state query = ""
-state browse = ["saved": [], "shared": nil, "savedLoading": true] from sendAudio.browse()
-state results = nil from sendAudio.search(query)
-state playback = nil from sendAudio.playback()
+state source = ""
+state browse = ["saved": [], "shared": nil, "savedLoading": true] from messages.audioTracks(source)
+state results = nil from messages.searchAudio(source, query)
+state playback = nil from media.audio()
 
 func searching() = query != ""
 func waiting() = searching() && (results.query != query || results.tracks == nil)
@@ -57,7 +66,7 @@ func trackSubtitle(track) {
         : (track.size == nil ? "" : sizeText(track.size, 0))
 }
 
-on appear() { if showSearch { ui.focus("search") } }
+on appear() { if mediaSendDialog == 1 || showSearch { ui.focus("search") } }
 
 on rightButton() {
     showSearch = !showSearch
@@ -68,41 +77,67 @@ on rightButton() {
     }
 }
 
-on loadMore(id) { sendAudio.loadMore(searching()) }
+func collapsedMusic(scope, size) {
+    let total = scope == "saved" ? max(size, browse.savedCount ?? 0) : size
+    return (scope == "saved" || scope == "chats") && total > 10 && !contains(expanded, scope)
+}
+func chatMatches() = clamp(results.chatCount ?? count(results.tracks), 0, count(results.tracks))
+on change(slot) {
+    if slot == "query" && contains(expanded, "chats") { expanded = filter(expanded, scope => scope != "chats") }
+}
+on loadMore(id) {
+    if id == "saved" || id == "shared" {
+        if !searching() && (id != "saved" || !collapsedMusic(id, count(browse.saved))) { messages.loadAudio(source, false, id) }
+    } else if id == "chats" || id == "global" {
+        if searching() && !waiting() && (id != "chats" || !collapsedMusic(id, chatMatches())) { messages.loadAudio(source, true, id) }
+    } else {
+        messages.loadAudio(source, searching())
+    }
+}
 on filesSelected(paths) { if count(paths) > 0 { ui.done(["paths": paths]) } }
-on sendTrack(id) { ui.done(["track": id]) }
+func chosen(id) = contains(picks, id)
+func toggled(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : count(ids) < 100 ? ids + [id] : ids
+on sendTrack(id) {
+    if mediaSendDialog == 1 {
+        emit("toggleMusic", id)
+    } else { ui.done(["track": id]) }
+}
+on toggleMusic(id) {
+    let first = count(picks) == 0
+    picks = toggled(picks, id)
+    if count(picks) == 0 {
+        comment = ""
+        if focusedField == "caption" { ui.focus("search") }
+    } else if first {
+        ui.focus("caption")
+    }
+    ui.publish(picks)
+}
+on submitMusic(silent) {
+    if count(picks) > 0 { ui.done(["tracks": picks, "caption": comment, "silent": silent]) }
+}
 
 component Track(track, separator) {
     let title = trackTitle(track)
     let subtitle = trackSubtitle(track)
+    let current = playback.resource == track.resource && playback.phase != "stopped"
     ZStack(alignment: .bottom) {
         HStack(spacing: 10) {
-            ZStack {
-                Image("icon.audioPlaceholder").contentMode("center").frame(width: 40, height: 40)
-                if track.artworkResource != nil {
-                    Circle().fill("black@0.35").frame(width: 40, height: 40)
-                    Image("send-audio-artwork:\(track.id):\(track.artworkResource)").frame(width: 40, height: 40).cornerRadius(20).clip()
-                }
-                if playback.resource == track.resource && playback.phase != "stopped" {
-                    Media(playback.phase == "playing" ? "send-audio-bars:playing" : "send-audio-bars:paused").frame(width: 40, height: 40)
-                } else {
-                    Image("icon.audioPlay")
-                }
-            }.frame(width: 40, height: 40)
+            AudioTrackCover(artwork: track.artworkResource != nil ? "send-audio-artwork:\(track.id):\(track.artworkResource)" : nil, state: current ? (playback.phase == "playing" ? .playing : .paused) : .idle)
                 .id("\(track.id)_preview")
-                .onTap { sendAudio.preview(track.id) }
+                .onTap { ui.publish(track.id) }
             VStack(spacing: 0, alignment: .leading) {
                 if subtitle == "" { Spacer().grow() } else { Spacer().frame(height: 2) }
-                Text(title).font(size: 13, weight: .medium).lineLimit(1)
+                Label(text: title, role: .textMedium).lineLimit(1)
                 Spacer().grow()
                 if subtitle != "" {
-                    Text(subtitle).font(size: 12).color(.secondary).lineLimit(1)
+                    Label(text: subtitle, role: .callout, tone: .secondary).lineLimit(1)
                     Spacer().frame(height: 2)
                 }
             }.frame(height: 40).fillWidth().padding(trailing: 14)
         }.padding(leading: 14).frame(height: 64).fillWidth()
         if separator {
-            Divider().padding(leading: 64).fillWidth()
+            Separator().padding(leading: 64).fillWidth()
         }
     }.id(track.id)
         .accessibility(title, value: subtitle, role: "button")
@@ -110,38 +145,152 @@ component Track(track, separator) {
         .onMenu { ui.menu("sendTrack", [["title": l10n("SendAudio.Send"), "id": track.id, "icon": "menu_send_now"]]) }
 }
 
-component Tracks(tracks) {
+component Tracks(tracks, scope) {
     Card(trailing: 0) {
         List(spacing: 0) {
             for track, index in tracks key track.id {
                 Track(track: track, separator: index < count(tracks) - 1)
             }
-        }.loadMore(token: count(tracks))
+        }.loadMore(token: [scope, count(tracks)])
     }
 }
 
+component MusicLink(title, key, glyph) {
+    PressRow {
+        HStack(spacing: 10) {
+            Icon(name: glyph, role: .accent, size: 36)
+            Label(text: title, role: .rowMedium, tone: .accent).lineLimit(1)
+            Spacer()
+        }.padding(leading: 17, trailing: 10).fillWidth().frame(height: 38)
+    }.id(key)
+        .accessibility(title, role: "button")
+        .onTap {
+            if key == "select_from_files" { ui.publish("files") } else { expanded = expanded + [key] }
+        }
+}
+
+component MusicFileChoice() {
+    MusicLink(title: l10n("AudioPicker.Files"), key: "select_from_files", glyph: "td_menu_file").margin(v: 10)
+}
+
+component MusicTracks(tracks, scope, title) {
+    let collapsed = collapsedMusic(scope, count(tracks))
+    let top = scope == "global" ? 10 : scope == "chats" ? 6 : 0
+    Label(text: title, role: .rowMedium, tone: .accent)
+        .padding(leading: 17, top: top + 7, trailing: 17, bottom: 9).alignSelf(.leading)
+    List(spacing: 0) {
+        for track in (collapsed ? slice(tracks, 0, 10) : tracks) key track.id {
+            let active = playback.resource == track.resource && playback.phase == "playing"
+            let subtitle = trackSubtitle(track)
+            PressRow {
+                HStack(spacing: 10) {
+                    AudioTrackCover(artwork: track.artworkResource != nil ? "send-audio-artwork:\(track.id):\(track.artworkResource)" : nil, state: active ? .playing : .idle)
+                        .id("\(track.id)_preview").onTap { ui.publish(track.id) }
+                    VStack(spacing: 1, alignment: .leading) {
+                        Label(text: trackTitle(track), role: .textMedium).lineLimit(1)
+                        if subtitle != "" { Label(text: subtitle, role: .callout, tone: .secondary).lineLimit(1) }
+                    }.fillWidth()
+                    if count(picks) > 0 { Checkbox(selected: chosen(track.id)) }
+                }.padding(leading: 17, top: 7, trailing: 10, bottom: 6).fillWidth().frame(height: 49)
+            }.id(track.id)
+                .accessibility(trackTitle(track), role: "button", value: subtitle)
+                .onTap { emit("sendTrack", track.id) }
+                .onMenu { ui.menu("sendTrack", [["title": l10n(chosen(track.id) ? "AudioPicker.Deselect" : "Message.Context.Select"), "id": track.id, "icon": "menu_select_messages"]]) }
+        }
+    }.loadMore(id: scope, enabled: !collapsed, token: [scope, query, count(tracks), collapsed])
+    if collapsed { MusicLink(title: l10n("AudioPicker.All"), key: scope, glyph: "td_menu_export") }
+}
+
+if mediaSendDialog == 1 {
+    ScreenFill(fill: .card) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Label(text: l10n("PeerMedia.Music"), role: .coverName)
+            Spacer()
+            SheetIconButton(image: "icon.glassClose").id("dismiss").onTap { ui.done(nil) }
+        }.padding(leading: 24, trailing: 10).fillWidth().frame(height: 48)
+        AudioSearchInput(text: $query).id("search").margin(h: 17)
+        Separator().fillWidth()
+        if waiting() || empty() {
+            if !searching() {
+                MusicFileChoice()
+            }
+            VStack(spacing: 0) {
+                Spacer().grow()
+                if waiting() {
+                    Label(text: l10n("ChannelVisibility.Loading"), role: .rowValue)
+                        .textAlign(.center).frame(height: 88).fillWidth().id("search_loading")
+                    for i in range(3) { Spacer().grow() }
+                } else {
+                    Icon(name: "td_empty_audio", role: .secondary, size: 64).alignSelf(.center).id("empty")
+                    Label(text: searching() ? l10n("AudioPicker.NoResults") : l10n("AudioPicker.Empty"), role: .rowValue)
+                        .textAlign(.center).padding(h: 20, top: 16, bottom: 12).fillWidth().id("empty_label")
+                }
+                Spacer().grow()
+                Spacer().grow()
+            }.fillWidth().grow()
+        } else {
+            ScrollView {
+                VStack(spacing: 0, alignment: .leading) {
+                    if searching() {
+                        let chats = chatMatches()
+                        if chats > 0 {
+                            MusicTracks(tracks: slice(results.tracks, 0, chats), scope: "chats", title: l10n("AudioPicker.Chats"))
+                        }
+                        if chats < count(results.tracks) {
+                            MusicTracks(tracks: slice(results.tracks, chats, count(results.tracks)), scope: "global", title: l10n("AudioPicker.Global"))
+                        }
+                    } else {
+                        MusicFileChoice()
+                        if count(browse.saved) > 0 { MusicTracks(tracks: browse.saved, scope: "saved", title: l10n("AudioPicker.Saved")) }
+                        if count(browse.shared) > 0 { MusicTracks(tracks: browse.shared, scope: "shared", title: l10n("AudioPicker.Chats")) }
+                        if !browseLoaded() { LoadingRow().id("browse_loading") }
+                    }
+                }.fillWidth()
+            }.fillWidth().grow()
+        }
+        if count(picks) > 0 {
+            Separator().fillWidth()
+            TextFieldFrame(focused: focusedField == "caption", composer: true, placeholder: l10n("PreviewSender.Dialog.Caption"), filled: comment != "") {
+                slot input(fill, hint) {
+                    TextInput(text: $comment, placeholder: hint, size: 14, fill: fill)
+                        .id("caption").limit(1024).lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5)
+                        .onTap { emit("submitMusic", false) }
+                }
+            }.margin(h: 7, v: 5)
+        }
+        HStack(spacing: 6) {
+            Spacer()
+            ActionButton(title: l10n("Modal.Cancel"), variant: .dialog).id("cancel").onTap { ui.done(nil) }
+            if count(picks) > 0 {
+                ActionButton(title: l10n("Modal.Send"), variant: .dialog).id("send").onTap { emit("submitMusic", false) }
+                    .onMenu { ui.menu("submitMusic", [["title": l10n("Chat.Send.WithoutSound"), "id": true, "icon": "menu_mute"]]) }
+            }
+        }.padding(h: 10).fillWidth().frame(height: 54)
+    }.fillWidth().fillHeight()
+    }
+} else {
 ZStack {
     Screen {
         SectionGap().frame(height: 10)
         if showSearch {
-            SearchField(l10n("SearchField.Search"), text: $query)
-                .id("search").background(.card).cornerRadius(cardCornerRadius).frame(height: 40).fillWidth()
+            AudioSearchInput(text: $query).id("search")
                 .margin(leading: 20, trailing: 20, bottom: 20)
         }
         if !searching() {
             Card {
                 ActionRow(title: l10n("SendAudio.SelectFromFiles"), id: "select_from_files", color: "accent")
-                    .onTap { sendAudio.pickFiles() }
+                    .onTap { ui.publish("files") }
             }
             if count(browse.saved) > 0 {
                 SectionGap()
                 Header(text: l10n("SendAudio.SavedMusic"))
-                Tracks(tracks: browse.saved)
+                Tracks(tracks: browse.saved, scope: "saved")
             }
             if count(browse.shared) > 0 {
                 SectionGap()
                 Header(text: l10n("SendAudio.SharedAudio"))
-                Tracks(tracks: browse.shared)
+                Tracks(tracks: browse.shared, scope: "shared")
             }
             if !browseLoaded() {
                 if count(browse.shared) == 0 { SectionGap() }
@@ -150,15 +299,16 @@ ZStack {
         } else {
             SectionGap()
             if !waiting() && count(results.tracks) > 0 {
-                Tracks(tracks: results.tracks)
+                Tracks(tracks: results.tracks, scope: "search:" + query)
             }
         }
     }
     if waiting() {
-        Spinner().frame(width: 30, height: 30).id("search_loading")
+        BusyIndicator(variant: .standard).frame(width: 30, height: 30).id("search_loading")
     } else {
         if empty() {
             Media("lottie:duck_empty").frame(width: 100, height: 100).id("empty")
         }
     }
+}
 }

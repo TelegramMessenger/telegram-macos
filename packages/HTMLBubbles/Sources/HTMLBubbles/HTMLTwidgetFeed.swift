@@ -1,6 +1,7 @@
 import Cocoa
 import HostedRows
-import TGUIKit
+import LoomUI
+import SwiftSignalKit
 import WidgetSandbox
 
 public protocol HTMLTwidgetRow: AnyObject {
@@ -9,13 +10,18 @@ public protocol HTMLTwidgetRow: AnyObject {
     var htmlTwidgetWidth: CGFloat { get }
 }
 
-public let pauseWhileScrollingKey = "HTMLBubbles.pauseWidgetsWhileScrolling"
+let pauseWhileScrollingKey = "HTMLBubbles.pauseWidgetsWhileScrolling"
+
+public enum HTMLTwidgetViewportSource {
+    case changes(Signal<Void, NoError>)
+    case control(LoomNativeControl)
+}
 
 public protocol HTMLTwidgetHistory: AnyObject {
-    var twidgetClip: NSView { get }
+    var twidgetViewportSource: HTMLTwidgetViewportSource { get }
     var twidgetViewport: CGRect { get }
     var twidgetWindow: NSWindow? { get }
-    var twidgetDocument: NSView? { get }
+    func twidgetRect(for view: NSView) -> CGRect?
     var twidgetCount: Int { get }
     func twidgetVisibleRows(_ inset: CGFloat) -> NSRange
     func twidgetItem(at index: Int) -> HostedRowItem
@@ -24,11 +30,19 @@ public protocol HTMLTwidgetHistory: AnyObject {
 
 public enum HTMLTwidgetHistories {
     public static var resolve: ((NSView) -> HTMLTwidgetHistory?)?
+    private static let anchored = NSMapTable<AnyObject, AnyObject>.weakToWeakObjects()
+
+    public static func anchor(_ history: HTMLTwidgetHistory, at anchor: AnyObject) {
+        anchored.setObject(history, forKey: anchor)
+    }
 
     static func history(of view: NSView) -> HTMLTwidgetHistory? {
+        if let history = anchored.object(forKey: view) as? HTMLTwidgetHistory {
+            return history
+        }
         var current = view.superview
         while let ancestor = current {
-            if let history = ancestor as? HTMLTwidgetHistory {
+            if let history = ancestor as? HTMLTwidgetHistory ?? anchored.object(forKey: ancestor) as? HTMLTwidgetHistory {
                 return history
             }
             if ancestor is NSScrollView {
@@ -42,13 +56,12 @@ public enum HTMLTwidgetHistories {
 
 final class HTMLTwidgetTableSpace: WidgetFeedSpace {
     private weak var table: HTMLTwidgetHistory?
-    private var observer: NSObjectProtocol?
+    private let observer: Disposable
     private struct Key: Hashable {
         let table: ObjectIdentifier
         let webKit: Bool
     }
     private static var spaces: [Key: HTMLTwidgetTableSpace] = [:]
-    private let webKit: Bool
     private let feed: WidgetFeed
     private static let webKitFeed: WidgetFeed = {
         let feed = WidgetFeed()
@@ -80,31 +93,27 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
     }
 
     private init(_ table: HTMLTwidgetHistory, engine: HTMLRenderEngine) {
-        self.webKit = engine == .webKit
-        let feed = Self.feed(for: engine)
-        self.feed = feed
+        self.feed = Self.feed(for: engine)
         self.table = table
-        let clip = table.twidgetClip
-        clip.postsBoundsChangedNotifications = true
-        observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { _ in
-            feed.setNeedsUpdate()
+        switch table.twidgetViewportSource {
+        case let .changes(changes):
+            observer = changes.start(next: { [feed] _ in feed.setNeedsUpdate() })
+        case let .control(control):
+            let clip = control.view
+            clip.postsBoundsChangedNotifications = true
+            let token = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { [feed] _ in feed.setNeedsUpdate() }
+            observer = ActionDisposable { NotificationCenter.default.removeObserver(token) }
         }
     }
 
-    deinit {
-        if let observer = observer {
-            NotificationCenter.default.removeObserver(observer)
-        }
-    }
+    deinit { observer.dispose() }
 
     var feedViewport: CGRect {
         return table?.twidgetViewport ?? .zero
     }
 
     var feedOnScreen: Bool {
-        guard let window = table?.twidgetWindow else {
-            return false
-        }
+        guard let window = table?.twidgetWindow else { return false }
         return window.isVisible && window.occlusionState.contains(.visible)
     }
 
@@ -120,14 +129,18 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
         }
         var slots: [WidgetFeedSlot] = []
         let end = min(table.twidgetCount, range.location + range.length)
-        var index = max(0, range.location)
-        while index < end {
+        let start = max(0, range.location)
+        guard start < end else { return [] }
+        for index in start..<end {
             let item = table.twidgetItem(at: index)
-            if let row = item as? HTMLTwidgetRow, (row.htmlTwidgetState.engine == .webKit) == webKit, !row.htmlTwidgetState.twidgetShown(outside: table), let slot = row.htmlTwidgetState.twidgetSlot(appearance: row.htmlTwidgetAppearance, width: row.htmlTwidgetWidth, locate: { [weak item, weak table, weak state = row.htmlTwidgetState] in
-                guard let item = item, let table = table else {
+            guard let row = item as? HTMLTwidgetRow else { continue }
+            let state = row.htmlTwidgetState
+            guard Self.feed(for: state.engine) === feed, !state.twidgetShown(outside: table) else { continue }
+            if let slot = state.twidgetSlot(appearance: row.htmlTwidgetAppearance, width: row.htmlTwidgetWidth, locate: { [weak item, weak table, weak state] in
+                guard let item, let table else {
                     return nil
                 }
-                if let document = table.twidgetDocument, let rect = state?.twidgetAttachedRect(in: document) {
+                if let rect = state?.twidgetAttachedRect(in: table) {
                     return rect
                 }
                 let rect = table.twidgetRect(of: item)
@@ -136,7 +149,6 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
                 slot.space = self
                 slots.append(slot)
             }
-            index += 1
         }
         return slots
     }

@@ -1,0 +1,3 @@
+component StatusEmoji(name, tint) {
+    Media(name).tint(tint)
+}

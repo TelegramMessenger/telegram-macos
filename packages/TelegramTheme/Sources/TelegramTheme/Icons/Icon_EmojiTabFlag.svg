@@ -1,0 +1,6 @@
+<svg data-loom-scaling="raster" xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30">
+<g transform="matrix(0.838447 0 0 0.838447 2.685012 2.072643)">
+<path transform="matrix(1 0 0 1 15.0002 11.4999)" d="M-4 -4.417C-8 -4.417 -9 -6.583 -9 -6.583C-9 -6.583 -9 4.417 -9 4.417C-9 4.417 -8 6.583 -4 6.583C0 6.583 0 4.417 4 4.417C8 4.417 9 6.583 9 6.583C9 6.583 9 -4.417 9 -4.417C9 -4.417 8 -6.583 4 -6.583C0 -6.583 0 -4.417 -4 -4.417Z" fill="none" stroke="#000000" stroke-width="1.66" stroke-linecap="round" stroke-linejoin="round"/>
+<path transform="matrix(1 0 0 1 6 17)" d="M0 9C0 9 0 -9 0 -9" fill="none" stroke="#000000" stroke-width="1.66" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"/>
+</g>
+</svg>

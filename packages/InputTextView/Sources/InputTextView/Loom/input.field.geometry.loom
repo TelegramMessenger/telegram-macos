@@ -1,0 +1,46 @@
+meta sensitive = true
+
+state geometry = []
+state height = 0
+state editing = []
+state acceptsEdit = false
+state moveCaretToEnd = false
+state shakeAtLimit = false
+
+let maximumNativeLimit = 2147483647
+
+on configureEditing(secure, prefixLength, limit) {
+    let visiblePrefixLength = secure ? 0 : prefixLength
+    let characterLimit = limit > 0 ? min(maximumNativeLimit, min(limit, maximumNativeLimit) + min(visiblePrefixLength, maximumNativeLimit)) : 10000
+    editing = ["prefixLength": visiblePrefixLength, "showsPlaceholder": visiblePrefixLength == 0, "characterLimit": characterLimit]
+}
+
+on checkPrefixEdit(mutationAllowed, prefixMatches) { acceptsEdit = mutationAllowed && prefixMatches }
+
+on routePrefixCaret(location, prefixLength, markedText) { moveCaretToEnd = location < prefixLength && !markedText }
+
+on limitFeedback(selectionEnd, textLength) { shakeAtLimit = selectionEnd == textLength }
+
+on frame(x, y, width, height, secure) {
+    geometry = secure
+        ? [x - 1, y, width + 2, height + 10]
+        : [x - 5, height <= 16 ? y - 8 : y, width + 2, max(34, height + 1)]
+}
+
+on measuredHeight(secure, nativeHeight, lineCap) {
+    let fitted = secure ? max(22, nativeHeight) - 6 : max(16, nativeHeight)
+    height = lineCap == nil ? fitted : min(fitted, lineCap)
+}
+
+on placePlaceholder(width, height, textWidth, textHeight, alignment) {
+    let inset = 4
+    let leading = max(0, min(width - inset, textWidth + 10))
+    let x = alignment == "end" ? max(inset, width - leading)
+        : alignment == "center" ? max(inset, floor((width - leading) / 2))
+        : inset
+    geometry = [x, leading, (height - textHeight) / 2]
+}
+
+on placeText(frameHeight, inkHeight) { height = frameHeight <= 34 ? (frameHeight - inkHeight) / 2 - 1 : 0 }
+
+ZStack {}

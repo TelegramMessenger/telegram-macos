@@ -1,0 +1,16 @@
+test "Verify keeps the spinner in the button and closes once the bot opens" {
+    handle("primary")
+    handle("primary")
+    expectCall("navigate.verifyAge", count: 1)
+    expect(state("button").loading == true)
+    expectCall("ui.done", count: 1)
+}
+
+test "a missing bot gives Verify back with the error" {
+    scenario("botMissing")
+    handle("primary")
+    expect(state("button").loading == false)
+    expect(submitted == false)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}

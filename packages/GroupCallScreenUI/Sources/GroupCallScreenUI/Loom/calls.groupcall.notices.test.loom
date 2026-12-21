@@ -1,0 +1,51 @@
+test "a group call that could not be created names the anonymous rule or the general error" {
+    expect(createErrorText("anonymousNotAllowed") == "Sorry, you can't join video chats as an anonymous admin.")
+    expect(createErrorText(nil) == "An error occurred. Please try again later.")
+    handle("createFailed", args: ["anonymousNotAllowed"])
+    expectCall("ui.ask", args: [["title": nil, "text": "Sorry, you can't join video chats as an anonymous admin.", "ok": "OK", "single": true]], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "adding a stranger names the person and the group and reports the answer" {
+    handle("addToGroup", args: ["Ada", "Design"])
+    expectCall("ui.ask", args: [["title": nil, "text": "Ada isn't a member of \"Design\". Add them to the group?", "ok": "Add", "palette": "call"]], count: 1)
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "a refused question sends no links and adds nobody" {
+    scenario("refused")
+    handle("addToGroup", args: ["Ada", "Design"])
+    expectCall("ui.done", args: [false], count: 1)
+    handle("sendLinks", args: [])
+    expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "the invitation sends speaker links while the box is checked" {
+    handle("sendLinks", args: [])
+    expectCall("ui.done", args: ["speaker"], count: 1)
+}
+
+test "the invitation sends listener links when the box is cleared" {
+    scenario("listeners")
+    handle("sendLinks", args: [])
+    expectCall("ui.done", args: ["listener"], count: 1)
+}
+
+test "a full call and a copied link only inform" {
+    handle("conferenceFull", args: [])
+    expectCall("ui.ask", count: 1)
+    handle("linkCopied", args: [])
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.done", count: 2)
+}
+
+test "only a public chat the user manages, not open to all speakers, is asked about speaker links" {
+    expect(offersSpeakerLinks(["canManage": true, "public": true, "supergroup": true, "unmutedForAll": false]))
+    expect(!offersSpeakerLinks(["canManage": true, "public": true, "supergroup": true, "unmutedForAll": true]))
+    expect(offersSpeakerLinks(["canManage": true, "public": true, "supergroup": false, "unmutedForAll": true]))
+    expect(!offersSpeakerLinks(["canManage": false, "public": true, "supergroup": false, "unmutedForAll": false]))
+    expect(!offersSpeakerLinks(["canManage": true, "public": false, "supergroup": false, "unmutedForAll": false]))
+    handle("sendLinks", args: [["canManage": true, "public": false, "supergroup": false, "unmutedForAll": false]])
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.done", args: ["listener"], count: 1)
+}

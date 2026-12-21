@@ -1,0 +1,3 @@
+import telegram
+state message = nil from telegram.messages.get("message:2:42:0:7")
+Text("")

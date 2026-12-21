@@ -116,12 +116,31 @@ let package = Package(name: "X", targets: [.target(name: "X", dependencies: list
 
     def test_unsupported_statements_are_errors(self):
         for text in ('for target in package.targets { target.dependencies.append("X") }\n',
-                     '#if os(macOS)\nlet x = 1\n#endif\n',
+                     '#if canImport(Foundation)\nlet x = 1\n#endif\n',
+                     '#if os(macOS)\nlet x = 1\n',
                      'func f() {}\n',
                      'package.targets = []\n',
                      'var deps: [Target.Dependency] = []\nprint(deps)\n'):
             with self.subTest(text=text), self.assertRaises(ManifestError):
                 evaluate(text)
+
+    def test_os_conditions_keep_the_macos_branch(self):
+        env = evaluate('''let first = "kept"
+#if !os(macOS)
+package.targets = []
+let other = "linux"
+#elseif os(Windows)
+let other = "windows"
+#else
+let other = "mac"
+#endif
+#if os(macOS)
+let last = "kept"
+#endif
+''')
+        self.assertEqual(env["first"], "kept")
+        self.assertEqual(env["other"], "mac")
+        self.assertEqual(env["last"], "kept")
 
     def test_qualified_calls_and_raw_strings(self):
         env = evaluate('''let flag = #"-I\\(root)"#
@@ -152,7 +171,7 @@ class RuleTests(unittest.TestCase):
     def setUp(self):
         self.repo = Repo(self)
 
-    def core(self, members=("TGUIKit",)):
+    def core(self, members=("LoomNative",)):
         repo = self.repo
         for member in members:
             repo.package(member, simple(member), repo.swift(member, "Foundation"))
@@ -169,6 +188,23 @@ class RuleTests(unittest.TestCase):
         repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Foundation"))
         self.assertIn(("Feature", "Lib"), found(repo.analyze(), "unused"))
 
+    def test_small_packages_need_a_reason_once_the_baseline_tracks_them(self):
+        repo = self.repo
+        repo.package("Feature", simple("Feature"), repo.swift("Feature", "Foundation"))
+        self.assertIn(("Feature", lint_deps.SMALL_PACKAGE), found(repo.analyze(), "small_package"))
+        code, out = repo.run("--ci")
+        self.assertEqual(code, 0, out)
+        repo.write(lint_deps.BASELINE, {"small_package": {}})
+        code, out = repo.run("--ci")
+        self.assertEqual(code, 1, out)
+        self.assertIn("[small_package] packages/Feature", out)
+        repo.write(lint_deps.ALLOW, {"Feature -> small package": "kept apart for the share extension"})
+        code, out = repo.run("--update-baseline")
+        self.assertEqual(code, 0, out)
+        code, out = repo.run("--ci")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("stale entries", out)
+
     def test_reexported_module_counts_as_use(self):
         repo = self.repo
         repo.package("Inner", simple("Inner"), repo.swift("Inner"))
@@ -181,7 +217,7 @@ class RuleTests(unittest.TestCase):
     def test_shared_core_is_an_umbrella(self):
         self.core()
         repo = self.repo
-        repo.package("Feature", simple("Feature", ["SharedCore"]), repo.swift("Feature", "TGUIKit", "TelegramCore"))
+        repo.package("Feature", simple("Feature", ["SharedCore"]), repo.swift("Feature", "LoomNative", "TelegramCore"))
         result = repo.analyze()
         self.assertNotIn(("Feature", "SharedCore"), found(result, "unused"))
         self.assertFalse([pair for pair in found(result, "undeclared") if pair[0] == "Feature"])
@@ -199,10 +235,10 @@ class RuleTests(unittest.TestCase):
     def test_undeclared_member_suggests_shared_core(self):
         self.core()
         repo = self.repo
-        repo.package("Lib", simple("Lib", ["SharedCore"]), repo.swift("Lib", "TGUIKit"))
-        repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Lib", "TGUIKit"))
+        repo.package("Lib", simple("Lib", ["SharedCore"]), repo.swift("Lib", "LoomNative"))
+        repo.package("Feature", simple("Feature", ["Lib"]), repo.swift("Feature", "Lib", "LoomNative"))
         result = repo.analyze()
-        self.assertEqual(result["details"][("undeclared", "Feature", "TGUIKit")]["suggest"], "SharedCore")
+        self.assertEqual(result["details"][("undeclared", "Feature", "LoomNative")]["suggest"], "SharedCore")
 
     def test_conditional_imports(self):
         repo = self.repo
@@ -219,8 +255,8 @@ class RuleTests(unittest.TestCase):
         repo = self.repo
         repo.package("BarUI", simple("BarUI"), repo.swift("BarUI"), loom=True)
         repo.package("FooUI", simple("FooUI", ["BarUI"]), repo.swift("FooUI", "BarUI"), loom=True)
-        repo.package("AvatarUI", simple("AvatarUI"), repo.swift("AvatarUI"), loom=True)
-        repo.package("BazUI", simple("BazUI", ["AvatarUI"]), repo.swift("BazUI", "AvatarUI"), loom=True)
+        repo.package("InputView", simple("InputView"), repo.swift("InputView"), loom=True)
+        repo.package("BazUI", simple("BazUI", ["InputView"]), repo.swift("BazUI", "InputView"), loom=True)
         result = repo.analyze()
         self.assertEqual({pair for pair in found(result, "screen_to_screen")}, {("FooUI", "BarUI")})
         code, out = repo.run("--ci")
@@ -241,11 +277,11 @@ class RuleTests(unittest.TestCase):
         self.core()
         repo = self.repo
         repo.package("Colors", simple("Colors"), repo.swift("Colors"))
-        repo.package("DateUtils", simple("DateUtils", ["SharedCore", "Colors"]), repo.swift("DateUtils", "TGUIKit", "Colors"))
-        repo.package("ThingXPC", simple("ThingXPC", ["TGUIKit"]), repo.swift("ThingXPC", "TGUIKit"))
+        repo.package("FoundationUtils", simple("FoundationUtils", ["SharedCore", "Colors"]), repo.swift("FoundationUtils", "LoomNative", "Colors"))
+        repo.package("ThingXPC", simple("ThingXPC", ["LoomNative"]), repo.swift("ThingXPC", "LoomNative"))
         result = repo.analyze()
-        self.assertEqual(found(result, "foundation_ui"), {("DateUtils", "SharedCore")})
-        self.assertEqual(found(result, "xpc_ui"), {("ThingXPC", "TGUIKit")})
+        self.assertEqual(found(result, "foundation_ui"), {("FoundationUtils", "SharedCore")})
+        self.assertEqual(found(result, "xpc_ui"), {("ThingXPC", "LoomNative")})
 
     def test_share_products_are_for_share_targets(self):
         repo = self.repo
@@ -296,10 +332,10 @@ class RuleTests(unittest.TestCase):
     def test_shared_core_member_declared_directly(self):
         self.core()
         repo = self.repo
-        repo.package("Feature", simple("Feature", ["SharedCore", "TGUIKit"]), repo.swift("Feature", "TGUIKit"))
+        repo.package("Feature", simple("Feature", ["SharedCore", "LoomNative"]), repo.swift("Feature", "LoomNative"))
         result = repo.analyze()
-        self.assertEqual(found(result, "core_member"), {("Feature", "TGUIKit")})
-        self.assertTrue(result["details"][("core_member", "Feature", "TGUIKit")]["redundant"])
+        self.assertEqual(found(result, "core_member"), {("Feature", "LoomNative")})
+        self.assertTrue(result["details"][("core_member", "Feature", "LoomNative")]["redundant"])
 
     def test_duplicate_declarations(self):
         repo = self.repo

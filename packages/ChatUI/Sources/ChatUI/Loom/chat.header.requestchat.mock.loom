@@ -1,0 +1,11 @@
+scenario "request" {
+    width(380)
+    height(36)
+    state(panel: ["requester": "Alice", "chat": "Book Club", "isChannel": false, "timestamp": 1767225600, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+}
+
+scenario "channel" {
+    width(240)
+    height(36)
+    state(panel: ["requester": "ليلى", "chat": "Science 👩‍🔬", "isChannel": true, "timestamp": 1767225600, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+}

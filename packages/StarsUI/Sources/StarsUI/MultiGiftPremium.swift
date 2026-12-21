@@ -1,14 +1,11 @@
-import Foundation
 import Cocoa
 import TelegramCore
-import TGUIKit
+import LoomAppKit
 import SwiftSignalKit
 import Postbox
-import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import FeatureNavigation
 import InputDataUI
 
 
@@ -67,9 +64,9 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
         if !accountHasBirthday {
             additionTopItem = .init(title: L.birthday.addYourBirthday, color: theme.colors.accent, icon: TelegramThemeHooks.shared.image(.iconCalendar).precomposed(theme.colors.accent, flipVertical: true), callback: {
                 guard let controller = (AppActions.perform(.featureMakeCalendarController, context, (Date(), 1900, true, 310, { date in
-                    AppActions.perform(.starsUpdateBirthday, context, date)
-                })) ?? nil) as? ModalViewController else { return }
-                showModal(with: controller, for: context.window)
+                    AppActions.perform(.featureUpdateAccountBirthday, context, date)
+                })) ?? nil) else { return }
+                LoomScreens.present(controller, for: context.window)
             })
         } else {
             additionTopItem = nil
@@ -99,19 +96,18 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             switch type {
             case .premium:
                 if let controller = PremiumGiftingController(context: context, peerIds: peerIds) {
-                    showModal(with: controller, for: context.window)
+                    LoomScreens.present(controller, for: context.window)
                 }
             case .stars:
                 let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerIds[0])) |> deliverOnMainQueue
                 _ = signal.start(next: { peer in
-                    if let peer, let controller = Star_ListScreen(context: context, source: .gift(peer)) {
-                        showModal(with: controller, for: context.window)
+                    if let peer, let controller = LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.gift(peer)]) {
+                        LoomScreens.present(controller, for: context.window)
                     }
                 })
             case .both:
-                if let gifting = GiftingController(context: context, peerId: peerIds[0], isBirthday: birthdays.contains(where: { $0.peer.id == peerIds[0] })) {
-                    showModal(with: gifting, for: context.window)
-                }
+                let birthday = birthdays.contains { $0.peer.id == peerIds[0] }
+                LoomScreens.open("stars.gifting", context: context, native: ["peerId": peerIds[0], "birthday": birthday], presentation: .modal)
             }
             return .single(false)
         }

@@ -30,10 +30,7 @@ final class ModelPreviewPayloadTests: XCTestCase {
 
     private func patched(_ data: Data, at offset: Int, value: UInt32) -> Data {
         var data = data
-        var little = value.littleEndian
-        withUnsafeBytes(of: &little) { bytes in
-            data.replaceSubrange(offset ..< offset + 4, with: bytes)
-        }
+        data.replaceSubrange(offset ..< offset + 4, with: littleEndianBytes(value))
         return data
     }
 
@@ -208,7 +205,7 @@ final class ModelPreviewPayloadTests: XCTestCase {
 
     func testPolygonAndStripElements() throws {
         let vertices = [SCNVector3(0, 0, 0), SCNVector3(1, 0, 0), SCNVector3(1, 1, 0), SCNVector3(0, 1, 0), SCNVector3(0.5, 2, 0)]
-        let polygonData = [UInt32(5), 0, 1, 2, 4, 3].withUnsafeBufferPointer { Data(buffer: $0) }
+        let polygonData = packedBytes([UInt32(5), 0, 1, 2, 4, 3])
         let polygon = SCNGeometryElement(data: polygonData, primitiveType: .polygon, primitiveCount: 1, bytesPerIndex: 4)
         let strip = SCNGeometryElement(indices: [UInt16(0), 1, 3, 2, 4], primitiveType: .triangleStrip)
         let lines = SCNGeometryElement(indices: [UInt16(0), 1], primitiveType: .line)
@@ -222,7 +219,7 @@ final class ModelPreviewPayloadTests: XCTestCase {
 
     func testBrokenElementIsSkipped() throws {
         let vertices = [SCNVector3(0, 0, 0), SCNVector3(1, 0, 0), SCNVector3(0, 1, 0)]
-        let polygonData = [UInt32(1_000_000), 0, 1, 2].withUnsafeBufferPointer { Data(buffer: $0) }
+        let polygonData = packedBytes([UInt32(1_000_000), 0, 1, 2])
         let polygon = SCNGeometryElement(data: polygonData, primitiveType: .polygon, primitiveCount: 1, bytesPerIndex: 4)
         let outOfRange = SCNGeometryElement(indices: [UInt32(0), 1, 7], primitiveType: .triangles)
         let good = SCNGeometryElement(indices: [UInt32(0), 1, 2], primitiveType: .triangles)
@@ -235,7 +232,7 @@ final class ModelPreviewPayloadTests: XCTestCase {
 
     @available(macOS 13.0, *)
     private func extractChannels(_ vertices: [SCNVector3], _ uv: [CGPoint], indices: [UInt32], primitiveType: SCNGeometryPrimitiveType, primitiveCount: Int, interleaved: Bool) throws -> ModelPreviewPayload.Mesh {
-        let element = SCNGeometryElement(data: indices.withUnsafeBufferPointer { Data(buffer: $0) }, primitiveType: primitiveType, primitiveCount: primitiveCount, indicesChannelCount: 2, interleavedIndicesChannels: interleaved, bytesPerIndex: 4)
+        let element = SCNGeometryElement(data: packedBytes(indices), primitiveType: primitiveType, primitiveCount: primitiveCount, indicesChannelCount: 2, interleavedIndicesChannels: interleaved, bytesPerIndex: 4)
         let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(textureCoordinates: uv)], elements: [element], sourceChannels: [0, 1])
         let root = SCNNode()
         root.addChildNode(SCNNode(geometry: geometry))

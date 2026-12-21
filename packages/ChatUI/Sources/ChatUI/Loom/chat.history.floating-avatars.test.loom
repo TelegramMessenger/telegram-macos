@@ -1,0 +1,45 @@
+test "Pinned avatars retain their projected hit geometry across viewport movement" {
+    set(avatars: [["id": "first", "x": 12, "y": 72, "w": 36, "h": 36, "label": "Alice", "tip": "Alice", "menu": true]])
+    expect(element("first").frame.x == 12 && element("first").frame.y == 72)
+    expect(element("first").frame.width == 36 && element("first").frame.height == 36)
+    set(avatars: [["id": "first", "x": 186, "y": 101, "w": 36, "h": 36, "label": "Alice", "tip": "Alice", "menu": true]])
+    expect(element("first").frame.x == 186 && element("first").frame.y == 101)
+    set(avatars: [])
+    expect(!element("first").exists)
+}
+
+test "The projected avatar sends the right peer key to clicks and menus" {
+    set(avatars: [
+        ["id": "first", "x": 12, "y": 72, "w": 36, "h": 36, "label": "Alice", "tip": "Alice", "menu": true],
+        ["id": "second", "x": 12, "y": 116, "w": 36, "h": 36, "label": "Bob", "tip": "", "menu": false]
+    ])
+    tap("second")
+    expectEvent("tap", args: ["second"], count: 1)
+    menu("first")
+    expectEvent("menu", args: ["first"], count: 1)
+}
+
+test "Floating avatars route activation using the current selection state" {
+    handle("activateFloatingAvatar", args: ["alice", false])
+    expectEvent("open", args: ["alice"], count: 1)
+    handle("activateFloatingAvatar", args: ["alice", true])
+    expectEvent("select", args: ["alice"], count: 1)
+    expectEvent("open", args: ["alice"], count: 1)
+}
+
+test "Avatar motion sorts and deduplicates clamp crossings" {
+    handle("floatingAvatarMove", args: [[0, 108, 72], [48, 60, 72], 36, 0, false, 0.2])
+    expect(count(state("transitionFrames")) == 3)
+    expect(state("transitionFrames")[0][1] == 12 && state("transitionFrames")[1][0] == 0.75 && state("transitionFrames")[1][1] == 12)
+    handle("floatingAvatarMove", args: [[0, 140, 200], [90, 95, 10], 36, 0, false, 0.2])
+    expect(count(state("transitionFrames")) == 5)
+}
+
+test "Only content avatars carry residual scroll through their transitions" {
+    handle("floatingAvatarMove", args: [[0, 108, 72], [48, 60, 72], 36, -22, true, 0.2])
+    expect(count(state("transitionFrames")) == 3)
+    expect(state("transitionFrames")[0][1] == -10 && state("transitionFrames")[1][0] == 0.75 && state("transitionFrames")[1][1] == 6.5)
+    handle("floatingAvatarMove", args: [[0, 108, 72], [48, 60, 72], 36, -22, false, 0.2])
+    expect(count(state("transitionFrames")) == 3)
+    expect(state("transitionFrames")[0][1] == 12 && state("transitionFrames")[1][0] == 0.75 && state("transitionFrames")[1][1] == 12)
+}

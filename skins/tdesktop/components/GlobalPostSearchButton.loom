@@ -1,0 +1,22 @@
+component GlobalPostSearchButton(title, prefix = nil, query = "", countdown = "") {
+    ZStack {
+        if prefix != nil && query != "" {
+            HStack(spacing: 5, alignment: .center) {
+                Icon(name: "theme:Icon_GlobalSearch:accentText")
+                HStack(spacing: 0, alignment: .firstBaseline) {
+                    Text(prefix).font(size: 14, weight: .semibold).smoothFonts().color("filledButtonText").lineLimit(1).priority(1)
+                    Text(" " + query).font(size: 14).smoothFonts().color("filledButtonText@0.7").lineLimit(1).lineBreak(.head)
+                }.offset(y: 1)
+                Icon(name: "theme:Icon_GlobalSearch_Chevron:accentText").flipsForRightToLeft()
+            }.padding(h: 10).pixelCenter()
+        } else if prefix != nil {
+            Text(title).font(size: 14, weight: .semibold).smoothFonts().color("filledButtonText").lineLimit(1).offset(y: 1)
+        } else {
+            VStack(spacing: 2, alignment: .center) {
+                Text(title).font(size: 14, weight: .semibold).color("filledButtonText").lineLimit(1)
+                if countdown != "" { Text(countdown).font(size: 12).color("filledButtonText@0.7").lineLimit(1) }
+            }.padding(h: 10).pixelCenter()
+        }
+    }.frame(height: 42).fillWidth().pixelCenter("roundX")
+        .background("filledButton").hoverColor("filledButtonHover").ripple("accentHighlight").cornerRadius(4)
+}

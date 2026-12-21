@@ -1,13 +1,12 @@
 #if DEBUG
-import Cocoa
+import Foundation
 import SwiftSignalKit
-import TGUIKit
+import LoomAppKit; import TelegramTheme
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomTools
 import LoomUI
-import LocalAnimations
 import SettingsUI
 
 enum Mockups {
@@ -82,17 +81,17 @@ enum Mockups {
         let meta: [String: Value] = ["presentation": .string(presentation.screenPresentation)]
         let holder = Holder()
         let state = try data(name, folder: folder)
-        guard let controller = LoomScreens.make(.binary(document.encoded()), environment: telegramLoomUI, account: nil, state: state, libraries: libraries(name, state: state, holder: holder), images: LoomMockupImages(folder: folder, fallback: nil, decode: LoomEditorTools.decodeImage), meta: meta) else {
+        guard let controller = LoomScreens.make(.binary(document.encoded()), environment: telegramLoomUI, account: nil, state: state, libraries: libraries(name, state: state, holder: holder), media: loomMenuMedia, images: LoomMockupImages(folder: folder, fallback: nil, decode: LoomEditorTools.decodeImage), meta: meta) as? LoomScreenHost else {
             throw DevInspectorError("mockup_failed", "The mockup could not be created.")
         }
-        guard let screen = (controller as? LoomModalController)?.screen ?? controller as? LoomScreenController else {
+        guard let screen = (controller as? LoomScreenModal)?.screen ?? controller as? LoomScreenController else {
             throw DevInspectorError("mockup_failed", "The mockup could not be created.")
         }
         holder.screen = screen
         opened.append(Open(name: name, screen: screen, holder: holder))
         startWatching(folder)
-        if let modal = controller as? LoomModalController {
-            showModal(with: modal, for: context.window)
+        if let modal = controller as? LoomScreenModal {
+            LoomScreens.present(modal, for: context.window)
         } else {
             context.bindings.rootNavigation().push(screen)
         }
@@ -135,7 +134,7 @@ enum Mockups {
     private static func libraries(_ name: String, state: [String: Value], holder: Holder) -> LoomLibraries {
         return LoomMockupLibrary.make(state: state, toast: { [weak holder] text in
             guard let window = holder?.screen?.view.window as? Window else { return }
-            showModalText(for: window, text: text)
+            LoomAppUI.toast(text, for: window)
         }, log: { text in
             NSLog("Mockup %@: %@", name, text)
         }, close: { [weak holder] in
@@ -163,25 +162,14 @@ enum Mockups {
     }
 
     private static func showMenu() {
-        guard let window = appDelegate?.currentContext?.window, let view = window.contentView, let event = NSApp.currentEvent else { return }
-        let menu = ContextMenu()
-        let mockups = folder?.list() ?? []
-        for mockup in mockups {
-            let item = ContextMenuItem(mockup.name, itemImage: MenuAnimation.menu_edit.value)
-            let submenu = ContextMenu()
-            var items: [ContextMenuItem] = [ContextMenuItem("Open", handler: { openReporting(mockup.name, nil) }, itemImage: MenuAnimation.menu_open_with.value)]
-            for presentation in LoomMockupPresentation.allCases {
-                let modal = presentation == .modal
-                items.append(ContextMenuItem(modal ? "As Modal" : "As Page", handler: { openReporting(mockup.name, presentation.rawValue) }, itemImage: (modal ? MenuAnimation.menu_view_replies : MenuAnimation.menu_forward).value))
-            }
-            submenu.items = items
-            item.submenu = submenu
-            menu.addItem(item)
+        guard let window = appDelegate?.currentContext?.window, let view = window.contentView, let event = Platform.current.input.nativeEvent else { return }
+        let names = folder?.list().map { Value.string($0.name) } ?? []
+        let data: Value = .record(["names": .list(names), "path": folder.map { .string($0.directory.path) } ?? .null])
+        let items = LoomMenuHost.items("ui.mockups.menu", bundle: LoomMenuHost.bundle, data: data) { id in
+            guard let args = id.asList, args.count == 2 else { return }
+            openReporting(args[0].text, args[1].asString)
         }
-        if mockups.isEmpty {
-            menu.addItem(ContextMenuItem("No mockups in \(folder?.directory.path ?? "the checkout")"))
-        }
-        AppMenu.show(menu: menu, event: event, for: view)
+        LoomMenuHost.present(items, event: event, for: view)
     }
 
     private static func openReporting(_ name: String, _ presentation: String?) {
@@ -190,7 +178,7 @@ enum Mockups {
         } catch {
             NSLog("Mockup %@ failed: %@", name, String(describing: error))
             if let window = appDelegate?.currentContext?.window {
-                showModalText(for: window, text: (error as? DevInspectorError)?.message ?? "\(error)")
+                LoomAppUI.toast((error as? DevInspectorError)?.message ?? "\(error)", for: window)
             }
         }
     }

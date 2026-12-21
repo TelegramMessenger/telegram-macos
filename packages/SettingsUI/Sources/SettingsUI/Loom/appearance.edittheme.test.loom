@@ -1,0 +1,38 @@
+test "theme editing submits one save operation and closes on success" {
+    set(data: ["ready": true, "title": "Studio", "slug": "studio"])
+    handle("change", args: ["data"])
+    handle("primary")
+    handle("primary")
+    expect(operation == "save")
+    expect(button.loading)
+    expectCall("account.updateTheme", args: ["Studio", "studio"])
+    expectCall("account.updateTheme", count: 1)
+    expectCall("ui.done", count: 0)
+    advance(199)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a taken link gives the button back and shakes the link field" {
+    scenario("slugTaken")
+    set(data: ["ready": true, "title": "Studio", "slug": "studio"])
+    handle("change", args: ["data"])
+    handle("primary")
+    expectCall("account.updateTheme", count: 1)
+    expect(operation == "")
+    expect(state("button").loading == false)
+    expect(saveError == "occupied")
+    expectCall("ui.shake", args: ["input_slug"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a failed save gives the button back with the error" {
+    scenario("saveFails")
+    set(data: ["ready": true, "title": "Studio", "slug": "studio"])
+    handle("change", args: ["data"])
+    handle("primary")
+    expect(state("button").loading == false)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}

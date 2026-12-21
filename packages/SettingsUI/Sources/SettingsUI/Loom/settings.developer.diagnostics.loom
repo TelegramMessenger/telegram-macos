@@ -1,0 +1,32 @@
+func megabytes(bytes, digits) {
+    let unit = digits == 1 ? 10 : 100
+    let scaled = bytes * unit / 1048576
+    let lower = floor(scaled)
+    let fraction = scaled - lower
+    let rounded = fraction > 0.5 || (fraction == 0.5 && lower % 2 == 1) ? lower + 1 : lower
+    return str(floor(rounded / unit)) + "." + padStart(str(rounded % unit), digits, "0")
+}
+
+export func memoryReport(snapshot) {
+    let footprint = snapshot.footprint != nil ? ["footprint " + megabytes(snapshot.footprint, 1) + " MB"] : []
+    let used = megabytes(snapshot.mallocUsed, 1)
+    let allocated = megabytes(snapshot.mallocAllocated, 1)
+    let layers = megabytes(snapshot.layerBytes, 1)
+    let totals = ["malloc in use \(used) MB, allocated \(allocated) MB", "layer contents \(layers) MB in \(snapshot.layerCount) layers"]
+    let groups = slice(sortBy(snapshot.groups, group => -group.bytes), 0, 40)
+    let entries = map(groups, group => padStart(megabytes(group.bytes, 2), 7, " ") + " MB x" + padEnd(str(group.count), 4, " ") + " \(group.owner) <\(group.contents)>")
+    let conversions = snapshot.conversionBytes != nil ? ["estimated display color conversion copies " + megabytes(snapshot.conversionBytes, 1) + " MB"] : []
+    let frames = (snapshot.invalidFrames ?? 0) > 0 ? ["invalid layer frames: \(snapshot.invalidFrames)"] : []
+    let report = join(footprint + totals + conversions + frames + entries, "\n")
+    let lines = filter(split(report, "\n"), line => line != "")
+    return ["full": report, "summary": join(slice(lines, 0, 18), "\n")]
+}
+
+func windowName(issue) = issue.title != "" ? issue.title : issue.windowClass
+
+export func accessibilityReport(snapshot) {
+    let lines = map(snapshot.issues, issue => "[\(windowName(issue))] \(issue.issue)")
+    let clean = "No accessibility issues in \(snapshot.windowCount) window(s)."
+    let summary = "\(count(lines)) issue(s), copied to the clipboard.\n\n" + join(slice(lines, 0, 12), "\n")
+    return isEmpty(lines) ? ["full": clean, "summary": clean] : ["full": join(lines, "\n"), "summary": summary]
+}

@@ -31,3 +31,54 @@ test "lists chosen interests, opens the editor and switches the view" {
     expectCall("newsSettings.setView", args: [0])
     expect(state("mode") == 0)
 }
+
+test "picked overrides selected interests and preserves duplicate titles by id" {
+    set(interests: ["loaded": true, "failed": false, "categories": [
+        ["id": 1, "title": "News", "emoji": "", "selected": true],
+        ["id": 2, "title": "News", "emoji": "", "selected": true],
+        ["id": 3, "title": "Sports", "emoji": "⚽", "selected": false]
+    ]])
+    expect(element("interestsChosen").exists)
+    expect(element("interestsChosen").text == "News News")
+    set(picked: [3])
+    expect(element("interestsChosen").text == "⚽ Sports")
+}
+
+test "replays Swift settings and keeps folder order and translation exceptions" {
+    set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "forYouDoNotTranslateLanguages": []])
+    expect(!element("translateTo").exists)
+    set(settings: ["excludeArchive": true, "filterIds": [7, 2], "openAdded": true, "forYouTranslateToLanguage": "de", "forYouDoNotTranslateLanguages": ["ru", "ja"]])
+    expect(element("translateTo").exists)
+    handle("toggle", args: ["archive"])
+    expectCall("newsSettings.setArchive", args: [true])
+    handle("select", args: ["folders"])
+    expectCall("ui.push", args: ["news.settings.folders", ["folders": [], "selected": [7, 2]], "folders"])
+    handle("select", args: ["translateTo"])
+    expectCall("ui.push", args: ["news.settings.language", ["selected": ["de"], "multiple": false, "excluded": []], "translateTo"])
+    handle("select", args: ["doNotTranslate"])
+    expectCall("ui.push", args: ["news.settings.language", ["selected": ["ru", "ja"], "multiple": true, "excluded": ["de"]], "doNotTranslate"])
+    handle("toggle", args: ["translate"])
+    expectCall("newsSettings.setTranslation", args: [nil, ["ru", "ja"]])
+    set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "forYouTranslateToLanguage": "", "forYouDoNotTranslateLanguages": ["fr"]])
+    expect(!element("translateTo").exists)
+}
+
+test "derives chosen interests from raw selectedIds" {
+    set(interests: ["loaded": true, "failed": false, "selectedIds": [2], "categories": [
+        ["id": 1, "title": "Tech", "emoji": "💻"],
+        ["id": 2, "title": "Art", "emoji": "🎨"]
+    ]])
+    expect(element("interestsChosen").exists)
+    expect(element("interestsChosen").text == "🎨 Art")
+}
+
+test "reads the encoded interests, where a topic without an emoji has no emoji field" {
+    set(interests: ["selectedIds": [1, 2], "categories": [
+        ["id": 1, "title": "Tech"],
+        ["id": 2, "title": "Art", "emoji": "🎨", "emojiFileId": 5]
+    ]])
+    expect(element("interestsChosen").text == "Tech 🎨 Art")
+    expect(!element("interestsFailed").exists)
+    set(interests: ["failed": true, "categories": []])
+    expect(element("interestsFailed").exists)
+}

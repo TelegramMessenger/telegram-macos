@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftSignalKit
 @testable import MediaRecorder
-import AudioRecording
+import OnDeviceSpeech
 import XCTest
 
 final class AudioRecorderPausedBufferTests: XCTestCase {

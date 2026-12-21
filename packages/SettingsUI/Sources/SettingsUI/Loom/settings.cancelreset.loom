@@ -1,6 +1,7 @@
 title "CancelResetAccount.Title"
 meta presentation = "modal"
 meta button = "Modal.Send"
+meta buttonState = "button"
 meta closeButton = true
 meta returnKey = "primary"
 meta width = 340
@@ -8,18 +9,22 @@ meta height = 300
 meta analytics = "settings.account.reset_cancellation"
 
 import ui
-import accountReset
+import app
+import account
 import time
 
 state phone = ""
-state info = ["length": nil, "type": "other", "next": nil, "timeout": nil, "receivedAt": 0] from accountReset.code()
+state hash = ""
+state info = ["hash": "", "length": nil, "type": "other", "next": nil, "timeout": nil, "receivedAt": 0]
 state elapsed = 0 from time.tick(1000, max(0, timeout()), countdownStart(), timeout() > 0)
 state requested = 0
 state codeLength = 0
 state lastLength = 0
 state error = ""
 state checking = false
+state button = ["loading": false]
 
+func shownPhone() = app.formatPhone(startsWith(phone, "+") ? phone : "+" + phone)
 func timeout() = info.next == nil || info.timeout == nil ? -1 : max(0, info.timeout)
 func countdownStart() = timeout() < 0 ? 0.0 : info.receivedAt
 func left() = timeout() < 0 ? -1 : max(0, timeout() - elapsed)
@@ -30,8 +35,12 @@ func option() = info.next == nil ? ""
     : left() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode")
     : left() > 0 ? (info.next == 1 ? clock("Login.willCall") : info.next == 0 ? clock("Login.willSendSms") : fallback())
     : info.next == 1 ? l10n("Login.PhoneDialed") : fallback()
-func footer() = option() == "" ? l10n("CancelResetAccount.TextSMS", phone) : l10n("CancelResetAccount.TextSMS", phone) + "\n\n" + option()
+func footer() = option() == "" ? l10n("CancelResetAccount.TextSMS", shownPhone()) : l10n("CancelResetAccount.TextSMS", shownPhone()) + "\n\n" + option()
 func message(e) = e == "invalidCode" ? l10n("TwoStepAuth.RecoveryCodeInvalid") : e == "expired" ? l10n("TwoStepAuth.RecoveryCodeExpired") : e == "limitExceeded" ? l10n("TwoStepAuth.FloodError") : l10n("TwoStepAuth.GenericError")
+
+on appear() {
+    emit("change", "info")
+}
 
 on change(name) {
     let seconds = timeout()
@@ -39,7 +48,11 @@ on change(name) {
     if seconds >= 0 && requested != start {
         if (name == "info" && seconds == 0) || (name == "elapsed" && seconds > 0 && elapsed >= seconds) {
             requested = start
-            accountReset.requestNext()
+            try {
+                info = await account.nextResetCode(phone, info.hash)
+                emit("change", "info")
+            } catch err {
+            }
         }
     }
 }
@@ -64,29 +77,31 @@ on fieldKey(name, id, send) {
 on primary() {
     if !checking {
         checking = true
-        accountReset.cancel("checked")
-    }
-}
-
-on checked(e) {
-    checking = false
-    if e == "" {
-        ui.done()
-        ui.info(l10n("CancelResetAccount.Success", phone))
-    } else {
-        error = message(e)
-        ui.shake("code")
+        button = ["loading": true]
+        try {
+            await account.cancelReset(hash, "accountReset.code")
+            checking = false
+            ui.done()
+            ui.info(l10n("CancelResetAccount.Success", shownPhone()))
+        } catch err {
+            if err != "cancelled" {
+                checking = false
+                button = ["loading": false]
+                error = message(err)
+                ui.shake("code")
+            }
+        }
     }
 }
 
 component CodeInputRow(secret, id, length, placeholder, limit, counter) {
     ZStack(alignment: .bottomTrailing) {
         HStack(spacing: 0) {
-            TextField(placeholder).secretField(secret).allow("[0-9]").limit(counter ? 0 : limit).id(id).fillWidth().onChange { emit("input", id, newValue.length) }.onTap { emit("submit", id) }
+            PlainInput(placeholder: placeholder).secretField(secret).allow("[0-9]").limit(counter ? 0 : limit).id(id).fillWidth().onChange { emit("input", id, newValue.length) }.onTap { emit("submit", id) }
         }.padding(trailing: counter ? 20 : 0).fillWidth()
         if counter {
             if length >= floor(limit / 3) * 2 && length != limit {
-                Text(str(limit - length)).font(size: 11).color(length > limit ? "red" : "secondary").padding(trailing: 2)
+                Label(text: str(limit - length), role: .small, tone: length > limit ? "destructive" : "secondary").padding(trailing: 2)
             }
         }
     }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()

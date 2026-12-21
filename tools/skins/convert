@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+import argparse
+import collections
+import copy
+import difflib
+import json
+from pathlib import Path
+import re
+import runpy
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+lint = runpy.run_path(str(ROOT / "tools/lint-skin-coverage"))
+LABELS = {
+    ("body", ""): {"text": "primary", "secondary": "secondary", "accent": "accent", "red": "destructive"},
+    ("caption", ""): {"secondary": "caption", "listGray": "footnote"},
+    ("row", ""): {"text": "row", "secondary": "rowValue"},
+    ("row", "medium"): {"text": "title"},
+    ("headline", ""): {"text": "headline"},
+    ("callout", ""): {"text": "callout"},
+    ("callout", "medium"): {"text": "calloutStrong"},
+    ("footnote", ""): {"text": "small"},
+    ("footnote", "medium"): {"text": "smallStrong"},
+    ("title", ""): {"text": "heading"},
+    ("largeTitle", ""): {"text": "largeTitle"},
+}
+TONES = {"text": "primary", "secondary": "secondary", "listGray": "muted", "accent": "accent",
+         "red": "destructive", "accentText": "onAccent", "white": "onColor"}
+FONT_SIZE = re.compile(r'size:\s*(\d+(?:\.\d+)?)(?:\s*,\s*weight:\s*(?:\.(\w+)|"(\w+)"))?')
+
+
+def telegram_fonts():
+    themes = json.loads((ROOT / "tools/loom/theme/themes.json").read_text())
+    tables = [theme["fonts"] for theme in themes.values() if isinstance(theme, dict) and "fonts" in theme]
+    result = {}
+    for (token, weight), roles in LABELS.items():
+        font = tables[0][token]
+        if all(table.get(token) == font for table in tables):
+            result[(font[0], weight or font[1])] = roles
+    result[(20, "bold")] = {"text": "display"}
+    return result
+
+
+SEPARATORS = {"separator": "standard", "separator@0.5": "subtle", "secondary": "strong"}
+TARGETS = {"Text": "Label", "Divider": "Separator", "Image": "Avatar"}
+AVATAR_SOURCE = re.compile(r'(?:[a-zA-Z_]\w*\.)*(?:avatar|avatarKey|[a-zA-Z_]\w*Avatar|avatars\[\d+\])'
+                           r'|"peer:"\s*\+\s*[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*')
+AVATAR_FRAME = re.compile(r'width:\s*([1-9]\d{0,4}|size|side)\s*,\s*height:\s*\1')
+AVATAR_STYLE = ("frame", "cornerRadius", "clip")
+LAYOUT = {"padding", "margin", "frame", "fillWidth", "fillHeight", "alignSelf", "offset",
+          "layoutPriority", "lineLimit", "textAlign", "truncationMode", "opacity", "id"}
+
+
+def literal(value):
+    match = re.fullmatch(r'\.([A-Za-z]+)|"([A-Za-z0-9@.]+)"', value)
+    return (match[1] or match[2]) if match else None
+
+
+def replacement(name, argument, style, fonts=None):
+    if name == "Image":
+        if tuple(style) != AVATAR_STYLE or style["clip"] or not AVATAR_SOURCE.fullmatch(argument):
+            return
+        frame = AVATAR_FRAME.fullmatch(style["frame"])
+        if not frame:
+            return
+        size = frame[1]
+        radius = f"{int(size) / 2:g}" if size.isdigit() else f"{size}/2"
+        if re.sub(r"\s+", "", style["cornerRadius"]) == radius:
+            return f"Avatar(image: {argument}, size: {size}, shape: .circle)"
+        return
+    if name == "Divider":
+        if argument or style.keys() - {"color"}:
+            return
+        role = SEPARATORS.get(style.get("color", "separator"))
+        if role:
+            return "Separator()" if role == "standard" else f"Separator(role: .{role})"
+    elif argument:
+        font = style.get("font")
+        if isinstance(font, tuple):
+            if style.keys() != {"font", "color"}:
+                return
+            roles = fonts.get(font)
+        else:
+            roles = LABELS.get((font, style.get("fontWeight", "")))
+        ink = style.get("color")
+        if roles and ink in TONES:
+            role = roles.get(ink) or next(iter(roles.values()))
+            tone = "" if ink in roles else f", tone: .{TONES[ink]}"
+            return f"Label(text: {argument}, role: .{role}{tone})"
+
+
+def candidate(parser, text, name, fonts=None):
+    start = parser.tok[2]
+    parser.next()
+    if not parser.sym("("):
+        return
+    parser.next()
+    arg = parser.tok[2]
+    if not parser.sym(")"):
+        if parser.sym(":", 1) or parser.sym("{"):
+            return
+        parser.expr()
+        if not parser.sym(")"):
+            return
+    argument = text[arg:parser.tok[2]].strip()
+    if "NewSessionReview." in argument:
+        return
+    end = parser.tok[2] + 1
+    parser.next()
+    style = {}
+    layout = False
+    while parser.sym("."):
+        parser.next()
+        key = parser.ident()
+        if not parser.sym("("):
+            return
+        begin = parser.tok[2] + 1
+        parser.skip_group()
+        close = parser.tokens[parser.p - 1][2]
+        if name == "Image" and len(style) < len(AVATAR_STYLE):
+            if key != AVATAR_STYLE[len(style)]:
+                return
+            style[key] = text[begin:close].strip()
+            end = close + 1
+        elif name == "Image":
+            if key not in {"padding", "margin", "offset", "alignSelf", "id", "accessibility", "opacity"}:
+                return
+        elif key in LAYOUT:
+            layout = True
+        elif not layout and key in {"font", "fontWeight", "color"} and key not in style:
+            raw = text[begin:close].strip()
+            size = FONT_SIZE.fullmatch(raw) if fonts and key == "font" else None
+            style[key] = (float(size[1]), size[2] or size[3] or "regular") if size else literal(raw)
+            end = close + 1
+        else:
+            return
+    if parser.sym("{") or "//" in text[start:end] or "/*" in text[start:end]:
+        return
+    new = replacement(name, argument, style, fonts)
+    if new:
+        return start, end, new
+
+
+def convert(document, imported=(), fonts=None):
+    if document.error:
+        return document.text, []
+    parser = copy.copy(document.parsed)
+    blocked = set(imported) | set(parser.components) | set(parser.aliases)
+    offsets = {token[2]: i for i, token in enumerate(parser.tokens)}
+    edits = []
+    for name, offset, _ in parser.calls:
+        target = TARGETS.get(name)
+        if not target or target in blocked or name in blocked:
+            continue
+        parser.p = offsets[offset]
+        edit = candidate(parser, document.text, name, fonts)
+        if edit:
+            edits.append(edit)
+    result = document.text
+    for start, end, value in reversed(edits):
+        result = result[:start] + value + result[end:]
+    if edits:
+        lint["parse_text"](result)
+    return result, edits
+
+
+def main():
+    cli = argparse.ArgumentParser(description="Preview exact Loom skin contract substitutions in core screens.")
+    cli.add_argument("paths", nargs="*", type=Path, help="core .loom files (default: all)")
+    cli.add_argument("--diff", action="store_true", help="print a unified diff")
+    cli.add_argument("--telegram-fonts", action="store_true", help="also match fixed font sizes and weights in the Telegram theme tables")
+    cli.add_argument("--write", action="store_true", help="apply to explicitly named files only")
+    args = cli.parse_args()
+    if args.write and not args.paths:
+        cli.error("--write needs explicit .loom files")
+    documents = lint["load_documents"](ROOT, lint["git_paths"](ROOT))
+    modules = dict(documents)
+    modules.update(lint["load_documents"](ROOT, lint["host_module_paths"](ROOT)))
+    paths = set()
+    for path in args.paths:
+        if path.is_symlink() or ROOT not in path.resolve().parents:
+            cli.error(f"not a core screen: {path}")
+        paths.add(str(path.resolve().relative_to(ROOT)))
+    if paths - documents.keys():
+        cli.error("unknown core screens: " + ", ".join(sorted(paths - documents.keys())))
+    fonts = telegram_fonts() if args.telegram_fonts else None
+    changes = {}
+    counts = collections.Counter()
+    for path in sorted(paths or documents):
+        doc = documents[path]
+        if doc.error:
+            print(f"{path}: skipped due to parse error", file=sys.stderr)
+            continue
+        result, edits = convert(doc, lint["module_components"](modules, path), fonts)
+        if edits:
+            changes[path] = result
+            counts.update(value.split("(")[0] for _, _, value in edits)
+            if args.diff:
+                sys.stdout.writelines(difflib.unified_diff(doc.text.splitlines(True), result.splitlines(True),
+                                                          "a/" + path, "b/" + path))
+            else:
+                print(f"{path} ({len(edits)})")
+    if args.write:
+        for path in changes:
+            if (ROOT / path).read_bytes() != documents[path].text.encode():
+                cli.error(f"source changed or non-UTF8/LF file: {path}")
+        for path, result in changes.items():
+            (ROOT / path).write_bytes(result.encode())
+    print(f"{'Applied' if args.write else 'Preview'}: {sum(counts.values())} in {len(changes)} files, "
+          + ", ".join(f"{counts[target]} {target}" for target in TARGETS.values()), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

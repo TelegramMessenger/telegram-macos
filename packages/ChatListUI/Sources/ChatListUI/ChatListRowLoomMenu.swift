@@ -1,44 +1,44 @@
-import Cocoa
-import TGUIKit
-import TelegramTheme
+import CoreGraphics
 import LocalAnimations
+import LoomAppKit
 import InlineStickerLayer
 import LoomCore
 import LoomUI
 import InputDataUI
-import ShortPeerRow
 import TelegramContext
-import PremiumStatusViews
+import Postbox
+import TelegramCore
+import TelegramUtils
+import SwiftSignalKit
 
-public final class ChatListRowLoomMenu {
-    private let bridge = LoomContextMenuRecords(icon: ChatListRowLoomMenu.icon, spans: ChatListRowLoomMenu.rowSpans, custom: { item in
-        if item is ChatListFolderMenuItem { return ChatListRowLoomMenu.folderRecord(item) }
-        guard let birthday = item as? ChatListBirthdayMenuItem else { return nil }
-        var fields: [String: Value] = ["title": .string(birthday.title), "image": .string(LoomPeerAvatars.name(birthday.peer.id))]
-        if let size = birthday.nameMarkSize {
-            fields["nameMark"] = .record([
-                "source": .string(LoomEmojiStatusLayer.prefix + String(birthday.peer.id.toInt64())),
-                "width": .double(size.width),
-                "height": .double(size.height),
-                "label": .string(PremiumStatusControl.accessibilityLabel(birthday.peer, left: false) ?? ""),
-            ])
-        }
-        return fields
-    })
+final class ChatListRowLoomMenu {
+    let bridge = LoomContextMenuRecords()
     private var presentationRevision = 0
 
-    public init() {}
+    func records(_ items: [ContextMenuItem]) -> Value? { bridge.records(items) }
 
-    public func records(_ items: [ContextMenuItem]) -> Value? {
-        bridge.records(items)
-    }
-
-    public var rejection: String? {
-        bridge.rejection
-    }
+    private var dataMenu: ChatListRowMenu?
 
     func present(_ items: [ContextMenuItem], in view: LoomView, options: LoomMenuOptions, show: (Value) -> Void) {
-        guard !items.isEmpty, view.window != nil, !contextMenuOnScreen(), let records = records(items) else { return }
+        guard !items.isEmpty, view.window != nil, !LoomMenuPresenter.isShown, let records = records(items) else { return }
+        dataMenu = nil
+        present(in: view, options: options, clear: { [weak self] in _ = self?.bridge.records([]) }) { show(records) }
+    }
+
+    func present(_ menu: ChatListRowMenu, in view: LoomView, options: LoomMenuOptions, show: (Value) -> Void) {
+        guard view.window != nil, !LoomMenuPresenter.isShown else { return }
+        _ = bridge.records([])
+        dataMenu = menu
+        var options = options
+        let onShow = options.onShow
+        options.onShow = {
+            menu.opened()
+            onShow?()
+        }
+        present(in: view, options: options, clear: { [weak self] in self?.dataMenu = nil }) { show(menu.record) }
+    }
+
+    private func present(in view: LoomView, options: LoomMenuOptions, clear: @escaping () -> Void, show: () -> Void) {
         presentationRevision &+= 1
         let revision = presentationRevision
         var options = options
@@ -47,74 +47,25 @@ public final class ChatListRowLoomMenu {
             onClose?()
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.presentationRevision == revision else { return }
-                _ = self.bridge.records([])
+                clear()
             }
         }
-        view.withMenu(options) { show(records) }
-        if !LoomMenuPresenter.isShown { _ = bridge.records([]) }
+        view.withMenu(options) { show() }
+        if !LoomMenuPresenter.isShown { clear() }
     }
 
-    public func pick(_ id: Value) {
-        bridge.pick(id)
-    }
-
-    public func hover(_ id: Value) {
-        _ = bridge.hover(id)
-    }
-
-    public static func icon(_ item: ContextMenuItem) -> String? {
-        (item.itemImage?(theme.colors.text, item) as? AppMenuAnimatedImage)?.localSticker.rawValue
-    }
-
-    public static func spans(_ attributed: NSAttributedString) -> Value {
-        LoomContextMenuRecords.spans(attributed, emoji: InlineStickerItem.loomEmojiId)
-    }
-
-    private static func rowSpans(_ attributed: NSAttributedString) -> Value {
-        LoomContextMenuRecords.spans(attributed, emoji: menuEmojiId)
-    }
-
-    private static func menuEmojiId(_ value: Any) -> String? {
-        guard let id = InlineStickerItem.loomEmojiId(value) else { return nil }
-        if case .framesCount(1)? = (value as? InlineStickerItem)?.playPolicy { return id + ":still" }
-        return id
-    }
-
-    static func folderRecord(_ item: ContextMenuItem) -> [String: Value]? {
-        var record: [String: Value] = [
-            "title": .string(item.richTitle?.string ?? item.title),
-            "destructive": .bool(item.itemMode == .destruct),
-            "checked": .bool(item.state == .on),
-        ]
-        if item.itemImage != nil {
-            guard let name = icon(item) else { return nil }
-            record["icon"] = .string(name)
+    func pick(_ id: Value) {
+        if let menu = dataMenu {
+            dataMenu = nil
+            menu.perform(id)
+        } else {
+            bridge.pick(id)
         }
-        if let attributed = item.richTitle {
-            record["spans"] = rowSpans(attributed)
-        }
-        if !item.isEnabled {
-            record["enabled"] = .bool(false)
-        }
-        return record
     }
 
-    static func folderCaption(_ attributed: NSAttributedString, context: any AccountContextProtocol) -> NSView {
-        var attachments: [(range: NSRange, id: String)] = []
-        let range = NSRange(location: 0, length: attributed.length)
-        attributed.enumerateAttribute(TextInputAttributes.embedded, in: range) { value, range, _ in
-            if let value, let id = menuEmojiId(value) {
-                attachments.append((range, id))
-            }
-        }
-        let view = ChatListPassiveTextView(frame: .zero)
-        if !attachments.isEmpty {
-            let color = attributed.attribute(.foregroundColor, at: attributed.length - 1, effectiveRange: nil) as? NSColor
-            view.images = emojiImages(context: context, tint: color?.cgColor)
-        }
-        let layout = ChatListPassiveTextLayout(attributed, width: .greatestFiniteMagnitude, attachments: attachments)
-        view.update(layout.host)
-        return view
+    func hover(_ id: Value) {
+        if let menu = dataMenu { menu.hover(id) }
+        else { _ = bridge.hover(id) }
     }
 
     static func emojiImages(context: any AccountContextProtocol, tint: CGColor? = nil) -> LoomImageSource {
@@ -128,23 +79,131 @@ public final class ChatListRowLoomMenu {
         return images
     }
 
-    static func configureMedia(in options: inout LoomMenuOptions, for items: [ContextMenuItem], context: any AccountContextProtocol) {
+    static func configureMedia(in options: inout LoomMenuOptions, for peers: [Peer], context: any AccountContextProtocol) {
         let images = emojiImages(context: context)
         options.images = images
-        let peers = items.compactMap { ($0 as? ChatListBirthdayMenuItem)?.peer }
         guard !peers.isEmpty else { return }
-        let avatars = LoomPeerAvatars(account: context.account, fallback: images)
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: images)
         avatars.replacePeers(peers)
         options.images = avatars
         options.layers = { [weak context, weak avatars] element in
             guard let context else { return nil }
-            return LoomEmojiStatusLayer.make(element, avatars: avatars, context: context)
+            return LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context)
         }
     }
 }
 
-final class ChatListFolderMenuItem: ContextMenuItem {
-    override var rowFields: [String: Any] {
-        ["spansTop": 0]
+struct ChatListRowMenu {
+    let record: Value
+    let opened: () -> Void
+    let perform: (Value) -> Void
+    let hover: (Value) -> Void
+
+    init(record: Value, opened: @escaping () -> Void = {}, perform: @escaping (Value) -> Void, hover: @escaping (Value) -> Void = { _ in }) {
+        self.record = record
+        self.opened = opened
+        self.perform = perform
+        self.hover = hover
+    }
+
+    static func birthdays(_ peers: [Peer], accountId: PeerId, open: @escaping (PeerId) -> Void) -> ChatListRowMenu {
+        let records: [Value] = peers.enumerated().map { index, peer in
+            var fields: LoomRecord = ["id": .int(index), "title": .string(peer.displayTitle), "image": .string(LoomPeerAvatars.name(peer.id))]
+            if peer.id != accountId, let size = PremiumStatusControl.controlSize(peer, false, left: false) {
+                fields["nameMark"] = .record([
+                    "source": .string(LoomEmojiStatusLayer.prefix + String(peer.id.toInt64())),
+                    "width": .double(size.width), "height": .double(size.height),
+                    "label": .string(PremiumStatusControl.accessibilityLabel(peer, left: false) ?? "")
+                ])
+            }
+            return .record(fields)
+        }
+        return ChatListRowMenu(record: .list(records), perform: { id in
+            guard let index = id.asInt, peers.indices.contains(index) else { return }
+            open(peers[index].id)
+        })
+    }
+
+    static func action(_ id: Value) -> String { id.asList?.first?.text ?? "" }
+
+    static func argument(_ id: Value) -> Value? { id.asList?.dropFirst().first }
+
+    static func soundId(_ sound: PeerMessageSound) -> String {
+        switch sound {
+        case .default: return "default"
+        case .none: return "none"
+        case let .bundledModern(id): return "modern:\(id)"
+        case let .bundledClassic(id): return "classic:\(id)"
+        case let .cloud(fileId): return "cloud:\(fileId)"
+        }
+    }
+
+    static func sound(id: String) -> PeerMessageSound? {
+        switch id {
+        case "default": return .default
+        case "none": return PeerMessageSound.none
+        default:
+            let parts = id.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2 else { return nil }
+            switch parts[0] {
+            case "modern": return Int32(parts[1]).map { .bundledModern(id: $0) }
+            case "classic": return Int32(parts[1]).map { .bundledClassic(id: $0) }
+            case "cloud": return Int64(parts[1]).map { .cloud(fileId: $0) }
+            default: return nil
+            }
+        }
+    }
+
+    static func folderRecords(_ filters: [ChatListFilter], peer: Peer, state: SearchPeerFolderState, styled: Bool = true, showTags: Bool, files: [Int64: TelegramMediaFile]) -> [Value] {
+        filters.compactMap { item -> Value? in
+            guard case let .filter(_, _, emoticon, data) = item else { return nil }
+            var record: [String: Value] = [
+                "id": .int(Int(item.folderSharingId)), "title": .string(item.title),
+                "included": .bool(searchPeerFolderContains(item, peer: peer, state: state)),
+                "categories": .bool(!data.categories.isEmpty), "includeCount": .int(data.includePeers.peers.count),
+            ]
+            let icon = FolderIcon(item).emoticon
+            record["folderIcon"] = .string(icon.iconName)
+            if showTags, let color = data.color { record["tagColor"] = .int(Int(color.rawValue)) }
+            if styled { record["icon"] = .string(icon.drawable.rawValue) }
+            if !item.entities.isEmpty {
+                record[styled ? "entities" : "searchEntities"] = LoomInputRichText.displayRecords(item.entities)
+                record["animated"] = .bool(item.enableAnimations)
+                record["emoticon"] = .string(emoticon ?? "")
+                if let id = item.titlePrefixFileId, let file = files[id], file.isCustomTemplateEmoji && file.isAnimatedSticker {
+                    record["templateId"] = .string(String(id))
+                }
+            }
+            return .record(LoomRecord(record))
+        }
+    }
+}
+
+final class ChatListRowMenuPlugins {
+    private let bridge = LoomContextMenuRecords()
+    let records: Value
+
+    init(_ items: [ContextMenuItem]) {
+        guard !items.isEmpty, let records = bridge.records(items) else {
+            self.records = .list([])
+            return
+        }
+        self.records = ChatListRowMenuPlugins.tagged(records)
+    }
+
+    func pick(_ id: Value) {
+        guard let index = ChatListRowMenu.argument(id) else { return }
+        bridge.pick(index)
+    }
+
+    private static func tagged(_ value: Value) -> Value {
+        guard let list = value.asList else { return value }
+        return .list(list.map { item in
+            guard case let .record(fields) = item else { return item }
+            var record = fields
+            if let id = record["id"], id != .null { record["id"] = .list([.string("plugin"), id]) }
+            if let items = record["items"] { record["items"] = tagged(items) }
+            return .record(record)
+        })
     }
 }

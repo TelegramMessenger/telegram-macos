@@ -1,0 +1,43 @@
+test "Expanded activity places visible buttons, optional labels and variable height steps" {
+    handle("sections", args: [["width": 320, "visible": [true, false, true], "oneLine": true], 25, 12, 15, 40, 13,
+        [["group": false], ["expanded": true, "input": 2]], true, 36])
+    expect(plan.header.w == 260 && plan.buttons == [box(298, 2, 22, 22), box(268, 2, 22, 22)])
+    expect(plan.controls[0].tip == "Retry" && plan.controls[1].tip == "Hide Steps")
+    expect(plan.controls[1].symbol == "chevron.up")
+    expect(plan.height == 253 && plan.headerHeight == 27)
+    expect(plan.title == 32 && plan.summary == 57 && plan.more == 107)
+    expect(plan.steps == [box(28, 125, 292, 22), box(28, 147, 292, 68)])
+    handle("sections", args: [["width": 40, "visible": [false, false, false], "oneLine": true], 14, 14, nil, nil, nil, [], false, 0])
+    expect(plan.height == 24)
+    expect(plan.title == nil && plan.summary == nil && plan.more == nil && plan.buttons == [] && plan.header.w == 40)
+}
+
+test "Step positions use measured label sizes and preserve a minimum progress mark" {
+    handle("step", args: [250, 14, [18, 17], [50, 16], [9, 9], [38, 12], [8, 8], 0, 8, 22])
+    expect(plan.group.y == 5 && plan.title.y == 23 && plan.chevron.x == 78 && plan.icon.y == 23)
+    expect(plan.mark.x == 239 && plan.time.x == 195 && plan.bar.w == 2 && plan.track.w == 176)
+    expect(plan.input == box(22, 44, 224, 48) && plan.output == box(22, 92, 224, 62))
+    handle("step", args: [100, nil, [0, 0], [50, 16], [0, 0], [22, 12], nil, nil, nil, 18])
+    expect(plan.chevron == nil && plan.input == nil && plan.bar == nil && plan.output.y == 24)
+    handle("block", args: [224, 62, 15])
+    expect(plan.label.y == 1 && plan.box == box(0, 18, 224, 38) && plan.text.y == 26)
+}
+
+test "Activity widths reserve the selection column, action buttons and inline duration" {
+    handle("constraints", args: [["row": 650, "left": 10, "inset": 10, "bubble": true,
+        "stop": true, "details": true, "toggle": true, "oneLine": true, "stats": 60]])
+    expect(plan.width == 460 && plan.headline == 276 && plan.subtitle == 296 && plan.stepIO == 324)
+    expect(plan.buttons == 90 && plan.group == 426 && plan.io == 388)
+    handle("sections", args: [plan, 17, 14, nil, nil, nil, [], false, 0])
+    expect([plan.controls[0].tip, plan.controls[1].tip, plan.controls[2].tip] == ["Stop", "Details", "Show Steps"])
+    handle("constraints", args: [["row": 300, "left": 50, "inset": 10, "selecting": true, "oneLine": false]])
+    expect(plan.width == 204 && plan.headline == 174 && plan.subtitle == 174)
+    handle("sections", args: [plan, 17, 14, nil, nil, nil, [], false, 36])
+    expect(plan.height == 69 && plan.headerHeight == 33)
+}
+
+test "Summary controls collapse without reserving hidden actions" {
+    handle("constraints", args: [["row": 340, "left": 10, "inset": 10, "toggle": true, "readable": true]])
+    handle("sections", args: [plan, 17, 14, nil, 38, nil, [], true, 0])
+    expect(count(plan.buttons) == 1 && plan.controls[0].tip == "Hide Summary" && plan.buttons[0].x == 298)
+}

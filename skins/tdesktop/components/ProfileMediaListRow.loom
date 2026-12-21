@@ -1,0 +1,19 @@
+component ProfileMediaListRow(label, mode, height, previews = []) {
+    let names = ["-6": "media_stories", "-5": "gift_premium", "-4": "media_saved", "-2": "stories_archive", "-1": "media_photo",
+                 "0": "media_saved", "1": "media_file", "2": "media_link", "3": "media_audio", "4": "media_voice", "5": "media_gif",
+                 "6": "common_groups", "7": "channel", "8": "bot", "9": "create_poll", "10": "media_photo", "11": "media_video",
+                 "20": "share", "21": "edit", "22": "delete", "23": "block", "24": "block"]
+    let danger = mode == 23 || mode == 26
+    let ink = danger ? "red" : "rowText"
+    let extra = ["25": "td_menu_leave", "26": "td_menu_report", "28": "td_profile_row_common_groups", "29": "td_admin_administrators", "30": "td_profile_join", "31": "td_profile_row_common_groups"]
+    HStack(spacing: 30, alignment: .center) {
+        if mode != 27 { TintedIcon(name: extra[str(mode)] ?? ("td_profile_row_" + (names[str(mode)] ?? "media_file")), ink: ink, size: 35) }
+        HStack(spacing: 3, alignment: .center) {
+            Text(label).font(size: 14, weight: mode == 27 ? "medium" : "regular").color(mode == 27 ? "accent" : ink).lineLimit(1)
+            for preview in previews key preview {
+                Image(preview).frame(width: 19, height: 19).accessibility(role: "none")
+            }
+        }.fillWidth().justify(.start)
+    }.padding(leading: mode == 27 ? 25 : 22, trailing: 9).frame(height: height).fillWidth()
+        .background("card").hoverColor("highlight").ripple("track")
+}

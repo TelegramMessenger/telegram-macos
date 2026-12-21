@@ -1,0 +1,18 @@
+test "facts come from the data layer reads" {
+    expect(element("phone").exists)
+    expect(element("unread").exists)
+    expect(element("online").exists)
+    expect(element("version").exists)
+}
+test "switches write allow-listed settings" {
+    tap("showIds")
+    expectCall("settings.set", args: ["app.show_ids", false])
+    tap("largeEmoji")
+    expectCall("settings.set", args: ["emoji.large", true])
+}
+test "actions copy the id and open the profile" {
+    tap("copyId")
+    expectCall("ui.copy", args: ["777000", "ID copied to clipboard."])
+    tap("openProfile")
+    expectCall("navigate.peer", args: ["777000"])
+}

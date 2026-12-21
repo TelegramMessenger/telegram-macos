@@ -1,0 +1,34 @@
+test "Summary wins over any reference when enabled" {
+    expect(state("entryChoices") == ["checkStandaloneStory", "checkStandaloneStory", "checkStandaloneStory", "summary", "references", "references", "references", "summary"])
+}
+
+test "A missing reply is pending only while its references are loading" {
+    expect(messageChoice(0) == "retain")
+    expect(messageChoice(8) == "loadingMessage")
+    expect(messageChoice(1 + 8) == "message")
+}
+
+test "An expired reply target waits for a pending story and then shows the expiry" {
+    expect(messageChoice(1 + 2 + 8) == "loadingStory")
+    expect(messageChoice(1 + 2) == "expiredStory")
+    expect(messageChoice(1 + 2 + 4 + 8) == "expiredStory")
+}
+
+test "A deleted story retains an earlier model while a missing pending story can replace it" {
+    expect(storyChoice(0) == "retain")
+    expect(storyChoice(4) == "loadingStory")
+    expect(storyChoice(1 + 4) == "retain")
+    expect(storyChoice(1 + 2 + 4) == "story")
+}
+
+test "A quote only fills a missing reference when its reply target remains unresolved" {
+    expect(state("quoteChoices") == ["quote", "retain", "retain", "retain"])
+}
+
+test "Expired stories override other models with the message's own story first" {
+    expect(state("expiredPrecedence") == ["message", "reply"])
+    expect(!overridesWithExpired(1 + 2))
+    expect(overridesWithExpired(1))
+    expect(overridesWithExpired(1 + 2 + 4))
+    expect(!overridesWithExpired(2 + 4))
+}

@@ -1,0 +1,34 @@
+test "Recording copy in ordinary width" {
+    handle("update", args: [["w": 360, "dot": "accent", "fg": "text", "desc": "Keep recording", "descW": 225, "fade": 0, "barMinX": 12, "scale": 2, "statusWidth": 20]])
+    expect(element("desc").text == "Keep recording")
+    expect(str([element("desc").frame.x - element("dot").frame.x, element("desc").frame.y - element("dot").frame.y]) == "[128.5, -1]")
+}
+
+test "Recording copy in wide layout" {
+    handle("update", args: [["w": 700, "dot": "accent", "fg": "text", "desc": "Keep recording", "descW": 225, "fade": 0, "barMinX": 12, "scale": 2, "statusWidth": 20]])
+    expect(element("desc").text == "Keep recording")
+    expect(str([element("desc").frame.x - element("dot").frame.x, element("desc").frame.y - element("dot").frame.y]) == "[298.5, -1]")
+}
+
+test "Recording copy in single-density display" {
+    handle("update", args: [["w": 421.5, "dot": "accent", "fg": "text", "desc": "Keep recording", "descW": 225, "fade": 0, "barMinX": 13.5, "scale": 1, "statusWidth": 20]])
+    expect(element("desc").text == "Keep recording")
+    expect(str([element("desc").frame.x - element("dot").frame.x, element("desc").frame.y - element("dot").frame.y]) == "[159, -1]")
+}
+
+test "Recording copy in half-point vertical alignment" {
+    handle("update", args: [["w": 440, "dot": "accent", "fg": "text", "desc": "Keep recording", "descW": 225, "fade": 0, "barMinX": 12, "scale": 2, "statusWidth": 20]])
+    expect(element("desc").text == "Keep recording")
+    expect(str([element("desc").frame.x - element("dot").frame.x, element("desc").frame.y - element("dot").frame.y]) == "[168.5, -1]")
+}
+
+test "Recording copy in narrow layout" {
+    handle("update", args: [["w": 200, "dot": "accent", "fg": "text", "desc": "Keep recording", "descW": 68, "fade": 0, "barMinX": 12, "scale": 2, "statusWidth": 20]])
+    expect(element("desc").text == "Keep recording")
+    expect(str([element("desc").frame.x - element("dot").frame.x, element("desc").frame.y - element("dot").frame.y]) == "[93, -9]")
+}
+
+test "The recording bar measures its timer and two-line hint in the faces it draws them" {
+    expect(recordingTimerWidth() == 57)
+    expect(str(recordingBarMetrics(["desc": "Keep recording", "descW": 225])) == "{desc: Keep recording, descW: 225, descriptionHeight: 16, descriptionWidth: 93, dot: accent, fg: text, timerHeight: 16, timerWidth: 57}")
+}

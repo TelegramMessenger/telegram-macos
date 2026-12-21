@@ -22,16 +22,6 @@
                ReferencedContainer = "container:packages/PeerModerationUI">
             </BuildableReference>
          </TestableReference>
-         <TestableReference
-            skipped = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "ChatUITests"
-               BuildableName = "ChatUITests"
-               BlueprintName = "ChatUITests"
-               ReferencedContainer = "container:packages/ChatUI">
-            </BuildableReference>
-         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

@@ -1,0 +1,97 @@
+meta removeAfterDisappear = true
+meta priority = "medium"
+meta navigationTitleState = "barTitle"
+meta done = "Navigation.Done"
+
+import account
+import navigate
+import ui
+
+state change = false
+state spaceActions = false
+state minLength = 8
+state saving = false
+state barTitle = ""
+
+on appear() { barTitle = change ? "HiddenChats.Phrase.ChangeTitle" : "HiddenChats.Phrase.Title" }
+
+on appeared() { ui.focus("phrase") }
+
+func savePhrase() {
+    let check = await account.checkHiddenPhrase()
+    if check == "phrase" || check == "repeat" {
+        ui.shake(check)
+    } else if check == "unavailable" {
+        ui.info(l10n("HiddenChats.Phrase.Unavailable"))
+    } else if !saving {
+        let remembered = await ui.confirm(l10n("HiddenChats.Phrase.RememberHeader"), l10n("HiddenChats.Phrase.RememberText"), l10n("HiddenChats.Phrase.RememberOK"))
+        if remembered && !saving {
+            saving = true
+            try {
+                await account.saveHiddenPhrase(change)
+                saving = false
+                ui.toast(change ? l10n("HiddenChats.Phrase.Changed") : l10n("HiddenChats.Phrase.SetDone"))
+                navigate.back()
+            } catch error {
+                saving = false
+                if error == "inUse" { ui.info(l10n("HiddenChats.Phrase.InUse")) }
+                else if error == "failed" { ui.info(l10n("HiddenChats.Phrase.SaveFailed")) }
+            }
+        }
+    }
+}
+
+func deleteSpace() {
+    let open = await account.hiddenSpaceOpen()
+    if !open {
+        ui.info(l10n("HiddenChats.Phrase.Closed"))
+    } else {
+        let confirmed = await ui.confirm(l10n("HiddenChats.Phrase.DeleteHeader"), l10n("HiddenChats.Phrase.DeleteText"), l10n("HiddenChats.Phrase.DeleteOK"), true)
+        if confirmed {
+            let stillOpen = await account.hiddenSpaceOpen()
+            if stillOpen {
+                account.deleteHiddenSpace()
+                navigate.back()
+            } else {
+                ui.info(l10n("HiddenChats.Phrase.Closed"))
+            }
+        }
+    }
+}
+
+func changePhrase() {
+    let open = await account.hiddenSpaceOpen()
+    if open { ui.open("hiddenchats.phrase", ["change": true], "push") } else { ui.info(l10n("HiddenChats.Phrase.Closed")) }
+}
+
+on done() { savePhrase() }
+
+on submit(id) { savePhrase() }
+
+on link(url) { ui.open("hiddenchats.about") }
+
+on open(id) {
+    if id == "change" { changePhrase() }
+    else if id == "delete" { deleteSpace() }
+}
+
+SettingsScreen {
+    SectionGap()
+    Card {
+        SecretInputRow(secret: "hiddenchats.phrase", id: "phrase", placeholder: change ? l10n("HiddenChats.Phrase.NewPlaceholder") : l10n("HiddenChats.Phrase.Placeholder"), limit: 255)
+        RowSeparator()
+        SecretInputRow(secret: "hiddenchats.repeat", id: "repeat", placeholder: l10n("HiddenChats.Phrase.RepeatPlaceholder"), limit: 255)
+    }
+    Footer(text: change ? l10n("HiddenChats.Phrase.ChangeInfo") : l10n("HiddenChats.Phrase.CreateInfo"))
+    Footer(text: l10n("HiddenChats.Phrase.LengthInfo", minLength))
+    if spaceActions && !change {
+        SectionGap()
+        Header(text: l10n("HiddenChats.Phrase.SpaceHeader"))
+        Card {
+            LinkRow(title: l10n("HiddenChats.Phrase.Change"), id: "change")
+            RowSeparator()
+            ActionRow(title: l10n("HiddenChats.Phrase.Delete"), id: "delete", color: "red")
+        }
+        Footer(text: l10n("HiddenChats.Phrase.SpaceInfo"))
+    }
+}

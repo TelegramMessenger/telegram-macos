@@ -1,7 +1,7 @@
 import AppKit
 import LoomCore
 import LoomUI
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 @testable import StoriesUI
 import LoomTelegram
@@ -15,9 +15,9 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         return try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram))
     }
 
-    private func pointer(_ type: NSEvent.EventType, fraction: CGFloat, in slider: NSView) throws -> NSEvent {
+    private func pointer(_ type: NSEvent.EventType, fraction: CGFloat, in slider: LoomView) throws -> NSEvent {
         let window = try XCTUnwrap(slider.window)
-        let point = slider.convert(NSPoint(x: 7 + 139 * fraction, y: 13), to: nil)
+        let point = slider.convert(NSPoint(x: 34 + 7 + 139 * fraction, y: 6 + 13), to: nil)
         return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
@@ -38,23 +38,25 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         let track = try XCTUnwrap(view.element(id: "track"))
         let thumb = try XCTUnwrap(view.element(id: "thumb"))
         let control = try XCTUnwrap(view.element(id: "volume"))
-        let slider = try XCTUnwrap(view.nativeView(for: control))
+        XCTAssertNil(view.nativeView(for: control))
         XCTAssertEqual(view.rect(of: track), NSRect(x: 43, y: 16, width: 141, height: 6))
         XCTAssertEqual(view.rect(of: thumb), NSRect(x: 73.75, y: 14, width: 6, height: 10))
         XCTAssertEqual(view.rect(of: control), NSRect(x: 34, y: 6, width: 159, height: 26))
-        XCTAssertTrue(view.hitTest(NSPoint(x: 90, y: 19)) === slider)
+        XCTAssertTrue(view.hitTest(NSPoint(x: 90, y: 19)) === view)
 
-        let firstPress = try pointer(.leftMouseDown, fraction: 0.07, in: slider)
-        XCTAssertTrue(slider.acceptsFirstMouse(for: firstPress))
-        slider.mouseDown(with: firstPress)
+        let firstPress = try pointer(.leftMouseDown, fraction: 0.07, in: view)
+        XCTAssertTrue(view.acceptsFirstMouse(for: firstPress))
+        view.mouseDown(with: firstPress)
         for fraction: CGFloat in [0.4, 0.55, 0.91, 0.95] {
-            slider.mouseDragged(with: try pointer(.leftMouseDragged, fraction: fraction, in: slider))
+            view.mouseDragged(with: try pointer(.leftMouseDragged, fraction: fraction, in: view))
         }
-        slider.mouseUp(with: try pointer(.leftMouseUp, fraction: 0.8, in: slider))
+        view.mouseUp(with: try pointer(.leftMouseUp, fraction: 0.8, in: view))
         XCTAssertEqual(amounts, [0, 0.4, 0.5, 0.91, 1, 1])
         view.updateNow()
         XCTAssertEqual(view.rect(of: thumb), NSRect(x: 178, y: 14, width: 6, height: 10))
 
+        let slider = try XCTUnwrap(view.accessibilityChildren()?.first as? NSAccessibilityElement)
+        XCTAssertFalse(try XCTUnwrap(slider.accessibilityLabel()).isEmpty)
         XCTAssertEqual(slider.accessibilityRole(), .slider)
         XCTAssertEqual(slider.accessibilityValue() as? String, "100%")
         XCTAssertTrue(slider.accessibilityPerformDecrement())
@@ -79,11 +81,8 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         presenter.onLevel = { view, _ in volumeView = view }
         presenter.name = StoryVolumeLoomMenu.make(volume: 0.5) { _ in }.name
         presenter.blocksParentInput = true
-        let original = AppMenu.external
-        AppMenu.external = (isShown: { LoomMenuPresenter.isShown(excluding: $0) }, closeAll: { LoomMenuPresenter.closeAll() })
         defer {
             presenter.close()
-            AppMenu.external = original
         }
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 80, y: 300),
             modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
@@ -94,13 +93,13 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         let content = try XCTUnwrap(volumeView)
         let hostWindow = try XCTUnwrap(content.window)
         XCTAssertEqual(hostWindow.convertToScreen(content.convert(content.bounds, to: nil)), menuFrame.insetBy(dx: 20, dy: 20))
-        XCTAssertTrue(contextMenuOnScreen())
+        XCTAssertTrue(LoomMenuPresenter.isShown)
         var state = StoryInteraction.State()
         state.windowIsKey = true
-        state.hasMenu = contextMenuOnScreen(filterNames: ["volume"])
+        state.hasMenu = LoomMenuPresenter.isShown(excluding: ["volume"])
         XCTAssertFalse(state.isPaused)
         presenter.name = nil
-        state.hasMenu = contextMenuOnScreen(filterNames: ["volume"])
+        state.hasMenu = LoomMenuPresenter.isShown(excluding: ["volume"])
         XCTAssertTrue(state.isPaused)
     }
 }

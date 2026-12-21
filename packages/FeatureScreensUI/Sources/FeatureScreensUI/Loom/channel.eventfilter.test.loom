@@ -1,0 +1,33 @@
+test "a group checkbox toggles all its events and the title expands it" {
+    tap("messages.check")
+    expect(!contains(state("events"), "deletedMessages"))
+    expect(!contains(state("events"), "pinnedMessages"))
+    tap("messages")
+    expect(contains(state("expanded"), "messages"))
+    tap("deletedMessages")
+    expect(contains(state("events"), "deletedMessages"))
+    tap("messages.check")
+    expect(contains(state("events"), "editedMessages"))
+}
+
+test "admins can be excluded one by one or all at once" {
+    tap("admins")
+    scroll(100)
+    tap("101")
+    expect(state("excludedAdmins") == ["101"])
+    tap("admins.check")
+    expect(count(state("excludedAdmins")) == 0)
+    tap("admins.check")
+    expect(count(state("excludedAdmins")) == 3)
+}
+
+test "done returns the filter" {
+    tap("admins")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "administrator titles are assembled from raw names" {
+    expect(adminTitle(["user": ["firstName": "Maya", "lastName": "Stone"]]) == "Maya Stone")
+    expect(adminTitle(["user": ["firstName": "", "phone": "123"]]) == "123")
+}

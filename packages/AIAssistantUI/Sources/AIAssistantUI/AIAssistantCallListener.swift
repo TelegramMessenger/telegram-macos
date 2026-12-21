@@ -1,6 +1,4 @@
-import Localization
 import Foundation
-import TGUIKit
 import TelegramContext
 import LocalAgent
 import Postbox
@@ -15,10 +13,6 @@ public final class AIAssistantCallListener {
     public static var agentId: Int? {
         let value = UserDefaults.standard.integer(forKey: agentKey)
         return value > 0 ? value : nil
-    }
-
-    public static var isEnabled: Bool {
-        return agentId != nil
     }
 
     public static func setAgent(_ agent: LocalAgentCustomAgent?) {
@@ -252,20 +246,7 @@ public final class AIAssistantCallListener {
     }
 
     private func speakerName(_ label: String?) -> String? {
-        guard let label else {
-            return nil
-        }
-        if isGroup {
-            return label
-        }
-        switch label {
-        case AIAssistantSpeakerSegmenter.me:
-            return L.aiAssistant.callListenerYou
-        case AIAssistantSpeakerSegmenter.remote:
-            return title
-        default:
-            return label
-        }
+        return label.map { assistantCallSpeakerName($0, isGroup: isGroup, title: title, you: L.aiAssistant.callListenerYou) }
     }
 
     static func transcript(_ parts: [(start: Double, speaker: String?, text: String)]) -> String {
@@ -318,7 +299,7 @@ public final class AIAssistantCallListener {
             try? FileManager.default.removeItem(at: chunk.url)
             return .done
         case let .failure(error):
-            if error.isPasscodeLocked {
+            if error.isAccessRevoked {
                 return .deferred
             }
             return .failed(AIAssistantChatContents.describe(error))
@@ -402,5 +383,14 @@ public final class AIAssistantCallListener {
 
     private func post(_ text: String) {
         contents?.receive(text)
+    }
+}
+
+func assistantCallSpeakerName(_ label: String, isGroup: Bool, title: String, you: @autoclosure () -> String) -> String {
+    guard !isGroup else { return label }
+    switch label {
+    case AIAssistantSpeakerSegmenter.me: return you()
+    case AIAssistantSpeakerSegmenter.remote: return title
+    default: return label
     }
 }

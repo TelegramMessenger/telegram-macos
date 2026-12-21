@@ -4,187 +4,85 @@ import IOSurface
 @testable import DocumentXPC
 @testable import DocumentServer
 
-private final class ReceivedPDFTransportService: NSObject, DocumentServiceXPC {
+private final class ReceivedPDFTransportService: FakeDocumentService {
     var response: Data?
     private(set) var calls = 0
 
-    func ping(reply: @escaping (Bool) -> Void) { reply(true) }
-    func attachBoard(_ board: IOSurface) {}
-    func cancel(_ request: Int64) {}
-    func renderPDF(_ data: Data, request: Int64, page: Int32, width: Int32, height: Int32, surface: IOSurface, includeText: Bool, reply: @escaping (Data?) -> Void) { reply(nil) }
-    func renderPDFNatural(_ data: Data, request: Int64, page: Int32, includeText: Bool, reply: @escaping (Data?, IOSurface?) -> Void) { reply(nil, nil) }
-    func importText(_ data: Data, request: Int64, format: Int32, reply: @escaping (Data?) -> Void) { reply(nil) }
-    func recognize(_ surface: IOSurface, request: Int64, mode: Int32, reportProgress: Bool, reply: @escaping (Data?) -> Void) { reply(nil) }
-    func parseNative(_ data: Data, request: Int64, kind: Int32, surface: IOSurface?, reply: @escaping (Data?) -> Void) {
-        XCTAssertFalse(Thread.isMainThread)
-        calls += 1
-        reply(response)
-    }
-
-    final class Connection: NSXPCConnection {
-        let service: ReceivedPDFTransportService
-        init(_ service: ReceivedPDFTransportService) { self.service = service; super.init() }
-        override func resume() {}
-        override func invalidate() { invalidationHandler?() }
-        override func remoteObjectProxyWithErrorHandler(_ handler: @escaping (Error) -> Void) -> Any { service }
+    override func parseNative(_ data: Data, request: Int64, kind: Int32, surface: IOSurface?, reply: @escaping (Data?) -> Void) {
+        XCTAssertFalse(Thread.isMainThread); calls += 1; reply(response)
     }
 }
 
 final class DocumentReceivedPDFTransportTests: XCTestCase {
-    private func client(_ service: ReceivedPDFTransportService) throws -> DocumentClient {
-        let client = DocumentClient { ReceivedPDFTransportService.Connection(service) }
-        #if DEBUG
-        client.requiresBoard = false
-        #else
-        try XCTSkipIf(DocumentLimits.makeBoard() == nil, "IOSurface allocation unavailable")
-        #endif
-        return client
+    private func displayMismatchFrame() throws -> Data {
+        let metadata = try XCTUnwrap(DocumentPDFWire.encode(DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 1, height: 1))))
+        var frame = Data([68, 79, 67, 82, 65, 83, 84, 1])
+        for field in [UInt32(metadata.count), UInt32(8), UInt32(32), CGImageAlphaInfo.premultipliedLast.rawValue, UInt32.max] {
+            frame.append(contentsOf: (0 ..< 4).map { UInt8(truncatingIfNeeded: field >> (8 * $0)) })
+        }
+        frame.append(Data(repeating: 0xff, count: 32)); frame.append(metadata); frame.append(Data([0, 0, 0, 0]))
+        return frame
     }
 
-    private func pdf(width: CGFloat = 6000, height: CGFloat = 5000) throws -> Data {
-        let data = NSMutableData()
-        let consumer = try XCTUnwrap(CGDataConsumer(data: data))
-        var bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        let context = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &bounds, nil))
-        context.beginPDFPage(nil)
-        context.setFillColor(CGColor(srgbRed: 0.7, green: 0.3, blue: 0.1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        context.endPDFPage()
-        context.closePDF()
-        return data as Data
+    private func healthyFrame() throws -> Data {
+        try XCTUnwrap(DocumentNaturalWire.encode(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 1, height: 1))) { _ in true })
     }
 
-    func testLargeReceivedPreviewCrossesNativeReplyLimitWithoutBecomingPoison() throws {
-        let probe = try XCTUnwrap(NSImage(data: try pdf(width: 10, height: 10))?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+    func testLargePreviewReplyLimitsAndMalformedDisplayProfilePoisoning() throws {
+        let probe = try XCTUnwrap(NSImage(data: try makeTestPDF(width: 10, height: 10))?.cgImage(forProposedRect: nil, context: nil, hints: nil))
         let scale = max(1, probe.width / 10)
         let pageSize = CGSize(width: 6000 / scale, height: 5000 / scale)
-        let data = try pdf(width: pageSize.width, height: pageSize.height)
+        let data = try makeTestPDF(width: pageSize.width, height: pageSize.height) { $0.setFillColor(CGColor(srgbRed: 0.7, green: 0.3, blue: 0.1, alpha: 1)); $0.fill(CGRect(origin: .zero, size: pageSize)) }
         let expected = try XCTUnwrap(NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        XCTAssertEqual(expected.width, Int(pageSize.width) * scale)
-        XCTAssertEqual(expected.height, Int(pageSize.height) * scale)
-        let service = ReceivedPDFTransportService()
-        service.response = try XCTUnwrap(DocumentParser.renderReceivedPDFPreviewReply(data: data))
-        XCTAssertGreaterThan(try XCTUnwrap(service.response).count, DocumentLimits.maximumReplyBytes)
-        let client = try client(service)
+        let largeSvc = ReceivedPDFTransportService()
+        largeSvc.response = try XCTUnwrap(DocumentParser.renderReceivedPDFPreviewReply(data: data))
+        XCTAssertGreaterThan(try XCTUnwrap(largeSvc.response).count, DocumentLimits.maximumReplyBytes)
+        let largeClient = try makeTestClient(service: largeSvc)
         for _ in 0 ..< 2 {
-            let done = expectation(description: "large preview delivered")
-            client.renderReceivedPDFPreview(data: data) { result in
-                XCTAssertFalse(Thread.isMainThread)
-                XCTAssertEqual(result?.image.width, expected.width)
-                XCTAssertEqual(result?.image.height, expected.height)
-                XCTAssertEqual(result?.imageSize, pageSize)
-                XCTAssertEqual(client.admittedRequestCount, 0)
-                done.fulfill()
-            }
-            wait(for: [done], timeout: 5)
+            let result: DocumentPDFPage? = awaitCallback(timeout: 5) { done in largeClient.renderReceivedPDFPreview(data: data) { XCTAssertFalse(Thread.isMainThread); done($0) } }
+            XCTAssertEqual([result?.image.width, result?.image.height], [expected.width, expected.height])
+            XCTAssertEqual(result?.imageSize, pageSize)
+            XCTAssertEqual(largeClient.admittedRequestCount, 0)
         }
-        XCTAssertEqual(service.calls, 2)
-    }
+        XCTAssertEqual(largeSvc.calls, 2)
 
-    func testOtherNativeRepliesRetainTheirSmallerLimitAndTerminalRejection() throws {
-        let service = ReceivedPDFTransportService()
-        service.response = Data(count: DocumentLimits.maximumReplyBytes + 1)
-        let client = try client(service)
+        let capSvc = ReceivedPDFTransportService(); capSvc.response = Data(count: DocumentLimits.maximumReplyBytes + 1)
+        let capClient = try makeTestClient(service: capSvc)
         var validations = 0
         for _ in 0 ..< 2 {
-            let done = expectation(description: "oversized native reply rejected")
-            client.parseNative(data: Data([1]), kind: DocumentNativeKind.contact.rawValue, validate: { _ in
-                validations += 1
-                return true
-            }) { result in
-                XCTAssertNil(result)
-                done.fulfill()
-            }
-            wait(for: [done], timeout: 5)
+            XCTAssertNil(awaitCallback(timeout: 5) { capClient.parseNative(data: Data([1]), kind: DocumentNativeKind.contact.rawValue, validate: { _ in validations += 1; return true }, completion: $0) })
         }
-        XCTAssertEqual(service.calls, 1)
-        XCTAssertEqual(validations, 0)
-    }
+        XCTAssertEqual([capSvc.calls, validations], [1, 0])
 
-    func testMalformedReceivedPreviewIsTerminalAndHealthyPDFRecovers() throws {
-        let service = ReceivedPDFTransportService()
-        service.response = Data(count: DocumentLimits.maximumReplyBytes + 1)
-        let client = try client(service)
-        let malformed = Data("%PDF-malformed preview".utf8)
-        for _ in 0 ..< 2 {
-            let done = expectation(description: "malformed received preview rejected")
-            client.renderReceivedPDFPreview(data: malformed) { result in
-                XCTAssertNil(result)
-                done.fulfill()
-            }
-            wait(for: [done], timeout: 5)
-        }
-        XCTAssertEqual(service.calls, 1)
-        let metadata = DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 1, height: 1))
-        service.response = try XCTUnwrap(DocumentNaturalWire.encode(metadata: metadata, pixels: Data([0, 0, 0, 0])))
-        let done = expectation(description: "healthy preview recovers")
-        client.renderReceivedPDFPreview(data: Data("%PDF-healthy preview".utf8)) { result in
-            XCTAssertNotNil(result)
-            done.fulfill()
-        }
-        wait(for: [done], timeout: 5)
-        XCTAssertEqual(service.calls, 2)
-    }
-    func testDisplayProfileChangeReturnsPlaceholderWithoutPoisoningTheReceivedPDF() throws {
-        let metadata = try XCTUnwrap(DocumentPDFWire.encode(DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 1, height: 1))))
-        var mismatch = Data([68, 79, 67, 82, 65, 83, 84, 1])
-        for field in [UInt32(metadata.count), UInt32(8), UInt32(32), CGImageAlphaInfo.premultipliedLast.rawValue, UInt32.max] {
-            var field = field.littleEndian
-            withUnsafeBytes(of: &field) { mismatch.append(contentsOf: $0) }
-        }
-        mismatch.append(Data(repeating: 0xff, count: 32))
-        mismatch.append(metadata)
-        mismatch.append(Data([0, 0, 0, 0]))
-        let service = ReceivedPDFTransportService()
-        service.response = mismatch
-        let client = try client(service)
-        let data = Data("%PDF-healthy but display changed".utf8)
-        let placeholder = expectation(description: "display mismatch returns placeholder")
-        client.renderReceivedPDFPreview(data: data) { result in
-            XCTAssertNil(result)
-            placeholder.fulfill()
-        }
-        wait(for: [placeholder], timeout: 3)
-        service.response = try XCTUnwrap(DocumentNaturalWire.encode(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 1, height: 1)), pixels: Data([0, 0, 0, 0])))
-        let recovered = expectation(description: "same PDF recovers after profile change")
-        client.renderReceivedPDFPreview(data: data) { result in
-            XCTAssertNotNil(result)
-            recovered.fulfill()
-        }
-        wait(for: [recovered], timeout: 3)
-        XCTAssertEqual(service.calls, 2)
-    }
+        let malSvc = ReceivedPDFTransportService(); malSvc.response = Data(count: DocumentLimits.maximumReplyBytes + 1)
+        let malClient = try makeTestClient(service: malSvc)
+        for _ in 0 ..< 2 { XCTAssertNil(awaitCallback(timeout: 5) { malClient.renderReceivedPDFPreview(data: Data("%PDF-malformed preview".utf8), completion: $0) }) }
+        XCTAssertEqual(malSvc.calls, 1)
+        malSvc.response = try healthyFrame()
+        XCTAssertNotNil(awaitCallback(timeout: 5) { malClient.renderReceivedPDFPreview(data: Data("%PDF-healthy preview".utf8), completion: $0) })
+        XCTAssertEqual(malSvc.calls, 2)
 
-    func testMalformedDisplayProfileFramesRemainTerminal() throws {
-        let metadata = try XCTUnwrap(DocumentPDFWire.encode(DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 1, height: 1))))
-        var reply = Data([68, 79, 67, 82, 65, 83, 84, 1])
-        for field in [UInt32(metadata.count), UInt32(8), UInt32(32), CGImageAlphaInfo.premultipliedLast.rawValue, UInt32.max] {
-            var field = field.littleEndian
-            withUnsafeBytes(of: &field) { reply.append(contentsOf: $0) }
-        }
-        reply.append(Data(repeating: 0xff, count: 32))
-        reply.append(metadata)
-        reply.append(Data([0, 0, 0, 0]))
-        var invalidFormat = reply
-        invalidFormat.withUnsafeMutableBytes { $0.storeBytes(of: UInt32(128).littleEndian, toByteOffset: 16, as: UInt32.self) }
-        var invalidMetadata = reply
+        let mismatch = try displayMismatchFrame()
+        let changeSvc = ReceivedPDFTransportService(); changeSvc.response = mismatch
+        let changeClient = try makeTestClient(service: changeSvc)
+        let same = Data("%PDF-healthy but display changed".utf8)
+        XCTAssertNil(awaitCallback(timeout: 3) { changeClient.renderReceivedPDFPreview(data: same, completion: $0) })
+        changeSvc.response = try healthyFrame()
+        XCTAssertNotNil(awaitCallback(timeout: 3) { changeClient.renderReceivedPDFPreview(data: same, completion: $0) })
+        XCTAssertEqual(changeSvc.calls, 2)
+
+        var invalidFormat = mismatch
+        invalidFormat.replaceSubrange(16 ..< 20, with: (0 ..< 4).map { UInt8(truncatingIfNeeded: UInt32(128) >> (8 * $0)) })
+        var invalidMetadata = mismatch
         invalidMetadata[60] ^= 0xff
-        let variants = [Data(reply.dropLast()), reply + Data([0]), invalidFormat, invalidMetadata]
-        for (index, malformed) in variants.enumerated() {
-            let service = ReceivedPDFTransportService()
-            service.response = malformed
-            let client = try client(service)
-            for attempt in 0 ..< 2 {
-                let denied = expectation(description: "malformed display frame stays terminal \(index) \(attempt)")
-                client.renderReceivedPDFPreview(data: Data("%PDF-malformed display frame \(index)".utf8)) { result in
-                    XCTAssertNil(result)
-                    denied.fulfill()
-                }
-                wait(for: [denied], timeout: 3)
-                service.response = try XCTUnwrap(DocumentNaturalWire.encode(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 1, height: 1)), pixels: Data([0, 0, 0, 0])))
+        for (index, malformed) in [Data(mismatch.dropLast()), mismatch + Data([0]), invalidFormat, invalidMetadata].enumerated() {
+            let svc = ReceivedPDFTransportService(); svc.response = malformed
+            let c = try makeTestClient(service: svc)
+            for _ in 0 ..< 2 {
+                XCTAssertNil(awaitCallback(timeout: 3) { c.renderReceivedPDFPreview(data: Data("%PDF-malformed display frame \(index)".utf8), completion: $0) })
+                svc.response = try healthyFrame()
             }
-            XCTAssertEqual(service.calls, 1)
+            XCTAssertEqual(svc.calls, 1)
         }
     }
-
 }

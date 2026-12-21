@@ -1,0 +1,15 @@
+{
+  "state": {"peerId": "10", "memberId": "20", "memberName": "Alex Morgan", "initialTag": "Designer", "tagInput": "Designer"},
+  "libraries": {
+    "peers.peer": {"value": {"id": "10", "kind": "group"}},
+    "app.theme": {"value": {"bubbles": true}},
+    "text.withoutEmoji": {"value": "Lead"},
+    "peers.setMemberRank": {"value": null}
+  },
+  "scenarios": {
+    "self": {"state": {"isSelf": true, "initialTag": "", "tagInput": ""}},
+    "loading": {"libraries": {"peers.peer": {"value": null}}},
+    "pending": {"state": {"tagInput": "Lead", "saving": true, "button": {"title": "ChannelParticipant.EditTag", "enabled": true, "loading": true}}},
+    "saveFails": {"libraries": {"peers.setMemberRank": {"error": "failed"}}}
+  }
+}

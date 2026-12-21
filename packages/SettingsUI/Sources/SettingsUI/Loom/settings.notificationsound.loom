@@ -5,68 +5,87 @@ meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 
+import tones from "./notification.tones.loom"
 import notifications
 import ui
 
-state sounds = ["ready": false, "tone": "default", "maxSavedCount": 0, "cloud": nil] from notifications.sounds()
+state target = ["kind": "app"]
+state sounds = ["ready": false, "tone": "default", "maxSavedCount": 0, "cloud": nil] from notifications.sounds(target)
+state pendingUpload = ""
+state busy = ""
+state categoryTone = false
 
-func bundledTones() = [
-    ["id": "default", "title": l10n("PeerInfo.NotificationsDefault")],
-    ["id": "none", "title": l10n("NotificationsSound.None")],
-    ["id": "modern.0", "title": l10n("NotificationsSound.Note")],
-    ["id": "modern.1", "title": l10n("NotificationsSound.Aurora")],
-    ["id": "modern.2", "title": l10n("NotificationsSound.Bamboo")],
-    ["id": "modern.3", "title": l10n("NotificationsSound.Chord")],
-    ["id": "modern.4", "title": l10n("NotificationsSound.Circles")],
-    ["id": "modern.5", "title": l10n("NotificationsSound.Complete")],
-    ["id": "modern.6", "title": l10n("NotificationsSound.Hello")],
-    ["id": "modern.7", "title": l10n("NotificationsSound.Input")],
-    ["id": "modern.8", "title": l10n("NotificationsSound.Keys")],
-    ["id": "modern.9", "title": l10n("NotificationsSound.Popcorn")],
-    ["id": "modern.10", "title": l10n("NotificationsSound.Pulse")],
-    ["id": "modern.11", "title": l10n("NotificationsSound.Synth")],
-    ["id": "classic.0", "title": l10n("NotificationsSound.Tritone")],
-    ["id": "classic.1", "title": l10n("NotificationsSound.Tremolo")],
-    ["id": "classic.2", "title": l10n("NotificationsSound.Alert")],
-    ["id": "classic.3", "title": l10n("NotificationsSound.Bell")],
-    ["id": "classic.4", "title": l10n("NotificationsSound.Calypso")],
-    ["id": "classic.5", "title": l10n("NotificationsSound.Chime")],
-    ["id": "classic.6", "title": l10n("NotificationsSound.Glass")],
-    ["id": "classic.7", "title": l10n("NotificationsSound.Telegraph")]
-]
+func bundledTones() = map(tones.alertTones + tones.classicTones, tone => tones.builtinRow(tone, l10n("PeerInfo.NotificationsDefault")))
+func selectedTone() = categoryTone && sounds.defaultCloud != nil && sounds.tone == sounds.defaultCloud ? "default" : tones.selectedId(sounds.tone, sounds.toneLegacy)
+func missingTone(id) = tones.missingCloud(id, sounds.cloud, id == pendingUpload)
 
-component ToneRow(title, on, id) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }
+component ToneRow(title, on, id, pending = false) {
+    ChoiceRow(id: id, title: title, on: on, pending: pending)
 }
 
-on open(id) { if id == "upload" { notifications.uploadTone("uploaded") } else { notifications.setTone(id) } }
-on uploaded(id) { notifications.setTone(id) }
-on menu(id) { if any(sounds.cloud, c => c.id == id) { ui.menu("remove", [["title": l10n("Context.Remove"), "id": id, "destructive": true, "icon": "menu_delete"]]) } }
-on remove(id) { notifications.removeTone(id) }
-
-SettingsScreen {
-    if sounds.ready {
-        let cloud = sounds.cloud ?? []
-        let missing = sounds.cloud != nil && startsWith(sounds.tone, "cloud.") && !any(cloud, c => c.id == sounds.tone)
-        SectionGap()
-        Header(text: upper(l10n("NotificationSound.Tones.Title")))
-        Card {
-            for sound, i in cloud key sound.id {
-                if i > 0 { RowSeparator() }
-                ToneRow(title: sound.fileStem ?? (sound.isVoice ? l10n("NotificationSound.Tone.Voice") : "#"),
-                        on: sound.id == sounds.tone, id: sound.id)
+on open(id) {
+    if id == "upload" {
+        if busy == "" {
+            busy = "upload"
+            try {
+                let tone = await notifications.uploadTone()
+                if tone != "" {
+                    pendingUpload = any(sounds.cloud, c => c.id == tone) ? "" : tone
+                    notifications.setTone(target, tone)
+                }
+            } catch err {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
-            if sounds.cloud == nil || count(cloud) < sounds.maxSavedCount {
-                if count(cloud) > 0 { RowSeparator() }
-                Row(id: "upload") { RowIcon(name: "icon.notificationSoundAdd"); RowTitle(text: l10n("NotificationSound.Tones.Upload"), color: "accent"); Spacer() }
-            }
+            busy = ""
         }
-        Footer(text: l10n("NotificationSound.Tones.Info"))
-        SectionGap()
-        Card {
-            for tone, i in bundledTones() key tone.id {
-                if i > 0 { RowSeparator() }
-                ToneRow(title: tone.title, on: missing ? tone.id == "default" : tone.id == sounds.tone, id: tone.id)
+    } else if busy != "upload" && busy != id {
+        pendingUpload = ""
+        notifications.setTone(target, id)
+    }
+}
+on change(name) {
+    if name == "sounds" && pendingUpload != "" && any(sounds.cloud, c => c.id == pendingUpload) {
+        pendingUpload = ""
+    }
+}
+on menu(id) { if busy == "" && any(sounds.cloud, c => c.id == id) { ui.menu("remove", [["title": l10n("Context.Remove"), "id": id, "destructive": true, "icon": "menu_delete"]]) } }
+on remove(id) {
+    if busy == "" {
+        busy = id
+        try {
+            await notifications.removeTone(id)
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        busy = ""
+    }
+}
+
+SettingsPage(ready: sounds.ready, sections: [
+    ["id": "cloud", "header": upper(l10n("NotificationSound.Tones.Title")), "footer": l10n("NotificationSound.Tones.Info")],
+    ["id": "bundled"]
+]) {
+    slot section(s) {
+        let selected = selectedTone()
+        if s.id == "cloud" {
+            let cloud = sounds.cloud ?? []
+            Card {
+                for sound, i in cloud key sound.id {
+                    if i > 0 { RowSeparator() }
+                    ToneRow(title: tones.cloudTitle(sound), on: sound.id == selected, id: sound.id, pending: busy == sound.id)
+                }
+                if sounds.cloud == nil || count(cloud) < sounds.maxSavedCount {
+                    if count(cloud) > 0 { RowSeparator() }
+                    Row(id: "upload") { RowIcon(name: "icon.notificationSoundAdd"); RowTitle(text: l10n("NotificationSound.Tones.Upload"), color: "accent"); Spacer(); if busy == "upload" { RowSpinner() } }.busy(busy == "upload")
+                }
+            }
+        } else {
+            let missing = missingTone(selected)
+            Card {
+                for tone, i in bundledTones() key tone.id {
+                    if i > 0 { RowSeparator() }
+                    ToneRow(title: tone.title, on: missing ? tone.id == "default" : tone.id == selected, id: tone.id)
+                }
             }
         }
     }

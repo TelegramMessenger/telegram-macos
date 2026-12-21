@@ -1,0 +1,30 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import "./export.progress.format.loom"
+
+state accountExport = false
+state data = [:]
+
+func chatStatus(update) {
+    let title = l10n("ChatExport.ExportingTitle")
+    if update.phase == "completed" { return "\(title) — 100%" }
+    if update.phase != "progress" { return title }
+    if update.total > 0 { return "\(title) — \(countPercent(update.processed, update.total, 99))%" }
+    return update.processed > 0 ? "\(title) — \(update.processed)" : title
+}
+
+func accountStatus(update) {
+    let title = l10n("ExportData.ExportingTitle")
+    if update.phase == "failed" { return l10n("ChatExport.Failed") }
+    if update.phase == "completed" { return l10n(count(update.failed) == 0 ? "ChatExport.Completed" : "ChatExport.Failed") }
+    if update.phase != "progress" { return title }
+    return update.chatCount > 0 ? "\(title) — \(update.chatIndex)/\(update.chatCount)" : "\(title) — \(update.stage)"
+}
+
+func progressStatus(update, account) = update.phase == "encrypting" ? encryptionLine(update) : (account ? accountStatus(update) : chatStatus(update))
+
+VStack(spacing: 0) {
+    ProgressBanner(title: progressStatus(data, accountExport)).id("progress").onTap { emit("showProgress") }
+}.padding(leading: 12, trailing: 12, top: 12).fillWidth().id("banner")

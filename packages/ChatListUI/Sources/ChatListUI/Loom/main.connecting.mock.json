@@ -1,0 +1,10 @@
+{
+  "width": 320,
+  "height": 80,
+  "state": {"status": {"state": "connecting"}},
+  "scenarios": {
+    "expanded": {"state": {"expanded": true}},
+    "updating": {"state": {"expanded": true, "status": {"state": "updating"}}},
+    "plain": {"state": {"expanded": true, "status": {"state": "waitingForNetwork"}}}
+  }
+}

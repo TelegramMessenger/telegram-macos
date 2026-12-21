@@ -1,4 +1,3 @@
-import AssistantStudioLab
 import Foundation
 import XCTest
 @testable import AssistantStudio

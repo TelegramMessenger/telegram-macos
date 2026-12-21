@@ -1,0 +1,9 @@
+scenario "default" {
+    state(panel: ["dismissWidth": 24, "dismissY": 6, "title": "Proxy Sponsor", "text": "This channel is shown by your proxy server", "promo": "proxy", "backingScale": 2])
+}
+scenario "settings" {
+    library("ui.ask", ["value": ["button": "third", "ok": true, "checked": false]])
+}
+scenario "cancelled" {
+    library("ui.ask", ["value": ["button": "cancel", "ok": false, "checked": false]])
+}

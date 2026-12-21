@@ -1,0 +1,10 @@
+{
+  "width": 600,
+  "height": 500,
+  "state": {"prefersTips": false, "carouselReady": true, "appearance": {"plainBackground": false, "bubbles": true}},
+  "scenarios": {
+    "plain": {"state": {"appearance": {"plainBackground": true, "bubbles": false}}},
+    "flat": {"state": {"appearance": {"plainBackground": false, "bubbles": false}}},
+    "hidden": {"state": {"hiddenSpace": true}}
+  }
+}

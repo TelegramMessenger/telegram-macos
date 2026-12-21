@@ -1,0 +1,59 @@
+import ui
+import app
+import "./wallet.error.text.loom"
+import "./wallet.gram-format.loom"
+
+state result = nil
+state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
+
+func failed(failure, title, text) = walletErrorMessage(failure) ?? ["title": l10n(title), "text": l10n(text)]
+func noticeGrams(nanograms) {
+    let amount = gramAmount(nanograms, locale.decimalSeparator, locale.groupingSeparator, 9)
+    return l10n(amount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", amount)
+}
+func transferFailed(r) = r.code == "insufficientBalance"
+    ? ["title": l10n("Wallet.SendController.InsufficientFundsTitle"), "text": l10n("Wallet.SendController.InsufficientFundsInfo", noticeGrams(r.required))]
+    : failed(r, "Wallet.SendController.TransferFailedTitle", "Wallet.SendController.TransferFailedDetailedInfo")
+func toast(text, title) = ["style": "toast", "text": text, "title": title]
+
+func walletNotice(kind, r) = kind == "error" ? walletErrorMessage(r)
+    : kind == "transferFailed" ? transferFailed(r)
+    : kind == "sendFailed" ? failed(r, "Wallet.SendController.TransferFailedTitle", "Wallet.SendController.SendFailedInfo")
+    : kind == "transferPending" ? ["title": l10n("Wallet.SendController.TransferPendingTitle"), "text": l10n("Wallet.SendController.TransferPendingInfo")]
+    : kind == "phraseFailed" ? failed(r, "Wallet.SettingsController.ShowSecretPhraseFailed", "Wallet.SettingsController.CheckNetwork")
+    : kind == "restoreFailed" ? [...failed(r, "Wallet.FlowAuthorization.RestoreFailedTitle", "Wallet.FlowAuthorization.CheckConnection"), "ok": l10n("Wallet.FlowAuthorization.Retry"), "cancel": l10n("Wallet.FlowAuthorization.Cancel")]
+    : kind == "phraseRequired" ? ["title": l10n("Wallet.TransactionController.SecretPhraseRequiredTitle"), "text": l10n("Wallet.TonConnect.SecretPhraseRequiredInfo"), "ok": l10n("Wallet.TransactionController.Proceed"), "cancel": l10n("Wallet.TransactionController.Cancel")]
+    : kind == "openFailed" ? ["text": l10n(r.code == "mismatch" ? "Wallet.Controller.ErrorDataMismatch" : r.code == "unreadable" ? "Wallet.Controller.ErrorDataUnreadable" : "Wallet.Controller.ErrorStorageUnavailable")]
+    : kind == "walletCreated" ? toast(l10n("Wallet.ReplaceController.CreatedInfo"), l10n("Wallet.ReplaceController.CreatedTitle"))
+    : kind == "walletImported" ? toast(l10n("Wallet.ReplaceController.ImportedInfo"), l10n("Wallet.ReplaceController.ImportedTitle"))
+    : kind == "accountProtected" ? [...toast(l10n("Wallet.Controller.AccountProtected"), l10n("Wallet.Controller.PasswordSet")), "wait": 0.4]
+    : kind == "unknownError" ? ["text": l10n("UnknownError")]
+    : kind == "appConnected" ? (r.connected == nil ? nil : [...toast(r.connected, r.connectedTitle), "wait": 0.25])
+    : kind == "approvalFailed" ? ["text": r.failed]
+    : nil
+
+func noticeQuestion(notice) = notice.cancel == nil ? [...notice, "title": notice.title ?? "Telegram", "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"] : [...notice, "palette": "wallet"]
+
+on resolve(kind, r) { result = walletNotice(kind, r) }
+on question(kind, r) { result = noticeQuestion(walletNotice(kind, r)) }
+
+on showToast(notice) {
+    ui.toast(notice.text, notice.title ?? "")
+    ui.done(false)
+}
+
+on show(kind, r) {
+    let notice = walletNotice(kind, r)
+    if notice == nil {
+        ui.done(false)
+    } else if notice.wait != nil {
+        after(notice.wait) { emit("showToast", notice) }
+    } else if notice.style == "toast" {
+        emit("showToast", notice)
+    } else {
+        let answer = await ui.ask(noticeQuestion(notice))
+        ui.done(answer.ok)
+    }
+}
+
+Group {}

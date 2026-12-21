@@ -1,0 +1,13 @@
+component GlassWideButton(title, color = "accent", height = 40, action = "", tint = "accent", interactive = true, variant = "standard") {
+    if variant == "confirm" {
+        ModalWideButton(title: title, color: "filledButtonText", height: 42, action: "done")
+            .background("filledButton").hoverColor("filledButtonHover").ripple("accentHighlight").cornerRadius(6)
+            .accessibility(title, role: "button")
+            .id("transfer")
+    } else {
+        ModalWideButton(title: title, color: color == "accent" ? "filledButtonText" : color, height: height, action: action)
+            .background(tint == "accent" ? "filledButton" : tint)
+            .hoverColor(tint == "accent" ? "filledButtonHover" : tint)
+            .ripple("accentHighlight").cornerRadius(6)
+    }
+}

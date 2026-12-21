@@ -1,54 +1,94 @@
-import chatHeader
 import "./chat.header.part.common.loom"
+
+func headerClusterIcon(p, id, done) {
+    let icon = id == "menu" && done ? "done" : id == "call" && p.group && !p.customCall ? "voice" : id
+    let asset = id == "panel" ? mergeRecord(p.icons.panel, ["puzzle": p.icons.puzzle, "orange": p.orange]) : p.icons[icon]
+    return id == "infoPanel" ? ["id": id, "icon": "", "w": 20, "h": 20, "selected": p.infoVisible == true, "label": l10n("VoiceOver.Common.Info")] : mergeRecord(asset, ["id": id, "savedPanel": id == "forum" && p.savedPanel == true, "customCall": id == "call" && p.customCall == true, "alternate": id == "call" ? p.group && !p.customCall : id == "forum" && p.chats, "selected": id == "forum" && p.open])
+}
+
+func headerCluster(p, doc) = p.icons == nil ? p : ["buttons": map(doc.buttons, id => headerClusterIcon(p, id, doc.done)), "done": doc.done, "duration": p.duration]
 
 func clusterSegment(width, p) = width / max(1, count(p.buttons))
 func clusterIconsX(width, p) = max(0, (width - count(p.buttons) * 40) / 2)
+func clusterOverlap(width, p, i) = i == count(p.buttons) - 1 ? max(0, count(p.buttons) * 40 - width) : 0
 
-component HeaderBack(p, ns) {
+func clusterLabel(b, done) {
+    return b.label != nil ? b.label :
+        b.id == "menu" ? l10n(done ? "VoiceOver.Common.Done" : "VoiceOver.Common.More") :
+        b.id == "call" ? l10n(b.alternate ? "PeerInfo.Action.VoiceChat" : "VoiceOver.Common.Call") :
+        b.id == "forum" ? l10n(b.alternate ? "Chat.Sidebar.ShowChats" : "ChatList.TopicsTag") :
+        l10n(b.id == "panel" ? "Plugins.SidePanelToggle" : "VoiceOver.Common.Search")
+}
+
+func clusterValue(b) = b.value != nil ? b.value : b.id == "forum" ? l10n(b.selected ? "VoiceOver.Common.Selected" : "VoiceOver.Common.NotSelected") : ""
+
+component HeaderBack(p, ns, close = false) {
     ZStack {
-        Image(partImage(ns, p.icon)).frame(width: p.w, height: p.h)
+        HeaderGlyph(variant: .back, icon: partImage(ns, p.icon), width: p.w, height: p.h, close: close).flipsForRightToLeft()
     }.frame(width: 40, height: 40)
         .id(ns + "back")
         .accessibility(role: "none")
 }
 
-component HeaderCluster(p, width, ns) {
+func headerPanelCutout(w, h) = "M0 0H\(w)V\(h)H0Z M\(w - 11.5) 5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0Z"
+
+component HeaderPanelIcon(b, ns) {
+    let scale = min(1, 7 / max(1, max(b.puzzle.w, b.puzzle.h)))
+    let w = scale * b.puzzle.w
+    let h = scale * b.puzzle.h
+    ChatHeaderPanelIcon(b: b, partImage: partImage(ns, b.icon), headerPanelCutout: headerPanelCutout(b.w, b.h), partImage2: partImage(ns, b.puzzle.icon))
+}
+
+func clusterGlyph(b, name) = name == "infoPanel" || (name == "forum" && b.savedPanel) ? (b.selected ? "infoActive" : "infoPanel") :
+    name == "call" ? (b.customCall ? "customCall" : b.alternate ? "groupCall" : name) : name
+
+component HeaderCluster(p, width, ns, band = nil) {
+    let flat = band != nil
+    let height = band ?? 40
+    let iconWidth = flat ? width - 4 : width
+    let duration = flat ? 0 : p.duration
     ZStack(alignment: .topLeading) {
-        Rectangle()
-            .frame(width: width, height: 40)
-            .background(.accent)
-            .cornerRadius(20)
+        Surface(role: .accent, shape: .capsule)
+            .frame(width: iconWidth, height: 40).margin(top: (height - 40) / 2)
             .opacity(p.done ? 1 : 0)
-            .animation(duration: p.duration, curve: "easeOut")
+            .animation(duration: duration, curve: "easeOut")
             .id(ns + "doneFill")
             .accessibility(role: "none")
         HStack(spacing: 0) {
             for b, i in p.buttons key b.id {
+                let start = flat ? i * 40 : floor(i * clusterSegment(width, p))
+                let end = flat ? (i == count(p.buttons) - 1 ? width : start + 40) : floor((i + 1) * clusterSegment(width, p))
                 HStack(spacing: 0) {
                     ZStack {
                         for m in [b.id == "menu" && p.done ? "done" : b.id] key m {
-                            Image(partImage(ns, b.icon)).frame(width: b.w, height: b.h).transition("grow|shrink")
+                            if b.id == "panel" && b.puzzle != nil {
+                                HeaderPanelIcon(b: b, ns: ns)
+                            } else {
+                                HeaderGlyph(variant: .action, id: clusterGlyph(b, m), icon: partImage(ns, b.icon), width: b.w, height: b.h).transition(flat ? "" : "grow|shrink")
+                            }
                         }
-                    }.frame(width: 40, height: 40).offset(x: clusterIconsX(width, p) + i * 40 - floor(i * clusterSegment(width, p))).transition("|shrink/0.2").animation(duration: p.duration, curve: "easeOut")
+                    }.frame(width: 40, height: 40).offset(x: clusterIconsX(iconWidth, p) + i * 40 - start - clusterOverlap(iconWidth, p, i)).transition(flat ? "" : "|shrink/0.2").animation(duration: duration, curve: "easeOut")
                     Spacer()
-                }.frame(width: floor((i + 1) * clusterSegment(width, p)) - floor(i * clusterSegment(width, p)), height: 40)
+                }.frame(width: end - start, height: height)
                     .pressOpacity(1)
                     .id(ns + b.id)
-                    .accessibility(b.label, role: "button", value: b.value)
+                    .accessibility(clusterLabel(b, p.done), role: "button", value: clusterValue(b))
                     .onTap {
                         if b.id == "call" {
-                            chatHeader.call(ns)
+                            emit("call", ns)
                         } else if b.id == "forum" {
-                            chatHeader.toggleForum(ns)
+                            emit("toggleForum", ns)
                         } else if b.id == "search" {
-                            chatHeader.search(ns)
+                            emit("search", ns)
+                        } else if b.id == "infoPanel" {
+                            emit("infoPanel", ns)
                         } else if b.id == "panel" {
-                            chatHeader.sidePanel(ns)
+                            emit("sidePanel", ns)
                         } else if b.id == "menu" {
-                            chatHeader.clusterMenu(ns)
+                            emit("clusterMenu", ns)
                         }
                     }
             }
         }
-    }.frame(width: width, height: 40)
+    }.frame(width: width, height: height)
 }

@@ -1,0 +1,761 @@
+title "Translate.Title"
+meta presentation = "modal"
+meta button = "Translate.Apply"
+meta buttonState = "button"
+meta titleState = "titleKey"
+meta rightButton = "rightBar"
+meta closeButton = true
+meta width = 360
+meta height = 0
+meta widthState = "screenWidth"
+meta analytics = "chat.translation"
+meta ready = "data"
+meta textInteractionOccluder = "standalone_reveal_from"
+
+import languages from "./translate.languages.loom"
+import account
+import navigate
+import text
+import translate
+import ui
+
+let languagePlaceholder = "{language}"
+let originalFont = ["style": "appText"]
+let revealFont = ["style": "appText", "weight": "medium"]
+
+let defaultWidth = 360
+let originalInsets = 68
+let collapsedRichHeight = 66
+state screenWidth = 360
+state usesStandaloneOriginalReveal = false
+state titleKey = "Translate.Title"
+state rightBar = ["image": "icon.chatActionInfo", "label": "VoiceOver.Common.Info", "hidden": true]
+state button = ["title": "Translate.Apply", "enabled": false, "badge": "", "imageInset": 0]
+state customPrompt = ""
+state revealed = false
+state limitNoticeShown = false
+state pendingDeleteStyleId = ""
+
+state data = [
+    "ready": false,
+    "isInputMode": false,
+    "dismissOnly": false,
+    "hasSend": false,
+    "hasTranslateEntireChat": false,
+    "isRich": false,
+    "mode": "translate",
+    "copyRestrictionKind": "",
+    "canCopy": true,
+    "fromCode": "",
+    "text": "",
+    "entities": [],
+    "fromRichHeight": nil,
+    "fromRevealed": true,
+    "toCode": "",
+    "toneId": "neutral",
+    "translationStyle": nil,
+    "tones": [],
+    "styles": [],
+    "authors": [:],
+    "styleId": "",
+    "customPrompt": "",
+    "emojify": false,
+    "limitExceeded": false,
+    "isTranslating": false,
+    "translated": nil,
+    "translatedEntities": [],
+    "translatedRich": 0,
+    "hasAlwaysUse": false,
+    "alwaysUse": false
+]
+
+let linkEntities = ["url", "email", "textUrl", "mention", "textMention", "botCommand", "hashtag", "bankCard", "phone", "tonAddress"]
+
+func entityMark(e) = mergeRecord(
+    e.type == "bold" ? ["weight": "bold"]
+    : e.type == "italic" ? ["italic": true]
+    : e.type == "strikethrough" ? ["strike": true]
+    : e.type == "underline" ? ["underline": true]
+    : e.type == "code" ? ["mono": true, "color": "link"]
+    : e.type == "pre" ? ["mono": true]
+    : e.type == "spoiler" ? ["spoiler": true]
+    : e.type == "customEmoji" ? ["emoji": e.fileId]
+    : contains(linkEntities, e.type) ? ["color": "link"]
+    : [:],
+    ["offset": e.offset, "length": e.length])
+
+func entitySpans(source, entities, trimNewlines) = source == "" ? [] : (textRuns(trimNewlines ? replace(source, "\n", " ") : source, map(entities, e => entityMark(e))) ?? [])
+
+func hasTranslated() = data.translated != nil
+
+func awaitingResult() = !data.failed && (data.translated == nil || data.isTranslating)
+
+func loadingSpans() {
+    let previous = data.isTranslating && data.translated != nil
+    return entitySpans(previous ? data.translated : data.text, previous ? data.translatedEntities : data.entities, true)
+}
+
+func fromRevealed() = data.fromRevealed || revealed
+
+func fromSpans() = entitySpans(data.text, data.entities, !fromRevealed())
+
+func translatedSpans() = data.failed ? [["text": l10n("UnknownError")]] : entitySpans(data.translated ?? "", data.translatedEntities, false)
+
+func translatedRichKey() = !awaitingResult() && data.translatedRich > 0 ? "translated_" + str(data.translatedRich) : ""
+
+func originalWidth() = screenWidth - originalInsets
+
+func fromCanReveal() = !fromRevealed() && (data.fromRichHeight != nil
+    ? data.fromRichHeight > collapsedRichHeight
+    : (usesStandaloneOriginalReveal ? text.measure(replace(data.text, "\n", " "), originalFont, originalWidth())[2]
+        : text.measure(entitySpans(data.text, data.entities, true), 13, originalWidth())[2]) > 2)
+
+func showMoreHeight() = usesStandaloneOriginalReveal ? text.measure(l10n("Translate.ShowMore"), revealFont)[1] + 2 : 18
+
+let defaultStyleIds = ["formal", "short", "savage", "biblical", "posh"]
+
+func plainStyle(id) = ["id": id, "title": nil, "fileId": "", "isCustom": false, "isAuthor": false, "slug": "", "authorId": ""]
+
+func tones() {
+    let configured = filter(configuredStyles ?? [], entry => count(entry) >= 3 && parseInt(entry[1]) != nil)
+    return count(data.tones) > 0 ? data.tones : count(configured) > 0
+        ? map(configured, item => mergeRecord(plainStyle(item[0]), ["fileId": item[1] == "0" ? "" : item[1], "title": item[2]]))
+        : map(defaultStyleIds, id => plainStyle(id))
+}
+
+func promptStyle() = plainStyle("prompt")
+
+func activeStyles() {
+    let styles = data.styles ?? []
+    let pinned = map(unique(reverse(data.createdStyleIds ?? [])), id => "custom_" + id)
+    let front = filter(map(pinned, id => find(styles, s => s.id == id)), s => s != nil)
+    let base = count(styles) == 0 ? tones() : count(front) == 0 ? styles : front + filter(styles, s => !contains(pinned, s.id))
+    return data.isRich ? [promptStyle()] + base : base
+}
+
+func selectedAuthor() {
+    let style = first(activeStyles(), s => s.id == data.styleId)
+    return data.isInputMode && data.mode == "style" && style != nil && style.authorId != "" ? (data.authors[style.authorId] ?? "") : ""
+}
+
+func isDefaultTone() = data.translationStyle == nil
+
+func savedTone() {
+    let saved = data.translationStyle
+    let custom = saved != nil && saved.kind != "standard"
+    let style = custom ? first(data.styles, s => saved.kind == "custom" ? s.id == saved.id : s.slug == saved.slug) : nil
+    return custom ? ["title": style == nil ? nil : style.title] : nil
+}
+
+func alwaysUseHasSettings() = data.mode == "translate" ? data.toCode != ""
+    : data.mode == "style" ? data.styleId != "prompt" && (data.styleId != "" || data.emojify)
+    : true
+
+func canToggleAlwaysUse() = data.hasAlwaysUse && (data.alwaysUse || alwaysUseHasSettings())
+
+func primaryTitle() = data.limitExceeded ? "Premium.Limit.Increase" : (data.isInputMode ? "Translate.Apply" : (data.dismissOnly ? "Modal.OK" : "Context.Copy"))
+
+func primaryButton() = mergeRecord([
+    "title": primaryTitle(),
+    "enabled": hasTranslated() && !data.isTranslating,
+    "badge": data.limitExceeded ? "X50" : "",
+    "imageInset": data.limitExceeded ? 6 : 0
+], data.isInputMode && data.hasSend ? ["extraImage": "icon.sendMessageLarge"] : [:])
+
+func languageName(code) {
+    let key = languages.languageKey(code)
+    return key == nil ? l10n("Translate.Language.auto") : l10n(key)
+}
+
+func languageHeader(format, language) {
+    let parts = split(format, languagePlaceholder)
+    let prefix = parts[0] + (count(parts) == 1 ? " " : "")
+    let suffix = parts[1] ?? ""
+    return ["prefix": prefix, "language": language, "suffix": suffix, "text": prefix + language + suffix]
+}
+
+func styleTitle(style) = style.title ?? (
+    style.id == "formal" ? l10n("Translate.Style.Formal") :
+    style.id == "short" ? l10n("Translate.Style.Short") :
+    style.id == "savage" ? l10n("Translate.Style.Savage") :
+    style.id == "biblical" ? l10n("Translate.Style.Biblical") :
+    style.id == "posh" ? l10n("Translate.Style.Posh") :
+    style.id == "prompt" ? l10n("TranslateModal.PromptStyle") : ""
+)
+
+func toneName() {
+    let tone = first(tones(), t => t.id == data.toneId) ?? tones()[0]
+    let saved = savedTone()
+    return saved != nil ? (saved.title ?? l10n("Translate.ModalController.SavedStyle"))
+        : tone == nil ? "Neutral" : styleTitle(tone)
+}
+
+func copyRestrictionText(kind) = kind == "chat" ? l10n("CopyRestricted.Chat")
+    : kind == "group" ? l10n("CopyRestricted.Group")
+    : kind == "channel" ? l10n("CopyRestricted.Channel") : ""
+
+func toneMenuItems() = [["title": l10n("ChatHeader.Tone.Neutral"), "id": "tone:neutral", "checked": isDefaultTone()]] + map(filter(tones(), t => t.id != "neutral"), t => ["title": styleTitle(t), "id": "tone:" + t.id, "checked": data.toneId == t.id])
+
+func toMenuItems() = [["title": l10n("Translate.Tone"), "icon": "menu_tune_fork", "items": toneMenuItems()], ["separator": true]] + map(languages.menu(data.toCode), l => ["title": l.title, "id": "lang:" + l.id, "checked": l.checked])
+
+func styleMenuItems(s) = (s.isAuthor ? [["title": l10n("TranslateModal.EditStyle"), "id": "edit:" + s.id, "icon": "menu_edit"]] : []) + [["title": l10n("TranslateModal.ShareStyle"), "id": "share:" + s.id, "icon": "menu_share"], ["separator": true], ["title": l10n("TranslateModal.DeleteStyle"), "id": "delete:" + s.id, "destructive": true, "icon": "menu_delete"]]
+
+func tabIndex(mode) = mode == "style" ? 1 : (mode == "fix" ? 2 : 0)
+
+func resultHeaderLabel() = data.limitExceeded || (data.mode == "style" && data.styleId == "" && !data.emojify) ? l10n("Translate.Original") : l10n("Translate.Result")
+
+func toLanguageLabel() {
+    let name = languageName(data.toCode)
+    return data.limitExceeded || (data.isInputMode && data.mode != "translate") ? ""
+        : isDefaultTone() ? name : name + " (" + toneName() + ")"
+}
+
+state seed = nil
+state configuredStyles = [] from account.config("ai_compose_styles")
+state revision = 0
+state restoredTone = false
+state restoredStyle = nil
+state lastSaved = nil
+state previousAlwaysUse = false
+
+func selection() = data.mode == "fix" ? "" :
+    data.mode == "translate" ? (restoredTone ? "restored" : data.toneId == "neutral" ? "" : data.toneId) :
+    restoredStyle != nil ? "restored" : data.styleId == "prompt" ? "" : data.styleId
+
+func preference() = !data.alwaysUse || !alwaysUseHasSettings() ? nil :
+    [data.mode, data.mode == "translate" ? data.toCode : "", selection(), data.mode != "fix" && data.emojify]
+
+func persist() {
+    let current = preference()
+    if data.hasAlwaysUse && current != lastSaved && (current != nil || !data.alwaysUse) {
+        previousAlwaysUse = lastSaved != nil
+        lastSaved = current
+        let settings = current ?? ["", "", "", false]
+        translate.save(settings[0], settings[1], settings[2], settings[3])
+    }
+}
+
+func request() {
+    persist()
+    if !data.limitExceeded {
+        revision = revision + 1
+        let prompt = data.styleId == "prompt"
+        let unchanged = data.isInputMode && data.mode == "style" && !data.emojify && (data.styleId == "" || (prompt && data.customPrompt == ""))
+        let mode = unchanged ? "original" : data.mode
+        data["failed"] = false
+        data["isTranslating"] = true
+        button = primaryButton()
+        translate.request(revision, mode, data.fromCode == "" ? nil : data.fromCode, data.toCode, selection(),
+            mode == "style" && prompt ? data.customPrompt : nil, mode != "fix" && data.emojify)
+    }
+}
+
+func restoredId(reference) = reference == nil ? "" : reference.kind != "slug" ? reference.id :
+    (first(data.styles, s => s.slug == reference.slug)?.id ?? "slug_" + reference.slug)
+
+on prepared(height) {
+    data["fromRichHeight"] = height
+    if !seed.restoreSettings { request() }
+}
+
+on restore(mode, language, emoji, reference) {
+    data["hasAlwaysUse"] = true
+    data["alwaysUse"] = mode != ""
+    if mode != "" {
+        data["mode"] = mode
+        data["emojify"] = emoji
+        if mode == "translate" {
+            data["toCode"] = language ?? data.toCode
+            data["translationStyle"] = reference
+            restoredTone = reference != nil
+            if reference != nil && reference.kind == "standard" { data["toneId"] = reference.id }
+        } else if mode == "style" {
+            restoredStyle = reference
+            data["styleId"] = restoredId(reference)
+        }
+    }
+    lastSaved = preference()
+    request()
+}
+
+on protection(allowed, kind) {
+    data["canCopy"] = allowed
+    data["copyRestrictionKind"] = kind
+}
+
+on stylesLoaded(styles) {
+    data["styles"] = styles
+    if restoredStyle != nil { data["styleId"] = restoredId(restoredStyle) }
+}
+
+state authors = [:]
+on author(id, name) {
+    authors[id] = name
+    data["authors"] = authors
+}
+on created(id) { data["createdStyleIds"] = (data.createdStyleIds ?? []) + [id] }
+
+on translated(id, body, entities, rich, detected) {
+    if id == revision {
+        data["translated"] = body
+        data["translatedEntities"] = entities
+        data["translatedRich"] = rich ? revision : 0
+        data["isTranslating"] = false
+        button = primaryButton()
+        if data.fromCode == "" && detected != nil { data["fromCode"] = detected }
+    }
+}
+
+on translationFailed(id, limited) {
+    if id == revision {
+        data["isTranslating"] = false
+        data["limitExceeded"] = limited
+        data["failed"] = !limited
+        data["translated"] = limited ? data.text : nil
+        data["translatedEntities"] = limited ? data.entities : []
+        data["translatedRich"] = 0
+        button = primaryButton()
+        if limited && !limitNoticeShown {
+            limitNoticeShown = true
+            after(0.2) { ui.toast(l10n("Translate.DailyLimitInfo"), l10n("Translate.DailyLimitReached")) }
+        }
+    }
+}
+
+func changeMode(mode) {
+    data["mode"] = mode
+    request()
+}
+
+func chooseStyle(id) {
+    restoredStyle = nil
+    data["styleId"] = id
+    request()
+}
+
+func removeStyle(id, forAll) {
+    translate.deleteStyle(id, forAll)
+    data["styles"] = filter(data.styles, item => item.id != id)
+    if data.styleId == id { chooseStyle("") } else { request() }
+}
+
+on appear() {
+    if seed != nil && !data.ready {
+        data = mergeRecord(data, seed)
+        data["mode"] = seed.isInputMode ? "style" : "translate"
+        data["ready"] = true
+        translate.begin(defaultWidth - originalInsets, collapsedRichHeight, 40)
+    }
+    titleKey = data.isInputMode ? "Translate.AIEditor" : "Translate.Title"
+    rightBar["hidden"] = !data.isInputMode
+    button = primaryButton()
+    if data.mode == "style" && data.styleId == "prompt" { ui.focus("custom_prompt") }
+}
+
+on rightButton() {
+    if data.isInputMode {
+        translate.openAboutCocoon()
+    }
+}
+
+on primary() {
+    if hasTranslated() && !data.isTranslating {
+        if data.limitExceeded {
+            ui.done()
+            navigate.premium("aiCompose")
+        } else if data.isInputMode {
+            translate.apply(false)
+            ui.done()
+        } else if data.dismissOnly {
+            ui.done()
+        } else {
+            translate.copyTranslation()
+            ui.toast(l10n("Share.Link.Copied"))
+        }
+    }
+}
+
+on extraAction() {
+    if hasTranslated() && !data.isTranslating && data.isInputMode && data.hasSend {
+        translate.apply(true)
+        ui.done()
+    }
+}
+
+on pickFrom(code) {
+    data["fromCode"] = code ?? ""
+    request()
+}
+
+on pickTo(choice) {
+    if substring(choice, 0, 5) == "tone:" {
+        let tone = substring(choice, 5)
+        restoredTone = false
+        data["toneId"] = tone
+        data["translationStyle"] = tone == "neutral" ? nil : ["kind": "standard", "id": tone]
+        request()
+        translate.tone(tone)
+    } else if substring(choice, 0, 5) == "lang:" {
+        data["toCode"] = substring(choice, 5)
+        if data.isInputMode { translate.remember(data.toCode) }
+        request()
+    }
+}
+
+on styleMenu(choice) {
+    if substring(choice, 0, 5) == "edit:" {
+        translate.editStyle(substring(choice, 5))
+    } else if substring(choice, 0, 6) == "share:" {
+        let id = substring(choice, 6)
+        let style = find(data.styles, s => s.id == id)
+        if (style.slug ?? "") != "" { ui.share(data.linkPrefix + "addstyle/" + style.slug) }
+    } else if substring(choice, 0, 7) == "delete:" {
+        let id = substring(choice, 7)
+        let style = first(activeStyles(), s => s.id == id)
+        if style != nil {
+            pendingDeleteStyleId = id
+            if style.isAuthor {
+                ui.confirmOption("deleteStyleConfirmed", l10n("TranslateModal.DeleteStyleConfirm"), l10n("Modal.Delete"), l10n("TranslateModal.DeleteStyleForAll"), l10n("TranslateModal.DeleteStyleHeader"), true)
+            } else {
+                ui.confirm("deleteStyleNonAuthorConfirmed", l10n("TranslateModal.DeleteStyleHeader"), l10n("TranslateModal.DeleteStyleConfirm"), l10n("Modal.Delete"))
+            }
+        }
+    }
+}
+
+on deleteStyleConfirmed(forAll) {
+    if pendingDeleteStyleId != "" {
+        removeStyle(pendingDeleteStyleId, forAll)
+        pendingDeleteStyleId = ""
+    }
+}
+
+on deleteStyleNonAuthorConfirmed() {
+    if pendingDeleteStyleId != "" {
+        removeStyle(pendingDeleteStyleId, false)
+        pendingDeleteStyleId = ""
+    }
+}
+
+on input(id, text) {
+    if id == "custom_prompt" {
+        customPrompt = text
+        debounce("customPrompt", 1.0) { emit("promptChanged") }
+    }
+}
+
+on promptChanged() {
+    if trim(customPrompt) != data.customPrompt {
+        data["customPrompt"] = trim(customPrompt)
+        request()
+    }
+}
+
+on toggle(id) {
+    if id == "always_use_ai" {
+        if canToggleAlwaysUse() {
+            data["alwaysUse"] = !data.alwaysUse
+            persist()
+        }
+    }
+}
+
+on alwaysUseFailed() {
+    data["alwaysUse"] = previousAlwaysUse
+    lastSaved = preference()
+    ui.info(l10n("UnknownError"))
+}
+
+on link(url) {
+    navigate.link(url)
+}
+
+component EditorChoice(title, selected, itemW, height, id) {
+    TextButtonFrame(title: title, selected: selected) {
+        VStack(spacing: 4, alignment: .center) {
+            HStack(spacing: 0) { content }.frame(width: itemW).justify(.center).pixelCenter("round")
+            ZStack {
+                HStack(spacing: 0) { Label(text: title, role: .smallStrong).lineLimit(1) }.frame(width: itemW).justify(.center).pixelCenter("round").opacity(selected ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+                HStack(spacing: 0) { Label(text: title, role: .small, tone: .secondary).lineLimit(1) }.frame(width: itemW).justify(.center).pixelCenter("round").opacity(selected ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+            }.frame(width: itemW)
+        }.justify(.center).pixelCenter().frame(width: itemW, height: height)
+    }.spacing(0).frame(width: itemW, height: height).pressScale(1.03).pressOpacity(1).accessibility(title, role: "radioButton", value: selected ? "1" : "0").id(id)
+}
+
+component EditorSelection(index, itemW, isTab) {
+    Surface(role: isTab ? "page" : "card", shape: isTab ? "smoothCapsule" : "segment") {}
+        .frame(width: itemW - 6, height: isTab ? 50 : 54)
+        .offset(x: index * itemW + 3, y: 3)
+        .animation(duration: 0.2, curve: "easeOut")
+}
+
+component TranslateTabs(mode) {
+    let containerW = screenWidth - 40
+    let tabW = floor(containerW / 3)
+    let sel = tabIndex(mode)
+    VStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            Surface(role: .card, shape: .smoothCapsule) {}.frame(width: containerW, height: 56)
+            EditorSelection(index: sel, itemW: tabW, isTab: true)
+            HStack(spacing: 0) {
+                EditorChoice(title: l10n("Translate.TabTranslate"), selected: mode == "translate", itemW: tabW, height: 56, id: "tab_translate") {
+                    Icon(mode == "translate" ? "theme:Icon_InputTranslate_Translate:text" : "theme:Icon_InputTranslate_Translate:grayIcon")
+                }.onTap { changeMode("translate") }
+                EditorChoice(title: l10n("Translate.TabStyle"), selected: mode == "style", itemW: tabW, height: 56, id: "tab_style") {
+                    Icon(mode == "style" ? "theme:Icon_InputTranslate_Style:text" : "theme:Icon_InputTranslate_Style:grayIcon")
+                }.onTap {
+                    changeMode("style")
+                    let styles = activeStyles()
+                    if data.styleId == "" && !data.emojify && count(styles) >= 2 {
+                        let mid = floor(count(styles) / 2) - 1
+                        let anchor = "style." + styles[mid].id
+                        after(0.2) { ui.tooltip(anchor, l10n("Translate.SelectStyle")) }
+                    }
+                }
+                EditorChoice(title: l10n("Translate.TabFix"), selected: mode == "fix", itemW: tabW, height: 56, id: "tab_fix") {
+                    Icon(mode == "fix" ? "theme:Icon_InputTranslate_Fix:text" : "theme:Icon_InputTranslate_Fix:grayIcon")
+                }.onTap { changeMode("fix") }
+            }
+        }.frame(width: containerW, height: 56).accessibility(role: "tabGroup").id("tab_selector")
+    }.padding(h: pageInset).fillWidth()
+}
+
+component StyleChip(style, selected, itemW) {
+    EditorChoice(title: styleTitle(style), selected: selected, itemW: itemW, height: 60, id: "style." + style.id) {
+        if style.fileId == "" {
+            Icon(selected ? "theme:Icon_AiEditor_Prompt:accent" : "theme:Icon_AiEditor_Prompt:grayIcon")
+        } else {
+            RichLabel(spans: [["text": "⭐️", "emoji": style.fileId]], role: .emoji).lineLimit(1)
+        }
+    }.onTap { chooseStyle(style.id) }
+        .onMenu { if style.isCustom { ui.menu("styleMenu", styleMenuItems(style)) } }
+}
+
+component StyleStrip(styles, selectedId) {
+    let visibleW = screenWidth - 40
+    let totalSlots = max(1, count(styles) + 1)
+    let itemW = max(floor(visibleW / totalSlots), 60)
+    let selectedIndex = findIndex(styles, s => s.id == selectedId)
+    ZStack(alignment: .bottomLeading) {
+        ScrollView(.horizontal, reveal: selectedId != "" ? "style." + selectedId : "") {
+            ZStack(alignment: .topLeading) {
+                if selectedIndex >= 0 {
+                    EditorSelection(index: selectedIndex, itemW: itemW, isTab: false)
+                }
+                HStack(spacing: 0) {
+                    for s in styles key s.id {
+                        StyleChip(style: s, selected: s.id == selectedId, itemW: itemW)
+                    }
+                    TextButtonFrame(title: l10n("TranslateModal.Create")) {
+                        VStack(spacing: 4, alignment: .center) {
+                            HStack(spacing: 0) { Icon("theme:Icon_NewStyle_Create:secondary") }.frame(width: itemW).justify(.center).pixelCenter("round")
+                            HStack(spacing: 0) { Label(text: l10n("TranslateModal.Create"), role: .small, tone: .secondary).lineLimit(1) }.frame(width: itemW).justify(.center).pixelCenter("round")
+                        }.justify(.center).pixelCenter().frame(width: itemW, height: 60)
+                    }.spacing(0).frame(width: itemW, height: 60).pressScale(1.03).pressOpacity(1)
+                        .onTap { translate.editStyle("") }
+                        .accessibility(l10n("TranslateModal.Create"), role: "button")
+                        .id("style_create")
+                }
+            }
+        }.frame(height: 60).fillWidth().id("style_selector")
+        RowSeparator()
+    }.fillWidth()
+}
+
+component TranslateCard() {
+    VStack(spacing: 0) {
+        ContentCard(standalone: usesStandaloneOriginalReveal, variant: .translation) {
+            VStack(spacing: 0) { content; Spacer().frame(height: 0) }
+        }
+    }.padding(h: pageInset)
+}
+
+component LanguageButton(header, id) {
+    TextButtonFrame(title: header.text) {
+        HStack(spacing: 4, alignment: .center) {
+            RichLabel(spans: [["text": header.prefix], ["text": header.language, "role": "detailStrong", "tone": "accent"], ["text": header.suffix]], role: .text, tone: "muted").lineLimit(1)
+            ZStack {
+                Surface(role: .accentWash, shape: .capsule) {}.frame(width: 16, height: 16)
+                Icon(name: "theme:Icon_Small_Chevron_Down:text", role: "accent", size: 16)
+            }.frame(width: 16, height: 16)
+        }.pixelCenter()
+    }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress()
+        .accessibility(header.text, role: "button").id(id)
+}
+
+component EmojifyControl(on, dimmed) {
+    TextButtonFrame(title: l10n("Translate.Emojify"), selected: on) {
+        HStack(spacing: 4, alignment: .center) {
+            RoundCheckbox(selected: on)
+            Label(text: l10n("Translate.Emojify"), role: .primary, tone: .muted).lineLimit(1)
+        }.pixelCenter()
+    }.spacing(0).opacity(dimmed ? 0.5 : 1).priority(1)
+        .onTap {
+            data["emojify"] = !data.emojify
+            request()
+        }
+        .accessibility(l10n("Translate.Emojify"), role: "checkBox", value: on ? "1" : "0")
+        .id("emojify_toggle")
+}
+
+Screen {
+    if data.ready {
+        let showOriginal = !data.isInputMode || data.mode == "translate" || data.mode == "fix"
+        let isStyleMode = data.isInputMode && data.mode == "style"
+        let isLoading = awaitingResult()
+        let showEmojify = data.isInputMode && data.mode != "fix" && !data.limitExceeded
+        let showCopy = hasTranslated() && !isLoading && data.canCopy
+        let toLangLabel = toLanguageLabel()
+
+        SectionGap().frame(height: 10)
+
+        if data.isInputMode {
+            TranslateTabs(mode: data.mode)
+            SectionGap()
+        }
+
+        let restriction = copyRestrictionText(data.copyRestrictionKind)
+        if restriction != "" {
+            Header(text: restriction)
+        }
+
+        TranslateCard() {
+            if showOriginal {
+                let fromName = languageName(data.fromCode)
+                let fromHeader = languageHeader(l10n("Translate.From", languagePlaceholder), fromName)
+                ZStack(alignment: .bottomLeading) {
+                    ZStack(alignment: .bottomTrailing) {
+                        VStack(spacing: 6, alignment: .leading) {
+                            HStack(spacing: 0, alignment: .center) {
+                                LanguageButton(header: fromHeader, id: "from_header")
+                                    .onTap { ui.menu("pickFrom", languages.menu(data.fromCode)) }
+                                    .onMenu { ui.menu("pickFrom", languages.menu(data.fromCode)) }
+                                Spacer()
+                            }.frame(height: 16).fillWidth()
+
+                            if data.isRich {
+                                Media("translate.rich:original").selectable(data.canCopy)
+                                    .frame(maxHeight: fromRevealed() ? nil : collapsedRichHeight + 2).fillWidth().id("original_rich")
+                            } else if usesStandaloneOriginalReveal {
+                                if data.text != "" {
+                                    let body = fromRevealed() ? data.text : replace(data.text, "\n", " ")
+                                    RichLabel(spans: [mergeRecord(originalFont, ["text": body])], role: .text).lineLimit(fromRevealed() ? 0 : 2).selectable(data.canCopy)
+                                        .frame(width: text.measure(body, originalFont, originalWidth(), fromRevealed() ? 0 : 2)[0]).id("original_text")
+                                } else {
+                                    Spacer().frame(height: 0)
+                                }
+                            } else {
+                                RichLabel(spans: fromSpans(), role: .text).lineLimit(fromRevealed() ? 0 : 2).selectable(data.canCopy).fillWidth().id("original_text")
+                            }
+                        }.padding(h: rowInset, v: 12).frame(width: usesStandaloneOriginalReveal ? screenWidth - 40 : nil).fillWidth().id("original")
+
+                        if fromCanReveal() {
+                            let moreHeight = showMoreHeight()
+                            TextButtonFrame(title: l10n("Translate.ShowMore")) {
+                                HStack(spacing: 0, alignment: .center) {
+                                    EdgeShadow(color: "card", edge: "trailing").frame(width: 30, height: moreHeight)
+                                    Surface(role: .card) {
+                                        VStack(spacing: 0) {
+                                            if usesStandaloneOriginalReveal {
+                                                RichLabel(spans: [mergeRecord(revealFont, ["text": l10n("Translate.ShowMore")])], role: .textMedium, tone: "accent").lineLimit(1)
+                                            } else {
+                                                Label(text: l10n("Translate.ShowMore"), role: .headline, tone: .accent).lineLimit(1)
+                                            }
+                                        }.justify(.center).pixelCenter("round").frame(height: moreHeight)
+                                    }
+                                }.frame(height: moreHeight)
+                            }.spacing(0).pressScale(1.03).pressOpacity(1).margin(trailing: 14, bottom: 11)
+                                .onTap { revealed = true }
+                                .accessibility(l10n("Translate.ShowMore"), role: "button")
+                                .id(usesStandaloneOriginalReveal ? "standalone_reveal_from" : "reveal_from")
+                        }
+                    }.fillWidth()
+                    RowSeparator()
+                }.fillWidth()
+            }
+
+            if isStyleMode {
+                StyleStrip(styles: activeStyles(), selectedId: data.styleId)
+                if data.styleId == "prompt" {
+                    InputRow(text: $customPrompt, id: "custom_prompt", placeholder: l10n("TranslateModal.PromptPlaceholder"), limit: 1024)
+                    RowSeparator()
+                }
+            }
+
+            ZStack(alignment: .bottomTrailing) {
+                VStack(spacing: 6, alignment: .leading) {
+                    HStack(spacing: 0, alignment: .center) {
+                        if toLangLabel != "" {
+                            let toHeader = languageHeader(l10n("Translate.To", languagePlaceholder), toLangLabel)
+                            LanguageButton(header: toHeader, id: "to_header")
+                                .onTap { ui.menu("pickTo", toMenuItems()) }
+                                .onMenu { ui.menu("pickTo", toMenuItems()) }
+                        } else {
+                            Label(text: resultHeaderLabel(), role: .primary, tone: .muted).lineLimit(1).id("to_header")
+                        }
+                        Spacer()
+                        if showEmojify {
+                            EmojifyControl(on: data.emojify, dimmed: isLoading).offset(y: -0.5)
+                        }
+                    }.pixelCenter().frame(height: 16).fillWidth()
+
+                    if isLoading {
+                        let loading = loadingSpans()
+                        if count(loading) > 0 {
+                            RichLabel(spans: loading, role: .text, loading: true).lineLimit(3).fillWidth().id("translated_loading")
+                        } else {
+                            HStack(spacing: 0) {
+                                BusyIndicator(variant: .standard, tone: .primary).frame(width: 20, height: 20)
+                                Spacer()
+                            }.frame(height: 30).fillWidth().id("translated_loading")
+                        }
+                    } else if translatedRichKey() != "" {
+                        Media("translate.rich:" + translatedRichKey()).selectable(data.canCopy).fillWidth().id("translated_rich")
+                    } else {
+                        RichLabel(spans: translatedSpans(), role: .text).selectable(data.canCopy).fillWidth().id("translated_text")
+                    }
+                }.padding(leading: 14, top: 12, bottom: showCopy ? 16 : 12, trailing: 14).fillWidth().id("translated")
+
+                if showCopy {
+                    ImageButton(image: "theme:Icon_CopyLink:accent", scale: 1.03).margin(trailing: 14, bottom: 8)
+                        .onTap {
+                            translate.copyTranslation()
+                            ui.toast(l10n("Share.Link.Copied"))
+                        }
+                        .accessibility(l10n("VoiceOver.Common.Copy"), role: "button")
+                        .id("copy_button")
+                }
+            }.fillWidth()
+        }
+
+        let author = selectedAuthor()
+        if isStyleMode && author != "" {
+            Footer(text: l10n("TranslateModal.StyleByAuthor", author))
+        }
+
+        if hasTranslated() && data.hasTranslateEntireChat {
+            SectionGap()
+            Card {
+                if data.canCopy {
+                    ActionRow(title: l10n("Translate.CopyToClipboard"), id: "copy_translation", color: "accent").onTap {
+                        translate.copyTranslation()
+                        ui.toast(l10n("Share.Link.Copied"))
+                    }
+                    RowSeparator()
+                }
+                ActionRow(title: l10n("Translate.TranslateEntireChat"), id: "translate_chat", color: "accent").onTap {
+                    translate.translateEntireChat()
+                    ui.done()
+                }
+            }
+        }
+
+        if data.hasAlwaysUse {
+            SectionGap()
+            Card {
+                SwitchRow(title: l10n("TranslateModal.Controller.AlwaysUse"), on: data.alwaysUse, id: "always_use_ai", enabled: canToggleAlwaysUse())
+            }
+            Footer(text: l10n("TranslateModal.Controller.AlwaysUseInfo"))
+        }
+    }
+}

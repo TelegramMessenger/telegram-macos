@@ -1,5 +1,3 @@
-import Foundation
-
 struct RowHitStamp: Equatable {
     var lineage: UInt64
     var edits: UInt64
@@ -28,15 +26,6 @@ public struct RowHit: Hashable {
     }
     var stamp: RowHitStamp = .none
 
-    public init(key: RowKey, index: Int, topPx: Px, heightPx: Px, flags: RowFlags, order: HistoryOrder) {
-        self.key = key
-        self.index = index
-        self.topPx = topPx
-        self.heightPx = heightPx
-        self.flags = flags
-        self.order = order
-    }
-
     public static func == (a: RowHit, b: RowHit) -> Bool {
         a.key == b.key && a.index == b.index && a.topPx == b.topPx && a.heightPx == b.heightPx && a.flags == b.flags && a.order == b.order
     }
@@ -51,194 +40,194 @@ public struct RowHit: Hashable {
     }
 
     public var bottomPx: Px { topPx + heightPx }
-
-    public var isReadingAnchorCandidate: Bool {
-        heightPx > 0 && flags.isDisjoint(with: .readingExcluded)
-    }
 }
 
-public struct RowGeometry {
+struct RowGeometry {
     private var storage: HeightTree
-    public private(set) var copies = 0
 
-    public init(reserving capacity: Int = 512) {
+    init(reserving capacity: Int = 512) {
         storage = HeightTree(reserving: capacity)
     }
 
-    public var count: Int { storage.count }
-    public var totalPx: Px { storage.total }
-    public var isEmpty: Bool { storage.root < 0 }
+    var count: Int { storage.count }
+    var totalPx: Px { storage.total }
+    var isEmpty: Bool { storage.root < 0 }
 
-    public var visits: Int { storage.visits }
-    public var growths: Int { storage.growths }
-
-    @discardableResult
-    public func takeVisits() -> Int {
-        let taken = storage.visits
-        storage.visits = 0
-        return taken
-    }
-
-    public func contains(_ key: RowKey) -> Bool {
+    func contains(_ key: RowKey) -> Bool {
         storage.slot[key] != nil
     }
 
-    public func hit(_ key: RowKey) -> RowHit? {
-        guard let n = storage.slot[key] else { return nil }
-        return makeHit(n, top: storage.top(of: n), index: storage.index(of: n))
+    func hit(_ key: RowKey) -> RowHit? {
+        storage.slot[key].map(makeHit)
     }
 
-    public func topPx(of key: RowKey) -> Px? {
-        guard let n = storage.slot[key] else { return nil }
-        return storage.top(of: n)
+    func topPx(of key: RowKey) -> Px? {
+        storage.slot[key].map(storage.top(of:))
     }
 
-    public func heightPx(of key: RowKey) -> Px? {
-        guard let n = storage.slot[key] else { return nil }
-        return Px(storage.height[Int(n)])
+    func heightPx(of key: RowKey) -> Px? {
+        storage.slot[key].map { Px(storage.height[Int($0)]) }
     }
 
-    public func flags(of key: RowKey) -> RowFlags? {
-        guard let n = storage.slot[key] else { return nil }
-        return storage.flags[Int(n)]
+    func order(of key: RowKey) -> HistoryOrder? {
+        storage.slot[key].map { storage.ordering[Int($0)].order }
     }
 
-    public func order(of key: RowKey) -> HistoryOrder? {
-        guard let n = storage.slot[key] else { return nil }
-        return storage.order[Int(n)]
+    func index(of key: RowKey) -> Int? {
+        storage.slot[key].map(storage.index(of:))
     }
 
-    public func index(of key: RowKey) -> Int? {
-        guard let n = storage.slot[key] else { return nil }
-        return storage.index(of: n)
-    }
-
-    public func row(at y: Px) -> RowHit? {
+    func row(at y: Px) -> RowHit? {
         guard let found = storage.node(atY: y) else { return nil }
         return makeHit(found.node, top: found.top, index: found.index)
     }
 
-    public func row(atIndex i: Int) -> RowHit? {
-        guard let found = storage.node(atIndex: i) else { return nil }
-        return makeHit(found.node, top: found.top, index: i)
+    func first() -> RowHit? {
+        guard let n = storage.outermostNode(along: storage.left) else { return nil }
+        return makeHit(n, top: 0, index: 0)
     }
 
-    public func first() -> RowHit? {
-        row(atIndex: 0)
+    func last() -> RowHit? {
+        guard let n = lastSlot() else { return nil }
+        return makeHit(n, top: totalPx - Px(storage.height[Int(n)]), index: count - 1)
     }
 
-    public func last() -> RowHit? {
-        row(atIndex: count - 1)
+    func next(after hit: RowHit) -> RowHit? {
+        neighbor(of: hit, forward: true)
     }
 
-    public func next(after hit: RowHit) -> RowHit? {
+    func walkKeys(from first: RowHit, while visit: (RowKey, RowKey?) -> Bool) {
+        var key = first.key
+        var next = storage.slot[key].map(storage.successor) ?? -1
+        while next >= 0 {
+            let successor = storage.key[Int(next)]
+            guard visit(key, successor) else { return }
+            key = successor
+            next = storage.successor(next)
+        }
+        _ = visit(key, nil)
+    }
+
+    func previous(before hit: RowHit) -> RowHit? {
+        neighbor(of: hit, forward: false)
+    }
+
+    @inline(__always)
+    private func neighbor(of hit: RowHit, forward: Bool) -> RowHit? {
         guard let n = storage.slot[hit.key] else { return nil }
-        let s = storage.successor(n)
-        guard s >= 0 else { return nil }
-        guard hit.stamp == storage.stamp else { return makeHit(s, top: storage.top(of: s), index: storage.index(of: s)) }
-        return makeHit(s, top: hit.topPx + Px(storage.height[Int(n)]), index: hit.index + 1)
+        let adjacent = forward ? storage.successor(n) : storage.predecessor(n)
+        guard adjacent >= 0 else { return nil }
+        guard hit.stamp == storage.stamp else { return makeHit(adjacent) }
+        let top = forward ? hit.topPx + Px(storage.height[Int(n)]) : hit.topPx - Px(storage.height[Int(adjacent)])
+        return makeHit(adjacent, top: top, index: hit.index + (forward ? 1 : -1))
     }
 
-    public func previous(before hit: RowHit) -> RowHit? {
-        guard let n = storage.slot[hit.key] else { return nil }
-        let p = storage.predecessor(n)
-        guard p >= 0 else { return nil }
-        guard hit.stamp == storage.stamp else { return makeHit(p, top: storage.top(of: p), index: storage.index(of: p)) }
-        return makeHit(p, top: hit.topPx - Px(storage.height[Int(p)]), index: hit.index - 1)
-    }
-
-    public func firstReadingAnchor(atOrBelow y: Px, scanLimit: Int) -> RowHit? {
-        var current = y < 0 ? first() : row(at: y)
-        var examined = 0
-        while let candidate = current, examined < scanLimit {
-            if candidate.isReadingAnchorCandidate { return candidate }
-            examined += 1
-            current = next(after: candidate)
+    func firstReadingAnchor(atOrBelow y: Px, scanLimit: Int) -> RowHit? {
+        guard scanLimit > 0 else { return nil }
+        let start: (node: Int32, top: Px, index: Int)
+        if y < 0 {
+            guard let first = storage.outermostNode(along: storage.left) else { return nil }
+            start = (first, 0, 0)
+        } else {
+            guard let found = storage.node(atY: y) else { return nil }
+            start = found
+        }
+        var (node, top, index) = start
+        for examined in 1...scanLimit {
+            guard node >= 0 else { break }
+            let i = Int(node)
+            if storage.height[i] > 0 && storage.flags[i].isDisjoint(with: .readingExcluded) {
+                return makeHit(node, top: top, index: index)
+            }
+            guard examined < scanLimit else { break }
+            top += Px(storage.height[i])
+            index += 1
+            node = storage.successor(node)
         }
         return nil
     }
 
-    public func lastPinTarget(scanLimit: Int) -> RowHit? {
-        lastPinTarget(from: last(), scanLimit: scanLimit)
-    }
-
-    public func lastPinTarget(from last: RowHit?, scanLimit: Int) -> RowHit? {
-        var current = last
-        var examined = 0
-        while let candidate = current, examined < scanLimit {
-            if !candidate.flags.contains(.sponsored) { return candidate }
-            examined += 1
-            current = previous(before: candidate)
+    func lastPinTarget(scanLimit: Int) -> RowHit? {
+        guard scanLimit > 0, var node = lastSlot() else { return nil }
+        var top = totalPx
+        var index = count - 1
+        for examined in 1...scanLimit {
+            guard node >= 0 else { return nil }
+            top -= Px(storage.height[Int(node)])
+            if !storage.flags[Int(node)].contains(.sponsored) {
+                return makeHit(node, top: top, index: index)
+            }
+            guard examined < scanLimit else { break }
+            index -= 1
+            node = storage.predecessor(node)
         }
         return nil
     }
 
-    public func lowerBound(order: HistoryOrder) -> RowHit? {
+    @inline(__always)
+    private func lastSlot() -> Int32? {
+        if storage.lastNode < 0 {
+            guard let node = storage.outermostNode(along: storage.right) else { return nil }
+            storage.lastNode = node
+        }
+        return storage.lastNode
+    }
+
+    func lowerBound(order: HistoryOrder) -> RowHit? {
         guard let found = storage.lowerBound(order) else { return nil }
         return makeHit(found.node, top: found.top, index: found.index)
     }
 
-    public func forEach(indices: Range<Int>, _ body: (RowHit) -> Void) {
-        let lower = max(indices.lowerBound, 0)
-        let upper = min(indices.upperBound, count)
-        guard lower < upper else { return }
-        var current = row(atIndex: lower)
-        var remaining = upper - lower
-        while let hit = current, remaining > 0 {
-            body(hit)
-            remaining -= 1
-            if remaining > 0 { current = next(after: hit) }
-        }
+    @discardableResult
+    mutating func insert<C: Collection>(_ rows: C, at index: Int) -> Int where C.Element == RowSpec {
+        insert(rows, at: index, onInsert: { _ in })
     }
 
-    @discardableResult
-    public mutating func insert<C: Collection>(_ rows: C, at index: Int) -> Int where C.Element == RowSpec {
+    mutating func insert<C: Collection>(_ rows: C, at index: Int, onInsert: (RowSpec) -> Void) -> Int where C.Element == RowSpec {
         guard !rows.isEmpty else { return 0 }
         makeUnique()
-        return storage.insert(rows, at: index)
+        return storage.insert(rows, at: index, onInsert: onInsert)
     }
 
     @discardableResult
-    public mutating func remove(_ key: RowKey) -> RowHit? {
+    mutating func remove(_ key: RowKey) -> RowHit? {
         guard let removed = hit(key) else { return nil }
-        makeUnique()
-        storage.removeRange(removed.index, removed.index + 1)
+        removeSingle(key)
         return removed
     }
 
-    public mutating func removeRange(_ indices: Range<Int>) {
+    mutating func removeSingle(_ key: RowKey) {
+        makeUnique()
+        guard let node = storage.slot.removeValue(forKey: key) else { return }
+        storage.detach(node)
+        storage.recycle(node)
+    }
+
+    mutating func removeRange(_ indices: Range<Int>) {
         guard !indices.isEmpty, !isEmpty else { return }
         makeUnique()
         storage.removeRange(indices.lowerBound, indices.upperBound)
     }
 
-    public mutating func removeAll() {
-        guard !isEmpty else { return }
-        makeUnique()
-        storage.freeSubtree(storage.root)
-        storage.root = -1
+    mutating func replaceHeight(_ key: RowKey, _ heightPx: Px) -> (old: Px, new: Px)? {
+        guard let n = storage.slot[key] else { return nil }
+        let old = Px(storage.height[Int(n)])
+        let new = RowSpec.storableHeight(heightPx)
+        if new != old {
+            makeUnique()
+            storage.setHeight(n, Int32(new))
+        }
+        return (old, new)
     }
 
-    public mutating func setHeight(_ key: RowKey, _ heightPx: Px) {
-        guard let n = storage.slot[key] else { return }
-        makeUnique()
-        storage.setHeight(n, Int32(clamping: max(0, heightPx)))
-    }
-
-    public mutating func setFlags(_ key: RowKey, _ flags: RowFlags) {
-        guard let n = storage.slot[key] else { return }
+    mutating func setFlags(_ key: RowKey, _ flags: RowFlags) {
+        guard let n = storage.slot[key], storage.flags[Int(n)] != flags else { return }
         makeUnique()
         storage.flags[Int(n)] = flags
     }
 
-    public mutating func setOrder(_ key: RowKey, _ order: HistoryOrder) {
-        guard let n = storage.slot[key] else { return }
-        makeUnique()
-        storage.order[Int(n)] = order
-    }
-
     @discardableResult
-    public mutating func rename(_ key: RowKey, to newKey: RowKey) -> Bool {
+    mutating func rename(_ key: RowKey, to newKey: RowKey) -> Bool {
         if key == newKey { return contains(key) }
         guard let n = storage.slot[key], storage.slot[newKey] == nil else { return false }
         makeUnique()
@@ -248,42 +237,28 @@ public struct RowGeometry {
         return true
     }
 
-    public mutating func move(_ key: RowKey, toIndex: Int) {
-        guard let n = storage.slot[key] else { return }
+    mutating func replaceAll<C: Collection>(_ rows: C) where C.Element == RowSpec {
         makeUnique()
-        storage.detach(n, at: storage.index(of: n))
-        storage.attach(n, at: toIndex)
-    }
-
-    public mutating func replaceAll<C: Collection>(_ rows: C) where C.Element == RowSpec {
-        makeUnique()
-        storage.freeSubtree(storage.root)
-        storage.root = -1
+        storage.removeAll()
+        storage.reserve(total: rows.count)
         let (run, _) = storage.buildRun(rows)
         storage.setRoot(run)
     }
 
-    public mutating func rescale(from old: PixelScale, to new: PixelScale) {
+    mutating func rescale(from old: PixelScale, to new: PixelScale) {
         guard old != new, !isEmpty else { return }
         makeUnique()
         storage.rescaleHeights { Int32(clamping: max(0, old.rescale(Px($0), to: new))) }
     }
 
-    var depth: Int { storage.depth }
-    var slotCapacity: Int { storage.height.count }
-    var freeSlots: Int { storage.free.count }
-
-    func slotIndex(of key: RowKey) -> Int? {
-        storage.slot[key].map { Int($0) }
-    }
-
-    func validate() -> String? {
-        storage.validate()
+    private func makeHit(_ n: Int32) -> RowHit {
+        let position = storage.position(of: n)
+        return makeHit(n, top: position.top, index: position.index)
     }
 
     private func makeHit(_ n: Int32, top: Int64, index: Int) -> RowHit {
         let i = Int(n)
-        var hit = RowHit(key: storage.key[i], index: index, topPx: top, heightPx: Px(storage.height[i]), flags: storage.flags[i], order: storage.order[i])
+        var hit = RowHit(key: storage.key[i], index: index, topPx: top, heightPx: Px(storage.height[i]), flags: storage.flags[i], order: storage.ordering[i].order)
         hit.stamp = storage.stamp
         return hit
     }
@@ -291,8 +266,8 @@ public struct RowGeometry {
     private mutating func makeUnique() {
         if !isKnownUniquelyReferenced(&storage) {
             storage = storage.copy()
-            copies += 1
         }
+        storage.lastNode = -1
         storage.edits &+= 1
     }
 }

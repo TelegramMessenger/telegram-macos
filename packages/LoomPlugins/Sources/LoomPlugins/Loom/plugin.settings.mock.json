@@ -1,6 +1,103 @@
 {
-  "state": {"plugins": [], "available": true, "busy": false},
+  "state": {
+    "plugins": [],
+    "available": true,
+    "busy": false
+  },
   "width": 560,
   "height": 600,
-  "scenarios": {"dark": {"theme": "dark"}}
+  "scenarios": {
+    "pending": {"state": {"plugins": [{"id": "org.example.fixture0", "initial": "T", "name": "Timer", "icon": "", "enabled": true, "pages": [{"id": "org.example.fixture0", "title": "ßeta"}], "pendingUpdate": "", "editable": true, "modified": false, "signer": "", "publisher": "", "origin": "", "places": "", "grants": [], "requiredExplanation": "", "updates": "", "availableUpdate": "", "opens": "", "notice": "", "granted": "Read messages"}], "copyingPlugins": ["org.example.fixture0"]}},
+    "error": {"state": {"plugins": [{"id": "org.example.fixture0", "initial": "T", "name": "Timer", "icon": "", "enabled": true, "pages": [{"id": "org.example.fixture0", "title": "ßeta"}], "pendingUpdate": "", "editable": true, "modified": false, "signer": "", "publisher": "", "origin": "", "places": "", "grants": [], "requiredExplanation": "", "updates": "", "availableUpdate": "", "opens": "", "notice": "", "granted": "Read messages"}]}},
+    "done": {"state": {"plugins": [{"id": "org.example.fixture0", "initial": "T", "name": "Timer", "icon": "", "enabled": true, "pages": [{"id": "org.example.fixture0", "title": "ßeta"}], "pendingUpdate": "", "editable": true, "modified": true, "signer": "", "publisher": "", "origin": "", "places": "", "grants": [], "requiredExplanation": "", "updates": "", "availableUpdate": "", "opens": "", "notice": "", "granted": "Read messages"}]}},
+    "dark": {
+      "theme": "dark"
+    },
+    "selection": {
+      "state": {
+        "plugins": [
+          {
+            "id": "org.example.fixture0",
+            "initial": "SS",
+            "name": "ßeta",
+            "icon": "",
+            "enabled": true,
+            "pages": [
+              {
+                "id": "org.example.fixture0",
+                "title": "ßeta"
+              }
+            ],
+            "pendingUpdate": "",
+            "editable": false,
+            "modified": false,
+            "signer": "",
+            "publisher": "",
+            "origin": "",
+            "places": "",
+            "grants": [],
+            "requiredExplanation": "",
+            "updates": "",
+            "availableUpdate": "",
+            "opens": "",
+            "notice": ""
+          },
+          {
+            "id": "org.example.fixture1",
+            "initial": "🇯🇵",
+            "name": "🇯🇵 Notebook",
+            "icon": "",
+            "enabled": true,
+            "pages": [
+              {
+                "id": "org.example.fixture1",
+                "title": "🇯🇵 Notebook"
+              }
+            ],
+            "pendingUpdate": "",
+            "editable": false,
+            "modified": false,
+            "signer": "",
+            "publisher": "",
+            "origin": "",
+            "places": "",
+            "grants": [],
+            "requiredExplanation": "",
+            "updates": "",
+            "availableUpdate": "",
+            "opens": "",
+            "notice": ""
+          },
+          {
+            "id": "org.example.fixture2",
+            "initial": "É",
+            "name": "écho",
+            "icon": "",
+            "enabled": true,
+            "pages": [
+              {
+                "id": "org.example.fixture2",
+                "title": "écho"
+              }
+            ],
+            "pendingUpdate": "",
+            "editable": false,
+            "modified": false,
+            "signer": "",
+            "publisher": "",
+            "origin": "",
+            "places": "",
+            "grants": [],
+            "requiredExplanation": "",
+            "updates": "",
+            "availableUpdate": "",
+            "opens": "",
+            "notice": ""
+          }
+        ],
+        "showHeading": true
+      },
+      "height": 900
+    }
+  }
 }

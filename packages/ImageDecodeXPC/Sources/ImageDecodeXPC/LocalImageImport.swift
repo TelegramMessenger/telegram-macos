@@ -1,6 +1,6 @@
+import PlatformServices
 import AppKit
 import CoreServices
-import Foundation
 
 public func isPDFImport(_ data: Data) -> Bool {
     return data.starts(with: Data("%PDF-".utf8))
@@ -36,18 +36,11 @@ public func isolatedImage(data: Data, client: ImageDecodeClient = .shared, compl
     }
 }
 
-protocol ImageImportPasteboard {
-    func availableType(from types: [NSPasteboard.PasteboardType]) -> NSPasteboard.PasteboardType?
-    func data(forType type: NSPasteboard.PasteboardType) -> Data?
-    func string(forType type: NSPasteboard.PasteboardType) -> String?
-    func propertyList(forType type: NSPasteboard.PasteboardType) -> Any?
-}
+let preferredImageTypeIdentifiers = ["public.jpeg", "public.heic", "public.heif", "public.png", "public.tiff"]
 
-extension NSPasteboard: ImageImportPasteboard {}
-
-private func imagePasteboardType(_ pasteboard: ImageImportPasteboard) -> NSPasteboard.PasteboardType? {
-    let preferred = ["public.jpeg", "public.heic", "public.heif", "public.png"].map { NSPasteboard.PasteboardType($0) }
-    return pasteboard.availableType(from: preferred + [.tiff] + NSImage.imageTypes.map { NSPasteboard.PasteboardType($0) })
+private func imagePasteboardType(_ pasteboard: PlatformPasteboardReading) -> PlatformPasteboardType? {
+    let preferred = preferredImageTypeIdentifiers.map { PlatformPasteboardType($0) }
+    return pasteboard.availableType(from: preferred + NSImage.imageTypes.map { PlatformPasteboardType($0) })
 }
 
 public func isImportableImageFile(_ url: URL) -> Bool {
@@ -55,45 +48,33 @@ public func isImportableImageFile(_ url: URL) -> Bool {
     return NSImage.imageTypes.contains { UTTypeConformsTo(type, $0 as CFString) }
 }
 
-private func imagePasteboardURL(_ pasteboard: ImageImportPasteboard) -> URL? {
+private func imagePasteboardURL(_ pasteboard: PlatformPasteboardReading) -> URL? {
     guard let url = anyPasteboardURL(pasteboard), isImportableImageFile(url) else { return nil }
     return url
 }
 
-private func anyPasteboardURL(_ pasteboard: ImageImportPasteboard) -> URL? {
+private func anyPasteboardURL(_ pasteboard: PlatformPasteboardReading) -> URL? {
     if let value = pasteboard.string(forType: .fileURL), let url = URL(string: value), url.isFileURL {
         return url
     }
-    if let paths = pasteboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String], let path = paths.first {
+    if let paths = pasteboard.filePaths, let path = paths.first {
         return URL(fileURLWithPath: path)
     }
     return nil
 }
 
-public func isolatedImagePasteboardData(_ pasteboard: NSPasteboard) -> (type: NSPasteboard.PasteboardType, data: Data)? {
-    return isolatedImagePasteboardData(pasteboard as ImageImportPasteboard)
-}
-
-func isolatedImagePasteboardData(_ pasteboard: ImageImportPasteboard) -> (type: NSPasteboard.PasteboardType, data: Data)? {
+public func isolatedImagePasteboardData(_ pasteboard: PlatformPasteboardReading) -> (type: PlatformPasteboardType, data: Data)? {
     guard let type = imagePasteboardType(pasteboard), let data = pasteboard.data(forType: type) else {
         return nil
     }
     return (type, data)
 }
 
-public func isolatedImagePasteboardHasImage(_ pasteboard: NSPasteboard) -> Bool {
-    return isolatedImagePasteboardHasImage(pasteboard as ImageImportPasteboard)
-}
-
-func isolatedImagePasteboardHasImage(_ pasteboard: ImageImportPasteboard) -> Bool {
+public func isolatedImagePasteboardHasImage(_ pasteboard: PlatformPasteboardReading) -> Bool {
     return imagePasteboardType(pasteboard) != nil || imagePasteboardURL(pasteboard) != nil
 }
 
-public func isolatedImage(pasteboard: NSPasteboard, client: ImageDecodeClient = .shared, completion: @escaping (NSImage?) -> Void) {
-    isolatedImage(pasteboard: pasteboard as ImageImportPasteboard, client: client, completion: completion)
-}
-
-func isolatedImage(pasteboard: ImageImportPasteboard, client: ImageDecodeClient, completion: @escaping (NSImage?) -> Void) {
+public func isolatedImage(pasteboard: PlatformPasteboardReading, client: ImageDecodeClient = .shared, completion: @escaping (NSImage?) -> Void) {
     if let content = isolatedImagePasteboardData(pasteboard) {
         isolatedImage(data: content.data, client: client, completion: completion)
     } else if let url = imagePasteboardURL(pasteboard) {
@@ -122,7 +103,11 @@ public func isolatedImportFile(data: Data, compress: Bool, fallbackTypeIdentifie
         return .original(typeIdentifier: type)
     }
     let longSide = Int(max(probe.originalSize.width, probe.originalSize.height))
-    for maximum in [ImageDecodeLimits.maximumSide, min(ImageDecodeLimits.maximumSide, max(4096, longSide / 2)), 4096] {
+    var candidates: [Int] = []
+    for maximum in [ImageDecodeLimits.maximumSide, min(ImageDecodeLimits.maximumSide, max(4096, longSide / 2)), 4096] where !candidates.contains(maximum) {
+        candidates.append(maximum)
+    }
+    for maximum in candidates {
         let outcome = client.decodeSynchronouslyWithStatus(data, options: ImageDecodeOptions(maxPixelSize: maximum))
         if case .terminalFailure = outcome, client.isPayloadPoisoned(data) { return nil }
         if let image = outcome.result?.image {
@@ -140,8 +125,7 @@ public func isolatedImportPixelSize(data: Data, client: ImageDecodeClient = .sha
 
 public func isolatedEditorImage(contentsOf url: URL, client: ImageDecodeClient = .shared) -> CGImage? {
     guard let data = isolatedImageData(contentsOf: url) else { return nil }
-    guard let size = isolatedImportPixelSize(data: data, client: client) else { return nil }
-    var options = ImageDecodeOptions(maxPixelSize: min(ImageDecodeLimits.maximumSide, Int(max(size.width, size.height))))
+    var options = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide)
     options.preserveSourceColorSpace = true
     options.preserveSourceBitDepth = true
     return client.decodeSynchronously(data, options: options)?.image

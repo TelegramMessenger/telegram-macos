@@ -19,9 +19,10 @@ final class TwoStepFlowTests: XCTestCase {
             }
         }
         for name in ["configuration", "check", "confirmEmail", "disable", "abort", "recoveryCode", "recover", "reset", "declineReset", "forgetNew", "holdPassword", "matchPassword", "setPassword", "setEmail"] {
-            libraries.implementAction("twoStep." + name, record(name))
+            libraries.implementAction("account.twoStep" + name.prefix(1).uppercased() + name.dropFirst(), record(name))
         }
-        libraries.implementAction("twoStep.show") { [unowned self] args, _ in
+        libraries.implementAction("ui.publish") { [unowned self] values, _ in
+            guard case let .list(args) = values.first else { return XCTFail("Expected a navigation request") }
             var line = "show " + args[0].text + " root=\(args[2].isTruthy) animated=\(args[3].isTruthy)"
             if args.count > 4, args[4] != .null { line += " title=" + args[4].text }
             if args.count > 5, args[5] != .null { line += " analytics=" + args[5].text }
@@ -57,11 +58,9 @@ final class TwoStepFlowTests: XCTestCase {
     private var confirm: (() -> Void)?
 
     private func runtime(_ file: String, _ state: [String: Value], _ libraries: LoomLibraries) throws -> LoomRuntime {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/\(file).loom"), encoding: .utf8)
-        XCTAssertThrowsError(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user), "twoStep needs app trust")
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let url = featureLoomFile("SettingsUI/Sources/SettingsUI/Loom/\(file).loom")
+        XCTAssertThrowsError(try compileFeatureLoom(url, libraries: libraries, trust: .user), "twoStep needs app trust")
+        let doc = try Document(data: compileFeatureLoom(url, libraries: libraries).encoded())
         XCTAssertEqual(doc.meta["doneState"]?.asString, "bar")
         XCTAssertEqual(doc.meta["backKeyPassThrough"], .bool(true))
         XCTAssertEqual(doc.meta["swipeBackUsesDistanceThreshold"], .bool(true))
@@ -158,9 +157,16 @@ final class TwoStepFlowTests: XCTestCase {
         XCTAssertEqual(calls.last, "confirm TwoStepAuth.Error.HaventEmail.ResetHeader")
         confirm?()
         drain()
-        XCTAssertEqual(calls.last, "reset true")
-        replies["reset"]?(.record(["result": .string("waiting"), "at": .int(Int(Date().timeIntervalSince1970) + 3 * 86400 + 30), "date": .string(""), "fullDate": .string("")]))
+        XCTAssertEqual(calls.last, "reset")
+        XCTAssertEqual(bar(runtime), "loading")
+        XCTAssertTrue(runtime.handle("link", [.string("forgot")]))
+        XCTAssertTrue(runtime.handle("forgotConfirmed"))
+        XCTAssertTrue(runtime.handle("link", [.string("reset")]))
         drain()
+        XCTAssertEqual(calls.filter { $0 == "reset" || $0.hasPrefix("confirm") }, ["confirm TwoStepAuth.Error.HaventEmail.ResetHeader", "reset"])
+        replies["reset"]?(.record(["result": .string("waiting"), "at": .int(Int(Date().timeIntervalSince1970) + 3 * 86400 + 30)]))
+        drain()
+        XCTAssertEqual(bar(runtime), "Navigation.Done off")
         guard case let .record(c)? = runtime.value(of: "config") else { return XCTFail() }
         XCTAssertGreaterThan(c["resetAt"]?.asInt ?? 0, 0)
         XCTAssertTrue(runtime.handle("link", [.string("reset")]))
@@ -168,15 +174,26 @@ final class TwoStepFlowTests: XCTestCase {
         confirm?()
         drain()
         XCTAssertEqual(calls.last, "declineReset")
+        XCTAssertEqual(bar(runtime), "loading")
+        XCTAssertTrue(runtime.handle("link", [.string("reset")]))
+        XCTAssertTrue(runtime.handle("cancelResetConfirmed"))
+        drain()
+        XCTAssertEqual(calls.last, "declineReset")
+        XCTAssertEqual(calls.filter { $0 == "declineReset" }.count, 1)
         replies["declineReset"]?(config(set: true))
         drain()
+        XCTAssertEqual(bar(runtime), "Navigation.Done off")
+        guard case let .record(declined)? = runtime.value(of: "config") else { return XCTFail() }
+        XCTAssertEqual(declined["resetAt"], .int(0))
         XCTAssertTrue(runtime.handle("link", [.string("forgot")]))
         confirm?()
         drain()
-        replies["reset"]?(.record(["result": .string("limit"), "at": .int(100), "date": .string("Jan 1"), "fullDate": .string("")]))
+        XCTAssertEqual(bar(runtime), "loading")
+        replies["reset"]?(.record(["result": .string("limit"), "at": .int(100)]))
         drain()
         XCTAssertEqual(calls.last, "info TwoStepAuth.UnableToReset")
-        replies["reset"]?(.record(["result": .string("done"), "at": .int(0), "date": .string(""), "fullDate": .string("")]))
+        XCTAssertEqual(bar(runtime), "Navigation.Done off")
+        replies["reset"]?(.record(["result": .string("done"), "at": .int(0)]))
         drain()
         XCTAssertEqual(calls.last, "confirm TwoStepAuth.ResetSuccess.Header cancel=Alert.NO")
         guard case let .record(n)? = runtime.value(of: "config") else { return XCTFail() }
@@ -420,11 +437,11 @@ final class TwoStepFlowTests: XCTestCase {
         XCTAssertEqual(calls.last, "confirm TwoStepAuth.ResetSuccess.Header")
         confirm?()
         drain()
-        XCTAssertEqual(calls.last, "reset false")
-        replies["reset"]?(.record(["result": .string("limit"), "at": .int(5), "date": .string(""), "fullDate": .string("May 5")]))
+        XCTAssertEqual(calls.last, "reset")
+        replies["reset"]?(.record(["result": .string("limit"), "at": .int(1765803600)]))
         drain()
-        XCTAssertEqual(calls.last, "toast TwoStepAuth.FloodError (May 5)")
-        replies["reset"]?(.record(["result": .string("waiting"), "at": .int(5), "date": .string(""), "fullDate": .string("")]))
+        XCTAssertEqual(calls.last, "toast TwoStepAuth.FloodError (Time.PreciseDate_m12)")
+        replies["reset"]?(.record(["result": .string("waiting"), "at": .int(5)]))
         drain()
         XCTAssertEqual(calls.last, "show settings.twostep root=true animated=true")
     }

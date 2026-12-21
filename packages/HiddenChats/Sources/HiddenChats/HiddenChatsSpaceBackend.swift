@@ -1,6 +1,6 @@
 import Foundation
 
-public enum HiddenChatsSpaceError: Error, Equatable {
+enum HiddenChatsSpaceError: Error, Equatable {
     case slotChanged
 }
 

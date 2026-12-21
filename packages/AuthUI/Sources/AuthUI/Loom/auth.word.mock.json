@@ -1,0 +1,31 @@
+{
+  "width": 380,
+  "height": 600,
+  "state": {
+    "data": {
+      "ready": true,
+      "locked": false,
+      "error": "",
+      "errorRevision": 0,
+      "kind": "word",
+      "startsWith": "ap",
+      "number": "+971 50 123 4567"
+    }
+  },
+  "scenarios": {
+    "phrase": {
+      "state": {
+        "lastError": "invalid",
+        "data": {
+          "ready": true,
+          "locked": true,
+          "error": "invalid",
+          "errorRevision": 0,
+          "kind": "phrase",
+          "startsWith": null,
+          "number": "+971 50 123 4567"
+        }
+      }
+    }
+  }
+}

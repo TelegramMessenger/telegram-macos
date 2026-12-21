@@ -1,0 +1,243 @@
+import "./peer.info.action-order.loom"
+import text
+
+state result = nil
+
+func visibleCommands(commands) = filter(commands, id => id != nil)
+
+func personalCommands(d) = visibleCommands([
+    d.autoDelete && !d.paidMessages && d.identity ? "autoDelete" : nil,
+    d.canExport ? "exportHistory" : nil,
+    d.report ? "reportUser" : nil,
+    !d.secret && d.identity && !d.paidMessages ? "secretChat" : nil,
+    d.contact && d.phone ? "shareContact" : nil,
+    !d.deleted && d.cached && !d.giftsDisallowed ? "giftUser" : nil,
+    d.walletPlatform && d.walletEnabled && d.cloud && !d.deleted && !d.bot && !d.support ? "sendMoney" : nil,
+    !d.secret && d.cached ? (d.myCopyProtected ? "enableSharing" : "disableSharing") : nil,
+    d.cached && d.contact ? "blockUser" : nil
+])
+
+func manageCommand(d) = d.directory == true && d.manageable == true && !d.thread && !d.mono ? "manage" : nil
+
+func botCommands(d) = visibleCommands([
+    manageCommand(d),
+    !d.verificationBot && d.cached ? "blockBot" : nil,
+    d.public ? "shareBot" : nil,
+    d.worksWithGroups ? "addBotToGroup" : nil
+]) + filter(d.botCommands ?? [], command => contains(["settings", "help", "privacy"], command))
+   + (d.cachedBot && !d.verificationBot && !d.editableBot ? ["reportBot"] : [])
+
+func userCommands(d) = visibleCommands([
+    !d.secret && (!d.openedFromChat || d.sidebar == true) ? "messageUser" : nil,
+    d.canCall && d.identity && d.voice ? "voiceCall" : nil,
+    d.canCall && d.identity && d.videoEnabled && d.video ? "videoCall" : nil,
+    "mute"
+]) + (d.bot ? botCommands(d) : personalCommands(d))
+
+func storyCommand(d) = d.directory && d.channel && d.member && !d.thread && !d.mono && (d.creator || d.postStories) && !d.storiesDisabled ? "addStory" : nil
+
+func groupCommands(d) = visibleCommands([
+    d.directory && d.left && !d.thread ? "joinChannel" : nil,
+    storyCommand(d),
+    manageCommand(d),
+    d.addMembers ? "addMembers" : nil,
+    d.muted != nil ? "mute" : nil,
+    d.supergroup ? "boostGroup" : nil,
+    d.supergroup && d.changeInfo ? "archiveStories" : nil,
+    d.voiceChat ? (d.channelCache && d.channel ? (d.broadcast || d.gigagroup ? "liveStream" : "channelVoiceChat")
+        : d.groupCache ? "basicVoiceChat" : nil) : nil,
+    d.channelCache ? (d.stats && d.statsId > 0 ? "groupStats" : d.broadcast && d.trustedAdmin ? "groupStatsFallback" : nil) : nil,
+    d.report && (d.directory != true || d.channel && !d.member && !d.creator && !d.admin) ? "report" : nil,
+    d.member ? "leave" : nil,
+    d.creator && (d.group || d.supergroup || d.gigagroup) ? "deleteGroup" : nil
+])
+
+func broadcastCommands(d) = visibleCommands([
+    storyCommand(d),
+    d.monoforum && !d.mono && d.member ? "monoforum" : nil,
+    d.member ? "openChannel" : d.left ? "joinChannel" : nil,
+    d.muted != nil ? "mute" : nil,
+    d.channelCache && d.channelGifts ? "giftChannel" : nil,
+    d.channelCache && d.discussion ? "discussion" : nil,
+    manageCommand(d),
+    d.channelCache && d.stats && d.statsId > 0 ? "channelStats" : nil,
+    d.channelCache && d.voiceChat ? "liveStream" : nil,
+    "boostChannel",
+    d.changeInfo ? "archiveStories" : nil,
+    d.public ? "shareChannel" : nil,
+    d.report && (d.directory != true || d.channel && !d.member && !d.creator && !d.admin) ? "report" : nil,
+    d.member ? "leave" : nil
+])
+
+func allowHeaderTranslate(d) = d.translationHidden && d.translateChats && !d.thread && !d.selfView && !d.secretView
+
+func headerActionDestructive(id) = contains(["blockUser", "blockBot", "leave", "deleteGroup"], id)
+
+func addTranslation(commands) {
+    let first = findIndex(commands, command => headerActionDestructive(command))
+    return first == nil || first < 0 ? commands + ["translate"]
+        : slice(commands, 0, first) + ["translate"] + slice(commands, first, count(commands))
+}
+
+func headerActionStyle(title, icon, animation, analytics) =
+    ["title": title, "icon": icon, "animation": animation, "analytics": analytics]
+
+func headerBlockStyle(d, bot) {
+    let title = bot ? (d.blocked ? l10n("PeerInfo.RestartBot") : l10n("PeerInfo.StopBot"))
+        : (d.blocked ? l10n("PeerInfo.UnblockUser") : l10n("PeerInfo.BlockUser"))
+    return headerActionStyle(title, d.blocked ? "unblock" : "block", d.blocked ? "menu_unblock" : "menu_restrict", d.blocked ? "unblock" : "block")
+}
+
+func headerActionFor(d, id, muted, animateUnmute) {
+    let style = id == "setAccountPhoto" ? headerActionStyle(l10n("UserInfo.SetPhoto.Title"), "photo", "menu_shared_media", nil)
+        : id == "addStory" ? headerActionStyle(l10n("StoryChatListView.AddStory"), "story", "menu_add_story", nil)
+        : id == "editInfo" ? headerActionStyle(l10n("PeerInfo.Action.EditInfo"), "edit", "menu_edit", nil)
+        : id == "messageUser" || id == "monoforum" ? headerActionStyle(l10n("PeerInfo.Action.Message"), "message", "menu_show_message", nil)
+        : id == "autoDelete" ? headerActionStyle(l10n("PeerInfo.ContactActions.AutoDelete"), "autoDelete", "menu_autodelete_customize", nil)
+        : id == "exportHistory" ? headerActionStyle(l10n("PeerInfo.ContactActions.Export"), "export", "menu_note_download", nil)
+        : id == "voiceCall" ? headerActionStyle(l10n("PeerInfo.Action.Call"), "call", "menu_call", nil)
+        : id == "videoCall" ? headerActionStyle(l10n("PeerInfo.Action.VideoCall"), "videoCall", "menu_video_call", nil)
+        : id == "mute" ? headerActionStyle(muted ? l10n("PeerInfo.Action.Unmute") : l10n("PeerInfo.Action.Mute"),
+            (d.profile ? muted : !muted) ? "mute" : "unmute", muted && animateUnmute ? "menu_unmuted" : "menu_mute", nil)
+        : id == "report" || id == "reportUser" ? headerActionStyle(l10n("PeerInfo.Action.Report"), "report", "menu_report", "report")
+        : id == "reportBot" ? headerActionStyle(l10n("PeerInfo.ReportBot"), "report", "menu_report", "report")
+        : id == "secretChat" ? headerActionStyle(l10n("PeerInfo.Action.SecretChat"), "secret", "menu_lock", nil)
+        : id == "shareContact" ? headerActionStyle(l10n("PeerInfo.Action.Share"), "share", "menu_forward", "share")
+        : id == "giftUser" || id == "giftChannel" ? headerActionStyle(d.sidebar == true || (d.directory && id == "giftChannel") ? l10n("VoiceOver.Common.Gift") : l10n("PeerInfo.Action.SendGift"), "share", "menu_gift", nil)
+        : id == "sendMoney" ? headerActionStyle(l10n("PeerInfo.HeadItem.SendMoney"), "share", "menu_gram", nil)
+        : id == "enableSharing" ? headerActionStyle(l10n("PeerInfo.CopyProtection.EnableSharing"), "share", "menu_enable_sharing", nil)
+        : id == "disableSharing" ? headerActionStyle(l10n("PeerInfo.CopyProtection.DisableSharing"), "share", "menu_disable_sharing", nil)
+        : id == "blockUser" || id == "blockBot" ? headerBlockStyle(d, id == "blockBot")
+        : id == "shareBot" ? headerActionStyle(l10n("PeerInfo.Bot.Share"), "share", "menu_forward", nil)
+        : id == "addBotToGroup" ? headerActionStyle(l10n("PeerInfo.Bot.AddToGroup"), "more", "menu_plus", nil)
+        : id == "settings" ? headerActionStyle(l10n("PeerInfo.Bot.Settings"), "more", "menu_plus", nil)
+        : id == "help" ? headerActionStyle(l10n("PeerInfo.Bot.Help"), "more", "menu_plus", nil)
+        : id == "privacy" ? headerActionStyle(l10n("PeerInfo.Bot.Privacy"), "more", "menu_plus", nil)
+        : id == "manage" ? headerActionStyle(d.bot ? l10n("PeerInfo.Manage.Bot") : d.directory ? l10n("PeerInfo.Action.Manage") : d.broadcast ? l10n("PeerInfo.Manage.Channel") : l10n("PeerInfo.Manage.Group"), "manage", "menu_edit", nil)
+        : id == "addMembers" ? headerActionStyle(l10n("PeerInfo.Action.AddMembers"), "addMembers", "menu_plus", nil)
+        : id == "boostStats" ? headerActionStyle(l10n("Stats.Boosts"), "boost", "menu_boost", "boosts")
+        : id == "revenue" ? headerActionStyle(l10n("Stats.Monetization"), "stats", "menu_gram", nil)
+        : id == "boostGroup" ? headerActionStyle(l10n("PeerInfo.Action.BoostGroup"), "boost", "menu_boost", "boosts")
+        : id == "boostChannel" ? headerActionStyle(l10n("PeerInfo.Action.BoostChannel"), "boost", "menu_boost", "boosts")
+        : id == "archiveStories" ? headerActionStyle(l10n("PeerInfo.Action.AcrhivedStories"), "archive", "menu_archive", nil)
+        : id == "liveStream" ? headerActionStyle(l10n("PeerInfo.Action.LiveStream"), "voiceChat", "menu_video_chat", nil)
+        : id == "channelVoiceChat" ? headerActionStyle(l10n("PeerInfo.Action.VoiceChat"), "voiceChat", "menu_video_chat", nil)
+        : id == "basicVoiceChat" ? headerActionStyle(l10n("PeerInfo.Action.VoiceChat"), "voiceChat", "menu_call", nil)
+        : contains(["groupStats", "groupStatsFallback", "channelStats"], id) ? headerActionStyle(l10n("PeerInfo.Action.Statistics"), "stats", "menu_statistics", "stats")
+        : id == "leave" ? headerActionStyle(l10n("PeerInfo.Action.Leave"), "leave", "menu_leave", "leave")
+        : id == "deleteGroup" ? headerActionStyle(l10n("PeerInfo.Action.DeleteGroup"), "leave", "menu_delete", "delete")
+        : id == "openChannel" ? headerActionStyle(l10n("PeerInfo.Action.OpenChannel"), "joinChannel", "menu_channel", nil)
+        : id == "joinChannel" ? headerActionStyle(l10n("PeerInfo.Action.JoinChannel"), "joinChannel", "menu_channel", nil)
+        : id == "discussion" ? headerActionStyle(l10n("PeerInfo.Action.Discussion"), "message", "menu_show_message", nil)
+        : id == "shareChannel" || id == "shareTopic" ? headerActionStyle(l10n("PeerInfo.Action.Share"), "share", "menu_share", "share")
+        : id == "translate" ? headerActionStyle(l10n("PeerInfo.Translate"), "translate", "menu_translate", nil)
+        : id == "search" ? headerActionStyle(l10n("Context.Menu.Search"), "search", "menu_search", nil)
+        : nil
+    return [...style, "id": id, "destruct": headerActionDestructive(id), "targetBlocked": !d.blocked]
+}
+
+func chatMenuCommands(d) = visibleCommands([
+    d.autoDelete ? "autoDelete" : nil,
+    d.addMembers ? "addMembers" : nil,
+    d.broadcast && d.channelGifts ? "giftChannel" : nil,
+    d.channel && d.stats && d.statsId > 0 ? (d.broadcast ? "channelStats" : "groupStats") : nil,
+    d.channel && (d.stats || d.creator || d.postStories) ? "boostStats" : nil,
+    d.channel && d.revenue ? "revenue" : nil,
+    storyCommand(d),
+    d.channel && (d.creator || d.editStories) ? "archiveStories" : nil,
+    manageCommand(d),
+    d.broadcast && d.discussion ? "discussion" : nil,
+    d.broadcast && d.monoforum && (d.direct || d.creator) ? "monoforum" : nil,
+    d.canExport ? "exportHistory" : nil,
+    (d.report || d.admin || d.trustedAdmin) && !d.creator ? "report" : nil,
+    d.channel && d.member ? "leave" : nil
+])
+
+func chatMenuTitle(action, broadcast) = action.id == "addMembers" ? (broadcast ? l10n("PeerInfo.Directory.AddUsers") : l10n("PeerInfo.Directory.AddMembers"))
+    : action.id == "giftChannel" ? l10n("PeerInfo.Action.SendGift")
+    : action.id == "addStory" ? l10n("Story.PrivacyModalController.PostStory")
+    : action.id == "archiveStories" ? l10n("PeerInfo.StoryArchive")
+    : action.id == "manage" ? (broadcast ? l10n("PeerInfo.Manage.Channel") : l10n("PeerInfo.Manage.Group"))
+    : action.id == "discussion" ? l10n("PeerInfo.Directory.Discussion")
+    : action.id == "monoforum" ? l10n("PeerInfo.Directory.DirectMessages")
+    : action.id == "leave" ? (broadcast ? l10n("PeerInfo.Directory.Leave") : l10n("PeerInfo.Directory.LeaveGroup"))
+    : action.title
+
+func headerCommands(d) {
+    let user = d.user && d.userArguments && d.other
+    let group = !user && (d.group || d.supergroup) && d.groupArguments
+    let channel = !user && !group && d.broadcast && d.channelArguments
+    let topic = !user && !group && !channel && d.topicData
+    let account = d.directory == true && d.selfView == true && d.user && !d.thread && d.sidebar != true
+    let peers = account ? ["setAccountPhoto", "addStory", "editInfo"] : user ? userCommands(d) : group ? groupCommands(d) : channel ? broadcastCommands(d) : topic ? ["mute", "shareTopic"] : []
+    let muted = topic ? d.topicMuted : d.muted ?? false
+    let commands = allowHeaderTranslate(d) ? addTranslation(peers) : peers
+    let search = d.profile && d.other && (d.openedFromChat || d.group || d.channel)
+    let desktop = d.directory && (group || channel) && !d.thread && !d.mono
+    let priority = ["joinChannel", "mute", "addStory", "discussion", "manage", "liveStream", "channelVoiceChat", "basicVoiceChat", "giftChannel", "report", "leave"]
+    let sideOrder = ["messageUser", "joinChannel", "mute", "discussion", "liveStream", "giftUser", "giftChannel", d.member ? "leave" : "report"]
+    let sideActions = filter(desktop ? priority : sideOrder, id => contains(commands, id))
+    let tiles = slice(sideActions, 0, min(3, count(sideActions)))
+    let menu = desktop && d.sidebar != true ? chatMenuCommands(d) : []
+    let visible = d.sidebar == true ? tiles : desktop ? tiles + filter(menu, id => !contains(tiles, id)) : search ? commands + ["search"] : commands
+    let actions = map(visible, id => headerActionFor(d, id, muted, group || channel))
+    let order = account || d.sidebar == true ? ["primary": range(count(actions)), "menu": []]
+        : desktop ? ["primary": range(count(tiles)), "menu": map(menu, id => findIndex(visible, item => item == id))]
+        : actionOrder([...d, "keys": map(actions, action => action.animation)])
+    return ["desktop": desktop, "broadcast": d.broadcast, "actions": actions, "order": order, "muted": muted, "more": l10n("PeerInfo.Action.More")]
+}
+
+let headerCommandIcons = ["photo": "icon.editAccountCamera", "story": "icon.storyViewers", "edit": "icon.profileEditPhoto", "message": "icon.profile_message", "call": "icon.profile_call", "videoCall": "icon.profile_video_call",
+    "mute": "icon.profile_mute", "unmute": "icon.profile_unmute", "report": "icon.profile_report", "secret": "icon.profile_secret_chat",
+    "share": "icon.profile_share", "unblock": "icon.profile_unblock", "block": "icon.profile_block", "more": "icon.profile_more",
+    "addMembers": "icon.profile_add_member", "boost": "icon.profile_boost", "archive": "icon.profile_archive",
+    "voiceChat": "icon.profile_voice_chat", "stats": "icon.profile_stats", "leave": "icon.profile_leave",
+    "joinChannel": "icon.profile_join_channel", "translate": "icon.profile_translate", "search": "icon.profile_search"]
+
+let headerCommandTileWidth = 125
+
+func headerCommandButton(action, profile, subItems) {
+    let measured = profile ? nil : text.measure(action.title, ["size": 13], headerCommandTileWidth)
+    let empty = measured == nil || action.title == ""
+    return ["action": action.id, "label": action.title, "icon": headerCommandIcons[action.icon] ?? "", "animation": action.animation, "destruct": action.destruct,
+        "waits": action.id == "blockUser" || action.id == "blockBot",
+        "textW": empty ? 0 : measured[0], "textH": empty ? 0 : measured[1],
+        "subItems": subItems]
+}
+
+func headerCommandMenuItem(action, plan) = plan.desktop ?
+    ["action": action.id, "text": chatMenuTitle(action, plan.broadcast), "chatMenu": true, "destruct": action.destruct, "analytics": action.analytics,
+     "animation": action.id == "addMembers" ? "menu_add_member" : action.id == "manage" ? "menu_settings" : action.animation] :
+    ["action": action.id, "text": action.title, "animation": action.animation, "destruct": action.destruct, "analytics": action.analytics]
+
+func headerCommandList(d) {
+    let actions = d.plan.actions ?? []
+    let shown = filter(actions, action => contains(d.runnable, action.id))
+    let complete = count(shown) == count(actions)
+    let primary = complete ? map(d.plan.order.primary, i => actions[i]) : d.plan.desktop ? filter(map(d.plan.order.primary, i => actions[i]), action => contains(d.runnable, action.id)) : shown
+    let menu = complete ? map(d.plan.order.menu, i => actions[i]) : d.plan.desktop ? filter(map(d.plan.order.menu, i => actions[i]), action => contains(d.runnable, action.id)) : []
+    let more = ["id": "more", "title": d.plan.more, "icon": "more", "animation": "menu_plus", "destruct": false]
+    return shown == [] ? [] : map(primary, action => headerCommandButton(action, d.profile, []))
+        + (menu == [] ? [] : [headerCommandButton(more, d.profile, map(menu, action => headerCommandMenuItem(action, d.plan)))])
+}
+
+func headerCommandButtons(d) {
+    let buttons = headerCommandList(d)
+    let heights = map(buttons, b => (imageSize(b.icon) ?? [0, 0])[1] + b.textH + 10)
+    return ["buttons": buttons, "tileH": d.profile || buttons == [] ? nil : reduce(heights, 0, (top, h) => max(top, h))]
+}
+
+func reactionSummary(d) {
+    let available = count(filter(d.available ?? [], enabled => enabled))
+    return d.selection == nil || d.available == nil || d.selection == "all" ? l10n("PeerInfo.Reactions.All")
+        : d.selection == "empty" ? l10n("PeerInfo.Reactions.Disabled")
+        : d.allWhenFull && d.selection == available ? l10n("PeerInfo.Reactions.All")
+        : l10n("PeerInfo.Reactions.Part", str(d.selection), str(available))
+}
+
+on commands(data) { result = headerCommands(data) }
+on buttons(data) { result = headerCommandButtons(data) }
+on translate(data) { result = allowHeaderTranslate(data) }
+on reactions(data) { result = reactionSummary(data) }
+
+Spacer()

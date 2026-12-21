@@ -1,0 +1,135 @@
+test "text message reads the author and the text" {
+    handle("describe", args: [["kind": ["type": "text", "text": "Hello"], "incoming": true, "author": "Bob"]])
+    expect(state("spoken").label == "Bob")
+    expect(state("spoken").value == "Hello")
+    expect(state("spoken").help == nil)
+}
+
+test "outgoing text is your message with its delivery status" {
+    handle("describe", args: [["kind": ["type": "text", "text": "Hi"], "incoming": false, "status": "sent", "read": true]])
+    expect(state("spoken").label == "Your message")
+    expect(state("spoken").value == "Hi\nSeen by recipient")
+    handle("describe", args: [["kind": ["type": "text", "text": "Hi"], "incoming": false, "status": "sending"]])
+    expect(state("spoken").value == "Hi\nSending")
+    handle("describe", args: [["kind": ["type": "text", "text": "Hi"], "incoming": false, "status": "failed"]])
+    expect(state("spoken").value == "Hi\nFailed to send")
+}
+
+test "media kinds name the sender only when the author is announced" {
+    handle("describe", args: [["kind": ["type": "photo"], "incoming": true, "author": "Bob", "announceAuthor": true]])
+    expect(state("spoken").label == "Photo, from: Bob")
+    handle("describe", args: [["kind": ["type": "photo"], "incoming": true, "author": "Bob"]])
+    expect(state("spoken").label == "Photo")
+    handle("describe", args: [["kind": ["type": "photo"], "incoming": false, "author": "Bob"]])
+    expect(state("spoken").label == "Your photo")
+    handle("describe", args: [["kind": ["type": "photo"], "incoming": true, "caption": "Sunset"]])
+    expect(state("spoken").value == "Caption: Sunset")
+}
+
+test "a scheduled until online message reads that instead of a date" {
+    handle("describe", args: [["kind": ["type": "photo"], "incoming": true, "untilOnline": true, "timestamp": 1000]])
+    expect(state("spoken").value == "Scheduled until online")
+}
+
+test "voice message reads its full duration, play state and hint" {
+    handle("describe", args: [["kind": ["type": "voice", "duration": 65], "incoming": false, "status": "sent", "read": true, "played": false]])
+    expect(state("spoken").label == "Your voice message")
+    expect(state("spoken").value == "Duration: 1 minute, 5 seconds\nSeen by recipient, Not played by recipient")
+    expect(state("spoken").help == "Press to play")
+}
+
+test "durations drop zero units and use hours past an hour" {
+    handle("describe", args: [["kind": ["type": "video", "duration": 1], "incoming": true]])
+    expect(state("spoken").value == "Duration: 1 second")
+    handle("describe", args: [["kind": ["type": "video", "duration": 60], "incoming": true]])
+    expect(state("spoken").value == "Duration: 1 minute")
+    handle("describe", args: [["kind": ["type": "video", "duration": 3600], "incoming": true]])
+    expect(state("spoken").value == "Duration: 1 hour")
+    handle("describe", args: [["kind": ["type": "video", "duration": 7325], "incoming": true]])
+    expect(state("spoken").value == "Duration: 2 hours, 2 minutes, 5 seconds")
+    handle("describe", args: [["kind": ["type": "video", "duration": 0], "incoming": true]])
+    expect(state("spoken").value == "")
+}
+
+test "files read name and binary size, music reads title and performer" {
+    handle("describe", args: [["kind": ["type": "file", "name": "report.pdf", "size": 2048000], "incoming": true]])
+    expect(state("spoken").value == "report.pdf. Size: 2.0 MB")
+    expect(state("spoken").help == "Press to open")
+    handle("describe", args: [["kind": ["type": "file", "size": 1048576], "incoming": true]])
+    expect(state("spoken").value == "Size: 1 MB")
+    handle("describe", args: [["kind": ["type": "file", "size": 512], "incoming": true]])
+    expect(state("spoken").value == "Size: 512 B")
+    handle("describe", args: [["kind": ["type": "file", "size": 1073741824], "incoming": true]])
+    expect(state("spoken").value == "Size: 1 GB")
+    handle("describe", args: [["kind": ["type": "file", "size": 1099511627776], "incoming": true]])
+    expect(state("spoken").value == "Size: 1 TB")
+    handle("describe", args: [["kind": ["type": "file", "size": 1023], "incoming": true]])
+    expect(state("spoken").value == "Size: 1023 B")
+    handle("describe", args: [["kind": ["type": "file", "size": 1024], "incoming": true]])
+    expect(state("spoken").value == "Size: 1 KB")
+    handle("describe", args: [["kind": ["type": "music", "title": "Song"], "incoming": true]])
+    expect(state("spoken").value == "Song, by Unknown")
+}
+
+test "stickers read their emoji" {
+    handle("describe", args: [["kind": ["type": "sticker", "emoji": "😀"], "incoming": true, "author": "Bob"]])
+    expect(state("spoken").label == "Sticker")
+    expect(state("spoken").value == "😀")
+}
+
+test "contacts read name, phones and organization without the caption" {
+    handle("describe", args: [["kind": ["type": "contact", "name": "Ann", "phones": ["+1", "+2"], "organization": "Acme"], "incoming": true, "caption": "ignored"]])
+    expect(state("spoken").label == "Shared contact")
+    expect(state("spoken").value == "Ann. 2 phone numbers: +1, +2. Organization: Acme")
+    handle("describe", args: [["kind": ["type": "contact", "name": "Ann", "phones": ["+1"]], "incoming": true]])
+    expect(state("spoken").value == "Ann. Phone number: +1")
+}
+
+test "polls read question, options and votes" {
+    handle("describe", args: [["kind": ["type": "poll", "question": "Lunch?", "anonymous": true, "options": [["text": "Yes", "selected": true, "percent": 75], ["text": "No", "selected": false, "percent": 25]], "votes": 4, "closed": true], "incoming": true, "author": "Bob"]])
+    expect(state("spoken").label == "Anonymous poll")
+    expect(state("spoken").value == "Title: Lunch?. 2 options: Yes, selected, 75%, No, 25%. 4 votes. Final results")
+    handle("describe", args: [["kind": ["type": "poll", "question": "Q", "options": [], "votes": 0], "incoming": true]])
+    expect(state("spoken").label == "Poll")
+}
+
+test "link previews read the text, title and description" {
+    handle("describe", args: [["kind": ["type": "linkPreview", "text": "See", "title": "Site", "description": "About"], "incoming": true, "author": "Bob"]])
+    expect(state("spoken").label == "Bob")
+    expect(state("spoken").value == "See. Page preview. Title: Site. About")
+}
+
+test "reply and forward prefixes come before the kind" {
+    handle("describe", args: [["kind": ["type": "text", "text": "Here"], "incoming": true, "author": "Bob",
+        "reply": ["author": "Alice", "incoming": true, "text": "Where?"], "forward": ["name": "News"]]])
+    expect(state("spoken").label == "Forwarded from: News. Reply to message from: Alice. Bob")
+    expect(state("spoken").value == "Here\nIn reply to message: Where?")
+    handle("describe", args: [["kind": ["type": "text", "text": "x"], "incoming": true, "author": "Bob", "reply": ["incoming": false, "text": "y"]]])
+    expect(state("spoken").label == "Reply to your message. Bob")
+    handle("describe", args: [["kind": ["type": "text", "text": "x"], "incoming": true, "author": "Bob", "forward": ["you": true]]])
+    expect(state("spoken").label == "Forwarded from you. Bob")
+}
+
+test "selection is read first and hides the hints" {
+    handle("describe", args: [["kind": ["type": "voice", "duration": 5], "incoming": true, "selected": true]])
+    expect(state("spoken").value == "Selected\nDuration: 5 seconds")
+    expect(state("spoken").help == nil)
+}
+
+test "group recipients use the plural status" {
+    handle("describe", args: [["kind": ["type": "voice"], "incoming": false, "status": "sent", "read": true, "played": true, "pluralRecipients": true]])
+    expect(state("spoken").value == "Seen by recipients, Played by recipients")
+}
+
+test "a file or voice attachment row reads its name after the forward source" {
+    handle("describeAttachment", args: [["file": true, "fileName": "report.pdf", "forwardedFrom": nil]])
+    expect(state("attachmentLabel") == "report.pdf")
+    handle("describeAttachment", args: [["file": false, "fileName": "Unknown.file", "forwardedFrom": nil]])
+    expect(state("attachmentLabel") == "voice message")
+    handle("describeAttachment", args: [["file": true, "fileName": "report.pdf", "forwardedFrom": "Alice"]])
+    expect(state("attachmentLabel") == "Forwarded from: Alice. report.pdf")
+    handle("describeAttachment", args: [["file": false, "fileName": "x", "forwardedFrom": ""]])
+    expect(state("attachmentLabel") == "Forwarded from: . voice message")
+    handle("describeAttachment", args: [["file": true, "fileName": "", "forwardedFrom": "Alice"]])
+    expect(state("attachmentLabel") == "Forwarded from: Alice. ")
+}

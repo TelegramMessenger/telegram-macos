@@ -1,0 +1,68 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+state fallbackPositions = []
+
+let rollDuration = 0.4
+let cleanupDelay = 0.05
+let delayPerPoint = 0.002
+
+func center(g) = g.x + g.width / 2
+func delay(x, first) = max(0, x - first) * delayPerPoint
+
+func plannedGlyph(x, i, live, size, prefix, keptUntil, nextId, animated, now, inFirst) {
+    let retained = i < prefix ? live[i] : i >= keptUntil ? live[i - size + count(live)] : nil
+    return [
+        "id": retained.id ?? nextId + i - prefix + 1, "source": nil, "layout": i, "x": x,
+        "since": retained.since ?? (animated ? now : 0),
+        "delay": retained.delay ?? (animated ? delay(x, inFirst) : 0), "leaving": false
+    ]
+}
+
+on roll(previous, current, offsets, nextId, animated, now) {
+    let size = count(current)
+    var positions = offsets
+    if count(positions) < size {
+        fallbackPositions = offsets
+        var right = 0
+        for glyph, i in current {
+            let x = offsets[i] ?? right
+            if i >= count(offsets) { fallbackPositions.append(x) }
+            right = x + (glyph.text == " " ? 4 : glyph.width)
+        }
+        positions = fallbackPositions
+        fallbackPositions = []
+    }
+    if count(previous) == 0 && !animated {
+        let glyphs = map(current, (g, i) => [
+            "id": nextId + i + 1, "source": nil, "layout": i, "x": positions[i], "since": 0, "delay": 0, "leaving": false
+        ])
+        plan = ["glyphs": glyphs, "nextId": nextId + size, "reusable": true, "end": nil]
+        return
+    }
+    let live = filter(previous, g => !g.leaving)
+    let oldCount = count(live)
+    let common = min(oldCount, size)
+    let first = findIndex(range(common), i => live[i].text != current[i].text)
+    let prefix = first < 0 ? common : first
+    let last = findIndex(range(common - prefix), i => live[oldCount - 1 - i].text != current[size - 1 - i].text)
+    let suffix = last < 0 ? common - prefix : last
+    let retired = slice(live, prefix, oldCount - suffix)
+    let keptUntil = size - suffix
+    let outFirst = center(minBy(retired, g => center(g)))
+    let inFirst = positions[prefix]
+    let leaving = map(filter(previous, g => g.leaving && g.since + g.delay + rollDuration + cleanupDelay > now), g => [
+        "id": g.id, "source": g.source, "layout": nil, "x": g.x, "since": g.since, "delay": g.delay, "leaving": true
+    ])
+    let fading = animated ? map(retired, g => [
+        "id": g.id, "source": g.source, "layout": nil, "x": g.x, "since": now, "delay": delay(center(g), outFirst), "leaving": true
+    ]) : []
+    let next = map(current, (g, i) => plannedGlyph(positions[i], i, live, size, prefix, keptUntil, nextId, animated, now, inFirst))
+    let glyphs = leaving + fading + next
+    let latest = maxBy(filter(glyphs, g => g.since > 0), g => g.since + g.delay + rollDuration)
+    plan = ["glyphs": glyphs, "nextId": nextId + keptUntil - prefix, "reusable": count(glyphs) == size,
+            "end": latest == nil ? nil : latest.since + latest.delay + rollDuration]
+}
+
+Spacer()

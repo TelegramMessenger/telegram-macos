@@ -1,4 +1,3 @@
-import chatKeyboard
 import "./chat.input.keyboard.view.loom"
 
 meta background = "clear"
@@ -7,18 +6,13 @@ meta acceptsFocus = false
 
 meta structuralAnimation = 0
 
-state kb = ["width": 0, "scale": 2, "radius": 16, "content": ["rows": []], "revision": ""]
+state kb = ["width": 0, "scale": 2, "content": ["rows": []], "revision": ""]
 
 state motion = 0
 
-on update(width, scale, radius, content, revision) {
-    motion = 0
-    kb = ["width": width, "scale": scale, "radius": radius, "content": content, "revision": revision]
-}
-
-on resize(width, scale, m) {
-    motion = m
-    kb = [...kb, "width": width, "scale": scale]
+on update(record, animation) {
+    kb = record
+    motion = animation
 }
 
 ChatInputKeyboardPart(key: "", st: ["kb": kb, "motion": motion])

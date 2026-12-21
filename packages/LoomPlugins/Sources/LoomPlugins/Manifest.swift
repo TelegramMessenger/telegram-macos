@@ -3,16 +3,10 @@ import LoomAssetWire
 import LoomTelegramAPI
 
 public enum LoomPluginError: LocalizedError, Equatable {
-    case invalid(String)
-    case denied(String)
-    case unavailable(String)
-    case budget(String)
+    case invalid(String), denied(String), unavailable(String), budget(String)
 
     public var errorDescription: String? {
-        switch self {
-        case let .invalid(reason), let .denied(reason), let .unavailable(reason), let .budget(reason):
-            return reason
-        }
+        switch self { case let .invalid(r), let .denied(r), let .unavailable(r), let .budget(r): return r }
     }
 }
 
@@ -30,81 +24,43 @@ public struct LoomPluginVersion: Codable, Comparable, Hashable, CustomStringConv
         parts = numbers
     }
 
-    public init(from decoder: Decoder) throws {
-        try self.init(decoder.singleValueContainer().decode(String.self))
-    }
+    public init(from decoder: Decoder) throws { try self.init(decoder.singleValueContainer().decode(String.self)) }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(description)
     }
 
-    public static func < (lhs: Self, rhs: Self) -> Bool {
-        lhs.parts.lexicographicallyPrecedes(rhs.parts)
-    }
-
-    public static let initial = try! Self("1.0.0")
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.parts.lexicographicallyPrecedes(rhs.parts) }
     public static let current = try! Self("1.9.0")
 }
 
-public struct LoomPluginEngineTooOld: LocalizedError, Equatable {
-    public let required: LoomPluginVersion
-    public let engine: LoomPluginVersion
-    public let plugin: String?
+struct LoomPluginEngineTooOld: LocalizedError, Equatable {
+    let required: LoomPluginVersion
+    let engine: LoomPluginVersion
+    let plugin: String?
 
-    public init(required: LoomPluginVersion, engine: LoomPluginVersion, plugin: String? = nil) {
-        self.required = required
-        self.engine = engine
-        self.plugin = plugin
+    init(required: LoomPluginVersion, engine: LoomPluginVersion, plugin: String? = nil) {
+        self.required = required; self.engine = engine; self.plugin = plugin
     }
 
-    public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.required == rhs.required && lhs.engine == rhs.engine
-    }
-
-    public var errorDescription: String? {
-        "Update Telegram to use this plugin: it needs plugin engine \(required), this app has \(engine)"
-    }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.required == rhs.required && lhs.engine == rhs.engine }
+    var errorDescription: String? { "Update Telegram to use this plugin: it needs plugin engine \(required), this app has \(engine)" }
 }
 
-public enum LoomPluginWidgetSize: String, Codable, CaseIterable {
-    case compact
-    case medium
-}
+public enum LoomPluginWidgetSize: String, Codable, CaseIterable { case compact, medium }
 
 public enum LoomPluginPoint: String, Codable, CaseIterable {
     case messageMenu, message, chatMenu, chatHeader, chatInputAccessory, sidePanel, floatingPanel, settings, chatListBadge, link, command, widget
     case page, modal, tab, overlay, chatListMenu, emptyChat
     case newMessage, messageEdit, messageDelete, reaction, readState, typing, chatListChange, call, storyPosted, timer
 
-    public var background: Bool {
-        switch self {
-        case .newMessage, .messageEdit, .messageDelete, .reaction, .readState,
-             .typing, .chatListChange, .call, .storyPosted, .timer:
-            return true
-        default:
-            return false
-        }
-    }
+    private static let eventKindsByPoint = Dictionary(uniqueKeysWithValues: TelegramEventKind.allCases.map { (from(eventKind: $0), $0) })
+    private static let chromePoints: Set<Self> = [.page, .modal, .tab, .sidePanel, .floatingPanel, .settings, .chatListMenu, .emptyChat]
 
-    public var eventKind: TelegramEventKind? {
-        switch self {
-        case .newMessage: return .newMessage
-        case .messageEdit: return .edit
-        case .messageDelete: return .delete
-        case .reaction: return .reaction
-        case .readState: return .readState
-        case .typing: return .typing
-        case .chatListChange: return .chatListChange
-        case .call: return .call
-        case .storyPosted: return .storyPosted
-        default: return nil
-        }
-    }
-
-    public var requiredEventPermission: String? {
-        eventKind?.permission.rawValue
-    }
+    public var background: Bool { self == .timer || eventKind != nil }
+    public var eventKind: TelegramEventKind? { Self.eventKindsByPoint[self] }
+    public var requiredEventPermission: String? { eventKind?.permission.rawValue }
 
     public var surfacePermission: String? {
         switch self {
@@ -116,18 +72,9 @@ public enum LoomPluginPoint: String, Codable, CaseIterable {
     }
 
     public var requiresGesture: Bool { self == .page || self == .modal || self == .chatListMenu }
-
-    public var drawsChrome: Bool {
-        switch self {
-        case .page, .modal, .tab, .sidePanel, .floatingPanel, .settings, .chatListMenu, .emptyChat: return true
-        default: return false
-        }
-    }
-
+    public var drawsChrome: Bool { Self.chromePoints.contains(self) }
     public var opensAsPage: Bool { self == .page || self == .chatListMenu }
-
     public var hostsGames: Bool { opensAsPage || self == .tab || self == .emptyChat }
-
     public static func from(eventKind: TelegramEventKind) -> LoomPluginPoint {
         switch eventKind {
         case .newMessage: return .newMessage
@@ -143,9 +90,7 @@ public enum LoomPluginPoint: String, Codable, CaseIterable {
     }
 }
 
-public enum LoomPluginChatKind: String, CaseIterable {
-    case users, bots, groups, channels
-}
+public enum LoomPluginChatKind: String, CaseIterable { case users, bots, groups, channels }
 
 public struct LoomPluginManifest: Codable, Equatable {
     static let installedIndex = CodingUserInfoKey(rawValue: "LoomPluginInstalledIndex")!
@@ -157,11 +102,7 @@ public struct LoomPluginManifest: Codable, Equatable {
 
         var reasonKey: String { "Permission." + id }
 
-        public init(id: String, required: Bool, reason: String) {
-            self.id = id
-            self.required = required
-            self.reason = reason
-        }
+        public init(id: String, required: Bool, reason: String) { self.id = id; self.required = required; self.reason = reason }
 
         public init(from decoder: Decoder) throws {
             let fields = try decoder.container(keyedBy: CodingKeys.self)
@@ -196,39 +137,20 @@ public struct LoomPluginManifest: Codable, Equatable {
                     trigger: String? = nil, interval: Int? = nil, filter: String? = nil,
                     size: LoomPluginWidgetSize? = nil, target: String? = nil, header: String? = nil,
                     icon: String? = nil, chats: [String]? = nil, keepInNavigation: Bool? = nil) {
-            self.id = id
-            self.point = point
-            self.document = document
-            self.title = title
-            self.trigger = trigger
-            self.interval = interval
-            self.filter = filter
-            self.size = size
-            self.target = target
-            self.header = header
-            self.icon = icon
-            self.chats = chats
-            self.keepInNavigation = keepInNavigation
+            self.id = id; self.point = point; self.document = document; self.title = title
+            self.trigger = trigger; self.interval = interval; self.filter = filter; self.size = size
+            self.target = target; self.header = header; self.icon = icon; self.chats = chats; self.keepInNavigation = keepInNavigation
         }
 
         public var drawsOwnHeader: Bool { header == "plugin" }
-
         public var keepsInNavigation: Bool { keepInNavigation == true && point.opensAsPage }
-
         public var scopesChatsById: Bool { chats?.contains { LoomPluginPeer($0) != nil } ?? false }
 
         public func shows(in peer: LoomPluginPeer, kind: LoomPluginChatKind?, matchingIds: Bool) -> Bool {
-            guard let chats else { return true }
-            return chats.contains { item in
-                item == kind?.rawValue || (matchingIds && item == peer.id)
-            }
+            chats?.contains { $0 == kind?.rawValue || (matchingIds && $0 == peer.id) } ?? true
         }
 
-        public var tabSymbolName: String? {
-            guard point == .tab, let icon, LoomPluginManifest.symbolName(icon) else { return nil }
-            return icon
-        }
-
+        public var tabSymbolName: String? { point == .tab ? icon.flatMap { LoomPluginManifest.symbolName($0) ? $0 : nil } : nil }
         public var overlayTarget: LoomPluginOverlayTarget? { target.flatMap(LoomPluginOverlayTarget.init) }
     }
 
@@ -237,13 +159,6 @@ public struct LoomPluginManifest: Codable, Equatable {
         public let origin: String
         public let key: String
         public let longPoll: [String]?
-
-        public init(username: String, origin: String, key: String, longPoll: [String]? = nil) {
-            self.username = username
-            self.origin = origin
-            self.key = key
-            self.longPoll = longPoll
-        }
 
         public func holdsOpen(_ name: String) -> Bool { longPoll?.contains(name) == true }
 
@@ -289,37 +204,13 @@ public struct LoomPluginManifest: Codable, Equatable {
     public var emptyChatEntry: Entry? { extensions.first { $0.point == .emptyChat } }
     public var messageDocument: String? { messageEntry.flatMap { documents[$0.document] } }
     public var requiredGrants: Set<String> { Set(permissions.filter(\.required).map(\.id)) }
-    public var networkAllowlist: [String] { permissions.filter { $0.id.hasPrefix("network:") }.map { String($0.id.dropFirst(8)) } }
-    public var socketAllowlist: [String] { permissions.filter { $0.id.hasPrefix(Self.socketPermission + ":") }.map { String($0.id.dropFirst(Self.socketPermission.utf8.count + 1)) } }
-    public var linkAllowlist: [String] { permissions.filter { $0.id.hasPrefix("links:") }.map { String($0.id.dropFirst(6)) } }
-
-    public init(
-        format: Int,
-        id: String,
-        name: String,
-        version: LoomPluginVersion,
-        author: String,
-        minimumEngineVersion: LoomPluginVersion,
-        documents: [String: String],
-        permissions: [Permission],
-        extensions: [Entry],
-        assetHashes: [String: String]? = nil,
-        bot: Bot? = nil,
-        updates: LoomPluginUpdateSource? = nil
-    ) {
-        self.format = format
-        self.id = id
-        self.name = name
-        self.version = version
-        self.author = author
-        self.minimumEngineVersion = minimumEngineVersion
-        self.documents = documents
-        self.permissions = permissions
-        self.extensions = extensions
-        self.assetHashes = assetHashes
-        self.bot = bot
-        self.updates = updates
+    private func scopedAllowlist(_ prefix: String) -> [String] {
+        permissions.filter { $0.id.hasPrefix(prefix) }.map { String($0.id.dropFirst(prefix.count)) }
     }
+
+    public var networkAllowlist: [String] { scopedAllowlist("network:") }
+    public var socketAllowlist: [String] { scopedAllowlist(Self.socketPermission + ":") }
+    public var linkAllowlist: [String] { scopedAllowlist("links:") }
 
     var withoutUpdateSource: LoomPluginManifest {
         var manifest = self
@@ -536,15 +427,12 @@ public struct LoomPluginManifest: Codable, Equatable {
         }
     }
 
-    static func display(_ value: String, limit: Int) -> Bool {
+    static func display(_ value: String, limit: Int, allowNewlines: Bool = false) -> Bool {
         !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value.utf8.count <= limit &&
-        value.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) }
+        value.unicodeScalars.allSatisfy { (allowNewlines && $0 == "\n") || !CharacterSet.controlCharacters.contains($0) }
     }
 
-    static func multilineDisplay(_ value: String, limit: Int) -> Bool {
-        !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value.utf8.count <= limit &&
-        value.unicodeScalars.allSatisfy { $0 == "\n" || !CharacterSet.controlCharacters.contains($0) }
-    }
+    static func multilineDisplay(_ value: String, limit: Int) -> Bool { display(value, limit: limit, allowNewlines: true) }
 
     static func sha256Hex(_ value: String) -> Bool {
         value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }

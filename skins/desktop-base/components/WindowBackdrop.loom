@@ -1,0 +1,3 @@
+component WindowBackdrop(width, height) {
+    Rect().backdrop(material: "window").frame(width: width, height: height)
+}

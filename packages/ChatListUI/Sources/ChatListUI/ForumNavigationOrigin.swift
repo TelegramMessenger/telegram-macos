@@ -1,9 +1,10 @@
 import AppAnalytics
 import ObjectiveC
+import InputDataUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
-import TGUIKit
+import LoomAppKit
 
 private var forumControllerOriginKey: UInt8 = 0
 
@@ -36,18 +37,14 @@ final class ForumNavigationOrigin {
         return context?.preservingPresentation(signal) ?? signal
     }
 
-    func bind(_ controller: ViewController) {
+    func bind(_ controller: LoomScreenHost) {
         guard let context else { return }
-        if let chat = controller as? ChatListChatController {
+        if let chat = (controller as? LoomScreenController)?.pageSession as? ChatListChatController {
             chat.inheritAnalyticsContext(context)
         } else {
             let previous = objc_getAssociatedObject(controller, &forumControllerOriginKey) as? ForumControllerOrigin
-            let binding: ForumControllerOrigin
-            if let previous, previous.context.isExcluded || !context.isExcluded {
-                binding = ForumControllerOrigin(previous.context)
-            } else {
-                binding = ForumControllerOrigin(context)
-            }
+            let inherited = previous.flatMap { $0.context.isExcluded || !context.isExcluded ? $0.context : nil }
+            let binding = ForumControllerOrigin(inherited ?? context)
             objc_setAssociatedObject(controller, &forumControllerOriginKey, binding, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             controller.analyticsContext = binding.context
         }

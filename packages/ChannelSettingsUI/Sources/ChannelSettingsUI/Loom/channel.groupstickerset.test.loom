@@ -1,0 +1,31 @@
+test "group sticker set formats thumbnail media and handles selection and save" {
+    set(
+        peerId: "42",
+        meUrlPrefix: "https://t.me/",
+        installed: [
+            ["id": "1", "title": "Cats", "shortName": "cats", "count": 12, "stored": 1, "thumbnail": "sticker:1"],
+            ["id": "2", "title": "Empty", "shortName": "empty", "count": 0, "stored": 0, "thumbnail": ""]
+        ],
+        initial: ["ready": true, "pack": ["id": "1", "title": "Cats", "shortName": "cats", "count": 12, "stored": 1, "thumbnail": "sticker:1"]]
+    )
+    handle("change", args: ["initial"])
+    expect(element("currentPack").exists)
+    expect(state("input") == "cats")
+    expect(state("canSave") == false)
+    tap("clearLink")
+    expect(state("input") == "")
+    expect(state("canSave") == true)
+    handle("done")
+    expect(state("bar").loading == true)
+    expect(state("bar").enabled == true)
+    handle("done")
+    expectCall("stickers.setGroupPack", args: ["42", ""], count: 1)
+}
+
+test "a pasted link becomes the pack short name in the document" {
+    expect(packShortName("t.me/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
+    expect(packShortName("see t.me/addstickers/cats!", "t.me/addstickers/") == "cats")
+    expect(packShortName("  котики ", "") == "котики")
+    expect(packShortName("«a/b»", "t.me/addstickers/") == "a/b")
+    expect(packShortName("!!!", "") == "")
+}

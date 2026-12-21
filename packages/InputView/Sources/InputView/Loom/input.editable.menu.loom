@@ -1,0 +1,48 @@
+state plan = [:]
+
+func hiddenActions() = ["_shareServiceSelected:", "orderFrontFontPanel:", "orderFrontSubstitutionsPanel:", "changeLayoutOrientation:"]
+func transform(title, action, shortcut) = ["title": title, "action": action, "shortcut": shortcut]
+func transformations(simple) = [
+    transform("TextView.Transform.RemoveAll", "removeAll:", "markdown_remove_formatting"),
+    ["separator": true]
+] + (simple ? [] : [
+    transform("TextView.Transform.Strikethrough", "makeStrikethrough:", "markdown_strikethrough"),
+    transform("TextView.Transform.Underline", "makeUnderline:", "markdown_underline"),
+    transform("TextView.Transform.Spoiler", "makeSpoiler:", "markdown_spoiler"),
+    transform("TextView.Transform.Code", "makeCode:", "markdown_monospace")
+]) + [
+    transform("TextView.Transform.Italic", "makeItalic:", "markdown_italic"),
+    transform("TextView.Transform.Bold", "makeBold:", "markdown_bold"),
+    transform("TextView.Transform.URL1", "makeUrl:", "markdown_url")
+] + (simple ? [] : [
+    transform("TextView.Transform.Date", "makeDate:", nil),
+    transform("TextView.Transform.Quote", "makeQuote:", "markdown_quote")
+])
+
+func toggle(title, action, enabled) = ["title": title, "action": action, "checked": enabled]
+
+on configure(items, selectionLength, canTransform, simple, canTranslate, translateTitle, settings) {
+    let submenus = filter(range(count(items)), i => items[i].action == "submenuAction:")
+    let removed = filter(submenus, i => any(items[i].children, action => contains(hiddenActions(), action)))
+    let capitalization = filter(submenus, i => contains(items[i].children, "capitalizeWord:"))
+    let formats = selectionLength > 0 && canTransform ? transformations(simple) : []
+    let translates = selectionLength > 0 && canTranslate
+    let translate = translates ? first(filter(range(count(items)), i => !contains(removed, i)
+        && (startsWith(items[i].title, "Translate") || startsWith(items[i].title, translateTitle)))) : nil
+    plan = [
+        "remove": removed,
+        "nativeFormats": map(capitalization, i => ["index": i, "count": count(filter(items[i].children, action => action == "capitalizeWord:"))]),
+        "formats": formats,
+        "separateFormats": count(formats) > 0 && count(capitalization) == 0,
+        "translate": translates,
+        "replaceTranslate": translate,
+        "settings": [
+            toggle("InputView.Settings.AutoBulletList", "toggleAutomaticBulletList:", settings[0]),
+            toggle("InputView.Settings.AutoNumberedList", "toggleAutomaticNumberedList:", settings[1]),
+            toggle("InputView.Settings.DashConversion", "toggleAutomaticDashConversion:", settings[2]),
+            toggle("InputView.Settings.AutoDetectDates", "toggleAutomaticDateDetection:", settings[3])
+        ]
+    ]
+}
+
+Spacer().hidden()

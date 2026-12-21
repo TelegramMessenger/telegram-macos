@@ -1,11 +1,6 @@
-import Cocoa
 import Colors
-import IdentifiedEquatable
-
-
-
-
-
+import Cocoa
+import Strings
 
 public final class InputViewTheme: ValueEquatable {
     public final class Quote: ValueEquatable {
@@ -25,21 +20,7 @@ public final class InputViewTheme: ValueEquatable {
         }
         
         public func isValueEqual(to rhs: Quote) -> Bool {
-        
-            let lhs = self
-            if lhs.foreground != rhs.foreground {
-                return false
-            }
-            if lhs.icon != rhs.icon {
-                return false
-            }
-            if lhs.collapse != rhs.collapse {
-                return false
-            }
-            if lhs.expand != rhs.expand {
-                return false
-            }
-            return true
+            return foreground == rhs.foreground && icon == rhs.icon && collapse == rhs.collapse && expand == rhs.expand
         }
     }
     
@@ -63,51 +44,28 @@ public final class InputViewTheme: ValueEquatable {
     }
     
     public func isValueEqual(to rhs: InputViewTheme) -> Bool {
-    
-        let lhs = self
-        if lhs.quote != rhs.quote {
-            return false
-        }
-        if lhs.indicatorColor != rhs.indicatorColor {
-            return false
-        }
-        if lhs.backgroundColor != rhs.backgroundColor {
-            return false
-        }
-        if lhs.selectingColor != rhs.selectingColor {
-            return false
-        }
-        if lhs.textColor != rhs.textColor {
-            return false
-        }
-        if lhs.fontSize != rhs.fontSize {
-            return false
-        }
-        if lhs.grayTextColor != rhs.grayTextColor {
-            return false
-        }
-        if lhs.accentColor != rhs.accentColor {
-            return false
-        }
-        return true
+        return quote == rhs.quote && indicatorColor == rhs.indicatorColor && backgroundColor == rhs.backgroundColor && selectingColor == rhs.selectingColor
+            && textColor == rhs.textColor && fontSize == rhs.fontSize && grayTextColor == rhs.grayTextColor && accentColor == rhs.accentColor
     }
-    
-    public func withUpdatedQuote(_ colors: PeerNameColors.Colors) -> InputViewTheme {
-        return .init(quote: .init(foreground: colors, icon: self.quote.icon, collapse: self.quote.collapse, expand: self.quote.expand), indicatorColor: self.indicatorColor, backgroundColor: self.backgroundColor, selectingColor: self.selectingColor, textColor: self.textColor, accentColor: self.accentColor, grayTextColor: self.grayTextColor, fontSize: self.fontSize)
+
+    private func copy(quote: PeerNameColors.Colors? = nil, textColor: NSColor? = nil, grayTextColor: NSColor? = nil, fontSize: CGFloat? = nil) -> InputViewTheme {
+        return InputViewTheme(
+            quote: Quote(foreground: quote ?? self.quote.foreground, icon: self.quote.icon, collapse: self.quote.collapse, expand: self.quote.expand),
+            indicatorColor: indicatorColor, backgroundColor: backgroundColor, selectingColor: selectingColor, textColor: textColor ?? self.textColor,
+            accentColor: accentColor, grayTextColor: grayTextColor ?? self.grayTextColor, fontSize: fontSize ?? self.fontSize
+        )
     }
-    public func withUpdatedTextColor(_ color: NSColor) -> InputViewTheme {
-        return .init(quote: .init(foreground: self.quote.foreground, icon: self.quote.icon, collapse: self.quote.collapse, expand: self.quote.expand), indicatorColor: self.indicatorColor, backgroundColor: self.backgroundColor, selectingColor: self.selectingColor, textColor: color, accentColor: self.accentColor, grayTextColor: self.grayTextColor, fontSize: self.fontSize)
+
+    private static let currentLock = NSLock()
+    private static var currentValue = InputViewTheme(quote: .init(foreground: .init(main: NSColor.accent), icon: NSImage(size: NSSize(width: 1, height: 1)), collapse: NSImage(size: NSSize(width: 1, height: 1)), expand: NSImage(size: NSSize(width: 1, height: 1))), indicatorColor: NSColor.accent, backgroundColor: NSColor.grayBackground, selectingColor: NSColor.selectText, textColor: NSColor.textColor, accentColor: NSColor.accent, grayTextColor: NSColor.grayText, fontSize: 13)
+    public static var current: InputViewTheme {
+        get { currentLock.lock(); defer { currentLock.unlock() }; return currentValue }
+        set { currentLock.lock(); currentValue = newValue; currentLock.unlock() }
     }
-    public func withUpdatedPlaceholderColor(_ color: NSColor) -> InputViewTheme {
-        return .init(quote: .init(foreground: self.quote.foreground, icon: self.quote.icon, collapse: self.quote.collapse, expand: self.quote.expand), indicatorColor: self.indicatorColor, backgroundColor: self.backgroundColor, selectingColor: self.selectingColor, textColor: self.textColor, accentColor: self.accentColor, grayTextColor: color, fontSize: self.fontSize)
-    }
-    public func withUpdatedFontSize(_ fontSize: CGFloat) -> InputViewTheme {
-        return .init(quote: .init(foreground: self.quote.foreground, icon: self.quote.icon, collapse: self.quote.collapse, expand: self.quote.expand), indicatorColor: self.indicatorColor, backgroundColor: self.backgroundColor, selectingColor: self.selectingColor, textColor: self.textColor, accentColor: self.accentColor, grayTextColor: self.grayTextColor, fontSize: fontSize)
-    }
+    public func withUpdatedQuote(_ colors: PeerNameColors.Colors) -> InputViewTheme { copy(quote: colors) }
+    public func withUpdatedPlaceholderColor(_ color: NSColor) -> InputViewTheme { copy(grayTextColor: color) }
+    public func withUpdatedFontSize(_ fontSize: CGFloat) -> InputViewTheme { copy(fontSize: fontSize) }
 }
-
-
-
 public struct SearchTheme {
     public let backgroundColor: NSColor
     public let searchImage:CGImage
@@ -164,40 +122,10 @@ public enum PaletteWallpaper : Equatable {
 
 extension ColorPalette {
     public func isValueEqual(to rhs: ColorPalette) -> Bool {
-        let lhs = self
-        if lhs === rhs {
-            return true
-        }
-
-        if lhs.isNative != rhs.isNative {
-            return false
-        }
-        if lhs.isDark != rhs.isDark {
-            return false
-        }
-        if lhs.tinted != rhs.tinted {
-            return false
-        }
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.copyright != rhs.copyright {
-            return false
-        }
-        if lhs.accentList != rhs.accentList {
-            return false
-        }
-        if lhs.parent != rhs.parent {
-            return false
-        }
-        if lhs.wallpaper != rhs.wallpaper {
-            return false
-        }
-
-        return lhs.colorSignature == rhs.colorSignature
+        return self === rhs || isNative == rhs.isNative && isDark == rhs.isDark && tinted == rhs.tinted && name == rhs.name && copyright == rhs.copyright
+            && accentList == rhs.accentList && parent == rhs.parent && wallpaper == rhs.wallpaper && colorSignature == rhs.colorSignature
     }
 }
-
 
 public struct PaletteAccentColor : ValueEquatable {
     public func isValueEqual(to rhs: PaletteAccentColor) -> Bool {
@@ -215,691 +143,393 @@ public struct PaletteAccentColor : ValueEquatable {
     }
 }
 
-public class ColorPalette : ValueEquatable {
+public enum PaletteColor: Int, CaseIterable, CodingKey {
+    case basicAccent, background, text, grayText, link, accent, redUI, greenUI, blackTransparent, grayTransparent, grayUI, darkGrayText
+    case accentSelect, selectText, border, grayBackground, grayForeground, grayIcon, accentIcon, badgeMuted, badge, indicatorColor, selectMessage
+    case monospacedPre, monospacedCode, monospacedPreBubble_incoming, monospacedPreBubble_outgoing, monospacedCodeBubble_incoming, monospacedCodeBubble_outgoing
+    case selectTextBubble_incoming, selectTextBubble_outgoing, bubbleBackground_incoming, bubbleBorder_incoming, bubbleBorder_outgoing
+    case grayTextBubble_incoming, grayTextBubble_outgoing, grayIconBubble_incoming, grayIconBubble_outgoing, accentIconBubble_incoming, accentIconBubble_outgoing
+    case linkBubble_incoming, linkBubble_outgoing, textBubble_incoming, textBubble_outgoing, selectMessageBubble
+    case fileActivityBackground, fileActivityForeground, fileActivityBackgroundBubble_incoming, fileActivityBackgroundBubble_outgoing, fileActivityForegroundBubble_incoming, fileActivityForegroundBubble_outgoing
+    case waveformBackground, waveformForeground, waveformBackgroundBubble_incoming, waveformBackgroundBubble_outgoing, waveformForegroundBubble_incoming, waveformForegroundBubble_outgoing
+    case webPreviewActivity, webPreviewActivityBubble_incoming, webPreviewActivityBubble_outgoing, redBubble_incoming, redBubble_outgoing, greenBubble_incoming, greenBubble_outgoing
+    case chatReplyTitle, chatReplyTextEnabled, chatReplyTextDisabled, chatReplyTitleBubble_incoming, chatReplyTitleBubble_outgoing
+    case chatReplyTextEnabledBubble_incoming, chatReplyTextEnabledBubble_outgoing, chatReplyTextDisabledBubble_incoming, chatReplyTextDisabledBubble_outgoing
+    case groupPeerNameRed, groupPeerNameOrange, groupPeerNameViolet, groupPeerNameGreen, groupPeerNameCyan, groupPeerNameLightBlue, groupPeerNameBlue
+    case peerAvatarRedTop, peerAvatarRedBottom, peerAvatarOrangeTop, peerAvatarOrangeBottom, peerAvatarVioletTop, peerAvatarVioletBottom
+    case peerAvatarGreenTop, peerAvatarGreenBottom, peerAvatarCyanTop, peerAvatarCyanBottom, peerAvatarBlueTop, peerAvatarBlueBottom, peerAvatarPinkTop, peerAvatarPinkBottom
+    case bubbleBackgroundHighlight_incoming, bubbleBackgroundHighlight_outgoing, chatDateActive, chatDateText
+    case revealAction_neutral1_background, revealAction_neutral1_foreground, revealAction_neutral2_background, revealAction_neutral2_foreground
+    case revealAction_destructive_background, revealAction_destructive_foreground, revealAction_constructive_background, revealAction_constructive_foreground
+    case revealAction_accent_background, revealAction_accent_foreground, revealAction_warning_background, revealAction_warning_foreground
+    case revealAction_inactive_background, revealAction_inactive_foreground
+    case chatBackground, listBackground, listGrayText, grayHighlight, focusAnimationColor, premium, vibrant
 
+    static let all = allCases
+    static let exportOrder: [PaletteColor] = all.filter { $0 != .premium } + [.premium]
+
+    fileprivate var legacyName: String? {
+        switch self {
+        case .accentIcon: return "blueIcon"
+        case .accentIconBubble_incoming: return "blueIconBubble_incoming"
+        case .accentIconBubble_outgoing: return "blueIconBubble_outgoing"
+        default: return nil
+        }
+    }
+
+    fileprivate var isOpaque: Bool {
+        switch self {
+        case .background, .grayBackground, .grayForeground, .text, .link, .grayText, .accent, .textBubble_incoming, .textBubble_outgoing,
+             .grayTextBubble_incoming, .grayTextBubble_outgoing, .bubbleBackground_incoming, .linkBubble_incoming, .linkBubble_outgoing, .chatBackground:
+            return true
+        default:
+            return false
+        }
+    }
+
+    fileprivate var keepsAlpha: Bool {
+        switch self {
+        case .listBackground, .listGrayText, .grayHighlight, .focusAnimationColor, .premium, .vibrant:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+struct PaletteInfo {
+    var isNative: Bool
+    var isDark: Bool
+    var tinted: Bool
+    var name: String
+    var parent: TelegramBuiltinTheme
+    var wallpaper: PaletteWallpaper
+    var copyright: String
+    var accentList: [PaletteAccentColor]
+}
+
+public class ColorPalette : ValueEquatable {
     public let isNative: Bool
     public let isDark: Bool
     public let tinted: Bool
     public let name: String
-    public let copyright:String
-    public let accentList:[PaletteAccentColor]
+    public let copyright: String
+    public let accentList: [PaletteAccentColor]
     public let parent: TelegramBuiltinTheme
     public let wallpaper: PaletteWallpaper
+    public let colorSignature: UInt64
+    public let listSelectionBackground: NSColor
+    public let elevatedBackground: NSColor
+    @usableFromInline let colors: ContiguousArray<NSColor>
+    let outgoing: [NSColor]
+    @usableFromInline let isLive: Bool
+    private let storedUnderSelectedColor: NSColor
 
-    /// FNV-1a hash of every stored `NSColor`'s argb. Used by `==` so each
-    /// comparison is a single `UInt64` check. Computed once at the end of
-    /// `init` by enumerating every stored color field explicitly — no Mirror.
-    /// If a new color field is ever added to the palette, it MUST also be
-    /// added to `_computeColorSignature` or two palettes differing only in
-    /// that color will compare equal.
-    public private(set) var colorSignature: UInt64 = 0
-
-    fileprivate static func _computeColorSignature(_ p: ColorPalette) -> UInt64 {
-        var sig: UInt64 = 0xcbf29ce484222325
-        @inline(__always)
-        func combine(_ c: NSColor) {
-            sig ^= UInt64(c.argb)
-            sig = sig &* 0x100000001b3
+    init(_ info: PaletteInfo, colors: [NSColor], outgoing: [NSColor], live lookup: ((PaletteColor) -> NSColor)? = nil) {
+        precondition(colors.count == PaletteColor.all.count)
+        self.isNative = info.isNative
+        self.isDark = info.isDark
+        self.tinted = info.tinted
+        self.name = info.name
+        self.copyright = info.copyright
+        self.accentList = info.accentList
+        self.parent = info.parent
+        self.wallpaper = info.wallpaper
+        self.colors = ContiguousArray(colors)
+        self.outgoing = outgoing
+        self.colorSignature = ColorPalette.signature(colors, outgoing)
+        self.isLive = lookup != nil
+        let color = lookup ?? { colors[$0.rawValue] }
+        let background = color(.background)
+        self.storedUnderSelectedColor = ColorPalette.underSelectedColor(accent: color(.accent), background: background, parent: info.parent)
+        if info.parent.isMonochrome {
+            self.listSelectionBackground = monochromeGray(info.isDark ? 0.38 : 0.91)
+            self.elevatedBackground = info.isDark ? monochromeGray(0.26) : background
+        } else {
+            self.listSelectionBackground = color(.accentSelect)
+            self.elevatedBackground = info.isDark ? background.blended(withFraction: 0.06, of: color(.text)) ?? background : background
         }
-        combine(p._basicAccent)
-        combine(p._background)
-        combine(p._text)
-        combine(p._grayText)
-        combine(p._link)
-        combine(p._accent)
-        combine(p._redUI)
-        combine(p._greenUI)
-        combine(p._blackTransparent)
-        combine(p._grayTransparent)
-        combine(p._grayUI)
-        combine(p._darkGrayText)
-        combine(p._accentSelect)
-        combine(p._selectText)
-        combine(p._border)
-        combine(p._grayBackground)
-        combine(p._grayForeground)
-        combine(p._grayIcon)
-        combine(p._accentIcon)
-        combine(p._badgeMuted)
-        combine(p._badge)
-        combine(p._indicatorColor)
-        combine(p._selectMessage)
-        combine(p._monospacedPre)
-        combine(p._monospacedCode)
-        combine(p._monospacedPreBubble_incoming)
-        combine(p._monospacedPreBubble_outgoing)
-        combine(p._monospacedCodeBubble_incoming)
-        combine(p._monospacedCodeBubble_outgoing)
-        combine(p._selectTextBubble_incoming)
-        combine(p._selectTextBubble_outgoing)
-        combine(p._bubbleBackground_incoming)
-        for c in p._bubbleBackground_outgoing {
-            combine(c)
-        }
-        combine(p._bubbleBorder_incoming)
-        combine(p._bubbleBorder_outgoing)
-        combine(p._grayTextBubble_incoming)
-        combine(p._grayTextBubble_outgoing)
-        combine(p._grayIconBubble_incoming)
-        combine(p._grayIconBubble_outgoing)
-        combine(p._accentIconBubble_incoming)
-        combine(p._accentIconBubble_outgoing)
-        combine(p._linkBubble_incoming)
-        combine(p._linkBubble_outgoing)
-        combine(p._textBubble_incoming)
-        combine(p._textBubble_outgoing)
-        combine(p._selectMessageBubble)
-        combine(p._fileActivityBackground)
-        combine(p._fileActivityForeground)
-        combine(p._fileActivityBackgroundBubble_incoming)
-        combine(p._fileActivityBackgroundBubble_outgoing)
-        combine(p._fileActivityForegroundBubble_incoming)
-        combine(p._fileActivityForegroundBubble_outgoing)
-        combine(p._waveformBackground)
-        combine(p._waveformForeground)
-        combine(p._waveformBackgroundBubble_incoming)
-        combine(p._waveformBackgroundBubble_outgoing)
-        combine(p._waveformForegroundBubble_incoming)
-        combine(p._waveformForegroundBubble_outgoing)
-        combine(p._webPreviewActivity)
-        combine(p._webPreviewActivityBubble_incoming)
-        combine(p._webPreviewActivityBubble_outgoing)
-        combine(p._redBubble_incoming)
-        combine(p._redBubble_outgoing)
-        combine(p._greenBubble_incoming)
-        combine(p._greenBubble_outgoing)
-        combine(p._chatReplyTitle)
-        combine(p._chatReplyTextEnabled)
-        combine(p._chatReplyTextDisabled)
-        combine(p._chatReplyTitleBubble_incoming)
-        combine(p._chatReplyTitleBubble_outgoing)
-        combine(p._chatReplyTextEnabledBubble_incoming)
-        combine(p._chatReplyTextEnabledBubble_outgoing)
-        combine(p._chatReplyTextDisabledBubble_incoming)
-        combine(p._chatReplyTextDisabledBubble_outgoing)
-        combine(p._groupPeerNameRed)
-        combine(p._groupPeerNameOrange)
-        combine(p._groupPeerNameViolet)
-        combine(p._groupPeerNameGreen)
-        combine(p._groupPeerNameCyan)
-        combine(p._groupPeerNameLightBlue)
-        combine(p._groupPeerNameBlue)
-        combine(p._peerAvatarRedTop)
-        combine(p._peerAvatarRedBottom)
-        combine(p._peerAvatarOrangeTop)
-        combine(p._peerAvatarOrangeBottom)
-        combine(p._peerAvatarVioletTop)
-        combine(p._peerAvatarVioletBottom)
-        combine(p._peerAvatarGreenTop)
-        combine(p._peerAvatarGreenBottom)
-        combine(p._peerAvatarCyanTop)
-        combine(p._peerAvatarCyanBottom)
-        combine(p._peerAvatarBlueTop)
-        combine(p._peerAvatarBlueBottom)
-        combine(p._peerAvatarPinkTop)
-        combine(p._peerAvatarPinkBottom)
-        combine(p._bubbleBackgroundHighlight_incoming)
-        combine(p._bubbleBackgroundHighlight_outgoing)
-        combine(p._chatDateActive)
-        combine(p._chatDateText)
-        combine(p._revealAction_neutral1_background)
-        combine(p._revealAction_neutral1_foreground)
-        combine(p._revealAction_neutral2_background)
-        combine(p._revealAction_neutral2_foreground)
-        combine(p._revealAction_destructive_background)
-        combine(p._revealAction_destructive_foreground)
-        combine(p._revealAction_constructive_background)
-        combine(p._revealAction_constructive_foreground)
-        combine(p._revealAction_accent_background)
-        combine(p._revealAction_accent_foreground)
-        combine(p._revealAction_warning_background)
-        combine(p._revealAction_warning_foreground)
-        combine(p._revealAction_inactive_background)
-        combine(p._revealAction_inactive_foreground)
-        combine(p._chatBackground)
-        combine(p._listBackground)
-        combine(p._listGrayText)
-        combine(p._grayHighlight)
-        combine(p._focusAnimationColor)
-        combine(p._premium)
-        combine(p._vibrant)
-        return sig
     }
 
+    public convenience init(
+        isNative: Bool, isDark: Bool, tinted: Bool, name: String, parent: TelegramBuiltinTheme, wallpaper: PaletteWallpaper, copyright: String,
+        accentList: [PaletteAccentColor], basicAccent: NSColor, background: NSColor, text: NSColor, grayText: NSColor, link: NSColor,
+        accent: NSColor, redUI: NSColor, greenUI: NSColor, blackTransparent: NSColor, grayTransparent: NSColor, grayUI: NSColor,
+        darkGrayText: NSColor, accentSelect: NSColor, selectText: NSColor, border: NSColor, grayBackground: NSColor, grayForeground: NSColor,
+        grayIcon: NSColor, accentIcon: NSColor, badgeMuted: NSColor, badge: NSColor, indicatorColor: NSColor, selectMessage: NSColor,
+        monospacedPre: NSColor, monospacedCode: NSColor, monospacedPreBubble_incoming: NSColor, monospacedPreBubble_outgoing: NSColor,
+        monospacedCodeBubble_incoming: NSColor, monospacedCodeBubble_outgoing: NSColor, selectTextBubble_incoming: NSColor,
+        selectTextBubble_outgoing: NSColor, bubbleBackground_incoming: NSColor, bubbleBackground_outgoing: [NSColor], bubbleBorder_incoming: NSColor,
+        bubbleBorder_outgoing: NSColor, grayTextBubble_incoming: NSColor, grayTextBubble_outgoing: NSColor, grayIconBubble_incoming: NSColor,
+        grayIconBubble_outgoing: NSColor, accentIconBubble_incoming: NSColor, accentIconBubble_outgoing: NSColor, linkBubble_incoming: NSColor,
+        linkBubble_outgoing: NSColor, textBubble_incoming: NSColor, textBubble_outgoing: NSColor, selectMessageBubble: NSColor,
+        fileActivityBackground: NSColor, fileActivityForeground: NSColor, fileActivityBackgroundBubble_incoming: NSColor,
+        fileActivityBackgroundBubble_outgoing: NSColor, fileActivityForegroundBubble_incoming: NSColor,
+        fileActivityForegroundBubble_outgoing: NSColor, waveformBackground: NSColor, waveformForeground: NSColor,
+        waveformBackgroundBubble_incoming: NSColor, waveformBackgroundBubble_outgoing: NSColor, waveformForegroundBubble_incoming: NSColor,
+        waveformForegroundBubble_outgoing: NSColor, webPreviewActivity: NSColor, webPreviewActivityBubble_incoming: NSColor,
+        webPreviewActivityBubble_outgoing: NSColor, redBubble_incoming: NSColor, redBubble_outgoing: NSColor, greenBubble_incoming: NSColor,
+        greenBubble_outgoing: NSColor, chatReplyTitle: NSColor, chatReplyTextEnabled: NSColor, chatReplyTextDisabled: NSColor,
+        chatReplyTitleBubble_incoming: NSColor, chatReplyTitleBubble_outgoing: NSColor, chatReplyTextEnabledBubble_incoming: NSColor,
+        chatReplyTextEnabledBubble_outgoing: NSColor, chatReplyTextDisabledBubble_incoming: NSColor, chatReplyTextDisabledBubble_outgoing: NSColor,
+        groupPeerNameRed: NSColor, groupPeerNameOrange: NSColor, groupPeerNameViolet: NSColor, groupPeerNameGreen: NSColor,
+        groupPeerNameCyan: NSColor, groupPeerNameLightBlue: NSColor, groupPeerNameBlue: NSColor, peerAvatarRedTop: NSColor,
+        peerAvatarRedBottom: NSColor, peerAvatarOrangeTop: NSColor, peerAvatarOrangeBottom: NSColor, peerAvatarVioletTop: NSColor,
+        peerAvatarVioletBottom: NSColor, peerAvatarGreenTop: NSColor, peerAvatarGreenBottom: NSColor, peerAvatarCyanTop: NSColor,
+        peerAvatarCyanBottom: NSColor, peerAvatarBlueTop: NSColor, peerAvatarBlueBottom: NSColor, peerAvatarPinkTop: NSColor,
+        peerAvatarPinkBottom: NSColor, bubbleBackgroundHighlight_incoming: NSColor, bubbleBackgroundHighlight_outgoing: NSColor,
+        chatDateActive: NSColor, chatDateText: NSColor, revealAction_neutral1_background: NSColor, revealAction_neutral1_foreground: NSColor,
+        revealAction_neutral2_background: NSColor, revealAction_neutral2_foreground: NSColor, revealAction_destructive_background: NSColor,
+        revealAction_destructive_foreground: NSColor, revealAction_constructive_background: NSColor, revealAction_constructive_foreground: NSColor,
+        revealAction_accent_background: NSColor, revealAction_accent_foreground: NSColor, revealAction_warning_background: NSColor,
+        revealAction_warning_foreground: NSColor, revealAction_inactive_background: NSColor, revealAction_inactive_foreground: NSColor,
+        chatBackground: NSColor, listBackground: NSColor, listGrayText: NSColor, grayHighlight: NSColor, focusAnimationColor: NSColor,
+        premium: NSColor, vibrant: NSColor
+    ) {
+        let info = PaletteInfo(isNative: isNative, isDark: isDark, tinted: tinted, name: name, parent: parent, wallpaper: wallpaper, copyright: copyright, accentList: accentList)
+        let colors = [
+            basicAccent, background, text, grayText, link, accent, redUI, greenUI, blackTransparent, grayTransparent, grayUI, darkGrayText,
+            accentSelect, selectText, border, grayBackground, grayForeground, grayIcon, accentIcon, badgeMuted, badge, indicatorColor, selectMessage,
+            monospacedPre, monospacedCode, monospacedPreBubble_incoming, monospacedPreBubble_outgoing, monospacedCodeBubble_incoming,
+            monospacedCodeBubble_outgoing, selectTextBubble_incoming, selectTextBubble_outgoing, bubbleBackground_incoming, bubbleBorder_incoming,
+            bubbleBorder_outgoing, grayTextBubble_incoming, grayTextBubble_outgoing, grayIconBubble_incoming, grayIconBubble_outgoing,
+            accentIconBubble_incoming, accentIconBubble_outgoing, linkBubble_incoming, linkBubble_outgoing, textBubble_incoming, textBubble_outgoing,
+            selectMessageBubble, fileActivityBackground, fileActivityForeground, fileActivityBackgroundBubble_incoming,
+            fileActivityBackgroundBubble_outgoing, fileActivityForegroundBubble_incoming, fileActivityForegroundBubble_outgoing, waveformBackground,
+            waveformForeground, waveformBackgroundBubble_incoming, waveformBackgroundBubble_outgoing, waveformForegroundBubble_incoming,
+            waveformForegroundBubble_outgoing, webPreviewActivity, webPreviewActivityBubble_incoming, webPreviewActivityBubble_outgoing,
+            redBubble_incoming, redBubble_outgoing, greenBubble_incoming, greenBubble_outgoing, chatReplyTitle, chatReplyTextEnabled,
+            chatReplyTextDisabled, chatReplyTitleBubble_incoming, chatReplyTitleBubble_outgoing, chatReplyTextEnabledBubble_incoming,
+            chatReplyTextEnabledBubble_outgoing, chatReplyTextDisabledBubble_incoming, chatReplyTextDisabledBubble_outgoing, groupPeerNameRed,
+            groupPeerNameOrange, groupPeerNameViolet, groupPeerNameGreen, groupPeerNameCyan, groupPeerNameLightBlue, groupPeerNameBlue,
+            peerAvatarRedTop, peerAvatarRedBottom, peerAvatarOrangeTop, peerAvatarOrangeBottom, peerAvatarVioletTop, peerAvatarVioletBottom,
+            peerAvatarGreenTop, peerAvatarGreenBottom, peerAvatarCyanTop, peerAvatarCyanBottom, peerAvatarBlueTop, peerAvatarBlueBottom,
+            peerAvatarPinkTop, peerAvatarPinkBottom, bubbleBackgroundHighlight_incoming, bubbleBackgroundHighlight_outgoing, chatDateActive,
+            chatDateText, revealAction_neutral1_background, revealAction_neutral1_foreground, revealAction_neutral2_background,
+            revealAction_neutral2_foreground, revealAction_destructive_background, revealAction_destructive_foreground,
+            revealAction_constructive_background, revealAction_constructive_foreground, revealAction_accent_background,
+            revealAction_accent_foreground, revealAction_warning_background, revealAction_warning_foreground, revealAction_inactive_background,
+            revealAction_inactive_foreground, chatBackground, listBackground, listGrayText, grayHighlight, focusAnimationColor, premium, vibrant
+        ]
+        self.init(normalizing: info, colors: colors, outgoing: bubbleBackground_outgoing)
+    }
 
+    convenience init(normalizing info: PaletteInfo, colors: [NSColor], outgoing: [NSColor]) {
+        var colors = colors
+        for key in PaletteColor.all where key.isOpaque {
+            colors[key.rawValue] = colors[key.rawValue].withAlphaComponent(1.0)
+        }
+        let outgoing = outgoing.map { $0.withAlphaComponent(1.0) }
+        let blendedOutgoing = outgoing.reduce(outgoing.first!) { $0.blended(withFraction: 0.5, of: $1)! }
+        func keepReadable(_ keys: [PaletteColor], on background: NSColor, replacement: NSColor) {
+            for key in keys where colors[key.rawValue].isTooCloseHSV(to: background) {
+                colors[key.rawValue] = replacement.brightnessAdjustedColor
+            }
+        }
+        let background = colors[PaletteColor.background.rawValue]
+        keepReadable([.link, .text, .accent, .accentIcon, .grayIcon, .grayText, .accentSelect], on: background, replacement: background)
+        keepReadable([.textBubble_incoming], on: colors[PaletteColor.bubbleBackground_incoming.rawValue], replacement: blendedOutgoing)
+        keepReadable([.textBubble_outgoing, .grayTextBubble_incoming, .grayTextBubble_outgoing, .grayIconBubble_incoming, .grayIconBubble_outgoing,
+                      .accentIconBubble_incoming, .accentIconBubble_outgoing], on: blendedOutgoing, replacement: blendedOutgoing)
+        for key in PaletteColor.all where !key.keepsAlpha {
+            let color = colors[key.rawValue]
+            colors[key.rawValue] = color.withAlphaComponent(max(0.6, color.alpha))
+        }
+        self.init(info, colors: colors, outgoing: outgoing)
+    }
 
-    public var blendedOutgoingColors:NSColor {
+    private static func signature(_ colors: [NSColor], _ outgoing: [NSColor]) -> UInt64 {
+        var signature: UInt64 = 0xcbf29ce484222325
+        var argbByObject: [ObjectIdentifier: UInt32] = [:]
+        argbByObject.reserveCapacity(colors.count + outgoing.count)
+        func argb(_ color: NSColor, _ known: inout UInt32?) -> UInt32 {
+            let argb = known ?? color.argb
+            known = argb
+            return argb
+        }
+        func combine(_ color: NSColor) {
+            signature = (signature ^ UInt64(argb(color, &argbByObject[ObjectIdentifier(color)]))) &* 0x100000001b3
+        }
+        for key in PaletteColor.all {
+            combine(colors[key.rawValue])
+            if key == .bubbleBackground_incoming {
+                outgoing.forEach(combine)
+            }
+        }
+        return signature
+    }
+
+    var info: PaletteInfo {
+        return PaletteInfo(isNative: isNative, isDark: isDark, tinted: tinted, name: name, parent: parent, wallpaper: wallpaper, copyright: copyright, accentList: accentList)
+    }
+
+    @inlinable public final subscript(key: PaletteColor) -> NSColor {
+        return isLive ? liveColor(key) : colors[key.rawValue]
+    }
+
+    @usableFromInline func liveColor(_ key: PaletteColor) -> NSColor {
+        return colors[key.rawValue]
+    }
+
+    public var bubbleBackground_outgoing: [NSColor] {
+        return outgoing
+    }
+
+    @inlinable public final var basicAccent: NSColor { self[.basicAccent] }
+    @inlinable public final var background: NSColor { self[.background] }
+    @inlinable public final var text: NSColor { self[.text] }
+    @inlinable public final var grayText: NSColor { self[.grayText] }
+    @inlinable public final var link: NSColor { self[.link] }
+    @inlinable public final var accent: NSColor { self[.accent] }
+    @inlinable public final var redUI: NSColor { self[.redUI] }
+    @inlinable public final var greenUI: NSColor { self[.greenUI] }
+    @inlinable public final var blackTransparent: NSColor { self[.blackTransparent] }
+    @inlinable public final var grayTransparent: NSColor { self[.grayTransparent] }
+    @inlinable public final var grayUI: NSColor { self[.grayUI] }
+    @inlinable public final var darkGrayText: NSColor { self[.darkGrayText] }
+    @inlinable public final var accentSelect: NSColor { self[.accentSelect] }
+    @inlinable public final var selectText: NSColor { self[.selectText] }
+    @inlinable public final var border: NSColor { self[.border] }
+    @inlinable public final var grayBackground: NSColor { self[.grayBackground] }
+    @inlinable public final var grayForeground: NSColor { self[.grayForeground] }
+    @inlinable public final var grayIcon: NSColor { self[.grayIcon] }
+    @inlinable public final var accentIcon: NSColor { self[.accentIcon] }
+    @inlinable public final var badgeMuted: NSColor { self[.badgeMuted] }
+    @inlinable public final var badge: NSColor { self[.badge] }
+    @inlinable public final var indicatorColor: NSColor { self[.indicatorColor] }
+    @inlinable public final var selectMessage: NSColor { self[.selectMessage] }
+    @inlinable public final var monospacedPre: NSColor { self[.monospacedPre] }
+    @inlinable public final var monospacedCode: NSColor { self[.monospacedCode] }
+    @inlinable public final var monospacedPreBubble_incoming: NSColor { self[.monospacedPreBubble_incoming] }
+    @inlinable public final var monospacedPreBubble_outgoing: NSColor { self[.monospacedPreBubble_outgoing] }
+    @inlinable public final var monospacedCodeBubble_incoming: NSColor { self[.monospacedCodeBubble_incoming] }
+    @inlinable public final var monospacedCodeBubble_outgoing: NSColor { self[.monospacedCodeBubble_outgoing] }
+    @inlinable public final var selectTextBubble_incoming: NSColor { self[.selectTextBubble_incoming] }
+    @inlinable public final var selectTextBubble_outgoing: NSColor { self[.selectTextBubble_outgoing] }
+    @inlinable public final var bubbleBackground_incoming: NSColor { self[.bubbleBackground_incoming] }
+    @inlinable public final var bubbleBorder_incoming: NSColor { self[.bubbleBorder_incoming] }
+    @inlinable public final var bubbleBorder_outgoing: NSColor { self[.bubbleBorder_outgoing] }
+    @inlinable public final var grayTextBubble_incoming: NSColor { self[.grayTextBubble_incoming] }
+    @inlinable public final var grayTextBubble_outgoing: NSColor { self[.grayTextBubble_outgoing] }
+    @inlinable public final var grayIconBubble_incoming: NSColor { self[.grayIconBubble_incoming] }
+    @inlinable public final var grayIconBubble_outgoing: NSColor { self[.grayIconBubble_outgoing] }
+    @inlinable public final var accentIconBubble_incoming: NSColor { self[.accentIconBubble_incoming] }
+    @inlinable public final var accentIconBubble_outgoing: NSColor { self[.accentIconBubble_outgoing] }
+    @inlinable public final var linkBubble_incoming: NSColor { self[.linkBubble_incoming] }
+    @inlinable public final var linkBubble_outgoing: NSColor { self[.linkBubble_outgoing] }
+    @inlinable public final var textBubble_incoming: NSColor { self[.textBubble_incoming] }
+    @inlinable public final var textBubble_outgoing: NSColor { self[.textBubble_outgoing] }
+    @inlinable public final var selectMessageBubble: NSColor { self[.selectMessageBubble] }
+    @inlinable public final var fileActivityBackground: NSColor { self[.fileActivityBackground] }
+    @inlinable public final var fileActivityForeground: NSColor { self[.fileActivityForeground] }
+    @inlinable public final var fileActivityBackgroundBubble_incoming: NSColor { self[.fileActivityBackgroundBubble_incoming] }
+    @inlinable public final var fileActivityBackgroundBubble_outgoing: NSColor { self[.fileActivityBackgroundBubble_outgoing] }
+    @inlinable public final var fileActivityForegroundBubble_incoming: NSColor { self[.fileActivityForegroundBubble_incoming] }
+    @inlinable public final var fileActivityForegroundBubble_outgoing: NSColor { self[.fileActivityForegroundBubble_outgoing] }
+    @inlinable public final var waveformBackground: NSColor { self[.waveformBackground] }
+    @inlinable public final var waveformForeground: NSColor { self[.waveformForeground] }
+    @inlinable public final var waveformBackgroundBubble_incoming: NSColor { self[.waveformBackgroundBubble_incoming] }
+    @inlinable public final var waveformBackgroundBubble_outgoing: NSColor { self[.waveformBackgroundBubble_outgoing] }
+    @inlinable public final var waveformForegroundBubble_incoming: NSColor { self[.waveformForegroundBubble_incoming] }
+    @inlinable public final var waveformForegroundBubble_outgoing: NSColor { self[.waveformForegroundBubble_outgoing] }
+    @inlinable public final var webPreviewActivity: NSColor { self[.webPreviewActivity] }
+    @inlinable public final var webPreviewActivityBubble_incoming: NSColor { self[.webPreviewActivityBubble_incoming] }
+    @inlinable public final var webPreviewActivityBubble_outgoing: NSColor { self[.webPreviewActivityBubble_outgoing] }
+    @inlinable public final var redBubble_incoming: NSColor { self[.redBubble_incoming] }
+    @inlinable public final var redBubble_outgoing: NSColor { self[.redBubble_outgoing] }
+    @inlinable public final var greenBubble_incoming: NSColor { self[.greenBubble_incoming] }
+    @inlinable public final var greenBubble_outgoing: NSColor { self[.greenBubble_outgoing] }
+    @inlinable public final var chatReplyTitle: NSColor { self[.chatReplyTitle] }
+    @inlinable public final var chatReplyTextEnabled: NSColor { self[.chatReplyTextEnabled] }
+    @inlinable public final var chatReplyTextDisabled: NSColor { self[.chatReplyTextDisabled] }
+    @inlinable public final var chatReplyTitleBubble_incoming: NSColor { self[.chatReplyTitleBubble_incoming] }
+    @inlinable public final var chatReplyTitleBubble_outgoing: NSColor { self[.chatReplyTitleBubble_outgoing] }
+    @inlinable public final var chatReplyTextEnabledBubble_incoming: NSColor { self[.chatReplyTextEnabledBubble_incoming] }
+    @inlinable public final var chatReplyTextEnabledBubble_outgoing: NSColor { self[.chatReplyTextEnabledBubble_outgoing] }
+    @inlinable public final var chatReplyTextDisabledBubble_incoming: NSColor { self[.chatReplyTextDisabledBubble_incoming] }
+    @inlinable public final var chatReplyTextDisabledBubble_outgoing: NSColor { self[.chatReplyTextDisabledBubble_outgoing] }
+    @inlinable public final var groupPeerNameRed: NSColor { self[.groupPeerNameRed] }
+    @inlinable public final var groupPeerNameOrange: NSColor { self[.groupPeerNameOrange] }
+    @inlinable public final var groupPeerNameViolet: NSColor { self[.groupPeerNameViolet] }
+    @inlinable public final var groupPeerNameGreen: NSColor { self[.groupPeerNameGreen] }
+    @inlinable public final var groupPeerNameCyan: NSColor { self[.groupPeerNameCyan] }
+    @inlinable public final var groupPeerNameLightBlue: NSColor { self[.groupPeerNameLightBlue] }
+    @inlinable public final var groupPeerNameBlue: NSColor { self[.groupPeerNameBlue] }
+    @inlinable public final var peerAvatarRedTop: NSColor { self[.peerAvatarRedTop] }
+    @inlinable public final var peerAvatarRedBottom: NSColor { self[.peerAvatarRedBottom] }
+    @inlinable public final var peerAvatarOrangeTop: NSColor { self[.peerAvatarOrangeTop] }
+    @inlinable public final var peerAvatarOrangeBottom: NSColor { self[.peerAvatarOrangeBottom] }
+    @inlinable public final var peerAvatarVioletTop: NSColor { self[.peerAvatarVioletTop] }
+    @inlinable public final var peerAvatarVioletBottom: NSColor { self[.peerAvatarVioletBottom] }
+    @inlinable public final var peerAvatarGreenTop: NSColor { self[.peerAvatarGreenTop] }
+    @inlinable public final var peerAvatarGreenBottom: NSColor { self[.peerAvatarGreenBottom] }
+    @inlinable public final var peerAvatarCyanTop: NSColor { self[.peerAvatarCyanTop] }
+    @inlinable public final var peerAvatarCyanBottom: NSColor { self[.peerAvatarCyanBottom] }
+    @inlinable public final var peerAvatarBlueTop: NSColor { self[.peerAvatarBlueTop] }
+    @inlinable public final var peerAvatarBlueBottom: NSColor { self[.peerAvatarBlueBottom] }
+    @inlinable public final var peerAvatarPinkTop: NSColor { self[.peerAvatarPinkTop] }
+    @inlinable public final var peerAvatarPinkBottom: NSColor { self[.peerAvatarPinkBottom] }
+    @inlinable public final var bubbleBackgroundHighlight_incoming: NSColor { self[.bubbleBackgroundHighlight_incoming] }
+    @inlinable public final var bubbleBackgroundHighlight_outgoing: NSColor { self[.bubbleBackgroundHighlight_outgoing] }
+    @inlinable public final var chatDateActive: NSColor { self[.chatDateActive] }
+    @inlinable public final var chatDateText: NSColor { self[.chatDateText] }
+    @inlinable public final var revealAction_neutral1_background: NSColor { self[.revealAction_neutral1_background] }
+    @inlinable public final var revealAction_neutral1_foreground: NSColor { self[.revealAction_neutral1_foreground] }
+    @inlinable public final var revealAction_neutral2_background: NSColor { self[.revealAction_neutral2_background] }
+    @inlinable public final var revealAction_neutral2_foreground: NSColor { self[.revealAction_neutral2_foreground] }
+    @inlinable public final var revealAction_destructive_background: NSColor { self[.revealAction_destructive_background] }
+    @inlinable public final var revealAction_destructive_foreground: NSColor { self[.revealAction_destructive_foreground] }
+    @inlinable public final var revealAction_constructive_background: NSColor { self[.revealAction_constructive_background] }
+    @inlinable public final var revealAction_constructive_foreground: NSColor { self[.revealAction_constructive_foreground] }
+    @inlinable public final var revealAction_accent_background: NSColor { self[.revealAction_accent_background] }
+    @inlinable public final var revealAction_accent_foreground: NSColor { self[.revealAction_accent_foreground] }
+    @inlinable public final var revealAction_warning_background: NSColor { self[.revealAction_warning_background] }
+    @inlinable public final var revealAction_warning_foreground: NSColor { self[.revealAction_warning_foreground] }
+    @inlinable public final var revealAction_inactive_background: NSColor { self[.revealAction_inactive_background] }
+    @inlinable public final var revealAction_inactive_foreground: NSColor { self[.revealAction_inactive_foreground] }
+    @inlinable public final var chatBackground: NSColor { self[.chatBackground] }
+    @inlinable public final var listBackground: NSColor { self[.listBackground] }
+    @inlinable public final var listGrayText: NSColor { self[.listGrayText] }
+    @inlinable public final var grayHighlight: NSColor { self[.grayHighlight] }
+    @inlinable public final var focusAnimationColor: NSColor { self[.focusAnimationColor] }
+    @inlinable public final var premium: NSColor { self[.premium] }
+    @inlinable public final var vibrant: NSColor { self[.vibrant] }
+
+    public var blendedOutgoingColors: NSColor {
         let first = bubbleBackground_outgoing.first!
         return bubbleBackground_outgoing.reduce(first, {
             $0.blended(withFraction: 0.5, of: $1.withAlphaComponent(1))!
         })
     }
-    
-    private let _basicAccent: NSColor
-    public var basicAccent: NSColor {
-        return self._basicAccent
-    }
-    private let _background: NSColor
-    public var background: NSColor {
-        return self._background
-    }
-    private let _text: NSColor
-    public var text: NSColor {
-        return self._text
-    }
-    private let _grayText:NSColor
-    public var grayText: NSColor {
-        return self._grayText
-    }
-    private let _link:NSColor
-    public var link: NSColor {
-        return self._link
-    }
-    private let _accent:NSColor
-    public var accent: NSColor {
-        return self._accent
-    }
-    private let _redUI:NSColor
-    public var redUI: NSColor {
-        return self._redUI
-    }
-    private let _greenUI:NSColor
-    public var greenUI: NSColor {
-        return self._greenUI
-    }
-    private let _blackTransparent:NSColor
-    public var blackTransparent: NSColor {
-        return self._blackTransparent
-    }
-    private let _grayTransparent:NSColor
-    public var grayTransparent: NSColor {
-        return self._grayTransparent
-    }
-    private let _grayUI:NSColor
-    public var grayUI: NSColor {
-        return self._grayUI
-    }
-    private let _darkGrayText:NSColor
-    public var darkGrayText: NSColor {
-        return self._darkGrayText
+
+    public var underSelectedColor: NSColor {
+        return storedUnderSelectedColor
     }
 
-    private let _accentSelect:NSColor
-    public var accentSelect: NSColor {
-        return self._accentSelect
-    }
-    private let _selectText:NSColor
-    public var selectText: NSColor {
-        return self._selectText
-    }
-    private let _border:NSColor
-    public var border: NSColor {
-        return self._border
-    }
-    private let _grayBackground:NSColor
-    public var grayBackground: NSColor {
-        return self._grayBackground
-    }
-    private let _grayForeground:NSColor
-    public var grayForeground: NSColor {
-        return self._grayForeground
-    }
-    private let _grayIcon:NSColor
-    public var grayIcon: NSColor {
-        return self._grayIcon
-    }
-    private let _accentIcon:NSColor
-    public var accentIcon: NSColor {
-        return self._accentIcon
-    }
-    private let _badgeMuted:NSColor
-    public var badgeMuted: NSColor {
-        return self._badgeMuted
-    }
-    private let _badge:NSColor
-    public var badge: NSColor {
-        return self._badge
-    }
-    private let _indicatorColor: NSColor
-    public var indicatorColor: NSColor {
-        return self._indicatorColor
-    }
-    private let _selectMessage: NSColor
-    public var selectMessage: NSColor {
-        return self._selectMessage
-    }
-    private let _monospacedPre: NSColor
-    public var monospacedPre: NSColor {
-        return self._monospacedPre
-    }
-    private let _monospacedCode: NSColor
-    public var monospacedCode: NSColor {
-        return self._monospacedCode
-    }
-    private let _monospacedPreBubble_incoming: NSColor
-    public var monospacedPreBubble_incoming: NSColor {
-        return self._monospacedPreBubble_incoming
-    }
-    private let _monospacedPreBubble_outgoing: NSColor
-    public var monospacedPreBubble_outgoing: NSColor {
-        return self._monospacedPreBubble_outgoing
-    }
-    private let _monospacedCodeBubble_incoming: NSColor
-    public var monospacedCodeBubble_incoming: NSColor {
-        return self._monospacedCodeBubble_incoming
-    }
-    private let _monospacedCodeBubble_outgoing: NSColor
-    public var monospacedCodeBubble_outgoing: NSColor {
-        return self._monospacedCodeBubble_outgoing
-    }
-    private let _selectTextBubble_incoming: NSColor
-    public var selectTextBubble_incoming: NSColor {
-        return self._selectTextBubble_incoming
-    }
-    private let _selectTextBubble_outgoing: NSColor
-    public var selectTextBubble_outgoing: NSColor {
-        return self._selectTextBubble_outgoing
-    }
-    private let _bubbleBackground_incoming: NSColor
-    public var bubbleBackground_incoming: NSColor {
-        return self._bubbleBackground_incoming
-    }
-    private let _bubbleBackground_outgoing: [NSColor]
-    public var bubbleBackground_outgoing: [NSColor] {
-        return self._bubbleBackground_outgoing
-    }
-    
-    private let _bubbleBorder_incoming: NSColor
-    public var bubbleBorder_incoming: NSColor {
-        return self._bubbleBorder_incoming
-    }
-    private let _bubbleBorder_outgoing: NSColor
-    public var bubbleBorder_outgoing: NSColor {
-        return self._bubbleBorder_outgoing
-    }
-    private let _grayTextBubble_incoming: NSColor
-    public var grayTextBubble_incoming: NSColor {
-        return self._grayTextBubble_incoming
-    }
-    private let _grayTextBubble_outgoing: NSColor
-    public var grayTextBubble_outgoing: NSColor {
-        return self._grayTextBubble_outgoing
-    }
-    private let _grayIconBubble_incoming: NSColor
-    public var grayIconBubble_incoming: NSColor {
-        return self._grayIconBubble_incoming
-    }
-    private let _grayIconBubble_outgoing: NSColor
-    public var grayIconBubble_outgoing: NSColor {
-        return self._grayIconBubble_outgoing
-    }
-    private let _accentIconBubble_incoming: NSColor
-    public var accentIconBubble_incoming: NSColor {
-        return self._accentIconBubble_incoming
-    }
-    private let _accentIconBubble_outgoing: NSColor
-    public var accentIconBubble_outgoing: NSColor {
-        return self._accentIconBubble_outgoing
-    }
-    private let _linkBubble_incoming: NSColor
-    public var linkBubble_incoming: NSColor {
-        return self._linkBubble_incoming
-    }
-    private let _linkBubble_outgoing: NSColor
-    public var linkBubble_outgoing: NSColor {
-        return self._linkBubble_outgoing
-    }
-    private let _textBubble_incoming: NSColor
-    public var textBubble_incoming: NSColor {
-        return self._textBubble_incoming
-    }
-    private let _textBubble_outgoing: NSColor
-    public var textBubble_outgoing: NSColor {
-        return self._textBubble_outgoing
-    }
-    private let _selectMessageBubble: NSColor
-    public var selectMessageBubble: NSColor {
-        return self._selectMessageBubble
-    }
-    private let _fileActivityBackground: NSColor
-    public var fileActivityBackground: NSColor {
-        return self._fileActivityBackground
-    }
-    private let _fileActivityForeground: NSColor
-    public var fileActivityForeground: NSColor {
-        return self._fileActivityForeground
-    }
-    private let _fileActivityBackgroundBubble_incoming: NSColor
-    public var fileActivityBackgroundBubble_incoming: NSColor {
-        return self._fileActivityBackgroundBubble_incoming
-    }
-    private let _fileActivityBackgroundBubble_outgoing: NSColor
-    public var fileActivityBackgroundBubble_outgoing: NSColor {
-        return self._fileActivityBackgroundBubble_outgoing
-    }
-    private let _fileActivityForegroundBubble_incoming: NSColor
-    public var fileActivityForegroundBubble_incoming: NSColor {
-        return self._fileActivityForegroundBubble_incoming
-    }
-    private let _fileActivityForegroundBubble_outgoing: NSColor
-    public var fileActivityForegroundBubble_outgoing: NSColor {
-        return self._fileActivityForegroundBubble_outgoing
-    }
-    private let _waveformBackground: NSColor
-    public var waveformBackground: NSColor {
-        return self._waveformBackground
-    }
-    private let _waveformForeground: NSColor
-    public var waveformForeground: NSColor {
-        return self._waveformForeground
-    }
-    private let _waveformBackgroundBubble_incoming: NSColor
-    public var waveformBackgroundBubble_incoming: NSColor {
-        return self._waveformBackgroundBubble_incoming
-    }
-    private let _waveformBackgroundBubble_outgoing: NSColor
-    public var waveformBackgroundBubble_outgoing: NSColor {
-        return self._waveformBackgroundBubble_outgoing
-    }
-    private let _waveformForegroundBubble_incoming: NSColor
-    public var waveformForegroundBubble_incoming: NSColor {
-        return self._waveformForegroundBubble_incoming
-    }
-    private let _waveformForegroundBubble_outgoing: NSColor
-    public var waveformForegroundBubble_outgoing: NSColor {
-        return self._waveformForegroundBubble_outgoing
-    }
-    private let _webPreviewActivity: NSColor
-    public var webPreviewActivity: NSColor {
-        return self._webPreviewActivity
-    }
-    private let _webPreviewActivityBubble_incoming: NSColor
-    public var webPreviewActivityBubble_incoming: NSColor {
-        return self._webPreviewActivityBubble_incoming
-    }
-    private let _webPreviewActivityBubble_outgoing: NSColor
-    public var webPreviewActivityBubble_outgoing: NSColor {
-        return self._webPreviewActivityBubble_outgoing
-    }
-    private let _redBubble_incoming:NSColor
-    public var redBubble_incoming: NSColor {
-        return self._redBubble_incoming
-    }
-    private let _redBubble_outgoing:NSColor
-    public var redBubble_outgoing: NSColor {
-        return self._redBubble_outgoing
-    }
-    private let _greenBubble_incoming:NSColor
-    public var greenBubble_incoming: NSColor {
-        return self._greenBubble_incoming
-    }
-    private let _greenBubble_outgoing:NSColor
-    public var greenBubble_outgoing: NSColor {
-        return self._greenBubble_outgoing
-    }
-    private let _chatReplyTitle: NSColor
-    public var chatReplyTitle: NSColor {
-        return self._chatReplyTitle
-    }
-    private let _chatReplyTextEnabled: NSColor
-    public var chatReplyTextEnabled: NSColor {
-        return self._chatReplyTextEnabled
-    }
-    private let _chatReplyTextDisabled: NSColor
-    public var chatReplyTextDisabled: NSColor {
-        return self._chatReplyTextDisabled
-    }
-    private let _chatReplyTitleBubble_incoming: NSColor
-    public var chatReplyTitleBubble_incoming: NSColor {
-        return self._chatReplyTitleBubble_incoming
-    }
-    private let _chatReplyTitleBubble_outgoing: NSColor
-    public var chatReplyTitleBubble_outgoing: NSColor {
-        return self._chatReplyTitleBubble_outgoing
-    }
-    private let _chatReplyTextEnabledBubble_incoming: NSColor
-    public var chatReplyTextEnabledBubble_incoming: NSColor {
-        return self._chatReplyTextEnabledBubble_incoming
-    }
-    private let _chatReplyTextEnabledBubble_outgoing: NSColor
-    public var chatReplyTextEnabledBubble_outgoing: NSColor {
-        return self._chatReplyTextEnabledBubble_outgoing
-    }
-    private let _chatReplyTextDisabledBubble_incoming: NSColor
-    public var chatReplyTextDisabledBubble_incoming: NSColor {
-        return self._chatReplyTextDisabledBubble_incoming
-    }
-    private let _chatReplyTextDisabledBubble_outgoing: NSColor
-    public var chatReplyTextDisabledBubble_outgoing: NSColor {
-        return self._chatReplyTextDisabledBubble_outgoing
-    }
-    private let _groupPeerNameRed:NSColor
-    public var groupPeerNameRed: NSColor {
-        return self._groupPeerNameRed
-    }
-    private let _groupPeerNameOrange:NSColor
-    public var groupPeerNameOrange: NSColor {
-        return self._groupPeerNameOrange
-    }
-    private let _groupPeerNameViolet:NSColor
-    public var groupPeerNameViolet: NSColor {
-        return self._groupPeerNameViolet
-    }
-    private let _groupPeerNameGreen:NSColor
-    public var groupPeerNameGreen: NSColor {
-        return self._groupPeerNameGreen
-    }
-    private let _groupPeerNameCyan:NSColor
-    public var groupPeerNameCyan: NSColor {
-        return self._groupPeerNameCyan
-    }
-    private let _groupPeerNameLightBlue:NSColor
-    public var groupPeerNameLightBlue: NSColor {
-        return self._groupPeerNameLightBlue
-    }
-    private let _groupPeerNameBlue:NSColor
-    public var groupPeerNameBlue: NSColor {
-        return self._groupPeerNameBlue
-    }
-    private let _peerAvatarRedTop: NSColor
-    public var peerAvatarRedTop: NSColor {
-        return self._peerAvatarRedTop
-    }
-    private let _peerAvatarRedBottom: NSColor
-    public var peerAvatarRedBottom: NSColor {
-        return self._peerAvatarRedBottom
-    }
-    private let _peerAvatarOrangeTop: NSColor
-    public var peerAvatarOrangeTop: NSColor {
-        return self._peerAvatarOrangeTop
-    }
-    private let _peerAvatarOrangeBottom: NSColor
-    public var peerAvatarOrangeBottom: NSColor {
-        return self._peerAvatarOrangeBottom
-    }
-    private let _peerAvatarVioletTop: NSColor
-    public var peerAvatarVioletTop: NSColor {
-        return self._peerAvatarVioletTop
-    }
-    private let _peerAvatarVioletBottom: NSColor
-    public var peerAvatarVioletBottom: NSColor {
-        return self._peerAvatarVioletBottom
-    }
-    private let _peerAvatarGreenTop: NSColor
-    public var peerAvatarGreenTop: NSColor {
-        return self._peerAvatarGreenTop
-    }
-    private let _peerAvatarGreenBottom: NSColor
-    public var peerAvatarGreenBottom: NSColor {
-        return self._peerAvatarGreenBottom
-    }
-    private let _peerAvatarCyanTop: NSColor
-    public var peerAvatarCyanTop: NSColor {
-        return self._peerAvatarCyanTop
-    }
-    private let _peerAvatarCyanBottom: NSColor
-    public var peerAvatarCyanBottom: NSColor {
-        return self._peerAvatarCyanBottom
-    }
-    private let _peerAvatarBlueTop: NSColor
-    public var peerAvatarBlueTop: NSColor {
-        return self._peerAvatarBlueTop
-    }
-    private let _peerAvatarBlueBottom: NSColor
-    public var peerAvatarBlueBottom: NSColor {
-        return self._peerAvatarBlueBottom
-    }
-    private let _peerAvatarPinkTop: NSColor
-    public var peerAvatarPinkTop: NSColor {
-        return self._peerAvatarPinkTop
-    }
-    private let _peerAvatarPinkBottom: NSColor
-    public var peerAvatarPinkBottom: NSColor {
-        return self._peerAvatarPinkBottom
-    }
-    private let _bubbleBackgroundHighlight_incoming: NSColor
-    public var bubbleBackgroundHighlight_incoming: NSColor {
-        return self._bubbleBackgroundHighlight_incoming
-    }
-    private let _bubbleBackgroundHighlight_outgoing: NSColor
-    public var bubbleBackgroundHighlight_outgoing: NSColor {
-        return self._bubbleBackgroundHighlight_outgoing
-    }
-    private let _chatDateActive: NSColor
-    public var chatDateActive: NSColor {
-        return self._chatDateActive
-    }
-    private let _chatDateText: NSColor
-    public var chatDateText: NSColor {
-        return self._chatDateText
-    }
-    private let _revealAction_neutral1_background: NSColor
-    public var revealAction_neutral1_background: NSColor {
-        return self._revealAction_neutral1_background
-    }
-    private let _revealAction_neutral1_foreground: NSColor
-    public var revealAction_neutral1_foreground: NSColor {
-        return self._revealAction_neutral1_foreground
-    }
-    private let _revealAction_neutral2_background: NSColor
-    public var revealAction_neutral2_background: NSColor {
-        return self._revealAction_neutral2_background
-    }
-    private let _revealAction_neutral2_foreground: NSColor
-    public var revealAction_neutral2_foreground: NSColor {
-        return self._revealAction_neutral2_foreground
-    }
-    private let _revealAction_destructive_background: NSColor
-    public var revealAction_destructive_background: NSColor {
-        return self._revealAction_destructive_background
-    }
-    private let _revealAction_destructive_foreground: NSColor
-    public var revealAction_destructive_foreground: NSColor {
-        return self._revealAction_destructive_foreground
-    }
-    private let _revealAction_constructive_background: NSColor
-    public var revealAction_constructive_background: NSColor {
-        return self._revealAction_constructive_background
-    }
-    private let _revealAction_constructive_foreground: NSColor
-    public var revealAction_constructive_foreground: NSColor {
-        return self._revealAction_constructive_foreground
-    }
-    private let _revealAction_accent_background: NSColor
-    public var revealAction_accent_background: NSColor {
-        return self._revealAction_accent_background
-    }
-    private let _revealAction_accent_foreground: NSColor
-    public var revealAction_accent_foreground: NSColor {
-        return self._revealAction_accent_foreground
-    }
-    private let _revealAction_warning_background: NSColor
-    public var revealAction_warning_background: NSColor {
-        return self._revealAction_warning_background
-    }
-    private let _revealAction_warning_foreground: NSColor
-    public var revealAction_warning_foreground: NSColor {
-        return self._revealAction_warning_foreground
-    }
-    private let _revealAction_inactive_background: NSColor
-    public var revealAction_inactive_background: NSColor {
-        return self._revealAction_inactive_background
-    }
-    private let _revealAction_inactive_foreground: NSColor
-    public var revealAction_inactive_foreground: NSColor {
-        return self._revealAction_inactive_foreground
-    }
-    private let _chatBackground: NSColor
-    public var chatBackground: NSColor {
-        return self._chatBackground
-    }
-    private let _listBackground: NSColor
-    public var listBackground: NSColor {
-        return self._listBackground
-    }
-    private let _listGrayText: NSColor
-    public var listGrayText: NSColor {
-        return self._listGrayText
-    }
-    private let _grayHighlight: NSColor
-    public var grayHighlight: NSColor {
-        return self._grayHighlight
-    }
-    
-    private let _focusAnimationColor: NSColor
-    public var focusAnimationColor: NSColor {
-        return self._focusAnimationColor
-    }
-    
-    private let _vibrant: NSColor
-    public var vibrant: NSColor {
-        return self._vibrant
-    }
-   
-    private let _premium:NSColor
-    public var premium: NSColor {
-        return self._premium
-    }
-    
-    private var _underSelectedColor: NSColor?
-    private var _listSelectionBackground: NSColor?
-    private var _elevatedBackground: NSColor?
-
-    private func cacheDerivedColors() {
-        self._underSelectedColor = computeUnderSelectedColor(accent: self.accent)
-        self._listSelectionBackground = computeListSelectionBackground()
-        self._elevatedBackground = computeElevatedBackground()
+    public var listSelectionText: NSColor {
+        return parent.isMonochrome ? text : underSelectedColor
     }
 
-    fileprivate func computeUnderSelectedColor(accent: NSColor) -> NSColor {
+    public var listSelectionGrayText: NSColor {
+        return parent.isMonochrome ? darkGrayText : underSelectedColor
+    }
+
+    public var hasSubtleListSelection: Bool {
+        return parent.isMonochrome
+    }
+
+    static func underSelectedColor(accent: NSColor, background: NSColor, parent: TelegramBuiltinTheme) -> NSColor {
         if parent.isMonochrome, abs(accent.lightness - background.lightness) > 0.5 {
             return background
         }
-        return onFillColor(accent)
-    }
-
-    private func computeListSelectionBackground() -> NSColor {
-        if parent.isMonochrome {
-            return monochromeGray(isDark ? 0.38 : 0.91)
-        }
-        return accentSelect
-    }
-
-    private func computeElevatedBackground() -> NSColor {
-        if parent.isMonochrome, isDark {
-            return monochromeGray(0.26)
-        }
-        if isDark {
-            return background.blended(withFraction: 0.06, of: text) ?? background
-        }
-        return background
-    }
-
-    public var underSelectedColor: NSColor {
-        return _underSelectedColor ?? computeUnderSelectedColor(accent: accent)
+        return onFill(accent)
     }
 
     public func onFillColor(_ fill: NSColor) -> NSColor {
+        return ColorPalette.onFill(fill)
+    }
+
+    private static func onFill(_ fill: NSColor) -> NSColor {
         func apcaContrast(text: NSColor, background: NSColor) -> CGFloat {
             func apcaLuminance(_ color: NSColor) -> CGFloat {
                 let rgb = color.usingColorSpace(.sRGB) ?? color
@@ -927,25 +557,6 @@ public class ColorPalette : ValueEquatable {
         return onWhite < 45 && onBlack > onWhite + 15 ? black : white
     }
 
-    public var elevatedBackground: NSColor {
-        return _elevatedBackground ?? computeElevatedBackground()
-    }
-
-    public var listSelectionBackground: NSColor {
-        return _listSelectionBackground ?? computeListSelectionBackground()
-    }
-
-    public var listSelectionText: NSColor {
-        return parent.isMonochrome ? text : underSelectedColor
-    }
-
-    public var listSelectionGrayText: NSColor {
-        return parent.isMonochrome ? darkGrayText : underSelectedColor
-    }
-
-    public var hasSubtleListSelection: Bool {
-        return parent.isMonochrome
-    }
     public func peerColors(_ index: Int) -> (top: NSColor, bottom: NSColor) {
         let colors: [(top: NSColor, bottom: NSColor)] = [
             (peerAvatarRedTop, peerAvatarRedBottom),
@@ -956,29 +567,28 @@ public class ColorPalette : ValueEquatable {
             (peerAvatarBlueTop, peerAvatarBlueBottom),
             (peerAvatarPinkTop, peerAvatarPinkBottom)
         ]
-        
+
         return colors[abs(index) % colors.count]
     }
-    
+
+    public var namedColors: [(name: String, color: NSColor)] {
+        let derived = [("underSelectedColor", storedUnderSelectedColor), ("listSelectionBackground", listSelectionBackground), ("elevatedBackground", elevatedBackground)]
+        return PaletteColor.exportOrder.map { ($0.stringValue, colors[$0.rawValue]) } + derived
+    }
+
     public var toString: String {
         var string: String = ""
-        
         string += "isDark = \(self.isDark ? 1 : 0)\n"
         string += "tinted = \(self.tinted ? 1 : 0)\n"
         string += "name = \(self.name)\n"
         string += "//Fallback for parameters which didn't define. Available values: day, dayClassic, dark, nightAccent\n"
         string += "parent = \(self.parent.rawValue)\n"
         string += "copyright = \(self.copyright)\n"
-//        string += "accentList = \(self.accentList.map{$0.hexString}.joined(separator: ","))\n"
-        for prop in self.listProperties() {
-            if let color = self.colorFromStringVariable(prop) {
-                var prop = prop
-                _ = prop.removeFirst()
-                if prop == "chatBackground" {
-                    string += "//Parameter is usually using for minimalistic chat mode, but also works as fallback for bubbles if wallpaper not installed\n"
-                }
-                string += "\(prop) = \(color.hexString.lowercased())\n"
+        for (name, color) in namedColors {
+            if name == "chatBackground" {
+                string += "//Parameter is usually using for minimalistic chat mode, but also works as fallback for bubbles if wallpaper not installed\n"
             }
+            string += "\(name) = \(color.hexString.lowercased())\n"
         }
         if !bubbleBackground_outgoing.isEmpty {
             string += "bubbleBackground_outgoing = \(bubbleBackground_outgoing.map { $0.hexString.lowercased() }.joined(separator: ","))\n"
@@ -987,499 +597,7 @@ public class ColorPalette : ValueEquatable {
         string += "wallpaper = \(wallpaper.toString)\n"
         return string
     }
-    
-    public required init(isNative: Bool, isDark: Bool,
-                tinted: Bool,
-                name: String,
-                parent: TelegramBuiltinTheme,
-                wallpaper: PaletteWallpaper,
-                copyright: String,
-                accentList: [PaletteAccentColor],
-                basicAccent: NSColor,
-                background:NSColor,
-                text: NSColor,
-                grayText: NSColor,
-                link: NSColor,
-                accent:NSColor,
-                redUI:NSColor,
-                greenUI:NSColor,
-                blackTransparent:NSColor,
-                grayTransparent:NSColor,
-                grayUI:NSColor,
-                darkGrayText:NSColor,
-                accentSelect:NSColor,
-                selectText:NSColor,
-                border:NSColor,
-                grayBackground:NSColor,
-                grayForeground:NSColor,
-                grayIcon:NSColor,
-                accentIcon:NSColor,
-                badgeMuted:NSColor,
-                badge:NSColor,
-                indicatorColor: NSColor,
-                selectMessage: NSColor,
-                monospacedPre: NSColor,
-                monospacedCode: NSColor,
-                monospacedPreBubble_incoming: NSColor,
-                monospacedPreBubble_outgoing: NSColor,
-                monospacedCodeBubble_incoming: NSColor,
-                monospacedCodeBubble_outgoing: NSColor,
-                selectTextBubble_incoming: NSColor,
-                selectTextBubble_outgoing: NSColor,
-                bubbleBackground_incoming: NSColor,
-                bubbleBackground_outgoing: [NSColor],
-                bubbleBorder_incoming: NSColor,
-                bubbleBorder_outgoing: NSColor,
-                grayTextBubble_incoming: NSColor,
-                grayTextBubble_outgoing: NSColor,
-                grayIconBubble_incoming: NSColor,
-                grayIconBubble_outgoing: NSColor,
-                accentIconBubble_incoming: NSColor,
-                accentIconBubble_outgoing: NSColor,
-                linkBubble_incoming: NSColor,
-                linkBubble_outgoing: NSColor,
-                textBubble_incoming: NSColor,
-                textBubble_outgoing: NSColor,
-                selectMessageBubble: NSColor,
-                fileActivityBackground: NSColor,
-                fileActivityForeground: NSColor,
-                fileActivityBackgroundBubble_incoming: NSColor,
-                fileActivityBackgroundBubble_outgoing: NSColor,
-                fileActivityForegroundBubble_incoming: NSColor,
-                fileActivityForegroundBubble_outgoing: NSColor,
-                waveformBackground: NSColor,
-                waveformForeground: NSColor,
-                waveformBackgroundBubble_incoming: NSColor,
-                waveformBackgroundBubble_outgoing: NSColor,
-                waveformForegroundBubble_incoming: NSColor,
-                waveformForegroundBubble_outgoing: NSColor,
-                webPreviewActivity: NSColor,
-                webPreviewActivityBubble_incoming: NSColor,
-                webPreviewActivityBubble_outgoing: NSColor,
-                redBubble_incoming:NSColor,
-                redBubble_outgoing:NSColor,
-                greenBubble_incoming:NSColor,
-                greenBubble_outgoing:NSColor,
-                chatReplyTitle: NSColor,
-                chatReplyTextEnabled: NSColor,
-                chatReplyTextDisabled: NSColor,
-                chatReplyTitleBubble_incoming: NSColor,
-                chatReplyTitleBubble_outgoing: NSColor,
-                chatReplyTextEnabledBubble_incoming: NSColor,
-                chatReplyTextEnabledBubble_outgoing: NSColor,
-                chatReplyTextDisabledBubble_incoming: NSColor,
-                chatReplyTextDisabledBubble_outgoing: NSColor,
-                groupPeerNameRed:NSColor,
-                groupPeerNameOrange:NSColor,
-                groupPeerNameViolet:NSColor,
-                groupPeerNameGreen:NSColor,
-                groupPeerNameCyan:NSColor,
-                groupPeerNameLightBlue:NSColor,
-                groupPeerNameBlue:NSColor,
-                peerAvatarRedTop: NSColor,
-                peerAvatarRedBottom: NSColor,
-                peerAvatarOrangeTop: NSColor,
-                peerAvatarOrangeBottom: NSColor,
-                peerAvatarVioletTop: NSColor,
-                peerAvatarVioletBottom: NSColor,
-                peerAvatarGreenTop: NSColor,
-                peerAvatarGreenBottom: NSColor,
-                peerAvatarCyanTop: NSColor,
-                peerAvatarCyanBottom: NSColor,
-                peerAvatarBlueTop: NSColor,
-                peerAvatarBlueBottom: NSColor,
-                peerAvatarPinkTop: NSColor,
-                peerAvatarPinkBottom: NSColor,
-                bubbleBackgroundHighlight_incoming: NSColor,
-                bubbleBackgroundHighlight_outgoing: NSColor,
-                chatDateActive: NSColor,
-                chatDateText: NSColor,
-                revealAction_neutral1_background: NSColor,
-                revealAction_neutral1_foreground: NSColor,
-                revealAction_neutral2_background: NSColor,
-                revealAction_neutral2_foreground: NSColor,
-                revealAction_destructive_background: NSColor,
-                revealAction_destructive_foreground: NSColor,
-                revealAction_constructive_background: NSColor,
-                revealAction_constructive_foreground: NSColor,
-                revealAction_accent_background: NSColor,
-                revealAction_accent_foreground: NSColor,
-                revealAction_warning_background: NSColor,
-                revealAction_warning_foreground: NSColor,
-                revealAction_inactive_background: NSColor,
-                revealAction_inactive_foreground: NSColor,
-                chatBackground: NSColor,
-                listBackground: NSColor,
-                listGrayText: NSColor,
-                grayHighlight: NSColor,
-                focusAnimationColor: NSColor,
-                premium: NSColor,
-                vibrant: NSColor) {
-        
-        let background: NSColor = background.withAlphaComponent(1.0)
-        let grayBackground: NSColor = grayBackground.withAlphaComponent(1.0)
-        let grayForeground: NSColor = grayForeground.withAlphaComponent(1.0)
-        var text: NSColor = text.withAlphaComponent(1.0)
-        var link: NSColor = link.withAlphaComponent(1.0)
-        var grayText: NSColor = grayText.withAlphaComponent(1.0)
-        var accent: NSColor = accent.withAlphaComponent(1)
-        var accentIcon: NSColor = accentIcon
-        var grayIcon: NSColor = grayIcon
-        var accentSelect: NSColor = accentSelect
-        var textBubble_incoming: NSColor = textBubble_incoming.withAlphaComponent(1.0)
-        var textBubble_outgoing: NSColor = textBubble_outgoing.withAlphaComponent(1.0)
-        var grayTextBubble_incoming: NSColor = grayTextBubble_incoming.withAlphaComponent(1.0)
-        var grayTextBubble_outgoing: NSColor = grayTextBubble_outgoing.withAlphaComponent(1.0)
-        var grayIconBubble_incoming: NSColor = grayIconBubble_incoming
-        var grayIconBubble_outgoing: NSColor = grayIconBubble_outgoing
-        var accentIconBubble_incoming: NSColor = accentIconBubble_incoming
-        var accentIconBubble_outgoing: NSColor = accentIconBubble_outgoing
-        
-        let bubbleBackground_incoming = bubbleBackground_incoming.withAlphaComponent(1.0)
-        let bubbleBackground_outgoing = bubbleBackground_outgoing.map { $0.withAlphaComponent(1.0) }
-        let linkBubble_incoming = linkBubble_incoming.withAlphaComponent(1.0)
-        let linkBubble_outgoing = linkBubble_outgoing.withAlphaComponent(1.0)
-        
-        
-        let background_outgoing = bubbleBackground_outgoing.reduce(bubbleBackground_outgoing.first!, {
-            $0.blended(withFraction: 0.5, of: $1)!
-        })
-        
-        let chatBackground = chatBackground.withAlphaComponent(1.0)
-        
-        if link.isTooCloseHSV(to: background) {
-            link = background.brightnessAdjustedColor
-        }
-        if text.isTooCloseHSV(to: background) {
-            text = background.brightnessAdjustedColor
-        }
-        if accent.isTooCloseHSV(to: background) {
-            accent = background.brightnessAdjustedColor
-        }
-        if accentIcon.isTooCloseHSV(to: background) {
-            accentIcon = background.brightnessAdjustedColor
-        }
-        if grayIcon.isTooCloseHSV(to: background) {
-            grayIcon = background.brightnessAdjustedColor
-        }
-        if grayText.isTooCloseHSV(to: background) {
-            grayText = background.brightnessAdjustedColor
-        }
-        if accentSelect.isTooCloseHSV(to: background) {
-            accentSelect = background.brightnessAdjustedColor
-        }
-        if textBubble_incoming.isTooCloseHSV(to: bubbleBackground_incoming) {
-            textBubble_incoming = background_outgoing.brightnessAdjustedColor
-        }
-        if textBubble_outgoing.isTooCloseHSV(to: background_outgoing) {
-            textBubble_outgoing = background_outgoing.brightnessAdjustedColor
-        }
-        if grayTextBubble_incoming.isTooCloseHSV(to: background_outgoing) {
-            grayTextBubble_incoming = background_outgoing.brightnessAdjustedColor
-        }
-        if grayTextBubble_outgoing.isTooCloseHSV(to: background_outgoing) {
-            grayTextBubble_outgoing = background_outgoing.brightnessAdjustedColor
-        }
-        if grayIconBubble_incoming.isTooCloseHSV(to: background_outgoing) {
-            grayIconBubble_incoming = background_outgoing.brightnessAdjustedColor
-        }
-        if grayIconBubble_outgoing.isTooCloseHSV(to: background_outgoing) {
-            grayIconBubble_outgoing = background_outgoing.brightnessAdjustedColor
-        }
-        if accentIconBubble_incoming.isTooCloseHSV(to: background_outgoing) {
-            accentIconBubble_incoming = background_outgoing.brightnessAdjustedColor
-        }
-        if accentIconBubble_outgoing.isTooCloseHSV(to: background_outgoing) {
-            accentIconBubble_outgoing = background_outgoing.brightnessAdjustedColor
-        }
-        self.isNative = isNative
-        self.parent = parent
-        self.copyright = copyright
-        self.isDark = isDark
-        self.tinted = tinted
-        self.name = name
-        self.accentList = accentList
-        self._basicAccent = basicAccent.withAlphaComponent(max(0.6, basicAccent.alpha))
-        self._background = background.withAlphaComponent(max(0.6, background.alpha))
-        self._text = text.withAlphaComponent(max(0.6, text.alpha))
-        self._grayText = grayText.withAlphaComponent(max(0.6, grayText.alpha))
-        self._link = link.withAlphaComponent(max(0.6, link.alpha))
-        self._accent = accent.withAlphaComponent(max(0.6, accent.alpha))
-        self._redUI = redUI.withAlphaComponent(max(0.6, redUI.alpha))
-        self._greenUI = greenUI.withAlphaComponent(max(0.6, greenUI.alpha))
-        self._blackTransparent = blackTransparent.withAlphaComponent(max(0.6, blackTransparent.alpha))
-        self._grayTransparent = grayTransparent.withAlphaComponent(max(0.6, grayTransparent.alpha))
-        self._grayUI = grayUI.withAlphaComponent(max(0.6, grayUI.alpha))
-        self._darkGrayText = darkGrayText.withAlphaComponent(max(0.6, darkGrayText.alpha))
-        self._accentSelect = accentSelect.withAlphaComponent(max(0.6, accentSelect.alpha))
-        self._selectText = selectText.withAlphaComponent(max(0.6, selectText.alpha))
-        self._border = border.withAlphaComponent(max(0.6, border.alpha))
-        self._grayBackground = grayBackground.withAlphaComponent(max(0.6, grayBackground.alpha))
-        self._grayForeground = grayForeground.withAlphaComponent(max(0.6, grayForeground.alpha))
-        self._grayIcon = grayIcon.withAlphaComponent(max(0.6, grayIcon.alpha))
-        self._accentIcon = accentIcon.withAlphaComponent(max(0.6, accentIcon.alpha))
-        self._badgeMuted = badgeMuted.withAlphaComponent(max(0.6, badgeMuted.alpha))
-        self._badge = badge.withAlphaComponent(max(0.6, badge.alpha))
-        self._indicatorColor = indicatorColor.withAlphaComponent(max(0.6, indicatorColor.alpha))
-        self._selectMessage = selectMessage.withAlphaComponent(max(0.6, selectMessage.alpha))
-        
-        self._monospacedPre = monospacedPre.withAlphaComponent(max(0.6, monospacedPre.alpha))
-        self._monospacedCode = monospacedCode.withAlphaComponent(max(0.6, monospacedCode.alpha))
-        self._monospacedPreBubble_incoming = monospacedPreBubble_incoming.withAlphaComponent(max(0.6, monospacedPreBubble_incoming.alpha))
-        self._monospacedPreBubble_outgoing = monospacedPreBubble_outgoing.withAlphaComponent(max(0.6, monospacedPreBubble_outgoing.alpha))
-        self._monospacedCodeBubble_incoming = monospacedCodeBubble_incoming.withAlphaComponent(max(0.6, monospacedCodeBubble_incoming.alpha))
-        self._monospacedCodeBubble_outgoing = monospacedCodeBubble_outgoing.withAlphaComponent(max(0.6, monospacedCodeBubble_outgoing.alpha))
-        self._selectTextBubble_incoming = selectTextBubble_incoming.withAlphaComponent(max(0.6, selectTextBubble_incoming.alpha))
-        self._selectTextBubble_outgoing = selectTextBubble_outgoing.withAlphaComponent(max(0.6, selectTextBubble_outgoing.alpha))
-        self._bubbleBackground_incoming = bubbleBackground_incoming.withAlphaComponent(max(0.6, bubbleBackground_incoming.alpha))
-        self._bubbleBackground_outgoing = bubbleBackground_outgoing
-        self._bubbleBorder_incoming = bubbleBorder_incoming.withAlphaComponent(max(0.6, bubbleBorder_incoming.alpha))
-        self._bubbleBorder_outgoing = bubbleBorder_outgoing.withAlphaComponent(max(0.6, bubbleBorder_outgoing.alpha))
-        self._grayTextBubble_incoming = grayTextBubble_incoming.withAlphaComponent(max(0.6, grayTextBubble_incoming.alpha))
-        self._grayTextBubble_outgoing = grayTextBubble_outgoing.withAlphaComponent(max(0.6, grayTextBubble_outgoing.alpha))
-        self._grayIconBubble_incoming = grayIconBubble_incoming.withAlphaComponent(max(0.6, grayIconBubble_incoming.alpha))
-        self._grayIconBubble_outgoing = grayIconBubble_outgoing.withAlphaComponent(max(0.6, grayIconBubble_outgoing.alpha))
-        self._accentIconBubble_incoming = accentIconBubble_incoming.withAlphaComponent(max(0.6, accentIconBubble_incoming.alpha))
-        self._accentIconBubble_outgoing = accentIconBubble_outgoing.withAlphaComponent(max(0.6, accentIconBubble_outgoing.alpha))
-        self._linkBubble_incoming = linkBubble_incoming.withAlphaComponent(max(0.6, linkBubble_incoming.alpha))
-        self._linkBubble_outgoing = linkBubble_outgoing.withAlphaComponent(max(0.6, linkBubble_outgoing.alpha))
-        self._textBubble_incoming = textBubble_incoming.withAlphaComponent(max(0.6, textBubble_incoming.alpha))
-        self._textBubble_outgoing = textBubble_outgoing.withAlphaComponent(max(0.6, textBubble_outgoing.alpha))
-        self._selectMessageBubble = selectMessageBubble.withAlphaComponent(max(0.6, selectMessageBubble.alpha))
-        self._fileActivityBackground = fileActivityBackground.withAlphaComponent(max(0.6, fileActivityBackground.alpha))
-        self._fileActivityForeground = fileActivityForeground.withAlphaComponent(max(0.6, fileActivityForeground.alpha))
-        self._fileActivityBackgroundBubble_incoming = fileActivityBackgroundBubble_incoming.withAlphaComponent(max(0.6, fileActivityBackgroundBubble_incoming.alpha))
-        self._fileActivityBackgroundBubble_outgoing = fileActivityBackgroundBubble_outgoing.withAlphaComponent(max(0.6, fileActivityBackgroundBubble_outgoing.alpha))
-        self._fileActivityForegroundBubble_incoming = fileActivityForegroundBubble_incoming.withAlphaComponent(max(0.6, fileActivityForegroundBubble_incoming.alpha))
-        self._fileActivityForegroundBubble_outgoing = fileActivityForegroundBubble_outgoing.withAlphaComponent(max(0.6, fileActivityForegroundBubble_outgoing.alpha))
-        self._waveformBackground = waveformBackground.withAlphaComponent(max(0.6, waveformBackground.alpha))
-        self._waveformForeground = waveformForeground.withAlphaComponent(max(0.6, waveformForeground.alpha))
-        self._waveformBackgroundBubble_incoming = waveformBackgroundBubble_incoming.withAlphaComponent(max(0.6, waveformBackgroundBubble_incoming.alpha))
-        self._waveformBackgroundBubble_outgoing = waveformBackgroundBubble_outgoing.withAlphaComponent(max(0.6, waveformBackgroundBubble_outgoing.alpha))
-        self._waveformForegroundBubble_incoming = waveformForegroundBubble_incoming.withAlphaComponent(max(0.6, waveformForegroundBubble_incoming.alpha))
-        self._waveformForegroundBubble_outgoing = waveformForegroundBubble_outgoing.withAlphaComponent(max(0.6, waveformForegroundBubble_outgoing.alpha))
-        self._webPreviewActivity = webPreviewActivity.withAlphaComponent(max(0.6, webPreviewActivity.alpha))
-        self._webPreviewActivityBubble_incoming = webPreviewActivityBubble_incoming.withAlphaComponent(max(0.6, webPreviewActivityBubble_incoming.alpha))
-        self._webPreviewActivityBubble_outgoing = webPreviewActivityBubble_outgoing.withAlphaComponent(max(0.6, webPreviewActivityBubble_outgoing.alpha))
-        self._redBubble_incoming = redBubble_incoming.withAlphaComponent(max(0.6, redBubble_incoming.alpha))
-        self._redBubble_outgoing = redBubble_outgoing.withAlphaComponent(max(0.6, redBubble_outgoing.alpha))
-        self._greenBubble_incoming = greenBubble_incoming.withAlphaComponent(max(0.6, greenBubble_incoming.alpha))
-        self._greenBubble_outgoing = greenBubble_outgoing.withAlphaComponent(max(0.6, greenBubble_outgoing.alpha))
-        self._chatReplyTitle = chatReplyTitle.withAlphaComponent(max(0.6, chatReplyTitle.alpha))
-        self._chatReplyTextEnabled = chatReplyTextEnabled.withAlphaComponent(max(0.6, chatReplyTextEnabled.alpha))
-        self._chatReplyTextDisabled = chatReplyTextDisabled.withAlphaComponent(max(0.6, chatReplyTextDisabled.alpha))
-        self._chatReplyTitleBubble_incoming = chatReplyTitleBubble_incoming.withAlphaComponent(max(0.6, chatReplyTitleBubble_incoming.alpha))
-        self._chatReplyTitleBubble_outgoing = chatReplyTitleBubble_outgoing.withAlphaComponent(max(0.6, chatReplyTitleBubble_outgoing.alpha))
-        self._chatReplyTextEnabledBubble_incoming = chatReplyTextEnabledBubble_incoming.withAlphaComponent(max(0.6, chatReplyTextEnabledBubble_incoming.alpha))
-        self._chatReplyTextEnabledBubble_outgoing = chatReplyTextEnabledBubble_outgoing.withAlphaComponent(max(0.6, chatReplyTextEnabledBubble_outgoing.alpha))
-        self._chatReplyTextDisabledBubble_incoming = chatReplyTextDisabledBubble_incoming.withAlphaComponent(max(0.6, chatReplyTextDisabledBubble_incoming.alpha))
-        self._chatReplyTextDisabledBubble_outgoing = chatReplyTextDisabledBubble_outgoing.withAlphaComponent(max(0.6, chatReplyTextDisabledBubble_outgoing.alpha))
-        self._groupPeerNameRed = groupPeerNameRed.withAlphaComponent(max(0.6, groupPeerNameRed.alpha))
-        self._groupPeerNameOrange = groupPeerNameOrange.withAlphaComponent(max(0.6, groupPeerNameOrange.alpha))
-        self._groupPeerNameViolet = groupPeerNameViolet.withAlphaComponent(max(0.6, groupPeerNameViolet.alpha))
-        self._groupPeerNameGreen = groupPeerNameGreen.withAlphaComponent(max(0.6, groupPeerNameGreen.alpha))
-        self._groupPeerNameCyan = groupPeerNameCyan.withAlphaComponent(max(0.6, groupPeerNameCyan.alpha))
-        self._groupPeerNameLightBlue = groupPeerNameLightBlue.withAlphaComponent(max(0.6, groupPeerNameLightBlue.alpha))
-        self._groupPeerNameBlue = groupPeerNameBlue.withAlphaComponent(max(0.6, groupPeerNameBlue.alpha))
-        
-        self._peerAvatarRedTop =  peerAvatarRedTop.withAlphaComponent(max(0.6, peerAvatarRedTop.alpha))
-        self._peerAvatarRedBottom = peerAvatarRedBottom.withAlphaComponent(max(0.6, peerAvatarRedBottom.alpha))
-        self._peerAvatarOrangeTop = peerAvatarOrangeTop.withAlphaComponent(max(0.6, peerAvatarOrangeTop.alpha))
-        self._peerAvatarOrangeBottom = peerAvatarOrangeBottom.withAlphaComponent(max(0.6, peerAvatarOrangeBottom.alpha))
-        self._peerAvatarVioletTop = peerAvatarVioletTop.withAlphaComponent(max(0.6, peerAvatarVioletTop.alpha))
-        self._peerAvatarVioletBottom = peerAvatarVioletBottom.withAlphaComponent(max(0.6, peerAvatarVioletBottom.alpha))
-        self._peerAvatarGreenTop = peerAvatarGreenTop.withAlphaComponent(max(0.6, peerAvatarGreenTop.alpha))
-        self._peerAvatarGreenBottom = peerAvatarGreenBottom.withAlphaComponent(max(0.6, peerAvatarGreenBottom.alpha))
-        self._peerAvatarCyanTop = peerAvatarCyanTop.withAlphaComponent(max(0.6, peerAvatarCyanTop.alpha))
-        self._peerAvatarCyanBottom = peerAvatarCyanBottom.withAlphaComponent(max(0.6, peerAvatarCyanBottom.alpha))
-        self._peerAvatarBlueTop = peerAvatarBlueTop.withAlphaComponent(max(0.6, peerAvatarBlueTop.alpha))
-        self._peerAvatarBlueBottom = peerAvatarBlueBottom.withAlphaComponent(max(0.6, peerAvatarBlueBottom.alpha))
-        self._peerAvatarPinkTop = peerAvatarPinkTop.withAlphaComponent(max(0.6, peerAvatarPinkTop.alpha))
-        self._peerAvatarPinkBottom = peerAvatarPinkBottom.withAlphaComponent(max(0.6, peerAvatarPinkBottom.alpha))
-        self._bubbleBackgroundHighlight_incoming = bubbleBackgroundHighlight_incoming.withAlphaComponent(max(0.6, bubbleBackgroundHighlight_incoming.alpha))
-        self._bubbleBackgroundHighlight_outgoing = bubbleBackgroundHighlight_outgoing.withAlphaComponent(max(0.6, bubbleBackgroundHighlight_outgoing.alpha))
-        self._chatDateActive = chatDateActive.withAlphaComponent(max(0.6, chatDateActive.alpha))
-        self._chatDateText = chatDateText.withAlphaComponent(max(0.6, chatDateText.alpha))
-        
-        self._revealAction_neutral1_background = revealAction_neutral1_background.withAlphaComponent(max(0.6, revealAction_neutral1_background.alpha))
-        self._revealAction_neutral1_foreground = revealAction_neutral1_foreground.withAlphaComponent(max(0.6, revealAction_neutral1_foreground.alpha))
-        self._revealAction_neutral2_background = revealAction_neutral2_background.withAlphaComponent(max(0.6, revealAction_neutral2_background.alpha))
-        self._revealAction_neutral2_foreground = revealAction_neutral2_foreground.withAlphaComponent(max(0.6, revealAction_neutral2_foreground.alpha))
-        self._revealAction_destructive_background = revealAction_destructive_background.withAlphaComponent(max(0.6, revealAction_destructive_background.alpha))
-        self._revealAction_destructive_foreground = revealAction_destructive_foreground.withAlphaComponent(max(0.6, revealAction_destructive_foreground.alpha))
-        self._revealAction_constructive_background = revealAction_constructive_background.withAlphaComponent(max(0.6, revealAction_constructive_background.alpha))
-        self._revealAction_constructive_foreground = revealAction_constructive_foreground.withAlphaComponent(max(0.6, revealAction_constructive_foreground.alpha))
-        self._revealAction_accent_background = revealAction_accent_background.withAlphaComponent(max(0.6, revealAction_accent_background.alpha))
-        self._revealAction_accent_foreground = revealAction_accent_foreground.withAlphaComponent(max(0.6, revealAction_accent_foreground.alpha))
-        self._revealAction_warning_background = revealAction_warning_background.withAlphaComponent(max(0.6, revealAction_warning_background.alpha))
-        self._revealAction_warning_foreground = revealAction_warning_foreground.withAlphaComponent(max(0.6, revealAction_warning_foreground.alpha))
-        self._revealAction_inactive_background = revealAction_inactive_background.withAlphaComponent(max(0.6, revealAction_inactive_background.alpha))
-        self._revealAction_inactive_foreground = revealAction_inactive_foreground.withAlphaComponent(max(0.6, revealAction_inactive_foreground.alpha))
-        
-        self._chatBackground = chatBackground.withAlphaComponent(max(0.6, chatBackground.alpha))
-        self.wallpaper = wallpaper
-        self._listBackground = listBackground
-        self._listGrayText = listGrayText
-        self._grayHighlight = grayHighlight
-        self._focusAnimationColor = focusAnimationColor
-        
-        self._premium = premium
-        self._vibrant = vibrant
 
-        self.colorSignature = ColorPalette._computeColorSignature(self)
-        self.cacheDerivedColors()
-    }
-    
-    private init(copying palette: ColorPalette, name: String, media: (fill: NSColor, text: NSColor, accent: NSColor)? = nil) {
-        self.isNative = palette.isNative
-        self.isDark = palette.isDark
-        self.tinted = palette.tinted
-        self.name = name
-        self.parent = palette.parent
-        self.wallpaper = palette.wallpaper
-        self.copyright = palette.copyright
-        self.accentList = palette.accentList
-        self._basicAccent = palette.basicAccent
-        self._background = media?.fill ?? palette.background
-        self._text = media?.text ?? palette.text
-        self._grayText = media?.accent ?? palette.grayText
-        self._link = media?.accent ?? palette.link
-        self._accent = media?.accent ?? palette.accent
-        self._redUI = palette.redUI
-        self._greenUI = palette.greenUI
-        self._blackTransparent = palette.blackTransparent
-        self._grayTransparent = palette.grayTransparent
-        self._grayUI = palette.grayUI
-        self._darkGrayText = palette.darkGrayText
-        self._accentSelect = media?.accent ?? palette.accentSelect
-        self._selectText = palette.selectText
-        self._border = palette.border
-        self._grayBackground = palette.grayBackground
-        self._grayForeground = palette.grayForeground
-        self._grayIcon = palette.grayIcon
-        self._accentIcon = media?.accent ?? palette.accentIcon
-        self._badgeMuted = palette.badgeMuted
-        self._badge = palette.badge
-        self._indicatorColor = palette.indicatorColor
-        self._selectMessage = palette.selectMessage
-        self._monospacedPre = palette.monospacedPre
-        self._monospacedCode = palette.monospacedCode
-        self._monospacedPreBubble_incoming = media?.text ?? palette.monospacedPreBubble_incoming
-        self._monospacedPreBubble_outgoing = media?.text ?? palette.monospacedPreBubble_outgoing
-        self._monospacedCodeBubble_incoming = media?.text ?? palette.monospacedCodeBubble_incoming
-        self._monospacedCodeBubble_outgoing = media?.text ?? palette.monospacedCodeBubble_outgoing
-        self._selectTextBubble_incoming = palette.selectTextBubble_incoming
-        self._selectTextBubble_outgoing = palette.selectTextBubble_outgoing
-        self._bubbleBackground_incoming = media?.fill ?? palette.bubbleBackground_incoming
-        self._bubbleBackground_outgoing = media.map { [$0.fill] } ?? palette.bubbleBackground_outgoing
-        self._bubbleBorder_incoming = media?.fill ?? palette.bubbleBorder_incoming
-        self._bubbleBorder_outgoing = media?.fill ?? palette.bubbleBorder_outgoing
-        self._grayTextBubble_incoming = media?.accent ?? palette.grayTextBubble_incoming
-        self._grayTextBubble_outgoing = media?.accent ?? palette.grayTextBubble_outgoing
-        self._grayIconBubble_incoming = media?.accent ?? palette.grayIconBubble_incoming
-        self._grayIconBubble_outgoing = media?.accent ?? palette.grayIconBubble_outgoing
-        self._accentIconBubble_incoming = media?.accent ?? palette.accentIconBubble_incoming
-        self._accentIconBubble_outgoing = media?.accent ?? palette.accentIconBubble_outgoing
-        self._linkBubble_incoming = media?.accent ?? palette.linkBubble_incoming
-        self._linkBubble_outgoing = media?.accent ?? palette.linkBubble_outgoing
-        self._textBubble_incoming = media?.text ?? palette.textBubble_incoming
-        self._textBubble_outgoing = media?.text ?? palette.textBubble_outgoing
-        self._selectMessageBubble = palette.selectMessageBubble
-        self._fileActivityBackground = palette.fileActivityBackground
-        self._fileActivityForeground = palette.fileActivityForeground
-        self._fileActivityBackgroundBubble_incoming = media?.accent ?? palette.fileActivityBackgroundBubble_incoming
-        self._fileActivityBackgroundBubble_outgoing = media?.accent ?? palette.fileActivityBackgroundBubble_outgoing
-        self._fileActivityForegroundBubble_incoming = media?.fill ?? palette.fileActivityForegroundBubble_incoming
-        self._fileActivityForegroundBubble_outgoing = media?.fill ?? palette.fileActivityForegroundBubble_outgoing
-        self._waveformBackground = palette.waveformBackground
-        self._waveformForeground = palette.waveformForeground
-        self._waveformBackgroundBubble_incoming = palette.waveformBackgroundBubble_incoming
-        self._waveformBackgroundBubble_outgoing = palette.waveformBackgroundBubble_outgoing
-        self._waveformForegroundBubble_incoming = media?.accent ?? palette.waveformForegroundBubble_incoming
-        self._waveformForegroundBubble_outgoing = media?.accent ?? palette.waveformForegroundBubble_outgoing
-        self._webPreviewActivity = media?.accent ?? palette.webPreviewActivity
-        self._webPreviewActivityBubble_incoming = media?.accent ?? palette.webPreviewActivityBubble_incoming
-        self._webPreviewActivityBubble_outgoing = media?.accent ?? palette.webPreviewActivityBubble_outgoing
-        self._redBubble_incoming = palette.redBubble_incoming
-        self._redBubble_outgoing = palette.redBubble_outgoing
-        self._greenBubble_incoming = palette.greenBubble_incoming
-        self._greenBubble_outgoing = palette.greenBubble_outgoing
-        self._chatReplyTitle = palette.chatReplyTitle
-        self._chatReplyTextEnabled = palette.chatReplyTextEnabled
-        self._chatReplyTextDisabled = palette.chatReplyTextDisabled
-        self._chatReplyTitleBubble_incoming = media?.accent ?? palette.chatReplyTitleBubble_incoming
-        self._chatReplyTitleBubble_outgoing = media?.accent ?? palette.chatReplyTitleBubble_outgoing
-        self._chatReplyTextEnabledBubble_incoming = media?.text ?? palette.chatReplyTextEnabledBubble_incoming
-        self._chatReplyTextEnabledBubble_outgoing = media?.text ?? palette.chatReplyTextEnabledBubble_outgoing
-        self._chatReplyTextDisabledBubble_incoming = media?.accent ?? palette.chatReplyTextDisabledBubble_incoming
-        self._chatReplyTextDisabledBubble_outgoing = media?.accent ?? palette.chatReplyTextDisabledBubble_outgoing
-        self._groupPeerNameRed = palette.groupPeerNameRed
-        self._groupPeerNameOrange = palette.groupPeerNameOrange
-        self._groupPeerNameViolet = palette.groupPeerNameViolet
-        self._groupPeerNameGreen = palette.groupPeerNameGreen
-        self._groupPeerNameCyan = palette.groupPeerNameCyan
-        self._groupPeerNameLightBlue = palette.groupPeerNameLightBlue
-        self._groupPeerNameBlue = palette.groupPeerNameBlue
-        self._peerAvatarRedTop = palette.peerAvatarRedTop
-        self._peerAvatarRedBottom = palette.peerAvatarRedBottom
-        self._peerAvatarOrangeTop = palette.peerAvatarOrangeTop
-        self._peerAvatarOrangeBottom = palette.peerAvatarOrangeBottom
-        self._peerAvatarVioletTop = palette.peerAvatarVioletTop
-        self._peerAvatarVioletBottom = palette.peerAvatarVioletBottom
-        self._peerAvatarGreenTop = palette.peerAvatarGreenTop
-        self._peerAvatarGreenBottom = palette.peerAvatarGreenBottom
-        self._peerAvatarCyanTop = palette.peerAvatarCyanTop
-        self._peerAvatarCyanBottom = palette.peerAvatarCyanBottom
-        self._peerAvatarBlueTop = palette.peerAvatarBlueTop
-        self._peerAvatarBlueBottom = palette.peerAvatarBlueBottom
-        self._peerAvatarPinkTop = palette.peerAvatarPinkTop
-        self._peerAvatarPinkBottom = palette.peerAvatarPinkBottom
-        self._bubbleBackgroundHighlight_incoming = media.map { $0.fill.blended(withFraction: 0.12, of: $0.text) ?? $0.fill } ?? palette.bubbleBackgroundHighlight_incoming
-        self._bubbleBackgroundHighlight_outgoing = media.map { $0.fill.blended(withFraction: 0.12, of: $0.text) ?? $0.fill } ?? palette.bubbleBackgroundHighlight_outgoing
-        self._chatDateActive = palette.chatDateActive
-        self._chatDateText = palette.chatDateText
-        self._revealAction_neutral1_background = palette.revealAction_neutral1_background
-        self._revealAction_neutral1_foreground = palette.revealAction_neutral1_foreground
-        self._revealAction_neutral2_background = palette.revealAction_neutral2_background
-        self._revealAction_neutral2_foreground = palette.revealAction_neutral2_foreground
-        self._revealAction_destructive_background = palette.revealAction_destructive_background
-        self._revealAction_destructive_foreground = palette.revealAction_destructive_foreground
-        self._revealAction_constructive_background = palette.revealAction_constructive_background
-        self._revealAction_constructive_foreground = palette.revealAction_constructive_foreground
-        self._revealAction_accent_background = palette.revealAction_accent_background
-        self._revealAction_accent_foreground = palette.revealAction_accent_foreground
-        self._revealAction_warning_background = palette.revealAction_warning_background
-        self._revealAction_warning_foreground = palette.revealAction_warning_foreground
-        self._revealAction_inactive_background = palette.revealAction_inactive_background
-        self._revealAction_inactive_foreground = palette.revealAction_inactive_foreground
-        self._chatBackground = media?.fill ?? palette.chatBackground
-        self._listBackground = media?.fill ?? palette.listBackground
-        self._listGrayText = palette.listGrayText
-        self._grayHighlight = palette.grayHighlight
-        self._focusAnimationColor = palette.focusAnimationColor
-        self._premium = palette.premium
-        self._vibrant = palette.vibrant
-
-        self.colorSignature = ColorPalette._computeColorSignature(self)
-        self.cacheDerivedColors()
-    }
-
-    public func listProperties(reflect: Mirror? = nil) -> [String] {
-        let mirror = reflect ?? Mirror(reflecting: self)
-        
-        return mirror.children.enumerated().filter({$0.element.label != nil}).map({$0.element.label!})
-    }
-    
-    public func colorFromStringVariable(_ string: String) -> NSColor? {
-        let mirror = Mirror(reflecting: self)
-        for (_, value) in mirror.children.enumerated() {
-            if value.label == string {
-                return value.value as? NSColor
-            }
-        }
-        return nil
-    }
-    
     public func withoutAccentColor() -> ColorPalette {
         switch self.name {
         case whitePalette.name:
@@ -1504,425 +622,211 @@ public class ColorPalette : ValueEquatable {
             return self
         }
     }
-    
+
     public func withMediaBubbleColors(fill: NSColor, text: NSColor, accent: NSColor) -> ColorPalette {
-        return ColorPalette(copying: self, name: name, media: (fill, text, accent))
+        let highlight = fill.blended(withFraction: 0.12, of: text) ?? fill
+        let colors = PaletteColor.all.map { key -> NSColor in
+            switch key {
+            case .background, .bubbleBackground_incoming, .bubbleBorder_incoming, .bubbleBorder_outgoing, .fileActivityForegroundBubble_incoming,
+                 .fileActivityForegroundBubble_outgoing, .chatBackground, .listBackground:
+                return fill
+            case .text, .monospacedPreBubble_incoming, .monospacedPreBubble_outgoing, .monospacedCodeBubble_incoming, .monospacedCodeBubble_outgoing,
+                 .textBubble_incoming, .textBubble_outgoing, .chatReplyTextEnabledBubble_incoming, .chatReplyTextEnabledBubble_outgoing:
+                return text
+            case .grayText, .link, .accent, .accentSelect, .accentIcon, .grayTextBubble_incoming, .grayTextBubble_outgoing, .grayIconBubble_incoming,
+                 .grayIconBubble_outgoing, .accentIconBubble_incoming, .accentIconBubble_outgoing, .linkBubble_incoming, .linkBubble_outgoing,
+                 .fileActivityBackgroundBubble_incoming, .fileActivityBackgroundBubble_outgoing, .waveformForegroundBubble_incoming,
+                 .waveformForegroundBubble_outgoing, .webPreviewActivity, .webPreviewActivityBubble_incoming, .webPreviewActivityBubble_outgoing,
+                 .chatReplyTitleBubble_incoming, .chatReplyTitleBubble_outgoing, .chatReplyTextDisabledBubble_incoming, .chatReplyTextDisabledBubble_outgoing:
+                return accent
+            case .bubbleBackgroundHighlight_incoming, .bubbleBackgroundHighlight_outgoing:
+                return highlight
+            default:
+                return self[key]
+            }
+        }
+        return ColorPalette(info, colors: colors, outgoing: [fill])
     }
 
     public func withUpdatedName(_ name: String) -> ColorPalette {
-        return ColorPalette(copying: self, name: name)
+        var info = self.info
+        info.name = name
+        return ColorPalette(info, colors: PaletteColor.all.map { self[$0] }, outgoing: bubbleBackground_outgoing)
     }
+
     public func withUpdatedWallpaper(_ wallpaper: PaletteWallpaper) -> ColorPalette {
-        return ColorPalette(isNative: self.isNative, isDark: isDark,
-                            tinted: tinted,
-                            name: name,
-                            parent: parent,
-                            wallpaper: wallpaper,
-                            copyright: copyright,
-                            accentList: accentList,
-                            basicAccent: basicAccent,
-                            background: background,
-                            text: text,
-                            grayText: grayText,
-                            link: link,
-                            accent: accent,
-                            redUI: redUI,
-                            greenUI: greenUI,
-                            blackTransparent: blackTransparent,
-                            grayTransparent: grayTransparent,
-                            grayUI: grayUI,
-                            darkGrayText: darkGrayText,
-                            accentSelect: accentSelect,
-                            selectText: selectText,
-                            border: border,
-                            grayBackground: grayBackground,
-                            grayForeground: grayForeground,
-                            grayIcon: grayIcon,
-                            accentIcon: accentIcon,
-                            badgeMuted: badgeMuted,
-                            badge: badge,
-                            indicatorColor: indicatorColor,
-                            selectMessage: selectMessage,
-                            monospacedPre: monospacedPre,
-                            monospacedCode: monospacedCode,
-                            monospacedPreBubble_incoming: monospacedPreBubble_incoming,
-                            monospacedPreBubble_outgoing: monospacedPreBubble_outgoing,
-                            monospacedCodeBubble_incoming: monospacedCodeBubble_incoming,
-                            monospacedCodeBubble_outgoing: monospacedCodeBubble_outgoing,
-                            selectTextBubble_incoming: selectTextBubble_incoming,
-                            selectTextBubble_outgoing: selectTextBubble_outgoing,
-                            bubbleBackground_incoming: bubbleBackground_incoming,
-                            bubbleBackground_outgoing: bubbleBackground_outgoing,
-                            bubbleBorder_incoming: bubbleBorder_incoming,
-                            bubbleBorder_outgoing: bubbleBorder_outgoing,
-                            grayTextBubble_incoming: grayTextBubble_incoming,
-                            grayTextBubble_outgoing: grayTextBubble_outgoing,
-                            grayIconBubble_incoming: grayIconBubble_incoming,
-                            grayIconBubble_outgoing: grayIconBubble_outgoing,
-                            accentIconBubble_incoming: accentIconBubble_incoming,
-                            accentIconBubble_outgoing: accentIconBubble_outgoing,
-                            linkBubble_incoming: linkBubble_incoming,
-                            linkBubble_outgoing: linkBubble_outgoing,
-                            textBubble_incoming: textBubble_incoming,
-                            textBubble_outgoing: textBubble_outgoing,
-                            selectMessageBubble: selectMessageBubble,
-                            fileActivityBackground: fileActivityBackground,
-                            fileActivityForeground: fileActivityForeground,
-                            fileActivityBackgroundBubble_incoming: fileActivityBackgroundBubble_incoming,
-                            fileActivityBackgroundBubble_outgoing: fileActivityBackgroundBubble_outgoing,
-                            fileActivityForegroundBubble_incoming: fileActivityForegroundBubble_incoming,
-                            fileActivityForegroundBubble_outgoing: fileActivityForegroundBubble_outgoing,
-                            waveformBackground: waveformBackground,
-                            waveformForeground: waveformForeground,
-                            waveformBackgroundBubble_incoming: waveformBackgroundBubble_incoming,
-                            waveformBackgroundBubble_outgoing: waveformBackgroundBubble_outgoing,
-                            waveformForegroundBubble_incoming: waveformForegroundBubble_incoming,
-                            waveformForegroundBubble_outgoing: waveformForegroundBubble_outgoing,
-                            webPreviewActivity: webPreviewActivity,
-                            webPreviewActivityBubble_incoming: webPreviewActivityBubble_incoming,
-                            webPreviewActivityBubble_outgoing: webPreviewActivityBubble_outgoing,
-                            redBubble_incoming: redBubble_incoming,
-                            redBubble_outgoing: redBubble_outgoing,
-                            greenBubble_incoming: greenBubble_incoming,
-                            greenBubble_outgoing: greenBubble_outgoing,
-                            chatReplyTitle: chatReplyTitle,
-                            chatReplyTextEnabled: chatReplyTextEnabled,
-                            chatReplyTextDisabled: chatReplyTextDisabled,
-                            chatReplyTitleBubble_incoming: chatReplyTitleBubble_incoming,
-                            chatReplyTitleBubble_outgoing: chatReplyTitleBubble_outgoing,
-                            chatReplyTextEnabledBubble_incoming: chatReplyTextEnabledBubble_incoming,
-                            chatReplyTextEnabledBubble_outgoing: chatReplyTextEnabledBubble_outgoing,
-                            chatReplyTextDisabledBubble_incoming: chatReplyTextDisabledBubble_incoming,
-                            chatReplyTextDisabledBubble_outgoing: chatReplyTextDisabledBubble_outgoing,
-                            groupPeerNameRed: groupPeerNameRed,
-                            groupPeerNameOrange: groupPeerNameOrange,
-                            groupPeerNameViolet: groupPeerNameViolet,
-                            groupPeerNameGreen: groupPeerNameGreen,
-                            groupPeerNameCyan: groupPeerNameCyan,
-                            groupPeerNameLightBlue: groupPeerNameLightBlue,
-                            groupPeerNameBlue: groupPeerNameBlue,
-                            peerAvatarRedTop: peerAvatarRedTop,
-                            peerAvatarRedBottom: peerAvatarRedBottom,
-                            peerAvatarOrangeTop: peerAvatarOrangeTop,
-                            peerAvatarOrangeBottom: peerAvatarOrangeBottom,
-                            peerAvatarVioletTop: peerAvatarVioletTop,
-                            peerAvatarVioletBottom: peerAvatarVioletBottom,
-                            peerAvatarGreenTop: peerAvatarGreenTop,
-                            peerAvatarGreenBottom: peerAvatarGreenBottom,
-                            peerAvatarCyanTop: peerAvatarCyanTop,
-                            peerAvatarCyanBottom: peerAvatarCyanBottom,
-                            peerAvatarBlueTop: peerAvatarBlueTop,
-                            peerAvatarBlueBottom: peerAvatarBlueBottom,
-                            peerAvatarPinkTop: peerAvatarPinkTop,
-                            peerAvatarPinkBottom: peerAvatarPinkBottom,
-                            bubbleBackgroundHighlight_incoming: bubbleBackgroundHighlight_incoming,
-                            bubbleBackgroundHighlight_outgoing: bubbleBackgroundHighlight_outgoing,
-                            chatDateActive: chatDateActive,
-                            chatDateText: chatDateText,
-                            revealAction_neutral1_background: revealAction_neutral1_background,
-                            revealAction_neutral1_foreground: revealAction_neutral1_foreground,
-                            revealAction_neutral2_background: revealAction_neutral2_background,
-                            revealAction_neutral2_foreground: revealAction_neutral2_foreground,
-                            revealAction_destructive_background: revealAction_destructive_background,
-                            revealAction_destructive_foreground: revealAction_destructive_foreground,
-                            revealAction_constructive_background: revealAction_constructive_background,
-                            revealAction_constructive_foreground: revealAction_constructive_foreground,
-                            revealAction_accent_background: revealAction_accent_background,
-                            revealAction_accent_foreground: revealAction_accent_foreground,
-                            revealAction_warning_background: revealAction_warning_background,
-                            revealAction_warning_foreground: revealAction_warning_foreground,
-                            revealAction_inactive_background: revealAction_inactive_background,
-                            revealAction_inactive_foreground: revealAction_inactive_foreground,
-                            chatBackground: chatBackground,
-                            listBackground: listBackground,
-                            listGrayText: listGrayText,
-                            grayHighlight: grayHighlight,
-                            focusAnimationColor: focusAnimationColor,
-                            premium: premium,
-                            vibrant: vibrant)
+        var info = self.info
+        info.wallpaper = wallpaper
+        let outgoing = bubbleBackground_outgoing
+        return ColorPalette(normalizing: info, colors: PaletteColor.all.map { self[$0] }, outgoing: outgoing)
     }
-    
+
     public func withAccentColor(_ color: PaletteAccentColor, disableTint: Bool = false) -> ColorPalette {
-        
-        var accentColor = color.accent
-        let hsv = color.accent.hsv
-        accentColor = NSColor(hue: hsv.0, saturation: hsv.1, brightness: max(hsv.2, 0.18), alpha: 1.0)
-        
+        let accent = color.accent
+        let hsv = accent.hsv
+        let adjusted = NSColor(hue: hsv.0, saturation: hsv.1, brightness: max(hsv.2, 0.18), alpha: 1)
 
-
-        
-        var background = self.background
-        var border = self.border
-        var grayBackground = self.grayBackground
-        var grayForeground = self.grayForeground
-        var bubbleBackground_incoming = self.bubbleBackground_incoming
-        var bubbleBorder_incoming = self.bubbleBorder_incoming
-        var bubbleBorder_outgoing = self.bubbleBorder_outgoing
-        var bubbleBackgroundHighlight_incoming = self.bubbleBackgroundHighlight_incoming
-        var bubbleBackgroundHighlight_outgoing = self.bubbleBackgroundHighlight_outgoing
-        var chatBackground = self.chatBackground
-        var listBackground = self.listBackground
-        var selectMessage = self.selectMessage
-        var grayHighlight = self.grayHighlight
-        let link = color.accent
-
-        if tinted && !disableTint {
-            background = accentColor.withMultiplied(hue: 1.024, saturation: 0.585, brightness: 0.25)
-            border = accentColor.withMultiplied(hue: 1.024, saturation: 0.585, brightness: 0.3)
-            grayForeground = accentColor.withMultiplied(hue: 1.024, saturation: 0.573, brightness: 0.18)
-            grayBackground = accentColor.withMultiplied(hue: 1.024, saturation: 0.573, brightness: 0.18)
-            bubbleBackground_incoming = accentColor.withMultiplied(hue: 1.024, saturation: 0.573, brightness: 0.28)
-            bubbleBorder_incoming = accentColor.withMultiplied(hue: 1.024, saturation: 0.573, brightness: 0.38)
-            bubbleBackgroundHighlight_incoming = accentColor.withMultiplied(hue: 1.024, saturation: 0.573, brightness: 0.38)
-            chatBackground = accentColor.withMultiplied(hue: 1.024, saturation: 0.570, brightness: 0.14)
-            selectMessage = accentColor.withMultiplied(hue: 1.024, saturation: 0.570, brightness: 0.3)
-            listBackground = accentColor.withMultiplied(hue: 1.024, saturation: 0.572, brightness: 0.16)
-            grayHighlight = background.darker(amount: 0.08)
-        }
-        
-        
-        var lightnessColor = color.messages?.first ?? color.accent
-        
-        if color.messages?.isEmpty != false {
-            switch parent {
-            case .dayClassic:
-                let hsb = accentColor.hsb
-                lightnessColor = NSColor(hue: hsb.0, saturation: (hsb.1 > 0.0 && hsb.2 > 0.0) ? 0.14 : 0.0, brightness: 0.79 + hsb.2 * 0.21, alpha: 1.0)
-            default:
-                break
+        let outgoing: [NSColor]
+        let blended: NSColor
+        if let messages = color.messages, let first = messages.first {
+            outgoing = messages
+            blended = messages.reduce(first) { $0.blended(withFraction: 0.5, of: $1)! }
+        } else {
+            if parent == .dayClassic {
+                let hsb = adjusted.hsb
+                blended = NSColor(hue: hsb.0, saturation: hsb.1 > 0 && hsb.2 > 0 ? 0.14 : 0, brightness: 0.79 + hsb.2 * 0.21, alpha: 1)
+            } else {
+                blended = accent
             }
-        } else if let messages = color.messages, !messages.isEmpty {
-            let blended = messages.reduce(messages[0], { color, with in
-                return color.blended(withFraction: 0.5, of: with)!
-            })
-            lightnessColor = blended
+            outgoing = [blended]
         }
-        
 
-        var bubbleBackground_outgoing:[NSColor] = []
-        
-        if let colors = color.messages, !colors.isEmpty {
-            bubbleBackground_outgoing = colors
-        } else {
-            bubbleBackground_outgoing = [lightnessColor]
-        }
-        
-        bubbleBackgroundHighlight_outgoing = lightnessColor.darker(amount: 0.1)
+        let first = outgoing[0]
+        let light = first.lightness > 0.75
+        let white = NSColor(rgb: 0xffffff)
+        let text = light ? NSColor(rgb: 0) : white
+        let shade = light
+            ? first.withMultiplied(hue: 1.344 * 0.75, saturation: 4.554 * 1.1, brightness: 0.549)
+            : text.withMultiplied(hue: 0.956, saturation: 0.17, brightness: 1.0)
+        let secondary = light ? shade.withAlphaComponent(0.8) : shade
+        let backgroundActivity = light ? secondary.withAlphaComponent(1) : white
+        let silentWaveform = NSColor(0xffffff, 0)
 
-        
-        
-        
-        var textBubble_outgoing = self.textBubble_outgoing
-        var webPreviewActivityBubble_outgoing = self.webPreviewActivityBubble_outgoing
-        var monospacedPreBubble_outgoing = self.monospacedPreBubble_outgoing
-        var monospacedCodeBubble_outgoing = self.monospacedCodeBubble_outgoing
-        var grayTextBubble_outgoing = self.grayTextBubble_outgoing
-        var grayIconBubble_outgoing = self.grayIconBubble_outgoing
-        var accentIconBubble_outgoing = self.accentIconBubble_outgoing
-        var fileActivityForegroundBubble_outgoing = self.fileActivityForegroundBubble_outgoing
-        var fileActivityBackgroundBubble_outgoing = self.fileActivityBackgroundBubble_outgoing
-        var linkBubble_outgoing = self.linkBubble_outgoing
-        var chatReplyTextEnabledBubble_outgoing = self.chatReplyTextEnabledBubble_outgoing
-        var chatReplyTextDisabledBubble_outgoing = self.chatReplyTextDisabledBubble_outgoing
-        var chatReplyTitleBubble_outgoing = self.chatReplyTitleBubble_outgoing
-        
-        var waveformForegroundBubble_outgoing = self.waveformForegroundBubble_outgoing
-        var waveformBackgroundBubble_outgoing = self.waveformBackgroundBubble_outgoing
-        let waveformForegroundBubble_incoming = color.accent
-        let waveformBackgroundBubble_incoming = color.accent.withAlphaComponent(0.6)
-
-        
-        let fileActivityForegroundBubble_incoming = NSColor(0xffffff)
-        let fileActivityBackgroundBubble_incoming = color.accent
-        
-        var selectTextBubble_outgoing = self.selectTextBubble_outgoing
-
-        
-        bubbleBorder_outgoing = lightnessColor.withAlphaComponent(0.7)
-        
-        if let lightnessColor = bubbleBackground_outgoing.first, lightnessColor.lightness > 0.75 {
-            let hueFactor: CGFloat = 0.75
-            let saturationFactor: CGFloat = 1.1
-            let outgoingPrimaryTextColor = NSColor(rgb: 0x000000)
-            let outgoingSecondaryTextColor = lightnessColor.withMultiplied(hue: 1.344 * hueFactor, saturation: 4.554 * saturationFactor, brightness: 0.549).withAlphaComponent(0.8)
-            bubbleBackgroundHighlight_outgoing = lightnessColor.withMultiplied(hue: 1.024, saturation: 0.9, brightness: 0.9)
-
-            textBubble_outgoing = outgoingPrimaryTextColor
-            webPreviewActivityBubble_outgoing = outgoingSecondaryTextColor.withAlphaComponent(1.0)
-            monospacedPreBubble_outgoing = outgoingPrimaryTextColor
-            monospacedCodeBubble_outgoing = outgoingPrimaryTextColor
-            grayTextBubble_outgoing = outgoingSecondaryTextColor
-            grayIconBubble_outgoing = outgoingSecondaryTextColor
-            accentIconBubble_outgoing = outgoingSecondaryTextColor
-            fileActivityForegroundBubble_outgoing = NSColor(0xffffff)
-            fileActivityBackgroundBubble_outgoing = outgoingSecondaryTextColor.withAlphaComponent(1.0)
-            linkBubble_outgoing = outgoingSecondaryTextColor
-            chatReplyTextEnabledBubble_outgoing = outgoingPrimaryTextColor
-            chatReplyTextDisabledBubble_outgoing = outgoingSecondaryTextColor
-            chatReplyTitleBubble_outgoing = outgoingSecondaryTextColor
-            
-            waveformBackgroundBubble_outgoing = lightnessColor.withMultiplied(hue: 1.344 * hueFactor, saturation: 4.554 * saturationFactor, brightness: 0.549).withAlphaComponent(0.4)
-            waveformForegroundBubble_outgoing = lightnessColor.withMultiplied(hue: 1.344 * hueFactor, saturation: 4.554 * saturationFactor, brightness: 0.549).withAlphaComponent(0.8)
-            
-            selectTextBubble_outgoing = lightnessColor.lighter(amount: 0.2)
-            
-
-        } else {
-            
-            waveformBackgroundBubble_outgoing = NSColor(0xffffff, 0)
-            waveformForegroundBubble_outgoing = NSColor(0xffffff, 0)
-
-            textBubble_outgoing = NSColor(0xffffff)
-            bubbleBackgroundHighlight_outgoing = lightnessColor.withMultiplied(hue: 1.024, saturation: 0.9, brightness: 0.9)
-            webPreviewActivityBubble_outgoing = NSColor(0xffffff)
-            monospacedPreBubble_outgoing = NSColor(0xffffff)
-            monospacedCodeBubble_outgoing = NSColor(0xffffff)
-            grayTextBubble_outgoing = textBubble_outgoing.withMultiplied(hue: 0.956, saturation: 0.17, brightness: 1.0)
-            grayIconBubble_outgoing = textBubble_outgoing.withMultiplied(hue: 0.956, saturation: 0.17, brightness: 1.0)
-            accentIconBubble_outgoing = textBubble_outgoing
-            fileActivityForegroundBubble_outgoing = color.accent
-            fileActivityBackgroundBubble_outgoing = textBubble_outgoing
-            linkBubble_outgoing = textBubble_outgoing
-            chatReplyTextEnabledBubble_outgoing = textBubble_outgoing.withMultiplied(hue: 0.956, saturation: 0.17, brightness: 1.0)
-            chatReplyTextDisabledBubble_outgoing = textBubble_outgoing.withMultiplied(hue: 0.956, saturation: 0.17, brightness: 1.0)
-            chatReplyTitleBubble_outgoing = textBubble_outgoing.withMultiplied(hue: 0.956, saturation: 0.17, brightness: 1.0)
-            
-        }
-        
-        
-        
-        let chatReplyTitleBubble_incoming = color.accent
-        
-        return ColorPalette(isNative: self.isNative, isDark: isDark,
-                            tinted: tinted,
-                            name: name,
-                            parent: parent,
-                            wallpaper: wallpaper,
-                            copyright: copyright,
-                            accentList: accentList,
-                            basicAccent: basicAccent,
-                            background: background,
-                            text: text,
-                            grayText: grayText,
-                            link: link,
-                            accent: color.accent,
-                            redUI: redUI,
-                            greenUI: greenUI,
-                            blackTransparent: blackTransparent,
-                            grayTransparent: grayTransparent,
-                            grayUI: grayUI,
-                            darkGrayText: darkGrayText,
-                            accentSelect: color.accent,
-                            selectText: selectText,
-                            border: border,
-                            grayBackground: grayBackground,
-                            grayForeground: grayForeground,
-                            grayIcon: grayIcon,
-                            accentIcon: color.accent,
-                            badgeMuted: badgeMuted,
-                            badge: color.accent,
-                            indicatorColor: indicatorColor,
-                            selectMessage: selectMessage,
-                            monospacedPre: monospacedPre,
-                            monospacedCode: monospacedCode,
-                            monospacedPreBubble_incoming: monospacedPreBubble_incoming,
-                            monospacedPreBubble_outgoing: monospacedPreBubble_outgoing,
-                            monospacedCodeBubble_incoming: monospacedCodeBubble_incoming,
-                            monospacedCodeBubble_outgoing: monospacedCodeBubble_outgoing,
-                            selectTextBubble_incoming: selectTextBubble_incoming,
-                            selectTextBubble_outgoing: selectTextBubble_outgoing,
-                            bubbleBackground_incoming: bubbleBackground_incoming,
-                            bubbleBackground_outgoing: bubbleBackground_outgoing,
-                            bubbleBorder_incoming: bubbleBorder_incoming,
-                            bubbleBorder_outgoing: bubbleBorder_outgoing,
-                            grayTextBubble_incoming: grayTextBubble_incoming,
-                            grayTextBubble_outgoing: grayTextBubble_outgoing,
-                            grayIconBubble_incoming: grayIconBubble_incoming,
-                            grayIconBubble_outgoing: grayIconBubble_outgoing,
-                            accentIconBubble_incoming: accentIconBubble_incoming,
-                            accentIconBubble_outgoing: accentIconBubble_outgoing,
-                            linkBubble_incoming: linkBubble_incoming,
-                            linkBubble_outgoing: linkBubble_outgoing,
-                            textBubble_incoming: textBubble_incoming,
-                            textBubble_outgoing: textBubble_outgoing,
-                            selectMessageBubble: selectMessageBubble,
-                            fileActivityBackground: color.accent,
-                            fileActivityForeground: fileActivityForeground,
-                            fileActivityBackgroundBubble_incoming: fileActivityBackgroundBubble_incoming,
-                            fileActivityBackgroundBubble_outgoing: fileActivityBackgroundBubble_outgoing,
-                            fileActivityForegroundBubble_incoming: fileActivityForegroundBubble_incoming,
-                            fileActivityForegroundBubble_outgoing: fileActivityForegroundBubble_outgoing,
-                            waveformBackground: waveformBackground,
-                            waveformForeground: color.accent,
-                            waveformBackgroundBubble_incoming: waveformBackgroundBubble_incoming,
-                            waveformBackgroundBubble_outgoing: waveformBackgroundBubble_outgoing,
-                            waveformForegroundBubble_incoming: waveformForegroundBubble_incoming,
-                            waveformForegroundBubble_outgoing: waveformForegroundBubble_outgoing,
-                            webPreviewActivity: color.accent,
-                            webPreviewActivityBubble_incoming: webPreviewActivityBubble_incoming,
-                            webPreviewActivityBubble_outgoing: webPreviewActivityBubble_outgoing,
-                            redBubble_incoming: redBubble_incoming,
-                            redBubble_outgoing: redBubble_outgoing,
-                            greenBubble_incoming: greenBubble_incoming,
-                            greenBubble_outgoing: greenBubble_outgoing,
-                            chatReplyTitle: color.accent,
-                            chatReplyTextEnabled: chatReplyTextEnabled,
-                            chatReplyTextDisabled: chatReplyTextDisabled,
-                            chatReplyTitleBubble_incoming: chatReplyTitleBubble_incoming,
-                            chatReplyTitleBubble_outgoing: chatReplyTitleBubble_outgoing,
-                            chatReplyTextEnabledBubble_incoming: chatReplyTextEnabledBubble_incoming,
-                            chatReplyTextEnabledBubble_outgoing: chatReplyTextEnabledBubble_outgoing,
-                            chatReplyTextDisabledBubble_incoming: chatReplyTextDisabledBubble_incoming,
-                            chatReplyTextDisabledBubble_outgoing: chatReplyTextDisabledBubble_outgoing,
-                            groupPeerNameRed: groupPeerNameRed,
-                            groupPeerNameOrange: groupPeerNameOrange,
-                            groupPeerNameViolet: groupPeerNameViolet,
-                            groupPeerNameGreen: groupPeerNameGreen,
-                            groupPeerNameCyan: groupPeerNameCyan,
-                            groupPeerNameLightBlue: groupPeerNameLightBlue,
-                            groupPeerNameBlue: groupPeerNameBlue,
-                            peerAvatarRedTop: peerAvatarRedTop,
-                            peerAvatarRedBottom: peerAvatarRedBottom,
-                            peerAvatarOrangeTop: peerAvatarOrangeTop,
-                            peerAvatarOrangeBottom: peerAvatarOrangeBottom,
-                            peerAvatarVioletTop: peerAvatarVioletTop,
-                            peerAvatarVioletBottom: peerAvatarVioletBottom,
-                            peerAvatarGreenTop: peerAvatarGreenTop,
-                            peerAvatarGreenBottom: peerAvatarGreenBottom,
-                            peerAvatarCyanTop: peerAvatarCyanTop,
-                            peerAvatarCyanBottom: peerAvatarCyanBottom,
-                            peerAvatarBlueTop: peerAvatarBlueTop,
-                            peerAvatarBlueBottom: peerAvatarBlueBottom,
-                            peerAvatarPinkTop: peerAvatarPinkTop,
-                            peerAvatarPinkBottom: peerAvatarPinkBottom,
-                            bubbleBackgroundHighlight_incoming: bubbleBackgroundHighlight_incoming,
-                            bubbleBackgroundHighlight_outgoing: bubbleBackgroundHighlight_outgoing,
-                            chatDateActive: chatDateActive,
-                            chatDateText: chatDateText,
-                            revealAction_neutral1_background: revealAction_neutral1_background,
-                            revealAction_neutral1_foreground: revealAction_neutral1_foreground,
-                            revealAction_neutral2_background: revealAction_neutral2_background,
-                            revealAction_neutral2_foreground: revealAction_neutral2_foreground,
-                            revealAction_destructive_background: revealAction_destructive_background,
-                            revealAction_destructive_foreground: revealAction_destructive_foreground,
-                            revealAction_constructive_background: revealAction_constructive_background,
-                            revealAction_constructive_foreground: revealAction_constructive_foreground,
-                            revealAction_accent_background: revealAction_accent_background,
-                            revealAction_accent_foreground: revealAction_accent_foreground,
-                            revealAction_warning_background: revealAction_warning_background,
-                            revealAction_warning_foreground: revealAction_warning_foreground,
-                            revealAction_inactive_background: revealAction_inactive_background,
-                            revealAction_inactive_foreground: revealAction_inactive_foreground,
-                            chatBackground: chatBackground,
-                            listBackground: listBackground,
-                            listGrayText: listGrayText,
-                            grayHighlight: grayHighlight,
-                            focusAnimationColor: focusAnimationColor,
-                            premium: premium,
-                            vibrant: vibrant)
+        let tintColors = tinted && !disableTint ? TintedPaletteColors(adjusted) : nil
+        let replacements = PaletteAccentColors(
+            accent: accent, white: white, primaryText: text, secondaryText: secondary,
+            backgroundActivity: backgroundActivity, link: light ? secondary : white,
+            fileForeground: light ? white : accent, replyText: light ? text : secondary,
+            incomingWaveform: accent.withAlphaComponent(0.6),
+            waveformForeground: light ? secondary : silentWaveform,
+            waveformBackground: light ? shade.withAlphaComponent(0.4) : silentWaveform,
+            border: blended.withAlphaComponent(0.7),
+            highlight: (light ? first : blended).withMultiplied(hue: 1.024, saturation: 0.9, brightness: 0.9),
+            selection: light ? first.lighter(amount: 0.2) : nil, tint: tintColors
+        )
+        let colors = PaletteColor.all.map { replacements.color(for: $0) ?? self[$0] }
+        return ColorPalette(normalizing: info, colors: colors, outgoing: outgoing)
     }
 }
 
+
+private struct PaletteAccentColors {
+    let accent: NSColor
+    let white: NSColor
+    let primaryText: NSColor
+    let secondaryText: NSColor
+    let backgroundActivity: NSColor
+    let link: NSColor
+    let fileForeground: NSColor
+    let replyText: NSColor
+    let incomingWaveform: NSColor
+    let waveformForeground: NSColor
+    let waveformBackground: NSColor
+    let border: NSColor
+    let highlight: NSColor
+    let selection: NSColor?
+    let tint: TintedPaletteColors?
+
+    func color(for key: PaletteColor) -> NSColor? {
+        switch key {
+        case .link, .accent, .accentSelect, .accentIcon, .badge, .fileActivityBackground, .fileActivityBackgroundBubble_incoming, .waveformForeground,
+             .waveformForegroundBubble_incoming, .webPreviewActivity, .chatReplyTitle, .chatReplyTitleBubble_incoming:
+            return accent
+        case .monospacedPreBubble_outgoing, .monospacedCodeBubble_outgoing, .textBubble_outgoing:
+            return primaryText
+        case .grayTextBubble_outgoing, .grayIconBubble_outgoing, .chatReplyTitleBubble_outgoing, .chatReplyTextDisabledBubble_outgoing:
+            return secondaryText
+        case .accentIconBubble_outgoing, .linkBubble_outgoing:
+            return link
+        case .fileActivityBackgroundBubble_outgoing, .webPreviewActivityBubble_outgoing:
+            return backgroundActivity
+        case .fileActivityForegroundBubble_incoming:
+            return white
+        case .fileActivityForegroundBubble_outgoing:
+            return fileForeground
+        case .waveformBackgroundBubble_incoming:
+            return incomingWaveform
+        case .waveformBackgroundBubble_outgoing:
+            return waveformBackground
+        case .waveformForegroundBubble_outgoing:
+            return waveformForeground
+        case .chatReplyTextEnabledBubble_outgoing:
+            return replyText
+        case .bubbleBorder_outgoing:
+            return border
+        case .bubbleBackgroundHighlight_outgoing:
+            return highlight
+        case .selectTextBubble_outgoing:
+            return selection
+        case .background:
+            return tint?.background
+        case .border:
+            return tint?.border
+        case .grayBackground, .grayForeground:
+            return tint?.graySurface
+        case .selectMessage:
+            return tint?.selection
+        case .bubbleBackground_incoming:
+            return tint?.incomingBubble
+        case .bubbleBorder_incoming, .bubbleBackgroundHighlight_incoming:
+            return tint?.incomingBorder
+        case .chatBackground:
+            return tint?.chatBackground
+        case .listBackground:
+            return tint?.listBackground
+        case .grayHighlight:
+            return tint?.grayHighlight
+        default:
+            return nil
+        }
+    }
+}
+
+private struct TintedPaletteColors {
+    let background: NSColor
+    let border: NSColor
+    let graySurface: NSColor
+    let incomingBubble: NSColor
+    let incomingBorder: NSColor
+    let chatBackground: NSColor
+    let selection: NSColor
+    let listBackground: NSColor
+    let grayHighlight: NSColor
+
+    init(_ accent: NSColor) {
+        func color(_ saturation: CGFloat, _ brightness: CGFloat) -> NSColor {
+            accent.withMultiplied(hue: 1.024, saturation: saturation, brightness: brightness)
+        }
+        background = color(0.585, 0.25)
+        border = color(0.585, 0.3)
+        graySurface = color(0.573, 0.18)
+        incomingBubble = color(0.573, 0.28)
+        incomingBorder = color(0.573, 0.38)
+        chatBackground = color(0.570, 0.14)
+        selection = color(0.570, 0.3)
+        listBackground = color(0.572, 0.16)
+        grayHighlight = background.darker(amount: 0.08)
+    }
+}
+
+public func makeThemePalette(
+    isNative: Bool, isDark: Bool, tinted: Bool, name: String, parent: TelegramBuiltinTheme,
+    wallpaper: PaletteWallpaper?, copyright: String, accentList: [PaletteAccentColor],
+    outgoingColors: [NSColor], from source: ColorPalette? = nil,
+    color: (String) throws -> NSColor?
+) rethrows -> ColorPalette {
+    let gradient = try outgoingColors.isEmpty ? [color("bubbleBackgroundTop_outgoing"), color("bubbleBackgroundBottom_outgoing")].compactMap { $0 } : outgoingColors
+    let fallback = source ?? parent.palette
+    let outgoing = gradient.isEmpty ? fallback.bubbleBackground_outgoing : gradient
+    let colors = try PaletteColor.all.map { key in
+        try color(key.stringValue) ?? key.legacyName.flatMap(color) ?? fallback[key]
+    }
+    let info = PaletteInfo(
+        isNative: isNative, isDark: isDark, tinted: tinted, name: name, parent: parent,
+        wallpaper: wallpaper ?? fallback.wallpaper, copyright: copyright, accentList: accentList
+    )
+    return ColorPalette(normalizing: info, colors: colors, outgoing: outgoing)
+}
 
 public enum TelegramBuiltinTheme : String {
     case day = "day"
@@ -1932,44 +836,27 @@ public enum TelegramBuiltinTheme : String {
     case system = "system"
     case monochrome = "monochrome"
     case monochromeDark = "monochromeDark"
-    
+
+    private static let names: [String: TelegramBuiltinTheme] = [
+        "Day": .day, "day": .day, "Day Classic": .dayClassic, "dayClassic": .dayClassic, "Dark": .dark, "dark": .dark,
+        "Tinted Blue": .nightAccent, "Night Blue": .nightAccent, "nightAccent": .nightAccent, "System": .system, "system": .system,
+        "Monochrome": .monochrome, "monochrome": .monochrome, "Monochrome Dark": .monochromeDark, "monochromeDark": .monochromeDark,
+    ]
+
     public init?(rawValue: String) {
-        switch rawValue {
-        case  "Day":
-            self = .day
-        case  "day":
-            self = .day
-        case "Day Classic":
-            self = .dayClassic
-        case "dayClassic":
-            self = .dayClassic
-        case "Dark":
-            self = .dark
-        case "dark":
-            self = .dark
-        case "Tinted Blue":
-            self = .nightAccent
-        case "Night Blue":
-            self = .nightAccent
-        case "nightAccent":
-            self = .nightAccent
-        case "System":
-            self = .system
-        case "system":
-            self = .system
-        case "Monochrome":
-            self = .monochrome
-        case "monochrome":
-            self = .monochrome
-        case "Monochrome Dark":
-            self = .monochromeDark
-        case "monochromeDark":
-            self = .monochromeDark
-        default:
+        guard let theme = TelegramBuiltinTheme.names[rawValue] else {
             return nil
         }
+        self = theme
     }
-    
+
+    public init?(paletteName name: String) {
+        guard let theme = TelegramBuiltinTheme(rawValue: name), theme.palette.name == name else {
+            return nil
+        }
+        self = theme
+    }
+
     public var isMonochrome: Bool {
         switch self {
         case .monochrome, .monochromeDark:
@@ -1978,7 +865,7 @@ public enum TelegramBuiltinTheme : String {
             return false
         }
     }
-    
+
     public var palette: ColorPalette {
         switch self {
         case .day:
@@ -1999,579 +886,19 @@ public enum TelegramBuiltinTheme : String {
     }
 }
 
-
-
-//0xE3EDF4
-public let whitePalette = ColorPalette(isNative: true, isDark: false,
-                                       tinted: false,
-                                       name: "day",
-                                       parent: .day,
-                                       wallpaper: .none,
-                                       copyright: "Telegram",
-                                       accentList: [PaletteAccentColor(NSColor(0x2481cc)),
-                                                    PaletteAccentColor(NSColor(0xf83b4c)),
-                                                    PaletteAccentColor(NSColor(0xff7519)),
-                                                    PaletteAccentColor(NSColor(0xeba239)),
-                                                    PaletteAccentColor(NSColor(0x29b327)),
-                                                    PaletteAccentColor(NSColor(0x00c2ed)),
-                                                    PaletteAccentColor(NSColor(0x7748ff)),
-                                                    PaletteAccentColor(NSColor(0xff5da2))],
-                                       basicAccent: NSColor(0x2481cc),
-                                       background: NSColor(0xffffff),
-                                       text: NSColor(0x000000),
-                                       grayText: NSColor(0x999999),
-                                       link: NSColor(0x2481cc),
-                                       accent: NSColor(0x2481cc),
-                                       redUI: NSColor(0xff3b30),
-                                       greenUI:NSColor(0x63DA6E),
-                                       blackTransparent: NSColor(0x000000, 0.6),
-                                       grayTransparent: NSColor(0xf4f4f4, 0.4),
-                                       grayUI: NSColor(0xFaFaFa),
-                                       darkGrayText:NSColor(0x333333),
-                                       accentSelect:NSColor(0x4c91c7),
-                                       selectText:NSColor(0xeaeaea),
-                                       border:NSColor(0xeaeaea),
-                                       grayBackground:NSColor(0xf4f4f4),
-                                       grayForeground:NSColor(0xe4e4e4),
-                                       grayIcon:NSColor(0x9e9e9e),
-                                       accentIcon:NSColor(0x2481cc),
-                                       badgeMuted:NSColor(0xd7d7d7),
-                                       badge:NSColor(0x4ba3e2),
-                                       indicatorColor: NSColor(0x464a57),
-                                       selectMessage: NSColor(0xeaeaea),
-                                       monospacedPre: NSColor(0x000000),
-                                       monospacedCode: NSColor(0xff3b30),
-                                       monospacedPreBubble_incoming: NSColor(0xff3b30),
-                                       monospacedPreBubble_outgoing: NSColor(0xffffff),
-                                       monospacedCodeBubble_incoming: NSColor(0xff3b30),
-                                       monospacedCodeBubble_outgoing: NSColor(0xffffff),
-                                       selectTextBubble_incoming: NSColor(0xCCDDEA),
-                                       selectTextBubble_outgoing: NSColor(0x6DA8D6),
-                                       bubbleBackground_incoming: NSColor(0xF7F7FA),
-                                       bubbleBackground_outgoing: [NSColor(0x5097CB), NSColor(0x4889BF)],
-                                        bubbleBorder_incoming: NSColor(0xEDEDF2),
-                                        bubbleBorder_outgoing: NSColor(0x4D93C9),
-                                        grayTextBubble_incoming: NSColor(0x999999),
-                                        grayTextBubble_outgoing: NSColor(0xEFFAFF, 0.8),
-                                        grayIconBubble_incoming: NSColor(0x999999),
-                                        grayIconBubble_outgoing: NSColor(0xEFFAFF, 0.8),
-                                        accentIconBubble_incoming: NSColor(0x999999),
-                                        accentIconBubble_outgoing: NSColor(0xEFFAFF, 0.8),
-                                        linkBubble_incoming: NSColor(0x2481cc),
-                                        linkBubble_outgoing: NSColor(0xffffff),
-                                        textBubble_incoming: NSColor(0x000000),
-                                        textBubble_outgoing: NSColor(0xffffff),
-                                        selectMessageBubble: NSColor(0xEDF4F9, 0.6),
-                                        fileActivityBackground: NSColor(0x4ba3e2),
-                                        fileActivityForeground: NSColor(0xffffff),
-                                        fileActivityBackgroundBubble_incoming: NSColor(0x4ba3e2),
-                                        fileActivityBackgroundBubble_outgoing: NSColor(0xffffff),
-                                        fileActivityForegroundBubble_incoming: NSColor(0xffffff),
-                                        fileActivityForegroundBubble_outgoing: NSColor(0x4c91c7),
-                                        waveformBackground: NSColor(0x9e9e9e, 0.7),
-                                        waveformForeground: NSColor(0x4ba3e2),
-                                        waveformBackgroundBubble_incoming: NSColor(0x999999),
-                                        waveformBackgroundBubble_outgoing: NSColor(0xffffff),
-                                        waveformForegroundBubble_incoming: NSColor(0x4ba3e2),
-                                        waveformForegroundBubble_outgoing: NSColor(0xEFFAFF),
-                                        webPreviewActivity: NSColor(0x2481cc),
-                                        webPreviewActivityBubble_incoming: NSColor(0x2481cc),
-                                        webPreviewActivityBubble_outgoing: NSColor(0xffffff),
-                                        redBubble_incoming:NSColor(0xff3b30),
-                                        redBubble_outgoing:NSColor(0xff3b30),
-                                        greenBubble_incoming:NSColor(0x63DA6E),
-                                        greenBubble_outgoing:NSColor(0x63DA6E),
-                                        chatReplyTitle: NSColor(0x2481cc),
-                                        chatReplyTextEnabled: NSColor(0x000000),
-                                        chatReplyTextDisabled: NSColor(0x999999),
-                                        chatReplyTitleBubble_incoming: NSColor(0x2481cc),
-                                        chatReplyTitleBubble_outgoing: NSColor(0xffffff),
-                                        chatReplyTextEnabledBubble_incoming: NSColor(0x000000),
-                                        chatReplyTextEnabledBubble_outgoing: NSColor(0xffffff),
-                                        chatReplyTextDisabledBubble_incoming: NSColor(0x999999),
-                                        chatReplyTextDisabledBubble_outgoing: NSColor(0xEFFAFF, 0.8),
-                                        groupPeerNameRed:NSColor(0xfc5c51),
-                                        groupPeerNameOrange:NSColor(0xfa790f),
-                                        groupPeerNameViolet:NSColor(0x895dd5),
-                                        groupPeerNameGreen:NSColor(0x0fb297),
-                                        groupPeerNameCyan:NSColor(0x00c1a6),
-                                        groupPeerNameLightBlue:NSColor(0x3ca5ec),
-                                        groupPeerNameBlue:NSColor(0x3d72ed),
-                                        peerAvatarRedTop: NSColor(0xff885e),
-                                        peerAvatarRedBottom: NSColor(0xff516a),
-                                        peerAvatarOrangeTop: NSColor(0xffcd6a),
-                                        peerAvatarOrangeBottom: NSColor(0xffa85c),
-                                        peerAvatarVioletTop: NSColor(0x82b1ff),
-                                        peerAvatarVioletBottom: NSColor(0x665fff),
-                                        peerAvatarGreenTop: NSColor(0xa0de7e),
-                                        peerAvatarGreenBottom: NSColor(0x54cb68),
-                                        peerAvatarCyanTop: NSColor(0x53edd6),
-                                        peerAvatarCyanBottom: NSColor(0x28c9b7),
-                                        peerAvatarBlueTop: NSColor(0x72d5fd),
-                                        peerAvatarBlueBottom: NSColor(0x2a9ef1),
-                                        peerAvatarPinkTop: NSColor(0xe0a2f3),
-                                        peerAvatarPinkBottom: NSColor(0xd669ed),
-                                        bubbleBackgroundHighlight_incoming: NSColor(0xeaeaea),
-                                        bubbleBackgroundHighlight_outgoing: NSColor(0x5080B0),
-                                        chatDateActive: NSColor(0xffffff, 1.0),
-                                        chatDateText: NSColor(0x333333),
-                                        revealAction_neutral1_background: NSColor(0x4892f2),
-                                        revealAction_neutral1_foreground: NSColor(0xffffff),
-                                        revealAction_neutral2_background: NSColor(0xf09a37),
-                                        revealAction_neutral2_foreground: NSColor(0xffffff),
-                                        revealAction_destructive_background: NSColor(0xff3824),
-                                        revealAction_destructive_foreground: NSColor(0xffffff),
-                                        revealAction_constructive_background: NSColor(0x00c900),
-                                        revealAction_constructive_foreground: NSColor(0xffffff),
-                                        revealAction_accent_background: NSColor(0x2481cc),
-                                        revealAction_accent_foreground: NSColor(0xffffff),
-                                        revealAction_warning_background: NSColor(0xff9500),
-                                        revealAction_warning_foreground: NSColor(0xffffff),
-                                        revealAction_inactive_background: NSColor(0xbcbcc3),
-                                        revealAction_inactive_foreground: NSColor(0xffffff),
-                                        chatBackground: NSColor(0xffffff),
-                                        listBackground: NSColor(0xefeff3),
-                                        listGrayText: NSColor(0x6D6D71),
-                                        grayHighlight: NSColor(0xF8F8F8),
-                                        focusAnimationColor: NSColor(0x68A8E2),
-                                        premium: NSColor(0x6B93FF),
-                                        vibrant: NSColor(0x808080, 0.1)
-)
-
-
-
-/*
- colors[0] = NSColor(0xfc5c51); // red
- colors[1] = NSColor(0xfa790f); // orange
- colors[2] = NSColor(0x895dd5); // violet
- colors[3] = NSColor(0x0fb297); // green
- colors[4] = NSColor(0x00c1a6); // cyan
- colors[5] = NSColor(0x3ca5ec); // light blue
- colors[6] = NSColor(0x3d72ed); // blue
- */
-
-public let nightAccentPalette = ColorPalette(isNative: true, isDark: true,
-                                           tinted: true,
-                                           name:"nightAccent",
-                                           parent: .nightAccent,
-                                           wallpaper: .none,
-                                           copyright: "Telegram",
-                                           accentList: [PaletteAccentColor(NSColor(0x2ea6ff)),
-                                                        PaletteAccentColor(NSColor(0xf83b4c)),
-                                                        PaletteAccentColor(NSColor(0xff7519)),
-                                                        PaletteAccentColor(NSColor(0xeba239)),
-                                                        PaletteAccentColor(NSColor(0x29b327)),
-                                                        PaletteAccentColor(NSColor(0x00c2ed)),
-                                                        PaletteAccentColor(NSColor(0x7748ff)),
-                                                        PaletteAccentColor(NSColor(0xff5da2))],
-                                           basicAccent: NSColor(0x2ea6ff),
-                                           background: NSColor(0x18222d),
-                                           text: NSColor(0xffffff),
-                                           grayText: NSColor(0xb1c3d5),
-                                           link: NSColor(0x62bcf9),
-                                           accent: NSColor(0x2ea6ff),
-                                           redUI: NSColor(0xef5b5b),
-                                           greenUI: NSColor(0x49ad51),
-                                           blackTransparent: NSColor(0x000000, 0.6),
-                                           grayTransparent: NSColor(0x2f313d, 0.5),
-                                           grayUI: NSColor(0x18222d),
-                                           darkGrayText: NSColor(0xb1c3d5),
-                                           accentSelect: NSColor(0x3B6BA5),
-                                           selectText: NSColor(0x3D6EA3),
-                                           border: NSColor(0x213040),
-                                           grayBackground: NSColor(0x213040),
-                                           grayForeground: NSColor(0x213040),
-                                           grayIcon: NSColor(0xb1c3d5),
-                                           accentIcon: NSColor(0x2ea6ff),
-                                           badgeMuted: NSColor(0xb1c3d5),
-                                           badge: NSColor(0x2ea6ff),
-                                           indicatorColor: NSColor(0xffffff),
-                                           selectMessage: NSColor(0x0F161E),
-                                           monospacedPre: NSColor(0x2ea6ff),
-                                           monospacedCode: NSColor(0x2ea6ff),
-                                           monospacedPreBubble_incoming: NSColor(0xffffff),
-                                           monospacedPreBubble_outgoing: NSColor(0xffffff),
-                                           monospacedCodeBubble_incoming: NSColor(0xffffff),
-                                           monospacedCodeBubble_outgoing: NSColor(0xffffff),
-                                           selectTextBubble_incoming: NSColor(0x3e6b9b),
-                                           selectTextBubble_outgoing: NSColor(0x375D8A),
-                                           bubbleBackground_incoming: NSColor(0x1E2C3B),
-                                           bubbleBackground_outgoing: [NSColor(0x416EAD), NSColor(0x3864A0)],
-                                           bubbleBorder_incoming: NSColor(0x293848),
-                                           bubbleBorder_outgoing: NSColor(0x3B6BA5),
-                                           grayTextBubble_incoming: NSColor(0xb1c3d5),
-                                           grayTextBubble_outgoing: NSColor(0xEFFAFF, 0.8),
-                                           grayIconBubble_incoming: NSColor(0xb1c3d5),
-                                           grayIconBubble_outgoing: NSColor(0xb1c3d5),
-                                           accentIconBubble_incoming: NSColor(0xb1c3d5),
-                                           accentIconBubble_outgoing: NSColor(0xEFFAFF, 0.8),
-                                           linkBubble_incoming: NSColor(0x62bcf9),
-                                           linkBubble_outgoing: NSColor(0xffffff),
-                                           textBubble_incoming: NSColor(0xffffff),
-                                           textBubble_outgoing: NSColor(0xffffff),
-                                           selectMessageBubble: NSColor(0x1E2C3B),
-                                           fileActivityBackground: NSColor(0x2ea6ff, 0.8),
-                                           fileActivityForeground: NSColor(0xffffff),
-                                           fileActivityBackgroundBubble_incoming: NSColor(0xb1c3d5),
-                                           fileActivityBackgroundBubble_outgoing: NSColor(0xffffff),
-                                           fileActivityForegroundBubble_incoming: NSColor(0x1E2C3B),
-                                           fileActivityForegroundBubble_outgoing: NSColor(0x3B6BA5),
-                                           waveformBackground: NSColor(0xb1c3d5, 0.7),
-                                           waveformForeground: NSColor(0x2ea6ff, 0.8),
-                                           waveformBackgroundBubble_incoming: NSColor(0xb1c3d5),
-                                           waveformBackgroundBubble_outgoing: NSColor(0xb1c3d5),
-                                           waveformForegroundBubble_incoming: NSColor(0xffffff),
-                                           waveformForegroundBubble_outgoing: NSColor(0xffffff),
-                                           webPreviewActivity: NSColor(0x62bcf9),
-                                           webPreviewActivityBubble_incoming: NSColor(0xffffff),
-                                           webPreviewActivityBubble_outgoing: NSColor(0xffffff),
-                                           redBubble_incoming: NSColor(0xef5b5b),
-                                           redBubble_outgoing: NSColor(0xef5b5b),
-                                           greenBubble_incoming: NSColor(0x49ad51),
-                                           greenBubble_outgoing: NSColor(0x49ad51),
-                                           chatReplyTitle: NSColor(0x62bcf9),
-                                           chatReplyTextEnabled: NSColor(0xffffff),
-                                           chatReplyTextDisabled: NSColor(0xb1c3d5),
-                                           chatReplyTitleBubble_incoming: NSColor(0xffffff),
-                                           chatReplyTitleBubble_outgoing: NSColor(0xffffff),
-                                           chatReplyTextEnabledBubble_incoming: NSColor(0xffffff),
-                                           chatReplyTextEnabledBubble_outgoing: NSColor(0xffffff),
-                                           chatReplyTextDisabledBubble_incoming: NSColor(0xb1c3d5),
-                                           chatReplyTextDisabledBubble_outgoing: NSColor(0xb1c3d5),
-                                           groupPeerNameRed: NSColor(0xff8e86),
-                                           groupPeerNameOrange: NSColor(0xffa357),
-                                           groupPeerNameViolet: NSColor(0xbf9aff),
-                                           groupPeerNameGreen: NSColor(0x4dd6bf),
-                                           groupPeerNameCyan: NSColor(0x45e8d1),
-                                           groupPeerNameLightBlue: NSColor(0x7ac9ff),
-                                           groupPeerNameBlue: NSColor(0x7aa2ff),
-                                           peerAvatarRedTop: NSColor(0xffac8e),
-                                           peerAvatarRedBottom: NSColor(0xff8597),
-                                           peerAvatarOrangeTop: NSColor(0xffdc97),
-                                           peerAvatarOrangeBottom: NSColor(0xffc28d),
-                                           peerAvatarVioletTop: NSColor(0xa8c8ff),
-                                           peerAvatarVioletBottom: NSColor(0x948fff),
-                                           peerAvatarGreenTop: NSColor(0xcdffb2),
-                                           peerAvatarGreenBottom: NSColor(0x90f4a0),
-                                           peerAvatarCyanTop: NSColor(0x8bffee),
-                                           peerAvatarCyanBottom: NSColor(0x6af1e2),
-                                           peerAvatarBlueTop: NSColor(0x9de3ff),
-                                           peerAvatarBlueBottom: NSColor(0x6cc2ff),
-                                           peerAvatarPinkTop: NSColor(0xf1c4ff),
-                                           peerAvatarPinkBottom: NSColor(0xee9cff),
-                                           bubbleBackgroundHighlight_incoming: NSColor(0x283848),
-                                           bubbleBackgroundHighlight_outgoing: NSColor(0x5280AA),
-                                           chatDateActive: NSColor(0x18222d),
-                                           chatDateText: NSColor(0xb1c3d5),
-                                           revealAction_neutral1_background: NSColor(0x007cd6),
-                                           revealAction_neutral1_foreground: NSColor(0xffffff),
-                                           revealAction_neutral2_background: NSColor(0xcd7800),
-                                           revealAction_neutral2_foreground: NSColor(0xffffff),
-                                           revealAction_destructive_background: NSColor(0xc70c0c),
-                                           revealAction_destructive_foreground: NSColor(0xffffff),
-                                           revealAction_constructive_background: NSColor(0x08a723),
-                                           revealAction_constructive_foreground: NSColor(0xffffff),
-                                           revealAction_accent_background: NSColor(0x007cd6),
-                                           revealAction_accent_foreground: NSColor(0xffffff),
-                                           revealAction_warning_background: NSColor(0xcd7800),
-                                           revealAction_warning_foreground: NSColor(0xffffff),
-                                           revealAction_inactive_background: NSColor(0x26384c),
-                                           revealAction_inactive_foreground: NSColor(0xffffff),
-                                           chatBackground: NSColor(0x18222d),
-                                           listBackground: NSColor(0x101820),
-                                           listGrayText: NSColor(0xb1c3d5),
-                                           grayHighlight: NSColor(0x18222d).darker(amount: 0.08),
-                                           focusAnimationColor: NSColor(0x68A8E2),
-                                           premium: NSColor(0x6B93FF),
-                                           vibrant: NSColor(0x808080, 0.1)
-)
-public let dayClassicPalette = ColorPalette(isNative: true,
-                                            isDark: false,
-                                            tinted: false,
-                                            name:"dayClassic",
-                                            parent: .dayClassic,
-                                            wallpaper: .builtin,
-                                            copyright: "Telegram",
-                                            accentList: [PaletteAccentColor(NSColor(0x2481cc), [NSColor(0xdcf8c6), NSColor(0xdcf8c6)]),
-                                                         PaletteAccentColor(NSColor(0x5a9e29), [NSColor(0xdcf8c6), NSColor(0xdcf8c6)]),
-                                                         PaletteAccentColor(NSColor(0xf55783), [NSColor(0xd6f5ff), NSColor(0xd6f5ff)]),
-                                                         PaletteAccentColor(NSColor(0x7e5fe5), [NSColor(0xf5e2ff), NSColor(0xf5e2ff)]),
-                                                         PaletteAccentColor(NSColor(0xff5fa9), [NSColor(0xfff4d7), NSColor(0xfff4d7)]),
-                                                         PaletteAccentColor(NSColor(0x199972), [NSColor(0xfffec7), NSColor(0xfffec7)]),
-                                                         PaletteAccentColor(NSColor(0x009eee), [NSColor(0x94fff9), NSColor(0x94fff9)])],
-                                            basicAccent: NSColor(0x2481cc),
-                                            background: NSColor(0xffffff),
-                                            text: NSColor(0x000000),
-                                            grayText: NSColor(0x999999),
-                                            link: NSColor(0x2481cc),
-                                            accent: NSColor(0x2481cc),
-                                            redUI: NSColor(0xff3b30),
-                                            greenUI: NSColor(0x63DA6E),
-                                            blackTransparent: NSColor(0x000000,0.6),
-                                            grayTransparent: NSColor(0xf4f4f4,0.4),
-                                            grayUI: NSColor(0xFaFaFa),
-                                            darkGrayText: NSColor(0x333333),
-                                            accentSelect: NSColor(0x4c91c7),
-                                            selectText: NSColor(0xeaeaea),
-                                            border: NSColor(0xeaeaea),
-                                            grayBackground: NSColor(0xf4f4f4),
-                                            grayForeground: NSColor(0xe4e4e4),
-                                            grayIcon: NSColor(0x9e9e9e),
-                                            accentIcon: NSColor(0x2481cc),
-                                            badgeMuted: NSColor(0xB7B6BD),
-                                            badge: NSColor(0x4ba3e2),
-                                            indicatorColor: NSColor(0x464a57),
-                                            selectMessage: NSColor(0xeaeaea),
-                                            monospacedPre: NSColor(0x000000),
-                                            monospacedCode: NSColor(0xff3b30),
-                                            monospacedPreBubble_incoming: NSColor(0xff3b30),
-                                            monospacedPreBubble_outgoing: NSColor(0x000000),
-                                            monospacedCodeBubble_incoming: NSColor(0xff3b30),
-                                            monospacedCodeBubble_outgoing: NSColor(0x000000),
-                                            selectTextBubble_incoming: NSColor(0xCCDDEA),
-                                            selectTextBubble_outgoing: NSColor(0xCCDDEA),
-                                            bubbleBackground_incoming: NSColor(0xffffff),
-                                            bubbleBackground_outgoing: [NSColor(0xEEFFDE)],
-                                            bubbleBorder_incoming: NSColor(0x86A9C9,0.5),
-                                            bubbleBorder_outgoing: NSColor(0x86A9C9,0.5),
-                                            grayTextBubble_incoming: NSColor(0x999999),
-                                            grayTextBubble_outgoing: NSColor(0x008c09,0.8),
-                                            grayIconBubble_incoming: NSColor(0x999999),
-                                            grayIconBubble_outgoing: NSColor(0x008c09,0.8),
-                                            accentIconBubble_incoming: NSColor(0x999999),
-                                            accentIconBubble_outgoing: NSColor(0x008c09,0.8),
-                                            linkBubble_incoming: NSColor(0x2481cc),
-                                            linkBubble_outgoing: NSColor(0x004bad),
-                                            textBubble_incoming: NSColor(0x000000),
-                                            textBubble_outgoing: NSColor(0x000000),
-                                            selectMessageBubble: NSColor(0xEDF4F9),
-                                            fileActivityBackground: NSColor(0x4ba3e2),
-                                            fileActivityForeground: NSColor(0xffffff),
-                                            fileActivityBackgroundBubble_incoming: NSColor(0x3ca7fe),
-                                            fileActivityBackgroundBubble_outgoing: NSColor(0x00a700),
-                                            fileActivityForegroundBubble_incoming: NSColor(0xffffff),
-                                            fileActivityForegroundBubble_outgoing: NSColor(0xffffff),
-                                            waveformBackground: NSColor(0x9e9e9e,0.7),
-                                            waveformForeground: NSColor(0x4ba3e2),
-                                            waveformBackgroundBubble_incoming: NSColor(0x3ca7fe,0.6),
-                                            waveformBackgroundBubble_outgoing: NSColor(0x00a700,0.6),
-                                            waveformForegroundBubble_incoming: NSColor(0x3ca7fe),
-                                            waveformForegroundBubble_outgoing: NSColor(0x00a700),
-                                            webPreviewActivity: NSColor(0x2481cc),
-                                            webPreviewActivityBubble_incoming: NSColor(0x2481cc),
-                                            webPreviewActivityBubble_outgoing: NSColor(0x00a700),
-                                            redBubble_incoming: NSColor(0xff3b30),
-                                            redBubble_outgoing: NSColor(0xff3b30),
-                                            greenBubble_incoming: NSColor(0x63DA6E),
-                                            greenBubble_outgoing: NSColor(0x63DA6E),
-                                            chatReplyTitle: NSColor(0x2481cc),
-                                            chatReplyTextEnabled: NSColor(0x000000),
-                                            chatReplyTextDisabled: NSColor(0x999999),
-                                            chatReplyTitleBubble_incoming: NSColor(0x2481cc),
-                                            chatReplyTitleBubble_outgoing: NSColor(0x00a700),
-                                            chatReplyTextEnabledBubble_incoming: NSColor(0x000000),
-                                            chatReplyTextEnabledBubble_outgoing: NSColor(0x000000),
-                                            chatReplyTextDisabledBubble_incoming: NSColor(0x999999),
-                                            chatReplyTextDisabledBubble_outgoing: NSColor(0x008c09,0.8),
-                                            groupPeerNameRed: NSColor(0xfc5c51),
-                                            groupPeerNameOrange: NSColor(0xfa790f),
-                                            groupPeerNameViolet: NSColor(0x895dd5),
-                                            groupPeerNameGreen: NSColor(0x0fb297),
-                                            groupPeerNameCyan: NSColor(0x00c1a6),
-                                            groupPeerNameLightBlue: NSColor(0x3ca5ec),
-                                            groupPeerNameBlue: NSColor(0x3d72ed),
-                                            peerAvatarRedTop: NSColor(0xff885e),
-                                            peerAvatarRedBottom: NSColor(0xff516a),
-                                            peerAvatarOrangeTop: NSColor(0xffcd6a),
-                                            peerAvatarOrangeBottom: NSColor(0xffa85c),
-                                            peerAvatarVioletTop: NSColor(0x82b1ff),
-                                            peerAvatarVioletBottom: NSColor(0x665fff),
-                                            peerAvatarGreenTop: NSColor(0xa0de7e),
-                                            peerAvatarGreenBottom: NSColor(0x54cb68),
-                                            peerAvatarCyanTop: NSColor(0x53edd6),
-                                            peerAvatarCyanBottom: NSColor(0x28c9b7),
-                                            peerAvatarBlueTop: NSColor(0x72d5fd),
-                                            peerAvatarBlueBottom: NSColor(0x2a9ef1),
-                                            peerAvatarPinkTop: NSColor(0xe0a2f3),
-                                            peerAvatarPinkBottom: NSColor(0xd669ed),
-                                            bubbleBackgroundHighlight_incoming: NSColor(0xd9f4ff),
-                                            bubbleBackgroundHighlight_outgoing: NSColor(0xc8ffa6),
-                                            chatDateActive: NSColor(0xffffff, 1.0),
-                                            chatDateText: NSColor(0x999999),
-                                            revealAction_neutral1_background: NSColor(0x4892f2),
-                                            revealAction_neutral1_foreground: NSColor(0xffffff),
-                                            revealAction_neutral2_background: NSColor(0xf09a37),
-                                            revealAction_neutral2_foreground: NSColor(0xffffff),
-                                            revealAction_destructive_background: NSColor(0xff3824),
-                                            revealAction_destructive_foreground: NSColor(0xffffff),
-                                            revealAction_constructive_background: NSColor(0x00c900),
-                                            revealAction_constructive_foreground: NSColor(0xffffff),
-                                            revealAction_accent_background: NSColor(0x2481cc),
-                                            revealAction_accent_foreground: NSColor(0xffffff),
-                                            revealAction_warning_background: NSColor(0xff9500),
-                                            revealAction_warning_foreground: NSColor(0xffffff),
-                                            revealAction_inactive_background: NSColor(0xbcbcc3),
-                                            revealAction_inactive_foreground: NSColor(0xffffff),
-                                            chatBackground: NSColor(0xffffff),
-                                            listBackground: NSColor(0xefeff3),
-                                            listGrayText: NSColor(0x6D6D71),
-                                            grayHighlight: NSColor(0xF8F8F8),
-                                            focusAnimationColor: NSColor(0x68A8E2),
-                                            premium: NSColor(0x6B93FF),
-                                            vibrant: NSColor(0x808080, 0.1)
-)
-
-public let darkPalette = ColorPalette(isNative: true, isDark:true,
-                                      tinted: false,
-                                      name:"Dark",
-                                      parent: .dark,
-                                      wallpaper: .none,
-                                      copyright: "Telegram",
-                                      accentList: [PaletteAccentColor(NSColor(0x0088FF)),
-                                                   PaletteAccentColor(NSColor(0xf83b4c)),
-                                                   PaletteAccentColor(NSColor(0xff7519)),
-                                                   PaletteAccentColor(NSColor(0xeba239)),
-                                                   PaletteAccentColor(NSColor(0x29b327)),
-                                                   PaletteAccentColor(NSColor(0x00c2ed)),
-                                                   PaletteAccentColor(NSColor(0x7748ff)),
-                                                   PaletteAccentColor(NSColor(0xff5da2))],
-                                      basicAccent: NSColor(0x0088FF),
-                                      background: NSColor(0x292b36),
-                                      text: NSColor(0xe9e9e9),
-                                      grayText: NSColor(0x8699a3),
-                                      link: NSColor(0x0088FF),
-                                      accent: NSColor(0x0088FF),
-                                      redUI: NSColor(0xec6657),
-                                      greenUI : NSColor(0x49ad51),
-                                      blackTransparent: NSColor(0x000000, 0.6),
-                                      grayTransparent: NSColor(0x2f313d, 0.5),
-                                      grayUI: NSColor(0x292b36),
-                                      darkGrayText : NSColor(0x8699a3),
-                                      accentSelect: NSColor(0x1A6CC0),
-                                      selectText: NSColor(0x8699a3),
-                                      border: NSColor(0x464a57),
-                                      grayBackground : NSColor(0x464a57),
-                                      grayForeground : NSColor(0x3d414d),
-                                      grayIcon: NSColor(0x8699a3),
-                                      accentIcon: NSColor(0x0088FF),
-                                      badgeMuted: NSColor(0x8699a3),
-                                      badge: NSColor(0x0088FF),
-                                      indicatorColor: NSColor(0xffffff),
-                                      selectMessage: NSColor(0x3d414d),
-                                      monospacedPre: NSColor(0xffffff),
-                                      monospacedCode: NSColor(0xff3b30),
-                                      monospacedPreBubble_incoming: NSColor(0xffffff),
-                                      monospacedPreBubble_outgoing: NSColor(0xffffff),
-                                      monospacedCodeBubble_incoming: NSColor(0xec6657),
-                                      monospacedCodeBubble_outgoing: NSColor(0xffffff),
-                                      selectTextBubble_incoming: NSColor(0x8699a3),
-                                      selectTextBubble_outgoing: NSColor(0x8699a3),
-                                      bubbleBackground_incoming: NSColor(0x3d414d),
-                                      bubbleBackground_outgoing: [NSColor(0x1A6EC2), NSColor(0x155DB0)],
-                                      bubbleBorder_incoming: NSColor(0x464a57),
-                                      bubbleBorder_outgoing: NSColor(0x1A6CC0),
-                                      grayTextBubble_incoming: NSColor(0x8699a3),
-                                      grayTextBubble_outgoing: NSColor(0x9BBDD8),
-                                      grayIconBubble_incoming: NSColor(0x8699a3),
-                                      grayIconBubble_outgoing: NSColor(0x9BBDD8),
-                                      accentIconBubble_incoming: NSColor(0x8699a3),
-                                      accentIconBubble_outgoing: NSColor(0x9BBDD8),
-                                      linkBubble_incoming: NSColor(0x4DA6FF),
-                                      linkBubble_outgoing: NSColor(0xffffff),
-                                      textBubble_incoming: NSColor(0xe9e9e9),
-                                      textBubble_outgoing: NSColor(0xffffff),
-                                      selectMessageBubble: NSColor(0x3d414d),
-                                      fileActivityBackground: NSColor(0x0088FF),
-                                      fileActivityForeground: NSColor(0xffffff),
-                                      fileActivityBackgroundBubble_incoming: NSColor(0x0088FF),
-                                      fileActivityBackgroundBubble_outgoing: NSColor(0xffffff),
-                                      fileActivityForegroundBubble_incoming: NSColor(0xffffff),
-                                      fileActivityForegroundBubble_outgoing: NSColor(0x1A6CC0),
-                                      waveformBackground: NSColor(0x8699a3, 0.7),
-                                      waveformForeground: NSColor(0x0088FF),
-                                      waveformBackgroundBubble_incoming: NSColor(0x8699a3),
-                                      waveformBackgroundBubble_outgoing: NSColor(0x9BBDD8),
-                                      waveformForegroundBubble_incoming: NSColor(0x0088FF),
-                                      waveformForegroundBubble_outgoing: NSColor(0xffffff),
-                                      webPreviewActivity : NSColor(0x0088FF),
-                                      webPreviewActivityBubble_incoming : NSColor(0x0088FF),
-                                      webPreviewActivityBubble_outgoing : NSColor(0xffffff),
-                                      redBubble_incoming : NSColor(0xec6657),
-                                      redBubble_outgoing : NSColor(0xec6657),
-                                      greenBubble_incoming : NSColor(0x49ad51),
-                                      greenBubble_outgoing : NSColor(0x49ad51),
-                                      chatReplyTitle: NSColor(0x0088FF),
-                                      chatReplyTextEnabled: NSColor(0xe9e9e9),
-                                      chatReplyTextDisabled: NSColor(0x8699a3),
-                                      chatReplyTitleBubble_incoming: NSColor(0xffffff),
-                                      chatReplyTitleBubble_outgoing: NSColor(0xffffff),
-                                      chatReplyTextEnabledBubble_incoming: NSColor(0xffffff),
-                                      chatReplyTextEnabledBubble_outgoing: NSColor(0xffffff),
-                                      chatReplyTextDisabledBubble_incoming: NSColor(0x8699a3),
-                                      chatReplyTextDisabledBubble_outgoing: NSColor(0x9BBDD8),
-                                      groupPeerNameRed : NSColor(0xff8e86),
-                                      groupPeerNameOrange : NSColor(0xffa357),
-                                      groupPeerNameViolet : NSColor(0xbf9aff),
-                                      groupPeerNameGreen : NSColor(0x4dd6bf),
-                                      groupPeerNameCyan : NSColor(0x45e8d1),
-                                      groupPeerNameLightBlue : NSColor(0x7ac9ff),
-                                      groupPeerNameBlue : NSColor(0x7aa2ff),
-                                      peerAvatarRedTop: NSColor(0xff885e),
-                                      peerAvatarRedBottom: NSColor(0xff516a),
-                                      peerAvatarOrangeTop : NSColor(0xffcd6a),
-                                      peerAvatarOrangeBottom : NSColor(0xffa85c),
-                                      peerAvatarVioletTop : NSColor(0x82b1ff),
-                                      peerAvatarVioletBottom : NSColor(0x665fff),
-                                      peerAvatarGreenTop : NSColor(0xa0de7e),
-                                      peerAvatarGreenBottom : NSColor(0x54cb68),
-                                      peerAvatarCyanTop : NSColor(0x53edd6),
-                                      peerAvatarCyanBottom : NSColor(0x28c9b7),
-                                      peerAvatarBlueTop : NSColor(0x72d5fd),
-                                      peerAvatarBlueBottom : NSColor(0x2a9ef1),
-                                      peerAvatarPinkTop : NSColor(0xe0a2f3),
-                                      peerAvatarPinkBottom : NSColor(0xd669ed),
-                                      bubbleBackgroundHighlight_incoming : NSColor(0x525768),
-                                      bubbleBackgroundHighlight_outgoing : NSColor(0x2A5A90),
-                                      chatDateActive : NSColor(0x292b36),
-                                      chatDateText : NSColor(0x8699a3),
-                                      revealAction_neutral1_background: NSColor(0x555869),
-                                      revealAction_neutral1_foreground: NSColor(0xffffff),
-                                      revealAction_neutral2_background: NSColor(0xcd7800),
-                                      revealAction_neutral2_foreground: NSColor(0xffffff),
-                                      revealAction_destructive_background: NSColor(0xc70c0c),
-                                      revealAction_destructive_foreground: NSColor(0xffffff),
-                                      revealAction_constructive_background: NSColor(0x08a723),
-                                      revealAction_constructive_foreground: NSColor(0xffffff),
-                                      revealAction_accent_background: NSColor(0x1A5CA0),
-                                      revealAction_accent_foreground: NSColor(0xffffff),
-                                      revealAction_warning_background: NSColor(0xcd7800),
-                                      revealAction_warning_foreground: NSColor(0xffffff),
-                                      revealAction_inactive_background: NSColor(0x464A57),
-                                      revealAction_inactive_foreground: NSColor(0xffffff),
-                                      chatBackground: NSColor(0x292b36),
-                                      listBackground: NSColor(0x1E1F26),
-                                      listGrayText: NSColor(0x8699a3),
-                                      grayHighlight: NSColor(0x292b36).darker(amount: 0.08),
-                                      focusAnimationColor: NSColor(0x68A8E2),
-                                      premium: NSColor(0x6B93FF),
-                                      vibrant: NSColor(0x808080, 0.1)
-)
-
-public enum MonochromeThemeIntro {
-    public static func isPending(tried: Bool, currentIsMonochrome: Bool) -> Bool {
-        return !tried && !currentIsMonochrome
+public let whitePalette = PaletteFile.builtin("day")
+public let nightAccentPalette = PaletteFile.builtin("nightAccent")
+public let dayClassicPalette = PaletteFile.builtin("dayClassic")
+public let darkPalette = PaletteFile.builtin("dark")
+public let monochromePalette = PaletteFile.builtin("monochrome")
+public let monochromeDarkPalette = PaletteFile.builtin("monochromeDark")
+public let systemPalette: ColorPalette = {
+    let palette = PaletteFile.builtin("system")
+    if #available(macOS 10.14, *) {
+        return LiveSystemPalette(palette)
     }
-
-    public static func ordered<T>(_ items: [T], pending: Bool, isMonochrome: (T) -> Bool) -> [T] {
-        guard pending, let index = items.firstIndex(where: isMonochrome), index > 0 else {
-            return items
-        }
-        var result = items
-        let item = result.remove(at: index)
-        result.insert(item, at: 0)
-        return result
-    }
-}
+    return palette
+}()
 
 private func monochromeGray(_ lightness: CGFloat) -> NSColor {
     let linear = lightness * lightness * lightness
@@ -2580,606 +907,14 @@ private func monochromeGray(_ lightness: CGFloat) -> NSColor {
     return NSColor(value << 16 | value << 8 | value)
 }
 
-public let monochromePalette = ColorPalette(isNative: true, isDark: false,
-                                            tinted: false,
-                                            name: "monochrome",
-                                            parent: .monochrome,
-                                            wallpaper: .none,
-                                            copyright: "Telegram",
-                                            accentList: [],
-                                            basicAccent: NSColor(0x424242),
-                                            background: NSColor(0xfdfdfd),
-                                            text: NSColor(0x424242),
-                                            grayText: NSColor(0x747474),
-                                            link: NSColor(0x424242),
-                                            accent: NSColor(0x424242),
-                                            redUI: NSColor(0xe2352e),
-                                            greenUI: NSColor(0x34c759),
-                                            blackTransparent: NSColor(0x000000, 0.6),
-                                            grayTransparent: NSColor(0xf2f2f2, 0.4),
-                                            grayUI: NSColor(0xf8f8f8),
-                                            darkGrayText: NSColor(0x585858),
-                                            accentSelect: NSColor(0x4d4d4d),
-                                            selectText: NSColor(0xd1d1d1),
-                                            border: NSColor(0xe3e3e3),
-                                            grayBackground: NSColor(0xeeeeee),
-                                            grayForeground: NSColor(0xd9d9d9),
-                                            grayIcon: NSColor(0x7a7a7a),
-                                            accentIcon: NSColor(0x424242),
-                                            badgeMuted: NSColor(0xcecece),
-                                            badge: NSColor(0x424242),
-                                            indicatorColor: NSColor(0x585858),
-                                            selectMessage: NSColor(0xebebeb),
-                                            monospacedPre: NSColor(0x424242),
-                                            monospacedCode: NSColor(0x424242),
-                                            monospacedPreBubble_incoming: NSColor(0x424242),
-                                            monospacedPreBubble_outgoing: NSColor(0x2e2e2e),
-                                            monospacedCodeBubble_incoming: NSColor(0x424242),
-                                            monospacedCodeBubble_outgoing: NSColor(0x2e2e2e),
-                                            selectTextBubble_incoming: NSColor(0xd1d1d1),
-                                            selectTextBubble_outgoing: NSColor(0xbebebe),
-                                            bubbleBackground_incoming: NSColor(0xfdfdfd),
-                                            bubbleBackground_outgoing: [NSColor(0xdfdfdf)],
-                                            bubbleBorder_incoming: NSColor(0xdedede),
-                                            bubbleBorder_outgoing: NSColor(0xdfdfdf),
-                                            grayTextBubble_incoming: NSColor(0x6f6f6f),
-                                            grayTextBubble_outgoing: NSColor(0x5d5d5d),
-                                            grayIconBubble_incoming: NSColor(0x747474),
-                                            grayIconBubble_outgoing: NSColor(0x5d5d5d),
-                                            accentIconBubble_incoming: NSColor(0x747474),
-                                            accentIconBubble_outgoing: NSColor(0x4d4d4d),
-                                            linkBubble_incoming: NSColor(0x424242),
-                                            linkBubble_outgoing: NSColor(0x2e2e2e),
-                                            textBubble_incoming: NSColor(0x424242),
-                                            textBubble_outgoing: NSColor(0x2e2e2e),
-                                            selectMessageBubble: NSColor(0xebebeb),
-                                            fileActivityBackground: NSColor(0x424242),
-                                            fileActivityForeground: NSColor(0xfdfdfd),
-                                            fileActivityBackgroundBubble_incoming: NSColor(0x424242),
-                                            fileActivityBackgroundBubble_outgoing: NSColor(0x2e2e2e),
-                                            fileActivityForegroundBubble_incoming: NSColor(0xfdfdfd),
-                                            fileActivityForegroundBubble_outgoing: NSColor(0xdfdfdf),
-                                            waveformBackground: NSColor(0x747474, 0.7),
-                                            waveformForeground: NSColor(0x424242),
-                                            waveformBackgroundBubble_incoming: NSColor(0xb7b7b7),
-                                            waveformBackgroundBubble_outgoing: NSColor(0x9e9e9e),
-                                            waveformForegroundBubble_incoming: NSColor(0x424242),
-                                            waveformForegroundBubble_outgoing: NSColor(0x2e2e2e),
-                                            webPreviewActivity: NSColor(0x424242),
-                                            webPreviewActivityBubble_incoming: NSColor(0x424242),
-                                            webPreviewActivityBubble_outgoing: NSColor(0x2e2e2e),
-                                            redBubble_incoming: NSColor(0xff3b30),
-                                            redBubble_outgoing: NSColor(0xff3b30),
-                                            greenBubble_incoming: NSColor(0x34c759),
-                                            greenBubble_outgoing: NSColor(0x34c759),
-                                            chatReplyTitle: NSColor(0x424242),
-                                            chatReplyTextEnabled: NSColor(0x424242),
-                                            chatReplyTextDisabled: NSColor(0x747474),
-                                            chatReplyTitleBubble_incoming: NSColor(0x424242),
-                                            chatReplyTitleBubble_outgoing: NSColor(0x2e2e2e),
-                                            chatReplyTextEnabledBubble_incoming: NSColor(0x424242),
-                                            chatReplyTextEnabledBubble_outgoing: NSColor(0x2e2e2e),
-                                            chatReplyTextDisabledBubble_incoming: NSColor(0x6f6f6f),
-                                            chatReplyTextDisabledBubble_outgoing: NSColor(0x5d5d5d),
-                                            groupPeerNameRed: NSColor(0x424242),
-                                            groupPeerNameOrange: NSColor(0x424242),
-                                            groupPeerNameViolet: NSColor(0x424242),
-                                            groupPeerNameGreen: NSColor(0x424242),
-                                            groupPeerNameCyan: NSColor(0x424242),
-                                            groupPeerNameLightBlue: NSColor(0x424242),
-                                            groupPeerNameBlue: NSColor(0x424242),
-                                            peerAvatarRedTop: NSColor(0x626262),
-                                            peerAvatarRedBottom: NSColor(0x4a4a4a),
-                                            peerAvatarOrangeTop: NSColor(0x6c6c6c),
-                                            peerAvatarOrangeBottom: NSColor(0x545454),
-                                            peerAvatarVioletTop: NSColor(0x767676),
-                                            peerAvatarVioletBottom: NSColor(0x5e5e5e),
-                                            peerAvatarGreenTop: NSColor(0x808080),
-                                            peerAvatarGreenBottom: NSColor(0x686868),
-                                            peerAvatarCyanTop: NSColor(0x8a8a8a),
-                                            peerAvatarCyanBottom: NSColor(0x727272),
-                                            peerAvatarBlueTop: NSColor(0x949494),
-                                            peerAvatarBlueBottom: NSColor(0x7c7c7c),
-                                            peerAvatarPinkTop: NSColor(0x9e9e9e),
-                                            peerAvatarPinkBottom: NSColor(0x868686),
-                                            bubbleBackgroundHighlight_incoming: NSColor(0xededed),
-                                            bubbleBackgroundHighlight_outgoing: NSColor(0xd1d1d1),
-                                            chatDateActive: NSColor(0xfdfdfd),
-                                            chatDateText: NSColor(0x6f6f6f),
-                                            revealAction_neutral1_background: NSColor(0x525252),
-                                            revealAction_neutral1_foreground: NSColor(0xfdfdfd),
-                                            revealAction_neutral2_background: NSColor(0x6f6f6f),
-                                            revealAction_neutral2_foreground: NSColor(0xfdfdfd),
-                                            revealAction_destructive_background: NSColor(0xff3824),
-                                            revealAction_destructive_foreground: NSColor(0xfdfdfd),
-                                            revealAction_constructive_background: NSColor(0x00c900),
-                                            revealAction_constructive_foreground: NSColor(0xfdfdfd),
-                                            revealAction_accent_background: NSColor(0x424242),
-                                            revealAction_accent_foreground: NSColor(0xfdfdfd),
-                                            revealAction_warning_background: NSColor(0x6f6f6f),
-                                            revealAction_warning_foreground: NSColor(0xfdfdfd),
-                                            revealAction_inactive_background: NSColor(0x808080),
-                                            revealAction_inactive_foreground: NSColor(0xfdfdfd),
-                                            chatBackground: NSColor(0xf5f5f5),
-                                            listBackground: NSColor(0xf0f0f0),
-                                            listGrayText: NSColor(0x676767),
-                                            grayHighlight: NSColor(0xf4f4f4),
-                                            focusAnimationColor: NSColor(0x808080),
-                                            premium: NSColor(0x747474),
-                                            vibrant: NSColor(0x808080, 0.1)
-)
-
-public let monochromeDarkPalette = ColorPalette(isNative: true, isDark: true,
-                                                tinted: false,
-                                                name: "monochromeDark",
-                                                parent: .monochromeDark,
-                                                wallpaper: .none,
-                                                copyright: "Telegram",
-                                                accentList: [],
-                                                basicAccent: NSColor(0xe6e6e6),
-                                                background: NSColor(0x1c1c1c),
-                                                text: NSColor(0xe6e6e6),
-                                                grayText: NSColor(0xb6b6b6),
-                                                link: NSColor(0xe6e6e6),
-                                                accent: NSColor(0xe6e6e6),
-                                                redUI: NSColor(0xea6a66),
-                                                greenUI: NSColor(0x49ad51),
-                                                blackTransparent: NSColor(0x000000, 0.6),
-                                                grayTransparent: NSColor(0x2e2e2e, 0.5),
-                                                grayUI: NSColor(0x161616),
-                                                darkGrayText: NSColor(0xcecece),
-                                                accentSelect: NSColor(0xd1d1d1),
-                                                selectText: NSColor(0x4d4d4d),
-                                                border: NSColor(0x313131),
-                                                grayBackground: NSColor(0x272727),
-                                                grayForeground: NSColor(0x383838),
-                                                grayIcon: NSColor(0xb6b6b6),
-                                                accentIcon: NSColor(0xe6e6e6),
-                                                badgeMuted: NSColor(0x525252),
-                                                badge: NSColor(0xe6e6e6),
-                                                indicatorColor: NSColor(0xe6e6e6),
-                                                selectMessage: NSColor(0x242424),
-                                                monospacedPre: NSColor(0xe6e6e6),
-                                                monospacedCode: NSColor(0xe6e6e6),
-                                                monospacedPreBubble_incoming: NSColor(0xe6e6e6),
-                                                monospacedPreBubble_outgoing: NSColor(0xf0f0f0),
-                                                monospacedCodeBubble_incoming: NSColor(0xe6e6e6),
-                                                monospacedCodeBubble_outgoing: NSColor(0xf0f0f0),
-                                                selectTextBubble_incoming: NSColor(0x525252),
-                                                selectTextBubble_outgoing: NSColor(0x747474),
-                                                bubbleBackground_incoming: NSColor(0x272727),
-                                                bubbleBackground_outgoing: [NSColor(0x494949)],
-                                                bubbleBorder_incoming: NSColor(0x333333),
-                                                bubbleBorder_outgoing: NSColor(0x494949),
-                                                grayTextBubble_incoming: NSColor(0xb7b7b7),
-                                                grayTextBubble_outgoing: NSColor(0xd1d1d1),
-                                                grayIconBubble_incoming: NSColor(0xb7b7b7),
-                                                grayIconBubble_outgoing: NSColor(0xd1d1d1),
-                                                accentIconBubble_incoming: NSColor(0xb7b7b7),
-                                                accentIconBubble_outgoing: NSColor(0xd7d7d7),
-                                                linkBubble_incoming: NSColor(0xe6e6e6),
-                                                linkBubble_outgoing: NSColor(0xf0f0f0),
-                                                textBubble_incoming: NSColor(0xe6e6e6),
-                                                textBubble_outgoing: NSColor(0xf0f0f0),
-                                                selectMessageBubble: NSColor(0x242424),
-                                                fileActivityBackground: NSColor(0xe6e6e6),
-                                                fileActivityForeground: NSColor(0x1c1c1c),
-                                                fileActivityBackgroundBubble_incoming: NSColor(0xe6e6e6),
-                                                fileActivityBackgroundBubble_outgoing: NSColor(0xf0f0f0),
-                                                fileActivityForegroundBubble_incoming: NSColor(0x272727),
-                                                fileActivityForegroundBubble_outgoing: NSColor(0x494949),
-                                                waveformBackground: NSColor(0xb6b6b6, 0.7),
-                                                waveformForeground: NSColor(0xe6e6e6),
-                                                waveformBackgroundBubble_incoming: NSColor(0x5d5d5d),
-                                                waveformBackgroundBubble_outgoing: NSColor(0x808080),
-                                                waveformForegroundBubble_incoming: NSColor(0xe6e6e6),
-                                                waveformForegroundBubble_outgoing: NSColor(0xf0f0f0),
-                                                webPreviewActivity: NSColor(0xe6e6e6),
-                                                webPreviewActivityBubble_incoming: NSColor(0xe6e6e6),
-                                                webPreviewActivityBubble_outgoing: NSColor(0xf0f0f0),
-                                                redBubble_incoming: NSColor(0xef5b5b),
-                                                redBubble_outgoing: NSColor(0xef5b5b),
-                                                greenBubble_incoming: NSColor(0x49ad51),
-                                                greenBubble_outgoing: NSColor(0x49ad51),
-                                                chatReplyTitle: NSColor(0xe6e6e6),
-                                                chatReplyTextEnabled: NSColor(0xe6e6e6),
-                                                chatReplyTextDisabled: NSColor(0xb6b6b6),
-                                                chatReplyTitleBubble_incoming: NSColor(0xe6e6e6),
-                                                chatReplyTitleBubble_outgoing: NSColor(0xf0f0f0),
-                                                chatReplyTextEnabledBubble_incoming: NSColor(0xe6e6e6),
-                                                chatReplyTextEnabledBubble_outgoing: NSColor(0xf0f0f0),
-                                                chatReplyTextDisabledBubble_incoming: NSColor(0xbebebe),
-                                                chatReplyTextDisabledBubble_outgoing: NSColor(0xd1d1d1),
-                                                groupPeerNameRed: NSColor(0xe6e6e6),
-                                                groupPeerNameOrange: NSColor(0xe6e6e6),
-                                                groupPeerNameViolet: NSColor(0xe6e6e6),
-                                                groupPeerNameGreen: NSColor(0xe6e6e6),
-                                                groupPeerNameCyan: NSColor(0xe6e6e6),
-                                                groupPeerNameLightBlue: NSColor(0xe6e6e6),
-                                                groupPeerNameBlue: NSColor(0xe6e6e6),
-                                                peerAvatarRedTop: NSColor(0x626262),
-                                                peerAvatarRedBottom: NSColor(0x4a4a4a),
-                                                peerAvatarOrangeTop: NSColor(0x6c6c6c),
-                                                peerAvatarOrangeBottom: NSColor(0x545454),
-                                                peerAvatarVioletTop: NSColor(0x767676),
-                                                peerAvatarVioletBottom: NSColor(0x5e5e5e),
-                                                peerAvatarGreenTop: NSColor(0x808080),
-                                                peerAvatarGreenBottom: NSColor(0x686868),
-                                                peerAvatarCyanTop: NSColor(0x8a8a8a),
-                                                peerAvatarCyanBottom: NSColor(0x727272),
-                                                peerAvatarBlueTop: NSColor(0x949494),
-                                                peerAvatarBlueBottom: NSColor(0x7c7c7c),
-                                                peerAvatarPinkTop: NSColor(0x9e9e9e),
-                                                peerAvatarPinkBottom: NSColor(0x868686),
-                                                bubbleBackgroundHighlight_incoming: NSColor(0x333333),
-                                                bubbleBackgroundHighlight_outgoing: NSColor(0x575757),
-                                                chatDateActive: NSColor(0x232323),
-                                                chatDateText: NSColor(0xbebebe),
-                                                revealAction_neutral1_background: NSColor(0x4d4d4d),
-                                                revealAction_neutral1_foreground: NSColor(0xf0f0f0),
-                                                revealAction_neutral2_background: NSColor(0x636363),
-                                                revealAction_neutral2_foreground: NSColor(0xf0f0f0),
-                                                revealAction_destructive_background: NSColor(0xc70c0c),
-                                                revealAction_destructive_foreground: NSColor(0xf0f0f0),
-                                                revealAction_constructive_background: NSColor(0x08a723),
-                                                revealAction_constructive_foreground: NSColor(0xf0f0f0),
-                                                revealAction_accent_background: NSColor(0xe6e6e6),
-                                                revealAction_accent_foreground: NSColor(0x1c1c1c),
-                                                revealAction_warning_background: NSColor(0x636363),
-                                                revealAction_warning_foreground: NSColor(0xf0f0f0),
-                                                revealAction_inactive_background: NSColor(0x3d3d3d),
-                                                revealAction_inactive_foreground: NSColor(0xe6e6e6),
-                                                chatBackground: NSColor(0x161616),
-                                                listBackground: NSColor(0x121212),
-                                                listGrayText: NSColor(0xb6b6b6),
-                                                grayHighlight: NSColor(0x232323),
-                                                focusAnimationColor: NSColor(0x808080),
-                                                premium: NSColor(0xb6b6b6),
-                                                vibrant: NSColor(0x808080, 0.1)
-)
-
-@available(macOS 10.14, *)
-private final class MojavePalette : ColorPalette {
-    
-    private var underPageBackgroundColor: NSColor {
-        return NSColor(0x282828)
-    }
-    private var windowBackgroundColor: NSColor {
-        return NSColor(0x323232)
-    }
-    private var controlAccentColor: NSColor {
-        return NSColor.controlAccentColor.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-    }
-    private var selectedTextBackgroundColor: NSColor {
-        return controlAccentColor.darker()
-    }
-    private var secondaryLabelColor: NSColor {
-        return NSColor(0xffffff, 0.55)
-    }
-    private var systemRed: NSColor {
-        return NSColor(0xFF453A)
-    }
-    private var systemGreen: NSColor {
-        return NSColor(0x32D74B)
-    }
-    private var controlBackgroundColor: NSColor {
-        return NSColor(0x1E1E1E)
-    }
-    private var separatorColor: NSColor {
-        return NSColor(0x3d3d3d)
-    }
-    private var textColor: NSColor {
-        return NSColor(0xffffff, 0.85)
-    }
-    private var disabledControlTextColor: NSColor {
-        return NSColor(0xffffff, 0.25)
-    }
-    private var unemphasizedSelectedTextBackgroundColor: NSColor {
-        return NSColor(0x464646)
-    }
-    
-    override var background: NSColor {
-        return underPageBackgroundColor
-    }
-    override var grayBackground: NSColor {
-        return windowBackgroundColor
-    }
-    override var link: NSColor {
-        return controlAccentColor
-    }
-    override var selectText: NSColor {
-        return selectedTextBackgroundColor
-    }
-    override var accent: NSColor {
-        return controlAccentColor
-    }
-    private let underSelectedLock = NSLock()
-    private var underSelectedCache: (accent: NSColor, value: NSColor)?
-    override var underSelectedColor: NSColor {
-        let accent = self.accent
-        underSelectedLock.lock()
-        defer {
-            underSelectedLock.unlock()
-        }
-        if let cache = underSelectedCache, cache.accent.isEqual(accent) {
-            return cache.value
-        }
-        let value = computeUnderSelectedColor(accent: accent)
-        underSelectedCache = (accent, value)
-        return value
-    }
-    override var accentIcon: NSColor {
-        return controlAccentColor
-    }
-    override var grayIcon: NSColor {
-        return secondaryLabelColor
-    }
-    override var redUI: NSColor {
-        return systemRed
-    }
-    override var greenUI: NSColor {
-        return systemGreen
-    }
-    override var text: NSColor {
-        return textColor
-    }
-    override var grayText: NSColor {
-        return secondaryLabelColor
-    }
-    override var listGrayText: NSColor {
-        return secondaryLabelColor.darker(amount: 0.1)
-    }
-    override var listBackground: NSColor {
-        return controlBackgroundColor.darker(amount: 0.05)
-    }
-    override var chatBackground: NSColor {
-        return controlBackgroundColor
-    }
-    override var border: NSColor {
-       return separatorColor
-    }
-    override var accentSelect: NSColor {
-        return controlAccentColor.darker(amount: 0.2)
-    }
-    override var webPreviewActivity: NSColor {
-        return controlAccentColor
-    }
-    override var fileActivityBackground: NSColor {
-        return controlAccentColor
-    }
-    override var fileActivityForeground: NSColor {
-        return underSelectedColor
-    }
-    override var waveformForeground: NSColor {
-        return controlAccentColor
-    }
-    override var chatReplyTitle: NSColor {
-        return controlAccentColor
-    }
-    override var chatReplyTextEnabled: NSColor {
-        return textColor
-    }
-    override var chatReplyTextDisabled: NSColor {
-        return disabledControlTextColor
-    }
-    override var chatReplyTextDisabledBubble_outgoing: NSColor {
-        return NSColor.white.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-    }
-    override var groupPeerNameRed: NSColor {
-        return NSColor.systemRed.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-    }
-    override var groupPeerNameBlue: NSColor {
-        return NSColor.systemBlue.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-    }
-    override var groupPeerNameGreen: NSColor {
-        return NSColor.systemGreen.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-    }
-    override var groupPeerNameOrange: NSColor {
-        return NSColor.systemOrange.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-    }
-    override var bubbleBackground_outgoing: [NSColor] {
-        return [controlAccentColor.darker(amount: 0.2)]
-    }
-    override var bubbleBorder_outgoing: NSColor {
-        return controlAccentColor.darker(amount: 0.2)
-    }
-    override var bubbleBackground_incoming: NSColor {
-        return windowBackgroundColor
-    }
-    override var bubbleBackgroundHighlight_incoming: NSColor {
-        return windowBackgroundColor.lighter(amount: 0.2)
-    }
-    override var bubbleBackgroundHighlight_outgoing: NSColor {
-        return controlAccentColor
-    }
-    override var linkBubble_outgoing: NSColor {
-        return NSColor.white.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
-    }
-    override var selectTextBubble_incoming: NSColor {
-        return selectedTextBackgroundColor
-    }
-    override var selectTextBubble_outgoing: NSColor {
-        return unemphasizedSelectedTextBackgroundColor
-    }
-    override var linkBubble_incoming: NSColor {
-        return controlAccentColor
-    }
-    override var waveformForegroundBubble_outgoing: NSColor {
-        return grayIconBubble_outgoing
-    }
-    override var fileActivityForegroundBubble_incoming: NSColor {
-        return windowBackgroundColor
-    }
-    override var fileActivityForegroundBubble_outgoing: NSColor {
-        return controlAccentColor
-    }
-}
-
-public let systemPalette: ColorPalette = {
-    
-    let initializer: ColorPalette.Type
-    if #available(macOS 10.14, *) {
-        initializer = MojavePalette.self
-    } else {
-        initializer = ColorPalette.self
-    }
-    let palette = initializer.init(isNative: true, isDark: true,
-                            tinted: false,
-                            name: "system",
-                            parent: .system,
-                            wallpaper: .none,
-                            copyright: "Telegram",
-                            accentList: [],
-                            basicAccent: NSColor(0x2ea6ff),
-                            background: NSColor(0x292a2f),
-                            text: NSColor(0xffffff),
-                            grayText: NSColor(0xb1c3d5),
-                            link: NSColor(0x2ea6ff),
-                            accent: NSColor(0x2ea6ff),
-                            redUI: NSColor(0xef5b5b),
-                            greenUI: NSColor(0x49ad51),
-                            blackTransparent: NSColor(0x000000, 0.6),
-                            grayTransparent: NSColor(0x3e464c, 0.5),
-                            grayUI: NSColor(0x292A2F),
-                            darkGrayText: NSColor(0xb1c3d5),
-                            accentSelect: NSColor(0x3B6BA5),
-                            selectText: NSColor(0x3D6EA3),
-                            border: NSColor(0x3d474f),
-                            grayBackground: NSColor(0x3e464c),
-                            grayForeground: NSColor(0x3e464c),
-                            grayIcon: NSColor(0xb1c3d5),
-                            accentIcon: NSColor(0x2ea6ff),
-                            badgeMuted: NSColor(0xb1c3d5),
-                            badge: NSColor(0x2ea6ff),
-                            indicatorColor: NSColor(0xffffff),
-                            selectMessage: NSColor(0x42444a),
-                            monospacedPre: NSColor(0xffffff),
-                            monospacedCode: NSColor(0xffffff),
-                            monospacedPreBubble_incoming: NSColor(0xffffff),
-                            monospacedPreBubble_outgoing: NSColor(0xffffff),
-                            monospacedCodeBubble_incoming: NSColor(0xffffff),
-                            monospacedCodeBubble_outgoing: NSColor(0xffffff),
-                            selectTextBubble_incoming: NSColor(0x3e6b9b),
-                            selectTextBubble_outgoing: NSColor(0x375D8A),
-                            bubbleBackground_incoming: NSColor(0x4e5058),
-                            bubbleBackground_outgoing: [NSColor(0x416EAD), NSColor(0x3864A0)],
-                            bubbleBorder_incoming: NSColor(0x4e5058),
-                            bubbleBorder_outgoing: NSColor(0x3B6BA5),
-                            grayTextBubble_incoming: NSColor(0xb1c3d5),
-                            grayTextBubble_outgoing: NSColor(0xEFFAFF, 0.8),
-                            grayIconBubble_incoming: NSColor(0xb1c3d5),
-                            grayIconBubble_outgoing: NSColor(0xb1c3d5),
-                            accentIconBubble_incoming: NSColor(0xb1c3d5),
-                            accentIconBubble_outgoing: NSColor(0xEFFAFF, 0.8),
-                            linkBubble_incoming: NSColor(0x2ea6ff),
-                            linkBubble_outgoing: NSColor(0xffffff),
-                            textBubble_incoming: NSColor(0xffffff),
-                            textBubble_outgoing: NSColor(0xffffff),
-                            selectMessageBubble: NSColor(0x4e5058),
-                            fileActivityBackground: NSColor(0x2ea6ff, 0.8),
-                            fileActivityForeground: NSColor(0xffffff),
-                            fileActivityBackgroundBubble_incoming: NSColor(0xb1c3d5),
-                            fileActivityBackgroundBubble_outgoing: NSColor(0xffffff),
-                            fileActivityForegroundBubble_incoming: NSColor(0x4e5058),
-                            fileActivityForegroundBubble_outgoing: NSColor(0x3B6BA5),
-                            waveformBackground: NSColor(0xb1c3d5, 0.7),
-                            waveformForeground: NSColor(0x2ea6ff, 0.8),
-                            waveformBackgroundBubble_incoming: NSColor(0xb1c3d5),
-                            waveformBackgroundBubble_outgoing: NSColor(0xb1c3d5),
-                            waveformForegroundBubble_incoming: NSColor(0xffffff),
-                            waveformForegroundBubble_outgoing: NSColor(0xffffff),
-                            webPreviewActivity: NSColor(0x2ea6ff),
-                            webPreviewActivityBubble_incoming: NSColor(0xffffff),
-                            webPreviewActivityBubble_outgoing: NSColor(0xffffff),
-                            redBubble_incoming: NSColor(0xef5b5b),
-                            redBubble_outgoing: NSColor(0xef5b5b),
-                            greenBubble_incoming: NSColor(0x49ad51),
-                            greenBubble_outgoing: NSColor(0x49ad51),
-                            chatReplyTitle: NSColor(0x2ea6ff),
-                            chatReplyTextEnabled: NSColor(0xffffff),
-                            chatReplyTextDisabled: NSColor(0xb1c3d5),
-                            chatReplyTitleBubble_incoming: NSColor(0xffffff),
-                            chatReplyTitleBubble_outgoing: NSColor(0xffffff),
-                            chatReplyTextEnabledBubble_incoming: NSColor(0xffffff),
-                            chatReplyTextEnabledBubble_outgoing: NSColor(0xffffff),
-                            chatReplyTextDisabledBubble_incoming: NSColor(0xb1c3d5),
-                            chatReplyTextDisabledBubble_outgoing: NSColor(0xb1c3d5),
-                            groupPeerNameRed: NSColor(0xff8e86),
-                            groupPeerNameOrange: NSColor(0xffa357),
-                            groupPeerNameViolet: NSColor(0xbf9aff),
-                            groupPeerNameGreen: NSColor(0x9ccfc3),
-                            groupPeerNameCyan: NSColor(0x45e8d1),
-                            groupPeerNameLightBlue: NSColor(0x7ac9ff),
-                            groupPeerNameBlue: NSColor(0x7aa2ff),
-                            peerAvatarRedTop: NSColor(0xffac8e),
-                            peerAvatarRedBottom: NSColor(0xff8597),
-                            peerAvatarOrangeTop: NSColor(0xffdc97),
-                            peerAvatarOrangeBottom: NSColor(0xffc28d),
-                            peerAvatarVioletTop: NSColor(0xa8c8ff),
-                            peerAvatarVioletBottom: NSColor(0x948fff),
-                            peerAvatarGreenTop: NSColor(0xcdffb2),
-                            peerAvatarGreenBottom: NSColor(0x90f4a0),
-                            peerAvatarCyanTop: NSColor(0x8bffee),
-                            peerAvatarCyanBottom: NSColor(0x6af1e2),
-                            peerAvatarBlueTop: NSColor(0x9de3ff),
-                            peerAvatarBlueBottom: NSColor(0x6cc2ff),
-                            peerAvatarPinkTop: NSColor(0xf1c4ff),
-                            peerAvatarPinkBottom: NSColor(0xee9cff),
-                            bubbleBackgroundHighlight_incoming: NSColor(0x42444a),
-                            bubbleBackgroundHighlight_outgoing: NSColor(0x5280AA),
-                            chatDateActive: NSColor(0x292A2F),
-                            chatDateText: NSColor(0xb1c3d5),
-                            revealAction_neutral1_background: NSColor(0x555869),
-                            revealAction_neutral1_foreground: NSColor(0xffffff),
-                            revealAction_neutral2_background: NSColor(0xcd7800),
-                            revealAction_neutral2_foreground: NSColor(0xffffff),
-                            revealAction_destructive_background: NSColor(0xc70c0c),
-                            revealAction_destructive_foreground: NSColor(0xffffff),
-                            revealAction_constructive_background: NSColor(0x08a723),
-                            revealAction_constructive_foreground: NSColor(0xffffff),
-                            revealAction_accent_background: NSColor(0x3A6E7D),
-                            revealAction_accent_foreground: NSColor(0xffffff),
-                            revealAction_warning_background: NSColor(0xcd7800),
-                            revealAction_warning_foreground: NSColor(0xffffff),
-                            revealAction_inactive_background: NSColor(0x464A57),
-                            revealAction_inactive_foreground: NSColor(0xffffff),
-                            chatBackground: NSColor(0x292a2f),
-                            listBackground: NSColor(0x1E1F24),
-                            listGrayText: NSColor(0xb1c3d5),
-                            grayHighlight: NSColor(0x292a2f).darker(amount: 0.08),
-                            focusAnimationColor: NSColor(0x68A8E2),
-                            premium: NSColor(0x6B93FF),
-                            vibrant: NSColor(0x808080, 0.1)
-    )
-    
-   
-
-    return palette
-}()
-
-
-/*
- public let darkPalette = ColorPalette(background: NSColor(0x282e33), text: NSColor(0xe9e9e9), grayText: NSColor(0x999999), link: NSColor(0x20eeda), accent: NSColor(0x20eeda), redUI: NSColor(0xec6657), greenUI:NSColor(0x63DA6E), blackTransparent: NSColor(0x000000, 0.6), grayTransparent: NSColor(0xf4f4f4, 0.4), grayUI: NSColor(0xFaFaFa), darkGrayText:NSColor(0x333333), blueText:NSColor(0x009687), accentSelect:NSColor(0x009687), selectText:NSColor(0xeaeaea), blueFill: NSColor(0x20eeda), border: NSColor(0x3d444b), grayBackground:NSColor(0x3d444b), grayForeground:NSColor(0xe4e4e4), grayIcon:NSColor(0x757676), accentIcon: NSColor(0x20eeda), badgeMuted:NSColor(0xd7d7d7), badge:NSColor(0x4ba3e2), indicatorColor: NSColor(0xffffff))
- */
-
-
-
-
 public extension ColorPalette {
     var appearance: NSAppearance {
-        switch parent {
-        case .system:
-            if #available(macOS 10.14, *) {
-                return NSAppearance(named: NSAppearance.Name.darkAqua)!
-            } else {
-                return NSAppearance(named: NSAppearance.Name.vibrantDark)!
-            }
-        default:
-            if #available(macOS 10.14, *) {
-                return isDark ? NSAppearance(named: NSAppearance.Name.darkAqua)! : NSAppearance(named: NSAppearance.Name.aqua)!
-            } else {
-                return isDark ? NSAppearance(named: NSAppearance.Name.vibrantDark)! : NSAppearance(named: NSAppearance.Name.aqua)!
-            }
+        guard parent == .system || isDark else {
+            return NSAppearance(named: .aqua)!
         }
+        if #available(macOS 10.14, *) {
+            return NSAppearance(named: .darkAqua)!
+        }
+        return NSAppearance(named: .vibrantDark)!
     }
 }

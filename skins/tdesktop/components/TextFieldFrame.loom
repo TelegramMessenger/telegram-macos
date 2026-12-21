@@ -1,0 +1,39 @@
+component TextFieldFrame(focused = false, error = false, composer = false, placeholder = "", filled = false, inline = false, rich = false) {
+    VStack(spacing: 0, alignment: .leading) {
+        if composer {
+            ZStack(alignment: .leading) {
+                HStack(spacing: 0) {
+                    slot input("#00000000", "") {}
+                }.padding(leading: 5).fillWidth()
+                if !filled && placeholder != "" {
+                    Text(placeholder).font(size: 14).lineLimit(1)
+                        .color(focused ? "secondary@0.65" : "secondary")
+                        .padding(h: 10).hitThrough().accessibility(role: "none").aboveNatives()
+                }
+            }.fillWidth().accessibility(placeholder)
+        } else if inline {
+            slot input("#00000000", placeholder) {}
+            ZStack(alignment: .bottomLeading) {
+                Rect().background("separator").frame(height: 1).fillWidth().hardEdges()
+                Rect().background(error ? "red" : "accent").frame(height: 2).fillWidth().hardEdges()
+                    .scale(x: focused || error ? 1 : 0, y: 1).opacity(focused || error ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+            }.frame(height: 2).fillWidth().accessibility(role: "none")
+        } else {
+            Rect().frame(height: placeholder != "" ? 22 : 0).opacity(0).accessibility(role: "none")
+            ZStack(alignment: .topLeading) {
+                if placeholder != "" {
+                    Text(placeholder).font(size: 14, weight: "semibold").lineLimit(1)
+                        .color(error ? "red" : focused ? "text" : "listGray")
+                        .anchor(x: 0, y: 0).scale(x: focused || filled ? 0.9 : 1, y: focused || filled ? 0.9 : 1)
+                        .offset(x: 0, y: focused || filled ? -22 : 0).animation(duration: 0.15, curve: "easeOut").accessibility(role: "none")
+                }
+                slot input("#00000000", "") {}
+            }.padding(bottom: 4).fillWidth()
+            ZStack(alignment: .bottomLeading) {
+                Rect().background("separator").frame(height: 1).fillWidth().hardEdges()
+                Rect().background(error ? "red" : "accent").frame(height: 2).fillWidth().hardEdges()
+                    .scale(x: focused || error ? 1 : 0, y: 1).opacity(focused || error ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+            }.frame(height: 2).fillWidth().accessibility(role: "none")
+        }
+    }.fillWidth()
+}

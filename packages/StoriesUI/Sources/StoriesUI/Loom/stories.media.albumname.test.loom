@@ -1,0 +1,36 @@
+test "create with an empty name shakes the field" {
+    tap("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "create returns the typed name once" {
+    type("name", "Holidays")
+    tap("primary")
+    expect(state("saving"))
+    handle("saved")
+    expectCall("ui.done", args: ["Holidays"], count: 1)
+    tap("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "cancel closes without a name" {
+    scenario("renaming")
+    tap("secondary")
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "a failed save keeps the prompt open and shows the error" {
+    scenario("error")
+    expectCall("ui.publish", args: ["Holidays"], count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("saving") == false)
+}
+
+test "a saved album closes the prompt with its name" {
+    scenario("done")
+    expectCall("ui.publish", args: ["Holidays"], count: 1)
+    expectCall("ui.done", args: ["Holidays"], count: 1)
+    expectCall("ui.info", count: 0)
+}

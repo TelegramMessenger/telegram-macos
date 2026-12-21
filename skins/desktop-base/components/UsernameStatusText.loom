@@ -1,0 +1,3 @@
+component UsernameStatusText(text, error = false) {
+    Text(text).font(.caption).color(error ? "red" : "listGray").markdown().onLink { emit("link", url) }
+}

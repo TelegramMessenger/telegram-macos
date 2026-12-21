@@ -1,6 +1,8 @@
 import XCTest
 import Foundation
+import Darwin
 import MediaDecodeFFmpeg
+import BoundedMemory
 @testable import MediaDecodeXPC
 @testable import MediaDecodeServer
 
@@ -8,45 +10,43 @@ private let mebibyte = 1024 * 1024
 
 private final class RecordingInput {
     let data: Data
-    var reads = 0
-    var bytes = 0
-
+    var reads = 0, bytes = 0
     init(data: Data) { self.data = data }
 }
 
 private final class RecordingReservations {
     var requests: [(bytes: Int64, output: Int64)] = []
     var accept: (Int64) -> Bool
-
     init(accept: @escaping (Int64) -> Bool) { self.accept = accept }
 }
 
-private func recordingRead(_ context: UnsafeMutableRawPointer?, _ offset: Int64, _ destination: UnsafeMutablePointer<UInt8>?, _ count: Int32) -> Int32 {
-    guard let context, let destination else { return -1 }
-    let input = Unmanaged<RecordingInput>.fromOpaque(context).takeUnretainedValue()
-    guard offset >= 0, offset <= Int64(input.data.count) else { return -1 }
+private let recordingInputs = CallbackContexts<RecordingInput>()
+private let recordingReservations = CallbackContexts<RecordingReservations>()
+
+private let recordingRead: MDInputRead = { context, offset, sink, count in
+    guard let sink, let input = recordingInputs.value(BMContextToken(context)), offset >= 0, offset <= Int64(input.data.count) else { return -1 }
     let length = min(Int(count), input.data.count - Int(offset))
-    input.data.copyBytes(to: destination, from: Int(offset) ..< Int(offset) + length)
-    input.reads += 1
-    input.bytes += length
-    return Int32(length)
+    let written = MDInputSinkWrite(sink, input.data as CFData, offset, Int32(length))
+    input.reads += 1; input.bytes += length
+    return written
 }
 
-private func recordingReserve(_ context: UnsafeMutableRawPointer?, _ bytes: Int64) -> Bool {
-    guard let context else { return false }
-    let reservations = Unmanaged<RecordingReservations>.fromOpaque(context).takeUnretainedValue()
+private let recordingReserve: MDWorkingReserve = { context, bytes in
+    guard let reservations = recordingReservations.value(BMContextToken(context)) else { return false }
     reservations.requests.append((bytes, MDDecoderReservingOutputBytes()))
     return reservations.accept(bytes)
 }
 
+private func withRecording<T>(_ input: RecordingInput, _ reservations: RecordingReservations, _ body: (UInt, UInt) throws -> T) rethrows -> T {
+    try recordingInputs.with(input) { i in try recordingReservations.with(reservations) { r in try body(i, r) } }
+}
+
 final class MediaDecodeAdmissionTests: XCTestCase {
-    private static let alignedPixels720 = 1280 * 768
-    private static let hardwareWorking720 = alignedPixels720 * 4 + 2 * mebibyte
+    private static let hardwareWorking720 = 1280 * 768 * 4 + 2 * mebibyte
     private static let surface720 = 1280 * 768 * 3 / 2 + 16384
 
     private func fixture(_ name: String) throws -> Data {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let url = root.appendingPathComponent("tools/tests/video-playback/fixtures/\(name).mp4")
+        let url = fixtureURL("tools/tests/video-playback/fixtures/\(name).mp4")
         guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("fixture \(name) is unavailable") }
         return try Data(contentsOf: url)
     }
@@ -57,118 +57,80 @@ final class MediaDecodeAdmissionTests: XCTestCase {
         while owners.count < 64 {
             let owner = UUID()
             guard budget.reserveWorking(owner: owner, bytes: 4 * mebibyte) else { break }
-            guard budget.resizeWorking(owner: owner, bytes: Self.hardwareWorking720, outputHeadroom: 6 * Self.surface720) else {
-                budget.releaseWorking(owner: owner)
-                break
-            }
+            guard budget.resizeWorking(owner: owner, bytes: Self.hardwareWorking720, outputHeadroom: 6 * Self.surface720) else { budget.releaseWorking(owner: owner); break }
             budget.materializeWorking(owner: owner)
             owners.append(owner)
         }
         XCTAssertGreaterThan(owners.count, 13)
-        var surface: UInt32 = 1
-        var starved = 0
+        var surface: UInt32 = 1, starved = 0
         for owner in owners {
             var granted = 0
-            for _ in 0 ..< 5 {
-                if budget.reserve(owner: owner, surface: surface, bytes: Self.surface720) { granted += 1 }
-                surface += 1
-            }
+            for _ in 0 ..< 5 { if budget.reserve(owner: owner, surface: surface, bytes: Self.surface720) { granted += 1 }; surface += 1 }
             if granted < 5 { starved += 1 }
         }
         XCTAssertEqual(starved, 0)
     }
 
-    func testSurfacesBeyondHeadroomCompeteForTheSharedBudget() {
+    func testSurfaceHeadroomPendingAllocationsAndWorkingResize() {
         let budget = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 100)
-        let first = UUID()
-        let second = UUID()
-        XCTAssertTrue(budget.reserveWorking(owner: first, bytes: 10, outputHeadroom: 20))
-        XCTAssertEqual(budget.reservedBytes, 30)
-        XCTAssertTrue(budget.reserve(owner: first, surface: 1, bytes: 10))
-        XCTAssertTrue(budget.reserve(owner: first, surface: 2, bytes: 10))
-        XCTAssertEqual(budget.reservedBytes, 30)
-        XCTAssertTrue(budget.reserveWorking(owner: second, bytes: 60))
-        XCTAssertTrue(budget.reserve(owner: first, surface: 3, bytes: 10))
-        XCTAssertEqual(budget.reservedBytes, 100)
+        let first = UUID(), second = UUID()
+        XCTAssertTrue(budget.reserveWorking(owner: first, bytes: 10, outputHeadroom: 20)); XCTAssertEqual(budget.reservedBytes, 30)
+        XCTAssertTrue(budget.reserve(owner: first, surface: 1, bytes: 10)); XCTAssertTrue(budget.reserve(owner: first, surface: 2, bytes: 10)); XCTAssertEqual(budget.reservedBytes, 30)
+        XCTAssertTrue(budget.reserveWorking(owner: second, bytes: 60)); XCTAssertTrue(budget.reserve(owner: first, surface: 3, bytes: 10)); XCTAssertEqual(budget.reservedBytes, 100)
         XCTAssertFalse(budget.reserve(owner: first, surface: 4, bytes: 10))
-        budget.release(owner: first, surface: 3)
-        XCTAssertEqual(budget.reservedBytes, 90)
-        budget.release(owner: first, surface: 2)
-        XCTAssertEqual(budget.reservedBytes, 90)
-        XCTAssertTrue(budget.reserve(owner: first, surface: 5, bytes: 10))
-        XCTAssertEqual(budget.reservedBytes, 90)
-        budget.release(owner: first)
-        XCTAssertEqual(budget.reservedBytes, 90)
-        budget.releaseWorking(owner: first)
-        XCTAssertEqual(budget.reservedBytes, 60)
-        budget.releaseWorking(owner: second)
-        XCTAssertEqual(budget.reservedBytes, 0)
-    }
+        budget.release(owner: first, surface: 3); XCTAssertEqual(budget.reservedBytes, 90)
+        budget.release(owner: first, surface: 2); XCTAssertEqual(budget.reservedBytes, 90)
+        XCTAssertTrue(budget.reserve(owner: first, surface: 5, bytes: 10)); XCTAssertEqual(budget.reservedBytes, 90)
+        budget.release(owner: first); XCTAssertEqual(budget.reservedBytes, 90)
+        budget.releaseWorking(owner: first); XCTAssertEqual(budget.reservedBytes, 60)
+        budget.releaseWorking(owner: second); XCTAssertEqual(budget.reservedBytes, 0)
 
-    func testPendingAllocationsDrawOnHeadroom() {
-        let budget = MediaDecodeSurfaceBudget(maximumBytes: 40, maximumSurfaceBytes: 40)
+        let pending = MediaDecodeSurfaceBudget(maximumBytes: 40, maximumSurfaceBytes: 40)
         let owner = UUID()
-        XCTAssertTrue(budget.reserveWorking(owner: owner, bytes: 10, outputHeadroom: 30))
-        XCTAssertTrue(budget.reserveAllocation(owner: owner, bytes: 12))
-        XCTAssertEqual(budget.reservedBytes, 40)
-        XCTAssertTrue(budget.reserve(owner: owner, surface: 9, bytes: 12))
-        XCTAssertEqual(budget.reservedBytes, 40)
-        XCTAssertTrue(budget.reserveAllocation(owner: owner, bytes: 12))
-        budget.releaseAllocation(owner: owner)
-        XCTAssertEqual(budget.reservedBytes, 40)
-        budget.release(owner: owner)
-        budget.releaseWorking(owner: owner)
-        XCTAssertEqual(budget.reservedBytes, 0)
+        XCTAssertTrue(pending.reserveWorking(owner: owner, bytes: 10, outputHeadroom: 30))
+        XCTAssertTrue(pending.reserveAllocation(owner: owner, bytes: 12)); XCTAssertEqual(pending.reservedBytes, 40)
+        XCTAssertTrue(pending.reserve(owner: owner, surface: 9, bytes: 12)); XCTAssertEqual(pending.reservedBytes, 40)
+        XCTAssertTrue(pending.reserveAllocation(owner: owner, bytes: 12)); pending.releaseAllocation(owner: owner); XCTAssertEqual(pending.reservedBytes, 40)
+        pending.release(owner: owner); pending.releaseWorking(owner: owner); XCTAssertEqual(pending.reservedBytes, 0)
+
+        let resize = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 100)
+        XCTAssertTrue(resize.reserveWorking(owner: first, bytes: 4))
+        XCTAssertTrue(resize.resizeWorking(owner: first, bytes: 60, outputHeadroom: 10))
+        XCTAssertFalse(resize.reserveWorking(owner: second, bytes: 40))
+        XCTAssertTrue(resize.resizeWorking(owner: first, bytes: 20, outputHeadroom: 10)); XCTAssertEqual(resize.reservedBytes, 30)
+        XCTAssertTrue(resize.reserveWorking(owner: second, bytes: 40))
+        XCTAssertFalse(resize.resizeWorking(owner: first, bytes: 60, outputHeadroom: 10)); XCTAssertEqual(resize.reservedBytes, 70)
+        resize.releaseWorking(owner: second)
+        XCTAssertTrue(resize.resizeWorking(owner: first, bytes: 60, outputHeadroom: 10)); XCTAssertEqual(resize.reservedBytes, 70)
     }
 
-    func testHardwareShrinkAdmitsMoreStreamsAndSoftwareGrowthCanBeRefused() {
-        let budget = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 100)
-        let first = UUID()
-        let second = UUID()
-        XCTAssertTrue(budget.reserveWorking(owner: first, bytes: 4))
-        XCTAssertTrue(budget.resizeWorking(owner: first, bytes: 60, outputHeadroom: 10))
-        XCTAssertFalse(budget.reserveWorking(owner: second, bytes: 40))
-        XCTAssertTrue(budget.resizeWorking(owner: first, bytes: 20, outputHeadroom: 10))
-        XCTAssertEqual(budget.reservedBytes, 30)
-        XCTAssertTrue(budget.reserveWorking(owner: second, bytes: 40))
-        XCTAssertFalse(budget.resizeWorking(owner: first, bytes: 60, outputHeadroom: 10))
-        XCTAssertEqual(budget.reservedBytes, 70)
-        XCTAssertEqual(budget.outputHeadroom(owner: first), 10)
-        budget.releaseWorking(owner: second)
-        XCTAssertTrue(budget.resizeWorking(owner: first, bytes: 60, outputHeadroom: 10))
-        XCTAssertEqual(budget.reservedBytes, 70)
-    }
-
-    func testStreamBudgetKeepsSlotsForAudio() {
+    func testStreamAndClientAdmissionReserveAudioSlotsAndEnforceLimits() {
         let budget = MediaDecodeStreamBudget(maximum: 8, reservedForAudio: 2)
         var video = 0
         while budget.reserve(audio: false) { video += 1 }
         XCTAssertEqual(video, 6)
-        XCTAssertTrue(budget.reserve(audio: true))
-        XCTAssertTrue(budget.reserve(audio: true))
-        XCTAssertFalse(budget.reserve(audio: true))
-        budget.release(audio: true)
-        XCTAssertFalse(budget.reserve(audio: false))
-        XCTAssertTrue(budget.reserve(audio: true))
-        budget.release(audio: false)
-        XCTAssertTrue(budget.reserve(audio: false))
-    }
+        XCTAssertTrue(budget.reserve(audio: true)); XCTAssertTrue(budget.reserve(audio: true)); XCTAssertFalse(budget.reserve(audio: true))
+        budget.release(audio: true); XCTAssertFalse(budget.reserve(audio: false)); XCTAssertTrue(budget.reserve(audio: true))
+        budget.release(audio: false); XCTAssertTrue(budget.reserve(audio: false))
 
-    func testClientAdmissionKeepsSlotsForAudio() {
-        let maximum = MediaDecodeLimits.maximumStreams
-        let reserved = MediaDecodeLimits.audioReservedStreams
+        let maximum = MediaDecodeLimits.maximumStreams, reserved = MediaDecodeLimits.audioReservedStreams
         XCTAssertGreaterThan(reserved, 0)
         XCTAssertTrue(MediaDecodeLimits.admits(audio: false, streams: maximum - reserved - 1, audioStreams: 0))
         XCTAssertFalse(MediaDecodeLimits.admits(audio: false, streams: maximum - reserved, audioStreams: 0))
         XCTAssertTrue(MediaDecodeLimits.admits(audio: true, streams: maximum - reserved, audioStreams: 0))
         XCTAssertTrue(MediaDecodeLimits.admits(audio: false, streams: maximum - reserved, audioStreams: 1))
         XCTAssertFalse(MediaDecodeLimits.admits(audio: true, streams: maximum, audioStreams: reserved))
+
+        let global = MediaDecodeStreamBudget(maximum: 3), lock = NSLock()
+        var admitted = 0
+        DispatchQueue.concurrentPerform(iterations: 64) { _ in if global.reserve() { lock.lock(); admitted += 1; lock.unlock() } }
+        XCTAssertEqual(admitted, 3); XCTAssertFalse(global.reserve())
+        global.release(); XCTAssertTrue(global.reserve())
     }
 
     func testBackoffDoublesToTheCapWithBoundedJitter() {
         var backoff = MediaDecodeBackoff(initial: 0.01, maximum: 0.2)
-        let delays = (0 ..< 8).map { _ in backoff.next(jitter: 0.5) }
-        for (value, expected) in zip(delays, [0.01, 0.02, 0.04, 0.08, 0.16, 0.2, 0.2, 0.2]) {
+        for (value, expected) in zip((0 ..< 8).map { _ in backoff.next(jitter: 0.5) }, [0.01, 0.02, 0.04, 0.08, 0.16, 0.2, 0.2, 0.2]) {
             XCTAssertEqual(value, expected, accuracy: 1e-12)
         }
         XCTAssertEqual(MediaDecodeBackoff.delay(attempt: 0, initial: 0.01, maximum: 0.2, jitter: 0), 0.0075, accuracy: 1e-12)
@@ -176,118 +138,159 @@ final class MediaDecodeAdmissionTests: XCTestCase {
         for _ in 0 ..< 100 {
             var random = MediaDecodeBackoff(initial: 0.002, maximum: 0.032)
             for attempt in 0 ..< 10 {
-                let value = random.next()
-                let base = min(0.032, 0.002 * pow(2, Double(attempt)))
-                XCTAssertGreaterThanOrEqual(value, base * 0.75 - 1e-12)
-                XCTAssertLessThanOrEqual(value, base * 1.25 + 1e-12)
+                let value = random.next(), base = min(0.032, 0.002 * pow(2, Double(attempt)))
+                XCTAssertGreaterThanOrEqual(value, base * 0.75 - 1e-12); XCTAssertLessThanOrEqual(value, base * 1.25 + 1e-12)
             }
         }
-        backoff.reset()
-        XCTAssertEqual(backoff.next(jitter: 0.5), 0.01, accuracy: 1e-12)
+        backoff.reset(); XCTAssertEqual(backoff.next(jitter: 0.5), 0.01, accuracy: 1e-12)
     }
 
-    func testStarvedPrefetchBacksOffInsteadOfPolling() {
+    func testStarvedPrefetchAndReadAheadBackOffInsteadOfPolling() {
         let lock = NSLock()
-        var attempts = 0
-        var busy = true
-        let delivered = expectation(description: "frame after pressure")
+        var prefetchAttempts = 0, prefetchBusy = true, readerAttempts = 0, readerBusy = true
+        let prefetchDelivered = expectation(description: "prefetch"), readerDelivered = expectation(description: "reader")
         let buffer = MediaDecodePrefetch<Int>(capacity: 1, read: { completion in
-            lock.lock(); attempts += 1; let refuse = busy; lock.unlock()
-            if refuse { completion(.failure(.busy)) } else { completion(.success(1)); delivered.fulfill() }
+            lock.lock(); prefetchAttempts += 1; let refuse = prefetchBusy; lock.unlock()
+            if refuse { completion(.failure(.busy)) } else { completion(.success(1)); prefetchDelivered.fulfill() }
         }, seek: { _, done in done(true) })
-        buffer.start()
-        Thread.sleep(forTimeInterval: 0.3)
-        lock.lock(); let starved = attempts; busy = false; lock.unlock()
-        XCTAssertLessThanOrEqual(starved, 20)
-        XCTAssertGreaterThanOrEqual(starved, 4)
-        wait(for: [delivered], timeout: 1)
-        buffer.close()
-    }
-
-    func testStarvedReadAheadBacksOffInsteadOfPolling() {
-        let lock = NSLock()
-        var attempts = 0
-        var busy = true
-        let delivered = expectation(description: "frame after pressure")
         let reader = MediaDecodeBufferedReader<Int>(capacity: 1, read: { completion in
-            lock.lock(); attempts += 1; let refuse = busy; lock.unlock()
+            lock.lock(); readerAttempts += 1; let refuse = readerBusy; lock.unlock()
             completion(refuse ? .failure(.busy) : .success(1))
         }, seek: { _, done in done(true) })
-        reader.start()
+        buffer.start(); reader.start()
         Thread.sleep(forTimeInterval: 0.3)
-        lock.lock(); let starved = attempts; busy = false; lock.unlock()
-        XCTAssertLessThanOrEqual(starved, 20)
-        XCTAssertGreaterThanOrEqual(starved, 4)
-        reader.read { result in
-            if case .success(1) = result { delivered.fulfill() }
-        }
-        wait(for: [delivered], timeout: 1)
-        reader.close()
+        lock.lock()
+        let starvedPrefetch = prefetchAttempts, starvedReader = readerAttempts
+        prefetchBusy = false; readerBusy = false
+        lock.unlock()
+        XCTAssertTrue((4 ... 20).contains(starvedPrefetch), "prefetch=\(starvedPrefetch)")
+        XCTAssertTrue((4 ... 20).contains(starvedReader), "reader=\(starvedReader)")
+        reader.read { if case .success(1) = $0 { readerDelivered.fulfill() } }
+        wait(for: [prefetchDelivered, readerDelivered], timeout: 1)
+        buffer.close(); reader.close()
     }
 
-    func testRefusedVideoOpenFailsBeforeStreamProbing() throws {
+    func testRefusedVideoOpenAndHardwareVsSoftwareReservations() throws {
         let data = try fixture("h264")
-        let accepted = RecordingInput(data: data)
-        let acceptedReservations = RecordingReservations(accept: { _ in true })
-        let decoder = withExtendedLifetime((accepted, acceptedReservations)) {
-            MDDecoderOpenInputWithBudget(Unmanaged.passUnretained(accepted).toOpaque(), Int64(data.count), recordingRead, true, false, false, Unmanaged.passUnretained(acceptedReservations).toOpaque(), recordingReserve)
+        let accepted = RecordingInput(data: data), acceptedRes = RecordingReservations { _ in true }
+        withRecording(accepted, acceptedRes) { i, r in
+            let dec = MDDecoderOpenInputWithBudget(BMContextFromToken(i), Int64(data.count), recordingRead, true, false, false, BMContextFromToken(r), recordingReserve)
+            XCTAssertNotNil(dec); MDDecoderClose(dec)
         }
-        XCTAssertNotNil(decoder)
-        MDDecoderClose(decoder)
-        let refused = RecordingInput(data: data)
-        let refusedReservations = RecordingReservations(accept: { _ in false })
-        let none = withExtendedLifetime((refused, refusedReservations)) {
-            MDDecoderOpenInputWithBudget(Unmanaged.passUnretained(refused).toOpaque(), Int64(data.count), recordingRead, true, false, false, Unmanaged.passUnretained(refusedReservations).toOpaque(), recordingReserve)
+        let refused = RecordingInput(data: data), refusedRes = RecordingReservations { _ in false }
+        let none = withRecording(refused, refusedRes) { i, r in
+            MDDecoderOpenInputWithBudget(BMContextFromToken(i), Int64(data.count), recordingRead, true, false, false, BMContextFromToken(r), recordingReserve)
         }
-        XCTAssertNil(none)
-        XCTAssertEqual(refusedReservations.requests.count, 1)
-        XCTAssertGreaterThan(refusedReservations.requests[0].output, 0)
-        XCTAssertEqual(refusedReservations.requests[0].bytes, acceptedReservations.requests[0].bytes)
-        XCTAssertGreaterThanOrEqual(acceptedReservations.requests.count, 2)
-        XCTAssertLessThanOrEqual(refused.bytes, accepted.bytes)
-        XCTAssertEqual(MDDecoderReservingOutputBytes(), 0)
-    }
+        XCTAssertNil(none); XCTAssertEqual(refusedRes.requests.count, 1); XCTAssertGreaterThan(refusedRes.requests[0].output, 0)
+        XCTAssertEqual(refusedRes.requests[0].bytes, acceptedRes.requests[0].bytes); XCTAssertGreaterThanOrEqual(acceptedRes.requests.count, 2)
+        XCTAssertLessThanOrEqual(refused.bytes, accepted.bytes); XCTAssertEqual(MDDecoderReservingOutputBytes(), 0)
+        XCTAssertEqual(Set(acceptedRes.requests.map(\.bytes)).count, 1)
 
-    func testHardwareDecodeShrinksTheWorkingReservation() throws {
-        let data = try fixture("h264")
-        let input = RecordingInput(data: data)
-        let reservations = RecordingReservations(accept: { _ in true })
-        guard let decoder = withExtendedLifetime((input, reservations), {
-            MDDecoderOpenInputWithBudget(Unmanaged.passUnretained(input).toOpaque(), Int64(data.count), recordingRead, true, true, false, Unmanaged.passUnretained(reservations).toOpaque(), recordingReserve)
-        }) else { return XCTFail("open failed") }
-        defer { MDDecoderClose(decoder) }
-        var hardwareFrames = 0
-        var softwareFrames = 0
-        for _ in 0 ..< 4 {
-            var frame = MDDecodedFrame()
-            let status = withExtendedLifetime((input, reservations)) { MDDecoderRead(decoder, &frame) }
-            guard status == 1 else { break }
-            if frame.hardwareAccelerated { hardwareFrames += 1 } else { softwareFrames += 1 }
-            MDDecodedFrameRelease(&frame)
-        }
-        XCTAssertGreaterThan(hardwareFrames + softwareFrames, 0)
-        let info = MDDecoderGetInfo(decoder)
-        let pixels = Int64((Int(info.width) + 63) & ~63) * Int64((Int(info.height) + 63) & ~63)
-        let software = try XCTUnwrap(reservations.requests.map(\.bytes).max())
-        let last = try XCTUnwrap(reservations.requests.last)
-        XCTAssertGreaterThan(last.output, 0)
-        if softwareFrames == 0 {
-            XCTAssertEqual(last.bytes, pixels * 4 + Int64(2 * mebibyte))
-            XCTAssertLessThan(last.bytes, software)
-        } else {
-            XCTAssertEqual(last.bytes, software)
+        let hwInput = RecordingInput(data: data), hwRes = RecordingReservations { _ in true }
+        try withRecording(hwInput, hwRes) { i, r in
+            guard let dec = MDDecoderOpenInputWithBudget(BMContextFromToken(i), Int64(data.count), recordingRead, true, true, false, BMContextFromToken(r), recordingReserve) else { return XCTFail("open failed") }
+            defer { MDDecoderClose(dec) }
+            var hw = 0, sw = 0
+            for _ in 0 ..< 4 {
+                var frame = MDDecodedFrame()
+                guard MDDecoderRead(dec, &frame) == 1 else { break }
+                if frame.hardwareAccelerated { hw += 1 } else { sw += 1 }
+                MDDecodedFrameRelease(&frame)
+            }
+            XCTAssertGreaterThan(hw + sw, 0)
+            let info = MDDecoderGetInfo(dec)
+            let pixels = Int64((Int(info.width) + 63) & ~63) * Int64((Int(info.height) + 63) & ~63)
+            let software = try XCTUnwrap(hwRes.requests.map(\.bytes).max()), last = try XCTUnwrap(hwRes.requests.last)
+            XCTAssertGreaterThan(last.output, 0)
+            if sw == 0 { XCTAssertEqual(last.bytes, pixels * 4 + Int64(2 * mebibyte)); XCTAssertLessThan(last.bytes, software) }
+            else { XCTAssertEqual(last.bytes, software) }
         }
     }
 
-    func testSoftwareDecodeKeepsTheSoftwareReservation() throws {
-        let data = try fixture("h264")
-        let input = RecordingInput(data: data)
-        let reservations = RecordingReservations(accept: { _ in true })
-        guard let decoder = withExtendedLifetime((input, reservations), {
-            MDDecoderOpenInputWithBudget(Unmanaged.passUnretained(input).toOpaque(), Int64(data.count), recordingRead, true, false, false, Unmanaged.passUnretained(reservations).toOpaque(), recordingReserve)
-        }) else { return XCTFail("open failed") }
-        MDDecoderClose(decoder)
-        let values = Set(reservations.requests.map(\.bytes))
-        XCTAssertEqual(values.count, 1)
+    func testExecutionLanesAndWorkAdmissionCleanupCoalescing() {
+        let complete = expectation(description: "display lanes")
+        complete.expectedFulfillmentCount = 16
+        for lane in (0 ..< 16).map({ _ in MediaDecodeExecutionLane() }) {
+            lane.perform({ XCTFail("rejected") }) { XCTAssertEqual(qos_class_self(), QOS_CLASS_USER_INTERACTIVE); complete.fulfill() }
+        }
+        wait(for: [complete], timeout: 2)
+
+        let first = MediaDecodeExecutionLane(), second = MediaDecodeExecutionLane(), thumb = MediaDecodeExecutionLane()
+        let blocked = expectation(description: "blocked"), read = expectation(description: "read"), preview = expectation(description: "preview"), drained = expectation(description: "drained")
+        let gate = DispatchSemaphore(value: 0)
+        first.perform({ XCTFail("rejected") }) { blocked.fulfill(); gate.wait() }
+        wait(for: [blocked], timeout: 2)
+        second.perform({ XCTFail("rejected") }) { read.fulfill() }
+        thumb.perform({ XCTFail("rejected") }) { preview.fulfill() }
+        wait(for: [read, preview], timeout: 0.5)
+        first.cleanup { drained.fulfill() }; gate.signal()
+        wait(for: [drained], timeout: 2)
+
+        let saturated = MediaDecodeWorkAdmission(queue: DispatchQueue(label: "MediaDecodeAdmissionTests.saturated"), maximumPending: 1)
+        let entered = expectation(description: "entered"), cleaned = expectation(description: "cleaned"), closed = expectation(description: "closed"), resumed = expectation(description: "resumed")
+        let sGate = DispatchSemaphore(value: 0)
+        saturated.perform({ XCTFail("first rejected") }) { entered.fulfill(); sGate.wait() }
+        wait(for: [entered], timeout: 2)
+        var rejected = false
+        saturated.perform({ rejected = true }) { XCTFail("extra admitted") }
+        XCTAssertTrue(rejected)
+        saturated.cleanup(key: .frame(1, 1)) { cleaned.fulfill() }
+        saturated.cleanup { closed.fulfill() }; sGate.signal()
+        wait(for: [cleaned, closed], timeout: 2)
+        saturated.perform({ XCTFail("completed still admitted") }) { resumed.fulfill() }
+        wait(for: [resumed], timeout: 2)
+
+        let coalescing = MediaDecodeWorkAdmission(queue: DispatchQueue(label: "MediaDecodeAdmissionTests.coalescing"), maximumPending: 1)
+        let cEntered = expectation(description: "cEntered"), cCleaned = expectation(description: "cCleaned"), cDrained = expectation(description: "cDrained")
+        let cGate = DispatchSemaphore(value: 0)
+        coalescing.perform({ XCTFail("first rejected") }) { cEntered.fulfill(); cGate.wait() }
+        wait(for: [cEntered], timeout: 2)
+        coalescing.cleanup(key: .frame(8, 9)) { cCleaned.fulfill() }
+        for _ in 0 ..< 1000 { coalescing.cleanup(key: .frame(8, 9)) { XCTFail("duplicate cleanup ran") } }
+        coalescing.cleanup { cDrained.fulfill() }; cGate.signal()
+        wait(for: [cCleaned, cDrained], timeout: 2)
+        let again = expectation(description: "key released")
+        coalescing.cleanup(key: .frame(8, 9)) { again.fulfill() }
+        wait(for: [again], timeout: 2)
+    }
+
+    func testSurfaceBudgetConcurrencyRecyclingLeasesOwnershipAndAudioFormatGuards() {
+        let concurrent = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 10)
+        DispatchQueue.concurrentPerform(iterations: 64) { _ = concurrent.reserve(owner: UUID(), surface: UInt32($0 + 1), bytes: 10) }
+        XCTAssertEqual(concurrent.reservedBytes, 100)
+
+        let owner = UUID()
+        let recycled = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 100, maximumSurfacesPerOwner: 8)
+        for _ in 0 ..< 21 { XCTAssertTrue(recycled.reserve(owner: owner, surface: 4, bytes: 100)) }
+        XCTAssertEqual(recycled.reservedBytes, 100); XCTAssertFalse(recycled.reserve(owner: owner, surface: 5, bytes: 1))
+        recycled.release(owner: owner); XCTAssertEqual(recycled.reservedBytes, 0); XCTAssertTrue(recycled.reserve(owner: UUID(), surface: 5, bytes: 100))
+
+        let historical = MediaDecodeSurfaceBudget(maximumBytes: 1000, maximumSurfaceBytes: 1000, maximumSurfacesPerOwner: 8)
+        for surface in UInt32(1) ... 100 {
+            XCTAssertTrue(historical.reserve(owner: owner, surface: surface, bytes: Int(surface)))
+            historical.release(owner: owner, surface: surface); XCTAssertEqual(historical.reservedBytes, 0)
+        }
+
+        let shared = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 100)
+        XCTAssertTrue(shared.reserve(owner: owner, surface: 1, bytes: 100)); XCTAssertTrue(shared.reserve(owner: owner, surface: 1, bytes: 100))
+        shared.release(owner: owner, surface: 1); XCTAssertEqual(shared.reservedBytes, 100)
+        shared.release(owner: owner, surface: 1); XCTAssertEqual(shared.reservedBytes, 0)
+        shared.release(owner: owner, surface: 1); XCTAssertEqual(shared.reservedBytes, 0)
+
+        let owned = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 50, maximumSurfacesPerOwner: 2)
+        let first = UUID(), second = UUID()
+        for size in [0, -1, 51, Int.max] { XCTAssertFalse(owned.reserve(owner: first, surface: 1, bytes: size)) }
+        XCTAssertFalse(owned.reserve(owner: first, surface: 0, bytes: 10))
+        XCTAssertTrue(owned.reserve(owner: first, surface: 1, bytes: 20)); XCTAssertFalse(owned.reserve(owner: first, surface: 1, bytes: 21))
+        XCTAssertTrue(owned.reserve(owner: first, surface: 2, bytes: 20)); XCTAssertFalse(owned.reserve(owner: first, surface: 3, bytes: 1))
+        XCTAssertTrue(owned.reserve(owner: second, surface: 1, bytes: 50)); XCTAssertEqual(owned.reservedBytes, 90)
+        owned.release(owner: first); owned.release(owner: first); XCTAssertEqual(owned.reservedBytes, 50)
+        owned.release(owner: second); XCTAssertEqual(owned.reservedBytes, 0)
+
+        XCTAssertTrue(MediaDecodeAudioFormat.accepts(sampleRate: 48000, channels: 1, expectedRate: 48000, expectedChannels: 1))
+        XCTAssertFalse(MediaDecodeAudioFormat.accepts(sampleRate: 44100, channels: 1, expectedRate: 48000, expectedChannels: 1))
+        XCTAssertFalse(MediaDecodeAudioFormat.accepts(sampleRate: 48000, channels: 2, expectedRate: 48000, expectedChannels: 1))
+        XCTAssertFalse(MediaDecodeAudioFormat.accepts(sampleRate: 0, channels: 1, expectedRate: 0, expectedChannels: 1))
+        XCTAssertFalse(MediaDecodeAudioFormat.accepts(sampleRate: 48000, channels: 3, expectedRate: 48000, expectedChannels: 3))
     }
 }

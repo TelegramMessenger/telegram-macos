@@ -1,0 +1,12 @@
+test "a sent code moves to the code screen" {
+    set(email: "fixture@example.test")
+    handle("primary")
+    expect(stage == "email" && activeSend == 1)
+    advance(10)
+    expect(stage == "code" && codeLength == 7 && sentEmail == "fixture@example.test")
+    expectCall("app.analyticsScreen", args: ["settings.privacy.login_email.code"])
+}
+
+test "a URL is not an email" {
+    expect(validEmail("ada@example.test") && !validEmail("mailto:ada@example.test") && !validEmail("//ada@example.test") && !validEmail("ada@example"))
+}

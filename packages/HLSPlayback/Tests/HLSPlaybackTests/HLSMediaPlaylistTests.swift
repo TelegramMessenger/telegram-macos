@@ -113,4 +113,38 @@ final class HLSMediaPlaylistTests: XCTestCase {
         let p = try HLSMediaPlaylist.parse(Fixtures.realShape)
         XCTAssertEqual(p.firstFrameRange(), 0 ..< 437905)
     }
+
+    func testRejectsOverflowingByteRangesAndDurationsWithoutTrapping() {
+        let overflowingSegment = """
+        #EXTM3U
+        #EXT-X-VERSION:4
+        #EXT-X-TARGETDURATION:5
+        #EXT-X-MAP:URI="mtproto:1",BYTERANGE="100@0"
+        #EXTINF:5.0,
+        #EXT-X-BYTERANGE:10@9223372036854775800
+        mtproto:1
+        """
+        self.assertParseError(overflowingSegment, .malformedTag("EXT-X-BYTERANGE"))
+
+        let overflowingMap = """
+        #EXTM3U
+        #EXT-X-VERSION:4
+        #EXT-X-TARGETDURATION:5
+        #EXT-X-MAP:URI="mtproto:1",BYTERANGE="10@9223372036854775800"
+        #EXTINF:5.0,
+        #EXT-X-BYTERANGE:100@200
+        mtproto:1
+        """
+        self.assertParseError(overflowingMap, .malformedTag("EXT-X-MAP"))
+
+        let hugeDuration = """
+        #EXTM3U
+        #EXT-X-VERSION:4
+        #EXT-X-MAP:URI="mtproto:1",BYTERANGE="100@0"
+        #EXTINF:1e30,
+        #EXT-X-BYTERANGE:100@100
+        mtproto:1
+        """
+        self.assertParseError(hugeDuration, .malformedTag("EXTINF"))
+    }
 }

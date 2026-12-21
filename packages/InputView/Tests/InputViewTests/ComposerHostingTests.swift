@@ -1,0 +1,82 @@
+import AppKit
+import LoomAppKit; import Colors; import FoundationUtils
+import XCTest
+@testable import InputView
+
+final class ComposerHostingTests: XCTestCase {
+    func testTheLoomEditorOwnsFocusAndReleasesWithItsOwner() throws {
+        _ = NSApplication.shared
+        weak var releasedOwner: ChatInputTextView?
+        weak var releasedEditor: ComposerLoomEditor?
+        var retainedEditor: ComposerLoomEditor?
+
+        try autoreleasepool {
+            let frame = NSRect(x: 0, y: 0, width: 300, height: 80)
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let input = ChatInputTextView(frame: frame)
+            let editor = input.loomEditor
+            window.contentView?.addSubview(input.scrollView)
+            releasedOwner = input
+            releasedEditor = editor
+
+            XCTAssertIdentical(ChatInputTextView.owner(of: editor), input)
+            XCTAssertIdentical(ChatInputTextView.owner(of: editor.view), input)
+            let document = try XCTUnwrap(input.scrollView.documentView)
+            XCTAssertTrue(editor.view.isDescendant(of: document))
+            XCTAssertIdentical(editor.view.documentTextInput, editor.editor)
+            XCTAssertTrue(window.makeFirstResponder(input.editorResponder))
+            XCTAssertIdentical(window.firstResponder, editor.view)
+            XCTAssertTrue(window.hasEditableTextResponder)
+            editor.isEditable = false
+            XCTAssertFalse(window.hasEditableTextResponder)
+            editor.isEditable = true
+
+            XCTAssertTrue(window.makeFirstResponder(nil))
+            XCTAssertFalse(window.hasEditableTextResponder)
+            input.scrollView.removeFromSuperview()
+            input.scrollView.documentView = nil
+            editor.view.removeFromSuperview()
+            XCTAssertNil(editor.view.window)
+            retainedEditor = editor
+        }
+
+        XCTAssertNil(releasedOwner)
+        XCTAssertNil(retainedEditor?.host)
+        retainedEditor = nil
+
+        let deadline = Date().addingTimeInterval(0.75)
+        while releasedEditor != nil && Date() < deadline {
+            autoreleasepool { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        }
+        XCTAssertNil(releasedEditor)
+    }
+
+    func testSendSnapshotDrawsTheDraftWithoutItsCaret() throws {
+        _ = NSApplication.shared
+        let frame = NSRect(x: 0, y: 0, width: 180, height: 46)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let input = ChatInputTextView(frame: frame)
+        window.contentView?.addSubview(input.scrollView)
+        input.attributedText = NSAttributedString(string: "MMMM", attributes: [.font: NSFont.systemFont(ofSize: 16), .foregroundColor: NSColor.red])
+        input.updateLayout(size: frame.size, textHeight: input.textHeightForWidth(frame.width), transition: .immediate)
+        XCTAssertTrue(window.makeFirstResponder(input.editorResponder))
+        input.textView.caretColor = .blue
+        let image = NSBitmapImageRep(cgImage: try XCTUnwrap(input.caretlessSnapshot()))
+        var ink = 0
+        var caret = 0
+        for y in 0..<image.pixelsHigh {
+            for x in 0..<image.pixelsWide {
+                guard let pixel = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), pixel.alphaComponent > 0.5 else { continue }
+                if pixel.redComponent - pixel.blueComponent > 0.5 { ink += 1 }
+                if pixel.blueComponent - pixel.redComponent > 0.5 { caret += 1 }
+            }
+        }
+        XCTAssertGreaterThan(ink, 10)
+        XCTAssertEqual(caret, 0)
+        XCTAssertEqual(input.textView.caretColor, .blue)
+    }
+}

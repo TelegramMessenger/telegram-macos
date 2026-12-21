@@ -1,0 +1,121 @@
+test "verified badge and an emoji share the trailing position" {
+    handle("load")
+    expect(count(presentations) == 128)
+    expect(presentations[25].shown && presentations[25].smallWidth == 34 && presentations[25].bigWidth == 38)
+    expect(presentations[25].badge == "verified" && presentations[25].emoji == "status")
+    expect(presentations[25].stars && presentations[25].tintedOpacity == 0.4 && presentations[25].label == "verified")
+}
+
+test "warnings supersede emoji while verified art and warning narration retain their precedence" {
+    handle("load")
+    expect(presentations[18].badge == "scam" && presentations[18].emoji == "" && presentations[18].label == "scam")
+    expect(presentations[18].smallWidth == 36 && presentations[18].stars)
+    expect(presentations[23].badge == "verified" && presentations[23].label == "scam" && presentations[23].trust == "scam")
+    expect(presentations[23].smallWidth == 54 && presentations[23].bigWidth == 58)
+    expect(presentations[20].badge == "fake" && presentations[20].label == "fake")
+}
+
+test "the leading slot only hosts a custom verification icon" {
+    handle("load")
+    expect(presentations[96].shown && presentations[96].emoji == "verification" && presentations[96].smallWidth == 16)
+    expect(presentations[96].badge == "" && !presentations[96].stars && presentations[96].label == "verified")
+    expect(!presentations[80].shown && presentations[80].emoji == "")
+    expect(presentations[99].smallWidth == 36 && presentations[99].label == "scam")
+    expect(!presentations[32].shown && presentations[32].trust == "verified" && presentations[32].label == "")
+}
+
+test "premium star yields to emoji and ordinary peers have no badge" {
+    handle("load")
+    expect(presentations[8].badge == "premium" && presentations[8].label == "premium" && presentations[8].tintedOpacity == 1)
+    expect(presentations[24].badge == "" && presentations[24].emoji == "status" && presentations[24].label == "emojiStatus")
+    expect(!presentations[0].shown && presentations[0].label == "" && presentations[0].trust == "")
+}
+
+test "the emoji tucks under a badge and the stars sparkle beyond their 20 pt slot" {
+    handle("load")
+    expect(presentations[25].emojiOverlap == 7 && presentations[24].emojiOverlap == 0)
+    expect(presentations[24].starsArea == 20 && presentations[24].starsSide == 25)
+}
+
+test "badge art follows the kind, the selection and the premium size" {
+    expect(badgeIcon("verified", false, false) == "icon.peerVerified")
+    expect(badgeIcon("verified", true, false) == "icon.peerVerifiedActive")
+    expect(badgeIcon("scam", true, true) == "icon.peerScamActive")
+    expect(badgeIcon("fake", false, true) == "icon.peerFake")
+    expect(badgeIcon("premium", false, false) == "icon.statusPremium")
+    expect(badgeIcon("premium", true, true) == "icon.statusPremiumLarge")
+    expect(badgeIcon("", false, false) == "")
+}
+
+test "the tint is the selection ink, else the custom colour, else the accent" {
+    expect(statusTint(["selected": true, "color": "#FF0000"]) == "listSelectionText")
+    expect(statusTint(["selected": false, "color": "#FF0000"]) == "#FF0000")
+    expect(statusTint(["selected": false, "color": ""]) == "accent")
+}
+
+test "a premium peer draws the tinted star badge at its natural slot" {
+    handle("update", args: [["mask": 8, "statusFile": "", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": false, "source": "a"]])
+    expect(element("badge").exists)
+    expect(element("badge").frame.width == 16)
+    expect(!element("emoji").exists)
+    expect(!element("stars").exists)
+    expect(!motionContent)
+}
+
+test "an emoji status tucks under the verified badge and sparkles with its gift colour" {
+    handle("update", args: [["mask": 25, "statusFile": "42", "verificationFile": "", "giftColor": "#FFAA00FF", "selected": false, "big": false, "playTwice": false, "color": "", "animated": false, "source": "a"]])
+    expect(element("emoji").exists)
+    expect(element("emoji").frame.width == 34)
+    expect(element("stars").exists)
+    expect(element("stars").frame.width == 25)
+    expect(sticker.fileId == "42" && sticker.loops == false && sticker.appear == "|")
+    expect(motionContent)
+}
+
+test "the sticker is reused unless its file, size or needed tint changes" {
+    handle("update", args: [["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    expect(sticker.key == "7:1")
+    handle("update", args: [["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    expect(sticker.key == "7:1")
+    handle("update", args: [["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": true, "big": false, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    expect(sticker.key == "7:2")
+    expect(sticker.appear == "|")
+    set(file: ["id": "7", "found": true, "defaultPack": false, "paintToText": false])
+    handle("update", args: [["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    expect(sticker.key == "7:2")
+    handle("update", args: [["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": true, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    expect(sticker.key == "7:3")
+    handle("update", args: [["mask": 24, "statusFile": "8", "verificationFile": "", "giftColor": "", "selected": false, "big": true, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    expect(sticker.key == "8:4")
+    expect(sticker.appear == "grow@0.1/0.2/easeOut|")
+    expect(file == null)
+}
+
+test "a custom colour dims default-pack statuses and unresolved warnings" {
+    handle("update", args: [["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "#00FF00FF", "animated": false, "source": "a"]])
+    expect(statusOpacity(["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "#00FF00FF", "animated": false, "source": "a"], statusPresentation(24), sticker, file) == 1)
+    set(file: ["id": "7", "found": true, "defaultPack": true, "paintToText": false])
+    expect(statusOpacity(["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "#00FF00FF", "animated": false, "source": "a"], statusPresentation(24), sticker, file) == 0.4)
+    expect(statusOpacity(["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": false, "source": "a"], statusPresentation(24), sticker, file) == 1)
+    expect(statusOpacity(["mask": 18, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "#00FF00FF", "animated": false, "source": "a"], statusPresentation(18), null, null) == 0.4)
+    expect(statusOpacity(["mask": 8, "statusFile": "", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "#00FF00FF", "animated": false, "source": "a"], statusPresentation(8), null, null) == 1)
+}
+
+test "animated removals shrink a replaced emoji and fade a dropped one" {
+    handle("update", args: [["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    handle("prepare", args: [["mask": 24, "statusFile": "9", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    expect(stickerExit == "shrink@0.01/0.2/easeOut")
+    handle("prepare", args: [["mask": 24, "statusFile": "9", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": false, "source": "a"]])
+    expect(stickerExit == "")
+    handle("prepare", args: [["mask": 8, "statusFile": "", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    expect(stickerExit == "fade/0.2/easeOut")
+    expect(badgeExit == "|")
+    handle("prepare", args: [["mask": 0, "statusFile": "", "verificationFile": "", "giftColor": "", "selected": false, "big": false, "playTwice": false, "color": "", "animated": true, "source": "a"]])
+    expect(badgeExit == "|shrink@0.01/0.2/easeOut")
+}
+
+test "the leading slot shows the verification icon from its own file" {
+    handle("update", args: [["mask": 96, "statusFile": "5", "verificationFile": "6", "giftColor": "", "selected": false, "big": true, "playTwice": false, "color": "", "animated": false, "source": "a"]])
+    expect(sticker.fileId == "6" && sticker.loops && sticker.width == 20 && sticker.height == 20)
+    expect(!element("stars").exists && !element("badge").exists)
+}

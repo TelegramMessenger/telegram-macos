@@ -1,0 +1,3 @@
+component TokenFieldTokens(tokens, failed = []) {
+    slot input(tokens) {}
+}

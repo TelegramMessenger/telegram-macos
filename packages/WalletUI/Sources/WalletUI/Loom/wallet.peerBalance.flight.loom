@@ -1,0 +1,142 @@
+let flightPi = 3.141592653589793
+let flightOpen = [-10000, -10000, 20000, 20000]
+let flightRest = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+func flightSmooth(v) = clamp(v, 0, 1) * clamp(v, 0, 1) * (3 - 2 * clamp(v, 0, 1))
+
+func flightSpring(c, time, start, arrival, hold) {
+    let reach = c.dismissing ? 0 : arrival
+    let wait = hold * c.impact
+    let t = max(0, time - wait) / (c.impact - wait)
+    let elapsed = time - c.impact
+    return time < c.impact ? (t * t * t - 2 * t * t + t) * start + (-2 * t * t * t + 3 * t * t) + (t * t * t - t * t) * reach : 1 + reach / ((c.impact - wait) * 14) * pow(2.718281828459045, -6 * elapsed) * sin(14 * elapsed) * c.tail
+}
+
+func flightMatrix(c, pitch, yaw, roll, scale) {
+    let cx = cos(pitch)
+    let sx = sin(pitch)
+    let cy = cos(yaw)
+    let sy = sin(yaw)
+    let cz = cos(roll)
+    let sz = sin(roll)
+    let depth = 0 - c.tail / c.camera
+    let x = [cz * cy * scale, (cz * sy * sx + sz * cx) * scale, (sz * sx - cz * sy * cx) * scale]
+    let y = [0 - sz * cy * scale, (cz * cx - sz * sy * sx) * scale, (cz * sx + sz * sy * cx) * scale]
+    let z = [sy, 0 - cy * sx, cy * cx]
+    return [x[0], x[1], x[2], x[2] * depth, y[0], y[1], y[2], y[2] * depth, z[0], z[1], z[2], z[2] * depth, 0, 0, 0, 1]
+}
+
+func flightMoved(m, dx, dy) = [m[0] + m[3] * dx, m[1] + m[3] * dy, m[2], m[3], m[4] + m[7] * dx, m[5] + m[7] * dy, m[6], m[7], m[8] + m[11] * dx, m[9] + m[11] * dy, m[10], m[11], dx, dy, 0, 1]
+
+func flightDepth(q, m) = max(0.001, q[0] * m[3] + q[1] * m[7] + 1)
+func flightXs(c, m) = map(c.corners, q => (q[0] * m[0] + q[1] * m[4]) / flightDepth(q, m))
+func flightYs(c, m) = map(c.corners, q => (q[0] * m[1] + q[1] * m[5]) / flightDepth(q, m))
+func flightTravel(c, time) = flightSpring(c, time, 1.2, 0.16, 0.1)
+
+func flightPose(c, time) {
+    let twist = flightSmooth((time / c.impact - c.sidewaysHold + 0.05) / 0.3)
+    let velocity = twist == 0 ? 0 : (flightTravel(c, time + 0.004) - flightTravel(c, time - 0.004)) / 0.008 * c.impact / 1.5 * twist
+    let pitch = c.slotPitch * (1 - flightSpring(c, time, 0, 0.16, 0.38))
+    let roll = (flightSpring(c, time, 0, 0.18, 0.4) - 1) * flightPi / 2
+    let scale = c.startScale + (1 - c.startScale) * flightSpring(c, time, 0, 0.13, 0.4)
+    return ["matrix": flightMatrix(c, pitch, velocity * 9 * flightPi / 180, roll, scale), "travel": flightTravel(c, time), "side": flightSpring(c, time, 0, 0.16, c.sidewaysHold), "velocity": velocity]
+}
+
+func flightCenterY(c, ys, travel) = c.slotLine - max(ys) + (c.midY - c.slotLine + max(ys)) * travel
+
+func flightPath(dismissing, source, card, tail) {
+    let impact = dismissing ? 1 : 0.5
+    let halfWidth = card[2] * 0.5
+    let halfHeight = card[3] * 0.5
+    let slotPitch = 50 * flightPi / 180
+    let slotScale = min(1, source[2] / max(1, card[3]))
+    let slotLine = source[1] + source[3] / 2
+    let base = ["impact": impact, "tail": tail, "dismissing": dismissing, "camera": max(280, card[2] * 1.2), "slotPitch": slotPitch, "slotLine": slotLine, "midY": card[1] + halfHeight,
+        "corners": [[0 - halfWidth, 0 - halfHeight], [halfWidth, 0 - halfHeight], [halfWidth, halfHeight], [0 - halfWidth, halfHeight]],
+        "sidewaysHold": card[1] < slotLine && !dismissing ? 0.6 : 0.45, "startScale": 1]
+    let slotReach = max(map(flightXs(base, flightMatrix(base, slotPitch, 0, 0 - flightPi / 2, slotScale)), x => abs(x)))
+    let c = [...base, "startScale": slotScale * min(1, source[2] * 0.45 / max(1, slotReach))]
+    let peak = dismissing ? 0.42 : 0.6 * impact
+    let pose = flightPose(c, peak)
+    let ys = flightYs(c, pose.matrix)
+    let peakTravel = max(0.001, pose.travel)
+    return [...c, "peak": peak, "peakTravel": peakTravel, "fall": dismissing ? 1 - peak : 0.8 * impact,
+        "clearance": max(0, slotLine + 4 - flightCenterY(c, ys, pose.travel) - min(ys)),
+        "slope": (flightTravel(c, peak + 0.004) - flightTravel(c, peak - 0.004)) / 0.008 / peakTravel]
+}
+
+func flightFrameOn(c, p, source, card) {
+    let pose = flightPose(c, p)
+    let t = min(1, (p - c.peak) / c.fall)
+    let dip = p < c.peak ? pose.travel / c.peakTravel : (2 * t * t * t - 3 * t * t + 1) + (t * t * t - 2 * t * t + t) * c.slope * c.fall
+    let slotX = source[0] + source[2] / 2
+    let midX = card[0] + card[2] * 0.5
+    let dx = slotX + (midX - slotX) * pose.side + card[2] * 0.055 * pose.velocity - midX
+    let dy = flightCenterY(c, flightYs(c, pose.matrix), pose.travel) + c.clearance * dip - c.midY
+    let clipped = p < (c.clearance > 0 ? c.peak : (c.dismissing ? 0.75 : c.impact))
+    return ["matrix": flightMoved(pose.matrix, dx, dy), "mask": clipped ? [-10000, c.slotLine - card[1], 20000, 10000] : flightOpen, "alpha": flightSmooth(p / 0.045),
+        "button": flightSpring(c, p - (c.dismissing ? 0 : 0.06), 2.4, 0.25, 0)]
+}
+
+func flightTail(p) = 1 - flightSmooth((p - 0.88) / 0.12)
+
+func flightFrame(path, progress, source, card) {
+    let p = clamp(progress, 0, 1)
+    return p == 1 ? ["matrix": flightRest, "mask": flightOpen, "alpha": 1, "button": 1] : flightFrameOn(p <= 0.88 ? path : flightPath(path.dismissing, source, card, flightTail(p)), p, source, card)
+}
+
+func flightFrames(t) {
+    let n = min(120, max(2, ceil(t.duration * 120)))
+    let progress = map(range(n + 1), i => t.from + (t.to - t.from) * i / n)
+    let path = t.source == nil ? nil : flightPath(t.dismissing, t.source, t.card, 1)
+    let frames = map(progress, p => path == nil ? ["matrix": flightRest, "mask": flightOpen, "alpha": p, "button": 1 - pow(1 - min(1, p / 0.77), 3)] : flightFrame(path, p, t.source, t.card))
+    return ["frames": frames, "progress": progress, "times": map(range(n + 1), i => i / n), "duration": t.duration, "since": t.since]
+}
+
+func flightCardTrack(f) = ["opacity": map(f.frames, v => v.alpha), "matrix": map(f.frames, v => v.matrix), "mask": map(f.frames, v => v.mask), "times": f.times, "duration": f.duration, "since": f.since]
+func flightButtonTrack(f, reduced) = ["y": map(f.frames, v => reduced ? 0 : 12 * (1 - v.button)), "opacity": map(f.frames, (v, i) => reduced ? f.progress[i] : clamp(v.button, 0, 1)), "times": f.times, "duration": f.duration, "since": f.since]
+
+func flightCorner(card, m, a, b) = [(card[2] * a * m[0] + card[3] * b * m[4] + m[12]) / (card[2] * a * m[3] + card[3] * b * m[7] + m[15]), (card[2] * a * m[1] + card[3] * b * m[5] + m[13]) / (card[2] * a * m[3] + card[3] * b * m[7] + m[15])]
+func flightDistance(f) {
+    let r = flightFrame(flightPath(f[0], f[1], f[2], 1), f[3], f[1], f[2])
+    let points = reduce([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0.1, -0.2]], [], (list, q) => list + flightCorner(f[2], r.matrix, q[0], q[1]))
+    return max([max(map(points, (v, i) => abs(v - f[4][i]))), abs(r.mask[1] - f[5]), abs(r.alpha - f[6]), abs(r.button - f[7])])
+}
+
+func slotEase(p) = 1 - pow(1 - clamp(p, 0, 1), 2)
+
+func cardSlotPose(t, p) {
+    let w = max(1, t.card[2])
+    let h = max(1, t.card[3])
+    let closing = t.to == 0 && t.from == 1 && t.source != nil
+    let time = closing ? (1 - p) * 410 : p * 640
+    let button = closing ? slotEase((240 - time) / 110) : slotEase((time - (t.source == nil ? 100 : 300)) / (t.source == nil ? 250 : 300))
+    let alpha = slotEase(time / 200)
+    return t.source == nil ? ["matrix": flightMatrix(["tail": 0, "camera": w], 0, 0, 0, 0.9 + alpha * 0.1), "alpha": alpha, "mask": flightOpen, "button": button] : slotPose(t, w, h, closing, time, button)
+}
+
+func slotPose(t, w, h, closing, time, button) {
+    let size = max(1, t.source[2] - t.source[3] / 2) / h
+    let length = size * 1.205
+    let slide = closing ? 1 - clamp((time - 255) / 105, 0, 1) * (1 + t.source[3] / (w * length)) : min(1, time / 180)
+    let elapsed = max(0, time - 180)
+    let phase = elapsed * flightPi / 205
+    let glide = closing ? 1 - pow(clamp((time - 80) / 175, 0, 1), 3) : slotEase(elapsed / 205)
+    let turn = closing ? glide : elapsed >= 370 ? 1 : 1 - pow(0.037, elapsed / 205) * (cos(phase) + 1.04945 * sin(phase))
+    let angle = (turn - 1) * flightPi / 2
+    let sx = min(1.02, length + (1 - length) * turn)
+    let lean = 0.41 / (2 + (2 * slide - 1) * 0.41) * (1 - glide)
+    let sy = (slide < 1 ? size * (1 + (slide - 0.5) * 0.41) : sx) * (1 - lean * lean)
+    let mouth = t.source[1] + t.source[3] - t.card[1]
+    let dx = (t.source[0] + t.source[2] / 2 - t.card[0] - w / 2) * (1 - glide)
+    let dy = (mouth + (slide - 0.5) * length * w - h / 2) * (1 - glide)
+    let base = [cos(angle) * sx, sin(angle) * sx, 0, lean * 2 / w, 0 - sin(angle) * sy, cos(angle) * sy, 0, 0, 0, 0, 1, 0, cos(angle) * sx * lean * w / 2, sin(angle) * sx * lean * w / 2, 0, 1]
+    let matrix = flightMoved(base, dx, dy)
+    return ["matrix": turn == 1 && glide == 1 ? flightRest : slice(matrix, 0, 12) + [dx + base[12], dy + base[13], 0, 1], "mask": slide < 1 ? [-10000, mouth, 20000, 10000] : flightOpen, "alpha": slide <= 0 ? 0 : 1, "button": button]
+}
+
+func slotFrames(t) {
+    let n = max(2, ceil(t.duration * 120))
+    let times = map(range(n + 1), i => i / n)
+    return ["frames": map(times, i => cardSlotPose(t, t.from + (t.to - t.from) * i)), "times": times, "duration": t.duration, "since": t.since]
+}

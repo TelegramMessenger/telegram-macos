@@ -1,0 +1,33 @@
+{
+  "state": {
+    "folderName": "Work",
+    "includedIds": {"101": true, "102": true, "103": true, "104": true, "105": false},
+    "link": {"url": "https://t.me/addlist/AbCdEfGh123", "title": "Team chats", "peers": ["101", "102"]}
+  },
+  "libraries": {
+    "folders.linkPeers": {"value": {"ready": true, "peers": [
+      {"id": "101", "title": "Design team", "eligible": true, "kind": "group"},
+      {"id": "102", "title": "Release notes", "eligible": true, "kind": "channel"},
+      {"id": "103", "title": "Weekly planning with a very long group title that does not fit", "eligible": true, "kind": "group"},
+      {"id": "104", "title": "Anna Petrova", "eligible": false, "kind": "user"},
+      {"id": "105", "title": "Helper Bot", "eligible": false, "kind": "bot"}
+    ]}}
+  },
+  "width": 400,
+  "height": 760,
+  "scenarios": {
+    "allSelected": {"actions": [{"tap": "selectAll"}]},
+    "noLink": {"state": {"link": null}},
+    "single": {"libraries": {"folders.linkPeers": {"value": {"ready": true, "peers": [
+      {"id": "101", "title": "Design team", "eligible": true, "kind": "group"}
+    ]}}}},
+    "ineligible": {"state": {"link": null}, "libraries": {"folders.linkPeers": {"value": {"ready": true, "peers": [
+      {"id": "104", "title": "Anna Petrova", "eligible": false, "kind": "user"},
+      {"id": "105", "title": "Helper Bot", "eligible": false, "kind": "bot"}
+    ]}}}},
+    "empty": {"state": {"link": null}, "libraries": {"folders.linkPeers": {"value": {"ready": true, "peers": []}}}},
+    "loading": {"libraries": {"folders.linkPeers": {"value": {"ready": false, "peers": []}}}},
+    "saveError": {"state": {"selectionOverrides": ["103"]}, "libraries": {"folders.editLink": {"error": "failed"}}, "actions": [{"handle": "appear"}, {"handle": "primary"}, {"advance": 25}]},
+    "saved": {"state": {"selectionOverrides": ["103"]}, "libraries": {"folders.editLink": {"value": "saved"}}, "actions": [{"handle": "appear"}, {"handle": "primary"}, {"advance": 25}]}
+  }
+}

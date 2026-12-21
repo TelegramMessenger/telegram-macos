@@ -115,6 +115,46 @@ final class DraftStore {
         return out
     }
 
+    static func directoryEntryName(_ entry: dirent) -> String? {
+        let length = Int(entry.d_namlen)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(length)
+        for child in Mirror(reflecting: entry.d_name).children.prefix(length) {
+            guard let character = child.value as? CChar, character != 0 else {
+                break
+            }
+            bytes.append(UInt8(bitPattern: character))
+        }
+        let name = String(decoding: bytes, as: UTF8.self)
+        return Array(name.utf8) == bytes ? name : nil
+    }
+
+    static func readUpTo(_ fd: Int32, count: Int) -> Data? {
+        guard count >= 0 else {
+            return nil
+        }
+        var data = Data(capacity: count)
+        var chunk = [UInt8](repeating: 0, count: min(max(count, 1), 1 << 16))
+        while data.count < count {
+            let wanted = min(chunk.count, count - data.count)
+            let received = Darwin.read(fd, &chunk, wanted)
+            if received == 0 {
+                break
+            }
+            if received < 0 {
+                if errno == EINTR {
+                    continue
+                }
+                return nil
+            }
+            guard received <= wanted else {
+                return nil
+            }
+            data.append(contentsOf: chunk[0 ..< received])
+        }
+        return data
+    }
+
     private static func read(_ fd: Int32, prefix: String, remaining: inout Int, members: inout Int, into files: inout [String: Data]) throws {
         let duplicate = dup(fd)
         guard duplicate >= 0 else { throw StudioError.denied("Cannot read the draft folder") }
@@ -129,9 +169,7 @@ final class DraftStore {
                 if errno != 0 { throw StudioError.denied("Cannot enumerate the draft folder") }
                 return
             }
-            let name = withUnsafeBytes(of: entry.pointee.d_name) {
-                String(validatingUTF8: $0.baseAddress!.assumingMemoryBound(to: CChar.self))
-            }
+            let name = directoryEntryName(entry.pointee)
             guard let name, !name.hasPrefix(".") else { continue }
             members += 1
             guard members <= maxFiles * 4 else { throw StudioError.budget("Too many draft entries") }
@@ -157,29 +195,12 @@ final class DraftStore {
                 throw StudioError.denied("Draft member \(path) is not a bounded regular file")
             }
             let size = Int(info.st_size)
-            var data = Data(count: size + 1)
-            let count = data.withUnsafeMutableBytes { bytes in
-                var offset = 0
-                while offset < bytes.count {
-                    let count = Darwin.read(child, bytes.baseAddress?.advanced(by: offset), bytes.count - offset)
-                    if count == 0 { break }
-                    if count < 0 {
-                        if errno == EINTR { continue }
-                        return -1
-                    }
-                    offset += count
-                }
-                return offset
+            guard let data = readUpTo(child, count: size + 1), data.count == size else {
+                throw StudioError.denied("Draft member \(path) changed while reading")
             }
-            guard count == size else { throw StudioError.denied("Draft member \(path) changed while reading") }
-            data.count = size
             remaining -= size
             files[path] = data
         }
-    }
-
-    func texts(_ id: String) throws -> [String: String] {
-        try files(id).mapValues { String(decoding: $0, as: UTF8.self) }
     }
 
     func updated(_ id: String, files: [String: Data], changes: [String: Data?]) throws -> [String: Data] {

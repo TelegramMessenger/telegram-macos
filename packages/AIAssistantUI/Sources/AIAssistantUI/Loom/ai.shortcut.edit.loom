@@ -3,33 +3,39 @@ meta button = "AIShortcut.EditorController.Save"
 meta closeButton = true
 meta width = 400
 meta height = 520
+meta titleState = "heading"
 
 import "./ai.error.loom"
 import ui
 import ai
 
 state original = ["id": "", "title": "", "json": "", "pinned": true]
+state heading = "AIShortcut.EditorController.NewShortcut"
 state name = ""
 state icon = ""
 state iconFileId = nil
-state pickedIcon = ""
+state pickedIcon = nil
 state script = ""
 state describe = ""
 state generating = false
 state error = ""
-state showInChat = true
+state showInChat = nil
 state canDelete = false
 state canPickEmoji = false
 
 func scriptProblemText(problem) = problem.line != nil ? l10n("AIShortcut.Line_other", problem.line, problem.message) : problem
 func canWrite() = describe != "" && !generating
+func shownInChat() = showInChat ?? original.pinned ?? true
 
+on appear() { heading = original.id == "" ? "AIShortcut.EditorController.NewShortcut" : "AIShortcut.EditorController.EditShortcut" }
 on input(id, text) {
-    if id == "icon" && text != pickedIcon { iconFileId = nil }
+    if id == "icon" && text != (pickedIcon ?? original.icon ?? "") { iconFileId = nil }
     if id == "script" { error = "" }
 }
-on submit(id) { emit("primary") }
-on primary() { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, showInChat) }
+on submit(id) {
+    if id == "describe" { emit("write") } else { emit("primary") }
+}
+on primary() { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, shownInChat()) }
 on saved(problem) {
     let message = scriptProblemText(problem)
     if message == "" { ui.done() } else { error = message; ui.shake("script") }
@@ -55,57 +61,51 @@ on written(problem, shortcut) {
     }
 }
 on step(line) { script = ai.appendShortcutStep(script, line); error = "" }
-on toggle(id) { showInChat = !showInChat }
+on toggle(id) { showInChat = !shownInChat() }
 on deleteConfirmed() { ai.deleteShortcut(original.id); ui.done("deleted") }
 
 component StepsHelp(text) {
-    Text(text).font(size: 12).color(.listGray).markdown().padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+    Label(text: text, role: .note, tone: .muted).markdown().padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
 }
 
-Screen {
-    SectionGap()
-    Card {
-        InputRow(text: $name, id: "title", placeholder: l10n("AIShortcut.EditorController.NamePlaceholder"), limit: 40, counter: true)
-        RowSeparator()
-        ZStack(alignment: .trailing) {
-            HStack(spacing: 0) {
-                TextField(l10n("AIShortcut.EditorController.EmojiPlaceholder"), text: $icon).limit(4).id("icon").fillWidth().onChange { emit("input", "icon", icon) }.onTap { emit("submit", "icon") }
-            }.padding(leading: 14, top: 12, bottom: 11, trailing: canPickEmoji ? 46 : 14).fillWidth()
-            if canPickEmoji {
-                ImageButton(image: "icon.emojiSmileTab").id("emojiPicker").onTap { ai.pickEmoji("emoji", "emojiPicker") }.padding(top: 2, trailing: 14)
-            }
-        }.fillWidth()
-    }
-    SectionGap()
-    Header(text: l10n("AIShortcut.EditorController.WriteWithAI"))
-    Card {
-        InputRow(text: $describe, id: "describe", placeholder: script == "" ? l10n("AIShortcut.EditorController.DescribeShortcutPlaceholder") : l10n("AIShortcut.EditorController.DescribeChangePlaceholder"), limit: 400, counter: true)
-        RowSeparator()
-        Row(id: "generate", enabled: canWrite()) {
-            RowTitle(text: generating ? l10n("AIShortcut.EditorController.WritingSteps") : (script == "" ? l10n("AIShortcut.EditorController.WriteSteps") : l10n("AIShortcut.EditorController.RewriteSteps")), color: canWrite() ? "accent" : "secondary")
-            Spacer()
-            if generating { RowLoading() }
-        }.onTap { emit("write") }
-    }
-    SectionGap()
-    Header(text: l10n("AIShortcut.EditorController.Steps"))
-    Card {
-        InputRow(text: $script, id: "script", placeholder: l10n("AIShortcut.EditorController.ScriptPlaceholder"), limit: 6000, counter: true)
-        RowSeparator()
-        HStack(spacing: 0) { RowTitle(text: l10n("AIShortcut.EditorController.AddStep"), color: "accent"); Spacer() }
-            .padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().id("steps")
+on open(id) {
+    if id == "generate" { emit("write") }
+    if id == "delete" { ui.confirm("deleteConfirmed", l10n("AIAssistant.Shortcuts.DeleteShortcut", original.title), l10n(original.pinned ? "AIShortcut.ChipMenu.RemovedFromAllChats" : "AIShortcut.ChipMenu.RemovedFromLibrary"), l10n("AIAssistant.Shortcuts.Delete")) }
+}
+on disabled(id) { }
+
+FormPage(sections: [
+    ["id": "identity", "gap": sectionGap],
+    ["header": l10n("AIShortcut.EditorController.WriteWithAI"), "rows": [
+        ["kind": "input", "id": "describe", "value": $describe, "placeholder": script == "" ? l10n("AIShortcut.EditorController.DescribeShortcutPlaceholder") : l10n("AIShortcut.EditorController.DescribeChangePlaceholder"), "limit": 400, "counter": true],
+        ["kind": "action", "id": "generate", "title": generating ? l10n("AIShortcut.EditorController.WritingSteps") : (script == "" ? l10n("AIShortcut.EditorController.WriteSteps") : l10n("AIShortcut.EditorController.RewriteSteps")), "enabled": canWrite(), "loading": generating]]],
+    ["header": l10n("AIShortcut.EditorController.Steps"), "error": error != "" ? error : nil, "rows": [
+        ["kind": "input", "id": "script", "value": $script, "placeholder": l10n("AIShortcut.EditorController.ScriptPlaceholder"), "limit": 6000, "counter": true],
+        ["kind": "addStep", "id": "steps", "title": l10n("AIShortcut.EditorController.AddStep")]]],
+    ["id": "help", "gap": 0],
+    ["rows": [["kind": "switch", "id": "chat", "title": l10n("AIShortcut.EditorController.ShowInAllChats"), "on": shownInChat()]]],
+    ["hidden": !canDelete, "rows": [["kind": "action", "id": "delete", "title": l10n("AIShortcut.EditorController.DeleteShortcut"), "color": "red"]]]
+]) {
+    slot row(r) {
+        PressRow { HStack(spacing: 0) { RowTitle(text: r.title, color: "accent"); Spacer() }
+            .padding(h: rowInset).frame(minHeight: 40).fillWidth() }.fillWidth().tapOnPress().id(r.id)
             .onTap { ui.menu("step", stepExamples()) }
             .onMenu { ui.menu("step", stepExamples()) }
     }
-    if error != "" { InputError(text: error) }
-    StepsHelp(text: l10n("AIShortcut.EditorController.StepsHelp"))
-    SectionGap()
-    Card { SwitchRow(title: l10n("AIShortcut.EditorController.ShowInAllChats"), on: showInChat, id: "chat") }
-    if canDelete {
-        SectionGap()
-        Card {
-            ActionRow(title: l10n("AIShortcut.EditorController.DeleteShortcut"), id: "delete", color: "red")
-                .onTap { ui.confirm("deleteConfirmed", l10n("AIAssistant.Shortcuts.DeleteShortcut", original.title), l10n(original.pinned ? "AIShortcut.ChipMenu.RemovedFromAllChats" : "AIShortcut.ChipMenu.RemovedFromLibrary"), l10n("AIAssistant.Shortcuts.Delete")) }
+    slot section(s) {
+        if s.id == "identity" {
+            Card {
+                InputRow(text: $name, id: "title", placeholder: l10n("AIShortcut.EditorController.NamePlaceholder"), limit: 40, counter: true)
+                RowSeparator()
+                ZStack(alignment: .trailing) {
+                    InputRow(text: $icon, id: "icon", placeholder: l10n("AIShortcut.EditorController.EmojiPlaceholder"), limit: 4).margin(trailing: canPickEmoji ? 32 : 0)
+                    if canPickEmoji {
+                        ImageButton(image: "icon.emojiSmileTab").id("emojiPicker").onTap { ai.pickEmoji("emoji", "emojiPicker") }.padding(top: 2, trailing: 14)
+                    }
+                }.fillWidth()
+            }
+        } else {
+            StepsHelp(text: l10n("AIShortcut.EditorController.StepsHelp"))
         }
     }
     SectionGap()

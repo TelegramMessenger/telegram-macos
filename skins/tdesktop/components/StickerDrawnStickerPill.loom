@@ -1,0 +1,11 @@
+component StickerDrawnStickerPill(p) {
+    ZStack(alignment: .topLeading) {
+        Rect().background("serviceBackground").frame(width: p.w, height: p.h).cornerRadius(6).offset(x: p.x, y: p.y)
+        for t, pos in p.parts key pos {
+            Text(spans: t.s).offset(x: t.x, y: t.y)
+        }
+        for m in p.marks key m.n {
+            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+        }
+    }.frame(width: p.ww, height: p.wh).zIndex(1).id(p.id).offset(x: p.ox, y: p.oy)
+}

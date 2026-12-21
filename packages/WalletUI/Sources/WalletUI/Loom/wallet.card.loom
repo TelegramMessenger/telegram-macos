@@ -1,0 +1,1421 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+import haptic
+import motion
+import time
+
+import "./wallet.gram-format.loom"
+import "./wallet.fiat-format.loom"
+import "./wallet.scramble.loom"
+import "./wallet.card.layout.loom"
+import "./wallet.card.sway.loom"
+import "./wallet.card.placement.loom"
+import "./wallet.sticker.rules.loom"
+
+state ready = true
+state transfer = false
+state size = [336, 212]
+state scale = 2
+state diamond = true
+state integral = ""
+state fractional = ""
+state currency = "GRAM"
+state fiat = "—"
+state name = ""
+state address = ""
+state recipient = ""
+state collapse = 0
+state folded = false
+state reduceMotion = false from motion.reduced()
+state accent = "#6DDCFF"
+state addressColor = "#005DDA"
+state edge = ["#000000", "#000000"]
+state surfaceClock = 0 from time.frame(60, nil, surfaceMoving(), true)
+state chipPhase = 0
+state chipRendered = nil
+state integralBox = ["width": 0, "height": 0]
+state balanceBox = ["width": 0, "height": 0]
+state fractionalBox = ["width": 0, "height": 0]
+state currencyBox = ["width": 0, "height": 0]
+state fiatBox = ["width": 0, "height": 0]
+state nameBox = ["width": 0, "height": 0]
+state recipientBox = ["width": 0, "height": 0]
+state addressBox = ["width": 0, "height": 0]
+
+state stockShineTable = []
+state shineCurrent = []
+state shinePrevious = []
+state infoFrame = ["width": 0, "height": 0]
+state current = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+state previous = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+state wave = "idle"
+state origin = [0, 0]
+state radius = 0
+state base = "#0088FF"
+state twinkle = true
+state bevelBase = [0, 0.2462013, 1]
+state bevelFrom = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+state bevelTo = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+state bevelMix = 0
+state pattern = ""
+state patternAspect = 1
+state patternTo = false
+state patternFrom = false
+state patternProgress = 1
+state intro = nil
+state introStarted = false
+state introAt = 0
+state introDuration = 0
+state introFiatDelay = 0
+state introFade = 0
+state introPace = 1
+state introLead = 0
+state addressClock = 0 from time.frame(60, introAt, addressScrambling(), true)
+state enabled = true
+state stickers = []
+state stickerMode = ""
+state stickerBase = 83.4 / 361
+state stickerLimits = [32 / 83.4, 1.1]
+state interacting = false
+state stage = [:]
+state stickerDrop = nil
+state stickerStyled = []
+state takesStickers = true
+state stickerSpot = nil
+state spinSeen = nil
+state spinRate = 0
+state sway = 0
+state swaySeen = 0
+state swayClock = 0 from time.frame(0, nil, swayMoving(), true)
+state grip = nil
+state overSelection = false
+state selectionTimer = nil
+state players = []
+state playerRun = 0
+state settlingId = nil
+state settlingJob = nil
+state stickerHint = false
+state stickerHintShape = ["x": 0, "y": 0, "width": 0, "aspect": 1, "angle": 0, "points": []]
+state selection = [0, 0, 0, 0]
+state selectionShown = false
+state selectionAnimated = false
+state editing = nil
+state ringFrom = [0.047, 0.451, 0.835]
+state ringTo = [0.047, 0.451, 0.835]
+state tintFrom = [0, 0, 0]
+state tintTo = [0, 0, 0]
+state tintAmounts = [0, 0]
+state styled = false
+state styleProgress = 1
+state receding = false
+state qrFrame = ["width": 0, "height": 0]
+state addressFrame = ["width": 0, "height": 0]
+state iconFrame = ["width": 0, "height": 0]
+state oldPattern = ""
+state patternTint = ""
+state oldPatternTint = ""
+state selectedSticker = nil
+state pressTarget = nil
+state styleTo = nil
+state styleAt = [0, 0]
+state styleImage = ""
+state styleImageAspect = nil
+state styleWave = nil
+state styleRun = 0
+state spoken = ["balance": "0", "details": nil]
+state styleClock = 0 from time.frame(0, styleRun, styleWave != nil, true)
+
+let stars = [[14, 10], [70, 26], [126, 14], [188, 28], [248, 14], [22, 50], [120, 48], [212, 50], [262, 50], [222, 76], [56, 144], [110, 156], [156, 144], [188, 160], [156, 196], [188, 196]]
+let blurReach = 24
+let shineTurn = -58 * 3.141592653589793 / 180
+let monoAscender = 0.966796875
+let scrambleMarker = "#01020300"
+
+func px(v) = floor(v * scale) / scale
+func smooth(t) = clamp(t, 0, 1) * clamp(t, 0, 1) * (3 - 2 * clamp(t, 0, 1))
+func unit() = size[0] / 336
+func cardRadius() = 20 * unit()
+func s() = size[0] / (transfer ? 361 : 370)
+func balanceRight() = size[0] - qrWidth() - 47 * s() - 10 * s()
+func balanceTextWidth() = integralBox.width + (fractional == "" ? 0 : fractionalBox.width) + currencyBox.width
+func balanceScale() = transfer ? 1 : min(1, max(0, balanceRight() - 20 * s()) / max(1, (33.25 + (fractional == "" ? 0 : 1) + 5) * s() + balanceTextWidth()))
+func fiatScale() = transfer ? 1 : min(1, max(0, balanceRight() - 24 * s()) / max(1, fiatBox.width))
+func cs() = s() * balanceScale()
+
+func collapseFraction() = reduceMotion ? 0 : clamp(collapse, 0, 1)
+func detailsAlpha() = 1 - smooth((collapse - 0.3) / 0.3)
+func currencyAlpha() = 1 - smooth(collapse / 0.25)
+func collapsePitch() = 3.141592653589793 / 3 * collapseFraction() * (2 - collapseFraction())
+func collapseScale() = 1 + (0.19 - 1) * collapseFraction()
+func collapseDepth() = -collapseFraction() / 650
+func collapseMatrix() = collapseMatrixOf(collapseScale(), sin(collapsePitch()), cos(collapsePitch()), collapseDepth(), -collapseDepth() * size[0] / 2, -collapseDepth() * size[1] / 2)
+func collapseMatrixOf(k, sn, cn, depth, a, b) = [k, 0, 0, 0, k * sn * a, k * cn + k * sn * b, k * sn, k * sn * depth, cn * a, -sn + cn * b, cn, cn * depth, 0, 0, 0, 1]
+
+func diamondFrame() = diamondGeometry(s(), s(), gramIcon(s(), s())).diamond
+
+func iconSide() = gramSide(cs())
+func iconX() = gramX(s(), cs())
+func iconY() = gramY(s(), cs())
+let gramSize = [28, 28]
+let infoSize = [50, 38]
+func gramWidth() = floor(gramSize[0] * s())
+func gramHeight() = floor(gramSize[1] * s())
+func balanceX() = transfer ? 20 * s() + gramWidth() : 20 * s() + iconSide() + 3.25 * cs()
+func integralY() = transfer ? px(94 * s() - integralBox.height / 2) : px(94 * s() - max(iconSide(), integralBox.height * balanceScale()) / 2)
+func balanceWidth() = (integralBox.width + (fractional == "" ? 0 : 1 * s() + fractionalBox.width) + 5 * s() + currencyBox.width) * balanceScale()
+func balanceHeight() = max(integralBox.height, max(fractionalBox.height, currencyBox.height)) * balanceScale()
+
+func qrIconWidth() = floor(50 * s())
+func qrIconHeight() = floor(38 * s())
+func qrWidth() = max(50, qrIconWidth())
+func qrHeight() = max(38, qrIconHeight())
+func qrX() = px(size[0] - qrWidth() - 47 * s())
+func qrY() = px(82 * s())
+func chipX() = qrX() + px((qrWidth() - qrIconWidth()) / 2) - 2 * qrIconWidth() / 50 - blurReach
+func chipY() = qrY() + px((qrHeight() - qrIconHeight()) / 2) - 2 * qrIconHeight() / 38 - blurReach
+
+func infoWidth() = floor(infoSize[0] * s())
+func infoHeight() = floor(infoSize[1] * s())
+func infoButtonWidth() = max(50, infoWidth())
+func infoButtonHeight() = max(38, infoHeight())
+func infoX() = px(size[0] - 32 * s() - infoButtonWidth())
+func infoY() = px(82 * s())
+
+func groups(text) = map(range(ceil(count(text) / 4)), i => substring(text, i * 4, min(count(text), i * 4 + 4)))
+func lineOf(list) = join(list, " ")
+func addressLines() = filter([upper(lineOf(slice(groups(address), 0, 6))), upper(lineOf(slice(groups(address), 6, 1000)))], line => line != "")
+func addressFont() = 11 * s()
+func addressLineHeight() = ceil(addressFont() * monoAscender)
+func addressSpacing() = -0.05 * s()
+func addressElapsed() = addressClock / 1000 - introLead
+func addressScrambling() = introAt > 0 && address != "" && !reduceMotion && addressElapsed() < introFade + 0.546 * introPace
+func scrambleTick() = floor(max(0, addressElapsed()) / introPace / 0.14)
+func scrambleReveal() = addressElapsed() < introFade ? -1 : (addressElapsed() - introFade) / introPace / 0.4
+func scrambleSpans(lines, index, color) = count(lines) < 2 ? [["text": lines[0], "color": color]] : (index == 0 ? [["text": lines[0], "color": color], ["text": "\n" + lines[1], "color": scrambleMarker]] : [["text": lines[0] + "\n", "color": scrambleMarker], ["text": lines[1], "color": color]])
+func scrambledLine(index, color) = map(filter(addressScramble(scrambleSpans(addressLines(), index, color), scrambleTick(), scrambleReveal()), span => span.color != scrambleMarker && span.color != scrambleMarker + "@0.35"), span => ["text": upper(span.text), "color": span.color])
+func easeOutX(t) = 1.74 * t * t - 0.74 * t * t * t
+func easeOutStep(t, x) = clamp(t - (easeOutX(t) - x) / max(0.0001, 3.48 * t - 2.22 * t * t), 0, 1)
+func easeOut(x) = easeOutY(easeOutStep(easeOutStep(easeOutStep(easeOutStep(easeOutStep(sqrt(x / 1.74), x), x), x), x), x))
+func easeOutY(t) = 3 * t * t - 2 * t * t * t
+func addressFadeOut() = !addressScrambling() ? 0 : addressElapsed() < 0 ? 1 : addressElapsed() >= 0.2 ? 0 : 1 - easeOut(addressElapsed() / 0.2)
+func addressTextWidth() = ceil(max(map(addressLines(), line => count(line))) * 0.6181640625 * addressFont())
+func addressTextHeight() = addressLineHeight() * count(addressLines()) + (count(addressLines()) - 1) * addressSpacing()
+func addressWidth() = addressTextHeight()
+func addressHeight() = addressTextWidth() + 1
+func addressX() = px(size[0] - addressWidth() - 7 * s() - addressWidth() / 2)
+func addressY() = px(size[1] / 2 - addressHeight() / 2)
+
+func nameY() = size[1] - nameBox.height - 19 * s()
+func recipientY() = px(178 * s() - recipientBox.height / 2)
+
+func moneyZone() = transfer ? [20 * s(), integralY() - 1 * s(), gramWidth() + balanceWidth(), max(gramHeight(), balanceHeight())] : unionZone([iconX(), iconY(), iconSide(), iconSide()], [balanceX(), integralY(), balanceWidth(), balanceHeight()])
+func unionZone(a, b) = [min(a[0], b[0]), min(a[1], b[1]), max(a[0] + a[2], b[0] + b[2]) - min(a[0], b[0]), max(a[1] + a[3], b[1] + b[3]) - min(a[1], b[1])]
+func fiatZone() = [24 * s(), 114 * s(), fiatBox.width * fiatScale(), fiatBox.height * fiatScale()]
+func zones() = transfer ? [moneyZone(), fiatZone(), [24 * s(), recipientY(), recipientBox.width, recipientBox.height], [infoX(), infoY(), infoButtonWidth(), infoButtonHeight()]] : [moneyZone(), fiatZone(), [24 * s(), nameY(), nameBox.width, nameBox.height], [qrX(), qrY(), qrWidth(), qrHeight()], [addressX(), addressY(), addressWidth(), addressHeight()]]
+
+func underPalette() = wave == "forward" ? previous : current
+func overPalette() = wave == "forward" ? current : previous
+func outer() = max(radius, 1)
+func soft() = max(0, (outer() - 18) / outer())
+func side() = 349.5 * unit()
+func shineStatic() = [cos(shineTurn), sin(shineTurn) * 1.65, 0, 0, -sin(shineTurn), cos(shineTurn) * 1.65, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+func starStatic() = [cos(shineTurn), sin(shineTurn), 0, 0, -sin(shineTurn), cos(shineTurn), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+func maskPixels() = max(8, ceil(side() * min(2, scale)))
+func maskScale() = maskPixels() / side()
+func boxIdeal() = sqrt(4 * pow(10 * unit() * maskScale(), 2) + 1)
+func boxRounded() = round(boxIdeal())
+func boxWidth() = boxRounded() % 2 == 1 ? boxRounded() : (boxIdeal() >= boxRounded() ? boxRounded() + 1 : boxRounded() - 1)
+func shineSigma() = sqrt((boxWidth() * boxWidth() - 1) / 4) / maskScale()
+
+func starPoint(star) = [star[0] * unit(), size[1] - star[1] * unit()]
+func starExtent(star) = 3 + abs(((star[0] * 7.31 + star[1] * 13.17) % 100) / 100)
+func covered(point, zone) = point[0] >= zone[0] - 8 * unit() && point[0] <= zone[0] + zone[2] + 8 * unit() && point[1] >= zone[1] - 8 * unit() && point[1] <= zone[1] + zone[3] + 8 * unit()
+func starHidden(star, shown) = count(filter(shown, zone => covered(starPoint(star), zone))) > 0
+func visibleBefore(index, shown) = count(filter(slice(stars, 0, index), star => !starHidden(star, shown)))
+func twinkleDuration(n) = (4.2 + ((n * 0.41) % 1) * 2.6) * 0.5
+func twinkleOffset(n) = (n * 0.73) % twinkleDuration(n)
+func twinkling() = twinkle && !reduceMotion && !folded
+func surfaceMoving() = ready && !transfer && !reduceMotion && !folded
+
+func patternUnit() = size[0] / 370
+func columnPitch() = 84 * patternUnit()
+func rowPitch() = 25 * patternUnit()
+func itemSide() = floor(20 * patternUnit())
+func patternRows() = ceil(size[1] / 2 / rowPitch()) + 1
+func patternColumns() = ceil(size[0] / 2 / columnPitch()) + 1
+func patternCell(i) = [floor(i / (patternColumns() * 2 + 1)) - patternRows(), i % (patternColumns() * 2 + 1) - patternColumns()]
+func patternPoint(cell) = [size[0] / 2 + 4 * patternUnit() + cell[1] * columnPitch() + (abs(cell[0]) % 2 == 1 ? columnPitch() / 2 : 0), size[1] / 2 + cell[0] * rowPitch()]
+func patternLimit() = transfer || count(address) == 0 ? 100000 : addressX()
+func patternHole() = transfer ? [] : [qrX(), qrY(), qrWidth(), qrHeight()]
+func patternInside(point) = point[0] >= -itemSide() && point[0] <= min(size[0] + itemSide(), patternLimit()) && point[1] >= -itemSide() && point[1] <= size[1] + itemSide()
+func patternItems() = filter(map(slice(range(400), 0, (patternRows() * 2 + 1) * (patternColumns() * 2 + 1)), i => patternPoint(patternCell(i))), point => patternInside(point))
+func patternFraction() = clamp(patternProgress, 0, 1)
+func patternPull() = patternFraction() * patternFraction() * (2.25 * patternFraction() - 1.25)
+func patternContraction() = patternTo ? 1 : 1 - patternPull()
+func patternTime() = patternTo ? min(1, patternFraction() * 1.05 / 0.45) : 1
+func patternFly() = patternProgress >= 1 || !patternTo ? 1 : 1 + 2.2 * pow(patternTime() - 1, 3) + 1.2 * pow(patternTime() - 1, 2)
+func patternApproach() = 0.8 + 0.2 * (patternTo ? patternFly() : clamp(patternContraction(), 0, 1))
+func patternSide() = patternTo ? itemSide() : itemSide() * (0.35 + 0.65 * patternApproach())
+func patternShown() = pattern != "" && (patternTo || (patternFrom && patternProgress < 1))
+func patternRevealing() = patternProgress < 1 && (patternTo || patternFrom)
+func roundRect(x, y, w, h, r) = format("M{0} {1} L{2} {1} C{3} {1} {4} {5} {4} {6} L{4} {7} C{4} {8} {3} {9} {2} {9} L{0} {9} C{10} {9} {11} {8} {11} {7} L{11} {6} C{11} {5} {10} {1} {0} {1} Z", x + r, y, x + w - r, x + w - r * 0.4477152502, x + w, y + r * 0.4477152502, y + r, y + h - r, y + h - r * 0.4477152502, y + h, x + r * 0.4477152502, x)
+func holeShape() = count(patternHole()) == 4 ? " " + roundRect(patternHole()[0] - 2, patternHole()[1] - 2, patternHole()[2] + 4, patternHole()[3] + 4, min(10 * patternUnit(), (patternHole()[3] + 4) / 2)) : ""
+func cardShape() = roundRect(0, 0, size[0], size[1], 20 * patternUnit()) + holeShape()
+func circlePath(cx, cy, r) = format("M{0} {1} C{2} {1} {3} {4} {3} {5} C{3} {6} {2} {7} {0} {7} C{8} {7} {9} {6} {9} {5} C{9} {4} {8} {1} {0} {1} Z", cx, cy - r, cx + r * 0.5522847498, cx + r, cy - r * 0.5522847498, cy, cy + r * 0.5522847498, cy + r, cx - r * 0.5522847498, cx - r)
+func revealRadius() = max(0, radius)
+func outsideBox() = [min(0, origin[0] - revealRadius()), min(0, origin[1] - revealRadius()), max(size[0], origin[0] + revealRadius()), max(size[1], origin[1] + revealRadius())]
+func outsidePath() = format("M{0} {1} L{2} {1} L{2} {3} L{0} {3} Z ", outsideBox()[0], outsideBox()[1], outsideBox()[2], outsideBox()[3]) + circlePath(origin[0], origin[1], revealRadius())
+
+func rimPad() = ceil(8 * unit())
+func rimPath() = format("M0 0 L{0} 0 L{0} {1} L0 {1} Z ", size[0] + rimPad() * 2, size[1] + rimPad() * 2) + roundRect(rimPad(), rimPad(), size[0], size[1], 20 * unit())
+
+func bevelPassScale() = [ceil(size[0] / 4) / (size[0] * scale), ceil(size[1] / 4) / (size[1] * scale)]
+func bevelArgs() = [[0, 0, 0, 0], [bevelBase[0], bevelBase[1], bevelBase[2], bevelMix], bevelFrom[0], bevelFrom[1], bevelFrom[2], bevelTo[0], bevelTo[1], bevelTo[2]]
+
+func mixList(a, b, t) = t <= 0.0005 ? a : (t >= 0.9995 ? b : map(range(count(a)), i => a[i] + (b[i] - a[i]) * t))
+
+func linearToSrgb(v) {
+    let c = clamp(v, 0, 1)
+    return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1.0 / 2.4) - 0.055
+}
+func rgbOf(u) = [floor(u / 65536) % 256 / 255.0, floor(u / 256) % 256 / 255.0, u % 256 / 255.0]
+func styleChannels(x) = rgbOf(x < 0 ? x + 4294967296 : x)
+func styleKey(style) = style == nil ? "stock" : "\(style.inner)_\(style.outer)"
+func patternTintOf(style) = style == nil || style.pattern == nil ? "" : "#" + padStart(upper(hex((style.pattern % 16777216 + 16777216) % 16777216)), 6, "0")
+
+
+
+
+func stockDark() = oklch(rgbOf(561134))
+func stockLight() = oklch(rgbOf(1485817))
+func stockAccentLch() = oklch(rgbOf(7199999))
+func stockAddressLch() = oklch(rgbOf(2786274))
+let stockBase = [0, 136 / 255.0, 1]
+let stockRing = [0.047, 0.451, 0.835]
+let materialCalibration = [1.05933, 0.912212, 0.968627]
+let stockSurface = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+
+func tintOf(style) {
+    let center = styleChannels(style.inner)
+    let edge = styleChannels(style.outer)
+    let co = oklch(center)
+    let eo = oklch(edge)
+    let mid = oklch([center[0] + (edge[0] - center[0]) * 0.5, center[1] + (edge[1] - center[1]) * 0.5, center[2] + (edge[2] - center[2]) * 0.5])
+    let degrees = mid[2] * 180 / 3.141592653589793 + 360
+    let hue = degrees >= 360 ? degrees - 360 : degrees
+    let violet = pow(2.718281828459045, 0 - pow((hue - 300) / 38, 2))
+    return ["darkL": stockDark()[0], "lightL": stockLight()[0], "hue": mid[2], "chroma": clamp(mid[1] * 1.5 / 0.155, 0.15, 1) * (1 + 0.18 * violet), "lShift": -0.025 * violet, "darkness": clamp((0.6 - (co[0] + eo[0]) / 2) / 0.15, 0, 1), "cap": co[1] * 1.2, "darkC": co[1] * 1.1, "edgeL": eo[0], "centerL": co[0]]
+}
+
+func tintedLch(t, ref) {
+    let pos = clamp((ref[0] - t.darkL) / (t.lightL - t.darkL), -2, 3)
+    let own = t.edgeL - 0.02 + pos * (t.centerL - t.edgeL)
+    let l = ref[0] + (own - ref[0]) * t.darkness + t.lShift
+    return [clamp(l, 0.05, 0.97), min(ref[1] * t.chroma, t.cap * ref[1] / 0.173) * (1 - t.darkness) + t.darkC * t.darkness, t.hue]
+}
+
+func surfaceOf(t, rgb, material) {
+    let input = map(range(3), i => clamp(material ? rgb[i] * materialCalibration[i] : rgb[i], 0, 1))
+    return oklchToRGB(tintedLch(t, oklch(input)), 12, 0.85)
+}
+
+func accentOf(t) {
+    let o = tintedLch(t, stockAccentLch())
+    return oklchToRGB(o[0] >= 0.8 ? o : [0.8, o[1], o[2]])
+}
+
+func addressOf(t, accentRGB) {
+    let surface = oklch(oklchToRGB(tintedLch(t, stockDark())))[0]
+    let a = oklch(accentRGB)
+    return surface < 0.5 ? oklchToRGB([a[0] * 0.8, a[1], a[2]]) : oklchToRGB([surface - 0.22, stockAddressLch()[1] * t.chroma * 1.1, t.hue])
+}
+
+func edgeOf(diffuse) {
+    let shade = 0.62 + 0.62 * diffuse
+    let lit = map([0.014 * shade, 0.085 * shade, 0.40 * shade], v => linearToSrgb(max(v, 0)))
+    let luminance = lit[0] * 0.2126 + lit[1] * 0.7152 + lit[2] * 0.0722
+    return map(range(3), i => clamp(clamp(luminance + (lit[i] - luminance) * 1.6, 0, 1) * materialCalibration[i], 0, 1))
+}
+
+func stockEdges() = [edgeOf(0.5 + 0.5 / sqrt(0.35 * 0.35 + 1)), edgeOf(0.5 - 0.5 / sqrt(0.35 * 0.35 + 1))]
+
+func shineRaw(ty) {
+    let hue = 254.0879 * 3.141592653589793 / 180
+    let lightness = 0.6320535732 + 0.066 + ty * 0.1
+    let chroma = 0.2017874156 * 0.8
+    let a = chroma * cos(hue)
+    let b = chroma * sin(hue)
+    let l = pow(lightness + 0.3963377774 * a + 0.2158037573 * b, 3)
+    let m = pow(lightness - 0.1055613458 * a - 0.0638541728 * b, 3)
+    let s = pow(lightness - 0.0894841775 * a - 1.2914855480 * b, 3)
+    let linear = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s]
+    return map(range(3), i => stockBase[i] < 0.5 ? 2 * stockBase[i] * linearToSrgb(linear[i]) : 1 - 2 * (1 - stockBase[i]) * (1 - linearToSrgb(linear[i])))
+}
+
+func genericRGB(v) {
+    let x = map(v, c => pow(clamp(c, 0, 1), 1.8))
+    return [linearToSrgb(1.0252418219299926 * x[0] - 0.026545241193428666 * x[1] + 0.0013035684192388953 * x[2]), linearToSrgb(0.019400770327370018 * x[0] + 0.9480089190609117 * x[1] + 0.03259038254503676 * x[2]), linearToSrgb(-0.001762118881037672 * x[0] - 0.0014344739627335501 * x[1] + 1.0031966671673225 * x[2])]
+}
+
+func shineRaws() = map(range(201), i => shineRaw(i / 100.0 - 1))
+func hexByte(v) = padStart(upper(hex(round(clamp(v, 0, 1) * 255))), 2, "0")
+func rgbHex(c) = "#" + hexByte(c[0]) + hexByte(c[1]) + hexByte(c[2])
+func rgbaHex(c) = round(c[3] * 255) >= 255 ? rgbHex(c) : rgbHex(c) + hexByte(c[3])
+func stockShine(raws) = map(raws, c => rgbHex(genericRGB(c)))
+func shineTable(t) = count(t) > 0 ? t : (count(stockShineTable) > 0 ? stockShineTable : stockShine(shineRaws()))
+func keepStockShine() {
+    if count(stockShineTable) == 0 {
+        stockShineTable = stockShine(shineRaws())
+    }
+}
+
+func stockPalette(raws) = ["key": "stock", "surface": stockSurface, "accent": rgbOf(7199999) + [1], "address": rgbOf(24026) + [1], "edge": stockEdges(), "ring": stockRing, "base": stockBase, "shine": stockShine(raws)]
+
+func styledPalette(style, t, raws) {
+    let accent = accentOf(t)
+    return ["key": styleKey(style), "surface": [[t.hue, t.chroma, t.cap, t.darkness], [t.edgeL, t.centerL, t.darkC, t.lShift], [1, t.darkL, t.lightL, 0]], "accent": accent + [1], "address": addressOf(t, accent) + [0.8], "edge": map(stockEdges(), e => surfaceOf(t, e, true)), "ring": surfaceOf(t, stockRing, false), "base": surfaceOf(t, stockBase, true), "shine": map(raws, c => rgbHex(surfaceOf(t, c, true)))]
+}
+
+func paletteOf(style, raws) = style == nil ? stockPalette(raws) : styledPalette(style, tintOf(style), raws)
+
+func waveEase(fraction, removing) {
+    let x = clamp(fraction, 0, 1)
+    let pull = x * x * (2.25 * x - 1.25)
+    let progress = removing ? max(0, pull) : 1 - pow(1 - x, 4)
+    let text = clamp((progress - 0.25) / 0.45, 0, 1)
+    return ["progress": progress, "contraction": removing ? 1 - pull : 1, "textMix": text * text * (3 - 2 * text)]
+}
+
+func waveRadius(ease, removing, o) {
+    let dx = max(o[0], size[0] - o[0])
+    let dy = max(o[1], size[1] - o[1])
+    return sqrt(dx * dx + dy * dy) * 1.05 * (removing ? clamp(ease.contraction, 0, 1) : ease.progress)
+}
+
+state paletteFrom = nil
+state paletteTo = nil
+state paletteCurrent = nil
+state palettePrevious = nil
+state palettes = []
+state shineBase = []
+state styleKeyShown = "stock"
+state styleWaveHit = false
+state diamondSpin = 0
+state diamondSpins = [0, 0]
+state diamondTint = nil
+state accentRGBA = [0.42745098039215684, 0.8627450980392157, 1, 1]
+
+func editDistance(point, center) = sqrt((point[0] - center[0]) * (point[0] - center[0]) + (point[1] - center[1]) * (point[1] - center[1]))
+func editScale(value, limits) = min(limits[1], max(limits[0], value))
+func editInside(point, surface) = point[0] >= -28 && point[0] < surface[0] + 28 && point[1] >= -28 && point[1] < surface[1] + 28
+
+func editResult(e, center, angle, scale, surface) {
+    let x = min(surface[0], max(0, center[0]))
+    let y = min(surface[1], max(0, center[1]))
+    let quarter = round(angle / (3.141592653589793 / 2))
+    let snap = quarter * 3.141592653589793 / 2
+    let snapping = e.mode != "move" && abs(angle - snap) < 5 * 3.141592653589793 / 180
+    let snapped = e.mode == "move" ? e.snapped : (snapping ? quarter : nil)
+    return ["inside": true, "x": x / surface[0], "y": y / surface[1], "angle": snapping ? snap : angle, "scale": scale, "snapped": snapped, "click": snapping && e.snapped != quarter]
+}
+
+let introBalanceTime = 1
+let introFiatTime = 0.08
+let introAddressTime = 0.3
+
+on introChanged() {
+    if intro != nil && intro.phase == "play" && !introStarted && !transfer {
+        let now = intro.now ?? intro.start
+        introStarted = true
+        if !reduceMotion && now < intro.start + introBalanceTime * intro.pace {
+            introAt = intro.start
+            introLead = max(0, intro.start - now)
+            introDuration = introBalanceTime * intro.pace
+            introFiatDelay = introFiatTime * intro.pace
+            introFade = introAddressTime * intro.pace
+            introPace = intro.pace
+        }
+    }
+}
+
+func stopSway() {
+    spinSeen = nil
+    spinRate = 0
+    sway = 0
+}
+
+on diamondMotion(rotation, time) {
+    if rotation == nil || reduceMotion {
+        spinSeen = nil
+        spinRate = 0
+    } else {
+        spinRate = swayRate(spinRate, spinSeen, rotation, time)
+        spinSeen = [rotation, time]
+    }
+}
+
+on change(name) {
+    if name == "swayClock" {
+        sway = swayRoll(sway, spinRate, clamp((swayClock - swaySeen) / 1000, 0, 1 / 30.0))
+        swaySeen = swayClock
+    }
+    if name == "surfaceClock" {
+        let phase = 0.12 * sin(surfaceClock / 1000 * 0.45)
+        if chipRendered == nil || abs(phase - chipRendered) >= 0.003 {
+            chipRendered = phase
+            chipPhase = surfaceClock / 1000
+        }
+    }
+    if name == "styleClock" && styleWave != nil {
+        let progress = min(1, styleClock / 1000 / styleWave.duration)
+        emit("style", styleWave.from, styleTo, progress, styleWave.origin, styleWave.image, styleWave.aspect)
+        if progress >= 1 { styleWave = nil }
+    }
+}
+
+func detailFields(amount, decimal, hasFraction, textual, isTransfer) {
+    let separator = hasFraction && !textual ? indexOf(amount, decimal) : -1
+    let whole = separator < 0 ? amount : substring(amount, 0, separator)
+    let digits = separator < 0 ? "" : substring(amount, separator + count(decimal), count(amount))
+    let padded = count(digits) == 0 ? "00" : (count(digits) == 1 ? digits + "0" : digits)
+    return ["integral": isTransfer ? "−" + whole : whole, "fractional": hasFraction && !textual && isTransfer ? decimal + padded : (separator < 0 ? "" : decimal + digits), "currency": textual ? "" : "GRAM"]
+}
+
+on details(amount, decimal, hasFraction, textual, isTransfer, fiatText, displayName, walletAddress, recipientText) {
+    let fields = detailFields(amount, decimal, hasFraction, textual, isTransfer)
+    keepStockShine()
+    ready = true
+    transfer = isTransfer
+    integral = fields.integral
+    fractional = fields.fractional
+    currency = fields.currency
+    fiat = fiatText == nil ? "—" : fiatText
+    name = upper(displayName)
+    address = walletAddress
+    recipient = recipientText
+}
+
+on wallet(nanograms, fiatRates, decimal, grouping, displayName, walletAddress, peerCard) {
+    let shown = nanograms ?? (peerCard == true ? "0" : nil)
+    let rate = walletFiatChoice(fiatRates)
+    let fiatText = shown == nil || rate == nil ? nil : walletTonFiat(shown, rate.rate, rate.symbol, decimal, grouping, shown == "0" ? 0 : 2)
+    showBalance(shown ?? "0", decimal, grouping, fiatText, displayName, walletAddress, peerCard == true)
+}
+
+func showBalance(nanograms, decimal, grouping, fiatText, displayName, walletAddress, peerCard) {
+    let fields = detailFields(gramAmount(nanograms, decimal, grouping, 2), decimal, str(nanograms) != "0", false, false)
+    let details = filter([fiatText, peerCard ? displayName : upper(displayName)], part => (part ?? "") != "")
+    keepStockShine()
+    ready = true
+    spoken = ["balance": gramAmount(nanograms, decimal, grouping, 9), "details": count(details) == 0 ? nil : join(details, ", ")]
+    transfer = false
+    integral = fields.integral
+    fractional = fields.fractional
+    currency = fields.currency
+    fiat = fiatText == nil ? "—" : fiatText
+    name = upper(displayName)
+    address = walletAddress
+    recipient = ""
+}
+
+func pointInBox(point, box) = box.width > 0 && box.height > 0 && point[0] >= box.rootX && point[0] < box.rootX + box.width && point[1] >= box.rootY && point[1] < box.rootY + box.height
+func stickerAt(point, surface) = transfer || surface[0] <= 0 || pointInBox(point, qrFrame) ? nil : last(filter(stickers, t => !t.hidden && editDistance(point, [t.x * surface[0], t.y * surface[1]]) < surface[0] * t.width * 0.42))
+
+func selectionAt(point, available) {
+    let center = slice(selection, 0, 2)
+    let radius = selection[2]
+    let angle = selection[3]
+    let dx = cos(angle) * radius
+    let dy = sin(angle) * radius
+    let left = [center[0] - dx, center[1] - dy]
+    let right = [center[0] + dx, center[1] + dy]
+    let handle = min(editDistance(point, left), editDistance(point, right)) < 12
+    return !available || !selectionShown ? nil : (handle ? "handle" : (editDistance(point, center) < radius ? "body" : nil))
+}
+
+func tiltSuspended() = reduceMotion || interacting || selectedSticker != nil
+func swayMoving() = diamond && !transfer && !reduceMotion && !folded && (swayFast(spinRate) || sway != 0)
+func acceptsStickers() = !transfer && collapse < 0.02
+func stickerOf(id) = first(stickers, t => t.id == id)
+func stickerSide(t) = size[0] * t.width
+func stickerScaleOf(t) = placementClamp(t.width / stickerBase, stickerLimits)
+func stickerObstacles() = placementRects([integralBox, fractional == "" ? nil : fractionalBox, currencyBox, fiatBox, nameBox, addressFrame, qrFrame, iconFrame])
+
+func settledEdit(t) {
+    let center = [t.x * size[0], t.y * size[1]]
+    let rects = stickerObstacles()
+    let fits = size[0] <= 0 || placementFits(center, stickerScaleOf(t), size, stickerBase, rects)
+    let spot = fits ? nil : placementDrop(center, stickerScaleOf(t), size, stickerBase, rects, stickerLimits)
+    return fits ? [t.x, t.y, t.scale, "fits"] : (spot != nil ? [spot[0] / size[0], spot[1] / size[1], spot[2], "moved"] : [t.x, t.y, t.scale, "reverted"])
+}
+
+on dropSticker(id, x, y, scale, tossed, fromCard, seed) {
+    let spot = !tossed ? [x, y, scale] : (size[0] > 0 ? placementSpread([x, y], scale, size, stickerBase, stickerLimits, stickerObstacles(), placementDiscs(stickers, size, stickerBase, id), seed) : nil)
+    stickerDrop = stickerDropOutcome(spot, fromCard, first(stickers, t => t.id == id) != nil)
+}
+
+on restyleStickers(styled, id, change) { stickerStyled = stickerStylesAfter(styled, id, change) }
+
+on spreadSticker(id, aim, wanted, seed) {
+    stickerSpot = placementSpread(aim, wanted, size, stickerBase, stickerLimits, stickerObstacles(), placementDiscs(stickers, size, stickerBase, id), seed)
+}
+
+func editedSticker(t, result) = [...t, "x": result.x, "y": result.y, "angle": result.angle, "scale": result.scale, "width": stickerBase * result.scale]
+
+func showSelection(animated) {
+    let sticker = acceptsStickers() && size[0] > 0 && selectedSticker != nil ? first(stickers, t => t.id == selectedSticker && !t.hidden) : nil
+    let shown = sticker != nil
+    if shown {
+        selection = [sticker.x * size[0], sticker.y * size[1], stickerSide(sticker) * max(1, sticker.aspect) * 0.62 + 6 * size[0] / 361, sticker.angle]
+    }
+    if shown != selectionShown {
+        selectionAnimated = animated && (shown || selectedSticker == nil)
+    }
+    selectionShown = shown
+}
+
+func scheduleDeselection() {
+    selectionTimer.cancel()
+    if selectedSticker != nil {
+        selectionTimer = after(2) { emit("selectionTimeout") }
+    }
+}
+
+func selectSticker(id) {
+    if selectedSticker != id {
+        selectedSticker = id
+        showSelection(true)
+    }
+    overSelection = true
+    scheduleDeselection()
+}
+
+on deselect(animated) {
+    selectionTimer.cancel()
+    if selectedSticker != nil {
+        selectedSticker = nil
+        showSelection(animated)
+    }
+}
+
+on selectionTimeout() {
+    if editing == nil {
+        if overSelection { scheduleDeselection() } else { emit("deselect", true) }
+    }
+}
+
+func styleSource(list) = last(filter(list, t => t.style != nil))
+
+on pickStyle(list, animated) {
+    let source = styleSource(list)
+    if source == nil || !source.landing {
+        if source != nil {
+            if styleWave == nil || styleKey(source.style) != styleKey(styleTo) { styleAt = [source.x * size[0], source.y * size[1]] }
+            styleImage = source.image ?? ""
+            styleImageAspect = source.imageAspect
+        }
+        emit("styleTarget", source == nil ? nil : source.style, styleAt, styleImage, styleImageAspect, animated)
+    }
+}
+
+func stickerLanding(f) = f != nil && f.kind == "stick"
+func stagedSticker(t, s) = [...t, "hidden": contains(s.sent ?? [], t.id) || s.dragging == t.id || (stickerLanding(stickerFlight(s, t.id)) && stickerFlight(s, t.id).handedOff != true) || t.hasArt == false,
+                            "landing": stickerLanding(stickerFlight(s, t.id)) && stickerFlight(s, t.id).contacted != true]
+
+on setStickers(raw, settling, animated) {
+    let list = map(raw, t => stagedSticker(t, stage))
+    let edited = editing != nil ? stickerOf(editing.id) : nil
+    let next = map(map(list, t => [...t, "scale": stickerScaleOf(t)]), t => edited != nil && t.id == edited.id ? [...t, "x": edited.x, "y": edited.y, "angle": edited.angle, "scale": edited.scale, "width": edited.width] : t)
+    players = filter(players, p => count(filter(next, t => t.id == p.id && !t.hidden && stickerSide(t) == p.side)) > 0)
+    if editing != nil && count(filter(next, t => t.id == editing.id)) == 0 { editing = nil }
+    let active = settling ?? settlingId
+    let previous = active != nil ? stickerOf(active) : nil
+    if settling != nil {
+        settlingJob.cancel()
+        settlingId = previous != nil ? settling : nil
+        settlingJob = after(0.28) { settlingId = nil }
+    }
+    stickers = previous == nil ? next : map(next, t => t.id == active ? [...t, "angle": previous.angle + atan2(sin(t.angle - previous.angle), cos(t.angle - previous.angle))] : t)
+    showSelection(false)
+    if selectedSticker != nil && stickerOf(selectedSticker) == nil { emit("deselect", false) }
+    if animated != nil { emit("pickStyle", list, animated) }
+}
+
+on setStickerHint(shape) {
+    if shape != nil { stickerHintShape = shape }
+    stickerHint = shape != nil
+}
+
+on setStickerMode(mode) {
+    if stickerMode != mode {
+        stickerMode = mode
+        if mode != "edit" {
+            grip = nil
+            editing = nil
+            emit("deselect", false)
+        }
+    }
+}
+
+on cancelEdit() {
+    if editing != nil {
+        stickers = map(stickers, t => t.id == editing.id ? editing.original : t)
+        editing = nil
+        showSelection(false)
+    }
+}
+
+func playSticker(id, grow) {
+    let t = stickerOf(id)
+    if t != nil && !t.hidden && t.playable && !transfer && size[0] > 0 && count(filter(players, p => p.id == id)) == 0 {
+        playerRun += 1
+        let run = playerRun
+        players = players + [["id": id, "grow": grow, "side": stickerSide(t), "run": run]]
+        after(8) { emit("stickerPlayed", run) }
+    }
+}
+
+on stickerPlayed(run) { players = filter(players, p => p.run != run) }
+
+func beginEdit(mode, point) {
+    let t = stickerOf(selectedSticker)
+    let center = [t.x * size[0], t.y * size[1]]
+    editing = ["id": t.id, "original": t, "changed": false, "mode": mode, "anchor": point, "center": center, "angle": t.angle, "scale": t.scale, "limits": stickerLimits, "reach": max(1, editDistance(point, center)), "grip": atan2(point[1] - center[1], point[0] - center[0]), "turn": 0, "zoom": 1, "snapped": nil]
+    selectionTimer.cancel()
+}
+
+func applyEdit(result) {
+    if result.click { haptic.tap("alignment") }
+    stickers = map(stickers, t => t.id == editing.id ? editedSticker(t, result) : t)
+    showSelection(false)
+}
+
+func finishEdit() {
+    let e = editing
+    let t = e != nil ? stickerOf(e.id) : nil
+    editing = nil
+    let settled = t != nil && e.changed ? settledEdit(t) : nil
+    if settled != nil { emit("stickerEdited", t.id, settled[0], settled[1], t.angle, settled[2], settled[3]) }
+}
+
+func dragEdit(point) {
+    let e = editing
+    let t = stickerOf(e.id)
+    let result = editPoint(e, point, ["center": [t.x * size[0], t.y * size[1]], "angle": t.angle, "scale": t.scale], size)
+    if result.inside {
+        editing = [...e, "changed": true, "turn": result.turn, "grip": result.grip, "snapped": result.snapped]
+        applyEdit(result)
+    } else {
+        stickers = map(stickers, s => s.id == e.id ? e.original : s)
+        editing = nil
+        grip = [...grip, "lifted": true]
+        emit("deselect", true)
+        emit("stickerDetach", e.id, point[0], point[1], t.x, t.y, t.angle, t.scale, stickerScaleOf(t))
+    }
+}
+
+func liftSticker() {
+    let held = grip
+    grip = [...held, "lifted": true]
+    emit("stickerPick", held.id, held.point[0], held.point[1], stickerScaleOf(stickerOf(held.id)))
+}
+
+on cardPress(pressed, point) {
+    if !pressed { releaseCard(point) } else if enabled { pressCard(point) }
+}
+
+func pressCard(point) {
+    let part = stickerMode == "edit" && editing == nil ? selectionAt(point, acceptsStickers()) : nil
+    let sticker = stickerMode != "" ? stickerAt(point, size) : nil
+    grip = nil
+    pressTarget = nil
+    if part != nil {
+        selectionTimer.cancel()
+        grip = ["kind": part, "id": selectedSticker, "point": point, "lifted": false]
+        if part == "handle" { beginEdit("handle", point) }
+    } else if sticker != nil {
+        if stickerMode == "edit" {
+            grip = ["kind": "sticker", "id": sticker.id, "point": point, "lifted": false]
+        } else if stickerMode == "play" {
+            playSticker(sticker.id, 1.22)
+        } else {
+            emit("receive")
+        }
+    } else if selectedSticker != nil {
+        emit("deselect", true)
+    } else if transfer {
+        pressTarget = pointInBox(point, infoFrame) ? "info" : nil
+    } else {
+        pressTarget = "receive"
+    }
+}
+
+func releaseCard(point) {
+    let target = pressTarget
+    let held = grip
+    pressTarget = nil
+    if target == "info" && pointInBox(point, infoFrame) { emit("info") }
+    if target == "receive" && point[0] >= 0 && point[0] < size[0] && point[1] >= 0 && point[1] < size[1] { emit("receive") }
+    if held != nil && !held.lifted {
+        grip = nil
+        if held.kind == "sticker" {
+            if acceptsStickers() && stickerOf(held.id) != nil {
+                selectSticker(held.id)
+                playSticker(held.id, 1.06)
+            }
+        } else {
+            let moved = editing != nil
+            finishEdit()
+            scheduleDeselection()
+            if held.kind == "body" && !moved { playSticker(held.id, 1.06) }
+        }
+    }
+}
+
+on cardHold() {
+    if grip != nil && grip.kind == "sticker" && !grip.lifted { liftSticker() }
+}
+
+on cardDrag(delta, ended) {
+    if grip != nil {
+        let point = [grip.point[0] + delta[0], grip.point[1] + delta[1]]
+        let far = editDistance(point, grip.point) > 3
+        if grip.kind == "sticker" && !grip.lifted && far { liftSticker() }
+        if grip.kind == "body" && !grip.lifted && editing == nil && far && !ended {
+            beginEdit("move", grip.point)
+            emit("stickerGrabbed")
+        }
+        if grip.lifted {
+            if ended {
+                grip = nil
+                emit("stickerRelease", point[0], point[1])
+            } else {
+                emit("stickerMove", point[0], point[1])
+            }
+        } else if grip.kind != "sticker" && editing != nil && !ended {
+            dragEdit(point)
+        }
+    }
+}
+
+on cardPinch(magnification, degrees, ended) {
+    if grip != nil {
+        if grip.lifted { emit("stickerPinch", magnification, degrees) }
+    } else if selectedSticker != nil && stickerMode == "edit" && acceptsStickers() && !interacting && stickerOf(selectedSticker) != nil {
+        if editing == nil && !ended {
+            let t = stickerOf(selectedSticker)
+            beginEdit("twist", [t.x * size[0], t.y * size[1]])
+        }
+        if editing != nil && editing.mode == "twist" {
+            let result = editTwist(editing, magnification, degrees, size)
+            editing = [...editing, "changed": true, "zoom": result.zoom, "turn": result.turn, "snapped": result.snapped]
+            applyEdit(result)
+            if ended {
+                finishEdit()
+                scheduleDeselection()
+            }
+        }
+    }
+}
+
+func cardStickerMenu(t, s, editing) = t == nil ? nil : stickerMenu([...s, "editing": editing], t.id, t.gift == true, t.hasArt != false, t.canStyle)
+
+on cardMenu(point) {
+    let t = stickerMode == "edit" ? stickerAt(point, size) : nil
+    let menu = cardStickerMenu(t, stage, editing != nil)
+    if menu != nil { emit("stickerMenu", t.id, menu) }
+}
+
+func editPoint(e, point, sticker, surface) {
+    let handle = e.mode == "handle"
+    let move = e.mode == "move"
+    let a = atan2(point[1] - e.center[1], point[0] - e.center[0])
+    let turn = handle ? e.turn + atan2(sin(a - e.grip), cos(a - e.grip)) : e.turn
+    let center = handle ? e.center : (move ? [e.center[0] + point[0] - e.anchor[0], e.center[1] + point[1] - e.anchor[1]] : sticker.center)
+    let angle = handle ? e.angle + turn : sticker.angle
+    let scale = handle ? editScale(e.scale * editDistance(point, e.center) / e.reach, e.limits) : sticker.scale
+    return move && !editInside(point, surface) ? ["inside": false] : [...editResult(e, center, angle, scale, surface), "turn": turn, "grip": handle ? a : e.grip]
+}
+
+func editTwist(e, magnification, rotation, surface) {
+    let base = max(e.scale, 0.01)
+    let zoom = min(max(e.zoom * (1 + magnification), e.limits[0] / base), e.limits[1] / base)
+    let turn = e.turn - rotation * 3.141592653589793 / 180
+    return [...editResult(e, e.center, e.angle + turn, editScale(e.scale * zoom, e.limits), surface), "zoom": zoom, "turn": turn]
+}
+
+on styleTarget(style, o, image, aspect, animated) {
+    if styleKey(style) != styleKey(styleTo) {
+        let previous = styleTo
+        styleTo = style
+        if animated && !reduceMotion {
+            styleRun += 1
+            styleWave = ["from": previous, "origin": o, "image": image, "aspect": aspect, "duration": style == nil ? 0.6 : 1.05]
+            emit("style", previous, style, 0, o, image, aspect)
+        } else {
+            styleWave = nil
+            emit("style", nil, style, 1, o, image, aspect)
+        }
+    } else if styleWave == nil {
+        styleTo = style
+        emit("style", nil, style, 1, o, image, aspect)
+    } else if image != nil {
+        styleWave = [...styleWave, "image": image, "aspect": aspect]
+    }
+}
+
+on style(fromStyle, toStyle, progress, o, image, aspect) {
+    if image != nil {
+        if progress >= 1 {
+            oldPattern = ""
+        } else if styleKeyShown != styleKey(toStyle) {
+            oldPattern = fromStyle != nil && toStyle != nil ? pattern : ""
+            oldPatternTint = patternTint
+        }
+        pattern = image
+        patternTint = patternTintOf(toStyle ?? fromStyle)
+        patternTo = toStyle != nil
+        patternFrom = fromStyle != nil
+        patternProgress = progress
+        if aspect != nil {
+            patternAspect = aspect
+        }
+    }
+    if paletteCurrent == nil {
+        shineBase = shineRaws()
+        paletteCurrent = stockPalette(shineBase)
+        palettes = [paletteCurrent]
+    }
+    let fromKey = styleKey(fromStyle)
+    let toKey = styleKey(toStyle)
+    if paletteFrom == nil || paletteTo == nil || paletteFrom.key != fromKey || paletteTo.key != toKey {
+        let cachedFrom = first(palettes, p => p.key == fromKey)
+        let cachedTo = first(palettes, p => p.key == toKey)
+        paletteFrom = cachedFrom != nil ? cachedFrom : paletteOf(fromStyle, shineBase)
+        paletteTo = toKey == fromKey ? paletteFrom : (cachedTo != nil ? cachedTo : paletteOf(toStyle, shineBase))
+        palettes = slice((toKey == fromKey ? [paletteTo] : [paletteTo, paletteFrom]) + filter(palettes, p => p.key != toKey && p.key != fromKey), 0, 6)
+    }
+    if styleKeyShown != toKey {
+        styleKeyShown = toKey
+        styleWaveHit = false
+        if paletteCurrent.key != paletteTo.key {
+            palettePrevious = progress < 1 ? paletteCurrent : nil
+            paletteCurrent = paletteTo
+        }
+    }
+    let removing = toStyle == nil
+    let ease = waveEase(progress, removing)
+    let r = waveRadius(ease, removing, o)
+    let isReceding = removing && fromStyle != nil && progress < 1
+    diamondSpin = 0
+    if diamond && !reduceMotion && progress < 1 && (toStyle != nil || isReceding) && !styleWaveHit {
+        let dx = 34 * s() - o[0]
+        let dy = 91 * s() - o[1]
+        let distance = max(1, sqrt(dx * dx + dy * dy))
+        if isReceding ? r <= distance : r >= distance {
+            styleWaveHit = true
+            diamondSpin = (dx >= 0 ? 4.6 : -4.6) * (isReceding ? -1 : 1)
+            diamondSpins = [diamondSpin, diamondSpins[1] + 1]
+        }
+    }
+    if progress >= 1 {
+        palettePrevious = nil
+    }
+    let mix = progress >= 1 ? 1 : ease.progress
+    let textMix = ease.textMix
+    let source = paletteFrom
+    let target = paletteTo
+    wave = palettePrevious == nil ? "idle" : (isReceding ? "receding" : "forward")
+    base = rgbHex(target.base)
+    current = paletteCurrent.surface
+    previous = palettePrevious == nil ? stockSurface : palettePrevious.surface
+    shineCurrent = paletteCurrent.shine
+    shinePrevious = palettePrevious == nil ? paletteCurrent.shine : palettePrevious.shine
+    origin = o
+    radius = r
+    accentRGBA = mixList(source.accent, target.accent, textMix)
+    accent = rgbaHex(accentRGBA)
+    addressColor = rgbaHex(mixList(source.address, target.address, textMix))
+    let tintStart = fromStyle != nil ? source.accent : target.accent
+    let tintEnd = toStyle != nil ? target.accent : source.accent
+    diamondTint = fromStyle == nil && toStyle == nil ? nil : mixList(slice(tintStart, 0, 3), slice(tintEnd, 0, 3), textMix) + [((fromStyle == nil ? 0 : 1) * (1 - textMix) + (toStyle == nil ? 0 : 1) * textMix) * 0.7]
+    edge = [rgbHex(mixList(source.edge[0], target.edge[0], mix)), rgbHex(mixList(source.edge[1], target.edge[1], mix))]
+    bevelFrom = source.surface
+    bevelTo = target.surface
+    bevelMix = mix
+    ringFrom = source.ring
+    ringTo = target.ring
+    tintFrom = slice(tintStart, 0, 3)
+    tintTo = slice(tintEnd, 0, 3)
+    tintAmounts = [fromStyle == nil ? 0 : 0.7, toStyle == nil ? 0 : 0.7]
+    styled = fromStyle != nil || toStyle != nil
+    styleProgress = progress
+    receding = isReceding
+}
+
+func qrDistance() = sqrt(pow(qrX() + qrWidth() / 2 - origin[0], 2) + pow(qrY() + qrHeight() / 2 - origin[1], 2))
+func qrMix() = styleProgress >= 1 ? 1 : (receding ? smooth((qrDistance() - (radius - 18)) / 18) : 1 - smooth((qrDistance() - (radius - 18)) / 18))
+func chipRing() = mixList(ringFrom, ringTo, qrMix())
+func chipTint() = styled ? mixList(tintFrom, tintTo, qrMix()) + [tintAmounts[0] * (1 - qrMix()) + tintAmounts[1] * qrMix()] : [0, 0, 0, 0]
+func stickerCircles() = map(filter(stickers, t => !t.hidden), t => [t.x * size[0], t.y * size[1], size[0] * t.width * 0.42])
+func coveredBox(box) = box.width > 0 && count(filter(stickerCircles(), c => sqrt(pow(max(max(box.rootX - c[0], 0), c[0] - box.rootX - box.width), 2) + pow(max(max(box.rootY - c[1], 0), c[1] - box.rootY - box.height), 2)) < c[2])) > 0
+func emphasis(box) = coveredBox(box) ? 0.42 : 0
+func addressBlockWidth() = addressTextWidth() + 4
+func addressLeading() = addressX() + addressTextHeight() - addressBlockWidth() / 2 - addressBox.height / 2
+func addressTop() = addressY() + addressBlockWidth() / 2 - addressBox.height / 2
+func rollAt() = introAt > 0 ? introAt : 0
+func rollPending() = intro != nil && intro.phase == "pending" && !introStarted && !transfer && !reduceMotion
+func chipHidden() = smooth((collapse - 0.3) / 0.3)
+func chipBlur() = chipHidden() * 8
+func chipPad() = chipBlur() > 0 ? blurReach : 0
+
+func ringPath(r) {
+    let k = 0.5522847498 * r
+    let d = 2 * r
+    return "M\(d) \(r) C\(d) \(r + k) \(r + k) \(d) \(r) \(d) C\(r - k) \(d) 0 \(r + k) 0 \(r) C0 \(r - k) \(r - k) 0 \(r) 0 C\(r + k) 0 \(d) \(r - k) \(d) \(r) Z"
+}
+
+func knockoutRadius() = (floor(2.6 * s() * scale) + 2) / 2
+func hintPath(h) = "M0 0 L0 0 " + join(map(h.points, (p, i) => (i == 0 ? "M" : "L") + "\(p[0] * h.aspect) \(p[1])"), " ") + " Z M\(h.aspect) 1"
+
+func artSide() = 100
+func cutSide() = 160
+component StickerArt(t, side) {
+    Picture(name: "walletCardStickerArt:\(stickerArtInset()):\(t.id)").contentMode("stretch").frame(width: side, height: side * t.aspect).pixelSnap(false)
+}
+component StickerCut(t, shadow = false) {
+    WalletCardStickerCutFrame(width: artSide(), height: artSide() * t.aspect, shadow: shadow) {
+        ZStack(alignment: .topLeading) {
+            StickerArt(t, side: cutSide())
+        }.frame(width: cutSide(), height: cutSide() * t.aspect, alignment: .topLeading).pixelSnap(false)
+            .alphaMorphology(radius: scale > 1 ? 5 : 6, blur: scale > 1 ? 0.6 : 1.8, threshold: scale > 1 ? 0.8 : 0.75, softness: 0.4, color: "#FFFFFF")
+            .anchor(.topLeading).scale(artSide() / cutSide())
+    }
+}
+
+component StickerGloss(t) {
+    WalletCardStickerGloss(aspect: t.aspect, side: artSide(), roll: sway, suspended: tiltSuspended(), frozen: folded) {
+        slot cutout { StickerCut(t) }
+    }
+}
+
+func playerOf(t) = first(players, p => p.id == t.id && !t.hidden && p.side == stickerSide(t))
+func growOf(t) = playerOf(t) != nil ? playerOf(t).grow : 1
+
+component StickerPin(t) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            StickerCut(t, shadow: true)
+            StickerArt(t, side: artSide())
+            ZStack(alignment: .topLeading) {
+                StickerGloss(t).keyframes(opacity: [0, 1], duration: 0.4, curve: "linear")
+            }.frame(width: artSide(), height: artSide() * t.aspect, alignment: .topLeading).pixelSnap(false).opacity(playerOf(t) != nil ? 0 : 1)
+        }.frame(width: artSide(), height: artSide() * t.aspect, alignment: .topLeading).pixelSnap(false)
+            .scale(growOf(t)).animation(duration: growOf(t) > 1 ? 0.22 : 0.34, curve: "easeInOut")
+    }.frame(width: artSide(), height: artSide() * t.aspect, alignment: .topLeading).pixelSnap(false)
+        .scale(size[0] * t.width / artSide()).rotation(t.angle * 180 / 3.141592653589793)
+        .opacity(t.hidden ? 0 : 1)
+        .offset(x: t.x * size[0] - artSide() / 2, y: t.y * size[1] - artSide() / 2 * t.aspect)
+        .animation(duration: settlingId == t.id ? 0.28 : 0, curve: cubicBezier(0.3333333333, 0, 0.6666666667, 1))
+}
+
+component StickerHint() {
+    let h = stickerHintShape
+    let side = size[0] * h.width
+    WalletCardStickerHint(h: h, side: side, hintPath: hintPath(h), s: s(), reduceMotion: reduceMotion, stickerHint: stickerHint, size: size)
+}
+
+component StickerKnockout() {
+    ZStack(alignment: .topLeading) {
+        if integralBox.width > 0 {
+            CardText(text: integral, size: 22 * s(), style: "digits").pixelSnap(false).margin(leading: integralBox.rootX + 8, top: integralBox.rootY + 8)
+        }
+        if fractionalBox.width > 0 && count(fractional) > 0 {
+            CardText(text: fractional, size: 18 * s(), style: "digits").pixelSnap(false).margin(leading: fractionalBox.rootX + 8, top: fractionalBox.rootY + 8)
+        }
+        if currencyBox.width > 0 {
+            CardText(text: currency, size: 22 * s(), style: "rounded").pixelSnap(false).margin(leading: currencyBox.rootX + 8, top: currencyBox.rootY + 8)
+        }
+        if fiatBox.width > 0 {
+            CardText(text: fiat, size: 14 * s(), style: "digits").pixelSnap(false).margin(leading: fiatBox.rootX + 8, top: fiatBox.rootY + 8)
+        }
+    }.frame(width: size[0] + 16, height: size[1] + 16, alignment: .topLeading).pixelSnap(false)
+        .alphaMorphology(radius: knockoutRadius(), blur: 2.2 * s(), invert: true, color: "#000000")
+        .margin(leading: -8, top: -8)
+        .pointerTransform(reference: "card", parallaxX: 4, parallaxY: 4, returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded)
+}
+
+component Stickers() {
+    WalletCardMaskFrame(width: size[0], height: size[1]) {
+        slot cutout { StickerKnockout() }
+        for t in slice(stickers, 0, 64) key t.id {
+            StickerPin(t)
+        }
+        StickerHint()
+        for p in slice(players, 0, 64) key p.run {
+            if count(filter(stickers, t => t.id == p.id && !t.hidden && stickerSide(t) == p.side)) > 0 {
+                Media("walletCardPlayer:\(p.id)", state: ["run": p.run, "side": p.side, "inset": stickerArtInset()]).frame(width: p.side, height: p.side).pixelSnap(false).accessibility(role: "none").id("player-\(p.run)")
+            }
+        }
+    }.hitThrough()
+}
+
+component StickerHandle(x, y) {
+    WalletCardStickerHandle(x: x, y: y, ringPath: ringPath(4.5), selectionTint: .accent, scale: scale)
+}
+
+component StickerSelection() {
+    let r = selection[2]
+    let settleDuration = settlingId != nil && settlingId == selectedSticker ? 0.28 : 0
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            WalletCardSelectionRing(path: ringPath(r), radius: r)
+            StickerHandle(x: 0, y: r).animation(duration: settleDuration, curve: cubicBezier(0.3333333333, 0, 0.6666666667, 1))
+            StickerHandle(x: 2 * r, y: r).animation(duration: settleDuration, curve: cubicBezier(0.3333333333, 0, 0.6666666667, 1))
+        }.frame(width: 2 * r, height: 2 * r, alignment: .topLeading).pixelSnap(false)
+            .animation(duration: settleDuration, curve: cubicBezier(0.3333333333, 0, 0.6666666667, 1))
+            .keyframes(scale: selectionAnimated && selectionShown ? [0.88, 1] : [], duration: 0.22, curve: "easeOut", restart: selectionShown)
+    }.frame(width: 2 * r, height: 2 * r, alignment: .topLeading).pixelSnap(false)
+        .opacity(selectionShown ? 1 : 0)
+        .keyframes(opacity: selectionAnimated ? (selectionShown ? [0, 1] : [1, 0]) : [], duration: selectionShown ? 0.18 : 0.25, curve: "easeInOut", restart: selectionShown)
+        .rotation(selection[3] * 180 / 3.141592653589793)
+        .margin(leading: selection[0] - r, top: selection[1] - r)
+        .animation(duration: settleDuration, curve: cubicBezier(0.3333333333, 0, 0.6666666667, 1))
+        .hitThrough()
+}
+
+component HitDisc(x, y, radius, selects) {
+    let side = radius * 2
+    if selects {
+        HitArea(width: side, height: side).pixelSnap(false).offset(x: x - radius, y: y - radius).hitShape("circle").cursor("openHand").onHover { overSelection = hovering }
+    } else {
+        HitArea(width: side, height: side).pixelSnap(false).offset(x: x - radius, y: y - radius).hitShape("circle").cursor("openHand")
+    }
+}
+
+component HandleGrip(cx, cy) {
+    HitArea(width: 24, height: 24).pixelSnap(false).offset(x: cx - 12, y: cy - 12).hitShape("circle").cursor("crosshair").pressOpacity(1).accessibility(role: "none")
+        .onTap {}
+        .onHover { overSelection = hovering }
+        .onPress { emit("cardPress", pressed, [cx - 12 + x, cy - 12 + y]) }
+        .onDrag { emit("cardDrag", [dx, dy], ended) }.dragThreshold(0)
+        .onMagnify { emit("cardPinch", magnification, 0, ended) }
+        .onRotate { emit("cardPinch", 0, degrees, ended) }
+}
+
+component CardTouch() {
+    if !transfer {
+        ZStack {}.frame(width: size[0], height: size[1]).pressOpacity(1)
+            .accessibility(spoken.balance + " " + l10n("StarList.Ton"), role: "button", value: spoken.details, help: address == "" ? nil : address)
+            .onTap { emit("receive") }.id("receive")
+    }
+    HitArea(width: size[0], height: size[1]).pressOpacity(1).accessibility(role: "none")
+        .onHover { overSelection = false }
+        .onPress { emit("cardPress", pressed, [x, y]) }
+        .onDrag { emit("cardDrag", [dx, dy], ended) }
+        .onLongPress(delay: 0.3) { emit("cardHold") }
+        .onMenu { emit("cardMenu", [x, y]) }
+        .onMagnify { emit("cardPinch", magnification, 0, ended) }
+        .onRotate { emit("cardPinch", 0, degrees, ended) }
+        .id("touch")
+    if stickerMode == "edit" && acceptsStickers() {
+        for t in slice(stickers, 0, 64) key t.id {
+            if !t.hidden { HitDisc(x: t.x * size[0], y: t.y * size[1], radius: stickerSide(t) * 0.42, selects: false) }
+        }
+        if qrFrame.width > 0 { HitArea(width: qrFrame.width, height: qrFrame.height).pixelSnap(false).offset(x: qrFrame.rootX, y: qrFrame.rootY).cursor("arrow") }
+        if selectionShown {
+            let dx = cos(selection[3]) * selection[2]
+            let dy = sin(selection[3]) * selection[2]
+            HitDisc(x: selection[0], y: selection[1], radius: selection[2], selects: true)
+            HandleGrip(cx: selection[0] - dx, cy: selection[1] - dy)
+            HandleGrip(cx: selection[0] + dx, cy: selection[1] + dy)
+        }
+    }
+}
+
+component Parallax(amount) {
+    ZStack(alignment: .topLeading) { content }
+        .pointerTransform(reference: "card", parallaxX: amount, parallaxY: amount, returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded)
+}
+
+component WaveMask() {
+    WalletCardWaveMask(soft: soft(), outer: outer(), origin: origin)
+}
+
+component Texture(palette) {
+    MetalView("walletCardTexture", [0, 0.5333333333, 1], palette[0], palette[1], palette[2], still: true).fillWidth().fillHeight()
+}
+
+component ShineColor(table) {
+    WalletCardShineColor(table: table, roll: sway, suspended: tiltSuspended(), frozen: folded)
+}
+
+component Shine() {
+    WalletCardMaskedLayer(alignment: .center) {
+        ShineColor(table: shineTable(wave == "forward" ? shinePrevious : shineCurrent))
+        WalletCardMaskedLayer(alignment: .center) { slot cutout { WaveMask() }; ShineColor(table: shineTable(wave == "forward" ? shineCurrent : shinePrevious)) }.opacity(wave == "idle" ? 0 : 1)
+        slot cutout {
+        ZStack(alignment: .topLeading) {
+            ZStack {
+                MetalView("walletCardSpokes", [0.11], still: true, passes: [["blur": shineSigma(), "edge": "extend"]]).fillWidth().fillHeight()
+            }.frame(width: side(), height: side()).pixelSnap(false)
+                .pointerTransform(reference: "card", rotate: 60, raw: true, returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded)
+                .transform(matrix: shineStatic()).offset(x: (size[0] - side()) / 2, y: (size[1] - side()) / 2).id("shineMask")
+        }.fillWidth().fillHeight()
+        }
+    }.opacity(0.75).id("shine")
+}
+
+component PatternSymbol(image, tint, point, approach, side) {
+    let width = side * min(1, patternAspect)
+    let height = side * min(1, 1 / patternAspect)
+    let x = origin[0] + (point[0] - origin[0]) * approach
+    let y = origin[1] + (point[1] - origin[1]) * approach
+    Glyph(name: image, color: tint).contentMode("stretch").frame(width: width, height: height).pixelSnap(false).opacity(0.18).offset(x: x - width / 2, y: y - height / 2)
+}
+
+component PatternSymbols(image, tint, approach, side) {
+    WalletCardMaskedLayer {
+        slot cutout { WalletCardPathFill(path: cardShape()).fillWidth().fillHeight() }
+        for point, index in slice(patternItems(), 0, 160) key index {
+            PatternSymbol(image: image, tint: tint, point: point, approach: approach, side: side)
+        }
+    }
+}
+
+component Star(star, index, n) {
+    let point = starPoint(star)
+    let extent = starExtent(star)
+    WalletCardStar(star: star, index: index, n: n, point: point, extent: extent, unit: unit(), twinkling: twinkling(), twinkleDuration: twinkleDuration(n), twinkleOffset: twinkleOffset(n))
+}
+
+component StarsMask() {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            MetalView("walletCardSpokes", [0.16], still: true).fillWidth().fillHeight()
+        }.frame(width: side(), height: side()).pixelSnap(false)
+            .pointerTransform(reference: "card", rotate: 60, raw: true, returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded)
+            .transform(matrix: starStatic()).offset(x: (size[0] - side()) / 2, y: (size[1] - side()) / 2)
+    }.fillWidth().fillHeight()
+}
+
+component StarField(shown) {
+    WalletCardMaskedLayer {
+        slot cutout { StarsMask() }
+        for star, index in stars key index {
+            if !starHidden(star, shown) {
+                Star(star: star, index: index, n: visibleBefore(index, shown))
+            }
+        }
+    }.id("stars")
+}
+
+component Rim() {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            MetalView("walletCardRim", [rimPad()], still: true).fillWidth().fillHeight()
+            WalletCardPathFill(path: rimPath()).fillWidth().fillHeight()
+        }.frame(width: size[0] + rimPad() * 2, height: size[1] + rimPad() * 2).pixelSnap(false).offset(x: -rimPad(), y: -rimPad())
+    }.fillWidth().fillHeight().id("rim")
+}
+
+component Bevel() {
+    WalletCardBevelLayer(radius: cardRadius()) {
+        MetalView("walletCardClear", passes: [["shader": "walletCardBevel", "scale": bevelPassScale(), "args": bevelArgs(), "pointer": 0]]).fillWidth().fillHeight()
+            .pointerTransform(reference: "card", returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded, shaderArgument: 0, shaderFps: 60)
+    }.id("bevel")
+}
+
+component GiftPattern() {
+    ZStack {
+        if oldPattern != "" {
+            WalletCardMaskedLayer {
+                PatternSymbols(image: oldPattern, tint: oldPatternTint, approach: 1, side: itemSide())
+                slot cutout {
+                ZStack(alignment: .topLeading) {
+                    WalletCardPathFill(path: outsidePath()).frame(width: outsideBox()[2] - outsideBox()[0], height: outsideBox()[3] - outsideBox()[1]).pixelSnap(false)
+                        .offset(x: outsideBox()[0], y: outsideBox()[1])
+                }.fillWidth().fillHeight()
+                }
+            }.id("oldPattern")
+        }
+        if patternShown() {
+            if patternRevealing() {
+                WalletCardMaskedLayer {
+                    PatternSymbols(image: pattern, tint: patternTint, approach: patternApproach(), side: patternSide())
+                    slot cutout {
+                    ZStack(alignment: .topLeading) {
+                        WalletCardCircleFill(path: circlePath(revealRadius(), revealRadius(), revealRadius())).frame(width: revealRadius() * 2, height: revealRadius() * 2).pixelSnap(false)
+                            .offset(x: origin[0] - revealRadius(), y: origin[1] - revealRadius())
+                    }.fillWidth().fillHeight()
+                    }
+                }.id("pattern")
+            } else {
+                PatternSymbols(image: pattern, tint: patternTint, approach: patternApproach(), side: patternSide()).id("pattern")
+            }
+        }
+    }.fillWidth().fillHeight()
+}
+
+component WalletCardSurface() {
+    ZStack {
+        ColorFill(color: base) {}.fillWidth().fillHeight()
+        Texture(palette: underPalette()).id("under")
+        if wave != "idle" {
+            WalletCardMaskedLayer(alignment: .center) { slot cutout { WaveMask() }; Texture(palette: overPalette()) }.id("over")
+        }
+        Shine()
+        StarField(shown: zones())
+        Rim()
+        if !transfer {
+            Bevel()
+        }
+        GiftPattern()
+    }.fillWidth().fillHeight().hitThrough()
+}
+
+component Chip() {
+    let width = qrIconWidth() * 54 / 50
+    let height = qrIconHeight() * 42 / 38
+    let pixelWidth = ceil(width * scale) / scale
+    let pixelHeight = ceil(height * scale) / scale
+    let fit = min(width / pixelWidth, height / pixelHeight)
+    ZStack {
+        MetalView("walletChip", [qrIconWidth(), qrIconHeight(), chipPad()], [0, 0, 0, 0], chipRing(), chipTint(), [chipPhase], passes: chipBlur() > 0 ? [["blur": chipBlur()]] : [], textures: [
+            ["asset": "WalletCardBrush", "wrap": "repeat", "filter": "linear"],
+            ["asset": "WalletCardGlyph", "wrap": "clamp", "filter": "linear"]
+        ]).frame(width: pixelWidth * fit + chipPad() * 2, height: pixelHeight * fit + chipPad() * 2).pixelSnap(false)
+            .pointerTransform(reference: "card", returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded, shaderArgument: 1, shaderFps: 60)
+            .opacity(1 - chipHidden()).id("chip")
+    }.frame(width: width + blurReach * 2, height: height + blurReach * 2).pixelSnap(false).margin(leading: chipX(), top: chipY()).hitThrough().id("socket")
+}
+
+component BalanceDigits(text, points, turns, box) {
+    WalletCardBalanceDigits(text: text, points: points, turns: turns, box: box, s: s(), scale: scale, introPending: rollPending(), rollAt: rollAt(), introDuration: introDuration, size: size, emphasis: emphasis(box))
+}
+
+component Balance() {
+    Parallax(amount: 4) {
+        HStack(alignment: .firstBaseline, spacing: 0) {
+            BalanceDigits(text: integral, points: 22, turns: fractional == "" ? 2 : 1, box: integralBox).geometry($integralBox).id("integral")
+            if fractional != "" {
+                Spacer().frame(width: 1 * s()).pixelSnap(false)
+                BalanceDigits(text: fractional, points: 18, turns: 2, box: fractionalBox).geometry($fractionalBox).id("fractional")
+            }
+            Spacer().frame(width: 5 * s()).pixelSnap(false)
+            WalletCardShadowText(text: currency, size: 22 * s(), style: "rounded", ink: accent, smooth: scale == 1, width: size[0], emphasis: emphasis(currencyBox)).pixelSnap(false).opacity(currencyAlpha())
+                .geometry($currencyBox).id("currency")
+        }.pixelSnap(false).geometry($balanceBox).anchor(.topLeading).scale(balanceScale()).margin(leading: balanceX(), top: integralY())
+    }.hitThrough()
+}
+
+component Address() {
+    Parallax(amount: 2) {
+        ZStack(alignment: .topLeading) {
+            Spacer().frame(width: addressWidth(), height: addressHeight()).pixelSnap(false).geometry($addressFrame).margin(leading: addressX(), top: addressY())
+            WalletCardAddressGlow(width: size[0], covered: coveredBox(addressFrame)) {
+                for line, index in slice(addressLines(), 0, 2) key index {
+                    ZStack(alignment: .topLeading) {
+                        if addressScrambling() {
+                            WalletCardScrambleLine(spans: scrambledLine(index, "#FFFFFF1A"), size: addressFont(), width: addressBlockWidth(), smooth: scale == 1).offset(x: 1)
+                            WalletCardScrambleLine(spans: scrambledLine(index, addressColor), size: addressFont(), width: addressBlockWidth(), smooth: scale == 1).id("scramble-\(index)")
+                        } else {
+                            CardText(text: line, size: addressFont(), style: "address", ink: "#FFFFFF1A", smooth: scale == 1).frame(width: addressBlockWidth(), alignment: .topLeading).pixelSnap(false).offset(x: 1)
+                            CardText(text: line, size: addressFont(), style: "address", ink: addressColor, smooth: scale == 1).frame(width: addressBlockWidth(), alignment: .topLeading).pixelSnap(false)
+                        }
+                    }.pixelSnap(false).margin(top: index * (addressLineHeight() + addressSpacing()))
+                }
+            }.pixelSnap(false).geometry($addressBox)
+                .rotation(90).margin(leading: addressLeading(), top: addressTop())
+        }.opacity(max(0, detailsAlpha() - addressFadeOut()))
+    }.hitThrough().id("address")
+}
+
+func diamondState() = ["card": size, "frame": diamondFrame(), "width": diamondGeometry(s(), s(), gramIcon(s(), s())).width, "leftInset": diamondGeometry(s(), s(), gramIcon(s(), s())).leftInset, "rendering": !folded, "interactive": collapse <= 0 && enabled != false, "tilt": collapse <= 0 ? 6.5 * 3.141592653589793 / 180 : 0, "tint": diamondTint, "spin": diamondSpins, "decay": 0.7]
+
+component Face() {
+    WalletCardFrame(width: size[0], height: size[1], radius: cardRadius()) {
+        WalletCardSurface()
+        if count(stickers) > 0 || stickerHint {
+            Stickers()
+        }
+        if !transfer {
+            Parallax(amount: 3) {
+                WalletCardShadowText(text: name, size: 14 * s(), style: "mono", smooth: scale == 1, width: size[0], emphasis: emphasis(nameBox)).lineLimit(1).pixelSnap(false)
+                    .frame(maxWidth: max(1, size[0] - 96 * s()), alignment: .leading)
+                    .geometry($nameBox).pixelSnap(false).opacity(detailsAlpha()).margin(leading: 24 * s(), top: nameY()).id("name")
+            }.hitThrough()
+            if count(address) > 0 { Address() }
+            Spacer().frame(width: qrWidth(), height: qrHeight()).pixelSnap(false).geometry($qrFrame).margin(leading: qrX(), top: qrY()).hitThrough()
+            Chip()
+        } else {
+            Parallax(amount: 3) {
+                CardText(text: recipient, size: 13 * s(), style: "mono", smooth: scale == 1).lineLimit(2).pixelSnap(false)
+                    .frame(maxWidth: max(1, size[0] - 48 * s()), alignment: .leading).geometry($recipientBox).pixelSnap(false).margin(leading: 24 * s(), top: recipientY()).id("recipient")
+            }.hitThrough()
+        }
+        Balance()
+        Parallax(amount: 3.5) {
+            WalletCardShadowText(text: fiat, size: 14 * s(), style: "digits", ink: accent, smooth: scale == 1, width: size[0], emphasis: emphasis(fiatBox)).pixelSnap(false)
+                .roll(pending: rollPending(), at: rollAt() + introFiatDelay, duration: max(0, introDuration - introFiatDelay), turns: 2)
+                .geometry($fiatBox).opacity(detailsAlpha()).anchor(.topLeading).scale(fiatScale()).margin(leading: 24 * s(), top: 114 * s()).id("fiat")
+        }.hitThrough()
+        Spacer().frame(width: iconSide(), height: iconSide()).pixelSnap(false).geometry($iconFrame).margin(leading: iconX(), top: iconY()).hitThrough()
+        if transfer || !diamond {
+            Parallax(amount: 4) {
+                Picture(name: "Wallet_CardGram").contentMode("stretch").frame(width: transfer ? gramWidth() : iconSide(), height: transfer ? gramHeight() : iconSide()).pixelSnap(false)
+                    .margin(leading: transfer ? 20 * s() : iconX(), top: transfer ? integralY() - 1 * s() : iconY())
+            }.hitThrough()
+        }
+        if !transfer && diamond {
+            Parallax(amount: 4) {
+                ZStack(alignment: .topLeading) {
+                    Media("wallet.card.diamond", state: diamondState()).accessibility(role: "none").frame(width: diamondFrame()[2], height: diamondFrame()[3]).pixelSnap(false)
+                        .onChange { emit("diamondMotion", newValue[0], newValue[1]) }.snapshotSource(["integral", "fractional", "currency"], padding: 2).margin(leading: diamondFrame()[0], top: diamondFrame()[1])
+                }.frame(width: size[0], height: size[1], alignment: .topLeading)
+            }.hitThrough()
+        }
+        if transfer {
+            Parallax(amount: 6) {
+                ZStack(alignment: .topLeading) {
+                    Picture(name: "Wallet_CardInfo").contentMode("stretch").frame(width: infoWidth(), height: infoHeight()).pixelSnap(false)
+                        .margin(leading: round((infoButtonWidth() - infoWidth()) / 2), top: round((infoButtonHeight() - infoHeight()) / 2))
+                }.frame(width: infoButtonWidth(), height: infoButtonHeight(), alignment: .topLeading).pixelSnap(false).geometry($infoFrame)
+                    .margin(leading: infoX(), top: infoY()).id("info")
+            }
+        }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    if ready {
+        ZStack(alignment: .topLeading) {
+            if !transfer {
+                WalletCardEdge(edge: edge, cardRadius: cardRadius(), size: size, collapseMatrix: collapseMatrix(), roll: sway, suspended: tiltSuspended(), frozen: folded)
+                    .accessibility(role: "none")
+            }
+            Face()
+                .pointerTransform(reference: "card", pitch: 6.5, yaw: 6.5, perspective: 800, origin: [0, 0], fit: !transfer, thickness: 9 * size[0] / 370, returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded)
+                .transform(matrix: collapseMatrix()).accessibility(role: "none").id("face")
+            if !transfer && selection[2] > 0 {
+                ZStack(alignment: .topLeading) {
+                    StickerSelection()
+                }.frame(width: size[0], height: size[1], alignment: .topLeading)
+                    .pointerTransform(reference: "card", pitch: 6.5, yaw: 6.5, perspective: 800, origin: [0, 0], fit: true, thickness: 9 * size[0] / 370, returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded)
+                    .transform(matrix: collapseMatrix()).hitThrough().accessibility(role: "none").id("stickerSelection")
+            }
+            CardTouch()
+            if folded {
+                ZStack {}.onAppear { stopSway() }
+            }
+            if !acceptsStickers() {
+                ZStack {}.onAppear { finishEdit(); emit("deselect", true) }
+            }
+        }.frame(width: size[0], height: size[1]).layoutDirection(.leftToRight).id("card")
+    }
+}.fillWidth().fillHeight().onAppear { folded = collapse >= 1; emit("introChanged") }
+    .onChange(of: collapse >= 1) { folded = newValue }
+    .onChange(of: acceptsStickers()) { takesStickers = newValue }
+    .onChange(of: editing != nil) { emit("stickerEditing", newValue) }
+    .onChange(of: intro) { emit("introChanged") }

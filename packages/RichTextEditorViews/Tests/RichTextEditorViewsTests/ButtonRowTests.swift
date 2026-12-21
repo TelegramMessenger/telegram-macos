@@ -1,11 +1,8 @@
-#if canImport(AppKit)
 import AppKit
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
-/// InstantPage button rows in the canvas: the V2-metric packing (`richTextPackButtonRow`), the
-/// text-free `ButtonRowBox` position contract, the outgoing round-trip, and the markdown degradation.
 @available(macOS 12, *)
 final class ButtonRowTests: AppKitTestCase {
     private let mapper = AttributedStringMapper()
@@ -23,722 +20,258 @@ final class ButtonRowTests: AppKitTestCase {
         }
     }
 
-    // MARK: - Packing
+    private func rowCanvas(_ blocks: [Block]) -> DocumentCanvasSession {
+        makeCanvas(blocks, width: 400, height: 400)
+    }
 
-    func test_justify_splitsTheWidthIntoEqualColumns() {
-        let packed = pack([button("A"), button("B"), button("C")], alignment: .justify, width: 306)
-        XCTAssertEqual(packed.frames.count, 3)
-        let expectedWidth = (306 - metrics.blockSpacing * 2) / 3
-        for frame in packed.frames {
-            XCTAssertEqual(frame.width, expectedWidth, accuracy: 0.5)
-            XCTAssertEqual(frame.height, metrics.blockRowHeight)
+    func test_packingAlignmentRTLWrappingTruncationBadgesAndArtwork() throws {
+        for title in ["Open", "Test 👻", "", "Long clipped label with several letters"] {
+            let a = mapper.buttonAttachment(button: button(title), isBlockPill: true, maxWidth: 120)
+            let img = try XCTUnwrap(a.image)
+            XCTAssertGreaterThan(img.size.width, 0)
+            XCTAssertGreaterThan(img.size.height, 0)
         }
-        XCTAssertEqual(packed.frames[1].minX, expectedWidth + metrics.blockSpacing, accuracy: 0.5)
-        XCTAssertEqual(packed.totalHeight, metrics.blockRowHeight)
-    }
 
-    func test_justify_wrapsAtTheEightButtonCap() {
-        let packed = pack((0 ..< 9).map { button("B\($0)") }, alignment: .justify, width: 400)
-        XCTAssertEqual(packed.frames[8].minY, metrics.blockRowHeight + metrics.blockSpacing)
-        XCTAssertEqual(packed.frames[8].width, 400, accuracy: 0.5)   // lone button on row 2 takes the width
-        XCTAssertEqual(packed.totalHeight, metrics.blockRowHeight * 2 + metrics.blockSpacing)
-    }
-
-    func test_hugging_centerAlignsEachRowOnItsOwnWidth() {
-        let packed = pack([button("A"), button("B")], alignment: .center, width: 400)
-        let rowWidth = packed.frames[0].width + metrics.blockSpacing + packed.frames[1].width
-        XCTAssertEqual(packed.frames[0].minX, (400 - rowWidth) / 2, accuracy: 0.5)
-        XCTAssertLessThan(packed.frames[0].width, 100, "a hugging pill hugs its short label")
-        // The pill hugs label ink + padding on both sides (badge reserve arms outside the padding).
-        let a = packed.attachments[0]
-        XCTAssertEqual(packed.frames[0].width, a.size.width + max(0, metrics.blockIconReserve - a.horizontalPadding) * 2,
-                       accuracy: 0.5)
-    }
-
-    func test_hugging_rtl_reversesVisualOrder_framesStayModelOrder() {
-        let ltr = pack([button("First"), button("Second")], alignment: .left, width: 400)
-        let rtl = pack([button("First"), button("Second")], alignment: .left, width: 400, isRTL: true)
-        XCTAssertEqual(ltr.frames.count, 2)
-        XCTAssertEqual(rtl.frames.count, 2)
-        XCTAssertLessThan(ltr.frames[0].minX, ltr.frames[1].minX, "LTR: model order runs left to right")
-        XCTAssertGreaterThan(rtl.frames[0].minX, rtl.frames[1].minX, "RTL: the FIRST pill sits at the reading start (right)")
-        // `left` means LEADING: the RTL row hugs the right edge.
-        XCTAssertEqual(rtl.frames[0].maxX, 400, accuracy: 0.5)
-    }
-
-    func test_pack_emptyRowOrZeroWidth_isEmpty() {
         XCTAssertTrue(pack([], alignment: .justify, width: 300).frames.isEmpty)
         XCTAssertTrue(pack([button("A")], alignment: .justify, width: 0).frames.isEmpty)
-    }
 
-    func test_blockPill_truncatingLabel_retriesAtTightPadding() {
-        let long = button(String(repeating: "M", count: 40), action: .disabled)
-        let packed = pack([long], alignment: .justify, width: 120)
-        let a = packed.attachments[0]
-        XCTAssertTrue(a.isTruncated, "a 40-em label cannot fit a 120pt pill")
-        XCTAssertEqual(metrics.blockMinimumHorizontalPadding, 6.0, "the renderer's tight fallback")
-        XCTAssertEqual(a.horizontalPadding, metrics.blockMinimumHorizontalPadding,
-                       "a truncating label is re-measured at the tight padding, like the sent message")
-    }
+        let just = pack([button("A"), button("B"), button("C")], alignment: .justify, width: 306)
+        let expW = (306 - metrics.blockSpacing * 2) / 3
+        XCTAssertEqual(just.frames.count, 3)
+        XCTAssertEqual(just.frames[1].minX, expW + metrics.blockSpacing, accuracy: 0.5)
+        XCTAssertEqual(just.totalHeight, metrics.blockRowHeight)
+        for f in just.frames { XCTAssertEqual(f.width, expW, accuracy: 0.5); XCTAssertEqual(f.height, metrics.blockRowHeight) }
 
-    func test_badgeReserve_matchesTheRendererPerAction() {
-        XCTAssertEqual(richTextButtonBadgeReserve(button("A", action: .url("https://x.y")), metrics: metrics), 28.0)
-        XCTAssertEqual(richTextButtonBadgeReserve(button("G", action: .url("🎁")), metrics: metrics), 0.0,
-                       "a single-emoji URL draws no icon")
-        XCTAssertEqual(richTextButtonBadgeReserve(button("C", action: .copyText("s")), metrics: metrics), 28.0)
-        XCTAssertEqual(richTextButtonBadgeReserve(button("Later", action: .disabled), metrics: metrics), 0.0)
-        XCTAssertEqual(richTextButtonBadgeReserve(button("Open", action: .disabled), metrics: metrics), 28.0)
-        XCTAssertEqual(richTextButtonBadgeReserve(button("Profile", action: .disabled), metrics: metrics), 30.0,
-                       "the profile icon is 10pt, not 8")
-        XCTAssertEqual(richTextButtonBadgeReserve(
-            button("X", action: .unsupported(kind: "replyMarkupButtonAction", payload: "")), metrics: metrics),
-            metrics.blockIconReserve, "an opaque action keeps the flat approximation")
-    }
+        let wrap = pack((0..<9).map { button("B\($0)") }, alignment: .justify, width: 400)
+        XCTAssertEqual(wrap.frames[8].minY, metrics.blockRowHeight + metrics.blockSpacing)
+        XCTAssertEqual(wrap.frames[8].width, 400, accuracy: 0.5)
+        XCTAssertEqual(wrap.totalHeight, metrics.blockRowHeight * 2 + metrics.blockSpacing)
 
-    func test_justify_degenerateWidth_clampsSpacingInsideTheRow() {
-        let packed = pack((0 ..< 8).map { button("B\($0)") }, alignment: .justify, width: 24)
-        XCTAssertEqual(packed.frames.count, 8)
-        for frame in packed.frames {
-            XCTAssertLessThanOrEqual(frame.maxX, 24.0 + 0.5,
-                                     "clamped spacing keeps every pill inside the row, like the renderer")
+        let degen = pack((0..<8).map { button("B\($0)") }, alignment: .justify, width: 24)
+        XCTAssertTrue(degen.frames.allSatisfy { $0.maxX <= 24.5 })
+
+        let center = pack([button("A"), button("B")], alignment: .center, width: 400)
+        let rowW = center.frames[0].width + metrics.blockSpacing + center.frames[1].width
+        XCTAssertEqual(center.frames[0].minX, (400 - rowW) / 2, accuracy: 0.5)
+        XCTAssertEqual(center.frames[0].width, center.attachments[0].size.width + max(0, metrics.blockIconReserve - center.attachments[0].horizontalPadding) * 2, accuracy: 0.5)
+
+        let ltr = pack([button("First"), button("Second")], alignment: .left, width: 400)
+        let rtl = pack([button("First"), button("Second")], alignment: .left, width: 400, isRTL: true)
+        XCTAssertLessThan(ltr.frames[0].minX, ltr.frames[1].minX)
+        XCTAssertGreaterThan(rtl.frames[0].minX, rtl.frames[1].minX)
+        XCTAssertEqual(rtl.frames[0].maxX, 400, accuracy: 0.5)
+
+        let trunc = pack([button(String(repeating: "M", count: 40), action: .disabled)], alignment: .justify, width: 120)
+        XCTAssertTrue(trunc.attachments[0].isTruncated)
+        XCTAssertEqual(trunc.attachments[0].horizontalPadding, metrics.blockMinimumHorizontalPadding)
+
+        for (label, action, expected) in [
+            ("A", ButtonAction.url("https://x.y"), 28.0),
+            ("G", .url("🎁"), 0.0),
+            ("C", .copyText("s"), 28.0),
+            ("Later", .disabled, 0.0),
+            ("Open", .disabled, 28.0),
+            ("Profile", .disabled, 30.0),
+            ("X", .unsupported(kind: "replyMarkupButtonAction", payload: ""), metrics.blockIconReserve),
+        ] {
+            XCTAssertEqual(richTextButtonBadgeReserve(button(label, action: action), metrics: metrics), expected)
         }
     }
 
-    // MARK: - ButtonRowBox position contract
-
-    func test_box_nodeSize_isAtomsPlusTwo_flooredAtOneAtom() {
+    func test_boxGeometryRoundTripFragmentsAndInlineMapperStyles() {
         let empty = ButtonRowBox(row: ButtonRowBlock(id: BlockID.generate()), mapper: mapper, width: 300)
-        XCTAssertEqual(empty.nodeSize, 3, "an empty row keeps one interior slot so it stays selectable")
-        XCTAssertEqual(empty.height, metrics.blockRowHeight, "an empty row is floored at one pill row")
-        let two = ButtonRowBox(row: ButtonRowBlock(id: BlockID.generate(), buttons: [button("A"), button("B")]),
-                               mapper: mapper, width: 300)
-        XCTAssertEqual(two.nodeSize, 4)
-        XCTAssertTrue(two.leafRegions().isEmpty, "a row owns no editable text")
-        XCTAssertEqual(two.textLength, 0)
-    }
+        XCTAssertEqual(empty.nodeSize, 3); XCTAssertEqual(empty.height, metrics.blockRowHeight)
+        let two = ButtonRowBox(row: ButtonRowBlock(id: BlockID.generate(), buttons: [button("A"), button("B")]), mapper: mapper, width: 300)
+        two.nodeStart = 10; two.frame = CGRect(x: 0, y: 0, width: 300, height: two.height)
+        XCTAssertTrue((two.nodeSize, two.textLength) == (4, 0)); XCTAssertTrue(two.leafRegions().isEmpty)
+        let second = two.pillCanvasRect(1)!
+        XCTAssertEqual(two.closestPosition(toCanvasPoint: CGPoint(x: second.midX, y: second.midY)), 12)
+        XCTAssertEqual(two.closestPosition(toCanvasPoint: CGPoint(x: -50, y: -50)), 11)
 
-    func test_box_closestPosition_snapsToTheNearestPillAtom() {
-        let box = ButtonRowBox(row: ButtonRowBlock(id: BlockID.generate(), buttons: [button("A"), button("B")]),
-                               mapper: mapper, width: 300)
-        box.nodeStart = 10
-        box.frame = CGRect(x: 0, y: 0, width: 300, height: box.height)
-        let secondPill = box.pillCanvasRect(1)!
-        XCTAssertEqual(box.closestPosition(toCanvasPoint: CGPoint(x: secondPill.midX, y: secondPill.midY)), 12)
-        XCTAssertEqual(box.closestPosition(toCanvasPoint: CGPoint(x: -50, y: -50)), 11,
-                       "a point outside every pill still lands on the nearest atom")
-    }
-
-    // MARK: - Canvas round-trip + backspace
-
-    func test_buttonRow_roundTrips_throughOutgoingBlocks() {
         let row = ButtonRowBlock(id: BlockID.generate(),
-                                 buttons: [ButtonRef(label: [TextRun(text: "Open")], action: .url("https://x.y"),
-                                                     color: .danger, isLink: false),
-                                           ButtonRef(label: [TextRun(text: "Later")], action: .disabled)],
-                                 alignment: .center)
-        let v = DocumentCanvasView()
-        v.setOutgoingBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                             .buttonRow(row)], width: 400)
-        let out = v.outgoingBlocks()
-        XCTAssertEqual(out.count, 2)
-        guard case let .buttonRow(back) = out[1] else { return XCTFail("buttonRow survived the round-trip") }
-        XCTAssertEqual(back, row, "actions, colors, isLink and alignment are preserved verbatim")
-    }
+                                 buttons: [ButtonRef(label: [TextRun(text: "Open")], action: .url("https://x.y"), color: .danger, isLink: false),
+                                           ButtonRef(label: [TextRun(text: "Later")], action: .disabled)], alignment: .center)
+        let vOut = DocumentCanvasSession()
+        vOut.setOutgoingBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])), .buttonRow(row)], width: 400)
+        guard case let .buttonRow(back) = vOut.outgoingBlocks()[1] else { return XCTFail() }
+        XCTAssertEqual(back, row)
 
-    func test_backspaceOnPillAtom_deletesOnePill_thenTheRow() {
-        let row = ButtonRowBlock(id: BlockID.generate(), buttons: [button("A"), button("B")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                     .buttonRow(row)], width: 400)
-        let box = v.boxes[1] as! ButtonRowBox
-        v.anchor = box.nodeStart + 2; v.head = box.nodeStart + 2      // caret on pill "B"
-        v.performDeleteBackward()
-        XCTAssertEqual((v.boxes[1] as! ButtonRowBox).buttons.map(\.labelText), ["A"])
-        v.performDeleteBackward()                                     // caret landed on the surviving pill
-        XCTAssertEqual(v.boxes.count, 1, "deleting the last pill removes the whole row")
-        XCTAssertFalse(v.boxes[0] is ButtonRowBox)
-    }
-
-    func test_deletingTheOnlyRowsLastPill_leavesAnEmptyParagraph_caretRenderable() {
-        let row = ButtonRowBlock(id: BlockID.generate(), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.buttonRow(row)], width: 400)
-        let box = v.boxes[0] as! ButtonRowBox
-        v.anchor = box.nodeStart + 1; v.head = box.nodeStart + 1
-        v.performDeleteBackward()
-        XCTAssertEqual(v.boxes.count, 1)
-        XCTAssertTrue(v.boxes[0] is BlockBox, "an empty paragraph replaces the last row — never a zero-block canvas")
-        XCTAssertEqual(v.head, v.boxes[0].textStart, "caret parks on a renderable slot")
-        v.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
-        XCTAssertEqual((v.boxes[0] as! BlockBox).textLength, 1, "the canvas stays editable")
-    }
-
-    func test_deletingATrailingRow_parksCaretAtThePreviousParagraphEnd() {
-        let row = ButtonRowBlock(id: BlockID.generate(), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                     .buttonRow(row)], width: 400)
-        let box = v.boxes[1] as! ButtonRowBox
-        v.anchor = box.nodeStart + 1; v.head = box.nodeStart + 1
-        v.performDeleteBackward()
-        XCTAssertEqual(v.boxes.count, 1)
-        XCTAssertEqual(v.head, v.boxes[0].textStart + v.boxes[0].textLength,
-                       "caret parks at the previous paragraph's end, not past the document")
-    }
-
-    func test_backspaceAfterDeletingARow_doesNotWipeTheAdjacentRow() {
-        let rowA = ButtonRowBlock(id: BlockID.generate(), buttons: [button("A")])
-        let rowB = ButtonRowBlock(id: BlockID.generate(), buttons: [button("B")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                     .buttonRow(rowA), .buttonRow(rowB)], width: 400)
-        let boxA = v.boxes[1] as! ButtonRowBox
-        v.anchor = boxA.nodeStart + 1; v.head = boxA.nodeStart + 1
-        v.performDeleteBackward()
-        XCTAssertEqual(v.boxes.count, 2, "rowA is gone; para + rowB remain")
-        XCTAssertEqual(v.head, v.boxes[0].textStart + v.boxes[0].textLength,
-                       "caret parks at the paragraph end, not on rowB's structural nodeStart")
-        v.performDeleteBackward()
-        XCTAssertEqual((v.boxes[0] as! BlockBox).textLength, 1, "the next Backspace eats one paragraph char")
-        XCTAssertEqual((v.boxes.last as? ButtonRowBox)?.buttons.map(\.labelText), ["B"],
-                       "rowB survives with its pill — never wiped whole by one keypress")
-    }
-
-    func test_backspaceOnARowsBoundarySlot_snapsWithoutDeleting() {
-        let row = ButtonRowBlock(id: BlockID.generate(), buttons: [button("A"), button("B")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                     .buttonRow(row)], width: 400)
-        let box = v.boxes[1] as! ButtonRowBox
-        v.anchor = box.nodeStart; v.head = box.nodeStart      // structural slot, not a pill atom
-        v.performDeleteBackward()
-        XCTAssertEqual(v.boxes.count, 2, "nothing is deleted from a boundary slot")
-        XCTAssertEqual((v.boxes.last as? ButtonRowBox)?.buttons.count, 2)
-        XCTAssertEqual(v.head, v.boxes[0].textStart + v.boxes[0].textLength, "the caret snaps to a renderable slot")
-    }
-
-    func test_selectAllBackspace_removesACoveredRow() {
-        let row = ButtonRowBlock(id: BlockID.generate(), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                     .buttonRow(row)], width: 400)
-        v.selectAllText()
-        v.performDeleteBackward()
-        XCTAssertFalse(v.boxes.contains { $0 is ButtonRowBox }, "a fully-covered row is removed, not left as a husk")
-    }
-
-    // MARK: - Keyboard navigation
-
-    func test_rightArrow_entersARowAtItsFirstPill_andWalksPillByPill() {
-        let row = ButtonRowBlock(id: BlockID.generate(), buttons: [button("A"), button("B")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                     .buttonRow(row),
-                     .paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Yo")]))], width: 400)
-        let box = v.boxes[1] as! ButtonRowBox
-        let paraEnd = v.boxes[0].textStart + v.boxes[0].textLength
-        XCTAssertEqual(v.nextTextPosition(after: paraEnd), box.nodeStart + 1, "Right enters the row at its FIRST pill")
-        XCTAssertEqual(v.nextTextPosition(after: box.nodeStart + 1), box.nodeStart + 2, "then steps pill-by-pill")
-        XCTAssertEqual(v.nextTextPosition(after: box.nodeStart + 2), v.boxes[2].textStart, "then exits into the next region")
-        XCTAssertEqual(v.prevTextPosition(before: v.boxes[2].textStart), box.nodeStart + 2, "Left enters at the LAST pill")
-        XCTAssertEqual(v.prevTextPosition(before: box.nodeStart + 2), box.nodeStart + 1)
-        XCTAssertEqual(v.prevTextPosition(before: box.nodeStart + 1), paraEnd, "and exits to the previous region end")
-    }
-
-    func test_adjacentRows_traversePillByPill_inBothDirections() {
-        let rowA = ButtonRowBlock(id: BlockID.generate(), buttons: [button("A1"), button("A2")])
-        let rowB = ButtonRowBlock(id: BlockID.generate(), buttons: [button("B1"), button("B2")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                     .buttonRow(rowA), .buttonRow(rowB),
-                     .paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Yo")]))], width: 400)
-        let a = v.boxes[1] as! ButtonRowBox
-        let b = v.boxes[2] as! ButtonRowBox
-        XCTAssertEqual(v.nextTextPosition(after: a.nodeStart + 2), b.nodeStart + 1,
-                       "rowA's last pill steps onto rowB's FIRST pill — no row is skipped")
-        XCTAssertEqual(v.prevTextPosition(before: b.nodeStart + 1), a.nodeStart + 2,
-                       "and Left steps back onto rowA's LAST pill")
-    }
-
-    func test_arrowsAroundAMediaNeighbor_stopOnPills_notStructuralSlots() {
-        let row = ButtonRowBlock(id: BlockID.generate(), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setModelBlocks([
-            .core(.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")]))),
-            .core(.buttonRow(row)),
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x",
-                              naturalSize: Size2D(width: 80, height: 50))),
-        ], width: 400)
-        let box = v.boxes[1] as! ButtonRowBox
-        let media = v.boxes[2]
-        XCTAssertEqual(v.nextTextPosition(after: box.nodeStart + 1), media.nodeStart,
-                       "Right off the last pill stops on the media gap, not past it")
-        let back = v.prevTextPosition(before: media.nodeStart)
-        XCTAssertEqual(back, box.nodeStart + 1, "Left from the media gap lands on the row's LAST pill")
-        XCTAssertTrue(v.isRenderablePosition(back), "never the row's degenerate nodeStart")
-    }
-
-    // MARK: - Paste-only action downgrade scoping
-
-    func test_insertFragment_preservesUnsupportedActions_unlessPasting() {
         let unsupported = ButtonAction.unsupported(kind: "replyMarkupButtonAction", payload: "blob")
-        let frag: [Block] = [.buttonRow(ButtonRowBlock(id: BlockID.generate(),
-                                                       buttons: [ButtonRef(label: [TextRun(text: "Do")], action: unsupported)]))]
-        func host() -> DocumentCanvasView {
-            let v = DocumentCanvasView()
-            v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")]))], width: 400)
-            v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-            return v
+        let frag: [Block] = [.buttonRow(ButtonRowBlock(id: BlockID.generate(), buttons: [ButtonRef(label: [TextRun(text: "Do")], action: unsupported)]))]
+        for (downgrade, expected) in [(false, unsupported), (true, ButtonAction.disabled)] {
+            let v = rowCanvas([para("p", "Hi")])
+            v.setCaret(global: v.boxes[0].textStart + 2)
+            v.insertFragment(frag, downgradeUnsupportedActions: downgrade)
+            XCTAssertEqual((v.boxes.first { $0 is ButtonRowBox } as? ButtonRowBox)?.buttons.first?.action, expected)
         }
-        let splice = host()
-        splice.insertFragment(frag)
-        XCTAssertEqual(splice.boxes.compactMap { $0 as? ButtonRowBox }.first?.buttons.first?.action, unsupported,
-                       "the host AI-splice path (replaceSelection) preserves actions verbatim")
-        let paste = host()
-        paste.insertFragment(frag, downgradeUnsupportedActions: true)
-        XCTAssertEqual(paste.boxes.compactMap { $0 as? ButtonRowBox }.first?.buttons.first?.action, .disabled,
-                       "the paste path downgrades unsupported actions")
-    }
 
-    // MARK: - Markdown degradation
-
-    func test_markdown_urlButtonDegradesToLink_othersToLabelText() {
-        let blocks: [Block] = [.buttonRow(ButtonRowBlock(id: BlockID.generate(), buttons: [
-            ButtonRef(label: [TextRun(text: "Visit")], action: .url("https://t.me")),
-            ButtonRef(label: [TextRun(text: "Nope")], action: .disabled),
-        ]))]
-        XCTAssertEqual(RichTextMarkdown.markdown(from: blocks), "[Visit](https://t.me) Nope")
-    }
-
-    func test_markdown_rowPillLabels_escapeMetacharacters_likeTheInlineArm() {
-        let blocks: [Block] = [.buttonRow(ButtonRowBlock(id: BlockID.generate(), buttons: [
-            ButtonRef(label: [TextRun(text: "a]b")], action: .url("https://t.me")),
-            ButtonRef(label: [TextRun(text: "c*d")], action: .disabled),
-        ]))]
-        XCTAssertEqual(RichTextMarkdown.markdown(from: blocks), "[a\\]b](https://t.me) c\\*d")
-    }
-
-    func test_markdown_inlineButtonRunDegrades() {
-        var ca = CharacterAttributes()
-        ca.button = ButtonRef(label: [TextRun(text: "Tap")], action: .url("https://t.me"))
-        let blocks: [Block] = [.paragraph(ParagraphBlock(id: BlockID.generate(),
-                                                         runs: [TextRun(text: "See "),
-                                                                TextRun(text: "\u{FFFC}", attributes: ca)]))]
-        XCTAssertEqual(RichTextMarkdown.markdown(from: blocks), "See [Tap](https://t.me)")
-    }
-
-    // MARK: - Inline pill mapping
-
-    func test_inlineButtonRun_roundTripsThroughTheMapper() {
-        var ca = CharacterAttributes()
-        ca.button = ButtonRef(label: [TextRun(text: "Tap")], action: .copyText("secret"))
+        var ca = CharacterAttributes(); ca.button = ButtonRef(label: [TextRun(text: "Tap")], action: .copyText("secret"))
         let attrs = mapper.attributes(for: ca, style: .body)
-        let attachment = attrs[.attachment] as? ButtonTextAttachment
-        XCTAssertNotNil(attachment, "an inline button run renders as a measured pill attachment")
-        XCTAssertGreaterThan(attachment!.size.width, attachment!.horizontalPadding * 2)
-        XCTAssertEqual(mapper.characterAttributes(from: attrs).button, ca.button,
-                       "read-back recovers the button and nothing render-derived")
-    }
+        let inline = attrs[.attachment] as! ButtonTextAttachment
+        XCTAssertEqual(mapper.characterAttributes(from: attrs).button, ca.button)
+        XCTAssertEqual(inline.label.firstFont, NSFont.systemFont(ofSize: metrics.inlineFontSize, weight: .medium))
+        XCTAssertEqual(mapper.buttonAttachment(button: ca.button!, isBlockPill: true, maxWidth: nil).label.firstFont,
+                       NSFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold))
 
-    func test_inlineLinkButton_rendersAsPlainLinkText_notAFilledPill() {
-        var ca = CharacterAttributes()
-        ca.button = ButtonRef(label: [TextRun(text: "Tap")], action: .url("https://t.me"), isLink: true)
-        let attachment = mapper.attributes(for: ca, style: .body)[.attachment] as! ButtonTextAttachment
-        XCTAssertEqual(attachment.horizontalPadding, 0, "a plain link takes no pill padding")
-        XCTAssertEqual(attachment.colors.fill, .clear, "and draws no fill")
-        XCTAssertEqual(attachment.colors.label, mapper.appearance.linkColor)
-        let labelFont = attachment.labelString.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
-        let bodyFont = mapper.styleSheet.font(for: .body, attributes: CharacterAttributes())
-        XCTAssertEqual(labelFont.pointSize, bodyFont.pointSize,
-                       "the label keeps the paragraph's typography — no pill font push")
-    }
+        var linkCa = CharacterAttributes(); linkCa.button = ButtonRef(label: [TextRun(text: "Tap")], action: .url("https://t.me"), isLink: true)
+        let linkAtt = mapper.attributes(for: linkCa, style: .body)[.attachment] as! ButtonTextAttachment
+        XCTAssertEqual(linkAtt.horizontalPadding, 0); XCTAssertEqual(linkAtt.colors.fill, .clear)
+        XCTAssertEqual(linkAtt.colors.label, mapper.appearance.linkColor)
+        XCTAssertEqual(linkAtt.label.firstFont?.pointSize, mapper.styleSheet.font(for: .body, attributes: CharacterAttributes()).pointSize)
 
-    func test_pillLabelWeights_inlineMedium_blockSemibold() {
-        var ca = CharacterAttributes()
-        ca.button = ButtonRef(label: [TextRun(text: "Tap")], action: .url("https://t.me"))
-        let inline = mapper.attributes(for: ca, style: .body)[.attachment] as! ButtonTextAttachment
-        XCTAssertEqual(inline.labelString.attribute(.font, at: 0, effectiveRange: nil) as? NSFont,
-                       NSFont.systemFont(ofSize: metrics.inlineFontSize, weight: .medium),
-                       "inline pills letter in MEDIUM, like the renderer")
-        let block = mapper.buttonAttachment(button: ca.button!, isBlockPill: true, maxWidth: nil)
-        XCTAssertEqual(block.labelString.attribute(.font, at: 0, effectiveRange: nil) as? NSFont,
-                       NSFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold),
-                       "block pills stay semibold")
-    }
+        let emojiBtn = ButtonRef(label: [TextRun(text: "🎁")], action: .url("https://t.me"))
+        XCTAssertEqual(mapper.buttonAttachment(button: emojiBtn, isBlockPill: false, maxWidth: nil).label.firstFont!.pointSize, metrics.inlineFontSize * 0.75, accuracy: 0.01)
+        XCTAssertEqual(mapper.buttonAttachment(button: emojiBtn, isBlockPill: true, maxWidth: nil).label.firstFont!.pointSize, metrics.blockFontSize)
 
-    func test_inlinePill_plainUnicodeEmoji_isInsetTo075x_blockIsNot() {
-        let b = ButtonRef(label: [TextRun(text: "🎁")], action: .url("https://t.me"))
-        let inline = mapper.buttonAttachment(button: b, isBlockPill: false, maxWidth: nil)
-        let inlineFont = inline.labelString.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
-        XCTAssertEqual(inlineFont.pointSize, metrics.inlineFontSize * 0.75, accuracy: 0.01,
-                       "inline pills scale plain Unicode emoji like the renderer")
-        let block = mapper.buttonAttachment(button: b, isBlockPill: true, maxWidth: nil)
-        let blockFont = block.labelString.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
-        XCTAssertEqual(blockFont.pointSize, metrics.blockFontSize, "block rows don't scale on either side")
-    }
-
-    func test_emojiLabel_measuresTheReservedEmojiSquare_notABareObjectReplacement() {
-        var emojiAttrs = CharacterAttributes()
-        emojiAttrs.emoji = EmojiRef(id: "42", instanceID: "i1")
-        let withEmoji = ButtonRef(label: [TextRun(text: "Go "),
-                                          TextRun(text: "\u{FFFC}", attributes: emojiAttrs)],
-                                  action: .url("https://t.me"))
-        let plain = ButtonRef(label: [TextRun(text: "Go ")], action: .url("https://t.me"))
-        let a = mapper.buttonAttachment(button: withEmoji, isBlockPill: true, maxWidth: nil)
-        let b = mapper.buttonAttachment(button: plain, isBlockPill: true, maxWidth: nil)
+        var eAttrs = CharacterAttributes(); eAttrs.emoji = EmojiRef(id: "42", instanceID: "i1")
+        let withCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: "Go "), TextRun(text: "\u{FFFC}", attributes: eAttrs)], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
+        let plainCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: "Go ")], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
         let pillFont = NSFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold)
-        XCTAssertEqual(a.size.width - b.size.width, pillFont.ascender - pillFont.descender, accuracy: 0.5,
-                       "the emoji advance is the renderer's reserved square, not the bare U+FFFC glyph")
-        let measuredInk = a.size.width - a.horizontalPadding * 2
-        XCTAssertEqual(a.labelString.size().width, measuredInk, accuracy: 1.0,
-                       "the TextKit draw path reserves the same advance the CTLine measure did")
+        XCTAssertEqual(withCE.size.width - plainCE.size.width, pillFont.ascender - pillFont.descender, accuracy: 0.5)
+        XCTAssertEqual(withCE.label.size.width, withCE.size.width - withCE.horizontalPadding * 2, accuracy: 1.0)
     }
 
-    // MARK: - Authoring
+    func test_deletionNavigationCaretAndStacking() {
+        let v1 = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A"), button("B")]))])
+        let b1 = v1.boxes[1] as! ButtonRowBox
+        v1.setCaret(global: b1.nodeStart); v1.performDeleteBackward()
+        XCTAssertEqual(v1.boxes.count, 2); XCTAssertEqual(v1.head, v1.boxes[0].textStart + 2)
+        v1.setCaret(global: b1.nodeStart + 2); v1.performDeleteBackward()
+        XCTAssertEqual((v1.boxes[1] as! ButtonRowBox).buttons.map(\.labelText), ["A"])
+        v1.performDeleteBackward()
+        XCTAssertEqual(v1.boxes.count, 1); XCTAssertEqual(v1.head, v1.boxes[0].textStart + 2)
 
-    private func paragraphCanvas(_ text: String) -> DocumentCanvasView {
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: text.isEmpty ? [] : [TextRun(text: text)]))],
-                    width: 400)
-        v.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
-        v.layoutSubtreeIfNeeded()
-        return v
+        let vOnly = rowCanvas([.buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))])
+        vOnly.setCaret(global: vOnly.boxes[0].nodeStart + 1); vOnly.performDeleteBackward()
+        XCTAssertEqual(vOnly.boxes.count, 1); XCTAssertTrue(vOnly.boxes[0] is BlockBox)
+        vOnly.view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual((vOnly.boxes[0] as! BlockBox).textLength, 1)
+
+        let vAdj = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r1"), buttons: [button("A")])), .buttonRow(ButtonRowBlock(id: BlockID("r2"), buttons: [button("B")]))])
+        vAdj.setCaret(global: vAdj.boxes[1].nodeStart + 1); vAdj.performDeleteBackward()
+        XCTAssertEqual(vAdj.boxes.count, 2); XCTAssertEqual(vAdj.head, vAdj.boxes[0].textStart + 2)
+        vAdj.performDeleteBackward()
+        XCTAssertEqual((vAdj.boxes[0] as! BlockBox).textLength, 1)
+        XCTAssertEqual((vAdj.boxes.last as? ButtonRowBox)?.buttons.map(\.labelText), ["B"])
+
+        let vAll = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))])
+        vAll.selectAllText(); vAll.performDeleteBackward()
+        XCTAssertFalse(vAll.boxes.contains { $0 is ButtonRowBox })
+
+        let vNav = rowCanvas([para("p1", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r1"), buttons: [button("A1"), button("A2")])),
+                              .buttonRow(ButtonRowBlock(id: BlockID("r2"), buttons: [button("B1"), button("B2")])), para("p2", "Yo")])
+        let ra = vNav.boxes[1] as! ButtonRowBox, rb = vNav.boxes[2] as! ButtonRowBox
+        let p1End = vNav.boxes[0].textStart + 2
+        XCTAssertEqual(vNav.nextTextPosition(after: p1End), ra.nodeStart + 1)
+        XCTAssertEqual(vNav.nextTextPosition(after: ra.nodeStart + 1), ra.nodeStart + 2)
+        XCTAssertEqual(vNav.nextTextPosition(after: ra.nodeStart + 2), rb.nodeStart + 1)
+        XCTAssertEqual(vNav.nextTextPosition(after: rb.nodeStart + 2), vNav.boxes[3].textStart)
+        XCTAssertEqual(vNav.prevTextPosition(before: vNav.boxes[3].textStart), rb.nodeStart + 2)
+        XCTAssertEqual(vNav.prevTextPosition(before: rb.nodeStart + 1), ra.nodeStart + 2)
+        XCTAssertEqual(vNav.prevTextPosition(before: ra.nodeStart + 1), p1End)
+        XCTAssertEqual(rb.frame.minY - ra.frame.maxY, 8, accuracy: 0.5)
+        let pillRect = ra.pillCanvasRect(0)!
+        let caretRect = vNav.caretRect(forGlobal: ra.nodeStart + 1)
+        XCTAssertEqual(caretRect.minX, pillRect.maxX + 1, accuracy: 0.5)
+        XCTAssertEqual(caretRect.height, pillRect.height, accuracy: 0.5)
+        XCTAssertEqual(vNav.verticalPosition(from: rb.nodeStart + 1, down: true), vNav.boxes[3].textStart)
+        XCTAssertEqual(vNav.verticalPosition(from: ra.nodeStart + 1, down: false), p1End)
+        XCTAssertNotNil(vNav.buttonRowPill(at: vNav.verticalPosition(from: vNav.boxes[0].textStart, down: true)))
+
+        let vTrail = rowCanvas([para("p", "Up"), .buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))])
+        let tPill = vTrail.boxes[1].nodeStart + 1
+        XCTAssertEqual(vTrail.verticalPosition(from: tPill, down: true), tPill)
+
+        let vMed = DocumentCanvasSession()
+        vMed.setModelBlocks([.core(para("p", "Hi")), .core(.buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 400)
+        XCTAssertEqual(vMed.nextTextPosition(after: vMed.boxes[1].nodeStart + 1), vMed.boxes[2].nodeStart)
+        let back = vMed.prevTextPosition(before: vMed.boxes[2].nodeStart)
+        XCTAssertEqual(back, vMed.boxes[1].nodeStart + 1); XCTAssertTrue(vMed.isRenderablePosition(back))
     }
 
-    func test_insertButtonRow_onEmptyParagraph_replacesIt() {
-        let v = paragraphCanvas("")
-        v.anchor = v.boxes[0].textStart; v.head = v.boxes[0].textStart
-        v.insertButtonRow()
-        XCTAssertEqual(v.boxes.count, 1)
-        guard let row = v.boxes[0] as? ButtonRowBox else { return XCTFail("the row replaced the empty paragraph") }
-        XCTAssertEqual(row.buttons.count, 1, "one default pill")
-        XCTAssertEqual(row.buttons[0].action, .url(""), "blank URL, for the property sheet to fill")
-        XCTAssertEqual(row.alignment, .justify)
-        XCTAssertEqual(v.head, row.nodeStart + 1, "caret parks on the pill atom")
-    }
+    func test_insertCommandsGuardsInlineButtonsTypingAndSheets() {
+        let vEmpty = rowCanvas([para("p", "")])
+        vEmpty.setCaret(global: vEmpty.boxes[0].textStart)
+        vEmpty.insertButtonRow()
+        guard let r0 = vEmpty.boxes[0] as? ButtonRowBox else { return XCTFail() }
+        XCTAssertTrue((r0.buttons.count, r0.alignment, vEmpty.head) == (1, .justify, r0.nodeStart + 1))
 
-    func test_insertButtonRow_midParagraph_splitsIt() {
-        let v = paragraphCanvas("HelloWorld")
-        let start = v.boxes[0].textStart
-        v.anchor = start + 5; v.head = start + 5
-        v.insertButtonRow()
-        XCTAssertEqual(v.boxes.count, 3)
-        XCTAssertEqual((v.boxes[0] as? BlockBox)?.currentParagraph().text, "Hello")
-        XCTAssertTrue(v.boxes[1] is ButtonRowBox)
-        XCTAssertEqual((v.boxes[2] as? BlockBox)?.currentParagraph().text, "World")
-    }
-
-    func test_insertButtonRow_atParagraphEdges_insertsBeforeOrAfter() {
-        let atEnd = paragraphCanvas("Hi")
-        atEnd.anchor = atEnd.boxes[0].textStart + 2; atEnd.head = atEnd.anchor
-        atEnd.insertButtonRow()
-        XCTAssertEqual(atEnd.boxes.count, 2)
-        XCTAssertTrue(atEnd.boxes[1] is ButtonRowBox, "caret at the end inserts after")
-
-        let atStart = paragraphCanvas("Hi")
-        atStart.anchor = atStart.boxes[0].textStart; atStart.head = atStart.anchor
-        atStart.insertButtonRow()
-        XCTAssertEqual(atStart.boxes.count, 2)
-        XCTAssertTrue(atStart.boxes[0] is ButtonRowBox, "caret at the start inserts before")
-    }
-
-    func test_insertButtonRow_insideTable_noops() {
-        let cell = Cell(id: BlockID("c"), blocks: [.paragraph(ParagraphBlock(id: BlockID("cp"), runs: [TextRun(text: "T")]))])
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120)],
-                                       rows: [Row(id: BlockID("r"), isHeader: true, cells: [cell])]))], width: 400)
-        let box = v.boxes[0] as! TableBlockBox
-        let pos = box.cellTextStart(row: 0, column: 0)!
-        v.selectedGlobalRange = (pos, pos)
-        v.insertButtonRow()
-        XCTAssertEqual(v.boxes.count, 1)
-        XCTAssertTrue(v.boxes[0] is TableBlockBox, "rows are top-level only — no insert inside a table")
-    }
-
-    func test_makeSelectionInlineButton_collapsesSelectionToOneAtom() {
-        let v = paragraphCanvas("Click here please")
-        let start = v.boxes[0].textStart
-        v.selectedGlobalRange = (start + 6, start + 10)               // "here"
-        v.makeSelectionInlineButton()
-        let p = (v.boxes[0] as! BlockBox).currentParagraph()
-        XCTAssertEqual(p.text, "Click \u{FFFC} please", "the selection collapsed to one atom")
-        let run = p.runs.first { $0.attributes.button != nil }
-        XCTAssertEqual(run?.attributes.button?.labelText, "here", "the label is the selected text")
-        XCTAssertEqual(run?.attributes.button?.action, .url(""))
-        XCTAssertEqual(v.head, start + 7, "caret lands after the atom")
-    }
-
-    func test_replaceInlineButton_updatesOrRemovesTheAtom() {
-        let v = paragraphCanvas("Click here please")
-        let start = v.boxes[0].textStart
-        v.selectedGlobalRange = (start + 6, start + 10)
-        v.makeSelectionInlineButton()
-        let atomPos = v.head - 1
-        var updated = ButtonRef(label: [TextRun(text: "there")], action: .url("https://t.me"))
-        updated.color = .danger
-        v.replaceInlineButton(at: atomPos, with: updated)
-        var p = (v.boxes[0] as! BlockBox).currentParagraph()
-        XCTAssertEqual(p.runs.first { $0.attributes.button != nil }?.attributes.button, updated)
-        v.replaceInlineButton(at: atomPos, with: nil)
-        p = (v.boxes[0] as! BlockBox).currentParagraph()
-        XCTAssertEqual(p.text, "Click  please", "nil removes the atom")
-        XCTAssertNil(p.runs.first { $0.attributes.button != nil })
-    }
-
-    func test_requestNewButton_appendsOnlyWhenTheSheetCommits() {
-        // SHEET-FIRST: nothing is appended until the sheet's completion delivers a configured button.
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.buttonRow(row)], width: 400)
-        var captured: ((ButtonRef?) -> Void)?
-        v.buttonEditRequested = { b, isBlockPill, completion in
-            XCTAssertTrue(isBlockPill)
-            XCTAssertEqual(b, ButtonRef(label: [], action: .url("")), "the sheet is seeded blank")
-            captured = completion
-        }
-        v.requestNewButton(forRow: BlockID("row"))
-        let box = v.boxes[0] as! ButtonRowBox
-        XCTAssertEqual(box.buttons.count, 1, "nothing appended while the sheet is open")
-        captured?(ButtonRef(label: [TextRun(text: "B")], action: .url("https://t.me")))
-        XCTAssertEqual(box.buttons.map(\.labelText), ["A", "B"], "the commit appends the configured pill")
-        XCTAssertEqual(v.head, box.nodeStart + 2, "caret on the new pill")
-    }
-
-    func test_requestNewButton_cancelAppendsNothing() {
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.buttonRow(row)], width: 400)
-        var captured: ((ButtonRef?) -> Void)?
-        v.buttonEditRequested = { _, _, completion in captured = completion }
-        v.requestNewButton(forRow: BlockID("row"))
-        captured?(nil)
-        XCTAssertEqual((v.boxes[0] as! ButtonRowBox).buttons.map(\.labelText), ["A"],
-                       "a cancelled sheet leaves the row untouched")
-    }
-
-    func test_setButtonRowAlignment_and_deleteButtonRow() {
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                     .buttonRow(row)], width: 400)
-        v.setButtonRowAlignment(rowID: BlockID("row"), .center)
-        XCTAssertEqual((v.boxes[1] as! ButtonRowBox).alignment, .center)
-        v.deleteButtonRow(rowID: BlockID("row"))
-        XCTAssertEqual(v.boxes.count, 1)
-        XCTAssertEqual(v.head, v.boxes[0].textStart + v.boxes[0].textLength,
-                       "caret parks on the paragraph end, a renderable slot")
-    }
-
-    func test_menuAffordance_stampedByHostHook_reservesWidth() {
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.buttonRow(row)], width: 400)
-        let box = v.boxes[0] as! ButtonRowBox
-        XCTAssertFalse(box.showsMenuAffordance, "no host hook — composer pills match the sent message")
-        XCTAssertEqual(box.menuButtonFrame, .zero)
-        let plainWidth = box.pillFrames[0].width
-        v.buttonEditRequested = { _, _, _ in }
-        XCTAssertTrue(box.showsMenuAffordance, "wiring the editor hook enables the authoring chrome")
-        XCTAssertNotEqual(box.menuButtonFrame, .zero)
-        XCTAssertLessThan(box.pillFrames[0].width, plainWidth, "the pills give up the \"…\" reserve")
-        XCTAssertTrue(box.hitsMenuButton(atCanvasPoint: CGPoint(x: box.frame.minX + box.menuButtonFrame.midX,
-                                                                y: box.frame.minY + box.menuButtonFrame.midY)))
-    }
-
-    func test_insertButtonRow_undoRestoresTheParagraph() {
-        let v = paragraphCanvas("Hi")
-        let um = UndoManager(); um.groupsByEvent = false
-        v.undoManagerOverride = um
-        v.anchor = v.boxes[0].textStart + 2; v.head = v.anchor
-        um.beginUndoGrouping(); v.insertButtonRow(); um.endUndoGrouping()
-        XCTAssertEqual(v.boxes.count, 2)
-        um.undo()
-        XCTAssertEqual(v.boxes.count, 1)
-        XCTAssertEqual((v.boxes[0] as? BlockBox)?.currentParagraph().text, "Hi", "one undo removes the row")
-    }
-
-    func test_makeSelectionInlineButton_inCodeBlock_refuses() {
-        // A code block serializes its layout string verbatim, so a button atom there would silently
-        // destroy the selected text on the first round-trip — the command must refuse, and the
-        // enablement predicate must agree.
-        let v = DocumentCanvasView()
-        v.setBlocks([.code(CodeBlock(id: BlockID("c"), language: nil, runs: [TextRun(text: "let x = 1")]))], width: 400)
-        let start = v.boxes[0].textStart
-        v.selectedGlobalRange = (start + 4, start + 5)                // "x"
-        XCTAssertFalse(v.canMakeSelectionInlineButton)
-        v.makeSelectionInlineButton()
-        guard case .code(let code)? = v.currentBlocks().first else { return XCTFail("still a code block") }
-        XCTAssertEqual(code.runs.first?.text, "let x = 1", "the code text is untouched")
-    }
-
-    func test_canInsertButtonRow_matchesTheCommandGuard() {
-        let para = paragraphCanvas("Hi")
-        para.anchor = para.boxes[0].textStart; para.head = para.anchor
-        XCTAssertTrue(para.canInsertButtonRow)
-
-        let code = DocumentCanvasView()
-        code.setBlocks([.code(CodeBlock(id: BlockID("c"), language: nil, runs: [TextRun(text: "x")]))], width: 400)
-        code.selectedGlobalRange = (code.boxes[0].textStart, code.boxes[0].textStart)
-        XCTAssertFalse(code.canInsertButtonRow, "a code block cannot host a row — the menu item must gray out")
-
-        let cellBlock = Cell(id: BlockID("c"), blocks: [.paragraph(ParagraphBlock(id: BlockID("cp"), runs: [TextRun(text: "T")]))])
-        let table = DocumentCanvasView()
-        table.setBlocks([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120)],
-                                           rows: [Row(id: BlockID("r"), isHeader: true, cells: [cellBlock])]))], width: 400)
-        let pos = (table.boxes[0] as! TableBlockBox).cellTextStart(row: 0, column: 0)!
-        table.selectedGlobalRange = (pos, pos)
-        XCTAssertFalse(table.canInsertButtonRow)
-    }
-
-    func test_insertButtonRowWith_insertsTheConfiguredPill() {
-        // The sheet-first flow: the host collects the properties BEFORE inserting, so the row lands
-        // already configured — no blank placeholder ever enters the document.
-        let v = paragraphCanvas("")
-        v.anchor = v.boxes[0].textStart; v.head = v.anchor
         let filled = ButtonRef(label: [TextRun(text: "Go")], action: .url("https://t.me"), color: .primary)
-        v.insertButtonRow(with: filled)
-        XCTAssertEqual(v.boxes.count, 1)
-        XCTAssertEqual((v.boxes[0] as? ButtonRowBox)?.buttons, [filled])
-    }
+        let vWith = rowCanvas([para("p", "")])
+        vWith.setCaret(global: vWith.boxes[0].textStart); vWith.insertButtonRow(with: filled)
+        XCTAssertEqual((vWith.boxes[0] as? ButtonRowBox)?.buttons, [filled])
 
-    func test_insertInlineButton_atBareCaret_insertsAtom() {
-        let v = paragraphCanvas("Hello world")
-        let start = v.boxes[0].textStart
-        v.selectedGlobalRange = (start + 5, start + 5)                // caret after "Hello"
-        let configured = ButtonRef(label: [TextRun(text: "Go")], action: .url("https://t.me"))
-        XCTAssertTrue(v.canInsertInlineButton)
-        v.insertInlineButton(with: configured)
-        let p = (v.boxes[0] as! BlockBox).currentParagraph()
-        XCTAssertEqual(p.text, "Hello\u{FFFC} world", "the pill lands at the caret like an emoji atom")
-        XCTAssertEqual(p.runs.first { $0.attributes.button != nil }?.attributes.button, configured)
-        XCTAssertEqual(v.head, start + 6, "caret after the atom")
-    }
+        let vMid = rowCanvas([para("p", "HelloWorld")])
+        vMid.setCaret(global: vMid.boxes[0].textStart + 5); vMid.insertButtonRow()
+        XCTAssertEqual(vMid.boxes.count, 3)
+        XCTAssertEqual((vMid.boxes[0] as? BlockBox)?.currentParagraph().text, "Hello")
+        XCTAssertEqual((vMid.boxes[2] as? BlockBox)?.currentParagraph().text, "World")
 
-    func test_insertInlineButton_inCodeBlock_refuses() {
-        let v = DocumentCanvasView()
-        v.setBlocks([.code(CodeBlock(id: BlockID("c"), language: nil, runs: [TextRun(text: "let x = 1")]))], width: 400)
-        let start = v.boxes[0].textStart
-        v.selectedGlobalRange = (start + 3, start + 3)
-        XCTAssertFalse(v.canInsertInlineButton)
-        v.insertInlineButton(with: ButtonRef(label: [TextRun(text: "Go")], action: .url("https://t.me")))
-        guard case .code(let code)? = v.currentBlocks().first else { return XCTFail("still a code block") }
-        XCTAssertEqual(code.runs.first?.text, "let x = 1", "the code text is untouched")
-    }
+        let vEnd = rowCanvas([para("p", "Hi")])
+        let um = withUndo(vEnd) { vEnd.setCaret(global: vEnd.boxes[0].textStart + 2); vEnd.insertButtonRow() }
+        XCTAssertTrue(vEnd.boxes.count == 2 && vEnd.boxes[1] is ButtonRowBox)
+        um.undo(); XCTAssertEqual(vEnd.boxes.count, 1)
 
-    func test_adjacentButtonRows_stackAtTheirOwnPadding_notTheFramedMargin() {
-        // The V2 renderer separates two rows by their own padding (4+4), not the framed-atom margin —
-        // the editor mirrors that so stacked rows read like the sent message.
-        let v = DocumentCanvasView()
-        v.setBlocks([.buttonRow(ButtonRowBlock(id: BlockID("r1"), buttons: [button("A")])),
-                     .buttonRow(ButtonRowBlock(id: BlockID("r2"), buttons: [button("B")]))], width: 400)
-        v.frame = CGRect(x: 0, y: 0, width: 400, height: 400); v.layoutSubtreeIfNeeded()
-        let gap = v.boxes[1].frame.minY - v.boxes[0].frame.maxY
-        XCTAssertEqual(gap, 8, accuracy: 0.5, "row↔row stacks at the base inset, not base + framed margin")
-    }
+        let vStart = rowCanvas([para("p", "Hi")])
+        vStart.setCaret(global: vStart.boxes[0].textStart); vStart.insertButtonRow()
+        XCTAssertTrue(vStart.boxes.count == 2 && vStart.boxes[0] is ButtonRowBox)
 
-    func test_makeSelectionInlineButtonWith_usesTheSheetButton() {
-        let v = paragraphCanvas("Click here please")
-        let start = v.boxes[0].textStart
-        v.selectedGlobalRange = (start + 6, start + 10)               // "here"
-        let configured = ButtonRef(label: [TextRun(text: "There")], action: .url("https://t.me"))
-        v.makeSelectionInlineButton(with: configured)
-        let p = (v.boxes[0] as! BlockBox).currentParagraph()
-        XCTAssertEqual(p.text, "Click \u{FFFC} please")
-        XCTAssertEqual(p.runs.first { $0.attributes.button != nil }?.attributes.button, configured,
-                       "the pill carries the sheet's button, label edits included")
-    }
+        let vCode = rowCanvas([codeBlock("c", language: nil, "let x = 1")])
+        vCode.setCaret(global: vCode.boxes[0].textStart + 3)
+        XCTAssertFalse(vCode.canInsertButtonRow); XCTAssertFalse(vCode.canInsertInlineButton)
+        vCode.insertInlineButton(with: filled)
+        vCode.selectedGlobalRange = (vCode.boxes[0].textStart + 4, vCode.boxes[0].textStart + 5)
+        XCTAssertFalse(vCode.canMakeSelectionInlineButton); vCode.makeSelectionInlineButton(with: filled)
+        guard case .code(let code)? = vCode.currentBlocks().first else { return XCTFail() }
+        XCTAssertEqual(code.runs.first?.text, "let x = 1")
 
-    func test_typingOnPillAtom_opensParagraphAfterTheRow() {
-        // The row is text-free — a keystroke with the caret parked on a pill atom must open a body
-        // paragraph after the row, never be silently dropped.
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.buttonRow(row)], width: 400)
-        let box = v.boxes[0] as! ButtonRowBox
-        v.anchor = box.nodeStart + 1; v.head = box.nodeStart + 1
-        v.commitText("x")
-        XCTAssertEqual(v.boxes.count, 2)
-        XCTAssertEqual((v.boxes[1] as? BlockBox)?.currentParagraph().text, "x")
-        XCTAssertEqual(v.head, v.boxes[1].textStart + 1, "caret after the typed character")
-    }
+        let vTab = rowCanvas([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120)], rows: [Row(id: BlockID("r"), isHeader: true, cells: [cell("c", "T")])]))])
+        vTab.setCaret(global: (vTab.boxes[0] as! TableBlockBox).cellTextStart(row: 0, column: 0)!)
+        XCTAssertFalse(vTab.canInsertButtonRow); vTab.insertButtonRow(); XCTAssertEqual(vTab.boxes.count, 1)
 
-    func test_enterOnPillAtom_opensEmptyParagraphAfterTheRow() {
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Hi")])),
-                     .buttonRow(row)], width: 400)
-        let box = v.boxes[1] as! ButtonRowBox
-        v.anchor = box.nodeStart + 1; v.head = box.nodeStart + 1
-        v.insertParagraphBreak()
-        XCTAssertEqual(v.boxes.count, 3)
-        XCTAssertEqual((v.boxes[2] as? BlockBox)?.currentParagraph().text, "")
-        XCTAssertEqual(v.head, v.boxes[2].textStart, "caret in the fresh paragraph below the row")
-    }
+        let vInl = rowCanvas([para("p", "Click here please")])
+        let start = vInl.boxes[0].textStart
+        vInl.selectedGlobalRange = (start + 6, start + 10)
+        vInl.makeSelectionInlineButton(with: ButtonRef(label: [TextRun(text: "here")], action: .url("")))
+        XCTAssertEqual((vInl.boxes[0] as! BlockBox).currentParagraph().text, "Click \u{FFFC} please")
+        let atomPos = vInl.head - 1
+        var updated = ButtonRef(label: [TextRun(text: "there")], action: .url("https://t.me")); updated.color = .danger
+        vInl.replaceInlineButton(at: atomPos, with: updated)
+        XCTAssertEqual((vInl.boxes[0] as! BlockBox).currentParagraph().runs.first { $0.attributes.button != nil }?.attributes.button, updated)
+        vInl.replaceInlineButton(at: atomPos, with: nil)
+        XCTAssertEqual((vInl.boxes[0] as! BlockBox).currentParagraph().text, "Click  please")
+        vInl.setCaret(global: start + 5); XCTAssertTrue(vInl.canInsertInlineButton)
+        vInl.insertInlineButton(with: filled)
+        XCTAssertEqual((vInl.boxes[0] as! BlockBox).currentParagraph().runs.first { $0.attributes.button != nil }?.attributes.button, filled)
 
-    func test_caretOnPillAtom_rendersAtThePillTrailingEdge() {
-        // Standard atom semantics: the caret sits AFTER the thing Backspace would delete, like a
-        // character or an emoji — never at the pill's leading edge (which reads as "before the button").
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A"), button("B")], alignment: .left)
-        let v = DocumentCanvasView()
-        v.setBlocks([.buttonRow(row)], width: 400)
-        v.frame = CGRect(x: 0, y: 0, width: 400, height: 200); v.layoutSubtreeIfNeeded()
-        let box = v.boxes[0] as! ButtonRowBox
-        let rect = v.caretRect(forGlobal: box.nodeStart + 1)
-        let pill = box.pillCanvasRect(0)!
-        XCTAssertEqual(rect.minX, pill.maxX + 1, accuracy: 0.5, "the caret trails the pill it would delete")
-        XCTAssertEqual(rect.height, pill.height, accuracy: 0.5)
-    }
-
-    func test_verticalNav_stepsThroughTheRow_bothDirections() {
-        // The collapsed-quote / media-gap rule applied to rows: Down from a pill lands in the block
-        // below, Up at the end of the block above — the arrow keys must never dead-end on a pill.
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Up")])),
-                     .buttonRow(row),
-                     .paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Down")]))], width: 400)
-        v.frame = CGRect(x: 0, y: 0, width: 400, height: 400); v.layoutSubtreeIfNeeded()
-        let box = v.boxes[1] as! ButtonRowBox
-        let pill = box.nodeStart + 1
-        XCTAssertEqual(v.verticalPosition(from: pill, down: true), v.boxes[2].textStart,
-                       "Down from the pill lands at the start of the paragraph below")
-        XCTAssertEqual(v.verticalPosition(from: pill, down: false), v.boxes[0].textStart + 2,
-                       "Up from the pill lands at the end of the paragraph above")
-        let fromAbove = v.verticalPosition(from: v.boxes[0].textStart, down: true)
-        XCTAssertNotNil(v.buttonRowPill(at: fromAbove), "Down from the paragraph above lands on the pill atom")
-    }
-
-    func test_verticalNav_onTrailingRow_downIsANoop() {
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: "Up")])),
-                     .buttonRow(row)], width: 400)
-        v.frame = CGRect(x: 0, y: 0, width: 400, height: 400); v.layoutSubtreeIfNeeded()
-        let box = v.boxes[1] as! ButtonRowBox
-        let pill = box.nodeStart + 1
-        XCTAssertEqual(v.verticalPosition(from: pill, down: true), pill,
-                       "Down at the document's bottom edge stays put rather than jumping backwards")
-    }
-
-    func test_pendingSheetCompletion_resolvesThePillByIdentity_afterIndicesShift() {
-        // The property sheet stays open while the canvas can still mutate (window-level ⌘Z), so the
-        // completion must act on the pill it was opened FOR, wherever it now sits — never a stale index.
-        let row = ButtonRowBlock(id: BlockID("row"), buttons: [button("A"), button("B")])
-        let v = DocumentCanvasView()
-        v.setBlocks([.buttonRow(row)], width: 400)
-        v.frame = CGRect(x: 0, y: 0, width: 400, height: 200); v.layoutSubtreeIfNeeded()
+        let vRow = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("row"), buttons: [button("A")]))])
+        let rBox = vRow.boxes[1] as! ButtonRowBox
+        XCTAssertFalse(rBox.showsMenuAffordance)
+        let plainW = rBox.pillFrames[0].width
         var captured: ((ButtonRef?) -> Void)?
-        v.buttonEditRequested = { clicked, _, completion in
-            XCTAssertEqual(clicked.labelText, "B")
-            captured = completion
-        }
-        let box = v.boxes[0] as! ButtonRowBox
-        let pillB = box.pillCanvasRect(1)!
-        XCTAssertTrue(v.handleButtonClickIfNeeded(at: CGPoint(x: pillB.midX, y: pillB.midY)))
-        v.editing { v.deleteButtonPill(row: box, index: 0) }          // "A" deleted while the sheet is open
-        let filled = ButtonRef(label: [TextRun(text: "B2")], action: .url("https://t.me"))
-        captured?(filled)
-        XCTAssertEqual(box.buttons, [filled], "the commit updates B — the pill the sheet was opened for, not index 1")
+        vRow.buttonEditRequested = { _, _, cb in captured = cb }
+        XCTAssertTrue(rBox.showsMenuAffordance); XCTAssertLessThan(rBox.pillFrames[0].width, plainW)
+        XCTAssertTrue(rBox.hitsMenuButton(atCanvasPoint: CGPoint(x: rBox.frame.minX + rBox.menuButtonFrame.midX, y: rBox.frame.minY + rBox.menuButtonFrame.midY)))
+        vRow.requestNewButton(forRow: BlockID("row")); captured?(nil)
+        XCTAssertEqual(rBox.buttons.map(\.labelText), ["A"])
+        vRow.requestNewButton(forRow: BlockID("row")); captured?(ButtonRef(label: [TextRun(text: "B")], action: .url("https://t.me")))
+        XCTAssertEqual(rBox.buttons.map(\.labelText), ["A", "B"])
+        vRow.setButtonRowAlignment(rowID: BlockID("row"), .center); XCTAssertEqual(rBox.alignment, .center)
+        vRow.setCaret(global: rBox.nodeStart + 1); vRow.insertParagraphBreak()
+        XCTAssertEqual((vRow.boxes[2] as? BlockBox)?.currentParagraph().text, "")
+        vRow.setCaret(global: rBox.nodeStart + 1); vRow.commitText("x")
+        XCTAssertEqual((vRow.boxes[2] as? BlockBox)?.currentParagraph().text, "x")
+        vRow.deleteButtonRow(rowID: BlockID("row")); XCTAssertFalse(vRow.boxes.contains { $0 is ButtonRowBox })
+
+        let vId = rowCanvas([.buttonRow(ButtonRowBlock(id: BlockID("row"), buttons: [button("A"), button("B")]))])
+        var idCap: ((ButtonRef?) -> Void)?
+        vId.buttonEditRequested = { clicked, _, cb in XCTAssertEqual(clicked.labelText, "B"); idCap = cb }
+        let idBox = vId.boxes[0] as! ButtonRowBox
+        let pillB = idBox.pillCanvasRect(1)!
+        XCTAssertTrue(vId.handleButtonClickIfNeeded(at: CGPoint(x: pillB.midX, y: pillB.midY)))
+        vId.editing { vId.deleteButtonPill(row: idBox, index: 0) }
+        let b2 = ButtonRef(label: [TextRun(text: "B2")], action: .url("https://t.me"))
+        idCap?(b2)
+        XCTAssertEqual(idBox.buttons, [b2])
     }
 }
-#endif

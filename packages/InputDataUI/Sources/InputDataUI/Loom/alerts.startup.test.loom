@@ -1,0 +1,20 @@
+test "one button sends press 0" {
+    tap("button.0")
+    expectEvent("press", args: [0], count: 1)
+}
+
+test "two buttons put the second on the left and send their index" {
+    scenario("info")
+    expect(element("button.1").frame.x < element("button.0").frame.x)
+    tap("button.1")
+    expectEvent("press", args: [1], count: 1)
+    tap("button.0")
+    expectEvent("press", args: [0], count: 1)
+}
+
+test "three buttons stack and send their index" {
+    scenario("three")
+    expect(element("button.2").frame.y > element("button.1").frame.y)
+    tap("button.2")
+    expectEvent("press", args: [2], count: 1)
+}

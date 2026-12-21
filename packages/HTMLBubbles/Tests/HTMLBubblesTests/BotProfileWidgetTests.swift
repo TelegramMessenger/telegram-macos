@@ -148,14 +148,11 @@ final class BotProfileWidgetTests: XCTestCase {
         XCTAssertFalse(afterStart === changedPayload)
     }
 
-    func testProfileStatesAreKeptPerBotAndCanBeRemoved() {
+    func testProfileStatesAreKeptPerBot() {
         let store = HTMLWidgetStore()
         let other = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(888))
         let a = store.profileState(widget: profileWidget(), context: context(basePath: "/tmp/x", canQuery: false), viewportHeight: 700, safeArea: WidgetSafeArea(), contentSafeArea: WidgetContentSafeArea())
         let b = store.profileState(widget: profileWidget(), context: HTMLWidgetContext(botProfilePeerId: other, accountPeerId: PeerId(100), basePath: "/tmp/x", locale: "en", canQuery: false, backgroundQuery: false, viewer: nil, isPremium: false), viewportHeight: 700, safeArea: WidgetSafeArea(), contentSafeArea: WidgetContentSafeArea())
         XCTAssertFalse(a === b)
-        store.removeProfileStates(basePath: "/tmp/x")
-        let again = store.profileState(widget: profileWidget(), context: context(basePath: "/tmp/x", canQuery: false), viewportHeight: 700, safeArea: WidgetSafeArea(), contentSafeArea: WidgetContentSafeArea())
-        XCTAssertFalse(a === again)
     }
 }

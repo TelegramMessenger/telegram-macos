@@ -1,85 +1,377 @@
+title "ShortcutsController.Title"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 meta removeAfterDisappear = true
 meta abolishWhenNavigationSame = true
+meta shortcuts = ["actions": catalog.actions, "commands": catalog.commands, "reserved": catalog.system + catalog.taken]
 
-component ShortcutRow(title, value, id) {
-    Row(id: id) { RowTitle(text: title); Spacer(); Text(value).font(.row).color(.secondary).padding(top: 1) }
+import app
+import ui
+import catalog from "./shortcuts.catalog.loom"
+
+state stored = ["overrides": [], "custom": [], "commands": []] from app.shortcuts()
+state recording = ""
+state recordingCustom = ""
+state pressed = nil from ui.recordKeys(recording != "" || recordingCustom != "")
+state notice = ""
+state conflict = nil
+state picking = false
+state query = ""
+
+func actionById(id) = find(catalog.actions, a => a.id == id)
+func overrideOf(id) = find(stored.overrides, o => o.id == id)
+func keysOf(action) {
+    let o = overrideOf(action.id)
+    return o == nil ? action.keys : (o.key == "" ? [] : [o.key])
+}
+func isChanged(action) = overrideOf(action.id) != nil
+func holderOf(text, action) = find(catalog.actions, a => a.id != action.id && catalog.scopesOverlap(a.scope, action.scope) && contains(keysOf(a), text))
+func withKey(list, id, key) = filter(list, o => o.id != id) + [["id": id, "key": key]]
+func withoutKey(list, id) = filter(list, o => o.id != id)
+func overridesWith(list, action, key) = action.keys == [key] ? withoutKey(list, action.id) : withKey(list, action.id, key)
+func hasChanges() = count(stored.overrides) > 0 || count(stored.custom) > 0
+
+func commandById(id) = find(stored.commands, c => c.id == id)
+func customOf(id) = find(stored.custom, c => c.command == id)
+func withCustom(list, id, key) = filter(list, c => c.command != id) + [["command": id, "key": key]]
+func withoutCustom(list, id) = filter(list, c => c.command != id)
+func scopeOfCommand(id) = commandById(id)?.scope ?? "app"
+func commandTitle(id) {
+    let command = commandById(id)
+    return command == nil ? id : l10n(command.title)
+}
+func sectionTitle(id) {
+    let section = find(catalog.commandSections + catalog.sections, s => s.id == id)
+    return section == nil ? id : l10n(section.title)
+}
+func customHolderOf(text, scope, except) = find(stored.custom, c => c.command != except && c.key == text && catalog.scopesOverlap(scopeOfCommand(c.command), scope))
+func pickable() = filter(stored.commands, c => customOf(c.id) == nil && actionById(c.id) == nil)
+func matches(command, text) = text == "" || contains(lower(l10n(command.title)), lower(trim(text))) || contains(lower(sectionTitle(command.section)), lower(trim(text)))
+func refusal(text) = text == "" ? l10n("ShortcutsController.Notice.Unsupported") : (catalog.isSystem(text) ? l10n("ShortcutsController.Notice.System", catalog.label(text)) : (catalog.isTaken(text) ? l10n("ShortcutsController.Notice.Taken", catalog.label(text)) : (catalog.needsModifier(text) ? l10n("ShortcutsController.Notice.NeedsModifier") : "")))
+
+func startRecording(id) {
+    recording = id
+    recordingCustom = ""
+    notice = ""
 }
 
-SettingsScreen {
-    SectionGap()
-    Header(text: l10n("ShortcutsController.Chat"))
-    Card {
-        ShortcutRow(title: l10n("ShortcutsController.Chat.OpenInfo"), value: "→", id: "chat_open_info")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Chat.SelectMessageToReply"), value: "⌘↑ / ⌘↓", id: "reply_to_message")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Chat.EditLastMessage"), value: "↑", id: "edit_message")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Chat.RecordVoiceMessage"), value: "⌘R", id: "edit_media")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Chat.SearchMessages"), value: "⌘F", id: "search_in_chat")
+func startRecordingCustom(id) {
+    recording = ""
+    recordingCustom = id
+    notice = ""
+}
+
+func stopRecording() {
+    recording = ""
+    recordingCustom = ""
+    notice = ""
+}
+
+func askToReplace(text, holderTitle, title) {
+    ui.confirm("replaceConfirmed", l10n("ShortcutsController.Conflict.Title"), l10n("ShortcutsController.Conflict.ReplaceText", catalog.label(text), holderTitle, title), l10n("ShortcutsController.Conflict.Replace"), false)
+}
+
+func assign(action, key) {
+    app.setShortcuts(overridesWith(stored.overrides, action, key), stored.custom)
+}
+
+func reset(id) {
+    app.setShortcuts(withoutKey(stored.overrides, id), stored.custom)
+}
+
+on open(id) {
+    let action = actionById(id)
+    if id == "reset_all" {
+        stopRecording()
+        ui.confirm("resetAllConfirmed", l10n("ShortcutsController.ResetAll.Title"), l10n("ShortcutsController.ResetAll.Text"), l10n("ShortcutsController.ResetAll.Button"), true)
+    } else if id == "add_shortcut" {
+        stopRecording()
+        picking = !picking
+        query = ""
+    } else if startsWith(id, "pick:") {
+        picking = false
+        query = ""
+        startRecordingCustom(substring(id, 5))
+    } else if startsWith(id, "custom:") {
+        let command = substring(id, 7)
+        if recordingCustom == command {
+            stopRecording()
+        } else {
+            startRecordingCustom(command)
+        }
+    } else if action != nil && action.editable {
+        if recording == id {
+            stopRecording()
+        } else {
+            startRecording(id)
+        }
     }
-    SectionGap()
-    Header(text: l10n("ShortcutsController.VideoChat"))
-    Card {
-        ShortcutRow(title: l10n("ShortcutsController.VideoChat.ToggleCamera"), value: "⌘E", id: "toggle_camera")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.VideoChat.ToggleScreencast"), value: "⌘T", id: "toggle_screen")
+}
+
+on menu(id) {
+    let action = actionById(id)
+    if startsWith(id, "custom:") {
+        ui.menu("rowMenu", [["title": l10n("ShortcutsController.Remove"), "id": id]])
+    } else if action != nil && action.editable && isChanged(action) {
+        ui.menu("rowMenu", [["title": l10n("ShortcutsController.ResetToDefault"), "id": id]])
     }
-    SectionGap()
-    Header(text: l10n("ShortcutsController.Search"))
-    Card {
-        ShortcutRow(title: l10n("ShortcutsController.Search.QuickSearch"), value: "⌘K", id: "quick_search")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Search.GlobalSearch"), value: "⇧⌘F", id: "global_search")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Search.SwitchAccount"), value: "⇧⌘M", id: "switch_account")
+}
+
+on rowMenu(id) {
+    if startsWith(id, "custom:") {
+        removeCustom(substring(id, 7))
+    } else {
+        reset(id)
     }
-    SectionGap()
-    Header(text: l10n("ShortcutsController.Markdown"))
-    Card {
-        ShortcutRow(title: l10n("ShortcutsController.Markdown.Bold"), value: "⌘B / **", id: "markdown_bold")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Markdown.Italic"), value: "⌘I / __", id: "markdown_italic")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Markdown.Monospace"), value: "⇧⌘K / `", id: "markdown_monospace")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Markdown.Hyperlink"), value: "⌘U", id: "markdown_url")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Markdown.Strikethrough"), value: "⇧⌘X / ~~", id: "markdown_strikethrough")
-        RowSeparator()
-        ShortcutRow(title: l10n("TextView.Transform.Underline"), value: "⇧⌘U", id: "markdown_underline")
-        RowSeparator()
-        ShortcutRow(title: l10n("TextView.Transform.Spoiler"), value: "⇧⌘P", id: "markdown_spoiler")
-        RowSeparator()
-        ShortcutRow(title: l10n("TextView.Transform.Quote"), value: "⇧⌘I", id: "markdown_quote")
-        RowSeparator()
-        ShortcutRow(title: l10n("TextView.Transform.RemoveAll"), value: "⌘\\", id: "markdown_remove_formatting")
+}
+
+func removeCustom(id) {
+    if recordingCustom == id {
+        stopRecording()
     }
-    SectionGap()
-    Header(text: l10n("ShortcutsController.Others"))
-    Card {
-        ShortcutRow(title: l10n("ShortcutsController.Others.LockByPasscode"), value: "⌘L", id: "lock_passcode")
+    app.setShortcuts(stored.overrides, withoutCustom(stored.custom, id))
+}
+
+on search(id, text) { query = text }
+
+on resetAllConfirmed() {
+    app.setShortcuts([], [])
+}
+
+on change(name) {
+    if name == "pressed" && pressed != nil {
+        recorded(pressed.key)
     }
-    SectionGap()
-    Header(text: l10n("ShortcutsController.Mouse"))
-    Card {
-        ShortcutRow(title: l10n("ShortcutsController.Mouse.FastReply"), value: l10n("ShortcutsController.Mouse.FastReply.Value"), id: "fast_reply")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Mouse.ScheduleMessage"), value: l10n("ShortcutsController.Mouse.ScheduleMessage.Value"), id: "schedule")
+}
+
+func recorded(text) {
+    if recording != "" {
+        let action = actionById(recording)
+        let key = catalog.keyOf(text)
+        let plain = count(catalog.modifiersOf(text)) == 0
+        if text == "" {
+            notice = l10n("ShortcutsController.Notice.Unsupported")
+        } else if plain && key == "Escape" {
+            stopRecording()
+        } else if plain && (key == "Delete" || key == "ForwardDelete") {
+            stopRecording()
+            assign(action, "")
+        } else if catalog.isSystem(text) {
+            notice = l10n("ShortcutsController.Notice.System", catalog.label(text))
+        } else if catalog.isTaken(text) {
+            notice = l10n("ShortcutsController.Notice.Taken", catalog.label(text))
+        } else if catalog.needsModifier(text) {
+            notice = l10n("ShortcutsController.Notice.NeedsModifier")
+        } else if contains(keysOf(action), text) {
+            stopRecording()
+        } else {
+            let other = holderOf(text, action)
+            let otherCustom = customHolderOf(text, action.scope, "")
+            if other == nil && otherCustom == nil {
+                stopRecording()
+                assign(action, text)
+            } else if other != nil && !other.editable {
+                notice = l10n("ShortcutsController.Notice.Fixed", catalog.label(text), l10n(other.title))
+            } else if other != nil {
+                stopRecording()
+                conflict = ["id": action.id, "other": other.id, "key": text]
+                ui.choose("conflictChosen", l10n("ShortcutsController.Conflict.Text", catalog.label(text), l10n(other.title)), l10n("ShortcutsController.Conflict.Swap"), l10n("ShortcutsController.Conflict.Title"), l10n("ShortcutsController.Conflict.Replace"))
+            } else {
+                stopRecording()
+                conflict = ["target": "action", "id": action.id, "holder": "custom", "holderId": otherCustom.command, "key": text]
+                askToReplace(text, commandTitle(otherCustom.command), l10n(action.title))
+            }
+        }
+    } else if recordingCustom != "" {
+        let id = recordingCustom
+        let scope = scopeOfCommand(id)
+        let plain = count(catalog.modifiersOf(text)) == 0
+        let key = catalog.keyOf(text)
+        let reason = refusal(text)
+        let other = find(catalog.actions, a => catalog.scopesOverlap(a.scope, scope) && contains(keysOf(a), text))
+        let otherCustom = customHolderOf(text, scope, id)
+        if text != "" && plain && key == "Escape" {
+            stopRecording()
+        } else if text != "" && plain && (key == "Delete" || key == "ForwardDelete") {
+            stopRecording()
+            if customOf(id) != nil {
+                app.setShortcuts(stored.overrides, withoutCustom(stored.custom, id))
+            }
+        } else if reason != "" {
+            notice = reason
+        } else if customOf(id)?.key == text {
+            stopRecording()
+        } else if other != nil && !other.editable {
+            notice = l10n("ShortcutsController.Notice.Fixed", catalog.label(text), l10n(other.title))
+        } else if other != nil {
+            stopRecording()
+            conflict = ["target": "custom", "id": id, "holder": "action", "holderId": other.id, "key": text]
+            askToReplace(text, l10n(other.title), commandTitle(id))
+        } else if otherCustom != nil {
+            stopRecording()
+            conflict = ["target": "custom", "id": id, "holder": "custom", "holderId": otherCustom.command, "key": text]
+            askToReplace(text, commandTitle(otherCustom.command), commandTitle(id))
+        } else {
+            stopRecording()
+            app.setShortcuts(stored.overrides, withCustom(stored.custom, id, text))
+        }
     }
-    SectionGap()
-    Header(text: l10n("ShortcutsController.Gestures"))
-    Card {
-        ShortcutRow(title: l10n("ShortcutsController.Gestures.Reply"), value: l10n("ShortcutsController.Gestures.Reply.Value"), id: "swipe_reply")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Gestures.ChatAction"), value: l10n("ShortcutsController.Gestures.ChatAction.Value"), id: "swipe_actions")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Gestures.Navigation"), value: l10n("ShortcutsController.Gestures.Navigations.Value"), id: "swipe_navigation")
-        RowSeparator()
-        ShortcutRow(title: l10n("ShortcutsController.Gestures.Stickers"), value: l10n("ShortcutsController.Gestures.Stickers.Value"), id: "swipe_stickers")
+}
+
+on replaceConfirmed() {
+    if conflict != nil {
+        let holderAction = conflict.holder == "action" ? actionById(conflict.holderId) : nil
+        let overrides = holderAction == nil ? stored.overrides : overridesWith(stored.overrides, holderAction, "")
+        let custom = conflict.holder == "custom" ? withoutCustom(stored.custom, conflict.holderId) : stored.custom
+        if conflict.target == "action" {
+            app.setShortcuts(overridesWith(overrides, actionById(conflict.id), conflict.key), custom)
+        } else {
+            app.setShortcuts(overrides, withCustom(custom, conflict.id, conflict.key))
+        }
+        conflict = nil
+    }
+}
+
+on conflictChosen(choice) {
+    if conflict != nil {
+        let action = actionById(conflict.id)
+        let other = actionById(conflict.other)
+        let previous = first(keysOf(action)) ?? ""
+        let moved = overridesWith(stored.overrides, action, conflict.key)
+        app.setShortcuts(overridesWith(moved, other, choice == 1 ? previous : ""), stored.custom)
+        conflict = nil
+    }
+}
+
+component ShortcutValue(action, keys, changed, isRecording) {
+    if isRecording {
+        ListRowTitle(text: l10n("ShortcutsController.Recording"), role: .accent).id("value:" + action.id)
+    } else if count(keys) == 0 {
+        Label(l10n("ShortcutsController.NotSet"), role: .rowValue).padding(bottom: 1).id("value:" + action.id)
+    } else {
+        let syntax = action.syntax ?? ""
+        ListRowTitle(text: catalog.labels(keys) + (syntax == "" ? "" : " / " + syntax), role: changed ? "accent" : "secondary").id("value:" + action.id)
+    }
+}
+
+component ShortcutRow(action, keys, changed, isRecording, rowNotice) {
+    Row(id: action.id) {
+        VStack(spacing: 2, alignment: .leading) {
+            ListRowTitle(text: l10n(action.title))
+            if isRecording && rowNotice != "" {
+                Label(text: rowNotice, role: .caption, tone: .destructive).padding(bottom: 4).id("notice")
+            }
+        }
+        Spacer()
+        if changed && !isRecording {
+            Label(text: l10n("ShortcutsController.Reset"), role: .caption, tone: .accent).padding(trailing: 10).onTap { reset(action.id) }.id("reset:" + action.id)
+        }
+        if !action.editable {
+            Icon(name: "theme:Icon_EmojiLock:text").padding(trailing: 6).accessibility(l10n("ShortcutsController.Fixed"), role: "image").id("fixed:" + action.id)
+        }
+        ShortcutValue(action: action, keys: keys, changed: changed, isRecording: isRecording)
+    }
+}
+
+component CustomRow(entry, isRecording, rowNotice) {
+    Row(id: "custom:" + entry.command) {
+        VStack(spacing: 2, alignment: .leading) {
+            ListRowTitle(text: commandTitle(entry.command))
+            if isRecording && rowNotice != "" {
+                Label(text: rowNotice, role: .caption, tone: .destructive).padding(bottom: 4).id("notice")
+            }
+        }
+        Spacer()
+        if !isRecording {
+            Label(text: l10n("ShortcutsController.Remove"), role: .caption, tone: .destructive).padding(trailing: 10).onTap { removeCustom(entry.command) }.id("remove:" + entry.command)
+        }
+        if isRecording {
+            ListRowTitle(text: l10n("ShortcutsController.Recording"), role: .accent).id("value:" + entry.command)
+        } else {
+            ListRowTitle(text: catalog.label(entry.key), role: .accent).id("value:" + entry.command)
+        }
+    }
+}
+
+component PendingRow(command, rowNotice) {
+    Row(id: "custom:" + command) {
+        VStack(spacing: 2, alignment: .leading) {
+            ListRowTitle(text: commandTitle(command))
+            if rowNotice != "" {
+                Label(text: rowNotice, role: .caption, tone: .destructive).padding(bottom: 4).id("notice")
+            }
+        }
+        Spacer()
+        ListRowTitle(text: l10n("ShortcutsController.Recording"), role: .accent).id("value:" + command)
+    }
+}
+
+component CommandRow(command) {
+    Row(id: "pick:" + command.id, height: 48) {
+        ListRowTitleDesc(title: l10n(command.title), desc: sectionTitle(command.section), detailRole: .secondary)
+        Spacer()
+    }
+}
+
+SettingsPage(sections: [
+    ["id": "hint", "footer": l10n("ShortcutsController.Hint"), "tight": true],
+    ["id": "actions", "gap": 0],
+    ["id": "custom", "header": l10n("ShortcutsController.Custom"), "footer": l10n("ShortcutsController.Custom.Footer")],
+    ["rows": [["kind": "action", "id": "reset_all", "title": l10n("ShortcutsController.ResetAll"), "color": "red", "enabled": hasChanges()]]],
+    ["header": l10n("ShortcutsController.Mouse"), "rows": [
+        ["kind": "info", "id": "fast_reply", "title": l10n("ShortcutsController.Mouse.FastReply"), "value": l10n("ShortcutsController.Mouse.FastReply.Value")],
+        ["kind": "info", "id": "schedule", "title": l10n("ShortcutsController.Mouse.ScheduleMessage"), "value": l10n("ShortcutsController.Mouse.ScheduleMessage.Value")]
+    ]],
+    ["header": l10n("ShortcutsController.Gestures"), "rows": [
+        ["kind": "info", "id": "swipe_reply", "title": l10n("ShortcutsController.Gestures.Reply"), "value": l10n("ShortcutsController.Gestures.Reply.Value")],
+        ["kind": "info", "id": "swipe_actions", "title": l10n("ShortcutsController.Gestures.ChatAction"), "value": l10n("ShortcutsController.Gestures.ChatAction.Value")],
+        ["kind": "info", "id": "swipe_navigation", "title": l10n("ShortcutsController.Gestures.Navigation"), "value": l10n("ShortcutsController.Gestures.Navigations.Value")],
+        ["kind": "info", "id": "swipe_stickers", "title": l10n("ShortcutsController.Gestures.Stickers"), "value": l10n("ShortcutsController.Gestures.Stickers.Value")]
+    ]]
+]) {
+    slot row(r) { Row(id: r.id) { ListRowTitle(text: r.title); Spacer(); RowAccessory(kind: .value, text: r.value) } }
+    slot section(s) {
+        if s.id == "actions" {
+            for section in catalog.sections key section.id {
+                SectionGap()
+                Header(text: l10n(section.title))
+                Card {
+                    let rows = filter(catalog.actions, a => a.section == section.id)
+                    for action in slice(rows, 0, 32) key action.id {
+                        if action.id != first(rows).id {
+                            RowSeparator()
+                        }
+                        ShortcutRow(action: action, keys: keysOf(action), changed: isChanged(action), isRecording: recording == action.id, rowNotice: notice)
+                    }
+                }
+            }
+        } else if s.id == "custom" {
+            Card {
+                let customs = stored.custom
+                for entry in slice(customs, 0, 64) key entry.command {
+                    CustomRow(entry: entry, isRecording: recordingCustom == entry.command, rowNotice: notice)
+                    RowSeparator()
+                }
+                if recordingCustom != "" && customOf(recordingCustom) == nil {
+                    PendingRow(command: recordingCustom, rowNotice: notice)
+                    RowSeparator()
+                }
+                Row(id: "add_shortcut") { ListRowTitle(text: l10n("ShortcutsController.AddShortcut"), role: .accent); Spacer() }
+                if picking {
+                    let found = filter(pickable(), c => matches(c, query))
+                    RowSeparator()
+                    SearchRow(text: $query, id: "command_search", placeholder: l10n("ShortcutsController.SearchActions"))
+                    for command in slice(found, 0, 64) key command.id {
+                        RowSeparator()
+                        CommandRow(command: command)
+                    }
+                    if count(found) == 0 {
+                        RowSeparator()
+                        Row(id: "no_commands", enabled: false) { ListRowTitle(text: l10n("ShortcutsController.NoActions"), enabled: false); Spacer() }
+                    }
+                }
+            }
+        }
     }
 }

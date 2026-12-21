@@ -2,12 +2,9 @@ import Cocoa
 
 public struct InstantPageRenderHooks {
     public let renderMath: (String, CGFloat, NSColor, InstantPageMathMode, Bool) -> InstantPageMathRenderResult?
-    public let detectLinks: (NSMutableAttributedString) -> Void
 
-    public init(renderMath: @escaping (String, CGFloat, NSColor, InstantPageMathMode, Bool) -> InstantPageMathRenderResult?,
-                detectLinks: @escaping (NSMutableAttributedString) -> Void) {
+    public init(renderMath: @escaping (String, CGFloat, NSColor, InstantPageMathMode, Bool) -> InstantPageMathRenderResult?) {
         self.renderMath = renderMath
-        self.detectLinks = detectLinks
     }
 
     private static var value: InstantPageRenderHooks?

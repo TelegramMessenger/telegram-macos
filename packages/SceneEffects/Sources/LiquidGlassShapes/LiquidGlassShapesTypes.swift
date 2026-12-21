@@ -1,8 +1,7 @@
 import Foundation
 import simd
 
-public enum LiquidGlassShapeKind: Int32 {
-    case crest = 0
+enum LiquidGlassShapeKind: Int32 {
     case radial = 1
 }
 
@@ -56,49 +55,9 @@ public struct LiquidGlassShapesAppearance: Equatable {
 }
 
 public enum LiquidGlassShapesConstants {
-    public static let crestPointCount = 6
-    public static let crestSampleCount = 128
     public static let radialPointCount = 8
     public static let radialSampleCount = 256
     public static let displacementAmount: Float = 32.0
-}
-
-public typealias LiquidGlassCrestPoints = (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>, SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)
-
-public struct LiquidGlassCrestShape {
-    public var fromPoints: LiquidGlassCrestPoints
-    public var toPoints: LiquidGlassCrestPoints
-    public var progress: Float
-    public var offset: Float
-
-    public init(fromPoints: LiquidGlassCrestPoints, toPoints: LiquidGlassCrestPoints, progress: Float, offset: Float) {
-        self.fromPoints = fromPoints
-        self.toPoints = toPoints
-        self.progress = progress
-        self.offset = offset
-    }
-
-    public static var flat: LiquidGlassCrestShape {
-        let segment = 1.0 / Float(LiquidGlassShapesConstants.crestPointCount - 1)
-        let points: LiquidGlassCrestPoints = (SIMD2(0.0, 0.0), SIMD2(segment, 0.0), SIMD2(segment * 2.0, 0.0), SIMD2(segment * 3.0, 0.0), SIMD2(segment * 4.0, 0.0), SIMD2(1.0, 0.0))
-        return LiquidGlassCrestShape(fromPoints: points, toPoints: points, progress: 0.0, offset: 0.0)
-    }
-}
-
-public struct LiquidGlassCrestParameters {
-    public var shapes: (LiquidGlassCrestShape, LiquidGlassCrestShape, LiquidGlassCrestShape)
-    public var width: Float
-    public var restY: Float
-    public var amplitude: Float
-    public var smoothness: Float
-
-    public init(shapes: (LiquidGlassCrestShape, LiquidGlassCrestShape, LiquidGlassCrestShape), width: Float, restY: Float, amplitude: Float, smoothness: Float) {
-        self.shapes = shapes
-        self.width = width
-        self.restY = restY
-        self.amplitude = amplitude
-        self.smoothness = smoothness
-    }
 }
 
 public typealias LiquidGlassRadialPoints = (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>, SIMD2<Float>, SIMD2<Float>, SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)
@@ -139,7 +98,6 @@ public struct LiquidGlassRadialParameters {
 }
 
 public enum LiquidGlassShapeSet {
-    case crest(LiquidGlassCrestParameters)
     case radial(LiquidGlassRadialParameters, center: SIMD2<Float>)
 
     public init(parameters: LiquidGlassRadialParameters, center: SIMD2<Float>) {
@@ -147,29 +105,29 @@ public enum LiquidGlassShapeSet {
     }
 }
 
-public struct LiquidGlassShapesUniforms {
-    public var gradientColor0: SIMD4<Float>
-    public var gradientColor1: SIMD4<Float>
-    public var layerStyle: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
-    public var layerRimGlass: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
-    public var boundsSize: SIMD2<Float>
-    public var renderSize: SIMD2<Float>
-    public var edgeInset: Float
-    public var gradientLength: Float
-    public var crestSpacing: Float
-    public var shadowStrength: Float
-    public var shadowSigma: Float
-    public var shadowDrop: Float
-    public var rimScale: Float
-    public var rimWidth: Float
-    public var glassBand: Float
-    public var glassShift: Float
-    public var glassAmount: Float
-    public var mode: Int32
-    public var shapeCenter: SIMD2<Float>
+struct LiquidGlassShapesUniforms {
+    var gradientColor0: SIMD4<Float>
+    var gradientColor1: SIMD4<Float>
+    var layerStyle: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
+    var layerRimGlass: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
+    var boundsSize: SIMD2<Float>
+    var renderSize: SIMD2<Float>
+    var edgeInset: Float
+    var gradientLength: Float
+    var crestSpacing: Float
+    var shadowStrength: Float
+    var shadowSigma: Float
+    var shadowDrop: Float
+    var rimScale: Float
+    var rimWidth: Float
+    var glassBand: Float
+    var glassShift: Float
+    var glassAmount: Float
+    var mode: Int32
+    var shapeCenter: SIMD2<Float>
     private var alignmentPadding = SIMD2<Float>()
 
-    public init(appearance: LiquidGlassShapesAppearance, colors: (SIMD4<Float>, SIMD4<Float>), boundsSize: CGSize, gradientLength: CGFloat, shapeCenter: SIMD2<Float>, mode: LiquidGlassRenderMode, isDarkAppearance: Bool, edgeInset: Float) {
+    init(appearance: LiquidGlassShapesAppearance, colors: (SIMD4<Float>, SIMD4<Float>), boundsSize: CGSize, gradientLength: CGFloat, shapeCenter: SIMD2<Float>, mode: LiquidGlassRenderMode, isDarkAppearance: Bool, edgeInset: Float) {
         func styleVector(_ style: LiquidGlassLayerStyle) -> SIMD4<Float> {
             return SIMD4<Float>(style.alpha, style.fill, style.saturation, style.matte)
         }
@@ -185,7 +143,7 @@ public struct LiquidGlassShapesUniforms {
         self.renderSize = SIMD2<Float>()
         self.edgeInset = edgeInset
         self.gradientLength = Float(gradientLength)
-        self.crestSpacing = Float(boundsSize.width / CGFloat(LiquidGlassShapesConstants.crestSampleCount - 1))
+        self.crestSpacing = 0.0
         self.shadowStrength = appearance.shadowStrength
         self.shadowSigma = appearance.shadowBlur
         self.shadowDrop = appearance.shadowDrop

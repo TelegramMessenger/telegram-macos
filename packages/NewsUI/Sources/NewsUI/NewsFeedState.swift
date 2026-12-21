@@ -1,22 +1,12 @@
-import Cocoa
+import Foundation
 import Postbox
 import TelegramCore
 import TelegramContext
-import Localization
 
-enum NewsEmptyAction: Equatable {
+enum NewsEmptyAction: String {
     case retryForYou
     case refreshForYou
     case retryAdded
-
-    var title: String {
-        switch self {
-        case .retryForYou, .retryAdded:
-            return L.news.controllerRetry
-        case .refreshForYou:
-            return L.news.controllerRefresh
-        }
-    }
 }
 
 final class NewsArguments {
@@ -30,8 +20,7 @@ final class NewsArguments {
     var hideFromForYou: (NewsPost) -> Void = { _ in }
     let open: (NewsPost) -> Void
     let openPeer: (NewsPost) -> Void
-    let addToChats: (Peer) -> Void
-    let updateNews: (Peer, Bool) -> Void
+    let removeFromNews: (Peer) -> Void
     let copyLink: (String) -> Void
     let toggleInterest: (Int32) -> Void
     let performEmptyAction: (NewsEmptyAction) -> Void
@@ -39,14 +28,13 @@ final class NewsArguments {
     let undoFeedback: (NewsPost) -> Void
     let chooseFeedback: (NewsPost, NewsPostFeedbackChoice) -> Void
 
-    init(context: any AccountContextProtocol, service: any NewsFeedService, open: @escaping (NewsPost) -> Void, openPeer: @escaping (NewsPost) -> Void, addToChats: @escaping (Peer) -> Void, updateNews: @escaping (Peer, Bool) -> Void, copyLink: @escaping (String) -> Void, toggleInterest: @escaping (Int32) -> Void, performEmptyAction: @escaping (NewsEmptyAction) -> Void, swipeAction: @escaping (NewsPost, NewsPostSwipeAction) -> Void, undoFeedback: @escaping (NewsPost) -> Void, chooseFeedback: @escaping (NewsPost, NewsPostFeedbackChoice) -> Void) {
+    init(context: any AccountContextProtocol, service: any NewsFeedService, open: @escaping (NewsPost) -> Void, openPeer: @escaping (NewsPost) -> Void, removeFromNews: @escaping (Peer) -> Void, copyLink: @escaping (String) -> Void, toggleInterest: @escaping (Int32) -> Void, performEmptyAction: @escaping (NewsEmptyAction) -> Void, swipeAction: @escaping (NewsPost, NewsPostSwipeAction) -> Void, undoFeedback: @escaping (NewsPost) -> Void, chooseFeedback: @escaping (NewsPost, NewsPostFeedbackChoice) -> Void) {
         self.context = context
         self.service = service
         self.postContentCache = NewsPostContentCache(service: service)
         self.open = open
         self.openPeer = openPeer
-        self.addToChats = addToChats
-        self.updateNews = updateNews
+        self.removeFromNews = removeFromNews
         self.copyLink = copyLink
         self.toggleInterest = toggleInterest
         self.performEmptyAction = performEmptyAction
@@ -59,6 +47,8 @@ final class NewsArguments {
 enum NewsTab: Equatable {
     case recommended
     case added
+
+    var index: Int { self == .recommended ? 0 : 1 }
 }
 
 struct NewsScopedPost: Equatable {
@@ -94,30 +84,32 @@ struct NewsModeStage: Equatable {
 }
 
 struct NewsState: Equatable {
-    var tab: NewsTab
+    var tab = NewsTab.recommended
+    var shown = false
     var displayMode: NewsDisplayMode = .saved
     var hasReader = false
     var forYouTranslateTo: String?
+    var translating = Set<MessageId>()
     var readerMode: NewsDisplayMode = .expanded
     var rowModes: [Int: [String: NewsDisplayMode]] = [:]
     var modeStage: NewsModeStage?
     var expandedText = Set<String>()
     var searchVisible = false
     var forYou: NewsForYouFeed?
-    var forYouOpenBatch = 0
+    var hiddenForYouChannels = Set<PeerId>()
     var added: NewsAddedFeed?
     var addedReadMark: EngineFeedPosition?
-    var addedReposition: Int
+    var addedReposition = 0
     var interests: EngineInterestCategories?
     var pendingInterests: [Int32]?
-    var interestsTouched: Bool
+    var interestsTouched = false
     var selectedPostId: MessageId?
-    var addedJumping: Bool
+    var addedJumping = false
     var reloading: NewsTab?
-    var feedback: NewsPostFeedbackState
-    var postAppearTimes: [String: Double]
+    var feedback = NewsPostFeedbackState()
+    var postAppearTimes: [String: Double] = [:]
     var morphRestored = Set<String>()
-    var panelAppearTimes: [String: Double]
+    var panelAppearTimes: [String: Double] = [:]
 
     var sidebarMode: NewsDisplayMode {
         hasReader ? .compact : displayMode
@@ -126,7 +118,9 @@ struct NewsState: Equatable {
     var selectedInterestIds: Set<Int32> {
         return Set(pendingInterests ?? interests?.selectedIds ?? [])
     }
-}
 
-let newsInterestsSaveDelay: Double = 1.0
-let newsReloadTimeout: Double = 5.0
+    func leadingPosts(_ limit: Int) -> [NewsPost] {
+        let forYouPosts = (forYou?.items ?? []).lazy.compactMap(\.post).prefix(limit)
+        return Array(forYouPosts) + (added?.posts.prefix(limit) ?? [])
+    }
+}

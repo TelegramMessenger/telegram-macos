@@ -1,0 +1,51 @@
+test "search indexes the title, nonempty alternatives and child breadcrumbs" {
+    expect(indexedText(["title": ["text": "Notifications"], "alternate": [["text": " Push "], ["text": "\n"], ["text": " Alerts\t"]], "breadcrumbs": [["text": "Settings"], ["text": "Private Chats"]]]) == "Notifications Push Alerts Private Chats")
+    expect(indexedText(["title": ["text": "Language"], "alternate": [], "breadcrumbs": [["text": "Settings"]]]) == "Language")
+    expect(indexedText(["title": ["text": "Proxy"], "alternate": [["text": "socks\n\n mtproto \n"]], "breadcrumbs": []]) == "Proxy socks mtproto")
+}
+
+test "search texts resolve localization keys, keep raw texts and split synonym lines" {
+    expect(searchText(["key": "AccountSettings.Language"]) == "Language")
+    expect(searchText(["text": "Deutsch"]) == "Deutsch")
+    expect(searchAlternates([]) == [])
+    expect(searchAlternates([["text": "a\nb"], ["text": "c"]]) == ["a", "b", "c"])
+    expect(searchPath(["breadcrumbs": [["key": "AccountSettings.Language"], ["text": "Help"]]]) == ["Language", "Help"])
+    handle("display", args: [[["title": ["text": "Deutsch"], "alternate": [], "breadcrumbs": [["text": "Language"]]]]])
+    expect(state("displayed") == [["title": "Deutsch", "breadcrumbs": ["Language"]]])
+}
+
+test "every query word must prefix a locale-normalized indexed word" {
+    expect(matchesSettingsTokens([[112, 117, 115, 104], [97, 108, 101, 114, 116, 115]], [[112, 117], [97, 108]]))
+    expect(matchesSettingsTokens([[112, 117, 115, 104], [97, 108, 101, 114, 116, 115]], [[97, 108], [112, 117]]))
+    expect(!matchesSettingsTokens([[112, 117, 115, 104]], [[117, 115]]))
+    expect(!matchesSettingsTokens([[112, 117, 115, 104]], [[112, 117], [97, 108]]))
+    expect(!matchesSettingsTokens([[112, 117, 115, 104]], []))
+    expect(matchesSettingsTokens([[55357, 56832, 97]], [[55357, 56832]]))
+}
+
+test "language search keeps distinct saved packs first and prefers official packs by code" {
+    expect(settingsLanguageOrder(["saved", "official", "saved", "other"], ["official", "new", "official"], nil) == ["saved", "other", "official", "new"])
+    expect(settingsLanguageOrder(["saved", "official", "saved", "other"], ["official", "new", "official"], "other") == ["saved", "official", "new"])
+    expect(settingsLanguageOrder(["saved", "official", "saved", "other"], ["official", "new", "official"], "official") == ["saved", "other", "new"])
+    expect(settingsLanguageOrder(["saved"], [], nil) == [])
+    handle("languageOrder", args: [["saved", "official"], ["official", "new"], "saved"])
+    expect(state("languages") == ["official", "new"])
+}
+
+test "the catalog lists every settings destination with its stored id and route" {
+    handle("catalog", args: [["canAddAccount": true, "proxyKinds": ["mtp", "socks5"], "languages": [["code": "de", "title": "German", "localized": "Deutsch"]]]])
+    expect(count(state("entries")) == 86)
+    expect(state("entries")[0] == ["id": "4294967296", "icon": "profile", "title": ["key": "EditAccount.Title"], "alternate": [["key": "SettingsSearch.Synonyms.EditProfile.Title"]], "breadcrumbs": [], "route": ["kind": "account", "focus": ""]])
+    expect(state("entries")[4].route == ["kind": "addAccount"])
+    expect(state("entries")[28] == ["id": "25769803836", "icon": "notifications", "title": ["key": "NotificationSettings.Stories"], "alternate": [], "breadcrumbs": [["key": "AccountSettings.Notifications"], ["key": "NotificationSettings.MessageNotifications"]], "route": ["kind": "category", "category": "stories", "focus": ""]])
+    expect(state("entries")[83] == ["id": "42949672961", "icon": "language", "title": ["text": "Deutsch"], "alternate": [["text": "German"]], "breadcrumbs": [["key": "AccountSettings.Language"]], "route": ["kind": "language", "code": "de"]])
+    expect(last(state("entries")).id == "64424509440" && last(state("entries")).route == ["kind": "faq"])
+    handle("catalog", args: [["canAddAccount": false, "proxyKinds": ["mtp"], "languages": []]])
+    expect(count(state("entries")) == 83 && count(proxyEntries([])) == 2 && state("entries")[4].route == ["kind": "modal", "screen": "settings.logout"])
+}
+
+test "FAQ questions keep their section and reserve the first id for deleting the account" {
+    handle("questions", args: [[["title": "Who?", "section": "General", "anchor": "q-who"], ["title": "Delete?", "section": "Account", "anchor": "q-how-do-i-delete-my-account"], ["title": "Why?", "section": "Account", "anchor": nil]]])
+    expect(state("entries")[0].id == "64424509442" && state("entries")[1].id == "64424509441" && state("entries")[2].id == "64424509443")
+    expect(state("entries")[1].breadcrumbs == [["key": "AccountSettings.FAQ"], ["text": "Account"]] && state("entries")[1].route == ["kind": "question", "index": 1])
+}

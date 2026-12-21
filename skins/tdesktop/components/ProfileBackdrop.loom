@@ -1,0 +1,22 @@
+component ProfileBackdrop(colors, width, height, kind = "profile") {
+    if kind == "topic" {
+        ZStack(alignment: .topLeading) {
+            Rect().frame(width: width, height: height)
+                .gradient(colors: colors, type: "radial", start: [0.5, 0], end: [1, 1])
+            Rect().frame(width: 300, height: 300)
+                .gradient(colors: ["#ffffff33", "#ffffff21", "#ffffff12", "#ffffff08", "#ffffff02", "#ffffff00"], type: "radial", start: [0.5, 0.5], end: [1, 0])
+                .margin(leading: round((width - 300) / 2), top: round((height - 300) / 2))
+        }.frame(width: width, height: height)
+    } else {
+        let centerY = min(0.32, 82 / max(1, height))
+        let radiusX = min(0.6, 122 / max(1, width))
+        let edgeY = min(0.95, centerY + 122 / max(1, height))
+        ZStack(alignment: .topLeading) {
+            Rect().frame(width: width, height: height).fill(colors[2])
+            Rect().frame(width: width, height: height)
+                .gradient(colors: [colors[0], colors[2]],
+                    stops: [0, 1], type: "radial", start: [0.5, centerY], end: [0.5 + radiusX, edgeY])
+            Rect().frame(width: width, height: height).fill("#00000000|#0000001A")
+        }.frame(width: width, height: height)
+    }
+}

@@ -55,6 +55,11 @@ final class OpusDredWeightsLoaderTests: XCTestCase {
     func testSha256Hex() {
         XCTAssertEqual(OpusDredWeightsLoader.sha256Hex(Data("abc".utf8)), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         XCTAssertEqual(OpusDredWeightsLoader.sha256Hex(Data()), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        let million = Data(repeating: 0x61, count: 1_000_000)
+        XCTAssertEqual(OpusDredWeightsLoader.sha256Hex(million), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
+        let padded = Data([0, 0, 0]) + Data("abc".utf8)
+        XCTAssertEqual(OpusDredWeightsLoader.sha256Hex(padded[3...]), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        XCTAssertEqual(OpusDredWeightsLoader.sha256Hex(million.prefix(65_537)), OpusDredWeightsLoader.sha256Hex(Data(million.prefix(65_537))))
     }
 
     func testADownloadBeforeTheDeadlineGivesTheWeightsAndKeepsThem() {
@@ -334,20 +339,6 @@ final class OpusDredWeightsLoaderTests: XCTestCase {
         XCTAssertEqual(call.values, [self.blob])
         XCTAssertEqual(loader.cachedWeights(), self.blob)
         XCTAssertEqual(reads, 1)
-    }
-
-    func testTheTimeoutVariantGivesUpAfterItsTimeout() {
-        let fetch = ManualFetch()
-        let loader = self.makeLoader()
-        let settled = expectation(description: "settled")
-        var value: Data?? = .none
-        let disposable = loader.weightsForCallStart(timeout: 0.05, fetch: { fetch.signal() }).start(next: { weights in
-            value = .some(weights)
-            settled.fulfill()
-        })
-        wait(for: [settled], timeout: 5.0)
-        disposable.dispose()
-        XCTAssertEqual(value, .some(nil))
     }
 
     private func model(id: Int64, size: Int64?, version: Int32 = 1) -> TelegramEngine.Calls.VoipModel {

@@ -1,0 +1,15 @@
+component ChoiceContentRow(id, on, height = nil, enabled = true, multiple = false, loading = false, locked = false) {
+    Row(id: id, height: height ?? 36, enabled: enabled) {
+        ZStack(alignment: .center) {
+            if multiple { Checkbox(selected: on) } else { Radio(selected: on) }
+            if locked {
+                Svg("""<svg viewBox="0 0 16 16" width="16" height="16"><path fill="currentColor" d="M4.75 6.5V5a3.25 3.25 0 0 1 6.5 0v1.5H12c.6 0 1 .4 1 1V13c0 .6-.4 1-1 1H4c-.6 0-1-.4-1-1V7.5c0-.6.4-1 1-1h.75ZM6.25 6.5h3.5V5a1.75 1.75 0 0 0-3.5 0Z" fill-rule="evenodd"/></svg>""")
+                    .color("controlOff").frame(width: 16, height: 16)
+            }
+        }.frame(width: 22, height: 22)
+        Spacer().frame(width: 13)
+        content
+        Spacer()
+        if loading { RowLoading() }
+    }
+}

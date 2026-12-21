@@ -1,0 +1,132 @@
+test "counter stays hidden with five remaining" {
+    set(draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 0, "limit": 5, "scale": 1, "emojiWidth": 24, "emojiHeight": 24]])
+    expect(element("inputBar").frame.height == 36)
+    expect(element("input").frame.y - element("inputBar").frame.y == 9)
+    expect(!element("limitCounter").exists)
+}
+
+test "one grapheme leaves four characters" {
+    set(draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 1, "limit": 5, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    expect(element("inputBar").frame.height == 36)
+    expect(element("input").frame.y - element("inputBar").frame.y == 9)
+    expect(element("limitCounter").text == "4")
+}
+
+test "zero remaining and half-point input alignment" {
+    set(draft: ["input": ["textHeight": 18.25, "lineHeight": 18, "length": 2, "limit": 2, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    expect(element("inputBar").frame.height == 36)
+    expect(element("input").frame.y - element("inputBar").frame.y == 8.5)
+    expect(element("limitCounter").text == "0")
+}
+
+test "overflow uses the error color on a standard display" {
+    set(draft: ["input": ["textHeight": 23.5, "lineHeight": 18, "length": 1, "limit": 0, "scale": 1, "emojiWidth": 24, "emojiHeight": 24]])
+    expect(element("inputBar").frame.height == 36)
+    expect(element("input").frame.y - element("inputBar").frame.y == 6)
+    expect(element("limitCounter").text == "-1")
+}
+
+test "growing the native field grows the capsule" {
+    set(draft: ["input": ["textHeight": 62.5, "lineHeight": 18, "length": 5, "limit": 2, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    expect(element("inputBar").frame.height == 74.5)
+    expect(element("sendButton").frame.y - element("inputBar").frame.y == 41.5)
+    expect(element("input").frame.y - element("inputBar").frame.y == 6)
+    expect(element("limitCounter").text == "-3")
+}
+
+test "overflow text is limited to three digits" {
+    set(draft: ["input": ["textHeight": 120, "lineHeight": 18, "length": 1200, "limit": 5, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    expect(element("inputBar").frame.height == 132)
+    expect(element("input").frame.y - element("inputBar").frame.y == 6)
+    expect(element("limitCounter").text == "-999")
+}
+
+test "message artwork follows the caption bounds" {
+    set(draft: [...draft, "messageText": "Hello there"])
+    expect(element("messageBubble").frame.width == messageBody(state("draft")).bubbleWidth)
+    expect(element("messageBubble").frame.height == 36)
+    expect(element("sendButton").frame.width == 30)
+    expect(element("sendButton").frame.height == 30)
+}
+
+test "button row follows the measured line height" {
+    set(draft: ["input": ["textHeight": 60, "lineHeight": 28, "length": 3, "limit": 10, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    expect(element("input").frame.width == 236)
+    expect(element("sendButton").frame.y - element("inputBar").frame.y == 37)
+}
+
+test "header captions come from the sender name and the gift number" {
+    set(draft: [...draft, "senderName": "Alex", "giftTitle": "Plush Pepe", "giftNumber": 42])
+    expect(element("previewFrom").text == "Gift from Alex")
+    expect(element("previewTitle").text == "Plush Pepe #42")
+    expect(element("previewFrom").frame.width == preview().fromCaption.width)
+    expect(preview().fromCaption.width > 0)
+}
+
+test "the title takes the backdrop text colour or translucent white" {
+    set(draft: [...draft, "senderName": "Alex", "giftTitle": "Plush Pepe", "giftNumber": 42])
+    expect(preview().titleCaption.spans[0].color == "#ffffffcc")
+    set(draft: [...draft, "titleInk": 15253626])
+    expect(titleInk() == "#e8c07a")
+    expect(preview().titleCaption.spans[0].color == "#e8c07a")
+}
+
+test "spoken header drops trailing chevrons and a message it already says" {
+    expect(spoken(" Plush Pepe › ") == "Plush Pepe")
+    expect(spoken("Next >>") == "Next")
+    expect(spoken(">") == ">")
+    set(draft: [...draft, "senderName": "Alex", "giftTitle": "Plush Pepe", "giftNumber": 42])
+    expect(messageBody(["messageText": "Pepe", "messageEntities": []]).accessibility == "")
+    expect(messageBody(["messageText": "Hello", "messageEntities": []]).accessibility == "Hello")
+}
+
+test "the send button uses the accent icon colour" {
+    expect(preview().input.sendColor == "accentIcon")
+}
+
+test "the draft bubble shows the placeholder, keeps a line balanced and stays silent when the header says the same" {
+    set(draft: [...draft, "giftTitle": "Gift", "giftNumber": 1])
+    expect(messageBody(["messageText": "", "messageEntities": []]).spans[0].color == "#ffffff99")
+    expect(messageBody(["messageText": "", "messageEntities": []]).accessibility != "")
+    expect(messageBody(["messageText": "Hi", "messageEntities": [["type": "bold", "offset": 0, "length": 2]]]).spans == [["text": "Hi", "size": 13, "color": "#ffffff", "weight": "bold"]])
+    expect(messageBody(["messageText": "Hi", "messageEntities": []]).bubbleWidth >= 26 + messageBody(["messageText": "Hi", "messageEntities": []]).textWidth)
+    expect(messageBody(["messageText": "a\nb\nc", "messageEntities": []]).bubbleHeight > 36)
+    expect(messageBody(["messageText": "Gift", "messageEntities": []]).accessibility == "")
+    expect(messageBody(["messageText": "Hi", "messageEntities": []]).accessibility == "Hi")
+}
+
+test "the ribbon and title ink follow AppKit's HSB maths and the content filter" {
+    set(draft: [...draft, "ribbonOuter": 3820666])
+    expect(ribbonColors() == ["#1a3a6dff", "#2e417fff"])
+    set(draft: [...draft, "ribbonOuter": 16711680])
+    expect(ribbonColors() == ["#e30029ff", "#ff0000ff"])
+    set(draft: [...draft, "ribbonOuter": 9067051])
+    expect(ribbonColors() == ["#7b3b00ff", "#905317ff"])
+    set(draft: [...draft, "ribbonOuter": nil])
+    set(accentInk: [0.1412, 0.5059, 0.8, 1])
+    expect(ribbonColors() == ["#0077b6ff", "#006ed4ff"])
+    set(look: ["filter": ["saturation": 0.4, "tint": 15718560]])
+    expect(ribbonColors() == ["#39594dff", "#49675fff"])
+    set(draft: [...draft, "ribbonOuter": 3820666, "titleInk": 3820666])
+    expect(ribbonColors() == ["#393933ff", "#43433cff"])
+    expect(titleInk() == "#40403b")
+}
+
+test "the editor replaces line breaks and counts a family emoji once" {
+    handle("edit", args: ["👨‍👩‍👦\nZ", []])
+    expect(draft.input.length == 3)
+    expect(draft.messageText == "👨‍👩‍👦 Z")
+}
+
+test "an oversized message shakes without submitting and a valid retry sends once" {
+    set(draft: [...draft, "input": [...draft.input, "limit": 2]])
+    handle("edit", args: ["abc", []])
+    handle("send")
+    expectCall("ui.shakeWhole", args: ["inputBar"])
+    expect(!submitted)
+    handle("edit", args: ["ok", [["type": "bold", "offset": 0, "length": 2]]])
+    handle("send")
+    handle("send")
+    expectCall("ui.done", count: 1)
+    expect(submitted)
+}

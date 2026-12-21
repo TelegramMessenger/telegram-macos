@@ -4,8 +4,6 @@ meta acceptsFocus = false
 meta chrome = true
 
 ZStack(alignment: .center) {
-    Rect().fillWidth().fillHeight().cornerRadius(22)
-        .glass(radius: 22, tint: "card@0.82", tintAlpha: 0, customTint: true)
-        .accessibility(role: "none")
-        .id("glass")
+    AssistantFloatingGlass()
+    AssistantFloatingChat(source: "panel.chat")
 }.padding(24).fillWidth().fillHeight()

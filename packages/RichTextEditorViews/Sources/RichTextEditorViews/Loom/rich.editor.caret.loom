@@ -1,0 +1,17 @@
+meta background = "clear"
+meta pixelSnap = false
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state caret = nil
+state blink = false
+
+on start() { blink = true }
+on tick() { blink = !blink }
+on stop() { blink = false }
+
+ZStack(alignment: .topLeading) {
+    if blink && caret && caret.focused && caret.collapsed && !caret.tableSelected && caret.width > 0 && caret.height > 0 {
+        EditorCaret(x: caret.x, y: caret.y, width: caret.width, height: caret.height).hitThrough().accessibility(role: "none").id("editor-caret")
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

@@ -1,5 +1,5 @@
-import Cocoa
-import FoundationUtils
+import Foundation
+import QuartzCore
 import SwiftSignalKit
 import TelegramCore
 
@@ -16,18 +16,7 @@ enum NewsContentWarmup {
 
     static func run(model: NewsFeedModel, arguments: NewsArguments, rowWidth: CGFloat) {
         guard rowWidth > 0, !done.swap(true) else { return }
-        let posts: [NewsPost] = model.stateValue.with { state in
-            var posts: [NewsPost] = []
-            for item in state.forYou?.items ?? [] {
-                if case let .post(post) = item {
-                    posts.append(post)
-                }
-                if posts.count >= sampled {
-                    break
-                }
-            }
-            return posts + (state.added?.posts.prefix(sampled) ?? [])
-        }
+        let posts = model.stateValue.with { $0.leadingPosts(sampled) }
         var kinds = Set<Kind>()
         var picked: [NewsPost] = []
         for post in posts {
@@ -52,7 +41,7 @@ enum NewsContentWarmup {
                 post.locksDisplayMode = true
                 _ = cache.content(context: context, post: post, column: column, fontSize: NewsExpandedPostLayout.readerFontSize)
             }
-            NewsFeedTrace.log("content warmup \(picked.count) kinds \(String(format: "%.1f", (CACurrentMediaTime() - started) * 1000)) ms")
+            NewsFeedTrace.log("content warmup \(picked.count) kinds \(NewsFeedTrace.ms(from: started)) ms")
         }
     }
 }

@@ -65,14 +65,6 @@ struct WebAppSecureStorageTransfer {
         self.keychain = keychain
     }
 
-    func pendingSource(toPrefix: String) throws -> String? {
-        guard let data = try keychain.read(service: Self.journalService, account: toPrefix) else { return nil }
-        guard let source = String(data: data, encoding: .utf8), !source.isEmpty else {
-            throw WebAppKeychain.Failure(status: errSecDecode)
-        }
-        return source
-    }
-
     @discardableResult
     func recover(toPrefix: String, activeUuids: Set<String>) throws -> (source: String, conflicts: Int)? {
         WebAppKeychain.lock.lock()

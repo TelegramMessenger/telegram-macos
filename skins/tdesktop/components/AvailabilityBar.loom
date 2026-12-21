@@ -1,0 +1,18 @@
+component AvailabilityBar(leftText, rightText, width, fill, track) {
+    ZStack(alignment: .topLeading) {
+        Rect().background("highlight").frame(width: width, height: 30)
+        HStack(spacing: 0) {
+            Text(leftText).font(13).fontWeight("semibold").color("secondary").lineLimit(1)
+            Spacer()
+            if rightText != "" { Text(rightText).font(13).fontWeight("semibold").color("secondary").lineLimit(1) }
+        }.pixelCenter("round").padding(h: 11).frame(width: width, height: 30)
+        ZStack(alignment: .topLeading) {
+            Rect().background("filledButton").frame(width: width, height: 30)
+            HStack(spacing: 0) {
+                Text(leftText).font(13).fontWeight("semibold").color("white").lineLimit(1)
+                Spacer()
+                if rightText != "" { Text(rightText).font(13).fontWeight("semibold").color("white").lineLimit(1) }
+            }.pixelCenter("round").padding(h: 11).frame(width: width, height: 30)
+        }.frame(width: fill, height: 30).clip()
+    }.frame(width: width, height: 30).cornerRadius(5).clip()
+}

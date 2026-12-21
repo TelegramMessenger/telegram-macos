@@ -2,14 +2,24 @@ title "Developer.Settings.Title"
 meta ready = "settings"
 meta priority = "medium"
 
+import diagnostics from "./settings.developer.diagnostics.loom"
 import developer
 import ui
 
-state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "debugWebApp": false, "network": nil, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": nil, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
+func updateNotes(update) = l10n("AppUpdate.UpdatedTo", update.v) + "\n\n" + update.n
+
+let sampleUpdates = [
+    ["v": "13.5.1 (283790)", "n": "Bug fixes and performance improvements."],
+    ["v": "13.5.2 (283791)", "n": "Faster chat scrolling\nSmaller downloads for updates\nCalls reconnect sooner after a network change"],
+    ["v": "13.5.3 (283792)", "n": "New:\n- Gift crafting: tap the DEMO badge to learn what demo mode does\nImproved:\n- Assistant commands and memory work from the paired bot's chat\nFixed:\n- A white bar under the video source picker in the light theme\n- The DEMO label no longer covers gift bonus badges in crafting"],
+    ["v": "13.6.0 (283800)", "n": "New:\n- Dictator's dictation can learn your own words: add terms and heard-to-written replacements on the Dictation page\n- Copy Last Dictation in the Dock menu and the menu bar recovers a dictation whose paste missed its field\n- Pick the local Whisper model, from tiny to large-v3-turbo\n- Whisper can detect the dictation language itself\nImproved:\n- 2D scenes, text reveal animations, long data lists and chip fields run faster\n- Dictator does less background work while idle and in long chats\n- Chat history scrolls and resizes with less work\n- Floating avatars and date headers animate without extra allocations\n- Leaner app: about 116,000 lines of code removed, with no features removed\nFixed:\n- Text in the update message can be selected and copied\n- Go Back on the security alert closes the chat\n- The video source picker no longer shows a white bar in the light theme"],
+]
+
+state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "freshLogin": false, "debugWebApp": false, "network": nil, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": nil, "simulateSpeedLimit": false, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
 
 component DevSwitch(title, on, id) {
-    HStack(spacing: 0) { Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
-        .padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).onTap { emit("toggle", id) }.onMenu { emit("menu", id) }.id(id)
+    PressRow { HStack(spacing: 0) { Label(text: title, role: .row).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
+        .padding(h: rowInset).frame(height: listRowHeight).fillWidth() }.fillWidth().onTap { emit("toggle", id) }.onMenu { emit("menu", id) }.id(id)
 }
 
 func engineTitle(engine) = engine == "rust" ? l10n("Developer.Settings.EngineRust") : l10n("Developer.Settings.EngineMtProtoKit")
@@ -23,114 +33,123 @@ func loomUpdatesText(status) {
     return "\(build) · \(installed)\(suffix)"
 }
 
-on select(id) { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) }
+func devValue(id) = id == "inspector" ? settings.inspector.enabled : id == "inspectorInput" ? settings.inspector.input : settings[id] ?? false
+
+func notice(title, text) { await ui.ask(["title": title, "text": text, "single": true]) }
+
+on toggle(id) {
+    if id == "freshLogin" {
+        try { await developer.freshLogin(!devValue(id)) }
+        catch error { notice("Fresh Login", error == "relaunch" ? "Could not restart Telegram. Please quit and open it again." : "Could not preserve your login.") } //TODOLANG
+    } else { developer.set(id, !devValue(id)) }
+}
+
+func resetApp(kind) {
+    let title = kind == "database" ? "Clear Database" : "Clear Database and Cache" //TODOLANG
+    let confirmed = await ui.confirm(title, "All secret chats will be lost.", "Clear Database", true) //TODOLANG
+    if confirmed {
+        try { await developer.reset(kind) }
+        catch error {
+            if error == "loginNotPreserved" { notice(l10n("Developer.ViewController.ResetApp"), l10n("Developer.ViewController.ResetAppLoginNotPreserved")) }
+            else if error == "notSaved" { notice("Reset App", "Could not preserve your login. The database has not been cleared.") } //TODOLANG
+            else if error == "relaunch" { notice("Reset App", "Could not prepare to restart Telegram. Please try again.") } //TODOLANG
+        }
+    }
+}
+on select(id) {
+    if id == "engine" { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) }
+    else if id == "addAccount" {
+        let testing = await ui.confirmOption("", l10n("Developer.Settings.AddAccount.Add"), l10n("Developer.Settings.AddAccount.TestEnvironment"), l10n("Developer.Settings.AddAccount"), false)
+        if testing != nil { developer.addAccount(testing) }
+    }
+    else if id == "openLogs" { developer.openLogs() }
+    else if id == "memoryReport" {
+        let snapshot = await developer.memoryReport()
+        let report = diagnostics.memoryReport(snapshot)
+        developer.publishDiagnostics("Memory", report.full)
+        notice("Memory Report", report.summary) //TODOLANG
+    }
+    else if id == "sampleUpdates" { developer.addUpdateMessages(map(sampleUpdates, update => updateNotes(update))) }
+    else if id == "accessibilityAudit" {
+        let snapshot = await developer.accessibilityAudit()
+        let report = diagnostics.accessibilityReport(snapshot)
+        developer.publishDiagnostics("Accessibility", report.full)
+        notice("Accessibility Audit", report.summary) //TODOLANG
+    }
+    else if id == "crash" { developer.crash() }
+    else if id == "loomDeveloper" { developer.loomDeveloper() }
+    else if id == "plugins" { developer.plugins() }
+    else if id == "accountFacts" { ui.push("settings.developer.facts") }
+    else if id == "loomMockups" { developer.mockups() }
+    else if id == "resetLoomPermissions" { ui.confirm("resetLoomPermissionsConfirmed", "Reset Loom Permissions", "Code in the Loom editor and demos will ask again before it uses your Telegram account.", "Reset", true) } //TODOLANG
+    else if id == "resetLoomOverrides" { ui.confirm("resetLoomConfirmed", l10n("Developer.Settings.LoomResetOverrides"), l10n("Developer.Settings.LoomResetOverridesConfirm"), l10n("Developer.Settings.LoomResetOverridesButton"), true) }
+    else if id == "clearDatabase" { resetApp("database") }
+    else if id == "clearDatabaseAndCache" { resetApp("databaseAndCache") }
+}
 on menu(id) { if id == "engine" { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) } }
-on enginePicked(engine) { developer.setEngine(engine) }
+on enginePicked(engine) {
+    let outcome = await developer.setEngine(engine)
+    if outcome == "disabled" { notice("Network Engine", "The server disabled the Rust engine (mtproto_engine_rust_disabled).") } //TODOLANG
+    else if outcome == "restart" {
+        let restart = await ui.confirm("Network Engine", "Restart Telegram to switch the network engine.", l10n("Common.Restart")) //TODOLANG
+        if restart { developer.restart() }
+    }
+}
 on resetLoomConfirmed() { developer.resetLoomOverrides() }
 on resetLoomPermissionsConfirmed() { developer.resetLoomPermissions() }
 
-SettingsScreen {
-    if settings.ready {
-        SectionGap()
-        Header(text: l10n("Developer.Settings.Accounts"))
-        Card { LinkRow(title: l10n("Developer.Settings.AddAccount"), id: "addAccount").onTap { developer.addAccount() } }
-        SectionGap()
-        Header(text: l10n("Developer.Settings.Logs"))
-        Card {
-            DevSwitch(title: l10n("Developer.Settings.EnableLogs"), on: settings.logs, id: "logs").onTap { developer.set("logs", !settings.logs) }
-            RowSeparator()
-            LinkRow(title: l10n("Developer.Settings.OpenLogs"), id: "openLogs").onTap { developer.openLogs() }
-        }
-        SectionGap()
-        Header(text: l10n("Developer.Settings.Interface"))
-        Card {
-            DevSwitch(title: l10n("Developer.Settings.NativeGraphicContext"), on: settings.nativeGraphicContext, id: "nativeGraphicContext").onTap { developer.set("nativeGraphicContext", !settings.nativeGraphicContext) }
-            RowSeparator()
-            DevSwitch(title: l10n("Developer.Settings.ShowPeerId"), on: settings.showPeerId, id: "showPeerId").onTap { developer.set("showPeerId", !settings.showPeerId) }
-            if settings.newsFeed {
-                RowSeparator()
-                DevSwitch(title: l10n("Developer.Settings.NewsSkipReadHistory"), on: settings.newsSkipReadHistory, id: "newsSkipReadHistory").onTap { developer.set("newsSkipReadHistory", !settings.newsSkipReadHistory) }
-            }
-        }
-        SectionGap()
-        Header(text: l10n("Developer.Settings.Animations"))
-        Card { DevSwitch(title: l10n("Developer.Settings.AnimateInputEmoji"), on: settings.animateInputEmoji, id: "animateInputEmoji").onTap { developer.set("animateInputEmoji", !settings.animateInputEmoji) } }
-        SectionGap()
-        Header(text: l10n("Developer.Settings.Network"))
-        Card {
-            let network = settings.network ?? false
-            let downloads = settings.downloads ?? false
-            DevSwitch(title: l10n("Developer.Settings.ExperimentalNetwork"), on: network, id: "network").onTap { developer.set("network", !network) }
-            RowSeparator()
-            SelectorRow(title: l10n("Developer.Settings.NetworkEngine"), value: settings.engine == settings.activeEngine ? engineTitle(settings.engine) : l10n("Developer.Settings.EngineActive", engineTitle(settings.engine), engineTitle(settings.activeEngine)), id: "engine")
-            RowSeparator()
-            DevSwitch(title: l10n("Developer.Settings.ExperimentalDownloads"), on: downloads, id: "downloads").onTap { developer.set("downloads", !downloads) }
-        }
-        SectionGap()
-        Header(text: l10n("Developer.Settings.Debugging"))
-        Card {
-            DevSwitch(title: l10n("Developer.Settings.DebugWebApp"), on: settings.debugWebApp, id: "debugWebApp").onTap { developer.set("debugWebApp", !settings.debugWebApp) }
-            RowSeparator()
-            if settings.debug {
-                DevSwitch(title: l10n("Developer.Settings.SandboxCallVideo"), on: settings.remoteVideo, id: "remoteVideo").onTap { developer.set("remoteVideo", !settings.remoteVideo) }
-                RowSeparator()
-                DevSwitch(title: l10n("Developer.Settings.SandboxCallAudio"), on: settings.remoteAudio, id: "remoteAudio").onTap { developer.set("remoteAudio", !settings.remoteAudio) }
-                RowSeparator()
-            }
-            DevSwitch(title: l10n("Developer.Settings.CompactMemory"), on: settings.compactMemory, id: "compactMemory").onTap { developer.set("compactMemory", !settings.compactMemory) }
-            RowSeparator()
-            ActionRow(title: l10n("Developer.Settings.MemoryReport"), id: "memoryReport", color: "text").onTap { developer.memoryReport() }
-            RowSeparator()
-            DevSwitch(title: l10n("Developer.Settings.AccessibilityTree"), on: settings.accessibilityTree, id: "accessibilityTree").onTap { developer.set("accessibilityTree", !settings.accessibilityTree) }
-            RowSeparator()
-            ActionRow(title: l10n("Developer.Settings.AccessibilityAudit"), id: "accessibilityAudit", color: "text").onTap { developer.accessibilityAudit() }
-            RowSeparator()
-            ActionRow(title: l10n("Developer.Settings.Crash"), id: "crash", color: "red").onTap { developer.crash() }
-        }
-        if settings.debug && settings.inspector != nil {
-            SectionGap()
-            Header(text: l10n("Developer.Settings.DevInspector"))
-            Card {
-                DevSwitch(title: l10n("Developer.Settings.DevInspectorEnable"), on: settings.inspector.enabled, id: "inspector").onTap { developer.set("inspector", !settings.inspector.enabled) }
-                if settings.inspector.enabled {
-                    RowSeparator()
-                    DevSwitch(title: l10n("Developer.Settings.DevInspectorInput"), on: settings.inspector.input, id: "inspectorInput").onTap { developer.set("inspectorInput", !settings.inspector.input) }
-                }
-            }
-            Footer(text: l10n("Developer.Settings.DevInspectorInfo"))
-        }
-        if settings.loomTools {
-            SectionGap()
-            Header(text: l10n("Developer.Settings.Loom"))
-            Card {
-                LinkRow(title: l10n("Developer.Settings.LoomDeveloper"), id: "loomDeveloper").onTap { developer.loomDeveloper() }
-                RowSeparator()
-                LinkRow(title: l10n("Plugins.Manage"), id: "plugins").onTap { developer.plugins() }
-                if settings.loomMockups {
-                    RowSeparator()
-                    LinkRow(title: "Mockups", id: "loomMockups").onTap { developer.mockups() }
-                }
-                if settings.loomPermissions {
-                    RowSeparator()
-                    ActionRow(title: "Reset Loom Permissions", id: "resetLoomPermissions", color: "red").onTap { ui.confirm("resetLoomPermissionsConfirmed", "Reset Loom Permissions", "Code in the Loom editor and demos will ask again before it uses your Telegram account.", "Reset", true) } //TODOLANG
-                }
-                if settings.loomOverrides {
-                    RowSeparator()
-                    ActionRow(title: l10n("Developer.Settings.LoomResetOverrides"), id: "resetLoomOverrides", color: "red").onTap { ui.confirm("resetLoomConfirmed", l10n("Developer.Settings.LoomResetOverrides"), l10n("Developer.Settings.LoomResetOverridesConfirm"), l10n("Developer.Settings.LoomResetOverridesButton"), true) }
-                }
-            }
-        }
-        if settings.loomUpdates != nil {
-            SectionGap()
-            Header(text: l10n("Developer.Settings.LoomUpdates"))
-            Card { Row(id: "loomUpdates") { RowTitle(text: loomUpdatesText(settings.loomUpdates)) } }
-        }
-        SectionGap()
-        Header(text: l10n("Developer.Settings.ResetApp"))
-        Card {
-            ActionRow(title: l10n("Developer.Settings.ClearDatabase"), id: "clearDatabase", color: "red").onTap { developer.reset("database") }
-            RowSeparator()
-            ActionRow(title: l10n("Developer.Settings.ClearDatabaseAndCache"), id: "clearDatabaseAndCache", color: "red").onTap { developer.reset("databaseAndCache") }
-        }
+SettingsPage(ready: settings.ready, sections: [
+    ["header": l10n("Developer.Settings.Accounts"), "rows": [["kind": "link", "id": "addAccount", "title": l10n("Developer.Settings.AddAccount"), "event": "select"]]],
+    ["header": l10n("Developer.Settings.Logs"), "rows": [
+        ["kind": "dev", "id": "logs", "title": l10n("Developer.Settings.EnableLogs")],
+        ["kind": "link", "id": "openLogs", "title": l10n("Developer.Settings.OpenLogs"), "event": "select"]
+    ]],
+    ["header": l10n("Developer.Settings.Interface"), "rows": [
+        ["kind": "dev", "id": "nativeGraphicContext", "title": l10n("Developer.Settings.NativeGraphicContext")],
+        ["kind": "dev", "id": "showPeerId", "title": l10n("Developer.Settings.ShowPeerId")],
+        ["kind": "dev", "id": "newsSkipReadHistory", "title": l10n("Developer.Settings.NewsSkipReadHistory"), "hidden": !settings.newsFeed]
+    ]],
+    ["header": l10n("Developer.Settings.Animations"), "rows": [["kind": "dev", "id": "animateInputEmoji", "title": l10n("Developer.Settings.AnimateInputEmoji")]]],
+    ["header": l10n("Developer.Settings.Network"), "rows": [
+        ["kind": "dev", "id": "network", "title": l10n("Developer.Settings.ExperimentalNetwork")],
+        ["kind": "selector", "id": "engine", "title": l10n("Developer.Settings.NetworkEngine"), "value": settings.engine == settings.activeEngine ? engineTitle(settings.engine) : l10n("Developer.Settings.EngineActive", engineTitle(settings.engine), engineTitle(settings.activeEngine))],
+        ["kind": "dev", "id": "simulateSIMFreeze", "title": l10n("Developer.Settings.SimulateSIMFreeze"), "hidden": !settings.debug],
+        ["kind": "dev", "id": "simulateSIMLimit", "title": l10n("Developer.Settings.SimulateSIMLimit"), "hidden": !settings.debug],
+        ["kind": "dev", "id": "simulateSpeedLimit", "title": l10n("Developer.Settings.SimulateSpeedLimit"), "hidden": !settings.debug],
+        ["kind": "dev", "id": "downloads", "title": l10n("Developer.Settings.ExperimentalDownloads")]
+    ]],
+    ["header": l10n("Developer.Settings.Debugging"), "rows": [
+        ["kind": "dev", "id": "debugWebApp", "title": l10n("Developer.Settings.DebugWebApp")],
+        ["kind": "dev", "id": "remoteVideo", "title": l10n("Developer.Settings.SandboxCallVideo"), "hidden": !settings.debug],
+        ["kind": "dev", "id": "remoteAudio", "title": l10n("Developer.Settings.SandboxCallAudio"), "hidden": !settings.debug],
+        ["kind": "dev", "id": "compactMemory", "title": l10n("Developer.Settings.CompactMemory")],
+        ["kind": "action", "id": "memoryReport", "title": l10n("Developer.Settings.MemoryReport"), "color": "text", "event": "select"],
+        ["kind": "dev", "id": "freshLogin", "title": l10n("Developer.Settings.FreshLogin"), "hidden": !settings.debug],
+        ["kind": "action", "id": "sampleUpdates", "title": l10n("Developer.Settings.SampleUpdates"), "color": "text", "event": "select", "hidden": !settings.debug],
+        ["kind": "dev", "id": "accessibilityTree", "title": l10n("Developer.Settings.AccessibilityTree")],
+        ["kind": "action", "id": "accessibilityAudit", "title": l10n("Developer.Settings.AccessibilityAudit"), "color": "text", "event": "select"],
+        ["kind": "action", "id": "crash", "title": l10n("Developer.Settings.Crash"), "color": "red", "event": "select"]
+    ]],
+    ["hidden": !(settings.debug && settings.inspector != nil), "header": l10n("Developer.Settings.DevInspector"), "footer": l10n("Developer.Settings.DevInspectorInfo"), "rows": [
+        ["kind": "dev", "id": "inspector", "title": l10n("Developer.Settings.DevInspectorEnable")],
+        ["kind": "dev", "id": "recording", "title": l10n("Developer.Settings.DevInspectorRecording"), "hidden": settings.inspector.enabled != true],
+        ["kind": "dev", "id": "inspectorInput", "title": l10n("Developer.Settings.DevInspectorInput"), "hidden": settings.inspector.enabled != true]
+    ]],
+    ["hidden": !settings.loomTools, "header": l10n("Developer.Settings.Loom"), "rows": [
+        ["kind": "link", "id": "loomDeveloper", "title": l10n("Developer.Settings.LoomDeveloper"), "event": "select"],
+        ["kind": "link", "id": "plugins", "title": l10n("Plugins.Manage"), "event": "select"],
+        ["kind": "link", "id": "accountFacts", "title": l10n("Developer.Settings.AccountFacts"), "event": "select"],
+        ["kind": "link", "id": "loomMockups", "title": "Mockups", "event": "select", "hidden": !settings.loomMockups],
+        ["kind": "action", "id": "resetLoomPermissions", "title": "Reset Loom Permissions", "color": "red", "event": "select", "hidden": !settings.loomPermissions],
+        ["kind": "action", "id": "resetLoomOverrides", "title": l10n("Developer.Settings.LoomResetOverrides"), "color": "red", "event": "select", "hidden": !settings.loomOverrides]
+    ]],
+    ["hidden": settings.loomUpdates == nil, "header": l10n("Developer.Settings.LoomUpdates"), "rows": [["kind": "updates", "id": "loomUpdates"]]],
+    ["header": l10n("Developer.Settings.ResetApp"), "rows": [
+        ["kind": "action", "id": "clearDatabase", "title": l10n("Developer.Settings.ClearDatabase"), "color": "red", "event": "select"],
+        ["kind": "action", "id": "clearDatabaseAndCache", "title": l10n("Developer.Settings.ClearDatabaseAndCache"), "color": "red", "event": "select"]
+    ]]
+]) {
+    slot row(r) {
+        if r.kind == "dev" { DevSwitch(title: r.title, on: devValue(r.id), id: r.id) } else { Row(id: "loomUpdates") { RowTitle(text: loomUpdatesText(settings.loomUpdates)) } }
     }
 }

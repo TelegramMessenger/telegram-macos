@@ -1,0 +1,121 @@
+import time
+
+let noYear = 4
+
+let noon = 43200
+
+func hiddenYear(year) = year == 1 || year == noYear
+
+func isLeapYear(year) = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+
+func daysInMonth(year, month) = month == 2 ? (isLeapYear(year) ? 29 : 28) : (month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31)
+
+func monthKey(year, month) = year * 12 + month
+
+func dayParts(timestamp) {
+    let parts = timestamp == nil ? nil : time.dateParts(timestamp)
+    return parts == nil ? nil : [
+        "year": parts.year,
+        "month": parts.month,
+        "day": parts.day,
+        "monthStart": time.dayStart(parts.year, parts.month, 1),
+        "date": time.dayStart(parts.year, parts.month, parts.day)
+    ]
+}
+
+func weekdaySymbols() = map(range(7), index => formatDate(time.dayStart(2023, 1, 1 + index) + noon, ["pattern": "EEE", "calendar": "gregorian"]))
+
+func grid(year, month, now) {
+    let start = year == nil || month == nil || now == nil ? nil : time.dayStart(year, month, 1)
+    return start == nil ? nil : [
+        "monthName": formatDate(start + noon, ["pattern": "LLLL", "calendar": "gregorian"]),
+        "yearName": formatDate(start + noon, ["pattern": "yyyy", "calendar": "gregorian"]),
+        "weekday": time.dateParts(start).weekday,
+        "symbols": weekdaySymbols(),
+        "days": map(range(1, daysInMonth(year, month) + 1), day => ["date": time.dayStart(year, month, day), "title": formatDate(time.dayStart(year, month, day) + noon, "full")]),
+        "today": dayParts(now)
+    ]
+}
+
+func dayCount(start, end) = start == nil || end == nil || start > end ? 0 : round((end - start) / 86400) + 1
+
+func dateKey(year, month, day) = year * 10000 + month * 100 + day
+
+func monthTitle(grid, year) = grid == nil || year == nil ? nil : grid.monthName + " " + (hiddenYear(year) ? "—" : grid.yearName)
+
+func weekdays(symbols) = symbols == nil ? [] : map(slice(symbols, 1, count(symbols)) + slice(symbols, 0, 1), symbol => upper(symbol))
+
+func years(today, options) = today == nil || options == nil || options.onlyFuture ? [] : (
+    (options.canBeNoYear ? [["title": "—", "id": noYear]] : [])
+        + (today.year >= options.lowYear ? map(reverse(range(options.lowYear, today.year + 1)), year => ["title": str(year), "id": year]) : [])
+)
+
+func stepMonth(year, month, delta) {
+    let nextMonth = month + delta
+    return nextMonth < 1 ? ["year": year - 1, "month": 12]
+        : nextMonth > 12 ? ["year": year + 1, "month": 1]
+        : ["year": year, "month": nextMonth]
+}
+
+func previous(year, month, today, options) = year == nil || month == nil || today == nil || options == nil ? nil : (
+    (options.onlyFuture ? monthKey(year, month) > monthKey(today.year, today.month)
+        : hiddenYear(year) ? month > 1 : monthKey(year, month) > monthKey(options.lowYear, 1))
+        ? stepMonth(year, month, -1) : nil
+)
+
+func next(year, month, today, options) = year == nil || month == nil || today == nil || options == nil ? nil : (
+    (options.onlyFuture ? monthKey(year, month) < monthKey(today.year + 1, today.month)
+        : hiddenYear(year) ? month < 12 : monthKey(year, month) < monthKey(today.year, today.month))
+        ? stepMonth(year, month, 1) : nil
+)
+
+func nextYearDayKey(today) = dateKey(today.year + 1, today.month, min(today.day, daysInMonth(today.year + 1, today.month)))
+
+func isToday(year, month, day, today) = today != nil && dateKey(year, month, day) == dateKey(today.year, today.month, today.day)
+
+func dayEnabled(year, month, number, today, options, limit) {
+    let key = dateKey(year, month, number)
+    let todayKey = dateKey(today.year, today.month, today.day)
+    let endKey = options.onlyFuture ? nextYearDayKey(today) : todayKey
+    let maxKey = limit == nil ? endKey : min(dateKey(limit.year, limit.month, limit.day), endKey)
+    return key <= maxKey && (!options.onlyFuture || key >= todayKey)
+}
+
+func dayCell(day, year, month, number, today, options, limit) = day == nil ? nil : [
+    "number": number,
+    "date": day.date,
+    "title": day.title,
+    "enabled": dayEnabled(year, month, number, today, options, limit),
+    "today": isToday(year, month, number, today)
+]
+
+func weeks(grid, year, month, options, limit, fit) = grid == nil || year == nil || month == nil || grid.today == nil || options == nil ? [] : (
+    chunk(map(
+        range(fit ? 7 * ceil((((grid.weekday ?? 1) + 5) % 7 + count(grid.days)) / 7) : 42),
+        i => dayCell(grid.days[i - (((grid.weekday ?? 1) + 5) % 7)], year, month, i - (((grid.weekday ?? 1) + 5) % 7) + 1, grid.today, options, limit)
+    ), 7)
+)
+
+func yearRequest(year, targetMonth, today, options) = targetMonth == nil || today == nil || options == nil || options.onlyFuture ? nil : (
+    (hiddenYear(year ?? noYear) ? options.canBeNoYear : (year ?? noYear) >= options.lowYear && (year ?? noYear) <= today.year) ? [
+        "year": hiddenYear(year ?? noYear) ? noYear : (year ?? noYear),
+        "month": targetMonth,
+        "hidden": hiddenYear(year ?? noYear)
+    ] : nil
+)
+
+func yearSelection(request, dayNumber, targetDays, today, limit) = request == nil || dayNumber == nil || targetDays == nil || count(targetDays) == 0 || today == nil ? nil : (
+    !request.hidden && targetDays[min(dayNumber, count(targetDays)) - 1].date > (limit != nil && limit.date < today.date ? limit.date : today.date) ? [
+        "year": (limit != nil && limit.date < today.date ? limit : today).year,
+        "month": (limit != nil && limit.date < today.date ? limit : today).month,
+        "dayNumber": (limit != nil && limit.date < today.date ? limit : today).day,
+        "monthStart": (limit != nil && limit.date < today.date ? limit : today).monthStart,
+        "day": (limit != nil && limit.date < today.date ? limit : today).date
+    ] : [
+        "year": request.year,
+        "month": request.month,
+        "dayNumber": min(dayNumber, count(targetDays)),
+        "monthStart": targetDays[0].date,
+        "day": targetDays[min(dayNumber, count(targetDays)) - 1].date
+    ]
+)

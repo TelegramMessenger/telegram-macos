@@ -1,0 +1,141 @@
+import XCTest
+import Postbox
+@testable import OnDeviceSpeech
+
+final class SpeechRecognitionTests: XCTestCase {
+    func testSpeakerLanguagesRoundTripThroughAccountPreferences() {
+        let history = CaptionLanguages.History(entries: [.init(peer: 7, language: "no"), .init(peer: 8, language: "en")])
+        XCTAssertEqual(PreferencesEntry(history)?.get(CaptionLanguages.History.self), history)
+    }
+
+    func testCaptionLanguageChangesRequireSupportedEvidence() throws {
+        let routing = SpeechRouting(groups: ["a": ["no"], "b": ["en"]], installed: ["a"])
+        let initial = try XCTUnwrap(routing.captionRoute(language: "nb-NO"))
+        XCTAssertEqual(initial, routing.startingCaptions(["en", "nn_NO"]))
+        var selection = CaptionLanguageSelection()
+        func check(_ code: String, _ seconds: Double) -> String? {
+            let verdict = SpeechLanguageVerdict(probabilities: [code: 0.95], speechSeconds: seconds)
+            return selection.route(verdict, remembered: "no", current: initial) { routing.route(for: $0, current: $1, sure: true) }?.languages.first
+        }
+        XCTAssertNil(check("en", 1))
+        XCTAssertNil(check("sk", 1.4))
+        XCTAssertEqual(check("en", 3), "en")
+        XCTAssertEqual(check("no", 7), "no")
+    }
+
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("SpeechRecognitionTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func file(_ name: String, _ bytes: [UInt8]) throws -> URL {
+        let url = directory.appendingPathComponent(name)
+        try Data(bytes).write(to: url)
+        return url
+    }
+
+    private func damagedFiles() throws -> [URL] {
+        return [
+            try file("empty", []),
+            try file("one-byte", [0x08]),
+            try file("onnx-header", [0x08, 0x08, 0x12, 0x06] + [UInt8](repeating: 0, count: 60)),
+            try file("tinylid-header", Array("TLID".utf8) + [1, 0, 0, 0, 0x50, 0, 0, 0]),
+            try file("tzf-header", Array("TZF3".utf8) + [0x42, 0, 0, 0]),
+            try file("garbage", (0 ..< 4096).map { UInt8(truncatingIfNeeded: $0 &* 131 &+ 7) }),
+            directory.appendingPathComponent("missing"),
+        ]
+    }
+
+    func testDamagedSpeechAssetsAreRejected() throws {
+        let files = try damagedFiles()
+        for model in files {
+            XCTAssertFalse(validateSpeechVAD(model), model.lastPathComponent)
+            XCTAssertNil(SpeechLanguageModel(url: model), model.lastPathComponent)
+            for vad in files {
+                XCTAssertNil(SpeechRecognizer(model: model, vad: vad), "\(model.lastPathComponent) \(vad.lastPathComponent)")
+            }
+        }
+    }
+
+    private static let recordedSpeech: [(name: String, language: String, samples: Int, session: String, file: String)] = [
+        ("en-Daniel", "en", 149_535,
+         "The weather in London was gray this morning, but by noon the sun came out, we walked along the river and talked about the new project, then we had lunch near the station.",
+         "The weather in London was gray this morning, but by noon the sun came out, we walked along the river and talked about the new project, then we had lunch near the station."),
+        ("ru-first", "ru", 126_446,
+         "Сегодня утром в Москве шёл снег. Мы встретились у метро и пошли в кафе. Там мы долго говорили о новой работе и о планах на лето.",
+         "Сегодня утром в Москве шёл снег. Мы встретились у метро и пошли в кафе, там мы долго говорили о новой работе и о планах на лето."),
+        ("uk-Lesya", "uk", 128_325,
+         "Сьогодні в Києві тепла погода. Ми гуляли парком і розмовляли про нову книжку. Увечері ми повернулися додому.",
+         "Сьогодні в Києві тепла погода. Ми гуляли парком і розмовляли про нову книжку. Увечері ми повернулися додому..."),
+    ]
+
+    private func samples(_ url: URL) throws -> [Float] {
+        let bytes = [UInt8](try Data(contentsOf: url))
+        return stride(from: 0, to: bytes.count - 3, by: 4).map { index in
+            let bits = UInt32(bytes[index]) | UInt32(bytes[index + 1]) << 8 | UInt32(bytes[index + 2]) << 16 | UInt32(bytes[index + 3]) << 24
+            return Float(bitPattern: bits)
+        }
+    }
+
+    func testRecordedSpeechMatchesTheKnownTranscripts() throws {
+        guard let path = ProcessInfo.processInfo.environment["ON_DEVICE_SPEECH_CORPUS"] else {
+            throw XCTSkip("ON_DEVICE_SPEECH_CORPUS is not set")
+        }
+        let corpus = URL(fileURLWithPath: path)
+        XCTAssertTrue(validateSpeechVAD(corpus.appendingPathComponent("silero_vad.onnx")))
+        let recognizer = try XCTUnwrap(SpeechRecognizer(model: corpus.appendingPathComponent("en-ru-uk.tzf"), vad: corpus.appendingPathComponent("silero_vad.onnx")))
+        for speech in Self.recordedSpeech {
+            let pcm = try samples(corpus.appendingPathComponent("\(speech.name).f32"))
+            XCTAssertEqual(pcm.count, speech.samples, speech.name)
+            let route = SpeechRoute(key: speech.language, candidates: [speech.language], languages: [speech.language], variants: [:])
+            for chunk in [160, 1_600, 5_120] {
+                let session = try XCTUnwrap(recognizer.session(route: route))
+                var events: [SpeechEvent] = []
+                for cursor in stride(from: 0, to: pcm.count, by: chunk) {
+                    events += session.push(pcm[cursor...].prefix(chunk))
+                }
+                events += session.finish()
+                XCTAssertTrue(session.push(pcm[0 ..< 0]).isEmpty)
+                var committed: [SpeechWord] = []
+                for event in events {
+                    if case let .commit(words) = event { committed += words }
+                }
+                XCTAssertEqual(SpeechWord.text(committed), speech.session, "\(speech.name) \(chunk)")
+            }
+            var words: [SpeechWord] = []
+            var progress: [Float] = []
+            let completed = recognizer.transcribe(pcm, route: route) { piece, done in
+                words += piece
+                progress.append(done)
+                return true
+            }
+            XCTAssertTrue(completed, speech.name)
+            XCTAssertEqual(SpeechWord.text(words), speech.file, speech.name)
+            XCTAssertEqual(progress.last, 1, speech.name)
+            let stopped = recognizer.transcribe(pcm, route: route) { _, _ in false }
+            XCTAssertFalse(stopped, speech.name)
+        }
+        let empty = recognizer.transcribe([], route: SpeechRoute(key: "en", candidates: ["en"], languages: ["en"], variants: [:])) { _, _ in false }
+        XCTAssertTrue(empty)
+        XCTAssertNil(recognizer.session(route: SpeechRoute(key: "xx", candidates: ["xx"], languages: ["xx"], variants: [:])))
+
+        if FileManager.default.fileExists(atPath: corpus.appendingPathComponent("tinylid.bin").path) {
+            let identifier = try XCTUnwrap(SpeechLanguageModel(url: corpus.appendingPathComponent("tinylid.bin")))
+            let english = try samples(corpus.appendingPathComponent("en-Daniel.f32"))
+            var long = english
+            while long.count < 40 * 16_000 { long += english }
+            for input in [english, long] {
+                let verdict = try XCTUnwrap(identifier.predict(input))
+                XCTAssertFalse(verdict.probabilities.isEmpty)
+                XCTAssertTrue(verdict.probabilities.values.allSatisfy(\.isFinite))
+                XCTAssertEqual(verdict.speechSeconds, Double(input.count) / 16_000)
+            }
+        }
+    }
+}

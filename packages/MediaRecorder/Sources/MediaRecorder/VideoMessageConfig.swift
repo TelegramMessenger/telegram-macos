@@ -1,10 +1,4 @@
-import Foundation
 import TelegramCore
-#if SHARE
-import TelegramThemeShare
-#else
-import TelegramTheme
-#endif
 
 
 

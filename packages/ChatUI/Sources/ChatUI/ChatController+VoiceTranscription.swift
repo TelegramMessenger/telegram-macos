@@ -5,21 +5,22 @@ import ChatHistoryModel
 
 extension ChatController {
     @available(macOS 10.15, *)
-    func transcribeVoiceMessageLocally(_ message: Message, file: TelegramMediaFile) {
+    func transcribeVoiceMessageLocally(_ message: Message, file: TelegramMediaFile, expand: Bool) {
         let id = message.id
         let resourceId = file.resource.id.stringRepresentation
         let current = uiState.with { $0.localVoiceTranscriptions[id] }
         func setState(_ transcription: LocalVoiceTranscriptionState) {
-            updateState { state in
-                var state = state
+            mutateState { state in
                 state.localVoiceTranscriptions[id] = transcription
-                return state
             }
         }
 
         if let current, current.resourceId == resourceId {
             switch current {
             case .loading, .running:
+                return
+            case let .preview(transcript):
+                setState(expand ? .revealed(transcript) : .collapsed(transcript))
                 return
             case let .revealed(transcript):
                 setState(.collapsed(transcript))
@@ -32,8 +33,14 @@ extension ChatController {
             }
         }
         localVoiceTranscriptionRequests.removeValue(forKey: id)?.dispose()
-        if let transcript = LocalVoiceTranscript.stored(in: message, resourceId: resourceId) {
-            setState(.revealed(transcript))
+        let fallback = LocalVoiceTranscript.finishedCloud(in: message, resourceId: resourceId)
+        if let stored = LocalVoiceTranscript.stored(in: message, resourceId: resourceId) ?? (file.isVoice ? fallback : nil) {
+            setState(expand || file.isInstantVideo ? .revealed(stored) : .collapsed(stored))
+            return
+        }
+        let failed: LocalVoiceTranscriptionState = fallback.map(LocalVoiceTranscriptionState.revealed) ?? .failed(resourceId)
+        guard (file.duration ?? 0) <= LocalVoiceTranscript.maximumDuration else {
+            setState(failed)
             return
         }
 
@@ -43,29 +50,26 @@ extension ChatController {
         request.set((locallyTranscribeVoiceMessage(account: context.account, message: message, file: file, localOnly: mode.customChatContents?.kind.isAIAssistant == true)
         |> deliverOnMainQueue).start(next: { [weak self, weak request] update in
             guard let self, let request, self.localVoiceTranscriptionRequests[id] === request else { return }
-            self.updateState { state in
-                var state = state
+            self.mutateState { state in
                 switch update {
                 case let .preview(transcript):
+                    guard fallback == nil else { return }
                     state.localVoiceTranscriptions[id] = .running(transcript)
                 case let .complete(transcript):
                     state.localVoiceTranscriptions[id] = .revealed(transcript)
                 case .failed:
-                    state.localVoiceTranscriptions[id] = .failed(resourceId)
+                    state.localVoiceTranscriptions[id] = failed
                 }
-                return state
             }
         }, completed: { [weak self, weak request] in
             guard let self, let request, self.localVoiceTranscriptionRequests[id] === request else { return }
             self.localVoiceTranscriptionRequests.removeValue(forKey: id)?.dispose()
-            self.updateState { state in
+            self.mutateState { state in
                 switch state.localVoiceTranscriptions[id] {
                 case .loading, .running:
-                    var state = state
-                    state.localVoiceTranscriptions[id] = .failed(resourceId)
-                    return state
+                    state.localVoiceTranscriptions[id] = failed
                 default:
-                    return state
+                    break
                 }
             }
         }))

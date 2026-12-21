@@ -3,11 +3,12 @@ meta width = 340
 meta analytics = "auth.website_login"
 
 import ui
-import auth
+import app
+import text
+import navigate
 import loginWidget
 
 state prompt = [:]
-state permissionBotMarker = ""
 state accountId = ""
 state urlAuth = false
 state reportsResult = false
@@ -20,15 +21,75 @@ state askingPhone = false
 state closing = false
 state attempt = 0
 state request = nil
-state operation = nil from loginWidget.operation("operationResult", request)
 
 func verifyFirst() = urlAuth && prompt.codeFirst
 func choosingCode() = count(prompt.codes) > 0 && (verifyFirst() ? !verified : code == nil)
 func displayedAccount() = request.kind == "refresh" ? request.account : accountId
 func ready() = accounts != nil && request == nil && !askingPhone && !closing
 func name() = prompt.client.isApp ? (prompt.client.appName ?? l10n("LoginWidget.UnverifiedApp")) : prompt.domain
+func findUnescaped(text, ch, from) {
+    let i = indexOf(text, ch, from)
+    return i < 0 ? -1 : (i > 0 && substring(text, i - 1, i) == "\\" ? findUnescaped(text, ch, i + 1) : i)
+}
+func unescapeLink(text) {
+    let i = indexOf(text, "\\")
+    return i < 0 ? text : (i + 1 >= count(text) ? substring(text, 0, i) : substring(text, 0, i) + substring(text, i + 1, i + 2) + unescapeLink(substring(text, i + 2)))
+}
+func parseLinks(text) {
+    let open = indexOf(text, "[")
+    return open < 0 ? (text == "" ? [] : [["text": text, "color": "listGray"]]) : parseLinkAt(text, open)
+}
+func parseLinkAt(text, open) {
+    let before = open > 0 ? [["text": substring(text, 0, open), "color": "listGray"]] : []
+    let close = findUnescaped(text, "]", open + 1)
+    let hasParen = close >= 0 && substring(text, close + 1, close + 2) == "("
+    let end = hasParen ? findUnescaped(text, ")", close + 2) : -1
+    return end < 0 ? before + parseLinks(substring(text, open + 1)) : before + [["text": unescapeLink(substring(text, open + 1, close)), "color": "link"]] + parseLinks(substring(text, end + 1))
+}
+func appendSpan(spans, text, weight, color) {
+    let prev = last(spans)
+    return text == "" ? spans : (prev != nil && prev.weight == weight && prev.color == color ? slice(spans, 0, count(spans) - 1) + [["text": prev.text + text, "weight": weight, "color": color]] : spans + [["text": text, "weight": weight, "color": color]])
+}
+func foldPart(inner, part, index, color, paired, marker, bot) {
+    let seen = inner.seen + (index > 0 ? 1 : 0)
+    let weight = seen % 2 == 1 && seen < paired ? "bold" : "regular"
+    return ["seen": seen, "spans": appendSpan(inner.spans, replace(part, marker, bot), weight, color)]
+}
+func foldSegment(acc, segment, paired, marker, bot) {
+    let parts = split(segment.text, "**")
+    return reduce(range(count(parts)), acc, (inner, index) => foldPart(inner, parts[index], index, segment.color, paired, marker, bot))
+}
+func permissionSpans(bot, template, marker) {
+    let segments = parseLinks(template)
+    let totalStars = sum(map(segments, segment => count(split(segment.text, "**")) - 1))
+    let paired = floor(totalStars / 2) * 2
+    return reduce(segments, ["seen": 0, "spans": []], (acc, segment) => foldSegment(acc, segment, paired, marker, bot)).spans
+}
+func phoneConsentRuns(appName, phone) {
+    let nameMarker = "TGMD" + uuid(appName) + "NAME"
+    let phoneMarker = "TGMD" + uuid(phone) + "PHONE"
+    let parts = split(l10n("LoginWidget.PhoneAccessInfo", nameMarker, phoneMarker), "**")
+    return filter(map(range(count(parts)), i => ["text": replace(replace(parts[i], nameMarker, appName), phoneMarker, phone), "bold": i % 2 == 1 && i < count(parts) - 1]), run => run.text != "")
+}
+func accountPhone(id) {
+    let phone = (find(accounts.items, item => item.id == id) ?? [:]).phone ?? ""
+    return phone == "" ? "" : app.formatPhone(phone)
+}
+func evenUp(n) = n % 2 == 0 ? n : n + 1
+func emojiBox() {
+    let size = text.measure("🤡", 13)
+    let glyph = first(text.clusters("🤡", 13))
+    let left = floor(glyph.x)
+    let width = evenUp(floor(ceil(glyph.x + glyph.width) - left)) + 4
+    return width <= 10 ? nil : ["layoutWidth": size[0], "layoutHeight": size[1], "x": left - 1, "y": glyph.baseline + floor(-glyph.lineAscent) - 2,
+        "width": width, "height": ceil(glyph.lineAscent + glyph.lineDescent) + 4]
+}
+func footerSpans() {
+    let marker = "TGMD" + uuid(prompt.bot ?? "") + "END"
+    return permissionSpans(prompt.bot ?? "", l10n("LoginWidget.PermissionApplyTo", marker), marker)
+}
 
-on appear() { loginWidget.track(choosingCode()) }
+on appear() { app.analyticsScreen(choosingCode() ? "auth.website_login_match_code" : "auth.website_login") }
 
 on change(slot) {
     if slot == "accounts" && accounts != nil && accounts.preferred != accountId { emit("accountPicked", accounts.preferred) }
@@ -37,11 +98,27 @@ on change(slot) {
 on accountPicked(id) {
     if !closing && !askingPhone && (request == nil || request.kind == "refresh") && id != request.account {
         if id == accountId && request != nil {
+            attempt += 1
             request = nil
         } else {
             if id != accountId { allowMessages = false }
             attempt += 1
-            request = ["id": attempt, "kind": "refresh", "account": id]
+            let current = attempt
+            request = ["id": current, "kind": "refresh", "account": id]
+            try {
+                let nextPrompt = await loginWidget.refresh(id)
+                if request != nil && request.id == current {
+                    request = nil
+                    let wasChoosingCode = choosingCode()
+                    accountId = id
+                    prompt = nextPrompt
+                    code = nil
+                    verified = false
+                    if choosingCode() != wasChoosingCode { app.analyticsScreen(choosingCode() ? "auth.website_login_match_code" : "auth.website_login") }
+                }
+            } catch err {
+                if request != nil && request.id == current { request = nil }
+            }
         }
     }
 }
@@ -51,9 +128,29 @@ on codePicked(value) {
         code = value
         if verifyFirst() {
             attempt += 1
-            request = ["id": attempt, "kind": "verify", "account": accountId, "code": code]
+            let current = attempt
+            request = ["id": current, "kind": "verify", "account": accountId, "code": code]
+            try {
+                let ok = await loginWidget.verify(accountId, code)
+                if request != nil && request.id == current {
+                    request = nil
+                    if ok {
+                        verified = true
+                        app.analyticsScreen("auth.website_login")
+                    } else {
+                        closing = true
+                        ui.done(["status": "failed"])
+                    }
+                }
+            } catch err {
+                if request != nil && request.id == current {
+                    request = nil
+                    closing = true
+                    ui.done(["status": "failed"])
+                }
+            }
         } else {
-            loginWidget.track(false)
+            app.analyticsScreen("auth.website_login")
         }
     }
 }
@@ -62,11 +159,16 @@ on confirm() {
     if ready() && !choosingCode() {
         if prompt.phone {
             askingPhone = true
-            loginWidget.phoneConsent("phoneConsent", accountId, name())
+            emit("askPhoneConsent")
         } else {
             emit("accept", false)
         }
     }
+}
+
+on askPhoneConsent() {
+    let answer = await ui.ask(["title": l10n("LoginWidget.PhoneNumber"), "text": phoneConsentRuns(name(), accountPhone(accountId)), "ok": l10n("LoginWidget.Allow"), "cancel": l10n("LoginWidget.Deny"), "plain": true])
+    emit("phoneConsent", answer.dismissed ? nil : answer.ok)
 }
 
 on phoneConsent(choice) {
@@ -78,44 +180,38 @@ on phoneConsent(choice) {
 
 on accept(sharePhone) {
     attempt += 1
-    request = ["id": attempt, "kind": "accept", "account": accountId, "write": prompt.write && allowMessages, "phone": sharePhone, "code": code]
-}
-
-on operationResult(id, status, payload) {
-    if request != nil && id == request.id {
-        let finished = request
-        request = nil
-        if finished.kind == "refresh" {
-            if status == "ready" {
-                let wasChoosingCode = choosingCode()
-                accountId = finished.account
-                prompt = payload
-                code = nil
-                verified = false
-                if choosingCode() != wasChoosingCode { loginWidget.track(choosingCode()) }
-            }
-        } else if finished.kind == "verify" {
-            if status == "verified" {
-                verified = true
-                loginWidget.track(false)
-            } else {
+    let current = attempt
+    let write = prompt.write && allowMessages
+    let match = code
+    request = ["id": current, "kind": "accept", "account": accountId, "write": write, "phone": sharePhone, "code": match]
+    try {
+        let result = await loginWidget.accept(accountId, write, sharePhone, match)
+        if request != nil && request.id == current {
+            request = nil
+            if result.status == "accepted" {
+                closing = true
+                ui.done(["status": "accepted", "url": result.url])
+                if !reportsResult {
+                    if result.url != nil {
+                        navigate.external(result.url)
+                    } else {
+                        ui.alert(l10n(prompt.phone && !sharePhone ? "LoginWidget.LoggedInNoPhone" : "LoginWidget.LoggedInSuccess", name()))
+                    }
+                }
+            } else if result.status == "failed" {
                 closing = true
                 ui.done(["status": "failed"])
+                if !reportsResult { ui.alert(l10n("LoginWidget.TryAgain", name())) }
             }
-        } else if status == "accepted" {
-            closing = true
-            ui.done(["status": "accepted", "url": payload])
-            if !reportsResult {
-                if payload != nil {
-                    auth.openExternal(payload)
-                } else {
-                    ui.alert(l10n(prompt.phone && !finished.phone ? "LoginWidget.LoggedInNoPhone" : "LoginWidget.LoggedInSuccess", name()))
-                }
+        }
+    } catch err {
+        if request != nil && request.id == current {
+            request = nil
+            if err != "cancelled" {
+                closing = true
+                ui.done(["status": "failed"])
+                if !reportsResult { ui.alert(l10n("LoginWidget.TryAgain", name())) }
             }
-        } else if status == "failed" {
-            closing = true
-            ui.done(["status": "failed"])
-            if !reportsResult { ui.alert(l10n("LoginWidget.TryAgain", name())) }
         }
     }
 }
@@ -139,10 +235,10 @@ on finish(result) {
 component LoginDetail(title, primary, secondary, separator = false) {
     ZStack {
         HStack(spacing: 0) {
-            Text(title).font(.row).lineLimit(1).alignSelf(.top).padding(top: 11, bottom: 1)
+            Label(text: title, role: "row").lineLimit(1).alignSelf(.top).padding(top: 11, bottom: 1)
             VStack(spacing: 2, alignment: .trailing) {
-                Text(primary).font(.row).lineLimit(1).textAlign(.trailing)
-                Text(secondary).font(.body).color(.secondary).lineLimit(1).textAlign(.trailing)
+                Label(text: primary, role: "row").lineLimit(1).textAlign(.trailing)
+                Label(text: secondary, role: "secondary").lineLimit(1).textAlign(.trailing)
             }.padding(leading: 16).fillWidth()
         }.padding(h: rowInset).frame(height: 51).fillWidth().pixelCenter()
         if separator { RowSeparator().fillWidth().alignSelf(.bottom) }
@@ -155,21 +251,16 @@ FillScreen(bottom: 10) {
     VStack(spacing: 0, alignment: .leading) {
         ZStack(alignment: .top) {
             if !selecting {
-                Image(prompt.avatar).frame(width: 80, height: 80).margin(top: 10)
+                Picture(name: prompt.avatar).frame(width: 80, height: 80).margin(top: 10)
                     .accessibility(prompt.bot, role: "image")
             }
             HStack(spacing: 0, alignment: .top) {
-                ImageButton(image: "icon.glassClose", width: 36, height: 36)
-                    .glass(radius: 18, interactive: true).accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                IconAction(variant: .standard, image: "icon.glassClose")
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
                     .onTap { emit("close") }.id("dismiss")
                 Spacer()
                 if count(accounts.items) > 1 {
-                    Button {
-                        Image(selected.avatar).frame(width: 26, height: 26)
-                        Image("icon.doubleChevron")
-                        Spacer()
-                    }.spacing(2).padding(leading: 2).pixelCenter()
-                        .frame(width: 60, height: 30).glass(radius: 15).pressScale(1.03).pressOpacity(1)
+                    AuthAccountPill(avatar: selected.avatar)
                         .disabled(askingPhone || (request != nil && request.kind != "refresh"))
                         .accessibility(selected.name, role: "button")
                         .onTap { loginWidget.chooseAccount("accountPicked", selected.id) }.id("account")
@@ -178,39 +269,38 @@ FillScreen(bottom: 10) {
         }.frame(height: selecting ? 50 : 100).fillWidth()
         SectionGap().frame(height: 10)
         if selecting {
-            Text(l10n("LoginWidget.Confirmation.TapNumber")).font(size: 15, weight: .medium)
+            Label(text: l10n("LoginWidget.Confirmation.TapNumber"), role: "leadMedium")
                 .textAlign(.center).fillWidth().padding(h: pageInset, bottom: 5)
-            Text(l10n("LoginWidget.Confirmation.VerifyIdentity")).font(.body).color(.listGray)
+            Label(text: l10n("LoginWidget.Confirmation.VerifyIdentity"), tone: "muted")
                 .textAlign(.center).fillWidth().padding(h: pageInset, bottom: 15)
             HStack(spacing: 25) {
                 for match, index in prompt.codes key index {
-                    let animation = emoji[match]
-                    Button {
-                        if animation != nil {
+                    let box = emoji[match] == nil ? nil : emojiBox()
+                    AuthCodeTile(emoji: box != nil) {
+                        if box != nil {
                             ZStack(alignment: .topLeading) {
-                                Media(animation.image).frame(width: animation.width, height: animation.height)
-                                    .offset(x: animation.x, y: animation.y)
-                            }.frame(width: animation.layoutWidth, height: animation.layoutHeight)
+                                Media(emoji[match]).frame(width: box.width, height: box.height)
+                                    .offset(x: box.x, y: box.y)
+                            }.frame(width: box.layoutWidth, height: box.layoutHeight)
                         } else {
-                            Text(match).font(size: 25, weight: .medium).lineLimit(1).textAlign(.center)
+                            Label(text: match, role: "authCode").lineLimit(1).textAlign(.center)
                         }
-                    }.spacing(0).justify(.center).pixelCenter(animation != nil ? "round" : "floor").frame(width: 60, height: 60).glass(radius: 30)
-                        .pressScale(1.03).pressOpacity(1).disabled(!ready() || code != nil)
+                    }.disabled(!ready() || code != nil)
                         .accessibility(match, role: "button").onTap { emit("codePicked", match) }.id("code-" + index)
                 }
             }.frame(width: count(prompt.codes) * 85 - 15).justify(.start).pixelCenter().alignSelf(.center)
         } else {
-            Text(l10n(prompt.client.isApp ? "LoginWidget.LogInToApp" : "LoginWidget.LogInTo", name()))
-                .font(size: 15, weight: .medium).textAlign(.center).fillWidth().padding(h: pageInset, top: 5)
-            Text(l10n(prompt.phone ? "LoginWidget.PermissionPhone" : "LoginWidget.PermissionInfo"))
-                .font(.caption).color(.listGray).textAlign(.center).markdown().padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
+            Label(text: l10n(prompt.client.isApp ? "LoginWidget.LogInToApp" : "LoginWidget.LogInTo", name()), role: "leadMedium")
+                .textAlign(.center).fillWidth().padding(h: pageInset, top: 5)
+            Label(text: l10n(prompt.phone ? "LoginWidget.PermissionPhone" : "LoginWidget.PermissionInfo"), role: "footnote")
+                .textAlign(.center).markdown().padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
             SectionGap().frame(height: 10)
             if prompt.client != nil {
                 Card(trailing: 0) {
                     LoginDetail(title: l10n("LoginWidget.Device"), primary: prompt.client.platform, secondary: prompt.client.browser, separator: true)
                     LoginDetail(title: l10n("LoginWidget.IPAddress"), primary: prompt.client.ip, secondary: prompt.client.region)
                 }
-                Text(l10n("LoginWidget.LoginAttemptInfo")).font(.caption).color(.listGray)
+                Label(text: l10n("LoginWidget.LoginAttemptInfo"), role: "footnote")
                     .textAlign(.center).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
             }
             if prompt.write {
@@ -219,18 +309,18 @@ FillScreen(bottom: 10) {
                     SwitchRow(title: l10n("LoginWidget.AllowMessages"), on: allowMessages, id: "allowMessages", enabled: ready())
                         .onTap { if ready() { allowMessages = !allowMessages } }
                 }
-                Text(spans: loginWidget.permissionSpans(prompt.bot, l10n("LoginWidget.PermissionApplyTo", permissionBotMarker))).font(.caption).color(.listGray)
-                    .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+                RichLabel(spans: footerSpans(), role: "footnote")
+                    .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("permissionFooter")
             }
         }
         SectionGap()
         HStack(spacing: 20) {
-            TextButton(title: l10n("LoginWidget.Cancel"), weight: "medium", color: "white", height: 40)
-                .fillWidth().grow().glass(radius: 20, tint: "red", interactive: true)
+            GlassTextButton(title: l10n("LoginWidget.Cancel"), ink: "white", tint: "red", height: 40, radius: 20)
+                .fillWidth().grow()
                 .onTap { emit("cancel") }.id("cancel")
             if !selecting {
-                TextButton(title: l10n("LoginWidget.LogIn"), weight: "medium", color: "accentText", height: 40)
-                    .fillWidth().grow().glass(radius: 20, tint: "accent", interactive: true)
+                GlassTextButton(title: l10n("LoginWidget.LogIn"), ink: "accentText", tint: "accent", height: 40, radius: 20, loading: request.kind == "accept")
+                    .fillWidth().grow()
                     .disabled(!ready()).onTap { emit("confirm") }.id("login")
             }
         }.padding(h: pageInset, v: 5).fillWidth()

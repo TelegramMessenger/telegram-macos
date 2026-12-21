@@ -1,0 +1,393 @@
+title "Telegram.PlayerListController"
+meta assistantTitle = "VoiceOver.Common.Playlist"
+meta presentation = "modal"
+meta width = 380
+meta height = 636
+meta popoverHeightState = "queueHeight"
+meta popoverHoverState = "panelHover"
+meta size = "fixed"
+meta header = false
+meta single = true
+meta background = "card"
+meta modalBackground = "card"
+meta border = false
+meta analytics = "media_player.playlist"
+meta overlayContext = "profilePlayback.title profilePlayback.artist profilePlayback.playing"
+
+import audioPlaylist
+import playlist from "./audio.playlist.presentation.loom"
+import media
+import scroll
+import ui
+
+state compact = compactPlayer == 1
+state inlinePanel = false
+state queueHeight = nil
+state panelHover = compactPlayer == 1 ? ["margin": 10, "delay": 0.3] : nil
+state palette = nil
+state chatQueue = false
+state profilePlayback = nil
+state tracks = nil
+state queueData = nil from audioPlaylist.tracks()
+state playbackData = nil from audioPlaylist.playback()
+state playback = nil
+state saved = nil from audioPlaylist.savedIds()
+state scrubbed = nil
+state menuTrack = ""
+state reorderedItems = nil
+state scrollY = 0
+state anchored = false
+state titleBox = nil
+state artistBox = nil
+state barTitleBox = nil
+state barArtistBox = nil
+
+func playlistColor(rgb) = "#" + lower(padStart(hex(rgb % 16777216), 6, "0"))
+func shownPalette(p) {
+    let main = p.main ?? p.nameMain
+    let secondary = p.main != nil ? p.secondary : p.nameSecondary
+    let top = playlistColor(p.gift.inner ?? secondary ?? main)
+    let bottom = playlistColor(p.gift.outer ?? main)
+    return p.gift == nil && main == nil ? nil : ["top": top, "bottom": bottom, "patternId": p.gift.pattern ?? p.background ?? p.status, "control": mixColors("#ffffff", top, 0.17)]
+}
+func trackQueue(queue) {
+    let music = filter(queue.items, item => item.music != false)
+    let ordered = queue.mode == "chat" ? sortBy(sortBy(sortBy(sortBy(music, "peer"), "message"), "namespace"), "timestamp") : music
+    let groups = groupBy(ordered, "id")
+    let items = map(unique(map(ordered, "id")), id => first(groups[id]))
+    let prefix = queue.mode == "chat" ? "playlist-artwork:" : "profile-artwork:"
+    return queue == nil ? nil : [...queue, "items": map(items, item => [...item, "artwork": item.hasArtwork ? prefix + item.id : ""])]
+}
+func cover(data, queue) = data.cover ?? first(queue.items).artwork ?? ""
+func heading(data) = data.mode == "chat" ? l10n("Audio.Playlist.Separator.Chat") : data.mode == "own" ? l10n("Audio.ProfilePlayer.YourPlaylist") : (data == nil ? "" : l10n("Audio.ProfilePlayer.Playlist", data.title))
+func orderLabel(order) = order == "random" ? l10n("VoiceOver.Common.Shuffle") : (order == "reversed" ? l10n("VoiceOver.Common.Reversed") : "")
+func repeatLabel(mode) = mode == "circle" ? l10n("VoiceOver.Common.RepeatAll") : (mode == "one" ? l10n("VoiceOver.Common.RepeatOne") : l10n("DateSelector.Schedule.Repeat.Never"))
+func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
+
+func band(value, from, to) = clamp((value - from) / (to - from), 0, 1)
+func lerp(from, to, t) = from + (to - from) * t
+func easeOut(t) = 1 - (1 - t) * (1 - t)
+func lift() = compact ? 0 : clamp(scrollY, 0, 344)
+func collapse() = lift() / 344
+func collapsed() = collapse() > 0.5
+func coverStep() = easeOut(collapse())
+func coverScale() = lerp(1, 0.2442, coverStep())
+func coverRadius() = lerp(16, 9, coverStep()) / coverScale()
+func textStep() = collapse()
+func matches(hero, bar, expected) = (hero.width ?? 0) > 0 && (bar.width ?? 0) > 0 && abs(bar.width / hero.width - expected) < 0.06
+func textsMatch() = matches(titleBox, barTitleBox, 0.69) && matches(artistBox, barArtistBox, 0.92)
+func heroOpacity(hero, bar, expected) = textsMatch() ? 1 - band(textStep(), 0.5, 0.7) : 1 - band(textStep(), 0.42, 0.58)
+func barOpacity(hero, bar, expected) = textsMatch() ? band(textStep(), 0.3, 0.55) : band(textStep(), 0.42, 0.58)
+func transportStep() = band(collapse(), 0, 0.92)
+func transportX(from, to) = (to - from) * easeOut(transportStep())
+func transportY() = -300 * transportStep()
+func edgeWidth() = lerp(1, 1.1176, band(collapse(), 0.55, 1))
+func fadeOut(until) = 1 - band(collapse(), 0, until)
+func midY(box, fallback) = box == nil ? fallback : box.rootY + box.height / 2
+func ratio(hero, bar, expected) = matches(hero, bar, expected) ? bar.width / hero.width : expected
+func titleDX() = (barTitleBox.rootX ?? 108) - (titleBox.rootX ?? 14)
+func titleDY() = midY(barTitleBox, 20) - midY(titleBox, 218)
+func titleRatio() = ratio(titleBox, barTitleBox, 0.69)
+func artistDX() = (barArtistBox.rootX ?? 108) - (artistBox.rootX ?? 14)
+func artistDY() = midY(barArtistBox, 36.5) - midY(artistBox, 242.5)
+func artistRatio() = ratio(artistBox, barArtistBox, 0.92)
+func overflows(n) = n > 0 && 56 * n + 31 > 234
+func collapseRoom(n) = max(0, 578 - 56 * n - 31)
+
+on change(name) {
+    if name == "playbackData" {
+        let current = playlist.playback(playbackData)
+        if current != playback {
+            playback = current
+            if !chatQueue { profilePlayback = current }
+            scrubbed = nil
+        }
+    }
+    if name == "queueData" {
+        tracks = trackQueue(queueData)
+        if inlinePanel && tracks != nil && (tracks.anchor != "" || count(tracks.items) > 0) {
+            queueHeight = panelHeight(count(tracks.items))
+        }
+        reorderedItems = nil
+    }
+    if compact && !anchored && (name == "queueData" || name == "playbackData") && (inlinePanel || tracks.mode == "chat") && count(tracks.items) > 0 {
+        let index = playlist.trackIndex(tracks.items, playback.trackId ?? tracks.anchor)
+        if index >= 0 {
+            anchored = true
+            if index > 0 { scroll.toOffset("playlist", playlistOffset(index), false) }
+        }
+    }
+}
+
+func panelHeight(rows) = rows < 2 ? 0 : min(280, 6 + 49 * rows + 2) + 10
+func playlistOffset(index) = compact ? 49 * index : 377 + 56 * index
+
+on playlistScrolled(previousOffset, scrollPosition) {
+    let start = compact ? 0 : 344
+    if tracks.mode == "chat" {
+        if !compact && !anchored && scrollPosition >= start {
+            anchored = true
+            let index = playlist.trackIndex(tracks.items, playback.trackId ?? tracks.anchor)
+            if index > 3 { scroll.toOffset("playlist", playlistOffset(index - 3), false) }
+        }
+        if tracks.hasLater && previousOffset > start && scrollPosition <= start {
+            audioPlaylist.page("top")
+        }
+    }
+}
+
+on key(name) {
+    if name == "left" {
+        audioPlaylist.control("previous", true)
+    } else if name == "right" {
+        audioPlaylist.control("next", true)
+    } else {
+        ui.pass()
+    }
+}
+
+on setVolume(value) {
+    audioPlaylist.control("volume", value)
+}
+
+on seek(value) {
+    scrubbed = value
+    audioPlaylist.seek(value)
+}
+
+on steppedToTrack(id) {
+    let index = playlist.trackIndex(tracks.items, id)
+    if index >= 0 && (compact || collapse() == 1) { audioPlaylist.scrollToTrack(playlistOffset(index), id, compact ? 49 : 54) }
+}
+
+on expand() {
+    scroll.toOffset("playlist", 0)
+}
+
+on scrollEnd() {
+    if tracks != nil && (tracks.mode != "chat" || tracks.hasEarlier) { audioPlaylist.page("bottom") }
+}
+
+on trackMenu(id, saveId) {
+    menuTrack = id
+    let isSaved = contains(saved ?? [], saveId)
+    ui.menu("trackPicked", [
+        ["id": "send", "title": l10n("Audio.Playlist.Context.SaveToSavedMessages")],
+        ["id": isSaved ? "remove" : "add", "title": l10n(isSaved ? "Audio.Playlist.Context.RemoveFromProfile" : "Audio.Playlist.Button.AddToProfile"), "destructive": isSaved]
+    ])
+}
+
+on trackPicked(choice) {
+    if count(filterEq(tracks.items, "id", menuTrack)) > 0 {
+        if choice == "send" {
+            audioPlaylist.sendToSelf(menuTrack)
+            ui.toast(l10n("Audio.Playlist.Alert.SavedSuccess"))
+        } else if choice == "add" || choice == "remove" {
+            audioPlaylist.setSaved(menuTrack, choice == "add", true)
+        }
+    }
+}
+
+on reordered(from, to) {
+    let items = reorderedItems ?? tracks.items
+    if tracks.movable && from >= 0 && to >= 0 && from < count(items) && to < count(items) && from != to {
+        let after = to == 0 ? nil : items[from < to ? to : to - 1].id
+        reorderedItems = moved(items, from, to)
+        audioPlaylist.move(items[from].id, after)
+    }
+}
+
+component PerformerLabel(artist) {
+    MusicLabel(text: artist, role: "detail", palette: shownPalette(palette), centered: true).frame(height: 17).lineLimit(1).id("artist")
+}
+
+component Track(item) {
+    let row = playlist.trackRow(item, playback.trackId == item.id && playback.hasBars ? playbackData.played : nil, compact)
+    MusicTrackRow(item: row, active: playback.trackId == item.id, playing: playback.playing, palette: shownPalette(palette))
+        .id(item.id).moveDisabled(!tracks.movable)
+        .accessibility(item.title, role: "button", value: row.subtitle)
+        .onTap {
+            if tracks.mode == "chat" { media.playOrPause(item.id) }
+            else { audioPlaylist.control("track", item.id) }
+        }
+        .onMenu { emit("trackMenu", item.id, item.saveId) }
+}
+
+component Transport() {
+    HStack(spacing: 10, alignment: .center) {
+        ZStack {
+            MusicToggleButton(image: tracks.mode == "chat" && playback.order != "random" ? "icon.playlist.order." + playback.order : "shuffle", on: playback.order == "random", palette: shownPalette(palette))
+                .id("shuffle")
+                .accessibility(l10n(tracks.mode == "chat" ? "VoiceOver.Common.PlaybackOrder" : "VoiceOver.Common.Shuffle"), role: "button", value: orderLabel(playback.order))
+                .onTap { audioPlaylist.control(tracks.mode == "chat" ? "order" : "shuffle", false) }
+                .offset(y: -lift()).opacity(fadeOut(0.18)).hidden(collapse() >= 0.18)
+        }.frame(width: 38, height: 36)
+        ZStack {
+            MusicSkipButton(previous: true, palette: shownPalette(palette)).id("previous")
+                .disabled(!playback.previous).opacity(playback.previous ? 1 : 0.38)
+                .accessibility(l10n("VoiceOver.Common.Previous"), role: "button").onTap { if playback.previous { audioPlaylist.control("previous", true) } }
+        }.frame(width: 45, height: 44).offset(x: env.rtl ? -transportX(252.5, 352) : transportX(127.5, 276), y: transportY()).scale(lerp(1, 0.72, transportStep()))
+        ZStack {
+            MusicPlayButton(paused: !playback.canPause, palette: shownPalette(palette))
+                .id("playPause").disabled(playback == nil)
+                .accessibility(l10n(playback.canPause ? "VoiceOver.Common.Pause" : "VoiceOver.Common.Play"), role: "button")
+                .onTap { audioPlaylist.control("playPause", false) }
+        }.frame(width: 60, height: 60).offset(x: env.rtl ? -transportX(190, 314) : transportX(190, 314), y: transportY()).scale(lerp(1, 0.6, transportStep()))
+        ZStack {
+            MusicSkipButton(previous: false, palette: shownPalette(palette)).id("next")
+                .disabled(!playback.next).opacity(playback.next ? 1 : 0.38)
+                .accessibility(l10n("VoiceOver.Common.Next"), role: "button").onTap { if playback.next { audioPlaylist.control("next", true) } }
+        }.frame(width: 45, height: 44).offset(x: env.rtl ? -transportX(127.5, 276) : transportX(252.5, 352), y: transportY()).scale(lerp(1, 0.72, transportStep()))
+        ZStack {
+            MusicToggleButton(image: playback.repeat == "one" ? "repeat.1" : "repeat", on: playback.repeat != "none" && playback != nil, palette: shownPalette(palette))
+                .id("repeat")
+                .accessibility(l10n("DateSelector.Schedule.Repeat"), role: "button", value: repeatLabel(playback.repeat))
+                .onTap { audioPlaylist.control("repeat", false) }
+                .offset(y: -lift()).opacity(fadeOut(0.18)).hidden(collapse() >= 0.18)
+        }.frame(width: 38, height: 36)
+    }.frame(height: 60).layoutDirection(.leftToRight)
+}
+
+component Player() {
+    ZStack(alignment: .top) {
+        MusicHairline(palette: shownPalette(palette)).frame(width: 340, height: 1).margin(top: 401).id("playerEdge")
+            .offset(y: -lift()).scale(x: edgeWidth(), y: 1)
+        MusicProgress(position: scrubbed ?? playback.progress ?? 0, clock: scrubbed == nil ? playback.clock : nil, compact: true, palette: shownPalette(palette))
+            .frame(width: 340, height: 6).margin(top: 398)
+            .layoutDirection(.leftToRight).id("barProgress").accessibility(role: "none")
+            .offset(y: -lift()).scale(x: edgeWidth(), y: 1)
+            .opacity(band(collapse(), 0.06, 0.3)).hidden(collapse() < 0.06)
+        VStack(spacing: 3) {
+            MusicProgress(position: scrubbed ?? playback.progress ?? 0, clock: scrubbed == nil ? playback.clock : nil, ranges: playback.ranges ?? [], palette: shownPalette(palette))
+                .frame(height: 12)
+                .id("progress").disabled(playback == nil)
+            HStack {
+                MusicTime(text: playback.played ?? "00:00", palette: shownPalette(palette)).id("elapsed")
+                Spacer()
+                MusicTime(text: playback.remaining ?? playlist.trackLength(first(tracks.items)) ?? "00:00", palette: shownPalette(palette)).id("remaining")
+            }
+        }.frame(width: 328).layoutDirection(.leftToRight).margin(top: 261)
+            .offset(y: -0.75 * lift()).opacity(fadeOut(0.14)).hidden(collapse() >= 0.14)
+        HStack(spacing: 10) {
+            MusicVolume(volume: playback.volume, palette: shownPalette(palette))
+            Spacer()
+            if playback.saveId != nil && saved != nil {
+                let isSaved = contains(saved, playback.saveId)
+                MusicChipButton(title: l10n(isSaved ? "Audio.Playlist.Context.RemoveFromProfile" : "Audio.Playlist.Button.AddToProfile"), icon: isSaved ? "checkmark" : "plus", palette: shownPalette(palette))
+                    .id("saveCurrent")
+                    .onTap { audioPlaylist.setSaved(playback.saveId, !isSaved, false) }
+            }
+        }.padding(h: 26).frame(height: 38).fillWidth().margin(top: 358)
+            .offset(y: -lift()).opacity(fadeOut(0.12)).hidden(collapse() >= 0.12)
+        HStack {
+            VStack(spacing: 1, alignment: .leading) {
+                MusicLabel(text: playback.title ?? first(tracks.items).title ?? "", role: "title", palette: shownPalette(palette))
+                    .frame(height: 16).lineLimit(1).id("barTitle").geometry($barTitleBox)
+                    .anchor(.leading).offset(x: -titleDX() * (1 - textStep()), y: -titleDY() * (1 - textStep()))
+                    .scale(lerp(1 / titleRatio(), 1, textStep())).opacity(barOpacity(titleBox, barTitleBox, 0.69))
+                MusicLabel(text: playback.artist ?? first(tracks.items).artist ?? "", role: "subtitle", palette: shownPalette(palette))
+                    .frame(height: 15).lineLimit(1).id("barArtist").geometry($barArtistBox)
+                    .anchor(.leading).offset(x: -artistDX() * (1 - textStep()), y: -artistDY() * (1 - textStep()))
+                    .scale(lerp(1 / artistRatio(), 1, textStep())).opacity(barOpacity(artistBox, barArtistBox, 0.92))
+            }.frame(width: 144, alignment: .leading).id("barLabel")
+                .accessibility(playback.title ?? first(tracks.items).title ?? "", role: collapsed() ? "button" : "none", value: playback.artist ?? "")
+                .onTap { emit("expand") }
+            Spacer()
+        }.padding(leading: 108).frame(height: 56).fillWidth()
+        VStack {
+            let artist = playback.artist ?? ""
+            if artist != "" {
+                for active in [["track": playback.trackId ?? "", "artist": artist]] key active.track + ":" + active.artist {
+                    ZStack {
+                        PerformerLabel(artist: active.artist).accessibility(active.artist, role: collapsed() ? "none" : "button").pressOpacity(0.8)
+                            .onTap { if collapsed() { emit("expand") } else { audioPlaylist.searchArtist(active.artist) } }
+                    }.geometry($artistBox).anchor(.leading)
+                        .offset(x: artistDX() * textStep(), y: artistDY() * textStep()).scale(lerp(1, artistRatio(), textStep()))
+                        .opacity(heroOpacity(artistBox, barArtistBox, 0.92))
+                }
+            } else {
+                PerformerLabel(artist: playback.artist ?? first(tracks.items).artist ?? "")
+                    .accessibility(role: collapsed() ? "none" : "staticText")
+                    .geometry($artistBox).anchor(.leading)
+                    .offset(x: artistDX() * textStep(), y: artistDY() * textStep()).scale(lerp(1, artistRatio(), textStep()))
+                    .opacity(heroOpacity(artistBox, barArtistBox, 0.92))
+            }
+        }.padding(h: rowInset).fillWidth().margin(top: 234)
+        VStack {
+            MusicLabel(text: playback.title ?? first(tracks.items).title ?? "", role: "hero", palette: shownPalette(palette), centered: true)
+                .frame(height: 24).lineLimit(1).id("title")
+                .accessibility(role: collapsed() ? "none" : "staticText")
+                .geometry($titleBox).anchor(.leading)
+                .offset(x: titleDX() * textStep(), y: titleDY() * textStep()).scale(lerp(1, titleRatio(), textStep()))
+                .opacity(heroOpacity(titleBox, barTitleBox, 0.69))
+        }.padding(h: rowInset).fillWidth().margin(top: 206)
+        MusicCover(source: cover(playback, tracks), radius: coverRadius(), palette: shownPalette(palette))
+            .margin(top: 21).id("albumCover")
+            .offset(x: -113 * coverStep(), y: -79 * coverStep()).scale(coverScale())
+            .onTap { if collapsed() { emit("expand") } }
+        Transport().margin(top: 298)
+    }.frame(height: 402).fillWidth()
+}
+
+Surface(role: "card") {
+ZStack(alignment: .top) {
+    if !compact { MusicBackdrop(source: cover(playback, tracks), palette: shownPalette(palette)) }
+    VStack(spacing: 0) {
+        if compact && !inlinePanel {
+            HStack(spacing: 0) {
+                Label(text: heading(tracks), role: .headline).lineLimit(1).grow()
+                MusicToggleButton(image: "xmark", on: false).id("close")
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }
+            }.padding(leading: 17, trailing: 11).frame(height: 36).fillWidth()
+            if !chatQueue && tracks.mode != "chat" && playback != nil {
+                Transport()
+                MusicProgress(position: scrubbed ?? playback.progress ?? 0, clock: scrubbed == nil ? playback.clock : nil, ranges: playback.ranges ?? [], compact: true)
+                    .frame(height: 6).fillWidth().id("progress")
+            }
+        } else if !compact {
+            Spacer().frame(height: 58)
+        }
+        ScrollView(offset: $scrollY) {
+            VStack(spacing: 0) {
+                if !compact {
+                    HStack {
+                        MusicLabel(text: heading(tracks), role: "heading", palette: shownPalette(palette)).lineLimit(1).grow().id("playlistHeading")
+                    }.padding(h: 8).frame(height: 33).fillWidth()
+                }
+                if tracks != nil && count(tracks.items) == 0 {
+                    MusicLabel(text: l10n("Audio.Playlist.Empty"), role: "detail", palette: shownPalette(palette), centered: true).fillWidth().padding(top: 22)
+                } else if count(tracks.items) > 0 {
+                    VStack(spacing: compact ? 0 : 2) {
+                        if tracks.movable {
+                            VStack(spacing: compact ? 0 : 2) {
+                                for item in reorderedItems ?? tracks.items key item.id {
+                                    Track(item: item)
+                                }.onMove { emit("reordered", from, to) }
+                            }
+                        } else {
+                            List(spacing: compact ? 0 : 2) {
+                                for item in tracks.items key item.id { Track(item: item) }
+                            }
+                        }
+                    }
+                }
+                if !compact && overflows(count(tracks.items)) {
+                    Spacer().frame(height: collapseRoom(count(tracks.items)))
+                }
+            }
+        }.contentInsets(top: compact ? 6 : 344, bottom: compact ? 2 : 0).padding(h: compact ? 0 : 16).grow().fillWidth().id("playlist")
+            .onChange(of: scrollY) { emit("playlistScrolled", oldValue, newValue) }
+    }.fillWidth().fillHeight()
+    if !compact {
+        Player()
+        VStack {
+            HStack {
+                MusicCloseButton(palette: shownPalette(palette)).id("close")
+                    .accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }
+                Spacer()
+            }.padding(top: 10, leading: 10)
+            Spacer()
+        }.fillWidth().fillHeight()
+    }
+}.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

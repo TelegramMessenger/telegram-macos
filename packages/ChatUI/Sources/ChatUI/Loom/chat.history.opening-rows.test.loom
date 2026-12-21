@@ -1,0 +1,66 @@
+test "Centered rows request newer then older and stop once both sides fit" {
+    handle("center", args: [10, 2, 100, 40, ["inner": false, "whole": true, "offset": 0]])
+    expect(state("nextRow") == 3)
+    handle("centeredRow", args: [30])
+    expect(state("nextRow") == 1)
+    handle("centeredRow", args: [50])
+    expect(state("nextRow") == 4)
+    handle("centeredRow", args: [1])
+    expect(state("nextRow") == nil)
+}
+
+test "A centered row at the edge fills the missing viewport through the available side" {
+    handle("center", args: [10, 0, 100, 20, ["inner": false, "whole": true, "offset": 0]])
+    expect(state("nextRow") == 1)
+    handle("centeredRow", args: [40])
+    expect(state("nextRow") == 2)
+    handle("centeredRow", args: [1])
+    expect(state("nextRow") == 3)
+    handle("centeredRow", args: [39])
+    expect(state("nextRow") == 4)
+    handle("centeredRow", args: [1])
+    expect(state("nextRow") == nil)
+}
+
+test "A zero-size viewport still requests the adjacent rows in each direction" {
+    handle("center", args: [2000, 100, -1, 40, ["inner": false, "whole": true, "offset": 0]])
+    expect(state("nextRow") == 101)
+    handle("centeredRow", args: [0])
+    expect(state("nextRow") == 99)
+    handle("centeredRow", args: [0])
+    expect(state("nextRow") == nil)
+}
+
+test "A focused subrow keeps half the viewport on each side" {
+    handle("center", args: [8, 3, 100, 60, ["inner": true, "whole": true, "offset": 0]])
+    expect(state("nextRow") == 4)
+    handle("centeredRow", args: [40])
+    expect(state("nextRow") == 2)
+    handle("centeredRow", args: [50])
+    expect(state("nextRow") == 5)
+    handle("centeredRow", args: [10])
+    expect(state("nextRow") == nil)
+}
+
+test "Unread admission stops on exact viewport coverage and keeps the divider" {
+    handle("unread", args: [8, 9, 200])
+    expect(state("nextRow") == 8)
+    handle("unreadRow", args: [0])
+    expect(state("nextRow") == 7)
+    handle("unreadRow", args: [200])
+    expect(state("openingAnchor") == 8)
+    expect(state("nextRow") == nil)
+}
+
+test "Short unread lists prefer the last read row without measuring that row" {
+    handle("unread", args: [1, 2, 200])
+    expect(state("nextRow") == 1)
+    handle("unreadRow", args: [100])
+    expect(state("nextRow") == 0)
+    handle("unreadRow", args: [99])
+    expect(state("openingAnchor") == 2)
+    expect(state("nextRow") == nil)
+    handle("unread", args: [1, 0, 200])
+    expect(state("openingAnchor") == 1)
+    expect(state("nextRow") == nil)
+}

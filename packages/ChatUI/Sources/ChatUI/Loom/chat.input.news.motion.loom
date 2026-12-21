@@ -1,0 +1,79 @@
+import "./chat.input.motion.loom"
+import "./chat.input.news.view.loom"
+
+func newsMatch(a, b, limit, tail) {
+    let mismatch = findIndex(range(limit), i => a[tail ? count(a) - i - 1 : i].text != b[tail ? count(b) - i - 1 : i].text)
+    return mismatch < 0 ? limit : mismatch
+}
+
+func newsRoll(g, out, start, delay, spring) {
+    let shift = g.height * 0.4
+    return [...g, "out": out, "since": start, "delay": delay,
+        "ks": start == 0 ? [] : out ? spring.exit : spring.enter,
+        "kt": start == 0 ? [] : spring.times,
+        "ky": start == 0 ? [] : map(spring.offset, n => shift * (out ? n - 1 : n))]
+}
+
+func newsGlyphChange(title, mode, old, now, next) {
+    let live = filter(old, g => !g.out)
+    let fresh = title.glyphs
+    let common = min(count(live), count(fresh))
+    let head = newsMatch(live, fresh, common, false)
+    let tail = newsMatch(live, fresh, common - head, true)
+    let removed = slice(live, head, count(live) - tail)
+    let firstX = reduce(removed, 1000000, (x, g) => min(x, g.x + g.width / 2))
+    let spring = now == 0 ? [:] : ["exit": recordingLegacySpring(1, 0.01), "enter": recordingLegacySpring(0.001, 1),
+        "offset": recordingLegacySpring(1, 0), "times": recordingTimes(40)]
+    let leaving = now == 0 ? [] : filter(old, g => g.out) + map(removed, g => newsRoll(g, true, now, max(0, g.x + g.width / 2 - firstX) * 0.002, spring))
+    let glyphs = map(fresh, (g, i) => [
+        ...(i < head ? live[i] : i >= count(fresh) - tail ? live[i + count(live) - count(fresh)]
+            : newsRoll([...g, "id": next + i + 1], false, now, now == 0 ? 0 : max(0, g.x - fresh[head].x) * 0.002, spring)),
+        ...g, "mode": mode, "weight": title.weight
+    ])
+    return leaving + glyphs
+}
+
+func newsGhosts(ghosts, picture, since, key) = since == 0 ? [] : (ghosts ?? []) + (picture ? [[...picture, "key": key, "since": since]] : [])
+
+func newsChange(old, mode, muted, since, width) {
+    let title = newsTitleLayout(mode)
+    let next = old.next ?? 0
+    let glyphs = newsGlyphChange(title, mode, old.glyphs ?? [], since, next)
+    let key = next + count(title.glyphs) + 1
+    let accent = newsPlus(mode)
+    let toggle = since > 0 && accent != (old.accentOn ?? false)
+    let glare = toggle || mode == "offer" && since > 0
+    let icon = accent ? "plus" : mode == "chats" ? (muted ? "muted" : "unmuted") : ""
+    let delay = reduce(glyphs, 0, (d, g) => g.out ? max(g.delay, d) : d)
+    return [
+        "label": title.text, "next": key + 2, "glyphs": glyphs, "expiry": max(0.45, delay + 0.4) + 0.05,
+        "icon": icon == "" ? nil : ["key": 0, "kind": icon, "size": title.iconSize, "since": since],
+        "chevron": accent ? nil : ["key": 0, "kind": "chevron", "size": 14, "since": since == 0 ? 0 : old.chevron.since ?? since],
+        "iconGhosts": newsGhosts(old.iconGhosts, old.icon, since, key),
+        "chevronGhosts": newsGhosts(old.chevronGhosts, accent ? old.chevron : nil, since, key + 1),
+        "accentOn": accent, "af": mode == "offer" ? [] : toggle ? (accent ? [0, 1] : [1, 0]) : since == 0 ? [] : old.af,
+        "afd": toggle ? (accent ? 0.18 : 0.35) : since == 0 ? 0.2 : old.afd,
+        "afs": glare ? since : since == 0 ? 0 : old.afs,
+        "glareFrom": glare ? width : 0, "glares": since == 0 ? [] : old.glares ?? [], "fd": 0.2
+    ]
+}
+
+func newsPosition(picture, frame) = picture ? [...picture, "x": frame[0], "y": frame[1]] : nil
+
+func newsPlaced(s, layout, motion) {
+    let w = layout.container[2]
+    let title = layout.title
+    let glare = s.glareFrom > 0 && w > 0 && layout.container[3] > 0
+    return [...s,
+        "w": w, "h": layout.container[3], "cx": layout.content[0], "cw": layout.content[2],
+        "tx": title[0], "ty": title[1], "tw": title[2], "th": title[3],
+        "icon": newsPosition(s.icon, layout.icon), "chevron": newsPosition(s.chevron, layout.chevron),
+        "motion": motion, "roll": motion.duration > 0 ? recordingSpringMotion(0.4) : ["duration": 0],
+        "glareFrom": 0, "glares": glare ? [["key": s.next, "w": w, "ws": recordingLegacySpring(s.glareFrom, w),
+            "wt": recordingTimes(40), "wd": 0.35, "since": s.afs]] : s.glares
+    ]
+}
+
+func newsExpired(s, time) = [...s, "glyphs": filter(s.glyphs, g => !g.out || g.since > time),
+    "iconGhosts": filter(s.iconGhosts, p => p.since > time), "chevronGhosts": filter(s.chevronGhosts, p => p.since > time),
+    "glares": filter(s.glares, p => p.since > time)]

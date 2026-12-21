@@ -1,0 +1,21 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+func option(item, i) = item.kind == "separator" ? ["separator": true]
+    : item.kind == "header" ? ["title": item.title, "enabled": false]
+    : ["title": item.title, "id": i, "checked": item.selected, "enabled": item.enabled]
+
+func options(list) = map(range(count(list)), i => option(list[i], i))
+
+on menu(list) {
+    ui.menu("picked", options(list))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

@@ -1,0 +1,13 @@
+component PendingBadge(chrome, cancellable = false) {
+    Button {
+        InfiniteProgress(nil, lineWidth: 2).color(.text).frame(width: 18, height: 18).accessibility(role: "none").id("pendingSpinner")
+    }
+        .spacing(0)
+        .justify(.center)
+        .frame(width: 44, height: 44)
+        .background("panelBackground")
+        .border("separator", 1)
+        .cornerRadius(22)
+        .shadow(color: "#00000024|#00000044", radius: 6, x: 0, y: 2)
+        .pressOpacity(1)
+}

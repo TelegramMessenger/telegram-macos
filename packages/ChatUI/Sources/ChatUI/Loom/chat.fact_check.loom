@@ -6,22 +6,45 @@ meta returnKey = "primary"
 meta buttonState = "button"
 meta analytics = "chat.fact_check"
 
-import factCheck
+import messages
+import account
 import ui
 
+state peerId = nil
+state id = nil
+state message = nil from messages.get(peerId, id)
+state configuredLimit = nil from account.config("factcheck_length_limit")
+state urlPrefix = nil from account.config("me_url_prefix")
+state loaded = false
 state originalText = ""
 state originalEntities = []
 state text = ""
 state entities = []
-state configuration = nil
 state submitted = false
 state button = ["title": "Modal.Done", "enabled": false, "destructive": false]
 
 func unchanged() = text == originalText && entities == originalEntities
 
-func lengthLimit() = configuration?.lengthLimit ?? 1024
+func lengthLimit() = configuredLimit ?? 1024
 
-func linkHosts() = configuration == nil ? [] : [configuration.linkHost ?? ""]
+func withoutScheme(prefix) = indexOf(prefix, "://") >= 0 ? substring(prefix, indexOf(prefix, "://") + 3) : prefix
+func withoutSlash(host) = endsWith(host, "/") == true ? substring(host, 0, utf16(host) - 1) : host
+func linkHost(prefix) = withoutSlash(withoutScheme(prefix ?? "https://t.me/"))
+
+func linkHosts() = [linkHost(urlPrefix)]
+
+on change(name) {
+    if name == "message" && !loaded && message != nil {
+        loaded = true
+        if message.factCheck != nil && text == "" {
+            originalText = message.factCheck.text
+            originalEntities = message.factCheck.entities
+            text = originalText
+            entities = originalEntities
+            button = buttonFor()
+        }
+    }
+}
 
 func buttonFor() = text == "" && originalText != ""
     ? ["title": "Modal.Remove", "enabled": true, "destructive": true]
@@ -41,10 +64,10 @@ on primary() {
         } else {
             submitted = true
             if text == "" {
-                factCheck.remove()
+                messages.removeFactCheck(peerId, id)
                 ui.toast(l10n("FactCheck.Save.Delete"))
             } else {
-                factCheck.save(text, entities)
+                messages.setFactCheck(peerId, id, text, entities)
                 ui.toast(l10n("FactCheck.Save.Updated"))
             }
             ui.done()
@@ -52,10 +75,9 @@ on primary() {
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card(trailing: 0) {
+FormPage(sections: [["trailing": 0, "rows": [["kind": "rich", "id": "factCheck"]]]]) {
+    slot row(r) {
         let limit = lengthLimit()
-        RichInputRow(text: $text, id: "factCheck", entities: entities, placeholder: l10n("FactCheck.Placeholder"), limit: limit, counter: limit > 5, linkHosts: linkHosts())
+        RichInputRow(text: $text, id: r.id, entities: entities, placeholder: l10n("FactCheck.Placeholder"), limit: limit, counter: limit > 5, linkHosts: linkHosts())
     }
 }

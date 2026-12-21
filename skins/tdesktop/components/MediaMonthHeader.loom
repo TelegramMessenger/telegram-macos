@@ -1,0 +1,10 @@
+component MediaMonthHeader(text, ink, fill, tinted = false, grid = false) {
+    HStack(spacing: 0) {
+        if grid {
+            Text(text).font(size: 14, weight: "semibold").color(tinted ? ink : "text").lineLimit(1)
+        } else {
+            DateBand(text: text, ink: ink, fill: fill, tinted: tinted).lineLimit(1)
+        }
+        Spacer()
+    }.padding(leading: grid ? 15 : 12).frame(height: grid ? 31 : 28).fillWidth()
+}

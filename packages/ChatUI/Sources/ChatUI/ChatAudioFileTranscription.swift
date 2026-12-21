@@ -4,7 +4,6 @@ import TelegramCore
 import TelegramMedia
 import MediaRecorder
 import OpusBinding
-import Localization
 
 func audioFileTranscriptionErrorText(_ error: AudioFileTranscriptionError) -> String {
     switch error {
@@ -55,11 +54,10 @@ func prepareAudioFileTranscription(_ data: Data, trimRange: Range<Double>?) -> S
                 return EmptyDisposable
             }
             let capacity = 4800
-            let samples = UnsafeMutablePointer<Int16>.allocate(capacity: capacity)
-            defer { samples.deallocate() }
+            var samples = [Int16](repeating: 0, count: capacity)
             var total = 0
             while true {
-                let count = Int(reader.read(UnsafeMutableRawPointer(samples), bufSize: Int32(capacity)))
+                let count = Int(reader.read(&samples, bufSize: Int32(samples.count)))
                 guard count >= 0, count <= capacity else {
                     subscriber.putError(.invalidAudio)
                     return EmptyDisposable

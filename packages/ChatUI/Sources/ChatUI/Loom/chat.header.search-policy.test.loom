@@ -1,0 +1,107 @@
+test "initial and replaced results select and jump to the first match" {
+    expect(chatSearchPage(0, 1, true, -1) == ["index": 0, "jump": true])
+    expect(chatSearchPage(2, 2, false, 1) == ["index": 0, "jump": true])
+    expect(chatSearchPage(1, 1, false, 0) == ["index": 0, "jump": true])
+    expect(chatSearchPage(2, 0, true, 1) == ["index": -1, "jump": false])
+}
+
+test "appended and repeated pages preserve the selected result and scroll location" {
+    expect(chatSearchPage(2, 3, true, 1) == ["index": 1, "jump": false])
+    expect(chatSearchPage(2, 2, true, 1) == ["index": 1, "jump": false])
+    expect(chatSearchPage(2, 1, true, 1) == ["index": 0, "jump": true])
+    expect(chatSearchPage(2, 3, true, -1) == ["index": 0, "jump": true])
+    expect(chatSearchPage(1_000_000, 1_000_001, true, 10) == ["index": 10, "jump": false])
+}
+
+test "result stepping clamps to the same earlier and later bounds" {
+    expect(chatSearchStep(true, -1, 0) == -1)
+    expect(chatSearchStep(false, -1, 0) == 0)
+    expect(chatSearchStep(true, -1, 7) == 0)
+    expect(chatSearchStep(true, 3, 7) == 4)
+    expect(chatSearchStep(false, 3, 7) == 2)
+    expect(chatSearchStep(true, 6, 7) == 6)
+    expect(chatSearchStep(false, 0, 7) == 0)
+}
+
+test "navigation and display count distinguish selected and loaded results" {
+    set(output: ["loaded": 4, "total": 10, "index": 0, "token": false])
+    expect(chatSearchControls(output).previous && !chatSearchControls(output).next)
+    expect(chatSearchControls(output).current == 1 && chatSearchControls(output).total == 10)
+    set(output: ["loaded": 4, "total": 1, "index": 3, "token": false])
+    expect(!chatSearchControls(output).previous && chatSearchControls(output).next)
+    expect(chatSearchControls(output).current == 4 && chatSearchControls(output).total == 4 && chatSearchControls(output).suggestionIndex == 3)
+    set(output: ["loaded": 0, "total": 0, "index": -1, "token": false])
+    expect(!chatSearchControls(output).previous && !chatSearchControls(output).next)
+    expect(chatSearchControls(output).current == 0 && chatSearchControls(output).total == 0 && chatSearchControls(output).suggestionIndex == nil)
+}
+
+test "accessory buttons respect chat modes peer kinds and active tokens" {
+    set(output: ["token": false, "group": true, "supergroup": false, "monoforum": false,
+        "history": true, "thread": false, "topic": false, "scheduled": false, "pinned": false])
+    expect(chatSearchControls(output).from && chatSearchControls(output).calendar && !chatSearchControls(output).closeCalendar)
+    expect(chatSearchControls([...output, "history": false, "thread": true]).from)
+    expect(chatSearchControls([...output, "history": false, "topic": true]).from)
+    expect(!chatSearchControls([...output, "history": false]).from)
+    expect(chatSearchControls([...output, "group": false, "supergroup": true]).from)
+    expect(!chatSearchControls([...output, "group": false]).from)
+    expect(!chatSearchControls([...output, "monoforum": true]).from)
+    expect(!chatSearchControls([...output, "scheduled": true]).calendar)
+    expect(!chatSearchControls([...output, "pinned": true]).calendar)
+    expect(!chatSearchControls([...output, "token": true]).from && !chatSearchControls([...output, "token": true]).calendar && chatSearchControls([...output, "token": true]).closeCalendar)
+}
+
+test "typing the member keyword opens selection only in group chats" {
+    set(output: ["request": "from:", "senderKeyword": "from:", "token": false,
+        "incompleteSender": false, "group": true, "supergroup": false])
+    expect(chatSearchDraft(output) == ["chooseSender": true, "published": "", "query": "", "loading": false, "clearTag": false])
+    expect(chatSearchDraft([...output, "group": false, "supergroup": true]).chooseSender)
+    expect(chatSearchDraft([...output, "group": false]) == ["chooseSender": false, "published": "from:", "query": "from:", "loading": true, "clearTag": true])
+    expect(!chatSearchDraft([...output, "request": "From:"]).chooseSender)
+}
+
+test "suggestions pause an incomplete member search and tags survive token edits" {
+    set(output: ["request": "Alex", "senderKeyword": "from:", "token": true,
+        "incompleteSender": true, "group": true, "supergroup": false])
+    expect(chatSearchDraft(output) == ["chooseSender": false, "published": "Alex", "query": nil, "loading": false, "clearTag": false])
+    expect(chatSearchDraft([...output, "incompleteSender": false]) == ["chooseSender": false, "published": "Alex", "query": "Alex", "loading": true, "clearTag": false])
+}
+
+test "clearing preserves sender and tag editing stages" {
+    expect(searchFieldCancel("from", "Ali", false, "Ali") == "clearSender")
+    expect(searchFieldCancel("from", "", false, "") == "remove")
+    expect(searchFieldCancel("from", "Alice", true, "report") == "clear")
+    expect(searchFieldCancel("from", "Alice", true, "") == "sender")
+    expect(searchFieldCancel("tag", "", false, "report") == "clear")
+    expect(searchFieldCancel("tag", "", false, "") == "remove")
+    expect(searchFieldCancel("none", "", false, "") == "base")
+    handle("fieldCommand", args: [true, "", "from"])
+    expect(output == "cancel")
+    handle("fieldCommand", args: [true, "", "none"])
+    expect(output == "swallow")
+    handle("fieldCommand", args: [true, "report", "tag"])
+    expect(output == "pass")
+    handle("fieldCommand", args: [false, "", "tag"])
+    expect(output == "pass")
+    handle("fieldTracksSender", args: ["from", false])
+    expect(output)
+    handle("fieldTracksSender", args: ["from", true])
+    expect(!output)
+    handle("fieldClear", args: [true, false])
+    expect(output)
+    handle("fieldClear", args: [false, false])
+    expect(!output)
+    handle("fieldClear", args: [true, true])
+    expect(!output)
+}
+
+test "token layout preserves the pixel-aligned field insets" {
+    handle("fieldTokens", args: [["mode": "from", "complete": true, "from": "From: ", "member": "Alice",
+                                   "fromSize": [31, 13], "peerSize": [28, 14], "start": 35, "height": 30, "scale": 2]])
+    expect(output.tokens[0].frame == [35, 8.5, 31, 13])
+    expect(output.tokens[1].frame == [69, 8, 28, 14])
+    expect(output.inset == 65)
+    handle("fieldTokens", args: [["mode": "tag", "start": 35, "height": 30, "scale": 2]])
+    expect(output.tokens[0].frame == [35, 5, 36, 20] && output.inset == 39)
+    handle("fieldTokens", args: [["mode": "none", "start": 35, "height": 30, "scale": 2]])
+    expect(output.inset == 0 && count(output.tokens) == 0)
+}

@@ -1,0 +1,4 @@
+test "counts the chat's messages" {
+    expect(element("incoming").text == "2")
+    expect(element("outgoing").text == "1")
+}

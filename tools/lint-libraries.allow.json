@@ -1,0 +1,5 @@
+{
+  "allow": [
+    {"path": "TelegramShare/ShareExtensionLoomLibrary.swift", "reason": "legacy, shrinking (diet waves)"}
+  ]
+}

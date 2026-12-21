@@ -2,6 +2,14 @@ import XCTest
 @testable import WalletEngineFFI
 
 final class WalletEngineFFITests: XCTestCase {
+    @available(macOS 10.15, *)
+    func testBindingsInitializeAgainstLinkedEngine() throws {
+        uniffiEnsureWalletEngineInitialized()
+        let address = "0:" + String(repeating: "0", count: 64)
+        let info = try parseTonAddress(value: address)
+        XCTAssertEqual(info.raw, address)
+    }
+
     func testMnemonicWordlist() {
         let words = mnemonicWordlist()
         XCTAssertEqual(words.count, 2048)

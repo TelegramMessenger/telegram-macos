@@ -1,26 +1,94 @@
 import XCTest
 import Cocoa
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
+import PlatformMac; import PlatformLoom
 @testable import InputDataUI
 import LoomCore
 import LoomUI
 import LoomTelegram
 import LoomCompiler
+import TelegramTheme
+import ColorPalette
 
 final class LoomBackConfirmationTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+    private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+    private let source = LoomScreenSource.binary(Document(nodes: [Node(kind: .text)]).encoded())
+    override class func setUp() { UITestBootstrap.install() }
     private func screen(_ name: String, events: @escaping (String) -> Void) throws -> LoomScreenController {
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let binary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(name)
         let screen = try LoomScreenController(.binary(try LoomScreenBuild.binary(at: binary, profile: .telegram)), environment: environment)
-        screen.onEvent = { name, _ in events(name) }
-        return screen
+        screen.onEvent = { name, _ in events(name) }; return screen
     }
-
+    private func setupChrome(height: Int) throws -> Document {
+        let original = theme
+        addTeardownBlock { telegramUpdateTheme(original, animated: false) }
+        let saved = (LoomSkinHost.presentations, LoomSkinHost.motionDuration, LoomModals.skinned, LoomCompilation.compile)
+        addTeardownBlock { (LoomSkinHost.presentations, LoomSkinHost.motionDuration, LoomModals.skinned, LoomCompilation.compile) = saved }
+        LoomCompilation.compile = { (try LoomCompiler.compile($0, prelude: $1, libraries: $2, trust: $3), [:]) }
+        LoomSkinHost.motionDuration = 0
+        LoomSkinHost.presentations["*"] = ["kind": "modal"]
+        let header = try String(contentsOf: LoomTestFixtures.packages.deletingLastPathComponent().appendingPathComponent("skins/tdesktop/components/ModalChromeHeader.loom"), encoding: .utf8)
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.styled(tokens: ["modalHeaderHeight": height])).appending(header)
+        let document = try String(contentsOf: LoomTestFixtures.packages.appendingPathComponent("InputDataUI/Sources/InputDataUI/Loom/modal.chrome.loom"), encoding: .utf8)
+        return try LoomCompiler.compile(document, prelude: prelude, libraries: LoomTelegramLibraries.registry())
+    }
+    func testModalNavigationBackEscapeAndClose() throws {
+        final class PointerWindow: Window {
+            var pointer = CGPoint.zero
+            override var isKeyWindow: Bool { true }
+            override var mouseLocationOutsideOfEventStream: NSPoint { pointer }
+        }
+        let window = PointerWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
+        let panel = PointerWindow(contentRect: window.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.keyRoutingParent = window
+        for host in [window, panel] { host.isReleasedWhenClosed = false }
+        defer { panel.close(); window.close() }
+        let original = theme, desktop = try setupChrome(height: 48)
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 1, windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        for (action, pushed, layer) in [("modal.left", true, true), ("escape", true, true), ("modal.right", true, true), ("escape", false, true),
+                                        ("modal.left", true, false), ("escape", true, false), ("modal.right", true, false), ("modal.right", false, false), ("escape", false, false)] {
+            let root = try LoomScreenController(source, environment: environment)
+            LoomModals.skinned = { base, _ in layer ? desktop : base }
+            LoomSkinHost.presentations["settings.root"] = ["kind": layer ? "layer" : "modal", "anchor": "bottom"]
+            XCTAssertTrue(LoomSkinHost.present("settings.root", controller: root, in: window))
+            let navigation = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost)
+            let modal = try XCTUnwrap(navigation.modal)
+            defer { modal.dismiss() }
+            if pushed { navigation.push(try LoomScreenController(source, environment: environment), false) }
+            XCTAssertEqual(navigation.stack.count, pushed ? 2 : 1)
+            if action == "escape" {
+                if layer { window.sendEvent(escape) }
+                else { panel.sendKeyEvent(.Escape, modifierFlags: []) }
+            } else {
+                let chrome = modal.rootView.loomView
+                if pushed && layer {
+                    let palette = theme.colors.isDark ? dayClassicPalette : nightAccentPalette
+                    telegramUpdateTheme(original.withUpdatedColors(palette), animated: false)
+                    XCTAssertEqual(chrome.theme.colors["modalContainer"], palette.background.cgColor)
+                }
+                let rect = chrome.layoutFrame(of: try XCTUnwrap(chrome.element(id: action)))
+                window.pointer = chrome.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+                XCTAssertTrue(window.contentView?.hitTest(window.pointer) === chrome, action)
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try XCTUnwrap(NSEvent.mouseEvent(with: type, location: window.pointer, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                }
+                chrome.mouseDown(with: try event(.leftMouseDown))
+                chrome.mouseUp(with: try event(.leftMouseUp))
+            }
+            XCTAssertEqual(modal.isClosing, !pushed || action == "modal.right", action)
+            if !modal.isClosing {
+                XCTAssertTrue(navigation.controller === root, action)
+                let page = try LoomScreenController(.screen(id: "settings.general", bundled: "Text(\"General\")"), environment: environment)
+                XCTAssertTrue(LoomSkinHost.routePush(page, in: window)); XCTAssertTrue(navigation.controller === page)
+                let newsSource = try String(contentsOf: LoomTestFixtures.packages.appendingPathComponent("NewsUI/Sources/NewsUI/Loom/news.pane.loom"), encoding: .utf8)
+                let newsPane = try LoomScreenController(.screen(id: "news.pane", bundled: newsSource), environment: environment), chatPane = LoomNavigationHost(LoomScreenHost(), window)
+                chatPane.pushInterceptor = { LoomSkinHost.routePush($0, in: window) }; chatPane.push(newsPane, false)
+                newsPane.set("ready", .bool(true)); newsPane.loomView?.updateNow()
+                XCTAssertTrue(chatPane.controller === newsPane, "News pane"); XCTAssertTrue(modal.isClosing, "Dismiss settings")
+                XCTAssertFalse(LoomModals.controllers(in: window).contains { ($0 as? LoomNavigationHost)?.controller === newsPane })
+            }
+        }
+    }
     func testOnBackRunsInsteadOfLeavingUntilTheScreenLeavesItself() throws {
         var events: [String] = []
         let screen = try screen("Fixtures/back.confirm.loomb") { events.append($0) }
@@ -29,7 +97,6 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertFalse(screen.supportSwipes, "swipe-back would pop before the screen can ask")
         XCTAssertFalse(screen.invokeNavigationBack(), "the bar back button, Escape and the navigation's back() run on back() instead of popping")
         XCTAssertEqual(events, ["asked"])
-
         var allowedWhileLeaving: Bool?
         screen.popFromStack = { [weak screen] in allowedWhileLeaving = screen?.invokeNavigationBack() }
         screen.leave()
@@ -37,7 +104,6 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertEqual(events, ["asked"])
         XCTAssertFalse(screen.invokeNavigationBack(), "after leaving, the hook is armed again")
     }
-
     func testEscapeGoesToOnKeyOnPushedScreensOnly() throws {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         libraries.implementAction("ui.pass") { _, call in
@@ -45,42 +111,190 @@ final class LoomBackConfirmationTests: XCTestCase {
             LoomScreenController.owner(of: view)?.passKey()
         }
         var events: [String] = []
-        let pushed = try screen("Fixtures/escape.keys.loomb") { events.append($0) }
-        pushed.libraries = libraries
-        _ = pushed.view
-        XCTAssertEqual(pushed.escapeKeyAction(), .invoked, "a handler that takes Escape keeps the screen")
-        XCTAssertEqual(events, ["left"])
-        XCTAssertEqual(pushed.escapeKeyAction(), .rejected, "ui.pass() lets the navigation pop as before")
-        XCTAssertEqual(events, ["left"])
-
-        let modal = try screen("Fixtures/escape.keys.loomb") { events.append($0) }
-        modal.libraries = libraries
-        modal.isModalScreen = true
-        _ = modal.view
-        XCTAssertEqual(modal.escapeKeyAction(), .rejected, "modal screens get Escape from their modal, not here")
-        XCTAssertEqual(events, ["left"])
+        for modal in [false, true] {
+            let page = try screen("Fixtures/escape.keys.loomb") { events.append($0) }
+            page.libraries = libraries; page.isModalScreen = modal
+            _ = page.view
+            if !modal {
+                XCTAssertEqual(page.escapeKeyAction(), .invoked)
+                XCTAssertEqual(events, ["left"])
+            }
+            XCTAssertEqual(page.escapeKeyAction(), .rejected)
+            XCTAssertEqual(events, ["left"])
+        }
     }
-
     func testScreenCanPassBackKeysThroughWithoutChangingOtherBackActions() throws {
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let defaultDocument = Document(nodes: [Node(kind: .text)])
-        let defaultScreen = try LoomScreenController(.binary(defaultDocument.encoded()), environment: environment)
-        XCTAssertEqual(defaultScreen.backKeyAction(), .rejected)
-
-        let passThroughDocument = Document(nodes: [Node(kind: .text)], meta: ["backKeyPassThrough": .bool(true)])
-        let passThroughScreen = try LoomScreenController(.binary(passThroughDocument.encoded()), environment: environment)
-        XCTAssertEqual(passThroughScreen.backKeyAction(), .invokeNext)
-        XCTAssertEqual(passThroughScreen.escapeKeyAction(), .rejected)
-        XCTAssertTrue(passThroughScreen.invokeNavigationBack())
-        XCTAssertTrue(passThroughScreen.supportSwipes)
+        for pass in [false, true] {
+            let document = Document(nodes: [Node(kind: .text)], meta: pass ? ["backKeyPassThrough": .bool(true)] : [:])
+            let page = try LoomScreenController(.binary(document.encoded()), environment: environment)
+            XCTAssertFalse(page.handlesBack)
+            XCTAssertTrue(page.invokeNavigationBack())
+            XCTAssertTrue(page.supportSwipes)
+            XCTAssertEqual(page.backKeyAction(), pass ? .invokeNext : .rejected)
+            XCTAssertEqual(page.escapeKeyAction(), .rejected)
+        }
+    }
+    private func desktopPresentations() throws -> [String: Value] {
+        let file = LoomTestFixtures.packages.deletingLastPathComponent().appendingPathComponent("skins/tdesktop/style.json")
+        let style = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        func value(_ item: Any) -> Value {
+            if let s = item as? String { return .string(s) }; if let n = item as? NSNumber { return .int(n.intValue) }
+            if let a = item as? [Any] { return .list(a.map(value)) }; if let d = item as? [String: Any] { return .record(LoomRecord(d.mapValues(value))) }
+            return .null
+        }
+        return try XCTUnwrap(style["presentations"] as? [String: Any]).mapValues(value)
+    }
+    private func compiledPage(_ id: String, _ source: String) throws -> LoomScreenController {
+        let page = try LoomScreenController(.screen(id: id, bundled: source), environment: environment)
+        page.replaceDocument(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry()))
+        page.readyOnce(); return page
+    }
+    func testSwitchDesktopToBuiltinAndBackFromAppearanceModal() throws {
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; defer { LoomModals.closeAll(in: window); window.close() }
+        let chrome = try setupChrome(height: 62), saved = (LoomSkinHost.split, LoomSkinHost.official)
+        defer { (LoomSkinHost.split, LoomSkinHost.official) = saved }; LoomSkinHost.official = true
+        let desktop = try desktopPresentations(), empty = LoomScreenHost(), frame = try XCTUnwrap(window.contentView).bounds
+        let navigation = LoomNavigationHost(empty, window); navigation._frameRect = frame; window.contentView?.addSubview(navigation.view); navigation.loadViewIfNeeded(frame)
+        let settings = "settings.root", root = #"title "Settings""# + "\nVStack { Text(\"Settings\") }"
+        let appearance = try compiledPage("settings.appearance", "title \"Appearance\"\nmeta boxHeaderHeight = 62\nstate selected = \"coral\"\nScrollView { VStack(spacing: 12) { for i in range(30) key i { Text(\"Row\").frame(height: 40) } } }.fillWidth().fillHeight().id(\"scroll\")")
+        var tab: String?
+        func apply(_ useDesktop: Bool) {
+            LoomSkinHost.presentations = useDesktop ? desktop : [:]
+            LoomSkinHost.split = useDesktop ? LoomRecord(["navigationTabHeight": .int(0)]) : nil
+            LoomModals.skinned = { base, _ in useDesktop ? chrome : base }
+        }
+        func switchSkin(_ useDesktop: Bool) throws {
+            LoomView.replaceAppearance {
+                apply(useDesktop)
+                LoomSkinHost.rebuildPresentation(in: window, navigation: navigation, host: (
+                    activeTab: tab, hasTab: { $0 == settings }, selectTab: { tab = $0 }, selectDefaultTab: { tab = nil },
+                    makeTabRoot: { id in id == settings ? try? self.compiledPage(id, root) : nil }))
+            }
+            XCTAssertEqual(tab, useDesktop ? nil : settings); XCTAssertEqual(navigation.stack.count, useDesktop ? 1 : 2)
+            XCTAssertEqual(LoomModals.has(in: window), useDesktop); XCTAssertEqual(appearance.navigationBarSurface?.isHidden, useDesktop)
+            XCTAssertEqual(appearance.loomView?.element(id: "scroll")?.scrollOffset.y ?? 0, 140, accuracy: 1)
+            XCTAssertEqual(appearance.loomView?.runtime.value(of: "selected"), .string("violet"))
+        }
+        func checkBox(_ box: LoomNavigationHost) {
+            XCTAssertEqual(LoomModals.controllers(in: window).count, 1); XCTAssertEqual(box.stack.count, 2)
+            XCTAssertTrue(box.controller === appearance && appearance.navigationController === box)
+            XCTAssertEqual(box.modalHeader?.center?.title, "Appearance"); XCTAssertNotNil(box.modalHeader?.left); XCTAssertTrue(navigation.controller === empty)
+        }
+        apply(true)
+        XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root), in: window))
+        let box = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); box.push(appearance, false); checkBox(box)
+        try XCTUnwrap(appearance.loomView?.element(id: "scroll")).scrollOffset = CGPoint(x: 0, y: 140)
+        appearance.loomView?.runtime.set("selected", .string("violet"))
+        try switchSkin(false); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)
+        XCTAssertTrue(navigation.controller === appearance && appearance.navigationController === navigation)
+        try switchSkin(true); let restored = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); checkBox(restored)
+        restored.back(animated: false); XCTAssertEqual(restored.stack.count, 1)
+        XCTAssertEqual((restored.controller as? LoomScreenController)?.screenId, settings)
+    }
+    func testDesktopProfileModalChannelTapClosesModalAndOpensInMainPane() throws {
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; defer { LoomModals.closeAll(in: window); window.close() }
+        let chrome = try setupChrome(height: 62), saved = (LoomSkinHost.split, LoomSkinHost.official)
+        defer { (LoomSkinHost.split, LoomSkinHost.official) = saved }; LoomSkinHost.official = true
+        LoomSkinHost.presentations = try desktopPresentations(); LoomModals.skinned = { _, _ in chrome }
+        let main = LoomNavigationHost(LoomScreenHost(), window), frame = try XCTUnwrap(window.contentView).bounds
+        main._frameRect = frame; main.pushInterceptor = { LoomSkinHost.routePush($0, in: window) }
+        window.rootViewController = main; window.contentView?.addSubview(main.view); main.loadViewIfNeeded(frame)
+        let profile = try compiledPage("peerinfo.root", "VStack { Button { Text(\"Channel\") }.onTap { emit(\"openChannel\") }.id(\"channel\") }")
+        let subpage = try compiledPage("peerinfo.media", "VStack { Text(\"Media\") }")
+        let channel = try compiledPage("chat.screen", "meta column = true\nVStack { Text(\"Channel Chat\") }")
+        XCTAssertTrue(LoomSkinHost.present("peerinfo.root", controller: profile, in: window))
+        let box = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost)
+        profile.onEvent = { name, _ in if name == "openChannel" { box.push(channel, false) } }
+        box.push(subpage, false); XCTAssertEqual(box.stack.count, 2); XCTAssertTrue(LoomModals.has(in: window))
+        box.back(animated: false)
+        let view = try XCTUnwrap(profile.loomView), rect = view.layoutFrame(of: try XCTUnwrap(view.element(id: "channel"))), pt = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+        func click(_ kind: NSEvent.EventType) throws -> NSEvent { try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: pt, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)) }
+        view.mouseDown(with: try click(.leftMouseDown)); view.mouseUp(with: try click(.leftMouseUp))
+        XCTAssertFalse(LoomModals.has(in: window)); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)
+        XCTAssertTrue(main.controller === channel && channel.navigationController === main)
     }
 
-    func testAScreenWithoutOnBackLeavesAsBefore() throws {
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let binary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/InputDataUI/Loom/input.options.loomb")
-        let screen = try LoomScreenController(.binary(try LoomScreenBuild.binary(at: binary, profile: .telegram)), environment: environment)
-        XCTAssertFalse(screen.handlesBack)
-        XCTAssertTrue(screen.invokeNavigationBack())
-        XCTAssertTrue(screen.supportSwipes)
+    func testNoSurfaceKeepsLightMaterialUnderDarkThemeAcrossTransitions() throws {
+        let original = theme, savedGlass = (System.liquidGlass, System.blurEnabled, LoomSkinHost.windowMaterial, LoomModals.makeContext, LoomWindowScale.shared.percent)
+        defer {
+            telegramUpdateTheme(original, animated: false)
+            (System.liquidGlass, System.blurEnabled, LoomSkinHost.windowMaterial, LoomModals.makeContext) = (savedGlass.0, savedGlass.1, savedGlass.2, savedGlass.3)
+            LoomWindowScale.shared.setPercent(savedGlass.4)
+        }
+        let chrome = try setupChrome(height: 52), saved = (LoomSkinHost.split, LoomSkinHost.official)
+        defer { (LoomSkinHost.split, LoomSkinHost.official) = saved }
+        LoomSkinHost.official = true
+        let light = original.withUpdatedColors(dayClassicPalette), dark = original.withUpdatedColors(darkPalette)
+        func loomTheme(_ p: ColorPalette) -> LoomTheme {
+            var t: LoomTheme = p.isDark ? .dark : .light
+            for (k, c) in [("background", p.background), ("card", p.background), ("listBackground", p.listBackground), ("text", p.text), ("secondary", p.grayText), ("separator", p.border), ("accent", p.accent)] { t.colors[k] = c.cgColor }
+            return t
+        }
+        func makeContext() -> LoomUIContext {
+            var context = LoomUIContext(theme: loomTheme(theme.colors), localize: { $0 })
+            context.makeGlass = { Platform.current.glass.loomSurface($0, palette: { TelegramTheme.presentation.colors }) }
+            context.makeGlassGroup = { Platform.current.glass.loomGroup(spacing: $0) }
+            return context
+        }
+        telegramUpdateTheme(light, animated: false)
+        let tracking = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = loomTheme(theme.colors) }, makeContext)
+        LoomModals.makeContext = makeContext
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 760, height: 520), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { LoomModals.closeAll(in: window); window.close() }
+        LoomWindowScale.shared.install(on: window, percent: 100) { _ in NSRect(x: 0, y: 0, width: 1920, height: 1080) }
+        telegramUpdateTheme(dark, window: window, animated: false)
+        let source = "import ui\nmeta background = \"background\"\nHStack(spacing: 0) { SidebarFolderSurface { VStack(spacing: 8) { Text(\"All Chats\").color(.text); Text(\"Unread\").color(.secondary); Text(\"macOS\").color(.secondary) }.padding(top: 16, h: 6) }.frame(width: 80).fillHeight().id(\"sidebar\"); VStack(spacing: 12) { HStack(spacing: 8) { ZStack { Text(\"Vibrancy\").color(.text) }.frame(width: 240, height: 42).backdrop(material: \"window\").cornerRadius(12).id(\"vibrancy\"); GlassButton(image: \"icon.glassClose\").id(\"close\") }; ContentCard(variant: .widget) { VStack(spacing: 10) { Label(text: \"Appearance\", role: .headline); Label(text: \"System  Dark  Light\", role: .note, tone: .secondary) }.padding(16) }.id(\"tips\"); Spacer(); TabBarCapsule(width: 220) { Text(\"Chats   Settings\").color(.text).padding(h: 18, v: 12) }.id(\"tabbar\") }.padding(16).grow().fillHeight() }.fillWidth().fillHeight()"
+        let screen = try LoomScreenController(.binary(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry()).encoded()), environment: tracking)
+        screen._frameRect = try XCTUnwrap(window.contentView).bounds
+        window.contentView?.addSubview(screen.view); screen.loadViewIfNeeded(screen._frameRect)
+        let modalScreen = try LoomScreenController(.binary(try LoomCompiler.compile("title \"Appearance\"\nmeta presentation = \"modal\"\nmeta closeButton = true\nmeta width = 260\nmeta height = 140\nScreen { Text(\"Theme\") }", prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry()).encoded()), environment: tracking)
+        modalScreen.isModalScreen = true
+        let modalController = LoomScreenModal(modalScreen); modalController.installCloseButton()
+        LoomScreens.present(modalController, for: window, style: LoomModalStyle(.alpha, animated: false))
+        func collect<T: NSView>(_ root: NSView, _ type: T.Type) -> [T] {
+            var found: [T] = (root as? T).map { [$0] } ?? []
+            for child in root.subviews { found.append(contentsOf: collect(child, type)) }
+            return found
+        }
+        func luminance(_ color: CGColor) -> CGFloat {
+            guard let rgb = color.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components, rgb.count >= 3 else { return 1 }
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+        }
+        func verify(dark expectedDark: Bool, _ label: String) throws {
+            let root = try XCTUnwrap(window.contentView); root.layoutSubtreeIfNeeded()
+            for view in collect(root, LoomView.self) { view.updateNow(); XCTAssertEqual(view.theme.isDark, expectedDark, label) }
+            XCTAssertEqual(window.appearance?.glassAppearance, expectedDark ? .forceDark : .forceLight, label)
+            let list = collect(root, MacGlassSurface.self)
+            XCTAssertGreaterThanOrEqual(list.count, 5, label)
+            for surface in list {
+                XCTAssertEqual(surface.forceAppearance, expectedDark ? .forceDark : .forceLight, label)
+                XCTAssertEqual(surface.effectView.appearance?.glassAppearance, expectedDark ? .forceDark : .forceLight, label)
+                if #available(macOS 26.0, *), let glass = surface.effectView as? NSGlassEffectView {
+                    if glass.responds(to: Selector(("set_adaptiveAppearance:"))) { XCTAssertEqual(glass.value(forKey: "_adaptiveAppearance") as? Int, expectedDark ? 2 : 1, label) }
+                    if let tint = glass.tintColor?.cgColor { if expectedDark { XCTAssertLessThan(luminance(tint), 0.35, label) } else { XCTAssertGreaterThan(luminance(tint), 0.65, label) } }
+                } else if let visual = surface.effectView as? NSVisualEffectView { XCTAssertEqual(visual.material, expectedDark ? .hudWindow : .titlebar, label) }
+                else if let bg = surface.effectView.layer?.backgroundColor, bg.alpha > 0.5 {
+                    if expectedDark { XCTAssertLessThan(luminance(bg), 0.35, label) } else { XCTAssertGreaterThan(luminance(bg), 0.65, label) }
+                }
+            }
+        }
+        try verify(dark: true, "launch-dark")
+        LoomView.replaceAppearance { telegramUpdateTheme(light, window: window, animated: false) }; try verify(dark: false, "theme-light")
+        LoomView.replaceAppearance { telegramUpdateTheme(dark, window: window, animated: false) }; try verify(dark: true, "theme-dark")
+        for (desktop, isDark, name) in [(true, true, "skin-desktop-dark"), (false, true, "skin-builtin-dark"), (false, false, "skin-builtin-light"), (false, true, "skin-builtin-dark-2")] {
+            LoomView.replaceAppearance {
+                LoomSkinHost.windowMaterial = desktop ? "classic" : nil
+                LoomSkinHost.applyWindowEffects(allowGlass: true, allowBlur: true)
+                LoomModals.skinned = { base, _ in desktop ? chrome : base }
+                telegramUpdateTheme(isDark ? dark : light, window: window, animated: false)
+                LoomSkinHost.refresh(tracking.resolver)
+            }
+            try verify(dark: isDark, name)
+        }
+        LoomWindowScale.shared.setPercent(125); try verify(dark: true, "scale-125-dark")
+        LoomWindowScale.shared.setPercent(100); try verify(dark: true, "scale-100-dark")
     }
 }

@@ -1,0 +1,58 @@
+meta sensitive = true
+
+state result = nil
+func replyPlate(m) {
+    let leading = m.replyLeadingInset ?? 8
+    let tile = m.replyThumbnailSize ?? 30
+    let thumbX = m.replyThumbnailLeft ?? leading
+    let textX = max(leading, thumbX + tile + (m.replyThumbnailGap ?? 6))
+    return ["leading": leading, "trailing": m.replyTrailingInset ?? 6, "vertical": m.replyVerticalInset ?? 2,
+            "minimumHeight": m.replyMinimumHeight ?? 38, "tile": tile, "thumbX": thumbX, "thumbY": m.replyThumbnailTop ?? 4,
+            "mediaInset": textX - leading, "cutoutHeight": 18, "radius": m.replyThumbnailRadius ?? 2]
+}
+
+func replyWidths(p, f) {
+    let quote = f.quote ? 12 : 0
+    let width = f.width - p.leading - p.trailing
+    return ["header": width - quote - f.media, "message": width - (f.cutout && !f.side ? f.media : 0),
+            "extra": p.leading + p.trailing + quote, "media": f.media]
+}
+
+func replySize(p, f, widths, title, message) {
+    let complete = title != nil && message != nil
+    let natural = complete ? max(title[0] + widths.media, message[0]) + widths.extra : f.width
+    let width = f.loading ? min(max(0, f.width), max(natural, f.story ? 190 : 160)) : natural
+    let height = complete ? max(p.minimumHeight, title[1] + message[1] + p.vertical * 2) + f.top : p.minimumHeight
+    return ["w": f.fit ? width : f.width, "h": height, "inset": max(34, height) + 1]
+}
+
+func replySideX(f, width) {
+    let space = 6 + (f.action ? 46 : 0)
+    return f.incoming ? f.x + f.w + space : f.x - width - space
+}
+
+func replySideMeasure(f) {
+    let edge = replySideX(f, 0)
+    let available = max(1, f.incoming ? f.width - f.right - edge : edge - f.left)
+    let preferred = f.w == 0 ? 200 : f.w - f.padding * 2
+    return ["width": min(preferred, available), "max": available]
+}
+
+func replyMeasure(f) {
+    let fit = f.mode == "list" ? f.width : max(f.width - f.inner, 200)
+    return f.mode == "side" ? replySideMeasure(f) : ["width": f.full ? f.fill : fit, "fixed": f.full ?? false, "min": f.fill]
+}
+
+func replyFrame(f) {
+    let top = f.bubbled ? (f.header > 0 ? -2 : 3) : 0
+    let header = f.header > 0 ? f.header + f.inner : 0
+    let x = f.bubbled && !f.bubble ? replySideX(f, f.size[0]) : f.x + f.inset
+    return ["x": x, "y": f.top + top + header, "w": f.size[0], "h": f.size[1]]
+}
+
+on plate(m) { result = replyPlate(m) }
+on widths(p, f) { result = replyWidths(p, f) }
+on size(p, f, widths, title, message) { result = replySize(p, f, widths, title, message) }
+on measure(f) { result = replyMeasure(f) }
+on frame(f) { result = replyFrame(f) }
+Spacer()

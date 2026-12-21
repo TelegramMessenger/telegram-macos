@@ -1,0 +1,102 @@
+test "balance restores the native placements" {
+    set(data: [
+        "fill": "#0000ffff",
+        "glass": nil,
+        "h": 20,
+        "images": [["h": 14, "id": 0, "name": nil, "w": 14], ["h": 16, "id": 1, "name": "peerActions:pill:balanceChevron", "w": 8.5]],
+        "label": "PeerInfo.BalanceView.Accessibility",
+        "media": [],
+        "outset": 0,
+        "radius": nil,
+        "texts": [["h": 15, "id": 0, "size": 11, "spans": [["color": "#ffffff", "text": "PeerInfo.BalanceView.Title"]], "w": 149, "weight": "medium"], ["h": 15, "id": 1, "size": 11, "spans": [["color": "#ffffff", "text": "2.30"]], "w": 23, "weight": "medium"]],
+        "w": 215.5,
+        "layout": "balance",
+        "diamondInk": "#ffffff", "highlighted": true,
+        "textWidths": [149, 23],
+        "leadingInset": 8,
+    ])
+    expect(element("pill:image:0").frame.x - element("pill").frame.x == 159)
+    expect(element("pill:image:0").frame.y - element("pill").frame.y == 3)
+    expect(element("pill:image:1").frame.x - element("pill").frame.x == 199)
+    expect(element("pill:image:1").frame.y - element("pill").frame.y == 2)
+    expect(element("pill:text:0").frame.x - element("pill").frame.x == 8)
+    expect(element("pill:text:0").frame.y - element("pill").frame.y == 3)
+    expect(element("pill:text:1").frame.x - element("pill").frame.x == 174)
+    expect(element("pill:text:1").frame.y - element("pill").frame.y == 3)
+    tap("pill")
+    expectCall("ui.publish", args: [0], count: 1)
+}
+
+test "music restores the native placements" {
+    set(data: [
+        "fill": "#00000000",
+        "glass": ["appearance": "forceDark", "radius": 12, "shadow": false, "tint": [0, 0, 1], "tintAlpha": nil, "tintColorAlpha": 1],
+        "h": 24,
+        "images": [["h": 12, "id": 0, "name": nil, "w": 8]],
+        "barColor": "#ffffff",
+        "label": "First Light - Artist",
+        "media": [],
+        "outset": 0,
+        "radius": nil,
+        "texts": [["h": 15, "id": 0, "size": 11, "spans": [["color": "#ffffff", "text": "First Light - Artist"]], "w": 103, "weight": "medium"]],
+        "w": 260,
+        "layout": "music",
+        "textWidths": [103],
+    ])
+    expect(element("pill:image:0").frame.x - element("pill").frame.x == 14)
+    expect(element("pill:image:0").frame.y - element("pill").frame.y == 6)
+    expect(element("pill:text:0").frame.x - element("pill").frame.x == 30)
+    expect(element("pill:text:0").frame.y - element("pill").frame.y == 5)
+    tap("pill")
+    expectCall("ui.publish", args: [0], count: 1)
+}
+
+test "topicMusic restores the native placements" {
+    set(data: [
+        "fill": "#0000ffff",
+        "glass": nil,
+        "h": 24,
+        "images": [["h": 16, "id": 0, "name": "peerActions:pill:musicWaveform", "w": 16], ["h": 16, "id": 1, "name": "peerActions:pill:musicChevron", "w": 8.5]],
+        "label": "First Light - Artist",
+        "media": [],
+        "outset": 0,
+        "radius": 0,
+        "texts": [["h": 15, "id": 0, "size": 11, "spans": [["color": "#ffffff", "text": "First Light - Artist"]], "w": 103, "weight": "medium"]],
+        "w": 260,
+        "layout": "topicMusic",
+        "textWidths": [103],
+        "textY": 4.5,
+    ])
+    expect(element("pill:image:0").frame.x - element("pill").frame.x == 63)
+    expect(element("pill:image:0").frame.y - element("pill").frame.y == 4)
+    expect(element("pill:image:1").frame.x - element("pill").frame.x == 188)
+    expect(element("pill:image:1").frame.y - element("pill").frame.y == 4)
+    expect(element("pill:text:0").frame.x - element("pill").frame.x == 82)
+    expect(element("pill:text:0").frame.y - element("pill").frame.y == 4.5)
+    tap("pill")
+    expectCall("ui.publish", args: [0], count: 1)
+}
+
+test "playing music keeps the waveform at the native icon midpoint" {
+    set(data: ["w": 260, "h": 24, "outset": 0, "fill": "#00000000", "label": "Sample track",
+        "layout": "music", "textWidths": [], "texts": [], "images": [
+            ["id": 0, "name": "peerActions:pill:musicBars", "w": 8, "h": 12],
+        ], "playingMusic": ["color": "#000000ff"]])
+    expect(element("pill:waveform").frame.x - element("pill").frame.x == 14)
+    expect(element("pill:waveform").frame.y - element("pill").frame.y == 8)
+    set(data: ["w": 260, "h": 24, "outset": 0, "fill": "#00000000", "label": "Sample track",
+        "texts": [], "images": [["id": 0, "name": "peerActions:pill:musicBars", "x": 14, "y": 6, "w": 8, "h": 12]],
+        "playingMusic": ["x": 14, "y": 8, "color": "#000000ff"]])
+    expect(element("pill:waveform").frame.x - element("pill").frame.x == 14)
+    expect(element("pill:waveform").frame.y - element("pill").frame.y == 8)
+}
+
+test "Widget title follows the back and action slots" {
+    set(width: 380, height: 51, backEdge: 51, actionsEdge: 190)
+    set(data: ["widget": true, "title": "Long name for this bot", "address": "@assistant", "status": "", "avatar": "peer:42", "badge": [12, 12], "statusSource": "peerStatus:42"])
+    expect(element("pill").frame.x == 61 && element("pill").frame.y == 5)
+    expect(element("pill").frame.width <= 119)
+    expect(element("pill:text:1").frame.x == 105)
+    set(backEdge: nil, actionsEdge: nil)
+    expect(element("pill").frame.x == 12 && element("pill").frame.width > 119)
+}

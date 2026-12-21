@@ -1,10 +1,9 @@
-import Cocoa
+import Foundation
+import CoreGraphics
 import TelegramCore
 import Postbox
-import TGUIKit
 import TelegramTheme
 import InputView
-import InputDataUI
 import FoundationUtils
 import Strings
 
@@ -17,22 +16,15 @@ public enum NewPollSource {
 }
 
 enum NewPollMedia: Equatable {
-    case file(path: String, thumbnail: CGImage?, media: Media?)
+    case file(path: String, thumbnail: CGImage?, media: Media)
     case sticker(TelegramMediaFile, thumbnail: CGImage?)
     case cloud(Media, thumbnail: CGImage?)
     case location(TelegramMediaMap, thumbnail: CGImage?)
 
-    public static func == (lhs: NewPollMedia, rhs: NewPollMedia) -> Bool {
+    static func == (lhs: NewPollMedia, rhs: NewPollMedia) -> Bool {
         switch (lhs, rhs) {
         case let (.file(lPath, _, lMedia), .file(rPath, _, rMedia)):
-            if let lMedia, let rMedia {
-                if !lMedia.isEqual(to: rMedia) {
-                    return false
-                }
-            } else if (lMedia != nil) != (rMedia != nil) {
-                return false
-            }
-            return lPath == rPath
+            return lMedia.isEqual(to: rMedia) && lPath == rPath
         case let (.sticker(lFile, _), .sticker(rFile, _)):
             return lFile.isEqual(to: rFile)
         case let (.cloud(lMedia, _), .cloud(rMedia, _)):
@@ -44,7 +36,7 @@ enum NewPollMedia: Equatable {
         }
     }
 
-    public var thumbnail: CGImage? {
+    var thumbnail: CGImage? {
         switch self {
         case let .file(_, thumbnail, _):
             return thumbnail
@@ -57,7 +49,7 @@ enum NewPollMedia: Equatable {
         }
     }
 
-    public var media: Media? {
+    var media: Media {
         switch self {
         case let .file(_, _, media):
             return media
@@ -72,28 +64,24 @@ enum NewPollMedia: Equatable {
 }
 
 struct NewPollOption: Equatable {
-    public let identifier: String
-    public let textState: Updated_ChatTextInputState
-    public let selected: Bool
-    public let media: NewPollMedia?
+    let identifier: String
+    let textState: Updated_ChatTextInputState
+    let selected: Bool
+    let media: NewPollMedia?
 
-    public init(identifier: String, textState: Updated_ChatTextInputState, selected: Bool, media: NewPollMedia? = nil) {
+    init(identifier: String, textState: Updated_ChatTextInputState, selected: Bool, media: NewPollMedia? = nil) {
         self.identifier = identifier
         self.textState = textState
         self.selected = selected
         self.media = media
     }
 
-    public var text: String {
-        return textState.inputText.string
+    var text: String {
+        return textState.string
     }
 
-    public func withUpdatedText(_ textState: Updated_ChatTextInputState) -> NewPollOption {
+    func withUpdatedText(_ textState: Updated_ChatTextInputState) -> NewPollOption {
         return NewPollOption(identifier: self.identifier, textState: textState, selected: self.selected, media: self.media)
-    }
-
-    public func withUpdatedMedia(_ media: NewPollMedia?) -> NewPollOption {
-        return NewPollOption(identifier: self.identifier, textState: self.textState, selected: self.selected, media: media)
     }
 }
 
@@ -102,31 +90,15 @@ enum NewPollMode: Equatable {
     case quiz(anonymous: Bool)
     case multiple(anonymous: Bool)
 
-    public var isAnonymous: Bool {
+    var isAnonymous: Bool {
         switch self {
         case let .normal(anonymous), let .quiz(anonymous), let .multiple(anonymous):
             return anonymous
         }
     }
 
-    public func withUpdatedIsAnonymous(_ anonymous: Bool) -> NewPollMode {
-        switch self {
-        case .normal:
-            return .normal(anonymous: anonymous)
-        case .quiz:
-            return .quiz(anonymous: anonymous)
-        case .multiple:
-            return .multiple(anonymous: anonymous)
-        }
-    }
-
-    public var isQuiz: Bool {
+    var isQuiz: Bool {
         if case .quiz = self { return true }
-        return false
-    }
-
-    public var isMultiple: Bool {
-        if case .multiple = self { return true }
         return false
     }
 
@@ -134,7 +106,7 @@ enum NewPollMode: Equatable {
         return isAnonymous ? .anonymous : .public
     }
 
-    public var kind: TelegramMediaPollKind {
+    var kind: TelegramMediaPollKind {
         switch self {
         case .normal:
             return .poll(multipleAnswers: false)
@@ -147,35 +119,27 @@ enum NewPollMode: Equatable {
 }
 
 struct NewPollState: Equatable {
-    private let random: UInt32
+    var options: [NewPollOption]
+    var mode: NewPollMode
+    var quizExplanation: Updated_ChatTextInputState
+    var textState: Updated_ChatTextInputState
+    var descriptionState: Updated_ChatTextInputState
+    var descriptionMedia: NewPollMedia?
+    var solutionMedia: NewPollMedia?
+    var allowAddingOptions: Bool
+    var allowRevoting: Bool
+    var shuffleOptions: Bool
+    var limitDuration: Bool
+    var deadlineTimeout: Int32?
+    var deadlineDate: Date?
+    var hideResults: Bool
+    var restrictToSubscribers: Bool = false
+    var limitByCountry: Bool = false
+    var countries: [String] = []
 
-    public var options: [NewPollOption]
-    public var mode: NewPollMode
-    public var isQuiz: Bool?
-    public var quizExplanation: NSAttributedString
-    public var textState: Updated_ChatTextInputState
-    public var descriptionState: Updated_ChatTextInputState
-    public var descriptionMedia: NewPollMedia?
-    public var solutionMedia: NewPollMedia?
-    public var allowAddingOptions: Bool
-    public var allowRevoting: Bool
-    public var shuffleOptions: Bool
-    public var limitDuration: Bool
-    public var deadlineTimeout: Int32?
-    public var deadlineDate: Date?
-    public var hideResults: Bool
-    public var uploadingMedia: Set<String>
-    public var uploadProgress: [String: Float] = [:]
-    public var restrictToSubscribers: Bool = false
-    public var limitByCountry: Bool = false
-    public var countries: [Country] = []
-    public var isAddOption: Bool = false
-
-    public init(options: [NewPollOption], random: UInt32, mode: NewPollMode, isQuiz: Bool?, quizExplanation: NSAttributedString, textState: Updated_ChatTextInputState, descriptionState: Updated_ChatTextInputState = .init(), descriptionMedia: NewPollMedia? = nil, solutionMedia: NewPollMedia? = nil, allowAddingOptions: Bool = false, allowRevoting: Bool = false, shuffleOptions: Bool = false, limitDuration: Bool = false, deadlineTimeout: Int32? = nil, deadlineDate: Date? = nil, hideResults: Bool = false, uploadingMedia: Set<String> = [], restrictToSubscribers: Bool = false, limitByCountry: Bool = false, countries: [Country] = []) {
+    init(options: [NewPollOption], mode: NewPollMode, quizExplanation: Updated_ChatTextInputState = .init(), textState: Updated_ChatTextInputState, descriptionState: Updated_ChatTextInputState = .init(), descriptionMedia: NewPollMedia? = nil, solutionMedia: NewPollMedia? = nil, allowAddingOptions: Bool = false, allowRevoting: Bool = false, shuffleOptions: Bool = false, limitDuration: Bool = false, deadlineTimeout: Int32? = nil, deadlineDate: Date? = nil, hideResults: Bool = false, restrictToSubscribers: Bool = false, limitByCountry: Bool = false, countries: [String] = []) {
         self.options = options
-        self.random = random
         self.mode = mode
-        self.isQuiz = isQuiz
         self.quizExplanation = quizExplanation
         self.textState = textState
         self.descriptionState = descriptionState
@@ -188,17 +152,9 @@ struct NewPollState: Equatable {
         self.deadlineTimeout = deadlineTimeout
         self.deadlineDate = deadlineDate
         self.hideResults = hideResults
-        self.uploadingMedia = uploadingMedia
         self.restrictToSubscribers = restrictToSubscribers
         self.limitByCountry = limitByCountry
         self.countries = countries
-    }
-
-    private func copy(options: [NewPollOption]? = nil, random: UInt32? = nil, mode: NewPollMode? = nil, quizExplanation: NSAttributedString? = nil, textState: Updated_ChatTextInputState? = nil, descriptionState: Updated_ChatTextInputState? = nil, descriptionMedia: NewPollMedia?? = nil, solutionMedia: NewPollMedia?? = nil, allowAddingOptions: Bool? = nil, allowRevoting: Bool? = nil, shuffleOptions: Bool? = nil, limitDuration: Bool? = nil, deadlineTimeout: Int32?? = nil, deadlineDate: Date?? = nil, hideResults: Bool? = nil, uploadingMedia: Set<String>? = nil, restrictToSubscribers: Bool? = nil, limitByCountry: Bool? = nil, countries: [Country]? = nil) -> NewPollState {
-        var state = NewPollState(options: options ?? self.options, random: random ?? self.random, mode: mode ?? self.mode, isQuiz: self.isQuiz, quizExplanation: quizExplanation ?? self.quizExplanation, textState: textState ?? self.textState, descriptionState: descriptionState ?? self.descriptionState, descriptionMedia: descriptionMedia ?? self.descriptionMedia, solutionMedia: solutionMedia ?? self.solutionMedia, allowAddingOptions: allowAddingOptions ?? self.allowAddingOptions, allowRevoting: allowRevoting ?? self.allowRevoting, shuffleOptions: shuffleOptions ?? self.shuffleOptions, limitDuration: limitDuration ?? self.limitDuration, deadlineTimeout: deadlineTimeout ?? self.deadlineTimeout, deadlineDate: deadlineDate ?? self.deadlineDate, hideResults: hideResults ?? self.hideResults, uploadingMedia: uploadingMedia ?? self.uploadingMedia, restrictToSubscribers: restrictToSubscribers ?? self.restrictToSubscribers, limitByCountry: limitByCountry ?? self.limitByCountry, countries: countries ?? self.countries)
-        state.isAddOption = self.isAddOption
-        state.uploadProgress = self.uploadProgress
-        return state
     }
 
     func forSending(isPremium: Bool) -> NewPollState {
@@ -208,7 +164,7 @@ struct NewPollState: Equatable {
         var state = self
         state.textState = pollTextInputForSending(textState.textInputState(), isPremium: isPremium).textInputState()
         state.descriptionState = pollTextInputForSending(descriptionState.textInputState(), isPremium: isPremium).textInputState()
-        state.quizExplanation = pollTextInputForSending(ChatTextInputState(attributedText: quizExplanation, selectionRange: 0 ..< 0), isPremium: isPremium).attributedString()
+        state.quizExplanation = pollTextInputForSending(quizExplanation.textInputState(), isPremium: isPremium).textInputState()
         state.options = options.map { option in
             return option.withUpdatedText(pollTextInputForSending(option.textState.textInputState(), isPremium: isPremium).textInputState())
         }
@@ -228,38 +184,8 @@ struct NewPollState: Equatable {
         return TelegramMediaPollOption(text: text, entities: input.messageTextEntities(), opaqueIdentifier: opaqueIdentifier, media: option.media?.media, date: timestamp, addedBy: accountPeerId)
     }
 
-    public func withUpdatedMode(_ mode: NewPollMode) -> NewPollState {
-        return copy(mode: mode, allowAddingOptions: !mode.isAnonymous && self.allowAddingOptions)
-    }
-
-    public func withUpdatedAllowAddingOptions(_ allowAddingOptions: Bool) -> NewPollState {
-        return copy(mode: allowAddingOptions ? self.mode.withUpdatedIsAnonymous(false) : self.mode, allowAddingOptions: allowAddingOptions)
-    }
-
-    public var title: String {
-        return textState.inputText.string
-    }
-
-    public var isEnabled: Bool {
-        if isAddOption {
-            return !(options.last?.text.trimmed.isEmpty ?? true)
-        }
-        let isEnabled = !title.trimmed.isEmpty && options.filter({ !$0.text.trimmed.isEmpty }).count >= 1
-        switch self.mode {
-        case .quiz:
-            if let option = self.options.first(where: { $0.selected }) {
-                if option.text.trimmed.isEmpty {
-                    return false
-                }
-            }
-            return isEnabled
-        default:
-            return isEnabled
-        }
-    }
-
-    public var shouldShowTooltipForQuiz: Bool {
-        return self.mode.isQuiz && !self.options.contains(where: { $0.selected })
+    var title: String {
+        return textState.string
     }
 
     var agentPayload: PollAgentPayload? {
@@ -273,46 +199,12 @@ struct NewPollState: Equatable {
         return PollAgentPayload(kind: mode.isQuiz ? "quiz" : "poll", question: title.trimmed, options: filled.map { $0.text.trimmed }, questionLimit: Int(maxTextLength), optionLimit: Int(maxOptionLength))
     }
 
-    func withAgentPayload(_ payload: PollAgentPayload) -> NewPollState {
-        var state = self
-        state.textState = Updated_ChatTextInputState(inputText: NSAttributedString(string: payload.question))
-        var rewritten = payload.options.makeIterator()
-        state.options = options.map { option in
-            guard !option.text.trimmed.isEmpty, let text = rewritten.next() else {
-                return option
-            }
-            return option.withUpdatedText(Updated_ChatTextInputState(inputText: NSAttributedString(string: text)))
-        }
-        return state
-    }
-
-    private static func resolvedMedia(_ pollMedia: NewPollMedia?) -> Media? {
-        guard let pollMedia else { return nil }
-        switch pollMedia {
-        case let .file(path, _, media):
-            if let media {
-                return media
-            }
-            let randomId = Int64.random(in: Int64.min ... Int64.max)
-            let mimeType = MIMEType(path)
-            let attrs: [TelegramMediaFileAttribute] = [.FileName(fileName: path.nsstring.lastPathComponent)]
-            return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, size: fileSize(path)), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attrs, alternativeRepresentations: [])
-        case let .sticker(file, _):
-            return file
-        case let .cloud(media, _):
-            return media
-        case let .location(map, _):
-            return map
-        }
-    }
-
-    public func media(accountPeerId: PeerId) -> TelegramMediaPoll {
+    func media(accountPeerId: PeerId) -> TelegramMediaPoll {
         var pollOptions: [TelegramMediaPollOption] = []
         var answers: [Data]?
         for (i, option) in self.options.enumerated() {
             if !option.text.trimmed.isEmpty {
-                let optionMedia = Self.resolvedMedia(option.media)
-                pollOptions.append(TelegramMediaPollOption(text: option.text.trimmed, entities: option.textState.textInputState().messageTextEntities(), opaqueIdentifier: "\(i)".data(using: .utf8)!, media: optionMedia, date: nil, addedBy: accountPeerId))
+                pollOptions.append(TelegramMediaPollOption(text: option.text.trimmed, entities: option.textState.textInputState().messageTextEntities(), opaqueIdentifier: "\(i)".data(using: .utf8)!, media: option.media?.media, date: nil, addedBy: accountPeerId))
                 if option.selected {
                     answers = [pollOptions.last!.opaqueIdentifier]
                 }
@@ -321,8 +213,7 @@ struct NewPollState: Equatable {
 
         let solution: TelegramMediaPollResults.Solution?
         if !self.quizExplanation.string.isEmpty {
-            let entities = ChatTextInputState(inputText: self.quizExplanation.string, selectionRange: 0 ..< 0, attributes: chatTextAttributes(from: self.quizExplanation))
-            solution = TelegramMediaPollResults.Solution(text: self.quizExplanation.string, entities: entities.messageTextEntities(), media: Self.resolvedMedia(self.solutionMedia))
+            solution = TelegramMediaPollResults.Solution(text: self.quizExplanation.string, entities: self.quizExplanation.textInputState().messageTextEntities(), media: self.solutionMedia?.media)
         } else {
             solution = nil
         }
@@ -339,7 +230,7 @@ struct NewPollState: Equatable {
             }
         }
 
-        let effectiveCountries: [String] = self.limitByCountry ? self.countries.map { $0.id } : []
+        let effectiveCountries: [String] = self.limitByCountry ? self.countries : []
         return TelegramMediaPoll(
             pollId: MediaId(namespace: Namespaces.Media.LocalPoll, id: arc4random64()),
             publicity: mode.publicity,
@@ -357,7 +248,7 @@ struct NewPollState: Equatable {
             revotingDisabled: !self.allowRevoting,
             shuffleAnswers: self.shuffleOptions,
             hideResultsUntilClose: limitDuration && self.hideResults,
-            attachedMedia: Self.resolvedMedia(self.descriptionMedia),
+            attachedMedia: self.descriptionMedia?.media,
             restrictToSubscribers: self.restrictToSubscribers,
             countries: effectiveCountries
         )

@@ -1,0 +1,28 @@
+component SearchFieldFrame(facts, width, height, motion = 0, resize = 0, role = "header") {
+    let lead = (role == "inline" ? 12 : 8) + (facts.tokensWidth ?? 0)
+    let y = round((height - 21) / 2)
+    let focused = facts.focused == true
+    let filled = facts.hasText == true
+    ZStack(alignment: .topLeading) {
+        if role == "box" {
+            ZStack(alignment: .topLeading) {
+                Svg("""<svg viewBox="0 0 16 16" width="16" height="16"><circle cx="9.6" cy="6.4" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.3 9.7 L2.2 13.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>""")
+                    .color(.secondary).frame(width: 16, height: 16).offset(x: 8, y: round((height - 16) / 2))
+                    .accessibility(role: "none").hitThrough().id("search-icon")
+                Text(l10n("SearchField.Search")).font(size: 13).color(focused ? "secondary@0.65" : "secondary").lineLimit(1)
+                    .opacity(filled ? 0 : 1).offset(x: filled ? 86 : 36, y: y + 1)
+                    .animation(duration: 0.15, curve: "easeOut").accessibility(role: "none").hitThrough().id("search-placeholder")
+            }.frame(width: width, height: height).clip().id("search-holder")
+            slot editor([31, y + 2, max(0, width - 31 - 36), 21]) {}
+        } else {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(width: 0, height: 0).opacity(0).accessibility(role: "none").hitThrough().id("search-icon")
+                Text(l10n("SearchField.Search")).font(size: 13).color(focused ? "secondary@0.65" : "secondary").lineLimit(1)
+                    .frame(maxWidth: max(0, width - lead - 31))
+                    .opacity(filled ? 0 : 1).offset(x: filled ? lead + 55 : lead + 5, y: y + 1)
+                    .animation(duration: 0.15, curve: "easeOut").accessibility(role: "none").hitThrough().id("search-placeholder")
+            }.frame(width: width, height: height).clip().id("search-holder").aboveNatives(role != "inline")
+            slot editor([lead, y + 2, max(0, width - lead - 28), 21]) {}
+        }
+    }.frame(width: width, height: height)
+}

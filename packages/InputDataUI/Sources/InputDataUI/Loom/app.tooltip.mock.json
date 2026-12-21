@@ -1,0 +1,13 @@
+{
+  "width": 360,
+  "height": 90,
+  "state": {"text": "Hold to record voice. Click to switch to video.", "shown": true},
+  "scenarios": {
+    "left": {"state": {"text": "Slow mode is on.", "anchorShift": -200}},
+    "right": {"state": {"text": "Slow mode is on.", "anchorShift": 200}},
+    "multiline": {"height": 120, "state": {"text": "You can send one message every 30 seconds in this group, because the admins turned slow mode on.", "maxWidth": 280}},
+    "link": {"state": {"text": "Added to [Saved Messages](tg://saved). **Tap** to open.", "markdown": true}},
+    "button": {"state": {"text": "Messages auto-delete in 1 day.", "button": "Undo"}},
+    "rtl": {"direction": "rtl", "state": {"text": "اضغط مع الاستمرار لتسجيل رسالة صوتية.", "anchorShift": -40, "button": "تراجع"}}
+  }
+}

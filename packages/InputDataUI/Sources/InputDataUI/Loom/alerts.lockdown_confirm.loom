@@ -1,0 +1,239 @@
+meta presentation = "modal"
+meta width = 370
+meta header = false
+meta modalBackground = "card"
+meta background = "card"
+meta closable = "open"
+meta returnKey = "press"
+
+import text
+import ui
+import haptic
+
+state title = ""
+state information = ""
+state hasWarning = true
+state destroying = false
+state finished = false
+state open = true
+state action = ""
+state shown = 0
+state target = 0
+state drawing = false
+state ring = false
+state dragging = false
+state dragOrigin = 0
+state scrolling = ""
+state committed = false
+state wave = 0
+state release = nil
+
+let sliderWidth = 330
+let sliderHeight = 46
+let thumbSize = 38
+let travel = 284
+
+func clamp01(v) = max(0, min(1, v))
+func thumbInk(p) = mixColors(.accent, .redUI, clamp01(p), "hsb")
+
+func slideTo(value, duration) {
+    target = clamp01(value)
+    if duration == 0 { shown = target }
+    ui.confirmSlide(target, duration, "")
+}
+
+func cancelScroll() {
+    release.cancel()
+    release = nil
+    if scrolling == "horizontal" && !dragging { ui.confirmInteracting(false) }
+    scrolling = ""
+}
+
+func commit() {
+    if !committed {
+        committed = true
+        cancelScroll()
+        dragging = false
+        ui.confirmInteracting(false)
+        target = 1
+        ui.confirmSlide(1, 0.07, "slid")
+    }
+}
+
+func finishScroll(cancelled) {
+    cancelScroll()
+    if !committed {
+        if !cancelled && target >= 0.96 { commit() } else { slideTo(0, 0.36) }
+    }
+}
+
+func dragTo(x) {
+    slideTo((x - dragOrigin) / travel, 0)
+    if target >= 1 { commit() }
+}
+
+func step(delta) {
+    if !committed { slideTo(target + delta, 0.26) }
+}
+
+func scrollBy(dx, dy, phase, momentum, momentumPhase, inverted) {
+    if !momentum && phase == "began" {
+        if scrolling == "horizontal" { finishScroll(true) }
+        cancelScroll()
+    }
+    if !momentum && scrolling == "" && phase != "" && (dx != 0 || dy != 0) {
+        scrolling = abs(dx) > abs(dy) ? "horizontal" : "vertical"
+        if scrolling == "horizontal" {
+            ring = false
+            ui.confirmInteracting(true)
+            slideTo(shown, 0)
+        }
+    }
+    if scrolling == "horizontal" {
+        release.cancel()
+        release = nil
+        slideTo(target + (inverted ? dx : -dx) / travel, 0)
+        if phase == "cancelled" || momentumPhase == "cancelled" {
+            finishScroll(true)
+        } else if target >= 0.96 {
+            commit()
+        } else if momentumPhase == "ended" {
+            finishScroll(false)
+        } else if !momentum && phase == "ended" {
+            release = after(0.05) { emit("scrollReleased") }
+        }
+    } else if !momentum && (phase == "ended" || phase == "cancelled") {
+        scrolling = ""
+    }
+}
+
+on scrollReleased() { finishScroll(false) }
+
+on waved() {
+    haptic.tap("levelChange")
+    emit("confirmed")
+}
+
+on sliderShown(value) { shown = value }
+on sliderDrawing(on) { drawing = on }
+on sliderRing(on) { ring = on }
+
+on slid() {
+    if env.reduceMotion {
+        emit("waved")
+    } else {
+        wave += 1
+        after(0.12) { emit("waved") }
+    }
+}
+
+on key(name, modifiers, repeated) {
+    if name == "left" && !destroying {
+        if !repeated { step(-0.25) }
+    } else if name == "right" && !destroying {
+        if !repeated { step(0.25) }
+    } else {
+        ui.pass()
+    }
+}
+
+on confirmed() {
+    if !destroying && !finished {
+        destroying = true
+        open = false
+        ui.confirmDissolve("dissolved")
+    }
+}
+
+on dissolved() {
+    if !finished {
+        finished = true
+        ui.done(true)
+    }
+}
+
+on close() {
+    if !destroying && !finished {
+        finished = true
+        ui.done(false)
+    }
+}
+
+on press() {
+    if !destroying && !finished && target == 1 {
+        commit()
+    }
+}
+
+ScrollView {
+    ZStack(alignment: .topLeading) {
+        Media("lockdownConfirm:ash")
+            .fillWidth()
+            .fillHeight()
+            .aboveNatives()
+            .hitThrough()
+            .accessibility(role: "none")
+            .id("ash")
+        VStack(spacing: 0, alignment: .center) {
+            if hasWarning {
+                Media("lockdownConfirm:warning")
+                    .frame(width: 104, height: 104)
+                    .margin(top: 20, bottom: 10)
+                    .id("warning")
+            } else {
+                Spacer().frame(height: 56)
+            }
+            Label(text: title, role: .subtitleHeavy)
+                .textAlign(.center)
+                .frame(width: 330)
+                .id("title")
+            ScrollView {
+                Label(text: information, role: .text)
+                    .textAlign(.center)
+                    .selectable()
+                    .frame(width: 330, minHeight: 24, alignment: .top)
+                    .id("information")
+            }
+            .frame(width: 330, height: min(max(ceil(text.measure(information, 13, 330)[1]), 24), 150))
+            .margin(top: 9)
+            .id("informationViewport")
+            ConfirmSlider(progress: shown, ink: thumbInk(shown), caption: l10n("Lockdown.Confirmation.SlideToConfirm"), ring: ring, drawing: drawing, wave: wave, shimmer: !env.reduceMotion, width: sliderWidth, height: sliderHeight)
+                .layoutDirection(.leftToRight)
+                .aboveNatives()
+                .margin(top: 20, bottom: 20)
+                .accessibility(action, role: "slider", value: "\(round(target * 100))", help: l10n("Lockdown.Confirmation.SliderAccessibilityHelp"))
+                .accessibilityAdjustable(increment: { step(0.25) }, decrement: { step(-0.25) })
+                .onAccessibilityPress { emit("press") }
+                .onPress {
+                    if pressed && !committed && scrolling != "horizontal" {
+                        cancelScroll()
+                        if abs(x - (4 + travel * shown + thumbSize / 2)) <= thumbSize / 2 + 5 {
+                            ring = false
+                            dragging = true
+                            dragOrigin = x - shown * travel
+                            ui.confirmInteracting(true)
+                            slideTo(shown, 0)
+                        }
+                    } else if !pressed && dragging {
+                        dragTo(x)
+                        if dragging {
+                            dragging = false
+                            ui.confirmInteracting(false)
+                            if target >= 0.96 { commit() } else { slideTo(0, 0.36) }
+                        }
+                    }
+                }
+                .onDrag { if dragging { dragTo(x + dx) } }
+                .dragThreshold(0)
+                .onScroll { if precise && !committed && !dragging { scrollBy(dx, dy, phase, momentum, momentumPhase, inverted) } }
+                .id("slider")
+        }
+            .fillWidth()
+        SheetIconButton(image: "icon.modalClose")
+            .margin(leading: 10, top: 10)
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .id("close")
+            .onTap { emit("close") }
+    }
+        .fillWidth()
+}

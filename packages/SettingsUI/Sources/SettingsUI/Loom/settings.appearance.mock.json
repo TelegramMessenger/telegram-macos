@@ -11,12 +11,11 @@
       "bubbled": false,
       "cloudThemes": [],
       "currentAccent": 4280582604,
-      "currentHSB": {"brightness": 0.8, "hue": 206.7857142857143, "saturation": 0.823529411764706},
       "customAccent": false,
       "dark": false,
       "dock": [],
       "dockSelection": null,
-      "families": ["system", "rounded", "serif", "monospaced", "helveticaNeue", "avenirNext"],
+      "families": ["system", "rounded", "serif", "monospaced", "helveticaNeue", "avenirNext", "openSans"],
       "fontFamily": "system",
       "fontSize": 13,
       "localThemes": {
@@ -26,42 +25,34 @@
         "nightAccent": {"creator": null, "id": "nightAccent", "parent": "nightAccent"},
         "system": {"creator": null, "id": "system", "parent": "system"}
       },
-      "nameColor": "appearance.nameColor:1",
-      "nameColorWidth": 24,
+      "nameColors": {"name": {"main": "#3e88f7", "secondary": "#f9ae63", "tertiary": null}, "profile": {"main": "#9c5ad6", "secondary": "#5ac8fa", "tertiary": "#f8d34a"}, "isGroup": false},
       "paletteAccents": [
         {
           "color": 4280582604,
-          "hsb": {"brightness": 0.8, "hue": 206.7857142857143, "saturation": 0.823529411764706},
           "messages": [4292671686, 4292671686]
         },
         {
           "color": 4284128809,
-          "hsb": {"brightness": 0.6196078431372549, "hue": 94.87179487179486, "saturation": 0.7405063291139241},
           "messages": [4292671686, 4292671686]
         },
         {
           "color": 4294268803,
-          "hsb": {"brightness": 0.9607843137254902, "hue": 343.2911392405063, "saturation": 0.6448979591836734},
           "messages": [4292277759, 4292277759]
         },
         {
           "color": 4286472165,
-          "hsb": {"brightness": 0.8980392156862745, "hue": 253.88059701492537, "saturation": 0.5851528384279476},
           "messages": [4294304511, 4294304511]
         },
         {
           "color": 4294926249,
-          "hsb": {"brightness": 1, "hue": 332.25, "saturation": 0.6274509803921569},
           "messages": [4294964439, 4294964439]
         },
         {
           "color": 4279867762,
-          "hsb": {"brightness": 0.6, "hue": 161.71875, "saturation": 0.8366013071895425},
           "messages": [4294966983, 4294966983]
         },
         {
           "color": 4278230766,
-          "hsb": {"brightness": 0.9333333333333333, "hue": 200.16806722689077, "saturation": 1},
           "messages": [4287954937, 4287954937]
         }
       ],
@@ -71,7 +62,7 @@
       "presentationTheme": null,
       "preview": 1,
       "ready": true,
-      "ring": 4294967295,
+      "skins": true,
       "saturation": 1,
       "scheduled": false,
       "systemBased": false,
@@ -80,8 +71,30 @@
       "cloudSettings": [],
       "presentationSettings": null
     },
-    "monochromeFirst": true
+    "monochromeFirst": true,
+    "skinCatalog": {
+      "selected": "builtin", "busy": false, "refused": null, "skipped": 0,
+      "items": [
+        {"id": "tdesktop", "official": true, "name": "Telegram Desktop", "author": "Telegram", "version": 4, "preview": {
+          "day": {"colors": {"background": "#F1F1F1", "card": "#FFFFFF", "accent": "#168ACD", "separator": "#E8E8E8", "secondary": "#999999", "text": "#000000"},
+                  "palette": {"bubbleBackground_incoming": "#FFFFFF", "bubbleBackground_outgoing": "#EFFDDE"},
+                  "wallpaper": ["#DBDDBB", "#6BA587", "#D5D88D", "#88B884"], "rotation": 0},
+          "night": {"colors": {"background": "#0E1621", "card": "#17212B", "accent": "#6AB3F3", "separator": "#0E1621", "secondary": "#708499", "text": "#F5F5F5"},
+                    "palette": {"bubbleBackground_incoming": "#182533", "bubbleBackground_outgoing": "#2B5278", "bubbleBorder_incoming": "#182533", "bubbleBorder_outgoing": "#2B5278", "chatBackground": "#0E1621"},
+                    "wallpaper": ["#0E1621"], "rotation": 0},
+          "bubbleRadius": null}},
+        {"id": "paper", "official": false, "name": "Paper", "author": "Studio", "version": 1, "preview": {
+          "day": {"colors": {"background": "#F4EFE6", "card": "#FBF7F0", "accent": "#C0563B", "separator": "#E5DCCB", "secondary": "#9C8F7A"},
+                  "palette": {"bubbleBackground_incoming": "#FFFDF8", "bubbleBackground_outgoing": "#F3D9C4"},
+                  "wallpaper": ["#EDE3D1", "#E2D3B8"], "rotation": 45},
+          "night": {"colors": {"background": "#1E1A16", "card": "#2A241E", "accent": "#E58B6C", "separator": "#3A3129", "secondary": "#8E8171"},
+                    "palette": {"bubbleBackground_incoming": "#2F2822", "bubbleBackground_outgoing": "#6E3B2A", "chatBackground": "#1E1A16"},
+                    "wallpaper": [], "rotation": 0},
+          "bubbleRadius": 4}}
+      ]
+    }
   },
+  "libraries": {"ui.ask": {"value": {"ok": false}}},
   "scenarios": {
     "dark": {
       "state": {
@@ -100,14 +113,12 @@
             }
           ],
           "currentAccent": 4293322470,
-          "currentHSB": {"brightness": 0.9019607843137255, "hue": 0, "saturation": 0},
           "dark": true,
           "fontSize": 18,
           "localThemes": {"monochromeDark": {"creator": null, "id": "monochromeDark", "parent": "monochromeDark"}, "monochrome": null},
           "paletteAccents": [],
           "paletteName": "monochromeDark",
           "parent": "monochromeDark",
-          "ring": 4280032284,
           "cloudSettings": [{"id": "c20", "settings": [], "title": "Hidden empty settings"}]
         },
         "monochromeFirst": false
@@ -257,6 +268,8 @@
     "many": {
       "state": {
         "data": {
+          "linkPrefix": "https://t.me/",
+          "slugs": {"c9223372036854775807": "Blue"},
           "accentBubbles": true,
           "background": {"color": 4280501607},
           "bubbled": true,
@@ -323,9 +336,8 @@
           "activeParent": "nightAccent",
           "backdrop": 4279771693,
           "background": {"color": 4279244832, "palette": 4279771693},
-          "cloudThemes": [{"cached": false, "creator": false, "hasFile": false, "id": "c5", "title": ""}],
+          "cloudThemes": [{"cached": false, "creator": false, "hasFile": false, "id": "c5", "title": "", "installed": true}],
           "currentAccent": 4281247487,
-          "currentHSB": {"brightness": 1, "hue": 205.55023923444978, "saturation": 0.8196078431372549},
           "dark": true,
           "dock": [{"fileName": "Premium_\u0646\u062c\u0648\u0645.icns", "local": true}],
           "dockSelection": "Premium_\u0646\u062c\u0648\u0645.icns",
@@ -334,42 +346,34 @@
           "paletteAccents": [
             {
               "color": 4281247487,
-              "hsb": {"brightness": 1, "hue": 205.55023923444978, "saturation": 0.8196078431372549},
               "messages": []
             },
             {
               "color": 4294458188,
-              "hsb": {"brightness": 0.9725490196078431, "hue": 354.6031746031746, "saturation": 0.7620967741935484},
               "messages": []
             },
             {
               "color": 4294931737,
-              "hsb": {"brightness": 1, "hue": 23.999999999999993, "saturation": 0.9019607843137255},
               "messages": []
             },
             {
               "color": 4293632569,
-              "hsb": {"brightness": 0.9215686274509803, "hue": 35.39325842696629, "saturation": 0.7574468085106383},
               "messages": []
             },
             {
               "color": 4280922919,
-              "hsb": {"brightness": 0.7019607843137254, "hue": 119.14285714285714, "saturation": 0.7821229050279329},
               "messages": []
             },
             {
               "color": 4278239981,
-              "hsb": {"brightness": 0.9294117647058824, "hue": 190.8860759493671, "saturation": 1},
               "messages": []
             },
             {
               "color": 4286007551,
-              "hsb": {"brightness": 1, "hue": 255.40983606557378, "saturation": 0.7176470588235294},
               "messages": []
             },
             {
               "color": 4294925730,
-              "hsb": {"brightness": 1, "hue": 334.44444444444446, "saturation": 0.6352941176470588},
               "messages": []
             }
           ],
@@ -377,7 +381,6 @@
           "parent": "nightAccent",
           "premium": true,
           "presentationTheme": {"cached": true, "creator": false, "hasFile": true, "id": "c-11", "title": "Missing from saved themes"},
-          "ring": 4279771693,
           "saturation": 0
         }
       }
@@ -410,6 +413,16 @@
           "scheduled": true
         }
       }
-    }
+    },
+    "pickingTheme": {"state": {"busy": "day"}},
+    "pickingAccent": {"state": {"busy": "a1"}},
+    "skinSelected": {"state": {"data": {"paletteName": "palette.tdesktop.day"}, "skinCatalog": {"selected": "tdesktop", "featured": [{"id": "palette.tdesktop.day", "dark": false}, {"id": "palette.tdesktop.night", "dark": true}]}}},
+    "skinNight": {"state": {"data": {"dark": true}}},
+    "skinSelectedNight": {"state": {"data": {"dark": true, "paletteName": "palette.tdesktop.night"}, "skinCatalog": {"selected": "tdesktop", "featured": [{"id": "palette.tdesktop.day", "dark": false}, {"id": "palette.tdesktop.night", "dark": true}]}}},
+    "skinImported": {"libraries": {"ui.ask": {"value": {"ok": true}}}, "state": {"skinCatalog": {"selected": "paper", "featured": [{"id": "palette.paper.day", "dark": false}]}}},
+    "skinFailed": {"state": {"skinCatalog": {"refused": {"id": "sample", "message": "Incompatible skin. Requires Telegram build 1–2 and Loom 1–2. Installed build 283870, Loom 10. Get an updated skin."}}}},
+    "skinRefused": {"state": {"skinCatalog": {"refused": {"id": "tdesktop", "message": "Remove unknown token composerBotMenuHeight. See loom_docs telegram-skins."}}}},
+    "skinBusy": {"state": {"skinCatalog": {"selected": "builtin", "busy": true, "switching": 1}, "skinPending": "tdesktop", "skinProgress": true}},
+    "release": {"state": {"data": {"skins": false}}}
   }
 }

@@ -1,0 +1,48 @@
+func pressPoint(x, y, w, mirror) = str(mirror ? w - x : x) + " " + str(y)
+
+func pressArc(r, x, y, w, mirror) = r > 0
+    ? "A" + str(r) + " " + str(r) + " 0 0 " + (mirror ? "0" : "1") + " " + pressPoint(x, y, w, mirror)
+    : "L" + pressPoint(x, y, w, mirror)
+
+func pressBubblePath(w, h, style) {
+    let edge = w - 6
+    let mirror = style.incoming
+    let large = min(style.radius, max(0, min(edge, h) / 2))
+    let small = min(style.small, large)
+    let tl = mirror && style.above ? small : large
+    let tr = !mirror && style.above ? small : large
+    let bl = mirror && style.below ? small : large
+    let br = !mirror && style.below ? small : large
+    let start = ["M" + pressPoint(0, tl, w, mirror), pressArc(tl, tl, 0, w, mirror),
+        "L" + pressPoint(edge - tr, 0, w, mirror), pressArc(tr, edge, tr, w, mirror)]
+    let tail = style.below || style.tail == "none"
+        ? ["L" + pressPoint(edge, h - br, w, mirror), pressArc(br, edge - br, h, w, mirror)]
+        : style.tail == "ios"
+            ? ["L" + pressPoint(edge, max(tr, h - 8.5), w, mirror),
+                "Q" + pressPoint(edge + 0.5, h - 1, w, mirror) + " " + pressPoint(w, h, w, mirror), "L" + pressPoint(max(bl, edge - 10), h, w, mirror)]
+            : ["L" + pressPoint(edge, max(tr, h - 10), w, mirror),
+                "C" + pressPoint(edge + 0.75, max(tr, h - 10), w, mirror) + " " + pressPoint(edge + 0.5, h - 3.75, w, mirror) + " " + pressPoint(w, h - 0.8, w, mirror),
+                "L" + pressPoint(w, h, w, mirror)]
+    return join(start, " ") + " " + join(tail, " ") + " L" + pressPoint(bl, h, w, mirror) + " " + pressArc(bl, 0, h - bl, w, mirror) + " Z"
+}
+
+func pressBottomPath(w, h, r) = "M0 0 L" + str(w) + " 0 L" + str(w) + " " + str(h - r) + " " +
+    pressArc(r, w - r, h, w, false) + " L" + str(r) + " " + str(h) + " " + pressArc(r, 0, h - r, w, false) + " Z"
+
+func commentsPressLayout(p) {
+    let b = p.bubble
+    let a = p.area
+    let bottom = p.style.bubbled && b.w > 0 && b.h > 0 && a.y + a.h >= b.y + b.h - 0.5
+    let whole = bottom && p.style.hasBubble && a.y >= b.y
+    let r = min(min(15, b.h / 2), min(a.h, a.w / 2))
+    let path = whole ? pressBubblePath(b.w, b.h, p.style) : bottom && r > 0 ? pressBottomPath(a.w, a.h, r) : nil
+    return [...(whole ? b : a), "by": whole ? a.y - b.y : 0, "bh": whole ? b.y + b.h - a.y : a.h,
+        "d": path, "f": color(p.fill, opacity: 0.12)]
+}
+
+func messageWaitLayout(p) {
+    let b = p.bubble
+    let box = p.bubbled && b.w > 1 && b.h > 1 ? b : ["x": 8, "y": 2, "w": p.row.w - 16, "h": p.row.h - 4]
+    return box.w > 1 && box.h > 1 ? [...box, "r": p.bubbled ? p.radius : 8, "m": p.motion,
+        "f": color(p.ink, opacity: p.alpha * 0.08), "tint": p.ink] : nil
+}

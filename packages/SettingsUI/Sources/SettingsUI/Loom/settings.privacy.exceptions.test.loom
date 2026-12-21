@@ -1,0 +1,30 @@
+test "editing removes only listed peers and blocks profile navigation" {
+    set(data: ["ready": true, "items": [["id": "1", "title": "Ava"]]])
+    handle("open", args: ["1"])
+    expectCall("navigate.peer", args: ["1"])
+    handle("barButton", args: ["edit"])
+    expect(editing && bar[0].title == "Navigation.Done")
+    handle("open", args: ["1"])
+    expectCall("navigate.peer", count: 1)
+    handle("remove", args: ["missing"])
+    expectCall("ui.publish", count: 0)
+    handle("remove", args: ["1"])
+    expectCall("ui.publish", args: [[]])
+    handle("barButton", args: ["edit"])
+    expect(!editing && bar[0].title == "Navigation.Edit" && count(data.items) == 0)
+}
+
+test "picked categories lead the list, never open profiles and save by peer key" {
+    handle("select", args: ["add"])
+    expectCall("ui.publish", args: ["add"])
+    handle("picked", args: [["items": [["id": "1", "title": "Ava"], ["id": "premiumUsers", "category": "premiumUsers", "key": "2"], ["id": "miniApps", "category": "miniApps", "key": "3"]]]])
+    expect(orderedRows(data.items)[0].id == "miniApps" && orderedRows(data.items)[1].id == "premiumUsers" && orderedRows(data.items)[2].id == "1")
+    expect(element("premiumUsers").text == "Premium Users")
+    handle("open", args: ["premiumUsers"])
+    expectCall("navigate.peer", count: 0)
+    handle("menu", args: ["premiumUsers"])
+    expectCall("ui.menu", count: 1)
+    handle("remove", args: ["premiumUsers"])
+    expectCall("ui.publish", args: [["1", "3"]])
+    expect(!element("premiumUsers").exists && element("miniApps").exists)
+}

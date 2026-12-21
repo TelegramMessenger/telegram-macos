@@ -1,0 +1,14 @@
+test "the bar names what the screen does" {
+    handle("appear")
+    expect(state("barTitle") == "HiddenChats.Phrase.Title")
+    set(change: true)
+    handle("appear")
+    expect(state("barTitle") == "HiddenChats.Phrase.ChangeTitle")
+}
+
+test "the phrase field takes the keyboard once the screen is there" {
+    handle("appear")
+    expectCall("ui.focus", count: 0)
+    handle("appeared")
+    expectCall("ui.focus", args: ["phrase"], count: 1)
+}

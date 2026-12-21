@@ -1,0 +1,10 @@
+{
+  "libraries": {"language.apply": {"value": null}},
+  "state": {"data": {"code": "de", "languages": [{"code": "en", "title": "English", "localizedTitle": "English"}, {"code": "de", "title": "German", "localizedTitle": "Deutsch"}], "header": "Sprache wählen", "englishHeader": "Choose your language", "other": "Andere", "englishOther": "Other"}},
+  "width": 280,
+  "height": 198,
+  "scenarios": {
+    "pending": {"state": {"applying": true, "button": {"loading": true}}},
+    "applyFails": {"libraries": {"language.apply": {"error": "failed"}}}
+  }
+}

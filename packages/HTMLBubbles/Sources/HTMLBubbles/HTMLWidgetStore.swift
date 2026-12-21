@@ -2,7 +2,6 @@ import Foundation
 import Postbox
 import TelegramCore
 import WidgetSandbox
-import Localization
 
 public final class HTMLWidgetStore {
     private struct Key: Hashable {
@@ -152,15 +151,6 @@ public final class HTMLWidgetStore {
         lock.unlock()
         withExtendedLifetime(removed) {}
         return state
-    }
-
-    public func removeProfileStates(basePath: String) {
-        lock.lock()
-        let keys = profileOrder.filter { $0.hasPrefix(basePath + "|") }
-        let removed = keys.compactMap { profileEntries.removeValue(forKey: $0) }
-        profileOrder.removeAll { keys.contains($0) }
-        lock.unlock()
-        withExtendedLifetime(removed) {}
     }
 
     static func makeProfileState(widget: BotProfileWidget, context: HTMLWidgetContext, viewportHeight: CGFloat, safeArea: WidgetSafeArea, contentSafeArea: WidgetContentSafeArea) -> HTMLBubbleState {

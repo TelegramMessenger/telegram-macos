@@ -1,0 +1,21 @@
+component NftValueValuationHeader(data, money) {
+    if data.integrated {
+        VStack(spacing: 21, alignment: .center) {
+            Media(data.valueIsAverage || data.modelSticker == nil ? data.baseSticker : data.modelSticker)
+                .frame(width: 128, height: 128).accessibility(data.title).id("gift_sticker")
+            Text(money).font(size: 22, weight: "bold").color("#FFFFFF").lineLimit(1)
+                .padding(h: 14).frame(height: 44).background("#40A7E3|#5288C1").cornerRadius(22).id("valuation")
+        }.padding(top: 16).fillWidth()
+    } else {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 10, alignment: .center) {
+                Media(data.valueIsAverage || data.modelSticker == nil ? data.baseSticker : data.modelSticker)
+                    .frame(width: 100, height: 100).accessibility(data.title).id("gift_sticker")
+                Label(text: money, role: .display, tone: .onAccent).lineLimit(1)
+                    .padding(h: 10, v: 7.5).background(.accent).cornerRadius(999, curve: "continuous").id("valuation")
+            }.pixelCenter("round").padding(top: 20).fillWidth()
+            ModalChromeButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { emit("valuationHeaderTap") }.id("close").margin(leading: 10, top: 10)
+        }.frame(height: 175).fillWidth()
+    }
+}

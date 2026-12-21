@@ -1,0 +1,145 @@
+{
+  "plugin": [
+    {
+      "prefixes": [
+        "declare a write permission"
+      ],
+      "text": "Look up the write in addon_capabilities topic telegram. Declare the narrowest matching grant with a reason in the user's language. Telegram requires user approval for each proposal."
+    },
+    {
+      "prefixes": [
+        "declare network domains",
+        "declare link destinations",
+        "undeclared permission for "
+      ],
+      "text": "Declare the reported permission in plugin.json. Each network host uses network:<host> and each link destination uses links:<destination>, with its own required flag and reason."
+    },
+    {
+      "prefixes": [
+        "declare "
+      ],
+      "field": "declaredPermission",
+      "text": "Add {\"id\": \"{{permission}}\", \"required\": true, \"reason\": \"<why, in the user's words>\"} to permissions in plugin.json."
+    },
+    {
+      "all": [
+        "handlers require "
+      ],
+      "field": "requiredReadPermission",
+      "text": "Add {\"id\": \"{{permission}}\", \"required\": true, \"reason\": \"<why, in the user's words>\"} to permissions in plugin.json."
+    },
+    {
+      "all": [
+        "background extensions cannot call"
+      ],
+      "text": "Move telegram.write.*, network.get, plugin.request and plugin.openPanel calls into a foreground panel or button (sidePanel, floatingPanel, messageMenu, chatHeader). Background entries can only read data, update store and call plugin.notify."
+    },
+    {
+      "any": [
+        "unsupported views",
+        "complexity budget"
+      ],
+      "field": "viewBudget",
+      "text": "Use only {{views}}; no timers in actions; at most {{nodes}} nodes, {{actions}} actions, {{sources}} sources, {{stateSlots}} state slots. Split big views into components or show fewer items."
+    },
+    {
+      "all": [
+        "background extensions require"
+      ],
+      "text": "Add `on invoke(input) {}` to the document used by the background entry."
+    },
+    {
+      "all": [
+        "memory budget"
+      ],
+      "text": "Show fewer items: slice(list, 0, 50), ScrollView { List { … } } instead of a plain for, and keep big data out of state."
+    },
+    {
+      "all": [
+        "latency budget"
+      ],
+      "text": "Do less work per update: avoid big lambdas in the view, compute once in on change(name) into a state slot."
+    },
+    {
+      "all": [
+        "unknown permission"
+      ],
+      "text": "Look up supported permission ids in addon_capabilities. Each permission needs required and a non-empty reason."
+    },
+    {
+      "all": [
+        "timer interval"
+      ],
+      "text": "Set \"interval\" between 60 and 86400 seconds on the timer entry."
+    },
+    {
+      "all": [
+        "invalid or duplicate link or command trigger"
+      ],
+      "text": "Set a unique lowercase ASCII \"trigger\" (a-z, 0-9, -, _) on every command and link entry."
+    },
+    {
+      "all": [
+        "invalid extension entry"
+      ],
+      "text": "Each entry needs a unique lowercase id, an existing document id and a short title (24 characters for chatListBadge)."
+    },
+    {
+      "all": [
+        "invalid entry documents"
+      ],
+      "text": "Map each document id to a distinct path under documents/<name>.loom."
+    },
+    {
+      "all": [
+        "invalid newmessage filter"
+      ],
+      "text": "Valid newMessage filters: all, incoming, outgoing, mentions, replies, media, text, private, groups, channels, bots."
+    },
+    {
+      "all": [
+        "invalid call filter"
+      ],
+      "text": "Valid call filters: all, incoming, missed, group."
+    },
+    {
+      "text": "Fix the reported problem and run addon_check again."
+    }
+  ],
+  "compiler": [
+    {
+      "all": [
+        "chart"
+      ],
+      "text": "Check the Chart syntax in the language reference, or use PieChart for shares or Rectangle().frame(width:) bars inside HStack/VStack."
+    },
+    {
+      "all": [
+        "unknown"
+      ],
+      "any": [
+        "telegram",
+        "store",
+        "plugin",
+        "network"
+      ],
+      "text": "Add the matching import (import telegram, import store, import plugin or import network) at the top of the file."
+    },
+    {
+      "all": [
+        "key",
+        "for"
+      ],
+      "text": "Every for loop needs a stable key expression: `for item in items key item.id { … }`."
+    },
+    {
+      "all": [
+        "await"
+      ],
+      "text": "Call async functions (telegram.write.*, network.get, plugin.request) with `await` inside an action handler wrapped in `try { … } catch err { … }`."
+    },
+    {
+      "text": "Fix the source at that line (see addon_capabilities topic language or views) and run addon_check again."
+    }
+  ]
+}

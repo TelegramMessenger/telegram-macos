@@ -1,0 +1,14 @@
+func fullUserTitle(user) {
+    let first = user.firstName
+    let last = user.lastName
+    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
+    let phone = user.phone ?? ""
+    return user.anonymous ? l10n("ChatList.AuthorHidden")
+        : first == nil && last == nil ? l10n("Peer.DeletedUser")
+        : name != "" ? name : phone != "" ? phone : " "
+}
+
+func peerTitle(peer) = peer.user != nil ? fullUserTitle(peer.user)
+    : peer.category == "premiumUsers" ? l10n("ChatList.Filter.PremiumUsers")
+    : peer.category == "miniApps" ? l10n("ChatList.Filter.MiniApps")
+    : (peer.title ?? "") == "" ? " " : peer.title

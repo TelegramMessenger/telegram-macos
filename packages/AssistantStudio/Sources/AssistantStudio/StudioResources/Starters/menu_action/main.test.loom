@@ -1,0 +1,6 @@
+test "works on the chosen message" {
+    expectCall("telegram.messages.get", args: ["message:2:42:0:7"])
+    expect(element("original").text == "Bonjour")
+    tap("run")
+    expect(element("result").text == "BONJOUR")
+}

@@ -1,19 +1,16 @@
-import Cocoa
 import Compression
 import Accelerate
 import Postbox
 import SwiftSignalKit
-import LoomNative
+import FoundationUtils
 import ApiCredentials
-
-private let enableDifference = false
 
 private enum WriteResult {
     case success
     case failed
 }
 
-private var sharedData:Atomic<[LottieAnimationEntryKey:WeakReference<LottieData>]> = Atomic(value: [:])
+private var sharedData:Atomic<[LottieAnimationEntryKey:Weak<LottieData>]> = Atomic(value: [:])
 
 private struct FrameDst : Codable {
     let offset: Int
@@ -72,8 +69,7 @@ final class LottieData {
     }
     fileprivate let finishedFlag: Atomic<Bool> = Atomic(value: false)
     
-    private var readBuffer: UnsafeMutableRawPointer?
-    private var readBufferCapacity: Int = 0
+    private var readBuffer: [UInt8] = []
     
     private var reader: MediaBoxFileReader?
     private var writer: MediaBoxAppendWriter?
@@ -85,7 +81,7 @@ final class LottieData {
         assert(queue.isCurrent())
         return map.dest[frame] != nil
     }
-    fileprivate func readCompressedFrame(frame: Int) -> UnsafeRawBufferPointer? {
+    fileprivate func readCompressedFrame(frame: Int) -> (bytes: [UInt8], count: Int)? {
         
         self.writer = nil
         assert(queue.isCurrent())
@@ -109,17 +105,17 @@ final class LottieData {
                 return nil
             }
             
-            if self.readBufferCapacity < max(dest.length, 1) {
-                self.readBuffer = realloc(self.readBuffer, max(dest.length, 1))
-                self.readBufferCapacity = max(dest.length, 1)
-            }
-            guard let readBuffer = self.readBuffer else {
-                self.readBufferCapacity = 0
+            guard dest.length >= 0, dest.length <= self.bufferSize else {
+                self.map.dest.removeValue(forKey: frame)
+                self.isDirty = true
                 return nil
             }
-            let count = dataReader.read(readBuffer, count: dest.length, at: Int64(dest.offset))
+            if self.readBuffer.count < max(dest.length, 1) {
+                self.readBuffer = [UInt8](repeating: 0, count: max(dest.length, 1))
+            }
+            let count = dataReader.read(&self.readBuffer, count: dest.length, at: Int64(dest.offset))
             if count == dest.length {
-                return UnsafeRawBufferPointer(start: readBuffer, count: dest.length)
+                return (self.readBuffer, dest.length)
             } else {
                 self.map.dest.removeValue(forKey: frame)
                 self.isDirty = true
@@ -151,7 +147,6 @@ final class LottieData {
         if isDirty {
             save()
         }
-        free(self.readBuffer)
         _ = sharedData.modify { value in
             var value = value
             if value[self.key]?.value == nil {
@@ -186,10 +181,8 @@ final class LottieData {
     }
     
     
-    static var directoryOverride: String?
-    
     fileprivate static var directory: String {
-        let path = directoryOverride ?? defaultDirectory
+        let path = defaultDirectory
         try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true, attributes: nil)
         return path
     }
@@ -214,23 +207,11 @@ final class LottieData {
     }()
     
     
-    static func mapPath(_ animation: LottieAnimation, bufferSize: Int) -> String {
-
-        let path = LottieData.directory + animation.cacheKey
-        
-        return path + "-v\(version)-lzfse-bs\(bufferSize)-lt\(animation.liveTime)-map"
-    }
-    
-    static func dataPath(_ animation: LottieAnimation, bufferSize: Int) -> String {
-        let path = LottieData.directory + animation.cacheKey
-        
-        return path + "-v\(version)-lzfse-bs\(bufferSize)-lt\(animation.liveTime)-data"
-    }
-    
-    init(_ animation: LottieAnimation, bufferSize: Int, queue: Queue) {
+    init(_ animation: LottieAnimation, bufferSize: Int, queue: Queue, directory: String?) {
         self.queue = queue
-        self.mapPath = LottieData.mapPath(animation, bufferSize: bufferSize)
-        self.dataPath = LottieData.dataPath(animation, bufferSize: bufferSize)
+        let path = (directory ?? LottieData.directory) + animation.cacheKey + "-v\(version)-lzfse-bs\(bufferSize)-lt\(animation.liveTime)"
+        self.mapPath = path + "-map"
+        self.dataPath = path + "-data"
         self.key = animation.key
         
         
@@ -294,7 +275,7 @@ private let lzfseQueue = Queue(name: "LZFSE BUFFER Queue", qos: DispatchQoS.defa
 
 
 enum LottieCachedFrame {
-    case decoded(Data)
+    case decoded([UInt8])
     case sameAsPrevious
 }
 
@@ -303,30 +284,25 @@ final class LottieFileSupplyment {
     fileprivate let data:LottieData
     fileprivate let queue: Queue
     private let comparesFrames: Bool
-    private var lastCompressed: UnsafeMutableRawPointer?
-    private var lastCompressedCapacity: Int = 0
+    private var lastCompressed: [UInt8] = []
     private var lastCompressedLength: Int = 0
     private var lastCompressedFrame: Int?
     
-    deinit {
-        free(self.lastCompressed)
-    }
-    
-    init(_ animation:LottieAnimation, bufferSize: Int, queue: Queue, comparesFrames: Bool = true) {
+    init(_ animation:LottieAnimation, bufferSize: Int, queue: Queue, comparesFrames: Bool = true, directory: String? = nil) {
         self.comparesFrames = comparesFrames
         let key = animation.key
         let data: LottieData
         if let cached = sharedData.with({ $0[key]?.value }) {
             data = cached
         } else {
-            let created = LottieData(animation, bufferSize: bufferSize, queue: queue)
+            let created = LottieData(animation, bufferSize: bufferSize, queue: queue, directory: directory)
             var registered: LottieData = created
             _ = sharedData.modify { value in
                 var value = value
                 if let existing = value[key]?.value {
                     registered = existing
                 } else {
-                    value[key] = WeakReference(value: created)
+                    value[key] = Weak(created)
                 }
                 return value
             }
@@ -377,107 +353,90 @@ final class LottieFileSupplyment {
     var isFinished: Bool {
         return self.data.finishedFlag.with { $0 }
     }
-    
 
-    
-    func addFrame(_ previous: Data?, _ current: (Data, Int32)) {
+    func addFrame(pixels: [UInt8], frame: Int32) {
         queue.async {
-            guard !self.data.hasAlreadyFrame(Int(current.1)), current.0.count >= self.bufferSize else {
+            guard !self.data.hasAlreadyFrame(Int(frame)), pixels.count >= self.bufferSize else {
                 return
             }
             let pool = LottieFrameBufferPool.shared
-            guard let destination = pool.take(self.bufferSize) else {
+            guard var destination = pool.take(self.bufferSize), var scratch = pool.take(LottieFrameCodec.encodeScratchSize) else {
                 return
             }
-            let scratch = pool.take(LottieFrameCodec.encodeScratchSize)
-            let stored = current.0.withUnsafeBytes { pointer in
-                LottieFrameCodec.encode(pointer.baseAddress!.assumingMemoryBound(to: UInt8.self), frameSize: self.bufferSize, into: destination.assumingMemoryBound(to: UInt8.self), scratch: scratch)
-            }
-            if let scratch {
-                pool.give(scratch, size: LottieFrameCodec.encodeScratchSize)
-            }
+            let stored = LottieFrameCodec.encode(pixels, frameSize: self.bufferSize, into: &destination, scratch: &scratch)
+            pool.give(scratch, size: LottieFrameCodec.encodeScratchSize)
             pool.give(destination, size: self.bufferSize)
             if let stored {
-                let _ = self.data.writeFrame(frame: Int(current.1), data: stored)
+                let _ = self.data.writeFrame(frame: Int(frame), data: stored)
             }
         }
     }
 
-
-    func readFrame(previous: Data?, frame: Int) -> Data? {
-        switch self.readFrame(previous: previous, frame: frame, previousFrame: nil) {
-        case let .decoded(data):
-            return data
+    func readFrame(frame: Int) -> [UInt8]? {
+        switch self.readFrame(frame: frame, previousFrame: nil) {
+        case let .decoded(pixels):
+            return pixels
         case .sameAsPrevious, .none:
             return nil
         }
     }
-    
-    func readFrame(previous: Data?, frame: Int, previousFrame: Int?) -> LottieCachedFrame? {
+
+    private func rememberCompressed(_ compressed: (bytes: [UInt8], count: Int), frame: Int) {
+        self.lastCompressedLength = compressed.count
+        guard self.comparesFrames else {
+            self.lastCompressedFrame = nil
+            return
+        }
+        if self.lastCompressed.count < max(compressed.count, 1) {
+            self.lastCompressed = [UInt8](repeating: 0, count: max(compressed.count, 1))
+        }
+        self.lastCompressed.replaceSubrange(0 ..< compressed.count, with: compressed.bytes[0 ..< compressed.count])
+        self.lastCompressedFrame = frame
+    }
+
+    private func matchesLastCompressed(_ compressed: (bytes: [UInt8], count: Int), previousFrame: Int?) -> Bool {
+        guard self.comparesFrames, let previousFrame, previousFrame == self.lastCompressedFrame, compressed.count == self.lastCompressedLength else {
+            return false
+        }
+        return compressed.bytes[0 ..< compressed.count] == self.lastCompressed[0 ..< compressed.count]
+    }
+
+    func readFrame(frame: Int, previousFrame: Int?) -> LottieCachedFrame? {
         if !self.data.finishedFlag.with({ $0 }) {
             return nil
         }
         var rendered: LottieCachedFrame? = nil
         queue.sync {
-            
-            if self.data.isFinished {
-                if let compressed = self.data.readCompressedFrame(frame: frame) {
-                    let isSameAsPrevious = previousFrame != nil && previousFrame == self.lastCompressedFrame && compressed.count == self.lastCompressedLength && (compressed.count == 0 || memcmp(compressed.baseAddress!, self.lastCompressed!, compressed.count) == 0)
-                    if self.comparesFrames && self.lastCompressedCapacity < max(compressed.count, 1) {
-                        self.lastCompressed = realloc(self.lastCompressed, max(compressed.count, 1))
-                        self.lastCompressedCapacity = max(compressed.count, 1)
-                    }
-                    if let lastCompressed = self.lastCompressed, let baseAddress = compressed.baseAddress, compressed.count > 0 {
-                        memcpy(lastCompressed, baseAddress, compressed.count)
-                    }
-                    self.lastCompressedLength = compressed.count
-                    self.lastCompressedFrame = self.lastCompressed == nil ? nil : frame
-                    if isSameAsPrevious {
-                        rendered = .sameAsPrevious
-                        return
-                    }
-                    let pool = LottieFrameBufferPool.shared
-                    guard let buffer = pool.take(bufferSize) else {
-                        self.lastCompressedFrame = nil
-                        return
-                    }
-                    let address = buffer.assumingMemoryBound(to: UInt8.self)
-                    let scratch = pool.take(LottieFrameCodec.decodeScratchSize)
-                    let decoded = LottieFrameCodec.decode(compressed, frameSize: bufferSize, into: address, scratch: scratch)
-                    if let scratch {
-                        pool.give(scratch, size: LottieFrameCodec.decodeScratchSize)
-                    }
-                    guard decoded else {
-                        pool.give(buffer, size: bufferSize)
-                        self.lastCompressedFrame = nil
-                        self.data.forgetFrame(frame)
-                        return
-                    }
-                    do {
-                        if let previous = previous, enableDifference {
-                            previous.withUnsafeBytes { pointer in
-                                let previousBytes = pointer.baseAddress!.assumingMemoryBound(to: UInt64.self)
-                                let uint64Bs = self.bufferSize / 8
-                                address.withMemoryRebound(to: UInt64.self, capacity: uint64Bs, { address in
-                                    var i = 0
-                                    while i < uint64Bs {
-                                        address[i] = previousBytes[i] ^ address[i]
-                                        i &+= 1
-                                    }
-                                })
-                            }
-                        }
-                    }
-                    rendered = .decoded(pool.data(wrapping: buffer, count: bufferSize))
-                } else {
-                    self.lastCompressedFrame = nil
-                }
+            guard self.data.isFinished else {
+                return
             }
+            guard let compressed = self.data.readCompressedFrame(frame: frame) else {
+                self.lastCompressedFrame = nil
+                return
+            }
+            let isSameAsPrevious = self.matchesLastCompressed(compressed, previousFrame: previousFrame)
+            self.rememberCompressed(compressed, frame: frame)
+            if isSameAsPrevious {
+                rendered = .sameAsPrevious
+                return
+            }
+            let pool = LottieFrameBufferPool.shared
+            guard var pixels = pool.take(bufferSize), var scratch = pool.take(LottieFrameCodec.decodeScratchSize) else {
+                self.lastCompressedFrame = nil
+                return
+            }
+            let decoded = LottieFrameCodec.decode(compressed.bytes, count: compressed.count, frameSize: bufferSize, into: &pixels, scratch: &scratch)
+            pool.give(scratch, size: LottieFrameCodec.decodeScratchSize)
+            guard decoded else {
+                pool.give(pixels, size: bufferSize)
+                self.lastCompressedFrame = nil
+                self.data.forgetFrame(frame)
+                return
+            }
+            rendered = .decoded(pixels)
         }
         return rendered
     }
-    
-    
 }
 
 
@@ -531,10 +490,6 @@ private let cleaner = CacheRemovable()
 
 public func startLottieCacheCleaner() {
     cleaner.start()
-}
-
-public func setLottieFrameCacheDirectory(_ path: String?) {
-    LottieData.directoryOverride = path
 }
 
 @discardableResult

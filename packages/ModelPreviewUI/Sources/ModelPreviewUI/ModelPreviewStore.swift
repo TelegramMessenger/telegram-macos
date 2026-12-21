@@ -1,4 +1,3 @@
-import Cocoa
 import SceneKit
 import Metal
 import ModelPreviewCore

@@ -1,0 +1,5 @@
+state count = 0
+VStack {
+    Text("\(count)").id("count")
+    Button("Inc") { count = count + 1 }.id("inc")
+}

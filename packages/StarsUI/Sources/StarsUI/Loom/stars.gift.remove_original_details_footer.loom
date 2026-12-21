@@ -2,22 +2,25 @@ meta widthState = "width"
 meta background = "clear"
 meta acceptsFocus = false
 
-import starGiftNft
+import "./stars.gift.message.loom"
+import text
 
 state width = 340
+state info = nil
+state flat = false
+state measuredHeight = 0
 
-component OriginalDetails(width) {
-    let footer = starGiftNft.originalDetails(width)
-    VStack(spacing: 0, alignment: .center) {
-        ZStack(alignment: .topLeading) {
-            Rect().fill(.background).frame(width: footer.cardWidth, height: footer.cardHeight).cornerRadius(footer.radius)
-                .accessibility(role: "none")
-            Text(spans: footer.spans).frame(width: footer.textWidth, height: footer.textHeight)
-                .offset(x: 14, y: 12)
-                .accessibility(role: footer.accessibility == "" ? "none" : "staticTextValue", value: footer.accessibility)
-                .id("text")
-        }.frame(width: footer.cardWidth, height: footer.cardHeight).id("card")
-    }.fillWidth().pixelCenter().frame(height: footer.cardHeight)
+func card(value, w, plain) {
+    let spans = value == nil ? [] : originalInfoSpans(value)
+    let cardWidth = min(600, w - 40)
+    let size = text.measure(spans, 13, max(1, cardWidth - 28))
+    let h = size[1] + 24
+    return ["cardWidth": cardWidth, "cardHeight": h, "radius": plain ? 0 : min(20, h / 2),
+        "textWidth": size[0], "textHeight": size[1], "spans": spans, "accessibility": join(map(spans, s => s.text), "")]
 }
 
-OriginalDetails(width: width)
+on measure(value, w) {
+    measuredHeight = card(value, w, false).cardHeight
+}
+
+GiftOriginalDetailsCard(width: width, footer: card(info, width, flat))

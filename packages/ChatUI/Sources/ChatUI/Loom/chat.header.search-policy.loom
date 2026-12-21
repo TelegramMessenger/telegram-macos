@@ -1,0 +1,72 @@
+import text
+
+state output = nil
+
+func chatSearchControls(f) {
+    let senderChat = f.group || f.supergroup
+    return [
+        "previous": f.loaded > 0 && f.index < f.loaded - 1,
+        "next": f.loaded > 0 && f.index > 0,
+        "current": max(0, f.index + 1),
+        "total": max(f.total, f.loaded),
+        "suggestionIndex": f.index == -1 ? nil : f.index,
+        "from": !f.token && !f.monoforum && senderChat && (f.history || f.thread || f.topic),
+        "calendar": !f.token && !f.scheduled && !f.pinned,
+        "closeCalendar": f.token
+    ]
+}
+
+func chatSearchPage(previousCount, loaded, prefixMatches, index) {
+    let continued = index >= 0 && previousCount <= loaded && prefixMatches
+    return ["index": continued ? index : (loaded == 0 ? -1 : 0),
+        "jump": !continued && loaded > 0]
+}
+
+func chatSearchStep(previous, index, loaded) = previous ? min(index + 1, loaded - 1) : max(index - 1, 0)
+
+func chatSearchDraft(f) {
+    let chooseSender = !f.token && f.request == f.senderKeyword && (f.group || f.supergroup)
+    return [
+        "chooseSender": chooseSender,
+        "published": chooseSender ? "" : f.request,
+        "query": chooseSender ? "" : (f.incompleteSender ? nil : f.request),
+        "loading": !chooseSender && !f.incompleteSender,
+        "clearTag": !f.token && !chooseSender
+    ]
+}
+
+on draft(f) { output = chatSearchDraft(f) }
+on controls(f) { output = chatSearchControls(f) }
+on page(previousCount, loaded, prefixMatches, index) { output = chatSearchPage(previousCount, loaded, prefixMatches, index) }
+on step(previous, index, loaded) { output = chatSearchStep(previous, index, loaded) }
+
+func searchFieldToken(kind, text, size, x, height, scale) {
+    let y = floor((height - size[1]) / 2 * scale) / scale
+    return ["kind": kind, "text": text, "frame": [x, y, size[0], size[1]]]
+}
+
+func searchFieldTokens(f) {
+    let gap = 3
+    let from = f.fromSize ?? (f.mode == "from" ? text.measure(f.from, 13, 0, 1) : nil)
+    let peer = f.peerSize ?? (f.complete ? text.measure(f.member, 13, 50, 1) : nil)
+    let tokens = f.mode == "from" ?
+        [searchFieldToken("from", f.from, from, f.start, f.height, f.scale)] +
+        (f.complete ? [searchFieldToken("peer", f.member, peer, f.start + from[0] + gap, f.height, f.scale)] : []) :
+        f.mode == "tag" ? [searchFieldToken("tag", "", [36, 20], f.start, f.height, f.scale)] : []
+    return ["tokens": tokens, "inset": sum(tokens, t => t.frame[2] + gap)]
+}
+
+func searchFieldCancel(mode, member, complete, query) =
+    mode == "tag" ? (query != "" ? "clear" : "remove") :
+    mode == "from" ? (complete && query != "" ? "clear" : !complete && member != "" ? "clearSender" : complete ? "sender" : "remove") :
+    "base"
+
+on fieldTokens(f) { output = searchFieldTokens(f) }
+on fieldCancel(mode, member, complete, query) { output = searchFieldCancel(mode, member, complete, query) }
+on fieldCommand(backspace, query, mode) {
+    output = backspace && query == "" ? (mode == "none" ? "swallow" : "cancel") : "pass"
+}
+on fieldTracksSender(mode, complete) { output = mode == "from" && !complete }
+on fieldClear(focused, empty) { output = focused && !empty }
+
+Spacer()

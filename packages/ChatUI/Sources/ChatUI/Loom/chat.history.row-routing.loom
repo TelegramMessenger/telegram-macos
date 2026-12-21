@@ -1,0 +1,48 @@
+func mediaCandidates(kind, history) = kind == "widget" ? ["loomWidget", "activity", "widget"]
+    : kind == "file" ? ["audio", "sticker", "media", "attachment", "service"]
+    : kind == "image" ? ["media", "service"]
+    : kind == "action" ? (history ? ["gift", "action", "photoUpdate", "service", "serviceCard"] : ["action", "service", "serviceCard"])
+    : kind == "map" ? ["location"]
+    : kind == "dice" ? ["sticker"]
+    : kind == "story" ? ["media", "storyMention", "service"]
+    : kind == "paid" ? ["media"]
+    : kind == "expired" ? ["service"]
+    : []
+
+func messageCandidates(kind, history) = kind == "empty" ? ["text"]
+    : kind == "text" ? ["sticker", "text"]
+    : kind == "sponsored" ? ["text", "card"]
+    : kind == "sponsoredText" ? ["sticker", "text", "card"]
+    : mediaCandidates(kind, history) + ["text", "card"]
+
+func rowCandidates(kind, history, assistant) = kind == "grouped" ? ["groupedAudio", "media"]
+    : (assistant ? ["embeddedCard", "assistantWidget"] : []) + messageCandidates(kind, history)
+
+func plans(history, assistant) = map([
+    "grouped", "empty", "text", "sponsored", "sponsoredText", "widget", "file", "image", "action",
+    "map", "dice", "story", "paid", "expired", "other"
+], kind => ["kind": kind, "candidates": rowCandidates(kind, history, assistant)])
+
+state historyPlans = plans(true, false)
+state assistantHistoryPlans = plans(true, true)
+state previewPlans = plans(false, false)
+state assistantPreviewPlans = plans(false, true)
+
+func previewBit(flags, bit) = floor(flags / bit) % 2 == 1
+
+func previewFileKind(flags) = previewBit(flags, 1) && !previewBit(flags, 2) ? "gif"
+    : (previewBit(flags, 2) || previewBit(flags, 4)) ? "animatedSticker"
+    : previewBit(flags, 8) ? "sticker"
+    : (previewBit(flags, 16) || previewBit(flags, 32)) ? "video"
+    : nil
+
+state filePreviewKinds = map(range(64), flags => previewFileKind(flags))
+
+state embeddedCard = ["x": 0, "width": 0, "padding": 3]
+
+on embeddedCardLayout(width, bubbled, assistant, sideInset, avatarColumn) {
+    let left = sideInset + (!bubbled && !assistant ? avatarColumn : 0)
+    embeddedCard = ["x": left, "width": clamp(width - left - sideInset, 200, 480), "padding": embeddedCard.padding]
+}
+
+Spacer()

@@ -1,0 +1,91 @@
+meta background = "clear"
+meta analytics = "ai.floating_highlight"
+meta acceptsFocus = false
+meta chrome = true
+
+state width = 124
+state height = 36
+state radius = 10
+state bubble = nil
+state shown = false
+state hidden = false
+state armed = false
+
+let glowInset = 18
+
+on appear() { shown = true }
+on arm() { armed = true }
+on hide() { hidden = true }
+
+func roundedOutline(w, h, r) {
+    let c = min(r, min(w, h) / 2)
+    return "M" + c + " 0 H" + (w - c) + " A" + c + " " + c + " 0 0 1 " + w + " " + c
+        + " V" + (h - c) + " A" + c + " " + c + " 0 0 1 " + (w - c) + " " + h
+        + " H" + c + " A" + c + " " + c + " 0 0 1 0 " + (h - c)
+        + " V" + c + " A" + c + " " + c + " 0 0 1 " + c + " 0 Z"
+}
+
+func bubbleCorners(b) {
+    let corners = b.above && b.below ? [b.radius, b.small, b.radius, b.small, false]
+        : b.below ? [b.radius, b.radius, b.radius, b.small, false]
+        : b.above ? [b.radius, b.small, b.radius, b.radius, true]
+        : [b.radius, b.radius, b.radius, b.radius, true]
+    return b.incoming ? [corners[1], corners[0], corners[3], corners[2], corners[4]] : corners
+}
+
+func outlinePoint(x, y, w, b) = str(b.mirror ? w - x : x) + " " + str(y)
+
+func outlineArc(r, x, y, w, b) = "A" + str(r) + " " + str(r) + " 0 0 " + (b.mirror ? "0" : "1") + " " + outlinePoint(x, y, w, b)
+
+func bubbleOutline(w, h, b) {
+    let o = b.outset
+    let body = w - 6
+    let limit = min(body, h) / 2
+    let c = bubbleCorners(b)
+    let tail = c[4] && b.tail != "none"
+    let tl = min(c[0] + o, limit)
+    let tr = min(c[1] + o, limit)
+    let bl = min(c[2] + o, limit)
+    let br = min(c[3] + o, limit)
+    let start = ["M" + outlinePoint(0, tl, w, b), outlineArc(tl, tl, 0, w, b), "L" + outlinePoint(body - tr, 0, w, b), outlineArc(tr, body, tr, w, b)]
+    let ios = ["L" + outlinePoint(body, max(tr, h - 8.5 - o), w, b), "Q" + outlinePoint(body + 0.5, h - 1, w, b) + " " + outlinePoint(w, h, w, b), "L" + outlinePoint(max(bl, body - 10), h, w, b)]
+    let square = ["L" + outlinePoint(body, max(tr, h - 10 - o), w, b), "C" + outlinePoint(body + 0.75, max(tr, h - 10 - o), w, b) + " " + outlinePoint(body + 0.5, h - 3.75, w, b) + " " + outlinePoint(w, h - 0.8, w, b), "L" + outlinePoint(w, h, w, b)]
+    let corner = ["L" + outlinePoint(body, h - br, w, b), outlineArc(br, body - br, h, w, b)]
+    let end = ["L" + outlinePoint(bl, h, w, b), outlineArc(bl, 0, h - bl, w, b), "Z"]
+    return join(start, " ") + " " + join(tail ? (b.tail == "tdesktop" ? square : ios) : corner, " ") + " " + join(end, " ")
+}
+
+func boxed(d, w, h) = "M0 0 L0 0 " + d + " M" + w + " " + h
+
+component HighlightSpin(side, armed) {
+    ZStack(alignment: .center) {
+        AssistantHighlightSweep(side: side)
+            .keyframes(rotation: armed ? [0, -360] : [], duration: 2.488888888888889, repeat: true, curve: "linear")
+    }.frame(width: side, height: side)
+        .keyframes(rotation: [0, -360], duration: 3.2, repeat: true, curve: "linear")
+}
+
+ZStack(alignment: .center) {
+    let outline = boxed(bubble == nil ? roundedOutline(width, height, radius) : bubbleOutline(width, height, bubble), width, height)
+    let outerWidth = width + glowInset * 2
+    let outerHeight = height + glowInset * 2
+    let side = sqrt(outerWidth * outerWidth + outerHeight * outerHeight)
+    ZStack(alignment: .center) {
+        InkPath(path: outline, ink: color(light: "accent@0.06", dark: "accent@0.1")).frame(width: width, height: height).id("fill")
+        AssistantHighlightGlow(path: outline, width: width, height: height, inset: glowInset) {
+            HighlightSpin(side: side, armed: armed)
+        }.opacity(armed ? 0.55 : 0.3)
+            .keyframes(opacity: armed ? [0.35, 0.7, 0.55] : [], times: [0, 0.35, 1], duration: 0.5, curve: "linear")
+            .id("glow")
+        AssistantHighlightLine(path: outline, width: width, height: height, inset: glowInset) {
+            HighlightSpin(side: side, armed: armed)
+        }.id("line")
+    }.frame(width: outerWidth, height: outerHeight)
+        .scale(hidden ? 0.98 : (shown ? 1 : 0.97))
+        .animation(duration: hidden ? 0.22 : 0.3, curve: cubicBezier(0.2, 0.9, 0.3, 1))
+        .id("zoom")
+}.fillWidth().fillHeight()
+    .opacity(shown && !hidden ? 1 : 0)
+    .animation(duration: hidden ? 0.22 : 0.3, curve: "easeOut")
+    .accessibility(role: "none")
+    .id("highlight")

@@ -4,12 +4,14 @@ import CoreVideo
 import IOSurface
 import Vision
 import DocumentXPC
+import DocumentNative
+import BoundedMemory
 
 @available(macOS 14.0, *)
-public enum DocumentSubjectLifting {
+enum DocumentSubjectLifting {
     private static let context = CIContext(options: nil)
 
-    public static func lift(image: CGImage, point: CGPoint?, register: (([VNRequest]) -> Void)? = nil) -> (subject: DocumentSubject, surface: IOSurface)?? {
+    static func lift(image: CGImage, point: CGPoint?, register: (([VNRequest]) -> Void)? = nil) -> (subject: DocumentSubject, surface: IOSurface)?? {
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         let request = VNGenerateForegroundInstanceMaskRequest()
         register?([request])
@@ -48,23 +50,15 @@ public enum DocumentSubjectLifting {
             return all
         }
         let mask = observation.instanceMask
-        CVPixelBufferLockBaseAddress(mask, .readOnly)
-        defer {
-            CVPixelBufferUnlockBaseAddress(mask, .readOnly)
-        }
-        guard let base = CVPixelBufferGetBaseAddress(mask) else {
-            return all
-        }
         let width = CVPixelBufferGetWidth(mask)
         let height = CVPixelBufferGetHeight(mask)
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(mask)
         guard width > 0, height > 0 else {
             return all
         }
         let x = min(width - 1, max(0, Int(point.x * CGFloat(width))))
         let y = min(height - 1, max(0, Int((1 - point.y) * CGFloat(height))))
-        let label = Int(base.load(fromByteOffset: y * bytesPerRow + x, as: UInt8.self))
-        if label != 0, all.contains(label) {
+        let label = Int(document_pixel_buffer_byte(mask, y, x))
+        if label > 0, all.contains(label) {
             return IndexSet(integer: label)
         }
         return all
@@ -80,25 +74,24 @@ public enum DocumentSubjectLifting {
         guard width > 0, height > 0, DocumentLimits.validPixels(width: width, height: height, bytesPerRow: width * 4), let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
             return nil
         }
-        let bytesPerRow = width * 4
-        guard let bitmap = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        let rowBytes = width * 4
+        guard let pixels = DocumentPixelBytes.render(prefix: Data(), width: width, height: height, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue, draw: { bitmap in
+            bitmap.draw(full, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }), pixels.count == rowBytes * height else {
             return nil
         }
-        bitmap.draw(full, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let data = bitmap.data else {
-            return nil
-        }
-        let pixels = data.bindMemory(to: UInt8.self, capacity: bitmap.bytesPerRow * height)
-        let rowBytes = bitmap.bytesPerRow
+        let source = pixels as NSData
 
         var minX = width
         var minY = height
         var maxX = -1
         var maxY = -1
+        var line = [UInt8](repeating: 0, count: rowBytes)
         for row in 0 ..< height {
-            let offset = row * rowBytes
+            source.getBytes(&line, range: NSRange(location: row * rowBytes, length: rowBytes))
             var rowHasAlpha = false
-            for column in 0 ..< width where pixels[offset + column * 4 + 3] > 8 {
+            for column in 0 ..< width where line[column * 4 + 3] > 8 {
                 rowHasAlpha = true
                 minX = min(minX, column)
                 maxX = max(maxX, column)
@@ -116,10 +109,8 @@ public enum DocumentSubjectLifting {
         guard let surface = DocumentLimits.makeSurface(width: cropWidth, height: cropHeight, clear: true) else {
             return nil
         }
-        let target = surface.baseAddress
-        let targetRow = surface.bytesPerRow
-        for row in 0 ..< cropHeight {
-            memcpy(target.advanced(by: row * targetRow), data.advanced(by: (minY + row) * rowBytes + minX * 4), cropWidth * 4)
+        guard SurfaceBytes.writeRows(pixels, from: minY * rowBytes + minX * 4, sourceRow: rowBytes, rowBytes: cropWidth * 4, rows: cropHeight, to: surface, at: 0, targetRow: surface.bytesPerRow) else {
+            return nil
         }
         let rect = CGRect(x: CGFloat(minX) / CGFloat(width), y: 1 - CGFloat(maxY + 1) / CGFloat(height), width: CGFloat(cropWidth) / CGFloat(width), height: CGFloat(cropHeight) / CGFloat(height))
         return .some((DocumentSubject(width: cropWidth, height: cropHeight, rect: rect), surface))

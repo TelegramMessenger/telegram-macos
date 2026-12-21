@@ -1,0 +1,8 @@
+state context = [:]
+
+SettingsScreen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card { Text("Opened from the chat menu").font(.row).color(.text).padding(h: 14, v: 11).fillWidth().id("subtitle") }
+    Footer(text: "Back returns to the chat.")
+}

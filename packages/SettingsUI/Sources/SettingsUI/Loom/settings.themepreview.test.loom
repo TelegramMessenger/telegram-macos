@@ -1,0 +1,10 @@
+test "sharing a cloud theme sends its addtheme link" {
+    expect(themeLink(["linkPrefix": "https://t.me/", "slug": "night"]) == "https://t.me/addtheme/night")
+    tap("share")
+    expectCall("ui.share", args: ["https://t.me/addtheme/night"], count: 1)
+}
+
+test "a local theme offers no share button" {
+    scenario("list")
+    expect(!element("share").exists)
+}

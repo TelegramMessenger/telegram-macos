@@ -1,13 +1,13 @@
 import Foundation
 
-public struct StudioHunk: Equatable {
-    public let oldStart: Int
-    public let oldCount: Int
-    public let newLines: [String]
+struct StudioHunk: Equatable {
+    let oldStart: Int
+    let oldCount: Int
+    let newLines: [String]
 }
 
-public enum StudioDiff {
-    public static func lines(_ text: String) -> [String] {
+enum StudioDiff {
+    static func lines(_ text: String) -> [String] {
         var out: [String] = []
         var current = ""
         for character in text {
@@ -21,7 +21,7 @@ public enum StudioDiff {
         return out
     }
 
-    public static func hunks(_ old: String, _ new: String) -> [StudioHunk] {
+    static func hunks(_ old: String, _ new: String) -> [StudioHunk] {
         let a = lines(old), b = lines(new)
         var prefix = 0
         while prefix < a.count, prefix < b.count, a[prefix] == b[prefix] { prefix += 1 }
@@ -70,10 +70,6 @@ public enum StudioDiff {
         }
         flush()
         return hunks
-    }
-
-    public static func stats(_ old: String, _ new: String) -> (added: Int, removed: Int) {
-        hunks(old, new).reduce((0, 0)) { ($0.0 + $1.newLines.count, $0.1 + $1.oldCount) }
     }
 }
 

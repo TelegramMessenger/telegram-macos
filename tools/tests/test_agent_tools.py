@@ -97,12 +97,12 @@ class PrecommitTests(unittest.TestCase):
 
     def test_affected_tests_for_a_screen_and_a_package(self):
         change = FakeChange([
-            {"path": "packages/GroupsInCommonUI/Sources/GroupsInCommonUI/Loom/profile.groupsincommon.loom", "status": "M", "old_mode": "100644", "new_mode": "100644"},
-            {"path": "packages/GroupsInCommonUI/Sources/GroupsInCommonUI/GroupsInCommonViewController.swift", "status": "M", "old_mode": "100644", "new_mode": "100644"},
+            {"path": "packages/SettingsUI/Sources/SettingsUI/Loom/passkeys.frozenaccount.loom", "status": "M", "old_mode": "100644", "new_mode": "100644"},
+            {"path": "packages/PeerInfoUI/Sources/PeerInfoUI/GroupsInCommonUI/GroupsInCommonViewController.swift", "status": "M", "old_mode": "100644", "new_mode": "100644"},
         ])
         lines, runnable = tgprecommit.affected_tests(change)
-        self.assertTrue(any(line.startswith("GroupsInCommonUI: swift test --package-path packages/GroupsInCommonUI") for line in lines), lines)
-        self.assertTrue(any("flow tests of the changed screens" in line and "GroupsInCommon" in line for line in lines), lines)
+        self.assertTrue(any(line.startswith("PeerInfoUI: packages/PeerInfoUI/Tests/run-tests.sh") for line in lines), lines)
+        self.assertTrue(any("flow tests of the changed screens" in line and "FrozenAccountFlowTests" in line for line in lines), lines)
         self.assertTrue(runnable)
 
     def test_runs_on_explicit_paths(self):
@@ -114,11 +114,11 @@ class PrecommitTests(unittest.TestCase):
 
 class TgcheckTests(unittest.TestCase):
     def test_resolves_files_packages_and_targets(self):
-        owning, problem = tgcheck.resolve("packages/GroupsInCommonUI/Sources/GroupsInCommonUI/GroupsInCommonViewController.swift")
+        owning, problem = tgcheck.resolve("packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/BoostSubject.swift")
         self.assertIsNone(problem)
-        self.assertEqual([t["name"] for t in owning], ["GroupsInCommonUI"])
-        owning, problem = tgcheck.resolve("GroupsInCommonUI")
-        self.assertEqual(owning[0]["path"], "packages/GroupsInCommonUI/Sources/GroupsInCommonUI")
+        self.assertEqual([t["name"] for t in owning], ["FeatureScreensUI"])
+        owning, problem = tgcheck.resolve("FeatureScreensUI")
+        self.assertEqual(owning[0]["path"], "packages/FeatureScreensUI/Sources/FeatureScreensUI")
         owning, problem = tgcheck.resolve("NoSuchModuleAnywhere")
         self.assertIsNone(owning)
         self.assertIn("no package", problem)
@@ -131,12 +131,12 @@ class TgcheckTests(unittest.TestCase):
         self.assertIn("SHARE", targets.get("TelegramThemeShare", {"defines": ["SHARE"]})["defines"])
 
     def test_a_deleted_file_still_names_its_target(self):
-        owning, problem = tgcheck.resolve("packages/GroupsInCommonUI/Sources/GroupsInCommonUI/RemovedFile.swift")
+        owning, problem = tgcheck.resolve("packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/RemovedFile.swift")
         self.assertIsNone(problem)
-        self.assertEqual([t["name"] for t in owning], ["GroupsInCommonUI"])
+        self.assertEqual([t["name"] for t in owning], ["FeatureScreensUI"])
 
     def test_picks_derived_data_with_every_dependency(self):
-        target = {"name": "GroupsInCommonUI", "deps": ["LoomCore", "SharedCore", "Loom"], "path": "packages/GroupsInCommonUI/Sources/GroupsInCommonUI"}
+        target = {"name": "FeatureScreensUI", "deps": ["LoomCore", "SharedCore", "Loom"], "path": "packages/FeatureScreensUI/Sources/FeatureScreensUI"}
         with tempfile.TemporaryDirectory() as directory:
             build = os.path.join(directory, "Build")
             os.makedirs(os.path.join(build, "Products", "Debug", "LoomCore.swiftmodule"))
@@ -148,11 +148,11 @@ class TgcheckTests(unittest.TestCase):
             self.assertEqual((chosen, missing), (build, []))
 
     def test_typechecks_a_small_package_when_derived_data_exists(self):
-        result = subprocess.run([str(ROOT / "tools/tgcheck"), "GroupsInCommonUI"], cwd=str(ROOT), stdout=subprocess.PIPE, timeout=600)
+        result = subprocess.run([str(ROOT / "tools/tgcheck"), "FeatureScreensUI"], cwd=str(ROOT), stdout=subprocess.PIPE, timeout=600)
         if result.returncode == 2:
             self.skipTest(result.stdout.decode().strip())
         self.assertEqual(result.returncode, 0, result.stdout.decode())
-        self.assertIn("GroupsInCommonUI: ok", result.stdout.decode())
+        self.assertIn("FeatureScreensUI: ok", result.stdout.decode())
 
 
 if __name__ == "__main__":

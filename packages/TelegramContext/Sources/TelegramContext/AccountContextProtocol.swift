@@ -3,7 +3,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import LoomAppKit
-import TGUIKit
 import ColorPalette
 import InAppSettings
 
@@ -27,12 +26,10 @@ public protocol AccountContextProtocol: AnyObject {
     var peerNameColors: PeerNameColors { get }
     var meUrlPrefix: String { get }
     var meUrlDisplayPrefix: String { get }
-    var meUrlHost: String { get }
 
     var layout: SplitViewState { get }
     var timestamp: Int32 { get }
     var contentSettings: ContentSettings { get }
-    var isCurrent: Bool { get }
     var recentlyUserPeerIds: Signal<[PeerId], NoError> { get }
     var cancelGlobalSearch: ValuePromise<Bool> { get }
     var bindings: AccountContextBindings { get }
@@ -56,7 +53,6 @@ public protocol AccountContextProtocol: AnyObject {
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError>
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex)
     func addRecentlyUsedPeer(peerId: PeerId)
-    func checkFirstRecentlyForDuplicate(peerId: PeerId)
     #endif
 
     #if !SHARE
@@ -66,10 +62,6 @@ public protocol AccountContextProtocol: AnyObject {
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { get }
     func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings)
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext
-    func marketComission(_ currency: CurrencyAmount.Currency) -> Double
-    var temporaryPassword: String? { get }
-    func setTemporaryPwd(_ password: String) -> Void
-    func resetTemporaryPwd()
     #endif
     func isLite(_ key: LiteModeKey) -> Bool
 
@@ -83,13 +75,87 @@ public protocol AccountContextProtocol: AnyObject {
     var activeSessionsContext: ActiveSessionsContext { get }
     var blockedPeersContext: BlockedPeersContext { get }
     var webSessions: WebSessionsContext { get }
-    var hasPassportSettings: Promise<Bool> { get }
     var isKeyWindow: Signal<Bool, NoError> { get }
     #endif
 }
 
-public extension AccountContextProtocol {
-    func isLite() -> Bool {
-        return isLite(.any)
+private final class AccountPeerObservation {
+    typealias Trial = AudioTranscription.TrialState
+
+    private let trial: () -> Signal<Trial, NoError>
+    private let updatePeer: (Peer?, Bool) -> Void
+    private let updateTrial: (Trial) -> Void
+    private let trialDisposable = MetaDisposable()
+    private let disposed = Atomic(value: false)
+    private var premium: Bool?
+    private var revision = 0
+
+    init(trial: @escaping () -> Signal<Trial, NoError>, updatePeer: @escaping (Peer?, Bool) -> Void, updateTrial: @escaping (Trial) -> Void) {
+        self.trial = trial
+        self.updatePeer = updatePeer
+        self.updateTrial = updateTrial
+    }
+
+    func dispose() {
+        _ = disposed.swap(true)
+        trialDisposable.dispose()
+    }
+
+    private func isCurrent(_ revision: Int) -> Bool {
+        self.revision == revision && !disposed.with({ $0 })
+    }
+
+    func receive(_ peer: EnginePeer?) {
+        guard Queue.mainQueue().isCurrent() else {
+            Queue.mainQueue().justDispatch { [weak self] in self?.receive(peer) }
+            return
+        }
+        guard !disposed.with({ $0 }) else { return }
+        let premium = peer?.isPremium ?? false
+        let changed = self.premium != premium
+        if changed {
+            self.premium = premium
+            revision += 1
+        }
+        let current = revision
+        updatePeer(peer?._asPeer(), premium)
+        guard changed, isCurrent(current) else { return }
+        if premium {
+            trialDisposable.set(nil)
+            receive(Trial(remainingCount: 1), revision: current)
+        } else {
+            let reader = trial().start(next: { [weak self] value in
+                self?.receive(value, revision: current)
+            })
+            if isCurrent(current) {
+                trialDisposable.set(reader)
+            } else {
+                reader.dispose()
+            }
+        }
+    }
+
+    private func receive(_ value: Trial, revision: Int) {
+        guard Queue.mainQueue().isCurrent() else {
+            Queue.mainQueue().justDispatch { [weak self] in self?.receive(value, revision: revision) }
+            return
+        }
+        if isCurrent(revision) {
+            updateTrial(value)
+        }
+    }
+}
+
+public func observeAccountPeer(
+    _ peers: Signal<EnginePeer?, NoError>,
+    trial: @escaping () -> Signal<AudioTranscription.TrialState, NoError>,
+    updatePeer: @escaping (Peer?, Bool) -> Void,
+    updateTrial: @escaping (AudioTranscription.TrialState) -> Void
+) -> Disposable {
+    let observer = AccountPeerObservation(trial: trial, updatePeer: updatePeer, updateTrial: updateTrial)
+    let peerDisposable = peers.startStrict(next: observer.receive)
+    return ActionDisposable {
+        observer.dispose()
+        peerDisposable.dispose()
     }
 }

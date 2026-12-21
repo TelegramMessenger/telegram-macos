@@ -1,0 +1,4 @@
+import telegram
+state selected = "peer:2:42"
+state messages = [] from telegram.chats.lastMessages(selected)
+Text("")

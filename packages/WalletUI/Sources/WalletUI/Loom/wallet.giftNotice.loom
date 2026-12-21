@@ -1,0 +1,70 @@
+import ui
+import "./wallet.gram-format.loom"
+
+func saleErrorText(code, text) {
+    let keys = [
+        "saleDisabled": "WalletUI.Integration.ListingsUnavailable", "notForSale": "WalletUI.Integration.NotForSale",
+        "priceChanged": "WalletUI.Integration.PriceChanged", "priceInvalid": "WalletUI.Integration.PriceInvalid",
+        "notMinted": "WalletUI.Integration.NotMinted", "saleActive": "WalletUI.Integration.SaleActive",
+        "saleInactive": "WalletUI.Integration.SaleInactive", "notOwner": "WalletUI.Integration.NotOwner",
+        "itemNotFound": "WalletUI.Integration.GiftNotFound", "selfPurchase": "WalletUI.Integration.SelfPurchase",
+        "walletUnavailable": "WalletUI.Integration.OpenWalletToContinue", "walletCreating": "WalletUI.Integration.WalletCreating",
+        "transactionCreationFailed": "WalletUI.Integration.TransactionCreationFailed",
+        "disallowedStarGift": "Gift.Send.Disallow.Error", "paidMessageRequired": "WalletUI.Integration.PaidMessageRequired"
+    ]
+    return text ?? l10n(keys[code] ?? "UnknownError")
+}
+
+func noticeAmount(r) = gramAmount(r.amount, r.decimal, r.grouping, 9)
+func noticeGrams(r) = l10n("TonAmountFormat.Gram", noticeAmount(r))
+func noticeDeadline(r) = r.zone == nil ? formatDate(r.until, "MMMMdjm") : formatDate(r.until, "MMMMdjm", r.locale, r.zone)
+
+func info(text) = ["style": "info", "text": text]
+func toast(title, text) = ["style": "toast", "title": title, "text": text]
+func transferFailed() = ["style": "info", "title": l10n("Wallet.SendController.TransferFailedTitle"), "text": l10n("Wallet.SendController.TransferFailedDetailedInfo")]
+
+func giftNotice(kind, r) = kind == "saleError" ? info(saleErrorText(r.code, r.text))
+    : kind == "text" ? info(r.text)
+    : kind == "listingInProgress" ? ["style": "plainToast", "text": l10n("WalletUI.Integration.ListingTransactionInProgress")]
+    : kind == "movedToGifts" ? ["style": "buttonToast", "text": l10n("Gift.MoveToGifts.Success"), "button": l10n("Alert.View")]
+    : kind == "offerInProgress" ? toast(l10n("WalletUI.Integration.OfferActionInProgress"), l10n("WalletUI.Integration.CheckServiceChat"))
+    : kind == "submissionUnknown" ? toast(l10n("WalletUI.Integration.SubmissionStatusUnknown"), l10n("WalletUI.Integration.CheckServiceChat"))
+    : kind == "offerSubmitted" ? toast(l10n("WalletUI.Integration.OfferSubmitted"), l10n("WalletUI.Integration.AwaitOnchainConfirmation"))
+    : kind == "submittedToWallet" ? toast(l10n("WalletUI.Integration.SubmittedToWallet"), l10n("WalletUI.Integration.AwaitOnchainConfirmation"))
+    : kind == "declineRequested" ? toast(l10n("WalletUI.Integration.DeclineRequested"), l10n("WalletUI.Integration.AwaitOnchainConfirmation"))
+    : kind == "offerFunded" ? toast(l10n("WalletUI.Integration.OfferSent"), l10n("WalletUI.Integration.GramHeldUntil", noticeAmount(r), noticeDeadline(r)))
+    : kind == "withdrawalUnknown" ? toast(l10n("WalletUI.Integration.WithdrawalStatusUnknown"), l10n("WalletUI.Integration.CheckWithdrawalStatus"))
+    : kind == "withdrawalFunded" ? toast(l10n("WalletUI.Integration.WalletBalanceUpdated"), l10n("WalletUI.Integration.EarningsInWallet"))
+    : kind == "withdrawalSubmitted" ? toast(l10n("WalletUI.Integration.WithdrawalSubmitted"), l10n("WalletUI.Integration.AwaitWalletFunds"))
+    : kind == "offerIneligible" ? info(l10n("WalletUI.Integration.GiftOfferIneligible"))
+    : kind == "offerUnavailable" ? info(l10n("WalletUI.Integration.OfferUnavailable"))
+    : kind == "offerExpired" ? info(l10n("WalletUI.Integration.OfferActionExpired"))
+    : kind == "walletUnavailable" ? info(l10n("WalletUI.Integration.WalletUnavailable"))
+    : kind == "insufficientBalance" ? ["style": "info", "title": l10n("Wallet.SendController.TransferFailedTitle"), "text": l10n("WalletUI.Integration.RequiredWalletBalance", noticeAmount(r) + " TON")]
+    : kind == "declineOffer" ? ["style": "ask", "text": l10n("Chat.Service.Offer.RejectConfirm"), "ok": l10n("Chat.Service.Offer.Reject")]
+    : kind == "setUpWallet" ? ["style": "ask", "text": l10n("WalletUI.Integration.SetUpWalletForOffer"), "ok": l10n("WalletUI.Integration.OpenWallet")]
+    : kind == "useEarnings" ? ["style": "confirm", "title": l10n("WalletUI.Integration.UseGramEarnings"), "text": l10n("WalletUI.Integration.MoveGramEarnings", noticeGrams(r)),
+        "ok": l10n("Wallet.TransactionController.Proceed"), "cancel": l10n("Modal.Cancel"), "password": l10n("WalletUI.Integration.MoveEarningsPassword", noticeGrams(r))]
+    : transferFailed()
+
+func noticeQuestion(notice) = notice.style == "ask" ? ["title": nil, "text": notice.text, "ok": notice.ok]
+    : notice.style == "confirm" ? ["title": notice.title, "text": notice.text, "ok": notice.ok, "cancel": notice.cancel, "closeButton": true]
+    : ["title": notice.title, "text": notice.text, "ok": l10n("Modal.OK"), "single": true]
+func noticeAnswer(notice, ok) = notice.style == "ask" ? ok : notice.style == "confirm" && ok ? ["title": notice.title, "password": notice.password] : nil
+
+on show(kind, r) {
+    let notice = giftNotice(kind, r)
+    if notice.style == "buttonToast" {
+        ui.toast(notice.text, nil, ["button": notice.button, "event": "picked", "tap": "picked"])
+        after(11) { ui.done() }
+    } else if notice.style == "toast" || notice.style == "plainToast" {
+        ui.toast(notice.text, notice.title, ["dark": notice.style == "toast"])
+        ui.done()
+    } else {
+        let answer = await ui.ask(noticeQuestion(notice))
+        ui.done(noticeAnswer(notice, answer.ok))
+    }
+}
+on picked() { ui.done(true) }
+
+Group {}

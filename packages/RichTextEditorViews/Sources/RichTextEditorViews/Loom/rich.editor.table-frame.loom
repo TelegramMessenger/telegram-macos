@@ -1,0 +1,12 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state over = false
+state table = ["width": 0, "height": 0, "border": 0, "headerHeight": 0, "cells": [], "verticals": [], "horizontals": []]
+
+ZStack(alignment: .topLeading) {
+    RichEditorTableFrame(over: over, width: table.width, height: table.height, border: table.border, headerHeight: table.headerHeight,
+                         cells: table.cells, verticals: table.verticals, horizontals: table.horizontals)
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

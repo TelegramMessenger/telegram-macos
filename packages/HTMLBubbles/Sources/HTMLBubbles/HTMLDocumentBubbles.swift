@@ -59,64 +59,6 @@ public enum HTMLDocumentBubbles {
         }
         return file
     }
-
-    public static func decode(_ data: Data) -> String? {
-        guard !data.isEmpty, Int64(data.count) <= maxSize, let html = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return html
-    }
-
-    public enum Style: String {
-        case bare
-        case card
-        case bubble
-        case full
-    }
-
-    static let styleKey = "HTMLBubbles.documentStyle"
-    static let statsKey = "HTMLBubbles.documentStats"
-
-    public static var style: Style {
-        return style(UserDefaults.standard)
-    }
-
-    static func style(_ defaults: UserDefaults) -> Style {
-        return defaults.string(forKey: styleKey).flatMap { Style(rawValue: $0.lowercased()) } ?? .bare
-    }
-
-    public static let bubbleWidth: CGFloat = 440
-    public static let bubbleWidthRange: ClosedRange<CGFloat> = 200 ... 480
-
-    public static func widthHint(_ html: String) -> CGFloat? {
-        HTMLPreview(html).number(attribute: "data-width").map {
-            min(max(CGFloat($0), bubbleWidthRange.lowerBound), bubbleWidthRange.upperBound)
-        }
-    }
-
-    public static func bubbleWidth(_ html: String) -> CGFloat {
-        widthHint(html) ?? bubbleWidth
-    }
-
-    public static func isMorphable(_ html: String) -> Bool {
-        HTMLPreview(html).isMorphable
-    }
-
-    public static let skeletonHeight: CGFloat = 180
-    public static let heightHintRange: ClosedRange<CGFloat> = 40 ... 1200
-
-    public static func heightHint(_ html: String) -> CGFloat? {
-        HTMLPreview(html).number(attribute: "data-height").map {
-            min(max(CGFloat($0), heightHintRange.lowerBound), heightHintRange.upperBound)
-        }
-    }
-
-    public static func makeState(html: String) -> HTMLBubbleState {
-        let state = HTMLBubbleState(html: html, outgoing: false, engine: .twidget, selfContained: true)
-        state.heightHint = heightHint(html) ?? 0
-        state.showsStats = UserDefaults.standard.bool(forKey: statsKey)
-        return state
-    }
 }
 
 struct HTMLPreview {
@@ -142,26 +84,9 @@ struct HTMLPreview {
     }
 
     var isWidget: Bool {
-        guard let tag = root(skippingMeta: false),
+        guard let tag = root(),
               let value = attribute("class", in: tag), value.quoted, value.range.count <= 4096 else { return false }
         return bytes[value.range].split(whereSeparator: Self.isSpace).contains { matches($0.indices, "widget") }
-    }
-
-    var isMorphable: Bool {
-        guard let tag = root(skippingMeta: true) else { return false }
-        return attribute("data-morph", in: tag) != nil
-    }
-
-    func number(attribute name: String) -> Int? {
-        var cursor = 0
-        while let tag = nextTag(&cursor) {
-            if let value = attribute(name, in: tag) {
-                let digits = bytes[value.range].drop(while: Self.isSpace).prefix(5).prefix { (48...57).contains($0) }
-                if !digits.isEmpty { return digits.reduce(0) { $0 * 10 + Int($1 - 48) } }
-            }
-            skipTextBlock(tag, cursor: &cursor)
-        }
-        return nil
     }
 
     var plainText: String {
@@ -193,16 +118,12 @@ struct HTMLPreview {
         return result
     }
 
-    private func root(skippingMeta: Bool) -> Tag? {
+    private func root() -> Tag? {
         var cursor = 0
         var start = 0
         while let tag = nextTag(&cursor), bytes[start..<tag.start].allSatisfy(Self.isSpace) {
             if !tag.comment {
                 guard tag.opening else { return nil }
-                if skippingMeta, matches(tag.name, "meta") {
-                    start = cursor
-                    continue
-                }
                 if !skipTextBlock(tag, cursor: &cursor) { return tag }
             }
             start = cursor

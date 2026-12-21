@@ -1,9 +1,7 @@
-import Cocoa
+import Foundation
 import FoundationUtils
-import TGUIKit
 import SwiftSignalKit
 import TelegramCore
-import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
@@ -17,56 +15,6 @@ enum NewsSearchResults: Equatable {
             return query
         }
     }
-}
-
-private struct NewsSearchItemArguments {
-    let news: NewsArguments
-}
-
-private enum NewsSearchEntry: Comparable, Identifiable {
-    case post(index: Int, post: NewsPost)
-
-    var index: Int {
-        switch self {
-        case let .post(index, _):
-            return index
-        }
-    }
-
-    var stableId: AnyHashable {
-        switch self {
-        case let .post(_, post):
-            return post.identity
-        }
-    }
-
-    static func ==(lhs: NewsSearchEntry, rhs: NewsSearchEntry) -> Bool {
-        switch lhs {
-        case let .post(_, post):
-            if case .post(_, post) = rhs {
-                return true
-            }
-            return false
-        }
-    }
-
-    static func <(lhs: NewsSearchEntry, rhs: NewsSearchEntry) -> Bool {
-        return lhs.index < rhs.index
-    }
-
-    func row(_ arguments: NewsSearchItemArguments, initialSize: NSSize) -> NewsRow {
-        switch self {
-        case let .post(_, post):
-            return NewsPostRowItem(initialSize, stableId: stableId, context: arguments.news.context, post: post, isActive: false, hidesSeparator: false, feedback: nil, arguments: arguments.news)
-        }
-    }
-}
-
-private func newsSearchEntries(_ results: NewsSearchResults?) -> [NewsSearchEntry] {
-    guard case let .posts(_, posts)? = results else {
-        return []
-    }
-    return posts.enumerated().map { .post(index: $0.offset, post: $0.element) }
 }
 
 func newsSearchResults(service: any NewsFeedService, query: String, limit: Int32, delay interval: Double) -> Signal<NewsSearchResults, NoError> {
@@ -98,43 +46,43 @@ struct NewsSearchItems {
     let scrollsToTop: Bool
 }
 
-func newsSearchItems(results: Signal<NewsSearchResults?, NoError>, presentation: Signal<NewsSearchPresentation, NoError>, initialSize: Atomic<NSSize>, arguments: NewsArguments) -> Signal<NewsSearchItems, NoError> {
-    let itemArguments = NewsSearchItemArguments(news: arguments)
-    let previous = Atomic<[AnyHashable: (entry: AppearanceWrapperEntry<NewsSearchEntry>, item: NewsRow)]>(value: [:])
+func newsSearchItems(results: Signal<NewsSearchResults?, NoError>, presentation: Signal<NewsSearchPresentation, NoError>, initialSize: Atomic<NSSize>, makeRow: @escaping (NewsEntry, NSSize) -> NewsRow) -> Signal<NewsSearchItems, NoError> {
+    let previous = Atomic<[AnyHashable: (entry: AppearanceWrapperEntry<NewsEntry>, item: NewsRow)]>(value: [:])
     let previousQuery = Atomic<String?>(value: nil)
 
     return combineLatest(queue: prepareQueue, results, appearanceSignal, presentation)
     |> map { results, appearance, presentation -> NewsSearchItems in
         let cache = previous.with { $0 }
-        var next: [AnyHashable: (entry: AppearanceWrapperEntry<NewsSearchEntry>, item: NewsRow)] = [:]
+        var next: [AnyHashable: (entry: AppearanceWrapperEntry<NewsEntry>, item: NewsRow)] = [:]
         var items: [NewsRow] = []
-        for entry in newsSearchEntries(results) {
-            let index: Int
-            let value: NewsPost
-            switch entry {
-            case let .post(entryIndex, entryPost):
-                index = entryIndex
-                value = entryPost
-            }
-            var post = value
-            post.presentationScope = presentation.scope
+        guard case let .posts(query, posts)? = results else {
+            _ = previous.swap([:])
+            _ = previousQuery.swap(results?.query)
+            return NewsSearchItems(items: [], scrollsToTop: false)
+        }
+        let plan = NewsFeedRowsPresentation.search(posts, presentation: presentation, query: query, previousQuery: previousQuery.swap(query))
+        for row in plan["rows"]?.asList ?? [] {
+            guard case let .record(fields) = row, let index = fields["index"]?.asInt, posts.indices.contains(index) else { continue }
+            var post = posts[index]
+            post.presentationScope = fields["scope"]?.asInt ?? post.presentationScope
             post.surface = .search
-            post.displayMode = presentation.rowModes[post.identity] ?? presentation.mode
-            post.locksDisplayMode = presentation.locksDisplayMode
-            post.isTextExpanded = presentation.expandedText.contains(post.identity)
-            let wrapped = AppearanceWrapperEntry(entry: NewsSearchEntry.post(index: index, post: post), appearance: appearance)
+            post.searchQuery = fields["query"]?.asString
+            post.displayMode = fields["mode"]?.asInt.flatMap(NewsDisplayMode.init(rawValue:)) ?? post.displayMode
+            post.locksDisplayMode = fields["locked"]?.isTruthy == true
+            post.isTextExpanded = fields["expanded"]?.isTruthy == true
+            let entry = NewsEntry(index: index, content: .post(post: post, isActive: false, hidesSeparator: false, feedback: nil))
+            let wrapped = AppearanceWrapperEntry(entry: entry, appearance: appearance)
             let item: NewsRow
-            if let cached = cache[wrapped.stableId], cached.entry == wrapped {
+            if let cached = cache[entry.stableId], cached.entry == wrapped {
                 item = cached.item
             } else {
-                item = wrapped.entry.row(itemArguments, initialSize: initialSize.with { $0 })
+                item = makeRow(entry, initialSize.with { $0 })
             }
-            next[wrapped.stableId] = (wrapped, item)
+            next[entry.stableId] = (wrapped, item)
             items.append(item)
         }
         _ = previous.swap(next)
-        let isNewQuery = previousQuery.swap(results?.query) != results?.query
-        return NewsSearchItems(items: items, scrollsToTop: isNewQuery && !items.isEmpty)
+        return NewsSearchItems(items: items, scrollsToTop: plan["scrollToTop"]?.isTruthy == true)
     }
     |> deliverOnMainQueue
 }

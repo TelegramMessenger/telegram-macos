@@ -1,0 +1,25 @@
+component HeaderGlyph(icon, width, height, id = "", close = false, variant = "action") {
+    let ink = id == "addSubscriber" ? "rowText" : id == "infoActive" ? "accent" : "grayIcon"
+    let glyphs = ["addSubscriber": "td_menu_invite", "search": "td_top_bar_search", "call": "td_top_bar_call", "groupCall": "td_top_bar_group_call",
+        "newsExpand": "td_top_bar_news_expand", "newsCollapse": "td_top_bar_news_collapse",
+        "infoPanel": "td_top_bar_profile", "infoActive": "td_top_bar_profile",
+        "pinnedList": "td_pinned_show_all", "pinnedClose": "td_composer_box_button_close"]
+    ZStack {
+        if variant == "back" {
+            if close {
+                Icon(name: icon).frame(width: width, height: height)
+            } else {
+                Rect().frame(width: 32, height: 32).background("#999999|#737E87").hover(background: "#8A8A8A|#ABB3BA")
+                    .mask(path: "M15.83,8.47L15.3,8.83L9.17,14.97L8.7,15.5L8.67,16.17L8.7,16.5L9.17,17.03L15.33,23.17L15.83,23.53L16.17,23.53L16.63,23.17L16.67,22.5L16.5,22.27L11.17,16.83L11.5,16.73L22.83,16.73L23.17,16.67L23.43,16.5L23.63,16.17L23.63,15.83L23.17,15.33L22.83,15.27L11.5,15.27L11.17,15.17L16.67,9.5L16.63,8.83L16.17,8.47Z").accessibility(role: "none")
+            }
+        } else if id == "menu" {
+            Svg("""<svg viewBox="0 0 96 96" width="32" height="32"><circle cx="48" cy="30" r="6" fill="currentColor"/><circle cx="48" cy="48" r="6" fill="currentColor"/><circle cx="48" cy="66" r="6" fill="currentColor"/></svg>""")
+                .color(ink).hoverTint("rowText@0.65").frame(width: 32, height: 32).accessibility(role: "none")
+        } else if glyphs[id] != nil {
+            Image(glyphs[id]).tint(ink).hoverTint(id == "infoActive" ? ink : "rowText@0.65")
+                .contentMode("fit").frame(width: 32, height: 32).accessibility(role: "none").offset(y: id == "groupCall" ? 1 : 0)
+        } else {
+            Icon(name: icon).frame(width: width, height: height)
+        }
+    }.frame(width: 40, height: 40).cornerRadius(20).ripple("track")
+}

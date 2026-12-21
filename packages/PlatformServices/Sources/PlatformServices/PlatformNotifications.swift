@@ -1,0 +1,102 @@
+import Foundation
+
+public enum PlatformNotificationAuthorization: Hashable {
+    case notDetermined
+    case denied
+    case authorized
+    case provisional
+    case unsupported
+}
+
+public struct PlatformNotificationRequest {
+    public var identifier: String
+    public var title: String
+    public var subtitle: String?
+    public var body: String
+    public var soundName: String?
+    public var threadIdentifier: String?
+    public var categoryIdentifier: String?
+    public var userInfo: [String: Any]
+    public var attachmentURL: URL?
+    public var imageData: Data?
+    public var hasActionButton: Bool
+    public var dismissButtonTitle: String?
+
+    public static let defaultSoundName = "default"
+
+    public init(identifier: String, title: String, subtitle: String? = nil, body: String, soundName: String? = nil, threadIdentifier: String? = nil,
+                categoryIdentifier: String? = nil, userInfo: [String: Any] = [:], attachmentURL: URL? = nil, imageData: Data? = nil,
+                hasActionButton: Bool = true, dismissButtonTitle: String? = nil) {
+        self.identifier = identifier
+        self.title = title
+        self.subtitle = subtitle
+        self.body = body
+        self.soundName = soundName
+        self.threadIdentifier = threadIdentifier
+        self.categoryIdentifier = categoryIdentifier
+        self.userInfo = userInfo
+        self.attachmentURL = attachmentURL
+        self.imageData = imageData
+        self.hasActionButton = hasActionButton
+        self.dismissButtonTitle = dismissButtonTitle
+    }
+}
+
+public struct PlatformNotificationReplyAction {
+    public var identifier: String
+    public var title: String
+    public var buttonTitle: String
+    public var placeholder: String
+
+    public init(identifier: String, title: String, buttonTitle: String, placeholder: String) {
+        self.identifier = identifier
+        self.title = title
+        self.buttonTitle = buttonTitle
+        self.placeholder = placeholder
+    }
+}
+
+public struct PlatformNotificationCategory {
+    public var identifier: String
+    public var reply: PlatformNotificationReplyAction?
+
+    public init(identifier: String, reply: PlatformNotificationReplyAction? = nil) {
+        self.identifier = identifier
+        self.reply = reply
+    }
+}
+
+public struct PlatformDeliveredNotification {
+    public let identifier: String
+    public let userInfo: [String: Any]
+
+    public init(identifier: String, userInfo: [String: Any]) {
+        self.identifier = identifier
+        self.userInfo = userInfo
+    }
+}
+
+public enum PlatformNotificationResponse {
+    case opened
+    case replied(String)
+    case dismissedWithButton
+}
+
+public protocol PlatformNotificationsDelegate: AnyObject {
+    func platformNotificationDelivered(_ notification: PlatformDeliveredNotification)
+    func platformNotification(_ notification: PlatformDeliveredNotification, didReceive response: PlatformNotificationResponse)
+}
+
+public protocol PlatformNotifications: AnyObject {
+    var isSupported: Bool { get }
+    var delegate: PlatformNotificationsDelegate? { get set }
+    func setCategories(_ categories: [PlatformNotificationCategory])
+    func requestAuthorization(_ completion: @escaping (Bool) -> Void)
+    func authorizationStatus(_ completion: @escaping (PlatformNotificationAuthorization) -> Void)
+    func soundsEnabled(_ completion: @escaping (Bool) -> Void)
+    func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?)
+    func delivered(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void)
+    func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void)
+    func removeDelivered(identifiers: [String])
+    func removePending(identifiers: [String])
+}

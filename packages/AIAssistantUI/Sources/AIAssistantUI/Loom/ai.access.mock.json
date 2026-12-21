@@ -1,0 +1,11 @@
+{
+  "state": {"access": {"general": {"key": "", "level": "full", "folders": []}, "agents": []}},
+  "width": 480,
+  "height": 360,
+  "scenarios": {
+    "agents": {"state": {"access": {"general": {"key": "", "level": "ask", "folders": [1, 2]}, "agents": [
+      {"id": 3, "key": "agent.3", "name": "Researcher", "level": "readOnly", "folderCount": 0},
+      {"id": 4, "key": "agent.4", "name": "Translator", "level": "full", "folderCount": 1}]}}},
+    "dark": {"theme": "dark", "state": {"access": {"general": {"key": "", "level": "full", "folders": []}, "agents": [{"id": 3, "key": "agent.3", "name": "Researcher", "level": "ask", "folderCount": 2}]}}}
+  }
+}

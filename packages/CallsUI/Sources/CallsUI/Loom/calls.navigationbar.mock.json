@@ -1,1 +1,158 @@
-{"width": 640, "height": 80}
+{
+  "width": 640,
+  "height": 47,
+  "state": {
+    "viewWidth": 640,
+    "viewHeight": 47,
+    "width": 616,
+    "waveBaseHeight": 37,
+    "hostHeight": 47,
+    "bar": {
+      "group": false,
+      "title": "Alex Morgan",
+      "enabled": true,
+      "muted": false,
+      "isConnected": true,
+      "isSpeaking": true,
+      "canUnmute": true,
+      "flatWaves": false
+    },
+    "clockText": "02:14"
+  },
+  "scenarios": {
+    "privateMuted": {
+      "state": {
+        "bar": {
+          "group": false,
+          "title": "Alex Morgan",
+          "enabled": true,
+          "muted": true,
+          "isConnected": true,
+          "isSpeaking": true,
+          "canUnmute": true,
+          "flatWaves": false
+        }
+      }
+    },
+    "group": {
+      "state": {
+        "bar": {
+          "group": true,
+          "title": "Design sync",
+          "enabled": true,
+          "muted": false,
+          "isConnected": true,
+          "isSpeaking": true,
+          "canUnmute": true,
+          "flatWaves": false
+        }
+      }
+    },
+    "groupMuted": {
+      "state": {
+        "bar": {
+          "group": true,
+          "title": "Design sync",
+          "enabled": true,
+          "muted": true,
+          "isConnected": true,
+          "isSpeaking": false,
+          "canUnmute": true,
+          "flatWaves": false
+        }
+      }
+    },
+    "flush": {
+      "height": 38,
+      "state": {
+        "viewHeight": 38,
+        "width": 640,
+        "waveBaseHeight": 40,
+        "hostHeight": 38,
+        "bar": {
+          "group": false,
+          "title": "Alex Morgan",
+          "enabled": true,
+          "muted": false,
+          "isConnected": true,
+          "isSpeaking": true,
+          "canUnmute": true,
+          "flatWaves": false
+        },
+        "tokens": {
+          "callBarHeight": 38,
+          "callBarInset": 0
+        }
+      }
+    },
+    "flushMuted": {
+      "height": 38,
+      "state": {
+        "viewHeight": 38,
+        "width": 640,
+        "waveBaseHeight": 40,
+        "hostHeight": 38,
+        "bar": {
+          "group": false,
+          "title": "Alex Morgan",
+          "enabled": true,
+          "muted": true,
+          "isConnected": true,
+          "isSpeaking": true,
+          "canUnmute": true,
+          "flatWaves": false
+        },
+        "tokens": {
+          "callBarHeight": 38,
+          "callBarInset": 0
+        }
+      }
+    },
+    "flushGroup": {
+      "height": 38,
+      "state": {
+        "viewHeight": 38,
+        "width": 640,
+        "waveBaseHeight": 40,
+        "hostHeight": 38,
+        "bar": {
+          "group": true,
+          "title": "Design sync",
+          "enabled": true,
+          "muted": false,
+          "isConnected": true,
+          "isSpeaking": true,
+          "canUnmute": true,
+          "flatWaves": false
+        },
+        "tokens": {
+          "callBarHeight": 38,
+          "callBarInset": 0
+        }
+      }
+    },
+    "flushGroupForceMuted": {
+      "height": 38,
+      "state": {
+        "viewHeight": 38,
+        "width": 640,
+        "waveBaseHeight": 40,
+        "hostHeight": 38,
+        "bar": {
+          "group": true,
+          "title": "Design sync",
+          "enabled": true,
+          "muted": true,
+          "isConnected": true,
+          "isSpeaking": false,
+          "canUnmute": false,
+          "flatWaves": false
+        },
+        "tokens": {
+          "callBarHeight": 38,
+          "callBarInset": 0
+        }
+      }
+    }
+  }
+}

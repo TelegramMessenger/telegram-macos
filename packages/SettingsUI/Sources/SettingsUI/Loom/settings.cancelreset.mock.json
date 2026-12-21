@@ -1,0 +1,4 @@
+{
+  "state": {"phone": "12025550123", "hash": "h", "info": {"hash": "h", "length": 5, "type": "sms", "next": 1, "timeout": 60, "receivedAt": 0}},
+  "libraries": {"app.formatPhone": {"value": "+1 (202) 555-0123"}}
+}

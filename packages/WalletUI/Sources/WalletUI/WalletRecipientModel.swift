@@ -1,38 +1,11 @@
+import SwiftSignalKit
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
 import InputDataUI
-import Cocoa
-import TGUIKit
-import SwiftSignalKit
+import LoomAppKit
 import Postbox
 import TelegramCore
 import WalletContext
-import Localization
-import AppAnalytics
-private let walletExpandedPeersLimit = 30
-
-func walletRecipientIsEligiblePeer(_ peer: EnginePeer, accountPeerId: PeerId) -> Bool {
-    guard case let .user(user) = peer else {
-        return false
-    }
-    return user.canBeDirectRecipient(accountPeerId: accountPeerId)
-}
-
-func walletRecipientSearchPeers(local: [EnginePeer], remote: [EnginePeer]) -> [EnginePeer] {
-    var seen = Set<PeerId>()
-    return (local + remote).filter { seen.insert($0.id).inserted }
-}
-
-func walletSendIsTonDomainCandidate(_ value: String) -> Bool {
-    let value = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    return (value.hasSuffix(".ton") || value.hasSuffix(".t.me")) && value.count > 4 && !value.contains(" ")
-}
-
-@available(macOS 10.15, *)
-func walletNeedsRecipientResolution(_ value: String) -> Bool {
-    return WalletContext.transferAddress(from: value) != nil || walletSendIsTonDomainCandidate(value)
-}
 
 @available(macOS 10.15, *)
 enum WalletRecipientMode: Equatable {
@@ -41,126 +14,78 @@ enum WalletRecipientMode: Equatable {
 
     func giftForMove(restrictsTrading: Bool) -> (collectible: WalletContext.Collectible, slug: String)? {
         guard !restrictsTrading, case let .collectible(collectible) = self,
-              collectible.kind == .gift, let slug = collectible.giftSlug else {
-            return nil
-        }
+              collectible.kind == .gift, let slug = collectible.giftSlug else { return nil }
         return (collectible, slug)
     }
 }
 
 @available(macOS 10.15, *)
-enum WalletRecipientDestination: Equatable {
-    case send(address: String, publicKey: Data?)
-    case collectiblePreview(address: String, collectible: WalletContext.Collectible)
-}
-
-@available(macOS 10.15, *)
-func walletRecipientDestination(mode: WalletRecipientMode, address: String, publicKey: Data?) -> WalletRecipientDestination {
-    switch mode {
-    case .transfer:
-        return .send(address: address, publicKey: publicKey)
-    case let .collectible(collectible):
-        return .collectiblePreview(address: address, collectible: collectible)
-    }
-}
-
-func walletRecipientPeerAddress(_ addresses: [WalletUserAddress], peerId: PeerId) -> String? {
-    guard let entry = addresses.first(where: { $0.userId == peerId }) else {
-        return nil
-    }
-    let address = entry.address.trimmingCharacters(in: .whitespacesAndNewlines)
-    return address.isEmpty ? nil : address
-}
-
-@available(macOS 10.15, *)
-struct WalletRecipientState: Equatable {
-    var address: String = ""
-    var resolved: WalletContext.ResolvedTransferRecipient? = nil
-    var owner: WalletAddressOwner? = nil
-    var isResolving: Bool = false
-    var resolveFailed: Bool = false
-    var resolveRevision: Int = 0
-    var recentPeers: [EnginePeer]? = nil
-    var isSearchingLocalPeers: Bool = false
-    var isSearchingRemotePeers: Bool = false
-    var localSearchResults: [EnginePeer] = []
-    var remoteSearchResults: [EnginePeer] = []
-    var peerAddresses: [PeerId: String] = [:]
-    var resolvingPeerId: PeerId? = nil
-
-    mutating func beginSearch(_ query: String) -> Bool {
-        let searches = !query.isEmpty && WalletContext.transferAddress(from: query) == nil && !walletSendIsTonDomainCandidate(query)
-        if !searches || recipientQuery(self).isEmpty {
-            localSearchResults = []
-            remoteSearchResults = []
-        }
-        isSearchingLocalPeers = searches
-        isSearchingRemotePeers = searches
-        return searches
-    }
-
-    mutating func finishLocalSearch(_ peers: [EnginePeer]) {
-        localSearchResults = peers
-        isSearchingLocalPeers = false
-    }
-
-    mutating func finishRemoteSearch(_ peers: [EnginePeer]) {
-        remoteSearchResults = peers
-        isSearchingRemotePeers = false
-    }
-}
-
-@available(macOS 10.15, *)
-private func recipientQuery(_ state: WalletRecipientState) -> String {
-    return state.address.trimmingCharacters(in: .whitespacesAndNewlines)
-}
-
-@available(macOS 10.15, *)
-func walletMatchingPeers(_ state: WalletRecipientState) -> [EnginePeer] {
-    guard state.resolved == nil else {
-        return []
-    }
-    let peers = recipientQuery(state).isEmpty ? state.recentPeers ?? [] : walletRecipientSearchPeers(local: state.localSearchResults, remote: state.remoteSearchResults)
-    var seen = Set<PeerId>()
-    return Array(peers.filter { seen.insert($0.id).inserted }.prefix(walletExpandedPeersLimit))
-}
-
-@available(macOS 10.15, *)
-func walletRecipientSendOpensChat(hasPeer: Bool, address: String?) -> Bool {
-    return hasPeer && address != nil
-}
-
-@available(macOS 10.15, *)
-public func walletMoveCollectibleToGifts(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, collectible: WalletContext.Collectible?, slug: String, name: String, window: Window) {
-    let networkFee: Signal<Int64?, NoError>
-    if let address = collectible?.address ?? walletContext.stateValue.collectibles.items.first(where: { $0.giftSlug == slug })?.address {
-        networkFee = walletContext.estimateTransferFee(address: address, comment: .none)
-        |> map { Optional($0.fee) }
-        |> `catch` { _ -> Signal<Int64?, NoError> in .single(nil) }
-    } else {
-        networkFee = .single(nil)
-    }
-    guard let confirmation = walletGiftDepositConfirmationController(context: context, environment: environment, networkFee: networkFee, confirmed: {
-        _ = showModalProgress(signal: context.engine.payments.depositStarGift(peerId: context.peerId, slug: slug, hideSender: false), for: window).start(next: { payload in
-            let collectible = collectible ?? walletContext.stateValue.collectibles.items.first(where: { $0.giftSlug == slug }) ?? WalletContext.Collectible(address: payload.nftAddress, name: name, kind: .gift, giftSlug: slug)
-            _ = showModalProgress(signal: walletContext.prepareCollectibleDeposit(collectible: collectible, address: payload.nftAddress, payload: payload.payload, amount: payload.amount), for: window).start(next: { prepared in
-                submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: prepared, window: window, recipientName: nil, submitted: {
-                    closeAllModals(window: window)
-                    environment.showModalText(for: window, text: L.gift.moveToGiftsSuccess, button: L.alert.view, callback: { _ in
-                        _ = showModalProgress(signal: context.engine.payments.getUniqueStarGift(slug: slug), for: window).start(next: { gift in
-                            environment.openGift(gift)
-                        })
-                    })
-                })
-            }, error: { error in
-                presentWalletAuthorizationError(environment: environment, error, window: window, fallbackTitle: L.wallet.sendControllerTransferFailedTitle, fallbackText: L.wallet.sendControllerSendFailedInfo)
-            })
-        }, error: { _ in
-            environment.alert(for: window, info: L.unscoped.unknownError)
+public func walletMoveCollectibleToGifts(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, collectible: WalletContext.Collectible?, slug: String, name: String, window: Window, deposited: (() -> Void)? = nil) {
+    let deposit = WalletGiftDeposit(wallet: walletContext, collectible: collectible, slug: slug, name: name) { prepared in
+        submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: prepared, window: window, recipientName: nil, submitted: {
+            if let deposited { return deposited() }
+            LoomModals.closeAll(in: window)
+            showGiftNotice("movedToGifts", context: context, for: window) {
+                _ = pendingToast(context.engine.payments.getUniqueStarGift(slug: slug), for: window).start(next: environment.openGift)
+            }
         })
-    }) else {
-        environment.alert(for: window, info: L.unscoped.unknownError)
-        return
     }
-    showModal(with: confirmation, for: window, animationType: .scaleCenter)
+    if LoomScreens.present("wallet.giftDepositConfirmation", context: context, native: ["deposit": deposit], style: .alert, window: window) == nil {
+        showWalletNotice("unknownError", environment: environment, for: window)
+    }
+}
+
+@available(macOS 10.15, *)
+extension WalletContext.CollectiblesState {
+    func craftGift(slug: String, after generation: UInt64) -> WalletContext.Collectible? {
+        guard self.generation != generation, !isRefreshing, error == nil else { return nil }
+        return items.first { $0.kind == .gift && $0.giftSlug == slug }
+    }
+}
+
+@available(macOS 10.15, *)
+public func buyCraftGift(context: any AccountContextProtocol, window: Window, gift: StarGift.UniqueGift, hooks: WalletOnchainGiftHooks, ready: @escaping (StarGift.UniqueGift) -> Void) {
+    guard let price = gift.resellAmounts?.first(where: { $0.currency == .ton })?.amount.value, price > 0, let ui = WalletUIHooks.shared, let wallet = ui.walletContext(context), let address = wallet.stateValue.walletAddress else {
+        return showGiftNotice("transferFailed", context: context, for: window)
+    }
+    let (required, overflow) = price.addingReportingOverflow(100_000_000)
+    guard !overflow else { return showGiftNotice("transferFailed", context: context, for: window) }
+    if (wallet.stateValue.balance.currentValue ?? 0) < required {
+        return depositForOnchainGiftOffer(context: context, window: window, required: required, hooks: hooks) {
+            guard wallet.stateValue.walletAddress == address else { return }
+            buyCraftGift(context: context, window: window, gift: gift, hooks: hooks, ready: ready)
+        }
+    }
+    let action = StarGiftOnchainSaleAction.buy(expectedAmount: price, peerId: nil, hideName: true, text: nil, entities: nil)
+    performOnchainGiftWalletAction(context: context, window: window, gift: gift, action: action, hooks: hooks, submitted: { release in
+        let generation = wallet.stateValue.collectibles.generation
+        wallet.pollCollectibles(untilGiftSlug: gift.slug)
+        let arrival = wallet.state
+        |> map { $0.collectibles.craftGift(slug: gift.slug, after: generation) }
+        |> filter { $0 != nil }
+        |> take(1)
+        |> timeout(600, queue: .mainQueue(), alternate: .single(nil))
+        _ = pendingToast(arrival, for: window, cancellable: false).startStandalone(next: { collectible in
+            release()
+            guard let collectible, wallet.stateValue.walletAddress == address else { return showGiftNotice("transferFailed", context: context, for: window) }
+            moveCraftGift(context: context, environment: ui.makeEnvironment(context), wallet: wallet, collectible: collectible, gift: gift, window: window, ready: ready)
+        })
+    }, failed: { _ in })
+}
+
+@available(macOS 10.15, *)
+func moveCraftGift(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, collectible: WalletContext.Collectible, gift: StarGift.UniqueGift, window: Window, ready: @escaping (StarGift.UniqueGift) -> Void) {
+    walletMoveCollectibleToGifts(context: context, environment: environment, walletContext: wallet, collectible: collectible, slug: gift.slug, name: gift.title, window: window, deposited: {
+        let lookup = context.engine.payments.getUniqueStarGift(slug: gift.slug)
+        |> map(Optional.init)
+        |> `catch` { _ in Signal<StarGift.UniqueGift?, NoError>.single(nil) }
+        let owned = ((lookup |> then(Signal<StarGift.UniqueGift?, NoError>.complete() |> delay(3, queue: .mainQueue()))) |> restart)
+        |> filter { $0?.id == gift.id && $0?.slug == gift.slug && $0?.owner?.peerId == context.peerId }
+        |> take(1)
+        |> timeout(600, queue: .mainQueue(), alternate: .single(nil))
+        _ = pendingToast(owned, for: window).startStandalone(next: { updated in
+            guard let updated else { return showGiftNotice("transferFailed", context: context, for: window) }
+            ready(updated.withCraftChancePermille(updated.craftChancePermille ?? gift.craftChancePermille))
+        })
+    })
 }

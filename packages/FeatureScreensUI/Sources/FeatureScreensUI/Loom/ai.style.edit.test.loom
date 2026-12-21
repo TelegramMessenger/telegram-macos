@@ -1,0 +1,76 @@
+test "validation order and create flow" {
+    handle("appear")
+    expect(state("titleKey") == "AIStyleModal.NewStyleTitle")
+    expect(state("button").title == "AIStyleModal.Create")
+    expect(!element("delete").exists)
+    expect(element("icon").exists)
+    handle("primary")
+    expectCall("ui.shake", args: ["name"])
+    set(name: "  Pirate ")
+    handle("primary")
+    expectCall("ui.shake", args: ["instructions"])
+    set(instructions: "Arr\n")
+    handle("submit", args: ["name"])
+    expectCall("ui.shake", args: ["icon"])
+    tap("icon")
+    expectCall("ui.pickStatusEmoji", args: ["picked", "icon"])
+    handle("picked", args: ["123"])
+    expect(state("fileId") == "123")
+    handle("toggle", args: ["displayAuthor"])
+    expect(state("displayAuthor") == true)
+    handle("primary")
+    handle("primary")
+    handle("submit", args: ["name"])
+    expectCall("aiStyles.create", args: ["Pirate", "Arr", true, "123", 5], count: 1)
+    expectCall("ui.done", args: [["saved": true, "id": "77"]], count: 1)
+    expect(state("button").loading == true)
+}
+
+test "a failed save gives the button back with the error and can be retried" {
+    scenario("saveFails")
+    set(name: "Pirate", instructions: "Arr", fileId: "5")
+    handle("primary")
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("button").loading == false)
+    expect(state("saving") == false)
+    handle("primary")
+    expectCall("aiStyles.create", count: 2)
+}
+
+test "saved limit error shows premium upsell for free users and opens premium" {
+    scenario("savedLimit")
+    set(name: "Pirate", instructions: "Arr", fileId: "5", isPremium: false, savedLimitDefault: 5, savedLimitPremium: 20)
+    handle("primary")
+    expectCall("ui.alert", args: ["You can save up to 5 styles. Subscribe to Telegram Premium to increase this limit to 20.", "Increase Limit", "openPremium"], count: 1)
+    handle("openPremium")
+    expectCall("navigate.premium", count: 1)
+}
+
+test "saved limit error shows reached notice for premium users" {
+    scenario("savedLimit")
+    set(name: "Pirate", instructions: "Arr", fileId: "5", isPremium: true, savedLimitDefault: 5, savedLimitPremium: 20)
+    handle("primary")
+    expectCall("ui.alert", args: ["You have reached the limit of 20 saved styles."], count: 1)
+}
+
+test "edit mode sets title and button and shows delete confirmation" {
+    set(name: "Pirate", instructions: "Arr", fileId: "5", displayAuthor: true, isEditing: true, styleId: "11", accessHash: "22")
+    handle("appear")
+    expect(state("titleKey") == "AIStyleModal.EditStyleTitle")
+    expect(state("button").title == "AIStyleModal.Save")
+    expect(element("delete").exists)
+    handle("open", args: ["delete"])
+    expectCall("ui.confirmOption", count: 1)
+    handle("deleteConfirmed", args: [false])
+    expectCall("aiStyles.delete", args: ["11", "22", false])
+    expectCall("ui.done", args: [["saved": true]], count: 1)
+}
+
+test "editing saves the edited style without creating one" {
+    set(name: "Pirate ", instructions: "Arr", fileId: "5", displayAuthor: false, isEditing: true, styleId: "11", accessHash: "22")
+    handle("primary")
+    expectCall("aiStyles.edit", args: ["11", "22", "Pirate", "Arr", false, "5"], count: 1)
+    expectCall("aiStyles.create", count: 0)
+    expectCall("ui.done", args: [["saved": true]], count: 1)
+}

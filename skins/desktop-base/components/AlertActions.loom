@@ -1,0 +1,18 @@
+component AlertActions(ok, confirm = nil, enabled = true, destructive = false, monochrome = false, destructiveTint = "red", glass = nil, secondaryColor = "darkGrayText", stacks = false, width = 280, okTextWidth = nil, exactWidePrimary = false, cancel = "") {
+    let separate = confirm != nil && stacks
+    VStack(spacing: 8, alignment: .trailing) {
+        if separate {
+            BoxButton(title: confirm.text).onTap { emit("secondary") }.id("secondary")
+        }
+        HStack(spacing: 8, alignment: .center) {
+            Spacer()
+            if !separate && confirm != nil {
+                BoxButton(title: confirm.text).onTap { emit("secondary") }.id("secondary")
+            }
+            if confirm != nil && confirm.isThird {
+                BoxButton(title: cancel).onTap { emit("dismiss") }.id("cancel")
+            }
+            BoxButton(title: ok, color: destructive ? "red" : "accent", enabled: enabled).onTap { emit("primary") }.id("primary")
+        }.pixelCenter("round").fillWidth()
+    }.padding(h: infoInset - 8, v: 10).fillWidth()
+}

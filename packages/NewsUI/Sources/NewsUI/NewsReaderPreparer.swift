@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import QuartzCore
 import SwiftSignalKit
 import TelegramTheme
 
@@ -87,17 +88,12 @@ final class NewsReaderPreparer {
     }
 
     private static func key(_ entry: Wrapped, feed: Int) -> Key {
-        if case let .post(_, post, _, _, _) = entry.entry {
-            return Key(feed: feed, id: entry.stableId, mode: post.displayMode.rawValue)
-        }
-        return Key(feed: feed, id: entry.stableId, mode: -1)
+        Key(feed: feed, id: entry.entry.stableId, mode: displayMode(entry.entry)?.rawValue ?? -1)
     }
 
     private static func identity(_ entry: NewsEntry) -> String? {
-        switch entry {
-        case let .post(_, post, _, _, _):
-            return post.identity
-        case let .feedback(_, post, _, _, _):
+        switch entry.content {
+        case let .post(post, _, _, _), let .feedback(post, _, _, _):
             return post.identity
         default:
             return nil
@@ -105,17 +101,17 @@ final class NewsReaderPreparer {
     }
 
     private static func displayMode(_ entry: NewsEntry) -> NewsDisplayMode? {
-        if case let .post(_, post, _, _, _) = entry {
+        if case let .post(post, _, _, _) = entry.content {
             return post.displayMode
         }
         return nil
     }
 
     private static func displaying(_ entry: Wrapped, _ mode: NewsDisplayMode) -> Wrapped? {
-        guard case let .post(index, post, isActive, hidesSeparator, feedback) = entry.entry else { return nil }
+        guard case let .post(post, isActive, hidesSeparator, feedback) = entry.entry.content else { return nil }
         var shownPost = post
         shownPost.displayMode = mode
-        return Wrapped(entry: .post(index: index, post: shownPost, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback), appearance: entry.appearance)
+        return Wrapped(entry: NewsEntry(index: entry.entry.index, content: .post(post: shownPost, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback)), appearance: entry.appearance)
     }
 
     func dropCachedRows() {
@@ -172,8 +168,8 @@ final class NewsReaderPreparer {
         for entry in shown {
             let key = NewsReaderPreparer.key(entry, feed: feed)
             kept.insert(key)
-            if key.mode >= 0 {
-                kept.insert(Key(feed: feed, id: key.id, mode: key.mode == NewsDisplayMode.compact.rawValue ? NewsDisplayMode.expanded.rawValue : NewsDisplayMode.compact.rawValue))
+            if let mode = NewsDisplayMode(rawValue: key.mode) {
+                kept.insert(Key(feed: feed, id: key.id, mode: mode.other.rawValue))
             }
         }
         let candidates = cache.filter { !kept.contains($0.key) }.sorted { $0.value.stamp < $1.value.stamp }
@@ -192,23 +188,20 @@ final class NewsReaderPreparer {
             ?? entries.firstIndex { NewsReaderPreparer.identity($0.entry).map(request.visible.contains) == true } ?? 0
         let estimate: CGFloat = mode == .expanded ? screen / 2 : 90
         func height(_ entry: Wrapped) -> CGFloat {
-            guard case .post = entry.entry else { return 0 }
-            return cache[Key(feed: feed, id: entry.stableId, mode: mode.rawValue)]?.row.height ?? estimate
+            guard case .post = entry.entry.content else { return 0 }
+            return cache[Key(feed: feed, id: entry.entry.stableId, mode: mode.rawValue)]?.row.height ?? estimate
         }
-        var covered: CGFloat = 0
-        var index = anchorIndex
-        while index < entries.count, covered < screen * NewsReaderPreparer.bandBelow {
-            if let identity = NewsReaderPreparer.identity(entries[index].entry) { identities.insert(identity) }
-            covered += height(entries[index])
-            index += 1
+        func collect(from start: Int, step: Int, distance: CGFloat) {
+            var covered: CGFloat = 0
+            var index = start
+            while entries.indices.contains(index), covered < distance {
+                if let identity = NewsReaderPreparer.identity(entries[index].entry) { identities.insert(identity) }
+                covered += height(entries[index])
+                index += step
+            }
         }
-        covered = 0
-        index = anchorIndex - 1
-        while index >= 0, covered < screen * NewsReaderPreparer.bandAbove {
-            if let identity = NewsReaderPreparer.identity(entries[index].entry) { identities.insert(identity) }
-            covered += height(entries[index])
-            index -= 1
-        }
+        collect(from: anchorIndex, step: 1, distance: screen * NewsReaderPreparer.bandBelow)
+        collect(from: anchorIndex - 1, step: -1, distance: screen * NewsReaderPreparer.bandAbove)
         return identities
     }
 
@@ -220,13 +213,7 @@ final class NewsReaderPreparer {
         let target = entries.map { Wrapped(entry: $0, appearance: appearance) }
         let targetMode = target.lazy.compactMap { NewsReaderPreparer.displayMode($0.entry) }.first
         let switching = !windowed && shownMode != nil && targetMode != nil && targetMode != shownMode
-        var shownById: [AnyHashable: Wrapped] = [:]
-        if !feedChanged {
-            shownById.reserveCapacity(shown.count)
-            for entry in shown {
-                shownById[entry.stableId] = entry
-            }
-        }
+        let shownById = feedChanged ? [:] : Dictionary(shown.map { ($0.entry.stableId, $0) }, uniquingKeysWith: { $1 })
         let anchorIdentity = windowed ? priority.anchor : priority.near
         let anchor = anchorIdentity.flatMap { anchor in target.firstIndex { NewsReaderPreparer.identity($0.entry) == anchor } } ?? 0
         let windowStart = windowed ? max(0, anchor - 3) : 0
@@ -237,12 +224,8 @@ final class NewsReaderPreparer {
         plans.reserveCapacity(target.count)
         var later: [Int] = []
         for (position, entry) in target.enumerated() {
-            let old = shownById[entry.stableId]
-            if let old, old.isValueEqual(to: entry) {
-                plans.append(.ready)
-                continue
-            }
-            if let found = cache[NewsReaderPreparer.key(entry, feed: feed)], found.entry.isValueEqual(to: entry) {
+            let old = shownById[entry.entry.stableId]
+            if old?.isValueEqual(to: entry) == true || cache[NewsReaderPreparer.key(entry, feed: feed)]?.entry.isValueEqual(to: entry) == true {
                 plans.append(.ready)
                 continue
             }
@@ -256,24 +239,15 @@ final class NewsReaderPreparer {
             }
         }
         var background = Set<AnyHashable>()
-        if priority.restoresAll {
-            for position in later {
-                plans[position] = .create
-                background.insert(target[position].stableId)
-            }
-            later = []
-        } else if !urgent, !later.isEmpty {
-            let creates = plans.reduce(0) { $1 == .create ? $0 + 1 : $0 }
-            let picked: ArraySlice<Int>
-            if creates + later.count <= NewsReaderPreparer.smallChange {
-                picked = later[...]
-            } else {
-                picked = later.sorted { abs($0 - anchor) < abs($1 - anchor) }.prefix(NewsReaderPreparer.batch)
-            }
-            for position in picked {
-                plans[position] = .create
-                background.insert(target[position].stableId)
-            }
+        var picked: ArraySlice<Int> = []
+        if priority.restoresAll || (!urgent && plans.reduce(0) { $1 == .create ? $0 + 1 : $0 } + later.count <= NewsReaderPreparer.smallChange) {
+            picked = later[...]
+        } else if !urgent {
+            picked = later.sorted { abs($0 - anchor) < abs($1 - anchor) }.prefix(NewsReaderPreparer.batch)
+        }
+        for position in picked {
+            plans[position] = .create
+            background.insert(target[position].entry.stableId)
         }
 
         var result: [Wrapped] = []
@@ -285,7 +259,7 @@ final class NewsReaderPreparer {
                 result.append(entry)
             case .later:
                 pending += 1
-                if let old = shownById[entry.stableId] {
+                if let old = shownById[entry.entry.stableId] {
                     result.append(old)
                 }
             }
@@ -298,19 +272,19 @@ final class NewsReaderPreparer {
             var top: CGFloat = 0
             for entry in result {
                 guard top < screen * NewsReaderPreparer.builtScreens else { break }
-                released.remove(entry.stableId)
+                released.remove(entry.entry.stableId)
                 top += cache[NewsReaderPreparer.key(entry, feed: feed)]?.row.height ?? screen / 3
             }
             for identity in [priority.anchor, priority.near].compactMap({ $0 }) {
                 guard let index = result.firstIndex(where: { NewsReaderPreparer.identity($0.entry) == identity }) else { continue }
                 for position in max(0, index - NewsReaderPreparer.builtAround) ... min(result.count - 1, index + NewsReaderPreparer.builtAround) {
-                    released.remove(result[position].stableId)
+                    released.remove(result[position].entry.stableId)
                 }
             }
         }
 
         let left = shown
-        let diff = newsStableDiff(left: left, right: result, id: { $0.stableId })
+        let diff = newsStableDiff(left: left, right: result, id: { $0.entry.stableId })
         var created = 0
         var reused = 0
         var aborted = false
@@ -336,42 +310,38 @@ final class NewsReaderPreparer {
                 return nil
             }
             let made: NewsRow
-            if switching, let targetMode, let old = shownById[entry.stableId], NewsReaderPreparer.displaying(old, targetMode)?.isValueEqual(to: entry) == true,
+            if switching, let targetMode, let old = shownById[entry.entry.stableId], NewsReaderPreparer.displaying(old, targetMode)?.isValueEqual(to: entry) == true,
                let shownRow = cache[NewsReaderPreparer.key(old, feed: feed)]?.row as? NewsPostRowItem {
                 made = shownRow.sibling(displaying: targetMode)
             } else {
                 made = makeRow(entry.entry, initialSize)
             }
             _ = made.makeSize(width)
-            if let post = made as? NewsPostRowItem, switching ? !inBand(entry) : released.contains(entry.stableId) {
+            if let post = made as? NewsPostRowItem, switching ? !inBand(entry) : released.contains(entry.entry.stableId) {
                 post.releasePayload()
             }
             store(entry, row: made, feed: feed)
             created += 1
             return made
         }
-        var inserted: [(Int, NewsRow)] = []
-        inserted.reserveCapacity(diff.inserted.count)
-        for (index, entry) in diff.inserted {
-            guard let made = row(entry) else { break }
-            inserted.append((index, made))
-        }
-        var updated: [(Int, NewsRow)] = []
-        if !aborted {
-            updated.reserveCapacity(diff.updated.count)
-            for (index, entry) in diff.updated {
+        func makeChanges(_ changes: [(Int, Wrapped)]) -> [(Int, NewsRow)] {
+            var rows: [(Int, NewsRow)] = []
+            rows.reserveCapacity(changes.count)
+            for (index, entry) in changes {
                 guard let made = row(entry) else { break }
-                updated.append((index, made))
+                rows.append((index, made))
             }
+            return rows
         }
-        if aborted {
-            return nil
-        }
+        let inserted = makeChanges(diff.inserted)
+        guard !aborted else { return nil }
+        let updated = makeChanges(diff.updated)
+        guard !aborted else { return nil }
         let scroll: NewsFeedScroll
         if feedChanged, !priority.restoresAll {
             scroll = .top
         } else {
-            scroll = newsFeedScroll(.keep, leftIds: left.map { newsBaseIdentity($0.stableId) }, rightIds: result.map { newsBaseIdentity($0.stableId) }, preservesPrepends: true)
+            scroll = newsFeedScroll(.keep, leftIds: left.map { newsBaseIdentity($0.entry.stableId) }, rightIds: result.map { newsBaseIdentity($0.entry.stableId) }, preservesPrepends: true)
         }
         shown = result
         shownFeed = feed
@@ -385,7 +355,7 @@ final class NewsReaderPreparer {
         guard let feed = shownFeed, let mode = shownMode, mergedMode == mode, !shown.isEmpty, initialSize.width > 0 else {
             return NewsReaderShadow(pending: 0, measured: 0, rows: 0, payloads: 0, ms: 0)
         }
-        let other: NewsDisplayMode = mode == .compact ? .expanded : .compact
+        let other = mode.other
         let width = initialSize.width
         let wanted = band(shown, mode: other, feed: feed, request: request)
         let anchorIndex = request.anchor.flatMap { anchor in shown.firstIndex { NewsReaderPreparer.identity($0.entry) == anchor } } ?? 0
@@ -395,6 +365,15 @@ final class NewsReaderPreparer {
         }
         var pending = 0
         var measured = 0
+        func claim(_ key: Key, overBudget: Bool) -> Bool {
+            guard !shadowAttempted.contains(key) else { return false }
+            if overBudget {
+                pending += 1
+                return false
+            }
+            shadowAttempted.insert(key)
+            return true
+        }
         for step in 0 ..< shown.count * 2 {
             let index = step % 2 == 0 ? anchorIndex + step / 2 : anchorIndex - (step + 1) / 2
             guard index >= 0, index < shown.count else { continue }
@@ -405,14 +384,7 @@ final class NewsReaderPreparer {
             let overBudget = measured >= NewsReaderPreparer.shadowMinimum && CACurrentMediaTime() - started >= budget
             if let found = cache[key], found.entry.isValueEqual(to: flipped), let post = found.row as? NewsPostRowItem {
                 if post.width != width || (inBand && !post.hasPayload) {
-                    if shadowAttempted.contains(key) {
-                        continue
-                    }
-                    if overBudget {
-                        pending += 1
-                        continue
-                    }
-                    shadowAttempted.insert(key)
+                    guard claim(key, overBudget: overBudget) else { continue }
                     if post.width != width {
                         _ = post.makeSize(width)
                     } else {
@@ -425,16 +397,9 @@ final class NewsReaderPreparer {
                 }
                 continue
             }
-            if shadowAttempted.contains(key) {
-                continue
-            }
-            if overBudget {
-                pending += 1
-                continue
-            }
-            shadowAttempted.insert(key)
+            guard claim(key, overBudget: overBudget) else { continue }
             let made: NewsRow
-            if let shownRow = cache[NewsReaderPreparer.key(entry, feed: feed)]?.row as? NewsPostRowItem, shownRow.stableId == entry.stableId {
+            if let shownRow = cache[NewsReaderPreparer.key(entry, feed: feed)]?.row as? NewsPostRowItem, shownRow.stableId == entry.entry.stableId {
                 made = shownRow.sibling(displaying: other)
             } else {
                 made = makeRow(flipped.entry, initialSize)
@@ -446,14 +411,8 @@ final class NewsReaderPreparer {
             store(flipped, row: made, feed: feed)
             measured += 1
         }
-        var rows = 0
-        var payloads = 0
-        for (key, value) in cache where key.feed == feed && key.mode == other.rawValue {
-            rows += 1
-            if (value.row as? NewsPostRowItem)?.hasPayload == true {
-                payloads += 1
-            }
-        }
-        return NewsReaderShadow(pending: pending, measured: measured, rows: rows, payloads: payloads, ms: (CACurrentMediaTime() - started) * 1000)
+        let others = cache.lazy.filter { $0.key.feed == feed && $0.key.mode == other.rawValue }
+        let payloads = others.filter { ($0.value.row as? NewsPostRowItem)?.hasPayload == true }.count
+        return NewsReaderShadow(pending: pending, measured: measured, rows: others.count, payloads: payloads, ms: (CACurrentMediaTime() - started) * 1000)
     }
 }

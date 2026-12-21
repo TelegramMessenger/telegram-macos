@@ -32,6 +32,8 @@ public final class ImageDecodeCache<Key: Hashable, Value> {
     private let expiryTimer: DispatchSourceTimer
     private let onRemove: ((Key) -> Void)?
     private var removedKeys: [Key] = []
+    private var earliestExpiry: TimeInterval?
+    private var scheduledExpiry: TimeInterval?
 
     public init(maximumCost: Int, maximumCount: Int, maximumAge: TimeInterval, hitLifetime: TimeInterval? = nil, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, onRemove: ((Key) -> Void)? = nil) {
         precondition(maximumCost >= 0 && maximumCount >= 0 && maximumAge.isFinite && maximumAge > 0)
@@ -83,7 +85,15 @@ public final class ImageDecodeCache<Key: Hashable, Value> {
             let shortened = expires < entry.expires
             entry.expires = expires
             if shortened {
-                scheduleExpiry()
+                if let earliest = earliestExpiry {
+                    if expires < earliest {
+                        earliestExpiry = expires
+                        scheduleExpiry(now: now)
+                    }
+                } else {
+                    earliestExpiry = expires
+                    scheduleExpiry(now: now)
+                }
             }
         }
         whileHeld?(entry.key, entry.value)
@@ -106,7 +116,14 @@ public final class ImageDecodeCache<Key: Hashable, Value> {
         entries[key] = entry
         self.cost += cost
         prepend(entry)
-        scheduleExpiry()
+        if let earliest = earliestExpiry {
+            if entry.expires < earliest {
+                earliestExpiry = entry.expires
+            }
+        } else if entries.count == 1 {
+            earliestExpiry = entry.expires
+        }
+        scheduleExpiry(now: now)
         return true
     }
 
@@ -122,8 +139,10 @@ public final class ImageDecodeCache<Key: Hashable, Value> {
 
     public func removeExpired() {
         lock.lock()
-        expire(before: clock())
-        scheduleExpiry()
+        let now = clock()
+        scheduledExpiry = nil
+        expire(before: now)
+        scheduleExpiry(now: now)
         unlockAndReportRemovals()
     }
 
@@ -132,6 +151,7 @@ public final class ImageDecodeCache<Key: Hashable, Value> {
         while let entry = oldest {
             remove(entry)
         }
+        earliestExpiry = nil
         scheduleExpiry()
         unlockAndReportRemovals()
     }
@@ -148,14 +168,49 @@ public final class ImageDecodeCache<Key: Hashable, Value> {
     }
 
     private func expire(before now: TimeInterval) {
-        for entry in entries.values.filter({ $0.expires <= now }) { remove(entry) }
+        if let earliest = earliestExpiry, earliest > now {
+            return
+        }
+        var expired: [Entry] = []
+        var nextEarliest: TimeInterval?
+        for entry in entries.values {
+            if entry.expires <= now {
+                expired.append(entry)
+            } else if nextEarliest == nil || entry.expires < nextEarliest! {
+                nextEarliest = entry.expires
+            }
+        }
+        for entry in expired {
+            remove(entry)
+        }
+        earliestExpiry = nextEarliest
     }
 
-    private func scheduleExpiry() {
-        if let expires = entries.values.map({ $0.expires }).min() {
-            expiryTimer.schedule(deadline: .now() + max(0.001, expires - clock()))
+    private func scheduleExpiry(now: TimeInterval? = nil) {
+        if entries.isEmpty {
+            earliestExpiry = nil
+            if scheduledExpiry != nil {
+                scheduledExpiry = nil
+                expiryTimer.schedule(deadline: .distantFuture)
+            }
+            return
+        }
+        let next: TimeInterval
+        if let earliest = earliestExpiry {
+            next = earliest
         } else {
-            expiryTimer.schedule(deadline: .distantFuture)
+            var minimum = TimeInterval.infinity
+            for entry in entries.values {
+                if entry.expires < minimum {
+                    minimum = entry.expires
+                }
+            }
+            earliestExpiry = minimum
+            next = minimum
+        }
+        if scheduledExpiry != next {
+            scheduledExpiry = next
+            expiryTimer.schedule(deadline: .now() + max(0.001, next - (now ?? clock())))
         }
     }
 
@@ -163,6 +218,9 @@ public final class ImageDecodeCache<Key: Hashable, Value> {
         entries.removeValue(forKey: entry.key)
         cost -= entry.cost
         unlink(entry)
+        if let earliest = earliestExpiry, entry.expires <= earliest {
+            earliestExpiry = nil
+        }
         if onRemove != nil { removedKeys.append(entry.key) }
     }
 

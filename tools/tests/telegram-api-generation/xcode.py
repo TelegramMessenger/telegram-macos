@@ -69,12 +69,15 @@ run(build, "incremental-build")
 assert output.stat().st_mtime_ns == modified
 schema = api / "swift_scheme.tl"
 schema.write_text(schema.read_text() + "\n")
+run(build, "stale-schema-build", success=False)
+run(prepare, "schema-update-prepare")
 run(build, "schema-update-build")
 run(prepare + ["--check"], "updated-check")
 script = api / "generate-swiftpm.sh"
 script.write_text(script.read_text() + "\nexit 37\n")
-run(build, "failed-generator-build", success=False)
-log = (root / "failed-generator-build.log").read_text()
+run(prepare, "failed-generator-prepare", success=False)
+log = (root / "failed-generator-prepare.log").read_text()
 assert "error: TelegramApi generation:" in log
+run(build, "failed-generator-build", success=False)
 assert subprocess.check_output([str(product)], text=True).strip() == "peerUser"
 print("All Xcode integration checks passed; logs: " + str(root), flush=True)

@@ -1,123 +1,86 @@
-import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatListFilter]) -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> {
-    typealias FolderSecretChats = (
-        userIds: Set<EnginePeer.Id>,
-        associatedPeerIds: [EnginePeer.Id: Set<EnginePeer.Id>],
-        secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]],
-        userIdBySecretChatId: [EnginePeer.Id: EnginePeer.Id]
-    )
-
-    func folderSecretChats(userIds: Set<EnginePeer.Id>, associatedPeerIds: [EnginePeer.Id: Set<EnginePeer.Id>], userIdsOfFolderSecretChats: [EnginePeer.Id: EnginePeer.Id]) -> FolderSecretChats {
-        var secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]] = [:]
-        var userIdBySecretChatId = userIdsOfFolderSecretChats
-        for (userId, peerIds) in associatedPeerIds {
-            let secretChatIds = peerIds.filter { $0.namespace == Namespaces.Peer.SecretChat }.sorted()
-            if !secretChatIds.isEmpty {
-                secretChatsByUserId[userId] = secretChatIds
-                for secretChatId in secretChatIds {
-                    userIdBySecretChatId[secretChatId] = userId
-                }
-            }
-        }
-        return (userIds, associatedPeerIds, secretChatsByUserId, userIdBySecretChatId)
+    let rules = filters.compactMap { filter -> ChatListFilterData? in
+        guard case let .filter(_, _, _, data) = filter else { return nil }
+        return data
     }
-
-    return Signal<[ChatListFilter], NoError>.single(filters)
+    let listed = Set(rules.flatMap { $0.includePeers.peers + $0.includePeers.pinnedPeers + $0.excludePeers })
+    let users = listed.filter { $0.namespace == Namespaces.Peer.CloudUser }
+    let secretIds = listed.filter { $0.namespace == Namespaces.Peer.SecretChat }
+    let postbox = engine.account.postbox
+    let owners = postbox.transaction { transaction in
+        Dictionary(uniqueKeysWithValues: secretIds.compactMap { id in
+            transaction.getPeer(id)?.associatedPeerId.map { (id, $0) }
+        })
+    }
+    let associatedPeerIdsKey: EngineRawPostboxViewKey = .associatedPeerIds(peerIds: users)
+    let associations = postbox.combinedView(keys: [associatedPeerIdsKey])
+    |> map { ($0.views[associatedPeerIdsKey] as? EngineRawAssociatedPeerIdsView)?.associatedPeerIds ?? [:] }
     |> distinctUntilChanged
-    |> mapToSignal { filters -> Signal<([ChatListFilter], FolderSecretChats), NoError> in
-        var folderUserIds = Set<EnginePeer.Id>()
-        var folderSecretChatIds = Set<EnginePeer.Id>()
-        for case let .filter(_, _, _, data) in filters {
-            for peerId in data.includePeers.peers + data.includePeers.pinnedPeers + data.excludePeers {
-                if peerId.namespace == Namespaces.Peer.CloudUser {
-                    folderUserIds.insert(peerId)
-                } else if peerId.namespace == Namespaces.Peer.SecretChat {
-                    folderSecretChatIds.insert(peerId)
-                }
-            }
+    return combineLatest(owners, associations)
+    |> mapToSignal { owners, associations -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> in
+        let secretChatsByUserId = associations.mapValues { ids in
+            ids.filter { $0.namespace == Namespaces.Peer.SecretChat }.sorted()
         }
-        let userIdsOfFolderSecretChats: Signal<[EnginePeer.Id: EnginePeer.Id], NoError> = engine.account.postbox.transaction { transaction -> [EnginePeer.Id: EnginePeer.Id] in
-            var result: [EnginePeer.Id: EnginePeer.Id] = [:]
-            for peerId in folderSecretChatIds {
-                if let associatedPeerId = transaction.getPeer(peerId)?.associatedPeerId {
-                    result[peerId] = associatedPeerId
-                }
-            }
-            return result
-        }
-        let associatedPeerIdsKey: EngineRawPostboxViewKey = .associatedPeerIds(peerIds: folderUserIds)
-        let associatedPeerIds: Signal<[EnginePeer.Id: Set<EnginePeer.Id>], NoError> = engine.account.postbox.combinedView(keys: [associatedPeerIdsKey])
-        |> map { view -> [EnginePeer.Id: Set<EnginePeer.Id>] in
-            return (view.views[associatedPeerIdsKey] as? EngineRawAssociatedPeerIdsView)?.associatedPeerIds ?? [:]
-        }
-        |> distinctUntilChanged
-        return combineLatest(userIdsOfFolderSecretChats, associatedPeerIds)
-        |> map { userIdsOfFolderSecretChats, associatedPeerIds -> ([ChatListFilter], FolderSecretChats) in
-            return (filters, folderSecretChats(userIds: folderUserIds, associatedPeerIds: associatedPeerIds, userIdsOfFolderSecretChats: userIdsOfFolderSecretChats))
-        }
-    }
-    |> mapToSignal { filters, secretChats -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> in
-        let secretChatsByUserId = secretChats.secretChatsByUserId
-        let userIdBySecretChatId = secretChats.userIdBySecretChatId
-
-        func expand(_ peerIds: [EnginePeer.Id]) -> [EnginePeer.Id] {
-            return chatListFilterBadgePeerIds(peerIds, secretChatsByUserId: secretChatsByUserId)
+        var userIdBySecretChatId = owners
+        for (user, chats) in secretChatsByUserId {
+            for chat in chats { userIdBySecretChatId[chat] = user }
         }
 
-        var unreadCountItems: [EngineRawUnreadMessageCountsItem] = []
-        unreadCountItems.append(.totalInGroup(.root))
-        var additionalPeerIds = Set<EnginePeer.Id>()
-        var additionalGroupIds = Set<EnginePeerGroupId>()
-        for case let .filter(_, _, _, data) in filters {
-            additionalPeerIds.formUnion(expand(data.includePeers.peers))
-            additionalPeerIds.formUnion(expand(data.includePeers.pinnedPeers))
-            additionalPeerIds.formUnion(expand(data.excludePeers))
-            if !data.excludeArchived {
-                additionalGroupIds.insert(Namespaces.PeerGroup.archive)
-            }
-        }
-        additionalPeerIds.formUnion(userIdBySecretChatId.values)
-        if !additionalPeerIds.isEmpty {
-            for peerId in additionalPeerIds {
-                unreadCountItems.append(.peer(id: peerId, handleThreads: true))
-            }
-        }
-        for groupId in additionalGroupIds {
-            unreadCountItems.append(.totalInGroup(groupId))
-        }
+        let additionalPeerIds = listed.union(userIdBySecretChatId.keys).union(userIdBySecretChatId.values)
+        var unreadCountItems: [EngineRawUnreadMessageCountsItem] = [.totalInGroup(.root)]
+        if rules.contains(where: { !$0.excludeArchived }) { unreadCountItems.append(.totalInGroup(Namespaces.PeerGroup.archive)) }
+        unreadCountItems += additionalPeerIds.map { .peer(id: $0, handleThreads: true) }
 
         let globalNotificationsKey: EngineRawPostboxViewKey = .preferences(keys: Set([PreferencesKeys.globalNotifications]))
         let unreadKey: EngineRawPostboxViewKey = .unreadCounts(items: unreadCountItems)
-        let associatedPeerIdsKey: EngineRawPostboxViewKey = .associatedPeerIds(peerIds: secretChats.userIds)
-        var keys: [EngineRawPostboxViewKey] = []
-        keys.append(globalNotificationsKey)
-        keys.append(unreadKey)
-        keys.append(associatedPeerIdsKey)
-        for peerId in additionalPeerIds {
-            keys.append(.basicPeer(peerId))
+        var keys = [globalNotificationsKey, unreadKey, associatedPeerIdsKey]
+        for id in additionalPeerIds {
+            keys.append(.basicPeer(id))
+            if id.namespace == Namespaces.Peer.CloudChannel {
+                keys.append(.cachedPeerData(peerId: id))
+                keys.append(.combinedReadState(peerId: id, handleThreads: false))
+            }
         }
 
-        return engine.account.postbox.combinedView(keys: keys)
+        return postbox.combinedView(keys: keys)
         |> filter { view -> Bool in
             let associatedPeerIds = (view.views[associatedPeerIdsKey] as? EngineRawAssociatedPeerIdsView)?.associatedPeerIds ?? [:]
-            return associatedPeerIds == secretChats.associatedPeerIds
+            return associatedPeerIds == associations
         }
-        |> map { view -> (Int, [(ChatListFilter, Int, Bool)]) in
+        |> mapToSignal { view -> Signal<(CombinedView, [EnginePeer.Id: Bool]), NoError> in
+            let seed = postbox.seedConfiguration
+            let threaded = additionalPeerIds.filter { id in
+                guard let peer = (view.views[.basicPeer(id)] as? EngineRawBasicPeerView)?.peer else { return false }
+                return seed.peerSummaryIsThreadBased(peer, nil).value
+            }
+            guard !threaded.isEmpty else { return .single((view, [:])) }
+            return postbox.transaction { transaction in
+                var badges: [EnginePeer.Id: Bool] = [:]
+                for id in threaded {
+                    if transaction.getPeerCachedData(peerId: id).map(seed.decodeDisplayPeerAsRegularChat) == true {
+                        if transaction.getCombinedPeerReadState(id)?.isUnread == true { badges[id] = true }
+                    } else {
+                        let topics = transaction.getMessageHistoryThreadIndex(peerId: id, limit: 20)
+                        for topic in topics where topic.info.summary.totalUnreadCount > 0 {
+                            badges[id] = badges[id] == true || topic.info.summary.mutedUntil == nil
+                        }
+                    }
+                }
+                return (view, badges)
+            }
+        }
+        |> map { view, badges -> (Int, [(ChatListFilter, Int, Bool)]) in
             guard let unreadCounts = view.views[unreadKey] as? EngineRawUnreadMessageCountsView else {
                 return (0, [])
             }
 
-            let globalNotificationSettings: GlobalNotificationSettings
-            if let settingsView = view.views[globalNotificationsKey] as? EngineRawPreferencesView, let settings = settingsView.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self) {
-                globalNotificationSettings = settings
-            } else {
-                globalNotificationSettings = GlobalNotificationSettings.defaultSettings
-            }
-            let globalNotificationSettingsAccessor = globalNotificationSettings.postboxAccessor
+            let preferences = view.views[globalNotificationsKey] as? EngineRawPreferencesView
+            let settings = preferences?.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self)
+            let globalNotificationSettingsAccessor = (settings ?? .defaultSettings).postboxAccessor
 
             var result: [(ChatListFilter, Int, Bool)] = []
 
@@ -130,31 +93,23 @@ func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatListFilter]
                     totalStates[.root] = state
                 case let .totalInGroup(groupId, state):
                     totalStates[groupId] = state
-                case let .peer(peerId, state):
-                    if let state = state, state.isUnread {
-                        if let peerView = view.views[.basicPeer(peerId)] as? EngineRawBasicPeerView, let peer = peerView.peer {
-                            let settingsView: EngineRawBasicPeerView
-                            if let userId = userIdBySecretChatId[peerId], let userView = view.views[.basicPeer(userId)] as? EngineRawBasicPeerView {
-                                settingsView = userView
-                            } else {
-                                settingsView = peerView
-                            }
-
-                            let tag = engine.account.postbox.seedConfiguration.peerSummaryCounterTags(peer, settingsView.isContact)
-
-                            let isMutedByDefault = !globalNotificationSettingsAccessor.defaultIncludePeer(peer)
-                            let isMuted: Bool
-                            if let notificationSettings = settingsView.notificationSettings as? TelegramPeerNotificationSettings {
-                                isMuted = notificationSettings.isRemovedFromTotalUnreadCount(default: isMutedByDefault)
-                            } else {
-                                isMuted = isMutedByDefault
-                            }
-                            if let groupId = peerView.groupId {
-                                unreadChats[peerId] = ChatListFilterBadgeChat(tag: tag, groupId: groupId, isMuted: isMuted)
-                            }
-                        }
-                    }
+                case .peer:
+                    break
                 }
+            }
+
+            for case let .peer(peerId, state) in unreadCounts.entries {
+                guard let peerView = view.views[.basicPeer(peerId)] as? EngineRawBasicPeerView, let peer = peerView.peer, let groupId = peerView.groupId else {
+                    continue
+                }
+                let threaded = postbox.seedConfiguration.peerSummaryIsThreadBased(peer, nil).value
+                guard threaded ? badges[peerId] != nil : state?.isUnread == true else { continue }
+                let settingsView = userIdBySecretChatId[peerId].flatMap { view.views[.basicPeer($0)] as? EngineRawBasicPeerView } ?? peerView
+                let tag = postbox.seedConfiguration.peerSummaryCounterTags(peer, settingsView.isContact)
+                let isMutedByDefault = !globalNotificationSettingsAccessor.defaultIncludePeer(peer)
+                let notificationSettings = settingsView.notificationSettings as? TelegramPeerNotificationSettings
+                let isMuted = notificationSettings?.isRemovedFromTotalUnreadCount(default: isMutedByDefault) ?? isMutedByDefault
+                unreadChats[peerId] = ChatListFilterBadgeChat(tag: tag, groupId: groupId, isMuted: isMuted, isUnreadInGroupTotals: badges[peerId] ?? true)
             }
 
             let totalBadge = 0
@@ -165,48 +120,11 @@ func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatListFilter]
                 if case let .filter(_, _, _, data) = filter {
                     let tags = chatListFilterBadgeCategoryTags(data.categories)
 
-                    if let totalState = totalStates[.root] {
+                    for (id, totals) in totalStates where id == .root || !data.excludeArchived {
                         for tag in tags {
-                            if data.excludeMuted {
-                                if let value = totalState.filteredCounters[tag] {
-                                    if value.chatCount != 0 {
-                                        count += Int(value.chatCount)
-                                        unmutedUnreadCount += Int(value.chatCount)
-                                    }
-                                }
-                            } else {
-                                if let value = totalState.absoluteCounters[tag] {
-                                    count += Int(value.chatCount)
-                                }
-                                if let value = totalState.filteredCounters[tag] {
-                                    if value.chatCount != 0 {
-                                        unmutedUnreadCount += Int(value.chatCount)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if !data.excludeArchived {
-                        if let totalState = totalStates[Namespaces.PeerGroup.archive] {
-                            for tag in tags {
-                                if data.excludeMuted {
-                                    if let value = totalState.filteredCounters[tag] {
-                                        if value.chatCount != 0 {
-                                            count += Int(value.chatCount)
-                                            unmutedUnreadCount += Int(value.chatCount)
-                                        }
-                                    }
-                                } else {
-                                    if let value = totalState.absoluteCounters[tag] {
-                                        count += Int(value.chatCount)
-                                    }
-                                    if let value = totalState.filteredCounters[tag] {
-                                        if value.chatCount != 0 {
-                                            unmutedUnreadCount += Int(value.chatCount)
-                                        }
-                                    }
-                                }
-                            }
+                            let unmuted = Int(totals.filteredCounters[tag]?.chatCount ?? 0)
+                            count += data.excludeMuted ? unmuted : Int(totals.absoluteCounters[tag]?.chatCount ?? 0)
+                            unmutedUnreadCount += unmuted
                         }
                     }
                     let correction = chatListFilterBadgeCorrection(data: data, unreadChats: unreadChats, secretChatsByUserId: secretChatsByUserId, userIdBySecretChatId: userIdBySecretChatId)
@@ -242,25 +160,16 @@ struct ChatListFilterBadgeChat: Equatable {
     var tag: EnginePeerSummaryCounterTags
     var groupId: EnginePeerGroupId
     var isMuted: Bool
+    var isUnreadInGroupTotals: Bool = true
 }
 
 func chatListFilterBadgeCategoryTags(_ categories: ChatListFilterPeerCategories) -> [EnginePeerSummaryCounterTags] {
     var tags: [EnginePeerSummaryCounterTags] = []
-    if categories.contains(.contacts) {
-        tags.append(.contact)
-    }
-    if categories.contains(.nonContacts) {
-        tags.append(.nonContact)
-    }
-    if categories.contains(.groups) {
-        tags.append(.group)
-    }
-    if categories.contains(.bots) {
-        tags.append(.bot)
-    }
-    if categories.contains(.channels) {
-        tags.append(.channel)
-    }
+    if categories.contains(.contacts) { tags.append(.contact) }
+    if categories.contains(.nonContacts) { tags.append(.nonContact) }
+    if categories.contains(.groups) { tags.append(.group) }
+    if categories.contains(.bots) { tags.append(.bot) }
+    if categories.contains(.channels) { tags.append(.channel) }
     return tags
 }
 
@@ -284,8 +193,9 @@ func chatListFilterBadgeCorrection(data: ChatListFilterData, unreadChats: [Engin
             isGroupListed = chat.groupId == Namespaces.PeerGroup.archive && !data.excludeArchived
         }
         let isInCategories = isGroupListed && tags.contains(chat.tag)
-        let isCountedByTotals = isInCategories && !(chat.isMuted && data.excludeMuted)
-        let isCountedByUnmutedTotals = isInCategories && !chat.isMuted
+        let hasUnmutedUnread = chat.isUnreadInGroupTotals && !chat.isMuted
+        let isCountedByTotals = isInCategories && chat.isUnreadInGroupTotals && !(chat.isMuted && data.excludeMuted)
+        let isCountedByUnmutedTotals = isInCategories && hasUnmutedUnread
 
         let identity = userIdBySecretChatId[peerId] ?? peerId
         let isShown: Bool
@@ -300,7 +210,7 @@ func chatListFilterBadgeCorrection(data: ChatListFilterData, unreadChats: [Engin
         }
 
         count += (isShown ? 1 : 0) - (isCountedByTotals ? 1 : 0)
-        unmuted += (isShown && !chat.isMuted ? 1 : 0) - (isCountedByUnmutedTotals ? 1 : 0)
+        unmuted += (isShown && hasUnmutedUnread ? 1 : 0) - (isCountedByUnmutedTotals ? 1 : 0)
     }
     return (count, unmuted)
 }

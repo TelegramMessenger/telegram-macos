@@ -1,6 +1,4 @@
-#if canImport(AppKit)
 import AppKit
-import RichTextEditorCore
 
 @available(macOS 12, *)
 public enum MediaControlsKind: Equatable { case singleImage, singleVideo, collage, slider }
@@ -14,6 +12,21 @@ public struct MediaControlsContext: Equatable {
 }
 
 @available(macOS 12, *)
+struct HostedMediaControls {
+    let view: NSView
+    let context: MediaControlsContext
+
+    func matchesLayout(kind: MediaControlsKind, size: CGSize, tiles: [CGRect]) -> Bool {
+        guard context.kind == kind, Int(context.areaSize.width) == Int(size.width),
+              Int(context.areaSize.height) == Int(size.height), context.tileFrames.count == tiles.count else { return false }
+        return zip(context.tileFrames, tiles).allSatisfy { previous, current in
+            Int(previous.minX) == Int(current.minX) && Int(previous.minY) == Int(current.minY)
+                && Int(previous.width) == Int(current.width) && Int(previous.height) == Int(current.height)
+        }
+    }
+}
+
+@available(macOS 12, *)
 public protocol MediaGroupSliderSelectionProviding: AnyObject {
     var currentMediaIndex: Int? { get }
 }
@@ -23,16 +36,7 @@ protocol MediaControlsProviding: CanvasBlock {
     var mediaControlsKind: MediaControlsKind? { get }
     var mediaAreaFrame: CGRect { get }
     func mediaTileFrames() -> [CGRect]
-    /// Horizontal content margin, set by the canvas so a media block bleeds to the CURRENT canvas edge
-    /// rather than a fixed page margin (lets a compact host use a small margin without clipping images).
     var contentMargin: CGFloat { get set }
-}
-
-@available(macOS 12, *)
-extension ImageBlockBox: MediaControlsProviding {
-    var mediaControlsKind: MediaControlsKind? { .singleImage }
-    var mediaAreaFrame: CGRect { imageRect() }
-    func mediaTileFrames() -> [CGRect] { [mediaAreaFrame] }
 }
 
 @available(macOS 12, *)
@@ -68,4 +72,3 @@ extension MediaGroupBlockBox: MediaControlsProviding {
         }
     }
 }
-#endif

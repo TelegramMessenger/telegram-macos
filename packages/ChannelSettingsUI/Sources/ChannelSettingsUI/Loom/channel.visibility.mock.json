@@ -1,0 +1,588 @@
+{
+  "height": 1300,
+  "state": {
+    "data": {
+      "ready": true,
+      "kind": "broadcast",
+      "addressName": "loom_news",
+      "prefix": "https://t.me/",
+      "displayPrefix": "t.me/",
+      "isNew": false,
+      "link": {
+        "url": "https://t.me/+secret",
+        "joined": 2
+      },
+      "joined": [
+        "7",
+        "8"
+      ],
+      "canOpenLink": true,
+      "admined": [],
+      "adminedCount": 0,
+      "isPremium": false,
+      "premiumIsBlocked": false,
+      "freeLimit": 10,
+      "premiumLimit": 20,
+      "usernames": [
+        {
+          "username": "loom_news",
+          "active": true,
+          "editable": true
+        },
+        {
+          "username": "loom",
+          "active": true,
+          "editable": false
+        },
+        {
+          "username": "old_loom",
+          "active": false,
+          "editable": false
+        }
+      ],
+      "discussion": false,
+      "joinToSend": false,
+      "requestToJoin": false,
+      "copyProtected": false
+    },
+    "items": [
+      {
+        "username": "loom_news",
+        "active": true,
+        "editable": true
+      },
+      {
+        "username": "loom",
+        "active": true,
+        "editable": false
+      },
+      {
+        "username": "old_loom",
+        "active": false,
+        "editable": false
+      }
+    ],
+    "username": "loom_news"
+  },
+  "scenarios": {
+    "none": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "none"
+        },
+        "items": []
+      }
+    },
+    "channelPrivate": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "broadcast",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "username": ""
+      }
+    },
+    "channelNew": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "broadcast",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": true,
+          "link": null,
+          "joined": [],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "username": ""
+      }
+    },
+    "channelChecking": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "broadcast",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": null,
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "selected": "public",
+        "username": ""
+      }
+    },
+    "channelLimit": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "broadcast",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [
+            {
+              "id": "10",
+              "title": "First",
+              "username": "first",
+              "created": 100
+            },
+            {
+              "id": "20",
+              "title": "Second",
+              "username": null,
+              "created": 300
+            }
+          ],
+          "adminedCount": 10,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "selected": "public",
+        "username": ""
+      }
+    },
+    "channelLimitPremium": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "broadcast",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [
+            {
+              "id": "10",
+              "title": "First",
+              "username": "first",
+              "created": 100
+            }
+          ],
+          "adminedCount": 20,
+          "isPremium": true,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "selected": "public",
+        "username": ""
+      }
+    },
+    "channelTyped": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "broadcast",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "selected": "public",
+        "username": "fresh",
+        "edited": true,
+        "validation": {
+          "name": "fresh",
+          "status": "taken",
+          "format": ""
+        }
+      }
+    },
+    "supergroupMembers": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "supergroup",
+          "addressName": "loom_chat",
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": true,
+          "joinToSend": true,
+          "requestToJoin": true,
+          "copyProtected": false
+        },
+        "items": [],
+        "username": "loom_chat"
+      }
+    },
+    "supergroupEveryone": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "supergroup",
+          "addressName": "loom_chat",
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": true,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": true
+        },
+        "items": [],
+        "username": "loom_chat"
+      }
+    },
+    "supergroupPublicNoDiscussion": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "supergroup",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "selected": "public",
+        "username": ""
+      }
+    },
+    "supergroupPrivate": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "supergroup",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "username": ""
+      }
+    },
+    "group": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "group",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": null,
+          "joined": [],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "username": ""
+      }
+    },
+    "groupPublic": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "group",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "selected": "public",
+        "username": "",
+        "edited": true,
+        "validation": {
+          "name": "",
+          "status": "invalid",
+          "format": "tooShort"
+        }
+      }
+    },
+    "revokePending": {
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "broadcast",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "username": "",
+        "busy": "revokeLink"
+      }
+    },
+    "savePending": {
+      "theme": "dark",
+      "state": {
+        "data": {
+          "ready": true,
+          "kind": "broadcast",
+          "addressName": null,
+          "prefix": "https://t.me/",
+          "displayPrefix": "t.me/",
+          "isNew": false,
+          "link": {
+            "url": "https://t.me/+secret",
+            "joined": 2
+          },
+          "joined": [
+            "7",
+            "8"
+          ],
+          "canOpenLink": true,
+          "admined": [],
+          "adminedCount": 0,
+          "isPremium": false,
+          "premiumIsBlocked": false,
+          "freeLimit": 10,
+          "premiumLimit": 20,
+          "usernames": [],
+          "discussion": false,
+          "joinToSend": false,
+          "requestToJoin": false,
+          "copyProtected": false
+        },
+        "items": [],
+        "username": "",
+        "busy": "save",
+        "bar": {
+          "title": "Navigation.Done",
+          "enabled": true,
+          "loading": true
+        }
+      }
+    }
+  }
+}

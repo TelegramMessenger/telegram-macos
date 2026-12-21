@@ -42,6 +42,7 @@ final class SimulatedEnvironment: HLSPlaybackEnvironment {
     private(set) var now: Double = 0.0
     private var scheduled: [Scheduled] = []
     private var nextScheduledId = 0
+    var scheduledCount: Int { self.nextScheduledId }
     
     var bandwidth: Double = 10_000_000.0
     var latency: Double = 0.05

@@ -1,0 +1,23 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+
+func todoRow(p, task, left) {
+    let h = task.name[1] + 15
+    let y = p.hit - (p.first ? 0 : 5)
+    let name = y + round((h - task.name[1]) / 2) - (task.author ? 8 : 0)
+    let row = ["hit": p.hit, "y": y, "h": h, "name": name, "author": name + task.name[1],
+               "avatar": [23, y + round((h - 17) / 2), 17, 17]]
+    return ["hit": p.hit + h + 5, "first": false, "w": max(p.w, left + task.name[0]), "rows": p.rows + [row]]
+}
+
+on measure(width, title, type, tasks, total, inner, left) {
+    let subtitle = title[1] + inner
+    let start = ["hit": subtitle + type[1] + inner, "first": true, "w": max(width, max(title[0], type[0])), "rows": []]
+    let result = reduce(tasks, start, (p, task) => todoRow(p, task, left))
+    let footer = result.hit - (result.first ? 0 : 5) + inner
+    plan = ["w": result.w, "h": footer + total[1], "type": subtitle, "total": footer, "rows": result.rows]
+}
+
+Spacer()

@@ -1,48 +1,65 @@
-import chatInputBotMenu
-component ChatInputBotMenuPartBody(key, st) {
-    let idp = key == "" ? "" : key + "."
-    let s = st.s
-    ZStack(alignment: .topLeading) {
-        Rect()
-            .frame(width: s.fw, height: s.fh)
-            .margin(leading: s.fx, top: s.fy)
-            .cornerRadius(17)
-            .fill(s.fill)
-            .animation(s.motion)
-            .id(idp + "fill")
-        if s.lottie {
-            Media("botmenu:lottie")
-                .frame(width: s.aw, height: s.ah)
-                .margin(leading: s.ax, top: s.ay)
-                .animation(s.motion)
-                .id(idp + "lottie")
-        }
-        if s.title != "" {
-            Text(s.title)
-                .font(size: 13, weight: .medium)
-                .color(s.fg)
-                .lineLimit(1)
-                .margin(leading: s.tx, top: s.ty)
-                .transition(.fade)
-                .animation(duration: 0.2, curve: "easeOut")
-                .id(idp + "title")
-        }
-    }
-        .frame(width: s.w, height: s.h)
-        .id(idp + "botmenu")
-        .accessibility(role: "none")
+import text
+
+func botMenuTitle(value) {
+    let size = text.measure(value, ["size": 13, "weight": "medium"])
+    return ["text": value, "w": size[0], "h": size[1]]
 }
+
+func botMenuPresentation(v) {
+    let compact = v.transcribing || v.hasInput
+    let title = v.webTitle
+    let sticker = title != nil ? "bot_menu_web_app" : v.revealed ? "bot_menu_close" : "bot_close_menu"
+    return [
+        "title": !compact && title != nil ? botMenuTitle(title) : nil, "label": title != nil && title != "" ? title : l10n("VoiceOver.Common.BotMenu"),
+        "compact": compact, "sticker": sticker, "play": v.animated && v.previous != nil && v.previous != v.revealed
+    ]
+}
+func botMenuStyle(t, bar) = [
+    "height": t.composerBotMenuHeight ?? (bar ? 30 : 34), "inset": t.composerBotMenuInset ?? (bar ? 6 : 3),
+    "gap": t.composerBotMenuGap ?? (bar ? 0 : 3), "padding": t.composerBotMenuPadding ?? (bar ? 24 : 44)
+]
+func botMenuIconSize(b) = b.height - 4
+func botMenuTitleIcon(b) = b.padding >= botMenuIconSize(b) + 14
+func botMenuGeometry(g) {
+    let b = g.style ?? botMenuStyle([:], false)
+    let hasTitle = g.titleWidth != nil && !g.compact
+    let compactWidth = b.inset + b.height + b.gap
+    let pillWidth = hasTitle ? b.inset + b.padding + b.gap + g.titleWidth : compactWidth
+    let desiredWidth = g.compact ? compactWidth : pillWidth + (hasTitle ? 17 : 20)
+    let width = g.width ?? desiredWidth
+    let height = g.height ?? 40
+    let y = floor((height - 40) / 2)
+    return [
+        "desiredWidth": desiredWidth, "pill": [width - pillWidth, y, pillWidth, 40],
+        "seed": !g.laidOut && g.animated && hasTitle ? [width - compactWidth, y, compactWidth, 40] : nil
+    ]
+}
+func botMenuLayout(s, b) {
+    let titled = s.titleHeight != nil
+    let icon = botMenuIconSize(b)
+    let fillWidth = s.w - b.inset - b.gap
+    let iconX = b.inset + (titled ? 2 : floor((fillWidth - icon) / 2))
+    let showsIcon = s.lottie && (!titled || botMenuTitleIcon(b))
+    return [
+        ...s, "fx": b.inset, "fy": floor((s.h - b.height) / 2), "fw": fillWidth, "fh": b.height,
+        "lottie": showsIcon, "ax": iconX, "ay": floor((s.h - icon) / 2), "aw": icon, "ah": icon,
+        "tx": !titled ? s.tx : botMenuTitleIcon(b) ? iconX + icon + 3 : b.inset + b.padding / 2
+    ]
+}
+func botMenuCommand(v) = v.web ? ["action": "web"] : ["action": "commands", "revealed": !v.revealed]
+
+func botMenuInks(st) = [...st, "s": [...st.s, "fill": "accent", "fg": "accentText"]]
 
 component ChatInputBotMenuPart(key, st) {
     if key == "" {
-        ChatInputBotMenuPartBody(key: key, st: st)
+        ChatInputBotMenuPartBody(key: key, st: botMenuInks(st))
     } else {
         ZStack(alignment: .topLeading) {
             if st.s.off != true {
-                ChatInputBotMenuPartBody(key: key, st: st)
-                    .accessibility(st.s.title != "" ? st.s.title : st.s.label, role: "button")
-                    .onTap { chatInputBotMenu.tap() }
-                    .onDrag { chatInputBotMenu.drag(dx, dy, ended) }
+                ChatInputBotMenuPartBody(key: key, st: botMenuInks(st))
+                    .accessibility(st.s.title != "" ? st.s.title : st.s.label ?? l10n("VoiceOver.Common.BotMenu"), role: "button")
+                    .onTap { emit("partTap", key) }
+                    .onDrag { emit("partDrag", key, dx, dy, ended) }
                     .transition("grow@1|shrink@0.01")
                     .animation(duration: st.s.anim == true ? 0.2 : 0, curve: "easeOut")
             }

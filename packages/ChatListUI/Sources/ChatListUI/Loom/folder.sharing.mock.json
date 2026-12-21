@@ -1,0 +1,145 @@
+{
+  "scenarios": {
+    "invite": {
+      "state": {
+        "folder": {
+          "mode": "join",
+          "name": "Work",
+          "localFilterId": null,
+          "hasSharedLinks": false,
+          "defaultSelection": null,
+          "peers": [
+            {
+              "id": "1",
+              "title": "Design Team",
+              "joined": false,
+              "isChannel": false,
+              "isForum": false
+            },
+            {
+              "id": "2",
+              "title": "Product News",
+              "joined": false,
+              "isChannel": true,
+              "isForum": false
+            }
+          ],
+          "nameEmoji": []
+        },
+        "selected": [
+          "1",
+          "2"
+        ],
+        "button": {
+          "title": "SharedFolder.Done.AddFolder",
+          "enabled": true,
+          "loading": false
+        }
+      }
+    },
+    "error": {
+      "state": {
+        "folder": {
+          "mode": "join",
+          "name": "Work",
+          "localFilterId": null,
+          "hasSharedLinks": false,
+          "defaultSelection": null,
+          "peers": [
+            {
+              "id": "1",
+              "title": "Design Team",
+              "joined": false,
+              "isChannel": false,
+              "isForum": false
+            },
+            {
+              "id": "2",
+              "title": "Product News",
+              "joined": false,
+              "isChannel": true,
+              "isForum": false
+            }
+          ],
+          "nameEmoji": []
+        },
+        "selected": [
+          "1",
+          "2"
+        ],
+        "button": {
+          "title": "SharedFolder.Done.AddFolder",
+          "enabled": true,
+          "loading": false
+        }
+      },
+      "libraries": {
+        "folders.joinInvite": {
+          "error": "generic"
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "done": {
+      "state": {
+        "folder": {
+          "mode": "join",
+          "name": "Work",
+          "localFilterId": null,
+          "hasSharedLinks": false,
+          "defaultSelection": null,
+          "peers": [
+            {
+              "id": "1",
+              "title": "Design Team",
+              "joined": false,
+              "isChannel": false,
+              "isForum": false
+            },
+            {
+              "id": "2",
+              "title": "Product News",
+              "joined": false,
+              "isChannel": true,
+              "isForum": false
+            }
+          ],
+          "nameEmoji": []
+        },
+        "selected": [
+          "1",
+          "2"
+        ],
+        "button": {
+          "title": "SharedFolder.Done.AddFolder",
+          "enabled": true,
+          "loading": false
+        }
+      },
+      "libraries": {
+        "folders.joinInvite": {
+          "value": {
+            "folderId": 10,
+            "name": "Work",
+            "joinedCount": 2
+          }
+        }
+      },
+      "actions": [
+        {
+          "handle": "primary"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    }
+  }
+}

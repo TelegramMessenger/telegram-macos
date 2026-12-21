@@ -1,0 +1,70 @@
+{
+  "scenarios": {
+    "selected": {
+      "actions": [
+        {
+          "tap": "account-1"
+        }
+      ]
+    },
+    "single": {
+      "state": {
+        "model": {
+          "bot": {
+            "title": "Shop"
+          },
+          "botId": "77",
+          "accounts": [
+            {
+              "name": "Main",
+              "timestamp": 1765800000
+            }
+          ]
+        }
+      }
+    },
+    "empty": {
+      "state": {
+        "model": {
+          "bot": {
+            "user": {
+              "firstName": "Wallet"
+            }
+          },
+          "botId": "123456",
+          "accounts": []
+        }
+      }
+    },
+    "loading": {
+      "state": {
+        "model": {
+          "bot": null,
+          "botId": null,
+          "accounts": []
+        }
+      }
+    }
+  },
+  "state": {
+    "model": {
+      "bot": {
+        "user": {
+          "firstName": "Wallet",
+          "lastName": "Bot"
+        }
+      },
+      "botId": "123456",
+      "accounts": [
+        {
+          "name": "Anna Petrova",
+          "timestamp": 1765800000
+        },
+        {
+          "name": "Work account with a rather long display name",
+          "timestamp": 1700000000
+        }
+      ]
+    }
+  }
+}

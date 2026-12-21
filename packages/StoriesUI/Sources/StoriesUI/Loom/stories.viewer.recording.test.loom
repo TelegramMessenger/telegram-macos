@@ -1,0 +1,115 @@
+test "recording timer stays blank until the window supplies a duration" {
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": nil, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "")
+}
+
+test "recording timer keeps the captured hundredths and rollovers" {
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 0, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "00:00,0")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 0.01, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "00:00,1")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 0.099, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "00:00,9")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 0.123, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "00:00,12")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 3.25, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "00:03,25")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 12.09, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "00:12,8")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 59.999, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "00:59,99")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 60, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "01:00,0")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 3599.99, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "59:59,98")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 3600, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "1:00:00,0")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 3661.05, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "1:01:01,5")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 7200, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "2:00:00,0")
+    set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 12567.77777, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
+    expect(element("recording.timer").text == "3:29:27,77")
+}
+
+test "recording overlay renders the Loom VoiceBlob under the circle and state icon" {
+    set(rec: ["part": "overlay", "w": 120, "h": 120, "overlay": ["state": "fixed", "inside": false, "accent": "#3e88f7ff", "red": "#ec6657ff", "level": 0.2, "icon": ["name": "storyRecording:state.fixed", "w": 30, "h": 30]]])
+    expect(element("overlay.blob") != nil)
+    expect(element("overlay.circle") != nil)
+    expect(element("overlay.state") != nil)
+    expect(element("overlay.state").frame.width == 30)
+    expect(element("overlay.state").frame.height == 30)
+    expect(element("overlay.state").frame.x == 45)
+    expect(element("overlay.state").frame.y == 45)
+}
+
+test "recording lock shrinks from the bottom as the drag approaches hold" {
+    handle("update", args: [["part": "lock", "w": 26, "h": 50, "lock": ["progress": 0, "scale": 2, "arrow": ["name": "", "w": 10, "h": 6]]]])
+    expect(element("recording.lock").frame.height == 50)
+    handle("update", args: [["part": "lock", "w": 26, "h": 50, "lock": ["progress": 0.5, "scale": 2, "arrow": ["name": "", "w": 10, "h": 6]]]])
+    expect(element("recording.lock").frame.height == 45)
+    handle("update", args: [["part": "lock", "w": 26, "h": 50, "lock": ["progress": 1, "scale": 1, "arrow": ["name": "", "w": 10, "h": 6]]]])
+    expect(element("recording.lock").frame.height == 30)
+    expect(element("recording.lock").frame.y == 0)
+}
+
+test "the recording hint keeps its wrap width beside the running timer" {
+    handle("update", args: [["part": "hud", "w": 326, "h": 50, "hud": ["duration": 3.25, "hint": "Slide to cancel the recording", "accent": "#0088ff", "text": "#ffffff", "scale": 2, "statusWidth": 20, "hintW": 116, "hintWrap": 116]]])
+    expect(element("recording.timer").text == "00:03,25")
+    expect(element("recording.hint").frame.width <= 116)
+    expect(recordingHintX(326, 20, 116, 2) == 120)
+    expect(element("recording.hint").frame.height > element("recording.timer").frame.height)
+}
+
+test "recording overlay hides and shows with its window" {
+    handle("update", args: [["part": "overlay", "w": 120, "h": 120, "overlay": ["hidden": true, "inside": true, "accent": "#3390ec", "red": "#ff3b30", "level": 0, "state": "voice", "icon": ["name": "", "w": 0, "h": 0]]]])
+    expect(!element("overlay").exists)
+    handle("update", args: [["part": "overlay", "w": 120, "h": 120, "overlay": ["hidden": false, "inside": true, "accent": "#3390ec", "red": "#ff3b30", "level": 0, "state": "voice", "icon": ["name": "", "w": 0, "h": 0]]]])
+    expect(element("overlay").exists)
+    expect(element("overlay.circle").exists)
+}
+
+test "recording hud appears on its first update" {
+    handle("update", args: [["part": "hud", "animated": true, "w": 326, "h": 50, "hud": ["duration": 1, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]]])
+    expect(element("hud").exists)
+    expect(element("recording.timer").text == "00:01,0")
+}
+
+test "recording hints are localized and measured for each hold state" {
+    expect(recordingHud(["w": 340, "hud": ["held": true]]).hud.hint == "Click outside of circle to cancel")
+    expect(recordingHud(["w": 340, "hud": ["held": false]]).hud.hint == "Release outside of circle to cancel")
+    expect(recordingHud(["w": 340, "hud": ["held": false]]).hud.hintWrap == 130)
+}
+
+test "recorder selects the microphone, video and locked send icons and applies the HUD metrics" {
+    set(recordingIcons: ["storyRecording:voice": ["name": "mic"], "storyRecording:video": ["name": "camera"],
+                         "storyRecording:fixed": ["name": "send"], "storyRecording:arrow": ["name": "arrow"]])
+    set(recordingColors: ["voiceWidth": 17, "videoWidth": 28, "accent": "accent", "red": "red"])
+    set(recordingAudio: true)
+    handle("microphone", args: [false, true, false, 120, 120, 1.38])
+    expect(abs(rec.overlay.level - 0.4) < 0.000001)
+    expect(rec.overlay.icon.name == "mic" && overlayCircle(rec.overlay) == "accent")
+    set(recordingAudio: false)
+    handle("microphone", args: [false, false, false, 120, 120, nil])
+    expect(abs(rec.overlay.level - 0.4) < 0.000001)
+    expect(rec.overlay.icon.name == "camera" && overlayCircle(rec.overlay) == "red")
+    handle("microphone", args: [true, true, false, 120, 120, 0.3])
+    expect(rec.overlay.icon.name == "send" && rec.overlay.state == "fixed")
+    handle("lockProgress", args: [25, 2, 26, 50])
+    expect(rec.lock.progress == 0.25 && rec.lock.arrow.name == "arrow" && rec.lock.border == "accent")
+    handle("recordingStatus", args: [2, 340, 50, false, 3, true])
+    expect(rec.hud.statusWidth == 28 && rec.hud.hintWrap == 130)
+    handle("recordingStatus", args: [2, 380, 50, nil, nil, nil])
+    expect(rec.hud.duration == 3 && rec.hud.held && rec.hud.hintWrap == 170)
+    handle("recordingStatus", args: [2, 340, 50, true, 0, false])
+    expect(rec.hud.duration == 0 && !rec.hud.held)
+    expect(rec.hud.statusWidth == 17)
+}
+
+test "dragging beyond the top of the lock commits once" {
+    handle("lockProgress", args: [100, 2, 26, 50])
+    expect(rec.lock.progress == 1)
+    expectCall("ui.publish", count: 0)
+    handle("lockProgress", args: [101, 2, 26, 50])
+    expectCall("ui.publish", args: [["hold"]], count: 1)
+}

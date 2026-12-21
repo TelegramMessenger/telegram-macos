@@ -1,0 +1,9 @@
+component ChatInputStateFlatPress(c) {
+    ZStack {}
+        .frame(width: c.pw, height: c.ph)
+        .background("card")
+        .hoverColor("#F1F1F1|#1C2835")
+        .ripple("#E5E5E5|#222F3E")
+        .pressOpacity(1)
+        .pressScale(1)
+}

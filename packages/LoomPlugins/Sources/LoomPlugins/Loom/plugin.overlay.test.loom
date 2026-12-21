@@ -1,0 +1,8 @@
+test "only floating panels reserve a drag strip" {
+    expect(element("panelBand").frame.height == 52 && element("panelBand").frame.width == 380)
+    expect(element("panelStrip").frame.height == 10)
+    expect(element("panelHandle").frame.x == 172 && element("panelHandle").frame.y == 4)
+    expect(element("panelHandle").frame.width == 36 && element("panelHandle").frame.height == 4)
+    set(draggable: false)
+    expect(!element("panelBand").exists)
+}

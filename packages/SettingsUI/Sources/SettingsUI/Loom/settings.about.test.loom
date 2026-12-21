@@ -1,0 +1,4 @@
+test "The version link copies the displayed version and channel once" {
+    handle("copyVersion")
+    expectCall("ui.copy", args: ["12.3.1.283598 Beta", "Copied to Clipboard"], count: 1)
+}

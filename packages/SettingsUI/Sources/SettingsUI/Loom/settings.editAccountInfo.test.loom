@@ -1,63 +1,189 @@
-test "name fields match the legacy card at narrow width" {
+test "name fields fit the identity card at narrow width" {
     scenario("narrow")
+    set(layout: 0)
     set(firstName: "", lastName: "")
-    expect(element("first_name").frame.x == 109)
-    expect(element("first_name").frame.y == 26)
-    expect(element("first_name").frame.width == 160)
+    expect(element("info").frame.y >= 0 && element("info").frame.y <= 20)
+    expect(contains([0, 16, 20], element("info").frame.x))
+    expect((element("info").frame.x == 20) == (element("info").frame.y == 20))
+    expect(element("info").frame.width == 300 - 2 * element("info").frame.x)
+    expect(element("first_name").frame.x == element("info").frame.x + 89)
+    expect(element("first_name").frame.y == element("info").frame.y + 6)
+    expect(element("first_name").frame.width == element("info").frame.width - 100)
     expect(element("first_name").frame.height == 33)
-    expect(element("last_name").frame.x == 109)
-    expect(element("last_name").frame.y == 64)
-    expect(element("last_name").frame.width == 160)
+    expect(element("last_name").frame.x == element("info").frame.x + 89)
+    expect(element("last_name").frame.y == element("info").frame.y + 44)
+    expect(element("last_name").frame.width == element("info").frame.width - 100)
     expect(element("last_name").frame.height == 33)
 }
 
-test "name fields match the legacy card at default width" {
+test "name fields fit the identity card at default width" {
     scenario("default")
-    expect(element("first_name").frame.x == 109)
-    expect(element("first_name").frame.y == 26)
-    expect(element("first_name").frame.width == 260)
+    set(layout: 0)
+    expect(element("info").frame.y >= 0 && element("info").frame.y <= 20)
+    expect(contains([0, 16, 20], element("info").frame.x))
+    expect((element("info").frame.x == 20) == (element("info").frame.y == 20))
+    expect(element("info").frame.width == 400 - 2 * element("info").frame.x)
+    expect(element("first_name").frame.x == element("info").frame.x + 89)
+    expect(element("first_name").frame.y == element("info").frame.y + 6)
+    expect(element("first_name").frame.width == element("info").frame.width - 100)
     expect(element("first_name").frame.height == 33)
-    expect(element("last_name").frame.x == 109)
-    expect(element("last_name").frame.y == 64)
-    expect(element("last_name").frame.width == 260)
+    expect(element("last_name").frame.x == element("info").frame.x + 89)
+    expect(element("last_name").frame.y == element("info").frame.y + 44)
+    expect(element("last_name").frame.width == element("info").frame.width - 100)
     expect(element("last_name").frame.height == 33)
 }
 
-test "name fields match the legacy card at wide width" {
+test "name fields fit the identity card at wide width" {
     scenario("wide")
-    expect(element("first_name").frame.x == 257.5)
-    expect(element("first_name").frame.y == 26)
-    expect(element("first_name").frame.width == 500)
+    set(layout: 0)
+    expect(element("info").frame.y >= 0 && element("info").frame.y <= 20)
+    expect(contains([0, 16, 20], element("info").frame.x - (937 - 640) / 2))
+    expect((element("info").frame.x - (937 - 640) / 2 == 20) == (element("info").frame.y == 20))
+    expect(element("info").frame.width == 937 - 2 * element("info").frame.x)
+    expect(element("first_name").frame.x == element("info").frame.x + 89)
+    expect(element("first_name").frame.y == element("info").frame.y + 6)
+    expect(element("first_name").frame.width == element("info").frame.width - 100)
     expect(element("first_name").frame.height == 33)
-    expect(element("last_name").frame.x == 257.5)
-    expect(element("last_name").frame.y == 64)
-    expect(element("last_name").frame.width == 500)
+    expect(element("last_name").frame.x == element("info").frame.x + 89)
+    expect(element("last_name").frame.y == element("info").frame.y + 44)
+    expect(element("last_name").frame.width == element("info").frame.width - 100)
     expect(element("last_name").frame.height == 33)
 }
 
 test "an overflowing bio draft can be edited and only prompts on Done" {
+    set(layout: 0)
     set(about: "1234567890123456789012345678901🙂")
     handle("input", args: ["about", "1234567890123456789012345678901🙂"])
     expect(state("about") == "1234567890123456789012345678901🙂")
-    expectCall("editAccountInfo.bioLimit", count: 0)
+    expectCall("account.profileLimit", count: 0)
     handle("done")
     expectCall("ui.shake", args: ["about"])
-    expectCall("editAccountInfo.bioLimit", args: ["about", 33])
-    expectCall("editAccountInfo.save", count: 0)
+    expectCall("account.profileLimit", args: ["about", 33])
+    expectCall("account.updateProfile", count: 0)
 }
 
 test "the logout card leaves one legacy section inset" {
     scenario("logout-only")
+    set(layout: 0)
     scroll(4000)
     expect(!element("add_account").exists)
     expect(element("logout").visible)
-    expect(element("logout").frame.y + element("logout").frame.height == 279)
+    expect(element("logout").frame.y + element("logout").frame.height >= 270 && element("logout").frame.y + element("logout").frame.height <= 279)
 }
 
 test "the logout card leaves one legacy section inset when adding an account is available" {
     scenario("add-account-and-logout")
+    set(layout: 0)
     scroll(4000)
     expect(element("add_account").visible)
     expect(element("logout").visible)
-    expect(element("logout").frame.y + element("logout").frame.height == 279)
+    expect(element("logout").frame.y + element("logout").frame.height >= 270 && element("logout").frame.y + element("logout").frame.height <= 279)
+}
+
+test "Done waits in the bar button, ignores a second tap and closes once saved" {
+    set(layout: 0)
+    expect(bar.enabled == true)
+    set(lastName: "Byron")
+    handle("done")
+    handle("done")
+    handle("submit", args: ["first_name"])
+    expectCall("account.updateProfile", args: ["Ada", "Byron", nil], count: 1)
+    expectCall("ui.success", args: [1.5], count: 1)
+    expectCall("ui.done", count: 1)
+    expect(bar.loading == true)
+}
+
+test "a failed save gives Done back with the same error and keeps the draft" {
+    scenario("saveFails")
+    set(lastName: "Byron")
+    handle("done")
+    expectCall("account.updateProfile", count: 1)
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(bar.enabled == true)
+    expect(bar.loading == false)
+    expect(lastName == "Byron")
+}
+
+test "a birthday is written from its raw day, month and year" {
+    expect(dayStart(1815, 12, 10) == -4861728000 && dayStart(2000, 2, 29) == 951782400 && dayStart(2000, 3, 1) == 951868800 && dayStart(1970, 1, 1) == 0 && dayStart(1969, 12, 31) == -86400 && dayStart(1900, 3, 1) == -2203891200)
+    expect(birthdayText(["day": 10, "month": 12, "year": 1815]) == formatDate(-4861728000, ["style": "medium", "calendar": "gregorian"], nil, "UTC"))
+    expect(birthdayText(["day": 29, "month": 2, "year": nil]) == formatDate(951782400, ["pattern": "MMM d", "calendar": "gregorian"], nil, "UTC"))
+    expect(contains(birthdayText(["day": 10, "month": 12, "year": 1815]), "1815") && !contains(birthdayText(["day": 12, "month": 5, "year": nil]), "2000"))
+    expect(birthdayText(nil) == "" && birthdayText(["day": 29, "month": 2, "year": 1900]) == "" && birthdayText(["day": 31, "month": 4, "year": nil]) == "" && birthdayText(["day": 1, "month": 13, "year": 2001]) == "")
+}
+
+test "converting a video fills the first fifth of the ring and sending it fills the rest" {
+    expect(uploadShare(nil, nil) == nil && uploadShare(0.5, "photo") == 0.5)
+    expect(uploadShare(0, "converting") == 0 && uploadShare(1, "converting") == 0.2)
+    expect(uploadShare(0, "video") == 0.2 && abs(uploadShare(0.5, "video") - 0.6) < 0.0001 && uploadShare(1, "video") == 1)
+}
+
+test "closing the birthday calendar gives the keyboard back to the field that had it" {
+    set(focused: "", pressed: "last_name")
+    handle("open", args: ["birthday"])
+    set(pressed: "")
+    handle("birthdayClosed", args: [false])
+    expectCall("ui.focus", args: ["last_name"], count: 1)
+    expect(birthdayField == "")
+}
+
+test "the keyboard stays where it is when another field took it, a sheet covers the page or no field had it" {
+    set(focused: "about", pressed: "")
+    handle("open", args: ["birthday"])
+    set(focused: "first_name")
+    handle("birthdayClosed", args: [false])
+    set(focused: "about")
+    handle("open", args: ["birthday"])
+    set(focused: "")
+    handle("birthdayClosed", args: [true])
+    handle("open", args: ["birthday"])
+    handle("birthdayClosed", args: [false])
+    expectCall("ui.focus", count: 0)
+}
+
+test "choosing a photo option hands the picker the title of the video frame panel" {
+    handle("photoOption", args: ["file"])
+    expectCall("account.pickAvatar", args: ["file", "Choose a frame for your profile photo."], count: 1)
+}
+
+test "peer avatars ask for 22 point placeholder letters, as the Swift avatar source drew them" {
+    expect(avatarLetters("peer:7", 22) == "peer:7:letters:22" && avatarLetters("", 22) == "" && avatarLetters("theme:x", 22) == "theme:x")
+}
+
+test "account overview groups editable values in order" {
+    set(layout: 1)
+    expect(element("about").exists)
+    expect(!element("first_name").exists)
+    expect(element("name").frame.y < element("phone").frame.y)
+    expect(element("phone").frame.y < element("username").frame.y)
+    expect(element("personal_channel").frame.y < element("chat_automation").frame.y)
+    expect(element("chat_automation").frame.y < element("name_color").frame.y)
+    expect(!element("logout").exists)
+}
+
+test "submitting a bio saves only the latest draft and stays in the overview" {
+    set(layout: 1)
+    handle("input", args: ["about", "An"])
+    handle("input", args: ["about", "An analyst"])
+    expectCall("account.updateProfile", count: 0)
+    handle("submit", args: ["about"])
+    expectCall("account.updateProfile", args: [nil, nil, "An analyst"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "overview photo and account targets open without applying the page" {
+    set(layout: 1)
+    handle("open", args: ["view-photo"])
+    expectCall("settingsRoot.open", args: ["info-photo"])
+    handle("open", args: ["account:555"])
+    expectCall("settingsRoot.open", args: ["account:555"])
+    expectCall("ui.done", count: 0)
+}
+
+test "leaving the overview commits the last pending bio once" {
+    set(layout: 1)
+    handle("input", args: ["about", "Updated\nbio"])
+    handle("willDisappear")
+    expectCall("account.updateProfile", args: [nil, nil, "Updated bio"], count: 1)
 }

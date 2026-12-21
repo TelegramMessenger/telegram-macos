@@ -1,37 +1,65 @@
-# Contributing
+# Contributing to Loom
 
-Every pull request must use the [pull request template](.github/pull_request_template.md) and include the following information. Complete every section before requesting review.
+Target **`loom`** in pull requests to [Telegram for macOS](https://github.com/TelegramMessenger/telegram-macos). Start a topic branch from the same base. This branch lets people make Telegram features portable while keeping the macOS app working. The UI is Loom. Feature code must be independent of AppKit.
 
-## Files allowed in contributor pull requests
+Pick an open task on the [cross-platform task board](docs/CROSS_PLATFORM_TASKS.md) and comment on the issue to get assigned. Choose one boundary per pull request. For example, extract a keyboard decision into a function that accepts a key and modifiers, then test it without a window. Link the issue and describe the macOS behavior you intend to preserve.
 
-Pull requests from forks targeting `master` may change Swift and Objective-C sources and headers, raster images and TGS animations, localization files, property lists, Xcode entitlements (`.entitlements`), Loom sources (`.loom`), Loom bytecode (`.loomb`), Loom mock data (`.mock.json`), and shared Xcode project and workspace metadata. Asset catalogs may also change their `Contents.json` files. All added or modified files must be regular, non-executable files. The policy checks the PR diff and the proposed merge result, including both paths of a rename and the paths of deleted files.
+The platform host type replacing `NSView` in signatures, screen factories and hooks, and `*ModalController` functions are **in progress by maintainers**. Please leave these changes out of your pull request.
 
-Remove changes to scripts, PDF and SVG assets, other compiled binaries, GitHub automation, or other files outside the allowlist before requesting review. The **Contributor PR files** status links to the workflow log, which lists the rejected paths. Review the contents of allowed files as part of the PR.
+## Build a Debug copy
 
-After the workflow has posted a status on GitHub, require **Contributor PR files** from GitHub Actions in the `master` branch ruleset and enable **Require branches to be up to date before merging**. The status applies to the exact test merge. Update the PR branch or rerun the workflow if GitHub generates a new test merge without a status. In **Settings → Actions → General**, require workflow approval for all external contributors so changes from forks cannot run a workflow before maintainer approval.
+Use a Mac with full Xcode selected. Follow the [prerequisites](INSTALL.md#requirements) for Homebrew tools and Rust. Allow space for native dependencies, Rust, Lean, and DerivedData. Clone your fork or use the upstream URL below.
 
-## Accessibility
+```sh
+git clone --branch loom https://github.com/TelegramMessenger/telegram-macos.git
+cd telegram-macos
+git submodule update --init --recursive
+```
 
-Every new feature must include accessibility support and work with VoiceOver. Verify the feature with VoiceOver as part of testing, and describe the accessibility verification in the pull request.
+The Loom and Dictator submodules are both required.
 
-## Key change
+On Xcode 27, run `bash scripts/xcode27.sh apply` before building. See [Xcode 27](XCODE27.md) for the Metal toolchain and local deployment target adjustments. Then run from the repository root.
 
-Describe the main change and the behavior it adds, fixes, or improves. Keep each pull request focused on one change.
+```sh
+export DEVELOPER_DIR="$(xcode-select -p)"
+export CMAKE_POLICY_VERSION_MINIMUM=3.5
+export CARGO_PROFILE_RELEASE_STRIP=false
+bash scripts/configure_frameworks.sh
+bash scripts/prepare-share-loom.sh
+xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram \
+  -configuration Debug -skipPackagePluginValidation \
+  -derivedDataPath "$PWD/.build/Debug" CODE_SIGNING_ALLOWED=NO build
+```
 
-## Reason
+Framework setup generates Swift sources before Xcode discovers packages. Run it again after changing native inputs. Regenerate the share extension bytecode after editing its documents. Use [INSTALL.md](INSTALL.md) for troubleshooting. For Xcode 27 run `bash scripts/xcode27.sh revert` before staging, then inspect the diff for build artifacts and submodule changes.
 
-Explain why the change was made: the problem it solves or the need it addresses. Link a related issue if one exists.
+This is an unsigned compile and link check. For interactive testing, use the workspace with your own signing settings, bundle identifiers and app group. Obtain [your own API credentials](https://core.telegram.org/api/obtaining_api_id) and set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` privately in the process environment. Use `TG_ISOLATED_PROFILE=loom-dev` for every Debug launch to isolate local data. Keep credentials, machine paths, signing files and personal data out of commits and screenshots. Follow the [forking rules](README.md#forking).
 
-## Screenshot/video result (before/after)
+## Keep features portable
 
-Attach screenshots or videos showing the behavior before and after the change. Label both clearly and use the same scenario so reviewers can compare the result.
+- Put presentation, formatting, state transitions, validation and filtering in `packages/<Package>/Sources/<Package>/Loom/<id>.loom`. Use [skin contracts](docs/loom/skins/architecture.md), semantic roles and the shared prelude. Keep drawing, controls and styling inside reusable contracts. Read the [design guidelines](docs/loom/design/guidelines.md) and [snippets](docs/loom/design/snippets.md).
+- Keep hosts thin. Use typed library bindings for TelegramEngine data and side effects. Extend the engine for a missing read. Never access Postbox from a screen library. Delete superseded Swift and obsolete tests and labs when migrating. Screen libraries and Swift line counts may only shrink.
+- Use `Platform.current` for desktop services. Define missing protocols in PlatformServices and implement them in PlatformMac. Add no new `NSView` uses, native subclasses, platform aliases or direct feature dependencies on other UI packages. Prefer portable value types. Keep native input in existing prelude host slots.
+- Preserve macOS 10.13 compatibility with availability checks and fallbacks. Do not introduce unsafe memory operations. Parse untrusted data only in sandboxed helper services with bounded input and validated output. Preserve failure handling and never fall back to in-process parsing.
+- Keep code self-explanatory. Only task markers belong in new code comments. Preserve UTF-16 in `Telegram-Mac/en.lproj/Localizable.strings`. After editing keys or usage, run `python3 -B tools/l10n gen` and include changed accessors. Keep generated `.loomb` and `.tgskin` files out of Git.
 
-If the change has no visible result, explain why screenshots or videos do not apply and include relevant verification output instead.
+## Before opening a pull request
 
-## Confirmation
+Use the remote that tracks upstream `loom` below. If your fork uses `upstream`, substitute it for `origin`. Run these from the checkout after building Debug. The type checker needs the compiled modules.
 
-Describe how you tested the change, including the steps performed, the expected result, and the actual result. Include the macOS version and app version/build used for testing behavior changes. For documentation-only changes, describe the content and links you checked.
+```sh
+git fetch origin loom
+base=$(git merge-base HEAD origin/loom)
+tools/tgcheck --changed --base "$base" --dd "$PWD/.build/Debug/Build"
+python3 -B tools/lint-platform --ci
+python3 -B tools/lint-native-ui --ci --base "$base"
+python3 -B tools/lint-swift-size --ci
+python3 -B tools/lint-deps --ci
+python3 -B tools/lint-libraries --ci
+python3 -B tools/lint-skin-coverage --ci
+python3 -B tools/lint-skin-branches --ci
+```
 
-Check the confirmation in the pull request template only after you have tested the affected behavior and verified that it works properly. Disclose any testing limitations.
+Do not increase lint baselines. Run the affected [package tests](docs/HOW_TO.md#run-a-packages-tests) for Swift changes. Include a regression test or measurement for legacy UI fixes. Measure performance claims in Release. For markup changes, inspect the live Debug screen in day and night modes. For shared components run `tools/skins/verify` and `python3 -B skins/pack.py skins/<skin> --check` for each affected skin.
 
-Pull requests with missing information or an unchecked confirmation are not ready for review.
+Complete the [pull request template](.github/pull_request_template.md). Include reproduction steps, expected and observed results, checks run and limitations. Attach comparable before and after images for visual changes. Verify keyboard operation and VoiceOver for new features. If there is no visual change, explain what the test proves.

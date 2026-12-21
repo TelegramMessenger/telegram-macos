@@ -3,6 +3,7 @@ meta size = "fixed"
 meta header = false
 meta width = 760
 meta height = 560
+meta sizeToWindow = "modalSize"
 meta modalBackground = "clear"
 meta background = "clear"
 meta backdrop = "blur"
@@ -13,7 +14,7 @@ meta returnKey = "done"
 meta structuralAnimation = 0
 
 import ui
-import editImage
+import app
 
 state data = [
     "ready": false,
@@ -29,8 +30,11 @@ state data = [
     "cutoutAvailable": false,
     "doneString": nil,
     "isExporting": false
-] from editImage.state()
+]
 
+on canvasStatus(value) { data = [...data, ...value] }
+
+state modalSize = nil
 state hoveredTool = ""
 state closing = false
 
@@ -59,12 +63,18 @@ func showsReset() = !data.elementsHidden && (data.canReset ?? true)
 
 func doneTitle() = (data.doneString ?? "") != "" ? data.doneString : l10n("Navigation.Done")
 
-func toolIcon(name) = "editImage:" + name + (hoveredTool == name ? ":hover" : ":normal")
+let toolAssets = ["rotate": "Icon_EditImageRotate", "flip": "Icon_EditImageFlip", "draw": "Icon_EditImageDraw", "sizes": "Icon_EditImageSizes", "cutout": "Icon_EditImageCutout"]
+
+func toolIcon(name) = "theme:" + toolAssets[name] + (hoveredTool == name ? ":white" : ":white:0.8")
+
+on windowSize(width, height) {
+    modalSize = [width - 80, height - 160]
+}
 
 on cancel() {
     if !closing {
         closing = true
-        editImage.cancel()
+        app.canvas("cancel")
         ui.done("cancelled")
     }
 }
@@ -84,7 +94,7 @@ on backdropCancel() {
 
 on done() {
     if !closing && !data.isExporting && !data.elementsHidden {
-        editImage.save("saveResult")
+        app.canvas("save")
     }
 }
 
@@ -101,28 +111,29 @@ on saveResult(status) {
     }
 }
 
+
 on rotate() {
     if !closing && !data.elementsHidden {
-        editImage.rotate()
+        app.canvas("rotate")
     }
 }
 
 on flip() {
     if !closing && !data.elementsHidden {
-        editImage.flip()
+        app.canvas("flip")
     }
 }
 
 on draw() {
     if !closing && !data.elementsHidden {
-        editImage.openDraw()
+        app.canvas("openDraw")
     }
 }
 
 on tapDimensions() {
     if !closing && !data.elementsHidden && data.fixedDimensions == nil {
         if hasDimensions() {
-            editImage.setDimensions("none")
+            app.canvas(["setDimensions": "none"])
         } else {
             ui.menu("dimensionPicked", dimensionMenuItems())
         }
@@ -131,13 +142,13 @@ on tapDimensions() {
 
 on dimensionPicked(choice) {
     if !closing && data.fixedDimensions == nil {
-        editImage.setDimensions(choice)
+        app.canvas(["setDimensions": choice])
     }
 }
 
 on cutout() {
     if !closing && !data.elementsHidden && canCutOut() {
-        editImage.openCutout("cutoutApplied")
+        app.canvas("openCutout")
     }
 }
 
@@ -150,47 +161,47 @@ on cutoutApplied() {
 
 on reset() {
     if !closing && showsReset() {
-        editImage.reset()
+        app.canvas("reset")
     }
 }
 
 on deleteImage() {
     if !closing && !data.elementsHidden {
-        editImage.deleteSelectedImage()
+        app.canvas("deleteSelectedImage")
     }
 }
 
-on key(name) {
+on key(name, modifiers) {
     if name == "escape" {
         emit("cancel")
     } else if name == "delete" && !data.elementsHidden {
         emit("deleteImage")
-    } else {
+    } else if name != "return" || !contains(modifiers, "shift") {
         ui.pass()
     }
 }
 
 on undo() {
     if !closing && !data.elementsHidden {
-        editImage.undo()
+        app.canvas("undo")
     }
 }
 
 on redo() {
     if !closing && !data.elementsHidden {
-        editImage.redo()
+        app.canvas("redo")
     }
 }
 
 on copy() {
     if !closing && !data.elementsHidden {
-        editImage.copy()
+        app.canvas("copy")
     }
 }
 
 on pasteImage() {
     if !closing && !data.elementsHidden {
-        editImage.paste()
+        app.canvas("paste")
     }
 }
 
@@ -218,9 +229,7 @@ on windowShortcut(name, shifted) {
 
 component ToolButton(kind, label, selected, help) {
     ZStack {
-        Image(toolIcon(kind))
-            .frame(width: 30, height: 30)
-            .accessibility(role: "none")
+        Icon(name: toolIcon(kind), size: 30)
     }
         .pixelCenter()
         .frame(width: 50, height: 40)
@@ -231,11 +240,9 @@ component ToolButton(kind, label, selected, help) {
 
 VStack(spacing: 0, alignment: .center) {
     ZStack {
-        Media("editImage.canvas")
-            .fillWidth()
+        EmbeddedScreenSlot(source: "editImage.canvas", id: "canvas")
             .fillHeight()
             .hidden(data.elementsHidden)
-            .id("canvas")
     }
         .fillWidth()
         .grow()
@@ -244,9 +251,7 @@ VStack(spacing: 0, alignment: .center) {
         if showsReset() {
             ZStack {
                 HStack(spacing: 0) {
-                    Text(l10n("EditImageControl.Reset"))
-                        .font(size: 14, weight: "medium")
-                        .color("#ffffff")
+                    Label(text: l10n("EditImageControl.Reset"), role: .title, tone: .onColor)
                 }
                     .padding(h: 8, v: 4)
                     .pressScale(1.03)
@@ -268,61 +273,34 @@ VStack(spacing: 0, alignment: .center) {
 
     ZStack {
         if !data.elementsHidden {
-            HStack(spacing: 0, alignment: .center) {
-                ZStack {
-                    Text(l10n("Modal.Cancel"))
-                        .font(size: 14, weight: "medium")
-                        .color("#ffffff")
-                        .lineLimit(1)
-                }
-                    .pixelCenter()
-                    .frame(width: 75, height: 40)
+            HStack(spacing: 10, alignment: .center) {
+                CanvasGlassPill(title: l10n("Modal.Cancel"), kind: "light", padH: 24)
                     .id("cancel")
                     .accessibility(l10n("Modal.Cancel"), role: "button")
                     .onTap { emit("cancel") }
 
-                ZStack {
-                    HStack(spacing: 0, alignment: .center) {
-                        Rect().color("#00000033").frame(width: 1, height: 40)
-                        Spacer()
-                        Rect().color("#00000033").frame(width: 1, height: 40)
+                CanvasGlassBar {
+                    ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.orientation != nil, help: "⌘R")
+                        .onTap { emit("rotate") }
+                    ToolButton(kind: "flip", label: l10n("VoiceOver.Common.Flip"), selected: data.isHorizontalFlipped, help: "")
+                        .onTap { emit("flip") }
+                    ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: hasDrawings(), help: "⌘D")
+                        .onTap { emit("draw") }
+                    ToolButton(kind: "sizes", label: l10n("VoiceOver.Common.AspectRatio"), selected: hasDimensions(), help: "")
+                        .onTap { emit("tapDimensions") }
+                    if canCutOut() {
+                        ToolButton(kind: "cutout", label: l10n("EditImage.Controls.CutOutObject"), selected: false, help: l10n("EditImage.Controls.CutOutObject"))
+                            .onTap { emit("cutout") }
                     }
-                        .frame(width: canCutOut() ? 250 : 200, height: 40)
-
-                    HStack(spacing: 0, alignment: .center) {
-                        ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.orientation != nil, help: "⌘R")
-                            .onTap { emit("rotate") }
-                        ToolButton(kind: "flip", label: l10n("VoiceOver.Common.Flip"), selected: data.isHorizontalFlipped, help: "")
-                            .onTap { emit("flip") }
-                        ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: hasDrawings(), help: "⌘D")
-                            .onTap { emit("draw") }
-                        ToolButton(kind: "sizes", label: l10n("VoiceOver.Common.AspectRatio"), selected: hasDimensions(), help: "")
-                            .onTap { emit("tapDimensions") }
-                        if canCutOut() {
-                            ToolButton(kind: "cutout", label: l10n("EditImage.Controls.CutOutObject"), selected: false, help: l10n("EditImage.Controls.CutOutObject"))
-                                .onTap { emit("cutout") }
-                        }
-                    }
-                        .frame(width: canCutOut() ? 250 : 200, height: 40)
                 }
-                    .frame(width: canCutOut() ? 250 : 200, height: 40)
+                    .id("crop-tools")
 
-                ZStack {
-                    Text(doneTitle())
-                        .font(size: 14, weight: "medium")
-                        .color("#2ea6ff")
-                        .lineLimit(1)
-                }
-                    .pixelCenter()
-                    .frame(width: 75, height: 40)
+                CanvasGlassPill(title: doneTitle(), kind: "accept", padH: 24)
                     .id("done")
                     .accessibility(doneTitle(), role: "button")
                     .onTap { emit("done") }
             }
-                .frame(width: canCutOut() ? 400 : 350, height: 40)
-                .background("#303030")
-                .cornerRadius(6)
-                .clip()
+                .frame(height: 40)
                 .id("controls")
                 .onTap { }
         }

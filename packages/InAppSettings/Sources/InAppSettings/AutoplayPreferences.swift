@@ -1,8 +1,7 @@
-import Cocoa
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import IdentifiedEquatable
+import Strings
 
 
 public class AutoplayMediaPreferences : Codable, ValueEquatable {
@@ -21,22 +20,6 @@ public class AutoplayMediaPreferences : Codable, ValueEquatable {
     
     public static var defaultSettings: AutoplayMediaPreferences {
         return AutoplayMediaPreferences(gifs: true, videos: true, soundOnHover: true, preloadVideos: true, loopAnimatedStickers: true)
-    }
-    
-    public required init(decoder: PostboxDecoder) {
-        self.gifs = decoder.decodeInt32ForKey("g", orElse: 0) == 1
-        self.videos = decoder.decodeInt32ForKey("v", orElse: 0) == 1
-        self.soundOnHover = decoder.decodeInt32ForKey("soh", orElse: 0) == 1
-        self.preloadVideos = decoder.decodeInt32ForKey("pv", orElse: 0) == 1
-        self.loopAnimatedStickers = decoder.decodeInt32ForKey("las", orElse: 0) == 1
-    }
-    
-    public func encode(_ encoder: PostboxEncoder) {
-        encoder.encodeInt32(gifs ? 1 : 0, forKey: "g")
-        encoder.encodeInt32(videos ? 1 : 0, forKey: "v")
-        encoder.encodeInt32(soundOnHover ? 1 : 0, forKey: "soh")
-        encoder.encodeInt32(preloadVideos ? 1 : 0, forKey: "pv")
-        encoder.encodeInt32(loopAnimatedStickers ? 1 : 0, forKey: "las")
     }
     
     public required init(from decoder: Decoder) throws {

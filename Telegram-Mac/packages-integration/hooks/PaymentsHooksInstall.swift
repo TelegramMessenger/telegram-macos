@@ -1,9 +1,4 @@
-import Cocoa
-import TGUIKit
-import Postbox
-import TelegramCore
-import SwiftSignalKit
-import PaymentsUI
+import StarsUI
 
 func installPaymentsUIHooks() {
     installPaymentsHooks(.init(meUrlHost: {

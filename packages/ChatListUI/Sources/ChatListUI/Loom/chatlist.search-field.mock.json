@@ -1,0 +1,28 @@
+{
+  "width": 410,
+  "height": 30,
+  "scenarios": {
+    "box": {
+      "state": {
+        "width": 410, "height": 30, "placement": 3,
+        "facts": {"focused": false, "hasText": false, "background": "#FFFFFF", "radius": 15, "inset": 10, "leftInset": 10,
+                  "icon": "icon.searchField", "iconW": 12, "iconH": 12, "placeholderW": 77, "placeholderH": 17, "clearW": 12, "clearH": 12}
+      }
+    },
+    "box-focused": {
+      "state": {
+        "width": 410, "height": 30, "placement": 3,
+        "facts": {"focused": true, "hasText": true, "background": "#FFFFFF", "radius": 15, "inset": 10, "leftInset": 10,
+                  "icon": "icon.searchField", "iconW": 12, "iconH": 12, "placeholderW": 77, "placeholderH": 17,
+                  "clear": "icon.searchClear", "clearW": 12, "clearH": 12}
+      }
+    },
+    "header": {
+      "state": {
+        "width": 410, "height": 30, "placement": 1,
+        "facts": {"focused": false, "hasText": false, "background": "#FFFFFF", "radius": 15, "inset": 10, "leftInset": 10,
+                  "icon": "icon.searchField", "iconW": 12, "iconH": 12, "placeholderW": 77, "placeholderH": 17, "clearW": 12, "clearH": 12}
+      }
+    }
+  }
+}

@@ -5,31 +5,51 @@ meta search = "searching"
 meta rightButton = "bar"
 meta priority = "medium"
 
-import RequestJoinMemberList
-import inviteDetails
+import app
+import navigate
+import peers
 import ui
 
-state data = ["ready": false, "hasChat": false, "loaded": false, "count": 0, "requests": []] from RequestJoinMemberList.state()
+state peerId = ""
+state data = nil from peers.joinRequests(peerId, "")
 state searching = false
 state query = ""
-state matches = nil from RequestJoinMemberList.search(searchQuery())
+state matches = nil from peers.joinRequests(peerId, searchQuery())
 state reviewed = []
 state bar = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
 
 func searchQuery() = searching ? query : ""
-func hasRequests() = data.count > 0 || count(data.requests) > 0
-func currentRequests() = searchQuery() == "" ? data.requests : (matches.query == query ? matches.requests : [])
-func pendingRequests() = filter(currentRequests(), request => !contains(reviewed, request.id))
-func approveTitle() = l10n(data.channel ? "RequestJoin.List.Approve.Channel" : "RequestJoin.List.Approve.Group")
+func hasRequests() = data != nil && (data.count > 0 || count(data.requests) > 0)
+func currentRequests() = searchQuery() == "" ? (data?.requests ?? []) : (matches?.query == query ? matches.requests : [])
+func pendingRequests() = count(reviewed) == 0 ? currentRequests()
+    : count(reviewed) > 512 && count(currentRequests()) >= 256 ? pendingFromHistory(currentRequests())
+    : filter(currentRequests(), request => !contains(reviewed, request.id))
+func pendingFromHistory(requests) {
+    let batches = chunk(reviewed, 512)
+    return count(batches) * count(requests) <= 65536
+        ? reduce(batches, requests, (pending, ids) => filter(pending, request => !contains(ids, request.id)))
+        : filter(requests, request => !contains(reviewed, request.id))
+}
+func pendingRequest(id) = contains(reviewed, id) ? nil : first(filterEq(currentRequests(), "id", id))
+func moreMatches() = searchQuery() != "" && matches?.query == query && matches.loaded && matches.count > count(matches.requests)
+func needsSearchPage() = moreMatches() && count(reviewed) >= count(matches.requests) && all(matches.requests, request => contains(reviewed, request.id))
+func approveTitle() = l10n(data?.broadcast == true ? "RequestJoin.List.Approve.Channel" : "RequestJoin.List.Approve.Group")
+func joinedName(user) = trim((user.firstName ?? "") + " " + (user.lastName ?? ""))
+func peerTitle(p) = p.user == nil ? ((p.title ?? "") == "" ? " " : p.title)
+    : p.user.anonymous ? l10n("ChatList.AuthorHidden")
+    : p.user.firstName == nil && p.user.lastName == nil ? l10n("Peer.DeletedUser")
+    : joinedName(p.user) != "" ? joinedName(p.user) : ((p.user.phone ?? "") != "" ? p.user.phone : " ")
 
 on change(name) {
     if name == "data" { bar["hidden"] = !hasRequests() }
+    if name == "matches" && needsSearchPage() { emit("scrollEnd") }
 }
 
 on rightButton() {
     if hasRequests() {
         ui.menu("pickAction", [
             ["id": "search", "title": l10n("Context.Menu.Search"), "icon": "menu_search"],
+            ["id": "inviteLinks", "title": l10n("ManageLinks.TitleNew"), "icon": "menu_link"],
             ["id": "approveAll", "title": l10n("RequestJoin.List.Approve.All"), "icon": "menu_add"],
             ["id": "dismissAll", "title": l10n("RequestJoin.List.Dismiss.All"), "icon": "menu_clear_history"]
         ])
@@ -39,8 +59,10 @@ on rightButton() {
 on pickAction(action) {
     if action == "search" {
         emit("toggleSearch")
+    } else if action == "inviteLinks" {
+        ui.publish("inviteLinks")
     } else if hasRequests() && (action == "approveAll" || action == "dismissAll") {
-        RequestJoinMemberList.reviewAll(action == "approveAll")
+        peers.reviewAllJoinRequests(peerId, action == "approveAll")
     }
 }
 
@@ -52,114 +74,78 @@ on toggleSearch() {
 on search(text) { query = text }
 
 on key(name) {
-    if name == "search" { emit("toggleSearch") } else { ui.pass() }
+    if name == "search" && (hasRequests() || searching) { emit("toggleSearch") } else { ui.pass() }
 }
 
 on scrollEnd() {
-    if hasRequests() { RequestJoinMemberList.loadMore(searchQuery()) }
+    if hasRequests() { peers.moreJoinRequests(peerId, searchQuery()) }
 }
 
 on open(id) {
-    if find(pendingRequests(), request => request.id == id) != nil {
-        inviteDetails.openProfile(id)
+    if pendingRequest(id) != nil {
+        navigate.peer(id)
     }
 }
 
 on review(id, approve) {
-    let request = find(pendingRequests(), request => request.id == id)
+    let request = pendingRequest(id)
     if request != nil {
         reviewed = reviewed + [id]
         if approve {
-            let message = l10n(data.channel ? "RequestJoin.List.Tooltip.Approved.Channel" : "RequestJoin.List.Tooltip.Approved.Group", request.title)
+            let message = l10n(data.broadcast ? "RequestJoin.List.Tooltip.Approved.Channel" : "RequestJoin.List.Tooltip.Approved.Group", peerTitle(request))
             ui.toast(replace(message, "**", ""))
         }
-        RequestJoinMemberList.review(id, approve)
+        peers.reviewJoinRequest(peerId, id, approve)
+        if needsSearchPage() { emit("scrollEnd") }
     }
 }
 
-component RequestNotice(source, title, text, search = false) {
-    StickerHeaderContent(source: source, bottom: 10) {
-        Text(spans: [
-            ["text": title + "\n", "size": 15, "weight": "medium", "color": "text"],
-            ["text": text, "size": search ? 14 : 13, "color": search ? "secondary" : "listGray"]
-        ]).textAlign(.center).padding(top: 10).fillWidth()
-    }
-}
-
-component RequestRow(request, separator) {
-    VStack(spacing: 0) {
-        if separator { RowSeparator(inset: 56) }
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0, alignment: .leading) {
-                HStack(spacing: 0, alignment: .top) {
-                    Text(request.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).lineBreak(.middle)
-                    Spacer()
-                    Text(request.date).font(size: 11).color(.secondary).lineLimit(1).padding(leading: 14, top: 2).priority(1)
-                }.fillWidth()
-                if request.about != nil {
-                    Text(request.about).font(.body).color(.secondary).padding(top: 6).fillWidth()
-                }
-                HStack(spacing: 10) {
-                    Button {
-                        Text(approveTitle()).font(size: 13, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center)
-                    }.spacing(0).padding(h: 5, v: 5).background(.accent).cornerRadius(13, curve: "continuous").pressScale(1.03).pressOpacity(1)
-                        .id("approve-" + request.id).onTap { emit("review", request.id, true) }
-                    Button {
-                        Text(l10n("RequestJoin.List.Approve.Dismiss")).font(size: 13, weight: .medium).color(.accent).lineLimit(1).textAlign(.center)
-                    }.spacing(0).padding(v: 5).id("dismiss-" + request.id).onTap { emit("review", request.id, false) }
-                }.padding(top: 8)
-            }.padding(leading: 68, top: 10, bottom: 15, trailing: 14).fillWidth()
-            Image(request.avatar).frame(width: 40, height: 40).margin(leading: 14, top: 12).pressOpacity(1).id("avatar-" + request.id).onTap { emit("open", request.id) }
-        }.fillWidth()
-    }.fillWidth().id(request.id)
+component RequestRow(request) {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 0, alignment: .leading) {
+            Label(text: peerTitle(request), role: .headline).lineLimit(1).fillWidth().id("name-" + request.id)
+            Label(text: app.listDate(request.date), role: .secondary).lineLimit(1).padding(top: 4).fillWidth().id("date-" + request.id)
+        }.padding(leading: 74, top: 9, trailing: 16).fillWidth()
+        Avatar(image: request.avatar, size: 42).margin(leading: 16, top: 7).id("avatar-" + request.id).onTap { emit("open", request.id) }
+        HStack(spacing: 9) {
+            let approveLabel = approveTitle()
+            let dismissLabel = l10n("RequestJoin.List.Approve.Dismiss")
+            ButtonSurface(variant: .approve, title: approveLabel) {
+                Label(text: approveLabel, role: .headline, tone: .onAccent).lineLimit(1).textAlign(.center).padding(h: 11).frame(height: 18)
+            }.id("approve-" + request.id).onTap { emit("review", request.id, true) }
+            TextButtonFrame(title: dismissLabel) {
+                Label(text: dismissLabel, role: .headline, tone: .accent).lineLimit(1).textAlign(.center)
+            }.padding(h: 16).frame(height: 28).id("dismiss-" + request.id).onTap { emit("review", request.id, false) }
+        }.padding(leading: 71, top: 56, trailing: 8)
+    }.frame(height: 89).fillWidth().id(request.id).onTap { emit("open", request.id) }
 }
 
 FillScreen(bottom: 0) {
-    if data.ready && data.hasChat {
+    if data != nil && data.hasChat {
         if hasRequests() {
-            SectionGap().frame(height: searching ? 80 : 20)
-            if searchQuery() == "" {
-                StickerHeaderContent(source: "lottie:request_join_link", bottom: 10) {
-                    Text(l10n("RequestJoin.List.Description")).font(.body).color(.listGray).markdown().textAlign(.center)
-                        .padding(top: 10).fillWidth().id("invite-links")
-                        .onLink { if url == "" { RequestJoinMemberList.openInviteLinks() } }
-                }
-            }
-            if searchQuery() != "" && (matches.query != query || !matches.ready) {
+            SectionGap().frame(height: searching ? 80 : 6)
+            let requests = pendingRequests()
+            let awaitingPage = count(requests) == 0 && moreMatches()
+            if searchQuery() != "" && (matches?.query != query || !matches.loaded || awaitingPage) {
                 Card { LoadingRow() }.frame(maxWidth: 640).alignSelf(.center).id("search-loading")
-            } else if searchQuery() != "" && matches.count == 0 {
-                VStack(spacing: 0) {
-                    RequestNotice(source: "lottie:zoom", title: l10n("RequestJoin.List.SearchEmpty.Header"),
-                        text: l10n("RequestJoin.List.SearchEmpty", query), search: true)
-                }.fillHeight().fillWidth().id("search-empty")
-            } else {
-                let requests = pendingRequests()
-                if count(requests) > 0 {
-                    if searchQuery() == "" {
-                        SectionGap()
-                        Header(text: l10n("RequestJoin.List.ListHeader_other", data.count)).fillWidth().frame(maxWidth: 640).alignSelf(.center)
-                    }
-                    VStack(spacing: 0) {
-                        VStack(spacing: 0) {
-                            List(spacing: 0) {
-                                for request, i in requests key request.id {
-                                    RequestRow(request: request, separator: i > 0)
-                                }
-                            }.fillWidth()
-                            Spacer().frame(height: 1)
-                        }.background(.card).cornerRadius(cardCornerRadius).clip().fillWidth()
-                    }.padding(h: pageInset).frame(maxWidth: 640).alignSelf(.center)
-                }
+            } else if searchQuery() != "" && count(requests) == 0 {
+                Label(text: l10n("RequestJoin.List.SearchEmpty", query), role: .secondary).textAlign(.center).padding(16).fillWidth().id("search-empty")
+            } else if count(requests) > 0 {
+                ListCard(trailing: 0) {
+                    List(spacing: 0) {
+                        for request in requests key request.id {
+                            RequestRow(request: request)
+                        }
+                    }.fillWidth()
+                }.frame(maxWidth: 640).alignSelf(.center)
             }
-            SectionGap()
+            SectionGap().frame(height: 12)
         } else if data.loaded {
-            VStack(spacing: 0) {
-                RequestNotice(source: "lottie:thumbsup", title: l10n("RequestJoin.List.Empty1"),
-                    text: l10n(data.channel ? "RequestJoin.List.Empty2.Channel" : "RequestJoin.List.Empty2.Group"))
-            }.fillHeight().fillWidth().id("empty")
+            Label(text: l10n(data.broadcast ? "RequestJoin.List.Empty2.Channel" : "RequestJoin.List.Empty2.Group"), role: .secondary)
+                .textAlign(.center).padding(16).fillWidth().id("empty")
         } else {
             ZStack {
-                Spinner().frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading"))
+                BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading"))
             }.fillWidth().fillHeight().id("loading")
         }
     }

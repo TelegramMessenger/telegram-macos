@@ -10,86 +10,156 @@ meta analytics = "wallet.transfer"
 meta ready = "data"
 meta returnKey = "primary"
 meta sensitive = true
+meta headerContentInset = 56
+meta activePageChrome = true
 
 import ui
-import walletSend
+import app
+import walletAmount
+import navigate
+import "./wallet.transfer.loom"
 import motion
 import time
-import wallet
-import walletStaking
+import theme
+import payments
 import "./wallet.staking.format.loom"
+import "./wallet.send.rate.loom"
+import "./wallet.gram-format.loom"
+import "./wallet.send.amount.loom"
+import "./wallet.send.metrics.loom"
+import "./wallet.send.motion.loom"
+import "./wallet.send.text.loom"
+import "./wallet.comment.plate.loom"
+import text
+import "./wallet.send.recipient.loom"
 
+state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state data = [
     "ready": false,
-    "themeKey": "",
     "isPeerMode": false,
     "hasSelectedPeer": false,
     "hasRecipient": false,
     "isResolving": false,
-    "presentationRevision": 0,
-    "buttonRevision": 0,
-    "ratePill": ["shown": false, "animates": false, "revision": 0, "text": "", "titleWidth": 0, "titleHeight": 0, "gram": false, "a11y": "", "key": "", "spinSince": 1],
-    "recipientHeight": nil,
+    "rateObservationTime": 1,
     "recipient": nil,
     "amount": 0,
-    "amountText": "",
     "amountRevision": 0,
-    "gramAmount": "",
-    "fiatAmount": nil,
+    "rate": nil,
+    "fiatDigits": 2,
+    "minimumAmount": 0,
+    "currencySymbol": "$",
+    "scale": 2,
     "currency": "",
     "balance": nil,
-    "balanceAmount": nil,
     "comment": "",
     "isLoading": true,
     "hasWallet": false,
     "isResolvingSigningAccess": false,
     "isSending": false,
     "isSelfTransfer": false,
-    "gaslessEligible": nil,
+    "quota": nil, "gaslessMinimum": 0,
     "hasFeeRequest": false,
     "feeEstimate": nil
-] from walletSend.state()
+] from payments.transferDraft()
+state platform = ["arch": "arm64"] from app.info()
+state mode = "gram"
 
 state stakingMode = ""
-state staking = nil from walletStaking.state()
+state staking = nil from payments.staking(stakingMode, true)
 state stakingNow = 0 from time.now(30000, stakingMode == "unstake")
 state stakingBusy = false
 state stakingAll = false
 state submittedStaking = nil
 state headerTitle = nil
+state metrics = nil
+state metricsSource = nil
 state amountText = ""
+state amountSel = [0, 0]
+state amountAnchor = 0
+state amountFocused = false
+state amountRevision = 0
+state amountRefusals = 0
+state amountClamps = 0
+state amountPulses = 0
+state amountIntro = 0
+state amountIntroDone = false
+state amountIntroClock = 0 from time.frame(0, amountIntro, amountIntro > 0 && !amountIntroDone && !reduce, true)
+state amountRiseFrom = 0
+state amountRiseEnded = false
+state amountRiseRun = 0
+state amountRiseClock = 0 from time.frame(0, amountRiseRun, amountRiseFrom != 0, true)
+state amountPlan = nil
+state amountPlanText = ""
+state amountPlanMode = ""
+state amountMotionRun = 0
+state amountMoving = false
+state amountClock = 0 from time.frame(0, amountMotionRun, amountMoving || amountSymbolActive, true)
+state amountPulseFrom = 1
+state amountSymbol = nil
+state amountSymbolRun = 0
+state amountSymbolBase = 0
+state amountSymbolActive = false
+state amountLastClock = 0
+state amountFrame = 0.008333333333333333
+state ratePlan = nil
+state rateMoving = false
+state rateLastText = ""
+state rateLastMode = ""
+state ratePill = ["shown": false, "animates": false, "text": "", "gram": false, "a11y": "", "key": "", "spinSince": 1]
+state lastRateContent = nil
+state btnTitlePlan = nil
+state btnTitleMoving = false
+state btnSubPlan = nil
+state btnSubMoving = false
+state btnHadSub = false
+state btnLastMode = ""
+state btnLastAmount = 0
+state btnTitleAtlas = ""
+state textClock = 0 from time.frame(0, 0, rateMoving || btnTitleMoving || btnSubMoving, true)
+state textLastClock = 0
+state textFrame = 0.008333333333333333
 state drawsFooter = true
 state reduce = false from motion.reduced()
-state recipientLive = []
+state sendInk = nil from theme.components([.text, "#0088ff|#30a1f5", "#219949", .secondary])
+state plateInk = [[1, 1, 1, 1], [0, 0, 0, 1], [0, 0, 0, 1]] from theme.components([.card, .text, color(light: "#000000", dark: "#ffffff")])
+state recipientScramble = ["known": false, "peer": nil, "address": "", "loading": false, "phase": "ready", "since": 0, "revealSince": 0, "tickBase": 0]
+state recipientBox = nil
+state recipientPlan = nil
+state recipientPlanSource = nil
+state opening = "waiting"
+state openingSince = 0
+state diamondOpening = nil
 state recipientSince = 0
-state recipientFinish = ["since": -1, "times": [0, 1], "y": [0, 0], "scale": [1, 1]]
-state recipientTimes = [0, 1]
-state recipientY = [0, 0]
-state recipientScale = [1, 1]
-state recipientFlat = [0, 0]
-state recipientOne = [1, 1]
-state rateTimes = [0, 1]
-state rateLeft = [["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 1, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]]]
-state rateRight = [["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 1, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]], ["y": [0, 0], "opacity": [0, 0], "rest": 0, "flatOpacity": [0, 0]]]
-state rateStretch = [1, 1]
-state rateFlat = [0, 0]
-state rateOne = [1, 1]
+state recipientFinish = nil
+state recipientStage = 0
+state recipientOpening = recipientOpeningTrack()
+state rateTrack = makeRateTrack()
 state appliedRevision = -1
 state button = ["title": "Wallet.SendController.Continue", "enabled": false]
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
 
+func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
+func amountColors() = ["text": sendInk[0] ?? [0, 0, 0, 1], "gram": sendInk[1] ?? [0, 0.5, 1, 1], "fiat": sendInk[2] ?? [0.13, 0.6, 0.29, 1], "rate": sendInk[3] ?? [0.55, 0.55, 0.58, 1], "button": [1, 1, 1, 1], "buttonSub": [1, 1, 1, 0.8]]
+func form() = [...data, "decimalSeparator": locale.decimalSeparator, "groupingSeparator": locale.groupingSeparator, "mode": mode, "gramSuffix": l10n("Wallet.AmountRowItem.Gram")]
+func recipientShown() = data.recipient == nil || (!data.recipient.hasPeer && data.recipient.address == "") ? nil : [...data.recipient,
+    "name": data.recipient.hasPeer ? data.recipient.name : l10n("Wallet.LinkedRecipientRowItem.GramWallet"),
+    "isLoading": data.isPeerMode && !data.hasRecipient && data.isResolving,
+    "canOpenPeer": data.recipient.hasPeer && !data.isSending && !data.isResolvingSigningAccess]
+func amountForm() = [...form(), "amountColors": amountColors(), "amountMetrics": metrics]
+func sendButtonCharacters() = l10n("Wallet.SendController.Continue") + l10n("Wallet.SendController.Sending") + l10n("Wallet.SendController.SendPrefix") + l10n("Wallet.SendController.Grams") + grams("1") + grams("2")
 func grams(amount) = l10n(amount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", amount)
 func balanceCoversAmount(d) = d.balance != nil && d.balance - d.amount >= 0
 func insufficientFunds(d) = d.amount > 0 && !d.isLoading && d.balance != nil && !balanceCoversAmount(d)
-func showsBalance(d) = d.balance != 0 && (d.amount > 0 || d.balance > 0)
+func showsBalance(d) = d.balance == nil || d.balance > 0
 func canSend(d) = d.amount > 0 && d.hasRecipient && !d.isLoading && !d.isResolvingSigningAccess && !d.isSending && balanceCoversAmount(d)
 func peerComment(d) = d.isPeerMode ? trim(d.comment) : ""
 
-func estimateKind(estimate) = estimate == nil ? "loading" : estimate.amount != nil ? "value" :
+func sendGrams(d) = gramAmount(d.amount, d.decimalSeparator, d.groupingSeparator, d.mode == "fiat" ? 2 : 9)
+func estimateKind(estimate) = estimate == nil ? "loading" : estimate.fee != nil ? "value" :
     estimate.matchesRequest ? "unavailable" : "loading"
 
 func feeKind(d) {
-    let requiresFee = d.isSelfTransfer || d.gaslessEligible == false
+    let requiresFee = d.isSelfTransfer || (d.quota != nil && !gaslessEligible(d.amount, d.quota, d.gaslessMinimum))
     let pendingRecipient = d.isResolving && d.isLoading ? "loading" : "unavailable"
     return d.amount <= 0 || !requiresFee ? "" :
         !d.hasRecipient ? (d.isPeerMode ? pendingRecipient : "") :
@@ -97,10 +167,18 @@ func feeKind(d) {
         d.hasFeeRequest ? estimateKind(d.feeEstimate) : d.isLoading ? "loading" : "unavailable"
 }
 
-func buttonSubtitle(d) = d.isPeerMode && !d.isSending && d.amount > 0 && d.fiatAmount != nil ? "~" + d.fiatAmount + " " + d.currency : ""
+func groupedAmountText(text, decimalSeparator, groupingSeparator) {
+    let point = indexOf(text, decimalSeparator)
+    let whole = point >= 0 ? substring(text, 0, point) : text
+    return groupingSeparator == "" || groupingSeparator == decimalSeparator || count(whole) <= 3 ? text
+        : groupGrams(whole, groupingSeparator) + (point >= 0 ? substring(text, point) : "")
+}
+func typedAmount(d) = amountInputText(d.amount, d.mode, d.rate, d.fiatDigits, d.decimalSeparator)
+func fiatAmount(d) = d.mode == "fiat" && d.rate != nil && d.rate > 0 ? groupedAmountText(typedAmount(d), d.decimalSeparator, d.groupingSeparator) : nil
+func buttonSubtitle(d) = d.isPeerMode && !d.isSending && d.amount > 0 && fiatAmount(d) != nil ? "~" + fiatAmount(d) + " " + d.currency : ""
 func buttonTitle(d) = !d.ready ? "Wallet.SendController.Continue" :
     (!d.isPeerMode ? l10n("Wallet.SendController.Continue") : d.isSending ? l10n("Wallet.SendController.Sending") :
-        l10n("Wallet.SendController.SendPrefix") + (d.amount > 0 ? grams(d.gramAmount) : l10n("Wallet.SendController.Grams")))
+        l10n("Wallet.SendController.SendPrefix") + (d.amount > 0 ? grams(sendGrams(d)) : l10n("Wallet.SendController.Grams")))
 
 func isStaking() = stakingMode != ""
 func isUnstaking() = stakingMode == "unstake"
@@ -110,7 +188,7 @@ func stakingExceedsMaximum(pool) = stakingMaximum(pool) != nil && data.amount > 
 func canSubmitStaking(pool) = !stakingBusy && !data.isLoading && data.amount > 0 && stakingMaximum(pool) != nil
     && !stakingExceedsMaximum(pool) && (isUnstaking() ? stakingCanWithdraw(pool.info) : stakingCanDeposit(pool.info))
 func stakingActionTitle() = l10n(isUnstaking() ? "Wallet.Staking.Unstake" : "Wallet.Staking.Stake")
-func stakingButtonTitle() = stakingActionTitle() + (data.amount > 0 ? " " + grams(data.gramAmount) : "")
+func stakingButtonTitle() = stakingActionTitle() + (data.amount > 0 ? " " + grams(sendGrams(form())) : "")
 
 func stakingWaitTime(seconds) {
     let minutes = floor(max(60, seconds) / 60)
@@ -148,14 +226,14 @@ on stakingResult(code, required) {
     stakingBusy = false
     submittedStaking = nil
     if stakingAll && stakingMaximum(staking) > 0 && stakingMaximum(staking) != data.amount {
-        walletStaking.setAll(stakingMaximum(staking))
+        stakeAll(stakingMaximum(staking))
     }
     if code != "cancelled" {
         let errors = ["small": "Wallet.Staking.ErrorAmountTooSmall", "closed": "Wallet.Staking.ErrorDepositsClosed", "halted": "Wallet.Staking.ErrorHalted",
             "empty": "Wallet.Staking.ErrorNothingStaked", "unreachable": "Wallet.Staking.ErrorUnreachable", "network": "Wallet.NetworkError",
             "keyMismatch": "Wallet.Transfer.KeyChangedText", "transfer": "Wallet.Transfer.ErrorText"]
         let text = code == "insufficient" ? l10n("Wallet.Staking.ErrorInsufficientFunds", stakingGrams(required)) : l10n(errors[code])
-        wallet.alert(l10n("Wallet.Staking.ErrorTitle"), text, l10n("Modal.OK"))
+        let answer = await ui.ask(["title": l10n("Wallet.Staking.ErrorTitle"), "text": text, "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
     }
 }
 
@@ -166,36 +244,504 @@ on appear() {
     }
 }
 
+func syncForm() {
+    if mode == "fiat" && !hasRate() { mode = "gram" }
+    button = ["title": buttonTitle(form()), "subtitle": buttonSubtitle(form()), "enabled": canSend(data)]
+    syncMetrics()
+    if amountPlan == nil {
+        appliedRevision = data.amountRevision
+        amountPlace(typedAmount(form()))
+        amountSeed()
+    } else if data.amountRevision != appliedRevision || mode != amountPlanMode {
+        appliedRevision = data.amountRevision
+        amountShow(typedAmount(form()))
+    }
+    syncRatePill()
+    textSync()
+    syncRecipient()
+}
+
 on change(name) {
     if name == "staking" && stakingAll && !stakingBusy && stakingMaximum(staking) > 0 && stakingMaximum(staking) != data.amount {
-        walletStaking.setAll(stakingMaximum(staking))
+        stakeAll(stakingMaximum(staking))
     }
-    if name == "data" {
-        button = ["title": buttonTitle(data), "enabled": canSend(data)]
-        if data.amountRevision != appliedRevision {
-            appliedRevision = data.amountRevision
-            amountText = data.amountText
+    if name == "locale" && data.ready { appliedRevision = -1 }
+    if name == "data" || (name == "locale" && data.ready) { syncForm() }
+    if name == "recipientSince" {
+        syncRecipientPlan()
+    }
+    if name == "sendInk" && data.ready {
+        amountRecolor()
+        syncRatePill()
+        textSync()
+    }
+    if name == "amountClock" {
+        amountTick()
+    }
+    if name == "textClock" {
+        textTick()
+    }
+    if name == "reduce" {
+        if reduce && opening != "done" { openingSettle() }
+        rateMoving = false
+        btnTitleMoving = false
+        btnSubMoving = false
+    }
+    if name == "amountIntroClock" && amountIntroClock >= 1200 {
+        amountIntroDone = true
+    }
+    if name == "amountRiseClock" && amountRiseClock >= 150 {
+        amountRiseFrom = 0
+    }
+}
+
+func syncMetrics() {
+    let source = [data.scale, data.currencySymbol, form().gramSuffix, data.currency, locale.decimalSeparator, locale.groupingSeparator]
+    if source != metricsSource {
+        metricsSource = source
+        metrics = amountMetricsFor(data.scale ?? 2, data.currencySymbol, form().gramSuffix, data.currency, locale.decimalSeparator, locale.groupingSeparator, sendButtonCharacters())
+    }
+}
+
+func textTick() {
+    let dt = (textClock - textLastClock) / 1000
+    if dt > 0 && dt < 0.25 { textFrame += (min(max(dt, 1 / 240), 1 / 30) - textFrame) * 0.3 }
+    textLastClock = textClock
+    let now = textClock / 1000
+    if rateMoving && (ratePlan == nil || !rmAnimating(ratePlan, now)) { rateMoving = false }
+    if btnTitleMoving && (btnTitlePlan == nil || !rmAnimating(btnTitlePlan, now)) { btnTitleMoving = false }
+    if btnSubMoving && (btnSubPlan == nil || !rmAnimating(btnSubPlan, now)) { btnSubMoving = false }
+}
+
+func syncRatePill() {
+    let next = rateContent(form())
+    let visible = next != nil
+    let animate = ratePill.shown && visible
+    let since = animate && lastRateContent != nil && lastRateContent.mode != next.mode ? max(time.media(), data.rateObservationTime) : ratePill.spinSince
+    if visible { lastRateContent = next }
+    let shown = lastRateContent ?? ["mode": mode, "text": ""]
+    let gram = shown.mode == "fiat"
+    ratePill = ["shown": visible, "animates": animate, "text": shown.text, "gram": gram,
+        "a11y": gram ? shown.text + " " + l10n("StarList.Ton") : shown.text, "spinSince": since]
+}
+
+func textSync() {
+    let wasActive = rateMoving || btnTitleMoving || btnSubMoving
+    let now = textClock / 1000
+    let m = metrics
+    let up = data.amount >= btnLastAmount
+    let pill = ratePill
+    let pMode = pill.gram ? "fiat" : "gram"
+    let pColor = amountColors().rate
+    if pill.shown {
+        let pAnimate = ratePlan != nil && pill.animates && (pill.text != rateLastText || pMode != rateLastMode)
+        let pSpin = rateLastMode != "" && rateLastMode != pMode
+        let pRes = txtUpdate(ratePlan, pill.text, "r", pColor, nil, locale.decimalSeparator, locale.groupingSeparator, pAnimate, pSpin, !up, reduce, now, textFrame, m)
+        ratePlan = pRes.plan
+        rateMoving = pRes.moving
+    } else {
+        ratePlan = txtIdle(txtLine(pill.text, "r", pColor, nil, locale.decimalSeparator, locale.groupingSeparator, m))
+        rateMoving = false
+    }
+    rateLastText = pill.text
+    rateLastMode = pMode
+    if drawsFooter && !isStaking() {
+        let title = buttonTitle(form())
+        if btnTitleAtlas == "" {
+            btnTitleAtlas = "0123456789-+" + locale.decimalSeparator + locale.groupingSeparator + sendButtonCharacters()
+        }
+        let prefix = data.isPeerMode && !data.isSending ? l10n("Wallet.SendController.SendPrefix") : nil
+        let bColor = amountColors().button
+        let sColor = amountColors().buttonSub
+        let first = btnTitlePlan == nil
+        let bSpin = !first && btnLastMode != mode
+        let tRes = txtUpdate(btnTitlePlan, title, "bt", bColor, prefix, locale.decimalSeparator, locale.groupingSeparator, !first, bSpin, up, reduce, now, textFrame, m)
+        btnTitlePlan = tRes.plan
+        btnTitleMoving = tRes.moving
+        let sub = buttonSubtitle(form())
+        let hasSub = sub != ""
+        if hasSub {
+            let sRes = txtUpdate(btnSubPlan, sub, "bs", sColor, nil, locale.decimalSeparator, locale.groupingSeparator, btnHadSub && btnSubPlan != nil, bSpin, up, reduce, now, textFrame, m)
+            btnSubPlan = sRes.plan
+            btnSubMoving = sRes.moving
+        } else {
+            btnSubMoving = false
+        }
+        btnHadSub = hasSub
+    }
+    if !wasActive && (rateMoving || btnTitleMoving || btnSubMoving) {
+        textLastClock = textClock
+        textFrame = 0.008333333333333333
+    }
+    btnLastMode = mode
+    btnLastAmount = data.amount
+}
+
+func amountTick() {
+    let dt = (amountClock - amountLastClock) / 1000
+    if dt > 0 { amountFrame += (min(max(dt, 1 / 240), 1 / 30) - amountFrame) * 0.3 }
+    amountLastClock = amountClock
+    if amountPlan == nil || !rmAnimating(amountPlan, amountClock / 1000) {
+        amountMoving = false
+    }
+    if amountSymbolActive && (amountSymbol == nil || (amountSymbolBase + amountClock) / 1000 >= amountSymbolDuration(amountSymbol, amountSymbol.toGram)) {
+        amountSymbolActive = false
+    }
+}
+
+func amountPulseStart() {
+    let t = amountClock / 1000 / 0.42
+    amountPulseFrom = (amountMoving || amountSymbolActive) && t < 1 ? amountPulseAt(t, amountPulseFrom) : 1
+    amountPulses += 1
+}
+
+func amountSeed() {
+    let layout = amountLayout(amountText, locale.decimalSeparator, locale.groupingSeparator, metrics)
+    amountPlan = rmIdle(amountTargets(amountForm(), layout), amountTotalWidth(amountForm(), layout))
+    amountPlanText = amountText
+    amountPlanMode = mode
+    amountRefract(amountText)
+}
+
+func hasRate() = data.rate != nil && data.rate > 0
+
+func toggleMode() {
+    if hasRate() {
+        let rounds = mode == "fiat" && !isStaking()
+        mode = mode == "gram" ? "fiat" : "gram"
+        if rounds { payments.setTransferAmount(data.amount - data.amount % 1000000, true) } else { syncForm() }
+    }
+}
+
+func stakeAll(amount) {
+    mode = "gram"
+    payments.setTransferAmount(amount, true)
+}
+
+func amountRecolor() {
+    if amountPlan != nil {
+        let layout = amountLayout(amountText, locale.decimalSeparator, locale.groupingSeparator, metrics)
+        let glyphs = amountTargets(amountForm(), layout)
+        amountPlan = amountMoving ? [...amountPlan, "glyphs": glyphs] : rmIdle(glyphs, amountTotalWidth(amountForm(), layout))
+    }
+}
+
+func amountRestart() {
+    let layout = amountLayout(amountText, locale.decimalSeparator, locale.groupingSeparator, metrics)
+    let glyphs = amountTargets(amountForm(), layout)
+    let width = amountTotalWidth(amountForm(), layout)
+    let now = amountClock / 1000
+    let modeChanged = amountPlan != nil && amountPlanMode != mode
+    let previous = amountPlan ?? rmIdle(glyphs, width)
+    let changed = amountPlan != nil && glyphs != previous.glyphs
+    let content = amountPlanText != amountText || modeChanged || !amountSameShape(previous.glyphs, glyphs)
+    let animate = changed && content && amountSel[0] == amountSel[1]
+    if amountPlan == nil || (changed && !animate) {
+        amountPlan = rmIdle(glyphs, width)
+        amountMoving = false
+        if modeChanged {
+            amountSymbol = nil
+            amountSymbolActive = false
+        }
+    } else if animate {
+        let interrupted = rmAnimating(previous, now)
+        let symbolNow = (amountSymbolBase + amountClock) / 1000
+        if modeChanged {
+            let running = amountSymbolActive ? amountSymbol : nil
+            amountSymbolRun += 1
+            amountSymbol = ["run": amountSymbolRun, "toGram": mode == "gram", "reduced": reduce,
+                "gramFrom": running == nil ? nil : amountSymbolState(running, true, symbolNow),
+                "fiatFrom": running == nil ? nil : amountSymbolState(running, false, symbolNow)]
+            amountSymbolBase = 0
+            amountSymbolActive = true
+        } else if amountSymbolActive {
+            amountSymbolBase = symbolNow * 1000
+        }
+        let from = interrupted ? rmPresentedWidth(previous, rmRender(previous, now, amountFrame, metrics), now, previous.fromWidth) : previous.newExtent
+        let gramTo = amountGramXFor(amountPlanMode, amountForm())
+        let gramFrom = previous.fromGramX == nil || !interrupted ? gramTo : previous.fromGramX + (gramTo - previous.fromGramX) * rmLayoutProgress(previous, now)
+        let up = amountNumber(amountText, locale.decimalSeparator) >= amountNumber(amountPlanText, locale.decimalSeparator)
+        let plan = rmPlan(previous, glyphs, width, now, amountFrame, modeChanged, up, reduce, amountPlanText == "" && amountText != "" && !modeChanged, metrics)
+        if modeChanged {
+            amountPulseStart()
+            walletAmount.spinDiamond(up ? -9 : 9, 0.8)
+        }
+        amountPlan = [...plan, "start": 0, "fromWidth": from, "fromGramX": gramFrom]
+        amountMotionRun += 1
+        amountLastClock = 0
+        amountMoving = true
+    }
+    amountPlanText = amountText
+    amountPlanMode = mode
+}
+
+func amountGramXFor(mode, d) = amountGramX([...d, "mode": mode == "" ? d.mode : mode])
+
+func amountSettle() {
+    if amountMoving {
+        amountPlan = rmIdle(amountPlan.glyphs, amountPlan.newExtent)
+        amountMoving = false
+    }
+}
+
+func amountRefract(text) {
+    app.refractDiamond(amountDiamond(amountForm(), amountLayout(text, locale.decimalSeparator, locale.groupingSeparator, metrics), text))
+}
+
+func amountPlace(text) {
+    amountText = text
+    amountSel = [count(text), count(text)]
+    amountAnchor = count(text)
+    amountRevision += 1
+}
+
+func amountShow(text) {
+    amountPlace(text)
+    amountRestart()
+    amountRefract(text)
+}
+
+func belowMinimum(amount, minimum) = !isStaking() && amount > 0 && amount < minimum
+
+func applyMinimum(minimum) {
+    payments.setTransferAmount(minimum, false)
+    emit("clamped", minimum)
+}
+
+func amountCommit(edit, inserted) {
+    let text = edit.text
+    let caret = edit.caret
+    amountText = text
+    amountSel = [caret, caret]
+    amountAnchor = caret
+    amountRevision += 1
+    if isStaking() { stakingAll = false }
+    if belowMinimum(edit.amount, data.minimumAmount ?? 0) { applyMinimum(data.minimumAmount) } else { payments.setTransferAmount(edit.amount, false) }
+    amountPulseStart()
+    if mode == "gram" { walletAmount.spinDiamond(amountSpin(inserted), 0.7) }
+    amountRestart()
+    amountRefract(text)
+}
+
+func amountReplaceRange(start, length, raw) {
+    if !amountCanEdit(form()) { return }
+    if raw == "" && length == 0 { return }
+    let edit = amountEdit(amountText, start, length, raw, mode, data.rate, locale.decimalSeparator)
+    if edit.result == "rejected" {
+        amountRefusals += 1
+    } else if edit.result == "accepted" {
+        amountCommit(edit, raw)
+    }
+}
+
+func amountMove(head, extend) {
+    let anchor = extend ? amountAnchor : head
+    let selection = [min(anchor, head), max(anchor, head)]
+    if selection != amountSel { amountSettle() }
+    amountSel = selection
+    amountAnchor = anchor
+    amountRevision += 1
+}
+
+func amountHead() = amountSel[0] == amountAnchor ? amountSel[1] : amountSel[0]
+
+func amountCommand(name, shift) {
+    let total = count(amountText)
+    let start = amountSel[0]
+    let end = amountSel[1]
+    if name == "deleteBackward" {
+        if amountText == "" {
+            if amountCanEdit(form()) { amountRefusals += 1 }
+        } else if end > start {
+            amountReplaceRange(start, end - start, "")
+        } else if start > 0 {
+            amountReplaceRange(start - 1, 1, "")
+        }
+    } else if name == "deleteForward" {
+        if end > start { amountReplaceRange(start, end - start, "") } else if start < total { amountReplaceRange(start, 1, "") }
+    } else if name == "deleteToStart" {
+        if end > start { amountReplaceRange(start, end - start, "") } else if start > 0 { amountReplaceRange(0, start, "") }
+    } else if name == "deleteToEnd" {
+        if end > start { amountReplaceRange(start, end - start, "") } else if start < total { amountReplaceRange(start, total - start, "") }
+    } else if name == "cut" {
+        if end > start { amountReplaceRange(start, end - start, "") }
+    } else if name == "selectAll" {
+        if [0, total] != amountSel { amountSettle() }
+        amountSel = [0, total]
+        amountAnchor = 0
+        amountRevision += 1
+    } else if name == "left" {
+        if shift { amountMove(max(0, amountHead() - 1), true) } else if end > start { amountMove(start, false) } else { amountMove(max(0, start - 1), false) }
+    } else if name == "right" {
+        if shift { amountMove(min(total, amountHead() + 1), true) } else if end > start { amountMove(end, false) } else { amountMove(min(total, end + 1), false) }
+    } else if name == "home" {
+        amountMove(0, shift)
+    } else if name == "end" {
+        amountMove(total, shift)
+    }
+}
+
+func amountPoint(event) {
+    let total = count(amountText)
+    if !event.wasFocused {
+        amountMove(total, false)
+    } else if event.clicks >= 2 {
+        if [0, total] != amountSel { amountSettle() }
+        amountSel = [0, total]
+        amountAnchor = 0
+        amountRevision += 1
+    } else {
+        let layout = amountLayout(amountText, locale.decimalSeparator, locale.groupingSeparator, metrics)
+        let fit = amountFit(amountForm(), layout, 360)
+        let left = (360 - amountTotalWidth(amountForm(), layout) * fit) / 2
+        let x = (event.x - left) / fit - amountTextX(amountForm(), layout)
+        amountMove(amountCaretIndex(layout, amountText, x), event.kind == "drag" || event.shift)
+    }
+}
+
+func amountRiseSmooth(p) = p * p * (3 - 2 * p)
+func amountRising() = amountIntro > 0 && !amountIntroDone && !reduce ? 56 * (1 - amountIntroAt(amountIntroClock / 1000)) : 0
+func amountRise() = reduce ? 0 : amountRiseEnded ? (amountRiseFrom != 0 ? amountRiseFrom * (1 - amountRiseSmooth(min(1, max(0, amountRiseClock / 150)))) : 0) : amountRising()
+
+func amountFinishRise() {
+    if !amountRiseEnded {
+        let rise = amountRising()
+        amountRiseEnded = true
+        if rise != 0 {
+            amountRiseFrom = rise
+            amountRiseRun += 1
         }
     }
 }
 
-on input(id, text) {
-    if id == "amount" && !stakingBusy {
-        if isStaking() { stakingAll = false }
-        amountText = text
-        walletSend.updateAmount(text)
+func amountEndIntro() {
+    if amountIntro > 0 {
+        amountFinishRise()
+        amountIntro = -1
+        openingFinish()
     }
 }
 
-on clamped(text) {
-    amountText = text
-    walletSend.shakeAmount()
+func openingBegin() {
+    if opening == "waiting" {
+        if reduce {
+            openingSettle()
+        } else {
+            opening = "running"
+            openingSince = time.media()
+            recipientSince = openingSince
+            diamondOpening = amountDiamondOpening(openingOffset(), openingSince)
+            after(recipientStageLength) { emit("recipientStages") }
+            after(2.1) { emit("openingEnds", "running") }
+        }
+    }
 }
+
+func openingOffset() = amountIntroOffset(amountForm(), amountLayout(amountText, locale.decimalSeparator, locale.groupingSeparator, metrics))
+
+func openingFinish() {
+    if opening == "running" {
+        let now = time.media()
+        let from = now - openingSince
+        opening = "finishing"
+        recipientStage = recipientLastStage
+        recipientFinish = [...recipientCompletionTrack(now, from), "from": from]
+        diamondOpening = amountDiamondFinish(openingOffset(), now, from)
+        amountFinishRise()
+        after(0.15) { emit("openingEnds", "finishing") }
+    } else if opening == "waiting" {
+        openingSettle()
+    }
+}
+
+func openingSettle() {
+    opening = "done"
+    diamondOpening = nil
+    recipientSince = -1
+    recipientFinish = nil
+    recipientPlan = nil
+    recipientStage = 0
+}
+
+on toggleMode() { toggleMode() }
+
+on transferRegistered() {
+    if !reduce { app.prepareTransfer() }
+    if reduce {
+        app.launchTransfer(!reduce)
+    } else if mode == "fiat" {
+        mode = "gram"
+        syncForm()
+        after(0.54) { emit("transferSpins") }
+    } else {
+        emit("transferSpins")
+    }
+}
+
+on transferSpins() {
+    if reduce {
+        app.launchTransfer(!reduce)
+    } else {
+        walletAmount.spinDiamond(-10, 0.9)
+        after(0.18) { emit("transferFlies") }
+    }
+}
+
+on transferFlies() { app.launchTransfer(!reduce) }
+
+on recipientStages() {
+    if opening == "running" && recipientStage < recipientLastStage {
+        let passed = time.media() - openingSince
+        recipientStage = min(recipientLastStage, max(recipientStage, floor(passed / recipientStageLength)))
+        if recipientPlan != nil { recipientPlan = recipientPlanAhead(recipientPlan, recipientStage) }
+        after(max(0.01, (recipientStage + 1) * recipientStageLength - passed)) { emit("recipientStages") }
+    }
+}
+
+on openingEnds(phase) { if opening == phase { openingSettle() } }
+
+on openingInterrupted() { openingFinish() }
+
+on amountKey(event) {
+    if event.kind == "focus" {
+        amountFocused = event.focused
+        amountRevision += 1
+    } else if stakingBusy {
+        amountRevision += 1
+    } else if event.kind == "insert" || event.kind == "paste" {
+        amountEndIntro()
+        amountReplaceRange(amountSel[0], amountSel[1] - amountSel[0], event.text)
+    } else if event.kind == "set" {
+        let edit = amountReplace(amountText, 0, count(amountText), event.text, mode, data.rate, locale.decimalSeparator)
+        if edit == nil { amountShow(amountText) } else { amountCommit(edit, event.text) }
+    } else if event.kind == "select" {
+        let nextSel = [min(event.start, count(amountText)), min(event.end, count(amountText))]
+        if nextSel != amountSel { amountSettle() }
+        amountSel = nextSel
+        amountAnchor = amountSel[0]
+        amountRevision += 1
+    } else if event.kind == "click" || event.kind == "drag" {
+        amountEndIntro()
+        amountPoint(event)
+    } else if event.kind == "command" {
+        amountEndIntro()
+        amountCommand(event.name, event.shift)
+    }
+}
+
+on minimumChanged(minimum) {
+    if belowMinimum(data.amount, minimum) { applyMinimum(minimum) }
+}
+
+on clamped(amount) {
+    amountShow(typedAmount([...form(), "amount": amount]))
+    amountClamps += 1
+}
+
+on stillSyncing() { ui.toast(l10n("Wallet.SendController.StillSyncing")) }
 
 on submit(id) {
-    if id == "amount" {
-        if isStaking() { emit("primary") } else { walletSend.submit() }
-    }
+    if id == "amount" { emit("primary") }
 }
 
 on primary() {
@@ -203,10 +749,10 @@ on primary() {
         if canSubmitStaking(staking) {
             submittedStaking = staking
             stakingBusy = true
-            walletStaking.submit(isUnstaking(), data.amount, stakingAll, "stakingResult")
+            payments.submitStake(isUnstaking(), data.amount, stakingAll)
         }
-    } else {
-        walletSend.submit()
+    } else if !data.isResolvingSigningAccess {
+        if belowMinimum(data.amount, data.minimumAmount ?? 0) { applyMinimum(data.minimumAmount) } else { payments.submitTransfer() }
     }
 }
 
@@ -223,12 +769,15 @@ on rightButton() {
 }
 
 on moreAction(id) {
-    if id == "deposit" { walletSend.deposit() }
-    if id == "comment" { walletSend.editComment() }
+    if id == "deposit" { navigate.walletReceive() }
+    if id == "comment" { navigate.transferComment() }
 }
 
-on willAppear() { walletSend.presentForm() }
-on willDisappear() { walletSend.dismissForm() }
+on willAppear() {
+    openingBegin()
+    if amountIntro == 0 { amountIntro = 1 }
+}
+on willDisappear() { if opening != "done" { openingSettle() } }
 
 on back() {
     ui.done("back")
@@ -236,204 +785,235 @@ on back() {
 
 on close() {
     if isStaking() {
-        if !stakingBusy { walletSend.close() }
+        if !stakingBusy { app.dismissTransfer() }
     } else if data.isSending {
-        walletSend.cancelSend()
-        walletSend.close()
+        payments.cancelTransfer()
+        app.dismissTransfer()
     } else if data.amount > 0 || amountText != "" || data.comment != "" {
-        walletSend.confirmDiscard("discardConfirmed", "discardCancelled")
+        confirmDiscard()
     } else {
-        walletSend.close()
+        app.dismissTransfer()
     }
 }
 
-on discardConfirmed() {
-    walletSend.close()
+func confirmDiscard() {
+    let restoresFocus = amountFocused
+    let answer = await ui.ask(["title": nil, "text": l10n("Wallet.SendController.DiscardTransfer"), "ok": l10n("Alert.Yes"), "cancel": l10n("Alert.NO"), "palette": "wallet"])
+    if answer.ok { app.dismissTransfer() } else if restoresFocus && !data.isSending && !data.isResolvingSigningAccess { ui.focus("amount") }
 }
 
-on discardCancelled() {
-    walletSend.focusAmount()
-}
-
-component SendButton(d) {
+component SendButton(d, titlePlan, titleClock, subPlan, subClock, frame, reduce) {
     let stakingForm = isStaking()
     let title = stakingForm ? stakingButtonTitle() : buttonTitle(d)
     let subtitle = stakingForm ? "" : buttonSubtitle(d)
     let enabled = stakingForm ? canSubmitStaking(staking) : canSend(d)
+    let m = metrics
+    let bColor = amountColors().button
+    let activeTitle = titlePlan ?? txtIdle(txtLine(title, "bt", bColor, d.isPeerMode && !d.isSending ? l10n("Wallet.SendController.SendPrefix") : nil, d.decimalSeparator, d.groupingSeparator, m))
+    let titleAtlas = ["glyphs": (btnTitleAtlas != "" ? btnTitleAtlas : "0123456789-+.,") + title, "size": 13, "weight": "medium", "outline": true]
+    let subAtlas = ["glyphs": "0123456789~-+" + d.decimalSeparator + d.groupingSeparator + d.currency + subtitle, "size": 11, "weight": "medium", "outline": true]
     ZStack(alignment: .bottom) {
         ModalBarEdge(edge: "card", height: 70).accessibility(role: "none")
         VStack(spacing: 0, alignment: .center) {
-            Button {
+            WalletSendButtonFrame(enabled: enabled) {
                 if stakingForm {
                     if stakingBusy {
-                        Spinner().color(.accentText).frame(width: 20, height: 20).accessibility(role: "none")
+                        WalletButtonSpinner()
                     } else {
-                        Text(title).font(size: 13, weight: "medium").color(.accentText).lineLimit(1).textAlign(.center)
+                        Label(text: title, role: .textMedium, tone: .onAccent).lineLimit(1).textAlign(.center)
                             .opacity(enabled ? 1 : 0.5).accessibility(role: "none")
                     }
                 } else {
-                    Media("walletSend:buttonTitle").value(d.buttonRevision).fillWidth().frame(height: 40).accessibility(role: "none")
+                    SendButtonBody(titlePlan: activeTitle, titleClock: titleClock, subPlan: subPlan, subClock: subClock, hasSub: subtitle != "", frame: frame, titleAtlas: titleAtlas, subAtlas: subAtlas, m: m, width: 320, height: 40, enabled: enabled, reduce: reduce)
                 }
-            }.spacing(0).frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!enabled).onTap { emit("primary") }
-                .glass(radius: 999, tint: .accent, interactive: true, clip: true)
+            }.onTap { emit("primary") }
                 .accessibility(subtitle != "" ? title + ", " + subtitle : title, role: "button")
+                .offset(y: stakingForm ? 0 : amountRise())
                 .id(stakingForm ? "stakingSubmit" : "sendButton")
         }.padding(leading: 20, trailing: 20, bottom: 20).frame(height: 60).fillWidth()
     }.frame(height: 70).fillWidth()
 }
 
-component FundsStatusRow(isInsufficient, showsDeposit, height, id, buttonId) {
+component FundsStatusRow(isInsufficient, showsDeposit, height, id, buttonId, rise = 0) {
     HStack(spacing: isInsufficient && showsDeposit ? 4 : 0) {
         if isInsufficient {
-            Text(l10n("Wallet.SendController.InsufficientFunds")).font(.body).color(.red).lineLimit(1)
+            Label(text: l10n("Wallet.SendController.InsufficientFunds"), role: .primary, tone: .destructive).lineLimit(1)
         }
         if showsDeposit {
-            TextButton(title: l10n("Wallet.SendController.DepositFundsLink"), size: 13, color: "accent", height: height, scale: 1.03).onTap { walletSend.deposit(buttonId) }.id(buttonId)
+            TextButton(title: l10n("Wallet.SendController.DepositFundsLink"), size: 13, color: "accent", height: height, scale: 1.03).onTap { navigate.walletReceive(buttonId) }.id(buttonId)
         }
-    }.justify(.center).pixelCenter().frame(height: height).fillWidth().accessibility(isInsufficient ? l10n("Wallet.SendController.InsufficientFunds") : (showsDeposit ? l10n("Wallet.SendController.DepositFundsLink") : ""), role: !isInsufficient && !showsDeposit ? "none" : "group").id(id)
+    }.justify(.center).pixelCenter().frame(height: height).fillWidth().accessibility(isInsufficient ? l10n("Wallet.SendController.InsufficientFunds") : (showsDeposit ? l10n("Wallet.SendController.DepositFundsLink") : ""), role: !isInsufficient && !showsDeposit ? "none" : "group").offset(y: rise).id(id)
 }
 
-component CommentBubbleRow(comment, themeKey) {
+func plate() = plateLook(plateInk[0], plateInk[1], plateInk[2][0] > 0.5)
+func plateScale() = data.scale ?? 2
+
+component PillSlice(look, path, x, w, scale) {
+    Plate(look: look, path: path, x: x, w: w, h: 26, inset: 0, scale: scale)
+}
+
+component CommentBubbleRow(comment) {
+    let size = text.measure(comment, ["size": 14, "weight": "medium"], 240, 1)
+    let w = min(240, size[0]) + 34
+    let h = max(34, size[1] + 14)
     HStack(spacing: 0) {
-        Button {
+        ButtonFrame {
             ZStack {
-                Image("walletSend:bubble:" + themeKey).fillWidth().fillHeight()
+                Plate(look: plate(), path: plateBubble(w, h, false), x: 0, w: w, h: h, inset: 0.5, scale: plateScale()).frame(width: w, height: h)
                 HStack(spacing: 0) {
-                    Text(comment).font(size: 14, weight: "medium").color(.secondary).lineLimit(1).frame(maxWidth: 240)
+                    Label(text: comment, role: .listMedium, tone: .secondary).lineLimit(1).frame(maxWidth: 240)
                 }.padding(leading: 14, top: 7, bottom: 7, trailing: 20).frame(minHeight: 34).pixelCenter()
             }
-        }.spacing(0).pressScale(1.03).pressOpacity(1).offset(x: 3).onTap { walletSend.editComment() }.accessibility(comment, role: "button").id("comment_bubble")
+        }.spacing(0).pressScale(1.03).pressOpacity(1).offset(x: 3).onTap { navigate.transferComment() }.accessibility(comment, role: "button").id("comment_bubble")
     }.justify(.center).pixelCenter().fillWidth()
 }
 
 component FeesRow(kind, text) {
-    if kind == "" {
-        Spacer().frame(height: 1).accessibility(role: "none").id("fees")
-    } else {
-        HStack(spacing: 3) {
-            Text(l10n("Wallet.SendController.NetworkFee")).font(.body).color(.secondary).lineLimit(1)
-            if kind == "value" {
-                Text(text).font(.body).color(.secondary).lineLimit(1)
-            } else if kind == "loading" {
-                Rect().background(.surface).cornerRadius(7).frame(width: 92, height: 14).mask("shimmer")
-            } else {
-                Text("0.00000 Grams").font(.body).lineLimit(1).opacity(0).accessibility(role: "none")
+    WalletFeesRow(kind: kind, text: text)
+}
+
+func recipientOpens() = recipientSince >= 0 && !reduce
+
+func syncRecipient() {
+    let r = recipientShown()
+    if r == nil {
+        recipientBox = nil
+        recipientPlan = nil
+        recipientPlanSource = nil
+        return
+    }
+    let next = recipientScrambleUpdate(recipientScramble, r, data.rateObservationTime, recipientOpens())
+    if next != recipientScramble {
+        recipientScramble = reduce && next.phase == "revealing" ? [...next, "phase": "ready"] : next
+        if recipientScramble.phase == "revealing" {
+            let revealed = recipientScramble.revealSince
+            after(recipientSettle) {
+                if recipientScramble.phase == "revealing" && recipientScramble.revealSince == revealed {
+                    recipientScramble = [...recipientScramble, "phase": "ready"]
+                }
             }
-        }.justify(.center).pixelCenter().frame(height: 24).fillWidth().accessibility(l10n("Wallet.SendController.NetworkFee"), role: "staticText", value: kind == "value" ? text : (kind == "loading" ? l10n("VoiceOver.Common.Loading") : "")).id("fees")
+        }
+    }
+    if recipientPlanSource != r {
+        let before = recipientPlanSource
+        let shown = recipientBox
+        recipientPlanSource = r
+        recipientBox = recipientLayout(r)
+        recipientPlan = recipientOpens() ? recipientIntroPlanFrom(recipientPlan, before, shown, r, recipientBox) : nil
+    }
+    syncRecipientPlan()
+}
+
+func syncRecipientPlan() {
+    if recipientPlanSource == nil || !recipientOpens() {
+        recipientPlan = nil
+    } else if recipientPlan == nil {
+        recipientPlan = recipientPlanStart(recipientPlanSource, recipientBox)
     }
 }
 
-component RecipientText(spans, x, y, w, h) {
-    Text(spans: spans).frame(width: w, height: h).offset(x: x, y: y).accessibility(role: "none")
-}
+func recipientAccessibilityValue(r, L) = join(filter([trim(L.username), r.isLoading ? l10n("VoiceOver.Common.Loading") : r.address], part => part != ""), ", ")
 
-component RecipientCard(r, live, since, finish, times, ys, scales, flat, one) {
-    HStack(spacing: 0) {
+component RecipientCard(r, L, scramble, since, track) {
+    let contentOpacity = since >= 0 && !reduce ? 0 : 1
+    let canInfo = !r.isLoading && r.address != ""
+    WalletRecipientCardFrame(height: L.height) {
         ZStack(alignment: .topLeading) {
             if r.hasPeer {
-                Button {
-                    Image(r.avatar).frame(width: 36, height: 36)
-                }.spacing(0).pressOpacity(1).disabled(!r.canOpenPeer).onTap { walletSend.openPeer() }.accessibility(l10n("VoiceOver.Common.ProfilePhoto"), role: r.canOpenPeer ? "button" : "none").offset(x: 16, y: r.avatarY).id("recipient_avatar")
+                ButtonFrame {
+                    Picture(name: avatarLetters(r.avatar, 14)).frame(width: 36, height: 36).opacity(contentOpacity).id("recipient_avatar_image")
+                }.spacing(0).pressOpacity(1).disabled(!r.canOpenPeer).onTap { navigate.transferPeer() }.accessibility(l10n("VoiceOver.Common.ProfilePhoto"), role: r.canOpenPeer ? "button" : "none").offset(x: 16, y: L.avatarY).id("recipient_avatar")
             } else {
-                Image("walletSend:ton").frame(width: 36, height: 36).cornerRadius(18).clip().offset(x: 16, y: r.avatarY).accessibility(role: "none")
+                WalletTonAvatar().offset(x: 16, y: L.avatarY)
+                    .opacity(contentOpacity).accessibility(role: "none").id("recipient_avatar_image")
             }
-            RecipientText(spans: r.nameSpans, x: r.nameX, y: r.nameY, w: r.nameW, h: r.nameH)
-            if r.hasUsername {
-                RecipientText(spans: r.usernameSpans, x: r.usernameX, y: r.usernameY, w: r.usernameW, h: r.usernameH)
+            RecipientName(L: L, title: r.name, secondary: false).offset(x: L.nameX, y: L.nameY).opacity(contentOpacity).id("recipient_name")
+            if L.username != "" {
+                RecipientName(L: L, title: L.username, secondary: true).offset(x: L.usernameX, y: L.usernameY).opacity(contentOpacity).id("recipient_username")
             }
-            Button {
-                Text(spans: count(live) > 0 ? live : r.addressSpans).frame(width: r.addressW, height: r.addressH).accessibility(role: "none")
-            }.spacing(0).pressOpacity(1).disabled(!r.canInfo).onTap { walletSend.copyAddress() }.accessibility(l10n("VoiceOver.Common.Copy"), role: r.canInfo ? "button" : "none").offset(x: r.addressX, y: r.addressY).id("recipient_address")
+            ButtonFrame {
+                RecipientAddressText(L: L, scramble: scramble, opacity: contentOpacity)
+            }.spacing(0).pressOpacity(1).disabled(!canInfo).onTap { ui.copy(r.address, l10n("Wallet.Format.AddressCopied")) }.accessibility(l10n("VoiceOver.Common.Copy"), role: canInfo ? "button" : "none").offset(x: L.addressX, y: L.addressY).id("recipient_address")
         }.fillWidth().fillHeight()
-        Button {
-            Image("walletSend:info").frame(width: 24, height: 24).accessibility(role: "none")
-        }.frame(width: 44, height: 44).spacing(0).pressScale(1.03).pressOpacity(1).disabled(!r.canInfo).onTap { walletSend.showRecipientInfo() }.accessibility(l10n("VoiceOver.Common.Info"), role: r.canInfo ? "button" : "none").margin(trailing: 6).id("recipient_info")
-    }.pixelCenter().frame(height: r.height).fillWidth().background(.surface).cornerRadius(r.height / 2).clip()
-        .offset(y: since == 0 ? 26 : 0).scale(since == 0 ? 0.93 : 1)
-        .keyframes(y: finish.since > 0 ? finish.y : (since > 0 ? ys : flat), scale: finish.since > 0 ? finish.scale : (since > 0 ? scales : one), times: finish.since > 0 ? finish.times : times, duration: finish.since > 0 ? 0.15 : 2.1, curve: "linear", since: finish.since > 0 ? finish.since : (since > 0 ? since : 1))
-        .accessibility(r.label, role: "group", value: r.value)
+        ButtonFrame {
+            Picture(name: "icon.walletAddressInfo").frame(width: 24, height: 24).accessibility(role: "none")
+        }.frame(width: 44, height: 44).spacing(0).pressScale(1.03).pressOpacity(1).disabled(!canInfo).onTap { navigate.transferDetails() }.accessibility(l10n("VoiceOver.Common.Info"), role: canInfo ? "button" : "none").margin(trailing: 6).id("recipient_info")
+    }.offset(y: since == 0 ? 26 : 0).scale(since == 0 ? 0.93 : 1)
+        .keyframes(y: track.y, scale: track.scale, times: track.times, duration: track.since > 0 ? 0.15 : 2.1, curve: "linear", since: track.since > 0 ? track.since : since)
+        .accessibility(trim(r.name), role: "group", value: recipientAccessibilityValue(r, L))
 }
 
-component RecipientRow(r, live, since, finish, times, ys, scales, flat, one) {
+component RecipientRow(r, L, plan, scramble, since, finish, stage) {
+    let track = finish ?? (since > 0 ? recipientOpening : nil)
     ZStack {
-        HStack(spacing: 0) {
-            RecipientCard(r: r, live: live, since: since, finish: finish, times: times, ys: ys, scales: scales, flat: flat, one: one)
-        }.padding(leading: 20, trailing: 20).fillWidth()
-        Media("walletSend:recipientIntro").value(r.revision).fillWidth().frame(height: r.height).accessibility(role: "none")
-    }.frame(height: r.height).fillWidth().id("linked_recipient")
+        RecipientCard(r: r, L: L, scramble: scramble, since: since, track: track)
+        if since > 0 && !reduce && plan != nil {
+            RecipientIntro(r: r, L: L, plan: plan, scramble: scramble, clock: recipientIntroClock(since, finish), stage: stage)
+                .keyframes(y: track.y, scale: track.scale, times: track.times, duration: track.since > 0 ? 0.15 : 2.1, curve: "linear", since: track.since > 0 ? track.since : since)
+        }
+    }.padding(leading: 20, trailing: 20).frame(height: L.height).fillWidth().id("linked_recipient")
 }
 
-component RatePillCopy(copy, reduce, times, stretch, flat, one, key, side, since) {
-    Image("walletSend:swap:" + side + ":" + key).frame(width: 9, height: 18).opacity(copy.rest)
+component RatePillCopy(copy, reduce, times, stretch, flat, one, side, since) {
+    ZStack(alignment: .topLeading) {
+        Glyph(name: "icon.walletSwap", color: "secondary").frame(width: 18, height: 18).offset(x: side == "left" ? 0 : -9)
+    }.frame(width: 9, height: 18).clip().opacity(copy.rest)
         .keyframes(y: reduce ? flat : copy.y, scaleY: reduce ? one : stretch, opacity: reduce ? copy.flatOpacity : copy.opacity, times: times, duration: reduce ? 0.15 : 0.46, curve: "linear", since: since)
 }
 
-component RatePillArrow(copies, reduce, times, stretch, flat, one, key, side, since) {
+component RatePillArrow(copies, reduce, times, stretch, flat, one, side, since) {
     ZStack {
-        RatePillCopy(copy: copies[0], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
-        RatePillCopy(copy: copies[1], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
-        RatePillCopy(copy: copies[2], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
-        RatePillCopy(copy: copies[3], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
-        RatePillCopy(copy: copies[4], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: key, side: side, since: since)
+        RatePillCopy(copy: copies[0], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, side: side, since: since)
+        RatePillCopy(copy: copies[1], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, side: side, since: since)
+        RatePillCopy(copy: copies[2], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, side: side, since: since)
+        RatePillCopy(copy: copies[3], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, side: side, since: since)
+        RatePillCopy(copy: copies[4], reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, side: side, since: since)
     }.frame(width: 9, height: 18)
 }
 
-component RatePill(pill, seconds, reduce, times, left, right, stretch, flat, one) {
+component RatePill(d, pill, plan, clock, frame, prevText, seconds, reduce, times, left, right, stretch, flat, one) {
+    let m = metrics
+    let rColor = amountColors().rate
+    let rPlan = plan ?? txtIdle(txtLine(pill.text, "r", rColor, nil, d.decimalSeparator, d.groupingSeparator, m))
+    let rHeight = m.height.r ?? 15
+    let rAtlas = ["glyphs": "0123456789~-+" + d.decimalSeparator + d.groupingSeparator + d.currency + pill.text + prevText, "size": 13, "weight": "semibold", "design": "rounded", "outline": true]
     HStack(spacing: 0) {
-        Button {
-            ZStack {
+        ButtonFrame {
+            WalletRatePillFrame(seconds: seconds) {
                 HStack(spacing: 0) {
-                    Image("walletSend:pill:left:" + pill.key).frame(width: 26, height: 26).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
-                    Image("walletSend:pill:mid:" + pill.key).frame(width: 0, height: 26).fillWidth().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
-                    Image("walletSend:pill:right:" + pill.key).frame(width: 26, height: 26).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+                    ZStack(alignment: .topLeading) { PillSlice(look: plate(), path: plateCapsule(0, 104, 26), x: 0, w: 104, scale: plateScale()) }.frame(width: 26, height: 26).clip().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+                    ZStack(alignment: .topLeading) {
+                        ZStack(alignment: .topLeading) {
+                            PillSlice(look: plate(), path: "M-60 0L420 0L420 26L-60 26Z", x: -60, w: 480, scale: plateScale())
+                        }.frame(width: 360, height: 26)
+                    }.frame(width: 0, height: 26).fillWidth().clip().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
+                    ZStack(alignment: .topLeading) { PillSlice(look: plate(), path: plateCapsule(-78, 104, 26), x: -78, w: 104, scale: plateScale()) }.frame(width: 26, height: 26).clip().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
                 }.fillWidth().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
                 HStack(spacing: 3) {
                     if pill.gram {
-                        Image("walletSend:gram").frame(width: 16, height: 16).transition(pill.animates ? "fade" : "").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
+                        Picture(name: "icon.walletTopGram").frame(width: 16, height: 16).transition(pill.animates ? "fade" : "").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
                     }
-                    Media("walletSend:rateTitle").value(pill.revision).frame(width: pill.titleWidth, height: pill.titleHeight).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
+                    ZStack(alignment: .topLeading) {
+                        AnimatedTextLine(plan: rPlan, clock: clock, frame: frame, font: "r", atlas: rAtlas, m: m, centered: false, boxWidth: rPlan.newExtent, boxHeight: rHeight, scales: false)
+                    }.frame(width: rPlan.newExtent, height: rHeight).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
                     HStack(spacing: 0) {
-                        RatePillArrow(copies: left, reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: pill.key, side: "left", since: pill.spinSince)
-                        RatePillArrow(copies: right, reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, key: pill.key, side: "right", since: pill.spinSince)
+                        RatePillArrow(copies: left, reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, side: "left", since: pill.spinSince)
+                        RatePillArrow(copies: right, reduce: reduce, times: times, stretch: stretch, flat: flat, one: one, side: "right", since: pill.spinSince)
                     }.frame(width: 18, height: 18).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
                 }.padding(leading: 8, trailing: 8).pixelCenter().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
-            }.frame(height: 26).cornerRadius(13).clip().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
-        }.spacing(0).pressScale(1.03).pressOpacity(1).disabled(!pill.shown || stakingBusy).onTap { if !stakingBusy { walletSend.toggleMode() } }.accessibility(pill.a11y, role: pill.shown ? "button" : "none").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).id("rate_pill")
+            }
+        }.spacing(0).pressScale(1.03).pressOpacity(1).disabled(!pill.shown || stakingBusy).onTap { if !stakingBusy { toggleMode() } }.accessibility(pill.a11y, role: pill.shown ? "button" : "none").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).id("rate_pill")
     }.justify(.center).pixelCenter().padding(leading: 32, trailing: 32).fillWidth()
 }
 
 ZStack(alignment: .bottom) {
-    ScrollView {
+    ScrollPage(role: "card") {
         VStack(spacing: 0, alignment: .leading) {
             SectionGap().frame(height: 14)
             if isStaking() {
                 let banner = stakingBanner(currentStaking())
                 HStack(spacing: 0) {
-                    HStack(spacing: 0, alignment: .center) {
-                        StakingBadge(image: isUnstaking() ? "walletSend:stakingClock" : "walletSend:stakingEarn", size: 36).margin(leading: 16, trailing: 8)
-                        VStack(spacing: 2, alignment: .leading) {
-                            Text(banner.title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
-                            for line, index in slice(banner.lines, 0, 2) key index {
-                                HStack(spacing: 4) {
-                                    if banner.numbered {
-                                        ZStack {
-                                            Circle().border(.secondary, 1)
-                                            Text("\(index + 1)").font(size: 9, weight: .medium).color(.secondary)
-                                        }.frame(width: 15, height: 15).accessibility(role: "none")
-                                    }
-                                    Text(line).font(size: 11.5).color(.secondary).lineLimit(1)
-                                }
-                            }
-                        }.padding(v: 6).grow()
-                        if !isUnstaking() {
-                            Button {
-                                Image("walletSend:info").frame(width: 24, height: 24).accessibility(role: "none")
-                            }.frame(width: 44, height: 44).spacing(0).pressScale(1.03).pressOpacity(1).disabled(stakingBusy)
-                                .onTap { if !stakingBusy { walletStaking.help() } }.accessibility(l10n("Wallet.Staking.Title"), role: "button").margin(trailing: 6).id("stakingHelp")
-                        } else {
-                            Spacer().frame(width: 16)
-                        }
-                    }.pixelCenter().frame(minHeight: 60).fillWidth().background(.surface).cornerRadius(999).clip().id("stakingBanner")
+                    WalletSendStakingHelp(banner: banner, isUnstaking: isUnstaking(), stakingBusy: stakingBusy)
                 }.padding(leading: 20, trailing: 20).fillWidth()
             } else if data.isPeerMode && !data.hasSelectedPeer && data.isResolving {
                 Card {
@@ -443,8 +1023,8 @@ ZStack(alignment: .bottom) {
                         RowLoading()
                     }
                 }
-            } else if data.recipientHeight != nil {
-                RecipientRow(r: data.recipient, live: recipientLive, since: recipientSince, finish: recipientFinish, times: recipientTimes, ys: recipientY, scales: recipientScale, flat: recipientFlat, one: recipientOne)
+            } else if recipientBox != nil {
+                RecipientRow(r: recipientPlanSource, L: recipientBox, plan: recipientPlan, scramble: recipientScramble, since: recipientSince, finish: recipientFinish, stage: recipientStage)
             }
             if isStaking() || data.hasRecipient || data.isPeerMode {
                 let comment = peerComment(data)
@@ -452,11 +1032,12 @@ ZStack(alignment: .bottom) {
                 let balanceVisible = showsBalance(data)
                 let fee = feeKind(data)
                 SectionGap().frame(height: 36)
-                Media("walletSend:amount").value(data.presentationRevision).frame(height: 52).fillWidth().id("amount").disabled(stakingBusy)
-                    .onChange { emit("input", "amount", newValue) }.onTap { emit("submit", "amount") }
+                AmountField(d: amountForm(), text: amountText, selection: amountSel, focused: amountFocused, layout: amountLayout(amountText, locale.decimalSeparator, locale.groupingSeparator, metrics),
+                    revision: amountRevision, refusals: amountRefusals, clamps: amountClamps, pulses: amountPulses, intro: amountIntroDone ? -1 : amountIntro, locked: stakingBusy, reduce: reduce,
+                    plan: amountPlan, clock: amountMoving ? amountClock : 1000000000, frame: amountMoving ? amountFrame : 1 / 120, introClock: amountIntroClock, pulseFrom: amountPulseFrom, symbol: amountSymbol, switching: amountSymbolActive, waiting: opening == "waiting" && !reduce, diamond: diamondOpening, stillDiamond: platform?.arch == "x86_64")
                 ZStack {
-                    RatePill(pill: data.ratePill, seconds: data.ratePill.animates ? (reduce ? 0.15 : 0.46) : 0, reduce: reduce, times: rateTimes, left: rateLeft, right: rateRight, stretch: rateStretch, flat: rateFlat, one: rateOne)
-                        .opacity(data.ratePill.shown ? 1 : 0).scale(data.ratePill.shown ? 1 : 0.01).animation(duration: 0.2, curve: "easeInOut")
+                    RatePill(d: form(), pill: ratePill, plan: ratePlan, clock: rateMoving ? textClock : 1000000000, frame: textFrame, prevText: rateLastText, seconds: ratePill.animates ? (reduce ? 0.15 : 0.46) : 0, reduce: reduce, times: rateTrack.times, left: rateTrack.left, right: rateTrack.right, stretch: rateTrack.stretch, flat: rateTrack.flat, one: rateTrack.one)
+                        .opacity(ratePill.shown ? 1 : 0).scale(ratePill.shown ? 1 : 0.01).animation(duration: 0.2, curve: "easeInOut")
                 }.frame(height: 26).fillWidth().id("rate")
                 if isStaking() {
                     let pool = currentStaking()
@@ -465,7 +1046,7 @@ ZStack(alignment: .bottom) {
                     if stakingExceedsMaximum(pool) {
                         let warning = !isUnstaking() && maximum > 0 && data.amount <= pool.balance
                             ? l10n("Wallet.Staking.StakeMaximum", stakingGrams(maximum)) : l10n("Wallet.SendController.InsufficientFunds")
-                        Text(warning).font(.body).color(.red).textAlign(.center).fillWidth().padding(top: 8).id("stakingInsufficient")
+                        Label(text: warning, role: .primary, tone: .destructive).textAlign(.center).fillWidth().padding(top: 8).id("stakingInsufficient")
                     }
                     if maximum > 0 {
                         HStack {
@@ -473,13 +1054,12 @@ ZStack(alignment: .bottom) {
                                 .id("stakingAll").onTap {
                                     if !stakingBusy && maximum > 0 {
                                         stakingAll = true
-                                        walletStaking.setAll(maximum)
+                                        stakeAll(maximum)
                                     }
                                 }
                         }.justify(.center).fillWidth()
                     }
-                    Text(l10n(isUnstaking() ? "Wallet.Staking.StakedBalance" : "Wallet.SendController.Balance", total == nil ? "–" : stakingGrams(total)))
-                        .font(.body).color(.secondary).textAlign(.center).fillWidth().id("stakingBalance")
+                    Label(text: l10n(isUnstaking() ? "Wallet.Staking.StakedBalance" : "Wallet.SendController.Balance", total == nil ? "–" : stakingGrams(total)), role: .primary, tone: .secondary).textAlign(.center).fillWidth().id("stakingBalance")
                 } else {
                     if comment == "" || insufficient {
                         SectionGap().frame(height: 10)
@@ -487,17 +1067,17 @@ ZStack(alignment: .bottom) {
                     }
                     if comment != "" {
                         SectionGap().frame(height: insufficient ? 8 : 15)
-                        CommentBubbleRow(comment: comment, themeKey: data.themeKey)
+                        CommentBubbleRow(comment: comment)
                         SectionGap().frame(height: 12)
                     }
                     if balanceVisible {
                         HStack(spacing: 0) {
-                            Text(l10n("Wallet.SendController.Balance", data.balanceAmount == nil ? "–" : grams(data.balanceAmount))).font(.body).color(.secondary).lineLimit(1).frame(maxWidth: 292)
-                        }.justify(.center).pixelCenter("round").frame(height: 24).fillWidth().id("balance")
+                            Label(text: l10n("Wallet.SendController.Balance", data.balance == nil ? "–" : grams(gramAmount(data.balance, locale.decimalSeparator, locale.groupingSeparator, 2))), role: .primary, tone: .secondary).lineLimit(1).frame(maxWidth: 292)
+                        }.justify(.center).pixelCenter("round").frame(height: 24).fillWidth().offset(y: amountRise()).id("balance")
                     } else {
-                        FundsStatusRow(isInsufficient: false, showsDeposit: true, height: 24, id: "deposit", buttonId: "depositButton")
+                        FundsStatusRow(isInsufficient: false, showsDeposit: true, height: 24, id: "deposit", buttonId: "depositButton", rise: amountRise())
                     }
-                    FeesRow(kind: fee, text: fee == "value" ? grams(data.feeEstimate.amount) : "")
+                    FeesRow(kind: fee, text: fee == "value" ? grams(gramAmount(data.feeEstimate.fee, locale.decimalSeparator, locale.groupingSeparator, 5)) : "")
                 }
             }
             SectionGap().frame(height: 18)
@@ -505,8 +1085,10 @@ ZStack(alignment: .bottom) {
                 Spacer().frame(height: 60)
             }
         }
-    }.background(.card).fillHeight()
+    }
     if drawsFooter {
-        SendButton(d: data).aboveNatives()
+        SendButton(d: form(), titlePlan: btnTitlePlan, titleClock: btnTitleMoving ? textClock : 1000000000, subPlan: btnSubPlan, subClock: btnSubMoving ? textClock : 1000000000, frame: textFrame, reduce: reduce).aboveNatives()
     }
 }.fillWidth().fillHeight()
+
+on walletSendStakingHelpTap() { if !stakingBusy { app.presentModal("wallet.staking", ["mode": "info"]) } }

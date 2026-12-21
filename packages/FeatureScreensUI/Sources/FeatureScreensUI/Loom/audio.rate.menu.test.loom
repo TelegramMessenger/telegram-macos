@@ -1,0 +1,64 @@
+test "a changed rate shows the slider and Set to Default" {
+    set(compact: false)
+    handle("menu", args: [["rate": 1.5]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Playback Speed", "icon": "menu_speed", "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1.5, "icon": "menu_speed", "mutedIcon": "menu_speed", "onChange": "rate"]],
+        ["separator": true],
+        ["title": "Set to Default", "icon": "menu_reset", "id": "reset"],
+    ]], count: 1)
+    handle("picked", args: ["reset"])
+    expectEvent("pick", args: ["reset"], count: 1)
+}
+
+test "the default rate has no reset row and slider changes reach the host" {
+    set(compact: false)
+    handle("menu", args: [["rate": 1]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Playback Speed", "icon": "menu_speed", "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1, "icon": "menu_speed", "mutedIcon": "menu_speed", "onChange": "rate"]],
+    ]], count: 1)
+    handle("rate", args: [0.7, false])
+    expectEvent("rate", args: [0.7], count: 1)
+    handle("picked", args: [nil])
+    expectEvent("pick", count: 0)
+}
+
+test "compact playback offers six speed presets and rounds slider changes to tenths" {
+    set(compact: true)
+    expect(count(rateMenuItems(["rate": 1.7])) == 8)
+    expect(rateMenuItems(["rate": 1.7])[0].slider.min == 0.5)
+    expect(speedRows(1.7)[4].checked && !speedRows(1.7)[3].checked)
+    handle("picked", args: [1.2])
+    expectEvent("rate", args: [1.2])
+    handle("rate", args: [2.17, false])
+    expectEvent("rate", args: [2.2])
+}
+
+test "speed panel scrubs live and closes on a preset" {
+    set(compact: true)
+    handle("panel", args: [["rate": 1.5]])
+    expect(panelHeight == 265)
+    handle("menuSlide", args: [0, 1.74])
+    expectCall("ui.publish", args: [1.7])
+    expectCall("ui.done", count: 0)
+    handle("menuPick", args: [3])
+    expectCall("ui.done", args: [1])
+}
+
+test "order panel clears the selected mode or switches to shuffle" {
+    handle("panel", args: [["order": "reversed"]])
+    expect(panelHeight == 88)
+    handle("menuPick", args: [0])
+    expectCall("ui.done", args: ["normal"])
+    handle("menuPick", args: [1])
+    expectCall("ui.done", args: ["random"])
+}
+
+test "speed toggle replaces stale slider and preset selection while the panel is open" {
+    set(compact: true)
+    handle("panel", args: [["rate": 1.5]])
+    handle("menuSlide", args: [0, 1.6])
+    handle("syncRate", args: [1])
+    expect(slide == nil && panelRows(panelData)[3].checked && !panelRows(panelData)[5].checked)
+    expect(panelRows(panelData)[0].slider.value == 1)
+    expectCall("ui.publish", count: 1)
+}

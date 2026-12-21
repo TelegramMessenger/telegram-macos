@@ -5,11 +5,20 @@ meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.privacy.exceptions"
 
 import ui
-import privacyExceptions
+import navigate
+import "./settings.peer-title.shared.loom"
 
-state data = ["ready": false, "items": []] from privacyExceptions.list()
+state data = ["ready": false, "items": []]
 state editing = false
 state bar = [["id": "edit", "title": "Navigation.Edit"]]
+
+func categoryRows(items, name) = filter(items, p => p.category == name)
+func orderedRows(items) = categoryRows(items, "miniApps") + categoryRows(items, "premiumUsers") + categoryRows(items, nil)
+func listed(id) = any(data.items, p => p.id == id)
+func apply(items) {
+    data = ["ready": true, "items": items]
+    ui.publish(map(items, p => p.key ?? p.id))
+}
 
 func groupDigits(digits) {
     let split = count(digits) - 3
@@ -30,29 +39,45 @@ on barButton(id) {
         bar = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit"]]
     }
 }
-on open(id) { if !editing { privacyExceptions.open(id) } }
-on remove(id) { privacyExceptions.remove(id) }
-on menu(id) { ui.menu("remove", [["title": l10n("Confirm.Delete"), "id": id, "destructive": true, "icon": "menu_delete"]]) }
+on open(id) { if !editing && any(data.items, p => p.id == id && p.category == nil) { navigate.peer(id) } }
+on remove(id) { if listed(id) { apply(filter(data.items, p => p.id != id)) } }
+on select(id) { if id == "add" { ui.publish("add") } }
+on picked(result) { apply(result.items) }
+on menu(id) { if listed(id) { ui.menu("remove", [["title": l10n("Confirm.Delete"), "id": id, "destructive": true, "icon": "menu_delete"]]) } }
 
-SettingsScreen {
-    if data.ready {
-        SectionGap()
-        Card {
-            Row(id: "add") {
-                RowTitle(text: l10n("PrivacySettings.PeerSelect.AddUserOrGroup"), color: "accent")
-                Spacer()
-            }.onTap { privacyExceptions.add() }
-        }
-        SectionGap()
-        if count(data.items) > 0 {
-            Card {
-                List(spacing: 0) {
-                    for p, i in data.items key p.id {
-                        if i > 0 { RowSeparator(inset: editing ? 92 : 54) }
-                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: memberStatus(p.participantCount), height: 44, photo: 30, deleting: editing)
-                    }
+let groupedPeers = accountInfoLayout == 1
+let peerHeight = accountInfoLayout == 1 ? 56 : 44
+
+component ExceptionPeers(peers) {
+    let size = count(peers)
+    if size > 0 {
+        Card(trailing: 0) {
+            List(spacing: 0) {
+                for p, i in peers key p.id {
+                    PeerRow(id: p.id, avatar: p.avatar, title: peerTitle(p), status: memberStatus(p.participantCount), height: peerHeight, photo: groupedPeers ? 42 : 30, inset: groupedPeers ? 16 : 14, deleting: editing)
+                    if i < size - 1 { RowSeparator(inset: editing ? 92 : 54) } else { Spacer().frame(height: 1) }
                 }
+            }.frame(height: size * peerHeight)
+        }
+    }
+}
+
+SettingsPage(ready: data.ready, sections: [
+    ["rows": [["kind": "action", "id": "add", "title": l10n("PrivacySettings.PeerSelect.AddUserOrGroup"), "event": "select"]]],
+    ["id": "peers"]
+]) {
+    slot section(s) {
+        let peers = orderedRows(data.items)
+        if groupedPeers && any(peers, p => p.category != nil) {
+            Header(text: l10n("SelectPeers.UserTypes"))
+            ExceptionPeers(peers: filter(peers, p => p.category != nil))
+            let individuals = categoryRows(peers, nil)
+            if count(individuals) > 0 {
+                Header(text: l10n("MessagesPrivacy.ChargeforMessages.Exceptions"))
+                ExceptionPeers(peers: individuals)
             }
+        } else {
+            ExceptionPeers(peers: peers)
         }
     }
 }

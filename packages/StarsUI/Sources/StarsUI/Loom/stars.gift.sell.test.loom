@@ -1,0 +1,106 @@
+test "a new listing is confirmed, then a failure gives the button back silently, as before" {
+    scenario("error")
+    expectCall("ui.confirmGiftSale", args: ["save", 500, "stars"], count: 1)
+    expectCall("gifts.listForSale", args: [500, "stars"], count: 1)
+    expect(state("submitted") == false)
+    expect(state("canClose") == true)
+    expect(state("button").loading == false)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a gift that can't be resold yet shows the date notice" {
+    scenario("too-early")
+    expectCall("gifts.listForSale", count: 1)
+    expect(state("button").loading == false)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a listed gift closes the modal with the listed notice" {
+    scenario("done")
+    expectCall("gifts.listForSale", count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.toast", count: 1)
+    expect(state("button").loading == true)
+}
+
+test "a price update needs no confirmation" {
+    scenario("price-updated")
+    expectCall("ui.confirmGiftSale", count: 0)
+    expectCall("gifts.listForSale", args: [500, "stars"], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a TON price keeps its digits, the first separator as a dot and two fractional digits" {
+    expect(filterTonInput("12,3456") == "12.34")
+    expect(filterTonInput("a1b2.3.4,5") == "12.34")
+    expect(filterTonInput(".5") == ".5")
+    expect(filterTonInput("1.") == "1.")
+    expect(filterTonInput("７7") == "7")
+    expect(filterTonInput("") == "")
+}
+
+test "switching currency converts the price at the TON rate as the native screen printed it" {
+    expect(convertPrice("1", "ton") == "230")
+    expect(convertPrice("500", "stars") == "2.17")
+    expect(convertPrice("231", "stars") == "1.0")
+    expect(convertPrice("0", "stars") == "0.0")
+    expect(convertPrice("", "stars") == "")
+    expect(convertPrice(".", "ton") == "")
+    expect(convertPrice(".5", "ton") == "115")
+}
+
+test "an initial TON price shows without trailing zeros" {
+    expect(tonInputText(1500000000) == "1.5")
+    expect(tonInputText(2000000000) == "2")
+}
+
+test "the quote validates the resale limits and writes the estimate and payout" {
+    expect(entryNanotons("1.5") == 1500000000)
+    expect(entryNanotons("0") == nil)
+    expect(entryNanotons("1.2.3") == nil)
+    expect(entryNanotons("1.0000000001") == nil)
+    expect(quoteFor("500", "stars").amount == 500)
+    expect(quoteFor("500", "stars").usd == "~$6.5")
+    expect(contains(quoteFor("1500", "stars").proceeds, "1 200"))
+    expect(quoteFor("100", "stars").amount == nil)
+    expect(quoteFor("", "stars").proceeds == "80%")
+    expect(quoteFor(".5", "ton").amount == 500000000)
+    expect(quoteFor("2.5", "ton").proceeds == "2 TON")
+    expect(quoteFor("2.5", "ton").usd == "~$7.5")
+}
+
+test "an address owner requires TON unless the platform restricts trading to Stars" {
+    expect(defaultCurrency(["addressOwner": true], false) == "ton")
+    expect(defaultCurrency(["addressOwner": true, "tonOnly": true], true) == "stars")
+    expect(defaultCurrency(["tonOnly": true], false) == "ton")
+    expect(needsTon(["tonOnly": true], false) == false)
+    expect(onchainCommission(nil) == 0.98)
+    expect(onchainCommission(-100) == 1.0)
+    expect(onchainCommission(10001) == 0.0)
+}
+
+test "the initial price follows the selected currency and returning keeps an edited price" {
+    set(sale: ["tonOnly": true, "prices": [["currency": "stars", "amount": 300], ["currency": "ton", "amount": 2500000000]]])
+    set(initialized: false)
+    set(amountText: "")
+    handle("appear")
+    expect(currency == "ton")
+    expect(amountText == "2.5")
+    handle("toggle", args: ["onlyTon"])
+    handle("input", args: ["amount", "600"])
+    handle("appear")
+    expect(currency == "stars")
+    expect(amountText == "600")
+}
+
+test "the payout follows live configuration updates and a wallet gift's fee" {
+    set(starsCommission: 900)
+    set(starsMin: 350)
+    expect(quoteFor("340", "stars").amount == nil)
+    expect(quoteFor("", "stars").proceeds == "90%")
+    set(sale: ["addressOwner": true, "feeBps": 450])
+    expect(quoteFor("", "ton").proceeds == "95.5%")
+}

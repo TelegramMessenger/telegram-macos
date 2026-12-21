@@ -1,0 +1,4 @@
+component MaskedAvatar(image, size, mask) {
+    Avatar(image: image, size: size)
+        .mask(mask)
+}

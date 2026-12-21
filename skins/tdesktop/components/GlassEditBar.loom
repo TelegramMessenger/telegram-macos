@@ -1,0 +1,8 @@
+component GlassEditBar(width) {
+    ZStack {
+        content
+    }
+        .frame(width: width)
+        .background("#00000066")
+        .cornerRadius(width / 2)
+}

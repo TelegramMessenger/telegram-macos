@@ -1,0 +1,12 @@
+{
+  "state": {"id": 7},
+  "libraries": {"aiProfile.chat": {"value": {"ready": true, "title": "Trip", "mainTitle": "General", "main": false, "project": "Travel", "projects": [], "pinned": true, "chatList": false, "peer": true,
+    "agents": [{"id": 3, "name": "Researcher", "avatar": "", "hooks": ["Finds sources"]}, {"id": 4, "name": "", "avatar": "", "hooks": []}], "custom": [{"id": 3, "name": "Researcher"}, {"id": 4, "name": ""}, {"id": 5, "name": "Writer"}]}}},
+  "width": 480,
+  "height": 760,
+  "scenarios": {
+    "main": {"libraries": {"aiProfile.chat": {"value": {"ready": true, "title": "General", "mainTitle": "Assistant", "main": true, "project": "", "projects": [], "pinned": false, "chatList": true, "peer": false, "agents": [], "custom": []}}}},
+    "noagents": {"libraries": {"aiProfile.chat": {"value": {"ready": true, "title": "Trip", "mainTitle": "General", "main": false, "project": "", "projects": [], "pinned": false, "chatList": true, "peer": true, "agents": [], "custom": []}}}},
+    "dark": {"theme": "dark"}
+  }
+}

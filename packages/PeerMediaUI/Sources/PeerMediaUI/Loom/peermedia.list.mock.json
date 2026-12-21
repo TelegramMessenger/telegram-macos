@@ -1,0 +1,22 @@
+{
+  "width": 420, "height": 520,
+  "scenarios": {
+    "voice": {"state": {"data": {"ready": true, "loading": false, "mode": "history", "kind": "voice", "search": ["", false, false], "selecting": true, "plain": false,
+      "background": "card", "accent": "accent", "text": "text", "secondary": "secondary", "section": "secondary", "border": "separator", "hairline": 1,
+      "dateBackground": "background", "emptyBackground": "background", "thumbFill": "accent@0.2", "voicePause": "icon.chatListScrollUp", "voiceInk": "white", "voiceBackground": "accent", "instantBackground": "#00000066",
+      "unselectedImage": "icon.chatListScrollUp", "onStage": false,
+      "rows": [
+        {"id": "d1", "kind": "date", "title": "December 2026"},
+        {"id": "v1", "kind": "voice", "position": "first", "hasNext": true, "title": "Sofia", "subtitle": "12:04", "durationText": "0:42", "status": "local", "progress": 0.3, "thumb": "", "consumed": false, "selected": true},
+        {"id": "v2", "kind": "voice", "position": "last", "hasNext": false, "title": "Marco", "subtitle": "11:20", "durationText": "1:05", "status": "fetching", "progress": 0.6, "thumb": "", "consumed": true, "selected": false}
+      ]}}},
+    "links": {"state": {"data": {"ready": true, "loading": false, "mode": "history", "kind": "link", "search": ["", false, false], "selecting": false, "plain": false,
+      "background": "card", "accent": "accent", "text": "text", "secondary": "secondary", "section": "secondary", "border": "separator", "hairline": 1,
+      "dateBackground": "background", "emptyBackground": "background", "thumbFill": "accent@0.2",
+      "rows": [
+        {"id": "l1", "kind": "link", "position": "single", "hasNext": false, "title": "telegram.org", "subtitle": "Telegram", "thumb": "", "initial": "t", "links": [], "spans": []}
+      ]}}},
+    "empty": {"state": {"data": {"ready": true, "loading": false, "mode": "history", "kind": "voice", "search": ["", false, false], "selecting": false, "rows": [],
+      "background": "card", "secondary": "secondary", "emptyBackground": "background", "emptyIcon": "icon.chatListScrollUp", "emptyWidth": 40, "emptyHeight": 40}}}
+  }
+}

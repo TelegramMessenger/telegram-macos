@@ -2,62 +2,57 @@ title "Wallet.Controller.ConfirmAction"
 meta analytics = "wallet.ton_connect.confirmation"
 meta returnKey = "primary"
 meta ready = "data"
+meta rightButton = "headerIcon"
+meta subtitleState = "domain"
 
-import walletTonConnect
+import app
+import payments
 import "./wallet.tonconnect.text.loom"
 
-state data = ["ready": false] from walletTonConnect.state()
+state data = ["ready": false] from payments.walletRequest()
+state locale = ["language": nil, "decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
+state headerIcon = nil
+state domain = ""
+
+func shown() = mergeRecord(data, ["decimalSeparator": locale.decimalSeparator, "groupingSeparator": locale.groupingSeparator, "language": locale.language])
+
+on change(name) {
+    if name == "data" {
+        headerIcon = connectHeaderIcon(data)
+        domain = data.domain ?? ""
+    }
+}
 
 on primary() {
-    if canApprove(data) { walletTonConnect.approve() }
+    if canApprove(data) { payments.approveWalletRequest(approvalNotices(data)) }
 }
 
 component PreviewRow(id, icon, title, subtitle, failed = false, amount = nil, direction = nil, comment = "", last = false) {
-    VStack(spacing: 0, alignment: .leading) {
-        HStack(spacing: 0, alignment: .center) {
-            Image(icon).frame(width: 40, height: 40).margin(trailing: 12)
-            VStack(spacing: 2, alignment: .leading) {
-                HStack(spacing: 0) {
-                    Text(title).font(size: 14, weight: "medium").color(.text).lineLimit(1)
-                    Spacer()
-                    if amount != nil && direction != nil {
-                        Text((direction == "incoming" ? "+" : "−") + amount).font(size: 13, weight: "semibold").color(direction == "incoming" ? "green" : "text").lineLimit(1).margin(leading: 8)
-                        Image("walletHome:asset:Wallet_TransactionGram").frame(width: 18, height: 18).margin(leading: 2).accessibility(role: "none").id(id + ".amountIcon")
-                    }
-                }.fillWidth()
-                if subtitle != "" { Text(subtitle).font(.body).color(failed ? "red" : "text").lineLimit(1) }
-            }.fillWidth()
-        }.frame(minHeight: 40).padding(leading: 14, top: 10, trailing: 14).fillWidth().id(id)
-        if comment != "" {
-            Text(comment).font(.body).color(.text).padding(h: rowInset, v: 8).background(.surface).cornerRadius(16).padding(leading: 66, top: 8, trailing: 14).id(id + ".comment")
-        }
-        Spacer().frame(height: 10)
-        if !last { RowSeparator(inset: 66) }
-    }.fillWidth()
+    TonConnectTxRow(id: id, icon: icon, title: title, subtitle: subtitle, failed: failed, amount: amount, direction: direction, comment: comment, last: last)
 }
 
 Screen {
-    if data.ready && data.preview != nil {
-        let messages = data.preview.messages
-        let items = data.preview.items
+    if data.ready && data.kind == "operation" {
+        let messages = data.messages ?? []
+        let items = previewRows(shown())
         let messageCount = count(messages)
         let itemCount = count(items)
         SectionGap()
         Header(text: l10n(messageCount == 1 ? "Wallet.Controller.TransferHeader" : "Wallet.Controller.TransfersHeader"))
         if messageCount > 0 { Card {
-            for m, i in messages key m.id {
-                PreviewRow(id: m.id, icon: "walletTC:preview:transfer", title: m.title, subtitle: l10n("Wallet.Controller.ToAddress", m.shortAddress), last: i == messageCount - 1)
+            for m, i in messages key ("message_" + str(i)) {
+                PreviewRow(id: "message_" + str(i), icon: "transfer", title: formattedConnectAmount(m.amountNanograms, shown(), true), subtitle: l10n("Wallet.Controller.ToAddress", shortAddress(m.destination)), last: i == messageCount - 1)
             }
         } }
         SectionGap().frame(height: 12)
         Header(text: l10n("Wallet.Controller.PreviewHeader"))
         if itemCount > 0 { Card {
             for item, i in items key item.id {
-                PreviewRow(id: item.id, icon: item.icon, title: item.title, subtitle: item.subtitle, failed: !item.succeeded, amount: item.amount,
-                    direction: item.direction, comment: trim(item.comment ?? ""), last: i == itemCount - 1)
+                PreviewRow(id: item.id, icon: item.icon, title: item.title, subtitle: item.subtitle, failed: item.failed, amount: item.amount,
+                    direction: item.direction, comment: item.comment, last: i == itemCount - 1)
             }
         } }
-        let footer = footerText(data, "")
+        let footer = footerText(shown(), "")
         if footer != "" {
             Footer(text: footer, bold: false)
         }

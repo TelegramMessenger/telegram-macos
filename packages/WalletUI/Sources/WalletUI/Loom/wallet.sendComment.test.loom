@@ -1,0 +1,35 @@
+test "typing fills the comment and the switch makes it public" {
+    type("comment", "Dinner")
+    expect(state("comment") == "Dinner")
+    tap("public")
+    expect(state("isPublic") == true)
+    handle("primary")
+    expectCall("ui.done", args: [["comment": "Dinner", "isPublic": true]], count: 1)
+}
+
+test "a new comment is added" {
+    expect(headerTitle == "Wallet.SendController.AddComment")
+    expect(button.title == "Wallet.SendController.Add")
+    type("comment", "Dinner")
+    expect(headerTitle == "Wallet.SendController.AddComment")
+    expect(button.title == "Wallet.SendController.Add")
+}
+
+test "an existing comment is edited and saved, also while it is typed" {
+    scenario("filled")
+    handle("appear")
+    expect(headerTitle == "Wallet.SendController.EditComment")
+    expect(button.title == "Wallet.SendController.Save")
+    type("comment", "Dinner")
+    expect(headerTitle == "Wallet.SendController.EditComment")
+}
+
+test "the network byte limit keeps complete characters" {
+    set(comment: padEnd("", 960, "a"))
+    expect(transferComment(comment + "z") == comment)
+    expect(transferComment(padEnd("", 240, "😀") + "z") == padEnd("", 240, "😀"))
+    set(comment: padEnd("", 958, "a"))
+    expect(transferComment(comment + "é") == comment + "é")
+    expect(transferComment(comment + "é") == comment)
+    expect(transferComment(comment + "👩🏽‍🚀") == comment)
+}

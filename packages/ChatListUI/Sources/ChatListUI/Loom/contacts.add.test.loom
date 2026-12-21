@@ -1,0 +1,19 @@
+test "a failed import gives the button back" {
+    scenario("error")
+    expectCall("contacts.import", count: 1)
+    expect(state("button").loading == false)
+    expect(state("saving") == false)
+}
+
+test "a number without Telegram gives the button back with the field error" {
+    scenario("notFound")
+    expect(state("button").loading == false)
+    expect(state("phoneError") == "Contacts.PhoneNumber.NotRegistred")
+}
+
+test "an imported contact opens the chat and keeps the spinner" {
+    scenario("done")
+    expect(state("button").loading == true)
+    expectCall("navigate.chat", args: ["100"], count: 1)
+    expectCall("ui.done", count: 1)
+}

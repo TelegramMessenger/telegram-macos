@@ -1,0 +1,1868 @@
+component GiftTransferHeaderRibbon(h) {
+    GiftRibbon(text: h.ribbonText, colors: h.ribbonColors, glass: h.ribbonGlass)
+        .offset(x: h.artwork - 56, y: -2).id("header.ribbon")
+}
+component GiftTransferHeaderArtwork(h) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if h.backdrop != "" {
+                Image(h.backdrop).frame(width: h.artwork, height: h.artwork).accessibility(role: "none")
+            }
+            if h.sticker != "" {
+                Media(h.sticker).frame(width: h.stickerSize, height: h.stickerSize)
+                    .offset(x: (h.artwork - h.stickerSize) / 2, y: (h.artwork - h.stickerSize) / 2).accessibility(role: "none")
+            }
+        }.frame(width: h.artwork, height: h.artwork).cornerRadius(h.radius, curve: "continuous").clip().id("header.gift")
+        if h.ribbon || (h.kind == "onchain" && h.ribbonText != nil && h.ribbonText != "") {
+            GiftTransferHeaderRibbon(h: h)
+        }
+    }.frame(width: h.artwork, height: h.artwork)
+}
+component GiftTransferHeaderBuyChip(title, selected, kind) {
+    Button {
+        Text(title).font(.body).color(.muted).lineLimit(1).padding(h: 10)
+    }.spacing(0).frame(height: 26).background(selected ? "muted@0.2" : "clear").cornerRadius(13, curve: "continuous")
+        .pressScale(1.03).pressOpacity(1)
+        .accessibility(title, role: "button", value: selected)
+        .onTap { emit("buy", kind) }
+        .id("buy." + kind)
+}
+component GiftTransferHeaderBody(h) {
+    HStack(spacing: 0, alignment: .center) {
+        GiftTransferHeaderArtwork(h: h)
+        if !h.giftOnly {
+            ZStack(alignment: .center) {
+                if h.chevron != "" {
+                    Image(h.chevron).flipsForRightToLeft().offsetX(2).accessibility(role: "none")
+                }
+            }.frame(width: 45, height: 70)
+            if h.avatar != "" {
+                Image(h.avatar).frame(width: 60, height: 60).id("header.avatar")
+            } else {
+                Spacer().frame(width: 60, height: 60)
+            }
+        }
+    }.frame(width: h.rowWidth, height: h.rowHeight).accessibility(role: "none")
+}
+component GiftTransferHeader(h) {
+    ZStack(alignment: .topLeading) {
+        let key = ["transfer": "Gift.Transfer.Confirmation.Title", "withdraw": "Gift.Withdraw.Title",
+            "buy": "StarGift.Sell.Alert.Title.ConfirmPayment", "sell": "StarGift.Nft.ConfirmSale",
+            "resetTheme": "ChatTheme.UniqueGift.Replace.Title"][h.kind]
+        let title = key != nil ? l10n(key) : h.title
+        let onlyTon = h.showsOnlyTon ? l10n("StarGift.Sell.Alert.OnlyTon") : (h.onlyTon ?? "")
+        VStack(spacing: 0, alignment: .center) {
+            if onlyTon != "" {
+                Text(onlyTon).font(.body).color(.muted).textAlign(.center).frame(maxWidth: 200).id("header.onlyTon")
+            }
+            if h.buy {
+                HStack(spacing: 0, alignment: .center) {
+                    GiftTransferHeaderBuyChip(title: h.buyStars ?? l10n("StarGift.Sell.Alert.PayInStars"), selected: h.starsSelected, kind: "stars")
+                    GiftTransferHeaderBuyChip(title: h.buyTon ?? l10n("StarGift.Sell.Alert.PayInTon"), selected: !h.starsSelected, kind: "ton")
+                }.frame(height: 26)
+            }
+            Spacer().frame(height: 15)
+            GiftTransferHeaderBody(h: h)
+            Spacer()
+            if h.bold {
+                Text(title).font(size: 14, weight: .bold).color(.text).lineLimit(1).padding(bottom: 10).id("header.title")
+            } else {
+                Text(title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(bottom: 10).id("header.title")
+            }
+        }.pixelCenter("round").frame(height: h.height).fillWidth().accessibility(title, role: "groupWithChildren", value: h.label).id("header")
+        if h.close {
+            ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
+                .glass(radius: 18).margin(top: 10, leading: 10)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { emit("close") }
+                .id("header.close")
+        }
+    }.frame(height: h.height).fillWidth()
+}
+component AvailabilityBar(leftText, rightText, width, fill, track) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(track).frame(width: width, height: 30)
+        HStack(spacing: 0) {
+            Text(leftText).font(13).fontWeight("medium").color("grayIcon").lineLimit(1)
+            Spacer()
+            if rightText != "" { Text(rightText).font(13).fontWeight("medium").color("grayIcon").lineLimit(1) }
+        }.pixelCenter("round").padding(h: 10).frame(width: width, height: 30)
+        ZStack(alignment: .topLeading) {
+            Rect().background(.accent).frame(width: width, height: 30)
+            HStack(spacing: 0) {
+                Label(text: leftText, role: .textMedium, tone: .onAccent).lineLimit(1)
+                Spacer()
+                if rightText != "" { Label(text: rightText, role: .textMedium, tone: .onAccent).lineLimit(1) }
+            }.pixelCenter("round").padding(h: 10).frame(width: width, height: 30)
+        }.frame(width: fill, height: 30).clip()
+    }.frame(width: width, height: 30).cornerRadius(10, curve: "continuous").clip()
+}
+component StarsAmount(text, currency = "stars", ink = "text", kind = "trailing") {
+    HStack(spacing: kind == "leading" ? 2 : 3) {
+        if kind == "leading" {
+            Media("lottie:star_currency_new:once").frame(width: 16, height: 16).accessibility(role: "none")
+        }
+        TintedLabel(text: text, font: kind == "leading" ? 14 : 13, ink: ink, weight: "medium").lineLimit(1)
+        if kind != "leading" {
+            if currency == "ton" {
+                Media("lottie:ton_logo:once").color(ink).frame(width: 15, height: 15).accessibility(role: "none")
+            } else {
+                Media("lottie:star_currency_new:once").frame(width: 15, height: 15).accessibility(role: "none")
+            }
+        }
+    }.pixelCenter()
+}
+component PurchaseOption(id, title, price, stars, pending = false) {
+    let countStars = min(5, stars + 1)
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            ZStack(alignment: .leading) {
+                for i in range(countStars) key i {
+                    Media(i == 0 ? "lottie:star_currency_new" : "lottie:star_currency_part_new")
+                        .frame(width: 20, height: 20)
+                        .offset(x: i * 3)
+                        .accessibility(role: "none")
+                }
+            }.frame(width: 20 + countStars * 3, height: 20).margin(leading: 10, trailing: 5)
+            Label(text: title, role: .textMedium).lineLimit(1)
+            Spacer()
+            RowTrailing(pending: pending) {
+                Label(text: price, role: .primary, tone: .secondary).lineLimit(1)
+            }.padding(trailing: 10)
+        }.frame(height: 40).fillWidth().pixelCenter()
+            .background(.card).cornerRadius(cardCornerRadius).clip()
+            .pressColor(.highlight).pressScale(1.03)
+            .accessibility(title, role: "button", value: price)
+            .busy(pending).onTap { emit("buy", id) }
+            .id("option." + id)
+    }.padding(h: pageInset)
+}
+component AffiliateCommission(text, fill) {
+    Text(text).font(size: 11).monospaced().color(.accentText).lineLimit(1)
+        .padding(h: 2, top: 1, bottom: 1).background(fill).cornerRadius(4, curve: "continuous")
+}
+component AffiliateProgramRow(title, avatar, fee, term, bonus = "", connected = false, border = false) {
+    ZStack(alignment: .topLeading) {
+        Image(avatar).frame(width: 36, height: 36).margin(leading: 10, top: 7)
+        if connected {
+            Surface(role: .card, shape: .capsule) {}.frame(width: 20, height: 20).margin(leading: 30, top: 23)
+            Surface(role: .accent, shape: .capsule) {}.frame(width: 16, height: 16).margin(leading: 32, top: 25)
+            Icon(name: "icon.affiliateLinkBadge", role: .onAccent, size: 20).contentMode("center").margin(leading: 30, top: 23)
+        }
+        Label(text: title, role: .textMedium).lineLimit(1).padding(leading: 56, trailing: 4, top: 5)
+        VStack(spacing: 0, alignment: .leading) {
+            Spacer()
+            HStack(spacing: 5, alignment: .bottom) {
+                AffiliateCommission(text: fee, fill: "accent")
+                if bonus != "" {
+                    Text("+").font(size: 11).monospaced().color(.secondary)
+                    AffiliateCommission(text: bonus, fill: "green")
+                }
+                Label(text: term, role: .secondary).lineLimit(1)
+            }
+        }.padding(leading: 56, trailing: 9, bottom: 7).fillWidth()
+        HStack(spacing: 0) { Spacer(); Icon(name: "icon.affiliateNext").flipsForRightToLeft() }.padding(trailing: 12).frame(height: 50).fillWidth().pixelCenter("round")
+        if border {
+            VStack(spacing: 0) { Spacer(); RowSeparator(inset: 46) }.frame(height: 50).fillWidth()
+        }
+    }.frame(height: 50).fillWidth().pressColor(.highlight).pressScale(1.03)
+}
+component GiftActionTileContent(icon, title, busy) {
+    ZStack(alignment: .top) {
+        VStack(spacing: 0, alignment: .center) {
+            if busy { RowSpinner(size: 20) }
+            else { Picture(name: icon).accessibility(role: "none") }
+        }.padding(top: 5).fillWidth()
+        VStack(spacing: 0, alignment: .center) {
+            Spacer()
+            Text(spans: title).lineLimit(1).padding(bottom: 10)
+        }.frame(height: 60).fillWidth()
+    }.frame(height: 60).fillWidth()
+}
+component GiftActionTile(id, icon, title, label, glass = true, tint = nil, fill = "", busy = false) {
+    if glass {
+        ButtonFrame {
+            GiftActionTileContent(icon: icon, title: title, busy: busy)
+        }.spacing(0).grow().frame(height: 60)
+            .glass(radius: 20, tint: tint, appearance: "light")
+            .pressOpacity(1)
+            .accessibility(label, role: "button")
+            .busy(busy).onTap { emit("tileAction", id) }
+            .id("action." + id)
+    } else {
+        ButtonFrame {
+            GiftActionTileContent(icon: icon, title: title, busy: busy)
+        }.spacing(0).grow().frame(height: 60)
+            .background(fill)
+            .cornerRadius(20, curve: "continuous")
+            .pressScale(1.03).pressOpacity(1)
+            .accessibility(label, role: "button")
+            .busy(busy).onTap { emit("tileAction", id) }
+            .id("action." + id)
+    }
+}
+component StarsSliderTrack(knobX, colors, knobId, width = 320) {
+    ZStack(alignment: .leading) {
+        Rect().background(.background).cornerRadius(15, curve: "continuous")
+        if count(colors) > 1 {
+            Rect().frame(width: knobX + 28, height: 30).gradient(colors: colors, angle: -17).cornerRadius(15)
+        } else {
+            Rect().frame(width: knobX + 28, height: 30).background(colors[0]).cornerRadius(15)
+        }
+        let spark = count(colors) > 1 && colors[0] != colors[1] ? "#ffbe27" : "#ffffff"
+        Particles(image: "theme:star_reaction_particle:white", shape: "circle", mode: "outline",
+                  x: (knobX + 13) / width, y: 0.5, width: 10 / width, height: 5 / 30,
+                  birthRate: 20, lifetime: 2.7, velocity: 30, velocityRange: 3, scale: 0.3, scaleRange: 0.16,
+                  direction: 0, emissionRange: 360, colors: ["#ffffff00", "#ffffff59", spark, spark, spark + "00"])
+            .frame(width: width, height: 30).cornerRadius(15, curve: "continuous").clip().hitThrough().accessibility(role: "none")
+        Rect().frame(width: 26, height: 26).background(.card).cornerRadius(13, curve: "continuous")
+            .offset(x: knobX).id(knobId)
+    }.frame(width: width, height: 30)
+}
+component StarsAmountPlate(width, tail, tint, height) {
+    let x = width * tail
+    let cornerL = max(0.0001, max(0, tail - 0.15) / 0.35 * 1.570796327)
+    let cornerR = max(0.0001, max(0, 0.85 - tail) / 0.35 * 1.570796327)
+    let a = min(cornerL, 1.570796327)
+    let b = min(cornerR, 1.570796327)
+    let left = min(1, tail / 0.27)
+    let right = min(1, (1 - tail) / 0.27)
+    let l = left * 0.785398163
+    let r = right * 0.785398163
+    let lr = 4 * max(0, min(1, (tail - 0.35) / 0.15))
+    let rr = 4 * max(0, min(1, (0.65 - tail) / 0.15))
+    let lx = max(0, x - 10 * left - lr)
+    let rx = min(width, x + 10 * right + rr)
+    let start = "M0 24 A24 24 0 0 0 \(24 - 24 * cos(a)) \(24 + 24 * sin(a)) L\(lx) 48 A\(lr) \(lr) 0 0 1 \(lx + 0.70710678 * lr) \(48 + 0.29289322 * lr)"
+    let point = " L\(max(0, x - 4 * left)) 57 L\(x - 4 * sin(l)) \(55 + 4 * cos(l)) A4 4 0 0 0 \(x + 4 * sin(r)) \(55 + 4 * cos(r)) L\(min(width, x + 4 * right)) 57"
+    let end = " L\(rx - 0.70710678 * rr) \(48 + 0.29289322 * rr) A\(rr) \(rr) 0 0 1 \(rx) 48 L\(width - 24 + 24 * cos(b)) \(24 + 24 * sin(b)) A24 24 0 0 0 \(width) 24"
+    let outline = start + point + end + " A24 24 0 0 0 \(width - 24) 0 L24 0 A24 24 0 0 0 0 24 Z"
+    Rect().gradient(colors: tint == nil ? ["#ffac04", "#ffca35"] : [tint, tint], angle: -17)
+        .frame(width: width, height: height)
+        .mask { Path(outline).contentMode("original").fill("#ffffff").frame(width: width, height: height) }
+        .value(tail).hitThrough().accessibility(role: "none")
+}
+component StarsAmountBubble(width, tail, tint, inset, badgeId) {
+    ZStack {
+        StarsAmountPlate(width: width, tail: tail, tint: tint, height: 58).value(tail).id(badgeId)
+        StarsSparkles(width: width, height: 48, white: tint != nil).offset(x: inset - 20, y: -15)
+        content
+    }.frame(width: width, height: 58)
+}
+component CraftGlyph(kind) {
+    ZStack {
+        if kind == "close" {
+            Path("M0 0 L12 12 M12 0 L0 12").border("#FFFFFF", 2).lineCap("round").frame(width: 12, height: 12)
+        } else if kind == "more" {
+            HStack(spacing: 3.5, alignment: .center) {
+                for k in range(3) key k { Rect().fill("#FFFFFF").frame(width: 4, height: 4).cornerRadius(2) }
+            }
+        } else {
+            VStack(spacing: 3, alignment: .center) {
+                Rect().fill("#FFFFFF").frame(width: 3.2, height: 3.2).cornerRadius(1.6)
+                Rect().fill("#FFFFFF").frame(width: 2.6, height: 10).cornerRadius(1.3)
+            }.frame(width: 4, height: 16.2)
+        }
+    }.frame(width: 36, height: 36)
+}
+component CraftFeatureIcon(kind) {
+    ZStack {
+        if kind == "gem" {
+            Path("M5 0 L15 0 L20 6 L10 18 L0 6 Z M0 6 L20 6 M7.5 0 L6 6 L10 18 M12.5 0 L14 6 L10 18").border("#4FA8F8", 1.6).lineCap("round").frame(width: 20, height: 18)
+        } else if kind == "puzzle" {
+            ZStack(alignment: .topLeading) {
+                Rect().border("#4FA8F8", 1.6).cornerRadius(3).frame(width: 9, height: 9)
+                Rect().border("#4FA8F8", 1.6).cornerRadius(3).frame(width: 9, height: 9).offset(x: 11)
+                Rect().border("#4FA8F8", 1.6).cornerRadius(3).frame(width: 9, height: 9).offset(y: 11)
+                Rect().border("#4FA8F8", 1.6).cornerRadius(3).frame(width: 9, height: 9).offset(x: 11, y: 11)
+            }.frame(width: 20, height: 20)
+        } else {
+            ZStack {
+                Rect().border("#4FA8F8", 1.6).cornerRadius(11).frame(width: 22, height: 22)
+                Path("M0 5 L5 0 L10 5 M0 10 L5 5 L10 10").border("#4FA8F8", 1.6).lineCap("round").frame(width: 10, height: 10)
+            }.frame(width: 22, height: 22)
+        }
+    }.frame(width: 26, height: 26).accessibility(role: "none")
+}
+component GiftCraftBonusBadge(i, badgeGift) {
+    HStack(spacing: 4) {
+        TintedLabel(text: "+\(badgeGift.bonus)%", font: 11, ink: "#FFFFFF", weight: "semibold").lineLimit(1)
+    }.justify(.center).frame(width: 44, height: 20).glass(radius: 999, appearance: "dark")
+}
+component GiftCraftGlow(colors, size, alpha) {
+    Circle().gradient(colors: colors, stops: [0, 0.32, 0.68], type: "radial").frame(width: size, height: size).cornerRadius(size / 2).clip().opacity(alpha)
+}
+component GiftCraftCubeFace(c, spinT, faceSize, ringData) {
+    ZStack {
+        if c.kind == "plain" {
+            ColorFill(color: c.color) {}.frame(width: faceSize, height: faceSize)
+        } else if c.kind == "gift" {
+            ZStack {
+                Picture(name: c.g.bg.face).frame(width: faceSize, height: faceSize)
+                GiftCraftGlow(colors: ["#00000070", "#00000030", "#00000000"], size: faceSize * 0.74, alpha: 1).offset(x: faceSize * 0.03, y: faceSize * 0.1)
+            }.frame(width: faceSize, height: faceSize).clip()
+        } else if c.kind == "result" {
+            ZStack {
+                ColorFill(color: c.color) {}.frame(width: faceSize, height: faceSize)
+                ZStack {
+                    Path(ringData).border("#FFFFFF26", 6.4).lineCap("round").stroke(start: 0.002, end: 1).frame(width: 144, height: 144)
+                    if c.spin == true {
+                        Path(ringData).border("#FFFFFFE6", 6.4).lineCap("round").stroke(start: max(0.002, spinT - floor(spinT)), end: min(1, spinT - floor(spinT) + 0.3)).frame(width: 144, height: 144)
+                    } else {
+                        Path(ringData).border("#FFFFFFE6", 6.4).lineCap("round").stroke(start: 0.002, end: max(0.003, c.chance / 100)).frame(width: 144, height: 144).animation(duration: 0.3, curve: .easeInOut)
+                    }
+                    Icon(name: "theme:Icon_Craft_Anvil", size: 80).color("#FFFFFF").contentMode("fill").offset(x: 3.5, y: -9)
+                    VStack(spacing: 0) {
+                        Spacer()
+                        TintedLabel(text: "\(round(c.chance))%", font: 20.8, ink: "#FFFFFF", weight: "medium").margin(bottom: 12.8)
+                    }.frame(width: 144, height: 144)
+                }.frame(width: 144, height: 144)
+            }.frame(width: faceSize, height: faceSize).animation(duration: 0.3, curve: .easeInOut)
+        } else {
+            ZStack {
+                ColorFill(color: c.color) {}.frame(width: faceSize, height: faceSize)
+                ZStack {
+                    Icon(name: "theme:Icon_CraftGift_Broken", size: 67).color("#FFFFFF").contentMode("fill").offset(y: -12.8)
+                    VStack(spacing: 0) {
+                        Spacer()
+                        TintedLabel(text: "×\(c.count)", font: 20.8, ink: "#FFFFFF", weight: "medium").margin(bottom: 16)
+                    }.frame(width: 144, height: 144)
+                }.frame(width: 144, height: 144)
+            }.frame(width: faceSize, height: faceSize).animation(duration: 0.3, curve: .easeInOut)
+        }
+    }.frame(width: faceSize, height: faceSize)
+}
+component GiftCraftDialIcon(d, swatchPath) {
+    ZStack {
+        if d.kind == "backdrop" {
+            Rect().gradient(colors: [d.g.c1, d.g.c2], type: "radial").frame(width: 32, height: 32).mask(path: swatchPath)
+        } else {
+            Icon(name: d.g.symbol.image ?? "", size: 28).contentMode("fill").offset(y: -1)
+        }
+    }.frame(width: 48, height: 48)
+}
+component GiftCraftFailFace(normalColor, failGlow, craftCount, lostText) {
+    ZStack {
+        ZStack {
+            Rect().fill(normalColor)
+            Rect().gradient(colors: ["#FFFFFF1F", "#FFFFFF00"], angle: 90, stops: [0, 0.6])
+            Rect().fill("#FFFFFF").opacity(min(0.6, failGlow * 0.9))
+            Icon(name: "theme:Icon_CraftGift_Broken", size: 40).color("#FFFFFF").contentMode("fill").offset(y: -7)
+            TintedLabel(text: "×\(craftCount)", font: 13, ink: "#FFFFFFE6", weight: "semibold").offset(y: 29)
+            Rect().border("#FFFFFF24", 1).cornerRadius(25.4).frame(width: 101.4, height: 101.4)
+        }.frame(width: 101.4, height: 101.4).cornerRadius(25.4).clip()
+    }.frame(width: 200, height: 200).accessibility(lostText, role: "image")
+}
+component GiftCraftBackdrop(g, size) {
+    Picture(name: g.bg.tile).frame(width: size, height: size).cornerRadius(size * 0.25).clip()
+}
+component GiftCraftDialRing(path, permille, animated = false) {
+    ZStack {
+        Path(path).border("#FFFFFF1A", 4).lineCap("round").stroke(start: 0.002, end: 1).frame(width: 48, height: 48)
+        if animated {
+            Path(path).border("#FFFFFF", 4).lineCap("round").stroke(start: 0.002, end: max(0.004, permille / 1000)).frame(width: 48, height: 48).animation(duration: 0.45, curve: .easeInOut)
+        } else {
+            Path(path).border("#FFFFFF", 4).lineCap("round").stroke(start: 0.002, end: max(0.004, permille / 1000)).frame(width: 48, height: 48)
+        }
+    }
+}
+component GiftCraftGhostPill() {
+    Rect().fill("#FFFFFF17").border("#FFFFFF2E", 1).cornerRadius(18).frame(width: 238, height: 36)
+}
+component GiftCraftDustTile(image, side, radius) {
+    Picture(name: image).frame(width: side, height: side).cornerRadius(radius).clip()
+}
+component GiftCraftModalFrame(width, height) {
+    ZStack(alignment: .top) { content }.frame(width: width, height: height).cornerRadius(30).clip()
+}
+component GiftCraftInfoFrame(width) {
+    ZStack(alignment: .top) { content }.frame(width: width).background("#1B2230").cornerRadius(30).clip()
+}
+component GiftBuilderTabBar() {
+    HStack(spacing: 0) { content }.padding(h: 3).frame(height: 40).glass(radius: 20)
+}
+component GiftBuilderRarityPill(text, fill) {
+    HStack(spacing: 0) {
+        TintedLabel(text: text, font: 9, ink: "white", weight: "semibold").lineLimit(1)
+    }.padding(h: 6, v: 3).background(fill).cornerRadius(999, curve: "continuous")
+}
+component GiftBuilderTileHairline(ink, radius, width, height) {
+    Rect().border(ink, 1).cornerRadius(radius, curve: "continuous").frame(width: width, height: height)
+}
+component GiftBuilderTileFrame(width, height, radius) {
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).background(.card).cornerRadius(radius, curve: "continuous").clip()
+}
+component StarsTonLogo() {
+    Media("lottie:ton_logo:once").color(.accent).frame(width: 15, height: 15).accessibility(role: "none")
+}
+component GiftSellFiatLabel(text) {
+    Text(text).font(.subheadline).color(.secondary)
+}
+component GiftSellAmountBox() {
+    HStack(spacing: 0, alignment: .center) { content }.pixelCenter("round").frame(height: 40).background(.card).cornerRadius(10, curve: "continuous").clip()
+}
+component GiftMessageInputBar(height) {
+    ZStack(alignment: .topLeading) { content }.fillWidth().frame(height: height)
+        .glass(radius: 18, tint: "#3a624c", appearance: "light")
+}
+component GiftCraftModalCard(demo, cubeY, candOn, reel, candIdx, candPop, modalW, mh) {
+    ZStack(alignment: .top) {
+        Circle().gradient(colors: demo ? ["#7B4FD670", "#7B4FD600"] : ["#3B5A9A70", "#3B5A9A00"], stops: [0, 1], type: "radial").frame(width: 420, height: 420).offset(y: cubeY - 210)
+        if candOn && reel[candIdx] != nil {
+            let glow = reel[candIdx].c1
+            Circle().gradient(colors: [glow + "A0", glow + "00"], stops: [0, 1], type: "radial")
+                .frame(width: 420, height: 420).offset(y: cubeY - 210).opacity(0.35 + 3 * (candPop - 1)).id("craft.reelGlow")
+        }
+    }.frame(width: modalW, height: mh).background(demo ? "#221A33" : "#1B2333").border(demo ? "#B794FF33" : "#FFFFFF12", 1).cornerRadius(30).clip().animation(duration: 0.4, curve: .spring)
+}
+component GiftCraftRoundIcon(kind, id) {
+    ZStack {
+        CraftGlyph(kind: kind)
+    }.frame(width: 36, height: 36).glass(radius: 999, appearance: "chrome", interactive: true).id(id)
+}
+component StarsScene(role, shown = false, id = "") {
+    let premium = role == "premiumGift"
+    let gift = premium || role == "gift"
+    if gift {
+        ZStack {
+            Media(premium ? "scene:premiumStar" : "scene:goldenStar").value(shown ? 1 : 0)
+                .tint(premium ? "#00000000" : "background").playback(["canvasScale": 2])
+                .frame(width: 340, height: 180).accessibility(role: "none").id(id)
+        }.frame(height: premium ? 80 : 70).fillWidth().alignsOverflow()
+    } else if role == "balance" {
+        ZStack(alignment: .topLeading) {
+            Media("scene:goldenStar").value(shown ? 1 : 0).tint("background").playback(["interactive": true])
+                .frame(width: 360, height: 150).accessibility(role: "none").id(id)
+        }.frame(height: 150).fillWidth()
+    } else {
+        Media("scene:goldenStar").value(shown ? 1 : 0).tint(role == "promo" ? "card" : "background")
+            .playback(["interactive": role == "promo"]).frame(height: 150).fillWidth().accessibility(role: "none").id(id)
+    }
+}
+component StarsSubscriptionHeroPhoto(image) {
+    Picture(name: image).contentMode("fill").frame(width: 80, height: 80).cornerRadius(40, curve: "continuous").clip().accessibility(role: "none")
+}
+component StarsSubscriptionTable(rows, labels, values, heights, column, avatar) {
+    VStack(spacing: 0, alignment: .leading) {
+        for row, index in slice(rows, 0, 4) key row.id {
+            let label = labels[index]
+            let value = values[index]
+            let height = heights[index]
+            ZStack(alignment: .topLeading) {
+                Rect().fill(color(.separator, opacity: 0.3)).frame(width: column).fillHeight().border(.separator, trailing: 1)
+                HStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        if label.spans != nil {
+                            Text(spans: label.spans)
+                        } else {
+                            Text(row.label)
+                        }
+                        Spacer()
+                    }.padding(h: 10).frame(width: column)
+                    if row.id == "peer" {
+                        Picture(name: avatar).frame(width: 20, height: 20).margin(leading: 10, trailing: 5).accessibility(role: "none")
+                        if value.spans != nil {
+                            TintedRichLabel(spans: value.spans, font: 13, ink: "accentIcon", weight: "medium").lineLimit(1)
+                                .id("peer").accessibility(role: "link").pressOpacity(1).onTap { emit("openPeer") }
+                        } else {
+                            TintedLabel(text: row.value, font: 13, ink: "accentIcon", weight: "medium").lineLimit(1)
+                                .id("peer").accessibility(role: "link").pressOpacity(1).onTap { emit("openPeer") }
+                        }
+                    } else if value.spans != nil {
+                        Text(spans: value.spans).margin(leading: 10)
+                    } else {
+                        Text(row.value).margin(leading: 10)
+                    }
+                }.justify(.start).pixelCenter("round").frame(height: height).padding(trailing: 10).fillWidth()
+            }.frame(height: height).fillWidth()
+                .border(.separator, bottom: index + 1 < count(rows) ? 1 : 0)
+        }
+    }.font(size: 13).background(.card).cornerRadius(20, curve: "continuous").clip().border(.separator, 1).fillWidth()
+}
+component StarReactionLivePreview(peer, value, inlineStar, colorsFor) {
+    ZStack {
+        HStack(spacing: 0) {
+            Picture(name: peer.avatar).frame(width: 22, height: 22).cornerRadius(11)
+            Label(text: peer.name, role: .textMedium, tone: .onColor).lineLimit(1).frame(maxWidth: 150).padding(leading: 8)
+            RichLabel(spans: inlineStar, role: .primary, tone: .onColor).padding(h: 3, v: 2).background("#00000033")
+                .cornerRadius(10, curve: "continuous").margin(leading: 4)
+                .accessibility(str(value) + " " + l10n("VoiceOver.Common.Stars"))
+        }.padding(leading: 2, trailing: 8).frame(height: 26).pixelCenter()
+            .background(colorsFor[0]).cornerRadius(13, curve: "continuous")
+        StarsSparkles(width: 90, height: 26)
+    }.pixelCenter().frame(height: 32).id("live-preview")
+}
+component StarReactionSenderAvatar(row, visible, shortCount, colorsFor) {
+    ZStack(alignment: .top) {
+        if visible {
+            Picture(name: row.peer.avatar).frame(width: 50, height: 50).cornerRadius(25)
+        } else {
+            ZStack {
+                Circle().gradient(colors: ["#b8b8b8", "#b8b8b8@0.6"], angle: 90).cornerRadius(25)
+                Picture(name: "icon.starReactionAnonymous")
+            }.pixelCenter().frame(width: 50, height: 50)
+        }
+        HStack(spacing: 0) {
+            Picture(name: "icon.starReactionCount")
+            Label(text: shortCount, role: .noteMedium, tone: .onColor).offset(x: 0.5)
+        }.pixelCenter().padding(leading: 6, trailing: 8, top: 1.5, bottom: 3.5)
+            .gradient(colors: colorsFor, angle: 0).cornerRadius(10, curve: "continuous").border(.card, 2).clip().offset(y: 40)
+    }.pixelCenter("round").frame(width: 70, height: 50)
+}
+component GiftBuilderTileSelection(ink, tileRadius, tileWidth, tileHeight) {
+    ZStack(alignment: .topLeading) {
+        Rect().border(ink, 2).cornerRadius(tileRadius, curve: "continuous").frame(width: tileWidth, height: tileHeight)
+        Rect().border(.background, 2.5).cornerRadius(tileRadius - 2, curve: "continuous").frame(width: tileWidth - 4, height: tileHeight - 4).offset(x: 2, y: 2)
+    }.frame(width: tileWidth, height: tileHeight).hitThrough().accessibility(role: "none")
+        .transition("springGrow@0.3/0.3/spring|fade/0.15")
+}
+component GiftBuilderNavEdge(blurVisibility, tintVisibility, navEdgeColors, navEdgeStops) {
+    ZStack(alignment: .topLeading) {
+        ZStack {}.frame(width: 380, height: 76).backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 26).opacity(blurVisibility)
+        ZStack {}.frame(width: 380, height: 84).gradient(colors: navEdgeColors, stops: navEdgeStops, start: [0.5, 0], end: [0.5, 1]).opacity(tintVisibility)
+    }.frame(width: 380, height: 84).hitThrough().accessibility(role: "none").id("navEdge")
+}
+component GiftBuilderTab(index, title, active, reduced) {
+    ZStack(alignment: .center) {
+        if active {
+            Rect().background(color(light: "text@0.075", dark: "text@0.1")).cornerRadius(17, curve: "continuous").margin(3).fillWidth().frame(height: 34).matchedGeometry("builderTabPill").animation(duration: reduced ? 0 : 0.4, curve: .spring)
+        }
+        Label(text: title, role: .title).lineLimit(1).padding(h: 12)
+    }.frame(minWidth: 92, height: 40).pixelCenter().pressOpacity(1).onTap { emit("selectSection", index) }.accessibility(title, role: "radioButton", value: active ? "1" : "0").id("tab.\(index)")
+}
+component GiftBuilderTraitCard(id, title, subtitle, rarity, tint, target, rarityStyle, label) {
+    ZStack(alignment: .topLeading) {
+        ButtonFrame {
+            ZStack(alignment: .top) {
+                HStack(spacing: 0) {
+                    Label(text: title, role: .headline, tone: .onColor).lineLimit(1).counter().frame(maxWidth: 100)
+                }.justify(.center).pixelCenter().fillWidth().margin(top: 11)
+                HStack(spacing: 0) {
+                    TintedLabel(text: subtitle, font: 11, ink: "white@0.75").lineLimit(1).counter().frame(maxWidth: 100)
+                }.justify(.center).pixelCenter().fillWidth().margin(top: 31)
+            }.fillWidth().frame(height: 56)
+        }.fillWidth().frame(height: 56).glass(radius: 16, tint: tint, appearance: "light").pressScale(1.03).onTap { emit("selectSection", target) }.accessibility("\(subtitle): \(title), \(label)", role: "button").id(id)
+        if label != "" {
+            HStack(spacing: 0) {
+                Spacer()
+                HStack(spacing: 0) {
+                    TintedLabel(text: label, font: 9, ink: "white", weight: "medium").lineLimit(1).counter().frame(maxWidth: 90)
+                }.padding(h: 5, v: 2).background(rarityStyle.color ?? tint).border("white@0.65", 1).cornerRadius(999, curve: "continuous").offset(y: -8)
+            }.padding(trailing: 4).fillWidth().accessibility(role: "none")
+        }
+    }.grow().frame(height: 56)
+}
+component StarsSubscriptionPrice(amount) {
+    let label = l10n("Star.SubScreen.Price", "#" + amount)
+    let marker = findIndex(range(count(label)), i => substring(label, i, i + 1) == "#")
+    if marker >= 0 {
+        Text {
+            Span(substring(label, 0, marker))
+            Span("🤡").emoji("lottie:star_currency_new:plain")
+            Span("  " + substring(label, marker + 1))
+        }.font(size: 13).color(.listGray).textAlign(.center).padding(h: pageInset).accessibility(role: "none").id("heroPrice")
+    } else {
+        Label(text: label, role: .text, tone: .muted).textAlign(.center).padding(h: pageInset).accessibility(role: "none").id("heroPrice")
+    }
+}
+component StarsTxCaption(caption, x, y) {
+    Text(spans: caption.spans)
+        .padding(h: 2, v: 3).frame(width: caption.width + 4, height: caption.height + 6)
+        .margin(leading: x - 2, top: y - 3)
+}
+component StarsTxRowBadge(row, leading) {
+    ButtonFrame {
+        if row.badgeCaption != nil {
+            ZStack(alignment: .topLeading) {
+                StarsTxCaption(caption: row.badgeCaption, x: 5, y: 2).accessibility(role: "none")
+            }.frame(width: row.badgeCaption.width + 10, height: row.badgeCaption.height + 4)
+        } else {
+            TintedLabel(text: row.badgeText, font: 11, ink: row.badgeColor).lineLimit(1).padding(h: 5, top: 2, bottom: 3)
+        }
+    }.spacing(0).justify(.center).background(color(row.badgeColor, 0.2)).cornerRadius(999, curve: "continuous").clip().pressScale(1.03).pressOpacity(1).margin(leading: leading).priority(1).accessibility(row.left + ", " + row.badgeText, role: "button").onTap {
+        if row.badgeAction { emit("badge", row.badgeAction, row.badgePayload) }
+    }.id("badge." + row.id)
+}
+component StarsOverviewRow(item, label, id, overviewSpans) {
+    ZStack(alignment: .topLeading) {
+        Media("lottie:ton_logo:tint:loop").color(.accent).frame(width: 20, height: 20).margin(leading: 14, top: 9).accessibility(role: "none")
+        VStack(spacing: 2, alignment: .leading) {
+            Text(spans: overviewSpans).padding(leading: 22)
+            Label(text: label, role: .secondary)
+        }.padding(leading: 14, trailing: 14, top: 12, bottom: 12).fillWidth()
+    }.fillWidth().accessibility(label, role: "staticText", value: item.ton + " TON, ≈$" + item.usd).id(id)
+}
+component StarsShowMoreRow(id, text) {
+    HStack(spacing: 0) {
+        ZStack(alignment: .leading) {
+            Picture(name: "icon.chatSearchUp").mask("thumb").padding(top: 2)
+        }.frame(width: 42)
+        RowTitle(text: text, color: "accent")
+        Spacer()
+    }.padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).mask("row").id(id)
+}
+component PeerGiftsCollectionChip(chip, selected, ink, fill, addEmoji) {
+    let emoji = chip.kind == "add" ? addEmoji : (chip.hasIcon ? "giftColl." + str(chip.id) : "")
+    let label = chip.kind == "all" ? l10n("PeerMedia.Gifts.Collection.All") : (chip.kind == "add" ? l10n("PeerMedia.Gifts.Collection.Add") : chip.title)
+    let chipId = chip.kind == "all" ? "collection.all" : (chip.kind == "add" ? "collection.add" : "collection.\(chip.id)")
+    VStack(spacing: 0) {
+        if emoji != "" {
+            Text {
+                Span("🤡").emoji(emoji).color(ink)
+                Span("  " + label).color(ink)
+            }.font(size: 14, weight: .medium).color(ink).lineLimit(1)
+                .padding(h: 10, v: 5)
+                .background(selected ? fill : "clear")
+                .cornerRadius(999, curve: "continuous")
+        } else {
+            TintedLabel(text: label, font: 14, ink: ink, weight: "medium").lineLimit(1)
+                .padding(h: 10, v: 5)
+                .background(selected ? fill : "clear")
+                .cornerRadius(999, curve: "continuous")
+        }
+    }.padding(h: 2).justify(.center).frame(height: 40).pixelCenter("round")
+        .pressOpacity(1)
+        .accessibility(label, role: chip.kind == "add" ? "button" : "radioButton", value: chip.kind == "add" ? nil : selected)
+        .id(chipId)
+        .onTap { emit("collectionTap", chip.kind, chip.id) }
+        .onMenu { emit("collectionMenu", chip.kind, chip.id) }
+}
+component GiftConfirmAttributeRow(row, left, leftWidth, last) {
+    HStack(spacing: 0, alignment: .center) {
+        HStack(spacing: 0, alignment: .center) {
+            Label(text: left, role: .primary)
+            Spacer()
+        }.pixelCenter("round").padding(h: 10).frame(width: leftWidth, height: row.height)
+            .background("separator@0.3").border(.separator, trailing: 1)
+        HStack(spacing: 0, alignment: .center) {
+            Label(text: row.value, role: .primary).frame(width: row.valueWidth)
+            if row.badge != "" {
+                Spacer().frame(width: 6)
+                TintedLabel(text: row.badge, font: 11, ink: row.badgeColor).lineLimit(1).padding(h: 5, v: 2)
+                    .background(row.badgeBg).cornerRadius(999).pressScale(1.03).pressOpacity(1).onTap { }
+                    .accessibility(left + ", " + row.badge, role: "button")
+            }
+            Spacer()
+        }.pixelCenter("round").padding(h: 10).fillWidth()
+    }.frame(height: row.height).fillWidth().border(.separator, bottom: last ? 0 : 1)
+        .accessibility(left + ": " + row.value).id("attribute." + row.id)
+}
+component GiftConfirmButton(title, caption, color, width, primary, glassAppearance) {
+    ButtonFrame {
+        if caption != nil {
+            ZStack(alignment: .topLeading) {
+                Text(spans: caption.spans).lineLimit(1)
+                    .padding(h: 2, v: 3).frame(width: caption.width + 4, height: caption.height + 6)
+                    .margin(leading: round((width - caption.width) / 2) - 2, top: floor((40 - caption.height) / 2) - 3)
+                    .accessibility(role: "none")
+            }.frame(width: width, height: 40)
+        } else {
+            TintedLabel(text: title, font: 13, ink: color, weight: "medium").lineLimit(1).textAlign(.center)
+                .accessibility(role: "none")
+        }
+    }.spacing(0).justify(.center).frame(width: width, maxWidth: width, height: 40)
+        .pressScale(1.03).pressOpacity(1)
+        .glass(radius: 999, tint: primary ? .accent : nil, appearance: glassAppearance, interactive: true)
+        .accessibility(title, role: "button")
+        .onTap { if primary { emit("primary") } else { emit("cancel") } }
+}
+component GiftConfirmTransferHeader(header, label, title) {
+    VStack(spacing: 0, alignment: .center) {
+        ZStack(alignment: .center) {
+            HStack(spacing: 0, alignment: .center) {
+                ZStack(alignment: .topLeading) {
+                    if header.backdrop != "" { Picture(name: header.backdrop).frame(width: 60, height: 60) }
+                    if header.sticker != "" { Media(header.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5) }
+                }.frame(width: 60, height: 60)
+                Spacer()
+                Picture(name: header.avatar).frame(width: 60, height: 60)
+            }.frame(width: 165, height: 70)
+            Picture(name: "theme:Icon_Affiliate_Chevron:grayIcon:0.8").flipsForRightToLeft().offsetX(2)
+        }.frame(width: 165, height: 70).pixelCenter("round").accessibility(role: "none")
+        Spacer()
+        Text(title).font(size: 14, weight: .medium).lineLimit(1).padding(bottom: 10)
+    }.pixelCenter("round").padding(top: 15).frame(height: 120).fillWidth()
+        .accessibility(title, value: label).id("header")
+}
+component AuctionAcquiredCell(id, last) {
+    HStack(spacing: 0, alignment: .center) {
+        content
+    }.frame(minHeight: 40).fillWidth().border(.separator, bottom: last ? 0 : 1).id(id)
+}
+component AuctionAcquiredTable(item, leftWidth) {
+    TableFrame {
+        VStack(spacing: 0, alignment: .leading) {
+            AuctionAcquiredCell(id: "round." + item.id, last: false) {
+                Text {
+                    Span("🤡").emoji(item.sticker)
+                    Span(" " + l10n("Star.Auction.Acquired.GiftNumber", item.title, item.number, item.round)).weight("medium")
+                }.font(.body).color(.text).padding(h: 10, v: 12).fillWidth()
+            }
+            AuctionAcquiredCell(id: "recipient." + item.id, last: false) {
+                TableLabelCell(text: l10n("Star.Auction.Acquired.Recipient"), width: leftWidth, lines: 1)
+                HStack(spacing: 0, alignment: .center) {
+                    Picture(name: item.avatar).frame(width: 20, height: 20).cornerRadius(10).clip().margin(trailing: 5).accessibility(role: "none")
+                    Text {
+                        Span(item.peerTitle).weight("medium").color(.accentIcon).link(item.peerId)
+                    }.font(.body).lineLimit(1).onLink { emit("peer", url) }.padding(v: 12).id("peer." + item.id)
+                    Spacer()
+                }.pixelCenter("round").padding(h: 10).fillWidth()
+            }
+            AuctionAcquiredCell(id: "date." + item.id, last: false) {
+                TableLabelCell(text: l10n("Star.Transaction.Date"), width: leftWidth, lines: 1)
+                HStack(spacing: 0, alignment: .center) {
+                    Label(text: item.date, role: .primary).lineLimit(1).padding(v: 12)
+                    Spacer()
+                }.pixelCenter("round").padding(h: 10).fillWidth()
+            }
+            AuctionAcquiredCell(id: "bid." + item.id, last: true) {
+                TableLabelCell(text: l10n("Star.Auction.Acquired.AcceptedBid"), width: leftWidth, lines: 1)
+                HStack(spacing: 0, alignment: .center) {
+                    Picture(name: "theme:Icon_Star_Currency").frame(width: 18, height: 18).margin(trailing: 5).accessibility(l10n("VoiceOver.Common.Stars"))
+                    Label(text: item.amount, role: .primary).lineLimit(1).padding(v: 12)
+                    Spacer().frame(width: 6)
+                    HStack(spacing: 0, alignment: .center) {
+                        TintedLabel(text: l10n("Star.Auction.Acquired.TopRank", item.place), font: 11, ink: "accent").lineLimit(1)
+                    }.padding(h: 5, v: 2).background("accent@0.2").cornerRadius(999, curve: "continuous")
+                    Spacer()
+                }.pixelCenter("round").padding(h: 10).fillWidth()
+            }
+        }
+    }.margin(h: pageInset).id("table." + item.id)
+}
+component NftValueSaleRow(entry, labelWidth, separator) {
+    if entry.integrated {
+        HStack(spacing: 0, alignment: .center) {
+            HStack(spacing: 0) {
+                Text(entry.label).font(size: 13, weight: "bold").color(.text).padding(leading: 15, trailing: 4)
+                Spacer()
+            }.frame(width: labelWidth).fillHeight().background("#F1F1F1|#232E3C").border("#E8E8E8|#313D49", trailing: 1, bottom: separator ? 1 : 0)
+            HStack(spacing: 0, alignment: .center) {
+                if entry.stars {
+                    Picture(name: "icon.starCurrency").frame(width: 16, height: 16).accessibility(l10n("VoiceOver.Common.Stars")).margin(trailing: 5)
+                }
+                Text(entry.value).font(size: 13).color(.text).padding(v: 10).id(entry.id + "_value")
+                if entry.help != nil {
+                    TextButton(title: "?", size: 13, color: "accent", width: 24, height: 32)
+                        .onTap { emit("priceHelp", entry.help) }.accessibility(entry.help, role: "button").id(entry.id + "_badge")
+                } else if entry.badge != nil && entry.badge != "" {
+                    Text(entry.badge).font(size: 13).color(.accent).lineLimit(1).padding(h: 5, v: 2)
+                        .background("#E3F1FA|#1D2A39").cornerRadius(999).margin(leading: 5).id(entry.id + "_badge")
+                }
+                Spacer()
+            }.padding(leading: 14, trailing: 10).fillWidth()
+        }.frame(minHeight: 41).fillWidth().border("#E8E8E8|#313D49", bottom: separator ? 1 : 0).id(entry.id)
+    } else {
+        ZStack(alignment: .leading) {
+            HStack(spacing: 0) {
+                Rect().fill(.separator, opacity: 0.3).frame(width: labelWidth - 1).fillHeight()
+                Surface(role: .rule, shape: .rectangle) {}.frame(width: 1).fillHeight()
+                Spacer()
+            }.fillWidth().fillHeight()
+            HStack(spacing: 0) {
+                Text(entry.label).font(.body).lineLimit(1).padding(leading: 10, trailing: 10).frame(width: labelWidth)
+                HStack(spacing: 0) {
+                    if entry.stars {
+                        Picture(name: "icon.starCurrency").contentMode("center").frame(width: 20, height: 20)
+                            .accessibility(l10n("VoiceOver.Common.Stars")).margin(trailing: 5)
+                    }
+                    Text(entry.value).font(.body).padding(v: 12).id(entry.id + "_value")
+                    if entry.badge != nil && entry.badge != "" {
+                        TintedLabel(text: entry.badge, font: 11, ink: "accent").lineLimit(1)
+                            .padding(h: 5, v: 2).background(.accent, opacity: 0.2).cornerRadius(999, curve: "continuous")
+                            .accessibility(entry.help ?? "\(entry.label), \(entry.badge)").id(entry.id + "_badge")
+                            .margin(leading: 6)
+                    }
+                    Spacer()
+                }.pixelCenter("round").padding(leading: 10, trailing: 20)
+            }.pixelCenter("round").frame(minHeight: 40).fillWidth()
+            if separator {
+                VStack(spacing: 0) { Spacer(); Separator().frame(height: 1) }.fillWidth().fillHeight()
+            }
+        }.id(entry.id)
+    }
+}
+component MarketPickerRow(item, last, on, rarity, sale, marketInteger) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Checkbox(selected: on).frame(width: 22, height: 22)
+            Spacer().frame(width: 12)
+            if item.backdrop != nil {
+                Circle().gradient(colors: item.backdrop, type: "radial", start: [0.5, 0.5], end: [1, 1])
+                    .frame(width: 36, height: 36).cornerRadius(18).clip().accessibility(role: "none").id("swatch." + item.id)
+            } else {
+                Picture(name: item.image ?? "").frame(width: 36, height: 36).accessibility(role: "none")
+            }
+            Spacer().frame(width: 12)
+            VStack(spacing: 2, alignment: .leading) {
+                HStack(spacing: 6) {
+                    Label(text: item.name, role: .listMedium).lineLimit(1)
+                    if rarity != "" { TextBadge(variant: .rarity, text: rarity) }
+                }
+                Label(text: sale, role: .note, tone: .secondary).lineLimit(1)
+            }
+            Spacer()
+            if item.floorStars != nil {
+                HStack(spacing: 3) {
+                    Picture(name: "marketplaceIcon:balanceStar").frame(width: 13, height: 13).accessibility(role: "none")
+                    Label(text: marketInteger, role: .textMedium).lineLimit(1)
+                }.padding(leading: 8)
+            }
+        }.padding(h: 14).frame(height: 58).fillWidth()
+        if !last { Separator().padding(leading: 96) }
+    }.fillWidth().pressColor("highlight").id("item.\(item.id)")
+        .accessibility(item.name, role: "checkBox", value: rarity == "" ? sale : "\(rarity), \(sale)", selected: on)
+        .onTap { emit("toggle", item.id) }
+}
+component SelfAuctionAvailabilityLabels(left, right, ink) {
+    HStack(spacing: 0) {
+        Text(left).lineLimit(1)
+        Spacer()
+        if right != "" { Text(right).lineLimit(1) }
+    }.font(size: 13, weight: .medium).color(ink).padding(h: 10).fillWidth().frame(height: 30)
+        .pixelCenter("round").accessibility("", role: "none")
+}
+component GiftingCatalogHeading(title, text) {
+    VStack(spacing: 2) {
+        Text(title).font(size: 15, weight: "medium").lineLimit(1).textAlign(.center)
+        Text(spans: text).font(size: 13).textAlign(.center).onLink { emit("link", url) }
+    }.padding(h: pageInset).fillWidth().pixelCenter("round")
+}
+component GiftingFilterSegments(options, titles, id, filterId) {
+    Segments(titles: titles, selected: indexOf(options, filterId), overlapping: true)
+        .onChange { if options[newValue] != nil { emit("filterSelected", options[newValue]) } }
+        .id(id)
+}
+component GiftingGiftPortrait(name, size) {
+    ZStack {
+        Picture(name: name).frame(width: size, height: size)
+        Circle().border("background", 2).frame(width: size, height: size)
+    }.frame(width: size, height: size).accessibility(role: "none")
+}
+component GiftTransferAttributeRow(row, left, leftWidth, last) {
+    HStack(spacing: 0, alignment: .center) {
+        TableLabelCell(text: left, width: leftWidth, lines: 1)
+        HStack(spacing: 0, alignment: .center) {
+            Label(text: row.value, role: .primary).lineLimit(1).padding(v: 12)
+            if row.badge != "" {
+                Spacer().frame(width: 6)
+                HStack(spacing: 0, alignment: .center) {
+                    TintedLabel(text: row.badge, font: 11, ink: row.badgeColor).lineLimit(1)
+                }.padding(h: 5, v: 2).background(row.badgeBg).cornerRadius(999, curve: "continuous")
+                    .accessibility(left + ", " + row.badge, role: "staticText")
+            }
+            Spacer()
+        }.pixelCenter("round").padding(h: 10).fillWidth()
+    }.frame(minHeight: 40).fillWidth().border(.separator, bottom: last ? 0 : 1).id("row." + row.id)
+}
+component GiftTransferArtwork(h) {
+    ZStack(alignment: .topLeading) {
+        if h.backdrop != "" { Picture(name: h.backdrop).frame(width: 60, height: 60).accessibility(role: "none") }
+        if h.sticker != "" { Media(h.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5).accessibility(role: "none") }
+    }.frame(width: 60, height: 60).cornerRadius(10, curve: "continuous").clip().id("header.gift")
+}
+component GiftCraftCraftButton(phase, requesting, subjectName, giftCount, demo, chance, modalW, buttonTitle, busy) {
+    ZStack {
+        ZStack {
+            if phase == "idle" && !requesting {
+                VStack(spacing: 0) {
+                    Label(text: l10n("StarGift.Craft.CraftWithName", subjectName), role: .headline, tone: .onColor).lineLimit(1)
+                    TintedLabel(text: giftCount == 0 ? l10n("StarGift.Craft.AddGiftToStart") : l10n(demo ? "StarGift.Craft.DemoChance" : "StarGift.Craft.SuccessChanceText", "\(round(chance))%"), font: 11, ink: "#FFFFFFC0").lineLimit(1)
+                }.frame(width: modalW - 72)
+            } else {
+                Label(text: buttonTitle, role: .headline, tone: .onColor).lineLimit(1).frame(height: 40)
+            }
+        }.frame(width: modalW - 40, height: 40).glass(radius: 999, tint: demo ? "#8B5CF6" : "#3E88F7", interactive: true, reuse: false).shadow(color: "black", radius: 8, x: 0, y: -3, opacity: 0.28, path: false).opacity(busy || giftCount == 0 && phase == "idle" ? 0.55 : 1).onTap { emit("craftButtonTap") }.accessibility(phase == "idle" && !requesting ? l10n("StarGift.Craft.CraftWithName", subjectName) : buttonTitle, role: "button").id("craft.button")
+    }.frame(width: modalW - 40, height: 40)
+}
+component GiftCraftDemoBadge() {
+    ZStack {
+        TintedLabel(text: l10n("StarGift.Craft.Demo"), font: 10, ink: "#1E1433", weight: "bold").lineLimit(1).padding(h: 7)
+    }.frame(height: 20).background("#C4A4FF").cornerRadius(10).pressScale(1.05).cursor("pointingHand")
+        .onTap { emit("demoBadgeTap") }
+        .accessibility(l10n("StarGift.Craft.MenuDemo"), role: "button", help: l10n("StarGift.Craft.DemoInfo")).id("craft.demo")
+}
+component GiftCraftDemoTip() {
+    TintedLabel(text: l10n("StarGift.Craft.DemoInfo"), font: 13, ink: "#FFFFFF").textAlign(.center).frame(maxWidth: 260)
+        .padding(h: 14, v: 10).glass(radius: 14, appearance: "dark").onTap { emit("demoTipTap") }.id("craft.demoTip")
+}
+component GiftCraftResultCard(cardW, cardH, cardR, tint, result, backdropOf, data, ribbonK, exp) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: cardW, height: cardH).glass(radius: cardR, tint: tint.gl, appearance: "dark")
+        ZStack {
+            Picture(name: result.bg.card).frame(width: 198, height: 148)
+        }.frame(width: cardW - 2, height: cardH - 2).cornerRadius(max(0, cardR - 1)).clip().offset(x: 1, y: 1)
+        GiftRibbon(text: "#\(result.number)", colors: backdropOf.ribbonColors ?? data.defaultRibbon ?? [], glass: data.glass ?? false, glassBacking: false)
+            .offset(x: cardW - 56 - (1 - ribbonK) * 5, y: -2 + (1 - ribbonK) * 5).opacity(ribbonK)
+        Rect().fill("#FFFFFF").opacity(exp).cornerRadius(cardR).frame(width: cardW, height: cardH)
+    }.frame(width: cardW, height: cardH).accessibility(result != nil ? result.name : "", role: "image").id("craft.result")
+}
+component GiftCraftRemoveBadge(i) {
+    ZStack { Path("M0 0 L8 8 M8 0 L0 8").border("#FFFFFF", 1.7).lineCap("round").frame(width: 8, height: 8) }.frame(width: 22, height: 22).glass(radius: 999, appearance: "dark").onPress { emit("removeBadgePress", pressed, i) }.onTap { emit("removeBadgeTap", i) }.accessibility(l10n("VoiceOver.Common.Remove"), role: "button").id("craft.remove\(i)")
+}
+component GiftCraftSlotHit(i, slotPts, cubeY) {
+    Rect().fill("#FFFFFF01").frame(width: 72, height: 72).cornerRadius(18).offset(x: slotPts[i][0], y: cubeY + slotPts[i][1] - 36).onPress { emit("slotHitPress", i, pressed) }.onDrag { emit("slotHitDrag", i, dx, dy, ended) }.onTap { emit("slotHitTap", i) }.accessibility(l10n("StarGift.Marketplace.SelectGifts"), role: "button").id("craft.slot\(i)")
+}
+component StarReactionAmountControl(value, ratio, tail, label, star, text, colors, maximum, live = false) {
+    let knobX = max(2, min(292, 2 + floor(292 * ratio)))
+    let contentWidth = 32 + text.width
+    let width = max(100, contentWidth + 30)
+    let inset = round((width - contentWidth) / 2)
+    let contentHeight = max(30, text.height)
+    ZStack(alignment: .leading) {
+        VStack(spacing: 0) {
+            Spacer().frame(height: 58)
+            ZStack(alignment: .leading) {
+                StarsSliderTrack(knobX: knobX, colors: colors, knobId: "slider-knob")
+                if live {
+                    StarsAmountSlider(value: ratio, width: 320)
+                        .disabled(maximum <= 1).onChange { emit("slide", newValue) }
+                        .onPress { emit("liveSliderPress", pressed, x, y, knobX) }
+                        .onScroll { emit("liveSliderWheel", max(0, min(1, ratio + (dx - dy) * 0.01))) }
+                        .accessibility(l10n("Stars.ReactScreen.Title"), value: str(value)).id("amount")
+                } else {
+                    StarsAmountSlider(value: ratio, width: 320)
+                        .disabled(maximum <= 1).onChange { emit("slide", newValue) }
+                        .accessibility(l10n("Stars.ReactScreen.Title"), value: str(value)).id("amount")
+                }
+            }.frame(width: 320, height: 30)
+        }.frame(height: 88)
+        StarsAmountBubble(width: width, tail: tail, tint: live ? colors[0] : nil, inset: inset, badgeId: "amount-badge") {
+            if text.spans != nil {
+                ZStack(alignment: .topLeading) {
+                    Media(star).frame(width: 30, height: 30).color(.white)
+                        .margin(leading: inset, top: 8 + round((contentHeight - 30) / 2))
+                    Text(spans: text.spans).frame(width: text.width, height: text.height)
+                        .margin(leading: inset + 32, top: 10 + round((contentHeight - text.height) / 2)).id("amount-label")
+                }.frame(width: width, height: 58)
+            } else {
+                HStack(spacing: 2) {
+                    Media(star).frame(width: 30, height: 30).color(.white).offset(y: -2)
+                    Text(label).font(size: 25, weight: .bold, design: .rounded).color(.white)
+                }.pixelCenter("round").offset(y: -4)
+            }
+        }.offset(x: knobX + 13 - width * tail, y: -24)
+    }.frame(width: 320, height: 88)
+}
+component StarReactionReactionHeader(peer, hasChoices, inlineStar, balance) {
+    ZStack {
+        HStack {
+            if hasChoices {
+                HStack(spacing: 5) {
+                    Picture(name: peer.avatar).frame(width: 26, height: 26).cornerRadius(13)
+                    Picture(name: "theme:Icon_Affiliate_Expand:accent").frame(width: 20).offset(x: -2)
+                }.pixelCenter().background(.track).cornerRadius(13, curve: "continuous")
+                    .pressScale(1.03).tapOnPress().onTap { emit("chooseIdentity") }.onMenu { emit("chooseIdentity") }
+                    .accessibility(peer.title, role: "button").id("send-as")
+            } else {
+                ImageButton(image: "icon.glassClose", width: 36, height: 36, radius: 18, scale: 1.03)
+                    .glass(radius: 18).accessibility(l10n("VoiceOver.Common.Close")).onTap { emit("reactionHeaderTap") }.id("dismiss")
+            }
+            Spacer()
+            Text(spans: inlineStar)
+                .font(.body).textAlign(.trailing).accessibility(l10n("Star.Purchase.Balance", str(balance))).id("balance")
+        }.pixelCenter().padding(leading: 10, trailing: 12)
+        Text(l10n("Stars.ReactScreen.Title")).font(size: 14, weight: .medium).textAlign(.center)
+            .frame(maxWidth: 235).offset(y: 0.5)
+    }.pixelCenter().fillWidth().frame(height: 50)
+}
+component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integrated = false) {
+    if integrated && label != "" {
+        HStack(spacing: 0, alignment: .center) {
+            HStack(spacing: 0, alignment: .center) {
+                Text(label).font(size: 13, weight: .bold).color(.text).padding(h: 15)
+                Spacer()
+            }.frame(width: min(132, max(102, leftWidth + 10))).fillHeight().background("#F1F1F1|#232E3C").border("#E8E8E8|#313D49", trailing: 1, bottom: last ? 0 : 1)
+            HStack(spacing: 0, alignment: .center) {
+                if (row.leftAvatar ?? "") != "" {
+                    Avatar(image: row.leftAvatar, size: 26, shape: .circle).padding(trailing: 8).accessibility(role: "none")
+                }
+                if row.spans != nil {
+                    Text(spans: map(row.spans, part => part.link != nil ? [...part, "color": "accent"] : part)).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 10)
+                } else {
+                    Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 10)
+                }
+                if (row.rightStatus ?? "") != "" {
+                    Media(row.rightStatus).frame(width: row.rightStatusWidth, height: 20)
+                }
+                if row.badge != nil {
+                    Spacer().frame(width: 5)
+                    ButtonFrame {
+                        ButtonLoading(loading: working == "value" && row.badge.action == "value", color: row.badge.color, size: 12) {
+                            TintedLabel(text: row.badge.text, font: 13, ink: row.badge.color).lineLimit(1)
+                        }
+                    }.spacing(0).justify(.center).padding(h: 5, v: 2)
+                        .background(row.badge.color == "accent" ? "#E3F1FA|#1D2A39" : row.badge.bg).cornerRadius(999, curve: "continuous")
+                        .pressScale(1).pressOpacity(1)
+                        .accessibility(label + ", " + row.badge.text, role: "button")
+                        .onTap { emit("giftTableRowTap2", row) }
+                        .id("badge." + row.id)
+                }
+                Spacer()
+            }.pixelCenter("round").padding(h: 15).fillWidth()
+        }.frame(minHeight: 41).fillWidth().border("#E8E8E8|#313D49", bottom: last ? 0 : 1).id("row." + row.id)
+    } else if label != "" {
+        HStack(spacing: 0, alignment: .center) {
+            TableLabelCell(text: label, width: leftWidth)
+            HStack(spacing: 0, alignment: .center) {
+                if (row.leftAvatar ?? "") != "" {
+                    Avatar(image: row.leftAvatar, size: 20, shape: .circle).padding(trailing: 5).accessibility(role: "none")
+                }
+                if row.spans != nil {
+                    RichLabel(spans: row.spans, role: .primary).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 12)
+                } else {
+                    Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 12)
+                }
+                if (row.rightStatus ?? "") != "" {
+                    Media(row.rightStatus).frame(width: row.rightStatusWidth, height: 16)
+                }
+                if row.badge != nil {
+                    Spacer().frame(width: 6)
+                    ButtonFrame {
+                        ButtonLoading(loading: working == "value" && row.badge.action == "value", color: row.badge.color, size: 12) {
+                            TintedLabel(text: row.badge.text, font: 11, ink: row.badge.color).lineLimit(1)
+                        }
+                    }.spacing(0).justify(.center).padding(h: 5, v: 2)
+                        .background(row.badge.bg).cornerRadius(999, curve: "continuous")
+                        .pressScale(1.03).pressOpacity(1)
+                        .accessibility(label + ", " + row.badge.text, role: "button")
+                        .onTap { emit("giftTableRowTap2", row) }
+                        .id("badge." + row.id)
+                }
+                Spacer()
+            }.pixelCenter("round").padding(h: 10).fillWidth()
+        }.frame(minHeight: 40).fillWidth().border(.separator, bottom: last ? 0 : 1).id("row." + row.id)
+    } else {
+        HStack(spacing: 0, alignment: .center) {
+            if row.spans != nil {
+                RichLabel(spans: row.spans, role: .primary).accessibility(role: "").onLink { emit("tableLink", url) }.fillWidth()
+            } else {
+                Label(text: row.value ?? "", role: row.valueRole ?? "primary").fillWidth()
+            }
+            if row.canDelete {
+                ImageButton(image: "theme:menu_delete:accent", scale: 1.03)
+                    .padding(leading: 6)
+                    .accessibility(l10n("StarGift.RemoveDescriptionTitle"))
+                    .onTap { emit("giftTableRowTap") }
+                    .id("deleteOriginalInfo")
+            }
+        }.pixelCenter("round").padding(h: 10, v: 12).frame(minHeight: 40).fillWidth().border(.separator, bottom: last ? 0 : 1).id("row." + row.id)
+    }
+}
+component StarsListSubscriptionRow(sub, dateText) {
+    let isActive = sub.status == "active"
+    let hasProduct = sub.productTitle != "" || sub.productPhoto != ""
+    let rowHeight = sub.productTitle != "" ? 72 : 52
+    let amountLabel = isActive ? sub.amount : l10n(sub.status == "cancelled" ? "Star.Subscription.Status.Cancelled" : "Star.Subscription.Status.Expired")
+    ZStack(alignment: .topTrailing) {
+        HStack(spacing: 0) {
+            Avatar(image: sub.avatar, size: 40).margin(leading: 10, trailing: 14).accessibility(role: "none")
+            VStack(spacing: 0, alignment: .leading) {
+                Label(text: sub.title, role: .title).lineLimit(1)
+                if hasProduct {
+                    HStack(spacing: 4, alignment: .top) {
+                        if sub.productPhoto != "" {
+                            Picture(name: sub.productPhoto).frame(width: 20, height: 20).cornerRadius(10, curve: "continuous").clip().accessibility(role: "none")
+                        }
+                        if sub.productTitle != "" {
+                            Label(text: sub.productTitle, role: .primary).lineLimit(1).padding(top: 3)
+                        }
+                    }.padding(top: 2)
+                }
+                Spacer().frame(minHeight: 4)
+                Label(text: dateText, role: .secondary).lineLimit(1)
+            }.padding(top: 7, bottom: 7, trailing: 90).fillHeight().grow()
+        }.frame(minHeight: rowHeight).fillWidth().pixelCenter()
+        if isActive {
+            VStack(spacing: 0, alignment: .trailing) {
+                StarsAmount(text: sub.amount, kind: .leading)
+                Label(text: l10n("Star.Subscription.Status.Active"), role: .callout, tone: .secondary).lineLimit(1)
+            }.padding(top: sub.productTitle != "" ? 19 : 9, trailing: 12)
+        } else {
+            HStack(spacing: 0) {
+                Label(text: amountLabel, role: .callout, tone: .destructive).lineLimit(1)
+            }.padding(trailing: 12).frame(height: rowHeight).pixelCenter()
+        }
+    }.fillWidth().pressColor(.highlight).pressScale(1.03)
+        .accessibility(sub.title, role: "button", value: amountLabel + ", " + dateText)
+        .onTap { emit("subscriptionRowTap", sub) }
+        .id("sub." + sub.key)
+}
+component StarsListTransactionRow(tx, starsUnit, negative, title, description, date, transactionIconName) {
+    let amountColor = negative ? "red" : "green"
+    let amountStr = negative ? tx.amountText : "+" + tx.amountText
+    let spokenAmount = amountStr + " " + (tx.currency == "ton" ? "TON" : starsUnit)
+    HStack(spacing: 0) {
+        if tx.thumbKind == "avatar" {
+            Avatar(image: tx.thumb, size: 44).margin(leading: 10, trailing: 10).accessibility(role: "none")
+        } else if tx.thumbKind == "media" {
+            Picture(name: tx.thumb).frame(width: 44, height: 44).cornerRadius(10, curve: "continuous").clip().preventsCapture().margin(leading: 10, trailing: 10).accessibility(role: "none")
+        } else if tx.thumbKind == "photo" {
+            Picture(name: tx.thumb).frame(width: 44, height: 44).cornerRadius(22, curve: "continuous").clip().margin(leading: 10, trailing: 10).accessibility(role: "none")
+        } else {
+            Icon(name: transactionIconName, size: 40).margin(leading: 10, trailing: 14)
+        }
+        VStack(spacing: 0, alignment: .leading) {
+            Label(text: title, role: .title).lineLimit(1)
+            if tx.previewFile != nil {
+                HStack(spacing: 4, alignment: .center) {
+                    Media("starsList:txPreview:" + tx.previewFile).frame(width: 18, height: 18).accessibility(role: "none")
+                    if description != "" {
+                        Label(text: description, role: .primary)
+                    }
+                }.padding(top: 4, bottom: 2)
+                Label(text: date, role: .secondary)
+            } else if description != "" {
+                Label(text: description, role: .primary).padding(top: 4, bottom: 2)
+                Label(text: date, role: .secondary)
+            } else {
+                Label(text: date, role: .secondary).padding(top: 6)
+            }
+        }.padding(top: 7, bottom: 7).grow()
+        StarsAmount(text: amountStr, currency: tx.currency, ink: amountColor).padding(leading: 10, trailing: 10)
+    }.frame(minHeight: 50).fillWidth().pixelCenter()
+        .pressColor(.highlight).pressScale(1.03)
+        .accessibility(title, role: "button", value: spokenAmount + (description != "" ? ", " + description : "") + ", " + date)
+        .onTap { emit("transactionRowTap", tx) }
+        .id("tx." + tx.key)
+}
+component StarsTransactionSegments(tabs, id, transactionMode) {
+    HStack(spacing: 0) {
+        Segments(titles: tabs, selected: transactionMode, overlapping: true)
+            .onChange { emit("transactionSegmentsChange", tabs, newValue) }
+            .id(id)
+    }.padding(16).accessibility(l10n("Star.List.Transactions.Header"), role: "groupWithChildren")
+}
+component NftValueValuationHeader(data, money) {
+    if data.integrated {
+        VStack(spacing: 21, alignment: .center) {
+            Media(data.valueIsAverage || data.modelSticker == nil ? data.baseSticker : data.modelSticker)
+                .frame(width: 128, height: 128).accessibility(data.title).id("gift_sticker")
+            Text(money).font(size: 22, weight: "bold").color("#FFFFFF").lineLimit(1)
+                .padding(h: 14).frame(height: 44).background("#40A7E3|#5288C1").cornerRadius(22).id("valuation")
+        }.padding(top: 16).fillWidth()
+    } else {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 10, alignment: .center) {
+                Media(data.valueIsAverage || data.modelSticker == nil ? data.baseSticker : data.modelSticker)
+                    .frame(width: 100, height: 100).accessibility(data.title).id("gift_sticker")
+                Label(text: money, role: .display, tone: .onAccent).lineLimit(1)
+                    .padding(h: 10, v: 7.5).background(.accent).cornerRadius(999, curve: "continuous").id("valuation")
+            }.pixelCenter("round").padding(top: 20).fillWidth()
+            ModalChromeButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { emit("valuationHeaderTap") }.id("close").margin(leading: 10, top: 10)
+        }.frame(height: 175).fillWidth()
+    }
+}
+component SelfAuctionAvailabilityBar(sold, fraction, left, spans) {
+    let fill = str(fraction * 100) + "%"
+    let right = sold > 0 ? l10n("Star.Auction.SendPreview.Sold_other", sold) : ""
+    ZStack {
+        HStack(spacing: 0) {
+            Surface(role: .accent, shape: .rectangle) {}.frame(width: fill, height: 30)
+            Spacer()
+        }
+        SelfAuctionAvailabilityLabels(left: left, right: right, ink: "grayIcon")
+        if fraction > 0 {
+            SelfAuctionAvailabilityLabels(left: left, right: right, ink: "accentText").mask {
+                HStack(spacing: 0) {
+                    ColorFill(color: .white) {}.frame(width: fill, height: 30)
+                    Spacer()
+                }
+            }
+        }
+    }.frame(height: 30).fillWidth().background(.track).cornerRadius(10, curve: "continuous").clip()
+        .accessibility(left, value: right).padding(h: pageInset).id("availability")
+    RichLabel(spans: spans, role: .caption, tone: .muted).accessibility(role: "").padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+        .id("auction-info").onLink { emit("availabilityLink", url) }
+}
+component GiftCraftInfoSheetClose(tinted, gift) {
+    CraftGlyph(kind: "close").glass(radius: 18, tint: tinted ? gift.c1 : nil, appearance: tinted ? "light" : "chrome", interactive: true, reuse: false).onTap { emit("sheetCloseTap") }.accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("craft.sheetClose")
+}
+component GiftOriginalDetailsCard(width, footer) {
+    VStack(spacing: 0, alignment: .center) {
+        ZStack(alignment: .topLeading) {
+            Rect().fill(.background).frame(width: footer.cardWidth, height: footer.cardHeight).cornerRadius(footer.radius)
+                .accessibility(role: "none")
+            Text(spans: footer.spans).frame(width: footer.textWidth, height: footer.textHeight)
+                .offset(x: 14, y: 12)
+                .accessibility(role: footer.accessibility == "" ? "none" : "staticTextValue", value: footer.accessibility)
+                .id("text")
+        }.frame(width: footer.cardWidth, height: footer.cardHeight).id("card")
+    }.fillWidth().pixelCenter().frame(height: footer.cardHeight)
+}
+component GiftNftCraftButton(anvilIcon, h, craftDemo) {
+    ZStack(alignment: .top) {
+        SheetIconButton(image: anvilIcon, tint: h.craftGlassTint != "" ? h.craftGlassTint : nil, appearance: "light")
+            .accessibility(craftDemo ? l10n("StarGift.Craft.MenuDemo") : l10n("StarGift.Craft.MenuItem"))
+            .onTap { emit("giftNftCraftButtonTap") }
+            .id("craftButton")
+        if craftDemo {
+            TintedLabel(text: l10n("StarGift.Craft.Demo"), font: 8, ink: "#221A33", weight: "bold").lineLimit(1)
+                .padding(h: 4, v: 1).background("#C4A4FF").cornerRadius(5).offset(y: 27).hitThrough().id("craftDemoBadge")
+        }
+    }.frame(width: 36, height: 40).background("#00000000").cornerRadius(18).id("craftMorphSource")
+}
+component GiftNftMessageText(body) {
+    Text(spans: body.spans).frame(width: body.textWidth, height: body.textHeight)
+        .accessibility(role: body.accessibility == "" ? "none" : "staticTextValue", value: body.accessibility)
+}
+component GiftMessageBubble(body, messageBubblePath) {
+    Path(messageBubblePath).fill("#ffffff26").border("#FFFFFF77", body.integrated ? 1 : 0).id("messageBubble").frame(width: body.bubbleWidth, height: body.bubbleHeight).accessibility(role: "none")
+}
+component GiftNftHeaderAuthor(info, h) {
+    if h.integrated {
+        ButtonFrame {
+            let caption = h.authorPillColor != "" ? info : l10n("Star.Transaction.Released.By", h.authorName)
+            let at = indexOf(caption, "@")
+            Text(spans: at < 0 ? [["text": caption, "color": "#FFFFFFCC"]] : [["text": substring(caption, 0, at), "color": "#FFFFFFCC"], ["text": substring(caption, at), "color": "#FFFFFF", "weight": "medium"]]).font(size: 12).lineLimit(1).padding(h: 8).frame(height: 18)
+        }.spacing(0).background("#00000066").cornerRadius(999, curve: "continuous")
+            .pressOpacity(1).onTap { emit("giftNftHeaderAuthorTap") }.id("headerAuthor")
+    } else {
+        ButtonFrame {
+            TintedLabel(text: info, font: "body", ink: "white@0.8").lineLimit(1).padding(h: 6, v: 1)
+        }.spacing(0).background(h.authorPillColor).cornerRadius(999, curve: "continuous")
+            .pressOpacity(1).onTap { emit("giftNftHeaderAuthorTap") }.id("headerAuthor")
+    }
+}
+component GiftNftHeaderInfo(h, headerInfoSpans) {
+    Text(spans: headerInfoSpans).lineLimit(1).textAlign(.center)
+}
+component GiftNftVariantsPill(h, variantSpans) {
+    ButtonFrame {
+        Text(spans: variantSpans).lineLimit(1).padding(h: 4, v: 4)
+    }.spacing(0).justify(.center).pixelCenter("round")
+        .glass(radius: 999, tint: h.glassTint != "" ? h.glassTint : nil, appearance: "light")
+        .pressScale(1.03).pressOpacity(1)
+        .onTap { emit("giftNftVariantsPillTap") }
+        .id("variantsPill")
+}
+component GiftNftOnSalePill(caption, pillWidth, h) {
+    ButtonFrame {
+        ZStack(alignment: .topLeading) {
+            Text(spans: caption.spans).padding(h: 2)
+                .frame(width: caption.width + 4, height: caption.height)
+                .offsetX(6).offsetY(caption.top).accessibility(role: "none")
+            if caption.icon != nil {
+                Icon(name: caption.icon.name).frame(width: caption.icon.width, height: caption.icon.height)
+                    .offsetX(caption.icon.x).offsetY(caption.icon.y)
+            }
+        }.frame(width: pillWidth, height: h.onSalePillHeight)
+    }.spacing(0).justify(.center).pixelCenter("round")
+        .frame(width: pillWidth, height: h.onSalePillHeight)
+        .glass(radius: h.onSalePillHeight / 2, tint: h.glassTint != "" ? h.glassTint + "@0.55" : nil, tintAlpha: 0.2, appearance: "dark", shadow: false, customTint: true, interactive: true)
+        .pressOpacity(1)
+        .onTap { emit("giftNftOnSalePillTap") }
+        .accessibility(caption.label, role: "button")
+        .id("onSalePill")
+}
+component GiftBuilderRandomizeTip(chromeTone, playbackResize, playbackLabelDuration, chromeInk, buttonTint, buttonAppearance, showRandomizeTip, reduce, mode) {
+    ButtonFrame {
+        ZStack(alignment: .trailing) {
+            if showRandomizeTip {
+                HStack(spacing: 0) {
+                    Label(text: l10n("StarGift.ModelBuilder.RandomizeTraits"), role: .headline, tone: chromeTone)
+                        .lineLimit(1).lineBreak(.tail).frame(maxWidth: 116)
+                        .keyframes(opacity: reduce ? [] : [0, 0, 1], times: [0, playbackResize / playbackLabelDuration, 1], duration: playbackLabelDuration, curve: .easeOut)
+                        .id("randomizeTip")
+                }.padding(leading: 10, trailing: 36)
+            }
+            ZStack {
+                Rect().fill(chromeInk).frame(width: 14, height: 14).mask {
+                    Picture(name: mode == "random" ? "icon.videoPlayerPause" : "icon.videoPlayerPlay").contentMode("fit")
+                        .crossfade(reduce ? 0.15 : 0.25).frame(width: 14, height: 14)
+                }
+            }.frame(width: 36, height: 36).pixelCenter().animation(duration: playbackResize, curve: .easeInOut)
+        }.frame(minWidth: 36, height: 36).cornerRadius(18).clip()
+            .animation(duration: playbackResize, curve: .easeInOut)
+    }.frame(minWidth: 36, height: 36)
+        .glass(radius: 18, tint: buttonTint, appearance: buttonAppearance).pressScale(1.03)
+        .animation(duration: playbackResize, curve: .easeInOut).onTap { emit("toggleMode") }
+        .accessibility(l10n(mode == "random" ? "VoiceOver.Common.Pause" : (showRandomizeTip ? "StarGift.ModelBuilder.RandomizeTraits" : "VoiceOver.Common.Play")), role: "button").id("toggleMode")
+}
+component GiftBuilderDismiss(chromeInk, buttonTint, buttonAppearance) {
+    ButtonFrame {
+        ZStack {
+            TemplateIcon(name: "icon.navigationBack", ink: chromeInk, width: 18, height: 18)
+        }.frame(width: 36, height: 36).pixelCenter()
+    }.frame(width: 36, height: 36).glass(radius: 18, tint: buttonTint, appearance: buttonAppearance).pressScale(1.03).onTap { emit("giftBuilderDismissTap") }
+        .accessibility(l10n("VoiceOver.Common.Back"), role: "button").id("dismiss")
+}
+component GiftBuilderFilterInfo(countVal, currentLabel, otherLabel) {
+    Text {
+        Span(trim(l10n("StarGift.ModelBuilder.CollectionFeatures", countVal, currentLabel))).color(.listGray)
+        Span("\n")
+        Span(l10n("StarGift.ModelBuilder.ViewOtherModels", otherLabel)).color(.accent).link("toggle://filter")
+    }.font(size: 13).lineLimit(3).textAlign(.center).contentTransition("fade").onLink { emit("toggleModelFilter") }.frame(maxWidth: 348).id("filterInfo")
+}
+component GiftMessageSendButton(draft) {
+    ButtonFrame {
+        Glyph(name: "icon.chatSendMessage", color: .accentText).frame(width: 16, height: 16).contentMode("stretch").crossfade(0.2)
+    }.spacing(0).justify(.center).pixelCenter().frame(width: 30, height: 30).background(draft.input.sendColor)
+        .pressScale(1.03).pressOpacity(1).cornerRadius(15, curve: "continuous").clip()
+        .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
+        .onTap { emit("send") }
+        .id("sendButton")
+}
+component GiftMessagePublicToggle(isPublic) {
+    ButtonFrame {
+        HStack(spacing: 0, alignment: .center) {
+            Checkbox(selected: isPublic, selectedImage: "icon.chatToggleSelected", unselectedImage: "theme:Icon_SelectionUncheck:white:0.8").padding(leading: 10, trailing: 6)
+            Label(text: l10n("StarGift.AddMessage.MakePublic"), role: .primary, tone: .onColor).lineLimit(1).padding(trailing: 14)
+        }.pixelCenter("round").frame(height: 30)
+    }.spacing(0).glass(radius: 15, tint: "#3a624c", appearance: "light")
+        .pressScale(1.03).pressOpacity(1)
+        .accessibility(l10n("StarGift.AddMessage.MakePublic"), role: "checkBox", value: isPublic)
+        .onTap { emit("giftMessagePublicToggleTap") }
+        .id("publicToggle")
+}
+component GiftButtonStars() {
+    Rect().fillWidth().fillHeight()
+        .particles(image: "theme:star_reaction_particle:white", shape: "rectangle", mode: "surface", birthRate: 10.6,
+                   lifetime: 0.85, lifetimeRange: 0.12, velocity: 0, scale: 0.012, scaleSpeed: 0.38,
+                   colors: ["#ffffff", "#ffffff", "#ffffff00"], times: [0, 0.62, 1])
+        .accessibility(role: "none")
+}
+component GiftMessageSendNow() {
+    ButtonFrame {
+        ZStack(alignment: .center) {
+            GiftButtonStars()
+            Label(text: l10n("StarGift.AddMessage.SendNow"), role: .textMedium, tone: .onColor).lineLimit(1).padding(h: 19)
+        }.frame(height: 34)
+    }.spacing(0).frame(height: 34).background("#0000001f").cornerRadius(17, curve: "continuous").clip()
+        .pressScale(1.03).pressOpacity(1)
+        .onTap { emit("send") }
+        .id("sendNow")
+}
+component GiftMessageText(body, draft) {
+    Text(spans: body.spans).frame(width: body.textWidth, height: body.textHeight)
+        .accessibility(role: draft.messageAccessibility == "" ? "none" : "staticTextValue", value: draft.messageAccessibility)
+}
+component GiftMessageAvatar(draft) {
+    Picture(name: draft.avatar).frame(width: 20, height: 20).cornerRadius(10).clip().accessibility(role: "none")
+}
+component GiftMessagePreviewTitle(draft) {
+    Text(spans: draft.titleCaption.spans).textAlign(.center).frame(width: draft.titleCaption.width, height: draft.titleCaption.height).accessibility(role: "none").id("previewTitle")
+}
+component GiftMessagePreviewFrom(draft) {
+    Text(spans: draft.fromCaption.spans).textAlign(.center).frame(width: draft.fromCaption.width, height: draft.fromCaption.height).accessibility(role: "none").id("previewFrom")
+}
+component GiftMessageCaption() {
+    ZStack(alignment: .center) {
+        Label(text: l10n("StarGift.AddMessage.PreviewInChat"), role: .primary, tone: .onColor).markdown("medium").textAlign(.center).padding(h: rowInset)
+    }.frame(height: 30).glass(radius: 15, tint: "#3a624c", appearance: "light").id("caption")
+}
+component StarsTxActionButton(tx, upgrading) {
+    TextButton(title: l10n(tx.buttonTitleKey), loading: upgrading, size: 13, weight: "medium", color: "accentText", radius: 20, height: 40, scale: 1.03)
+        .fillWidth()
+        .glass(radius: 20, tint: "accent")
+        .margin(h: pageInset, top: 10, bottom: 20)
+        .onTap { emit("action") }
+        .id("actionButton")
+}
+component StarsTxLabelFill(row, tx) {
+    Rect().background(.separator, opacity: 0.3).border(.separator, trailing: 1).frame(width: tx.tableLeftWidth, height: row.height)
+}
+component StarsTxHeaderInfo(tx) {
+    Text(spans: tx.infoSpans).font(size: tx.infoSize).color(tx.infoInk ?? (tx.isUniqueGift ? "white@0.6" : "text")).textAlign(.center).padding(bottom: tx.infoBottomPad).id("headerInfo")
+}
+component StarsTxWebPhoto(tx) {
+    Picture(name: tx.artworkImage).contentMode("fill").frame(width: 80, height: 80).cornerRadius(40, curve: "continuous").clip().accessibility(role: "none").id("webPhoto")
+}
+component StarsTxArtwork(tx) {
+    Picture(name: tx.artworkImage).contentMode("fill").frame(width: 80, height: 80).cornerRadius(10, curve: "continuous").clip().preventsCapture()
+}
+component OnchainOfferExplanation(proceeds, giftTitle, giftNumber) {
+    Text {
+        Span(l10n("StarGift.OnchainOffer.OfferAmountExplanation"))
+        Span("\(giftTitle) #\(giftNumber).").weight("medium")
+        Span(" " + (proceeds != "" ? l10n("StarGift.OnchainOffer.FeeIncludedOwnerReceives", proceeds) : l10n("StarGift.OnchainOffer.FeeIncluded")))
+    }.font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("help")
+}
+component OnchainOfferLimitError(minText, maxText) {
+    Footer(text: l10n("StarGift.OnchainOffer.OfferAmountLimits", minText, maxText), bold: false).color(.red).id("help")
+}
+component OnchainOfferFundsError() {
+    Footer(text: l10n("StarGift.OnchainOffer.InsufficientFunds", l10n("Wallet.SendController.DepositFunds"))).color(.red).id("help")
+}
+component StarReactionSendButton(value, inlineStar) {
+    ButtonFrame {
+        RichLabel(spans: inlineStar, role: .textMedium, tone: .onAccent).textAlign(.center).padding(h: pageInset)
+    }.fillWidth().frame(height: 40).justify(.center).pixelCenter("round").background(.accent)
+        .cornerRadius(20, curve: "continuous").pressScale(1.03)
+        .accessibility(l10n("Stars.ReactScreen.Send_other", "", value), role: "button")
+        .onTap { emit("primary") }.id("send").margin(h: 10)
+}
+component StarReactionShowMeLabel() {
+    Text(l10n("Stars.ReactScreen.ShowMeInTop")).font(.body)
+}
+component StarReactionInfo(sentAmount, details) {
+    Text(sentAmount != nil ? l10n("Stars.ReactScreen.SentValue_other", sentAmount) : l10n("Stars.ReactScreen.Info", details.targetTitle ?? ""))
+        .font(.body).textAlign(.center).markdown("medium").disabled(true).padding(h: pageInset).fillWidth().id("info")
+}
+component GiftCraftFlash(tint, modalW, mh, pageFlash) {
+    Rect().gradient(colors: ["#FFFFFF", tint.glow, tint.c1 + "C0"], stops: [0, 0.45, 1], type: "radial").frame(width: modalW, height: mh).opacity(pageFlash).animation(duration: pageFlash > 0 ? 0.05 : 0.6, curve: .easeOut).hitThrough().accessibility(role: "none").id("craft.flash")
+}
+component GiftTransferBlockchain(destination, now, unlockPending, unlockDays) {
+    HStack(spacing: 10) {
+        if destination.icon == "wallet" {
+            ZStack {
+                Rect().gradient(colors: ["#72d5fd", "#2a9ef1"], start: [0, 0], end: [0, 1]).cornerRadius(16).frame(width: 32, height: 32)
+                Image("theme:Icon_MoveToWallet:white").frame(width: 24, height: 24).contentMode("stretch").scale(x: 1, y: -1)
+            }.frame(width: 32, height: 32).accessibility(role: "none")
+        } else {
+            Picture(name: "theme:Icon_SendVia_Ton").frame(width: 32, height: 32).contentMode("stretch")
+        }
+        VStack(spacing: 2, alignment: .leading) {
+            Text(destination.title).font(size: 14, weight: .medium).lineLimit(1)
+            if now > 0 && unlockPending {
+                Label(text: l10n("Gift.Transfer.SendUnlocks", l10n("Timer.Days_other", unlockDays)), role: .primary, tone: .secondary).lineLimit(1)
+            }
+        }.fillWidth()
+    }.padding(leading: 18, trailing: 14).frame(height: 50).fillWidth().pixelCenter()
+        .pressColor(.highlight).id("blockchain").onTap { emit("blockchain") }
+}
+component StarsAppExampleRow(app, i, apps) {
+    ZStack(alignment: .bottom) {
+        PeerRow(
+            id: app.id,
+            avatar: app.avatar,
+            title: app.title,
+            status: app.bot && app.status != "" ? app.status : l10n("Presence.bot"),
+            badge: app.badge,
+            mark: app.mark,
+            markWidth: app.markWidth,
+            leftMark: app.leftMark,
+            trust: app.trust
+        ).padding(leading: 10, top: 0, trailing: 35).frame(height: 50)
+            .pixelCenter().onTap { emit("starsAppExamplesZStackTap", app) }
+        if i + 1 < count(apps) {
+            Separator().padding(leading: app.leftMark == "" ? 56 : 74)
+        }
+    }.background(.card)
+}
+component StarsAppExamplesHeader() {
+    HStack(spacing: 0) {
+        Label(text: l10n("ExampleApps.Header"), role: .callout, tone: .secondary).lineLimit(1)
+        Spacer()
+    }.padding(h: 10).frame(height: 20).fillWidth().background(.surface).id("header")
+}
+component GiftsAboutBackdrop() {
+    Rect().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0]).frame(height: 350).fillWidth()
+}
+component GiftSellHeaderArtwork(header) {
+    ZStack(alignment: .topLeading) {
+        if header.backdrop != "" {
+            Picture(name: header.backdrop).frame(width: 60, height: 60).accessibility(role: "none")
+        }
+        if header.sticker != "" {
+            Media(header.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5).accessibility(role: "none")
+        }
+    }.frame(width: 60, height: 60).cornerRadius(10, curve: "continuous").clip().id("gift")
+}
+component EmojiAmountText(amount) {
+    Text {
+        Span("🤡").emoji("slot")
+        Span("  " + amount)
+    }.font(size: 13).color(.text)
+}
+component GiftPreviewButtonCapsule(width, dark, animated) {
+    ZStack(alignment: .topLeading) {
+        if animated {
+            GiftButtonStars().cornerRadius(17, curve: "continuous").clip()
+        }
+        content
+    }.frame(width: width, height: 34)
+        .background(color(dark ? .white : .black, 0.12))
+        .cornerRadius(17, curve: "continuous")
+}
+component AffiliateLinkHero(participants) {
+    ZStack(alignment: .top) {
+        Media("lottie:affiliate_link").frame(width: 80, height: 80)
+            .background(.accent).cornerRadius(40, curve: "continuous").clip()
+        if participants > 0 {
+            HStack(spacing: 4) {
+                Icon(name: "theme:Icon_Affiliate_PersonSmall:accentText")
+                Label(text: str(participants), role: .headline, tone: .onAccent).padding(top: 1, bottom: 1)
+            }.padding(h: 6).frame(height: 20).pixelCenter("round").background(.green)
+                .cornerRadius(10, curve: "continuous").border(.card, 2).offsetY(70).id("participants")
+        }
+    }
+}
+component AffiliateSortLabel(caption, value) {
+    Text { Span(caption).color(.listGray); Span(value).color(.accent) }.font(size: 13)
+}
+component AffiliateStatsTable(monthlyLabel, revenueLabel, users, revenue, spoken) {
+    TableFrame {
+        HStack(spacing: 0, alignment: .top) {
+            VStack(spacing: 0, alignment: .stretch) {
+                if users != nil {
+                    HStack(spacing: 0) {
+                        Label(text: monthlyLabel).padding(bottom: 1)
+                    }.justify(.start).padding(h: 10).frame(height: 40).border(.separator, bottom: 1)
+                }
+                HStack(spacing: 0) {
+                    Label(text: revenueLabel).lineLimit(1).padding(bottom: 1)
+                }.justify(.start).padding(h: 10).frame(height: 40)
+            }.frame(maxWidth: 206).background(.separator, opacity: 0.3).border(.separator, trailing: 1)
+            VStack(spacing: 0, alignment: .leading) {
+                if users != nil {
+                    HStack(spacing: 0) {
+                        Label(text: users).lineLimit(1).padding(bottom: 1)
+                    }.justify(.start).padding(h: 10).frame(height: 40).fillWidth().border(.separator, bottom: 1)
+                }
+                HStack(spacing: 4) {
+                    Label(text: revenue).lineLimit(1).padding(bottom: 1)
+                    Media("lottie:star_currency_new").frame(width: 20, height: 20).accessibility(role: "none")
+                }.justify(.start).padding(h: 10).frame(height: 40).fillWidth()
+                    .accessibility(spoken, role: "staticText")
+            }.grow()
+        }.fillWidth()
+    }.fillWidth()
+}
+component AuctionPreviewHeader(title, intro, badge, backdrop, artwork) {
+    ZStack(alignment: .topLeading) {
+        if backdrop != nil {
+            Rect().gradient(colors: backdrop, type: "radial").fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
+        }
+        VStack(spacing: 0, alignment: .center) {
+            Media(artwork).frame(width: 100, height: 100).margin(top: 25, bottom: 10).accessibility(role: "none")
+            if badge != "" {
+                Label(text: badge, role: .headline, tone: .onColor).padding(h: 7, v: 4)
+                    .background("black@0.4").cornerRadius(999).margin(bottom: 10).id("status")
+            }
+            Label(text: title, role: .heading).textAlign(.center).id("title")
+            TintedRichLabel(spans: intro, font: "body", ink: "white@0.8").textAlign(.center).margin(top: 5).id("intro")
+                .onLink { emit("link", url) }
+        }.pixelCenter("round").padding(h: pageInset, bottom: 20).fillWidth()
+        HStack(spacing: 0) {
+            slot dismiss { }
+            Spacer()
+            IconButtonFrame(image: "theme:Icon_ChatActionsActive:white") {
+                Icon(name: "theme:Icon_ChatActionsActive:white", size: 30).hardEdges()
+            }.spacing(0).justify(.center).pixelCenter().frame(width: 36, height: 36)
+                .glass(radius: 999).pressScale(1.03).pressOpacity(1).accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                .id("more").tapOnPress().onTap { emit("more") }.onMenu { emit("more") }
+        }.padding(top: 10, leading: 10, trailing: 10).fillWidth()
+    }.fillWidth().id("header")
+}
+component AuctionRaiseBidPill(loading, countdown) {
+    HStack(spacing: 0) {
+        Spacer()
+        ButtonLoading(loading: loading) {
+            Text(spans: [
+                ["image": "theme:Icon_Bid_Inline:accentText", "text": "🤡"],
+                ["text": "  " + l10n("Star.Auction.ActiveList.RaiseBid"), "weight": "medium", "color": "accentText"],
+                ["text": " "],
+                ["text": countdown, "mono": true, "color": color(.accentText, 0.8)]
+            ]).font(size: 13).lineLimit(1)
+        }
+        Spacer()
+    }.frame(height: 40).fillWidth().background(.accent).cornerRadius(20).pressScale(0.97)
+}
+component GiftOfferAmountFrame() {
+    HStack(spacing: 9) {
+        content
+    }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10, curve: "continuous").margin(h: pageInset)
+}
+component GiftPreviewWishBubble(path, width, height) {
+    ZStack(alignment: .topLeading) {
+        Path(path).fill("#FFFFFF26").border("#FFFFFF26", 1).frame(width: width - 1, height: height - 1).offset(x: 19.5, y: 0.5)
+        ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).offset(x: 22, y: 0)
+    }
+}
+component GiftPreviewHeaderPill(text, ink, width) {
+    TintedLabel(text: text, font: 13, ink: ink)
+        .textAlign(.center)
+        .frame(maxWidth: max(120, width - 80))
+        .padding(h: 10, top: 2, bottom: 3)
+        .background("#00000026")
+        .cornerRadius(10.5, curve: "continuous")
+}
+component GiftPreviewCardPanel(tint) {
+    Rect()
+        .backdrop(material: "window", tint: tint)
+        .cornerRadius(24, curve: "continuous")
+        .clip()
+}
+component GiftPreviewAuthorChip(title) {
+    TextButtonFrame(title: title) { content }
+        .spacing(0)
+        .padding(h: 5, top: 2, bottom: 3)
+        .background("#00000026")
+        .cornerRadius(10.5, curve: "continuous")
+}
+component GiftPreviewUpgradeNote(spans) {
+    Text(spans: spans).font(.caption)
+        .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+}
+component GiftingAvatarPortrait(name, size) {
+    ZStack {
+        Avatar(image: name, size: size)
+        Circle().border("background", 2).frame(width: size, height: size)
+    }.frame(width: size, height: size).accessibility(role: "none")
+}
+component StarsPurchaseBadge(count, width, height) {
+    ZStack {
+        ZStack {
+            Text(str(count)).font(size: 11, weight: .bold, design: .rounded).color(.white).lineLimit(1).offset(y: 1)
+        }.frame(width: width - 4, height: height - 4).background("#FFAC04").cornerRadius((height - 4) / 2)
+    }.frame(width: width, height: height).background(.card).cornerRadius(height / 2).accessibility(role: "none")
+}
+component PaidMediaArtwork(count) {
+    ZStack {
+        Picture(name: "media:starsPurchase").frame(width: 80, height: 80).cornerRadius(10)
+        Rect().frame(width: 80, height: 80).particles(style: "spoiler", stationary: true, revealed: false).id("paidArtworkParticles")
+        if count > 1 {
+            Text(str(count)).font(size: 30, weight: .bold, design: .rounded).color(.white)
+        }
+    }.frame(width: 80, height: 80).cornerRadius(10).clip()
+}
+component InvoicePicture(name, round = false) {
+    Picture(name: name).cornerRadius(round ? 40 : 0, curve: "continuous")
+}
+component AuctionRankBadge(place, ink, fill, width) {
+    ZStack {
+        Text(str(place)).font(size: 13, weight: .bold, design: .rounded).color(ink).lineLimit(1).offset(y: 1)
+    }.frame(width: width, height: 24).gradient(colors: fill, angle: 90).cornerRadius(12).accessibility(role: "none")
+}
+component AuctionWinningTag(text, ink) {
+    TintedLabel(text: text, font: "footnote", ink: ink).textAlign(.center)
+        .padding(horizontal: 3, vertical: 2).background("darkenedGreen@0.2").cornerRadius(5, curve: "continuous")
+}
+component LimitedInventoryLabel(text, fill) {
+    ZStack(alignment: .topLeading) {
+        ColorFill(color: .grayIcon) {}.frame(width: text.width, height: text.height)
+        ColorFill(color: .accentText) {}.frame(width: max(0, min(text.width, fill)), height: text.height)
+    }.frame(width: text.width, height: text.height).mask {
+        TintedRichLabel(spans: text.spans).accessibility(role: "none")
+    }
+}
+component LimitedInventoryStrip(labels, width, fill) {
+    let rightX = width - 10 - labels.right.width
+    ZStack(alignment: .topLeading) {
+        Surface(role: .track, shape: .rectangle) {}.frame(width: width, height: 30)
+        Surface(role: .accent, shape: .rectangle) {}.frame(width: max(0, min(width, fill)), height: 30)
+        LimitedInventoryLabel(text: labels.left, fill: fill - 10)
+            .offset(x: 10, y: round((30 - labels.left.height) / 2))
+        LimitedInventoryLabel(text: labels.right, fill: fill - rightX)
+            .offset(x: rightX, y: round((30 - labels.right.height) / 2))
+    }.frame(width: width, height: 30).cornerRadius(10, curve: "continuous").clip()
+}
+component LimitedProgressBadge(badge, shape) {
+    ZStack(alignment: .topLeading) {
+        InkPath(path: shape.d, ink: .accent).frame(width: shape.width, height: shape.height).offset(x: shape.x, y: shape.y)
+        TintedRichLabel(spans: badge.spans).lineLimit(1).accessibility(role: "none").offset(x: 16, y: -2)
+    }.frame(width: badge.width, height: 30)
+}
+component GiftPreviewUpgradeSweep(spans, active) {
+    GiftPreviewUpgradeNote(spans: spans).mask(active ? "pending" : "")
+}
+component AuctionMetric(icon, value) {
+    ZStack {
+        if icon == "time" {
+            Text(value).font(size: 15, weight: .bold, design: .rounded).lineLimit(1).textAlign(.center).accessibility(role: "none")
+        } else {
+            Text {
+                Span("🤡").emoji(icon == "gift" ? "auctionBidGift" : "auctionBidStars")
+                Span("  " + value)
+            }.font(size: 15, weight: .bold, design: .rounded).lineLimit(1).textAlign(.center).accessibility(role: "none")
+        }
+    }
+}
+component AuctionBidAmount(amount) {
+    Text {
+        Span("🤡").emoji("auctionBidStars").fontSize(13)
+        Span("  " + amount)
+    }.font(.footnote).color(.secondary).lineLimit(1)
+}
+component AuctionAcquiredLink(title, pending) {
+    Text {
+        Span("🤡").emoji("auctionBidGift").link("acquired").color(.accent)
+        Span("  " + title + " >").weight("medium").link("acquired").color(.accent)
+    }.font(.body).color(.accent).textAlign(.center).fillWidth().padding(horizontal: 34, vertical: 15)
+        .mask(pending ? "pending" : "")
+}
+component AuctionBalance(caption, amount) {
+    Text {
+        Span(caption)
+        Span("🤡").emoji("auctionBidBalance")
+        Span("  " + amount)
+    }.font(.body).textAlign(.trailing)
+}
+component StarsAmountSlider(value, width) {
+    Slider(value, min: -13 / (width - 13), max: 1).frame(width: width, height: 30).opacity(0)
+}
+component AuctionSheetBody(custom) {
+    ScrollView { content }.fillWidth().fillHeight().background(custom ? "background" : "card")
+}
+component AuctionFootnote(title, pending) {
+    Label(text: title, role: .caption).accessibility(role: "").textAlign(.center).markdown("links").fillWidth().padding(horizontal: 34, vertical: 15)
+        .mask(pending ? "pending" : "")
+}
+component MarketFilterLabel(hasIcon, width) {
+    HStack(spacing: 0) { content }.justify(.start).pixelCenter("round").padding(leading: hasIcon ? 5 : 10, trailing: hasIcon ? 6 : 8)
+        .color(.text).frame(width: width, height: 30)
+}
+component MarketBalanceAmount(amount, icon, maxWidth) {
+    HStack(spacing: 3) {
+        Icon(name: icon, size: 13)
+        Text(amount).font(size: 12, weight: "medium").lineLimit(1).frame(maxWidth: maxWidth)
+    }.pixelCenter()
+}
+component MarketBalancePill(width, caption, single) {
+    VStack(spacing: 1, alignment: .trailing) {
+        if single { Text(caption).font(size: 12).lineLimit(1) }
+        content
+    }.padding(leading: 12, top: 6, trailing: 12).justify(.start).pixelCenter().frame(width: width, height: 44)
+        .glass(radius: 22, interactive: true)
+}
+component MarketplaceHeaderEdge(height, blur, colors, stops) {
+    ZStack(alignment: .topLeading) {
+        if blur {
+            ZStack {}.frame(height: height - 14).fillWidth().backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 26)
+        }
+        ZStack {}.frame(height: height).fillWidth().gradient(colors: colors, stops: stops, start: [0.5, 0], end: [0.5, 1])
+    }.frame(height: height).fillWidth()
+}
+component MarketClearFilters(title) {
+    Label(text: title, role: .textMedium).lineLimit(1)
+        .padding(h: 12).frame(height: 26).background("text@0.07").cornerRadius(13, curve: "continuous")
+}
+component RecentMarketChoice(collection) {
+    HStack(spacing: 6) { content }.pixelCenter("round").padding(leading: collection ? 6 : 12, trailing: 12).frame(height: 30)
+        .background(.track).cornerRadius(15, curve: "continuous")
+}
+component MarketRecentsPanel(glass) {
+    if glass {
+        VStack(spacing: 10, alignment: .leading) { content }.padding(14).fillWidth().glass(radius: 22, tintAlpha: 0.25)
+    } else {
+        VStack(spacing: 10, alignment: .leading) { content }.padding(14).fillWidth().background(.card).cornerRadius(22, curve: "continuous")
+            .shadow(color: "#000000", radius: 16, x: 0, y: 4, opacity: 0.14)
+    }
+}
+component MarketCraftChance(text) {
+    HStack(spacing: 0) {
+        TintedLabel(text: text, font: 11, ink: "white", weight: "semibold").lineLimit(1)
+    }.justify(.center).pixelCenter().padding(h: 7).frame(minWidth: 40, height: 20).background("black@0.3").cornerRadius(10, curve: "continuous")
+}
+component MarketTileSelection(width, height) {
+    Rect().frame(width: width, height: height).border(.accent, 2).cornerRadius(16, curve: "continuous")
+}
+component MarketLoadingTile(width, height) {
+    ZStack { content }.frame(width: width, height: height).cornerRadius(16, curve: "continuous").clip()
+}
+component MarketPurchaseFade(height) {
+    Rect().frame(height: height).fillWidth().gradient(colors: [color("card", opacity: 0), color("card", opacity: 1)], stops: [0, 0.5], start: [0.5, 0], end: [0.5, 1])
+}
+component MarketPurchaseFrame() {
+    ButtonFrame { content }.frame(height: 40).fillWidth().glass(radius: 20, tint: .accent, interactive: true)
+}
+component MarketLoadingPanel(inset) {
+    if inset == nil {
+        VStack(spacing: 10) { content }.fillWidth()
+    } else {
+        VStack(spacing: 10) { content }.fillWidth().padding(top: inset).background(.card)
+    }
+}
+component AuctionDetailLabel(label, hairline, width, height) {
+    HStack(spacing: 0) {
+        Label(text: label, role: .primary)
+        Spacer()
+        Rectangle().frame(width: hairline).fillHeight().background(.separator)
+    }.pixelCenter("round").padding(leading: 10).frame(width: width, height: height)
+        .background("separator@0.3")
+}
+component AuctionGiftLink(spans, pending) {
+    RichLabel(spans: spans, role: .headline, tone: .accent).accessibility(role: "").textAlign(.center)
+        .padding(h: 34, v: 14).fillWidth().mask(pending ? "pending" : "")
+}
+component GiftBackdropMotion(width, height, centerY, run, reveal, pulse, frames) {
+    let x = width / 2
+    let edge = max(centerY, height - centerY)
+    let span = sqrt(x * x + edge * edge) + 70
+    let radius = span / 0.78
+    let scales = reveal ? map(range(31), i => max(0.01 / span, 1 - (1 - i / 30) * (1 - i / 30))) : []
+    ZStack(alignment: .topLeading) {
+        for frame in frames key frame.key {
+            let entering = frame.entering && run > 0
+            let radial = entering && reveal
+            ZStack(alignment: .topLeading) {
+                Picture(name: frame.gradient).frame(width: width, height: height)
+                if frame.pattern != "" {
+                    if entering && pulse {
+                        Picture(name: frame.pattern).frame(width: width, height: height)
+                            .anchor(x: 0.5, y: centerY / height)
+                            .keyframes(scale: [1, 1.14, 1], times: [0, 0.45, 1], curves: ["easeOut", "easeInOut"], duration: 0.4, restart: run)
+                            .id("header.pattern-pulse")
+                    } else {
+                        Picture(name: frame.pattern).frame(width: width, height: height)
+                    }
+                }
+            }.frame(width: width, height: height).opacity(frame.pending ? 0 : 1)
+                .keyframes(opacity: entering && !radial ? [0, 1] : [], duration: 0.25, curve: "easeOut", restart: run)
+                .mask {
+                    if radial {
+                        ZStack {
+                            Rect().frame(width: radius * 2, height: radius * 2)
+                                .gradient(type: "radial", colors: ["white", "white", "clear"], stops: [0, 0.78, 1]).id("header.backdrop-ink")
+                        }.frame(width: radius * 2, height: radius * 2).offset(x: x - radius, y: centerY - radius).pixelSnap(false)
+                            .keyframes(scale: scales, duration: 0.9, curve: "linear", restart: run).id("header.backdrop-reveal")
+                    } else {
+                        Rect().frame(width: width, height: height).background("white")
+                    }
+                }
+        }
+    }.frame(width: width, height: height).clip().hitThrough().accessibility(role: "none")
+}
+component GiftNftLayout(integrated = false) {
+    if integrated {
+        slot layout(["previewTint": "#394B77", "authorPill": true, "iconAppearance": "gift", "extra": 16, "tableTop": 32, "tableInset": 26]) {}
+    } else {
+        slot layout(["authorPill": false, "extra": 0, "tableTop": 20, "tableInset": pageInset]) {}
+    }
+}
+component GiftNftTableFrame(integrated = false) {
+    if integrated {
+        ZStack(alignment: .topLeading) { content }.background(.card).cornerRadius(8).border("#E8E8E8|#313D49", 1).clip()
+    } else {
+        TableFrame { content }
+    }
+}
+component GiftNftChrome(integrated = false) {
+    if integrated {
+        HStack(spacing: 12, alignment: .center) {
+            Spacer()
+            slot actions() {}
+            slot dismissControl() {}
+        }.padding(leading: 9, top: 8, trailing: 9).fillWidth()
+    } else {
+        HStack(spacing: 5, alignment: .center) {
+            slot dismissControl() {}
+            Spacer()
+            slot actions() {}
+        }.padding(leading: 10, top: 10, trailing: 10).fillWidth()
+    }
+}
+component GiftDetailAction(title, enabled, loading, compact = false) {
+    VStack(spacing: 0) {
+        TextButton(title: title, size: 15, weight: "semibold", color: "#FFFFFF", background: "#40A7E3|#2F6EA5", hover: "#39A0DC|#357AAF", radius: 4, scale: 1, height: 46, enabled: enabled && !loading)
+            .fillWidth().ripple("accentHighlight").busy(loading).onTap { emit("primary") }.accessibility(title, role: "button").id("gift.primary")
+    }.padding(leading: 24, top: compact ? 15 : 30, trailing: 24, bottom: 24).fillWidth().background(.card)
+}
+component CollectibleTitle(h, variant = "standard") {
+    if variant == "compact" {
+        Text(spans: h.titleSpans).textAlign(.center).id("headerTitle")
+    } else if variant == "host" {
+        if h.integrated {
+            let spans = h.titleHostSpans
+            Text(spans: count(spans) == 2 && h.uniqueNumber != nil ? [[...spans[0], "weight": "bold"], [...spans[1], "text": " #" + formatUnits(h.uniqueNumber, 0, 0, 0, ".", " "), "size": 14, "weight": "bold"]] : spans)
+                .lineLimit(1).padding(h: 2).frame(height: h.titleHeight).id("headerTitle")
+        } else {
+            Text(spans: h.titleHostSpans).textAlign(.leading).padding(h: 2)
+                .frame(width: h.titleWidth + 4, height: h.titleHeight).id("headerTitle")
+        }
+    } else {
+        Text(spans: h.titleSpans).font(size: 18, weight: .medium).textAlign(.center).padding(h: pageInset).fillWidth().id("headerTitle")
+    }
+}

@@ -1,13 +1,13 @@
 test "Empty, single and mixed native rows keep their order and heights" {
     expect(!element("peerinfo-row:1").exists)
-    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 19, "separator": true, "clearBackground": true]])
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 19, "separator": true]])
     expect(element("peerinfo-row:1").frame.y == 0 && element("peerinfo-row:1").frame.height == 19)
     set(rows: [
-        ["id": 2, "media": "peerinfo-row:2", "height": 21, "separator": true, "clearBackground": false],
+        ["id": 2, "media": "peerinfo-row:2", "height": 21],
         ["id": 3, "media": "peerinfo-row:3", "height": 22],
         ["id": 4, "media": "peerinfo-row:4", "height": 23],
         ["id": 5, "media": "peerinfo-row:5", "height": 60],
-        ["id": 1, "media": "peerinfo-row:1", "height": 19, "separator": true, "clearBackground": true]
+        ["id": 1, "media": "peerinfo-row:1", "height": 19, "separator": true]
     ])
     expect(element("peerinfo-row:2").frame.y == 0 && element("peerinfo-row:2").frame.height == 21)
     expect(element("peerinfo-row:3").frame.y == 21 && element("peerinfo-row:3").frame.height == 22)
@@ -29,6 +29,7 @@ test "Info and edit cards use the same pixel floor at both backing scales" {
     ])
     expect(element("one").frame.x == 10 && element("one").frame.width == 380)
     expect(element("two").frame.x == 10.5 && element("two").frame.width == 380)
+    expect(element("peerinfo-row:1/card").frame.x == 10 && element("peerinfo-row:2/card").frame.x == 10.5)
     expect(element("three/body").frame.x == -0.5 && element("three/body").frame.width == 400)
     expect(element("four/body").frame.x == 0 && element("four/body").frame.width == 400)
 }
@@ -64,11 +65,1401 @@ test "Inline and pinned identity keep visibility, RTL text and action arguments"
     expect(!element("peerHeader:identity").exists)
     set(inlineHeaderIdentity: [
         "top": 12, "cx": 200, "nameY": 40, "statusY": 60, "scale": 2,
-        "name": ["w": 220, "h": 18, "spans": [["text": "الاسم الطويل جدا لاختبار ترتيب النص من اليمين إلى اليسار"]]]
+        "name": ["w": 220, "h": 18, "text": "الاسم الطويل جدا لاختبار ترتيب النص من اليمين إلى اليسار", "size": 18, "weight": "medium", "lines": 2, "align": "center"]
     ])
     expect(element("peerHeader:identity:name").text == "الاسم الطويل جدا لاختبار ترتيب النص من اليمين إلى اليسار")
     handle("pillTap", args: ["peerHeader:pill:verify"])
     expectEvent("headerPill", args: ["peerHeader:pill:verify"])
-    handle("scrollEnd")
-    expectEvent("loadMore", args: [])
+}
+
+test "Topic and secret chat cards route row taps, buttons and actions" {
+    set(rows: [
+        ["id": 2, "media": "peerinfo-row:2", "height": 57, "x": 20,
+         "card": [
+            "key": "c2/", "width": 380, "fill": "#ffffffff", "separator": "#e0e0e0ff", "icon": "", "resizeDuration": 0,
+            "rows": [[
+                "id": "c2/r0", "index": 0, "kind": "topicAddress",
+                "label": "share link", "labelColor": "#999999ff", "labelHeight": 16,
+                "spans": [["text": "t.me/design_guild/42"]], "textWidth": 300, "textHeight": 17,
+                "height": 57, "labelY": 10, "textY": 30, "border": false,
+                "button": "copy", "qr": false, "selectable": false, "plain": "t.me/design_guild/42",
+                "buttonX": 346, "buttonY": 18, "buttonW": 20, "buttonH": 20, "buttonLabel": "Copy, share link",
+                "qrX": 322, "qrY": 18, "qrW": 20, "qrH": 20,
+                "more": false, "moreSpans": [], "moreX": 0, "moreY": 0, "moreW": 0, "moreH": 0,
+                "shadowX": 0, "shadowY": 0, "desc": "", "hasMenu": true, "card": "c2/"
+            ]]
+        ]],
+        ["id": 3, "media": "peerinfo-row:3", "height": 82, "x": 20,
+         "card": [
+            "key": "c3/", "width": 380, "fill": "#ffffffff", "separator": "#e0e0e0ff", "icon": "", "resizeDuration": 0,
+            "rows": [
+                ["id": "c3/r0", "index": 0, "kind": "action", "title": [["text": "Encryption Key"]],
+                 "titleY": 11, "titleW": 200, "titleH": 17, "height": 41, "border": true, "pressColor": "highlight", "card": "c3/"],
+                ["id": "c3/r1", "index": 1, "kind": "action", "title": [["text": "Block User", "color": "#ff3b30ff"]],
+                 "titleY": 11, "titleW": 200, "titleH": 17, "height": 41, "border": false, "pressColor": "highlight", "card": "c3/"]
+            ]
+        ]]
+    ])
+    expect(element("value:c2/r0").text == "t.me/design_guild/42")
+    tap("c2/r0")
+    expectCall("ui.request", args: [["rowPress", 0, "row", "c2/"]])
+    tap("copy:c2/r0")
+    expectCall("ui.request", args: [["rowPress", 0, "copy", "c2/"]])
+    tap("c3/r0")
+    expectCall("ui.request", args: [["rowPress", 0, "row", "c3/"]])
+    tap("c3/r1")
+    expectCall("ui.request", args: [["rowPress", 1, "row", "c3/"]])
+}
+
+test "Edit action rows preserve the Swift fixture placement and action target" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 164, "viewportWidth": 400, "backingScale": 2, "edit": ["key": "fixture/", "width": 384, "cards": [["id": 1, "rows": [["accessibilityValue": "6", "bgBottom": 0, "bgTop": 26, "border": ["color": "#eaeaeaff", "h": 1], "bottomRadius": 0, "height": 41, "icon": ["height": 12, "image": "peerActions:edit:0:icon", "width": 7], "id": "a0", "index": 0, "kind": "action", "label": "Invite links", "next": ["alpha": 1, "height": 12, "image": "peerActions:edit:0:next", "width": 7], "pressColor": "highlight", "title": ["h": 17, "hosted": true, "spans": [["gen": 1, "host": "action:0:title", "text": "Invite links"]], "w": 68], "topRadius": 26, "value": ["h": 17, "hosted": true, "spans": [["gen": 2, "host": "action:0:value", "text": "6"]], "w": 9, "background": "#ffffff"], "layoutWidth": 384, "leftInset": 14, "rightInset": 14, "topInset": 12], ["accessibilityValue": "4", "badge": ["h": 22, "hosted": true, "spans": [["gen": 4, "host": "action:1:badge", "text": "4"]], "w": 22], "bgBottom": 0, "bgTop": 0, "border": ["color": "#eaeaeaff", "h": 1], "bottomRadius": 0, "height": 41, "id": "a1", "index": 1, "kind": "action", "label": "Requests", "pressColor": "highlight", "title": ["h": 17, "hosted": true, "spans": [["gen": 3, "host": "action:1:title", "text": "Requests"]], "w": 60], "topRadius": 0, "layoutWidth": 384, "leftInset": 14, "rightInset": 14, "topInset": 12], ["bgBottom": 0, "bgTop": 0, "border": ["color": "#eaeaeaff", "h": 1], "bottomRadius": 0, "height": 41, "id": "a2", "index": 2, "kind": "action", "label": "Reactions", "pressColor": "highlight", "title": ["h": 17, "hosted": true, "spans": [["gen": 5, "host": "action:2:title", "text": "Reactions"]], "w": 64], "toggle": ["enabled": true, "on": true, "width": 44, "height": 24], "topRadius": 0, "layoutWidth": 384, "leftInset": 14, "rightInset": 14, "topInset": 12], ["bgBottom": 26, "bgTop": 0, "bottomRadius": 26, "height": 41, "id": "a3", "index": 3, "kind": "action", "label": "Status", "loading": [], "pressColor": "highlight", "title": ["h": 17, "hosted": true, "spans": [["gen": 6, "host": "action:3:title", "text": "Status"]], "w": 42], "topRadius": 0, "layoutWidth": 384, "leftInset": 14, "rightInset": 14, "topInset": 12]]]], "session": 1]]])
+    expect(element("fixture/action-icon:a0").frame.x - element("fixture/row:a0").frame.x == 14)
+    expect(element("fixture/action-icon:a0").frame.y - element("fixture/row:a0").frame.y == 15)
+    expect(element("fixture/action-next:a0").frame.x - element("fixture/row:a0").frame.x == 363)
+    expect(element("fixture/action-next:a0").frame.y - element("fixture/row:a0").frame.y == 14)
+    expect(element("fixture/action-border:a0").frame.x - element("fixture/row:a0").frame.x == 31)
+    expect(element("fixture/action-border:a0").frame.y - element("fixture/row:a0").frame.y == 40)
+    expect(element("fixture/action-badge:a1").frame.x - element("fixture/row:a1").frame.x == 348)
+    expect(element("fixture/action-badge:a1").frame.y - element("fixture/row:a1").frame.y == 9)
+    expect(element("fixture/action-switch:a2").frame.x - element("fixture/row:a2").frame.x == 326)
+    expect(element("fixture/action-switch:a2").frame.y - element("fixture/row:a2").frame.y == 8)
+    expect(element("fixture/action-loading:a3").frame.x - element("fixture/row:a3").frame.x == 350)
+    expect(element("fixture/action-loading:a3").frame.y - element("fixture/row:a3").frame.y == 10)
+    tap("fixture/row:a0")
+    expectCall("ui.publish", args: [["editTap", 0, "fixture/"]], count: 1)
+}
+
+test "Reset photo with a divider matches the Swift fixture" {
+    set(rows: [[
+        "id": 1, "media": "peerinfo-row:1", "height": 42, "viewportWidth": 440, "backingScale": 2,
+        "edit": ["key": "fixture/", "width": 400, "session": 1, "cards": [["id": 1, "rows": [[
+            "id": "a0", "index": 0, "kind": "action", "height": 42, "label": "Reset Photo", "pressColor": "highlight",
+            "layoutWidth": 400, "leftInset": 14, "rightInset": 14, "peerStyle": "resetPhoto",
+            "icon": ["height": 30, "image": "peer:50", "width": 30],
+            "title": ["h": 17, "hosted": true, "spans": [["gen": 1, "host": "resetPhoto", "text": "Reset Photo"]], "w": 79],
+            "border": ["color": "#eaeaeaff", "h": 1],
+            "bgTop": 26, "bgBottom": 0, "topRadius": 26, "bottomRadius": 0
+        ]]]]]
+    ]])
+    expect(element("fixture/action-icon:a0").frame.x - element("fixture/row:a0").frame.x == 14)
+    expect(element("fixture/action-icon:a0").frame.y - element("fixture/row:a0").frame.y == 6)
+    expect(element("fixture/action-icon:a0").frame.width == 30)
+    expect(element("fixture/action-icon:a0").frame.height == 30)
+    expect(element("fixture/action-title:a0").frame.x - element("fixture/row:a0").frame.x == 52)
+    expect(element("fixture/action-title:a0").frame.y - element("fixture/row:a0").frame.y == 13)
+    expect(element("fixture/action-border:a0").frame.x - element("fixture/row:a0").frame.x == 14)
+    expect(element("fixture/action-border:a0").frame.y - element("fixture/row:a0").frame.y == 41)
+    expect(element("fixture/action-border:a0").frame.width == 372)
+    expect(element("fixture/action-border:a0").frame.height == 1)
+    tap("fixture/row:a0")
+    expectCall("ui.publish", args: [["editTap", 0, "fixture/"]], count: 1)
+}
+
+test "Reset photo without a divider matches the Swift fixture" {
+    set(rows: [[
+        "id": 1, "media": "peerinfo-row:1", "height": 42, "viewportWidth": 440, "backingScale": 2,
+        "edit": ["key": "fixture/", "width": 400, "session": 1, "cards": [["id": 1, "rows": [[
+            "id": "a0", "index": 0, "kind": "action", "height": 42, "label": "Reset Photo", "pressColor": "highlight",
+            "layoutWidth": 400, "leftInset": 14, "rightInset": 14, "peerStyle": "resetPhoto",
+            "icon": ["height": 30, "image": "peer:50", "width": 30],
+            "title": ["h": 17, "hosted": true, "spans": [["gen": 2, "host": "resetPhoto", "text": "Reset Photo"]], "w": 79],
+            "bgTop": 0, "bgBottom": 26, "topRadius": 0, "bottomRadius": 26
+        ]]]]]
+    ]])
+    expect(element("fixture/action-icon:a0").frame.x - element("fixture/row:a0").frame.x == 14)
+    expect(element("fixture/action-icon:a0").frame.y - element("fixture/row:a0").frame.y == 6)
+    expect(element("fixture/action-icon:a0").frame.width == 30)
+    expect(element("fixture/action-icon:a0").frame.height == 30)
+    expect(element("fixture/action-title:a0").frame.x - element("fixture/row:a0").frame.x == 52)
+    expect(element("fixture/action-title:a0").frame.y - element("fixture/row:a0").frame.y == 13)
+    expect(!element("fixture/action-border:a0").exists)
+    tap("fixture/row:a0")
+    expectCall("ui.publish", args: [["editTap", 0, "fixture/"]], count: 1)
+}
+
+test "Linked community with custom insets and a divider matches the Swift fixture" {
+    set(rows: [[
+        "id": 1, "media": "peerinfo-row:1", "height": 50, "viewportWidth": 440, "backingScale": 2,
+        "edit": ["key": "fixture/", "width": 400, "session": 1, "cards": [["id": 1, "rows": [[
+            "id": "a0", "index": 0, "kind": "action", "height": 50, "label": "Alicia Flores", "pressColor": "highlight",
+            "layoutWidth": 400, "leftInset": 8, "rightInset": 21, "peerStyle": "linkedCommunity",
+            "icon": ["height": 36, "image": "peer:50", "width": 36],
+            "title": ["h": 17, "hosted": true, "spans": [["gen": 3, "host": "linkedCommunity", "text": "Alicia Flores"]], "w": 81],
+            "border": ["color": "#eaeaeaff", "h": 1],
+            "bgTop": 26, "bgBottom": 0, "topRadius": 26, "bottomRadius": 0
+        ]]]]]
+    ]])
+    expect(element("fixture/action-icon:a0").frame.x - element("fixture/row:a0").frame.x == 8)
+    expect(element("fixture/action-icon:a0").frame.y - element("fixture/row:a0").frame.y == 7)
+    expect(element("fixture/action-icon:a0").frame.width == 36)
+    expect(element("fixture/action-icon:a0").frame.height == 36)
+    expect(element("fixture/action-title:a0").frame.x - element("fixture/row:a0").frame.x == 52)
+    expect(element("fixture/action-title:a0").frame.y - element("fixture/row:a0").frame.y == 17)
+    expect(element("fixture/action-border:a0").frame.x - element("fixture/row:a0").frame.x == 52)
+    expect(element("fixture/action-border:a0").frame.y - element("fixture/row:a0").frame.y == 49)
+    expect(element("fixture/action-border:a0").frame.width == 327)
+    expect(element("fixture/action-border:a0").frame.height == 1)
+    tap("fixture/row:a0")
+    expectCall("ui.publish", args: [["editTap", 0, "fixture/"]], count: 1)
+}
+
+test "Linked community without a divider matches the Swift fixture" {
+    set(rows: [[
+        "id": 1, "media": "peerinfo-row:1", "height": 50, "viewportWidth": 440, "backingScale": 2,
+        "edit": ["key": "fixture/", "width": 400, "session": 1, "cards": [["id": 1, "rows": [[
+            "id": "a0", "index": 0, "kind": "action", "height": 50, "label": "Alicia Flores", "pressColor": "highlight",
+            "layoutWidth": 400, "leftInset": 14, "rightInset": 14, "peerStyle": "linkedCommunity",
+            "icon": ["height": 36, "image": "peer:50", "width": 36],
+            "title": ["h": 17, "hosted": true, "spans": [["gen": 4, "host": "linkedCommunity", "text": "Alicia Flores"]], "w": 81],
+            "bgTop": 0, "bgBottom": 26, "topRadius": 0, "bottomRadius": 26
+        ]]]]]
+    ]])
+    expect(element("fixture/action-icon:a0").frame.x - element("fixture/row:a0").frame.x == 14)
+    expect(element("fixture/action-icon:a0").frame.y - element("fixture/row:a0").frame.y == 7)
+    expect(element("fixture/action-icon:a0").frame.width == 36)
+    expect(element("fixture/action-icon:a0").frame.height == 36)
+    expect(element("fixture/action-title:a0").frame.x - element("fixture/row:a0").frame.x == 60)
+    expect(element("fixture/action-title:a0").frame.y - element("fixture/row:a0").frame.y == 17)
+    expect(!element("fixture/action-border:a0").exists)
+    tap("fixture/row:a0")
+    expectCall("ui.publish", args: [["editTap", 0, "fixture/"]], count: 1)
+}
+
+test "Header action priorities preserve call and video dispatch after moving video into More" {
+    set(headerPresentation: ["actionLimit": 4, "actionOrder": ["messageUser", "mute", "voiceCall", "giftUser"], "actionInset": 20, "actionGap": 11, "actionHeight": 57],
+        rows: [["id": 1, "media": "peerinfo-row:1", "height": 282]], header: [
+            "media": "peerinfo-row:1", "height": 282, "width": 431, "blockWidth": 431, "scale": 2,
+            "top": 0, "profile": true, "actionsY": 185,
+            "actions": ["columnWidth": 74, "inset": 1, "h": 78, "ink": "text", "accent": "accent", "buttons": [
+                ["action": "messageUser", "label": "Message", "animation": "menu_show_message", "icon": "icon.profile_message", "subItems": []],
+                ["action": "voiceCall", "label": "Call", "animation": "menu_call", "icon": "icon.profile_call", "subItems": []],
+                ["action": "videoCall", "label": "Video", "animation": "menu_video_call", "icon": "icon.profile_video_call", "subItems": []],
+                ["action": "mute", "label": "Mute", "animation": "menu_mute", "icon": "icon.profile_unmute", "subItems": []],
+                ["action": "more", "label": "More", "animation": "menu_plus", "icon": "icon.profile_more", "subItems": [
+                    ["action": "giftUser", "text": "Gift", "animation": "menu_gift", "destruct": false]
+                ]]
+            ]]
+        ])
+    expect(element("peerHeader:action:0:menu_show_message").frame.x == 20)
+    expect(element("peerHeader:action:1:menu_mute").frame.x == 120)
+    expect(element("peerHeader:action:2:menu_call").frame.width == 89)
+    expect(element("peerHeader:action:3:menu_plus").frame.x == 320)
+    tap("peerHeader:action:1:menu_mute")
+    expectCall("ui.request", args: [["headerTap", 3]], count: 1)
+    tap("peerHeader:action:2:menu_call")
+    expectCall("ui.request", args: [["headerTap", 1]], count: 1)
+    tap("peerHeader:action:3:menu_plus")
+    expectCall("ui.publish", args: [["moreOpened", 4]], count: 1)
+    handle("headerPick", args: [0])
+    expectCall("ui.request", args: [["headerTap", 2]], count: 1)
+    tap("peerHeader:action:3:menu_plus")
+    handle("headerPick", args: [1])
+    expectCall("ui.request", args: [["headerPick", 0]], count: 1)
+    set(headerPresentation: [...headerPresentation, "contactMenuOrder": ["giftUser"]])
+    handle("headerVideoMenu", args: [2])
+    expect(headerMenuItems[0].action == "videoCall")
+    handle("headerPick", args: [0])
+    expectCall("ui.request", args: [["headerTap", 2]], count: 2)
+    set(headerPresentation: [...headerPresentation, "actionOrder": ["messageUser", "mute", "giftUser"]])
+    tap("peerHeader:action:2:menu_gift")
+    expectCall("ui.request", args: [["headerPick", 0]], count: 2)
+    expectCall("ui.publish", args: [["moreOpened", 4]], count: 3)
+}
+
+test "Contact More actions follow the specified order and dispatch contact rows independently of original menu indices" {
+    set(headerPresentation: ["contactMenuOrder": ["autoDelete", "shareContact", "editContact", "giftUser", "blockUser", "deleteContact"]],
+        rows: [["id": 1, "height": 84, "media": "peerinfo-row:1", "card": ["key": "c/", "width": 400, "rows": [
+            ["id": "a", "contactMode": 22, "height": 42, "name": "Delete", "index": 7],
+            ["id": "b", "contactMode": 21, "height": 42, "name": "Edit", "index": 2]
+        ]]]],
+        header: ["profile": true, "actions": ["buttons": [["action": "more", "subItems": [
+            ["action": "videoCall", "pick": 0], ["action": "giftUser", "pick": 1], ["action": "autoDelete", "pick": 2]
+        ]]]]])
+    handle("headerMore", args: [0])
+    expect([headerMenuItems[0].action, headerMenuItems[1].action, headerMenuItems[2].action, headerMenuItems[3].action] == ["autoDelete", "editContact", "giftUser", "deleteContact"])
+    expect(headerMenuItems[3].destruct)
+    handle("headerPick", args: [1])
+    expectCall("ui.request", args: [["rowPress", 2, "row", "c/"]], count: 1)
+    handle("headerMore", args: [0])
+    handle("headerPick", args: [0])
+    expectCall("ui.request", args: [["headerPick", 2]], count: 1)
+}
+
+test "Contact folder choices reflect current membership and dispatch the selected folder" {
+    scenario("contact-folders")
+    set(headerPresentation: ["contactMenuOrder": ["autoDelete", "folder", "deleteContact"]],
+        rows: [["id": 1, "height": 42, "media": "peerinfo-row:1", "card": ["key": "c/", "width": 400, "rows": [
+            ["id": "a", "contactMode": 22, "height": 42, "name": "Delete", "index": 7]
+        ]]]],
+        header: ["layout": ["profile": true], "actions": ["buttons": [["action": "more", "subItems": [["action": "autoDelete", "pick": 2]]]]]])
+    handle("updatePage", args: [rows, header])
+    expectCall("ui.request", args: [["headerFolders"]], count: 1)
+    handle("headerMore", args: [0])
+    expectCall("ui.request", args: [["headerFolders"]], count: 1)
+    expect(headerMenuItems[1].action == "folder" && headerMenuItems[1].choices[1].included)
+    handle("headerPick", args: [["folder": 1]])
+    expectCall("ui.request", args: [["headerFolderPick", 1]], count: 1)
+}
+
+test "Header columns stay centered and route taps and the destructive menu by their original indices" {
+    set(headerPresentation: [:])
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: [
+        "media": "peerinfo-row:1", "height": 320, "width": 401.5, "blockWidth": 380, "scale": 2,
+        "top": 8, "profile": true, "actionsY": 216,
+        "actions": ["columnWidth": 74, "inset": 22, "h": 78, "ink": "text", "accent": "accent", "buttons": [["action": "voiceCall", "label": "Call", "animation": "menu_call", "icon": "icon.profile_call", "iconW": 20, "iconH": 20, "textW": 40, "textH": 16, "subItems": []], ["action": "more", "icon": "icon.profile_more", "iconW": 20, "iconH": 20, "textW": 41, "textH": 16, "label": "More", "animation": "menu_plus", "subItems": [
+        ["action": "shareChannel", "text": "Share", "animation": "menu_share", "destruct": false, "analytics": "share"],
+        ["action": "leave", "text": "Leave", "animation": "menu_leave", "destruct": true, "analytics": "leave"]
+    ]]]]
+    ])
+    expect(element("peerHeader:actions").frame.x == 115.5)
+    expect(element("peerHeader:actions").frame.y == 224)
+    expect(element("peerHeader:action:1:menu_plus").frame.x - element("peerHeader:action:0:menu_call").frame.x == 96)
+    expect(headerActionButton(header.actions, header.actions.buttons[0], 0).textW > 0 && headerActionButton(header.actions, header.actions.buttons[0], 0).textW < 40)
+    expect(headerActionButton(header.actions, header.actions.buttons[0], 0).textX == round((74 - headerActionButton(header.actions, header.actions.buttons[0], 0).textW) / 2))
+    expect(headerActionButton(header.actions, header.actions.buttons[1], 1).title == "more")
+    expect(headerActionButton([...header.actions, "tint": [0.1, 0.2, 0.3, 0.84]], header.actions.buttons[0], 0).tintAlpha == 0.84)
+    expect(headerActionButton([...header.actions, "tint": [0.1, 0.2, 0.3, 0.84]], header.actions.buttons[0], 0).tint == [0.1, 0.2, 0.3])
+    expect(headerActionButton(header.actions, header.actions.buttons[1], 1).iconInk == "text")
+    expect(headerActionButton(["columnWidth": 125, "inset": 12, "h": 70, "ink": "text", "accent": "accent", "tileFill": "card"], ["label": "Mute", "iconW": 30, "iconH": 30, "textW": 30, "textH": 16], 0).iconInk == "accent")
+    expect(headerActionButton(["columnWidth": 125, "inset": 12, "h": 70, "ink": "text", "accent": "accent", "tileFill": "card"], ["label": "", "iconW": 30, "iconH": 30, "textW": 0, "textH": 0], 0).ink == "text")
+    expect(headerActionButton(["columnWidth": 125, "inset": 12, "h": 70, "ink": "text", "accent": "accent", "tileFill": "card"], ["label": "Mute", "iconW": 30, "iconH": 30, "textW": 30, "textH": 16], 0).textX == nil)
+    tap("peerHeader:action:0:menu_call")
+    expectCall("ui.request", args: [["headerTap", 0]], count: 1)
+    tap("peerHeader:action:1:menu_plus")
+    expectCall("ui.publish", args: [["moreOpened", 1]], count: 1)
+    expect(headerActionMenu(header.actions.buttons[1].subItems)[1].separator)
+    expect(headerActionMenu(header.actions.buttons[1].subItems)[2].id == 1)
+    handle("headerPick", args: [1])
+    expectCall("ui.request", args: [["headerPick", 1]], count: 1)
+}
+
+test "Music and balance center on half-pixel blocks and follow the topic subtitle" {
+    expect(headerPillOrigin(["id": "music", "x": 8.5, "y": 8, "w": 401, "h": 330, "offset": 224, "data": ["w": 120, "h": 24]], true) == ["x": 148.5, "y": 232])
+    expect(headerPillOrigin(["id": "music", "x": 8.5, "y": 8, "w": 401, "h": 330, "offset": 224, "data": ["w": 120, "h": 24]], false).y == 314)
+    expect(headerPillOrigin(["id": "balance", "x": 8.5, "y": 8, "w": 401, "h": 330, "offset": 224, "data": ["w": 120, "h": 24]], false).y == 239)
+}
+
+test "A failed Stop Bot gives the header button back and shows the standard error" {
+    scenario("header-bot-error")
+    set(headerPresentation: [:])
+    expectCall("ui.request", args: [["confirmAction", 2]], count: 1)
+    expectCall("ui.request", args: [["runAction", 2]], count: 1)
+    expect(state("headerBusy") == "")
+    expect(state("headerAsking") == false)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    tap("peerHeader:action:2:menu_restrict")
+    expectCall("ui.request", args: [["headerTap", 2]], count: 0)
+    expectCall("ui.request", args: [["confirmAction", 2]], count: 2)
+    expectCall("ui.request", args: [["runAction", 2]], count: 2)
+}
+
+test "Stop Bot runs its write through the header and the other buttons still tap" {
+    scenario("header-bot-done")
+    expectCall("ui.request", args: [["confirmAction", 2]], count: 1)
+    expectCall("ui.request", args: [["runAction", 2]], count: 1)
+    expect(state("headerBusy") == "")
+    expectCall("ui.info", count: 0)
+    tap("peerHeader:action:1:menu_mute")
+    expectCall("ui.request", args: [["headerTap", 1]], count: 1)
+    expectCall("ui.request", args: [["runAction", 2]], count: 1)
+}
+
+test "Inline identity follows the document scroll while pinned identity stays fixed" {
+    set(rows: [["id": 6, "media": "peerinfo-row:6", "height": 100]],
+        header: ["media": "peerinfo-row:6", "height": 100, "width": 401.5, "viewportH": 600])
+    set(inlineHeaderIdentity: ["top": 30, "cx": 200, "nameY": 40, "statusY": 60, "scale": 2,
+        "name": ["w": 220, "h": 18, "text": "Name", "size": 18, "weight": "medium", "lines": 2, "align": "center"], "inlineNameW": 220, "inlineNameH": 18])
+    expect(element("peerHeader:identity:name").frame.y == 58)
+    set(pageScroll: 22.5)
+    expect(element("peerHeader:identity:name").frame.y == 35.5)
+    set(pinnedHeaderIdentity: [...inlineHeaderIdentity, "top": 12])
+    expect(element("peerHeader:identity:name").frame.y == 40)
+    set(pageScroll: 30)
+    expect(element("peerHeader:identity:name").frame.y == 40)
+}
+
+test "The profile rating opens its modal with the displayed peer id" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 300]],
+        header: ["media": "peerinfo-row:1", "height": 300, "width": 400, "viewportH": 600])
+    handle("placeHeaderIdentity", args: [["top": 8, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 110, "inlineNameH": 22,
+        "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"],
+        "facts": ["accent": "accent", "profileLayout": true, "rating": ["level": -1, "peerId": "9007199254740993"]]]])
+    set(inlineHeaderIdentity: headerIdentityPlaced.record)
+    tap("peerHeader:identity:rating")
+    expectCall("ui.modal", args: ["peerinfo.rating", ["peerId": "9007199254740993", "backingScale": 2], ""], count: 1)
+    set(inlineHeaderIdentity: [...inlineHeaderIdentity, "rating": ["level": -1]])
+    tap("peerHeader:identity:rating")
+    expectCall("ui.modal", count: 1)
+}
+
+test "The hours zone keeps its old id while fading and releases only the retired label" {
+    set(rows: [["id": 43, "separator": true, "height": 30, "card": ["key": "c43/", "hoursIndex": 0, "rows": [
+        ["kind": "hours", "revealed": true, "zone": ["x": 70, "y": 10, "height": 18]]]]]])
+    handle("updatePage", args: [[["id": 43, "separator": true, "height": 30, "card": ["key": "c43/", "hoursIndex": 0, "animateHours": true,
+        "rows": [["kind": "hours", "revealed": false]]]]], nil])
+    expect(hoursMounted && hoursSerial == 2 && hoursExits[0].id == 1 && hoursExits[0].exiting)
+    advance(199)
+    expect(count(hoursExits) == 1)
+    expect(pageHoursRow(["zone": ["x": 20, "y": 11, "height": 17]]).zones[0].id == 2)
+    expect(pageHoursRow(["zone": ["x": 20, "y": 28, "height": 17]]).zones[0].id == 1)
+    advance(1)
+    expect(count(hoursExits) == 0)
+    handle("updatePage", args: [[], nil])
+    expect(!hoursMounted)
+}
+
+test "A nonanimated hours change drops the old zone immediately" {
+    set(rows: [["id": 44, "separator": true, "height": 30, "card": ["key": "c44/", "hoursIndex": 0, "rows": [
+        ["kind": "hours", "zone": ["x": 70, "y": 10, "height": 18]]]]]])
+    handle("updatePage", args: [[["id": 44, "separator": true, "height": 30, "card": ["key": "c44/", "hoursIndex": 0,
+        "rows": [["kind": "hours"]]]]], nil])
+    expect(hoursSerial == 2 && count(hoursExits) == 0)
+}
+
+test "A pinned subtitle waits for the latest slide and releases its previous text" {
+    handle("updatePinnedHeader", args: [["slide": ["serial": 3]]])
+    advance(200)
+    handle("updatePinnedHeader", args: [["slide": ["serial": 4]]])
+    advance(200)
+    expect(pinnedHeaderIdentity.slide.serial == 4)
+    handle("updatePinnedHeader", args: [["slide": ["serial": 4]]])
+    advance(200)
+    expect(pinnedHeaderIdentity.slide == nil)
+    expectEvent("pinnedSubtitleSlideFinished", args: [4])
+}
+
+test "The photo restores its overlays after the latest gallery morph" {
+    set(header: ["media": "peerinfo-row:6", "height": 100, "width": 400, "editing": false])
+    handle("headerPhotoMorph", args: ["peerinfo-row:6", true])
+    expect(!headerOverlays)
+    advance(400)
+    handle("headerPhotoMorph", args: ["peerinfo-row:6", true])
+    advance(250)
+    expect(!headerOverlays)
+    handle("headerPhotoMorph", args: ["peerinfo-row:8", false])
+    expect(!headerOverlays)
+    advance(351)
+    expect(headerOverlays)
+    handle("headerPhotoMorph", args: ["peerinfo-row:6", true])
+    handle("headerPhotoMorph", args: ["peerinfo-row:6", false])
+    expect(headerOverlays)
+}
+
+test "A photo morph completion leaves the editing header overlays hidden" {
+    set(header: ["media": "peerinfo-row:6", "height": 100, "width": 400, "editing": false])
+    handle("headerPhotoMorph", args: ["peerinfo-row:6", true])
+    set(header: [...header, "editing": true])
+    advance(601)
+    expect(!headerOverlays)
+    handle("headerPhotoMorph", args: ["peerinfo-row:6", false])
+    expect(!headerOverlays)
+    set(header: [...header, "editing": false])
+    handle("headerPhotoMorph", args: ["peerinfo-row:6", false])
+    expect(headerOverlays)
+}
+
+test "argument notices show their toasts and alerts" {
+    handle("notice", args: ["muted", [true]])
+    expectCall("ui.toast", args: ["Muted"])
+    handle("notice", args: ["muted", [false]])
+    expectCall("ui.toast", args: ["Unmuted"])
+    handle("notice", args: ["verification", [false, "Ada"]])
+    expectCall("ui.toast", args: ["**Ada** has been notified and will receive your verification mark and description upon accepting."])
+    handle("notice", args: ["copyProtection", [false, true]])
+    expectCall("ui.toast", args: ["Sharing will be enabled once approved."])
+    handle("notice", args: ["topicsLimited", [200]])
+    expectCall("ui.toast", args: ["Only groups with more than 200 members can have topics enabled."])
+    handle("notice", args: ["topicsLimited", [nil]])
+    expectCall("ui.toast", args: ["Topics are not yet available in the discussion groups of channels."])
+    handle("notice", args: ["photoSet", ["Ada"]])
+    expectCall("ui.toast", args: ["You will now always see this photo for Ada's account."])
+}
+
+test "argument errors show the same alerts" {
+    handle("notice", args: ["errorAlert", []])
+    expectCall("ui.info", args: ["An error occurred, please try again later."])
+    handle("notice", args: ["providerFailed", ["invalidProvider"]])
+    expectCall("ui.info", args: ["This provider is no longer available. Choose another provider in the agent profile."])
+    handle("notice", args: ["providerFailed", ["generic"]])
+    expectCall("ui.info", args: ["Could not update the provider. Try again."])
+    handle("notice", args: ["addBotNoRights", []])
+    expectCall("ui.info", args: ["Bots can only be added to channels as admins."])
+    expectCall("ui.toast", count: 0)
+}
+
+test "The live badge sits on the avatar's bottom edge at the backing pixel floor and hides under the expanded photo" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: ["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true],
+        headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "ringVisible": true, "story": nil], "photo": ["size": 0],
+            "live": ["monochrome": false]])
+    expect(element("peerHeader:live").frame.x == 183)
+    expect(element("peerHeader:live").frame.y == 125.5)
+    expect(element("peerHeader:live").frame.width == 35)
+    expect(element("peerHeader:live").frame.height == 21)
+    expect(headerLiveBadgeOrigin(["w": 120, "h": 120], 1) == ["x": 43, "y": 106])
+    expect(headerLiveBadgeFrame(["x": 140, "y": 20, "w": 120, "h": 120, "scale": 0.5], 2).x == 182.75)
+    expect(headerLiveBadgeFrame(["x": 140, "y": 20, "w": 120, "h": 120, "scale": 0.5], 2).y == 97.5)
+    set(headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "ringVisible": true, "story": nil], "photo": ["size": 0],
+        "live": ["monochrome": true]])
+    expect(element("peerHeader:live").exists)
+    expect(element("peerHeader:live").frame.width == 35)
+    set(headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "expanded": true, "ring": ["ring": 120, "ringVisible": true, "story": nil], "photo": ["size": 0],
+        "live": ["monochrome": false]])
+    expect(!element("peerHeader:live").exists)
+    set(headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "ringVisible": true, "story": nil], "photo": ["size": 0], "live": nil])
+    expect(!element("peerHeader:live").exists)
+}
+
+test "The gift tooltip outline is the legacy CGPath string with its box pinned" {
+    expect(tooltipOutline(102, 27, 51) == "M0 0 L0 0 M102.000 27.000 L102.000 27.000 M10.000 0.000 L92.000 0.000 L92.000 0.000 C97.523 0.000 102.000 4.477 102.000 10.000 L102.000 10.000 L102.000 10.000 C102.000 15.523 97.523 20.000 92.000 20.000 L60.000 20.000 L52.400 26.200 Q51.000 27.400 49.600 26.200 L42.000 20.000 L10.000 20.000 L10.000 20.000 C4.477 20.000 0.000 15.523 0.000 10.000 L0.000 10.000 L0.000 10.000 C0.000 4.477 4.477 0.000 10.000 0.000 Z")
+    expect(tooltipOutline(102, 27, 0) == "M0 0 L0 0 M102.000 27.000 L102.000 27.000 M10.000 0.000 L92.000 0.000 L92.000 0.000 C97.523 0.000 102.000 4.477 102.000 10.000 L102.000 10.000 L102.000 10.000 C102.000 15.523 97.523 20.000 92.000 20.000 L28.000 20.000 L20.400 26.200 Q19.000 27.400 17.600 26.200 L10.000 20.000 L10.000 20.000 L10.000 20.000 C4.477 20.000 0.000 15.523 0.000 10.000 L0.000 10.000 L0.000 10.000 C0.000 4.477 4.477 0.000 10.000 0.000 Z")
+    expect(tooltipOutline(102, 27, 200) == "M0 0 L0 0 M102.000 27.000 L102.000 27.000 M10.000 0.000 L92.000 0.000 L92.000 0.000 C97.523 0.000 102.000 4.477 102.000 10.000 L102.000 10.000 L102.000 10.000 C102.000 15.523 97.523 20.000 92.000 20.000 L92.000 20.000 L84.400 26.200 Q83.000 27.400 81.600 26.200 L74.000 20.000 L10.000 20.000 L10.000 20.000 C4.477 20.000 0.000 15.523 0.000 10.000 L0.000 10.000 L0.000 10.000 C0.000 4.477 4.477 0.000 10.000 0.000 Z")
+    expect(tooltipOutline(59.5, 26.25, 20.3) == "M0 0 L0 0 M59.500 26.250 L59.500 26.250 M9.625 0.000 L49.875 0.000 L49.875 0.000 C55.191 0.000 59.500 4.309 59.500 9.625 L59.500 9.625 L59.500 9.625 C59.500 14.941 55.191 19.250 49.875 19.250 L29.300 19.250 L21.700 25.450 Q20.300 26.650 18.900 25.450 L11.300 19.250 L9.625 19.250 L9.625 19.250 C4.309 19.250 0.000 14.941 0.000 9.625 L0.000 9.625 L0.000 9.625 C0.000 4.309 4.309 0.000 9.625 0.000 Z")
+    expect(tooltipOutline(142.4, 27, 61.7) == "M0 0 L0 0 M142.400 27.000 L142.400 27.000 M10.000 0.000 L132.400 0.000 L132.400 0.000 C137.923 0.000 142.400 4.477 142.400 10.000 L142.400 10.000 L142.400 10.000 C142.400 15.523 137.923 20.000 132.400 20.000 L70.700 20.000 L63.100 26.200 Q61.700 27.400 60.300 26.200 L52.700 20.000 L10.000 20.000 L10.000 20.000 C4.477 20.000 0.000 15.523 0.000 10.000 L0.000 10.000 L0.000 10.000 C0.000 4.477 4.477 0.000 10.000 0.000 Z")
+    expect(tooltipOutline(32, 17, 5) == "M0 0 L0 0 M32.000 17.000 L32.000 17.000 M5.000 0.000 L27.000 0.000 L27.000 0.000 C29.761 0.000 32.000 2.239 32.000 5.000 L32.000 5.000 L32.000 5.000 C32.000 7.761 29.761 10.000 27.000 10.000 L23.000 10.000 L15.400 16.200 Q14.000 17.400 12.600 16.200 L5.000 10.000 L5.000 10.000 L5.000 10.000 C2.239 10.000 0.000 7.761 0.000 5.000 L0.000 5.000 L0.000 5.000 C0.000 2.239 2.239 0.000 5.000 0.000 Z")
+}
+
+test "The gift tooltip keeps the legacy size, side inset and pixel floor" {
+    expect(tooltipGeometry(["text": ["w": 80, "h": 14], "anchorMidX": 110, "containerW": 400, "scale": 2, "anchorTop": 200, "anchorBottom": 220, "flipped": true]).w == 102)
+    expect(tooltipGeometry(["text": ["w": 80, "h": 14], "anchorMidX": 110, "containerW": 400, "scale": 2, "anchorTop": 200, "anchorBottom": 220, "flipped": true]).h == 27)
+    expect(tooltipGeometry(["text": ["w": 80, "h": 14], "anchorMidX": 110, "containerW": 400, "scale": 2, "anchorTop": 200, "anchorBottom": 220, "flipped": true]).x == 59)
+    expect(tooltipGeometry(["text": ["w": 80, "h": 14], "anchorMidX": 110, "containerW": 400, "scale": 2, "anchorTop": 200, "anchorBottom": 220, "flipped": true]).y == 170)
+    expect(tooltipGeometry(["text": ["w": 80, "h": 14], "anchorMidX": 10, "containerW": 400, "scale": 2, "anchorTop": 200, "anchorBottom": 220, "flipped": false]).x == 10)
+    expect(tooltipGeometry(["text": ["w": 80, "h": 14], "anchorMidX": 10, "containerW": 400, "scale": 2, "anchorTop": 200, "anchorBottom": 220, "flipped": false]).y == 223)
+    expect(tooltipGeometry(["text": ["w": 80, "h": 14], "anchorMidX": 395, "containerW": 400.75, "scale": 2, "anchorTop": 200, "anchorBottom": 220, "flipped": true]).x == 288.5)
+    expect(tooltipGeometry(["text": ["w": 80, "h": 14], "anchorMidX": 395, "containerW": 400.75, "scale": 2, "anchorTop": 200, "anchorBottom": 220, "flipped": true]).arrowX == 106.5)
+    expect(tooltipGeometry(["text": nil, "anchorMidX": 110, "containerW": 400, "scale": 1, "anchorTop": 200, "anchorBottom": 220, "flipped": true]).w == 22)
+}
+
+test "Edit field colours follow the first edit card with fields" {
+    expect(fieldTokens == [:])
+    handle("updatePage", args: [[
+        ["id": 1, "media": "peerinfo-row:1", "height": 30, "edit": ["key": "a/", "width": 400, "cards": [], "customPalette": ["grayText": "#000000"]]],
+        ["id": 2, "media": "peerinfo-row:2", "height": 30, "edit": ["key": "b/", "width": 400, "cards": [["fields": [["id": "firstName"]]]],
+          "customPalette": ["grayText": "#aabbcc", "indicator": "#ffffff", "accent": "#fffffe", "background": "#00000000"]]]
+    ], nil])
+    expect(fieldTokens == ["fieldPlaceholder": "#aabbcc", "fieldCaret": "#ffffff", "fieldLink": "#fffffe", "fieldSurface": "#00000000"])
+    handle("updatePage", args: [[
+        ["id": 2, "media": "peerinfo-row:2", "height": 30, "edit": ["key": "b/", "width": 400, "cards": [["fields": [["id": "firstName"]]]]]]
+    ], nil])
+    expect(fieldTokens == [:])
+}
+
+test "An unscrolled profile header lays the name and status out inline" {
+    expect(headerIdentityGeometry(["top": 8, "cx": 240, "nameY": 196, "statusY": 222, "scale": 2, "inlineNameW": 120, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 52, "navTitleH": 17, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 120, "h": 22], "status": ["w": 110, "h": 16], "leftW": 0, "leftH": 0, "rightW": 40, "rightH": 20,
+        "ratingW": 0, "ratingH": 0]).statusY == 8 + 222 - 8)
+    expect(headerIdentityGeometry(["top": 8, "cx": 240, "nameY": 196, "statusY": 222, "scale": 2, "inlineNameW": 120, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 52, "navTitleH": 17, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 120, "h": 22], "status": ["w": 110, "h": 16], "leftW": 0, "leftH": 0, "rightW": 40, "rightH": 20,
+        "ratingW": 0, "ratingH": 0]).nameY == 8 + 196 - 11)
+    expect(headerIdentityGeometry(["top": 8, "cx": 240, "nameY": 196, "statusY": 222, "scale": 2, "inlineNameW": 120, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 52, "navTitleH": 17, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 120, "h": 22], "status": ["w": 110, "h": 16], "leftW": 0, "leftH": 0, "rightW": 40, "rightH": 20,
+        "ratingW": 0, "ratingH": 0]).badgeScale == 1)
+}
+
+test "The gift status intro runs once, starts the cover at 0.2 s and shows the tooltip at 0.5 s over the status badge" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: ["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true],
+        headerCorners: ["x": 10, "y": 8, "w": 380, "height": 312],
+        inlineHeaderIdentity: ["top": 8, "cx": 200, "nameY": 160, "statusY": 186, "inlineNameW": 120, "inlineNameH": 22, "inlineStatusH": 16, "navY": 0, "navH": 0,
+            "navTitleH": 17, "hugeFont": 18, "titleFont": 14, "scale": 2, "name": ["w": 120, "h": 22], "status": ["w": 110, "h": 16],
+            "leftW": 0, "leftH": 0, "rightW": 20, "rightH": 20, "right": ["media": "badge", "label": ""], "ratingW": 0, "ratingH": 0])
+    handle("headerGift", args: [["fill": "#112233ff", "text": ["w": 80, "h": 16, "label": "Gift"]]])
+    expectEvent("headerGiftIntroStart", args: [0.2])
+    advance(199)
+    expectEvent("headerGiftCover", count: 0)
+    advance(1)
+    expectEvent("headerGiftCover")
+    advance(299)
+    expect(!state("giftTooltipShown"))
+    advance(1)
+    expect(element("peerHeader:giftTooltip").exists == (state("headerPresentation").giftTooltip != false))
+    set(headerPresentation: ["giftTooltip": false])
+    expect(!element("peerHeader:giftTooltip").exists && headerGiftTooltipRecord() == nil)
+    set(headerPresentation: [:])
+    expect(state("giftTooltipShown") && element("peerHeader:giftTooltip").exists)
+    expect(headerGiftTooltipRecord().anchorMidX == headerBadgeFrame(headerShownIdentity())[0] - 10 + 10)
+    expect(headerGiftTooltipRecord().anchorTop == headerBadgeFrame(headerShownIdentity())[1] - 8)
+    expect(headerGiftTooltipRecord().containerX == 10 && headerGiftTooltipRecord().containerW == 380 && headerGiftTooltipRecord().scale == 2)
+    handle("windowInput", args: ["press", 0, 0, "", false, false, false])
+    expect(!state("giftTooltipShown"))
+    handle("headerGift", args: [["fill": "#112233ff", "text": ["w": 80, "h": 16, "label": "Gift"]]])
+    expectEvent("headerGiftIntroStart", count: 1)
+}
+
+test "The gift tooltip hides itself after five seconds and when the title goes away" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: ["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true],
+        headerCorners: ["x": 10, "y": 8, "w": 380, "height": 312],
+        inlineHeaderIdentity: ["top": 8, "cx": 200, "nameY": 160, "statusY": 186, "inlineNameW": 120, "inlineNameH": 22, "inlineStatusH": 16, "navY": 0, "navH": 0,
+            "navTitleH": 17, "hugeFont": 18, "titleFont": 14, "scale": 2, "name": ["w": 120, "h": 22], "status": ["w": 110, "h": 16],
+            "leftW": 0, "leftH": 0, "rightW": 20, "rightH": 20, "right": ["media": "badge", "label": ""], "ratingW": 0, "ratingH": 0])
+    handle("headerGift", args: [["fill": "#112233ff", "text": ["w": 80, "h": 16, "label": "Gift"]]])
+    advance(500)
+    expect(state("giftTooltipShown"))
+    advance(5000)
+    expect(!state("giftTooltipShown"))
+    handle("headerGift", args: [nil])
+    expect(headerGiftTooltipRecord() == nil)
+}
+
+test "The header avatar draws the peer's picture with 30 point letters inside its story inset, and its video clipped like the old view" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: ["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true], headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false])
+    expect(element("peerHeader:avatar").frame.x == 140 && element("peerHeader:avatar").frame.width == 120)
+    expect(element("peerHeader:avatar:picture").frame.x == 143 && element("peerHeader:avatar:picture").frame.y == 23)
+    expect(element("peerHeader:avatar:picture").frame.width == 114)
+    expect(headerAvatarImage(["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false]) == "peer:42:letters:30")
+    expect(!element("peerHeader:avatar:video").exists)
+    set(headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "video": "7", "frame": [0, 0, 120, 120], "videoFrame": [0, 0, 120, 120]])
+    expect(element("peerHeader:avatar:video").frame.width == 120)
+    expect(headerAvatarVideoRadius(["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false]) == 60)
+    expect(headerAvatarVideoRadius([...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "forum": true]) == 40)
+    set(headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "video": "7", "expanded": true])
+    handle("headerPhotoClose", args: [1])
+    set(headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "video": "7"])
+    expect(!element("peerHeader:avatar:video").exists)
+    expect(!element("peerHeader:avatar:video").exists)
+}
+
+test "The avatar hides under a topic icon and a loaded expanded photo, and only the picture hides while the photo collapses" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: ["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true], headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false])
+    expect(element("peerHeader:avatar:picture").exists)
+    set(headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "topic": true])
+    expect(!element("peerHeader:avatar:picture").exists)
+    set(headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "expanded": true])
+    expect(element("peerHeader:avatar:picture").exists)
+    set(headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "expanded": true, "expandedImage": true])
+    expect(!element("peerHeader:avatar:picture").exists)
+    expect(headerAvatarCovered([...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "expanded": true, "expandedImage": true]))
+    handle("headerPhotoClose", args: [1])
+    set(headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false]])
+    expect(!element("peerHeader:avatar:picture").exists)
+    expect(!headerAvatarCovered([...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false]]))
+    expect(!headerAvatarCovered([...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "expandedImage": true]))
+    advance(299)
+    expect(!element("peerHeader:avatar:picture").exists)
+    advance(1)
+    expect(element("peerHeader:avatar:picture").exists)
+}
+
+test "The expanded photo grows out of the avatar over its blurred backdrop and shrinks back into the circle" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 600]], header: ["media": "peerinfo-row:1", "height": 600, "width": 400, "blockWidth": 380, "scale": 2, "top": 0, "profile": true], headerAvatar: [...["x": 0, "y": 0, "w": 400, "h": 457, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [140, 168, 120, 120], "videoFrame": [0, 0, 120, 120], "topicFrame": [170, 198, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": true, "expanded": true, "expandedPhoto": "media:peerHeader:expandedPhoto:7", "clip": [0, 0, 400, 400], "blur": [-200, 0, 800, 457], "band": [200, 0, 400, 400.66], "sigma": [16.67, 12.52]], "x": 140, "y": 20, "w": 120, "h": 120, "expanded": false, "frame": [3, 3, 114, 114]])
+    expect(!element("peerHeader:expandedPhoto").exists)
+    handle("headerPhotoOpen", args: [5])
+    set(headerAvatar: ["x": 0, "y": 0, "w": 400, "h": 457, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [140, 168, 120, 120], "videoFrame": [0, 0, 120, 120], "topicFrame": [170, 198, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": true, "expanded": true, "expandedPhoto": "media:peerHeader:expandedPhoto:7", "clip": [0, 0, 400, 400], "blur": [-200, 0, 800, 457], "band": [200, 0, 400, 400.66], "sigma": [16.67, 12.52]])
+    expect(headerPhotoMotion(["x": 0, "y": 0, "w": 400, "h": 457, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [140, 168, 120, 120], "videoFrame": [0, 0, 120, 120], "topicFrame": [170, 198, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": true, "expanded": true, "expandedPhoto": "media:peerHeader:expandedPhoto:7", "clip": [0, 0, 400, 400], "blur": [-200, 0, 800, 457], "band": [200, 0, 400, 400.66], "sigma": [16.67, 12.52]], [143, 23, 114, 114]) == ["scale": 0.285, "x": 0, "y": -120, "radius": 200])
+    expect(element("peerHeader:expandedPhoto").frame.width == 400 && element("peerHeader:expandedPhoto").frame.height == 400)
+    expect(element("peerHeader:expandedPhoto:backdrop").frame.x == -200 && element("peerHeader:expandedPhoto:backdrop").frame.width == 800)
+    expect(element("peerHeader:expandedPhoto:fade").frame.height == 457)
+    advance(300)
+    handle("headerPhotoClose", args: [6])
+    expect(element("peerHeader:expandedPhoto:backdrop").exists)
+    set(headerAvatar: [...["x": 0, "y": 0, "w": 400, "h": 457, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [140, 168, 120, 120], "videoFrame": [0, 0, 120, 120], "topicFrame": [170, 198, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": true, "expanded": true, "expandedPhoto": "media:peerHeader:expandedPhoto:7", "clip": [0, 0, 400, 400], "blur": [-200, 0, 800, 457], "band": [200, 0, 400, 400.66], "sigma": [16.67, 12.52]], "x": 140, "y": 20, "w": 120, "h": 120, "expanded": false, "frame": [3, 3, 114, 114]])
+    expect(element("peerHeader:expandedPhoto").exists)
+    expect(!element("peerHeader:expandedPhoto:backdrop").exists)
+    expect(!element("peerHeader:avatar:picture").exists)
+    advance(300)
+    expect(!element("peerHeader:expandedPhoto").exists)
+    expect(element("peerHeader:avatar:picture").exists)
+    set(headerAvatar: [...["x": 0, "y": 0, "w": 400, "h": 457, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [140, 168, 120, 120], "videoFrame": [0, 0, 120, 120], "topicFrame": [170, 198, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": true, "expanded": true, "expandedPhoto": "media:peerHeader:expandedPhoto:7", "clip": [0, 0, 400, 400], "blur": [-200, 0, 800, 457], "band": [200, 0, 400, 400.66], "sigma": [16.67, 12.52]], "x": 140, "y": 20, "w": 120, "h": 120, "expanded": false, "expandedPhoto": nil])
+    expect(!element("peerHeader:expandedPhoto").exists)
+}
+
+test "A click opens stories first, else the photo gallery, never from a topic, and the menu exists only with stories" {
+    expect(headerAvatarTap([...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "stories": true, "largeImage": false]) == "story")
+    expect(headerAvatarTap(["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false]) == "gallery")
+    expect(headerAvatarTap([...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "topic": true]) == "")
+    expect(headerAvatarTap([...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "largeImage": false]) == "")
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: ["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true], headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "stories": true])
+    tap("peerHeader:avatar")
+    expectEvent("headerAvatarTap", args: ["story"])
+    menu("peerHeader:avatar")
+    expectEvent("headerAvatarMenu", count: 1)
+    set(headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false])
+    tap("peerHeader:avatar")
+    expectEvent("headerAvatarTap", args: ["gallery"])
+    menu("peerHeader:avatar")
+    expectEvent("headerAvatarMenu", count: 1)
+    set(headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "stories": true, "editing": true])
+    tap("peerHeader:avatar")
+    menu("peerHeader:avatar")
+    expectEvent("headerAvatarTap", count: 2)
+    expectEvent("headerAvatarMenu", count: 1)
+}
+
+test "A dropped photo is accepted like the old row: TIFF or PNG data, or exactly one importable image of at most 5 MB" {
+    expect(headerDropAccepts(["editing": false], ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], ["image": true, "files": nil]))
+    expect(headerDropAccepts(["editing": false], ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], ["image": false, "files": [["size": 5242880, "importable": true]]]))
+    expect(!headerDropAccepts(["editing": false], ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], ["image": false, "files": [["size": 5242881, "importable": true]]]))
+    expect(headerDropAccepts(["editing": false], ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], ["image": false, "files": [["size": 9000000, "importable": false], ["size": 100, "importable": true]]]))
+    expect(!headerDropAccepts(["editing": false], ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], ["image": false, "files": [["size": 100, "importable": true], ["size": 200, "importable": true]]]))
+    expect(!headerDropAccepts(["editing": false], ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], ["image": false, "files": [["size": 100, "importable": false]]]))
+    expect(!headerDropAccepts(["editing": false], ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], ["image": false, "files": [["size": nil, "importable": true]]]))
+    expect(!headerDropAccepts(["editing": false], ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], ["image": false, "files": nil]))
+    expect(!headerDropAccepts(["editing": true], ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], ["image": true, "files": nil]))
+    expect(!headerDropAccepts(["editing": false], [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "canEditGroupInfo": false], ["image": true, "files": nil]))
+}
+
+test "Hovering an accepted drop raises the photo edit overlay and the drop hands the pasteboard to the host" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: [...["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true], "editing": false], headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false])
+    expect(!element("peerHeader:photo").exists)
+    handle("headerDropHover", args: [true])
+    expectEvent("headerAvatarDropProbe", count: 1)
+    handle("headerDropFacts", args: [["image": true, "files": nil]])
+    expect(element("peerHeader:photo").exists)
+    handle("headerDropHover", args: [false])
+    expect(!element("peerHeader:photo").exists)
+    handle("headerDrop", args: ["drag"])
+    expectEvent("headerAvatarDrop", args: ["drag"], count: 1)
+    handle("headerDropHover", args: [true])
+    handle("headerDropFacts", args: [["image": false, "files": [["size": 100, "importable": false]]]])
+    expect(!element("peerHeader:photo").exists)
+    handle("headerDrop", args: ["drag"])
+    expectEvent("headerAvatarDrop", count: 1)
+}
+
+test "A photo opened after its facts arrived shows at once instead of waiting in the avatar frame" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 600]], header: ["media": "peerinfo-row:1", "height": 600, "width": 400, "blockWidth": 380, "scale": 2, "top": 0, "profile": true], headerAvatar: ["x": 0, "y": 0, "w": 400, "h": 457, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [140, 168, 120, 120], "videoFrame": [0, 0, 120, 120], "topicFrame": [170, 198, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": true, "expanded": true, "expandedPhoto": "media:peerHeader:expandedPhoto:7", "clip": [0, 0, 400, 400], "blur": [-200, 0, 800, 457], "band": [200, 0, 400, 400.66], "sigma": [16.67, 12.52]])
+    handle("headerPhotoOpen", args: [5])
+    expect(element("peerHeader:expandedPhoto").frame.width == 400)
+}
+
+test "Disabling avatar pull keeps the photo still on trackpad overscroll and wheel input" {
+    set(avatarPullEnabled: false, headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1, "largeImage": true])
+    handle("windowInput", args: ["scroll", 0, 10, "began", true, true, false])
+    handle("liveScroll", args: ["began", 0, nil, 0])
+    handle("liveScroll", args: ["changed", -6, nil, 1])
+    expect(!headerBounce && avatarPullProgress == 0)
+    handle("liveScroll", args: ["changed", -30, nil, 2])
+    handle("liveScroll", args: ["ended", 0, nil, 3])
+    handle("windowInput", args: ["scroll", 0, 3, "", false, true, false])
+    expectEvent("headerAvatarExpand", count: 0)
+    expectCall("haptic.tap", count: 0)
+    expect(!avatarToggling && headerPullReleaseRun == 0)
+    expect(headerAvatarTap(headerAvatar) == "gallery")
+}
+
+test "A pull past twelve points expands the avatar with a snap and needs a new collapse baseline" {
+    set(avatarPullEnabled: true, headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1])
+    handle("windowInput", args: ["scroll", 0, 10, "began", true, true, false])
+    handle("liveScroll", args: ["began", 0, nil, 0])
+    handle("liveScroll", args: ["changed", -6, nil, 1])
+    expect(state("avatarPullProgress") == 0.5)
+    handle("liveScroll", args: ["changed", -12, nil, 2])
+    expectEvent("headerAvatarExpand", args: [true, 0.35], count: 1)
+    expectCall("haptic.tap", args: ["alignment", "drawCompleted"], count: 1)
+    expect(state("avatarPullProgress") == 0 && state("avatarToggling"))
+    handle("headerAvatarSettled")
+    expect(!state("avatarToggling"))
+    set(headerAvatar: ["peer": "1", "expanded": true, "canExpand": true, "scale": 1])
+    handle("liveScroll", args: ["changed", 14, nil, 3])
+    handle("liveScroll", args: ["changed", 44, nil, 4])
+    expectEvent("headerAvatarExpand", args: [false, 0.35], count: 0)
+    handle("liveScroll", args: ["changed", 45, nil, 5])
+    expectEvent("headerAvatarExpand", args: [false, 0.35], count: 1)
+}
+
+test "A pull ignores bounce from a recent scroll, horizontal motion and a running toggle" {
+    set(avatarPullEnabled: true, headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1])
+    handle("windowInput", args: ["scroll", 0, 10, "began", true, true, false])
+    handle("liveScroll", args: ["began", 20, nil, 99])
+    handle("liveScroll", args: ["changed", 6, nil, 100])
+    handle("liveScroll", args: ["changed", -18, nil, 100.1])
+    handle("liveScroll", args: ["changed", -18, nil, 101])
+    expectEvent("headerAvatarExpand", count: 0)
+    handle("liveScroll", args: ["changed", 0, nil, 102])
+    handle("windowInput", args: ["scroll", 10, 1, "began", true, false, false])
+    handle("liveScroll", args: ["changed", -18, nil, 103])
+    expectEvent("headerAvatarExpand", count: 0)
+    handle("windowInput", args: ["scroll", 0, 10, "began", true, false, false])
+    handle("liveScroll", args: ["changed", -18, nil, 104])
+    expectEvent("headerAvatarExpand", args: [true, 0.35], count: 1)
+}
+
+test "The pull releases from the scaled avatar when the gesture ends" {
+    set(avatarPullEnabled: true, headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1, "x": 0, "y": 0, "w": 120, "h": 120])
+    handle("liveScroll", args: ["began", 0, nil, 0])
+    handle("liveScroll", args: ["changed", -6, nil, 1])
+    expect(headerPulledAvatar(headerAvatar, avatarPullProgress).scale == 1.075)
+    handle("liveScroll", args: ["ended", 0, nil, 2])
+    expect(state("headerPullReleaseFrom") == 1.075 && state("headerPullReleaseRun") == 1 && state("avatarPullProgress") == 0)
+}
+
+test "Wheel notches toggle the avatar and a trackpad flick up collapses it with a snap" {
+    set(avatarPullEnabled: true, headerAvatar: ["peer": "1", "expanded": true, "canExpand": true, "scale": 1])
+    handle("windowInput", args: ["scroll", 0, -3, "began", true, true, false])
+    expectEvent("headerAvatarExpand", args: [false, 0.35], count: 1)
+    expectCall("haptic.tap", count: 1)
+    handle("windowInput", args: ["scroll", 0, -3, "", false, true, false])
+    expectEvent("headerAvatarExpand", args: [false, 0.35], count: 1)
+    handle("headerAvatarSettled")
+    handle("windowInput", args: ["scroll", 0, -3, "", false, true, false])
+    expectEvent("headerAvatarExpand", args: [false, 0.35], count: 2)
+    expectCall("haptic.tap", count: 1)
+    handle("headerAvatarSettled")
+    set(headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1])
+    handle("windowInput", args: ["scroll", 0, 3, "", false, false, false])
+    expectEvent("headerAvatarExpand", args: [true, 0.35], count: 0)
+    set(pageScroll: 1)
+    handle("windowInput", args: ["scroll", 0, 3, "", false, true, false])
+    expectEvent("headerAvatarExpand", args: [true, 0.35], count: 0)
+    set(pageScroll: 0)
+    handle("windowInput", args: ["scroll", 0, 3, "", false, true, false])
+    expectEvent("headerAvatarExpand", args: [true, 0.35], count: 1)
+}
+
+test "A pull does nothing while a toggle runs or the photo cannot expand" {
+    set(avatarPullEnabled: true, headerAvatar: ["peer": "1", "expanded": false, "canExpand": false, "scale": 1])
+    handle("liveScroll", args: ["began", 0, nil, 0])
+    handle("liveScroll", args: ["changed", -18, nil, 1])
+    expectEvent("headerAvatarExpand", count: 0)
+    expect(state("avatarPullProgress") == 0)
+    set(headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1], avatarToggling: true)
+    handle("liveScroll", args: ["changed", -18, nil, 2])
+    expectEvent("headerAvatarExpand", count: 0)
+    handle("headerAvatarSettled")
+    handle("liveScroll", args: ["changed", -18, nil, 3])
+    expectEvent("headerAvatarExpand", args: [true, 0.35], count: 1)
+}
+
+test "An expanded avatar collapses once per gesture unless the gesture crosses thirty points" {
+    set(avatarPullEnabled: true, headerAvatar: ["peer": "1", "expanded": true, "canExpand": true, "scale": 1])
+    handle("liveScroll", args: ["began", 14, nil, 0])
+    handle("liveScroll", args: ["changed", 18, nil, 1])
+    expectEvent("headerAvatarExpand", count: 0)
+    handle("liveScroll", args: ["changed", 19, nil, 2])
+    expectEvent("headerAvatarExpand", args: [false, 0.35], count: 1)
+    handle("headerAvatarSettled")
+    set(headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1])
+    handle("liveScroll", args: ["changed", 30, nil, 3])
+    expect(state("avatarPullCollapsed"))
+    handle("liveScroll", args: ["changed", 31, nil, 4])
+    expect(!state("avatarPullCollapsed") && !state("avatarPullExpanded"))
+}
+
+test "The page bounces at the top only while a collapsed photo can expand, and an expanded photo collapses past 30 points at rest" {
+    set(avatarPullEnabled: true, headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1])
+    expect(state("headerBounce"))
+    expect(headerElasticity(true, true, false, 0, true) == nil && headerElasticity(false, true, false, 0, true) == false)
+    expect(headerElasticity(false, true, false, -5, true) == nil && headerElasticity(true, false, false, 12, true) == false)
+    expect(headerElasticity(true, true, true, 0, false) == nil)
+    set(headerAvatar: ["peer": "1", "expanded": true, "canExpand": true, "scale": 1])
+    expect(!state("headerBounce"))
+    set(pageScroll: 31)
+    expectEvent("headerAvatarExpand", args: [false, 0.35], count: 1)
+}
+
+test "The page places the header identity in its own runtime, keeping the subtitle slide and its snapshot until the pinned header is cleared" {
+    handle("placeHeaderIdentity", args: [["top": -300, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "now": 100, "animate": true, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "facts": ["accent": "accent", "profileLayout": true], "nav": ["y": 0, "w": 400, "h": 52], "media": ["text": "12 photos", "tab": 1, "index": 0]]])
+    expect(headerIdentityPlaced.pinned && headerIdentityPlaced.backdrop == 1 && headerIdentityPlaced.status.key == 1 && headerIdentityPlaced.capture == nil)
+    handle("placeHeaderIdentity", args: [["top": -300, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "now": 100, "animate": true, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "facts": ["accent": "accent", "profileLayout": true], "nav": ["y": 0, "w": 400, "h": 52], "media": ["text": "3 videos", "tab": 2, "index": 1]]])
+    expect(headerIdentityPlaced.capture == 1 && headerIdentityPlaced.record.slide.direction == 1)
+    handle("headerIdentitySnapshot", args: [1, true])
+    expect(headerIdentityPlaced.record.slide.snapshot == "peerActions:subtitle:1")
+    handle("updatePinnedHeader", args: [nil])
+    handle("placeHeaderIdentity", args: [["top": -300, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "now": 100, "animate": true, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "facts": ["accent": "accent", "profileLayout": true], "nav": ["y": 0, "w": 400, "h": 52], "media": ["text": "3 videos", "tab": 2, "index": 1]]])
+    expect(headerIdentityPlaced.record.slide == nil && headerIdentityPlaced.slideKey == nil && headerIdentityPlaced.status.key == 2)
+}
+
+test "A finished pinned slide also drops the slide from the identity memory" {
+    set(headerIdentityMemory: ["statusStyle": nil, "contentSerial": 2, "slide": ["serial": 5, "oldKey": 1], "slideSerial": 5, "fade": nil, "fadeSerial": 0])
+    handle("updatePinnedHeader", args: [["slide": ["serial": 5]]])
+    advance(399)
+    expect(headerIdentityMemory.slide.serial == 5)
+    advance(1)
+    expect(headerIdentityMemory.slide == nil && headerIdentityMemory.slideSerial == 5)
+    expectEvent("pinnedSubtitleSlideFinished", args: [5])
+}
+
+test "The raw header row record derives the action geometry, tint and tile fill from the row layout" {
+    handle("updatePage", args: [[["id": 1, "media": "peerinfo-row:1", "height": 320]],
+        ["media": "peerinfo-row:1", "height": 320, "width": 401.5, "viewportH": 600, "scale": 2, "editing": false,
+         "layout": ["actionsWidth": 380, "top": 8, "bottom": 4, "profile": true, "actions": 216, "topicBottom": 16, "gap": 22, "actionHeight": 78,
+                    "tileFill": nil, "fills": ["tint": [0.25, 0.5, 0.75, 0.84], "musicFill": nil, "balanceFill": nil]],
+         "actions": ["columnWidth": 74, "ink": "#000000", "accent": "#2481cc", "buttons": [["label": "Call", "animation": "menu_call", "icon": "", "iconW": 20, "iconH": 20, "textW": 40, "textH": 16, "captionX": 17, "subItems": []]]]]])
+    expect(state("header").blockWidth == 380 && state("header").top == 8 && state("header").bodyHeight == 308 && state("header").profile)
+    expect(state("header").actionsY == 216 && state("header").topicBottom == 16 && state("header").viewportH == 600)
+    expect(state("header").actions.inset == 22 && state("header").actions.h == 78 && state("header").actions.tileFill == nil)
+    expect(state("header").actions.tint == [0.25, 0.5, 0.75, 0.84] && state("header").actions.columnWidth == 74)
+    expect(state("header").actions.accent == "#2481cc")
+    expect(element("peerHeader:actions").frame.y == 224)
+    handle("updatePage", args: [[["id": 1, "media": "peerinfo-row:1", "height": 320]],
+        ["media": "peerinfo-row:1", "height": 320, "width": 401.5, "viewportH": 600, "scale": 2, "editing": false,
+         "layout": ["actionsWidth": 380, "top": 8, "bottom": 4, "profile": false, "actions": 216, "topicBottom": 16, "gap": 22, "actionHeight": 78,
+                    "tileFill": "card", "fills": ["tint": nil]],
+         "actions": ["columnWidth": 74, "ink": "#000000", "buttons": []]]])
+    expect(state("header").actions.tileFill == "card" && state("header").actions.tint == nil && !state("header").profile)
+    handle("updatePage", args: [[], nil])
+    expect(state("header") == nil)
+}
+
+test "The raw header facts derive the block, media frames, corners, avatar, topic backdrop and identity placement" {
+    handle("headerFacts", args: [[
+        "block": ["width": 481.5, "height": 300, "scale": 2, "top": 8, "bottom": 0, "left": 8, "right": 8, "legacy": false, "compact": false, "card": nil],
+        "media": ["scale": 2, "profile": true, "photoTop": 20, "size": 120, "imageW": 640, "imageH": 640, "dimension": 120, "expanded": nil, "story": true],
+        "corners": ["compact": false, "topLeading": true, "topTrailing": true, "bottomLeading": false, "bottomTrailing": false, "radius": 10,
+                    "unique": "peerHeader:uniqueBackground:1", "patternSource": nil, "patternHosted": false, "expanded": false, "border": true,
+                    "innerLeft": 14, "innerRight": 14, "move": false],
+        "identity": ["canPin": true, "pinHost": false, "topic": false, "editing": false, "innerTop": 12],
+        "topicColors": ["#112233ff", "#445566ff"],
+        "avatar": ["peer": "7", "dimension": 120, "forum": false, "expanded": false, "editing": false,
+                   "editable": ["canEdit": true, "uploading": false, "forum": true, "dimension": 120],
+                   "photo": ["size": 120, "progress": nil, "upload": nil],
+                   "scroll": ["height": 300, "unique": true, "emoji": false, "expanded": false]]]])
+    expect(state("headerGeometry").block == [8, 8, 465.5, 292])
+    expect(state("headerGeometry").frames.avatar == [172.5, 20, 120, 120] && state("headerGeometry").frames.avatar == state("headerGeometry").frames.collapsed && state("headerGeometry").frames.video == [3, 3, 114, 114] && state("headerGeometry").frames.background[1] == -8)
+    expect(state("headerCorners").x == 8 && state("headerCorners").height == 292 && state("headerCorners").topLeading && !state("headerCorners").all)
+    expect(state("headerCorners").uniqueFrame == [0, -110, 465.5, 402] && state("headerCorners").border == [14, 14])
+    expect(state("headerAvatar").x == 180.5 && state("headerAvatar").y == 28 && state("headerAvatar").w == 120 && state("headerAvatar").frame == [3, 3, 114, 114])
+    expect(state("headerAvatar").edit && state("headerAvatar").photo.radius == 40 && state("headerAvatar").photo.size == 120)
+    expect(state("topicBackdrop") == ["x": 8, "y": 0, "w": 465.5, "h": 300, "colors": ["#112233ff", "#445566ff"]])
+    expect(state("headerGeometry").identity.inline && state("headerGeometry").identity.nameTop == 152 && state("headerGeometry").identity.visible)
+    expect(pageScrolledAvatar(state("headerAvatar")).scale == 1)
+    handle("headerFacts", args: [nil])
+    expect(state("headerGeometry") == nil && state("headerAvatar") == nil && state("headerCorners") == nil && state("topicBackdrop") == nil)
+}
+
+test "An expanded header photo keeps its blur tail and the collapsed transition frame" {
+    handle("headerFacts", args: [[
+        "block": ["width": 600, "height": 560, "scale": 1, "top": 0, "bottom": 0, "left": 0, "right": 0, "legacy": true, "compact": false, "card": nil],
+        "media": ["scale": 1, "profile": true, "photoTop": 20, "size": 120, "imageW": 640, "imageH": 640, "dimension": 120, "expanded": 400, "story": false],
+        "corners": [:], "identity": ["canPin": true, "pinHost": true, "topic": false, "editing": true, "innerTop": 12], "topicColors": nil,
+        "avatar": ["peer": "7", "dimension": 120, "editable": ["canEdit": false, "uploading": false, "forum": false, "dimension": 120], "photo": ["size": 120],
+                   "scroll": ["height": 560, "unique": false, "emoji": false, "expanded": true]]]])
+    expect(state("headerGeometry").frames.avatar == [0, 0, 600, 457] && state("headerGeometry").frames.collapsed == [240, 20, 120, 120] && state("headerGeometry").frames.video == [0, 0, 120, 120])
+    expect(!state("headerAvatar").edit && state("headerAvatar").photo.radius == 60 && !state("headerGeometry").identity.inline && !state("headerGeometry").identity.visible)
+}
+
+test "The header facts build the music and balance pills in the document" {
+    handle("headerFacts", args: [[
+        "block": ["width": 481.5, "height": 400, "scale": 2, "top": 8, "bottom": 0, "left": 8, "right": 8, "legacy": false, "compact": false, "card": nil],
+        "media": ["scale": 2, "profile": true, "photoTop": 20, "size": 120, "imageW": 640, "imageH": 640, "dimension": 120, "expanded": nil, "story": false],
+        "corners": [:], "identity": ["canPin": true, "pinHost": true, "topic": false, "editing": false, "innerTop": 12], "topicColors": nil,
+        "avatar": nil,
+        "pills": [
+            "music": ["title": "Song", "performer": nil, "playing": true],
+            "balance": ["nano": "2300000000", "separator": ".", "grouping": ","],
+            "decor": ["layout": true, "editing": false, "gift": false, "emojiId": false, "backgroundGradient": false, "cover": true, "colorful": true, "text": "white"], "overPhoto": false,
+            "fills": ["musicFill": [0.2, 0.4, 0.6, 0.55], "balanceFill": [0.1, 0.2, 0.3, 0.55], "tint": nil],
+            "musicY": 230, "balanceY": 250,
+            "style": ["glass": "forceLight", "background": "#ffffff", "band": 465.5, "cardMax": 674, "cardInset": 20, "axis": [9, 10], "waveform": [12, 12], "chevron": [6, 10]]]]])
+    expect(count(state("headerPills")) == 2 && state("headerPills")[0].id == "music" && state("headerPills")[1].id == "balance")
+    expect(state("headerPills")[0].offset == 230 && state("headerPills")[0].x == 8 && state("headerPills")[0].w == 465.5)
+    expect(state("headerPills")[0].data.layout == "music" && state("headerPills")[0].data.h == 24 && state("headerPills")[0].data.label == "Song - Unknown Performer")
+    expect(state("headerPills")[0].data.glass.radius == 12 && state("headerPills")[0].data.glass.tint == [0.2, 0.4, 0.6] && state("headerPills")[0].data.glass.tintColorAlpha == 0.55)
+    expect(state("headerPills")[0].data.playingMusic.color == "white" && state("headerPills")[0].data.barColor == "white" && state("headerPills")[0].data.textY == nil)
+    expect(state("headerPills")[0].data.w <= 425.5 && state("headerPills")[0].data.texts[0].w > 0 && state("headerPills")[0].data.texts[0].w <= state("headerPills")[0].data.w - 44)
+    expect(state("headerPills")[1].offset == 250 && state("headerPills")[1].data.layout == "balance" && state("headerPills")[1].data.h == 20 && state("headerPills")[1].data.highlighted)
+    expect(state("headerPills")[1].data.texts[1].spans[0].text == "2" && state("headerPills")[1].data.texts[1].spans[1].text == ".30" && state("headerPills")[1].data.texts[1].spans[1].size == 9)
+    expect(state("headerPills")[1].data.glass.radius == 10 && state("headerPills")[1].data.glass.appearance == "forceDark" && state("headerPills")[1].data.diamondInk == "white")
+    expect(state("headerPills")[1].data.w == state("headerPills")[1].data.textWidths[0] + state("headerPills")[1].data.textWidths[1] + 19 + 6 + 16)
+    handle("headerFacts", args: [nil])
+    expect(state("headerPills") == [])
+}
+
+test "Compact header music leaves a gap for the whole balance pill" {
+    handle("headerFacts", args: [[
+        "block": ["width": 431, "height": 282, "scale": 2, "top": 8, "bottom": 0, "left": 8, "right": 8, "legacy": false, "compact": false],
+        "media": ["scale": 2, "photoTop": 18, "size": 88, "dimension": 88, "imageW": 640, "imageH": 640, "story": false],
+        "corners": [:], "identity": ["canPin": true, "pinHost": true, "innerTop": 12],
+        "pills": [
+            "music": ["title": "An exceptionally long song title that will not fit with its performer", "performer": "The orchestra"],
+            "balance": ["nano": "1234567890000000000", "separator": ".", "grouping": ","],
+            "decor": ["layout": true, "cover": true, "colorful": true, "text": "white"], "inlinePills": true,
+            "musicY": 245, "balanceY": 245,
+            "style": ["glass": "forceLight", "background": "#ffffff", "band": 431, "cardMax": 1600, "cardInset": 0, "axis": [9, 10], "waveform": [12, 12], "chevron": [6, 10]]]]])
+    expect(headerPills[0].data.h == 18 && headerPills[1].data.h == 18)
+    expect(headerPills[0].left + headerPills[0].data.w + 6 == headerPills[1].left)
+    expect(headerPills[1].left + headerPills[1].data.w <= headerPills[1].w)
+    expect(headerPills[0].data.texts[0].w <= headerPills[0].data.w - 44)
+}
+
+test "A topic header draws its music pill solid with the waveform, chevron and a centred title" {
+    expect(split(headerBalanceAmount(["nano": "1234500000000", "separator": ".", "grouping": ","]), ".") == ["1,234", "50"])
+    expect(headerBalanceAmount(["nano": "1234567890123456789", "separator": ",", "grouping": "."]) == "1.234.567.890,12")
+    expect(headerBalanceAmount(["nano": "12000000000", "separator": ",", "grouping": "."]) == "12,00" && headerBalanceAmount(["nano": "500000000", "separator": ".", "grouping": ","]) == "0.50")
+    expect(headerLineHeight(16) == 15 && headerLineHeight(14) == 13 && headerLineHeight(19) == 17)
+    expect(headerMusicPill(["title": "A", "performer": "B", "playing": false],
+        ["layout": false, "colorful": false, "overPhoto": false, "primary": "accent", "secondary": "grayText", "musicFill": nil, "background": "#ffffff",
+         "glass": "forceLight", "axis": [9, 10], "waveform": [12, 12], "chevron": [6, 10]], 400, 20, 2).textY != nil)
+    expect(headerMusicPill(["title": "A", "performer": "B", "playing": false],
+        ["layout": false, "colorful": true, "overPhoto": false, "primary": "white", "secondary": "white@0.75", "musicFill": nil, "background": "#ffffff",
+         "glass": "forceLight", "axis": [9, 10], "waveform": [12, 12], "chevron": [6, 10]], 400, 24, 2).fill == "#ffffff")
+}
+
+test "The header facts measure the gift title for the tooltip and start the gift intro once" {
+    handle("headerFacts", args: [[
+        "block": ["width": 400, "height": 300, "scale": 2, "top": 8, "bottom": 0, "left": 8, "right": 8, "legacy": false, "compact": false, "card": nil],
+        "media": ["scale": 2, "photoTop": 20, "size": 120, "imageW": 640, "imageH": 640, "expanded": nil, "story": false],
+        "corners": [:], "identity": ["canPin": true, "pinHost": true, "editing": false, "innerTop": 12], "avatar": nil,
+        "model": ["flags": ["profileLayout": true, "photo": 120, "topic": false], "decor": ["topicCover": false], "tooltipFill": "#112233ff",
+                  "palette": ["giftTitle": "Collectible", "gradient": ["#000000ff", "#ffffffff"]]]]])
+    expect(state("headerTooltip").fill == "#112233ff" && state("headerTooltip").text.label == "Collectible" && state("headerTooltip").text.w > 0 && state("headerTooltip").text.h > 0)
+    expect(state("headerTooltip").text.size == 11 && state("headerTooltip").text.weight == "semibold" && state("giftIntroRan"))
+    expectEvent("headerGiftIntroStart", args: [0.2])
+    handle("headerFacts", args: [nil])
+    expect(state("headerTooltip") == nil && !state("giftTooltipShown"))
+}
+
+test "The avatar moves animated only when its frames change during an animated layout" {
+    expect(pageAvatarMoves(nil, ["avatar": [0, 0, 120, 120], "photo": [0, 0, 120, 120]], true))
+    expect(pageAvatarMoves(["area": [0, 0, 120, 120], "frame": [0, 0, 120, 120], "move": true], ["avatar": [0, 0, 120, 120], "photo": [0, 0, 120, 120]], false))
+    expect(!pageAvatarMoves(["area": [0, 0, 120, 120], "frame": [0, 0, 120, 120], "move": true], ["avatar": [0, 0, 464, 400], "photo": [0, 0, 120, 120]], false))
+    expect(!pageAvatarMoves(["area": [0, 0, 464, 400], "frame": [0, 0, 120, 120], "move": false], ["avatar": [0, 0, 464, 400], "photo": [0, 0, 120, 120]], true))
+}
+
+test "The badge tooltip's Read More link opens Premium and other links do nothing" {
+    handle("identityBadgeLink", args: ["premium"])
+    expectCall("ui.publish", args: [["identity", "badgePremium"]], count: 1)
+    handle("identityBadgeLink", args: ["other"])
+    expectCall("ui.publish", count: 1)
+}
+
+test "A row write waits in its row: the spinner shows after 250 ms and goes when the write ends" {
+    scenario("row-work")
+    handle("rowPress", args: [0, "row", "c2/"])
+    expectCall("ui.request", args: [["rowPress", 0, "row", "c2/"]], count: 1)
+    expectCall("ui.request", args: [["rowWait", 7]], count: 1)
+    advance(200)
+    expect(state("rowPending") == nil)
+    advance(100)
+    expect(state("rowPending") == ["card": "c2/", "index": 0, "work": 7])
+    advance(150)
+    expect(state("rowPending") == nil)
+    handle("rowPress", args: [1, "row", "c3/"])
+    advance(500)
+    expect(state("rowPending") == nil)
+    expectCall("ui.request", args: [["rowWait", 7]], count: 1)
+}
+
+test "A header write waits in its button, and a menu link uses the shorter delay in the button that opened the menu" {
+    scenario("header-work")
+    handle("headerTap", args: [1])
+    expectCall("ui.request", args: [["headerWait", 3]], count: 1)
+    advance(300)
+    expect(state("headerPending") == 1)
+    advance(150)
+    expect(state("headerPending") == -1)
+    handle("headerTap", args: [0])
+    advance(500)
+    expect(state("headerPending") == -1)
+    handle("headerMore", args: [3])
+    handle("headerPick", args: [0])
+    expectCall("ui.request", args: [["headerWait", 4]], count: 1)
+    advance(50)
+    expect(state("headerPending") == -1)
+    advance(60)
+    expect(state("headerPending") == 3)
+    advance(340)
+    expect(state("headerPending") == -1)
+}
+
+test "A row that is still asking does not hold up the next row, and a link uses the shorter delay" {
+    scenario("row-asking")
+    handle("rowPress", args: [0, "row", "c2/"])
+    handle("rowPress", args: [1, "row", "c3/"])
+    expectCall("ui.request", args: [["rowPress", 0, "row", "c2/"]])
+    expectCall("ui.request", args: [["rowPress", 1, "row", "c3/"]])
+    expectCall("ui.request", args: [["rowWait", 8]], count: 1)
+    advance(50)
+    expect(state("rowPending") == nil)
+    advance(60)
+    expect(state("rowPending") == ["card": "c3/", "index": 1, "work": 8])
+    advance(340)
+    expect(state("rowPending") == nil)
+}
+
+test "Edit avatars keep separate placeholder sizes for the same peer" {
+    expect(editActionLayout(["peerId": "42", "name": "Alicia", "nameSize": 14, "nameInk": "text", "tableWidth": 300, "leftInset": 14, "rightInset": 14, "outerWidth": 20, "peerStyle": "resetPhoto"]).icon == ["image": "peer:42:letters:12", "width": 30, "height": 30])
+    expect(editActionLayout(["peerId": "42", "name": "Alicia", "nameSize": 14, "nameInk": "text", "tableWidth": 300, "leftInset": 14, "rightInset": 14, "outerWidth": 20, "peerStyle": "linkedCommunity"]).icon == ["image": "peer:42:letters:13", "width": 36, "height": 36])
+}
+
+test "Edit rows shape raw titles and values, size the badge and reserve trust indicators" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 174, "viewportWidth": 296, "backingScale": 2, "edit": ["key": "raw/", "width": 280, "cards": [["id": 1, "rows": [["id": "a0", "kind": "action", "index": 0, "name": "Administrators", "label": "Administrators", "nameSize": 14, "nameInk": "text", "nameWidth": 185, "layoutWidth": 280, "tableWidth": 320, "outerWidth": 40, "leftInset": 14, "rightInset": 14, "outerInset": 20, "topInset": 12, "height": 41, "bgTop": 24, "bgBottom": 0, "pressColor": "highlight", "detail": "6", "detailInk": "secondary", "next": ["image": "next", "width": 7, "height": 12]], ["id": "a1", "kind": "action", "index": 1, "name": "Requests", "label": "Requests", "nameSize": 14, "nameInk": "text", "nameWidth": 185, "layoutWidth": 280, "tableWidth": 320, "outerWidth": 40, "leftInset": 14, "rightInset": 14, "outerInset": 20, "topInset": 12, "height": 41, "bgTop": 0, "bgBottom": 0, "pressColor": "highlight", "countText": "12", "countInk": "white", "countFill": "#e54d55"], ["id": "a2", "kind": "action", "index": 2, "name": "Reset Photo", "label": "Reset Photo", "nameSize": 14, "nameInk": "accent", "nameWidth": 185, "layoutWidth": 280, "tableWidth": 320, "outerWidth": 40, "leftInset": 14, "rightInset": 14, "outerInset": 20, "topInset": 12, "height": 42, "bgTop": 0, "bgBottom": 0, "pressColor": "highlight", "peerStyle": "resetPhoto", "icon": ["width": 30, "height": 30, "image": "avatar"]], ["id": "a3", "kind": "action", "index": 3, "name": "نادي الفلك وتاريخ العالم", "label": "نادي الفلك وتاريخ العالم", "nameSize": 14, "nameInk": "text", "nameWidth": 185, "layoutWidth": 280, "tableWidth": 320, "outerWidth": 40, "leftInset": 14, "rightInset": 14, "outerInset": 20, "topInset": 12, "height": 50, "bgTop": 0, "bgBottom": 24, "pressColor": "highlight", "peerStyle": "linkedCommunity", "scam": true, "fake": true, "icon": ["width": 36, "height": 36, "image": "avatar"]]]]], "session": 1]]])
+    expect(element("raw/action-title:a0").frame.width > 0)
+    expect(element("raw/action-badge:a1").frame.width >= element("raw/action-badge:a1").frame.height)
+    expect(element("raw/action-badge:a1").frame.height > 12)
+    expect(element("raw/action-title:a2").frame.x - element("raw/row:a2").frame.x == 52)
+    expect(element("raw/action-title:a3").frame.width <= 166)
+    tap("raw/row:a2")
+    expectCall("ui.publish", args: [["editTap", 2, "raw/"]], count: 1)
+}
+
+test "The avatar ring accepts an explicit size and inherits the profile colors" {
+    expect(headerRingSize([:]) == 120 && headerRingSize(["ring": 132]) == 132)
+    expect(headerStoryPalette(["profileMain": "#336699ff", "profileFallback": "#336699cc"]).basic == ["#336699ff", "#336699cc"])
+    expect(headerStoryPalette(["monochrome": true]).live == ["accent", "accent"])
+}
+
+test "draft fields come from the first editable session and survive updates" {
+    handle("updateEdit", args: [["cards": [
+        ["session": 1, "cards": [["fields": []]]],
+        ["session": 2, "cards": [["fields": [["id": "firstName", "text": "Ada"]]]]],
+        ["session": 2, "cards": [["fields": [["id": "note", "text": "Note", "entities": []]]]]]
+    ]]])
+    expect(namesSession == 2 && noteSession == 2 && firstName == "Ada" && note == "Note")
+    set(firstName: "Grace")
+    handle("updateEdit", args: [["cards": [["session": 2, "cards": [["fields": [["id": "firstName", "text": "Ada"]]]]]]]])
+    expect(firstName == "Grace")
+    handle("updateEdit", args: [["cards": [["session": 3, "cards": [["fields": [["id": "firstName", "text": "Lin"]]]]]]]])
+    expect(firstName == "Lin" && note == "")
+}
+
+test "older profile hosts can still seed field groups" {
+    handle("updateEdit", args: [["cards": [["session": 5, "fieldGroups": [[["id": "title", "text": nil, "peerTitle": "Group"]]]]]]])
+    expect(titleSession == 5 && title == "Group")
+}
+
+test "Action highlights follow the same card corners and dividers as input fields" {
+    expect(editActionStyle(["position": "first", "lineHeight": 0.5, "lineColor": "border"], ["cornerRadius": 24]).border.h == 0.5)
+    expect(editActionStyle(["position": "first"], ["cornerRadius": 24]).topRadius == 24)
+    expect(editActionStyle(["position": "first"], ["cornerRadius": 24]).bottomRadius == 0)
+    expect(editActionStyle(["position": "last"], ["cornerRadius": 24]).bottomRadius == 24)
+    expect(editActionStyle(["position": "last"], ["cornerRadius": 24]).border == nil)
+    expect(editActionStyle(["position": "single", "lineHeight": 1], ["plainList": true, "cornerRadius": 24]).border.h == 1)
+    expect(editActionStyle(["position": "legacy"], ["plainList": true, "cornerRadius": 24]).topRadius == 0)
+}
+
+test "Header geometry takes its dimensions and story inset from the row model" {
+    handle("headerFacts", args: [[
+        "model": ["flags": ["topic": false, "photo": 120, "profileLayout": true, "canEditPhoto": true],
+                  "story": true, "ringStory": ["count": 3], "editing": true, "avatar": ["forum": true, "stories": true, "editing": true]],
+        "block": ["width": 480, "height": 300, "scale": 2, "top": 8, "bottom": 0, "left": 8, "right": 8, "legacy": true, "compact": false],
+        "media": ["photoTop": 20, "imageW": 640, "imageH": 640],
+        "corners": ["innerLeft": 14, "innerRight": 14, "radius": 24],
+        "identity": ["canPin": false, "pinHost": false, "innerTop": 12],
+        "avatar": ["peer": "8", "loading": true, "ringAnimated": true, "expanded": false, "editable": ["uploading": false], "scroll": ["unique": false, "emoji": false]]]])
+    expect(state("headerAvatar").photo.size == 120 && state("headerAvatar").photo.radius == 40)
+    expect(state("headerAvatar").stories && state("headerAvatar").scroll.height == 300)
+    expect(state("headerAvatar").ring == ["ring": 120, "story": ["count": 3], "loading": true, "animated": true])
+    expect(state("headerGeometry").frames.photo[0] == 3)
+}
+
+test "Contact gradient follows fields and action rows only and switches once per edit session" {
+    handle("updateEdit", args: [["session": 1, "cards": [
+        ["key": "c1/", "coloured": true, "cards": [["fields": [["id": "firstName"]]], ["rows": [["kind": "action", "id": "a2"], ["kind": "footer", "id": "a3"]]]]],
+        ["key": "c2/", "coloured": false, "cards": [["fields": [["id": "title"]]]]]
+    ]]])
+    expect(count(editGradientRows) == 2 && editGradientRows[0].id == "c1/row:firstName" && editGradientRows[1].space == "peerEdit:c1/row:a2")
+    handle("editViewport", args: [40])
+    handle("editViewport", args: [40.25])
+    expect(!editGradientFull)
+    handle("editViewport", args: [39.5])
+    handle("editViewport", args: [40])
+    expect(editGradientFull)
+    handle("updateEdit", args: [["session": 2, "cards": []]])
+    expect(!editGradientFull && editGradientOrigin == nil && count(editGradientRows) == 0)
+    handle("updateEdit", args: [["session": 2, "themeChanged": true, "cards": []]])
+    expect(editGradientFull)
+    handle("updateEdit", args: [nil])
+    expect(editGradientFull && editGradientSession == nil)
+}
+
+test "Saving locks the name and rich note across remounts and a fresh session unlocks both" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 170, "edit": ["key": "a/", "width": 384, "session": 1, "cards": [
+        ["id": 1, "fields": [["id": "firstName", "text": "Ada"]]],
+        ["id": 2, "gapHeight": 16, "fields": [["id": "note", "text": "Note"]]]
+    ]]]])
+    expect(element("a/firstName").exists && !element("a/firstName").disabled)
+    handle("updateEdit", args: [["session": 1, "saving": true, "cards": []]])
+    expect(element("a/firstName").disabled && element("a/note").disabled)
+    handle("input", args: ["note", "stale", [["type": "bold"]]])
+    expect(count(noteEntities) == 0)
+    handle("updateEdit", args: [["session": 2, "cards": []]])
+    expect(!element("a/firstName").disabled && !element("a/note").disabled)
+}
+
+test "profile corners follow row position, plain lists and detached windows" {
+    expect(headerCornersRecord(["position": "first", "compact": false, "plainList": false]).topLeading)
+    expect(!headerCornersRecord(["position": "first", "compact": false, "plainList": false]).bottomTrailing)
+    expect(!headerCornersRecord(["position": "first", "compact": false, "plainList": true]).topLeading)
+    expect(headerCornersRecord(["position": "single", "compact": false, "plainList": true, "radius": 24]).all)
+    expect(!headerCornersRecord(["position": "first", "compact": true]).topTrailing)
+    expect(!headerCornersRecord(["position": "legacy", "compact": false]).bottomLeading)
+    expect(editFieldCorners(["position": "last"], 26) == editCorners(0, 26))
+    expect(editFieldCorners(["position": "inner"], 26) == editCorners(0, 0))
+    expect(editFieldCorners(["position": "single"], 26) == editCorners(26, 26))
+    expect(editFieldCorners(["position": "legacy"], 26) == editCorners(0, 0))
+}
+
+test "editor avatar actions announce trust and preserve custom highlights" {
+    expect(editActionLabel(["name": " Reset Photo ", "peerStyle": "resetPhoto", "verified": true]) == "Reset Photo")
+    expect(editActionLabel(["name": "Group", "scam": true, "fake": true, "verified": true]) == "Group, Scam")
+    expect(editActionLabel(["name": "Group", "verified": true]) == "Group, Verified")
+    expect(editActionPress([:]) == "highlight")
+    expect(editActionPress(["peerId": "42", "highlight": "#abcdef"]) == "#abcdef")
+    expect(editActionPress(["peerId": "42", "highlight": "#abcdef", "transparentHighlight": true]) == "clear")
+}
+
+test "editing uses the draft once per session including cleared names and note formatting" {
+    handle("updateEdit", args: [["cards": [["session": 1, "cards": [["fields": [["id": "firstName", "text": "Saved"], ["id": "note", "text": "Saved note"]]]],
+        "draft": ["firstName": "", "note": "New", "entities": [["type": "italic", "offset": 0, "length": 3]]]]]]])
+    expect(firstName == "" && note == "New" && noteEntities[0].type == "italic")
+    handle("updateEdit", args: [["cards": [["session": 1, "cards": [["fields": [["id": "note", "text": "Repaint"]]]]]]]])
+    expect(note == "New")
+    handle("updateEdit", args: [["cards": [["session": 2, "cards": [["fields": [["id": "note", "text": "Saved note"]]]], "draft": ["note": nil, "entities": []]]]]])
+    expect(note == "" && noteEntities == [])
+}
+
+test "only a missing draft title defaults to the peer display name" {
+    expect(editSeedField(["id": "title", "text": "Group"], ["title": nil]).text == "Group")
+    expect(editSeedField(["id": "title", "text": "Group"], ["title": ""]).text == "")
+    expect(editSeedField(["id": "about", "text": "Saved"], ["about": "Draft"]).text == "Draft")
+}
+
+test "Copy protection routes premium prompts, contacts, and the third disclosure independently" {
+    expect(copyProtectionRoute(["enabled": true, "premium": false, "restricted": true]) == "premium")
+    expect(copyProtectionRoute(["enabled": true, "premium": true, "restricted": true]) == "enableSharing")
+    expect(copyProtectionRoute(["enabled": true, "premium": true, "restricted": false]) == "confirmEnableSharing")
+    expect(copyProtectionRoute(["enabled": false, "premium": false]) == "countPrompt")
+    expect(copyProtectionRoute(["enabled": false, "premium": true, "promptCount": 2]) == "confirmDisableSharing")
+    expect(copyProtectionRoute(["enabled": false, "premium": true, "promptCount": 3]) == "disableSharing")
+    expect(copyProtectionRoute(["enabled": false, "premium": false, "promptCount": 4]) == "confirmDisableSharing")
+}
+
+test "The enable-sharing confirmation includes the peer name" {
+    expect(contains(sharingPrompt(["enabled": true, "premium": true, "name": "Profile Test Peer"]).text, "Profile Test Peer"))
+    expect(count(sharingPrompt(["enabled": true, "premium": true]).title) > 0 && count(sharingPrompt(["enabled": true, "premium": true]).button) > 0)
+    expect(sharingPrompt(["enabled": false, "premium": true, "promptCount": 3]) == ["route": "disableSharing"])
+}
+
+test "Sharing applies direct changes and asks before disabling on early prompts" {
+    handle("notice", args: ["sharing", [["peer": "23", "enabled": true, "premium": true, "restricted": true]]])
+    expectCall("ui.publish", args: [["sharing", "23", false]])
+    handle("notice", args: ["sharing", [["peer": "23", "enabled": false, "premium": true, "promptCount": 3]]])
+    expectCall("ui.publish", args: [["sharing", "23", true]])
+    handle("notice", args: ["sharing", [["peer": "23", "enabled": false, "premium": true, "promptCount": 2]]])
+    expectCall("ui.publish", args: [["sharing", "23", nil]])
+    handle("sharingPremium")
+    expectCall("navigate.premium", args: ["noforwards", true])
+}
+
+test "Edit icons use the row accent and reserve space for disclosure" {
+    expect(editLeadingIcon(["editor": "suggestPhoto", "nameInk": "#123456"]).image == "theme:Icon_PhotoCameraSuggest:#123456")
+    expect(editLeadingIcon(["editor": "inviteLinks"]).image == "theme:Icon_Profile_Links")
+    expect(editLeadingIcon(["editor": "delete"]) == nil)
+    expect(editActionLayout(["editor": "botUsername", "name": "Username", "nameSize": 14, "nameInk": "text", "layoutWidth": 360, "leftInset": 14, "rightInset": 14, "arrowInk": "#777777", "enabled": false]).next.image == "theme:Icon_GeneralNext:#777777:0.5")
+}
+
+test "Dismissing the sharing confirmation leaves protection enabled" {
+    handle("notice", args: ["sharing", [["peer": "23", "enabled": true, "premium": true, "restricted": false, "name": "Ada"]]])
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.publish", count: 0)
+}
+
+test "Profile media directory rows dispatch distinct grid modes" {
+    set(rows: [["id": 42, "media": "peerinfo-row:42", "height": 100,
+        "directory": ["rows": [["id": 10, "total": 12], ["id": 11, "total": 6]], "rowHeight": 42, "inset": 8, "bot": false]]])
+    expect(element("profileMedia:10").frame.height == 42)
+    tap("profileMedia:10")
+    tap("profileMedia:11")
+    expectCall("ui.publish", args: [["openMediaDirectory", "peerinfo-row:42", 10]], count: 1)
+    expectCall("ui.publish", args: [["openMediaDirectory", "peerinfo-row:42", 11]], count: 1)
+}
+
+test "Sidebar members follow the directory and open a profile without shifting ordinary profiles" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 70]])
+    expect(!element("sidebarMembersHeader").exists)
+    set(memberKey: "members")
+    set(memberFacts: ["basicGroup": true, "text": "text", "secondary": "secondary", "accent": "accent", "rows": [
+        ["id": "7", "role": "owner", "title": "Owner", "presence": "recently"],
+        ["id": "4", "role": "admin", "title": "Admin", "presence": "present", "until": 1800000000]
+    ]])
+    handle("change", args: ["memberFacts"])
+    expect(element("sidebarMembersHeader").frame.y == 79)
+    expect(element("sidebarMembersIcon").frame.x == 22 && element("sidebarMembersIcon").frame.y == 90)
+    expect(element("sidebarMembersTitle").frame.x == 87 && element("sidebarMembersTitle").frame.y == 98)
+    expect(element("sidebarMember:4").frame.y == 141)
+    expect(element("sidebarMember:7").frame.y == 205)
+    tap("sidebarMembersHeader")
+    expectCall("ui.publish", args: [["sidebarMember", "members"]])
+    tap("sidebarMember:4")
+    expectCall("ui.publish", args: [["sidebarMember", "4", "profile"]])
+}
+
+test "Joined group presents mute leave and overflow at the profile layer width" {
+    set(headerPresentation: ["actionLimit": 4, "actionOrder": ["mute", "report", "leave"], "actionInset": 20, "actionGap": 11, "actionHeight": 57],
+        rows: [["id": 1, "media": "peerinfo-row:1", "height": 260]], header: [
+            "media": "peerinfo-row:1", "height": 260, "width": 431, "blockWidth": 431, "scale": 2,
+            "top": 0, "profile": true, "actionsY": 185,
+            "actions": ["columnWidth": 74, "inset": 1, "h": 78, "ink": "text", "accent": "accent", "buttons": [
+                ["action": "mute", "label": "Unmute", "animation": "menu_unmuted", "icon": "icon.profile_mute", "subItems": []],
+                ["action": "search", "label": "Search", "animation": "menu_search", "icon": "icon.profile_search", "subItems": []],
+                ["action": "more", "label": "More", "animation": "menu_plus", "icon": "icon.profile_more", "subItems": [
+                    ["action": "leave", "text": "Leave", "animation": "menu_leave", "destruct": true]
+                ]]
+            ]]
+        ])
+    expect(element("peerHeader:action:0:menu_unmuted").frame.x == 20)
+    expect(element("peerHeader:action:1:menu_leave").frame.x == 154)
+    expect(element("peerHeader:action:1:menu_leave").frame.width == 123)
+    expect(element("peerHeader:action:2:menu_plus").frame.x == 288)
+}
+
+test "Colored profile collapsed navigation bar continues the exact profile cover gradient and offset" {
+    set(profileBackdrop: ["colors": ["#b68438ff", "#8b5e22ff", "#654016ff"], "x": 10, "y": 14, "w": 420, "h": 360,
+            "viewportW": 400, "viewportH": 800, "pattern": false, "hasPatternLayer": false, "nativeLighting": false],
+        navigationBackdrop: ["x": 0, "y": 6, "w": 400, "h": 88, "bar": 62],
+        navigationEdge: ["background": "#8b5e22ff", "alpha": 0.46, "fade": 72, "captureEdge": 62, "radius": 4],
+        navigationShade: ["alpha": 1, "animated": false])
+    expect(call("navigationFade", []).cover.colors == ["#b68438ff", "#8b5e22ff", "#654016ff"])
+    expect(call("navigationFade", []).cover.w == 420 && call("navigationFade", []).cover.h == 437)
+    expect(call("navigationFade", []).cover.offsetX == -10 && call("navigationFade", []).cover.offsetY == -20)
+    expect(element("peerHeader:navigationBackdrop").frame.height == 88)
+    set(profileBackdrop: nil)
+    expect(call("navigationFade", []).cover == nil)
+}
+
+test "Profile title and status glide smoothly together from center to left using transforms without per-frame font resizing" {
+    expect(headerIdentityGeometryAligned(["top": -54.5, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2, "inlineNameW": 125, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 62, "navTitleH": 19, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 100, "h": 22, "size": 18], "status": ["w": 42, "h": 16], "leftW": 0, "leftH": 0,
+        "rightW": 20, "rightH": 20, "ratingW": 26, "ratingH": 26], ["inset": 19, "pinDistance": 72]).progress == 0)
+    expect(headerIdentityGeometryAligned(["top": -90.5, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2, "inlineNameW": 125, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 62, "navTitleH": 19, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 100, "h": 22, "size": 18], "status": ["w": 42, "h": 16], "leftW": 0, "leftH": 0,
+        "rightW": 20, "rightH": 20, "ratingW": 26, "ratingH": 26], ["inset": 19, "pinDistance": 72]).moving)
+    expect(abs(headerIdentityGeometryAligned(["top": -90.5, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2, "inlineNameW": 125, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 62, "navTitleH": 19, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 100, "h": 22, "size": 18], "status": ["w": 42, "h": 16], "leftW": 0, "leftH": 0,
+        "rightW": 20, "rightH": 20, "ratingW": 26, "ratingH": 26], ["inset": 19, "pinDistance": 72]).titleScale - 16 / 18) < 0.001)
+    expect(headerIdentityGeometryAligned(["top": -126.5, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2, "inlineNameW": 125, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 62, "navTitleH": 19, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 100, "h": 22, "size": 18], "status": ["w": 42, "h": 16], "leftW": 0, "leftH": 0,
+        "rightW": 20, "rightH": 20, "ratingW": 26, "ratingH": 26], ["inset": 19, "pinDistance": 72]).nameX == 19)
+    expect(headerIdentityGeometryAligned(["top": -126.5, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2, "inlineNameW": 125, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 62, "navTitleH": 19, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 100, "h": 22, "size": 18], "status": ["w": 42, "h": 16], "leftW": 0, "leftH": 0,
+        "rightW": 20, "rightH": 20, "ratingW": 26, "ratingH": 26], ["inset": 19, "pinDistance": 72]).statusX == 19)
+    expect(headerIdentityGeometryAligned(["top": -54.5, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2, "inlineNameW": 125, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 62, "navTitleH": 19, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 100, "h": 22, "size": 18], "status": ["w": 42, "h": 16], "leftW": 0, "leftH": 0,
+        "rightW": 20, "rightH": 20, "ratingW": 26, "ratingH": 26], ["inset": 19, "pinDistance": 72]).nameX >
+        headerIdentityGeometryAligned(["top": -90.5, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2, "inlineNameW": 125, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 62, "navTitleH": 19, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 100, "h": 22, "size": 18], "status": ["w": 42, "h": 16], "leftW": 0, "leftH": 0,
+        "rightW": 20, "rightH": 20, "ratingW": 26, "ratingH": 26], ["inset": 19, "pinDistance": 72]).nameX)
+    expect(headerIdentityGeometryAligned(["top": -54.5, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2, "inlineNameW": 125, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 62, "navTitleH": 19, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 100, "h": 22, "size": 18], "status": ["w": 42, "h": 16], "leftW": 0, "leftH": 0,
+        "rightW": 20, "rightH": 20, "ratingW": 26, "ratingH": 26], ["inset": 19, "pinDistance": 72]).statusX >
+        headerIdentityGeometryAligned(["top": -90.5, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2, "inlineNameW": 125, "inlineNameH": 22,
+        "inlineStatusH": 16, "navY": 0, "navH": 62, "navTitleH": 19, "hugeFont": 18, "titleFont": 14,
+        "name": ["w": 100, "h": 22, "size": 18], "status": ["w": 42, "h": 16], "leftW": 0, "leftH": 0,
+        "rightW": 20, "rightH": 20, "ratingW": 26, "ratingH": 26], ["inset": 19, "pinDistance": 72]).statusX)
+    handle("placeHeaderIdentity", args: [["top": -110, "cx": 215, "nameY": 150, "statusY": 176, "scale": 2,
+        "inlineNameW": 125, "inlineNameH": 22, "nav": ["y": 0, "w": 430, "h": 62], "availableWidth": 300,
+        "text": ["title": "Igor Zhukov", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"],
+        "facts": ["accent": "accent", "profileLayout": true]]])
+    expect(headerIdentityPlaced.record.name.size == 18)
+}
+
+test "Profile action buttons resolve their final skin layout on the very first frame without shifting" {
+    set(headerPresentation: nil,
+        rows: [["id": 1, "media": "peerinfo-row:1", "height": 260]], header: [
+            "media": "peerinfo-row:1", "height": 260, "width": 431, "blockWidth": 431, "scale": 2,
+            "top": 0, "profile": true, "actionsY": 185,
+            "actions": ["columnWidth": 74, "inset": 1, "h": 78, "ink": "text", "accent": "accent", "buttons": [
+                ["action": "messageUser", "label": "Message", "animation": "menu_message", "icon": "icon.profile_message", "subItems": []],
+                ["action": "mute", "label": "Mute", "animation": "menu_mute", "icon": "icon.profile_mute", "subItems": []],
+                ["action": "voiceCall", "label": "Call", "animation": "menu_call", "icon": "icon.profile_call", "subItems": []],
+                ["action": "more", "label": "More", "animation": "menu_plus", "icon": "icon.profile_more", "subItems": [
+                    ["action": "shareContact", "text": "Share", "animation": "menu_share", "destruct": false]
+                ]]
+            ]]
+        ])
+    expect(element("peerHeader:action:0:menu_message").frame.x == (call("stackedField", [["profileStyle": true]]) ? 20 : 66))
+    expect(element("peerHeader:action:0:menu_message").frame.width == (call("stackedField", [["profileStyle": true]]) ? 89 : 74))
+}
+
+
+test "Channel owner actions retain desktop priority and dispatch Manage at the layer width" {
+    set(headerPresentation: ["actionLimit": 4, "actionOrder": ["setAccountPhoto", "messageUser", "joinChannel", "mute", "addStory", "editInfo", "voiceCall", "discussion", "manage", "liveStream", "channelVoiceChat", "basicVoiceChat", "giftUser", "giftChannel", "report", "leave"], "actionInset": 20, "actionGap": 11, "actionHeight": 57],
+        rows: [["id": 1, "media": "peerinfo-row:1", "height": 260]], header: [
+            "media": "peerinfo-row:1", "height": 260, "width": 431, "blockWidth": 431, "scale": 2,
+            "top": 0, "profile": true, "actionsY": 185,
+            "actions": ["columnWidth": 74, "inset": 1, "h": 78, "ink": "text", "accent": "accent", "buttons": [
+                ["action": "mute", "label": "Unmute", "animation": "menu_unmuted", "icon": "icon.profile_mute", "subItems": []],
+                ["action": "addStory", "label": "Add Story", "animation": "menu_add_story", "icon": "icon.storyViewers", "subItems": []],
+                ["action": "manage", "label": "Manage", "animation": "menu_edit", "icon": "", "subItems": []],
+                ["action": "more", "label": "More", "animation": "menu_plus", "icon": "icon.profile_more", "subItems": [
+                    ["action": "liveStream", "text": "Live Stream", "animation": "menu_video_chat"],
+                    ["action": "giftChannel", "text": "Gift", "animation": "menu_gift"]
+                ]]
+            ]]
+        ])
+    expect(element("peerHeader:action:0:menu_unmuted").frame.x == 20)
+    expect(element("peerHeader:action:1:menu_add_story").frame.x == 120)
+    expect(element("peerHeader:action:2:menu_edit").frame.x == 220)
+    expect(element("peerHeader:action:3:menu_plus").frame.x == 320)
+    tap("peerHeader:action:2:menu_edit")
+    expectCall("ui.request", args: [["headerTap", 2]], count: 1)
+}
+
+test "The editable chat photo stays at the leading edge beside the title" {
+    handle("headerFacts", args: [[
+        "block": ["width": 431, "scale": 2, "top": 8, "bottom": 8, "left": 16, "right": 16],
+        "layout": ["height": 95, "photoTop": 0, "pin": false, "management": true],
+        "model": ["flags": ["management": true, "photo": 79, "canEditPhoto": true], "editing": true, "avatar": ["editing": true]],
+        "media": ["imageW": 640, "imageH": 640], "identity": [:], "corners": [:],
+        "avatar": ["editable": [:], "photo": [:], "scroll": [:]]
+    ]])
+    expect(headerAvatar.x == 24 && headerAvatar.y == 8 && headerAvatar.edit)
+    expect(headerAvatar.frame == [0, 0, 79, 79] && headerAvatar.photo.radius == 39.5)
+}
+
+test "Management context survives the page header projection for field and action rows" {
+    expect(pageHeader(["editing": true, "height": 88, "layout": ["management": true, "top": 0, "bottom": 0], "actions": []]).management == true)
+    expect(pageHeader(["editing": true, "height": 0, "layout": ["management": true, "top": 0, "bottom": 0], "actions": []]).management == true)
+}
+
+test "Manage icons share one inset and align with the middle of each action" {
+    set(header: ["management": true, "editing": true, "media": "header"], rows: [["id": 2, "media": "row2", "height": 84, "viewportWidth": 364, "backingScale": 2, "edit": ["key": "manage/", "width": 364, "cards": [["id": 1, "kind": "rows", "rows": [
+        ["kind": "action", "id": "a0", "index": 0, "name": "Discussion", "editor": "discussion", "height": 42, "layoutWidth": 364, "nameInk": "rowText"],
+        ["kind": "action", "id": "a1", "index": 1, "name": "Sign messages", "editor": "signatures", "height": 42, "layoutWidth": 364, "nameInk": "rowText", "toggle": ["enabled": true, "on": true]]
+    ]]]]]])
+    expect(element("manage/action-icon:a0").frame.x - element("manage/row:a0").frame.x == 25)
+    expect(element("manage/action-icon:a0").frame.y - element("manage/row:a0").frame.y == 9)
+    expect(element("manage/action-icon:a1").frame.x - element("manage/row:a1").frame.x == 25)
+    expect(element("manage/action-icon:a1").frame.y - element("manage/row:a1").frame.y == 9)
+    expect(element("manage/action-title:a1").frame.x - element("manage/row:a1").frame.x == 66)
+    expect(element("manage/action-switch:a1").frame.x - element("manage/row:a1").frame.x == 305)
+    expect(element("manage/action-switch:a1").frame.y - element("manage/row:a1").frame.y == 11)
+}
+
+test "Channel More preserves profile actions and the separator never changes selection indexes" {
+    set(headerPresentation: ["actionLimit": 4, "actionOrder": ["mute", "addStory", "manage", "leave"], "actionInset": 20, "actionGap": 11, "actionHeight": 57],
+        header: ["profile": true, "width": 431, "actions": ["buttons": [
+            ["action": "mute"], ["action": "addStory"], ["action": "manage"],
+            ["action": "more", "subItems": [
+                ["chatMenu": true, "action": "autoDelete", "text": "Auto-Delete"],
+                ["chatMenu": true, "action": "addStory", "text": "Post Story"],
+                ["chatMenu": true, "action": "manage", "text": "Manage Channel"],
+                ["chatMenu": true, "action": "leave", "text": "Leave channel", "destruct": true]
+            ]]
+        ]]])
+    handle("headerMore", args: [3])
+    expect(count(headerMenuItems) == 4 && headerMenuItems[1].action == "addStory" && headerMenuItems[2].action == "manage")
+    expect(count(headerActionMenu(headerMenuItems)) == 5 && headerActionMenu(headerMenuItems)[1].separator)
+    expect(headerActionMenu(headerMenuItems)[4].destructive && headerActionMenu(headerMenuItems)[4].id == 3)
+    handle("headerPick", args: [2])
+    expectCall("ui.request", args: [["headerPick", 2]], count: 1)
+}
+
+test "Manage positions the name field, emoji button and optional description beside the photo" {
+    set(title: "Lab", about: "", header: ["management": true, "editing": true, "media": "header", "width": 400, "height": 95],
+        rows: [["id": 1, "media": "header", "height": 95], ["id": 2, "media": "row2", "height": 50, "viewportWidth": 400, "backingScale": 2,
+            "edit": ["key": "manage/", "width": 400, "cards": [["id": 1, "kind": "info", "fields": [["id": "title", "peerKind": "channel"], ["id": "about"]]]]]]])
+    expect(element("manage/title").frame.x == 133)
+    expect(element("manage/titleEmoji").frame.width == 24)
+    expect(element("manage/about").frame.x == 24)
+    handle("photoHover", args: [true])
+    expect(state("photoHovered"))
+    handle("photoHover", args: [false])
+    expect(!state("photoHovered"))
+}
+
+test "Manage samples use the channel title and a locked switch without a level badge" {
+    expect(manageActionLayout(["editor": "color", "sampleName": "Demo", "swatches": [["main": "accent"]], "boostLevel": 1, "name": "Appearance", "layoutWidth": 364, "height": 42]).sample.text == "Demo")
+    expect(manageActionLayout(["editor": "autotranslate", "toggle": ["on": false, "enabled": false], "boostLevel": 3, "name": "Translate", "layoutWidth": 364, "height": 42]).locked)
 }

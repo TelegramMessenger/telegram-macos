@@ -1,0 +1,36 @@
+test "the current sender comes first with the ring, after the disabled header" {
+    handle("menu", args: [["current": "20", "premium": false, "peers": [
+        ["id": "10", "title": "Alice Smith", "isUser": true, "isGroup": false, "isSupergroup": false, "subscribers": nil, "premiumRequired": false],
+        ["id": "20", "title": "Design Channel", "isUser": false, "isGroup": false, "isSupergroup": false, "subscribers": nil, "premiumRequired": false],
+    ]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "SEND MESSAGE AS...", "enabled": false],
+        ["title": "Design Channel", "id": "20", "avatar": "peer:20", "status": "channel", "ring": true, "lock": false],
+        ["title": "Alice Smith", "id": "10", "avatar": "peer:10", "status": "personal account", "ring": false, "lock": false],
+    ]], count: 1)
+    handle("picked", args: ["10"])
+    expectEvent("pick", args: ["10"], count: 1)
+}
+
+test "a group with subscribers shows its count, and a premium-only sender is locked for a non-premium user" {
+    expect(sendAsMenuItems(["current": "1", "premium": false, "peers": [
+        ["id": "1", "title": "Me", "isUser": true, "isGroup": false, "isSupergroup": false, "subscribers": nil, "premiumRequired": false],
+        ["id": "2", "title": "A Very Long Group Title Here", "isUser": false, "isGroup": false, "isSupergroup": true, "subscribers": 42, "premiumRequired": true],
+    ]])[2] == ["title": "A Very Long Group...", "id": "2", "avatar": "peer:2", "status": "42 members", "ring": false, "lock": true])
+}
+
+test "a premium user sees no lock, and an unknown current sender keeps the list order" {
+    expect(sendAsMenuItems(["current": "9", "premium": true, "peers": [
+        ["id": "3", "title": "Channel", "isUser": false, "isGroup": false, "isSupergroup": false, "subscribers": 1000, "premiumRequired": true],
+        ["id": "4", "title": "Me", "isUser": true, "isGroup": false, "isSupergroup": false, "subscribers": nil, "premiumRequired": false],
+    ]]) == [
+        ["title": "SEND MESSAGE AS...", "enabled": false],
+        ["title": "Channel", "id": "3", "avatar": "peer:3", "status": "1000 subscribers", "ring": true, "lock": false],
+        ["title": "Me", "id": "4", "avatar": "peer:4", "status": "personal account", "ring": false, "lock": false],
+    ])
+}
+
+test "Long sender names retain complete grapheme clusters" {
+    expect(sendAsMenuTitle("1234567890123456👩🏽‍💻2345") == "1234567890123456👩🏽‍💻...")
+    expect(sendAsMenuTitle("12345678901234567890") == "12345678901234567890")
+}

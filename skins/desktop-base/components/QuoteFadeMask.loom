@@ -1,0 +1,3 @@
+component QuoteFadeMask() {
+    Rect().gradient(colors: ["#ffffffff", "#ffffffff", "#ffffff00", "#ffffff00"], angle: 0, stops: [0, 0.75, 0.925, 1])
+}

@@ -1,0 +1,12 @@
+{
+  "state": {"data": {"ready": true, "items": [
+    {"id": "1", "avatar": "", "title": "Ava Stone", "participantCount": null},
+    {"id": "2", "avatar": "", "title": "Design Team", "participantCount": 12},
+    {"id": "3", "avatar": "", "title": "Big Community", "participantCount": 123456}
+  ]}},
+  "scenarios": {
+    "editing": {"state": {"editing": true}},
+    "empty": {"state": {"data": {"ready": true, "items": []}}},
+    "loading": {"state": {"data": {"ready": false, "items": []}}}
+  }
+}

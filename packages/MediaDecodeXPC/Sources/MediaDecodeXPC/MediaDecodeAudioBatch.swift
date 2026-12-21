@@ -15,15 +15,49 @@ public enum MediaDecodeAudioBatch {
     public static let maximumCount = 64
     public static let headerSize = 32
 
+    private static func writeLittleEndian(_ value: Int64, to buffer: inout [UInt8], at offset: Int) {
+        let bits = UInt64(bitPattern: value)
+        buffer[offset] = UInt8(truncatingIfNeeded: bits)
+        buffer[offset + 1] = UInt8(truncatingIfNeeded: bits >> 8)
+        buffer[offset + 2] = UInt8(truncatingIfNeeded: bits >> 16)
+        buffer[offset + 3] = UInt8(truncatingIfNeeded: bits >> 24)
+        buffer[offset + 4] = UInt8(truncatingIfNeeded: bits >> 32)
+        buffer[offset + 5] = UInt8(truncatingIfNeeded: bits >> 40)
+        buffer[offset + 6] = UInt8(truncatingIfNeeded: bits >> 48)
+        buffer[offset + 7] = UInt8(truncatingIfNeeded: bits >> 56)
+    }
+
+    private static func readLittleEndianInt64(_ buffer: Data, at offset: Data.Index) -> Int64 {
+        let b0 = UInt64(buffer[offset])
+        let b1 = UInt64(buffer[offset + 1]) << 8
+        let b2 = UInt64(buffer[offset + 2]) << 16
+        let b3 = UInt64(buffer[offset + 3]) << 24
+        let b4 = UInt64(buffer[offset + 4]) << 32
+        let b5 = UInt64(buffer[offset + 5]) << 40
+        let b6 = UInt64(buffer[offset + 6]) << 48
+        let b7 = UInt64(buffer[offset + 7]) << 56
+        return Int64(bitPattern: b0 | b1 | b2 | b3 | b4 | b5 | b6 | b7)
+    }
+
     public static func encode(_ records: [MediaDecodeAudioRecord], channels: Int) -> Data? {
         guard (1 ... maximumCount).contains(records.count), (1 ... 2).contains(channels) else { return nil }
-        var result = Data()
+        let maxSamples = MediaDecodeLimits.audioCapacity / (channels * 2)
+        var totalBytes = 0
         for record in records {
             guard record.pts.isNumeric, record.pts.timescale > 0,
-                  record.sampleCount > 0, record.sampleCount <= MediaDecodeLimits.audioCapacity / (channels * 2),
+                  record.sampleCount > 0, record.sampleCount <= maxSamples,
                   record.data.count == record.sampleCount * channels * 2,
-                  record.data.count + headerSize <= MediaDecodeLimits.audioCapacity - result.count else { return nil }
-            result.append(MediaDecodeWire.encode([record.pts.value, Int64(record.pts.timescale), Int64(record.sampleCount), Int64(record.data.count)]))
+                  record.data.count + headerSize <= MediaDecodeLimits.audioCapacity - totalBytes else { return nil }
+            totalBytes += headerSize + record.data.count
+        }
+        var result = Data(capacity: totalBytes)
+        var header = [UInt8](repeating: 0, count: headerSize)
+        for record in records {
+            writeLittleEndian(record.pts.value, to: &header, at: 0)
+            writeLittleEndian(Int64(record.pts.timescale), to: &header, at: 8)
+            writeLittleEndian(Int64(record.sampleCount), to: &header, at: 16)
+            writeLittleEndian(Int64(record.data.count), to: &header, at: 24)
+            result.append(contentsOf: header)
             result.append(record.data)
         }
         return result
@@ -31,18 +65,27 @@ public enum MediaDecodeAudioBatch {
 
     public static func decode(_ data: Data, count: Int, sampleRate: Int, channels: Int) -> [MediaDecodeAudioFrame]? {
         guard (1 ... maximumCount).contains(count), (8000 ... 192000).contains(sampleRate), (1 ... 2).contains(channels), data.count <= MediaDecodeLimits.audioCapacity else { return nil }
+        let maxSamples = MediaDecodeLimits.audioCapacity / (channels * 2)
+        let bytesPerSample = Int64(channels * 2)
+        let base = data.startIndex
         var offset = 0
         var frames: [MediaDecodeAudioFrame] = []
+        frames.reserveCapacity(count)
         for _ in 0 ..< count {
-            guard headerSize <= data.count - offset,
-                  let values = MediaDecodeWire.decode(Data(data[offset ..< offset + headerSize]), count: 4),
-                  MediaDecodeLimits.acceptsTime(value: values[0], timescale: values[1]), values[2] > 0,
-                  values[2] <= MediaDecodeLimits.audioCapacity / (channels * 2),
-                  values[3] == values[2] * Int64(channels * 2) else { return nil }
+            guard headerSize <= data.count - offset else { return nil }
+            let headerStart = base + offset
+            let ptsValue = readLittleEndianInt64(data, at: headerStart)
+            let ptsTimescale = readLittleEndianInt64(data, at: headerStart + 8)
+            let sampleCount = readLittleEndianInt64(data, at: headerStart + 16)
+            let byteCount = readLittleEndianInt64(data, at: headerStart + 24)
+            guard MediaDecodeLimits.acceptsTime(value: ptsValue, timescale: ptsTimescale),
+                  sampleCount > 0, sampleCount <= maxSamples,
+                  byteCount == sampleCount * bytesPerSample else { return nil }
             offset += headerSize
-            guard values[3] <= data.count - offset else { return nil }
-            let bytes = Int(values[3])
-            frames.append(MediaDecodeAudioFrame(data: Data(data[offset ..< offset + bytes]), sampleCount: Int(values[2]), sampleRate: sampleRate, channels: channels, pts: CMTime(value: values[0], timescale: Int32(values[1])), duration: CMTime(value: values[2], timescale: Int32(sampleRate))))
+            guard byteCount <= data.count - offset else { return nil }
+            let bytes = Int(byteCount)
+            let payloadStart = base + offset
+            frames.append(MediaDecodeAudioFrame(data: Data(data[payloadStart ..< payloadStart + bytes]), sampleCount: Int(sampleCount), sampleRate: sampleRate, channels: channels, pts: CMTime(value: ptsValue, timescale: Int32(ptsTimescale)), duration: CMTime(value: sampleCount, timescale: Int32(sampleRate))))
             offset += bytes
         }
         return offset == data.count ? frames : nil
@@ -59,7 +102,6 @@ final class MediaDecodeAudioReadBuffer {
     var isAtEnd: Bool { lock.lock(); defer { lock.unlock() }; return enabled && !closed && ended && frames.isEmpty }
     func markEnded() { lock.lock(); ended = true; lock.unlock() }
     private var position = CMTime.zero
-    var count: Int { lock.lock(); defer { lock.unlock() }; return frames.count - offset }
     var resumeTime: CMTime {
         get { lock.lock(); defer { lock.unlock() }; return position }
         set { lock.lock(); position = newValue; lock.unlock() }

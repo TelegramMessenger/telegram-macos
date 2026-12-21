@@ -147,9 +147,9 @@ struct DatabaseDeviceKeychain {
         }, add: { query in
             return SecItemAdd(query as CFDictionary, nil)
         }, random: {
-            var key = Data(count: 32)
-            let status = key.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
-            return status == errSecSuccess ? key : nil
+            var key = [UInt8](repeating: 0, count: 32)
+            let status = SecRandomCopyBytes(kSecRandomDefault, key.count, &key)
+            return status == errSecSuccess ? Data(key) : nil
         }, access: {
             return databaseDeviceKeyAccess(bundleURL: bundleURL)
         }, dataProtectionEntitled: { accessGroup in
@@ -583,6 +583,42 @@ func parseProfileDataFormat(_ value: String) -> Int? {
     return format
 }
 
+private func readExactly(_ descriptor: Int32, count: Int) -> [UInt8]? {
+    guard count >= 0 else {
+        return nil
+    }
+    var buffer: [UInt8] = []
+    buffer.reserveCapacity(count)
+    var chunk = [UInt8](repeating: 0, count: count)
+    while buffer.count < count {
+        let wanted = count - buffer.count
+        let received = read(descriptor, &chunk, wanted)
+        if received < 0 && errno == EINTR {
+            continue
+        }
+        if received <= 0 || received > wanted {
+            return nil
+        }
+        buffer.append(contentsOf: chunk[0 ..< received])
+    }
+    return buffer
+}
+
+private func writeAll(_ descriptor: Int32, _ contents: Data) -> Bool {
+    var pending = [UInt8](contents)
+    while !pending.isEmpty {
+        let written = write(descriptor, pending, pending.count)
+        if written < 0 && errno == EINTR {
+            continue
+        }
+        if written <= 0 || written > pending.count {
+            return false
+        }
+        pending.removeFirst(written)
+    }
+    return true
+}
+
 func readProfileDataFormat(rootPath: String) -> Int? {
     let path = (rootPath as NSString).appendingPathComponent(ProfileDataFormat.markerName)
     let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
@@ -594,19 +630,8 @@ func readProfileDataFormat(rootPath: String) -> Int? {
     guard fstat(descriptor, &attributes) == 0, (attributes.st_mode & S_IFMT) == S_IFREG, attributes.st_size > 0, attributes.st_size <= 64 else {
         return nil
     }
-    var buffer = [UInt8](repeating: 0, count: Int(attributes.st_size))
-    var offset = 0
-    while offset < buffer.count {
-        let count = buffer.withUnsafeMutableBytes { bytes in
-            read(descriptor, bytes.baseAddress!.advanced(by: offset), bytes.count - offset)
-        }
-        if count < 0 && errno == EINTR {
-            continue
-        }
-        if count <= 0 {
-            return nil
-        }
-        offset += count
+    guard let buffer = readExactly(descriptor, count: Int(attributes.st_size)) else {
+        return nil
     }
     guard let text = String(bytes: buffer, encoding: .utf8) else {
         return nil
@@ -635,23 +660,7 @@ func recordProfileDataFormat(rootPath: String, format: Int = ProfileDataFormat.c
     guard descriptor >= 0 else {
         return false
     }
-    var success = contents.withUnsafeBytes { buffer -> Bool in
-        guard let base = buffer.baseAddress else {
-            return false
-        }
-        var offset = 0
-        while offset < buffer.count {
-            let count = write(descriptor, base.advanced(by: offset), buffer.count - offset)
-            if count < 0 && errno == EINTR {
-                continue
-            }
-            if count <= 0 {
-                return false
-            }
-            offset += count
-        }
-        return true
-    }
+    var success = writeAll(descriptor, contents)
     if success {
         success = fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
     }
@@ -790,23 +799,7 @@ func writeLocalWipeMarker(rootPath: String) -> Bool {
     guard descriptor >= 0 else {
         return false
     }
-    var success = contents.withUnsafeBytes { buffer -> Bool in
-        guard let base = buffer.baseAddress else {
-            return false
-        }
-        var offset = 0
-        while offset < buffer.count {
-            let count = write(descriptor, base.advanced(by: offset), buffer.count - offset)
-            if count < 0 && errno == EINTR {
-                continue
-            }
-            if count <= 0 {
-                return false
-            }
-            offset += count
-        }
-        return true
-    }
+    var success = writeAll(descriptor, contents)
     if success {
         success = fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
     }

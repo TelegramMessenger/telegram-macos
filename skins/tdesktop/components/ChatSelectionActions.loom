@@ -1,0 +1,92 @@
+component ChatSelectionActions(key, actions, cancel, width, height, label) {
+    let idp = key == "" ? "" : key + "."
+    ZStack {
+        if cancel.report != nil {
+            HStack(spacing: 0) {
+                PlainButton {
+                    TintedIcon(name: "td_composer_box_button_close", ink: "#999999|#6C7883", size: 32)
+                }.spacing(0).frame(width: 56, height: height).cornerRadius(21).ripple("track").pressScale(1)
+                    .accessibility(cancel.label, role: "button").onTap { emit("chatInputSelectionTap", "cancel") }
+                    .id(idp + "cancel")
+                VStack(spacing: 2, alignment: .leading) {
+                    Text(cancel.report).font(size: 13, weight: .semibold).color("text").lineLimit(1)
+                    Text(cancel.prompt).font(size: 13).color("#999999|#708499").lineLimit(1)
+                }.grow()
+            }.frame(width: width, height: height).accessibility(cancel.report, role: "group").id(idp + "flat")
+        } else if actions[0]?.name == "report" {
+            let report = actions[0]
+            PlainButton {
+                Text(upper(report.title)).font(size: 13, weight: .semibold).color(report.enabled ? "text" : "#999999|#708499").lineLimit(1)
+            }.spacing(0).frame(width: width, height: height).background("card")
+                .hoverColor(report.enabled ? "highlight" : "").ripple(report.enabled ? "track" : "clear")
+                .pressScale(1).pressOpacity(1).accessibility(report.title, role: "button")
+                .onTap { if report.enabled { emit("chatInputSelectionTap", "report") } }.id(idp + "report")
+        } else {
+            let shown = filter(slice(actions, 0, 4), a => a.enabled)
+            let measured = cancel.titleWidth != nil
+            let clearWidth = min(ceil(width / 3), (cancel.titleWidth ?? 0) + 18)
+            let contents = measured ? sum(shown, a => a.titleWidth + (a.n > 0 ? 7 + a.countWidth : 0)) : 0
+            let spare = width - 41 - clearWidth - contents
+            let inset = measured ? max(0, min(17, floor(spare / 4))) : 17
+            let trim = max(0, ceil(-spare / max(1, count(shown))))
+            HStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    for action, i in shown key action.name {
+                        let leading = i == 0 ? 8 : 4
+                        let trailing = i == count(shown) - 1 ? 8 : 4
+                        ZStack {
+                            HStack(spacing: 7) {
+                                Text(upper(action.title))
+                                    .font(size: 13, weight: .semibold)
+                                    .color("#FFFFFF")
+                                    .frame(width: measured ? max(1, action.titleWidth - trim) : nil)
+                                    .lineLimit(1)
+                                    .accessibility(role: "none")
+                                if action.n > 0 {
+                                    Text(str(action.n))
+                                        .font(size: 13, weight: .semibold)
+                                        .color("#CCEEFF|#9ABFE7")
+                                        .frame(width: action.countWidth)
+                                        .lineLimit(1)
+                                        .accessibility(role: "none")
+                                }
+                            }
+                                .padding(h: inset)
+                                .frame(height: 34)
+                                .background("#40A7E3|#2F6EA5")
+                                .hoverColor("#39A5DB|#3476AB")
+                                .ripple("accentHighlight")
+                                .pressScale(1)
+                                .pressOpacity(1)
+                                .accessibility(action.label, role: "button")
+                                .onTap { emit("chatInputSelectionTap", action.name) }
+                                .id(idp + action.name)
+                        }
+                            .cornerRadius(topLeading: leading, bottomLeading: leading, topTrailing: trailing, bottomTrailing: trailing)
+                            .clip()
+                    }
+                    Spacer()
+                }.grow()
+                Text(upper(cancel.title))
+                    .font(size: 13, weight: .semibold)
+                    .color("accent")
+                    .lineLimit(1)
+                    .frame(width: measured ? clearWidth : nil)
+                    .padding(h: 9)
+                    .frame(height: 34)
+                    .cornerRadius(4)
+                    .hoverColor("buttonHover")
+                    .ripple("buttonRipple")
+                    .pressScale(1)
+                    .pressOpacity(1)
+                    .accessibility(cancel.label, role: "button")
+                    .onTap { emit("chatInputSelectionTap", "cancel") }
+                    .id(idp + "cancel")
+            }
+                .padding(leading: 11, trailing: 10)
+                .frame(width: width, height: height)
+                .accessibility(label, role: "group")
+                .id(idp + "flat")
+        }
+    }.frame(width: width, height: height)
+}

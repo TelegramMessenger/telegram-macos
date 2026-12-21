@@ -1,0 +1,97 @@
+import AppKit
+import FeatureNavigation
+import Foundation
+import LoomAppKit; import Colors
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import XCTest
+@testable import PeerInfoUI
+
+final class PeerInfoAvatarUploadTests: XCTestCase {
+    func testGroupAndChannelVideoPreparationProgressAndCancellation() {
+        let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
+        let group = testGroupArgs(peerId: peer)
+        let channel = testChannelArgs(peerId: peer)
+        checkVideoProgress(arguments: group, upload: group.updateVideo) { ($0 as? PeerInfoManagedState)?.updatingPhotoState }
+        checkVideoProgress(arguments: channel, upload: channel.updateVideo) { ($0 as? PeerInfoManagedState)?.updatingPhotoState }
+    }
+
+    func testUserVideoPreparationSeparatesSuggestionAndUploadState() {
+        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(54))
+        let arguments = testUserArgs(peerId: peer)
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        let suggestions = ValuePipe<PeerInfoVideoAvatarState>()
+        arguments.uploadContactAvatar(.video(suggestions.signal()), type: .suggest)
+        suggestions.putNext(.start(thumb: path))
+        XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+        suggestions.putNext(.error)
+        XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+
+        let prepared = expectation(description: "prepared")
+        let progressed = expectation(description: "progressed")
+        let cleared = expectation(description: "cleared")
+        var observedPreview = false
+        let watch = (arguments.statePromise |> deliverOnMainQueue).start(next: { state in
+            if let preview = (state as? UserInfoState)?.updatingPhotoState {
+                if !observedPreview { observedPreview = true; prepared.fulfill() }
+                if abs(preview.progress - 0.12) < 0.0001 { progressed.fulfill() }
+            } else if observedPreview {
+                cleared.fulfill()
+            }
+        })
+        defer { watch.dispose() }
+        let uploads = ValuePipe<PeerInfoVideoAvatarState>()
+        arguments.uploadContactAvatar(.video(uploads.signal()), type: .set)
+        uploads.putNext(.start(thumb: path)); wait(for: [prepared], timeout: 5)
+        uploads.putNext(.progress(0.6)); wait(for: [progressed], timeout: 5)
+        uploads.putNext(.error); wait(for: [cleared], timeout: 5)
+        XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
+    }
+
+    func testManagedAndUserPhotoPickersUseNativeFileFallback() {
+        let panel = FeatureFilePanelsHooks.presentFilePanel
+        let window = Window(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let context = EntryTestContext(window: window)
+        let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(55))
+        var selected = 0
+        FeatureFilePanelsHooks.presentFilePanel = { _, _, _, suppliedWindow, _, _, _, callback in XCTAssertTrue(suppliedWindow === window); selected += 1; callback(nil) }
+        defer { FeatureFilePanelsHooks.presentFilePanel = panel }
+        testGroupArgs(context: context, peerId: peer).selectAvatar(nil, event: nil)
+        testChannelArgs(context: context, peerId: peer).selectAvatar(nil, event: nil)
+        let user = testUserArgs(context: context, peerId: peer)
+        user.updateContactPhoto(nil, event: nil, type: .suggest)
+        user.updateContactPhoto(nil, event: nil, type: .set)
+        XCTAssertEqual(selected, 4)
+    }
+
+    private func checkVideoProgress(arguments: PeerInfoArguments<EntryTestContext>, upload: (Signal<PeerInfoVideoAvatarState, NoError>) -> Void, state: @escaping (PeerInfoState) -> PeerInfoUpdatingPhotoState?) {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        let source = ValuePipe<PeerInfoVideoAvatarState>()
+        let started = expectation(description: "started"); started.assertForOverFulfill = false
+        let progressed = expectation(description: "progressed")
+        var analyticsEvents = 0
+        arguments.manageStep = { if case .changePhoto = $0 { analyticsEvents += 1 } }
+        let watch = (arguments.statePromise |> deliverOnMainQueue).start(next: { value in
+            guard let value = state(value) else { return }
+            if value.progress == 0 { started.fulfill() }
+            if value.progress == 0.1 { progressed.fulfill() }
+        })
+        defer { watch.dispose() }
+        let disposed = expectation(description: "cancelled")
+        upload(Signal { subscriber in
+            let request = source.signal().start(next: { subscriber.putNext($0) })
+            return ActionDisposable { request.dispose(); disposed.fulfill() }
+        })
+        source.putNext(.start(thumb: path)); wait(for: [started], timeout: 5)
+        source.putNext(.progress(0.5)); wait(for: [progressed], timeout: 5)
+        XCTAssertEqual(analyticsEvents, 1)
+        let preview = state(arguments.state)
+        XCTAssertEqual(preview?.progress, 0.1)
+        preview?.cancel()
+        wait(for: [disposed], timeout: 5)
+        XCTAssertNil(state(arguments.state))
+        arguments.manageStep = nil
+    }
+}

@@ -52,12 +52,8 @@ public final class UniqueGiftGlyphCache {
         self.stopSweepTimer()
     }
 
-    public var count: Int {
+    var count: Int {
         return self.entries.count
-    }
-
-    public var byteCost: Int {
-        return self.entries.values.reduce(0, { $0 + $1.glyph.byteCost })
     }
 
     var isSweeping: Bool {

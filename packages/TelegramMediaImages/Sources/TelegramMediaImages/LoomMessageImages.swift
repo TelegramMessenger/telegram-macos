@@ -1,9 +1,10 @@
-import Cocoa
-import TGUIKit
+import QuartzCore
+import LoomAppKit; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramUtils
+import ImageDecodeXPC
 import LoomUI
 
 public enum LoomMessageImages {
@@ -20,10 +21,10 @@ public enum LoomMessageImages {
 
         func bakedArguments(_ size: CGSize, scale: CGFloat, options: LoomImageOptions) -> TransformImageArguments? {
             guard options.blur == 0 else { return nil }
-            let corners = ImageCorners(topLeft: .Corner(options.topLeft), topRight: .Corner(options.topRight), bottomLeft: .Corner(options.bottomLeft), bottomRight: .Corner(options.bottomRight))
+            let corners = LoomImageOptions(topLeft: options.topLeft, topRight: options.topRight, bottomLeft: options.bottomLeft, bottomRight: options.bottomRight)
             if fitsBox {
                 let dimensions = self.dimensions.width > 0 && self.dimensions.height > 0 ? self.dimensions : size
-                return TransformImageArguments(corners: corners, imageSize: dimensions.aspectFitted(size), boundingSize: size, intrinsicInsets: NSEdgeInsets(), scale: scale)
+                return TransformImageArguments(corners: corners, imageSize: dimensions.aspectFitted(size), boundingSize: size, scale: scale)
             }
             switch options.contentMode {
             case "fill", "aspectFill", "fit", "aspect", "aspectFit", "stretch", "resize":
@@ -36,11 +37,11 @@ public enum LoomMessageImages {
         func arguments(_ size: CGSize, scale: CGFloat) -> TransformImageArguments {
             let dimensions = self.dimensions.width > 0 && self.dimensions.height > 0 ? self.dimensions : size
             if fitsBox {
-                return TransformImageArguments(corners: ImageCorners(), imageSize: dimensions.aspectFitted(size), boundingSize: size, intrinsicInsets: NSEdgeInsets(), scale: scale)
+                return TransformImageArguments(corners: LoomImageOptions(), imageSize: dimensions.aspectFitted(size), boundingSize: size, scale: scale)
             }
             let covering = dimensions.aspectFilled(size)
             let drawn = CGSize(width: max(size.width, covering.width.rounded(.up)), height: max(size.height, covering.height.rounded(.up)))
-            return TransformImageArguments(corners: ImageCorners(), imageSize: drawn, boundingSize: drawn, intrinsicInsets: NSEdgeInsets(), scale: scale)
+            return TransformImageArguments(corners: LoomImageOptions(), imageSize: drawn, boundingSize: drawn, scale: scale)
         }
     }
 
@@ -49,7 +50,6 @@ public enum LoomMessageImages {
     public static let emojiPrefix = "emoji:"
 
     public static func name(photo id: MessageId) -> String { photoPrefix + key(id) }
-    public static func name(file id: MessageId) -> String { filePrefix + key(id) }
     public static func name(emoji fileId: Int64) -> String { emojiPrefix + String(fileId) }
 
     private static func key(_ id: MessageId) -> String {
@@ -70,26 +70,47 @@ public enum LoomMessageImages {
         pipeline.register(prefix, baking: { name, size, scale, options, deliver in
             let queue = queues[nextQueue.modify { ($0 + 1) % queues.count }]
             let renders = resolve(name, scale) |> mapToSignal { source -> Signal<(ImageDataTransformation, TransformImageArguments, Bool), NoError> in
-                guard let source = source else { return .single((ImageDataTransformation(data: ImageRenderData(nil, nil, true)), TransformImageArguments(corners: ImageCorners(), imageSize: size, boundingSize: size, intrinsicInsets: NSEdgeInsets()), true)) }
+                guard let source = source else { return .single((ImageDataTransformation(data: ImageRenderData(nil, nil, true)), TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size), true)) }
                 let baked = source.bakedArguments(size, scale: scale, options: options)
                 let arguments = baked ?? source.arguments(size, scale: scale)
                 return source.signal |> map { ($0, arguments, baked != nil) }
             } |> deliverOn(queue)
+            let state = Atomic<(cancelled: Bool, generation: UInt64)>(value: (false, 0))
             let disposable = renders.start(next: { data, arguments, baked in
+                let token = state.modify { current in
+                    guard !current.cancelled else { return current }
+                    return (false, current.generation &+ 1)
+                }.generation
+                let isCurrent: () -> Bool = {
+                    let current = state.with { $0 }
+                    return !current.cancelled && current.generation == token
+                }
+                guard isCurrent() else { return }
                 let final = data.data.fullSizeComplete
                 let empty = data.data.thumbnailData == nil && data.data.fullSizeData == nil
                 let render = {
-                    let drawn = empty ? nil : data.execute(arguments, data.data)?.generateImage()
+                    guard isCurrent() else { return }
+                    let drawn: CGImage? = empty ? nil : ImageDecodeRedraw.perform {
+                        guard let context = data.execute(arguments, data.data) else { return nil }
+                        return context.displayImage(content: true)
+                    }
                     let image = baked ? drawn : drawn.flatMap { LoomImageTransform.apply($0, size: size, scale: scale, options: options) }
+                    guard isCurrent() else { return }
                     if image != nil || final { deliver(image, final) }
                 }
                 if let prepare = data.prepare, !empty {
-                    prepare(arguments, data.data) { queue.async(render) }
+                    prepare(arguments, data.data) {
+                        guard isCurrent() else { return }
+                        queue.async(render)
+                    }
                 } else {
                     render()
                 }
             })
-            return { disposable.dispose() }
+            return {
+                _ = state.modify { (true, $0.generation &+ 1) }
+                disposable.dispose()
+            }
         })
     }
 
@@ -98,8 +119,15 @@ public enum LoomMessageImages {
         let dimensions = largestImageRepresentation(image.representations)?.dimensions.size ?? .zero
         let datas = chatMessagePhotoDatas(postbox: postbox, imageReference: reference, autoFetchFullSize: true)
         let signal = datas |> map { data in
-            ImageDataTransformation(data: data, reloadable: true, prepare: { arguments, data, completion in
-                prefetchMediaImages(data, fittedSize: arguments.imageSize.aspectFilled(arguments.boundingSize), scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
+            ImageDataTransformation(data: data, prepare: { arguments, data, completion in
+                var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
+                switch arguments.resizeMode {
+                case .none:
+                    break
+                default:
+                    fittedSize = fittedSize.fitted(arguments.imageSize)
+                }
+                prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
             }, execute: { arguments, data in
                 drawChatMessagePhoto(arguments: arguments, data: data, scale: scale)
             })
@@ -137,7 +165,14 @@ public enum LoomMessageImages {
         return Source(signal: signal, dimensions: dimensions, fitsBox: true)
     }
 
-    private static func sticker(postbox: Postbox, reference: FileMediaReference, scale: CGFloat, fits: Bool) -> Source {
+    public static let stillStickerPixels: ClosedRange<Int> = 32 ... 1024
+
+    public static func stillSticker(account: Account, reference: FileMediaReference, scale: CGFloat, pixels: Int) -> Source {
+        let side = CGFloat(min(max(pixels, stillStickerPixels.lowerBound), stillStickerPixels.upperBound)) / 2
+        return sticker(postbox: account.postbox, reference: reference, scale: scale, fits: true, frameSide: side)
+    }
+
+    private static func sticker(postbox: Postbox, reference: FileMediaReference, scale: CGFloat, fits: Bool, frameSide: CGFloat = 64) -> Source {
         let file = reference.media
         let raw = file.dimensions?.size
         let dimensions = (raw.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }) ?? NSMakeSize(512, 512)
@@ -145,7 +180,7 @@ public enum LoomMessageImages {
         if file.mimeType == "image/webp" || (!file.isAnimatedSticker && !file.isVideoSticker && !file.isWebm && file.mimeType != "application/x-tgsticker" && file.mimeType != "video/webm" && file.fileName != "webm-preview") {
             signal = chatMessageSticker(postbox: postbox, file: reference, small: false, scale: scale, fetched: true)
         } else {
-            signal = chatMessageAnimatedSticker(postbox: postbox, file: reference, small: false, scale: scale, size: dimensions.aspectFitted(NSMakeSize(64, 64)), fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
+            signal = chatMessageAnimatedSticker(postbox: postbox, file: reference, small: false, scale: scale, size: dimensions.aspectFitted(NSMakeSize(frameSide, frameSide)), fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
         }
         return Source(signal: signal, dimensions: dimensions, fitsBox: fits)
     }
@@ -189,7 +224,7 @@ public enum LoomMessageImages {
         }
         register(pipeline, prefix: emojiPrefix) { [weak account] name, scale in
             guard let account = account, let fileId = Int64(name.dropFirst(emojiPrefix.count)) else { return .single(nil) }
-            return emoji(fileId) |> filter { $0 != nil } |> take(1) |> map { file in
+            return emoji(fileId) |> take(1) |> map { file in
                 file.map { LoomMessageImages.emoji(postbox: account.postbox, file: $0, scale: scale) }
             }
         }

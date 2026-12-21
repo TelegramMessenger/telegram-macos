@@ -1,0 +1,56 @@
+test "create row asks for a new link and the copy lands on the clipboard" {
+    tap("add_link")
+    expectCall("ui.modal", args: ["invite.edit", ["peerId": ""], "created", ["source": "add_link"]], count: 1)
+    handle("created", args: ["https://t.me/+New"])
+    expectCall("ui.copy", count: 1)
+}
+
+test "an admin page has no create row and no sticker" {
+    scenario("admin")
+    expect(!element("add_link").exists)
+    expect(element("primary").exists)
+}
+
+test "delete all asks first and deletes once confirmed" {
+    tap("delete_all")
+    expectCall("ui.confirm", count: 1)
+    handle("deleteAllConfirmed")
+    expectCall("peers.deleteRevokedInviteLinks", count: 1)
+}
+
+test "loading links show the loading row" {
+    scenario("loading")
+    expect(element("loading").exists)
+    expect(!element("delete_all").exists)
+}
+
+test "counts and expiry units are derived in the document" {
+    expect(expiryUnits(90000, false) == 2)
+    expect(expiryUnits(1209600, true) == 2)
+    expect(expiryUnits(1296000, true) == 3)
+    expect(shortCount("1500 joined", 1500) == formatCompactNumber(1500) + " joined")
+    expect(shortCount("999 joined", 999) == "999 joined")
+    expect(timeLeft(3661) == "01:01:01")
+}
+
+test "the primary link comes first and admins precede revoked links" {
+    expect(element("primary").frame.y < element("add_link").frame.y)
+    expect(element("creator:1").frame.y < element("delete_all").frame.y)
+}
+
+test "public links copy and share without invitation usage" {
+    scenario("public")
+    expect(!element("primaryUsage").exists)
+    tap("primary")
+    expectCall("ui.copy", count: 1)
+    tap("primaryShare")
+    expectCall("ui.share", args: ["https://t.me/designchat"])
+}
+
+test "exhausted links expire and revoked links only summarize usage" {
+    expect(expired(data.active[1]))
+    expect(!usable(data.active[1]))
+    expect(usage(data.active[1]) == "10 joined • expired")
+    expect(usage(data.revoked[0]) == "no one joined")
+    expect(expired(["expires": now]))
+}

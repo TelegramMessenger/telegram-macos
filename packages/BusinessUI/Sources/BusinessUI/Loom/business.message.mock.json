@@ -1,0 +1,382 @@
+{
+  "height": 1400,
+  "libraries": {
+    "business.message": {
+      "value": {
+        "saved": null,
+        "shortcut": null
+      }
+    },
+    "business.recipients": {
+      "value": []
+    },
+    "time.now": {
+      "value": 1800000000
+    },
+    "app.locale": {
+      "value": {
+        "language": "en",
+        "dates": {
+          "h12": false,
+          "monthFirst": false,
+          "separator": "."
+        }
+      }
+    }
+  },
+  "scenarios": {
+    "greeting": {
+      "libraries": {
+        "business.message": {
+          "value": {
+            "saved": {
+              "shortcutId": "hello",
+              "exclude": true,
+              "ids": [
+                "1",
+                "2",
+                "3"
+              ],
+              "period": 14
+            },
+            "shortcut": {
+              "id": "hello",
+              "avatar": "",
+              "title": "Greeting message",
+              "preview": {
+                "text": "Hello! Thanks for writing to us.",
+                "marks": []
+              },
+              "count": 2
+            }
+          }
+        },
+        "business.recipients": {
+          "value": [
+            {
+              "id": "1",
+              "avatar": "",
+              "title": "Alice",
+              "isContact": true,
+              "category": false
+            },
+            {
+              "id": "2",
+              "avatar": "",
+              "title": "Bob",
+              "isContact": false,
+              "verified": true,
+              "category": false
+            },
+            {
+              "id": "3",
+              "avatar": "",
+              "title": "Team chat",
+              "status": "12 members",
+              "category": true
+            }
+          ]
+        }
+      },
+      "state": {
+        "recipients": [
+          {
+            "id": "1",
+            "avatar": "",
+            "title": "Alice",
+            "isContact": true
+          },
+          {
+            "id": "2",
+            "avatar": "",
+            "title": "Bob",
+            "isContact": false,
+            "verified": true
+          },
+          {
+            "id": "3",
+            "avatar": "",
+            "title": "Team chat",
+            "status": "12 members"
+          }
+        ],
+        "contactLabel": "contact",
+        "nonContactLabel": "non-contact"
+      }
+    },
+    "greetingNew": {
+      "libraries": {
+        "business.message": {
+          "value": {
+            "saved": {
+              "exclude": false,
+              "ids": [],
+              "period": 28
+            },
+            "shortcut": null
+          }
+        }
+      }
+    },
+    "away": {
+      "state": {
+        "kind": "away",
+        "recipients": [
+          {
+            "id": "1",
+            "avatar": "",
+            "title": "Alice",
+            "isContact": true
+          }
+        ]
+      },
+      "libraries": {
+        "business.message": {
+          "value": {
+            "saved": {
+              "shortcutId": "away",
+              "exclude": false,
+              "ids": [
+                "1"
+              ],
+              "schedule": "custom",
+              "start": 1800000000,
+              "end": 1800604800,
+              "offline": false
+            },
+            "shortcut": {
+              "id": "away",
+              "avatar": "",
+              "title": "Away message",
+              "preview": {
+                "text": "We are closed.",
+                "marks": []
+              },
+              "count": 1
+            }
+          }
+        },
+        "business.recipients": {
+          "value": [
+            {
+              "id": "1",
+              "avatar": "",
+              "title": "Alice",
+              "isContact": true,
+              "category": false
+            }
+          ]
+        }
+      }
+    },
+    "awayOutside": {
+      "state": {
+        "kind": "away"
+      },
+      "libraries": {
+        "business.message": {
+          "value": {
+            "saved": {
+              "exclude": true,
+              "ids": [],
+              "schedule": "outside",
+              "offline": true
+            },
+            "shortcut": null
+          }
+        }
+      }
+    },
+    "many": {
+      "libraries": {
+        "business.message": {
+          "value": {
+            "saved": {
+              "exclude": true,
+              "ids": [
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7",
+                "8",
+                "9",
+                "10",
+                "11",
+                "12"
+              ],
+              "period": 21
+            },
+            "shortcut": null
+          }
+        },
+        "business.recipients": {
+          "value": [
+            {
+              "id": "1",
+              "avatar": "",
+              "title": "Chat 1",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "2",
+              "avatar": "",
+              "title": "Chat 2",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "3",
+              "avatar": "",
+              "title": "Chat 3",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "4",
+              "avatar": "",
+              "title": "Chat 4",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "5",
+              "avatar": "",
+              "title": "Chat 5",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "6",
+              "avatar": "",
+              "title": "Chat 6",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "7",
+              "avatar": "",
+              "title": "Chat 7",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "8",
+              "avatar": "",
+              "title": "Chat 8",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "9",
+              "avatar": "",
+              "title": "Chat 9",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "10",
+              "avatar": "",
+              "title": "Chat 10",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "11",
+              "avatar": "",
+              "title": "Chat 11",
+              "status": "online",
+              "category": true
+            },
+            {
+              "id": "12",
+              "avatar": "",
+              "title": "Chat 12",
+              "status": "online",
+              "category": true
+            }
+          ]
+        }
+      },
+      "state": {
+        "recipients": [
+          {
+            "id": "1",
+            "avatar": "",
+            "title": "Chat 1",
+            "status": "online"
+          },
+          {
+            "id": "2",
+            "avatar": "",
+            "title": "Chat 2",
+            "status": "online"
+          },
+          {
+            "id": "3",
+            "avatar": "",
+            "title": "Chat 3",
+            "status": "online"
+          },
+          {
+            "id": "4",
+            "avatar": "",
+            "title": "Chat 4",
+            "status": "online"
+          },
+          {
+            "id": "5",
+            "avatar": "",
+            "title": "Chat 5",
+            "status": "online"
+          },
+          {
+            "id": "6",
+            "avatar": "",
+            "title": "Chat 6",
+            "status": "online"
+          },
+          {
+            "id": "7",
+            "avatar": "",
+            "title": "Chat 7",
+            "status": "online"
+          },
+          {
+            "id": "8",
+            "avatar": "",
+            "title": "Chat 8",
+            "status": "online"
+          },
+          {
+            "id": "9",
+            "avatar": "",
+            "title": "Chat 9",
+            "status": "online"
+          },
+          {
+            "id": "10",
+            "avatar": "",
+            "title": "Chat 10",
+            "status": "online"
+          },
+          {
+            "id": "11",
+            "avatar": "",
+            "title": "Chat 11",
+            "status": "online"
+          },
+          {
+            "id": "12",
+            "avatar": "",
+            "title": "Chat 12",
+            "status": "online"
+          }
+        ]
+      }
+    }
+  }
+}

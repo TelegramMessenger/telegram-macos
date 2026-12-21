@@ -1,0 +1,3 @@
+component SplitPaneDivider() {
+    Rect().frame(width: 1).fillHeight().background("#00000018|#04080E56").hardEdges().hitThrough().aboveNatives().accessibility(role: "none")
+}

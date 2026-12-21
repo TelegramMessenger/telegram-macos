@@ -1,0 +1,4 @@
+test "offers a button that opens the window" {
+    expect(element("title").text == "{{TITLE}}")
+    expect(element("open").exists)
+}

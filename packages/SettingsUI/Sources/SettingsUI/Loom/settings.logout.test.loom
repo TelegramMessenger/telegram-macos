@@ -1,0 +1,28 @@
+test "each option closes the sheet and opens its page" {
+    tap("addAccount")
+    expectCall("account.add", count: 1)
+    tap("setPasscode")
+    expectCall("ui.closeModals", count: 1)
+    expectCall("navigate.passcode", count: 1)
+    tap("clearCache")
+    expectCall("navigate.storage", count: 1)
+    tap("changePhoneNumber")
+    expectCall("navigate.changePhone", count: 1)
+    expectCall("ui.closeModals", count: 3)
+}
+
+test "without room for another account the add option is gone" {
+    scenario("noAdd")
+    expect(!element("addAccount").exists)
+    expect(element("setPasscode").exists)
+}
+
+test "the logout warning names the wallet backups' grams with one decimal, or every digit below 0.1" {
+    expect(logoutWarningText(nil) == "Remember, logging out cancels all your Secret Chats.")
+    expect(logoutGrams(0, ".", ",") == "0 Grams" && logoutGrams(1, ".", ",") == "0.000000001 Grams" && logoutGrams(40000000, ".", ",") == "0.04 Grams")
+    expect(logoutGrams(50000000, ".", ",") == "0.05 Grams" && logoutGrams(99999999, ".", ",") == "0.099999999 Grams" && logoutGrams(100000000, ".", ",") == "0.1 Grams")
+    expect(logoutGrams(999999999, ".", ",") == "0.9 Grams" && logoutGrams(1000000000, ".", ",") == "1 Gram" && logoutGrams(1049999999, ".", ",") == "1 Gram")
+    expect(logoutGrams(1050000000, ".", ",") == "1 Gram" && logoutGrams(1250000000, ".", ",") == "1.2 Grams" && logoutGrams(2000000000, ".", ",") == "2 Grams")
+    expect(logoutGrams(12345600000000, ".", ",") == "12,345.6 Grams" && logoutGrams(1234567890123, ".", ",") == "1,234.5 Grams" && logoutGrams(9007199254740991, ".", ",") == "9,007,199.2 Grams" && logoutGrams(-1250000000, ".", ",") == "-1.2 Grams" && logoutGrams(-50000000, ".", ",") == "-0.05 Grams")
+    expect(startsWith(logoutWarningText(1250000000), "This will cancel all your Secret Chats and **delete wallet backups holding 1") && endsWith(logoutWarningText(2000000000), "several accounts in the same app.") && contains(logoutWarningText(2000000000), "holding 2 Grams**"))
+}

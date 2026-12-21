@@ -1,0 +1,8 @@
+{
+  "width": 390, "height": 50,
+  "state": {
+    "width": 390, "height": 50, "backEdge": 51, "actionsEdge": 330,
+    "data": {"widget": true, "title": "Example Bot", "status": "bot", "address": "@example", "avatar": "peer:42"}
+  },
+  "scenarios": {"compact": {"state": {"actionsEdge": 176}}}
+}

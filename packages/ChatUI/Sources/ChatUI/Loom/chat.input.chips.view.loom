@@ -1,41 +1,37 @@
-import ui
-import chatChips
+import text
+
+func inputChip(chip) {
+    let base = chip.on ? "accent" : "secondary"
+    let title = text.measure(chip.title, ["size": 13, "weight": "medium"], 180, 1)
+    return [...chip, "fg": chip.on ? "accent" : "text", "bg": base + "@0.12", "hover": base + "@0.2",
+            "iconY": floor((28 - chip.iconH) / 2), "textY": floor((28 - title[1]) / 2)]
+}
 
 component ChatInputChipsPart(key, st) {
     let idp = key == "" ? "" : key + "."
     let c = st.c
+    let attach = "icon.chatInputAttach"
+    let size = imageSize(attach) ?? [0, 0]
     HStack(alignment: .center, spacing: 0) {
-        ZStack(alignment: .topLeading) {
-            Image(c.attach).frame(width: c.attachW, height: c.attachH).margin(leading: c.attachX, top: c.attachY)
+        ZStack {
+            Picture(name: attach).frame(width: size[0], height: size[1])
         }
             .id(idp + "attach")
-            .frame(width: 32, height: 32, alignment: .topLeading)
+            .frame(width: 32, height: 32)
             .margin(leading: 2)
             .pressScale(1.03)
-            .accessibility(c.attachLabel, role: "button")
-            .onTap { ui.menu("chipsPicked", chatChips.attachMenu()) }
-            .onMenu { ui.menu("chipsPicked", chatChips.attachMenu()) }
-            .onLongPress { ui.menu("chipsPicked", chatChips.attachMenu()) }
+            .accessibility(l10n("VoiceOver.AttachMedia"), role: "button")
+            .onTap { emit("partAttach", key) }
+            .onMenu { emit("partAttach", key) }
+            .onLongPress { emit("partAttach", key) }
         for chip, i in c.chips key chip.id {
-            HStack(alignment: .top, spacing: 0) {
-                if chip.icon != "" {
-                    Image(chip.icon).frame(width: chip.iconW, height: chip.iconH).margin(top: chip.iconY)
-                    Spacer().frame(width: 6)
-                }
-                Text(chip.title).font(size: 13, weight: .medium).color(chip.fg).lineLimit(1).frame(maxWidth: 180).margin(top: chip.textY)
-            }
-            .id(idp + "chip\(i)")
-            .padding(h: 12)
-            .frame(height: 28)
-            .background(chip.bg)
-            .hoverColor(chip.hover)
-            .cornerRadius(topLeading: 14, topTrailing: 14, bottomLeading: 14, bottomTrailing: 14, curve: "continuous")
+            ChatInputChip(chip: inputChip(chip), id: idp + "chip\(i)")
             .pressScale(1.03)
             .margin(leading: i == 0 ? 4 : 6)
             .accessibility(chip.title, role: chip.toggle ? "checkbox" : "button")
-            .onTap { if chip.toggle { chatChips.toggle(i) } else { ui.menu("chipsPicked", chatChips.menu(i)) } }
-            .onMenu { if !chip.toggle { ui.menu("chipsPicked", chatChips.menu(i)) } }
-            .onLongPress { if !chip.toggle { ui.menu("chipsPicked", chatChips.menu(i)) } }
+            .onTap { if chip.toggle { emit("partToggle", key, i) } else { emit("partMenu", key, i) } }
+            .onMenu { if !chip.toggle { emit("partMenu", key, i) } }
+            .onLongPress { if !chip.toggle { emit("partMenu", key, i) } }
         }
         Spacer()
     }.frame(height: 38)

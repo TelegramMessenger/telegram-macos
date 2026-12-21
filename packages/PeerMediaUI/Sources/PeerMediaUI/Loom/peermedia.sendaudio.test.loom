@@ -1,0 +1,99 @@
+test "browse requests the next page for saved and shared tracks" {
+    scenario("browse")
+    expect(headed || pickerWidth == 364)
+    expect(headed || element(browse.saved[0].id).frame.height == 49)
+    expect(trackTitle(browse.saved[0]) == "Harbor Lights")
+    expect(trackTitle(browse.shared[1]) == "field_recording_04.wav")
+    set(browse: ["saved": [], "shared": [], "savedLoading": true], source: "music")
+    handle("loadMore", args: ["tracks"])
+    expectCall("messages.loadAudio", args: ["music", false])
+}
+
+test "search requests its own page and ignores stale results" {
+    scenario("search")
+    set(source: "music", query: "new")
+    expect(waiting())
+    handle("loadMore", args: ["tracks"])
+    expectCall("messages.loadAudio", args: ["music", true], count: 1)
+}
+
+test "cancel keeps the picker open" {
+    handle("filesSelected", args: [[]])
+    expectCall("ui.done", count: 0)
+}
+
+test "music picker toggles tracks in selection order" {
+    expect(toggled(["one"], "two") == ["one", "two"])
+    expect(toggled(["one", "two"], "one") == ["two"])
+    handle("submitMusic", args: [false])
+    expectCall("ui.done", count: 0)
+    set(picks: ["two", "one"], comment: "mix")
+    handle("submitMusic", args: [true])
+    expectCall("ui.done", args: [["tracks": ["two", "one"], "caption": "mix", "silent": true]])
+}
+
+test "the music caption belongs to the current selection" {
+    scenario("browse")
+    handle("toggleMusic", args: ["saved_0_1_1"])
+    expect(headed || element("caption").exists)
+    expect(headed || element("caption").frame.height == 36)
+    expectCall("ui.focus", args: ["caption"])
+    set(comment: "one\ntwo\nthree\nfour")
+    expect(headed || element("caption").frame.height > 36 && element("caption").frame.height <= 72)
+    handle("toggleMusic", args: ["second"])
+    handle("toggleMusic", args: ["saved_0_1_1"])
+    expect(comment != "")
+    handle("toggleMusic", args: ["second"])
+    expect(comment == "" && !element("caption").exists)
+}
+
+test "audio browse and search distinguish empty lists from pending results" {
+    set(query: "", browse: ["saved": [], "shared": [], "savedLoading": false])
+    expect(empty())
+    expect(headed || element("select_from_files").exists && element("empty_label").exists)
+    set(query: "Sample", results: ["query": "Old", "tracks": []])
+    expect(waiting() && !empty())
+    expect(element("search_loading").exists && !element("empty").exists)
+    set(results: ["query": "Sample", "tracks": []])
+    expect(!waiting() && empty())
+    expect(element("empty").exists && !element("select_from_files").exists)
+}
+
+test "only saved music and matching chats collapse after ten tracks" {
+    expect(!collapsedMusic("saved", 10) && collapsedMusic("saved", 11))
+    expect(!collapsedMusic("shared", 11) && !collapsedMusic("global", 11))
+    expect(!collapsedMusic("chats", 10) && collapsedMusic("chats", 11))
+    set(expanded: ["saved", "chats"])
+    expect(!collapsedMusic("saved", 20) && !collapsedMusic("chats", 20))
+    handle("change", args: ["query"])
+    expect(expanded == ["saved"] && collapsedMusic("chats", 20))
+}
+
+test "paging a section only requests visible uncollapsed music" {
+    scenario("browse")
+    set(source: "music", browse: ["saved": [], "savedCount": 16, "shared": []])
+    handle("loadMore", args: ["saved"])
+    handle("loadMore", args: ["global"])
+    expectCall("messages.loadAudio", args: ["music", false, "saved"], count: 0)
+    expectCall("messages.loadAudio", args: ["music", true, "global"], count: 0)
+    handle("loadMore", args: ["shared"])
+    expectCall("messages.loadAudio", args: ["music", false, "shared"])
+    set(expanded: ["saved"])
+    handle("loadMore", args: ["saved"])
+    expectCall("messages.loadAudio", args: ["music", false, "saved"])
+}
+
+test "music search ignores old page requests and bounds the chat section" {
+    scenario("search")
+    set(source: "music", query: "new")
+    handle("loadMore", args: ["chats"])
+    handle("loadMore", args: ["shared"])
+    expectCall("messages.loadAudio", args: ["music", true, "chats"], count: 0)
+    expectCall("messages.loadAudio", args: ["music", false, "shared"], count: 0)
+    set(query: "harbor")
+    expect(chatMatches() == 3)
+    handle("loadMore", args: ["chats"])
+    expectCall("messages.loadAudio", args: ["music", true, "chats"])
+    handle("loadMore", args: ["global"])
+    expectCall("messages.loadAudio", args: ["music", true, "global"])
+}

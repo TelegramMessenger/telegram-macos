@@ -1,0 +1,7 @@
+test "the game's browser menu offers Share, and the pick shares the game link" {
+    set(game: ["ready": true, "shareUser": "", "gameName": "lumber", "linkPrefix": "https://t.me/"])
+    handle("menuRequested")
+    expect(menu == [["title": "Share", "id": "share_game", "icon": "menu_share"]])
+    handle("menuPicked", args: ["share_game"])
+    expectCall("ui.share", args: ["https://t.me/gamebot?game=lumber"], count: 1)
+}

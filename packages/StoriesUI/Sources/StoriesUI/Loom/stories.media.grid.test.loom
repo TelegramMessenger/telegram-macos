@@ -1,0 +1,101 @@
+test "pressing a grid story opens it outside selection" {
+    handle("press", args: [["id": "story"]])
+    expectCall("ui.publish", args: [["action": "openStory", "key": "story"]])
+    expectCall("ui.publish", args: [["action": "toggleStory", "key": "story"]], count: 0)
+}
+
+test "pressing a grid story toggles it during selection" {
+    set(data: ["selecting": true, "rows": []])
+    handle("press", args: [["id": "story"]])
+    expectCall("ui.publish", args: [["action": "toggleStory", "key": "story"]])
+    expectCall("ui.publish", args: [["action": "openStory", "key": "story"]], count: 0)
+}
+
+test "a failed change shows the error alert and a deletion shows the check" {
+    handle("notice", args: ["error"])
+    expectCall("ui.info", args: ["An error occurred, please try again later."])
+    handle("notice", args: ["deleted"])
+    expectCall("ui.success", args: [3])
+}
+
+test "the grid fits columns to the width and keeps tiles at least 90 points wide" {
+    expect(gridLayout(360, false) == ["block": 360, "left": 0, "columns": 3, "tileWidth": 120, "tileHeight": 163])
+    expect(gridLayout(700, false).columns == 6)
+    expect(gridLayout(1000, true) == ["block": 600, "left": 200, "columns": 6, "tileWidth": 100, "tileHeight": 136])
+    expect(gridLayout(331, true) == ["block": 291, "left": 20, "columns": 3, "tileWidth": 97, "tileHeight": 132])
+    expect(gridLayout(150, false).columns == 1)
+}
+
+test "rows round the outer corners and the tile corners of the last row" {
+    set(data: ["standalone": false, "plain": false, "items": [["id": "a"], ["id": "b"], ["id": "c"], ["id": "d"]]])
+    expect(count(gridRows(gridLayout(360, false))) == 2)
+    expect(gridRows(gridLayout(360, false))[0].id == "row.a")
+    expect([gridRows(gridLayout(360, false))[0].tl, gridRows(gridLayout(360, false))[0].bl, gridRows(gridLayout(360, false))[0].br, gridRows(gridLayout(360, false))[0].width] == [20, 0, 20, 359])
+    expect([gridRows(gridLayout(360, false))[1].tl, gridRows(gridLayout(360, false))[1].bl, gridRows(gridLayout(360, false))[1].br, gridRows(gridLayout(360, false))[1].width] == [0, 20, 20, 119])
+    expect(gridRows(gridLayout(360, false))[1].cells[0].corners == [0, 0, 5, 0])
+    expect(gridRows(gridLayout(360, false))[0].cells[2].corners == [0, 0, 0, 0])
+}
+
+test "a single standalone row rounds every corner and plain lists round none" {
+    set(data: ["standalone": true, "plain": false, "items": [["id": "a"], ["id": "b"], ["id": "c"]]])
+    expect([gridRows(gridLayout(400, true))[0].tr, gridRows(gridLayout(400, true))[0].bl, gridRows(gridLayout(400, true))[0].height] == [20, 20, 164])
+    expect(gridRows(gridLayout(400, true))[0].cells[0].corners == [5, 0, 5, 0])
+    expect(gridRows(gridLayout(400, true))[0].cells[2].corners == [0, 5, 0, 5])
+    set(data: ["standalone": false, "plain": true, "items": [["id": "a"], ["id": "b"]]])
+    expect([gridRows(gridLayout(400, false))[0].tl, gridRows(gridLayout(400, false))[0].br, gridRows(gridLayout(400, false))[0].width] == [0, 0, 400])
+}
+
+test "views and spoken durations come from the raw counts" {
+    expect(views(["seenCount": 950]) == "950")
+    expect(views(["seenCount": 1500]) == "1.5K")
+    expect(views(["seenCount": nil]) == "")
+    expect(spokenDuration(["seconds": 0]) == nil)
+    expect(spokenDuration(["seconds": 65]) == "1 minute, 5 seconds")
+}
+
+test "selection reserves the panel plus its gap and a quick return cancels removal" {
+    handle("panelVisibility", args: [true])
+    expect(element("story-panel").frame.height == 50)
+    expectEvent("bottomInset", args: [60], count: 1)
+    handle("panelVisibility", args: [false])
+    advance(100)
+    expect(element("story-panel").exists)
+    handle("panelVisibility", args: [true])
+    advance(250)
+    expect(element("story-panel").exists)
+    handle("panelVisibility", args: [false])
+    advance(250)
+    expect(!element("story-panel").exists)
+    expectEvent("bottomInset", args: [0], count: 2)
+}
+test "escape leaves selection and the archive uses its own title" {
+    set(own: true, archived: true, data: ["selecting": true, "items": []])
+    handle("appear")
+    expect(state("titleKey") == "StoryMedia.Title.Archive")
+    handle("key", args: ["escape"])
+    expectCall("ui.publish", args: [["action": "toggleSelection"]], count: 1)
+}
+
+test "the navigation status clears when the archive empties" {
+    handle("total", args: [0])
+    expectEvent("status", args: [nil])
+}
+
+test "posted story tiles keep even gutters and the portrait ratio at modal width" {
+    set(width: 431, data: ["standalone": false, "transparent": false, "albums": true, "isMy": false, "items": [["id": "a", "art": "icon.chatActions", "seconds": 13, "timestamp": 1797000000], ["id": "b", "art": "icon.chatActions", "timestamp": 1797000000]]])
+    expect(postedGrid(431) == ["block": 422, "left": 4, "columns": 4, "tileWidth": 106, "tileHeight": 152, "gap": 2])
+    expect(element("art.b").frame.x - element("art.a").frame.x == mediaGrid(431, false).tileWidth)
+    expect(element("art.a").frame.width == mediaGrid(431, false).tileWidth - (mediaGrid(431, false).gap ?? 1))
+}
+
+test "my account offers story creation near the last row and avoids duplicate album actions" {
+    set(accountPage: true, viewportHeight: 200, width: 431, data: ["items": [], "albums": false, "selecting": false, "album": false, "loading": false, "standalone": false])
+    expect(showStoryAction())
+    tap("account-album")
+    expectCall("ui.publish", args: [["action": "newAlbum"]])
+    tap("account-story")
+    expectCall("ui.publish", args: [["action": "addStory"]])
+    set(data: ["items": [], "albums": true, "selecting": true])
+    expect(!showStoryAction())
+    expect(!element("account-album").exists)
+}

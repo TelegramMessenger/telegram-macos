@@ -1,0 +1,16 @@
+component TypingDots(d) {
+    let ease = cubicBezier(0.075, 0.82, 0.165, 1)
+    let side = max(4.67, d.w * 0.14)
+    let baseline = d.h * 0.55 - side / 2
+    let left = d.w * 0.25 - side / 2
+    let middle = d.w * 0.5 - side / 2
+    let right = d.w * 0.75 - side / 2
+    ZStack(alignment: .topLeading) {
+        Circle().fill(d.color).frame(width: side, height: side).offset(x: left, y: baseline)
+            .keyframes(scale: [0.57, 1, 0.57, 0.57], times: [0, 0.4, 0.8, 1], duration: 0.8, repeat: true, curve: ease, since: d.start)
+        Circle().fill(d.color).frame(width: side, height: side).offset(x: middle, y: baseline)
+            .keyframes(scale: [0.57, 0.57, 1, 0.57, 0.57], times: [0, 0.1875, 0.5875, 0.9875, 1], duration: 0.8, repeat: true, curve: ease, since: d.start)
+        Circle().fill(d.color).frame(width: side, height: side).offset(x: right, y: baseline)
+            .keyframes(scale: [0.62, 0.57, 0.57, 1, 0.62], times: [0, 0.175, 0.375, 0.775, 1], duration: 0.8, repeat: true, curve: ease, since: d.start)
+    }.frame(width: d.w, height: d.h).offset(x: d.x, y: d.y).id("typing-dots")
+}

@@ -1,4 +1,3 @@
-import Foundation
 import Postbox
 import TelegramCore
 
@@ -9,18 +8,6 @@ public enum CachedChannelAdminRank: Codable, Equatable {
     case owner(String?)
     case admin(String?)
     case member(String?)
-
-    public var isOwner: Bool {
-        if case .owner = self { return true }
-        return false
-    }
-
-    public var customTitle: String? {
-        switch self {
-        case let .owner(rank), let .admin(rank), let .member(rank):
-            return rank
-        }
-    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
@@ -85,21 +72,38 @@ public final class CachedChannelAdminRanks: Codable {
         self.ranks = ranks
     }
     
+    private struct DecodedRanks: Decodable {
+        let values: [PeerId: CachedChannelAdminRank]
+
+        init(from decoder: Decoder) throws {
+            var entries = try decoder.unkeyedContainer()
+            var ranks: [PeerId: CachedChannelAdminRank] = [:]
+            if let count = entries.count, count > 2 {
+                ranks.reserveCapacity(count / 2)
+            }
+            while !entries.isAtEnd {
+                let id = try entries.decode(DictionaryKey.self).key
+                guard !entries.isAtEnd else {
+                    throw DecodingError.dataCorruptedError(in: entries, debugDescription: "Missing admin rank")
+                }
+                ranks[id] = try entries.decode(CachedChannelAdminRank.self)
+            }
+            values = ranks
+        }
+    }
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-
-        let dict = try container.decode([DictionaryKey: CachedChannelAdminRank].self, forKey: "ranks")
-        var mappedDict: [PeerId: CachedChannelAdminRank] = [:]
-        for (key, value) in dict {
-            mappedDict[key.key] = value
-        }
-        self.ranks = mappedDict
+        ranks = try container.decode(DecodedRanks.self, forKey: "ranks").values
     }
-    
+
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
 
         var mappedDict: [DictionaryKey: CachedChannelAdminRank] = [:]
+        if self.ranks.count > 1 {
+            mappedDict.reserveCapacity(self.ranks.count)
+        }
         for (k, v) in self.ranks {
             mappedDict[DictionaryKey(k)] = v
         }
@@ -118,7 +122,7 @@ public func cachedChannelAdminRanksEntryId(peerId: PeerId) -> ItemCacheEntryId {
     return ItemCacheEntryId(collectionId: 100, key: CachedChannelAdminRanks.cacheKey(peerId: peerId))
 }
 
-public func updateCachedChannelAdminRanks(postbox: Postbox, peerId: PeerId, ranks: Dictionary<PeerId, CachedChannelAdminRank>) -> Signal<Void, NoError> {
+func updateCachedChannelAdminRanks(postbox: Postbox, peerId: PeerId, ranks: Dictionary<PeerId, CachedChannelAdminRank>) -> Signal<Void, NoError> {
     return postbox.transaction { transaction -> Void in
         if let entry = CodableEntry(CachedChannelAdminRanks(ranks: ranks)) {
             transaction.putItemCacheEntry(id: ItemCacheEntryId(collectionId: 100, key: CachedChannelAdminRanks.cacheKey(peerId: peerId)), entry: entry)

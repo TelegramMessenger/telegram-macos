@@ -3,43 +3,45 @@ import XCTest
 @testable import DocumentXPC
 
 final class DocumentServiceTests: XCTestCase {
-    func testImmediateNextRequestCannotRaceAdmissionRelease() throws {
+    func testChainedRequestsAdmissionReleaseAndDistinctParserRejection() throws {
         #if DEBUG
-        let session = DocumentSession(sandboxed: true)
-        let marker = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
-        marker.initialize(to: 0)
-        defer { marker.deinitialize(count: 1); marker.deallocate() }
-        session.testMarker = marker
-        let done = expectation(description: "chained parser requests")
+        let session = try makeDebugSession()
         let input = Data("{\\rtf1\\ansi hello}".utf8)
-        session.importText(input, request: 1, format: DocumentTextFormat.rtf.rawValue) { first in
-            XCTAssertNotNil(DocumentWire.decode(DocumentAttributedText.self, data: first))
-            session.importText(input, request: 2, format: DocumentTextFormat.rtf.rawValue) { second in
-                XCTAssertNotNil(DocumentWire.decode(DocumentAttributedText.self, data: second))
-                done.fulfill()
+        awaitCallback("chained parser requests") { done in
+            session.importText(input, request: 1, format: DocumentTextFormat.rtf.rawValue) { first in
+                XCTAssertNotNil(DocumentWire.decode(DocumentAttributedText.self, data: first))
+                session.importText(input, request: 2, format: DocumentTextFormat.rtf.rawValue) { second in
+                    XCTAssertNotNil(DocumentWire.decode(DocumentAttributedText.self, data: second))
+                    done()
+                }
             }
         }
-        wait(for: [done], timeout: 2)
+        let rejected: Data? = awaitCallback("terminal parser rejection") { session.importText(Data([255, 0, 255]), request: 1, format: DocumentTextFormat.rtf.rawValue, reply: $0) }
+        XCTAssertEqual(rejected, Data())
         #else
         throw XCTSkip("Direct parser session test requires debug-only memory board")
         #endif
     }
 
-    func testParserRejectionIsDistinctFromAdmissionRefusal() throws {
-        #if DEBUG
+    func testFreshRecognitionHelperRunLoopAndWarmTransactions() throws {
+        let data = try Data(contentsOf: repoRoot.appendingPathComponent("Telegram-Mac/DocumentService/Info.plist"))
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual((plist["XPCService"] as? [String: Any])?["RunLoopType"] as? String, "NSRunLoop")
+
         let session = DocumentSession(sandboxed: true)
-        let marker = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
-        marker.initialize(to: 0)
-        defer { marker.deinitialize(count: 1); marker.deallocate() }
-        session.testMarker = marker
-        let done = expectation(description: "terminal parser rejection")
-        session.importText(Data([255, 0, 255]), request: 1, format: DocumentTextFormat.rtf.rawValue) { value in
-            XCTAssertEqual(value, Data())
-            done.fulfill()
-        }
-        wait(for: [done], timeout: 2)
-        #else
-        throw XCTSkip("Direct parser session test requires debug-only memory board")
-        #endif
+        var replies = 0
+        session.retainWarmth { replies += 1 }; XCTAssertEqual(replies, 0)
+        session.retainWarmth { replies += 1 }; XCTAssertEqual(replies, 1)
+        session.releaseWarmth(); session.releaseWarmth(); XCTAssertEqual(replies, 2)
+
+        let invalidated = DocumentSession(sandboxed: true)
+        var invReplies = 0
+        invalidated.retainWarmth { invReplies += 1 }
+        invalidated.invalidate(); XCTAssertEqual(invReplies, 1)
+        invalidated.retainWarmth { invReplies += 1 }; invalidated.releaseWarmth(); XCTAssertEqual(invReplies, 2)
+
+        var unsandboxedReplies = 0
+        DocumentSession(sandboxed: false).retainWarmth { unsandboxedReplies += 1 }
+        XCTAssertEqual(unsandboxedReplies, 1)
     }
 }

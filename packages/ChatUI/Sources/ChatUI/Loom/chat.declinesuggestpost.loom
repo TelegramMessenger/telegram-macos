@@ -24,8 +24,7 @@ on primary() {
 
 on submit(id) { emit("primary") }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card { InputRow(text: $comment, id: "comment", placeholder: l10n("DeclineSuggestPost.Placeholder.Comment"), limit: 255, counter: true) }
-    Footer(text: l10n("DeclineSuggestPost.Description"))
-}
+FormPage(sections: [
+    ["footer": l10n("DeclineSuggestPost.Description"), "rows": [
+        ["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("DeclineSuggestPost.Placeholder.Comment"), "limit": 255, "counter": true]]]
+])

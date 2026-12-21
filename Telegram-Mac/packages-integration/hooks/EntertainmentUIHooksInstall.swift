@@ -1,24 +1,18 @@
 import ImageDecodeXPC
-import Cocoa
 import AppAnalytics
-import InputView
-import TGUIKit
+import LoomAppKit; import TelegramTheme
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
-import TelegramMediaUtils
-import ChatModeTypes
 import ChatUI
 import ChannelSettingsUI
 import EntertainmentUI
-import EmojiData
-import ForumSettingsUI
+import TelegramHelpers
+
 import ImageCanvasUI
 import InputDataUI
-import TextRecognizing
-import FilePanels
-import PremiumStatusViews
+import OnDeviceSpeech
+import FeatureScreensUI
 import PreviewSenderUI
 
 private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStickerImage?, NoError> {
@@ -62,14 +56,14 @@ func presentStickerImageEditor(context: any AccountContextProtocol, window: Wind
                         return doneMenu(stickerImage(url, size), close)
                     }
                 }
-                guard let controller = EditImageCutoutLoomController(
-                    context: context, window: window, image: image, allowsWholeImage: true, doneMenu: menu,
-                    completion: { url, size in completion(stickerImage(url, size)) },
-                    onPresented: { journey?.editorShown() },
-                    onCancelled: { journey?.cancel() },
-                    onOutputPrepared: { cutout in journey?.editorApplied(mode: cutout ? .cutout : .wholeImage) },
-                    onPreparationFailed: { journey?.blocked(.preparation) }
-                ) else {
+                guard let controller = LoomScreens.modal("imagecanvas.cutout", context: context, state: ["allowsWholeImage": true], native: [
+                    "window": window, "image": image, "doneMenu": menu as Any,
+                    "completion": { (url: URL, size: CGSize) in completion(stickerImage(url, size)) },
+                    "presented": { () -> Void in journey?.editorShown() },
+                    "cancelled": { () -> Void in journey?.cancel() },
+                    "prepared": { (cutout: Bool) -> Void in journey?.editorApplied(mode: cutout ? .cutout : .wholeImage) },
+                    "failed": { () -> Void in journey?.blocked(.preparation) }
+                ]) else {
                     journey?.fail(.preparation)
                     presentation.end()
                     return
@@ -81,7 +75,7 @@ func presentStickerImageEditor(context: any AccountContextProtocol, window: Wind
                     journey?.endEditor()
                     presentation.end()
                 }
-                showModal(with: controller, for: window, animationType: .scaleCenter)
+                LoomScreens.present(controller, for: window, style: .alert)
             } else {
                 _ = analyticsContext.preservingPresentation(makeWholeStickerImage(image)).start(next: { result in
                     if let result = result {
@@ -97,27 +91,10 @@ func presentStickerImageEditor(context: any AccountContextProtocol, window: Wind
 }
 
 func installEntertainmentUIHooks() {
-    var hooks = EntertainmentUIHooks(makePreviewSender: { file, chatInteraction in
-        return PreviewSenderController(appFile: file, chatInteraction: chatInteraction as! ChatInteraction)
-    }, makeTopicIconFile: { title, iconColor, isGeneral in
-        return ChatInterfaceHooks.shared.makeTopicIconFile(title, iconColor, isGeneral)
-    }, previewViewType: { kind in
-        switch kind {
-        case .gif:
-            return GifPreviewModalView.self
-        case .animatedSticker:
-            return AnimatedStickerPreviewModalView.self
-        case .sticker:
-            return StickerPreviewModalView.self
-        }
-    }, launchSendFlight: { chatInteraction, view, rect, sourceLayer, mediaId in
-        let player = (view as? GIFContainerView)?.player
-        let snapshot = player?.image ?? player?.imageHolder
-        guard let chatInteraction = chatInteraction as? ChatInteraction,
-              let source = ChatMediaSendFlightSource(view: view, rect: rect, snapshot: snapshot, sourceLayer: sourceLayer) else {
-            return
-        }
-        chatInteraction.mediaSendFlight?.launch(source, mediaId: mediaId)
+    var hooks = EntertainmentUIHooks(launchSendFlight: { chatInteraction, view, rect, sourceLayer, mediaId in
+        guard let flight = (chatInteraction as? ChatInteraction)?.mediaSendFlight,
+              let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: sourceLayer) else { return }
+        flight.launch(source, mediaId: mediaId)
     })
     hooks.appendPackEmojiWithContext = { interaction, text, analyticsContext in
         if let interaction = interaction as? ChatInteraction {
@@ -125,7 +102,7 @@ func installEntertainmentUIHooks() {
         } else {
             let presentation = analyticsContext.beginPresentation()
             defer { presentation.end() }
-            _ = interaction.appendText(chatInputTextExcludingAnalytics(text), selectedRange: nil)
+            _ = interaction.appendText(text.excludingAnalytics, selectedRange: nil)
         }
     }
     hooks.sendPackStickerWithContext = { interaction, file, silent, scheduled, analyticsContext in
@@ -150,15 +127,6 @@ func installEntertainmentUIHooks() {
     }
     hooks.emojiPanelCategories = {
         return EmojiPanelStore.shared.panel().categories
-    }
-    hooks.makeStickerPremiumPreview = { account in
-        StickerPremiumPreview(account: account)
-    }
-    hooks.makeStarsEffectLayer = { color, effectSize, frame in
-        let starsLayer = StarsEffectLayer()
-        starsLayer.frame = frame
-        starsLayer.update(color: color, size: effectSize)
-        return starsLayer
     }
     EntertainmentUIHooks.install(hooks)
     AppActions.register(.forumMakeTopicEmojiPicker) { context, input in
@@ -195,10 +163,5 @@ func installEntertainmentUIHooks() {
             _ = interactions
             panel.setSelectedItems(ids.map { .init(source: .custom($0), type: .normal) })
         })
-    }
-    AppActions.register(.channelSettingsMakeEmojiPackPreviewModal) { context, input in
-        let (reference, remove, onAdd) = input
-        let references: [StickerPackPreviewSource] = [.emoji(reference)]
-        return StickerPackPreviewModalController(context, peerId: nil, references: references, onAdd: onAdd, source: remove ? .removeGroupEmojiPack : .installGroupEmojiPack)
     }
 }

@@ -8,11 +8,21 @@ meta button = "RichTextEditor.Apply"
 meta returnKey = "primary"
 meta analytics = "chat.rich_editor.formula"
 
-import richTextEditor
 import ui
 
 state latex = ""
 state modalWidth = 360
+
+func ghost(latex) = trim(latex) == ""
+func formulaLatex(latex) = ghost(latex) ? "E=mc^2" : trim(latex)
+func fittedSize(size, maxWidth) = size[0] > maxWidth && size[0] > 0 ? [maxWidth, floor(size[1] * (maxWidth / size[0]))] : size
+func formulaPreview(latex, maxWidth) {
+    let size = ui.attachmentMetrics(formulaLatex(latex))
+    let fitted = size == nil ? [0, 0] : fittedSize(size, maxWidth)
+    return size == nil
+        ? ["image": "", "width": 0, "height": 0, "status": ghost(latex) ? "empty" : "invalid"]
+        : ["image": "richTextFormula:" + (ghost(latex) ? "secondary@0.35" : "text") + ":" + formulaLatex(latex), "width": fitted[0], "height": fitted[1], "status": "ok"]
+}
 
 on submit(id) {
     if id == "latex" { emit("primary") }
@@ -22,26 +32,21 @@ on primary() {
     ui.done(trim(latex))
 }
 
-Screen {
-    let preview = richTextEditor.formulaPreview(latex, max(40, modalWidth - 68))
-    SectionGap().frame(height: 10)
-    Header(text: l10n("RichTextEditor.LatexSection"))
-    Card(trailing: 0) {
-        InputRow(text: $latex, id: "latex", placeholder: "E=mc^2", limit: 1024, counter: true)
-    }
-    SectionGap()
-    Header(text: l10n("RichTextEditor.ResultSection"))
-    Card(trailing: 0) {
+FormPage(sections: [
+    ["header": l10n("RichTextEditor.LatexSection"), "trailing": 0, "rows": [["kind": "input", "id": "latex", "value": $latex, "placeholder": "E=mc^2", "limit": 1024, "counter": true]]],
+    ["header": l10n("RichTextEditor.ResultSection"), "trailing": 0, "rows": [["kind": "preview", "id": "preview"]]]
+]) {
+    slot row(r) {
+        let preview = formulaPreview(latex, max(40, modalWidth - 68))
+        let invalid = preview.status == "invalid"
         ZStack {
             if preview.image != "" {
-                Image(preview.image)
+                Picture(name: preview.image)
                     .frame(width: preview.width, height: preview.height)
                     .contentMode("stretch")
                     .accessibility(role: "none")
             } else {
-                Text(l10n(preview.status == "invalid" ? "RichTextEditor.InvalidFormula" : "RichTextEditor.FormulaPreviewPlaceholder"))
-                    .font(.body)
-                    .color(preview.status == "invalid" ? "red" : "secondary")
+                Label(l10n(invalid ? "RichTextEditor.InvalidFormula" : "RichTextEditor.FormulaPreviewPlaceholder"), role: invalid ? "destructive" : "secondary")
                     .textAlign(.center)
                     .fillWidth()
             }
@@ -50,6 +55,6 @@ Screen {
         .frame(minHeight: 60)
         .fillWidth()
         .id("preview")
-        .accessibility(l10n("VoiceOver.RichEditor.FormulaResult"), role: "staticText", value: preview.status == "invalid" ? l10n("RichTextEditor.InvalidFormula") : (trim(latex) == "" ? l10n("RichTextEditor.FormulaPreviewPlaceholder") : trim(latex)))
+        .accessibility(l10n("VoiceOver.RichEditor.FormulaResult"), role: "staticText", value: invalid ? l10n("RichTextEditor.InvalidFormula") : (trim(latex) == "" ? l10n("RichTextEditor.FormulaPreviewPlaceholder") : trim(latex)))
     }
 }

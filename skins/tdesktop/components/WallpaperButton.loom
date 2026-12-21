@@ -1,0 +1,29 @@
+component WallpaperButton(kind = "close", tint = nil, tintAlpha = nil) {
+    if kind == "apply" {
+        ZStack { content }
+            .pixelCenter()
+            .fillWidth()
+            .frame(height: 36)
+            .background("filledButton")
+            .cornerRadius(4)
+            .pressColor("accentHighlight")
+            .pressScale(1)
+            .pressOpacity(1)
+    } else if kind == "round" {
+        ZStack { content }
+            .pixelCenter()
+            .frame(width: 40, height: 40)
+            .background(color(tint ?? "#000000", tintAlpha ?? 0.24))
+            .cornerRadius(20)
+            .pressScale(1)
+            .pressOpacity(0.8)
+    } else {
+        ZStack { content }
+            .pixelCenter()
+            .frame(width: 36, height: 36)
+            .background("#0000003C")
+            .cornerRadius(18)
+            .pressScale(1)
+            .pressOpacity(0.8)
+    }
+}

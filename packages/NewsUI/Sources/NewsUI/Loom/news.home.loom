@@ -1,11 +1,16 @@
+import navigate
 import newsHome
 import newsList
 import newsSearch
 import ui
+import motion
 import "./news.list.loom"
+import "./news.list.skeleton.loom"
+import "./news.post.loom"
 import "./news.search.loom"
 
 meta background = "clear"
+meta column = true
 meta acceptsFocus = false
 meta structuralAnimation = 0
 meta widthState = "width"
@@ -13,6 +18,8 @@ meta heightState = "height"
 meta hitTestDepthContainer = "newsRoot"
 
 state data = ["mode": 0] from newsHome.state()
+state reduceMotion = false from motion.reduced()
+state now = 0
 state reading = nil from newsHome.reading()
 state channelList = []
 state selectedChannel = nil
@@ -26,8 +33,10 @@ state postIdentities = []
 state readingOrdinal = -1
 state readingFraction = 0
 state readingJump = false
+state reducedMotion = false from motion.reduced()
 state readingSnap = false
 state channelsSnap = false
+state channelsWriting = false
 state tabSeq = 0
 state revealing = false
 state revealSeq = 0
@@ -37,7 +46,6 @@ state readingEdge = nil from newsHome.readingEdge()
 state readingRow = -1
 state channelsSignature = []
 state channelPages = [nil, nil]
-state listHovered = false
 state listHeight = 0
 state jumpLock = false
 state width = 0
@@ -62,21 +70,23 @@ state pinchTotal = 0
 state pinchAnimation = 0
 state pinchArmed = true
 state pinchDirection = 0
+state standalone = false
+state searchBarOpen = false
+state returningFromSidebarSearch = false
 state query = ""
-state channelQuery = ""
 state searchFocused = false
 state searchResponder = false
 state searchBusy = false
 state pill0 = ["unreadAbove": nil, "phase": "idle", "animated": false] from newsList.pill(0)
 state chrome0 = ["top": 0, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0] from newsList.chrome(0)
 state edge0 = ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false] from newsList.edge(0)
-state refresh0 = ["phase": "idle", "gap": 0, "threshold": 13.5, "at": 0, "bob": false, "wobble": false] from newsList.refresh(0)
+state refresh0 = ["phase": "idle", "gap": 0, "at": 0] from newsList.refresh(0)
 state rows0 = [] from newsList.rows(0)
 state avatars0 = [] from newsList.avatars(0)
 state pill1 = ["unreadAbove": nil, "phase": "idle", "animated": false] from newsList.pill(1)
 state chrome1 = ["top": 0, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0] from newsList.chrome(1)
 state edge1 = ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false] from newsList.edge(1)
-state refresh1 = ["phase": "idle", "gap": 0, "threshold": 13.5, "at": 0, "bob": false, "wobble": false] from newsList.refresh(1)
+state refresh1 = ["phase": "idle", "gap": 0, "at": 0] from newsList.refresh(1)
 state rows1 = [] from newsList.rows(1)
 state avatars1 = [] from newsList.avatars(1)
 state searchSession = 0
@@ -85,81 +95,96 @@ state searchAvatars = [] from newsSearch.avatars(searchSession)
 state searchTerm = ""
 state searchAttempt = 0
 state searchRequest = nil
-state searchResponse = nil from newsSearch.results(searchRequest, 50, 0.3)
+state searchResponse = nil from newsSearch.results(searchRequest, 50, standalone ? (searchRequest.immediate == true ? 0 : 0.9) : 0.3)
 state searchStatus = "idle"
 state deferred = 0
 
 func pinchAnchor(top, extent, bottom) = extent > 0 ? (top + extent - bottom) / 2 / extent : 0.5
 
-func pageCornerRadius() = modernChrome ? 20 : 8
-
-func wideList() = data.settingsInline == true
-
-func channelFilter() = lower(trim(channelQuery))
-
-func firstRuns(list) = filter(list, (c, i) => findIndex(list, d => d.avatar == c.avatar) == i)
-
-func filteredChannels(list) = channelFilter() == "" ? list : firstRuns(filter(list, c => c.kind == "channel" && contains(lower(c.name), channelFilter())))
+func wideList() = data.hasReader == true
 
 func currentPosts() = filter(page == 1 ? rows1 : rows0, r => r.kind == "post" || (r.kind == "stub" && r.identity != nil))
 
-func indexedPosts(posts) = map(zip(range(count(posts)), posts), z => ["i": z[0], "p": z[1], "avatar": z[1].avatar])
-
-func runOf(s, k, starts, indexed, order, blocks) {
-    let first = s.i
-    let last = k + 1 < count(starts) ? starts[k + 1].i - 1 : count(indexed) - 1
-    let p = order[first]
-    let b = upperBound(blocks, p, 0, count(blocks)) - 1
-    let end = b + 1 < count(blocks) ? blocks[b + 1] : count(order)
-    return ["kind": "channel", "key": "r_\(s.p.identity != nil ? s.p.identity : s.p.key)", "rowKey": s.p.key, "n": k, "avatar": s.avatar, "name": s.p.name, "time": s.p.time, "date": s.p.date, "count": last - first + 1, "first": first, "last": last, "a": p - blocks[b] + 1, "total": end - blocks[b], "identities": map(slice(indexed, first, last + 1), x => x.p.identity), "status": s.p.status, "statusIcon": s.p.statusIcon, "statusW": s.p.statusW, "statusH": s.p.statusH, "hasSelected": false, "bucket": page == 1 ? bucketOf(s.p.date) : ""]
+func channelRank(positions, start, lo, hi) {
+    let mid = floor((lo + hi) / 2)
+    return hi - lo <= 128 ? indexOf(positions, start, lo)
+        : positions[mid] < start ? channelRank(positions, start, mid + 1, hi)
+        : channelRank(positions, start, lo, mid)
 }
 
-func runsOf(indexed) {
-    let starts = filter(indexed, (x, i) => i == 0 || indexed[i - 1].avatar != x.avatar)
-    let ranked = sort(map(indexed, x => ["k": "\(x.avatar)|\(padStart(str(x.i), 7, "0"))", "i": x.i, "avatar": x.avatar]), "k")
-    let blocks = filter(range(count(ranked)), p => p == 0 || ranked[p - 1].avatar != ranked[p].avatar)
-    let order = map(sort(map(ranked, (x, p) => ["i": x.i, "p": p]), "i"), x => x.p)
-    return map(starts, (s, k) => runOf(s, k, starts, indexed, order, blocks))
+func runOf(start, k, starts, posts, positions, today) {
+    let post = posts[start]
+    let end = starts[k + 1] ?? count(posts)
+    let occurrences = positions[post.avatar ?? ""]
+    let total = count(occurrences)
+    let rank = channelRank(occurrences, start, 0, total)
+    return ["kind": "channel", "key": "r_\(post.identity != nil ? post.identity : post.key)", "rowKey": post.key, "n": k, "avatar": post.avatar, "name": post.name, "time": post.time, "date": post.date, "timeDate": post.timeDate, "dateText": post.dateText, "count": end - start, "first": start, "last": end - 1, "a": rank + 1, "total": total, "identities": map(slice(posts, start, end), "identity"), "status": newsStatusSource(post), "statusIcon": newsStatusIcon(post), "statusW": post.statusW, "statusH": post.statusH, "hasSelected": false, "bucket": today == nil ? "" : bucketOf(post.date, today)]
 }
 
-func channelsNow() = page == 1 ? data.now : 0
+func clockNow() = now > 0 ? now : (data.now ?? 0)
+
+func runsOf(posts) {
+    let indices = range(count(posts))
+    let starts = filter(indices, i => i == 0 || posts[i - 1].avatar != posts[i].avatar)
+    let positions = groupBy(indices, i => posts[i].avatar ?? "")
+    let today = page == 1 && data.now != nil ? dayOf(data.now) : nil
+    return map(starts, (start, k) => runOf(start, k, starts, posts, positions, today))
+}
+
+func channelSignature() = [page, page == 1 ? data.now : 0, page == 1 ? (data.tz ?? 0) : 0, pageRows()]
 
 func dayOf(ts) = floor((ts + (data.tz == nil ? 0 : data.tz)) / 86400)
 
-func bucketOf(ts) = ts == nil || data.now == nil ? "" : (data.now - ts < 3600 ? "now" : (dayOf(ts) == dayOf(data.now) ? "today" : (dayOf(ts) == dayOf(data.now) - 1 ? "yesterday" : "d\(dayOf(ts))")))
+func dayBucket(day, today) = day == today ? "today" : (day == today - 1 ? "yesterday" : "d\(day)")
+
+func bucketOf(ts, today) = ts == nil ? "" : (data.now - ts < 3600 ? "now" : dayBucket(dayOf(ts), today))
 
 func bucketTitle(bucket, ts) = bucket == "now" ? l10n("News.Channels.Now") : (bucket == "today" ? l10n("News.Channels.EarlierToday") : (bucket == "yesterday" ? l10n("News.Channels.Yesterday") : formatDate(ts, "medium")))
 
 func headerOf(c) = ["kind": "header", "key": "h_\(c.bucket)", "title": bucketTitle(c.bucket, c.date), "bucket": c.bucket]
 
-func bucketGroups(channels, buckets) = map(buckets, b => filter(channels, c => c.bucket == b))
+func bucketGroups(channels, buckets) = map(buckets, b => filterEq(channels, "bucket", b))
 
 func sectionedGroups(groups) = reduce(groups, [], (acc, g) => acc + [headerOf(g[0])] + g)
 
-func sectioned(channels) = count(unique(map(channels, c => c.bucket))) < 2 ? channels : sectionedGroups(bucketGroups(channels, unique(map(channels, c => c.bucket))))
+func sectioned(channels, buckets) = count(buckets) < 2 ? channels : sectionedGroups(bucketGroups(channels, buckets))
+
+func itemOffsets(items, buckets) {
+    let sections = groupBy(range(count(buckets)), i => buckets[i])
+    return count(buckets) < 2 ? map(range(count(items)), j => 50 * j)
+        : map(items, (it, j) => 50 * j - 20 * (sections[it.bucket][0] + (it.kind == "header" ? 0 : 1)))
+}
 
 func itemHeight(it) = it.kind == "header" ? 30 : 50
 
-func derivedChannels() = sectioned(runsOf(indexedPosts(currentPosts())))
+func derivedChannels() {
+    let channels = runsOf(currentPosts())
+    return sectioned(channels, unique(map(channels, "bucket")))
+}
 
 func shownChannels() = count(channelList) > 0 ? channelList : derivedChannels()
 
 func refreshChannels() {
-    let signature = [pageRows(), page, channelsNow()]
+    let signature = channelSignature()
     if signature == channelsSignature && count(channelList) > 0 {
         applyReading()
         return
     }
     channelsSignature = signature
-    let indexed = indexedPosts(currentPosts())
-    let items = sectioned(runsOf(indexed))
+    let posts = currentPosts()
+    let channels = runsOf(posts)
+    let buckets = unique(map(channels, "bucket"))
+    let items = sectioned(channels, buckets)
+    if count(channelList) == 0 && count(items) > 0 {
+        channelsWriting = true
+        after(2.0) { channelsWriting = false }
+    }
     channelList = items
-    let headers = filter(map(items, (it, j) => it.kind == "header" ? j : -1), j => j >= 0)
-    itemY = map(items, (it, j) => 50 * j - 20 * lowerBound(headers, j, 0, count(headers)))
+    itemY = itemOffsets(items, buckets)
     rowFirsts = map(items, (it, j) => it.kind == "channel" ? it.first : (j + 1 < count(items) ? items[j + 1].first : 1000000000))
     listHeight = count(items) == 0 ? 0 : 4 + itemY[count(items) - 1] + itemHeight(items[count(items) - 1])
-    postCount = count(indexed)
-    postIdentities = map(indexed, x => x.p.identity)
+    postCount = count(posts)
+    postIdentities = map(posts, "identity")
     channelsVersion = channelsVersion + 1
     readingSnap = true
     channelsSnap = true
@@ -168,7 +193,7 @@ func refreshChannels() {
     let picked = filter(items, c => c.kind == "channel" && c.hasSelected)
     selectedChannel = count(picked) > 0 ? picked[0].avatar : nil
     applyReading()
-    emit("channelsReplaced")
+    newsHome.channelsReplaced()
 }
 
 func refreshUnread() {
@@ -177,12 +202,7 @@ func refreshUnread() {
 
 func readingAvatar() = reading != nil && reading.avatar != nil ? reading.avatar : (reading != nil ? reading : selectedChannel)
 
-func channelFirst(avatar) = count(filter(channelList, c => c.kind == "channel" && c.avatar == avatar)) > 0 ? filter(channelList, c => c.kind == "channel" && c.avatar == avatar)[0].first : -1
-
-func lowerBound(xs, v, lo, hi) {
-    let mid = floor((lo + hi) / 2)
-    return lo >= hi ? lo : (xs[mid] < v ? lowerBound(xs, v, mid + 1, hi) : lowerBound(xs, v, lo, mid))
-}
+func channelFirst(avatar) = find(channelList, c => c.kind == "channel" && c.avatar == avatar)?.first ?? -1
 
 func upperBound(xs, v, lo, hi) {
     let mid = floor((lo + hi) / 2)
@@ -228,11 +248,17 @@ func pillTop() = 4 + rowTop(readingRow)
 
 func pillHeight() = rowPill(readingRow)
 
+func pinchProgress(ratio) = ratio > 0 ? log(ratio) / (0 - log(0.8)) : nil
+
+func pinchTangent(progress) {
+    let e = pow(2.718281828459045, 2 * max(-20, min(20, progress)))
+    return (e - 1) / (e + 1)
+}
+
 func updatePinch(ratio) {
-    let sample = newsHome.pinchMath(ratio)
-    pinch = sample == nil || sample.reduceMotion ? 1 : 1 + 0.04 * sample.tangent
-    if sample != nil {
-        let progress = sample.progress
+    let progress = pinchProgress(ratio)
+    pinch = progress == nil || reduceMotion ? 1 : 1 + 0.04 * pinchTangent(progress)
+    if progress != nil {
         if abs(progress) <= 0.5 || progress * pinchDirection < 0 {
             pinchArmed = true
         }
@@ -246,14 +272,17 @@ func updatePinch(ratio) {
 
 func modeItem(mode, title, image) = ["title": title, "id": mode == 0 ? "compact" : "expanded", "checked": data.mode == mode, "image": image]
 
-func moreMenu() = [
+func moreMenu() = standalone ? [
+    ["title": l10n("SearchField.Search"), "id": "search", "icon": "menu_search"],
+    ["title": l10n("AccountViewController.Title"), "id": "settings", "icon": "menu_gear"]
+] : [
     ["title": l10n("News.Controller.ReloadFeed"), "id": "reload", "icon": "menu_reload"],
     ["title": l10n("News.Controller.MarkAllRead"), "id": "read", "icon": "menu_read"],
     ["title": l10n("News.Settings.Title"), "id": "settings", "icon": "menu_gear"]
-] + (data.hasReader == true ? [] : [
+] + (wideList() ? [] : [
     ["separator": true],
-    modeItem(0, l10n("News.Controller.Compact"), "icon.newsMenuCompact"),
-    modeItem(1, l10n("News.Controller.Expanded"), "icon.newsMenuExpanded")
+    modeItem(0, l10n("News.Controller.Compact"), "theme:NewsCompact:text"),
+    modeItem(1, l10n("News.Controller.Expanded"), "theme:NewsExpanded:text")
 ])
 
 on searching(visible, animated) {
@@ -265,7 +294,22 @@ on searchMode(animated) {
     searchAnimated = animated
 }
 
+state panelRevision = 0
 on searchPanel(visible, animated) {
+    panelRevision = panelRevision + 1
+    let revision = panelRevision
+    if visible {
+        if animated {
+            after(0.3) { if revision == panelRevision { pagesGone = true } }
+        } else { pagesGone = true }
+    } else {
+        pagesGone = false
+        after(0.6) {
+            if revision == panelRevision {
+                emit("releaseSearch")
+            }
+        }
+    }
     pageFade = animated ? 0.2 : 0
     searchShown = visible
 }
@@ -274,7 +318,7 @@ on magnify(delta, ended, y, cancelled) {
     if pinchMode == 0 {
         pinchPage = page
         pinchTotal = 0
-        if data.hasReader != true && y >= (searchShown ? searchTop : headerHeight) && y <= height - bottomInset {
+        if !wideList() && y >= (searchShown ? searchTop : headerHeight) && y <= height - bottomInset {
             pinchMode = 1
             pinchArmed = true
             pinchDirection = 0
@@ -324,14 +368,14 @@ func pageRows() = page == 1 ? rows1 : rows0
 
 func keepChannelPage() {
     if count(channelList) > 0 {
-        let kept = ["rows": pageRows(), "now": channelsNow(), "rowFirsts": rowFirsts, "list": channelList, "itemY": itemY, "listHeight": listHeight, "postCount": postCount, "identities": postIdentities, "signature": channelsSignature, "selected": selectedChannel, "unread": unreadCounts, "viewed": viewedVersion, "ordinal": readingOrdinal, "fraction": readingFraction]
+        let kept = ["rowFirsts": rowFirsts, "list": channelList, "itemY": itemY, "listHeight": listHeight, "postCount": postCount, "identities": postIdentities, "signature": channelsSignature, "selected": selectedChannel, "unread": unreadCounts, "viewed": viewedVersion, "ordinal": readingOrdinal, "fraction": readingFraction]
         channelPages = page == 1 ? [channelPages[0], kept] : [kept, channelPages[1]]
     }
 }
 
 func restoreChannelPage() {
     let kept = channelPages[page == 1 ? 1 : 0]
-    if kept != nil && kept.now == channelsNow() && kept.rows == pageRows() {
+    if kept != nil && kept.signature == channelSignature() {
         channelList = kept.list
         rowFirsts = kept.rowFirsts != nil ? kept.rowFirsts : []
         itemY = kept.itemY
@@ -354,8 +398,11 @@ func restoreChannelPage() {
     }
 }
 
-on pick(index) {
-    if data.settingsInline == true {
+on pick(index) { pickAction(index) }
+
+func pickAction(index) {
+    if standalone && index == page { return }
+    if wideList() {
         keepChannelPage()
     }
     if index != page {
@@ -365,27 +412,66 @@ on pick(index) {
     page = index
     pos = index
     readingSnap = true
-    if data.settingsInline == true {
+    if wideList() {
         restoreChannelPage()
     }
     newsHome.selectTab(index)
 }
 
-on focusSearch(text) {
-    ui.focus("search")
-    if text != nil {
-        query = text
-        newsHome.search(text)
+on paneKey(key) {
+    if standalone {
+        if searchBarOpen && (key == "escape" || key == "clear") {
+            cancelSearchAction()
+        } else if key == "escape" {
+            navigate.back()
+        } else {
+            ui.pass()
+        }
+    } else if key == "tab" && !searchShown {
+        pickAction(page == 1 ? 0 : 1)
+    } else if key == "escape" && !searchFocused {
+        focusSearchAction(nil)
+    } else if (key == "escape" || key == "clear") && query != "" {
+        cancelSearchAction()
+    } else {
+        ui.pass()
     }
 }
 
-on cancelSearch() {
+on focusSearch(text) { focusSearchAction(text) }
+
+func focusSearchAction(text) {
+    if standalone && !searchBarOpen {
+        returningFromSidebarSearch = false
+        searchBarOpen = true
+        after(0.01) { if searchBarOpen { ui.focus("search") } }
+    } else {
+        ui.focus("search")
+    }
+    if text != nil {
+        query = text
+        newsHome.search(text)
+        if standalone { newsHome.searchState(trim(text) != "", false) }
+    }
+}
+
+on cancelSearch() { cancelSearchAction() }
+
+func cancelSearchAction() {
     ui.unfocus()
     query = ""
+    newsHome.search("")
+    returningFromSidebarSearch = standalone && searchBarOpen
+    searchBarOpen = false
+    if standalone || wideList() {
+        newsHome.searchState(false, !standalone)
+    }
 }
 
 on more(id) {
-    if id == "reload" {
+    if id == "search" {
+        focusSearchAction(nil)
+    } else if id == "reload" {
         newsHome.reloadFeed()
     } else if id == "read" {
         newsHome.markAllRead()
@@ -398,30 +484,39 @@ on more(id) {
     }
 }
 
+func channelTarget(key) {
+    let run = find(channelList, c => c.kind == "channel" && c.rowKey == key)
+    if run == nil { return -1 }
+    return readingOrdinal >= run.first && readingOrdinal <= run.last ? readingOrdinal : run.first
+}
+
 on channel(key) {
-    let match = filter(channelList, c => c.kind == "channel" && c.rowKey == key)
-    if count(match) > 0 {
-        let run = match[0]
-        let inside = readingOrdinal >= run.first && readingOrdinal <= run.last
-        emit("channelPost", inside ? readingOrdinal : run.first)
-    }
+    emit("channelPost", channelTarget(key))
 }
 
 on channelPost(ordinal) {
-    let posts = currentPosts()
-    if ordinal >= 0 && ordinal < count(posts) && posts[ordinal].identity != nil {
+    if ordinal < 0 || ordinal >= count(postIdentities) { return }
+    let identity = postIdentities[ordinal]
+    if identity != nil && any(filterEq(pageRows(), "identity", identity), row => row.kind == "post" || row.kind == "stub") {
         if ordinal != readingOrdinal {
             readingJump = true
             jumpLock = true
             debounce("readingJump", 0.3) { emit("readingUnlock") }
         }
-        newsHome.jumpToPost(posts[ordinal].identity)
+        newsHome.jumpToPost(identity)
     }
 }
 
 on channelHover(key, hovering) {
     if hovering {
-        debounce("prepareChannel", 0.1) { newsHome.prepareChannel(key) }
+        debounce("prepareChannel", 0.1) { emit("prepareChannelPost", key) }
+    }
+}
+
+on prepareChannelPost(key) {
+    let ordinal = channelTarget(key)
+    if ordinal >= 0 && ordinal < count(postIdentities) && postIdentities[ordinal] != nil {
+        newsHome.prepareChannel(postIdentities[ordinal])
     }
 }
 
@@ -447,20 +542,39 @@ on readingUnlock() {
     readingJump = false
 }
 
-on listHover(hovering) {
-    listHovered = hovering
-}
-
 on newsOpen(key) {
     newsList.open(key)
 }
 
+state joiningPost = nil
+
 on newsMenu(key) {
-    ui.menu("postMenu", newsList.menu(key))
+    ui.menu("postMenu", newsPostMenu(newsList.menu(key)))
 }
 
 on postMenu(id) {
-    newsList.menuPick(id[1], id[0])
+    if id[0] == "copyTarget" {
+        ui.copy(id[1], l10n("Share.Link.Copied"))
+    } else if id[0] == "addToChats" || id[0] == "addToNews" {
+        if joiningPost == nil {
+            joiningPost = id[1]
+            let forNews = id[0] == "addToNews"
+            try {
+                let title = await newsList.join(id[1], forNews)
+                joiningPost = nil
+                if title != nil {
+                    ui.toast(forNews ? l10n("News.Controller.AddedToNews", title) : l10n("News.Controller.AddedToChats", title))
+                }
+            } catch err {
+                joiningPost = nil
+                if err == "requested" { ui.toast(l10n("Chat.SendJoinRequest.Info"), l10n("Chat.SendJoinRequest.Title")) }
+                else if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+            }
+        }
+    } else {
+        newsList.menuPick(id[1], id[0])
+        if id[0] == "copyLink" { ui.toast(l10n("Share.Link.Copied")) }
+    }
 }
 
 on newsTile(key, index) {
@@ -485,20 +599,28 @@ on search(text) {
             searchBusy = false
             newsSearch.present(nil)
         } else {
-            searchAttempt += 1
-            searchBusy = true
-            searchRequest = ["query": searchTerm, "attempt": searchAttempt]
+            if standalone {
+                searchStatus = "idle"
+                newsSearch.present(nil)
+            }
+            requestSearch(false)
         }
     }
 }
 
+func requestSearch(immediate) {
+    searchAttempt += 1
+    searchBusy = true
+    searchRequest = ["query": searchTerm, "attempt": searchAttempt, "immediate": immediate]
+}
+
 on retry() {
     if searchStatus == "failed" && searchTerm != "" && searchRequest != nil {
-        searchAttempt += 1
-        searchBusy = true
-        searchRequest = ["query": searchTerm, "attempt": searchAttempt]
+        requestSearch(true)
     }
 }
+
+on hostResized() { emit("resized") }
 
 on change(slot) {
     if slot == "viewedVersion" {
@@ -508,14 +630,14 @@ on change(slot) {
         readingSnap = reading != nil && reading.snap == true
         applyReading()
     }
-    if ((slot == "rows0" && page != 1) || (slot == "rows1" && page == 1)) && data.settingsInline == true {
+    if ((slot == "rows0" && page != 1) || (slot == "rows1" && page == 1)) && wideList() {
         if count(channelList) == 0 {
             refreshChannels()
         } else {
             debounce("channelRows", 0.25) { emit("channelRowsSettled") }
         }
     }
-    if (slot == "page" || slot == "data") && data.settingsInline == true {
+    if (slot == "page" || slot == "data") && wideList() {
         refreshChannels()
     }
     if slot == "searchResponse" && searchRequest != nil && searchResponse.attempt == searchRequest.attempt {
@@ -557,13 +679,13 @@ on unreadRefresh() {
 }
 
 on channelRowsSettled() {
-    if data.settingsInline == true {
+    if wideList() {
         refreshChannels()
     }
 }
 
 on opened() {
-    if data.settingsInline == true {
+    if wideList() {
         refreshChannels()
     }
 }
@@ -579,85 +701,81 @@ on searchClosed() {
 
 func newsRunText(c, a, current, ordinal) = current && c.total > 1 ? l10n("News.Channels.PostOf", "\(a + ordinal - c.first)", "\(c.total)") : (c.total <= 1 ? l10nPlural("News.Channels.Posts", 1) : l10n("News.Channels.PostOf", c.count > 1 ? "\(a)–\(a + c.count - 1)" : "\(a)", "\(c.total)"))
 
-component NewsChannelRow(c, ordinal, unread) {
+component NewsChannelRow(c, ordinal, unread, now = 0, w = -1) {
     let current = ordinal >= c.first && ordinal <= c.last
     let read = unread == 0 && !current
     let fresh = !current && unread > 0 && unread < c.count
+    PressRow(kind: .none) { ZStack(alignment: .topLeading) {
     HStack(spacing: 0, alignment: .center) {
-        Image(c.avatar).frame(width: 36, height: 36)
-        VStack(spacing: 2, alignment: .leading) {
+        NewsChannelAvatar(image: c.avatar, reveal: w >= 0, path: newsBrush())
+            .keyframes(strokeEnd: w >= 0 ? [0, 0, 1] : [], times: newsPenTimes(w), duration: newsPenTotal(w), curve: "easeIn")
+        NewsChannelText(reveal: w >= 0, path: newsRect(0, 900)) {
             HStack(spacing: 0, alignment: .center) {
-                Text(c.name).font(size: 14, weight: .medium).color("text").lineLimit(1)
+                Label(text: c.name, role: .title).lineLimit(1)
                 if c.status != "" && c.status != nil {
                     Media(c.status).frame(width: c.statusW, height: c.statusH).margin(leading: 3)
                 } else if c.statusIcon != "" && c.statusIcon != nil {
-                    Image(c.statusIcon).margin(leading: 3)
+                    Icon(name: c.statusIcon).margin(leading: 3)
                 }
                 Spacer()
-                Text(c.time).font(size: 12).color(current ? "accent" : "secondary").lineLimit(1).margin(leading: 6).priority(1)
+                Label(text: newsTimeText(c, now), role: .callout, tone: current ? "accent" : "secondary").lineLimit(1).margin(leading: 6).priority(1)
                     .animation(duration: 0.15, curve: "linear")
             }.fillWidth()
             HStack(spacing: 0, alignment: .center) {
-                Text(newsRunText(c, c.a, current, ordinal))
-                    .font(.body).color(current ? "accent" : "secondary").lineLimit(1)
+                Label(text: newsRunText(c, c.a, current, ordinal), role: current ? "accent" : "secondary").lineLimit(1)
                     .contentTransition("fade").animation(duration: 0.2, curve: "easeInOut")
                 if fresh {
-                    Text(l10n("News.Channels.New", "\(unread)")).font(.body).color("accent").lineLimit(1).transition("fade/0.2|fade/0.15").id("channel_new_\(c.key)")
+                    Label(text: l10n("News.Channels.New", "\(unread)"), role: .accent).lineLimit(1).transition("fade/0.2|fade/0.15").id("channel_new_\(c.key)")
                 }
             }
-        }.padding(leading: 10).fillWidth()
+        }
+            .keyframes(path: w >= 0 ? [newsRect(0, 10), newsRect(0, 10), newsRect(0, 900)] : [], times: newsPenTimes(w), duration: newsPenTotal(w), curve: "easeIn")
     }.padding(leading: 16, top: 2, trailing: 14).frame(height: 49).fillWidth()
+    if w >= 0 {
+        NewsChannelWriting(path: newsRect(900, 900)) { NewsChannelInk(i: w, width: width) }
+            .keyframes(path: [newsRect(62, 900), newsRect(62, 900), newsRect(900, 900)], times: newsPenTimes(w), duration: newsPenTotal(w), curve: "easeIn")
+            .disabled(true)
+    }
+    }.frame(height: 50).fillWidth() }
         .opacity(read ? 0.6 : 1).animation(duration: 0.25, curve: "easeInOut")
-        .frame(height: 50).fillWidth().pressColor("#00000000").pressScale(0.99).pressOpacity(1)
+        .frame(height: 50).fillWidth().pressScale(0.99).pressOpacity(1)
         .accessibility(c.name, role: "button", selected: current ? true : nil)
         .onHover { emit("channelHover", c.rowKey, hovering) }
         .onTap { emit("channel", c.rowKey) }.id("channel_\(c.key)")
 }
 
 component NewsFeedProgress(progress, track) {
-    ZStack(alignment: .top) {
-        Rect().fill("secondary@0.12").cornerRadius(1.5).frame(width: 3, height: track)
-        Rect().fill("accent").cornerRadius(1.5).frame(width: 3, height: max(3, track * progress))
-            .animation(0).id("news_reading_global")
-    }.frame(width: 3, height: track).hitThrough().accessibility(role: "none").id("news_reading_rail")
+    NewsReadingRail(progress: progress, track: track, jump: readingJump && !readingSnap && !channelsSnap && !reducedMotion).hitThrough().accessibility(role: "none").id("news_reading_rail")
 }
 
 component NewsChannelHeader(it) {
-    HStack(spacing: 0, alignment: .bottom) {
-        Text(upper(it.title)).font(size: 11, weight: .medium).color("secondary").lineLimit(1)
-        Spacer()
-    }.padding(leading: 16, bottom: 6, trailing: 14).frame(height: 30).fillWidth().background(.background)
+    Surface(role: .page) {
+        HStack(spacing: 0, alignment: .bottom) {
+            Label(text: upper(it.title), role: .badge, tone: .secondary).lineLimit(1)
+            Spacer()
+        }.padding(leading: 16, bottom: 6, trailing: 14).frame(height: 30).fillWidth()
+    }.frame(height: 30).fillWidth()
         .accessibility(it.title, role: "heading").id("channel_\(it.key)")
 }
 
-func newsChannelsSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
-
 component NewsChannelsEdge(top) {
-    let fade = 30
-    let height = top + 12
-    let colors = map(range(33), i => color(.background, opacity: 0.85 * (1 - newsChannelsSmootherstep(i / 32))))
-    let stops = map(range(33), i => i / 32)
-    ZStack(alignment: .topLeading) {
-        ZStack {}.frame(height: height).fillWidth()
-            .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: fade)
-        ZStack {}.frame(height: height - fade).fillWidth().background(color(.background, opacity: 0.85))
-        ZStack {}.frame(height: fade).fillWidth().margin(top: height - fade)
-            .gradient(colors: colors, stops: stops, start: [0.5, 0], end: [0.5, 1])
-    }.frame(height: height).fillWidth().hitThrough().accessibility(role: "none").id("channelsEdge")
+    NewsEdgeFade(height: top + 12).hitThrough().accessibility(role: "none").id("channelsEdge")
 }
 
-func readingChipShown() = readingEdge != nil && readingRow >= 0 && readingRow < count(channelList) && channelFilter() == ""
+func readingChipShown() = readingEdge != nil && readingRow >= 0 && readingRow < count(channelList)
 
 component NewsReadingChip(c, up, width) {
-    ZStack(alignment: .center) {
-        HStack(spacing: 8, alignment: .center) {
-            Image(c.avatar).frame(width: 22, height: 22)
-            Text(l10n("News.Channels.Reading", c.name)).font(size: 13, weight: .medium).color(.text).lineLimit(1)
-            Spacer()
-            Text(up ? "↑" : "↓").font(size: 14, weight: .semibold).color(.accent)
-        }.padding(leading: 6, trailing: 14).frame(width: width, height: 34)
-            .transition("fade/0.2|fade/0.2").id("news_reading_chip_content_\(c.key)")
-    }.frame(width: width, height: 34).glass(radius: 999, shadow: true, border: true)
+    NewsFloatingGlass {
+        ZStack(alignment: .center) {
+            HStack(spacing: 8, alignment: .center) {
+                Avatar(image: c.avatar, size: 22)
+                Label(text: l10n("News.Channels.Reading", c.name), role: .headline).lineLimit(1)
+                Spacer()
+                TintedLabel(text: up ? "↑" : "↓", font: 14, ink: "accent", weight: "semibold")
+            }.padding(leading: 6, trailing: 14).frame(width: width, height: 34)
+                .transition("fade/0.2|fade/0.2").id("news_reading_chip_content_\(c.key)")
+        }.frame(width: width, height: 34)
+    }.frame(width: width, height: 34)
         .pressScale(1.03)
         .accessibility(l10n("News.Channels.Reading", c.name), role: "button")
         .onTap { emit("revealReading") }
@@ -665,7 +783,7 @@ component NewsReadingChip(c, up, width) {
 
 component NewsReadingPill(y, h, fraction, spring, snap, hidden, landing, from) {
     ZStack(alignment: .topLeading) {
-        Rect().fill("accent@0.07").cornerRadius(10, curve: "continuous").frame(height: h).fillWidth().margin(leading: 6, trailing: 6)
+        NewsReadingHighlight().frame(height: h).fillWidth().margin(leading: 6, trailing: 6)
             .animation(duration: snap ? 0 : 0.25, curve: "easeInOut")
             .keyframes(y: landing > 0 ? [from * 30, 0] : [], scale: landing > 0 ? [0.96, 1] : [], duration: 0.32, curve: "easeOut", restart: landing)
     }.frame(height: h).fillWidth().margin(top: y)
@@ -674,69 +792,156 @@ component NewsReadingPill(y, h, fraction, spring, snap, hidden, landing, from) {
         .zIndex(1).hitThrough().accessibility(role: "none").id("news_reading_pill")
 }
 
-ZStack(alignment: .topLeading) {
-    ZStack(alignment: .top) {
-        Rect().frame(height: wideList() || searching || searchShown ? searchTop : headerHeight).fillWidth().background("clear").onTap { }.onMenu { }.onHover { }.accessibility("", role: "none").id("headerShield")
-        VStack(spacing: 0, alignment: .leading) {
-            ZStack {
-                Text(l10n("News.Controller.News")).font(size: 14, weight: .medium).color(.text).lineLimit(1).offset(x: 2, y: 1).id("title")
-                HStack(spacing: 0) {
-                    Spacer()
-                    ImageButton(image: "icon.chatActionsText", width: 30, height: 30, scale: 1.03)
-                        .accessibility(l10n("VoiceOver.Common.More"), role: "button")
-                        .id("more").tapOnPress().onTap { ui.menu("more", moreMenu()) }
-                }.padding(trailing: 14).fillWidth()
-            }.frame(height: 50).fillWidth().background("clear")
-            if deferred == 0 {
-            HStack(spacing: 0) {
-                SearchField(l10n("SearchField.Search"), text: $query).background(.card).border(.separator, 1, opacity: 0.75)
-                    .loading(searchBusy).frame(height: 30).fillWidth().id("search")
-                    .onChange {
-                        if wideList() {
-                            channelQuery = newValue
-                        } else {
-                            newsHome.search(newValue)
-                        }
+func updateQuery(text) {
+    newsHome.search(text)
+    if standalone || wideList() {
+        newsHome.searchState(trim(text) != "", !standalone)
+    }
+}
+
+func updateQueryFocus(focused, responder, animated) {
+    if responder != searchResponder {
+        searchResponder = responder
+        newsHome.searchResponder(responder)
+    }
+    if focused != searchFocused {
+        searchFocused = focused
+        if !standalone && !wideList() {
+            newsHome.searchState(focused, animated)
+        }
+    }
+}
+
+component NewsQuery() {
+    BorderedSearchInput(text: $query, loading: searchBusy)
+        .frame(height: 30).fillWidth().id("search")
+        .onChange { updateQuery(newValue) }
+        .onFocus { updateQueryFocus(focused, responder, animated) }
+}
+
+component NewsSidebarSearch() {
+    let w = max(0, width - 67)
+    ZStack(alignment: .trailing) {
+        ContentPill(focused: searchFocused, variant: .chatSearch) {}.frame(width: w, height: 35).onTap { ui.focus("search") }
+        SearchFieldFrame(facts: ["focused": searchFocused, "hasText": query != ""], width: w, height: 35, role: "inline") {
+            slot editor(r) {
+                BareSearchInput(text: $query, insets: [r[0], 0]).frame(width: max(0, w - 35), height: 35).id("search")
+                    .onChange { updateQuery(newValue) }
+                    .onFocus { updateQueryFocus(focused, responder, animated) }
+                    .onTap {
+                        if searchBusy && searchRequest.immediate == false { requestSearch(true) }
                     }
-                    .onFocus {
-                        if responder != searchResponder {
-                            searchResponder = responder
-                            newsHome.searchResponder(responder)
-                        }
-                        if focused != searchFocused {
-                            searchFocused = focused
-                            if !wideList() {
-                                newsHome.searchState(focused, animated)
-                            }
-                        }
-                    }
-            }.padding(h: 10).fillWidth().background("clear")
             }
-            if deferred < 2 {
-            Segments(titles: [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")], selected: page, position: pos)
-                .padding(horizontal: 10, vertical: 10).frame(height: 56).fillWidth().background("clear").id("tabs")
-                .opacity(searching || wideList() ? 0 : 1).animation(fades || wideList() ? 0.2 : 0).disabled(searching || wideList()).hidden(wideList())
-                .onChange {
-                    picked = true
-                    page = newValue
-                    pos = newValue
-                    newsHome.selectTab(newValue)
-                }
+        }
+        SearchFieldClear(image: "", width: 35, height: 35)
+            .accessibility(l10n("Modal.Cancel"), role: "button").id("searchCancel")
+            .onTap { cancelSearchAction() }
+    }.frame(width: w, height: 35)
+}
+
+func sidebarHeaderTransition(field) {
+    let slide = field ? "slideTop@54/0.15/easeOutCirc" : "slideBottom@54/0.15/easeOutCirc"
+    return reduceMotion ? "" : (field || returningFromSidebarSearch ? slide : "") + "|" + slide
+}
+
+component NewsStandaloneHeader() {
+    VStack(spacing: 0) {
+        HStack(spacing: 0, alignment: .center) {
+            HeaderGlyph(variant: .back, icon: "theme:Icon_ChatNavigationBack:text", width: 32, height: 32).flipsForRightToLeft()
+                .accessibility(l10n("VoiceOver.Common.Back"), role: "button").id("back")
                 .onTap {
-                    if !picked {
-                        newsHome.selectTab(page)
-                    }
-                    picked = false
+                    if searchBarOpen { ui.unfocus() }
+                    navigate.back()
                 }
+            if searchBarOpen {
+                NewsSidebarSearch().margin(leading: 9, trailing: 7)
+                    .transition(sidebarHeaderTransition(true)).id("sidebarSearchField")
+            } else {
+                HStack(spacing: 0) {
+                    Label(text: l10n("News.Controller.News"), role: .headline).lineLimit(1)
+                        .frame(maxWidth: max(0, width - 137)).id("title")
+                    Spacer()
+                    HStack(spacing: -5) {
+                        HeaderGlyph(variant: .action, id: data.mode == 1 ? "newsCollapse" : "newsExpand", icon: data.mode == 1 ? "theme:NewsCompact:text" : "theme:NewsExpanded:text", width: 32, height: 32)
+                            .accessibility(data.mode == 1 ? l10n("News.Controller.Compact") : l10n("News.Controller.Expanded"), role: "button")
+                            .id("toggleMode").onTap { newsHome.setMode(data.mode == 1 ? 0 : 1) }
+                        HeaderGlyph(variant: .action, id: "menu", icon: "theme:Icon_ChatActions:text", width: 32, height: 32)
+                            .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                            .id("more").tapOnPress().onTap { ui.menu("more", moreMenu(), "", ["trailingAnchor": "more", "anchorX": 38, "anchorY": 38]) }
+                    }
+                }.frame(height: 54).grow().margin(leading: 9)
+                    .transition(sidebarHeaderTransition(false)).id("sidebarNewsActions")
             }
-        }.fillWidth()
+        }.padding(leading: 7, trailing: 4).frame(height: 54).fillWidth().clip()
+        if !searching && !searchShown && !wideList() {
+            NewsSidebarTabs {
+                HStack(spacing: 0) {
+                    for title, i in [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")] key i {
+                        ZStack {
+                            if page == i {
+                                NewsInterestTag(on: false) { Spacer().fillWidth().frame(height: 28) }
+                                    .fillWidth().margin(leading: 4, trailing: 4).matchedGeometry("newsSelection").animation(reduceMotion ? 0 : 0.2)
+                            }
+                            SearchTabLabel(title: title, selected: page == i)
+                        }.frame(height: 36).fillWidth()
+                            .accessibility(title, role: "tab", value: page == i)
+                            .id("news-tab-\(i)").onTap { pickAction(i) }
+                    }
+                }.frame(height: 36).fillWidth()
+            }.id("tabs")
+        }
+    }.fillWidth()
+}
+
+ZStack(alignment: .topLeading) {
+    if standalone { Surface(role: .card).fillWidth().fillHeight().hitThrough() }
+    ZStack(alignment: .top) {
+        Surface(role: .plain).frame(height: wideList() || searching || searchShown ? searchTop : headerHeight).fillWidth().onTap { }.onMenu { }.onHover { }.accessibility("", role: "none").id("headerShield")
+        if standalone {
+            Surface(role: .card) { NewsStandaloneHeader() }.fillWidth()
+        } else {
+            VStack(spacing: 0, alignment: .leading) {
+                Surface(role: .plain) {
+                    Label(text: l10n("News.Controller.News"), role: .title).lineLimit(1).offset(x: 2, y: 1).id("title")
+                    HStack(spacing: 0) {
+                        Spacer()
+                        ImageButton(image: "theme:Icon_ChatActions:text", width: 30, height: 30, scale: 1.03)
+                            .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                            .id("more").tapOnPress().onTap { ui.menu("more", moreMenu()) }
+                    }.padding(trailing: 14).fillWidth()
+                }.frame(height: 50).fillWidth()
+                if deferred == 0 {
+                Surface(role: .plain) {
+                HStack(spacing: 0) {
+                    NewsQuery()
+                }.padding(h: 10).fillWidth()
+                }.fillWidth()
+                }
+                if deferred < 2 {
+                NewsPagePicker(titles: [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")], selected: page, position: pos).id("tabs")
+                    .opacity(searching || wideList() ? 0 : 1).animation(fades || wideList() ? 0.2 : 0).disabled(searching || wideList()).hidden(wideList())
+                    .onChange {
+                        picked = true
+                        page = newValue
+                        pos = newValue
+                        newsHome.selectTab(newValue)
+                    }
+                    .onTap {
+                        if !picked {
+                            newsHome.selectTab(page)
+                        }
+                        picked = false
+                    }
+                }
+            }.fillWidth()
+        }
     }.fillWidth().zIndex(1).aboveNatives().id("header")
-    ZStack(alignment: .topLeading) {
+    NewsFeedClip(modern: modernChrome) {
         if deferred < 3 && !wideList() {
         Pager(selection: page) {
-            NewsFeedPage(tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 0 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset))
+            NewsFeedPage(joining: joiningPost, tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 0 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow())
                 .frame(width: width, height: height).id("page0")
-            NewsFeedPage(tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 1 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset))
+            NewsFeedPage(joining: joiningPost, tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 1 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow())
                 .frame(width: width, height: height).id("page1")
         }.frame(width: width, height: height).id("pager").disabled(searching || searchShown)
             .onChange {
@@ -746,54 +951,46 @@ ZStack(alignment: .topLeading) {
             }
             .onPage { pos = position }
         }
-    }.frame(width: width, height: height).cornerRadius(topLeading: pageCornerRadius(), topTrailing: pageCornerRadius()).clip()
+    }.frame(width: width, height: height)
         .opacity(wideList() ? 0 : 1).animation(0.2).disabled(wideList()).id("feedPages")
     if wideList() {
         ZStack(alignment: .topLeading) {
             ScrollView {
                 let all = shownChannels()
-                let list = filteredChannels(all)
                 if count(all) == 0 {
-                    VStack(spacing: 0) {
-                        LoadingState()
-                    }.frame(height: max(0, height - 50 - bottomInset)).fillWidth().transition("fade").id("channelsLoading")
-                } else if count(list) == 0 {
-                    VStack(spacing: 8, alignment: .center) {
-                        Media("lottie:duck_empty:once").frame(width: 120, height: 120).id("channelsNotFoundDuck")
-                        Text(l10n("News.SearchController.NoResults")).font(.body).color(.secondary).textAlign(.center).id("channelsNotFound")
-                    }.padding(top: 40).fillWidth().id("channelsNoResults")
+                    NewsChannelsSkeleton(width: width, height: max(0, height - 50 - bottomInset)).transition("|fade/0.1/easeOut").id("channelsLoading")
                 }
                 ZStack(alignment: .topLeading) {
                     ZStack(alignment: .topLeading) {
                         NewsReadingPill(y: pillTop(), h: pillHeight(), fraction: readingFraction, spring: readingJump, snap: readingSnap || channelsSnap, hidden: revealing, landing: revealSeq, from: revealDir)
-                    }.frame(height: listHeight).fillWidth().opacity(readingRow >= 0 && channelFilter() == "" ? 1 : 0).animation(duration: readingSnap || channelsSnap ? 0 : 0.15, curve: "linear").hitThrough().id("news_reading_track")
+                    }.frame(height: listHeight).fillWidth().opacity(readingRow >= 0 ? 1 : 0).animation(duration: readingSnap || channelsSnap ? 0 : 0.15, curve: "linear").hitThrough().id("news_reading_track")
                     List(spacing: 0) {
-                        for it in list key it.key {
+                        for it, wi in all key it.key {
                             if it.kind == "header" {
                                 NewsChannelHeader(it: it)
                             } else {
-                                NewsChannelRow(c: it, ordinal: it.first > readingOrdinal ? -1 : (it.last < readingOrdinal ? 1000000000 : readingOrdinal), unread: unreadCounts == nil || it.n == nil || it.n >= count(unreadCounts) ? -1 : unreadCounts[it.n])
+                                NewsChannelRow(c: it, ordinal: it.first > readingOrdinal ? -1 : (it.last < readingOrdinal ? 1000000000 : readingOrdinal), unread: unreadCounts == nil || it.n == nil || it.n >= count(unreadCounts) ? -1 : unreadCounts[it.n], now: clockNow(), w: channelsWriting && wi < 14 ? wi : -1)
                             }
                         }
                     }.padding(top: 4).fillWidth()
                 }.fillWidth()
                     .keyframes(x: tabSeq > 0 ? [tabDir * 24, 0] : [], opacity: tabSeq > 0 ? [0, 1] : [], duration: 0.28, curve: "easeOut", restart: tabSeq)
                 Spacer().frame(height: bottomInset + 12)
-            }.fillWidth().fillHeight().contentInsets(top: searchTop).scrollerInsets(top: searchTop).onHover { emit("listHover", hovering) }.id("channelsScroll")
+            }.fillWidth().fillHeight().contentInsets(top: searchTop).scrollerInsets(top: searchTop).id("channelsScroll")
             NewsChannelsEdge(top: searchTop)
             NewsFeedProgress(progress: postCount > 0 && readingOrdinal >= 0 ? clamp((readingOrdinal + readingFraction) / postCount, 0, 1) : 0,
                              track: max(0, height - searchTop - bottomInset - 24))
-                .margin(leading: 4, top: searchTop + 8).opacity(channelFilter() == "" ? 1 : 0)
+                .margin(leading: 4, top: searchTop + 8)
             if readingChipShown() {
                 NewsReadingChip(c: channelList[readingRow], up: readingEdge == "above", width: max(0, width - 24))
                     .margin(leading: 12, top: readingEdge == "above" ? searchTop + 6 : max(0, height - bottomInset - 46))
                     .transition("fade/0.15|fade/0.12").animation(duration: 0.2, curve: "easeOut").id("news_reading_chip")
             }
-        }.frame(width: width, height: height).clip()
+        }.frame(width: width, height: height).clip().opacity(searchShown ? 0 : 1).disabled(searchShown)
             .transition("fade").animation(duration: 0.2).id("channels")
     }
     if searchShown {
-        NewsSearchPanel(rows: searchRows, avatars: searchAvatars, status: searchStatus, bottomInset: bottomInset, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(0, max(0, height - searchTop), bottomInset))
+        NewsSearchPanel(joining: joiningPost, rows: searchRows, avatars: searchAvatars, status: searchStatus, query: searchTerm, bottomInset: bottomInset, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(0, max(0, height - searchTop), bottomInset), now: clockNow(), sidebar: standalone)
             .frame(width: width, height: max(0, height - searchTop)).margin(top: searchTop)
             .keyframes(y: searchAnimated ? [15, 0] : [], duration: 0.4, curve: cubicBezier(0.2, 0.9, 0.3, 1))
             .transition(searchAnimated ? "softGrow@1.05|softShrink@1.05" : "").animation(duration: 0.4).id("searchPanel")

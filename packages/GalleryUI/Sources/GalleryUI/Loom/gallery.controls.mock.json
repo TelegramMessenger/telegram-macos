@@ -1,0 +1,42 @@
+{
+  "width": 960,
+  "height": 150,
+  "state": {
+    "data": {
+      "phase": "in",
+      "entry": {"kind": "message", "ad": false, "secret": false, "copyProtected": false, "media": {"kind": "image"}},
+      "entryCanShare": true,
+      "galleryCanShare": true,
+      "author": {"title": "Ada Lovelace", "timestamp": 1773312060, "timeDifference": 0, "avatar": ""},
+      "zoom": {"value": 1, "min": 0.5, "max": 4}
+    },
+    "strip": {
+      "items": [
+        {"id": "a", "hasImage": false, "protected": false},
+        {"id": "b", "hasImage": false, "protected": false},
+        {"id": "c", "hasImage": false, "protected": false},
+        {"id": "d", "hasImage": false, "protected": false}
+      ],
+      "index": 1, "total": 4,
+      "selectedKey": "b",
+      "revision": 1,
+      "animated": false
+    }
+  },
+  "scenarios": {
+    "hoverName": {"state": {"hover": "name"}},
+    "hoverDate": {"state": {"hover": "date"}},
+    "noDate": {
+      "state": {
+        "data": {
+          "phase": "in",
+          "entry": {"kind": "photo", "videoCount": 0},
+          "entryCanShare": true,
+          "galleryCanShare": true,
+          "author": {"title": "A name that is longer than thirty characters in total", "timestamp": 0, "avatar": ""},
+          "zoom": null
+        }
+      }
+    }
+  }
+}

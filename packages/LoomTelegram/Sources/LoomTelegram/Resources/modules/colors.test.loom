@@ -1,0 +1,11 @@
+test "An identity filter keeps the colour" {
+    expect(filteredHex(5737149, nil) == "#578abd")
+    expect(filteredHex(5737149, ["saturation": 1, "tint": nil]) == "#578abd")
+    expect(filteredHex(-1, nil) == "#ffffff")
+}
+
+test "Monochrome and tinted filters go through the luma matrix" {
+    expect(filteredHex(16711680, ["saturation": 0, "tint": nil]) == "#4c4c4c")
+    expect(filteredHex(16711680, ["saturation": 0, "tint": 16711680]) == "#4c0000")
+    expect(filteredHex(255, ["saturation": 0.5, "tint": nil]) == "#0f0f8e")
+}

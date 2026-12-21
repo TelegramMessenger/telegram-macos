@@ -5,7 +5,6 @@ import LoomAudioPayload
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
-import LoomStore
 import LoomUI
 import XCTest
 @testable import LoomPlugins
@@ -24,25 +23,17 @@ final class PluginAudioAssetsTests: XCTestCase {
     """
 
     private func manifest(hashes: [String: String]? = nil, permissions: [JSON] = [["id": "audio", "required": false, "reason": "Play the game's sounds."]]) throws -> Data {
-        var m: JSON = [
-            "format": 1,
-            "id": "org.example.sounds",
-            "name": "Sounds Test",
-            "version": "1.0.0",
-            "author": "Tests",
-            "minimumEngineVersion": "1.0.0",
-            "documents": ["main": "documents/main.loom"],
-            "permissions": permissions,
-            "extensions": [["id": "panel", "point": "settings", "document": "main", "title": "Sounds"]]
-        ]
+        var m: JSON = ["format": 1, "id": "org.example.sounds", "name": "Sounds Test", "version": "1.0.0", "author": "Tests",
+                       "minimumEngineVersion": "1.0.0", "documents": ["main": "documents/main.loom"],
+                       "permissions": permissions, "extensions": [["id": "panel", "point": "settings", "document": "main", "title": "Sounds"]]]
         if let hashes { m["assetHashes"] = hashes }
         return try JSONSerialization.data(withJSONObject: m, options: .sortedKeys)
     }
 
     static func wav(frames: Int = 4410, rate: Int = 44100, channels: Int = 1) -> Data {
         var d = Data()
-        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
-        func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        func u32(_ v: UInt32) { d.append(contentsOf: (0 ..< 4).map { UInt8(truncatingIfNeeded: v >> ($0 * 8)) }) }
+        func u16(_ v: UInt16) { d.append(contentsOf: [UInt8(truncatingIfNeeded: v), UInt8(truncatingIfNeeded: v >> 8)]) }
         let bytes = frames * channels * 2
         d.append(contentsOf: Array("RIFF".utf8)); u32(UInt32(36 + bytes)); d.append(contentsOf: Array("WAVE".utf8))
         d.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(UInt16(channels)); u32(UInt32(rate)); u32(UInt32(rate * channels * 2)); u16(UInt16(channels * 2)); u16(16)
@@ -51,12 +42,8 @@ final class PluginAudioAssetsTests: XCTestCase {
         return d
     }
 
-    static func m4aLike() -> Data {
-        var d = Data([0, 0, 0, 0x18])
-        d.append(contentsOf: Array("ftypM4A ".utf8))
-        d.append(Data(count: 64))
-        return d
-    }
+    static func m4aLike() -> Data { Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(count: 64) }
+    static func cafLike() -> Data { Data("caff".utf8) + Data([0, 1, 0, 0]) + Data(count: 64) }
 
     private func payload(seconds: Double = 0.1) -> Data {
         let frames = Int(seconds * 48000)
@@ -70,13 +57,6 @@ final class PluginAudioAssetsTests: XCTestCase {
         f["plugin.json"] = try permissions.map { try manifest(hashes: hashes, permissions: $0) } ?? manifest(hashes: hashes)
         for (k, v) in sounds { f[k] = v }
         return f
-    }
-
-    static func cafLike() -> Data {
-        var d = Data("caff".utf8)
-        d.append(contentsOf: [0, 1, 0, 0])
-        d.append(Data(count: 64))
-        return d
     }
 
     private var compile: LoomPluginPackage.Compile {
@@ -151,7 +131,7 @@ final class PluginAudioAssetsTests: XCTestCase {
         current["plugin.json"] = Data(String(decoding: old["plugin.json"]!, as: UTF8.self).replacingOccurrences(of: "\"minimumEngineVersion\":\"1.0.0\"", with: "\"minimumEngineVersion\":\"1.8.0\"").utf8)
         let package = try LoomPluginPackage(files: current, compile: compile, decodeAudio: decode)
         XCTAssertEqual(package.importedSounds.count, LoomPluginBudget.initial.audioAssets + 8)
-        XCTAssertEqual(LoomPluginEngine.required(package), LoomPluginEngine.characters)
+        XCTAssertEqual(LoomPluginEngine.needs(package).map(\.version).max(), LoomPluginEngine.characters)
         XCTAssertEqual(LoomPluginBudget.doubled.audioAssets, 64)
         XCTAssertEqual(LoomPluginBudget.doubled.audioBytes, 12 << 20)
         XCTAssertEqual(LoomPluginBudget.doubled.decodedAudioBytes, 96 << 20)
@@ -167,7 +147,8 @@ final class PluginAudioAssetsTests: XCTestCase {
     func testDecoderRepliesAreRevalidatedInTheApp() throws {
         let good = payload()
         var nan = good
-        nan.replaceSubrange(20..<24, with: withUnsafeBytes(of: Float.nan.bitPattern) { Data($0) })
+        let nanBits = Float.nan.bitPattern
+        nan.replaceSubrange(20..<24, with: (0 ..< 4).map { UInt8(truncatingIfNeeded: nanBits >> ($0 * 8)) })
         let long = LoomAudioPayload(sampleRate: 8000, channels: 1, frames: 8000 * 61, samples: [Float](repeating: 0, count: 8000 * 61)).encoded()
         for (reply, expectBudget) in [(Data([1, 2, 3]), false), (good.prefix(good.count - 1), false), (good + Data([0]), false), (nan, false), (long, true)] {
             XCTAssertThrowsError(try LoomPluginPackage(files: files(), compile: compile, decodeAudio: { _, _, _ in reply })) { error in
@@ -235,13 +216,9 @@ final class PluginAudioAssetsTests: XCTestCase {
         let saved = LoomPluginPackage.isolatedAudioDecoder
         LoomPluginPackage.isolatedAudioDecoder = { _, _, _ in p }
         defer { LoomPluginPackage.isolatedAudioDecoder = saved }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("loom-plugin-audio-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let src = "import audio\nstate n = 0\non invoke(input) {}\nButton(\"a\") { audio.play(\"jump\") }.id(\"b\")"
         let package = try LoomPluginPackage(files: files(sounds: ["assets/jump.wav": Self.wav()], source: src), compile: compile)
-        let store = LoomStore(backend: LoomStoreMemoryBackend())
-        let registry = try LoomPluginRegistry(root: dir, store: { store }, compile: compile)
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-audio-"), compile: compile)
         try registry.install(registry.prepare(package), consent: [])
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         runtime.setAvailable(true)

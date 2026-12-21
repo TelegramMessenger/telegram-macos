@@ -1,4 +1,5 @@
-import chatHeader
+import peers
+import ui
 import "./chat.header.part.panels.loom"
 
 meta background = "clear"
@@ -6,7 +7,8 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 meta widthState = "width"
 
+state removeFeePhase = ""
 state width = 380
-state panel = ["spans": [], "text": ""] from chatHeader.panel()
+state panel = ["spans": [], "text": ""]
 
-HeaderRemovePaid(p: panel, width: width, ns: "")
+HeaderRemovePaid(p: panel, width: width, ns: "", feePhase: $removeFeePhase)

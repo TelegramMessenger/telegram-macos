@@ -1,0 +1,3 @@
+component ArticleLine(text, size, ink, design = "default", weight = nil) {
+    Text(text).font(size: size, weight: weight, design: design).color(ink)
+}

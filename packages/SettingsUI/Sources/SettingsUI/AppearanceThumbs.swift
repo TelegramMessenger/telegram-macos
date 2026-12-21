@@ -1,521 +1,145 @@
-import ImageDecodeXPC
-import Cocoa
+import Foundation
+import InputDataUI
+import LoomCore
 import TelegramCore
-import InAppSettings
 import ColorPalette
-import TGUIKit
+import LoomAppKit; import Colors; import FoundationUtils
 import SwiftSignalKit
 import Postbox
 import ThemeSettings
-import Localization
 import TelegramTheme
 import TelegramContext
-import TelegramUtils
-import InputDataUI
-import AlertsUI
-import LocalAnimations
-import TelegramIconsTheme
-import FoundationUtils
-import TelegramMediaUtils
+import TelegramMedia
 
-private func cloudThemeData(context: any AccountContextProtocol, theme: TelegramTheme, file: TelegramMediaFile) -> Signal<(ColorPalette, Wallpaper, TelegramWallpaper?), NoError> {
-    return Signal { subscriber in
-        
-        let fetchDisposable = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.theme(theme: ThemeReference.slug(theme.slug), resource: file.resource)).start()
-        let wallpaperDisposable = DisposableSet()
-        
-        let resourceData = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)
-        
-        let dataDisposable = resourceData.start(next: { data in
-            if let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) {
-                var wallpaper: Signal<TelegramWallpaper?, GetWallpaperError> = .single(nil)
-                var newSettings: WallpaperSettings = WallpaperSettings()
-                switch palette.wallpaper {
-                case .none:
-                    wallpaper = .single(nil)
-                case .builtin:
-                    wallpaper = .single(.builtin(newSettings))
-                case let .color(color):
-                    wallpaper = .single(.color(color.argb))
-                case let .url(string):
-                    let link = AppActions.perform(.settingsInAppLink, context, string as NSString) ?? .other
-                    switch link {
-                    case let .wallpaperSlug(slug, settings):
-                        wallpaper = getWallpaper(network: context.account.network, slug: slug) |> map(Optional.init)
-                        newSettings = settings
-                    default:
-                        break
-                    }
-                }
-                
-                wallpaperDisposable.add(wallpaper.start(next: { cloud in
-                    if let cloud = cloud {
-                        let wp = Wallpaper(cloud).withUpdatedSettings(newSettings)
-                        wallpaperDisposable.add(moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wp).start(next: { wallpaper in
-                            subscriber.putNext((palette, wallpaper, cloud))
-                            subscriber.putCompletion()
-                        }))
-                    } else {
-                        subscriber.putNext((palette, .none, nil))
-                        subscriber.putCompletion()
-                    }
-                }, error: { _ in
-                    subscriber.putCompletion()
-                }))
+func fetchCloudWallpaper(context: any AccountContextProtocol, slug: String, settings: WallpaperSettings) -> Signal<(Wallpaper, TelegramWallpaper), GetWallpaperError> {
+    getWallpaper(network: context.account.network, slug: slug)
+    |> mapToSignal { cloud in
+        context.engine.cacheThemeWallpaper(Wallpaper(cloud).withUpdatedSettings(settings))
+        |> map { ($0, cloud) }
+        |> castError(GetWallpaperError.self)
+    }
+}
+
+private typealias CloudPalette = (ColorPalette, Wallpaper, TelegramWallpaper?)
+
+private func cloudPalette(context: any AccountContextProtocol, file: TelegramMediaFile, installed: Bool) -> Signal<CloudPalette?, NoError> {
+    context.engine.resources.data(resource: EngineMediaResource(file.resource))
+    |> filter { $0.isComplete } |> take(1)
+    |> mapToSignal { resource -> Signal<CloudPalette?, NoError> in
+        guard let palette = resource.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) else { return .single(nil) }
+        func local(_ cloud: TelegramWallpaper, _ wallpaper: Wallpaper) -> Signal<CloudPalette?, NoError> {
+            guard installed else { return .single((palette, wallpaper, nil)) }
+            return context.engine.cacheThemeWallpaper(Wallpaper(cloud)) |> map { (palette, $0, cloud) }
+        }
+        switch palette.wallpaper {
+        case .none: return .single((palette, .none, nil))
+        case .builtin: return local(.builtin(WallpaperSettings()), .builtin)
+        case let .color(color): return local(.color(color.argb), .color(color.argb))
+        case let .url(string):
+            guard case let .wallpaperSlug(slug, settings) = AppActions.perform(.settingsInAppLink, context, string as NSString) ?? .other else {
+                return .single((palette, .none, nil))
             }
-            
-        })
-
-        return ActionDisposable {
-            fetchDisposable.dispose()
-            dataDisposable.dispose()
-            wallpaperDisposable.dispose()
+            return fetchCloudWallpaper(context: context, slug: slug, settings: settings)
+            |> map { (palette, $0.0, $0.1) }
+            |> `catch` { _ in installed ? .complete() : .single((palette, .none, nil)) }
         }
     }
 }
 
-
-
-private func generateThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wallpaper, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]) -> Signal<CGImage, NoError> {
-    return Signal { subscriber in
-        let image = generateDisplayImage(NSMakeSize(80, 55), rotatedContext: { size, ctx in
-            let rect = NSMakeRect(0, 0, size.width, size.height)
-            ctx.clear(rect)
-            ctx.round(size, 10)
-            
-            
-            let backgroundMode: TableBackgroundMode
-            if bubbled {
-                switch wallpaper {
-                case .builtin:
-                    backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
-                case let.color(color):
-                    backgroundMode = .color(color: NSColor(argb: color).withAlphaComponent(1.0))
-                case let .gradient(_, colors, rotation):
-                    backgroundMode = .gradient(colors: colors.map { NSColor(argb: $0).withAlphaComponent(1.0) }, rotation: rotation)
-                case let .image(representation, settings):
-                    if let resource = largestImageRepresentation(representation)?.resource, let image = MediaBoxContent.read(path: wallpaperPath(resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
-                        backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
-                    } else {
-                        backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
-                    }
-                    
-                case let .file(_, file, settings, _, _):
-                    if let image = MediaBoxContent.read(path: wallpaperPath(file.resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
-                        backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
-                    } else {
-                        backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
-                    }
-                case .none:
-                    backgroundMode = .color(color: palette.chatBackground)
-                case let .custom(representation, blurred):
-                    if let image = MediaBoxContent.read(path: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred))).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
-                        backgroundMode = .background(image: image, intensity: nil, colors: nil, rotation: nil, metadata: nil)
-                    } else {
-                        backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
-                    }
-                case let .emoticon(emoticon):
-                    if let first = emoticonThemes.first(where: { $0.0.id == emoticon.strippedEmoji }) {
-                        backgroundMode = first.1.backgroundMode
-                    } else {
-                        backgroundMode = .plain
-                    }
-                }
-            } else {
-                backgroundMode = .color(color: palette.chatBackground)
-            }
-            
-            func applyBubbles() {
-                let bubbleImage = TelegramThemeHooks.shared.image(.iconThemeBubble)
-                let incoming = bubbleImage.precomposed(palette.bubbleBackground_incoming, flipVertical: true)
-                ctx.draw(incoming, in: NSMakeRect(7, 9, 48, 16))
-                let outgoing = bubbleImage.precomposed(palette.bubbleBackground_outgoing, flipVertical: true, flipHorizontal: true)
-                ctx.draw(outgoing, in: NSMakeRect(size.width - 57, size.height - 24, 48, 16))
-            }
-            
-            func applyPlain() {
-                ctx.setFillColor(palette.accent.cgColor)
-                ctx.fillEllipse(in: NSMakeRect(10, 7, 17, 17))
-                
-                if true {
-                    let name1 = generateImage(NSMakeSize(20, 4), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, 2)
-                        ctx.setFillColor(palette.accent.cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(name1, in: NSMakeRect(10 + 17 + 3, 7 + 2, name1.backingSize.width, name1.backingSize.height))
-                    
-                    let text1 = generateImage(NSMakeSize(40, 4), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, 2)
-                        ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(text1, in: NSMakeRect(10 + 17 + 3, 7 + 2 + 4 + 4, text1.backingSize.width, text1.backingSize.height))
-                }
-                
-                if true {
-                    ctx.setFillColor(palette.accent.cgColor)
-                    ctx.fillEllipse(in: NSMakeRect(10, 7 + 17 + 7, 17, 17))
-                    
-                    let name1 = generateImage(NSMakeSize(20, 4), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, 2)
-                        ctx.setFillColor(palette.accent.cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(name1, in: NSMakeRect(10 + 17 + 3, 7 + 17 + 7 + 2, name1.backingSize.width, name1.backingSize.height))
-                    
-                    let text1 = generateImage(NSMakeSize(40, 4), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, 2)
-                        ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(text1, in: NSMakeRect(10 + 17 + 3, 7 + 17 + 7 + 2 + 4 + 4, text1.backingSize.width, text1.backingSize.height))
-                }
-                
-                
-            }
-            drawBg(backgroundMode, palette: palette, bubbled: bubbled, rect: rect, in: ctx)
-            if bubbled {
-                applyBubbles()
-            } else {
-                applyPlain()
-            }
-            
-        })!
-        
-        subscriber.putNext(image)
-        subscriber.putCompletion()
-        
-        return EmptyDisposable
-    } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-}
-
-
-private func generateWidgetThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wallpaper, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]) -> Signal<CGImage, NoError> {
-    return Signal { subscriber in
-        let image = generateDisplayImage(NSMakeSize(132, 86), rotatedContext: { size, ctx in
-            let rect = NSMakeRect(0, 0, size.width, size.height)
-            ctx.clear(rect)
-            ctx.round(size, 17)
-            
-            
-            let backgroundMode: TableBackgroundMode
-            if bubbled {
-                switch wallpaper {
-                case .builtin:
-                    backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
-                case let.color(color):
-                    backgroundMode = .color(color: NSColor(argb: color).withAlphaComponent(1.0))
-                case let .gradient(_, colors, rotation):
-                    backgroundMode = .gradient(colors: colors.map { NSColor(argb: $0).withAlphaComponent(1.0) }, rotation: rotation)
-                case let .image(representation, settings):
-                    if let resource = largestImageRepresentation(representation)?.resource, let image = MediaBoxContent.read(path: wallpaperPath(resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
-                        backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
-                    } else {
-                        backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
-                    }
-                    
-                case let .file(_, file, settings, _, _):
-                    if let image = MediaBoxContent.read(path: wallpaperPath(file.resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
-                        backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
-                    } else {
-                        backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
-                    }
-                case .none:
-                    backgroundMode = .color(color: palette.chatBackground)
-                case let .custom(representation, blurred):
-                    if let image = MediaBoxContent.read(path: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred))).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
-                        backgroundMode = .background(image: image, intensity: nil, colors: nil, rotation: nil, metadata: nil)
-                    } else {
-                        backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
-                    }
-                case let .emoticon(emoticon):
-                    if let first = emoticonThemes.first(where: { $0.0.id == emoticon.strippedEmoji }) {
-                        backgroundMode = first.1.backgroundMode
-                    } else {
-                        backgroundMode = .plain
-                    }
-                }
-            } else {
-                backgroundMode = .color(color: palette.chatBackground)
-            }
-            
-            func applyBubbles() {
-                
-                ctx.draw(TelegramThemeHooks.shared.image(.iconThemePreviewDino).precomposed(flipVertical: true), in: NSMakeRect(10, 24, 24, 24))
-                ctx.draw(TelegramThemeHooks.shared.image(.iconThemePreviewDuck).precomposed(flipVertical: true), in: NSMakeRect(10, 54, 24, 24))
-
-                let bubble1 = generateImage(NSMakeSize(80, 38), rotatedContext: { size, ctx in
-                    let rect = NSMakeRect(0, 0, size.width, size.height)
-                    ctx.clear(rect)
-                    ctx.round(size, 12)
-                    ctx.setFillColor(palette.bubbleBackground_incoming.cgColor)
-                    ctx.fill(rect)
-                })!
-                
-                ctx.draw(bubble1, in: NSMakeRect(40, 10, 80, 38))
-                
-                let bubble1Text1 = generateImage(NSMakeSize(62, 6), rotatedContext: { size, ctx in
-                    let rect = NSMakeRect(0, 0, size.width, size.height)
-                    ctx.clear(rect)
-                    ctx.round(size, size.height / 2)
-                    ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                    ctx.fill(rect)
-                })!
-                ctx.draw(bubble1Text1, in: NSMakeRect(49, 19, 62, 6))
-                
-                let bubble1Text2 = generateImage(NSMakeSize(38, 6), rotatedContext: { size, ctx in
-                    let rect = NSMakeRect(0, 0, size.width, size.height)
-                    ctx.clear(rect)
-                    ctx.round(size, size.height / 2)
-                    ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                    ctx.fill(rect)
-                })!
-                ctx.draw(bubble1Text2, in: NSMakeRect(49, 33, 38, 6))
-
-                
-                let bubble2 = generateImage(NSMakeSize(54, 24), rotatedContext: { size, ctx in
-                    let rect = NSMakeRect(0, 0, size.width, size.height)
-                    ctx.clear(rect)
-                    ctx.round(size, 12)
-                    ctx.setFillColor(palette.bubbleBackground_incoming.cgColor)
-                    ctx.fill(rect)
-                })!
-                
-                ctx.draw(bubble2, in: NSMakeRect(40, 54, 54, 24))
-                
-                let bubble2Text1 = generateImage(NSMakeSize(36, 6), rotatedContext: { size, ctx in
-                    let rect = NSMakeRect(0, 0, size.width, size.height)
-                    ctx.clear(rect)
-                    ctx.round(size, size.height / 2)
-                    ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                    ctx.fill(rect)
-                })!
-                ctx.draw(bubble2Text1, in: NSMakeRect(49, 63, 36, 6))
-            }
-            
-            func applyPlain() {
-                ctx.draw(TelegramThemeHooks.shared.image(.iconThemePreviewDino).precomposed(flipVertical: true), in: NSMakeRect(10, 10, 24, 24))
-                if true {
-                    let name1 = generateImage(NSMakeSize(32, 6), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, size.height / 2)
-                        ctx.setFillColor(palette.peerAvatarGreenTop.cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(name1, in: NSMakeRect(42, 13, name1.backingSize.width, name1.backingSize.height))
-                    
-                    let text1 = generateImage(NSMakeSize(80, 6), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, size.height / 2)
-                        ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(text1, in: NSMakeRect(42, 25, text1.backingSize.width, text1.backingSize.height))
-                    
-                    let text2 = generateImage(NSMakeSize(48, 6), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, size.height / 2)
-                        ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(text2, in: NSMakeRect(42, 37, text2.backingSize.width, text2.backingSize.height))
-
-                }
-                
-                if true {
-                    ctx.draw(TelegramThemeHooks.shared.image(.iconThemePreviewDuck).precomposed(flipVertical: true), in: NSMakeRect(10, 54, 24, 24))
-
-                    let name1 = generateImage(NSMakeSize(32, 6), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, size.height / 2)
-                        ctx.setFillColor(palette.peerAvatarVioletTop.cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(name1, in: NSMakeRect(42, 57, name1.backingSize.width, name1.backingSize.height))
-                    
-                    let text1 = generateImage(NSMakeSize(80, 6), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, size.height / 2)
-                        ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(text1, in: NSMakeRect(42, 69, text1.backingSize.width, text1.backingSize.height))
-                }
-            }
-            drawBg(backgroundMode, palette: palette, bubbled: bubbled, rect: rect, in: ctx)
-            if bubbled {
-                applyBubbles()
-            } else {
-                applyPlain()
-            }
-        })!
-        
-        subscriber.putNext(image)
-        subscriber.putCompletion()
-        
-        return EmptyDisposable
-    } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-}
-
-public func generateChatThemeThumb(palette: ColorPalette, bubbled: Bool, backgroundMode: TableBackgroundMode) -> Signal<CGImage, NoError> {
-    return Signal { subscriber in
-        let image = generateDisplayImage(NSMakeSize(70, 80), rotatedContext: { size, ctx in
-            let rect = NSMakeRect(0, 0, size.width, size.height)
-            ctx.clear(rect)
-            ctx.round(size, 10)
-            
-            func applyBubbles() {
-                let bubbleImage = TelegramThemeHooks.shared.image(.iconThemeBubble)
-                let incoming = bubbleImage.precomposed(palette.bubbleBackground_incoming, flipVertical: true)
-                ctx.draw(incoming, in: NSMakeRect(7, 9, 38, 16))
-                let outgoing = bubbleImage.precomposed(palette.bubbleBackground_outgoing, flipVertical: true, flipHorizontal: true)
-                ctx.draw(outgoing, in: NSMakeRect(size.width - 47, 9 + 16 + 5, 38, 16))
-            }
-            
-            func applyPlain() {
-                ctx.setFillColor(palette.accent.cgColor)
-                ctx.fillEllipse(in: NSMakeRect(5, 7, 17, 17))
-                
-                if true {
-                    let name1 = generateImage(NSMakeSize(20, 4), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, 2)
-                        ctx.setFillColor(palette.accent.cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(name1, in: NSMakeRect(5 + 17 + 3, 7 + 2, name1.backingSize.width, name1.backingSize.height))
-                    
-                    let text1 = generateImage(NSMakeSize(40, 4), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, 2)
-                        ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(text1, in: NSMakeRect(5 + 17 + 3, 7 + 2 + 4 + 4, text1.backingSize.width, text1.backingSize.height))
-                }
-                
-                if true {
-                    ctx.setFillColor(palette.accent.cgColor)
-                    ctx.fillEllipse(in: NSMakeRect(5, 7 + 17 + 7, 17, 17))
-                    
-                    let name1 = generateImage(NSMakeSize(20, 4), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, 2)
-                        ctx.setFillColor(palette.accent.cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(name1, in: NSMakeRect(5 + 17 + 3, 7 + 17 + 7 + 2, name1.backingSize.width, name1.backingSize.height))
-                    
-                    let text1 = generateImage(NSMakeSize(40, 4), rotatedContext: { size, ctx in
-                        let rect = NSMakeRect(0, 0, size.width, size.height)
-                        ctx.clear(rect)
-                        ctx.round(size, 2)
-                        ctx.setFillColor(palette.grayText.withAlphaComponent(0.5).cgColor)
-                        ctx.fill(rect)
-                    })!
-                    ctx.draw(text1, in: NSMakeRect(5 + 17 + 3, 7 + 17 + 7 + 2 + 4 + 4, text1.backingSize.width, text1.backingSize.height))
-                }
-                
-                
-            }
-            drawBg(backgroundMode, palette: palette, bubbled: bubbled, rect: rect, in: ctx)
-            if bubbled {
-                applyBubbles()
-            } else {
-                applyPlain()
-            }
-            
-        })!
-        
-        subscriber.putNext(image)
-        subscriber.putCompletion()
-        
-        return EmptyDisposable
-    } |> runOn(Queue.concurrentDefaultQueue())
-}
-
-
-
-
-public func themeAppearanceThumbAndData(context: any AccountContextProtocol, bubbled: Bool, parent: ColorPalette, source: ThemeSource, thumbSource: AppearanceThumbSource = .general) -> Signal<(TransformImageResult, InstallThemeSource), NoError> {
-    
-    var thumbGenerator = generateThumb
-    switch thumbSource {
-    case .widget:
-        thumbGenerator = generateWidgetThumb
-    case .general:
-        thumbGenerator = generateThumb
+private func cloudThemeData(context: any AccountContextProtocol, theme: TelegramTheme, file: TelegramMediaFile) -> Signal<CloudPalette, NoError> {
+    deferred {
+        let fetch = context.engine.resources.fetch(reference: .theme(theme: .slug(theme.slug), resource: file.resource), userLocation: .other, userContentType: .other).start()
+        return cloudPalette(context: context, file: file, installed: true) |> filter { $0 != nil } |> map { $0! } |> afterDisposed { fetch.dispose() }
     }
-    
+}
+
+func cloudThemePresentation(_ context: any AccountContextProtocol, _ cloud: TelegramTheme, editing: Bool) -> Signal<TelegramPresentationTheme?, NoError> {
+    func presentation(_ palette: ColorPalette, _ wallpaper: Wallpaper, _ original: TelegramWallpaper?) -> TelegramPresentationTheme {
+        let associated = AssociatedWallpaper(cloud: original, wallpaper: wallpaper)
+        return theme.withUpdatedColors(palette).withUpdatedWallpaper(ThemeWallpaper(wallpaper: wallpaper, associated: associated))
+    }
+    if !editing, let settings = cloud.effectiveSettings {
+        let wallpaper = settings.wallpaper.map { Wallpaper($0) } ?? (settings.baseTheme == .classic ? .builtin : .none)
+        return context.engine.cacheThemeWallpaper(wallpaper) |> map {
+            presentation(settings.palette, $0, settings.wallpaper).withUpdatedBackgroundSize(WallpaperDimensions.aspectFilled(NSMakeSize(600, 600)))
+        }
+    }
+    guard let file = cloud.file else { return .single(editing ? theme : nil) }
+    if editing && cloud == theme.cloudTheme { return .single(theme) }
+    return Signal { subscriber in
+        let reference: MediaResourceReference = editing ? .standalone(resource: file.resource) : .media(media: AnyMediaReference.standalone(media: file), resource: file.resource)
+        let fetch = context.engine.resources.fetch(reference: reference, userLocation: .other, userContentType: .other).start(error: { _ in
+            if !editing { subscriber.putNext(nil) }
+        })
+        let load = cloudPalette(context: context, file: file, installed: false).start(next: { data in
+            subscriber.putNext(data.map { presentation($0.0, $0.1, $0.2) })
+        }, completed: subscriber.putCompletion)
+        return ActionDisposable { fetch.dispose(); load.dispose() }
+    } |> take(1)
+}
+
+extension InstallThemeSource {
+    public var thumbnailPalette: ColorPalette? {
+        switch self {
+        case let .local(palette): return palette
+        case let .cloud(_, cached): return cached?.palette
+        }
+    }
+}
+
+func themeInstallation(context: any AccountContextProtocol, parent: ColorPalette, source: ThemeSource) -> Signal<(Wallpaper, InstallThemeSource), NoError> {
     switch source {
     case let .cloud(cloud):
         if let file = cloud.file {
-            return cloudThemeData(context: context, theme: cloud, file: file) |> mapToSignal { data in
-                return thumbGenerator(data.0, bubbled, data.1, accountEmoticonThemes(for: context)) |> map { image in
-                    return (TransformImageResult(image, true), .cloud(cloud, InstallCloudThemeCachedData(palette: data.0, wallpaper: data.1, cloudWallpaper: data.2)))
-                }
+            return cloudThemeData(context: context, theme: cloud, file: file) |> map { palette, wallpaper, original in
+                (wallpaper, .cloud(cloud, InstallCloudThemeCachedData(palette: palette, wallpaper: wallpaper, cloudWallpaper: original)))
             }
-        } else if let palette = cloud.effectiveSettings(for: parent)?.palette {
-            
-            
-            let settings = themeSettingsView(accountManager: context.sharedContext.accountManager) |> take(1)
-            
-            return settings |> map { settings -> (Wallpaper, ColorPalette) in
-                let settings = settings
-                    .withUpdatedPalette(palette)
-                    .withUpdatedCloudTheme(cloud)
-                    .installDefaultAccent()
-                    .installDefaultWallpaper()
-                return (settings.wallpaper.wallpaper, settings.palette)
-            } |> mapToSignal { wallpaper, palette in
-                return thumbGenerator(palette, bubbled, wallpaper, accountEmoticonThemes(for: context)) |> map { image in
-                    return (TransformImageResult(image, true), .cloud(cloud, InstallCloudThemeCachedData(palette: palette, wallpaper: wallpaper, cloudWallpaper: cloud.effectiveSettings(for: palette)?.wallpaper)))
-                }
-            }
-        } else {
-            return .single((TransformImageResult(theme.icons.appearanceAddPlatformTheme, true), .cloud(cloud, nil)))
         }
+        guard let palette = cloud.effectiveSettings(for: parent)?.palette else { return .single((.none, .cloud(cloud, nil))) }
+        return themeInstallation(context: context, parent: parent, source: .local(palette, cloud))
     case let .local(palette, cloud):
-        let settings = themeSettingsView(accountManager: context.sharedContext.accountManager) |> take(1)
-        
-        return settings |> map { settings -> (Wallpaper, ColorPalette) in
-            let settings = settings
-                .withUpdatedPalette(palette)
-                .withUpdatedCloudTheme(cloud)
-                .installDefaultAccent()
-                .installDefaultWallpaper()
-            return (settings.wallpaper.wallpaper, settings.palette)
-        } |> mapToSignal { wallpaper, palette in
-            if let cloud = cloud {
-                return thumbGenerator(palette, bubbled, wallpaper, accountEmoticonThemes(for: context)) |> map { image in
-                    return (TransformImageResult(image, true), .cloud(cloud, InstallCloudThemeCachedData(palette: palette, wallpaper: wallpaper, cloudWallpaper: cloud.effectiveSettings(for: palette)?.wallpaper)))
-                }
-            } else {
-                return thumbGenerator(palette, bubbled, wallpaper, accountEmoticonThemes(for: context)) |> map { image in
-                    return (TransformImageResult(image, true), .local(palette))
-                }
-            }
+        return themeSettingsView(accountManager: context.sharedContext.accountManager) |> take(1) |> map { settings in
+            let resolved = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloud).installDefaultAccent().installDefaultWallpaper()
+            let wallpaper = resolved.wallpaper.wallpaper
+            let install: InstallThemeSource = cloud.map { .cloud($0, InstallCloudThemeCachedData(palette: resolved.palette, wallpaper: wallpaper, cloudWallpaper: $0.effectiveSettings(for: resolved.palette)?.wallpaper)) } ?? .local(resolved.palette)
+            return (wallpaper, install)
         }
     }
 }
 
+func themeAppearanceThumbAndData(context: any AccountContextProtocol, bubbled: Bool, parent: ColorPalette, source: ThemeSource, thumbSource: AppearanceThumbSource = .general) -> Signal<(TransformImageResult, InstallThemeSource), NoError> {
+    themeInstallation(context: context, parent: parent, source: source) |> mapToSignal { wallpaper, install in
+        guard let palette = install.thumbnailPalette else { return .single((TransformImageResult(thumbSource == .widget ? theme.icons[.appearanceAddPlatformTheme] : nil, true), install)) }
+        return themeThumbnailBackground(palette: palette, bubbled: bubbled, wallpaper: wallpaper, emoticonThemes: accountEmoticonThemes(for: context), source: thumbSource)
+        |> map { (TransformImageResult($0, true), install) }
+    }
+}
 
+private func editThemePresentation(context: any AccountContextProtocol, theme telegramTheme: TelegramTheme) -> Signal<TelegramPresentationTheme, Void> {
+    cloudThemePresentation(context, telegramTheme, editing: true) |> castError(Void.self)
+    |> mapToSignal { value -> Signal<TelegramPresentationTheme, Void> in
+        guard let value else { return .fail(Void()) }
+        return .single(value)
+    }
+}
 
+private func presentEditTheme(context: any AccountContextProtocol, theme telegramTheme: TelegramTheme, presentation: TelegramPresentationTheme) {
+    if let controller = LoomScreens.modal("appearance.edittheme", context: context, native: ["theme": telegramTheme, "initial": presentation]) {
+        LoomScreens.present(controller, for: context.window)
+    }
+}
 
+func openEditTheme(context: any AccountContextProtocol, theme telegramTheme: TelegramTheme, call: LoomCall) {
+    call.complete(editThemePresentation(context: context, theme: telegramTheme), value: { presentation in
+        presentEditTheme(context: context, theme: telegramTheme, presentation: presentation)
+        return .null
+    })
+}
+
+public func showEditThemeModalController(context: any AccountContextProtocol, theme telegramTheme: TelegramTheme) {
+    _ = pendingToast(editThemePresentation(context: context, theme: telegramTheme), for: context.window).start(next: { presentation in
+        presentEditTheme(context: context, theme: telegramTheme, presentation: presentation)
+    }, error: { _ in
+        SettingsNotices.show("info", ["failed"], context: context)
+    })
+}

@@ -1,139 +1,121 @@
+import SwiftSignalKit
+import LoomCore
+import LoomUI
 import ChatHistoryModel
-import Cocoa
-import TGUIKit
+import Foundation
+import InputDataUI
+import LoomAppKit
 import TelegramCore
 import TelegramTheme
 import TelegramContext
 import Postbox
-import SwiftSignalKit
 
-public typealias ForumSidebarRowsContent = ChatHistoryModel.ForumSidebarRowsContent
+final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageContent {
+    private weak var page: LoomScreenController?
+    private weak var owner: ChatController<Context>?
+    private let context: Context
+    private var peerId: PeerId?
+    private var stats: Disposable?
+    deinit { stats?.dispose() }
+    private var presented = false
+    private var pending: (() -> Void)?
+    private lazy var rows = ChatUIHooks.shared.makeForumSidebarRows?(context, { [weak self] threadId, messageId in
+        self?.owner?.selectSidebarChat(threadId: threadId, messageId: messageId)
+        self?.page?.handle("selected")
+    })
 
-final class ForumSidebarController: GenericViewController<ForumSidebarView>, TrailingOverlayAdaptable {
-    private let context: any AccountContextProtocol
-    private var compactOverlay = false
-    private var newTopicRequested = false
-    private var isPresented = false
-    private var pendingUpdate: ((ForumSidebarView) -> Void)?
-    private let appearanceDisposable = MetaDisposable()
-    var onSelect: ((Int64?, MessageId?) -> Void)?
-    var onNewTopic: (() -> Void)?
-    var onDismiss: (() -> Void)?
-    var onNavigationChanged: (() -> Void)?
-
-    init(context: any AccountContextProtocol) {
-        self.context = context
-        super.init(frame: NSMakeRect(0, 0, 358, 0))
-        bar = .init(height: 0)
-        insets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 8)
-        context.bindings.rootNavigation().add(listener: WeakReference(value: self))
+    static func make(context: Context, directory: Bool = false) -> LoomScreenController? {
+        guard let page = ChatLoomScreens.page("forum.sidebar", context: context, state: ["directory": .bool(directory)], session: { page in
+            let width = LoomSkinHost.token("peerSidebarWidth", screen: "chat.header.stack")
+            page._frameRect = NSMakeRect(0, 0, CGFloat(width ?? 358), 0)
+            page.barHeight = 0
+            if width == nil { page.insets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 8) }
+            return ForumSidebarSession(context: context, page: page, directory: directory)
+        }) else { return nil }
+        if !directory { page.observeNavigation(context.bindings.rootNavigation()) }
+        return page
     }
 
-    override func initializer() -> ForumSidebarView {
-        let view = ForumSidebarView(frame: initializationRect, context: context)
-        view.onSelect = { [weak self] threadId, messageId in
+    private init(context: Context, page: LoomScreenController, directory: Bool) {
+        self.presented = directory
+        self.context = context
+        self.page = page
+        page.media = { [weak self] element, _ in self?.rows?.control(for: element.style.image) }
+        page.hostedEscape = { [weak self] in self?.key("escape", hosted: true) ?? .rejected }
+        page.onEvent = { [weak self] event, args in
             guard let self else { return }
-            self.onSelect?(threadId, messageId)
-            if self.compactOverlay {
-                self.onDismiss?()
+            switch event {
+            case "prepare":
+                self.presented = true
+                let update = self.pending
+                self.pending = nil
+                update?()
+            case "suspend": self.presented = false
+            case "listen": self.installShortcuts()
+            case "stop": if let page = self.page { self.context.window.removeAllHandlers(for: page) }
+            case "search":
+                guard let peerId = self.peerId else { return }
+                let text = args.first?.text ?? ""
+                self.rows?.search(query: text.isEmpty ? nil : text, peerId: peerId)
+            case "selectResult": self.rows?.selectSearchResult()
+            case "closeDirectory": self.page?.navigationController?.modal?.close()
+            case "dismiss": self.owner?.genericView.handleForumSidebar(dismiss: true)
+            case "navigate":
+                guard let owner = self.owner, let chat = owner.page else { return }
+                ChatUIHooks.shared.updateForumSidebarPane?(context, chat, self.page, owner.genericView.forumSidebarOpen)
+            case "newTopic":
+                guard let owner = self.owner, !context.isFrozen, context.bindings.rootNavigation().controller === owner.page,
+                      let channel = owner.chatInteraction.presentation.mainPeer as? TelegramChannel, channel.hasPermission(.createTopics) else { return }
+                ChatUIHooks.shared.createForumTopic(channel.id, context)
+            default: break
             }
         }
-        view.onNewTopic = { [weak self] in self?.requestNewTopic() }
-        return view
     }
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
-            self?.updateLocalizationAndTheme(theme: appearance.presentation)
-        }))
-        readyOnce()
-    }
-
-    deinit {
-        appearanceDisposable.dispose()
-    }
-
-    override func navigationWillChangeController() {
-        super.navigationWillChangeController()
-        onNavigationChanged?()
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        isPresented = true
-        if let pendingUpdate {
-            self.pendingUpdate = nil
-            pendingUpdate(genericView)
+    func pageLoaded() {
+        page?.loomView?.onWindowChange = { [weak self] change in
+            switch change {
+            case let .attachment(window?), let .backingProperties(window): self?.rows?.setBackingScale(window.backingScaleFactor)
+            case .attachment(nil): break
+            }
         }
+        rows?.updateLocalizationAndTheme(theme: appAppearance.presentation)
     }
 
-    override func viewWillDisappear(_ animated: Bool) {
-        isPresented = false
-        super.viewWillDisappear(animated)
+    func pageThemeChanged(_ theme: PresentationTheme) { if page?.isLoaded() == true { rows?.updateLocalizationAndTheme(theme: theme) } }
+
+    private var acceptsShortcut: Bool { !LoomModals.has(in: context.window) && !LoomMenuPresenter.isShown }
+
+    private func key(_ name: String, hosted: Bool = false) -> KeyHandlerResult {
+        (hosted || acceptsShortcut) && page?.loomView?.handleTaking("sidebarKey", [.string(name)]) == true ? .invoked : .rejected
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        newTopicRequested = false
-        context.window.set(handler: { [weak self] _ in
-            guard let self, !hasModals(self.context.window), !contextMenuOnScreen() else { return .rejected }
-            return self.escapeKeyAction()
-        }, with: self, for: .Escape, priority: .supreme)
-        context.window.set(handler: { [weak self] _ in
-            guard let self, !hasModals(self.context.window), !contextMenuOnScreen() else { return .rejected }
-            self.genericView.focusSearch()
-            return .invoked
-        }, with: self, for: .K, priority: .high, modifierFlags: [.command])
-        context.window.set(handler: { [weak self] _ in
-            guard let self, !hasModals(self.context.window), !contextMenuOnScreen() else { return .rejected }
-            return self.genericView.activateSearchResult() ? .invoked : .rejected
-        }, with: self, for: .Return, priority: .modal, modifierFlags: [])
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        context.window.removeAllHandlers(for: self)
-        genericView.cancelSearch()
-        super.viewDidDisappear(animated)
-    }
-
-    func performNewTopic() { requestNewTopic() }
-
-    private func requestNewTopic() {
-        guard !newTopicRequested else { return }
-        newTopicRequested = true
-        if compactOverlay {
-            onDismiss?()
-        }
-        onNewTopic?()
-    }
-
-    override func escapeKeyAction() -> KeyHandlerResult {
-        if compactOverlay {
-            onDismiss?()
+    private func installShortcuts() {
+        guard let page else { return }
+        context.window.set(handler: { [weak self] _ in self?.key("escape") ?? .rejected }, with: page, for: .Escape, priority: .supreme)
+        context.window.set(shortcut: "quick_search", with: page, priority: .high) { [weak self] _ in
+            guard let self, self.acceptsShortcut else { return .rejected }
+            self.page?.handle("focusSearch")
             return .invoked
         }
-        return genericView.cancelSearch() ? .invoked : .rejected
+        context.window.set(handler: { [weak self] _ in self?.key("return") ?? .rejected }, with: page, for: .Return, priority: .modal, modifierFlags: [])
     }
 
-    func set(items: [MonoforumItem], selectedThreadId: Int64?, title: String, peerId: PeerId, kind: ChatSidebarKind, parentPeer: EngineRenderedPeer) {
-        let update: (ForumSidebarView) -> Void = { view in
-            view.set(items: items, selectedThreadId: selectedThreadId, title: title, peerId: peerId, kind: kind, parentPeer: parentPeer)
+    func update(owner: ChatController<Context>, items: [EngineChatList.Item], selected: Int64?, title: String, kind: ChatSidebarKind, parent: EngineRenderedPeer) {
+        self.owner = owner
+        let apply = { [weak self] in
+            guard let self else { return }
+            if kind == .savedMessages, self.stats == nil, LoomSkinHost.token("profileMediaList", screen: "forum.sidebar") == 1 {
+                let stats = self.context.engine.messages.savedMessagesPeersStats() |> distinctUntilChanged |> deliverOnMainQueue
+                self.stats = stats.start(next: { [weak self] in self?.page?.set("savedTotal", $0.map(Value.int) ?? .null) })
+            }
+            self.peerId = parent.peerId
+            let canCreate = kind.showsNewTopic && (parent.peer?._asPeer() as? TelegramChannel)?.hasPermission(.createTopics) == true
+            self.page?.set("savedCount", .int(kind == .savedMessages ? items.count : -1))
+            self.page?.set("title", .string(title))
+            self.page?.set("canCreate", .bool(canCreate))
+            self.rows?.update(items: items, selectedThreadId: selected, kind: kind, parentPeer: parent)
         }
-        if isPresented {
-            update(genericView)
-        } else {
-            pendingUpdate = update
-        }
-    }
-
-    var isCompactOverlay: Bool { compactOverlay }
-
-    func setTrailingOverlayMode(_ compact: Bool) {
-        compactOverlay = compact
-    }
-
-    func dismissTrailingOverlay() {
-        onDismiss?()
+        if presented { apply() } else { pending = apply }
     }
 }

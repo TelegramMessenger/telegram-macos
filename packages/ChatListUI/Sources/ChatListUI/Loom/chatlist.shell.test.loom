@@ -1,0 +1,676 @@
+test "an unconfigured list keeps the plain header height and may show its bottom overlays" {
+    expect(state("panels").navigation == 50 && state("panels").underButtons == 50)
+    expect(state("panels").downloads && state("panels").undo)
+    expect(!state("panels").hasStories && !state("panels").scroll)
+}
+
+test "plain list reserves the folder strip and hides it during search" {
+    handle("configure", args: [["mode": "plain", "folders": true, "apps": true, "servers": true]])
+    expect(state("panels").navigation == 120)
+    expect(state("panels").compose == "compose")
+    expect(state("panels").proxy && state("panels").apps)
+    expect(state("panels").downloads && state("panels").undo)
+    handle("configure", args: [["mode": "plain", "folders": true, "apps": true, "search": true]])
+    expect(state("panels").navigation == 90)
+    expect(!state("panels").folders && !state("panels").apps)
+    expect(!state("panels").downloads && state("panels").undo)
+}
+
+test "sidebar keeps back during search and compact layout leaves room for the traffic lights" {
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "search": true]])
+    expect(state("panels").back && !state("panels").inlineBack)
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "mini": true]])
+    expect(state("panels").navigation == 0)
+    expect(state("panels").underButtons == 36)
+    expect(!state("panels").back && !state("panels").search && !state("panels").undo)
+}
+
+test "forum list and sidebar reserve different heights" {
+    handle("configure", args: [["mode": "forum", "full": true, "single": true]])
+    expect(state("panels").navigation == 90)
+    expect(state("panels").inlineBack && state("panels").forumTitle && state("panels").search)
+    expect(!state("panels").separator)
+    handle("configure", args: [["mode": "forum", "short": true]])
+    expect(state("panels").navigation == 0)
+    expect(state("panels").separator && !state("panels").search)
+    expect(!state("panels").downloads && !state("panels").undo)
+}
+
+test "archive and saved messages differ in compact and expanded modes" {
+    handle("configure", args: [["mode": "archive", "mini": true]])
+    expect(state("panels").navigation == 66)
+    expect(state("panels").back && !state("panels").inlineBack)
+    handle("configure", args: [["mode": "archive", "single": true]])
+    expect(state("panels").compose == "archive")
+    expect(state("panels").back && !state("panels").inlineBack)
+    handle("configure", args: [["mode": "saved"]])
+    expect(state("panels").navigation == 90)
+    expect(state("panels").compose == "saved")
+    expect(!state("panels").search && state("panels").separator)
+}
+
+test "community puts both actions beside search in a single pane" {
+    handle("configure", args: [["mode": "community", "single": true]])
+    handle("arrange", args: [320, 0, 0, 0, 0, 2])
+    expect(state("frames").search == [50, 50, 216, 30])
+    expect(state("frames").compose == [276, 50, 30, 30])
+    expect(state("frames").back == [10, 50, 30, 30])
+}
+
+test "apps follow the window buttons and stories" {
+    handle("configure", args: [["mode": "plain", "apps": true]])
+    handle("arrange", args: [320, 0, 0, 0, 0, 2])
+    expect(state("frames").apps == [10, 10, 30, 30])
+    expect(state("frames").search == [10, 50, 300, 30])
+    handle("arrange", args: [320, 72, 0, 0, 75, 2])
+    expect(state("frames").apps == [276, 125, 30, 30])
+    expect(state("frames").search == [10, 125, 256, 30])
+}
+
+test "contacts and filters" {
+    handle("configure", args: [["mode": "plain", "contacts": true, "apps": true, "servers": true]])
+    expect(state("panels").compose == "contacts")
+    expect(!state("panels").apps && !state("panels").proxy)
+    handle("configure", args: [["mode": "filter"]])
+    expect(state("panels").navigation == 50 && state("panels").status == 10)
+    expect(!state("panels").title)
+}
+
+test "private lists suppress ordinary banners and the empty prompt but keep loading" {
+    handle("listState", args: [["mode": "plain", "hidden": true, "dismissed": true, "bids": true, "empty": true]])
+    expect(state("banner") == "")
+    expect(state("placeholder") == "")
+    handle("listState", args: [["mode": "filter", "hidden": true, "empty": true, "loading": true]])
+    expect(state("banner") == "hiddenChatsAdd")
+    expect(state("placeholder") == "loading")
+    handle("listState", args: [["mode": "archive", "hidden": true, "empty": true, "bids": true]])
+    expect(state("banner") == "auction")
+    expect(state("placeholder") == "empty")
+}
+
+test "agent rows suppress the trailing loading row only after the first result" {
+    handle("listState", args: [["agents": true, "loading": true, "empty": true]])
+    expect(state("placeholder") == "loading")
+    handle("listState", args: [["agents": true, "loading": true, "empty": false]])
+    expect(state("placeholder") == "")
+    handle("listState", args: [["loading": true, "empty": false]])
+    expect(state("placeholder") == "loading")
+}
+
+test "search sections follow focus, downloads and peer scope" {
+    handle("beginSearch", args: [["mode": "plain", "focus": false]])
+    expect(state("sections") == [])
+    handle("beginSearch", args: [["mode": "plain", "focus": true]])
+    expect(state("sections") == [-2, -1, 0, 256, 512, 8, 4, 16, 128, 2, -7, -6, -5])
+    handle("beginSearch", args: [["mode": "forum", "focus": true, "downloads": true]])
+    expect(state("sections") == [256, 512, 8, 4, 16, 128, 2, -7, -6, -5])
+    handle("beginSearch", args: [["mode": "saved", "focus": true, "downloads": true]])
+    expect(state("sections") == [256, 512, 8, 4, 16, 128, 2, -7, -6, -5])
+    handle("beginSearch", args: [["mode": "folder", "focus": true, "downloads": true]])
+    expect(state("sections") == [-3, -2, -1, 0, 256, 512, 8, 4, 16, 128, 2, -7, -6, -5])
+}
+
+test "archive menu search scopes results to archived chats without global discovery tabs" {
+    handle("configure", args: [["mode": "archive", "skin": true, "tokens": ["chatListBarHeight": 54, "archiveSearch": 0]]])
+    handle("beginSearch", args: [["mode": "archive", "focus": true, "downloads": true]])
+    expect(state("target") == "archivedChats")
+    expect(state("sections") == [256, 512, 8, 4, 16, 128, 2, -7, -6, -5])
+}
+
+test "community hashtag searches the root while topic search stays local" {
+    handle("beginSearch", args: [["mode": "community", "hashtag": true, "focus": true]])
+    expect(state("target") == "root")
+    expect(state("sections") == [256, 512, 8, 4, 16, 128, 2, -7, -6, -5])
+    handle("beginSearch", args: [["mode": "plain", "short": true, "forum": true, "focus": true]])
+    expect(state("target") == "topics")
+    handle("beginSearch", args: [["mode": "plain", "focus": true, "downloads": true]])
+    expect(state("sections") == [-3, -2, -1, 0, 256, 512, 8, 4, 16, 128, 2, -7, -6, -5])
+}
+
+test "downloads and undo stack above the bottom inset" {
+    handle("dock", args: [600, 700, 50, true, true, 2])
+    expect(state("dockFrames").downloads == [50, 608, 500, 30])
+    expect(state("dockFrames").undo == [12, 552, 576, 44])
+    expect(state("dockFrames").top == 552)
+    handle("dock", args: [320, 700, 50, false, true, 2])
+    expect(state("dockFrames").undo == [12, 594, 296, 44])
+}
+
+test "a docked downloads bar spans the column at the bottom inset" {
+    handle("configure", args: [["mode": "plain", "tokens": ["dockedBars": 1]]])
+    handle("dock", args: [600, 700, 50, true, true, 2])
+    expect(state("dockFrames").downloads == [0, 604, 600, 46])
+    expect(state("dockFrames").downloadsExit == [0, 700, 600, 46])
+    expect(state("dockFrames").undo == [12, 548, 576, 44])
+    expect(state("dockFrames").top == 548)
+}
+
+test "docked list scroll control follows the right and bottom edges above a bar" {
+    handle("configure", args: [["mode": "plain", "tokens": ["dockedBars": 1]]])
+    handle("bottom", args: [320, 700, 700, 0, 0, -1, 0, 1, 0, 0, 0])
+    expect(state("bottomFrames").button == [256, 636, 52, 62])
+    handle("bottom", args: [320, 700, 654, 0, 0, -1, 0, 1, 1, 0, 46])
+    expect(state("bottomFrames").button == [256, 590, 52, 62])
+}
+
+test "scroll up avoids a floating tab bar and compact list stops above it" {
+    handle("bottom", args: [320, 700, 650, 10, 638, 300, 50, 1, 0, 0, 0])
+    expect(state("bottomFrames").button == [246, 574, 64, 64])
+    expect(state("bottomFrames").height == 700)
+    handle("bottom", args: [80, 700, 700, 0, 638, 80, 50, 1, 0, 1, 0])
+    expect(state("bottomFrames").height == 626)
+    expect(state("bottomFrames").button == [6, 570, 64, 64])
+}
+
+test "archive keeps other stories and ignores account stories" {
+    handle("configure", args: [["mode": "archive", "ownStories": true]])
+    expect(!state("panels").hasStories && state("panels").menu == "archive")
+    handle("configure", args: [["mode": "archive", "otherStories": true]])
+    expect(state("panels").hasStories && !state("panels").addStory)
+    handle("configure", args: [["mode": "plain", "ownStories": true, "premium": true]])
+    expect(state("panels").hasStories && state("panels").premium && state("panels").addStory)
+    handle("configure", args: [["mode": "saved", "otherStories": true, "premium": true]])
+    expect(!state("panels").hasStories && !state("panels").premium)
+}
+
+test "the folder pager and story overscroll yield to a forum" {
+    handle("configure", args: [["mode": "plain", "folders": true, "multiple": true]])
+    expect(state("panels").paging && state("panels").overscroll)
+    handle("configure", args: [["mode": "plain", "folders": true, "multiple": true, "forumPeer": true]])
+    expect(!state("panels").paging && !state("panels").overscroll && state("panels").menu == "forum")
+    handle("configure", args: [["mode": "forum", "folders": true, "parentArchive": true]])
+    expect(state("panels").stake == 90)
+}
+
+test "Escape and scroll up obey navigation and search priority" {
+    handle("escapeList", args: ["archive", true, false, true, false])
+    expect(state("decision") == "back")
+    handle("escapeList", args: ["plain", true, false, true, false])
+    expect(state("decision") == "first")
+    handle("escapeList", args: ["plain", true, true, true, false])
+    expect(state("decision") == "clear")
+    handle("escapeSearch", args: [false, true, "a", true])
+    expect(state("decision") == "close")
+    handle("escapeSearch", args: [false, true, "", true])
+    expect(state("decision") == "clear")
+    handle("scrollUp", args: ["archive", false, true, true, false])
+    expect(state("decision") == "cancel")
+    handle("scrollUp", args: ["forum", false, false, true, false])
+    expect(state("decision") == "back")
+    handle("scrollUp", args: ["saved", false, false, true, false])
+    expect(state("decision") == "stay")
+    handle("scrollUp", args: ["archive", false, false, true, nil])
+    expect(state("decision") == "stories")
+    handle("scrollUp", args: ["plain", false, false, true, true])
+    expect(state("decision") == "reload")
+}
+
+test "hashtags, cashtags and repeated tab selection" {
+    handle("chooseHashtag", args: [true, true, true, false])
+    expect(state("decision") == -5)
+    handle("chooseHashtag", args: [true, true, true, true])
+    expect(state("decision") == -7)
+    handle("editSearch", args: ["$cash", true])
+    expect(!state("decision"))
+    handle("editSearch", args: ["cash", true])
+    expect(state("decision"))
+    handle("selectTag", args: [-4, -4])
+    expect(state("decision"))
+    handle("selectTag", args: [-5, -4])
+    expect(!state("decision"))
+    expect(scope(-7).thisChat && scope(-6).mine && scope(-5).public)
+}
+
+test "shortcut skips only a leading non-chat and the hidden first chat" {
+    handle("shortcut", args: [2, false, false, true])
+    expect(state("decision") == 4)
+    handle("shortcut", args: [2, true, false, true])
+    expect(state("decision") == 2)
+    handle("archiveStatus", args: [2, 2])
+    expect(state("decision") == 0)
+    handle("archiveStatus", args: [1, 2])
+    expect(state("decision") == 2)
+}
+
+test "caption text belongs to the selected banner" {
+    handle("describe", args: ["hiddenChatsAdd", [:]])
+    expect(state("caption").title == "Add Chats")
+    handle("describe", args: ["buyStars", ["amount": 5, "names": ["Grace"]]])
+    expect(contains(state("caption").title, "Grace"))
+}
+
+test "scroll button follows folder and scroll position except in Contacts" {
+    handle("configure", args: [["mode": "plain", "atTop": true]])
+    expect(!state("panels").scroll)
+    handle("configure", args: [["mode": "plain", "atTop": true, "away": true]])
+    expect(state("panels").scroll)
+    handle("configure", args: [["mode": "plain", "atTop": false, "contacts": true]])
+    expect(!state("panels").scroll)
+    handle("directShortcut", args: ["archive", false])
+    expect(state("decision"))
+    handle("directShortcut", args: ["plain", false])
+    expect(!state("decision"))
+}
+
+test "swipe menus keep order, fill, close and action groups" {
+    expect(rowSwipes(nil) == [[], []])
+    handle("swipes", args: [["all": true, "pinned": true, "hasUnreadMessages": true]])
+    expect(state("decision")[0][0].closeOnUpdate && state("decision")[0][0].iconColor == "chatListSwipeInk.quiet")
+    expect(state("decision")[1][0].animationGroup == "0" && state("decision")[1][1].destructive)
+    expect(state("decision")[1][2].fill && state("decision")[1][2].id == "archive")
+    handle("swipes", args: [["topic": true, "canDelete": true, "canClose": true]])
+    expect(count(state("decision")[0]) == 0 && state("decision")[1][2].id == "closeTopic")
+    handle("swipes", args: [["group": true, "hidden": true, "hideable": true]])
+    expect(state("decision")[0][0].id == "unhide" && state("decision")[1][0].id == "collapse")
+}
+
+test "topic swipes order permitted actions and reverse mute and close" {
+    handle("swipes", args: [["topic": true]])
+    expect(count(state("decision")[0]) == 0)
+    expect(count(state("decision")[1]) == 1 && state("decision")[1][0].id == "mute")
+    handle("swipes", args: [["topic": true, "canClose": true]])
+    expect(count(state("decision")[1]) == 2 && state("decision")[1][0].id == "mute" && state("decision")[1][1].id == "closeTopic")
+    handle("swipes", args: [["topic": true, "canDelete": true, "muted": true]])
+    expect(count(state("decision")[1]) == 2 && state("decision")[1][0].id == "unmute" && state("decision")[1][1].id == "delete")
+    handle("swipes", args: [["topic": true, "canDelete": true, "canClose": true, "muted": true, "closed": true]])
+    expect(count(state("decision")[1]) == 3 && state("decision")[1][0].id == "unmute" && state("decision")[1][1].id == "delete" && state("decision")[1][2].id == "reopenTopic")
+}
+
+test "unread swipes respect archive, forum, secret chats and unread sources" {
+    handle("swipes", args: [["all": true]])
+    expect(state("decision")[0][0].id == "unread")
+    handle("swipes", args: [["archived": true, "all": true, "hasUnreadMessages": true]])
+    expect(count(state("decision")[0]) == 0)
+    expect(state("decision")[1][2].id == "unarchive")
+    handle("swipes", args: [["forum": true]])
+    expect(count(state("decision")[0]) == 0)
+    expect(count(state("decision")[1]) == 2)
+    handle("swipes", args: [["forum": true, "hasUnreadMessages": true]])
+    expect(state("decision")[0][0].id == "read")
+    handle("swipes", args: [["forum": true, "markedUnread": true]])
+    expect(state("decision")[0][0].id == "read")
+    handle("swipes", args: [["forum": true, "mention": true]])
+    expect(state("decision")[0][0].id == "read")
+    handle("swipes", args: [["secret": true]])
+    expect(state("decision")[0][0].id == "read")
+}
+
+test "archive stories and assistants respect paging and folder visibility" {
+    handle("rowPlan", args: [["plain": true, "all": true, "assistant": true, "stories": true]])
+    expect(state("decision").archive && state("decision").assistant && state("decision").extras)
+    handle("rowPlan", args: [["plain": true, "all": true, "assistant": true, "stories": true, "later": true]])
+    expect(!state("decision").groups && state("decision").assistant && !state("decision").extras)
+    handle("rowPlan", args: [["filtered": true, "agents": true, "plain": true, "chats": true]])
+    expect(!state("decision").groups && state("decision").chats)
+}
+
+test "The folder drawer and search share a single header height only on the main list" {
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "tokens": ["chatListBarHeight": 59]]])
+    expect(state("panels").navigation == 59 && state("panels").underButtons == 59)
+    expect(state("panels").compose == "" && state("panels").skin == "")
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "tokens": ["chatListBarHeight": 59], "apps": true]])
+    expect(state("panels").apps && !state("panels").oneRow && state("panels").compose == "")
+    handle("configure", args: [["mode": "archive", "folders": true, "sidebar": true, "skin": true, "tokens": ["chatListBarHeight": 59]]])
+    expect(state("panels").compose == "archive" && state("panels").back)
+}
+
+test "the skin drawer shares the search row with apps and follows stories" {
+    handle("configure", args: [["mode": "plain", "apps": true, "skin": true]])
+    handle("arrange", args: [320, 72, 0, 0, 75, 2])
+    expect(state("panels").skin == "skin")
+    expect(state("frames").skin == [10, 125, 30, 30])
+    expect(state("frames").search == [48, 125, 218, 30])
+    expect(state("frames").apps == [276, 125, 30, 30])
+    handle("configure", args: [["mode": "plain", "search": true, "skin": true]])
+    handle("arrange", args: [320, 72, 0, 0, 0, 2])
+    expect(state("panels").skin == "")
+    expect(state("frames").search == [10, 50, 300, 30])
+}
+
+test "the drawer is confined to the expanded main chat list" {
+    handle("configure", args: [["mode": "plain"]])
+    expect(state("panels").skin == "")
+    handle("configure", args: [["mode": "plain", "contacts": true, "skin": true]])
+    expect(state("panels").skin == "")
+    handle("configure", args: [["mode": "plain", "short": true, "skin": true]])
+    expect(state("panels").skin == "")
+    handle("configure", args: [["mode": "plain", "mini": true, "skin": true]])
+    expect(state("panels").skin == "")
+    handle("configure", args: [["mode": "forum", "full": true, "skin": true]])
+    expect(state("panels").skin == "")
+}
+
+test "the list inset clears whatever floats over it and nothing else" {
+    handle("bottom", args: [380, 700, 636, 20, 600, 340, 36, 0, 0, 0, 64])
+    expect(state("bottomFrames").inset == 112)
+    handle("bottom", args: [380, 700, 636, 20, 700, 340, 36, 0, 0, 0, 64])
+    expect(state("bottomFrames").inset == 64)
+    handle("bottom", args: [380, 700, 636, 380, 600, 36, 36, 0, 0, 0, 64])
+    expect(state("bottomFrames").inset == 64)
+    handle("bottom", args: [380, 700, 636, 0, 0, -1, 0, 1, 0, 0, 64])
+    expect(state("bottomFrames").button == [306, 562, 64, 64])
+    expect(state("bottomFrames").inset == 150)
+}
+
+test "a skin's title buttons put the drawer at the left of the title row and give search the full width" {
+    handle("configure", args: [["mode": "plain", "skin": true, "titleActionWidth": 38, "servers": true, "otherStories": true]])
+    expect(state("panels").navigation == 90 && state("panels").status == 50 && state("panels").title)
+    expect(state("panels").compose == "compose" && state("panels").proxy && state("panels").skin == "skin")
+    handle("arrange", args: [320, 0, 0, 0, 40, 2])
+    expect(state("frames").skin == [10, 10, 30, 30] && state("frames").skinInTitle)
+    expect(state("frames").search == [10, 90, 300, 30])
+    expect(state("frames").titleInset == 48 && state("frames").appsReserve == 48)
+    handle("configure", args: [["mode": "plain", "skin": true, "titleActionWidth": 38, "apps": true]])
+    handle("arrange", args: [320, 72, 0, 72, 0, 2])
+    expect(state("frames").skin == [10, 10, 30, 30] && state("frames").apps == [48, 10, 30, 30] && state("frames").appsInTitle)
+    expect(state("frames").search == [10, 50, 300, 30] && state("frames").appsReserve == 86)
+}
+
+test "title buttons move the back button of pushed lists to the title row" {
+    handle("configure", args: [["mode": "archive", "titleActionWidth": 38]])
+    expect(state("panels").back && !state("panels").inlineBack && state("panels").fixedBack && state("panels").title)
+    handle("arrange", args: [320, 0, 0, 0, 0, 2])
+    expect(state("frames").back == [10, 10, 30, 30] && state("frames").search == [10, 50, 300, 30])
+    expect(state("frames").titleInset == 48)
+    handle("configure", args: [["mode": "forum", "full": true, "titleActionWidth": 38]])
+    handle("arrange", args: [320, 0, 0, 0, 0, 2])
+    expect(state("frames").back == [10, 10, 30, 30] && state("frames").search == [10, 50, 300, 30])
+    expect(state("frames").forumInset == 48)
+    handle("configure", args: [["mode": "saved", "full": true, "titleActionWidth": 38]])
+    handle("arrange", args: [320, 0, 0, 0, 0, 2])
+    expect(state("frames").back == [10, 10, 30, 30] && state("frames").search == [10, 50, 300, 30])
+    handle("configure", args: [["mode": "community", "single": true, "titleActionWidth": 38]])
+    handle("arrange", args: [320, 0, 0, 0, 0, 2])
+    expect(state("frames").back == [10, 10, 30, 30] && state("frames").search == [10, 50, 256, 30])
+}
+
+test "without title buttons the drawer and back stay beside the search field" {
+    handle("configure", args: [["mode": "plain", "skin": true]])
+    handle("arrange", args: [320, 0, 0, 0, 0, 2])
+    expect(state("frames").skin == [10, 50, 30, 30] && !state("frames").skinInTitle)
+    expect(state("frames").search == [48, 50, 262, 30])
+    handle("configure", args: [["mode": "archive"]])
+    handle("arrange", args: [320, 0, 0, 0, 0, 2])
+    expect(state("panels").inlineBack && state("frames").back == [10, 50, 30, 30] && state("frames").search == [50, 50, 260, 30])
+}
+
+test "outward folder swipes claim only center horizontal gestures and their momentum" {
+    handle("folderSwipeCenter", args: [69, 10, 310])
+    expect(!state("decision"))
+    handle("folderSwipeCenter", args: [70, 10, 310])
+    expect(state("decision"))
+    handle("folderSwipeCenter", args: [250, 10, 310])
+    expect(state("decision"))
+    handle("folderSwipeCenter", args: [251, 10, 310])
+    expect(!state("decision"))
+    handle("folderSwipeScroll", args: ["began", "", 0, 0, true])
+    expect(!state("decision"))
+    handle("folderSwipeScroll", args: ["active", "", 3, 3, false])
+    expect(!state("decision"))
+    handle("folderSwipeScroll", args: ["active", "", 30, 0, false])
+    expect(!state("decision"))
+    handle("folderSwipeScroll", args: ["began", "", 20, 0, true])
+    expect(state("decision"))
+    handle("folderSwipeScroll", args: ["active", "", 0, 20, false])
+    expect(state("decision"))
+    handle("folderSwipeScroll", args: ["cancelled", "", 0, 0, false])
+    expect(state("decision"))
+    handle("folderSwipeScroll", args: ["", "active", 7, 0, false])
+    expect(state("decision"))
+    handle("folderSwipeScroll", args: ["", "ended", 0, 0, false])
+    expect(state("decision"))
+    handle("folderSwipeScroll", args: ["", "active", 1, 0, false])
+    expect(!state("decision"))
+}
+
+test "draft captions keep the translated header, flatten lines and trim only the trailing body" {
+    handle("draftCaption", args: ["Brouillon", ["length": 18, "runs": [["text": "  message\nsecond  "]]], 800, "#c70002", nil])
+    expect(state("decision") == [
+        ["text": "Brouillon ", "color": "#c70002"],
+        ["text": "  message second", "color": nil],
+    ])
+    handle("draftCaption", args: ["Draft:", ["length": 3, "runs": [["text": " \n "]]], 800, "#c70002", nil])
+    expect(state("decision") == [["text": "Draft:", "color": "#c70002"]])
+}
+
+test "custom emoji in drafts keep their attachment and can be the last visible run" {
+    handle("draftCaption", args: ["مسودة", ["length": 11, "runs": [["text": " كلمة\n"], ["text": "🙂", "emoji": "8388"], ["text": "\n  "]]], 800, "#c70002", "#777777"])
+    expect(state("decision") == [
+        ["text": "مسودة ", "color": "#c70002"],
+        ["text": " كلمة ", "color": "#777777"],
+        ["text": "🙂", "emoji": "8388", "color": "#777777"],
+    ])
+}
+
+test "drafts needing native mark normalization or an extended preview budget take the shaped path" {
+    handle("draftCaption", args: ["Draft", ["length": 12, "nativeText": true, "runs": [["text": "message"]]], 800, nil, nil])
+    expect(state("decision") == nil)
+    handle("draftCaption", args: ["Draft", ["length": 795, "runs": [["text": "message"]]], 800, nil, nil])
+    expect(state("decision") == nil)
+}
+
+test "previews colour media labels, draft labels and folder names by ink, keep emoji fallbacks and leave media labels plain when the theme gives no service ink" {
+    handle("previewSpans", args: [["text": "Photo, caption", "marks": [["offset": 0, "length": 7, "kind": "service"]]], false])
+    expect(state("decision") == [["text": "Photo, ", "color": "chatListService"], ["text": "caption"]])
+    handle("previewSpans", args: [["text": "Draft: hi 🤡!", "marks": [["offset": 0, "length": 7, "kind": "draft"], ["offset": 10, "length": 2, "kind": "emoji", "id": "42", "fallback": "🎉"]]], true])
+    expect(state("decision") == [
+        ["text": "Draft: ", "color": "draftLabel"],
+        ["text": "hi "],
+        ["text": "🎉", "emoji": "42:still", "color": nil, "italic": nil, "mono": nil, "strike": nil],
+        ["text": "!"],
+    ])
+    handle("previewSpans", args: [["text": "Chat\rhello", "marks": [["offset": 0, "length": 5, "kind": "peer"], ["offset": 5, "length": 5, "kind": "italic"], ["offset": 7, "length": 3, "kind": "strike"]]], false])
+    expect(state("decision") == [
+        ["text": "Chat\r", "color": "text"],
+        ["text": "he", "italic": true],
+        ["text": "llo", "italic": true, "strike": true],
+    ])
+    handle("previewSpans", args: [["text": "Photo, caption", "marks": [["offset": 0, "length": 7, "kind": "service"]], "serviceInk": false], false])
+    expect(state("decision") == [["text": "Photo, caption"]])
+}
+
+test "an emoji without fallback text drops its run and a plain preview is one run" {
+    handle("previewSpans", args: [["text": "a🤡", "marks": [["offset": 1, "length": 2, "kind": "emoji", "id": "7", "fallback": ""]]], false])
+    expect(state("decision") == [["text": "a"]])
+    handle("previewSpans", args: [["text": "plain", "marks": []], false])
+    expect(state("decision") == [["text": "plain"]])
+    handle("previewSpans", args: [["text": "", "marks": []], false])
+    expect(state("decision") == [])
+}
+
+test "swiping across the forum clamps travel" {
+    handle("swipe", args: ["swiping", 800, 320, 70])
+    expect(state("decision") == 250)
+    handle("swipe", args: ["swiping", -4, 320, 70])
+    expect(state("decision") == 0)
+    handle("swipe", args: ["success", 0, 320, 70])
+    expect(state("decision") == 250)
+    handle("swipe", args: ["start", 0, 320, 0])
+    expect(state("decision") == nil)
+}
+
+test "a pending dock restores on return from search and hides in short mode" {
+    handle("configure", args: [["mode": "plain", "search": true]])
+    handle("dock", args: [320, 700, 50, true, true, 2])
+    expect(!state("dockFrames").showDownloads && state("dockFrames").showUndo)
+    expect(state("dockFrames").top == 594)
+    handle("configure", args: [["mode": "plain", "short": true]])
+    handle("dock", args: [320, 700, 50, true, true, 2])
+    expect(!state("dockFrames").stacked && state("dockFrames").top == 650)
+    handle("configure", args: [["mode": "plain"]])
+    handle("dock", args: [320, 700, 50, true, true, 2])
+    expect(state("dockFrames").showDownloads && state("dockFrames").showUndo)
+    expect(state("dockFrames").top == 552)
+}
+
+test "stories push the list down without moving search and tiny panes never get a negative height" {
+    handle("configure", args: [["mode": "plain", "folders": true]])
+    handle("measureViewport", args: [320, 700, 0, 36])
+    expect(state("viewport").search == [0, 120, 320, 580])
+    expect(state("viewport").navigation == 156)
+    handle("measureViewport", args: [320, 100, 0, 0])
+    expect(state("viewport").search == [0, 120, 320, 0])
+    handle("configure", args: [["mode": "plain", "sidebar": true, "mini": true]])
+    handle("measureViewport", args: [70, 700, 76, 36])
+    expect(state("viewport").navigation == 36)
+    expect(state("viewport").search == [0, 36, 70, 664])
+}
+
+test "the header and rows share the forum swipe distance even when only the rail fits" {
+    handle("swipeProgress", args: [125, 320, false])
+    expect(state("decision") == 0.5)
+    handle("swipeProgress", args: [0, 70, false])
+    expect(state("decision") == 1)
+    handle("swipeProgress", args: [nil, 320, true])
+    expect(state("decision") == 0)
+    handle("swipeProgress", args: [nil, 320, false])
+    expect(state("decision") == nil)
+}
+
+test "birthday title highlights localized emphasis and reserves avatars" {
+    handle("bannerLayout", args: [["kind": "birthday", "title": "Two **birthdays**", "info": "Send a gift", "avatars": 2], 300])
+    expect(decision.label == "Two birthdays")
+    expect(decision.title.spans[1].color == "accent")
+    expect(decision.height == decision.title.height + decision.info.height + 24)
+    expect(decision.title.width <= 206)
+}
+
+test "suggestion links belong to the card and emoji use entity offsets" {
+    handle("bannerLayout", args: [["kind": "suggestion", "title": "🎉 News", "titleEntities": [["type": "customEmoji", "offset": 0, "length": 2, "fileId": "42"]], "info": "Read the full update before opening the channel today.", "infoEntities": [["type": "textUrl", "offset": 5, "length": 15], ["type": "underline", "offset": 5, "length": 15]]], 160])
+    expect(decision.title.spans[0].emoji == "42")
+    expect(decision.label == "News")
+    expect(decision.info.spans[1].color == "link")
+    expect(decision.info.spans[1].link == nil)
+    expect(decision.info.spans[1].underline == true)
+    expect(decision.info.height > decision.title.height)
+}
+
+test "balance and folder captions measure with their own insets" {
+    handle("bannerLayout", args: [["kind": "balance", "title": "Balance", "info": "Low"], 320])
+    expect(decision.title.spans[0].emoji == "lottie:star_currency_new:loop:plain")
+    expect(decision.label == "Balance")
+    handle("bannerLayout", args: [["kind": "folder", "title": "Update"], 320])
+    expect(decision.height == decision.title.height + 20)
+}
+
+test "auction notice respects start time ranking and the last three gifts" {
+    handle("auctionNotice", args: [[["start": 110, "perRound": 2, "place": 2, "sticker": "sticker:1"]], 100, 360])
+    expect(decision.label == "Upcoming Auction")
+    expect(decision.info[0].color == "grayText")
+    expect(decision.title[0].weight == "regular")
+    expect(decision.title[0].size == 13)
+    handle("auctionNotice", args: [[["sticker": "sticker:1"], ["sticker": "sticker:2", "place": 1, "perRound": 1], ["sticker": "sticker:3"], ["sticker": "sticker:4"]], 100, 360])
+    expect(count(decision.title) == 4)
+    expect(decision.title[0].emoji == "sticker:2")
+    expect(decision.title[2].emoji == "sticker:4")
+    expect(decision.info[0].color == "red")
+    expect(decision.auctionStatusValue == "You've been outbid in 3 of them")
+}
+
+
+test "only the narrow forum keeps a leading pane" {
+    handle("navigationOptions", args: ["forum", false, false])
+    expect(state("decision").left == 70 && !state("decision").slide)
+    handle("navigationOptions", args: ["forum", true, false])
+    expect(state("decision").left == 0 && state("decision").slide)
+    handle("navigationOptions", args: ["archive", false, false])
+    expect(state("decision").back)
+}
+
+test "limited notice precedes suggestions and clears on release" {
+    handle("listState", args: [["mode": "plain", "plain": true, "all": true, "crash": true, "simLimited": true]])
+    expect(state("banner") == "simLimited")
+    handle("listState", args: [["mode": "plain", "plain": true, "all": true, "crash": true, "simLimited": false]])
+    expect(state("banner") == "crashReport")
+}
+
+test "swipe icons pair opposite actions and keep their original tint paths" {
+    expect(swipeIconInfo("pin").group == "0" && swipeIconInfo("unpin").group == "0")
+    expect(swipeIconInfo("mute").group == "2" && swipeIconInfo("unmute").group == "2")
+    expect(swipeIconInfo("delete").group == "4")
+    expect(swipeIconInfo("archive").group == "5" && swipeIconInfo("unarchive").group == "5")
+    expect(swipeIconInfo("read").group == "7" && swipeIconInfo("unread").group == "7")
+    expect(swipeIconInfo("collapse").group == "9")
+    expect(swipeIconInfo("hide").group == "10" && swipeIconInfo("unhide").group == "10")
+    expect(swipeIconInfo("closeTopic").group == "12" && swipeIconInfo("reopenTopic").group == "12")
+    expect(swipeIconInfo("mute").tint == swipeIconInfo("unpin").tint && swipeIconInfo("unpin").tint == "un Outlines.Group 1.Stroke 1")
+    expect(swipeIconInfo("unread").tint == "Oval.Oval.Stroke 1" && swipeIconInfo("archive").tint == swipeIconInfo("unarchive").tint)
+    expect(swipeIconInfo("closeTopic").name == "anim_pause" && swipeIconInfo("reopenTopic").name == "anim_play")
+    handle("swipes", args: [["all": true]])
+    expect(decision[1][1].color == "chatListSwipeFill.destructive" && decision[1][1].textColor == "secondary")
+}
+
+test "reveal geometry respects display scale, reversal and vertical offsets" {
+    handle("swipeIcon", args: ["unarchive", 40, 2])
+    expect(decision.name == "anim_unarchive" && decision.verticalOffset == 0 && abs(decision.side - 27.456) < 0.0001)
+    handle("swipeIcon", args: ["unhide", 31, 2])
+    expect(decision.flip && decision.side == 46.5 && decision.verticalOffset == -9 * 46.5 / 56)
+    handle("swipeIcon", args: ["hide", 31, 1])
+    expect(decision.name == "anim_hide" && decision.side == 46 && decision.verticalOffset == 8 * 46 / 56)
+    handle("swipeIcon", args: ["unknown", 31, 1])
+    expect(decision == nil)
+}
+
+test "paired reveal buttons use the same row toggle" {
+    expect(swipeCommand("unmute") == swipeCommand("mute"))
+    expect(swipeCommand("closeTopic") == "topic" && swipeCommand("reopenTopic") == "topic")
+    expect(swipeCommand("unpin") == "pin" && swipeCommand("unhide") == "hide")
+    expect(swipeCommand("unarchive") == "archive" && swipeCommand("unread") == "read")
+    expect(swipeCommand("delete") == "delete" && swipeCommand("collapse") == "collapse")
+}
+
+test "synthetic chats override inherited titles and disable folder controls" {
+    handle("syntheticRow", args: ["Trip planning", true, false])
+    expect(state("decision").title == "Trip planning" && state("decision").pinned && !state("decision").card)
+    expect(!state("decision").canMove && count(state("decision").tags) == 0)
+    handle("syntheticRow", args: [nil, true, true])
+    expect(state("decision").card && !contains(keys(state("decision")), "title"))
+}
+
+test "folder tags keep the original emoji and animate on selection" {
+    handle("folderTag", args: ["work 🎯", [["offset": 5, "length": 2, "emoji": "42"]], 2, false, false])
+    expect(decision.text == "WORK 🎯" && decision.color == "chatListFolderTagInk.2" && decision.fill == "chatListFolderTagFill.2")
+    expect(decision.spans[1].emoji == "42:still" && decision.spans[1].text == "🎯" && decision.spans[0].weight == "bold")
+    expect(decision.selectedSpans[1].emoji == "42" && decision.width > 0)
+    handle("folderTag", args: ["home", [], 0, true, true])
+    expect(decision.singleLayout && decision.text == "HOME" && count(decision.spans) == 0 && decision.selectedSpans == nil)
+    handle("folderTag", args: ["", [], 7, false, true])
+    expect(decision.width == 0 && decision.text == "")
+}
+
+test "draft captions consume the shared marked preview model" {
+    handle("draftCaption", args: ["Draft:", ["length": 3, "preview": ["text": "a🤡", "marks": [["kind": "emoji", "offset": 1, "length": 2, "id": "42", "fallback": "🎯"]]]], 800, "red", nil])
+    expect(last(decision).text == "🎯" && last(decision).emoji == "42")
+}
+
+test "Chat scrolling reserves the top tabs below stories but not in search or sidebar mode" {
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "tokens": ["chatListBarHeight": 54, "storiesBelowSearch": 1]]])
+    handle("measureViewport", args: [328, 700, 0, 75])
+    expect(state("viewport").navigation == 169)
+    handle("measureViewport", args: [328, 700, 0, 0])
+    expect(state("viewport").navigation == 94)
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "tokens": ["chatListBarHeight": 54, "storiesBelowSearch": 1], "search": true]])
+    handle("measureViewport", args: [328, 700, 0, 75])
+    expect(state("viewport").navigation == 54 && state("viewport").search == [0, 54, 328, 646])
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "tokens": ["chatListBarHeight": 54, "storiesBelowSearch": 1], "sidebar": true]])
+    handle("measureViewport", args: [328, 700, 72, 75])
+    expect(state("viewport").navigation == 129)
+}
+
+test "custom forum rails share the swipe distance and never attach to full width topics" {
+    handle("navigationOptions", args: ["forum", false, false, ["forumRailWidth": 76, "forumBarHeight": 59]])
+    expect(state("decision").retainRail && state("decision").left == 76)
+    handle("configure", args: [["mode": "plain", "short": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59]]])
+    handle("swipeProgress", args: [135, 346, true])
+    expect(state("decision") == 0.5)
+    handle("swipeProgress", args: [280, 346, true])
+    expect(state("decision") == 1)
+    handle("navigationOptions", args: ["forum", true, false, ["forumRailWidth": 76, "forumBarHeight": 59]])
+    expect(!state("decision").retainRail && state("decision").left == 0)
+}
+
+test "topic search stays scoped while forum metadata is loading" {
+    handle("configure", args: [["mode": "forum", "tokens": ["forumRailWidth": 76]]])
+    handle("beginSearch", args: [["mode": "forum", "focus": true]])
+    expect(state("target") == "topics")
+}

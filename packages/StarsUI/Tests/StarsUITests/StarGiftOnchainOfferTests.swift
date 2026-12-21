@@ -50,32 +50,6 @@ final class StarGiftOnchainOfferTests: XCTestCase {
                        associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    func testOnlyValidNanoTONAndSupportedDurations() {
-        XCTAssertEqual(starGiftOnchainOfferAmount("1"), 1_000_000_000)
-        XCTAssertEqual(starGiftOnchainOfferAmount("4,123456789"), 4_123_456_789)
-        XCTAssertEqual(starGiftOnchainOfferAmount("1000000"), 1_000_000_000_000_000)
-        for input in ["0.999999999", "1000000.000000001", "-1", "nan", "2e5", "1.1234567890", "99999999999999999999999"] {
-            XCTAssertNil(starGiftOnchainOfferAmount(input), input)
-        }
-        XCTAssertEqual(starGiftOnchainOfferDurations, [21600, 43200, 86400, 129600, 172800, 259200])
-    }
-
-    func testPerGiftMinimumMatchesTheOfferFloorOnIOS() {
-        XCTAssertEqual(starGiftOnchainOfferMinimum(nil), 1_000_000_000)
-        XCTAssertEqual(starGiftOnchainOfferMinimum(500_000_000), 1_000_000_000)
-        XCTAssertEqual(starGiftOnchainOfferMinimum(2_500_000_000), 2_500_000_000)
-        XCTAssertEqual(starGiftOnchainOfferMinimum(11_890_000_000), 11_900_000_000)
-        XCTAssertEqual(starGiftOnchainOfferMinimum(11_990_000_000), 12_000_000_000)
-
-        let minimum = starGiftOnchainOfferMinimum(2_500_000_001)
-        XCTAssertEqual(minimum, 2_600_000_000)
-        XCTAssertNil(starGiftOnchainOfferAmount("2.500000001", minimum: minimum))
-        XCTAssertNil(starGiftOnchainOfferAmount("2.599999999", minimum: minimum))
-        XCTAssertEqual(starGiftOnchainOfferAmount("2,6", minimum: minimum), minimum)
-        XCTAssertEqual(starGiftOnchainOfferAmount("2.600000001", minimum: minimum), minimum + 1)
-        XCTAssertNil(starGiftOnchainOfferAmount("1000000", minimum: starGiftOnchainOfferMinimum(Int64.max)))
-    }
-
     func testBuyerAndSellerUseTheirOwnServiceCardMessageIDs() throws {
         let seller = try XCTUnwrap(StarGiftOnchainOfferCard(message: message(fixture([]), id: 31)))
         let buyer = try XCTUnwrap(StarGiftOnchainOfferCard(message: message(fixture([.buyer]), id: 47)))

@@ -1,0 +1,18 @@
+test "the preview fits a wide formula to the modal width and keeps a narrow one at its natural size" {
+    expect(fittedSize([584, 61], 292) == [292, 30])
+    expect(fittedSize([120, 30], 292) == [120, 30])
+    expect(fittedSize([0, 30], -1) == [0, 30])
+}
+
+test "an empty field previews a faint E=mc^2 ghost, typed text previews itself trimmed" {
+    expect(formulaLatex("  \n") == "E=mc^2" && ghost("  \n"))
+    expect(formulaLatex("  \\pi r^2 ") == "\\pi r^2" && !ghost("  \\pi r^2 "))
+}
+
+test "a formula that does not render reads empty for a blank field and invalid otherwise" {
+    expect(formulaPreview("", 292) == ["image": "", "width": 0, "height": 0, "status": "empty"])
+    expect(formulaPreview("\\frac{1}{", 292).status == "invalid")
+    expect(element("preview").text == "Preview will appear here")
+    set(latex: "\\frac{1}{")
+    expect(element("preview").text == "Invalid formula")
+}

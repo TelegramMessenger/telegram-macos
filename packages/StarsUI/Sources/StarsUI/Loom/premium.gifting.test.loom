@@ -1,0 +1,16 @@
+test "a missing invoice gives the Gift title back and shows the toast" {
+    scenario("error")
+    expectCall("gifts.buyPremium", count: 1)
+    expect(state("buying") == false)
+    expect(state("button").loading == false)
+    expect(state("button").enabled == true)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a paid gift turns the pill into Close" {
+    scenario("done")
+    expectCall("gifts.buyPremium", count: 1)
+    expect(state("gifted") == true)
+    expect(state("button").loading == false)
+    expect(state("button").title == "Premium.Gift.Sent.Close")
+}

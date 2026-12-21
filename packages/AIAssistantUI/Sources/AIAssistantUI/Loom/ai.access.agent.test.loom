@@ -1,0 +1,17 @@
+test "level rows set the level" {
+    tap("level.ask")
+    expectCall("aiAccess.setLevel", args: ["agent.7", "ask"], count: 1)
+    tap("level.readOnly")
+    expectCall("aiAccess.setLevel", args: ["agent.7", "readOnly"], count: 1)
+    tap("level.full")
+    expectCall("aiAccess.setLevel", args: ["agent.7", "full"], count: 1)
+}
+
+test "folder rows set the folders" {
+    scenario("ask")
+    tap("folder.1")
+    expectCall("aiAccess.setFolders", count: 1)
+    tap("all")
+    expectCall("aiAccess.setFolders", args: ["agent.7", []], count: 1)
+    expectEvent("open", count: 0)
+}

@@ -1,0 +1,102 @@
+{
+  "width": 380,
+  "height": 600,
+  "state": {
+    "data": {
+      "ready": true,
+      "locked": false,
+      "error": "",
+      "qrEnabled": true,
+      "passkeyAvailable": true,
+      "appName": "Telegram",
+      "country": {
+        "id": "AE",
+        "flag": "🇦🇪",
+        "name": "United Arab Emirates",
+        "sortName": "United Arab Emirates",
+        "dialingCodes": [
+          "971"
+        ],
+        "hidden": false
+      },
+      "countryResolved": true,
+      "countries": [
+        {
+          "id": "AE",
+          "flag": "🇦🇪",
+          "name": "United Arab Emirates",
+          "sortName": "United Arab Emirates",
+          "dialingCodes": [
+            "971"
+          ],
+          "hidden": false
+        }
+      ],
+      "codeWidth": 30,
+      "typed": false,
+      "numberPattern": "XX XXX XXXX",
+      "numberLength": 2
+    }
+  },
+  "scenarios": {
+    "typed": {
+      "state": {
+        "data": {
+          "ready": true,
+          "locked": false,
+          "error": "",
+          "qrEnabled": true,
+          "passkeyAvailable": false,
+          "appName": "Telegram",
+          "country": {
+            "id": "AE",
+            "flag": "🇦🇪",
+            "name": "United Arab Emirates",
+            "sortName": "United Arab Emirates",
+            "dialingCodes": [
+              "971"
+            ],
+            "hidden": false
+          },
+          "countryResolved": true,
+          "countries": [
+            {
+              "id": "AE",
+              "flag": "🇦🇪",
+              "name": "United Arab Emirates",
+              "sortName": "United Arab Emirates",
+              "dialingCodes": [
+                "971"
+              ],
+              "hidden": false
+            }
+          ],
+          "codeWidth": 30,
+          "typed": true,
+          "numberPattern": "XX XXX XXXX",
+          "numberLength": 4
+        }
+      }
+    },
+    "error": {
+      "state": {
+        "lastError": "invalid",
+        "data": {
+          "ready": true,
+          "locked": true,
+          "error": "invalidPhoneNumber",
+          "qrEnabled": false,
+          "passkeyAvailable": false,
+          "appName": "Telegram",
+          "country": null,
+          "countryResolved": true,
+          "countries": [],
+          "codeWidth": 16,
+          "typed": true,
+          "numberPattern": null,
+          "numberLength": 0
+        }
+      }
+    }
+  }
+}

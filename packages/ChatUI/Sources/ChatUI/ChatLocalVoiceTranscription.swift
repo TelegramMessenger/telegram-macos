@@ -22,7 +22,7 @@ private func voiceTranscriptionPath(account: Account, message: Message, file: Te
     |> map { $0.complete ? $0.storagePath : nil }
     if localOnly { return ready }
     let reference = FileMediaReference.message(message: MessageReference(message), media: file)
-    let fetched = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .init(file: file), reference: reference.resourceReference(file.resource), statsCategory: .audio)
+    let fetched = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .init(file: file), reference: reference.resourceReference(file.resource), statsCategory: file.isInstantVideo ? .video : .audio)
     return (fetched
     |> ignoreValues
     |> map { _ -> String? in }
@@ -50,13 +50,17 @@ func locallyTranscribeVoiceMessage(account: Account, message: Message, file: Tel
                     }
                 }
 
-                guard let pcm = await VoiceTranscriptionDecoder.read(path: path), !Task.isCancelled else { return }
-
                 let models = SpeechModels.shared
-                async let identified = models.languageID(Array(pcm.prefix(90 * 16_000)), wait: true, explicit: true)
-                guard var route = await models.startingRoute(account: account, peerId: message.id.peerId, allowFallback: true) else {
+                let languageWindow = VoiceTranscriptionPrefix(length: 45 * 16_000)
+                async let decoded = VoiceTranscriptionDecoder.read(path: path, prefix: languageWindow)
+                async let identified = identifyVoiceLanguage(models: models, window: languageWindow)
+                guard let startingRoute = await models.startingRoute(account: account, peerId: message.id.peerId, allowFallback: true) else {
                     return
                 }
+                async let preloaded = models.loadIfInstalled(startingRoute)
+                guard let pcm = await decoded, !Task.isCancelled else { return }
+
+                var route = startingRoute
                 if let verdict = await identified, verdict.speechSeconds >= 0.5 {
                     if let language = verdict.language(minimum: 0.60) {
                         route = models.route(for: language, current: route) ?? route
@@ -64,7 +68,14 @@ func locallyTranscribeVoiceMessage(account: Account, message: Message, file: Tel
                         route = models.route(among: verdict.probabilities, current: route) ?? route
                     }
                 }
-                guard !Task.isCancelled, let recognizer = await models.load(route, explicit: true), !Task.isCancelled else {
+                let preloadedRecognizer = route.modelKey == startingRoute.modelKey ? await preloaded : nil
+                let loaded: SpeechRecognizer?
+                if let preloadedRecognizer {
+                    loaded = preloadedRecognizer
+                } else {
+                    loaded = await models.load(route, explicit: true)
+                }
+                guard !Task.isCancelled, let recognizer = loaded else {
                     return
                 }
 
@@ -93,14 +104,19 @@ func locallyTranscribeVoiceMessage(account: Account, message: Message, file: Tel
         guard let entry = CodableEntry(transcript) else {
             return .single(.failed)
         }
-        return TelegramEngine(account: account).messages.updateLocallyDerivedData(messageId: message.id, update: { data in
-            var data = data
-            data[LocalVoiceTranscript.derivedDataKey(resourceId: transcript.resourceId)] = entry
-            return data
-        })
+        let engine = TelegramEngine(account: account).messages
+        let save = engine.storeLocallyDerivedData(messageId: message.id, key: LocalVoiceTranscript.derivedDataKey(resourceId: transcript.resourceId), value: entry)
+        let index = file.isVoice && (message.audioTranscription?.id ?? 0) == 0
+        return (index ? save |> then(engine.storeLocallyTranscribedAudio(messageId: message.id, text: transcript.text, isFinal: true, error: nil)) : save)
         |> map { _ -> LocalVoiceTranscriptionUpdate in }
         |> then(.single(update))
     }
+}
+
+@available(macOS 10.15, *)
+private func identifyVoiceLanguage(models: SpeechModels, window: VoiceTranscriptionPrefix) async -> SpeechLanguageVerdict? {
+    guard let samples = await window.samples() else { return nil }
+    return await models.languageID(samples, wait: true, explicit: true)
 }
 
 private func transcribeVoicePCM(_ pcm: [Float], resourceId: String, recognizer: SpeechRecognizer, route: SpeechRoute, cancelled: Atomic<Bool>, preview: (LocalVoiceTranscript) -> Void) -> LocalVoiceTranscript? {

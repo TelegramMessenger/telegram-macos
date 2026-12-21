@@ -1,0 +1,35 @@
+{
+  "width": 320,
+  "height": 320,
+  "state": {
+    "data": {
+      "ready": true,
+      "dockSelection": null,
+      "premium": false,
+      "dock": [
+        {
+          "fileName": "Default.icns",
+          "local": true
+        },
+        {
+          "fileName": "Classic.icns",
+          "local": true
+        },
+        {
+          "fileName": "Premium_Gold.icns",
+          "local": true
+        },
+        {
+          "fileName": "Night.icns",
+          "local": false
+        }
+      ]
+    },
+    "shown": [
+      0,
+      1,
+      2,
+      3
+    ]
+  }
+}

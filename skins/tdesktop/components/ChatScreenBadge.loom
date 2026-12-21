@@ -1,0 +1,7 @@
+component ChatScreenBadge(b, height, x) {
+    ZStack(alignment: .top) {
+        HStack(spacing: 0) {
+            Text(b.badge.text).font(size: 13, weight: .semibold).color("accentText").lineLimit(1).padding(h: 5).counter()
+        }.justify(.center).pixelCenter("round").frame(minWidth: 22, height: 22).background("chatBadge").cornerRadius(11)
+    }.frame(width: 40).margin(top: -16).accessibility(role: "none")
+}

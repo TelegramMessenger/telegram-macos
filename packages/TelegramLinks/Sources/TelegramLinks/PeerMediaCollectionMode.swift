@@ -1,6 +1,4 @@
-import Foundation
 import Postbox
-import TelegramCore
 
 public enum PeerMediaCollectionMode : Int32 {
     case stories = -6

@@ -1,31 +1,114 @@
-import peerRows
-import peerActions
-import peerEdit
+import "./peer.info.member-rows.loom"
 import ui
+import peers
+import "./peer.info.media-labels.loom"
+import navigate
 import motion
+import haptic
+import text
 import "./peer.info.header.loom"
+import "./peer.info.identity.loom"
 import "./peer.info.card.loom"
 import "./peer.info.edit.card.loom"
+import "./peer.info.header-palette.loom"
+import "./peer.info.header-geometry.loom"
 
 meta background = "clear"
 meta structuralAnimation = 0
 meta accessibilityLinkFrames = true
+meta scrollState = "pageScroll"
+meta tokensState = "fieldTokens"
 
+state memberKey = ""
+state memberFacts = ["rows": []] from peers.memberList(memberKey)
+state sidebarMembers = []
+
+on change(name) {
+    if name == "memberFacts" && memberKey != "" {
+        sidebarMembers = memberFacts.basicGroup ? orderBasicMembers(memberFacts.rows) : sortBy(memberFacts.rows, row => channelMemberOrder(row))
+    }
+}
+
+on loadMore(id) { if memberKey != "" { peers.loadMoreMembers(memberKey) } }
+
+state agentIcons = [:]
+state pressedValue = nil
+state phoneVisible = false
 state rows = []
+state hoursMounted = false
+state hoursSerial = 1
+state hoursExits = []
+state fieldTokens = [:]
 state header = nil
 state headerOverlays = true
+state headerPhotoRestoreJob = nil
 state headerAvatar = nil
+state expandedPhoto = nil from peers.expandedPhoto(headerAvatar.peer ?? "")
+state avatarVideo = nil from peers.avatarVideo(headerAvatar.peer ?? "")
+state headerOnlinePeer = ""
+state headerOnlineMode = ""
+state onlineCounts = nil from peers.onlineCounts(headerOnlinePeer, headerOnlineMode)
+state headerGeometry = nil
+state headerCorners = nil
+state headerDropping = false
+state photoHovered = false
+state headerDropAccepted = false
 state headerPills = []
 state headerTooltip = nil
+state giftTooltipShown = false
+state giftIntroRan = false
+state giftOrbit = false
+state headerBusy = ""
+state headerAsking = false
+state headerPending = -1
+state headerWork = nil
+state headerFolders = nil
+state headerMenu = -1
+state headerMenuItems = []
+state rowPending = nil
 state profileBackdrop = nil
+state profilePatternFade = nil
+state profilePatternFadeJob = nil
+state headerPullReleaseRun = 0
+state headerPullReleaseFrom = 1
+state headerPhotoMoving = false
+state headerPhotoFrom = nil
+state headerPhotoLast = nil
+state headerBounce = false
+state headerPresentation = nil
+state avatarPullEnabled = true
+state headerLive = false
+state avatarPullStart = nil
+state avatarPullExpanded = false
+state avatarPullCollapsed = false
+state avatarPullCollapseBaseline = nil
+state avatarPullHorizontal = false
+state avatarPullLastScroll = 0
+state avatarPullOvershoot = false
+state avatarPullProgress = 0
+state avatarToggling = false
+state headerPhotoClosing = false
+state headerPhotoOpenAt = nil
+state headerPhotoCloseAt = nil
+state headerPhotoMoveJob = nil
+state cardCornerRun = 0
+state cardCornerFrom = 0
+state cardCornerTo = 0
+state cardCornerDuration = 0
 state navigationBackdrop = nil
+state navigationEdge = nil
+state navigationShade = nil
 state topicBackdrop = nil
 state inlineHeaderIdentity = nil
+state pageScroll = 0
 state pinnedHeaderIdentity = nil
 state hasPinnedHeader = nil
 state pinnedHeaderVisible = true
+state pinnedSubtitleJob = nil
+state headerIdentityMemory = identityMemory
+state headerIdentityPlaced = nil
+state headerIdentitySource = nil
 state reduceMotion = false from motion.reduced()
-state edit = nil from peerEdit.state()
 state firstName = ""
 state lastName = ""
 state note = ""
@@ -37,10 +120,17 @@ state noteSession = nil
 state titleSession = nil
 state aboutSession = nil
 
+func editSeedField(field, draft) {
+    if draft == nil { return field }
+    if field.id == "title" { return [...field, "text": draft.title ?? field.text] }
+    if field.id == "note" { return [...field, "text": draft.note, "entities": draft.entities] }
+    return [...field, "text": draft[field.id]]
+}
+
 func editDraftSeed(source) {
     let cards = map(source.cards, card => [
         "session": card.session,
-        "fields": reduce(card.fieldGroups, [], (fields, group) => fields + group)
+        "fields": card.cards != nil ? map(pageEditFields(card), field => editSeedField(field, card.draft)) : reduce(card.fieldGroups, [], (fields, group) => fields + group)
     ])
     let first = find(cards, card => count(card.fields) > 0)
     return source.cards == nil ? source : first == nil ? nil : [
@@ -49,12 +139,87 @@ func editDraftSeed(source) {
     ]
 }
 
+func agentErrorKey(error) = (
+    error == "missingKey" || error == "invalidKey" ? "Agent.PickerController.ReconnectProvider" :
+    error == "invalidProvider" ? "Agent.PickerController.ProviderUnavailable" :
+    error == "invalidModel" ? "Agent.PickerController.ModelUnavailable" :
+    error == "invalidEffort" ? "Agent.PickerController.ReasoningUnavailable" :
+    error == "unavailable" ? "Agent.PickerController.ProviderNoResponse" : "UserInfo.Entries.ProviderUpdateFailed"
+)
+
+func navigationCover() = profileBackdrop != nil ? [
+    "colors": profileBackdrop.colors, "w": profileBackdrop.w, "h": max(437, profileBackdrop.h), "kind": "profile",
+    "offsetX": 0 - (profileBackdrop.x ?? 0) - (navigationBackdrop.x ?? 0),
+    "offsetY": 0 - (profileBackdrop.y ?? 0) - (navigationBackdrop.y ?? 0)
+] : topicBackdrop != nil ? [
+    "colors": topicBackdrop.colors, "w": topicBackdrop.w, "h": topicBackdrop.h, "kind": "topic",
+    "offsetX": (topicBackdrop.x ?? 0) - (navigationBackdrop.x ?? 0),
+    "offsetY": (topicBackdrop.y ?? 0) - pageScroll - (navigationBackdrop.y ?? 0)
+] : nil
+
+func navigationFade() = navigationEdge == nil || navigationBackdrop == nil ? nil : [
+    "width": navigationBackdrop.w, "height": navigationBackdrop.h,
+    "fill": navigationEdge.color ?? navigationEdge.background, "alpha": navigationEdge.alpha, "fade": navigationEdge.fade,
+    "capture": navigationEdge.capture == nil ? nil : navigationEdge.capture[3], "captureEdge": navigationEdge.captureEdge, "radius": navigationEdge.radius,
+    "opacity": navigationShade == nil ? 0 : navigationShade.alpha, "animated": navigationShade != nil && navigationShade.animated == true,
+    "cover": navigationCover()
+]
 func editCardAccessibility(ax) = ax.role != nil ? ax : ax.rowCount == 1 && !ax.includesChildren ? ax.footer : nil
+
+func pageBreakFirst(rows, index, header) = index == 0 || (header != nil && rows[max(0, index - 1)].media == header.media)
+
+func pageEditFields(edit) = reduce(edit.cards ?? [], [], (fields, card) => fields + (card.fields ?? []))
+
+func pageFieldTokens(rows) {
+    let custom = find(rows, row => row.edit != nil && count(pageEditFields(row.edit)) > 0).edit.customPalette
+    return custom == nil ? [:] : [
+        "fieldPlaceholder": custom.grayText, "fieldCaret": custom.indicator,
+        "fieldLink": custom.accent, "fieldSurface": custom.background
+    ]
+}
 
 func pageCardInset(row, width) = row.viewportWidth == nil ? row.x : headerPixel((row.viewportWidth - width) / 2, row.backingScale)
 
-on updatePage(nextRows, nextHeader) {
-    if header != nil && nextHeader != nil && header.editing != nextHeader.editing && !reduceMotion {
+func pageHeaderActions(actions, layout) = [...actions,
+    "inset": layout.gap, "h": layout.actionHeight, "tileFill": layout.tileFill,
+    "tint": layout.fills.tint
+]
+
+func pageHeader(raw) = raw == nil ? nil : [
+    "media": raw.media, "height": raw.height, "width": raw.width, "viewportH": raw.viewportH, "scale": raw.scale, "editing": raw.editing,
+    "blockWidth": raw.layout.actionsWidth, "top": raw.layout.top, "bodyHeight": raw.height - raw.layout.top - raw.layout.bottom,
+    ...(raw.layout.management == true ? ["management": true] : [:]),
+    "profile": raw.layout.profile, "actionsY": raw.layout.actions, "topicBottom": raw.layout.topicBottom,
+    "actions": pageHeaderActions(raw.actions, raw.layout)
+]
+
+func pageHours(list) {
+    let card = find(list, row => row.card.hoursIndex != nil).card
+    return card == nil ? nil : ["key": card.key, "animate": card.animateHours, "row": card.rows[card.hoursIndex]]
+}
+
+on updatePage(nextRows, rawHeader) {
+    let old = pageHours(rows)
+    let next = pageHours(nextRows)
+    if next == nil || old.key != next.key {
+        hoursMounted = next.row.revealed == true
+        hoursExits = []
+    } else {
+        if next.row.revealed || old.row.revealed { hoursMounted = true }
+        if old.row.zone != nil && next.row.zone == nil {
+            let serial = hoursSerial
+            hoursSerial = serial + 1
+            if next.animate {
+                hoursExits = hoursExits + [[...old.row.zone, "id": serial, "exiting": true]]
+                after(hoursZoneExitDuration) { hoursExits = filter(hoursExits, zone => zone.id != serial) }
+            }
+        }
+    }
+    let nextHeader = pageHeader(rawHeader)
+    let tokens = pageFieldTokens(nextRows)
+    if tokens != fieldTokens { fieldTokens = tokens }
+    let edits = header != nil && nextHeader != nil && header.editing != nextHeader.editing
+    if (edits || headerPhotoMoving) && !reduceMotion {
         withAnimation(0.2) {
             rows = nextRows
             header = nextHeader
@@ -63,10 +228,129 @@ on updatePage(nextRows, nextHeader) {
         rows = nextRows
         header = nextHeader
     }
+    if headerFolders == nil && headerPresentation.contactMenuOrder != nil { await loadHeaderFolders() }
 }
 
-on change(name) {
-    if name == "edit" && edit != nil {
+async func loadHeaderFolders() {
+    if header != nil && contains(headerPresentation.contactMenuOrder ?? [], "folder") && find(rows, r => find(r.card.rows ?? [], entry => entry.contactMode != nil) != nil) != nil {
+        headerFolders = []
+        let choices = await ui.request(["headerFolders"])
+        headerFolders = choices ?? []
+    }
+}
+
+func pageHeaderGeometry(f) {
+    let block = headerBlock(f.model.flags.management == true ? [...f.block, "card": f.block.width] : f.block).frame
+    return ["block": block, "frames": mediaFrames([...f.media, "w": block[2], "h": block[3], "top": block[1]])]
+}
+
+func pageAvatarMoves(previous, frames, animated) = previous != nil && previous.area == frames.avatar && previous.frame == frames.photo
+    ? previous.move == true : animated == true
+
+func pageHeaderAvatar(f, block, frames, move) = f == nil ? nil : [...f,
+    "area": frames.avatar, "move": move,
+    "frame": frames.photo, "videoFrame": frames.video, "topicFrame": frames.topic,
+    "clip": frames.clip, "blur": frames.blur, "band": frames.band, "sigma": frames.sigma,
+    "x": block[0] + frames.avatar[0], "y": block[1] + frames.avatar[1], "w": frames.avatar[2], "h": frames.avatar[3],
+    "edit": avatarEditable(f.editable), "photo": [...f.photo, "size": f.dimension, "radius": avatarPhotoRadius(f.editable)]
+]
+
+func pageTopicBackdrop(colors, block, frames) = colors == nil ? nil
+    : ["x": block[0] + frames.background[0], "y": block[1] + frames.background[1], "w": frames.background[2], "h": frames.background[3], "colors": colors]
+
+func pageResolvedAvatar(avatar, photo, video) = avatar == nil ? nil : [...avatar,
+    "expandedImage": avatar.expandedImage ?? (photo.ready == true),
+    "expandedPhoto": avatar.expandedPhoto ?? photo.photo,
+    "expandedBackdrop": avatar.expandedBackdrop ?? photo.backdrop,
+    "video": avatar.video ?? (avatar.expanded == true || avatar.editable.uploading == true ? nil : video.id)
+]
+
+func pageScrolledAvatar(avatar) = avatar == nil || avatar.scroll == nil ? avatar
+    : [...avatar, "scale": headerAvatarScale([...avatar.scroll, "offset": pageScroll, "pull": 0])]
+
+func pageHeaderLayout(raw) {
+    let layout = raw.layout
+    return layout == nil ? raw : [...raw,
+        "block": [...raw.block, "height": layout.height],
+        "identity": [...raw.identity, "canPin": layout.pin],
+        "media": [...raw.media, "photoTop": layout.photoTop, "expanded": raw.avatar.expanded ? layout.expanded : nil],
+        "pills": raw.pills == nil ? nil : [...raw.pills, "overPhoto": raw.avatar.expanded, "decor": raw.model.decorFacts,
+            "fills": layout.fills, "musicY": layout.music, "balanceY": layout.balance, "inlinePills": layout.inlinePills]]
+}
+
+func pageHeaderInput(f) = f.model == nil ? f : [...f,
+    "media": [...f.media, ...(f.model.flags.management == true ? ["photoLeft": 24] : [:]), "profile": f.model.flags.profileLayout, "dimension": f.model.flags.photo,
+        "scale": f.block.scale, "size": f.model.flags.profileLayout || f.model.flags.management == true ? f.model.flags.photo : 120, "story": f.model.story],
+    "identity": [...f.identity, "topic": f.model.flags.topic, "editing": f.model.editing],
+    "corners": [...f.corners, "compact": f.block.compact],
+    "topicColors": f.model.decor.topicCover ? f.model.palette.gradient : nil,
+    "avatar": f.avatar == nil || (f.model.flags.management == true && !f.model.flags.canEditPhoto) ? nil : [...f.avatar, ...f.model.avatar, "topic": f.model.flags.topic,
+        "canExpand": f.model.flags.canExpandAvatar, "dimension": f.model.flags.photo,
+        "ring": ["ring": f.model.flags.profileLayout || f.model.flags.management == true ? f.model.flags.photo : 120, "story": f.model.ringStory, "loading": f.avatar.loading, "animated": f.avatar.ringAnimated],
+        "scroll": [...f.avatar.scroll, "height": f.block.height, "expanded": f.avatar.expanded],
+        "editable": [...f.avatar.editable, "forum": f.model.avatar.forum, "canEdit": f.model.flags.canEditPhoto, "dimension": f.model.flags.photo]]
+]
+
+on headerFacts(raw) {
+    let f = raw == nil ? nil : pageHeaderInput(pageHeaderLayout(raw))
+    let gift = f == nil ? nil : pageGiftTooltip(f.model)
+    if gift != headerTooltip { applyHeaderGift(gift) }
+    if f == nil {
+        headerGeometry = nil
+        headerCorners = nil
+        headerAvatar = nil
+        topicBackdrop = nil
+        headerPills = []
+        headerIdentitySource = nil
+        headerOnlinePeer = ""
+        headerOnlineMode = ""
+    } else {
+        if f.identitySource != nil { headerIdentitySource = f.identitySource }
+        headerOnlinePeer = f.onlinePeer ?? ""
+        headerOnlineMode = f.model.subscribe.online ?? ""
+        let g = pageHeaderGeometry(f)
+        let block = g.block
+        let frames = g.frames
+        let laid = block[2] > 0
+        headerCorners = headerCornersRecord([...f.corners, "x": block[0], "y": block[1], "w": block[2], "h": block[3],
+            "uniqueFrame": laid ? frames.unique : nil, "patternFrame": laid ? frames.pattern : nil])
+        headerAvatar = pageHeaderAvatar(f.avatar, block, frames, pageAvatarMoves(headerAvatar, frames, f.corners.move))
+        if laid {
+            topicBackdrop = pageTopicBackdrop(f.topicColors, block, frames)
+            headerPills = f.pills == nil ? [] : headerPillRecords(f.pills, block, f.block.scale)
+        }
+        headerGeometry = [...g, "identity": headerIdentityPlacement([...f.identity, "avatarBottom": laid ? frames.avatar[1] + frames.avatar[3] : nil])]
+    }
+}
+
+state editSaving = false
+state editGradientSession = nil
+state editGradientRows = []
+state editGradientOrigin = nil
+state editGradientFull = true
+
+func editGradientTargets(block) {
+    let actions = reduce(block.cards, [], (rows, card) => rows + filter(card.rows ?? [], row => row.kind == "action"))
+    return map(pageEditFields(block) + actions, row => [
+        "id": block.key + "row:" + row.id, "space": editRowSpace(block, row.id)
+    ])
+}
+
+on editViewport(offset) {
+    if editGradientOrigin == nil { editGradientOrigin = offset }
+    else if abs(offset - editGradientOrigin) >= 0.5 { editGradientFull = true }
+}
+
+on updateEdit(edit) {
+    editSaving = edit.saving == true
+    if editGradientSession != edit.session {
+        editGradientSession = edit.session
+        editGradientOrigin = nil
+        editGradientFull = edit.session == nil
+    }
+    if edit.themeChanged { editGradientFull = true }
+    editGradientRows = reduce(filter(edit.cards ?? [], block => block.coloured), [], (rows, block) => rows + editGradientTargets(block))
+    if edit != nil {
         let seed = editDraftSeed(edit)
         let fields = groupBy(seed.fields, f => f.id)
         let first = fields.firstName[0]
@@ -98,22 +382,103 @@ on change(name) {
 }
 
 on input(id, raw, list) {
+    if editSaving { return }
     if id == "note" {
         noteEntities = list ?? []
-        peerEdit.input("note", raw, noteEntities)
+        ui.publish(["editInput", "note", raw, noteEntities])
     } else {
-        peerEdit.input(id, raw, [])
+        ui.publish(["editInput", id, raw, []])
     }
 }
 
 on submit(id) {}
 
+on identityBadgeLink(url) {
+    if url == "premium" { ui.publish(["identity", "badgePremium"]) }
+}
+
 on shake(id) { ui.shake(id) }
 
+func copyProtectionRoute(d) = d.enabled
+    ? (!d.premium ? "premium" : d.restricted ? "enableSharing" : "confirmEnableSharing")
+    : d.promptCount == nil ? "countPrompt"
+    : d.promptCount >= 3 && d.premium ? "disableSharing" : "confirmDisableSharing"
+
+func sharingPrompt(data) {
+    let route = copyProtectionRoute(data)
+    return route == "premium" ? [
+        "route": route, "text": l10n("PeerInfo.CopyProtection.RequiresPremium"), "button": l10n("Alert.LearnMore")
+    ] : route == "confirmEnableSharing" ? [
+        "route": route, "title": l10n("PeerInfo.CopyProtection.EnableSharing.Confirm.Header"),
+        "text": l10n("PeerInfo.CopyProtection.EnableSharing.Confirm.Text", data.name),
+        "button": l10n("PeerInfo.CopyProtection.EnableSharing.Confirm.OK")
+    ] : ["route": route]
+}
+
+on sharingPremium() { navigate.premium("noforwards", true) }
+
+async func changeSharing(data) {
+    let prompt = sharingPrompt(data)
+    if prompt.route == "premium" {
+        ui.toast(prompt.text, nil, ["button": prompt.button, "event": "sharingPremium"])
+    } else if prompt.route == "confirmEnableSharing" {
+        let answer = await ui.ask(["title": prompt.title, "text": prompt.text, "ok": prompt.button, "plain": true])
+        if answer.ok { ui.publish(["sharing", data.peer, false]) }
+    } else if prompt.route == "confirmDisableSharing" {
+        ui.publish(["sharing", data.peer, nil])
+    } else if prompt.route == "disableSharing" || prompt.route == "enableSharing" {
+        ui.publish(["sharing", data.peer, prompt.route == "disableSharing"])
+    }
+}
+
+on notice(kind, values) {
+    if kind == "sharing" { await changeSharing(values[0]) }
+    if kind == "error" { ui.toast(l10n("UnknownError")) }
+    if kind == "errorAlert" { ui.info(l10n("UnknownError")) }
+    if kind == "anError" { ui.info(l10n("Error.AnError")) }
+    if kind == "somethingWentWrong" { ui.info(l10n("GroupInfo.SomethingWentWrong")) }
+    if kind == "addBotNoRights" { ui.info(l10n("Channel.AddBotErrorHaveRights")) }
+    if kind == "providerFailed" { ui.info(l10n(agentErrorKey(values[0]))) }
+    if kind == "linkCopied" { ui.toast(l10n("Share.Link.Copied")) }
+    if kind == "muted" { ui.toast(values[0] ? l10n("Toast.Muted") : l10n("Toast.Unmuted")) }
+    if kind == "channelReported" { ui.toast(l10n("PeerInfo.ChannelReported")) }
+    if kind == "topicsLimited" { ui.toast(values[0] != nil ? l10nPlural("PeerInfo.TopicsLimitedParticipantCountText", values[0]) : l10n("PeerInfo.TopicsLimitedDiscussionGroups")) }
+    if kind == "verification" { ui.toast(values[0] ? l10n("BotVerification.Removed", values[1]) : l10n("BotVerification.Added", values[1])) }
+    if kind == "copyProtection" { ui.toast(values[1] ? (values[0] ? l10n("ChatService.CopyProtection.SharingWillBeDisabled") : l10n("ChatService.CopyProtection.SharingWillBeEnabled")) : (values[0] ? l10n("ChatService.CopyProtection.SharingDisabledToast") : l10n("ChatService.CopyProtection.SharingEnabledToast"))) }
+    if kind == "reactionReported" { ui.toast(l10n("PeerInfo.ReportReaction.Success")) }
+    if kind == "floodWait" { ui.toast(l10n("Login.FloodWait")) }
+    if kind == "birthdaySuggested" { ui.toast(l10n("PeerInfo.BirthdaySuggested")) }
+    if kind == "photoSuggested" { ui.toast(l10n("UserInfo.Suggest.Tooltip", values[0])) }
+    if kind == "photoSet" { ui.toast(l10n("UserInfo.SetPhoto.Tooltip", values[0])) }
+}
+
+on headerVideoMenu(index) {
+    let video = headerPresentedActions(header, headerPresentation).buttons[index].video
+    if video != nil {
+        headerMenu = index
+        headerMenuItems = [video]
+        if video.pick != nil { ui.publish(["moreOpened", video.parent]) }
+        ui.menu("headerPick", headerMenuRows(headerMenuItems))
+    }
+}
+
+state balanceLifted = false
+
+on balanceSlot(lift) {
+    if lift { withAnimation(0.1) { balanceLifted = true } }
+    else { withAnimation(0.06) { balanceLifted = false } }
+}
+
 on headerMore(index) {
-    let button = header.actions.buttons[index]
-    let menu = button == nil ? nil : headerActionMenu(button.subItems)
-    peerActions.menuOpened(index)
+    let button = headerPresentedActions(header, headerPresentation).buttons[index]
+    let folder = count(headerFolders ?? []) == 0 ? [] : [["action": "folder", "text": l10n("PeerInfo.ContactActions.Folder"), "animation": "menu_folder_add", "choices": headerFolders]]
+    let contacts = headerPresentation.contactMenuOrder == nil ? nil : headerContactItems(rows, (button.subItems ?? []) + folder, headerPresentation.contactMenuOrder)
+    let items = contacts ?? button.subItems ?? []
+    headerMenu = index
+    headerMenuItems = items
+    let menu = contacts == nil ? headerActionMenu(items) : headerContactMenu(items)
+    let parent = button.parent ?? index
+    if parent >= 0 { ui.publish(["moreOpened", parent]) }
     ui.menu("headerPick", menu)
 }
 
@@ -121,82 +486,557 @@ on open(id) {
     if id == "peerHeader:photo" { emit("headerPhoto") }
 }
 
+on profilePattern(shown, at) {
+    profilePatternFadeJob.cancel()
+    profilePatternFadeJob = nil
+    profilePatternFade = ["shown": shown, "at": at]
+    if !shown {
+        profilePatternFadeJob = after(0.2) {
+            profilePatternFadeJob = nil
+            emit("profilePatternFaded")
+        }
+    }
+}
+
+on headerPhotoMorph(media, started) {
+    if header.media == media {
+        headerPhotoRestoreJob.cancel()
+        headerPhotoRestoreJob = nil
+        if started {
+            headerOverlays = false
+            headerPhotoRestoreJob = after(0.6) {
+                headerPhotoRestoreJob = nil
+                if header.media == media && !header.editing { headerOverlays = true }
+            }
+        } else if !header.editing {
+            headerOverlays = true
+        }
+    }
+}
+
+
+on photoHover(value) { photoHovered = value }
+
+on headerDropHover(hovering) {
+    headerDropping = false
+    if hovering {
+        headerDropAccepted = false
+        emit("headerAvatarDropProbe")
+    }
+}
+
+on headerDropFacts(facts) {
+    headerDropAccepted = headerDropAccepts(header, headerAvatar, facts)
+    headerDropping = headerDropAccepted
+}
+
+on headerDrop(pasteboard) {
+    if headerDropAccepted { emit("headerAvatarDrop", pasteboard) }
+    headerDropAccepted = false
+    headerDropping = false
+}
+
+let headerGiftCoverDelay = 0.2
+let headerGiftTooltipDelay = 0.5
+
+let headerGiftTooltipLifetime = 5
+
+func headerShownIdentity() = (hasPinnedHeader ?? (pinnedHeaderIdentity != nil)) ? pinnedHeaderIdentity
+    : inlineHeaderIdentity == nil ? nil : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
+
+func headerBadgeFrame(identity) {
+    let d = identity
+    let g = d == nil || d.right == nil || d.rightArt != nil || !(d.rightW > 0) ? nil : headerIdentityGeometry(d)
+    return g == nil ? nil : [g.rightX, g.rightY, d.rightW * g.badgeScale, d.rightH * g.badgeScale]
+}
+
+func headerOnScreen() = header != nil && header.height - pageScroll > max(0, 0 - pageScroll)
+
+func headerGiftTooltipRecord() {
+    let badge = headerBadgeFrame(headerShownIdentity())
+    let block = headerCorners
+    return headerPresentation.giftTooltip == false || !giftTooltipShown || headerTooltip == nil || badge == nil || block == nil ? nil : [
+        "fill": headerTooltip.fill, "text": headerTooltip.text,
+        "anchorMidX": badge[0] - block.x + badge[2] / 2, "containerW": block.w,
+        "containerX": block.x, "containerY": block.y,
+        "anchorTop": badge[1] - block.y + pageScroll, "anchorBottom": badge[1] + badge[3] - block.y + pageScroll,
+        "flipped": true, "scale": header.scale,
+    ]
+}
+
+
+func pageGiftTooltip(model) {
+    let title = model == nil ? nil : model.palette.giftTitle
+    let size = title == nil ? nil : text.measure(title, ["size": 11, "weight": "semibold"], 300, 1)
+    return title == nil ? nil : ["fill": model.tooltipFill, "text": ["label": title, "size": 11, "weight": "semibold", "penOffset": 0, "w": size[0], "h": size[1]]]
+}
+
+on headerGift(facts) { applyHeaderGift(facts) }
+
+func applyHeaderGift(facts) {
+    headerTooltip = facts
+    if facts == nil {
+        giftTooltipShown = false
+    } else if !giftIntroRan {
+        giftIntroRan = true
+        emit("headerGiftIntroStart", headerGiftCoverDelay)
+        after(headerGiftCoverDelay) { emit("headerGiftCover") }
+        after(headerGiftTooltipDelay) {
+            giftTooltipShown = headerTooltip != nil && headerOnScreen() && headerBadgeFrame(headerShownIdentity()) != nil
+        }
+        after(headerGiftTooltipDelay + headerGiftTooltipLifetime) { giftTooltipShown = false }
+    }
+}
+
+let avatarPullScaleGain = 0.15
+let avatarToggleSettle = 0.35
+
+func headerElasticity(allow, available, expanded, offset, bounce) {
+    let wanted = allow && available && !expanded && offset <= 0
+    return wanted != bounce && (wanted || offset >= 0) ? wanted : nil
+}
+
+func headerPulledAvatar(avatar, progress) = avatar == nil || progress == 0 ? avatar
+    : [...avatar, "scale": avatar.scale * (1 + progress * avatarPullScaleGain)]
+
+func canPullAvatar() = avatarPullEnabled && headerAvatar.canExpand == true
+
+func headerAllowBounce(allow, offset) {
+    let next = headerAvatar == nil ? nil : headerElasticity(allow, canPullAvatar(), headerAvatar.expanded == true, offset, headerBounce)
+    if next != nil { headerBounce = next }
+}
+
+func requestAvatarExpanded(expanded) {
+    if !avatarToggling && expanded != (headerAvatar.expanded == true) {
+        avatarToggling = true
+        emit("headerAvatarExpand", expanded, avatarToggleSettle)
+    }
+}
+
+func resetAvatarPull(animated) {
+    let from = avatarPullProgress > 0 ? 1 + avatarPullProgress * avatarPullScaleGain : nil
+    avatarPullProgress = 0
+    if from != nil && animated {
+        headerPullReleaseFrom = from
+        headerPullReleaseRun += 1
+    }
+}
+
+func toggleAvatarByPull(expanded) {
+    if expanded { avatarPullExpanded = true } else { avatarPullCollapsed = true }
+    resetAvatarPull(false)
+    haptic.tap("alignment", "drawCompleted")
+    requestAvatarExpanded(expanded)
+}
+
+func beginAvatarPull(offset) {
+    headerAllowBounce(true, offset)
+    avatarPullStart = offset
+    avatarPullExpanded = false
+    avatarPullCollapsed = false
+    avatarPullCollapseBaseline = nil
+}
+
+func headerScrollRules() {
+    if headerAvatar != nil {
+        if headerAvatar.expanded == true && !avatarToggling && !headerLive && pageScroll > 30 { requestAvatarExpanded(false) }
+        if headerBounce && (headerAvatar.expanded == true || pageScroll > 0) { headerAllowBounce(false, pageScroll) }
+    }
+}
+
+on headerAvatarSettled() { avatarToggling = false }
+
+on liveScroll(phase, y, id, t) {
+    if headerAvatar != nil {
+        if phase == "began" {
+            headerLive = true
+            beginAvatarPull(y)
+        } else if phase == "ended" {
+            headerLive = false
+            avatarPullStart = nil
+            resetAvatarPull(true)
+        } else if avatarPullStart != nil {
+            let expanded = headerAvatar.expanded == true
+            if y > 5 { avatarPullLastScroll = t }
+            if y >= 0 {
+                avatarPullOvershoot = false
+            } else if t - avatarPullLastScroll < 0.15 {
+                avatarPullOvershoot = true
+            }
+            if avatarPullCollapsed && y > 30 {
+                avatarPullCollapsed = false
+                avatarPullExpanded = false
+                avatarPullCollapseBaseline = nil
+            }
+            if !avatarPullCollapsed && !avatarToggling && !avatarPullHorizontal {
+                if expanded {
+                    if avatarPullExpanded {
+                        if avatarPullCollapseBaseline == nil {
+                            avatarPullCollapseBaseline = y
+                        } else if y - avatarPullCollapseBaseline > 30 {
+                            toggleAvatarByPull(false)
+                        }
+                    } else if y - max(avatarPullStart, 0) > 4 {
+                        toggleAvatarByPull(false)
+                    }
+                } else if !avatarPullExpanded && !avatarPullOvershoot && canPullAvatar() {
+                    let progress = clamp(-y / 12, 0, 1)
+                    if progress >= 1 {
+                        toggleAvatarByPull(true)
+                    } else {
+                        avatarPullProgress = progress
+                    }
+                }
+            }
+        }
+    }
+}
+
+on windowInput(kind, dx, dy, phase, precise, over, momentum) {
+    if giftTooltipShown { giftTooltipShown = false }
+    let began = phase == "began"
+    if kind == "scroll" && headerAvatar != nil && (began || !precise) {
+        if began { avatarPullHorizontal = abs(dx) > abs(dy) }
+        if over {
+            if began { beginAvatarPull(pageScroll) }
+            let expanded = headerAvatar.expanded == true
+            let wheel = !precise && abs(dy) > abs(dx) && headerAvatar.canExpand == true
+            if began && !avatarPullHorizontal && dy < 0 && expanded && !avatarToggling {
+                toggleAvatarByPull(false)
+            } else if wheel && expanded && dy < 0 {
+                requestAvatarExpanded(false)
+            } else if wheel && avatarPullEnabled && !expanded && dy > 0 && pageScroll <= 0 {
+                requestAvatarExpanded(true)
+            }
+        }
+    }
+}
+
+let headerPhotoMoveDuration = 0.3
+
+func startHeaderPhotoMove() {
+    headerPhotoMoving = true
+    headerPhotoMoveJob.cancel()
+    headerPhotoMoveJob = after(headerPhotoMoveDuration) {
+        headerPhotoMoveJob = nil
+        headerPhotoMoving = false
+        headerPhotoClosing = false
+        headerPhotoLast = nil
+    }
+}
+
+on headerPhotoOpen(at) {
+    headerPhotoFrom = headerAvatar == nil || headerAvatar.expanded == true || reduceMotion ? nil : headerPhotoRect(headerAvatar)
+    headerPhotoClosing = false
+    headerPhotoLast = nil
+    headerPhotoOpenAt = at
+    startHeaderPhotoMove()
+}
+
+on headerPhotoClose(at) {
+    headerPhotoLast = pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)
+    headerPhotoClosing = headerAvatar != nil && headerAvatar.expanded == true && !reduceMotion
+    headerPhotoCloseAt = at
+    startHeaderPhotoMove()
+}
+
+on cardCorner(from, to, duration) {
+    cardCornerFrom = from
+    cardCornerTo = to
+    cardCornerDuration = duration
+    cardCornerRun += 1
+}
+
 on pillTap(key) { emit("headerPill", key) }
 
-on headerPick(item) { peerActions.pick(item) }
-
-on scrollEnd() {
-    emit("loadMore")
+on headerTap(index) {
+    let button = headerPresentedActions(header, headerPresentation).buttons[index]
+    if button.pick != nil { ui.publish(["moreOpened", button.parent]) }
+    let work = await ui.request(button.pick != nil ? ["headerPick", button.pick] : ["headerTap", button.source ?? index])
+    if work != nil { await waitInHeader(index, work) }
 }
 
-component InfoCard(row) {
+on headerPick(item) {
+    let index = headerMenu
+    let choice = item.folder != nil ? nil : headerMenuItems[item]
+    headerMenuItems = []
+    if item.folder != nil {
+        await ui.request(["headerFolderPick", item.folder])
+        after(0.3) { headerFolders = nil }
+    } else if choice.row != nil {
+        await pagePressRow(choice.row, "row", choice.card)
+    } else {
+        let work = await ui.request(choice.source != nil ? ["headerTap", choice.source] : ["headerPick", choice.pick ?? item])
+        if work != nil { await waitInHeader(index, work) }
+    }
+}
+
+async func waitInHeader(index, work) {
+    let shown = after(work.link ? 0.1 : pendingDelay) {
+        headerPending = index
+        headerWork = work.id
+    }
+    await ui.request(["headerWait", work.id])
+    shown.cancel()
+    if headerWork == work.id {
+        headerPending = -1
+        headerWork = nil
+    }
+}
+
+on togglePhone() { phoneVisible = !phoneVisible }
+on willDisappear() { phoneVisible = false }
+on rowPress(index, kind, card) { await pagePressRow(index, kind, card) }
+
+async func pagePressRow(index, kind, card) {
+    let work = await ui.request(["rowPress", index, kind, card])
+    if work != nil {
+        let shown = after(work.link ? 0.1 : pendingDelay) { rowPending = ["card": card, "index": index, "work": work.id] }
+        await ui.request(["rowWait", work.id])
+        shown.cancel()
+        if rowPending != nil && rowPending.work == work.id { rowPending = nil }
+    }
+}
+
+on headerRun(index, id) {
+    if headerBusy == "" && headerPending == -1 && !headerAsking {
+        headerAsking = true
+        try {
+            let confirmed = await ui.request(["confirmAction", index])
+            headerAsking = false
+            if confirmed {
+                headerBusy = id
+                await ui.request(["runAction", index])
+                headerBusy = ""
+            }
+        } catch err {
+            headerAsking = false
+            headerBusy = ""
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+    }
+}
+
+func headerIdentityBadgeMedia(peerId, left, accent, autoupdate) = peerId == nil ? nil
+    : "peerStatus:" + peerId + (left ? ":left" : "") + ":big" + (autoupdate ? "" : ":static") + (accent == nil ? "" : ":tint=" + accent)
+
+func headerIdentityBadges(f) {
+    let slots = identityBadgeSlots(f)
+    let right = f.emojiLayer ?? (slots.right && f.control != nil ? [...f.control, "media": headerIdentityBadgeMedia(f.peerId, false, f.accent, slots.autoupdate)] : nil)
+    let left = f.left ?? (slots.left && f.leftBadge != nil ? [...f.leftBadge, "media": headerIdentityBadgeMedia(f.peerId, true, f.accent, true)] : nil)
+    return f == nil || f.peerId == nil ? f : [...f, "emojiLayer": right, "left": left]
+}
+
+on placeHeaderIdentity(d) {
+    let src = d.layout == nil && d.text == nil ? headerIdentitySource : nil
+    let layout = d.layout ?? src.layout
+    let facts = headerIdentityBadges(d.facts ?? src.facts)
+    let base = src == nil ? [...d, "facts": facts] : [...d, "layout": layout, "text": src.text, "statusInk": src.statusInk, "facts": facts]
+    let input = layout == nil ? base : [...base, "nameY": layout.name, "statusY": layout.status,
+        "inlineNameW": layout.nameSize.w, "inlineNameH": layout.nameSize.h, "ink": layout.ink]
+    let step = identityPlaceStep(headerIdentityMemory, input)
+    headerIdentityMemory = step.memory
+    headerIdentityPlaced = step.result
+}
+
+on headerIdentitySnapshot(serial, captured) {
+    let step = identitySnapshotStep(headerIdentityMemory, headerIdentityPlaced, serial, captured)
+    headerIdentityMemory = step.memory
+    headerIdentityPlaced = step.result
+}
+
+on updatePinnedHeader(next) {
+    if next == nil {
+        headerIdentityMemory = [...headerIdentityMemory, "slide": nil, "fade": nil]
+    }
+    let previous = pinnedHeaderIdentity.slide.serial
+    let serial = next.slide.serial
+    let fade = pinnedHeaderIdentity.fade
+    pinnedHeaderIdentity = next.fade == nil ? next
+        : [...next, "fade": [...next.fade, "since": fade.serial == next.fade.serial ? fade.since : headerSubtitleFadeSince(next.fade, fade)]]
+    if previous != serial || (serial != nil && pinnedSubtitleJob == nil) {
+        pinnedSubtitleJob.cancel()
+        pinnedSubtitleJob = nil
+        if serial != nil {
+            pinnedSubtitleJob = after(headerSubtitleSlideDuration) {
+                pinnedSubtitleJob = nil
+                pinnedHeaderIdentity = [...pinnedHeaderIdentity, "slide": nil]
+                if headerIdentityMemory.slide.serial == serial {
+                    headerIdentityMemory = [...headerIdentityMemory, "slide": nil]
+                }
+                emit("pinnedSubtitleSlideFinished", serial)
+            }
+        }
+    }
+}
+
+func hoursBefore(a, b) {
+    let overlap = min(a.y + a.height, b.y + b.height) - max(a.y, b.y)
+    return overlap >= min(a.height, b.height) / 2 ? a.x < b.x : a.y < b.y
+}
+
+func insertHoursZone(zones, zone) {
+    let i = findIndex(zones, other => hoursBefore(zone, other))
+    return i < 0 ? zones + [zone] : slice(zones, 0, i) + [zone] + slice(zones, i, count(zones))
+}
+
+func pageHoursRow(row) {
+    let exposed = hoursMounted || row.revealed
+    let zones = row.zone == nil ? hoursExits : hoursExits + [[...row.zone, "id": hoursSerial]]
+    return [...row, "exposesDays": exposed, "zones": exposed && count(zones) > 1
+        ? reduce(zones, [], (ordered, zone) => insertHoursZone(ordered, zone)) : zones]
+}
+
+func pageHoursCard(card) = card.hoursIndex == nil ? card
+    : [...card, "rows": map(card.rows, row => row.kind == "hours" ? pageHoursRow(row) : row)]
+
+component InfoCard(row, colored) {
+    let height = infoCardHeight(row.card)
+    let part = all(row.card.rows, r => r.kind == "footer") ? "footer" : "section"
     ZStack(alignment: .topLeading) {
+        ProfileSectionSurface(part: part, height: height, colored: colored)
         VStack(spacing: 0, justify: .start) {
-            let card = row.card
+            let card = pageHoursCard(row.card)
             let animation = card.resizeAnimation
             let data = animation.requested ? [...card, "resizeDuration": animation.duration] : card
-            InfoCardRows(data: data)
-        }.frame(width: row.card.width).margin(leading: pageCardInset(row, row.card.width))
-    }.frame(height: row.height).fillWidth().id(row.media)
+            InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible], agentIcons: agentIcons, pending: rowPending)
+        }.frame(width: row.card.width).margin(leading: pageCardInset(row, row.card.width)).id(row.media + "/card")
+    }.frame(height: height).fillWidth().id(row.media)
 }
 
-component PageEditCard(row) {
+component PageEditCard(row, colored) {
     ZStack(alignment: .topLeading) {
-        EditCard(data: row.edit, firstName: $firstName, lastName: $lastName, note: $note, noteEntities: noteEntities, title: $title, about: $about)
+        ProfileSectionSurface(part: "section", height: row.height, colored: colored)
+        EditCard(pressedValue: $pressedValue, data: [...row.edit, "saving": editSaving, "manage": header.management == true], firstName: $firstName, lastName: $lastName, note: $note, noteEntities: noteEntities, title: $title, about: $about)
             .frame(width: row.edit.width).margin(leading: pageCardInset(row, row.edit.width))
     }.frame(height: row.height).fillWidth().id(row.media)
 }
 
-component AccessibleEditCard(row, ax) {
-    PageEditCard(row: row)
+component AccessibleEditCard(row, ax, colored) {
+    PageEditCard(row: row, colored: colored)
         .accessibility(ax.label ?? "", role: ax.role ?? (ax.nativeRole == "AXLink" ? "link" : "staticText"),
             value: ax.role == nil ? nil : ax.value)
-        .onAccessibilityPress { peerEdit.tap(-1, row.edit.key) }
+        .onAccessibilityPress { ui.publish(["editTap", -1, row.edit.key]) }
 }
 
-component AccessibleInfoCard(row, ax) {
-    InfoCard(row: row)
+component AccessibleInfoCard(row, ax, colored) {
+    InfoCard(row: row, colored: colored)
         .accessibility(ax.label ?? "", role: ax.role ?? (ax.nativeRole == "AXButton" ? "button" : "staticText"), value: ax.value)
-        .onAccessibilityPress { peerRows.button(-1, "accessibilityPress", row.card.key) }
+        .onAccessibilityPress { emit("rowPress", -1, "accessibilityPress", row.card.key) }
 }
 
 ZStack(alignment: .topLeading) {
     if profileBackdrop != nil {
         ZStack(alignment: .topLeading) {
-            ProfileViewportBackdrop(d: profileBackdrop)
+            ProfileViewportBackdrop(d: profileBackdrop, fade: profilePatternFade)
         }.frame(width: profileBackdrop.viewportW, height: profileBackdrop.viewportH).clip()
     }
     ScrollView {
         List(spacing: 0) {
-            for row in rows key row.id {
+            for row, index in rows key row.id {
+                let colored = profileBackdrop != nil || topicBackdrop != nil
                 if header != nil && row.media == header.media {
-                    ProfileHeader(row: header, avatar: headerAvatar, pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerTooltip, overlays: headerOverlays)
+                    ZStack(alignment: .topLeading) {
+                        ProfileHeader(row: header, balanceLifted: balanceLifted, presentation: headerPresentation, avatar: headerPulledAvatar(pageScrolledAvatar(pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)), avatarPullProgress), pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerGiftTooltipRecord(), overlays: headerOverlays, busy: headerBusy, pending: headerPending, colored: colored, giftOrbit: giftOrbit,
+                                      dropping: headerDropping, photoHovered: photoHovered, release: ["from": headerPullReleaseFrom, "run": headerPullReleaseRun],
+                                      morph: ["closing": headerPhotoClosing && headerAvatar.expanded != true, "openAt": headerPhotoOpenAt, "closeAt": headerPhotoCloseAt,
+                                              "from": headerPhotoFrom, "to": headerAvatar == nil ? nil : headerPhotoRect(headerAvatar), "last": headerPhotoLast], corners: headerCorners)
+                        if header.management == true {
+                            let editor = find(rows, entry => entry.edit != nil && find(pageEditFields(entry.edit), field => field.id == "title") != nil).edit
+                            if editor != nil {
+                                let field = find(pageEditFields(editor), item => item.id == "title")
+                                ManageTitle(field: field, text: $title, id: editor.key + field.id, saving: editSaving)
+                            }
+                        }
+                    }
+                } else if row.directory != nil {
+                    ZStack(alignment: .topLeading) {
+                        ProfileSectionSurface(part: "section", height: row.height, colored: colored)
+                        VStack(spacing: 0) {
+                            for entry in row.directory.rows key entry.id {
+                                let label = profileMediaLabel(entry.id, entry.total, row.directory.bot)
+                                ProfileMediaListRow(label: label, mode: entry.id, height: row.directory.rowHeight, previews: entry.id == -5 ? (row.previews ?? []) : [])
+                                    .onTap { ui.publish(["openMediaDirectory", row.media, entry.id]) }
+                                    .accessibility(label, role: "button").id("profileMedia:" + str(entry.id))
+                            }
+                        }.fillWidth().padding(top: row.directory.inset)
+                    }.frame(height: row.height).fillWidth().id(row.media)
                 } else if row.edit == nil && row.card == nil {
-                    if row.gap ?? (row.separator && row.clearBackground) {
-                        Spacer().frame(height: row.height).fillWidth().id(row.media)
+                    if row.gap ?? row.separator {
+                        ProfileSectionSurface(part: "break", height: row.height, first: pageBreakFirst(rows, index, header), colored: colored).id(row.media)
+                    } else if row.label != nil {
+                        ZStack(alignment: .topLeading) {
+                            ProfileSectionSurface(part: "section", height: row.height, colored: colored)
+                            Media(row.media).frame(height: row.height).fillWidth().id(row.media)
+                        }.frame(height: row.height).fillWidth().accessibility(row.label, role: "groupWithChildren")
                     } else {
-                        Media(row.media).frame(height: row.height).fillWidth().id(row.media)
+                        ZStack(alignment: .topLeading) {
+                            ProfileSectionSurface(part: "section", height: row.height, colored: colored)
+                            Media(row.media).frame(height: row.height).fillWidth().id(row.media)
+                        }.frame(height: row.height).fillWidth()
                     }
                 } else if row.edit != nil {
                     if row.ax == nil || editCardAccessibility(row.ax) == nil {
-                        PageEditCard(row: row)
+                        PageEditCard(row: row, colored: colored)
                     } else {
-                        AccessibleEditCard(row: row, ax: editCardAccessibility(row.ax))
+                        AccessibleEditCard(row: row, ax: editCardAccessibility(row.ax), colored: colored)
                     }
                 } else if row.ax == nil {
-                    InfoCard(row: row)
+                    InfoCard(row: row, colored: colored)
                 } else {
-                    AccessibleInfoCard(row: row, ax: row.ax.warning ?? row.ax.personalChannel ?? row.ax)
+                    AccessibleInfoCard(row: row, ax: row.ax.warning ?? row.ax.personalChannel ?? row.ax, colored: colored)
                 }
             }
-        }.fillWidth()
-    }.fillHeight()
-    if navigationBackdrop != nil {
-        ProfileNavigationBackdrop(d: navigationBackdrop)
+            if memberKey != "" && count(sidebarMembers) > 0 && header.editing != true {
+                ProfileSectionSurface(part: "break", height: 9)
+                ZStack {
+                    ProfileSectionSurface(part: "section", height: 62)
+                    RowBackdrop(variant: .detail, height: 62, press: "highlight") {
+                        HStack(spacing: 30, alignment: .top) {
+                            TintedIcon(name: "td_profile_row_common_groups", ink: memberFacts.text, size: 35).id("sidebarMembersIcon")
+                            TintedLabel(text: upper(l10n("CommunityView.Members_other", memberFacts.memberCount ?? count(sidebarMembers))), font: 14, ink: memberFacts.text, weight: "semibold").lineLimit(1).id("sidebarMembersTitle").margin(top: 8)
+                            Spacer()
+                        }.padding(leading: 22, trailing: 9, top: 11).fillWidth()
+                    }.id("sidebarMembersHeader")
+                        .onTap { ui.publish(["sidebarMember", "members"]) }.accessibility(l10n("PeerInfo.Members"), role: "button")
+                }.frame(height: 62).fillWidth()
+                for participant in sidebarMembers key participant.id {
+                    ZStack {
+                        ProfileSectionSurface(part: "section", height: 64)
+                        SidebarMember(row: participant, facts: memberFacts)
+                    }.frame(height: 64).fillWidth()
+                }
+            }
+        }.fillWidth().loadMore(token: count(memberFacts.rows))
+    }.fillHeight().elastic(headerBounce ? "both" : "none")
+    if navigationBackdrop != nil && header.management != true {
+        ProfileNavigationBackdrop(d: navigationBackdrop, colored: profileBackdrop != nil || topicBackdrop != nil, edge: navigationFade())
     }
     let hasPinned = hasPinnedHeader ?? (pinnedHeaderIdentity != nil)
     if header != nil && (hasPinned ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
-        HeaderIdentity(d: hasPinned ? pinnedHeaderIdentity : inlineHeaderIdentity, width: header.width,
-                       height: header.viewportH ?? header.height, visible: hasPinned || headerOverlays).aboveNatives()
+        let identity = hasPinned ? pinnedHeaderIdentity : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
+        HeaderIdentity(record: identity, width: header.width, height: header.viewportH ?? header.height,
+                       visible: hasPinned || headerOverlays).aboveNatives()
     }
+    if giftOrbit && header != nil {
+        GiftOrbitPlane(plane: "front").fillWidth().fillHeight().aboveNatives()
+    }
+    ZStack {}.frame(width: 0, height: 0).accessibility(role: "none")
+        .onChange(of: [pageScroll, headerAvatar.expanded == true, avatarToggling]) { headerScrollRules() }
+        .onChange(of: onlineCounts) { if onlineCounts != nil { emit("headerOnlineCounts", onlineCounts.recent, onlineCounts.total) } }
+    ProfileIdentityAlignment {
+        slot align(options) {
+            ZStack {}.frame(width: 0, height: 0).accessibility(role: "none")
+                .onAppear {
+                    if headerPresentation == nil { headerPresentation = options }
+                    avatarPullEnabled = options.pullToExpand ?? true
+                    if headerFolders == nil && options.contactMenuOrder != nil { await loadHeaderFolders() }
+                }
+                .onChange(of: headerFolders == nil) {
+                    if headerFolders == nil && options.contactMenuOrder != nil { await loadHeaderFolders() }
+                }
+                .onChange(of: [headerAvatar != nil, avatarPullEnabled]) { headerAllowBounce(true, pageScroll) }
+        }
+    }
+    ZStack {}.frame(width: 0, height: 0).keyframes(cornerRadius: cardCornerRun > 0 ? [cardCornerFrom, cardCornerTo] : [], duration: cardCornerDuration, curve: "easeInOut", restart: cardCornerRun).accessibility(role: "none").id("page.card-corner")
 }.fillWidth().fillHeight()

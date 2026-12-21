@@ -1,4 +1,3 @@
-import Foundation
 import TelegramCore
 
 public struct CallTerminationOutcome: Equatable {

@@ -1,0 +1,99 @@
+test "service outage is scoped to missing native hosts" {
+    expect(element("surface").frame.height == 300)
+    expect(!element("unavailable").exists)
+    set(backoff: true)
+    expect(element("unavailable").frame.y == 142)
+    set(attached: true)
+    expect(!element("unavailable").exists)
+    set(attached: false, webKit: true)
+    expect(!element("unavailable").exists)
+    set(placeholder: true)
+    expect(element("unavailable").visible)
+    expect(!element("surface").exists)
+}
+
+test "snapshot is below a loading host and freezes on handoff" {
+    set(snapshot: true, attached: true)
+    expect(element("snapshot").frame.height == element("surface").frame.height)
+    set(ready: true)
+    expect(!element("snapshot").exists)
+    set(frozen: true, statsEnabled: true)
+    expect(element("surface").frame.height == 236)
+    expect(element("snapshot").frame.height == 236)
+}
+
+test "metrics preserve the reserved area even while sampling" {
+    scenario("stats")
+    expect(element("panel").frame.y == 240 && element("panel").frame.height == 60)
+    expect(contains(element("statistics").text, "Nova 2.4% · heap 1 MB"))
+    expect(contains(element("statistics").text, "litehtml 0.3% · 3 layers"))
+    expect(contains(element("statistics").text, "zlib 2.0 KB (raw 12 KB) · images 1.0 KB (50%)"))
+    expect(contains(element("statistics").text, "App 12.5% · 128 MB"))
+    handle("reset")
+    expect(!element("statistics").exists)
+    expect(element("surface").frame.height == 236)
+    set(statsEnabled: false)
+    expect(element("surface").frame.height == 300)
+}
+
+test "scroll events wait for an axis and keep the target through momentum" {
+    handle("wheel", args: [0, 0, false, true, false])
+    expectEvent("route", args: ["wait"])
+    handle("wheel", args: [4, 1, false, false, false])
+    expectEvent("route", args: ["horizontal"])
+    handle("wheel", args: [1, 5, false, false, true])
+    expectEvent("route", args: ["continue"])
+    handle("wheel", args: [1, 2, false, true, false])
+    expectEvent("route", args: ["parent"])
+    handle("wheel", args: [6, 2, true, false, false])
+    expectEvent("route", count: 2, args: ["horizontal"])
+}
+
+test "only mounted visible diagnostics request samples" {
+    handle("observe", args: [true, false])
+    advance(1200)
+    expectEvent("measure", count: 0)
+    handle("observe", args: [true, true])
+    advance(2100)
+    expectEvent("measure", count: 2)
+    handle("observe", args: [false, true])
+    advance(1200)
+    expectEvent("measure", count: 2)
+}
+
+test "web metrics omit missing counters and tolerate an empty source" {
+    set(webKit: true)
+    handle("observe", args: [true, true])
+    handle("sample", args: [["time": 1, "cpu": 0, "js": 0]])
+    expect(!element("statistics").exists)
+    handle("sample", args: [["time": 2, "cpu": 0, "js": 0, "raw": 0, "zlib": 0, "images": 0, "memory": 0, "pool": 1, "recycled": 2]])
+    expect(contains(element("statistics").text, "WebKit pool 1 ready · 2 reused"))
+    expect(contains(element("statistics").text, "images 0.0 KB (0%)"))
+    expect(contains(element("statistics").text, "App only (excludes WebKit)"))
+    expect(!contains(element("statistics").text, "litehtml"))
+}
+
+test "narrow bubbles clip diagnostic lines without wrapping over later samples" {
+    scenario("narrow")
+    handle("observe", args: [true, true])
+    handle("sample", args: [["time": 1, "cpu": 0, "js": 0]])
+    handle("sample", args: [["time": 2, "cpu": 0, "js": 0, "raw": 0, "zlib": 0, "images": 0, "memory": 0]])
+    expect(element("panel").frame.width == 148)
+    expect(element("statistics").frame.width > 148)
+    expect(element("statistics").frame.height < 39)
+    expect(element("surface").frame.height == 64)
+}
+
+test "A direct widget keeps its viewport and mounts a different renderer on ownership changes" {
+    expect(element("surface").exists)
+    set(directRenderer: true)
+    expect(element("surfaceViewport").exists && !element("surface").exists)
+    set(renderer: "guest.first", attached: true, snapshot: true)
+    expect(element("guest.first").exists)
+    expect(element("guest.first").frame == element("surfaceViewport").frame)
+    expect(element("snapshot").frame == element("surfaceViewport").frame)
+    set(renderer: "guest.second", ready: true)
+    expect(!element("guest.first").exists && element("guest.second").exists && !element("snapshot").exists)
+    set(renderer: "", frozen: true)
+    expect(!element("guest.second").exists && element("snapshot").exists)
+}

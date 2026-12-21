@@ -1,0 +1,19 @@
+test "open the profile and request the next page" {
+    handle("open", args: ["42"])
+    expectCall("navigate.peer", args: ["42"], count: 1)
+    expectCall("blockedPeers.loadMore", count: 1)
+}
+
+test "stale and duplicate removals are ignored" {
+    set(removing: ["42"])
+    handle("remove", args: ["42"])
+    handle("remove", args: ["100"])
+    expectCall("blockedPeers.unblock", count: 0)
+}
+
+test "failure restores the row" {
+    scenario("failure")
+    handle("remove", args: ["42"])
+    expect(removing == [])
+    expectCall("ui.info", count: 1)
+}

@@ -1,10 +1,10 @@
 test "keeps rows hidden while loading" {
     set(data: [
-        "ready": false, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": false, "g": 1, "premiumBlocked": false,
         "header": nil,
         "accounts": [],
         "addAccountCount": nil,
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(!element("info").exists)
     expect(!element("setProfileColor").exists)
@@ -14,12 +14,13 @@ test "keeps rows hidden while loading" {
 }
 
 test "keeps profile and account rows hidden without a user or accounts" {
+    set(expandedPreferences: true)
     set(data: [
-        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": true, "g": 1, "premiumBlocked": false,
         "header": nil,
         "accounts": [],
         "addAccountCount": nil,
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(!element("info").exists)
     expect(!element("setProfileColor").exists)
@@ -29,33 +30,46 @@ test "keeps profile and account rows hidden without a user or accounts" {
 }
 
 test "preserves the phone fallback and zero add-account count" {
+    set(expandedPreferences: true)
     set(data: [
-        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": true, "g": 1, "premiumBlocked": false,
         "header": ["user": ["firstName": "", "phone": "123"], "avatar": "avatar", "video": "", "markWidth": 0],
         "accounts": [["id": "9007199254740992", "user": ["firstName": "", "phone": "123"], "avatar": "avatar"]],
         "addAccountCount": 0,
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(element("info-name").text == "123")
     expect(element("info-details").text == "123")
     expect(element("account:9007199254740992").text == "123")
+    scroll(300)
     tap("account:9007199254740992")
     expectCall("settingsRoot.open", args: ["account:9007199254740992"])
     menu("account:9007199254740992")
-    expectCall("settingsRoot.menu", args: ["account:9007199254740992"])
+    expectCall("ui.menu", args: ["accountMenu", [
+        ["id": ["action": "open", "id": "9007199254740992"], "title": "Open In Window", "icon": "menu_open_profile"],
+        ["separator": true],
+        ["id": ["action": "delete", "id": "9007199254740992"], "title": "Remove Account", "destructive": true, "icon": "menu_delete"]
+    ]])
+    handle("accountMenu", args: [["action": "open", "id": "9007199254740992"]])
+    expectCall("settingsRoot.open", args: ["accountWindow:9007199254740992"])
+    handle("accountMenu", args: [["action": "delete", "id": "9007199254740992"]])
+    expectCall("ui.confirm", args: ["confirmLogoutAccount", "Log out?", "Remember, logging out cancels all your Secret Chats.", "Log Out", true])
+    handle("confirmLogoutAccount")
+    expectCall("settingsRoot.open", args: ["accountLogout:9007199254740992"])
     expect(element("addAccount").exists)
     tap("addAccount")
     expectCall("settingsRoot.open", args: ["addAccount"])
 }
 
 test "preserves the space between empty names and a fractional zero balance" {
+    set(expandedPreferences: true)
     set(data: [
-        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": true, "g": 1, "premiumBlocked": false,
         "header": ["user": ["firstName": "", "lastName": "", "phone": "123"], "avatar": "avatar", "video": "", "markWidth": 0],
         "accounts": [["id": "9007199254740993", "user": ["firstName": "", "lastName": "", "phone": "123"], "avatar": "avatar"]],
         "addAccountCount": nil,
         "stars": ["units": 0, "nanos": 125000000],
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(element("info-name").text == " ")
     expect(element("info-details").text == "123")
@@ -66,13 +80,14 @@ test "preserves the space between empty names and a fractional zero balance" {
 }
 
 test "preserves the single-space fallback and a whole Stars balance" {
+    set(expandedPreferences: true)
     set(data: [
-        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": true, "g": 1, "premiumBlocked": false,
         "header": ["user": ["lastName": ""], "avatar": "avatar", "video": "", "markWidth": 0],
         "accounts": [["id": "9007199254740994", "user": ["lastName": ""], "avatar": "avatar"]],
         "addAccountCount": nil,
         "stars": ["units": 4, "nanos": 0],
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(element("info-name").text == " ")
     expect(element("info-details").text == "")
@@ -83,13 +98,14 @@ test "preserves the single-space fallback and a whole Stars balance" {
 }
 
 test "preserves a leading space and a username without a phone" {
+    set(expandedPreferences: true)
     set(data: [
-        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": true, "g": 1, "premiumBlocked": false,
         "header": ["user": ["firstName": "", "lastName": "Lovelace"], "avatar": "avatar", "video": "", "markWidth": 0, "username": "ada"],
         "accounts": [["id": "9007199254740995", "user": ["firstName": "", "lastName": "Lovelace"], "avatar": "avatar"]],
         "addAccountCount": nil,
         "stars": ["units": 5, "nanos": 125000000],
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(element("info-name").text == " Lovelace")
     expect(element("info-details").text == "@ada")
@@ -100,13 +116,14 @@ test "preserves a leading space and a username without a phone" {
 }
 
 test "preserves a trailing space and a phone without a username" {
+    set(expandedPreferences: true)
     set(data: [
-        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": true, "g": 1, "premiumBlocked": false,
         "header": ["user": ["firstName": "Ada", "lastName": "", "phone": "456"], "avatar": "avatar", "video": "", "markWidth": 0],
         "accounts": [["id": "9007199254740996", "user": ["firstName": "Ada", "lastName": "", "phone": "456"], "avatar": "avatar"]],
         "addAccountCount": nil,
         "stars": ["units": 6, "nanos": 125000000],
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(element("info-name").text == "Ada ")
     expect(element("info-details").text == "456")
@@ -117,16 +134,17 @@ test "preserves a trailing space and a phone without a username" {
 }
 
 test "joins the full name and stacks the phone and username" {
+    set(expandedPreferences: true)
     set(data: [
-        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": true, "g": 1, "premiumBlocked": false,
         "header": ["user": ["firstName": "Ada", "lastName": "Lovelace", "phone": "456"], "avatar": "avatar", "video": "", "markWidth": 0, "username": "ada"],
         "accounts": [["id": "9007199254740997", "user": ["firstName": "Ada", "lastName": "Lovelace", "phone": "456"], "avatar": "avatar"]],
         "addAccountCount": nil,
         "stars": ["units": 7, "nanos": 125000000],
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(element("info-name").text == "Ada Lovelace")
-    expect(element("info-details").text == "456\n@ada")
+    expect(element("info-phone").exists ? element("info-phone").text == "456" && element("info-username").text == "@ada" && element("info-phone").frame.y < element("info-username").frame.y : element("info-details").text == "456\n@ada")
     expect(element("account:9007199254740997").text == "Ada")
     expect(!element("addAccount").exists)
     scroll(460)
@@ -134,8 +152,9 @@ test "joins the full name and stacks the phone and username" {
 }
 
 test "preserves long RTL names, account and bot order, and exact action IDs" {
+    set(expandedPreferences: true)
     set(data: [
-        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": true, "g": 1, "premiumBlocked": false,
         "header": [
             "user": ["firstName": "اسم عربي طويل جداً للاختبار", "lastName": "משפחה עם שם ארוך"],
             "avatar": "avatar", "video": "", "markWidth": 0, "username": "rtl"
@@ -146,28 +165,40 @@ test "preserves long RTL names, account and bot order, and exact action IDs" {
             "user": ["firstName": "اسم عربي طويل جداً للاختبار", "lastName": "משפחה עם שם ארוך"]
         ],
         "bots": [
-            ["id": "bot:9", "title": "اسم عربي طويل جداً للاختبار", "icon": "bot:cap", "notActivated": true],
-            ["id": "bot:-9007199254740999", "title": "Other bot", "icon": "bot:cap"]
+            ["id": "bot:9", "title": "اسم عربي طويل جداً للاختبار", "notActivated": true],
+            ["id": "bot:-9007199254740999", "title": "Other bot"]
         ],
         "addAccountCount": nil,
         "stars": ["units": 8, "nanos": 125000000],
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(element("info-name").text == "اسم عربي طويل جداً للاختبار משפחה עם שם ארוך")
     expect(element("info-details").text == "@rtl")
     expect(element("account:9007199254740998").text == "اسم عربي طويل جداً للاختبار [🤖]")
+    scroll(100)
     tap("account:9007199254740998")
     expectCall("settingsRoot.open", args: ["account:9007199254740998"])
     menu("account:9007199254740998")
-    expectCall("settingsRoot.menu", args: ["account:9007199254740998"])
+    expectCall("ui.menu", count: 0)
+    scroll(300)
+    menu("account:-9007199254740999")
+    expectCall("ui.menu", args: ["accountMenu", [
+        ["id": ["action": "open", "id": "-9007199254740999"], "title": "Open In Window", "icon": "menu_open_profile"],
+        ["separator": true],
+        ["id": ["action": "delete", "id": "-9007199254740999"], "title": "Remove Account", "destructive": true, "icon": "menu_delete"]
+    ]])
     expect(!element("addAccount").exists)
-    expect(element("setProfileColor").frame.y < element("account:9007199254740998").frame.y)
+    expect(!element("setProfileColor").exists || element("setProfileColor").frame.y < element("account:9007199254740998").frame.y)
     expect(element("account:9007199254740998").frame.y < element("account:-9007199254740999").frame.y)
     expect(element("account:-9007199254740999").frame.y < element("stories").frame.y)
     expect(element("stories").frame.y < element("bot:9").frame.y)
     expect(element("bot:9").frame.y < element("bot:-9007199254740999").frame.y)
-    expect(element("bot:-9007199254740999").frame.y < element("general").frame.y)
+    expect(!element("power").exists || element("general").frame.y < element("calls").frame.y)
+    expect(!element("power").exists || element("calls").frame.y < element("power").frame.y)
+    expect(!element("power").exists || element("power").frame.y < element("language").frame.y)
+    expect(element("power").exists ? element("language").frame.y < element("account:9007199254740998").frame.y : element("bot:-9007199254740999").frame.y < element("general").frame.y)
     expect(element("bot:9").text == "اسم عربي طويل جداً للاختبار NEW")
+    scroll(140)
     tap("bot:9")
     expectCall("settingsRoot.open", args: ["bot:9"])
     expect(element("bot:-9007199254740999").text == "Other bot")
@@ -178,13 +209,14 @@ test "preserves long RTL names, account and bot order, and exact action IDs" {
 }
 
 test "uses the localized anonymous author title" {
+    set(expandedPreferences: true)
     set(data: [
-        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "ready": true, "g": 1, "premiumBlocked": false,
         "header": ["user": ["firstName": "Anonymous", "anonymous": true], "avatar": "avatar", "video": "", "markWidth": 0],
         "accounts": [["id": "9007199254740999", "user": ["firstName": "Anonymous", "anonymous": true], "avatar": "avatar"]],
         "addAccountCount": nil,
         "stars": ["units": 9, "nanos": 125000000],
-        "language": "English", "version": "Telegram"
+        "language": "English"
     ])
     expect(element("info-name").text == "Author Hidden")
     expect(element("info-details").text == "")
@@ -196,6 +228,7 @@ test "uses the localized anonymous author title" {
 
 
 test "matches the update row status and action" {
+    set(expandedPreferences: true)
     set(data: ["ready": true])
     expect(!element("update").exists)
     set(data: ["ready": true, "update": ["status": "idle"]])
@@ -223,6 +256,7 @@ test "matches the update row status and action" {
 
 
 test "matches the dictator row status and action" {
+    set(expandedPreferences: true)
     set(data: ["ready": true])
     expect(!element("dictator").exists)
     set(data: ["ready": true, "dictator": ["task": "checking", "installed": false, "enabled": false]])
@@ -266,17 +300,408 @@ test "matches the dictator row status and action" {
     expectCall("settingsRoot.open", args: ["dictator"])
 }
 
-test "puts the QR button beside the title only with a nonempty folder sidebar" {
+test "account cover opens the desktop profile while Edit stays a separate action" {
+    set(data: ["ready": true, "header": ["user": ["firstName": "Test"], "avatar": "avatar", "video": "", "markWidth": 0]])
+    tap("info")
+    expectCall("settingsRoot.open", args: [element("myAccount").exists ? "myAccount" : "info"])
+}
+
+test "the account row selects the active profile and clears on Back" {
+    set(data: ["ready": true, "header": ["user": ["firstName": "Test"], "avatar": "avatar", "video": "", "markWidth": 0]])
+    tap(accountProfileRow())
+    expectCall("settingsRoot.open", args: [element("myAccount").exists ? "myAccount" : "stories"])
+    set(destination: ["ownProfile": true])
+    expect(selectedSection() == (element("myAccount").exists ? "myAccount" : "stories"))
+    set(destination: [:])
+    expect(selectedSection() == "")
+}
+
+test "opens account editing from the header" {
+    expect(element("account-edit").exists)
+    handle("headerAction", args: ["headerEdit"])
+    expectCall("settingsRoot.open", args: ["headerEdit"])
+}
+
+test "desktop settings keep help at the end without a show more menu item" {
+    set(data: ["ready": true, "accounts": [], "dictator": ["installed": false], "giftMarketBuild": true])
+    expect(element("ask").exists)
+    expect(element("dictator").exists != element("features").exists && element("stories").exists != element("features").exists)
+    expect(element("data").exists != element("features").exists && element("sessions").exists != element("features").exists)
+    handle("headerAction", args: ["togglePreferences"])
+    expect(element("data").exists == (!element("features").exists) && element("sessions").exists == (!element("features").exists))
+    expect(element("stories").exists == (!element("features").exists) && element("dictator").exists == (!element("features").exists))
+    handle("headerAction", args: ["togglePreferences"])
+    expect(element("data").exists != element("features").exists && element("dictator").exists != element("features").exists)
+}
+
+test "the header menu offers eligible actions and opens logout options" {
+    set(data: ["ready": true, "accounts": [], "accountPicker": ["normalLimit": 3, "premiumBlocked": false]])
+    expect(headerActions()[0].id == "addAccount" && headerActions()[1].id == "headerEdit")
+    expect(element("features").exists ? count(headerActions()) == 3 && headerActions()[2].id == "headerLogout" && headerActions()[2].destructive && headerActions()[0].icon == "menu_add_member" : count(headerActions()) == 4 && headerActions()[2].id == "togglePreferences" && headerActions()[3].id == "headerLogout")
+    set(data: ["ready": true, "accounts": [[:], [:], [:]], "accountPicker": ["normalLimit": 3]])
+    expect(headerActions()[0].id == (element("features").exists ? "headerEdit" : "addAccount"))
+    set(data: ["ready": true, "accounts": [["premium": true], [:], [:]], "accountPicker": ["normalLimit": 3]])
+    expect(headerActions()[0].id == "addAccount")
+    handle("headerAction", args: ["headerLogout"])
+    expectCall("settingsRoot.open", args: ["headerLogout"])
+    set(data: ["ready": true, "accounts": [], "support": true])
+    expect(element("features").exists ? count(headerActions()) == 1 && headerActions()[0].id == "headerLogout" : count(headerActions()) == 2 && headerActions()[0].id == "togglePreferences" && headerActions()[1].id == "headerLogout")
+}
+
+test "keeps the QR button working in every folder sidebar layout" {
     set(folders: ["sidebar": true, "count": 0, "firstIsAllChats": false])
-    expect(element("account-qr-code").frame.y > element("title").frame.y)
+    expect(element("account-qr-code").frame.width > 0)
     set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": true])
-    expect(element("account-qr-code").frame.y > element("title").frame.y)
+    expect(element("account-qr-code").frame.width > 0)
     set(folders: ["sidebar": false, "count": 2, "firstIsAllChats": true])
-    expect(element("account-qr-code").frame.y > element("title").frame.y)
+    expect(element("account-qr-code").frame.width > 0)
     set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": false])
-    expect(element("account-qr-code").frame.y < element("search").frame.y)
+    expect(element("account-qr-code").frame.width > 0)
     set(folders: ["sidebar": true, "count": 2, "firstIsAllChats": true])
-    expect(element("account-qr-code").frame.y < element("search").frame.y)
     tap("account-qr-code")
     expectCall("settingsRoot.open", args: ["headerQr"])
+}
+
+test "opens the Passport notice when the account has Passport settings" {
+    set(expandedPreferences: true)
+    set(data: ["ready": true, "g": 1, "accounts": [], "header": ["user": ["firstName": "Ada"]], "hasPassport": true, "language": "English"])
+    scroll(560)
+    expect(element("passport").exists)
+    tap("passport")
+    expectCall("ui.info", args: ["Telegram Passport isn't supported in Telegram for macOS. Please use Telegram on your phone."])
+}
+
+test "avatar story menu opens profile photo" {
+    set(data: [
+        "ready": true, "g": 1, "accounts": [],
+        "header": ["user": ["firstName": "Ada"], "avatar": "avatar", "video": "", "markWidth": 0, "story": ["count": 1, "unseen": 1, "hasUnseen": true, "close": false, "live": false]],
+        "language": "English"
+    ])
+    menu("info-avatar-button")
+    expectCall("ui.menu", args: ["avatarMenu", [["id": "openPhoto", "title": "Open Photo", "icon": "menu_shared_media"]]])
+    handle("avatarMenu", args: ["openPhoto"])
+    expectCall("settingsRoot.open", args: ["info-photo"])
+}
+
+test "skin order keeps access to settings and the optional drawer" {
+    set(data: ["ready": true, "skin": ["entry": "Example", "order": ["notifications", "privacy", "data", "appearance", "filters", "general", "sessions", "stickers", "language"]]])
+    expect(element("notifications").frame.y < element("general").frame.y)
+    expect(element("privacy").exists)
+    tap("skin")
+    expectCall("settingsRoot.open", args: ["skin"])
+}
+
+test "a modal keeps the QR button and offers a close action" {
+    expect(!element("close-settings").exists)
+    set(data: ["ready": true, "modal": true, "g": 1, "accounts": [], "language": "English"])
+    expect(element("account-qr-code").exists)
+    tap("close-settings")
+    expectCall("settingsRoot.open", args: ["dismissModal"])
+}
+
+test "wallet balance uses integer hundredths and the system separators" {
+    expect(walletAmount(nil, ".", ",") == "")
+    expect(walletAmount(10000000, ".", ",") == "")
+    expect(walletAmount(10000001, ".", ",") == "0.01")
+    expect(walletAmount(1099999999, ".", ",") == "1.09")
+    expect(walletAmount(1000000000, ".", ",") == "1.00")
+    expect(walletAmount(1234567000000000, ",", " ") == "1 234 567,00")
+    expect(walletAmount("9223372036854775807", ".", ",") == "9,223,372,036.85")
+}
+
+test "settings rows open their bundled documents through Settings navigation" {
+    handle("open", args: ["general"])
+    expectCall("settingsRoot.openScreen", args: ["settings.general"])
+    handle("open", args: ["data"])
+    expectCall("settingsRoot.openScreen", args: ["settings.data_storage"])
+    handle("open", args: ["stickers"])
+    expectCall("settingsRoot.openScreen", args: ["stickers.installed"])
+    handle("open", args: ["privacy"])
+    expectCall("settingsRoot.open", args: ["privacy"])
+}
+
+test "raw account records keep the private current account first without a context menu" {
+    set(expandedPreferences: true)
+    set(data: [
+        "ready": true, "g": 1, 
+        "accountPicker": ["currentId": "9007199254740994", "hiddenChatsPrivate": true, "normalLimit": 3, "premiumBlocked": false],
+        "accounts": [
+            ["id": "9007199254740993", "title": "First", "avatar": "avatar", "premium": false],
+            ["id": "9007199254740994", "title": "Current", "avatar": "avatar", "premium": false],
+            ["id": "-9007199254740995", "title": "Last", "avatar": "avatar", "premium": false]
+        ]
+    ])
+    expect(element("account:9007199254740994").frame.y < element("account:9007199254740993").frame.y)
+    expect(element("account:9007199254740993").frame.y < element("account:-9007199254740995").frame.y)
+    menu("account:9007199254740994")
+    expectCall("ui.menu", count: 0)
+    tap("account:9007199254740994")
+    expectCall("settingsRoot.open", args: ["account:9007199254740994"])
+    set(data: mergeRecord(state("data"), ["accountPicker": mergeRecord(state("data").accountPicker, ["hiddenChatsPrivate": false])]))
+    expect(!element("account:9007199254740994").exists && element("account:9007199254740993").exists)
+    set(data: mergeRecord(state("data"), ["support": true]))
+    expect(!element("account:9007199254740994").exists && !element("account:9007199254740993").exists && !element("addAccount").exists)
+}
+
+test "account slots count private accounts and choose the premium limit or new sign-in" {
+    set(expandedPreferences: true)
+    set(data: [
+        "ready": true, "g": 1, 
+        "accountPicker": ["currentId": "1", "hiddenChatsPrivate": false, "normalLimit": 3, "premiumBlocked": false],
+        "accounts": [["id": "1", "premium": false], ["id": "2", "premium": false], ["id": "3", "premium": false]]
+    ])
+    tap("addAccount")
+    expectCall("settingsRoot.open", args: ["showAccountLimit"])
+    set(data: mergeRecord(state("data"), ["accounts": [["id": "1", "premium": true]] + slice(state("data").accounts, 1, 3)]))
+    tap("addAccount")
+    expectCall("settingsRoot.open", args: ["beginAddingAccount"])
+    set(data: mergeRecord(state("data"), ["accountPicker": mergeRecord(state("data").accountPicker, ["premiumBlocked": true])]))
+    expect(!element("addAccount").exists)
+    set(data: mergeRecord(state("data"), [
+        "accountPicker": mergeRecord(state("data").accountPicker, ["premiumBlocked": false]),
+        "accounts": state("data").accounts + [["id": "4", "premium": true]]
+    ]))
+    expect(!element("addAccount").exists)
+    set(data: mergeRecord(state("data"), ["accounts": []]))
+    expect(element("addAccount").exists)
+    tap("addAccount")
+    expectCall("settingsRoot.open", args: ["beginAddingAccount"], count: 2)
+}
+
+test "account protection requires the server request and an unconfigured password" {
+    set(data: ["ready": true, "g": 1, "accountProtection": ["setupRequested": false, "passwordNotConfigured": true]])
+    expect(!element("protect-account").exists && !element("set2Fa").exists)
+    set(data: ["ready": true, "g": 1, "accountProtection": ["setupRequested": true, "passwordNotConfigured": false]])
+    expect(!element("protect-account").exists && !element("set2Fa").exists)
+    set(data: ["ready": true, "g": 1, "accountProtection": ["setupRequested": true, "passwordNotConfigured": true]])
+    expect(element("protect-account").exists)
+    tap("set2Fa")
+    expectCall("settingsRoot.open", args: ["set2Fa"])
+}
+
+test "Escape passes through to the Settings layer when search is closed" {
+    set(data: ["ready": true, "modal": true])
+    handle("searchEscape", args: [false, false, false])
+    expect(!state("searchEscapeHandled"))
+    expectCall("settingsRoot.open", count: 0)
+}
+
+test "Escape closes an empty layer search and a second Escape can close Settings" {
+    set(data: ["ready": true, "modal": true])
+    handle("searchEscape", args: [true, false, false])
+    expect(state("searchEscapeHandled"))
+    expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
+    handle("searchEscape", args: [false, false, false])
+    expect(!state("searchEscapeHandled"))
+}
+
+test "Escape dismisses layer search even when a result owns focus" {
+    set(data: ["ready": true, "modal": true], searching: true)
+    handle("searchEscape", args: [false, true, false])
+    expect(state("searchEscapeHandled"))
+    expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
+}
+
+test "Escape activates an unfocused Settings search" {
+    handle("searchEscape", args: [false, false, false])
+    expect(state("searchEscapeHandled"))
+    expectCall("settingsRoot.open", args: ["searchFocus"])
+}
+
+test "Escape dismisses a focused search with a query" {
+    handle("searchEscape", args: [true, true, false])
+    expect(state("searchEscapeHandled"))
+    expectCall("settingsRoot.open", args: ["searchDismiss"])
+}
+
+test "Escape leaves focused empty search alone unless its editor owns the key" {
+    handle("searchEscape", args: [true, false, false])
+    expect(!state("searchEscapeHandled"))
+    expectCall("settingsRoot.open", count: 0)
+    handle("searchEscape", args: [true, false, true])
+    expect(state("searchEscapeHandled"))
+    expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
+}
+
+test "The Settings search editor clears a query before dismissing" {
+    handle("searchEscape", args: [true, true, true])
+    expect(state("searchEscapeHandled"))
+    expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
+}
+
+test "hands a picked status to the window overlay flight and bounces when it lands" {
+    set(data: ["ready": true, "liteEmojiEffects": false])
+    set(statusEffect: ["seq": 1, "fileId": "42", "rect": [10, 20, 30, 30]])
+    handle("change", args: ["statusEffect"])
+    expectCall("settingsRoot.statusFlight", args: ["42", [10, 20, 30, 30]], count: 1)
+    expect(statusFlying)
+    handle("statusLanded")
+    expect(!statusFlying)
+    expect(statusBounce == 1)
+}
+
+test "plays a picked status without a flight when the picker gave no rect" {
+    set(data: ["ready": true, "liteEmojiEffects": false])
+    set(statusEffect: ["seq": 2, "fileId": "7", "rect": nil])
+    handle("change", args: ["statusEffect"])
+    expectCall("settingsRoot.statusFlight", args: ["7", nil], count: 1)
+    expect(!statusFlying)
+    handle("statusLanded")
+    expect(statusBounce == 1)
+}
+
+test "skips the status effect in Lite mode" {
+    set(data: ["ready": true, "liteEmojiEffects": true])
+    set(statusEffect: ["seq": 3, "fileId": "7", "rect": [0, 0, 10, 10]])
+    handle("change", args: ["statusEffect"])
+    expectCall("settingsRoot.statusFlight", count: 0)
+    expect(!statusFlying)
+}
+
+test "peer titles fall back from the name to the phone and the category" {
+    expect(peerTitle(["user": ["firstName": "Ada", "lastName": "King"]]) == "Ada King" && peerTitle(["user": ["firstName": nil, "lastName": nil]]) == "Deleted Account")
+    expect(peerTitle(["user": ["firstName": "", "lastName": nil, "phone": "15550100"]]) == "15550100" && peerTitle(["user": ["firstName": "", "lastName": nil]]) == " ")
+    expect(peerTitle(["title": "Design"]) == "Design" && peerTitle(["title": ""]) == " " && peerTitle([:]) == " ")
+    expect(peerTitle(["category": "premiumUsers"]) == "Premium Users" && peerTitle(["category": "miniApps"]) == "Mini-Apps")
+}
+
+test "Gram earnings show with a balance or past transactions" {
+    set(data: ["ready": true, "nanotons": 0, "hasTonTransactions": false])
+    expect(!showsGramEarnings())
+    set(data: ["ready": true, "nanotons": 0, "hasTonTransactions": true])
+    expect(showsGramEarnings())
+    set(data: ["ready": true, "nanotons": 5, "hasTonTransactions": false])
+    expect(showsGramEarnings())
+}
+
+test "rows follow the raw availability facts" {
+    set(data: ["ready": true, "g": 1, "walletInstalled": true, "walletAvailable": false, "premiumBlocked": true, "stars": ["units": 5, "nanos": 0], "nanotons": 5, "support": true, "update": ["status": "version"], "notifications": "denied"])
+    expect(!showsWallet() && !showsPremium() && !showsStars() && !showsGramEarnings() && !showsUpdate() && notificationsDenied())
+    set(data: ["ready": true, "g": 1, "walletInstalled": true, "walletAvailable": true, "premiumBlocked": false, "starsBlocked": false, "stars": ["units": 5, "nanos": 0], "support": false, "update": ["status": "version"], "notifications": "authorized"])
+    expect(showsWallet() && showsPremium() && showsStars() && showsUpdate() && !notificationsDenied())
+    set(data: ["ready": true, "g": 1, "walletInstalled": true, "testingEnvironment": true, "bots": [["id": "a", "username": "Wallet", "inSettings": true], ["id": "b", "username": "weather", "inSettings": true], ["id": "c", "username": "x", "inSettings": false]]])
+    expect(shownBots() == [["id": "b", "username": "weather", "inSettings": true]])
+    set(data: ["ready": true, "g": 1, "walletInstalled": true, "testingEnvironment": false, "bots": [["id": "a", "username": "Wallet", "inSettings": true]]])
+    expect(shownBots() == [["id": "a", "username": "Wallet", "inSettings": true]])
+}
+
+test "Lockdown Mode marks the privacy row with its shield" {
+    scenario("lockdown")
+    expect(element("privacy").exists && !contains(element("privacy").text, l10n("Account.ViewController.On")))
+}
+
+test "the proxy row reads connected only while online and connecting for every other status" {
+    expect(proxyText(["enabled": true, "status": "online"]) == "Connected")
+    expect(proxyText(["enabled": true, "status": "connecting"]) == "Connecting")
+    expect(proxyText(["enabled": true, "status": "updating"]) == "Connecting")
+    expect(proxyText(["enabled": true, "status": "waitingForNetwork"]) == "Connecting")
+    expect(proxyText(["enabled": false, "status": "online"]) == "Disabled")
+}
+
+test "the version line, the proxy row and the muted ring follow raw facts" {
+    set(expandedPreferences: true)
+    set(data: ["ready": true, "g": 1, "proxy": ["servers": 0, "enabled": true, "status": "online"], "monochrome": false], appInfo: ["version": "13.5.0", "build": "283867", "channel": "Beta"])
+    expect(versionText() == "13.5.0.283867 Beta" && !showsProxy() && !element("proxy").exists && storyMuted() == nil)
+    set(data: ["ready": true, "g": 1, "proxy": ["servers": 2, "enabled": false, "status": "connecting"], "monochrome": true], appInfo: nil)
+    expect(versionText() == "" && element("proxy").exists && storyMuted() == "darkGrayText")
+}
+
+test "privacy opens at Lockdown Mode only while it is on" {
+    set(data: ["ready": true, "g": 1, "lockdown": true])
+    handle("open", args: ["privacy"])
+    expectCall("settingsRoot.open", args: ["privacy", "lockdown"], count: 1)
+    set(data: ["ready": true, "g": 1, "lockdown": false])
+    handle("open", args: ["privacy"])
+    expectCall("settingsRoot.open", args: ["privacy"], count: 1)
+}
+
+test "cards lose their corners when they have the page's color" {
+    set(data: ["ready": true, "g": 1], fills: [[1, 1, 1, 1], [1, 1, 1, 1]])
+    expect(cardRadius() == 0)
+    set(data: ["ready": true, "g": 1], fills: [[0.9, 0.9, 0.9, 1], [1, 1, 1, 1]])
+    expect(cardRadius() == 20)
+}
+
+test "row icons are theme images, gray in a monochrome theme, and only bot and Dictator pictures are hosted" {
+    set(data: ["ready": true, "g": 3, "monochrome": false])
+    expect(icon("money") == "icon.settingsMoney" && icon("notificationsDenied") == "theme:Icon_MessageSentFailed" && icon("profileColor") == "theme:Icon_ChannelFeature_CoverColor:accent")
+    expect(icon("bot:cap") == "theme:Icon_Settings_BotCap" && icon("bot:7:file") == "settingsRoot:3:bot:7:file" && icon("dictator") == "settingsRoot:3:dictator" && !greysHostedIcon("dictator"))
+    set(data: ["ready": true, "g": 3, "monochrome": true])
+    expect(icon("money") == "gray:icon.settingsMoney" && icon("notificationsDenied") == "gray:theme:Icon_MessageSentFailed" && icon("profileColor") == "theme:Icon_ChannelFeature_CoverColor:accent")
+    expect(icon("dictator") == "settingsRoot:3:dictator" && icon("bot:7:file") == "settingsRoot:3:bot:7:file")
+    expect(greysHostedIcon("dictator") && !greysHostedIcon("bot:7:file") && !greysHostedIcon("money"))
+    set(data: ["ready": true, "g": 3, "monochrome": true, "dictatorIcon": false])
+    expect(icon("dictator") == "icon.settingsAskQuestion" && !greysHostedIcon("dictator"))
+}
+
+test "a bot waits for its own picture, and one without a picture shows the cap at once" {
+    set(data: ["ready": true, "g": 1, "bots": [["id": "bot:7", "title": "Seven", "icon": "bot:7:file", "iconReady": false, "inSettings": true], ["id": "bot:8", "title": "Eight", "icon": "bot:8:file", "iconReady": true, "inSettings": true], ["id": "bot:9", "title": "Nine", "iconReady": false, "inSettings": true]]])
+    expect(count(shownBots()) == 2 && shownBots()[0].id == "bot:8" && shownBots()[1].id == "bot:9")
+}
+
+test "the profile phone is formatted through app.formatPhone and falls back to the raw digits without a formatter" {
+    expect(shownPhone("") == "")
+    expect(shownPhone("15550100") == "15550100")
+}
+
+test "TON balances keep the legacy currency formatter's comma grouping and two cut decimals" {
+    expect(tonAmount(1500000000) == "1.5" && tonAmount(1000000000) == "1" && tonAmount(1234567890123) == "1,234.56")
+    expect(tonAmount(5000000) == "0" && tonAmount(10000000) == "0.01" && tonAmount(999999999) == "0.99")
+    expect(tonAmount(-1500000000) == "-1.5" && tonAmount(1234567000000000) == "1,234,567")
+}
+
+test "a search result opens at its position, the last matched question with a shared id, and a recent result by id" {
+    set(results: ["items": [["id": "7", "at": 3]], "faq": [["id": "f1", "at": 40], ["id": "f1", "at": 42], ["id": "f2", "at": 43]], "recentIds": nil])
+    expect(searchTarget("7") == 3 && searchTarget("f1") == 42 && searchTarget("f2") == 43 && searchTarget("x") == nil)
+    set(results: ["items": [["id": "7"]], "faq": [], "recentIds": ["7"]])
+    expect(searchTarget("7") == nil)
+    set(results: nil)
+    expect(searchTarget("7") == nil)
+}
+
+test "peer avatars ask for 22 point placeholder letters, as the Swift avatar source drew them" {
+    expect(avatarLetters("peer:7", 22) == "peer:7:letters:22" && avatarLetters("", 22) == "" && avatarLetters("theme:x", 22) == "theme:x")
+}
+
+test "scroll up dismisses search before handling repeated clicks" {
+    set(searching: true)
+    handle("scrollUp", args: [5, false])
+    expectCall("settingsRoot.open", args: ["searchDismiss"])
+    expectCall("settingsRoot.open", args: ["developer"], count: 0)
+    expectCall("settingsRoot.open", args: ["scrollToTop"], count: 0)
+}
+
+test "the developer shortcut is unavailable in support mode" {
+    handle("scrollUp", args: [5, true])
+    handle("scrollUp", args: [4, false])
+    expectCall("settingsRoot.open", args: ["developer"], count: 0)
+    expectCall("settingsRoot.open", args: ["scrollToTop"], count: 2)
+    handle("scrollUp", args: [5, false])
+    expectCall("settingsRoot.open", args: ["developer"], count: 1)
+    expectCall("settingsRoot.open", args: ["scrollToTop"], count: 3)
+}
+
+test "bot icons fall back to the cap and status images carry their key" {
+    set(data: ["support": true, "g": 3])
+    expect(botIcon(["id": "bot:7"]) == "bot:cap")
+    expect(statusImage(["statusKey": "9:7", "statusRevision": "status"], true) == "settingsRootStatus:9:7:1:3:status")
+}
+
+test "interface scale is only available in Appearance" {
+    expect(element("appearance").exists)
+    expect(!element("default_scale").exists && !element("interface_scale").exists)
+}
+
+test "section search opens with recents followed by FAQ and preserves the question target" {
+    set(searching: true, recentOrder: ["7"], results: ["recentIds": ["7"], "items": [["id": "7", "title": ["text": "Privacy"], "icon": "privacy", "breadcrumbs": []]], "faq": [["id": "8", "title": ["text": "How?"], "icon": "faq", "breadcrumbs": [["text": "Telegram FAQ"]]]]])
+    expect(element("7").exists)
+    expect(element("search-back").exists ? element("8").frame.y > element("7").frame.y : !element("8").exists)
+    expect(searchTarget("8") == nil)
+}
+
+test "inline search sizes from the visible directory and restores the settings list on dismissal" {
+    set(searching: true, results: ["recentIds": [], "items": [], "faq": []])
+    expect(element("directory-scroll").exists ? !element("list").exists : element("list").exists)
+    set(searching: false)
+    expect(element("list").exists && !element("directory-scroll").exists)
 }

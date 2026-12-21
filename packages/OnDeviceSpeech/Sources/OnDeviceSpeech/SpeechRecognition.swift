@@ -8,13 +8,6 @@ public struct SpeechWord: Codable, Equatable, Sendable {
     public let end: Double
     public let join: Bool
 
-    public init(text: String, start: Double, end: Double, join: Bool) {
-        self.text = text
-        self.start = start
-        self.end = end
-        self.join = join
-    }
-
     private enum CodingKeys: String, CodingKey {
         case text, start, end, join
     }
@@ -62,7 +55,7 @@ private struct NativeSpeechEvent: Decodable {
         case "partial":
             return .partial(open: open ?? [], tail: tail ?? [])
         case "language":
-            return lang.map(SpeechEvent.language)
+            return lang.flatMap(speechLanguageCode).map(SpeechEvent.language)
         case "eou":
             guard let at = at, let p = p else { return nil }
             return .endOfUtterance(at: at, probability: p)
@@ -72,7 +65,31 @@ private struct NativeSpeechEvent: Decodable {
     }
 }
 
+private final class ForegroundSpeech {
+    private static let lock = NSLock()
+    private static var count = 0
+
+    static var active: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return count > 0
+    }
+
+    init() {
+        Self.lock.lock()
+        Self.count += 1
+        Self.lock.unlock()
+    }
+
+    deinit {
+        Self.lock.lock()
+        Self.count -= 1
+        Self.lock.unlock()
+    }
+}
+
 public final class SpeechSession {
+    private let activity = ForegroundSpeech()
     private let recognizer: SpeechRecognizer
     private let handle: OpaquePointer
     private let decoder = JSONDecoder()
@@ -87,17 +104,16 @@ public final class SpeechSession {
     }
 
     public func push(_ pcm: ArraySlice<Float>) -> [SpeechEvent] {
-        return pcm.withUnsafeBufferPointer { buffer in
-            return decode(tinyasr_session_push(handle, buffer.baseAddress, buffer.count))
-        }
+        let samples = Array(pcm)
+        return decode(tinyasr_session_push(handle, samples, samples.count).map { Data(bytes: $0, count: strlen($0)) })
     }
 
     public func finish() -> [SpeechEvent] {
-        return decode(tinyasr_session_finish(handle))
+        return decode(tinyasr_session_finish(handle).map { Data(bytes: $0, count: strlen($0)) })
     }
 
-    private func decode(_ json: UnsafePointer<CChar>?) -> [SpeechEvent] {
-        guard let json = json, let events = try? decoder.decode([NativeSpeechEvent].self, from: nativeJSON(json)) else {
+    private func decode(_ json: Data?) -> [SpeechEvent] {
+        guard let json = json, let events = try? decoder.decode([NativeSpeechEvent].self, from: json) else {
             return []
         }
         return events.compactMap(\.event)
@@ -106,19 +122,18 @@ public final class SpeechSession {
 
 public final class SpeechRecognizer: @unchecked Sendable {
     private let handle: OpaquePointer
+    private let codes: [String]
     private static let beam: UInt32 = ProcessInfo.processInfo.activeProcessorCount <= 4 ? 2 : 4
+    private static let threads: UInt32 = UInt32(max(1, min(4, ProcessInfo.processInfo.activeProcessorCount / 2)))
 
     internal init?(model: URL, vad: URL) {
-        guard let modelBytes = try? Data(contentsOf: model, options: .mappedIfSafe),
-              let vadBytes = try? Data(contentsOf: vad, options: .mappedIfSafe),
-              let handle = modelBytes.withUnsafeBytes({ modelBuffer in
-                  vadBytes.withUnsafeBytes { vadBuffer in
-                      tinyasr_load(modelBuffer.bindMemory(to: UInt8.self).baseAddress, modelBuffer.count,
-                                   vadBuffer.bindMemory(to: UInt8.self).baseAddress, vadBuffer.count, nil, 0)
-                  }
-              }) else {
+        guard let handle = telegram_speech_load_recognizer(model.path, vad.path) else {
             return nil
         }
+        codes = (0..<tinyasr_lang_count(handle)).compactMap { index in
+            tinyasr_lang(handle, index).flatMap { String(validatingUTF8: $0) }
+        }
+        tinyasr_set_threads(handle, Self.threads)
         self.handle = handle
     }
 
@@ -127,8 +142,9 @@ public final class SpeechRecognizer: @unchecked Sendable {
     }
 
     public func session(route: SpeechRoute) -> SpeechSession? {
-        guard let start = route.languages.first else { return nil }
-        return route.languages.joined(separator: ",").withCString { languages in
+        let selected = route.recognitionCodes(in: codes)
+        guard let start = selected.first else { return nil }
+        return selected.joined(separator: ",").withCString { languages in
             start.withCString { start in
                 tinyasr_session_new(handle, languages, start, nil, Self.beam).map {
                     SpeechSession(recognizer: self, handle: $0)
@@ -138,17 +154,30 @@ public final class SpeechRecognizer: @unchecked Sendable {
     }
 
     public func transcribe(_ pcm: [Float], route: SpeechRoute, onWords: ([SpeechWord], Float) -> Bool) -> Bool {
+        withExtendedLifetime(ForegroundSpeech()) {
+            recognize(pcm, route: route, onWords: onWords)
+        }
+    }
+
+    public static var foregroundSpeechActive: Bool { ForegroundSpeech.active }
+
+    public func transcribeVideo(_ pcm: [Float], route: SpeechRoute, onWords: ([SpeechWord], Float) -> Bool) -> Bool {
+        guard !ForegroundSpeech.active else { return false }
+        return recognize(pcm, route: route, onWords: onWords)
+    }
+
+    private func recognize(_ pcm: [Float], route: SpeechRoute, onWords: ([SpeechWord], Float) -> Bool) -> Bool {
         guard !pcm.isEmpty else { return true }
-        let file = route.languages.joined(separator: ",").withCString { languages in
-            pcm.withUnsafeBufferPointer {
-                tinyasr_file_new(handle, $0.baseAddress, $0.count, languages, Self.beam)
-            }
+        let selected = route.recognitionCodes(in: codes)
+        guard !selected.isEmpty else { return false }
+        let file = selected.joined(separator: ",").withCString { languages in
+            tinyasr_file_new(handle, pcm, pcm.count, languages, Self.beam)
         }
         guard let file = file else { return false }
         defer { tinyasr_file_free(file) }
         let decoder = JSONDecoder()
-        while let json = tinyasr_file_next(file) {
-            guard let words = try? decoder.decode([SpeechWord].self, from: nativeJSON(json)),
+        while let json = tinyasr_file_next(file).map({ Data(bytes: $0, count: strlen($0)) }) {
+            guard let words = try? decoder.decode([SpeechWord].self, from: json),
                   onWords(words, tinyasr_file_progress(file)) else {
                 return false
             }
@@ -162,10 +191,7 @@ internal final class SpeechLanguageModel: @unchecked Sendable {
     private let languages: [String?]
 
     init?(url: URL) {
-        guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
-              let handle = bytes.withUnsafeBytes({ buffer in
-                  tinylid_load(buffer.bindMemory(to: UInt8.self).baseAddress, buffer.count)
-              }) else { return nil }
+        guard let handle = telegram_speech_load_language_model(url.path) else { return nil }
         self.handle = handle
         languages = (0..<tinylid_num_languages(handle)).map {
             tinylid_language(handle, $0).flatMap { String(validatingUTF8: $0) }
@@ -178,11 +204,7 @@ internal final class SpeechLanguageModel: @unchecked Sendable {
 
     func predict(_ speech: [Float]) -> SpeechLanguageVerdict? {
         var output = [Float](repeating: 0, count: languages.count)
-        let status = speech.withUnsafeBufferPointer { samples in
-            output.withUnsafeMutableBufferPointer { probabilities in
-                tinylid_predict(handle, samples.baseAddress, min(samples.count, 30 * 16_000), 16_000, 0, probabilities.baseAddress)
-            }
-        }
+        let status = tinylid_predict(handle, speech, min(speech.count, 30 * 16_000), 16_000, 0, &output)
         guard status == 0 else { return nil }
         var probabilities: [String: Float] = [:]
         for (language, probability) in zip(languages, output) {
@@ -194,13 +216,6 @@ internal final class SpeechLanguageModel: @unchecked Sendable {
     }
 }
 
-private func nativeJSON(_ json: UnsafePointer<CChar>) -> Data {
-    return Data(bytes: json, count: strlen(json))
-}
-
 internal func validateSpeechVAD(_ file: URL) -> Bool {
-    guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
-    return data.withUnsafeBytes { buffer in
-        telegram_speech_validate_vad(buffer.bindMemory(to: UInt8.self).baseAddress, buffer.count)
-    }
+    return telegram_speech_validate_vad_file(file.path)
 }

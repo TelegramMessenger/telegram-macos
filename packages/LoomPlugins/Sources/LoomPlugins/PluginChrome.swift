@@ -17,16 +17,20 @@ public struct LoomPluginChromeInsets: Equatable {
     }
 }
 
+extension LoomUIContext {
+    static func withNatives(theme: LoomTheme, localize: @escaping (String) -> String) -> LoomUIContext {
+        var context = LoomUIContext(theme: theme, localize: localize)
+        LoomSandboxNatives.installed.apply(to: &context)
+        return context
+    }
+}
+
 public struct LoomPluginChromeControl: Equatable {
     public let id: String
     public let symbol: String
     public let label: String
 
-    public init(id: String, symbol: String, label: String) {
-        self.id = id
-        self.symbol = symbol
-        self.label = label
-    }
+    public init(id: String, symbol: String, label: String) { self.id = id; self.symbol = symbol; self.label = label }
 }
 
 public final class LoomPluginFloatingChrome {
@@ -37,7 +41,7 @@ public final class LoomPluginFloatingChrome {
     static let collapseWidth: CGFloat = 420
     static let maximumName: CGFloat = 180
 
-    let host = LoomPluginComposerHostView()
+    let host: LoomView
     public let badge: LoomView
     public private(set) var leading: [LoomPluginChromeControl] = []
     public private(set) var trailing: [LoomPluginChromeControl] = []
@@ -54,9 +58,9 @@ public final class LoomPluginFloatingChrome {
          localize: @escaping (String) -> String, images: LoomImageSource?) {
         self.theme = theme
         self.localize = localize
-        let label = localize("Plugins.Provenance") + " · " + name
+        host = LoomPluginInterface.overlay(theme: theme)
         badge = LoomPluginInterface.view("plugin.floatingBadge", theme: theme, state: [
-            "name": .string(name), "icon": .string(icon), "label": .string(label)
+            "name": .string(name), "icon": .string(icon)
         ], size: NSSize(width: 120, height: Self.control), localize: localize, images: images)
         let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         nameWidth = min(Self.maximumName, ceil((name as NSString).size(withAttributes: [.font: font]).width))
@@ -66,8 +70,6 @@ public final class LoomPluginFloatingChrome {
         setControls(leading: leading, trailing: trailing)
     }
 
-    public var back: LoomView? { buttons["back"] }
-
     func setUpdate(_ version: Value) {
         badge.publish("update", version)
         badge.updateNow()
@@ -75,37 +77,30 @@ public final class LoomPluginFloatingChrome {
 
     func setControls(leading: [LoomPluginChromeControl], trailing: [LoomPluginChromeControl]) {
         let wanted = leading + trailing
-        for (id, view) in buttons where !wanted.contains(where: { $0.id == id }) {
-            view.removeFromSuperview()
-            buttons[id] = nil
-        }
+        for (id, view) in buttons where !wanted.contains(where: { $0.id == id }) { view.removeFromSuperview(); buttons[id] = nil }
         for control in wanted {
-            let view: LoomView
-            if let existing = buttons[control.id] {
-                view = existing
-            } else {
-                view = LoomPluginInterface.view("plugin.floatingButton", theme: theme, state: [:],
-                                                 size: NSSize(width: Self.control, height: Self.control), localize: localize, natives: true)
-                view.backgroundToken = "clear"
+            let view = buttons[control.id] ?? {
+                let button = LoomPluginInterface.view("plugin.floatingButton", theme: theme, state: [:],
+                                                      size: NSSize(width: Self.control, height: Self.control), localize: localize, natives: true)
+                button.backgroundToken = "clear"
                 let id = control.id
-                view.onEmit = { [weak self] action, _ in if action == "tap" { self?.onAction?(id) } }
-                host.addSubview(view)
-                buttons[control.id] = view
-            }
-            view.publish("symbol", .string(control.symbol))
-            view.publish("label", .string(control.label))
+                button.onEmit = { [weak self] action, _ in if action == "tap" { self?.onAction?(id) } }
+                host.addSubview(button)
+                buttons[id] = button
+                return button
+            }()
+            view.publish(["symbol": .string(control.symbol), "label": .string(control.label)])
             view.updateNow()
         }
-        self.leading = leading
-        self.trailing = trailing
+        self.leading = leading; self.trailing = trailing
         if lastWidth > 0 { layout(width: lastWidth, leadingObstruction: lastObstruction) }
     }
 
     func retheme(_ theme: LoomTheme) {
         self.theme = theme
+        host.update(theme: LoomUIContext(theme: theme, localize: localize))
         badge.update(theme: LoomUIContext(theme: theme, localize: localize))
-        var context = LoomUIContext(theme: theme, localize: localize)
-        LoomSandboxNatives.installed.apply(to: &context)
+        let context = LoomUIContext.withNatives(theme: theme, localize: localize)
         for view in buttons.values { view.update(theme: context) }
     }
 

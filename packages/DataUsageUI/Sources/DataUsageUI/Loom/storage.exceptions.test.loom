@@ -1,0 +1,29 @@
+test "exceptions are filtered by the screen's category" {
+    expect(inCategory(["kind": "user"]))
+    expect(!inCategory(["kind": "group"]))
+    set(category: "groups")
+    expect(inCategory(["kind": "group"]))
+    expect(!inCategory(["kind": "channel"]))
+    set(category: "channels")
+    expect(inCategory(["kind": "channel"]))
+    expect(!inCategory(["kind": ""]))
+}
+
+test "names are worded in the document" {
+    expect(peerTitle(["id": "1", "user": ["firstName": "Bob", "lastName": "Stone"]]) == "Bob Stone")
+    expect(peerTitle(["id": "2", "user": ["firstName": nil, "lastName": nil]]) == "Deleted Account")
+    expect(peerTitle(["id": "3", "title": "Book Club"]) == "Book Club")
+}
+
+test "the timer menu and remove write only listed exceptions of the category" {
+    set(data: ["ready": true, "items": [["id": "7", "user": ["firstName": "Bob"], "kind": "user", "timeout": 86400], ["id": "20", "title": "Club", "kind": "group", "timeout": 86400]]])
+    handle("menu", args: ["7"])
+    handle("keepPicked", args: [604800])
+    expectCall("storage.setExceptionTimeout", args: ["7", 604800])
+    handle("remove", args: ["20"])
+    expectCall("storage.removeExceptions", count: 0)
+    handle("remove", args: ["7"])
+    expectCall("storage.removeExceptions", args: [["7"]])
+    tap("add")
+    expectCall("ui.pickStorageExceptions", args: ["privateChats", ["7", "20"]])
+}

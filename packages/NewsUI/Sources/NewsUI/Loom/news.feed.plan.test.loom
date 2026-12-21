@@ -1,0 +1,63 @@
+test "feed snapshot visibility takes precedence over reloading and errors" {
+    expect(newsFeedPlan([:]).kind == "hidden")
+    expect(newsFeedPlan(["shown": true]).kind == "skeleton")
+    expect(newsFeedPlan(["shown": true, "added": true]).kind == "skeleton")
+    expect(newsFeedPlan(["reloading": true, "failed": true]).kind == "hidden")
+    expect(newsFeedPlan(["loaded": true, "reloading": true, "hasPosts": true]).kind == "skeleton")
+    expect(newsFeedPlan(["added": true, "loaded": true, "jumping": true, "hasPosts": true]).kind == "skeleton")
+}
+
+test "For You displays the full skeleton while waiting and an incremental loader over errors when posts exist" {
+    expect(newsFeedPlan(["loaded": true]).kind == "skeleton")
+    expect(newsFeedPlan(["loaded": true, "exhausted": true, "loadingMore": true]).kind == "skeleton")
+    expect(newsFeedPlan(["loaded": true, "hasPosts": true, "failed": true, "loadingMore": true]).kind == "more")
+    expect(newsFeedPlan(["loaded": true, "hasPosts": true, "exhausted": true]).kind == "content")
+}
+
+test "For You chooses retry on an error and refresh only after an empty feed exhausts" {
+    set(feed: ["loaded": true, "failed": true, "exhausted": true, "loadingMore": true])
+    expect(newsFeedPlan(state("feed")).kind == "message")
+    expect(newsFeedPlan(state("feed")).action == "retryForYou")
+    expect(newsFeedPlan(state("feed")).actionTitle == "Retry")
+    expect(newsFeedPlan(state("feed")).text == "Couldn't load posts")
+    expect(newsFeedPlan(["loaded": true, "hasPosts": true, "failed": true]) == newsFeedPlan(state("feed")))
+    set(feed: ["loaded": true, "exhausted": true])
+    expect(newsFeedPlan(state("feed")).kind == "message")
+    expect(newsFeedPlan(state("feed")).action == "refreshForYou")
+    expect(newsFeedPlan(state("feed")).actionTitle == "Refresh")
+    expect(newsFeedPlan(state("feed")).text == "No posts for you yet")
+}
+
+test "Added waits for resolution only when empty, prioritizes initial load and offers retry on failure" {
+    expect(newsFeedPlan(["added": true, "loaded": true, "failed": true]).kind == "hidden")
+    expect(newsFeedPlan(["added": true, "loaded": true, "hasPosts": true, "failed": true]).kind == "content")
+    expect(newsFeedPlan(["added": true, "loaded": true, "resolved": true, "loadingInitial": true, "failed": true]).kind == "skeleton")
+    set(feed: ["added": true, "loaded": true, "resolved": true, "failed": true])
+    expect(newsFeedPlan(state("feed")).kind == "message")
+    expect(newsFeedPlan(state("feed")).action == "retryAdded")
+    expect(newsFeedPlan(state("feed")).actionTitle == "Retry")
+    expect(newsFeedPlan(state("feed")).text == "Couldn't load posts")
+    set(feed: ["added": true, "loaded": true, "resolved": true])
+    expect(newsFeedPlan(state("feed")).kind == "message")
+    expect(newsFeedPlan(state("feed")).action == nil && newsFeedPlan(state("feed")).actionTitle == nil)
+    expect(newsFeedPlan(state("feed")).text == "Posts from your channels appear here")
+}
+
+test "sidebar messages distinguish an exhausted feed from retrying a failed request" {
+    set(feed: ["loaded": true, "sidebar": true, "exhausted": true])
+    expect(newsFeedPlan(state("feed")).text == "No recommended posts yet.")
+    expect(newsFeedPlan(state("feed")).minimum == 160)
+    expect(newsFeedPlan(state("feed")).action == nil)
+    set(feed: ["loaded": true, "sidebar": true, "resolved": true, "added": true])
+    expect(newsFeedPlan(state("feed")).text == "No posts from your channels yet.")
+    expect(newsFeedPlan(state("feed")).minimum == 220)
+    expect(newsFeedPlan(state("feed")).illustration == "lottie:duck_empty:once:plain")
+    expect(newsFeedPlan(["loaded": true, "sidebar": true, "failed": true, "exhausted": true]).action == "retryForYou")
+    expect(newsFeedPlan(["loaded": true, "sidebar": true, "resolved": true, "added": true, "failed": true]).action == "retryAdded")
+}
+
+test "sidebar keeps the interests picker without an empty footer" {
+    expect(newsFeedPlan(["loaded": true, "sidebar": true, "exhausted": true, "interestsRow": true, "hasCategories": true]).kind == "content")
+    expect(newsFeedPlan(["loaded": true, "sidebar": true, "exhausted": true, "interestsRow": true, "hasCategories": false]).kind == "message")
+    expect(newsFeedPlan(["loaded": true, "exhausted": true, "interestsRow": true, "hasCategories": true]).action == "refreshForYou")
+}

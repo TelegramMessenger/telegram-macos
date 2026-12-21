@@ -19,11 +19,11 @@ PROJECTS=(
     core-xprojects/wallet-engine/WalletEngine.xcodeproj/project.pbxproj
     core-xprojects/mtproto-engine/MTProtoEngine.xcodeproj/project.pbxproj
     core-xprojects/nova-engine/NovaEngine.xcodeproj/project.pbxproj
+    core-xprojects/speech-native/SpeechNative.xcodeproj/project.pbxproj
 )
 TELEGRAM_CORE_MANIFEST=submodules/telegram-ios/submodules/TelegramCore/Package.swift
 SHADER_MANIFESTS=(
     packages/CallVideoLayer/Package.swift
-    packages/DustLayer/Package.swift
     submodules/telegram-ios/submodules/MetalEngine/Package.swift
 )
 SHADER_RESOURCES='(,\s*resources:\s*\[\s*\.copy\("[^"]+\.metal"\)(?:\s*,\s*\.copy\("[^"]+\.metal"\))*\s*\])'
@@ -101,19 +101,14 @@ restore_deployment_target() {
 }
 
 relax_telegram_core_warnings() {
-    perl -0pi -e '
-        s/swiftSettings: \[\.unsafeFlags\(\["-warnings-as-errors"\]\)\]/swiftSettings: [\n                .unsafeFlags([\n                    "-warnings-as-errors",\n                    "-Wwarning", "ImplicitStrongCapture"\n                ])\n            ]/
-            unless /ImplicitStrongCapture/;
-    ' "$2"
+    sed -i '' 's/"-warnings-as-errors"\]/"-warnings-as-errors", "-Wwarning", "ImplicitStrongCapture"\]/' "$2"
     if ! grep -q ImplicitStrongCapture "$2"; then
         fail "unexpected layout, edit by hand: $1"
     fi
 }
 
 restore_telegram_core_warnings() {
-    perl -0pi -e '
-        s/swiftSettings: \[\s*\.unsafeFlags\(\[\s*"-warnings-as-errors",\s*"-Wwarning",\s*"ImplicitStrongCapture"\s*\]\)\s*\]/swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]/;
-    ' "$2"
+    sed -i '' 's/"-warnings-as-errors", "-Wwarning", "ImplicitStrongCapture"\]/"-warnings-as-errors"\]/' "$2"
     if grep -q ImplicitStrongCapture "$2"; then
         fail "unexpected layout, restore by hand: $1"
     fi
@@ -134,7 +129,7 @@ restore_shader_resources() {
         my ($file) = @ARGV;
         local $/;
         my $head = <STDIN>;
-        my ($anchor, $resources) = $head =~ /(path:\s*"[^"]*")$ENV{SHADER_RESOURCES}/ or exit 0;
+        my ($anchor, $resources) = $head =~ /(path:\s*"[^"]*"(?:,\s*exclude:\s*\[[^\]]*\])?)$ENV{SHADER_RESOURCES}/ or exit 0;
         open my $in, "<", $file or die "$file: $!\n";
         my $text = <$in>;
         close $in;

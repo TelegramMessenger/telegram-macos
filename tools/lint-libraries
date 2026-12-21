@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+import argparse
+from bisect import bisect_right
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+
+BASELINE = "tools/lint-libraries.baseline.json"
+ALLOWLIST = "tools/lint-libraries.allow.json"
+CAP = 500
+UPDATE = "python3 -B tools/lint-libraries --update-baseline"
+HINT = ("A screen library only reads engine data and runs side effects, in the shortest shared form: the typed bindings generated from "
+        "TelegramLibraries.json, the shared app.* libraries (config, premium, navigation, copy, toast) and the shared record encoding and "
+        "engine-call helpers replace hand-decoded arguments, getGeneralValue and hand-packed [String: Value] records; formatting and "
+        "other logic move into the .loom document. Rule: AGENTS.md \"Screen libraries only shrink\"; recipe: docs/HOW_TO.md")
+POLICY = (f"Owner rule (2026-12-18): --ci fails when a library grows, a banned pattern count grows, a new library carries a banned "
+          f"pattern or isn't in {BASELINE}, or a library is over {CAP} lines without a reason in {ALLOWLIST}. --update-baseline only "
+          f"lowers ceilings, drops deleted libraries and records new ones within those limits.")
+SWIFT_ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
+EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/")
+LIBRARY = re.compile(r"LoomLibrar(?:y|ies)[^/]*\.swift$")
+GENERATED = re.compile(r"(?:^|/)Generated/|\.generated\.swift$")
+PATTERNS = (
+    ("args-count", "args.count == / >= argument guards"),
+    ("args-text", "args[n].text argument decoding"),
+    ("args-truthy", "args[n].isTruthy argument decoding"),
+    ("getGeneralValue", "getGeneralValue( reads"),
+    ("string-value-record", "[String: Value] hand-packed records"),
+)
+NAMES = [name for name, _ in PATTERNS]
+KEYS = ["lines"] + NAMES
+GROUPS = [(name.replace("-", "_"), name) for name in NAMES]
+MATCHER = re.compile(r"(?P<arguments>args|arguments|\$0)\s*(?:(?P<args_count>\.\s*count\s*(?:==|>=))|\[\s*\d+\s*\]\s*\.\s*"
+                     r"(?:(?P<args_text>text\b)|(?P<args_truthy>isTruthy\b)))|(?P<getGeneralValue>\bgetGeneralValue\s*\()"
+                     r"|(?P<string_value_record>\[\s*String\s*:\s*(?:LoomCore\s*\.\s*)?Value\s*\])")
+
+
+def git(root, *args):
+    result = subprocess.run(["git", "-C", root, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.decode("utf-8", "replace").strip() or "git " + args[0] + " failed")
+    return result.stdout.decode("utf-8", "replace")
+
+
+def library(path):
+    return (path.startswith(SWIFT_ROOTS) and not path.startswith(EXCLUDED) and bool(LIBRARY.search(path))
+            and not GENERATED.search(path) and "/Tests/" not in path and not path.endswith("Tests.swift"))
+
+
+def scan(root):
+    listed = git(root, "-c", "core.quotePath=false", "ls-files", "-c", "-o", "--exclude-standard", "-z", "--", "*LoomLibrar*.swift")
+    counts, uses = {}, {}
+    for path in sorted(set(filter(library, listed.split("\0")))):
+        full = os.path.join(root, path)
+        if not os.path.isfile(full):
+            continue
+        with open(full, encoding="utf-8-sig") as handle:
+            text = handle.read()
+        found = {"lines": sum(1 for line in text.split("\n") if line.strip())}
+        breaks = None
+        for match in MATCHER.finditer(text):
+            before = text[match.start() - 1] if match.start() else " "
+            if match.group("arguments") and (before.isalnum() or before in "_$"):
+                continue
+            name = next(name for group, name in GROUPS if match.group(group) is not None)
+            found[name] = found.get(name, 0) + 1
+            if breaks is None:
+                breaks = [m.start() for m in re.finditer("\n", text)]
+            index = bisect_right(breaks, match.start())
+            start = breaks[index - 1] + 1 if index else 0
+            end = breaks[index] if index < len(breaks) else len(text)
+            uses.setdefault(path, {}).setdefault(name, []).append((index + 1, text[start:end].strip()))
+        counts[path] = found
+    return counts, uses
+
+
+def parse_baseline(text, where):
+    data = json.loads(text)
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict) or not all(
+            isinstance(found, dict) and isinstance(found.get("lines"), int) and set(found) <= set(KEYS)
+            and all(isinstance(n, int) and n >= 0 for n in found.values()) for found in files.values()):
+        raise ValueError(f"{where}: \"files\" must map a library path to {{\"lines\": n, <pattern>: n}} with patterns {', '.join(NAMES)}")
+    return files
+
+
+def load_baseline(root):
+    try:
+        with open(os.path.join(root, BASELINE), encoding="utf-8") as handle:
+            return parse_baseline(handle.read(), BASELINE)
+    except FileNotFoundError:
+        return None
+
+
+def base_revision(root, explicit):
+    if explicit:
+        return explicit
+    for key in ("CI_MERGE_REQUEST_DIFF_BASE_SHA", "CI_COMMIT_BEFORE_SHA"):
+        revision = os.environ.get(key)
+        if revision and revision.strip("0"):
+            return revision
+    if os.environ.get("CI_COMMIT_BEFORE_SHA"):
+        fork = git(root, "merge-base", "origin/" + os.environ.get("CI_DEFAULT_BRANCH", "main"), "HEAD").strip()
+        return "HEAD^" if fork == git(root, "rev-parse", "HEAD").strip() else fork
+    return "HEAD"
+
+
+def base_baseline(root, revision):
+    result = subprocess.run(["git", "-C", root, "show", f"{revision}:{BASELINE}"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode != 0:
+        return None
+    return parse_baseline(result.stdout.decode("utf-8"), f"{BASELINE} at {revision}")
+
+
+def merge_ceilings(now, base):
+    merged = {}
+    for path in set(now) | set(base or {}):
+        if base and path in base and path in now:
+            merged[path] = {k: min(now[path].get(k, 0), base[path].get(k, 0)) for k in KEYS}
+        else:
+            merged[path] = dict(now.get(path) or base[path])
+    return merged
+
+
+def load_allowlist(root):
+    try:
+        with open(os.path.join(root, ALLOWLIST), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return {}
+    entries = data.get("allow") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        raise ValueError(f"{ALLOWLIST}: expected {{\"allow\": [{{\"path\": ..., \"reason\": ...}}]}}")
+    allowed, problems = {}, []
+    for index, entry in enumerate(entries):
+        where = f"{ALLOWLIST} entry {index + 1}"
+        if not isinstance(entry, dict) or set(entry) != {"path", "reason"}:
+            problems.append(f"{where}: needs exactly a path and a reason")
+        elif not isinstance(entry["path"], str) or not library(entry["path"]):
+            problems.append(f"{where}: path must be a screen library (*LoomLibrary*.swift under {', '.join(SWIFT_ROOTS)})")
+        elif not isinstance(entry["reason"], str) or not entry["reason"].strip() or "\n" in entry["reason"] or len(entry["reason"]) > 200:
+            problems.append(f"{where}: needs a one-line reason (at most 200 characters)")
+        elif entry["path"] in allowed:
+            problems.append(f"{where}: {entry['path']} is listed twice")
+        else:
+            allowed[entry["path"]] = entry["reason"]
+    if problems:
+        raise ValueError("\n".join(problems))
+    return allowed
+
+
+def write_lines(root, name, lines):
+    with open(os.path.join(root, name), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
+
+
+def write_baseline(root, files):
+    rows = [f"    {json.dumps(path)}: {json.dumps({k: files[path][k] for k in KEYS if k == 'lines' or files[path].get(k)})}"
+            for path in sorted(files)]
+    write_lines(root, BASELINE, ["{", "  \"files\": {", ",\n".join(rows), "  }", "}"] if rows else ["{", "  \"files\": {}", "}"])
+
+
+def write_allowlist(root, allowed):
+    rows = [f"    {json.dumps({'path': path, 'reason': allowed[path]})}" for path in sorted(allowed)]
+    write_lines(root, ALLOWLIST, ["{", "  \"allow\": [", ",\n".join(rows), "  ]", "}"] if rows else ["{", "  \"allow\": []", "}"])
+
+
+def totals(files, keys=KEYS):
+    return {k: sum(found.get(k, 0) for found in files.values()) for k in keys}
+
+
+def evaluate(current, uses, ceilings, allowed, base_totals):
+    failures = []
+    for path, found in current.items():
+        ceiling = ceilings.get(path)
+        if ceiling is None:
+            failures.append({"kind": "unrecorded", "path": path, "lines": found["lines"]})
+        elif found["lines"] > ceiling["lines"]:
+            failures.append({"kind": "grew", "path": path, "lines": found["lines"], "ceiling": ceiling["lines"]})
+        for name in NAMES:
+            limit = (ceiling or {}).get(name, 0)
+            if found.get(name, 0) > limit:
+                failures.append({"kind": "pattern", "path": path, "pattern": name, "uses": found[name], "ceiling": limit,
+                                 "at": [number for number, _ in uses[path][name]]})
+        if found["lines"] > CAP and path not in allowed:
+            failures.append({"kind": "cap", "path": path, "lines": found["lines"]})
+    if base_totals:
+        reported = {f["pattern"] for f in failures if f["kind"] == "pattern"}
+        now = totals(current, NAMES)
+        for name in NAMES:
+            if name not in reported and now[name] > base_totals[name]:
+                failures.append({"kind": "total", "pattern": name, "uses": now[name], "ceiling": base_totals[name]})
+    shrunk = {k: sum(max(0, ceilings[p].get(k, 0) - found.get(k, 0)) for p, found in current.items() if p in ceilings) for k in KEYS}
+    return failures, shrunk
+
+
+def update(root, current, ceilings, allowed, accept_new):
+    if ceilings is None:
+        write_baseline(root, current)
+        return [], [f"created {BASELINE} with {len(current)} libraries"]
+    result, refused = {}, []
+    for path, found in current.items():
+        ceiling = ceilings.get(path)
+        if ceiling is not None:
+            grown = [f"{k} {ceiling.get(k, 0)} -> {found.get(k, 0)}" for k in KEYS if found.get(k, 0) > ceiling.get(k, 0)]
+            if grown:
+                refused.append(f"{path}: {', '.join(grown)} (kept at the ceiling)")
+            result[path] = {k: min(found.get(k, 0), ceiling.get(k, 0)) for k in KEYS}
+        elif found["lines"] > CAP and path not in allowed:
+            refused.append(f"{path}: new library with {found['lines']} lines, over {CAP} without a reason in {ALLOWLIST} (not recorded)")
+        elif any(found.get(k) for k in NAMES) and not accept_new:
+            refused.append(f"{path}: new library with banned patterns " + ", ".join(f"{k} {found[k]}" for k in NAMES if found.get(k))
+                           + " (not recorded; a renamed or split library takes --accept-new)")
+        else:
+            result[path] = dict(found)
+    before, after = totals(ceilings, NAMES), totals(result, NAMES)
+    grown = [f"{k} {before[k]} -> {after[k]}" for k in NAMES if after[k] > before[k]]
+    if grown:
+        moved = sorted(p for p in result if p not in ceilings and any(result[p].get(k) for k in NAMES))
+        for path in moved:
+            del result[path]
+        refused.append(f"--accept-new records moved patterns only; these totals would grow: {', '.join(grown)} (not recorded: {', '.join(moved)})")
+    kept = [p for p in result if p in ceilings]
+    lowered = sum(1 for p in kept if any(result[p].get(k, 0) < ceilings[p].get(k, 0) for k in KEYS))
+    saved = sum(ceilings[p]["lines"] - result[p]["lines"] for p in kept)
+    added = sorted(p for p in result if p not in ceilings)
+    removed = [p for p in ceilings if p not in current]
+    write_baseline(root, result)
+    notes = [f"lowered {plural(lowered, 'library', 'libraries')} by {plural(saved, 'line')}, dropped {len(removed)} deleted, recorded {len(added)} new"
+             + (": " + ", ".join(added) if added else "")]
+    still = {p: reason for p, reason in allowed.items() if current.get(p, {}).get("lines", 0) > CAP}
+    if len(still) != len(allowed):
+        write_allowlist(root, still)
+        notes.append(f"removed allowlist entries for libraries at or under {CAP} lines or deleted: " + ", ".join(sorted(set(allowed) - set(still))))
+    return refused, notes
+
+
+def plural(count, word, many=None):
+    return f"{count} {word if count == 1 else many or word + 's'}"
+
+
+def print_failures(failures, uses, revision):
+    sections = (
+        ("grew", "Libraries grew; a change must leave a library shorter or equal:",
+         lambda f: f"  {f['path']}: {plural(f['lines'], 'line')}, ceiling {f['ceiling']}"),
+        ("pattern", "Banned patterns grew (a new library starts at 0):",
+         lambda f: f"  {f['path']}: [{f['pattern']}] {plural(f['uses'], 'use')}, ceiling {f['ceiling']}" + "".join(
+             f"\n    {f['path']}:{number}: {text[:140]}" for number, text in uses[f['path']][f['pattern']])),
+        ("cap", f"Libraries over {CAP} lines without a reason in {ALLOWLIST}:",
+         lambda f: f"  {f['path']}: {plural(f['lines'], 'line')}"),
+        ("unrecorded", f"New libraries not in {BASELINE}; record them with {UPDATE}:",
+         lambda f: f"  {f['path']}: {plural(f['lines'], 'line')}"),
+        ("total", f"Banned pattern totals grew over {BASELINE} at {revision} (a ceiling raised by hand):",
+         lambda f: f"  {f['pattern']}: {plural(f['uses'], 'use')}, {f['ceiling']} at {revision}"),
+    )
+    for kind, title, line in sections:
+        found = [f for f in failures if f["kind"] == kind]
+        if found:
+            print("\n" + title)
+            for failure in found:
+                print(line(failure))
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="tools/lint-libraries",
+                                     description="Screen libraries (*LoomLibrary*.swift) only shrink: a line-count ratchet per library, a "
+                                                 f"{CAP}-line cap with an allowlist, and ratcheted counters of the hand-written patterns the "
+                                                 "shared helpers replace (" + ", ".join(t for _, t in PATTERNS) + "). " + POLICY)
+    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), help="repository root (default: this checkout)")
+    parser.add_argument("--ci", action="store_true", help="terse output; exit 1 on any failure")
+    parser.add_argument("--json", action="store_true", help="machine-readable summary")
+    parser.add_argument("--top", type=int, nargs="?", const=30, default=0, metavar="N", help="rank the N largest libraries (default 30)")
+    parser.add_argument("--update-baseline", action="store_true", help="lower ceilings to the current counts, drop deleted libraries, record "
+                                                                        "new ones within the limits and prune stale allowlist entries; never raises a ceiling")
+    parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record new libraries that carry banned patterns "
+                                                                   "moved from another library (a rename or split); refused when a pattern total would grow")
+    parser.add_argument("--base", help=f"Git revision whose {BASELINE} also caps the ceilings (default: CI merge or push base, locally HEAD)")
+    args = parser.parse_args(argv)
+    root = os.path.abspath(args.root)
+    started = time.time()
+    try:
+        current, uses = scan(root)
+        allowed = load_allowlist(root)
+        revision = base_revision(root, args.base)
+        base = base_baseline(root, revision)
+        now = load_baseline(root)
+    except (RuntimeError, ValueError, OSError) as error:
+        print(f"error: {error}")
+        return 1
+    refused, notes = [], []
+    if args.update_baseline:
+        refused, notes = update(root, current, None if now is None else merge_ceilings(now, base), allowed, args.accept_new)
+        now, allowed = load_baseline(root), load_allowlist(root)
+    elif now is None:
+        print(f"error: {BASELINE} is missing; run {UPDATE} to create it")
+        return 1
+    ceilings = merge_ceilings(now, base)
+    failures, shrunk = evaluate(current, uses, ceilings, allowed, totals(base, NAMES) if base else None)
+    deleted = sorted(p for p in now if p not in current)
+    seconds = time.time() - started
+    over = sum(1 for found in current.values() if found["lines"] > CAP)
+    stale = sorted(p for p in allowed if current.get(p, {}).get("lines", 0) <= CAP)
+    ranked = sorted(current, key=lambda p: (-current[p]["lines"], p))[:args.top]
+    measured, limits = totals(current), totals({p: ceilings[p] for p in current if p in ceilings})
+    if args.json:
+        json.dump({"libraries": len(current), "lines": measured["lines"], "ceiling": limits["lines"], "cap": CAP,
+                   "over_cap": over, "allowed": len(allowed),
+                   "patterns": {name: {"uses": measured[name], "ceiling": limits[name]} for name in NAMES},
+                   "failures": failures, "refused": refused, "notes": notes, "shrunk": shrunk, "deleted": deleted,
+                   "stale_allow_entries": stale, "top": [dict(path=p, **current[p]) for p in ranked], "base": revision,
+                   "hint": HINT, "policy": POLICY, "seconds": round(seconds, 3)}, sys.stdout, indent=2)
+        print()
+        return 1 if failures or refused else 0
+    for note in notes:
+        print(f"--update-baseline {note}")
+    if refused:
+        print("error: --update-baseline never raises a ceiling or records a library over the limits:")
+        for line in refused:
+            print("  " + line)
+    print(f"{'lint-libraries' if not args.ci else 'libraries'}: {len(current)} libraries, {measured['lines']} lines (ceiling {limits['lines']}), "
+          f"{over} over {CAP} lines ({len(allowed)} allowed), banned uses {sum(measured[k] for k in NAMES)} "
+          f"(ceiling {sum(limits[k] for k in NAMES)}), in {seconds:.2f} s")
+    if not args.ci:
+        print(f"  {'pattern':<46} {'uses':>6}  {'ceiling':>7}")
+        for name, title in PATTERNS:
+            print(f"  {title:<46} {measured[name]:>6}  {limits[name]:>7}")
+        if ranked:
+            print(f"\n  {'lines':>6}  library")
+            for path in ranked:
+                found = ", ".join(f"{k} {current[path][k]}" for k in NAMES if current[path].get(k))
+                print(f"  {current[path]['lines']:>6}  {path}" + (f"  ({found})" if found else ""))
+        if stale:
+            print(f"\nAllowlist entries that no longer apply ({UPDATE} removes them): " + ", ".join(stale))
+    print_failures(failures, uses, revision)
+    if failures:
+        print("\n" + HINT)
+        print(POLICY)
+    elif shrunk["lines"] or deleted or any(shrunk[k] for k in NAMES):
+        print(f"{shrunk['lines']} lines and {sum(shrunk[k] for k in NAMES)} banned uses under the baseline"
+              + (f", {len(deleted)} deleted libraries" if deleted else "") + f"; {UPDATE} lowers the ceilings")
+    if not failures and not refused:
+        print("libraries ok")
+    return 1 if failures or refused else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

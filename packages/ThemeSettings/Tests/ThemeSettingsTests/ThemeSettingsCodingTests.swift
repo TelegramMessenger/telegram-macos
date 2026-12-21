@@ -4,6 +4,28 @@ import ColorPalette
 @testable import ThemeSettings
 
 final class ThemeSettingsCodingTests: XCTestCase {
+    func testLegacyPaletteKeysAndGradientPrecedence() throws {
+        let stock = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(ColorPaletteNativeCodable(darkPalette))) as? [String: Any])
+        var legacy = stock
+        legacy["accentIcon"] = nil
+        legacy["blueIcon"] = Int32(bitPattern: 0xff334455)
+        legacy["bubbleBackground_outgoing"] = [Int32]()
+        legacy["bubbleBackgroundTop_outgoing"] = Int32(bitPattern: 0xff112233)
+        func decode() throws -> ColorPalette {
+            let data = try JSONSerialization.data(withJSONObject: legacy)
+            return try JSONDecoder().decode(ColorPaletteNativeCodable.self, from: data).value
+        }
+        XCTAssertEqual(try decode().accentIcon.hexString, "#334455")
+        XCTAssertEqual(try decode().bubbleBackground_outgoing.map(\.hexString), ["#112233"])
+        legacy["bubbleBackground_outgoing"] = [Int32(bitPattern: 0xff445566), Int32(bitPattern: 0xff778899)]
+        legacy["blueIcon"] = "malformed"
+        legacy["accentIcon"] = Int32(bitPattern: 0xff112233)
+        XCTAssertEqual(try decode().accentIcon.hexString, "#112233")
+        XCTAssertEqual(try decode().bubbleBackground_outgoing.map(\.hexString), ["#445566", "#778899"])
+        legacy["accentIcon"] = nil
+        XCTAssertThrowsError(try decode())
+    }
+
     private func roundTrip(_ settings: ThemePaletteSettings) -> ThemePaletteSettings? {
         return PreferencesEntry(settings)?.get(ThemePaletteSettings.self)
     }

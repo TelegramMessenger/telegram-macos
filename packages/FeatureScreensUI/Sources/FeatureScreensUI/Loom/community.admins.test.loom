@@ -1,0 +1,13 @@
+test "add excludes existing admins and passes new defaults to the editor" {
+    handle("open", args: ["add"])
+    expectCall("ui.pickContact", count: 1)
+    handle("picked", args: ["2"])
+    expectCall("ui.open", count: 0)
+    handle("picked", args: ["4"])
+    expectCall("ui.open", args: ["community.admins.rights", ["communityId": "42", "editor": ["id": "4", "role": "member", "rights": ["changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": true]], "button": ["title": "CommunityAdmin.AddAdmin"]], "modal"])
+}
+
+test "existing administrators keep unexposed permissions" {
+    handle("open", args: ["2"])
+    expectCall("ui.open", args: ["community.admins.rights", ["communityId": "42", "editor": ["id": "2", "role": "admin", "rights": ["changeInfo": true, "manageLinkedPeers": false, "banUsers": true, "addAdmins": false]], "button": ["title": "CommunityAdmin.Save"]], "modal"])
+}

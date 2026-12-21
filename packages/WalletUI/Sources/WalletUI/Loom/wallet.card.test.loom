@@ -1,0 +1,714 @@
+test "the chip keeps the native image pixels, aspect-fitted into the reference point socket" {
+    set(size: [370, 220], scale: 2)
+    expect(element("chip").frame.width == 54)
+    expect(element("chip").frame.height == 42)
+    expect(element("chip").frame.x - element("socket").frame.x == 24)
+    set(size: [355.2, 211.2], scale: 2)
+    expect(abs(element("chip").frame.width - 51.7263158) < 0.001)
+    expect(abs(element("chip").frame.height - 39.7894737) < 0.001)
+    expect(abs(element("chip").frame.x - element("socket").frame.x - 24.0568421) < 0.001)
+    set(scale: 1)
+    expect(abs(element("chip").frame.width - 51.7263158) < 0.001)
+}
+
+test "collapsing pads the chip frame for the blur and fades it out" {
+    set(size: [370, 220], scale: 2, collapse: 0.3)
+    expect(element("chip").frame.width == 54)
+    set(collapse: 0.4)
+    expect(element("chip").frame.width == 102)
+    expect(element("chip").frame.x == element("socket").frame.x)
+    set(collapse: 0.3)
+    expect(element("chip").frame.width == 54)
+}
+
+test "a palette wave adds the masked second palette and removes it when it settles" {
+    expect(element("under").exists)
+    expect(!element("over").exists)
+    expect(element("shine").exists)
+    set(wave: "forward", origin: [85, 165], radius: 120)
+    expect(element("under").exists)
+    expect(element("over").exists)
+    expect(element("shine").exists)
+    set(wave: "receding")
+    expect(element("over").exists)
+    set(wave: "idle")
+    expect(!element("over").exists)
+    expect(element("shine").exists)
+}
+
+test "stars near the name are hidden, measured from the bottom edge like the native layers" {
+    set(size: [370, 220])
+    expect(element("star-1").exists)
+    expect(element("star-3").exists)
+    set(name: "Main Wallet")
+    expect(element("name").frame.width > 60 && element("name").frame.width < 170)
+    expect(!element("star-1").exists)
+    expect(element("star-3").exists)
+}
+
+test "the shine square keeps the native side" {
+    set(size: [336, 212])
+    expect(abs(element("shineMask").frame.width - 349.5) < 0.001)
+    set(size: [168, 106])
+    expect(abs(element("shineMask").frame.width - 174.75) < 0.001)
+}
+
+test "the bevel and rim render on wallet cards and the bevel hides on transfer cards" {
+    set(size: [370, 220], scale: 2)
+    expect(element("bevel").exists)
+    expect(element("rim").exists)
+    set(transfer: true)
+    expect(!element("bevel").exists)
+    expect(element("rim").exists)
+}
+
+test "the gift pattern shows while a gift is applied, shrinks away on removal and keeps the old gift outside the wave" {
+    set(size: [370, 220], pattern: "walletCardPattern1", patternTo: true, patternFrom: false, patternProgress: 1)
+    expect(element("pattern").exists)
+    expect(!element("oldPattern").exists)
+    set(patternTo: false, patternFrom: true, patternProgress: 0.5, wave: "receding")
+    expect(element("pattern").exists)
+    set(patternProgress: 1, wave: "idle")
+    expect(!element("pattern").exists)
+    set(oldPattern: "walletCardPattern1", patternTo: true, patternFrom: true, patternProgress: 0.4, wave: "forward", origin: [100, 100], radius: 80)
+    expect(element("oldPattern").exists)
+    expect(element("pattern").exists)
+    set(pattern: "")
+    expect(!element("pattern").exists)
+}
+
+test "the intro scrambles the address while it fades in and settles to the plain address" {
+    set(size: [370, 220], address: "UQBF5vH3BkF2iB2dQ4QFVtrr0aR9Y8qbNHNDu1NAU6zdKpqe")
+    expect(!element("scramble-0").exists)
+    set(introAt: 100, introFade: 0.3, introPace: 1)
+    expect(element("scramble-0").exists)
+    expect(element("scramble-1").exists)
+    set(addressClock: 500)
+    expect(element("scramble-1").exists)
+    set(addressClock: 840)
+    expect(element("scramble-1").exists)
+    set(addressClock: 850)
+    expect(!element("scramble-0").exists)
+    expect(!element("scramble-1").exists)
+    set(introAt: 200, addressClock: -250)
+    expect(element("scramble-0").exists)
+}
+
+test "reduced motion shows the plain address at once" {
+    set(size: [370, 220], address: "UQBF5vH3BkF2iB2dQ4QFVtrr0aR9Y8qbNHNDu1NAU6zdKpqe", reduceMotion: true, introAt: 100, introFade: 0.3, introPace: 1)
+    expect(!element("scramble-0").exists)
+}
+
+test "a gift style derives the palette, the wave and the diamond tint like the native card" {
+    set(size: [370, 220], scale: 2, diamond: true)
+    handle("style", args: [nil, ["inner": 16758385, "outer": 9380402], 0.2, [85, 165]])
+    expect(state("wave") == "forward")
+    expect(abs(state("radius") - 204.15049) < 0.001)
+    expect(state("shinePrevious")[0] == "#009EFF")
+    expect(state("shineCurrent")[0] == "#D2512A")
+    expect(state("base") == "#D25129")
+    expect(state("edge")[0] != "#000000")
+    expect(state("tintAmounts")[0] == 0 && state("tintAmounts")[1] == 0.7)
+    expect(state("diamondSpin") == -4.6)
+    handle("style", args: [nil, ["inner": 16758385, "outer": 9380402], 0.4, [85, 165]])
+    expect(state("diamondSpin") == 0)
+    handle("style", args: [nil, ["inner": 16758385, "outer": 9380402], 1, [85, 165]])
+    expect(state("wave") == "idle")
+    expect(state("accent") == "#FDB8A4")
+    expect(state("addressColor") == "#882400CC")
+    expect(state("edge")[0] == "#A43C1C" && state("edge")[1] == "#812100")
+    expect(abs(state("current")[0][0] - 0.647122) < 0.000001)
+    expect(state("diamondTint")[3] == 0.7)
+    handle("style", args: [["inner": 16758385, "outer": 9380402], ["inner": 9173699, "outer": 613460], 1, [85, 165]])
+    expect(state("accent") == "#85E1C0")
+    expect(state("addressColor") == "#005B44CC")
+    expect(state("base") == "#1E9675")
+    handle("style", args: [["inner": 9173699, "outer": 613460], nil, 0.8, [85, 165]])
+    expect(state("wave") == "receding")
+    expect(state("receding"))
+    expect(abs(state("radius") - 224.067611) < 0.001)
+    expect(state("shinePrevious")[0] == "#1F9675")
+    handle("style", args: [["inner": 9173699, "outer": 613460], nil, 1, [85, 165]])
+    expect(state("wave") == "idle")
+    expect(state("accent") == "#6DDCFF")
+    expect(state("addressColor") == "#005DDA")
+    expect(state("shineCurrent")[0] == "#009EFF")
+}
+
+test "dragging the selection handle turns and scales the sticker and snaps to a quarter turn like the native stage" {
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "scale": 0.8, "aspect": 1, "angle": 0.3, "playable": false]], selectedSticker: "a", grip: ["kind": "handle", "id": "a", "point": [190, 120], "lifted": false])
+    set(editing: ["id": "a", "original": nil, "changed": false, "mode": "handle", "anchor": [190, 120], "center": [144.4, 107], "angle": 0.3, "scale": 0.8, "limits": [0.3836930455635492, 1.1], "reach": sqrt(45.6 * 45.6 + 13 * 13), "grip": atan2(13, 45.6), "turn": 0, "zoom": 1, "snapped": nil])
+    handle("cardDrag", args: [[10, 20], false])
+    expect(abs(state("stickers")[0].angle - 0.557924716) < 0.000000001)
+    expect(abs(state("stickers")[0].scale - 1.090847156) < 0.000000001)
+    expect(abs(state("stickers")[0].x - 0.4) < 0.000000000001 && state("stickers")[0].y == 0.5)
+    handle("cardDrag", args: [[-20, 40], false])
+    expect(abs(state("stickers")[0].angle - 1.143105392) < 0.000000001)
+    expect(abs(state("stickers")[0].scale - 0.993044178) < 0.000000001)
+    handle("cardDrag", args: [[-70, 30], false])
+    expect(abs(state("stickers")[0].angle - 2.109211628) < 0.000000001)
+    handle("cardDrag", args: [[-90, -30], false])
+    expect(abs(state("stickers")[0].angle - 3.529536086) < 0.000000001)
+    expect(abs(state("stickers")[0].scale - 0.802132048) < 0.000000001)
+    handle("cardDrag", args: [[-40, -60], false])
+    expect(abs(state("stickers")[0].angle - 4.853258555) < 0.000000001)
+    expect(abs(state("stickers")[0].scale - 0.798575472) < 0.000000001)
+    handle("cardDrag", args: [[40, -12.5], false])
+    expect(abs(state("stickers")[0].angle - 6.283185307) < 0.000000001)
+    expect(state("stickers")[0].scale == 1.1)
+    expect(state("editing").snapped == 4)
+    handle("cardPress", args: [false, [230, 107.5]])
+    expectEvent("stickerEdited", count: 1)
+    expect(state("editing") == nil)
+}
+
+test "moving a selected sticker keeps it on the card and lets it go past the 28 point margin like the native stage" {
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.254127423823, "scale": 1.1, "aspect": 1, "angle": 0.3, "playable": false]], selectedSticker: "a", grip: ["kind": "body", "id": "a", "point": [150, 100], "lifted": false])
+    handle("cardDrag", args: [[3, 0], false])
+    expect(state("editing") == nil)
+    handle("cardDrag", args: [[10, -5], false])
+    expectEvent("stickerGrabbed", count: 1)
+    expect(abs(state("stickers")[0].x - 0.427700831) < 0.000000001)
+    expect(abs(state("stickers")[0].y - 0.476635514) < 0.000000001)
+    expect(state("stickers")[0].angle == 0.3)
+    handle("cardDrag", args: [[210, 130], false])
+    expect(abs(state("stickers")[0].x - 0.981717452) < 0.000000001)
+    expect(state("stickers")[0].y == 1)
+    handle("cardDrag", args: [[-170, -127.5], false])
+    expect(state("stickers")[0].x == 0 && state("stickers")[0].y == 0)
+    handle("cardDrag", args: [[239, 0], false])
+    expectEvent("stickerDetach", count: 1)
+    expect(state("stickers")[0].x == 0.4 && state("editing") == nil && state("selectedSticker") == nil)
+    handle("cardDrag", args: [[300, 10], false])
+    expectEvent("stickerMove", args: [450, 110])
+    handle("cardPress", args: [false, [450, 110]])
+    handle("cardDrag", args: [[300, 10], true])
+    expectEvent("stickerRelease", args: [450, 110])
+    expect(state("grip") == nil)
+}
+
+test "pinching and rotating a selected sticker zooms within the limits and clicks into a quarter turn like the native stage" {
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "scale": 0.8, "aspect": 1, "angle": 1.45, "playable": false]], selectedSticker: "a")
+    handle("cardPinch", args: [0.1, 0, false])
+    expect(state("stickers")[0].angle == 1.45)
+    expect(abs(state("stickers")[0].scale - 0.88) < 0.000000001)
+    handle("cardPinch", args: [0, -4, false])
+    expect(abs(state("stickers")[0].angle - 1.570796327) < 0.000000001)
+    expect(state("editing").snapped == 1)
+    handle("cardPinch", args: [0, 8, false])
+    expect(abs(state("stickers")[0].angle - 1.38018683) < 0.000000001)
+    expect(state("editing").snapped == nil)
+    handle("cardPinch", args: [0.5, 0, false])
+    expect(state("stickers")[0].scale == 1.1)
+    handle("cardPinch", args: [2, 0, false])
+    expect(state("stickers")[0].scale == 1.1)
+    handle("cardPinch", args: [-0.9, 0, false])
+    expect(abs(state("stickers")[0].scale - 0.383693046) < 0.000000001)
+    handle("cardPinch", args: [0, -20, true])
+    expect(abs(state("stickers")[0].angle - 1.72925268) < 0.000000001)
+    expectEvent("stickerEdited", count: 1)
+}
+
+test "a sticker released over the text settles into its spot the short way round" {
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.207922437673, "scale": 0.9, "aspect": 1, "angle": 3, "playable": false]])
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.138614958449, "scale": 0.6, "aspect": 1, "angle": -2.9, "playable": false]], "a"])
+    expect(state("settlingId") == "a")
+    expect(abs(state("stickers")[0].angle - 3.383185307) < 0.000000001)
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.138614958449, "scale": 0.6, "aspect": 1, "angle": -2.9, "playable": false]], nil])
+    expect(abs(state("stickers")[0].angle - 3.383185307) < 0.000000001)
+    advance(300)
+    expect(state("settlingId") == nil)
+}
+
+test "wallet and transfer details format localized numbers without changing the currency or sign rules" {
+    handle("details", args: ["1 234,5", ",", true, false, false, nil, "Main Wallet", "address", ""])
+    expect(state("integral") == "1 234")
+    expect(state("fractional") == ",5")
+    expect(state("name") == "MAIN WALLET")
+    expect(state("fiat") == "—")
+    handle("details", args: ["1 234,5", ",", true, false, true, "", "", "", "Recipient"])
+    expect(state("integral") == "−1 234")
+    expect(state("fractional") == ",50")
+    expect(state("currency") == "GRAM")
+    expect(state("fiat") == "")
+    handle("details", args: ["3 USDT", ".", true, true, true, nil, "", "", "Recipient"])
+    expect(state("integral") == "−3 USDT")
+    expect(state("fractional") == "")
+    expect(state("currency") == "")
+    handle("details", args: ["0", ".", false, false, true, nil, "", "", "Recipient"])
+    expect(state("integral") == "−0")
+    expect(state("fractional") == "")
+}
+
+test "card pointer routing gives sticker handles and topmost stickers precedence" {
+    set(size: [361, 220], stickerMode: "edit", stickers: [["id": "back", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true], ["id": "front", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true], ["id": "hidden", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "hidden": true, "playable": true]])
+    handle("cardPress", args: [true, [180.5, 110]])
+    expect(state("grip").kind == "sticker" && state("grip").id == "front")
+    handle("cardPress", args: [false, [180.5, 110]])
+    expect(state("selectedSticker") == "front" && state("selectionShown"))
+    expect(count(state("players")) == 1 && state("players")[0].grow == 1.06)
+    expect(abs(state("selection")[2] - 50.764) < 0.001)
+    handle("cardPress", args: [true, [231.264, 110]])
+    expect(state("grip").kind == "handle" && state("editing").mode == "handle")
+    handle("cardPress", args: [false, [231.264, 110]])
+    expectEvent("stickerEdited", count: 0)
+    handle("cardPress", args: [true, [180.5, 110]])
+    expect(state("grip").kind == "body")
+    handle("cardPress", args: [false, [180.5, 110]])
+    handle("cardPress", args: [true, [1, 1]])
+    expect(state("selectedSticker") == nil && !state("selectionShown"))
+    handle("cardPress", args: [false, [1, 1]])
+    expectEvent("receive", count: 0)
+    handle("cardPress", args: [true, [1, 1]])
+    handle("cardPress", args: [false, [400, 1]])
+    expectEvent("receive", count: 0)
+    handle("cardPress", args: [true, [1, 1]])
+    handle("cardPress", args: [false, [5, 5]])
+    expectEvent("receive", count: 1)
+}
+
+test "holding or dragging a sticker lifts it once and hands every later move to the stage" {
+    set(size: [361, 220], stickerMode: "edit", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true]])
+    handle("cardPress", args: [true, [180.5, 110]])
+    handle("cardDrag", args: [[3, 0], false])
+    expectEvent("stickerPick", count: 0)
+    handle("cardHold")
+    expectEvent("stickerPick", args: ["a", 180.5, 110, 0.2 / (83.4 / 361)])
+    handle("cardDrag", args: [[1, 0], false])
+    expectEvent("stickerPick", count: 1)
+    expectEvent("stickerMove", args: [181.5, 110])
+    handle("cardPinch", args: [0.2, 5, false])
+    expectEvent("stickerPinch", args: [0.2, 5])
+    handle("cardPress", args: [false, [181.5, 110]])
+    handle("cardDrag", args: [[1, 0], true])
+    expectEvent("stickerRelease", args: [181.5, 110])
+    expect(count(state("players")) == 0)
+}
+
+test "a peer's sticker plays on press, and a wallet that can't be edited opens receive" {
+    set(size: [361, 220], stickerMode: "play", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true]])
+    handle("cardPress", args: [true, [180.5, 110]])
+    expect(state("players")[0].grow == 1.22 && state("grip") == nil)
+    handle("cardPress", args: [false, [180.5, 110]])
+    expectEvent("receive", count: 0)
+    advance(8100)
+    expect(count(state("players")) == 0)
+    set(stickerMode: "receive")
+    handle("cardPress", args: [true, [180.5, 110]])
+    expectEvent("receive", count: 1)
+}
+
+test "the selection lets go after two seconds unless the pointer rests on it" {
+    set(size: [361, 220], stickerMode: "edit", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true]])
+    handle("cardPress", args: [true, [180.5, 110]])
+    handle("cardPress", args: [false, [180.5, 110]])
+    advance(2100)
+    expect(state("selectedSticker") == "a")
+    set(overSelection: false)
+    advance(2100)
+    expect(state("selectedSticker") == nil)
+}
+
+test "a gift swap remembers the previous image only until its reveal settles" {
+    handle("style", args: [nil, ["inner": 16758385, "outer": 9380402], 1, [110, 97], "first", 1])
+    expect(state("pattern") == "first")
+    expect(state("oldPattern") == "")
+    handle("style", args: [["inner": 16758385, "outer": 9380402], ["inner": 1175158, "outer": 838173], 0.1, [110, 97], "second", 2])
+    expect(state("oldPattern") == "first")
+    expect(state("pattern") == "second")
+    expect(state("patternAspect") == 2)
+    handle("style", args: [["inner": 16758385, "outer": 9380402], ["inner": 1175158, "outer": 838173], 1, [110, 97], "second", 2])
+    expect(state("oldPattern") == "")
+}
+
+test "the intro starts once" {
+    set(address: "UQBF5vH3")
+    set(intro: ["phase": "play", "start": 100, "now": 99, "pace": 1.5])
+    handle("introChanged")
+    expect(state("introAt") == 100)
+    expect(abs(state("introDuration") - 1.5) < 0.001 && abs(state("introFiatDelay") - 0.12) < 0.001 && abs(state("introFade") - 0.45) < 0.001)
+    expect(state("introLead") == 1)
+    set(intro: ["phase": "play", "start": 105, "now": 104, "pace": 1])
+    handle("introChanged")
+    expect(state("introAt") == 100)
+}
+
+test "diamond host layout preserves the icon center and export size" {
+    expect(gramIcon(1, 1) == [19, 76, 30, 30])
+    expect(diamondGeometry(1, 1, gramIcon(1, 1)).diamond == [-14, 43, 96, 96])
+    expect(abs(diamondGeometry(1, 1, gramIcon(1, 1)).width - 22.672) < 0.000001)
+    expect(diamondGeometry(1, 1, gramIcon(1, 1)).leftInset == 20)
+    expect(abs(diamondGeometry(0.8, 0.4, gramIcon(0.8, 0.4)).diamond[2] - 38.4) < 0.000001)
+}
+
+test "the balance handler formats nanograms like the details handler fed formatTonAmountText" {
+    handle("details", args: ["0", ".", false, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "0" && state("fractional") == "" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["0", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ".", ",", "Main", "addr"])
+    expect(state("integral") == "0" && state("fractional") == "" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["0,000000001", ",", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "0" && state("fractional") == ",000000001" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["1", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ",", " ", "Main", "addr"])
+    expect(state("integral") == "0" && state("fractional") == ",000000001" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["0,000000009", ",", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "0" && state("fractional") == ",000000009" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["9", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ",", ".", "Main", "addr"])
+    expect(state("integral") == "0" && state("fractional") == ",000000009" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["0.00000001", ".", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "0" && state("fractional") == ".00000001" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["10", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ".", "", "Main", "addr"])
+    expect(state("integral") == "0" && state("fractional") == ".00000001" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["0,99", ",", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "0" && state("fractional") == ",99" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["999999999", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ",", " ", "Main", "addr"])
+    expect(state("integral") == "0" && state("fractional") == ",99" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["1", ".", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "1" && state("fractional") == "" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["1000000000", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ".", "'", "Main", "addr"])
+    expect(state("integral") == "1" && state("fractional") == "" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["1", ".", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "1" && state("fractional") == "" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["1000000001", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ".", ",", "Main", "addr"])
+    expect(state("integral") == "1" && state("fractional") == "" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["1,01", ",", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "1" && state("fractional") == ",01" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["1010000000", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ",", " ", "Main", "addr"])
+    expect(state("integral") == "1" && state("fractional") == ",01" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["1,5", ",", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "1" && state("fractional") == ",5" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["1500000000", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ",", ".", "Main", "addr"])
+    expect(state("integral") == "1" && state("fractional") == ",5" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["12.34", ".", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "12" && state("fractional") == ".34" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["12345678901", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ".", "", "Main", "addr"])
+    expect(state("integral") == "12" && state("fractional") == ".34" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["999 999,99", ",", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "999 999" && state("fractional") == ",99" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["999999999999999", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ",", " ", "Main", "addr"])
+    expect(state("integral") == "999 999" && state("fractional") == ",99" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["-0.000000001", ".", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "-0" && state("fractional") == ".000000001" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["-1", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ".", "'", "Main", "addr"])
+    expect(state("integral") == "-0" && state("fractional") == ".000000001" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["-1.5", ".", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "-1" && state("fractional") == ".5" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["-1500000000", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ".", ",", "Main", "addr"])
+    expect(state("integral") == "-1" && state("fractional") == ".5" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["-12,34", ",", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "-12" && state("fractional") == ",34" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["-12345678901", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ",", " ", "Main", "addr"])
+    expect(state("integral") == "-12" && state("fractional") == ",34" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["0,005", ",", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "0" && state("fractional") == ",005" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["5000000", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ",", ".", "Main", "addr"])
+    expect(state("integral") == "0" && state("fractional") == ",005" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["0.05", ".", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "0" && state("fractional") == ".05" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["50000000", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ".", "", "Main", "addr"])
+    expect(state("integral") == "0" && state("fractional") == ".05" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("details", args: ["123 456 789,01", ",", true, false, false, "$1", "Main", "addr", ""])
+    expect(state("integral") == "123 456 789" && state("fractional") == ",01" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+    handle("wallet", args: ["123456789012345678", ["selected": nil, "usd": ["rate": 1, "symbol": "$"]], ",", " ", "Main", "addr"])
+    expect(state("integral") == "123 456 789" && state("fractional") == ",01" && state("currency") == "GRAM" && !state("transfer") && state("name") == "MAIN")
+}
+
+test "the gift pattern takes the style's pattern colour as its tint and keeps the old tint while it recedes" {
+    handle("style", args: [nil, ["inner": 16758385, "outer": 9380402, "pattern": -15584170], 1, [110, 97], "first", 1])
+    expect(state("patternTint") == "#123456")
+    handle("style", args: [["inner": 16758385, "outer": 9380402, "pattern": -15584170], ["inner": 1175158, "outer": 838173, "pattern": 255], 0.1, [110, 97], "second", 2])
+    expect(state("patternTint") == "#0000FF")
+    expect(state("oldPattern") == "first" && state("oldPatternTint") == "#123456")
+}
+
+test "a fast spinning diamond sways the card and a still one lets it rest" {
+    set(size: [370, 220], diamond: true, reduceMotion: false)
+    handle("diamondMotion", args: [0, 100])
+    expect(state("spinRate") == 0 && !swayMoving())
+    handle("diamondMotion", args: [1, 100.1])
+    expect(abs(state("spinRate") - 3) < 0.000001)
+    expect(swayMoving())
+    expect(abs(swayRoll(0, 3, 1 / 60.0) - 0.0006758) < 0.00001)
+    expect(swayRoll(0.0538, 100, 10) <= 0.054 && swayRoll(0.00005, 0, 1 / 60.0) == 0)
+    handle("diamondMotion", args: [nil, 100.2])
+    expect(state("spinRate") == 0 && !swayMoving())
+    set(reduceMotion: true)
+    handle("diamondMotion", args: [2, 100.3])
+    expect(state("spinRate") == 0)
+}
+
+test "the tilt rests while a sticker is held or selected and freezes once the card is scrolled away" {
+    set(size: [370, 220])
+    expect(!tiltSuspended())
+    set(interacting: true)
+    expect(tiltSuspended())
+    set(interacting: false, selectedSticker: "a")
+    expect(tiltSuspended())
+    set(selectedSticker: nil, reduceMotion: true)
+    expect(tiltSuspended())
+}
+
+test "a transfer draws the gem and the info chip at their images' own sizes" {
+    set(size: [361, 220], transfer: true)
+    expect(gramWidth() == 28 && gramHeight() == 28)
+    expect(infoWidth() == 50 && infoHeight() == 38)
+    expect(infoButtonWidth() == 50 && infoButtonHeight() == 38)
+    expect(balanceX() == 48)
+}
+
+test "the card formats its fiat value and name from raw facts" {
+    handle("wallet", args: ["12500000000", ["selected": nil, "usd": ["rate": 4.9, "symbol": "$"]], ".", ",", "Alice", "UQAR"])
+    expect(state("fiat") == "$61.25" && state("name") == "ALICE" && state("integral") == "12" && state("fractional") == ".5")
+    handle("wallet", args: ["0", ["selected": nil, "usd": ["rate": 4.9, "symbol": "$"]], ".", ",", "Alice", "UQAR"])
+    expect(state("fiat") == "$0" && state("integral") == "0")
+    handle("wallet", args: ["12500000000", nil, ".", ",", "Alice", "UQAR"])
+    expect(state("fiat") == "—" && state("integral") == "12")
+    handle("wallet", args: [nil, ["selected": nil, "usd": ["rate": 4.9, "symbol": "$"]], ".", ",", "", ""])
+    expect(state("fiat") == "—" && state("integral") == "0" && state("ready"))
+}
+
+test "the gem tilts only while the card is open, draws until it is collapsed and takes clicks only at rest" {
+    set(size: [370, 220], collapse: 0, enabled: true)
+    expect(abs(diamondState().tilt - 0.11344640137963143) < 0.000000001 && diamondState().rendering && diamondState().interactive)
+    set(enabled: false)
+    expect(diamondState().tilt > 0 && !diamondState().interactive)
+    set(enabled: true, collapse: 0.001)
+    expect(diamondState().tilt == 0 && diamondState().rendering && !diamondState().interactive)
+    set(collapse: 0.3)
+    expect(diamondState().tilt == 0 && diamondState().rendering)
+    set(collapse: 1)
+    expect(diamondState().tilt == 0 && !diamondState().rendering)
+}
+
+test "the card takes stickers only while it is open and shows a wallet" {
+    set(size: [370, 220], ready: true, collapse: 0, transfer: false)
+    expect(state("takesStickers") && acceptsStickers())
+    set(collapse: 0.019)
+    expect(state("takesStickers"))
+    set(collapse: 0.02)
+    expect(!state("takesStickers"))
+    set(collapse: 0)
+    expect(state("takesStickers"))
+    set(transfer: true)
+    expect(!state("takesStickers"))
+}
+
+test "the opening roll waits, plays once from the time home decided, or is cancelled" {
+    set(size: [370, 220], ready: true, address: "UQBF5vH3", reduceMotion: false, intro: ["phase": "pending"])
+    expect(rollPending())
+    expect(state("introAt") == 0)
+    set(intro: ["phase": "play", "start": 100.2, "now": 100, "pace": 0.5])
+    expect(!rollPending())
+    expect(state("introAt") == 100.2 && abs(state("introLead") - 0.2) < 0.000001)
+    expect(abs(state("introDuration") - 0.5) < 0.000001 && abs(state("introFiatDelay") - 0.04) < 0.000001 && abs(state("introFade") - 0.15) < 0.000001 && state("introPace") == 0.5)
+    set(intro: ["phase": "play", "start": 200, "now": 200, "pace": 1])
+    expect(state("introAt") == 100.2)
+}
+
+test "a cancelled opening roll shows the balance at once" {
+    set(size: [370, 220], ready: true, address: "UQBF5vH3", reduceMotion: false, intro: ["phase": "pending"])
+    expect(rollPending())
+    set(intro: ["phase": "none"])
+    expect(!rollPending() && state("introAt") == 0)
+}
+
+test "reduced motion never waits for the opening roll" {
+    set(size: [370, 220], ready: true, address: "UQBF5vH3", reduceMotion: true, intro: ["phase": "pending"])
+    expect(!rollPending())
+    set(intro: ["phase": "play", "start": 100, "now": 100, "pace": 1])
+    expect(state("introAt") == 0)
+}
+
+test "a sticker keeps its place and size on the card whatever the screen's scale" {
+    set(size: [361, 220], ready: true, scale: 2)
+    handle("setStickers", args: [[["id": "a", "x": 0.5, "y": 0.5, "width": 83.4 / 361, "scale": 1, "aspect": 1, "angle": 0, "playable": false]], nil])
+    expect(count(state("stickers")) == 1 && abs(stickerSide(state("stickers")[0]) - 83.4) < 0.001)
+    set(scale: 1)
+    expect(artSide() == 100 && abs(stickerSide(state("stickers")[0]) - 83.4) < 0.001)
+}
+
+test "the last coloured sticker colours the card, once it has landed, from where it lies" {
+    set(size: [400, 220], ready: true, reduceMotion: false)
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil]], nil, true])
+    expect(state("styleTo") == nil && state("styleWave") == nil)
+    set(stage: ["carried": [["id": "b", "kind": "stick", "anchor": "card", "contacted": false, "handedOff": true]]])
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil], ["id": "b", "x": 0.75, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "style": ["inner": 9173699, "outer": 613460, "pattern": 8764589], "image": "p2", "imageAspect": 1]], nil, true])
+    set(stage: [:])
+    expect(state("styleTo") == nil)
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil], ["id": "b", "x": 0.75, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil, "style": ["inner": 9173699, "outer": 613460, "pattern": 8764589], "image": "p2", "imageAspect": 1]], nil, true])
+    expect(state("styleTo").inner == 9173699 && state("styleWave") != nil)
+    expect(state("styleAt")[0] == 300 && state("styleAt")[1] == 110 && state("styleImage") == "p2")
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil]], nil, true])
+    expect(state("styleTo") == nil && state("styleAt")[0] == 300 && state("styleImage") == "p2")
+}
+
+test "a stored colour is simply there, and stickers without a colour decision leave it alone" {
+    set(size: [400, 220], ready: true, reduceMotion: false)
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil, "style": ["inner": 16758385, "outer": 9380402, "pattern": 16762525], "image": "p1", "imageAspect": 1]], nil, false])
+    expect(state("styleTo").inner == 16758385 && state("styleWave") == nil)
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil]], nil])
+    expect(state("styleTo").inner == 16758385)
+}
+
+test "spread places a sticker where the native solver put it, among text boxes and other stickers" {
+    expect(placementSpread([85.5, 6.0], 1.18, [355.0, 212.0], stickerBase, stickerLimits, placementRects([["rootX": 171.0, "rootY": 29.5, "width": 91.5, "height": 17.5], ["rootX": 81.5, "rootY": 144.0, "width": 97.5, "height": 35.0], ["rootX": 255.5, "rootY": 18.5, "width": 45.5, "height": 8.5], ["rootX": 85.0, "rootY": 57.0, "width": 54.5, "height": 20.0], ["rootX": 133.0, "rootY": 113.0, "width": 140.5, "height": 34.0], ["rootX": 62.5, "rootY": 86.5, "width": 67.0, "height": 13.5], ["rootX": 201.5, "rootY": 33.5, "width": 52.5, "height": 11.0]]), placementDiscs([["id": "g0", "x": 0.52, "y": 0.82, "width": 0.231]], [355.0, 212.0], stickerBase, "new"), 1000) == [177.9916897506926, 79.65373961218839, 0.8217497704781123])
+    expect(placementSpread([193.5, 92.5], 0.89, [361.0, 215.0], stickerBase, stickerLimits, placementRects([["rootX": 171.5, "rootY": 53.5, "width": 136.5, "height": 8.5], ["rootX": 129.5, "rootY": 132.0, "width": 156.0, "height": 38.0], ["rootX": 272.0, "rootY": 175.5, "width": 133.0, "height": 39.5], ["rootX": 12.0, "rootY": 26.0, "width": 42.5, "height": 32.5], ["rootX": 27.0, "rootY": 85.5, "width": 36.0, "height": 15.5], ["rootX": 268.0, "rootY": 104.0, "width": 83.5, "height": 13.5], ["rootX": 28.5, "rootY": 103.0, "width": 60.5, "height": 26.0]]), placementDiscs([["id": "g0", "x": 0.94, "y": 0.05, "width": 0.132], ["id": "g1", "x": 0.77, "y": 0.54, "width": 0.135]], [361.0, 215.0], stickerBase, "g0"), 8919) == [151.0, 96.0, 0.8131081341322313])
+    expect(placementSpread(nil, 1.25, [314.0, 187.0], stickerBase, stickerLimits, placementRects([["rootX": 239.0, "rootY": 71.0, "width": 137.0, "height": 38.0], ["rootX": 33.0, "rootY": 53.0, "width": 91.0, "height": 20.0], ["rootX": 98.5, "rootY": 45.5, "width": 57.0, "height": 12.5], ["rootX": 56.0, "rootY": 144.0, "width": 39.0, "height": 17.0], ["rootX": 0.5, "rootY": 9.0, "width": 110.5, "height": 33.5], ["rootX": 96.5, "rootY": 67.0, "width": 96.5, "height": 26.0]]), placementDiscs([["id": "g0", "x": 0.57, "y": 0.76, "width": 0.094], ["id": "g1", "x": 0.61, "y": 0.63, "width": 0.197], ["id": "g2", "x": 0.66, "y": 0.79, "width": 0.249]], [314.0, 187.0], stickerBase, "g0"), 16838) == [48.709141274238235, 109.59556786703605, 0.9495009060269138])
+    expect(placementSpread(nil, 1.0, [341.5, 229.5], stickerBase, stickerLimits, placementRects([["rootX": 53.5, "rootY": 117.0, "width": 150.0, "height": 34.0], ["rootX": 66.0, "rootY": 66.5, "width": 145.0, "height": 23.5], ["rootX": 202.0, "rootY": 123.5, "width": 57.5, "height": 21.0], ["rootX": 11.5, "rootY": 93.0, "width": 12.5, "height": 13.0], ["rootX": 93.0, "rootY": 72.5, "width": 21.0, "height": 38.5], ["rootX": 81.0, "rootY": 109.5, "width": 151.5, "height": 35.0]]), placementDiscs([["id": "g0", "x": 0.57, "y": 0.27, "width": 0.141], ["id": "g1", "x": 0.33, "y": 0.26, "width": 0.154], ["id": "g2", "x": 0.77, "y": 0.72, "width": 0.171], ["id": "g3", "x": 0.27, "y": 0.92, "width": 0.187]], [341.5, 229.5], stickerBase, "new"), 24757) == [280.0110803324104, 71.89473684210526, 0.74])
+    expect(placementSpread([136.5, 73.0], 1.17, [336.0, 200.0], stickerBase, stickerLimits, placementRects([["rootX": 107.0, "rootY": 93.5, "width": 64.0, "height": 16.0], ["rootX": 194.5, "rootY": 64.5, "width": 93.5, "height": 37.5], ["rootX": 218.0, "rootY": 86.0, "width": 122.5, "height": 11.5], ["rootX": 142.0, "rootY": 70.0, "width": 72.0, "height": 35.0], ["rootX": 41.5, "rootY": 48.5, "width": 119.5, "height": 31.5], ["rootX": 179.0, "rootY": 60.0, "width": 136.0, "height": 24.5], ["rootX": 154.5, "rootY": 57.0, "width": 94.0, "height": 37.0]]), placementDiscs([["id": "g0", "x": 0.61, "y": 0.43, "width": 0.246], ["id": "g1", "x": 0.85, "y": 0.75, "width": 0.183], ["id": "g2", "x": 0.87, "y": 0.78, "width": 0.208], ["id": "g3", "x": 0.76, "y": 0.61, "width": 0.181], ["id": "g4", "x": 0.59, "y": 0.87, "width": 0.245]], [336.0, 200.0], stickerBase, "g0"), 32676) == [52.12188365650971, 135.88919667590022, 0.8189455352270048])
+    expect(placementSpread(nil, 1.01, [313.5, 187.0], stickerBase, stickerLimits, placementRects([["rootX": 157.0, "rootY": 92.5, "width": 46.0, "height": 22.5], ["rootX": 8.5, "rootY": 70.5, "width": 21.0, "height": 13.5], ["rootX": 194.5, "rootY": 140.0, "width": 84.0, "height": 8.5], ["rootX": 100.5, "rootY": 101.5, "width": 36.5, "height": 29.0], ["rootX": 229.5, "rootY": 158.5, "width": 28.5, "height": 15.5], ["rootX": 139.0, "rootY": 24.5, "width": 93.5, "height": 16.0]]), placementDiscs([["id": "g0", "x": 0.38, "y": 0.66, "width": 0.17], ["id": "g1", "x": 0.24, "y": 0.61, "width": 0.173], ["id": "g2", "x": 0.65, "y": 0.6, "width": 0.168], ["id": "g3", "x": 0.28, "y": 0.23, "width": 0.184], ["id": "g4", "x": 0.83, "y": 0.41, "width": 0.16], ["id": "g5", "x": 0.6, "y": 0.37, "width": 0.12]], [313.5, 187.0], stickerBase, "new"), 40595) == [165.8684210526315, 161.5263157894736, 0.6330935251798578])
+    expect(placementSpread([320.0, 148.5], 1.0, [361.0, 215.0], stickerBase, stickerLimits, placementRects([["rootX": 278.5, "rootY": 142.5, "width": 105.0, "height": 26.0], ["rootX": 47.0, "rootY": 151.0, "width": 141.0, "height": 24.5], ["rootX": 156.5, "rootY": 82.0, "width": 131.5, "height": 11.5], ["rootX": 207.0, "rootY": 11.0, "width": 37.5, "height": 20.0], ["rootX": 168.0, "rootY": 42.5, "width": 153.5, "height": 32.0], ["rootX": 144.0, "rootY": 23.0, "width": 65.5, "height": 29.0], ["rootX": 82.5, "rootY": 164.0, "width": 64.5, "height": 19.0]]), placementDiscs([["id": "g0", "x": 0.78, "y": 0.41, "width": 0.195], ["id": "g1", "x": 0.89, "y": 0.7, "width": 0.131], ["id": "g2", "x": 0.45, "y": 0.95, "width": 0.195], ["id": "g3", "x": 0.76, "y": 0.24, "width": 0.14], ["id": "g4", "x": 0.66, "y": 0.56, "width": 0.197], ["id": "g5", "x": 0.12, "y": 0.93, "width": 0.107], ["id": "g6", "x": 0.28, "y": 0.55, "width": 0.213]], [361.0, 215.0], stickerBase, "g0"), 48514) == [111.0, 41.0, 0.7196077142857142])
+    expect(placementSpread(nil, 1.0, [370.0, 236.5], stickerBase, stickerLimits, placementRects([["rootX": 176.5, "rootY": 78.0, "width": 136.0, "height": 27.5], ["rootX": 235.0, "rootY": 192.5, "width": 36.0, "height": 8.5], ["rootX": 104.5, "rootY": 15.5, "width": 95.0, "height": 16.5], ["rootX": 19.5, "rootY": 125.5, "width": 13.0, "height": 34.0], ["rootX": 232.5, "rootY": 173.0, "width": 132.0, "height": 26.5], ["rootX": 134.5, "rootY": 119.0, "width": 64.0, "height": 12.0]]), placementDiscs([["id": "g0", "x": 0.81, "y": 0.78, "width": 0.094], ["id": "g1", "x": 0.85, "y": 0.48, "width": 0.163], ["id": "g2", "x": 0.83, "y": 0.38, "width": 0.207], ["id": "g3", "x": 0.36, "y": 0.16, "width": 0.146], ["id": "g4", "x": 0.63, "y": 0.12, "width": 0.14], ["id": "g5", "x": 0.41, "y": 0.7, "width": 0.19], ["id": "g6", "x": 0.94, "y": 0.38, "width": 0.144], ["id": "g7", "x": 0.58, "y": 0.33, "width": 0.142]], [370.0, 236.5], stickerBase, "g0"), 56433) == [72.77008310249306, 180.3878116343491, 0.74])
+}
+
+test "a moved sticker that overlaps text shrinks and slides to the nearest free spot, as the native solver did" {
+    expect(!placementFits([13.0, -14.0], placementClamp(0.42, stickerLimits), [378.0, 225.0], stickerBase, placementRects([["rootX": 131.5, "rootY": 102.5, "width": 104.0, "height": 11.5], ["rootX": 64.0, "rootY": 145.0, "width": 61.5, "height": 20.5], ["rootX": 75.5, "rootY": 60.5, "width": 90.5, "height": 13.5], ["rootX": 38.0, "rootY": 115.0, "width": 160.0, "height": 36.0], ["rootX": 133.0, "rootY": 41.5, "width": 164.0, "height": 26.0], ["rootX": 275.5, "rootY": 54.5, "width": 9.5, "height": 39.0], ["rootX": 12.0, "rootY": 70.5, "width": 98.5, "height": 39.5]])))
+    expect(placementDrop([13.0, -14.0], placementClamp(0.42, stickerLimits), [378.0, 225.0], stickerBase, placementRects([["rootX": 131.5, "rootY": 102.5, "width": 104.0, "height": 11.5], ["rootX": 64.0, "rootY": 145.0, "width": 61.5, "height": 20.5], ["rootX": 75.5, "rootY": 60.5, "width": 90.5, "height": 13.5], ["rootX": 38.0, "rootY": 115.0, "width": 160.0, "height": 36.0], ["rootX": 133.0, "rootY": 41.5, "width": 164.0, "height": 26.0], ["rootX": 275.5, "rootY": 54.5, "width": 9.5, "height": 39.0], ["rootX": 12.0, "rootY": 70.5, "width": 98.5, "height": 39.5]]), stickerLimits) == [18.338759002770086, 18.338759002770086, 0.42])
+    expect(!placementFits([146.5, 125.5], placementClamp(0.99, stickerLimits), [341.5, 224.0], stickerBase, placementRects([["rootX": 63.5, "rootY": 143.5, "width": 128.0, "height": 32.0], ["rootX": 167.5, "rootY": 113.5, "width": 152.5, "height": 38.5], ["rootX": 233.5, "rootY": 138.5, "width": 32.5, "height": 16.0], ["rootX": 123.5, "rootY": 176.5, "width": 127.0, "height": 9.0], ["rootX": 253.0, "rootY": 113.5, "width": 71.5, "height": 36.0], ["rootX": 188.5, "rootY": 127.5, "width": 140.5, "height": 32.0], ["rootX": 147.5, "rootY": 187.5, "width": 81.5, "height": 8.5]])))
+    expect(placementDrop([146.5, 125.5], placementClamp(0.99, stickerLimits), [341.5, 224.0], stickerBase, placementRects([["rootX": 63.5, "rootY": 143.5, "width": 128.0, "height": 32.0], ["rootX": 167.5, "rootY": 113.5, "width": 152.5, "height": 38.5], ["rootX": 233.5, "rootY": 138.5, "width": 32.5, "height": 16.0], ["rootX": 123.5, "rootY": 176.5, "width": 127.0, "height": 9.0], ["rootX": 253.0, "rootY": 113.5, "width": 71.5, "height": 36.0], ["rootX": 188.5, "rootY": 127.5, "width": 140.5, "height": 32.0], ["rootX": 147.5, "rootY": 187.5, "width": 81.5, "height": 8.5]]), stickerLimits) == [133.65136980609418, 110.94776869806094, 0.99])
+    expect(!placementFits([104.5, 171.5], placementClamp(0.76, stickerLimits), [336.0, 200.0], stickerBase, placementRects([["rootX": 123.5, "rootY": 44.0, "width": 17.0, "height": 14.5], ["rootX": 56.5, "rootY": 64.5, "width": 123.5, "height": 10.0], ["rootX": 84.5, "rootY": 113.0, "width": 48.0, "height": 10.5], ["rootX": 155.5, "rootY": 123.0, "width": 74.0, "height": 11.5], ["rootX": 183.5, "rootY": 73.5, "width": 49.5, "height": 37.0], ["rootX": 120.5, "rootY": 131.5, "width": 64.0, "height": 34.0], ["rootX": 171.5, "rootY": 86.5, "width": 25.5, "height": 22.5], ["rootX": 131.5, "rootY": 145.0, "width": 134.0, "height": 26.0]])))
+    expect(placementDrop([104.5, 171.5], placementClamp(0.76, stickerLimits), [336.0, 200.0], stickerBase, placementRects([["rootX": 123.5, "rootY": 44.0, "width": 17.0, "height": 14.5], ["rootX": 56.5, "rootY": 64.5, "width": 123.5, "height": 10.0], ["rootX": 84.5, "rootY": 113.0, "width": 48.0, "height": 10.5], ["rootX": 155.5, "rootY": 123.0, "width": 74.0, "height": 11.5], ["rootX": 183.5, "rootY": 73.5, "width": 49.5, "height": 37.0], ["rootX": 120.5, "rootY": 131.5, "width": 64.0, "height": 34.0], ["rootX": 171.5, "rootY": 86.5, "width": 25.5, "height": 22.5], ["rootX": 131.5, "rootY": 145.0, "width": 134.0, "height": 26.0]]), stickerLimits) == [92.78812188365657, 167.24795567867056, 0.76])
+    expect(!placementFits([301.0, 169.0], placementClamp(0.81, stickerLimits), [349.5, 208.0], stickerBase, placementRects([["rootX": 189.5, "rootY": 68.5, "width": 48.0, "height": 15.5], ["rootX": 196.5, "rootY": 6.5, "width": 9.5, "height": 29.0], ["rootX": 172.5, "rootY": 11.0, "width": 9.5, "height": 10.0], ["rootX": 16.0, "rootY": 119.0, "width": 85.5, "height": 19.5], ["rootX": 273.5, "rootY": 51.0, "width": 55.0, "height": 22.0], ["rootX": 146.5, "rootY": 89.0, "width": 141.5, "height": 36.5], ["rootX": 251.5, "rootY": 173.0, "width": 82.5, "height": 38.0], ["rootX": 64.5, "rootY": 80.0, "width": 48.5, "height": 26.5]])))
+    expect(placementDrop([301.0, 169.0], placementClamp(0.81, stickerLimits), [349.5, 208.0], stickerBase, placementRects([["rootX": 189.5, "rootY": 68.5, "width": 48.0, "height": 15.5], ["rootX": 196.5, "rootY": 6.5, "width": 9.5, "height": 29.0], ["rootX": 172.5, "rootY": 11.0, "width": 9.5, "height": 10.0], ["rootX": 16.0, "rootY": 119.0, "width": 85.5, "height": 19.5], ["rootX": 273.5, "rootY": 51.0, "width": 55.0, "height": 22.0], ["rootX": 146.5, "rootY": 89.0, "width": 141.5, "height": 36.5], ["rootX": 251.5, "rootY": 173.0, "width": 82.5, "height": 38.0], ["rootX": 64.5, "rootY": 80.0, "width": 48.5, "height": 26.5]]), stickerLimits) == [305.2316135734073, 146.45599030470922, 0.75])
+    expect(!placementFits([130.5, 32.5], placementClamp(0.55, stickerLimits), [361.0, 215.0], stickerBase, placementRects([["rootX": 288.5, "rootY": 82.5, "width": 99.0, "height": 18.5], ["rootX": 188.5, "rootY": 139.5, "width": 95.0, "height": 28.0], ["rootX": 131.5, "rootY": 117.0, "width": 134.0, "height": 29.0], ["rootX": 3.5, "rootY": 5.5, "width": 110.5, "height": 37.0], ["rootX": 78.5, "rootY": 88.0, "width": 133.5, "height": 11.0]])))
+    expect(placementDrop([130.5, 32.5], placementClamp(0.55, stickerLimits), [361.0, 215.0], stickerBase, placementRects([["rootX": 288.5, "rootY": 82.5, "width": 99.0, "height": 18.5], ["rootX": 188.5, "rootY": 139.5, "width": 95.0, "height": 28.0], ["rootX": 131.5, "rootY": 117.0, "width": 134.0, "height": 29.0], ["rootX": 3.5, "rootY": 5.5, "width": 110.5, "height": 37.0], ["rootX": 78.5, "rootY": 88.0, "width": 133.5, "height": 11.0]]), stickerLimits) == [134.935, 30.935000000000002, 0.55])
+    expect(!placementFits([214.5, 160.5], placementClamp(0.54, stickerLimits), [370.0, 252.0], stickerBase, placementRects([["rootX": 197.5, "rootY": 60.5, "width": 80.0, "height": 20.5], ["rootX": 209.0, "rootY": 109.5, "width": 39.5, "height": 18.0], ["rootX": 45.5, "rootY": 61.5, "width": 129.5, "height": 36.5], ["rootX": 215.5, "rootY": 22.5, "width": 21.5, "height": 39.0], ["rootX": 112.5, "rootY": 161.0, "width": 93.5, "height": 18.5]])))
+    expect(placementDrop([214.5, 160.5], placementClamp(0.54, stickerLimits), [370.0, 252.0], stickerBase, placementRects([["rootX": 197.5, "rootY": 60.5, "width": 80.0, "height": 20.5], ["rootX": 209.0, "rootY": 109.5, "width": 39.5, "height": 18.0], ["rootX": 45.5, "rootY": 61.5, "width": 129.5, "height": 36.5], ["rootX": 215.5, "rootY": 22.5, "width": 21.5, "height": 39.0], ["rootX": 112.5, "rootY": 161.0, "width": 93.5, "height": 18.5]]), stickerLimits) == [228.06554016620512, 162.46997229916897, 0.54])
+    expect(!placementFits([250.5, 226.5], placementClamp(0.67, stickerLimits), [418.5, 249.0], stickerBase, placementRects([["rootX": 0.0, "rootY": 208.5, "width": 18.5, "height": 12.5], ["rootX": 15.5, "rootY": 28.0, "width": 120.0, "height": 29.5], ["rootX": 18.0, "rootY": 91.0, "width": 107.5, "height": 8.0], ["rootX": 233.5, "rootY": 3.0, "width": 101.0, "height": 24.0], ["rootX": 143.0, "rootY": 82.0, "width": 177.5, "height": 25.5], ["rootX": 247.5, "rootY": 209.0, "width": 75.0, "height": 7.0], ["rootX": 134.0, "rootY": 52.0, "width": 128.5, "height": 34.5]])))
+    expect(placementDrop([250.5, 226.5], placementClamp(0.67, stickerLimits), [418.5, 249.0], stickerBase, placementRects([["rootX": 0.0, "rootY": 208.5, "width": 18.5, "height": 12.5], ["rootX": 15.5, "rootY": 28.0, "width": 120.0, "height": 29.5], ["rootX": 18.0, "rootY": 91.0, "width": 107.5, "height": 8.0], ["rootX": 233.5, "rootY": 3.0, "width": 101.0, "height": 24.0], ["rootX": 143.0, "rootY": 82.0, "width": 177.5, "height": 25.5], ["rootX": 247.5, "rootY": 209.0, "width": 75.0, "height": 7.0], ["rootX": 134.0, "rootY": 52.0, "width": 128.5, "height": 34.5]]), stickerLimits) == [221.34708448753483, 221.34708448753483, 0.55])
+    expect(!placementFits([73.0, 194.0], placementClamp(0.87, stickerLimits), [336.0, 200.0], stickerBase, placementRects([["rootX": 4.0, "rootY": 0.5, "width": 122.5, "height": 9.5], ["rootX": 219.5, "rootY": 134.0, "width": 93.5, "height": 15.5], ["rootX": 91.0, "rootY": 110.5, "width": 63.0, "height": 25.0], ["rootX": 121.0, "rootY": 48.5, "width": 12.0, "height": 26.5], ["rootX": 140.5, "rootY": 87.0, "width": 57.0, "height": 38.0], ["rootX": 126.0, "rootY": 165.0, "width": 78.5, "height": 19.5], ["rootX": 43.0, "rootY": 166.5, "width": 101.5, "height": 10.5]])))
+    expect(placementDrop([73.0, 194.0], placementClamp(0.87, stickerLimits), [336.0, 200.0], stickerBase, placementRects([["rootX": 4.0, "rootY": 0.5, "width": 122.5, "height": 9.5], ["rootX": 219.5, "rootY": 134.0, "width": 93.5, "height": 15.5], ["rootX": 91.0, "rootY": 110.5, "width": 63.0, "height": 25.0], ["rootX": 121.0, "rootY": 48.5, "width": 12.0, "height": 26.5], ["rootX": 140.5, "rootY": 87.0, "width": 57.0, "height": 38.0], ["rootX": 126.0, "rootY": 165.0, "width": 78.5, "height": 19.5], ["rootX": 43.0, "rootY": 166.5, "width": 101.5, "height": 10.5]]), stickerLimits) == [63.55053739612189, 138.01037119113587, 0.87])
+    expect(!placementFits([92.0, 51.0], placementClamp(0.78, stickerLimits), [355.0, 212.0], stickerBase, placementRects([["rootX": 231.5, "rootY": 110.5, "width": 110.0, "height": 30.0], ["rootX": 68.5, "rootY": 95.0, "width": 50.5, "height": 7.0], ["rootX": 172.5, "rootY": 19.5, "width": 62.0, "height": 35.5], ["rootX": 1.0, "rootY": 17.5, "width": 157.0, "height": 19.5], ["rootX": 10.5, "rootY": 102.0, "width": 76.0, "height": 26.5], ["rootX": 240.0, "rootY": 45.5, "width": 35.0, "height": 39.0]])))
+    expect(placementDrop([92.0, 51.0], placementClamp(0.78, stickerLimits), [355.0, 212.0], stickerBase, placementRects([["rootX": 231.5, "rootY": 110.5, "width": 110.0, "height": 30.0], ["rootX": 68.5, "rootY": 95.0, "width": 50.5, "height": 7.0], ["rootX": 172.5, "rootY": 19.5, "width": 62.0, "height": 35.5], ["rootX": 1.0, "rootY": 17.5, "width": 157.0, "height": 19.5], ["rootX": 10.5, "rootY": 102.0, "width": 76.0, "height": 26.5], ["rootX": 240.0, "rootY": 45.5, "width": 35.0, "height": 39.0]]), stickerLimits) == [90.98817174515234, 63.45354570637119, 0.78])
+    expect(placementFits([291.5, 231.0], placementClamp(0.4, stickerLimits), [307.5, 252.5], stickerBase, placementRects([["rootX": 144.0, "rootY": 64.0, "width": 50.0, "height": 15.5], ["rootX": 185.5, "rootY": 136.0, "width": 137.5, "height": 34.0], ["rootX": 66.0, "rootY": 44.5, "width": 13.5, "height": 21.0], ["rootX": 29.0, "rootY": 25.5, "width": 116.0, "height": 6.5], ["rootX": 23.0, "rootY": 41.0, "width": 98.0, "height": 26.0], ["rootX": 32.5, "rootY": 98.0, "width": 17.0, "height": 34.5], ["rootX": 209.0, "rootY": 111.0, "width": 65.0, "height": 17.0], ["rootX": 239.5, "rootY": 1.0, "width": 123.0, "height": 6.0]])))
+}
+
+test "a card covered by text takes no sticker, and a sticker dropped past the edge stays whole on the card" {
+    expect(placementDrop([150, 140], 1, [370, 220], stickerBase, placementRects([["rootX": 0, "rootY": 0, "width": 370, "height": 220]]), stickerLimits) == nil)
+    expect(placementSpread(nil, 1, [370, 220], stickerBase, stickerLimits, placementRects([["rootX": 0, "rootY": 0, "width": 370, "height": 220]]), [], 7) == nil)
+    expect(placementDrop([-10, 110], 1.1, [370, 220], stickerBase, [], stickerLimits) == [16.398891966759006, 110.69252077562322, 0.38369304556354916])
+    expect(placementFits([16.398891966759006, 110.69252077562322], 0.38369304556354916, [370, 220], stickerBase, []))
+    expect(16.398891966759006 >= 370 * stickerBase * 0.38369304556354916 / 2)
+}
+
+test "the card answers a spread request with a spot inside the card and within the scale limits" {
+    set(size: [361, 214], stickers: [["id": "a", "x": 0.3, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": false]])
+    handle("spreadSticker", args: ["b", nil, 1, 11])
+    expect(stickerSpot != nil)
+    expect(stickerSpot[2] >= stickerLimits[0] && stickerSpot[2] <= stickerLimits[1])
+    expect(stickerSpot[0] > 0 && stickerSpot[0] < 361 && stickerSpot[1] > 0 && stickerSpot[1] < 214)
+}
+
+test "the account name is shown in capitals and spoken in capitals on the own card only" {
+    handle("wallet", args: ["1000000000", ["selected": ["rate": 2, "symbol": "$"], "usd": ["rate": 3, "symbol": "$"]], ".", ",", "Jane Roe", "addr", false])
+    expect(name == "JANE ROE")
+    expect(spoken.details == "$2.00, JANE ROE")
+    handle("wallet", args: ["1000000000", nil, ".", ",", "Élan ß", "addr", false])
+    expect(name == "ÉLAN SS" && spoken.details == "ÉLAN SS")
+    handle("wallet", args: ["1000000000", ["selected": nil, "usd": ["rate": 2, "symbol": "$"]], ".", ",", "Jane Roe", "addr", true])
+    expect(name == "JANE ROE")
+    expect(spoken.details == "$2.00, Jane Roe")
+}
+
+test "a peer card without a balance shows zero, the own card shows a dash until its balance loads" {
+    handle("wallet", args: [nil, ["selected": nil, "usd": ["rate": 2, "symbol": "$"]], ".", ",", "Jane Roe", "addr", true])
+    expect(integral == "0" && fiat == "$0")
+    handle("wallet", args: [nil, ["selected": nil, "usd": ["rate": 2, "symbol": "$"]], ".", ",", "", "", false])
+    expect(integral == "0" && fiat == "—")
+}
+
+test "a sticker whose picture has not loaded yet stays hidden until it has" {
+    set(size: [361, 214])
+    set(stage: ["sent": ["b"]])
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": false, "playable": false], ["id": "b", "x": 0.6, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true, "playable": false], ["id": "c", "x": 0.2, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true, "playable": false]], nil, false])
+    expect(stickers[0].hidden == true && stickers[1].hidden == true && stickers[2].hidden == false)
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true, "playable": false]], nil, false])
+    expect(stickers[0].hidden == false)
+}
+
+test "a pinched sticker over the QR code slides to the nearest free spot the native solver picks" {
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.8, "y": 0.46, "width": 0.184819944598, "scale": 0.8, "aspect": 1, "angle": 1.45, "playable": false]], selectedSticker: "a")
+    handle("cardPinch", args: [0.1, 0, false])
+    handle("cardPinch", args: [0, 0, true])
+    expectEvent("stickerEdited", args: ["a", placementDrop([0.8 * 361, 0.46 * 214], stickerScaleOf(state("stickers")[0]), [361, 214], stickerBase, stickerObstacles(), stickerLimits)[0] / 361, placementDrop([0.8 * 361, 0.46 * 214], stickerScaleOf(state("stickers")[0]), [361, 214], stickerBase, stickerObstacles(), stickerLimits)[1] / 214, state("stickers")[0].angle, placementDrop([0.8 * 361, 0.46 * 214], stickerScaleOf(state("stickers")[0]), [361, 214], stickerBase, stickerObstacles(), stickerLimits)[2], "moved"])
+    expect(stickerObstacles() == [[53.833108108108114, 74, 69, 34], [20.416216216216217, 108.22702702702703, 19.999999999999996, 22.999999999999986], [262, 77, 56, 44], [15.537837837837841, 71.15135135135137, 35.270270270270274, 35.270270270270274]])
+    expect(!placementFits([0.8 * 361, 0.46 * 214], 0.88, [361, 214], stickerBase, stickerObstacles()))
+    expect(placementDrop([0.8 * 361, 0.46 * 214], 0.88, [361, 214], stickerBase, stickerObstacles(), stickerLimits) == [288.696, 48.696000000000005, 0.88])
+}
+
+test "spreading excludes the sticker being placed, so it lands where it would on an empty card" {
+    set(size: [361, 214], stickers: [["id": "a", "x": 0.6, "y": 0.6, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": false]])
+    handle("spreadSticker", args: ["a", nil, 1, 11])
+    expect(stickerSpot == placementSpread(nil, 1, [361, 214], stickerBase, stickerLimits, stickerObstacles(), [], 11))
+    expect(stickerSpot != placementSpread(nil, 1, [361, 214], stickerBase, stickerLimits, stickerObstacles(), placementDiscs(stickers, [361, 214], stickerBase, "b"), 11))
+}
+
+test "the card hides a sent, dragged or carried sticker and marks one still landing" {
+    expect(stagedSticker(["id": "a", "hasArt": true], [:]).hidden == false && stagedSticker(["id": "a", "hasArt": true], [:]).landing == false)
+    expect(stagedSticker(["id": "a", "hasArt": true], ["sent": ["a"]]).hidden)
+    expect(stagedSticker(["id": "a", "hasArt": true], ["dragging": "a"]).hidden && !stagedSticker(["id": "a", "hasArt": true], ["dragging": "b"]).hidden)
+    expect(stagedSticker(["id": "a", "hasArt": true], ["carried": [["id": "a", "kind": "stick", "contacted": false, "handedOff": false]]]).hidden)
+    expect(stagedSticker(["id": "a", "hasArt": true], ["carried": [["id": "a", "kind": "stick", "contacted": false, "handedOff": false]]]).landing)
+    expect(!stagedSticker(["id": "a", "hasArt": true], ["carried": [["id": "a", "kind": "stick", "contacted": true, "handedOff": true]]]).hidden)
+    expect(!stagedSticker(["id": "a", "hasArt": true], ["carried": [["id": "a", "kind": "stick", "contacted": true, "handedOff": true]]]).landing)
+    expect(!stagedSticker(["id": "a", "hasArt": true], ["carried": [["id": "a", "kind": "back", "contacted": false, "handedOff": false]]]).hidden)
+}
+
+test "a sticker on the card offers its menu only while nothing else holds it" {
+    expect(cardStickerMenu(["id": "a", "gift": true, "hasArt": true, "canStyle": true], ["canEdit": true, "placed": ["a"], "styled": ["a"]], false) == ["styled": true, "canStyle": true, "onCard": true])
+    expect(cardStickerMenu(["id": "a", "gift": true, "hasArt": true], ["canEdit": true, "placed": ["a"]], false) == ["styled": false, "canStyle": false, "onCard": true])
+    expect(cardStickerMenu(["id": "a", "gift": false, "hasArt": true], ["canEdit": true, "placed": ["a"]], false) == nil)
+    expect(cardStickerMenu(["id": "a", "hasArt": true], ["canEdit": true, "placed": ["a"]], true) == nil)
+    expect(cardStickerMenu(["id": "a", "hasArt": true], ["canEdit": true, "placed": ["a"], "dragging": "b"], false) == nil)
+    expect(cardStickerMenu(["id": "a", "hasArt": true], ["canEdit": true, "placed": ["a"], "carried": [["id": "a", "kind": "stick", "handedOff": true]]], false) == nil)
+    expect(cardStickerMenu(["id": "a", "hasArt": false], ["canEdit": true, "placed": ["a"]], false) == nil)
+    expect(cardStickerMenu(["id": "a", "hasArt": true], ["canEdit": false, "placed": ["a"]], false) == nil)
+    expect(cardStickerMenu(nil, ["canEdit": true], false) == nil)
+}
+
+test "a dropped sticker is placed where it lands, spread by the solver when tossed, snapped back to the card or returned" {
+    set(size: [361, 214])
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true, "playable": false]], nil, false])
+    handle("dropSticker", args: ["b", 100, 80, 1.2, false, false, 7])
+    expect(state("stickerDrop") == ["kind": "place", "spot": [100, 80, 1.2]])
+    handle("dropSticker", args: ["b", 100, 80, 1, true, false, 7])
+    expect(state("stickerDrop").kind == "place" && state("stickerDrop").spot[2] >= stickerLimits[0])
+    expect(stickerDropOutcome(nil, true, true) == ["kind": "snapBack"])
+    expect(stickerDropOutcome(nil, true, false) == ["kind": "return"] && stickerDropOutcome(nil, false, true) == ["kind": "return"])
+    set(size: [0, 0])
+    handle("dropSticker", args: ["a", 100, 80, 1, true, true, 7])
+    expect(state("stickerDrop") == ["kind": "snapBack"])
+    handle("dropSticker", args: ["b", 100, 80, 1, true, true, 7])
+    expect(state("stickerDrop") == ["kind": "return"])
+}
+
+test "only one sticker on the card carries its colours" {
+    handle("restyleStickers", args: [["a"], "b", "gain"])
+    expect(state("stickerStyled") == ["b"])
+    handle("restyleStickers", args: [["a"], "a", "drop"])
+    expect(state("stickerStyled") == [])
+    handle("restyleStickers", args: [["a"], "b", "keep"])
+    expect(state("stickerStyled") == ["a"])
+}
+
+test "the card tells the wallet when a sticker edit starts and ends" {
+    set(editing: ["id": "a"])
+    expectEvent("stickerEditing", count: 1)
+    set(editing: nil)
+    expectEvent("stickerEditing", count: 2)
+}
+
+test "the card keeps its stock shine table, so scrolling does not mix the colours again" {
+    expect(count(state("stockShineTable")) == 0)
+    handle("wallet", args: ["29040000000", nil, ".", ",", "Owner", "UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG", false])
+    expect(state("stockShineTable") == stockShine(shineRaws()))
+    expect(count(state("stockShineTable")) == 201)
+}
+
+test "the card counts as folded only at the end of the scroll" {
+    set(size: [370, 220], collapse: 0.99)
+    expect(!state("folded"))
+    set(collapse: 1)
+    expect(state("folded"))
+    set(collapse: 0.5)
+    expect(!state("folded"))
+}

@@ -4,12 +4,24 @@ meta analytics = "peer_info.stats"
 meta ready = "data"
 meta priority = "medium"
 
-import groupsStats
+import navigate
 import peers
+import stats
+import theme
+import time
 
-state data = nil from groupsStats.state()
-state members = [] from peers.get(rankingPeerIds(data))
+state peerId = ""
+state data = nil from stats.group(peerId)
+state inks = nil from theme.components([.text, .green, .red])
+state rankings = nil
+state members = [] from peers.get(rankingPeerIds(rankings))
 state expanded = ["posters": false, "admins": false, "inviters": false]
+
+on change(name) {
+    if name == "data" {
+        rankings = data == nil ? nil : ["posters": data.posters, "admins": data.admins, "inviters": data.inviters]
+    }
+}
 
 func rankedPosters(stats) = filter(stats.posters, member => member.hasTitle && member.messageCount > 0)
 func rankedAdmins(stats) = filter(stats.admins, member => member.hasTitle && (member.deletedCount > 0 || member.kickedCount > 0 || member.bannedCount > 0))
@@ -17,12 +29,10 @@ func rankedInviters(stats) = filter(stats.inviters, member => member.hasTitle &&
 
 func rankedIds(stats) {
     let ids = unique(map(rankedPosters(stats), "id") + map(rankedAdmins(stats), "id") + map(rankedInviters(stats), "id"))
-    let negative = sortBy(filter(ids, id => startsWith(id, "-")), id => padStart(substring(id, 1), 19, "0"))
-    let positive = sortBy(filter(ids, id => !startsWith(id, "-")), id => padStart(id, 19, "0"))
-    return reverse(negative) + positive
+    return sortBy(ids, id => parseInt(id))
 }
 
-func rankingPeerIds(stats) = stats == nil ? [] : rankedIds(stats)
+func rankingPeerIds(stats) = stats == nil || (count(stats.posters) == 0 && count(stats.admins) == 0 && count(stats.inviters) == 0) ? [] : rankedIds(stats)
 func known(ranking, peers) = filter(ranking, member => peers[member.id] != nil)
 func metricText(key, value) = value > 0 ? l10n(key, value) : nil
 
@@ -38,18 +48,6 @@ func status(id, member) {
     return join(filter(metrics, text => text != nil), ", ")
 }
 
-func overviewTile(item, index, colors) {
-    let value = item.value
-    let change = value.current - value.previous
-    let percentage = value.previous > 0 && change != 0 ? " (" + fixed(abs(change / value.previous) * 100, 2) + "%)" : ""
-    let detail = change == 0 ? "" : (change > 0 ? "+" : "-") + value.deltaMagnitude + percentage
-    let spoken = detail == "" ? value.value : value.value + " " + detail
-    let merged = change < 0 ? colors.textMatchesRed : colors.textMatchesGreen
-    let tint = detail == "" || merged ? "" : change < 0 && !colors.redMatchesGreen ? "red" : "green"
-    return ["id": index, "title": item.title, "value": merged ? spoken : value.value, "spokenValue": spoken,
-            "detail": merged ? "" : detail, "tint": tint]
-}
-
 func loadedOverviewTiles(values, colors) {
     let items = [
         ["title": l10n("Stats.GroupMembers"), "value": values.members, "visible": values.members.current > 0],
@@ -57,15 +55,18 @@ func loadedOverviewTiles(values, colors) {
         ["title": l10n("Stats.GroupViewers"), "value": values.viewers, "visible": values.viewers.current > 0],
         ["title": l10n("Stats.GroupPosters"), "value": values.posters, "visible": values.posters.current > 0]
     ]
-    return map(filter(items, "visible"), (item, index) => overviewTile(item, index, colors))
+    return map(filter(items, "visible"), (item, index) => overviewTile(item, index, colors ?? [:]))
 }
 
-func groupOverview(stats, loading) {
-    let tiles = loading ? map([0, 1, 2, 3], index => ["id": index, "title": "0", "value": "0", "spokenValue": "0", "detail": "", "tint": ""])
-                        : loadedOverviewTiles(stats.overview, stats.overviewColors)
-    return ["id": "overview", "state": loading ? "skeleton" : "overview",
-            "rows": map(chunk(tiles, 2), (row, index) => ["id": index * 2, "tiles": row])]
+func formatPeriodDate(ts) {
+    let p = time.dateParts(ts)
+    return p == nil ? "" : padStart(str(p.day), 2, "0") + "." + padStart(str(p.month), 2, "0") + "." + padStart(str(p.year), 4, "0")
 }
+
+func periodRange(dates) = dates == nil ? ""
+    : (dates.start ?? formatPeriodDate(dates.minDate)) + " – " + (dates.end ?? formatPeriodDate(dates.maxDate))
+
+func groupOverview(stats, loading) = overviewModel(loading ? [] : loadedOverviewTiles(stats.overview, overviewInks(inks)), loading, 4)
 
 func groupGraphs(charts, loading) {
     let graphs = [
@@ -84,37 +85,55 @@ func groupGraphs(charts, loading) {
 
 component DatedHeader(text, dates) {
     HStack(spacing: 0, alignment: .bottom) {
-        Text(text).font(.caption).color(.listGray)
+        ListSectionCaption(text: text)
         Spacer()
-        Text(dates).font(size: 12).color(.listGray).lineLimit(1).offset(y: 2)
+        Label(text: dates, role: .callout, tone: .muted).lineLimit(1).offset(y: 2)
     }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34)
 }
 
 component ChartSection(graph, chart) {
     SectionGap()
     Header(text: l10n(graph.titleKey))
-    StatsChart(chart: chart).id(graph.id)
+    if graph.id == "growthGraph" {
+        GrowthChart(chart: chart).id(graph.id)
+    } else {
+        StatsChart(chart: chart).id(graph.id)
+    }
+}
+
+let rankingRowHeight = 56
+
+component RankedPeer(id, member, peer) {
+    PeerRow(id: id + "-" + member.id, avatar: peer.avatar, title: peer.title, status: status(id, member), height: rankingRowHeight, photo: 36)
+        .onTap { navigate.peer(member.id) }
 }
 
 component Ranking(id, title, dates, entries, peers) {
-    let visible = expanded[id] ? entries : slice(entries, 0, 10)
-    let remaining = count(entries) - count(visible)
+    let preview = slice(entries, 0, 10)
+    let remaining = count(entries) - count(preview)
+    SectionGap()
     DatedHeader(text: title, dates: dates)
-    Card(trailing: remaining > 0 ? 0 : 1) {
-        for member, i in visible key member.id {
-            let peer = peers[member.id][0]
-            PeerRow(id: id + "-" + member.id, avatar: peer.avatar, title: peer.title, status: status(id, member), height: 56, photo: 36)
-                .onTap { groupsStats.openProfile(member.id) }
-            if i < count(visible) - 1 || remaining > 0 {
-                RowSeparator(inset: 46)
-            }
+    Card(trailing: remaining > 0 && !expanded[id] ? 0 : 1) {
+        for member, i in preview key member.id {
+            if i > 0 { RowSeparator(inset: 46) }
+            RankedPeer(id: id, member: member, peer: peers[member.id][0])
         }
-        if remaining > 0 {
+        if remaining > 0 && expanded[id] {
+            List(spacing: 0) {
+                for member in slice(entries, count(preview), count(entries)) key member.id {
+                    VStack(spacing: 0) {
+                        RowSeparator(inset: 46)
+                        RankedPeer(id: id, member: member, peer: peers[member.id][0])
+                    }
+                }
+            }.frame(height: remaining * rankingRowHeight)
+        } else if remaining > 0 {
+            RowSeparator(inset: 46)
             Row(id: "reveal-" + id) {
                 ZStack(alignment: .leading) {
-                    Image("icon.chatSearchUp").padding(leading: 4)
+                    Picture(name: "icon.chatSearchUp").padding(leading: 4)
                 }.frame(width: 52)
-                Text(l10n("Stats.ShowMore_other", remaining)).font(.row).color(.accent).offset(y: -1)
+                Label(text: l10n("Stats.ShowMore_other", remaining), role: .row, tone: .accent).offset(y: -1)
                 Spacer()
             }.pixelCenter("round").onTap { expanded[id] = true }
         }
@@ -126,7 +145,7 @@ FillScreen(bottom: 0) {
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .leading) {
                 let loading = data.dates == nil
-                let dates = loading ? "" : data.dates.start + " – " + data.dates.end
+                let dates = loading ? "" : periodRange(data.dates)
                 SectionGap()
                 if loading {
                     Header(text: l10n("Stats.GroupOverview"))
@@ -135,29 +154,22 @@ FillScreen(bottom: 0) {
                 }
                 StatisticsOverview(overview: groupOverview(data, loading)).id("overview")
                 for graph in groupGraphs(data.charts, loading) key graph.id { ChartSection(graph: graph, chart: data.charts[graph.id]) }
-                if !loading {
+                if !loading && count(members) > 0 {
                     let peerIndex = groupBy(members, "id")
-                    let posters = known(rankedPosters(data), peerIndex)
-                    let admins = known(rankedAdmins(data), peerIndex)
-                    let inviters = known(rankedInviters(data), peerIndex)
-                    SectionGap()
+                    let posters = known(rankedPosters(rankings), peerIndex)
+                    let admins = known(rankedAdmins(rankings), peerIndex)
+                    let inviters = known(rankedInviters(rankings), peerIndex)
                     if count(posters) > 0 {
                         Ranking(id: "posters", title: l10n("Stats.GroupTopPostersTitle"), dates: dates, entries: posters, peers: peerIndex)
                     }
                     if count(admins) > 0 {
-                        if count(posters) > 0 { SectionGap() }
                         Ranking(id: "admins", title: l10n("Stats.GroupTopAdminsTitle"), dates: dates, entries: admins, peers: peerIndex)
-                    } else {
-                        SectionGap()
                     }
                     if count(inviters) > 0 {
-                        if count(posters) > 0 && count(admins) > 0 { SectionGap() }
                         Ranking(id: "inviters", title: l10n("Stats.GroupTopInvitersTitle"), dates: dates, entries: inviters, peers: peerIndex)
                     }
-                    if count(inviters) == 0 || (count(posters) > 0 && count(admins) > 0) {
-                        SectionGap()
-                    }
                 }
+                if !loading { SectionGap() }
             }.frame(width: "infinity", maxWidth: 640)
         }.fillWidth().pixelCenter()
     }

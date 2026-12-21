@@ -15,10 +15,7 @@ public struct LoomPluginSignature: Codable {
     public let keyID: String
     public let signature: Data
 
-    public init(keyID: String, signature: Data) {
-        self.keyID = keyID
-        self.signature = signature
-    }
+    public init(keyID: String, signature: Data) { self.keyID = keyID; self.signature = signature }
 }
 
 public struct LoomPluginPackage {
@@ -43,38 +40,27 @@ public struct LoomPluginPackage {
 
     public var budget: LoomPluginBudget { .engine(manifest.minimumEngineVersion) }
 
-    public var budgetSummary: [String: String] {
-        let budget = self.budget
-        return documentBinaries.compactMapValues { binary in
-            guard let doc = try? Document(data: binary) else { return nil }
-            return "nodes=\(doc.nodes.count)/\(budget.nodes) exprs=\(doc.exprs.count)/\(budget.expressions) actions=\(doc.actions.count)/\(budget.actions) sources=\(doc.sources.count)/\(budget.sources) state=\(doc.state.count)/\(budget.stateSlots) bytes=\(binary.count)/\(budget.documentBytes)"
-        }
-    }
-
     func overruns(_ limits: LoomPluginBudget) -> [String] {
         var found: [String] = []
+        func check(_ value: Int, _ limit: Int, _ label: String) { if value > limit { found.append("\(value) \(label) (\(limit))") } }
         let sourceFiles = files.filter { !$0.key.hasPrefix("assets/") && $0.key != "signature.json" }
         if let (path, data) = sourceFiles.sorted(by: { $0.key < $1.key }).first(where: { $0.value.count > limits.sourceBytes }) {
             found.append("\(path) at \(data.count) bytes (\(limits.sourceBytes) per source file)")
         }
-        let total = files.values.reduce(0) { $0 + $1.count }
-        if total > limits.packageBytes { found.append("\(total) bytes in the package (\(limits.packageBytes))") }
-        let models = files.keys.filter(Self.isModelAsset).count
-        if models > limits.modelAssets { found.append("\(models) 3D models (\(limits.modelAssets))") }
+        check(files.values.reduce(0) { $0 + $1.count }, limits.packageBytes, "bytes in the package")
+        check(files.keys.filter(Self.isModelAsset).count, limits.modelAssets, "3D models")
         for (name, payload) in importedModels.sorted(by: { $0.key < $1.key }) {
-            if let clips = try? ModelPreviewPayload.decode(payload, limits: .plugin).animations.count, clips > limits.modelClips {
-                found.append("\(clips) animation clips in \(name) (\(limits.modelClips))")
+            if let clips = try? ModelPreviewPayload.decode(payload, limits: .plugin).animations.count {
+                check(clips, limits.modelClips, "animation clips in \(name)")
             }
         }
-        if let hashes = manifest.assetHashes, hashes.count > limits.assetHashes { found.append("\(hashes.count) assetHashes entries (\(limits.assetHashes))") }
+        if let hashes = manifest.assetHashes { check(hashes.count, limits.assetHashes, "assetHashes entries") }
         let sounds = files.filter { Self.isAudioAsset($0.key) }
-        if sounds.count > limits.audioAssets { found.append("\(sounds.count) sounds (\(limits.audioAssets))") }
-        let soundBytes = sounds.values.reduce(0) { $0 + $1.count }
-        if soundBytes > limits.audioBytes { found.append("\(soundBytes) bytes of sounds (\(limits.audioBytes))") }
-        let decodedBytes = importedSounds.values.reduce(0) { $0 + $1.count }
-        if decodedBytes > limits.decodedAudioBytes { found.append("\(decodedBytes) bytes of decoded sounds (\(limits.decodedAudioBytes))") }
+        check(sounds.count, limits.audioAssets, "sounds")
+        check(sounds.values.reduce(0) { $0 + $1.count }, limits.audioBytes, "bytes of sounds")
+        check(importedSounds.values.reduce(0) { $0 + $1.count }, limits.decodedAudioBytes, "bytes of decoded sounds")
         for (id, binary) in documentBinaries.sorted(by: { $0.key < $1.key }) {
-            if binary.count > limits.documentBytes { found.append("\(binary.count) compiled bytes in \(id) (\(limits.documentBytes))") }
+            check(binary.count, limits.documentBytes, "compiled bytes in \(id)")
             if let doc = try? Document(data: binary), let overrun = limits.overrun(doc) { found.append("\(overrun) in \(id)") }
         }
         return found
@@ -112,38 +98,45 @@ public struct LoomPluginPackage {
     static let addonPrelude = try? LoomCompiler.PreparedPrelude(LoomAddonPrelude.source)
 
     public static func compileInProcess(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> Document {
+        try compileInProcess(source, sourceID, modules, libraries: LoomPluginLibraries.declarations(), trust: .user)
+    }
+
+    private static func compileInProcess(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver,
+                                         libraries: LoomLibraries, trust: LoomTrust) throws -> Document {
         guard let prelude = addonPrelude else {
-            return try LoomCompiler.compile(source, libraries: LoomPluginLibraries.declarations(), trust: .user, modules: modules, sourceID: sourceID)
+            return try LoomCompiler.compile(source, libraries: libraries, trust: trust, modules: modules, sourceID: sourceID)
         }
-        return try LoomCompiler.compile(source, prelude: prelude, libraries: LoomPluginLibraries.declarations(), trust: .user, modules: modules, sourceID: sourceID)
+        return try LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: trust, modules: modules, sourceID: sourceID)
+    }
+
+    package static func largeStackCompiler(fallback: Error) -> Compile {
+        { source, sourceID, modules in
+            var result: Result<Document, Error> = .failure(fallback)
+            let done = DispatchSemaphore(value: 0)
+            let thread = Thread {
+                result = Result { try compileInProcess(source, sourceID, modules) }
+                done.signal()
+            }
+            thread.stackSize = 64 * 1024 * 1024
+            thread.start()
+            done.wait()
+            return try result.get()
+        }
     }
 
     public static func compileAppInProcess(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> Document {
         guard LoomPluginRecord.allowsAppTrust else { throw LoomPluginError.denied("App access is available only in Debug builds") }
-        let libraries = LoomPluginLibraries.appDeclarations()
-        guard let prelude = addonPrelude else {
-            return try LoomCompiler.compile(source, libraries: libraries, trust: .app, modules: modules, sourceID: sourceID)
-        }
-        return try LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: .app, modules: modules, sourceID: sourceID)
+        return try compileInProcess(source, sourceID, modules, libraries: LoomPluginLibraries.appDeclarations(), trust: .app)
     }
 
     public static func compileMessageInProcess(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> Document {
-        let document: Document
-        if let prelude = addonPrelude {
-            document = try LoomCompiler.compile(source, prelude: prelude, libraries: LoomWidgetProfile.libraries, trust: .untrusted, modules: modules, sourceID: sourceID)
-        } else {
-            document = try LoomCompiler.compile(source, libraries: LoomWidgetProfile.libraries, trust: .untrusted, modules: modules, sourceID: sourceID)
-        }
+        let document = try compileInProcess(source, sourceID, modules, libraries: LoomWidgetProfile.libraries, trust: .untrusted)
         try LoomWidgetProfile.validate(document)
         return document
     }
 
     public static var messageCompiler: Compile {
         Bundle.main.bundleURL.pathExtension == "app" ? compileMessageIsolated : compileMessageInProcess
-    }
-
-    public init(folder: URL, development: Bool = false, verifier: VerifySignature? = nil, compile: Compile? = nil, importModel: ImportModel? = nil, decodeAudio: DecodeAudio? = nil) throws {
-        try self.init(files: Self.readFiles(folder), development: development, verifier: verifier, compile: compile, importModel: importModel, decodeAudio: decodeAudio)
     }
 
     package static func readFiles(_ folder: URL) throws -> [String: Data] {
@@ -241,95 +234,24 @@ public struct LoomPluginPackage {
             signer = nil
             signature = nil
         }
-        let modelPaths = files.keys.filter { Self.isModelAsset($0) }.sorted()
-        guard modelPaths.isEmpty || manifest.requestedGrants.contains(LoomPluginManifest.modelAssetsPermission) else {
-            throw LoomPluginError.denied("Declare assets.3d to bundle 3D models")
-        }
-        guard modelPaths.count <= budget.modelAssets else {
-            throw budget.refusal("The package has \(modelPaths.count) 3D models (limit \(budget.modelAssets))", fitsDoubled: modelPaths.count <= LoomPluginBudget.doubled.modelAssets)
-        }
-        var totalRawBytes = 0
-        let modelAssets = try modelPaths.map { path in
-            guard let rawData = files[path], !rawData.isEmpty else {
-                throw LoomPluginError.invalid("Empty 3D model asset \(path)")
-            }
-            guard rawData.count <= Self.maxModelAssetBytes else {
-                throw LoomPluginError.budget("3D model asset \(path) exceeds size limit")
-            }
-            totalRawBytes += rawData.count
-            guard totalRawBytes <= Self.maxTotalModelAssetBytes else {
-                throw LoomPluginError.budget("Total 3D model assets exceed size limit")
-            }
-            let assetHash = manifest.assetHashes?[path]
-            guard assetHash != nil || hasPackageIntegrity else {
-                throw LoomPluginError.invalid("3D model asset \(path) requires an integrity hash")
-            }
-            let ext = (path as NSString).pathExtension
-            guard Self.isSafeModelBytes(rawData, extension: ext) else {
-                throw LoomPluginError.invalid("3D model asset \(path) contains invalid or executable content")
-            }
-            return (path: path, data: rawData, ext: ext, hash: assetHash ?? Self.sha256Hex(rawData))
-        }
-        var imported: [String: Data] = [:]
-        if !modelAssets.isEmpty {
-            guard let importer = importModel ?? Self.isolatedModelImporter else {
-                throw LoomPluginError.unavailable("3D model import service is unavailable")
-            }
-            var totalImportedBytes = 0
-            for (path, data, ext, hash) in modelAssets {
-                let payloadData = try importer(data, ext, hash)
-                guard payloadData.count <= Self.maxImportedModelPayloadBytes else {
-                    throw LoomPluginError.budget("Imported 3D payload for \(path) exceeds size limit")
-                }
-                totalImportedBytes += payloadData.count
-                guard totalImportedBytes <= Self.maxTotalImportedModelPayloadBytes else {
-                    throw LoomPluginError.budget("Total imported 3D payloads exceed size limit")
-                }
-                let clips: Int
-                do {
-                    clips = try ModelPreviewPayload.decode(payloadData, limits: .plugin).animations.count
-                } catch ModelPreviewPayloadError.limitExceeded {
-                    throw LoomPluginError.budget("Imported 3D model \(path) exceeds complexity limits")
-                } catch {
-                    throw LoomPluginError.invalid("Imported 3D payload for \(path) is invalid")
-                }
-                guard clips <= budget.modelClips else {
-                    throw budget.refusal("3D model \(path) has \(clips) animation clips (limit \(budget.modelClips))", fitsDoubled: true)
-                }
-                let shortName = String(path.dropFirst("assets/".count))
-                imported[shortName] = payloadData
-            }
-        }
+        let imported = try Self.importModels(files: files, manifest: manifest, budget: budget, hasPackageIntegrity: hasPackageIntegrity, importModel: importModel)
         let sounds = try Self.importSounds(files: files, manifest: manifest, budget: budget, hasPackageIntegrity: hasPackageIntegrity, decode: decodeAudio)
-        var compiled: [String: Data] = [:]
-        var invocable = Set<String>()
-        let compiler: Compile
-        if let compile {
-            compiler = compile
-        } else if Bundle.main.bundleURL.pathExtension == "app" {
-            compiler = Self.compileIsolated
-        } else {
-            compiler = Self.compileInProcess
-        }
+        var compiled: [String: Data] = [:], invocable = Set<String>()
+        let compiler = compile ?? (Bundle.main.bundleURL.pathExtension == "app" ? Self.compileIsolated : Self.compileInProcess)
         let backgroundDocs = Set(manifest.extensions.filter { $0.point.background }.map(\.document))
         let messageDocs = Self.messageDocuments(manifest)
+        let resolver = Self.moduleResolver(
+            files: files, fallbackImporter: "",
+            invalidPath: { LoomPluginError.invalid("Invalid module path") },
+            missing: { _ in LoomPluginError.invalid("Module is outside the package documents") },
+            decode: Self.source
+        )
         for (id, path) in manifest.documents.sorted(by: { $0.key < $1.key }) {
             guard let source = Self.source(files[path]) else { throw LoomPluginError.invalid("Missing or invalid source \(path)") }
             let message = messageDocs.contains(id)
             let binary: Data
             do {
-                binary = try (message ? Self.messageCompiler : compiler)(source, path) { path, importer in
-                    guard !path.hasPrefix("/"), path.utf8.count <= 200, !path.contains("\\") else {
-                        throw LoomPluginError.invalid("Invalid module path")
-                    }
-                    let base = (importer ?? "").split(separator: "/").dropLast().joined(separator: "/")
-                    let resolved = (("/" + base + "/" + path) as NSString).standardizingPath
-                    let member = String(resolved.dropFirst())
-                    guard member.hasPrefix("documents/"), member.hasSuffix(".loom"), let text = Self.source(files[member]) else {
-                        throw LoomPluginError.invalid("Module is outside the package documents")
-                    }
-                    return LoomModuleSource(id: member, text: text)
-                }.encoded()
+                binary = try (message ? Self.messageCompiler : compiler)(source, path, resolver).encoded()
             } catch let error as CompileError {
                 throw LoomPluginError.invalid("\(path):\(error.line):\(error.column): \(error.message)")
             } catch let error as LoomCompilation.Failure {
@@ -348,24 +270,25 @@ public struct LoomPluginPackage {
             } else {
                 try LoomPluginRuntime.validate(doc, manifest: manifest, documentID: id, trust: trust)
             }
-            if backgroundDocs.contains(id), doc.handlers.contains(where: { $0.name == "invoke" && $0.parameters == 1 }) {
-                invocable.insert(id)
-            }
+            if backgroundDocs.contains(id), doc.handlers.contains(where: { $0.name == "invoke" && $0.parameters == 1 }) { invocable.insert(id) }
             compiled[id] = binary
         }
-        guard backgroundDocs == invocable else {
-            throw LoomPluginError.invalid("Background extensions require on invoke(context)")
+        guard backgroundDocs == invocable else { throw LoomPluginError.invalid("Background extensions require on invoke(context)") }
+        self.manifest = manifest; self.digest = digest; self.signer = signer; self.signature = signature
+        self.files = files; self.importedModels = imported; self.importedSounds = sounds
+        self.localizations = localizations; self.documentBinaries = compiled; self.trust = trust
+    }
+
+    static func moduleResolver(files: [String: Data], fallbackImporter: String,
+                               invalidPath: @escaping () -> Error, missing: @escaping (String) -> Error,
+                               decode: @escaping (Data?) -> String? = { $0.flatMap { String(data: $0, encoding: .utf8) } }) -> LoomModuleResolver {
+        { path, importer in
+            guard !path.hasPrefix("/"), path.utf8.count <= 200, !path.contains("\\") else { throw invalidPath() }
+            let base = (importer ?? fallbackImporter).split(separator: "/").dropLast().joined(separator: "/")
+            let member = String((("/" + base + "/" + path) as NSString).standardizingPath.dropFirst())
+            guard member.hasPrefix("documents/"), member.hasSuffix(".loom"), let text = decode(files[member]) else { throw missing(path) }
+            return LoomModuleSource(id: member, text: text)
         }
-        self.manifest = manifest
-        self.digest = digest
-        self.signer = signer
-        self.signature = signature
-        self.files = files
-        self.importedModels = imported
-        self.importedSounds = sounds
-        self.localizations = localizations
-        self.documentBinaries = compiled
-        self.trust = trust
     }
 
     public static func messageDocuments(_ manifest: LoomPluginManifest) -> Set<String> {
@@ -425,34 +348,28 @@ public struct LoomPluginPackage {
 
     @available(macOS 10.15, *)
     static func signerID(_ key: Curve25519.Signing.PublicKey) -> String {
-        SHA256.hash(data: key.rawRepresentation).map { String(format: "%02x", $0) }.joined()
+        sha256Hex(key.rawRepresentation)
     }
 
     public static func hash(_ files: [String: Data]) -> String {
         if #available(macOS 10.15, *) {
             var hash = SHA256()
-            func appendLength(_ size: Int) {
-                let count = UInt64(size)
-                hash.update(data: Data((0..<8).reversed().map { UInt8(truncatingIfNeeded: count >> ($0 * 8)) }))
-            }
-            hash.update(data: Data("LoomPluginPackage1\0".utf8))
-            for name in files.keys.sorted() where name != "integrity.sha256" && name != "signature.json" {
-                guard let file = files[name] else { continue }
-                appendLength(name.utf8.count)
-                hash.update(data: Data(name.utf8))
-                appendLength(file.count)
-                hash.update(data: file)
-            }
+            writeHashInput(files) { hash.update(data: $0) }
             return hash.finalize().map { String(format: "%02x", $0) }.joined()
         }
-        var hash = CC_SHA256_CTX()
-        CC_SHA256_Init(&hash)
-        func append(_ data: Data) {
-            data.withUnsafeBytes { _ = CC_SHA256_Update(&hash, $0.baseAddress, CC_LONG($0.count)) }
-        }
-        func appendLength(_ count: Int) {
-            var length = UInt64(count).bigEndian
-            withUnsafeBytes(of: &length) { _ = CC_SHA256_Update(&hash, $0.baseAddress, CC_LONG($0.count)) }
+        return commonCryptoHash(files)
+    }
+
+    static func commonCryptoHash(_ files: [String: Data]) -> String {
+        var hash = CommonCryptoSHA256()
+        writeHashInput(files) { hash.update($0) }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func writeHashInput(_ files: [String: Data], append: (Data) -> Void) {
+        func appendLength(_ size: Int) {
+            let count = UInt64(size)
+            append(Data((0..<8).reversed().map { UInt8(truncatingIfNeeded: count >> ($0 * 8)) }))
         }
         append(Data("LoomPluginPackage1\0".utf8))
         for name in files.keys.sorted() where name != "integrity.sha256" && name != "signature.json" {
@@ -462,9 +379,16 @@ public struct LoomPluginPackage {
             appendLength(file.count)
             append(file)
         }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &hash)
-        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func readRegularFile(at url: URL, size: ClosedRange<Int>, openingError: String, sizeError: String) throws -> Data {
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw LoomPluginError.invalid(openingError) }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              size.contains(Int(info.st_size)) else { throw LoomPluginError.invalid(sizeError) }
+        return try readFile(descriptor, size: Int(info.st_size))
     }
 
     static func readFile(_ descriptor: Int32, size: Int) throws -> Data {
@@ -489,18 +413,21 @@ public struct LoomPluginPackage {
         if #available(macOS 10.15, *) {
             return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        data.withUnsafeBytes {
-            _ = CC_SHA256($0.baseAddress, CC_LONG($0.count), &digest)
-        }
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return commonCryptoSHA256Hex(data)
     }
 
-    static func isModelAsset(_ path: String) -> Bool {
-        guard path.hasPrefix("assets/") else { return false }
-        let ext = (path as NSString).pathExtension
-        return Self.modelAssetExtensions.contains(ext)
+    static func commonCryptoSHA256Hex(_ data: Data) -> String {
+        var hash = CommonCryptoSHA256()
+        hash.update(data)
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
+
+    private static func hasAssetExtension(_ path: String, in extensions: Set<String>) -> Bool {
+        path.hasPrefix("assets/") && extensions.contains((path as NSString).pathExtension)
+    }
+
+    static func isModelAsset(_ path: String) -> Bool { hasAssetExtension(path, in: modelAssetExtensions) }
+    static func isAudioAsset(_ path: String) -> Bool { hasAssetExtension(path, in: audioAssetExtensions) }
 
     mutating func replaceImportedSounds(_ sounds: [String: Data]) {
         guard Set(sounds.keys) == Set(importedSounds.keys),
@@ -508,62 +435,95 @@ public struct LoomPluginPackage {
         importedSounds = sounds
     }
 
-    static func isAudioAsset(_ path: String) -> Bool {
-        guard path.hasPrefix("assets/") else { return false }
-        return audioAssetExtensions.contains((path as NSString).pathExtension)
+    private struct VerifiedAsset { let path: String; let data: Data; let ext: String; let hash: String }
+
+    private static func collectAssets(
+        files: [String: Data], manifest: LoomPluginManifest, hasPackageIntegrity: Bool,
+        match: (String) -> Bool, permission: String, permissionError: String,
+        maxCount: Int, countError: (Int) -> Error, maxFileBytes: Int,
+        label: String, checkTotal: (Int) throws -> Void, checkBytes: (Data, String, String) throws -> Void
+    ) throws -> [VerifiedAsset] {
+        let paths = files.keys.filter(match).sorted()
+        guard !paths.isEmpty else { return [] }
+        guard manifest.requestedGrants.contains(permission) else { throw LoomPluginError.denied(permissionError) }
+        guard paths.count <= maxCount else { throw countError(paths.count) }
+        var totalRaw = 0
+        return try paths.map { path in
+            guard let data = files[path], !data.isEmpty else { throw LoomPluginError.invalid("Empty \(label) \(path)") }
+            guard data.count <= maxFileBytes else { throw LoomPluginError.budget("\(label.prefix(1).uppercased() + label.dropFirst()) \(path) exceeds size limit") }
+            totalRaw += data.count
+            try checkTotal(totalRaw)
+            let hash = manifest.assetHashes?[path]
+            guard hash != nil || hasPackageIntegrity else { throw LoomPluginError.invalid("\(label.prefix(1).uppercased() + label.dropFirst()) \(path) requires an integrity hash") }
+            let ext = (path as NSString).pathExtension
+            try checkBytes(data, ext, path)
+            return VerifiedAsset(path: path, data: data, ext: ext, hash: hash ?? sha256Hex(data))
+        }
+    }
+
+    private static func importModels(files: [String: Data], manifest: LoomPluginManifest, budget: LoomPluginBudget,
+                                     hasPackageIntegrity: Bool, importModel: ImportModel?) throws -> [String: Data] {
+        let assets = try collectAssets(
+            files: files, manifest: manifest, hasPackageIntegrity: hasPackageIntegrity,
+            match: isModelAsset, permission: LoomPluginManifest.modelAssetsPermission,
+            permissionError: "Declare assets.3d to bundle 3D models", maxCount: budget.modelAssets,
+            countError: { budget.refusal("The package has \($0) 3D models (limit \(budget.modelAssets))", fitsDoubled: $0 <= LoomPluginBudget.doubled.modelAssets) },
+            maxFileBytes: maxModelAssetBytes, label: "3D model asset",
+            checkTotal: { guard $0 <= maxTotalModelAssetBytes else { throw LoomPluginError.budget("Total 3D model assets exceed size limit") } },
+            checkBytes: { data, ext, path in
+                guard isSafeModelBytes(data, extension: ext) else { throw LoomPluginError.invalid("3D model asset \(path) contains invalid or executable content") }
+            }
+        )
+        guard !assets.isEmpty else { return [:] }
+        guard let importer = importModel ?? isolatedModelImporter else { throw LoomPluginError.unavailable("3D model import service is unavailable") }
+        var imported: [String: Data] = [:], totalBytes = 0
+        for asset in assets {
+            let payloadData = try importer(asset.data, asset.ext, asset.hash)
+            guard payloadData.count <= maxImportedModelPayloadBytes else { throw LoomPluginError.budget("Imported 3D payload for \(asset.path) exceeds size limit") }
+            totalBytes += payloadData.count
+            guard totalBytes <= maxTotalImportedModelPayloadBytes else { throw LoomPluginError.budget("Total imported 3D payloads exceed size limit") }
+            let clips: Int
+            do { clips = try ModelPreviewPayload.decode(payloadData, limits: .plugin).animations.count }
+            catch ModelPreviewPayloadError.limitExceeded { throw LoomPluginError.budget("Imported 3D model \(asset.path) exceeds complexity limits") }
+            catch { throw LoomPluginError.invalid("Imported 3D payload for \(asset.path) is invalid") }
+            guard clips <= budget.modelClips else {
+                throw budget.refusal("3D model \(asset.path) has \(clips) animation clips (limit \(budget.modelClips))", fitsDoubled: true)
+            }
+            imported[String(asset.path.dropFirst("assets/".count))] = payloadData
+        }
+        return imported
     }
 
     static func importSounds(files: [String: Data], manifest: LoomPluginManifest, budget: LoomPluginBudget, hasPackageIntegrity: Bool, decode: DecodeAudio?) throws -> [String: Data] {
-        let paths = files.keys.filter(Self.isAudioAsset).sorted()
-        guard !paths.isEmpty else { return [:] }
-        guard manifest.requestedGrants.contains(LoomPluginManifest.audioPermission) else {
-            throw LoomPluginError.denied("Declare audio to bundle sounds")
-        }
-        guard paths.count <= budget.audioAssets else {
-            throw budget.refusal("The package has \(paths.count) sounds (limit \(budget.audioAssets))", fitsDoubled: paths.count <= LoomPluginBudget.doubled.audioAssets)
-        }
-        var totalRaw = 0
-        let assets = try paths.map { path -> (path: String, data: Data, ext: String, hash: String) in
-            guard let data = files[path], !data.isEmpty else { throw LoomPluginError.invalid("Empty sound \(path)") }
-            guard data.count <= Self.maxAudioAssetBytes else { throw LoomPluginError.budget("Sound \(path) exceeds size limit") }
-            totalRaw += data.count
-            guard totalRaw <= budget.audioBytes else {
-                throw budget.refusal("Sounds take \(totalRaw) bytes (limit \(budget.audioBytes))", fitsDoubled: totalRaw <= LoomPluginBudget.doubled.audioBytes)
+        let assets = try collectAssets(
+            files: files, manifest: manifest, hasPackageIntegrity: hasPackageIntegrity,
+            match: isAudioAsset, permission: LoomPluginManifest.audioPermission,
+            permissionError: "Declare audio to bundle sounds", maxCount: budget.audioAssets,
+            countError: { budget.refusal("The package has \($0) sounds (limit \(budget.audioAssets))", fitsDoubled: $0 <= LoomPluginBudget.doubled.audioAssets) },
+            maxFileBytes: maxAudioAssetBytes, label: "sound",
+            checkTotal: { guard $0 <= budget.audioBytes else { throw budget.refusal("Sounds take \($0) bytes (limit \(budget.audioBytes))", fitsDoubled: $0 <= LoomPluginBudget.doubled.audioBytes) } },
+            checkBytes: { data, ext, path in
+                guard !LoomAudioContainer.looksExecutable(data), LoomAudioContainer.matches(data, fileExtension: ext) else {
+                    throw LoomPluginError.invalid("Sound \(path) is not a valid \(ext) file")
+                }
             }
-            let hash = manifest.assetHashes?[path]
-            guard hash != nil || hasPackageIntegrity else { throw LoomPluginError.invalid("Sound \(path) requires an integrity hash") }
-            let ext = (path as NSString).pathExtension
-            guard !LoomAudioContainer.looksExecutable(data), LoomAudioContainer.matches(data, fileExtension: ext) else {
-                throw LoomPluginError.invalid("Sound \(path) is not a valid \(ext) file")
-            }
-            return (path, data, ext, hash ?? Self.sha256Hex(data))
-        }
-        guard let decoder = decode ?? Self.isolatedAudioDecoder else {
-            throw LoomPluginError.unavailable("Audio decode service is unavailable")
-        }
-        var result: [String: Data] = [:]
-        var totalPayload = 0
+        )
+        guard !assets.isEmpty else { return [:] }
+        guard let decoder = decode ?? isolatedAudioDecoder else { throw LoomPluginError.unavailable("Audio decode service is unavailable") }
+        var result: [String: Data] = [:], totalPayload = 0
         for asset in assets {
             let payload: Data
-            do {
-                payload = try decoder(asset.data, asset.ext, asset.hash)
-            } catch let error as LoomPluginError {
-                throw error
-            } catch {
-                throw LoomPluginError.invalid("Sound \(asset.path) could not be decoded")
-            }
-            guard payload.count <= Self.maxImportedAudioPayloadBytes else { throw LoomPluginError.budget("Decoded sound \(asset.path) exceeds size limit") }
+            do { payload = try decoder(asset.data, asset.ext, asset.hash) }
+            catch let error as LoomPluginError { throw error }
+            catch { throw LoomPluginError.invalid("Sound \(asset.path) could not be decoded") }
+            guard payload.count <= maxImportedAudioPayloadBytes else { throw LoomPluginError.budget("Decoded sound \(asset.path) exceeds size limit") }
             totalPayload += payload.count
             guard totalPayload <= budget.decodedAudioBytes else {
                 throw budget.refusal("Decoded sounds take \(totalPayload) bytes (limit \(budget.decodedAudioBytes))", fitsDoubled: totalPayload <= LoomPluginBudget.doubled.decodedAudioBytes)
             }
-            do {
-                try LoomAudioPayload.validateEncoded(payload, limits: .plugin)
-            } catch LoomAudioPayloadError.limitExceeded {
-                throw LoomPluginError.budget("Sound \(asset.path) exceeds the duration limit")
-            } catch {
-                throw LoomPluginError.invalid("Decoded sound \(asset.path) is invalid")
-            }
+            do { try LoomAudioPayload.validateEncoded(payload, limits: .plugin) }
+            catch LoomAudioPayloadError.limitExceeded { throw LoomPluginError.budget("Sound \(asset.path) exceeds the duration limit") }
+            catch { throw LoomPluginError.invalid("Decoded sound \(asset.path) is invalid") }
             result[String(asset.path.dropFirst("assets/".count))] = payload
         }
         return result
@@ -625,9 +585,7 @@ public struct LoomPluginPackage {
                 if errno != 0 { throw LoomPluginError.invalid("Cannot enumerate package folder") }
                 return
             }
-            let name = withUnsafeBytes(of: entry.pointee.d_name) { raw in
-                String(validatingUTF8: raw.baseAddress!.assumingMemoryBound(to: CChar.self))
-            }
+            let name = directoryEntryName(&entry.pointee)
             if name == "." || name == ".." || name == ".DS_Store" || name == ".git" { continue }
             members += 1
             guard let name, members <= maxFiles + 16 else { throw LoomPluginError.invalid("Package folder has too many or invalid entries") }
@@ -655,5 +613,39 @@ public struct LoomPluginPackage {
             remaining -= bytes.count
             files[relative] = bytes
         }
+    }
+
+    static func directoryEntryName(_ entry: inout dirent) -> String? {
+        let length = Int(entry.d_namlen)
+        guard length < MemoryLayout.size(ofValue: entry.d_name) else { return nil }
+        var bytes = [CChar](repeating: 0, count: length + 1)
+        memcpy(&bytes, &entry.d_name, length)
+        return String(validatingUTF8: bytes)
+    }
+}
+
+struct CommonCryptoSHA256 {
+    private static let chunkSize = 4096
+    private var context = CC_SHA256_CTX()
+    private var chunk = [UInt8](repeating: 0, count: CommonCryptoSHA256.chunkSize)
+
+    init() {
+        CC_SHA256_Init(&context)
+    }
+
+    mutating func update(_ data: Data) {
+        var offset = data.startIndex
+        while offset < data.endIndex {
+            let end = min(offset + chunk.count, data.endIndex)
+            data.copyBytes(to: &chunk, from: offset ..< end)
+            _ = CC_SHA256_Update(&context, chunk, CC_LONG(end - offset))
+            offset = end
+        }
+    }
+
+    mutating func finalize() -> [UInt8] {
+        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        _ = CC_SHA256_Final(&digest, &context)
+        return digest
     }
 }

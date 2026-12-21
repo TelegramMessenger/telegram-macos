@@ -1,0 +1,3 @@
+component BodySpans(spans, variant = "body") {
+    Text(spans: variant == "pinned" ? map(spans, span => [...span, "color": "accent"]) : spans).font(.body)
+}

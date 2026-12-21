@@ -1,0 +1,66 @@
+import "./wallet.fiat-format.loom"
+import "./wallet.gram-format.loom"
+
+func rateFiatText(d) {
+    let value = (d.amount / 1000000000.0) * d.rate
+    return "~" + (value == nil || str(value) == "inf" ? "INF" : walletPositiveFiat(value, d.decimalSeparator, d.groupingSeparator)) + " " + d.currency
+}
+
+func rateContent(d) = (d.amount ?? 0) > 0 && d.rate != nil ? ["mode": d.mode, "text": d.mode == "fiat" ? gramAmount(d.amount, d.decimalSeparator, d.groupingSeparator, 2) : rateFiatText(d)] : nil
+
+func rateEase(time) = 1 - pow(1 - min(max(time, 0), 1), 2.2)
+func ratePace(time) = pow(1 - time, 1.2) * rateEase(min(1, time / 0.15))
+func rateCrossing() = 1 - pow(0.5, 1 / 2.2)
+func rateWeights() = [0.45, 0.8625, 1.0, 0.8625, 0.45]
+
+func rateBisectStep(bounds, rising) {
+    let mid = (bounds.low + bounds.high) / 2
+    return (ratePace(mid) > 0.125) == rising ? ["low": bounds.low, "high": mid] : ["low": mid, "high": bounds.high]
+}
+
+func rateBisect(low, high, rising) {
+    let bounds = reduce(range(60), ["low": low, "high": high], (bounds, _) => rateBisectStep(bounds, rising))
+    return (bounds.low + bounds.high) / 2
+}
+
+func rateSample(time, probe) {
+    let phase = rateEase(time) * 2
+    return ["time": time, "loop": probe >= rateCrossing() ? phase - 2 : phase,
+            "pace": ratePace(time), "multiple": 8 * ratePace(probe) > 1]
+}
+
+func rateCriticalSamples(times) = reduce(times, [], (samples, time) => samples + [
+    rateSample(time, time - 0.000001), rateSample(min(1, time + 0.0005), time + 0.000001)
+])
+
+func makeRateSamples() {
+    let peak = maxBy(map(range(1001), i => i / 1000), time => ratePace(time))
+    let critical = [rateCrossing()] + (ratePace(peak) > 0.125 ? [rateBisect(0, peak, true), rateBisect(peak, 1, false)] : [])
+    return sortBy(map(range(61), i => rateSample(i / 60.0, i / 60.0)) + rateCriticalSamples(critical), sample => sample.time)
+}
+
+func rateCopies(samples, direction) = map(rateWeights(), (weight, index) => rateCopy(samples, direction, weight, index))
+
+func rateCopy(samples, direction, weight, index) {
+    let offset = index / 4 - 0.5
+    let total = sum(rateWeights(), w => w)
+    let rest = index == 2 ? 1.0 : 0.0
+    return [
+        "y": map(samples, sample => direction * (22 * sample.loop + (sample.multiple ? offset * 8 * sample.pace : 0))),
+        "opacity": map(samples, sample => sample.multiple ? weight / total : rest),
+        "rest": rest,
+        "flatOpacity": map(samples, _ => rest)
+    ]
+}
+
+func makeRateTrack() {
+    let samples = makeRateSamples()
+    return [
+        "times": map(samples, "time"),
+        "left": rateCopies(samples, -1.0),
+        "right": rateCopies(samples, 1.0),
+        "stretch": map(samples, sample => 1 + 0.55 * sample.pace),
+        "flat": map(samples, _ => 0.0),
+        "one": map(samples, _ => 1.0)
+    ]
+}

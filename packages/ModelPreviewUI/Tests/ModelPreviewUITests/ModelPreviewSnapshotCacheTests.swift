@@ -23,14 +23,13 @@ final class ModelPreviewSnapshotCacheTests: XCTestCase {
     }
 
     private func footprint() -> Int {
-        var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        return result == KERN_SUCCESS ? Int(info.phys_footprint) : 0
+        var words = [integer_t](repeating: 0, count: Int(count))
+        let result = task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), &words, &count)
+        guard result == KERN_SUCCESS, let offset = MemoryLayout<task_vm_info_data_t>.offset(of: \.phys_footprint) else { return 0 }
+        let index = offset / MemoryLayout<integer_t>.size
+        guard index + 1 < Int(count) else { return 0 }
+        return Int(UInt64(UInt32(bitPattern: words[index + 1])) << 32 | UInt64(UInt32(bitPattern: words[index])))
     }
 
     func testSnapshotCostCountsBackingPixelsNotPoints() {

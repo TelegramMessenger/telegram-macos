@@ -1,0 +1,12 @@
+{
+  "width": 420,
+  "height": 560,
+  "state": {
+    "venue": {"latitude": 51.5072, "longitude": -0.1276, "title": "Trafalgar Square", "address": "London WC2N 5DN"}
+  },
+  "libraries": {"app.formatDistance": {"value": "958 meters"}},
+  "scenarios": {
+    "located": {"state": {"userLocation": {"latitude": 51.5, "longitude": -0.12}, "locateButton": {"image": "icon.locationMapLocated", "label": "VoiceOver.Common.Location"}}},
+    "untitled": {"state": {"venue": {"latitude": 51.5072, "longitude": -0.1276, "title": null, "address": null}}}
+  }
+}

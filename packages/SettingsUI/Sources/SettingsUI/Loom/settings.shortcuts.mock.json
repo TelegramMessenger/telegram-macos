@@ -1,0 +1,245 @@
+{
+  "state": {
+    "stored": {
+      "overrides": [],
+      "custom": [],
+      "commands": [
+        {
+          "id": "open_saved_messages",
+          "section": "navigation",
+          "title": "ShortcutsController.Command.SavedMessages",
+          "scope": "main"
+        },
+        {
+          "id": "show_chats",
+          "section": "navigation",
+          "title": "ShortcutsController.Command.Chats",
+          "scope": "main"
+        },
+        {
+          "id": "show_calls",
+          "section": "navigation",
+          "title": "ShortcutsController.Command.Calls",
+          "scope": "main"
+        },
+        {
+          "id": "show_settings",
+          "section": "navigation",
+          "title": "ShortcutsController.Command.Settings",
+          "scope": "main"
+        },
+        {
+          "id": "toggle_mute_chat",
+          "section": "chat",
+          "title": "ShortcutsController.Command.ToggleMute",
+          "scope": "chat"
+        }
+      ]
+    }
+  },
+  "width": 600,
+  "height": 1900,
+  "scenarios": {
+    "changed": {
+      "state": {
+        "stored": {
+          "overrides": [
+            {
+              "id": "quick_search",
+              "key": "opt+cmd+J"
+            },
+            {
+              "id": "markdown_bold",
+              "key": ""
+            },
+            {
+              "id": "toggle_camera",
+              "key": "ctrl+opt+V"
+            }
+          ],
+          "custom": [],
+          "commands": [
+            {
+              "id": "open_saved_messages",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.SavedMessages",
+              "scope": "main"
+            },
+            {
+              "id": "show_chats",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Chats",
+              "scope": "main"
+            },
+            {
+              "id": "show_calls",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Calls",
+              "scope": "main"
+            },
+            {
+              "id": "show_settings",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Settings",
+              "scope": "main"
+            },
+            {
+              "id": "toggle_mute_chat",
+              "section": "chat",
+              "title": "ShortcutsController.Command.ToggleMute",
+              "scope": "chat"
+            }
+          ]
+        }
+      }
+    },
+    "recording": {
+      "state": {
+        "recording": "markdown_italic"
+      }
+    },
+    "refused": {
+      "state": {
+        "recording": "markdown_italic",
+        "notice": "⌘↑ is used by “Select Message To Reply”, which can't be changed."
+      }
+    },
+    "custom": {
+      "state": {
+        "stored": {
+          "overrides": [],
+          "custom": [
+            {
+              "command": "open_saved_messages",
+              "key": "ctrl+opt+S"
+            },
+            {
+              "command": "toggle_mute_chat",
+              "key": "opt+cmd+M"
+            }
+          ],
+          "commands": [
+            {
+              "id": "open_saved_messages",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.SavedMessages",
+              "scope": "main"
+            },
+            {
+              "id": "show_chats",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Chats",
+              "scope": "main"
+            },
+            {
+              "id": "show_calls",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Calls",
+              "scope": "main"
+            },
+            {
+              "id": "show_settings",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Settings",
+              "scope": "main"
+            },
+            {
+              "id": "toggle_mute_chat",
+              "section": "chat",
+              "title": "ShortcutsController.Command.ToggleMute",
+              "scope": "chat"
+            }
+          ]
+        }
+      }
+    },
+    "picker": {
+      "state": {
+        "stored": {
+          "overrides": [],
+          "custom": [
+            {
+              "command": "open_saved_messages",
+              "key": "ctrl+opt+S"
+            }
+          ],
+          "commands": [
+            {
+              "id": "open_saved_messages",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.SavedMessages",
+              "scope": "main"
+            },
+            {
+              "id": "show_chats",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Chats",
+              "scope": "main"
+            },
+            {
+              "id": "show_calls",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Calls",
+              "scope": "main"
+            },
+            {
+              "id": "show_settings",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Settings",
+              "scope": "main"
+            },
+            {
+              "id": "toggle_mute_chat",
+              "section": "chat",
+              "title": "ShortcutsController.Command.ToggleMute",
+              "scope": "chat"
+            }
+          ]
+        },
+        "picking": true
+      }
+    },
+    "picker-search": {
+      "state": {
+        "stored": {
+          "overrides": [],
+          "custom": [],
+          "commands": [
+            {
+              "id": "open_saved_messages",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.SavedMessages",
+              "scope": "main"
+            },
+            {
+              "id": "show_chats",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Chats",
+              "scope": "main"
+            },
+            {
+              "id": "show_calls",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Calls",
+              "scope": "main"
+            },
+            {
+              "id": "show_settings",
+              "section": "navigation",
+              "title": "ShortcutsController.Command.Settings",
+              "scope": "main"
+            },
+            {
+              "id": "toggle_mute_chat",
+              "section": "chat",
+              "title": "ShortcutsController.Command.ToggleMute",
+              "scope": "chat"
+            }
+          ]
+        },
+        "picking": true,
+        "query": "show"
+      }
+    }
+  }
+}

@@ -1,10 +1,8 @@
 test "private and group call controls open, mute and leave" {
-    handle("resize", args: [356])
-    handle("chrome", args: [["title": "Alex", "titleWidth": 40, "titleSpans": [["text": "Alex"]],
-        "status": "Ringing", "statusWidth": 44, "statusHeight": 16, "statusSpans": [["text": "Ringing"]],
-        "enabled": true, "muted": false, "micImage": "callbar:unmuted", "micWidth": 18, "micHeight": 18,
-        "endImage": "callbar:end", "endWidth": 34, "endHeight": 28, "endLabel": "End Call"]])
-    expect(element("status").text == "Ringing")
+    handle("resize", args: [380, 47])
+    handle("call", args: [["chatTitle": "Alex", "phase": "requesting", "reached": true, "muted": false], false, 0])
+    set(clockText: "Ringing")
+    expect(element("title").text == "Alex" && element("status").text == "Ringing")
     tap("call")
     tap("mute")
     tap("leave")
@@ -14,11 +12,8 @@ test "private and group call controls open, mute and leave" {
 }
 
 test "terminated calls disable mute and leave while the call window can still open" {
-    handle("resize", args: [356])
-    handle("chrome", args: [["title": "Alex", "titleWidth": 40, "titleSpans": [["text": "Alex"]],
-        "status": "Call Ended", "statusWidth": 65, "statusHeight": 16, "statusSpans": [["text": "Call Ended"]],
-        "enabled": false, "muted": true, "micImage": "callbar:muted", "micWidth": 18, "micHeight": 18,
-        "endImage": "callbar:end", "endWidth": 34, "endHeight": 28, "endLabel": "End Call"]])
+    handle("resize", args: [380, 47])
+    handle("call", args: [["chatTitle": "Alex", "phase": "terminated", "muted": true], false, 0])
     expect(element("mute").disabled)
     expect(element("leave").disabled)
     tap("call")
@@ -28,21 +23,173 @@ test "terminated calls disable mute and leave while the call window can still op
 }
 
 test "duration and active speaker updates keep mute and leave geometry stable" {
-    handle("resize", args: [356])
-    handle("chrome", args: [["title": "Design", "titleWidth": 60, "titleSpans": [["text": "Design"]],
-        "status": "Connecting", "statusWidth": 60, "statusHeight": 16, "statusSpans": [["text": "Connecting"]],
-        "enabled": true, "muted": true, "micImage": "callbar:muted", "micWidth": 18, "micHeight": 18,
-        "endImage": "callbar:end", "endWidth": 34, "endHeight": 28, "endLabel": "End Call"]])
+    handle("resize", args: [380, 47])
+    handle("call", args: [["chatTitle": "Design", "phase": "requesting", "reached": true, "muted": true], false, 0])
     expect(element("mute").frame.x == 22)
-    expect(element("leave").frame.x == 326)
-    handle("status", args: ["01:25", 34, 16, [["text": "01:25"]]])
+    expect(element("leave").frame.x == 329)
+    set(clockText: "01:25")
     expect(element("status").text == "01:25")
-    handle("status", args: ["Ali\nRosa", 29, 38, [["text": "Ali\nRosa"]]])
-    expect(state("statusHeight") == 38)
-    expect(state("statusText") == "Ali\nRosa")
-    handle("status", args: ["Taylor", 37, 16, [["text": "Taylor"]]])
-    expect(state("statusHeight") == 16)
+    set(clockText: "Ali\nRosa")
+    expect(element("status").frame.width > 20 && element("status").frame.width < 40)
+    set(clockText: "AliRosa")
+    expect(element("status").frame.width > 40)
+    set(clockText: "Taylor")
     expect(element("status").text == "Taylor")
     expect(element("mute").frame.x == 22)
-    expect(element("leave").frame.x == 326)
+    expect(element("leave").frame.x == 329)
+}
+
+test "elapsed call presentation preserves the hour boundary and skips unchanged text" {
+    handle("call", args: [["phase": "active", "start": 1000], false, 4599.8])
+    expect(state("clockText") == "59:59")
+    handle("callVisibility", args: [true])
+    handle("callTick", args: [4599.9])
+    expect(clockText == "59:59")
+    handle("callTick", args: [4600])
+    expect(clockText == "00:00")
+    handle("callTick", args: [4601])
+    expect(clockText == "01:00:01")
+    handle("callVisibility", args: [false])
+    handle("callTick", args: [4602])
+    expect(state("clockText") == "01:00:01")
+}
+
+test "scheduled calls localize long waits and preserve the signed countdown" {
+    handle("call", args: [["group": true, "connected": false, "schedule": 100000], false, 1000])
+    expect(state("clockText") == "Starts in 1 days")
+    handle("callVisibility", args: [true])
+    handle("callTick", args: [96399.9])
+    expect(clockText == "Starts in 01:00:01")
+    handle("callTick", args: [100001.2])
+    expect(clockText == "Starts in -00:01")
+}
+
+test "call waves keep their independent overflow frame behind the header controls" {
+    handle("resize", args: [380, 47])
+    expect(element("wave-background").frame.x == 12)
+    expect(element("wave-background").frame.y == 12)
+    expect(element("wave-background").frame.width == 356)
+    expect(element("wave-background").frame.height == 85)
+    expect(element("call").frame.height == 47)
+    handle("resize", args: [560, 58])
+    expect(element("wave-background").frame.width == 536)
+    expect(element("wave-background").frame.height == 96)
+    expect(element("call").frame.height == 47)
+}
+
+test "group call waves stay flat until the call is connected" {
+    handle("audio", args: [0.6])
+    handle("call", args: [["group": true, "connected": false, "schedule": 100000], false, 1000])
+    expect(!levelHeard)
+    handle("call", args: [["group": true, "connected": true], false, 1000])
+    expect(levelHeard)
+    handle("call", args: [["group": false, "phase": "connecting"], false, 1000])
+    expect(levelHeard)
+}
+
+test "call waves use disconnected, listen-only, speaking and silent palettes" {
+    expect(wavePalette(["isConnected": false]) == ["grayIcon", "grayIcon.lighter"])
+    expect(wavePalette(["isConnected": true, "canUnmute": false]) == ["#766ee9", "#f05459"])
+    expect(wavePalette(["isConnected": true, "canUnmute": true, "isSpeaking": true]) == ["#33c659", "#0078ff"])
+    expect(wavePalette(["isConnected": true, "canUnmute": true, "isSpeaking": false]) == ["#0078ff", "#59c7f8"])
+}
+
+test "the microphone and end buttons keep the artwork's size, and the end button pads it by 5 points" {
+    handle("resize", args: [380, 47])
+    handle("call", args: [["chatTitle": "Alex", "phase": "active", "start": 0, "muted": true], false, 0])
+    expect(element("mute").frame.width == 20 && element("mute").frame.height == 22)
+    expect(element("leave").frame.width == 31 && element("leave").frame.height == 17)
+}
+
+test "a private call names its status from the raw phase and end reason" {
+    expect(privateStatus(["phase": "waiting"]) == phaseStatus("connecting"))
+    expect(privateStatus(["phase": "connecting"]) == phaseStatus("connecting"))
+    expect(privateStatus(["phase": "reconnecting"]) == phaseStatus("connecting"))
+    expect(privateStatus(["phase": "requesting", "reached": false]) == phaseStatus("requesting"))
+    expect(privateStatus(["phase": "requesting", "reached": true]) == phaseStatus("ringing"))
+    expect(privateStatus(["phase": "ringing", "accountCount": 2, "accountUsername": "alice42", "accountName": "Alice"]) == ["kind": "phase", "phase": "calling", "account": "alice42"])
+    expect(privateStatus(["phase": "ringing", "accountCount": 2, "accountUsername": nil, "accountName": "Alice"]) == ["kind": "phase", "phase": "calling", "account": "Alice"])
+    expect(privateStatus(["phase": "ringing", "accountCount": 1, "accountUsername": "alice42", "accountName": "Alice"]) == ["kind": "phase", "phase": "calling", "account": nil])
+    expect(privateStatus(["phase": "terminating"]) == phaseStatus("ended"))
+    expect(privateStatus(["phase": "terminated"]) == phaseStatus("ended"))
+    expect(privateStatus(["phase": "terminated", "reason": "busy"]) == phaseStatus("busy"))
+    expect(privateStatus(["phase": "terminated", "reason": "error"]) == phaseStatus("failed"))
+    expect(privateStatus(["phase": "active", "start": 5]) == ["kind": "duration", "start": 5])
+}
+
+test "only a private call that can't be called again turns its buttons off" {
+    expect(callBar(["phase": "terminating", "muted": false], false).enabled)
+    expect(!callBar(["phase": "terminated", "canRecall": false, "muted": false], false).enabled)
+    expect(callBar(["phase": "terminated", "canRecall": true, "muted": false], false).enabled)
+    expect(callBar(["phase": "active", "muted": false], false).isSpeaking)
+    expect(!callBar(["phase": "active", "muted": true], false).isSpeaking)
+    expect(!callBar(["phase": "reconnecting", "muted": false], false).isConnected)
+    expect(callBar(["phase": "active", "muted": true], true) == ["group": false, "title": "", "enabled": true, "muted": true, "isConnected": true, "isSpeaking": false, "canUnmute": true, "flatWaves": true])
+}
+
+test "a group call shows its schedule, the first speaker or the number of people" {
+    expect(groupStatus(["connected": false]) == phaseStatus("groupConnecting"))
+    expect(groupStatus(["connected": false, "schedule": 50, "top": [["name": "Ann", "speaking": false], ["name": "Ben", "speaking": true], ["name": "Cid", "speaking": true]]]) == ["kind": "scheduled", "start": 50])
+    expect(groupStatus(["connected": true, "schedule": 50, "top": [["name": "Ann", "speaking": false], ["name": "Ben", "speaking": true], ["name": "Cid", "speaking": true]]]) == ["kind": "speaker", "name": "Ben"])
+    expect(groupStatus(["connected": true, "top": [], "count": 3, "isStream": true]) == ["kind": "participants", "count": 3, "isStream": true])
+}
+
+test "a group call is titled by itself, then its chat, then the generic name" {
+    expect(callTitle(["group": true, "callTitle": "Standup", "chatTitle": "Design"]) == "Standup")
+    expect(callTitle(["group": true, "callTitle": "", "chatTitle": "Design"]) == "Design")
+    expect(callTitle(["group": true, "callTitle": nil, "chatTitle": nil]) == "Group Call")
+    expect(callTitle(["chatTitle": nil]) == "")
+}
+
+test "a scheduled group call counts as connected and speaking but can't unmute" {
+    expect(callBar(["group": true, "connected": false, "schedule": 50, "muted": true, "canUnmute": true], false).isConnected)
+    expect(callBar(["group": true, "connected": false, "schedule": 50, "muted": true, "canUnmute": true], false).isSpeaking)
+    expect(!callBar(["group": true, "connected": false, "schedule": 50, "muted": true, "canUnmute": true], false).canUnmute)
+    expect(callBar(["group": true, "connected": false, "schedule": 50, "muted": true, "canUnmute": true], false).enabled)
+    expect(callBar(["group": true, "connected": true, "muted": true, "canUnmute": false], false).isConnected)
+    expect(!callBar(["group": true, "connected": true, "muted": true, "canUnmute": false], false).isSpeaking)
+    expect(!callBar(["group": true, "connected": true, "muted": true, "canUnmute": false], false).canUnmute)
+    expect(!callBar(["group": true, "connected": false, "muted": false, "canUnmute": true], false).isConnected)
+    expect(!callBar(["group": true, "connected": false, "muted": false, "canUnmute": true], false).isSpeaking)
+    expect(callBar(["group": true, "connected": false, "muted": false, "canUnmute": true], false).canUnmute)
+}
+
+test "the call bar writes the private and group call status from the raw call phase" {
+    expect(callStatusAt(["kind": "phase", "phase": "connecting"], 0) == "Connecting...")
+    expect(callStatusAt(["kind": "phase", "phase": "requesting"], 0) == "Contacting...")
+    expect(callStatusAt(["kind": "phase", "phase": "ringing"], 0) == "Ringing...")
+    expect(callStatusAt(["kind": "phase", "phase": "ended"], 0) == "Call Ended")
+    expect(callStatusAt(["kind": "phase", "phase": "busy"], 0) == "Busy")
+    expect(callStatusAt(["kind": "phase", "phase": "failed"], 0) == "Call Failed")
+    expect(callStatusAt(["kind": "phase", "phase": "calling", "account": nil], 0) == "is calling you...")
+    expect(callStatusAt(["kind": "phase", "phase": "calling", "account": "alice42"], 0) == "calling → alice42...")
+    expect(callStatusAt(["kind": "phase", "phase": "groupConnecting"], 0) == "Connecting...")
+    expect(callStatusAt(["kind": "speaker", "name": "Alexandra"], 0) == "Alexandra")
+    expect(callStatusAt(["kind": "speaker", "name": "Alexandrina R"], 0) == "Alexandri...")
+    expect(callStatusAt(["kind": "speaker", "name": "Alexandrina"], 0) == "Alexandrina")
+    expect(callStatusAt(["kind": "participants", "count": 0, "isStream": true], 0) == "live stream")
+    expect(callStatusAt(["kind": "participants", "count": 0, "isStream": false], 0) == "0 participants")
+    expect(callStatusAt(["kind": "participants", "count": 5, "isStream": true], 0) == "5 participants")
+}
+
+test "skin tokens set the bar's inset and height and the height the header reserves" {
+    handle("resize", args: [380, 47])
+    expect(hostHeight == 47)
+    handle("skin", args: [["callBarInset": 0, "callBarHeight": 38]])
+    expect(hostHeight == 38)
+    handle("resize", args: [380, 38])
+    expect(element("wave-background").frame.x == 0 && element("wave-background").frame.y == 0)
+    expect(element("wave-background").frame.width == 380)
+    expect(element("call").frame.width == 380 && element("call").frame.height == 38)
+    handle("skin", args: [[:]])
+    expect(hostHeight == 47)
+}
+
+test "the call state names the tone a skin colours the bar with" {
+    expect(waveTone(["group": false, "muted": false]) == "private")
+    expect(waveTone(["group": false, "muted": true]) == "privateMuted")
+    expect(waveTone(["group": true, "isConnected": false]) == "idle")
+    expect(waveTone(["group": true, "isConnected": true, "canUnmute": false]) == "forceMuted")
+    expect(waveTone(["group": true, "isConnected": true, "canUnmute": true, "muted": true]) == "muted")
+    expect(waveTone(["group": true, "isConnected": true, "canUnmute": true, "muted": false]) == "live")
 }

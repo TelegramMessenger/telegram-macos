@@ -1,0 +1,10 @@
+{
+  "state": {"agentId": 7, "name": "Researcher", "instructions": "Find sources and summarise them.", "choices": ["🔎", "📚", "🧠", "✍️", "🌍", "🧪", "📈"], "initial": {"emoji": "🔎", "palette": 3, "shape": 1}},
+  "width": 480,
+  "height": 760,
+  "scenarios": {
+    "saving": {"state": {"saving": true, "emoji": "📚", "palette": 5}},
+    "empty": {"state": {"name": "", "instructions": "", "choices": []}},
+    "dark": {"theme": "dark"}
+  }
+}

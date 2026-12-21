@@ -1,0 +1,68 @@
+test "the tooltip is the corrected time with the signature and the edit date" {
+    handle("fullDate", args: [["timestamp": 1000, "timeDifference": 40, "signature": "Editor", "editDate": 2000]])
+    expect(state("text") == "Editor, " + formatDate(960, "dateTimeSeconds") + " (" + formatDate(2000, "dateTimeSeconds") + ")")
+}
+
+test "a forward date is added only for an unedited message outside the cloud" {
+    handle("fullDate", args: [["timestamp": 1000, "forwardDate": 500]])
+    expect(state("text") == formatDate(1000, "dateTimeSeconds") + " (" + formatDate(500, "dateTimeSeconds") + ")")
+    handle("fullDate", args: [["timestamp": 1000, "forwardDate": 500, "cloud": true]])
+    expect(state("text") == formatDate(1000, "dateTimeSeconds"))
+    handle("fullDate", args: [["timestamp": 1000, "forwardDate": 500, "edited": true]])
+    expect(state("text") == formatDate(1000, "dateTimeSeconds"))
+}
+
+test "scheduled until online replaces the whole text or only the time" {
+    handle("fullDate", args: [["timestamp": 1000, "untilOnline": true, "signature": "Editor"]])
+    expect(state("text") == "Scheduled until online")
+    handle("fullDate", args: [["timestamp": 1000, "untilOnlineTime": true, "signature": "Editor", "editDate": 2000]])
+    expect(state("text") == "Editor, Scheduled until online (" + formatDate(2000, "dateTimeSeconds") + ")")
+}
+
+test "the auto-delete countdown follows the date after a blank line" {
+    handle("tooltip", args: [["timestamp": 1000, "autoDeleteIn": "00:59:00"]])
+    expect(state("text") == formatDate(1000, "dateTimeSeconds") + "\n\nAuto-Deletes in 00:59:00")
+    handle("tooltip", args: [["timestamp": 1000]])
+    expect(state("text") == formatDate(1000, "dateTimeSeconds"))
+}
+
+test "scheduled labels cover every supported repeat period" {
+    expect(repeatLabel(60) == "1 min")
+    expect(repeatLabel(300) == "5 min")
+    expect(repeatLabel(86400) == "daily")
+    expect(repeatLabel(604800) == "weekly")
+    expect(repeatLabel(1209600) == "biweekly")
+    expect(repeatLabel(2592000) == "monthly")
+    expect(repeatLabel(7862400) == "every 3 months")
+    expect(repeatLabel(15724800) == "every 6 months")
+    expect(repeatLabel(31536000) == "yearly")
+    expect(repeatLabel(120) == "")
+}
+
+test "text and media keep their own repeat separator and inline bot order" {
+    expect(stampTime(["clock": "18:05", "period": 604800, "bot": "Weather", "scheduled": true]) == "weekly · Weather, 18:05")
+    expect(stampTime(["clock": "18:05", "period": 604800, "bot": "Weather", "text": true]) == "Weather, weekly 18:05")
+    expect(stampTime(["clock": "18:05", "period": 604800, "bot": "Weather", "sticker": true]) == "Weather, weekly · 18:05")
+    expect(stampTime(["clock": "18:05", "period": 120, "bot": "Weather", "scheduled": true]) == "Weather, 18:05")
+    expect(stampTime(["clock": "18:05", "untilOnline": true]) == "Scheduled until online")
+}
+
+test "queued text takes precedence over the primary edit time" {
+    handle("stamp", args: [["clock": "18:05", "text": true, "edit": ["primary": true, "today": true, "clock": "19:04"], "bot": "Weather"]])
+    expect(state("text") == "19:04")
+    handle("stamp", args: [["clock": "18:05", "text": true, "edit": ["primary": true, "today": true, "clock": "19:04"], "queued": true]])
+    expect(state("text") == "Queued")
+    expect(stampTime(["clock": "18:05", "text": true, "edit": ["primary": false], "bot": "Weather"]) == "Weather, 18:05")
+}
+
+test "edit labels respect visibility, relative days and the primary time setting" {
+    handle("edit", args: [["primary": true, "yesterday": true]])
+    expect(state("text") == "edited yesterday at")
+    expect(editLabel(["primary": true, "today": true]) == "edited today at")
+    expect(editLabel(["today": true]) == "edited")
+    expect(editTime(["primary": true, "lastSeen": "Monday"]) == "Monday")
+    expect(editLabel(["saved": true]) == nil)
+    expect(editLabel(["scheduled": true]) == nil)
+    expect(editLabel(["log": true]) == nil)
+    expect(editTime(["primary": true, "hidden": true, "today": true, "clock": "19:04"]) == nil)
+}

@@ -1,0 +1,4 @@
+import telegram
+state contacts = [] from telegram.contacts.list()
+state chats = [] from telegram.chats.list()
+Text("")

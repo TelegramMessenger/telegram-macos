@@ -31,16 +31,14 @@ final class ChatHistoryReactionEligibilityTests: XCTestCase {
 
     private func makePhoto(namespace: Int32 = Namespaces.Message.Cloud, flags: MessageFlags = []) -> Message {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
-        let peer = TelegramGroup(id: peerId, title: "Photos", photo: [], participantCount: 2, role: .member,
-                                 membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        let peer = makeChatTestGroup(id: peerId, title: "Photos", participantCount: 2)
         var peers = SimpleDictionary<PeerId, Peer>()
         peers[peerId] = peer
         let id = MessageId(peerId: peerId, namespace: namespace, id: 1)
         let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 1), representations: [],
                                        immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        return Message(stableId: 1, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
-                       timestamp: 0, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
-                       author: peer, text: "", attributes: [], media: [photo], peers: peers, associatedMessages: SimpleDictionary(),
-                       associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return makeChatTestMessage(
+            stableId: 1, id: id, timestamp: 0, flags: flags, author: peer, media: [photo], peers: peers
+        )
     }
 }

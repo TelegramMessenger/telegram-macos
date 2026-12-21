@@ -1,0 +1,9 @@
+{
+  "width": 340, "height": 640,
+  "state": {"kind": "cocoon"},
+  "scenarios": {
+    "sharing": {"state": {"kind": "sharing"}},
+    "premium": {"state": {"kind": "sharing", "premium": true}},
+    "grams": {"state": {"kind": "grams", "rate": 2.737}}
+  }
+}

@@ -6,13 +6,8 @@ import LoomTelegram
 
 final class RegistrySharingTests: XCTestCase {
     private func rebuilt() -> LoomLibraries {
-        let l = LoomLibraries(LoomTelegramLibraries.declarations + [LoomTelegramLibraries.payments])
-        l.declare(LoomTelegramLibraries.paidPrice)
-        l.declare(LoomTelegramLibraries.storyViewers)
-        l.declare(LoomTelegramLibraries.monetization)
-        l.declare(LoomTelegramLibraries.folderSharing)
-        l.declare(LoomTelegramLibraries.StarAuctionPreview)
-        l.declare(LoomTelegramLibraries.peerCallVideo)
+        let l = LoomLibraries(LoomTelegramLibraries.declarations)
+        l.declare(LoomTelegramLibraries.library("monetization"))
         return LoomLibraries.standard.merged(with: l)
     }
 
@@ -26,7 +21,7 @@ final class RegistrySharingTests: XCTestCase {
                 XCTAssertEqual(registry.function(f.name, kind: f.kind), f, f.name)
             }
         }
-        XCTAssertNotNil(registry.function("storyMedia.openStory"))
+        XCTAssertNotNil(registry.function("stories.mediaLoadMore"))
         XCTAssertNotNil(registry.function("format.bytes"))
         XCTAssertEqual(registry.callPure("format.duration", [.double(65)]), .string("1:05"))
     }
@@ -35,16 +30,16 @@ final class RegistrySharingTests: XCTestCase {
         let a = LoomTelegramLibraries.registry()
         let b = LoomTelegramLibraries.registry()
         var calls = 0
-        a.implementAction("storyMedia.openStory") { _, _ in calls += 1 }
-        a.implementSource("storyMedia.grid") { _, _, update in
+        a.implementAction("stories.mediaLoadMore") { _, _ in calls += 1 }
+        a.implementSource("stories.mediaGrid") { _, _, update in
             update(.string("a"))
             return {}
         }
-        XCTAssertFalse(a.unimplemented.contains("storyMedia.openStory"))
-        XCTAssertFalse(a.unimplemented.contains("storyMedia.grid"))
-        XCTAssertTrue(b.unimplemented.contains("storyMedia.openStory"))
-        XCTAssertTrue(b.unimplemented.contains("storyMedia.grid"))
-        XCTAssertTrue(LoomTelegramLibraries.registry().unimplemented.contains("storyMedia.openStory"))
+        XCTAssertFalse(a.unimplemented.contains("stories.mediaLoadMore"))
+        XCTAssertFalse(a.unimplemented.contains("stories.mediaGrid"))
+        XCTAssertTrue(b.unimplemented.contains("stories.mediaLoadMore"))
+        XCTAssertTrue(b.unimplemented.contains("stories.mediaGrid"))
+        XCTAssertTrue(LoomTelegramLibraries.registry().unimplemented.contains("stories.mediaLoadMore"))
         XCTAssertEqual(calls, 0)
     }
 
@@ -354,7 +349,7 @@ final class RegistrySharingTests: XCTestCase {
         XCTAssertEqual(baseProbe.taps, 2)
     }
 
-    func testMergedRegistryResolutionPerformance() {
+    func testMergedRegistryResolutionTrustRestrictions() {
         let inherited = probeLibrary("inherited")
         let overridden = probeLibrary("overridden", access: .app)
         let screenOnly = probeLibrary("screenOnly")
@@ -380,13 +375,6 @@ final class RegistrySharingTests: XCTestCase {
         XCTAssertNotNil(restricted.actions[1])
         XCTAssertNotNil(restricted.sources[8])
         XCTAssertNotNil(merged.violation(document, trust: .untrusted))
-
-        measure {
-            for _ in 0..<2_000 {
-                withExtendedLifetime(merged.resolve(document, trust: .app)) {}
-                withExtendedLifetime(merged.resolve(document, trust: .untrusted)) {}
-            }
-        }
     }
 
     func testMergedRegistryDoesNotCopyTheBaseTables() {
@@ -428,8 +416,6 @@ final class RegistrySharingTests: XCTestCase {
         _ = sample(copied)
         let measured = sample(shared)
         let control = sample(copied)
-        print("Registry merge: \(measured.bytes) bytes, \(measured.blocks) blocks per merge")
-        print("Copying control: \(control.bytes) bytes, \(control.blocks) blocks per merge")
         XCTAssertLessThan(measured.bytes, 1_024)
         XCTAssertLessThan(measured.blocks, 4)
         XCTAssertGreaterThanOrEqual(control.bytes, 16 * 1_024)

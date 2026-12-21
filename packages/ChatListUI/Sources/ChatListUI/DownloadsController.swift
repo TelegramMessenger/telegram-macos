@@ -1,13 +1,12 @@
-import Foundation
-import TGUIKit
+import LoomAppKit
 import SwiftSignalKit
 import TelegramContext
 import InputDataUI
-import LoomUI
+import TelegramMediaImages
 
-public func DownloadsController<Context: AccountContextProtocol>(context: Context, searchValue: Signal<String, NoError>) -> ViewController {
+func DownloadsController<Context: AccountContextProtocol>(context: Context, searchValue: Signal<String, NoError>) -> LoomScreenController? {
     guard let baseEnvironment = (context as? LoomUIContextProviding)?.loomUI else {
-        return ViewController()
+        return nil
     }
     let environment = baseEnvironment.derived {
         var context = baseEnvironment.refreshTheme()
@@ -16,8 +15,13 @@ public func DownloadsController<Context: AccountContextProtocol>(context: Contex
         context.theme.nativeFonts["fileRowFinder"] = .normal(13)
         return context
     }
-    let screen = DownloadsLoomLibrary.make(context: context, searchValue: searchValue)
-    let controller = LoomScreens.make(.bundled(id: "chatlist.downloads", bundle: .module), environment: environment, account: context, title: "", libraries: screen.libraries, images: screen.images) ?? ViewController()
-    controller.bar = .init(height: 0)
+    let images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+    guard let controller = LoomScreens.make(.bundled(id: "chatlist.downloads", bundle: .module), environment: environment, account: context, images: images) as? LoomScreenController else { return nil }
+    let resources = controller.hostObject("downloads") { DownloadResources(context, searchValue, images) }
+    controller.onPublish = { [weak controller] value in
+        guard let controller, let args = value.asList, args.count == 2 else { return }
+        resources.present(args[0].text, id: args[1].text, screen: controller)
+    }
+    controller.barHeight = 0
     return controller
 }

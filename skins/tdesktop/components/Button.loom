@@ -1,0 +1,68 @@
+component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, labelHeight = 0, enabled = true, loading = false, ink = "accentText", image = "", next = false, variant = "primary") {
+    if variant == "pinned" {
+        TextButton(title: title, size: 13, weight: "semibold", color: "white", background: "accentFill", hover: "filledButtonHover", highlight: "filledButtonHover", radius: 4, width: width, height: height)
+            .ripple("accentHighlight")
+    } else if variant == "cta" {
+        TextButton(title: title, size: 14, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", radius: 6, height: 42, scale: 1, enabled: enabled, loading: loading)
+            .fillWidth().ripple("accentHighlight")
+    } else if variant == "action" {
+        TextButton(title: title, size: 14, weight: "semibold", color: ink, background: "accentFill", hover: "filledButtonHover", highlight: "filledButtonHover", radius: 6, height: 42, enabled: enabled, loading: loading)
+            .fillWidth().ripple("accentHighlight")
+    } else if variant == "solid" {
+        TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1) }
+            .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
+            .background(.accent).pressColor(.accentHighlight).pressOpacity(1).cornerRadius(10, curve: "continuous")
+    } else if variant == "glass" || variant == "glassFilled" {
+        TextButton(title: title, weight: "medium", color: ink, height: 36, padH: 20, scale: 1.03)
+            .glass(radius: 999, tint: variant == "glassFilled" ? "accent" : nil, interactive: true)
+    } else if variant == "video" || variant == "videoPrimary" {
+        TextButton(title: title, size: 13, color: "#ffffff", background: variant == "videoPrimary" ? "accent" : "secondary", highlight: variant == "videoPrimary" ? "accentHighlight" : "secondary@0.8", radius: 5, width: 80, height: 20, scale: 1)
+            .shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.2)
+    } else if variant == "sheet" || variant == "sheetPrimary" {
+        Button {
+            HStack {
+                Text(title).font(size: 13, weight: "medium").color(enabled ? "white" : "#ffffff80").lineLimit(1).textAlign(.center)
+            }.fillWidth().pixelCenter("round")
+        }.frame(width: 100, height: 30).glass(radius: 15, tint: variant == "sheetPrimary" ? "accent" : nil, interactive: true)
+    } else if variant == "dialog" {
+        TextButton(title: title, size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30, enabled: enabled)
+            .ripple("#C9E4F6|#223143").accessibility(role: "button")
+    } else if variant == "nav" {
+        TextButton(title: title, weight: "medium", color: "text", height: 32, padH: 28, image: image, imageRight: next, gap: 4, textOffsetY: next ? 0 : 1)
+            .glass(radius: 20, tintAlpha: 0.4, interactive: true)
+    } else if variant == "requirement" {
+        Button(title).font(size: 11).color(.secondary).padding(h: 6, v: 2).background(.background).cornerRadius(4)
+    } else if variant == "inline" || variant == "add" {
+        TextButton(title: title, size: 13, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", radius: 4, padH: 14, padV: 6, scale: 1)
+            .ripple("accentHighlight")
+    } else if variant == "panel" {
+        TextButtonFrame(title: title) {
+            Label(text: title, role: .heading, tone: .onAccent).lineLimit(1).textAlign(.center)
+        }.spacing(0).justify(.center).frame(height: 44).fillWidth().background(.accent).cornerRadius(22)
+    } else if variant == "prominent" {
+        HStack(spacing: 0) {
+            Text(title).font(size: 14, weight: .semibold).color(.accentText).lineLimit(1)
+        }.padding(h: 22).frame(height: 44).justify(.center)
+            .glass(radius: 22, tint: .accent, tintAlpha: 0.85, interactive: true)
+    } else if variant == "compact" {
+        HStack(spacing: 0, alignment: .center) {
+            Text(title).font(size: 14, weight: .semibold).color(.filledButtonText).lineLimit(1)
+        }.padding(h: 18).frame(height: 34)
+            .background("filledButton").hoverColor("filledButtonHover").ripple("accentHighlight").cornerRadius(6)
+    } else if variant == "launch" {
+        TextButton(title: title, size: 14, weight: "semibold", color: "filledButtonText", background: "accentFill", hover: "filledButtonHover", radius: 4, width: width, height: 40, scale: 1)
+            .ripple("accentHighlight")
+    } else if variant == "info" {
+        ZStack {
+            TintedLabel(text: title, font: 13, ink: "#FFFFFF", weight: "medium").lineLimit(1)
+        }.frame(width: width, height: 40).glass(radius: 999, tint: "#3E88F7", interactive: true, reuse: false)
+    } else if variant == "editor" {
+        ZStack(alignment: .topLeading) {
+            Text("").color("editorLabel").frame(width: labelWidth, height: labelHeight).id("editor.button.label")
+                .offset(x: inset, y: max(0, (height - labelHeight) / 2)).accessibility(role: "none")
+        }.frame(width: width, height: height).background("editorFill").cornerRadius(height / 2, curve: "path").clip()
+    } else {
+        TextButton(title: title, size: 14, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", radius: 6, height: 40, scale: 1)
+            .fillWidth().ripple("accentHighlight")
+    }
+}

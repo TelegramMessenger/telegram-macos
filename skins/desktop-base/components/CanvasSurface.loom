@@ -1,0 +1,5 @@
+component CanvasSurface(width, height, sampling = false) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.frame(width: width, height: height).background(sampling ? "#000000" : "#ffffff").clip()
+}

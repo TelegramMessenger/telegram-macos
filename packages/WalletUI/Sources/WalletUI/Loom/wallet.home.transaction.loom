@@ -1,0 +1,227 @@
+import "./wallet.gift-operation.loom"
+import "./wallet.gram-format.loom"
+import "./wallet.date-format.loom"
+import "./wallet.transfer.motion.loom"
+import text
+
+let homeRowWidth = 360
+let homeRowInset = 14
+let homeTextWidth = 282
+let homeAddressSize = [152, 22]
+
+func asset(name) = "icon." + name
+
+func collectibleIcon(color) = asset("Wallet_TransactionCollectible") +
+    (color == "secondary" ? ".gray" : (color == "green" || color == "red" || color == "text") ? "." + color : "")
+
+func collectibleCount(incoming) = l10n(incoming ? "Wallet.TransactionRowItem.IncomingItem" : "Wallet.TransactionRowItem.OutgoingItem")
+
+func collectibleKindTitle(kind) = l10n(kind == 0 ? "Wallet.TransactionRowItem.CollectibleGift" :
+    kind == 1 ? "Wallet.TransactionRowItem.Username" : kind == 2 ? "Wallet.TransactionRowItem.AnonymousNumber" : "Wallet.TransactionRowItem.Collectible")
+
+func homeDirection(d) = d.hasOffer ? (d.rawAmount == 0 ? "unknown" : d.rawAmount > 0 ? "incoming" : "outgoing") :
+    d.selfTransfer ? "incoming" : d.direction
+
+func giftDirection(gift, direction) = gift.kind == "sold" || gift.kind == "purchased" || gift.kind == "delisted" ? "incoming" :
+    gift.kind == "listed" || (gift.kind == "price" && gift.old == nil) ? "outgoing" :
+    gift.kind == "price" ? "unknown" : direction
+
+func homeAddressTitle(address, domain) {
+    let length = count(address)
+    let tail = substring(address, max(0, length - 4))
+    return [
+        "title": domain ?? (length == 0 ? l10n("Wallet.TransactionRowItem.UnknownAddress") :
+            length > 8 ? substring(address, 0, 4) + "…" + tail : address),
+        "chip": domain == nil && length > 12 ?
+            [substring(address, 0, 4), substring(address, 4, 6) + substring(address, length - 6, length - 4), tail] : []
+    ]
+}
+
+func homeTitle(d, gift, giftLayout) {
+    let peer = d.peer
+    let label = peer.kind == "user" ? (peer.name != "" ? peer.name : l10n("Wallet.TransactionRowItem.TelegramUser")) :
+        peer.kind == "channel" ? peer.name :
+        peer.kind == "onramp" ? l10n(peer.provider == "MoonPay" ? "Wallet.TransactionRowItem.CardTopUp" : "Wallet.TransactionRowItem.CryptoTopUp") :
+        peer.kind == "telegramGift" ? l10n("Wallet.TransactionRowItem.Telegram") :
+        d.stakingAction != nil ? "" :
+        !d.hasOffer && giftLayout && gift != nil ? l10n("Wallet.TransactionRowItem.OnChainGift") :
+        gift != nil ? giftOperationTitle(gift, false, d.decimal, d.grouping) : l10n("Wallet.TransactionRowItem.UnknownAddress")
+    return peer.kind == "address" ? (d.hasOffer ? ["title": giftOperationTitle(gift, false, d.decimal, d.grouping), "chip": []] :
+        homeAddressTitle(peer.address, peer.domain)) : ["title": label, "chip": []]
+}
+
+func homeSubtitle(d, direction, repriced) {
+    let incoming = direction == "incoming"
+    let transferLabel = incoming ? (d.collectible != nil ? "Wallet.TransactionRowItem.IncomingCollectible" :
+        d.peer.kind == "user" ? "Wallet.TransactionRowItem.IncomingTransfer" : "Wallet.TransactionRowItem.Deposit") :
+        (d.collectible != nil ? "Wallet.TransactionRowItem.OutgoingCollectible" :
+        d.peer.kind == "user" ? "Wallet.TransactionRowItem.OutgoingTransfer" : "Wallet.TransactionRowItem.Withdrawal")
+    return d.kind == "keyChange" ? l10n("Wallet.TransactionRowItem.KeyUpdate") :
+        d.operation != nil ? (repriced ? giftOperationTitle(d.operation, false, d.decimal, d.grouping) : l10n("Wallet.TransactionRowItem.OnChainGift")) :
+        d.peer.kind == "onramp" ? d.peer.provider :
+        d.peer.ownProfile && direction != "unknown" ?
+            l10n(incoming ? "Wallet.TransactionRowItem.MovedFromProfile" : "Wallet.TransactionRowItem.MovedToProfile") :
+        d.stakingAction != nil || direction == "unknown" ? "" : l10n(transferLabel)
+}
+
+func homeAmountDigits(d) = d.kind == "keyChange" ? str(abs(d.rawAmount) + (d.fee ?? 0)) : replace(str(d.rawAmount), "-", "")
+
+func homeTokenAmount(digits, decimal) {
+    let negative = startsWith(digits, "-")
+    let padded = padStart(negative ? substring(digits, 1) : digits, 7, "0")
+    let split = count(padded) - 6
+    let fraction = trimFractionZeros(substring(padded, split))
+    return (negative ? "-" : "") + substring(padded, 0, split) + (fraction == "" ? "" : decimal + substring(fraction, 0, 2))
+}
+
+func homeAmount(d, direction, itemDirection, giftLayout, giftCount, isRepricing, pending, failed) {
+    let currency = d.hasOffer || d.collectible == nil || (d.operation != nil && (!giftLayout || d.operation.kind == "sold" || d.operation.kind == "purchased" || isRepricing))
+    let color = failed ? "red" : pending ? "secondary" : d.kind != "keyChange" && direction == "incoming" ? (d.usdt ? "#0B9696" : "green") : "text"
+    let hidden = (d.stakingAction != nil && d.transferState == nil) || isRepricing || (giftCount && d.rawAmount == 0)
+    let incoming = (giftLayout ? itemDirection : direction) == "incoming"
+    let itemColor = giftLayout ? (incoming ? "green" : "text") : incoming ? color : "secondary"
+    let prefix = d.kind == "keyChange" ? "–" : d.operation != nil && d.rawAmount == 0 ? "" :
+        direction == "incoming" ? "+" : direction == "outgoing" ? "–" : ""
+    let text = d.usdt ? homeTokenAmount(homeAmountDigits(d), d.decimal) :
+        gramAmount(homeAmountDigits(d), d.decimal, d.grouping, d.operation != nil ? 9 : d.kind == "keyChange" ? 5 : 3)
+    let icon = d.usdt ? asset("Wallet_TransactionUsdt") + (pending ? ".gray" : failed ? ".red" : "") :
+        pending ? asset("pendingGram") : asset("Wallet_TransactionGram") + (failed ? ".red" : "")
+    return hidden ? ["text": "", "icon": "", "color": color, "currency": currency] :
+        !currency ? ["text": collectibleCount(incoming), "icon": collectibleIcon(itemColor), "color": itemColor, "currency": false] :
+        ["text": prefix + text, "icon": icon, "color": color, "currency": true]
+}
+
+func homeCollectibleSubtitle(d, subtitle, giftLayout, itemDirection, isRepricing) =
+    isRepricing ? l10n("Wallet.TransactionRowItem.RepricedTo", giftOperationPrice(d.operation.new, d.decimal, d.grouping)) :
+    d.operation != nil ? giftOperationTitle(d.operation, false, d.decimal, d.grouping) :
+    giftLayout ? (d.peer.ownProfile ? subtitle :
+        l10n(itemDirection == "incoming" ? "Wallet.TransactionRowItem.Received" : "Wallet.TransactionRowItem.Sent")) :
+    collectibleKindTitle(d.collectible.kind)
+
+func homeAvatar(d, direction, itemDirection, giftLayout, giftCount, collectibleIncoming) {
+    let role = giftCount ? (collectibleIncoming ? "outgoing" : "incoming") : giftLayout ? itemDirection : direction
+    return d.kind == "keyChange" ? "walletHome:avatar:keyChange" :
+        d.peer.provider == "MoonPay" || d.peer.provider == "Walt" ? "walletHome:avatar:onramp:" + d.peer.provider :
+        d.peer.avatar ?? ("walletHome:avatar:" + role + (giftCount && role != "unknown" ? ":exchange" : ""))
+}
+
+func homeFloorPixel(value, scale) = floor(value * max(1, scale)) / max(1, scale)
+
+func homeGeometry(d, row) {
+    let spans = row.fraction == "" ? [["text": row.integral, "size": 15]] : [["text": row.integral, "size": 15], ["text": row.fraction, "size": 12]]
+    let amount = text.measure(spans, ["weight": "semibold"], nil, 1)
+    let giftCount = row.hasGiftCount ? text.measure(row.giftCount, ["size": 15, "weight": "semibold"], nil, 1)[0] : 0
+    let zone = max(amount[0], giftCount) + row.iconSpacing + 18
+    let titleWidth = max(0, homeTextWidth - zone - 12)
+    let chipWidth = max(0, homeTextWidth - (row.hasGiftCount ? zone + 8 : 0))
+    let chipSubtitle = row.hasCollectible ? text.measure(row.collectibleSubtitle, ["size": 13, "weight": row.gift ? "semibold" : "regular"], max(0, chipWidth - 58), row.subtitleLines == 1 ? 1 : nil)[1] : 0
+    return ["amount": amount, "titleWidth": titleWidth, "chipScale": min(14 / 17, titleWidth / homeAddressSize[0]), "chipWidth": chipWidth, "chipHeight": max(44, 28 + chipSubtitle)]
+}
+
+func homeTransfer(d, row, box) {
+    let transfer = d.transferState
+    let lines = row.subtitleLines == 1 ? 1 : nil
+    let title = text.measure(row.title, ["size": 14, "weight": "medium"], box.titleWidth, 1)[1]
+    let titleHeight = d.stakingAction == nil ? title : max(title, homeAddressSize[1] * box.chipScale)
+    let subtitle = text.measure(d.stakingAction == nil || row.failed ? row.subtitle : l10n("Wallet.Staking.Deposit"), 13, homeTextWidth, lines)[1]
+    let date = text.measure(row.date, 13, homeTextWidth, 1)[1]
+    let height = row.hasCollectible ? 132 + box.chipHeight - 44 : max(58, 7 + titleHeight + 2 + subtitle + 3 + date + 7)
+    let avatarY = row.hasCollectible ? 7 : homeFloorPixel((height - 40) / 2, d.pixelScale)
+    let iconX = homeRowWidth - homeRowInset - 18
+    let amountX = iconX - row.iconSpacing - box.amount[0]
+    let amountY = 7 + homeFloorPixel((title - box.amount[1]) / 2, d.pixelScale)
+    let shownMiddle = 7 + homeFloorPixel((titleHeight - box.amount[1]) / 2, d.pixelScale) + box.amount[1] / 2
+    let shift = height / 2 - shownMiddle
+    return [...transfer, "w": homeRowWidth, "h": height, "vOff": shift,
+        "iconX": iconX + 9, "iconY": amountY + homeFloorPixel((box.amount[1] - 18) / 2, d.pixelScale) - 2 + 9,
+        "amountEnd": amountX + box.amount[0], "amountMid": amountY + box.amount[1] / 2,
+        "pendingX": transfer.collectible ? amountX + box.amount[0] - 19 + 2 + transferGiftSize[0] / 2 : homeRowWidth - homeRowInset - 18.5,
+        "pendingY": transfer.collectible ? amountY + box.amount[1] / 2 + shift : height / 2,
+        "clockX": homeRowInset + 40 - 5.5 - 8.5, "clockY": avatarY + 40 - 5.5 - 8.5]
+}
+
+func homeTransaction(d) {
+    let operation = d.operation
+    let direction = homeDirection(d)
+    let hasCollectible = d.collectible != nil
+    let giftLayout = d.kind == "transfer" && d.status == "completed" && d.collectible.kind == 0 && hasCollectible &&
+        (operation != nil || direction != "unknown")
+    let itemDirection = giftDirection(operation, direction)
+    let priceChange = operation.kind == "price"
+    let repricing = priceChange && itemDirection == "unknown"
+    let pending = d.status == "pending" && d.kind != "keyChange" && d.transferState == nil
+    let failed = d.status == "failed"
+    let giftCount = giftLayout && (operation.kind == "sold" || operation.kind == "purchased" || operation.kind == "offerAccepted")
+    let collectibleIncoming = operation.kind != "sold" && d.giftMovedIn
+    let leadsWithGrams = giftCount && !collectibleIncoming
+    let title = homeTitle(d, operation, giftLayout)
+    let subtitle = homeSubtitle(d, direction, priceChange)
+    let displaySubtitle = failed ? l10n("Wallet.TransactionRowItem.Failed") : d.stakingAction == nil ? subtitle : ""
+    let amount = homeAmount(d, direction, itemDirection, giftLayout, giftCount, repricing, pending, failed)
+    let amountParts = split(amount.text, d.decimal)
+    let giftText = giftCount ? collectibleCount(collectibleIncoming) : ""
+    let giftColor = giftCount && collectibleIncoming ? "green" : "text"
+    let collectibleTitle = !hasCollectible ? "" : d.collectible.name != "" ? d.collectible.name : collectibleKindTitle(d.collectible.kind)
+    let collectibleSubtitle = hasCollectible ? homeCollectibleSubtitle(d, subtitle, giftLayout, itemDirection, repricing) : ""
+    let spokenAmount = amount.currency && amount.text != "" ? amount.text + " " +
+        l10n(d.usdt ? "Wallet.TransactionAmountRowItem.Usdt" : "StarList.Ton") : amount.text
+    let sending = l10n("Wallet.TransactionRowItem.Sending")
+    let date = transactionDate(d.timestamp)
+    let status = pending ? sending : date
+    let counts = leadsWithGrams ? [spokenAmount, giftText] : [giftText, spokenAmount]
+    let spoken = giftLayout ? counts + [collectibleTitle, collectibleSubtitle, status] : [displaySubtitle, spokenAmount, collectibleTitle, status]
+    let row = [
+        "id": d.id, "tx": d.tx, "stakingAction": d.stakingAction, "rawAmount": d.rawAmount,
+        "title": title.title, "chip": title.chip, "chipMuted": giftLayout,
+        "subtitle": displaySubtitle, "subtitleLines": priceChange ? 99 : 1, "failed": failed, "pending": pending,
+        "date": date, "sending": sending, "avatar": homeAvatar(d, direction, itemDirection, giftLayout, giftCount, collectibleIncoming),
+        "integral": first(amountParts) ?? "", "fraction": count(amountParts) > 1 ? d.decimal + join(slice(amountParts, 1), d.decimal) : "",
+        "amountColor": amount.color, "amountIcon": amount.icon, "iconSpacing": hasCollectible ? 1 : 3,
+        "hasGiftCount": giftCount, "giftCount": giftText, "giftCountColor": giftColor, "giftCountIcon": giftCount ? collectibleIcon(giftColor) : "",
+        "leadsWithGrams": leadsWithGrams, "gift": giftLayout, "hasCollectible": hasCollectible,
+        "collectibleTitle": collectibleTitle, "collectibleSubtitle": collectibleSubtitle, "collectibleSubtitleLines": priceChange && hasCollectible ? 99 : 1,
+        "collectibleAddress": d.collectible.address ?? "", "hasArt": d.collectible.kind == 0,
+        "accessibilityLabel": title.title, "accessibilityValue": join(filter(spoken, item => item != ""), ", ")
+    ]
+    let box = homeGeometry(d, row)
+    return [...row, "titleWidth": box.titleWidth, "chipScale": box.chipScale, "chipWidth": box.chipWidth, "chipHeight": box.chipHeight,
+        "fx": d.transferState == nil ? nil : homeTransfer(d, row, box)]
+}
+
+func showsTransfer(tx) = tx.history && tx.status == "pending" && !tx.usdt && tx.direction == "outgoing" && tx.kind == "transfer"
+
+func transferFlies(tx, sourceWindowMissing) = tx != nil && tx.status != "failed" && tx.history && !sourceWindowMissing
+
+func observedTransfer(transfer, tx, place, now) = tx == nil || tx.status == "failed" || (tx.status != "pending" && place == "") ? nil :
+    tx.status == "pending" || place == "flying" || transfer.doneAt != nil ? transfer : [...transfer, "doneAt": now]
+
+func startedTransfer(transfer, tx, launched, now) {
+    let started = launched == nil ? transfer : [...transfer, "since": launched, "flight": true, "landed": true]
+    return launched == nil ? observedTransfer(started, tx, "shown", now) ?? started : started
+}
+
+func homeTransferState(transfer, collectible, drawsDiamonds) = transfer == nil ? nil : [
+    "phase": transfer.doneAt == nil ? "pending" : "finishing", "since": transfer.since, "doneAt": transfer.doneAt ?? 0,
+    "flight": transfer.flight == true, "landed": transfer.landed == true, "collectible": collectible,
+    "moves": drawsDiamonds || collectible, "diamond": drawsDiamonds && (!collectible || transfer.flight == true)
+]
+
+func homeHistoryRow(row, same, transfers) {
+    let occurrence = count(same) == 1 ? 0 : findIndex(same, other => other.at == row.at)
+    let tx = row.raw.tx
+    return [...row, "id": "tx_" + tx + (occurrence == 0 ? "" : "#" + str(occurrence)), "transfer": occurrence == 0 ? first(transfers[tx] ?? []) : nil]
+}
+
+func homeHistory(transactions, transfers) {
+    let shown = filter(map(transactions ?? [], (tx, i) => ["at": i, "raw": tx]), row => row.raw.history && row.raw.kind != "deployContract")
+    let same = groupBy(shown, row => row.raw.tx)
+    let byTransaction = groupBy(transfers ?? [], transfer => transfer.id)
+    return map(shown, row => homeHistoryRow(row, same[row.raw.tx], byTransaction))
+}
+
+func homeNewestWallet(wallets) = reduce(wallets, first(wallets), (newest, wallet) => wallet.lastUsedAt > newest.lastUsedAt ? wallet : newest)
+
+func homePreviousBalance(wallets) {
+    let byAddress = groupBy(wallets ?? [], wallet => wallet.address)
+    return sum(map(keys(byAddress), address => homeNewestWallet(byAddress[address]).balance ?? 0))
+}

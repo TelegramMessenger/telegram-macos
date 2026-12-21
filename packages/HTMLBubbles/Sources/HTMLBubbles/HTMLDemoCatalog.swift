@@ -1,7 +1,6 @@
 import Foundation
 import Postbox
 import TelegramCore
-import Localization
 
 public struct HTMLDemoCommand {
     public let command: String
@@ -307,22 +306,5 @@ public enum HTMLDemoCatalog {
 
     static let staticTypingHTML = """
     <div class="widget" style="font-size: 20px; line-height: 16px; color: #8e8e93; padding: 2px 0 4px 0">&#8226;&#8226;&#8226;</div>
-    """
-
-    static let typingHTML = """
-    <div class="widget" style="font-size: 20px; line-height: 16px; color: #8e8e93; padding: 2px 0 4px 0">&#8226;&#8226;&#8226;</div>
-    <script>
-    function frame() { requestAnimationFrame(frame); }
-    frame();
-    function render() {
-      const t = performance.now() / 1000;
-      let dots = '';
-      for (let i = 0; i < 3; i++) {
-        const a = 0.3 + 0.7 * Math.max(0, Math.sin(t * 7 - i * 0.9));
-        dots += `<span style="color: rgba(142, 142, 147, ${a.toFixed(2)})">&#8226;</span>`;
-      }
-      return `<div style="font-size: 20px; line-height: 16px; padding: 2px 0 4px 0">${dots}</div>`;
-    }
-    </script>
     """
 }

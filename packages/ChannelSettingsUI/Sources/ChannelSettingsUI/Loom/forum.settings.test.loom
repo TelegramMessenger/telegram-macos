@@ -1,0 +1,32 @@
+test "turning topics off clears the display flags" {
+    expect(element("toggle").exists)
+    expect(element("sidebar").exists)
+    tap("toggle")
+    expectCall("peers.setForum", args: ["42", false, false, false], count: 1)
+}
+
+test "choosing a display mode saves it with topics on" {
+    tap("list")
+    expectCall("peers.setForum", args: ["42", true, false, false], count: 1)
+}
+
+test "display choices are hidden while topics are off" {
+    scenario("off")
+    expect(element("toggle").exists)
+    expect(!element("tabs").exists)
+    tap("toggle")
+    expectCall("peers.setForum", args: ["42", true, false, false], count: 1)
+}
+
+test "nothing is shown before the first read" {
+    scenario("loading")
+    expect(!element("toggle").exists)
+}
+
+test "a migrated group reuses the upgrade and publishes its new id" {
+    scenario("migrated")
+    tap("toggle")
+    expectCall("peers.upgradeGroup", count: 0)
+    expectCall("peers.setForum", args: ["84", true, true, false])
+    expectCall("ui.publish", args: ["84"])
+}

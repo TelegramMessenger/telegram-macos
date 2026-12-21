@@ -1,0 +1,15 @@
+state context = [:]
+
+func snowing() = context.payload?.playing ?? true
+
+ZStack {
+    if snowing() {
+        Particles(birthRate: 5, lifetime: 12, lifetimeRange: 2, velocity: 42, velocityRange: 16, direction: 90, emissionRange: 24,
+                  spinRange: 90, scaleRange: 0.45, alphaRange: 0.35, yAcceleration: 3,
+                  color: "#ffffff", image: "snowflake", size: 16, y: 0, height: 0, shape: "line")
+            .fillWidth().fillHeight().id("flakes")
+        Particles(birthRate: 14, lifetime: 12, velocity: 30, velocityRange: 12, direction: 90, emissionRange: 30,
+                  scaleRange: 0.5, alphaRange: 0.4, color: "#ffffff", size: 4, y: 0, height: 0, shape: "line")
+            .fillWidth().fillHeight().id("dust")
+    }
+}.fillWidth().fillHeight()

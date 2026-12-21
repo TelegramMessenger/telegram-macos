@@ -1,0 +1,54 @@
+component ContactEditor(title, avatar, name, phone, labels, focused, filled, invalid, actions, info, saving) {
+    let accentInk = "accent"
+    let muted = "secondary"
+    let band = "surface"
+    let iconNames = ["birthday": "td_profile_row_gift_premium", "suggest": "td_menu_photo_suggest", "set": "td_menu_photo_set"]
+    VStack(spacing: 0) {
+        Text(title).font(size: 18, weight: "semibold").color(.text).lineLimit(1).padding(h: 26).frame(height: 53).fillWidth()
+        ScrollView {
+            VStack(spacing: 0) {
+                HStack(spacing: 20, alignment: .center) {
+                    Avatar(image: avatar, size: 79, shape: .circle)
+                    VStack(spacing: 4, alignment: .leading) {
+                        Text(name).font(size: 18, weight: "semibold").color(.text).lineLimit(1).fillWidth()
+                        Text(phone).font(size: 14).color(muted).lineLimit(1).fillWidth()
+                    }.grow()
+                }.padding(h: 26, top: 20, bottom: 10).fillWidth()
+                for id in ["firstName", "lastName", "note"] key id {
+                    if id == "note" { Rect().frame(height: 9).fillWidth().background(band).margin(top: 17) }
+                    let active = focused == id
+                    let error = invalid && id == "firstName"
+                    TextFieldFrame(focused: active, error: error, placeholder: labels[id], filled: filled[id] == true, rich: id == "note") {
+                        slot input(fill, hint) {
+                            slot field(id, 15) {}
+                        }
+                    }.padding(leading: 26, trailing: id == "note" ? 54 : 26, top: 15).fillWidth()
+                }
+                Text(l10n("ContactEditor.PrivateNote")).font(size: 14).color(muted).padding(h: 26, top: 9, bottom: 16).fillWidth().background(band).margin(top: 11)
+                if count(actions) > 0 {
+                    VStack(spacing: 0) {
+                        for item in actions key item.id {
+                            HStack(spacing: 20, alignment: .center) {
+                                if iconNames[item.id] != nil {
+                                    ZStack { Image(iconNames[item.id]).frame(width: 33, height: 33).tint("accent") }.frame(width: 22, height: 22)
+                                }
+                                Text(item.title).font(size: 15).color(item.id == "reset" ? "red" : accentInk).lineLimit(1).grow()
+                            }.padding(h: 26).frame(height: 44).fillWidth().hoverColor("chatListHover").ripple("track")
+                                .onTap { emit("perform", item.id) }.id(item.id).accessibility(item.title, role: "button")
+                        }
+                    }.padding(v: 7).fillWidth()
+                    Text(info).font(size: 14).color(muted).padding(h: 26, top: 9, bottom: 14).fillWidth().background(band)
+                }
+                Text(l10n("PeerInfo.ContactActions.Delete")).font(size: 15).color(.red).padding(h: 26).frame(height: 44).fillWidth()
+                    .hoverColor("chatListHover").ripple("track").onTap { emit("perform", "delete") }.id("delete").margin(v: 7)
+            }.fillWidth()
+        }.grow().fillWidth()
+        HStack(spacing: 4, alignment: .center) {
+            Spacer()
+            TextButton(title: l10n("Modal.Cancel"), size: 15, weight: "semibold", color: accentInk, hover: "chatListHover", highlight: "chatListHover", radius: 4, height: 36, padH: 36)
+                .onTap { emit("cancel") }.id("cancel")
+            TextButton(title: l10n("Navigation.Done"), size: 15, weight: "semibold", color: accentInk, hover: "chatListHover", highlight: "chatListHover", radius: 4, height: 36, padH: 36)
+                .onTap { emit("primary") }.id("done")
+        }.padding(h: 10).frame(height: 57).fillWidth()
+    }.background("card").fillWidth().fillHeight().disabled(saving)
+}

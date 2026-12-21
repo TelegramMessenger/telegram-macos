@@ -1,4 +1,3 @@
-import Foundation
 import MediaDecodeXPC
 
 public struct IsolatedMediaTiming {

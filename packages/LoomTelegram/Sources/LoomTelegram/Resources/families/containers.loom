@@ -1,0 +1,482 @@
+component ContentTile(variant = "thumbnail") {
+    if variant == "theme" {
+        ZStack { content }
+            .pixelCenter()
+            .frame(width: 112, height: 112)
+            .cornerRadius(16, curve: "continuous")
+            .clip()
+    } else if variant == "peer" {
+        ZStack(alignment: .topLeading) { content }
+    } else if variant == "emptySlot" {
+        ZStack {
+            Icon(name: "theme:Icon_Craft_AddSlot", size: 32).color("#FFFFFF").contentMode("fill").opacity(0.5)
+        }.frame(width: 66, height: 66).border("#FFFFFF4D", 1.5, dash: [6, 4]).cornerRadius(16)
+    } else if variant == "placeholder" {
+        Rect().fill(.black)
+    } else {
+        ZStack(alignment: .topLeading) { content }.cornerRadius(4, curve: "continuous").clip()
+    }
+}
+component BubbleCard(variant = "assistant") {
+    VStack(spacing: 0, alignment: .leading) {
+        VStack(spacing: 0, alignment: .leading) { content }.fillWidth().fillHeight().cornerRadius(16, curve: "continuous").clip().border("#d8dde6e6|#2a3c50e6", 1)
+    }.fillWidth().fillHeight().background(.background).cornerRadius(16, curve: "continuous").shadow(color: "#000000", radius: 22, x: 0, y: 8, opacity: 0.24)
+}
+component ArticleDisclosureGlyph(open, color) {
+    Svg("""<svg viewBox="0 0 18 18" width="18" height="18"><path d="M4 11.5 L9 6.5 L14 11.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>""")
+        .color(color)
+        .frame(width: 18, height: 18)
+        .scale(open ? -1 : 1)
+        .animation(duration: 0.4, curve: "spring")
+}
+component ArticleListMarker(checked, ordered, number, size, design, ink, box, ascender, descender, xHeight, accent, foreground, outline) {
+    let digit = floor((size * 0.8506 + 1) / 2)
+    ZStack(alignment: .topLeading) {
+        if checked != nil {
+            ZStack(alignment: .center) {
+                if checked {
+                    Rect().fill(accent).cornerRadius(5).frame(width: 18, height: 18)
+                    Svg("""<svg viewBox="0 0 18 18" width="18" height="18"><path d="M5 9.2 L7.8 12 L13 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>""")
+                        .color(foreground)
+                        .frame(width: 18, height: 18)
+                } else {
+                    Rect().fill("clear").border(outline, 1.5).cornerRadius(5).frame(width: 18, height: 18)
+                }
+            }
+                .frame(width: 18, height: 18)
+                .margin(top: floor(box.baseline - ascender / 2 - 9))
+        } else if ordered {
+            Text(number)
+                .font(size: size, design: design)
+                .lineHeight(points: box.height)
+                .color(ink)
+                .textAlign(.trailing)
+                .frame(width: 22)
+                .margin(top: box.top + floor(descender / 2))
+        } else {
+            Circle()
+                .fill(ink)
+                .frame(width: 4, height: 4)
+                .margin(leading: 22 - digit - 2, top: floor(box.baseline - xHeight / 2 - 2))
+        }
+    }.frame(width: 30, alignment: .topLeading)
+}
+component ArticleCodeHeader(language, accent) {
+    HStack(spacing: 0, alignment: .center) {
+        Text(language)
+            .font(size: 13, weight: "medium")
+            .color(accent)
+            .lineLimit(1)
+        Spacer()
+        Icon(name: "Icon_CopyCode").color(accent)
+    }
+        .padding(leading: 8, trailing: 6)
+        .frame(height: 22)
+        .fillWidth()
+        .background(color(accent, opacity: 0.2))
+        .accessibility(language, role: "button")
+}
+component ArticleDivider(available, separator) {
+    HStack(spacing: 0) {
+        Spacer()
+        Rect().fill(separator).frame(width: floor(available / 2), height: 0.5)
+        Spacer()
+    }.fillWidth()
+}
+component ArticleCodeFrame(accent) {
+    ZStack(alignment: .topLeading) {
+        content
+        Rect().fill(accent).frame(width: 3).fillHeight()
+    }
+        .fillWidth()
+        .background(color(accent, opacity: 0.1))
+        .cornerRadius(6)
+        .clip()
+}
+component ArticlePullQuote(accent) {
+    ZStack(alignment: .topLeading) {
+        content
+        Icon(name: "Icon_RichText_QuoteOpen").color(accent).frame(width: 12, height: 10).margin(leading: 6, top: 6)
+    }
+        .background(color(accent, opacity: 0.1))
+        .cornerRadius(6)
+}
+component ArticleRichParagraph(spans, size, weight, design, lineHeight, ink, align) {
+    Text(spans: spans)
+        .font(size: size, weight: weight, design: design)
+        .lineHeight(points: lineHeight)
+        .color(ink)
+        .textAlign(align)
+}
+component ArticleCodeListing(spans, size, ink, box) {
+    Text(spans: spans)
+        .font(size: size, design: "monospaced")
+        .lineHeight(points: box.height)
+        .color(ink)
+        .fillWidth()
+        .padding(leading: 9, trailing: 9)
+        .margin(top: box.top + max(0, 6 - box.overTop), bottom: box.bottom + max(0, 6 - box.overBottom))
+}
+component ArticleQuoteSummary(text, size, weight, design, ink, box, rtl) {
+    Text(text)
+        .font(size: size, weight: weight, design: design)
+        .lineHeight(points: box.height)
+        .color(ink)
+        .lineLimit(3)
+        .textAlign(rtl ? "trailing" : "leading")
+        .fillWidth()
+        .margin(top: box.top + max(0, 6 - box.overTop), bottom: box.bottom + max(0, 6 - box.overBottom))
+}
+component ArticleQuoteFrame(accent, rtl, collapsible) {
+    ZStack(alignment: rtl ? .topTrailing : .topLeading) {
+        content
+        Rect().fill(accent).frame(width: 3).fillHeight()
+        if !collapsible {
+            HStack(spacing: 0) {
+                if !rtl { Spacer() }
+                Icon(name: "Icon_Quote").color(accent)
+                if rtl { Spacer() }
+            }.fillWidth().padding(leading: 4, top: 4, trailing: 4)
+        }
+    }
+        .fillWidth()
+        .background(color(accent, opacity: 0.1))
+        .cornerRadius(6)
+        .clip()
+}
+component StoryToolGlyph(name, tint, w, h) {
+    ZStack {
+        Image(name).tint(tint).frame(maxWidth: w, maxHeight: h).contentMode(.fit)
+    }.frame(width: w, height: h).pixelCenter("floor")
+}
+component StoryTimerGlyph(period, name, tint, w, h, enabled) {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            StoryToolGlyph(name: name, tint: tint, w: 20, h: 20)
+            Text(str(period)).font(size: period < 10 ? 12 : 10, weight: "semibold", design: "rounded").color("#ffffff").lineLimit(1)
+                .offset(x: period < 10 ? 1 : 0.5, y: period < 10 ? 1 : 0)
+        }.frame(width: 20, height: 20).margin(leading: floor((w - 20) / 2), top: h - 20 - floor((h - 20) / 2))
+    }.frame(width: w, height: h).opacity(enabled ? 1 : 0.42)
+}
+component StoryClipStepLabel(title, enabled) {
+    Text(title).font(size: 14, weight: .medium).color("#ffffff").textAlign(.center).opacity(enabled ? 1 : 0.4)
+}
+component StoryCollageGlyph(grid, selected) {
+    Rect().fill("#ffffff").frame(width: 36, height: 36)
+        .mask(path: (selected ? "M18 0C27.941 0 36 8.059 36 18C36 27.941 27.941 36 18 36C8.059 36 0 27.941 0 18C0 8.059 8.059 0 18 0Z" : "") + grid, fillRule: "evenOdd")
+}
+component AssistantDisclosure(glyph, open) {
+    HStack(spacing: 0) {
+        Image(glyph.image).frame(width: glyph.w, height: glyph.h).rotation(open ? 90 : 0).animation(duration: 0.2, curve: "easeOut")
+    }.frame(width: max(glyph.w, glyph.h), height: max(glyph.w, glyph.h)).justify(.center).pixelCenter()
+}
+component AssistantRowContent(title, color, glyph, image, liveAvatar, selected, unread, detail, busy, indent, isProject, hideDetail) {
+    let gap = detail != "" ? (unread > 0 ? 0 : 2) : busy && unread > 0 ? 12 : busy || unread > 0 ? 14 : 8
+    HStack(spacing: 0) {
+        if image != nil {
+            ZStack(alignment: .leading) {
+                Image(image).frame(width: 18, height: 18).cornerRadius(9)
+                if liveAvatar != nil {
+                    Media("sidebar:avatar:" + liveAvatar).frame(width: 18, height: 18)
+                }
+            }.frame(width: 20, height: 18)
+        } else {
+            HStack(spacing: 0) {
+                Image(glyph.image).frame(width: glyph.w, height: glyph.h)
+            }.frame(width: 20).justify(.center)
+        }
+        Spacer().frame(width: 6)
+        Text(title).font(size: 13, weight: selected || unread > 0 ? "medium" : "regular").color(color).lineLimit(1)
+        Spacer().frame(width: gap)
+        Spacer()
+        if isProject { Spacer().frame(width: 48) }
+        if detail != "" {
+            Text(detail).font(size: 11).color(.secondary).lineLimit(1).frame(maxWidth: 90).priority(1).opacity(hideDetail ? 0 : 1).margin(leading: 14, trailing: busy ? 8 : unread > 0 ? 10 : 2)
+        }
+        if busy {
+            Media("sidebar:busy").color(.secondary).frame(width: 18, height: 18).margin(trailing: unread > 0 ? 8 : 0)
+        }
+        if unread > 0 {
+            HStack(spacing: 0) {
+                Label(text: unread > 99 ? "99+" : str(unread), role: .badge).lineLimit(1)
+            }.padding(h: 6).frame(minWidth: 20, height: 20).background(.accent).cornerRadius(10, curve: "continuous").justify(.center).pixelCenter("round")
+        }
+    }.padding(leading: 12 + indent, top: 1, bottom: 1, trailing: 10).fillWidth().fillHeight()
+}
+component VideoCaptionLine(cue, lineHeight, reduceMotion) {
+    ZStack(alignment: .topLeading) {
+        ZStack { }
+            .frame(width: cue.wordWidth + cue.size * 0.36, height: lineHeight)
+            .background("#ffffff", opacity: 0.3)
+            .cornerRadius(lineHeight * 0.22)
+            .offset(x: cue.x - cue.size * 0.18)
+            .animation(duration: reduceMotion ? 0 : 0.15, curve: "easeOut")
+            .keyframes(scale: reduceMotion || cue.x == 0 ? [] : [1, 0.82, min(1.06, 1 + 0.2 * cue.size / max(1, cue.wordWidth)), 1], times: [0, 0.1875, 0.625, 1], duration: 0.32, restart: cue.x)
+            .id("captionHighlight")
+        Text(cue.text).font(size: cue.size, weight: .bold).color("#000000").lineLimit(1)
+            .frame(width: cue.width + 2, height: lineHeight)
+            .opacity(0.4).blur(cue.size * 0.08).offset(y: 1).accessibility(role: "none")
+        Text(cue.text).font(size: cue.size, weight: .bold).color(.white).lineLimit(1)
+            .frame(width: cue.width + 2, height: lineHeight)
+    }
+    .frame(width: cue.width + 2, height: lineHeight)
+}
+component VideoCaptionDownload(message, undoTitle, width) {
+    HStack(spacing: 12, alignment: .center) {
+        Text(message).font(size: 13).color("#ffffff").lineLimit(1)
+        Text(undoTitle).font(size: 13, weight: .medium).color("#66bfff")
+            .onTap { emit("undoVideoCaptions") }.id("undoVideoCaptions").accessibility(undoTitle, role: "button")
+    }
+    .frame(width: width, height: 40)
+    .background("#000000", opacity: 0.75)
+    .cornerRadius(12)
+}
+component ArticleRuleFrame(ink) {
+    ZStack(alignment: .topLeading) {
+        content
+        Rect().fill(ink).cornerRadius(1.5).frame(width: 3).fillHeight()
+    }.fillWidth()
+}
+component EditorChecklistBox(checked, size) {
+    let boxPath = "M15 7.5 L15 12 C15 13.65685424949238 13.65685424949238 15 12 15 L3 15 C1.34314575050762 15 0 13.65685424949238 0 12 L0 3 C0 1.34314575050762 1.34314575050762 0 3 0 L12 0 C13.65685424949238 0 15 1.34314575050762 15 3 Z"
+    ZStack(alignment: .topLeading) {
+        if checked {
+            Path(boxPath).background(.accent).frame(width: size, height: size).pixelSnap(false)
+            Path("M0 3.3 L3.15 6.6 L9 0").border(.white, width: 1.5).lineCap("round").lineJoin("round")
+                .frame(width: size * 0.60, height: size * 0.44)
+                .offset(x: size * 0.22, y: size * 0.28).pixelSnap(false)
+        } else {
+            Path(boxPath).border(color(.separator, 0.6), width: 1).frame(width: size, height: size).pixelSnap(false)
+        }
+    }.frame(width: size, height: size)
+}
+component ArticlePreviewSurface(fill, radius, width, height, clipped = true) {
+    if clipped {
+        ZStack { content }.background(fill).frame(width: width, height: height).cornerRadius(radius).clip()
+    } else {
+        ZStack { content }.background(fill).frame(width: width, height: height).cornerRadius(radius)
+    }
+}
+component RichEditorBlockPanel(width, height, quote, dark) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(.editorBlockAccent).frame(width: 3, height: height).pixelSnap(false)
+    }.frame(width: width, height: height).pixelSnap(false)
+        .background(color(quote || !dark ? .editorBlockBody : .black, quote ? 0.1 : 0.25))
+        .cornerRadius(quote ? 2.5 : 3).clip()
+}
+component RichEditorTableFrame(over, width, height, border, headerHeight, cells, verticals, horizontals) {
+    let grid = color(light: "#E0E0E0", dark: "#454545")
+    ZStack(alignment: .topLeading) {
+        if over {
+            let columnLines = map(verticals, (line) => "M" + str(line.x + border / 2) + " 0 L" + str(line.x + border / 2) + " " + str(height))
+            let rowLines = map(horizontals, (line) => "M0 " + str(line.y + border / 2) + " L" + str(width) + " " + str(line.y + border / 2))
+            Path("M0 0 L0 0 " + join(columnLines + rowLines, " ") + " M" + str(width) + " " + str(height))
+                .border(grid, width: border).frame(width: width, height: height).pixelSnap(false)
+            Rect().frame(width: width, height: height).border(grid, width: border).cornerRadius(8).pixelSnap(false)
+        } else {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(width: width, height: headerHeight).background("#8080801A").offset(x: -border / 2, y: -border / 2).pixelSnap(false)
+            }.frame(width: width - border, height: height - border).offset(x: border / 2, y: border / 2)
+                .cornerRadius(8 - border / 2).clip().pixelSnap(false)
+            for cell in slice(cells, 0, 1024) key cell.id {
+                Rect().frame(width: cell.w, height: cell.h).background(cell.color).offset(x: cell.x, y: cell.y).pixelSnap(false)
+            }
+        }
+    }.frame(width: width, height: height).pixelSnap(false)
+}
+component RichEditorPullQuote(width, height, quoteHeight, mark) {
+    ZStack(alignment: .topLeading) {
+        Text("“").font(size: 14, weight: "bold").color(.systemBlue).lineLimit(1).pixelSnap(false)
+            .offset(x: 6, y: 6 - mark[1] * 0.15)
+        Text("“").font(size: 14, weight: "bold").color(.systemBlue).lineLimit(1).pixelSnap(false)
+            .frame(width: mark[0], height: mark[1]).rotation(180).offset(x: width - 6 - mark[0], y: quoteHeight - 6 - mark[1] * 0.85)
+    }.frame(width: width, height: height).pixelSnap(false)
+        .background(color(.systemBlue, 0.1)).cornerRadius(2.5)
+}
+component StudioStageFrame(pluginSource, pluginWidth, pluginHeight) {
+    VStack(spacing: 0, alignment: .leading) {
+        VStack(spacing: 10, alignment: .leading) { content }.padding(14).fillWidth().background(.groupedBackground).id("stage.chrome")
+        Spacer()
+        if pluginSource != "" {
+            HStack(spacing: 0) {
+                Spacer()
+                ZStack {
+                    Media(pluginSource).frame(width: pluginWidth, height: pluginHeight)
+                }.frame(width: pluginWidth, height: pluginHeight).cornerRadius(10).clip().id("stage.plugin")
+                Spacer()
+            }.fillWidth()
+        }
+    }.fillWidth().fillHeight().background(.background)
+}
+component InstantPageRelatedArticleButton(title, detail, rtl, cover, titleSize, detailSize, design, ink, detailInk, press) {
+    Button {
+        HStack(spacing: 10, alignment: .top) {
+            if cover && rtl {
+                content
+            }
+            VStack(spacing: 14, alignment: rtl ? .trailing : .leading) {
+                Text(title)
+                    .font(size: titleSize, design: design)
+                    .color(ink)
+                    .textAlign(rtl ? .trailing : .leading)
+                    .lineLimit(3)
+                    .fillWidth()
+                if detail != "" {
+                    Text(detail)
+                        .font(size: detailSize, design: design)
+                        .color(detailInk)
+                        .textAlign(rtl ? .trailing : .leading)
+                        .lineLimit(2)
+                        .fillWidth()
+                }
+            }.grow()
+            if cover && !rtl {
+                content
+            }
+        }
+            .padding(leading: 17, trailing: 17, top: 15, bottom: 15)
+            .fillWidth()
+    }
+        .spacing(0)
+        .fillWidth()
+        .background("clear")
+        .pressColor(press)
+        .pressOpacity(1)
+}
+component PeerMediaSelectionBar(surface, countText, countDimmed, width) {
+    ZStack(alignment: .center) {
+        content
+        HStack(spacing: 0) {
+            PeerMediaSelectionPill(surface: surface) {
+                Text(countText).font(size: 14, weight: .medium)
+                    .color(countDimmed ? (surface.secondary ?? "secondary") : (surface.foreground ?? "text"))
+                    .lineLimit(1).lineBreak(.middle)
+                    .frame(maxWidth: width - 144).padding(h: 10).frame(height: 40)
+            }.id("selectedCount")
+        }.fillWidth().pixelCenter()
+    }
+    .glassGroup(spacing: 0).padding(bottom: 14).frame(height: 54).fillWidth()
+}
+component WorkspaceFloatingSurface(kind = "inspector") {
+    if kind == "sheet" {
+        Surface(role: .card, shape: .sheet) { content }.border(.separator, 1).shadow(radius: 30, opacity: 0.35)
+    } else if kind == "toast" {
+        Surface(role: .card, shape: .capsule) { content }.shadow(radius: 12, opacity: 0.18)
+    } else {
+        Surface(role: .card, shape: .panel) { content }.fillHeight().border(.separator, 1).clip().shadow(radius: 24, opacity: 0.35)
+    }
+}
+component QrStudioSheetPanel(tint, dark = false) {
+    ZStack(alignment: .top) { content }
+        .glass(radius: 27, tint: tint, tintAlpha: 0.72, appearance: dark ? "dark" : "light", shadow: false, border: false)
+        .cornerRadius(topLeading: 27, topTrailing: 27, bottomLeading: 20, bottomTrailing: 20)
+        .clip()
+}
+component QrStudioToastPill(tint) {
+    HStack(spacing: 12) { content }
+        .pixelCenter()
+        .padding(leading: 14, trailing: 20, top: 9, bottom: 9)
+        .frame(minHeight: 48)
+        .glass(radius: 24, tint: tint, tintAlpha: 0.55, appearance: "dark", shadow: false, border: true)
+}
+component QrStudioCanvas(color) {
+    ZStack(alignment: .topLeading) { content }.background(color)
+}
+component QrStudioSelectionRing(size, radius, curve, ink) {
+    Rect().color(.clear).frame(width: size, height: size).cornerRadius(radius, curve: curve).border(ink, 2)
+}
+component QrStudioGradientDisc(colors, size) {
+    let gradient = count(colors) == 2
+        ? ["colors": colors, "start": [0.5, 0], "end": [0.5, 1]]
+        : ["colors": colors, "type": "wallpaper", "phase": 0]
+    Rect().gradient(gradient).frame(width: size, height: size).cornerRadius(size / 2).clip()
+}
+component QrStudioCardPlate(height, glow, animated = false) {
+    Rect()
+        .color("#ffffff")
+        .frame(width: 300, height: height)
+        .cornerRadius(40, curve: "continuous")
+        .shadow(color: "#000000", radius: 22, x: 0, y: 12, opacity: glow)
+        .animation(duration: animated ? 0.45 : 0, curve: "easeInOut")
+}
+component QrStudioCaption(spans, smooth, digits) {
+    Text(spans: spans).monospaced(digits ? "digits" : false).kerning(-0.24).smoothFonts(smooth)
+}
+component QrStudioGradientText(colors, height, spans, smooth, x, y, width, textHeight) {
+    Rect()
+        .frame(width: 300, height: height)
+        .gradient(colors: colors, start: [0, 0], end: [1, 1])
+        .mask {
+            ZStack(alignment: .topLeading) {
+                QrStudioCaption(spans: spans, smooth: smooth, digits: false)
+                    .lineLimit(1)
+                    .frame(width: width, height: textHeight)
+                    .offset(x: x, y: y)
+                    .accessibility(role: "none")
+            }.frame(width: 300, height: height)
+        }
+}
+component AssistantDropLine() {
+    Rect().background(.accent).cornerRadius(1)
+}
+component GlassImageAction(image, scale, enabled, selected, hoverImage, highlightImage, radius, appearance) {
+    ImageButton(
+        image: image,
+        scale: scale,
+        enabled: enabled,
+        selected: selected,
+        hardImage: true,
+        hoverImage: hoverImage,
+        highlightImage: highlightImage,
+        animated: false
+    )
+        .fillWidth()
+        .fillHeight()
+        .glass(radius: radius, appearance: appearance, shadow: true, border: true, interactive: true)
+}
+component QrStudioWipe(part, side, plan, ink, pastel) {
+    let ember = part == "ember"
+    let hot = part == "hot"
+    let colors = ember ? ["#00000000", pastel, "#ffffff"] : hot ? ["#00000000", pastel, "#00000000"] : ["#00000000", "#000000"]
+    let start = (side + (ember ? -9 : 8)) / (3 * side)
+    let end = (side + (ember ? 9 : hot ? 56 : 34)) / (3 * side)
+    ZStack(alignment: .topLeading) {
+        if part == "line" {
+            Path(last(plan.stripe)).contentMode("original").border(pastel, width: 9)
+                .frame(width: side, height: side).opacity(0.35).shadow(color: pastel, radius: 7, x: 0, y: 0, opacity: 1, path: false)
+                .keyframes(path: plan.stripe, duration: plan.duration, curve: "linear")
+            Path(last(plan.stripe)).contentMode("original").border("#ffffff", width: 1.6)
+                .frame(width: side, height: side).opacity(0.9).keyframes(path: plan.stripe, duration: plan.duration, curve: "linear")
+        } else if part == "old" {
+            Path(last(plan.cut)).contentMode("original").fill(ink).frame(width: side, height: side)
+                .keyframes(path: plan.cut, duration: plan.duration, curve: "linear")
+        } else {
+            ZStack(alignment: .topLeading) {
+                Rect().gradient(colors: colors, stops: hot ? [0, 0.35, 1] : nil, start: [0.5, start], end: [0.5, end])
+                    .frame(width: side, height: side * 3).offset(y: plan.offset)
+                    .keyframes(y: plan.motion, duration: plan.duration, curve: "linear")
+            }.frame(width: side, height: side).mask(path: ember ? last(plan.ember) : nil)
+                .keyframes(path: ember ? plan.ember : [], duration: plan.duration, curve: "linear")
+        }
+    }.frame(width: side, height: side).clip()
+}
+component QrStudioParticle(spark, ink, size) {
+    if spark {
+        Rect().gradient(colors: ["#ffffff", "#ffffff", "#ffffff@0.3", "#ffffff@0"], stops: [0, 0.294, 0.295, 1], type: "radial", start: [0.5, 0.5], end: [1, 1])
+            .frame(width: size, height: size)
+    } else {
+        Circle().fill(ink).frame(width: size, height: size)
+    }
+}
+component SplitPaneDivider() {
+    Spacer().frame(width: 0, height: 0).accessibility(role: "none")
+}
+component HostedPane(source, insets = nil) {
+    Media(source).playback(insets).fillWidth().fillHeight().id("hosted-pane")
+}
+component DragPreview(image, width, height, inset, ink) {
+    ZStack {
+        Image(image).frame(width: width, height: height)
+            .shadow(color: ink, radius: 5, x: 0, y: 2, opacity: 0.25, path: false)
+    }.padding(inset)
+}

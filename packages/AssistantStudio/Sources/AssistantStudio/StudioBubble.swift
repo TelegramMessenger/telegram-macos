@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 @_spi(LoomTools) import Loom3D
 import LoomCompilerXPC
@@ -117,7 +116,7 @@ extension AssistantStudio {
 
     public func bubble(_ id: String) throws -> StudioBubble {
         guard DraftStore.validPluginID(id) else { throw StudioError("id must look like assistant.<lowercase-name>") }
-        let files = try seededBubbleFiles(id)
+        let files = try seededFiles(id, missingMessage: "no project \(id); create it with addon_new kind bubble")
         guard tested[id] == LoomPluginPackage.hash(files) else {
             throw StudioError("run addon_test on \(id) first: only a tested project can be sent", kind: "untested")
         }
@@ -130,14 +129,6 @@ extension AssistantStudio {
             throw StudioError.budget("the project is larger than \(StudioBubble.maximumBytes >> 10) KiB of text")
         }
         return StudioBubble(project: id, name: package.manifest.name, entry: entry, files: shipped, digest: LoomPluginPackage.hash(files))
-    }
-
-    private func seededBubbleFiles(_ id: String) throws -> [String: Data] {
-        if drafts.exists(id) { return try drafts.files(id) }
-        if let item = ledger.item(id), let version = item.current?.version, let snapshot = ledger.snapshot(id, version: version) {
-            return snapshot
-        }
-        throw StudioError("no project \(id); create it with addon_new kind bubble", kind: "missing")
     }
 
     public func installBubble(_ texts: [String: String], summary: String, completion: @escaping (Reply) -> Void) {

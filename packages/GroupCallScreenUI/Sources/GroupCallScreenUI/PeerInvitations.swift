@@ -1,24 +1,11 @@
-import Foundation
 import Postbox
-import TelegramCore
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 
-public func permanentExportedInvitation(context: any AccountContextProtocol, peerId: PeerId) -> Signal<ExportedInvitation?, NoError> {
-    return context.account.postbox.transaction { transaction -> ExportedInvitation? in
-        let cachedData = transaction.getPeerCachedData(peerId: peerId)
-        if let cachedData = cachedData as? CachedChannelData {
-            return cachedData.exportedInvitation
-        }
-        if let cachedData = cachedData as? CachedGroupData {
-            return cachedData.exportedInvitation
-        }
-        return nil
-    } |> mapToSignal { invitation in
-        if invitation == nil {
-            return context.engine.peers.revokePersistentPeerExportedInvitation(peerId: peerId)
-        } else {
-            return .single(invitation)
-        }
-    }
+func permanentExportedInvitation(context: any AccountContextProtocol, peerId: PeerId) -> Signal<ExportedInvitation?, NoError> {
+    context.account.postbox.transaction { tx -> ExportedInvitation? in
+        let cached = tx.getPeerCachedData(peerId: peerId)
+        return (cached as? CachedChannelData)?.exportedInvitation ?? (cached as? CachedGroupData)?.exportedInvitation
+    } |> mapToSignal { $0.map(Signal.single) ?? context.engine.peers.revokePersistentPeerExportedInvitation(peerId: peerId) }
 }

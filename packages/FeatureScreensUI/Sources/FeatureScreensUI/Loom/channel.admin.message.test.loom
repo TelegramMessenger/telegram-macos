@@ -1,0 +1,18 @@
+test "the first applicable permission wins" {
+    expect(requestedRight(["rights": ["inviteUsers", "changeInfo"], "group": true]) == "Change Group Info")
+    expect(requestedRight(["rights": ["manageRanks"]]) == "")
+    expect(requestedRight(["rights": ["manageWelcomeMessages"], "bot": true]) == "Send Welcome Messages")
+}
+
+test "invitation permission respects the group defaults" {
+    expect(requestedRight(["rights": ["inviteUsers"], "group": true, "restricted": true]) == "Add Members")
+    expect(requestedRight(["rights": ["inviteUsers"], "group": true]) == "Invite Users via Link")
+    expect(requestedRight(["rights": ["inviteUsers"]]) == "Add Subscribers")
+}
+
+test "adding a member keeps its own bot, kicked and generic messages" {
+    expect(memberError("kicked") == "Sorry, you can't add this user because they are on the list of Removed Users and you can't unban them.")
+    expect(memberError("bot") == "Bots can only be added to channels as admins.")
+    expect(memberError("generic") == "An error occurred, please try again later.")
+    expect(memberError("restricted") == "Sorry, you can't add this user to channels.")
+}

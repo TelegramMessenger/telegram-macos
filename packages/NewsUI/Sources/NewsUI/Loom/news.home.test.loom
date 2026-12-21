@@ -1,7 +1,7 @@
 test "the reader layout lists the feed's runs in feed order, a channel coming back getting another row" {
     set(width: 330, height: 800, rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "selected": false, "active": false, "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "2h", "selected": false, "active": false, "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "3h", "selected": false, "active": false, "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "a3", "avatar": "peer:10", "name": "Alpha", "time": "4h", "selected": false, "active": false, "status": "", "statusIcon": ""]])
     expect(!element("channels").exists)
-    set(data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1])
+    set(data: ["mode": 0, "hasReader": true, "readerMode": 1])
     handle("change", args: ["data"])
     expect(element("channels").exists)
     expect(element("channel_r_a1").exists)
@@ -21,7 +21,7 @@ test "the reader layout lists the feed's runs in feed order, a channel coming ba
 }
 
 test "reading progress moves the pill to the run under the reading line" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0, "jump": false])
     handle("change", args: ["reading"])
@@ -41,19 +41,19 @@ test "reading progress moves the pill to the run under the reading line" {
 }
 
 test "the channel column shows a loading state while the feed is empty" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1])
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1])
     expect(element("channelsLoading").exists)
 }
 
 test "added sorts channels under time sections" {
-    set(width: 330, height: 800, page: 1, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1, "now": 1000000, "tz": 0], rows1: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "5m", "date": 999700, "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1d", "date": 900000, "status": "", "statusIcon": ""]])
+    set(width: 330, height: 800, page: 1, data: ["mode": 0, "hasReader": true, "readerMode": 1, "now": 1000000, "tz": 0], rows1: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "5m", "date": 999700, "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1d", "date": 900000, "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     expect(element("channel_h_now").exists)
     expect(element("channel_h_yesterday").exists)
 }
 
 test "the pill sits exactly on the reading run's row while the fraction follows the post linearly" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0, "jump": false])
     handle("change", args: ["reading"])
@@ -75,11 +75,12 @@ test "the pill sits exactly on the reading run's row while the fraction follows 
 }
 
 test "a row click jumps to the run's first post and holds scroll updates until the jump lands" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0.5, "jump": false])
     handle("change", args: ["reading"])
     expect(state("readingJump") == false)
+    expect(abs(element("news_reading_global").frame.height - element("news_reading_rail").frame.height * 0.125) < 1)
     tap("channel_r_c1")
     expectCall("newsHome.jumpToPost", args: ["c1"])
     expect(state("readingJump") == true)
@@ -93,13 +94,14 @@ test "a row click jumps to the run's first post and holds scroll updates until t
     handle("change", args: ["reading"])
     expect(state("readingJump") == true)
     expect(state("readingRow") == 3)
+    expect(abs(element("news_reading_global").frame.height - element("news_reading_rail").frame.height * 0.75) < 1)
     advance(700)
     expect(state("jumpLock") == false)
     expect(state("readingJump") == false)
 }
 
 test "a click on the current run re-focuses the post being read" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""]])
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0.5, "jump": false])
     handle("change", args: ["reading"])
@@ -108,13 +110,15 @@ test "a click on the current run re-focuses the post being read" {
     set(reading: ["identity": "a2", "avatar": "peer:10", "fraction": 0.3, "jump": false])
     handle("change", args: ["reading"])
     expect(state("readingOrdinal") == 1)
+    handle("channelHover", args: [1, true])
     advance(700)
+    expectCall("newsHome.prepareChannel", args: ["a2"])
     tap("channel_r_a1")
     expectCall("newsHome.jumpToPost", args: ["a2"])
 }
 
 test "a channel post request jumps straight to that post" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""]])
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0.2, "jump": false])
     handle("change", args: ["reading"])
@@ -124,7 +128,7 @@ test "a channel post request jumps straight to that post" {
 }
 
 test "a reading position from another feed hides the pill instead of guessing a channel" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0, "jump": false])
     handle("change", args: ["reading"])
@@ -134,19 +138,29 @@ test "a reading position from another feed hides the pill instead of guessing a 
     expect(state("readingRow") == -1)
 }
 
-test "the channel list under the pill layer stays lazy and keeps its sticky section headers" {
-    set(width: 330, height: 500, page: 1, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1, "now": 1000000, "tz": 0], rows1: [["key": 1, "kind": "post", "identity": "n1", "avatar": "peer:201", "name": "Now 1", "time": "1h", "date": 999899, "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "n2", "avatar": "peer:202", "name": "Now 2", "time": "1h", "date": 999898, "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "n3", "avatar": "peer:203", "name": "Now 3", "time": "1h", "date": 999897, "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "n4", "avatar": "peer:204", "name": "Now 4", "time": "1h", "date": 999896, "status": "", "statusIcon": ""], ["key": 5, "kind": "post", "identity": "n5", "avatar": "peer:205", "name": "Now 5", "time": "1h", "date": 999895, "status": "", "statusIcon": ""], ["key": 6, "kind": "post", "identity": "n6", "avatar": "peer:206", "name": "Now 6", "time": "1h", "date": 999894, "status": "", "statusIcon": ""], ["key": 7, "kind": "post", "identity": "n7", "avatar": "peer:207", "name": "Now 7", "time": "1h", "date": 999893, "status": "", "statusIcon": ""], ["key": 8, "kind": "post", "identity": "n8", "avatar": "peer:208", "name": "Now 8", "time": "1h", "date": 999892, "status": "", "statusIcon": ""], ["key": 9, "kind": "post", "identity": "n9", "avatar": "peer:209", "name": "Now 9", "time": "1h", "date": 999891, "status": "", "statusIcon": ""], ["key": 10, "kind": "post", "identity": "n10", "avatar": "peer:210", "name": "Now 10", "time": "1h", "date": 999890, "status": "", "statusIcon": ""], ["key": 11, "kind": "post", "identity": "n11", "avatar": "peer:211", "name": "Now 11", "time": "1h", "date": 999889, "status": "", "statusIcon": ""], ["key": 12, "kind": "post", "identity": "n12", "avatar": "peer:212", "name": "Now 12", "time": "1h", "date": 999888, "status": "", "statusIcon": ""], ["key": 13, "kind": "post", "identity": "n13", "avatar": "peer:213", "name": "Now 13", "time": "1h", "date": 999887, "status": "", "statusIcon": ""], ["key": 14, "kind": "post", "identity": "n14", "avatar": "peer:214", "name": "Now 14", "time": "1h", "date": 999886, "status": "", "statusIcon": ""], ["key": 15, "kind": "post", "identity": "n15", "avatar": "peer:215", "name": "Now 15", "time": "1h", "date": 999885, "status": "", "statusIcon": ""], ["key": 101, "kind": "post", "identity": "y1", "avatar": "peer:401", "name": "Old 1", "time": "1h", "date": 899999, "status": "", "statusIcon": ""], ["key": 102, "kind": "post", "identity": "y2", "avatar": "peer:402", "name": "Old 2", "time": "1h", "date": 899998, "status": "", "statusIcon": ""], ["key": 103, "kind": "post", "identity": "y3", "avatar": "peer:403", "name": "Old 3", "time": "1h", "date": 899997, "status": "", "statusIcon": ""], ["key": 104, "kind": "post", "identity": "y4", "avatar": "peer:404", "name": "Old 4", "time": "1h", "date": 899996, "status": "", "statusIcon": ""], ["key": 105, "kind": "post", "identity": "y5", "avatar": "peer:405", "name": "Old 5", "time": "1h", "date": 899995, "status": "", "statusIcon": ""], ["key": 106, "kind": "post", "identity": "y6", "avatar": "peer:406", "name": "Old 6", "time": "1h", "date": 899994, "status": "", "statusIcon": ""], ["key": 107, "kind": "post", "identity": "y7", "avatar": "peer:407", "name": "Old 7", "time": "1h", "date": 899993, "status": "", "statusIcon": ""], ["key": 108, "kind": "post", "identity": "y8", "avatar": "peer:408", "name": "Old 8", "time": "1h", "date": 899992, "status": "", "statusIcon": ""], ["key": 109, "kind": "post", "identity": "y9", "avatar": "peer:409", "name": "Old 9", "time": "1h", "date": 899991, "status": "", "statusIcon": ""], ["key": 110, "kind": "post", "identity": "y10", "avatar": "peer:410", "name": "Old 10", "time": "1h", "date": 899990, "status": "", "statusIcon": ""], ["key": 111, "kind": "post", "identity": "y11", "avatar": "peer:411", "name": "Old 11", "time": "1h", "date": 899989, "status": "", "statusIcon": ""], ["key": 112, "kind": "post", "identity": "y12", "avatar": "peer:412", "name": "Old 12", "time": "1h", "date": 899988, "status": "", "statusIcon": ""], ["key": 113, "kind": "post", "identity": "y13", "avatar": "peer:413", "name": "Old 13", "time": "1h", "date": 899987, "status": "", "statusIcon": ""], ["key": 114, "kind": "post", "identity": "y14", "avatar": "peer:414", "name": "Old 14", "time": "1h", "date": 899986, "status": "", "statusIcon": ""], ["key": 115, "kind": "post", "identity": "y15", "avatar": "peer:415", "name": "Old 15", "time": "1h", "date": 899985, "status": "", "statusIcon": ""]])
+test "the channel list stays lazy and scrolls section headers with their rows under the fixed search field" {
+    set(width: 330, height: 500, page: 1, data: ["mode": 0, "hasReader": true, "readerMode": 1, "now": 1000000, "tz": 0], rows1: [["key": 1, "kind": "post", "identity": "n1", "avatar": "peer:201", "name": "Now 1", "time": "1h", "date": 999899, "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "n2", "avatar": "peer:202", "name": "Now 2", "time": "1h", "date": 999898, "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "n3", "avatar": "peer:203", "name": "Now 3", "time": "1h", "date": 999897, "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "n4", "avatar": "peer:204", "name": "Now 4", "time": "1h", "date": 999896, "status": "", "statusIcon": ""], ["key": 5, "kind": "post", "identity": "n5", "avatar": "peer:205", "name": "Now 5", "time": "1h", "date": 999895, "status": "", "statusIcon": ""], ["key": 6, "kind": "post", "identity": "n6", "avatar": "peer:206", "name": "Now 6", "time": "1h", "date": 999894, "status": "", "statusIcon": ""], ["key": 7, "kind": "post", "identity": "n7", "avatar": "peer:207", "name": "Now 7", "time": "1h", "date": 999893, "status": "", "statusIcon": ""], ["key": 8, "kind": "post", "identity": "n8", "avatar": "peer:208", "name": "Now 8", "time": "1h", "date": 999892, "status": "", "statusIcon": ""], ["key": 9, "kind": "post", "identity": "n9", "avatar": "peer:209", "name": "Now 9", "time": "1h", "date": 999891, "status": "", "statusIcon": ""], ["key": 10, "kind": "post", "identity": "n10", "avatar": "peer:210", "name": "Now 10", "time": "1h", "date": 999890, "status": "", "statusIcon": ""], ["key": 11, "kind": "post", "identity": "n11", "avatar": "peer:211", "name": "Now 11", "time": "1h", "date": 999889, "status": "", "statusIcon": ""], ["key": 12, "kind": "post", "identity": "n12", "avatar": "peer:212", "name": "Now 12", "time": "1h", "date": 999888, "status": "", "statusIcon": ""], ["key": 13, "kind": "post", "identity": "n13", "avatar": "peer:213", "name": "Now 13", "time": "1h", "date": 999887, "status": "", "statusIcon": ""], ["key": 14, "kind": "post", "identity": "n14", "avatar": "peer:214", "name": "Now 14", "time": "1h", "date": 999886, "status": "", "statusIcon": ""], ["key": 15, "kind": "post", "identity": "n15", "avatar": "peer:215", "name": "Now 15", "time": "1h", "date": 999885, "status": "", "statusIcon": ""], ["key": 101, "kind": "post", "identity": "y1", "avatar": "peer:401", "name": "Old 1", "time": "1h", "date": 899999, "status": "", "statusIcon": ""], ["key": 102, "kind": "post", "identity": "y2", "avatar": "peer:402", "name": "Old 2", "time": "1h", "date": 899998, "status": "", "statusIcon": ""], ["key": 103, "kind": "post", "identity": "y3", "avatar": "peer:403", "name": "Old 3", "time": "1h", "date": 899997, "status": "", "statusIcon": ""], ["key": 104, "kind": "post", "identity": "y4", "avatar": "peer:404", "name": "Old 4", "time": "1h", "date": 899996, "status": "", "statusIcon": ""], ["key": 105, "kind": "post", "identity": "y5", "avatar": "peer:405", "name": "Old 5", "time": "1h", "date": 899995, "status": "", "statusIcon": ""], ["key": 106, "kind": "post", "identity": "y6", "avatar": "peer:406", "name": "Old 6", "time": "1h", "date": 899994, "status": "", "statusIcon": ""], ["key": 107, "kind": "post", "identity": "y7", "avatar": "peer:407", "name": "Old 7", "time": "1h", "date": 899993, "status": "", "statusIcon": ""], ["key": 108, "kind": "post", "identity": "y8", "avatar": "peer:408", "name": "Old 8", "time": "1h", "date": 899992, "status": "", "statusIcon": ""], ["key": 109, "kind": "post", "identity": "y9", "avatar": "peer:409", "name": "Old 9", "time": "1h", "date": 899991, "status": "", "statusIcon": ""], ["key": 110, "kind": "post", "identity": "y10", "avatar": "peer:410", "name": "Old 10", "time": "1h", "date": 899990, "status": "", "statusIcon": ""], ["key": 111, "kind": "post", "identity": "y11", "avatar": "peer:411", "name": "Old 11", "time": "1h", "date": 899989, "status": "", "statusIcon": ""], ["key": 112, "kind": "post", "identity": "y12", "avatar": "peer:412", "name": "Old 12", "time": "1h", "date": 899988, "status": "", "statusIcon": ""], ["key": 113, "kind": "post", "identity": "y13", "avatar": "peer:413", "name": "Old 13", "time": "1h", "date": 899987, "status": "", "statusIcon": ""], ["key": 114, "kind": "post", "identity": "y14", "avatar": "peer:414", "name": "Old 14", "time": "1h", "date": 899986, "status": "", "statusIcon": ""], ["key": 115, "kind": "post", "identity": "y15", "avatar": "peer:415", "name": "Old 15", "time": "1h", "date": 899985, "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
-    expect(element("channel_h_now").exists)
+    expect(element("channel_h_now").visible)
+    expect(element("channel_h_now").frame.y == element("channelsScroll").frame.y + state("searchTop") + 4)
+    expect(element("channel_r_n1").frame.y == element("channel_h_now").frame.y + element("channel_h_now").frame.height)
     expect(!element("channel_r_y15").exists)
     scroll(300, id: "channelsScroll")
-    expect(element("channel_h_now").frame.y == element("channelsScroll").frame.y + state("searchTop"))
-    expect(element("search").exists)
-    expect(element("channelsEdge").exists)
+    expect(element("channel_h_now").frame.y == element("channelsScroll").frame.y + state("searchTop") + 4 - 300)
+    expect(element("channel_r_n1").frame.y == element("channel_h_now").frame.y + element("channel_h_now").frame.height)
+    expect(element("search").visible)
+    expect(element("channelsEdge").visible)
+    scroll(480, id: "channelsScroll")
+    expect(element("channel_h_yesterday").visible)
+    expect(element("channel_h_yesterday").frame.y == element("channelsScroll").frame.y + state("searchTop") + 4)
+    expect(element("channel_r_y1").frame.y == element("channel_h_yesterday").frame.y + element("channel_h_yesterday").frame.height)
+    expect(element("channel_r_y15").exists)
+    expect(element("search").frame.y + element("search").frame.height <= state("searchTop"))
+    expect(element("channelsEdge").frame.y == element("channelsScroll").frame.y)
 }
 
 test "evicted home rows still list their runs and keep the reading position through header stubs" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "stub", "height": 300, "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "2h", "status": "", "statusIcon": ""], ["key": 3, "kind": "stub", "height": 300], ["key": 4, "kind": "stub", "height": 300, "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "4h", "status": "", "statusIcon": ""]])
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "stub", "height": 300, "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "2h", "status": "", "statusIcon": ""], ["key": 3, "kind": "stub", "height": 300], ["key": 4, "kind": "stub", "height": 300, "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "4h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     expect(element("channel_r_a1").exists)
     expect(element("channel_r_b1").exists)
@@ -179,26 +193,8 @@ test "a prewarmed home builds the pages, the tabs and the search field in later 
     expect(element("search").exists)
 }
 
-test "the wide layout filters the channel list in place by name, each channel once, and shows no results with the duck" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha News", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha News", "time": "1h", "status": "", "statusIcon": ""]])
-    handle("change", args: ["data"])
-    expect(element("pager").exists)
-    expect(element("channel_r_a1").exists)
-    expect(element("channel_r_a2").exists)
-    set(channelQuery: "alpha")
-    expect(element("channel_r_a1").exists)
-    expect(!element("channel_r_a2").exists)
-    expect(!element("channel_r_b1").exists)
-    expect(element("channels").exists)
-    expect(state("searchShown") == false)
-    set(channelQuery: "zzz")
-    expect(element("channelsNoResults").exists)
-    set(channelQuery: "")
-    expect(element("channel_r_b1").exists)
-}
-
 test "a snapped reading and a tab pick place the pill without animation" {
-    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""]])
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
     set(reading: ["identity": "b1", "avatar": "peer:20", "fraction": 0.3, "jump": false, "snap": true])
     handle("change", args: ["reading"])
@@ -210,4 +206,403 @@ test "a snapped reading and a tab pick place the pill without animation" {
     handle("pick", args: [1])
     expect(state("readingSnap") == true)
     expectCall("newsHome.selectTab", args: [1])
+}
+
+test "Added keeps the first date order and the feed order within recurring sections" {
+    set(width: 330, height: 800, page: 1, data: ["hasReader": true, "now": 1000000, "tz": 0], rows1: [
+        ["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "date": 999900],
+        ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "date": 910000],
+        ["key": 3, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "date": 999800],
+        ["key": 4, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "date": 980000]
+    ])
+    handle("change", args: ["data"])
+    expect(channelList[0].key == "h_now" && channelList[1].key == "r_a1" && channelList[2].key == "r_c1")
+    expect(channelList[3].key == "h_yesterday" && channelList[4].key == "r_b1")
+    expect(channelList[5].key == "h_today" && channelList[6].key == "r_a2")
+    expect(itemY == [0, 30, 80, 130, 160, 210, 240])
+    expect(listHeight == 294)
+}
+
+test "channel ranks keep feed order through repeated runs and header stubs" {
+    set(width: 330, height: 800, data: ["hasReader": true], rows0: [
+        ["key": 4, "kind": "post", "identity": "first", "avatar": "peer:10", "name": "Ten"],
+        ["key": 3, "kind": "stub", "identity": "second", "avatar": "peer:10", "name": "Ten", "height": 200],
+        ["key": 9, "kind": "stub", "height": 300],
+        ["key": 8, "kind": "post", "identity": "other", "avatar": "peer:1", "name": "One"],
+        ["key": 2, "kind": "post", "identity": "third", "avatar": "peer:10", "name": "Ten"],
+        ["key": 7, "kind": "post", "identity": "again", "avatar": "peer:1", "name": "One"]
+    ])
+    handle("change", args: ["data"])
+    expect(postIdentities == ["first", "second", "other", "third", "again"])
+    expect(channelList[0].identities == ["first", "second"] && channelList[0].a == 1 && channelList[0].total == 3)
+    expect(channelList[1].a == 1 && channelList[1].total == 2)
+    expect(channelList[2].a == 3 && channelList[2].total == 3)
+    expect(channelList[3].a == 2 && channelList[3].total == 2)
+    expect(rowFirsts == [0, 2, 3, 4])
+}
+
+test "a tap during a pending prepend follows the visible channel even before rows settle" {
+    set(width: 330, height: 800, data: ["hasReader": true], rows0: [
+        ["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha"],
+        ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta"]
+    ])
+    handle("change", args: ["data"])
+    set(rows0: [
+        ["key": 3, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma"],
+        ["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha"],
+        ["key": 2, "kind": "stub", "identity": "b1", "avatar": "peer:20", "name": "Beta", "height": 300]
+    ])
+    handle("change", args: ["rows0"])
+    expect(!element("channel_r_c1").exists)
+    tap("channel_r_b1")
+    expectCall("newsHome.jumpToPost", args: ["b1"], count: 1)
+    advance(500)
+    expect(element("channel_r_c1").exists)
+    tap("channel_r_b1")
+    expectCall("newsHome.jumpToPost", args: ["b1"], count: 2)
+}
+
+test "a deleted run cannot jump to the post that took its place" {
+    set(width: 330, height: 800, data: ["hasReader": true], rows0: [
+        ["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha"],
+        ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta"]
+    ])
+    handle("change", args: ["data"])
+    set(rows0: [["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta"]])
+    handle("change", args: ["rows0"])
+    tap("channel_r_a1")
+    expectCall("newsHome.jumpToPost", count: 0)
+    expect(!jumpLock)
+}
+
+test "a reading avatar uses its first run while a tap follows the exact returning row" {
+    set(width: 330, height: 800, data: ["hasReader": true], rows0: [
+        ["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha"],
+        ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta"],
+        ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha"]
+    ])
+    handle("change", args: ["data"])
+    set(reading: ["avatar": "peer:99"])
+    handle("change", args: ["reading"])
+    expect(readingOrdinal == -1 && readingRow == -1)
+    set(reading: ["avatar": "peer:10"])
+    handle("change", args: ["reading"])
+    expect(readingOrdinal == 0 && readingRow == 0)
+    handle("channel", args: [99])
+    expectCall("newsHome.jumpToPost", count: 0)
+    tap("channel_r_a2")
+    expectCall("newsHome.jumpToPost", args: ["a2"], count: 1)
+}
+
+test "channel ranks survive a page switch with a second multi-post run" {
+    set(width: 330, height: 800, data: ["hasReader": true], rows0: [
+        ["key": 1, "kind": "post", "identity": "a", "avatar": "peer:10"],
+        ["key": 2, "kind": "post", "identity": "b", "avatar": "peer:10"],
+        ["key": 3, "kind": "stub", "identity": "c", "avatar": "peer:20", "height": 200],
+        ["key": 4, "kind": "post", "identity": "d", "avatar": "peer:10"],
+        ["key": 5, "kind": "post", "identity": "e", "avatar": "peer:10"],
+        ["key": 6, "kind": "post", "identity": "f", "avatar": "peer:20"]
+    ], rows1: [["kind": "post", "key": 7, "identity": "new", "avatar": "peer:20"]])
+    handle("opened")
+    expect(postCount == 6 && count(channelList) == 4)
+    expect(channelList[0].a == 1 && channelList[0].total == 4)
+    expect(channelList[2].a == 3 && channelList[2].identities == ["d", "e"])
+    expect(channelList[3].a == 2 && channelList[3].total == 2)
+    handle("pick", args: [1])
+    expect(channelList[0].a == 1 && channelList[0].total == 1)
+    handle("pick", args: [0])
+    set(reading: ["identity": "e", "fraction": 0.5])
+    handle("change", args: ["reading"])
+    expect(readingRow == 2 && readingOrdinal == 4)
+    expect(channelList[readingRow].a == 3 && channelList[readingRow].total == 4)
+}
+test "Added groups by the new local day when only the timezone changes" {
+    set(width: 330, height: 800, page: 1, data: ["hasReader": true, "now": 180000, "tz": 0], rows1: [
+        ["key": 1, "kind": "post", "identity": "recent", "avatar": "peer:10", "date": 179800],
+        ["key": 2, "kind": "post", "identity": "morning", "avatar": "peer:20", "date": 173000],
+        ["key": 3, "kind": "post", "identity": "night", "avatar": "peer:30", "date": 172000]
+    ])
+    handle("opened")
+    expect(channelList[2].key == "h_today" && channelList[4].key == "h_yesterday")
+    set(data: ["hasReader": true, "now": 180000, "tz": 3600])
+    handle("change", args: ["data"])
+    expect(channelList[2].key == "h_today" && channelList[4].key == "r_night")
+    expect(itemY == [0, 30, 80, 110, 160])
+}
+
+test "a page saved while its new rows settle restores the latest channels" {
+    set(width: 330, height: 800, data: ["hasReader": true], rows0: [
+        ["key": 1, "kind": "post", "identity": "old", "avatar": "peer:10"]
+    ], rows1: [["kind": "post", "key": 3, "identity": "added", "avatar": "peer:30"]])
+    handle("opened")
+    set(rows0: [["key": 2, "kind": "post", "identity": "new", "avatar": "peer:20"]])
+    handle("change", args: ["rows0"])
+    expect(channelList[0].key == "r_old")
+    handle("pick", args: [1])
+    advance(300)
+    handle("pick", args: [0])
+    expect(channelList[0].key == "r_new")
+    expect(postIdentities == ["new"])
+}
+
+test "an inactive Added tab regroups its saved rows when the timezone changes" {
+    set(width: 330, height: 800, page: 1, data: ["hasReader": true, "now": 180000, "tz": 0], rows1: [
+        ["key": 1, "kind": "post", "identity": "morning", "avatar": "peer:10", "date": 173000],
+        ["key": 2, "kind": "post", "identity": "night", "avatar": "peer:20", "date": 172000]
+    ])
+    handle("opened")
+    expect(channelList[0].key == "h_today" && channelList[2].key == "h_yesterday")
+    handle("pick", args: [0])
+    set(data: ["hasReader": true, "now": 180000, "tz": 3600])
+    handle("change", args: ["data"])
+    handle("pick", args: [1])
+    expect(count(channelList) == 2 && channelList[0].key == "r_morning")
+    expect(itemY == [0, 50])
+}
+
+test "Added treats exactly an hour as past Now and groups by local midnight" {
+    set(width: 330, height: 800, page: 1, data: ["hasReader": true, "now": 180000, "tz": -3600], rows1: [
+        ["key": 1, "kind": "post", "identity": "recent", "avatar": "peer:10", "date": 176401],
+        ["key": 2, "kind": "post", "identity": "midnight", "avatar": "peer:20", "date": 176400],
+        ["key": 3, "kind": "post", "identity": "before", "avatar": "peer:30", "date": 176399],
+        ["key": 4, "kind": "stub", "identity": "old", "avatar": "peer:40", "date": 89999, "height": 180]
+    ])
+    handle("opened")
+    expect(channelList[0].key == "h_now" && channelList[2].key == "h_today")
+    expect(channelList[4].key == "h_yesterday" && channelList[6].key == "h_d0")
+    expect(itemY == [0, 30, 80, 110, 160, 190, 240, 270])
+    expect(listHeight == 324)
+}
+
+test "keeps the menu for a sidebar post with a copyable but unshareable link" {
+    scenario("postMenu")
+    handle("newsMenu", args: [74])
+    expectCall("newsList.menu", args: [74])
+    expectCall("ui.menu", args: ["postMenu", [
+        ["id": ["open", 74], "title": "Show in Chat"],
+        ["icon": "menu_forward", "id": ["forward", 74], "title": "Forward"],
+        ["separator": true],
+        ["icon": "menu_channel", "id": ["openChannel", 74], "title": "Open Channel"],
+        ["icon": "menu_copy_link", "id": ["copyLink", 74], "title": "Copy Link"],
+        ["separator": true],
+        ["icon": "menu_message", "id": ["addToChats", 74], "title": "Add to Chats"],
+        ["icon": "menu_add", "id": ["addToNews", 74], "title": "Add to News"]
+    ]])
+    handle("postMenu", args: [["open", 74]])
+    expectCall("newsList.menuPick", args: [74, "open"])
+    handle("postMenu", args: [["forward", 74]])
+    expectCall("newsList.menuPick", args: [74, "forward"])
+    handle("postMenu", args: [["openChannel", 74]])
+    expectCall("newsList.menuPick", args: [74, "openChannel"])
+    handle("postMenu", args: [["copyLink", 74]])
+    expectCall("newsList.menuPick", args: [74, "copyLink"])
+    expectCall("ui.toast", args: ["Copied to Clipboard"])
+    handle("postMenu", args: [["addToChats", 74]])
+    expectCall("newsList.join", args: [74, false])
+    handle("postMenu", args: [["addToNews", 74]])
+    expectCall("newsList.join", args: [74, true])
+}
+
+test "Pending join ignores repeated menu choices" {
+    scenario("pending")
+    handle("postMenu", args: [["addToChats", 74]])
+    expectCall("newsList.join", count: 0)
+}
+
+test "compact verified channel keeps the unread label until reading starts" {
+    set(width: 258, height: 410, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [
+        ["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Telegram News Channel", "time": "1h", "statusKind": "verified"],
+        ["key": 2, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Telegram News Channel", "time": "2h"]
+    ])
+    handle("change", args: ["data"])
+    set(unreadCounts: [1])
+    expect(element("channel_r_a1").frame.height == 50)
+    expect(element("channel_new_r_a1").exists)
+    expect(element("channel_new_r_a1").frame.width > 0)
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0, "jump": false])
+    handle("change", args: ["reading"])
+    expect(!element("channel_new_r_a1").exists)
+    expect(element("channel_r_a1").frame.height == 50)
+}
+
+test "keyboard page switching pauses during search and escape clears a focused query" {
+    set(page: 0, searchShown: false)
+    handle("paneKey", args: ["tab"])
+    expect(state("page") == 1)
+    set(searchShown: true, searchFocused: true, query: "mac")
+    handle("paneKey", args: ["tab"])
+    expect(state("page") == 1)
+    handle("paneKey", args: ["escape"])
+    expect(state("query") == "")
+}
+
+test "a quick reopen cancels delayed disposal and a completed exit releases once" {
+    handle("searchPanel", args: [false, true])
+    advance(300)
+    handle("searchPanel", args: [true, true])
+    advance(650)
+    expectEvent("releaseSearch", count: 0)
+    expect(state("pagesGone"))
+    handle("searchPanel", args: [false, true])
+    advance(650)
+    expectEvent("releaseSearch", count: 1)
+    expect(!state("pagesGone"))
+}
+
+test "pinch progress and tangent are the document's math" {
+    expect(pinchProgress(0) == nil)
+    expect(pinchProgress(-1) == nil)
+    expect(abs(pinchProgress(0.8) + 1) < 0.000001)
+    expect(abs(pinchProgress(1.25) - 1) < 0.000001)
+    expect(abs(pinchTangent(0)) < 0.000001)
+    expect(abs(pinchTangent(1) - 0.7615941559557649) < 0.000001)
+    expect(abs(pinchTangent(-1) + 0.7615941559557649) < 0.000001)
+    expect(abs(pinchTangent(1000) - 1) < 0.000001)
+}
+
+test "the new posts pill speaks its title without spacing or trailing chevrons" {
+    expect(newsSpokenLabel("  ↑ 3 new posts › ") == "↑ 3 new posts")
+    expect(newsSpokenLabel("↑ Latest →>") == "↑ Latest")
+    expect(newsSpokenLabel("›") == "›")
+    expect(newsSpokenLabel("👍🏽 ›") == "👍🏽")
+}
+
+test "post links use the resolved destination and respect copy protection" {
+    expect(count(newsPostMenu(["key": 3, "linkTarget": "news0", "protected": true])) == 1)
+    expect(newsPostMenu(["key": 3, "linkTarget": "news0", "linkValue": "@news", "copyTitle": "Copy Username"])[1].id == ["copyTarget", "@news"])
+    handle("postMenu", args: [["copyTarget", "@news"]])
+    expectCall("ui.copy", args: ["@news", "Copied to Clipboard"])
+}
+
+test "sidebar search exchanges the title and field while Back remains available" {
+    set(standalone: true, width: 328, height: 640, headerHeight: 102, searchTop: 54, reduceMotion: false)
+    expect(element("sidebarNewsActions").exists && element("back").exists)
+    expect(sidebarHeaderTransition(false) == "|slideBottom@54/0.15/easeOutCirc")
+    handle("more", args: ["search"])
+    expect(element("sidebarSearchField").exists && !element("more").exists && element("back").exists)
+    expect(sidebarHeaderTransition(true) == "slideTop@54/0.15/easeOutCirc|slideTop@54/0.15/easeOutCirc")
+    handle("paneKey", args: ["escape"])
+    advance(20)
+    expectCall("ui.focus", count: 0)
+    expect(element("sidebarNewsActions").exists && !element("search").exists)
+    expect(sidebarHeaderTransition(false) == "slideBottom@54/0.15/easeOutCirc|slideBottom@54/0.15/easeOutCirc")
+}
+
+test "sidebar search respects reduced motion and the clear button leaves News open" {
+    set(standalone: true, width: 260, height: 640, headerHeight: 102, searchTop: 54, reduceMotion: true)
+    handle("focusSearch", args: ["music"])
+    expect(sidebarHeaderTransition(true) == "" && sidebarHeaderTransition(false) == "")
+    tap("searchCancel")
+    expect(query == "" && !searchBarOpen)
+    expectCall("navigate.back", count: 0)
+    tap("back")
+    expectCall("navigate.back", count: 1)
+}
+
+test "sidebar menu is attached to the header and keeps the regular feed actions separate" {
+    set(standalone: true, width: 328, height: 640, headerHeight: 102, searchTop: 54)
+    tap("more")
+    expectCall("ui.menu", args: ["more", [
+        ["title": "Search", "id": "search", "icon": "menu_search"],
+        ["title": "Settings", "id": "settings", "icon": "menu_gear"]
+    ], "", ["trailingAnchor": "more", "anchorX": 38, "anchorY": 38]])
+    handle("more", args: ["settings"])
+    expectCall("newsHome.openSettings")
+    set(standalone: false)
+    expect(moreMenu()[2].title == "Feed Settings")
+}
+
+test "sidebar search swaps pages immediately and ignores previous results" {
+    set(standalone: true, width: 328, height: 640, searchTop: 54, headerHeight: 102)
+    handle("focusSearch", args: [nil])
+    type("search", "music")
+    expect(state("query") == "music")
+    expectCall("newsHome.searchState", args: [true, false])
+    handle("searchPanel", args: [true, false])
+    expect(state("pagesGone"))
+    handle("search", args: [" music "])
+    expect(state("searchTerm") == "music")
+    handle("search", args: ["sports"])
+    set(searchResponse: ["attempt": 1, "postCount": 4])
+    handle("change", args: ["searchResponse"])
+    expect(state("searchBusy"))
+    set(searchResponse: ["attempt": 2, "postCount": 0])
+    handle("change", args: ["searchResponse"])
+    expect(state("searchStatus") == "empty")
+    expect(element("status").exists)
+    expect(!element("emptyDuck").exists)
+    expect(!element("statusDescription").exists)
+}
+
+test "sidebar search closes immediately" {
+    set(standalone: true, searchShown: true, searchBarOpen: true, query: "sports", pagesGone: true)
+    handle("cancelSearch")
+    expectCall("newsHome.searchState", args: [false, false])
+    handle("search", args: [" "])
+    handle("searchPanel", args: [false, false])
+    expect(!state("pagesGone"))
+    expect(state("searchRequest") == nil)
+    expect(state("searchStatus") == "idle")
+}
+
+test "sidebar search keeps retry and regular News keeps the illustrated empty state" {
+    set(standalone: true, searchShown: true, searchStatus: "failed")
+    expect(element("retry").exists)
+    set(standalone: false, searchStatus: "empty")
+    expect(element("emptyDuck").exists)
+    expect(element("statusDescription").exists)
+}
+
+test "Added centers the sidebar illustration one third down the empty band" {
+    set(standalone: true, width: 328, height: 480, headerHeight: 102, deferred: 0, page: 1, pos: 1, chrome1: ["top": 102, "bottom": 0],
+        rows1: [["key": 1, "kind": "empty", "height": 220, "textHeight": 18, "message": ["text": "Empty", "minimum": 220, "inset": 10, "illustration": "lottie:duck_empty:once:plain"]]])
+    expect(element("news_row_1").frame.height == 220)
+    expect(element("news_empty_animation").frame.y - element("news_row_1").frame.y == 43)
+    expect(element("news_row_text_1").frame.y - element("news_row_1").frame.y == 163)
+}
+
+test "reselecting a News sidebar tab preserves its reading position" {
+    set(standalone: true, width: 328, height: 640, headerHeight: 102, searchTop: 54, page: 0)
+    tap("news-tab-0")
+    expectCall("newsHome.selectTab", count: 0)
+    tap("news-tab-1")
+    tap("news-tab-1")
+    expectCall("newsHome.selectTab", args: [1], count: 1)
+    expect(page == 1 && pos == 1)
+    tap("news-tab-0")
+    expectCall("newsHome.selectTab", args: [0], count: 1)
+    expect(page == 0 && pos == 0)
+}
+
+test "sidebar leaves Tab to focus traversal even with an empty search field" {
+    set(standalone: true, page: 1, pos: 1)
+    handle("paneKey", args: ["tab"])
+    expect(page == 1)
+    handle("focusSearch", args: [nil])
+    handle("paneKey", args: ["tab"])
+    expect(page == 1 && searchBarOpen)
+    expectCall("newsHome.selectTab", count: 0)
+}
+
+test "sidebar escape dismisses search first and then returns to dialogs" {
+    set(standalone: true, searchBarOpen: true, page: 1, query: "music")
+    handle("paneKey", args: ["clear"])
+    expect(!searchBarOpen && query == "" && page == 1)
+    expectCall("navigate.back", count: 0)
+    handle("paneKey", args: ["clear"])
+    expectCall("navigate.back", count: 0)
+    handle("paneKey", args: ["escape"])
+    expectCall("navigate.back", count: 1)
+}
+
+test "regular News keeps the active tab scroll shortcut" {
+    set(standalone: false, page: 0)
+    handle("pick", args: [0])
+    expectCall("newsHome.selectTab", args: [0])
+}
+
+test "the header arrow closes the News sidebar even during search" {
+    set(standalone: true, width: 328, height: 640, headerHeight: 102, searchTop: 54, searchBarOpen: true, searchShown: true, query: "music")
+    tap("back")
+    expectCall("navigate.back", count: 1)
 }

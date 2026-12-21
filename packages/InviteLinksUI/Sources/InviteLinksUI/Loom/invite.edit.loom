@@ -8,14 +8,21 @@ meta closeButton = true
 meta width = 340
 meta height = 350
 meta returnKey = "primary"
-meta ready = "peer"
+meta ready = "chat"
 meta analytics = "peer_info.invite_links.editor"
 
-import inviteEdit
+import account
+import format
 import navigate
+import peers
 import text
+import time
 import ui
 
+state peerId = ""
+state invite = nil
+state prepared = false
+state initial = nil
 state isEditing = false
 state expires = 2147483647
 state uses = 2147483647
@@ -26,14 +33,30 @@ state name = ""
 state feeOn = false
 state fee = ""
 state saved = false
+state saving = false
 state heading = "EditInvitation.NewTitle"
 state button = ["title": "EditInvitation.OK.Create"]
 state canSave = false
-state peer = ["ready": false, "isPublic": false] from inviteEdit.peer()
-state maxFee = 2500 from inviteEdit.maxFee()
+state chat = nil from peers.peer(peerId)
+state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
+state clock = 0 from time.now(1000)
 
 func never() = 2147483647
-func approved() = approval && !feeOn && !peer.isPublic
+func week() = 604800
+func maxFee() = maxFeeConfig ?? 2500
+func isPublic() = chat != nil && chat.username != ""
+func approved() = approval && !feeOn && !isPublic()
+func expiresAt() = expires == never() ? nil : floor(clock) + expires
+func editedRequest(appr, cnt) = appr == initial.approval ? nil : isPublic() && cnt == initial.count ? nil : appr
+func editedUsage(appr, cnt) = appr ? (editedRequest(appr, cnt) == true ? 0 : nil) : cnt == initial.count ? nil : cnt == never() ? 0 : cnt
+func edits(appr, cnt) = [
+    "title": name == (initial.title ?? "") ? nil : name,
+    "expireDate": initial.date != nil && expires == initial.date ? nil : expires == never() ? 0 : expiresAt(),
+    "usageLimit": editedUsage(appr, cnt), "requestNeeded": editedRequest(appr, cnt)
+]
+func hasEdits(spec) = spec.title != nil || spec.expireDate != nil || spec.usageLimit != nil || spec.requestNeeded != nil
+func creation(appr, cnt) = ["title": name == "" ? nil : name, "expireDate": expiresAt(), "usageLimit": cnt == never() ? nil : cnt,
+    "requestNeeded": appr, "stars": feeOn ? feeAmount() : nil]
 func feeAmount() = text.digits(fee) == "" ? 0 : text.digits(fee) - 0
 func place(sizes, v) = v == nil || contains(sizes, v) ? sizes : map(sizes, (s, i) => i == max(0, count(sizes, x => x < v) - 1) ? v : s)
 func periodSteps() = place(place([3600, 86400, 604800, never()], tempDate), expires)
@@ -45,39 +68,66 @@ func period(t) = t <= 59 ? l10n("Timer.Seconds_other", t) :
     t <= 604799 ? l10n("Timer.Days_other", units(t, 86400)) :
     units(t, 604800) >= 4 ? l10n("Timer.Months_other", units(units(t, 604800), 4)) : l10n("Timer.Weeks_other", units(t, 604800))
 func periodTitle(v) = v == never() ? "∞" : period(v)
-func countTitle(v) = v == never() ? "∞" : inviteEdit.number(v)
+func countTitle(v) = v == never() ? "∞" : formatCompactNumber(v)
+func centsText(digits) = digits == "" || digits == "0" || digits == "00" ? "" : "." + (substring(digits, 1, 2) == "0" ? substring(digits, 0, 1) : digits)
+func usdText(amount) {
+    let parts = split(format.double(amount * 0.013) ?? "0", ".")
+    return "~$" + parts[0] + centsText(count(parts) > 1 ? substring(parts[1], 0, 2) : "") + "/month"
+}
+func expiryText(seconds) = formatDate(clock + seconds, "dateTime") ?? ""
+func buttonState() = ["title": isEditing ? "EditInvitation.OK.Save" : "EditInvitation.OK.Create", "loading": saving]
 
-component ContextValue(text) { Text(text).font(.row).color(.secondary).padding(top: 1) }
+component ContextValue(text) { Label(text: text, role: .rowValue).padding(top: 1) }
 
 component FeeRow(value, enabled, amount, usd) {
     HStack(spacing: 0) {
         Media("lottie:star_currency_new:still").frame(width: 24, height: 24).opacity(enabled ? 1 : 0.8).accessibility(role: "none")
         Spacer().frame(width: 5)
-        TextField(l10n("InviteLink.Sub.Amount.Placeholder"), text: value)
-            .rich(["transforms": false, "digits": true, "selectOnShake": false]).disabled(!enabled).opacity(enabled ? 1 : 0.8)
-            .id("fee").fillWidth().color(amount > 10000 ? "red" : "text").padding(top: 2, trailing: 10)
+        ValidatedAmountInput(text: value, placeholder: l10n("InviteLink.Sub.Amount.Placeholder"), options: ["transforms": false, "digits": true, "selectOnShake": false], invalid: amount > maxFee()).disabled(!enabled).opacity(enabled ? 1 : 0.8)
+            .id("fee").fillWidth().padding(top: 2, trailing: 10)
             .onChange { emit("input", "fee", value) }.onTap { emit("submit", "fee") }
-        Text(usd).font(size: 13).color(.secondary).opacity(enabled ? 1 : 0.8).accessibility(l10n("Stars.Subscription.Period.Monthly"))
+        Label(text: usd, role: .secondary).opacity(enabled ? 1 : 0.8).accessibility(l10n("Stars.Subscription.Period.Monthly"))
     }.padding(h: 10).frame(height: 42).fillWidth()
 }
 
+on prepare() {
+    if !prepared && invite != nil && clock > 0 {
+        prepared = true
+        let expired = invite.expires != nil && invite.expires < floor(clock)
+        isEditing = true
+        expires = expired ? week() : invite.expires != nil ? floor(invite.expires - clock) : never()
+        tempDate = !expired && invite.expires != nil ? expires : nil
+        approval = invite.approval
+        name = invite.title ?? ""
+        uses = invite.limit == nil ? never() : invite.joined != nil ? invite.limit - invite.joined : invite.limit
+        tempCount = uses != never() ? uses : nil
+        feeOn = invite.price != nil
+        fee = invite.price != nil ? str(invite.price.stars) : ""
+        initial = ["date": expired ? nil : expires, "count": uses, "approval": invite.approval, "title": invite.title]
+        heading = "EditInvitation.EditTitle"
+        button = buttonState()
+    }
+}
+
 on appear() {
+    emit("prepare")
     if isEditing {
         heading = "EditInvitation.EditTitle"
-        button = ["title": "EditInvitation.OK.Save"]
     }
-    canSave = peer.ready
+    button = buttonState()
+    canSave = chat != nil
 }
 
 on change(slot) {
-    if slot == "peer" { canSave = peer.ready }
+    if slot == "chat" { canSave = chat != nil }
+    if slot == "clock" && !prepared && invite != nil { emit("prepare") }
 }
 
 on input(id, raw) {
     if id == "fee" && feeOn && !isEditing {
         let digits = text.digits(raw)
-        if digits != "" && digits - 0 > maxFee {
-            fee = str(maxFee)
+        if digits != "" && digits - 0 > maxFee() {
+            fee = str(maxFee())
             ui.shake("fee")
         } else {
             fee = digits
@@ -88,9 +138,9 @@ on input(id, raw) {
 on toggle(id) {
     if id == "subscription" && !isEditing {
         feeOn = !feeOn
-        fee = feeOn ? str(min(500, maxFee)) : ""
+        fee = feeOn ? str(min(500, maxFee())) : ""
     }
-    if id == "approval" && !feeOn && !peer.isPublic {
+    if id == "approval" && !feeOn && !isPublic() {
         approval = !approval
     }
 }
@@ -101,11 +151,12 @@ on select(id, index) {
 }
 
 on open(id) {
-    if id == "expiry" { inviteEdit.pickDate("datePicked", expires) }
-    if id == "count" { inviteEdit.pickCount("countPicked", uses) }
+    if id == "expiry" { ui.pickDate("datePicked", floor(clock) + (expires == never() ? week() : expires), l10n("EditInvitation.ExpiryDate"), l10n("EditInvitation.Save")) }
+    if id == "count" { ui.pickNumber("countPicked", uses == never() ? nil : uses, l10n("EditInvitation.NumberOfUsers"), l10n("EditInvitation.EnterNumber"), l10n("EditInvitation.Save")) }
 }
 
-on datePicked(seconds) {
+on datePicked(at) {
+    let seconds = floor(at - clock)
     expires = seconds
     tempDate = seconds
 }
@@ -120,48 +171,54 @@ on link(url) { navigate.link(url) }
 on submit(id) { emit("primary") }
 
 on primary() {
-    if peer.ready && !saved {
-        saved = true
-        ui.done(["title": name, "date": expires, "count": approved() ? never() : uses, "approval": approved(), "isPublic": peer.isPublic, "fee": feeOn ? fee : nil])
+    if chat != nil && !saved && !saving {
+        if feeOn && !isEditing && feeAmount() <= 0 {
+            ui.shake("fee")
+        } else {
+            saving = true
+            button = buttonState()
+            try {
+                let appr = approved()
+                let cnt = appr ? never() : uses
+                let spec = isEditing ? edits(appr, cnt) : creation(appr, cnt)
+                var result = nil
+                if !isEditing { result = await peers.createInviteLink(peerId, spec) }
+                else if hasEdits(spec) { result = await peers.editInviteLink(peerId, invite.url, spec) }
+                saved = true
+                ui.done(result)
+            } catch err {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            saving = false
+            button = buttonState()
+        }
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card { InputRow(text: $name, id: "title", placeholder: l10n("EditInvitation.TitlePlaceholder"), limit: 32) }
-    Footer(text: l10n("EditInvitation.TitleDesc"))
-    SectionGap()
-    Card(trailing: feeOn ? 0 : 1) {
-        SwitchRow(title: l10n("InviteLink.Sub.Text"), on: feeOn, id: "subscription", enabled: !isEditing)
-        if feeOn {
-            RowSeparator()
-            FeeRow(value: $fee, enabled: !isEditing, amount: feeAmount(), usd: inviteEdit.usd(feeAmount()))
-        }
-    }
-    Footer(text: isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"))
-    if !peer.isPublic {
-        SectionGap()
-        Card { SwitchRow(title: l10n("EditInvitation.RequestApproval"), on: approved(), id: "approval", enabled: !feeOn) }
-        Footer(text: feeOn ? l10n("InviteLink.Sub.ReqApproval") : approval ? l10n("EditInvitation.RequestApproval.Channel.On") : l10n("EditInvitation.RequestApproval.Channel.Off"))
-    }
-    SectionGap()
-    Header(text: l10n("EditInvitation.LimitedByPeriod"))
-    let periods = periodSteps()
-    Card(trailing: approved() ? 0 : 1) {
-        StepSliderRow(value: findIndex(periods, v => v == expires), steps: map(periods, v => periodTitle(v)), id: "period").id("period").accessibility(l10n("EditInvitation.LimitedByPeriod"))
-        if !approved() {
-            Row(id: "expiry") { RowTitle(text: l10n("EditInvitation.ExpiryDate")); Spacer(); ContextValue(text: expires == never() ? l10n("EditInvitation.Never") : inviteEdit.expiry(expires)) }
-        }
-    }
-    if !approved() {
-        Footer(text: l10n("EditInvitation.ExpiryDesc"))
-        SectionGap()
-        Header(text: l10n("EditInvitation.LimitedByCount"))
-        let counts = countSteps()
-        Card {
+FormPage(sections: [
+    ["footer": l10n("EditInvitation.TitleDesc"), "rows": [
+        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("EditInvitation.TitlePlaceholder"), "limit": 32]]],
+    ["footer": isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"), "trailing": feeOn ? 0 : 1, "rows": [
+        ["kind": "switch", "id": "subscription", "title": l10n("InviteLink.Sub.Text"), "on": feeOn, "enabled": !isEditing],
+        ["kind": "fee", "id": "fee", "hidden": !feeOn]]],
+    ["hidden": isPublic(), "footer": feeOn ? l10n("InviteLink.Sub.ReqApproval") : approval ? l10n("EditInvitation.RequestApproval.Channel.On") : l10n("EditInvitation.RequestApproval.Channel.Off"), "rows": [
+        ["kind": "switch", "id": "approval", "title": l10n("EditInvitation.RequestApproval"), "on": approved(), "enabled": !feeOn]]],
+    ["header": l10n("EditInvitation.LimitedByPeriod"), "footer": approved() ? nil : l10n("EditInvitation.ExpiryDesc"), "trailing": approved() ? 0 : 1, "rows": [["kind": "period", "id": "period"]]],
+    ["hidden": approved(), "header": l10n("EditInvitation.LimitedByCount"), "footer": l10n("EditInvitation.LimitDesc"), "rows": [["kind": "uses", "id": "uses"]]]
+]) {
+    slot row(r) {
+        if r.kind == "fee" {
+            FeeRow(value: $fee, enabled: !isEditing, amount: feeAmount(), usd: usdText(feeAmount()))
+        } else if r.kind == "period" {
+            let periods = periodSteps()
+            StepSliderRow(value: findIndex(periods, v => v == expires), steps: map(periods, v => periodTitle(v)), id: "period").id("period").accessibility(l10n("EditInvitation.LimitedByPeriod"))
+            if !approved() {
+                Row(id: "expiry") { RowTitle(text: l10n("EditInvitation.ExpiryDate")); Spacer(); ContextValue(text: expires == never() ? l10n("EditInvitation.Never") : expiryText(expires)) }
+            }
+        } else {
+            let counts = countSteps()
             StepSliderRow(value: findIndex(counts, v => v == uses), steps: map(counts, v => countTitle(v)), id: "uses").id("uses").accessibility(l10n("EditInvitation.LimitedByCount"))
-            Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: uses == never() ? l10n("EditInvitation.Unlimited") : inviteEdit.number(uses)) }
+            Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: uses == never() ? l10n("EditInvitation.Unlimited") : formatCompactNumber(uses)) }
         }
-        Footer(text: l10n("EditInvitation.LimitDesc"))
     }
 }

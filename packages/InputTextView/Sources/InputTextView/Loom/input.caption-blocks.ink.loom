@@ -1,0 +1,72 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+
+state blocks = []
+state icons = ["quote": ["w": 0, "h": 0], "copy": ["w": 0, "h": 0]]
+state size = [0, 0]
+
+func blockFill(block) = color(block.code ? (block.tertiary ?? block.main) : block.main, opacity: block.code ? 0.25 : 0.1)
+
+func blockStripe(block) {
+    let secondary = block.secondary != nil
+    let tertiary = secondary && block.tertiary != nil
+    let monochrome = secondary && block.secondaryAlpha == 0.2
+    return [
+        "dash": tertiary ? 6 : 9,
+        "offset": tertiary ? (monochrome ? -2 : 0) : (monochrome ? -4 : 5),
+        "base": monochrome ? color(block.main, opacity: 0.2) : block.main,
+        "secondary": secondary ? (monochrome ? block.main : block.secondary) : nil,
+        "tertiary": tertiary ? (monochrome ? color(block.main, opacity: 0.4) : block.tertiary) : nil
+    ]
+}
+
+func headerTitleY(header) {
+    let lineHeight = floor(header.ascent + header.descent)
+    let baseline = floor(lineHeight - floor(lineHeight * 0.12) * 2)
+    return (22 - header.height) / 2 - 1 + baseline - ceil(header.ascent)
+}
+
+func copyIconX(block, icon) = block.width - icon.w - 3 - block.x
+
+func headerBar(width) =
+    "M0 22L0 3C0 1.34314575 1.34314575 0 3 0L\(width - 3) 0C\(width - 1.34314575) 0 \(width) 1.34314575 \(width) 3L\(width) 22Z"
+
+func stripeOutline(height) =
+    "M0 3C0 1.34314575 1.34314575 0 3 0L3 \(height)C1.34314575 \(height) 0 \(height - 1.34314575) 0 \(height - 3)Z"
+
+component BlockStripe(block) {
+    let stripe = blockStripe(block)
+    InkClip(path: stripeOutline(block.height), width: 3, height: block.height) {
+        InkRect(ink: stripe.base).frame(width: 3, height: block.height).pixelSnap(false)
+        if stripe.secondary != nil {
+            CaptionStripeDashes(height: block.height, offset: stripe.offset, ink: stripe.secondary, dash: stripe.dash)
+        }
+        if stripe.tertiary != nil {
+            CaptionStripeDashes(height: block.height, offset: stripe.offset + stripe.dash, ink: stripe.tertiary, dash: stripe.dash)
+        }
+    }.pixelSnap(false)
+}
+
+component CaptionBlock(block) {
+    ZStack(alignment: .topLeading) {
+        InkRect(ink: blockFill(block), radius: 3).frame(width: block.width, height: block.height).pixelSnap(false)
+        if !block.code {
+            Glyph(name: "icon.quote", color: block.main).frame(width: icons.quote.w, height: icons.quote.h)
+                .offset(x: block.width - 4 - icons.quote.w, y: 4).pixelSnap(false)
+        }
+        BlockStripe(block: block)
+        if block.header != nil {
+            CaptionCodeHeader(width: block.width, outline: headerBar(block.width), fill: color(block.main, opacity: 0.2), title: block.header.title, ink: block.header.color, titleWidth: block.header.width, titleHeight: block.header.height, titleY: headerTitleY(block.header))
+            Glyph(name: "icon.copyCode", color: block.main).frame(width: icons.copy.w, height: icons.copy.h)
+                .offset(x: copyIconX(block, icons.copy), y: (22 - icons.copy.h) / 2).pixelSnap(false)
+        }
+    }.frame(width: block.width, height: block.height).offset(x: block.x, y: block.y).pixelSnap(false)
+}
+
+ZStack(alignment: .topLeading) {
+    for block in slice(blocks, 0, 256) key block.id {
+        CaptionBlock(block: block)
+    }
+}.frame(width: size[0], height: size[1]).pixelSnap(false).accessibility(role: "none")

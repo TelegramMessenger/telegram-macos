@@ -1,0 +1,19 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+import "./chat.history.drawn.appupdate.loom"
+
+state u = nil
+state preview = nil
+
+if preview {
+    AppUpdatePreviewBackdrop(fill: preview.wallpaper) {
+        AppUpdatePreviewBubble(fill: preview.bubble) {
+            AppUpdateBody(u: u)
+            TintedLabel(text: preview.time, font: 11, ink: u.sc ?? "secondary").margin(top: 3)
+        }
+        Spacer()
+    }
+} else {
+    AppUpdateBody(u: u)
+}

@@ -45,14 +45,6 @@ private final class Context: AccountContextProtocol {
 private func bestWindow(_ context: any AccountContextProtocol, _ controller: InputDataController?) -> Window { context.window }
 private func showModalText(for window: Window, text: String) { window.messages.append(text) }
 
-private func showModalProgress<T, E>(signal: Signal<T, E>, for window: Window) -> Signal<T, E> {
-    Signal { subscriber in
-        let disposable = (signal |> deliverOnMainQueue).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
-        window.progress = disposable
-        return disposable
-    }
-}
-
 private func isValidEmail(_ value: String) -> Bool { value.contains("@") }
 private func deliverOnPrepareQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> { signal }
 

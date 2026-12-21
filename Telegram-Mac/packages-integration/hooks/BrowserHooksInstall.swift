@@ -2,35 +2,26 @@ import ChatHistoryModel
 import ChatUI
 import Cocoa
 import DocumentXPC
-import FilePanels
+import FeatureScreensUI
 import HTMLBubbles
-import HiddenChats
 import HostedRows
-import InlineStickers
 import InputDataUI
 import InstantPageUI
 import LocalAnimations
 import LockdownMode
 import LoomCore
 import LoomUI
-import Postbox
-import PremiumStatusViews
-import SelectPeersUI
-import ShortPeerRow
+import TelegramCoreBackend
 import SwiftSignalKit
-import SystemPermissions
-import TGUIKit
-import TelegramContext
+import TelegramCallsCore
 import TelegramCore
 import TelegramLinks
 import TelegramMedia
-import TelegramMediaUtils
 import TelegramTheme
 import WebAppUI
 
-extension LoomPeerAvatars: @retroactive BrowserPeerAvatars {}
 
-private final class WebappBrowserLottieSurface {
+private final class WebappBrowserLottieSurface: LoomHostedLayer {
     enum Kind {
         case backClose
         case more
@@ -52,7 +43,9 @@ private final class WebappBrowserLottieSurface {
         layer.actions = ["contents": NSNull()]
     }
 
-    func apply(source: String, color: NSColor, size: CGSize, scale: CGFloat) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        let color = NSColor(cgColor: theme.color(element.style.foreground, default: "text")) ?? NSColor.labelColor
+        let source = element.style.image
         guard size.width > 0, size.height > 0 else { return }
         let parts = source.split(separator: ":")
         let next = parts.count >= 3 ? String(parts[2]) : ""
@@ -98,31 +91,8 @@ private final class WebappBrowserLottieSurface {
     }
 }
 
-private final class WebappBrowserLottieLayer: LoomHostedLayer {
-    private let surface: WebappBrowserLottieSurface
-
-    init(surface: WebappBrowserLottieSurface) {
-        self.surface = surface
-    }
-
-    var layer: CALayer { surface.layer }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        let color = NSColor(cgColor: theme.color(element.style.foreground, default: "text")) ?? NSColor.labelColor
-        surface.apply(source: element.style.image, color: color, size: size, scale: scale)
-    }
-}
-
-private final class WebappBrowserLottieSlot {
-    weak var surface: WebappBrowserLottieSurface?
-
-    init(_ surface: WebappBrowserLottieSurface) {
-        self.surface = surface
-    }
-}
-
 private final class AppBrowserToolbarLottieHost: BrowserToolbarLottieHost {
-    private var lottieSurfaces: [String: WebappBrowserLottieSlot] = [:]
+    private var lottieSurfaces: [String: Weak<WebappBrowserLottieSurface>] = [:]
 
     func hostedLayer(_ element: Element) -> LoomHostedLayer? {
         let source = element.style.image
@@ -142,175 +112,165 @@ private final class AppBrowserToolbarLottieHost: BrowserToolbarLottieHost {
             anchor = candidate.parent
         }
         let slot = prefix + ":" + (anchor?.style.id ?? "")
-        if let existing = lottieSurfaces[slot]?.surface {
-            return WebappBrowserLottieLayer(surface: existing)
+        if let existing = lottieSurfaces[slot]?.value {
+            return existing
         }
-        lottieSurfaces = lottieSurfaces.filter { $0.value.surface != nil }
+        lottieSurfaces = lottieSurfaces.filter { $0.value.value != nil }
         let surface = WebappBrowserLottieSurface(kind: kind)
-        lottieSurfaces[slot] = WebappBrowserLottieSlot(surface)
-        return WebappBrowserLottieLayer(surface: surface)
+        lottieSurfaces[slot] = Weak(surface)
+        return surface
     }
 }
 
-private final class AppBrowserInstantViewSession: BrowserInstantViewSession {
-    private let session: InstantViewBrowserSession
+extension InstantViewBrowserSession: @retroactive BrowserInstantViewSession {}
 
-    init?(_ context: any AccountContextProtocol, webPage: TelegramMediaWebpage, url: String, anchor: String?) {
-        guard let session = InstantViewBrowserSession(context: context, webPage: webPage, url: url, anchor: anchor) else {
-            return nil
-        }
-        self.session = session
-    }
-
+public extension BrowserInstantViewSession where Self: InstantViewBrowserSession {
     var source: LoomScreenSource { InstantViewBrowserSession.source }
     var initialState: [String: Value] { InstantViewBrowserSession.initialState }
-    var libraries: LoomLibraries { session.libraries }
-    var media: LoomNativeControlFactory { session.media }
     var chromeState: Signal<BrowserInstantViewChrome, NoError> {
-        session.chrome.get() |> map { BrowserInstantViewChrome(isBackButton: $0.isBackButton, title: $0.title) }
+        chrome.get() |> map { BrowserInstantViewChrome(isBackButton: $0.isBackButton, title: $0.title) }
     }
-    var fontSerif: Bool { session.fontSerif }
-    var canGoBack: Bool { session.canGoBack }
     var currentArticle: BrowserInstantViewArticle? {
-        session.currentArticle.map {
+        let article: InstantPageArticle? = self.currentArticle
+        return article.map {
             BrowserInstantViewArticle(instantPage: $0.instantPage, webPage: $0.webPage, defaultBarTitle: $0.defaultBarTitle, url: $0.url)
         }
-    }
-
-    func attach(_ screen: LoomScreenController) {
-        session.attach(screen)
-    }
-
-    func setWindow(_ window: Window?) {
-        session.setWindow(window)
-    }
-
-    func back() {
-        session.back()
-    }
-
-    func add(url: String, webPage: TelegramMediaWebpage, anchor: String?) -> Bool {
-        session.add(url: url, webPage: webPage, anchor: anchor)
-    }
-
-    func viewWillAppear(_ animated: Bool) {
-        session.viewWillAppear(animated)
-    }
-
-    func viewDidAppear(_ animated: Bool) {
-        session.viewDidAppear(animated)
-    }
-
-    func viewWillDisappear(_ animated: Bool) {
-        session.viewWillDisappear(animated)
-    }
-
-    func viewDidDisappear(_ animated: Bool) {
-        session.viewDidDisappear(animated)
     }
 }
 
 private final class AppBrowserSharePreviewMessage: BrowserSharePreviewMessage {
     let item: HostedRowItem
+    private let text: String
+    private var host: AppBrowserSharePreviewHost?
 
-    init(_ item: HostedRowItem) {
+    init(_ item: HostedRowItem, text: String) {
         self.item = item
+        self.text = text
     }
 
     var height: CGFloat { item.height }
 
-    var accessibilityLabel: String? { item.accessibilityLabel }
-
     func makeSize(_ width: CGFloat) {
         _ = item.makeSize(width)
     }
+
+    func mount(width: CGFloat, replacing previous: (any BrowserSharePreviewHost)?) -> (any BrowserSharePreviewHost)? {
+        if let host { return host }
+        guard let host = AppBrowserSharePreviewHost(item, width: width) else { return nil }
+        self.host = host
+        host.control.view.setAccessibilityLabel(item.accessibilityLabel ?? text)
+        if let previous = previous?.control.view, let parent = previous.superview {
+            parent.addSubview(host.control.view, positioned: .above, relativeTo: previous)
+            previous.removeFromSuperview()
+        }
+        return host
+    }
 }
 
-private final class AppBrowserSharePreviewHost: View, HostedRowOwner, HTMLTwidgetHistory, BrowserSharePreviewHost {
-    private static let spacing: CGFloat = 10
-    private var item: HostedRowItem?
-    private var row: HostedRowView?
+private final class AppBrowserSharePreviewHost: HostedRowOwner, HTMLTwidgetHistory, BrowserSharePreviewHost {
+    private enum Mount {
+        case widget(ChatMessagePreviewWidgetMount)
+        case preview(any HostedRowPreviewMount)
+        case row(HostedRowView)
+    }
 
-    override var isFlipped: Bool { false }
+    private let item: HostedRowItem
+    private let mount: Mount
+    let control: any LoomNativeControl
+    private var rect: CGRect
 
-    func host(_ message: any BrowserSharePreviewMessage) {
-        guard let wrapped = message as? AppBrowserSharePreviewMessage else {
-            return
+    init?(_ item: HostedRowItem, width: CGFloat) {
+        let rect = NSMakeRect(0, 0, width, item.height)
+        if let widget = (item as? ChatMessagePreviewWidgetItem)?.mount() {
+            mount = .widget(widget)
+            control = LoomDocumentModalView.HostedControl(view: widget.view)
+        } else if item is ChatMessagePreviewWidgetItem {
+            return nil
+        } else if let preview = (item as? HostedRowPreviewItem)?.mountPreview(in: rect) {
+            mount = .preview(preview)
+            control = LoomDocumentModalView.HostedControl(view: preview.view)
+        } else if item.hostsRowView, let row = HostedRowView(frame: rect.size.bounds) {
+            mount = .row(row)
+            control = LoomDocumentModalView.HostedControl(view: row.view)
+        } else {
+            return nil
         }
-        let item = wrapped.item
-        guard self.item !== item else {
-            return
-        }
-        self.item?.owner = nil
-        self.item?._index = nil
-        row?.removeFromSuperview()
-        row = nil
         self.item = item
+        self.rect = rect
         item._index = 0
         item.owner = self
-        guard let cls = item.viewClass() as? HostedRowView.Type else {
-            return
-        }
-        let row = cls.init(frame: rowFrame(item).size.bounds)
-        self.row = row
-        addSubview(row)
-        row.frame = rowFrame(item)
-        row.set(item: item, animated: false)
-        row.updateLayout(size: row.frame.size, transition: .immediate)
-    }
-
-    func placeRow() {
-        guard let item, let row else {
-            return
-        }
-        let frame = rowFrame(item)
-        if row.frame != frame {
-            row.frame = frame
-            row.updateLayout(size: frame.size, transition: .immediate)
+        switch mount {
+        case let .widget(widget):
+            HTMLTwidgetHistories.anchor(self, at: widget.view)
+            widget.place(in: rect, flipped: true)
+        case let .row(row):
+            row.view.frame = rect
+            row.set(item: item, animated: false)
+        case .preview:
+            break
         }
     }
 
-    private func rowFrame(_ item: HostedRowItem) -> NSRect {
-        return NSMakeRect(0, Self.spacing, bounds.width, item.height)
+    deinit {
+        if item.owner === self {
+            item.owner = nil
+            item._index = nil
+        }
     }
 
-    var rowOwnerWidth: CGFloat { bounds.width }
+    func frame(for rect: CGRect) -> CGRect {
+        self.rect = rect
+        switch mount {
+        case let .widget(widget):
+            widget.place(in: rect, flipped: control.view.superview?.isFlipped ?? true)
+            return control.view.frame
+        case let .preview(preview):
+            preview.place(in: rect)
+        case let .row(row):
+            row.view.frame = rect
+        }
+        return rect
+    }
+
+    var rowOwnerWidth: CGFloat { rect.width }
 
     func rowOwnerVisibleRows() -> NSRange {
-        return NSMakeRange(0, item == nil ? 0 : 1)
+        return NSMakeRange(0, 1)
     }
 
-    func rowOwnerRect(of item: HostedRowItem) -> NSRect {
-        return item === self.item ? rowFrame(item) : .zero
-    }
-
-    func rowOwnerReload(_ item: HostedRowItem, animated: Bool, options: NSTableView.AnimationOptions, presentAsNew: Bool) {
-        guard item === self.item, let row else {
-            return
+    func rowOwnerReload(_ item: HostedRowItem, animated: Bool, options _: NSTableView.AnimationOptions, presentAsNew: Bool) {
+        guard item === self.item else { return }
+        switch mount {
+        case let .widget(widget):
+            widget.place(in: rect, flipped: control.view.superview?.isFlipped ?? true, refresh: true)
+        case let .preview(preview):
+            _ = preview.bind(item, in: rect, animated: animated)
+        case let .row(row):
+            _ = frame(for: rect)
+            row.set(item: item, animated: animated)
         }
-        placeRow()
-        row.set(item: item, animated: animated)
     }
 
     func rowOwnerNoteHeight(of item: HostedRowItem, animated: Bool) {
         guard item === self.item else {
             return
         }
-        placeRow()
+        _ = frame(for: rect)
     }
 
-    func rowOwnerView(for item: HostedRowItem, makeIfNecessary: Bool) -> HostedRowView? {
-        return item === self.item ? row : nil
+    func rowOwnerView(for item: HostedRowItem, makeIfNecessary _: Bool) -> HostedRowView? {
+        guard item === self.item, case let .row(row) = mount else { return nil }
+        return row
     }
 
-    var twidgetClip: NSView { self }
-    var twidgetViewport: CGRect { bounds }
-    var twidgetWindow: NSWindow? { window }
-    var twidgetDocument: NSView? { self }
-    var twidgetCount: Int { item == nil ? 0 : 1 }
+    var twidgetViewportSource: HTMLTwidgetViewportSource { .control(control) }
+    var twidgetViewport: CGRect { control.view.bounds }
+    var twidgetWindow: NSWindow? { control.view.window }
+    func twidgetRect(for view: NSView) -> CGRect? { view.convert(view.bounds, to: control.view) }
+    var twidgetCount: Int { 1 }
     func twidgetVisibleRows(_ inset: CGFloat) -> NSRange { rowOwnerVisibleRows() }
-    func twidgetItem(at index: Int) -> HostedRowItem { item! }
-    func twidgetRect(of item: HostedRowItem) -> NSRect { rowOwnerRect(of: item) }
+    func twidgetItem(at index: Int) -> HostedRowItem { item }
+    func twidgetRect(of item: HostedRowItem) -> NSRect { item === self.item ? control.view.bounds : .zero }
 }
 
 func installBrowserUIHooks() {
@@ -323,11 +283,9 @@ func installBrowserUIHooks() {
         } else {
             item = ChatMessagePreview.makeRow(initialSize, entry: entry, interaction: interactions, presentation: theme)
         }
-        return AppBrowserSharePreviewMessage(item)
-    }, makeSharePreviewHost: {
-        AppBrowserSharePreviewHost(frame: .zero)
+        return AppBrowserSharePreviewMessage(item, text: message.text)
     }, makeInstantViewSession: { context, webPage, url, anchor in
-        AppBrowserInstantViewSession(context, webPage: webPage, url: url, anchor: anchor)
+        InstantViewBrowserSession(context: context, webPage: webPage, url: url, anchor: anchor)
     })
     hooks.importFavicon = { data, size, scale, allowSVG in
         Signal { subscriber in
@@ -339,26 +297,35 @@ func installBrowserUIHooks() {
             return ActionDisposable { importer.cancel() }
         }
     }
-    hooks.hiddenChatsActivityFilter = { account in
-        HiddenChatsContext.context(for: account).visibility |> map { visibility in
-            { peerId in visibility.allowsActivity(from: peerId) }
+    hooks.browser = { context, tabs, find, start in
+        (context as? AccountContext)?.loomAppData.browser(tabs: tabs, find: find, start: start)
+    }
+    hooks.webPage = { context, state, dispatch in
+        (context as? AccountContext)?.loomAppData.webPage(state: state, dispatch: dispatch)
+    }
+    hooks.prepareWebApp = { context, tab, attach, theme in
+        guard let context = context as? AccountContext, let id = tab.peer?.id else { return nil }
+        let app: LoomAppDataAccountBackend.WebApp
+        switch tab {
+        case let .mainapp(_, source): app = .main(context.peerId, source)
+        case let .simple(_, url, _, source): app = .simple(url, source)
+        case let .webapp(_, peer, _, url, payload, thread, reply, menu): app = .menu(peer, url, payload, menu, reply, thread)
+        case let .straight(_, _, _, result): app = .resolved(result)
+        default: return nil
         }
+        return context.loomAppData.prepareWebApp(app, bot: id, attach: attach, theme: theme)
     }
-    hooks.usesNonPersistentWebStorage = { account, botId in
-        let hiddenChats = HiddenChatsContext.context(for: account).current
-        return hiddenChats.isPrivate || botId.map({ hiddenChats.hiddenPeerIds.contains($0) }) == true
+    hooks.linkAuthorization = { context, request in
+        (context as? AccountContext)?.loomAppData.linkAuthorization(request)
     }
-    hooks.loadInlineEmoji = { context, fileId in
-        context.inlinePacksContext.load(fileId: fileId)
+    hooks.game = { context, id, present, recipients in
+        (context as? AccountContext)?.loomAppData.game(messageId: id, present: present, recipients: recipients)
     }
     hooks.markFileQuarantine = { path in
         FileQuarantine.mark(path)
     }
     hooks.presentBotInvitePicker = { context, window, bot in
-        presentBotInvitePicker(context: context, window: window, bot: bot)
-    }
-    hooks.openFilePanel = { allowMultiple, canChooseDirectories, window, completion in
-        filePanel(with: nil, allowMultiple: allowMultiple, canChooseDirectories: canChooseDirectories, for: window, completion: completion)
+        LoomPeerPicker.presentBotInvite(context: context, window: window, bot: bot)
     }
     hooks.saveFilePanel = { file, named, window, completion in
         savePanel(file: file, named: named, for: window, completion: completion)
@@ -371,50 +338,8 @@ func installBrowserUIHooks() {
             return requestMediaPermission(.audio)
         }
     }
-    hooks.premiumStatusControlSize = { peer, isBig, left in
-        PremiumStatusControl.controlSize(peer, isBig, left: left)
-    }
-    hooks.makeEmojiStatusLayer = { element, avatars, context in
-        guard let avatars = avatars as? LoomPeerAvatars else { return nil }
-        return LoomEmojiStatusLayer.make(element, avatars: avatars, context: context)
-    }
-    hooks.makePeerAvatars = { account, fallback, placeholderFont in
-        LoomPeerAvatars(account: account, fallback: fallback, placeholderFont: placeholderFont)
-    }
-    hooks.peerAvatarName = { peerId in
-        LoomPeerAvatars.name(peerId)
-    }
     hooks.makeToolbarLottieHost = {
         AppBrowserToolbarLottieHost()
-    }
-    hooks.menuIcon = { icon in
-        switch icon {
-        case .checkSelected:
-            return MenuAnimation.menu_check_selected.value
-        case .share:
-            return MenuAnimation.menu_share.value
-        case .clearHistory:
-            return MenuAnimation.menu_clear_history.value
-        case .apps:
-            return MenuAnimation.menu_apps.value
-        case .closeMultiple:
-            return MenuAnimation.menu_close_multiple.value
-        case .expand:
-            return MenuAnimation.menu_expand.value
-        case .collapse:
-            return MenuAnimation.menu_collapse.value
-        case .reload:
-            return MenuAnimation.menu_reload.value
-        case .gear:
-            return MenuAnimation.menu_gear.value
-        case .plus:
-            return MenuAnimation.menu_plus.value
-        case .delete:
-            return MenuAnimation.menu_delete.value
-        }
-    }
-    hooks.menuIconByName = { name in
-        MenuAnimation(rawValue: name)?.value
     }
     hooks.folderBotThumbFile = {
         MenuAnimation.menu_folder_bot.file

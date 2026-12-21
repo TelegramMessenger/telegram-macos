@@ -1,0 +1,19 @@
+component PremiumBoardingTopBar(shown) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .bottomLeading) {
+            Rect().frame(height: 48).fillWidth().background(.card)
+            HStack(spacing: 0, alignment: .center) {
+                Text(l10n("Premium.Boarding.Title")).font(size: 16, weight: .semibold).color("boxTitle").lineLimit(1)
+                Spacer()
+            }.padding(leading: 24, trailing: 52).frame(height: 48).fillWidth().pixelCenter("round")
+            Rect().frame(height: 1).fillWidth().background("shadowLine").accessibility(role: "none")
+        }.frame(height: 48).fillWidth().opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+            .accessibility(role: "none").id("titlebar")
+        HStack(spacing: 0) {
+            Spacer()
+            SheetIconButton(image: "icon.glassClose").margin(top: 6, trailing: 6)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
+                .onTap { emit("close") }
+        }.frame(height: 48).fillWidth()
+    }.frame(height: 48).fillWidth()
+}

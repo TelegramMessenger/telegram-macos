@@ -3,36 +3,27 @@ meta structuralAnimation = 0.2
 meta background = "clear"
 
 import ui
-import webpage
+import theme
+import webApps
 
+state session = ""
 state view = [
     "standalone": false,
     "title": "",
-    "backgroundColor": "card",
-    "headerBackground": "card",
-    "headerTextColor": "#000000",
-    "headerSubtitleColor": "#999999",
-    "headerLight": true,
+    "backgroundColor": nil,
+    "headerColor": nil,
+    "headerColorKey": nil,
+    "bottomBarColor": nil,
     "isBackButton": false,
-    "backButtonWidth": 50,
-    "backButtonHeight": 18,
-    "backLabelWidth": 0,
-    "backLabelHeight": 0,
-    "backCaptionGeneration": 0,
-    "hasVerification": false,
-    "verificationMedia": "",
-    "verificationWidth": 0,
-    "verificationHeight": 0,
-    "hasStatus": false,
-    "statusMedia": "",
-    "statusWidth": 0,
-    "statusHeight": 0,
+    "backCaption": nil,
+    "backingScale": 2,
+    "badgePeerId": "",
+    "verificationSize": nil,
+    "statusSize": nil,
     "inProgress": true,
-    "placeholderKind": "spinner",
+    "hasPlaceholder": false,
     "preloadSticker": "",
     "estimatedProgress": 0,
-    "bottomBarColor": "track",
-    "bottomBarBorderColor": "separator",
     "main": nil,
     "secondary": nil,
     "needCloseConfirmation": false,
@@ -40,29 +31,147 @@ state view = [
     "isFullscreen": false,
     "hasSettings": false,
     "canInviteToBot": false,
-    "attachMenuState": "none",
-    "closeIcon": "webpage:close:dark",
-    "closeIconWidth": 14,
-    "closeIconHeight": 14,
-    "backIcon": "webpage:back:dark",
-    "backIconWidth": 10,
-    "backIconHeight": 16,
-    "moreIcon": "webpage:more:dark",
-    "moreIconWidth": 20,
-    "moreIconHeight": 20
-] from webpage.state()
+    "attachMenuState": "none"
+] from webApps.page(session)
+
+on webRequest(operation, ticket) {
+    if operation == "webApps.biometry" { webApps.biometry(session, ticket) }
+    if operation == "webApps.setBiometry" { webApps.setBiometry(session, ticket) }
+    if operation == "webApps.activeAttachment" { webApps.activeAttachment(session, ticket) }
+    if operation == "webApps.requestedButton" { webApps.requestedButton(session, ticket) }
+    if operation == "webApps.readStorage" { webApps.readStorage(session, ticket) }
+    if operation == "webApps.writeStorage" { webApps.writeStorage(session, ticket) }
+    if operation == "webApps.clearStorage" { webApps.clearStorage(session, ticket) }
+    if operation == "webApps.canSend" { webApps.canSend(session, ticket) }
+    if operation == "webApps.allowSend" { webApps.allowSend(session, ticket) }
+    if operation == "webApps.blocked" { webApps.blocked(session, ticket) }
+    if operation == "webApps.shareContact" { webApps.shareContact(session, ticket) }
+    if operation == "webApps.customMethod" { webApps.customMethod(session, ticket) }
+    if operation == "webApps.sendData" { webApps.sendData(session, ticket) }
+    if operation == "webApps.enableSensitive" { webApps.enableSensitive(session, ticket) }
+}
+let lightFills = [[1, 1, 1, 1], [0.9372549019607843, 0.9372549019607843, 0.9529411764705882, 1]]
+state themeFills = [[1, 1, 1, 1], [0.9372549019607843, 0.9372549019607843, 0.9529411764705882, 1]] from theme.components([.card, .background])
+
+func colorByte(component) = padStart(hex(round(clamp(component, 0, 1) * 255)), 2, "0")
+
+func hexColor(rgba) {
+    let alpha = colorByte(rgba[3])
+    return "#" + colorByte(rgba[0]) + colorByte(rgba[1]) + colorByte(rgba[2]) + (alpha == "ff" ? "" : alpha)
+}
+
+func hexNibble(text, at) = indexOf("0123456789abcdef", substring(text, at, at + 1))
+func hexComponent(text, at) = (hexNibble(text, at) * 16 + hexNibble(text, at + 1)) / 255
+func webRGBA(text) = text == nil ? nil : [hexComponent(text, 1), hexComponent(text, 3), hexComponent(text, 5), count(text) > 7 ? hexComponent(text, 7) : 1]
+func webButton(button) = button == nil ? nil : mergeRecord(button, ["backgroundColor": webRGBA(button.backgroundColor), "textColor": webRGBA(button.textColor)])
+func webPage(page) = mergeRecord(page, ["backgroundColor": webRGBA(page.backgroundColor), "headerColor": webRGBA(page.headerColor),
+    "bottomBarColor": webRGBA(page.bottomBarColor), "main": webButton(page.main), "secondary": webButton(page.secondary)])
+
+func pressedColor(rgba) = hexColor([rgba[0] * 0.85, rgba[1] * 0.85, rgba[2] * 0.85, rgba[3]])
+
+func lightness(rgba) = 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]
+
+func pageFill(page) = page.backgroundColor != nil ? hexColor(page.backgroundColor) : "card"
+
+func headerRGBA(page, fills) = page.headerColorKey == "bg_color" ? (page.backgroundColor ?? fills[0])
+    : page.headerColorKey != nil ? fills[1]
+    : page.headerColor ?? page.backgroundColor ?? fills[0]
+
+func headerFill(page) = page.headerColorKey == "bg_color" ? pageFill(page)
+    : page.headerColorKey != nil ? "background"
+    : page.headerColor != nil ? hexColor(page.headerColor) : pageFill(page)
+
+func pixelFloor(value, scale) = floor(value * scale) / scale
+
+func backButtonFrame(page, icon) {
+    let caption = page.backCaption ?? ["width": 0, "height": 0]
+    let width = l10n("Navigation.back") == "" ? icon[0] : (caption.width > 0 ? icon[0] + 6 + caption.width : 0)
+    let height = caption.height > 0 ? caption.height : icon[1]
+    return ["width": width, "height": height,
+            "anchor": width > 0 ? ["x": pixelFloor(width / 2, page.backingScale) / width, "y": pixelFloor(height / 2, page.backingScale) / height] : nil]
+}
+
+func headerIcon(asset, light) = "theme:" + asset + ":" + (light ? "black" : "white")
+
+func headerView(page, fills) {
+    let light = lightness(headerRGBA(page, fills)) > 0.8
+    let closeIcon = headerIcon("Icon_Pip_Close", light)
+    let backIcon = headerIcon("Icon_ChatNavigationBack", light)
+    let moreIcon = headerIcon("Icon_ChatActionsActive", light)
+    let closeSize = imageSize(closeIcon) ?? [14, 14]
+    let backSize = imageSize(backIcon) ?? [10, 16]
+    let moreSize = imageSize(moreIcon) ?? [20, 20]
+    let back = backButtonFrame(page, backSize)
+    let captionInk = light ? "black" : "white"
+    return [
+        "title": page.title,
+        "headerBackground": headerFill(page),
+        "headerTextColor": light ? "#000000" : "#ffffff",
+        "headerSubtitleColor": light ? "#8699a3" : "#999999",
+        "isBackButton": page.isBackButton,
+        "backButtonWidth": back.width,
+        "backButtonHeight": back.height,
+        "backButtonAnchor": back.anchor,
+        "backLabelWidth": page.backCaption.width ?? 0,
+        "backLabelHeight": page.backCaption.height ?? 0,
+        "backCaptionHost": "back." + captionInk,
+        "backCaptionGeneration": page.backCaption.generations[captionInk] ?? 0,
+        "hasVerification": page.verificationSize != nil,
+        "verificationMedia": "peerStatus:" + page.badgePeerId + ":left",
+        "verificationWidth": page.verificationSize[0] ?? 0,
+        "verificationHeight": page.verificationSize[1] ?? 0,
+        "hasStatus": page.statusSize != nil,
+        "statusMedia": "peerStatus:" + page.badgePeerId,
+        "statusWidth": page.statusSize[0] ?? 0,
+        "statusHeight": page.statusSize[1] ?? 0,
+        "closeIcon": closeIcon,
+        "closeIconWidth": closeSize[0],
+        "closeIconHeight": closeSize[1],
+        "backIcon": backIcon,
+        "backIconWidth": backSize[0],
+        "backIconHeight": backSize[1],
+        "moreIcon": moreIcon,
+        "moreIconWidth": moreSize[0],
+        "moreIconHeight": moreSize[1]
+    ]
+}
+
+func actionButton(button) = button == nil || !button.isVisible || (button.text ?? "") == "" ? nil : [
+    "text": button.text,
+    "backgroundColor": button.backgroundColor != nil ? hexColor(button.backgroundColor) : "accent",
+    "pressColor": button.backgroundColor != nil ? pressedColor(button.backgroundColor) : darker(.accent),
+    "textColor": button.textColor != nil ? hexColor(button.textColor) : "accentText",
+    "isLoading": button.isLoading,
+    "isShining": button.isShining,
+    "position": button.position ?? "bottom"
+]
+
+func placeholderKind(page) = page.hasPlaceholder ? "placeholder" : page.preloadSticker != "" ? "sticker" : "spinner"
+
+func pageView(page) = [
+    "standalone": page.standalone,
+    "backgroundColor": pageFill(page),
+    "bottomBarColor": page.bottomBarColor != nil ? hexColor(page.bottomBarColor) : "track",
+    "bottomBarBorderColor": page.backgroundColor != nil ? hexColor(page.backgroundColor) : "separator",
+    "inProgress": page.inProgress,
+    "placeholderKind": placeholderKind(page),
+    "preloadSticker": page.preloadSticker,
+    "estimatedProgress": clamp(page.estimatedProgress, 0, 1),
+    "main": actionButton(page.main),
+    "secondary": actionButton(page.secondary)
+]
 
 on tapButton(isMain) {
     if isMain {
-        webpage.pressMain()
+        ui.publish(["pressMain"])
     } else {
-        webpage.pressSecondary()
+        ui.publish(["pressSecondary"])
     }
 }
 
 on leftAction() {
     if view.isBackButton {
-        webpage.back()
+        ui.publish(["back"])
     } else {
         emit("requestClose")
     }
@@ -72,19 +181,36 @@ on requestClose() {
     if view.needCloseConfirmation {
         ui.confirm("confirmClose", nil, l10n("Webpage.Confirm.Close"), l10n("Webpage.Confirm.Ok"))
     } else {
-        webpage.close(true)
+        ui.publish(["close", true])
     }
 }
 
+on notice(kind) {
+    if kind == "qrUnsupported" { ui.info(l10n("WebApp.QrIsNotSupported")) }
+    else if kind == "unknownErrorAlert" { ui.info(l10n("UnknownError")) }
+    else if kind == "unknownError" { ui.toast(l10n("UnknownError")) }
+    else if kind == "blockedMiniApps" { ui.toast(l10n("Lockdown.Blocked.MiniApps")) }
+    else if kind == "blockedDownloads" { ui.toast(l10n("Lockdown.Blocked.FileDownloads")) }
+    else if kind == "dataTransferred" { ui.toast(l10n("WebApp.TransferData.Transfered")) }
+    else if kind == "locationDenied" { ui.toast(l10n("WebApp.LocationPermission.DeniedError")) }
+    else if kind == "locationWifi" { ui.toast(l10n("WebApp.LocationPermission.WifiError")) }
+    else if kind == "locationDisabled" { ui.toast(l10n("WebApp.LocationPermission.DisabledError")) }
+    else if kind == "downloaded" {
+        ui.toast(l10n("Webpage.ModalController.DownloadedToTemporaryFolder"), nil, ["button": l10n("Webpage.ModalController.ShowInFinder"), "event": "showDownload"])
+    }
+}
+
+on showDownload() { ui.publish(["showDownload"]) }
+
 on confirmClose() {
-    webpage.close(true)
+    ui.publish(["close", true])
 }
 
 on escape(isBackButton) {
     if isBackButton {
-        webpage.back()
+        ui.publish(["back"])
     } else {
-        webpage.close()
+        ui.publish(["close"])
     }
 }
 
@@ -143,57 +269,40 @@ on openMenu() {
     }
 }
 
+state menu = []
+
+func pageMenuItems() = (view.canShowMenuActions
+        ? [["title": view.isFullscreen ? l10n("WebApp.ExitFullscreen") : l10n("WebApp.Fullscreen"), "id": "fullscreen", "icon": view.isFullscreen ? "menu_collapse" : "menu_expand"],
+           ["title": l10n("WebApp.Reload"), "id": "reload", "icon": "menu_reload"]]
+            + (view.hasSettings ? [["title": l10n("WebApp.Settings"), "id": "settings", "icon": "menu_gear"]] : [])
+            + (view.canInviteToBot ? [["title": l10n("Webpage.ModalController.InviteToBot"), "id": "invite", "icon": "menu_plus"]] : [])
+        : [])
+    + (view.isBackButton && view.standalone ? [["title": l10n("WebApp.Close"), "id": "close", "icon": "menu_clear_history"]] : [])
+
+on menuRequested() {
+    menu = pageMenuItems()
+}
+
 on menuPicked(action) {
     if action == "fullscreen" {
-        webpage.toggleFullscreen()
+        ui.publish(["toggleFullscreen"])
     } else if action == "reload" {
-        webpage.reload()
+        ui.publish(["reload"])
     } else if action == "settings" {
-        webpage.openSettings()
+        ui.publish(["openSettings"])
     } else if action == "invite" {
-        webpage.inviteToBot()
+        ui.publish(["inviteToBot"])
     } else if action == "removeBot" {
-        webpage.removeBot()
+        ui.publish(["removeBot"])
     } else if action == "installBot" {
-        webpage.installBot()
+        ui.publish(["installBot"])
     } else if action == "close" {
         emit("requestClose")
     }
 }
 
-component WebpageButtonContent(btn, id) {
-    ZStack {
-        Text(btn.text)
-            .font(size: 13, weight: "medium")
-            .color(btn.textColor)
-            .lineLimit(1)
-            .lineBreak(.middle)
-            .textAlign(.center)
-            .padding(h: 30)
-            .opacity(btn.isLoading ? 0 : 1)
-            .animation(duration: 0.2, curve: "easeOut")
-        if btn.isLoading {
-            InfiniteProgress(nil, lineWidth: 2)
-                .color(btn.textColor)
-                .frame(width: 20, height: 20)
-                .id(id + "-loading")
-        }
-    }.fillWidth().fillHeight()
-}
-
 component WebpageActionButton(btn, id, isMain) {
-    Button {
-        WebpageButtonContent(btn: btn, id: id)
-    }
-        .spacing(0)
-        .frame(height: 50)
-        .fillWidth()
-        .background(btn.backgroundColor)
-        .pressColor(btn.pressColor)
-        .pressOpacity(1)
-        .cornerRadius(10)
-        .clip()
-        .shader(btn.isShining ? "shimmer" : "none", "#ffffff4d", 0.35, 2.0, animated: btn.isShining)
+    MiniAppButton(button: btn, id: id)
         .accessibility(btn.text, role: "button")
         .id(id)
         .onTap { emit("tapButton", isMain) }
@@ -203,228 +312,81 @@ component WebpageButtons(view, hasMain, hasSecondary) {
     let position = hasSecondary ? (view.secondary.position ?? "bottom") : "bottom"
     if hasMain && hasSecondary {
         if position == "top" {
-            VStack(spacing: 10) {
-                WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false)
-                WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
-            }
-                .padding(10)
-                .frame(height: 130)
-                .fillWidth()
-                .background(view.bottomBarColor)
-                .border(view.bottomBarBorderColor, top: 1)
-                .id("buttons-block")
+            MiniAppBottomBar(fill: view.bottomBarColor, border: view.bottomBarBorderColor) {
+                VStack(spacing: 10) {
+                    WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false)
+                    WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
+                }.padding(10).frame(height: 130).fillWidth()
+            }.fillWidth().id("buttons-block")
         } else if position == "left" {
-            HStack(spacing: 10) {
-                WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false).grow()
-                WebpageActionButton(btn: view.main, id: "main-button", isMain: true).grow()
-            }
-                .padding(10)
-                .frame(height: 70)
-                .fillWidth()
-                .background(view.bottomBarColor)
-                .border(view.bottomBarBorderColor, top: 1)
-                .id("buttons-block")
+            MiniAppBottomBar(fill: view.bottomBarColor, border: view.bottomBarBorderColor) {
+                HStack(spacing: 10) {
+                    WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false).grow()
+                    WebpageActionButton(btn: view.main, id: "main-button", isMain: true).grow()
+                }.padding(10).frame(height: 70).fillWidth()
+            }.fillWidth().id("buttons-block")
         } else if position == "right" {
-            HStack(spacing: 10) {
-                WebpageActionButton(btn: view.main, id: "main-button", isMain: true).grow()
-                WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false).grow()
-            }
-                .padding(10)
-                .frame(height: 70)
-                .fillWidth()
-                .background(view.bottomBarColor)
-                .border(view.bottomBarBorderColor, top: 1)
-                .id("buttons-block")
+            MiniAppBottomBar(fill: view.bottomBarColor, border: view.bottomBarBorderColor) {
+                HStack(spacing: 10) {
+                    WebpageActionButton(btn: view.main, id: "main-button", isMain: true).grow()
+                    WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false).grow()
+                }.padding(10).frame(height: 70).fillWidth()
+            }.fillWidth().id("buttons-block")
         } else {
-            VStack(spacing: 10) {
-                WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
-                WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false)
-            }
-                .padding(10)
-                .frame(height: 130)
-                .fillWidth()
-                .background(view.bottomBarColor)
-                .border(view.bottomBarBorderColor, top: 1)
-                .id("buttons-block")
+            MiniAppBottomBar(fill: view.bottomBarColor, border: view.bottomBarBorderColor) {
+                VStack(spacing: 10) {
+                    WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
+                    WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false)
+                }.padding(10).frame(height: 130).fillWidth()
+            }.fillWidth().id("buttons-block")
         }
     } else if hasMain {
-        VStack(spacing: 0) {
-            WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
-        }
-            .padding(10)
-            .frame(height: 70)
-            .fillWidth()
-            .background(view.bottomBarColor)
-            .border(view.bottomBarBorderColor, top: 1)
-            .id("buttons-block")
+        MiniAppBottomBar(fill: view.bottomBarColor, border: view.bottomBarBorderColor) {
+            VStack(spacing: 0) {
+                WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
+            }.padding(10).frame(height: 70).fillWidth()
+        }.fillWidth().id("buttons-block")
     } else {
-        VStack(spacing: 0) {
-            WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false)
-        }
-            .padding(10)
-            .frame(height: 70)
-            .fillWidth()
-            .background(view.bottomBarColor)
-            .border(view.bottomBarBorderColor, top: 1)
-            .id("buttons-block")
+        MiniAppBottomBar(fill: view.bottomBarColor, border: view.bottomBarBorderColor) {
+            VStack(spacing: 0) {
+                WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false)
+            }.padding(10).frame(height: 70).fillWidth()
+        }.fillWidth().id("buttons-block")
     }
 }
 
-component WebpageHeader(view) {
-    let leftWidth = view.isBackButton ? view.backButtonWidth : 36
-    let sidePadding = 20 + 36 + leftWidth
-    ZStack(alignment: .topLeading) {
-        VStack(spacing: 2, alignment: .center) {
-            VStack(spacing: 0, alignment: .center) {
-                HStack(spacing: 0) {
-                    if view.hasVerification {
-                        Media(view.verificationMedia ?? "")
-                            .frame(width: view.verificationWidth, height: view.verificationHeight)
-                            .margin(trailing: 4)
-                            .id("header-verification")
-                    }
-                    Text(view.title)
-                        .font(size: 14, weight: "medium")
-                        .color(view.headerTextColor)
-                        .lineLimit(1)
-                        .id("header-title")
-                    if view.hasStatus {
-                        Media(view.statusMedia ?? "")
-                            .frame(width: view.statusWidth, height: view.statusHeight)
-                            .margin(leading: 2)
-                            .id("header-status")
-                    }
-                }.pixelCenter()
-            }.justify(.end).frame(height: 24).fillWidth()
-            VStack(spacing: 0, alignment: .center) {
-                Text(l10n("Presence.miniapp"))
-                    .font(size: 13)
-                    .color(view.headerSubtitleColor)
-                    .lineLimit(1)
-                    .id("header-subtitle")
-            }.justify(.start).frame(height: 24).fillWidth()
-        }.padding(h: sidePadding).frame(height: 50).fillWidth()
-
-        HStack(spacing: 0) {
-            if view.isBackButton {
-                let backTitle = l10n("Navigation.back")
-                Button {
-                    Image(view.backIcon)
-                        .frame(width: view.backIconWidth, height: view.backIconHeight)
-                        .hardEdges(true)
-                    if view.backCaptionGeneration > 0 {
-                        Text(spans: [["text": backTitle, "host": "back", "gen": view.backCaptionGeneration]])
-                            .font(size: 14, weight: "regular")
-                            .frame(width: view.backLabelWidth, height: view.backLabelHeight)
-                            .accessibility(role: "none")
-                            .offsetY(-1)
-                    }
-                }
-                    .spacing(6)
-                    .frame(width: view.backButtonWidth, height: view.backButtonHeight).clip().anchor(view.backButtonAnchor)
-                    .justify(.center)
-                    .pixelCenter("round")
-                    .pressScale(1.03)
-                    .pressOpacity(1)
-                    .accessibility(backTitle, role: "button")
-                    .id("header-back")
-                    .onTap { emit("leftAction") }
-            } else {
-                Button {
-                    Image(view.closeIcon)
-                        .frame(width: view.closeIconWidth, height: view.closeIconHeight)
-                        .hardEdges(true)
-                }
-                    .spacing(0)
-                    .justify(.center)
-                    .pixelCenter()
-                    .frame(width: 36, height: 36)
-                    .glass(radius: 18)
-                    .pressScale(1.03)
-                    .pressOpacity(1)
-                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                    .id("header-close")
-                    .onTap { emit("leftAction") }
-            }
-            Spacer()
-            Button {
-                Image(view.moreIcon)
-                    .frame(width: view.moreIconWidth, height: view.moreIconHeight)
-                    .hardEdges(true)
-            }
-                .spacing(0)
-                .justify(.center)
-                .pixelCenter()
-                .frame(width: 36, height: 36)
-                .glass(radius: 18)
-                .pressScale(1.03)
-                .pressOpacity(1)
-                .accessibility(l10n("VoiceOver.Common.More"), role: "button")
-                .id("header-more")
-                .onTap { emit("openMenu") }
-        }.pixelCenter("round").padding(h: pageInset).frame(height: 50).fillWidth()
-    }
-        .frame(height: 50)
-        .fillWidth()
-        .background(view.headerBackground)
-        .id("header")
-}
-
-component WebpageRoot(view) {
+component WebpageRoot(view, header) {
     let hasMain = view.main != nil && (view.main.text ?? "") != ""
     let hasSecondary = view.secondary != nil && (view.secondary.text ?? "") != ""
     let hasButtons = hasMain || hasSecondary
     let showProgress = view.estimatedProgress > 0 && view.estimatedProgress < 1
 
-    ZStack(alignment: .topLeading) {
-        VStack(spacing: 0) {
-            if view.standalone {
-                WebpageHeader(view: view)
-            }
-            Media("webpage:webview")
-                .fillWidth()
-                .grow()
-                .opacity(view.inProgress ? 0 : 1)
-                .id("webview")
-            if hasButtons {
-                WebpageButtons(view: view, hasMain: hasMain, hasSecondary: hasSecondary)
-            }
-        }.fillWidth().fillHeight()
-
-        if view.inProgress && view.placeholderKind != "none" {
-            VStack(spacing: 0) {
-                if view.placeholderKind == "placeholder" {
-                    Image("webpage:placeholder")
-                        .frame(width: 50, height: 50)
-                        .keyframes(opacity: [1, 0.2], duration: 2.0, repeat: 1000, autoreverse: true, curve: "easeOut")
-                        .id("loading-placeholder")
-                } else if view.placeholderKind == "sticker" {
-                    Media(view.preloadSticker)
-                        .color(.secondary)
-                        .frame(width: 50, height: 50)
-                        .keyframes(opacity: [1, 0.2], duration: 2.0, repeat: 1000, autoreverse: true, curve: "easeOut")
-                        .id("loading-sticker")
-                } else {
-                    Spinner()
-                        .color(.text)
-                        .frame(width: 30, height: 30)
-                        .id("loading-spinner")
-                }
-            }.justify(.center).pixelCenter().fillWidth().fillHeight().id("loading-overlay")
-        }
-
+    ColorFill(color: view.backgroundColor) {
         ZStack(alignment: .topLeading) {
-            Rect()
-                .background(.accent)
-                .frame(width: "\(view.estimatedProgress * 100)%", height: 2)
-                .animation(duration: 0.2, curve: "linear")
-        }
-            .frame(height: 2)
-            .fillWidth()
-            .opacity(showProgress ? 1 : 0)
-            .animation(duration: 0.2, curve: "easeOut")
-            .id("loading-progress")
-    }.fillWidth().fillHeight().background(view.backgroundColor)
+            VStack(spacing: 0) {
+                if view.standalone {
+                    MiniAppHeader(view: headerView(header, themeFills ?? lightFills))
+                }
+                Media("webpage:webview")
+                    .fillWidth()
+                    .grow()
+                    .opacity(view.inProgress ? 0 : 1)
+                    .id("webview")
+                if hasButtons {
+                    WebpageButtons(view: view, hasMain: hasMain, hasSecondary: hasSecondary)
+                }
+            }.fillWidth().fillHeight()
+
+            if view.inProgress && view.placeholderKind != "none" {
+                MiniAppPlaceholder(kind: view.placeholderKind, sticker: view.preloadSticker ?? "").id("loading-overlay")
+            }
+
+            ProgressMeter(variant: .page, value: view.estimatedProgress)
+                .opacity(showProgress ? 1 : 0)
+                .animation(duration: 0.2, curve: "easeOut")
+                .id("loading-progress")
+        }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
 }
 
-WebpageRoot(view: view)
+WebpageRoot(view: pageView(webPage(view)), header: webPage(view))

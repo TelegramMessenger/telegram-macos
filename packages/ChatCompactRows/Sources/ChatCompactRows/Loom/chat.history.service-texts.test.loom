@@ -1,0 +1,31 @@
+test "story mentions name the other side" {
+    handle("storyMention", args: [["name": "Ann", "incoming": true]])
+    expect(state("line") == "Ann mentioned you in a story")
+    handle("storyMention", args: [["name": "Ann", "incoming": false]])
+    expect(state("line") == "You mentioned Ann in a story")
+}
+
+test "expired story mentions say the story is gone unless it is still loading" {
+    handle("storyMention", args: [["name": "Ann", "incoming": true, "expired": true]])
+    expect(state("line") == "The story you were mentioned in\nis no longer available")
+    handle("storyMention", args: [["name": "Ann", "incoming": false, "expired": true]])
+    expect(state("line") == "The story where you mentioned Ann\n is no longer available")
+    handle("storyMention", args: [["name": "Ann", "incoming": true, "expired": true, "loading": true]])
+    expect(state("line") == "Ann mentioned you in a story")
+}
+
+test "expired media names its kind" {
+    handle("lifetime", args: [["expired": "image"]])
+    expect(state("line") == "Expired photo")
+    handle("lifetime", args: [["expired": "voiceMessage"]])
+    expect(state("line") == "voice message has expired")
+}
+
+test "self-destructing media names its sender" {
+    handle("lifetime", args: [["author": "Ann", "photo": true]])
+    expect(state("line") == "Ann sent you a self-destructing photo. Please view it on your mobile.")
+    handle("lifetime", args: [["author": "Me", "authorIsYou": true, "photo": false]])
+    expect(state("line") == "Me sent a self-destructing video.")
+    handle("lifetime", args: [[:]])
+    expect(state("line") == nil)
+}

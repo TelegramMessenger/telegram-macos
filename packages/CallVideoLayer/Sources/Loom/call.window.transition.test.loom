@@ -1,0 +1,14 @@
+test "a window without a source grows from itself, four percent smaller on every side" {
+    set(source: nil, frame: [100, 200, 400, 600])
+    expect(round(origin()[0] * 1000) == 116000)
+    expect(round(origin()[1] * 1000) == 224000)
+    expect(round(origin()[2] * 1000) == 368000)
+    expect(round(origin()[3] * 1000) == 552000)
+    set(source: [10, 20, 36, 36])
+    expect(origin() == [10, 20, 36, 36])
+}
+
+test "a source without a control grows from a square around the pointer" {
+    expect(sourceRect([100, 200, 0, 0]) == [82, 182, 36, 36])
+    expect(sourceRect([10, 20, 50, 30]) == [10, 20, 50, 30])
+}

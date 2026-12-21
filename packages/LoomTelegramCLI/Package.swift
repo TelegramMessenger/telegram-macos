@@ -9,17 +9,21 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
-        .package(path: "../LoomDeveloperBridge"),
+        .package(path: "../LoomStore"),
         .package(path: "../LoomTelegram"),
+        .package(path: "../LoomCompilerXPC"),
     ],
     targets: [
         .executableTarget(
             name: "loomc-telegram",
             dependencies: [
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomDeveloperClient", package: "LoomDeveloperBridge"),
+                .product(name: "LoomDeveloperClient", package: "LoomStore"),
                 .product(name: "LoomCommandLine", package: "Loom"),
+                .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+                .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
             ]),
     ]
 )

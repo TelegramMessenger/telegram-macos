@@ -1,0 +1,9 @@
+{
+  "width": 300,
+  "height": 300,
+  "state": {"phase": "recording", "elapsed": 21},
+  "scenarios": {
+    "starting": {"state": {"phase": "idle", "elapsed": null}},
+    "finished": {"state": {"phase": "finished", "elapsed": 60}}
+  }
+}

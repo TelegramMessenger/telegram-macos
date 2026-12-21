@@ -1,6 +1,7 @@
-import Cocoa
+import InAppSettings
+import LoomUI
 import AppAnalytics
-import TGUIKit
+import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -8,21 +9,50 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMedia
 import FeatureNavigation
 import InputDataUI
 import ChatModeTypes
+import LoomCore
 
-let stickerPackMaxStickers = 120
 private let stickerPackDefaultEmoji = "🫥"
 
-func isOwnStickerPack(_ info: StickerPackCollectionInfo) -> Bool {
-    return info.id.namespace == Namespaces.ItemCollection.CloudStickerPacks && info.flags.contains(.isCreator) && !info.flags.contains(.isEmoji)
+private enum StickerCreationPresentation {
+    private static let document = try? LoomScreenSource.bundled(id: "stickers.create.destination", bundle: .module).bundledDocument()
+
+    private final class Language: LoomEnvironment {
+        func localized(_ key: String) -> String { translate(key: key, []) }
+
+        func formatted(_ key: String, _ arguments: [Value]) -> String? {
+            translate(key: key, arguments.map(\.text))
+        }
+    }
+
+    static func resolve(_ handler: String, _ arguments: [Value]) -> Value? {
+        guard let document else { return nil }
+        let runtime = LoomRuntime(document: document, environment: Language(), trust: .app)
+        guard runtime.handle(handler, arguments) else { return nil }
+        return runtime.value(of: "output")
+    }
+
+    static func feedback(_ result: String, title: String = "", context: any AccountContextProtocol, analyticsContext: AnalyticsContext, close: (() -> Void)? = nil) {
+        let limit = Int(context.premiumLimits.stickers_faved_limit_premium)
+        guard case let .record(notice)? = resolve("feedback", [.string(result), .string(title), .int(limit)]),
+              let text = notice["text"]?.asString else { return }
+        if notice["close"]?.isTruthy == true { close?() }
+        let openPremium: ((String) -> Void)? = notice["premium"]?.isTruthy == true ? { _ in
+            FeatureNavigationAppActions.showPremiumLimitObserved(context, .faveStickers, analyticsContext: analyticsContext)
+        } : nil
+        LoomAppUI.toast(text, title: notice["title"]?.asString, for: context.window, callback: openPremium)
+    }
+}
+
+private func tempStickerResource(_ image: EntertainmentStickerImage) -> LocalFileReferenceMediaResource {
+    LocalFileReferenceMediaResource(localFilePath: image.url.path, randomId: Int64.random(in: Int64.min ... Int64.max), isUniquelyReferencedTemporaryFile: true)
 }
 
 func importSticker(_ image: EntertainmentStickerImage, emojis: [String] = []) -> ImportSticker {
-    let resource = LocalFileReferenceMediaResource(localFilePath: image.url.path, randomId: Int64.random(in: Int64.min ... Int64.max), isUniquelyReferencedTemporaryFile: true)
-    return ImportSticker(resource: .standalone(resource: resource), emojis: emojis.isEmpty ? [stickerPackDefaultEmoji] : emojis, dimensions: image.dimensions, duration: nil, mimeType: "image/webp", keywords: "")
+    ImportSticker(resource: .standalone(resource: tempStickerResource(image)), emojis: emojis.isEmpty ? [stickerPackDefaultEmoji] : emojis, dimensions: image.dimensions, duration: nil, mimeType: "image/webp", keywords: "")
 }
 
 func importSticker(existing file: TelegramMediaFile) -> ImportSticker {
@@ -53,8 +83,7 @@ private func uploadedStickerFile(context: any AccountContextProtocol, image: Ent
         guard let peer = peer else {
             return .fail(.generic)
         }
-        let resource = LocalFileReferenceMediaResource(localFilePath: image.url.path, randomId: Int64.random(in: Int64.min ... Int64.max), isUniquelyReferencedTemporaryFile: true)
-        return context.engine.stickers.uploadSticker(peer: peer, resource: EngineMediaResource(resource), thumbnail: nil, alt: stickerPackDefaultEmoji, dimensions: image.dimensions, duration: nil, mimeType: "image/webp")
+        return context.engine.stickers.uploadSticker(peer: peer, resource: EngineMediaResource(tempStickerResource(image)), thumbnail: nil, alt: stickerPackDefaultEmoji, dimensions: image.dimensions, duration: nil, mimeType: "image/webp")
     }
     |> map { status -> TelegramMediaFile? in
         if case let .complete(resource, _) = status, let resource = resource._asResource() as? TelegramMediaResource {
@@ -71,7 +100,7 @@ private func uploadedStickerFile(context: any AccountContextProtocol, image: Ent
 
 func showAddedToStickerPack(context: any AccountContextProtocol, info: StickerPackCollectionInfo, analyticsContext: AnalyticsContext) {
     let presentation = analyticsContext.beginPresentation()
-    let controller = StickerPackPreviewModalController(context, peerId: nil, references: [.stickers(.id(id: info.id.id, accessHash: info.accessHash))], analyticsContext: analyticsContext)
+    let controller = LoomScreens.modal("stickers.set", context: context, native: ["references": [StickerPackPreviewSource.stickers(.id(id: info.id.id, accessHash: info.accessHash))], "analyticsContext": analyticsContext as Any])
     guard let controller else { return }
     controller.analyticsContext = analyticsContext
     let onDeinit = controller.onDeinit
@@ -79,160 +108,169 @@ func showAddedToStickerPack(context: any AccountContextProtocol, info: StickerPa
         onDeinit?()
         presentation.end()
     }
-    showModal(with: controller, for: context.window)
-    showModalText(for: context.window, text: L.stickerPack.editingStickerAdded(info.title))
+    LoomScreens.present(controller, for: context.window)
+    StickerCreationPresentation.feedback("packAdded", title: info.title, context: context, analyticsContext: analyticsContext)
 }
 
-private func addStickerToFavorites(context: any AccountContextProtocol, image: EntertainmentStickerImage, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, done: @escaping () -> Void) {
+private final class StickerWriteGate {
+    private(set) var isBusy = false
+
+    func pass<T, E>(_ signal: Signal<T, E>) -> Signal<T, E>? {
+        guard !isBusy else { return nil }
+        isBusy = true
+        return signal |> afterDisposed { [weak self] in
+            Queue.mainQueue().justDispatch { self?.isBusy = false }
+        }
+    }
+}
+
+private func startStickerWrite<T, E>(
+    analyticsContext: AnalyticsContext,
+    journey: AnalyticsStickerJourney?,
+    signal: Signal<T, E>,
+    present: (Signal<T, E>) -> Signal<T, E>,
+    next: @escaping (T, AnalyticsStickerSubmission?) -> Void,
+    error: ((E, AnalyticsStickerSubmission?) -> Void)? = nil,
+    completed: (() -> Void)? = nil
+) -> Disposable {
     let presentation = analyticsContext.beginPresentation()
     defer { withExtendedLifetime(presentation) {} }
     let submission = journey?.beginSubmission()
-    let signal = uploadedStickerFile(context: context, image: image)
-    |> mapToSignal { file -> Signal<SavedStickerUpdateResult?, NoError> in
-        guard let file = file else {
-            return .single(nil)
+    return analyticsContext.preservingPresentation(present(signal |> deliverOnMainQueue)).start(
+        next: { next($0, submission) },
+        error: { error?($0, submission) },
+        completed: {
+            submission?.end()
+            completed?()
         }
-        return context.engine.stickers.saveStickerWithResult(file: file)
-        |> map(Optional.init)
-        |> `catch` { _ -> Signal<SavedStickerUpdateResult?, NoError> in
-            return .single(nil)
-        }
-    }
-    |> deliverOnMainQueue
+    )
+}
 
-    _ = analyticsContext.preservingPresentation(showModalProgress(signal: signal, for: context.window)).start(next: { result in
-        if let result = result {
-            submission?.complete { result.locallyApplied ? .accepted : nil }
-        }
+private func addStickerToFavorites(context: any AccountContextProtocol, image: EntertainmentStickerImage, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, gate: StickerWriteGate, done: @escaping () -> Void) {
+    let upload = uploadedStickerFile(context: context, image: image)
+    |> mapToSignal { file -> Signal<SavedStickerUpdateResult?, NoError> in
+        guard let file else { return .single(nil) }
+        return context.engine.stickers.saveStickerWithResult(file: file) |> map(Optional.init) |> `catch` { _ in .single(nil) }
+    }
+    guard let signal = gate.pass(upload) else { return }
+    _ = startStickerWrite(analyticsContext: analyticsContext, journey: journey, signal: signal, present: { pendingToast($0, for: context.window) }, next: { result, submission in
+        if let result { submission?.complete { result.locallyApplied ? .accepted : nil } }
+        let outcome: String
         switch result?.result {
         case .some(.generic):
-            done()
-            showModalText(for: context.window, text: L.chat.contextStickerAddedToFavorites)
+            outcome = "favoriteAdded"
         case .some(.limitExceeded):
-            done()
-            showModalText(for: context.window, text: L.chat.contextFavoriteStickersLimitInfo("\(context.premiumLimits.stickers_faved_limit_premium)"), title: L.chat.contextFavoriteStickersLimitTitle, callback: { _ in
-                FeatureNavigationAppActions.showPremiumLimitObserved(context, .faveStickers, analyticsContext: analyticsContext)
-            })
+            outcome = "favoriteLimit"
         case .none:
             submission?.complete { .retryableFailure(.requestFailed) }
-            showModalText(for: context.window, text: L.unscoped.unknownError)
+            outcome = "failed"
         }
-    }, completed: {
-        submission?.end()
+        StickerCreationPresentation.feedback(outcome, context: context, analyticsContext: analyticsContext, close: done)
     })
 }
 
-private func createStickerPack(context: any AccountContextProtocol, title: String, image: EntertainmentStickerImage, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, done: @escaping () -> Void) {
-    let presentation = analyticsContext.beginPresentation()
-    defer { withExtendedLifetime(presentation) {} }
-    let submission = journey?.beginSubmission()
+private func createStickerPack(context: any AccountContextProtocol, title: String, image: EntertainmentStickerImage, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?) -> Signal<StickerPackCollectionInfo?, NoError> {
     let signal = context.engine.stickers.createStickerSet(title: title, shortName: "", stickers: [importSticker(image)], thumbnail: nil, type: .stickers(content: .image), software: nil)
     |> map { status -> StickerPackCollectionInfo? in
-        if case let .complete(info, _) = status {
-            return info
-        }
+        if case let .complete(info, _) = status { return info }
         return nil
     }
-    |> filter { $0 != nil }
-    |> take(1)
-    |> `catch` { _ -> Signal<StickerPackCollectionInfo?, NoError> in
-        return .single(nil)
+    |> filter { $0 != nil } |> take(1) |> `catch` { _ -> Signal<StickerPackCollectionInfo?, NoError> in .single(nil) }
+    return Signal { subscriber in
+        return startStickerWrite(analyticsContext: analyticsContext, journey: journey, signal: signal, present: { $0 }, next: { info, submission in
+            submission?.complete { info != nil ? .accepted : .retryableFailure(.requestFailed) }
+            subscriber.putNext(info)
+            subscriber.putCompletion()
+        }, completed: {
+            subscriber.putCompletion()
+        })
     }
-    |> deliverOnMainQueue
-
-    _ = analyticsContext.preservingPresentation(showModalProgress(signal: signal, for: context.window)).start(next: { info in
-        if let info = info {
-            submission?.complete { .accepted }
-            done()
-            showAddedToStickerPack(context: context, info: info, analyticsContext: analyticsContext)
-        } else {
-            submission?.complete { .retryableFailure(.requestFailed) }
-            showModalText(for: context.window, text: L.unscoped.unknownError)
-        }
-    }, completed: {
-        submission?.end()
-    })
 }
 
-private func addStickerToPack(context: any AccountContextProtocol, info: StickerPackCollectionInfo, image: EntertainmentStickerImage, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, done: @escaping () -> Void) {
-    let presentation = analyticsContext.beginPresentation()
-    defer { withExtendedLifetime(presentation) {} }
-    let submission = journey?.beginSubmission()
-    let signal = context.engine.stickers.addStickerToStickerSet(packReference: .id(id: info.id.id, accessHash: info.accessHash), sticker: importSticker(image))
-    |> deliverOnMainQueue
-    _ = analyticsContext.preservingPresentation(showModalProgress(signal: signal, for: context.window)).start(next: { accepted in
+private func addStickerToPack(context: any AccountContextProtocol, info: StickerPackCollectionInfo, image: EntertainmentStickerImage, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, gate: StickerWriteGate, done: @escaping () -> Void) {
+    guard let signal = gate.pass(context.engine.stickers.addStickerToStickerSet(packReference: .id(id: info.id.id, accessHash: info.accessHash), sticker: importSticker(image))) else { return }
+    _ = startStickerWrite(analyticsContext: analyticsContext, journey: journey, signal: signal, present: { pendingToast($0, for: context.window) }, next: { accepted, submission in
         submission?.complete { accepted ? .accepted : .retryableFailure(.requestFailed) }
-    }, error: { _ in
+    }, error: { _, submission in
         submission?.complete { .retryableFailure(.requestFailed) }
-        showModalText(for: context.window, text: L.unscoped.unknownError)
+        StickerCreationPresentation.feedback("failed", context: context, analyticsContext: analyticsContext)
     }, completed: {
-        submission?.end()
         done()
         showAddedToStickerPack(context: context, info: info, analyticsContext: analyticsContext)
     })
 }
 
-func showNewStickerPackTitle(context: any AccountContextProtocol, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, apply: @escaping (String) -> Void) {
-    if let controller = StickerPackTitleController(context: context, title: L.stickerPack.editingNewSet, renaming: false, value: "", analyticsContext: analyticsContext, journey: journey, apply: apply) {
-        showModal(with: controller, for: context.window)
-    }
-}
-
 func presentCreateSticker(context: any AccountContextProtocol, chatInteraction: (any ChatInteractionProtocol)?, analyticsContext: AnalyticsContext) {
     let journey = AnalyticsStickerJourney(context: analyticsContext, entry: .composerCreate, source: .chatInputStickers)
     let myPacks = Atomic<[StickerPackCollectionInfo]>(value: [])
+    let gate = StickerWriteGate()
     _ = context.engine.stickers.getMyStickerSets().start(next: { sets in
-        _ = myPacks.swap(sets.map { $0.0 }.filter { $0.id.namespace == Namespaces.ItemCollection.CloudStickerPacks && !$0.flags.contains(.isEmoji) })
+        _ = myPacks.swap(sets.map { $0.0 })
     })
 
     EntertainmentAppActions.makeStickerImageObserved(context, context.window, analyticsContext: analyticsContext, journey: journey, doneMenu: { image, close in
-        var items: [ContextMenuItem] = []
-        if let chatInteraction = chatInteraction {
-            items.append(ContextMenuItem(L.stickerPack.editingSendSticker, handler: {
+        let available = myPacks.with { $0 }
+        let sets: [Value] = available.enumerated().map { index, info in
+            .record([
+                "index": .int(index), "title": .string(info.title),
+                "cloudStickers": .bool(info.id.namespace == Namespaces.ItemCollection.CloudStickerPacks),
+                "emoji": .bool(info.flags.contains(.isEmoji)),
+            ])
+        }
+        let hasChat = Value.bool(chatInteraction != nil)
+        let menu: Value = .record(["chat": hasChat, "packs": .list(sets)])
+        return LoomMenuHost.items("sticker.create.menu", bundle: .module, data: menu) { id in
+            guard case let .record(row) = id, let action = row["action"]?.asString else { return }
+            let info = row["index"]?.asInt.flatMap { available.indices.contains($0) ? available[$0] : nil }
+            let count = info.map { Value.int(Int($0.count)) } ?? .null
+            let destination = StickerCreationPresentation.resolve("choose", [
+                .string(action), hasChat, .bool(gate.isBusy), count,
+            ])?.asString
+            switch destination {
+            case "send":
+                guard let chatInteraction else { return }
                 journey.chooseDestination(.send)
                 let request = journey.prepareSend()
                 let presentation = analyticsContext.beginPresentation()
                 defer { withExtendedLifetime(presentation) {} }
                 close()
-                EntertainmentUIHooks.shared.sendCreatedStickerObserved(chatInteraction, file: stickerFile(LocalFileReferenceMediaResource(localFilePath: image.url.path, randomId: Int64.random(in: Int64.min ... Int64.max), isUniquelyReferencedTemporaryFile: true), image: image), analyticsContext: analyticsContext, request: request)
-            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_send_now")))
-        }
-        items.append(ContextMenuItem(L.chat.contextAddFavoriteSticker, handler: {
-            journey.chooseDestination(.favorites)
-            addStickerToFavorites(context: context, image: image, analyticsContext: analyticsContext, journey: journey, done: close)
-        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_add_to_favorites")))
-
-        let packs = ContextMenu()
-        packs.addItem(ContextMenuItem(L.stickerPack.editingNewSet, handler: {
-            journey.chooseDestination(.newPack)
-            showNewStickerPackTitle(context: context, analyticsContext: analyticsContext, journey: journey, apply: { title in
-                createStickerPack(context: context, title: title, image: image, analyticsContext: analyticsContext, journey: journey, done: close)
-            })
-        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_plus")))
-        let available = myPacks.with { $0 }
-        if !available.isEmpty {
-            packs.addItem(ContextSeparatorItem())
-        }
-        for info in available {
-            packs.addItem(ContextMenuItem(info.title, handler: {
-                journey.chooseDestination(.existingPack)
-                if Int(info.count) >= stickerPackMaxStickers {
-                    journey.blocked(.packLimit)
-                    showModalText(for: context.window, text: L.stickerPack.editingSetFull)
-                } else {
-                    addStickerToPack(context: context, info: info, image: image, analyticsContext: analyticsContext, journey: journey, done: close)
+                EntertainmentUIHooks.shared.sendCreatedStickerObserved(chatInteraction, file: stickerFile(tempStickerResource(image), image: image), analyticsContext: analyticsContext, request: request)
+            case "favorites":
+                journey.chooseDestination(.favorites)
+                addStickerToFavorites(context: context, image: image, analyticsContext: analyticsContext, journey: journey, gate: gate, done: close)
+            case "newPack":
+                guard let title = row["title"]?.asString else { return }
+                journey.chooseDestination(.newPack)
+                var created: StickerPackCollectionInfo?
+                let submit: (String) -> Signal<Bool, NoError> = { title in
+                    createStickerPack(context: context, title: title, image: image, analyticsContext: analyticsContext, journey: journey)
+                    |> map { info -> Bool in
+                        created = info
+                        return info != nil
+                    }
                 }
-            }))
+                LoomScreens.present("stickers.packtitle", context: context, state: ["name": "", "renaming": false], native: ["title": title, "analytics": analyticsContext, "journey": journey, "submit": submit], onResult: { result in
+                    guard result.asString != nil, let info = created else { return }
+                    close()
+                    showAddedToStickerPack(context: context, info: info, analyticsContext: analyticsContext)
+                })
+            case "fullPack", "existingPack":
+                guard let info else { return }
+                journey.chooseDestination(.existingPack)
+                if destination == "fullPack" {
+                    journey.blocked(.packLimit)
+                    StickerCreationPresentation.feedback("fullPack", context: context, analyticsContext: analyticsContext)
+                } else {
+                    addStickerToPack(context: context, info: info, image: image, analyticsContext: analyticsContext, journey: journey, gate: gate, done: close)
+                }
+            default:
+                break
+            }
         }
-        let addToPack = ContextMenuItem(L.stickerPack.editingAddToSet, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_add"))
-        addToPack.submenu = packs
-        items.append(addToPack)
-
-        return items
     }, completion: { _ in })
 }
 
-func showExistingStickerPicker<Context: AccountContextProtocol>(context: Context, control: Control, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney? = nil, picked: @escaping (TelegramMediaFile) -> Void) {
+func showExistingStickerPicker(context: any AccountContextProtocol, control: LoomPresentationHost, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney? = nil, picked: @escaping (TelegramMediaFile) -> Void) {
     guard let chatInteraction = AppActions.perform(.entertainmentMakeChatInteraction, context, context.peerId) else { return }
     let interactions = EntertainmentInteractions(.stickers, peerId: context.peerId)
     let chat = StickersPanelChat()
@@ -250,5 +288,104 @@ func showExistingStickerPicker<Context: AccountContextProtocol>(context: Context
         picked(file)
         controller?.closePopover()
     }
-    showPopover(for: control, with: controller, edge: .maxY, static: true)
+    LoomPopovers.show(controller, for: control, edge: .maxY, isStatic: true)
+}
+
+public final class StickerSetMedia {
+    public typealias Upload = Signal<Bool, Void>
+    private let context: any AccountContextProtocol
+    private let peerId: PeerId
+    private let origin: AnalyticsContext
+    private let references: [StickerPackReference]
+    let emoji: Bool
+    private let uploads = DisposableSet()
+    private var media: [String: TelegramMediaFile] = [:]
+
+    init(_ context: any AccountContextProtocol, _ peer: PeerId?, _ sets: [StickerPackPreviewSource], _ inherited: AnalyticsContext?) {
+        self.context = context
+        peerId = peer ?? context.peerId
+        origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited ?? Analytics.shared.unresolvedContext())
+        references = sets.map(\.reference)
+        if case .emoji = sets.first { emoji = true } else { emoji = false }
+    }
+
+    deinit { uploads.dispose() }
+
+    private var chat: (any ChatInteractionProtocol)? { AppActions.perform(.entertainmentCurrentChatInteraction, context) ?? nil }
+
+    public var binding: ([StickerPackReference], Bool, () -> (Bool, Int64?, Bool), ([String: TelegramMediaFile]) -> Void, () -> AnyObject,
+                         (LoomCall, String, @escaping (String) -> Upload) -> Void,
+                         (LoomCall, String, [String], @escaping (ImportSticker) -> Upload) -> Void) {
+        (references, emoji, {
+            let chat = self.chat
+            return (chat != nil, chat?.presentationSendPaidMessageStars?.value, chat?.presentationIsNormalState ?? false)
+        }, { self.media = $0 }, { self.origin.beginPresentation() }, rename, pick)
+    }
+
+    private func analytics() -> AnalyticsContext {
+        Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: origin)
+    }
+
+    func layer(_ element: Element) -> LoomHostedLayer? {
+        guard let file = media[element.style.image] else { return nil }
+        let options: LoomRecord
+        if case let .record(fields) = element.style.playback { options = fields } else { options = [:] }
+        let lite = options["liteMode"]?.asString.flatMap(LiteModeKey.init(rawValue:)).map { context.isLite($0) } == true
+        return StickerPackPreviewMedia(account: context.account, file: file, playPolicy: lite ? .framesCount(1) : .loop,
+                                       fetchMode: options["fetchWhileVisible"]?.isTruthy == true ? .whileVisible : .always)
+    }
+
+    func peek(_ call: LoomCall) {
+        guard let view = call.origin as? LoomView, let window = view.window as? Window else { return }
+        startModalPreviewHandle(PickerPressPreview(view: view, picker: .pack) { [weak self] in self?.media[$0] }, window: window, context: context)
+    }
+
+    func commit(_ id: String, _ kind: String, _ silent: Bool, _ scheduled: Bool, _ call: LoomCall) -> Bool {
+        guard kind == (emoji ? "emoji" : "sticker"), id.hasPrefix("packFile:"), let file = media[id], let chat else { return false }
+        let analytics = analytics(), presentation = analytics.beginPresentation()
+        defer { presentation.end() }
+        if emoji {
+            EntertainmentUIHooks.shared.appendPackEmojiObserved(chat, file: file, analyticsContext: analytics)
+            chat.showEmojiUseTooltip()
+        } else if let slowMode = chat.presentationSlowMode, slowMode.hasLocked {
+            if let view = call.origin as? LoomView { showSlowModeTimeoutTooltip(slowMode, for: view) }
+            return false
+        } else {
+            EntertainmentUIHooks.shared.sendPackStickerObserved(chat, file: file, silent: silent, scheduled: scheduled, analyticsContext: analytics)
+        }
+        return true
+    }
+
+    private func rename(_ call: LoomCall, _ title: String, submit: @escaping (String) -> Upload) {
+        let analytics = analytics(), journey = AnalyticsStickerJourney(context: analytics, entry: .packRename, source: .stickersSet)
+        LoomScreens.present("stickers.packtitle", context: context, state: ["renaming": true, "name": .string(title)],
+                            native: ["title": L.stickerPack.previewModalControllerEditNameTitle, "analytics": analytics, "journey": journey],
+                            window: call.ownerScreen?.window ?? context.window, onResult: { result in
+            guard let title = result.asString else { return }
+            let signal = submit(title), submission = journey.beginSubmission()
+            _ = analytics.preservingPresentation(signal).start(next: { applied in submission?.complete { applied ? .accepted : nil } },
+                error: { _ in submission?.complete { .terminalFailure(.requestFailed) } }, completed: { submission?.end() })
+        })
+    }
+
+    private func pick(_ call: LoomCall, _ operation: String, _ emojis: [String], upload: @escaping (ImportSticker) -> Upload) {
+        let analytics = analytics(), presentation = analytics.beginPresentation(), uploads = uploads
+        defer { presentation.end() }
+        let journey = AnalyticsStickerJourney(context: analytics, entry: operation == "existing" ? .packAddExisting : operation == "replace" ? .packReplace : .packAddImage, source: .stickersSet)
+        func submit(_ input: ImportSticker) {
+            let submission = journey.beginSubmission()
+            uploads.add(analytics.preservingPresentation(upload(input)).start(
+                next: { accepted in submission?.complete { accepted ? .accepted : .terminalFailure(.requestFailed) } },
+                error: { _ in submission?.complete { .terminalFailure(.requestFailed) }; submission?.end() },
+                completed: { submission?.end() }))
+        }
+        if operation == "existing" {
+            guard let anchor = (call.origin as? LoomView)?.popoverAnchor(id: "addSticker") else { return }
+            showExistingStickerPicker(context: context, control: anchor, analyticsContext: analytics, journey: journey) { submit(importSticker(existing: $0)) }
+        } else {
+            EntertainmentAppActions.makeStickerImageObserved(context, call.ownerScreen?.window ?? context.window, analyticsContext: analytics, journey: journey, doneMenu: nil) {
+                submit(importSticker($0, emojis: emojis))
+            }
+        }
+    }
 }

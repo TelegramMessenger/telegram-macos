@@ -3,32 +3,31 @@ scenario "default" {
     height(480)
     state(data: [
         "ready": true,
-        "fileCaptionHeight": 15,
         "active": [
             [
                 "id": "d42_0_70", "fileName": "Report.pdf",
-                "sizeText": "1 KB", "date": "Nov 14, 2023",
+                "size": 1024, "timestamp": 1699963200,
                 "thumb": "media:42_0_70", "previewCount": 0,
                 "status": "remote", "progress": 0,
                 "copyProtected": false, "canForward": true,
             ],
             [
                 "id": "d42_0_51", "fileName": "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf",
-                "sizeText": "1.10 KB", "date": "Nov 14, 2023",
+                "size": 2047, "timestamp": 1699963200,
                 "thumb": "media:42_0_51", "previewCount": 1,
                 "status": "fetching", "progress": 0.375,
                 "copyProtected": false, "canForward": true,
             ],
             [
                 "id": "d42_0_39", "fileName": "",
-                "sizeText": "1023 B", "date": "Nov 14, 2023",
+                "size": 1023, "timestamp": 1699963200,
                 "thumb": "media:42_0_39", "previewCount": 0,
                 "status": "paused", "progress": 0,
                 "copyProtected": false, "canForward": true,
             ],
             [
                 "id": "d42_0_24", "fileName": nil,
-                "sizeText": "0 B", "date": "Nov 14, 2023",
+                "size": 0, "timestamp": 1699963200,
                 "thumb": "media:42_0_24", "previewCount": 0,
                 "status": "", "progress": 0,
                 "copyProtected": false, "canForward": true,
@@ -37,21 +36,21 @@ scenario "default" {
         "recent": [
             [
                 "id": "r42_0_19", "fileName": "Very long document name that exceeds the width of the available single line report.pdf",
-                "sizeText": "1.5 MB", "date": "Nov 14, 2023",
+                "size": 1572864, "timestamp": 1699963200,
                 "thumb": "media:42_0_19", "previewCount": 0,
                 "status": "local", "progress": 0,
                 "copyProtected": false, "canForward": true,
             ],
             [
                 "id": "r42_0_8", "fileName": "Private.pdf",
-                "sizeText": "1 GB", "date": "Nov 14, 2023",
+                "size": 1073741824, "timestamp": 1699963200,
                 "thumb": "media:42_0_8", "previewCount": 0,
                 "status": "local", "progress": 0,
                 "copyProtected": true, "canForward": false,
             ],
             [
                 "id": "r42_0_70", "fileName": "Report.pdf",
-                "sizeText": "1 KB", "date": "Nov 14, 2023",
+                "size": 1024, "timestamp": 1699963200,
                 "thumb": "media:42_0_70", "previewCount": 0,
                 "status": "local", "progress": 0,
                 "copyProtected": false, "canForward": true,
@@ -61,18 +60,17 @@ scenario "default" {
 }
 
 scenario "empty" {
-    state(data: ["ready": true, "active": [], "recent": [], "fileCaptionHeight": 15])
+    state(data: ["ready": true, "active": [], "recent": []])
 }
 
 scenario "one" {
     state(data: [
         "ready": true,
-        "fileCaptionHeight": 15,
         "active": [],
         "recent": [
             [
                 "id": "r42_0_24", "fileName": nil,
-                "sizeText": "0 B", "date": "Nov 14, 2023",
+                "size": 0, "timestamp": 1699963200,
                 "thumb": "media:42_0_24", "previewCount": 0,
                 "status": "", "progress": 0,
                 "copyProtected": false, "canForward": true,
@@ -87,4 +85,77 @@ scenario "loading" {
 
 scenario "rtl" {
     direction("rtl")
+}
+
+scenario "size-units" {
+    width(400)
+    height(480)
+    state(data: [
+        "ready": true,
+        "sizeDecimalSeparator": ",",
+        "active": [
+            [
+                "id": "d77_1_10", "fileName": "Holiday video.mp4",
+                "size": 1572864, "timestamp": 1733227200,
+                "thumb": "media:77_1_10", "previewCount": 2,
+                "status": "fetching", "progress": 0.9,
+                "copyProtected": false, "canForward": true,
+            ],
+            [
+                "id": "d77_1_11", "fileName": "Archive backup.zip",
+                "size": 2147483647, "timestamp": 1733227200,
+                "thumb": "media:77_1_11", "previewCount": 0,
+                "status": "paused", "progress": 0.25,
+                "copyProtected": false, "canForward": true,
+            ],
+            [
+                "id": "d77_1_12", "fileName": "Disk image.dmg",
+                "size": 1073741824, "timestamp": 1733140800,
+                "thumb": "media:77_1_12", "previewCount": 0,
+                "status": "remote", "progress": 0,
+                "copyProtected": false, "canForward": true,
+            ],
+            [
+                "id": "d77_1_13", "fileName": "Slides.key",
+                "size": 1048575, "timestamp": 1733140800,
+                "thumb": "media:77_1_13", "previewCount": 0,
+                "status": "fetching", "progress": 1,
+                "copyProtected": false, "canForward": true,
+            ],
+        ],
+        "recent": [
+            [
+                "id": "r77_1_14", "fileName": "Photo album.zip",
+                "size": 5242880, "timestamp": 1733054400,
+                "thumb": "media:77_1_14", "previewCount": 3,
+                "status": "local", "progress": 0,
+                "copyProtected": false, "canForward": true,
+            ],
+        ],
+    ])
+}
+
+scenario "active-only" {
+    width(400)
+    height(480)
+    state(data: [
+        "ready": true,
+        "active": [
+            [
+                "id": "d77_2_20", "fileName": "Contract draft.docx",
+                "size": 3145728, "timestamp": 1733313600,
+                "thumb": "media:77_2_20", "previewCount": 1,
+                "status": "fetching", "progress": 0.05,
+                "copyProtected": true, "canForward": false,
+            ],
+            [
+                "id": "d77_2_21", "fileName": "Budget.xlsx",
+                "size": 524288, "timestamp": 1733313600,
+                "thumb": "media:77_2_21", "previewCount": 0,
+                "status": "paused", "progress": 0.6,
+                "copyProtected": false, "canForward": true,
+            ],
+        ],
+        "recent": [],
+    ])
 }

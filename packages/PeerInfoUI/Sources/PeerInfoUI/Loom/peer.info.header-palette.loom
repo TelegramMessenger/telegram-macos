@@ -1,0 +1,215 @@
+let headerLuma = [0.299, 0.587, 0.114]
+
+export func headerRGB(value) = [bitAnd(shiftRight(value, 16), 255) / 255.0, bitAnd(shiftRight(value, 8), 255) / 255.0, bitAnd(value, 255) / 255.0, 1.0]
+
+func headerByte(component) = round(min(1, max(0, component)) * 255)
+
+func headerHexByte(component) = padStart(hex(headerByte(component)), 2, "0")
+
+export func headerHex(c) = "#" + headerHexByte(c[0]) + headerHexByte(c[1]) + headerHexByte(c[2]) + headerHexByte(c[3])
+
+export func headerInk(c, alpha) = "#" + headerHexByte(c[0]) + headerHexByte(c[1]) + headerHexByte(c[2]) + "@" + str(alpha)
+
+func headerFilterRow(cf, output) {
+    let s = cf.saturation
+    let row = map([0, 1, 2], input => (output == input ? s : 0) + (1 - s) * headerLuma[input])
+    let scale = cf.tint == nil ? 1.0 : bitAnd(shiftRight(cf.tint, 16 - output * 8), 255) / 255.0
+    return cf.tint == nil ? row : map(row, value => value * scale)
+}
+
+func headerFilterChannel(cf, c, output) {
+    let row = headerFilterRow(cf, output)
+    return min(1, max(0, 0 + row[0] * c[0] + row[1] * c[1] + row[2] * c[2]))
+}
+
+export func headerFiltered(cf, c) = cf == nil || (cf.saturation >= 1 && cf.tint == nil) ? c
+    : [headerFilterChannel(cf, c, 0), headerFilterChannel(cf, c, 1), headerFilterChannel(cf, c, 2), c[3]]
+
+func headerFilteredInt(cf, value) = headerFiltered(cf, headerRGB(value))
+
+export func headerLerp(a, b, fraction) {
+    let f = min(max(0, fraction), 1)
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f]
+}
+
+export func headerLightness(c) = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+func headerWithAlpha(c, alpha) = [c[0], c[1], c[2], alpha]
+
+export func headerHSB(c) {
+    let high = max(c[0], max(c[1], c[2]))
+    let low = min(c[0], min(c[1], c[2]))
+    let delta = high - low
+    let saturation = high == 0 ? 0.0 : delta / high
+    let raw = delta == 0 ? 0.0
+        : high == c[0] ? (c[1] - c[2]) / delta
+        : high == c[1] ? 2 + (c[2] - c[0]) / delta
+        : 4 + (c[0] - c[1]) / delta
+    let hue = raw / 6
+    return [hue < 0 ? hue + 1 : hue, saturation, high]
+}
+
+export func headerFromHSB(hue, saturation, brightness, alpha) {
+    let h = (hue >= 1 ? 0.0 : hue) * 6
+    let sector = floor(h)
+    let f = h - sector
+    let p = brightness * (1 - saturation)
+    let q = brightness * (1 - saturation * f)
+    let t = brightness * (1 - saturation * (1 - f))
+    let v = brightness
+    let rgb = sector == 0 ? [v, t, p] : sector == 1 ? [q, v, p] : sector == 2 ? [p, v, t]
+        : sector == 3 ? [p, q, v] : sector == 4 ? [t, p, v] : [v, p, q]
+    return [rgb[0], rgb[1], rgb[2], alpha]
+}
+
+func headerOverlayChannel(channel, blend) {
+    let value = channel < 0.5 ? 2 * channel * blend : 1 - 2 * (1 - channel) * (1 - blend)
+    return channel + (max(0, min(1, value)) - channel) * 0.25
+}
+
+export func headerButtonColor(base, dark) {
+    let blend = dark ? 0.0 : 1.0
+    return [headerOverlayChannel(base[0], blend), headerOverlayChannel(base[1], blend), headerOverlayChannel(base[2], blend), 1.0]
+}
+
+export func headerGiftTooltip(gift, cf, dark) {
+    let main = headerFilteredInt(cf, gift.inner)
+    let outer = headerFilteredInt(cf, gift.outer)
+    let base = headerLerp(outer, main, 0.1)
+    let action = headerButtonColor(base, dark)
+    let hsb = headerHSB(main)
+    let boosted = headerFromHSB(max(0, min(1, hsb[0])), max(0, min(1, hsb[1] * 2.2)), max(0, min(1, hsb[2] * 1.5)), main[3])
+    let secondary = headerLerp(boosted, [1.0, 1.0, 1.0, 1.0], 0.6)
+    return headerLerp(secondary, action, 0.5)
+}
+
+func headerNameGradient(d) {
+    let main = headerFilteredInt(d.filter, d.gradient[0])
+    return [d.gradient[1] == nil ? main : headerFilteredInt(d.filter, d.gradient[1]), main]
+}
+
+export func headerGradient(d, cover) = d.gift != nil ? [headerFilteredInt(d.filter, d.gift.inner), headerFilteredInt(d.filter, d.gift.outer)]
+    : cover && d.named && d.gradient != nil ? headerNameGradient(d)
+    : [[1.0, 1.0, 1.0, 0.0], [1.0, 1.0, 1.0, 0.0]]
+
+export func headerGradientStops(gradient) {
+    let center = gradient[0]
+    let edge = gradient[count(gradient) - 1]
+    let top = headerLerp(center, [0.0, 0.0, 0.0, center[3]], 0.085)
+    let middle = headerLerp(top, edge, 0.75)
+    return [top, middle, edge]
+}
+
+export func headerSampleStops(stops, y) = y <= 0 ? stops[0] : y >= 437 ? stops[2] :
+    y <= 306 ? headerLerp(stops[0], stops[1], y / 306) : headerLerp(stops[1], stops[2], (y - 306) / 131)
+
+export func headerGradientSample(gradient, y) = headerSampleStops(headerGradientStops(gradient), y)
+
+export func headerControlTint(c) {
+    let hsb = headerHSB(c)
+    return headerFromHSB(hsb[0], min(1, hsb[1] * 1.18), min(1, hsb[2] * 1.28), 0.84)
+}
+
+
+func headerEmojiOf(color, light) = light ? headerInk(color, 0.5) : headerHex(color)
+
+func headerEmoji(d, gradient) = d.gift != nil
+    ? headerEmojiOf(headerFilteredInt(d.filter, d.gift.pattern), headerLightness(gradient[1]) >= 0.2)
+    : d.cover && d.named && d.emoji != nil
+    ? headerEmojiOf(headerFilteredInt(d.filter, d.emoji), headerLightness(headerFilteredInt(d.filter, d.emoji)) >= 0.2)
+    : headerLightness(headerRGB(d.themeText)) >= 0.2 ? "text@0.5" : "text"
+
+export func headerPalette(d) {
+    let colorful = d.gift != nil || d.named
+    let onCover = colorful && !d.thread
+    let gradient = headerGradient(d, d.cover)
+    return [
+        "colorful": colorful,
+        "gradient": map(gradient, c => headerHex(c)),
+        "text": onCover ? "white" : "text",
+        "grayText": onCover ? (d.gift != nil ? headerInk(headerFilteredInt(d.filter, d.gift.text), 0.75) : "white@0.6")
+            : d.thread ? "accent" : "secondary",
+        "accent": onCover ? "white" : "accent",
+        "emoji": headerEmoji(d, gradient),
+        "tooltip": d.gift != nil ? headerHex(headerGiftTooltip(d.gift, d.filter, d.dark)) : "background",
+        "patternDarkensCover": d.gift == nil && d.named && d.cover,
+        "backgroundGradient": d.gift != nil || (d.named && d.cover),
+        "giftTitle": d.layout && d.gift != nil ? d.gift.title : nil,
+        "musicFill": d.musicY != nil && d.layout && colorful ? headerWithAlpha(headerGradientSample(gradient, d.musicY), 0.55) : nil,
+        "balanceFill": d.balanceY != nil && colorful ? headerWithAlpha(headerGradientSample(gradient, d.balanceY), 0.55) : nil,
+        "tint": d.tintY != nil && colorful ? headerControlTint(headerGradientSample(gradient, d.tintY)) : nil,
+    ]
+}
+
+export func headerStateText(d) = d.scam ? "scam" : d.fake ? "fake" : d.verified ? "verified" : d.premium ? "premium" : nil
+
+export func headerStatusHidden(presence) = presence != nil && contains(["lastMonth", "lastWeek", "recently"], presence.kind) && presence.hidden
+
+export func headerCanEditPhoto(d) {
+    let allowed = d.kind == "user" ? (d.contact ? d.photoEmpty : d.botCanEdit)
+        : d.kind == "group" || d.kind == "channel" ? d.canEditGroupInfo : false
+    return allowed && d.editing
+}
+
+export func headerCanExpandAvatar(d) = !d.editing && !d.thread && !d.stories && d.largeImage && (!d.threadData || !d.forum)
+
+export func headerContactEditor(d) = d.contact && d.mainUserBot == false
+
+export func managementHeader(d) = d.compactHeader == 1 && d.editing && !d.thread && (d.kind == "group" || d.kind == "channel")
+
+export func headerFlags(d) = [
+    ...(managementHeader(d) ? ["management": true] : [:]),
+    "stateText": headerStateText(d),
+    "statusHidden": headerStatusHidden(d.presence),
+    "canEditPhoto": headerCanEditPhoto(d),
+    "canExpandAvatar": headerCanExpandAvatar(d),
+    "profileLayout": !d.editing && !d.thread,
+    "contactEditLayout": d.editing && !d.thread && headerContactEditor(d),
+    "profileCover": (!d.editing && !d.thread) || (d.editing && !d.thread && headerContactEditor(d)),
+    "photo": managementHeader(d) ? 79 : d.threadData ? 60 : d.thread || d.editing ? 120 : (d.avatarSize ?? 120),
+    ...(d.compactHeader == 1 && !d.thread && !d.editing ? ["compactHeader": true] : [:]),
+    "nameLines": d.editing || d.thread ? 1 : 2,
+    "topic": d.forum && d.threadData,
+    "statusBlock": d.threadData ? "accent@0.2" : nil,
+]
+
+export func headerEdge(d) {
+    let p = headerPalette(d)
+    return p.colorful ? last(p.gradient) : nil
+}
+
+func headerFillHex(c) = c == nil ? nil : headerHex(c)
+
+export func headerPaletteHex(d) {
+    let p = headerPalette(d)
+    return [...p, "musicFill": headerFillHex(p.musicFill), "balanceFill": headerFillHex(p.balanceFill), "tint": headerFillHex(p.tint)]
+}
+
+func headerOverPhotoInk(token, alpha) = token == "white" || token == "text" || token == "accent" ? token + "@" + str(alpha) : token
+
+export func headerDecor(d) {
+    let unique = !d.layout && !d.editing && d.gift
+    let primary = d.overPhoto ? "white" : d.layout || d.colorful ? d.text : "accent"
+    let balanceText = d.overPhoto ? "white" : d.text
+    return [
+        "unique": unique,
+        "emoji": !unique && !d.editing && d.emojiId && d.backgroundGradient,
+        "patternHosted": d.cover,
+        "topicCover": !d.layout && !d.editing && d.colorful && !unique,
+        "musicPrimary": primary,
+        "musicSecondary": d.overPhoto || d.colorful ? headerOverPhotoInk(primary, 0.75) : "secondary",
+        "musicW": d.layout ? min(d.cardW, d.musicContentW) : d.blockW,
+        "musicH": d.layout || d.colorful ? 24 : 20,
+        "musicOffset": d.layout ? d.musicY : nil,
+        "balanceText": balanceText,
+        "balanceIcon": d.overPhoto || d.colorful ? balanceText : "accent",
+    ]
+}
+
+export func headerPhotoFraction(d) = min(1, min(max(0, d.offset), d.height) / d.height)
+
+export func headerEmojiFraction(d) = min(1, headerPhotoFraction(d) + 0.3)
+
+export func headerAvatarScale(d) = (1 + d.pull * 0.15) * ((d.unique || d.emoji) && !d.expanded ? 1 - headerPhotoFraction(d) : 1)
+
+export func headerScrollDecor(d) = ["photoFraction": headerPhotoFraction(d), "emojiFraction": headerEmojiFraction(d), "avatarScale": headerAvatarScale(d)]

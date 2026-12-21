@@ -1,20 +1,35 @@
 meta presentation = "modal"
 meta header = false
+meta modalWidthState = "detailWidth"
+meta measureOutsideScrollState = "detailWidth"
 meta analytics = "gifts.value"
 meta ready = "data"
 
-import starGiftNftValue
+import dates from "telegram:dates"
 import format
 import navigate
+import text
 import ui
 
-state data = ["ready": false] from starGiftNftValue.state()
+state detailWidth = 0
+state data = ["ready": false]
+
+func integrated() = detailWidth > 0 || giftDetailWidth > 0
+func grouped(n) = integrated() ? formatUnits(n, 0, 0, 0, ".", " ") : str(n)
+func saleDate(timestamp) = integrated() ? l10n("FormattedDate.LongDate.m" + str(dateParts(timestamp).month), str(dateParts(timestamp).day), str(dateParts(timestamp).year)) : dates.fullDate(timestamp)
+
+on appear() {
+    if detailWidth == 0 && giftDetailWidth > 0 { detailWidth = giftDetailWidth }
+}
+
+on primary() { ui.done() }
+on priceHelp(text) { ui.toast(text) }
 
 func heading() = data.valueIsAverage
     ? l10n("StarGift.Value.Description.Average", data.title)
-    : l10n("StarGift.Value.Description.LastSale", "\(data.title) #\(data.number)", l10n(data.isLastSaleOnFragment ? "StarGift.Value.Source.Fragment" : "StarGift.Value.Source.Telegram"))
+    : l10n("StarGift.Value.Description.LastSale", "\(data.title) #\(grouped(data.number))", l10n(data.isLastSaleOnFragment ? "StarGift.Value.Source.Fragment" : "StarGift.Value.Source.Telegram"))
 
-func money(amount) = format.currency(amount, data.currency)
+func money(amount) = integrated() && data.currency == "UZS" ? formatUnits(amount, 2, 2, 2, ",", " ") + " UZS" : format.currency(amount, data.currency)
 
 func linkedSpan(text, target) = ["text": text, "link": target, "color": "accent"]
 
@@ -23,109 +38,95 @@ func listingSpans(text, target, sticker) {
     let position = indexOf(text, marker)
     return position >= 0 ? [
         linkedSpan(substring(text, 0, position), target),
-        ["text": marker, "emoji": sticker, "link": target, "size": 13],
+        sticker == nil || sticker == "" ? linkedSpan("♦", target) : ["text": marker, "emoji": sticker, "link": target, "size": 13],
         linkedSpan(substring(text, position + 1), target)
     ] : [linkedSpan(text, target)]
 }
 
-func priceIncrease() = data.initialSalePrice > 0 && data.lastSalePrice > data.initialSalePrice
+func changeBadge() {
+    let diff = 100.0 * (data.lastSalePrice - data.initialSalePrice) / data.initialSalePrice
+    let percent = abs(diff) >= 10 ? str(round(diff)) : formatUnits(round(diff * 100), 2, 2, 0)
+    return (diff > 0 && percent != "0" ? "+" : "") + percent + "%"
+}
+
+func priceIncrease() = integrated() && data.initialSalePrice > 0 ? changeBadge() : data.initialSalePrice > 0 && data.lastSalePrice > data.initialSalePrice
     ? "+" + format.percent(1.0 * (data.lastSalePrice - data.initialSalePrice) / data.initialSalePrice)
     : ""
 
-func prices() = [
-    ["id": "initial_sale", "label": l10n("StarGift.Value.InitialSale"), "value": data.initialSaleDate],
-    ["id": "initial_price", "label": l10n("StarGift.Value.InitialPrice"), "value": "\(data.initialSaleStars) (~\(money(data.initialSalePrice)))", "stars": true]
-] + (data.lastSaleDate != nil ? [
-    ["id": "last_sale", "label": l10n("Star.Transaction.LastSale"), "value": data.lastSaleDate]
-] : []) + (data.lastSalePrice != nil && !data.valueIsAverage ? [
+func prices() = (data.initialSaleDate > 0 ? [
+    ["id": "initial_sale", "label": l10n("StarGift.Value.InitialSale"), "value": saleDate(data.initialSaleDate)]
+] : []) + [
+    ["id": "initial_price", "label": l10n("StarGift.Value.InitialPrice"), "value": "\(grouped(data.initialSaleStars)) (~\(money(data.initialSalePrice)))", "stars": true]
+] + (data.lastSaleDate > 0 ? [
+    ["id": "last_sale", "label": l10n("Star.Transaction.LastSale"), "value": saleDate(data.lastSaleDate)]
+] : []) + (data.lastSalePrice > 0 && (integrated() || !data.valueIsAverage) ? [
     ["id": "last_price", "label": l10n("StarGift.Value.LastPrice"), "value": money(data.lastSalePrice), "badge": priceIncrease()]
-] : data.averagePrice != nil ? [
-    ["id": "average_price", "label": l10n("StarGift.Value.AveragePrice"), "value": money(data.averagePrice), "badge": "?",
-     "help": l10n("StarGift.Value.AverageHelp", money(data.averagePrice), data.title)]
-] : []) + (data.floorPrice != nil ? [
+] : []) + (data.floorPrice > 0 ? [
     ["id": "minimum_price", "label": l10n("StarGift.Value.MinimumPrice"), "value": money(data.floorPrice), "badge": "?",
      "help": l10n("StarGift.Value.FloorHelp", money(data.floorPrice), data.title)]
+] : []) + (data.averagePrice > 0 && (integrated() || data.valueIsAverage || data.lastSalePrice == nil) ? [
+    ["id": "average_price", "label": l10n("StarGift.Value.AveragePrice"), "value": money(data.averagePrice), "badge": "?",
+     "help": l10n("StarGift.Value.AverageHelp", money(data.averagePrice), data.title)]
 ] : [])
 
+on valuationHeaderTap() { ui.done() }
+
 component ValuationHeader() {
-    ZStack(alignment: .topLeading) {
-        VStack(spacing: 10, alignment: .center) {
-            Media(data.valueIsAverage || data.modelSticker == nil ? data.baseSticker : data.modelSticker)
-                .frame(width: 100, height: 100).accessibility(data.title).id("gift_sticker")
-            //TODOLOOM(E-103) Use the rounded system bold font for the valuation pill.
-            Text(money(data.value)).font(size: 20, weight: "bold").color(.accentText).lineLimit(1)
-                .padding(h: 10, v: 7.5).background(.accent).cornerRadius(999, curve: "continuous").id("valuation")
-        }.pixelCenter("round").padding(top: 20).fillWidth()
-        //TODOLOOM(K-004) Match the legacy glass button's pressed appearance.
-        ModalChromeButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-            .onTap { ui.done() }.id("close").margin(leading: 10, top: 10)
-    }.frame(height: 175).fillWidth()
+    NftValueValuationHeader(data: [...data, "integrated": integrated()], money: money(data.value))
 }
 
 component SaleRow(entry, labelWidth, separator) {
-    ZStack(alignment: .leading) {
-        HStack(spacing: 0) {
-            Rect().fill(.separator, opacity: 0.3).frame(width: labelWidth - 1).fillHeight()
-            Rect().fill(.separator).frame(width: 1).fillHeight()
-            Spacer()
-        }.fillWidth().fillHeight()
-        HStack(spacing: 0) {
-            Text(entry.label).font(.body).lineLimit(1).padding(leading: 10, trailing: 10).frame(width: labelWidth)
-            HStack(spacing: 0) {
-                if entry.stars {
-                    Image("icon.starCurrency").contentMode("center").frame(width: 20, height: 20)
-                        .accessibility(l10n("VoiceOver.Common.Stars")).margin(trailing: 5)
-                }
-                Text(entry.value).font(.body).padding(v: 12).id(entry.id + "_value")
-                if entry.badge != nil && entry.badge != "" {
-                    Text(entry.badge).font(size: 11).color(.accent).lineLimit(1)
-                        .padding(h: 5, v: 2).background(.accent, opacity: 0.2).cornerRadius(999, curve: "continuous")
-                        .accessibility(entry.help ?? "\(entry.label), \(entry.badge)").id(entry.id + "_badge")
-                        .margin(leading: 6)
-                }
-                Spacer()
-            }.pixelCenter("round").padding(leading: 10, trailing: 20)
-        }.pixelCenter("round").frame(minHeight: 40).fillWidth()
-        if separator {
-            VStack(spacing: 0) { Spacer(); Divider().frame(height: 1) }.fillWidth().fillHeight()
-        }
-    }.id(entry.id)
+    NftValueSaleRow(entry: [...entry, "integrated": integrated()], labelWidth: labelWidth, separator: separator)
 }
 
 component Listing(label, target, id) {
-    Text(spans: listingSpans(label, target, data.baseSticker))
-        .font(.row).color(.accent).textAlign(.center).onLink { emit("listing", url) }.id(id)
-        .padding(leading: 27, top: 6, bottom: 5, trailing: 27).fillWidth()
+    RichLabel(spans: listingSpans(integrated() ? replace(label, " >", " ›") : label, target, data.baseSticker), role: .row, tone: .accent).accessibility(role: "").textAlign(.center).onLink { emit("listing", url) }.id(id)
+        .padding(h: 27, v: integrated() ? 3 : 5).fillWidth()
 }
 
-Screen {
+component PriceContent() {
     if data.ready {
         let rows = prices()
-        let labelWidth = max(map(rows, row => starGiftNftValue.measureLabel(row.label))) + 20
+        let labelWidth = integrated() ? min(150, max(125, max(map(rows, row => text.measure(row.label, 13)[0])) + 30)) : max(map(rows, row => text.measure(row.label, 13)[0])) + 20
         ValuationHeader()
-        Text(heading()).font(.body).color(.text).textAlign(.center).markdown("semibold")
-            .padding(leading: 27, top: 6, bottom: 5, trailing: 27).fillWidth().id("description")
-        SectionGap().frame(height: 10)
+        Label(text: heading(), role: integrated() ? "row" : "primary").textAlign(.center).markdown("semibold")
+            .padding(leading: integrated() ? 65 : 27, top: 6, bottom: 5, trailing: integrated() ? 65 : 27).fillWidth().id("description")
+        Spacer().frame(height: integrated() ? 14 : 10)
         VStack(spacing: 0) {
-            for row, i in rows key row.id {
-                SaleRow(entry: row, labelWidth: labelWidth, separator: i < count(rows) - 1)
-            }
-        }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().fillWidth().margin(h: pageInset)
-        SectionGap()
+            GiftNftTableFrame(integrated: integrated()) {
+                VStack(spacing: 0) {
+                    for row, i in rows key row.id {
+                        SaleRow(entry: row, labelWidth: labelWidth, separator: i < count(rows) - 1)
+                    }
+                }.fillWidth()
+            }.fillWidth()
+        }.padding(h: integrated() ? 26 : pageInset).fillWidth()
+        if integrated() { Spacer().frame(height: 12) } else { SectionGap() }
         if data.listedCount != nil {
             Listing(label: l10n("StarGift.Value.Listing.Telegram", data.listedCount, "🤡"), target: "telegram", id: "telegram_listing")
         }
         if !data.restrictGiftResaleToStars && data.fragmentListedCount != nil && data.fragmentListedUrl != nil {
-            if data.listedCount != nil { SectionGap().frame(height: 10) }
+            if !integrated() && data.listedCount != nil { SectionGap().frame(height: 10) }
             Listing(label: l10n("StarGift.Value.Listing.Fragment", data.fragmentListedCount, "🤡"), target: data.fragmentListedUrl, id: "fragment_listing")
         }
     }
 }
 
+if integrated() {
+    VStack(spacing: 0) {
+        ScrollPage(role: "card") {
+            VStack(spacing: 0) { PriceContent() }.fillWidth()
+        }
+        GiftDetailAction(title: l10n("Modal.OK"), enabled: true, loading: false, compact: true)
+    }.fillWidth().fillHeight()
+} else {
+    Screen { PriceContent() }
+}
+
 on listing(url) {
     if url == "telegram" {
         ui.closeModals(true)
-        starGiftNftValue.openMarketplace()
+        navigate.giftStore(data.giftId)
     } else {
         navigate.link(url)
     }

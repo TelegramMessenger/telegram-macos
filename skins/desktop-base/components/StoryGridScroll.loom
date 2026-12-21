@@ -1,0 +1,3 @@
+component StoryGridScroll(surface = "page") {
+    ScrollView { content }.fillWidth().fillHeight().background(surface == "plain" ? "clear" : (surface == "card" ? "card" : "background"))
+}

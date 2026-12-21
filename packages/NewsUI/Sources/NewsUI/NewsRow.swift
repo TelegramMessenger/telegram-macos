@@ -1,10 +1,10 @@
-import Cocoa
+import Foundation
 
 class NewsRow {
     let initialSize: NSSize
     let stableId: AnyHashable
     var index: Int = -1
-    private var measured: CGFloat = 0
+    private(set) var measured: CGFloat = 0
 
     init(_ initialSize: NSSize, stableId: AnyHashable) {
         self.initialSize = initialSize
@@ -27,14 +27,6 @@ class NewsRow {
 
     var height: CGFloat {
         return 0
-    }
-
-    var accessibilityLabel: String? {
-        return nil
-    }
-
-    var accessibilityValue: String? {
-        return nil
     }
 }
 
@@ -59,6 +51,13 @@ struct NewsFeedUpdate {
     let inserted: [(Int, NewsRow)]
     let updated: [(Int, NewsRow)]
     let scroll: NewsFeedScroll
+
+    var onlyUpdates: Bool { deleted.isEmpty && inserted.isEmpty }
+    var changesRows: Bool { !onlyUpdates || !updated.isEmpty }
+
+    func keepingScroll() -> NewsFeedUpdate {
+        NewsFeedUpdate(deleted: deleted, inserted: inserted, updated: updated, scroll: .keep)
+    }
 }
 
 extension NewsRow {

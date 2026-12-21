@@ -1,0 +1,84 @@
+test "choices switch the mode and charging starts at ten stars" {
+    handle("appear")
+    tap("contacts")
+    expect(state("selection").mode == "contacts")
+    tap("charge")
+    expect(state("selection").mode == "paid")
+    expect(state("selection").price == 10)
+    expect(element("exceptions").exists)
+    tap("everyone")
+    expect(state("selection").mode == "everyone")
+    expect(!element("exceptions").exists)
+}
+
+test "without Premium the locked choices explain Premium" {
+    scenario("locked")
+    handle("appear")
+    tap("contacts")
+    expect(state("selection").mode == "everyone")
+    expectCall("ui.alert", count: 1)
+}
+
+test "exceptions do not open unless charging" {
+    handle("appear")
+    handle("open", args: ["exceptions"])
+    expectCall("account.privacyExceptions", count: 0)
+}
+
+test "exceptions open while charging" {
+    scenario("paid")
+    handle("appear")
+    tap("exceptions")
+    expectCall("account.privacyExceptions", args: ["enable", "Remove Fee"])
+}
+
+test "only changing exceptions saves once without rewriting the price" {
+    scenario("paid")
+    handle("appear")
+    handle("exceptionsUpdated", args: [[3, 4], true])
+    expect(exceptionCount == 7)
+    handle("primary")
+    handle("removed")
+    handle("removed")
+    expectCall("account.setMessagePrivacy", args: [nil])
+    expectCall("account.setMessagePrivacy", count: 1)
+}
+
+test "reverting the exceptions leaves the saved rule alone" {
+    scenario("paid")
+    handle("appear")
+    handle("exceptionsUpdated", args: [[], true])
+    handle("exceptionsUpdated", args: [[2, 1], false])
+    handle("removed")
+    expectCall("account.setMessagePrivacy", count: 0)
+}
+
+test "confirming a changed choice saves it once" {
+    handle("appear")
+    tap("contacts")
+    handle("primary")
+    handle("removed")
+    handle("removed")
+    expectCall("account.setMessagePrivacy", count: 1)
+}
+
+test "leaving without confirmation only saves in the automatic editor" {
+    handle("appear")
+    tap("contacts")
+    handle("removed")
+    expect(saved == !groupedCharges)
+}
+
+test "the approximate price keeps up to two decimals without trailing zeros" {
+    expect(approximateUsd(1 * 0.013 * 0.85) == "0.01" && approximateUsd(10 * 0.013 * 0.85) == "0.11" && approximateUsd(0) == "0")
+    expect(approximateUsd(1234 * 0.013 * 0.85) == "13.63" && approximateUsd(100) == "100" && approximateUsd(2.5) == "2.5" && approximateUsd(2.05) == "2.05" && approximateUsd(2.009) == "2")
+}
+
+test "message fees advance by one, ten and one hundred and preserve an existing custom fee" {
+    expect(chargeStep(98) == 99 && chargeStep(99) == 100 && chargeStep(100) == 110)
+    expect(chargeStep(188) == 990 && chargeStep(189) == 1000 && chargeStep(190) == 1100)
+    expect(extraStep(10000, 255) == 115 && extraStep(10000, 260) == -1)
+    expect(chargePosition(255, 115) == 115 && chargePosition(260, 115) == 116)
+    expect(chargePrice(114, 10000, 115, 255) == 250 && chargePrice(115, 10000, 115, 255) == 255 && chargePrice(116, 10000, 115, 255) == 260)
+    expect(chargePrice(chargePosition(9999, 115), 9999, 115, 255) == 9999)
+}

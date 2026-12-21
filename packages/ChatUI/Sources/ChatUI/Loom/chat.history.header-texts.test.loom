@@ -1,0 +1,73 @@
+test "comment headers say whether the discussion or topic has started" {
+    handle("header", args: [["kind": "comments", "topic": false, "empty": true]])
+    expect(state("spec") == ["text": "No comments here yet...", "detail": nil])
+    handle("header", args: [["kind": "comments", "topic": false, "empty": false]])
+    expect(state("spec").text == "Discussion started")
+    handle("header", args: [["kind": "comments", "topic": true, "empty": true]])
+    expect(state("spec").text == "No messages here yet...")
+    handle("header", args: [["kind": "comments", "topic": true, "empty": false]])
+    expect(state("spec").text == "Topic started")
+}
+
+test "replies and new thread headers" {
+    handle("header", args: [["kind": "newThread"]])
+    expect(state("spec") == ["text": "New Thread", "detail": "Type any message to create a new thread."])
+    handle("header", args: [["kind": "replies"]])
+    expect(state("spec").detail == nil)
+    expect(count(state("spec").text) > 0)
+    handle("header", args: [["kind": "other"]])
+    expect(state("spec") == nil)
+}
+
+test "unread mark" {
+    handle("unread", args: [[:]])
+    expect(state("spec").text == "Unread messages")
+}
+
+test "Comments respect the narrow content column and the skin height" {
+    handle("measure", args: [["kind": "comments", "text": "Discussion", "w": 1000, "font": 13,
+        "m": ["commentsTextWidthInset": 40, "commentsRowHeight": 36, "servicePillHorizontalInset": 12,
+            "servicePillVerticalInset": 3, "historyColumn": 600, "historyWideWidth": 800]]])
+    expect(state("spec").height == 36)
+    expect(abs(state("spec").card[0] + state("spec").card[2] / 2 - 300) <= 0.5)
+    expect(state("spec").title[0] == state("spec").card[0] + 12)
+}
+
+test "Replies report the wrapped height and respect the flat background" {
+    handle("measure", args: [["kind": "replies", "text": "One two three four five six seven eight nine", "w": 180, "flat": true,
+        "m": ["repliesMaximumWidth": 600, "repliesHorizontalInset": 30, "historyHeaderFont": 13,
+            "repliesContentHorizontalInset": 14, "repliesTopInset": 20, "repliesBottomInset": 10, "repliesContentVerticalInset": 12, "repliesCornerRadius": 20]]])
+    expect(state("spec").title[3] > 20)
+    expect(state("spec").height == state("spec").title[3] + 54)
+    expect(state("spec").card[2] == 120)
+    expect(state("spec").radius == 0)
+}
+
+test "A thread moves with its topic and reports both text heights" {
+    handle("measure", args: [["kind": "newThread", "text": "New Thread", "detail": "Type a message", "w": 500, "vertical": true,
+        "m": ["newThreadCardWidth": 200, "newThreadContentInset": 10, "newThreadTitleFont": 14, "historyHeaderFont": 13, "newThreadVerticalSpace": 160,
+            "newThreadCardHeightInset": 10, "newThreadPhotoTopInset": 15, "newThreadItemGap": 10, "newThreadRadius": 10, "serviceVerticalTopicOffset": 40]]])
+    expect(state("spec").height == state("spec").title[3] + state("spec").info[3] + 160)
+    expect(state("spec").card[0] == 190)
+    expect(state("spec").chevron[1] == state("spec").info[1] + state("spec").info[3] + 10)
+}
+
+test "Unread geometry uses the topic offset and rejects a collapsed column" {
+    handle("unreadRow", args: [["w": 400, "h": 32, "text": "Unread", "vertical": true,
+        "m": ["historyHeaderFont": 13, "unreadHorizontalInset": 10, "unreadVerticalInset": 6, "unreadRadius": 10, "serviceVerticalTopicOffset": 40]]])
+    expect(state("spec").layers[0].w == 380)
+    expect(state("spec").layers[1].x > 200)
+    handle("unreadRow", args: [["w": 12, "h": 32, "text": "Unread",
+        "m": ["historyHeaderFont": 13, "unreadHorizontalInset": 10, "unreadVerticalInset": 6, "unreadRadius": 10]]])
+    expect(state("spec") == nil)
+}
+
+test "Empty and reading space heights follow the current facts" {
+    expect(initialBottomInset == 60)
+    handle("spacing", args: [["bottom": 18, "reading": 42]])
+    expect(state("spec").height == 60)
+    handle("spacing", args: [["thread": 0]])
+    expect(state("spec").height == 0)
+    handle("spacing", args: [["bubbled": true, "m": ["bubbleEmptySpacerHeight": 11, "plainEmptySpacerHeight": 20]]])
+    expect(state("spec").height == 11)
+}

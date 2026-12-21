@@ -1,0 +1,8 @@
+test "a recognized link offers open and copy and a later plain barcode replaces both" {
+    handle("menu", args: [true])
+    expect(state("items") == [
+        ["title": "Open Link", "icon": "menu_open_with", "id": "openLink"],
+        ["title": "Copy Link", "icon": "menu_copy_link", "id": "copyLink"]])
+    handle("menu", args: [false])
+    expect(state("items") == [["title": "Copy", "icon": "menu_copy", "id": "copyPayload"]])
+}

@@ -2,7 +2,17 @@ import Foundation
 import LoomCompiler
 import LoomCore
 import LoomTelegram
+import Postbox
+import TelegramCore
+import WalletContext
 @testable import WalletUI
+
+@available(macOS 10.15, *)
+struct RecipientFixture {
+    var address = ""
+    var recentPeers: [EnginePeer] = [], localSearchResults: [EnginePeer] = []
+    var resolved: WalletContext.ResolvedTransferRecipient?
+}
 
 @available(macOS 10.15, *)
 struct WalletRecipientTestTree {
@@ -16,11 +26,17 @@ struct WalletRecipientTestTree {
     let ids: [String]
     let texts: [String]
 
-    init(_ state: WalletRecipientState, query: String? = nil, strings: [String: String] = [:]) throws {
+    var peers: [PeerId] {
+        return ids.filter { $0.hasPrefix("peer.") }.compactMap { Int64($0.dropFirst(5)) }.map { PeerId($0) }
+    }
+
+    init(_ state: RecipientFixture, query: String? = nil, strings: [String: String] = [:]) throws {
         let libraries = LoomTelegramLibraries.registry()
-        WalletRecipientLoomLibrary.implementPure(libraries, depositAddress: { nil })
-        libraries.implementSource("walletRecipient.state") { _, _, update in
-            update(WalletRecipientLoomLibrary.record(state))
+        libraries.implement("payments.transferAddress") { args in normalizedWalletAddress(args[0].text).map(Value.string) ?? .null }
+        libraries.implementSource("payments.walletRecipients") { _, _, update in
+            func records(_ peers: [EnginePeer]) -> Value { .list(peers.map { ["id": .string(String($0.id.toInt64())), "title": "Peer"] }) }
+            update(["address": .string(state.address), "recent": records(state.recentPeers), "local": records(state.localSearchResults), "remote": [],
+                    "recipient": state.resolved.map { ["address": .string($0.address)] } ?? .null])
             return {}
         }
         let text = Value.string(query ?? state.address)

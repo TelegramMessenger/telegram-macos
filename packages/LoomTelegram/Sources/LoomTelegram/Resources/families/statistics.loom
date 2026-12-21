@@ -1,0 +1,95 @@
+component StatsValue(text, kind = "plain") {
+    if kind == "live" {
+        Text(text).font(size: 20, weight: "semibold").monospaced("digits").color(.text).lineLimit(1).contentTransition("textMorph")
+    } else if kind == "counter" {
+        Text(text).font(size: 20, weight: "semibold").color(.text).lineLimit(1).counter()
+    } else {
+        Text(text).font(size: 20, weight: "semibold").color(.text).lineLimit(1)
+    }
+}
+component StatsDelta(text, tint = "") {
+    HStack(spacing: 0) {
+        Text(text).font(size: 11, weight: "semibold").monospaced("digits").color(tint == "" ? "secondary" : tint).lineLimit(1).contentTransition("textMorph")
+    }.padding(h: tint == "" ? 0 : 7).frame(height: 18)
+        .background(tint == "" ? "clear" : color(light: tint + "@0.13", dark: tint + "@0.2"))
+        .cornerRadius(9)
+}
+component GiveawayIcon(colors) {
+    Surface(shape: .capsule) {
+        Image("Icon_Giveaway_Random").tint(.white).frame(width: 24, height: 24).accessibility(role: "none")
+    }.frame(width: 35, height: 35).gradient(colors: colors, start: [0, 0.2], end: [0, 1]).mask("thumb")
+}
+component PrepaidGiveawayBadge(count) {
+    HStack(spacing: 5) {
+        Image("theme:Icon_Boost_Prepaid:accent").accessibility(role: "none")
+        Text(str(count)).font(size: 13, weight: .bold, design: .rounded).color(.accent).lineLimit(1)
+    }.padding(h: 5).frame(height: 24).background(.accent, opacity: 0.2).cornerRadius(12, curve: "drawn").pixelCenter()
+}
+component BoostActionTile(id, title, art) {
+    TextButtonFrame(title: title) {
+        VStack(spacing: -6) {
+            Image(art).padding(top: 5).accessibility(role: "none")
+            Label(text: title).textAlign(.center).frame(maxWidth: 125)
+        }.padding(bottom: 11).pixelCenter()
+    }.frame(minWidth: 125, maxWidth: 150).grow().glass(radius: 20, tint: .card, appearance: "light").id(id)
+}
+component BoostLevelMeter(status, width, fraction, colors, group = false) {
+    let fillWidth = width * fraction
+    let badgeWidth = status.counterWidth
+    let badgeX = max(0, min(fillWidth - badgeWidth / 2, width - badgeWidth))
+    let current = l10n("Boost.Badge.Level", status.level)
+    let next = l10n("Boost.Badge.Level", status.level + 1)
+    ZStack(alignment: .topLeading) {
+        Spacer().frame(width: width, height: group ? 90 : 100)
+            .accessibility(current, role: "levelIndicator", value: status.next == nil ? nil : l10n("VoiceOver.Boost.Progress", status.boosts, status.next, next))
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Rect().frame(width: badgeWidth, height: 50).gradient(colors: colors, angle: 0)
+                        .mask {
+                            VStack(spacing: 0) {
+                                Rect().frame(width: badgeWidth, height: 40).background(.white).cornerRadius(20, curve: "drawn")
+                                Path("M85.882251 0 C79.5170552 0 73.4125613 2.52817247 68.9116882 7.02834833 L51.4264069 24.5109211 C46.7401154 29.1964866 39.1421356 29.1964866 34.4558441 24.5109211 L16.9705627 7.02834833 C12.4696897 2.52817247 6.36519576 0 0 0 L85.882251 0 M90.09009 30.03003")
+                                    .fill(.white).frame(width: 30, height: 10)
+                            }.pixelCenter("round").frame(width: badgeWidth, height: 50)
+                        }
+                    HStack(spacing: 0) {
+                        Image("icon.boostLightning").frame(width: 30, height: 30).accessibility(role: "none")
+                        Text(str(status.boosts)).font(size: 20, weight: .bold, design: .rounded).color(.white).counter().accessibility(role: status.next == nil ? "staticText" : "none")
+                    }.justify(.start).pixelCenter("round").padding(leading: 7).frame(width: badgeWidth, height: 40)
+                }.frame(width: badgeWidth, height: 50).margin(leading: badgeX).id("boost-counter")
+            }.frame(width: width, height: 50)
+            Spacer().frame(height: 10)
+            ZStack(alignment: .topLeading) {
+                Surface().frame(width: width, height: 30)
+                if fillWidth > 0 {
+                    Rect().frame(width: fillWidth, height: 30).gradient(colors: colors, start: [0, 1], end: [1, 0]).id("boost-fill")
+                }
+                HStack(spacing: 0) {
+                    Label(text: current, tone: fillWidth >= 10 + status.levelLabelWidth ? .onColor : .primary).fontWeight(.medium).lineLimit(1).accessibility(role: "none").id("boost-current-level")
+                    Spacer()
+                    Label(text: next, tone: fillWidth >= width - 10 ? .onColor : .primary).fontWeight(.medium).lineLimit(1).accessibility(role: status.next == nil ? "staticText" : "none").id("boost-next-level")
+                }.pixelCenter("round").padding(h: 10).frame(width: width, height: 30)
+            }.frame(width: width, height: 30).cornerRadius(10, curve: "continuous").clip().id("boost-track")
+            if !group { Spacer().frame(height: 10) }
+        }
+    }
+}
+component PostThumb(image, story = false, live = false) {
+    ZStack {
+        if story {
+            Rect().gradient(colors: live ? ["#ff2d55", "#ff3777"] : ["#3da1fd", "#34c76f"]).cornerRadius(18).frame(width: 36, height: 36)
+            Rect().fill(.card).cornerRadius(16).frame(width: 32, height: 32)
+            Image(image).frame(width: 30, height: 30).contentMode("fill").cornerRadius(15)
+        } else {
+            Image(image).frame(width: 34, height: 34).contentMode("fill").cornerRadius(4)
+        }
+    }.frame(width: story ? 30 : 34, height: 34)
+}
+component RevenueArtwork(image, size, radius) {
+    Image(image).frame(width: size, height: size)
+        .cornerRadius(radius, curve: "continuous").clip()
+}
+component RevenueAvatar(image) {
+    Image(image).frame(width: 44, height: 44).cornerRadius(22, curve: "continuous").contentMode("fill")
+}

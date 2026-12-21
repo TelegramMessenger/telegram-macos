@@ -1,0 +1,51 @@
+title "PrivacySettings.Desktop.PaymentTitle"
+meta presentation = "modal"
+meta width = 320
+meta button = "PrivacySettings.Desktop.Clear"
+meta buttonStyle = "destructive"
+meta buttonState = "button"
+meta cancelButton = "Modal.Cancel"
+
+import account
+import ui
+
+state shipping = true
+state payment = true
+state confirming = false
+state button = ["enabled": true]
+
+on toggleOption(index) {
+    if !confirming {
+        if index == 0 { shipping = !shipping }
+        if index == 1 { payment = !payment }
+        button = ["enabled": shipping || payment]
+    }
+}
+
+on cancel() { ui.done() }
+exclusive on primary() {
+    if shipping || payment {
+        if !confirming {
+            confirming = true
+        } else {
+            button = ["enabled": false, "loading": true]
+            try {
+                await account.clearPaymentInfo(shipping, payment)
+                ui.done()
+            } catch err {
+                button = ["enabled": true]
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+        }
+    }
+}
+
+func option(text) = ["text": text, "spans": [["text": text]]]
+
+InfoSheet(card: true, blocks: [], bottom: 0) {
+    AlertMessage(spans: [["text": confirming ? l10n("PrivacySettings.Desktop.PaymentConfirm") : l10n("PrivacySettings.Desktop.PaymentPrompt")]], titled: true, beforeOptions: !confirming)
+    if !confirming {
+        AlertOptions(options: [option(l10n("PrivacySettings.Desktop.Shipping")), option(l10n("PrivacySettings.Desktop.Payment"))],
+                     selected: [shipping, payment], width: 320, titled: true, afterMessage: true)
+    }
+}

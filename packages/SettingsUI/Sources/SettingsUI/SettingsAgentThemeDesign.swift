@@ -148,8 +148,8 @@ enum SettingsAgentThemeDesign {
         }
         let level: CGFloat = tint == .soft ? (dark ? 0.016 : 0.012) : (dark ? 0.034 : 0.026)
         let hue = AgentOKLCH(rgb: accentRGB).h
-        for property in palette.listProperties() {
-            guard let value = palette.colorFromStringVariable(property), let rgb = value.usingColorSpace(.sRGB) else {
+        for (property, value) in palette.namedColors {
+            guard let rgb = value.usingColorSpace(.sRGB) else {
                 continue
             }
             let packed = UInt32((min(max(rgb.redComponent, 0), 1) * 255).rounded()) << 16 | UInt32((min(max(rgb.greenComponent, 0), 1) * 255).rounded()) << 8 | UInt32((min(max(rgb.blueComponent, 0), 1) * 255).rounded())
@@ -157,7 +157,7 @@ enum SettingsAgentThemeDesign {
                 continue
             }
             let alpha = rgb.alphaComponent < 0.999 ? String(format: ":%.3f", rgb.alphaComponent) : ""
-            text += "\(property.dropFirst()) = " + String(format: "#%06x", shifted) + alpha + "\n"
+            text += "\(property) = " + String(format: "#%06x", shifted) + alpha + "\n"
         }
         return (text, accentRGB)
     }

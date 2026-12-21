@@ -1,0 +1,26 @@
+test "a token closes the form with the spinner still in the button" {
+    scenario("done")
+    handle("primary")
+    expectCall("payments.tokenize", count: 1)
+    expectCall("ui.done", count: 1)
+    expect(state("button").loading == true)
+    expect(state("finished") == true)
+}
+
+test "a declined card gives the button back and shows the provider's message" {
+    scenario("error")
+    expectCall("payments.tokenize", count: 1)
+    expect(state("button").loading == false)
+    expect(state("canClose") == true)
+    expectCall("ui.info", args: ["Your card was declined."], count: 1)
+}
+
+test "token titles and provider errors are decided in the document" {
+    expect(tokenTitle(["brand": "Visa", "last4": "4242"]) == "Visa*4242")
+    expect(tokenTitle(["brand": "MasterCard", "maskedNumber": "5555 55** **** 4444"]) == "MasterCard *4444")
+    expect(tokenTitle(["brand": "MIR", "maskedNumber": "2200 **** ****"]) == "2200 **** ****")
+    expect(tokenError(["message": "Provider declined"], "4242424242424242", "123") == "Provider declined")
+    expect(tokenError(["message": "Card 4242 4242 4242 4242 declined"], "4242424242424242", "123") == tokenError("failed", "", ""))
+    expect(tokenError(["message": "CVC 123 is wrong"], "4242424242424242", "123") == tokenError("failed", "", ""))
+    expect(tokenError("failed", "4242424242424242", "123") == tokenError("failed", "", ""))
+}

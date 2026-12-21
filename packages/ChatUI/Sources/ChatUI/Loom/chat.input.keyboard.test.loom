@@ -1,39 +1,39 @@
 test "empty keyboard matches Swift" {
-    handle("update", args: [400, 2, 16, [
+    handle("update", args: [["width": 400, "scale": 2, "content": [
         "rows": []
-    ], "empty"])
+    ], "revision": "empty"], 0])
     expect(!element("b0_0").exists)
-    expectCall("chatKeyboard.press", count: 0)
+    expectEvent("partKeyboardPress", count: 0)
 }
 
 test "one keyboard matches Swift" {
-    handle("update", args: [400, 2, 16, [
+    handle("update", args: [["width": 400, "scale": 2, "content": [
         "rows": [[["title": "Start", "action": "text"]]],
-        "track": "track",
-        "text": "text",
-        "styles": ["0": ["fill": "accent", "lightness": 0.5], "1": ["fill": "red", "lightness": 0.5], "2": ["fill": "green", "lightness": 0.5]],
+        "track": ["token": "track", "hex": "#3d414dff", "global": "#3d414dff"],
+        "text": ["token": "text"],
+        "styles": ["0": ["token": "accent"], "1": ["token": "red"], "2": ["token": "green"]],
         "iconPrefix": "chatKeyboard:1:",
         "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
-    ], "one"])
+    ], "revision": "one"], 0])
     expect(element("b0_0").visible && element("b0_0").text == "Start")
     expect(!element("b0_1").exists)
     expect(element("b0_0").frame.y - element("b0_0").frame.y == 0)
     tap("b0_0")
-    expectCall("chatKeyboard.press", args: [0, 0, "one"], count: 1)
-    expectCall("chatKeyboard.press", count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 0, "one"], count: 1)
+    expectEvent("partKeyboardPress", count: 1)
 }
 
 test "many keyboard matches Swift" {
-    handle("update", args: [400, 2, 16, [
+    handle("update", args: [["width": 400, "scale": 2, "content": [
         "rows": [[["title": "Open", "action": "url", "style": 2, "emojiFileId": 9223372036854775807], ["title": "Emoji URL", "action": "url", "style": 1, "singleEmojiURL": true], ["title": "Not a plain URL", "action": "urlAuth"], ["title": "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC", "action": "disabled", "style": 0], ["title": "", "action": "text"]],
             [],
             [["title": "Pay", "action": "payment"], ["title": "Share", "action": "switchInline"], ["title": "Profile", "action": "openUserProfile"], ["title": "App", "action": "openWebApp"], ["title": "Web", "action": "openWebView"], ["title": "Copy", "action": "copyText"]]],
-        "track": "track",
-        "text": "text",
-        "styles": ["0": ["fill": "accent", "lightness": 0.5], "1": ["fill": "red", "lightness": 0.5], "2": ["fill": "green", "lightness": 0.5]],
+        "track": ["token": "track", "hex": "#3d414dff", "global": "#3d414dff"],
+        "text": ["token": "text"],
+        "styles": ["0": ["token": "accent"], "1": ["token": "red"], "2": ["token": "green"]],
         "iconPrefix": "chatKeyboard:1:",
         "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
-    ], "many"])
+    ], "revision": "many"], 0])
     expect(element("b0_0").visible && element("b0_0").text == "🤡  Open")
     expect(element("b0_1").visible && element("b0_1").text == "Emoji URL")
     expect(element("b0_2").visible && element("b0_2").text == "Not a plain URL")
@@ -50,40 +50,40 @@ test "many keyboard matches Swift" {
     expect(!element("b2_6").exists)
     expect(element("b2_0").frame.y - element("b0_0").frame.y == 38)
     tap("b0_0")
-    expectCall("chatKeyboard.press", args: [0, 0, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 0, "many"], count: 1)
     tap("b0_1")
-    expectCall("chatKeyboard.press", args: [0, 1, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 1, "many"], count: 1)
     tap("b0_2")
-    expectCall("chatKeyboard.press", args: [0, 2, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 2, "many"], count: 1)
     tap("b0_3")
-    expectCall("chatKeyboard.press", args: [0, 3, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 3, "many"], count: 1)
     tap("b0_4")
-    expectCall("chatKeyboard.press", args: [0, 4, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 4, "many"], count: 1)
     tap("b2_0")
-    expectCall("chatKeyboard.press", args: [2, 0, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 2, 0, "many"], count: 1)
     tap("b2_1")
-    expectCall("chatKeyboard.press", args: [2, 1, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 2, 1, "many"], count: 1)
     tap("b2_2")
-    expectCall("chatKeyboard.press", args: [2, 2, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 2, 2, "many"], count: 1)
     tap("b2_3")
-    expectCall("chatKeyboard.press", args: [2, 3, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 2, 3, "many"], count: 1)
     tap("b2_4")
-    expectCall("chatKeyboard.press", args: [2, 4, "many"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 2, 4, "many"], count: 1)
     tap("b2_5")
-    expectCall("chatKeyboard.press", args: [2, 5, "many"], count: 1)
-    expectCall("chatKeyboard.press", count: 11)
+    expectEvent("partKeyboardPress", args: ["", 2, 5, "many"], count: 1)
+    expectEvent("partKeyboardPress", count: 11)
 }
 
 test "custom keyboard matches Swift" {
-    handle("update", args: [400, 2, 16, [
+    handle("update", args: [["width": 400, "scale": 2, "content": [
         "rows": [[["title": "Open", "action": "url", "style": 2, "emojiFileId": 9223372036854775807], ["title": "Emoji URL", "action": "url", "style": 1, "singleEmojiURL": true], ["title": "Not a plain URL", "action": "urlAuth"], ["title": "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC", "action": "disabled", "style": 0], ["title": "", "action": "text"]],
             [["title": "Pay", "action": "payment"], ["title": "Share", "action": "switchInline"], ["title": "Profile", "action": "openUserProfile"], ["title": "App", "action": "openWebApp"], ["title": "Web", "action": "openWebView"], ["title": "Copy", "action": "copyText"]]],
-        "track": "#3d414dff",
-        "text": "#e9e9e9ff",
-        "styles": ["0": ["fill": "#0088ffff", "lightness": 0.5], "1": ["fill": "#ec6657ff", "lightness": 0.5], "2": ["fill": "#49ad51ff", "lightness": 0.5]],
+        "track": ["token": "track", "hex": "#3d414dff", "global": "#e9e9e9ff"],
+        "text": ["token": "text", "hex": "#e9e9e9ff"],
+        "styles": ["0": ["token": "accent", "hex": "#0088ffff"], "1": ["token": "red", "hex": "#ec6657ff"], "2": ["token": "green", "hex": "#49ad51ff"]],
         "iconPrefix": "chatKeyboard:1:",
         "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
-    ], "custom"])
+    ], "revision": "custom"], 0])
     expect(element("b0_0").visible && element("b0_0").text == "🤡  Open")
     expect(element("b0_1").visible && element("b0_1").text == "Emoji URL")
     expect(element("b0_2").visible && element("b0_2").text == "Not a plain URL")
@@ -99,26 +99,38 @@ test "custom keyboard matches Swift" {
     expect(!element("b1_6").exists)
     expect(element("b1_0").frame.y - element("b0_0").frame.y == 36)
     tap("b0_0")
-    expectCall("chatKeyboard.press", args: [0, 0, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 0, "custom"], count: 1)
     tap("b0_1")
-    expectCall("chatKeyboard.press", args: [0, 1, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 1, "custom"], count: 1)
     tap("b0_2")
-    expectCall("chatKeyboard.press", args: [0, 2, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 2, "custom"], count: 1)
     tap("b0_3")
-    expectCall("chatKeyboard.press", args: [0, 3, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 3, "custom"], count: 1)
     tap("b0_4")
-    expectCall("chatKeyboard.press", args: [0, 4, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 0, 4, "custom"], count: 1)
     tap("b1_0")
-    expectCall("chatKeyboard.press", args: [1, 0, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 1, 0, "custom"], count: 1)
     tap("b1_1")
-    expectCall("chatKeyboard.press", args: [1, 1, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 1, 1, "custom"], count: 1)
     tap("b1_2")
-    expectCall("chatKeyboard.press", args: [1, 2, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 1, 2, "custom"], count: 1)
     tap("b1_3")
-    expectCall("chatKeyboard.press", args: [1, 3, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 1, 3, "custom"], count: 1)
     tap("b1_4")
-    expectCall("chatKeyboard.press", args: [1, 4, "custom"], count: 1)
+    expectEvent("partKeyboardPress", args: ["", 1, 4, "custom"], count: 1)
     tap("b1_5")
-    expectCall("chatKeyboard.press", args: [1, 5, "custom"], count: 1)
-    expectCall("chatKeyboard.press", count: 11)
+    expectEvent("partKeyboardPress", args: ["", 1, 5, "custom"], count: 1)
+    expectEvent("partKeyboardPress", count: 11)
+}
+
+test "keyboard inks keep the token for the global palette" {
+    expect(chatInputKbInk(["token": "track", "hex": "#3d414dff", "global": "#3d414dff"]) == "track")
+    expect(chatInputKbInk(["token": "track", "hex": "#3d414dff", "global": "#e9e9e9ff"]) == "#3d414dff")
+    expect(chatInputKbInk(["token": "track", "hex": "#3d414dff"]) == "#3d414dff")
+    expect(chatInputKbInk(["token": "accent"]) == "accent")
+    expect(chatInputKbStyleText(["token": "accent", "hex": "#0088ffff"]) == "white")
+    expect(chatInputKbStyleText(["token": "green", "hex": "#e8f5e9ff"]) == "black")
+    expect(chatInputKbStyleText(["token": "red", "hex": "#ccccccff"]) == "white")
+    expect(chatInputKbStyleText(["token": "red", "hex": "#d6d6d6ff"]) == "black")
+    expect(chatInputKbStyleText(["token": "accent"]) == "white")
 }

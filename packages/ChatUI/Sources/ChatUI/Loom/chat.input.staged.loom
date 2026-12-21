@@ -1,5 +1,4 @@
 import ui
-import chatStaged
 import "./chat.input.staged.view.loom"
 
 meta background = "clear"
@@ -8,18 +7,10 @@ meta acceptsFocus = false
 
 meta structuralAnimation = 0
 
-state s = ["files": [], "bg": "clear", "remove": "", "removeW": 0, "removeH": 0, "removeLabel": "", "reveal": ""]
+state s = ["files": [], "bg": "clear", "infoColor": "grayText", "remove": "", "removeW": 0, "removeH": 0, "previousCount": 0]
 
 on update(value) {
     s = value
-}
-
-on picked(id) {
-    chatStaged.pick(id)
-}
-
-on stagedPicked(id) {
-    chatStaged.pick(id)
 }
 
 ChatInputStagedPart(key: "", st: ["s": s])

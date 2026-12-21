@@ -23,10 +23,7 @@ on primary() {
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card {
-        InputRow(text: $name, id: "name", placeholder: l10n("Business.Links.Name.Placeholder"), limit: 32)
-    }
-    Footer(text: l10n("Business.Links.Name.Info"))
-}
+FormPage(sections: [
+    ["footer": l10n("Business.Links.Name.Info"), "rows": [
+        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("Business.Links.Name.Placeholder"), "limit": 32]]]
+])

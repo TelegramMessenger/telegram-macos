@@ -1,6 +1,6 @@
 import Cocoa
 import AppAnalytics
-import TGUIKit
+import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -12,7 +12,7 @@ import InputDataUI
 import LoomCore
 
 public enum PeerInfoFragmentSubject {
-    case username(String)
+    case username(String, isMain: Bool)
     case phoneNumber(String)
 }
 
@@ -37,12 +37,12 @@ public extension AppAction where Input == (Peer, (() -> NSView?)?, AnalyticsCont
 }
 
 public struct PeerInfoProfileColors: Equatable {
-    public let text: NSColor
-    public let background: NSColor
-    public let border: NSColor
+    public let text: String
+    public let background: String
+    public let border: String
 }
 
-public extension AppAction where Input == (PeerId, Signal<PeerInfoProfileColors?, NoError>, AnalyticsContext), Output == ViewController? {
+public extension AppAction where Input == (PeerId, Signal<PeerInfoProfileColors?, NoError>, AnalyticsContext), Output == LoomScreenHost? {
     static var peerInfoMakeGroupsInCommonController: Self { .init("peerInfo.makeGroupsInCommonController") }
 }
 
@@ -58,37 +58,23 @@ public extension AppAction where Input == (String?, String, String), Output == V
     static var peerInfoShowTranslateModal: Self { .init("peerInfo.showTranslateModal") }
 }
 
-struct PeerInfoInviteLinksState {
-    let effectiveCount: Int32
-}
-
-final class PeerInfoInviteLinksManagerHandle {
-    let raw: AnyObject?
-    let state: Signal<PeerInfoInviteLinksState, NoError>
-
-    init(raw: AnyObject?, effectiveCount: Signal<Int32, NoError>) {
-        self.raw = raw
-        self.state = effectiveCount |> map { PeerInfoInviteLinksState(effectiveCount: $0) }
-    }
-}
-
 public extension AppAction where Input == PeerId, Output == (raw: AnyObject, effectiveCount: Signal<Int32, NoError>)? {
     static var peerInfoMakeInviteLinksManager: Self { .init("peerInfo.makeInviteLinksManager") }
 }
 
-public extension AppAction where Input == (PeerId, Bool, AnyObject?), Output == (controller: ViewController, onComplete: Signal<PeerId?, NoError>)? {
+public extension AppAction where Input == (PeerId, Bool, AnyObject?), Output == (controller: LoomScreenHost, onComplete: Signal<PeerId?, NoError>)? {
     static var peerInfoMakeChannelVisibilityController: Self { .init("peerInfo.makeChannelVisibilityController") }
 }
 
-public extension AppAction where Input == Peer, Output == ViewController {
+public extension AppAction where Input == Peer, Output == LoomScreenHost {
     static var peerInfoMakeChannelDiscussionSetupController: Self { .init("peerInfo.makeChannelDiscussionSetupController") }
 }
 
-public extension AppAction where Input == PeerId, Output == ViewController {
+public extension AppAction where Input == PeerId, Output == LoomScreenHost {
     static var peerInfoMakeWelcomeMessageController: Self { .init("peerInfo.makeWelcomeMessageController") }
 }
 
-public extension AppAction where Input == (PeerId, PeerAllowedReactions?, AvailableReactions?), Output == ViewController {
+public extension AppAction where Input == (PeerId, PeerAllowedReactions?, AvailableReactions?), Output == LoomScreenHost {
     static var peerInfoMakeGroupReactionsSettingsController: Self { .init("peerInfo.makeGroupReactionsSettingsController") }
 }
 
@@ -96,7 +82,7 @@ public extension AppAction where Input == (PeerId, PeerAllowedReactions?, Availa
     static var peerInfoShowChannelReactions: Self { .init("peerInfo.showChannelReactions") }
 }
 
-public extension AppAction where Input == (PeerId, MessageHistoryThreadData, Int64), Output == ViewController {
+public extension AppAction where Input == (PeerId, MessageHistoryThreadData, Int64), Output == LoomScreenHost {
     static var peerInfoMakeForumTopicEditController: Self { .init("peerInfo.makeForumTopicEditController") }
 }
 
@@ -104,40 +90,16 @@ public extension AppAction where Input == (PeerId, PeerInfoFragmentSubject, (Str
     static var peerInfoOpenFragment: Self { .init("peerInfo.openFragment") }
 }
 
-public extension AppAction where Input == (PeerId, StarsRevenueStatsContext), Output == ViewController? {
-    static var peerInfoMakeStarMonetizationController: Self { .init("peerInfo.makeStarMonetizationController") }
-}
-
 public extension AppAction where Input == (PeerId, RenderedChannelParticipant, AnalyticsContext), Output == Void {
     static var peerInfoShowChannelParticipant: Self { .init("peerInfo.showChannelParticipant") }
 }
 
-public extension AppAction where Input == Peer, Output == ViewController? {
-    static var peerInfoMakeSelectColorController: Self { .init("peerInfo.makeSelectColorController") }
-}
-
-public extension AppAction where Input == (PeerId, AnalyticsContext), Output == ViewController? {
-    static var peerInfoMakeGroupStatsController: Self { .init("peerInfo.makeGroupStatsController") }
-}
-
-public extension AppAction where Input == Peer?, Output == CGImage {
-    static var peerInfoPeerColorsLabelIcon: Self { .init("peerInfo.peerColorsLabelIcon") }
-}
-
-public extension AppAction where Input == Void, Output == Void {
-    static var peerInfoFreezeAlert: Self { .init("peerInfo.freezeAlert") }
+public extension AppAction where Input == Peer?, Output == Value {
+    static var peerInfoPeerColors: Self { .init("peerInfo.peerColors") }
 }
 
 public extension AppAction where Input == String, Output == String {
     static var peerInfoFormatPhoneNumber: Self { .init("peerInfo.formatPhoneNumber") }
-}
-
-public extension AppAction where Input == String, Output == Signal<Peer?, NoError> {
-    static var peerInfoResolveUsername: Self { .init("peerInfo.resolveUsername") }
-}
-
-public extension AppAction where Input == Void, Output == any PeerInfoPremiumConfiguration {
-    static var peerInfoPremiumConfiguration: Self { .init("peerInfo.premiumConfiguration") }
 }
 
 public extension AppAction where Input == (PeerId, (Bool) -> Void), Output == Void {
@@ -148,43 +110,35 @@ public extension AppAction where Input == (String, String), Output == Void {
     static var peerInfoExecuteNftLink: Self { .init("peerInfo.executeNftLink") }
 }
 
-public extension AppAction where Input == (NavigationViewController?, ChatLocation, ChatMode, ChatFocusTarget?, Atomic<ChatLocationContextHolder?>?, AnalyticsContext), Output == Void {
+public extension AppAction where Input == (LoomNavigationHost?, ChatLocation, ChatMode, ChatFocusTarget?, Atomic<ChatLocationContextHolder?>?, AnalyticsContext), Output == Void {
     static var peerInfoNavigateToChat: Self { .init("peerInfo.navigateToChat") }
 }
 
-public extension AppAction where Input == ProxyServerSettings, Output == Void {
-    static var peerInfoApplyExternalProxy: Self { .init("peerInfo.applyExternalProxy") }
-}
-
-public extension AppAction where Input == (TelegramStarRefProgram, Peer), Output == Void {
-    static var peerInfoShowAffiliatePreview: Self { .init("peerInfo.showAffiliatePreview") }
-}
-
-public enum PeerInfoAppActions {
-    public static func openSimilarPeerChatObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
+enum PeerInfoAppActions {
+    static func openSimilarPeerChatObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.similarPeersOpenChat, context, (peerId, origin))
     }
 
-    public static func sendMoneyObserved(_ context: any AccountContextProtocol, _ peer: Peer, analyticsContext: AnalyticsContext) {
+    static func sendMoneyObserved(_ context: any AccountContextProtocol, _ peer: Peer, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.peerInfoSendMoney, context, (peer, analyticsContext))
     }
 
-    public static func showPeerBalanceObserved(_ context: any AccountContextProtocol, _ peer: Peer, _ morphSource: (() -> NSView?)?, analyticsContext: AnalyticsContext) {
+    static func showPeerBalanceObserved(_ context: any AccountContextProtocol, _ peer: Peer, _ morphSource: (() -> NSView?)?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.peerInfoShowPeerBalance, context, (peer, morphSource, analyticsContext))
     }
 
-    static func makeGroupsInCommonControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, profileTheme: Signal<PeerInfoRowTheme?, NoError> = .single(nil), analyticsContext: AnalyticsContext) -> ViewController? {
+    static func makeGroupsInCommonControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, profileTheme: Signal<PeerInfoRowTheme?, NoError> = .single(nil), analyticsContext: AnalyticsContext) -> LoomScreenHost? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        guard let controller = AppActions.perform(.peerInfoMakeGroupsInCommonController, context, (peerId, profileTheme |> map { $0.map { PeerInfoProfileColors(text: $0.textColor, background: $0.backgroundColor, border: $0.borderColor) } }, origin)) ?? nil else { return nil }
+        guard let controller = AppActions.perform(.peerInfoMakeGroupsInCommonController, context, (peerId, profileTheme |> map { $0.map { PeerInfoProfileColors(text: PeerInfoLoomRowsItem.hex($0.textColor), background: PeerInfoLoomRowsItem.hex($0.backgroundColor), border: PeerInfoLoomRowsItem.hex($0.borderColor)) } }, origin)) ?? nil else { return nil }
         if let current = controller.analyticsContext, current.isExcluded || (!origin.isExcluded && current.scope?.isValid != true) {
             controller.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: current)
         } else {
@@ -193,20 +147,20 @@ public enum PeerInfoAppActions {
         return controller
     }
 
-    public static func openQrStudioObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ morphSource: (() -> NSView?)?, analyticsContext: AnalyticsContext) {
+    static func openQrStudioObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ morphSource: (() -> NSView?)?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.peerInfoOpenQrStudio, context, (peerId, morphSource, analyticsContext))
     }
 
-    public static func showChannelParticipantObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ participant: RenderedChannelParticipant, analyticsContext: AnalyticsContext) {
+    static func showChannelParticipantObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ participant: RenderedChannelParticipant, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext).restricting(peerId: participant.peer.id).restricting(peerId: participant.participant.peerId)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.peerInfoShowChannelParticipant, context, (peerId, participant, origin))
     }
 
-    public static func showUserTagInfoObserved(_ context: any AccountContextProtocol, _ tag: String, _ authorName: String, _ groupName: String, _ badgeType: AdminBadgeType, _ canEditRank: Bool, analyticsContext: AnalyticsContext) {
+    static func showUserTagInfoObserved(_ context: any AccountContextProtocol, _ tag: String, _ authorName: String, _ groupName: String, _ badgeType: AdminBadgeType, _ canEditRank: Bool, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -218,21 +172,21 @@ public enum PeerInfoAppActions {
             "badge": .string(badge),
             "canEditRank": .bool(canEditRank),
         ]
-        if let modal = LoomScreens.modal("chat.member_tag_info", context: context, state: state) as? LoomModalController {
+        if let modal = LoomScreens.modal("chat.member_tag_info", context: context, state: state) {
             modal.screen.analyticsContext = origin
             modal.analyticsContext = origin
-            showModal(with: modal, for: context.window)
+            LoomScreens.present(modal, for: context.window)
         }
     }
 
-    public static func navigateToChatObserved(_ navigation: NavigationViewController?, _ context: any AccountContextProtocol, _ location: ChatLocation, _ mode: ChatMode, _ focus: ChatFocusTarget?, _ holder: Atomic<ChatLocationContextHolder?>?, analyticsContext: AnalyticsContext) {
+    static func navigateToChatObserved(_ navigation: LoomNavigationHost?, _ context: any AccountContextProtocol, _ location: ChatLocation, _ mode: ChatMode, _ focus: ChatFocusTarget?, _ holder: Atomic<ChatLocationContextHolder?>?, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: location.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.peerInfoNavigateToChat, context, (navigation, location, mode, focus, holder, origin))
     }
 
-    public static func peerColorsLabelIcon(_ peer: Peer?, context: any AccountContextProtocol) -> CGImage {
-        AppActions.perform(.peerInfoPeerColorsLabelIcon, context, peer) ?? generateImage(NSMakeSize(1, 1), contextGenerator: { _, _ in })!
+    static func peerColors(_ peer: Peer?, context: any AccountContextProtocol) -> Value {
+        AppActions.perform(.peerInfoPeerColors, context, peer) ?? .list([])
     }
 }

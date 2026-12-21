@@ -1,0 +1,29 @@
+test "The standalone Send As button keeps the 28-point avatar centered in its 40-point slot" {
+    handle("update", args: [["w": 40, "h": 40, "label": "Send as Sample Channel", "interactiveStandalone": true, "items": [
+        ["key": 1, "avatar": "avatar:sample", "side": 28, "scale": 1]
+    ]]])
+    expect(element("button").frame.width == 40 && element("button").frame.height == 40)
+    expect(element("avatar.1").frame.width == 28 && element("avatar.1").frame.height == 28)
+    expect(element("avatar.1").frame.x - element("button").frame.x == 6)
+    expect(element("avatar.1").frame.y - element("button").frame.y == 6)
+    tap("button")
+    menu("button")
+    focus("button")
+    key("return")
+    expectEvent("partTap", args: [""], count: 3)
+}
+
+test "A 30-point standalone Send As avatar keeps the trailing layout" {
+    handle("update", args: [["w": 40, "h": 40, "label": "Send as Sample Channel", "interactiveStandalone": true, "items": [
+        ["key": 1, "avatar": "avatar:sample", "side": 30, "scale": 1]
+    ]]])
+    expect(element("avatar.1").frame.x - element("button").frame.x == 10)
+    expect(element("avatar.1").frame.y - element("button").frame.y == 5)
+}
+
+test "Hiding standalone Send As removes the button and the avatar" {
+    handle("update", args: [["w": 40, "h": 40, "interactiveStandalone": true, "off": true, "items": [
+        ["key": 1, "avatar": "avatar:sample", "side": 28, "scale": 1]
+    ]]])
+    expect(!element("button").exists && !element("avatar.1").exists)
+}

@@ -4,19 +4,43 @@ meta button = "News.Settings.Done"
 meta closeButton = true
 meta width = 400
 
+import chats
 import newsSettings
 import ui
 import "./news.settings.parts.loom"
 
 state settings = ["excludeArchive": false, "filterIds": [], "openAdded": false, "translateTo": nil, "doNotTranslate": []] from newsSettings.state()
-state folders = [] from newsSettings.folders()
+state folders = [] from chats.folders()
 state interests = nil from newsSettings.interests()
+state startedInterests = false
+state interestAttemptsExhausted = false
 state picked = nil
 state mode = -1 from newsSettings.view()
 state hiddenRequest = ["query": "", "offset": "", "attempt": 0]
 state hiddenPage = nil from newsSettings.hiddenChannels(hiddenRequest)
 
 func languages() = newsSettings.languages()
+func interestsFailed() = interests == nil ? interestAttemptsExhausted : interests.failed == true
+func chosenInterests() = interestsFailed() ? [] : newsSettingsChosenItems(interests, picked)
+
+on appear() {
+    if !startedInterests {
+        startedInterests = true
+        emit("refreshInterests", 1)
+    }
+}
+
+on refreshInterests(attempt) {
+    try { await newsSettings.refreshInterests() } catch err { }
+    if interests == nil {
+        if attempt < 3 {
+            let next = attempt + 1
+            after(next * 1.5) { emit("refreshInterests", next) }
+        } else {
+            interestAttemptsExhausted = true
+        }
+    }
+}
 
 on primary() {
     ui.done(true)
@@ -26,7 +50,7 @@ on toggle(id) {
     if id == "archive" {
         newsSettings.setArchive(settings.excludeArchive)
     } else if id == "translate" {
-        newsSettings.setTranslation(newsSettingsTranslating(settings) ? nil : newsSettings.defaultLanguage(), settings.doNotTranslate)
+        newsSettings.setTranslation(newsSettingsTranslating(settings) ? nil : newsSettings.defaultLanguage(), newsSettingsExceptions(settings))
     }
 }
 
@@ -34,9 +58,9 @@ on select(id) {
     if id == "folders" {
         ui.push("news.settings.folders", ["folders": folders, "selected": settings.filterIds], "folders")
     } else if id == "translateTo" {
-        ui.push("news.settings.language", ["selected": [settings.translateTo], "multiple": false, "excluded": []], "translateTo")
+        ui.push("news.settings.language", ["selected": [newsSettingsLanguage(settings)], "multiple": false, "excluded": []], "translateTo")
     } else if id == "doNotTranslate" {
-        ui.push("news.settings.language", ["selected": settings.doNotTranslate, "multiple": true, "excluded": [settings.translateTo]], "doNotTranslate")
+        ui.push("news.settings.language", ["selected": newsSettingsExceptions(settings), "multiple": true, "excluded": [newsSettingsLanguage(settings)]], "doNotTranslate")
     }
 }
 
@@ -60,14 +84,41 @@ on folders(ids) {
 
 on translateTo(codes) {
     if count(codes) > 0 {
-        newsSettings.setTranslation(codes[0], filter(settings.doNotTranslate, c => c != codes[0]))
+        newsSettings.setTranslation(codes[0], filter(newsSettingsExceptions(settings), c => c != codes[0]))
     }
 }
 
 on doNotTranslate(codes) {
-    newsSettings.setTranslation(settings.translateTo, codes)
+    newsSettings.setTranslation(newsSettingsLanguage(settings), codes)
 }
 
-Screen {
-    NewsSettingsMain(settings: settings, folders: folders, interests: interests, languages: languages(), picked: picked, mode: mode, hiddenCount: hiddenPage == nil ? nil : hiddenPage.count)
+FormPage(sections: [
+    ["gap": sectionGap, "header": l10n("News.Settings.AddedHeader"), "footer": l10n("News.Settings.AddedFooter"), "rows": [
+        ["kind": "switch", "id": "archive", "title": l10n("News.Settings.IncludeArchived"), "on": !settings.excludeArchive],
+        ["kind": "selector", "id": "folders", "title": l10n("News.Settings.Folders"), "value": newsSettingsFoldersValue(settings, folders)]]],
+    ["header": l10n("News.Settings.TranslationHeader"), "footer": l10n("News.Settings.TranslationFooter"), "rows": [
+        ["kind": "switch", "id": "translate", "title": l10n("News.Settings.Translate"), "on": newsSettingsTranslating(settings)],
+        ["kind": "selector", "id": "translateTo", "title": l10n("News.Settings.TranslateTo"), "value": newsSettingsLanguageTitle(languages(), newsSettingsLanguage(settings)), "hidden": !newsSettingsTranslating(settings)],
+        ["kind": "selector", "id": "doNotTranslate", "title": l10n("News.Settings.DoNotTranslate"), "value": newsSettingsExceptionsValue(settings, languages()), "hidden": !newsSettingsTranslating(settings)]]],
+    ["footer": l10n("News.Settings.HiddenFooter"), "rows": [
+        ["kind": "link", "id": "hidden", "title": l10n("News.Settings.HiddenChannels"), "value": hiddenPage == nil || hiddenPage.count == 0 ? "" : "\(hiddenPage.count)"]]],
+    ["header": l10n("News.Settings.InterestsHeader"), "footer": l10n("News.Settings.InterestsFooter"), "rows": [
+        ["kind": "action", "id": "interestsFailed", "title": l10n("News.Settings.InterestsFailed"), "color": "secondary", "enabled": false, "hidden": !interestsFailed()],
+        ["kind": "chips", "id": "interestsChosen", "hidden": count(chosenInterests()) == 0],
+        ["kind": "action", "id": "interestsNone", "title": l10n("News.Settings.NoInterests"), "color": "secondary", "enabled": false, "hidden": interestsFailed() || count(chosenInterests()) > 0],
+        ["kind": "action", "id": "interests", "title": l10n("News.Settings.EditInterests"), "arrow": true]]],
+    ["hidden": mode < 0, "header": l10n("News.Settings.ViewHeader"), "rows": [
+        ["kind": "check", "id": "modeCompact", "title": l10n("News.Controller.Compact"), "on": mode == 0],
+        ["kind": "check", "id": "modeExpanded", "title": l10n("News.Controller.Expanded"), "on": mode == 1]]]
+]) {
+    slot row(r) {
+        Wrap(spacing: 6) {
+            for item in slice(chosenInterests(), 0, 60) key item.id {
+                NewsInterestTag(height: 26) {
+                    Label(text: item.title, role: .headline, tone: .accent).lineLimit(1)
+                        .padding(horizontal: 10).frame(height: 26)
+                }
+            }
+        }.padding(12).fillWidth().id(r.id)
+    }
 }

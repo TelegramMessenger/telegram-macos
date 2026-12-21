@@ -1,5 +1,5 @@
 import XCTest
-import LiveCaptions
+@testable import LiveCaptions
 
 private final class FakeStream: CaptionStreamSink {
     var samples: [Float] = []
@@ -270,39 +270,6 @@ final class CallCaptionsEngineTests: XCTestCase {
             XCTAssertTrue(text.hasPrefix("…w"))
             XCTAssertTrue(text.hasSuffix("w119"))
             XCTAssertLessThanOrEqual(text.count, 241)
-        }
-    }
-}
-
-final class CaptionArchiveTests: XCTestCase {
-    func testGunzipStreamsAndHashesBothSides() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("caption-archive-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        var generator = SystemRandomNumberGenerator()
-        let plain = Data((0 ..< 3_500_000).map { index in index % 7 == 0 ? UInt8.random(in: 0 ... 255, using: &generator) : UInt8(index % 251) })
-        let source = directory.appendingPathComponent("model.bin")
-        try plain.write(to: source)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/gzip")
-        process.arguments = ["-k", "-9", source.path]
-        try process.run()
-        process.waitUntilExit()
-        let packed = directory.appendingPathComponent("model.bin.gz")
-        let unpacked = directory.appendingPathComponent("unpacked.bin")
-        let result = try CaptionArchive.gunzip(from: packed, to: unpacked, maximumInputSize: 64 << 20, maximumOutputSize: 64 << 20)
-        XCTAssertEqual(try Data(contentsOf: unpacked), plain)
-        XCTAssertEqual(result.output, try CaptionArchive.digest(of: source, maximumSize: 64 << 20))
-        XCTAssertEqual(result.input, try CaptionArchive.digest(of: packed, maximumSize: 64 << 20))
-        XCTAssertThrowsError(try CaptionArchive.gunzip(from: packed, to: unpacked, maximumInputSize: 64 << 20, maximumOutputSize: 1 << 20)) { error in
-            XCTAssertEqual(error as? CaptionArchiveError, .tooLarge)
-        }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: unpacked.path))
-        var truncated = try Data(contentsOf: packed)
-        truncated.count -= 100
-        try truncated.write(to: packed)
-        XCTAssertThrowsError(try CaptionArchive.gunzip(from: packed, to: unpacked, maximumInputSize: 64 << 20, maximumOutputSize: 64 << 20)) { error in
-            XCTAssertEqual(error as? CaptionArchiveError, .corrupt)
         }
     }
 }

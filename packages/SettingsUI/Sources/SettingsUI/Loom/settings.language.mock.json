@@ -1,0 +1,11 @@
+{
+  "state": {"data": {
+    "current": "en", "baseLanguage": "en",
+    "saved": [{"code": "custom", "title": "Custom", "localized": "My pack"}],
+    "official": [{"code": "en", "title": "English", "localized": "English"}, {"code": "de", "title": "German", "localized": "Deutsch"}],
+    "translateChats": true, "premium": true, "ignoredCodes": [], "rightToLeftLanguage": false, "rightToLeftInterface": true,
+    "translationLanguages": [{"language": "English", "codes": ["en"], "localizationKey": "English"}, {"language": "German", "codes": ["de"], "localizationKey": "German"}]
+  }},
+  "libraries": {"language.apply": {"value": null}},
+  "scenarios": {"narrow": {"width": 320}, "wide": {"width": 900}}
+}

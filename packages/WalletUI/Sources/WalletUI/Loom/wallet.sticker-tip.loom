@@ -2,14 +2,85 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
-state tip = ["w": 0, "h": 0, "textW": 0, "textH": 0, "arrowX": 0, "label": ""]
-state content = []
-state smoothText = false
+import motion
+import time
 
-func arrowLeft() = min(tip.w - 16, max(16, tip.arrowX)) - 6
+state phase = "idle"
+state reduceMotion = false from motion.reduced()
+state clock = 0 from time.frame(0, nil, phase == "tile" || phase == "card", true)
+state anchor = nil
+state labelBox = ["width": 0, "height": 0]
+
+func tipLabel() = l10n(phase == "card" ? "Wallet.StickerTutorial.Card" : "Wallet.StickerTutorial.Tile")
+
+func tipPlacement(target, box) {
+    let w = box.width + 24
+    let h = box.height + 24
+    let x = max(12, min(target.parentWidth - w - 12, target.x - w / 2))
+    let y = max(12, target.y - h - 6)
+    return ["x": x, "y": target.flipped ? y : target.parentHeight - y - h, "w": w, "h": h,
+        "arrow": min(w - 16, max(16, target.x - x)) - 6]
+}
+
+func tipPoint(box, card, flipped) = [box[0] + box[2] / 2, card && !flipped ? box[1] + box[3] - 2 : box[1]]
+
+func tipTarget(carrying, cardBox, tileBox) = carrying && cardBox != nil ? cardBox : tileBox
+
+on target(carrying, cardBox, tileBox, parentWidth, parentHeight, flipped, backingScale) {
+    let box = tipTarget(carrying, cardBox, tileBox)
+    if box != nil {
+        let point = tipPoint(box, phase == "card", flipped)
+        anchor = ["x": point[0], "y": point[1], "parentWidth": parentWidth, "parentHeight": parentHeight, "flipped": flipped, "backingScale": backingScale]
+    }
+}
+
+let offerDelay = 0.45
+let wiggleDelay = 0.5
+
+on change(name) {
+    if name == "clock" { emit("locate") }
+}
+
+on offer() {
+    if phase == "idle" {
+        phase = "waiting"
+        after(offerDelay) { emit("ready") }
+    }
+}
+
+on begin(now) {
+    phase = "tile"
+    emit("wiggle", reduceMotion ? nil : now + wiggleDelay)
+    emit("locate")
+}
+
+on picked() {
+    if phase == "tile" {
+        phase = "card"
+        emit("wiggle", nil)
+        emit("locate")
+    }
+}
+
+on finish() {
+    if phase == "tile" || phase == "card" { emit("toast", l10n("Wallet.StickerTutorial.Done")) }
+    phase = "idle"
+    anchor = nil
+}
+
+component TipLabel() {
+    WalletStickerTipLabel(tipLabel: tipLabel(), anchor: anchor)
+}
 
 ZStack(alignment: .topLeading) {
-    Rect().fill("#000000@0.9").cornerRadius(12).frame(width: tip.w, height: tip.h - 6).id("tipBody")
-    Path("M0 0 L6 6 L12 0 Z").fill("#000000@0.9").frame(width: 12, height: 6).margin(leading: arrowLeft(), top: tip.h - 6).id("tipArrow")
-    Text(spans: content).smoothFonts(smoothText).frame(width: tip.textW, height: tip.textH).margin(leading: 12, top: 9).accessibility(role: "none")
-}.frame(width: tip.w, height: tip.h).accessibility(tip.label, role: "text").id("tip")
+    if anchor != nil {
+        TipLabel().frame(maxWidth: 240).geometry($labelBox).opacity(0)
+        let tip = tipPlacement(anchor, labelBox)
+        ZStack(alignment: .topLeading) {
+            WalletStickerTipBody(tip: tip)
+            WalletStickerTipArrow(tip: tip)
+            TipLabel().frame(width: labelBox.width, height: labelBox.height).margin(leading: 12, top: 9)
+        }.frame(width: tip.w, height: tip.h).offset(x: tip.x, y: tip.y)
+            .accessibility(tipLabel(), role: "text").id("tip")
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight).hitThrough()

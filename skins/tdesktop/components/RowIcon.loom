@@ -1,0 +1,88 @@
+component RowIcon(name, tile = "") {
+    let mapped = [
+        "icon.notificationSoundAdd": "td_menu_add",
+        "icon.contactSetPhoto": "td_menu_photo_set",
+        "icon.clearChatHistory": "td_menu_clear",
+        "icon.folderShareLink": "td_menu_link",
+        "icon.folderShareRevokedLink": "td_menu_link",
+        "icon.installedStickersArchive": "td_menu_archive",
+        "icon.installedStickersReactions": "td_admin_group_reactions",
+        "icon.folderShareCreate": "td_admin_links_profile",
+        "icon.notify.enabled": "td_menu_info_notifications",
+        "icon.notify.audible": "td_menu_unmute",
+        "icon.notify.sound": "td_menu_sound_enable",
+        "icon.notify.add": "td_menu_invite",
+        "icon.notify.deleteAll": "td_menu_delete",
+        "icon.notify.privateChats": "td_menu_profile",
+        "icon.notify.groupChats": "td_profile_row_common_groups",
+        "icon.notify.channels": "td_profile_row_channel",
+        "icon.notify.stories": "td_profile_row_media_stories",
+        "icon.notify.reactions": "td_admin_group_reactions",
+        "icon.session.application": "td_menu_devices",
+        "icon.session.ip": "td_menu_ip_address",
+        "icon.session.location": "td_menu_payment_address",
+        "icon.session.system": "td_menu_info",
+        "icon.privacy.sessions": "td_menu_devices",
+        "icon.privacy.webSessions": "td_menu_ip_address",
+        "icon.privacy.twoStep": "td_row_2sv",
+        "icon.privacy.passcode": "td_menu_lock",
+        "icon.privacy.blocked": "td_menu_block",
+        "icon.privacy.autoDelete": "td_menu_auto_delete",
+        "icon.dataStorageUsage": "settingsStorage",
+        "icon.dataNetworkUsage": "td_row_network",
+        "icon.storageUsage.privateChats": "td_menu_profile",
+        "icon.storageUsage.groups": "td_profile_row_common_groups",
+        "icon.storageUsage.channels": "td_profile_row_channel",
+        "icon.networkUsage.messages": "td_row_chat",
+        "icon.networkUsage.photos": "td_profile_row_media_photo",
+        "icon.networkUsage.videos": "td_profile_row_media_video",
+        "icon.networkUsage.audio": "td_profile_row_media_audio",
+        "icon.networkUsage.files": "td_profile_row_media_file",
+        "icon.logoutOptionAddAccount": "td_menu_add_account",
+        "icon.logoutOptionSetPasscode": "td_menu_lock",
+        "icon.logoutOptionClearCache": "td_row_clear_cache",
+        "icon.logoutOptionChangePhoneNumber": "profile_phone",
+        "icon.logoutOptionContactSupport": "settingsAskQuestion",
+        "icon.liteMode.video": "td_profile_row_media_video",
+        "icon.liteMode.gif": "td_profile_row_media_gif",
+        "icon.liteMode.stickers": "settingsStickers",
+        "icon.liteMode.emoji": "td_row_reactions",
+        "icon.liteMode.emoji_effects": "td_row_sparkle",
+        "icon.liteMode.animations": "td_row_sparkle",
+        "icon.liteMode.blur": "td_row_blur",
+        "icon.liteMode.menu_animations": "td_row_sparkle"
+    ]
+    let glyph = mapped[name]
+    ZStack {
+        if tile == "deviceAction" {
+            Image("td_audio_panel_close").tint("grayIcon").hoverTint("rowText").frame(width: 24, height: 24).accessibility(role: "none")
+        } else if startsWith(name, "icon.device.") {
+            let size = tile == "deviceRow" ? 42 : 70
+            let device = split(name, ".")[2]
+            let browser = contains(["Chrome", "Safari", "Firefox", "Edge", "Web"], device)
+            let colors = browser ? ["#D95574", "#FF8AAC"] : device == "Android" ? ["#46BA43", "#9AD164"] :
+                device == "Phone" || device == "Tablet" ? ["#359AD4", "#5BCBE3"] :
+                device == "Linux" ? ["#6C61DF", "#B694F9"] : device == "Ubuntu" ? ["#F68136", "#FEBB5B"] : ["#408ACF", "#5CAFFA"]
+            let assets = ["Mac": "desktop_mac", "Windows": "desktop_win", "Linux": "linux", "Ubuntu": "linux_ubuntu",
+                "Phone": "phone_ios", "Tablet": "tablet_ios", "Android": "phone_android", "Chrome": "web_chrome",
+                "Firefox": "web_firefox", "Edge": "web_edge", "Safari": "web_safari", "Web": "web_other"]
+            let large = tile == "deviceFallback" && (device == "Other" || device == "Web")
+            let side = large ? 60 : size
+            ZStack {
+                AvatarGradientDisc(colors: colors, side: size)
+                if tile != "deviceCover" {
+                    Image("td_device_" + (assets[device] ?? "other") + (large ? "_large" : "")).frame(width: side, height: side).tint("white")
+                }
+            }.frame(width: size, height: size).accessibility(role: "none")
+        } else if glyph != nil {
+            let side = startsWith(glyph, "td_menu_") || startsWith(glyph, "td_profile_row_") ? 32 : 24
+            let action = contains(["icon.folderShareCreate", "icon.contactSetPhoto", "icon.notificationSoundAdd", "icon.notify.add"], name)
+            let ink = name == "icon.clearChatHistory" || name == "icon.notify.deleteAll" ? "red" : name == "icon.folderShareRevokedLink" ? "grayIcon" : action ? "accent" : "rowText"
+            ZStack { Image(glyph).tint(ink).frame(width: side, height: side) }.frame(width: 24, height: 24).offset(x: glyph == "td_row_2sv" ? 2 : -2).margin(trailing: 14).accessibility(role: "none")
+        } else if tile == "" {
+            Image(name).mask("thumb").offset(x: -2).padding(trailing: 14)
+        } else {
+            ZStack { Image(name).tint("rowText") }.frame(width: 24, height: 24).offset(x: -2).margin(trailing: 14)
+        }
+    }
+}

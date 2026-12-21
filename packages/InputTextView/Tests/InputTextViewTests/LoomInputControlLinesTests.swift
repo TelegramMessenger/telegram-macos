@@ -1,6 +1,6 @@
 import XCTest
 import AppKit
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import TGModernGrowingTextView
 import LoomCore
 import LoomUI

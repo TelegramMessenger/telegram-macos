@@ -1,6 +1,6 @@
 import XCTest
 import AppKit
-import TGUIKit
+import LoomAppKit; import Colors
 import TGModernGrowingTextView
 import LoomCore
 import LoomUI
@@ -12,9 +12,9 @@ final class LoomInputControlLimitTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    private func makeControl(_ props: [Prop]) throws -> (LoomInputControl, TGModernGrowingTextView) {
+    private func makeControl(_ props: [Prop], changed: @escaping (Value) -> Void = { _ in }) throws -> (LoomInputControl, TGModernGrowingTextView) {
         let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
-        let control = LoomInputControl(element, changed: { _ in })
+        let control = LoomInputControl(element, changed: changed)
         control.update(element, theme: .light, animated: false)
         let growing = try XCTUnwrap(control.view.subviews.compactMap { $0 as? TGModernGrowingTextView }.first)
         return (control, growing)
@@ -35,4 +35,35 @@ final class LoomInputControlLimitTests: XCTestCase {
         let (control, growing) = try makeControl([Prop(.limit, .constant(.int(32))), Prop(.prefix, .constant("t.me/"))])
         XCTAssertEqual(control.maxCharactersLimit(growing), 32 + Int32("t.me/".utf16.count))
     }
+
+    func testPrefixProtectsNativeSelectionAndEmitsOnlyTheEditableGraphemes() throws {
+        let prefix = "👩🏽‍💻e\u{301}/"
+        let equivalentPrefix = "👩🏽‍💻é/"
+        let suffix = "🇺🇳e\u{301}"
+        var changes: [Value] = []
+        let (control, growing) = try makeControl([
+            Prop(.limit, .constant(.int(32))),
+            Prop(.prefix, .constant(.string(prefix))),
+            Prop(.placeholder, .constant("Mock address"))
+        ], changed: { changes.append($0) })
+
+        XCTAssertEqual(control.maxCharactersLimit(growing), 32 + Int32(prefix.utf16.count))
+        XCTAssertEqual(growing.placeholderAttributedString?.string, "")
+        control.textViewTextDidChange(equivalentPrefix + suffix)
+        XCTAssertEqual(changes, [.string(suffix)])
+        control.textViewTextDidChange("invalid-prefix")
+        XCTAssertEqual(changes, [.string(suffix)])
+        XCTAssertEqual(growing.string(), prefix + suffix)
+
+        let insidePrefix = NSRange(location: prefix.utf16.count - 1, length: 0)
+        growing.setSelectedRange(insidePrefix)
+        control.textViewTextDidChangeSelectedRange(insidePrefix)
+        XCTAssertEqual(growing.selectedRange(), NSRange(location: (prefix + suffix).utf16.count, length: 0))
+
+        let afterPrefix = NSRange(location: prefix.utf16.count, length: suffix.utf16.count)
+        growing.setSelectedRange(afterPrefix)
+        control.textViewTextDidChangeSelectedRange(afterPrefix)
+        XCTAssertEqual(growing.selectedRange(), afterPrefix)
+    }
+
 }

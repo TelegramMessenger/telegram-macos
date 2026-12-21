@@ -1,5 +1,5 @@
-import Cocoa
-import LoomNative
+import Foundation
+import LoomAppKit; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -32,23 +32,15 @@ public final class UniqueGiftPatternGlyphs {
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
-            let index: Int
-            let bag: Bag<(UniqueGiftGlyph) -> Void>
-            if let loading = self.loading[fileId] {
-                bag = loading.subscribers
-                index = loading.subscribers.add({ glyph in
-                    subscriber.putNext(glyph)
-                    subscriber.putCompletion()
-                })
-            } else {
-                let subscribers = Bag<(UniqueGiftGlyph) -> Void>()
-                bag = subscribers
-                index = subscribers.add({ glyph in
-                    subscriber.putNext(glyph)
-                    subscriber.putCompletion()
-                })
+            let existing = self.loading[fileId]?.subscribers
+            let bag = existing ?? Bag<(UniqueGiftGlyph) -> Void>()
+            let index = bag.add { glyph in
+                subscriber.putNext(glyph)
+                subscriber.putCompletion()
+            }
+            if existing == nil {
                 let disposable = MetaDisposable()
-                self.loading[fileId] = (disposable, subscribers)
+                self.loading[fileId] = (disposable, bag)
                 disposable.set((UniqueGiftPatternGlyphs.load(context: context, pattern: pattern) |> deliverOnMainQueue).start(next: { [weak self] glyph in
                     self?.complete(fileId: fileId, glyph: glyph)
                 }))
@@ -118,11 +110,11 @@ public final class UniqueGiftPatternGlyphs {
             let pixelSize = CGFloat(UniqueGiftBackgroundRenderer.glyphPixelSize)
             let size = NSMakeSize(pixelSize, pixelSize)
             let aspectSize = file.dimensions?.size.aspectFitted(size) ?? size
-            let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: size, boundingSize: aspectSize, intrinsicInsets: NSEdgeInsets(), scale: 1.0)
+            let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: aspectSize, scale: 1.0)
             return chatMessageAnimatedSticker(postbox: postbox, file: UniqueGiftPatternGlyphs.reference(for: file), small: false, scale: 1.0, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker)
                 |> deliverOn(UniqueGiftPatternGlyphs.queue)
                 |> mapToSignal { data -> Signal<UniqueGiftGlyph, NoError> in
-                    guard data.data.fullSizeComplete, let image = data.execute(arguments, data.data)?.generateImage(), let glyph = UniqueGiftGlyph(image: image) else {
+                    guard data.data.fullSizeComplete, let image = data.execute(arguments, data.data)?.makeImage(), let glyph = UniqueGiftGlyph(image: image) else {
                         return .complete()
                     }
                     return .single(glyph)

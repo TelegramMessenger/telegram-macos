@@ -37,7 +37,6 @@ sections:
   affiliate: Bot affiliate programs
   boosts: Boosting groups and channels, giveaways
   payments: Bot payments and checkout
-  passport: Telegram Passport
   report: Reporting content
   export: Exporting chat history and account data
   media_editor: Editing photos, drawings and avatars
@@ -577,24 +576,6 @@ screens:
     platforms: [macos]
   passcode.lock:
     description: "Enter the local passcode to unlock the app."
-  passport:
-    description: "Telegram Passport: share identity data with a service."
-  passport.address:
-    description: "Passport: residential address and documents."
-  passport.email:
-    description: "Passport: enter and verify an email."
-  passport.identity:
-    description: "Passport: identity document and personal details."
-  passport.password_recovery:
-    description: "Passport: enter the password recovery code."
-  passport.password_setup:
-    description: "Passport: create a password and recovery email."
-  passport.phone:
-    description: "Passport: enter a phone number."
-  passport.phone_code:
-    description: "Passport: enter the phone verification code."
-  passport.settings:
-    description: "Manage your saved Telegram Passport data, outside of a bot request."
   payments.card:
     description: "Enter new card details."
   payments.checkout:

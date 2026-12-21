@@ -19,8 +19,7 @@ final class PreviewSenderChildAction {
         resolved = true
         let delivery = context.beginPresentation()
         defer { delivery.end() }
-        guard isCurrent() else { return }
-        action()
+        if isCurrent() { action() }
     }
 
     func dismissed() {

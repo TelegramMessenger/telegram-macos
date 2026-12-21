@@ -1,0 +1,38 @@
+component CommentsBar(f, m = null) {
+    let n = count(f.av)
+    let size = f.mx.commentsAvatar
+    let step = f.mx.commentsAvatarStep
+    ZStack(alignment: .topLeading) {
+        if f.m {
+            if f.b {
+                Rect().background(f.bc).frame(width: f.w - f.l - f.tr, height: f.bs).hardEdges().offset(x: f.x + f.l, y: f.y).animation(m)
+            }
+            HStack(spacing: 0, alignment: .center) {
+                if n == 0 {
+                    Svg("""<svg viewBox="0 0 24 24"><path d="M9.2 17.7C10.2 17.95 11.2 18.1 12.3 18.1C17.05 18.1 20.9 14.75 20.9 10.65C20.9 6.55 17.05 3.2 12.3 3.2C7.55 3.2 3.7 6.55 3.7 10.65C3.7 12.9 4.85 14.9 6.65 16.3L4.75 19.85C4.55 20.25 4.95 20.65 5.35 20.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>""")
+                        .color(f.c).frame(width: 24, height: 24).accessibility(role: "none")
+                } else {
+                    ZStack(alignment: .topLeading) {
+                        for p, i in f.av key "\(p):\(size)" {
+                            StackedAvatar(image: "peer:\(p):letters:\(size / 3 + 3)", size: size, cut: f.mx.commentsAvatarCut, clipped: i < n - 1).frame(height: size)
+                                .offset(x: (n - 1 - i) * step).transition(m ? "fade|fade" : "none")
+                        }
+                    }.frame(width: size + (n - 1) * step, height: size)
+                }
+                Text(f.t).font(size: f.s, weight: "semibold").color(f.c).lineLimit(1).counter().margin(leading: 10).id("commentsCounter")
+                if f.u {
+                    Rect().background(f.c).frame(width: 7, height: 7).cornerRadius(3.5).margin(leading: 5)
+                }
+                Spacer()
+                if f.ld {
+                    Spinner().color(f.c).frame(width: 16, height: 16).margin(trailing: 4)
+                } else {
+                    Svg("""<svg viewBox="0 0 24 24"><path d="M10.6 6.4L16.2 12L10.6 17.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>""")
+                        .color(f.c).frame(width: 24, height: 24).accessibility(role: "none")
+                }
+            }.padding(leading: 9, trailing: 8).frame(width: f.w - f.l - f.tr, height: f.h).offset(x: f.x + f.l, y: f.y).animation(m)
+        } else {
+            BuiltIn()
+        }
+    }
+}

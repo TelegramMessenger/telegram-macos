@@ -1,7 +1,5 @@
-import Foundation
 import Postbox
 import TelegramCore
-import Localization
 import LocalizedDateFormatting
 import RepliesPeerIds
 
@@ -25,56 +23,27 @@ public let internal_allPossibleGroupPermissionList: [(TelegramChatBannedRightsFl
     (.banChangeInfo, .changeInfo)
 ]
 
-public func allGroupPermissionList(peer: Peer) -> [(TelegramChatBannedRightsFlags, TelegramChannelPermission)] {
-    if let channel = peer as? TelegramChannel, channel.flags.contains(.isForum) {
-        return [
-            (.banSendText, .banMembers),
-            (.banSendMedia, .banMembers),
-            (.banAddMembers, .banMembers),
-            (.banPinMessages, .pinMessages),
-            (.banEditRank, .banMembers),
-            (.banManageTopics, .manageTopics),
-            (.banChangeInfo, .changeInfo)
-        ]
-    } else {
-        return [
-            (.banSendText, .banMembers),
-            (.banSendMedia, .banMembers),
-            (.banAddMembers, .banMembers),
-            (.banPinMessages, .pinMessages),
-            (.banEditRank, .banMembers),
-            (.banChangeInfo, .changeInfo)
-        ]
-    }
-}
-
-public func banSendMediaSubList() -> [(TelegramChatBannedRightsFlags, TelegramChannelPermission)] {
-    return [
-        (.banSendPhotos, .banMembers),
-        (.banSendVideos, .banMembers),
-        (.banSendGifs, .banMembers),
-        (.banSendMusic, .banMembers),
-        (.banSendFiles, .banMembers),
-        (.banSendVoice, .banMembers),
-        (.banSendInstantVideos, .banMembers),
-        (.banEmbedLinks, .banMembers),
-        (.banSendPolls, .banMembers),
-        (.banSendReactions, .banMembers),
-    ]
-}
-
-public let publicGroupRestrictedPermissions: TelegramChatBannedRightsFlags = [
-    .banPinMessages,
-    .banChangeInfo
+private let banSendMediaSubFlags: TelegramChatBannedRightsFlags = [
+    .banSendPhotos,
+    .banSendVideos,
+    .banSendGifs,
+    .banSendMusic,
+    .banSendFiles,
+    .banSendVoice,
+    .banSendInstantVideos,
+    .banEmbedLinks,
+    .banSendPolls,
+    .banSendReactions,
 ]
 
-public let sendingRightsFlags: TelegramChatBannedRightsFlags = [
+let sendingRightsFlags: TelegramChatBannedRightsFlags = [
     .banSendText,
     .banSendInstantVideos,
     .banSendVoice,
     .banSendPhotos,
     .banSendVideos,
     .banSendStickers,
+    .banSendGifs,
     .banSendPolls,
     .banSendFiles,
     .banSendInline,
@@ -136,32 +105,31 @@ public func checkMediaPermission(_ media: Media, for peer: Peer?, cachedData: Ca
     }
 }
 
-public func permissionText(from peer: Peer?, for flags: TelegramChatBannedRightsFlags, cachedData: CachedPeerData? = nil) -> String? {
+public func bannedPermission(from peer: Peer?, for flags: TelegramChatBannedRightsFlags, cachedData: CachedPeerData? = nil) -> (until: Int32, personal: Bool)? {
     guard let peer = peer else {
         return nil
     }
-    var bannedPermission: (Int32, Bool)?
     let ignoreDefault = canBypassChatRestrictions(cachedData)
-    
-    let get:(TelegramChatBannedRightsFlags) -> (Int32, Bool)? = { flags in
+    let get: (TelegramChatBannedRightsFlags) -> (Int32, Bool)? = { flags in
         if let channel = peer as? TelegramChannel {
             return channel.hasBannedPermission(flags, ignoreDefault: ignoreDefault)
         } else if let group = peer as? TelegramGroup {
-            if group.hasBannedPermission(flags) {
-                return (Int32.max, false)
-            } else {
-                return nil
-            }
+            return group.hasBannedPermission(flags) ? (Int32.max, false) : nil
         } else {
             return nil
         }
     }
-    bannedPermission = get(flags)
-    if bannedPermission == nil, banSendMediaSubList().contains(where: { $0.0 == flags }) {
-        bannedPermission = get(.banSendMedia)
+    if let banned = get(flags) {
+        return banned
     }
-    
-    if let (untilDate, personal) = bannedPermission {
+    if flags.rawValue != 0, (flags.rawValue & (flags.rawValue - 1)) == 0, banSendMediaSubFlags.contains(flags) {
+        return get(.banSendMedia)
+    }
+    return nil
+}
+
+public func permissionText(from peer: Peer?, for flags: TelegramChatBannedRightsFlags, cachedData: CachedPeerData? = nil) -> String? {
+    if let (untilDate, personal) = bannedPermission(from: peer, for: flags, cachedData: cachedData) {
         
         switch flags {
         case .banSendText:

@@ -1,0 +1,21 @@
+test "the home pane can warm offstage and fills the tab once installed" {
+    set(mounted: false)
+    expect(!element("hosted-pane").exists)
+    set(mounted: true)
+    expect(element("hosted-pane").frame.height == 650)
+    expect(element("hosted-pane").frame.width == 350)
+    handle("willAppear")
+    handle("appeared")
+    handle("willDisappear")
+    handle("disappear")
+    expectEvent("prepare", count: 1)
+    expectEvent("activate", count: 1)
+    expectEvent("hide", count: 1)
+    expectEvent("suspend", count: 1)
+}
+
+test "the home pane receives the current tab bar inset" {
+    set(bottom: 64)
+    handle("hostInsetsChanged")
+    expectEvent("insets", args: [64])
+}

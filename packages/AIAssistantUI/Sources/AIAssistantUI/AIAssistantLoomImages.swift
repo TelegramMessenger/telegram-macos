@@ -2,14 +2,14 @@ import Foundation
 import CoreGraphics
 import LoomUI
 
-public final class AIAssistantLoomImages: LoomImageSource {
-    public init() {}
+final class AIAssistantLoomImages: LoomImageSource {
+    init() {}
 
-    public func handles(_ name: String) -> Bool {
+    func handles(_ name: String) -> Bool {
         return name == "ai.logo"
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         update(AIAssistantArtwork.dictatorLogo(size: 84) ?? AIAssistantArtwork.badge(size: 84), false)
         return nil
     }

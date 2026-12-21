@@ -1,0 +1,19 @@
+test "Forums add the topics right before group info" {
+    expect(count(groupRights(false)) == 6)
+    expect(count(groupRights(true)) == 7 && groupRights(true)[5].bit == banManageTopics)
+    expect(count(mediaSubRights()) == 10 && mediaSubRights()[0].bit == banSendPhotos)
+}
+
+test "Embed links depend on text and media on every media right" {
+    expect(rightDependencies(banEmbedLinks) == [banSendText])
+    expect(rightDependencies(banSendMedia) == mediaSubBits())
+    expect(rightDependencies(banPinMessages) == [])
+    expect(toggleRestrictedRight(0, banEmbedLinks, false) == banEmbedLinks + banSendText)
+    expect(toggleRestrictedRight(banEmbedLinks + banSendText, banEmbedLinks, true) == 0)
+}
+
+test "Permission titles follow the right kind" {
+    expect(permissionTitle("text") == "Send Messages")
+    expect(permissionTitle("topics") == "Create Topics")
+    expect(permissionTitle("unknown") == "")
+}

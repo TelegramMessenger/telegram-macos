@@ -1,0 +1,296 @@
+{
+ "state": {
+  "data": {
+   "community": {
+    "id": "8589934693",
+    "title": "Makers",
+    "photoCount": 1,
+    "adminRights": null,
+    "isCreator": true,
+    "banManageLinkedPeers": false
+   },
+   "cached": {
+    "adminsCount": 3,
+    "pendingRequests": 0,
+    "kickedCount": 0,
+    "links": [
+     {
+      "id": "1",
+      "user": {
+       "firstName": "Ada",
+       "lastName": "Lovelace",
+       "phone": null,
+       "anonymous": false
+      },
+      "visible": true,
+      "memberCount": 0
+     },
+     {
+      "id": "2",
+      "title": "Design Team",
+      "visible": false,
+      "memberCount": 1200
+     },
+     {
+      "id": "3",
+      "title": "Announcements",
+      "visible": true,
+      "memberCount": 54
+     }
+    ]
+   },
+   "upload": null,
+   "limit": 100
+  },
+  "title": "Makers"
+ },
+ "scenarios": {
+  "pending": {
+   "state": {
+    "data": {
+     "community": {
+      "id": "8589934693",
+      "title": "Makers",
+      "photoCount": 1,
+      "adminRights": null,
+      "isCreator": true,
+      "banManageLinkedPeers": false
+     },
+     "cached": {
+      "adminsCount": 2,
+      "pendingRequests": 4,
+      "kickedCount": 7,
+      "links": [
+       {
+        "id": "1",
+        "user": {
+         "firstName": "Ada",
+         "lastName": "Lovelace",
+         "phone": null,
+         "anonymous": false
+        },
+        "visible": true,
+        "memberCount": 0
+       },
+       {
+        "id": "2",
+        "title": "Design Team",
+        "visible": false,
+        "memberCount": 1200
+       },
+       {
+        "id": "3",
+        "title": "Announcements",
+        "visible": true,
+        "memberCount": 54
+       }
+      ]
+     },
+     "upload": null,
+     "limit": 100
+    },
+    "title": "Makers",
+    "adminsOnly": true
+   }
+  },
+  "admin": {
+   "state": {
+    "data": {
+     "community": {
+      "id": "8589934693",
+      "title": "Makers",
+      "photoCount": 0,
+      "adminRights": {
+       "changeInfo": true
+      },
+      "isCreator": false,
+      "banManageLinkedPeers": true
+     },
+     "cached": {
+      "adminsCount": 5,
+      "pendingRequests": 1,
+      "kickedCount": 0,
+      "links": []
+     },
+     "upload": null,
+     "limit": 100
+    },
+    "title": "Makers",
+    "adminsOnly": true
+   }
+  },
+  "full": {
+   "state": {
+    "data": {
+     "community": {
+      "id": "8589934693",
+      "title": "Makers",
+      "photoCount": 1,
+      "adminRights": null,
+      "isCreator": true,
+      "banManageLinkedPeers": false
+     },
+     "cached": {
+      "adminsCount": 3,
+      "pendingRequests": 0,
+      "kickedCount": 0,
+      "links": [
+       {
+        "id": "1",
+        "user": {
+         "firstName": "Ada",
+         "lastName": "Lovelace",
+         "phone": null,
+         "anonymous": false
+        },
+        "visible": true,
+        "memberCount": 0
+       },
+       {
+        "id": "2",
+        "title": "Design Team",
+        "visible": false,
+        "memberCount": 1200
+       },
+       {
+        "id": "3",
+        "title": "Announcements",
+        "visible": true,
+        "memberCount": 54
+       }
+      ]
+     },
+     "upload": null,
+     "limit": 3
+    },
+    "title": "Makers"
+   }
+  },
+  "saving": {
+   "state": {
+    "data": {
+     "community": {
+      "id": "8589934693",
+      "title": "Makers",
+      "photoCount": 1,
+      "adminRights": null,
+      "isCreator": true,
+      "banManageLinkedPeers": false
+     },
+     "cached": {
+      "adminsCount": 2,
+      "pendingRequests": 4,
+      "kickedCount": 7,
+      "links": [
+       {
+        "id": "1",
+        "user": {
+         "firstName": "Ada",
+         "lastName": "Lovelace",
+         "phone": null,
+         "anonymous": false
+        },
+        "visible": true,
+        "memberCount": 0
+       },
+       {
+        "id": "2",
+        "title": "Design Team",
+        "visible": false,
+        "memberCount": 1200
+       },
+       {
+        "id": "3",
+        "title": "Announcements",
+        "visible": true,
+        "memberCount": 54
+       }
+      ]
+     },
+     "upload": null,
+     "limit": 100
+    },
+    "title": "Makers",
+    "saving": true
+   }
+  },
+  "uploading": {
+   "state": {
+    "data": {
+     "community": {
+      "id": "8589934693",
+      "title": "Makers",
+      "photoCount": 1,
+      "adminRights": null,
+      "isCreator": true,
+      "banManageLinkedPeers": false
+     },
+     "cached": {
+      "adminsCount": 3,
+      "pendingRequests": 0,
+      "kickedCount": 0,
+      "links": [
+       {
+        "id": "1",
+        "user": {
+         "firstName": "Ada",
+         "lastName": "Lovelace",
+         "phone": null,
+         "anonymous": false
+        },
+        "visible": true,
+        "memberCount": 0
+       },
+       {
+        "id": "2",
+        "title": "Design Team",
+        "visible": false,
+        "memberCount": 1200
+       },
+       {
+        "id": "3",
+        "title": "Announcements",
+        "visible": true,
+        "memberCount": 54
+       }
+      ]
+     },
+     "upload": {
+      "progress": 0.4,
+      "image": ""
+     },
+     "limit": 100
+    },
+    "title": "Makers"
+   }
+  },
+  "nocache": {
+   "state": {
+    "data": {
+     "community": {
+      "id": "8589934693",
+      "title": "Makers",
+      "photoCount": 1,
+      "adminRights": null,
+      "isCreator": true,
+      "banManageLinkedPeers": false
+     },
+     "cached": null,
+     "upload": null,
+     "limit": 100
+    },
+    "title": "Makers"
+   }
+  },
+  "empty": {
+   "state": {
+    "data": {
+     "community": null,
+     "cached": null,
+     "upload": null,
+     "limit": 100
+    }
+   }
+  }
+ }
+}

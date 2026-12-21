@@ -1,0 +1,3 @@
+component SidebarMenuArea(width, height) {
+    Surface(role: .page) { content }.frame(width: width, height: height)
+}

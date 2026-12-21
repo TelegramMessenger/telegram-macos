@@ -18,9 +18,6 @@ final class NewsRecommendationVisitTests: XCTestCase {
         XCTAssertEqual(visit.attribution(for: post), .init(recommendation: recommendation, role: .opened))
         XCTAssertEqual(visit.attribution(for: self.message(11)), .init(recommendation: recommendation, role: .neighbour))
         XCTAssertNil(visit.attribution(for: self.message(11, peer: 78)))
-        if ProcessInfo.processInfo.environment["NEWS_TELEMETRY_PROOF"] == "1" {
-            print("NEWS_PROOF|Channel visit|post 10 opened, post 11 neighbour; both retain response 551 / rank 3")
-        }
     }
 
     func testExpiresOnlyAfterMoreThanFiveMinutesInBackground() {

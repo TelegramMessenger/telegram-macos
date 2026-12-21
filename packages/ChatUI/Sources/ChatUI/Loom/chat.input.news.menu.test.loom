@@ -1,0 +1,27 @@
+test "a channel added to News offers Add to Chats and a red Remove from News" {
+    handle("menu", args: [["kind": "news"]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Add to Chats", "icon": "menu_message", "id": "join"],
+        ["title": "Remove from News", "icon": "menu_delete", "id": "remove", "destructive": true],
+    ]], count: 1)
+    handle("picked", args: ["remove"])
+    expectEvent("pick", args: ["remove"], count: 1)
+}
+
+test "an unmuted channel in Chats offers Do Not Notify, Archive and a red Remove from Chats" {
+    handle("menu", args: [["kind": "chats", "muted": false, "archived": false]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Do Not Notify", "icon": "menu_mute", "id": "mute"],
+        ["title": "Archive", "icon": "menu_archive", "id": "archive"],
+        ["title": "Remove from Chats", "icon": "menu_leave", "id": "leave", "destructive": true],
+    ]], count: 1)
+}
+
+test "a muted archived channel in Chats offers Notify and Unarchive" {
+    expect(newsMenuItems(["kind": "chats", "muted": true, "archived": true]) == [
+        ["title": "Notify", "icon": "menu_unmuted", "id": "mute"],
+        ["title": "Unarchive", "icon": "menu_unarchive", "id": "archive"],
+        ["title": "Remove from Chats", "icon": "menu_leave", "id": "leave", "destructive": true],
+    ])
+    expect(newsMenuItems(["kind": "add"]) == [])
+}

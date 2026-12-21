@@ -1,0 +1,12 @@
+component ReplyKeyboardKey(id, width, height, motion, fill, topLeading, topTrailing, bottomLeading, bottomTrailing) {
+    ZStack(alignment: .topTrailing) {
+        content
+    }
+    .id(id)
+    .frame(width: width, height: height)
+    .animation(motion)
+    .background(fill)
+    .hoverColor("track")
+    .ripple("track")
+    .cornerRadius(4)
+}

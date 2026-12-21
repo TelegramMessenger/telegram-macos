@@ -1,0 +1,11 @@
+{
+  "width": 340,
+  "height": 120,
+  "scenarios": {
+    "details": {"state": {"width": 340, "info": {
+      "sender": "Alice", "senderId": 1, "recipient": "Bob", "recipientId": 2,
+      "date": 1796126400, "now": 1796200000, "dates": {"h12": false, "monthFirst": false, "separator": "/"},
+      "text": "Happy holidays", "entities": []
+    }}}
+  }
+}

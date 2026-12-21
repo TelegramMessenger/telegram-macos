@@ -1,0 +1,4 @@
+component GiftDetailAction(title, enabled, loading, compact = false) {
+    TextButton(title: title, size: 15, weight: "semibold", color: "accentText", background: "accent", radius: 6, height: 46, enabled: enabled && !loading)
+        .fillWidth().busy(loading).onTap { emit("primary") }.accessibility(title, role: "button").id("gift.primary")
+}

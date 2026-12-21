@@ -1,24 +1,20 @@
 import Cocoa
-import LoomNative
-import AVFoundation
+import LoomAppKit; import FoundationUtils; import Colors
 import LoomUI
 
-public final class LoomInteractionContent: InteractionContentViewProtocol {
+final class LoomInteractionContent: InteractionContentViewProtocol {
     private weak var controller: LoomScreenController?
     private let map: (AnyHashable) -> String?
     private let hidesElement: Bool
     private var hidden: Set<String> = []
 
     init(controller: LoomScreenController, hidesElement: Bool, map: @escaping (AnyHashable) -> String?) {
-        self.controller = controller
-        self.hidesElement = hidesElement
-        self.map = map
+        (self.controller, self.hidesElement, self.map) = (controller, hidesElement, map)
     }
 
-    public func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? {
-        guard let id = map(stableId), let view = controller?.loomView else { return nil }
-        let proxy = view.interactionView(id: id)
-        if hidesElement, proxy != nil {
+    func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? {
+        guard let id = map(stableId), let view = controller?.loomView, let proxy = view.interactionView(id: id) else { return nil }
+        if hidesElement {
             for other in hidden where other != id { view.setInteractionHidden(false, id: other) }
             hidden = [id]
             view.setInteractionHidden(true, id: id)
@@ -26,26 +22,15 @@ public final class LoomInteractionContent: InteractionContentViewProtocol {
         return proxy
     }
 
-    public func interactionControllerDidFinishAnimation(interactive: Bool, for stableId: AnyHashable) {
-        guard let view = controller?.loomView else { return }
-        for id in hidden { view.setInteractionHidden(false, id: id) }
+    func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
+        if let view = controller?.loomView { hidden.forEach { view.setInteractionHidden(false, id: $0) } }
         hidden = []
     }
 
-    public func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView) {
-    }
-
-    public func videoTimebase(for stableId: AnyHashable) -> CMTimebase? {
-        nil
-    }
-
-    public func applyTimebase(for stableId: AnyHashable, timebase: CMTimebase?) {
-    }
+    public func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView) {}
 
     deinit {
-        let hidden = self.hidden
-        guard !hidden.isEmpty, let view = controller?.loomView else { return }
-        for id in hidden { view.setInteractionHidden(false, id: id) }
+        if !hidden.isEmpty, let view = controller?.loomView { hidden.forEach { view.setInteractionHidden(false, id: $0) } }
     }
 }
 

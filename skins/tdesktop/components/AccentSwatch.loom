@@ -1,0 +1,8 @@
+component AccentSwatch(color, inner = [], selected = false, ring = "", busy = false) {
+    ZStack {
+        Circle().background(color).frame(width: 24, height: 24)
+        if count(inner) > 0 { Rect().gradient(colors: inner, angle: 90).cornerRadius(4.5).frame(width: 9, height: 9) }
+        if selected { Circle().border("card", 3).frame(width: 19, height: 19) }
+        if busy { BusyIndicator(variant: .tile, size: 16) }
+    }
+}

@@ -1,0 +1,33 @@
+test "the saved address fills the field once, and later API updates keep the edits" {
+    set(loc: ["enabled": true, "address": "1 Infinite Loop", "lat": 37.33, "lon": -122.03])
+    handle("change", args: ["loc"])
+    expect(address == "1 Infinite Loop" && onMap() && !changed)
+    handle("picked", args: [51.5, -0.12])
+    set(loc: ["enabled": true, "address": "1 Infinite Loop", "lat": 37.33, "lon": -122.03])
+    handle("change", args: ["loc"])
+    expect(currentPoint().lat == 51.5 && changed)
+}
+
+test "no saved location leaves the field empty" {
+    set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    expect(address == "" && !onMap() && !changed)
+}
+
+test "picking a point with an empty address asks the geocoder" {
+    set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    handle("pickLocation")
+    expectCall("ui.pickLocation", args: ["picked", nil, nil], count: 1)
+    handle("picked", args: [41.3, 69.2])
+    expectCall("app.geocode", args: [41.3, 69.2], count: 1)
+}
+
+test "done saves the edited location through the API" {
+    set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    set(address: "Tashkent")
+    handle("edited")
+    handle("done")
+    expectCall("business.setLocation", args: ["Tashkent", nil, nil], count: 1)
+}

@@ -1,0 +1,3 @@
+test "the memory report includes current display conversions and invalid frames" {
+    expect(contains(memoryReport(["mallocUsed": 0, "mallocAllocated": 0, "layerBytes": 0, "layerCount": 1, "groups": [], "conversionBytes": 1572864, "invalidFrames": 2]).full, "estimated display color conversion copies 1.5 MB\ninvalid layer frames: 2"))
+}

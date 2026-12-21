@@ -1,4 +1,3 @@
-import Foundation
 
 struct GroupCallDredJoinGate: Equatable {
     struct Request: Equatable {

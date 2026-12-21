@@ -1,0 +1,5 @@
+test "shows the chat's messages" {
+    expect(element("title").exists)
+    expectCall("telegram.chats.lastMessages", args: ["peer:2:42", 20])
+    expect(element("message:message:2:42:0:5").exists)
+}

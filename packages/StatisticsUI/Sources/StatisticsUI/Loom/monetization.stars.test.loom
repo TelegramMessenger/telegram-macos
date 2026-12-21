@@ -1,0 +1,51 @@
+test "stars transaction presentation shares commission, broadcast and nanos rules" {
+    set(dashboard: [
+        "loaded": true, "available": 0, "availableNanos": 500000000, "availableUSD": "$0.01",
+        "current": 100, "currentUSD": "$1.3", "withdrawEnabled": true, "withdrawalDeadline": nil,
+        "clockOffset": 0, "showAds": false, "adsUrl": nil, "chart": nil,
+        "pages": [
+            "all": [
+                "canLoadMore": false, "loading": false,
+                "rows": [
+                    ["id": "tx-comm", "source": "peer", "title": "Channel", "date": 1795262400, "amount": "50", "amountValue": 50, "amountNanos": 0, "isTon": false, "commission": 125, "image": ""],
+                    ["id": "tx-sub", "source": "peer", "title": "Creator", "date": 1795348800, "amount": "-20", "amountValue": -20, "amountNanos": 0, "isTon": false, "subscription": 2592000, "image": ""],
+                    ["id": "tx-resale", "source": "peer", "title": "Collector", "date": 1795435200, "amount": "-100", "amountValue": -100, "amountNanos": 0, "isTon": false, "giftResale": true, "image": ""],
+                    ["id": "tx-broadcast", "source": "apiLimitExtension", "title": "", "date": 1795521600, "amount": "-100", "amountValue": -100, "amountNanos": 0, "isTon": false, "broadcast": 12345, "image": ""]
+                ]
+            ],
+            "incoming": ["canLoadMore": false, "loading": false, "rows": []],
+            "outgoing": ["canLoadMore": false, "loading": false, "rows": []]
+        ]
+    ])
+    expect(!element("withdraw").disabled)
+    scroll(400)
+    expect(element("tx-comm").text == "Channel 12.5% commission Nov 21 +50")
+    expect(element("tx-sub").text == "Creator Monthly subscription fee Nov 21 -20")
+    expect(element("tx-resale").text == "Collector Gift Purchase Nov 21 -100")
+    expect(element("tx-broadcast").text == "Paid Broadcast 12345 Messages Nov 21 -100")
+}
+
+test "stars dashboard formats raw usdRate and transaction amounts without preformatted strings" {
+    set(dashboard: [
+        "loaded": true, "available": 5000, "availableNanos": 0,
+        "current": 100, "currentNanos": 500000000, "usdRate": 0.013,
+        "withdrawEnabled": true, "withdrawalDeadline": nil,
+        "clockOffset": 0, "showAds": false, "adsUrl": nil, "chart": nil,
+        "pages": [
+            "all": [
+                "canLoadMore": false, "loading": false,
+                "rows": [
+                    ["id": "tx-stars-frac", "source": "peer", "title": "Channel", "date": 1795262400, "amountValue": 12, "amountNanos": 500000000, "isTon": false, "image": ""],
+                    ["id": "tx-ton-raw", "source": "fragment", "title": "", "date": 1795348800, "amountValue": -2500000000, "amountNanos": 0, "isTon": true, "image": ""]
+                ]
+            ],
+            "incoming": ["canLoadMore": false, "loading": false, "rows": []],
+            "outgoing": ["canLoadMore": false, "loading": false, "rows": []]
+        ]
+    ])
+    expect(dashboardAvailableUsd() == "$65")
+    expect(dashboardCurrentUsd() == "$1.3")
+    scroll(400)
+    expect(element("tx-stars-frac").text == "Channel Stars Top-Up Nov 21 +12.50")
+    expect(element("tx-ton-raw").text == "Fragment Nov 21 -2.5")
+}

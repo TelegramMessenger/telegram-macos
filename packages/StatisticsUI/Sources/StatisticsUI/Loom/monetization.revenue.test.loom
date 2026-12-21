@@ -1,0 +1,130 @@
+test "transaction presentation computes titles, dates, details, icons and positive amounts" {
+    set(revenue: [
+        "loaded": true, "isChannel": true, "isCreator": true, "isBot": false,
+        "graphs": [], "skeletonCharts": [],
+        "ton": ["amount": 5000, "nanos": 0, "text": "5", "usd": "$25"],
+        "totalTon": ["amount": 5000, "nanos": 0, "text": "5", "usd": "$25"],
+        "stars": ["amount": 0, "nanos": 500000000, "text": "0.5", "usd": "$0.01"],
+        "totalStars": ["amount": 100, "nanos": 0, "text": "100", "usd": "$1.3"],
+        "canWithdrawTon": true, "canWithdrawStars": true, "unlockAt": 0, "clockOffset": 0,
+        "tonWithdrawal": true, "adsURL": "", "affiliate": false,
+        "hasStarsHistory": true, "tonLoading": false, "starsLoading": false, "moreTon": false, "moreStars": false,
+        "tonRows": [
+            ["id": "tx-ton-out", "source": "unknown", "title": "", "tonTitle": "Fragment Withdrawal", "date": 1795262400, "amount": "-2.5", "amountValue": -2500000000, "amountNanos": 0, "isTon": true, "failed": true, "refund": true, "image": "", "paidMedia": false],
+            ["id": "tx-ton-pending", "source": "fragment", "title": "", "tonTitle": "", "date": 1795348800, "amount": "-0.5", "amountValue": -500000000, "amountNanos": 0, "isTon": true, "pending": true, "image": "", "paidMedia": false],
+            ["id": "tx-comm-int", "source": "peer", "title": "Alice", "date": 1795435200, "amount": "12", "amountValue": 12, "amountNanos": 0, "isTon": false, "commission": 250, "image": "peer:1", "paidMedia": false],
+            ["id": "tx-comm-half", "source": "appStore", "title": "", "date": 1795521600, "amount": "15", "amountValue": 15, "amountNanos": 0, "isTon": false, "commission": 255, "image": "", "paidMedia": false],
+            ["id": "tx-broadcast", "source": "apiLimitExtension", "title": "", "date": 1795608000, "amount": "-100", "amountValue": -100, "amountNanos": 0, "isTon": false, "broadcast": 12345, "image": "", "paidMedia": false],
+            ["id": "tx-paid-media", "source": "peer", "title": "Bob", "date": 1795694400, "amount": "50", "amountValue": 50, "amountNanos": 0, "isTon": false, "mediaPurchase": true, "image": "media:tx-paid-media", "paidMedia": true],
+            ["id": "tx-resale-buy", "source": "peer", "title": "Carol", "date": 1795780800, "amount": "-80", "amountValue": -80, "amountNanos": 0, "isTon": false, "giftResale": true, "image": "", "paidMedia": false],
+            ["id": "tx-resale-sell", "source": "peer", "title": "Dave", "date": 1795867200, "amount": "80", "amountValue": 80, "amountNanos": 0, "isTon": false, "giftResale": true, "image": "", "paidMedia": false],
+            ["id": "tx-sub-month", "source": "peer", "title": "Eve", "date": 1795953600, "amount": "-25", "amountValue": -25, "amountNanos": 0, "isTon": false, "subscription": 2592000, "image": "", "paidMedia": false],
+            ["id": "tx-topup", "source": "playMarket", "title": "", "date": 1796040000, "amount": "10", "amountValue": 10, "amountNanos": 0, "isTon": false, "image": "", "paidMedia": false]
+        ],
+        "starRows": []
+    ])
+    expect(element("withdraw-ton").exists)
+    expect(!element("withdraw-stars").disabled)
+    scroll(900)
+    expect(element("tx-ton-out").text == "Fragment Withdrawal Nov 21 — Refund — Not Completed -2.5")
+    expect(element("tx-ton-pending").text == "Fragment Nov 21 — Pending -0.5")
+    expect(element("tx-comm-int").text == "Alice 25% commission Nov 21 +12")
+    expect(element("tx-comm-half").text == "App Store 25.5% commission Nov 21 +15")
+    expect(element("tx-broadcast").text == "Paid Broadcast 12,345 Messages Nov 21 -100")
+    expect(element("tx-paid-media").text == "Media Purchase Bob Nov 21 +50")
+    expect(element("tx-resale-buy").text == "Carol Gift Purchase Nov 21 -80")
+    expect(element("tx-resale-sell").text == "Dave Gift Sale Nov 21 +80")
+    expect(element("tx-sub-month").text == "Eve Monthly subscription fee Nov 21 -25")
+    expect(element("tx-topup").text == "Play Market Stars Top-Up Nov 21 +10")
+}
+
+test "ads toggle gates on boostLevel readiness and threshold" {
+    set(
+        revenue: [
+            "loaded": true, "isChannel": true, "isCreator": true, "isBot": false,
+            "graphs": [], "skeletonCharts": [],
+            "ton": ["amount": 0, "nanos": 0, "text": "0", "usd": "$0"],
+            "totalTon": ["amount": 0, "nanos": 0, "text": "0", "usd": "$0"],
+            "stars": nil, "totalStars": nil,
+            "canWithdrawTon": false, "canWithdrawStars": false, "unlockAt": 0, "clockOffset": 0,
+            "tonWithdrawal": true, "adsURL": "", "affiliate": false,
+            "hasStarsHistory": false, "tonRows": [], "starRows": [],
+            "tonLoading": false, "starsLoading": false, "moreTon": false, "moreStars": false
+        ],
+        ads: ["level": 50, "restricted": false, "boostLevel": nil],
+        revenuePeerId: "42"
+    )
+    expect(!element("withdraw-ton").exists)
+    tap("ads")
+    expectCall("navigate.boost", count: 0)
+    expectCall("monetization.setAdsRestricted", count: 0)
+    set(ads: ["level": 50, "restricted": false, "boostLevel": 49])
+    tap("ads")
+    expectCall("navigate.boost", args: ["42", "noAds:50"], count: 1)
+    set(ads: ["level": 50, "restricted": false, "boostLevel": 50])
+    tap("ads")
+    expectCall("monetization.setAdsRestricted", args: ["42", true])
+}
+
+test "monetizationCurrency fixtures 1" {
+    expect(tonAmountText(0, 4) == "0")
+    expect(tonAmountText(0, 2) == "0")
+    expect(tonAmountText(1000000000, 4) == "1")
+    expect(tonAmountText(1000000000, 2) == "1")
+    expect(tonAmountText(500000000, 4) == "0.5")
+    expect(tonAmountText(500000000, 2) == "0.5")
+    expect(tonAmountText(250000000, 4) == "0.25")
+    expect(tonAmountText(250000000, 2) == "0.25")
+    expect(tonAmountText(1234500000, 4) == "1.2345")
+    expect(tonAmountText(1234500000, 2) == "1.23")
+    expect(tonAmountText(1234590000, 4) == "1.2345")
+    expect(tonAmountText(1234590000, 2) == "1.23")
+    expect(tonAmountText(90000, 4) == "0")
+    expect(tonAmountText(90000, 2) == "0")
+    expect(tonAmountText(1234567890123, 4) == "1,234.5678")
+    expect(tonAmountText(1234567890123, 2) == "1,234.56")
+    expect(tonAmountText((12345678 * 1000000000 + 901234567), 4) == "12,345,678.9012")
+    expect(tonAmountText((12345678 * 1000000000 + 901234567), 2) == "12,345,678.9")
+    expect(tonAmountText(-500000000, 4) == "-0.5")
+    expect(tonAmountText(-500000000, 2) == "-0.5")
+    expect(tonAmountText(-2500000000, 4) == "-2.5")
+    expect(tonAmountText(-2500000000, 2) == "-2.5")
+    expect(tonAmountText(-1234500000000, 4) == "-1,234.5")
+    expect(tonAmountText(-1234500000000, 2) == "-1,234.5")
+    expect(tonAmountText(-1234567000, 4) == "-1.2345")
+    expect(tonAmountText(-1234567000, 2) == "-1.23")
+    expect(tonUsd(0, 0) == "$0")
+    expect(tonUsd(5000000000, 0) == "$0")
+    expect(tonUsd(5000000000, 5) == "$25")
+    expect(tonUsd(1234567890, 5.25) == "$6.48")
+    expect(tonUsd(1000000000, 2.5) == "$2.5")
+    expect(tonUsd(10000000, 5) == "$0.05")
+    expect(tonUsd(1000000000000000, 3.14) == "$3140000")
+    expect(starsAmountText(0, 0) == "0")
+    expect(starsAmountText(100, 0) == "100")
+    expect(starsAmountText(-25, 0) == "-25")
+    expect(starsAmountText(0, 500000000) == "0.50")
+    expect(starsAmountText(0, -500000000) == "-0.50")
+    expect(starsAmountText(1, 250000000) == "1.25")
+    expect(starsAmountText(10, 999000000) == "11.00")
+    expect(starsAmountText(10, 5000000) == "10.01")
+    expect(starsAmountText(10, 1000000) == "10.00")
+    expect(starsAmountText(1000000000, 0) == "1000000000")
+    expect(starsAmountText(123456, 780000000) == "123456.78")
+    expect(starsUsd(0, 0, 0.013) == "$0")
+    expect(starsUsd(100, 0, 0) == "$0")
+    expect(starsUsd(100, 0, 0.013) == "$1.3")
+    expect(starsUsd(5000, 0, 0.013036) == "$65.18")
+    expect(starsUsd(0, 500000000, 0.02) == "$0.01")
+    expect(starsUsd(12, 500000000, 0.013) == "$0.16")
+}
+
+test "monetizationCurrency fixtures 2" {
+    expect(starsUsd(10000000, 0, 0.013) == "$130000")
+}
+
+test "each revenue chart is titled by its id" {
+    expect(graphTitle("topHours") == "Monetization.ImpressionsTitle")
+    expect(graphTitle("adRevenue") == "Monetization.AdRevenueTitle")
+    expect(graphTitle("starsRevenue") == "Fragment.Stars.RevenueTitle")
+}

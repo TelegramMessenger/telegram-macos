@@ -1,0 +1,12 @@
+component MessageSuggestionRow(row, on, hot, first, last, width, detailColor) {
+    ZStack(alignment: .leading) {
+        Avatar(image: row.avatar, size: 30).margin(leading: 8)
+        InputContextLine(row.title, "medium", row.nameColor, width - 70 - row.dateWidth)
+            .alignSelf(.topLeading).margin(leading: 48, top: 4)
+        InputContextLine(row.detail, "regular", "text", width - 90 - row.dateWidth)
+            .alignSelf(.bottomLeading).margin(leading: 48, bottom: 6)
+        InputContextLine(row.date, "regular", on ? "secondary" : detailColor, width - 8, role: .callout)
+            .alignSelf(.trailing).margin(trailing: 8)
+    }.pixelCenter().frame(height: row.height).fillWidth()
+        .background(on || hot ? "highlight" : "clear")
+}

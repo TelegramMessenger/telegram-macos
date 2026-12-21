@@ -1,0 +1,123 @@
+scenario "default" {
+    width(480)
+    height(1000)
+    library("time.now", 1805106600)
+    state(peerId: "100")
+    library("peers.channelMembers", [
+        "ready": true,
+        "isChannel": false,
+        "canAdd": true,
+        "canAddMembers": true,
+        "canBanMembers": true,
+        "canManageRanks": false,
+        "canEditOwnRank": true,
+        "isCreator": false,
+        "accountId": "10",
+        "membersHidden": false,
+        "memberCount": 120,
+        "hiddenMembersMinSize": 100,
+        "removingId": nil,
+        "contacts": [
+            ["id": "10", "title": "Self", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "member", "rank": nil, "promotedBy": nil, "invitedAt": 1700000100],
+            ["id": "1", "title": "Owner", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "owner", "rank": nil, "promotedBy": nil]
+        ],
+        "recent": [
+            ["id": "30", "title": "AdminBySelf", "presence": nil, "isBot": true, "role": "admin", "rank": nil, "promotedBy": "10", "invitedAt": 1700000200],
+            ["id": "31", "title": "AdminByOther", "presence": ["status": "recently", "lastActivity": 1805000000], "isBot": false, "role": "admin", "rank": "Mod", "promotedBy": "20", "invitedAt": 1700000300],
+            ["id": "32", "title": "Regular", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "member", "rank": "Guide", "promotedBy": nil, "invitedAt": 1700000400]
+        ]
+    ])
+}
+
+scenario "smallGroup" {
+    width(480)
+    height(1000)
+    library("time.now", 1805106600)
+    state(peerId: "100")
+    library("peers.channelMembers", [
+        "ready": true,
+        "isChannel": false,
+        "canAdd": true,
+        "canAddMembers": true,
+        "canBanMembers": false,
+        "canManageRanks": true,
+        "canEditOwnRank": false,
+        "isCreator": true,
+        "accountId": "10",
+        "membersHidden": false,
+        "memberCount": 50,
+        "hiddenMembersMinSize": 100,
+        "removingId": "32",
+        "contacts": [],
+        "recent": [
+            ["id": "31", "title": "AdminByOther", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "admin", "rank": nil, "promotedBy": "20", "invitedAt": 1700000500],
+            ["id": "32", "title": "RemovingUser", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "member", "rank": nil, "promotedBy": nil, "invitedAt": 1700000600]
+        ]
+    ])
+}
+
+scenario "channel" {
+    width(480)
+    height(1000)
+    library("time.now", 1805106600)
+    state(peerId: "100")
+    library("peers.channelMembers", [
+        "ready": true,
+        "isChannel": true,
+        "canAdd": false,
+        "canAddMembers": true,
+        "canBanMembers": false,
+        "canManageRanks": true,
+        "canEditOwnRank": true,
+        "isCreator": false,
+        "accountId": "10",
+        "membersHidden": false,
+        "memberCount": 500,
+        "hiddenMembersMinSize": 100,
+        "removingId": nil,
+        "contacts": [],
+        "recent": [
+            ["id": "32", "title": "Subscriber", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "member", "rank": nil, "promotedBy": nil, "invitedAt": 1700000700]
+        ]
+    ])
+}
+
+scenario "loading" {
+    width(480)
+    height(1000)
+    library("time.now", 1805106600)
+    state(peerId: "100")
+    library("peers.channelMembers", ["ready": false])
+}
+
+scenario "adding" {
+    width(480)
+    height(1000)
+    library("time.now", 1805106600)
+    state(peerId: "100")
+    library("peers.channelMembers", [
+        "ready": true,
+        "isChannel": false,
+        "canAdd": true,
+        "canAddMembers": true,
+        "canBanMembers": true,
+        "canManageRanks": false,
+        "canEditOwnRank": true,
+        "isCreator": false,
+        "accountId": "10",
+        "membersHidden": false,
+        "memberCount": 120,
+        "hiddenMembersMinSize": 100,
+        "removingId": nil,
+        "contacts": [
+            ["id": "10", "title": "Self", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "member", "rank": nil, "promotedBy": nil, "invitedAt": 1700000800],
+            ["id": "1", "title": "Owner", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "owner", "rank": nil, "promotedBy": nil]
+        ],
+        "recent": [
+            ["id": "30", "title": "AdminBySelf", "presence": nil, "isBot": true, "role": "admin", "rank": nil, "promotedBy": "10", "invitedAt": 1700000900],
+            ["id": "31", "title": "AdminByOther", "presence": ["status": "recently", "lastActivity": 1805000000], "isBot": false, "role": "admin", "rank": "Mod", "promotedBy": "20", "invitedAt": 1700001000],
+            ["id": "32", "title": "Regular", "presence": ["status": "present", "timestamp": 4102444800], "isBot": false, "role": "member", "rank": "Guide", "promotedBy": nil, "invitedAt": 1700001100]
+        ]
+    ])
+    state(adding: "add")
+}

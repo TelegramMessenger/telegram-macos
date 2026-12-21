@@ -1,0 +1,124 @@
+meta presentation = "modal"
+meta width = 340
+meta buttonState = "button"
+meta analytics = "app.feature_info"
+
+meta button = "Monetization.Intro.Understood"
+
+import account
+import format
+import navigate
+import ui
+
+state kind = "cocoon"
+state premium = false
+state rate = nil from account.config("ton_usd_rate")
+state button = ["title": "Monetization.Intro.Understood"]
+
+func rateText(value) {
+    let text = format.double(value) ?? "0"
+    let dot = indexOf(text, ".")
+    let fraction = dot < 0 ? "" : substring(text, dot + 1, min(count(text), dot + 3))
+    let last = reduce(range(count(fraction)), -1, (end, i) => substring(fraction, i, i + 1) == "0" ? end : i)
+    return dot < 0 ? text : substring(text, 0, last < 0 ? dot : dot + last + 2)
+}
+
+func feature(icon, title, text) = ["icon": icon, "title": l10n(title), "text": l10n(text)]
+func introduction() {
+    if kind == "sharing" {
+        return ["header": "theme:hand_120", "title": l10n("AboutFeature.DisableSharing.Title"), "description": "", "features": [
+            feature("theme:Icon_Option_No_Screenshots:accent", "AboutFeature.DisableSharing.NoScreenshots", "AboutFeature.DisableSharing.NoScreenshotsDesc"),
+            feature("theme:Icon_Option_No_Forwarding:accent", "AboutFeature.DisableSharing.NoForwarding", "AboutFeature.DisableSharing.NoForwardingDesc"),
+            feature("theme:Icon_Option_No_Saving:accent", "AboutFeature.DisableSharing.NoSaving", "AboutFeature.DisableSharing.NoSavingDesc")
+        ]]
+    }
+    if kind == "grams" {
+        return ["title": l10n("AboutFeature.ModalController.FirstGramsTitle"),
+            "description": (rate ?? 0) > 0 ? l10n("AboutFeature.ModalController.FirstGramsRate", rateText(rate)) : l10n("AboutFeature.ModalController.FirstGramsYouCan"),
+            "features": [
+                feature("theme:Icon_Option_Telegram:accent", "AboutFeature.ModalController.FirstGramsSend", "AboutFeature.ModalController.FirstGramsSendInfo"),
+                feature("theme:Icon_Option_Cash:accent", "AboutFeature.ModalController.FirstGramsTrade", "AboutFeature.ModalController.FirstGramsTradeInfo"),
+                feature("theme:Icon_Option_Gram:accent", "AboutFeature.ModalController.FirstGramsStore", "AboutFeature.ModalController.FirstGramsStoreInfo")
+            ]]
+    }
+    return ["header": "theme:cocoon_120", "title": l10n("AboutCocoon.Title"), "description": l10n("AboutCocoon.Description"), "footer": l10n("AboutCocoon.Footer"), "features": [
+        feature("theme:Icon_Option_Lock:accent", "AboutCocoon.Feature.Private.Title", "AboutCocoon.Feature.Private.Description"),
+        feature("theme:Icon_Option_Statistics:accent", "AboutCocoon.Feature.Efficient.Title", "AboutCocoon.Feature.Efficient.Description"),
+        feature("theme:Icon_Option_Gift:accent", "AboutCocoon.Feature.ForEveryone.Title", "AboutCocoon.Feature.ForEveryone.Description")
+    ]]
+}
+
+on appear() {
+    if kind == "grams" { button = ["title": "AboutFeature.ModalController.FirstGramsGotIt"] }
+    if kind == "sharing" {
+        button = premium ? ["title": "AboutFeature.DisableSharing.DisableButton"] : ["title": "AboutFeature.DisableSharing.UnlockButton", "image": "icon.premiumLock", "imageInset": -5]
+    }
+}
+
+on primary() {
+    if kind == "sharing" {
+        if premium { ui.publish(true) } else { navigate.premium("noforwards", true) }
+    }
+    ui.done()
+}
+
+on key(name) {
+    if name == "return" { ui.done() } else { ui.pass() }
+}
+
+on linked() { ui.done() }
+
+component Introduction(about, iconSize) {
+    InfoSheet(bottom: 0, blocks: [
+        ["kind": "band"],
+        ["kind": "headline", "gap": 15],
+        ["kind": "text", "id": "description", "text": about.description, "color": "secondary", "size": 13, "top": 3, "bottom": 3, "hidden": about.description == ""],
+        ["kind": "gap", "gap": 6, "hidden": about.description != ""],
+        ["kind": "gap", "gap": 20],
+        ["kind": "features"],
+        ["kind": "gap", "gap": 15],
+        ["kind": "footnote", "hidden": kind != "cocoon"],
+        ["kind": "gap", "gap": 20, "hidden": kind != "cocoon"]
+    ]) {
+        slot custom(b) {
+            if b.kind == "band" {
+                ZStack(alignment: .topLeading) {
+                    FeatureIntroHeader(fill: "clear") {
+                        if kind == "grams" {
+                            Media("lottie:diamond").frame(width: 100, height: 100).id("sticker")
+                        } else {
+                            Icon(name: about.header).frame(width: 120, height: 120).accessibility("", role: "none").id("header")
+                        }
+                    }
+                    SheetIconButton(image: "icon.glassClose")
+                        .margin(top: 10, leading: 10)
+                        .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
+                        .onTap { ui.done() }
+                }.fillWidth().accessibility(about.title)
+            } else if b.kind == "headline" {
+                VStack(spacing: 0, alignment: .center) {
+                    Label(text: about.title, role: .largeTitle).textAlign(.center).frame(maxWidth: 300).padding(top: 3, bottom: 3).id("title")
+                }.fillWidth().pixelCenter()
+            } else if b.kind == "features" {
+                VStack(spacing: 16, alignment: .leading) {
+                    for feature, index in about.features key index {
+                        HStack(spacing: 0, alignment: .top) {
+                            Icon(name: feature.icon).frame(width: iconSize, height: iconSize).accessibility("", role: "none")
+                            Spacer().frame(width: 40 - iconSize)
+                            VStack(spacing: 4, alignment: .leading) {
+                                Label(text: feature.title, role: .headline)
+                                Label(text: feature.text, role: .secondary).markdown("medium").selectable()
+                                    .onLink { if kind == "cocoon" && index == 2 { ui.publish(url) } }
+                            }.grow()
+                        }.frame(minHeight: 24).fillWidth().id("feature-" + str(index))
+                    }
+                }.padding(h: pageInset).fillWidth().id("features")
+            } else if b.kind == "footnote" {
+                Label(text: about.footer ?? "", role: .caption).markdown().textAlign(.center).padding(h: pageInset, top: 3, bottom: 3).fillWidth().id("footer")
+                    .onLink { ui.publish(url) }
+            }
+        }
+    }
+}
+
+Introduction(about: introduction(), iconSize: kind == "sharing" ? 24 : 30)

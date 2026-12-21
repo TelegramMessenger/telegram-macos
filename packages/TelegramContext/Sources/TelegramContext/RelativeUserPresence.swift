@@ -1,6 +1,7 @@
 import Foundation
-import Postbox
 import TelegramCore
+
+let recentPresenceDuration: Int64 = 30
 
 public enum RelativeUserPresenceStatus {
     case offline
@@ -16,8 +17,8 @@ public func relativeUserPresenceStatus(_ presence: TelegramUserPresence, timeDif
     case .none:
         return .offline
     case let .present(statusTimestamp):
-        let statusTimestampInt: Int = Int(statusTimestamp)
-        let statusTimestamp = Int32(min(statusTimestampInt - Int(timeDifference), Int(INT32_MAX)))
+        let localTime = Int64(statusTimestamp) - Int64(timeDifference)
+        let statusTimestamp = Int32(max(Int64(Int32.min), min(Int64(Int32.max), localTime)))
         if statusTimestamp >= timestamp {
             return .online(at: statusTimestamp)
         } else {
@@ -25,7 +26,7 @@ public func relativeUserPresenceStatus(_ presence: TelegramUserPresence, timeDif
         }
 
     case .recently:
-        let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
+        let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + recentPresenceDuration)
         if activeUntil >= timestamp {
             return .online(at: activeUntil)
         } else {

@@ -1,17 +1,90 @@
 import AppKit
 import ChatHistoryModel
-import ChatModeTypes
 import Postbox
 import TelegramCore
-import TelegramTheme
 import TelegramUtils
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 
+func localTestFile(_ id: Int64, mime: String, attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
+    TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [],
+                      videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: 4096, attributes: attributes, alternativeRepresentations: [])
+}
+
+func localTestPhoto(_ id: Int64) -> TelegramMediaImage {
+    let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
+    return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+}
+
+func bubbleTestEntry(_ message: Message) -> ChatHistoryEntry {
+    .MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+}
+
 struct PreviewInAppLink: ChatHistoryInAppLinkValue {
-    var link: String { "" }
+    var link: String = ""
     var chatHistoryInAppLink: ChatHistoryInAppLink { .other }
+}
+
+func installChatHistoryTestHooks(
+    mentionLink: @escaping (String) -> Any = { _ in "" },
+    inAppLink: @escaping () -> ChatHistoryInAppLinkValue = { fatalError() },
+    externalLink: @escaping (String) -> ChatHistoryInAppLinkValue = { _ in fatalError() },
+    detectLinks: @escaping (NSMutableAttributedString) -> Void = { _ in },
+    plainLink: @escaping (String) -> Any = { $0 }
+) {
+    var hooks = ChatHistoryUIHooks(
+        peerInfoLink: { _, _, _, _, _, _ in plainLink("") },
+        followResolvedNameLink: { _, username, _, _, _, _, _ in mentionLink(username) },
+        botCommandLink: { command, _ in plainLink(command) },
+        codeLink: { code, _ in plainLink(code) },
+        hashtagLink: { hashtag, _ in plainLink(hashtag) },
+        externalLink: { link, _ in externalLink(link) },
+        giftLink: { _, _, _ in fatalError() },
+        inAppLink: { _, _, _, _, _, _, _, _, _ in inAppLink() },
+        executeLink: { _, _ in },
+        copyContextText: { _ in "" },
+        codeSyntax: { _, _, _, _, _, _, _, _, _, _, _ in [] },
+        generateSyntaxThemeParams: { _, _, _ in [:] },
+        showShareMessages: { _, _, _, _ in },
+        pushReactionPeerInfo: { _, _, _, _ in },
+        pushEditPeerInfo: { _, _ in },
+        showChannelParticipant: { _, _, _, _, _ in },
+        participantModerationMenuItems: { _, _, _, _ in [] },
+        showFragmentAdsInfo: { _, _, _, _ in },
+        showTranslateModal: { _, _, _, _, _, _, _, _, _ in },
+        makeDownloadSearch: { _ in },
+        makeForwardMessagesObject: { _, _, _, _, _ in fatalError() },
+        antiSpamBotConfiguration: { _ in fatalError() },
+        checkForUpdates: {},
+        navigateToScheduledChat: { _, _ in },
+        messageNewReactions: { _, _, _ in
+            XCTFail("A preview reaction must not change the message")
+            return []
+        },
+        makeReactionsWindow: { _, _, _, _, _, _ in fatalError() },
+        currentCountriesConfiguration: { _ in fatalError() },
+        reactionSettings: { _ in .default },
+        wallet: nil
+    )
+    hooks.linkValues = { text, _, _, _, _, _, _, _, _ in
+        let detected = NSMutableAttributedString(string: text)
+        detectLinks(detected)
+        var links: [(range: NSRange, value: Any)] = []
+        detected.enumerateAttribute(.link, in: NSRange(location: 0, length: detected.length)) { value, range, _ in
+            if let value { links.append((range, value)) }
+        }
+        return links
+    }
+    ChatHistoryUIHooks.install(hooks)
+}
+
+private func detectPreviewLink(_ string: NSMutableAttributedString) {
+    let range = (string.string as NSString).range(of: "https://example.com/shoes")
+    guard range.location != NSNotFound else { return }
+    string.addAttribute(.link, value: NSObject(), range: range)
+    string.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: range)
+    string.addAttribute(.cursor, value: NSCursor.pointingHand, range: range)
 }
 
 private var cachedCardAccount: MediaModeTestContext?
@@ -19,62 +92,7 @@ private var retainedPreviewImages: [NSImage] = []
 
 extension ChatHistoryMediaModeTests {
     func installLinkDetectingHooks() {
-        ChatHistoryUIHooks.install(.init(
-            peerInfoLink: { _, _, _, _, _, _ in "" },
-            followResolvedNameLink: { _, _, _, _, _, _, _ in "" },
-            botCommandLink: { command, _ in command },
-            codeLink: { code, _ in code },
-            hashtagLink: { hashtag, _ in hashtag },
-            externalLink: { _, _ in fatalError() },
-            giftLink: { _, _, _ in fatalError() },
-            inAppLink: { _, _, _, _, _, _, _, _, _ in fatalError() },
-            executeLink: { _ in },
-            detectLinks: { string, _, _, _, _, _, _, _, _, _ in
-                let range = (string.string as NSString).range(of: "https://example.com/shoes")
-                guard range.location != NSNotFound else { return }
-                string.addAttribute(.link, value: NSObject(), range: range)
-                string.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: range)
-                string.addAttribute(.cursor, value: NSCursor.pointingHand, range: range)
-            },
-            copyContextText: { _ in "" },
-            applyCodeSyntax: { _, _, _, _, _, _, _, _, _, _, _ in },
-            generateSyntaxThemeParams: { _, _, _ in [:] },
-            makeShareMessageModal: { _, _ in nil },
-            makeShareGroupedMessagesModal: { _, _, _ in nil },
-            pushReactionPeerInfo: { _, _, _, _ in },
-            pushEditPeerInfo: { _, _, _ in },
-            openTopic: { _, _, _, _ in .complete() },
-            makeChannelParticipantController: { _, _, _ in nil },
-            participantModerationMenuItems: { _, _, _, _ in [] },
-            makeFragmentAdsInfoController: { _, _, _ in nil },
-            makeRichMessageTranslateModal: { _, _, _, _, _, _, _, _, _ in nil },
-            makePollTranslateModal: { _, _, _, _, _, _, _, _ in nil },
-            makeMessageTranslateModal: { _, _, _, _, _, _, _, _ in nil },
-            makeSelectedTextTranslateModal: { _, _, _, _, _, _, _ in nil },
-            makeTranscriptionTranslateModal: { _, _, _, _, _, _, _ in nil },
-            communityFilterCategories: { _ in .single([:]) },
-            chatListFilterPredicate: { _, _ in nil },
-            chatListFilterIsAllChats: { _ in false },
-            forumChatListItems: { _, _ in .single([]) },
-            makeDownloadSearch: { _ in },
-            folderEmoticonDrawable: { _ in fatalError() },
-            makeForwardMessagesObject: { _, _, _, _ in fatalError() },
-            antiSpamBotConfiguration: { _ in fatalError() },
-            checkForUpdates: {},
-            navigateToScheduledChat: { _, _, _ in },
-            messageNewReactions: { _, _, _ in
-                XCTFail("A preview reaction must not change the message")
-                return []
-            },
-            makeReactionsWindow: { _, _, _, _, _, _ in fatalError() },
-            currencyAmount: { _, amount, _ in amount },
-            currentCountriesConfiguration: { _ in fatalError() },
-            reactionSettings: { _ in .default },
-            chatListFilterTitle: { _ in "" },
-            emptyChatControllerType: { ViewController.self },
-            wallet: nil,
-            richText: nil
-        ))
+        installChatHistoryTestHooks(detectLinks: detectPreviewLink)
     }
 
     func installPreviewHooks() {
@@ -83,66 +101,11 @@ extension ChatHistoryMediaModeTests {
             _ = image.setName(name)
             retainedPreviewImages.append(image)
         }
-        ChatHistoryUIHooks.install(.init(
-            peerInfoLink: { _, _, _, _, _, _ in "" },
-            followResolvedNameLink: { _, _, _, _, _, _, _ in "" },
-            botCommandLink: { command, _ in command },
-            codeLink: { code, _ in code },
-            hashtagLink: { hashtag, _ in hashtag },
-            externalLink: { _, _ in fatalError() },
-            giftLink: { _, _, _ in fatalError() },
-            inAppLink: { _, _, _, _, _, _, _, _, _ in PreviewInAppLink() },
-            executeLink: { _ in },
-            detectLinks: { string, _, _, _, _, _, _, _, _, _ in
-                let range = (string.string as NSString).range(of: "https://example.com/shoes")
-                guard range.location != NSNotFound else { return }
-                string.addAttribute(.link, value: NSObject(), range: range)
-                string.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: range)
-                string.addAttribute(.cursor, value: NSCursor.pointingHand, range: range)
-            },
-            copyContextText: { _ in "" },
-            applyCodeSyntax: { _, _, _, _, _, _, _, _, _, _, _ in },
-            generateSyntaxThemeParams: { _, _, _ in [:] },
-            makeShareMessageModal: { _, _ in nil },
-            makeShareGroupedMessagesModal: { _, _, _ in nil },
-            pushReactionPeerInfo: { _, _, _, _ in },
-            pushEditPeerInfo: { _, _, _ in },
-            openTopic: { _, _, _, _ in .complete() },
-            makeChannelParticipantController: { _, _, _ in nil },
-            participantModerationMenuItems: { _, _, _, _ in [] },
-            makeFragmentAdsInfoController: { _, _, _ in nil },
-            makeRichMessageTranslateModal: { _, _, _, _, _, _, _, _, _ in nil },
-            makePollTranslateModal: { _, _, _, _, _, _, _, _ in nil },
-            makeMessageTranslateModal: { _, _, _, _, _, _, _, _ in nil },
-            makeSelectedTextTranslateModal: { _, _, _, _, _, _, _ in nil },
-            makeTranscriptionTranslateModal: { _, _, _, _, _, _, _ in nil },
-            communityFilterCategories: { _ in .single([:]) },
-            chatListFilterPredicate: { _, _ in nil },
-            chatListFilterIsAllChats: { _ in false },
-            forumChatListItems: { _, _ in .single([]) },
-            makeDownloadSearch: { _ in },
-            folderEmoticonDrawable: { _ in fatalError() },
-            makeForwardMessagesObject: { _, _, _, _ in fatalError() },
-            antiSpamBotConfiguration: { _ in fatalError() },
-            checkForUpdates: {},
-            navigateToScheduledChat: { _, _, _ in },
-            messageNewReactions: { _, _, _ in
-                XCTFail("A preview reaction must not change the message")
-                return []
-            },
-            makeReactionsWindow: { _, _, _, _, _, _ in fatalError() },
-            currencyAmount: { _, amount, _ in amount },
-            currentCountriesConfiguration: { _ in fatalError() },
-            reactionSettings: { _ in .default },
-            chatListFilterTitle: { _ in "" },
-            emptyChatControllerType: { ViewController.self },
-            wallet: nil,
-            richText: nil
-        ))
+        installChatHistoryTestHooks(inAppLink: { PreviewInAppLink() }, detectLinks: detectPreviewLink)
     }
 
     func sharedCardAccount() throws -> MediaModeTestContext {
-        TelegramUtilsHooks.install(.init(animationsAreLite: { false }, isLite: { _ in false }, peerTitle: { _ in "" }, peerLetters: { _ in [] }, peerIsForum: { _ in false }, peerCompactTitle: { _ in "" }, repliesPeerId: { .init(0) }))
+        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         if let cachedCardAccount { return cachedCardAccount }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -161,11 +124,10 @@ extension ChatHistoryMediaModeTests {
             attributes.append(ReplyMessageAttribute(messageId: replyTo.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil))
             associated[replyTo.id] = replyTo
         }
-        return Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: chat.id, namespace: namespace, id: id),
-                       globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000,
-                       flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: attributes,
-                       media: media, peers: all, associatedMessages: associated, associatedMessageIds: [], associatedMedia: [:],
-                       associatedThreadInfo: nil, associatedStories: [:])
+        return makeChatTestMessage(
+            stableId: UInt32(id), id: MessageId(peerId: chat.id, namespace: namespace, id: id), timestamp: 1_800_000_000,
+            attributes: attributes, media: media, peers: all, associatedMessages: associated
+        )
     }
 
     func cardEntry(_ message: Message) -> ChatHistoryEntry {

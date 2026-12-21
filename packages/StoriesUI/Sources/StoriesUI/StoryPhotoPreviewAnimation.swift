@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import QuartzCore
 import SwiftSignalKit
 
 final class StoryPhotoPreviewAnimation {
@@ -14,17 +15,16 @@ final class StoryPhotoPreviewAnimation {
 
         func prepare() -> Bool {
             if frames != nil { return true }
-            let scale = min(1, 720 / CGFloat(image.width))
-            let size = CGSize(width: max(1, (CGFloat(image.width) * scale).rounded()),
-                              height: max(1, (CGFloat(image.height) * scale).rounded()))
-            let base: CGImage
-            if scale < 1, let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
-                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-                context.interpolationQuality = .high
-                context.draw(image, in: CGRect(origin: .zero, size: size))
-                base = context.makeImage() ?? image
-            } else {
-                base = image
+            var base = image
+            let width = 720
+            if image.width > width {
+                let height = max(1, Int((CGFloat(image.height) * (CGFloat(width) / CGFloat(image.width))).rounded()))
+                if let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                    bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                    context.interpolationQuality = .high
+                    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+                    base = context.makeImage() ?? image
+                }
             }
             frames = canvas.animatedPhotoFrames(base)
             return frames != nil

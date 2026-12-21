@@ -19,22 +19,16 @@ on save() {
         ai.saveAgent("saved", agentId, name, trim(instructions), nil)
     }
 }
+on open(id) { emit("save") }
+on disabled(id) { emit("save") }
 on saved(error, agent) {
     saving = false
     let message = assistantErrorText(error)
     if message == "" { ui.done(agent) } else { ui.info(message) }
 }
 
-Screen {
-    SectionGap()
-    Header(text: l10n("AIAgent.ProfileController.InstructionsHeader"))
-    Card { InputRow(text: $instructions, id: "instructions", placeholder: l10n("AIAgent.ProfileController.InstructionsPlaceholder"), limit: 8000) }
-    SectionGap()
-    Card {
-        Row(id: "save", enabled: !saving) {
-            RowTitle(text: saving ? l10n("AIAgent.ProfileController.Saving") : l10n("AIAgent.ProfileController.Save"), color: "accent", enabled: !saving)
-            Spacer()
-            if saving { RowLoading() }
-        }.onTap { emit("save") }
-    }
-}
+SettingsPage(sections: [
+    ["header": l10n("AIAgent.ProfileController.InstructionsHeader"), "rows": [
+        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIAgent.ProfileController.InstructionsPlaceholder"), "limit": 8000]]],
+    ["rows": [["kind": "action", "id": "save", "title": saving ? l10n("AIAgent.ProfileController.Saving") : l10n("AIAgent.ProfileController.Save"), "enabled": !saving, "loading": saving]]]
+])

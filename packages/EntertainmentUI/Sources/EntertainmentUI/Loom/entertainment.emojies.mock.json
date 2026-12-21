@@ -1,0 +1,3900 @@
+{
+  "width": 350,
+  "height": 520,
+  "scenarios": {
+    "emoji": {
+      "state": {
+        "ready": true,
+        "activeTab": "segments",
+        "activeSegment": 2,
+        "data": {
+          "ready": true,
+          "mode": "emoji",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": false,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": false,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 0,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": [
+            {
+              "id": "seg_1_header",
+              "kind": "stickyHeader",
+              "segmentId": 1,
+              "clearable": false
+            },
+            {
+              "id": "seg_1",
+              "kind": "unicodeBlock",
+              "isRecent": false,
+              "items": [
+                {
+                  "id": "u0",
+                  "emoji": "😀"
+                },
+                {
+                  "id": "u1",
+                  "emoji": "😃"
+                },
+                {
+                  "id": "u2",
+                  "emoji": "😄"
+                },
+                {
+                  "id": "u3",
+                  "emoji": "😁"
+                },
+                {
+                  "id": "u4",
+                  "emoji": "😆"
+                },
+                {
+                  "id": "u5",
+                  "emoji": "🥹"
+                },
+                {
+                  "id": "u6",
+                  "emoji": "😅"
+                },
+                {
+                  "id": "u7",
+                  "emoji": "😂"
+                },
+                {
+                  "id": "u8",
+                  "emoji": "🤣"
+                },
+                {
+                  "id": "u9",
+                  "emoji": "🥲"
+                },
+                {
+                  "id": "u10",
+                  "emoji": "☺️"
+                },
+                {
+                  "id": "u11",
+                  "emoji": "😊"
+                },
+                {
+                  "id": "u12",
+                  "emoji": "😇"
+                },
+                {
+                  "id": "u13",
+                  "emoji": "🙂"
+                },
+                {
+                  "id": "u14",
+                  "emoji": "🙃"
+                },
+                {
+                  "id": "u15",
+                  "emoji": "😉"
+                },
+                {
+                  "id": "u16",
+                  "emoji": "😌"
+                },
+                {
+                  "id": "u17",
+                  "emoji": "😍"
+                },
+                {
+                  "id": "u18",
+                  "emoji": "❤️"
+                },
+                {
+                  "id": "u19",
+                  "emoji": "👍🏻"
+                }
+              ]
+            },
+            {
+              "id": "pack_42",
+              "kind": "animatedBlock",
+              "packId": "42",
+              "title": "Cats",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": true,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_1",
+                  "media": "emoji:1",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_2",
+                  "media": "emoji:2",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_3",
+                  "media": "emoji:3",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_4",
+                  "media": "emoji:4",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_5",
+                  "media": "emoji:5",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_6",
+                  "media": "emoji:6",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_7",
+                  "media": "emoji:7",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_8",
+                  "media": "emoji:8",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_9",
+                  "media": "emoji:9",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_10",
+                  "media": "emoji:10",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 10
+            },
+            {
+              "id": "pack_44",
+              "kind": "animatedBlock",
+              "packId": "44",
+              "title": "Dogs",
+              "isBig": false,
+              "isInstalled": false,
+              "hasPremium": false,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_100",
+                  "media": "emoji:100",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_101",
+                  "media": "emoji:101",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_102",
+                  "media": "emoji:102",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_103",
+                  "media": "emoji:103",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_104",
+                  "media": "emoji:104",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_105",
+                  "media": "emoji:105",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_106",
+                  "media": "emoji:106",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_107",
+                  "media": "emoji:107",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 40,
+              "materialized": 23
+            }
+          ]
+        }
+      }
+    },
+    "packs": {
+      "state": {
+        "ready": true,
+        "activeTab": "pack_42",
+        "selection": [
+          {
+            "kind": "builtin",
+            "key": "😀",
+            "order": 1,
+            "type": "normal"
+          },
+          {
+            "kind": "builtin",
+            "key": "❤",
+            "order": 2,
+            "type": "normal"
+          },
+          {
+            "kind": "custom",
+            "key": "3",
+            "order": null,
+            "type": "normal"
+          },
+          {
+            "kind": "custom",
+            "key": "4",
+            "order": 3,
+            "type": "normal"
+          },
+          {
+            "kind": "custom",
+            "key": "5",
+            "order": null,
+            "type": "transparent"
+          }
+        ],
+        "data": {
+          "ready": true,
+          "mode": "emoji",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": false,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": false,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 0,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": [
+            {
+              "id": "seg_1_header",
+              "kind": "stickyHeader",
+              "segmentId": 1,
+              "clearable": false
+            },
+            {
+              "id": "seg_1",
+              "kind": "unicodeBlock",
+              "isRecent": false,
+              "items": [
+                {
+                  "id": "u0",
+                  "emoji": "😀"
+                },
+                {
+                  "id": "u1",
+                  "emoji": "😃"
+                },
+                {
+                  "id": "u2",
+                  "emoji": "😄"
+                },
+                {
+                  "id": "u3",
+                  "emoji": "😁"
+                },
+                {
+                  "id": "u4",
+                  "emoji": "😆"
+                },
+                {
+                  "id": "u5",
+                  "emoji": "🥹"
+                },
+                {
+                  "id": "u6",
+                  "emoji": "😅"
+                },
+                {
+                  "id": "u7",
+                  "emoji": "😂"
+                },
+                {
+                  "id": "u8",
+                  "emoji": "🤣"
+                },
+                {
+                  "id": "u9",
+                  "emoji": "🥲"
+                },
+                {
+                  "id": "u10",
+                  "emoji": "☺️"
+                },
+                {
+                  "id": "u11",
+                  "emoji": "😊"
+                },
+                {
+                  "id": "u12",
+                  "emoji": "😇"
+                },
+                {
+                  "id": "u13",
+                  "emoji": "🙂"
+                },
+                {
+                  "id": "u14",
+                  "emoji": "🙃"
+                },
+                {
+                  "id": "u15",
+                  "emoji": "😉"
+                },
+                {
+                  "id": "u16",
+                  "emoji": "😌"
+                },
+                {
+                  "id": "u17",
+                  "emoji": "😍"
+                },
+                {
+                  "id": "u18",
+                  "emoji": "❤️"
+                },
+                {
+                  "id": "u19",
+                  "emoji": "👍🏻"
+                }
+              ]
+            },
+            {
+              "id": "pack_42",
+              "kind": "animatedBlock",
+              "packId": "42",
+              "title": "Cats",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": true,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_1",
+                  "media": "emoji:1",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_2",
+                  "media": "emoji:2",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_3",
+                  "media": "emoji:3",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_4",
+                  "media": "emoji:4",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_5",
+                  "media": "emoji:5",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_6",
+                  "media": "emoji:6",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_7",
+                  "media": "emoji:7",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_8",
+                  "media": "emoji:8",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_9",
+                  "media": "emoji:9",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_10",
+                  "media": "emoji:10",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 10
+            },
+            {
+              "id": "pack_44",
+              "kind": "animatedBlock",
+              "packId": "44",
+              "title": "Dogs",
+              "isBig": false,
+              "isInstalled": false,
+              "hasPremium": false,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_100",
+                  "media": "emoji:100",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_101",
+                  "media": "emoji:101",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_102",
+                  "media": "emoji:102",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_103",
+                  "media": "emoji:103",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_104",
+                  "media": "emoji:104",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_105",
+                  "media": "emoji:105",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_106",
+                  "media": "emoji:106",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_107",
+                  "media": "emoji:107",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 40,
+              "materialized": 23
+            }
+          ]
+        }
+      }
+    },
+    "recent": {
+      "state": {
+        "ready": true,
+        "activeTab": "recent",
+        "selection": [
+          {
+            "kind": "builtin",
+            "key": "😀",
+            "order": 1,
+            "type": "normal"
+          },
+          {
+            "kind": "builtin",
+            "key": "❤",
+            "order": 2,
+            "type": "normal"
+          },
+          {
+            "kind": "custom",
+            "key": "3",
+            "order": null,
+            "type": "normal"
+          },
+          {
+            "kind": "custom",
+            "key": "4",
+            "order": 3,
+            "type": "normal"
+          },
+          {
+            "kind": "custom",
+            "key": "5",
+            "order": null,
+            "type": "transparent"
+          }
+        ],
+        "data": {
+          "ready": true,
+          "mode": "emoji",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": true,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": false,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 0,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": [
+            {
+              "id": "seg_1_header",
+              "kind": "stickyHeader",
+              "segmentId": 1,
+              "clearable": false
+            },
+            {
+              "id": "seg_1",
+              "kind": "unicodeBlock",
+              "isRecent": false,
+              "items": [
+                {
+                  "id": "u0",
+                  "emoji": "😀"
+                },
+                {
+                  "id": "u1",
+                  "emoji": "😃"
+                },
+                {
+                  "id": "u2",
+                  "emoji": "😄"
+                },
+                {
+                  "id": "u3",
+                  "emoji": "😁"
+                },
+                {
+                  "id": "u4",
+                  "emoji": "😆"
+                },
+                {
+                  "id": "u5",
+                  "emoji": "🥹"
+                },
+                {
+                  "id": "u6",
+                  "emoji": "😅"
+                },
+                {
+                  "id": "u7",
+                  "emoji": "😂"
+                },
+                {
+                  "id": "u8",
+                  "emoji": "🤣"
+                },
+                {
+                  "id": "u9",
+                  "emoji": "🥲"
+                },
+                {
+                  "id": "u10",
+                  "emoji": "☺️"
+                },
+                {
+                  "id": "u11",
+                  "emoji": "😊"
+                },
+                {
+                  "id": "u12",
+                  "emoji": "😇"
+                },
+                {
+                  "id": "u13",
+                  "emoji": "🙂"
+                },
+                {
+                  "id": "u14",
+                  "emoji": "🙃"
+                },
+                {
+                  "id": "u15",
+                  "emoji": "😉"
+                },
+                {
+                  "id": "u16",
+                  "emoji": "😌"
+                },
+                {
+                  "id": "u17",
+                  "emoji": "😍"
+                },
+                {
+                  "id": "u18",
+                  "emoji": "❤️"
+                },
+                {
+                  "id": "u19",
+                  "emoji": "👍🏻"
+                }
+              ]
+            },
+            {
+              "id": "pack_42",
+              "kind": "animatedBlock",
+              "packId": "42",
+              "title": "Cats",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": true,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_1",
+                  "media": "emoji:1",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_2",
+                  "media": "emoji:2",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_3",
+                  "media": "emoji:3",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_4",
+                  "media": "emoji:4",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_5",
+                  "media": "emoji:5",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_6",
+                  "media": "emoji:6",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_7",
+                  "media": "emoji:7",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_8",
+                  "media": "emoji:8",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_9",
+                  "media": "emoji:9",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_10",
+                  "media": "emoji:10",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 10
+            },
+            {
+              "id": "pack_44",
+              "kind": "animatedBlock",
+              "packId": "44",
+              "title": "Dogs",
+              "isBig": false,
+              "isInstalled": false,
+              "hasPremium": false,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_100",
+                  "media": "emoji:100",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_101",
+                  "media": "emoji:101",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_102",
+                  "media": "emoji:102",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_103",
+                  "media": "emoji:103",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_104",
+                  "media": "emoji:104",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_105",
+                  "media": "emoji:105",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_106",
+                  "media": "emoji:106",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_107",
+                  "media": "emoji:107",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 40,
+              "materialized": 23
+            }
+          ]
+        }
+      }
+    },
+    "reactions": {
+      "state": {
+        "ready": true,
+        "activeTab": "recent",
+        "popupMaterial": "glass",
+        "data": {
+          "ready": true,
+          "mode": "reactions",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": false,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": false,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 3,
+          "topReactionCount": 4,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": [
+            {
+              "id": "reactions_recent_header",
+              "kind": "stickyHeader",
+              "clearable": true
+            },
+            {
+              "id": "reactions_popular",
+              "kind": "animatedBlock",
+              "packId": "",
+              "title": "",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": false,
+              "groupEmojiPack": false,
+              "isRecent": true,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_200",
+                  "media": "reaction:200",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": true,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_201",
+                  "media": "reaction:201",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_202",
+                  "media": "reaction:202",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_203",
+                  "media": "reaction:203",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_204",
+                  "media": "reaction:204",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_205",
+                  "media": "reaction:205",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_206",
+                  "media": "reaction:206",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_207",
+                  "media": "reaction:207",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 8
+            },
+            {
+              "id": "pack_45",
+              "kind": "animatedBlock",
+              "packId": "45",
+              "title": "Locked",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": true,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_300",
+                  "media": "emoji:300",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_301",
+                  "media": "emoji:301",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_302",
+                  "media": "emoji:302",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_303",
+                  "media": "emoji:303",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_304",
+                  "media": "emoji:304",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_305",
+                  "media": "emoji:305",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 6
+            }
+          ]
+        }
+      }
+    },
+    "popup-blur": {
+      "state": {
+        "ready": true,
+        "activeTab": "pack_43",
+        "popupMaterial": "blur",
+        "data": {
+          "ready": true,
+          "mode": "reactions",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": false,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": false,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 3,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": [
+            {
+              "id": "reactions_recent_header",
+              "kind": "stickyHeader",
+              "clearable": true
+            },
+            {
+              "id": "reactions_popular",
+              "kind": "animatedBlock",
+              "packId": "",
+              "title": "",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": false,
+              "groupEmojiPack": false,
+              "isRecent": true,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_200",
+                  "media": "reaction:200",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": true,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_201",
+                  "media": "reaction:201",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_202",
+                  "media": "reaction:202",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_203",
+                  "media": "reaction:203",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_204",
+                  "media": "reaction:204",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_205",
+                  "media": "reaction:205",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_206",
+                  "media": "reaction:206",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_207",
+                  "media": "reaction:207",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 8
+            },
+            {
+              "id": "pack_45",
+              "kind": "animatedBlock",
+              "packId": "45",
+              "title": "Locked",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": true,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_300",
+                  "media": "emoji:300",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_301",
+                  "media": "emoji:301",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_302",
+                  "media": "emoji:302",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_303",
+                  "media": "emoji:303",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_304",
+                  "media": "emoji:304",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_305",
+                  "media": "emoji:305",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 6
+            }
+          ]
+        }
+      }
+    },
+    "glass": {
+      "state": {
+        "ready": true,
+        "activeTab": "pack_44",
+        "data": {
+          "ready": true,
+          "mode": "emoji",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": true,
+          "showsGlassSurface": true,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": false,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 0,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": [
+            {
+              "id": "seg_1_header",
+              "kind": "stickyHeader",
+              "segmentId": 1,
+              "clearable": false
+            },
+            {
+              "id": "seg_1",
+              "kind": "unicodeBlock",
+              "isRecent": false,
+              "items": [
+                {
+                  "id": "u0",
+                  "emoji": "😀"
+                },
+                {
+                  "id": "u1",
+                  "emoji": "😃"
+                },
+                {
+                  "id": "u2",
+                  "emoji": "😄"
+                },
+                {
+                  "id": "u3",
+                  "emoji": "😁"
+                },
+                {
+                  "id": "u4",
+                  "emoji": "😆"
+                },
+                {
+                  "id": "u5",
+                  "emoji": "🥹"
+                },
+                {
+                  "id": "u6",
+                  "emoji": "😅"
+                },
+                {
+                  "id": "u7",
+                  "emoji": "😂"
+                },
+                {
+                  "id": "u8",
+                  "emoji": "🤣"
+                },
+                {
+                  "id": "u9",
+                  "emoji": "🥲"
+                },
+                {
+                  "id": "u10",
+                  "emoji": "☺️"
+                },
+                {
+                  "id": "u11",
+                  "emoji": "😊"
+                },
+                {
+                  "id": "u12",
+                  "emoji": "😇"
+                },
+                {
+                  "id": "u13",
+                  "emoji": "🙂"
+                },
+                {
+                  "id": "u14",
+                  "emoji": "🙃"
+                },
+                {
+                  "id": "u15",
+                  "emoji": "😉"
+                },
+                {
+                  "id": "u16",
+                  "emoji": "😌"
+                },
+                {
+                  "id": "u17",
+                  "emoji": "😍"
+                },
+                {
+                  "id": "u18",
+                  "emoji": "❤️"
+                },
+                {
+                  "id": "u19",
+                  "emoji": "👍🏻"
+                }
+              ]
+            },
+            {
+              "id": "pack_42",
+              "kind": "animatedBlock",
+              "packId": "42",
+              "title": "Cats",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": true,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_1",
+                  "media": "emoji:1",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_2",
+                  "media": "emoji:2",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_3",
+                  "media": "emoji:3",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_4",
+                  "media": "emoji:4",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_5",
+                  "media": "emoji:5",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_6",
+                  "media": "emoji:6",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_7",
+                  "media": "emoji:7",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_8",
+                  "media": "emoji:8",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_9",
+                  "media": "emoji:9",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_10",
+                  "media": "emoji:10",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 10
+            },
+            {
+              "id": "pack_44",
+              "kind": "animatedBlock",
+              "packId": "44",
+              "title": "Dogs",
+              "isBig": false,
+              "isInstalled": false,
+              "hasPremium": false,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_100",
+                  "media": "emoji:100",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_101",
+                  "media": "emoji:101",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_102",
+                  "media": "emoji:102",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_103",
+                  "media": "emoji:103",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_104",
+                  "media": "emoji:104",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_105",
+                  "media": "emoji:105",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_106",
+                  "media": "emoji:106",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_107",
+                  "media": "emoji:107",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 40,
+              "materialized": 23
+            }
+          ]
+        }
+      }
+    },
+    "category": {
+      "state": {
+        "ready": true,
+        "selectedCategory": "smile",
+        "data": {
+          "ready": true,
+          "mode": "emoji",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": false,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": false,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 0,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": [
+            {
+              "id": "seg_1_header",
+              "kind": "stickyHeader",
+              "segmentId": 1,
+              "clearable": false
+            },
+            {
+              "id": "seg_1",
+              "kind": "unicodeBlock",
+              "isRecent": false,
+              "items": [
+                {
+                  "id": "u0",
+                  "emoji": "😀"
+                },
+                {
+                  "id": "u1",
+                  "emoji": "😃"
+                },
+                {
+                  "id": "u2",
+                  "emoji": "😄"
+                },
+                {
+                  "id": "u3",
+                  "emoji": "😁"
+                },
+                {
+                  "id": "u4",
+                  "emoji": "😆"
+                },
+                {
+                  "id": "u5",
+                  "emoji": "🥹"
+                },
+                {
+                  "id": "u6",
+                  "emoji": "😅"
+                },
+                {
+                  "id": "u7",
+                  "emoji": "😂"
+                },
+                {
+                  "id": "u8",
+                  "emoji": "🤣"
+                },
+                {
+                  "id": "u9",
+                  "emoji": "🥲"
+                },
+                {
+                  "id": "u10",
+                  "emoji": "☺️"
+                },
+                {
+                  "id": "u11",
+                  "emoji": "😊"
+                },
+                {
+                  "id": "u12",
+                  "emoji": "😇"
+                },
+                {
+                  "id": "u13",
+                  "emoji": "🙂"
+                },
+                {
+                  "id": "u14",
+                  "emoji": "🙃"
+                },
+                {
+                  "id": "u15",
+                  "emoji": "😉"
+                },
+                {
+                  "id": "u16",
+                  "emoji": "😌"
+                },
+                {
+                  "id": "u17",
+                  "emoji": "😍"
+                },
+                {
+                  "id": "u18",
+                  "emoji": "❤️"
+                },
+                {
+                  "id": "u19",
+                  "emoji": "👍🏻"
+                }
+              ]
+            },
+            {
+              "id": "pack_42",
+              "kind": "animatedBlock",
+              "packId": "42",
+              "title": "Cats",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": true,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_1",
+                  "media": "emoji:1",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_2",
+                  "media": "emoji:2",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_3",
+                  "media": "emoji:3",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_4",
+                  "media": "emoji:4",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_5",
+                  "media": "emoji:5",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_6",
+                  "media": "emoji:6",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_7",
+                  "media": "emoji:7",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_8",
+                  "media": "emoji:8",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_9",
+                  "media": "emoji:9",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_10",
+                  "media": "emoji:10",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 10
+            },
+            {
+              "id": "pack_44",
+              "kind": "animatedBlock",
+              "packId": "44",
+              "title": "Dogs",
+              "isBig": false,
+              "isInstalled": false,
+              "hasPremium": false,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_100",
+                  "media": "emoji:100",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_101",
+                  "media": "emoji:101",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_102",
+                  "media": "emoji:102",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_103",
+                  "media": "emoji:103",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_104",
+                  "media": "emoji:104",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_105",
+                  "media": "emoji:105",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_106",
+                  "media": "emoji:106",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_107",
+                  "media": "emoji:107",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 40,
+              "materialized": 23
+            }
+          ]
+        }
+      }
+    },
+    "search-loading": {
+      "state": {
+        "ready": true,
+        "query": "cat",
+        "searchFocused": true,
+        "data": {
+          "ready": true,
+          "mode": "emoji",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": false,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": true,
+          "searchLoading": true,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 0,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": []
+        }
+      }
+    },
+    "search-empty": {
+      "state": {
+        "ready": true,
+        "query": "zzzz",
+        "searchFocused": true,
+        "data": {
+          "ready": true,
+          "mode": "emoji",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": false,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": true,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 0,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": []
+        }
+      }
+    },
+    "status": {
+      "state": {
+        "ready": true,
+        "menuPanel": true,
+        "activeTab": "pack_42",
+        "data": {
+          "ready": true,
+          "mode": "status",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": false,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 0,
+          "searchActive": false,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 2,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 0,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": [
+            {
+              "id": "seg_1_header",
+              "kind": "stickyHeader",
+              "segmentId": 1,
+              "clearable": false
+            },
+            {
+              "id": "seg_1",
+              "kind": "unicodeBlock",
+              "isRecent": false,
+              "items": [
+                {
+                  "id": "u0",
+                  "emoji": "😀"
+                },
+                {
+                  "id": "u1",
+                  "emoji": "😃"
+                },
+                {
+                  "id": "u2",
+                  "emoji": "😄"
+                },
+                {
+                  "id": "u3",
+                  "emoji": "😁"
+                },
+                {
+                  "id": "u4",
+                  "emoji": "😆"
+                },
+                {
+                  "id": "u5",
+                  "emoji": "🥹"
+                },
+                {
+                  "id": "u6",
+                  "emoji": "😅"
+                },
+                {
+                  "id": "u7",
+                  "emoji": "😂"
+                },
+                {
+                  "id": "u8",
+                  "emoji": "🤣"
+                },
+                {
+                  "id": "u9",
+                  "emoji": "🥲"
+                },
+                {
+                  "id": "u10",
+                  "emoji": "☺️"
+                },
+                {
+                  "id": "u11",
+                  "emoji": "😊"
+                },
+                {
+                  "id": "u12",
+                  "emoji": "😇"
+                },
+                {
+                  "id": "u13",
+                  "emoji": "🙂"
+                },
+                {
+                  "id": "u14",
+                  "emoji": "🙃"
+                },
+                {
+                  "id": "u15",
+                  "emoji": "😉"
+                },
+                {
+                  "id": "u16",
+                  "emoji": "😌"
+                },
+                {
+                  "id": "u17",
+                  "emoji": "😍"
+                },
+                {
+                  "id": "u18",
+                  "emoji": "❤️"
+                },
+                {
+                  "id": "u19",
+                  "emoji": "👍🏻"
+                }
+              ]
+            },
+            {
+              "id": "pack_42",
+              "kind": "animatedBlock",
+              "packId": "42",
+              "title": "Cats",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": true,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_1",
+                  "media": "emoji:1",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_2",
+                  "media": "emoji:2",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_3",
+                  "media": "emoji:3",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_4",
+                  "media": "emoji:4",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_5",
+                  "media": "emoji:5",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_6",
+                  "media": "emoji:6",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_7",
+                  "media": "emoji:7",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_8",
+                  "media": "emoji:8",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_9",
+                  "media": "emoji:9",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_10",
+                  "media": "emoji:10",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 10
+            },
+            {
+              "id": "pack_44",
+              "kind": "animatedBlock",
+              "packId": "44",
+              "title": "Dogs",
+              "isBig": false,
+              "isInstalled": false,
+              "hasPremium": false,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_100",
+                  "media": "emoji:100",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_101",
+                  "media": "emoji:101",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_102",
+                  "media": "emoji:102",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_103",
+                  "media": "emoji:103",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_104",
+                  "media": "emoji:104",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_105",
+                  "media": "emoji:105",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_106",
+                  "media": "emoji:106",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_107",
+                  "media": "emoji:107",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 40,
+              "materialized": 23
+            }
+          ]
+        }
+      }
+    },
+    "panel": {
+      "state": {
+        "ready": true,
+        "activeTab": "pack_42",
+        "selection": [
+          {
+            "kind": "builtin",
+            "key": "😀",
+            "order": 1,
+            "type": "normal"
+          },
+          {
+            "kind": "builtin",
+            "key": "❤",
+            "order": 2,
+            "type": "normal"
+          },
+          {
+            "kind": "custom",
+            "key": "3",
+            "order": null,
+            "type": "normal"
+          },
+          {
+            "kind": "custom",
+            "key": "4",
+            "order": 3,
+            "type": "normal"
+          },
+          {
+            "kind": "custom",
+            "key": "5",
+            "order": null,
+            "type": "transparent"
+          }
+        ],
+        "data": {
+          "ready": true,
+          "mode": "emoji",
+          "isPremium": false,
+          "userIsPremium": false,
+          "isSelfChat": false,
+          "ignorePremium": false,
+          "isGlass": false,
+          "showsGlassSurface": false,
+          "canDrag": false,
+          "canSendLarge": false,
+          "debugFocusFilter": false,
+          "bottomInset": 56,
+          "searchActive": false,
+          "searchLoading": false,
+          "hasMoreSearch": false,
+          "categories": [
+            {
+              "id": "love",
+              "title": "Love",
+              "icon": "icon.emojiCategoryLove",
+              "media": ""
+            },
+            {
+              "id": "smile",
+              "title": "Smile",
+              "icon": "",
+              "media": "emoji:category:smile"
+            },
+            {
+              "id": "party",
+              "title": "Party",
+              "icon": "icon.emojiCategoryParty",
+              "media": ""
+            }
+          ],
+          "recentStatusCount": 0,
+          "featuredStatusCount": 0,
+          "recentReactionCount": 0,
+          "topReactionCount": 0,
+          "recentTabIcon": "icon.emojiRecentTab",
+          "tints": {
+            "icon": "grayIcon",
+            "activeIcon": "text",
+            "media": "text",
+            "recent": "grayIcon",
+            "recentActive": "accent"
+          },
+          "customTint": null,
+          "segments": [
+            {
+              "id": 1,
+              "icon": "icon.emojiSegment1",
+              "activeIcon": "icon.emojiSegment1Active"
+            },
+            {
+              "id": 2,
+              "icon": "icon.emojiSegment2",
+              "activeIcon": "icon.emojiSegment2Active"
+            },
+            {
+              "id": 3,
+              "icon": "icon.emojiSegment3",
+              "activeIcon": "icon.emojiSegment3Active"
+            },
+            {
+              "id": 4,
+              "icon": "icon.emojiSegment4",
+              "activeIcon": "icon.emojiSegment4Active"
+            },
+            {
+              "id": 5,
+              "icon": "icon.emojiSegment5",
+              "activeIcon": "icon.emojiSegment5Active"
+            },
+            {
+              "id": 6,
+              "icon": "icon.emojiSegment6",
+              "activeIcon": "icon.emojiSegment6Active"
+            }
+          ],
+          "packTabs": [
+            {
+              "id": "42",
+              "media": "pack:42",
+              "tint": "accent",
+              "title": "Cats",
+              "isInstalled": true,
+              "hasPremium": true
+            },
+            {
+              "id": "43",
+              "media": "pack:43",
+              "tint": "",
+              "title": "",
+              "isInstalled": true,
+              "hasPremium": false
+            },
+            {
+              "id": "44",
+              "media": "pack:44",
+              "tint": "text",
+              "title": "Dogs",
+              "isInstalled": false,
+              "hasPremium": false
+            }
+          ],
+          "messageEffects": [],
+          "effectSearchValues": null,
+          "sections": [
+            {
+              "id": "seg_1_header",
+              "kind": "stickyHeader",
+              "segmentId": 1,
+              "clearable": false
+            },
+            {
+              "id": "seg_1",
+              "kind": "unicodeBlock",
+              "isRecent": false,
+              "items": [
+                {
+                  "id": "u0",
+                  "emoji": "😀"
+                },
+                {
+                  "id": "u1",
+                  "emoji": "😃"
+                },
+                {
+                  "id": "u2",
+                  "emoji": "😄"
+                },
+                {
+                  "id": "u3",
+                  "emoji": "😁"
+                },
+                {
+                  "id": "u4",
+                  "emoji": "😆"
+                },
+                {
+                  "id": "u5",
+                  "emoji": "🥹"
+                },
+                {
+                  "id": "u6",
+                  "emoji": "😅"
+                },
+                {
+                  "id": "u7",
+                  "emoji": "😂"
+                },
+                {
+                  "id": "u8",
+                  "emoji": "🤣"
+                },
+                {
+                  "id": "u9",
+                  "emoji": "🥲"
+                },
+                {
+                  "id": "u10",
+                  "emoji": "☺️"
+                },
+                {
+                  "id": "u11",
+                  "emoji": "😊"
+                },
+                {
+                  "id": "u12",
+                  "emoji": "😇"
+                },
+                {
+                  "id": "u13",
+                  "emoji": "🙂"
+                },
+                {
+                  "id": "u14",
+                  "emoji": "🙃"
+                },
+                {
+                  "id": "u15",
+                  "emoji": "😉"
+                },
+                {
+                  "id": "u16",
+                  "emoji": "😌"
+                },
+                {
+                  "id": "u17",
+                  "emoji": "😍"
+                },
+                {
+                  "id": "u18",
+                  "emoji": "❤️"
+                },
+                {
+                  "id": "u19",
+                  "emoji": "👍🏻"
+                }
+              ]
+            },
+            {
+              "id": "pack_42",
+              "kind": "animatedBlock",
+              "packId": "42",
+              "title": "Cats",
+              "isBig": false,
+              "isInstalled": true,
+              "hasPremium": true,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_1",
+                  "media": "emoji:1",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_2",
+                  "media": "emoji:2",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_3",
+                  "media": "emoji:3",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_4",
+                  "media": "emoji:4",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_5",
+                  "media": "emoji:5",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_6",
+                  "media": "emoji:6",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_7",
+                  "media": "emoji:7",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_8",
+                  "media": "emoji:8",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_9",
+                  "media": "emoji:9",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_10",
+                  "media": "emoji:10",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 10
+            },
+            {
+              "id": "pack_44",
+              "kind": "animatedBlock",
+              "packId": "44",
+              "title": "Dogs",
+              "isBig": false,
+              "isInstalled": false,
+              "hasPremium": false,
+              "groupEmojiPack": false,
+              "isRecent": false,
+              "isCollectibles": false,
+              "isStatusCap": false,
+              "items": [
+                {
+                  "id": "0_100",
+                  "media": "emoji:100",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_101",
+                  "media": "emoji:101",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_102",
+                  "media": "emoji:102",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_103",
+                  "media": "emoji:103",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_104",
+                  "media": "emoji:104",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_105",
+                  "media": "emoji:105",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_106",
+                  "media": "emoji:106",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                },
+                {
+                  "id": "0_107",
+                  "media": "emoji:107",
+                  "label": "",
+                  "placeholder": false,
+                  "stickerText": null,
+                  "collectible": false,
+                  "hasReactionStickerText": false,
+                  "isPremium": false
+                }
+              ],
+              "totalCount": 40,
+              "materialized": 23
+            }
+          ]
+        }
+      }
+    }
+  }
+}

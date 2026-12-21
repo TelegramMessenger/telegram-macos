@@ -8,14 +8,14 @@ state heading = ""
 state detail = ""
 
 on primary() { emit("switch") }
+on open(id) { if id == "changes" { emit("changes") } else if id == "keep" { emit("keep") } }
 
-Screen {
-    Text(detail).font(.body).color(.text).textAlign(.center).padding(h: pageInset, top: 4).fillWidth().id("detail")
-    SectionGap()
-    Card {
-        ActionRow(title: l10n("Plugins.ShowChanges"), id: "changes", color: "accent").onTap { emit("changes") }
-        RowSeparator()
-        ActionRow(title: l10n("Plugins.KeepEditing"), id: "keep", color: "accent").onTap { emit("keep") }
-    }
+FormPage(sections: [
+    ["id": "detail", "gap": 0],
+    ["rows": [
+        ["kind": "action", "id": "changes", "title": l10n("Plugins.ShowChanges")],
+        ["kind": "action", "id": "keep", "title": l10n("Plugins.KeepEditing")]]]
+]) {
+    slot section(s) { Label(text: detail, role: .primary).textAlign(.center).padding(h: pageInset, top: 4).fillWidth().id("detail") }
     SectionGap()
 }

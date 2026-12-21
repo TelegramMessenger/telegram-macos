@@ -1,0 +1,57 @@
+test "A copied transcript keeps forwarded authors, optional dates, and row spacing" {
+    handle("selectedMessages", args: [[
+        ["author": "Gina", "forwardAuthor": "Original author", "date": 1797435130],
+        ["author": "Veronika"]
+    ]])
+    expect(state("output") == ["> Original author, [" + formatDate(1797435130, "dateTimeSeconds") + "]:\n", "\n\n> Veronika:\n"])
+}
+
+test "Quote headings use the quoted author and a missing excerpt leaves only the title" {
+    expect(replyAuthor(["author": "Gina", "forwardAuthor": "Original", "quote": false]) == "Original")
+    expect(replyAuthor(["author": "Gina", "forwardAuthor": "Original", "quote": true]) == "Gina")
+    expect(replyLine(["author": "Gina", "quote": false]) == replyTitle(["author": "Gina", "quote": false]))
+    expect(replyLine(["author": "Gina", "quote": true, "firstLine": "quoted text"]) == replyTitle(["author": "Gina", "quote": true]) + ": quoted text")
+}
+
+test "Excerpt limits count displayed characters" {
+    expect(replyExcerpt("a👨‍👩‍👧‍👦b") == "a👨‍👩‍👧‍👦b")
+    expect(replyExcerpt(padEnd("", 100, "é")) == padEnd("", 100, "é"))
+    expect(replyExcerpt(padEnd("", 101, "é")) == padEnd("", 100, "é") + "…")
+}
+
+test "Selected ranges copy earlier rows first and keep range order, headings, and partial markers" {
+    handle("selectedRanges", args: [[
+        ["input": 0, "id": 0, "position": 0, "index": 0, "header": "Later:", "lastUnit": 108, "valid": true, "location": 0, "length": 4, "textLength": 4],
+        ["input": 1, "id": 1, "position": 1, "index": 1, "lastUnit": 100, "valid": true, "location": 0, "length": 6, "textLength": 8],
+        ["input": 2, "id": 1, "position": 1, "index": 0, "message": ["author": "Earlier"], "lastUnit": 116, "valid": true, "location": 4, "length": 5, "textLength": 9]
+    ], 2])
+    expect(state("output") == [
+        ["input": 2, "before": "Earlier:\n...", "after": "", "newline": true],
+        ["input": 1, "before": "", "after": "...", "newline": true],
+        ["input": 0, "before": "\n\nLater:\n", "after": "", "newline": false]
+    ])
+}
+
+test "A single row copies with neither headings nor partial markers" {
+    handle("selectedRanges", args: [[
+        ["input": 0, "id": 0, "position": 0, "index": 0, "header": "Hidden header", "lastUnit": 116, "valid": true, "location": 3, "length": 4, "textLength": 8],
+        ["input": 1, "id": 0, "position": 0, "index": 1, "lastUnit": 114, "valid": true, "location": 0, "length": 5, "textLength": 5]
+    ], 1])
+    expect(state("output") == [
+        ["input": 0, "before": "", "after": "", "newline": true],
+        ["input": 1, "before": "", "after": "", "newline": false]
+    ])
+}
+
+test "Trailing CRLF keeps the additional separator while a bare LF stands alone" {
+    handle("selectedRanges", args: [[
+        ["input": 0, "id": 0, "position": 0, "index": 0, "lastUnit": 10, "previousUnit": 13, "valid": true, "location": 0, "length": 3, "textLength": 3],
+        ["input": 1, "id": 0, "position": 0, "index": 1, "lastUnit": 10, "previousUnit": 120, "valid": true, "location": 0, "length": 2, "textLength": 2],
+        ["input": 2, "id": 0, "position": 0, "index": 2, "valid": false]
+    ], 1])
+    expect(state("output") == [
+        ["input": 0, "before": "", "after": "", "newline": true],
+        ["input": 1, "before": "", "after": "", "newline": false],
+        ["input": 2, "before": "", "after": "", "newline": false]
+    ])
+}

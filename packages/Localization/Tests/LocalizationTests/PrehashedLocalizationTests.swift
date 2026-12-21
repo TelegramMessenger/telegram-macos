@@ -60,6 +60,35 @@ final class PrehashedLocalizationTests: XCTestCase {
         XCTAssertEqual(translate(key: "App.Missing", hash: 0xB415773069432358, [], language: french), "App.Missing")
     }
 
+    func testEmptyArgumentsUseTheRequestedKeyAndStillApplyFormatting() {
+        let primary = Language(languageCode: "fr", customPluralizationCode: nil, strings: [:])
+        let secondary = Language(languageCode: "en", customPluralizationCode: nil, strings: [
+            "Test.Count_ZeroValueHolder": "None",
+            "Test.Count_one": "%d item",
+            "Test.Count_other": "[%d] items",
+            "App.Format": "From %@",
+            "App": "100%",
+            "App.Zero": "UndefinedKey"
+        ])
+        let language = TelegramLocalization(primaryLanguage: primary, secondaryLanguage: secondary, localizedName: "Custom")
+        let recorder = LocalizedTextRecorder(value: "Alice")
+        LocalizedArguments.record(recorder) {
+            let formatted = translate(key: "App.Format", hash: nil, ["Alice"], language: language)
+            XCTAssertEqual(recorder.range, NSRange(location: 5, length: 5))
+            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [], language: language, pluralHashes: testCountHashes), "[] items")
+            XCTAssertNil(recorder.range)
+            XCTAssertEqual(recorder.range(in: formatted), NSRange(location: 5, length: 5))
+            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [], language: language), "[] items")
+            XCTAssertEqual(translate(key: "App.Format", hash: 0x17A280197E3EF5DA, [], language: language), "From ")
+            XCTAssertEqual(translate(key: "App", hash: 0x66A9F0C495DE30B7, [], language: language), "100%")
+            XCTAssertEqual(translate(key: "App.Missing", hash: nil, [], language: language), "App.Missing")
+            XCTAssertEqual(translate(key: "App.Format", hash: nil, ["Alice"], language: language), formatted)
+            XCTAssertNotNil(recorder.range)
+            XCTAssertEqual(translate(key: "App.Zero", hash: 0xF631BA8F0F218F37, [], language: language), "UndefinedKey")
+            XCTAssertNil(recorder.range)
+        }
+    }
+
     func testHashedPluralMatchesNamedPluralWithZeroAndSecondaryForms() {
         let primary = Language(languageCode: "custom", customPluralizationCode: "ru", strings: [
             "Test.Count_ZeroValueHolder": "None",
@@ -87,6 +116,28 @@ final class PrehashedLocalizationTests: XCTestCase {
         }
     }
 
+    func testPluralRulesFollowEachSnapshotAndCustomCodePrecedence() {
+        let strings = ["Test.Count_few": "few %d", "Test.Count_other": "other %d"]
+        let russian = Language(languageCode: "ru_RU", customPluralizationCode: nil, strings: strings)
+        let english = Language(languageCode: "en", customPluralizationCode: nil, strings: strings)
+        let russianOverride = Language(languageCode: "en", customPluralizationCode: "RU-raw", strings: strings)
+        let englishOverride = Language(languageCode: "ru", customPluralizationCode: "en", strings: strings)
+        let cases: [(Language, Language?, String, String)] = [
+            (russian, nil, "ru_RU", "few 2"),
+            (russian, english, "en", "other 2"),
+            (english, russianOverride, "RU-raw", "few 2"),
+            (englishOverride, russianOverride, "en", "other 2"),
+            (russianOverride, englishOverride, "RU-raw", "few 2")
+        ]
+        let snapshots = cases.map { TelegramLocalization(primaryLanguage: $0.0, secondaryLanguage: $0.1, localizedName: "Test") }
+        for index in cases.indices.reversed() {
+            let language = snapshots[index]
+            XCTAssertEqual(language.pluralizationCode, cases[index].2)
+            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [2], language: language), cases[index].3)
+            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [2], language: language, pluralHashes: testCountHashes), cases[index].3)
+        }
+    }
+
     func testPrecomputedHashesSupportEveryPluralForm() {
         let primary = Language(languageCode: "cy", customPluralizationCode: nil, strings: [
             "Test.Count_zero": "zero %d",
@@ -108,6 +159,46 @@ final class PrehashedLocalizationTests: XCTestCase {
         for (count, expected) in cases {
             let hashed = translate(key: "Test.Count_other", hash: nil, [count], language: language, pluralHashes: testCountHashes)
             XCTAssertEqual(hashed, expected)
+        }
+    }
+
+    func testPluralKeysKeepTheEntirePrefixAcrossLanguages() {
+        for base in ["", "Counter_", "👩🏽‍💻.Cafe\u{301}._other", "A.Long.Name.For.A.Pluralized.Field"] {
+            let primary = Language(languageCode: "ru", customPluralizationCode: nil, strings: [
+                base + "_ZeroValueHolder": "empty",
+                base + "_one": "single %d",
+                base + "_other": "default %d",
+            ])
+            let secondary = Language(languageCode: "ru", customPluralizationCode: nil, strings: [
+                base + "_few": "few %d",
+            ])
+            let language = TelegramLocalization(primaryLanguage: primary, secondaryLanguage: secondary, localizedName: "Test")
+            let key = (base + "_other") as NSString
+            for (count, expected) in [(0, "empty"), (1, "single 1"), (2, "few 2"), (5, "default 5")] {
+                XCTAssertEqual(translate(key: key as String, hash: nil, [count], language: language), expected, base)
+            }
+        }
+    }
+
+    #if DEBUG
+    func testCheckoutPluralUsesTheSameZeroOverrideKey() {
+        let text = formatLoomCheckoutString("🗓️.Events__other", [0]) { key in
+            key == "🗓️.Events__ZeroValueHolder" ? "empty" : nil
+        }
+        XCTAssertEqual(text, "empty")
+    }
+    #endif
+
+    func testEnglishZeroUsesTheZeroValueHolder() {
+        let primary = Language(languageCode: "en", customPluralizationCode: nil, strings: [
+            "Test.Count_ZeroValueHolder": "No items",
+            "Test.Count_one": "%d item",
+            "Test.Count_other": "%d items",
+        ])
+        let language = TelegramLocalization(primaryLanguage: primary, secondaryLanguage: nil, localizedName: "English")
+        for (count, expected) in [(0, "No items"), (1, "1 item"), (2, "2 items")] {
+            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [count], language: language, pluralHashes: testCountHashes), expected)
+            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [count], language: language), expected)
         }
     }
 }

@@ -1,0 +1,100 @@
+test "leaderboard counts are compact like the app's counters" {
+    expect(shortCount(999) == "999")
+    expect(shortCount(1000) == "1K")
+    expect(shortCount(1234) == "1.2K")
+    expect(shortCount(15300) == "15.3K")
+    expect(shortCount(2500000) == "2.5M")
+}
+
+test "the amount badge measures its label in the rounded bold face" {
+    expect(amountText("50").width == 33)
+    expect(amountText("50").height == 32)
+    expect(amountText("50").spans[0].rounded == true)
+    expect(amountText("1,200").width > amountText("50").width)
+}
+
+test "paid reactions follow the current balance and visible channel names" {
+    set(stars: ["balance": 40])
+    expect(balance() == 40)
+    set(stars: ["balance": 75])
+    expect(balance() == 75)
+    set(channels: [["id": "3", "title": "Channel"]])
+    handle("identityPicked", args: ["3"])
+    expect(sender().name == "Channel")
+    expect(sender().id == "3")
+}
+
+test "anonymous paid reactions use the message's identity until the sender opts in" {
+    set(details: ["ready": true, "own": ["id": "1", "user": ["firstName": "Alex", "lastName": "Li"]], "leaders": [["mine": true, "anonymous": true, "amount": 20]]])
+    handle("change", args: ["details"])
+    expect(privacy() == nil)
+    expect(sender().name == "Alex")
+    expect(sender().title == "Alex Li")
+    handle("toggleVisibility")
+    expectCall("messages.setPaidReactionPrivacy", args: ["1"], count: 1)
+    handle("toggleVisibility")
+    expectCall("messages.setPaidReactionPrivacy", args: [nil], count: 1)
+}
+
+test "a live stream does not edit message privacy" {
+    set(live: true)
+    set(details: ["ready": true, "own": ["id": "1"], "leaders": [["mine": true, "anonymous": true, "amount": 12]]])
+    handle("change", args: ["details"])
+    expect(visibleIdentity())
+    handle("toggleVisibility")
+    expectCall("messages.setPaidReactionPrivacy", count: 0)
+}
+
+test "the paid slider preserves threshold positions and fractional rounding" {
+    expect(sliderPosition(1, 1) == 1)
+    expect(sliderPosition(50, 2500) == 714)
+    expect(sliderPosition(61, 1000) == 444)
+    expect(amountAt(0, 1000) == 1)
+    expect(amountAt(560, 1000) == 89)
+    expect(amountAt(561, 1000) == 90)
+    expect(amountAt(901, 1000) == 752)
+    expect(amountAt(1000, 1000) == 1000)
+}
+
+test "an anonymous reaction can top up then send once" {
+    set(maximum: 1000)
+    set(details: ["target": ["id": "7"], "own": ["id": "1"]])
+    set(showMe: false)
+    set(stars: ["balance": 49])
+    handle("primary")
+    expectCall("navigate.buyStars", args: [50], count: 1)
+    expect(!sent)
+    set(stars: ["balance": 50])
+    handle("primary")
+    handle("primary")
+    expectCall("messages.sendPaidReaction", args: [50, nil, "slider-knob"], count: 1)
+    expect(sent)
+}
+
+test "live slider grabs the knob and snaps only on the first drag" {
+    set(live: true, maximum: 1000, stars: ["balance": 60], slider: 0)
+    handle("liveSliderPress", args: [true, 13, 15, 2])
+    expect(!liveSliderPointer.maySnap)
+    handle("slide", args: [0])
+    expect(liveSliderPointer.dragging && liveSliderPointer.maySnap)
+    handle("slide", args: [0.1])
+    expect(slider == 444 && !liveSliderPointer.maySnap)
+    handle("slide", args: [0.8])
+    expect(slider == 800)
+    handle("liveSliderPress", args: [false, 258, 15, 230])
+    expect(liveSliderPointer == nil)
+    handle("liveSliderWheel", args: [0.125])
+    expect(slider == 125)
+}
+
+test "live track clicks use the inset and clamp to both ends" {
+    set(live: true, maximum: 1000, stars: ["balance": 60], slider: 0)
+    handle("liveSliderPress", args: [true, 100, 12, 2])
+    expect(liveSliderPointer.maySnap)
+    handle("slide", args: [0.28])
+    expect(slider == 444)
+    handle("liveSliderPress", args: [true, 0, 15, 100])
+    expect(liveSliderPointer.fraction == 0)
+    handle("liveSliderPress", args: [true, 320, 15, 100])
+    expect(liveSliderPointer.fraction == 1)
+}

@@ -1,0 +1,61 @@
+test "the model chip lists the preferred models with the current one checked, then the provider submenu" {
+    handle("model", args: [["current": ["id": "claude-opus", "name": "Opus"], "preferred": [["id": "claude-opus", "name": "Opus"], ["id": "claude-sonnet", "name": "Sonnet"]], "catalog": [], "provider": "anthropic", "providerTitle": "Anthropic", "providers": [["id": "anthropic", "title": "Anthropic"], ["id": "openrouter", "title": "OpenRouter"]]]])
+    expect(state("items") == [
+        ["title": "Opus", "id": ["model", "claude-opus"], "checked": true],
+        ["title": "Sonnet", "id": ["model", "claude-sonnet"], "checked": false],
+        ["separator": true],
+        ["title": "Provider: Anthropic", "icon": "menu_gear", "items": [
+            ["title": "Anthropic", "id": ["provider", "anthropic"], "checked": true],
+            ["title": "OpenRouter", "id": ["provider", "openrouter"], "checked": false],
+            ["separator": true],
+            ["title": "Keys and Settings…", "id": "settings"]
+        ]]
+    ])
+}
+
+test "a current model outside the preferred list comes first and the rest of the catalog goes under More Models grouped by vendor" {
+    handle("model", args: [["current": ["id": "x-ai/grok-4", "name": "Grok 4"], "preferred": [["id": "openai/gpt-5", "name": "GPT 5"], ["id": "gone/model", "name": "Gone"]], "catalog": [["id": "openai/gpt-5", "name": "GPT 5"], ["id": "x-ai/grok-4", "name": "Grok 4"], ["id": "meta-llama/llama-4", "name": "Llama 4"], ["id": "openai/o3", "name": "O3"], ["id": "plain", "name": "Plain"]], "provider": "openrouter", "providerTitle": "OpenRouter", "providers": [["id": "openrouter", "title": "OpenRouter"]]]])
+    expect(state("items") == [
+        ["title": "Grok 4", "id": ["model", "x-ai/grok-4"], "checked": true],
+        ["title": "GPT 5", "id": ["model", "openai/gpt-5"], "checked": false],
+        ["separator": true],
+        ["title": "More Models", "icon": "menu_more", "items": [
+            ["title": "Other", "items": [["title": "plain", "id": ["model", "plain"], "checked": false, "full": true]]],
+            ["title": "Meta-Llama", "items": [["title": "llama-4", "id": ["model", "meta-llama/llama-4"], "checked": false, "full": true]]],
+            ["title": "Openai", "items": [["title": "o3", "id": ["model", "openai/o3"], "checked": false, "full": true]]]
+        ]],
+        ["separator": true],
+        ["title": "Provider: OpenRouter", "icon": "menu_gear", "items": [
+            ["title": "OpenRouter", "id": ["provider", "openrouter"], "checked": true],
+            ["separator": true],
+            ["title": "Keys and Settings…", "id": "settings"]
+        ]]
+    ])
+}
+
+test "one vendor lists the rest of the catalog flat under More Models" {
+    handle("model", args: [["current": ["id": "a", "name": "A"], "preferred": [], "catalog": [["id": "a", "name": "A"], ["id": "b", "name": "B"]], "provider": "local", "providerTitle": "Local", "providers": []]])
+    expect(state("items") == [
+        ["title": "A", "id": ["model", "a"], "checked": true],
+        ["separator": true],
+        ["title": "More Models", "icon": "menu_more", "items": [["title": "B", "id": ["model", "b"], "checked": false]]],
+        ["separator": true],
+        ["title": "Provider: Local", "icon": "menu_gear", "items": [["separator": true], ["title": "Keys and Settings…", "id": "settings"]]]
+    ])
+}
+
+test "the effort chip checks the shown level and marks the recommended one" {
+    handle("effort", args: [["levels": [["id": "low", "title": "Low", "detail": ""], ["id": "high", "title": "High", "detail": "Slower"]], "recommended": "high", "shown": "low"]])
+    expect(state("items") == [
+        ["title": "Low", "spans": [["text": "Low", "weight": "medium", "color": "text"]], "id": ["effort", "low"], "checked": true],
+        ["title": "High", "spans": [["text": "High", "weight": "medium", "color": "text"], ["text": "  Recommended", "weight": "medium", "size": 12, "color": "accent"], ["text": " · Slower", "color": "secondary"]], "id": ["effort", "high"], "checked": false]
+    ])
+}
+
+test "vendor names are capitalized after every non-letter, as Foundation does" {
+    expect(capitalized("sao10k") == "Sao10K")
+    expect(capitalized("z.ai") == "Z.Ai")
+    expect(capitalized("meta-llama") == "Meta-Llama")
+    expect(capitalized("OPENAI") == "Openai")
+    expect(capitalized("") == "")
+}

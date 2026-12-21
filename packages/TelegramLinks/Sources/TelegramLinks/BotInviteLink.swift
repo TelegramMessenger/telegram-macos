@@ -1,11 +1,6 @@
 import Foundation
 
-func parseBotInviteLink(_ link: String, hasContext: Bool, hasOpenInfo: Bool, confirm: Bool) -> ParsedInAppLink? {
-    let value = link.contains("://") ? link : "https://" + link
-    guard let components = URLComponents(string: value) else {
-        return nil
-    }
-
+func parseBotInviteLink(_ link: String, components: URLComponents, hasContext: Bool, hasOpenInfo: Bool, confirm: Bool) -> ParsedInAppLink? {
     let username: String?
     let isScheme = components.scheme?.lowercased() == "tg"
     if isScheme {

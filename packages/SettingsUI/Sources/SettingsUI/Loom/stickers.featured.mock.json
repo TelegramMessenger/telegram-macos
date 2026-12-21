@@ -1,0 +1,11 @@
+{
+  "state": {"packs": [
+    {"id": "19", "title": "Cats", "count": 7, "stored": 7, "thumbnail": "", "shortName": "cats", "installed": true, "unread": false},
+    {"id": "27", "title": "Hearts", "count": 24, "stored": 24, "thumbnail": "", "shortName": "hearts", "installed": false, "unread": true},
+    {"id": "33", "title": "Flags", "count": 1, "stored": 1, "thumbnail": "", "shortName": "flags", "installed": false, "unread": false}
+  ]},
+  "scenarios": {
+    "empty": {"state": {"packs": []}},
+    "loading": {"state": {"packs": null}}
+  }
+}

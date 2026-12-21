@@ -1,0 +1,18 @@
+test "a saved card closes the modal and hands its index to checkout" {
+    set(methods: [["title": "Visa *4242", "kind": "savedCredentials"], ["title": "Provider", "kind": "other"]])
+    tap("0")
+    expectCall("ui.done", args: [["select", 0]], count: 1)
+}
+
+test "another method opens its provider without closing" {
+    set(methods: [["title": "Visa *4242", "kind": "savedCredentials"], ["title": "Provider", "kind": "other"]])
+    tap("1")
+    expectCall("ui.publish", args: [["provider", 1]], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a new card closes the modal and asks checkout for the card form" {
+    set(methods: [])
+    tap("addNew")
+    expectCall("ui.done", args: ["addNew"], count: 1)
+}

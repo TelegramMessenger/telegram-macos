@@ -1,0 +1,169 @@
+{
+ "width": 320,
+ "height": 300,
+ "state": {
+  "visible": true,
+  "data": {
+   "ready": true,
+   "now": 1800000000,
+   "items": [
+    {
+     "id": "1",
+     "title": "Anna Smith",
+     "avatar": "icon.newChatCamera",
+     "hasVerificationIcon": false,
+     "hasEmojiStatus": false,
+     "presence": {
+      "status": "offline",
+      "at": 1800000060
+     },
+     "scam": false,
+     "verified": false,
+     "fake": false,
+     "premium": false
+    },
+    {
+     "id": "2",
+     "title": "Bob Brown",
+     "avatar": "icon.newChatCamera",
+     "hasVerificationIcon": false,
+     "hasEmojiStatus": false,
+     "presence": {
+      "status": "offline",
+      "at": 1799992800
+     },
+     "scam": false,
+     "verified": false,
+     "fake": false,
+     "premium": false
+    },
+    {
+     "id": "3",
+     "title": "Carol White",
+     "avatar": "icon.newChatCamera",
+     "hasVerificationIcon": false,
+     "hasEmojiStatus": false,
+     "presence": {
+      "status": "recently",
+      "at": 1800000000
+     },
+     "scam": false,
+     "verified": false,
+     "fake": false,
+     "premium": false
+    },
+    {
+     "id": "4",
+     "title": "Design Bot",
+     "avatar": "icon.newChatCamera",
+     "hasVerificationIcon": false,
+     "hasEmojiStatus": false,
+     "presence": {
+      "status": "bot",
+      "at": 0
+     },
+     "scam": false,
+     "verified": false,
+     "fake": false,
+     "premium": false
+    },
+    {
+     "id": "5",
+     "title": "Eve Long Name That Should Truncate In The Row",
+     "avatar": "icon.newChatCamera",
+     "hasVerificationIcon": false,
+     "hasEmojiStatus": false,
+     "presence": {
+      "status": "offline",
+      "at": 1799982000
+     },
+     "scam": false,
+     "verified": true,
+     "fake": false,
+     "premium": false
+    }
+   ],
+   "timeDifference": 0
+  },
+  "selection": "2"
+ },
+ "scenarios": {
+  "accent": {
+   "state": {
+    "data": {
+     "ready": true,
+     "now": 1800000000,
+     "offlineAccent": true,
+     "items": [
+      {
+       "id": "1",
+       "title": "Anna Smith",
+       "avatar": "icon.newChatCamera",
+       "presence": "lastSeen",
+       "presenceTime": 1800000060,
+       "hasVerificationIcon": false,
+       "isScam": false,
+       "isFake": false,
+       "isVerified": false,
+       "isPremium": false,
+       "hasEmojiStatus": false
+      },
+      {
+       "id": "2",
+       "title": "Bob Brown",
+       "avatar": "icon.newChatCamera",
+       "presence": "lastSeen",
+       "presenceTime": 1799992800,
+       "hasVerificationIcon": false,
+       "isScam": false,
+       "isFake": false,
+       "isVerified": false,
+       "isPremium": false,
+       "hasEmojiStatus": false
+      },
+      {
+       "id": "3",
+       "title": "Carol White",
+       "avatar": "icon.newChatCamera",
+       "presence": "recently",
+       "presenceTime": 1800000000,
+       "hasVerificationIcon": false,
+       "isScam": false,
+       "isFake": false,
+       "isVerified": false,
+       "isPremium": false,
+       "hasEmojiStatus": false
+      },
+      {
+       "id": "4",
+       "title": "Design Bot",
+       "avatar": "icon.newChatCamera",
+       "presence": "bot",
+       "presenceTime": null,
+       "hasVerificationIcon": false,
+       "isScam": false,
+       "isFake": false,
+       "isVerified": false,
+       "isPremium": false,
+       "hasEmojiStatus": false
+      },
+      {
+       "id": "5",
+       "title": "Eve Long Name That Should Truncate In The Row",
+       "avatar": "icon.newChatCamera",
+       "presence": "lastSeen",
+       "presenceTime": 1799982000,
+       "hasVerificationIcon": false,
+       "isScam": false,
+       "isFake": false,
+       "isVerified": true,
+       "isPremium": false,
+       "hasEmojiStatus": false
+      }
+     ]
+    },
+    "selection": ""
+   }
+  }
+ }
+}

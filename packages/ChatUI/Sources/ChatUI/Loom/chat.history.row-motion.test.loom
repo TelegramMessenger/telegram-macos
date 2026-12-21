@@ -1,0 +1,48 @@
+test "an arrival starts from its entry offset and fades while an existing row uses its captured frame" {
+    expect(entryDirective(8) == 6)
+    expect(entryDirective(4 + 8) == 1)
+    expect(entryDirective(1 + 4) == 1)
+    expect(entryDirective(2 + 4) == 1)
+    expect(entryDirective(4) == 0)
+    expect(state("entryDirectives")[4 + 8] == 1)
+}
+
+test "returning drawn content suppresses the fade during removal and return but hosted rows can fade" {
+    expect(entryDirective(4 + 32) == 4)
+    expect(entryDirective(4 + 32 + 64) == 0)
+    expect(entryDirective(4 + 16 + 32 + 64) == 4)
+    expect(entryDirective(32 + 64) == 4)
+    expect(entryDirective(4 + 64) == 0)
+}
+
+test "only a reshaped drawn row resizes its inherited or requested clip" {
+    expect(clips(1 + 2 + 8))
+    expect(clips(1 + 2 + 16))
+    expect(!clips(1 + 2 + 4 + 8 + 16))
+    expect(!clips(1 + 2))
+    expect(!clips(2 + 8 + 16))
+    expect(!clips(1 + 8 + 16))
+    expect(state("clippingDirectives")[1 + 2 + 16])
+}
+
+test "Swipe reply commits only a right release at the signed rendered threshold" {
+    handle("finishSwipeReply", args: ["right", -100])
+    expect(state("swipeReplyRelease").reply)
+    handle("finishSwipeReply", args: ["right", -100.00001])
+    expect(state("swipeReplyRelease").reply)
+    handle("finishSwipeReply", args: ["right", -99.99999])
+    expect(!state("swipeReplyRelease").reply)
+    handle("finishSwipeReply", args: ["right", 100])
+    expect(!state("swipeReplyRelease").reply)
+    handle("finishSwipeReply", args: ["left", -200])
+    expect(!state("swipeReplyRelease").reply)
+    handle("finishSwipeReply", args: ["none", -200])
+    expect(!state("swipeReplyRelease").reply)
+}
+
+test "A committed or cancelled release uses the same slide, icon and retirement values" {
+    handle("finishSwipeReply", args: ["right", -110])
+    expect(state("swipeReplyRelease") == ["reply": true, "duration": 0.2, "retire": 0.3, "scale": 0.2, "opacity": 0])
+    handle("finishSwipeReply", args: ["right", -90])
+    expect(state("swipeReplyRelease") == ["reply": false, "duration": 0.2, "retire": 0.3, "scale": 0.2, "opacity": 0])
+}

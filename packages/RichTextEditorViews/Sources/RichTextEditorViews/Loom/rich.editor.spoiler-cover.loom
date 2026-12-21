@@ -1,0 +1,25 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta pixelSnap = false
+meta structuralAnimation = 0
+
+state cover = []
+state revealed = false
+state duration = 0
+
+on updateCover(lines, words) { cover = revealed ? [] : count(words) > 0 ? words : lines }
+on dissolve() {
+    duration = revealed ? 0 : 0.3
+    revealed = true
+}
+
+component Cover(rect, index) {
+    EditorSpoilerCover(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+        .hitThrough().accessibility(role: "none").id("spoiler-cover-\(index)")
+}
+
+ZStack(alignment: .topLeading) {
+    for rect, index in cover key index {
+        Cover(rect: rect, index: index)
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight).clip()

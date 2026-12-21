@@ -1,11 +1,5 @@
 import Cocoa
 import InAppSettings
-import Foundation
-import Postbox
-import TelegramTheme
-import TelegramUtils
-import ColorPalette
-import TGUIKit
 
 public enum InstantPageFontStyle {
     case sans
@@ -74,24 +68,18 @@ public struct InstantPageTextCategories {
     public let article: InstantPageTextAttributes
     
     public func attributes(type: InstantPageTextCategoryType, link: Bool) -> InstantPageTextAttributes {
+        let attributes: InstantPageTextAttributes
         switch type {
-        case .kicker:
-            return self.kicker.withUnderline(link)
-        case .header:
-            return self.header.withUnderline(link)
-        case .subheader:
-            return self.subheader.withUnderline(link)
-        case .paragraph:
-            return self.paragraph.withUnderline(link)
-        case .caption:
-            return self.caption.withUnderline(link)
-        case .credit:
-            return self.credit.withUnderline(link)
-        case .table:
-            return self.table.withUnderline(link)
-        case .article:
-            return self.article.withUnderline(link)
+        case .kicker: attributes = self.kicker
+        case .header: attributes = self.header
+        case .subheader: attributes = self.subheader
+        case .paragraph: attributes = self.paragraph
+        case .caption: attributes = self.caption
+        case .credit: attributes = self.credit
+        case .table: attributes = self.table
+        case .article: attributes = self.article
         }
+        return attributes.withUnderline(link)
     }
     
     public func withUpdatedFontStyles(sizeMultiplier: CGFloat, forceSerif: Bool) -> InstantPageTextCategories {
@@ -144,7 +132,6 @@ public final class InstantPageTheme {
     public let buttonSuccessColor: NSColor
     public let checklistBorderColor: NSColor
 
-    /// `.primary` button fill and label colour. The foreground also colours selected checklist ticks.
     public let checkboxFill: NSColor
     public let checkboxForeground: NSColor
 
@@ -177,8 +164,6 @@ public final class InstantPageTheme {
         self.checkboxForeground = checkboxForeground
     }
 
-    /// Reconstructs field by field: any field omitted here silently reverts to its `init` default the
-    /// moment the user changes the Instant View font size.
     public func withUpdatedFontStyles(sizeMultiplier: CGFloat, forceSerif: Bool) -> InstantPageTheme {
         return InstantPageTheme(type: type, pageBackgroundColor: pageBackgroundColor, textCategories: self.textCategories.withUpdatedFontStyles(sizeMultiplier: sizeMultiplier, forceSerif: forceSerif), serif: forceSerif, codeBlockBackgroundColor: codeBlockBackgroundColor, linkColor: linkColor, textHighlightColor: textHighlightColor, linkHighlightColor: linkHighlightColor, markerColor: markerColor, panelBackgroundColor: panelBackgroundColor, panelHighlightedBackgroundColor: panelHighlightedBackgroundColor, panelPrimaryColor: panelPrimaryColor, panelSecondaryColor: panelSecondaryColor, panelAccentColor: panelAccentColor, tableBorderColor: tableBorderColor, tableHeaderColor: tableHeaderColor, controlColor: controlColor, imageTintColor: imageTintColor, overlayPanelColor: overlayPanelColor, separatorColor: separatorColor, quoteAccentColor: quoteAccentColor, buttonDangerColor: buttonDangerColor, buttonSuccessColor: buttonSuccessColor, checklistBorderColor: checklistBorderColor, checkboxFill: checkboxFill, checkboxForeground: checkboxForeground)
     }
@@ -196,18 +181,7 @@ public final class InstantPageTheme {
         }
 
         let subheaderAttributes = self.textCategories.subheader
-        let baseSize: CGFloat
-        switch clampedLevel {
-        case 3:
-            baseSize = 20.0
-        case 4:
-            baseSize = 19.0
-        case 5:
-            baseSize = 18.0
-        default:
-            baseSize = 17.0
-        }
-
+        let baseSize = CGFloat(23 - clampedLevel)
         let sizeMultiplier = subheaderAttributes.font.size / 22.0
         let attributes = InstantPageTextAttributes(
             font: InstantPageFont(style: .serif, size: floor(baseSize * sizeMultiplier), lineSpacingFactor: subheaderAttributes.font.lineSpacingFactor, weight: .medium),
@@ -218,162 +192,82 @@ public final class InstantPageTheme {
     }
 }
 
-private let lightTheme = InstantPageTheme(
-    type: .light,
-    pageBackgroundColor: NSColor(rgb: 0xffffff),
-    textCategories: InstantPageTextCategories(
-        kicker: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0x000000)),
-        header: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 24.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0x000000)),
-        subheader: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 19.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0x000000)),
-        paragraph: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 17.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x000000)),
-        caption: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x79828b)),
-        credit: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 13.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x79828b)),
-        table: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x000000)),
-        article: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 18.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x000000))
-    ),
-    serif: false,
-    codeBlockBackgroundColor: NSColor(rgb: 0xf5f8fc),
-    linkColor: NSColor(rgb: 0x007ee5),
-    textHighlightColor: NSColor(rgb: 0, alpha: 0.12),
-    linkHighlightColor: NSColor(rgb: 0x007ee5, alpha: 0.07),
-    markerColor: NSColor(rgb: 0xfef3bc),
-    panelBackgroundColor: NSColor(rgb: 0xf3f4f5),
-    panelHighlightedBackgroundColor: NSColor(rgb: 0xe7e7e7),
-    panelPrimaryColor: NSColor(rgb: 0x000000),
-    panelSecondaryColor: NSColor(rgb: 0x79828b),
-    panelAccentColor: NSColor(rgb: 0x007ee5),
-    tableBorderColor: NSColor(rgb: 0xe2e2e2),
-    tableHeaderColor: NSColor(rgb: 0xf4f4f4),
-    controlColor: NSColor(rgb: 0xc7c7cd),
-    imageTintColor: nil,
-    overlayPanelColor: NSColor(rgb: 0xffffff),
-    separatorColor: NSColor(rgb: 0x79828b),
-    quoteAccentColor: NSColor(rgb: 0x000000)
-)
-
-private let sepiaTheme = InstantPageTheme(
-    type: .sepia,
-    pageBackgroundColor: NSColor(rgb: 0xf8f1e2),
-    textCategories: InstantPageTextCategories(
-        kicker: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0x4f321d)),
-        header: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 24.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0x4f321d)),
-        subheader: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 19.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0x4f321d)),
-        paragraph: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 17.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x4f321d)),
-        caption: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x927e6b)),
-        credit: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 13.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x927e6b)),
-        table: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x4f321d)),
-        article: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 18.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x4f321d))
-    ),
-    serif: false,
-    codeBlockBackgroundColor: NSColor(rgb: 0xefe7d6),
-    linkColor: NSColor(rgb: 0xd19600),
-    textHighlightColor: NSColor(rgb: 0, alpha: 0.1),
-    linkHighlightColor: NSColor(rgb: 0xd19600, alpha: 0.1),
-    markerColor: NSColor(rgb: 0xe5ddcd),
-    panelBackgroundColor: NSColor(rgb: 0xefe7d6),
-    panelHighlightedBackgroundColor: NSColor(rgb: 0xe3dccb),
-    panelPrimaryColor: NSColor(rgb: 0x000000),
-    panelSecondaryColor: NSColor(rgb: 0x927e6b),
-    panelAccentColor: NSColor(rgb: 0xd19601),
-    tableBorderColor: NSColor(rgb: 0xddd1b8),
-    tableHeaderColor: NSColor(rgb: 0xf0e7d4),
-    controlColor: NSColor(rgb: 0xddd1b8),
-    imageTintColor: nil,
-    overlayPanelColor: NSColor(rgb: 0xf8f1e2),
-    separatorColor: NSColor(rgb: 0x927e6b),
-    quoteAccentColor: NSColor(rgb: 0x4f321d)
-)
-
-private let grayTheme = InstantPageTheme(
-    type: .gray,
-    pageBackgroundColor: NSColor(rgb: 0x5a5a5c),
-    textCategories: InstantPageTextCategories(
-        kicker: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0xcecece)),
-        header: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 24.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0xcecece)),
-        subheader: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 19.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0xcecece)),
-        paragraph: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 17.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0xcecece)),
-        caption: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0xa0a0a0)),
-        credit: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 13.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0xa0a0a0)),
-        table: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0xcecece)),
-        article: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 18.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0xcecece))
-    ),
-    serif: false,
-    codeBlockBackgroundColor: NSColor(rgb: 0x555556),
-    linkColor: NSColor(rgb: 0x5ac8fa),
-    textHighlightColor: NSColor(rgb: 0, alpha: 0.16),
-    linkHighlightColor: NSColor(rgb: 0x5ac8fa, alpha: 0.13),
-    markerColor: NSColor(rgb: 0x4b4b4b),
-    panelBackgroundColor: NSColor(rgb: 0x555556),
-    panelHighlightedBackgroundColor: NSColor(rgb: 0x505051),
-    panelPrimaryColor: NSColor(rgb: 0xcecece),
-    panelSecondaryColor: NSColor(rgb: 0xa0a0a0),
-    panelAccentColor: NSColor(rgb: 0x54b9f8),
-    tableBorderColor: NSColor(rgb: 0x484848),
-    tableHeaderColor: NSColor(rgb: 0x555556),
-    controlColor: NSColor(rgb: 0x484848),
-    imageTintColor: NSColor(rgb: 0xcecece),
-    overlayPanelColor: NSColor(rgb: 0x5a5a5c),
-    separatorColor: NSColor(rgb: 0xa0a0a0),
-    quoteAccentColor: NSColor(rgb: 0xcecece)
-)
-
-private let darkTheme = InstantPageTheme(
-    type: .dark,
-    pageBackgroundColor: NSColor(rgb: 0x000000),
-    textCategories: InstantPageTextCategories(
-        kicker: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0xb0b0b0)),
-        header: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 24.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0xb0b0b0)),
-        subheader: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 19.0, lineSpacingFactor: 0.685), color: NSColor(rgb: 0xb0b0b0)),
-        paragraph: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 17.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0xb0b0b0)),
-        caption: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x6a6a6a)),
-        credit: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 13.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0x6a6a6a)),
-        table: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 15.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0xb0b0b0)),
-        article: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 18.0, lineSpacingFactor: 1.0), color: NSColor(rgb: 0xb0b0b0))
-    ),
-    serif: false,
-    codeBlockBackgroundColor: NSColor(rgb: 0x131313),
-    linkColor: NSColor(rgb: 0x5ac8fa),
-    textHighlightColor: NSColor(rgb: 0xffffff, alpha: 0.1),
-    linkHighlightColor: NSColor(rgb: 0x5ac8fa, alpha: 0.2),
-    markerColor: NSColor(rgb: 0x313131),
-    panelBackgroundColor: NSColor(rgb: 0x131313),
-    panelHighlightedBackgroundColor: NSColor(rgb: 0x1f1f1f),
-    panelPrimaryColor: NSColor(rgb: 0xb0b0b0),
-    panelSecondaryColor: NSColor(rgb: 0x6a6a6a),
-    panelAccentColor: NSColor(rgb: 0x50b6f3),
-    tableBorderColor: NSColor(rgb: 0x303030),
-    tableHeaderColor: NSColor(rgb: 0x131313),
-    controlColor: NSColor(rgb: 0x303030),
-    imageTintColor: NSColor(rgb: 0xb0b0b0),
-    overlayPanelColor: NSColor(rgb: 0x232323),
-    separatorColor: NSColor(rgb: 0x6a6a6a),
-    quoteAccentColor: NSColor(rgb: 0xb0b0b0)
-)
-
-private func fontSizeMultiplierForVariant(_ variant: InstantPagePresentationFontSize) -> CGFloat {
-    switch variant {
-    case .small:
-        return 0.85
-    case .standard:
-        return 1.0
-    case .large:
-        return 1.15
-    case .xlarge:
-        return 1.3
-    case .xxlarge:
-        return 1.5
+private func readerTextCategories(text: UInt32, secondary: UInt32) -> InstantPageTextCategories {
+    let textColor = NSColor(rgb: text)
+    let secondaryColor = NSColor(rgb: secondary)
+    func attributes(_ size: CGFloat, spacing: CGFloat = 1.0, color: NSColor) -> InstantPageTextAttributes {
+        return InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: size, lineSpacingFactor: spacing), color: color)
     }
+    return InstantPageTextCategories(
+        kicker: attributes(15, spacing: 0.685, color: textColor),
+        header: attributes(24, spacing: 0.685, color: textColor),
+        subheader: attributes(19, spacing: 0.685, color: textColor),
+        paragraph: attributes(17, color: textColor),
+        caption: attributes(15, color: secondaryColor),
+        credit: attributes(13, color: secondaryColor),
+        table: attributes(15, color: textColor),
+        article: attributes(18, color: textColor)
+    )
 }
 
+private func readerTheme(
+    _ type: InstantPageThemeType,
+    background: UInt32, text: UInt32, secondary: UInt32,
+    code: UInt32, link: UInt32, highlight: (UInt32, CGFloat), linkAlpha: CGFloat, marker: UInt32,
+    panel: UInt32, pressed: UInt32, accent: UInt32, border: UInt32, header: UInt32, control: UInt32,
+    panelText: UInt32 = 0, overlay: UInt32? = nil, imageTint: UInt32? = nil
+) -> InstantPageTheme {
+    let backgroundColor = NSColor(rgb: background)
+    let textColor = NSColor(rgb: text)
+    let secondaryColor = NSColor(rgb: secondary)
+    return InstantPageTheme(
+        type: type, pageBackgroundColor: backgroundColor,
+        textCategories: readerTextCategories(text: text, secondary: secondary), serif: false,
+        codeBlockBackgroundColor: NSColor(rgb: code), linkColor: NSColor(rgb: link),
+        textHighlightColor: NSColor(rgb: highlight.0, alpha: highlight.1),
+        linkHighlightColor: NSColor(rgb: link, alpha: linkAlpha), markerColor: NSColor(rgb: marker),
+        panelBackgroundColor: NSColor(rgb: panel), panelHighlightedBackgroundColor: NSColor(rgb: pressed),
+        panelPrimaryColor: NSColor(rgb: panelText), panelSecondaryColor: secondaryColor,
+        panelAccentColor: NSColor(rgb: accent), tableBorderColor: NSColor(rgb: border),
+        tableHeaderColor: NSColor(rgb: header), controlColor: NSColor(rgb: control),
+        imageTintColor: imageTint.map { NSColor(rgb: $0) }, overlayPanelColor: overlay.map { NSColor(rgb: $0) } ?? backgroundColor,
+        separatorColor: secondaryColor, quoteAccentColor: textColor
+    )
+}
+
+private let lightTheme = readerTheme(
+    .light, background: 0xffffff, text: 0x000000, secondary: 0x79828b,
+    code: 0xf5f8fc, link: 0x007ee5, highlight: (0, 0.12), linkAlpha: 0.07, marker: 0xfef3bc,
+    panel: 0xf3f4f5, pressed: 0xe7e7e7, accent: 0x007ee5, border: 0xe2e2e2, header: 0xf4f4f4, control: 0xc7c7cd
+)
+
+private let sepiaTheme = readerTheme(
+    .sepia, background: 0xf8f1e2, text: 0x4f321d, secondary: 0x927e6b,
+    code: 0xefe7d6, link: 0xd19600, highlight: (0, 0.1), linkAlpha: 0.1, marker: 0xe5ddcd,
+    panel: 0xefe7d6, pressed: 0xe3dccb, accent: 0xd19601, border: 0xddd1b8, header: 0xf0e7d4, control: 0xddd1b8
+)
+
+private let grayTheme = readerTheme(
+    .gray, background: 0x5a5a5c, text: 0xcecece, secondary: 0xa0a0a0,
+    code: 0x555556, link: 0x5ac8fa, highlight: (0, 0.16), linkAlpha: 0.13, marker: 0x4b4b4b,
+    panel: 0x555556, pressed: 0x505051, accent: 0x54b9f8, border: 0x484848, header: 0x555556, control: 0x484848,
+    panelText: 0xcecece, imageTint: 0xcecece
+)
+
+private let darkTheme = readerTheme(
+    .dark, background: 0x000000, text: 0xb0b0b0, secondary: 0x6a6a6a,
+    code: 0x131313, link: 0x5ac8fa, highlight: (0xffffff, 0.1), linkAlpha: 0.2, marker: 0x313131,
+    panel: 0x131313, pressed: 0x1f1f1f, accent: 0x50b6f3, border: 0x303030, header: 0x131313, control: 0x303030,
+    panelText: 0xb0b0b0, overlay: 0x232323, imageTint: 0xb0b0b0
+)
+
 public func instantPageThemeForType(_ type: InstantPageThemeType, settings: InstantViewAppearance) -> InstantPageTheme {
+    let theme: InstantPageTheme
     switch type {
-    case .light:
-        return lightTheme.withUpdatedFontStyles(sizeMultiplier: fontSizeMultiplierForVariant(.standard), forceSerif: settings.fontSerif)
-    case .sepia:
-        return sepiaTheme.withUpdatedFontStyles(sizeMultiplier: fontSizeMultiplierForVariant(.standard), forceSerif: settings.fontSerif)
-    case .gray:
-        return grayTheme.withUpdatedFontStyles(sizeMultiplier: fontSizeMultiplierForVariant(.standard), forceSerif: settings.fontSerif)
-    case .dark:
-        return darkTheme.withUpdatedFontStyles(sizeMultiplier: fontSizeMultiplierForVariant(.standard), forceSerif: settings.fontSerif)
+    case .light: theme = lightTheme
+    case .sepia: theme = sepiaTheme
+    case .gray: theme = grayTheme
+    case .dark: theme = darkTheme
     }
+    return theme.withUpdatedFontStyles(sizeMultiplier: 1.0, forceSerif: settings.fontSerif)
 }

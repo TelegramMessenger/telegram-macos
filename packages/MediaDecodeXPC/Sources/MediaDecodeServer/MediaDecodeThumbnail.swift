@@ -7,14 +7,11 @@ import CoreVideo
 import IOSurface
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
+import BoundedMemory
 import CoreServices
 
 enum MediaDecodeThumbnail {
     private static let context = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
-
-    static func transformed(_ image: CIImage, aspect: Double, rotation: Double) -> CIImage {
-        image.transformed(by: CGAffineTransform(scaleX: aspect, y: 1)).transformed(by: CGAffineTransform(rotationAngle: rotation))
-    }
 
     static func outputColorSpace(_ source: CGColorSpace?) -> CGColorSpace {
         if let source, MediaDecodeImages.thumbnailColorSpaceID(source) != nil { return source }
@@ -29,10 +26,11 @@ enum MediaDecodeThumbnail {
               let buffer else { return nil }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        guard let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: colorSpace, bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+        guard let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(),
+              let context = SurfaceBytes.context(surface, width: image.width, height: image.height, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: colorSpace, bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
         context.interpolationQuality = .none
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue()
+        return surface
     }
 
     static func render(file: FileHandle, maximumSide: Int, colorSpace: ((CGColorSpace) -> Void)? = nil, stage: ((Int64) -> Void)? = nil) -> IOSurface? {
@@ -166,10 +164,10 @@ final class MediaDecodeThumbnailInput: NSObject, AVAssetResourceLoaderDelegate {
         var offset = max(data.requestedOffset, data.currentOffset)
         for _ in 0 ..< 8 where offset < end {
             let count = Int(min(512 * 1024, end - offset))
-            var bytes = Data(count: count)
-            let read = bytes.withUnsafeMutableBytes { pread(file.fileDescriptor, $0.baseAddress!, count, offset) }
+            var bytes = [UInt8](repeating: 0, count: count)
+            let read = pread(file.fileDescriptor, &bytes, count, offset)
             guard read == count else { request.finishLoading(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotDecodeContentData)); return }
-            data.respond(with: bytes)
+            data.respond(with: Data(bytes))
             offset += Int64(count)
         }
         if offset >= end { request.finishLoading() }

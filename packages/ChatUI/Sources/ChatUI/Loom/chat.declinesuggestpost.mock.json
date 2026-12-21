@@ -1,0 +1,14 @@
+{
+  "scenarios": {
+    "filled": {
+      "state": {
+        "comment": "The price is too high for this week"
+      }
+    },
+    "counter": {
+      "state": {
+        "comment": "We already have a sponsor for this slot and the topic does not fit the channel. Please try again next month with a shorter text and a picture that matches our usual style, and keep the link to your store at the end of the post."
+      }
+    }
+  }
+}

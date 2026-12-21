@@ -1,8 +1,7 @@
+import InputDataUI
 import Cocoa
-import AlertsUI
 import LockdownDialogs
 import ChatHistoryModel
-import ChatModeTypes
 import HTMLBubbles
 import Localization
 import LockdownMode
@@ -13,7 +12,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import TGUIKit
+import LoomAppKit
 import WidgetSandbox
 
 final class ChatCompactWidgetContent {
@@ -26,7 +25,7 @@ final class ChatCompactWidgetContent {
         self.widget = widget
         self.state = state
         appearance = HTMLBubbleStyle.appearance(theme: presentation, incoming: incoming)
-        rightToLeft = NSApp?.userInterfaceLayoutDirection == .rightToLeft
+        rightToLeft = Platform.current.application.isRightToLeft
     }
 
     func size(availableWidth: CGFloat) -> CGSize {
@@ -79,8 +78,8 @@ final class ChatCompactWidgetContent {
         }
         state.widgetCopyHandler = { [weak context, weak interaction] text in
             guard !message.isCopyProtected(cachedData: interaction?.presentation.cachedData) else { return }
-            copyToClipboard(text)
-            if let context { showModalText(for: context.window, text: text) }
+            Platform.current.pasteboard.copy(text)
+            if let context { LoomAppUI.toast(text, for: context.window) }
         }
         state.widgetActionHandler = { [weak item] _, action in item?.performWidgetAction(action) }
         HTMLWidgetPublicData.shared.attach(state: state, widget: widget, account: context.account, messages: context.engine.messages, messageId: message.id)
@@ -103,7 +102,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
     }
 
     func showNetworkNotice() {
-        if let networkNotice { showModalText(for: context.window, text: networkNotice) }
+        if let networkNotice { LoomAppUI.toast(networkNotice, for: context.window) }
     }
 
     var networkNoticeOrigin: CGPoint {
@@ -122,7 +121,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
         guard case let .MessageEntry(message, _, read, renderType, type, _, data) = entry,
               let widget = message.media.first as? TelegramMediaWidget,
               !widget.payload.isEmpty, LockdownMode.effectiveRule(for: .miniApps, scope: .baseline) == .allow,
-              eligible(message, data: data, interaction: interaction, isList: renderType == .list, delivery: true, richCaptions: true) else { return nil }
+              ChatCompactRowHelpers.mediaEligible(message, data: data, interaction: interaction) else { return nil }
         let context = interaction.interactionContext
         let widgetContext = HTMLWidgetContext(accountPeerId: context.account.peerId, basePath: context.account.basePath, message: message, widget: widget,
                                               locale: appCurrentLanguage.languageCode, viewer: context.myPeer as? TelegramUser, isPremium: context.isPremium,
@@ -178,7 +177,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
 }
 
 final class ChatDrawnWidgetControl: LoomNativeControl {
-    private let content = HTMLBubbleView(frame: .zero)
+    private let content: HTMLInteractiveBubble
     private weak var owner: ChatLoomDrawnRows?
     private weak var item: ChatCompactWidgetMediaItem?
     private let key: Int
@@ -190,13 +189,15 @@ final class ChatDrawnWidgetControl: LoomNativeControl {
         return ChatDrawnWidgetControl(owner: owner, key: key, item: item, size: size)
     }
 
-    private init(owner: ChatLoomDrawnRows, key: Int, item: ChatCompactWidgetMediaItem, size: CGSize) {
+    private init?(owner: ChatLoomDrawnRows, key: Int, item: ChatCompactWidgetMediaItem, size: CGSize) {
+        guard let content = HTMLInteractiveBubble() else { return nil }
+        self.content = content
         self.owner = owner
         self.key = key
         apply(item, size: size)
     }
 
-    var view: NSView { content }
+    var view: NSView { content.view }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let item = owner?.rowItem?(key) as? ChatCompactWidgetMediaItem else { return }
@@ -205,13 +206,13 @@ final class ChatDrawnWidgetControl: LoomNativeControl {
 
     private func apply(_ item: ChatCompactWidgetMediaItem, size: CGSize) {
         content.copyProtected = item.parent.isCopyProtected(cachedData: item.chatInteraction.presentation.cachedData)
-        guard self.item !== item || content.frame.size != size else { return }
+        guard self.item !== item || content.view.frame.size != size else { return }
         if self.item !== item {
             self.item = item
             item.widget.bind(item)
             content.onContentChanged = { [weak item] _, _ in item?.contentSizeChanged() }
         }
-        content.setFrameSize(size)
-        content.update(state: item.widget.state, appearance: item.widget.appearance, maxWidth: size.width, rendering: nil)
+        content.view.setFrameSize(size)
+        content.update(state: item.widget.state, appearance: item.widget.appearance, maxWidth: size.width)
     }
 }

@@ -1,52 +1,57 @@
-import mainShell
+import account
+import text
 
 meta background = "clear"
 meta acceptsFocus = false
 meta chrome = true
 meta structuralAnimation = 0
 
-state status = nil from mainShell.connecting()
+state status = nil from account.connection()
 state expanded = false
+state visible = false
 
-func expandedWidth() = status.textWidth == nil ? 40 : 52 + status.textWidth
+on change(slot) {
+    if slot == "status" { visible = status != nil }
+}
+
+func statusText() = status.state == "updating" ? l10n("ConnectionStatus.Updating") : status.state == "waitingForNetwork" ? l10n("ConnectionStatus.WaitingForNetwork") : status.proxy == true ? l10n("ConnectionStatus.ConnectingToProxy") : l10n("ConnectionStatus.Connecting")
+func textSpans() = [["text": statusText(), "size": 13, "weight": "medium"]]
+func textSize() = text.measure(textSpans(), 13, 200)
+func expandedWidth() = 52 + textSize()[0]
 func pillWidth() = expanded ? expandedWidth() : 40
 
 on hover(inside) {
     if status != nil {
-        emit("connectingWidth", inside)
         expanded = inside
     }
 }
 
 ZStack(alignment: .topLeading) {
     if status != nil {
-        ZStack(alignment: .topLeading) {
+        ContentPill(width: pillWidth(), variant: .connection) {
             HStack(spacing: 0) {
                 Spacer().frame(width: 28)
                 ZStack(alignment: .topLeading) {
-                    if expanded && status.textSpans != nil {
-                        Text(spans: status.textSpans).color(.text)
-                            .frame(width: max(0, expandedWidth() - 52), height: status.textHeight)
-                            .margin(top: floor((40 - status.textHeight) / 2))
-                            .offsetY((40 - status.textHeight) / 2 - floor((40 - status.textHeight) / 2)).id("text")
+                    if expanded {
+                        let height = textSize()[1]
+                        MeasuredText(spans: textSpans(), ink: "text")
+                            .frame(width: max(0, expandedWidth() - 52), height: height)
+                            .margin(top: floor((40 - height) / 2))
+                            .offsetY((40 - height) / 2 - floor((40 - height) / 2)).id("text")
                     } else {
                         HStack(spacing: 0) {
-                            Text(status.text).font(size: 13, weight: .medium).color(.text).lineLimit(1).id("text")
+                            Label(text: statusText(), role: .headline).lineLimit(1).id("text")
                         }.frame(width: max(0, pillWidth() - 52), height: 40, alignment: .leading)
                     }
                 }.frame(width: max(0, pillWidth() - 52), height: 40, alignment: .topLeading).clip().id("text-clip")
             }.padding(leading: 10, trailing: expanded ? 14 : 2).frame(width: pillWidth(), height: 40)
-            if status.progress {
-                InfiniteProgress(nil, lineWidth: 2).color(.text).frame(width: 20, height: 20)
-                    .margin(leading: 10, top: 10).id("progress")
-            }
-        }.frame(width: pillWidth(), height: 40, alignment: .topLeading)
-            .glass(radius: 20, tintAlpha: 0.5, shadow: true, border: true)
+            BusyIndicator(variant: .connection)
+                .margin(leading: 10, top: 10).id("progress")
+        }
             .animation(duration: 0.3, curve: "spring")
             .id("connecting")
             .onHover {
                 if status != nil {
-                    emit("connectingWidth", hovering)
                     expanded = hovering
                 }
             }

@@ -87,12 +87,9 @@ final class DocumentContactPrefetcher {
             guard let preview, !preview.cancellation.isCancelled else { return }
             let count = vCard.utf8.prefix(DocumentLimits.maximumContactBytes + 1).count
             guard count > 0, count <= DocumentLimits.maximumContactBytes else { return }
-            let data = Data(vCard.utf8)
-            var digest = Data(count: Int(CC_SHA256_DIGEST_LENGTH))
-            digest.withUnsafeMutableBytes { output in
-                data.withUnsafeBytes { input in _ = CC_SHA256(input.baseAddress, CC_LONG(data.count), output.bindMemory(to: UInt8.self).baseAddress) }
-            }
-            let key = Key(message: message, digest: digest)
+            var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+            _ = CC_SHA256(Array(vCard.utf8), CC_LONG(count), &digest)
+            let key = Key(message: message, digest: Data(digest))
             guard self.observerCount < self.maximumQueued else { return }
             let job: Job
             if let existing = self.jobs[key] {

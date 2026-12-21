@@ -1,0 +1,138 @@
+{
+  "libraries": {
+    "peers.affiliatePrograms": {
+      "value": {
+        "connected": [
+          {
+            "bot": {
+              "id": "501",
+              "kind": "bot",
+              "title": "Weather Bot",
+              "avatar": "peer:501"
+            },
+            "commission": 150,
+            "months": 12,
+            "url": "https://t.me/weatherbot?start=_tgr_a",
+            "participants": 3
+          },
+          {
+            "bot": {
+              "id": "502",
+              "kind": "bot",
+              "title": "Translate Assistant with a rather long name",
+              "avatar": "peer:502"
+            },
+            "commission": 75,
+            "months": 2147483647,
+            "url": "https://t.me/translate?start=_tgr_b",
+            "participants": 3
+          }
+        ],
+        "suggested": {
+          "profitability": [
+            {
+              "bot": {
+                "id": "601",
+                "kind": "bot",
+                "title": "Games Hub",
+                "avatar": "peer:601"
+              },
+              "commission": 200,
+              "months": 6,
+              "revenue": {
+                "whole": 1,
+                "nanos": 0
+              }
+            },
+            {
+              "bot": {
+                "id": "602",
+                "kind": "bot",
+                "title": "Photo Editor",
+                "avatar": "peer:602"
+              },
+              "commission": 125,
+              "months": 24,
+              "revenue": {
+                "whole": 1,
+                "nanos": 0
+              }
+            },
+            {
+              "bot": {
+                "id": "603",
+                "kind": "bot",
+                "title": "Music Finder",
+                "avatar": "peer:603"
+              },
+              "commission": 50,
+              "months": 1,
+              "revenue": {
+                "whole": 1,
+                "nanos": 0
+              }
+            }
+          ],
+          "date": [
+            {
+              "bot": {
+                "id": "603",
+                "kind": "bot",
+                "title": "Music Finder",
+                "avatar": "peer:603"
+              },
+              "commission": 50,
+              "months": 1,
+              "revenue": {
+                "whole": 1,
+                "nanos": 0
+              }
+            }
+          ],
+          "revenue": []
+        },
+        "more": {
+          "profitability": false,
+          "date": false,
+          "revenue": false
+        }
+      }
+    }
+  },
+  "width": 480,
+  "height": 1100,
+  "scenarios": {
+    "wide": {
+      "width": 900
+    },
+    "empty": {
+      "state": {
+        "sort": "revenue"
+      }
+    },
+    "demo": {
+      "state": {
+        "onlyDemo": true
+      }
+    },
+    "none": {
+      "libraries": {
+        "peers.affiliatePrograms": {
+          "value": {
+            "connected": [],
+            "suggested": {
+              "profitability": [],
+              "date": [],
+              "revenue": []
+            },
+            "more": {
+              "profitability": false,
+              "date": false,
+              "revenue": false
+            }
+          }
+        }
+      }
+    }
+  }
+}

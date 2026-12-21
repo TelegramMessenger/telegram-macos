@@ -16,7 +16,6 @@ struct AIDuckBubblePhysics {
 
     struct Node {
         var position: CGPoint
-        var velocity: CGVector
     }
 
     struct Mode {
@@ -95,7 +94,7 @@ struct AIDuckBubblePhysics {
         self.layout = Layout.make(count: members.count, core: busy)
         let roomLeft = duckCenter.x - bounds.minX
         let roomRight = bounds.maxX - duckCenter.x
-        let needed = duckRadius + Layout.make(count: members.count, core: busy).bubble * 2.4 + 10
+        let needed = duckRadius + layout.bubble * 2.4 + 10
         self.orbit = roomLeft >= needed || roomLeft >= roomRight ? .pi : 0
         self.position = (0, 0, 0)
         self.nodes = []
@@ -106,7 +105,7 @@ struct AIDuckBubblePhysics {
         let radius = layout.bubble * scale
         nodes = (0 ..< AIDuckBubblePhysics.nodeCount).map { index in
             let angle = AIDuckBubblePhysics.slot(index)
-            return Node(position: CGPoint(x: center.x + radius * CGFloat(cos(angle)), y: center.y + radius * CGFloat(sin(angle))), velocity: .zero)
+            return Node(position: CGPoint(x: center.x + radius * CGFloat(cos(angle)), y: center.y + radius * CGFloat(sin(angle))))
         }
         avatars = members.map { id in
             Avatar(id: id, position: .zero, velocity: .zero, angle: 0, spin: 0, presence: 1, growth: 0, leaving: false, phase: AIDuckBubblePhysics.phase(id))
@@ -137,9 +136,7 @@ struct AIDuckBubblePhysics {
         }
         var ordered: [Avatar] = []
         for id in ids {
-            if let index = avatars.firstIndex(where: { $0.id == id }) {
-                var avatar = avatars[index]
-                avatar.leaving = false
+            if let avatar = avatars.first(where: { $0.id == id }) {
                 ordered.append(avatar)
             } else {
                 let angle = AIDuckBubblePhysics.phase(id)
@@ -213,16 +210,6 @@ struct AIDuckBubblePhysics {
         let center = projected
         let s = scale
         return avatars.map { CGPoint(x: center.x + $0.position.x * s, y: center.y + $0.position.y * s) }
-    }
-
-    var area: CGFloat {
-        var sum: CGFloat = 0
-        for index in nodes.indices {
-            let a = nodes[index].position
-            let b = nodes[(index + 1) % nodes.count].position
-            sum += a.x * b.y - b.x * a.y
-        }
-        return sum / 2
     }
 
     func shape(_ angle: Double) -> CGFloat {
@@ -421,7 +408,7 @@ struct AIDuckBubblePhysics {
         centerAcceleration.dy += ((moved.dy - centerVelocity.dy) / dt - centerAcceleration.dy) * smoothing
         centerVelocity = moved
         stepMembrane(dt, center: center)
-        stepAvatars(dt, center: center)
+        stepAvatars(dt)
     }
 
     private mutating func keepOnScreen() {
@@ -495,16 +482,10 @@ struct AIDuckBubblePhysics {
         }
         dentVelocity += (-18 * 18 * (dent - goal) - 2 * 0.7 * 18 * dentVelocity) * dt
         dent = max(0, min(0.45, dent + dentVelocity * dt))
-        let count = AIDuckBubblePhysics.nodeCount
-        if nodes.count != count {
-            nodes = Array(repeating: Node(position: center, velocity: .zero), count: count)
-        }
-        for i in 0 ..< count {
+        for i in nodes.indices {
             let angle = AIDuckBubblePhysics.slot(i)
             let r = rho * shape(angle)
-            let point = CGPoint(x: center.x + r * CGFloat(cos(angle)), y: center.y + r * CGFloat(sin(angle)))
-            nodes[i].velocity = CGVector(dx: (point.x - nodes[i].position.x) / dt, dy: (point.y - nodes[i].position.y) / dt)
-            nodes[i].position = point
+            nodes[i].position = CGPoint(x: center.x + r * CGFloat(cos(angle)), y: center.y + r * CGFloat(sin(angle)))
         }
     }
 
@@ -534,7 +515,7 @@ struct AIDuckBubblePhysics {
         return u
     }
 
-    private mutating func stepAvatars(_ dt: CGFloat, center: CGPoint) {
+    private mutating func stepAvatars(_ dt: CGFloat) {
         let layout = self.layout
         let r = layout.avatar
         let s = max(0.01, scale)
@@ -639,24 +620,5 @@ struct AIDuckBubblePhysics {
             avatars[index] = avatar
         }
         avatars.removeAll { $0.leaving && $0.presence <= 0.001 }
-    }
-
-    var isTangled: Bool {
-        func cross(_ o: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
-            return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
-        }
-        let count = nodes.count
-        for i in 0 ..< count {
-            let a = nodes[i].position
-            let b = nodes[(i + 1) % count].position
-            for j in stride(from: i + 2, to: count, by: 1) where !(i == 0 && j == count - 1) {
-                let c = nodes[j].position
-                let d = nodes[(j + 1) % count].position
-                if cross(a, b, c) * cross(a, b, d) < 0, cross(c, d, a) * cross(c, d, b) < 0 {
-                    return true
-                }
-            }
-        }
-        return false
     }
 }

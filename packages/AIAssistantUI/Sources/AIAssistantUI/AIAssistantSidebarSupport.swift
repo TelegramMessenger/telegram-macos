@@ -1,12 +1,8 @@
-import Cocoa
-import Localization
-import TGUIKit
+import Foundation
 import SwiftSignalKit
-import TelegramContext
 import LocalAgent
 
 enum AIAssistantSidebar {
-    static let width: CGFloat = 300
     private static let collapsedKey = "ai_assistant_sidebar_collapsed"
 
     static var collapsedProjects: Set<String> {
@@ -17,7 +13,6 @@ enum AIAssistantSidebar {
             UserDefaults.standard.set(Array(newValue).sorted(), forKey: collapsedKey)
         }
     }
-    static let inset: CGFloat = 8
 
     private static let orderKey = "ai_assistant_sidebar_order"
 
@@ -31,7 +26,7 @@ enum AIAssistantSidebar {
     }
 }
 
-typealias AIAssistantAgentSave = (String, String, Bool, @escaping (String?) -> Void) -> Void
+typealias AIAssistantAgentSave = (String, String, Bool, @escaping (LocalAgentError?) -> Void) -> Void
 
 func AIAssistantStoreAgent(id: Int?, name: String, instructions: String, callNotes: Bool) -> Signal<LocalAgentCustomAgent, LocalAgentError> {
     return AIAssistantService.shared.perform { $0.saveAgent(id: id, name: name, instructions: instructions) }

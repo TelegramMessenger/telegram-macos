@@ -33,7 +33,7 @@ final class BackgroundsTests: XCTestCase {
         try XCTUnwrap(l.sublayers?.first(where: { $0 is LoomGradientLayer }) as? LoomGradientLayer)
     }
 
-    func testEdgeShadowIsShadowViewsGradient() throws {
+    func testEdgeShadowFadesFromClearToSolidAtItsEdge() throws {
         let edges: [(String, CGPoint, CGPoint)] = [("bottom", CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1)), ("top", CGPoint(x: 0.5, y: 1), CGPoint(x: 0.5, y: 0)), ("trailing", CGPoint(x: 0, y: 0.5), CGPoint(x: 1, y: 0.5)), ("leading", CGPoint(x: 1, y: 0.5), CGPoint(x: 0, y: 0.5))]
         for (edge, start, end) in edges {
             let view = try makeView("EdgeShadow(color: \"accent\", edge: \"\(edge)\").frame(width: 100, height: 40).id(\"s\")")

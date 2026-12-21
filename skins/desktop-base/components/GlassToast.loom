@@ -1,0 +1,5 @@
+component GlassToast() {
+    VStack(spacing: 0) {
+        content
+    }.padding(h: 16, v: 8).glass(radius: 999)
+}

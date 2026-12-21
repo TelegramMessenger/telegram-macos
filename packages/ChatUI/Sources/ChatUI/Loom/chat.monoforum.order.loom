@@ -1,0 +1,4 @@
+func movedTopicIds(ids, from, to) {
+    let rest = slice(ids, 0, from) + slice(ids, from + 1, count(ids))
+    return slice(rest, 0, to) + [ids[from]] + slice(rest, to, count(rest))
+}

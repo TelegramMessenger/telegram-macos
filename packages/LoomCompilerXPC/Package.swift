@@ -49,8 +49,6 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 "LoomTelegramAddons",
-                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "LoomTelegramLab", package: "LoomTelegramAPI"),
                 .product(name: "LoomTools", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ],

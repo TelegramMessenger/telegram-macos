@@ -1,0 +1,15 @@
+test "Service, draft and peer marks take the chat list inks" {
+    expect(spans(["text": "Photo, caption", "marks": [["offset": 0, "length": 5, "kind": "service"]]], false) == [["text": "Photo", "color": "chatListService"], ["text": ", caption"]])
+    expect(spans(["text": "Photo", "serviceInk": false, "marks": [["offset": 0, "length": 5, "kind": "service"]]], false) == [["text": "Photo"]])
+    expect(spans(["text": "Ann: hi", "marks": [["offset": 0, "length": 4, "kind": "peer"]]], false) == [["text": "Ann:", "color": "text"], ["text": " hi"]])
+}
+
+test "Custom emoji show their fallback text and still frames on request" {
+    expect(spans(["text": "a🤡", "marks": [["offset": 1, "length": 2, "kind": "emoji", "id": "42", "fallback": "🎉"]]], true)[1].text == "🎉")
+    expect(spans(["text": "a🤡", "marks": [["offset": 1, "length": 2, "kind": "emoji", "id": "42", "fallback": "🎉"]]], true)[1].emoji == "42:still")
+}
+
+test "Plain previews keep styles and icons without inks" {
+    expect(plain(["text": "Ann: x🤡", "marks": [["offset": 0, "length": 4, "kind": "peer"], ["offset": 5, "length": 1, "kind": "italic"], ["offset": 6, "length": 2, "kind": "icon"]]]) == [["text": "Ann: "], ["text": "x", "italic": true], ["text": "🤡", "image": "theme:Icon_Peer_Premium:secondary"]])
+    expect(plain(nil) == [])
+}

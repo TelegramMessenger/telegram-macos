@@ -23,7 +23,7 @@ private struct SendAudioBotPaginationState {
     }
 }
 
-func sendAudioBotSearchResults(loadMore: Signal<Void, NoError>, request: @escaping (String) -> Signal<ChatContextResultCollection?, NoError>) -> Signal<[ChatContextResult], NoError> {
+public func sendAudioBotSearchResults(loadMore: Signal<Void, NoError>, request: @escaping (String) -> Signal<ChatContextResultCollection?, NoError>) -> Signal<[ChatContextResult], NoError> {
     peerMediaPaginate(
         loadMore: loadMore,
         initialState: SendAudioBotPaginationState(),

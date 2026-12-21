@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import WidgetSandbox
 @testable import TwidgetRenderer
 @testable import HTMLBubbles
@@ -44,17 +44,18 @@ final class WidgetResizePresentationTests: NovaTestCase {
         space.slots = [slot]
         WidgetFeed.shared.attach(space)
         defer { WidgetFeed.shared.detach(space) }
-        let view = HTMLBubbleView(frame: CGRect(x: 0, y: 0, width: 420, height: 300))
-        window.contentView?.addSubview(view)
-        view.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+        let view = try XCTUnwrap(HTMLInteractiveBubble())
+        view.view.frame = CGRect(x: 0, y: 0, width: 420, height: 300)
+        window.contentView?.addSubview(view.view)
+        view.update(state: state, appearance: appearance, maxWidth: 420)
         let bubble = state.twidgetBubble(appearance: appearance, width: 420)
         let host = try XCTUnwrap(bubble.ensureHost())
         var targetHeight: CGFloat = 300
         view.onContentChanged = { [weak view] size, _ in
             guard let view = view, abs(size.height - targetHeight) > 0.5 else { return }
             targetHeight = size.height
-            view.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
-            ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeOut).updateFrame(view: view, frame: CGRect(origin: .zero, size: size))
+            view.update(state: state, appearance: appearance, maxWidth: 420)
+            ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeOut).updateFrame(view: view.view, frame: CGRect(origin: .zero, size: size))
         }
         WidgetFeed.shared.update()
         pump { host.diagnostics.loaded && host.diagnostics.rendered && targetHeight > 300 }
@@ -68,11 +69,11 @@ final class WidgetResizePresentationTests: NovaTestCase {
                 message?(event.replacingOccurrences(of: "\"targetId\":0", with: "\"targetId\":\(renderer.dom.publicId(node))"))
             }
             pump { abs(host.diagnostics.height - previous) > 0.5 }
-            pump { abs(view.frame.height - host.diagnostics.height) < 0.5 }
-            pump { abs(renderer.view.frame.height - view.frame.height) < 0.5 }
-            XCTAssertTrue(renderer.view.isDescendant(of: view))
+            pump { abs(view.view.frame.height - host.diagnostics.height) < 0.5 }
+            pump { abs(renderer.view.frame.height - view.view.frame.height) < 0.5 }
+            XCTAssertTrue(renderer.view.isDescendant(of: view.view))
             XCTAssertFalse(renderer.view.isHiddenOrHasHiddenAncestor)
-            XCTAssertEqual(renderer.view.frame.height, view.frame.height, accuracy: 0.5)
+            XCTAssertEqual(renderer.view.frame.height, view.view.frame.height, accuracy: 0.5)
             XCTAssertGreaterThan(renderer.tileLayerCount, 0)
             XCTAssertNil(host.diagnostics.dead)
         }
@@ -94,21 +95,22 @@ final class WidgetResizePresentationTests: NovaTestCase {
         space.slots = [slot]
         WidgetFeed.shared.attach(space)
         defer { WidgetFeed.shared.detach(space) }
-        func makeView() -> HTMLBubbleView {
-            let view = HTMLBubbleView(frame: CGRect(x: 0, y: 0, width: 420, height: 300))
+        func makeView() throws -> HTMLInteractiveBubble {
+            let view = try XCTUnwrap(HTMLInteractiveBubble())
+            view.view.frame = CGRect(x: 0, y: 0, width: 420, height: 300)
             var targetHeight: CGFloat = 300
-            window.contentView?.addSubview(view)
+            window.contentView?.addSubview(view.view)
             view.onContentChanged = { [weak view] size, _ in
                 guard let view, abs(targetHeight - size.height) > 0.5 else { return }
                 targetHeight = size.height
-                view.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
-                ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeOut).updateFrame(view: view, frame: CGRect(origin: .zero, size: size))
+                view.update(state: state, appearance: appearance, maxWidth: 420)
+                ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeOut).updateFrame(view: view.view, frame: CGRect(origin: .zero, size: size))
             }
-            view.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+            view.update(state: state, appearance: appearance, maxWidth: 420)
             return view
         }
-        var active = makeView()
-        var cached: [HTMLBubbleView] = []
+        var active = try makeView()
+        var cached: [HTMLInteractiveBubble] = []
         let bubble = state.twidgetBubble(appearance: appearance, width: 420)
         let host = try XCTUnwrap(bubble.ensureHost())
         WidgetFeed.shared.update()
@@ -117,14 +119,14 @@ final class WidgetResizePresentationTests: NovaTestCase {
         for cycle in 0..<5 {
             if cycle > 0 {
                 space.onScreen = false
-                active.removeFromSuperview()
+                active.view.removeFromSuperview()
                 cached.append(active)
                 WidgetFeed.shared.update()
                 RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-                active = makeView()
+                active = try makeView()
                 space.onScreen = true
                 WidgetFeed.shared.update()
-                pump { renderer.view.isDescendant(of: active) }
+                pump { renderer.view.isDescendant(of: active.view) }
             }
             let previous = host.diagnostics.height
             host.executor.async {
@@ -135,28 +137,28 @@ final class WidgetResizePresentationTests: NovaTestCase {
             }
             pump { abs(host.diagnostics.height - previous) > 0.5 }
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-            XCTAssertTrue(renderer.view.isDescendant(of: active), "cycle \(cycle): the live renderer moved into a cached chat view")
+            XCTAssertTrue(renderer.view.isDescendant(of: active.view), "cycle \(cycle): the live renderer moved into a cached chat view")
             XCTAssertTrue(state.twidgetHostChangedOwner === active)
             XCTAssertNil(host.diagnostics.dead)
             let context = try XCTUnwrap(CGContext(data: nil, width: 420, height: 900, bitsPerComponent: 8, bytesPerRow: 420 * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
             context.setFillColor(CGColor(gray: 1, alpha: 1))
             context.fill(CGRect(x: 0, y: 0, width: 420, height: 900))
-            context.clip(to: active.bounds)
-            try XCTUnwrap(active.layer).render(in: context)
-            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            context.clip(to: active.view.bounds)
+            try XCTUnwrap(active.view.layer).render(in: context)
+            let pixels = [UInt8](try XCTUnwrap(context.makeImage()?.dataProvider?.data) as Data)
             var headerPixels = 0
             for index in stride(from: 0, to: 420 * 900 * 4, by: 4) {
                 if Int(pixels[index + 2]) > Int(pixels[index]) + 30 { headerPixels += 1 }
             }
             XCTAssertGreaterThan(headerPixels, 1500, "cycle \(cycle): the visible table became blank")
         }
-        active.removeFromSuperview()
+        active.view.removeFromSuperview()
         let returning = cached.removeFirst()
-        window.contentView?.addSubview(returning)
-        returning.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+        window.contentView?.addSubview(returning.view)
+        returning.update(state: state, appearance: appearance, maxWidth: 420)
         XCTAssertTrue(state.visibility === returning)
         XCTAssertTrue(state.twidgetHostChangedOwner === returning)
-        XCTAssertTrue(renderer.view.isDescendant(of: returning))
+        XCTAssertTrue(renderer.view.isDescendant(of: returning.view))
         withExtendedLifetime(cached) {}
     }
 
@@ -176,40 +178,43 @@ final class WidgetResizePresentationTests: NovaTestCase {
         space.slots = [slot]
         WidgetFeed.shared.attach(space)
         defer { WidgetFeed.shared.detach(space) }
-        let shown = HTMLBubbleView(frame: CGRect(x: 0, y: 0, width: 420, height: 300))
-        window.contentView?.addSubview(shown)
-        shown.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+        let shown = try XCTUnwrap(HTMLInteractiveBubble())
+        shown.view.frame = CGRect(x: 0, y: 0, width: 420, height: 300)
+        window.contentView?.addSubview(shown.view)
+        shown.update(state: state, appearance: appearance, maxWidth: 420)
         let host = try XCTUnwrap(state.twidgetBubble(appearance: appearance, width: 420).ensureHost())
         WidgetFeed.shared.update()
         pump { host.diagnostics.loaded && host.diagnostics.rendered }
         let renderer = try XCTUnwrap(host.rendererObject as? LiteHTMLWidgetRenderer)
-        pump { renderer.view.isDescendant(of: shown) }
+        pump { renderer.view.isDescendant(of: shown.view) }
 
-        let offscreen = HTMLBubbleView(frame: CGRect(x: 0, y: 0, width: 420, height: 300))
-        offscreen.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+        let offscreen = try XCTUnwrap(HTMLInteractiveBubble())
+        offscreen.view.frame = CGRect(x: 0, y: 0, width: 420, height: 300)
+        offscreen.update(state: state, appearance: appearance, maxWidth: 420)
         XCTAssertTrue(state.twidgetHostChangedOwner === shown)
         XCTAssertTrue(state.visibility === shown)
-        XCTAssertTrue(renderer.view.isDescendant(of: shown))
+        XCTAssertTrue(renderer.view.isDescendant(of: shown.view))
 
-        let queued = HTMLBubbleView(frame: CGRect(x: 0, y: 0, width: 420, height: 300))
-        queued.isHidden = true
-        window.contentView?.addSubview(queued)
-        queued.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
-        XCTAssertTrue(renderer.view.isDescendant(of: shown))
+        let queued = try XCTUnwrap(HTMLInteractiveBubble())
+        queued.view.frame = CGRect(x: 0, y: 0, width: 420, height: 300)
+        queued.view.isHidden = true
+        window.contentView?.addSubview(queued.view)
+        queued.update(state: state, appearance: appearance, maxWidth: 420)
+        XCTAssertTrue(renderer.view.isDescendant(of: shown.view))
 
-        shown.removeFromSuperview()
-        offscreen.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+        shown.view.removeFromSuperview()
+        offscreen.update(state: state, appearance: appearance, maxWidth: 420)
         XCTAssertTrue(state.twidgetHostChangedOwner === offscreen)
 
-        window.contentView?.addSubview(shown)
+        window.contentView?.addSubview(shown.view)
         XCTAssertTrue(state.twidgetHostChangedOwner === shown)
         XCTAssertTrue(state.visibility === shown)
-        XCTAssertTrue(renderer.view.isDescendant(of: shown))
+        XCTAssertTrue(renderer.view.isDescendant(of: shown.view))
 
-        shown.removeFromSuperview()
-        queued.isHidden = false
+        shown.view.removeFromSuperview()
+        queued.view.isHidden = false
         XCTAssertTrue(state.twidgetHostChangedOwner === queued)
-        XCTAssertTrue(renderer.view.isDescendant(of: queued))
+        XCTAssertTrue(renderer.view.isDescendant(of: queued.view))
         withExtendedLifetime(offscreen) {}
     }
 }

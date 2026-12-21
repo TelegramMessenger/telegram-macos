@@ -1,0 +1,4 @@
+# Screen changes
+Built-in Telegram screens cannot be edited directly by add-ons. The assistant builds through Telegram's extension points, such as floating panels, side panels, badges, header/menu buttons and widgets. See topic points for the available places.
+
+For decorative or seasonal effects over a screen (snow, confetti, glow, sparks, particles), build an overlay add-on (addon_new kind overlay) with "target": "screen:<screen id>" instead of changing the screen. The screen keeps working as before: the overlay is drawn above it, transparent except for what it draws, and clicks pass through. It appears and updates live on a screen that is already open; never ask the user to reopen it. Use Particles or the built-in shaders, not emoji or text glyphs in loops.

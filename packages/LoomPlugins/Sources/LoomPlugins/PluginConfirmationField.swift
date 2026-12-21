@@ -42,23 +42,15 @@ final class LoomPluginConfirmationControl: NSObject, LoomNativeControl, NSTextVi
         field = LoomPluginConfirmationField(frame: .zero)
         super.init()
         field.delegate = self
-        field.isRichText = false
-        field.importsGraphics = false
-        field.allowsUndo = false
-        field.isAutomaticQuoteSubstitutionEnabled = false
-        field.isAutomaticDashSubstitutionEnabled = false
-        field.isAutomaticTextReplacementEnabled = false
-        field.isAutomaticSpellingCorrectionEnabled = false
-        field.isAutomaticLinkDetectionEnabled = false
-        field.isContinuousSpellCheckingEnabled = false
+        field.isRichText = false; field.importsGraphics = false; field.allowsUndo = false
+        field.isAutomaticQuoteSubstitutionEnabled = false; field.isAutomaticDashSubstitutionEnabled = false
+        field.isAutomaticTextReplacementEnabled = false; field.isAutomaticSpellingCorrectionEnabled = false
+        field.isAutomaticLinkDetectionEnabled = false; field.isContinuousSpellCheckingEnabled = false
         field.font = .systemFont(ofSize: 13)
         field.textContainerInset = NSSize(width: 7, height: 8)
         field.textContainer?.widthTracksTextView = true
-        field.isHorizontallyResizable = false
-        field.isVerticallyResizable = false
-        field.wantsLayer = true
-        field.layer?.cornerRadius = 8
-        field.layer?.masksToBounds = true
+        field.isHorizontallyResizable = false; field.isVerticallyResizable = false
+        field.wantsLayer = true; field.layer?.cornerRadius = 8; field.layer?.masksToBounds = true
         field.setAccessibilityLabel(label)
         field.unregisterDraggedTypes()
     }

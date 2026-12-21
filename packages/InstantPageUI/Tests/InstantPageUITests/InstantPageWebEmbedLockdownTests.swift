@@ -1,6 +1,6 @@
 import Cocoa
 import XCTest
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import ColorPalette
 import InAppSettings
 import LoomCore
@@ -24,13 +24,11 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
             pageTheme: pageTheme,
             appTheme: theme,
             boundingWidth: 320,
-            webEmbedHeights: [:],
             storedDetails: [:],
             initialAnchor: "",
             savedScrollBlockId: "",
             savedScrollOffset: 0,
-            highlightVersion: 0,
-            audioIconRevision: 0
+            highlightVersion: 0
         ).build()
     }
 
@@ -44,10 +42,33 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
         return nil
     }
 
+    func testWebEmbedKeepsItsElementOnlyWhileTheKeyMatches() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "instantPage.article", withExtension: "loomb", subdirectory: "Loom"))
+        let document = try Document(data: Data(contentsOf: url), limits: .bundled)
+        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(), lazy: false, trust: .app)
+        func media(_ key: String, height: Int) throws -> Element {
+            let tile = Value.record(["key": .string(key), "native": .bool(true), "w": .int(240), "h": .int(height)])
+            let block = Value.record(["id": .string("b0"), "kind": .string("media"), "tile": tile, "detailsPath": .list([]), "embedDepth": .int(0)])
+            runtime.set("doc", .record(["blocks": .list([block])]))
+            _ = runtime.flush()
+            var result: Element?
+            runtime.root.forEachDescendant { element in
+                if element.kind == .media, element.style.image == "instant-page-item:\(key)" {
+                    result = element
+                }
+            }
+            return try XCTUnwrap(result)
+        }
+
+        let first = try media("first", height: 90)
+        XCTAssertTrue(try media("first", height: 121) === first)
+        XCTAssertFalse(try media("second", height: 121) === first)
+    }
+
     func testNeverExplainsTheBlockInTheDocumentWithoutCreatingAWebEmbed() throws {
         _ = NSApplication.shared
         let image = NSImage(size: NSMakeSize(16, 16), flipped: false, drawingHandler: { _ in true })
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) }, chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) }, chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }, liveStreamBadgeColor: { .systemRed }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false)
         telegramUpdateTheme(presentation, window: nil, animated: false)
         let suite = "InstantPageWebEmbedLockdownTests-\(UUID().uuidString)"

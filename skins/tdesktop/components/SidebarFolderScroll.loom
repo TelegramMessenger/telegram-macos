@@ -1,0 +1,4 @@
+component SidebarFolderScroll() {
+    ScrollView { content }
+        .background("#293A4C|#0E1621")
+}

@@ -1,0 +1,28 @@
+{
+  "width": 360,
+  "height": 540,
+  "scenarios": {
+    "badges": {
+      "state": {
+        "title": "Design",
+        "data": {
+          "ready": true, "isCreator": true, "pending": 12, "selected": "studio",
+          "linkedCount": 3, "linkedLimit": 100, "folders": {"sidebar": false, "hasFilters": false},
+          "items": [
+            {"id": "studio", "title": "Studio", "member": true, "timestamp": 2, "avatar": "", "text": "Review today", "date": "11:40", "unread": 3, "mention": true},
+            {"id": "news", "title": "News", "member": true, "timestamp": 1, "avatar": "", "text": "New release", "date": "10:15", "unread": 2, "reaction": true},
+            {"id": "group", "title": "Private group", "member": false, "avatar": "", "members": 8}
+          ]
+        }
+      }
+    },
+    "rtl": {
+      "width": 320,
+      "direction": "rtl",
+      "state": {
+        "title": "مجتمع التصميم",
+        "data": {"ready": true, "isCreator": true, "pending": 5, "items": []}
+      }
+    }
+  }
+}

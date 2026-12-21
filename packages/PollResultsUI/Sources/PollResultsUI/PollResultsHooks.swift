@@ -1,23 +1,19 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import QuartzCore
+import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import TelegramMediaImages
-import MediaSenderTypes
+import ChatModeTypes
 import InputView
 import LoomCore
+import InputDataUI
 
 public struct NewPollSchedule {
     public var date: Date
     public var repeatPeriod: Int32?
-
-    public init(date: Date, repeatPeriod: Int32?) {
-        self.date = date
-        self.repeatPeriod = repeatPeriod
-    }
 }
 
 public protocol NewPollChatInteraction: AnyObject {
@@ -32,32 +28,37 @@ public extension AppAction where Input == PeerId, Output == Void {
     static var pollResultsOpenPeerInfo: Self { .init("pollResults.openPeerInfo") }
 }
 
-public extension AppAction where Input == (PeerId, any NewPollChatInteraction, (TelegramMediaFile) -> Void), Output == ViewController? {
+public extension AppAction where Input == (PeerId, any NewPollChatInteraction, (TelegramMediaFile) -> Void), Output == LoomScreenHost? {
     static var pollResultsMakeStickersPicker: Self { .init("pollResults.makeStickersPicker") }
 }
 
-public protocol PollStatsChartBuilder: AnyObject {
-    func setSkeleton(_ id: String, seriesCount: Int) -> Value
-    func updateLines(_ id: String, graph: StatsGraph?, seriesCount: Int) -> Value
+public struct PollComposerInput {
+    public let peerId: PeerId
+    public let preset: Value
+    public let attachments: Signal<Value, NoError>
+    public let prepared: (String) -> Media?
+    public let start: (String, Disposable) -> Void
+    public let progress: (String, Float) -> Void
+    public let uploaded: (String, Media?) -> Void
+    public let remove: (String) -> Void
+    public let rewrite: (Value, @escaping (Value) -> Void) -> Void
+    public let cancelRewrite: () -> Void
+    public let send: (Value) -> Void
+    public let addOption: (Value) -> Void
 }
 
 public struct PollResultsHooks {
+    public var pollComposer: ((any AccountContextProtocol, PollComposerInput) -> (key: String, close: () -> Void)?)?
     public let generateMedia: (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>
-    public var agentRewrite: ((PeerId, String) -> Signal<String, NoError>?)? = nil
+    public var agentRewrite: ((Int64, PeerId, String) -> Signal<String, NoError>?)? = nil
     public var agentGlow: ((CALayer, NSRect, CGFloat) -> () -> Void)? = nil
-    public var makeLocationPickerModal: ((any NewPollChatInteraction, @escaping (TelegramMediaMap) -> Void) -> ModalViewController?)? = nil
-    public var makeStatsChartBuilder: (() -> any PollStatsChartBuilder)? = nil
-    public var makeEmojiPicker: ((any AccountContextProtocol, @escaping (TelegramMediaFile) -> Void, @escaping (String) -> Void) -> ViewController?)? = nil
+    public var makeEmojiPicker: ((any AccountContextProtocol, @escaping (TelegramMediaFile) -> Void, @escaping (String) -> Void) -> LoomScreenHost?)? = nil
 
     public init(generateMedia: @escaping (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>) {
         self.generateMedia = generateMedia
     }
 
     private static var _shared: PollResultsHooks?
-
-    public static var isInstalled: Bool {
-        return _shared != nil
-    }
 
     public static var shared: PollResultsHooks {
         if let value = _shared {

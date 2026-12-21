@@ -1,32 +1,63 @@
-import Cocoa
+import ChatCore
 import AppAnalytics
-import ChatHistoryModel
 import ChatListUI
-import ChatModeTypes
 import ChatUI
 import EntertainmentUI
 import InputView
 import LoomUI
-import ShortPeerRow
-import TGUIKit
+import LoomAppKit
 import Postbox
 import TelegramContext
-import TelegramCore
 import TelegramTheme
 import SwiftSignalKit
-import ShareUI
+import FeatureScreensUI
 
 extension SelectCallbackObject: @retroactive ShareSelectCallbackObject {
 
 }
 
+final class ChatContextQuerySubscription {
+    private(set) var current: ChatPresentationInputQuery?
+    private var subscription: MetaDisposable?
+
+    deinit { cancel() }
+
+    func cancel() {
+        subscription?.dispose()
+        subscription = nil
+        current = nil
+    }
+
+    func subscribe(_ query: ChatContextQueryResult?, apply: @escaping (ChatContextQueryUpdate) -> Void) {
+        guard let (input, updates) = query else { return }
+        cancel()
+        current = input
+        let pending = MetaDisposable()
+        subscription = pending
+        pending.set((updates |> deliverOnMainQueue).start(next: apply))
+    }
+}
+
+extension ChatTextInputState {
+    func replacingMention(with peer: Peer) -> ChatTextInputState? {
+        guard let (range, types, _) = textInputStateContextQueryRangeAndType(self, includeContext: false), types.contains(.mention) else { return nil }
+        let address = peer.addressName
+        let name = address ?? peer.compactDisplayTitle
+        let start = inputText.utf16.distance(from: inputText.startIndex, to: range.lowerBound) - (address == nil ? 1 : 0)
+        guard start >= 0, start <= selectionRange.upperBound else { return nil }
+        let marks: [ChatTextInputAttribute] = address == nil ? [.uid(0 ..< name.utf16.count, peer.id.id._internalGetInt64Value())] : []
+        let mention = Updated_ChatTextInputState(string: name + " ", attributes: marks)
+        return textInputState().inserting(mention, replacing: start ..< selectionRange.upperBound).textInputState()
+    }
+}
+
 private final class AppShareCommentAssistant: ShareCommentAssistant {
-    let emojiController: ViewController?
+    let emojiController: LoomScreenHost?
     private let context: any AccountContextProtocol
     private let emojiPanel = EmojiesPanel()
     private let contextChatInteraction: ChatInteraction
     private let inputContextHelper: InputContextHelper
-    private var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
+    private let contextQuery = ChatContextQuerySubscription()
     private var currentCommentState = ChatTextInputState()
 
     init(
@@ -55,36 +86,14 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
         emojiPanel.update(with: interactions, chatInteraction: contextChatInteraction)
 
         contextChatInteraction.movePeerToInput = { [weak self] peer in
-            guard let self else { return }
-            let textInputState = self.currentCommentState
-            guard let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) else { return }
-            let inputText = textInputState.inputText
-            let name = peer.addressName ?? peer.compactDisplayTitle
-            let distance = inputText.utf16.distance(from: range.lowerBound, to: range.upperBound)
-            let replacementText = name + " "
-            let atLength = peer.addressName != nil ? 0 : 1
-            let start = max(0, textInputState.selectionRange.lowerBound - distance - atLength)
-            let end = min(inputText.utf16.count, textInputState.selectionRange.upperBound)
-            let nsText = NSMutableString(string: inputText)
-            nsText.replaceCharacters(in: NSMakeRange(start, max(0, end - start)), with: replacementText)
-            let updatedText = nsText as String
-            let insertedRange = start ..< (start + replacementText.utf16.count)
-            var attributes = textInputState.attributes.filter { $0.range.upperBound <= start }
-            if peer.addressName == nil {
-                attributes.append(.uid(insertedRange.lowerBound ..< max(insertedRange.lowerBound, insertedRange.upperBound - 1), peer.id.id._internalGetInt64Value()))
-            }
-            let updatedState = ChatTextInputState(inputText: updatedText, selectionRange: insertedRange.upperBound ..< insertedRange.upperBound, attributes: attributes)
-            self.currentCommentState = updatedState
-            self.contextChatInteraction.update { $0.withUpdatedEffectiveInputState(updatedState) }
-            onMention(updatedText, attributes)
+            guard let self, let updated = self.currentCommentState.replacingMention(with: peer) else { return }
+            self.currentCommentState = updated
+            self.contextChatInteraction.update { $0.withUpdatedEffectiveInputState(updated) }
+            onMention(updated.inputText, updated.attributes)
         }
     }
 
-    deinit {
-        contextQueryState?.1.dispose()
-    }
-
-    func updateMentions(state: ChatTextInputState, groupPeers: [Peer], in view: LoomView, anchor: Control) {
+    func updateMentions(state: ChatTextInputState, groupPeers: [Peer], in view: LoomView, anchor: LoomPresentationHost) {
         currentCommentState = state
         contextChatInteraction.update { $0.withUpdatedEffectiveInputState(state) }
 
@@ -93,58 +102,42 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
             self.inputContextHelper.context(with: result, for: view, relativeView: anchor, position: .above, selectIndex: nil, animated: true)
         }
 
-        guard let (possibleQueryRange, possibleTypes, _) = textInputStateContextQueryRangeAndType(state, includeContext: false),
-              possibleTypes.contains(.mention) else {
-            contextQueryState?.1.dispose()
-            contextQueryState = nil
+        guard let (range, types, _) = textInputStateContextQueryRangeAndType(state, includeContext: false), types.contains(.mention),
+              let query = chatContextQueryForSearchMention(chatLocations: groupPeers.map { .peer($0.id) }, .mention(query: String(state.inputText[range]), includeRecent: false), currentQuery: contextQuery.current, context: context) else {
+            contextQuery.cancel()
             applyResult(nil)
             return
         }
-
-        let query = String(state.inputText[possibleQueryRange])
-        if let (updatedState, updatedSignal) = chatContextQueryForSearchMention(chatLocations: groupPeers.map { .peer($0.id) }, .mention(query: query, includeRecent: false), currentQuery: contextQueryState?.0, context: context) {
-            contextQueryState?.1.dispose()
-            var previousResult: ChatPresentationInputQueryResult?
-            contextQueryState = (updatedState, (updatedSignal |> deliverOnMainQueue).start(next: { transform in
-                previousResult = transform(previousResult)
-                applyResult(previousResult)
-            }))
-        } else {
-            contextQueryState?.1.dispose()
-            contextQueryState = nil
-            applyResult(nil)
+        var previous: ChatPresentationInputQueryResult?
+        contextQuery.subscribe(query) { transform in
+            previous = transform(previous)
+            applyResult(previous)
         }
     }
 
-    func clearMentions(in view: LoomView, anchor: Control, animated: Bool) {
+    func clearMentions(in view: LoomView, anchor: LoomPresentationHost, animated: Bool) {
         inputContextHelper.context(with: nil, for: view, relativeView: anchor, position: .above, selectIndex: nil, animated: animated)
     }
 
     func close() {
-        emojiController?.popover?.hide()
-        contextQueryState?.1.dispose()
-        contextQueryState = nil
+        emojiController?.closePopover()
+        contextQuery.cancel()
     }
 }
 
 func installShareUIHooks() {
-    var hooks = ShareUIHooks(chatListFilterId: { filter in
-        return filter.id
-    })
+    var hooks = ShareUIHooks()
     hooks.makeCommentAssistant = { context, presentation, origin, onEmoji, onMention in
         AppShareCommentAssistant(context: context, presentation: presentation, origin: origin, onEmoji: onEmoji, onMention: onMention)
-    }
-    hooks.makeForumIconFile = { title, iconColor, isGeneral in
-        ForumUI.makeIconFile(title: title, iconColor: iconColor, isGeneral: isGeneral)
     }
     hooks.openForumTopic = { threadId, peerId, context, initialAction, isMonoforum, analyticsContext in
         ForumUI.openTopic(threadId, peerId: peerId, context: context, animated: true, addition: true, initialAction: initialAction, isMonoforum: isMonoforum, analyticsContext: analyticsContext)
     }
     hooks.clearChatSelection = { navigation in
-        (navigation.controller as? ChatInterfaceController)?.chatInteraction.update({ $0.withoutSelectionState() })
+        ChatController.binding(navigation.controller)?.chatInteraction.update({ $0.withoutSelectionState() })
     }
     hooks.tryApplyReplyInCurrentChat = { navigation, peerId, subject in
-        guard let controller = navigation.controller as? ChatInterfaceController, controller.chatInteraction.chatLocation == .peer(peerId) else {
+        guard let controller = ChatController.binding(navigation.controller), controller.chatInteraction.chatLocation == .peer(peerId) else {
             return false
         }
         controller.chatInteraction.update({ current in
@@ -155,49 +148,26 @@ func installShareUIHooks() {
         return true
     }
     hooks.tryApplyForwardInCurrentChat = { navigation, peerId, messageIds, comment, origin in
-        if let peerId {
-            guard let controller = navigation.controller as? ChatInterfaceController, controller.chatInteraction.chatLocation == .peer(peerId), controller.chatInteraction.mode == .history else {
-                return false
-            }
-            controller.inheritAnalyticsContext(origin)
-            controller.chatInteraction.update({ current in
-                current.withoutSelectionState().updatedInterfaceState {
-                    $0.withUpdatedForwardMessageIds(messageIds).withUpdatedInputState(comment ?? current.effectiveInput)
-                }
-            })
-            return true
-        }
-        guard let controller = navigation.controller as? ChatInterfaceController else {
-            return false
-        }
+        guard let controller = ChatController.binding(navigation.controller) else { return false }
+        let interaction = controller.chatInteraction
+        if let peerId, interaction.chatLocation != .peer(peerId) || interaction.mode != .history { return false }
         controller.inheritAnalyticsContext(origin)
-        controller.chatInteraction.update({ $0.withoutSelectionState().updatedInterfaceState({ $0.withUpdatedForwardMessageIds(messageIds) }) })
+        interaction.update { current in
+            current.withoutSelectionState().updatedInterfaceState { state in
+                let updated = state.withUpdatedForwardMessageIds(messageIds)
+                return peerId == nil ? updated : updated.withUpdatedInputState(comment ?? current.effectiveInput)
+            }
+        }
         return true
     }
     hooks.hasChatController = { navigation, peerId in
-        var existed = false
-        navigation.enumerateControllers { controller, _ in
-            if let controller = controller as? ChatInterfaceController, controller.chatInteraction.peerId == peerId {
-                existed = true
-            }
-            return existed
-        }
-        return existed
+        navigation.stack.first { ChatController.binding($0)?.chatInteraction.peerId == peerId } != nil
     }
     hooks.inheritChatAnalyticsContext = { controller, origin in
-        (controller as? ChatInterfaceController)?.inheritAnalyticsContext(origin)
+        ChatController.binding(controller)?.inheritAnalyticsContext(origin)
     }
     hooks.canForwardMessageToPeer = { message, peer in
         message.possibilityForwardTo(peer)
-    }
-    hooks.forwardMessages = { messageIds, context, peerId, replyId, threadId, silent, atDate, sendAsPeerId, sendPaidMessageStars in
-        Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, sendAsPeerId: sendAsPeerId, sendPaidMessageStars: sendPaidMessageStars)
-    }
-    hooks.enqueueMessage = { message, context, peerId in
-        Sender.enqueue(message: message, context: context, peerId: peerId)
-    }
-    hooks.enqueueMedia = { media, context, peerId, replyId, threadId, silent, atDate in
-        Sender.enqueue(media: media, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate)
     }
     ShareUIHooks.install(hooks)
 }

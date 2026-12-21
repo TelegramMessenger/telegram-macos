@@ -1,0 +1,23 @@
+{
+  "width": 300,
+  "height": 190,
+  "libraries": {
+    "app.info": {
+      "value": {
+        "name": "Telegram",
+        "version": "12.3.1",
+        "build": "283598",
+        "channel": "Beta",
+        "liquidGlass": false
+      }
+    },
+    "time.now": {
+      "value": 1780000000
+    }
+  },
+  "scenarios": {
+    "dark": {
+      "theme": "dark"
+    }
+  }
+}

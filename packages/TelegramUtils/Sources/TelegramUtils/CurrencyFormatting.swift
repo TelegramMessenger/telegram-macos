@@ -1,97 +1,64 @@
-import Cocoa
-import TGUIKit
-import TelegramCore
-import Postbox
-import Localization
-import SwiftSignalKit
-#if SHARE
-import TelegramThemeShare
-import TelegramContextShare
-#else
-import TelegramTheme
-import TelegramContext
-#endif
 import CurrencyFormat
+import Foundation
+import TelegramCore
+
+public let XTR: String = "XTR"
+public let TON: String = "TON"
+public let XTR_ICON = "Icon_Peer_Premium"
+public let TINY_SPACE = "\u{2009}\u{2009}"
 
 public extension String {
-    var prettyCurrencyNumber: String {
-        let nsString = self as NSString
-        let range = nsString.range(of: ".")
-        var string = self
-        if range.location != NSNotFound {
-            var lastIndex = self.count - 1
-            while lastIndex > range.location && (self[self.index(self.startIndex, offsetBy: lastIndex)] == "0" || self[self.index(self.startIndex, offsetBy: lastIndex)] == "." || lastIndex > range.location + 4) {
-                lastIndex -= 1
+    var prettyCurrencyNumber: String { trimmedCurrencyNumber(fractionDigits: 4) }
+    var prettyCurrencyNumberUsd: String { trimmedCurrencyNumber(fractionDigits: 2) }
+
+    private func trimmedCurrencyNumber(fractionDigits: Int) -> String {
+        guard let point = utf8.firstIndex(of: UInt8(ascii: ".")),
+              let separator = String.Index(point, within: self) else {
+            return self
+        }
+        var end = separator
+        var current = index(after: separator)
+        for _ in 0 ..< fractionDigits {
+            guard current != endIndex else { break }
+            let digit = self[current]
+            formIndex(after: &current)
+            if digit != "0" && digit != "." {
+                end = current
             }
-            string = String(self.prefix(lastIndex + 1))
         }
-        if string.hasSuffix(".") {
-            _ = string.removeLast()
-        }
-        return string
-    }
-    var prettyCurrencyNumberUsd: String {
-        let nsString = self as NSString
-        let range = nsString.range(of: ".")
-        var string = self
-        if range.location != NSNotFound {
-            var lastIndex = self.count - 1
-            while lastIndex > range.location && (self[self.index(self.startIndex, offsetBy: lastIndex)] == "0" || self[self.index(self.startIndex, offsetBy: lastIndex)] == "." || lastIndex > range.location + 2) {
-                lastIndex -= 1
-            }
-            string = String(self.prefix(lastIndex + 1))
-        }
-        if string.hasSuffix(".") {
-            _ = string.removeLast()
-        }
-        return string
+        return end == endIndex ? self : String(self[..<end])
     }
 }
+
 public extension StarsAmount {
     func string(_ currency: CurrencyAmount.Currency, abs _abs: Bool = false) -> String {
         switch currency {
-        case .stars:
-            return self.stringValue
-        case .ton:
-            return formatCurrencyAmount(_abs ? abs(self.value) : self.value, currency: "TON").prettyCurrencyNumberUsd
+        case .stars: return stringValue
+        case .ton: return formatCurrencyAmount(_abs ? abs(value) : value, currency: "TON").prettyCurrencyNumberUsd
         }
     }
 }
-
 
 public extension CurrencyAmount.Currency {
     var stringValue: String {
         switch self {
-        case .stars:
-            return "XTR"
-        case .ton:
-            return "TON"
+        case .stars: return "XTR"
+        case .ton: return "TON"
         }
     }
+
     init(_ stringValue: String) {
-        switch stringValue {
-        case "TON":
-            self = .ton
-        case "XTR":
-            self = .stars
-        default:
-            self = .stars
-        }
+        self = stringValue == "TON" ? .ton : .stars
     }
 }
-
 
 public extension CurrencyAmount {
     var fullyFormatted: String {
         switch currency {
         case .ton:
-            return self.amount.string(currency) + " " + "TON"
+            return amount.string(currency) + " TON"
         case .stars:
-            return L.star.listItemCount(Int(self.amount.value)).replacingOccurrences(of: "\(self.amount.value)", with: self.amount.value.separatedNumber)
+            return L.star.listItemCount(Int(amount.value)).replacingOccurrences(of: "\(amount.value)", with: amount.value.separatedNumber)
         }
-    }
-
-    var formatted: String {
-        return self.amount.string(currency)
     }
 }

@@ -1,0 +1,12 @@
+component TopicPill(row, frame, style) {
+    if style == "glass" {
+        Rect().frame(width: frame[2], height: frame[3]).background("serviceBackground")
+            .cornerRadius(frame[3] / 2).offset(x: frame[0], y: frame[1]).id("topic-glass")
+    } else if style == "blur" {
+        Rect().frame(width: frame[2], height: frame[3]).background("serviceBackground")
+            .cornerRadius(frame[3] / 2).offset(x: frame[0], y: frame[1]).id("topic-blur")
+    } else {
+        Rect().frame(width: frame[2], height: frame[3]).background("serviceBackground")
+            .cornerRadius(frame[3] / 2).offset(x: frame[0], y: frame[1]).id("topic-service")
+    }
+}

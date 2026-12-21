@@ -1,0 +1,3 @@
+component InlineButtonPreviewInk(spans, ink, smooth) {
+    Text(spans: spans).color(ink).smoothFonts(smooth)
+}

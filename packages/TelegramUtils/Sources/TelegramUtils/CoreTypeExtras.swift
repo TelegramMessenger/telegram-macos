@@ -1,79 +1,62 @@
-import Foundation
-import CalendarUtils
-import TelegramCore
+import ObjcUtils
+import Cocoa
+import ColorPalette
+import Strings
 import Postbox
 import SwiftSignalKit
-import TGUIKit
-import Localization
+import TelegramContext
+import TelegramCore
+import TelegramTheme
+import LoomAppKit; import Colors
+
+public extension WalletCard {
+    func totalBalance(staked: Int64? = nil) -> Int64? {
+        let total = balance.addingReportingOverflow(max(0, staked ?? stakedBalance ?? 0))
+        return total.overflow ? nil : total.partialValue
+    }
+}
 
 public extension RenderedPeer {
     convenience init(_ foundPeer: FoundPeer) {
         let peer = foundPeer.peer._asPeer()
-        self.init(peerId: peer.id, peers: SimpleDictionary([peer.id : peer]), associatedMedia: [:])
+        self.init(peerId: peer.id, peers: SimpleDictionary([peer.id: peer]), associatedMedia: [:])
+    }
+
+    convenience init(_ renderedPeer: EngineRenderedPeer) {
+        self.init(peerId: renderedPeer.peerId, peers: SimpleDictionary(renderedPeer.peers.mapValues { $0._asPeer() }), associatedMedia: renderedPeer.associatedMedia)
     }
 }
 
 public extension ChatContextResult {
-    var maybeId:Int64 {
-        var t:String = ""
-        var d:String = ""
-        if let title = title {
-            t = title
-        }
-        if let description = description {
-            d = description
-        }
-        let maybe = id + type + t + d
-        return Int64(maybe.hash)
+    var maybeId: Int64 {
+        Int64((id + type + (title ?? "") + (description ?? "")).hash)
     }
 }
 
 public extension PeerView {
-    var isMuted:Bool {
-        if let settings = self.notificationSettings as? TelegramPeerNotificationSettings {
-            switch settings.muteState {
-            case let .muted(until):
-                return until > Int32(Date().timeIntervalSince1970)
-            case .unmuted:
-                return false
-            case .default:
-                return false
-            }
-        } else {
-            return false
-        }
+    var isMuted: Bool {
+        (notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
     }
 }
 
 public extension TelegramPeerNotificationSettings {
-    var isMuted:Bool {
-        switch self.muteState {
-        case let .muted(until):
+    var isMuted: Bool {
+        if case let .muted(until) = muteState {
             return until > Int32(Date().timeIntervalSince1970)
-        case .unmuted:
-            return false
-        case .default:
-            return false
         }
+        return false
     }
 }
 
 public extension AvailableReactions {
-    var enabled: [AvailableReactions.Reaction] {
-        return self.reactions.filter { $0.isEnabled }
-    }
+    var enabled: [AvailableReactions.Reaction] { reactions.filter(\.isEnabled) }
 }
 
 public extension SuggestedLocalizationInfo {
-    func localizedKey(_ key:String) -> String {
+    func localizedKey(_ key: String) -> String {
         for entry in extractedEntries {
-            switch entry {
-            case let.string(_key, _value):
-                if _key == key {
-                    return _value
-                }
-            default:
-                break
+            if case let .string(entryKey, value) = entry, entryKey == key {
+                return value
             }
         }
         return NSLocalizedString(key, comment: "")
@@ -81,81 +64,257 @@ public extension SuggestedLocalizationInfo {
 }
 
 public extension TelegramGroup {
-    var canPinMessage: Bool {
-        return !hasBannedRights(.banPinMessages)
-    }
+    var canPinMessage: Bool { !hasBannedRights(.banPinMessages) }
 }
 
 public extension Signal {
-    
     static func next(_ value: T) -> Signal<T, E> {
-        return Signal<T, E> { subscriber in
+        Signal<T, E> { subscriber in
             subscriber.putNext(value)
-            
             return EmptyDisposable
         }
     }
 }
 
-public func isNotEmptyStrings(_ strings: [String?]) -> String {
-    for string in strings {
-        if let string = string, !string.isEmpty {
-            return string
-        }
-    }
-    return ""
-}
-
 public extension CachedChannelData.LinkedDiscussionPeerId {
     var peerId: PeerId? {
-        switch self {
-        case let .known(peerId):
-            return peerId
-        case .unknown:
-            return nil
-        }
+        if case let .known(peerId) = self { return peerId }
+        return nil
     }
 }
 
 public extension CachedPeerAutoremoveTimeout {
     var timeout: CachedPeerAutoremoveTimeout.Value? {
-        switch self {
-        case let .known(timeout):
-            return timeout
-        case .unknown:
-            return nil
-        }
-    }
-
-}
-
-public extension RenderedPeer {
-    convenience init(_ renderedPeer: EngineRenderedPeer) {
-        let dict = SimpleDictionary<PeerId, any Peer>(renderedPeer.peers.mapValues {
-            $0._asPeer()
-        })
-        self.init(peerId: renderedPeer.peerId, peers: dict, associatedMedia: renderedPeer.associatedMedia)
+        if case let .known(timeout) = self { return timeout }
+        return nil
     }
 }
 
 public extension Date {
     var birthday: TelegramBirthday {
         let calendar = Calendar(identifier: .gregorian)
-        let day = calendar.component(.day, from: self)
-        let month = calendar.component(.month, from: self)
         let year = calendar.component(.year, from: self)
-        
-        return TelegramBirthday(day: Int32(day), month: Int32(month), year: CalendarUtils.isYearHidden(year) ? nil : Int32(year))
+        return TelegramBirthday(day: Int32(calendar.component(.day, from: self)), month: Int32(calendar.component(.month, from: self)), year: CalendarUtils.isYearHidden(year) ? nil : Int32(year))
     }
 }
 
 public extension EngineStoryItem {
     var isLiveStream: Bool {
-        switch self.media {
-        case .liveStream:
-            return true
-        default:
-            return false
+        if case .liveStream = media { return true }
+        return false
+    }
+}
+
+public extension MessageIndex {
+    func withUpdatedTimestamp(_ timestamp: Int32) -> MessageIndex {
+        MessageIndex(id: id, timestamp: timestamp)
+    }
+    init(_ message: Message) {
+        self.init(id: message.id, timestamp: message.timestamp)
+    }
+}
+
+public extension ChatContextResultCollection {
+    func withAdditionalCollection(_ collection: ChatContextResultCollection) -> ChatContextResultCollection {
+        ChatContextResultCollection(botId: collection.botId, peerId: collection.peerId, query: collection.query, geoPoint: collection.geoPoint, queryId: collection.queryId, nextOffset: collection.nextOffset, presentation: collection.presentation, switchPeer: collection.switchPeer, webView: collection.webView, results: results + collection.results, cacheTimeout: collection.cacheTimeout)
+    }
+}
+
+public func removeFile(at path: String) {
+    try? FileManager.default.removeItem(atPath: path)
+}
+
+public extension MessageForwardInfo {
+    var authorTitle: String {
+        author.flatMap { $0.displayTitle } ?? authorSignature ?? ""
+    }
+}
+
+public extension TelegramMediaPoll {
+    var title: String {
+        if isClosed { return L.chat.pollTypeClosed }
+        switch (kind, publicity) {
+        case (.quiz, .anonymous): return L.chat.pollTypeAnonymousQuiz
+        case (.quiz, .public): return L.chat.pollTypeQuiz
+        case (.poll, .anonymous): return L.chat.pollTypeAnonymous
+        case (.poll, .public): return L.chat.pollTypePublic
         }
+    }
+
+    var isMultiple: Bool {
+        switch kind {
+        case let .poll(multiple), let .quiz(multiple): return multiple
+        }
+    }
+
+    var isQuiz: Bool {
+        if case .quiz = kind { return true }
+        return false
+    }
+}
+
+public extension StarGift.Gift {
+    var isAuction: Bool { availability != nil && flags.contains(.isAuction) }
+}
+
+public extension StarGift {
+    var generic: StarGift.Gift? {
+        if case let .generic(gift) = self { return gift }
+        return nil
+    }
+
+    var unique: StarGift.UniqueGift? {
+        if case let .unique(unique) = self { return unique }
+        return nil
+    }
+
+    var backdropColor: [NSColor]? {
+        guard let unique else { return nil }
+        for attribute in unique.attributes {
+            if case let .backdrop(_, _, innerColor, outerColor, _, _, _) = attribute {
+                return [NSColor(UInt32(innerColor)), NSColor(UInt32(outerColor))].map(presentation.contentFilter.apply)
+            }
+        }
+        return nil
+    }
+}
+
+public extension TelegramMediaFile {
+    var paintToText: Bool {
+        for attr in attributes {
+            if case let .CustomEmoji(_, paintToText, _, _) = attr { return paintToText }
+        }
+        return false
+    }
+
+    var emojiReference: StickerPackReference? {
+        for attr in attributes {
+            if case let .CustomEmoji(_, _, _, reference) = attr { return reference }
+        }
+        return nil
+    }
+}
+
+public extension Media {
+    var isWebm: Bool { (self as? TelegramMediaFile)?.mimeType == "video/webm" }
+}
+
+public func mediaDecodeIdentity(_ resource: MediaResource, representation: CachedMediaResourceRepresentation? = nil, data: Data?, complete: Bool = true) -> String? {
+    guard complete, let data, !data.isEmpty else { return nil }
+    switch resource {
+    case is CloudFileMediaResource, is CloudDocumentMediaResource, is CloudPhotoSizeMediaResource, is CloudDocumentSizeMediaResource, is CloudPeerPhotoSizeMediaResource, is CloudStickerPackThumbnailMediaResource:
+        break
+    default:
+        return nil
+    }
+    let base = representation.map { "\(resource.id.stringRepresentation)|\($0.uniqueId)" } ?? resource.id.stringRepresentation
+    return "cloud:\(base):\(data.count)"
+}
+
+public func freeMediaFileResourceInteractiveFetched(postbox: Postbox, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, resource: MediaResource, range: (Range<Int64>, MediaBoxFetchPriority)? = nil) -> Signal<FetchResourceSourceType, FetchResourceError> {
+    fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: userLocation, userContentType: MediaResourceUserContentType(file: fileReference.media), reference: fileReference.resourceReference(resource), range: range)
+}
+
+public func uniquePeers(from peers: [Peer]) -> [Peer] {
+    var seen = Set<PeerId>()
+    return peers.filter { seen.insert($0.id).inserted }
+}
+
+public func peerCompactDisplayTitles(_ peerIds: [PeerId], _ dict: SimpleDictionary<PeerId, Peer>) -> String {
+    var names = ""
+    for peerId in peerIds {
+        if let peer = dict[peerId] {
+            names += peer.compactDisplayTitle
+            if peerId != peerIds.last { names += ", " }
+        }
+    }
+    return names
+}
+
+public extension Peer {
+    func isCopyProtected(cachedData: CachedPeerData?) -> Bool {
+        if let peer = self as? TelegramGroup {
+            return peer.flags.contains(.copyProtectionEnabled) && !peer.groupAccess.isCreator
+        } else if let peer = self as? TelegramChannel {
+            return peer.flags.contains(.copyProtectionEnabled) && !(peer.adminRights != nil || peer.groupAccess.isCreator)
+        } else if self is TelegramUser, let cachedData = cachedData as? CachedUserData {
+            return cachedData.flags.contains(.copyProtectionEnabled) || cachedData.flags.contains(.myCopyProtectionEnabled)
+        }
+        return false
+    }
+
+    var maybePremiumRequired: Bool {
+        (self as? TelegramUser).map { $0.flags.contains(.requirePremium) && !$0.flags.contains(.mutualContact) } ?? false
+    }
+}
+
+public extension PeerColor {
+    var nameColor: PeerNameColor? {
+        if case let .preset(value) = self { return value }
+        return nil
+    }
+
+    func nameColors(_ context: any AccountContextProtocol, isDark: Bool = theme.colors.isDark) -> PeerNameColors.Colors {
+        nameColors(context.peerNameColors, isDark: isDark)
+    }
+
+    func nameColors(_ colors: PeerNameColors, isDark: Bool = theme.colors.isDark) -> PeerNameColors.Colors {
+        switch self {
+        case let .preset(value):
+            return colors.get(value)
+        case let .collectible(value):
+            let light = value.colors.map { NSColor($0) }
+            let palette = isDark ? (value.darkColors?.map { NSColor($0) } ?? light) : light
+            return .init(colors: palette) ?? .init(main: NSColor(value.accentColor))
+        }
+    }
+
+    func profileColors(_ context: any AccountContextProtocol) -> PeerNameColors.Colors {
+        if case let .preset(value) = self { return context.peerNameColors.getProfile(value) }
+        return nameColors(context)
+    }
+
+    func getUpdate(_ backgroundEmojiId: Int64?) -> UpdateNameColor {
+        switch self {
+        case let .preset(value): return .preset(color: value, backgroundEmojiId: backgroundEmojiId)
+        case let .collectible(value): return .collectible(value)
+        }
+    }
+
+    var collectibleId: Int64? {
+        if case let .collectible(value) = self { return value.collectibleId }
+        return nil
+    }
+}
+
+public struct PeerEquatable: ValueEquatable {
+    public let peer: Peer
+    public var id: PeerId { peer.id }
+    public init(peer: Peer) { self.peer = peer }
+    public init(_ peer: Peer) { self.peer = peer }
+    public init?(_ peer: Peer?) {
+        guard let peer else { return nil }
+        self.peer = peer
+    }
+    public func isValueEqual(to rhs: PeerEquatable) -> Bool { peer.isEqual(rhs.peer) }
+}
+
+extension Message: @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: Message) -> Bool { isEqualMessages(self, rhs) }
+}
+
+extension LocalFileReferenceMediaResource: @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: LocalFileReferenceMediaResource) -> Bool { isEqual(to: rhs) }
+}
+
+extension RequestWebViewResult: @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: RequestWebViewResult) -> Bool {
+        queryId == rhs.queryId && flags == rhs.flags && url == rhs.url
+    }
+}
+
+extension TelegramPeerPhoto: @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: TelegramPeerPhoto) -> Bool {
+        date == rhs.date && image.isEqual(to: rhs.image) && index == rhs.index && messageId == rhs.messageId && reference == rhs.reference && totalCount == rhs.totalCount
     }
 }

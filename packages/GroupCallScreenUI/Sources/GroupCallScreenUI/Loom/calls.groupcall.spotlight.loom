@@ -1,0 +1,39 @@
+func remotePresenters(members) = filter(members, member => !member.isSelf && member.presentationEndpoint != "")
+
+func presenterPin(presenters, previousPresenters, dominant, excluded) {
+    let candidates = count(presenters) > count(previousPresenters)
+        ? filter(presenters, member => !any(previousPresenters, previous => previous.peerId == member.peerId))
+        : (dominant != nil && !any(presenters, member => member.presentationEndpoint == dominant.endpoint) ? slice(presenters, 0, 1) : [])
+    let target = find(candidates, member => !contains(excluded, member.presentationEndpoint))
+    let alreadyPinned = target.peerId == dominant.peerId && target.presentationEndpoint == dominant.endpoint && dominant.screencast && dominant.permanent
+    return target == nil || alreadyPinned ? nil : ["permanent": true, "endpoint": target.presentationEndpoint]
+}
+
+func speakerFocus(members, focused, now) {
+    let speaker = find(members, member => member.isSpeaking && !member.isSelf)
+    let endpoint = speaker.videoEndpoint == "" ? speaker.presentationEndpoint : speaker.videoEndpoint
+    let previous = find(members, member => member.videoEndpoint == focused.id || member.presentationEndpoint == focused.id)
+    return (endpoint ?? "") == "" || endpoint == focused.id || now - focused.time <= 5 || speaker.peerId == previous.peerId
+        ? nil : ["permanent": false, "endpoint": endpoint]
+}
+
+func automaticSpotlight(previous, current, active, dominant, pin, now) {
+    let oldPresenters = remotePresenters(previous)
+    let presenters = remotePresenters(current)
+    return count(oldPresenters) != count(presenters)
+        ? presenterPin(presenters, oldPresenters, dominant, pin.exclude)
+        : pin.permanent != nil || pin.focused == nil ? nil : speakerFocus(active, pin.focused, now)
+}
+
+func spotlightPin(pin, decision, now) = [
+    "permanent": decision.permanent ? decision.endpoint : nil,
+    "focused": decision.permanent ? nil : ["id": decision.endpoint, "time": now],
+    "exclude": pin.exclude,
+]
+
+func pinnedVideo(pin, endpoint, now) = ["permanent": endpoint, "focused": ["id": endpoint, "time": now], "exclude": pin.exclude]
+func unpinnedVideo(pin) = ["permanent": nil, "focused": pin.focused,
+    "exclude": pin.permanent == nil || contains(pin.exclude, pin.permanent) ? pin.exclude : pin.exclude + [pin.permanent]]
+func focusedVideo(pin, endpoint, now) = endpoint != nil && pin.focused.id == endpoint
+    ? ["permanent": pin.permanent, "focused": nil, "exclude": pin.exclude]
+    : ["permanent": nil, "focused": endpoint == nil ? nil : ["id": endpoint, "time": now], "exclude": pin.exclude]

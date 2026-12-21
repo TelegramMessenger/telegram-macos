@@ -1,4 +1,4 @@
-import Cocoa
+@_exported import IdentifiedEquatable
 import Foundation
 import CoreText
 
@@ -159,10 +159,16 @@ public extension String {
     }
     
     var glyphCount: Int {
-        
-        let richText = NSAttributedString(string: self)
-        let line = CTLineCreateWithAttributedString(richText)
-        return CTLineGetGlyphCount(line)
+        return CTLineGetGlyphCount(coreTextLine(font: nil))
+    }
+
+    func typographicWidth(font: CTFont) -> CGFloat {
+        return CGFloat(CTLineGetTypographicBounds(coreTextLine(font: font), nil, nil, nil))
+    }
+
+    private func coreTextLine(font: CTFont?) -> CTLine {
+        let attributes: [NSAttributedString.Key: Any] = font.map { [NSAttributedString.Key(kCTFontAttributeName as String): $0] } ?? [:]
+        return CTLineCreateWithAttributedString(NSAttributedString(string: self, attributes: attributes))
     }
     
     var isSingleEmoji: Bool {
@@ -172,31 +178,6 @@ public extension String {
     var containsEmoji: Bool {
         return unicodeScalars.first(where: { $0.isEmoji }) != nil
     }
-    
-    var containsOnlyEmoji: Bool {
-        guard !self.isEmpty else {
-            return false
-        }
-        var nextShouldBeVariationSelector = false
-        for scalar in self.unicodeScalars {
-            if nextShouldBeVariationSelector {
-                if scalar == UnicodeScalar.VariationSelector {
-                    nextShouldBeVariationSelector = false
-                    continue
-                } else {
-                    return false
-                }
-            }
-            if !scalar.isEmoji && scalar.maybeEmoji {
-                nextShouldBeVariationSelector = true
-            }
-            else if !scalar.isEmoji && scalar != UnicodeScalar.ZeroWidthJoiner {
-                return false
-            }
-        }
-        return !nextShouldBeVariationSelector
-    }
-    
 
     var emojis: [String] {
         var emojis: [String] = []

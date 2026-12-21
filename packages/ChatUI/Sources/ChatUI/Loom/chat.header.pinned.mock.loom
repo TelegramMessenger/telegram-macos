@@ -1,0 +1,7 @@
+scenario "default" {
+    library("ui.menu", ["value": "hide"])
+}
+
+scenario "closed" {
+    library("ui.menu", ["value": nil])
+}

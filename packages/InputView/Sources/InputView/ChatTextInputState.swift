@@ -1,18 +1,11 @@
-import Cocoa
-import IdentifiedEquatable
-import LoomNative
+import Foundation
+import Strings
+import LoomAppKit; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 
-public let chatInputAnalyticsExcludedAttribute = NSAttributedString.Key(rawValue: "TelegramLocalInputAnalyticsExcluded")
-
-public func chatInputTextExcludingAnalytics(_ text: NSAttributedString) -> NSAttributedString {
-    guard text.length > 0 else { return text }
-    let result = NSMutableAttributedString(attributedString: text)
-    result.addAttribute(chatInputAnalyticsExcludedAttribute, value: true as NSNumber, range: NSRange(location: 0, length: result.length))
-    return result
-}
+let chatInputAnalyticsExcludedAttribute = NSAttributedString.Key(rawValue: "TelegramLocalInputAnalyticsExcluded")
 
 private func concatAttributes(_ attributes: [ChatTextInputAttribute]) -> [ChatTextInputAttribute] {
     guard !attributes.isEmpty else { return [] }
@@ -225,7 +218,10 @@ public extension ChatTextInputAttribute {
             }
         case .animated:
             return false
-        case .date, .analyticsExcluded:
+        case let .date(_, date):
+            guard case let .date(_, otherDate) = rhs else { return false }
+            return date == otherDate
+        case .analyticsExcluded:
             return self.weight == rhs.weight
         }
     }
@@ -291,7 +287,7 @@ public extension ChatTextInputAttribute {
 }
 
 
-public func chatTextAttributes(from entities:TextEntitiesMessageAttribute, associatedMedia:[MediaId : Media] = [:]) -> [ChatTextInputAttribute] {
+public func chatTextAttributes(from entities:TextEntitiesMessageAttribute, associatedMedia _:[MediaId : Media] = [:]) -> [ChatTextInputAttribute] {
     var inputAttributes:[ChatTextInputAttribute] = []
     for entity in entities.entities {
         switch entity.type {
@@ -329,8 +325,12 @@ public func chatTextAttributes(from entities:TextEntitiesMessageAttribute, assoc
 public func chatTextAttributes(from attributedText: NSAttributedString) -> [ChatTextInputAttribute] {
 
     var parsedAttributes: [ChatTextInputAttribute] = []
+    var lastEmoji: (value: TextInputTextCustomEmojiAttribute, index: Int)?
+    var hasCode = false
+    var hasQuote = false
     attributedText.enumerateAttributes(in: NSRange(location: 0, length: attributedText.length), options: [], using: { attributes, range, _ in
         for (key, value) in attributes {
+            if key == .font || key == .foregroundColor { continue }
             let range = range.location ..< (range.location + range.length)
             if key == chatInputAnalyticsExcludedAttribute {
                 parsedAttributes.append(.analyticsExcluded(range))
@@ -346,7 +346,13 @@ public func chatTextAttributes(from attributedText: NSAttributedString) -> [Chat
             } else if key == TextInputAttributes.textUrl, let value = value as? TextInputTextUrlAttribute {
                 parsedAttributes.append(.url(range, value.url))
             } else if key == TextInputAttributes.customEmoji, let value = value as? TextInputTextCustomEmojiAttribute {
-                parsedAttributes.append(.animated(range, value.emoji, value.fileId, value.file, value.collectionId))
+                if let lastEmoji, lastEmoji.value === value, parsedAttributes[lastEmoji.index].range.upperBound == range.lowerBound {
+                    let start = parsedAttributes[lastEmoji.index].range.lowerBound
+                    parsedAttributes[lastEmoji.index] = .animated(start ..< range.upperBound, value.emoji, value.fileId, value.file, value.collectionId)
+                } else {
+                    lastEmoji = (value, parsedAttributes.count)
+                    parsedAttributes.append(.animated(range, value.emoji, value.fileId, value.file, value.collectionId))
+                }
             } else if key == TextInputAttributes.embedded, let value = value as? EmbeddedCustomEmojiAttributeValue, let emoji = value.customEmojiAttribute {
                 parsedAttributes.append(.animated(range, emoji.emoji, emoji.fileId, emoji.file, nil))
             } else if key == TextInputAttributes.strikethrough {
@@ -357,19 +363,27 @@ public func chatTextAttributes(from attributedText: NSAttributedString) -> [Chat
                 parsedAttributes.append(.spoiler(range))
             } else if key == TextInputAttributes.formattedDate, let value = value as? TextInputTextDateAttribute {
                 parsedAttributes.append(.date(range, value.date))
+            } else if key == TextInputAttributes.code {
+                hasCode = true
+            } else if key == TextInputAttributes.quote {
+                hasQuote = true
             }
         }
     })
-    attributedText.enumerateAttribute(TextInputAttributes.code, in: NSRange(location: 0, length: attributedText.length), options: [], using: { value, range, _ in
-        if let language = value as? String {
-            parsedAttributes.append(.pre(range.location ..< NSMaxRange(range), language))
+    if hasCode {
+        attributedText.enumerateAttribute(TextInputAttributes.code, in: NSRange(location: 0, length: attributedText.length)) { value, range, _ in
+            if let language = value as? String {
+                parsedAttributes.append(.pre(range.location ..< NSMaxRange(range), language))
+            }
         }
-    })
-    attributedText.enumerateAttribute(TextInputAttributes.quote, in: NSRange(location: 0, length: attributedText.length), options: [], using: { value, range, _ in
-        if let value = value as? TextInputTextQuoteAttribute {
-            parsedAttributes.append(.quote(range.location ..< (range.location + range.length), value.collapsed))
+    }
+    if hasQuote {
+        attributedText.enumerateAttribute(TextInputAttributes.quote, in: NSRange(location: 0, length: attributedText.length)) { value, range, _ in
+            if let value = value as? TextInputTextQuoteAttribute {
+                parsedAttributes.append(.quote(range.location ..< (range.location + range.length), value.collapsed))
+            }
         }
-    })
+    }
     return parsedAttributes
 }
 
@@ -379,7 +393,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         if lhs === rhs {
             return true
         }
-        return lhs.selectionRange == rhs.selectionRange && lhs.attributes == rhs.attributes && lhs.inputText == rhs.inputText
+        return lhs.selectionRange == rhs.selectionRange && lhs.attributes == rhs.attributes && (lhs.inputText as NSString).isEqual(to: rhs.inputText)
     }
 
     public let inputText: String
@@ -391,6 +405,11 @@ public final class ChatTextInputState: Codable, ValueEquatable {
             if case let .analyticsExcluded(range) = attribute { return !range.isEmpty }
             return false
         }
+    }
+    public var excludingAnalytics: ChatTextInputState {
+        let length = inputText.utf16.count
+        guard length > 0 else { return self }
+        return ChatTextInputState(inputText: inputText, selectionRange: selectionRange, attributes: attributes + [.analyticsExcluded(0 ..< length)])
     }
     public let selectionRange: Range<Int>
 
@@ -405,12 +424,6 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         self.inputText = inputText
         self.selectionRange = selectionRange
         self.attributes = attributes.sorted(by: <)
-    }
-
-    public init(attributedText: NSAttributedString, selectionRange: Range<Int>) {
-        self.inputText = attributedText.string
-        self.selectionRange = selectionRange
-        self.attributes = chatTextAttributes(from: attributedText)
     }
 
 
@@ -459,15 +472,6 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         return .init(inputText: self.inputText, selectionRange: self.selectionRange, attributes: attrs)
     }
 
-
-    public func removeAttribute(_ attribute: ChatTextInputAttribute) -> ChatTextInputState {
-        var attrs = self.attributes
-        attrs.removeAll(where: {
-            $0 == attribute
-        })
-        return .init(inputText: self.inputText, selectionRange: self.selectionRange, attributes: attrs)
-    }
-
     public func withUpdatedRange(_ range: Range<Int>) -> ChatTextInputState {
         return .init(inputText: self.inputText, selectionRange: range, attributes: attributes)
     }
@@ -485,11 +489,11 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         }
         return false
     }
-    public func isAnimatedEmoji(at r: NSRange) -> Bool {
+    public func isAnimatedEmoji(at query: NSRange) -> Bool {
         for attribute in attributes {
             switch attribute {
             case let .animated(range, _, _, _, _):
-                if range.lowerBound == r.lowerBound && range.upperBound == range.upperBound {
+                if NSRange(range) == query {
                     return true
                 }
             default:
@@ -570,89 +574,8 @@ public final class ChatTextInputState: Codable, ValueEquatable {
     }
 
     public func textInputState() -> Updated_ChatTextInputState {
-        let result = NSMutableAttributedString(string: self.inputText)
-        for attribute in self.attributes {
-            let range = NSRange(location: attribute.range.lowerBound, length: attribute.range.count)
-            switch attribute {
-            case .bold:
-                result.addAttribute(TextInputAttributes.bold, value: true as NSNumber, range: range)
-            case .italic:
-                result.addAttribute(TextInputAttributes.italic, value: true as NSNumber, range: range)
-            case .code:
-                result.addAttribute(TextInputAttributes.monospace, value: true as NSNumber, range: range)
-            case let .pre(_, language):
-                result.addAttribute(TextInputAttributes.code, value: language ?? "", range: range)
-            case let .uid(_, id):
-                result.addAttribute(TextInputAttributes.textMention, value: ChatTextInputTextMentionAttribute(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id))), range: range)
-            case let .url(_, url):
-                result.addAttribute(TextInputAttributes.textUrl, value: TextInputTextUrlAttribute(url: url), range: range)
-            case let .animated(_, emoji, fileId, file, collectionId):
-                result.addAttribute(TextInputAttributes.customEmoji, value: TextInputTextCustomEmojiAttribute(collectionId: collectionId, fileId: fileId, file: file, emoji: emoji), range: range)
-            case .strikethrough:
-                result.addAttribute(TextInputAttributes.strikethrough, value: true as NSNumber, range: range)
-            case .underline:
-                result.addAttribute(TextInputAttributes.underline, value: true as NSNumber, range: range)
-            case .spoiler:
-                result.addAttribute(TextInputAttributes.spoiler, value: true as NSNumber, range: range)
-            case let .quote(_, collapsed):
-                result.addAttribute(TextInputAttributes.quote, value: TextInputTextQuoteAttribute(collapsed: collapsed), range: range)
-            case let .date(_, date):
-                result.addAttribute(TextInputAttributes.formattedDate, value: TextInputTextDateAttribute(date: date), range: range)
-            case .analyticsExcluded:
-                result.addAttribute(chatInputAnalyticsExcludedAttribute, value: true as NSNumber, range: range)
-            }
-        }
-        return .init(inputText: result, selectionRange: self.selectionRange)
-
+        return Updated_ChatTextInputState(string: inputText, attributes: attributes, selectionRange: selectionRange)
     }
-
-    public func attributedString() -> NSAttributedString {
-        return self.textInputState().inputText
-    }
-
-    public func makeAttributeString(addPreAsBlock: Bool = false) -> NSAttributedString {
-        let string = self.textInputState().inputText.mutableCopy() as! NSMutableAttributedString
-        var pres:[(Range<Int>, String)] = []
-
-        for attribute in attributes {
-            switch attribute {
-            case let .pre(range, language):
-                if addPreAsBlock {
-                    string.removeAttribute(TextInputAttributes.code, range: NSRange(location: range.lowerBound, length: range.count))
-                    pres.append((range, language ?? ""))
-                }
-            default:
-                break
-            }
-        }
-        if addPreAsBlock {
-            var offset: Int = 0
-            for (pre, language) in pres.sorted(by: { $0.0.lowerBound < $1.0.lowerBound }) {
-                let code = string.string.nsstring.substring(with: NSMakeRange(pre.lowerBound + offset, pre.count))
-                let longestBacktickRun = code.components(separatedBy: CharacterSet(charactersIn: "`").inverted).map(\.count).max() ?? 0
-                let symbols = String(repeating: "`", count: max(3, longestBacktickRun + 1))
-                let multiline = code.rangeOfCharacter(from: CharacterSet(charactersIn: "\n\u{2028}")) != nil
-                let opening = symbols + language + (language.isEmpty && !multiline && !code.hasPrefix("`") ? "" : "\n")
-
-                var fenceAttributes: [NSAttributedString.Key: Any] = [:]
-                var quoteRange = NSRange()
-                if !pre.isEmpty, let quote = string.attribute(TextInputAttributes.quote, at: pre.lowerBound + offset, longestEffectiveRange: &quoteRange, in: NSMakeRange(0, string.length)), NSMaxRange(quoteRange) >= pre.upperBound + offset {
-                    fenceAttributes[TextInputAttributes.quote] = quote
-                }
-
-                string.insert(.initialize(string: opening), at: pre.lowerBound + offset)
-                string.addAttributes(fenceAttributes, range: NSMakeRange(pre.lowerBound + offset, opening.length))
-                offset += opening.length
-
-                string.insert(.initialize(string: symbols), at: pre.upperBound + offset)
-                string.addAttributes(fenceAttributes, range: NSMakeRange(pre.upperBound + offset, symbols.length))
-                offset += symbols.length
-            }
-        }
-
-        return string.copy() as! NSAttributedString
-    }
-
 
     public static let markdownParsingLimit = 16_384
 
@@ -691,56 +614,76 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         return ranges
     }
 
+    private static let sendWhitespace = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{fffc}")) as NSCharacterSet
+
     public func subInputState(from range: NSRange) -> ChatTextInputState {
-//        let subText = convertMarkdownToAttributes(attributedString().attributedSubstring(from: range)).trimmed
-//        let attributes = chatTextAttributes(from: subText)
-
-
-
-        let subText: NSAttributedString
+        var appliedText: String
         let parsedAttributes: [ChatTextInputAttribute]
         if self.attributes.isEmpty {
-            subText = NSAttributedString(string: (inputText as NSString).substring(with: range)).trimmed
+            let fragment = (inputText as NSString).substring(with: range)
+            let trimmed = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasSeparator = trimmed.unicodeScalars.contains { $0 == "\u{2028}" || $0 == "\u{fffc}" }
+            let hasTrailingWhitespace = trimmed.last?.unicodeScalars.contains(where: CharacterSet.whitespacesAndNewlines.contains) == true
+            if hasSeparator || hasTrailingWhitespace {
+                appliedText = Updated_ChatTextInputState(string: fragment).trimmed.string
+            } else {
+                appliedText = trimmed
+            }
             parsedAttributes = []
         } else {
-            subText = attributedString().attributedSubstring(from: range).trimmed
-            parsedAttributes = chatTextAttributes(from: subText)
+            let text = inputText as NSString
+            var start = range.location
+            var end = NSMaxRange(range)
+            while start < end, Self.sendWhitespace.characterIsMember(text.character(at: start)) {
+                start += 1
+            }
+            while end > start, Self.sendWhitespace.characterIsMember(text.character(at: end - 1)) {
+                end -= 1
+            }
+            let retained = NSMakeRange(start, end - start)
+            let subText = textInputState().fragment(in: retained.location ..< NSMaxRange(retained)).trimmed
+            appliedText = subText.string
+            parsedAttributes = subText.attributes
         }
         let hasExcludedAnalytics = parsedAttributes.contains { attribute in
             if case .analyticsExcluded = attribute { return true }
             return false
         }
-        let localAttributes = parsedAttributes.filter { attribute in
+        let localAttributes = hasExcludedAnalytics ? parsedAttributes.filter { attribute in
             if case .analyticsExcluded = attribute { return false }
             return true
-        }
+        } : parsedAttributes
 
 
-        let source = subText.string as NSString
-        var appliedText = subText.string
+        let source = appliedText as NSString
         var attributes:[ChatTextInputAttribute] = []
 
-        var offsetRanges:[NSRange] = []
-        var removals:[(range: NSRange, length: Int)] = []
+        var removals: [(range: NSRange, length: Int)] = []
         var enclosedCodeAttributes: Set<Int> = []
-        if source.length <= ChatTextInputState.markdownParsingLimit {
+        if source.length <= ChatTextInputState.markdownParsingLimit, ComposerMarkdownScanner.mayContainMarkup(appliedText) {
             let scanner = ComposerMarkdownScanner(source)
+            let orderedByStart = localAttributes.indices.dropFirst().allSatisfy { index in
+                localAttributes[index - 1].range.lowerBound <= localAttributes[index].range.lowerBound
+            }
+            var firstCandidate = 0
 
-            var skipIndexes:Set<Int> = Set()
-            if !localAttributes.isEmpty {
-                var index: Int = 0
-                var matches: [ComposerMarkdownMatch] = []
-                var matchCursor = 0
-                while let match = scanner.firstMatch(anchorStart: 0, from: matchCursor) {
-                    matches.append(match)
-                    matchCursor = NSMaxRange(match.range)
+            var rawOffset:Int = 0
+            var newText:[String] = []
+            var cursor = 0
+            while let match = scanner.firstMatch(anchorStart: cursor, from: cursor) {
+                var skipMatch = false
+                while firstCandidate < localAttributes.count, localAttributes[firstCandidate].range.upperBound <= match.delimitedRange.location {
+                    firstCandidate += 1
                 }
-                for match in matches {
+                if firstCandidate < localAttributes.count {
                     var enclosed: Set<Int> = []
-                    for (attributeIndex, attr) in localAttributes.enumerated() {
-                        let range = match.range
-                        let attrRange = NSMakeRange(attr.range.lowerBound, attr.range.upperBound - attr.range.lowerBound)
-                        if attrRange.intersection(range) != nil {
+                    for attributeIndex in firstCandidate ..< localAttributes.count {
+                        let attr = localAttributes[attributeIndex]
+                        let attrRange = NSRange(attr.range)
+                        if orderedByStart && attrRange.location >= NSMaxRange(match.delimitedRange) {
+                            break
+                        }
+                        if NSIntersectionRange(attrRange, match.delimitedRange).length > 0 {
                             let body = match.range(at: 3)
                             let closing = match.range(at: 4)
                             if case .pre = attr, body.location != NSNotFound, attrRange.location >= body.location, NSMaxRange(attrRange) <= NSMaxRange(closing) {
@@ -748,23 +691,15 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                             } else if case .quote = attr, body.location != NSNotFound, attrRange.location <= match.range(at: 2).location, NSMaxRange(attrRange) >= NSMaxRange(closing) {
                                 continue
                             } else {
-                                skipIndexes.insert(index)
+                                skipMatch = true
+                                break
                             }
                         }
                     }
-                    if !skipIndexes.contains(index) {
+                    if !skipMatch {
                         enclosedCodeAttributes.formUnion(enclosed)
                     }
-                    index += 1
                 }
-            }
-
-
-            var rawOffset:Int = 0
-            var newText:[String] = []
-            var index: Int = 0
-            var cursor = 0
-            while let match = scanner.firstMatch(anchorStart: cursor, from: cursor) {
 
                 let relativeLocation = match.range.location - cursor
 
@@ -778,7 +713,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
 
 
                 if pre.location != NSNotFound {
-                    if !skipIndexes.contains(index) {
+                    if !skipMatch {
                         var text = source.substring(with: pre)
 
                         var language: String = ""
@@ -788,24 +723,21 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                             let code = text.nsstring.substring(from: newLineRange.location)
                             if lang.rangeOfCharacter(from: codeLanguageCharacters.inverted) == nil, !code.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty {
                                 language = lang
-                                offsetRanges.append(NSMakeRange(matchIndex + newLineRange.location, lang.length))
                                 text = String(text.nsstring.substring(with: NSMakeRange(newLineRange.location, text.length - newLineRange.location)))
                                 rawOffset -= newLineRange.location
                             }
                         }
                         if text.length > 1, text.nsstring.substring(to: 1) == "\n" {
                             text = text.nsstring.substring(from: 1)
-                            offsetRanges.append(NSMakeRange(matchIndex + match.range(at: 1).length, 1))
                             rawOffset -= 1
                         }
 
                         rawOffset -= match.range(at: 2).length + match.range(at: 4).length
                         newText.append(source.substring(with: match.range(at: 1)) + text + source.substring(with: match.range(at: 5)))
                         attributes.append(.pre(matchIndex + match.range(at: 1).length ..< matchIndex + match.range(at: 1).length + text.length, language))
-                        let fences = NSMakeRange(match.range(at: 2).location, NSMaxRange(match.range(at: 4)) - match.range(at: 2).location)
-                        removals.append((fences, fences.length - text.length))
-                        offsetRanges.append(NSMakeRange(matchIndex + match.range(at: 1).length, match.range(at: 2).length))
-                        offsetRanges.append(NSMakeRange(matchIndex + match.range(at: 1).length + text.length + match.range(at: 2).length, match.range(at: 4).length))
+                        if !localAttributes.isEmpty {
+                            removals.append((match.delimitedRange, match.delimitedRange.length - text.length))
+                        }
                     } else {
                         let text = source.substring(with: pre)
                         let entity = source.substring(with: match.range(at: 2))
@@ -816,7 +748,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                 pre = match.range(at: 8)
                 if pre.location != NSNotFound {
                     let text = source.substring(with: pre)
-                    if !skipIndexes.contains(index) {
+                    if !skipMatch {
 
                         let left = match.range(at: 6)
 
@@ -839,9 +771,9 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                             break
                         }
 
-                        offsetRanges.append(NSMakeRange(matchIndex + left.length, entity.length))
-                        offsetRanges.append(NSMakeRange(matchIndex + left.length + text.length, entity.length))
-                        removals.append((NSMakeRange(match.range(at: 7).location, text.length + entity.length * 2), entity.length * 2))
+                        if !localAttributes.isEmpty {
+                            removals.append((match.delimitedRange, entity.length * 2))
+                        }
 
                         rawOffset -= match.range(at: 7).length * 2
                     } else {
@@ -851,113 +783,70 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                 }
                 cursor = NSMaxRange(match.range)
                 rawOffset += relativeLocation + match.range(at: 0).length
-
-                index += 1
             }
 
             newText.append(source.substring(from: cursor))
             appliedText = newText.joined()
         }
 
+        var firstRemoval = 0
+        var preceding = 0
         for (attributeIndex, attr) in localAttributes.enumerated() {
             if enclosedCodeAttributes.contains(attributeIndex) {
                 continue
             }
-            var newRange = NSMakeRange(attr.range.lowerBound, (attr.range.upperBound - attr.range.lowerBound))
-            for offsetRange in offsetRanges {
-                if offsetRange.location < newRange.location {
-                    newRange.location -= offsetRange.length
-                }
-//                if newRange.intersection(offsetRange) != nil {
-//                    newRange.length -= offsetRange.length
-//                }
+            let range = attr.range
+            if firstRemoval > 0, NSMaxRange(removals[firstRemoval - 1].range) > range.lowerBound {
+                firstRemoval = 0
+                preceding = 0
             }
-
-
-            //if newRange.lowerBound >= range.location && newRange.upperBound <= range.location + range.length {
-                switch attr {
-                case .bold:
-                    attributes.append(.bold(newRange.min ..< newRange.max))
-                case .italic:
-                    attributes.append(.italic(newRange.min ..< newRange.max))
-                case let .pre(_, language):
-                    attributes.append(.pre(newRange.min ..< newRange.max, language))
-                case .code:
-                    attributes.append(.code(newRange.min ..< newRange.max))
-                case .strikethrough:
-                    attributes.append(.strikethrough(newRange.min ..< newRange.max))
-                case .underline:
-                    attributes.append(.underline(newRange.min ..< newRange.max))
-                case .spoiler:
-                    attributes.append(.spoiler(newRange.min ..< newRange.max))
-                case let .uid(_, uid):
-                    attributes.append(.uid(newRange.min ..< newRange.max, uid))
-                case let .url(_, url):
-                    attributes.append(.url(newRange.min ..< newRange.max, url))
-                case let .quote(_, collapsed):
-                    let removed = removals.filter { attr.range.lowerBound <= $0.range.location && NSMaxRange($0.range) <= attr.range.upperBound }.reduce(0) { $0 + $1.length }
-                    attributes.append(.quote(newRange.min ..< newRange.max - removed, collapsed))
-                case let .animated(_, id, fileId, file, itemId):
-                    attributes.append(.animated(newRange.min ..< newRange.max, id, fileId, file, itemId))
-                case let .date(_, date):
-                    attributes.append(.date(newRange.min ..< newRange.max, date))
-                case .analyticsExcluded:
+            var enclosed = 0
+            for removal in removals[firstRemoval...] {
+                if removal.range.location >= range.upperBound {
                     break
                 }
-          //  }
-        }
-
-        let charset = CharacterSet.whitespacesAndNewlines
-
-        while !appliedText.isEmpty, let range = appliedText.rangeOfCharacter(from: charset), range.lowerBound == appliedText.startIndex {
-
-            let oldLength = appliedText.length
-            appliedText.removeSubrange(range)
-            let newLength = appliedText.length
-
-            let symbolLength = oldLength - newLength
-
-            for (i, attr) in attributes.enumerated() {
-                let updated: ChatTextInputAttribute
-                if attr.range.lowerBound == 0 {
-                    updated = attr.updateRange(0 ..< max(attr.range.upperBound - symbolLength, 0))
-                } else {
-                    updated = attr.updateRange(attr.range.lowerBound - symbolLength ..< max(attr.range.upperBound - symbolLength, attr.range.lowerBound - symbolLength))
+                if NSMaxRange(removal.range) <= range.lowerBound {
+                    preceding += removal.length
+                    firstRemoval += 1
+                } else if range.lowerBound <= removal.range.location, NSMaxRange(removal.range) <= range.upperBound {
+                    enclosed += removal.length
                 }
-                attributes[i] = updated
             }
+            attributes.append(attr.updateRange((range.lowerBound - preceding) ..< (range.upperBound - preceding - enclosed)))
         }
 
-
-
-        while !appliedText.isEmpty, let range = appliedText.rangeOfCharacter(from: charset, options: [], range: appliedText.index(before: appliedText.endIndex) ..< appliedText.endIndex), range.upperBound == appliedText.endIndex {
-
-            let oldLength = appliedText.length
+        let whitespace = CharacterSet.whitespacesAndNewlines
+        let start = appliedText.unicodeScalars.firstIndex { !whitespace.contains($0) } ?? appliedText.endIndex
+        let offset = appliedText.utf16.distance(from: appliedText.startIndex, to: start)
+        var trimmed = offset > 0
+        if trimmed {
+            appliedText.removeSubrange(..<start)
+        }
+        while !appliedText.isEmpty, let range = appliedText.rangeOfCharacter(from: whitespace, range: appliedText.index(before: appliedText.endIndex) ..< appliedText.endIndex), range.upperBound == appliedText.endIndex {
             appliedText.removeSubrange(range)
-            let newLength = appliedText.length
-
-            let symbolLength = oldLength - newLength
-
-            for (i, attr) in attributes.enumerated() {
-                if attr.range.upperBound == oldLength {
-                    let updated: ChatTextInputAttribute
-                    updated = attr.updateRange(attr.range.lowerBound ..< max(attr.range.upperBound - symbolLength, attr.range.lowerBound))
-                    attributes[i] = updated
-                }
+            trimmed = true
+        }
+        if trimmed {
+            let end = offset + appliedText.utf16.count
+            attributes = attributes.compactMap { attribute in
+                let lower = max(attribute.range.lowerBound, offset)
+                let upper = min(attribute.range.upperBound, end)
+                guard lower < upper else { return nil }
+                return attribute.updateRange((lower - offset) ..< (upper - offset))
             }
         }
 
         if hasExcludedAnalytics && !appliedText.isEmpty {
             attributes.append(.analyticsExcluded(0 ..< appliedText.utf16.count))
         }
-        attributes = concatAttributes(attributes).sorted(by: { $0.range.lowerBound < $1.range.lowerBound })
+        attributes = concatAttributes(attributes)
 
         return ChatTextInputState(inputText: appliedText, selectionRange: 0 ..< 0, attributes: attributes)
 
     }
 
 
-    public func messageTextEntities(_ detectLinks: ParsingType = [.Hashtags], extractDates extractDate: Bool = false) -> [MessageTextEntity] {
+    public func messageTextEntities(_ detectLinks: [MessageTextEntityType] = [.Hashtag], extractDates extractDate: Bool = false) -> [MessageTextEntity] {
         var entities:[MessageTextEntity] = []
         for attribute in attributes {
             sw: switch attribute {
@@ -990,10 +879,10 @@ public final class ChatTextInputState: Codable, ValueEquatable {
             }
         }
 
-        for link in detectedTextLinks(in: inputText, type: detectLinks).sorted(by: { $0.range.location < $1.range.location }) {
+        for link in detectedTextLinks(in: inputText, mentions: detectLinks.contains(.Mention), hashtags: detectLinks.contains(.Hashtag), commands: detectLinks.contains(.BotCommand)).sorted(by: { $0.range.location < $1.range.location }) {
             if link.text.hasPrefix("#") {
                 entities.append(MessageTextEntity(range: link.range.lowerBound ..< link.range.upperBound, type: .Hashtag))
-            } else if detectLinks.contains(.Links) {
+            } else if detectLinks.contains(.Url) {
                 entities.append(MessageTextEntity(range: link.range.lowerBound ..< link.range.upperBound, type: .Url))
             }
         }
@@ -1032,20 +921,53 @@ public final class ChatTextInputState: Codable, ValueEquatable {
 
 }
 
-
-
-extension Updated_ChatTextInputState : ValueEquatable {
-    public func textInputState() -> ChatTextInputState {
-        return .init(attributedText: self.inputText, selectionRange: self.selectionRange)
-    }
-    public func isValueEqual(to rhs: Updated_ChatTextInputState) -> Bool {
-        let lhs = self
-        if lhs.inputText.string != rhs.inputText.string {
-            return false
+func chatInputStateText(_ inputText: String, attributes: [ChatTextInputAttribute], in sourceRange: NSRange? = nil, reusing live: NSAttributedString? = nil) -> NSAttributedString {
+    let text = sourceRange.map { (inputText as NSString).substring(with: $0) } ?? inputText
+    let result = NSMutableAttributedString(string: text)
+    let reusable = live.flatMap { $0.string.utf8.elementsEqual(inputText.utf8) && sourceRange == nil ? $0 : nil }
+    for attribute in attributes {
+        let bounds = attribute.range
+        var range = NSMakeRange(bounds.lowerBound, bounds.count)
+        if let sourceRange {
+            range = NSIntersectionRange(range, sourceRange)
+            guard range.length > 0 else { continue }
+            range.location -= sourceRange.location
         }
-        if lhs.textInputState().attributes != rhs.textInputState().attributes {
-            return false
+        switch attribute {
+        case .bold:
+            result.addAttribute(TextInputAttributes.bold, value: true as NSNumber, range: range)
+        case .italic:
+            result.addAttribute(TextInputAttributes.italic, value: true as NSNumber, range: range)
+        case .code:
+            result.addAttribute(TextInputAttributes.monospace, value: true as NSNumber, range: range)
+        case let .pre(_, language):
+            result.addAttribute(TextInputAttributes.code, value: language ?? "", range: range)
+        case let .uid(_, id):
+            result.addAttribute(TextInputAttributes.textMention, value: ChatTextInputTextMentionAttribute(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id))), range: range)
+        case let .url(_, url):
+            result.addAttribute(TextInputAttributes.textUrl, value: TextInputTextUrlAttribute(url: url), range: range)
+        case let .animated(_, emoji, fileId, file, collectionId):
+            result.addAttribute(TextInputAttributes.customEmoji, value: TextInputTextCustomEmojiAttribute(collectionId: collectionId, fileId: fileId, file: file, emoji: emoji), range: range)
+        case .strikethrough:
+            result.addAttribute(TextInputAttributes.strikethrough, value: true as NSNumber, range: range)
+        case .underline:
+            result.addAttribute(TextInputAttributes.underline, value: true as NSNumber, range: range)
+        case .spoiler:
+            result.addAttribute(TextInputAttributes.spoiler, value: true as NSNumber, range: range)
+        case let .quote(_, collapsed):
+            result.addAttribute(TextInputAttributes.quote, value: reusable.flatMap { reusableQuote(in: $0, range: range, collapsed: collapsed) } ?? TextInputTextQuoteAttribute(collapsed: collapsed), range: range)
+        case let .date(_, date):
+            result.addAttribute(TextInputAttributes.formattedDate, value: TextInputTextDateAttribute(date: date), range: range)
+        case .analyticsExcluded:
+            result.addAttribute(chatInputAnalyticsExcludedAttribute, value: true as NSNumber, range: range)
         }
-        return lhs.selectionRange == rhs.selectionRange
     }
+    return result
+}
+
+private func reusableQuote(in live: NSAttributedString, range: NSRange, collapsed: Bool) -> TextInputTextQuoteAttribute? {
+    var effective = NSRange()
+    guard let quote = live.attribute(TextInputAttributes.quote, at: range.location, longestEffectiveRange: &effective, in: NSRange(location: 0, length: live.length)) as? TextInputTextQuoteAttribute,
+          effective == range, quote.collapsed == collapsed else { return nil }
+    return quote
 }

@@ -1,0 +1,40 @@
+state counts = [:]
+state placements = []
+state mediaFrame = []
+state hasMedia = false
+state hasProvidedViews = false
+state textViewport = [0, 0, 0, 0]
+
+func emojiFrame(rect) = [floor(rect[0] + rect[2] / 2 - rect[2] / 2), floor(rect[1] + rect[3] / 2 - rect[3] / 2), rect[2], rect[3]]
+func mediaSize(rect) = [rect[2] + 3, rect[3] + 3]
+
+on reset() {
+    counts = [:]
+}
+
+on place(items) {
+    placements = []
+    for item in items {
+        let file = item[0]
+        let rect = item[1]
+        let index = counts[file] ?? 0
+        counts[file] = index + 1
+        placements.append(["key": "\(file):\(index)", "frame": emojiFrame(rect), "mediaSize": mediaSize(rect)])
+    }
+}
+
+on center(frame, media) {
+    mediaFrame = [round((frame[0] - media[0]) / 2), round((frame[1] - media[1]) / 2), media[0], media[1]]
+}
+
+ZStack(alignment: .topLeading) {
+    Media("editableTextKit")
+        .frame(width: textViewport[2], height: textViewport[3])
+        .offset(x: textViewport[0], y: textViewport[1])
+    if hasMedia {
+        Media("editableEmojiMedia").fillWidth().fillHeight().accessibility(role: "none").hitThrough()
+    }
+    if hasProvidedViews {
+        Media("editableEmojiViews").fillWidth().fillHeight()
+    }
+}

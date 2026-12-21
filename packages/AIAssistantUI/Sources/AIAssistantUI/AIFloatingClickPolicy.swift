@@ -59,7 +59,7 @@ enum AIFloatingClickPolicy {
                 return .pass
             }
             return .close(swallow: true)
-        case .mainWindow:
+        case .mainWindow, .otherApp:
             if shielded {
                 return .keep(redispatch: !inPopup)
             }
@@ -69,18 +69,7 @@ enum AIFloatingClickPolicy {
             if !context.popups.isEmpty {
                 return .dismissPopups
             }
-            return .close(swallow: true)
-        case .otherApp:
-            if shielded {
-                return .keep(redispatch: !inPopup)
-            }
-            if context.opening || context.modal {
-                return .pass
-            }
-            if !context.popups.isEmpty {
-                return .dismissPopups
-            }
-            return .close(swallow: false)
+            return .close(swallow: context.source == .mainWindow)
         }
     }
 }

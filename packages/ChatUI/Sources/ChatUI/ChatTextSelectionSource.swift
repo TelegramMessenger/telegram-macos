@@ -1,5 +1,4 @@
-import Cocoa
-import TGUIKit
+import InputTextView
 
 enum ChatTextSelectionSources {
     case mixed([ChatTextSelectionSource])
@@ -26,23 +25,23 @@ enum ChatTextSelectionSource {
         }
     }
 
-    func selectionFrame(in document: NSView?) -> NSRect {
+    func selectionFrame(in coordinates: ChatSelectionCoordinates) -> NSRect {
         switch self {
-        case let .drawn(text): return text.selectionFrame(in: document)
+        case let .drawn(text): return coordinates.rect(fromView: text.selectionFrame(in: coordinates.view))
         }
     }
 
-    func convert(_ point: NSPoint, from document: NSView?) -> NSPoint {
+    func convert(_ point: NSPoint, from coordinates: ChatSelectionCoordinates) -> NSPoint {
         switch self {
-        case let .drawn(text): return text.convert(point, from: document)
+        case let .drawn(text): return text.convert(coordinates.point(inView: point), from: coordinates.view)
         }
     }
 
-    func select(layout: ChatDrawnSelectableText, start: NSPoint, end: NSPoint, granularity: ChatTextSelectionGranularity = .character, anchor: NSPoint? = nil, manager: SelectManager, header: String?, stableId: AnyHashable, index: Int) {
+    func select(layout: ChatDrawnSelectableText, start: NSPoint, end: NSPoint, granularity: ChatTextSelectionGranularity = .character, anchor: NSPoint? = nil, manager: SelectManager, header: ChatSelectionCopyHeader?, stableId: AnyHashable, index: Int) {
         let range = layout.drawnSelectedRange(startPoint: start, currentPoint: end, granularity: granularity, anchor: anchor)
         switch self {
         case let .drawn(text):
-            guard text.layout === layout else { return }
+            guard text.layout.isSameText(as: layout) else { return }
             text.select(range: range, start: start, end: end, manager: manager, header: header, stableId: stableId, index: index)
         }
     }

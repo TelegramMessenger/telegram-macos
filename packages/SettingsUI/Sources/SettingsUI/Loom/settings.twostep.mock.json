@@ -1,0 +1,9 @@
+{
+  "scenarios": {
+    "password": {"state": {"config": {"set": true, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 0}}},
+    "hint": {"theme": "dark", "state": {"config": {"set": true, "hint": "first pet", "hasRecoveryEmail": true, "hasSecureValues": false, "resetAt": 0}}},
+    "resetPending": {"state": {"config": {"set": true, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 1000}}},
+    "resetting": {"state": {"config": {"set": true, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 0}, "checking": true}},
+    "cancellingReset": {"theme": "dark", "state": {"config": {"set": true, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 1000}, "checking": true}}
+  }
+}

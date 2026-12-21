@@ -1,0 +1,19 @@
+import plugin
+
+state context = [:]
+
+on open(id) {
+    if id == "open" { plugin.openModal("window", "Hello from the panel") }
+}
+
+Screen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card {
+        if context.point == "modal" {
+            Text(context.payload ?? "").font(.row).color(.text).padding(h: 14, v: 11).fillWidth().id("message")
+        } else {
+            ActionRow(title: "Open window", id: "open")
+        }
+    }
+}

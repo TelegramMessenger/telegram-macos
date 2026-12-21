@@ -7,7 +7,8 @@ import TelegramMedia
 enum VoiceTranscriptionDecoder {
     private static let sampleRate = 16_000.0
 
-    static func read(path: String) async -> [Float]? {
+    static func read(path: String, prefix: VoiceTranscriptionPrefix? = nil) async -> [Float]? {
+        defer { prefix?.resolve(nil) }
         let cancellation = MediaDecodeOpenCancellation()
         return await withTaskCancellationHandler(operation: {
             guard !Task.isCancelled else { return nil }
@@ -16,13 +17,13 @@ enum VoiceTranscriptionDecoder {
             }
             guard let stream = try? opened.get() else { return nil }
             defer { stream.close() }
-            return await read(stream: stream)
+            return await read(stream: stream, prefix: prefix)
         }, onCancel: {
             cancellation.cancel()
         })
     }
 
-    private static func read(stream: MediaDecodeStream) async -> [Float]? {
+    private static func read(stream: MediaDecodeStream, prefix: VoiceTranscriptionPrefix?) async -> [Float]? {
         guard let output = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) else { return nil }
         var converter: AVAudioConverter?
         var samples: [Float] = []
@@ -33,6 +34,7 @@ enum VoiceTranscriptionDecoder {
             switch result {
             case .success(.none):
                 guard let converter, convert(nil, by: converter, into: &samples), !samples.isEmpty else { return nil }
+                prefix?.offer(samples, complete: true)
                 return samples
             case let .success(.audio(frame)):
                 guard let input = buffer(for: frame) else { return nil }
@@ -40,6 +42,7 @@ enum VoiceTranscriptionDecoder {
                     converter = AVAudioConverter(from: input.format, to: output)
                 }
                 guard let converter, converter.inputFormat == input.format, convert(input, by: converter, into: &samples) else { return nil }
+                prefix?.offer(samples, complete: false)
             case .success(.video), .failure:
                 return nil
             }
@@ -59,16 +62,15 @@ enum VoiceTranscriptionDecoder {
               let mono = buffer.floatChannelData?.pointee else { return nil }
         buffer.frameLength = count
         let divisor = 32_768 * Float(frame.channels)
-        frame.data.withUnsafeBytes { source in
-            for index in 0..<frame.sampleCount {
-                let start = index * frame.channels * bytesPerSample
-                var sum: Float = 0
-                for channel in 0..<frame.channels {
-                    let offset = start + channel * bytesPerSample
-                    sum += Float(source.loadUnaligned(fromByteOffset: offset, as: Int16.self))
-                }
-                mono[index] = sum / divisor
+        let source = [UInt8](frame.data)
+        for index in 0..<frame.sampleCount {
+            let start = index * frame.channels * bytesPerSample
+            var sum: Float = 0
+            for channel in 0..<frame.channels {
+                let offset = start + channel * bytesPerSample
+                sum += Float(Int16(bitPattern: UInt16(source[offset]) | UInt16(source[offset + 1]) << 8))
             }
+            mono[index] = sum / divisor
         }
         return buffer
     }

@@ -1,0 +1,28 @@
+scenario "default" {
+    library("messages.linkAddress", "")
+}
+
+scenario "loading" {
+    state(address: "telegram.org", valid: true)
+    library("messages.linkAddress", "https://telegram.org")
+}
+
+scenario "preview" {
+    state(address: "telegram.org", label: "Telegram", valid: true, visible: true, below: false, large: true, shownUrl: "https://telegram.org",
+        preview: ["url": "https://telegram.org", "revision": 1, "page": ["visible": true, "below": false, "large": true, "hasImage": true]])
+    library("messages.linkAddress", "https://telegram.org")
+    state(image: ["name": "icon.storyLinkPreview", "pixelWidth": 400, "pixelHeight": 120, "site": "Telegram", "headline": "Telegram Messenger", "summary": "Fast. Secure. Powerful."])
+}
+
+scenario "noImage" {
+    state(address: "telegram.org", valid: true, visible: true, below: true, large: false, shownUrl: "https://telegram.org",
+        preview: ["url": "https://telegram.org", "revision": 1, "page": ["visible": true, "below": true, "large": false, "hasImage": false]])
+    library("messages.linkAddress", "https://telegram.org")
+    state(image: ["name": "icon.storyLinkPreview", "pixelWidth": 400, "pixelHeight": 90, "site": "Telegram", "headline": "", "summary": ""])
+}
+
+scenario "hidden" {
+    state(address: "telegram.org", valid: true, visible: false, shownUrl: "https://telegram.org",
+        preview: ["url": "https://telegram.org", "revision": 1, "page": ["visible": false, "below": false, "large": true, "hasImage": true]])
+    library("messages.linkAddress", "https://telegram.org")
+}

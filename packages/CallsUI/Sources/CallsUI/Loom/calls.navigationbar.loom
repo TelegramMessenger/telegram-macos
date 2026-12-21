@@ -3,66 +3,195 @@ meta acceptsFocus = false
 meta chrome = true
 meta structuralAnimation = 0
 
+import "./calls.clock.loom"
+import time
+import text
+
+state callStatus = [:]
+state callVisible = false
+state clockText = ""
+state clockNow = 0 from time.now(500, callVisible && (callStatus.kind == "duration" || callStatus.kind == "scheduled"))
+
+func wholeSeconds(value) = value < 0 ? ceil(value) : floor(value)
+
+func elapsedCall(seconds) {
+    let hours = wholeSeconds(seconds / 3600)
+    let minutes = wholeSeconds(seconds / 60) % 60
+    return (seconds > 3600 ? twoDigits(hours) + ":" : "") + twoDigits(minutes) + ":" + twoDigits(seconds % 60)
+}
+
+func callPhaseText(phase, account) =
+    phase == "connecting" ? l10n("Call.StatusConnecting") :
+    phase == "requesting" ? l10n("Call.StatusRequesting") :
+    phase == "ringing" ? l10n("Call.StatusRinging") :
+    phase == "busy" ? l10n("Call.StatusBusy") :
+    phase == "failed" ? l10n("Call.StatusFailed") :
+    phase == "calling" ? (account != nil ? l10n("Call.StatusCallingAccount", account) : l10n("Call.StatusCalling")) :
+    phase == "groupConnecting" ? l10n("VoiceChat.Status.Connecting") : l10n("Call.StatusEnded")
+
+func speakerName(name) = count(name) > 12 ? substring(name, 0, 9) + "..." : name
+
+func participantsText(count, isStream) =
+    isStream && count == 0 ? lower(l10n("VoiceChat.Status.Stream")) : l10nPlural("VoiceChat.Status.Members", count)
+
+func callStatusAt(status, now) =
+    status.kind == "scheduled" ? l10n("Chat.Header.VoiceChat.StartsIn", countdown(status.start - wholeSeconds(now))) :
+    status.kind == "duration" ? elapsedCall(wholeSeconds(now - status.start)) :
+    status.kind == "phase" ? callPhaseText(status.phase, status.account) :
+    status.kind == "speaker" ? speakerName(status.name) :
+    status.kind == "participants" ? participantsText(status.count, status.isStream) : ""
+
+func phaseStatus(phase) = ["kind": "phase", "phase": phase]
+
+func groupStatus(call) {
+    let speaker = first(call.top ?? [], participant => participant.speaking)
+    return !call.connected ? (call.schedule != nil ? ["kind": "scheduled", "start": call.schedule] : phaseStatus("groupConnecting"))
+        : speaker != nil ? ["kind": "speaker", "name": speaker.name]
+        : ["kind": "participants", "count": call.count, "isStream": call.isStream]
+}
+
+func callAccount(call) = (call.accountCount ?? 1) > 1 ? (call.accountUsername ?? call.accountName) : nil
+
+func privateStatus(call) =
+    call.phase == "active" ? ["kind": "duration", "start": call.start] :
+    call.phase == "ringing" ? ["kind": "phase", "phase": "calling", "account": callAccount(call)] :
+    call.phase == "requesting" ? phaseStatus(call.reached ? "ringing" : "requesting") :
+    call.phase == "terminating" ? phaseStatus("ended") :
+    call.phase == "terminated" ? phaseStatus(call.reason == "busy" ? "busy" : call.reason == "error" ? "failed" : "ended") :
+    phaseStatus("connecting")
+
+func callTitle(call) =
+    !call.group ? (call.chatTitle ?? "") :
+    (call.callTitle ?? "") != "" ? call.callTitle : (call.chatTitle ?? l10n("Call.GroupCall"))
+
+func callBar(call, flat) {
+    let scheduled = call.group && call.schedule != nil
+    let connected = call.group ? scheduled || call.connected : call.phase == "active"
+    return [
+        "group": call.group == true,
+        "title": callTitle(call),
+        "enabled": call.phase != "terminated" || call.canRecall == true,
+        "muted": call.muted,
+        "isConnected": connected,
+        "isSpeaking": scheduled || (connected && !call.muted),
+        "canUnmute": !call.group || (!scheduled && call.canUnmute),
+        "flatWaves": flat,
+    ]
+}
+
+on call(call, flat, now) {
+    callStatus = call.group ? groupStatus(call) : privateStatus(call)
+    clockText = callStatusAt(callStatus, now)
+    bar = callBar(call, flat)
+    levelHeard = !call.group || call.connected
+}
+
+on callVisibility(visible) { callVisible = visible }
+on audio(level) { audioLevel = level }
+
+on change(slot) {
+    if slot == "clockNow" { emit("callTick", clockNow) }
+}
+
+on callTick(now) {
+    if callVisible {
+        clockText = callStatusAt(callStatus, now)
+    }
+}
+
+state viewWidth = 0
+state viewHeight = 47
 state width = 0
-state statusSpans = []
-state statusText = ""
-state statusWidth = 0
-state statusHeight = 0
-state bar = ["title": "", "titleSpans": [], "status": "", "statusSpans": [], "statusWidth": 0, "statusHeight": 0, "titleWidth": 0, "enabled": false, "muted": false, "micImage": "", "endImage": "", "micWidth": 0, "micHeight": 0, "endWidth": 0, "endHeight": 0, "endLabel": ""]
+state waveBaseHeight = 37
+state hostHeight = 47
+state tokens = [:]
+state audioLevel = 0
+state levelHeard = true
+state bar = ["title": "", "enabled": false, "muted": false]
 
-on resize(value) { width = value }
-on chrome(value) {
-    bar = value
-    statusText = value.status
-    statusSpans = value.statusSpans
-    statusWidth = value.statusWidth
-    statusHeight = value.statusHeight
-}
-on status(text, textWidth, textHeight, spans) {
-    statusText = text
-    statusSpans = spans
-    statusWidth = textWidth
-    statusHeight = textHeight
+func barInset() = tokens.callBarInset ?? 12
+func barHeight() = tokens.callBarHeight ?? 35
+
+func fitBar() {
+    width = max(0, viewWidth - 2 * barInset())
+    waveBaseHeight = max(0, viewHeight - barInset() + 2)
+    hostHeight = barInset() + barHeight()
 }
 
-component CallBar(bar, width, statusWidth, statusHeight, statusSpans) {
-    let endX = width - 8 - bar.endWidth
-    let statusX = 16 + bar.micWidth
-    let titleLimit = max(0, width + 24 - statusWidth - 90 - bar.endWidth)
-    let effectiveTitleWidth = min(titleLimit, bar.titleWidth)
+on resize(newWidth, newHeight) {
+    viewWidth = newWidth
+    viewHeight = newHeight
+    fitBar()
+}
+on skin(next) {
+    tokens = next
+    fitBar()
+}
+
+func micWidth() = 20
+func micHeight() = 22
+func endWidth() = 31
+func endHeight() = 17
+func titleWidth(title) = text.measure(title, ["size": 13, "weight": "medium"], nil, 1)[0]
+
+component CallBar(bar, width, statusText) {
+    let inset = barInset()
+    let height = barHeight()
+    let statusSize = text.measure(statusText, 13)
+    let statusWidth = statusSize[0]
+    let statusHeight = statusSize[1]
+    let barTitleWidth = titleWidth(bar.title)
+    let endX = width - 8 - endWidth()
+    let statusX = 16 + micWidth()
+    let titleLimit = max(0, width + 24 - statusWidth - 90 - endWidth())
+    let effectiveTitleWidth = min(titleLimit, barTitleWidth)
     let titleX = max(statusX + statusWidth + 10, min(round((width - effectiveTitleWidth) / 2), endX - 10 - effectiveTitleWidth))
-    ZStack(alignment: .topLeading) {
-        Image(bar.micImage).frame(width: bar.micWidth, height: bar.micHeight).crossfade(0.12)
+    CallClip(shape: "bar") { ZStack(alignment: .topLeading) {
+        Picture(name: bar.muted ? "icon.callBarMuted" : "icon.callBarUnmuted").frame(width: micWidth(), height: micHeight())
             .pressScale(1.03).pressOpacity(1).opacity(bar.enabled ? 1 : 0.8)
             .accessibility(bar.muted ? l10n("VoiceOver.Common.Unmute") : l10n("VoiceOver.Common.Mute"), role: "button")
             .disabled(!bar.enabled)
             .onTap { if bar.enabled { emit("mute") } }
-            .margin(leading: 10, top: round((35 - bar.micHeight) / 2)).id("mute")
+            .margin(leading: 10, top: round((height - micHeight()) / 2)).id("mute")
         HStack {
-            Text(spans: statusSpans).fontSize(13).color("#ffffff").lineLimit(1)
-        }.frame(height: 35).pixelCenter("round").opacity(bar.enabled ? 1 : 0.8)
-            .offset(y: min(0, round((35 - statusHeight) / 2)))
+            Label(text: statusText, role: .text, tone: .onColor)
+        }.frame(height: height).pixelCenter("round").opacity(bar.enabled ? 1 : 0.8)
+            .offset(y: min(0, round((height - statusHeight) / 2)))
             .margin(leading: statusX).id("status")
         ZStack(alignment: .topLeading) {
             HStack {
-                Text(spans: bar.titleSpans).font(size: 13, weight: "medium").color("#ffffff").lineLimit(1).clip()
-            }.frame(width: bar.titleWidth, height: 35).pixelCenter("round")
-        }.frame(width: effectiveTitleWidth, height: 35).clip().opacity(bar.enabled ? 1 : 0.8)
+                Label(text: bar.title, role: .textMedium, tone: .onColor).lineLimit(1).textAlign(.center).clip()
+            }.frame(width: barTitleWidth, height: height).pixelCenter("round")
+        }.frame(width: effectiveTitleWidth, height: height).clip().opacity(bar.enabled ? 1 : 0.8)
             .margin(leading: titleX).id("title")
         ZStack {
-            Image(bar.endImage).frame(width: max(0, bar.endWidth - 10), height: max(0, bar.endHeight - 10))
-        }.frame(width: bar.endWidth, height: bar.endHeight).pixelCenter("round")
+            Icon(name: "icon.callBarEnd").frame(width: endWidth() - 10, height: endHeight() - 10)
+        }.frame(width: endWidth(), height: endHeight()).pixelCenter("round")
             .pressScale(1.03).pressOpacity(1).opacity(bar.enabled ? 1 : 0.8)
-            .accessibility(bar.endLabel, role: "button")
+            .accessibility(l10n("VoiceOver.Common.EndCall"), role: "button")
             .disabled(!bar.enabled)
             .onTap { if bar.enabled { emit("leave") } }
-            .margin(leading: endX, top: round((35 - bar.endHeight) / 2)).id("leave")
-    }.frame(width: width, height: 35).cornerRadius(17.5).clip().margin(leading: 12, top: 12)
+            .margin(leading: endX, top: round((height - endHeight()) / 2)).id("leave")
+    }.frame(width: width, height: height) }.margin(leading: inset, top: inset)
 }
 
+func waveTone(bar) =
+    bar.group != true ? (bar.muted ? "privateMuted" : "private") :
+    !bar.isConnected ? "idle" : !bar.canUnmute ? "forceMuted" : bar.muted ? "muted" : "live"
+
+func wavePalette(bar) =
+    !bar.isConnected ? ["grayIcon", "grayIcon.lighter"] :
+    !bar.canUnmute ? ["#766ee9", "#f05459"] :
+    bar.isSpeaking ? ["#33c659", "#0078ff"] : ["#0078ff", "#59c7f8"]
+
 ZStack(alignment: .topLeading) {
-    Rect().frame(width: width + 24, height: 47).fill("clear")
-        .accessibility(bar.title, role: "button", value: statusText)
+    if width > 0 {
+        CallBarWaves(flat: bar.flatWaves, colors: wavePalette(bar), level: waveBaseHeight, tone: waveTone(bar), audio: levelHeard ? audioLevel : 0).frame(width: width, height: waveBaseHeight + 48)
+            .margin(leading: barInset(), top: barInset())
+            .id("wave-background").accessibility(role: "none")
+    }
+    Surface(role: "plain") {}.frame(width: width + 2 * barInset(), height: hostHeight)
+        .accessibility(bar.title, role: "button", value: clockText)
         .onTap { emit("open") }.id("call")
-    CallBar(bar: bar, width: width, statusWidth: statusWidth, statusHeight: statusHeight, statusSpans: statusSpans)
+    CallBar(bar: bar, width: width, statusText: clockText)
 }.fillWidth().fillHeight()

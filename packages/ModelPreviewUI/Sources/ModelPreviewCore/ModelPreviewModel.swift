@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import SceneKit
 import simd
 
@@ -38,14 +37,13 @@ public struct ModelPreviewStatistics: Equatable {
         for mesh in payload.meshes {
             vertexCount += mesh.vertexCount
             triangleCount += mesh.triangleCount
-            mesh.positions.withUnsafeBufferPointer { buffer in
-                var index = 0
-                while index + 2 < buffer.count {
-                    let value = SIMD3<Float>(buffer[index], buffer[index + 1], buffer[index + 2])
-                    minValue = simd_min(minValue, value)
-                    maxValue = simd_max(maxValue, value)
-                    index += 3
-                }
+            let positions = mesh.positions
+            var index = 0
+            while index + 2 < positions.count {
+                let value = SIMD3<Float>(positions[index], positions[index + 1], positions[index + 2])
+                minValue = simd_min(minValue, value)
+                maxValue = simd_max(maxValue, value)
+                index += 3
             }
         }
         guard vertexCount > 0, minValue.x <= maxValue.x, minValue.y <= maxValue.y, minValue.z <= maxValue.z else {
@@ -54,7 +52,7 @@ public struct ModelPreviewStatistics: Equatable {
         self.init(meshCount: payload.meshes.count, vertexCount: vertexCount, triangleCount: triangleCount, boundsMin: minValue, boundsMax: maxValue)
     }
 
-    public static func measure(_ root: SCNNode) -> ModelPreviewStatistics? {
+    static func measure(_ root: SCNNode) -> ModelPreviewStatistics? {
         var meshCount = 0
         var vertexCount = 0
         var triangleCount = 0
@@ -97,7 +95,7 @@ public final class ModelPreviewModel {
     public let byteCost: Int
     private let content: SCNNode
 
-    public convenience init(payload: ModelPreviewPayload, limits: ModelPreviewLimits = .standard) throws {
+    convenience init(payload: ModelPreviewPayload, limits: ModelPreviewLimits = .standard) throws {
         try payload.validate(limits: limits)
         try self.init(validatedPayload: payload)
     }
@@ -167,13 +165,13 @@ public final class ModelPreviewModel {
         if mesh.texcoords.count == vertexCount * 2 {
             sources.append(source(mesh.texcoords, semantic: .texcoord, components: 2, count: vertexCount))
         }
-        let indexData = mesh.indices.withUnsafeBufferPointer { Data(buffer: $0) }
+        let indexData = Data(bytes: mesh.indices, count: mesh.indices.count * MemoryLayout<UInt32>.stride)
         let element = SCNGeometryElement(data: indexData, primitiveType: .triangles, primitiveCount: triangleCount, bytesPerIndex: 4)
         return SCNGeometry(sources: sources, elements: [element])
     }
 
     private static func source(_ values: [Float], semantic: SCNGeometrySource.Semantic, components: Int, count: Int) -> SCNGeometrySource {
-        let data = values.withUnsafeBufferPointer { Data(buffer: $0) }
+        let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.stride)
         let stride = components * MemoryLayout<Float>.size
         return SCNGeometrySource(data: data, semantic: semantic, vectorCount: count, usesFloatComponents: true, componentsPerVector: components, bytesPerComponent: MemoryLayout<Float>.size, dataOffset: 0, dataStride: stride)
     }

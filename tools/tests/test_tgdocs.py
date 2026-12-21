@@ -27,13 +27,12 @@ EVALS = [
     ("search", "profile chat scroll performance", ["how/profile-scrolling-or-a-slow-screen", "START_HERE/measuring", "START_HERE/8-performance-rules"]),
     ("search", "find a memory leak", ["how/find-a-memory-leak-or-growth", "swift/MemoryAndLifetimes"]),
     ("search", "land a change and push it", ["how/land-a-change", "START_HERE/11-landing"]),
-    ("search", "ship a beta build", ["how/ship-a-beta", "SHIPPING_BETA"]),
     ("search", "call AccountContext from a package", ["how/reach-app-only-code-from-a-package-hooks-and-app-actions", "ARCHITECTURE/where-code-goes"]),
     ("search", "open another feature's screen without importing it", ["how/open-another-features-screen", "loom/screens/registry"]),
     ("search", "keys for rows in a lazy list", ["START_HERE/6-lists", "lang/lists"]),
     ("search", "modal content top inset", ["START_HERE/layout-traps", "loom/screens"]),
     ("search", "check macOS 10.13 availability locally", ["how/check-macos-1013-availability", "START_HERE/app-builds"]),
-    ("search", "generalSettings library functions", ["library/generalSettings"]),
+    ("search", "aiTools library functions", ["library/aiTools"]),
     ("search", "what is SharedCore", ["module/SharedCore", "ARCHITECTURE/layers"]),
     ("search", "live reload a loom screen with an override", ["loom/tools/live-reload", "how/fix-a-ui-bug-in-a-loom-screen", "START_HERE/the-loop-edit-the-loom-see-it-live"]),
     ("search", "Dictator add a tool the agent can call", ["dictator/CONTRIBUTING", "how/change-dictator-the-agent-harness"]),
@@ -45,15 +44,15 @@ EVALS = [
     ("search", "key value storage for a loom document", ["loom/engine/storage"]),
     ("search", "write a flow test for a screen", ["how/write-a-flow-test-for-a-screen", "START_HERE/7-testing"]),
     ("search", "decode images off the main thread", ["START_HERE/core-animation", "module/ImageDecodeXPC", "packages/ImageDecodeXPC/README"]),
-    ("search", "crash recovery window after launch crash", ["CRASH_REPORTS", "module/CrashRecoveryUI"]),
+    ("search", "crash recovery window after launch crash", ["CRASH_REPORTS", "module/FeatureScreensUI"]),
     ("search", "hosted view sublayers missing", ["START_HERE/9-common-bugs-and-how-to-avoid-them"]),
     ("search", "InputDataUI screen hosts", ["module/InputDataUI"]),
     ("where", "ChatLoomHistoryRowMotion", ["packages/ChatUI/Sources/ChatUI/ChatLoomHistoryRowMotion.swift"]),
     ("where", "Your Account is Frozen", ["FreezeAccount.Title", "passkeys.frozenaccount.loom"]),
     ("where", "settings.general", ["packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom"]),
-    ("where", "generalSettings.toggle", ["TelegramLibraries.json", "GeneralSettingsLoomLibrary.swift"]),
-    ("where", "BoostHooks", ["packages/BoostUI/Sources/BoostUI/BoostHooks.swift"]),
-    ("where", "chathistory:", ["ChatHistoryListLoomLibrary.swift"]),
+    ("where", "aiTools.setEnabled", ["TelegramLibraries.json", "LoomUIInstall.swift"]),
+    ("where", "BoostHooks", ["packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/BoostHooks.swift"]),
+    ("where", "chathistory:", ["ChatHistoryListBindings.swift"]),
     ("module", "ChatUI", ["packages/ChatUI/Tests/run-tests.sh"]),
     ("module", "WalletEngine", ["packages/WalletEngine"]),
     ("how", "add a screen", ["how/add-a-screen-modal-or-panel"]),
@@ -74,14 +73,14 @@ IOS_EVALS = [
     ("ChatMessageGiftBubbleContentNode", ["Chat/ChatMessageGiftBubbleContentNode/Sources/ChatMessageGiftBubbleContentNode.swift"], ["chat.history.drawn.service.gifts.loom", "ChatCompactGiftCodeCard"]),
     ("PeerInfoScreen", ["PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift"], ["packages/PeerInfoUI", "peer.info.page.loom"]),
     ("DataAndStorageSettingsController", ["Data and Storage/DataAndStorageSettingsController.swift"], ["settings.data_storage.loom"]),
-    ("PremiumBoostLevelsScreen", ["PremiumUI/Sources/PremiumBoostLevelsScreen.swift"], ["packages/BoostUI", "packages/PremiumUI"]),
+    ("PremiumBoostLevelsScreen", ["PremiumUI/Sources/PremiumBoostLevelsScreen.swift"], ["packages/FeatureScreensUI", "packages/PremiumUI"]),
     ("star gift upgrade", ["Gifts/GiftViewScreen/Sources/"], ["packages/StarsUI"]),
-    ("pinned message", ["ChatPinnedMessageTitlePanelNode.swift"], ["chat.header.pinned.loom", "ChatPinnedLoomLibrary.swift"]),
-    ("translate messages", ["TranslateUI/Sources/"], ["packages/TranslateUI", "chat.header.translate.loom"]),
-    ("boost channel", ["PremiumBoostLevelsScreen.swift"], ["packages/BoostUI"]),
+    ("pinned message", ["ChatPinnedMessageTitlePanelNode.swift"], ["chat.header.pinned.loom", "chat.header.part.panelcontent.loom"]),
+    ("translate messages", ["TranslateUI/Sources/"], ["packages/FeatureScreensUI", "chat.header.translate.loom"]),
+    ("boost channel", ["PremiumBoostLevelsScreen.swift"], ["packages/FeatureScreensUI"]),
     ("story privacy", ["ShareWithPeersScreen.swift"], ["stories.privacy.loom"]),
     ("chat folders", ["ChatListFilterPresetController.swift"], ["settings.folders", "chatlist.folders.loom"]),
-    ("passcode lock", ["PasscodeOptionsController.swift", "PasscodeUI/"], ["packages/PasscodeUI"]),
+    ("passcode lock", ["PasscodeOptionsController.swift", "PasscodeUI/"], ["packages/FeatureScreensUI"]),
 ]
 
 
@@ -313,11 +312,13 @@ class TgdocsCommandTests(unittest.TestCase):
         self.assertEqual(value["id"], "START_HERE/9-common-bugs-and-how-to-avoid-them")
 
     def test_module_card_fields(self):
-        card = self.run_json("module", "GroupsInCommonUI")
+        card = self.run_json("module", "PeerInfoUI")
         self.assertIn("profile.groupsincommon", [screen["id"] for screen in card["screens"]])
-        self.assertIn("groupsInCommon", [library["name"] for library in card["libraries"]])
+        self.assertIn("peers", next(screen["imports"] for screen in card["screens"] if screen["id"] == "profile.groupsincommon"))
+        libraries = self.run_json("module", "LoomTelegramAPI")["libraries"]
+        self.assertIn("account", [library["name"] for library in libraries])
         self.assertTrue(card["tests"])
-        card = self.run_json("module", "BoostUI")
+        card = self.run_json("module", "FeatureScreensUI")
         self.assertTrue(any(hook["name"] == "BoostHooks" and hook["installed_at"] for hook in card["hooks"]))
 
     def test_every_recipe_path_exists(self):

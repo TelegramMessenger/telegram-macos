@@ -1,4 +1,3 @@
-import Foundation
 import LoomCore
 
 final class GiftRecordCache {
@@ -19,8 +18,6 @@ final class GiftRecordCache {
     }
 
     private var entries: [String: Entry] = [:]
-
-    var count: Int { entries.count }
 
     func value<Input: Equatable>(_ key: String, input: Input, environment: Environment, build: () -> Value) -> Value {
         if let entry = entries[key], entry.environment.same(environment), let old = entry.input as? Input, old == input {

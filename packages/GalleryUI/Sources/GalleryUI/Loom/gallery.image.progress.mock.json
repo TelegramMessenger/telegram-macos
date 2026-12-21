@@ -1,0 +1,9 @@
+{
+  "width": 60,
+  "height": 60,
+  "scenarios": {
+    "loading": {
+      "state": {"progress": 0.4, "percent": 40}
+    }
+  }
+}

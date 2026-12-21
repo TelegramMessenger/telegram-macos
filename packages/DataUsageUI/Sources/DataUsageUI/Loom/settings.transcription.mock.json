@@ -1,0 +1,38 @@
+{"width": 440, "height": 1400, "state": {"speech": {"ready": true, "interfaceLanguage": "en", "available": true, "autoDetect": false, "enabledLanguages": ["en", "uz"], "picked": {}, "liveText": true, "isPremium": false, "localTranscriptionPremium": null, "localTranscriptionFree": null, "hasDownloads": true, "languages": [{"language": "en", "bytes": 34200000, "state": "downloaded", "progress": 1, "modelDownloading": false, "downloadGivenUp": false, "variants": []}, {"language": "de", "bytes": 34200000, "state": "downloading", "progress": 0.4, "modelDownloading": true, "downloadGivenUp": false, "variants": []}, {"language": "uz", "bytes": 28100000, "state": "notDownloaded", "progress": 0, "modelDownloading": false, "downloadGivenUp": false, "variants": ["uz-Latn", "uz-Cyrl"]}, {"language": "fr", "bytes": 30000000, "state": "paused", "progress": 0.25, "modelDownloading": false, "downloadGivenUp": false, "variants": []}, {"language": "es", "bytes": 30000000, "state": "updateAvailable", "progress": 0, "modelDownloading": false, "downloadGivenUp": false, "variants": []}]}},
+  "scenarios": {
+    "compact": {
+      "height": 440,
+      "state": {
+        "speech": {
+          "ready": true,
+          "autoDetect": false,
+          "enabledLanguages": [],
+          "picked": {},
+          "languages": [
+            {"language": "en", "state": "downloaded", "bytes": 34200000, "variants": []},
+            {"language": "de", "state": "downloading", "bytes": 34200000, "variants": []},
+            {"language": "uz", "state": "notDownloaded", "bytes": 28100000, "variants": ["uz-Latn", "uz-Cyrl"]},
+            {"language": "fr", "state": "paused", "bytes": 30000000, "variants": []},
+            {"language": "es", "state": "updateAvailable", "bytes": 30000000, "variants": []},
+            {"language": "it", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "pt", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "fi", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "sv", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "ru", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "tr", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "ar", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "de-CH", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "zh", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "nl", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "no", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "pl", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "ko", "state": "notDownloaded", "bytes": 1000, "variants": []},
+            {"language": "ja", "state": "notDownloaded", "bytes": 1000, "variants": []}
+          ]
+        }
+      }
+    },
+    "premiumNoDownloads": {"state": {"speech": {"ready": true, "interfaceLanguage": "en", "available": true, "autoDetect": true, "enabledLanguages": ["en", "uz"], "picked": {}, "liveText": false, "isPremium": true, "localTranscriptionPremium": false, "localTranscriptionFree": null, "hasDownloads": false, "languages": [{"language": "en", "bytes": 34200000, "state": "downloaded", "progress": 1, "modelDownloading": false, "downloadGivenUp": false, "variants": []}, {"language": "de", "bytes": 34200000, "state": "downloading", "progress": 0.4, "modelDownloading": true, "downloadGivenUp": false, "variants": []}, {"language": "uz", "bytes": 28100000, "state": "notDownloaded", "progress": 0, "modelDownloading": false, "downloadGivenUp": false, "variants": ["uz-Latn", "uz-Cyrl"]}, {"language": "fr", "bytes": 30000000, "state": "paused", "progress": 0.25, "modelDownloading": false, "downloadGivenUp": false, "variants": []}, {"language": "es", "bytes": 30000000, "state": "updateAvailable", "progress": 0, "modelDownloading": false, "downloadGivenUp": false, "variants": []}]}}},
+    "loading": {"state": {"speech": {"ready": false}}}
+  }
+}

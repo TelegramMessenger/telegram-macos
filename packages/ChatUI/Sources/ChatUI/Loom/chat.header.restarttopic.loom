@@ -1,4 +1,3 @@
-import chatHeader
 import "./chat.header.part.panels.loom"
 
 meta background = "clear"

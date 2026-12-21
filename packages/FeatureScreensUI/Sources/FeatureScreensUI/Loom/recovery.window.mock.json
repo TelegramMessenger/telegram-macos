@@ -1,0 +1,36 @@
+{
+  "width": 420,
+  "height": 420,
+  "state": {
+    "status": {
+      "kind": "checking"
+    }
+  },
+  "scenarios": {
+    "downloading": {
+      "state": {
+        "status": {
+          "kind": "downloading",
+          "version": "12.1",
+          "current": 500000,
+          "total": 1000000,
+          "currentSize": "500 KB",
+          "totalSize": "1 MB"
+        }
+      }
+    },
+    "failed": {
+      "state": {
+        "status": {
+          "kind": "failed"
+        },
+        "appearance": "dark"
+      }
+    },
+    "confirming": {
+      "state": {
+        "confirming": true
+      }
+    }
+  }
+}

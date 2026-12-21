@@ -1,0 +1,3 @@
+component PluginBarButton(title) {
+    Button(title).font(size: 12, weight: .semibold).lineLimit(1).padding(h: 6)
+}

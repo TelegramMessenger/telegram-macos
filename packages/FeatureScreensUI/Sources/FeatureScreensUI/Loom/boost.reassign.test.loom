@@ -1,0 +1,33 @@
+test "picking a slot enables reassign and applies it" {
+    expect(state("canReassign") == false)
+    tap("boost.1")
+    expect(state("canReassign") == true)
+    handle("primary")
+    expectCall("boosts.apply", args: ["100", [1]], count: 1)
+    expectCall("ui.confetti", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a slot cooling down cannot be picked" {
+    tap("boost.2")
+    expect(state("canReassign") == false)
+    expect(element("boost.2").exists)
+    expect(!element("boost.3").exists)
+}
+
+test "tapping a picked slot again clears it" {
+    tap("boost.4")
+    tap("boost.4")
+    expect(state("selected") == [])
+    handle("primary")
+    expectCall("boosts.apply", count: 0)
+}
+
+test "a failed reassign reports an error" {
+    scenario("failed")
+    tap("boost.1")
+    handle("primary")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("canReassign") == true)
+}

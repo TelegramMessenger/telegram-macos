@@ -1,453 +1,222 @@
 import Foundation
-import Cocoa
-import TGUIKit
 import TelegramCore
 import ObjcUtils
-import Postbox
 import SwiftSignalKit
 import TelegramVoip
-import ColorPalette
 import PrivateCallScreen
-import Emoji
 import TelegramCallsCore
-import Localization
 import TelegramTheme
-import BasicAlerts
-import SystemPermissions
 import TelegramContext
 import TelegramUtils
 import CallVideoLayer
 import AppAnalytics
+import OnDeviceSpeech
 import InputDataUI
-import LoomCore
 
-private func insertSpacesBetweenEmojis(in text: String) -> String {
-    var newString = ""
-    var previousCharacterWasEmoji = false
-
-    for character in text {
-        if character.isEmoji {
-            if previousCharacterWasEmoji {
-                newString += " "
-            }
-            previousCharacterWasEmoji = true
-        } else {
-            previousCharacterWasEmoji = false
-        }
-        newString += String(character)
+private func mapTerminationReason(_ reason: CallSessionTerminationReason?) -> PeerCallSessionTerminationReason? {
+    guard let reason else { return nil }
+    switch reason {
+    case .ended(.hungUp): return .ended(.hungUp)
+    case .ended(.busy): return .ended(.busy)
+    case .ended(.missed): return .ended(.missed)
+    case .ended(.switchedToConference): return .ended(.switchedToConference)
+    case .error(.generic): return .error(.generic)
+    case .error(.privacyRestricted): return .error(.privacyRestricted)
+    case let .error(.notSupportedByPeer(isVideo)): return .error(.notSupportedByPeer(isVideo: isVideo))
+    case let .error(.serverProvided(text)): return .error(.serverProvided(text: text))
+    case .error(.disconnected): return .error(.disconnected)
     }
-
-    return newString
 }
 
-
-
-private func mapCallState(_ state: CallState, canBeRemoved: Bool, supportsConference: Bool) -> ExternalPeerCallState {
-    
-    
-    let externalState: ExternalPeerCallState.State
-    switch state.state {
-    case .waiting:
-        externalState = .waiting
-    case .ringing:
-        externalState = .ringing
-    case .requesting(let bool):
-        externalState = .requesting(ringing: bool)
-    case .connecting:
-        externalState = .connecting
-    case .active(let startTime, let reception, let data):
-        externalState = .active(startTime: startTime, reception: reception, emoji: insertSpacesBetweenEmojis(in: ObjcUtils.callEmojies(data)))
-    case .reconnecting(let startTime, let reception, let data):
-        externalState = .reconnecting(startTime: startTime, reception: reception, emoji: insertSpacesBetweenEmojis(in: ObjcUtils.callEmojies(data)))
-    case let .terminating(callSessionTerminationReason):
-        let reason: PeerCallSessionTerminationReason?
-        if let callSessionTerminationReason {
-            switch callSessionTerminationReason {
-            case .ended(let callSessionEndedType):
-                switch callSessionEndedType {
-                case .hungUp:
-                    reason = .ended(.hungUp)
-                case .busy:
-                    reason = .ended(.busy)
-                case .missed:
-                    reason = .ended(.missed)
-                case .switchedToConference:
-                    reason = .ended(.switchedToConference)
-                }
-            case .error(let callSessionError):
-                switch callSessionError {
-                case .generic:
-                    reason = .error(.generic)
-                case .privacyRestricted:
-                    reason = .error(.privacyRestricted)
-                case .notSupportedByPeer(let isVideo):
-                    reason = .error(.notSupportedByPeer(isVideo: isVideo))
-                case .serverProvided(let text):
-                    reason = .error(.serverProvided(text: text))
-                case .disconnected:
-                    reason = .error(.disconnected)
-                }
-            }
-        } else {
-            reason = nil
-        }
-        externalState = .terminating(reason)
-    case .terminated(_, let callSessionTerminationReason, _):
-        let reason: PeerCallSessionTerminationReason?
-        if let callSessionTerminationReason {
-            switch callSessionTerminationReason {
-            case .ended(let callSessionEndedType):
-                switch callSessionEndedType {
-                case .hungUp:
-                    reason = .ended(.hungUp)
-                case .busy:
-                    reason = .ended(.busy)
-                case .missed:
-                    reason = .ended(.missed)
-                case .switchedToConference:
-                    reason = .ended(.switchedToConference)
-                }
-            case .error(let callSessionError):
-                switch callSessionError {
-                case .generic:
-                    reason = .error(.generic)
-                case .privacyRestricted:
-                    reason = .error(.privacyRestricted)
-                case .notSupportedByPeer(let isVideo):
-                    reason = .error(.notSupportedByPeer(isVideo: isVideo))
-                case .serverProvided(let text):
-                    reason = .error(.serverProvided(text: text))
-                case .disconnected:
-                    reason = .error(.disconnected)
-                }
-            }
-        } else {
-            reason = nil
-        }
-        externalState = .terminated(reason)
+func mapCallState(_ state: CallState, canBeRemoved: Bool, supportsConference: Bool) -> ExternalPeerCallState {
+    let externalState: ExternalPeerCallState.State = switch state.state {
+    case .waiting: .waiting
+    case .ringing: .ringing
+    case let .requesting(ringing): .requesting(ringing: ringing)
+    case .connecting: .connecting
+    case let .active(startTime, reception, data): .active(startTime: startTime, reception: reception, emoji: ObjcUtils.callEmojies(data))
+    case let .reconnecting(startTime, reception, data): .reconnecting(startTime: startTime, reception: reception, emoji: ObjcUtils.callEmojies(data))
+    case let .terminating(reason): .terminating(mapTerminationReason(reason))
+    case let .terminated(_, reason, _): .terminated(mapTerminationReason(reason))
     }
-    
-    let videoState: ExternalPeerCallState.VideoState
-    switch state.videoState {
-    case .notAvailable:
-        videoState = .notAvailable
-    case .inactive(let bool):
-        videoState = .inactive(bool)
-    case .active(let bool):
-        videoState = .active(bool)
-    case .paused(let bool):
-        videoState = .paused(bool)
+    let videoState: ExternalPeerCallState.VideoState = switch state.videoState {
+    case .notAvailable: .notAvailable
+    case let .inactive(available): .inactive(available)
+    case let .active(available): .active(available)
+    case let .paused(available): .paused(available)
     }
-    let remoteVideoState: ExternalPeerCallState.RemoteVideoState
-    switch state.remoteVideoState {
-    case .active:
-        remoteVideoState = .active
-    case .inactive:
-        remoteVideoState = .inactive
-    case .paused:
-        remoteVideoState = .paused
+    let remoteVideoState: ExternalPeerCallState.RemoteVideoState = switch state.remoteVideoState {
+    case .active: .active
+    case .inactive: .inactive
+    case .paused: .paused
     }
-    
-    let remoteAudioState: ExternalPeerCallState.RemoteAudioState
-    switch state.remoteAudioState {
-    case .active:
-        remoteAudioState = .active
-    case .muted:
-        remoteAudioState = .muted
-    }
-    
-    let remoteBatteryLevel: ExternalPeerCallState.RemoteBatteryLevel
-    switch state.remoteBatteryLevel {
-    case .normal:
-        remoteBatteryLevel = .normal
-    case .low:
-        remoteBatteryLevel = .low
-    }
-    
-    return .init(state: externalState, videoState: videoState, remoteVideoState: remoteVideoState, isMuted: state.isMuted, isOutgoingVideoPaused: state.isOutgoingVideoPaused, remoteAspectRatio: state.remoteAspectRatio, remoteAudioState: remoteAudioState, remoteBatteryLevel: remoteBatteryLevel, isScreenCapture: state.isScreenCapture, canBeRemoved: canBeRemoved, participants: state.participants, conferenceReference: state.conferenceReference, supportsConferenceCalls: state.supportsConferenceCalls && supportsConference)
+    return .init(
+        state: externalState, videoState: videoState, remoteVideoState: remoteVideoState,
+        isMuted: state.isMuted, isOutgoingVideoPaused: state.isOutgoingVideoPaused,
+        remoteAspectRatio: state.remoteAspectRatio,
+        remoteAudioState: state.remoteAudioState == .active ? .active : .muted,
+        remoteBatteryLevel: state.remoteBatteryLevel == .normal ? .normal : .low,
+        isScreenCapture: state.isScreenCapture, canBeRemoved: canBeRemoved,
+        participants: state.participants, conferenceReference: state.conferenceReference,
+        supportsConferenceCalls: state.supportsConferenceCalls && supportsConference
+    )
 }
 
+enum CallAsk {
+    static let palette = "call"
 
-public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
-    
+    static func register() {
+        LoomAsk.palettes[palette] = { TelegramThemeHooks.shared.darkAppearance() }
+    }
+}
+
+func callScreen(_ result: PCallResult, source: CallWindowSource? = nil) {
     switch result {
-    case let .samePeer(session), let .success(session):
-        
-        let account = session.account
-        guard let sharedContext = PhoneCallUIHooks.shared.callScreenHost(session.sharedContext) else {
-            return
-        }
-        let ownContext:()->(any AccountContextProtocol)? = { [weak session] in
-            return session?.accountContext
-        }
-        
-        var getScreen:(()->Window?)? = nil
-        
-        let arguments: PeerCallArguments = PeerCallArguments(engine: session.engine, peerId: session.peerId, toggleMute: { [weak session] in
-            session?.toggleMute()
-        }, toggleCamera: { [weak session] callState in
-            
-            guard let screen = getScreen?() else {
-                return
-            }
-            
-            switch callState.videoState {
-            case let .active(available), let .paused(available), let .inactive(available):
-                if available {
-                    if callState.isOutgoingVideoPaused || callState.isScreenCapture || callState.videoState == .inactive(available) {
-                        session?.requestVideo()
-                    } else {
-                        session?.disableVideo()
-                    }
-                } else {
-                    verifyAlert_button(for: screen, information: L.call.cameraError, ok: L.modal.ok, cancel: "", option: L.requestAcces.errorConirmSettings, successHandler: { result in
-                        switch result {
-                        case .thrid:
-                            openSystemSettings(.camera)
-                        default:
-                            break
-                        }
-                    }, presentation: TelegramThemeHooks.shared.darkAppearance())
-                }
-            default:
-                break
-            }
-            
-        }, toggleScreencast: { [weak session] callState in
-            
-            guard let screen = getScreen?() else {
-                return
-            }
-            let result = session?.toggleScreenCapture()
-            
-            if let result = result {
-                switch result {
-                case .permission:
-                    verifyAlert_button(for: screen, information: L.call.screenError, ok: L.modal.ok, cancel: "", option: L.requestAcces.errorConirmSettings, successHandler: { result in
-                        switch result {
-                        case .thrid:
-                            openSystemSettings(.sharing)
-                        default:
-                            break
-                        }
-                    }, presentation: TelegramThemeHooks.shared.darkAppearance())
-                }
-            }
-        }, endcall: { [weak session] state in
-            
-            if case .ringing = state.state {
-                Analytics.shared.send(AnalyticsEvents.callDecline())
-            }
-            
-            switch state.state {
-            case let .terminated(reason):
-                if let reason = reason, reason.recall {
-                    session?.setToRemovableState()
-                }
-            default:
+    case let .samePeer(session), let .success(session): presentCallScreen(session, source: source)
+    case .fail: break
+    }
+}
+
+private func presentCallScreen(_ session: PCallSession, source: CallWindowSource?) {
+    CallAsk.register()
+    let account = session.account
+    guard let sharedContext = session.sharedContext as? any PhoneCallScreenHost else { return }
+    let ownContext: () -> (any AccountContextProtocol)? = { [weak session] in session?.accountContext }
+    let arguments = PeerCallArguments(
+        engine: session.engine,
+        peerId: session.peerId,
+        toggleMute: { [weak session] in session?.toggleMute() },
+        setCamera: { [weak session] on in
+            if on { session?.requestVideo() } else { session?.disableVideo() }
+        },
+        openCameraSettings: { openSystemSettings(.camera) },
+        toggleScreencast: { [weak session] in _ = session?.toggleScreenCapture() },
+        endcall: { [weak session] state in
+            if case .ringing = state.state { Analytics.shared.send(AnalyticsEvents.callDecline()) }
+            if case let .terminated(reason) = state.state {
+                if reason?.recall == true { session?.setToRemovableState() }
+            } else {
                 session?.setToRemovableState()
                 _ = session?.hangUpCurrentCall().start()
             }
-            
-        }, recall: { [weak session] in
-            guard let session = session else {
-                return
-            }
-            let redial = phoneCall(account: session.account, sharedContext: sharedContext, window: session.window, peerId: session.peerId, ignoreSame: true) |> deliverOnMainQueue
-            
-            _ = redial.startStandalone(next: { result in
-                callScreen(result)
-            })
-        }, acceptcall: { [weak session] in
-            if let session {
-                Analytics.shared.send(AnalyticsEvents.callAccept(video: session.isVideo))
-            }
+        },
+        recall: { [weak session] in
+            guard let session else { return }
+            _ = (phoneCall(account: session.account, sharedContext: sharedContext, window: session.window, peerId: session.peerId, ignoreSame: true) |> deliverOnMainQueue).startStandalone(next: { callScreen($0) })
+        },
+        acceptcall: { [weak session] in
+            if let session { Analytics.shared.send(AnalyticsEvents.callAccept(video: session.isVideo)) }
             session?.acceptCallSession()
-        }, video: { [weak session] isIncoming in
-            return session?.makeVideo(isIncoming: isIncoming).map { MetalVideoMakeSource(videoStreamSignal: $0) }
-        }, nativeVideo: { [weak session] isIncoming, completion in
-            guard let session, isNativeCallVideoRenderingAvailable else {
-                completion(nil)
-                return
-            }
+        },
+        video: { [weak session] isIncoming in
+            session?.makeVideo(isIncoming: isIncoming).map { MetalVideoMakeSource(videoStreamSignal: $0) }
+        },
+        nativeVideo: { [weak session] isIncoming, completion in
+            guard let session, isNativeCallVideoRenderingAvailable else { completion(nil); return }
             let deliver: (OngoingCallContextPresentationCallVideoView?) -> Void = { video in
-                Queue.mainQueue().async {
-                    completion(video.flatMap { NativeCallVideoView(video: $0) })
-                }
+                Queue.mainQueue().async { completion(video.flatMap { NativeCallVideo(video: $0) }) }
             }
-            if isIncoming {
-                session.makeIncomingVideoView(completion: deliver)
-            } else {
-                session.makeOutgoingVideoView(completion: deliver)
+            if isIncoming { session.makeIncomingVideoView(completion: deliver) } else { session.makeOutgoingVideoView(completion: deliver) }
+        },
+        audioLevel: { [weak session] in session?.audioLevel ?? .single(0) },
+        openSettings: { [weak session] window in
+            let presentation = TelegramThemeHooks.shared.darkAppearance()
+            if let environment = InputDataUIHooks.shared.loomEnvironment(presentation) {
+                LoomScreens.present("calls.settings", environment: environment, account: sharedContext, for: window, native: ["presentation": presentation, "captionSession": session])
             }
-        }, audioLevel: { [weak session] in
-            return session?.audioLevel ?? .single(0)
-        }, openSettings: { [weak session] window in
-            if let modal = CallSettingsModalController(sharedContext, presentation: TelegramThemeHooks.shared.darkAppearance(), captionSession: session) {
-                showModal(with: modal, for: window)
-            }
-        }, upgradeToConference: { [weak session] window in
-            guard !callActionBlockedByPasscodeLock(window) else {
-                return
-            }
-            if let session, let context = ownContext() {
-                let peerIds = [session.peerId]
-                _ = (AppActions.perform(.phoneCallSelectModalPeers, context, (window, L.voiceChat.inviteChannelsTitle, Set(peerIds))) ?? .single([])).start(next: { [weak session, weak window] peerIds in
-                    if let session, let window, !PhoneCallUIHooks.shared.isPasscodeLocked() {
-                        _ = session.upgradeToConference(invitePeerIds: peerIds, completion: { groupCall in
-                            window.minSize = PhoneCallUIHooks.shared.groupCallMinFullScreenSize()
-                        })
-                    }
-                })
-            }
-        })
-        
-        arguments.loomEnvironment = (ownContext() as? LoomUIContextProviding)?.loomUI ?? CallSettingsHooks.shared.loomEnvironment(theme)
-        arguments.loomParticipantAvatars = CallParticipantAvatars(account: account)
+        },
+        upgradeToConference: { [weak session] window, title in
+            guard !callActionBlockedByPasscodeLock(window), let session, let context = ownContext() else { return }
+            _ = (AppActions.perform(.phoneCallSelectModalPeers, context, (window, title, [session.peerId])) ?? .single([])).start(next: { [weak session, weak window] peerIds in
+                guard let session, let window, !PhoneCallUIHooks.shared.isPasscodeLocked() else { return }
+                _ = session.upgradeToConference(invitePeerIds: peerIds) { _ in window.minSize = PhoneCallUIHooks.shared.groupCallMinFullScreenSize() }
+            })
+        }
+    )
 
-        let screen: PeerCallScreen
-        if let shared = sharedContext.peerCall, shared.onCompletion != nil {
-            screen = shared
-        } else {
-            screen = PeerCallScreen(external: arguments, isConference: session.isIncomingConference)
-        }
-        
-        
-        
-        screen.update(arguments: arguments)
-        screen.show(source: source, animated: true)
-        
-        session.window = screen.window
-        
-        screen.contextObject = session
-        screen.setCaptions(session.captions.state |> map { [weak session] state in
-            state.lines.map { line in
-                PeerCallCaption(id: line.id, speaker: line.speaker, name: line.speaker == 0 ? L.unscoped.you : session?.peer?.displayTitle ?? "", text: line.text)
-            }
-        } |> distinctUntilChanged)
-        
-        screen.setState(combineLatest(session.state, session.canBeRemoved) |> deliverOnMainQueue |> map { state, canBeRemoved in
-            return mapCallState(state, canBeRemoved: canBeRemoved, supportsConference: ownContext() != nil)
-        })
-        
-        screen.onCompletion = {
-            sharedContext.peerCall = nil
-        }
-        sharedContext.peerCall = screen
-        
-        getScreen = { [weak screen] in
-            return screen?.window
-        }
-        
-        observeCallTermination(session)
-        
-    default:
-        break
-    }
-    
+    arguments.loomEnvironment = (ownContext() as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.shared.loomEnvironment(theme)
+
+    let screen = sharedContext.peerCall.flatMap { $0.onCompletion != nil ? $0 : nil } ?? PeerCallScreen(external: arguments, isConference: session.isIncomingConference)
+    screen.update(arguments: arguments)
+    screen.show(source: source, animated: true)
+    session.window = screen.window
+    screen.contextObject = session
+    screen.setCaptions(session.captions.state |> map { [weak session] state in
+        state.lines.map { PeerCallCaption(id: $0.id, speaker: $0.speaker, name: session?.peer?.displayTitle ?? "", text: $0.text) }
+    } |> distinctUntilChanged)
+    screen.setState(combineLatest(session.state, session.canBeRemoved) |> deliverOnMainQueue |> map {
+        mapCallState($0, canBeRemoved: $1, supportsConference: ownContext() != nil)
+    })
+    screen.onCompletion = { sharedContext.peerCall = nil }
+    sharedContext.peerCall = screen
+    observeCallTermination(session)
 }
 
 private let callTerminationDisposable = MetaDisposable()
 private var observedTerminationInternalId: CallSessionInternalId?
 
 private func observeCallTermination(_ session: PCallSession) {
-    assertOnMainThread()
-    if session.isIncomingConference || observedTerminationInternalId == session.internalId {
-        return
-    }
+    assert(Thread.isMainThread)
+    guard !session.isIncomingConference, observedTerminationInternalId != session.internalId else { return }
     observedTerminationInternalId = session.internalId
-    let accountId = session.account.id
-    let peerId = session.peerId
-    let isVideo = session.isVideo
+    let (accountId, peerId, isVideo) = (session.account.id, session.peerId, session.isVideo)
     let outcome = session.account.callSessionManager.callState(internalId: session.internalId)
-    |> mapToSignal { callSession -> Signal<(CallTerminationOutcome, AnalyticsEvents.CallEndReason?), NoError> in
-        if let outcome = callTerminationOutcome(callSession.state) {
-            return .single((outcome, analyticsCallEndReason(callSession.state)))
-        }
-        return .complete()
-    }
-    |> take(1)
+        |> mapToSignal { callSession -> Signal<(CallTerminationOutcome, AnalyticsEvents.CallEndReason?), NoError> in
+            callTerminationOutcome(callSession.state).map { .single(($0, analyticsCallEndReason(callSession.state))) } ?? .complete()
+        } |> take(1)
     let activeStart: Signal<Double?, NoError> = .single(nil) |> then(session.state |> mapToSignal { state -> Signal<Double?, NoError> in
         switch state.state {
-        case let .active(startTime, _, _), let .reconnecting(startTime, _, _):
-            return .single(startTime)
-        default:
-            return .complete()
+        case let .active(startTime, _, _), let .reconnecting(startTime, _, _): .single(startTime)
+        default: .complete()
         }
     } |> take(1))
-    let terminated = combineLatest(outcome, activeStart)
-    |> take(1)
-    |> deliverOnMainQueue
-    callTerminationDisposable.set(terminated.startStandalone(next: { [weak session] values, activeStart in
+    callTerminationDisposable.set((combineLatest(outcome, activeStart) |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak session] values, activeStart in
         let (outcome, reason) = values
         let duration = activeStart.flatMap { AnalyticsValues.CallDuration(bucketing: Int(CFAbsoluteTimeGetCurrent() - $0)) }
         Analytics.shared.send(AnalyticsEvents.callEnd(duration: duration, video: session?.isVideo ?? isVideo, reason: reason))
-        guard let accountContext = CallsCoreHooks.shared.accountContext(accountId) else {
-            return
-        }
+        guard let accountContext = CallsCoreHooks.shared.accountContext(accountId) else { return }
         if let error = outcome.error {
             _ = (accountContext.account.postbox.loadedPeerWithId(peerId) |> deliverOnMainQueue).startStandalone(next: { peer in
-                if let text = callErrorText(error, peer: peer) {
-                    alert(for: accountContext.window, info: text)
-                }
+                let (kind, message) = CallNotices.facts(error)
+                CallNotices.show("callFailed", [kind, .string(peer.compactDisplayTitle), message], for: accountContext.window)
             })
         }
         if let callId = outcome.ratingCallId {
-            LoomScreens.open("calls.rating", context: accountContext, state: [
-                "call": .record(["id": .int(Int(callId.id)), "accessHash": .int(Int(callId.accessHash))]),
-                "userInitiated": .bool(false),
-                "video": .bool(isVideo),
-            ], presentation: .modal)
+            LoomScreens.present("calls.rating", context: accountContext, state: ["call": .string("\(callId.id):\(callId.accessHash)"), "userInitiated": .bool(false), "video": .bool(isVideo)])
         }
     }))
 }
 
-private func analyticsCallEndReason(_ state: CallSessionState) -> AnalyticsEvents.CallEndReason? {
-    guard case let .terminated(_, reason, _) = state else {
-        return nil
-    }
+func analyticsCallEndReason(_ state: CallSessionState) -> AnalyticsEvents.CallEndReason? {
+    guard case let .terminated(_, reason, _) = state else { return nil }
     switch reason {
-    case let .ended(type):
-        switch type {
-        case .hungUp:
-            return .hangup
-        case .busy:
-            return .busy
-        case .missed:
-            return .missed
-        case .switchedToConference:
-            return nil
-        }
-    case let .error(error):
-        switch error {
-        case .disconnected:
-            return .disconnected
-        default:
-            return .failed
-        }
+    case .ended(.hungUp): return .hangup
+    case .ended(.busy): return .busy
+    case .ended(.missed): return .missed
+    case .ended(.switchedToConference): return nil
+    case .error(.disconnected): return .disconnected
+    case .error: return .failed
     }
 }
 
-func callErrorText(_ error: CallSessionError, peer: Peer) -> String? {
-    switch error {
-    case .privacyRestricted:
-        return L.call.privacyErrorMessage(peer.compactDisplayTitle)
-    case .notSupportedByPeer:
-        return L.call.participantVersionOutdatedError(peer.compactDisplayTitle)
-    case let .serverProvided(text):
-        return text
-    case .generic:
-        return L.call.undefinedError
-    case .disconnected:
-        return nil
-    }
-}
+public func showCallWindow(_ session: PCallSession) { callScreen(.success(session)) }
 
-public func showCallWindow(_ session: PCallSession) {
-    callScreen(.success(session))
-}
-
-public func applyUIPCallResult(_ context: any AccountContextProtocol, _ result: PCallResult) {
-    assertOnMainThread()
+public func applyUIPCallResult(_ _: any AccountContextProtocol, _ result: PCallResult) {
+    assert(Thread.isMainThread)
     callScreen(result, source: CallWindowSource.underCursor())
+}
+
+public extension PCallSession {
+    var captions: CallCaptionsSession {
+        if let existing = captionsAttachment as? CallCaptionsSession { return existing }
+        let session = CallCaptionsSession(account: account, peerId: peerId, presentation: .latestBySpeaker) { [weak self] in self?.setCaptionAudioHandler($0) }
+        captionsAttachment = session
+        onStopLiveCaptions = { [weak session] in session?.setEnabled(false) }
+        return session
+    }
+
+    func setLiveCaptionsEnabled(_ enabled: Bool) {
+        if enabled { if canEnableLiveCaptions { captions.setEnabled(true) } }
+        else { (captionsAttachment as? CallCaptionsSession)?.setEnabled(false) }
+    }
 }

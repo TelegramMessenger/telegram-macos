@@ -1,0 +1,13 @@
+test "Crop editor completes once with the selected orientation and rectangle" {
+    set(degrees: 90, mirrored: true, selection: ["x": 0.125, "y": 0.25, "w": 0.5, "h": 0.25])
+    handle("done")
+    handle("done")
+    expectCall("ui.done", args: [["degrees": 90, "mirrored": true, "crop": ["x": 0.125, "y": 0.25, "w": 0.5, "h": 0.25]]], count: 1)
+}
+
+test "Cancel returns no crop even after changing the orientation" {
+    handle("rotate")
+    expect(state("degrees") == 90)
+    handle("cancel")
+    expectCall("ui.done", args: [nil], count: 1)
+}

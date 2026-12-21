@@ -1,4 +1,3 @@
-import Foundation
 import SwiftSignalKit
 
 public enum AnalyticsRecordingEnqueueResult {
@@ -197,10 +196,6 @@ public final class AnalyticsRecordingJourney: AnalyticsRevocable {
     }
 
     public func prepareSubmission(via: Spec.SubmitVia) -> AnalyticsRecordingRequest? {
-        return prepareSubmission(via: via, recordPreparation: true)
-    }
-
-    private func prepareSubmission(via: Spec.SubmitVia, recordPreparation: Bool) -> AnalyticsRecordingRequest? {
         return scope?.perform {
             guard stage == .recording || stage == .paused || stage == .transcribing else { return nil }
             if via == .durationLimit, kind != .video || stage != .recording {
@@ -211,13 +206,9 @@ public final class AnalyticsRecordingJourney: AnalyticsRevocable {
             pendingTrimChange = false
             flow?.set(submitVia: via)
             flow?.set(oneTime: isText ? nil : oneTime)
-            if recordPreparation { flow?.step(.prepareSubmission) }
+            flow?.step(.prepareSubmission)
             return AnalyticsRecordingRequest(journey: self)
         } ?? nil
-    }
-
-    public func beginSubmission(via: Spec.SubmitVia, scheduled: Bool) -> AnalyticsRecordingSubmission? {
-        return prepareSubmission(via: via, recordPreparation: false)?.commit(scheduled: scheduled)
     }
 
     fileprivate func commit(scheduled: Bool) -> AnalyticsRecordingSubmission? {

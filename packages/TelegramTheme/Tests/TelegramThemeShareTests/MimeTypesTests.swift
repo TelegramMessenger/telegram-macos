@@ -1,0 +1,92 @@
+import Foundation
+import TelegramThemeShare
+import XCTest
+
+final class MimeTypesTests: XCTestCase {
+    func testBundledMappingsKeepLastEntryInEachDirection() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../Resources/data/mime-types.txt").standardizedFileURL
+        let text = try String(contentsOf: file, encoding: .utf8)
+        var types: [String: String] = [:]
+        var extensions: [String: String] = [:]
+        for line in text.split(whereSeparator: { $0.isNewline }) {
+            let fields = line.components(separatedBy: ":")
+            guard fields.count == 2 else {
+                continue
+            }
+            types[fields[0]] = fields[1]
+            extensions[fields[1]] = fields[0]
+        }
+        XCTAssertFalse(extensions.isEmpty)
+        setMimeTypesFileURL(file)
+        defer { setMimeTypesFileURL(nil) }
+        for (ext, type) in types where !ext.isEmpty && ext.lowercased() == ext {
+            XCTAssertEqual(MIMEType(ext, isExt: true), type, ext)
+        }
+        for (type, ext) in extensions {
+            XCTAssertEqual(fileExt(type), ext, type)
+        }
+        let type = try XCTUnwrap(extensions.keys.sorted().first)
+        let completed = expectation(description: "MIME lookup completes")
+        let subscription = resourceType(mimeType: type).start(next: { ext in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertEqual(ext, extensions[type])
+        }, completed: { completed.fulfill() })
+        wait(for: [completed], timeout: 2)
+        subscription.dispose()
+    }
+
+    func testSeparatorsEmptyFieldsDuplicatesAndCacheReplacement() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let input = "a:x\r\nb:x\u{0B}a:y\u{0C}:z\nempty:\rbroken\na:bad:row\n\nu:O\u{308}\nü:Ö"
+        try Data(input.utf8).write(to: file)
+        setMimeTypesFileURL(file)
+        defer {
+            setMimeTypesFileURL(nil)
+            try? FileManager.default.removeItem(at: file)
+        }
+        XCTAssertEqual(MIMEType("A", isExt: true), "y")
+        XCTAssertEqual(MIMEType("b", isExt: true), "x")
+        XCTAssertEqual(fileExt("x"), "b")
+        XCTAssertEqual(fileExt("y"), "a")
+        XCTAssertEqual(fileExt("z"), "")
+        XCTAssertEqual(fileExt(""), "empty")
+        XCTAssertEqual(fileExt("Ö"), "ü")
+        XCTAssertEqual(Array(MIMEType("u", isExt: true).utf8), Array("O\u{308}".utf8))
+        XCTAssertEqual(Array(MIMEType("ü", isExt: true).utf8), Array("Ö".utf8))
+        XCTAssertNil(fileExt("bad"))
+        XCTAssertNil(fileExt("bad:row"))
+        XCTAssertEqual(MIMEType("jpeg", isExt: true), "image/jpeg")
+        XCTAssertEqual(MIMEType("telegram-mime-fixture-unregistered", isExt: true), "application/octet-stream")
+        let folder = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        XCTAssertEqual(MIMEType(folder.path), "application/zip")
+        try Data("new:x".utf8).write(to: file)
+        XCTAssertEqual(fileExt("x"), "b")
+        setMimeTypesFileURL(file)
+        XCTAssertEqual(fileExt("x"), "new")
+        XCTAssertNil(fileExt("y"))
+    }
+
+    func testAliasesShareLongTypeStorage() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let type = "application/vnd.example.shared"
+        let rows = (0..<256).map { "e\($0):\(type)" }
+        try Data(rows.joined(separator: "\n").utf8).write(to: file)
+        defer {
+            setMimeTypesFileURL(nil)
+            try? FileManager.default.removeItem(at: file)
+        }
+        setMimeTypesFileURL(file)
+        XCTAssertEqual(fileExt(type), "e255")
+        XCTAssertEqual(MIMEType("e0", isExt: true), type)
+        var before = malloc_statistics_t()
+        var after = malloc_statistics_t()
+        malloc_zone_statistics(nil, &before)
+        setMimeTypesFileURL(nil)
+        malloc_zone_statistics(nil, &after)
+        XCTAssertGreaterThan(Int(before.size_in_use) - Int(after.size_in_use), rows.count * MemoryLayout<String>.stride)
+        XCTAssertLessThan(Int(before.blocks_in_use) - Int(after.blocks_in_use), rows.count / 2)
+    }
+}

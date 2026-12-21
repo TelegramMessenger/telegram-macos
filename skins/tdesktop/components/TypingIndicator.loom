@@ -1,0 +1,22 @@
+component TypingIndicator(kind = 1, color = "grayIcon", base = "card", still = false) {
+    let ease = cubicBezier(0.075, 0.82, 0.165, 1)
+    ZStack(alignment: .topLeading) {
+        if still && kind == 1 {
+            Svg("<svg viewBox='0 0 26 20' fill='currentColor'><circle cx='5' cy='13' r='2.33'/><circle cx='11' cy='13' r='1.95'/><circle cx='17' cy='13' r='1.33'/></svg>")
+                .color(color).frame(width: 26, height: 20)
+        }
+        else if kind == 2 { ActivityUploading(color: color, base: base) }
+        else if kind == 3 { ActivityRecording(color: color) }
+        else if kind == 4 { ActivitySticker(color: color) }
+        else if kind == 1 {
+            ZStack(alignment: .topLeading) {
+                Circle().fill(color).frame(width: 4.67, height: 4.67).offset(x: 2.67, y: 10.67)
+                    .keyframes(scale: [0.57, 1, 0.57, 0.57], times: [0, 0.4, 0.8, 1], duration: 0.8, repeat: true, curve: ease)
+                Circle().fill(color).frame(width: 4.67, height: 4.67).offset(x: 8.67, y: 10.67)
+                    .keyframes(scale: [0.57, 0.57, 1, 0.57, 0.57], times: [0, 0.1875, 0.5875, 0.9875, 1], duration: 0.8, repeat: true, curve: ease)
+                Circle().fill(color).frame(width: 4.67, height: 4.67).offset(x: 14.67, y: 10.67)
+                    .keyframes(scale: [0.62, 0.57, 0.57, 1, 0.62], times: [0, 0.175, 0.375, 0.775, 1], duration: 0.8, repeat: true, curve: ease)
+            }.frame(width: 26, height: 20)
+        }
+    }.frame(width: kind == 4 ? 24 : 26, height: 20).color(still && kind == 1 ? color : nil).disabled(true).accessibility(role: "none")
+}

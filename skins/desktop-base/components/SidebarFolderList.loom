@@ -1,0 +1,4 @@
+component SidebarFolderList() {
+    List(spacing: 0) { content }
+        .background("#00000000")
+}

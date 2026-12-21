@@ -1,0 +1,4 @@
+component SessionDeviceName(text) {
+    Text(text).font(size: 20, weight: "semibold").color("rowText").lineLimit(1).textAlign(.center)
+        .padding(h: 6).hoverColor("highlight").ripple("track").cornerRadius(4)
+}

@@ -29,14 +29,12 @@ final class AuthSignupFlowTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("AuthUI/Sources/AuthUI/Loom/auth.signup.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("authSignup.state") { [unowned self] _, _, update in
-            self.update = update
-            update(initial)
-            return {}
+        libraries.implementSource("auth.step") { [unowned self] args, _, update in
+            XCTAssertEqual(args.first, .string("signup")); self.update = update; update(initial); return {}
         }
-        libraries.implementAction("authSignup.submit") { [unowned self] args, _ in self.calls.append("submit:" + args.map { $0.text }.joined(separator: "|")) }
-        libraries.implementAction("authSignup.removePhoto") { [unowned self] _, _ in self.calls.append("remove") }
-        libraries.implementAction("authSignup.pickPhoto") { [unowned self] args, _ in self.calls.append("pick:" + (args.first?.text ?? "")) }
+        libraries.implementAction("auth.submitSignup") { [unowned self] args, _ in self.calls.append("submit:" + args.map { $0.text }.joined(separator: "|")) }
+        libraries.implementAction("auth.removeSignupPhoto") { [unowned self] _, _ in self.calls.append("remove") }
+        libraries.implementAction("auth.pickSignupPhoto") { [unowned self] args, _ in self.calls.append("pick:" + (args.first?.text ?? "")) }
         libraries.implementAction("ui.shake") { [unowned self] args, _ in self.calls.append("shake:" + (args.first?.text ?? "")) }
         libraries.implementAction("ui.menu") { [unowned self] args, _ in
             let ids = args.count > 1 ? (args[1].asList ?? []).map { item -> String in
@@ -151,5 +149,18 @@ final class AuthSignupFlowTests: XCTestCase {
         try type(runtime, "first", "Ann")
         XCTAssertEqual(try XCTUnwrap(find(runtime, "first")).style.text, "Ann")
         XCTAssertFalse(texts(runtime).contains("Login.New.Register.Footer"))
+    }
+
+    func testReturnKeySubmitsSignup() throws {
+        let runtime = try makeRuntime(state())
+        XCTAssertTrue(runtime.handle("fieldKey", [.string("return"), .string("first"), .bool(false)]))
+        _ = runtime.flush()
+        XCTAssertEqual(calls, ["shake:first"])
+
+        try type(runtime, "first", "Ann")
+        try type(runtime, "last", "Lee")
+        XCTAssertTrue(runtime.handle("fieldKey", [.string("return"), .string("last"), .bool(false)]))
+        _ = runtime.flush()
+        XCTAssertEqual(calls, ["shake:first", "submit:Ann|Lee|"])
     }
 }

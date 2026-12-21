@@ -1,0 +1,12 @@
+component GiftMessagePublicToggle(isPublic) {
+    ButtonFrame {
+        HStack(spacing: 0, alignment: .center) {
+            Checkbox(selected: isPublic, selectedImage: "icon.chatToggleSelected", unselectedImage: "theme:Icon_SelectionUncheck:white:0.8").padding(leading: 10, trailing: 6)
+            Label(text: l10n("StarGift.AddMessage.MakePublic"), role: .primary, tone: .onColor).lineLimit(1).padding(trailing: 14)
+        }.pixelCenter("round").frame(height: 30)
+    }.spacing(0).background("#00000044|#00000066").hover(background: "#00000058|#0000007A").cornerRadius(15).ripple("#00000068|#0000008C")
+        .pressOpacity(1)
+        .accessibility(l10n("StarGift.AddMessage.MakePublic"), role: "checkBox", value: isPublic)
+        .onTap { emit("giftMessagePublicToggleTap") }
+        .id("publicToggle")
+}

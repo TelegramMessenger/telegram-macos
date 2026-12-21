@@ -93,4 +93,46 @@ final class ModalPageFlowTests: XCTestCase {
         let function = try XCTUnwrap(LoomTelegramLibraries.ui.functions.first { $0.name == "ui.push" })
         XCTAssertEqual(function.parameters, ["screen", "state", "event"])
     }
+
+    func testModalPageGradientStopsStayFiniteAndMonotonicAcrossHeights() throws {
+        func stops(height: Int) throws -> [Double] {
+            let source = """
+            ModalPage(height: \(height), title: "Title", accept: "OK") {
+                Text("Body")
+            }
+            """
+            let libraries = LoomTelegramLibraries.registry()
+            let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            _ = runtime.flush()
+            var result: [Double] = []
+            func visit(_ element: Element) {
+                if case let .record(gradient) = element.style.gradient,
+                   case let .list(stops)? = gradient["stops"] {
+                    result.append(contentsOf: stops.map { $0.asDouble ?? .nan })
+                }
+                for child in element.children { visit(child) }
+            }
+            visit(runtime.root)
+            return result
+        }
+
+        for height in [0, 40, 100, 400] {
+            let values = try stops(height: height)
+            XCTAssertEqual(values.count, 4)
+            var previous = -Double.infinity
+            for stop in values {
+                XCTAssertTrue(stop.isFinite, "Non-finite gradient stop \(stop) for height \(height)")
+                XCTAssertGreaterThanOrEqual(stop, 0, "Negative gradient stop \(stop) for height \(height)")
+                XCTAssertLessThanOrEqual(stop, 1, "Out-of-range gradient stop \(stop) for height \(height)")
+                XCTAssertGreaterThanOrEqual(stop, previous, "Non-monotonic gradient stops \(values) for height \(height)")
+                previous = stop
+            }
+        }
+        let normal = try stops(height: 400)
+        XCTAssertEqual(normal[0], 0, accuracy: 1e-9)
+        XCTAssertEqual(normal[1], 56.0 / 400.0, accuracy: 1e-9)
+        XCTAssertEqual(normal[2], 1.0 - 60.0 / 400.0, accuracy: 1e-9)
+        XCTAssertEqual(normal[3], 1, accuracy: 1e-9)
+    }
 }

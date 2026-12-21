@@ -188,11 +188,6 @@ final class MediaDecodeSurfaceBudget {
         return true
     }
 
-    func outputHeadroom(owner: UUID) -> Int {
-        lock.lock(); defer { lock.unlock() }
-        return headroom[owner] ?? 0
-    }
-
     func waitForWorking(owner: UUID, bytes: Int, cancelled: () -> Bool) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard bytes > 0, bytes <= maximumBytes else { return false }

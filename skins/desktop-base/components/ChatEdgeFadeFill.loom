@@ -1,0 +1,6 @@
+component ChatEdgeFadeFill(e, navigationOnly, stops) {
+    ChatEdgeFill(e: e, navigationOnly: navigationOnly, fallbackEdgeStops: stops)
+        .mask {
+            ZStack {}.frame(width: e.w, height: e.h).gradient(colors: e.hcolors, stops: e.hstops, start: [0, 0.5], end: [1, 0.5])
+        }
+}

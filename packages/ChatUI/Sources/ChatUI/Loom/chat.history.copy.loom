@@ -1,0 +1,37 @@
+meta background = "clear"
+
+state output = []
+
+func messageAuthor(m) = m.forwardAuthor ?? m.author
+func messageDate(m) = formatDate(m.date, "dateTimeSeconds")
+func messageHeader(m) = messageAuthor(m) + (m.date == nil ? "" : ", [" + messageDate(m) + "]")
+func replyAuthor(r) = r.quote ? r.author : r.forwardAuthor ?? r.author
+func replyTitle(r) = r.quote ? l10n("Chat.ReplyQuotePanelTitle", replyAuthor(r)) : l10n("Chat.ReplyMessagePanelTitle", replyAuthor(r))
+func replyExcerpt(s) = count(s) > 100 ? substring(s, 0, 100) + "…" : s
+func replyText(r) = r.firstLine ?? ""
+func replyLine(r) = replyTitle(r) + (replyText(r) == "" ? "" : ": " + replyExcerpt(replyText(r)))
+func selectedMessagePrefix(m, index) = (index > 0 ? "\n\n" : "") + "> " + messageHeader(m) + ":\n" + (m.reply == nil ? "" : "> " + replyLine(m.reply) + "\n")
+func selectedRangeHeader(m) = messageHeader(m) + ":" + (m.reply == nil ? "" : "\n" + replyLine(m.reply))
+
+func copyOrder(ranges) = reverse(sortBy(sortBy(ranges, r => -r.index), r => r.position))
+func copyGroupBreak(row, rows, i) = i > 0 && rows[i - 1].id != row.id ? "\n\n" : ""
+func quoteHeader(row, include) = !include ? "" : row.message != nil ? selectedRangeHeader(row.message) + "\n" : row.header != nil ? row.header + "\n" : ""
+func startsPartial(row, include) = include && row.valid && row.location != 0 ? "..." : ""
+func endsPartial(row, include) = include && row.valid && row.location + row.length != row.textLength ? "..." : ""
+func lineEnds(s) = endsWith(s, "\n") && !endsWith(s, "\r\n")
+func fragmentEndsLine(prefix, row, suffix, i) = suffix != "" ? lineEnds(suffix) : row.lastUnit != nil ? row.lastUnit == 10 && row.previousUnit != 13 : prefix != "" ? lineEnds(prefix) : i > 0
+func fragmentPlan(row, prefix, suffix, i, length) = [
+    "input": row.input, "before": prefix, "after": suffix, "newline": i + 1 < length && !fragmentEndsLine(prefix, row, suffix, i)
+]
+func planInCopyOrder(rows, include) = map(rows, (row, i) => fragmentPlan(row, copyGroupBreak(row, rows, i) + quoteHeader(row, include) + startsPartial(row, include), endsPartial(row, include), i, count(rows)))
+func copySelectionPlan(rows, positionCount) = planInCopyOrder(copyOrder(rows), count(rows) > 1 && positionCount > 1)
+
+on selectedMessages(items) {
+    output = map(items, (m, i) => selectedMessagePrefix(m, i))
+}
+
+on selectedRanges(ranges, positionCount) {
+    output = copySelectionPlan(ranges, positionCount)
+}
+
+Spacer()

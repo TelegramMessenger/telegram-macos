@@ -323,7 +323,7 @@ public enum EncryptedWebExport {
         let indexData = try indexJSON(indexed, entry: entryPath(indexed.map { $0.path }))
         let indexChunks = try writer.encryptData(indexData, fileId: indexId)
         let viewer = ExportViewerPage.html(configuration: try configurationJSON(salt: salt, iterations: iterations, check: ExportCrypto.passwordCheck(keys: keys, exportId: exportId), exportId: exportId, indexId: indexId, indexChunks: indexChunks, chunkSize: chunkSize))
-        try writer.writeFile(at: partial.appendingPathComponent(viewerFileName).path, data: Data(viewer.utf8))
+        try writer.writeFile(at: partial.appendingPathComponent(viewerFileName).path, bytes: Array(viewer.utf8))
         if isCancelled() {
             throw ExportArchiveError.cancelled
         }
@@ -375,7 +375,6 @@ public enum EncryptedWebExport {
 }
 
 final class EncryptedWebExportWriter {
-    let root: URL
     let data: URL
     let keys: ExportKeys
     let exportId: [UInt8]
@@ -386,10 +385,9 @@ final class EncryptedWebExportWriter {
     private var usedIds = Set<[UInt8]>()
     private var shards = Set<String>()
     private var sinceSpaceCheck: UInt64 = 0
-    private let buffer: UnsafeMutableRawPointer
+    private var buffer: [UInt8]
 
     init(root: URL, keys: ExportKeys, exportId: [UInt8], chunkSize: Int, isCancelled: @escaping () -> Bool, spaceCheckInterval: UInt64, checkSpace: @escaping () throws -> Void) throws {
-        self.root = root
         self.data = root.appendingPathComponent(EncryptedWebExport.dataFolderName, isDirectory: true)
         self.keys = keys
         self.exportId = exportId
@@ -397,15 +395,10 @@ final class EncryptedWebExportWriter {
         self.isCancelled = isCancelled
         self.spaceCheckInterval = spaceCheckInterval
         self.checkSpace = checkSpace
-        self.buffer = UnsafeMutableRawPointer.allocate(byteCount: max(1, chunkSize), alignment: 16)
+        self.buffer = [UInt8](repeating: 0, count: max(1, chunkSize))
         guard mkdir(data.path, 0o755) == 0 else {
-            buffer.deallocate()
             throw ExportArchiveError.io(operation: "mkdir", path: data.path, code: errno)
         }
-    }
-
-    deinit {
-        buffer.deallocate()
     }
 
     func newFileId() throws -> [UInt8] {
@@ -430,9 +423,22 @@ final class EncryptedWebExportWriter {
     }
 
     private func readFully(_ descriptor: Int32, _ count: Int, path: String) throws -> Int {
+        precondition(count >= 0 && count <= buffer.count)
         var filled = 0
+        var rest: [UInt8] = []
         while filled < count {
-            let result = read(descriptor, buffer + filled, count - filled)
+            let result: Int
+            if filled == 0 {
+                result = read(descriptor, &buffer, count)
+            } else {
+                if rest.count != count - filled {
+                    rest = [UInt8](repeating: 0, count: count - filled)
+                }
+                result = read(descriptor, &rest, count - filled)
+                if result > 0 {
+                    buffer.replaceSubrange(filled ..< filled + result, with: rest[0 ..< result])
+                }
+            }
             if result < 0 {
                 if errno == EINTR {
                     continue
@@ -487,7 +493,7 @@ final class EncryptedWebExportWriter {
                     throw ExportArchiveError.sizeChanged(url.path)
                 }
             }
-            try writeChunk(UnsafeRawBufferPointer(start: buffer, count: got), fileId: fileId, idText: idText, index: index, isLast: isLast)
+            try writeChunk(buffer, count: got, fileId: fileId, idText: idText, index: index, isLast: isLast)
             progress(got)
         }
         return chunks
@@ -496,26 +502,26 @@ final class EncryptedWebExportWriter {
     func encryptData(_ content: Data, fileId: [UInt8]) throws -> Int {
         let chunks = EncryptedWebExport.chunkCount(size: UInt64(content.count), chunkSize: chunkSize)
         let idText = ExportCrypto.hex(fileId)
-        try content.withUnsafeBytes { bytes in
-            for index in 0 ..< chunks {
-                if isCancelled() {
-                    throw ExportArchiveError.cancelled
-                }
-                let start = index * chunkSize
-                let end = min(content.count, start + chunkSize)
-                try writeChunk(UnsafeRawBufferPointer(rebasing: bytes[start ..< end]), fileId: fileId, idText: idText, index: index, isLast: index == chunks - 1)
+        let bytes = [UInt8](content)
+        for index in 0 ..< chunks {
+            if isCancelled() {
+                throw ExportArchiveError.cancelled
             }
+            let start = index * chunkSize
+            let end = min(bytes.count, start + chunkSize)
+            let part = Array(bytes[start ..< end])
+            try writeChunk(part, count: part.count, fileId: fileId, idText: idText, index: index, isLast: index == chunks - 1)
         }
         return chunks
     }
 
-    private func writeChunk(_ plaintext: UnsafeRawBufferPointer, fileId: [UInt8], idText: String, index: Int, isLast: Bool) throws {
-        let sealed = try ExportCrypto.seal(plaintext, keys: keys, exportId: exportId, fileId: fileId, index: index, isLast: isLast)
+    private func writeChunk(_ plaintext: [UInt8], count: Int, fileId: [UInt8], idText: String, index: Int, isLast: Bool) throws {
+        let sealed = try ExportCrypto.seal(plaintext, count: count, keys: keys, exportId: exportId, fileId: fileId, index: index, isLast: isLast)
         let script = ExportCrypto.chunkScript(fileId: idText, index: index, sealed: sealed)
-        try writeFile(at: try chunkPath(fileId: idText, index: index), data: script)
+        try writeFile(at: try chunkPath(fileId: idText, index: index), bytes: script)
     }
 
-    func writeFile(at path: String, data content: Data) throws {
+    func writeFile(at path: String, bytes content: [UInt8]) throws {
         let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
         guard descriptor >= 0 else {
             throw ExportArchiveError.io(operation: "create", path: path, code: errno)
@@ -526,21 +532,19 @@ final class EncryptedWebExportWriter {
                 _ = close(descriptor)
             }
         }
-        try content.withUnsafeBytes { bytes in
-            var done = 0
-            while done < bytes.count {
-                let result = Darwin.write(descriptor, bytes.baseAddress! + done, bytes.count - done)
-                if result < 0 {
-                    if errno == EINTR {
-                        continue
-                    }
-                    throw ExportArchiveError.io(operation: "write", path: path, code: errno)
+        var pending = content
+        while !pending.isEmpty {
+            let result = Darwin.write(descriptor, pending, pending.count)
+            if result < 0 {
+                if errno == EINTR {
+                    continue
                 }
-                if result == 0 {
-                    throw ExportArchiveError.io(operation: "write", path: path, code: EIO)
-                }
-                done += result
+                throw ExportArchiveError.io(operation: "write", path: path, code: errno)
             }
+            if result == 0 {
+                throw ExportArchiveError.io(operation: "write", path: path, code: EIO)
+            }
+            pending = result == pending.count ? [] : Array(pending[result...])
         }
         if fsync(descriptor) != 0 {
             throw ExportArchiveError.io(operation: "sync", path: path, code: errno)

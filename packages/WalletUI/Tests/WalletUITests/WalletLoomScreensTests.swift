@@ -1,7 +1,7 @@
 import XCTest
 import InputDataUI
+import LoomAppKit; import FoundationUtils; import Colors
 import LoomCore
-import LoomCompiler
 import LoomTelegram
 @testable import LoomUI
 import SwiftSignalKit
@@ -12,14 +12,16 @@ import WalletContext
 
 final class WalletLoomScreensTests: WalletUITestCase {
     private let screenIds = [
-        "wallet.authorize",
+        "wallet.authorize", "wallet.password", "wallet.recipientInfo", "wallet.receive", "wallet.words", "wallet.settings",
+        "wallet.staking", "wallet.connectedApps", "wallet.connectedApp", "wallet.info", "wallet.recoveryWarning",
+        "wallet.collectible", "wallet.import", "wallet.recipient", "wallet.send", "wallet.sendComment", "wallet.transaction",
+        "wallet.moveGiftToWallet", "wallet.giftReview", "wallet.giftDepositConfirmation",
     ]
 
     override func tearDown() {
         screenIds.forEach(LoomScreenRegistry.unregister)
         AppActions.unregister(.walletAppPasslock)
         AppActions.unregister(.walletOpenTonEarnings)
-        AppActions.unregister(.walletOpenGiftVariants)
         super.tearDown()
     }
 
@@ -29,7 +31,7 @@ final class WalletLoomScreensTests: WalletUITestCase {
             let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
             XCTAssertEqual(entry.id, id)
             XCTAssertEqual(entry.access, .app)
-            XCTAssertFalse(entry.requiresAccount, id)
+            XCTAssertEqual(entry.requiresAccount, !["wallet.authorize", "wallet.recipientInfo", "wallet.moveGiftToWallet"].contains(id), id)
             guard case let .bundled(bundledId, bundle) = entry.source else {
                 XCTFail("\(id) must be bundled")
                 continue
@@ -42,24 +44,18 @@ final class WalletLoomScreensTests: WalletUITestCase {
     func testWalletAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<Void, Signal<Bool, NoError>>.walletAppPasslock.name, "wallet.appPasslock")
         XCTAssertEqual(AppAction<Void, Void>.walletOpenTonEarnings.name, "wallet.openTonEarnings")
-        XCTAssertEqual(AppAction<(StarGift.UniqueGift, String), Void>.walletOpenGiftVariants.name, "wallet.openGiftVariants")
         AppActions.register(.walletAppPasslock) { _, _ in .single(false) }
         AppActions.register(.walletOpenTonEarnings) { _, _ in }
-        AppActions.register(.walletOpenGiftVariants) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.walletAppPasslock))
         XCTAssertTrue(AppActions.isRegistered(.walletOpenTonEarnings))
-        XCTAssertTrue(AppActions.isRegistered(.walletOpenGiftVariants))
     }
 
     @available(macOS 10.15, *)
     func testImportRecordHoldsNoRecoveryWordNorSuggestion() {
         var input = WalletImportState(words: ["abandon", "ability", "able"] + Array(repeating: "zoo", count: 9))
         input.suggestions = WalletWordSuggestions(index: 1, words: ["ability", "able"])
-        let walletState = WalletContext.State(phase: .empty, balance: .idle,
-                                             transactions: .init(items: [], offset: 0, canLoadMore: false, isLoadingMore: false, error: nil),
-                                             pendingTransfers: [], activeOperation: nil)
-        let record = WalletImportLoomLibrary.record(input, mode: .importWallet, verificationIndices: [], walletState: walletState,
-                                                    didCompleteVerification: false, isMnemonicWord: { $0 != "able" })
+        let record = WalletPhraseInput.record(input, mode: .importWallet, verificationIndices: [],
+                                                    didCompleteVerification: false, isMnemonicWord: { $0 != "able" }).value
         let text = String(describing: record)
         for word in ["abandon", "ability", "able", "zoo"] {
             XCTAssertFalse(text.contains(word), word)
@@ -73,12 +69,9 @@ final class WalletLoomScreensTests: WalletUITestCase {
 
     @available(macOS 10.15, *)
     func testRevealWordsSourceSetsAndClearsTheSecretTextsOfTheHostingView() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 3 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/WalletUI/Loom/wallet.words.loom"), encoding: .utf8)
-        let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
-        installWalletRevealWords(on: libraries, words: ["abandon", "ability"])
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        WalletLoomScreens.register()
+        let document = try XCTUnwrap(LoomScreenRegistry.entry("wallet.words")).source.bundledDocument()
+        let libraries = LoomLibraries.secretTexts(["abandon", "ability"], prefix: "wallet.word.")
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
         let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 360, height: 600), trust: .app)
@@ -97,5 +90,29 @@ final class WalletLoomScreensTests: WalletUITestCase {
         view.updateNow()
         XCTAssertEqual(shown(0), "")
         XCTAssertEqual(shown(1), "")
+    }
+
+    @available(macOS 10.15, *)
+    func testAuthorizeNextButtonIsVerticallyCenteredWithMarginNotPadding() throws {
+        WalletLoomScreens.register()
+        let document = try XCTUnwrap(LoomScreenRegistry.entry("wallet.authorize")).source.bundledDocument()
+        let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.libraries = libraries
+        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 168), trust: .app)
+        view.runtime.set("touchId", .bool(true))
+        view.updateNow()
+        let next = try XCTUnwrap(view.elements(where: { $0.style.id == "next" }).first)
+        let touch = try XCTUnwrap(view.elements(where: { $0.style.id == "useTouchId" }).first)
+        XCTAssertEqual(next.frame.minY, 25, accuracy: 0.5)
+        XCTAssertEqual(touch.frame.minY, 5, accuracy: 0.5)
+        XCTAssertEqual(next.frame.height, 26, accuracy: 0.5)
+    }
+
+    @available(macOS 10.15, *)
+    func testTonConnectAllocatesUniqueImageRevisions() {
+        let iconA = WalletApproval.allocateIconVersion()
+        let iconB = WalletApproval.allocateIconVersion()
+        XCTAssertNotEqual(iconA, iconB)
     }
 }

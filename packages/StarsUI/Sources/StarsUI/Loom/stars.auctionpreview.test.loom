@@ -1,0 +1,119 @@
+test "English auction countdown matches the Swift output" {
+    set(now: 1000)
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1001, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "0m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1059, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "0m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1060, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 4599, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "59m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 4600, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1h 0m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 4660, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1h 1m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 87399, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "23h 59m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 87400, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1d 0h 0m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 87460, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1d 0h 1m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 2147484647, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "24855d 3h 14m left")
+}
+
+test "Japanese auction countdown matches the Swift output" {
+    fixture("japanese")
+    set(now: 1000)
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1001, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "0分 left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1059, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "0分 left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1060, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1分 left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 4599, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "59分 left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 4600, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1時間 0分 left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 4660, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1時間 1分 left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 87399, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "23時間 59分 left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 87400, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1日 0時間 0分 left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 87460, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "1日 0時間 1分 left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 2147484647, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "24855日 3時間 14分 left")
+}
+
+test "Repeated gift action is ignored during lookup" {
+    scenario("pending")
+    handle("primary")
+    expectCall("gifts.prepareUpgrade", count: 0)
+}
+
+test "the bought gifts link loads the list once and comes back" {
+    handle("link", args: ["acquired"])
+    advance(25)
+    expectCall("gifts.acquired", count: 1)
+    expect(state("opening") == false)
+    handle("link", args: ["acquired"])
+    expectCall("gifts.acquired", count: 2)
+}
+
+test "a waiting bought gifts link ignores another tap" {
+    set(opening: true)
+    handle("link", args: ["acquired"])
+    expectCall("gifts.acquired", count: 0)
+    handle("link", args: ["variants"])
+    expectCall("navigate.giftAuction", count: 1)
+}
+
+test "auction schedule derives ranges and formats durations from raw rounds" {
+    set(data: ["rounds": [["num": 1, "duration": 59], ["num": 2, "duration": 7200, "extendWindow": 300, "extendTop": 5], ["num": 6, "duration": 86400]]])
+    expect(roundDetail(data.rounds, 6, 0).value == "59 seconds")
+    expect(contains(roundDetail(data.rounds, 6, 1).label, "2"))
+    expect(contains(roundDetail(data.rounds, 6, 1).label, "5"))
+    expect(contains(roundDetail(data.rounds, 6, 1).value, "2 hours"))
+    expect(contains(roundDetail(data.rounds, 6, 1).value, "5 minutes"))
+    expect(roundDetail(data.rounds, 6, 2).value == "1 days")
+    expect(roundDuration(2419199) == "3 weeks")
+    expect(roundDuration(2419200) == "1 months")
+    expect(hasDetails(["startDate": 0, "dropSize": 0]))
+    expect(!hasDetails(["startDate": 0]))
+    expect(!hasDetails(["dropSize": 10]))
+}
+
+test "The document builds the link spans with the gift emoji and the first chevron" {
+    expect(auctionSpans("Top 10 will get gifts.\n[Learn more >]()", "white@0.8", nil, "auctionChevronWhite") == [["color": "white@0.8", "text": "Top 10 will get gifts.\n"], ["color": "white@0.8", "weight": "medium", "link": "about", "text": "Learn more "], ["color": "white@0.8", "weight": "medium", "link": "about", "text": "🤡", "emoji": "auctionChevronWhite"]])
+    expect(auctionSpans("[View 🤡 12 variants >](variants)", "accent", "auctionGift.1", "auctionChevronAccent") == [["color": "accent", "weight": "medium", "link": "variants", "text": "View "], ["color": "accent", "weight": "medium", "link": "variants", "text": "🤡", "emoji": "auctionGift.1"], ["color": "accent", "weight": "medium", "link": "variants", "text": " 12 variants "], ["color": "accent", "weight": "medium", "link": "variants", "text": "🤡", "emoji": "auctionChevronAccent"]])
+    expect(auctionSpans("Two [first >](a) and [second >](b) links", "accent", "auctionGift.1", "auctionChevronAccent") == [["color": "accent", "text": "Two "], ["color": "accent", "weight": "medium", "link": "a", "text": "first "], ["color": "accent", "weight": "medium", "link": "a", "text": "🤡", "emoji": "auctionChevronAccent"], ["color": "accent", "text": " and "], ["color": "accent", "weight": "medium", "link": "b", "text": "second >"], ["color": "accent", "text": " links"]])
+    expect(auctionSpans("Plain > text 🤡", "accent", nil, nil) == [["color": "accent", "text": "Plain > text 🤡"]])
+}
+
+test "The backdrop goes through the content filter" {
+    expect(backdropColors(nil, nil) == nil)
+    expect(backdropColors([5737149, -13545088], ["saturation": 1, "tint": nil]) == ["#578abd", "#315180"])
+    expect(backdropColors([16711680], ["saturation": 0, "tint": nil]) == ["#4c4c4c"])
+}

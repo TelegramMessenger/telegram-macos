@@ -1,6 +1,96 @@
-import peerEdit
+import ui
+import "./peer.info.row-geometry.loom"
+import text
 
 let editTextLimit = 255
+
+func editLabel(value, font, ink, width, weight, lines) {
+    let spans = [["text": value, "size": font, "color": ink, "weight": weight]]
+    let extent = text.measure(spans, ["size": font, "rendered": true], max(1, width), lines)
+    return ["spans": spans, "size": font, "weight": weight, "w": extent[0], "h": extent[1]]
+}
+
+func editActionLabel(row) {
+    let trust = row.scam ? "VoiceOver.Common.Scam" : row.fake ? "VoiceOver.Common.Fake" : row.verified ? "VoiceOver.Common.Verified" : ""
+    return row.peerStyle == "resetPhoto" ? trim(row.name) : row.name + (trust == "" ? "" : ", " + l10n(trust))
+}
+
+func editActionPress(row) = row.highlight == nil ? "highlight" : row.peerId == nil || row.transparentHighlight ? "clear" : row.highlight
+
+let editActionIcons = [
+    "groupType": "theme:Icon_Profile_GroupType", "preHistory": "theme:Icon_Profile_Discussion",
+    "discussion": "theme:Icon_Profile_Discussion", "linkedChannel": "theme:Icon_Profile_Discussion",
+    "topics": "theme:Icon_Profile_Topics", "reactions": "theme:Icon_PeerInfo_Reactions",
+    "stickerSet": "icon.settingsStickers", "permissions": "theme:Icon_ChatPermissions",
+    "blocked": "theme:Icon_ChatBanned", "members": "theme:Icon_ChatMembers", "administrators": "theme:Icon_ChatAdmins",
+    "recentActions": "theme:Icon_Profile_RecentLog", "inviteLinks": "theme:Icon_Profile_Links",
+    "requests": "theme:Icon_Profile_Requests:accent", "welcomeMessages": "theme:Icon_GroupInfo_Welcome",
+    "color": "theme:Icon_PeerInfo_ChannelColor", "link": "theme:Icon_Profile_ChannelType",
+    "postSuggestion": "theme:Icon_PeerInfo_PostSuggestion", "autotranslate": "theme:Icon_AutoTranslate",
+    "botUsername": "theme:Icon_PeerInfo_Bot_Username", "affiliate": "theme:Icon_BotAffiliate",
+    "verify": "theme:Icon_PeerInfo_VerifyAccounts:accent", "intro": "theme:Icon_PeerInfo_BotIntro:accent",
+    "commands": "theme:Icon_PeerInfo_BotCommands:accent", "settings": "theme:Icon_PeerInfo_BotSettings:accent"
+]
+
+func editArtwork(name, fallback) {
+    let size = imageSize(name) ?? fallback
+    return ["image": name, "width": size[0], "height": size[1]]
+}
+
+func editLeadingIcon(r) {
+    let name = r.editor == "suggestBirthday" ? "theme:Icon_BirthdaySuggest:" + r.nameInk
+        : r.editor == "setPhoto" ? "theme:Icon_PhotoCameraPlus:" + r.nameInk
+        : r.editor == "suggestPhoto" ? "theme:Icon_PhotoCameraSuggest:" + r.nameInk
+        : editActionIcons[r.editor ?? ""]
+    return name == nil ? r.icon : editArtwork(name, [24, 24])
+}
+
+func editCountSize(value) {
+    let size = text.measure([["text": value, "size": 12, "weight": "medium"]], ["size": 12, "rendered": true], 1000, 1)
+    return ["w": max(size[0] + 8, size[1] + 7), "h": size[1] + 7]
+}
+
+func editPeerColorsWidth(colors) = count(colors) == 0 ? 24 : (count(colors) - 1) * 18 + 24
+
+func manageActionLayout(r) {
+    let destructive = r.editor == "leave"
+    let x = destructive ? 25 : 66
+    let available = max(1, r.layoutWidth - x - 25)
+    let name = r.editor == "color" ? trim(r.sampleName ?? "") : ""
+    let sample = name == "" ? nil : ["text": name, "ink": r.swatches[0].main ?? "accent", "w": min(available * 0.5, 16 + ceil(text.measure(name, ["size": 13, "weight": "semibold"])[0]))]
+    let accessory = r.toggle != nil ? 44 : sample != nil ? sample.w + 8 :
+        r.countText != nil ? editCountSize(r.countText).w + 8 : r.loading != nil ? 28 : 0
+    let detail = r.detail == nil ? nil : editLabel(r.detail, 14, "accent", available * 0.5, "regular", 1)
+    let width = available - accessory - (detail == nil ? 0 : detail.w + 10)
+    let title = editLabel(r.name, 14, r.editor == "autotranslate" ? "rowText" : r.nameInk, width, "regular", 1)
+    let icon = destructive ? nil : ["image": editActionIcons[r.editor] ?? r.editor, "width": 24, "height": 24]
+    let toggle = r.toggle == nil ? nil : [...r.toggle, "x": r.layoutWidth - 59, "y": round((r.height - 20) / 2)]
+    return [...r, "label": r.label ?? editActionLabel(r), "pressColor": "highlight", "icon": icon, "toggle": toggle,
+        "leftInset": 25, "rightInset": 25, "sample": sample, "swatches": nil, "boostLevel": nil, "locked": r.editor == "autotranslate" && r.boostLevel != nil, "title": [...title, "x": x, "y": round((r.height - title.h) / 2) + 1],
+        "value": detail == nil ? nil : [...detail, "y": round((r.height - detail.h) / 2) + 1],
+        "swatchAlpha": r.enabled == false ? 0.7 : 1, "countInk": r.lightness > 0.8 ? "black" : "white",
+        "accessibilityValue": r.accessibilityValue ?? r.detail ?? r.countText, "next": nil, "border": nil, "topRadius": 0, "bottomRadius": 0]
+}
+
+func editActionLayout(r) {
+    let reset = r.peerStyle == "resetPhoto"
+    let linked = r.peerStyle == "linkedCommunity"
+    let size = reset ? 30 : 36
+    let icon = r.peerId == nil ? editLeadingIcon(r) : ["image": "peer:" + r.peerId + (reset ? ":letters:12" : ":letters:13"), "width": size, "height": size]
+    let trust = (r.scam ? 20 : 0) + (r.fake ? 20 : 0)
+    let width = reset ? r.tableWidth - r.leftInset * 2 - r.rightInset - 24 :
+        linked ? r.tableWidth - r.outerWidth - r.leftInset - r.rightInset - icon.width - min(10, r.leftInset) - trust :
+        profileActionWidth([...r, "iconWidth": icon.width ?? r.iconWidth], r.layoutWidth - r.leftInset - r.rightInset)
+    let title = editLabel(r.name, r.nameSize, r.nameInk, width, linked ? "medium" : "regular", reset ? nil : 1)
+    let detail = r.detail == nil ? nil : editLabel(r.detail, 14, r.detailInk, r.layoutWidth - title.w - r.rightInset - r.outerInset - 10, "regular", 1)
+    let value = detail == nil || detail.w == 0 ? nil : [...detail, "background": r.detailFill]
+    let alpha = r.enabled == false ? 0.7 : 1
+    let arrow = r.arrowInk == nil ? r.next : editArtwork("theme:Icon_GeneralNext:" + r.arrowInk + ":0.5", [7, 12])
+    let next = arrow == nil ? nil : [...arrow, "alpha": arrow.alpha ?? alpha]
+    return [...r, "label": r.label ?? editActionLabel(r), "pressColor": r.pressColor ?? editActionPress(r),
+            "next": next, "swatchAlpha": r.swatchAlpha ?? alpha, "countInk": r.countInk ?? (r.lightness > 0.8 ? "black" : "white"),
+            "accessibilityValue": r.accessibilityValue ?? r.detail ?? r.countText, "icon": icon, "title": [...title, "multiline": reset], "value": value]
+}
 
 func editCardKind(card) {
     let id = card.fields[0].id
@@ -14,13 +104,13 @@ func editColors(data) {
     let palette = data.palette
     let custom = data.customPalette
     let placeholder = custom == nil || custom.matchesGrayText ? "secondary" : custom.grayText
-    return palette == nil ? data : [
-        "text": custom.text ?? palette.text,
-        "separator": custom.border ?? palette.border,
-        "emojiTint": custom.grayText ?? palette.grayIcon,
+    return data.text != nil && palette == nil && custom == nil ? data : [
+        "text": custom.text ?? palette.text ?? "text",
+        "separator": custom.border ?? palette.border ?? "border",
+        "emojiTint": custom.grayText ?? palette.grayIcon ?? "grayIcon",
         "placeholder": placeholder,
         "counterOverflow": custom == nil || custom.matchesRedUI ? "red" : custom.red,
-        "fieldBackground": (custom.backgroundAlpha ?? palette.backgroundAlpha) == 0 ? "#00000000" : "card",
+        "fieldBackground": (custom.backgroundAlpha ?? palette.backgroundAlpha ?? 1) == 0 ? "#00000000" : "card",
         "footerColor": custom == nil && editCardKind(data.cards[0]) == "info" ? "listGray" : placeholder
     ]
 }
@@ -38,7 +128,7 @@ func editInfoFooter(card) = card.footer ?? (
 )
 
 func editSeparator(field, plainList) = field.separator ?? (
-    field.position != nil && field.position != "legacy" && (plainList || field.position == "first" || field.position == "inner")
+    profileSeparator(field.position, plainList)
 )
 
 func editCorners(top, bottom) = [
@@ -48,131 +138,234 @@ func editCorners(top, bottom) = [
 
 func editFieldCorners(field, radius) {
     let position = field.position
-    let top = field.bgTop ?? (position == "first" || position == "single" ? radius : 0)
-    let bottom = field.bgBottom ?? (position == "last" || position == "single" ? radius : 0)
+    let top = field.bgTop ?? (profileRoundTop(position) ? radius : 0)
+    let bottom = field.bgBottom ?? (profileRoundBottom(position) ? radius : 0)
     return editCorners(top, bottom)
 }
 
-component EditCardBack(data, space, corners) {
-    Rect().background(data.coloured ? nil : data.cardFill).gradient(data.coloured ? ["space": space] : nil)
-        .fillWidth().fillHeight().corners(corners)
-}
+func editRowFill(data) = data.coloured ? nil : data.cardFill ?? "card"
 
-component EditRowText(t) {
-    if t.clip != nil {
+func editRowSpace(data, id) = data.coloured ? "peerEdit:" + data.key + "row:" + id : nil
+
+component EditRowText(t, x = nil, y = nil, id = "", clip = nil) {
+    let left = t.x ?? x
+    let top = t.y ?? y
+    let clipping = t.clip ?? clip
+    if clipping != nil {
         ZStack(alignment: .topLeading) {
-            Text(spans: t.spans).frame(width: t.w, height: t.h)
-                .margin(leading: t.x - t.clip.x, top: t.y).accessibility(role: "none")
-        }.frame(width: t.clip.w, height: t.clip.h).clip()
-            .margin(leading: floor(t.clip.x)).offset(x: t.clip.x - floor(t.clip.x), y: 0)
+            RichLabel(spans: t.spans).lineLimit(1).frame(width: t.w, height: t.h)
+                .margin(leading: left - clipping.x, top: top).accessibility(role: "none").id(id)
+        }.frame(width: clipping.w, height: clipping.h).clip()
+            .margin(leading: floor(clipping.x)).offset(x: clipping.x - floor(clipping.x), y: 0)
             .accessibility(role: "none")
-    } else if t.hosted {
-        Text(spans: t.spans).frame(width: t.w, height: t.h)
-            .margin(leading: floor(t.x), top: t.y).offset(x: t.x - floor(t.x), y: 0)
-            .selectable(false).accessibility(role: "none")
+    } else if t.hosted || t.multiline {
+        RichLabel(spans: t.spans).frame(width: t.w, height: t.h)
+            .margin(leading: floor(left), top: top).offset(x: left - floor(left), y: 0)
+            .selectable(false).accessibility(role: "none").id(id)
     } else {
-        Text(spans: t.spans).font(size: t.size, weight: t.weight).lineLimit(1).padding(leading: t.x - floor(t.x)).frame(width: t.w + t.x - floor(t.x), height: t.h).margin(leading: floor(t.x), top: t.y)
+        TintedRichLabel(spans: t.spans, font: t.size, weight: t.weight).lineLimit(1).padding(leading: left - floor(left)).frame(width: t.w + left - floor(left), height: t.h).margin(leading: floor(left), top: top).id(id)
     }
 }
 
-component EditRowImage(i) {
-    Image(i.image).frame(width: i.width, height: i.height).margin(leading: i.x, top: i.y)
+component EditRowImage(i, x = nil, y = nil) {
+    Icon(name: i.image).frame(width: i.width, height: i.height).margin(leading: i.x ?? x, top: i.y ?? y)
 }
 
-component EditActionRow(r, key) {
+component EditPeerColorDisc(c) {
+    ProfileColorDisc(main: c.main, secondary: c.secondary, tertiary: c.tertiary)
+}
+
+component EditPeerColorsStrip(colors) {
     ZStack(alignment: .topLeading) {
-        if r.icon != nil {
-            EditRowImage(i: r.icon)
+        for c, i in slice(colors, 0, 2) key i {
+            if i < count(colors) - 1 {
+                OverlappingPeerColor { EditPeerColorDisc(c: c) }
+                    .margin(leading: i * 18)
+            } else {
+                EditPeerColorDisc(c: c).margin(leading: i * 18)
+            }
         }
-        EditRowText(t: r.title)
-        if r.afterName != nil {
-            EditRowImage(i: r.afterName)
+    }.frame(width: editPeerColorsWidth(colors), height: 24)
+}
+
+func actionCenterY(r, height) = round((r.height - height) / 2) - 1
+
+func editActionStyle(row, data) {
+    let corners = editFieldCorners(row, data.cornerRadius)
+    let border = editSeparator(row, data.plainList) ? ["h": row.lineHeight, "color": row.lineColor] : nil
+    return [...row, "manage": data.manage == true && row.editor != nil && row.peerId == nil, "corners": corners, "border": row.border ?? border,
+        "topRadius": row.topRadius ?? corners.topLeading, "bottomRadius": row.bottomRadius ?? corners.bottomLeading]
+}
+
+component EditActionRow(pressedValue, raw, key) {
+    let r = raw.name == nil ? raw : raw.manage == true ? manageActionLayout(raw) : editActionLayout(raw)
+    let right = r.layoutWidth - r.rightInset
+    let resetPhoto = r.peerStyle == "resetPhoto"
+    let linkedPeer = r.peerStyle == "linkedCommunity"
+    let textInset = r.icon == nil ? 0 : r.icon.width + (linkedPeer ? min(10, r.leftInset) : 10)
+    let titleX = r.title.x ?? (resetPhoto ? r.leftInset * 2 + 24 : r.leftInset + textInset)
+    let titleY = r.title.y ?? (r.peerStyle == nil ? r.topInset - 1 : round((r.height - r.title.h) / 2))
+    let innerWidth = r.layoutWidth - r.leftInset - r.rightInset
+    let valueX = r.value.x ?? (right - r.value.w - (r.next == nil ? 0 : r.next.width + 6))
+    let hasBackdrop = r.value.background != nil && (r.value.x != nil || valueX < titleX + r.title.w)
+    let valuePressed = pressedValue.id == r.id && pressedValue.card == key
+    let titleClip = linkedPeer ? ["x": r.leftInset, "w": max(0, innerWidth), "h": r.height] : nil
+    ProfileEditorAction(height: r.height, top: r.topRadius, bottom: r.bottomRadius, press: r.pressColor) {
+        if r.manage == true && r.icon != nil {
+            ZStack(alignment: .topLeading) {
+                SettingsSectionIcon(image: "peerEdit-" + r.editor, name: r.icon.image, iconSize: r.icon.width)
+            }.frame(width: r.icon.width, height: r.icon.height)
+                .margin(leading: r.leftInset, top: round((r.height - r.icon.height) / 2)).id(key + "action-icon:" + r.id)
+        } else if r.icon != nil && r.peerId == nil && editActionIcons[r.editor ?? ""] != nil && r.icon.width == r.icon.height {
+            SettingsSectionIcon(image: "peerEdit-" + r.editor, name: r.icon.image, iconSize: r.icon.width)
+                .margin(leading: r.icon.x ?? r.leftInset, top: r.icon.y ?? round((r.height - r.icon.height) / 2)).id(key + "action-icon:" + r.id)
+        } else if r.icon != nil {
+            EditRowImage(i: r.icon, x: r.leftInset, y: round((r.height - r.icon.height) / 2)).id(key + "action-icon:" + r.id)
+        }
+        EditRowText(t: r.title, x: titleX, y: titleY, id: key + "action-title:" + r.id, clip: titleClip)
+        if r.boostLevel != nil {
+            let label = l10n("Boost.Badge.LevelPLus", r.boostLevel)
+            BoostLevelBadge(width: 20 + ceil(text.measure(label, ["size": 12, "weight": "medium"])[0])) {
+                Icon(name: "theme:Icon_EmojiLock:white", size: 14).margin(leading: 2)
+                TintedLabel(text: label, font: 12, ink: "#FFFFFF", weight: "medium").lineLimit(1).margin(leading: 16)
+            }.margin(leading: titleX + r.title.w + 8, top: titleY).id(key + "action-afterName:" + r.id)
         }
         if r.value != nil {
-            if r.value.background != nil {
-                Image(r.value.background).contentMode("stretch").pressTint("#00000000")
+            let valueY = r.value.y ?? (round((r.height - r.value.h) / 2) - (r.next == nil ? 0 : 1))
+            if hasBackdrop {
+                ColorFill(color: valuePressed && !pressedValue.outside ? "#00000000" : r.value.background) {}
                     .frame(width: r.value.w, height: r.value.h)
-                    .margin(leading: floor(r.value.x), top: r.value.y)
-                    .offset(x: r.value.x - floor(r.value.x), y: 0).accessibility(role: "none")
+                    .margin(leading: floor(valueX), top: valueY)
+                    .offset(x: valueX - floor(valueX), y: 0).accessibility(role: "none")
             }
-            EditRowText(t: r.value)
+            EditRowText(t: r.value, x: valueX, y: valueY, id: key + "action-value:" + r.id)
         }
-        if r.next != nil {
-            EditRowImage(i: r.next).opacity(r.next.alpha)
+        if r.sample != nil {
+            ContentPill(variant: .tinted, fill: r.sample.ink + "@0.16") {
+                TintedLabel(text: r.sample.text, font: 13, ink: r.sample.ink, weight: "semibold").lineLimit(1).textAlign(.center)
+                    .padding(h: 8).frame(width: r.sample.w, height: 20)
+            }.margin(leading: right - r.sample.w, top: round((r.height - 20) / 2)).id(key + "action-sample:" + r.id)
+        } else if r.swatches != nil {
+            EditPeerColorsStrip(colors: r.swatches)
+                .margin(leading: right - editPeerColorsWidth(r.swatches), top: actionCenterY(r, 24))
+                .flipsForRightToLeft().opacity(r.swatchAlpha).id(key + "action-next:" + r.id)
+        } else if r.next != nil {
+            EditRowImage(i: r.next, x: right - r.next.width, y: actionCenterY(r, r.next.height)).flipsForRightToLeft().opacity(r.next.alpha).id(key + "action-next:" + r.id)
         }
-        if r.badge != nil {
-            EditRowText(t: r.badge)
+        if r.countText != nil {
+            let size = editCountSize(r.countText)
+            ContentPill(variant: .tinted, fill: r.countFill) {
+                TintedLabel(text: r.countText, font: 12, ink: r.countInk, weight: "medium").lineLimit(1).textAlign(.center)
+                    .frame(width: size.w, height: size.h)
+            }.margin(leading: right - size.w, top: actionCenterY(r, size.h)).id(key + "action-badge:" + r.id).accessibility(role: "none")
+        } else if r.badge != nil {
+            EditRowText(t: r.badge, x: right - r.badge.w, y: actionCenterY(r, r.badge.h), id: key + "action-badge:" + r.id)
         }
-        if r.toggle != nil {
-            RowSwitch(on: r.toggle.on, enabled: r.toggle.enabled).margin(leading: r.toggle.x, top: r.toggle.y)
-                .accessibility(role: "none").onChange { peerEdit.tap(r.index, key) }
+        if r.manage && r.toggle != nil {
+            ZStack(alignment: .topLeading) {
+                DesktopSwitch(on: r.toggle.on, enabled: r.locked || r.toggle.enabled)
+                if r.locked {
+                    SettingsSectionIcon(image: "peerEdit-locked", name: "icon.premiumLock", iconSize: 16).margin(leading: r.toggle.on ? 16 : 2, top: 2)
+                }
+            }.frame(width: 34, height: 20).margin(leading: r.toggle.x, top: r.toggle.y).id(key + "action-switch:" + r.id).accessibility(role: "none")
+        } else if r.toggle != nil {
+            RowSwitch(on: r.toggle.on, enabled: r.toggle.enabled).margin(leading: r.toggle.x ?? (right - (r.toggle.width ?? 44)), top: r.toggle.y ?? actionCenterY(r, r.toggle.height ?? 24)).id(key + "action-switch:" + r.id)
+                .accessibility(role: "none").onChange { ui.publish(["editTap", r.index, key]) }
         }
         if r.loading != nil {
-            RowLoading().frame(width: 20, height: 20).margin(leading: r.loading.x, top: r.loading.y)
+            RowLoading().frame(width: 20, height: 20).margin(leading: r.loading.x ?? (right - 20), top: r.loading.y ?? actionCenterY(r, 20)).id(key + "action-loading:" + r.id)
         }
         if r.border != nil {
-            Rect().background(r.border.color).frame(width: r.border.w, height: r.border.h).margin(leading: r.border.x, top: r.border.y)
+            let borderX = resetPhoto ? r.leftInset : titleX
+            let borderWidth = resetPhoto ? innerWidth : linkedPeer ? innerWidth - textInset : right - titleX
+            ColorFill(color: r.border.color) {}.frame(width: r.border.w ?? max(0, borderWidth), height: r.border.h)
+                .margin(leading: r.border.x ?? borderX, top: r.border.y ?? (r.height - r.border.h)).id(key + "action-border:" + r.id)
         }
-    }.frame(height: r.height).fillWidth()
-        .cornerRadius(topLeading: r.topRadius, topTrailing: r.topRadius, bottomLeading: r.bottomRadius, bottomTrailing: r.bottomRadius)
-        .clip(r.topRadius > 0 || r.bottomRadius > 0)
-        .pressColor(r.pressColor)
+    }
+        .onPress { if hasBackdrop || valuePressed { pressedValue = pressed ? ["card": key, "id": r.id] : nil } }
+        .onHover { if valuePressed { pressedValue = [...pressedValue, "outside": !hovering] } }
         .accessibility(r.label, role: r.toggle == nil ? "button" : "checkBox", value: r.toggle == nil ? r.accessibilityValue : r.toggle.on)
-        .onTap { peerEdit.tap(r.index, key) }
+        .onTap { ui.publish(["editTap", r.index, key]) }
 }
 
 component EditFooter(r, key, showsLabel = false) {
+    let stacked = profileFieldLayout == 1
+    let top = stacked ? 10 : r.textY
+    let height = stacked ? r.textHeight + 22 : r.height
     ZStack(alignment: .topLeading) {
-        Text(spans: r.spans).onLink { peerEdit.link(url, key) }.selectable(false)
-            .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: r.textY)
+        ProfileSectionSurface(part: "footer", height: height)
+        TintedLabel(text: r.markdown, font: 11.5, ink: r.ink).markdown(r.weight)
+            .accessibility(role: "").onLink { ui.publish(["editLink", r.prefix + url, key]) }.selectable(false)
+            .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: top)
             .id(key + "footerText:" + r.id).accessibility(role: r.exposesLinks ? nil : showsLabel ? "staticText" : "none")
-    }.frame(height: r.height).fillWidth().accessibility(role: r.exposesLinks || showsLabel ? nil : "none").id(key + r.id)
+    }.frame(height: height).fillWidth().accessibility(role: r.exposesLinks || showsLabel ? nil : "none").id(key + r.id)
 }
 
-component EditActionRows(card, data) {
+component EditActionRows(pressedValue, card, data) {
     VStack(spacing: 0) {
-        for r in card.rows key r.id {
+        for r, i in card.rows key r.id {
             if r.kind == "gap" {
-                Spacer().frame(height: r.height).id(data.key + r.id)
+                let previous = i > 0 ? card.rows[i - 1].editor : nil
+                if data.manage == true && (previous == "signatures" || previous == "signatureProfiles") {
+                    Footer(text: l10n(previous == "signatureProfiles" ? "PeerInfo.Manage.ProfilesInfo" : "PeerInfo.Manage.SignInfo")).id(data.key + r.id)
+                } else if data.manage == true {
+                    ProfileSectionSurface(part: "break", height: 19).id(data.key + r.id)
+                } else {
+                    Spacer().frame(height: r.height).id(data.key + r.id)
+                }
             } else if r.kind == "footer" {
                 EditFooter(r: r, key: data.key)
             } else {
-                ZStack(alignment: .topLeading) {
-                    EditCardBack(data: data, space: "peerEdit:" + data.key + "row:" + r.id, corners: editCorners(r.bgTop, r.bgBottom))
-                    EditActionRow(r: r, key: data.key).id(data.key + "row:" + r.id)
-                }.fillWidth()
+                let action = editActionStyle([...r, "sampleName": data.sampleName], data)
+                ProfileRowFrame(fill: editRowFill(data), space: editRowSpace(data, r.id), corners: action.corners) {
+                    EditActionRow(pressedValue: pressedValue, raw: action, key: data.key).id(data.key + "row:" + r.id)
+                }
             }
         }
     }.fillWidth()
 }
 
 component EditField(field, text, data, colors, separatorId) {
-    ZStack(alignment: .topLeading) {
-        EditCardBack(data: data, space: "peerEdit:" + data.key + "row:" + field.id, corners: editFieldCorners(field, data.cornerRadius))
+    ProfileRowFrame(fill: editRowFill(data), space: editRowSpace(data, field.id), corners: editFieldCorners(field, data.cornerRadius)) {
         ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
                 ZStack(alignment: .bottomTrailing) {
                     HStack(spacing: 0) {
-                        TextField(editPlaceholder(field), text: text).id(data.key + field.id).fillWidth()
-                            .color(colors.text).tint(colors.placeholder).background(colors.fieldBackground)
+                        ProfileEditorInput(text: text, placeholder: editPlaceholder(field), palette: colors).id(data.key + field.id).fillWidth().disabled(data.saving == true)
                             .onChange { emit("input", field.id, text) }.onTap { emit("submit", field.id) }
                     }.padding(trailing: 20).fillWidth()
                     let length = utf16(text)
                     if length >= floor(editTextLimit / 3) * 2 && length != editTextLimit {
-                        Text(str(editTextLimit - length)).font(size: 11)
-                            .color(length > editTextLimit ? colors.counterOverflow : colors.placeholder).padding(trailing: 2)
+                        TintedLabel(text: str(editTextLimit - length), font: 11, ink: length > editTextLimit ? colors.counterOverflow : colors.placeholder).padding(trailing: 2)
                     }
                 }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
                 Spacer().frame(height: 1)
             }.fillWidth()
             if editSeparator(field, data.plainList) {
-                Divider().color(colors.separator).margin(leading: 14, trailing: 14).id(data.key + separatorId)
+                TintedDivider(ink: colors.separator).accessibility(role: "none").margin(leading: 14, trailing: 14).id(data.key + separatorId)
             }
         }.fillWidth()
-    }.fillWidth().id(data.key + "row:" + field.id)
+    }.id(data.key + "row:" + field.id)
 }
 
-component EditCard(data, firstName, lastName, note, noteEntities, title, about) {
+component ManageTitle(field, text, id, saving) {
+    DesktopFormField(focused: focusedField == id, placeholder: l10n(field.peerKind == "channel" ? "PeerInfo.Manage.ChannelName" : "PeerInfo.Manage.GroupName"), filled: text != "") {
+        slot input(fill, hint) {
+            HStack(spacing: 10) {
+                PlainTextInput(text: text, placeholder: hint, fill: fill)
+                    .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 20)
+                    .limit(128).id(id).fillWidth().disabled(saving == true)
+                    .onChange { emit("input", field.id, text) }.onTap { emit("submit", field.id) }
+                ComposerButtonGlyph(icon: "icon.chatEntertainment", hover: "icon.chatEntertainment.hover", width: 24, height: 24)
+                    .frame(width: 24, height: 24)
+                    .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
+                    .onTap { ui.insertEmoji(id, id + "Emoji") }.id(id + "Emoji").disabled(saving == true)
+            }.fillWidth()
+        }
+    }.margin(leading: 133, top: 23, trailing: 24)
+}
+
+component EditCard(pressedValue, data, firstName, lastName, note, noteEntities, title, about) {
     VStack(spacing: 0, justify: .start) {
         let colors = editColors(data)
         for card in data.cards key str(data.session) + ":" + str(card.id) {
@@ -190,22 +383,33 @@ component EditCard(data, firstName, lastName, note, noteEntities, title, about) 
             } else if kind == "notes" {
                 let field = card.fields[0]
                 Spacer().frame(height: card.gapHeight).id(data.key + "notesGap")
-                ZStack(alignment: .topLeading) {
-                    EditCardBack(data: data, space: "peerEdit:" + data.key + "row:note", corners: editFieldCorners(field, data.cornerRadius))
+                ProfileRowFrame(fill: editRowFill(data), space: editRowSpace(data, "note"), corners: editFieldCorners(field, data.cornerRadius)) {
                     HStack(spacing: 0) {
-                        TextField(editPlaceholder(field), text: note).rich(["entities": noteEntities, "transforms": true, "linkHosts": [], "counter": true, "emoji": true, "play": "loop", "emojiTint": colors.emojiTint])
-                            .limit(128).placeholderLines(1).id(data.key + field.id).fillWidth().color(colors.text).tint(colors.placeholder).background(colors.fieldBackground)
+                        ProfileEditorInput(text: note, placeholder: editPlaceholder(field), palette: colors).rich(["entities": noteEntities, "transforms": true, "linkHosts": [], "counter": true, "emoji": true, "play": "loop", "emojiTint": colors.emojiTint])
+                            .limit(128).placeholderLines(1).id(data.key + field.id).fillWidth().disabled(data.saving == true)
                             .onChange { emit("input", field.id, note, newValue.entities ?? noteEntities) }.onTap { emit("submit", field.id) }
                     }.padding(leading: 14, top: 12, bottom: 12, trailing: 42).fillWidth()
-                }.fillWidth().id(data.key + "row:note")
+                }.id(data.key + "row:note")
                 if card.footerRow != nil {
                     EditFooter(r: card.footerRow, key: data.key, showsLabel: true)
                 } else {
-                    Text(card.footer ?? l10n("PeerInfo.NotesDescription")).font(size: 11.5).color(colors.footerColor).markdown().onLink {}.selectable(false)
-                        .padding(leading: 14, top: 9, bottom: 2).fillWidth().id(data.key + "notesFooter")
+                    TintedLabel(text: card.footer ?? l10n("PeerInfo.NotesDescription"), font: 11.5, ink: colors.footerColor).markdown().onLink {}.selectable(false)
+                        .padding(leading: 14, top: profileFieldLayout == 1 ? 10 : 9, bottom: profileFieldLayout == 1 ? 12 : 2).fillWidth().id(data.key + "notesFooter")
                 }
             } else if kind == "rows" {
-                EditActionRows(card: card, data: data)
+                EditActionRows(pressedValue: pressedValue, card: card, data: [...data, "sampleName": data.manage && find(data.cards, part => part.kind == "info").peerKind != "group" ? title : ""])
+            } else if kind == "info" && data.manage == true {
+                let field = find(card.fields, item => item.id == "about")
+                if field != nil {
+                    VStack(spacing: 0) {
+                        ProfileEditorInput(text: about, placeholder: l10n("PeerInfo.Manage.Description"), palette: colors)
+                            .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 160)
+                            .limit(255).id(data.key + field.id).fillWidth().disabled(data.saving == true)
+                            .onChange { emit("input", field.id, about) }.onTap { emit("submit", field.id) }
+                    }.margin(leading: 24, top: 10, trailing: 24, bottom: 11).id(data.key + "info")
+                } else {
+                    Spacer().frame(height: 1)
+                }
             } else if kind == "info" {
                 VStack(spacing: 0) {
                     for field in card.fields key field.id {
@@ -218,8 +422,8 @@ component EditCard(data, firstName, lastName, note, noteEntities, title, about) 
                     if card.footerRow != nil {
                         EditFooter(r: card.footerRow, key: data.key, showsLabel: true)
                     } else if card.peerKind != nil || card.footer != nil {
-                        Text(editInfoFooter(card)).font(size: 11.5).color(colors.footerColor).selectable(false)
-                            .padding(leading: 14, top: 5).fillWidth().id(data.key + "infoFooter")
+                        TintedLabel(text: editInfoFooter(card), font: 11.5, ink: colors.footerColor).selectable(false)
+                            .padding(leading: 14, top: profileFieldLayout == 1 ? 10 : 5, bottom: profileFieldLayout == 1 ? 12 : 0).fillWidth().id(data.key + "infoFooter")
                     }
                 }.fillWidth().id(data.key + "info")
             }

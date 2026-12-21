@@ -1,0 +1,27 @@
+component ChatInputSelectionGlassButton(key, s, glass, b, name, hide) {
+    let idp = key == "" ? "" : key + "."
+    PlainButton {
+        ZStack(alignment: .topLeading) {
+            Picture(name: b.icon)
+                .frame(width: b.iconW, height: b.iconH)
+                .margin(leading: (b.w - b.iconW) / 2, top: (b.h - b.iconH) / 2)
+                .accessibility(role: "none")
+        }.frame(width: b.w, height: b.h)
+    }
+        .spacing(0)
+        .frame(width: b.w, height: b.h)
+        .background("panelBackground")
+        .hover(background: "highlight")
+        .border("separator", 1)
+        .cornerRadius(20)
+        .ripple("track")
+        .shadow(color: "#00000020|#00000038", radius: 4, y: 1)
+        .margin(leading: b.x, top: b.y)
+        .opacity(hide ? 0 : b.alpha)
+        .disabled(!b.enabled)
+        .pressOpacity(1)
+        .animation(s.motion)
+        .accessibility(b.label, role: "button")
+        .onTap { emit("chatInputSelectionTap", name) }
+        .id(idp + "" + name)
+}

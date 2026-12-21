@@ -19,7 +19,7 @@
                BlueprintIdentifier = "ObjcUtilsTests"
                BuildableName = "ObjcUtilsTests"
                BlueprintName = "ObjcUtilsTests"
-               ReferencedContainer = "container:packages/ObjcUtils">
+               ReferencedContainer = "container:packages/FoundationUtils">
             </BuildableReference>
          </TestableReference>
       </Testables>

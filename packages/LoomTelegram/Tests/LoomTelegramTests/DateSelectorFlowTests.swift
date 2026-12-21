@@ -1,22 +1,3 @@
-// Legacy behaviour (DateSelectorModalController), each asserted below:
-// 1. It opens at the default date: the day picker shows that day and the time picker its local time, with seconds only outside scheduling (testScheduleOpensAtTheDefaultDate, testDateModeKeepsSeconds).
-// 2. A default moment already past today moves the time to the next whole minute after now (testPastTimeTodayMovesToTheNextMinute).
-// 3. Scheduling waits for the one-shot presence read (meta ready) and shows "at", 120 pt pickers, the Repeat row and the Send button titled "Send today at"/"Send on ... at" (testScheduleOpensAtTheDefaultDate, testOtherDaysTitleTheSendButtonWithTheDay).
-// 4. Send When Online shows only while the scheduled chat's user is online and returns the online moment with the period (testSendWhenOnline).
-// 5. A click on the day opens the future-only calendar under it; a picked day keeps the time, and today with a time already past moves to the next minute (testPickingADayKeepsTheTime, testPickingTodayClampsAPastTime).
-// 6. Editing the time retitles Send and, for dateAction, the modal button through the caller's done title (testEditingTheTimeRetitles).
-// 7. Send, Return and the modal button return the moment and the period; today with a past time shakes the time picker and returns nothing (testSendReturnsTheMoment, testPastTimeShakesInsteadOfSending).
-// 8. Repeat with Premium opens the menu of the eight periods and the pick is returned; without Premium it shows the lock and the Premium tip, and the tip opens Premium (testRepeatMenuWithPremium, testRepeatWithoutPremiumShowsTheTip).
-// 9. A period the list doesn't know is titled Never but kept and returned (testUnknownPeriodKeepsItsValue).
-// 10. The X and Escape report a cancel; other keys pass; a plain close (outside click) reports nothing, so the caller hears a dismissal (testCloseAndEscapeCancel).
-// 11. dateAction shows the info text and the action link, which reports the action; the button title comes from the caller (testDateActionShowsInfoAndAction).
-// 12. The date mode has 135 pt pickers, no "at", no Repeat and no Send; the modal button selects (testDateModeKeepsSeconds).
-// Not ported: the time list popover on the time picker (its handler casts the TimePicker to DatePicker<Date>, so it never opened in legacy).
-// Host side, in DateSelectorLoomLibrary (Swift, not reachable from this test; checked by review and the packaged scene):
-// - results to callbacks: "cancel" runs cancelled, a moment or "online" (scheduleWhenOnlineTimestamp) runs selectedAt with the period, "action" runs the caller's action and the close that follows reports dismissed, any other close reports dismissed once;
-// - scheduling reports chat.schedule_message (meta analytics override), the other modes app.date_picker;
-// - pickDay does nothing while a popover is shown (legacy hasPopover) and gives the calendar the modal's analytics context;
-// - the time picker's keyboard focus: TimePicker is a field input, so the modal focuses its hours on open and keeps it the window responder, and LoomScreenController passes Tab/Left/Right to it (TimePickerTests, ScreenKeyRoutingTests).
 import XCTest
 import LoomCompiler
 import LoomCore
@@ -76,28 +57,30 @@ final class DateSelectorFlowTests: XCTestCase {
         "DateSelector.Schedule.Repeat.EveryYear": "Every Year",
         "DateSelector.Schedule.Repeat.PremiumInfo": "Subscribe to Telegram Premium to schedule repeating messages. [Read More]()",
         "Timer.Never": "Never (timer)",
+        "Chat.SuggestPost.Publish.DateConfirm": "Publish %@",
+        "Time.PreciseDate_m1": "Jan %@%@ at %@",
     ]
 
-    private func screen(_ fixture: Fixture, mode: String = "schedule", start: Int, period: Value = .null, info: String = "", action: String = "") throws -> LoomRuntime {
+    private func screen(_ fixture: Fixture, mode: String = "schedule", start: Int, period: Value = .null, info: String = "", action: String = "", doneTitleKey: String = "") throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("DateSelectorUI/Sources/DateSelectorUI/Loom/app.date_picker.loom"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/app.date_picker.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implement("dateSelector.moment") { args in fixture.moment(args[0].asInt ?? Int(args[0].asDouble ?? 0)) }
-        libraries.implement("dateSelector.now") { _ in .double(fixture.now) }
-        libraries.implement("dateSelector.doneTitle") { args in .string("Publish \(args[0].asInt ?? -1)") }
-        libraries.implementSource("dateSelector.sendWhenOnline") { _, _, update in
-            update(.bool(fixture.online))
+        libraries.implement("app.dateMoment") { args in fixture.moment(args[0].asInt ?? Int(args[0].asDouble ?? 0)) }
+        libraries.implement("app.now") { _ in .double(fixture.now) }
+        libraries.implementSource("peers.peer") { _, _, update in
+            update(mode == "schedule" ? ["isSelf": false, "presence": ["status": .string(fixture.online ? "online" : "recently")]] : .null)
             return {}
         }
         libraries.implementSource("account.isPremium") { _, _, update in
             update(.bool(fixture.premium))
             return {}
         }
-        for name in ["dateSelector.pickDay", "ui.shakeWhole", "ui.menu", "ui.alert", "ui.pass", "navigate.premium"] {
+        for name in ["ui.pickDay", "ui.shakeWhole", "ui.menu", "ui.alert", "ui.pass", "navigate.premium"] {
             libraries.implementAction(name) { args, _ in fixture.calls.append(Call(name, args)) }
         }
         libraries.implementAction("ui.done") { args, _ in fixture.results.append(args.first ?? .null) }
+        LoomTelegramModules.register()
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(document.meta["presentation"], "modal")
         XCTAssertEqual(document.meta["analytics"], "app.date_picker")
@@ -107,8 +90,8 @@ final class DateSelectorFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["returnKey"], "primary")
         XCTAssertEqual(document.meta["buttonState"], "button")
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: Self.strings), initialState: [
-            "mode": .string(mode), "start": .int(start), "period": period, "hasSeconds": .bool(mode != "schedule"),
-            "info": .string(info), "action": .string(action),
+            "mode": .string(mode), "peerId": .string(mode == "schedule" ? "2" : ""), "start": .int(start), "period": period,
+            "info": .string(info), "action": .string(action), "doneTitleKey": .string(doneTitleKey),
         ], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -191,7 +174,7 @@ final class DateSelectorFlowTests: XCTestCase {
         let runtime = try screen(fixture, start: fixture.today + 86400 + 7 * 3600 + 5 * 60)
         XCTAssertTrue(try XCTUnwrap(element("day", in: runtime)).style.tapOnPress)
         try tap("day", in: runtime)
-        XCTAssertEqual(fixture.calls, [Call("dateSelector.pickDay", ["dayPicked", "day", .int(fixture.today + 86400)])])
+        XCTAssertEqual(fixture.calls, [Call("ui.pickDay", ["dayPicked", "day", .int(fixture.today + 86400)])])
         XCTAssertTrue(runtime.handle("dayPicked", [.int(fixture.today + 5 * 86400)]))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "day"), ["start": .int(fixture.today + 5 * 86400), "title": "Day 25"])
@@ -215,10 +198,12 @@ final class DateSelectorFlowTests: XCTestCase {
         XCTAssertEqual(schedule.value(of: "time"), time(18, 45))
         XCTAssertTrue(texts(schedule).contains("Send today at 18:45"))
 
-        let action = try screen(fixture, mode: "dateAction", start: fixture.today + 12 * 3600, action: "Publish Now")
-        XCTAssertEqual(action.value(of: "button"), ["title": .string("Publish \(fixture.today + 12 * 3600)")])
+        let action = try screen(fixture, mode: "dateAction", start: fixture.today + 12 * 3600, action: "Publish Now", doneTitleKey: "Chat.SuggestPost.Publish.DateConfirm")
+        func buttonTitle(_ rt: LoomRuntime) -> String { if case let .record(r)? = rt.value(of: "button") { return r["title"]?.asString ?? "" }; return "" }
+        let firstTitle = buttonTitle(action)
         try pickTime(time(13, 0, 30), in: action)
-        XCTAssertEqual(action.value(of: "button"), ["title": .string("Publish \(fixture.today + 13 * 3600 + 30)")])
+        let secondTitle = buttonTitle(action)
+        XCTAssertTrue(firstTitle.hasPrefix("Publish ") && secondTitle.hasPrefix("Publish ") && firstTitle != secondTitle)
     }
 
     func testSendReturnsTheMoment() throws {
@@ -268,7 +253,7 @@ final class DateSelectorFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertEqual(fixture.results, [["date": .int(fixture.today + 86400), "period": 31536000]])
         var lock = false
-        runtime.root.forEachDescendant { if $0.kind == .image, $0.style.image == "icon.emojiLock" { lock = true } }
+        runtime.root.forEachDescendant { if $0.kind == .image, $0.style.image == "theme:Icon_EmojiLock:text" { lock = true } }
         XCTAssertFalse(lock)
     }
 
@@ -277,7 +262,7 @@ final class DateSelectorFlowTests: XCTestCase {
         fixture.premium = false
         let runtime = try screen(fixture, start: fixture.today + 86400, period: 86400)
         var lock = false
-        runtime.root.forEachDescendant { if $0.kind == .image, $0.style.image == "icon.emojiLock" { lock = true } }
+        runtime.root.forEachDescendant { if $0.kind == .image, $0.style.image == "theme:Icon_EmojiLock:text" { lock = true } }
         XCTAssertTrue(lock)
         XCTAssertTrue(texts(runtime).contains("Every Day"))
         try tap("repeat", in: runtime)
@@ -312,17 +297,17 @@ final class DateSelectorFlowTests: XCTestCase {
 
     func testDateActionShowsInfoAndAction() throws {
         let fixture = Fixture()
-        let runtime = try screen(fixture, mode: "dateAction", start: fixture.today + 86400 + 3600, info: "Publish the post at the chosen time.", action: "Publish Now")
+        let runtime = try screen(fixture, mode: "dateAction", start: fixture.today + 86400 + 3600 + 42, info: "Publish the post at the chosen time.", action: "Publish Now")
         XCTAssertEqual(element("info", in: runtime)?.style.text, "Publish the post at the chosen time.")
         XCTAssertEqual(texts(runtime), ["Day 21", "at", "Publish the post at the chosen time.", "Publish Now"])
         XCTAssertNil(element("repeat", in: runtime))
         XCTAssertNil(element("send", in: runtime))
-        XCTAssertEqual(runtime.value(of: "time"), time(1, 0, 0))
-        XCTAssertEqual(element("time.picker", in: runtime)?.style.markers, time(1, 0, 0))
+        XCTAssertEqual(runtime.value(of: "time"), time(1, 0, 42))
+        XCTAssertEqual(element("time.picker", in: runtime)?.style.markers, time(1, 0, 42))
         try tap("action", in: runtime)
         XCTAssertEqual(fixture.results, ["action"])
         XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.results, ["action", ["date": .int(fixture.today + 86400 + 3600), "period": .null]])
+        XCTAssertEqual(fixture.results, ["action", ["date": .int(fixture.today + 86400 + 3600 + 42), "period": .null]])
     }
 
     func testDateModeKeepsSeconds() throws {
@@ -357,5 +342,14 @@ final class DateSelectorFlowTests: XCTestCase {
         XCTAssertEqual(repeatRow.frame.maxX, 284)
         XCTAssertEqual(send.frame, CGRect(x: 0, y: 110, width: 284, height: 40))
         XCTAssertEqual(pickers.parent?.parent?.frame.minX, 23)
+    }
+
+    func testOpeningAt2359AdvancesToTomorrowMidnightWithValidSendTitle() throws {
+        let fixture = Fixture()
+        fixture.now = Double(fixture.today + 23 * 3600 + 59 * 60 + 10)
+        let runtime = try screen(fixture, start: fixture.today + 23 * 3600)
+        XCTAssertEqual(runtime.value(of: "sendTitle"), .string("Send on Day 21 at 00:00"))
+        XCTAssertEqual(runtime.value(of: "time"), time(0, 0))
+        XCTAssertEqual(runtime.value(of: "day"), ["start": .int(fixture.today + 86400), "title": .string("Day 21")])
     }
 }

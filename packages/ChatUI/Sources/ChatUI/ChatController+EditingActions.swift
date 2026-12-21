@@ -1,16 +1,12 @@
-import Cocoa
-import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import AlertsUI
 import ChatHistoryModel
 import ChatModeTypes
-import FilePanelHooks
 import FeatureNavigation
 import InputDataUI
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMedia
 import TelegramUtils
 
 extension ChatController {
@@ -117,12 +113,10 @@ extension ChatController {
                 return
             }
             
-            if let editState = self?.chatInteraction.presentation.interfaceState.editState, let window = self?.window, let _ = message  {
-                if editState.inputState.inputText != editState.message.text {
-                    verifyAlert_button(for: window, information: L.chat.editCancelText, ok: L.alert.discard, successHandler: { _ in
-                        process()
-                    })
-                } else {
+            if let editState = self?.chatInteraction.presentation.interfaceState.editState, let window = self?.window, let _ = message,
+               editState.inputState.inputText != editState.message.text {
+                LoomAppUI.ask(L.chat.editCancelText, ok: L.alert.discard, for: window) { answer in
+                    guard answer.ok else { return }
                     process()
                 }
             } else {
@@ -135,7 +129,7 @@ extension ChatController {
                 return
             }
             if !context.isPremium {
-                showModalText(for: context.window, text: L.chat.serviceTodoCompletePremium, callback: { _ in
+                LoomAppUI.toast(L.chat.serviceTodoCompletePremium, for: context.window, callback: { _ in
                     AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .todo, true, nil, nil))
                 })
             } else {

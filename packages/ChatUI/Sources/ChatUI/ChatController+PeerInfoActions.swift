@@ -1,5 +1,5 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit; import TelegramTheme
 import TelegramCore
 import Postbox
 import InAppSettings
@@ -33,6 +33,7 @@ extension ChatController {
                     album = nil
                 }
                 
+                let source = strongSelf.opensLinksInRoot ? nil : strongSelf.page
                 if toChat || action != nil, album == nil {
                     
                     if peerId == strongSelf.chatInteraction.peerId {
@@ -57,30 +58,17 @@ extension ChatController {
                             strongSelf.chatInteraction.invokeInitialAction()
                         }
                     } else {
-                        if mode.isSavedMessagesThread {
-                            ChatUIHooks.shared.navigateToChatObserved(strongSelf.linkNavigation?() ?? strongSelf.navigationController, context, .peer(peerId), .init(messageId: postId), action, false, analyticsContext: origin)
-                        } else {
-                            ChatUIHooks.shared.navigateToChatObserved(strongSelf.linkNavigation?() ?? strongSelf.navigationController, context, .peer(peerId), .init(messageId: postId), action, true, analyticsContext: origin)
-                        }
+                        ChatUIHooks.shared.navigateToChatObserved(source, context, .peer(peerId),
+                                                                  .init(messageId: postId), action, !mode.isSavedMessagesThread, analyticsContext: origin)
                     }
-                } else {
-                    
-                    let threadInfo: ThreadInfo? = strongSelf.chatInteraction.threadInfo(peerId, holder: strongSelf.chatLocationContextHolder)
-                    
-                    let stories: PeerExpiringStoryListContext?
-                    if peerId == strongSelf.chatInteraction.peerId {
-                        stories = strongSelf.stories
+                } else if source == nil || source?.navigationController != nil {
+                    let threadInfo = strongSelf.chatInteraction.threadInfo(peerId, holder: strongSelf.chatLocationContextHolder)
+                    let stories = peerId == strongSelf.chatInteraction.peerId ? strongSelf.stories : nil
+                    let mediaOnly = peerId == context.peerId || peerId == PeerId(anonymousSavedMessagesId)
+                    if mode.isSavedMessagesThread && (mediaOnly || LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") != 1) {
+                        ChatUIHooks.shared.pushPeerMedia(source, context, peerId, threadInfo, origin)
                     } else {
-                        stories = nil
-                    }
-                    if let navigation = strongSelf.linkNavigation?() ?? strongSelf.navigationController {
-                        if mode.isSavedMessagesThread {
-                            if let controller = ChatUIHooks.shared.makePeerMediaControllerObserved(context, peerId, threadInfo: threadInfo, isBot: false, analyticsContext: origin) {
-                                navigation.push(controller)
-                            }
-                        } else {
-                            ChatUIHooks.shared.pushPeerInfoObserved(navigation, context, peerId, threadInfo, stories, mediaMode, album, analyticsContext: origin)
-                        }
+                        ChatUIHooks.shared.pushPeerInfoObserved(source, context, peerId, threadInfo, stories, mediaMode, album, analyticsContext: origin)
                     }
                 }
             }
@@ -127,12 +115,8 @@ extension ChatController {
         }
 
         chatInteraction.openProxySettings = { [weak self] in
-            let push: (ViewController) -> Void = { [weak self] controller in
-                self?.navigationController?.push(controller)
-            }
-            if let controller = LoomScreens.controller("proxy.list", context: context, native: ["pushController": push]) {
-                self?.navigationController?.push(controller)
-            }
+            guard let navigation = self?.navigationController else { return }
+            LoomScreens.open("proxy.list", context: context, presentation: .push, navigation: navigation)
         }
 
         chatInteraction.toggleSendAs = { updatedPeerId in
@@ -145,14 +129,14 @@ extension ChatController {
 
         chatInteraction.switchInlinePeer = { [weak self] switchId, initialAction in
             if let strongSelf = self {
-                strongSelf.navigationController?.push(ChatSwitchInlineController(context: context, peerId: switchId, fallbackId:strongSelf.chatInteraction.peerId, fallbackMode: strongSelf.mode, initialAction: initialAction))
+                let controller = ChatController.makePage(context: context, chatLocation: .peer(switchId), initialAction: initialAction)
+                ChatController.binding(controller)?.switchInlineReturn = ChatSwitchInlineReturn(peerId: strongSelf.chatInteraction.peerId, mode: strongSelf.mode)
+                strongSelf.navigationController?.push(controller)
             }
         }
 
         chatInteraction.showEmojiUseTooltip = { [weak self] in
-            if let view = self?.genericView.inputView.emojiView {
-                tooltip(for: view, text: L.emojiPack.moreEmoji)
-            }
+            self?.genericView.inputView.showEmojiTooltip(L.emojiPack.moreEmoji)
         }
 
         chatInteraction.toggleSidebar = { [weak self] in
@@ -171,7 +155,7 @@ extension ChatController {
                 return .zero
             }
             let point = self.genericView.scroll.rect.origin
-            return CGRect(origin: point, size: self.frame.size)
+            return CGRect(origin: point, size: self.genericView.frame.size)
         }
     }
 }

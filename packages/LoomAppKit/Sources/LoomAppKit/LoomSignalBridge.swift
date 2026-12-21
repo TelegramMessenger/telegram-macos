@@ -1,0 +1,182 @@
+import QuartzCore
+@_exported import LoomCore
+@_exported import LoomUI
+@_exported import PlatformLoom
+@_exported import PlatformMac
+@_exported import PlatformServices
+import Strings
+import SwiftSignalKit
+
+extension HandlerPriority: ValueComparable {
+    public func isValueLess(than rhs: HandlerPriority) -> Bool { rawValue < rhs.rawValue }
+}
+private final class ControllerSignalBox {
+    let ready = Promise<Bool>()
+    let isKeyWindow = Promise<Bool>(false)
+    let viewOnStage = ValuePromise<Bool>(false, ignoreRepeated: true)
+    let atomicSize = Atomic<NSSize>(value: .zero)
+    let changes = ValuePipe<Void>()
+}
+private let controllerSignalLock = NSLock()
+private extension LoomController {
+    var signals: ControllerSignalBox {
+        Window.installLoomBridge()
+        if let box = signalBox as? ControllerSignalBox { return box }
+        controllerSignalLock.lock()
+        defer { controllerSignalLock.unlock() }
+        if let box = signalBox as? ControllerSignalBox { return box }
+        let box = ControllerSignalBox()
+        _ = box.atomicSize.swap(currentSize)
+        if didSetReady { box.ready.set(.single(true)) }
+        signalBox = box
+        return box
+    }
+}
+public typealias View = LoomHostView
+public extension View {
+    var _window: Window? { super.window as? Window }
+}
+public extension LoomController {
+    var _window: Window? {
+        get { storedWindow as? Window }
+        set { storedWindow = newValue }
+    }
+    var window: Window? { hostWindow as? Window }
+    var ready: Promise<Bool> { signals.ready }
+    var isKeyWindow: Promise<Bool> { signals.isKeyWindow }
+    var viewOnStage: Signal<Bool, NoError> { signals.viewOnStage.get() }
+    var atomicSize: Atomic<NSSize> { signals.atomicSize }
+}
+
+public extension LoomNavigationHost {
+    var controllerChanges: Signal<Void, NoError> { signals.changes.signal() }
+}
+
+public extension Window {
+    private static let loomBridgeInstalled: Void = {
+        var bridge = LoomWindowBridge()
+        bridge.inLiveSwiping = { ($0 as? Window)?.inLiveSwiping == true }
+        bridge.navigationSwipeBlocked = { ($0 as? Window)?.navigationSwipeBlocked == true }
+        bridge.blocksNavigationSwipe = { ($0 as? Window).map { $0.blocksNavigationSwipe?($0) == true } ?? false }
+        bridge.abortSwiping = { ($0 as? Window)?.abortSwiping() }
+        bridge.acceptsFirstMouse = { ($0 as? Window)?.acceptFirstMouse ?? true }
+        bridge.ensureSwipeBlocker = { w, f in if let w = w as? Window, w.blocksNavigationSwipe == nil { w.blocksNavigationSwipe = f } }
+        bridge.setScrollWheelHandler = { w, o, f in if let w = w as? Window, let o = o as? NSObject { w.set(mouseHandler: { f($0) ? .invoked : .rejected }, with: o, for: .scrollWheel, priority: .gesture) } }
+        bridge.trackSwipe = { w, v, f in (w as? Window)?.trackSwipe(for: v, f) }
+        bridge.removeAllHandlers = { w, o in if let w = w as? Window, let o = o as? NSObject { w.removeAllHandlers(for: o) } }
+        bridge.removeObserver = { w, o in if let w = w as? Window, let o = o as? NSObject { w.removeObserver(for: o) } }
+        bridge.removeKeyHandler = { w, o, code in if let w = w as? Window, let o = o as? NSObject, let key = KeyboardKey(rawValue: code) { w.remove(object: o, for: key) } }
+        bridge.setKeyHandler = { w, o, code, priority, flags, f in
+            guard let window = w as? Window, let o = o as? NSObject, let key = KeyboardKey(rawValue: code) else { return }
+            window.set(handler: f, with: o, for: key, priority: priority, modifierFlags: flags)
+        }
+        bridge.setResponder = { w, o, priority, f in if let w = w as? Window, let o = o as? NSObject { w.set(responder: f, with: o, priority: priority) } }
+        bridge.applyResponderIfNeeded = { ($0 as? Window)?.applyResponderIfNeeded() }
+        LoomView.windowBridge = bridge
+        ContainerLayout.onInstallTokens = { Window.applyLayoutTokens($0) }
+        NavigationBarStyle.blurEnabled = { Platform.current.glass.blurEnabled }
+        NavigationBarStyle.loadBundled = {
+            guard let url = Bundle.module.url(forResource: "navigation.bar", withExtension: "loomb", subdirectory: "Loom"),
+                  let data = try? Data(contentsOf: url), let document = try? Document(data: data, limits: .bundled) else {
+                preconditionFailure("Missing bundled navigation.bar")
+            }
+            return document
+        }
+        LoomController.makeSignalBox = { ControllerSignalBox() }
+        LoomController.onReady = { ($0.signalBox as? ControllerSignalBox)?.ready.set(.single(true)) }
+        LoomController.onSizeChange = { controller, size in _ = (controller.signalBox as? ControllerSignalBox)?.atomicSize.swap(size) }
+        LoomController.onStageChange = { controller, onStage in (controller.signalBox as? ControllerSignalBox)?.viewOnStage.set(onStage) }
+        LoomController.onKeyWindowChange = { controller, isKey in (controller.signalBox as? ControllerSignalBox)?.isKeyWindow.set(.single(isKey)) }
+        LoomController.onNavigationChange = { ($0.signalBox as? ControllerSignalBox)?.changes.putNext(()) }
+        LoomController.waitUntilReady = { controller, action in
+            let disposable = (controller.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { _ in action() })
+            return { disposable.dispose() }
+        }
+    }()
+
+    static func installLoomBridge() { _ = loomBridgeInstalled }
+}
+
+public extension WindowSaver {
+    static func find(for window: Window) -> WindowSaver {
+        find(name: window.name, frame: window.frame, isFullScreen: window.isFullScreen)
+    }
+}
+
+public extension LoomSpinnerBinding {
+    func hold() -> Disposable { ActionDisposable(action: holdToken()) }
+    func bind(_ work: Disposable) { bindCancel { work.dispose() } }
+    func track<T, E>(_ signal: Signal<T, E>, delay: Double) -> Signal<T, E> {
+        delayedProgress(signal, after: delay, immediate: delay == 0) { _ in self.hold() }
+    }
+}
+
+public func withLoomSpinner<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerBinding?, window: Window?, delay: Double = LoomSpinnerBinding.link, cancellable: Bool = true) -> Signal<T, E> {
+    if let progress { return progress.track(signal, delay: delay) }
+    guard let window else { return signal }
+    return pendingToast(signal, for: window, cancellable: cancellable)
+}
+
+public func pendingToast<T, E>(_ signal: Signal<T, E>, for window: Window, delay: Double = LoomSpinnerBinding.control, cancellable: Bool = true, shouldPresent: @escaping () -> Bool = { true }) -> Signal<T, E> {
+    delayedProgress(signal, after: delay) { [weak window] cancel in
+        guard let window, shouldPresent(), let close = LoomSpinnerBinding.presentToast?(window, cancellable, cancel) else { return nil }
+        return ActionDisposable { if Thread.isMainThread { close() } else { Queue.mainQueue().async(close) } }
+    }
+}
+
+private func delayedProgress<T, E>(_ signal: Signal<T, E>, after delay: Double, immediate: Bool = false, show: @escaping (@escaping () -> Void) -> Disposable?) -> Signal<T, E> {
+    Signal { subscriber in
+        let work = MetaDisposable(), presentation = MetaDisposable()
+        let present = { presentation.set(show { work.dispose(); presentation.dispose() }) }
+        let start: Disposable = (immediate && Thread.isMainThread) ? { present(); return EmptyDisposable }() : (Signal<Void, NoError>.single(()) |> SwiftSignalKit.delay(delay, queue: .mainQueue())).startStandalone(next: present)
+        let finish = { start.dispose(); presentation.dispose() }
+        work.set((signal |> deliverOnMainQueue).start(next: subscriber.putNext, error: { finish(); subscriber.putError($0) }, completed: { finish(); subscriber.putCompletion() }))
+        return ActionDisposable { finish(); work.dispose() }
+    }
+}
+
+public func deliverOnImageDisplayQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> {
+    Signal { subscriber in
+        signal.start(next: { v in LoomImagePipeline.deliverOnMain { subscriber.putNext(v) } },
+                     error: { e in LoomImagePipeline.deliverOnMain { subscriber.putError(e) } },
+                     completed: { LoomImagePipeline.deliverOnMain { subscriber.putCompletion() } })
+    }
+}
+
+public extension ImageDataTransformation {
+    func rendered(_ arguments: TransformImageArguments) -> Signal<TransformImageResult, NoError> {
+        Signal { [self] subscriber in
+            let request = render(arguments) { result in
+                if let result { subscriber.putNext(result) }
+                subscriber.putCompletion()
+            }
+            return ActionDisposable { request.cancel() }
+        }
+    }
+}
+
+public extension LoomImageLoad {
+    func display(_ images: Signal<CGImage?, NoError>) {
+        load { update in
+            let sub = (images |> deliverOnImageDisplayQueue).start(next: { update($0, false) })
+            return LoomImageRequest { sub.dispose() }
+        }
+    }
+
+    func display(_ signal: Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments, cached: Signal<TransformImageResult?, NoError> = .single(nil), clear: Bool = true, animate: Bool = false, cacheImage: @escaping (TransformImageResult) -> Void = { _ in }) {
+        let protected = preventsCapture
+        load { update in
+            let results = (protected ? .single(nil) : cached) |> take(1) |> mapToSignal { cached -> Signal<TransformImageResult, NoError> in
+                if clear || cached?.image != nil { update(cached?.image, false) }
+                if cached?.highQuality == true, cached?.image != nil { return .complete() }
+                return signal |> mapToSignal { $0.rendered(arguments) }
+            }
+            let sub = (results |> deliverOnImageDisplayQueue).start(next: { result in
+                guard let image = result.image else { return }
+                if !protected { cacheImage(result) }
+                update(image, animate)
+            })
+            return LoomImageRequest { sub.dispose() }
+        }
+    }
+}

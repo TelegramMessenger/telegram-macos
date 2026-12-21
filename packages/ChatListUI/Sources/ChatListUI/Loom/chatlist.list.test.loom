@@ -2,7 +2,7 @@ test "opening a chat dispatches its row id" {
     expect(element("chat-1").visible)
     expect(contains(element("chat-1").text, "Design team"))
     tap("chat-1")
-    expectCall("chatList.open", args: ["chat-1"])
+    expectCall("app.activateRow", args: ["chat-1", "open"])
     scroll(240)
     expect(!element("chat-1").visible)
 }
@@ -15,30 +15,37 @@ test "RTL renders localized chat titles" {
     expect(contains(element("chat-1").text, "فريق التصميم"))
 }
 
+test "folder captions use the measured spans including links and empty content" {
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true]], "pinned": [], "rest": []])
+    set(viewportWidth: 320)
+    expect(contains(element("empty-text").text, "Edit Folder"))
+    expect(stateCaption("[Read more](filter)", 14).hasLinks)
+    expect(stateCaption("[Read more](filter)", 14).spans[0].link == "filter")
+    expect(stateCaption("**Shared Folder**", 14).spans[0].weight == "medium")
+    expect(stateCaption("**Shared Folder**", 14).spoken == "Shared Folder")
+    expect(stateCaption("", 14).height == 0)
+}
+
 test "all chats and custom folders render their original empty captions" {
-    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360,
-                         "spokenText": "**You have no chats yet**\nStart messaging by clicking the pencil button in the top right corner or go to the Contacts section."]], "pinned": [], "rest": []])
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360]], "pinned": [], "rest": []])
     expect(element("empty-sticker").exists)
     expect(element("empty-text").text == "**You have no chats yet**\nStart messaging by clicking the pencil button in the top right corner or go to the Contacts section.")
-    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true,
-                         "spokenText": "**No chats currently match this folder.**\n\nEdit Folder"]], "pinned": [], "rest": []])
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true]], "pinned": [], "rest": []])
     expect(element("empty-text").text == "**No chats currently match this folder.**\n\n[Edit Folder](filter)")
     handle("emptyLink", args: ["empty", "filter"])
-    expectCall("chatListChrome.emptyLink", args: ["empty", "filter"])
+    expectEvent("editFilter", args: ["empty"])
 }
 
 test "only forum creators get the actions and compact layout suppresses them" {
-    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": false,
-                         "spokenText": "No Topics here yet"]], "pinned": [], "rest": []])
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": false]], "pinned": [], "rest": []])
     expect(element("empty-text").text == "No Topics here yet")
     expect(!element("empty-create-topic").exists && !element("empty-disable-forum").exists)
-    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true,
-                         "spokenText": "No Topics here yet"]], "pinned": [], "rest": []])
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true, "forumId": "17"]], "pinned": [], "rest": []])
     expect(element("empty-create-topic").visible && element("empty-disable-forum").visible)
     tap("empty-create-topic")
     tap("empty-disable-forum")
-    expectCall("chatListChrome.createTopic", args: ["empty"])
-    expectCall("chatListChrome.disableForum", args: ["empty"])
+    expectEvent("newTopic", args: ["empty"])
+    expectCall("peers.setForum", args: ["17", false, true, false])
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true, "compactLayout": true]], "pinned": [], "rest": []])
     expect(!element("empty-text").exists && !element("empty-sticker").exists)
     expect(!element("empty-create-topic").exists && !element("empty-disable-forum").exists)
@@ -47,15 +54,15 @@ test "only forum creators get the actions and compact layout suppresses them" {
     expect(element("empty-create-topic").visible && element("empty-disable-forum").visible)
 }
 
-test "the folder loading sticker hides in compact mode while all chats keeps its spinner" {
+test "the folder loading sticker hides in compact mode while all chats shows its skeleton" {
     set(rows: ["head": [["id": "loading", "kind": "loading", "height": 360, "isFolder": true]], "pinned": [], "rest": []])
     expect(element("loading-sticker").exists)
     expect(element("loading-text").text == "**Adding Chats**\nPlease wait a few moments while\nwe fill this folder for you...")
-    expect(!element("loading-spinner").exists)
+    expect(!element("loading-skeleton").exists)
     set(viewportWidth: 70)
     expect(!element("loading-sticker").exists && !element("loading-text").exists)
     set(rows: ["head": [["id": "loading", "kind": "loading", "height": 360, "isFolder": false]], "pinned": [], "rest": []])
-    expect(element("loading-spinner").visible)
+    expect(element("loading-skeleton").visible)
     expect(!element("loading-sticker").exists && !element("loading-text").exists)
 }
 
@@ -63,21 +70,19 @@ test "grace fallback preserves strings and close availability" {
     set(rows: ["head": [["id": "grace", "kind": "graceBanner", "height": 78, "close": true, "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
     expect(element("grace-card").text == "⚠️ Your Premium subscription is expiring! Don't lose access to exclusive features.")
     tap("grace-card", x: 20, y: 10)
-    expectCall("chatListChrome.bannerOpen", args: ["grace"])
+    expectCall("navigate.premium", args: ["gracePeriod"])
+    expectCall("account.dismissNotice", args: ["premiumGrace"], count: 1)
     tap("grace-close")
-    expectCall("chatListChrome.bannerClose", args: ["grace"])
+    expectCall("account.dismissNotice", args: ["premiumGrace"], count: 2)
+    expectCall("navigate.premium", count: 1)
     set(rows: ["head": [["id": "grace", "kind": "graceBanner", "height": 78, "close": false, "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
     expect(!element("grace-close").exists)
 }
 
-test "session fallback formats RTL and missing account details and preserves action arguments" {
+test "session review preserves RTL and missing account details" {
     set(rows: ["head": [["id": "session", "kind": "session", "height": 120, "device": "Mac", "location": "دبي",
                          "fill": "card", "stroke": "separator", "acceptColor": "accent", "revokeColor": "destructive"]], "pinned": [], "rest": []])
     expect(element("session").text == "Someone just got access to your messages! We detected a new login to your account from Mac, دبي. Is it you? Yes, it's me No, it's not me!")
-    handle("sessionAccept", args: ["session"])
-    handle("sessionRevoke", args: ["session"])
-    expectCall("chatListChrome.sessionAccept", args: ["session"])
-    expectCall("chatListChrome.sessionRevoke", args: ["session"])
     set(rows: ["head": [["id": "session", "kind": "session", "height": 120, "device": "", "location": "",
                          "fill": "card", "stroke": "separator", "acceptColor": "accent", "revokeColor": "destructive"]], "pinned": [], "rest": []])
     expect(contains(element("session").text, "We detected a new login to your account from , . Is it you?"))
@@ -95,38 +100,321 @@ test "notice variants retain their row actions and unknown row kinds render noth
     expect(contains(element("auction").text, "View"))
     tap("update", x: 20, y: 18)
     tap("auction", x: 20, y: 18)
-    expectCall("chatListChrome.bannerOpen", args: ["update"])
-    expectCall("chatList.open", args: ["auction"])
+    expectEvent("openBanner", args: ["update"])
+    expectCall("app.activateRow", args: ["auction", "open"])
     expect(!element("unknown").exists)
 }
 
 test "a long RTL custom banner caption stays intact" {
-    set(rows: ["head": [["id": "custom", "kind": "banner", "height": 92,
-                         "title": [["text": "A very long title for the account notice / تنبيه الحساب"]],
-                         "info": [["text": "Details"]], "close": true, "icon": "", "fill": "card", "stroke": "separator",
-                         "label": "A very long title for the account notice / تنبيه الحساب"]], "pinned": [], "rest": []])
-    expect(element("custom").text == "A very long title for the account notice / تنبيه الحساب Details")
-    set(textAction: [
-        "title": ["spans": [["text": "A very long title for the account notice / تنبيه الحساب"]], "width": 310, "height": 17],
-        "info": ["spans": [["text": "Details"]], "width": 30, "height": 17],
-        "height": 92, "label": "A very long title for the account notice / تنبيه الحساب", "value": "Details"
-    ])
+    set(rows: ["head": [["id": "custom", "kind": "banner", "data": ["kind": "custom", "title": "A very long title for the account notice / تنبيه الحساب", "info": "Details"], "close": true, "icon": ""]], "pinned": [], "rest": []])
+    expect(bannerLayout(rows.head[0].data, 320).label == rows.head[0].data.title)
+    expect(precedingHeight(rows.head[0]) == bannerLayout(rows.head[0].data, bannerViewport()).height)
     tap("custom-card", x: 20, y: 16)
-    expectCall("chatListChrome.bannerOpen", args: ["custom"])
+    expectEvent("openBanner", args: ["custom"])
 }
 
 test "birthday menus still require an avatar and keep the birthday row argument" {
     set(rows: ["head": [["id": "birthday", "kind": "birthday", "height": 60, "avatars": [], "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
     menu("birthday")
-    expectCall("chatList.menu", args: ["birthday"], count: 0)
-    set(rows: ["head": [["id": "birthday", "kind": "birthday", "height": 60, "avatars": ["peerContent:30:8:0:8589934636"],
+    expectCall("app.activateRow", args: ["birthday", "menu"], count: 0)
+    tap("birthday-close")
+    expectCall("account.dismissNotice", args: ["setupBirthday"])
+    set(rows: ["head": [["id": "birthday", "kind": "birthday", "height": 60, "avatars": ["peer:8589934636"],
                          "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
     menu("birthday")
-    expectCall("chatList.menu", args: ["birthday"])
-    set(rows: ["head": [["id": "birthday", "kind": "birthday", "height": 60, "avatars": ["peerContent:30:8:0:8589934636", "peerContent:30:8:0:8589934636"],
+    expectCall("app.activateRow", args: ["birthday", "menu"])
+    set(rows: ["head": [["id": "birthday", "kind": "birthday", "height": 60, "avatars": ["peer:8589934636", "peer:8589934636"],
                          "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
     menu("birthday")
-    expectCall("chatList.menu", args: ["birthday"], count: 2)
+    expectCall("app.activateRow", args: ["birthday", "menu"], count: 2)
     tap("birthday-open")
-    expectCall("chatListChrome.bannerOpen", args: ["birthday"])
+    expectEvent("openBanner", args: ["birthday"])
+    tap("birthday-close")
+    expectCall("account.dismissNotice", args: ["todayBirthdays"])
+    expectEvent("dismissBanner", count: 0)
+}
+
+test "remainingViewportFields fixtures 1" {
+    expect(remainingViewportFields(["head": [], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 0])
+    expect(remainingViewportFields(["head": [["height": 360, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 0])
+    expect(remainingViewportFields(["head": [["height": 360, "id": "empty", "kind": "empty"], ["height": 142, "id": "suspicious", "kind": "session"]], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 0])
+    expect(remainingViewportFields(["head": [["height": 142, "id": "suspicious", "kind": "session"], ["height": 218, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 142])
+    expect(remainingViewportFields(["head": [["height": 78, "id": "deprecated", "kind": "deprecated"], ["height": 282, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 78])
+    expect(remainingViewportFields(["head": [["height": 58, "id": "birthdays", "kind": "birthday"], ["height": 302, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 58])
+    expect(remainingViewportFields(["head": [["id": "space", "kind": "space"], ["height": 35, "id": "g1", "kind": "archive"], ["height": 600, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": true, "heightBefore": 35])
+    expect(remainingViewportFields(["head": [["height": 90, "id": "space", "kind": "space"], ["height": 400, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": true, "heightBefore": 0])
+    expect(remainingViewportFields(["head": [["id": "s1", "kind": "space"], ["id": "s2", "kind": "space"], ["height": 300, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": true, "heightBefore": 0])
+    expect(remainingViewportFields(["head": [["id": "space", "kind": "space"]], "pinned": [["id": "cp1", "kind": "chat"]], "rest": [["height": 600, "id": "loading", "kind": "loading"]]], "loading") == ["followsSpace": true, "heightBefore": 70])
+    expect(remainingViewportFields(["head": [["height": 0, "id": "z1", "kind": "banner"], ["height": 360, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 0])
+    expect(remainingViewportFields(["head": [["height": 35.5, "id": "h1", "kind": "notice"]], "pinned": [["height": 70.25, "id": "p1", "kind": "chat"]], "rest": [["height": 69.75, "id": "r1", "kind": "chat"], ["height": 200, "id": "loading", "kind": "loading"]]], "loading") == ["followsSpace": false, "heightBefore": 175.5])
+    expect(remainingViewportFields(["head": [["height": 1000000000, "id": "huge", "kind": "banner"], ["height": 100, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 1000000000])
+    expect(remainingViewportFields(["head": [["id": "space", "kind": "space"], ["height": 140, "id": "s1", "kind": "session"], ["height": 80, "id": "d1", "kind": "deprecated"], ["height": 62, "id": "b1", "kind": "birthday"]], "pinned": [["id": "p1", "kind": "chat"]], "rest": [["height": 35, "id": "r1", "kind": "archive"], ["height": 300, "id": "empty", "kind": "empty"], ["height": 999, "id": "after", "kind": "session"]]], "empty") == ["followsSpace": true, "heightBefore": 387])
+    expect(remainingViewportFields(["head": [["height": 100, "id": "s1", "kind": "session"], ["height": 150, "id": "s2", "kind": "session"], ["height": 50, "id": "d1", "kind": "deprecated"], ["height": 90, "id": "d2", "kind": "deprecated"], ["height": 40, "id": "b1", "kind": "birthday"], ["height": 64, "id": "b2", "kind": "birthday"], ["height": 200, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 494])
+    expect(remainingViewportFields(["head": [["id": "s1", "kind": "session"], ["id": "d1", "kind": "deprecated"], ["id": "b1", "kind": "birthday"], ["height": 200, "id": "empty", "kind": "empty"]], "pinned": [], "rest": []], "empty") == ["followsSpace": false, "heightBefore": 210])
+    expect(remainingViewportFields(["head": [["id": "مساحة", "kind": "space"], ["height": 84, "id": "تحديث-الحساب", "kind": "deprecated"], ["height": 300, "id": "فارغ-١", "kind": "empty"]], "pinned": [], "rest": []], "فارغ-١") == ["followsSpace": true, "heightBefore": 84])
+    expect(remainingViewportFields(["head": [["id": "space", "kind": "space"], ["height": 120, "id": "s1", "kind": "session"]], "pinned": [["id": "p1", "kind": "chat"]], "rest": [["height": 70, "id": "r1", "kind": "chat"]]], "missing") == ["followsSpace": true, "heightBefore": 260])
+    expect(remainingViewportFields(["head": [["height": 40, "id": "h1", "kind": "notice"]], "pinned": [["id": "p1", "kind": "chat"], ["height": 300, "id": "empty", "kind": "empty"], ["id": "p2", "kind": "chat"]], "rest": [["height": 60, "id": "r1", "kind": "birthday"]]], "empty") == ["followsSpace": false, "heightBefore": 110])
+    expect(remainingViewportFields(["head": [["id": "space", "kind": "space"], ["height": 20, "id": "h0", "kind": "banner"], ["height": 21, "id": "h1", "kind": "banner"], ["height": 22, "id": "h2", "kind": "banner"], ["height": 23, "id": "h3", "kind": "banner"], ["height": 24, "id": "h4", "kind": "banner"], ["height": 25, "id": "h5", "kind": "banner"], ["height": 26, "id": "h6", "kind": "banner"], ["height": 27, "id": "h7", "kind": "banner"], ["height": 28, "id": "h8", "kind": "banner"], ["height": 29, "id": "h9", "kind": "banner"]], "pinned": [["id": "p0", "kind": "chat"], ["id": "p1", "kind": "chat"], ["id": "p2", "kind": "chat"], ["id": "p3", "kind": "chat"], ["id": "p4", "kind": "chat"]], "rest": [["height": 70, "id": "r0", "kind": "chat"], ["height": 70, "id": "r1", "kind": "chat"], ["height": 70, "id": "r2", "kind": "chat"], ["height": 70, "id": "r3", "kind": "chat"], ["height": 70, "id": "r4", "kind": "chat"], ["height": 70, "id": "r5", "kind": "chat"], ["height": 70, "id": "r6", "kind": "chat"], ["height": 70, "id": "r7", "kind": "chat"], ["height": 70, "id": "r8", "kind": "chat"], ["height": 70, "id": "r9", "kind": "chat"], ["height": 100, "id": "loading", "kind": "loading"]]], "loading") == ["followsSpace": true, "heightBefore": 1295])
+}
+
+test "empty and loading rows fill remaining viewport from preceding rows" {
+    set(viewportHeight: 500, spaceHeight: 90, rows: [
+        "head": [
+            ["id": "space", "kind": "space"],
+            ["id": "s1", "kind": "session", "height": 140, "device": "Mac", "location": "Dubai", "fill": "card", "stroke": "separator", "acceptColor": "accent", "revokeColor": "destructive"],
+            ["id": "empty", "kind": "empty", "height": 300, "hideContent": true]
+        ],
+        "pinned": [],
+        "rest": []
+    ])
+    expect(element("empty").frame.height == 270)
+    set(viewportWidth: 310)
+    expect(element("empty").frame.height == 410 - element("s1").frame.height)
+    set(viewportHeight: 0)
+    expect(element("empty").frame.height == 300)
+}
+
+test "first fill skips spacers and loading, includes archive and pins, and freezes order on reveal" {
+    set(filling: true, rows: ["head": [["kind": "space", "id": "space"], ["kind": "archive", "id": "archive", "height": 70]], "pinned": [["kind": "chat", "id": "pin"]], "rest": [["kind": "loading", "id": "loading"], ["kind": "chat", "id": "chat"]]])
+    handle("beginFill")
+    expect(fillOrder() == ["archive", "pin", "chat"])
+    expect(!topicRows())
+    handle("revealFill")
+    expect(state("writeIds") == ["archive", "pin", "chat"])
+    set(rows: ["head": [], "pinned": [], "rest": [["kind": "chat", "id": "topic", "topicIcon": "general"]]])
+    expect(topicRows())
+    expect(state("writeIds") == ["archive", "pin", "chat"])
+}
+
+test "community and story avatars keep separate targets from unread previews" {
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["kind": "chat", "id": "club", "title": "Club", "topicIcon": "", "avatar": "peer:1", "community": true, "badge": "12", "canPreview": true],
+        ["kind": "chat", "id": "friend", "title": "Friend", "topicIcon": "", "avatar": "peer:2", "story": ["total": 2, "unseen": 1], "badge": ""]
+    ]])
+    expect(element("avatar-club").frame.width == 50)
+    expect(element("avatar-club").frame.height == 50)
+    expect(element("avatar-friend").frame.width == 50)
+    expect(element("avatar-friend").frame.y == element("avatar-club").frame.y + 70)
+    expect(element("preview-club").frame.height < 30)
+    tap("avatar-club")
+    expectCall("app.activateRow", args: ["club", "community"])
+    tap("avatar-friend")
+    expectCall("app.activateRow", args: ["friend", "story"])
+    tap("preview-club")
+    expectCall("app.activateRow", args: ["club", "preview"])
+    expectCall("app.activateRow", args: ["club", "open"], count: 0)
+}
+
+test "compact skin rows preserve the open action" {
+    set(tokens: ["chatRowHeight": 56])
+    expect(element("chat-1").frame.height == 56)
+    expect(element("chat-2").frame.y == element("chat-1").frame.y + 56)
+    tap("chat-2")
+    expectCall("app.activateRow", args: ["chat-2", "open"])
+}
+
+test "story rings use raw counters and keep forum and close-friends suffixes" {
+    expect(storyRing(["story": ["total": 5, "unseen": 2, "closeFriends": true, "forum": true, "live": true]]) == "chatlist-ring:5:2:1fl")
+    expect(storyRing(["story": ["total": 1, "unseen": 0]]) == "chatlist-ring:1:0:0")
+    expect(storyRing(["story": ["total": 5, "unseen": 2, "own": true, "live": true]]) == "")
+    expect(storyRing(["topicIcon": "general", "story": ["total": 5, "unseen": 2, "forum": true]]) == "")
+    expect(storyRing(["story": ["total": 0, "live": true]]) == "")
+}
+
+test "live badges suppress activity and presence even with no ordinary stories" {
+    expect(live(["story": ["total": 0, "live": true, "badgeHeight": 16]]))
+    expect(liveTop(["story": ["live": true, "badgeHeight": 16]]) == 49)
+    expect(!online(["online": true, "story": ["live": true]]))
+    expect(!call("call", [["call": true, "story": ["live": true]]]))
+    expect(!live(["story": ["own": true, "live": true]]))
+    expect(online(["online": true, "story": ["own": true, "live": true]]))
+    expect(call("call", [["call": true, "story": ["own": true, "live": true]]]))
+    expect(!call("call", [["call": true, "topicIcon": "topic"]]))
+}
+
+test "child topics suppress subscription and timer adornments and opened forums hide reply marks" {
+    expect(star(["star": true]))
+    expect(!star(["star": true, "topicIcon": "general"]))
+    expect(timer(["timer": ["seconds": 30], "topicIcon": "general"]) == "")
+    expect(timer(["timer": ["seconds": 30], "story": ["live": true]]) == "")
+    expect(storyReply(["storyReply": true]))
+    expect(!storyReply(["storyReply": true, "forum": true]))
+    expect(badgeMuted(["muted": true, "badgeMuted": false]))
+    expect(badgeMuted(["muted": false, "badgeMuted": true]))
+    expect(!badgeMuted(["muted": false, "badgeMuted": false]))
+}
+
+test "archive previews join chat names, colour unread names with their comma, and fall back to the story count" {
+    expect(archiveText(["peers": [["title": "Ann", "unread": true], ["title": "", "unread": false], ["title": "Bob", "unread": false], ["title": "Cy", "unread": true]], "text": [], "storyCount": 2]) == [["text": "Ann, ", "color": "chatListArchiveName"], ["text": "Bob, "], ["text": "Cy", "color": "chatListArchiveName"]])
+    expect(archiveText(["peers": [], "text": [["text": "Hi"]], "storyCount": 3]) == [["text": "Hi"]])
+    expect(archiveText(["peers": [], "text": [], "storyCount": 3]) == [["text": "3 Stories"]])
+    expect(archiveText(["peers": [["title": "", "unread": true]], "text": [], "storyCount": 0]) == [])
+}
+
+test "the title line reserves the status control, outgoing check, closed topic and draft date slots from raw fields" {
+    expect(titleGap(["closed": false, "secret": false], "", "", "") == 3)
+    expect(titleGap(["closed": false, "secret": false, "statusReserve": 40, "peerStatus": ["width": 20]], "peerStatus:1", "", "") == 20)
+    expect(titleGap(["closed": false, "secret": false, "statusReserve": 20], "", "icon.peerVerified", "") == 20)
+    expect(titleGap(["closed": false, "secret": false, "statusReserve": 20], "", "icon.peerPremium", "") == 4)
+    expect(titleGap(["closed": false, "secret": false, "outgoingRead": true], "", "", "icon.chatListRead") == 17)
+    expect(titleGap(["closed": false, "secret": false, "outgoingRead": false], "", "", "icon.chatListSent") == 11)
+    expect(titleGap(["closed": false, "secret": false, "outgoingRead": true, "failed": true], "", "", "icon.chatListFailed") == 19)
+    expect(titleGap(["closed": false, "secret": false, "outgoingRead": false, "sending": true], "", "", "icon.chatListSending") == 11)
+    expect(titleGap(["closed": true, "secret": false, "outgoingRead": true, "closedTopic": true], "", "", "") == 29)
+    expect(titleGap(["closed": false, "secret": false, "closedTopic": true], "", "", "") == 13)
+    expect(titleGap(["closed": false, "secret": false, "short": true], "", "", "") == 23)
+    expect(titleGap(["closed": false, "secret": false, "peerless": true, "statusReserve": 40, "outgoingRead": true, "short": true], "", "", "icon.chatListRead") == 23)
+    expect(titleGap(["closed": false, "secret": false, "outgoingRead": true, "date": "09:30", "dateContext": ["hasDraft": true, "sponsored": false, "psaType": nil]], "", "", "") > 40)
+    expect(titleGap(["closed": false, "secret": false, "date": "09:30", "dateContext": ["hasDraft": true, "sponsored": true, "psaType": nil]], "", "", "") == 3)
+    expect(titleGap(["closed": false, "secret": false, "date": "09:30", "dateContext": ["hasDraft": false, "sponsored": false, "psaType": "covid"]], "", "", "") == 3)
+    expect(monoForumInset(["muted": true], "", "icon.peerVerified") == 1)
+    expect(monoForumInset(["muted": false], "", "") == 4)
+}
+
+test "unread badges, sender and topic captions are sized from the raw badge text and the list width" {
+    expect(previewReserve(["badge": "8", "pinned": false, "mention": false, "gram": false, "reaction": false, "poll": false, "assistant": false, "miniApp": false]) == 25)
+    expect(previewReserve(["badge": " ", "pinned": false, "mention": false, "gram": false, "reaction": false, "poll": false, "assistant": false, "miniApp": false]) == 25)
+    expect(previewReserve(["badge": "12345", "pinned": false, "mention": false, "gram": false, "reaction": false, "poll": false, "assistant": false, "miniApp": false]) == 47)
+    set(rows: ["head": [], "pinned": [], "rest": [], "width": 380])
+    expect(senderLimits(["badge": "3", "mention": true, "gram": false, "reaction": false, "poll": false, "assistant": false, "closed": false, "failed": false, "sending": false, "outgoingRead": true, "senderName": "Alice", "peerKind": "group", "senderAvatar": "avatar.1", "topic": "Design"]) == [96.5, 160])
+    expect(senderLimits(["badge": "3", "mention": true, "gram": false, "reaction": false, "poll": false, "assistant": false, "closed": false, "failed": false, "sending": false, "outgoingRead": true, "senderName": "Alice", "peerKind": "group", "senderAvatar": "", "topic": "Design"]) == [96.5, 183])
+    expect(senderLimits(["badge": "", "mention": false, "gram": false, "reaction": false, "poll": false, "assistant": false, "closed": false, "failed": false, "sending": false, "outgoingRead": nil, "senderName": "Alice", "peerKind": "group", "senderAvatar": "avatar.1", "topic": "Design"]) == [131.5, 230])
+    expect(denseSenderMax(["badge": "3", "mention": true, "gram": false, "reaction": false, "poll": false, "assistant": false, "closed": false, "failed": false, "sending": false, "outgoingRead": true, "senderName": "Alice", "peerKind": "group", "senderAvatar": "avatar.1", "topic": ""]) == 160)
+    set(rows: ["head": [], "pinned": [], "rest": [], "width": 120])
+    expect(senderLimits(["badge": "3", "mention": true, "gram": false, "reaction": false, "poll": false, "assistant": false, "closed": false, "failed": false, "sending": false, "outgoingRead": true, "senderName": "Alice", "peerKind": "group", "senderAvatar": "avatar.1", "topic": "Design"]) == [6.5, 26.5])
+}
+
+test "a new login can be confirmed or revoked only with a review id" {
+    set(viewportWidth: 205, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "rest": [], "pinned": []])
+    expect(contains(element("login-info").text, "Tablet, London"))
+    expect(element("login-card").frame.width == 195)
+    expect(element("login").frame.height == element("login-title").frame.height + element("login-info").frame.height + 64)
+    expect(element("login-accept").frame.x * 2 == floor(element("login-accept").frame.x * 2))
+    expect(element("login-revoke").frame.x > 97)
+    tap("login-accept")
+    expectCall("session.review", args: ["-42", true])
+    expectCall("ui.toast", count: 1)
+    handle("openSessions")
+    expectCall("ui.push", args: ["settings.sessions"])
+    tap("login-revoke")
+    expectCall("session.review", args: ["-42", false])
+    expectCall("ui.modal", args: ["passkeys.suspiciousrevoke", ["device": "Tablet", "location": "London"], ""])
+    handle("reviewLogin", args: [[:], false])
+    expectCall("session.review", count: 2)
+}
+
+test "the system notice is snoozed only with the third button" {
+    scenario("keepDeprecated")
+    handle("openDeprecated")
+    expectCall("ui.ask", count: 1)
+    expectCall("account.dismissNotice", count: 0)
+}
+
+test "the third button snoozes the system notice" {
+    scenario("hideDeprecated")
+    handle("openDeprecated")
+    expectCall("account.dismissNotice", args: ["systemDeprecated"], count: 1)
+}
+
+test "system and premium notices reserve their measured height after resize" {
+    set(rows: ["head": [["kind": "deprecated", "id": "os", "height": 70], ["kind": "graceBanner", "id": "expiry", "height": 78]], "pinned": [], "rest": []])
+    set(viewportWidth: 220)
+    expect(remainingViewportFields(rows, "empty").heightBefore == deprecatedLayout(220).height + graceLayout(220).height)
+    expect(deprecatedLayout(220).info.height > deprecatedLayout(460).info.height)
+    set(viewportWidth: 320)
+    expect(deprecatedLayout(320).label == "Update macOS")
+    set(viewportWidth: 460)
+    expect(remainingViewportFields(rows, "empty").heightBefore == deprecatedLayout(460).height + graceLayout(460).height)
+}
+
+test "dismiss the folder update shown even if the selected tab changes" {
+    set(viewportWidth: 280)
+    set(rows: ["head": [["id": "update", "kind": "notice", "folderUpdate": true, "folderId": 7, "updateCount": 12, "height": 40]], "pinned": [], "rest": []])
+    expect(contains(element("update").text, "12"))
+    expect(element("update").frame.height == folderLayout(12, 280).height)
+    handle("dismissNotice", args: [["folderId": 7]])
+    expectCall("folders.dismissUpdates", args: [7])
+    expectEvent("dismissBanner", count: 0)
+}
+
+test "open the only bid for its recipient" {
+    scenario("oneBid")
+    expect(contains(element("bid").text, "Upcoming Auction"))
+    expect(bidNotice().title[0].emoji == "sticker:123")
+    tap("bid-view")
+    expectCall("navigate.giftAuction", args: ["123", "999"])
+    expect(!openingAuction)
+}
+
+test "multiple bids open the active list" {
+    scenario("manyBids")
+    tap("bid-view")
+    expectCall("ui.modal", args: ["stars.auction.list", [:], ""])
+    expectCall("navigate.giftAuction", count: 0)
+}
+
+test "a removed bid reports the missing auction and resets loading" {
+    scenario("expiredBid")
+    handle("openAuction")
+    expectCall("ui.toast", args: ["Auction doesn't exist"])
+    expect(!openingAuction)
+}
+
+test "birthday captions count every contact and show at most two avatars" {
+    expect(contains(birthdayLayout(["kind": "birthday", "birthdayName": "Ada", "birthdayCount": 1, "avatars": ["peer:1"]], 320).label, "Ada"))
+    expect(birthdayLayout(["kind": "birthday", "birthdayCount": 3, "avatars": ["peer:1", "peer:2"]], 320).title.width <= 207)
+    expect(75 + birthdayLayout(["kind": "birthday", "birthdayCount": 2, "avatars": ["peer:1", "peer:2"]], 300).title.width <= 262)
+    expect(55 + birthdayLayout(["kind": "birthday", "birthdayCount": 1, "birthdayName": "Ada", "avatars": ["peer:1"]], 300).title.width <= 262)
+    expect(15 + birthdayLayout(["kind": "birthday", "birthdayCount": 0, "avatars": []], 300).title.width <= 262)
+    expect(precedingHeight(["kind": "birthday", "birthdayCount": 3, "avatars": ["peer:1", "peer:2"]]) == birthdayLayout(["kind": "birthday", "birthdayCount": 3, "avatars": ["peer:1", "peer:2"]], bannerViewport()).height)
+    expect(birthdayLayout(["birthdayCount": 0, "avatars": []], 320).label == "Add your birthday! 🎂")
+}
+
+test "birthday suggestion opens gift flow from card and link and keeps close clear of text" {
+    set(viewportWidth: 300, rows: ["width": 300, "head": [["id": "birthdays", "kind": "birthday", "height": 60, "avatars": ["peer:1", "peer:2"], "birthdayCount": 2]], "pinned": [], "rest": []])
+    expect(element("birthdays-close").frame.x >= 268)
+    tap("birthdays-open", x: 160, y: 25)
+    expectEvent("openBanner", args: ["birthdays"])
+    tap("birthdays-open", x: 145, y: 14)
+    expectEvent("openBanner", args: ["birthdays"], count: 2)
+    tap("birthdays-close")
+    expectCall("account.dismissNotice", args: ["todayBirthdays"])
+}
+
+test "pin moves update the visible order and ignore invalid positions" {
+    set(rows: ["head": [], "pinned": [rows.pinned[0], rows.rest[0], rows.rest[1]], "rest": []])
+    handle("reorder", args: [0, 2])
+    expect(state("rows").pinned[2].id == "chat-1")
+    expectCall("chats.movePinned", args: [0, 2])
+    handle("reorder", args: [2, 0])
+    expect(state("rows").pinned[0].id == "chat-1")
+    expectCall("chats.movePinned", args: [2, 0])
+    handle("reorder", args: [-1, 0])
+    handle("reorder", args: [1, 1])
+    handle("reorder", args: [0, 3])
+    expectCall("chats.movePinned", count: 2)
+}
+
+test "list paging, native file drops and menu actions retain their target" {
+    handle("scrollEnd", args: [])
+    expectCall("chats.pageDialogs", args: ["bottom"])
+    handle("drop", args: ["chat-2", ["file.jpg"], "paste"])
+    expectCall("app.dropOnRow", args: ["chat-2", ["file.jpg"], "paste"])
+    handle("rowMenuHover", args: ["mute"])
+    expectCall("app.rowMenuChoice", args: ["mute", true])
+    handle("rowMenuPick", args: ["mute"])
+    expectCall("app.rowMenuChoice", args: ["mute", false])
+}
+
+test "forum rail avatars stay in the exposed column and topics retain individual actions" {
+    set(tokens: ["forumRailWidth": 76, "chatRowHeight": 62, "chatTopicRowHeight": 68, "chatTopicIcon": 22, "chatTopicTextLeading": 44])
+    set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "rail", "kind": "chat", "avatar": "avatar", "title": "Group_Forum", "compact": true, "hidden": true, "topicIcon": "", "forumOpen": true, "badge": "3"]]])
+    expect(element("avatar-rail").frame.x == 12 && element("avatar-rail").frame.width == 51)
+    expect(element("rail").frame.height == 68)
+    set(rows: ["width": 270, "head": [], "pinned": [], "rest": [["id": "topic", "kind": "chat", "title": "Lab", "topicIcon": ":0:16478047:0:Lab", "date": "Tue", "badge": "", "typing": "", "tags": [], "text": []]]])
+    expect(element("topic").frame.height == 68)
+    expect(topicDate(["topicYMD": [2026, 3, 2]], "3/2/26") == "02/03/26")
+    expect(topicDate(["topicYMD": [2026, 3, 2]], "Tue") == "Tue")
+    tap("topic")
+    expectCall("app.activateRow", args: ["topic", "open"])
 }

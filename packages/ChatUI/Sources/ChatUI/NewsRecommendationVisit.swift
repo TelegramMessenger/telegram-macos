@@ -1,3 +1,4 @@
+import PlatformServices
 import AppKit
 import Postbox
 import TelegramCore
@@ -5,40 +6,39 @@ import TelegramCore
 public final class NewsRecommendationVisit {
     private static let activeVisits = NSMapTable<NSWindow, NewsRecommendationVisit>.weakToWeakObjects()
 
-    private let recommendation: EngineFeedRecommendation
+    private let recommendation: EngineFeedRecommendation?
     private let uptime: () -> TimeInterval
     private var backgroundedAt: TimeInterval?
     private var observers: [NSObjectProtocol] = []
     private var ended = false
 
-    public convenience init(recommendation: EngineFeedRecommendation) {
-        self.init(recommendation: recommendation, uptime: { ProcessInfo.processInfo.systemUptime })
+    let translation: (from: String, to: String)?
+    public convenience init?(attribution recommendation: EngineFeedRecommendation?, translation: (from: String, to: String)?) {
+        guard recommendation != nil || translation != nil else { return nil }
+        self.init(recommendation: recommendation, translation: translation, uptime: { ProcessInfo.processInfo.systemUptime })
     }
 
-    init(recommendation: EngineFeedRecommendation, uptime: @escaping () -> TimeInterval) {
+    public convenience init(recommendation: EngineFeedRecommendation) { self.init(recommendation: recommendation, translation: nil) }
+
+    init(recommendation: EngineFeedRecommendation?, translation: (from: String, to: String)? = nil, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.translation = translation
         self.recommendation = recommendation
         self.uptime = uptime
         let center = NotificationCenter.default
         self.observers = [
-            center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main) { [weak self] _ in
                 self?.didResignActive()
             },
-            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            center.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: .main) { [weak self] _ in
                 self?.didBecomeActive()
             }
         ]
     }
 
-    deinit {
-        for observer in self.observers {
-            NotificationCenter.default.removeObserver(observer)
-        }
-    }
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     func didResignActive() {
-        if self.backgroundedAt == nil {
-            self.backgroundedAt = self.uptime()
-        }
+        self.backgroundedAt = self.backgroundedAt ?? self.uptime()
     }
 
     func didBecomeActive() {
@@ -59,10 +59,10 @@ public final class NewsRecommendationVisit {
     }
 
     func attribution(for messageId: MessageId) -> EngineFeedAttribution? {
-        guard !self.ended, messageId.peerId == self.recommendation.messageId.peerId else { return nil }
+        guard !self.ended, let recommendation, messageId.peerId == recommendation.messageId.peerId else { return nil }
         return EngineFeedAttribution(
-            recommendation: self.recommendation,
-            role: messageId == self.recommendation.messageId ? .opened : .neighbour
+            recommendation: recommendation,
+            role: messageId == recommendation.messageId ? .opened : .neighbour
         )
     }
 }

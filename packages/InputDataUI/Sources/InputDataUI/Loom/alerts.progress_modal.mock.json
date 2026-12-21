@@ -1,0 +1,23 @@
+{
+  "width": 60,
+  "height": 60,
+  "state": {
+    "data": {
+      "mode": "pending",
+      "cancellable": true,
+      "hairline": 0.5
+    }
+  },
+  "scenarios": {
+    "dark": {
+      "theme": "dark",
+      "state": {
+        "data": {
+          "mode": "pending",
+          "cancellable": false,
+          "hairline": 0.5
+        }
+      }
+    }
+  }
+}

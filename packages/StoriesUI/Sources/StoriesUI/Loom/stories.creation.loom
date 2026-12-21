@@ -1,25 +1,50 @@
 meta presentation = "modal"
 meta size = "fixed"
+meta sizeToWindow = "modalSize"
 meta width = 420
 meta height = 700
 meta header = false
 meta border = false
 meta modalBackground = "clear"
-meta background = "#0e0e0e"
+meta background = "clear"
 meta analytics = "stories.creation"
 meta structuralAnimation = 0
+meta tokens = ["fieldText": "white", "fieldPlaceholder": "white@0.72"]
 
+import account
 import motion
-import storyCreation
+import "./stories.creation.policy.loom"
+import stories
+import time
 import ui
 import videoTrim
 
+state session = ""
+state premium = nil from account.isPremium()
+state modalSize = nil
 state viewWidth = 420.0
 state viewHeight = 700.0
 state pendingDismiss = false
+state previewTransitioning = false
+state handoff = nil
+state previewVeil = ""
+state shutterFlashes = 0
+state dualInset = nil
+state insetSelection = nil
+state collageGuides = nil
+state cameraMotion = nil
+state dismissPose = ["x": 0.0, "y": 0.0, "opacity": 1.0]
+state dismissJob = nil
+state dismissMotion = ["key": 0, "kind": "", "x": [], "y": [], "opacity": [], "duration": 0.0, "curve": "linear", "opacityCurve": "linear"]
+state blurDrag = nil
 state reduceMotion = false from motion.reduced()
 state shutterDx = 0.0
 state shutterDy = 0.0
+state shutterHold = nil
+state shutterRequested = false
+state shutterStopping = false
+state shutterLock = false
+state shutterFlipped = false
 state trimFocus = ""
 state timelineT = nil from videoTrim.state("timeline", trimRowW(), trimMainH(), trimMainAdjoin())
 state noteTimelineT = nil from videoTrim.state("noteTimeline", trimNoteW(), trimNoteH(), trimNoteAdjoin())
@@ -40,11 +65,10 @@ state s = [
     "hasSource": false,
     "isVideo": false,
     "isEditingCaption": false,
-    "isPreviewTransitioning": false,
     "hasActiveGesture": false,
     "hasPicker": false,
     "videoInsetSelected": false,
-    "needsDraftConfirmation": false,
+    "draftContext": ["imported": true, "period": 24],
     "hasNoteCamera": false,
     "hasCollageTiles": false,
     "isEditingCollageFromEditor": false,
@@ -55,14 +79,9 @@ state s = [
     "videoMode": false,
     "recording": false,
     "recordingLocked": false,
-    "recordingHolding": false,
-    "recordingClock": "00:00",
-    "recordingHint": "",
-    "recordingLockReady": false,
+    "recordingSeconds": 0,
     "capturePending": false,
     "shutterEnabled": false,
-    "shutterState": nil,
-    "shutterProgress": 0.0,
     "canSwitchCamera": false,
     "flipEnabled": false,
     "canUseDualCamera": false,
@@ -73,21 +92,16 @@ state s = [
     "drafts": [],
     "hasCollage": false,
     "collageReady": false,
-    "collageRowsKey": "2-2",
+    "collageRows": [2, 2],
     "collageTileCount": 0,
     "collageTotalCount": 0,
-    "collageButtonVisible": true,
     "collageButtonEnabled": true,
-    "collageButtonSelected": false,
     "collageIsEditorMode": false,
     "editingVideoTile": false,
     "editingAudibleTile": false,
     "collageTilePlaying": false,
     "collageTileVolume": 1.0,
-    "collageTileVolumeLabel": "100%",
-    "canEdit": true,
     "isPlaying": false,
-    "canPlay": false,
     "isMuted": false,
     "period": 24,
     "captionHeight": 37.0,
@@ -107,56 +121,209 @@ state s = [
     "linkURL": nil,
     "clipIndex": 0,
     "clipCount": 0,
-    "enhanceVisible": false,
-    "enhancePercent": 0,
-    "adjustmentSection": 0,
-    "adjustmentTools": [],
-    "tintBand": 0,
-    "tintColor": -1,
-    "tintHex": "#ffffff",
-    "tintIntensity": 0.5,
-    "tintSwatches": [],
-    "blurMode": 0,
-    "blurIntensity": 0.5,
-    "blurGuideVisible": false,
-    "curveChannel": 0,
-    "curvePoints": [0.0, 0.25, 0.5, 0.75, 1.0],
-    "curveColor": "#ffffff",
-    "blurGuide": ["rings": [], "dotX": 0.0, "dotY": 0.0],
-    "histogramRev": 0,
-    "stageRev": 0
-] from storyCreation.state()
+    "blurGuide": nil,
+    "histograms": [],
+    "isPremium": false
+] from stories.composer(session)
+state mentionQuery = nil
+state matches = nil from stories.mentionPeers(session, mentionQuery)
+
+func mentionIds(results) = map(filter(results.peers, p => p.username != "" && (results.query == "" || p.user)), p => p.id)
+
+on captionQuery(query) { mentionQuery = query }
+
+on change(name) {
+    if name == "matches" && matches != nil && matches.query == mentionQuery {
+        ui.publish(["suggestions", matches.query, mentionIds(matches)])
+    }
+}
+func collageRowsKey() = join(map(s.collageRows, rows => str(rows)), "-")
+state enhanceShown = false
+state adjSection = 0
+state tintBand = 0
+state curveChannel = 0
+
+on windowSize(width, height) {
+    let available = min(790, max(360, height - 28))
+    let fitted = min(max(260, width - 24), max(260, (available - 88) * 9 / 16 + 20))
+    modalSize = [fitted, min(available, (fitted - 20) * 16 / 9 + 88)]
+    emit("viewport", modalSize[0], modalSize[1])
+}
 
 on appear() {
-    storyCreation.start()
+    ui.publish(["start"])
+}
+
+on alert(kind) {
+    if kind == "saveFailed" {
+        ui.toast(l10n("UnknownError"))
+    } else if kind == "cameraAccessRequired" {
+        ui.info(l10n("StoryCreationController.CameraAccessRequired"))
+    } else if kind == "collageFileLimit" {
+        ui.info(l10n("StoryCreationController.CollageFileLimit"))
+    } else if kind == "combineCamerasFailed" {
+        ui.info(l10n("StoryCreationController.CombineCamerasFailed"))
+    } else if kind == "dualCameraOpenFailed" {
+        ui.info(l10n("StoryCreationController.DualCameraOpenFailed"))
+    } else if kind == "joinRecordingsFailed" {
+        ui.info(l10n("StoryCreationController.JoinRecordingsFailed"))
+    } else if kind == "mediaOpenFailed" {
+        ui.info(l10n("StoryCreationController.MediaOpenFailed"))
+    } else if kind == "recordingZoomFailed" {
+        ui.info(l10n("StoryCreationController.RecordingZoomFailed"))
+    } else if kind == "saveDraftFailed" {
+        ui.info(l10n("StoryCreationController.SaveDraftFailed"))
+    } else if kind == "videoNoteCameraAccessRequired" {
+        ui.info(l10n("StoryCreationController.VideoNoteCameraAccessRequired"))
+    } else if kind == "videoNoteCameraUnavailable" {
+        ui.info(l10n("StoryCreationController.VideoNoteCameraUnavailable"))
+    } else if kind == "videoNoteRecordingFailed" {
+        ui.info(l10n("StoryCreationController.VideoNoteRecordingFailed"))
+    } else if kind == "videoRecordingFailed" {
+        ui.info(l10n("StoryCreationController.VideoRecordingFailed"))
+    }
+}
+
+on alertThen(kind) {
+    let text = kind == "audioOpenFailed" ? l10n("StoryCreationController.AudioOpenFailed") : kind == "photosImportFailed" ? l10n("StoryCreationController.PhotosImportFailed") : l10n("StoryCreationController.PhotosImportPartiallyFailed")
+    let answer = await ui.ask(["title": nil, "text": text, "single": true])
+    ui.publish(["alertClosed", answer.ok])
 }
 
 on dismissNow() {
-    storyCreation.cleanup()
+    ui.publish(["cleanup"])
     ui.done()
 }
 
 on posted() {
-    storyCreation.cleanup()
+    ui.publish(["cleanup"])
     ui.done()
 }
 
+on previewHandoff(active, h) {
+    previewTransitioning = active
+    handoff = active ? h : nil
+}
+
+on previewReveal(name) {
+    previewVeil = name
+    await time.sleep(300)
+    if previewVeil == name {
+        previewVeil = ""
+    }
+}
+
+func shutterAction() = s.recording ? "stop" : s.videoMode ? "record" : "photo"
+
+func shutterRelease() = s.recording ? (shutterStopping || !shutterLock ? "stop" : "lock")
+    : shutterRequested ? "cancel" : shutterAction()
+
+on shutterPressed(pressed) {
+    shutterHold.cancel()
+    shutterHold = nil
+    if pressed {
+        shutterRequested = false
+        shutterStopping = s.recordingLocked == true
+        shutterDx = 0.0
+        shutterDy = 0.0
+        shutterLock = false
+        shutterFlipped = false
+        if !s.recording && !s.videoMode {
+            shutterHold = after(0.3) {
+                shutterRequested = true
+                ui.publish(["shutter", "hold"])
+            }
+        }
+    }
+    ui.publish(["shutter", pressed ? "press" : shutterRelease()])
+}
+
+on shutterDragged(dx, up, ended) {
+    shutterDx = ended ? 0.0 : dx
+    shutterDy = ended ? 0.0 : up
+    if !ended {
+        let hint = shutterHint(dx, up, creatorCanFlip())
+        shutterLock = hint == 2
+        if s.recording && !s.recordingLocked {
+            if dx < 30.0 {
+                shutterFlipped = false
+            }
+            if hint == 3 && dx > 60.0 && !shutterFlipped && !s.cameraControls.switching {
+                shutterFlipped = true
+                ui.publish(["switchCamera"])
+            }
+            if hint == 0 {
+                ui.publish(["shutterZoom", shutterHoldZoom(up)])
+            }
+        }
+    }
+}
+
+on shutterFlash() {
+    shutterFlashes += 1
+}
+
+on dualInset(inset) {
+    dualInset = inset
+}
+
+on insetSelection(selection) {
+    insetSelection = selection
+}
+
+on collageGuides(guides) {
+    collageGuides = guides
+}
+
+on cameraReady() {
+    cameraMotion = reduceMotion ? nil : cameraRevealMotion()
+}
+
+on cameraSwap(start, viewfinder, radius) {
+    cameraMotion = reduceMotion ? nil : cameraSwapMotion(start, viewfinder, radius)
+}
+
+on dismissTrack(kind, value) {
+    dismissJob.cancel()
+    dismissMotion = dismissRest(dismissMotion.key)
+    dismissPose = reduceMotion ? dismissPoseAt("camera", 0.0) : dismissPoseAt(kind, value)
+}
+
+on dismissSettle(kind, complete) {
+    dismissJob.cancel()
+    if reduceMotion || (kind == "editor" && dismissPose.y == 0) {
+        dismissPose = dismissPoseAt(kind, 0)
+        dismissMotion = dismissRest(dismissMotion.key)
+        ui.publish(["dismissSettled", kind])
+    } else {
+        let from = dismissPose
+        let to = kind == "camera" ? (complete ? dismissCameraGone() : dismissPoseAt("camera", 0.0)) : (complete ? dismissEditorLeave(from.y) : dismissPoseAt("editor", 0.0))
+        dismissMotion = dismissSettleMotion(dismissMotion.key + 1, kind, complete, from, to)
+        dismissPose = to
+        dismissJob = after(dismissMotion.duration) {
+            let settled = dismissMotion.kind
+            dismissMotion = dismissRest(dismissMotion.key)
+            ui.publish(["dismissSettled", settled])
+        }
+    }
+}
+
 on close() {
-    if !s.isPreviewTransitioning {
+    if !previewTransitioning {
         if s.hasPicker {
-            storyCreation.cancelPicker()
+            ui.publish(["cancelPicker"])
         } else if s.hasActiveGesture {
-            storyCreation.cancelGesture()
+            ui.publish(["cancelGesture"])
         } else if s.editingSoundtrack {
-            storyCreation.finishSoundtrackEdit(false)
-        } else if s.mode == "collageEdit" {
-            storyCreation.finishCollageTileEdit(false)
+            ui.publish(["finishSoundtrackEdit", false])
+        } else if creatorMode() == "collageEdit" {
+            ui.publish(["finishCollageTileEdit", false])
         } else if s.hasCanvas {
-            storyCreation.cancelCanvas()
-        } else if s.mode == "adjustments" {
-            storyCreation.finishAdjustments(false)
+            ui.publish(["cancelCanvas"])
+        } else if creatorMode() == "adjustments" {
+            ui.publish(["finishAdjustments", false])
         } else if s.videoInsetSelected {
-            storyCreation.deselectVideoInset()
+            ui.publish(["deselectVideoInset"])
         } else {
             emit("requestExit", false)
         }
@@ -165,36 +332,39 @@ on close() {
 
 on backdropClick() {
     if s.hasCanvas {
-        storyCreation.cancelCanvas()
+        ui.publish(["cancelCanvas"])
     } else if !s.choosing {
-        storyCreation.dismissCaptionMentions()
+        ui.publish(["dismissCaptionMentions"])
         emit("requestExit", true)
     }
 }
 
 on requestExit(dismiss) {
     if !s.choosing && !s.closing && !s.confirmingClose && !s.savingDraft {
-        if s.mode == "collageEdit" {
-            storyCreation.finishCollageTileEdit(false)
+        if creatorMode() == "collageEdit" {
+            ui.publish(["finishCollageTileEdit", false])
         } else if s.isEditingCollageFromEditor && !s.busy {
-            storyCreation.cancelCollage()
+            ui.publish(["cancelCollage"])
         } else if s.hasNoteCamera {
-            storyCreation.toggleVideoNote()
+            ui.publish(["toggleVideoNote"])
         } else if s.hasSource && !s.busy && !s.recording && !s.capturePending {
-            if !s.needsDraftConfirmation {
-                storyCreation.discardStory(dismiss)
+            if !creationDraftConfirmation(s.draftContext) {
+                ui.publish(["discardStory", dismiss])
                 if dismiss {
-                    storyCreation.cleanup()
+                    ui.publish(["cleanup"])
                     ui.done()
                 }
             } else {
                 pendingDismiss = dismiss
-                storyCreation.confirmSaveDraft("draftChoice")
+                ui.publish(["setConfirmingClose", true])
+                let answer = await ui.ask(["title": nil, "text": l10n("StoryCreationController.SaveDraftConfirmation"), "ok": l10n("StoryCreationController.SaveDraft"), "third": l10n("Alert.Discard"), "cancel": l10n("Alert.Cancel")])
+                ui.publish(["setConfirmingClose", false])
+                emit("draftChoice", answer.button == "ok" ? "save" : (answer.button == "third" ? "discard" : "cancel"))
             }
         } else if s.busy || s.recording || s.capturePending || s.hasCollageTiles {
             ui.confirm("confirmDiscard", nil, l10n("StoryCreationController.DiscardStoryConfirmation"), l10n("Alert.Discard"), false, l10n("Alert.Cancel"))
         } else {
-            storyCreation.cleanup()
+            ui.publish(["cleanup"])
             ui.done()
         }
     }
@@ -202,11 +372,11 @@ on requestExit(dismiss) {
 
 on draftChoice(choice) {
     if choice == "save" {
-        storyCreation.saveDraft("draftSaved", pendingDismiss)
+        ui.publish(["saveDraft", "draftSaved", pendingDismiss])
     } else if choice == "discard" {
-        storyCreation.discardStory(pendingDismiss)
+        ui.publish(["discardStory", pendingDismiss])
         if pendingDismiss {
-            storyCreation.cleanup()
+            ui.publish(["cleanup"])
             ui.done()
         }
     }
@@ -214,73 +384,86 @@ on draftChoice(choice) {
 
 on draftSaved(ok, dismiss) {
     if ok && dismiss {
-        storyCreation.cleanup()
+        ui.publish(["cleanup"])
         ui.done()
     }
 }
 
 on confirmDiscard() {
-    storyCreation.cleanup()
+    ui.publish(["cleanup"])
     ui.done()
 }
 
 on confirmRemoveNote() {
-    storyCreation.removeVideoNote()
+    ui.publish(["removeVideoNote"])
 }
 
 on galleryMenu(id) {
     if id == "files" {
-        storyCreation.chooseFiles()
+        ui.publish(["chooseFiles"])
     } else if id == "photos" && s.canPhotosPicker {
-        storyCreation.choosePhotos()
+        ui.publish(["choosePhotos"])
     }
 }
 
 on draftsMenu(id) {
-    storyCreation.openDraft(id)
+    if !s.busy && !s.closing && any(s.drafts, draft => draft.id == id) {
+        ui.publish(["openDraft", id])
+    }
 }
 
 on collageMenu(id) {
     if id == "cancel" {
-        storyCreation.cancelCollage()
+        ui.publish(["cancelCollage"])
     } else if id == "removeLast" {
-        storyCreation.removeLastCollageTile()
+        ui.publish(["removeLastCollageTile"])
     } else if id == "tile0" {
-        storyCreation.beginCollageTileEdit(0)
+        ui.publish(["beginCollageTileEdit", 0])
     } else if id == "tile1" {
-        storyCreation.beginCollageTileEdit(1)
+        ui.publish(["beginCollageTileEdit", 1])
     } else if id == "tile2" {
-        storyCreation.beginCollageTileEdit(2)
+        ui.publish(["beginCollageTileEdit", 2])
     } else if id == "tile3" {
-        storyCreation.beginCollageTileEdit(3)
+        ui.publish(["beginCollageTileEdit", 3])
     } else if id == "tile4" {
-        storyCreation.beginCollageTileEdit(4)
+        ui.publish(["beginCollageTileEdit", 4])
     } else if id == "tile5" {
-        storyCreation.beginCollageTileEdit(5)
+        ui.publish(["beginCollageTileEdit", 5])
     } else {
-        storyCreation.selectCollage(id)
+        ui.publish(["selectCollage", id])
     }
 }
 
 on timerMenu(hours) {
-    storyCreation.setPeriod(hours)
+    if hours == 24 || (premium ?? s.isPremium ?? false) {
+        ui.publish(["setPeriod", hours])
+    } else {
+        ui.publish(["showPremium"])
+    }
+}
+
+on enhanceChanged() {
+    enhanceShown = true
+    debounce("enhanceBadge", 0.65) {
+        enhanceShown = false
+    }
 }
 
 on audioMenu(id) {
     if id == "edit" {
-        storyCreation.beginSoundtrackEdit()
+        ui.publish(["beginSoundtrackEdit"])
     } else if id == "replace" {
-        storyCreation.chooseSoundtrack()
+        ui.publish(["chooseSoundtrack"])
     } else if id == "move" {
-        storyCreation.moveSoundtrackToPlayhead()
+        ui.publish(["moveSoundtrackToPlayhead"])
     } else if id == "remove" {
-        storyCreation.removeSoundtrack()
+        ui.publish(["removeSoundtrack"])
     }
 }
 
 on dualInsetMenu(id) {
     if id == "toggle" {
-        storyCreation.toggleDualInset()
+        ui.publish(["toggleDualInset"])
     }
 }
 
@@ -289,6 +472,40 @@ on trimPointer(id, phase, value) {
         trimFocus = id
     }
     videoTrim.pointer(id, phase, value)
+}
+
+on storySegment(id, index) {
+    if id == "cameraMode" {
+        ui.publish(["setVideoMode", index == 0])
+    } else if id == "tintBands" {
+        tintBand = index
+    } else if id == "curveChannels" {
+        curveChannel = index
+    } else if id == "adjustmentModes" {
+        adjSection = index
+    }
+}
+
+on storySlider(id, value) {
+    if id == "collageClipVolume" {
+        ui.publish(["setCollageClipVolume", value])
+    } else if id == "audioVolume" {
+        ui.publish(["setSoundtrackVolume", value])
+    } else if id == "tintIntensity" {
+        if tint().color >= 0 {
+            ui.publish(["setTint", tintBand, tint().color, value])
+        }
+    } else if id == "blurIntensity" {
+        if blurMode() != 0 {
+            ui.publish(["setBlur", blurMode(), value])
+        }
+    } else {
+        ui.publish(["setAdjustment", id, id == "enhance" && (s.originalEnhance ?? 0) < 0 ? -value : value])
+    }
+}
+
+on clipStep(delta) {
+    ui.publish(["selectClip", delta])
 }
 
 on trimSelect(id) {
@@ -303,22 +520,22 @@ on key(name) {
     if trimKeys() && (name == "left" || name == "right") {
         videoTrim.key(trimFocus, name)
     } else if name == "return" {
-        if s.isPreviewTransitioning || s.choosing {
+        if previewTransitioning || s.choosing {
             pendingDismiss = pendingDismiss
         } else if s.isEditingCaption {
             ui.pass()
         } else if s.editingSoundtrack {
-            storyCreation.finishSoundtrackEdit(true)
-        } else if s.mode == "collageEdit" {
-            storyCreation.finishCollageTileEdit(true)
-        } else if s.collageReady && !s.busy && s.mode == "collage" {
-            storyCreation.finishCollage()
+            ui.publish(["finishSoundtrackEdit", true])
+        } else if creatorMode() == "collageEdit" {
+            ui.publish(["finishCollageTileEdit", true])
+        } else if creatorCollageReady() && !s.busy && creatorMode() == "collage" {
+            ui.publish(["finishCollage"])
         } else if s.hasCanvas {
-            storyCreation.canvasReturn()
-        } else if s.mode == "adjustments" {
-            storyCreation.finishAdjustments(true)
-        } else if s.mode == "editor" && s.canEdit {
-            storyCreation.continueToPrivacy("posted")
+            ui.publish(["canvasReturn"])
+        } else if creatorMode() == "adjustments" {
+            ui.publish(["finishAdjustments", true])
+        } else if creatorMode() == "editor" && canEditStory() {
+            ui.publish(["continueToPrivacy", "posted"])
         } else {
             ui.pass()
         }
@@ -327,47 +544,123 @@ on key(name) {
     }
 }
 
-component GlassIconButton(img, w, h, radius, enabled = true, tint = "", label = "", value = "") {
-    Button {
-        Image(img).frame(width: w, height: h).contentMode(.fit).opacity(enabled ? 1 : 0.42)
-    }.spacing(0).justify(.center).frame(width: w, height: h)
-        .glass(radius: radius, tint: tint != "" ? tint : nil, appearance: "dark")
-        .pressOpacity(1).disabled(!enabled)
-        .accessibility(label, value: value != "" ? value : nil)
+func collageRectPath(x, y, w, h) = "M" + str(x) + " " + str(y) + "H" + str(x + w) + "V" + str(y + h) + "H" + str(x) + "Z"
+
+func collageRoundedPath(x, y, w, h, r) {
+    let k = r * 0.5523
+    return "M" + str(x + r) + " " + str(y) + "H" + str(x + w - r)
+        + "C" + str(x + w - r + k) + " " + str(y) + " " + str(x + w) + " " + str(y + r - k) + " " + str(x + w) + " " + str(y + r)
+        + "V" + str(y + h - r)
+        + "C" + str(x + w) + " " + str(y + h - r + k) + " " + str(x + w - r + k) + " " + str(y + h) + " " + str(x + w - r) + " " + str(y + h)
+        + "H" + str(x + r)
+        + "C" + str(x + r - k) + " " + str(y + h) + " " + str(x) + " " + str(y + h - r + k) + " " + str(x) + " " + str(y + h - r)
+        + "V" + str(y + r)
+        + "C" + str(x) + " " + str(y + r - k) + " " + str(x + r - k) + " " + str(y) + " " + str(x + r) + " " + str(y) + "Z"
 }
 
-component ToolbarIconButton(img, w, h, enabled = true, label = "", value = "") {
-    Button {
-        Image(img).frame(width: w, height: h).contentMode(.fit).opacity(enabled ? 1 : 0.42)
-    }.spacing(0).justify(.center).frame(width: w, height: h)
-        .pressColor("#ffffff2e").pressOpacity(1).cornerRadius(min(w, h) / 2)
-        .disabled(!enabled)
-        .accessibility(label, value: value != "" ? value : nil)
+func collageRowTop(r, rowH, dy) = (r == 0 ? 9.75 : 9 + r * rowH + 0.75) + dy
+
+func collageRowBottom(r, n, rowH, dy) = (r == n - 1 ? 26.25 : 9 + (r + 1) * rowH - 0.75) + dy
+
+func collageGlyphPath(rows, dy) {
+    let n = max(1, count(rows))
+    let rowH = 18 / n
+    let ring = collageRoundedPath(10.25, 8.25 + dy, 15.5, 19.5, 3.75) + collageRoundedPath(11.75, 9.75 + dy, 12.5, 16.5, 2.25)
+    let across = join(map(range(n - 1), j => collageRectPath(11.75, 9 + (j + 1) * rowH - 0.75 + dy, 12.5, 1.5)), "")
+    let down = join(map(rows, (c, r) => join(map(range(max(0, c - 1)), k => collageRectPath(11 + (k + 1) * 14 / c - 0.75, collageRowTop(r, rowH, dy), 1.5, collageRowBottom(r, n, rowH, dy) - collageRowTop(r, rowH, dy))), "")), "")
+    return ring + across + down
+}
+
+component CollageGlyph(rows, selected) {
+    StoryCollageGlyph(grid: collageGlyphPath(rows, selected ? 1 : 0), selected: selected)
+}
+
+component GlassCollageButton(rows, selected, w, h, radius, enabled = true, label = "") {
+    StoryAction(variant: .overlay, image: "", width: w, height: h, radius: radius, enabled: enabled, selected: selected) {
+        ZStack {
+            CollageGlyph(rows: rows, selected: selected).scale(min(1, min(w, h) / 36))
+        }.frame(width: w, height: h).opacity(enabled ? 1 : 0.42)
+    }.accessibility(label)
+}
+
+component CreatorIcon(img, w, h) {
+    StoryToolGlyph(name: img.name, tint: img.tint, w: w, h: h)
+}
+
+component GlassIconButton(img, w, h, radius, enabled = true, kind = "plain", label = "", value = "", pending = false, selected = false) {
+    StoryAction(variant: .overlay, image: img.name, width: w, height: h, radius: radius, kind: kind, enabled: enabled, selected: selected) {
+        if pending {
+            RowSpinner(size: 18, color: "#ffffff").id("savingMedia")
+        } else {
+            CreatorIcon(img: img, w: w, h: h).opacity(enabled ? 1 : 0.42)
+        }
+    }.accessibility(label, value: value != "" ? value : nil).busy(pending)
+}
+
+component ToolbarIconButton(img, w, h, enabled = true, label = "", value = "", selected = false) {
+    StoryAction(variant: .tool, image: img.name, width: w, height: h, enabled: enabled, selected: selected) {
+        slot content() {
+            slot glyph { CreatorIcon(img: img, w: w, h: h).opacity(enabled ? 1 : 0.42) }
+        }
+    }.accessibility(label, value: value != "" ? value : nil)
+}
+
+component ToolbarDurationButton(period, w, h, enabled = true, label = "", value = "") {
+    let timer = creatorArtwork("Timeout", "white")
+    ToolbarIconButton(img: timer, w: w, h: h, enabled: enabled, label: label, value: value) {
+        slot glyph {
+            StoryTimerGlyph(period: period, name: timer.name, tint: timer.tint, w: w, h: h, enabled: enabled)
+        }
+    }
+}
+
+func creatorTint(tint) = tint == "blue" ? "systemBlue" : (tint == "yellow" ? "systemYellow" : "#ffffff")
+func creatorIcon(asset, tint) = ["name": "theme:" + asset, "tint": creatorTint(tint)]
+func creatorArtwork(name, tint) = creatorIcon("Icon_StoryEditor" + name, tint)
+
+func creatorMode() = s.mode ?? (s.editorActive ? (s.adjustmentsOpen ? "adjustments" : "editor") : (s.editingCollageTile ? "collageEdit" : (s.hasCollage ? "collage" : "camera")))
+func creatorIsVideo() = s.isVideo ?? (s.editorActive && s.sourceIsVideo)
+func creatorShowsProgress() = s.showSpinner ?? (s.busy && s.inlineProgress)
+func creatorCollageReady() = s.collageReady ?? (s.hasCollage && s.collageTotalCount == s.collageTileCount)
+func creatorCanFlip() = s.canSwitchCamera ?? (s.cameraReady && s.cameraControls.flip)
+func creatorCanUseDual() = s.canUseDualCamera ?? (s.cameraReady && s.cameraControls.alternate && !s.hasCollage)
+func creatorCanCapture() = s.cameraReady && (!s.cameraControls.dual || s.dualReady)
+func creatorCanChangeCamera() = !s.busy && !s.recording && !s.capturePending
+func creatorShutterEnabled() = s.shutterEnabled ?? (creatorCanCapture() && !s.busy && !s.capturePending)
+func creatorFlipEnabled() = s.flipEnabled ?? (creatorShutterEnabled() && creatorCanFlip() && !s.cameraControls.switching)
+func creatorDualEnabled() = s.dualEnabled ?? (creatorCanUseDual() && creatorCanChangeCamera() && !s.cameraControls.switching)
+func creatorCollageEnabled() = s.collageButtonEnabled ?? (creatorCanChangeCamera() && !s.editingCollageTile && !s.hasNoteCamera)
+
+func trimNoteVisible() = s.noteTimelineVisible ?? (creatorIsVideo() && !s.adjustmentsOpen && s.hasVideoNote && !s.isDualVideoNote)
+func trimNoteHasRange() = trimNoteVisible() && s.noteTimeline.valid && s.noteTimeline.duration > 0
+func trimNoteStartFraction() = s.noteTimelineStartFrac ?? (trimNoteHasRange() ? min(1.0, max(0.0, s.noteTimeline.start / s.noteTimeline.duration)) : 0.0)
+func trimNoteWidthFraction() {
+    let start = trimNoteStartFraction()
+    return s.noteTimelineWidthFrac ?? (trimNoteHasRange() ? min(1.0, max(start, s.noteTimeline.end / s.noteTimeline.duration)) - start : 1.0)
 }
 
 func rootW() = s.viewWidth > 0 ? s.viewWidth : viewWidth
-func trimEditor() = s.mode == "editor" || s.mode == "adjustments"
-func trimSceneH() = max(1.0, min(rootH() - (trimEditor() ? 62.0 : 78.0) - 10.0, (rootW() - 20.0) / 0.5625))
-func trimSceneW() = trimSceneH() * 0.5625
+func trimEditor() = creatorMode() == "editor" || creatorMode() == "adjustments"
+func trimSceneW() = creationPreview(rootW(), rootH(), trimEditor()).w
 func trimRowW() = trimSceneW() - 24.0
-func trimMain() = s.mode == "editor" && s.isVideo
-func trimHasNote() = trimMain() && s.noteTimelineVisible
+func trimMain() = creatorMode() == "editor" && creatorIsVideo()
+func trimHasNote() = trimMain() && trimNoteVisible()
 func trimNoteSel() = trimHasNote() && s.noteTimelineSelected
 func trimMainH() = trimNoteSel() ? 28.0 : 48.0
 func trimNoteH() = trimNoteSel() ? 48.0 : 28.0
-func trimNoteOffset() = max(0.0, trimRowW() - 20.0) * s.noteTimelineStartFrac
-func trimNoteW() = trimNoteSel() ? trimRowW() : min(trimRowW(), max(0.0, trimRowW() - 20.0) * s.noteTimelineWidthFrac + 20.0)
+func trimNoteOffset() = max(0.0, trimRowW() - 20.0) * trimNoteStartFraction()
+func trimNoteW() = trimNoteSel() ? trimRowW() : min(trimRowW(), max(0.0, trimRowW() - 20.0) * trimNoteWidthFraction() + 20.0)
 func trimMainAdjoin() = trimHasNote() && !trimNoteSel() ? [trimNoteOffset(), 2.0 - trimNoteH(), trimNoteW(), trimNoteH()] : nil
 func trimNoteAdjoin() = trimNoteSel() ? [0.0, trimNoteH() - 2.0, trimRowW(), trimMainH()] : nil
 func trimFooterW() = min(rootW() - 20.0, max(trimSceneW(), 320.0))
 func trimCollageW() = max(1.0, trimFooterW() - 96.0)
 func trimCollapsed(id) = id == "timeline" ? trimNoteSel() : (id == "noteTimeline" ? trimHasNote() && !trimNoteSel() : false)
-func trimShown(id) = id == "timeline" ? trimMain() : (id == "noteTimeline" ? trimHasNote() : (id == "audioTimeline" ? s.mode == "editor" && s.hasSoundtrack : (id == "collageTimeline" ? s.mode == "collageEdit" && s.editingVideoTile : false)))
+func trimShown(id) = id == "timeline" ? trimMain() : (id == "noteTimeline" ? trimHasNote() : (id == "audioTimeline" ? creatorMode() == "editor" && s.hasSoundtrack : (id == "collageTimeline" ? creatorMode() == "collageEdit" && s.editingVideoTile : false)))
 func cameraMessage(status) = status == nil ? "" : l10n(status == "opening" ? "StoryCreationController.OpeningCamera"
     : status == "accessDenied" ? "StoryCreationController.CameraAccessOff"
     : status == "unavailable" ? "StoryCreationController.NoCameraAvailable" : "StoryCreationController.EnableCameraOrChooseMedia")
 
-func cameraHint() = s.mode == "collageEdit" ? l10n("Story.CreationView.PositionAndZoom")
+func cameraHint() = creatorMode() == "collageEdit" ? l10n("Story.CreationView.PositionAndZoom")
     : !s.hasCollage ? l10n("Story.CreationView.DropMediaToImport")
     : s.collageTileCount == s.collageTotalCount ? l10n("Story.CreationView.DragTilesToReorder")
     : l10n("Story.CreationView.CollageProgress_other", s.collageTileCount, s.collageTotalCount)
@@ -389,6 +682,168 @@ func toolTitle(id) = l10n(id == "enhance" ? "Story.CreationRendering.Enhance"
     : id == "shadows" ? "Story.CreationRendering.Shadows"
     : id == "grain" ? "Story.CreationRendering.Grain" : "Story.CreationRendering.Vignette")
 
+func adjustmentToolIDs(isVideo) = ["enhance", "brightness", "contrast", "saturation", "warmth", "fade", "highlights", "shadows"]
+    + (isVideo ? ["vignette"] : ["grain", "vignette"])
+func adjustmentMinimum(tool) = tool == "enhance" || tool == "fade" || tool == "grain" ? 0 : -1
+func blurLength(x, y) = sqrt(x * x + y * y)
+
+func blurGeometry(g) = [
+    ...g,
+    "centerX": g.positionX * g.sourceWidth, "centerY": g.positionY * g.sourceHeight,
+    "radius": g.size * g.sourceWidth, "span": blurLength(g.sourceWidth, g.sourceHeight) * 3,
+    "a": g.a * g.width, "b": g.b * g.height, "c": g.c * g.width, "d": g.d * g.height,
+    "tx": g.tx * g.width, "ty": g.ty * g.height
+]
+
+func blurSourcePoint(g, x, y) {
+    let dx = x - g.tx
+    let dy = y - g.ty
+    let det = g.a * g.d - g.b * g.c
+    return det == 0 ? blurTransform(g, x, y) : [(g.d * dx - g.c * dy) / det, (g.a * dy - g.b * dx) / det]
+}
+
+func blurDistance(g, x, y) = g.mode == 1 ? blurLength(x, y) : abs(-x * sin(g.rotation) + y * cos(g.rotation))
+
+func blurHandle(g, point) {
+    let x = point[0] - g.centerX
+    let y = point[1] - g.centerY
+    let tolerance = 9 / max(0.001, blurLength(g.a, g.b))
+    let distance = blurDistance(g, x, y)
+    let inner = g.radius * g.falloff
+    let ringTolerance = min(tolerance, (g.radius - inner) / 2)
+    return blurLength(x, y) < tolerance * 0.65 ? "center" :
+        abs(distance - inner) < min(ringTolerance, inner * 0.65) ? "inner" :
+        abs(distance - g.radius) < ringTolerance ? "outer" :
+        g.mode == 2 ? "rotation" : nil
+}
+
+func blurMutation(g, x, y, size, falloff, rotation) = [
+    "mode": g.mode, "intensity": g.intensity, "positionX": x, "positionY": y,
+    "size": size, "falloff": falloff, "rotation": rotation
+]
+
+func draggedBlur(drag, point) {
+    let g = drag.guide
+    let x = point[0] - g.centerX
+    let y = point[1] - g.centerY
+    let x0 = drag.start[0] - g.centerX
+    let y0 = drag.start[1] - g.centerY
+    let delta = blurDistance(g, x, y) - blurDistance(g, x0, y0)
+    let center = drag.handle == "center"
+    return blurMutation(g,
+        center ? clamp(g.positionX + (point[0] - drag.start[0]) / g.sourceWidth, 0, 1) : g.positionX,
+        center ? clamp(g.positionY + (point[1] - drag.start[1]) / g.sourceHeight, 0, 1) : g.positionY,
+        drag.handle == "outer" ? clamp(g.size + delta / g.sourceWidth, 0.05, 1.5) : g.size,
+        drag.handle == "inner" ? clamp(g.falloff + delta / g.radius, 0.05, 0.94) : g.falloff,
+        drag.handle == "rotation" ? g.rotation + (atan2(y, x) - atan2(y0, x0)) : g.rotation)
+}
+
+on blurDragged(x, y, dx, dy, ended) {
+    if ended || s.blurGuide == nil {
+        blurDrag = nil
+    } else {
+        let geometry = blurGeometry(s.blurGuide)
+        if blurDrag == nil || blurDrag.x != x || blurDrag.y != y {
+            let start = blurSourcePoint(geometry, x, y)
+            blurDrag = ["x": x, "y": y, "start": start, "handle": blurHandle(geometry, start), "guide": geometry]
+        }
+        if blurDrag.handle != nil {
+            ui.publish(["applyBlurGuide", draggedBlur(blurDrag, blurSourcePoint(geometry, x + dx, y + dy))])
+        }
+    }
+}
+
+on blurMagnified(magnification) {
+    let g = s.blurGuide
+    if g != nil {
+        ui.publish(["applyBlurGuide", blurMutation(g, g.positionX, g.positionY, clamp(g.size * (1 + magnification), 0.05, 1.5), g.falloff, g.rotation)])
+    }
+}
+
+on blurRotated(degrees) {
+    let g = s.blurGuide
+    if g.mode == 2 {
+        ui.publish(["applyBlurGuide", blurMutation(g, g.positionX, g.positionY, g.size, g.falloff, g.rotation - degrees * 3.141592653589793 / 180)])
+    }
+}
+
+func blurTransform(data, x, y) = [x * data.a + y * data.c + data.tx, x * data.b + y * data.d + data.ty]
+func blurPoint(data, dx, dy) = blurTransform(data, data.centerX + dx, data.centerY + dy)
+
+func blurRadialCommands(data, radius) {
+    let k = 0.5522847498 * radius
+    let right = blurPoint(data, radius, 0.0)
+    let bottom = blurPoint(data, 0.0, radius)
+    let left = blurPoint(data, -radius, 0.0)
+    let top = blurPoint(data, 0.0, -radius)
+    return [
+        ["code": "M", "points": [right]],
+        ["code": "C", "points": [blurPoint(data, radius, k), blurPoint(data, k, radius), bottom]],
+        ["code": "C", "points": [blurPoint(data, -k, radius), blurPoint(data, -radius, k), left]],
+        ["code": "C", "points": [blurPoint(data, -radius, -k), blurPoint(data, -k, -radius), top]],
+        ["code": "C", "points": [blurPoint(data, k, -radius), blurPoint(data, radius, -k), right]]
+    ]
+}
+
+func blurClipEdge(interval, direction, distance) {
+    let ratio = distance / (direction == 0.0 ? 1.0 : direction)
+    return interval == nil ? nil
+        : direction == 0.0 ? (distance < 0.0 ? nil : interval)
+        : direction < 0.0 ? (ratio > interval[1] ? nil : [max(interval[0], ratio), interval[1]])
+        : ratio < interval[0] ? nil : [interval[0], min(interval[1], ratio)]
+}
+
+func blurClipLine(data, start, end) {
+    let dx = end[0] - start[0]
+    let dy = end[1] - start[1]
+    let edges = [[-dx, start[0]], [dx, data.width - start[0]], [-dy, start[1]], [dy, data.height - start[1]]]
+    let interval = reduce(edges, [0.0, 1.0], (bounds, edge) => blurClipEdge(bounds, edge[0], edge[1]))
+    return interval == nil ? [] : [
+        ["code": "M", "points": [[start[0] + dx * interval[0], start[1] + dy * interval[0]]]],
+        ["code": "L", "points": [[start[0] + dx * interval[1], start[1] + dy * interval[1]]]]
+    ]
+}
+
+func blurLinearSide(data, radius, side, tx, ty) {
+    let x = data.centerX - ty * radius * side
+    let y = data.centerY + tx * radius * side
+    let dx = tx * data.span
+    let dy = ty * data.span
+    return blurClipLine(data, blurTransform(data, x - dx, y - dy), blurTransform(data, x + dx, y + dy))
+}
+
+func blurLinearCommands(data, radius) {
+    let tx = cos(data.rotation)
+    let ty = sin(data.rotation)
+    return blurLinearSide(data, radius, -1.0, tx, ty) + blurLinearSide(data, radius, 1.0, tx, ty)
+}
+
+func blurRing(data, radius) {
+    let commands = data.mode == 1 ? blurRadialCommands(data, radius) : blurLinearCommands(data, radius)
+    let points = reduce(commands, [], (all, command) => all + command.points)
+    let x = minBy(points, point => point[0])[0]
+    let y = minBy(points, point => point[1])[1]
+    let w = max(1.0, maxBy(points, point => point[0])[0] - x)
+    let h = max(1.0, maxBy(points, point => point[1])[1] - y)
+    let path = join(map(commands, command => command.code + join(map(command.points, point =>
+        fixed(point[0] - x, 2) + " " + fixed(point[1] - y, 2)), " ")), " ")
+    return count(points) == 0 ? nil : [
+        "x": x, "y": y, "width": w, "height": h,
+        "path": "M0 0 L0 0 " + path + " M" + fixed(w, 2) + " " + fixed(h, 2)
+    ]
+}
+
+func blurRings(data) = data.width > 0.0 && data.height > 0.0
+    ? filter(map([data.radius * data.falloff, data.radius], radius => blurRing(data, radius)), ring => ring != nil)
+    : []
+
+func adjustmentLabel(value) = abs(value) < 0.005 ? "" : (value > 0 ? "+" : "") + fixed(value, 2)
+
+func canEditStory() = !s.busy && !s.hasNoteCamera
+func tintPalette(band) = band == 1
+    ? [-1, 15700614, 15388322, 15917436, 10808750, 9034981, 3050440, 13474021]
+    : [-1, 16731469, 16023586, 16764160, 8508033, 7456214, 29372, 6696337]
+func tintHex(rgb) = "#" + padStart(hex(rgb), 6, "0")
 func swatchName(index) = l10n(index == 0 ? "StoryCreationAdjustmentsView.None"
     : index == 1 ? "StoryCreationAdjustmentsView.Red" : index == 2 ? "StoryCreationAdjustmentsView.Orange"
     : index == 3 ? "StoryCreationAdjustmentsView.Yellow" : index == 4 ? "StoryCreationAdjustmentsView.Green"
@@ -398,26 +853,75 @@ func trimKeys() = trimFocus != "" && !s.isEditingCaption && trimShown(trimFocus)
 func rootH() = s.viewHeight > 0 ? s.viewHeight : viewHeight
 
 func shutterHint(dx, up, canFlip) = dx < -60.0 && -dx > abs(up) ? 2 : (dx < -30.0 && -dx > abs(up) ? 1 : (canFlip && dx > 30.0 && dx > abs(up) ? 3 : 0))
+func shutterHintKind(hint) = hint == 2 ? "releaseToLock" : (hint == 1 ? "lock" : (hint == 3 ? "flip" : "zoom"))
+func shutterHoldZoom(up) = max(0.0, up - 10.0) / 60.0
 func shutterTravel(dx, up, w, canFlip) = shutterHint(dx, up, canFlip) == 0 ? 0.0 : (shutterHint(dx, up, canFlip) == 3 ? 1.0 : -1.0) * min(max(0.0, w / 2.0 - 25.0), max(0.0, abs(dx) - 20.0) * 0.8)
 func shutterRingPath(r) = "M0 0 L0 0 M\(47.5 - r) \(47.5) C\(47.5 - r) \(47.5 - r * 0.5523) \(47.5 - r * 0.5523) \(47.5 - r) 47.5 \(47.5 - r) C\(47.5 + r * 0.5523) \(47.5 - r) \(47.5 + r) \(47.5 - r * 0.5523) \(47.5 + r) 47.5 C\(47.5 + r) \(47.5 + r * 0.5523) \(47.5 + r * 0.5523) \(47.5 + r) 47.5 \(47.5 + r) C\(47.5 - r * 0.5523) \(47.5 + r) \(47.5 - r) \(47.5 + r * 0.5523) \(47.5 - r) 47.5 M95 95"
+
+func collageCorner(rounded, r, k, from, corner, to) = rounded && r > 0.0
+    ? "L\(corner[0] + from[0] * r) \(corner[1] + from[1] * r) C\(corner[0] + from[0] * (r - k)) \(corner[1] + from[1] * (r - k)) \(corner[0] + to[0] * (r - k)) \(corner[1] + to[1] * (r - k)) \(corner[0] + to[0] * r) \(corner[1] + to[1] * r) "
+    : "L\(corner[0]) \(corner[1]) "
+func collageOutline(tile, w, h, radius) {
+    let top = tile.y <= 0.0
+    let bottom = tile.y + tile.h >= h - 0.001
+    let left = tile.x <= 0.0
+    let right = tile.x + tile.w >= w - 0.001
+    let x0 = tile.x + (left ? 0.5 : 0.0)
+    let y0 = tile.y + (top ? 0.5 : 0.0)
+    let x1 = tile.x + tile.w - (right ? 0.5 : 0.0)
+    let y1 = tile.y + tile.h - (bottom ? 0.5 : 0.0)
+    let r = max(0.0, min(radius - 0.5, min((x1 - x0) / 2.0, (y1 - y0) / 2.0)))
+    let k = r * 0.5523
+    return x1 <= x0 || y1 <= y0 ? "" : "M0 0 L0 0 M\((x0 + x1) / 2.0) \(y0) "
+        + collageCorner(top && right, r, k, [-1.0, 0.0], [x1, y0], [0.0, 1.0])
+        + collageCorner(bottom && right, r, k, [0.0, -1.0], [x1, y1], [-1.0, 0.0])
+        + collageCorner(bottom && left, r, k, [1.0, 0.0], [x0, y1], [0.0, -1.0])
+        + collageCorner(top && left, r, k, [0.0, 1.0], [x0, y0], [1.0, 0.0])
+        + "Z M\(w) \(h)"
+}
+func collageSelectionPath(guides, w, h) {
+    let tiles = collageTileFrames(guides.rows, w, h)
+    let selected = guides.trim ?? guides.dragTarget ?? guides.count
+    return selected >= 0 && selected < count(tiles) ? collageOutline(tiles[selected], w, h, 19.0) : ""
+}
+
+func histogramPath(bins, w, h) {
+    let n = count(bins)
+    let top = reduce(bins, 0, (m, b) => max(m, b))
+    return n < 2 || top <= 0 ? "" : "M0 " + str(h) + join(map(bins, (b, i) => "L" + str(w * i / (n - 1)) + " " + str(h - h * b / top)), "") + "L" + str(w) + " " + str(h) + "Z"
+}
+func colorSettings() = s.draftContext.active.colors
+func adjustmentValue(tool) = tool == "enhance" ? abs(s.draftContext.active.enhance ?? 0.0) : colorSettings().values[tool] ?? 0
+func blurMode() = colorSettings().blur.mode ?? 0
+func blurIntensity() = colorSettings().blur.intensity ?? 0.5
+func curvePoints() {
+    let channel = ["all", "red", "green", "blue"][curveChannel]
+    let points = colorSettings().curves[channel]
+    return count(points ?? []) == 5 ? points : creationIdentityCurve
+}
+func tint() {
+    let band = colorSettings().tints[tintBand]
+    return ["color": band.color ?? -1, "intensity": band.intensity ?? 0.5]
+}
+func curveIndex(x, w) = min(4, max(0, round((x - 7.0) / max(1.0, w - 14.0) * 4.0)))
+func curveValue(y, h) = min(1.0, max(0.0, (h - 8.0 - y) / max(1.0, h - 16.0)))
 func curveX(w, i) = 7.0 + (w - 14.0) * i / 4.0
 func curveY(h, v) = h - 8.0 - (h - 16.0) * v
 func curveGridPath(w, h) = "M0 0 L0 0 M\(curveX(w, 0)) 8 L\(curveX(w, 0)) \(h - 8.0) M\(curveX(w, 1)) 8 L\(curveX(w, 1)) \(h - 8.0) M\(curveX(w, 2)) 8 L\(curveX(w, 2)) \(h - 8.0) M\(curveX(w, 3)) 8 L\(curveX(w, 3)) \(h - 8.0) M\(curveX(w, 4)) 8 L\(curveX(w, 4)) \(h - 8.0) M7 \(curveY(h, 0.0)) L\(w - 7.0) \(curveY(h, 0.0)) M7 \(curveY(h, 0.25)) L\(w - 7.0) \(curveY(h, 0.25)) M7 \(curveY(h, 0.5)) L\(w - 7.0) \(curveY(h, 0.5)) M7 \(curveY(h, 0.75)) L\(w - 7.0) \(curveY(h, 0.75)) M7 \(curveY(h, 1.0)) L\(w - 7.0) \(curveY(h, 1.0)) M\(w) \(h)"
-func curveLinePath(w, h) = "M0 0 L0 0 M\(curveX(w, 0)) \(curveY(h, s.curvePoints[0])) L\(curveX(w, 1)) \(curveY(h, s.curvePoints[1])) L\(curveX(w, 2)) \(curveY(h, s.curvePoints[2])) L\(curveX(w, 3)) \(curveY(h, s.curvePoints[3])) L\(curveX(w, 4)) \(curveY(h, s.curvePoints[4])) M\(w) \(h)"
+func curveLinePath(w, h) = curvePath(w, h, curvePoints())
+func curvePath(w, h, p) = "M0 0 L0 0 M\(curveX(w, 0)) \(curveY(h, p[0])) L\(curveX(w, 1)) \(curveY(h, p[1])) L\(curveX(w, 2)) \(curveY(h, p[2])) L\(curveX(w, 3)) \(curveY(h, p[3])) L\(curveX(w, 4)) \(curveY(h, p[4])) M\(w) \(h)"
 
 ZStack(alignment: .topLeading) {
     let w = rootW()
     let h = rootH()
-    let isEditor = s.mode == "editor" || s.mode == "adjustments"
-    let showAdj = s.mode == "adjustments"
-    let isCollageEdit = s.mode == "collageEdit"
-    let footer = isEditor ? 62.0 : 78.0
-    let inset = 10.0
-    let aspect = 0.5625
-    let sceneH = trimSceneH()
-    let sceneW = trimSceneW()
-    let sceneX = (w - sceneW) / 2.0
-    let sceneY = inset
+    let isEditor = creatorMode() == "editor" || creatorMode() == "adjustments"
+    let showAdj = creatorMode() == "adjustments"
+    let isCollageEdit = creatorMode() == "collageEdit"
+    let preview = creationPreview(w, h, isEditor)
+    let sceneW = preview.w
+    let sceneH = preview.h
+    let sceneX = preview.x
+    let sceneY = preview.y
     let sceneMidX = sceneX + sceneW / 2.0
     let sceneMidY = sceneY + sceneH / 2.0
     let sceneMaxX = sceneX + sceneW
@@ -434,12 +938,11 @@ ZStack(alignment: .topLeading) {
     let footerW = min(w - 20.0, max(sceneW, 320.0))
     let footerL = (w - footerW) / 2.0
     let footerR = footerL + footerW
-    let canChangeCamera = !s.busy && !s.recording && !s.capturePending
     let shutterX = sceneMidX - 34.0
     let shutterY = bottom - 82.0
     let shutterMidY = shutterY + 34.0
     let shutterMaxY = shutterY + 68.0
-    let showDualBtn = !isEditor && !s.isEditingCollageFromEditor && !s.recording && s.canUseDualCamera
+    let showDualBtn = !isEditor && !s.isEditingCollageFromEditor && !s.recording && creatorCanUseDual()
     let showCollageBtn = !s.recording && (!isEditor || (s.collageIsEditorMode && !showAdj))
     let dualBtnX = closeX - cameraIcon - 4.0
     let collageCamBtnX = showDualBtn ? (dualBtnX - cameraIcon - 4.0) : (closeX - cameraIcon - 4.0)
@@ -447,28 +950,28 @@ ZStack(alignment: .topLeading) {
     let collageBtnSize = s.collageIsEditorMode && isEditor ? iconSize : cameraIcon
     let showDraftsBtn = !isEditor && count(s.drafts) > 0 && !s.hasCollage && !s.recording
     let showGalleryBtn = !isEditor && !isCollageEdit && !s.isEditingCollageFromEditor && !s.recording
-    let showFlipBtn = !isEditor && !isCollageEdit && !s.collageReady && s.canSwitchCamera
+    let showFlipBtn = !isEditor && !isCollageEdit && !creatorCollageReady() && creatorCanFlip()
     let flipX = s.recording ? (sceneMaxX - 8.0 - iconSize) : (footerR - 4.0 - iconSize)
     let flipY = s.recording ? (shutterMidY - iconSize / 2.0) : (bottom + 10.0)
-    let showCameraMode = !isEditor && !isCollageEdit && !s.collageReady && !s.recording
+    let showCameraMode = !isEditor && !isCollageEdit && !creatorCollageReady() && !s.recording
     let segW = min(166.0, max(1.0, footerW - 2.0 * (iconSize + 8.0)))
-    let showShutter = !isEditor && !s.collageReady && !isCollageEdit
-    let showCollageContinue = !isEditor && s.collageReady && !isCollageEdit
+    let showShutter = !isEditor && !creatorCollageReady() && !isCollageEdit
+    let showCollageContinue = !isEditor && creatorCollageReady() && !isCollageEdit
     let showCameraEnable = !isEditor && !s.isEditingCollageFromEditor && !s.cameraActive && !s.requestingCamera && !s.busy
     let statusText = cameraMessage(s.cameraStatus)
     let showUnavailable = !isEditor && !s.cameraReady && statusText != ""
     let showCameraHint = !isEditor && !s.editingVideoTile && !s.recording
-    let showVideoNoteBtn = isEditor && s.isVideo && !showAdj
-    let noteSpace = showVideoNoteBtn ? 41.0 : 0.0
+    let showVideoNoteBtn = isEditor && creatorIsVideo() && !showAdj
+    let caption = creationCaption(sceneW, showVideoNoteBtn)
     let rowWidth = trimRowW()
-    let captionHeight = max(37.0, min(115.0, s.captionHeight))
+    let captionHeight = creationCaptionHeight(s.captionHeight)
     let captionRowX = sceneX + 12.0
     let captionRowY = bottom - 14.0 - captionHeight
-    let captionGlassW = max(1.0, rowWidth - noteSpace)
-    let captionFieldW = max(1.0, rowWidth - noteSpace - 52.0)
+    let captionGlassW = caption.glass
+    let captionFieldW = caption.field
     let captionFieldH = max(27.0, captionHeight - 10.0)
-    let showMainTimeline = isEditor && s.isVideo && !showAdj
-    let showNoteTimeline = isEditor && s.isVideo && !showAdj && s.noteTimelineVisible
+    let showMainTimeline = isEditor && creatorIsVideo() && !showAdj
+    let showNoteTimeline = isEditor && creatorIsVideo() && !showAdj && trimNoteVisible()
     let hasNoteTrack = showMainTimeline && showNoteTimeline
     let noteSelected = hasNoteTrack && s.noteTimelineSelected
     let mainTrackH = trimMainH()
@@ -476,17 +979,17 @@ ZStack(alignment: .topLeading) {
     let noteTrackH = trimNoteH()
     let noteTrackY = mainTrackY - noteTrackH + 2.0
     let noteTrackX = noteSelected ? captionRowX : (captionRowX + trimNoteOffset())
-    let noteTrackW = trimNoteW()
     let audioAnchorY = hasNoteTrack ? noteTrackY : (showMainTimeline ? mainTrackY : captionRowY)
     let audioTrackY = audioAnchorY - 48.0 + 2.0
     let showAudioTimeline = isEditor && !showAdj && s.hasSoundtrack
+    let canEdit = canEditStory()
     let showEditorChrome = isEditor && !showAdj
     let showEditorFooter = showEditorChrome && !s.editingSoundtrack
     let showSoundtrackFooter = showEditorChrome && s.editingSoundtrack
-    let showPlayBtn = showEditorChrome && s.canPlay
-    let showMuteBtn = showEditorChrome && s.isVideo
+    let showPlayBtn = showEditorChrome && (creatorIsVideo() || s.hasSoundtrack)
+    let showMuteBtn = showEditorChrome && creatorIsVideo()
     let showSaveBtn = showEditorChrome
-    let showCropBtn = showEditorChrome && !s.isVideo
+    let showCropBtn = showEditorChrome && !creatorIsVideo()
     let saveX = sceneMaxX - controlInset - iconSize
     let muteX = saveX - iconSize - 4.0
     let playX = (showMuteBtn ? muteX : saveX) - iconSize - 4.0
@@ -499,7 +1002,7 @@ ZStack(alignment: .topLeading) {
     let audioDoneX = footerR - editorFooterH - 3.0
     let audioSliderX = closeX + closeSize + 12.0
     let audioSliderW = max(1.0, audioDoneX - audioSliderX - 12.0)
-    let panelH = s.adjustmentSection == 3 ? 137.0 : 184.0
+    let panelH = adjSection == 3 ? 137.0 : 184.0
     let panelY = bottom + 53.0 - panelH
     let panelFooterY = max(0.0, panelH - 48.0)
     let modesW = min(280.0, max(1.0, sceneW - 102.0))
@@ -516,35 +1019,59 @@ ZStack(alignment: .topLeading) {
     let collageVolSliderX = collageTrackX + 28.0
     let collageVolSliderW = max(1.0, collageVolLabelX - collageVolSliderX - 6.0)
 
-    Media("storyCreation:stage:\(s.stageRev)")
-        .frame(width: sceneW, height: sceneH)
-        .cornerRadius(19).clip()
-        .margin(leading: sceneX, top: sceneY)
-        .accessibility(l10n("Story.CreationView.StoryPreview"), role: "image")
-        .id("stage")
+    StoryEditorBackdrop(width: rootW(), height: rootH())
 
-    Rect().background("#00000000")
-        .frame(width: w, height: showAdj ? max(1.0, panelY) : (isEditor ? bottom : h))
+    MediaTileClip(corners: [preview.radius, preview.radius, preview.radius, preview.radius]) {
+        StoryStageBackdrop(width: sceneW, height: sceneH)
+            .accessibility(role: "none")
+        Media("storyCreation:stage")
+            .frame(width: sceneW, height: sceneH)
+            .accessibility(l10n("Story.CreationView.StoryPreview"), role: "image")
+            .id("stage")
+        let collagePath = collageGuides == nil ? "" : collageSelectionPath(collageGuides, sceneW, sceneH)
+        if collagePath != "" {
+            StoryCollageSelection(path: collagePath, width: sceneW, height: sceneH)
+                .accessibility(role: "none")
+        }
+        if insetSelection != nil {
+            StoryInsetSelection(x: insetSelection.x, y: insetSelection.y, size: insetSelection.size,
+                rotation: insetSelection.rotation, handles: insetSelection.handles, width: sceneW, height: sceneH)
+                .accessibility(role: "none")
+                .id("insetSelection")
+        }
+        if dualInset != nil {
+            CreationDualInset(inset: dualInset, reduceMotion: reduceMotion)
+        }
+        if !reduceMotion && previewVeil != "" {
+            CreationPreviewVeil(name: previewVeil, width: sceneW, height: sceneH)
+        }
+        if !reduceMotion && shutterFlashes > 0 {
+            StoryShutterFlash(width: sceneW, height: sceneH, restart: shutterFlashes)
+                .accessibility(role: "none")
+                .id("shutterFlash")
+        }
+    }.margin(leading: sceneX, top: sceneY)
+
+    HitArea(width: w, height: showAdj ? max(1.0, panelY) : (isEditor ? bottom : h))
         .pressOpacity(1)
         .accessibility(role: "none")
         .yieldsToControls()
         .takesFocus(false)
         .id("stageGestures")
-        .onDrag { storyCreation.stageDrag(x, y, dx, dy, ended) }
-        .onPress { storyCreation.stagePress(pressed, x, y) }
-        .onMagnify { storyCreation.stageMagnify(magnification, ended, x, y, cancelled) }
-        .onRotate { storyCreation.stageRotate(degrees, ended, x, y, cancelled) }
-        .onScroll { storyCreation.stageScroll(dx, dy, phase, momentum, x, y, t) }
+        .onDrag { ui.publish(["stageInput", ["kind": "drag", "x": x, "y": y, "dx": dx, "dy": dy, "ended": ended]]) }
+        .onPress { if !pressed { ui.publish(["stageInput", ["kind": "tap", "x": x, "y": y]]) } }
+        .onMagnify { ui.publish(["stageInput", ["kind": "magnify", "amount": magnification, "ended": ended, "x": x, "y": y, "cancelled": cancelled]]) }
+        .onRotate { ui.publish(["stageInput", ["kind": "rotate", "degrees": degrees, "ended": ended, "x": x, "y": y, "cancelled": cancelled]]) }
+        .onScroll { if !momentum { ui.publish(["stageInput", ["kind": "scroll", "dx": dx, "dy": dy, "phase": phase, "x": x, "y": y, "time": t]]) } }
 
-    Rect().background("#00000000")
-        .frame(width: w, height: h)
+    HitArea(width: w, height: h)
         .id("stageDrop")
-        .onDrop { storyCreation.stageDrop(files) }
+        .onDrop { ui.publish(["stageDrop", files]) }
         .dropKinds("files")
 
     if !showAdj && !s.editingSoundtrack {
         GlassIconButton(
-            img: isEditor ? "storyCreation:icon:back" : "storyCreation:icon:close",
+            img: isEditor ? creatorIcon("Icon_NavigationBack", "white") : creatorIcon("Icon_StoryClose", "white"),
             w: closeSize, h: closeSize, radius: closeSize / 2.0, enabled: true,
             label: isEditor ? l10n("VoiceOver.Common.Back") : l10n("Alert.Cancel")
         ).margin(leading: closeX, top: closeY).id("closeButton").onTap {
@@ -554,37 +1081,37 @@ ZStack(alignment: .topLeading) {
 
     if showDraftsBtn {
         GlassIconButton(
-            img: "storyCreation:icon:drafts",
+            img: creatorIcon("Icon_EmojiTabRecent", "white"),
             w: cameraIcon, h: cameraIcon, radius: cameraIcon / 2.0, enabled: !s.busy,
             label: l10n("Story.CreationView.Drafts")
         ).margin(leading: sceneX + controlInset, top: top).id("draftsButton").onTap {
             if !s.busy && count(s.drafts) > 0 {
-                ui.menu("draftsMenu", map(s.drafts, d => ["title": d.title, "id": d.id, "icon": "menu_file"]))
+                ui.menu("draftsMenu", creationDraftMenu(s.drafts))
             }
         }
     }
 
     if showDualBtn {
-        let dualTooltip = l10n(s.canUseDualCamera ? "StoryCreationController.DualCamera" : "StoryCreationController.ConnectDualCamera")
+        let dualTooltip = l10n(creatorCanUseDual() ? "StoryCreationController.DualCamera" : "StoryCreationController.ConnectDualCamera")
         GlassIconButton(
-            img: s.dualReady ? "storyCreation:icon:dual:on" : "storyCreation:icon:dual:off",
-            w: cameraIcon, h: cameraIcon, radius: cameraIcon / 2.0, enabled: s.dualEnabled,
+            img: creatorArtwork("CameraDualIcon", s.dualReady ? "yellow" : "white"),
+            w: cameraIcon, h: cameraIcon, radius: cameraIcon / 2.0, enabled: creatorDualEnabled(),
             label: dualTooltip != "" ? dualTooltip : l10n("Story.CreationView.DualCamera"),
-            value: s.dualReady ? l10n("StoryCreationController.On") : l10n("StoryCreationController.Off")
+            value: s.dualReady ? l10n("StoryCreationController.On") : l10n("StoryCreationController.Off"), selected: s.dualReady
         ).margin(leading: dualBtnX, top: top).id("dualButton").onTap {
-            storyCreation.toggleDualCamera()
+            ui.publish(["toggleDualCamera"])
         }
     }
 
     if showCollageBtn {
         let collageTooltip = l10n(s.collageIsEditorMode ? "Story.CreationView.EditCollage" : "Story.CreationView.Collage")
-        GlassIconButton(
-            img: "storyCreation:icon:collage:\(s.collageRowsKey):\(s.collageButtonSelected ? 1 : 0)",
-            w: collageBtnSize, h: collageBtnSize, radius: collageBtnSize / 2.0, enabled: s.collageButtonEnabled,
+        GlassCollageButton(
+            rows: s.collageRows, selected: s.hasCollage || s.collageIsEditorMode,
+            w: collageBtnSize, h: collageBtnSize, radius: collageBtnSize / 2.0, enabled: creatorCollageEnabled(),
             label: collageTooltip != "" ? collageTooltip : l10n("Story.CreationView.Collage")
         ).margin(leading: collageBtnX, top: top).id("collageButton").onTap {
             if s.collageIsEditorMode {
-                storyCreation.editEditorCollage()
+                ui.publish(["editEditorCollage"])
             } else {
                 let isNew = !s.isEditingCollageFromEditor
                 let cancelItems = s.hasCollage ? [[
@@ -607,16 +1134,16 @@ ZStack(alignment: .topLeading) {
                     : []
                 let sepItems = s.hasCollage && s.collageTileCount == 0 ? [["separator": true]] : []
                 let layoutItems = s.collageTileCount == 0 ? [
-                    ["title": "2 × 2", "id": "2-2", "checked": s.hasCollage && s.collageRowsKey == "2-2"],
-                    ["title": l10n("StoryCreationController.Rows_other", 2), "id": "1-1", "checked": s.hasCollage && s.collageRowsKey == "1-1"],
-                    ["title": l10n("StoryCreationController.Columns_other", 2), "id": "2", "checked": s.hasCollage && s.collageRowsKey == "2"],
-                    ["title": "2 + 1", "id": "2-1", "checked": s.hasCollage && s.collageRowsKey == "2-1"],
-                    ["title": "1 + 2", "id": "1-2", "checked": s.hasCollage && s.collageRowsKey == "1-2"],
-                    ["title": l10n("StoryCreationController.Rows_other", 3), "id": "1-1-1", "checked": s.hasCollage && s.collageRowsKey == "1-1-1"],
-                    ["title": l10n("StoryCreationController.Columns_other", 3), "id": "3", "checked": s.hasCollage && s.collageRowsKey == "3"],
-                    ["title": "1 + 2 + 2", "id": "1-2-2", "checked": s.hasCollage && s.collageRowsKey == "1-2-2"],
-                    ["title": "2 + 2 + 1", "id": "2-2-1", "checked": s.hasCollage && s.collageRowsKey == "2-2-1"],
-                    ["title": "2 × 3", "id": "2-2-2", "checked": s.hasCollage && s.collageRowsKey == "2-2-2"]
+                    ["title": "2 × 2", "id": "2-2", "checked": s.hasCollage && collageRowsKey() == "2-2"],
+                    ["title": l10n("StoryCreationController.Rows_other", 2), "id": "1-1", "checked": s.hasCollage && collageRowsKey() == "1-1"],
+                    ["title": l10n("StoryCreationController.Columns_other", 2), "id": "2", "checked": s.hasCollage && collageRowsKey() == "2"],
+                    ["title": "2 + 1", "id": "2-1", "checked": s.hasCollage && collageRowsKey() == "2-1"],
+                    ["title": "1 + 2", "id": "1-2", "checked": s.hasCollage && collageRowsKey() == "1-2"],
+                    ["title": l10n("StoryCreationController.Rows_other", 3), "id": "1-1-1", "checked": s.hasCollage && collageRowsKey() == "1-1-1"],
+                    ["title": l10n("StoryCreationController.Columns_other", 3), "id": "3", "checked": s.hasCollage && collageRowsKey() == "3"],
+                    ["title": "1 + 2 + 2", "id": "1-2-2", "checked": s.hasCollage && collageRowsKey() == "1-2-2"],
+                    ["title": "2 + 2 + 1", "id": "2-2-1", "checked": s.hasCollage && collageRowsKey() == "2-2-1"],
+                    ["title": "2 × 3", "id": "2-2-2", "checked": s.hasCollage && collageRowsKey() == "2-2-2"]
                 ] : []
                 ui.menu("collageMenu", cancelItems + removeItems + tileItems + sepItems + layoutItems)
             }
@@ -625,17 +1152,16 @@ ZStack(alignment: .topLeading) {
 
     if showCameraEnable {
         GlassIconButton(
-            img: "storyCreation:icon:camera",
+            img: creatorIcon("Icon_VideoCall", "white"),
             w: 44.0, h: 44.0, radius: 22.0, enabled: !s.busy && !s.requestingCamera,
             label: l10n("Story.CreationView.EnableCamera")
         ).margin(leading: sceneMidX - 22.0, top: sceneMidY - 24.0).id("enableCameraButton").onTap {
-            storyCreation.toggleCamera()
+            ui.publish(["toggleCamera"])
         }
     }
 
     if showUnavailable {
-        Text(statusText)
-            .font(size: 11, weight: .medium).color("#ffffffb8").textAlign(.center).lineLimit(1)
+        StoryEditorLabel(statusText, kind: "status")
             .frame(width: sceneW - 16.0, height: 20.0)
             .margin(leading: sceneX + 8.0, top: sceneMidY + 29.0)
             .id("cameraUnavailable")
@@ -643,7 +1169,7 @@ ZStack(alignment: .topLeading) {
 
     if showGalleryBtn {
         GlassIconButton(
-            img: "storyCreation:icon:gallery",
+            img: creatorIcon("Icon_AttachPhoto", "white"),
             w: iconSize, h: iconSize, radius: 18.0, enabled: s.canChooseMedia,
             label: l10n("Story.CreationView.ChooseMedia")
         ).margin(leading: footerL + 4.0, top: bottom + 10.0).id("galleryButton").onTap {
@@ -658,137 +1184,102 @@ ZStack(alignment: .topLeading) {
 
     if showFlipBtn {
         GlassIconButton(
-            img: "storyCreation:icon:flip",
-            w: iconSize, h: iconSize, radius: 18.0, enabled: s.flipEnabled,
+            img: creatorArtwork("CameraFlipIcon", "white"),
+            w: iconSize, h: iconSize, radius: 18.0, enabled: creatorFlipEnabled(),
             label: l10n("Story.CreationView.SwitchCamera")
         ).margin(leading: flipX, top: flipY).id("flipButton").onTap {
-            storyCreation.switchCamera()
+            ui.publish(["switchCamera"])
         }
     }
 
     if showCameraMode {
-        Segments(titles: [l10n("StoryCreationController.Video"), l10n("StoryCreationController.Photo")], selected: s.videoMode ? 0 : 1)
-            .glass(radius: 999, appearance: "dark")
+        StorySegments(id: "cameraMode", titles: [l10n("StoryCreationController.Video"), l10n("StoryCreationController.Photo")], selected: s.videoMode ? 0 : 1)
             .frame(width: segW, height: 40.0)
-            .disabled(!canChangeCamera || s.collageReady)
+            .disabled(!creatorCanChangeCamera() || creatorCollageReady())
             .margin(leading: sceneMidX - segW / 2.0, top: bottom + 8.0)
             .accessibility(l10n("Story.CreationView.CaptureMode"))
             .id("cameraMode")
-            .onChange {
-                storyCreation.setVideoMode(newValue == 0)
-            }
     }
 
     if showCameraHint {
         let hint = cameraHint()
-        Text(hint != "" ? hint : l10n("Story.CreationView.DropMediaToImport"))
-            .font(size: 11, weight: .medium).color("#ffffff91").textAlign(.center).lineLimit(1)
+        StoryEditorLabel(hint != "" ? hint : l10n("Story.CreationView.DropMediaToImport"), kind: "hint")
             .frame(width: sceneW, height: 15.0)
             .margin(leading: sceneX, top: bottom + 55.0)
             .id("cameraHint")
     }
 
     if s.recording {
-        ZStack(alignment: .center) {
-            Text(s.recordingClock)
-                .font(size: 18, weight: .semibold).color("#ffffff").textAlign(.center).lineLimit(1)
-        }.frame(width: 68.0, height: 28.0).background("#ff3b30").cornerRadius(4)
+        let seconds = s.recordingSeconds ?? 0
+        let clock = padStart(floor(seconds / 60), 2, "0") + ":" + padStart(seconds % 60, 2, "0")
+        StoryRecordingClock(clock)
             .margin(leading: sceneMidX - 34.0, top: sceneY + 14.0)
-            .accessibility(l10n("StoryCreationCamera.RecordingDuration"), value: s.recordingClock)
+            .accessibility(l10n("StoryCreationCamera.RecordingDuration"), value: clock)
             .id("recordingClock")
     }
 
-    if s.recordingHolding {
-        ZStack(alignment: .center) {
-            Image(s.recordingLockReady ? "storyCreation:icon:lock:ready" : "storyCreation:icon:lock:open")
-                .frame(width: 34.0, height: 34.0).contentMode(.fit)
+    if s.recording && !s.recordingLocked {
+        let holdHint = shutterHintKind(shutterHint(shutterDx, shutterDy, creatorCanFlip()))
+        let lockReady = holdHint == "releaseToLock"
+        StoryGlassPanel(radius: 17, kind: lockReady ? "recording" : "dim", centered: true) {
+            CreatorIcon(img: lockReady ? creatorArtwork("CameraLockedIcon", "white") : creatorArtwork("CameraLockIcon", "white"), w: 34, h: 34)
         }.frame(width: 34.0, height: 34.0)
-            .glass(radius: 17, tint: s.recordingLockReady ? "#ff3b30" : "#00000075", appearance: "dark")
             .margin(leading: sceneX + 8.0, top: shutterMidY - 17.0)
             .accessibility(role: "none")
             .id("recordingLock")
 
-        Text(recordingHint(s.recordingHint))
-            .font(size: 12, weight: .semibold).color("#ffffff").textAlign(.center).lineLimit(1)
+        StoryEditorLabel(recordingHint(holdHint), kind: "notice")
             .frame(width: sceneW, height: 16.0)
             .margin(leading: sceneX, top: shutterMaxY + 8.0)
             .id("recordingHint")
     }
 
     if showShutter {
-        let label = shutterLabel(s.shutterState)
-        let shutterHolding = s.shutterState == "holding"
+        let shutterState = s.cameraStatus == nil ? nil
+            : s.recording ? (s.recordingLocked ? "handsFree" : "holding")
+            : s.videoMode ? "video" : "photo"
+        let label = shutterLabel(shutterState)
+        let shutterHolding = shutterState == "holding"
         let shutterRing = shutterHolding ? 92.0 : 68.0
-        let shutterInner = s.shutterState == "handsFree" ? 26.0 : 60.0
-        let shutterRadius = s.shutterState == "handsFree" ? 6.0 : 30.0
-        let shutterDuration = reduceMotion ? 0.0 : 0.22
-        let shutterShift = shutterHolding ? shutterTravel(shutterDx, shutterDy, sceneW, s.canSwitchCamera) : 0.0
-        ZStack(alignment: .center) {
-            Circle().background("#0000003d").frame(width: 68.0, height: 68.0)
-            Path(shutterRingPath(shutterRing / 2.0)).border(shutterHolding ? "#ffffff3d" : "#ffffff", width: 3.0)
-                .frame(width: 95.0, height: 95.0).margin(-13.5)
-                .animation(duration: shutterDuration, curve: "easeInOut").colorAnimation(duration: 0.0)
-            if shutterHolding {
-                Path("M46 0 C71.41 0 92 20.59 92 46 C92 71.41 71.41 92 46 92 C20.59 92 0 71.41 0 46 C0 20.59 20.59 0 46 0")
-                    .border("#ff3b30", width: 3.0).stroke(start: 0.0, end: s.shutterProgress).lineCap("round")
-                    .frame(width: 92.0, height: 92.0).margin(-12.0)
-                    .animation(duration: reduceMotion ? 0.0 : 1.0, curve: "linear")
-            }
-            ZStack(alignment: .center) {
-                Rect().background((s.shutterState ?? "photo") == "photo" ? "#ffffff" : "#ff3b30").cornerRadius(shutterRadius)
-                    .frame(width: shutterInner, height: shutterInner)
-                    .animation(duration: shutterDuration, curve: "easeInOut").colorAnimation(duration: 0.0)
-            }.frame(width: 68.0, height: 68.0).offset(x: shutterShift).animation(duration: shutterDuration, curve: "easeInOut")
-        }.frame(width: 68.0, height: 68.0)
-            .opacity(s.shutterEnabled ? 1 : 0.32)
-            .disabled(!s.shutterEnabled)
+        let shutterShift = shutterHolding ? shutterTravel(shutterDx, shutterDy, sceneW, creatorCanFlip()) : 0.0
+        StoryShutter(state: shutterState, ring: shutterRingPath(shutterRing / 2.0), progress: min(1.0, (s.recordingSeconds + 1) / 60.0), shift: shutterShift, reduceMotion: reduceMotion)
+            .opacity(creatorShutterEnabled() ? 1 : 0.32)
+            .disabled(!creatorShutterEnabled())
             .pressOpacity(1)
             .accessibility(label, role: "button")
             .tooltip(label)
             .margin(leading: shutterX, top: shutterY)
             .id("shutter")
-            .onAccessibilityPress { storyCreation.shutterActivate() }
-            .onPress {
-                if pressed {
-                    shutterDx = 0.0
-                    shutterDy = 0.0
-                }
-                storyCreation.shutterPress(pressed)
-            }
-            .onDrag {
-                shutterDx = ended ? 0.0 : dx
-                shutterDy = ended ? 0.0 : -dy
-                if !ended {
-                    storyCreation.shutterDrag(dx, -dy)
-                }
-            }
+            .onAccessibilityPress { ui.publish(["shutter", shutterAction(), true]) }
+            .onPress { emit("shutterPressed", pressed) }
+            .onDrag { emit("shutterDragged", dx, -dy, ended) }
     }
 
     if showCollageContinue {
         GlassIconButton(
-            img: "storyCreation:icon:collageContinue",
-            w: 64.0, h: 64.0, radius: 32.0, enabled: !s.busy, tint: "accent",
+            img: creatorIcon("Icon_Chat_Done_Checkbox", "white"),
+            w: 64.0, h: 64.0, radius: 32.0, enabled: !s.busy, kind: "accent",
             label: l10n("Navigation.Next")
         ).margin(leading: sceneMidX - 32.0, top: bottom - 80.0).id("collageContinue").onTap {
-            storyCreation.finishCollage()
+            ui.publish(["finishCollage"])
         }
     }
 
     if isCollageEdit {
         GlassIconButton(
-            img: "storyCreation:icon:close",
+            img: creatorIcon("Icon_StoryClose", "white"),
             w: iconSize, h: iconSize, radius: 18.0, enabled: true,
             label: l10n("Alert.Cancel")
         ).margin(leading: collageCancelX, top: bottom + 10.0).id("collageTrimCancel").onTap {
-            storyCreation.finishCollageTileEdit(false)
+            ui.publish(["finishCollageTileEdit", false])
         }
 
         GlassIconButton(
-            img: "storyCreation:icon:checkmark",
-            w: iconSize, h: iconSize, radius: 18.0, enabled: true, tint: "accent",
+            img: creatorIcon("Icon_Chat_Done_Checkbox", "white"),
+            w: iconSize, h: iconSize, radius: 18.0, enabled: true, kind: "accent",
             label: l10n("Navigation.Done")
         ).margin(leading: collageDoneX, top: bottom + 10.0).id("collageTrimDone").onTap {
-            storyCreation.finishCollageTileEdit(true)
+            ui.publish(["finishCollageTileEdit", true])
         }
 
         if s.editingVideoTile {
@@ -798,27 +1289,23 @@ ZStack(alignment: .topLeading) {
             }
 
             ToolbarIconButton(
-                img: s.collageTilePlaying ? "storyCreation:icon:collagePlay:playing" : "storyCreation:icon:collagePlay:paused",
+                img: s.collageTilePlaying ? creatorIcon("Icon_ChatMusicPause", "white") : creatorIcon("Icon_ChatMusicPlay", "white"),
                 w: 22.0, h: 18.0, enabled: true,
                 label: s.collageTilePlaying ? l10n("Story.CreationView.PauseClip") : l10n("Story.CreationView.PlayClip")
             ).margin(leading: collageTrackX, top: bottom + 53.0).id("collageClipPlay").onTap {
-                storyCreation.toggleCollageClipPlayback()
+                ui.publish(["toggleCollageClipPlayback"])
             }
         }
 
         if s.editingAudibleTile {
-            Slider(s.collageTileVolume, min: 0.0, max: 1.5, lineWidth: 3)
-                .tint(.accent).background("#ffffff38").foreground("#ffffff")
+            StorySlider(id: "collageClipVolume", position: s.collageTileVolume, min: 0.0, max: 1.5)
                 .frame(width: collageVolSliderW, height: 18.0)
                 .margin(leading: collageVolSliderX, top: bottom + 53.0)
                 .accessibility(l10n("Story.CreationView.ClipVolume"))
                 .id("collageClipVolume")
-                .onChange {
-                    storyCreation.setCollageClipVolume(newValue)
-                }
 
-            Text(s.collageTileVolumeLabel)
-                .font(size: 11, weight: .medium).color("#ffffff").textAlign(.trailing).lineLimit(1)
+            Label("\(round(s.collageTileVolume * 100))%", role: .badge, tone: .onColor)
+                .textAlign(.trailing).lineLimit(1)
                 .frame(width: 34.0, height: 16.0)
                 .margin(leading: collageVolLabelX, top: bottom + 54.0)
                 .id("collageVolumeValue")
@@ -827,84 +1314,72 @@ ZStack(alignment: .topLeading) {
 
     if showCropBtn {
         GlassIconButton(
-            img: "storyCreation:icon:crop",
-            w: iconSize, h: iconSize, radius: 18.0, enabled: s.canEdit,
+            img: creatorArtwork("Crop", "white"),
+            w: iconSize, h: iconSize, radius: 18.0, enabled: canEdit,
             label: l10n("Story.CreationView.Crop")
         ).margin(leading: sceneX + controlInset, top: top).id("cropButton").onTap {
-            storyCreation.cropMedia()
+            ui.publish(["cropMedia"])
         }
     }
 
     if isEditor && s.clipCount >= 2 {
-        Text("\(s.clipIndex + 1) / \(s.clipCount)")
-            .font(size: 11, weight: .medium).color("#ffffff").textAlign(.center).lineLimit(1)
+        Label("\(s.clipIndex + 1) / \(s.clipCount)", role: .badge, tone: .onColor)
+            .textAlign(.center).lineLimit(1)
             .frame(width: 68.0, height: 14.0)
             .margin(leading: sceneMidX - 34.0, top: top + 4.0)
             .id("batchPosition")
 
-        HStack(spacing: 1) {
-            Button {
-                Text("‹").font(size: 14, weight: .medium).color("#ffffff").textAlign(.center).opacity(s.canEdit && s.clipIndex > 0 ? 1 : 0.4)
-            }.spacing(0).justify(.center).frame(width: 48.0, height: 22.0)
-                .pressColor("#ffffff24").pressOpacity(1).disabled(!s.canEdit || s.clipIndex <= 0)
-                .accessibility(l10n("VoiceOver.Common.Previous")).id("batchPrev")
-                .onTap { storyCreation.selectClip(-1) }
-            Rect().background("#ffffff2e").frame(width: 1.0, height: 14.0)
-            Button {
-                Text("›").font(size: 14, weight: .medium).color("#ffffff").textAlign(.center).opacity(s.canEdit && s.clipIndex + 1 < s.clipCount ? 1 : 0.4)
-            }.spacing(0).justify(.center).frame(width: 48.0, height: 22.0)
-                .pressColor("#ffffff24").pressOpacity(1).disabled(!s.canEdit || s.clipIndex + 1 >= s.clipCount)
-                .accessibility(l10n("VoiceOver.Common.Next")).id("batchNext")
-                .onTap { storyCreation.selectClip(1) }
-        }.frame(width: 98.0, height: 22.0).glass(radius: 6, appearance: "dark")
+        StoryClipStepper(
+            canPrevious: canEdit && s.clipIndex > 0, canNext: canEdit && s.clipIndex + 1 < s.clipCount,
+            previousLabel: l10n("VoiceOver.Common.Previous"), nextLabel: l10n("VoiceOver.Common.Next")
+        )
             .margin(leading: sceneMidX - 49.0, top: top + 20.0)
             .id("batchNavigation")
     }
 
     if showPlayBtn {
         GlassIconButton(
-            img: s.isPlaying ? "storyCreation:icon:pause" : "storyCreation:icon:play",
-            w: iconSize, h: iconSize, radius: 18.0, enabled: s.canEdit,
+            img: s.isPlaying ? creatorArtwork("Pause", "white") : creatorArtwork("Play", "white"),
+            w: iconSize, h: iconSize, radius: 18.0, enabled: canEdit,
             label: s.isPlaying ? l10n("Story.CreationView.Pause") : l10n("Story.CreationView.Play")
         ).margin(leading: playX, top: top).id("playButton").onTap {
-            storyCreation.togglePlayback()
+            ui.publish(["togglePlayback"])
         }
     }
 
     if showMuteBtn {
         GlassIconButton(
-            img: s.isMuted ? "storyCreation:icon:mute:on" : "storyCreation:icon:mute:off",
-            w: iconSize, h: iconSize, radius: 18.0, enabled: s.canEdit,
+            img: s.isMuted ? creatorIcon("Icon_InlinePlayer_VolumeOff", "white") : creatorArtwork("MuteIcon", "white"),
+            w: iconSize, h: iconSize, radius: 18.0, enabled: canEdit,
             label: s.isMuted ? l10n("Story.CreationView.Unmute") : l10n("Story.CreationView.Mute")
         ).margin(leading: muteX, top: top).id("muteButton").onTap {
-            storyCreation.toggleMute()
+            ui.publish(["toggleMute"])
         }
     }
 
     if showSaveBtn {
         GlassIconButton(
-            img: "storyCreation:icon:save",
-            w: iconSize, h: iconSize, radius: 18.0, enabled: s.canEdit,
-            label: l10n("Story.CreationView.SaveMedia")
+            img: creatorArtwork("SaveIcon", "white"),
+            w: iconSize, h: iconSize, radius: 18.0, enabled: canEdit,
+            label: l10n("Story.CreationView.SaveMedia"), pending: s.busy && s.inlineProgress == false
         ).margin(leading: saveX, top: top).id("saveButton").onTap {
-            storyCreation.saveMedia()
+            if canEdit { ui.publish(["saveMedia"]) }
         }
     }
 
-    if s.enhanceVisible {
-        ZStack(alignment: .center) {
-            Text(l10n("Story.CreationView.EnhanceValue_other", s.enhancePercent))
-                .font(size: 12, weight: .semibold).color("#ffffff").textAlign(.center).lineLimit(1)
-        }.frame(width: 108.0, height: 30.0).glass(radius: 15, appearance: "dark")
+    if enhanceShown {
+        StoryGlassPanel(radius: 15, centered: true) {
+            StoryEditorLabel(l10n("Story.CreationView.EnhanceValue_other", floor((adjustmentValue("enhance")) * 100.0)), kind: "notice")
+        }.frame(width: 108.0, height: 30.0)
             .margin(leading: sceneMidX - 54.0, top: sceneY + 66.0)
             .id("enhanceBadge")
     }
 
     if showEditorChrome {
-        ZStack(alignment: .topLeading) {
-            ToolbarIconButton(
-                img: "storyCreation:icon:duration:\(s.period)",
-                w: 34.0, h: 35.0, enabled: s.canEdit,
+        StoryGlassPanel(radius: 19) {
+            ToolbarDurationButton(
+                period: s.period,
+                w: 34.0, h: 35.0, enabled: canEdit,
                 label: l10n("Story.CreationView.StoryDuration"),
                 value: l10n("Timer.Hours_other", s.period)
             ).margin(leading: captionGlassW - 35.0, top: captionHeight - 36.0).id("timerButton").onTap {
@@ -916,7 +1391,6 @@ ZStack(alignment: .topLeading) {
                 ])
             }
         }.frame(width: captionGlassW, height: captionHeight)
-            .glass(radius: 19, appearance: "dark")
             .margin(leading: captionRowX, top: captionRowY)
             .id("captionGlass")
 
@@ -927,10 +1401,10 @@ ZStack(alignment: .topLeading) {
     }
 
     if showVideoNoteBtn {
-        let noteImg = s.noteRecording ? "storyCreation:icon:videoNote:stop"
-            : s.isDualVideoNote ? "storyCreation:icon:videoNote:dual"
-            : s.hasVideoNote ? "storyCreation:icon:videoNote:remove"
-            : "storyCreation:icon:videoNote:record"
+        let noteImg = s.noteRecording ? creatorIcon("Icon_StoryEditorStopVideoNote", "white")
+            : s.isDualVideoNote ? creatorArtwork("CameraDualIcon", "white")
+            : s.hasVideoNote ? creatorArtwork("RemoveVideoNote", "white")
+            : creatorArtwork("VideoNote", "white")
         let noteLabel = s.noteRecording ? l10n("Story.CreationView.StopVideoNote")
             : s.isDualVideoNote ? (s.dualInsetVisible ? l10n("StoryCreationController.EditCameraInset") : l10n("StoryCreationController.RestoreCameraInset"))
             : s.hasVideoNote ? l10n("Story.CreationView.RemoveVideoNote")
@@ -941,7 +1415,7 @@ ZStack(alignment: .topLeading) {
             label: noteLabel
         ).margin(leading: captionRowX + rowWidth - iconSize, top: captionRowY + captionHeight - 36.5).id("videoNoteButton").onTap {
             if s.hasNoteCamera {
-                storyCreation.toggleVideoNote()
+                ui.publish(["toggleVideoNote"])
             } else if s.isDualVideoNote {
                 ui.menu("dualInsetMenu", [[
                     "title": s.dualInsetVisible ? l10n("StoryCreationController.RemoveCameraInset") : l10n("StoryCreationController.RestoreCameraInset"),
@@ -951,7 +1425,7 @@ ZStack(alignment: .topLeading) {
             } else if s.hasVideoNote {
                 ui.confirm("confirmRemoveNote", nil, l10n("StoryCreationController.RemoveVideoNote"), l10n("Alert.Discard"), false, l10n("Alert.Cancel"))
             } else {
-                storyCreation.toggleVideoNote()
+                ui.publish(["toggleVideoNote"])
             }
         }
     }
@@ -974,27 +1448,27 @@ ZStack(alignment: .topLeading) {
     }
 
     if showEditorFooter {
-        ZStack(alignment: .topLeading) {
+        StoryGlassPanel(radius: editorFooterH / 2.0) {
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
-                    ToolbarIconButton(img: "storyCreation:icon:pencil", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: l10n("Story.CreationView.Draw"))
-                        .id("toolDraw").onTap { storyCreation.editTool("draw") }
-                    ToolbarIconButton(img: "storyCreation:icon:addText", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: l10n("Story.CreationView.Text"))
-                        .id("toolText").onTap { storyCreation.editTool("text") }
-                    ToolbarIconButton(img: "storyCreation:icon:addSticker", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: l10n("Story.CreationView.Stickers"))
-                        .id("toolStickers").onTap { storyCreation.editTool("stickers") }
-                    ToolbarIconButton(img: s.linkURL != nil ? "storyCreation:icon:link:on" : "storyCreation:icon:link:off", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: s.linkURL != nil && s.linkURL != "" ? s.linkURL : l10n("StoryCreationController.Link"))
-                        .id("toolLink").onTap { storyCreation.editTool("link") }
-                    ToolbarIconButton(img: s.hasSoundtrack ? "storyCreation:icon:audio:edit" : "storyCreation:icon:audio:add", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: s.hasSoundtrack ? l10n("StoryCreationController.EditAudio") : l10n("StoryCreationController.AddAudio"))
+                    ToolbarIconButton(img: creatorArtwork("Pencil", "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: l10n("Story.CreationView.Draw"))
+                        .id("toolDraw").onTap { ui.publish(["editTool", "draw"]) }
+                    ToolbarIconButton(img: creatorArtwork("AddText", "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: l10n("Story.CreationView.Text"))
+                        .id("toolText").onTap { ui.publish(["editTool", "text"]) }
+                    ToolbarIconButton(img: creatorArtwork("AddSticker", "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: l10n("Story.CreationView.Stickers"))
+                        .id("toolStickers").onTap { ui.publish(["editTool", "stickers"]) }
+                    ToolbarIconButton(img: creatorIcon("Icon_EditImageStoryLink", s.linkURL != nil ? "blue" : "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: s.linkURL != nil && s.linkURL != "" ? s.linkURL : l10n("StoryCreationController.Link"))
+                        .id("toolLink").onTap { ui.publish(["editTool", "link"]) }
+                    ToolbarIconButton(img: s.hasSoundtrack ? creatorIcon("Icon_StoryEditorWaveform", "white") : creatorIcon("Icon_Peer_Music_Waveform", "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: s.hasSoundtrack ? l10n("StoryCreationController.EditAudio") : l10n("StoryCreationController.AddAudio"))
                         .id("toolAudio").onTap {
                             if !s.hasSoundtrack {
-                                storyCreation.chooseSoundtrack()
+                                ui.publish(["chooseSoundtrack"])
                             } else {
                                 let baseItems = [
                                     ["title": l10n("StoryCreationController.EditAudio"), "id": "edit", "icon": "menu_edit"],
                                     ["title": l10n("StoryCreationController.ReplaceAudio"), "id": "replace", "icon": "menu_replace"]
                                 ]
-                                let moveItems = s.isVideo ? [
+                                let moveItems = creatorIsVideo() ? [
                                     ["title": l10n("StoryCreationController.MoveAudioToPlayhead"), "id": "move", "icon": "menu_forward"]
                                 ] : []
                                 let removeItems = [
@@ -1003,304 +1477,232 @@ ZStack(alignment: .topLeading) {
                                 ui.menu("audioMenu", baseItems + moveItems + removeItems)
                             }
                         }
-                    ToolbarIconButton(img: "storyCreation:icon:adjustments", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: l10n("Story.CreationView.Adjustments"))
-                        .id("toolAdjustments").onTap { storyCreation.openAdjustments() }
+                    ToolbarIconButton(img: creatorArtwork("Adjustments", "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: l10n("Story.CreationView.Adjustments"))
+                        .id("toolAdjustments").onTap {
+                            adjSection = 0
+                            ui.publish(["openAdjustments"])
+                        }
                 }
             }.frame(width: max(0.0, toolsW - 8.0), height: editorFooterH).margin(leading: 4.0)
         }.frame(width: toolsW, height: editorFooterH)
-            .glass(radius: editorFooterH / 2.0, appearance: "dark")
             .margin(leading: toolsX, top: editorFooterY)
             .id("toolsGlass")
 
-        Button {
-            HStack(spacing: 4, alignment: .center) {
-                Text(l10n("Navigation.Next")).font(size: 14, weight: .semibold).color("#ffffff").lineLimit(1).opacity(s.canEdit ? 1 : 0.5)
-                Image("storyCreation:icon:next").frame(width: 14.0, height: 14.0).contentMode(.fit).opacity(s.canEdit ? 1 : 0.5)
-            }
-        }.spacing(0).justify(.center).frame(width: nextW, height: editorFooterH)
-            .glass(radius: editorFooterH / 2.0, tint: "accent", appearance: "dark")
-            .pressOpacity(1).disabled(!s.canEdit)
+        let nextTitle = l10n("Navigation.Next")
+        StoryNextButton(title: nextTitle, image: creatorArtwork("Next", "white").name, width: nextW, height: editorFooterH, enabled: canEdit)
             .margin(leading: nextX, top: editorFooterY)
-            .accessibility(l10n("Navigation.Next"))
+            .accessibility(nextTitle)
             .id("nextButton")
-            .onTap { storyCreation.continueToPrivacy("posted") }
+            .onTap { ui.publish(["continueToPrivacy", "posted"]) }
     }
 
     if showSoundtrackFooter {
         GlassIconButton(
-            img: "storyCreation:icon:close",
+            img: creatorIcon("Icon_StoryClose", "white"),
             w: editorFooterH, h: editorFooterH, radius: editorFooterH / 2.0, enabled: true,
             label: l10n("Alert.Cancel")
         ).margin(leading: closeX, top: editorFooterY).id("audioCancel").onTap {
-            storyCreation.finishSoundtrackEdit(false)
+            ui.publish(["finishSoundtrackEdit", false])
         }
 
         GlassIconButton(
-            img: "storyCreation:icon:checkmark",
-            w: editorFooterH, h: editorFooterH, radius: editorFooterH / 2.0, enabled: true, tint: "accent",
+            img: creatorIcon("Icon_Chat_Done_Checkbox", "white"),
+            w: editorFooterH, h: editorFooterH, radius: editorFooterH / 2.0, enabled: true, kind: "accent",
             label: l10n("Navigation.Done")
         ).margin(leading: audioDoneX, top: editorFooterY).id("audioDone").onTap {
-            storyCreation.finishSoundtrackEdit(true)
+            ui.publish(["finishSoundtrackEdit", true])
         }
 
-        Text(s.soundtrackTitle)
-            .font(size: 11, weight: .medium).color("#ffffff").textAlign(.center).lineLimit(1).truncation(.middle)
+        Label(s.soundtrackTitle, role: .smallStrong, tone: .onColor)
+            .textAlign(.center).lineLimit(1).truncation(.middle)
             .frame(width: audioSliderW, height: 16.0)
             .margin(leading: audioSliderX, top: bottom + 8.0)
             .id("audioTitle")
 
-        Slider(s.soundtrackVolume, min: 0.0, max: 1.5, lineWidth: 3)
-            .tint(.accent).background("#ffffff38").foreground("#ffffff")
+        StorySlider(id: "audioVolume", position: s.soundtrackVolume, min: 0.0, max: 1.5)
             .frame(width: audioSliderW, height: 19.0)
             .margin(leading: audioSliderX, top: bottom + 26.0)
             .accessibility(l10n("Story.CreationView.SoundtrackVolume"))
             .id("audioVolume")
-            .onChange {
-                storyCreation.setSoundtrackVolume(newValue)
-            }
     }
 
-    if s.blurGuideVisible {
-        ZStack(alignment: .topLeading) {
-            for ring in slice(s.blurGuide.rings, 0, 2) key ring.index {
-                Path(ring.path).border("#ffffffc7", width: 1.4).dash([5.0, 4.0])
-                    .frame(width: ring.width, height: ring.height)
-                    .margin(leading: ring.x, top: ring.y)
-            }
-            Circle().background("#ffffff").frame(width: 8.0, height: 8.0)
-                .margin(leading: s.blurGuide.dotX - 4.0, top: s.blurGuide.dotY - 4.0)
-        }.frame(width: sceneW, height: sceneH)
-            .cornerRadius(19.0).clip()
+    if adjSection == 2 && s.blurGuide != nil {
+        let data = blurGeometry(s.blurGuide)
+        let dot = blurPoint(data, 0.0, 0.0)
+        StoryBlurGuide(rings: blurRings(data), dot: dot, width: sceneW, height: sceneH)
             .margin(leading: sceneX, top: sceneY)
             .id("blurGuide")
 
-        Rect().background("#00000000")
-            .frame(width: sceneW, height: max(1.0, min(sceneH, panelY - sceneY)))
+        HitArea(width: sceneW, height: max(1.0, min(sceneH, panelY - sceneY)))
             .margin(leading: sceneX, top: sceneY)
             .id("blurGuideHit")
-            .onDrag { storyCreation.dragBlurGuide(x, y, dx, dy, ended) }
-            .onMagnify { storyCreation.magnifyBlurGuide(magnification) }
-            .onRotate { storyCreation.rotateBlurGuide(degrees) }
+            .onDrag { emit("blurDragged", x, y, dx, dy, ended) }
+            .onMagnify { emit("blurMagnified", magnification) }
+            .onRotate { emit("blurRotated", degrees) }
     }
 
-    if showAdj && s.adjustmentSection == 3 {
+    if showAdj && adjSection == 3 {
         let curveH = max(1.0, panelY - top)
-        ZStack(alignment: .topLeading) {
-            Path(curveGridPath(sceneW, curveH)).border("#ffffff3b", width: 0.5).frame(width: sceneW, height: curveH)
-            Path(curveLinePath(sceneW, curveH)).border(s.curveColor, width: 1.5).frame(width: sceneW, height: curveH)
-            for index in [0, 1, 2, 3, 4] key index {
-                Circle().background(s.curveColor).frame(width: 6.0, height: 6.0)
-                    .margin(leading: curveX(sceneW, index) - 3.0, top: curveY(curveH, s.curvePoints[index]) - 3.0)
-            }
-        }.frame(width: sceneW, height: curveH)
+        StoryCurveEditor(
+            grid: curveGridPath(sceneW, curveH), line: curveLinePath(sceneW, curveH), channel: curveChannel,
+            points: map([0, 1, 2, 3, 4], index => [curveX(sceneW, index), curveY(curveH, curvePoints()[index])]),
+            width: sceneW, height: curveH
+        )
             .margin(leading: sceneX, top: top)
             .id("curveEditor")
-            .onDrag { storyCreation.moveCurvePoint(x, y + dy, sceneW, curveH) }
-            .onTap { storyCreation.moveCurvePoint(x, y, sceneW, curveH) }
+            .onDrag { ui.publish(["setCurvePoint", curveChannel, curveIndex(x, sceneW), curveValue(y + dy, curveH)]) }
+            .onTap { ui.publish(["setCurvePoint", curveChannel, curveIndex(x, sceneW), curveValue(y, curveH)]) }
     }
 
     if showAdj {
-        ZStack(alignment: .topLeading) {
-            if s.adjustmentSection == 0 {
+        ContentCard(variant: .editorPanel) {
+            if adjSection == 0 {
                 ScrollView {
                     VStack(spacing: 0, alignment: .leading) {
-                        for tool in s.adjustmentTools key tool.id {
-                            let title = toolTitle(tool.id)
+                        for tool in slice(adjustmentToolIDs(creatorIsVideo()), 0, 10) key tool {
+                            let title = toolTitle(tool)
+                            let value = adjustmentValue(tool)
                             ZStack(alignment: .topLeading) {
-                                Text(title)
-                                    .font(size: 11, weight: .medium).color("#ffffff").lineLimit(1)
+                                Label(title, role: .smallStrong, tone: .onColor)
+                                    .lineLimit(1)
                                     .frame(width: max(1.0, sceneW - 80.0), height: 14.0)
                                     .margin(leading: 14.0, top: 4.0)
-                                Text(tool.formatted)
-                                    .font(size: 10, weight: .medium).color("#ffd60a").textAlign(.trailing).lineLimit(1)
+                                StoryEditorLabel(adjustmentLabel(value), kind: "value")
                                     .frame(width: 48.0, height: 14.0)
-                                    .margin(leading: max(0.0, sceneW - 62.0), top: 4.0)
-                                Slider(tool.value, min: tool.min, max: 1.0, lineWidth: 3)
-                                    .tint("#ffd60a").background("#ffffff38").foreground("#ffffff")
+                                    .margin(leading: max(0.0, sceneW - 62.0), top: 4.0).id("adjustValue_\(tool)")
+                                StorySlider(id: tool, position: value, min: adjustmentMinimum(tool), max: 1.0, kind: "adjust")
                                     .frame(width: max(1.0, sceneW - 26.0), height: 22.0)
                                     .margin(leading: 13.0, top: 18.0)
                                     .accessibility(title)
-                                    .id("adjust_\(tool.id)")
-                                    .onChange {
-                                        storyCreation.setAdjustment(tool.id, newValue)
-                                    }
+                                    .id("adjust_\(tool)")
                             }.frame(width: sceneW, height: 42.0)
                         }
                     }.padding(bottom: 6)
                 }.frame(width: sceneW, height: max(1.0, panelFooterY - 6.0)).margin(top: 3.0).id("adjustScroll")
             }
 
-            if s.adjustmentSection == 1 {
+            if adjSection == 1 {
                 ZStack(alignment: .topLeading) {
-                    Segments(titles: [l10n("Story.CreationRendering.Shadows"), l10n("Story.CreationRendering.Highlights")], selected: s.tintBand)
-                        .glass(radius: 999, appearance: "dark")
+                    StorySegments(id: "tintBands", titles: [l10n("Story.CreationRendering.Shadows"), l10n("Story.CreationRendering.Highlights")], selected: tintBand)
                         .frame(width: tintBandW, height: 40.0)
                         .margin(leading: (sceneW - tintBandW) / 2.0, top: tintSpacing)
                         .id("tintBands")
-                        .onChange {
-                            storyCreation.selectTintBand(newValue)
-                        }
 
+                    let palette = tintPalette(tintBand)
+                    let tintColor = tint().color
+                    let tintIntensity = tint().intensity
                     HStack(spacing: 5) {
-                        for sw in s.tintSwatches key sw.index {
-                            Button {
-                                ZStack(alignment: .center) {
-                                    Circle()
-                                        .background(sw.rgb >= 0 ? sw.hex : (sw.selected ? "#000000" : "#1c1f22"))
-                                        .frame(width: max(2.0, swatchDia - min(6.0, swatchDia / 2.0)), height: max(2.0, swatchDia - min(6.0, swatchDia / 2.0)))
-                                }.frame(width: swatchDia, height: swatchDia)
-                                    .cornerRadius(swatchDia / 2.0)
-                                    .border(sw.rgb >= 0 ? sw.hex : "#808080", width: sw.selected ? 1.5 : 0)
-                            }.spacing(0).justify(.center).frame(width: swatchDia, height: swatchDia)
-                                .pressOpacity(1)
-                                .accessibility(swatchName(sw.index), value: sw.selected ? "1" : "0")
-                                .id("tintSwatch_\(sw.index)")
+                        for index in [0, 1, 2, 3, 4, 5, 6, 7] key index {
+                            let rgb = palette[index]
+                            let selected = rgb == tintColor
+                            StoryTintSwatch(color: rgb >= 0 ? tintHex(rgb) : "", selected: selected, size: swatchDia)
+                                .accessibility(swatchName(index), value: selected ? "1" : "0")
+                                .id("tintSwatch_\(index)")
                                 .onTap {
-                                    storyCreation.setTint(sw.rgb, s.tintIntensity)
+                                    ui.publish(["setTint", tintBand, rgb, tintIntensity])
                                 }
                         }
                     }.frame(width: swatchRowW, height: swatchDia)
                         .margin(leading: (sceneW - swatchRowW) / 2.0, top: tintSpacing + 40.0 + tintSpacing)
 
-                    Slider(s.tintIntensity, min: 0.0, max: 1.0, lineWidth: 3)
-                        .tint(s.tintColor >= 0 ? s.tintHex : "#ffffff").background("#ffffff38").foreground("#ffffff")
+                    StorySlider(id: "tintIntensity", position: tintIntensity, kind: "plain", color: tintColor >= 0 ? tintHex(tintColor) : "")
                         .frame(width: max(1.0, sceneW - 32.0), height: 26.0)
-                        .disabled(s.tintColor < 0).opacity(s.tintColor < 0 ? 0.42 : 1)
+                        .disabled(tintColor < 0).opacity(tintColor < 0 ? 0.42 : 1)
                         .margin(leading: 16.0, top: tintSpacing + 40.0 + tintSpacing + swatchDia + tintSpacing)
                         .accessibility(l10n("StoryCreationAdjustmentsView.TintIntensity"))
                         .id("tintIntensity")
-                        .onChange {
-                            if s.tintColor >= 0 {
-                                storyCreation.setTint(s.tintColor, newValue)
-                            }
-                        }
                 }.frame(width: sceneW, height: panelFooterY)
             }
 
-            if s.adjustmentSection == 2 {
+            if adjSection == 2 {
                 ZStack(alignment: .topLeading) {
-                    Text(l10n("StoryCreationAdjustmentsView.Blur"))
-                        .font(size: 12, weight: .bold).color("#ffffff99").textAlign(.center).lineLimit(1)
+                    StoryEditorLabel(l10n("StoryCreationAdjustmentsView.Blur"), kind: "heading")
                         .frame(width: sceneW, height: 16.0)
                         .margin(top: 8.0)
 
-                    ToolbarIconButton(
-                        img: s.blurMode == 0 ? "storyCreation:icon:blurOff:on" : "storyCreation:icon:blurOff:off",
-                        w: 46.0, h: 35.0, enabled: true,
-                        label: l10n("Story.CreationRendering.Off"),
-                        value: s.blurMode == 0 ? "1" : "0"
-                    ).margin(leading: sceneW / 2.0 - blurStep - 23.0, top: 27.0).id("blurOff").onTap {
-                        storyCreation.setBlur(0, s.blurIntensity)
+                    for option in [
+                        ["mode": 0, "id": "blurOff", "art": "BlurOff", "title": l10n("Story.CreationRendering.Off")],
+                        ["mode": 1, "id": "blurRadial", "art": "BlurRadial", "title": l10n("Story.CreationRendering.Radial")],
+                        ["mode": 2, "id": "blurLinear", "art": "BlurLinear", "title": l10n("Story.CreationRendering.Linear")]
+                    ] key option.mode {
+                        let selected = blurMode() == option.mode
+                        let center = sceneW / 2.0 + (option.mode - 1) * blurStep
+                        ToolbarIconButton(
+                            img: creatorArtwork(option.art, selected ? "yellow" : "white"),
+                            w: 46.0, h: 35.0, selected: selected, label: option.title, value: selected ? "1" : "0"
+                        ).margin(leading: center - 23.0, top: 27.0).id(option.id).onTap {
+                            ui.publish(["setBlur", option.mode, blurIntensity()])
+                        }
+                        StoryEditorLabel(option.title, kind: selected ? "optionSelected" : "option")
+                            .frame(width: blurStep, height: 16.0)
+                            .margin(leading: center - blurStep / 2.0, top: 63.0)
                     }
-                    Text(l10n("Story.CreationRendering.Off"))
-                        .font(size: 12, weight: .bold).color(s.blurMode == 0 ? "#ffd60a" : "#ffffff99").textAlign(.center).lineLimit(1)
-                        .frame(width: blurStep, height: 16.0)
-                        .margin(leading: sceneW / 2.0 - blurStep - blurStep / 2.0, top: 63.0)
 
-                    ToolbarIconButton(
-                        img: s.blurMode == 1 ? "storyCreation:icon:blurRadial:on" : "storyCreation:icon:blurRadial:off",
-                        w: 46.0, h: 35.0, enabled: true,
-                        label: l10n("Story.CreationRendering.Radial"),
-                        value: s.blurMode == 1 ? "1" : "0"
-                    ).margin(leading: sceneW / 2.0 - 23.0, top: 27.0).id("blurRadial").onTap {
-                        storyCreation.setBlur(1, s.blurIntensity)
-                    }
-                    Text(l10n("Story.CreationRendering.Radial"))
-                        .font(size: 12, weight: .bold).color(s.blurMode == 1 ? "#ffd60a" : "#ffffff99").textAlign(.center).lineLimit(1)
-                        .frame(width: blurStep, height: 16.0)
-                        .margin(leading: sceneW / 2.0 - blurStep / 2.0, top: 63.0)
-
-                    ToolbarIconButton(
-                        img: s.blurMode == 2 ? "storyCreation:icon:blurLinear:on" : "storyCreation:icon:blurLinear:off",
-                        w: 46.0, h: 35.0, enabled: true,
-                        label: l10n("Story.CreationRendering.Linear"),
-                        value: s.blurMode == 2 ? "1" : "0"
-                    ).margin(leading: sceneW / 2.0 + blurStep - 23.0, top: 27.0).id("blurLinear").onTap {
-                        storyCreation.setBlur(2, s.blurIntensity)
-                    }
-                    Text(l10n("Story.CreationRendering.Linear"))
-                        .font(size: 12, weight: .bold).color(s.blurMode == 2 ? "#ffd60a" : "#ffffff99").textAlign(.center).lineLimit(1)
-                        .frame(width: blurStep, height: 16.0)
-                        .margin(leading: sceneW / 2.0 + blurStep - blurStep / 2.0, top: 63.0)
-
-                    Slider(s.blurIntensity, min: 0.0, max: 1.0, lineWidth: 3)
-                        .tint(s.blurMode == 0 ? "#ffffff" : "#ffd60a").background("#ffffff38").foreground("#ffffff")
+                    StorySlider(id: "blurIntensity", position: blurIntensity(), kind: blurMode() == 0 ? "plain" : "adjust")
                         .frame(width: max(1.0, sceneW - 44.0), height: 25.0)
-                        .disabled(s.blurMode == 0).opacity(s.blurMode == 0 ? 0.42 : 1)
+                        .disabled(blurMode() == 0).opacity(blurMode() == 0 ? 0.42 : 1)
                         .margin(leading: 22.0, top: 87.0)
                         .accessibility(l10n("StoryCreationAdjustmentsView.BlurIntensity"))
                         .id("blurIntensity")
-                        .onChange {
-                            if s.blurMode != 0 {
-                                storyCreation.setBlur(s.blurMode, newValue)
-                            }
-                        }
                 }.frame(width: sceneW, height: panelFooterY)
             }
 
-            if s.adjustmentSection == 3 {
+            if adjSection == 3 {
                 ZStack(alignment: .topLeading) {
-                    Segments(titles: [
+                    StorySegments(id: "curveChannels", titles: [
                         l10n("Story.CreationRendering.All"),
                         l10n("Story.CreationRendering.Red"),
                         l10n("Story.CreationRendering.Green"),
                         l10n("Story.CreationRendering.Blue")
-                    ], selected: s.curveChannel)
-                        .glass(radius: 999, appearance: "dark")
+                    ], selected: curveChannel)
                         .frame(width: max(1.0, sceneW - 24.0), height: 40.0)
                         .margin(leading: 12.0, top: 4.0)
                         .id("curveChannels")
-                        .onChange {
-                            storyCreation.selectCurveChannel(newValue)
-                        }
 
-                    Image("storyCreation:histogram:\(s.curveChannel):\(s.histogramRev)")
-                        .frame(width: max(1.0, sceneW - 24.0), height: max(1.0, panelFooterY - 54.0))
-                        .margin(leading: 12.0, top: 49.0)
-                        .accessibility(role: "none")
-                        .id("curveHistogram")
+                    let histogram = histogramPath(s.histograms[curveChannel] ?? [], max(1.0, sceneW - 24.0), max(1.0, panelFooterY - 54.0))
+                    if histogram != "" {
+                        StoryHistogram(path: histogram, channel: curveChannel)
+                            .frame(width: max(1.0, sceneW - 24.0), height: max(1.0, panelFooterY - 54.0))
+                            .margin(leading: 12.0, top: 49.0)
+                            .accessibility(role: "none")
+                            .id("curveHistogram")
+                    }
                 }.frame(width: sceneW, height: panelFooterY)
             }
 
             GlassIconButton(
-                img: "storyCreation:icon:close",
+                img: creatorIcon("Icon_StoryClose", "white"),
                 w: iconSize, h: iconSize, radius: 18.0, enabled: true,
                 label: l10n("Alert.Cancel")
             ).margin(leading: 7.0, top: panelFooterY + 6.0).id("adjustCancel").onTap {
-                storyCreation.finishAdjustments(false)
+                ui.publish(["finishAdjustments", false])
             }
 
-            Segments(titles: [
+            StorySegments(id: "adjustmentModes", titles: [
                 l10n("StoryCreationAdjustmentsView.Adjust"),
                 l10n("StoryCreationAdjustmentsView.Tint"),
                 l10n("StoryCreationAdjustmentsView.Blur"),
                 l10n("StoryCreationAdjustmentsView.Curves")
-            ], selected: s.adjustmentSection)
-                .glass(radius: 999, appearance: "dark")
+            ], selected: adjSection)
                 .frame(width: modesW, height: 40.0)
                 .margin(leading: (sceneW - modesW) / 2.0, top: panelFooterY + 4.0)
                 .id("adjustmentModes")
-                .onChange {
-                    storyCreation.selectAdjustmentSection(newValue)
-                }
 
             GlassIconButton(
-                img: "storyCreation:icon:checkmark",
-                w: iconSize, h: iconSize, radius: 18.0, enabled: true, tint: "#0a84ff",
+                img: creatorIcon("Icon_Chat_Done_Checkbox", "white"),
+                w: iconSize, h: iconSize, radius: 18.0, enabled: true, kind: "confirm",
                 label: l10n("Navigation.Done")
             ).margin(leading: sceneW - 43.0, top: panelFooterY + 6.0).id("adjustDone").onTap {
-                storyCreation.finishAdjustments(true)
+                ui.publish(["finishAdjustments", true])
             }
         }.frame(width: sceneW, height: panelH)
-            .background("#060606f0").cornerRadius(16).clip()
             .margin(leading: sceneX, top: panelY)
             .id("adjustmentsPanel")
     }
 
-    if s.showSpinner {
-        Spinner()
+    if creatorShowsProgress() {
+        BusyIndicator(variant: .standard, tone: "onMedia")
             .frame(width: 28.0, height: 28.0)
-            .color("#ffffff")
             .margin(leading: sceneMidX - 14.0, top: sceneMidY - 14.0)
             .accessibility(l10n("VoiceOver.Common.Loading"))
             .id("progressSpinner")
@@ -1311,4 +1713,122 @@ ZStack(alignment: .topLeading) {
             .frame(width: w, height: h)
             .id("canvasOverlay")
     }
-}.frame(width: rootW(), height: rootH()).background("#0e0e0e")
+
+    if handoff != nil && !reduceMotion {
+        CreationPreviewHandoff(h: handoff)
+    }
+}.frame(width: rootW(), height: rootH())
+    .offset(x: dismissPose.x, y: dismissPose.y)
+    .opacity(dismissPose.opacity)
+    .keyframes(
+        x: dismissMotion.x, y: dismissMotion.y, opacity: dismissMotion.opacity,
+        duration: dismissMotion.duration, curve: dismissMotion.curve, opacityCurve: dismissMotion.opacityCurve, restart: dismissMotion.key
+    )
+
+let dismissEditorSpringOmega = 16.73320
+let dismissEditorSpringDamping = 0.71714
+let dismissEditorSpringDuration = 0.4
+let dismissEditorSpringSamples = 49
+
+func dismissPoseAt(kind, value) = kind == "camera" ? ["x": -rootW() * value, "y": 0.0, "opacity": 1.0 - 0.35 * value] : ["x": 0.0, "y": value, "opacity": 1.0]
+func dismissCameraGone() = ["x": -rootW(), "y": 0.0, "opacity": 0.0]
+func dismissEditorLeave(y) = ["x": 0.0, "y": y < 0 ? -rootH() : rootH(), "opacity": 0.0]
+func dismissRest(key) = ["key": key, "kind": "", "x": [], "y": [], "opacity": [], "duration": 0.0, "curve": "linear", "opacityCurve": "linear"]
+
+func dismissSettleMotion(key, kind, complete, from, to) = kind == "camera" ? dismissCameraMotion(key, complete, from, to)
+    : (complete ? dismissEditorLeaveMotion(key, from, to) : dismissEditorReturnMotion(key, from, to))
+func dismissCameraMotion(key, complete, from, to) = ["key": key, "kind": "camera", "x": [from.x, to.x], "y": [], "opacity": [from.opacity, to.opacity],
+    "duration": complete ? 0.22 : 0.36, "curve": "easeOut", "opacityCurve": "easeOut"]
+func dismissEditorLeaveMotion(key, from, to) = ["key": key, "kind": "editor", "x": [], "y": [from.y, to.y], "opacity": [from.opacity, to.opacity],
+    "duration": 0.23, "curve": "easeOut", "opacityCurve": "linear"]
+func dismissEditorReturnMotion(key, from, to) = ["key": key, "kind": "editor", "x": [],
+    "y": motion.springSamples(from.y, to.y, dismissEditorSpringOmega, dismissEditorSpringDamping, dismissEditorSpringSamples, dismissEditorSpringDuration),
+    "opacity": [], "duration": dismissEditorSpringDuration, "curve": "linear", "opacityCurve": "linear"]
+
+component CreationPreviewVeil(name, width, height) {
+    StoryPreviewShade(width: width, height: height) {
+        Picture(name: name).contentMode("fill").frame(width: width, height: height)
+    }
+    .frame(width: width, height: height)
+    .opacity(0)
+    .keyframes(opacity: [1, 0], duration: 0.26, curve: "easeOut", restart: name)
+    .accessibility(role: "none")
+    .id("previewVeil")
+}
+
+let dualInsetSpringOmega = 10.0
+let dualInsetEnterDamping = 1.2
+let dualInsetEnterDuration = 0.4
+let dualInsetSnapDamping = 1.1
+let dualInsetSnapDuration = 0.36
+let dualInsetRevealDuration = 0.12
+let dualInsetRevealScale = [0.01, 0.1123, 0.316, 0.5104, 0.665, 0.7777, 0.8558, 0.908, 0.942, 0.9639, 0.9777, 0.9863, 0.9917, 0.9949, 0.9969, 0.9982, 1.0]
+
+func overdampedRemaining(t, omega, zeta) = overdampedMix(t, omega * (zeta - sqrt(zeta * zeta - 1.0)), omega * (zeta + sqrt(zeta * zeta - 1.0)))
+func overdampedMix(t, slow, fast) = (fast * pow(2.718281828459045, -slow * t) - slow * pow(2.718281828459045, -fast * t)) / (fast - slow)
+func overdampedSamples(from, to, omega, zeta, duration) = map(range(round(duration * 120.0) + 1), i => i == round(duration * 120.0) ? to : to + (from - to) * overdampedRemaining(duration * i / round(duration * 120.0), omega, zeta))
+
+func dualInsetMotion(inset, reduceMotion) = reduceMotion || inset.motion == nil ? ["key": 0, "x": [], "y": [], "scale": [], "opacity": [], "duration": 0.0]
+    : (inset.motion.kind == "enter" ? dualInsetEnter(inset) : (inset.motion.kind == "snap" ? dualInsetSnap(inset) : dualInsetReveal(inset)))
+func dualInsetEnter(inset) = ["key": inset.motion.key, "x": overdampedSamples(inset.motion.side * inset.w, 0.0, dualInsetSpringOmega, dualInsetEnterDamping, dualInsetEnterDuration),
+    "y": [], "scale": [], "opacity": [0.0, 1.0, 1.0], "duration": dualInsetEnterDuration]
+func dualInsetSnap(inset) = ["key": inset.motion.key, "x": overdampedSamples(inset.motion.dx, 0.0, dualInsetSpringOmega, dualInsetSnapDamping, dualInsetSnapDuration),
+    "y": overdampedSamples(inset.motion.dy, 0.0, dualInsetSpringOmega, dualInsetSnapDamping, dualInsetSnapDuration), "scale": [], "opacity": [], "duration": dualInsetSnapDuration]
+func dualInsetReveal(inset) = ["key": inset.motion.key, "x": [], "y": [], "scale": dualInsetRevealScale, "opacity": [0.0, 1.0], "duration": dualInsetRevealDuration]
+
+let cameraRevealDuration = 0.25
+let cameraSwapDuration = 0.38
+let dualCameraSpring = [0.0, 0.1123, 0.316, 0.5104, 0.665, 0.7777, 0.8558, 0.908, 0.942, 0.9639, 0.9777, 0.9863, 0.9917, 0.9949, 0.9969, 0.9982, 1.0]
+
+func cameraRevealMotion() = ["opacity": [0.0, 1.0], "duration": cameraRevealDuration, "curve": "linear"]
+func cameraSwapWidths(s, v) = map(dualCameraSpring, f => s.w + (v.w - s.w) * f)
+func cameraSwapHeights(s, v) = map(dualCameraSpring, f => s.h + (v.h - s.h) * f)
+func cameraSwapMotion(s, v, radius) = [
+    "surface": [
+        "x": map(dualCameraSpring, f => (s.x + s.w / 2.0 - v.x - v.w / 2.0) * (1.0 - f)),
+        "y": map(dualCameraSpring, f => (s.y + s.h / 2.0 - v.y - v.h / 2.0) * (1.0 - f)),
+        "width": cameraSwapWidths(s, v), "height": cameraSwapHeights(s, v),
+        "cornerRadius": map(dualCameraSpring, f => s.w / 2.0 + (radius - s.w / 2.0) * f),
+        "duration": cameraSwapDuration, "curve": "linear"
+    ],
+    "feed": [
+        "x": map(dualCameraSpring, f => (s.w - v.w) * (1.0 - f) / 2.0),
+        "y": map(dualCameraSpring, f => (s.h - v.h) * (1.0 - f) / 2.0),
+        "width": cameraSwapWidths(s, v), "height": cameraSwapHeights(s, v),
+        "duration": cameraSwapDuration, "curve": "linear"
+    ]
+]
+
+component CreationDualInset(inset, reduceMotion) {
+    let m = dualInsetMotion(inset, reduceMotion)
+    StoryDualCameraInset(width: inset.w, height: inset.h)
+        .keyframes(x: m.x, y: m.y, scale: m.scale, opacity: m.opacity, duration: m.duration, curve: "linear", restart: m.key)
+        .margin(leading: inset.x, top: inset.y)
+        .accessibility(role: "none")
+        .id("dualInset")
+}
+
+let handoffSpringOmega = 22.5888
+let handoffSpringDamping = 0.88083
+let handoffDuration = 0.4
+let handoffSamples = 49
+
+component CreationPreviewHandoff(h) {
+    let scale = h.sw / max(1.0, h.ew)
+    let dx = h.sx + h.sw / 2.0 - h.ex - h.ew / 2.0
+    let dy = h.sy + h.sh / 2.0 - h.ey - h.eh / 2.0
+    StoryHandoffFrame(width: h.ew, height: h.eh) {
+        Picture(name: h.from).contentMode("fill").frame(width: h.ew, height: h.eh)
+        Picture(name: h.to).contentMode("fill").frame(width: h.ew, height: h.eh)
+            .keyframes(opacity: [0, 0, 1, 1], times: [0, 0.22, 0.84, 1], duration: handoffDuration, curve: "linear", restart: h.id)
+    }
+    .keyframes(
+        scale: motion.springSamples(scale, 1.0, handoffSpringOmega, handoffSpringDamping, handoffSamples, handoffDuration),
+        x: motion.springSamples(dx, 0.0, handoffSpringOmega, handoffSpringDamping, handoffSamples, handoffDuration),
+        y: motion.springSamples(dy, 0.0, handoffSpringOmega, handoffSpringDamping, handoffSamples, handoffDuration),
+        duration: handoffDuration, curve: "linear", restart: h.id
+    )
+    .margin(leading: h.ex, top: h.ey)
+    .accessibility(role: "none")
+    .id("previewHandoff")
+}

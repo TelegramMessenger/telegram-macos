@@ -1,0 +1,11 @@
+component CollectibleTitle(h, variant = "standard") {
+    if variant == "compact" {
+        Text(spans: h.titleSpans).textAlign(.center).id("headerTitle")
+    } else if variant == "host" {
+        let spans = h.titleHostSpans ?? []
+        Text(spans: count(spans) == 2 ? [[...spans[0], "weight": "bold"], [...spans[1], "text": h.uniqueNumber == nil ? spans[1].text : " #" + formatUnits(h.uniqueNumber, 0, 0, 0, ".", " "), "size": 14, "weight": "bold"]] : spans)
+            .lineLimit(1).padding(h: 2).frame(height: h.titleHeight).id("headerTitle")
+    } else {
+        Text(spans: h.titleSpans).font(size: 18, weight: .medium).textAlign(.center).padding(h: pageInset).fillWidth().id("headerTitle")
+    }
+}

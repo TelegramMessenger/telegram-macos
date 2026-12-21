@@ -1,0 +1,129 @@
+import motion
+import "./chatlist.downloads-capsule.loom"
+import "./chatlist.removal-undo.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state reduced = false from motion.reduced()
+state dock = [:]
+state movement = 0
+state curve = "easeInOut"
+
+on place(layout, secondsToMove) {
+    if !layout.showUndo {
+        countdownTick.cancel()
+        countdownTick = nil
+        previousSeconds = 0
+        seconds = 0
+        deadline = 0
+    }
+    movement = secondsToMove
+    curve = secondsToMove > 0.2 ? "spring" : "easeInOut"
+    dock = layout
+}
+
+state title = ""
+state status = ""
+state progress = 0
+state downloading = false
+state scale = 1
+state duration = 0
+
+func capsuleSize(bytes, forceDecimal) {
+    let size = bytes < 0 ? ceil(bytes) : floor(bytes)
+    let unit = size >= 1099511627776 ? 1099511627776 : (size >= 1073741824 ? 1073741824 :
+        (size >= 1048576 ? 1048576 : (size >= 1024 ? 1024 : 1)))
+    let suffix = unit == 1099511627776 ? "TB" : (unit == 1073741824 ? "GB" : (unit == 1048576 ? "MB" : (unit == 1024 ? "KB" : "B")))
+    let remainder = size % unit
+    let whole = (size - remainder) / unit
+    let tenths = floor(remainder * 10 / unit)
+    let afterTenth = (remainder * 10) % unit
+    let increase = 2 * afterTenth > unit || (2 * afterTenth == unit && tenths % 2 == 1)
+    let digit = tenths + (increase ? 1 : 0)
+    let number = str(whole + floor(digit / 10))
+    return (remainder != 0 || (forceDecimal && unit != 1) ? number + "." + str(digit % 10) : number) + " " + suffix
+}
+
+func capsuleStatus(summary) = summary.mode == "active" ? capsuleSize(summary.loaded, true) + " / " + capsuleSize(summary.total, false) :
+    summary.mode == "unseen" ? capsuleSize(reduce(summary.sizes, 0, (total, size) => total + size), false) : ""
+
+on update(summary, backingScale, animated) {
+    title = l10n("DownloadsManager.Control.Title_other", summary.count)
+    status = capsuleStatus(summary)
+    downloading = summary.mode == "active"
+    progress = downloading && summary.total != 0 ? summary.loaded / summary.total : 0
+    scale = max(1, backingScale)
+    duration = animated ? 0.2 : 0
+    emit("markSeen", summary.mode == "unseen" ? 5 : nil)
+}
+
+state undoTitle = ""
+state foreground = "accent"
+state deadline = 0
+state remaining = 0
+state fraction = 0
+state seconds = 0
+state previousSeconds = 0
+state tickTime = 0
+state countdownTick = nil
+
+func countdownSeconds(end, now) = max(1, ceil(end - now))
+
+func scheduleCountdown(now) {
+    countdownTick.cancel()
+    countdownTick = nil
+    let left = deadline - now
+    if left > 1 {
+        let fraction = left - floor(left)
+        countdownTick = after(fraction > 0.001 ? fraction : 1) { emit("countdownClock") }
+    }
+}
+
+on toast(text, accent, end, duration, now) {
+    undoTitle = text
+    foreground = accent
+    deadline = end
+    let timeLeft = max(0, end - now)
+    remaining = timeLeft
+    fraction = min(1, timeLeft / duration)
+    previousSeconds = seconds
+    seconds = countdownSeconds(end, now)
+    tickTime = now
+    scheduleCountdown(now)
+}
+
+on tick(now) {
+    if deadline > 0 {
+        let next = countdownSeconds(deadline, now)
+        if next != seconds {
+            previousSeconds = seconds
+            seconds = next
+            tickTime = now
+        }
+        scheduleCountdown(now)
+    }
+}
+
+func slide(rect, exit) {
+    let travel = exit[1] - rect[1]
+    return movement <= 0 ? "none" : reduced ? "fade/0.2|fade/0.2" : "slideBottomFade@\(travel)/0.2/easeInOut|slideBottom@\(travel)/0.2/easeInOut"
+}
+
+ZStack(alignment: .topLeading) {
+    if dock.showDownloads {
+        let d = dock.downloads
+        ZStack {
+            DownloadCapsule(viewportWidth: d[2], title: title, status: status, progress: progress, downloading: downloading, scale: scale, duration: duration)
+        }.frame(width: d[2], height: d[3]).margin(leading: d[0], top: d[1]).animation(duration: movement, curve: curve)
+            .transition(slide(d, dock.downloadsExit)).id("downloads-panel")
+    }
+    if dock.showUndo {
+        let u = dock.undo
+        ZStack {
+            RemovalUndo(title: undoTitle, foreground: foreground, deadline: deadline, remaining: remaining, fraction: fraction, seconds: seconds, previousSeconds: previousSeconds, tickTime: tickTime)
+        }.frame(width: u[2], height: u[3]).margin(leading: u[0], top: u[1]).animation(duration: movement, curve: curve)
+            .transition(slide(u, dock.undoExit)).id("undo-panel")
+    }
+}.fillWidth().fillHeight()

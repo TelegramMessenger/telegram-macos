@@ -1,0 +1,5 @@
+{
+  "scenarios": {
+    "agrees": {"libraries": {"ui.ask": {"value": {"button": "ok", "ok": true}}}}
+  }
+}

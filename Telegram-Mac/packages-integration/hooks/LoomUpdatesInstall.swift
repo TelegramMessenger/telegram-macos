@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import CryptoKit
 import InputDataUI
 import LoomCore
@@ -21,63 +21,39 @@ private final class TelegramLoomUpdateChannel: LoomUpdateChannel {
         self.username = username
     }
 
-    func documents(matching query: String, limit: Int, _ completion: @escaping ([LoomChannelDocument]?) -> Void) -> () -> Void {
+    private func request<Result>(_ completion: @escaping (Result?) -> Void, start: @escaping (AccountContext, String) -> Disposable) -> () -> Void {
         let disposable = MetaDisposable()
-        let username = self.username
-        DispatchQueue.main.async {
-            guard let account = appDelegate?.activeContext(for: nil)?.account else {
-                completion(nil)
-                return
-            }
-            let engine = TelegramEngine(account: account)
-            let peer: Signal<EnginePeer?, NoError> = engine.peers.resolvePeerByName(name: username, referrer: nil)
-                |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
-                    if case let .result(peer) = result {
-                        return .single(peer)
-                    }
-                    return .complete()
-                }
-                |> take(1)
-            let documents: Signal<[LoomChannelDocument]?, NoError> = peer
-                |> mapToSignal { peer -> Signal<[LoomChannelDocument]?, NoError> in
-                    guard let peer, case .channel = peer else {
-                        return .single(nil)
-                    }
-                    let location: SearchMessagesLocation = .peer(peerId: peer.id, fromId: nil, tags: .file, reactions: nil, threadId: nil, minDate: nil, maxDate: nil)
-                    return engine.messages.searchMessages(location: location, query: query, state: nil, limit: Int32(limit))
-                        |> take(1)
-                        |> map { found -> [LoomChannelDocument]? in
-                            loomChannelDocuments(found.0.messages, channel: peer.id)
-                        }
-                }
-            let signal = documents
-                |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
-            disposable.set(signal.start(next: { documents in
-                completion(documents)
-            }))
+        DispatchQueue.main.async { [username] in
+            guard let context = appDelegate?.activeContext(for: nil) else { return completion(nil) }
+            disposable.set(start(context, username))
         }
         return { disposable.dispose() }
     }
 
-    func fetchArchive(message: Int32, _ completion: @escaping (URL?) -> Void) -> () -> Void {
-        let disposable = MetaDisposable()
-        let username = self.username
-        DispatchQueue.main.async {
-            guard let account = appDelegate?.activeContext(for: nil)?.account else {
-                completion(nil)
-                return
-            }
-            let signal = downloadAppUpdate(account: account, source: username, messageId: message)
-                |> timeout(600.0, queue: Queue.concurrentDefaultQueue(), alternate: .fail(.archiveLoad))
-            disposable.set(signal.start(next: { result in
-                if case let .finished(path) = result {
-                    completion(URL(fileURLWithPath: path))
+    func documents(matching query: String, limit: Int, _ completion: @escaping ([LoomChannelDocument]?) -> Void) -> () -> Void {
+        request(completion) { context, username in
+            let engine = context.engine
+            let documents = namedPeer(username, context: context) |> take(1)
+                |> mapToSignal { peer -> Signal<[LoomChannelDocument]?, NoError> in
+                    guard let peer, case .channel = peer else { return .single(nil) }
+                    let location: SearchMessagesLocation = .peer(peerId: peer.id, fromId: nil, tags: .file, reactions: nil, threadId: nil, minDate: nil, maxDate: nil)
+                    return engine.messages.searchMessages(location: location, query: query, state: nil, limit: Int32(limit))
+                        |> take(1)
+                        |> map { loomChannelDocuments($0.0.messages, channel: peer.id) }
                 }
-            }, error: { _ in
-                completion(nil)
-            }))
+                |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
+            return documents.start(next: completion)
         }
-        return { disposable.dispose() }
+    }
+
+    func fetchArchive(message: Int32, _ completion: @escaping (URL?) -> Void) -> () -> Void {
+        request(completion) { context, username in
+            let signal = downloadAppUpdate(account: context.account, source: username, messageId: message)
+                |> timeout(600.0, queue: Queue.concurrentDefaultQueue(), alternate: .fail(.archiveLoad))
+            return signal.start(next: { result in
+                if case let .finished(path) = result { completion(URL(fileURLWithPath: path)) }
+            }, error: { _ in completion(nil) })
+        }
     }
 }
 
@@ -145,6 +121,16 @@ func loomBaselineSources() -> LoomBaselineSources? {
 }
 
 func installLoomUpdates() {
+    TelegramSkins.verify = { bytes, signature in
+        guard let encoded = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String,
+              let key = Data(base64Encoded: encoded), key.count == 32, signature.count == 64 else { return false }
+        return loomUpdatesVerify(Data("Telegram macOS Official Skin v1\0".utf8) + bytes, signature, key)
+    }
+    #if !APP_STORE
+    TelegramSkins.snapshotContext = { (telegramLoomUI.context, LoomEditorTools.themes) }
+    #endif
+    TelegramSkins.launchStamp = { LoomUserPreludeScreens.abi }
+    TelegramSkins.shared.install(telegramLoomUI.resolver)
     defer {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { LoomScreenVersions.reconcile() }
     }
@@ -162,14 +148,89 @@ func installLoomUpdates() {
             LoomUserPreludeScreens.revisionChanged()
         }
     }
+    store.onStrings = {
+        DispatchQueue.main.async { LoomDownloadedScreens.didChangeStrings() }
+    }
     LoomDownloadedScreens.provider = { store.binary(id: $0) }
     LoomDownloadedScreens.report = { store.report(id: $0, problem: $1) }
+    LoomDownloadedScreens.added = { store.isAdded(id: $0) }
+    store.validateSkin = { TelegramSkins.shared.validateDownloadedOfficial($0, data: $1, signature: $2) }
+    store.onSkins = { TelegramSkins.shared.officialSkinsChanged() }
+    TelegramSkins.downloaded = { store.skin(id: $0) }
+    TelegramSkins.downloadedIDs = { store.skinIDs }
+    TelegramSkins.downloadedProblem = { store.reportSkin(id: $0, problem: $1) }
     DeveloperLoomUpdates.status = { store.status }
     store.activate()
     LoomUpdater.install(LoomUpdater(store: store, channel: TelegramLoomUpdateChannel(username: channel)))
 }
 
+func loomDownloadedString(_ key: String) -> String? {
+    guard let downloaded = LoomUpdater.shared?.store.string(key), _NSLocalizedString(key) == NativeLocalization(key) else { return nil }
+    return downloaded
+}
+
+func loomLocalized(_ key: String) -> String {
+    loomDownloadedString(key) ?? _NSLocalizedString(key)
+}
+
+func loomLaunchSkin() {
+    TelegramSkins.shared.launch()
+    LoomUserPreludeScreens.launch()
+}
+
+private final class LoomUpdatesWatch {
+    static let shared = LoomUpdatesWatch()
+    static let settle: TimeInterval = 10
+
+    private let polling = MetaDisposable()
+    private let posts = MetaDisposable()
+    private var pending: DispatchWorkItem?
+    private var top: Int32?
+    private var primed = false
+
+    func start(channel: String) {
+        guard LoomUpdater.shared != nil, let context = appDelegate?.activeContext(for: nil) else { return }
+        primed = false
+        let account = context.account
+        let engine = context.engine
+        let peer = namedPeer(channel, context: context) |> take(1)
+        posts.set((peer |> mapToSignal { peer -> Signal<Int32?, NoError> in
+            guard let peer, case .channel = peer else { return .complete() }
+            self.polling.set(account.viewTracker.polledChannel(peerId: peer.id).start())
+            return engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.TopMessage(id: peer.id)) |> map { $0?.id.id }
+        }
+        |> distinctUntilChanged
+        |> deliverOnMainQueue).start(next: { [weak self] id in
+            self?.observed(id)
+        }))
+    }
+
+    private func observed(_ id: Int32?) {
+        defer {
+            top = id
+            primed = true
+        }
+        guard primed, id != top else { return }
+        posted()
+    }
+
+    private func posted() {
+        pending?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            LoomUpdater.shared?.check { outcome in
+                guard outcome == .busy else { return }
+                DispatchQueue.main.async { self?.posted() }
+            }
+        }
+        pending = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + LoomUpdatesWatch.settle, execute: check)
+    }
+}
+
 func loomUpdatesAccountReady() {
+    if let (_, channel, _) = loomUpdatesConfiguration() {
+        LoomUpdatesWatch.shared.start(channel: channel)
+    }
     LoomUpdater.shared?.accountReady()
     LoomScreenVersions.reconcile()
     LoomUserPreludeScreens.accountReady()
@@ -274,30 +335,43 @@ enum LoomScreenVersions {
 
 enum LoomUserPreludeScreens {
     private static var installed = false
+    private static var warming = false
+
+    static func launch() {
+        guard !installed, let userPrelude = telegramLoomUI.resolver.userPrelude else { return }
+        install(userPrelude, warm: false)
+    }
 
     static func accountReady() {
         guard let userPrelude = telegramLoomUI.resolver.userPrelude else { return }
-        guard !installed else {
-            userPrelude.refresh()
+        guard installed else {
+            install(userPrelude, warm: true)
             return
         }
+        warming = true
+        userPrelude.refresh()
+    }
+
+    private static func install(_ userPrelude: LoomUserPrelude, warm: Bool) {
         installed = true
+        warming = warm
+        userPrelude.restoresStaleLaunchIndex = TelegramSkins.restoresStaleLaunchPackage
         userPrelude.onWarm = { summary in
-            NSLog("Loom user prelude: %d screens in %.2f s (%d compiled, %d cached, %d failed, %d skipped)", summary.screens, summary.seconds, summary.compiled, summary.cached, summary.failed, summary.skipped)
+            NSLog("Loom user prelude: %d screens in %.2f s (%d compiled, %d cached, %d failed, %d skipped, %d unaffected)", summary.screens, summary.seconds, summary.compiled, summary.cached, summary.failed, summary.skipped, summary.unaffected)
         }
         userPrelude.install(resolver: telegramLoomUI.resolver, abi: abi, cacheDirectory: cacheDirectory, servedKey: { id in
             LoomScreenResolver.versioning?.screen(id) ?? ""
         }, screens: { completion in
             DispatchQueue.main.async { screens(completion) }
-        })
+        }, warm: warm)
     }
 
     static func revisionChanged() {
-        guard installed else { return }
+        guard installed, warming else { return }
         telegramLoomUI.resolver.userPrelude?.refresh()
     }
 
-    private static var abi: String {
+    static var abi: String {
         if let stamped = Bundle.main.infoDictionary?["TGLoomABI"] as? String, !stamped.isEmpty {
             return stamped
         }

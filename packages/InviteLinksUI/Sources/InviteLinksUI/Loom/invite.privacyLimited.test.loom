@@ -1,0 +1,63 @@
+test "premium forbidden peers show their stacked avatars" {
+    set(invitation: [
+        "ready": true,
+        "hasLink": true,
+        "peers": [
+            ["id": "10", "title": "Alice", "name": "Alice", "avatar": "peer:10", "premiumRequiredToContact": false]
+        ],
+        "forbidden": [
+            ["id": "101", "name": "Bob", "canInviteWithPremium": true],
+            ["id": "102", "name": "Carol", "canInviteWithPremium": true],
+            ["id": "103", "name": "Dave", "canInviteWithPremium": false]
+        ]
+    ], premium: false)
+    expect(element("premium").exists && element("10").exists)
+}
+
+test "unpicking a peer keeps it out of the invitation" {
+    tap("10")
+    expect(state("skipped") == ["10"])
+    expect(state("button").title == "InviteFailed.OK")
+    handle("primary")
+    expectCall("peers.sendInviteLink", args: ["", ["11"]], count: 1)
+    expectCall("ui.done", count: 1)
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "a premium user sees no premium offer" {
+    scenario("premiumUser")
+    expect(!element("premium").exists)
+    expect(element("11").exists)
+}
+
+test "without a link the peers can't be picked" {
+    scenario("noLink")
+    tap("10")
+    expect(state("skipped") == [])
+    handle("primary")
+    expectCall("peers.sendInviteLink", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "the invitation is built from the peers and the link once both arrive" {
+    set(ids: [10, "11"], forbidden: [["id": "11", "canInviteWithPremium": true, "premiumRequiredToContact": true]], link: nil)
+    set(people: [
+        ["id": "10", "kind": "user", "title": "Alice Smith", "firstName": "Alice", "lastName": "Smith", "avatar": "peer:10"],
+        ["id": "11", "kind": "user", "title": "Bob", "firstName": "", "lastName": "Bob", "avatar": "peer:11"]
+    ])
+    handle("change", args: ["people"])
+    expect(!invitation.ready || invitation.peers != [])
+    set(link: "https://t.me/+abc")
+    handle("change", args: ["link"])
+    expect(invitation.ready && invitation.hasLink)
+    expect(invitation.peers[0].name == "Alice" && invitation.peers[0].title == "Alice Smith" && !invitation.peers[0].premiumRequiredToContact)
+    expect(invitation.peers[1].premiumRequiredToContact && invitation.forbidden[0].name == "Bob")
+    expect(button.title == "InviteFailed.OK")
+}
+
+test "an empty link means the peers can only be told" {
+    set(ids: ["10"], forbidden: [], people: [["id": "10", "kind": "channel", "title": "News", "avatar": "peer:10"]], link: "")
+    handle("change", args: ["link"])
+    expect(invitation.ready && !invitation.hasLink && invitation.peers[0].name == "News")
+}

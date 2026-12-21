@@ -1,0 +1,59 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state from = nil
+state to = nil
+state opening = true
+state generation = 0
+
+on run(source, target, isOpening) {
+    from = source
+    to = target
+    opening = isOpening
+    generation = generation + 1
+}
+
+func spring(t) {
+    let omega = sqrt(1000 / 3)
+    return t >= 0.5 ? 1 : 1 - (1 + omega * t) * pow(2.718281828459045, -omega * t)
+}
+
+func lerp(a, b, p) = a + (b - a) * p
+
+func centreShift(start, end, size, scaleFrom, scaleTo, origin, p) =
+    lerp(start, end, p) + size * lerp(scaleFrom, scaleTo, p) / 2 - origin - size / 2
+
+ZStack(alignment: .topLeading) {
+    if from != nil && to != nil {
+        let duration = 0.25
+        let frames = 61
+        let times = map(range(frames), i => i * duration / (frames - 1))
+        let move = map(times, t => spring(2 * t))
+        let fade = map(times, t => spring(4 * t))
+        let pageScaleX = from.w / to.w
+        let pageScaleY = from.h / to.h
+        let copyW = opening ? from.w : to.w
+        let copyH = opening ? from.h : to.h
+        let copyScaleX = opening ? [1, to.w / from.w] : [from.w / to.w, 1]
+        let copyScaleY = opening ? [1, to.h / from.h] : [from.h / to.h, 1]
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(x: map(move, p => centreShift(from.x, to.x, to.w, pageScaleX, 1, to.x, p)),
+                       y: map(move, p => -centreShift(from.y, to.y, to.h, pageScaleY, 1, to.y, p)),
+                       scaleX: map(move, p => lerp(pageScaleX, 1, p)),
+                       scaleY: map(move, p => lerp(pageScaleY, 1, p)),
+                       opacity: map(fade, p => opening ? p : 1 - p),
+                       duration: duration, curve: "linear", restart: generation)
+            .id("galleryMorphPage")
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(x: map(move, p => centreShift(from.x, to.x, copyW, copyScaleX[0], copyScaleX[1], from.x, p)),
+                       y: map(move, p => -centreShift(from.y, to.y, copyH, copyScaleY[0], copyScaleY[1], from.y, p)),
+                       scaleX: map(move, p => lerp(copyScaleX[0], copyScaleX[1], p)),
+                       scaleY: map(move, p => lerp(copyScaleY[0], copyScaleY[1], p)),
+                       opacity: map(move, p => opening ? 1 - p : p),
+                       duration: duration, curve: "linear", restart: generation)
+            .id("galleryMorphCopy")
+    }
+}
+.hitThrough()
+.accessibility("", role: "none")

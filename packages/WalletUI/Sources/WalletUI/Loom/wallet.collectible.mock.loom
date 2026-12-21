@@ -1,0 +1,29 @@
+scenario "default" {
+    state(viewportWidth: 400)
+    library("payments.collectible", ["value": ["ready": false, "kind": nil, "walletAddress": ""]])
+    library("payments.cardCollections", ["value": [["key": "PlushPepe", "title": "Plush Pepe"], ["key": "DurovsCap", "title": "Durov's Cap"], ["key": "LootBag", "title": "Loot [Bag]"]]])
+}
+scenario "noCollections" {
+    library("payments.cardCollections", ["value": []])
+}
+scenario "giftGlassActions" {
+    library("app.theme", ["value": ["liquidGlassEnabled": true]])
+    library("payments.collectible", ["value": ["ready": true, "kind": "gift", "address": "EQone", "walletAddress": "", "name": "Plush Pepe", "scale": 1, "style": ["inner": 3829413, "outer": 2245802]]])
+}
+scenario "giftFillActions" {
+    library("app.theme", ["value": ["liquidGlassEnabled": false]])
+    library("payments.collectible", ["value": ["ready": true, "kind": "gift", "address": "EQone", "walletAddress": "", "name": "Plush Pepe", "scale": 1, "style": ["inner": 16777215, "outer": 15658734]]])
+}
+scenario "plainActions" {
+    library("payments.collectible", ["value": ["ready": true, "kind": "domain", "address": "EQabc", "walletAddress": "", "name": "example.ton", "scale": 1]])
+}
+scenario "profileUsername" {
+    state(viewportWidth: 400)
+    library("payments.collectible", ["value": ["ready": true, "kind": "profileUsername", "subject": "alice", "peerTitle": "Alice", "date": "1 Dec 2026", "crypto": "5 TON", "fiat": "$10", "url": "https://t.me/alice", "scale": 2]])
+}
+scenario "assign" {
+    library("payments.collectible", ["value": ["ready": true, "kind": "username", "address": "EQabc", "walletAddress": "EQwallet", "name": "sample.t.me", "scale": 1, "walletBusy": false]])
+    library("payments.usernameTargets", ["value": ["profile": "10", "current": "10", "chats": [["id": "11", "title": "News"]], "bots": []]])
+    library("ui.ask", ["value": ["ok": true]])
+    library("payments.assignUsername", ["value": "assigned"])
+}

@@ -32,7 +32,6 @@ final class BinaryPlistStringTableTests: XCTestCase {
     func testMatchesDictionary() {
         let strings = sample()
         let table = BinaryPlistStringTable(data: binary(strings))!
-        XCTAssertEqual(table.count, strings.count)
         for (key, value) in strings {
             XCTAssertEqual(table[key], value, key)
         }
@@ -41,12 +40,104 @@ final class BinaryPlistStringTableTests: XCTestCase {
         }
     }
 
+    func testASCIICatalogChecksCanonicalAliasesBeforeReturningAMiss() throws {
+        let strings = ["Test.Key": "Letter", "Test;": "Punctuation", "Test`": "Accent", "K;`K": "Combined"]
+        let table = try XCTUnwrap(BinaryPlistStringTable(data: binary(strings)))
+        let aliases = "\u{212A}\u{037E}\u{1FEF}\u{212A}"
+        let queries = [
+            "Test.\u{212A}ey", "Test\u{037E}", "Test\u{1FEF}", aliases, aliases + "\u{301}",
+            "Café", "Cafe\u{301}", "Test.\u{039A}ey", "Test.🎲", "無効"
+        ]
+        for query in queries {
+            XCTAssertEqual(table[query], strings[query], query)
+            XCTAssertEqual(table[NSString(string: query) as String], strings[query], query)
+        }
+    }
+
+    func testCatalogIndexStorageAndLifetime() throws {
+        let count = 10_000
+        let catalog = binary(Dictionary(uniqueKeysWithValues: (0..<count).map { ("Catalog.Entry.\($0)", "Value \($0)") }))
+        let warmup = try XCTUnwrap(BinaryPlistStringTable(data: catalog))
+        XCTAssertEqual(warmup["Catalog.Entry.0"], "Value 0")
+        weak var released: BinaryPlistStringTable?
+        try autoreleasepool {
+            var before = malloc_statistics_t()
+            var after = malloc_statistics_t()
+            malloc_zone_statistics(nil, &before)
+            let tables = try (0..<4).map { _ in try XCTUnwrap(BinaryPlistStringTable(data: catalog)) }
+            malloc_zone_statistics(nil, &after)
+            released = tables.first
+            XCTAssertLessThan(Int(after.size_in_use) - Int(before.size_in_use), tables.count * count * 19)
+            for table in tables {
+                XCTAssertEqual(table["Catalog.Entry.9999"], "Value 9999")
+                XCTAssertNil(table["Catalog.Entry.10000"])
+            }
+        }
+        XCTAssertNil(released)
+    }
+
+    func testIndexesBeyondSixteenBitsAndLengthBoundaries() throws {
+        var strings = Dictionary(uniqueKeysWithValues: (0...65_536).map { ("Key.\($0)", String($0)) })
+        for length in [0, 1, 14, 15, 254, 255, 256, 1024] {
+            strings[String(repeating: "K", count: length)] = "Length \(length)"
+        }
+        strings["Ключ"] = "Значение"
+        let table = try XCTUnwrap(BinaryPlistStringTable(data: binary(strings)))
+        for (key, value) in strings {
+            XCTAssertEqual(table[key], value, key)
+        }
+        XCTAssertNil(table["Key.65537"])
+        XCTAssertNil(table[String(repeating: "K", count: 257)])
+    }
+
+    func testLargeCatalogKeepsFullObjectOffsets() throws {
+        let prefix = String(repeating: "Long.Key.", count: 24)
+        let strings = ["A": String(repeating: "x", count: 1 << 24), prefix + "K.K": "two aliases", "": "empty", "Z": "last"]
+        let data = binary(strings)
+        XCTAssertGreaterThan(data.length, 0x00ff_ffff)
+        let table = try XCTUnwrap(BinaryPlistStringTable(data: data))
+        XCTAssertEqual(table["A"]?.utf8.count, 1 << 24)
+        XCTAssertEqual(table[prefix + "\u{212A}.\u{212A}"], "two aliases")
+        XCTAssertEqual(table[""], "empty")
+        XCTAssertEqual(table["Z"], "last")
+        XCTAssertNil(table[prefix + "\u{212A}.K."])
+    }
+
     func testBridgedKeys() {
         let strings = sample()
         let table = BinaryPlistStringTable(data: binary(strings))!
         for key in ["Short.Key", "Cyrillic.Value", "Пример", "Generated.Key.17"] {
             let bridged = NSString(string: key) as String
             XCTAssertEqual(table[bridged], strings[key], key)
+        }
+    }
+
+    func testCanonicalEquivalenceAcrossKeyEncodings() throws {
+        let strings = [
+            "K": "ASCII",
+            "App.\u{212A}ey": "Kelvin sign",
+            "caf\u{e9}": "accent",
+            "Very.Long.\u{212A}ey.For.The.English.Fallback": "another key"
+        ]
+        let packed = try XCTUnwrap(BinaryPlistStringTable(data: binary(strings)))
+        let unpacked = LocalizedStringTable(strings)
+        for key in ["K", "\u{212A}", "App.Key", "App.\u{212A}ey", "cafe\u{301}", "k", "Missing.\u{212A}"] {
+            XCTAssertEqual(packed[key], strings[key], key)
+            XCTAssertEqual(packed[key], unpacked[key], key)
+        }
+        XCTAssertEqual(packed["Very.Long.Key.For.The.English.Fallback", 0xCCBFA987AAC30B79], "another key")
+        let asciiOnly = try XCTUnwrap(BinaryPlistStringTable(data: binary(["App.Key": "Title"])))
+        XCTAssertEqual(asciiOnly["App.\u{212A}ey"], "Title")
+    }
+
+    func testMixedCatalogFallbackMatchesDictionaryForBridgedKeysAndMisses() throws {
+        let strings = ["Settings.Key": "Title", "Test;": "Punctuation", "café": "Accent"]
+        let table = try XCTUnwrap(BinaryPlistStringTable(data: binary(strings)))
+        let queries = ["Settings.\u{212A}ey", "Test\u{037E}", "cafe\u{301}", "Missing.Key", "Missing.\u{212A}ey", "Résumé"]
+        for query in queries {
+            let bridged = NSString(string: query) as String
+            XCTAssertEqual(table[bridged], strings[query], query)
+            XCTAssertEqual(table[query], strings[query], query)
         }
     }
 

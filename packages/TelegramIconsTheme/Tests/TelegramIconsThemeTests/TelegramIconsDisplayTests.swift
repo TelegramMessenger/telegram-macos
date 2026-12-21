@@ -21,13 +21,10 @@ final class TelegramIconsDisplayTests: XCTestCase {
     }
 
     private func pixels(_ image: CGImage, in space: CGColorSpace) -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        bytes.withUnsafeMutableBytes { buffer in
-            let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-            context.setBlendMode(.copy)
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        }
-        return bytes
+        let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        context.setBlendMode(.copy)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return [UInt8](context.makeImage()!.dataProvider!.data! as Data)
     }
 
     func testWithoutDisplayColorSpaceTheImageIsReturnedAsIs() {
@@ -80,14 +77,23 @@ final class TelegramIconsDisplayTests: XCTestCase {
         XCTAssertEqual(pixels(prepared, in: p3), pixels(source, in: p3))
     }
 
-    func testInsetsAreKept() {
+    func testIconsResolveLazilyAndCachePerKey() {
         TelegramIconsDisplay.setColorSpace(p3)
-        let insets = NSEdgeInsets(top: 1, left: 2, bottom: 3, right: 4)
-        let prepared = TelegramIconsDisplay.prepare((icon(), insets))
-        XCTAssertTrue(CFEqual(prepared.0.colorSpace!, p3))
-        XCTAssertEqual(prepared.1.top, 1)
-        XCTAssertEqual(prepared.1.left, 2)
-        XCTAssertEqual(prepared.1.bottom, 3)
-        XCTAssertEqual(prepared.1.right, 4)
+        var calls: [TelegramIconsTheme.Key: Int] = [:]
+        let theme = TelegramIconsTheme { key in
+            calls[key, default: 0] += 1
+            return self.icon(width: 10 + (key.rawValue % 7), height: 12)
+        }
+        XCTAssertTrue(calls.isEmpty)
+        let first = theme[.dialogMuteImage]
+        XCTAssertTrue(theme[.dialogMuteImage] === first)
+        XCTAssertEqual(calls[.dialogMuteImage], 1)
+        for key in TelegramIconsTheme.Key.allCases {
+            let image = theme[key]
+            XCTAssertTrue(CFEqual(image.colorSpace!, p3))
+            XCTAssertTrue(theme[key] === image)
+            XCTAssertEqual(calls[key], 1)
+        }
+        XCTAssertEqual(calls.count, TelegramIconsTheme.Key.allCases.count)
     }
 }

@@ -1,0 +1,68 @@
+test "a blank name does not leave the editor" {
+    set(first: " ", last: "")
+    handle("primary")
+    expect(invalid && !saving)
+}
+test "contact editor respects the window height" {
+    handle("windowSize", args: [1040, 950])
+    expect(modalSize == [400, 780])
+    handle("windowSize", args: [1040, 600])
+    expect(modalSize == [400, 520])
+}
+
+test "opening and confirming unchanged contact data writes nothing" {
+    set(draft: ["firstName": "Noor", "lastName": "Ali", "note": "Example", "entities": []])
+    handle("appear")
+    expect(first == "Noor" && last == "Ali" && note == "Example")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    expect(!saving)
+}
+
+test "note edits keep names untouched and allow retry on failure" {
+    set(draft: ["firstName": "Noor", "lastName": "Ali", "note": "Example", "entities": []])
+    handle("appear")
+    set(note: "")
+    handle("primary")
+    expectEvent("save", args: [nil, nil, "", []])
+    expect(saving)
+    handle("failed")
+    expect(!saving)
+}
+
+test "renaming keeps the existing note" {
+    set(draft: ["firstName": "Noor", "lastName": "Ali", "note": "Keep", "entities": []])
+    handle("appear")
+    set(last: "Doe")
+    handle("primary")
+    expectEvent("save", args: ["Noor", "Doe", nil, []])
+}
+
+test "cancel closes without submitting" {
+    set(first: "Jane")
+    handle("cancel")
+    expectCall("ui.done", count: 1)
+    expect(!saving)
+}
+
+test "the contact dialog routes a photo suggestion without saving" {
+    scenario("contact")
+    tap("suggest")
+    expectEvent("suggest")
+    expect(!saving)
+}
+
+test "the Done button submits a single rename" {
+    scenario("contact")
+    set(first: "Grace")
+    tap("done")
+    expectEvent("save", args: ["Grace", "Quinn", nil, []])
+    expect(saving)
+}
+
+test "a short contact form omits unavailable photo actions" {
+    set(paid: true)
+    handle("windowSize", args: [900, 1000])
+    expect(modalSize == [400, 569])
+    expect(!element("set").exists && element("delete").exists)
+}

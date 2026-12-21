@@ -1,5 +1,4 @@
 import Cocoa
-import TelegramCore
 import SwiftSignalKit
 import Postbox
 import ObjcUtils
@@ -7,10 +6,21 @@ import Strings
 import WebKit
 
 public func clearUserDefaultsObject(forKeyPrefix prefix: String) {
+    let domain = CFPreferencesCopyMultiple(nil, kCFPreferencesCurrentApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as NSDictionary
     let defaults = UserDefaults.standard
-    let keys = defaults.dictionaryRepresentation().keys
-    
-    for key in keys {
+    let lowercase = UInt8(ascii: "a")...UInt8(ascii: "z")
+    let literal = !prefix.isEmpty && prefix.utf8.allSatisfy { lowercase.contains($0) || $0 == UInt8(ascii: "_") }
+    let keys = domain.keyEnumerator()
+    while let item = keys.nextObject() {
+        guard let stored = item as? NSString else { continue }
+        if literal {
+            guard CFStringGetLength(stored) >= prefix.utf8.count else { continue }
+            let matches = prefix.utf8.enumerated().allSatisfy { index, byte in
+                CFStringGetCharacterAtIndex(stored, index) == UInt16(byte)
+            }
+            guard matches else { continue }
+        }
+        let key = stored as String
         if key.hasPrefix(prefix) {
             defaults.removeObject(forKey: key)
         }
@@ -65,7 +75,6 @@ public class FastSettings {
     private static let kSuggestSwapEmoji = "kSuggestSwapEmoji"
     private static let kForceTouchAction = "kForceTouchAction"
     private static let kNeedCollage = "kNeedCollage"
-	private static let kInstantViewScrollBySpace = "kInstantViewScrollBySpace"
     private static let kArchiveIsHidden = "kArchiveIsHidden"
     private static let kRTFEnable = "kRTFEnable";
     private static let kNeedShowChannelIntro = "kNeedShowChannelIntro"
@@ -102,6 +111,13 @@ public class FastSettings {
     private static let kContactsSort = "kContactsSort";
     
     private static let kAgeVerification = "kAgeVerification2";
+
+    private static let kKeyboardShortcuts = "kKeyboardShortcuts"
+
+    public static var keyboardShortcuts: Data? {
+        get { UserDefaults.standard.data(forKey: kKeyboardShortcuts) }
+        set { UserDefaults.standard.set(newValue, forKey: kKeyboardShortcuts) }
+    }
     
     public static var contactsSort: ContactsSort {
         get {
@@ -136,7 +152,8 @@ public class FastSettings {
     
     
     public static var entertainmentState:EntertainmentState {
-        return EntertainmentState(rawValue: Int32(UserDefaults.standard.integer(forKey: kEntertainmentType))) ?? .emoji
+        let value = UserDefaults.standard.integer(forKey: kEntertainmentType)
+        return Int32(exactly: value).flatMap(EntertainmentState.init(rawValue:)) ?? .emoji
     }
     
     public static func changeEntertainmentState(_ state:EntertainmentState) {
@@ -232,60 +249,59 @@ public class FastSettings {
         UserDefaults.standard.setValue(true, forKey: "wk2_bot_access_\(type.rawValue)_\(peerId.toInt64())")
         UserDefaults.standard.synchronize()
     }
-    
-        
-    public static var playingRate: Double {
-        let double = UserDefaults.standard.double(forKey: kPlayingRate)
-        if double == 0 {
-            return 1.0
-        }
-        return min(max(double, 0.2), 2.5)
+
+    private static func playbackRate(_ key: String) -> Double {
+        let rate = UserDefaults.standard.double(forKey: key)
+        return rate == 0 ? 1 : min(max(rate, 0.2), 2.5)
     }
+
+    public static let interfaceScales = [0] + Array(stride(from: 50, through: 200, by: 5))
+    private static let scaleKey = "interfaceScale" + (ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"].map { "." + $0 } ?? "")
+    private static let scaleChanges = ValuePromise<Int>(interfaceScale, ignoreRepeated: true)
+    public static var interfaceScaleSignal: Signal<Int, NoError> { scaleChanges.get() }
+
+    public static func steppedScale(_ selected: Int, displayed: Int, step: Int) -> Int {
+        if step == 0 { return selected == 0 ? 0 : 100 }
+        let current = selected == 0 ? displayed : selected
+        let manual = [100, 110, 125, 150, 175, 200]
+        return (step > 0 ? manual.first { $0 > current } : manual.last { $0 < current }) ?? selected
+    }
+
+    public static var interfaceScale: Int {
+        get { UserDefaults.standard.object(forKey: scaleKey) as? Int ?? 100 }
+        set {
+            guard interfaceScales.contains(newValue), newValue != interfaceScale else { return }
+            UserDefaults.standard.set(newValue, forKey: scaleKey)
+            scaleChanges.set(newValue)
+        }
+    }
+
+    public static var playingRate: Double { playbackRate(kPlayingRate) }
     
     public static func setPlayingRate(_ rate: Double) {
         UserDefaults.standard.set(rate, forKey: kPlayingRate)
     }
     
-    public static var playingMusicRate: Double {
-        let double = UserDefaults.standard.double(forKey: kPlayingMusicRate)
-        if double == 0 {
-            return 1.0
-        }
-        return min(max(double, 0.2), 2.5)
-    }
+    public static var playingMusicRate: Double { playbackRate(kPlayingMusicRate) }
     
     public static func setPlayingMusicRate(_ rate: Double) {
         UserDefaults.standard.set(rate, forKey: kPlayingMusicRate)
     }
     
-    public static var playingVideoRate: Double {
-        let double = UserDefaults.standard.double(forKey: kPlayingVideoRate)
-        if double == 0 {
-            return 1.0
-        }
-        return min(max(double, 0.2), 2.5)
-    }
+    public static var playingVideoRate: Double { playbackRate(kPlayingVideoRate) }
     
     public static func setPlayingVideoRate(_ rate: Double) {
         UserDefaults.standard.set(rate, forKey: kPlayingVideoRate)
     }
     
-    public static var volumeRate: Float {
-        if UserDefaults.standard.value(forKey: kVolumeRate) != nil {
-            return min(max(UserDefaults.standard.float(forKey: kVolumeRate), 0), 1)
-        } else {
-            return 0.8
-        }
+    private static func volume(_ key: String) -> Float {
+        guard UserDefaults.standard.object(forKey: key) != nil else { return 0.8 }
+        return min(max(UserDefaults.standard.float(forKey: key), 0), 1)
     }
-    
-    public static var volumeStoryRate: Float {
-        if UserDefaults.standard.value(forKey: kStoryVolumeRate) != nil {
-            return min(max(UserDefaults.standard.float(forKey: kStoryVolumeRate), 0), 1)
-        } else {
-            return 0.8
-        }
-    }
-    
+
+    public static var volumeRate: Float { volume(kVolumeRate) }
+    public static var volumeStoryRate: Float { volume(kStoryVolumeRate) }
+
     public static func setStoryVolumeRate(_ rate: Float) {
         UserDefaults.standard.set(rate, forKey: kStoryVolumeRate)
     }
@@ -371,7 +387,8 @@ public class FastSettings {
     }
     
     public static var recordingState: RecordingStateSettings {
-        return RecordingStateSettings(rawValue: Int32(UserDefaults.standard.integer(forKey: kRecordingStateType))) ?? .voice
+        let value = UserDefaults.standard.integer(forKey: kRecordingStateType)
+        return Int32(exactly: value).flatMap(RecordingStateSettings.init(rawValue:)) ?? .voice
     }
     
     public static var isNeedCollage: Bool {
@@ -411,16 +428,8 @@ public class FastSettings {
         UserDefaults.standard.setValue(value, forKey: kShowEmptyTips)
     }
     
-    public static func systemUnsupported(_ time: Int32?) -> Bool {
-        if #available(macOS 10.13, *) {
-            return false
-        } else {
-            if let time = time {
-                return time < Int(Date().timeIntervalSince1970)
-            } else {
-                return true
-            }
-        }
+    public static func systemUnsupported(_ _: Int32?) -> Bool {
+        return false
     }
     
     public static func toggleRecordingState() {
@@ -446,7 +455,8 @@ public class FastSettings {
     
     public static var forceTouchAction: ForceTouchAction {
         if UserDefaults.standard.value(forKey: kForceTouchAction) != nil {
-            return ForceTouchAction(rawValue: Int32(UserDefaults.standard.integer(forKey: kForceTouchAction))) ?? .react
+            let value = UserDefaults.standard.integer(forKey: kForceTouchAction)
+            return Int32(exactly: value).flatMap(ForceTouchAction.init(rawValue:)) ?? .react
         } else {
             return .react
         }
@@ -457,16 +467,21 @@ public class FastSettings {
         UserDefaults.standard.synchronize()
     }
     
-    public static func craftAboutShownCountAndIncrement() -> Int {
-        let value = UserDefaults.standard.integer(forKey: "craft_about_shown_count")
-        UserDefaults.standard.set(value + 1, forKey: "craft_about_shown_count")
+    private static func incrementShownCount(_ key: String) -> Int {
+        let defaults = UserDefaults.standard
+        let value = defaults.integer(forKey: key)
+        if value < Int.max {
+            defaults.set(value + 1, forKey: key)
+        }
         return value
     }
 
+    public static func craftAboutShownCountAndIncrement() -> Int {
+        return incrementShownCount("craft_about_shown_count")
+    }
+
     public static func disableSharingModalShownCountAndIncrement() -> Int {
-        let value = UserDefaults.standard.integer(forKey: "disable_sharing_modal_shown_count_v4")
-        UserDefaults.standard.set(value + 1, forKey: "disable_sharing_modal_shown_count_v4")
-        return value
+        return incrementShownCount("disable_sharing_modal_shown_count_v4")
     }
     
     public static func openInQuickLook(_ ext: String) -> Bool {
@@ -507,15 +522,11 @@ public class FastSettings {
     public static var isPossibleReplaceEmojies: Bool {
         return !UserDefaults.standard.bool(forKey: kAutomaticConvertEmojiesType)
     }
-	
-	public static var instantViewScrollBySpace: Bool {
-		return UserDefaults.standard.bool(forKey: kInstantViewScrollBySpace)
-	}
     
     public static var archiveStatus: ItemHideStatus {
         get {
             let value = UserDefaults.standard.integer(forKey: kArchiveIsHidden)
-            return ItemHideStatus(rawValue: min(value, 3))!
+            return ItemHideStatus(rawValue: value) ?? .normal
         }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: kArchiveIsHidden)
@@ -575,33 +586,63 @@ public class FastSettings {
     
     
     
+    private static func validLeftColumnWidth(_ width: CGFloat) -> CGFloat? {
+        let rounded = round(width)
+        guard rounded > 0, Int(exactly: rounded) != nil else { return nil }
+        return rounded
+    }
+
     public static func updateLeftColumnWidth(_ width: CGFloat) {
-        UserDefaults.standard.set(round(width), forKey: kLeftColumnWidth)
-        UserDefaults.standard.synchronize()
+        guard let rounded = validLeftColumnWidth(width) else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(rounded, forKey: kLeftColumnWidth)
+        defaults.synchronize()
     }
+
     public static var leftColumnWidth: CGFloat {
-        return round(UserDefaults.standard.value(forKey: kLeftColumnWidth) as? CGFloat ?? 300)
+        guard let stored = UserDefaults.standard.object(forKey: kLeftColumnWidth) as? NSNumber else { return 300 }
+        return validLeftColumnWidth(CGFloat(stored.doubleValue)) ?? 300
     }
     
-    public static func dismissPendingRequests(_ peerIds:[PeerId], for peerId: PeerId) {
-        
-        var peers = UserDefaults.standard.value(forKey: "pendingRequests2_\(peerId)") as? [Int64] ?? []
-        peers.append(contentsOf: peerIds.map { $0.toInt64() })
-        var seen = Set<Int64>()
-        peers = peers.filter { seen.insert($0).inserted }
-        
-        UserDefaults.standard.set(peers, forKey: "pendingRequests2_\(peerId)")
-        UserDefaults.standard.synchronize()
+    private static func dismissedRequestIds(_ defaults: UserDefaults, key: String) -> [Int64]? {
+        guard let stored = defaults.object(forKey: key) as? NSArray else { return nil }
+        var ids: [Int64] = []
+        ids.reserveCapacity(stored.count)
+        for index in 0..<stored.count {
+            guard let number = stored.object(at: index) as? NSNumber, let id = Int64(exactly: number) else { return nil }
+            ids.append(id)
+        }
+        return ids
     }
-    
-    
-    public static func canBeShownPendingRequests(_ peerIds:[PeerId], for peerId: PeerId) -> Bool {
-        let peers = UserDefaults.standard.value(forKey: "pendingRequests2_\(peerId)") as? [Int64] ?? []
-        
-        let intersection = Set(peerIds.map { $0.toInt64() }).intersection(peers)
-        return intersection.count != peerIds.count
+
+    public static func dismissPendingRequests(_ peerIds: [PeerId], for peerId: PeerId) {
+        let defaults = UserDefaults.standard
+        let key = "pendingRequests2_\(peerId)"
+        let stored = dismissedRequestIds(defaults, key: key)
+        var seen = Set<Int64>(minimumCapacity: (stored?.count ?? 0) + peerIds.count)
+        var peers = stored?.filter { seen.insert($0).inserted } ?? []
+        for peer in peerIds {
+            let id = peer.toInt64()
+            if seen.insert(id).inserted {
+                peers.append(id)
+            }
+        }
+        guard peers != stored else { return }
+        defaults.set(peers, forKey: key)
+        defaults.synchronize()
     }
-    
+
+    public static func canBeShownPendingRequests(_ peerIds: [PeerId], for peerId: PeerId) -> Bool {
+        guard !peerIds.isEmpty else { return false }
+        let key = "pendingRequests2_\(peerId)"
+        guard let stored = dismissedRequestIds(.standard, key: key), !stored.isEmpty else { return true }
+        if peerIds.count <= 3 || stored.count <= 3 {
+            return peerIds.contains { !stored.contains($0.toInt64()) }
+        }
+        let dismissed = Set(stored)
+        return peerIds.contains { !dismissed.contains($0.toInt64()) }
+    }
+
     public static var animateInputEmoji: Bool {
         return UserDefaults.standard.bool(forKey: kAnimateInputEmoji)
     }
@@ -617,7 +658,7 @@ public class FastSettings {
     }
     
     
-    public static var premiumPerks:[String] {
+    public static var premiumPerks: [String] {
         let perks = [PremiumValue.stories.rawValue,
                      PremiumValue.wallpapers.rawValue,
                      PremiumValue.peer_colors.rawValue,
@@ -629,15 +670,41 @@ public class FastSettings {
                      PremiumValue.business_intro.rawValue,
                      PremiumValue.business_bots.rawValue,
                      PremiumValue.business_links.rawValue]
-        let dismissedPerks = UserDefaults.standard.value(forKey: "dismissedPerks") as? [String] ?? []
-        return perks.filter { !dismissedPerks.contains($0) }
+        var remaining = perks
+        let count = visitDismissedPerks { name in
+            if let position = remaining.firstIndex(of: name) {
+                remaining.remove(at: position)
+            }
+        }
+        return count == nil ? perks : remaining
     }
+
+    private static func visitDismissedPerks(_ visit: (String) -> Void) -> Int? {
+        guard let stored = UserDefaults.standard.object(forKey: "dismissedPerks") as? NSArray else { return nil }
+        for index in 0..<stored.count {
+            guard let name = stored.object(at: index) as? NSString else { return nil }
+            visit(name as String)
+        }
+        return stored.count
+    }
+
     public static func dismissPremiumPerk(_ string: String) {
-        var dismissedPerks = UserDefaults.standard.value(forKey: "dismissedPerks") as? [String] ?? []
-        dismissedPerks.append(string)
-        UserDefaults.standard.setValue(dismissedPerks, forKey: "dismissedPerks")
+        var unique: [String] = []
+        let count = visitDismissedPerks { name in
+            if !unique.contains(name) {
+                unique.append(name)
+            }
+        }
+        if count == nil {
+            unique = [string]
+        } else if !unique.contains(string) {
+            unique.append(string)
+        } else if unique.count == count {
+            return
+        }
+        UserDefaults.standard.set(unique, forKey: "dismissedPerks")
     }
-    
+
     public static func getUUID(_ id: Int64) -> UUID? {
         let stored = UserDefaults.standard.string(forKey: "_uuid_\(id)")
         if let stored = stored {
@@ -674,14 +741,7 @@ public class FastSettings {
     
     public static func clear_uuid(_ id: Int64) {
         if #available(macOS 14.0, *) {
-            if (FastSettings.getUUID(id)) != nil {
-//                autoreleasepool {
-//                    let configuration = WKWebViewConfiguration()
-//                    configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: uuid)
-//                }
-//                WKWebsiteDataStore.remove(forIdentifier: uuid, completionHandler: { _ in
-//                })
-            }
+            _ = FastSettings.getUUID(id)
         }
     }
 }

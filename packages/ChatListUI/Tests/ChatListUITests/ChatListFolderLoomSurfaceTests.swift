@@ -115,7 +115,10 @@ final class DragSurfaceTests: XCTestCase {
         ScrollView {
             List(spacing: 0) {
                 for row in rows key row {
-                    HStack { Rect().frame(width: 30, height: 30).background(.accent).id("icon-" + row) }.frame(height: 50).fillWidth().id(row)
+                    HStack {
+                        Rect().frame(width: 30, height: 30).background(.accent).id("icon-" + row)
+                        Rect().frame(width: 40, height: 15).background(.text).id("title-" + row)
+                    }.frame(height: 50).fillWidth().id(row)
                 }
             }
         }.id("list")
@@ -132,23 +135,48 @@ final class DragSurfaceTests: XCTestCase {
         let iconSurface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: iconElement), iconDiagnostics.joined(separator: "\n"))
         XCTAssertNotNil(rowSurface.visibleFrame)
         XCTAssertNotNil(iconSurface.visibleFrame)
+        let originalSubviews = view.subviews
         let targets = ChatListFolderLoomTargets(view: view)
-        targets.update([("b", ["icon-b", ""])])
+        targets.update([("b", ["icon-b", "", "title-b"])])
         let first = try XCTUnwrap(targets.row("b"))
         let contents = try XCTUnwrap(targets.contents("b"))
+        XCTAssertEqual(contents.count, 2)
+        XCTAssertEqual(view.subviews, originalSubviews)
+        XCTAssertEqual(first.targetFrame, view.renderedFrame(rowElement))
+        XCTAssertEqual(contents.first?.targetFrame, view.renderedFrame(iconElement))
+        let appearance = try XCTUnwrap(targets.appearance("b") { _, snapshots in
+            let parts = snapshots()
+            XCTAssertEqual(parts.count, 3)
+            XCTAssertNil(parts[1])
+            return (NSObject(), true, { parts.map { ($0, $0, $0) } })
+        })
+        let images = appearance.images()
+        XCTAssertEqual(images.count, 2)
+        let icon = try XCTUnwrap(images.first?.0)
+        let title = try XCTUnwrap(images.last?.0)
+        XCTAssertEqual(icon.width, icon.height)
+        XCTAssertEqual(title.width * 15, title.height * 40)
         let scroll = try XCTUnwrap(view.element(id: "list"))
-        let y = first.frame.minY
+        let feedback = ChatListFolderDropFeedback(filterId: 1, row: first, contents: contents, appearance: appearance)
+        feedback.update(scale: 1, selected: true)
+        let originalHighlight = feedback.highlightFrame
+        let y = first.targetFrame.minY
         view.scroll(scroll, by: 10)
-        targets.update([("b", ["icon-b", ""])])
+        targets.update([("b", ["icon-b", "", "title-b"])])
         XCTAssertTrue(targets.row("b") === first)
         XCTAssertTrue(targets.contents("b")?.first === contents.first)
-        XCTAssertEqual(first.frame.minY, y - 10, accuracy: 0.1)
+        XCTAssertEqual(first.targetFrame.minY, y - 10, accuracy: 0.1)
+        feedback.followRow()
+        XCTAssertEqual(feedback.highlightFrame, originalHighlight.offsetBy(dx: 0, dy: -10))
+        feedback.remove()
+        XCTAssertEqual(view.subviews, originalSubviews)
         view.runtime.set("rows", .list([.string("z")]))
         view.updateNow()
-        targets.update([("b", ["icon-b", ""])])
+        targets.update([("b", ["icon-b", "", "title-b"])])
         XCTAssertNil(targets.row("b"))
-        XCTAssertNil(first.superview)
-        XCTAssertTrue(contents.allSatisfy { $0.superview == nil })
+        XCTAssertNil(targets.contents("b"))
+        XCTAssertFalse(first.isCurrent)
+        XCTAssertTrue(contents.allSatisfy { !$0.isCurrent })
     }
 
     func testRejectsModifiersNonAvatarAndInvalidationBeforeRelease() throws {

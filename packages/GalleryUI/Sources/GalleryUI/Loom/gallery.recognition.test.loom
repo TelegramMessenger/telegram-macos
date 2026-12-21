@@ -1,0 +1,97 @@
+test "The chip sits under the code, centred on it, and both open the code" {
+    scenario("center1000")
+    expect(codeArea(codeBounds(codeCorners(state("recognition").barcodes[0], size))) == [392, 312, 216, 176])
+    expect(codeChip(state("recognition").barcodes[0], size).frame[1] == 504 && codeChip(state("recognition").barcodes[0], size).frame[3] == 28)
+    expect(abs(codeChip(state("recognition").barcodes[0], size).frame[0] + codeChip(state("recognition").barcodes[0], size).frame[2] / 2 - 500) <= 1)
+    expect(!element("codeChip-0").exists)
+    set(hover: "near-0")
+    expect(element("codeChip-0").exists && element("codeChip-0").frame.height == 28)
+    expect(element("codeChip-0").text == "t.me/durov")
+    tap("codeArea-0")
+    tap("codeChip-0")
+    expectEvent("openBarcode", args: [0], count: 2)
+    menu("codeChip-0")
+    expectEvent("barcodeMenu", args: [0], count: 1)
+}
+
+test "The chip moves above a code that touches the bottom" {
+    scenario("bottom1000")
+    expect(codeChip(state("recognition").barcodes[0], size).frame[1] + 28 == 616)
+}
+
+test "The chip stays inside a photo the code fills" {
+    scenario("fill400")
+    expect(abs(codeChip(state("recognition").barcodes[0], size).frame[1] + 14 - 200) <= 1)
+    expect(codeChip(state("recognition").barcodes[0], size).frame[0] >= 6)
+    expect(codeChip(state("recognition").barcodes[0], size).frame[0] + codeChip(state("recognition").barcodes[0], size).frame[2] <= 394)
+}
+
+test "A long link is clamped to the photo and to 280 points" {
+    scenario("edge500")
+    expect(codeChip(state("recognition").barcodes[0], size).frame[0] + codeChip(state("recognition").barcodes[0], size).frame[2] <= 494)
+    expect(codeChip(state("recognition").barcodes[0], size).frame[2] <= 280)
+}
+
+test "The outline shows only while the pointer is on the code or its chip" {
+    scenario("codes")
+    expect(!highlighted(0))
+    set(hover: "near-0")
+    expect(near(0) && !highlighted(0))
+    set(hover: "chip-0")
+    expect(highlighted(0) && !highlighted(1))
+    set(hover: "area-1")
+    expect(highlighted(1) && near(1) && !near(0))
+}
+
+test "Links lose the web scheme and the trailing slash, payloads show their first line" {
+    expect(codeDisplayText(["link": "https://t.me/durov/", "payload": ""]) == "t.me/durov")
+    expect(codeDisplayText(["link": "HTTP://Example.com", "payload": ""]) == "Example.com")
+    expect(codeDisplayText(["link": "tg://resolve?domain=durov", "payload": ""]) == "tg://resolve?domain=durov")
+    expect(codeDisplayText(["link": nil, "payload": "\n\nWIFI:S:Home\nsecond"]) == "WIFI:S:Home")
+    expect(codeDisplayText(["link": nil, "payload": ""]) == "")
+    expect(codeDisplayText(["link": nil, "payload": "WIFI:S:Home Network;T:WPA;P:secret;;"]) == "WIFI:S:Home Network;T:WPA;P:secret;;")
+    expect(codeDisplayText(["link": "HTTPS://Telegram.org/", "payload": ""]) == "Telegram.org")
+}
+
+test "Dragging selects the blocks whose centre the sweep covers and reports their text" {
+    scenario("codes")
+    handle("selectionDrag", args: [true, false, 60, 40])
+    handle("selectionDrag", args: [false, false, 420, 140])
+    expect(element("selectionSweep").exists && element("selected-0").exists && element("selected-1").exists && !element("selected-2").exists)
+    expect(state("selectedText") == "Hello world\nSecond line here")
+    expectEvent("selection", args: ["Hello world\nSecond line here"], count: 1)
+    handle("selectionDrag", args: [false, true, 420, 140])
+    expect(!element("selectionSweep").exists && element("selected-0").exists)
+    handle("cancelSelection")
+    expect(state("selectedText") == nil && !element("selected-0").exists)
+    expectEvent("selection", args: [nil], count: 1)
+}
+
+test "Translation hides the codes' controls and draws one text per translated block" {
+    scenario("translated")
+    expect(element("translationBackdrop").exists)
+    expect(element("translated-0").exists && element("translated-2").exists)
+    expect(element("translated-0").text == "Hallo Welt")
+    set(hover: "near-0")
+    expect(!element("codeChip-0").exists)
+    set(translation: ["blocks": state("recognition").blocks, "texts": ["Nur eins"]])
+    expect(element("translated-0").exists && !element("translated-1").exists)
+}
+
+test "Recognition progress fills the bottom line and finishing hides it" {
+    scenario("progress")
+    expect(element("progressLine").frame.width == 405 && element("progressLine").frame.height == 2)
+    handle("result", args: [["blocks": [], "barcodes": []], nil])
+    expect(!state("progressShown"))
+}
+
+test "A lifted subject shows over a dim, reports when shown and goes away" {
+    scenario("codes")
+    handle("liftSubject", args: ["gallery.recognition.subject.1", [0.25, 0.25, 0.5, 0.5]])
+    expect(element("subjectImage-1").exists && element("subjectDim").exists)
+    expect(element("subjectImage-1").frame.width == 450 && element("subjectImage-1").frame.height == 300)
+    advance(850)
+    expectEvent("subjectShown", count: 1)
+    advance(300)
+    expect(state("subject") == nil)
+}

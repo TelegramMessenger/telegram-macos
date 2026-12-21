@@ -1,0 +1,388 @@
+import "./chat.history.drawn.reply.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state output = nil
+state previewRowRoot = false
+state previewDirectRow = false
+state previewAuthor = nil
+state retiringPreviewAuthors = []
+state previewAuthorRevision = 0
+state avatar = nil
+state avatarHadBinding = false
+state avatarVideo = nil
+state avatarCanPlayVideo = false
+state floatingAvatarPresentation = "none"
+state avatarRing = false
+state avatarRingPending = false
+state avatarRingCanFade = true
+state avatarVideoWide = false
+state avatarVideoAnimated = nil
+state avatarVideoNeedsPreparation = false
+state avatarLayoutAnimated = false
+state avatarRingEntering = false
+state avatarStoryLoad = nil
+state avatarStoryLoadStarted = 0
+state avatarStoryTimer = nil
+state avatarStoryLoading = false
+state reply = nil
+state replySpeech = []
+state activeBadgeInk = nil
+state activeBadgeBox = nil
+state retiringBadgeParts = []
+state badgeRevision = 0
+state badgeAnimatesGlyphs = false
+state badgeTextChanged = false
+state previewBackdrop = nil
+state previewBackdropGradient = nil
+
+func offsetX(rect, x) = [rect[0] + x, rect[1], rect[2], rect[3]]
+func reflect(rect, axis) = [axis - (rect[0] + rect[2]), rect[1], rect[2], rect[3]]
+
+func canPlayAvatarVideo(a) = a.premium == true && a.video == true && a.animationsLite != true
+
+on deriveAvatarVideo(a) {
+    avatarCanPlayVideo = canPlayAvatarVideo(a)
+}
+
+on planFloatingAvatar(a) {
+    floatingAvatarPresentation = a.hasPeer != true ? "none" :
+        canPlayAvatarVideo(a) ? "video" : a.stories == true ? "story" : "node"
+}
+
+func previewRowBinding(a) {
+    let reflectPair = a.rtl && a.state != nil && a.read != nil
+    let axis = reflectPair ? min(a.state[0], a.read[0]) + max(a.state[0] + a.state[2], a.read[0] + a.read[2]) : 0
+    return [
+        "author": a.chrome ? (a.list ? "list" : "bubble") : nil,
+        "badge": a.chrome,
+        "avatar": a.chrome && (a.listHeader || a.floatingAvatar),
+        "avatarVideo": canPlayAvatarVideo(a),
+        "bubble": a.chrome && a.bubbled,
+        "stamp": a.chrome,
+        "stampRadius": a.stampHeight / 2,
+        "state": reflectPair ? reflect(a.state, axis) : a.state,
+        "read": reflectPair ? reflect(a.read, axis) : a.read
+    ]
+}
+
+func previewLabelPointer(f) {
+    let previous = f.press
+    let starts = f.phase == "down" && f.button == 0 && !f.control && f.range != nil
+    let drags = f.phase == "dragged" && previous != nil
+    let releases = f.phase == "up" && f.button == 0 && previous != nil
+    let cancels = f.phase == "cancelled"
+    let moved = drags && (previous.dragged || abs(ceil(previous.origin[0]) - ceil(f.point[0])) > 1 ||
+        abs(ceil(previous.origin[1]) - round(f.point[1])) > 1)
+    let press = starts ? ["origin": f.point, "range": f.range, "dragged": false] :
+        drags ? mergeRecord(previous, ["dragged": moved]) : releases || cancels ? nil : previous
+    return ["press": press, "trackMotion": press != nil && !press.dragged, "consume": starts || drags || releases || cancels,
+            "open": releases && !previous.dragged && previous.range == f.range]
+}
+
+on bind(a) {
+    output = a.labelPointer == nil ? previewRowBinding(a) : previewLabelPointer(a.labelPointer)
+}
+
+on layout(a) {
+    let offset = a.width - a.measuredWidth
+    let shift = a.bubbled && !a.incoming ? offset : 0
+    let bubble = offsetX(a.bubble, shift)
+    let x = a.content[0] + shift
+    let body = a.body == nil ? [a.content[2], a.content[3]] : a.body
+    let top = a.list ? a.listTop : a.bubbleTop
+    let authorY = a.list ? top : top - 1
+    let author = a.author == nil ? [0, 0] : a.author
+    let replyY = top + (a.author == nil ? (a.list ? 0 : 3) : author[1] + (a.list ? 7 : 5))
+    let badge = a.badge == nil ? [0, 0] : a.badge
+    let badgeX = a.list ? x + author[0] + a.badgeGap : bubble[0] + bubble[2] - a.bubbleInset - badge[0]
+    let badgeY = authorY + (a.list ? 1 : 0)
+    let pad = a.badgePadding
+    output = [
+        "body": [x, a.content[1], body[0], body[1]],
+        "bubble": bubble,
+        "stamp": offsetX(a.stamp, a.list ? offset : shift),
+        "reply": a.reply == nil ? nil : [x, replyY, a.reply[0], a.reply[1]],
+        "avatar": [a.leftInset, a.bubbled ? a.measuredHeight - 36 : 6, 36, 36],
+        "author": [x, authorY, author[0], author[1]],
+        "badge": [badgeX, badgeY, badge[0], badge[1]],
+        "badgeBackground": [badgeX - pad[0], badgeY - pad[1], badge[0] + pad[0] + pad[2], badge[1] + pad[1] + pad[3]]
+    ]
+}
+
+on gradient(row, bubble, gradient, animated, visibleHeight) {
+    let height = gradient[3] + 60
+    let inset = height - gradient[1] + (row[3] - (bubble[1] + bubble[3])) - 30
+    output = [
+        "rect": [row[0] + bubble[0], row[1] + inset, row[2], row[3]],
+        "size": [gradient[2], height],
+        "duration": animated && visibleHeight > 0 ? 0.2 : nil
+    ]
+}
+
+on showPreviewBackdrop(b) {
+    previewBackdrop = b
+    if b == nil || b.fill == nil { previewBackdropGradient = nil }
+}
+
+on placePreviewBackdropGradient(rect, size, duration, rotated) {
+    if previewBackdrop != nil && previewBackdrop.fill != nil {
+        previewBackdropGradient = ["x": -rect[0], "y": -rect[1], "w": size[0], "h": size[1], "duration": duration ?? 0, "rotated": rotated]
+    }
+}
+
+component PreviewBackdropFill(g, fill) {
+    Picture(name: fill).contentMode("stretch").frame(width: g.w, height: g.h).rotation(g.rotated ? 180 : 0)
+        .offset(x: g.x, y: g.y).pixelSnap(false).animation(duration: g.duration, curve: "easeOut").id("preview-backdrop-fill")
+        .accessibility(role: "none").hitThrough()
+}
+
+component PreviewBackdropPaint(b) {
+    PreviewBackdropFrame(b: b) {
+        if b.fill != nil && previewBackdropGradient != nil {
+            PreviewBackdropFill(g: previewBackdropGradient, fill: b.fill)
+        }
+    }
+}
+
+component PreviewBackdropMaskedPaint(b) {
+    PreviewBackdropMask(b: b) {
+        if b.fill != nil && previewBackdropGradient != nil {
+            PreviewBackdropFill(g: previewBackdropGradient, fill: b.fill)
+        }
+    }
+}
+
+if previewBackdrop != nil {
+    if previewBackdrop.mask != nil {
+        PreviewBackdropMaskedPaint(b: previewBackdrop)
+            .id("preview-backdrop").accessibility(role: "none").hitThrough()
+    } else {
+        PreviewBackdropPaint(b: previewBackdrop).id("preview-backdrop").accessibility(role: "none").hitThrough()
+    }
+}
+
+func previewAvatarHasRing(peer) = peer != nil && peer.storyStats && !peer.ownPeer && peer.groupMessage
+on showAvatar(peer, stagesGeometry) {
+    let hasRing = previewAvatarHasRing(peer)
+    avatarHadBinding = avatar != nil
+    avatarRingPending = hasRing
+    if !stagesGeometry {
+        avatarLayoutAnimated = avatar != nil && avatarRing != hasRing
+        avatarRingEntering = avatarLayoutAnimated && hasRing
+        avatarRing = hasRing
+    }
+    avatar = peer
+}
+
+on showAvatarVideo(source) { avatarVideo = source }
+
+on prepareFloatingAvatarVideo(source, motion, replaced) {
+    let animated = motion ?? avatarHadBinding
+    let needsWideVideo = animated && replaced && source != nil && avatarRingPending
+    let removesRingImmediately = !animated && avatarRing && !avatarRingPending
+    avatarVideoNeedsPreparation = needsWideVideo || removesRingImmediately
+    if needsWideVideo {
+        avatarVideo = source
+        avatarVideoWide = true
+        avatarVideoAnimated = false
+    }
+    avatarRingCanFade = !removesRingImmediately
+}
+
+on layoutFloatingAvatarVideo(source, motion) {
+    let animated = motion ?? avatarHadBinding
+    avatarLayoutAnimated = animated && avatarRing != avatarRingPending
+    avatarRingEntering = avatarLayoutAnimated && avatarRingPending
+    avatarRing = avatarRingPending
+    avatarRingCanFade = true
+    avatarVideo = source
+    avatarVideoWide = false
+    avatarVideoAnimated = animated
+    avatarVideoNeedsPreparation = false
+}
+
+on beginAvatarStoryLoad(token, now, resume) {
+    if !resume {
+        avatarStoryLoad = token
+        avatarStoryLoadStarted = now ?? 0
+    }
+    if avatarStoryLoad == token && !avatarStoryLoading {
+        avatarStoryTimer.cancel()
+        let remaining = 0.2 - ((now ?? 0) - avatarStoryLoadStarted)
+        if remaining <= 0 {
+            avatarStoryLoading = true
+            emit("avatarStoryLoading", true)
+        } else {
+            avatarStoryTimer = after(remaining) {
+                if avatarStoryLoad == token {
+                    avatarStoryLoading = true
+                    emit("avatarStoryLoading", true)
+                }
+            }
+        }
+    }
+}
+
+on endAvatarStoryLoad(token) {
+    if avatarStoryLoad == token {
+        avatarStoryTimer.cancel()
+        avatarStoryLoad = nil
+        if avatarStoryLoading {
+            avatarStoryLoading = false
+            emit("avatarStoryLoading", false)
+        }
+    }
+}
+
+on activateAvatar(selecting) {
+    if avatar.storyStats && avatar.hasMessage {
+        emit("openStories")
+    } else if selecting {
+        emit("selectMessage")
+    } else {
+        emit("openAuthor")
+    }
+}
+
+on updatePreviewAuthor(author, animated, exposed) {
+    if author == nil {
+        if previewAuthor != nil && animated && exposed {
+            let previous = previewAuthor
+            retiringPreviewAuthors = retiringPreviewAuthors + [mergeRecord(previous, ["leaving": true])]
+            after(0.2) {
+                retiringPreviewAuthors = filter(retiringPreviewAuthors, part => part.key != previous.key)
+            }
+        }
+        previewAuthor = nil
+    } else {
+        if previewAuthor == nil {
+            previewAuthorRevision += 1
+        }
+        previewAuthor = mergeRecord(author, ["key": "author-" + previewAuthorRevision, "leaving": false])
+    }
+}
+
+component PreviewAuthorInk(author) {
+    let frame = author.frame
+    Media("preview:author:" + author.key).frame(width: frame[2], height: frame[3])
+        .offset(x: frame[0], y: frame[1]).id("preview-" + author.key)
+        .hitThrough().accessibility(role: "none")
+        .opacity(author.leaving ? 0 : 1).scale(author.leaving ? 0.01 : 1)
+        .animation(duration: author.leaving ? 0.2 : 0, curve: "easeOut")
+}
+
+func previewBadgePart(key, frame) = ["key": key, "frame": frame, "leaving": false]
+
+on previewBadge(badge, animated, memberTag) {
+    let previous = activeBadgeInk
+    badgeAnimatesGlyphs = animated && memberTag
+    badgeTextChanged = badge != nil && badgeAnimatesGlyphs && previous.text != badge.text
+    let disappearing = ((badge == nil || !badge.box) && activeBadgeBox != nil ? [activeBadgeBox] : []) +
+        (badge == nil && previous != nil ? [previous] : [])
+    if animated && count(disappearing) > 0 {
+        let keys = map(disappearing, part => part.key)
+        retiringBadgeParts = retiringBadgeParts + map(disappearing, part => mergeRecord(part, ["leaving": true]))
+        after(0.2) {
+            retiringBadgeParts = filter(retiringBadgeParts, part => !contains(keys, part.key))
+        }
+    }
+    if badge == nil {
+        activeBadgeInk = nil
+        activeBadgeBox = nil
+    } else {
+        if activeBadgeInk == nil {
+            badgeRevision += 1
+        }
+        activeBadgeInk = mergeRecord(previewBadgePart(previous.key ?? "ink-" + badgeRevision, badge.frame), [
+            "ink": true, "text": badge.text, "speech": badge.speech
+        ])
+        if badge.box {
+            if activeBadgeBox == nil {
+                badgeRevision += 1
+            }
+            let enters = activeBadgeBox == nil && badgeTextChanged && previous == nil
+            let expands = activeBadgeBox == nil && badgeTextChanged && previous != nil
+            activeBadgeBox = mergeRecord(previewBadgePart(activeBadgeBox.key ?? "box-" + badgeRevision, badge.boxFrame), [
+                "ink": false, "enter": enters, "move": badgeTextChanged && previous != nil,
+                "appearance": activeBadgeBox.appearance ?? (enters ? "fade" : expands ? "expand" : ""),
+                "appearanceFrame": activeBadgeBox.appearanceFrame ?? badge.boxFrame
+            ])
+        } else {
+            activeBadgeBox = nil
+        }
+    }
+}
+
+func previewBadgeAnimation(part) = part.leaving || part.move ? 0.2 : 0
+
+component PreviewBadgePart(part) {
+    ChatPreviewBadge(part: part, previewBadgeAnimation: previewBadgeAnimation(part))
+}
+
+if previewDirectRow || previewAuthor != nil || count(retiringPreviewAuthors) > 0 || activeBadgeInk != nil || count(retiringBadgeParts) > 0 {
+    ZStack(alignment: .topLeading) {
+        if previewDirectRow {
+            ColorFill(color: "clear") {}.fillWidth().fillHeight().accessibility(role: "none").id("preview-row-menu")
+                .onMenu { emit("previewRowMenu") }
+        }
+        for author in retiringPreviewAuthors + (previewAuthor == nil ? [] : [previewAuthor]) key author.key {
+            PreviewAuthorInk(author: author)
+        }
+        for part in retiringBadgeParts + (activeBadgeBox == nil ? [] : [activeBadgeBox]) + (activeBadgeInk == nil ? [] : [activeBadgeInk]) key part.key {
+            PreviewBadgePart(part: part)
+        }
+    }.fillWidth().fillHeight().layoutDirection(.leftToRight)
+}
+
+component PreviewAvatar(peer, video, animated, ringEntering) {
+    let inset = avatarRing ? 3 : 0
+    let side = 36 - inset * 2
+    let videoInset = avatarVideoWide ? 0 : inset
+    let videoSide = 36 - videoInset * 2
+    ZStack(alignment: .topLeading) {
+        if inset > 0 {
+            ZStack(alignment: .topLeading) {
+                let mono = peer.storyMonochrome == true
+                StoryRing(count: peer.storyCount ?? 1, unseen: peer.storyUnseen ?? 0, active: (peer.storyUnseen ?? 0) > 0,
+                          close: peer.storyClose == true, live: peer.storyLive == true,
+                          colors: mono ? ["accent", "darkGrayText"] : nil,
+                          closeColors: mono ? ["darkGrayText", "accent"] : nil,
+                          liveColors: mono ? ["accent", "accent"] : nil,
+                          loading: avatarStoryLoading)
+                    .frame(width: 36, height: 36).id("preview-avatar-ring")
+            }.frame(width: 36, height: 36).transition(!avatarRingCanFade ? "none" :
+                ringEntering ? "softGrow/0.2|fade/0.2/easeOut" : "|fade/0.2/easeOut")
+                .accessibility(role: "none").hitThrough()
+        }
+        Media("preview:avatar").frame(width: side, height: side).margin(leading: inset, top: inset).id("preview-avatar-image")
+            .animation(duration: animated ? 0.2 : 0, curve: "easeOut").accessibility(role: "none").hitThrough()
+        if video != nil {
+            RoundVideoAvatar(name: "preview:avatar-video:" + video, side: videoSide, inset: videoInset).clip().id("preview-avatar-video")
+                .animation(duration: (avatarVideoAnimated ?? animated) ? 0.2 : 0, curve: "easeOut").accessibility(role: "none").hitThrough()
+        }
+    }.fillWidth().fillHeight().id("preview-avatar").pressScale(1.03)
+        .tooltip(peer.tooltip)
+        .accessibility(peer.tooltip != nil && peer.tooltip != "" ? peer.tooltip : l10n("VoiceOver.Common.PhotoOf", peer.title), role: "button")
+        .onTap { emit("avatarPressed") }
+        .onPress { emit("avatarPress", pressed) }
+        .onLongPress { emit("avatarHold") }
+}
+
+if avatar != nil {
+    if avatar.menu {
+        PreviewAvatar(peer: avatar, video: avatarVideo, animated: avatarLayoutAnimated, ringEntering: avatarRingEntering).onMenu { emit("avatarMenu") }
+    } else {
+        PreviewAvatar(peer: avatar, video: avatarVideo, animated: avatarLayoutAnimated, ringEntering: avatarRingEntering)
+    }
+}
+
+if reply != nil {
+    ZStack(alignment: .topLeading) {
+        DrawnReply(reply: reply, key: 0, selecting: true, ins: true).accessibility(role: "none").hitThrough()
+    }.frame(width: reply.w, height: reply.h).id("preview-reply")
+        .accessibility(join(filter(replySpeech, part => part != ""), ". "), role: "button")
+        .onTap { emit("openReply") }
+        .onAccessibilityPress { emit("openReply") }
+}

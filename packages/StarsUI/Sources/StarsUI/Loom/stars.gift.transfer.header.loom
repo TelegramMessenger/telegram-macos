@@ -1,10 +1,20 @@
-state header = [
-    "title": "", "bold": false, "label": "", "height": 120,
-    "artwork": 60, "stickerSize": 50, "radius": 10, "rowHeight": 70, "rowWidth": 165, "giftOnly": false,
-    "backdrop": "", "sticker": "", "ribbon": false, "ribbonArt": "", "ribbonText": "", "ribbonGlass": false,
-    "chevron": "", "avatar": "",
-    "showsOnlyTon": false, "buy": false, "starsSelected": true,
-    "close": false
-]
+import giftcard from "telegram:giftcard"
+import text
 
-GiftTransferHeader(h: header)
+state header = ["kind": "transfer", "gift": ["name": "", "number": 0], "close": false, "isSelf": false]
+
+func headerPresentation(h) {
+    let card = giftcard.transferArtwork(h)
+    let buy = h.kind == "buy" && !h.restricted
+    let onlyTon = buy && h.tonOnly
+    let extra = onlyTon ? text.measure(l10n("StarGift.Sell.Alert.OnlyTon"), 13, 200)[1] : (buy ? 20 : 0)
+    let withdraw = h.kind == "transfer" && h.isSelf
+    return [...card,
+        "kind": withdraw ? "withdraw" : h.kind, "buy": buy && !onlyTon, "showsOnlyTon": onlyTon,
+        "height": card.height + extra, "starsSelected": h.currency == "stars",
+        "chevron": h.kind == "resetTheme" ? "theme:Icon_GiftTheme_Undo:grayIcon:0.8" : "theme:Icon_Affiliate_Chevron:grayIcon:0.8",
+        "avatar": withdraw ? "peerLook:fragment" : (h.peerId == nil ? "" : "peer:" + h.peerId)
+    ]
+}
+
+GiftTransferHeader(h: headerPresentation(header))

@@ -44,39 +44,3 @@ public final class LoomStoreMemoryBackend: LoomStoreBackend {
         lock.unlock()
     }
 }
-
-public final class LoomStoreDirectoryBackend: LoomStoreBackend {
-    private let directory: URL
-    private let queue = DispatchQueue(label: "LoomStore.directory")
-
-    public init(directory: URL) {
-        self.directory = directory
-    }
-
-    private func url(_ id: Data?) -> URL {
-        directory.appendingPathComponent(id.map { $0.map { String(format: "%02x", $0) }.joined() } ?? "registry")
-    }
-
-    public func loadRegistry(_ done: @escaping (Data?) -> Void) {
-        queue.async { done(try? Data(contentsOf: self.url(nil))) }
-    }
-
-    public func load(_ ids: [Data], _ done: @escaping ([Data: Data]) -> Void) {
-        queue.async {
-            var out: [Data: Data] = [:]
-            for id in ids { out[id] = try? Data(contentsOf: self.url(id)) }
-            done(out)
-        }
-    }
-
-    public func commit(_ blobs: [Data: Data?], registry: Data, _ done: @escaping () -> Void) {
-        queue.async {
-            try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
-            for (id, blob) in blobs {
-                if let blob { try? blob.write(to: self.url(id), options: .atomic) } else { try? FileManager.default.removeItem(at: self.url(id)) }
-            }
-            try? registry.write(to: self.url(nil), options: .atomic)
-            done()
-        }
-    }
-}

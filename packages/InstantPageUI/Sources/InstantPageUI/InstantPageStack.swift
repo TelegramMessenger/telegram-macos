@@ -4,8 +4,7 @@ import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import TelegramCore
-import TGUIKit
+import LoomAppKit
 
 protocol InstantPageStackArticle: AnyObject {
     var stackIdentifier: String { get }
@@ -33,7 +32,7 @@ protocol InstantPageStackController: AnyObject {
 
 extension InstantPageArticle: InstantPageStackArticle {
     var stackIdentifier: String {
-        InstantPageStack.identifier(self)
+        ArticleIdentifiers.encodeMediaId(stackWebPageId)
     }
 
     var stackWebPageId: MediaId {
@@ -131,9 +130,9 @@ final class InstantPageStack {
         case right
     }
 
-    let reader = ValuePromise<Value>(ignoreRepeated: true)
+    private let findResult = MetaDisposable()
     let pages = ValuePromise<Value>(ignoreRepeated: true)
-    let find = InstantPageFind(projection: InstantPageLoomLibrary.findProjection)
+    let find = InstantPageFind(projection: ArticleIdentifiers.findProjection)
     var onCurrentChanged: ((InstantPageStackArticle) -> Void)?
     var pageSizeProvider: (() -> NSSize)?
     var isRenderIdle: () -> Bool = { true }
@@ -171,17 +170,13 @@ final class InstantPageStack {
     }
 
     deinit {
+        findResult.dispose()
         readiness.dispose()
         progress.dispose()
         fullScreen.dispose()
         settleItem?.cancel()
         renderFallbackItem?.cancel()
         observedArticle?.stackObserveScroll(nil)
-    }
-
-    static func identifier(_ page: InstantPageArticle) -> String {
-        let id = page.webPage.webpageId
-        return "\(id.namespace):\(id.id)"
     }
 
     var current: Page? {
@@ -192,29 +187,47 @@ final class InstantPageStack {
         stack.last?.article as? InstantPageArticle
     }
 
-    var currentPageID: String? {
-        stack.last?.article.stackIdentifier
-    }
-
-    var currentPageURL: String? {
-        stack.last?.article.stackURL
-    }
-
     var canBack: Bool {
         stack.count > 1
-    }
-
-    var rootReady: Signal<Bool, NoError> {
-        guard let page = stack.first else { return .single(false) }
-        prepare(page)
-        return page.controller.stackReady
     }
 
     func page(forWebPage id: MediaId) -> Page? {
         stack.first { $0.article.stackWebPageId == id }
     }
 
+    var media: LoomNativeControlFactory {
+        { [weak self] element, _ in
+            let prefix = "instantView:page:"
+            let name = element.style.image
+            guard name.hasPrefix(prefix) else { return nil }
+            return self?.control(forKey: String(name.dropFirst(prefix.count)))
+        }
+    }
+
+    private func perform(_ value: Value) {
+        guard let command = value.asList else { return }
+        let argument = command.dropFirst().first
+        switch command.first?.text {
+        case "push":
+            guard let id = argument?.asString, pushOffered(id) else { return }
+            window?.orderFront(nil)
+            window?.deminiaturize(nil)
+        case "back": back()
+        case "scroll":
+            if argument == "up" { currentArticle?.scrollPage(direction: .up) }
+            if argument == "down" { currentArticle?.scrollPage(direction: .down) }
+        case "find": find.find(argument?.text ?? "", in: currentArticle?.session.loomView)
+        case "findNext": find.navigate(backwards: argument?.isTruthy == true)
+        case "closeFind": find.close()
+        case "exitFullScreen":
+            if let window, window.isFullScreen { window.toggleFullScreen(nil) }
+        default: break
+        }
+    }
+
     func attach(_ screen: LoomScreenController, window: Window?) {
+        screen.onPublish = { [weak self] value in self?.perform(value) }
+        findResult.set(find.result.get().start(next: { [weak screen] in screen?.set("found", $0) }))
         self.screen = screen
         self.window = window
         isRenderIdle = { [weak screen] in
@@ -250,7 +263,7 @@ final class InstantPageStack {
 
     func update(_ changes: [String: Value]) {
         values.merge(changes) { _, new in new }
-        reader.set(.record(values))
+        _ = screen?.handle("readerChanged", [.record(values)])
     }
 
     func control(forKey key: String) -> LoomNativeControl? {
@@ -268,7 +281,7 @@ final class InstantPageStack {
         initialAppearanceAnimated = animated
     }
 
-    func viewDidAppear(_ animated: Bool) {
+    func viewDidAppear() {
         hostDidAppear = true
         flushInitialAppearance()
     }
@@ -285,6 +298,7 @@ final class InstantPageStack {
     }
 
     func stop() {
+        findResult.set(nil)
         readiness.set(nil)
         settleItem?.cancel()
         settleItem = nil
@@ -299,13 +313,6 @@ final class InstantPageStack {
         observedArticle?.stackObserveScroll(nil)
         observedArticle = nil
         find.close()
-    }
-
-    func offer(_ page: InstantPageArticle, open: (String) -> Void) {
-        guard let controller = InstantPageViewController(page.context, url: page.url, webPage: page.webPage, message: page.message, anchor: page.initialAnchor, article: page) else { return }
-        offered = Page(article: page, controller: controller)
-        open(Self.identifier(page))
-        offered = nil
     }
 
     func pushOffered(_ id: String) -> Bool {
@@ -363,9 +370,11 @@ final class InstantPageStack {
     }
 
     private func publishPages() {
-        pages.set(.list(mounted.map { entry in
+        let value = Value.list(mounted.map { entry in
             .record(["key": .string(entry.page.key), "side": .int(entry.side.rawValue)])
-        }))
+        })
+        pages.set(value)
+        screen?.set("pages", value)
     }
 
     private func commitPush(_ page: Page) {
@@ -484,6 +493,7 @@ final class InstantPageStack {
         onCurrentChanged?(page)
         update([
             "id": .string(page.stackIdentifier),
+            "url": page.stackURL.map(Value.string) ?? .null,
             "websiteName": page.websiteName.map(Value.string) ?? .null,
             "stackDepth": .int(stack.count),
             "scrolled": .bool(page.stackIsScrolled),
@@ -499,48 +509,18 @@ final class InstantPageStack {
 }
 
 final class InstantPageStackPageControl: LoomNativeControl {
-    private let container: InstantPageHostedView
+    private let controller: InstantPageStackController
 
-    var view: NSView { container }
+    var view: NSView { controller.stackHostedView }
 
     var followsAncestorMotion: Bool { true }
 
     init(controller: InstantPageStackController) {
-        self.container = InstantPageHostedView(controller: controller)
+        self.controller = controller
+        view.autoresizingMask = []
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        container.layer?.backgroundColor = theme.colors["background"]
-    }
-}
-
-final class InstantPageHostedView: NSView {
-    private let controller: InstantPageStackController
-
-    init(controller: InstantPageStackController) {
-        self.controller = controller
-        let hosted = controller.stackHostedView
-        super.init(frame: hosted.frame)
-        wantsLayer = true
-        hosted.frame = bounds
-        addSubview(hosted)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override var isFlipped: Bool {
-        true
-    }
-
-    override func resizeSubviews(withOldSize oldSize: NSSize) {
-        for subview in subviews {
-            subview.frame = bounds
-        }
-    }
-
-    override func accessibilityChildren() -> [Any]? {
-        NSAccessibility.unignoredChildren(from: subviews)
+        view.layer?.backgroundColor = theme.colors["background"]
     }
 }

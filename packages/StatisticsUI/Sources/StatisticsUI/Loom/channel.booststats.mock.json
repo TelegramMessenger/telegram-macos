@@ -1,0 +1,108 @@
+{
+  "width": 480,
+  "height": 1100,
+  "state": {
+    "peerId": "-1001"
+  },
+  "scenarios": {
+    "channel": {},
+    "group": {
+      "state": {
+        "isGroup": true
+      },
+      "libraries": {
+        "boosts.channel": {
+          "value": {
+            "status": {
+              "level": 3,
+              "boosts": 15,
+              "current": 10,
+              "next": 25
+            },
+            "prepaid": [],
+            "boosters": [],
+            "boosterCount": 0,
+            "loadingMore": false,
+            "canLoadMore": false,
+            "link": ""
+          }
+        },
+        "account.config": {
+          "value": false
+        }
+      }
+    },
+    "loading": {
+      "libraries": {
+        "boosts.channel": {
+          "value": null
+        }
+      }
+    }
+  },
+  "libraries": {
+    "boosts.channel": {
+      "value": {
+        "status": {
+          "level": 3,
+          "boosts": 15,
+          "current": 10,
+          "next": 25,
+          "premiumValue": 42,
+          "premiumTotal": 200
+        },
+        "prepaid": [
+          {
+            "id": "101",
+            "quantity": 3,
+            "months": 6
+          },
+          {
+            "id": "103",
+            "quantity": 10,
+            "stars": 1000,
+            "boosts": 4
+          }
+        ],
+        "boosters": [
+          {
+            "id": "b1",
+            "date": 1700000000,
+            "expiresAt": 1707776000,
+            "expires": 1716206400,
+            "multiplier": 1,
+            "giveaway": true,
+            "gift": false,
+            "unclaimed": false
+          },
+          {
+            "id": "b2",
+            "date": 1700000000,
+            "expiresAt": 1715552000,
+            "expires": 1724155200,
+            "multiplier": 2,
+            "giveaway": false,
+            "gift": true,
+            "unclaimed": true,
+            "slug": "abc"
+          },
+          {
+            "id": "b4",
+            "stars": 500,
+            "expires": 1734696000,
+            "multiplier": 4,
+            "giveaway": false,
+            "gift": false
+          }
+        ],
+        "boosterCount": 3,
+        "loadingMore": false,
+        "canLoadMore": false,
+        "link": "https://t.me/test?boost"
+      }
+    },
+    "account.config": {
+      "value": true
+    }
+  }
+}

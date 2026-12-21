@@ -1,0 +1,3 @@
+component GlassPanelSeparator(width, height) {
+    Rect().background(.text, opacity: 0.05).frame(width: width, height: height)
+}

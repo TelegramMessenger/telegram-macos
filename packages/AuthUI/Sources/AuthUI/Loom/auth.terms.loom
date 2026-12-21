@@ -2,17 +2,75 @@ title "TermsOfService.Title"
 meta presentation = "modal"
 meta width = 380
 meta height = 380
+meta windowHeightInset = 70
 meta header = false
 meta border = true
 meta closable = false
+meta button = "TermsOfService.Accept"
+meta cancelButton = "TermsOfService.Disagree"
+meta cancelStyle = "destructive"
+meta cancelAlign = "leading"
+meta buttonBorder = true
+meta buttonHeight = 50
+meta buttonState = "button"
 meta analytics = "app.terms_of_service"
 
+import navigate
 import terms
 import ui
 
-state data = ["spans": [], "age": nil, "active": true] from terms.state()
+state data = ["id": "", "text": "", "entities": [], "age": nil, "active": true] from terms.state()
 state bot = ""
 state phase = "open"
+state accepting = false
+state deleting = false
+state button = ["loading": false]
+
+func utf16Boundary(text, target, lo, hi) {
+    let mid = floor((lo + hi) / 2)
+    let u = utf16(substring(text, 0, mid))
+    return lo >= hi ? lo : (u == target ? mid : (u < target ? utf16Boundary(text, target, mid + 1, hi) : utf16Boundary(text, target, lo, mid)))
+}
+
+func utf16ToChar(text, totalChars, totalU16, target) =
+    target <= 0 ? 0 : (target >= totalU16 ? totalChars : (totalChars == totalU16 ? target : utf16Boundary(text, target, 0, totalChars)))
+
+func normalizedEntity(text, totalChars, totalU16, entity) {
+    let start = max(0, entity.start ?? 0)
+    let end = min(totalU16, entity.end ?? 0)
+    let kind = entity.kind ?? ""
+    let valid = start < end && (kind == "bold" || kind == "italic" || kind == "url" || kind == "mention")
+    let cStart = valid ? utf16ToChar(text, totalChars, totalU16, start) : 0
+    let cEnd = valid ? utf16ToChar(text, totalChars, totalU16, end) : 0
+    return valid && cStart < cEnd
+        ? [
+            "start": cStart,
+            "end": cEnd,
+            "kind": kind,
+            "link": kind == "url" ? (entity.url ?? "") : kind == "mention" ? substring(text, cStart, cEnd) : "",
+        ]
+        : nil
+}
+
+func applyMark(span, mark) =
+    mark.kind == "bold" ? mergeRecord(span, ["weight": "bold"])
+    : mark.kind == "italic" ? mergeRecord(span, ["italic": true])
+    : mergeRecord(span, ["link": mark.link])
+
+func applyMarks(base, marks, from, to) = reduce(
+    marks,
+    base,
+    (span, mark) => mark.start <= from && to <= mark.end ? applyMark(span, mark) : span
+)
+
+func termsSpans(text, entities) {
+    let totalChars = count(text)
+    let totalU16 = utf16(text)
+    let marks = filter(map(entities ?? [], e => normalizedEntity(text, totalChars, totalU16, e)), m => m != nil)
+    let cuts = totalChars == 0 ? [] : sort(unique([0, totalChars] + map(marks, "start") + map(marks, "end")))
+    let segments = count(cuts) < 2 ? [] : slice(range(count(cuts) - 1), 0, 512)
+    return map(segments, i => applyMarks(["text": substring(text, cuts[i], cuts[i + 1])], marks, cuts[i], cuts[i + 1]))
+}
 
 on change(name) {
     if name == "data" && !data.active && phase == "open" {
@@ -22,55 +80,87 @@ on change(name) {
 }
 
 on primary() {
-    if data.age != nil {
-        ui.confirm("ageConfirmed", l10n("TermsOfService.Title"), l10n("TermsOfService.ConfirmAge", str(data.age)), l10n("TermsOfService.Accept.ConfirmAge"))
-    } else {
-        terms.accept("accepted", bot)
+    if !accepting && !deleting {
+        if data.age != nil {
+            ui.confirm("ageConfirmed", l10n("TermsOfService.Title"), l10n("TermsOfService.ConfirmAge", str(data.age)), l10n("TermsOfService.Accept.ConfirmAge"))
+        } else {
+            emit("ageConfirmed")
+        }
     }
 }
 
-on ageConfirmed() { terms.accept("accepted", bot) }
-
-on accepted() {
-    if phase == "open" {
-        phase = "closed"
-        ui.done()
+on ageConfirmed() {
+    if !accepting && !deleting {
+        accepting = true
+        button = ["loading": true]
+        try {
+            if bot != "" { navigate.username(bot) }
+            await terms.accept(data.id)
+            if data.active {
+                accepting = false
+                button = ["loading": false]
+            }
+        } catch err {
+            accepting = false
+            button = ["loading": false]
+            if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+        }
     }
 }
 
 on cancel() {
-    ui.confirm("declineConfirmed", l10n("TermsOfService.Title"), l10n("TermsOfService.Disagree.Text"), l10n("TermsOfService.Disagree.OK"))
+    if !accepting && !deleting {
+        ui.confirm("declineConfirmed", l10n("TermsOfService.Title"), l10n("TermsOfService.Disagree.Text"), l10n("TermsOfService.Disagree.OK"))
+    }
 }
 
 on declineConfirmed() {
     ui.confirm("deleteConfirmed", l10n("TermsOfService.Title"), l10n("TermsOfService.Disagree.Text.Last"), l10n("TermsOfService.Disagree.Text.Last.OK"))
 }
 
-on deleteConfirmed() { terms.deleteAccount() }
+on deleteConfirmed() {
+    if !accepting && !deleting {
+        deleting = true
+        try {
+            await terms.deleteAccount()
+        } catch err {
+            deleting = false
+            if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+        }
+    }
+}
 
 on link(url) {
     if substring(url, 0, 1) == "@" {
         bot = url
         ui.toast(l10n("TermsOfService.ProceedBot", url))
     } else if url != "" {
-        terms.openLink(url)
+        navigate.external(url)
     }
 }
 
 ZStack(alignment: .top) {
     ScrollView {
-        Text(spans: data.spans).font(.body).color(.text).id("text")
+        RichLabel(spans: termsSpans(data.text, data.entities)).accessibility(role: "").id("text")
             .onLink { emit("link", url) }
             .padding(leading: 20, top: 4, bottom: 12, trailing: 20)
     }.padding(top: 60).fillWidth().fillHeight().id("terms")
-    VStack(spacing: 0) {
-        ZStack {
-            Text(l10n("TermsOfService.Title")).font(size: 14, weight: .medium).color(.text).lineLimit(1)
-        }.pixelCenter("round").fillWidth().frame(height: 50).id("title")
-        Spacer().frame(height: 10)
-    }.fillWidth().background(.background)
+    Surface(role: "page") {
+        VStack(spacing: 0) {
+            ZStack {
+                Label(text: l10n("TermsOfService.Title"), role: "listMedium").lineLimit(1)
+            }.pixelCenter("round").fillWidth().frame(height: 50).id("title")
+            Spacer().frame(height: 10)
+        }.fillWidth()
+    }.fillWidth()
     VStack(spacing: 0) {
         Spacer().frame(height: 49.5)
-        Divider().frame(height: 0.5)
+        Separator().frame(height: 0.5)
     }.fillWidth()
-}.fillWidth().fillHeight()
+    if deleting {
+        HStack(spacing: 0) {
+            Spacer()
+            RowSpinner()
+        }.padding(trailing: 20).frame(height: 50).fillWidth().id("deleting")
+    }
+}.fillWidth().fillHeight().busy(deleting)

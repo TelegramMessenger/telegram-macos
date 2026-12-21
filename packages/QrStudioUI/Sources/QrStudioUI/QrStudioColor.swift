@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+
 struct QrStudioColor: Equatable {
     var r, g, b: CGFloat
 
@@ -12,16 +13,11 @@ struct QrStudioColor: Equatable {
     }
 
     init(h: CGFloat, s: CGFloat, l: CGFloat) {
-        guard s > 0 else {
-            self.init(l, l, l)
-            return
-        }
+        guard s > 0 else { self.init(l, l, l); return }
         let q = l < 0.5 ? l * (1 + s) : l + s - l * s
         let p = 2 * l - q
         func channel(_ t0: CGFloat) -> CGFloat {
-            var t = t0
-            if t < 0 { t += 1 }
-            if t > 1 { t -= 1 }
+            let t = t0 < 0 ? t0 + 1 : (t0 > 1 ? t0 - 1 : t0)
             if t < 1 / 6 { return p + (q - p) * 6 * t }
             if t < 1 / 2 { return q }
             if t < 2 / 3 { return p + (q - p) * (2 / 3 - t) * 6 }
@@ -34,24 +30,21 @@ struct QrStudioColor: Equatable {
         QrStudioColor(x.r + (y.r - x.r) * t, x.g + (y.g - x.g) * t, x.b + (y.b - x.b) * t)
     }
 
+    private static func linear(_ c: CGFloat) -> CGFloat {
+        c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+
     var hsl: (h: CGFloat, s: CGFloat, l: CGFloat) {
-        let mx = max(r, g, b), mn = min(r, g, b)
-        let l = (mx + mn) / 2
+        let mx = max(r, g, b), mn = min(r, g, b), l = (mx + mn) / 2
         guard mx > mn else { return (0, 0, l) }
         let d = mx - mn
         let s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)
-        var h: CGFloat
-        switch mx {
-        case r: h = (g - b) / d + (g < b ? 6 : 0)
-        case g: h = (b - r) / d + 2
-        default: h = (r - g) / d + 4
-        }
+        let h: CGFloat = mx == r ? (g - b) / d + (g < b ? 6 : 0) : (mx == g ? (b - r) / d + 2 : (r - g) / d + 4)
         return (h / 6, s, l)
     }
 
     var luminance: CGFloat {
-        func linear(_ c: CGFloat) -> CGFloat { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        0.2126 * Self.linear(r) + 0.7152 * Self.linear(g) + 0.0722 * Self.linear(b)
     }
 
     var ink: QrStudioColor {
@@ -62,7 +55,7 @@ struct QrStudioColor: Equatable {
         let target = min(0.2, max(0.06, luminance))
         func at(_ L: CGFloat) -> QrStudioColor { QrStudioColor(lightness: L, chroma: relative * Self.maxChroma(L, hue), hue: hue) }
         var lo: CGFloat = 0.15, hi: CGFloat = max(L0, 0.3)
-        for _ in 0..<26 {
+        for _ in 0 ..< 26 {
             let mid = (lo + hi) / 2
             if at(mid).luminance > target { hi = mid } else { lo = mid }
         }
@@ -70,8 +63,7 @@ struct QrStudioColor: Equatable {
     }
 
     var oklab: (CGFloat, CGFloat, CGFloat) {
-        func linear(_ c: CGFloat) -> CGFloat { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        let lr = linear(r), lg = linear(g), lb = linear(b)
+        let lr = Self.linear(r), lg = Self.linear(g), lb = Self.linear(b)
         let l = cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
         let m = cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
         let s = cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
@@ -104,10 +96,10 @@ struct QrStudioColor: Equatable {
 
     static func maxChroma(_ L: CGFloat, _ hue: CGFloat) -> CGFloat {
         var lo: CGFloat = 0, hi: CGFloat = 0.45
-        for _ in 0..<20 {
+        let e: CGFloat = 1e-4
+        for _ in 0 ..< 20 {
             let mid = (lo + hi) / 2
             let (r, g, b) = linearRGB(L, mid * cos(hue), mid * sin(hue))
-            let e: CGFloat = 1e-4
             if r >= -e, r <= 1 + e, g >= -e, g <= 1 + e, b >= -e, b <= 1 + e { lo = mid } else { hi = mid }
         }
         return lo
@@ -129,7 +121,7 @@ struct QrStudioColor: Equatable {
 
     var rgb: UInt32 {
         func channel(_ v: CGFloat) -> UInt32 { UInt32((min(max(v, 0), 1) * 255).rounded()) }
-        return (channel(self.r) << 16) | (channel(self.g) << 8) | channel(self.b)
+        return (channel(r) << 16) | (channel(g) << 8) | channel(b)
     }
 }
 
@@ -144,106 +136,77 @@ struct QrStudioPalette: Equatable {
     let colors: [QrStudioColor]
     let ink: QrStudioColor
 
-    init(id: QrStudioPaletteId?, name: String, colors: [QrStudioColor], ink: QrStudioColor) {
-        self.id = id
-        self.name = name
-        self.colors = colors
-        self.ink = ink
+    private static func build(id: QrStudioPaletteId, name: String, center: QrStudioColor, edge: QrStudioColor, pattern: QrStudioColor, text: QrStudioColor, ink: QrStudioColor) -> QrStudioPalette {
+        let mix = QrStudioColor.mix
+        let corner = mix(center, edge, 0.85)
+        let low = mix(edge, pattern, 0.12)
+        return QrStudioPalette(id: id, name: name, colors: [
+            corner, mix(center, edge, 0.35), corner,
+            mix(center, edge, 0.5), mix(center, text, 0.1), mix(center, edge, 0.5),
+            low, mix(center, edge, 0.62), low,
+        ], ink: ink)
     }
 
     static func profile(id: Int32, center: UInt32, edge: UInt32) -> QrStudioPalette {
-        let center = QrStudioColor(rgb: center)
-        let edge = QrStudioColor(rgb: edge)
-        func mix(_ a: QrStudioColor, _ b: QrStudioColor, _ t: CGFloat) -> QrStudioColor {
-            return QrStudioColor(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t)
-        }
-        let pattern = mix(edge, QrStudioColor(0.0, 0.0, 0.0), 0.45)
-        let text = QrStudioColor(1.0, 1.0, 1.0)
-        let glow = mix(center, text, 0.1)
-        let corner = mix(center, edge, 0.85)
-        let low = mix(edge, pattern, 0.12)
-        return QrStudioPalette(id: .color(id), name: "profile-\(id)-\(center.rgb)-\(edge.rgb)", colors: [
-            corner, mix(center, edge, 0.35), corner,
-            mix(center, edge, 0.5), glow, mix(center, edge, 0.5),
-            low, mix(center, edge, 0.62), low,
-        ], ink: QrStudioColor.ink(center: center, edge: edge))
+        let c = QrStudioColor(rgb: center), e = QrStudioColor(rgb: edge)
+        return build(id: .color(id), name: "profile-\(id)-\(c.rgb)-\(e.rgb)", center: c, edge: e, pattern: QrStudioColor.mix(e, QrStudioColor(0, 0, 0), 0.45), text: QrStudioColor(1, 1, 1), ink: QrStudioColor.ink(center: c, edge: e))
     }
 
     static func backdrop(id: Int32, center: UInt32, edge: UInt32, pattern: UInt32, text: UInt32) -> QrStudioPalette {
-        let center = QrStudioColor(rgb: center)
-        let edge = QrStudioColor(rgb: edge)
-        let pattern = QrStudioColor(rgb: pattern)
-        let text = QrStudioColor(rgb: text)
-        let mix = QrStudioColor.mix
-        let glow = mix(center, text, 0.1)
-        let corner = mix(center, edge, 0.85)
-        let low = mix(edge, pattern, 0.12)
-        return QrStudioPalette(id: .backdrop(id), name: "backdrop-\(id)-\(center.rgb)-\(edge.rgb)", colors: [
-            corner, mix(center, edge, 0.35), corner,
-            mix(center, edge, 0.5), glow, mix(center, edge, 0.5),
-            low, mix(center, edge, 0.62), low,
-        ], ink: id == QrStudioPalette.blackBackdropId ? QrStudioColor(0.02, 0.02, 0.025) : QrStudioColor.ink(center: center, edge: edge))
+        let c = QrStudioColor(rgb: center), e = QrStudioColor(rgb: edge)
+        let ink = id == blackBackdropId ? QrStudioColor(0.02, 0.02, 0.025) : QrStudioColor.ink(center: c, edge: e)
+        return build(id: .backdrop(id), name: "backdrop-\(id)-\(c.rgb)-\(e.rgb)", center: c, edge: e, pattern: QrStudioColor(rgb: pattern), text: QrStudioColor(rgb: text), ink: ink)
     }
 
     static let blackBackdropId: Int32 = 0
-    static let fallback: QrStudioPalette = QrStudioPalette.backdrop(id: QrStudioPalette.blackBackdropId, center: 0x363738, edge: 0x0e0f0f, pattern: 0x6c6868, text: 0x8c8f91)
+    static let fallback = QrStudioPalette.backdrop(id: blackBackdropId, center: 0x363738, edge: 0x0e0f0f, pattern: 0x6c6868, text: 0x8c8f91)
 }
 
-func qrStudioSwatchPixels(colors: [QrStudioColor], side: Int) -> [UInt8] {
-    guard colors.count == 9, side > 1 else {
-        return []
-    }
-    var pixels = [UInt8](repeating: 0, count: side * side * 4)
-    func node(_ c: Int, _ r: Int) -> QrStudioColor {
-        return colors[min(max(r, 0), 2) * 3 + min(max(c, 0), 2)]
-    }
-    func smooth(_ x: CGFloat) -> CGFloat {
-        return x * x * (3.0 - 2.0 * x)
-    }
-    let radius = CGFloat(side) / 2.0
-    for y in 0 ..< side {
-        for x in 0 ..< side {
-            let dx = CGFloat(x) + 0.5 - radius
-            let dy = CGFloat(y) + 0.5 - radius
-            let distance = (dx * dx + dy * dy).squareRoot()
-            let alpha = min(max(radius - distance, 0.0), 1.0)
-            guard alpha > 0.0 else {
-                continue
+func qrStudioMeshPixels(colors: [QrStudioColor], width: Int, height: Int, circularMask: Bool) -> [UInt8] {
+    guard colors.count == 9, width > 1, height > 1 else { return [] }
+    var pixels = [UInt8](repeating: circularMask ? 0 : 255, count: width * height * 4)
+    let radius = CGFloat(width) / 2.0
+    for y in 0 ..< height {
+        let v = CGFloat(y) / CGFloat(height - 1) * 2.0
+        let r0 = min(Int(v), 1)
+        let tv = v - CGFloat(r0)
+        let fv = tv * tv * (3.0 - 2.0 * tv)
+        for x in 0 ..< width {
+            let alpha: CGFloat
+            if circularMask {
+                let dx = CGFloat(x) + 0.5 - radius
+                let dy = CGFloat(y) + 0.5 - radius
+                alpha = min(max(radius - (dx * dx + dy * dy).squareRoot(), 0.0), 1.0)
+                if alpha <= 0.0 { continue }
+            } else {
+                alpha = 1.0
             }
-            let u = CGFloat(x) / CGFloat(side - 1) * 2.0
-            let v = CGFloat(y) / CGFloat(side - 1) * 2.0
+            let u = CGFloat(x) / CGFloat(width - 1) * 2.0
             let c0 = min(Int(u), 1)
-            let r0 = min(Int(v), 1)
-            let fu = smooth(u - CGFloat(c0))
-            let fv = smooth(v - CGFloat(r0))
-            let p00 = node(c0, r0)
-            let p10 = node(c0 + 1, r0)
-            let p01 = node(c0, r0 + 1)
-            let p11 = node(c0 + 1, r0 + 1)
-            func mix(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGFloat {
+            let tu = u - CGFloat(c0)
+            let fu = tu * tu * (3.0 - 2.0 * tu)
+            let p00 = colors[r0 * 3 + c0], p10 = colors[r0 * 3 + c0 + 1]
+            let p01 = colors[(r0 + 1) * 3 + c0], p11 = colors[(r0 + 1) * 3 + c0 + 1]
+            func mix(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> UInt8 {
                 let top = a + (b - a) * fu
                 let bottom = c + (d - c) * fu
-                return top + (bottom - top) * fv
+                return UInt8(min(max((top + (bottom - top) * fv) * alpha * 255.0, 0.0), 255.0))
             }
-            let index = (y * side + x) * 4
-            pixels[index] = UInt8(min(max(mix(p00.r, p10.r, p01.r, p11.r) * alpha * 255.0, 0.0), 255.0))
-            pixels[index + 1] = UInt8(min(max(mix(p00.g, p10.g, p01.g, p11.g) * alpha * 255.0, 0.0), 255.0))
-            pixels[index + 2] = UInt8(min(max(mix(p00.b, p10.b, p01.b, p11.b) * alpha * 255.0, 0.0), 255.0))
-            pixels[index + 3] = UInt8(alpha * 255.0)
+            let i = (y * width + x) * 4
+            pixels[i] = mix(p00.r, p10.r, p01.r, p11.r)
+            pixels[i + 1] = mix(p00.g, p10.g, p01.g, p11.g)
+            pixels[i + 2] = mix(p00.b, p10.b, p01.b, p11.b)
+            if circularMask { pixels[i + 3] = UInt8(alpha * 255.0) }
         }
     }
     return pixels
 }
 
+func qrStudioSwatchPixels(colors: [QrStudioColor], side: Int) -> [UInt8] {
+    qrStudioMeshPixels(colors: colors, width: side, height: side, circularMask: true)
+}
+
 func qrStudioSwatchImage(colors: [QrStudioColor], side: Int) -> CGImage? {
-    var pixels = qrStudioSwatchPixels(colors: colors, side: side)
-    guard !pixels.isEmpty, let space = CGColorSpace(name: CGColorSpace.sRGB) else {
-        return nil
-    }
-    return pixels.withUnsafeMutableBytes { buffer -> CGImage? in
-        guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return nil
-        }
-        return context.makeImage()
-    }
+    let pixels = qrStudioSwatchPixels(colors: colors, side: side)
+    return pixels.isEmpty ? nil : qrStudioPixelsImage(pixels, width: side, height: side, premultipliedAlpha: true)
 }

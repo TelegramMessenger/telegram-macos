@@ -74,7 +74,7 @@ public enum LoomDeveloperEditedCopy {
     private static func prepare(_ source: LoomPluginEditableSource, projects: LoomDeveloperProjects, compile: @escaping LoomPluginPackage.Compile,
                                 prepared: Bool, existing: LoomDeveloperProject? = nil,
                                 completion: @escaping (Result<(LoomDeveloperProject, LoomPluginPackage), Error>) -> Void) {
-        let thread = Thread {
+        LoomDeveloperRunner.detached {
             let made: Result<LoomDeveloperProject, Error> = existing.map { .success($0) }
                 ?? Result { try projects.createEditedCopy(named: source.record.manifest.name, files: source.files) }
             let result = made.flatMap { project in
@@ -101,8 +101,5 @@ public enum LoomDeveloperEditedCopy {
                 completion(result)
             }
         }
-        thread.stackSize = 8 << 20
-        thread.qualityOfService = .userInitiated
-        thread.start()
     }
 }

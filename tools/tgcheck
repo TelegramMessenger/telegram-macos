@@ -91,12 +91,27 @@ def built_from_this_tree(build):
     return dd_workspace(build).startswith(ROOT + os.sep)
 
 
+WALLET_BINDINGS = "packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift"
+WALLET_MODULEMAP = "packages/WalletEngine/wallet_engineFFI.xcframework/macos-arm64_x86_64/Headers/module.modulemap"
+
+
+def wallet_engine_missing():
+    missing = []
+    if not os.path.isfile(os.path.join(ROOT, WALLET_BINDINGS)) or os.path.getsize(os.path.join(ROOT, WALLET_BINDINGS)) == 0:
+        missing.append(WALLET_BINDINGS)
+    if not os.path.isfile(os.path.join(ROOT, WALLET_MODULEMAP)):
+        missing.append("packages/WalletEngine/wallet_engineFFI.xcframework")
+    return missing
+
+
 def module_names(build):
     products = os.path.join(build, "Products", "Debug")
     maps = os.path.join(build, "Intermediates.noindex", "GeneratedModuleMaps")
     try:
         names = {name[:-12] for name in os.listdir(products) if name.endswith(".swiftmodule")}
         names.update(name[:-10] for name in os.listdir(maps) if name.endswith(".modulemap"))
+        if os.path.isfile(os.path.join(ROOT, WALLET_MODULEMAP)):
+            names.add("wallet_engineFFI")
         return names
     except OSError:
         return set()
@@ -138,9 +153,10 @@ def targets_of(package_dir):
         target["package_identity"] = re.sub(r"\W", "_", os.path.basename(package_dir).lower())
         exclude = re.search(r"exclude:\s*\[([^\]]*)\]", chunk)
         target["exclude"] = re.findall(r'"([^"]+)"', exclude.group(1)) if exclude else []
-        target["defines"] = re.findall(r'\.define\("([A-Za-z0-9_]+)"\)', chunk)
+        swift = re.sub(r"\b(?:linkerSettings|cSettings|cxxSettings)\s*:.*?(?=\bswiftSettings\s*:|\Z)", "", chunk, flags=re.S)
+        target["defines"] = re.findall(r'\.define\("([A-Za-z0-9_]+)"\)', swift)
         flags = []
-        for block in re.findall(r"\.unsafeFlags\(\[([^\]]*)\]", chunk):
+        for block in re.findall(r"\.unsafeFlags\(\[([^\]]*)\]", swift):
             flags.extend(re.findall(r'"([^"]+)"', block))
         target["flags"] = flags
     return [t for t in info["targets"] if t["type"] in ("target", "executableTarget")]
@@ -247,6 +263,9 @@ def module_map_flags(build):
     quickjs_map = os.path.join(ROOT, "third-party/widget-sandbox/packages/quickjs-box/include/module.modulemap")
     if os.path.isfile(quickjs_map):
         flags += ["-Xcc", "-fmodule-map-file=" + quickjs_map]
+    wallet_map = os.path.join(ROOT, WALLET_MODULEMAP)
+    if os.path.isfile(wallet_map):
+        flags += ["-Xcc", "-I" + os.path.dirname(wallet_map), "-Xcc", "-fmodule-map-file=" + wallet_map]
     return flags
 
 
@@ -292,8 +311,10 @@ def diagnostics(output, warnings):
 
 
 def generated_sources(build, target):
-    pattern = os.path.join(build, "Intermediates.noindex", "*.build", "Debug", target + "-t.build", "DerivedSources", "GeneratedAssetSymbols.swift")
-    return sorted(glob.glob(pattern))[:1]
+    intermediates = os.path.join(build, "Intermediates.noindex")
+    assets = os.path.join(intermediates, "*.build", "Debug", target + "-t.build", "DerivedSources", "GeneratedAssetSymbols.swift")
+    plugins = os.path.join(intermediates, "BuildToolPluginIntermediates", "*.output", target, "*", "*.swift")
+    return sorted(glob.glob(assets))[:1] + sorted(glob.glob(plugins))
 
 
 def parse_flavours(value, default):
@@ -405,11 +426,12 @@ def typecheck_app(flavours, explicit_dd, warnings, verbose, scratch):
     os.makedirs(scratch, exist_ok=True)
     build, recorded = recorded_app_command(explicit_dd, scratch)
     if not recorded:
-        print("Telegram app: no Debug build log with the Telegram target in any DerivedData; build the app once (Debug) or pass --dd")
+        print("Telegram app: no Debug build log with the Telegram target in any DerivedData; build the app once (Debug) or pass --dd <DerivedData>/Build")
         return 2
     status = 0
     for flavour in flavours:
         arguments, missing = app_arguments(recorded, flavour, scratch)
+        arguments += package_framework_flags(os.path.join(build, "Products", "Debug"))
         if verbose:
             print(" ".join(arguments[:40]) + " …")
         started = time.time()
@@ -430,7 +452,23 @@ def typecheck_app(flavours, explicit_dd, warnings, verbose, scratch):
     return status
 
 
+def package_framework_flags(products):
+    frameworks = os.path.join(products, "PackageFrameworks")
+    if not os.path.isdir(frameworks):
+        return []
+    flags = []
+    for name in sorted(os.listdir(frameworks)):
+        modules = os.path.join(frameworks, name, "Modules")
+        if name.endswith(".framework") and os.path.isdir(modules):
+            flags += ["-I", modules]
+    return flags + ["-F", frameworks]
+
+
 def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
+    if target["name"] == "WalletEngineFFI":
+        absent = wallet_engine_missing()
+        if absent:
+            return 2, ["WalletEngineFFI: missing %s; run ./scripts/configure_frameworks.sh" % ", ".join(absent)]
     build, missing = pick_dd(target, explicit_dd)
     if build is None:
         return 2, ["no DerivedData found; build the app once (Debug) or pass --dd <DerivedData>/Build"]
@@ -444,14 +482,30 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
     os.makedirs(scratch, exist_ok=True)
     extra = []
     stub = os.path.join(scratch, "BundleModuleStub.swift")
-    with open(stub, "w") as handle:
-        handle.write("import Foundation\nextension Bundle { static var module: Bundle { .main } }\n")
+    stub_source = "import Foundation\nextension Bundle { static var module: Bundle { .main } }\n"
+    try:
+        with open(stub) as handle:
+            current = handle.read()
+    except OSError:
+        current = None
+    if current != stub_source:
+        temporary = "%s.%d" % (stub, os.getpid())
+        with open(temporary, "w") as handle:
+            handle.write(stub_source)
+        os.replace(temporary, stub)
     extra.append(stub)
-    extra += generated_sources(build, target["name"])
+    if target["name"] == "LoomTelegramAPI":
+        bindings = os.path.join(scratch, "AppData.swift")
+        catalog = os.path.join(ROOT, "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json")
+        subprocess.run([sys.executable, "-B", os.path.join(HERE, "loom-bindings"), "--app-data", catalog, bindings], check=True)
+        extra.append(bindings)
+    else:
+        extra += generated_sources(build, target["name"])
     command = ["xcrun", "swiftc", "-typecheck", "-module-name", target["name"].replace("-", "_"),
                "-package-name", target["package_identity"],
                "-target", "arm64-apple-macos12.0", "-sdk", sdk, "-swift-version", "5", "-D", "SWIFT_PACKAGE",
                "-I", products, "-F", products, "-I", os.path.join(products, "include")]
+    command += package_framework_flags(products)
     command += flavour_defines(flavour)
     if not any(os.path.basename(f) == "main.swift" for f in files):
         command.append("-parse-as-library")
@@ -484,6 +538,11 @@ def check_1013(arguments, scratch):
             chosen[target["path"]] = target
     status = 0
     for target in chosen.values():
+        if target["name"] == "WalletEngineFFI" or "WalletEngineFFI" in target.get("deps", []):
+            absent = wallet_engine_missing()
+            if absent:
+                print("%s: missing %s; run ./scripts/configure_frameworks.sh" % (target["name"], ", ".join(absent)))
+                return 2
         package = package_dir_of(os.path.join(ROOT, target["path"]))
         scratch_path = os.path.join(scratch, "%s-1013" % os.path.basename(package))
         command = ["xcrun", "swift", "build", "--package-path", package, "--target", target["name"], "--triple", "x86_64-apple-macosx10.13",
@@ -546,6 +605,9 @@ def main(argv):
         print(problem)
         return 2
     if changed:
+        layout = subprocess.run([sys.executable, "-B", os.path.join(HERE, "loom", "layout_gate.py"), "--budgets", "--base", base], cwd=ROOT)
+        if layout.returncode:
+            return layout.returncode
         arguments += changed_files(base)
         if not arguments and not app:
             print("no changed Swift files")

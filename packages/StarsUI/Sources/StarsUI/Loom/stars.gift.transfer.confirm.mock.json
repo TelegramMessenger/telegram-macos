@@ -1,0 +1,65 @@
+{
+  "width": 400,
+  "height": 640,
+  "state": {
+    "giftRecord": {
+      "name": "Desk Calendar",
+      "number": 234,
+      "attributes": [
+        {
+          "id": "model",
+          "value": "Pepe",
+          "rarity": "rare"
+        },
+        {
+          "id": "pattern",
+          "value": "Star",
+          "rarity": 15
+        },
+        {
+          "id": "backdrop",
+          "value": "Black",
+          "rarity": 20
+        }
+      ],
+      "value": {
+        "amount": 1200,
+        "currency": "USD"
+      }
+    },
+    "peerId": "42",
+    "stars": 25
+  },
+  "libraries": {
+    "peers.peer": {
+      "value": {
+        "id": "42",
+        "kind": "user",
+        "title": "Alice",
+        "firstName": "Alice",
+        "lastName": "",
+        "avatar": "",
+        "deleted": false,
+        "isSelf": false
+      }
+    }
+  },
+  "scenarios": {
+    "free": {
+      "state": {
+        "giftRecord": {
+          "name": "Desk Calendar",
+          "number": 234,
+          "attributes": [
+            {
+              "id": "model",
+              "value": "Pepe",
+              "rarity": 25
+            }
+          ]
+        },
+        "stars": 0
+      }
+    }
+  }
+}

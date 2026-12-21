@@ -1,0 +1,13 @@
+test "the hidden chats introduction lists every feature with its symbol" {
+    expect(count(features()) == 7 && element("feature-6").exists && element("sticker").exists && element("footer").exists)
+    expect(features()[0].symbol == "eye.slash.fill" && features()[0].title == "Out of Sight" && features()[0].tint == nil)
+    expect(features()[5].symbol == "exclamationmark.triangle.fill" && features()[5].title == "Don't Forget Your Phrase" && features()[5].tint == "#FF9500")
+    expect(element("title").text == "Hidden Chats")
+}
+
+test "the button, the close button and return dismiss the sheet" {
+    handle("primary")
+    tap("dismiss")
+    handle("key", args: ["return"])
+    expectCall("ui.done", count: 3)
+}

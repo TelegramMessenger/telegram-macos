@@ -1,0 +1,7 @@
+component CanvasItemHandle() {
+    Rect()
+        .fill("#2481cc")
+        .cornerRadius(6)
+        .border("#ffffff", 1)
+        .frame(width: 12, height: 12)
+}

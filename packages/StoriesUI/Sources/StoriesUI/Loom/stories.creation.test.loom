@@ -1,0 +1,624 @@
+test "window fitting keeps the camera preview within the available space" {
+    handle("windowSize", args: [1200, 900])
+    expect(modalSize == [414.875, 790])
+    handle("windowSize", args: [314, 900])
+    expect(modalSize == [290, 568])
+    handle("windowSize", args: [200, 300])
+    expect(modalSize == [260, 360])
+}
+
+test "camera mode reaches its action" {
+    select("cameraMode", 0)
+    expectCall("ui.publish", args: [["setVideoMode", true]])
+}
+
+test "file and photo replies reach separate actions" {
+    handle("galleryMenu", args: ["files"])
+    handle("galleryMenu", args: ["photos"])
+    expectCall("ui.publish", args: [["chooseFiles"]])
+    expectCall("ui.publish", args: [["choosePhotos"]])
+}
+
+test "collage layout reply preserves the row key" {
+    handle("collageMenu", args: ["1-2"])
+    expectCall("ui.publish", args: [["selectCollage", "1-2"]])
+}
+
+test "camera snapshot has a disabled shutter and no recording lock" {
+    set(s: ["mode": "camera", "viewWidth": 420, "viewHeight": 700, "cameraStatus": "idle", "shutterEnabled": false, "recording": false, "recordingLocked": false])
+    expect(element("shutter").visible)
+    expect(element("shutter").disabled)
+    expect(!element("recordingLock").exists)
+}
+
+test "photo editor snapshot enables save and omits playback" {
+    set(s: ["mode": "editor", "viewWidth": 420, "viewHeight": 700, "busy": false, "hasNoteCamera": false, "isVideo": false, "hasSoundtrack": false])
+    expect(element("saveButton").visible)
+    expect(!element("saveButton").disabled)
+    expect(!element("playButton").exists)
+}
+
+test "batch navigation respects clip boundaries and forwards the direction" {
+    set(s: ["mode": "editor", "clipCount": 2, "clipIndex": 0, "busy": false, "hasNoteCamera": false])
+    expect(element("batchPrev").disabled && !element("batchNext").disabled)
+    tap("batchNext")
+    expectCall("ui.publish", args: [["selectClip", 1]])
+    set(s: ["mode": "editor", "clipCount": 2, "clipIndex": 1, "busy": false, "hasNoteCamera": false])
+    expect(!element("batchPrev").disabled && element("batchNext").disabled)
+    tap("batchPrev")
+    expectCall("ui.publish", args: [["selectClip", -1]])
+    set(s: ["mode": "editor", "clipCount": 3, "clipIndex": 1, "busy": true])
+    expect(element("batchPrev").disabled && element("batchNext").disabled)
+}
+
+test "editor tools and Next still target the current story" {
+    set(s: ["mode": "editor", "period": 6, "busy": false, "hasNoteCamera": false])
+    expect(element("timerButton").text == "6")
+    tap("toolDraw")
+    expectCall("ui.publish", args: [["editTool", "draw"]])
+    tap("saveButton")
+    expectCall("ui.publish", args: [["saveMedia"]])
+    tap("nextButton")
+    expectCall("ui.publish", args: [["continueToPrivacy", "posted"]])
+}
+
+test "blur choices keep their modes and current intensity" {
+    set(adjSection: 2)
+    set(s: ["mode": "adjustments", "draftContext": ["active": ["colors": ["blur": ["mode": 1, "intensity": 0.7]]]]])
+    tap("blurLinear")
+    expectCall("ui.publish", args: [["setBlur", 2, 0.7]])
+    tap("blurOff")
+    expectCall("ui.publish", args: [["setBlur", 0, 0.7]])
+    tap("blurRadial")
+    expectCall("ui.publish", args: [["setBlur", 1, 0.7]])
+}
+
+test "adjustment editor snapshot omits the photo editor tools" {
+    set(s: ["mode": "adjustments", "viewWidth": 420, "viewHeight": 700, "isVideo": false, "hasSoundtrack": false])
+    expect(element("adjustScroll").visible)
+    expect(!element("saveButton").exists)
+    expect(!element("playButton").exists)
+}
+
+test "default clip volume is shown as a whole percentage" {
+    set(s: ["mode": "collageEdit", "viewWidth": 420, "viewHeight": 700, "editingAudibleTile": true, "collageTileVolume": 1.0])
+    expect(element("collageVolumeValue").text == "100%")
+}
+
+test "default shadows palette sends the recorded no-color and red values" {
+    set(adjSection: 1)
+    set(s: ["mode": "adjustments", "viewWidth": 420, "viewHeight": 700, "draftContext": ["active": ["colors": ["tints": [nil, nil]]]]])
+    tap("tintSwatch_0")
+    tap("tintSwatch_1")
+    expectCall("ui.publish", args: [["setTint", 0, -1, 0.5]])
+    expectCall("ui.publish", args: [["setTint", 0, 16731469, 0.5]])
+}
+
+test "adjustment labels keep the captured precision and signs" {
+    set(s: ["mode": "adjustments", "isVideo": false, "draftContext": ["active": ["enhance": -0.25, "colors": ["values": [
+        "brightness": 0.005, "contrast": -0.005, "saturation": 0.0049,
+        "warmth": -0.0049, "fade": 0.125, "shadows": -0.125, "grain": 1.0
+    ]]]]])
+    expect(element("adjustValue_enhance").text == "+0.25")
+    expect(element("adjustValue_brightness").text == "+0.01")
+    expect(element("adjustValue_contrast").text == "-0.01")
+    expect(element("adjustValue_saturation").text == "")
+    expect(element("adjustValue_warmth").text == "")
+    expect(element("adjustValue_fade").text == "+0.12")
+    expect(element("adjustValue_highlights").text == "")
+    expect(element("adjustValue_shadows").text == "-0.12")
+    expect(element("adjustValue_grain").text == "+1.00")
+    expect(element("adjustValue_vignette").text == "")
+}
+
+test "video hides grain and keeps the other adjustment controls" {
+    set(s: ["mode": "adjustments", "isVideo": true])
+    expect(element("adjust_enhance").exists && element("adjust_brightness").exists && element("adjust_contrast").exists)
+    expect(element("adjust_saturation").exists && element("adjust_warmth").exists && element("adjust_fade").exists)
+    expect(element("adjust_highlights").exists && element("adjust_shadows").exists && element("adjust_vignette").exists)
+    expect(!element("adjust_grain").exists)
+}
+
+test "recording time keeps the captured minute rollover and cap" {
+    set(s: ["mode": "camera", "cameraStatus": "idle", "recording": true, "recordingSeconds": 9])
+    expect(element("recordingClock").exists)
+    expect(element("recordingClock").text == "00:09")
+    set(s: ["mode": "camera", "cameraStatus": "idle", "recording": true, "recordingSeconds": 59])
+    expect(element("recordingClock").text == "00:59")
+    set(s: ["mode": "camera", "cameraStatus": "idle", "recording": true, "recordingSeconds": 60])
+    expect(element("recordingClock").text == "01:00")
+    set(s: ["mode": "camera", "cameraStatus": "idle", "recording": true, "recordingSeconds": 3599])
+    expect(element("recordingClock").text == "59:59")
+}
+
+test "blur guide retains the radial layout" {
+    set(adjSection: 2)
+    set(s: [
+        "mode": "adjustments", "hasSource": true,
+        "blurGuide": ["a": 0.01, "b": 0.0, "c": 0.0, "d": 0.01, "falloff": 0.12, "height": 100, "mode": 1, "rotation": 0, "tx": 0.0, "ty": 0.0, "width": 100, "sourceWidth": 100, "sourceHeight": 100, "size": 0.24, "intensity": 0.5, "positionX": 0.5, "positionY": 0.5]
+    ])
+    expect(element("blurGuide").exists)
+    expect(abs((element("blurRing_0").frame.x - element("blurGuide").frame.x) - 47.120000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.y - element("blurGuide").frame.y) - 47.120000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.width) - 5.760000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.height) - 5.760000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.x - element("blurGuide").frame.x) - 26.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.y - element("blurGuide").frame.y) - 26.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.width) - 48.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.height) - 48.000000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.x - element("blurGuide").frame.x) - 46.000000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.y - element("blurGuide").frame.y) - 46.000000000000) < 0.000001)
+}
+
+test "blur guide retains the linear layout" {
+    set(adjSection: 2)
+    set(s: [
+        "mode": "adjustments", "hasSource": true,
+        "blurGuide": ["a": 0.01, "b": 0.0, "c": 0.0, "d": 0.01, "falloff": 0.12, "height": 100, "mode": 2, "rotation": 0, "tx": 0.0, "ty": 0.0, "width": 100, "sourceWidth": 100, "sourceHeight": 100, "size": 0.24, "intensity": 0.5, "positionX": 0.5, "positionY": 0.5]
+    ])
+    expect(element("blurGuide").exists)
+    expect(abs((element("blurRing_0").frame.x - element("blurGuide").frame.x) - 0.000000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.y - element("blurGuide").frame.y) - 47.120000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.width) - 100.000000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.height) - 5.760000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.x - element("blurGuide").frame.x) - 0.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.y - element("blurGuide").frame.y) - 26.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.width) - 100.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.height) - 48.000000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.x - element("blurGuide").frame.x) - 46.000000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.y - element("blurGuide").frame.y) - 46.000000000000) < 0.000001)
+}
+
+test "blur guide retains the rotated layout" {
+    set(adjSection: 2)
+    set(s: [
+        "mode": "adjustments", "hasSource": true,
+        "blurGuide": ["a": 0.001, "b": -0.006, "c": 0.008, "d": 0.002, "falloff": 0.12, "height": 216, "mode": 2, "rotation": 0.71, "tx": -0.4, "ty": 0.7, "width": 330, "sourceWidth": 180, "sourceHeight": 90, "size": 0.23999999999999996, "intensity": 0.5, "positionX": 0.23999999999999996, "positionY": 0.71]
+    ])
+    expect(element("blurGuide").exists)
+    expect(abs((element("blurRing_0").frame.x - element("blurGuide").frame.x) - 0.000000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.y - element("blurGuide").frame.y) - 14.169295429703) < 0.000001)
+    expect(abs((element("blurRing_0").frame.width) - 330.000000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.height) - 136.148474709276) < 0.000001)
+    expect(abs((element("blurRing_1").frame.x - element("blurGuide").frame.x) - 0.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.y - element("blurGuide").frame.y) - 0.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.width) - 330.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.height) - 216.000000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.x - element("blurGuide").frame.x) - 46.952000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.y - element("blurGuide").frame.y) - 118.817600000000) < 0.000001)
+}
+
+test "blur guide retains the reflected layout" {
+    set(adjSection: 2)
+    set(s: [
+        "mode": "adjustments", "hasSource": true,
+        "blurGuide": ["a": -0.011, "b": 0.0002, "c": 0.0, "d": 0.009, "falloff": 0.12, "height": 610, "mode": 1, "rotation": 0, "tx": 1.0, "ty": -0.1, "width": 410, "sourceWidth": 100, "sourceHeight": 130, "size": 0.24, "intensity": 0.5, "positionX": 0.12, "positionY": 0.71]
+    ])
+    expect(element("blurGuide").exists)
+    expect(abs((element("blurRing_0").frame.x - element("blurGuide").frame.x) - 342.891200000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.y - element("blurGuide").frame.y) - 431.185749230310) < 0.000001)
+    expect(abs((element("blurRing_0").frame.width) - 25.977600000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.height) - 32.010501539379) < 0.000001)
+    expect(abs((element("blurRing_1").frame.x - element("blurGuide").frame.x) - 247.640000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.y - element("blurGuide").frame.y) - 313.813910252586) < 0.000001)
+    expect(abs((element("blurRing_1").frame.width) - 216.480000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.height) - 266.754179494829) < 0.000001)
+    expect(abs((element("blurDot").frame.x - element("blurGuide").frame.x) - 351.880000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.y - element("blurGuide").frame.y) - 443.191000000000) < 0.000001)
+}
+
+test "blur guide retains the clipped layout" {
+    set(adjSection: 2)
+    set(s: [
+        "mode": "adjustments", "hasSource": true,
+        "blurGuide": ["a": 0.01, "b": 0.0, "c": 0.0, "d": 0.01, "falloff": 0.12, "height": 100, "mode": 2, "rotation": 0, "tx": 0.0, "ty": 0.0, "width": 100, "sourceWidth": 100, "sourceHeight": 100, "size": 0.24, "intensity": 0.5, "positionX": 0.0, "positionY": 0.0]
+    ])
+    expect(element("blurGuide").exists)
+    expect(abs((element("blurRing_0").frame.x - element("blurGuide").frame.x) - 0.000000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.y - element("blurGuide").frame.y) - 2.880000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.width) - 100.000000000000) < 0.000001)
+    expect(abs((element("blurRing_0").frame.height) - 1.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.x - element("blurGuide").frame.x) - 0.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.y - element("blurGuide").frame.y) - 24.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.width) - 100.000000000000) < 0.000001)
+    expect(abs((element("blurRing_1").frame.height) - 1.000000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.x - element("blurGuide").frame.x) - -4.000000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.y - element("blurGuide").frame.y) - -4.000000000000) < 0.000001)
+}
+
+test "blur guide retains the outside layout" {
+    set(adjSection: 2)
+    set(s: [
+        "mode": "adjustments", "hasSource": true,
+        "blurGuide": ["a": 0.01, "b": 0.0, "c": 0.0, "d": 0.01, "falloff": 0.12, "height": 100, "mode": 2, "rotation": 0, "tx": 0.0, "ty": 5.0, "width": 100, "sourceWidth": 100, "sourceHeight": 100, "size": 0.24, "intensity": 0.5, "positionX": 0.0, "positionY": 0.0]
+    ])
+    expect(element("blurGuide").exists)
+    expect(!element("blurRing_0").exists)
+    expect(abs((element("blurDot").frame.x - element("blurGuide").frame.x) - -4.000000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.y - element("blurGuide").frame.y) - 496.000000000000) < 0.000001)
+}
+
+test "blur guide retains the emptyBounds layout" {
+    set(adjSection: 2)
+    set(s: [
+        "mode": "adjustments", "hasSource": true,
+        "blurGuide": ["a": 0, "b": 0, "c": 0, "d": 0, "falloff": 0.12, "height": 0, "mode": 1, "rotation": 0, "tx": 0, "ty": 0, "width": 0, "sourceWidth": 100, "sourceHeight": 100, "size": 0.24, "intensity": 0.5, "positionX": 0.5, "positionY": 0.5]
+    ])
+    expect(element("blurGuide").exists)
+    expect(!element("blurRing_0").exists)
+    expect(abs((element("blurDot").frame.x - element("blurGuide").frame.x) - -4.000000000000) < 0.000001)
+    expect(abs((element("blurDot").frame.y - element("blurGuide").frame.y) - -4.000000000000) < 0.000001)
+}
+
+test "camera and collage controls use capture and device availability" {
+    set(s: [
+        "cameraActive": true, "cameraReady": true, "cameraStatus": "idle",
+        "cameraControls": ["flip": true, "alternate": true, "dual": true, "switching": false], "dualReady": false
+    ])
+    expect(element("shutter").disabled && element("flipButton").disabled)
+    expect(!element("dualButton").disabled && !element("collageButton").disabled)
+    set(s: [
+        "cameraActive": true, "cameraReady": true, "cameraStatus": "idle",
+        "cameraControls": ["flip": true, "alternate": true, "dual": true, "switching": false], "dualReady": true
+    ])
+    expect(!element("shutter").disabled && !element("flipButton").disabled)
+    set(s: [
+        "cameraActive": true, "cameraReady": true, "cameraStatus": "idle",
+        "cameraControls": ["flip": true, "alternate": true, "dual": false, "switching": true]
+    ])
+    expect(!element("shutter").disabled && element("flipButton").disabled && element("dualButton").disabled)
+    set(s: [
+        "cameraActive": true, "cameraReady": true, "cameraStatus": "idle", "busy": true, "inlineProgress": true,
+        "cameraControls": ["flip": true, "alternate": true, "dual": false, "switching": false]
+    ])
+    expect(element("shutter").disabled && element("flipButton").disabled && element("dualButton").disabled && element("collageButton").disabled)
+    expect(element("progressSpinner").visible)
+    set(s: [
+        "cameraActive": true, "cameraReady": true, "cameraStatus": "idle", "hasCollage": true, "collageRows": [1, 1],
+        "collageTotalCount": 2, "collageTileCount": 2, "hasCollageTiles": true
+    ])
+    expect(element("collageContinue").visible)
+    expect(!element("shutter").exists && !element("dualButton").exists)
+}
+
+test "creator modes preserve photo, adjustments and collage editing controls" {
+    set(s: ["editorActive": true, "adjustmentsOpen": false, "sourceIsVideo": false])
+    expect(element("saveButton").visible && !element("playButton").exists)
+    set(s: ["editorActive": true, "adjustmentsOpen": true, "sourceIsVideo": true])
+    expect(element("adjustScroll").visible && !element("saveButton").exists && !element("adjust_grain").exists)
+    set(s: ["hasCollage": true, "editingCollageTile": true, "collageRows": [1, 1]])
+    expect(element("collageTrimDone").visible && !element("shutter").exists && element("collageButton").disabled)
+}
+
+test "video note timing keeps the starting offset and trimmed width" {
+    set(s: [
+        "viewWidth": 420.0, "viewHeight": 700.0, "editorActive": true, "sourceIsVideo": true, "hasVideoNote": true,
+        "noteTimeline": ["duration": 10.0, "start": 2.0, "end": 4.0, "valid": true]
+    ])
+    expectCall("videoTrim.state", args: ["noteTimeline", 81.85, 28.0, nil])
+    expectCall("videoTrim.state", args: ["timeline", 329.25, 48.0, [61.85, -26.0, 81.85, 28.0]])
+    set(s: [
+        "viewWidth": 420.0, "viewHeight": 700.0, "editorActive": true, "sourceIsVideo": true, "hasVideoNote": true,
+        "noteTimeline": ["duration": 10.0, "start": 12.0, "end": 14.0, "valid": true]
+    ])
+    expectCall("videoTrim.state", args: ["noteTimeline", 20.0, 28.0, nil])
+    expectCall("videoTrim.state", args: ["timeline", 329.25, 48.0, [309.25, -26.0, 20.0, 28.0]])
+}
+
+test "preview handoff blocks close and return across story updates until completion" {
+    handle("previewHandoff", args: [true])
+    set(s: ["mode": "editor", "editingSoundtrack": true])
+    handle("close")
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: [["finishSoundtrackEdit", true]], count: 0)
+    expectCall("ui.publish", args: [["finishSoundtrackEdit", false]], count: 0)
+    handle("previewHandoff", args: [false])
+    handle("close")
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: [["finishSoundtrackEdit", false]], count: 1)
+    expectCall("ui.publish", args: [["finishSoundtrackEdit", true]], count: 1)
+}
+
+test "enhance badge shows the percent and hides 0.65 s after the last change" {
+    set(s: ["mode": "editor", "viewWidth": 420, "viewHeight": 700, "hasSource": true, "draftContext": ["active": ["enhance": -0.456]]])
+    expect(!element("enhanceBadge").exists)
+    handle("enhanceChanged")
+    expect(element("enhanceBadge").exists)
+    advance(600)
+    handle("enhanceChanged")
+    advance(600)
+    expect(element("enhanceBadge").exists)
+    advance(60)
+    expect(!element("enhanceBadge").exists)
+}
+
+test "longer durations need Premium" {
+    set(s: ["mode": "editor", "isPremium": false])
+    handle("timerMenu", args: [48])
+    handle("timerMenu", args: [24])
+    expectCall("ui.publish", args: [["showPremium"]])
+    expectCall("ui.publish", args: [["setPeriod", 24]])
+    expectCall("ui.publish", args: [["setPeriod", 48]], count: 0)
+    set(s: ["mode": "editor", "isPremium": true])
+    handle("timerMenu", args: [6])
+    expectCall("ui.publish", args: [["setPeriod", 6]])
+}
+
+test "opening adjustments starts on the Adjust tab and the tabs keep their band and channel" {
+    set(s: ["mode": "editor", "viewWidth": 420, "viewHeight": 700, "editorActive": true, "hasSource": true])
+    set(adjSection: 3)
+    set(tintBand: 1)
+    set(curveChannel: 2)
+    tap("toolAdjustments")
+    expectCall("ui.publish", args: [["openAdjustments"]])
+    expect(adjSection == 0)
+    expect(tintBand == 1)
+    expect(curveChannel == 2)
+}
+
+test "Saving shows progress on the save button" {
+    scenario("pending")
+    expect(element("savingMedia").exists && !element("progressSpinner").exists)
+}
+
+test "blur handles stay locked to the mouse-down point during drags" {
+    set(s: ["blurGuide": ["width": 100, "height": 100, "sourceWidth": 100, "sourceHeight": 100, "a": 0.01, "b": 0, "c": 0, "d": 0.01, "tx": 0, "ty": 0, "mode": 1, "intensity": 0.5, "positionX": 0.5, "positionY": 0.5, "size": 0.24, "falloff": 0.5, "rotation": 0]])
+    expect(blurHandle(blurGeometry(s.blurGuide), [50, 50]) == "center")
+    expect(blurHandle(blurGeometry(s.blurGuide), [62, 50]) == "inner")
+    expect(blurHandle(blurGeometry(s.blurGuide), [74, 50]) == "outer")
+    expect(blurHandle(blurGeometry(s.blurGuide), [5, 5]) == nil)
+    handle("blurDragged", args: [50, 50, 10, -10, false])
+    expect(state("blurDrag").handle == "center")
+    expect(abs(draggedBlur(state("blurDrag"), [60, 40]).positionX - 0.6) < 0.0001)
+    expect(abs(draggedBlur(state("blurDrag"), [60, 40]).positionY - 0.4) < 0.0001)
+    expect(draggedBlur(state("blurDrag"), [200, -100]).positionX == 1)
+    expect(draggedBlur(state("blurDrag"), [200, -100]).positionY == 0)
+    handle("blurDragged", args: [50, 50, 10, -10, true])
+    expect(state("blurDrag") == nil)
+    handle("blurDragged", args: [74, 50, 10, 0, false])
+    expect(state("blurDrag").handle == "outer")
+    expect(abs(draggedBlur(state("blurDrag"), [84, 50]).size - 0.34) < 0.0001)
+    expectCall("ui.publish", count: 2)
+    handle("blurMagnified", args: [100])
+    expectCall("ui.publish", args: [["applyBlurGuide", ["mode": 1, "intensity": 0.5, "positionX": 0.5, "positionY": 0.5, "size": 1.5, "falloff": 0.5, "rotation": 0]]])
+    handle("blurRotated", args: [90])
+    expectCall("ui.publish", count: 3)
+}
+
+test "rotated and mirrored previews map gestures to source coordinates" {
+    set(s: ["blurGuide": ["width": 200, "height": 100, "sourceWidth": 100, "sourceHeight": 100, "a": 0, "b": 0.01, "c": 0.005, "d": 0, "tx": 0, "ty": 0, "mode": 2, "intensity": 0.5, "positionX": 0.5, "positionY": 0.5, "size": 0.24, "falloff": 0.5, "rotation": 0]])
+    expect(abs(blurSourcePoint(blurGeometry(s.blurGuide), 40, 60)[0] - 60) < 0.0001)
+    expect(abs(blurSourcePoint(blurGeometry(s.blurGuide), 40, 60)[1] - 40) < 0.0001)
+    expect(blurHandle(blurGeometry(s.blurGuide), [5, 5]) == "rotation")
+    handle("blurRotated", args: [90])
+    expectCall("ui.publish", args: [["applyBlurGuide", ["mode": 2, "intensity": 0.5, "positionX": 0.5, "positionY": 0.5, "size": 0.24, "falloff": 0.5, "rotation": -1.5707963267948966]]])
+}
+
+test "failures show their alerts and a failed save shows the error toast" {
+    handle("alert", args: ["cameraAccessRequired"])
+    expectCall("ui.info", args: ["Allow Telegram to use the camera in System Settings to capture a story."])
+    handle("alert", args: ["saveDraftFailed"])
+    expectCall("ui.info", args: ["Telegram couldn’t save this story draft."])
+    handle("alert", args: ["saveFailed"])
+    expectCall("ui.toast", args: ["An error occurred, please try again later."])
+    expectCall("ui.info", count: 2)
+}
+
+test "an alert that continues the flow reports how it closed" {
+    handle("alertThen", args: ["photosImportPartiallyFailed"])
+    advance(10)
+    expectCall("ui.ask", args: [["title": nil, "text": "Some items couldn’t be imported from Photos.", "single": true]], count: 1)
+    expectCall("ui.publish", count: 1)
+}
+
+test "the collage key joins the grid rows" {
+    set(s: ["collageRows": [2, 2]])
+    expect(collageRowsKey() == "2-2")
+    set(s: ["collageRows": [1, 2, 2]])
+    expect(collageRowsKey() == "1-2-2")
+    set(s: ["collageRows": [3]])
+    expect(collageRowsKey() == "3")
+}
+
+test "drafts menu titles are the draft's medium date and short time" {
+    expect(creationDraftMenu([]) == [])
+    expect(creationDraftMenu([["id": "b", "createdAt": 1700000000], ["id": "a", "createdAt": 1795000000.5]]) == [
+        ["title": formatDate(1795000000.5, "dateTime"), "id": "a", "icon": "menu_file"],
+        ["title": formatDate(1700000000, "dateTime"), "id": "b", "icon": "menu_file"]
+    ])
+    expect(formatDate(1795000000, "dateTime") != "")
+}
+
+test "camera dismissal swipe follows the progress and settles out before dismissing" {
+    handle("dismissTrack", args: ["camera", 0.5])
+    expect(state("dismissPose").x == -210)
+    expect(state("dismissPose").opacity == 0.825)
+    handle("dismissSettle", args: ["camera", true])
+    expect(state("dismissPose").x == -420 && state("dismissPose").opacity == 0)
+    expect(state("dismissMotion").x[0] == -210 && state("dismissMotion").duration == 0.22)
+    advance(230)
+    expectCall("ui.publish", args: [["dismissSettled", "camera"]])
+    expect(count(state("dismissMotion").x) == 0)
+}
+
+test "editor dismissal swipe springs back unless it leaves" {
+    handle("dismissTrack", args: ["editor", 120])
+    expect(state("dismissPose").y == 120 && state("dismissPose").opacity == 1)
+    handle("dismissSettle", args: ["editor", false])
+    expect(state("dismissPose").y == 0)
+    expect(count(state("dismissMotion").y) == 49 && state("dismissMotion").y[0] == 120)
+    handle("dismissTrack", args: ["editor", -80])
+    expect(count(state("dismissMotion").y) == 0)
+    handle("dismissSettle", args: ["editor", true])
+    expect(state("dismissPose").y == -700 && state("dismissPose").opacity == 0)
+    advance(240)
+    expectCall("ui.publish", args: [["dismissSettled", "editor"]])
+}
+
+test "dual camera inset is a document slot placed by the library and animated by its motion" {
+    expect(!element("dualInset").exists)
+    handle("dualInset", args: [["x": 250, "y": 20, "w": 120, "h": 120, "motion": ["kind": "enter", "side": 1, "key": 1]]])
+    expect(element("dualInset").visible)
+    expect(element("dualInset").frame.width == 120 && element("dualInset").frame.x == element("stage").frame.x + 250)
+    expect(count(dualInsetMotion(state("dualInset"), false).x) == 49)
+    expect(dualInsetMotion(state("dualInset"), false).x[0] == 120)
+    expect(abs(overdampedSamples(10.0, 0.0, 10.0, 1.2, 0.4)[24] - 4.704) < 0.001)
+    expect(count(dualInsetMotion(state("dualInset"), true).x) == 0)
+    handle("dualInset", args: [["x": 30, "y": 20, "w": 120, "h": 120, "motion": ["kind": "snap", "dx": 220, "dy": 0, "key": 2]]])
+    expect(count(dualInsetMotion(state("dualInset"), false).y) == 44)
+    handle("dualInset", args: [["x": 30, "y": 20, "w": 120, "h": 120, "motion": ["kind": "reveal", "key": 3]]])
+    expect(dualInsetMotion(state("dualInset"), false).scale[0] == 0.01)
+    handle("dualInset", args: [nil])
+    expect(!element("dualInset").exists)
+}
+
+test "the camera fades in over 0.25 s when it is ready and stays put with reduced motion" {
+    handle("cameraReady")
+    expect(state("cameraMotion") == ["opacity": [0.0, 1.0], "duration": 0.25, "curve": "linear"])
+    set(reduceMotion: true)
+    handle("cameraReady")
+    expect(state("cameraMotion") == nil)
+}
+
+test "a dual camera swap grows the inset feed into the viewfinder on the inset spring" {
+    handle("cameraSwap", args: [["x": 20, "y": 30, "w": 100, "h": 100], ["x": 0, "y": 0, "w": 360, "h": 640], 12])
+    expect(state("cameraMotion").surface.duration == 0.38 && state("cameraMotion").feed.duration == 0.38 && state("cameraMotion").surface.curve == "linear")
+    expect(count(state("cameraMotion").surface.x) == 17 && count(state("cameraMotion").feed.height) == 17)
+    expect(state("cameraMotion").surface.x[0] == -110 && state("cameraMotion").surface.y[0] == -240 && state("cameraMotion").surface.x[16] == 0 && state("cameraMotion").surface.y[16] == 0)
+    expect(state("cameraMotion").surface.width[0] == 100 && state("cameraMotion").surface.height[0] == 100 && state("cameraMotion").surface.width[16] == 360 && state("cameraMotion").surface.height[16] == 640)
+    expect(abs(state("cameraMotion").surface.width[2] - (100 + 260 * 0.316)) < 0.000001)
+    expect(state("cameraMotion").surface.cornerRadius[0] == 50 && state("cameraMotion").surface.cornerRadius[16] == 12)
+    expect(state("cameraMotion").feed.x[0] == -130 && state("cameraMotion").feed.y[0] == -270 && state("cameraMotion").feed.x[16] == 0 && state("cameraMotion").feed.y[16] == 0)
+    expect(state("cameraMotion").feed.width == state("cameraMotion").surface.width && state("cameraMotion").feed.height == state("cameraMotion").surface.height)
+}
+
+test "tool icons name theme vectors in the editor tints" {
+    expect(creatorIcon("Icon_StoryClose", "white") == ["name": "theme:Icon_StoryClose", "tint": "#ffffff"])
+    expect(creatorIcon("Icon_EditImageStoryLink", "blue").tint == "systemBlue")
+    expect(creatorArtwork("CameraDualIcon", "yellow") == ["name": "theme:Icon_StoryEditorCameraDualIcon", "tint": "systemYellow"])
+    set(s: ["mode": "camera", "viewWidth": 420, "viewHeight": 700, "cameraStatus": "idle", "cameraReady": true])
+    expect(element("galleryButton").visible)
+}
+
+test "a pressed shutter asks for a held recording after 0.3 s unless it is released first" {
+    set(s: ["mode": "camera", "viewWidth": 420, "viewHeight": 700, "cameraStatus": "idle", "cameraReady": true, "shutterEnabled": true, "recording": false, "videoMode": false])
+    handle("shutterPressed", args: [true])
+    expectCall("ui.publish", args: [["shutter", "press"]], count: 1)
+    advance(299)
+    expectCall("ui.publish", args: [["shutter", "hold"]], count: 0)
+    advance(1)
+    expectCall("ui.publish", args: [["shutter", "hold"]], count: 1)
+    handle("shutterPressed", args: [false])
+    handle("shutterPressed", args: [true])
+    advance(100)
+    handle("shutterPressed", args: [false])
+    advance(500)
+    expectCall("ui.publish", args: [["shutter", "hold"]], count: 1)
+    expectCall("ui.publish", args: [["shutter", "cancel"]], count: 1)
+    expectCall("ui.publish", args: [["shutter", "photo"]], count: 1)
+}
+
+test "a video mode press never asks for a held recording" {
+    set(s: ["mode": "camera", "viewWidth": 420, "viewHeight": 700, "cameraStatus": "idle", "cameraReady": true, "shutterEnabled": true, "recording": false, "videoMode": true])
+    handle("shutterPressed", args: [true])
+    advance(1000)
+    expectCall("ui.publish", args: [["shutter", "hold"]], count: 0)
+    handle("shutterPressed", args: [false])
+    expectCall("ui.publish", args: [["shutter", "record"]], count: 1)
+}
+
+test "dragging a held recording zooms up, flips once per swipe right and locks on a release far left" {
+    set(s: ["mode": "camera", "viewWidth": 420, "viewHeight": 700, "cameraStatus": "idle", "cameraReady": true, "shutterEnabled": true, "recording": true, "recordingLocked": false, "cameraControls": ["flip": true, "alternate": false, "dual": false, "switching": false]])
+    handle("shutterPressed", args: [true])
+    handle("shutterDragged", args: [0.0, 40.0, false])
+    expectCall("ui.publish", args: [["shutterZoom", 0.5]], count: 1)
+    expect(shutterHintKind(shutterHint(state("shutterDx"), state("shutterDy"), true)) == "zoom")
+    handle("shutterDragged", args: [70.0, 0.0, false])
+    expectCall("ui.publish", args: [["switchCamera"]], count: 1)
+    expect(shutterHintKind(shutterHint(state("shutterDx"), state("shutterDy"), true)) == "flip")
+    handle("shutterDragged", args: [90.0, 0.0, false])
+    expectCall("ui.publish", args: [["switchCamera"]], count: 1)
+    handle("shutterDragged", args: [20.0, 0.0, false])
+    handle("shutterDragged", args: [70.0, 0.0, false])
+    expectCall("ui.publish", args: [["switchCamera"]], count: 2)
+    handle("shutterDragged", args: [-45.0, 10.0, false])
+    expect(!state("shutterLock"))
+    handle("shutterDragged", args: [-70.0, 10.0, false])
+    expect(state("shutterLock"))
+    handle("shutterDragged", args: [-70.0, 10.0, true])
+    expect(state("shutterDx") == 0 && state("shutterLock"))
+    handle("shutterPressed", args: [false])
+    expectCall("ui.publish", args: [["shutter", "lock"]], count: 1)
+}
+
+test "a locked recording ignores shutter drags" {
+    set(s: ["mode": "camera", "viewWidth": 420, "viewHeight": 700, "cameraStatus": "idle", "cameraReady": true, "shutterEnabled": true, "recording": true, "recordingLocked": true, "cameraControls": ["flip": true, "alternate": false, "dual": false, "switching": false]])
+    handle("shutterPressed", args: [true])
+    handle("shutterDragged", args: [0.0, 40.0, false])
+    handle("shutterDragged", args: [70.0, 0.0, false])
+    expectCall("ui.publish", count: 1)
+    expectCall("ui.publish", args: [["switchCamera"]], count: 0)
+    handle("shutterPressed", args: [false])
+    expectCall("ui.publish", args: [["shutter", "stop"]], count: 1)
+}
+
+test "the video note inset selection draws over the preview where the stage reports it" {
+    set(s: ["mode": "editor", "hasSource": true, "hasCanvas": true, "viewWidth": 420, "viewHeight": 700, "busy": false, "inlineProgress": false])
+    expect(!element("insetSelection").exists)
+    handle("insetSelection", args: [["x": 30.0, "y": 40.0, "size": 128.0, "rotation": 0.0, "handles": true]])
+    expect(element("insetRing").frame.width == 128 && element("insetRing").frame.x == element("stage").frame.x + 30 && element("insetRing").frame.y == element("stage").frame.y + 40)
+    expect(element("insetHandle_0").exists && element("insetHandle_1").exists)
+    expect(element("insetHandle_1").frame.x == element("stage").frame.x + 30 + 128 - 5.75 && element("insetHandle_1").frame.width == 11.5)
+    handle("insetSelection", args: [["x": 30.0, "y": 40.0, "size": 108.0, "rotation": 0.0, "handles": false]])
+    expect(element("insetRing").frame.width == 108 && !element("insetHandle_0").exists)
+    handle("insetSelection", args: [nil])
+    expect(!element("insetSelection").exists && !element("insetRing").exists)
+}
+
+test "collage tiles split the preview by rows and the outline rounds only the preview corners it touches" {
+    expect(collageTileFrames([1, 2], 360.0, 640.0) == [["x": 0.0, "y": 0.0, "w": 360.0, "h": 320.0], ["x": 0.0, "y": 320.0, "w": 180.0, "h": 320.0], ["x": 180.0, "y": 320.0, "w": 180.0, "h": 320.0]])
+    expect(contains(collageOutline(["x": 180.0, "y": 0.0, "w": 180.0, "h": 320.0], 360.0, 640.0, 19.0), "M0 0 L0 0 M269.75 0.5 L341 0.5 C351.21755 0.5 359.5 "))
+    expect(contains(collageOutline(["x": 180.0, "y": 0.0, "w": 180.0, "h": 320.0], 360.0, 640.0, 19.0), " 359.5 19 L359.5 320 L180 320 L180 0.5 Z M360 640"))
+    expect(contains(collageOutline(["x": 0.0, "y": 320.0, "w": 180.0, "h": 320.0], 360.0, 640.0, 19.0), "M0 0 L0 0 M90.25 320 L180 320 L180 639.5 L19 639.5 C"))
+    expect(contains(collageOutline(["x": 0.0, "y": 320.0, "w": 180.0, "h": 320.0], 360.0, 640.0, 19.0), " 0.5 621 L0.5 320 Z M360 640"))
+    expect(collageOutline(["x": 120.0, "y": 0.0, "w": 120.0, "h": 640.0], 360.0, 640.0, 19.0) == "M0 0 L0 0 M180 0.5 L240 0.5 L240 639.5 L120 639.5 L120 0.5 Z M360 640")
+    expect(collageSelectionPath(["rows": [2, 2], "count": 4, "trim": nil, "dragTarget": nil], 360.0, 640.0) == "")
+    expect(collageSelectionPath(["rows": [2, 2], "count": 1, "trim": nil, "dragTarget": 3], 360.0, 640.0) == collageOutline(["x": 180.0, "y": 320.0, "w": 180.0, "h": 320.0], 360.0, 640.0, 19.0))
+    expect(collageSelectionPath(["rows": [2, 2], "count": 1, "trim": 0, "dragTarget": 3], 360.0, 640.0) == collageOutline(["x": 0.0, "y": 0.0, "w": 180.0, "h": 320.0], 360.0, 640.0, 19.0))
+}
+
+test "the stage's collage guides draw the selected tile outline over the preview" {
+    set(s: ["mode": "camera", "viewWidth": 420, "viewHeight": 700, "cameraStatus": "idle", "cameraReady": true, "hasCollage": true, "collageRows": [2, 2], "collageTileCount": 1, "collageTotalCount": 4])
+    expect(!element("collageSelection").exists)
+    handle("collageGuides", args: [["rows": [2, 2], "count": 1, "trim": nil, "dragTarget": nil]])
+    expect(element("collageSelection").exists && element("collageSelection").frame.x == element("stage").frame.x && element("collageSelection").frame.width == element("stage").frame.width)
+    handle("collageGuides", args: [["rows": [2, 2], "count": 4, "trim": nil, "dragTarget": nil]])
+    expect(!element("collageSelection").exists)
+    handle("collageGuides", args: [nil])
+    expect(!element("collageSelection").exists)
+}
+
+test "Recent caption suggestions include named channels and searches keep only users" {
+    expect(mentionIds(["query": "", "peers": [["id": "1", "username": "channel", "user": false], ["id": "2", "username": "", "user": true]]]) == ["1"])
+    expect(mentionIds(["query": "a", "peers": [["id": "1", "username": "channel", "user": false], ["id": "2", "username": "anna", "user": true]]]) == ["2"])
+}
+
+test "Enhance keeps its starting direction across zero and tint slots stay independent" {
+    set(s: ["mode": "adjustments", "originalEnhance": -0.25, "draftContext": ["active": ["enhance": 0, "colors": ["tints": [nil, ["color": 23, "intensity": 0.2]]]]]])
+    handle("storySlider", args: ["enhance", 0.4])
+    expectCall("ui.publish", args: [["setAdjustment", "enhance", -0.4]])
+    handle("storySlider", args: ["contrast", 0.4])
+    expectCall("ui.publish", args: [["setAdjustment", "contrast", 0.4]])
+    expect(tint().color == -1 && tint().intensity == 0.5)
+    set(tintBand: 1)
+    expect(tint().color == 23 && tint().intensity == 0.2)
+}
+
+test "Curve controls and draft confirmation read the same keyed adjustments" {
+    set(curveChannel: 2, s: ["draftContext": ["active": ["colors": ["curves": ["green": [0, 0.1, 0.3, 0.8, 1]]]]]])
+    expect(curvePoints() == [0, 0.1, 0.3, 0.8, 1] && creationColorEdits(colorSettings()))
+    set(curveChannel: 3)
+    expect(curvePoints() == [0.0, 0.25, 0.5, 0.75, 1.0])
+    expect(!creationColorEdits(["curves": ["blue": curvePoints()]]))
+    expect(creationColorEdits(["values": ["contrast": -0.1]]))
+}

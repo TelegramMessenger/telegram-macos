@@ -1,0 +1,19 @@
+test "coordinates and great-circle distance come from the document" {
+    expect(coordinateText() == "51.5072, -0.1276")
+    expect(round(metersBetween(["latitude": 37.7955, "longitude": -122.3937], ["latitude": 37.7898, "longitude": -122.4009])) == 896)
+    expect(round(metersBetween(["latitude": 51.5072, "longitude": -0.1276], ["latitude": 51.5, "longitude": -0.12])) == 958)
+    expect(round(metersBetween(["latitude": 0, "longitude": 0], ["latitude": 0, "longitude": 0])) == 0)
+    expect(distanceText() == "51.5072, -0.1276")
+    expect(details() == "London WC2N 5DN • 51.5072, -0.1276")
+}
+
+test "venue and user focus capture the requested map position" {
+    scenario("located")
+    expect(mapRequest() == "venue-preview:51.5072,-0.1276,0.05,0")
+    handle("rightButton")
+    expect(mapRequest() == "venue-preview:51.5,-0.12,0.005,1")
+    set(userLocation: ["latitude": 52, "longitude": 1])
+    expect(mapRequest() == "venue-preview:51.5,-0.12,0.005,1")
+    handle("open", args: ["map_data"])
+    expect(mapRequest() == "venue-preview:51.5072,-0.1276,0.005,2")
+}

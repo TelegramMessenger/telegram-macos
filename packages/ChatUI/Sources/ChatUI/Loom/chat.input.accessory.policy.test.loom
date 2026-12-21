@@ -1,0 +1,103 @@
+test "accessories arriving together keep link edit forward and reply precedence" {
+    set(output: ["mode": "normal", "url": "https://example.invalid/a", "link": 1, "hasPeer": true, "edit": 2,
+                 "forward": 3, "hasForwardMessages": true, "hasForwardIds": true, "reply": 4])
+    expect(accessoryCandidates(output) == [1, 2, 3, 4])
+    handle("accessoryCandidates", args: [[], output])
+    expect(state("output") == ["stack": [4, 3, 2, 1], "selected": 1])
+}
+
+test "suggested posts are exclusive even when link edit forward and reply are valid" {
+    set(output: ["mode": "editing", "url": "https://example.invalid/a", "link": 1, "hasPeer": true, "edit": 2,
+                 "forward": 3, "hasForwardMessages": true, "hasForwardIds": true, "reply": 4, "suggest": 0])
+    expect(accessoryCandidates(output) == [0])
+    handle("accessoryCandidates", args: [[4, 3, 2, 1], output])
+    expect(state("output") == ["stack": [0], "selected": 0])
+    handle("accessoryCandidates", args: [[0], ["mode": "editing", "edit": 2, "reply": 4]])
+    expect(state("output") == ["stack": [4, 2], "selected": 2])
+}
+
+test "a newly prepared reply overtakes a link and dismissing it restores that link" {
+    set(output: ["mode": "normal", "url": "example", "hasPeer": true, "ids": []])
+    handle("selectPanel", args: [output])
+    expect(output == "urlPreview")
+    handle("selectPanel", args: [["mode": "normal", "url": "example", "hasPeer": true, "ids": [], "replyId": [1, 0, 8]]])
+    expect(output == "reply")
+    handle("selectPanel", args: [["mode": "normal", "url": "example", "hasPeer": true, "ids": [], "replyId": [1, 0, 8]]])
+    expect(output == "reply")
+    handle("selectPanel", args: [["mode": "normal", "url": "example", "hasPeer": true, "ids": []]])
+    expect(output == "urlPreview")
+}
+
+test "Editing the same URL or changing the reply brings the changed panel to the front" {
+    handle("selectPanel", args: [["mode": "normal", "url": "example", "hasPeer": true, "ids": []]])
+    handle("selectPanel", args: [["mode": "normal", "url": "example", "hasPeer": true, "ids": [], "replyId": [1, 0, 8]]])
+    expect(output == "reply")
+    handle("selectPanel", args: [["mode": "editing", "url": "example", "hasPeer": true, "editId": [1, 0, 7], "ids": [], "replyId": [1, 0, 8]]])
+    expect(output == "urlPreview")
+    handle("selectPanel", args: [["mode": "editing", "url": "example", "hasPeer": true, "editId": [1, 0, 7], "ids": [], "replyId": [1, 0, 9]]])
+    expect(output == "reply")
+}
+
+test "Reordering forwarded messages changes the panel identity" {
+    handle("selectPanel", args: [["mode": "normal", "ids": [[1, 0, 7], [1, 0, 8]], "hasForwardMessages": true]])
+    expect(output == "forward")
+    handle("selectPanel", args: [["mode": "normal", "url": "example", "hasPeer": true, "ids": [[1, 0, 7], [1, 0, 8]], "hasForwardMessages": true]])
+    expect(output == "urlPreview")
+    handle("selectPanel", args: [["mode": "normal", "url": "example", "hasPeer": true, "ids": [[1, 0, 8], [1, 0, 7]], "hasForwardMessages": true]])
+    expect(output == "forward")
+}
+
+test "an arriving link or replacement takes priority over the current stack" {
+    expect(accessorySelection([4], [1, 4]) == ["stack": [4, 1], "selected": 1])
+    expect(accessorySelection([4, 1], [2, 4]) == ["stack": [4, 2], "selected": 2])
+    expect(accessorySelection([4, 1], [1, 5]) == ["stack": [1, 5], "selected": 5])
+    expect(accessorySelection([3, 1], [1, 6]) == ["stack": [1, 6], "selected": 6])
+}
+
+test "temporary blocks preserve stack order while a visible empty state clears it" {
+    handle("accessoryCandidates", args: [[1, 4], ["mode": "selecting", "reply": 4, "suggest": 0]])
+    expect(state("output") == ["stack": [1, 4], "selected": nil])
+    handle("accessoryCandidates", args: [state("output").stack,
+        ["mode": "normal", "url": "https://example.invalid/a", "link": 1, "hasPeer": true, "reply": 4]])
+    expect(state("output") == ["stack": [1, 4], "selected": 4])
+    handle("accessoryCandidates", args: [state("output").stack, ["mode": "normal"]])
+    expect(state("output") == ["stack": [], "selected": nil])
+    handle("accessoryCandidates", args: [state("output").stack,
+        ["mode": "normal", "url": "https://example.invalid/a", "link": 1, "hasPeer": true, "reply": 4]])
+    expect(state("output") == ["stack": [4, 1], "selected": 1])
+}
+
+test "a dismissed or restricted link leaves the other accessory candidates in place" {
+    set(output: ["mode": "editing", "url": "https://example.invalid/a", "link": 1, "hasPeer": true, "edit": 2, "reply": 4])
+    expect(accessoryCandidates(output) == [1, 2, 4])
+    expect(accessoryCandidates([...output, "disabledURL": "https://example.invalid/a"]) == [2, 4])
+    expect(accessoryCandidates([...output, "disabledURL": "https://example.invalid/b"]) == [1, 2, 4])
+    expect(accessoryCandidates([...output, "hasPeer": false]) == [2, 4])
+    expect(accessoryCandidates([...output, "webURLRestricted": true]) == [2, 4])
+}
+
+test "forwarding becomes eligible only after both message subjects and IDs arrive" {
+    set(output: ["mode": "normal", "forward": 3, "reply": 4])
+    expect(accessoryCandidates(output) == [4])
+    expect(accessoryCandidates([...output, "hasForwardMessages": true]) == [4])
+    expect(accessoryCandidates([...output, "hasForwardIds": true]) == [4])
+    expect(accessoryCandidates([...output, "hasForwardMessages": true, "hasForwardIds": true]) == [3, 4])
+}
+
+test "recording retains the existing eligibility without changing any recording action" {
+    handle("accessoryVisibility", args: ["normal"])
+    expect(state("output") == true)
+    handle("accessoryVisibility", args: ["editing"])
+    expect(state("output") == true)
+    handle("accessoryVisibility", args: ["recording"])
+    expect(state("output") == true)
+    expect(accessoryCandidates(["mode": "recording", "reply": 4]) == [4])
+    handle("accessoryVisibility", args: ["restricted"])
+    expect(state("output") == false)
+    expect(!accessoryVisible("botStart") && !accessoryVisible("setup") && !accessoryVisible("block"))
+}
+
+test "repeated subjects do not change identity or reorder the stack on the next update" {
+    expect(accessorySelection([], [1, 2, 1]) == ["stack": [1, 2, 1], "selected": 1])
+    expect(accessorySelection([1, 2, 1], [2, 1]) == ["stack": [1, 2, 1], "selected": 1])
+}

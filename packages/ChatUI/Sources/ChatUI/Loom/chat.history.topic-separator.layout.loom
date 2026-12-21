@@ -1,0 +1,19 @@
+func topicSeparatorStyle(topic) = !topic.allowsBlur ? "fill" :
+    topic.floating ? "glass" : topic.serviceBlur || (topic.bubbled && topic.wallpaper) ? "blur" : "fill"
+
+func topicFrame(x, y, w, h) = [x, y, w, h]
+
+func topicColumn(row, m) = m.column != nil && m.column > 0 && m.wideWidth > 0 && row.w >= m.wideWidth ? min(row.w, m.column) : row.w
+func topicLayout(row, m) = topicMeasure([...row, "chevron": row.chevron ?? ["w": 16, "h": 16]], m)
+func topicMeasure(row, m) = topicSize(row, m, row.topic ? m.forumHeight : m.peerHeight, m.iconSize + row.text.w + row.chevron.w + m.titleGap + m.chevronGap)
+func topicSize(row, m, h, w) = topicPosition(row, m, h, w, round((topicColumn(row, m) - w) / 2) + (row.vertical ? m.verticalOffset : 0))
+func topicPosition(row, m, h, w, x) = topicFrames(row, m, h, w, x, x + (row.topic ? m.iconOffset : 0))
+func topicFrames(row, m, h, w, x, iconX) = [
+    "style": topicSeparatorStyle(row), "material": row.dark ? "hudWindow" : "titlebar",
+    "background": topicFrame(x - m.chevronGap, (row.h - h) / 2, w + m.chevronGap, h),
+    "icon": topicFrame(iconX, round((row.h - m.iconSize) / 2), m.iconSize, m.iconSize),
+    "text": [iconX + m.iconSize + m.titleGap, round((row.h - row.text.h) / 2)],
+    "chevron": topicFrame(iconX + m.iconSize + m.titleGap + row.text.w + m.chevronGap,
+                   round((row.h - row.chevron.h) / 2) - m.chevronRise, row.chevron.w, row.chevron.h),
+    "line": topicFrame(0, (row.h - m.lineHeight) / 2, topicColumn(row, m), m.lineHeight)
+]

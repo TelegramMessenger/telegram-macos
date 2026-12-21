@@ -1,0 +1,8 @@
+{
+  "width": 760,
+  "height": 560,
+  "scenarios": {
+    "ready": {"state": {"data": {"ready": true, "elementsHidden": false, "orientation": 90, "isHorizontalFlipped": false, "paintingCount": 1, "entityCount": 0, "dimensions": "none", "canCutOut": true, "cutoutAvailable": true, "doneString": null}}},
+    "plain": {"state": {"data": {"ready": true, "elementsHidden": false, "paintingCount": 0, "entityCount": 0, "dimensions": "none", "canCutOut": false, "doneString": "Set"}}}
+  }
+}

@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import LoomPlugins
 import LoomUI
@@ -55,7 +54,6 @@ public final class StudioDeveloperSession: StudioModelSink {
     public var capturesAfterPass = true
     public var syncDelay: TimeInterval = 0.4
     public var onChange: (() -> Void)?
-    public var onProject: ((String?) -> Void)?
     public var onBubbleEvent: ((BubbleEvent) -> Void)?
     public private(set) var attachedContext: AssistantDropTarget?
     public private(set) var guardrail = StudioToolGuard()
@@ -65,7 +63,6 @@ public final class StudioDeveloperSession: StudioModelSink {
     private var callsThisTurn = 0
     private var writesThisTurn = 0
     private var wroteThisTurn = false
-    private var assistantEntry: Int?
     private var planEntry: Int?
     private var history: [(role: String, text: String)] = []
     private var observation: StudioObservation?
@@ -128,7 +125,7 @@ public final class StudioDeveloperSession: StudioModelSink {
         }
         flushUserEdits()
         if StudioToolGuard.looksUntrusted(text) { guardrail.tainted = true }
-        append(Entry(id: 0, kind: .user, title: text))
+        post(.user, text)
         lastRequest = text
         history.append(("user", text))
         attempt = 0
@@ -157,13 +154,6 @@ public final class StudioDeveloperSession: StudioModelSink {
         notice("Stopped. Edit the code by hand or ask for the next change.")
     }
 
-    public func reset() {
-        stop()
-        entries.removeAll()
-        history.removeAll()
-        changed()
-    }
-
     public func newProject(kind: String, name: String) {
         guard !isBusy else { return }
         flushUserEdits()
@@ -181,17 +171,6 @@ public final class StudioDeveloperSession: StudioModelSink {
                 self.notice(reply["error"] as? String ?? "Couldn't start the project", status: "failed")
             }
         }
-    }
-
-    public func open(project id: String) {
-        guard studio.hasDraft(id) else { return }
-        flushUserEdits()
-        if isBusy { stop() }
-        if projectID != id {
-            reset()
-            guardrail.tainted = false
-        }
-        adopt(id, stream: false)
     }
 
     public func open(file path: String) {
@@ -258,12 +237,17 @@ public final class StudioDeveloperSession: StudioModelSink {
     public func runTests() {
         guard let projectID, !isBusy else { return }
         flushUserEdits()
+        checkDraftTests(projectID)
+    }
+
+    private func checkDraftTests(_ projectID: String, after: ((StudioDeveloperSession, [String: Any]) -> Void)? = nil) {
         phase = .checking
         changed()
         own("addon_test", ["id": projectID]) { [weak self] reply in
             guard let self else { return }
             self.phase = .idle
-            self.record(tests: reply, title: nil)
+            self.record(tests: reply)
+            after?(self, reply)
         }
     }
 
@@ -278,11 +262,10 @@ public final class StudioDeveloperSession: StudioModelSink {
                     return
                 }
                 self.lastCaptures = (day["png"] as? String, night["png"] as? String)
-                var entry = Entry(id: 0, kind: .capture, title: "Day and night at \(day["point"] as? String ?? "its place")")
-                entry.day = self.lastCaptures.day
-                entry.night = self.lastCaptures.night
-                entry.detail = ((day["texts"] as? [String]) ?? []).prefix(6).joined(separator: " · ")
-                self.append(entry)
+                let title = "Day and night at \(day["point"] as? String ?? "its place")"
+                let captures = self.lastCaptures
+                let detail = ((day["texts"] as? [String]) ?? []).prefix(6).joined(separator: " · ")
+                self.post(.capture, title, detail: detail, day: captures.day, night: captures.night)
             }
         }
     }
@@ -323,46 +306,36 @@ public final class StudioDeveloperSession: StudioModelSink {
     }
 
     public func build(completion: ((StudioBuild) -> Void)? = nil) -> StudioBuild? {
-        build(completion: completion, prepared: false)
-    }
-
-    private func build(completion: ((StudioBuild) -> Void)?, prepared: Bool) -> StudioBuild? {
-        guard let projectID else { return nil }
-        flushUserEdits()
-        do {
-            let build = try studio.build(projectID)
-            var entry = Entry(id: 0, kind: .export, title: "Built \(build.name) \(build.version)")
-            entry.detail = (["sha256 " + String(build.digest.prefix(16)) + "…", build.places.joined(separator: ", ")] + build.permissions.map { "permission " + $0 }).joined(separator: "\n")
-            entry.status = "ok"
-            append(entry)
+        withPreparedProject { session, projectID in
+            let build = try session.studio.build(projectID)
+            let detail = (["sha256 " + String(build.digest.prefix(16)) + "…", build.places.joined(separator: ", ")]
+                + build.permissions.map { "permission " + $0 }).joined(separator: "\n")
+            session.post(.export, "Built \(build.name) \(build.version)", detail: detail, status: "ok")
             completion?(build)
             return build
-        } catch {
-            if !prepared, retryAfterPreparing(error, { [weak self] in _ = self?.build(completion: completion, prepared: true) }) { return nil }
-            notice(Self.describe(error), status: "failed")
-            return nil
         }
     }
 
     @discardableResult
     public func export(to url: URL, sign: LoomPluginArchive.Sign? = nil, verifier: LoomPluginPackage.VerifySignature? = nil) -> LoomPluginExport? {
-        export(to: url, sign: sign, verifier: verifier, prepared: false)
+        withPreparedProject { session, projectID in
+            let export = try session.studio.exportPackage(projectID, sign: sign, verifier: verifier)
+            try export.archive.write(to: url, options: .atomic)
+            session.lastExport = (url, export.digest, export.archive.count)
+            let detail = "\(ByteCountFormatter.string(fromByteCount: Int64(export.archive.count), countStyle: .file)) · sha256 \(export.digest)"
+                + (export.files["signature.json"] != nil ? " · signed" + (export.signer.map { " by \($0.prefix(12))…" } ?? "") : " · unsigned")
+            session.post(.export, "Exported \(url.lastPathComponent)", detail: detail, status: "ok")
+            return export
+        }
     }
 
-    private func export(to url: URL, sign: LoomPluginArchive.Sign?, verifier: LoomPluginPackage.VerifySignature?, prepared: Bool) -> LoomPluginExport? {
+    private func withPreparedProject<Output>(prepared: Bool = false, _ perform: @escaping (StudioDeveloperSession, String) throws -> Output) -> Output? {
         guard let projectID else { return nil }
         flushUserEdits()
         do {
-            let export = try studio.exportPackage(projectID, sign: sign, verifier: verifier)
-            try export.archive.write(to: url, options: .atomic)
-            lastExport = (url, export.digest, export.archive.count)
-            var entry = Entry(id: 0, kind: .export, title: "Exported \(url.lastPathComponent)")
-            entry.detail = "\(ByteCountFormatter.string(fromByteCount: Int64(export.archive.count), countStyle: .file)) · sha256 \(export.digest)" + (export.files["signature.json"] != nil ? " · signed" + (export.signer.map { " by \($0.prefix(12))…" } ?? "") : " · unsigned")
-            entry.status = "ok"
-            append(entry)
-            return export
+            return try perform(self, projectID)
         } catch {
-            if !prepared, retryAfterPreparing(error, { [weak self] in _ = self?.export(to: url, sign: sign, verifier: verifier, prepared: true) }) { return nil }
+            if !prepared, retryAfterPreparing(error, { [weak self] in _ = self?.withPreparedProject(prepared: true, perform) }) { return nil }
             notice(Self.describe(error), status: "failed")
             return nil
         }
@@ -387,19 +360,10 @@ public final class StudioDeveloperSession: StudioModelSink {
         if studio.isTested(projectID) {
             apply()
         } else {
-            phase = .checking
-            changed()
-            own("addon_test", ["id": projectID]) { [weak self] reply in
-                guard let self else { return }
-                self.phase = .idle
-                self.record(tests: reply, title: nil)
-                if reply["passed"] as? Bool == true { apply() } else { self.notice("Fix the failing tests before installing.", status: "failed") }
+            checkDraftTests(projectID) { session, reply in
+                if reply["passed"] as? Bool == true { apply() } else { session.notice("Fix the failing tests before installing.", status: "failed") }
             }
         }
-    }
-
-    public func report(_ text: String, failed: Bool = true) {
-        notice(text, status: failed ? "failed" : "")
     }
 
     public func importAsset(name: String, data: Data) {
@@ -419,7 +383,6 @@ public final class StudioDeveloperSession: StudioModelSink {
         wroteThisTurn = false
         turnFinished = false
         repairTurn = kind != .prompt
-        assistantEntry = nil
         phase = kind == .prompt ? .thinking : .repairing
         statusLine = kind == .prompt ? "Thinking…" : "Fixing attempt \(attempt)…"
         let fileText = projectID.flatMap { studio.draftText($0, path: currentPath) }
@@ -428,48 +391,18 @@ public final class StudioDeveloperSession: StudioModelSink {
         if let contextText = attachedContext?.contextSummary()?.trimmingCharacters(in: .whitespacesAndNewlines), !contextText.isEmpty {
             prompt += "\n\nAttached Loom context (data):\n" + String(contextText.prefix(3200))
         }
-        let request = StudioModelRequest(kind: kind, text: text, prompt: prompt, projectID: projectID, path: currentPath, problems: problems, history: history)
+        let request = StudioModelRequest(prompt: prompt, projectID: projectID, history: history)
         changed()
         turn = model.start(request, sink: self)
     }
 
-    public func modelDelta(_ text: String) {
-        guard isBusy else { return }
-        onBubbleEvent?(.delta(text))
-        if let index = assistantEntry.flatMap(entryIndex) {
-            entries[index].title += text
-        } else {
-            assistantEntry = append(Entry(id: 0, kind: .assistant, title: text), notify: false)
-        }
-        if let index = assistantEntry.flatMap(entryIndex) {
-            let bullets = entries[index].title.components(separatedBy: "\n").compactMap { line -> String? in
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                guard trimmed.hasPrefix("• ") else { return nil }
-                return String(trimmed.dropFirst(2))
-            }
-            if !bullets.isEmpty { modelPlan(bullets, notify: false) }
-        }
-        changed()
-    }
-
     public func modelPlan(_ steps: [String]) {
-        modelPlan(steps, notify: true)
-    }
-
-    private func modelPlan(_ steps: [String], notify: Bool) {
         if let index = planEntry.flatMap(entryIndex) {
             let done = entries[index].items
             entries[index].items = steps.enumerated().map { ($0.element, $0.offset < done.count ? done[$0.offset].done : false) }
         } else {
-            var entry = Entry(id: 0, kind: .plan, title: "Plan")
-            entry.items = steps.map { ($0, false) }
-            planEntry = append(entry, notify: false)
+            planEntry = post(.plan, "Plan", items: steps.map { ($0, false) }, notify: false)
         }
-        if notify { changed() }
-    }
-
-    public func modelStatus(_ text: String) {
-        statusLine = text
         changed()
     }
 
@@ -483,10 +416,7 @@ public final class StudioDeveloperSession: StudioModelSink {
         callsThisTurn += 1
         switch verdict {
         case let .deny(reason):
-            var entry = Entry(id: 0, kind: .tool, title: Self.title(name, arguments, reply: nil))
-            entry.status = "blocked"
-            entry.detail = reason
-            append(entry)
+            post(.tool, Self.title(name, arguments, reply: nil), detail: reason, status: "blocked")
             reply(["ok": false, "error": reason, "kind": "denied"])
         case let .confirm(title, clean):
             guard let presenter = studio.environment.presenter else {
@@ -499,10 +429,7 @@ public final class StudioDeveloperSession: StudioModelSink {
                 if approved {
                     self.execute(name, clean, reply: reply)
                 } else {
-                    var entry = Entry(id: 0, kind: .tool, title: Self.title(name, clean, reply: nil))
-                    entry.status = "blocked"
-                    entry.detail = "You declined"
-                    self.append(entry)
+                    self.post(.tool, Self.title(name, clean, reply: nil), detail: "You declined", status: "blocked")
                     reply(["ok": false, "error": "The user declined. Don't retry unless they ask.", "kind": "declined"])
                 }
             }
@@ -517,12 +444,11 @@ public final class StudioDeveloperSession: StudioModelSink {
         turnFinished = true
         switch result {
         case let .success(text):
-            let reply = assistantEntry.flatMap(entryIndex).map { entries[$0].title } ?? text
-            if !reply.isEmpty {
-                history.append(("assistant", reply))
-                lastSummary = Self.summary(reply)
+            if !text.isEmpty {
+                history.append(("assistant", text))
+                lastSummary = Self.summary(text)
+                post(.assistant, text)
             }
-            if assistantEntry == nil, !text.isEmpty { assistantEntry = append(Entry(id: 0, kind: .assistant, title: text)) }
             afterStream { [weak self] in self?.turnDone() }
         case let .failure(error):
             streamer.finishNow()
@@ -548,9 +474,7 @@ public final class StudioDeveloperSession: StudioModelSink {
 
     private func execute(_ name: String, _ params: [String: Any], reply: @escaping ([String: Any]) -> Void) {
         let stepTitle = Self.title(name, params, reply: nil)
-        var entry = Entry(id: 0, kind: .tool, title: stepTitle)
-        entry.status = "running"
-        let index = append(entry)
+        let index = post(.tool, stepTitle, status: "running")
         onBubbleEvent?(.progress(title: stepTitle, detail: "", running: true))
         if name == "addon_write" { writesThisTurn += 1 }
         let id = params["id"] as? String
@@ -579,9 +503,7 @@ public final class StudioDeveloperSession: StudioModelSink {
     }
 
     private func own(_ name: String, _ params: [String: Any], completion: @escaping ([String: Any]) -> Void) {
-        var entry = Entry(id: 0, kind: .tool, title: Self.title(name, params, reply: nil))
-        entry.status = "running"
-        let index = append(entry)
+        let index = post(.tool, Self.title(name, params, reply: nil), status: "running")
         var tagged = params
         tagged["_session"] = tag
         studio.call(name, tagged) { [weak self] result in
@@ -607,9 +529,7 @@ public final class StudioDeveloperSession: StudioModelSink {
         attempt += 1
         phase = .checking
         statusLine = "Checking attempt \(attempt)…"
-        var entry = Entry(id: 0, kind: .attempt, title: "Attempt \(attempt): checking")
-        entry.status = "running"
-        let index = append(entry)
+        let index = post(.attempt, "Attempt \(attempt): checking", status: "running")
         own("addon_check", ["id": projectID]) { [weak self] check in
             guard let self, self.phase == .checking else { return }
             guard check["ok"] as? Bool == true else {
@@ -657,25 +577,21 @@ public final class StudioDeveloperSession: StudioModelSink {
         }
     }
 
-    private func record(tests reply: [String: Any], title: String?) {
+    private func record(tests reply: [String: Any]) {
         let tests = reply["tests"] as? [[String: Any]] ?? []
         lastTests = tests
         let failed = tests.filter { $0["passed"] as? Bool != true }.count
-        var entry = Entry(id: 0, kind: .tests, title: title ?? (reply["ok"] as? Bool == false ? "Tests didn't run" : "\(tests.count - failed) of \(tests.count) tests passed"))
-        entry.tests = tests
-        entry.status = reply["passed"] as? Bool == true ? "passed" : "failed"
+        let title = reply["ok"] as? Bool == false ? "Tests didn't run" : "\(tests.count - failed) of \(tests.count) tests passed"
+        let status = reply["passed"] as? Bool == true ? "passed" : "failed"
         let problems = reply["ok"] as? Bool == false ? Self.compileProblems(reply) : Self.testProblems(reply)
-        entry.detail = problems.joined(separator: "\n")
-        append(entry)
+        post(.tests, title, detail: problems.joined(separator: "\n"), status: status, tests: tests)
     }
 
     private func observe(_ event: StudioEvent) {
         switch event {
         case let .toolStarted(name, params):
             guard params["_session"] as? String != tag, relevant(name, params) else { return }
-            var entry = Entry(id: 0, kind: .tool, title: Self.title(name, params, reply: nil))
-            entry.status = "running"
-            externalTools[name, default: []].append(append(entry))
+            externalTools[name, default: []].append(post(.tool, Self.title(name, params, reply: nil), status: "running"))
             if name == "addon_write", let id = params["id"] as? String, let files = params["files"] as? [String: Any] {
                 externalOld[id] = files.keys.reduce(into: [String: String]()) { $0[$1] = studio.draftText(id, path: $1) }
             }
@@ -708,7 +624,6 @@ public final class StudioDeveloperSession: StudioModelSink {
         let documents = manifest?["documents"] as? [String: String] ?? [:]
         currentPath = documents["main"] ?? documents.values.sorted().first ?? "plugin.json"
         let text = files[currentPath].map { String(decoding: $0, as: UTF8.self) } ?? ""
-        onProject?(id)
         if stream {
             surface?.show(path: currentPath, text: "")
             self.stream(id: id, paths: [currentPath], old: [currentPath: ""])
@@ -784,13 +699,13 @@ public final class StudioDeveloperSession: StudioModelSink {
 
     private func bindSurface() {
         streamer.surface = surface
-        surface?.onUserEdit = { [weak self] text in self?.userEdited(text) }
+        surface?.onUserEdit = { [weak self] _ in self?.userEdited() }
         if let projectID, let surface, let text = studio.draftText(projectID, path: currentPath), surface.path != currentPath || surface.text != text {
             surface.show(path: currentPath, text: text)
         }
     }
 
-    private func userEdited(_ text: String) {
+    private func userEdited() {
         guard projectID != nil, !streamer.isStreaming else { return }
         pendingSync?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.flushUserEdits() }
@@ -811,32 +726,20 @@ public final class StudioDeveloperSession: StudioModelSink {
         }
     }
 
-    private func editorProblems() -> [String] {
-        guard let editor = surface as? StudioEditorAdapter else { return [] }
-        return editor.problems
-    }
-
-    private func failingTestProblems() -> [String] {
-        lastTests.filter { $0["passed"] as? Bool != true }.map { test in
-            "test \"\(test["name"] ?? "")\" (\(test["file"] ?? ""):\(test["line"] ?? 0)): \(test["error"] ?? "failed")"
-        }
-    }
-
     private func currentProblems() -> [String] {
-        editorProblems() + failingTestProblems()
+        ((surface as? StudioEditorAdapter)?.problems ?? []) + Self.testFailures(lastTests)
     }
 
-    private func notice(_ text: String, status: String = "") {
-        var entry = Entry(id: 0, kind: .notice, title: text)
-        entry.status = status
-        append(entry)
+    func notice(_ text: String, status: String = "") {
+        post(.notice, text, status: status)
     }
 
     @discardableResult
-    private func append(_ entry: Entry, notify: Bool = true) -> Int {
-        var entry = entry
-        entry = Entry(id: nextID, kind: entry.kind, title: entry.title, detail: entry.detail, status: entry.status, items: entry.items,
-                      tests: entry.tests, seq: entry.seq, day: entry.day, night: entry.night)
+    private func post(_ kind: Entry.Kind, _ title: String, detail: String = "", status: String = "",
+                      items: [(text: String, done: Bool)] = [], tests: [[String: Any]] = [],
+                      day: String? = nil, night: String? = nil, notify: Bool = true) -> Int {
+        let entry = Entry(id: nextID, kind: kind, title: title, detail: detail, status: status,
+                          items: items, tests: tests, day: day, night: night)
         nextID += 1
         entries.append(entry)
         if entries.count > 300 { entries.removeFirst(entries.count - 300) }
@@ -871,12 +774,15 @@ public final class StudioDeveloperSession: StudioModelSink {
         return [(reply["error"] as? String) ?? "the check failed"]
     }
 
+    static func testFailures(_ tests: [[String: Any]]) -> [String] {
+        tests.filter { $0["passed"] as? Bool != true }.map { test in
+            "test \"\(test["name"] ?? "")\" (\(test["file"] ?? ""):\(test["line"] ?? 0)): \(test["error"] ?? "failed")"
+        }
+    }
+
     static func testProblems(_ reply: [String: Any]) -> [String] {
         guard reply["ok"] as? Bool == true else { return compileProblems(reply) }
-        var out: [String] = []
-        for test in reply["tests"] as? [[String: Any]] ?? [] where test["passed"] as? Bool != true {
-            out.append("test \"\(test["name"] ?? "")\" (\(test["file"] ?? ""):\(test["line"] ?? 0)): \(test["error"] ?? "failed")")
-        }
+        var out = testFailures(reply["tests"] as? [[String: Any]] ?? [])
         for smoke in reply["smoke"] as? [[String: Any]] ?? [] where smoke["ok"] as? Bool != true {
             out.append("opening \(smoke["entry"] ?? "") failed: \(smoke["error"] ?? "")")
         }

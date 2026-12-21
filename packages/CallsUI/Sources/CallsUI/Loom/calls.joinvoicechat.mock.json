@@ -1,0 +1,13 @@
+{
+  "width": 250,
+  "height": 250,
+  "state": {"peerId": "42", "callTitle": null, "participants": 3},
+  "libraries": {
+    "peers.peer": {"value": {"id": "42", "kind": "group", "title": "Weekly Sync", "firstName": "", "lastName": "", "phone": "", "deleted": false, "avatar": "peer:42"}}
+  },
+  "scenarios": {
+    "titled": {"state": {"callTitle": "Design and Engineering Video Coordination", "participants": 25}},
+    "user": {"libraries": {"peers.peer": {"value": {"id": "42", "kind": "user", "title": "Anna Petrova", "firstName": "Anna", "lastName": "Petrova", "phone": "", "deleted": false, "avatar": "peer:42"}}}},
+    "deleted": {"state": {"participants": 0}, "libraries": {"peers.peer": {"value": {"id": "42", "kind": "user", "title": "", "firstName": "", "lastName": "", "phone": "", "deleted": true, "avatar": "peer:42"}}}}
+  }
+}

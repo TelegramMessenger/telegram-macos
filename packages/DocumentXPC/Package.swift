@@ -12,14 +12,29 @@ let package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Svg", path: "../Svg"),
         .package(name: "SwiftMath", path: "../SwiftMath"),
-        .package(name: "OCR", path: "../OCR"),
-        .package(name: "TGPassportMRZ", path: "../TGPassportMRZ"),
         .package(name: "libphonenumber", path: "../../submodules/telegram-ios/submodules/libphonenumber"),
     ],
     targets: [
-        .target(name: "DocumentXPC", dependencies: ["DocumentNative"], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
-        .target(name: "DocumentNative"),
-        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentNative", "Svg", "SwiftMath", "OCR", "TGPassportMRZ", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate")], linkerSettings: [.linkedFramework("PDFKit"), .linkedFramework("Vision"), .linkedFramework("CoreVideo"), .linkedFramework("Security"), .linkedFramework("Contacts"), .linkedFramework("Accelerate")]),
-        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentServer", "libphonenumber", "OCR"]),
-    ]
+        .target(
+            name: "OCR",
+            dependencies: [],
+            path: "Sources/OCR",
+            publicHeadersPath: "PublicHeaders",
+            cSettings: [
+                .headerSearchPath("PublicHeaders/ocr"),
+            ]),
+        .target(
+            name: "TGPassportMRZ",
+            dependencies: [],
+            path: "Sources/TGPassportMRZ",
+            publicHeadersPath: "."),
+        .target(name: "DocumentXPC", dependencies: [
+            "DocumentNative",
+            .product(name: "BoundedMemory", package: "BoundedInflate")
+        ], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
+        .target(name: "DocumentNative", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
+        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentNative", "Svg", "SwiftMath", "OCR", "TGPassportMRZ", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("PDFKit"), .linkedFramework("Vision"), .linkedFramework("CoreVideo"), .linkedFramework("Security"), .linkedFramework("Contacts"), .linkedFramework("Accelerate")]),
+        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate")]),
+    ],
+    cxxLanguageStandard: .cxx20
 )

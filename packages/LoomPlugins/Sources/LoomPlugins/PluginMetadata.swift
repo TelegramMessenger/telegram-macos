@@ -158,6 +158,17 @@ public enum LoomPluginMetadata {
         return try LoomAssetMetadataDecoder.decode(type, from: value, userInfo: userInfo)
     }
 
+    static func readOptional<T: Decodable>(_ type: T.Type, at url: URL, upTo limit: Int) throws -> T? {
+        guard let data = try? read(url, upTo: limit) else { return nil }
+        do {
+            return try decode(type, from: data)
+        } catch let error as LoomCompilation.Failure where error.transient {
+            throw error
+        } catch {
+            return nil
+        }
+    }
+
     static func read(_ url: URL, upTo limit: Int) throws -> Data {
         let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }

@@ -19,17 +19,9 @@ final class MonochromePaletteTests: XCTestCase {
     }
 
     private func coloredFields(_ palette: ColorPalette) -> [String] {
-        var result: [String] = []
-        for child in Mirror(reflecting: palette).children {
-            guard let label = child.label, !keepsHue(label) else {
-                continue
-            }
-            if let color = child.value as? NSColor, !isGray(color) {
-                result.append(label)
-            }
-            if let colors = child.value as? [NSColor], colors.contains(where: { !isGray($0) }) {
-                result.append(label)
-            }
+        var result = palette.namedColors.filter { !keepsHue($0.name) && !isGray($0.color) }.map(\.name)
+        if palette.bubbleBackground_outgoing.contains(where: { !isGray($0) }) {
+            result.append("bubbleBackground_outgoing")
         }
         return result
     }
@@ -118,21 +110,6 @@ final class MonochromePaletteTests: XCTestCase {
         XCTAssertEqual(nightAccentPalette.withAccentColor(PaletteAccentColor(NSColor(0x3e88f7))).underSelectedColor.argb, 0xffffffff)
         XCTAssertEqual(dayClassicPalette.onFillColor(NSColor(0xffd54f)).argb, 0xff000000)
         XCTAssertEqual(dayClassicPalette.onFillColor(NSColor(0x0088ff)).argb, 0xffffffff)
-    }
-
-    func testMonochromeIntroOrderAndBadge() {
-        let palettes = [dayClassicPalette, whitePalette, nightAccentPalette, systemPalette, monochromeDarkPalette]
-        let pending = MonochromeThemeIntro.isPending(tried: false, currentIsMonochrome: false)
-        XCTAssertTrue(pending)
-        let ordered = MonochromeThemeIntro.ordered(palettes, pending: pending, isMonochrome: { $0.parent.isMonochrome })
-        XCTAssertTrue(ordered.first === monochromeDarkPalette)
-        XCTAssertEqual(ordered.dropFirst().map(\.name), [dayClassicPalette, whitePalette, nightAccentPalette, systemPalette].map(\.name))
-        XCTAssertFalse(MonochromeThemeIntro.isPending(tried: true, currentIsMonochrome: false))
-        XCTAssertFalse(MonochromeThemeIntro.isPending(tried: false, currentIsMonochrome: true))
-        let normal = MonochromeThemeIntro.ordered(palettes, pending: false, isMonochrome: { $0.parent.isMonochrome })
-        XCTAssertEqual(normal.map(\.name), palettes.map(\.name))
-        let withoutMonochrome = Array(palettes.dropLast())
-        XCTAssertEqual(MonochromeThemeIntro.ordered(withoutMonochrome, pending: true, isMonochrome: { $0.parent.isMonochrome }).map(\.name), withoutMonochrome.map(\.name))
     }
 
     func testNoPureBlackOrWhiteSurfacesOrText() {

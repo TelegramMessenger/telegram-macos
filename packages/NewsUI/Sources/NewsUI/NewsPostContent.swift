@@ -1,34 +1,39 @@
 import LoomCore
 import LoomUI
 import Cocoa
-import TGUIKit
+import LoomAppKit
 import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
-import TelegramMediaUtils
-import Localization
+import TelegramMedia
+import SwiftSignalKit
 
 public struct NewsNativePostContent {
     public let key: String
+
+    func mountKey(recommendation: EngineFeedRecommendation?, surface: EngineFeedSurface) -> String {
+        let attribution = recommendation.map { "\($0.messageId):\($0.id.map(String.init) ?? ""):\($0.rank)" } ?? ""
+        return "\(surface.rawValue):\(attribution):\(key)"
+    }
     public let size: CGSize
     public let textOrigin: CGPoint
-    public let fontSize: CGFloat
     public let collapsedHeight: CGFloat?
     public let shortCollapsedHeight: CGFloat?
     public let shortCollapsedLineEnd: CGPoint?
     public let makeView: () -> NSView
+    public var openLink: (NSView, NSPoint) -> Bool = { _, _ in false }
+    public var claimOwner: (AnyObject) -> AnyObject? = { _ in nil }
     public var timings = ""
     public var drawn: NewsDrawnPostBody?
     var registration: NewsDrawnPostRegistration?
     public var drawnPreview: NewsDrawnPostPreview?
     var previewRegistration: NewsDrawnPreviewRegistration?
 
-    public init(key: String, size: CGSize, textOrigin: CGPoint, fontSize: CGFloat, collapsedHeight: CGFloat?, shortCollapsedHeight: CGFloat? = nil, shortCollapsedLineEnd: CGPoint? = nil, makeView: @escaping () -> NSView) {
+    public init(key: String, size: CGSize, textOrigin: CGPoint, collapsedHeight: CGFloat?, shortCollapsedHeight: CGFloat? = nil, shortCollapsedLineEnd: CGPoint? = nil, makeView: @escaping () -> NSView = { NSView(frame: .zero) }) {
         self.key = key
         self.size = size
         self.textOrigin = textOrigin
-        self.fontSize = fontSize
         self.collapsedHeight = collapsedHeight
         self.shortCollapsedHeight = shortCollapsedHeight
         self.shortCollapsedLineEnd = shortCollapsedLineEnd
@@ -40,7 +45,9 @@ public struct NewsDrawnPostBody {
     public let text: LoomHostTextLayout
     public let openLink: (String) -> Bool
 
-    public init(text: LoomHostTextLayout, openLink: @escaping (String) -> Bool) {
+    public let linkInfo: (String) -> (String, String)?
+    public init(text: LoomHostTextLayout, linkInfo: @escaping (String) -> (String, String)?, openLink: @escaping (String) -> Bool) {
+        self.linkInfo = linkInfo
         self.text = text
         self.openLink = openLink
     }
@@ -69,28 +76,13 @@ public struct NewsDrawnPostPreview {
 
 final class NewsDrawnPreviewRegistration {
     let parts: Value
-    private let ids: [String]
-    private let registry: LoomHostText
+    private let texts: [NewsDrawnPostRegistration]
 
     init(_ preview: NewsDrawnPostPreview, registry: LoomHostText) {
-        self.registry = registry
-        var ids: [String] = []
-        var parts: [Value] = []
-        for part in preview.parts {
-            let id = NewsDrawnPostRegistration.nextId()
-            let generation = registry.register(id, part.text)
-            ids.append(id)
-            parts.append(.record(LoomRecord(["s": LoomHostText.spans(id: id, generation: generation, text: part.text.string as String),
-                                             "x": .double(Double(part.origin.x)), "y": .double(Double(part.origin.y))])))
-        }
-        self.ids = ids
-        self.parts = .list(parts)
-    }
-
-    deinit {
-        for id in ids {
-            registry.unregister(id)
-        }
+        texts = preview.parts.map { NewsDrawnPostRegistration($0.text, registry: registry) }
+        parts = .list(zip(texts, preview.parts).map { text, part in
+            .record(LoomRecord(["s": text.spans, "x": .double(Double(part.origin.x)), "y": .double(Double(part.origin.y))]))
+        })
     }
 }
 
@@ -156,7 +148,7 @@ final class NewsDrawnPostRegistration {
     private let id: String
     private let registry: LoomHostText
 
-    static func nextId() -> String {
+    private static func nextId() -> String {
         lock.lock()
         counter += 1
         let number = counter
@@ -164,11 +156,11 @@ final class NewsDrawnPostRegistration {
         return "news/\(number)"
     }
 
-    init(_ drawn: NewsDrawnPostBody, registry: LoomHostText) {
+    init(_ text: LoomHostTextLayout, registry: LoomHostText) {
         id = NewsDrawnPostRegistration.nextId()
         self.registry = registry
-        let generation = registry.register(id, drawn.text)
-        spans = LoomHostText.spans(id: id, generation: generation, text: drawn.text.string as String)
+        let generation = registry.register(id, text)
+        spans = LoomHostText.spans(id: id, generation: generation, text: text.string as String)
     }
 
     deinit {
@@ -188,28 +180,25 @@ final class NewsPostContentCache {
     }
 
     private final class Entry: NSObject {
-        let message: Message
-        let album: [Message]
-        let appearance: Appearance
+        let post: NewsPost
+        let appearance = appAppearance
         let column: CGFloat
         let fontSize: CGFloat
-        let recommendations: [EngineFeedRecommendation]
-        let surface: EngineFeedSurface
-        let translateTo: String?
         let body: NewsNativePostContent?
         let preview: NewsNativePostContent?
 
         init(post: NewsPost, column: CGFloat, fontSize: CGFloat, body: NewsNativePostContent?, preview: NewsNativePostContent?) {
-            message = post.message
-            translateTo = post.translateTo
-            album = post.albumMessages
-            appearance = appAppearance
+            self.post = post
             self.column = column
             self.fontSize = fontSize
-            self.recommendations = post.recommendations
-            self.surface = post.surface
             self.body = body
             self.preview = preview
+        }
+
+        func matches(_ other: NewsPost, column: CGFloat, fontSize: CGFloat) -> Bool {
+            post.message === other.message && self.column == column && self.fontSize == fontSize && appearance == appAppearance
+                && post.recommendations == other.recommendations && post.surface == other.surface && post.translateTo == other.translateTo
+                && post.albumMessages.elementsEqual(other.albumMessages, by: ===)
         }
     }
 
@@ -223,7 +212,7 @@ final class NewsPostContentCache {
     private func registered(_ content: NewsNativePostContent?) -> NewsNativePostContent? {
         guard var content else { return nil }
         if let drawn = content.drawn {
-            content.registration = NewsDrawnPostRegistration(drawn, registry: hostText)
+            content.registration = NewsDrawnPostRegistration(drawn.text, registry: hostText)
         }
         if let preview = content.drawnPreview {
             content.previewRegistration = NewsDrawnPreviewRegistration(preview, registry: hostText)
@@ -242,13 +231,10 @@ final class NewsPostContentCache {
         entriesLock.lock()
         let cached = entries.object(forKey: key)
         entriesLock.unlock()
-        if let entry = cached, entry.message === post.message, entry.column == column, entry.fontSize == fontSize, entry.appearance == appAppearance, entry.recommendations == post.recommendations, entry.surface == post.surface, entry.translateTo == post.translateTo, entry.album.count == post.albumMessages.count, zip(entry.album, post.albumMessages).allSatisfy({ $0 === $1 }) {
+        if let entry = cached, entry.matches(post, column: column, fontSize: fontSize) {
             return (entry.body, entry.preview, entry)
         }
-        let gallery = post.galleryItems
-        let remaining = post.message.media.filter { media in !gallery.contains(where: { $0.1.isEqual(to: media) }) }
-        let pages = remaining.filter { $0 is TelegramMediaWebpage }
-        let attributes = NewsPostContentCache.bodyAttributes(post.message.attributes)
+        let pages = post.message.media.filter { $0 is TelegramMediaWebpage }
         let message = NewsPostContentCache.bodyMessage(NewsPostContentCache.translated(post.message, to: post.translateTo))
         let report: (MessageId, EngineFeedAction) -> Void = { [service = self.service] id, action in
             post.report(action, service: service, messageId: id)
@@ -260,21 +246,21 @@ final class NewsPostContentCache {
             )
             switch destination {
             case let .post(id, recommendation):
-                AppActions.perform(.newsOpenMessage, context, (id, recommendation))
+                AppActions.perform(.newsOpenMessage, context, (id, recommendation, peerId == origin.peerId ? post.translationVisit : nil))
             case let .channel(id, recommendation, reportOpen):
                 if reportOpen {
                     post.report(.openChannel, service: service, messageId: origin)
                 }
-                AppActions.perform(.newsOpenPeer, context, (id, recommendation))
+                AppActions.perform(.newsOpenPeer, context, (id, recommendation, peerId == origin.peerId ? post.translationVisit : nil))
             }
         }
         let bodyStarted = CACurrentMediaTime()
         let body = NewsFeedTrace.section("content") { registered(AppActions.perform(.newsMakePostContent, context, (message, column, fontSize, report, openPeer)) ?? nil) }
         let previewStarted = CACurrentMediaTime()
-        let preview = pages.isEmpty ? nil : registered(AppActions.perform(.newsMakePostContent, context, (post.message.withUpdatedText("").withUpdatedMedia(pages).withUpdatedAttributes(attributes), column, fontSize, report, openPeer)) ?? nil)
+        let preview = pages.isEmpty ? nil : registered(AppActions.perform(.newsMakePostContent, context, (post.message.withUpdatedText("").withUpdatedMedia(pages).withUpdatedAttributes(Self.bodyAttributes(post.message.attributes)), column, fontSize, report, openPeer)) ?? nil)
         let previewEnded = CACurrentMediaTime()
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.log("content \(post.identity) main \(Thread.isMainThread) drawn \(body?.drawn != nil) total \(String(format: "%.2f", (previewEnded - bodyStarted) * 1000)) ms body \(String(format: "%.2f", (previewStarted - bodyStarted) * 1000)) ms [\(body?.timings ?? "")] preview \(String(format: "%.2f", (previewEnded - previewStarted) * 1000)) ms previewDrawn \(preview?.drawnPreview != nil) {\(preview?.timings ?? "")}\(previewEnded - bodyStarted > NewsPostContentCache.slowContent ? " slow" : "") text \(message.text.count) entities \(message.textEntitiesAttribute?.entities.count ?? 0) media \(post.message.media.map { String(describing: type(of: $0)) }.joined(separator: ","))")
+            NewsFeedTrace.log("content \(post.identity) main \(Thread.isMainThread) drawn \(body?.drawn != nil) total \(NewsFeedTrace.ms(from: bodyStarted, to: previewEnded, digits: 2)) ms body \(NewsFeedTrace.ms(from: bodyStarted, to: previewStarted, digits: 2)) ms [\(body?.timings ?? "")] preview \(NewsFeedTrace.ms(from: previewStarted, to: previewEnded, digits: 2)) ms previewDrawn \(preview?.drawnPreview != nil) {\(preview?.timings ?? "")}\(previewEnded - bodyStarted > NewsPostContentCache.slowContent ? " slow" : "") text \(message.text.count) entities \(message.textEntitiesAttribute?.entities.count ?? 0) media \(post.message.media.map { String(describing: type(of: $0)) }.joined(separator: ","))")
         }
         let entry = Entry(post: post, column: column, fontSize: fontSize, body: body, preview: preview)
         entriesLock.lock()
@@ -331,11 +317,11 @@ struct NewsExpandedPostLayout {
     let columnWidth: CGFloat
     let bodyFrame: CGRect
     let previewFrame: CGRect
-    let galleryFrame: CGRect
+    let galleryY: CGFloat
     let galleryItems: [CGRect]
     let gallerySize: CGSize
     let files: [NewsPostFile]
-    let filesFrame: CGRect
+    let filesY: CGFloat
     let height: CGFloat
     let fullHeight: CGFloat
     let fullTailStart: CGFloat
@@ -346,33 +332,20 @@ struct NewsExpandedPostLayout {
     let actionsY: CGFloat?
     let moreInline: CGPoint?
 
-    static let padding: CGFloat = 12
     static let readerFontSize: CGFloat = 15
-    static let bodyHeadroom: CGFloat = 4
-    private static let moreInlineLock = NSLock()
-    private static var cachedMoreInline: (title: String, width: CGFloat)?
+    private static let cachedMoreInline = Atomic<(title: String, width: CGFloat)?>(value: nil)
 
-    static var moreInlineTitle: String { "… " + L.news.expandedPostViewShowMore }
     static var moreInlineWidth: CGFloat {
-        let title = moreInlineTitle
-        moreInlineLock.lock()
-        if let cached = cachedMoreInline, cached.title == title {
-            moreInlineLock.unlock()
+        let title = "… " + L.news.expandedPostViewShowMore
+        if let cached = cachedMoreInline.with({ $0 }), cached.title == title {
             return cached.width
         }
-        moreInlineLock.unlock()
-        let width = ceil(TextSystem.shapeAttributedText(.initialize(string: title, font: .normal(readerFontSize)), maxWidth: 400, alignment: .natural, lineLimit: 1)?.size.width ?? 90) + 4
-        moreInlineLock.lock()
-        cachedMoreInline = (title, width)
-        moreInlineLock.unlock()
+        let width = ceil(LoomCoreTextBackend.Label(title, font: .normal(readerFontSize)).layout(width: 400, lineLimit: 1, alignment: .natural)?.size.width ?? 90) + 4
+        _ = cachedMoreInline.swap((title, width))
         return width
     }
-    static let actionsHeight: CGFloat = 30
-    static let readerBottomPadding: CGFloat = 6
-    static let spacing: CGFloat = 6
-    static let moreHeight: CGFloat = 22
     static let nameFontSize: CGFloat = 15
-    static let nameHeight: CGFloat = ceil(TextSystem.shapeAttributedText(.initialize(string: "Wg", font: .semibold(nameFontSize)), maxWidth: 1000, alignment: .natural, lineLimit: 1)?.size.height ?? 18)
+    static let nameHeight: CGFloat = ceil(LoomCoreTextBackend.Label("Wg", font: .semibold(nameFontSize)).layout(width: 1000, lineLimit: 1, alignment: .natural)?.size.height ?? 18)
 
     init(context: any AccountContextProtocol, post: NewsPost, width: CGFloat, cache: NewsPostContentCache) {
         let column = max(30, min(660, width - 74))
@@ -383,132 +356,66 @@ struct NewsExpandedPostLayout {
         body = content.body
         preview = content.preview
         contentOwner = content.owner
-        let collapsedHeight = post.locksDisplayMode ? body?.shortCollapsedHeight : body?.collapsedHeight
+        let collapsedHeight = reader ? body?.shortCollapsedHeight : body?.collapsedHeight
         hasMore = collapsedHeight != nil && !post.isTextExpanded
         let bodyHeight = hasMore ? collapsedHeight ?? 0 : body?.size.height ?? 0
-        let headerBottom = NewsExpandedPostLayout.padding + NewsExpandedPostLayout.nameHeight
-        let bodyTop = headerBottom - NewsExpandedPostLayout.bodyHeadroom
-        bodyFrame = CGRect(x: 60, y: bodyTop, width: column, height: bodyHeight)
-        var bottom = body == nil ? headerBottom : bodyFrame.maxY
-        var placed = body != nil
-        let inlineMore = reader && hasMore ? body?.shortCollapsedLineEnd.flatMap { $0.x + 4 + NewsExpandedPostLayout.moreInlineWidth <= column ? $0 : nil } : nil
-        moreInline = inlineMore
-        if hasMore {
-            bottom = bodyFrame.maxY + (inlineMore != nil ? 0 : NewsExpandedPostLayout.moreHeight)
-        }
-        let previewY = preview == nil || !placed ? bottom : bottom + NewsExpandedPostLayout.spacing
-        previewFrame = CGRect(x: 60, y: previewY, width: column, height: preview?.size.height ?? 0)
-        if preview != nil {
-            bottom = previewFrame.maxY
-            placed = true
-        }
+
+        moreInline = reader && hasMore ? body?.shortCollapsedLineEnd.flatMap { $0.x + 4 + NewsExpandedPostLayout.moreInlineWidth <= column ? $0 : nil } : nil
         let dimensions = gallery.map { _, media -> CGSize in
             if let image = media as? TelegramMediaImage { return largestImageRepresentation(image.representations)?.dimensions.size ?? CGSize(width: 1, height: 1) }
             return (media as? TelegramMediaFile)?.dimensions?.size ?? CGSize(width: 1, height: 1)
         }
-        let grid = reader ? NewsGalleryGeometry.grid(dimensions: dimensions, columnWidth: column) : nil
-        let geometry = grid ?? NewsGalleryGeometry.layout(dimensions: dimensions, columnWidth: column)
-        isGrid = grid != nil
-        galleryItems = geometry.frames.map { $0.offsetBy(dx: 60, dy: 0) }
-        gallerySize = grid != nil ? geometry.size : CGSize(width: max(width, geometry.size.width + 74), height: geometry.size.height)
-        galleryFrame = CGRect(x: 0, y: bottom + (galleryItems.isEmpty || !placed ? 0 : NewsExpandedPostLayout.spacing), width: width, height: gallerySize.height)
-        if !galleryItems.isEmpty {
-            bottom = galleryFrame.maxY
-            placed = true
-        }
         files = NewsPostFile.items(post)
-        filesFrame = CGRect(x: 60, y: bottom + (files.isEmpty || !placed ? 0 : NewsExpandedPostLayout.spacing), width: column, height: NewsPostFile.blockHeight(files.count))
-        if !files.isEmpty {
-            bottom = filesFrame.maxY
-            placed = true
-        }
-        if reader, let reactions = NewsPostReactionsLayout(message: post.message, width: column) {
-            self.reactions = reactions
-            reactionsY = bottom + (placed ? NewsPostReactionsLayout.topSpacing : 0)
-            bottom = reactionsY + reactions.height
-            placed = true
-        } else {
-            self.reactions = nil
-            reactionsY = 0
-        }
-        if reader {
-            let actionsY = bottom + (placed ? 4 : 0)
-            self.actionsY = actionsY
-            bottom = actionsY + NewsExpandedPostLayout.actionsHeight
-            height = max(48, bottom) + NewsExpandedPostLayout.readerBottomPadding
-        } else {
-            actionsY = nil
-            height = max(48, bottom) + NewsExpandedPostLayout.padding
-        }
-        let fullBodyHeight = body?.size.height ?? 0
-        fullTailStart = bodyTop + fullBodyHeight + (preview == nil ? 0 : 6)
-        if body == nil && preview == nil && galleryItems.isEmpty && files.isEmpty {
-            fullHeight = 0
-        } else {
-            fullHeight = max(48, fullTailStart + previewFrame.height + (galleryItems.isEmpty ? 0 : 6) + gallerySize.height + (files.isEmpty ? 0 : 6 + filesFrame.height)) + 12
-        }
-    }
-}
-
-final class NewsNativePostSlot: View {
-    private var key: String?
-    private var recommendation: EngineFeedRecommendation?
-    private var surface: EngineFeedSurface?
-    private var nativeView: NSView?
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        backgroundColor = .clear
-        layer?.masksToBounds = true
-    }
-
-    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        return hit === self ? nil : hit
-    }
-
-    func openLink(atWindowPoint point: NSPoint) -> Bool {
-        guard let superview, bounds.contains(convert(point, from: nil)),
-              let text = hitTest(superview.convert(point, from: nil)) as? TextView,
-              let layout = text.textLayout, let (link, _, _, _) = layout.link(at: text.convert(point, from: nil)) else { return false }
-        layout.interactions.processURL(link)
-        return true
-    }
-
-    func update(_ content: NewsNativePostContent?, recommendation: EngineFeedRecommendation?, surface: EngineFeedSurface) {
-        guard key != content?.key || self.recommendation != recommendation || self.surface != surface else { return }
-        self.recommendation = recommendation
-        self.surface = surface
-        nativeView?.removeFromSuperview()
-        nativeView = nil
-        key = content?.key
-        if let content {
-            let view = content.makeView()
-            nativeView = view
-            addSubview(view)
-            view.layoutSubtreeIfNeeded()
-        }
+        reactions = reader ? NewsPostReactionsLayout(message: post.message, width: column) : nil
+        let measured = NewsRowMeasurement.expandedGeometry(header: Self.nameHeight, body: bodyHeight, fullBody: body?.size.height,
+                                                          preview: preview?.size.height, media: dimensions, column: column, files: files.count,
+                                                          reactions: reactions?.height, reader: reader, more: hasMore, inline: moreInline != nil)
+        let tiles = measured.gallery
+        isGrid = tiles.isGrid
+        galleryItems = tiles.tiles
+        gallerySize = CGSize(width: isGrid ? tiles.width : max(width, tiles.width + 74), height: tiles.height)
+        bodyFrame = CGRect(x: 60, y: measured.bodyY, width: column, height: bodyHeight)
+        previewFrame = CGRect(x: 60, y: measured.previewY, width: column, height: preview?.size.height ?? 0)
+        galleryY = measured.galleryY
+        filesY = measured.filesY
+        reactionsY = measured.reactionsY
+        actionsY = measured.actionsY
+        height = measured.height
+        fullTailStart = measured.fullTail
+        fullHeight = measured.fullHeight
     }
 }
 
 final class NewsPostSlotControl: LoomNativeControl {
-    private let slot = NewsNativePostSlot(frame: .zero)
-    private weak var rows: NewsFeedRows?
-
-    var view: NSView { slot }
-
+    private let content: NewsNativePostContent
+    lazy var view = claim(content.makeView())
+    private var owner: AnyObject?
+    private lazy var nativeFrame = view.frame
+    private var viewport = CGRect.zero
     var followsAncestorOpacity: Bool { true }
-
     var followsAncestorMotion: Bool { true }
+    var drawsOutsideFrame: Bool { true }
 
-    init(rows: NewsFeedRows) {
-        self.rows = rows
+    init(_ content: NewsNativePostContent) {
+        self.content = content
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        guard let content = rows?.slotContent(element.style.image) else { return }
-        slot.update(content.content, recommendation: content.recommendation, surface: content.surface)
+    private func claim<Made: AnyObject>(_ made: Made) -> Made {
+        owner = content.claimOwner(made)
+        return made
     }
+
+    func frame(for rect: CGRect) -> CGRect {
+        viewport = rect
+        return nativeFrame.offsetBy(dx: rect.minX, dy: rect.minY)
+    }
+
+    func openLink(atWindowPoint point: NSPoint, in window: NSWindow) -> Bool {
+        guard view.window === window, !view.isHiddenOrHasHiddenAncestor, let parent = view.superview else { return false }
+        let location = parent.convert(point, from: nil)
+        guard viewport.contains(location), let hit = view.hitTest(location) else { return false }
+        return content.openLink(hit, point)
+    }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }

@@ -1,0 +1,20 @@
+component RowBackdrop(height = 0, fill = "card", press = "highlight", topRadius = 0, bottomRadius = 0, clipped = true, variant = "preview") {
+    if variant == "suggestion" {
+        ZStack(alignment: .leading) {
+            content
+        }.frame(height: height).fillWidth()
+            .background(fill)
+    } else if variant == "action" {
+        ZStack(alignment: .topLeading) { content }.frame(height: height).fillWidth().mask("row").clip(clipped)
+            .hoverColor(press == "highlight" ? "highlight" : "").ripple(press == "highlight" ? "track" : "").pressColor(press == "highlight" ? "" : press)
+    } else if variant == "detail" {
+        ZStack(alignment: .topLeading) { content }.frame(height: height).fillWidth().clip().anchor(.topLeading)
+            .hoverColor(press == "highlight" ? "highlight" : "")
+            .ripple(press == "highlight" ? "track" : "")
+            .pressColor(press == "highlight" ? "" : press)
+    } else if variant == "notice" {
+        ZStack(alignment: .topLeading) { content }.background(fill).pressColor(press)
+    } else {
+        ZStack(alignment: .topLeading) { content }.frame(height: height).fillWidth().background(fill)
+    }
+}

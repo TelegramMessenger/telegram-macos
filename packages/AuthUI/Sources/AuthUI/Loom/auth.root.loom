@@ -1,75 +1,93 @@
 title "Telegram.AuthController"
 meta acceptsFocus = false
 meta background = "background"
+meta containerBackground = "background"
+meta fullScreen = true
+meta closable = false
+meta minimumWindowWidth = 380
+meta minimumWindowHeight = 550
 
 import ui
+import theme
 import auth
-import authUpdate
+import app
+import navigate
 import time
 
-state data = ["ready": false, "step": "", "stepIndex": 0, "hasOtherAccounts": false, "proxyReady": false, "proxyForceHidden": true, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "updating", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": "", "secondary": ""]] from auth.state()
+state data = ["stage": "", "locked": false, "currentLanguage": "", "hasOtherAccounts": false, "proxyReady": false, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "updating", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]] from auth.state()
+state lastStep = ""
+state proxyOpened = false
+state proxyModalSize = [350, 440]
+state dismissedLanguage = ""
 state lastPromptId = 0
 state pendingPhone = ""
+state pendingRetryPhone = ""
 state pendingAccountId = ""
 state lastProxyIcon = ""
-state languageDismissed = false
-state update = ["phase": "unavailable", "ages": true] from authUpdate.status()
+state applyingLanguage = false
+state update = ["status": "unavailable", "critical": false, "store": false] from app.update()
 state updateVisible = false
 state updateCritical = false
 state updateRun = 0
-state updateAge = 0 from time.tick(86400000, 2, updateRun, updateVisible && !updateCritical && update.ages)
+state updateAge = 0 from time.tick(86400000, 2, updateRun, updateVisible && !updateCritical && update.store != true)
+state updateInks = nil from theme.components([.accent, .green, .red])
 
-func backHidden() = !data.hasOtherAccounts && data.stepIndex <= 2
-func proxyVisible() = data.proxyReady && (!data.proxyForceHidden || data.proxyHasServers)
+func stageStep(stage) = ["loading": "loading", "displayToken": "token", "changeAccountAndRetry": "token", "requestToken": "token", "passwordRequested": "password", "phoneEntry": "phone", "confirmationCodeEntry": "code", "emailSetupRequired": "emailSetup", "wordOrPhrase": "word", "passwordEntry": "password", "awaitingAccountReset": "awaitingReset", "passwordRecovery": "email", "signUp": "signup"][stage] ?? ""
+func activeStep() = data.locked ? lastStep : stageStep(data.stage)
+func languageVisible() = data.languageTitle != "" && data.languageCode != data.currentLanguage && data.languageCode != dismissedLanguage
+func isInitialStep() = activeStep() == "" || activeStep() == "loading" || activeStep() == "token" || activeStep() == "phone"
+func backHidden() = !data.hasOtherAccounts && isInitialStep()
+func proxyVisible() = data.proxyReady && (proxyOpened || data.probeFailed || data.proxyHasServers)
 func proxyConnecting() = (data.proxyConnection == "connecting" || data.proxyConnection == "waitingForNetwork") && data.proxyHasActiveServer
 func resolvedProxyIcon() = (data.proxyConnection == "connecting" || data.proxyConnection == "waitingForNetwork") ? (data.proxyHasActiveServer ? "icon.authProxyState" : "icon.authProxyEnable") : (data.proxyConnection == "online" ? (data.proxyEnabled ? "icon.authProxyEnabled" : "icon.authProxyEnable") : "")
 func proxyIcon() = resolvedProxyIcon() != "" ? resolvedProxyIcon() : lastProxyIcon
-func stepKeys() = data.step == "" ? [] : [data.step]
+func stepKeys() = activeStep() == "" ? [] : [activeStep()]
 func updateTint() = updateCritical || updateAge >= 2 ? "red" : updateAge == 1 ? "green" : "accent"
 func updateForeground() {
-    let rgb = updateCritical || updateAge >= 2 ? update.redRGB : updateAge == 1 ? update.greenRGB : update.accentRGB
-    let lightness = 0.2126 * rgb.red + 0.7152 * rgb.green + 0.0722 * rgb.blue
-    return lightness > 0.8 ? "#000000" : "#ffffff"
+    let ink = updateInks == nil ? nil : updateInks[updateCritical || updateAge >= 2 ? 2 : updateAge == 1 ? 1 : 0]
+    return ink == nil ? "#ffffff" : 0.2126 * ink[0] + 0.7152 * ink[1] + 0.0722 * ink[2] > 0.8 ? "#000000" : "#ffffff"
 }
 func passkeyErrorText(kind) = kind == "limitExceeded" ? l10n("Login.FloodWait") : kind == "invalidCode" ? l10n("PHONE_CODE_INVALID") : kind == "codeExpired" ? l10n("PHONE_CODE_EXPIRED") : l10n("UnknownError")
 
 on appear() {
-    auth.activate()
+    app.activate()
 }
 
 on change(name) {
     if name == "update" {
-        if update.phase == "unavailable" {
+        if update.status != "ready" && update.status != "installing" && update.critical != true {
             updateVisible = false
             updateCritical = false
-        } else if update.phase == "ready" || update.phase == "critical" {
+        } else if update.status == "ready" || update.critical == true {
             if !updateVisible {
                 updateRun += 1
             }
-            updateCritical = updateCritical || update.phase == "critical"
+            updateCritical = updateCritical || update.critical == true
             updateVisible = true
         }
     }
     if name == "data" {
+        let next = activeStep()
+        if next != lastStep {
+            if lastStep != "" { dismissedLanguage = data.languageCode }
+            lastStep = next
+        }
         if resolvedProxyIcon() != "" {
             lastProxyIcon = resolvedProxyIcon()
-        }
-        if data.languageTitle == "" {
-            languageDismissed = false
         }
         if data.prompt.id != lastPromptId && data.prompt.kind != "" {
             lastPromptId = data.prompt.id
             if data.prompt.kind == "confirmPhone" {
-                pendingPhone = data.prompt.secondary
-                ui.confirm("phoneConfirmed", nil, l10n("Auth.Login.ConfirmPhone", data.prompt.value), l10n("Alert.Yes"), false, l10n("Alert.NO"))
+                pendingPhone = data.prompt.value
+                ui.confirm("phoneConfirmed", nil, l10n("Auth.Login.ConfirmPhone", app.formatPhone(pendingPhone)), l10n("Alert.Yes"), false, l10n("Alert.NO"))
             } else if data.prompt.kind == "alreadyAuthorized" {
                 pendingAccountId = data.prompt.value
-                auth.showAlreadyAuthorized("switchAccount")
+                askAlreadyAuthorized()
             } else if data.prompt.kind == "connectionError" {
-                pendingPhone = data.prompt.value
-                auth.showConnectionError("connectionChoice")
+                pendingRetryPhone = data.prompt.value
+                askConnectionError()
             } else if data.prompt.kind == "smsAppError" {
-                auth.showSmsAppError("openTelegramSite")
+                askSmsAppError()
             } else if data.prompt.kind == "resetAccount" {
                 ui.confirm("resetAccountConfirmed", nil, l10n("Login.ResetAccountDescription"), l10n("Login.ResetAccount"))
             } else if data.prompt.kind == "emailReset" {
@@ -79,12 +97,27 @@ on change(name) {
             } else if data.prompt.kind == "unknownError" {
                 ui.info(l10n("UnknownError"))
             } else if data.prompt.kind == "smsFee" {
-                auth.showAlert(l10n("Auth.Controller.SmsFeeHeader"), l10n("Auth.Controller.SmsFeeInfo"))
+                await ui.ask(["title": l10n("Auth.Controller.SmsFeeHeader"), "text": l10n("Auth.Controller.SmsFeeInfo"), "single": true])
             } else if data.prompt.kind == "passkeyError" {
                 ui.info(passkeyErrorText(data.prompt.value))
             }
         }
     }
+}
+
+func askAlreadyAuthorized() {
+    let answer = await ui.ask(["title": nil, "text": l10n("Login.PhoneNumberAlreadyAuthorized"), "ok": l10n("Modal.OK"), "third": l10n("Login.PhoneNumberAlreadyAuthorized.Switch")])
+    if answer.button == "third" { emit("switchAccount") }
+}
+
+func askConnectionError() {
+    let answer = await ui.ask(["title": l10n("Login.ConnectionError.Header"), "text": l10n("Login.ConnectionError.Info"), "ok": l10n("Login.ConnectionError.TryAgain"), "third": l10n("Login.ConnectionError.UseProxy")])
+    if answer.ok { emit("connectionChoice", answer.button == "third" ? 1 : 0) }
+}
+
+func askSmsAppError() {
+    let answer = await ui.ask(["title": nil, "text": l10n("Login.Sms.AppErr"), "cancel": l10n("Login.Sms.AppErr.GotoSite")])
+    if answer.button == "cancel" { emit("openTelegramSite") }
 }
 
 on escape() {
@@ -98,37 +131,61 @@ on cancelConfirmed() {
 }
 
 on phoneConfirmed() {
-    if pendingPhone != "" {
-        auth.sendCode(pendingPhone)
+    let phone = pendingPhone
+    pendingPhone = ""
+    if phone != "" {
+        auth.sendCode(phone)
     }
 }
 
 on switchAccount() {
-    if pendingAccountId != "" {
-        auth.switchToAccount(pendingAccountId)
+    let accountId = pendingAccountId
+    pendingAccountId = ""
+    if accountId != "" {
+        auth.switchToAccount(accountId)
     }
 }
 
 on connectionChoice(choice) {
+    let phone = pendingRetryPhone
+    pendingRetryPhone = ""
     if choice == 0 {
-        if pendingPhone != "" {
-            auth.sendCode(pendingPhone)
+        if phone != "" {
+            auth.sendCode(phone)
         }
     } else {
-        auth.openProxy()
+        emit("openProxy")
+    }
+}
+
+on openProxy() {
+    proxyOpened = true
+    auth.openProxy()
+}
+
+on applyLanguage(code) {
+    if !applyingLanguage {
+        applyingLanguage = true
+        try {
+            await auth.applyLanguage(code)
+            dismissedLanguage = code
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        applyingLanguage = false
     }
 }
 
 on openTelegramSite() {
-    auth.openExternal("https://telegram.org")
+    navigate.external("https://telegram.org")
 }
 
 on resetAccountConfirmed() {
-    auth.performAccountReset(false)
+    auth.performAccountReset()
 }
 
 on emailResetConfirmed() {
-    auth.performAccountReset(true)
+    auth.performAccountReset()
 }
 
 ZStack {
@@ -136,48 +193,45 @@ ZStack {
         Media("authStep:\(step)").frame(width: 380).fillHeight().id("step-" + step)
             .transition("nativeSoftGrow@1.15/0.3|shrink@0.75/0.2/easeOut")
     }
-    if data.languageTitle != "" && !languageDismissed {
+    if languageVisible() {
         VStack(spacing: 0) {
             Spacer()
-            TextButton(title: data.languageTitle, size: 13, color: "accent").margin(bottom: 15).transition(.fade).aboveNatives().id("language")
-                .onTap {
-                    languageDismissed = true
-                    auth.applyLanguage(data.languageCode)
-                }
+            TextButton(title: data.languageTitle, size: 13, color: "accent", loading: applyingLanguage).margin(bottom: 15).transition(.fade).aboveNatives().id("language")
+                .onTap { emit("applyLanguage", data.languageCode) }
         }.pixelCenter("round").fillWidth().fillHeight()
     }
     if updateVisible {
         VStack(spacing: 0) {
             Spacer()
-            ZStack {
+            AuthUpdateBar(tint: updateTint()) {
                 VStack(spacing: 0) {
-                    if update.phase == "installing" {
-                        Spinner().frame(width: 24, height: 24).color(updateForeground()).id("progress").transition(.none)
+                    if update.status == "installing" {
+                        BusyIndicator(variant: .tinted, ink: updateForeground()).frame(width: 24, height: 24).id("progress").transition(.none)
                     } else {
-                        Text(l10n("Update.UpdateTelegram")).font(size: 14, weight: .medium)
-                            .color(updateForeground()).lineLimit(1).textAlign(.center)
+                        TintedLabel(text: l10n("Update.UpdateTelegram"), font: 14, ink: updateForeground(), weight: "medium")
+                            .lineLimit(1).textAlign(.center)
                             .accessibilityRole("none").transition(.none)
                     }
                 }.fillWidth().fillHeight().justify(.center).pixelCenter("round")
-                Glare().fillWidth().fillHeight().opacity(update.phase == "installing" ? 0 : 1).animation(0.2)
-            }.fillWidth().frame(height: 40).glass(radius: 0, tint: updateTint(), interactive: true)
-                .cursor("pointingHand").aboveNatives().id("install-update").transition(.none)
+                Glare().fillWidth().fillHeight().opacity(update.status == "installing" ? 0 : 1).animation(0.2)
+            }.cursor("pointingHand").aboveNatives().id("install-update").transition(.none)
                 .accessibility(l10n("Update.UpdateTelegram"), role: "button")
                 .onTap {
-                    if update.phase != "installing" {
-                        authUpdate.install()
+                    if update.status != "installing" {
+                        app.installUpdateWithNotes()
+                        if update.store == true { updateVisible = false }
                     }
                 }
         }.fillWidth().fillHeight().transition(.none)
     }
     ZStack(alignment: .topTrailing) {
-        ImageButton(image: "icon.glassClose", width: 36, height: 36, enabled: !backHidden())
-            .glass(radius: 18, interactive: true).opacity(backHidden() ? 0 : 1).animation(duration: 0.2, curve: "easeInOut")
+        IconAction(variant: .standard, image: "icon.glassClose", enabled: !backHidden())
+            .opacity(backHidden() ? 0 : 1).animation(duration: 0.2, curve: "easeInOut")
             .margin(top: 10, trailing: 10).aboveNatives().id("back")
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
             .onTap {
-                if data.step != "" {
-                    if data.hasOtherAccounts && data.stepIndex <= 2 {
+                if activeStep() != "" {
+                    if data.hasOtherAccounts && isInitialStep() {
                         auth.removeAuth()
                     } else {
                         ui.confirm("cancelConfirmed", nil, l10n("Login.New.Cancel.Confirm"), l10n("Alert.Yes"), false, l10n("Alert.NO"))
@@ -185,22 +239,14 @@ ZStack {
                 }
             }
         if proxyVisible() {
-            Button {
-                ZStack {
-                    Image(proxyIcon())
-                    if proxyConnecting() {
-                        Spinner().frame(width: 12, height: 12).color(.text).offset(y: -1)
-                    }
-                }.frame(width: 36, height: 36)
-            }.spacing(0).justify(.center).pixelCenter().frame(width: 36, height: 36)
-                .glass(radius: 18, interactive: true)
+            AuthProxyButton(image: proxyIcon(), connecting: proxyConnecting())
                 .margin(top: 10, trailing: backHidden() ? 10 : 58).animation(duration: 0.2, curve: "easeInOut")
                 .aboveNatives()
                 .id("proxy")
                 .accessibility(l10n("ProxySettings.Title"), role: "button")
                 .onTap {
                     if data.proxyReady {
-                        auth.openProxy()
+                        emit("openProxy")
                     }
                 }
         }

@@ -1,0 +1,3 @@
+component ChatSearchLoadingColumn() {
+    VStack(spacing: 0, alignment: .leading) {}.background("background")
+}

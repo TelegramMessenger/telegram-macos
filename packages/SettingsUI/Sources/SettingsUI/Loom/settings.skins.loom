@@ -1,0 +1,40 @@
+title "Appearance.Skin.Title"
+meta sensitive = true
+import app
+
+state catalog = ["selected": "builtin", "items": [], "busy": false, "refused": nil, "skipped": 0] from app.skinCatalog()
+
+component Choice(id, title) {
+    ChoiceContentRow(id: id, on: catalog.selected == id) {
+        RowTitle(text: title).lineLimit(1)
+    }.accessibility(title, role: "button", value: catalog.selected == id)
+}
+func itemTitle(item) = item.id == "tdesktop" ? l10n("Appearance.Skin.Desktop") : item.name + " · " + item.author
+func refusalText(refused) = contains(refused.message ?? "", "Incompatible skin") ? l10n("Appearance.Skin.Incompatible")
+    : (refused.message ?? "") == "" ? l10n("Appearance.Skin.Failed") : l10n("Appearance.Skin.Refused", refused.id, refused.message)
+
+on open(id) {
+    if id == "builtin" { app.chooseSkin(id) }
+    else if !catalog.busy {
+        if id == "add" { app.importSkin() }
+        else { app.chooseSkin(id) }
+    }
+}
+
+SettingsScreen {
+    SectionGap()
+    Card {
+        Choice(id: "builtin", title: l10n("Appearance.Skin.Default"))
+        for item in catalog.items key item.id {
+            RowSeparator()
+            Choice(id: item.id, title: itemTitle(item))
+        }
+    }
+    if catalog.skipped > 0 { Footer(text: l10n("Appearance.Skin.Partial")) }
+    SectionGap()
+    Card {
+        KitStateAction(title: l10n("Appearance.Skin.Import"), id: "add", color: "accent", enabled: !catalog.busy, loading: catalog.busy, arrow: false)
+    }
+    if catalog.refused != nil { InputError(text: refusalText(catalog.refused)) }
+    Footer(text: l10n("Appearance.Skin.Help"))
+}

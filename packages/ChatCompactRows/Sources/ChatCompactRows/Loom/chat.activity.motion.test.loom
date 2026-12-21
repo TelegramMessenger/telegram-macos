@@ -1,0 +1,27 @@
+test "activity groups preserve their fade, stagger and spring samples" {
+    handle("group", args: ["badge", 5, 0])
+    expect(count(plan.s) == 61 && abs(plan.s[0] - 0.3) < 0.0001 && plan.ay == 0.5 && plan.o == [0, 1])
+    handle("group", args: ["step", 6, 3])
+    expect(plan.y[0] == -6 && plan.od == 0.31 && plan.since == 6)
+    handle("group", args: ["settle", 7, 0])
+    expect(plan.ob == 0 && plan.o == [1, 0])
+}
+
+test "counter digits roll in opposite directions" {
+    handle("roll", args: [true, 20, 12, 0.1])
+    expect(plan.y[0] == 8 && count(plan.t) == 41 && plan.delay == 0.1 && plan.b == [6, 0])
+    handle("roll", args: [false, 20, 12, 0])
+    expect(plan.y[0] == 0 && plan.y[40] < -7.9 && plan.b == [0, 6] && plan.ob == 0)
+}
+
+test "scramble swaps only during the wave and the resolved letter stays" {
+    handle("glyph", args: [1, 6, 10, nil, 9])
+    expect(plan.letter.rep && plan.letter.ot == plan.symbol.ot && count(plan.letter.o) == 53)
+    expect(plan.letter.o[0] > 0 && plan.symbol.o[0] == 0 && plan.scramble == nil)
+    expect(plan.index == 6 && plan.finalIndex == 4)
+    handle("glyph", args: [1, 6, 10, 11, 0])
+    expect(plan.letter.m == [0, 0, 1, 1] && plan.letter.ms == 11 && plan.scramble.ob == 0)
+    expect(plan.letter.md == plan.scramble.od && plan.scramble.since == 11)
+    handle("dots", args: [2, 9])
+    expect(plan.o == [0, 0, 0.75, 0.75] && plan.rep && plan.since == 9)
+}

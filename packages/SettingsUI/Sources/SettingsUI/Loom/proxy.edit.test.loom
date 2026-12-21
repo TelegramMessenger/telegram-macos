@@ -1,0 +1,63 @@
+test "switching to a Web proxy uses its default port and clears credentials" {
+    set(kind: "socks5", host: "proxy.example", port: "1080", username: "user", hasPassword: true)
+    tap("web")
+    expect(kind == "web" && port == "443" && username == nil && !hasPassword)
+    expectCall("proxy.clearSecrets", count: 1)
+    handle("done")
+    expectCall("proxy.check", args: ["checked", "web", measureButtons ? "" : "proxy.example", "443", nil, false])
+}
+
+test "separate Web and socket drafts restore the entered address and port" {
+    set(kind: "socks5", host: "proxy.example", port: "1080")
+    tap("web")
+    set(host: "https://web.example")
+    tap("mtp")
+    expect(!measureButtons || (host == "proxy.example" && port == "1080"))
+    tap("web")
+    expect(host == "https://web.example" && port == "443")
+}
+
+test "the desktop share action requires a prefilled proxy" {
+    set(savedKind: nil, host: "", port: "", barTitle: "")
+    handle("appear")
+    expect(!element("share").exists)
+    set(host: "proxy.example", port: "1080")
+    handle("appear")
+    expect(!element("share").exists)
+    set(barTitle: "")
+    handle("appear")
+    expect(element("share").exists == measureButtons)
+    set(savedKind: "socks5")
+    expect(element("share").exists == measureButtons)
+}
+
+test "the editor title remains stable when switching type" {
+    set(kind: "mtp")
+    handle("appear")
+    expect(state("barTitle") == (measureButtons ? "ProxySettings.EditTitle" : "ProxySettings.MTP"))
+    tap("web")
+    expect(kind == "web" && state("barTitle") == (measureButtons ? "ProxySettings.EditTitle" : "ProxySettings.MTP") && typeTitle("web") == "ProxySettings.WEB")
+}
+
+test "sharing a validated proxy does not save it and changes invalidate the preview" {
+    set(kind: "socks5", host: "proxy.example", port: "1080")
+    handle("shareChecked", args: [["kind": "socks5", "host": "proxy.example", "port": 1080]])
+    expect(sharing)
+    expectCall("proxy.save", count: 0)
+    handle("input", args: ["port", "1000"])
+    expect(!sharing)
+}
+
+test "a new editor starts with the preferred protocol for its layout" {
+    set(kind: "socks5", host: "", port: "", barTitle: "", savedKind: nil)
+    handle("appear")
+    expect(kind == (measureButtons ? "mtp" : "socks5"))
+}
+
+test "the protected editor uses the host layout without relying on a styled prelude" {
+    set(measureButtons: true, kind: "socks5", host: "", port: "", savedKind: nil, barTitle: "")
+    handle("appear")
+    expect(bar.hidden && kind == "mtp" && element("save").exists && element("secret").exists)
+    tap("socks5")
+    expect(element("password").exists && element("username").exists)
+}

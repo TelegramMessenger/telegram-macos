@@ -1,6 +1,5 @@
 import AppKit
 import Darwin
-import CoreText
 
 public enum DocumentFilePreview {
     public static let maximumImageSide: CGFloat = 2048
@@ -50,7 +49,7 @@ public enum DocumentFilePreview {
     }
 
     @discardableResult
-    public static func prepare(at url: URL, formatHint: String? = nil, size: CGSize = CGSize(width: 900, height: 1200), client: DocumentClient = .fast, completion: @escaping (CGImage?) -> Void) -> DocumentCancellation {
+    public static func prepare(at url: URL, formatHint: String? = nil, size: CGSize = CGSize(width: 900, height: 1200), client: DocumentClient = .fast, raster: @escaping (Text, CGSize) -> CGImage?, completion: @escaping (CGImage?) -> Void) -> DocumentCancellation {
         guard size.width.isFinite, size.height.isFinite, size.width >= 1, size.height >= 1, size.width <= maximumImageSide, size.height <= maximumImageSide else {
             let cancellation = DocumentCancellation()
             DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
@@ -59,14 +58,14 @@ public enum DocumentFilePreview {
         return importContent(at: url, formatHint: formatHint, imageBounds: size, client: client) { content in
             switch content {
             case let .image(image): completion(image)
-            case let .text(text): completion(raster(text, size: size))
+            case let .text(text): completion(raster(text, size))
             case nil: completion(nil)
             }
         }
     }
 
     @discardableResult
-    public static func prepareDocument(at url: URL, formatHint: String? = nil, client: DocumentClient = .fast, completion: @escaping ((data: Data, ext: String)?) -> Void) -> DocumentCancellation {
+    public static func prepareDocument(at url: URL, formatHint: String? = nil, client: DocumentClient = .fast, pdf: @escaping (Text) -> Data?, completion: @escaping ((data: Data, ext: String)?) -> Void) -> DocumentCancellation {
         importContent(at: url, formatHint: formatHint, imageBounds: CGSize(width: maximumImageSide, height: maximumImageSide), client: client) { content in
             switch content {
             case let .image(image):
@@ -78,9 +77,14 @@ public enum DocumentFilePreview {
         }
     }
 
+    public enum Text {
+        case rich(DocumentAttributedText)
+        case markdown(DocumentInlineMarkdown)
+    }
+
     private enum Content {
         case image(CGImage)
-        case text(NSAttributedString)
+        case text(Text)
     }
 
     private static func importContent(at url: URL, formatHint: String?, imageBounds: CGSize, client: DocumentClient, completion: @escaping (Content?) -> Void) -> DocumentCancellation {
@@ -97,52 +101,16 @@ public enum DocumentFilePreview {
                 request = client.renderBoundedImage(data: input.data, bounds: imageBounds, scale: imageScale) { finish($0.map { .image($0.image) }) }
             case "rtf", "rtfd":
                 request = client.importSanitizedText(data: input.data, format: input.format == "rtf" ? .rtf : .rtfd) { value in
-                    finish(value?.makeAttributedString().map { .text($0) })
+                    finish(value.map { .text(.rich($0)) })
                 }
             default:
                 request = client.importInlineMarkdown(data: input.data) { value in
-                    finish(value?.makeAttributedString().map { .text($0) })
+                    finish(value.map { .text(.markdown($0)) })
                 }
             }
             cancellation.install { request.cancel() }
         }
         return cancellation
-    }
-
-    static func pdf(_ text: NSAttributedString) -> Data? {
-        guard text.length <= DocumentTextPolicy.maximumTextUnits, text.string.utf8.count <= DocumentTextPolicy.maximumInputBytes else { return nil }
-        let data = NSMutableData()
-        var page = CGRect(x: 0, y: 0, width: 612, height: 792)
-        guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &page, nil) else { return nil }
-        let setter = CTFramesetterCreateWithAttributedString(text)
-        let path = CGPath(rect: page.insetBy(dx: 36, dy: 36), transform: nil)
-        var offset = 0
-        var pages = 0
-        repeat {
-            let frame = CTFramesetterCreateFrame(setter, CFRange(location: offset, length: 0), path, nil)
-            let visible = CTFrameGetVisibleStringRange(frame)
-            guard text.length == 0 || visible.length > 0, pages < 1024 else { context.closePDF(); return nil }
-            context.beginPDFPage(nil)
-            context.textMatrix = .identity
-            CTFrameDraw(frame, context)
-            context.endPDFPage()
-            offset += visible.length
-            pages += 1
-            guard data.length <= 32 * 1024 * 1024 else { context.closePDF(); return nil }
-        } while offset < text.length
-        context.closePDF()
-        return data.length <= 32 * 1024 * 1024 ? data as Data : nil
-    }
-
-    private static func raster(_ text: NSAttributedString, size: CGSize) -> CGImage? {
-        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: Int(size.width) * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.setFillColor(NSColor.white.cgColor)
-        context.fill(CGRect(origin: .zero, size: size))
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        text.draw(with: CGRect(x: 16, y: 16, width: max(1, size.width - 32), height: max(1, size.height - 32)), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        NSGraphicsContext.restoreGraphicsState()
-        return context.makeImage()
     }
 }
 
@@ -158,10 +126,8 @@ extension DocumentClient {
         let valid: (DocumentPDFPage) -> Bool = { page in
             page.pageCount >= 1 && CGFloat(page.image.width) <= bounds.width && CGFloat(page.image.height) <= bounds.height
         }
-        return parseNative(data: bytes, kind: DocumentNativeKind.boundedImage.rawValue, validate: { reply in
-            DocumentNaturalWire.decode(reply).map(valid) == true
-        }, completion: { reply in
-            completion(reply.flatMap { DocumentNaturalWire.decode($0) }.flatMap { valid($0) ? $0 : nil })
-        })
+        return parseNativeValue(data: bytes, kind: .boundedImage, decode: { reply in
+            DocumentNaturalWire.decode(reply).flatMap { valid($0) ? $0 : nil }
+        }, completion: completion)
     }
 }

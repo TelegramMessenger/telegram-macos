@@ -1,6 +1,6 @@
 import XCTest
 import Postbox
-import TGUIKit
+import LoomAppKit; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramCallsCore
@@ -14,28 +14,22 @@ final class GroupCallScreenAppActionsTests: XCTestCase {
         AppActions.unregister(.groupCallPushPeerInfo)
         AppActions.unregister(.groupCallIsExternalChatOpen)
         AppActions.unregister(.groupCallShowReactionsWindow)
-        AppActions.unregister(.groupCallMakeReactionsListView)
-        AppActions.unregister(.groupCallFormatMessageText)
-        AppActions.unregister(.groupCallCachedGroupCallContexts)
+        AppActions.unregister(.groupCallMessageLink)
         super.tearDown()
     }
 
     func testGroupCallScreenAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(NavigationViewController, PeerId), Void>.groupCallPushPeerInfo.name, "groupCall.pushPeerInfo")
+        XCTAssertEqual(AppAction<(LoomNavigationHost, PeerId), Void>.groupCallPushPeerInfo.name, "groupCall.pushPeerInfo")
         XCTAssertEqual(AppAction<Void, Bool>.groupCallIsExternalChatOpen.name, "groupCall.isExternalChatOpen")
-        XCTAssertEqual(AppAction<(PeerId, (StickerPackItem, NSRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, Window?, NSView & StickerFramesCollector), Void>.groupCallShowReactionsWindow.name, "groupCall.showReactionsWindow")
-        XCTAssertEqual(AppAction<(NSRect, [ContextReaction], (MessageReaction.Reaction, Bool, NSRect?) -> Void, ((NSView & StickerFramesCollector) -> Void)?, TelegramPresentationTheme, Window?), NSView>.groupCallMakeReactionsListView.name, "groupCall.makeReactionsListView")
-        XCTAssertEqual(AppAction<(String, [MessageTextEntity]), NSAttributedString>.groupCallFormatMessageText.name, "groupCall.formatMessageText")
-        XCTAssertEqual(AppAction<Void, AccountGroupCallContextCacheImpl>.groupCallCachedGroupCallContexts.name, "groupCall.cachedGroupCallContexts")
+        XCTAssertEqual(AppAction<(PeerId, (StickerPackItem, NSRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, Window?, StickerFrameSource), Void>.groupCallShowReactionsWindow.name, "groupCall.showReactionsWindow")
+        XCTAssertEqual(AppAction<(String, [MessageTextEntity], Int), Any?>.groupCallMessageLink.name, "groupCall.messageLink")
         AppActions.register(.groupCallPushPeerInfo) { _, _ in }
         AppActions.register(.groupCallIsExternalChatOpen) { _, _ in false }
         AppActions.register(.groupCallShowReactionsWindow) { _, _ in }
-        AppActions.register(.groupCallMakeReactionsListView) { _, _ in NSView() }
-        AppActions.register(.groupCallFormatMessageText) { _, _ in NSAttributedString() }
+        AppActions.register(.groupCallMessageLink) { _, _ in nil }
         XCTAssertTrue(AppActions.isRegistered(.groupCallPushPeerInfo))
         XCTAssertTrue(AppActions.isRegistered(.groupCallIsExternalChatOpen))
         XCTAssertTrue(AppActions.isRegistered(.groupCallShowReactionsWindow))
-        XCTAssertTrue(AppActions.isRegistered(.groupCallMakeReactionsListView))
-        XCTAssertTrue(AppActions.isRegistered(.groupCallFormatMessageText))
+        XCTAssertTrue(AppActions.isRegistered(.groupCallMessageLink))
     }
 }

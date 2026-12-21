@@ -1,0 +1,12 @@
+{
+  "state": {"peerId": 42},
+  "libraries": {
+    "rtmp.credentials": {"value": {"reference": "ref-1", "keyLength": 44}},
+    "rtmp.credential": {"value": "rtmps://dc4-1.rtmp.t.me/s/"}
+  },
+  "scenarios": {
+    "keyShown": {"actions": [{"tap": "key-visibility"}]},
+    "failed": {"libraries": {"rtmp.credentials": {"value": {"failed": true}}}},
+    "loading": {"libraries": {"rtmp.credentials": {"value": null}}}
+  }
+}

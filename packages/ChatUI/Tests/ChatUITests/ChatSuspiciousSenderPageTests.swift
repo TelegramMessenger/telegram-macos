@@ -2,111 +2,61 @@ import XCTest
 import TelegramCore
 @testable import InstantPageRendering
 
-private func makePage(_ blocks: [InstantPageBlock]) -> InstantPage {
-    return InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil)
-}
-
-private func shown(_ blocks: [InstantPageBlock]) -> [InstantPageBlock] {
-    return instantPageForSuspiciousSender(makePage(blocks)).blocks
-}
-
-private func shownText(_ text: RichText) -> RichText {
-    guard case let .paragraph(result) = shown([.paragraph(text)]).first else {
-        XCTFail("a paragraph stays a paragraph")
-        return .empty
-    }
-    return result
-}
-
-private func makeButton(_ label: String, isLink: Bool) -> InstantPageButton {
-    return InstantPageButton(text: .plain(label), action: .url("https://example.com"), color: nil, isLink: isLink)
-}
-
 final class ChatSuspiciousSenderPageTests: XCTestCase {
-    func testLinkLikeRunsBecomeTheirText() {
+    private func shown(_ blocks: [InstantPageBlock]) -> [InstantPageBlock] {
+        instantPageForSuspiciousSender(InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil)).blocks
+    }
+
+    private func shownText(_ text: RichText) -> RichText {
+        guard case let .paragraph(result) = shown([.paragraph(text)]).first else { XCTFail(); return .empty }
+        return result
+    }
+
+    private func button(_ label: String, isLink: Bool) -> InstantPageButton {
+        InstantPageButton(text: .plain(label), action: .url("https://example.com"), color: nil, isLink: isLink)
+    }
+
+    func testSuspiciousSenderStripsLinksButtonsAndNestedMediaUrls() {
         let inner = RichText.bold(.plain("x"))
         let stripped: [RichText] = [
-            .url(text: inner, url: "https://example.com", webpageId: nil),
-            .email(text: inner, email: "a@b.c"),
-            .textAutoEmail(text: inner),
-            .textAutoUrl(text: inner),
-            .textBankCard(text: inner),
-            .textTonAddress(text: inner),
-            .textCashtag(text: inner),
-            .textHashtag(text: inner),
-            .textMention(text: inner),
-            .textMentionName(text: inner, peerId: 1)
+            .url(text: inner, url: "https://example.com", webpageId: nil), .email(text: inner, email: "a@b.c"),
+            .textAutoEmail(text: inner), .textAutoUrl(text: inner), .textBankCard(text: inner), .textTonAddress(text: inner),
+            .textCashtag(text: inner), .textHashtag(text: inner), .textMention(text: inner), .textMentionName(text: inner, peerId: 1)
         ]
-        for text in stripped {
-            XCTAssertEqual(shownText(.concat([.plain("a "), text])), .concat([.plain("a "), inner]), "\(text)")
-        }
-    }
+        for text in stripped { XCTAssertEqual(shownText(.concat([.plain("a "), text])), .concat([.plain("a "), inner])) }
 
-    func testOtherRunsStay() {
         let kept: [RichText] = [
-            .phone(text: .plain("+1"), phone: "+1"),
-            .textAutoPhone(text: .plain("+1")),
-            .textBotCommand(text: .plain("/start")),
-            .textDate(text: .plain("today"), date: 1, format: nil),
-            .anchor(text: .plain("a"), name: "a"),
-            .textCustomEmoji(fileId: 1, alt: "a"),
-            .textSpoiler(text: .plain("s"))
+            .phone(text: .plain("+1"), phone: "+1"), .textAutoPhone(text: .plain("+1")), .textBotCommand(text: .plain("/start")),
+            .textDate(text: .plain("today"), date: 1, format: nil), .anchor(text: .plain("a"), name: "a"),
+            .textCustomEmoji(fileId: 1, alt: "a"), .textSpoiler(text: .plain("s"))
         ]
-        for text in kept {
-            XCTAssertEqual(shownText(text), text)
+        for text in kept { XCTAssertEqual(shownText(text), text) }
+
+        let link = RichText.url(text: .plain("x"), url: "https://example.com", webpageId: nil), plain = RichText.plain("x")
+        XCTAssertEqual(shownText(.textSpoiler(text: link)), .textSpoiler(text: plain))
+        XCTAssertEqual(shownText(.italic(.underline(link))), .italic(.underline(plain)))
+        XCTAssertEqual(shownText(.concat([.plain("a"), .textButton(button("Pay", isLink: false))])), .concat([.plain("a"), .empty]))
+        XCTAssertEqual(shownText(.concat([.plain("a"), .textButton(button("here", isLink: true))])), .concat([.plain("a"), .plain("here")]))
+
+        let rowBlocks: [InstantPageBlock] = [.paragraph(.plain("one")), .buttonRow(alignment: .center, buttons: [button("Open", isLink: false)]), .paragraph(.url(text: .plain("two"), url: "https://example.com", webpageId: nil))]
+        let rowResult = shown(rowBlocks)
+        XCTAssertTrue(rowResult.count == 3 && rowResult[1] == .buttonRow(alignment: .center, buttons: []))
+        let origNodes = instantPageQuotableNodes(rowBlocks), shownNodes = instantPageQuotableNodes(rowResult)
+        XCTAssertTrue(shownNodes.map(\.id) == origNodes.map(\.id) && shownNodes.map(\.flatText) == origNodes.map(\.flatText))
+
+        let cap = InstantPageCaption(text: link, credit: link), plainCap = InstantPageCaption(text: plain, credit: plain)
+        func nested(_ t: RichText, _ c: InstantPageCaption, _ url: String?) -> [InstantPageBlock] {
+            [
+                .list(items: [.text(t, nil, nil), .blocks([.paragraph(t)], nil, nil)], ordered: false),
+                .table(title: t, rows: [.init(cells: [.init(text: t, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)])], bordered: false, striped: false, compact: false),
+                .details(title: t, blocks: [.paragraph(t)], expanded: false),
+                .blockQuote(blocks: [.paragraph(t)], caption: t, collapsed: nil),
+                .image(id: EngineMedia.Id(namespace: 0, id: 1), caption: c, url: url, webpageId: nil, spoiler: false)
+            ]
         }
-    }
+        XCTAssertEqual(shown(nested(link, cap, "https://example.com")), nested(plain, plainCap, nil))
 
-    func testLinksInsideKeptRunsAreStripped() {
-        let link = RichText.url(text: .plain("x"), url: "https://example.com", webpageId: nil)
-        XCTAssertEqual(shownText(.textSpoiler(text: link)), .textSpoiler(text: .plain("x")))
-        XCTAssertEqual(shownText(.italic(.underline(link))), .italic(.underline(.plain("x"))))
-    }
-
-    func testInlineButtons() {
-        XCTAssertEqual(shownText(.concat([.plain("a"), .textButton(makeButton("Pay", isLink: false))])), .concat([.plain("a"), .empty]))
-        XCTAssertEqual(shownText(.concat([.plain("a"), .textButton(makeButton("here", isLink: true))])), .concat([.plain("a"), .plain("here")]))
-    }
-
-    func testButtonRowKeepsItsPlace() {
-        let blocks: [InstantPageBlock] = [
-            .paragraph(.plain("one")),
-            .buttonRow(alignment: .center, buttons: [makeButton("Open", isLink: false)]),
-            .paragraph(.url(text: .plain("two"), url: "https://example.com", webpageId: nil))
-        ]
-        let result = shown(blocks)
-        XCTAssertEqual(result.count, 3)
-        XCTAssertEqual(result[1], .buttonRow(alignment: .center, buttons: []))
-
-        let originalNodes = instantPageQuotableNodes(blocks)
-        let shownNodes = instantPageQuotableNodes(result)
-        XCTAssertEqual(shownNodes.map(\.id), originalNodes.map(\.id))
-        XCTAssertEqual(shownNodes.map(\.flatText), originalNodes.map(\.flatText))
-    }
-
-    func testNestedTextIsStripped() {
-        let link = RichText.url(text: .plain("x"), url: "https://example.com", webpageId: nil)
-        let caption = InstantPageCaption(text: link, credit: link)
-        let blocks: [InstantPageBlock] = [
-            .list(items: [.text(link, nil, nil), .blocks([.paragraph(link)], nil, nil)], ordered: false),
-            .table(title: link, rows: [InstantPageTableRow(cells: [InstantPageTableCell(text: link, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)])], bordered: false, striped: false, compact: false),
-            .details(title: link, blocks: [.paragraph(link)], expanded: false),
-            .blockQuote(blocks: [.paragraph(link)], caption: link, collapsed: nil),
-            .image(id: EngineMedia.Id(namespace: 0, id: 1), caption: caption, url: "https://example.com", webpageId: nil, spoiler: false)
-        ]
-        let plain = RichText.plain("x")
-        let plainCaption = InstantPageCaption(text: plain, credit: plain)
-        XCTAssertEqual(shown(blocks), [
-            .list(items: [.text(plain, nil, nil), .blocks([.paragraph(plain)], nil, nil)], ordered: false),
-            .table(title: plain, rows: [InstantPageTableRow(cells: [InstantPageTableCell(text: plain, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)])], bordered: false, striped: false, compact: false),
-            .details(title: plain, blocks: [.paragraph(plain)], expanded: false),
-            .blockQuote(blocks: [.paragraph(plain)], caption: plain, collapsed: nil),
-            .image(id: EngineMedia.Id(namespace: 0, id: 1), caption: plainCaption, url: nil, webpageId: nil, spoiler: false)
-        ])
-    }
-
-    func testPlainPageIsUnchanged() {
-        let blocks: [InstantPageBlock] = [.heading(text: .bold(.plain("h")), level: 1), .paragraph(.plain("p")), .formula(latex: "x")]
-        XCTAssertEqual(shown(blocks), blocks)
+        let clean: [InstantPageBlock] = [.heading(text: .bold(.plain("h")), level: 1), .paragraph(.plain("p")), .formula(latex: "x")]
+        XCTAssertEqual(shown(clean), clean)
     }
 }

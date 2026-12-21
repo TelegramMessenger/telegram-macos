@@ -1,0 +1,32 @@
+{
+  "state": {
+    "peerId": "-1001234567890",
+    "id": 42,
+    "configuredLimit": 1024,
+    "urlPrefix": "https://telegram.org/"
+  },
+  "scenarios": {
+    "filled": {
+      "libraries": {
+        "messages.get": {
+          "value": {
+            "id": 42,
+            "peerId": "-1001234567890",
+            "text": "Storm over the harbour tonight",
+            "entities": [],
+            "factCheck": {
+              "text": "This photo was taken in 2019, not during the recent storm.",
+              "entities": []
+            }
+          }
+        }
+      }
+    },
+    "short": {
+      "state": {
+        "text": "Fake",
+        "configuredLimit": 5
+      }
+    }
+  }
+}

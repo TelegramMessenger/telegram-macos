@@ -21,7 +21,7 @@ UPSTREAM = ROOT / "submodules/telegram-ios"
 TELEGRAM_CORE = UPSTREAM / "submodules/TelegramCore"
 PACKAGE = TELEGRAM_CORE / "SyncCore"
 GENERATOR = PACKAGE / "generate-swiftpm.sh"
-OUTPUT_DIRECTORIES = (PACKAGE / "SwiftPMGenerated", TELEGRAM_CORE / "Sources/State/Core/SwiftPMGenerated")
+OUTPUT_DIRECTORIES = (PACKAGE / "SwiftPMGenerated", TELEGRAM_CORE / "Sources/State/Core/SwiftPMGenerated", TELEGRAM_CORE.parent / "Postbox/Sources/SwiftPMGenerated")
 STATE = ROOT / ".build/lean-sync-core-generation"
 
 
@@ -81,7 +81,7 @@ def tree_digests(directory, base):
     return {
         str(path.relative_to(base)): digest(path)
         for path in sorted(directory.rglob("*"))
-        if path.is_symlink() or path.is_file()
+        if (path.is_symlink() or path.is_file()) and "__pycache__" not in path.relative_to(base).parts
     }
 
 
@@ -110,7 +110,7 @@ def inputs(toolchain):
 def outputs():
     result = {}
     for directory in OUTPUT_DIRECTORIES:
-        result.update(tree_digests(directory, TELEGRAM_CORE))
+        result.update(tree_digests(directory, TELEGRAM_CORE.parent))
     return result
 
 
@@ -125,7 +125,7 @@ def keep_previous_outputs(previous):
     for directory in OUTPUT_DIRECTORIES:
         for path in directory.rglob("*"):
             if path.is_file() and not path.is_symlink():
-                kept = previous / path.relative_to(TELEGRAM_CORE)
+                kept = previous / path.relative_to(TELEGRAM_CORE.parent)
                 kept.parent.mkdir(parents=True, exist_ok=True)
                 try:
                     os.link(path, kept)
@@ -137,7 +137,7 @@ def restore_unchanged_outputs(previous):
     for kept in previous.rglob("*"):
         if not kept.is_file():
             continue
-        path = TELEGRAM_CORE / kept.relative_to(previous)
+        path = TELEGRAM_CORE.parent / kept.relative_to(previous)
         if path.is_file() and not path.is_symlink() and filecmp.cmp(kept, path, shallow=False):
             os.replace(kept, path)
 
@@ -158,7 +158,7 @@ def prepare():
             print("Lean sync core SwiftPM sources are up to date.")
             return
         stamp.unlink(missing_ok=True)
-        environment = dict(os.environ, LEAN_TOOLCHAIN=str(toolchain))
+        environment = dict(os.environ, LEAN_TOOLCHAIN=str(toolchain), PYTHONDONTWRITEBYTECODE="1")
         previous = STATE / "previous-outputs"
         shutil.rmtree(previous, ignore_errors=True)
         try:

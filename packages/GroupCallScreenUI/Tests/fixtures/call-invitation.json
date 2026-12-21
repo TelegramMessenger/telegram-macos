@@ -1,0 +1,4198 @@
+{
+  "add without people and links, " : [
+    {
+      "kind" : "searchEmpty"
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add without people and links, nobody" : [
+    {
+      "kind" : "searchEmpty"
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add without people, " : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add without people, nobody" : [
+    {
+      "kind" : "searchEmpty"
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, add, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Contacts"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "22",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "11",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "20",
+        "22",
+        "24",
+        "60",
+        "11"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, add, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Contacts"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "22",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "11",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "20",
+        "22",
+        "24",
+        "60",
+        "11",
+        "30",
+        "34",
+        "34",
+        "35",
+        "61"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, links without voice rights, all" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, links without voice rights, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "30",
+        "20",
+        "34",
+        "34",
+        "35",
+        "61"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, links, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, links, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "30",
+        "20",
+        "34",
+        "34",
+        "35",
+        "61"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, no peer, all" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, no peer, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "30",
+        "20",
+        "34",
+        "34",
+        "35",
+        "61"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, no rights, all" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, no rights, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "30",
+        "20",
+        "34",
+        "34",
+        "35",
+        "61"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, public links, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, public links, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "30",
+        "20",
+        "34",
+        "34",
+        "35",
+        "61"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, public supergroup, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Contacts"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "22",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "11",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "20",
+        "22",
+        "24",
+        "60",
+        "11"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, public supergroup, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Contacts"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "22",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "11",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "20",
+        "22",
+        "24",
+        "60",
+        "11",
+        "30",
+        "34",
+        "34",
+        "35",
+        "61"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, the right was taken away while open" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, unmuted channel, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Contacts"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "22",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "11",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "20",
+        "22",
+        "24",
+        "60",
+        "11"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, unmuted channel, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Contacts"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "22",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "11",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "20",
+        "22",
+        "24",
+        "60",
+        "11",
+        "30",
+        "34",
+        "34",
+        "35",
+        "61"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, unmuted supergroup, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Contacts"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "22",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "11",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "20",
+        "22",
+        "24",
+        "60",
+        "11"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "add, unmuted supergroup, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GroupMembers"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "13",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Contacts"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : true,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "22",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "11",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : false,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "ids" : [
+        "20",
+        "22",
+        "24",
+        "60",
+        "11",
+        "30",
+        "34",
+        "34",
+        "35",
+        "61"
+      ],
+      "kind" : "outsiders"
+    }
+  ],
+  "conference, add, all" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, add, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, links without voice rights, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, links without voice rights, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, links, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, links, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, no peer, all" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, no peer, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, no rights, all" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, no rights, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, public links, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, public links, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, public supergroup, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, public supergroup, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, unmuted channel, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, unmuted channel, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, unmuted supergroup, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "conference, unmuted supergroup, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+        "0:VoiceOver.Common.VideoCall",
+        "1:VoiceOver.Common.Call"
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite without people and links, " : [
+    {
+      "kind" : "searchEmpty"
+    }
+  ],
+  "invite without people and links, nobody" : [
+    {
+      "kind" : "searchEmpty"
+    }
+  ],
+  "invite without people, " : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    }
+  ],
+  "invite without people, nobody" : [
+    {
+      "kind" : "searchEmpty"
+    }
+  ],
+  "invite, add, all" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, add, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, links without voice rights, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, links without voice rights, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, links, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, links, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, no peer, all" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, no peer, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, no rights, all" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, no rights, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, public links, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, public links, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, public supergroup, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, public supergroup, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, unmuted channel, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyListenersLink"
+    },
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 1,
+      "title" : "VoiceChat.Invite.CopySpeakersLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, unmuted channel, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, unmuted supergroup, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.Chats"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "4294967346",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "24",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ],
+  "invite, unmuted supergroup, search" : [
+    {
+      "kind" : "separator",
+      "title" : "VoiceChat.Invite.GlobalSearch"
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "30",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "20",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "34",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : true,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "10",
+      "presence" : false,
+      "selectLeft" : true
+    },
+    {
+      "actions" : [
+
+      ],
+      "enabled" : false,
+      "ignoreStatus" : true,
+      "kind" : "peer",
+      "passLeft" : true,
+      "peerId" : "35",
+      "presence" : false,
+      "selectLeft" : true
+    }
+  ]
+}

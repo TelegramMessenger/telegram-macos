@@ -9,10 +9,9 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("ShortPeerRow", "../ShortPeerRow"),
-    ("TelegramMediaImages", "../TelegramMediaImages"),
     ("GraphCore", "../../submodules/telegram-ios/submodules/GraphCore"),
     ("AppAnalytics", "../AppAnalytics"),
+    ("ChatModeTypes", "../ChatModeTypes"),
 ]
 
 let package = Package(
@@ -29,10 +28,8 @@ let package = Package(
         .target(
             name: "StatisticsUI",
             dependencies: [
-                .product(name: "FeatureBadgeArtwork", package: "TelegramTheme"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/StatisticsUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -46,6 +43,7 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             ]),
     ]
 )

@@ -1,0 +1,13 @@
+test "Todo rows keep their drawing offsets and distinct menu hit areas" {
+    handle("measure", args: [320, [70, 20], [90, 18], [["name": [90, 15]], ["name": [130, 25], "author": true], ["name": [100, 10]]], [60, 12], 6, 46])
+    expect([plan.rows[0].y, plan.rows[1].y, plan.rows[2].y] == [50, 80, 125])
+    expect([plan.rows[0].hit, plan.rows[1].hit, plan.rows[2].hit] == [50, 85, 130])
+    expect(plan.rows[1].name == 80 && plan.rows[1].author == 105 && plan.rows[1].avatar == [23, 92, 17, 17])
+    expect(plan.total == 161 && plan.h == 173 && plan.w == 320)
+}
+test "Total includes only the gaps between tasks" {
+    handle("measure", args: [100, [70, 20], [90, 18], [["name": [90, 15]], ["name": [130, 25]]], [60, 12], 6, 46])
+    expect(plan.total == 131 && plan.w == 176)
+    handle("measure", args: [100, [70, 20], [90, 18], [], [60, 12], 6, 46])
+    expect(plan.total == 56 && plan.w == 100)
+}

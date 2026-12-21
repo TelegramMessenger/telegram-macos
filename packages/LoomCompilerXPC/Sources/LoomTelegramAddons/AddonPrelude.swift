@@ -4,12 +4,14 @@ import LoomTelegram
 public enum LoomAddonPrelude {
     public static let components: [String] = [
         "Screen", "SettingsColumn", "SettingsScreen", "FillScreen", "SectionGap", "Header", "Footer", "Card",
-        "Row", "RowIcon", "RowTitle", "RowTitleDesc", "RowValue", "RowNext", "RowCheck", "RowSwitch", "RowSeparator", "RowLoading",
+        "Row", "RowIcon", "RowTitle", "RowTitleDesc", "RowValue", "RowNext", "RowCheck", "RowSwitch", "RowSeparator", "RowLoading", "RowSpinner", "RowTrailing",
         "Switch", "Checkbox", "Radio", "SwitchRow", "LinkRow", "SelectorRow", "ActionRow", "InputRow",
         "SegmentText", "SegmentRow", "StepSliderRow", "PeerRow",
-        "TextButton", "ImageButton", "GlassButton", "ModalWideButton", "ModalWideButtonBody",
+        "ButtonSpinner", "ButtonLoading", "TextButton", "ImageButton", "GlassButton", "ModalWideButton", "ModalWideButtonBody",
         "LoadingRow", "LoadingState", "EmptyState", "TextSeparator", "InputError", "ErrorLabel"
     ]
+
+    private static let dependencies = ["StepControl", "Icon", "ListSectionGap", "ListSectionHeader", "ListCard", "ListRowFrame", "ListRowTitle", "ListRowTitleDesc", "RowAccessory", "TextButtonFrame", "IconButtonFrame", "FieldFrame", "TextFieldFrame", "SavedMessagesAvatar", "PaidStarsBadge"]
 
     public static let addonOnly = ["Composer"]
 
@@ -33,9 +35,9 @@ public enum LoomAddonPrelude {
     public static let source: String = build(LoomPrelude.telegram)
 
     public static func build(_ prelude: String) -> String {
-        let declared = declarations(prelude)
-        var out = constants(prelude)
-        for name in components {
+        let (constants, declared) = splitPrelude(prelude)
+        var out = constants
+        for name in components + dependencies {
             guard let text = declared[name] else { continue }
             out.append(strip(dropStatements(text, containing: strippedStatements), modifiers: strippedModifiers))
         }
@@ -47,38 +49,40 @@ public enum LoomAddonPrelude {
         var out: [String] = []
         for line in prelude.components(separatedBy: "\n") where line.hasPrefix("component ") {
             var signature = String(line.dropFirst("component ".count))
+            guard !dependencies.contains(String(signature.prefix { $0 != "(" })) else { continue }
             if let brace = signature.lastIndex(of: "{") { signature = String(signature[..<brace]) }
             out.append(signature.trimmingCharacters(in: .whitespaces))
         }
         return out
     }
 
-    public static func constants(_ prelude: String) -> [String] {
-        prelude.components(separatedBy: "\n").filter { $0.hasPrefix("let ") }
+    public static func declarations(_ prelude: String) -> [String: String] {
+        splitPrelude(prelude).1
     }
 
-    public static func declarations(_ prelude: String) -> [String: String] {
-        var out: [String: String] = [:]
-        var name: String?
+    private static func splitPrelude(_ prelude: String) -> ([String], [String: String]) {
+        var constants: [String] = []
+        var declared: [String: String] = [:]
         var lines: [String] = []
         func finish() {
-            if let name { out[name] = lines.joined(separator: "\n") }
-        }
-        for line in prelude.components(separatedBy: "\n") {
-            if line.hasPrefix("component ") {
-                finish()
-                let rest = line.dropFirst("component ".count)
-                name = String(rest.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
-                lines = [line]
-            } else if line.hasPrefix("let ") {
-                finish()
-                name = nil
-            } else if name != nil {
-                lines.append(line)
+            guard let first = lines.first else { return }
+            let text = lines.joined(separator: "\n")
+            if first.hasPrefix("let ") {
+                constants.append(text)
+            } else if first.hasPrefix("component ") {
+                let name = first.dropFirst("component ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+                declared[String(name)] = text
             }
         }
+        for line in prelude.components(separatedBy: "\n") {
+            if line.hasPrefix("component ") || line.hasPrefix("let ") {
+                finish()
+                lines.removeAll(keepingCapacity: true)
+            }
+            lines.append(line)
+        }
         finish()
-        return out
+        return (constants, declared)
     }
 
     static func dropStatements(_ text: String, containing markers: [String]) -> String {

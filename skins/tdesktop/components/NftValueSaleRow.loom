@@ -1,0 +1,22 @@
+component NftValueSaleRow(entry, labelWidth, separator) {
+    HStack(spacing: 0, alignment: .center) {
+        HStack(spacing: 0) {
+            Text(entry.label).font(size: 13, weight: "bold").color(.text).padding(leading: 15, trailing: 4)
+            Spacer()
+        }.frame(width: labelWidth).fillHeight().background("#F1F1F1|#232E3C").border("#E8E8E8|#313D49", trailing: 1, bottom: separator ? 1 : 0)
+        HStack(spacing: 0, alignment: .center) {
+            if entry.stars {
+                Picture(name: "icon.starCurrency").frame(width: 16, height: 16).accessibility(l10n("VoiceOver.Common.Stars")).margin(trailing: 5)
+            }
+            Text(entry.value).font(size: 13).color(.text).padding(v: 10).id(entry.id + "_value")
+            if entry.help != nil {
+                TextButton(title: "?", size: 13, color: "accent", width: 24, height: 32)
+                    .onTap { emit("priceHelp", entry.help) }.accessibility(entry.help, role: "button").id(entry.id + "_badge")
+            } else if entry.badge != nil && entry.badge != "" {
+                Text(entry.badge).font(size: 13).color(.accent).lineLimit(1).padding(h: 5, v: 2)
+                    .background("#E3F1FA|#1D2A39").cornerRadius(999).margin(leading: 5).id(entry.id + "_badge")
+            }
+            Spacer()
+        }.padding(leading: 14, trailing: 10).fillWidth()
+    }.frame(minHeight: 41).fillWidth().border("#E8E8E8|#313D49", bottom: separator ? 1 : 0).id(entry.id)
+}

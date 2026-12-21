@@ -3,13 +3,19 @@ import Foundation
 final class BinaryPlistStringTable {
     private let data: NSData
     private let base: UnsafePointer<UInt8>
-    private let keyOffsets: UnsafeMutablePointer<UInt32>
-    private let valueOffsets: UnsafeMutablePointer<UInt32>
-    private let slots: UnsafeMutablePointer<UInt32>
+
+    private struct Entry {
+        static let offsetMask = 0x00ff_ffff
+
+        let keyLocation: UInt32
+        let valueOffset: UInt32
+    }
+
+    private let slots: [UInt16]
+    private let entries: [Entry]
     private let mask: Int
     private let limit: Int
-    private let nonASCII: [String: String]
-    let count: Int
+    private let nonASCII: [String: String]?
 
     init?(data: NSData) {
         let length = data.length
@@ -44,69 +50,74 @@ final class BinaryPlistStringTable {
         while capacity < entryCount * 2 {
             capacity <<= 1
         }
-        let keyOffsets = UnsafeMutablePointer<UInt32>.allocate(capacity: max(1, entryCount))
-        let valueOffsets = UnsafeMutablePointer<UInt32>.allocate(capacity: max(1, entryCount))
-        let slots = UnsafeMutablePointer<UInt32>.allocate(capacity: capacity)
-        slots.initialize(repeating: 0, count: capacity)
         let mask = capacity - 1
+        let needsHighWords = entryCount > Int(UInt16.max)
+        var slots = Array(repeating: UInt16(0), count: needsHighWords ? capacity * 2 : capacity)
+        var entries: [Entry] = []
+        entries.reserveCapacity(entryCount)
         var nonASCII: [String: String] = [:]
-        var stored = 0
-        var valid = true
         for entry in 0 ..< entryCount {
             guard let keyOffset = objectOffset(binaryPlistReadInt(pointer + refsStart + entry * refSize, refSize)), let valueOffset = objectOffset(binaryPlistReadInt(pointer + refsStart + (entryCount + entry) * refSize, refSize)), binaryPlistStringIsValid(pointer, valueOffset, limit: offsetTable) else {
-                valid = false
-                break
+                return nil
             }
             if pointer[keyOffset] >> 4 == 0x5, let (keyLength, keyStart) = binaryPlistObjectLength(pointer, keyOffset, limit: offsetTable), keyStart + keyLength <= offsetTable {
-                keyOffsets[stored] = UInt32(keyOffset)
-                valueOffsets[stored] = UInt32(valueOffset)
-                stored += 1
                 let hash = localizedStringTableHash(UnsafeRawPointer(pointer + keyStart), keyLength).hash
                 var slot = Int(truncatingIfNeeded: hash) & mask
-                while slots[slot] != 0 {
+                while slots[slot] != 0 || (needsHighWords && slots[capacity + slot] != 0) {
                     slot = (slot + 1) & mask
                 }
-                slots[slot] = UInt32(stored)
+                let key: Int
+                if offsetTable <= Entry.offsetMask, (1 ... 255).contains(keyLength) {
+                    key = keyStart | (keyLength << 24)
+                } else {
+                    key = keyOffset
+                }
+                entries.append(Entry(keyLocation: UInt32(truncatingIfNeeded: key), valueOffset: UInt32(truncatingIfNeeded: valueOffset)))
+                slots[slot] = UInt16(truncatingIfNeeded: entries.count)
+                if needsHighWords {
+                    slots[capacity + slot] = UInt16(entries.count >> 16)
+                }
             } else if let key = binaryPlistString(pointer, keyOffset, limit: offsetTable), let value = binaryPlistString(pointer, valueOffset, limit: offsetTable) {
                 nonASCII[key] = value
             } else {
-                valid = false
-                break
+                return nil
             }
-        }
-        guard valid else {
-            keyOffsets.deallocate()
-            valueOffsets.deallocate()
-            slots.deallocate()
-            return nil
         }
         self.data = data
         self.base = pointer
-        self.keyOffsets = keyOffsets
-        self.valueOffsets = valueOffsets
-        self.slots = slots
         self.mask = mask
-        self.nonASCII = nonASCII
-        self.count = stored + nonASCII.count
+        self.entries = entries
+        self.slots = slots
+        self.nonASCII = nonASCII.isEmpty ? nil : nonASCII
         self.limit = offsetTable
     }
 
-    deinit {
-        keyOffsets.deallocate()
-        valueOffsets.deallocate()
-        slots.deallocate()
+    @inline(__always)
+    subscript(key: String, asciiHash: UInt64? = nil) -> String? {
+        let result = probe(key, asciiHash: asciiHash)
+        return result.found ? result.value : lookupFallback(key)
     }
 
-    subscript(key: String, asciiHash: UInt64? = nil) -> String? {
+    @inline(__always)
+    private func probe(_ key: String, asciiHash: UInt64?) -> (found: Bool, value: String?) {
         if let result = key.utf8.withContiguousStorageIfAvailable({ lookup($0, asciiHash: asciiHash) }) {
-            return result.found ? result.value : nonASCII[key]
+            return result
         }
         var contiguous = key
         contiguous.makeContiguousUTF8()
         guard let result = contiguous.utf8.withContiguousStorageIfAvailable({ lookup($0, asciiHash: asciiHash) }) else {
-            return nil
+            return (true, nil)
         }
-        return result.found ? result.value : nonASCII[key]
+        return result
+    }
+
+    private func lookupFallback(_ key: String) -> String? {
+        if let nonASCII {
+            if let value = nonASCII[key] { return value }
+            guard !isASCII(key) else { return nil }
+        }
+        guard let ascii = asciiAliasForNonASCIIKey(key) else { return nil }
+        return probe(ascii, asciiHash: nil).value
     }
 
     @inline(__always)
@@ -125,32 +136,47 @@ final class BinaryPlistStringTable {
         }
         var slot = Int(truncatingIfNeeded: hash) & mask
         while true {
-            let stored = slots[slot]
-            if stored == 0 {
-                return (true, nil)
+            var index = Int(slots[slot])
+            if entries.count > Int(UInt16.max) {
+                index |= Int(slots[mask + 1 + slot]) << 16
             }
-            let index = Int(stored) - 1
-            let keyOffset = Int(keyOffsets[index])
-            let marker = base[keyOffset]
-            if marker & 0x0F != 0x0F {
-                if Int(marker & 0x0F) == length, memcmp(base + keyOffset + 1, key, length) == 0 {
-                    return (true, binaryPlistString(base, Int(valueOffsets[index]), limit: limit))
-                }
-            } else if let (keyLength, keyStart) = binaryPlistObjectLength(base, keyOffset, limit: limit), keyLength == length, memcmp(base + keyStart, key, length) == 0 {
-                return (true, binaryPlistString(base, Int(valueOffsets[index]), limit: limit))
+            if index == 0 {
+                return (nonASCII == nil, nil)
             }
+            let stored = entries[index - 1]
             slot = (slot + 1) & mask
+            let encodedKey = Int(stored.keyLocation)
+            let keyStart: Int
+            if limit <= Entry.offsetMask, encodedKey > Entry.offsetMask {
+                guard encodedKey >> 24 == length else { continue }
+                keyStart = encodedKey & Entry.offsetMask
+            } else {
+                guard let (keyLength, start) = binaryPlistObjectLength(base, encodedKey, limit: limit), keyLength == length else { continue }
+                keyStart = start
+            }
+            if memcmp(base + keyStart, key, length) == 0 {
+                return (true, binaryPlistString(base, Int(stored.valueOffset), limit: limit))
+            }
         }
     }
 }
 
 @inline(__always)
 private func binaryPlistReadInt(_ pointer: UnsafePointer<UInt8>, _ size: Int) -> Int {
-    var value = 0
-    for index in 0 ..< size {
-        value = (value << 8) | Int(pointer[index])
+    @inline(__always)
+    func read(_ size: Int) -> Int {
+        var value = 0
+        for index in 0 ..< size {
+            value = (value << 8) | Int(pointer[index])
+        }
+        return value
     }
-    return value
+    switch size {
+    case 1: return read(1)
+    case 2: return read(2)
+    case 4: return read(4)
+    default: return read(size)
+    }
 }
 
 @inline(__always)
@@ -163,13 +189,14 @@ private func binaryPlistObjectLength(_ base: UnsafePointer<UInt8>, _ offset: Int
         return nil
     }
     let marker = base[offset + 1]
-    guard marker >> 4 == 0x1 else {
-        return nil
+    let size: Int
+    if marker == 0x10 {
+        size = 1
+    } else {
+        guard (0x11 ... 0x13).contains(marker) else { return nil }
+        size = 1 << (marker & 3)
     }
-    let size = 1 << Int(marker & 0x0F)
-    guard size <= 8, offset + 2 + size <= limit else {
-        return nil
-    }
+    guard offset + 2 + size <= limit else { return nil }
     let value = binaryPlistReadInt(base + offset + 2, size)
     guard value >= 0, value <= limit else {
         return nil

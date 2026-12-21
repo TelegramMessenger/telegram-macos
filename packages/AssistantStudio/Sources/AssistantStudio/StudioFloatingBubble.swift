@@ -1,5 +1,4 @@
 import AppKit
-import Foundation
 import LoomCore
 @_spi(LoomTools) import LoomUI
 
@@ -8,9 +7,7 @@ public final class StudioFloatingBubble {
     public let view: LoomView
     public private(set) var isOpen = false
     public var onClose: (() -> Void)?
-    public var onDetach: (() -> Void)?
     private let screen: StudioLoomScreen
-    private let images: StudioFileImages
     private var lastEntryCount = 0
     private var constraints: [NSLayoutConstraint] = []
 
@@ -20,7 +17,6 @@ public final class StudioFloatingBubble {
     public init(session: StudioDeveloperSession) {
         self.session = session
         let images = StudioFileImages(directory: session.studio.environment.renderDirectory)
-        self.images = images
         let frame = NSRect(x: 0, y: 0, width: Self.cardSize.width + 2 * Self.margin, height: Self.cardSize.height + 2 * Self.margin)
         let screen = StudioLoomScreen(document: StudioPanelDocuments.floatingBubble, localize: { $0 }, images: images, frame: frame)
         self.screen = screen
@@ -29,14 +25,10 @@ public final class StudioFloatingBubble {
         view.passesThroughUnpainted = true
         view.setAccessibilityIdentifier("assistant.floatingBubble")
         view.isHidden = true
-        view.onEmit = { [weak self] name, args in self?.handle(name, args) }
+        view.onEmit = { [weak self] name, args in self?.trigger(name, args) }
         screen.onRefresh = { [weak self] in self?.refresh() }
         screen.follow(session)
         refresh()
-    }
-
-    public func setTheme(dark: Bool) {
-        screen.setTheme(dark: dark)
     }
 
     public func open(in host: NSView, target: AssistantDropTarget?) {
@@ -73,7 +65,6 @@ public final class StudioFloatingBubble {
     public func detach() {
         session.detachContext()
         refresh()
-        onDetach?()
     }
 
     public var promptText: String {
@@ -81,22 +72,9 @@ public final class StudioFloatingBubble {
         return ""
     }
 
-    public var chipTitle: String {
-        session.attachedContext?.chipTitle ?? ""
-    }
-
     public func setPrompt(_ text: String) {
         view.runtime.set("prompt", .string(text))
         view.updateNow()
-    }
-
-    public func send(_ text: String) {
-        setPrompt(text)
-        handle("send", [])
-    }
-
-    public func trigger(_ name: String, _ args: [Value] = []) {
-        handle(name, args)
     }
 
     public func refresh() {
@@ -115,7 +93,7 @@ public final class StudioFloatingBubble {
         }
     }
 
-    private func handle(_ name: String, _ args: [Value]) {
+    public func trigger(_ name: String, _ args: [Value] = []) {
         let number: Int? = args.first.flatMap { if case let .int(value) = $0 { return value } else if case let .double(value) = $0 { return Int(value) } else { return nil } }
         switch name {
         case "send":
@@ -130,7 +108,7 @@ public final class StudioFloatingBubble {
         case "close":
             close()
         case "detach":
-            detach()
+            return detach()
         default:
             break
         }
@@ -144,8 +122,7 @@ public final class StudioFloatingBubble {
             "title": .string(entry.title),
             "detail": .string(entry.detail),
             "status": .string(entry.status),
-            "seq": .int(entry.seq ?? 0),
-            "undoable": .bool(entry.kind == .tool && entry.seq != nil && entry.status == "ok"),
+            "seq": entry.seq.map(Value.int) ?? .null,
             "items": .list(entry.items.enumerated().map { .record(["index": .int($0.offset), "text": .string($0.element.text), "done": .bool($0.element.done)]) }),
             "tests": .list(tests(entry.tests)),
             "day": .string(entry.day.map { StudioFileImages.prefix + $0 } ?? ""),
@@ -160,8 +137,6 @@ public final class StudioFloatingBubble {
                 "name": .string(test["name"] as? String ?? ""),
                 "passed": .bool(test["passed"] as? Bool == true),
                 "error": .string(test["error"] as? String ?? ""),
-                "file": .string(test["file"] as? String ?? ""),
-                "line": .int(test["line"] as? Int ?? 0),
             ])
         }
     }

@@ -1,4 +1,4 @@
-import SwiftSignalKit
+import LoomCore
 import TelegramCore
 import Postbox
 
@@ -10,33 +10,6 @@ struct EmojiPanelSearchData {
     var context: EmojiSearchContext?
 }
 
-func panelCustomEmojiSearch(engine: TelegramEngine, query: String?, values: [String], languageCode: String) -> Signal<EmojiPanelSearchData, NoError> {
-    let context = engine.stickers.emojiSearchContext(query: query, emoticon: values, inputLanguageCode: languageCode)
-    let packs: Signal<(FoundStickerSets, Bool), NoError>
-    if let query = query, !query.isEmpty {
-        let remote = Signal<FoundStickerSets, NoError> { subscriber in
-            var receivedResult = false
-            return engine.stickers.searchEmojiSetsRemotely(query: query).start(next: { result in
-                receivedResult = true
-                subscriber.putNext(result)
-            }, completed: {
-                if !receivedResult {
-                    subscriber.putNext(FoundStickerSets())
-                }
-                subscriber.putCompletion()
-            })
-        }
-        packs = engine.stickers.searchEmojiSets(query: query) |> mapToSignal { local in
-            return .single((local, true)) |> then(remote |> map { (local.merge(with: $0), false) })
-        }
-    } else {
-        packs = .single((FoundStickerSets(), false))
-    }
-    return combineLatest(context.state, packs) |> map { [context] emoji, packs in
-        return EmojiPanelSearchData(values: values, isLoading: emoji.isLoadingMore || packs.1, files: emoji.items, packs: packs.0, context: context)
-    }
-}
-
 struct EmojiPanelSearchPack {
     let info: StickerPackCollectionInfo
     let items: [StickerPackItem]
@@ -44,12 +17,36 @@ struct EmojiPanelSearchPack {
 }
 
 func panelEmojiMatchingPacks(_ packs: FoundStickerSets, installedIds: Set<ItemCollectionId>) -> [EmojiPanelSearchPack] {
-    let matchingItems = Dictionary(grouping: packs.entries, by: { $0.index.collectionId })
-    var matchingIds = Set<ItemCollectionId>()
-    return packs.infos.compactMap { collectionId, info, _, installed in
-        guard let info = info as? StickerPackCollectionInfo, matchingIds.insert(collectionId).inserted else { return nil }
-        let items = panelSearchAppendingUnique([], (matchingItems[collectionId] ?? []).compactMap { $0.item as? StickerPackItem }, id: { $0.file.fileId })
-        guard !items.isEmpty else { return nil }
-        return EmojiPanelSearchPack(info: info, items: items, installed: installed || installedIds.contains(collectionId))
+    guard !packs.infos.isEmpty, !packs.entries.isEmpty, let runtime = PanelEmojiCatalog.makeRuntime() else { return [] }
+    var tokens: [ItemCollectionId: Int] = [:]
+    func token(_ id: ItemCollectionId) -> Int {
+        if let existing = tokens[id] { return existing }
+        let next = tokens.count
+        tokens[id] = next
+        return next
+    }
+
+    let infos = packs.infos.compactMap { collectionId, value, _, installed in
+        (value as? StickerPackCollectionInfo).map { (id: collectionId, info: $0, installed: installed) }
+    }
+    let infoValues: [Value] = infos.enumerated().map { index, entry in
+        ["index": .int(index), "pack": .int(token(entry.id)), "installed": .bool(entry.installed), "local": .bool(installedIds.contains(entry.id))]
+    }
+    let items = packs.entries.compactMap { entry in
+        (entry.item as? StickerPackItem).map { (pack: entry.index.collectionId, item: $0) }
+    }
+    let itemValues: [Value] = items.enumerated().map { index, entry in
+        let id = entry.item.file.fileId
+        return ["index": .int(index), "pack": .int(token(entry.pack)), "media": .string("\(id.namespace):\(id.id)")]
+    }
+    guard runtime.handle("searchPacks", [.list(infoValues), .list(itemValues)]),
+          let rows = runtime.value(of: "matchingPacks")?.asList else { return [] }
+    return rows.compactMap { value in
+        guard case let .record(row) = value, let index = row["index"]?.asInt, infos.indices.contains(index),
+              let selected = row["items"]?.asList else { return nil }
+        let files = selected.compactMap { value in
+            value.asInt.flatMap { items.indices.contains($0) ? items[$0].item : nil }
+        }
+        return EmojiPanelSearchPack(info: infos[index].info, items: files, installed: row["installed"] == .bool(true))
     }
 }

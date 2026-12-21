@@ -1,0 +1,7 @@
+{
+  "state": {},
+  "scenarios": {
+    "buying": {"state": {"address": "UQAREREREREREREREREREREREREREREREREREREREREREbvW", "reduceMotion": true, "buying": true}},
+    "addressGrid": {"state": {"address": "UQBy4mR3kV0p9QwErTyUiOpAsDfGhJkLzXcVbNm1234567890ab", "reduceMotion": true, "displaysAddress": true}}
+  }
+}

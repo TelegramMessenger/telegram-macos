@@ -1,4 +1,3 @@
-import Foundation
 import Postbox
 import TelegramCore
 
@@ -27,7 +26,6 @@ public struct HiddenChatsVisibility: Equatable {
         self.addHintDismissed = addHintDismissed
     }
 
-    public static let unfiltered = HiddenChatsVisibility(hiddenPeerIds: [], privatePeerIds: nil)
     public static let groupPreviewLimit = 8
 
     public var isPrivate: Bool {
@@ -68,17 +66,6 @@ public struct HiddenChatsVisibility: Equatable {
 
     public func opensWithoutHistory(_ peerId: PeerId) -> Bool {
         return !self.allowsActivity(from: peerId)
-    }
-
-    public func showsAsStranger(_ peer: Peer, query: String) -> Bool {
-        guard !self.isPrivate, self.hiddenPeerIds.contains(peer.id), let addressName = peer.addressName else {
-            return false
-        }
-        var username = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if username.hasPrefix("@") {
-            username.removeFirst()
-        }
-        return username.count >= 4 && addressName.lowercased().hasPrefix(username)
     }
 
     public var privateFolder: ChatListFilter {

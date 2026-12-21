@@ -30,7 +30,7 @@ final class LinearPCM16ResamplerTests: XCTestCase {
 
     func testBytesAreLittleEndianSigned16() {
         var resampler = LinearPCM16Resampler(inputRate: 48000, outputRate: 48000)
-        let output = resampler.resample(pcm16: Data([0x10, 0x00, 0xF0, 0xFF, 0x00, 0x80]))
-        XCTAssertEqual([UInt8](output), [0x10, 0x00, 0xF0, 0xFF])
+        let output = resampler.resample(pcm16Bytes: [0x10, 0x00, 0xF0, 0xFF, 0x00, 0x80])
+        XCTAssertEqual(output, [0x10, 0x00, 0xF0, 0xFF])
     }
 }

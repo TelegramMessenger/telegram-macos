@@ -57,9 +57,6 @@ struct MTBreakableElement {
     /// Elements with same groupId must stay together
     let groupId: UUID?
 
-    /// Parent element ID (for scripts)
-    let parentId: UUID?
-
     // MARK: Source tracking
 
     /// Original atom this element was created from

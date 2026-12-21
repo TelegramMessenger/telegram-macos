@@ -1,43 +1,25 @@
 import Foundation
 
 public enum LoomDeveloperKind: String, CaseIterable {
-    case addon
-    case screen
-    case demo
-
-    static let screenPrefix = "screen:"
-    static let demoPrefix = "demo:"
+    case addon, screen, demo, skin
 
     public static func of(_ key: String) -> LoomDeveloperKind {
-        if key.hasPrefix(screenPrefix) { return .screen }
-        if key.hasPrefix(demoPrefix) { return .demo }
-        return .addon
+        allCases.first { $0 != .addon && key.hasPrefix($0.rawValue + ":") } ?? .addon
     }
 
-    public func key(_ id: String) -> String {
-        switch self {
-        case .addon: return id
-        case .screen: return Self.screenPrefix + id
-        case .demo: return Self.demoPrefix + id
-        }
-    }
+    public func key(_ id: String) -> String { self == .addon ? id : rawValue + ":" + id }
 
     public static func id(_ key: String) -> String {
-        switch of(key) {
-        case .addon: return key
-        case .screen: return String(key.dropFirst(screenPrefix.count))
-        case .demo: return String(key.dropFirst(demoPrefix.count))
-        }
+        let kind = of(key)
+        return kind == .addon ? key : String(key.dropFirst(kind.rawValue.count + 1))
     }
 }
 
 public protocol LoomDeveloperKindRunner: AnyObject {
-    var kind: LoomDeveloperKind { get }
     var phase: LoomDeveloperRunner.Phase { get }
     var runningKey: String? { get }
     var log: [LoomDeveloperLogLine] { get }
     var diagnostics: [LoomDeveloperDiagnostic] { get }
-    var onChange: (() -> Void)? { get set }
     func check(_ key: String)
     func run(_ key: String)
     func stop()

@@ -1,45 +1,22 @@
-import Foundation
-import ChatPermissions
-import SwiftSignalKit
-import TGUIKit
-import TelegramCore
-import TelegramMediaUtils
-import Postbox
-import LockdownMode
+import LoomAppKit
+import TelegramMedia
+import LockdownDialogs
+import InputDataUI
 import InstantPageRendering
-import MessageTextUtils
-import MessageUtils
-import TGCurrencyFormatter
+import ChatModeTypes
+import ObjcUtils
 
-func installMessagePermissionsHooks() {
-    LockdownChatNavigationHooks.isOpen = { context, peerId in
-        var isOpen = false
-        context.bindings.rootNavigation().enumerateControllers { controller, _ in
-            if let controller = controller as? ChatController, controller.chatLocation.peerId == peerId {
-                isOpen = true
-            }
-            return isOpen
-        }
-        return isOpen
-    }
-    installMessagePermissionHooks(.init(canSendMessage: { peer, isThreadMode, threadData in
-        return peer.canSendMessage(isThreadMode, threadData: threadData)
-    }))
+func installLockdownChatNavigation() {
+    LockdownChatNavigationHooks.isOpen = { context, peerId in context.bindings.rootNavigation().stack.first { ChatController.binding($0)?.chatLocation.peerId == peerId } != nil }
 }
 
 func installMessageTextUtilsHooks() {
-    installMessageTextHooks(.init(currentContext: {
-        return appDelegate?.currentContext
-    }, formatAmount: { amount, currency in
-        return TGCurrencyFormatter.shared().formatAmount(amount, currency: currency)
-    }))
+    presentSlowModeTooltip = { region, text, updateText in LoomTooltip.show(at: region, text: text, updateText: updateText) }
+    installMessageTextHooks(.init(currentContext: { appDelegate?.currentContext }, formatAmount: { TGCurrencyFormatter.shared().formatAmount($0, currency: $1) }))
 }
 
 func installInstantPageUIHooks() {
     installInstantPageHooks(.init(highlightCode: { code, language, isDark, textColor, textFont, italicFont, mediumFont, themeKeys in
-        let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: textFont, italicFont: italicFont, mediumFont: mediumFont, themeKeys: themeKeys)
-        return CodeSyntax.cachedSyntax(code: code, language: language, theme: theme)
-    }, audioPlayer: {
-        return appDelegate?.sharedApplicationContextValue?.sharedContext.getAudioPlayer()
-    }))
+        CodeSyntax.cachedSyntax(code: code, language: language, theme: SyntaxterTheme(dark: isDark, textColor: textColor, textFont: textFont, italicFont: italicFont, mediumFont: mediumFont, themeKeys: themeKeys))
+    }, audioPlayer: { appDelegate?.sharedApplicationContextValue?.sharedContext.getAudioPlayer() }))
 }

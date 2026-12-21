@@ -1,0 +1,74 @@
+func hasSpeakerLink(facts) = facts.canMakeVoiceChat && !(facts.isSupergroup && facts.unmutedForAll)
+
+func callLinkCount(facts) = facts.request != "" ? 0
+    : facts.kind == "add" ? (facts.hasPeer && (facts.canMakeVoiceChat || facts.mayAdd) ? (hasSpeakerLink(facts) ? 2 : 1) : 0)
+    : facts.managesLinks ? (facts.hasAddress && hasSpeakerLink(facts) ? 2 : 1) : 0
+
+func callLinkRow(facts, index, title, icon) = [
+    "id": "link:" + str(index), "kind": "actionButton", "title": title, "color": facts.linkColor,
+    "icon": icon.name, "iconWidth": icon.width, "iconHeight": icon.height, "closes": true
+]
+
+func callLinkRows(facts) {
+    let links = callLinkCount(facts)
+    return links == 0 ? []
+        : links == 1 ? [callLinkRow(facts, 0, l10n("VoiceChat.Invite.CopyInviteLink"), facts.icons.link)]
+        : [callLinkRow(facts, 0, l10n("VoiceChat.Invite.CopyListenersLink"), facts.icons.listener),
+           callLinkRow(facts, 1, l10n("VoiceChat.Invite.CopySpeakersLink"), facts.icons.speaker)]
+}
+
+let callVideoIcon = "theme:Icon_Peer_VideoCall:accent"
+let callAudioIcon = "theme:Icon_Peer_AudioCall:accent"
+let callEmptyIcon = "theme:Icon_EmptySearchResults:secondary"
+
+func callIconAction(id, icon, label) {
+    let size = imageSize(icon) ?? [0, 0]
+    return ["id": id, "icon": icon, "width": size[0], "height": size[1], "label": label]
+}
+
+func callActions(facts) = !facts.isConference ? [] : [
+    callIconAction("0", callVideoIcon, l10n("VoiceOver.Common.VideoCall")),
+    callIconAction("1", callAudioIcon, l10n("VoiceOver.Common.Call"))
+]
+
+func callPeerRow(person) = mergeRecord(person.row, ["enabled": !person.invited, "selectLeft": true, "passLeft": true])
+
+func callChatRow(person, actions) = mergeRecord(person.row, [
+    "enabled": !person.invited, "selectLeft": true, "passLeft": true, "actions": actions, "ignoreStatus": true
+])
+
+func distinctRows(rows) {
+    let byId = groupBy(rows, row => row.id)
+    return count(keys(byId)) == count(rows) ? rows
+        : map(rows, (row, i) => count(byId[row.id]) == 1 || findIndex(rows, other => other.id == row.id) == i ? row : mergeRecord(row, ["id": row.id + ":" + str(i)]))
+}
+
+func callSection(id, title, rows) = count(rows) == 0 ? [] : [["id": "sep:" + id, "kind": "separator", "title": title]] + rows
+
+func idsOf(people) = groupBy(people, p => p.row.peerId)
+
+func addMemberRows(facts) {
+    let members = filter(facts.members, p => !p.inCall && !p.bot)
+    let memberIds = idsOf(members)
+    let contacts = facts.canAddMembers ? filter(facts.people, p => !p.inCall && !contains(memberIds, p.row.peerId)) : []
+    let contactIds = idsOf(contacts)
+    let global = filter(facts.global, p => p.user && !p.bot && !p.inCall && !contains(memberIds, p.row.peerId) && !contains(contactIds, p.row.peerId))
+    return callSection("members", l10n("VoiceChat.Invite.GroupMembers"), map(members, p => callPeerRow(p)))
+        + callSection("contacts", l10n("VoiceChat.Invite.Contacts"), map(contacts, p => callPeerRow(p)))
+        + callSection("global", l10n("VoiceChat.Invite.GlobalSearch"), map(global, p => callPeerRow(p)))
+}
+
+func inviteRows(facts) {
+    let actions = callActions(facts)
+    let chats = filter(facts.people, p => p.canSend && !p.inCall && !p.bot)
+    let chatIds = idsOf(chats)
+    let global = filter(facts.global, p => p.canSend && p.user && !p.bot && !p.inCall && !contains(chatIds, p.row.peerId))
+    return callSection("chats", l10n("VoiceChat.Invite.Chats"), map(chats, p => callChatRow(p, actions)))
+        + callSection("global", l10n("VoiceChat.Invite.GlobalSearch"), map(global, p => callChatRow(p, actions)))
+}
+
+func callRows(facts) {
+    let rows = callLinkRows(facts) + (facts.kind == "add" ? addMemberRows(facts) : inviteRows(facts))
+    let empty = imageSize(callEmptyIcon) ?? [0, 0]
+    return count(rows) > 0 ? distinctRows(rows) : [["id": "searchEmpty", "kind": "searchEmpty", "icon": callEmptyIcon, "iconWidth": empty[0], "iconHeight": empty[1]]]
+}

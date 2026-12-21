@@ -1,0 +1,942 @@
+component EditablePhoto(image, size = 90, radius = -1, progress = nil, upload = "", camera = "icon.profileEditPhoto", id = "photo", label = "", overlay = "#00000099", press = 0.8) {
+    let r = radius < 0 ? size / 2 : radius
+    let uploading = progress != nil
+    ZStack(alignment: .topLeading) {
+        if image != "" { Image(image).frame(width: size, height: size) }
+        ZStack(alignment: .center) {
+            if uploading && upload != "" { Image(upload).frame(width: size, height: size).transition(.fade).animation(duration: 0.2, curve: "easeOut") }
+            Rect().frame(width: size, height: size).background(uploading ? "#00000099" : overlay)
+            Image(camera).opacity(uploading ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+            if uploading { RadialProgress("fetching", progress: progress).frame(width: 40, height: 40).color("white").transition(.fade).animation(duration: 0.2, curve: "easeOut") }
+        }.frame(width: size, height: size).cornerRadius(r).clip()
+            .pressOpacity(uploading ? 1 : press).onTap { emit("open", id) }
+            .accessibility(label, role: "button").id(id)
+    }.frame(width: size, height: size)
+}
+component ThumbnailBar(x, y, w, h, ink) {
+    Rect().background(ink).frame(width: w, height: h).cornerRadius(h / 2).offset(x: x, y: y)
+}
+component ThumbnailMessages(palette, bubbled, chat, gray) {
+    if bubbled {
+        let w = chat ? 38 : 48
+        let inks = palette.outgoing
+        Rect().background(palette.incoming).frame(width: w, height: 16)
+            .mask(image: "theme:Icon_ThemeBubble", slice: "slice 0 0 0 0", assetScale: 2).offset(x: 7, y: 9)
+        ZStack {
+            if count(inks) > 2 {
+                Wallpaper(colors: inks, phase: 0)
+            } else if count(inks) == 2 {
+                Rect().gradient(colors: inks, start: [0, 0], end: [0, 1])
+            } else {
+                Rect().background(inks[0] ?? "clear")
+            }
+        }.frame(width: w, height: 16).mask(image: "theme:Icon_ThemeBubble", slice: "slice 0 0 0 0", assetScale: 2)
+            .scale(x: -1, y: 1).offset(x: 23, y: chat ? 30 : 31)
+    } else {
+        let left = chat ? 5 : 10
+        let accent = palette.accent
+        for y in [7, 31] key y {
+            Circle().fill(accent).frame(width: 17, height: 17).offset(x: left, y: y)
+            ThumbnailBar(x: left + 20, y: y + 2, w: 20, h: 4, ink: accent)
+            ThumbnailBar(x: left + 20, y: y + 10, w: 40, h: 4, ink: gray)
+        }
+    }
+}
+component ThumbnailWidget(palette, bubbled, gray) {
+    Image("theme:Icon_ThemePreview_Dino").frame(width: 24, height: 24).offset(x: 10, y: bubbled ? 24 : 10)
+    Image("theme:Icon_ThemePreview_Duck").frame(width: 24, height: 24).offset(x: 10, y: 54)
+    if bubbled {
+        let ink = palette.incoming
+        Rect().background(ink).frame(width: 80, height: 38).cornerRadius(12).offset(x: 40, y: 10)
+        ThumbnailBar(x: 49, y: 19, w: 62, h: 6, ink: gray)
+        ThumbnailBar(x: 49, y: 33, w: 38, h: 6, ink: gray)
+        ThumbnailBar(x: 40, y: 54, w: 54, h: 24, ink: ink)
+        ThumbnailBar(x: 49, y: 63, w: 36, h: 6, ink: gray)
+    } else {
+        ThumbnailBar(x: 42, y: 13, w: 32, h: 6, ink: palette.green)
+        ThumbnailBar(x: 42, y: 25, w: 80, h: 6, ink: gray)
+        ThumbnailBar(x: 42, y: 37, w: 48, h: 6, ink: gray)
+        ThumbnailBar(x: 42, y: 57, w: 32, h: 6, ink: palette.violet)
+        ThumbnailBar(x: 42, y: 69, w: 80, h: 6, ink: gray)
+    }
+}
+component AppearanceThumbnail(image, palette, bubbled, layout = "general", centered = false, imageMode = "") {
+    let widget = layout == "widget"
+    let chat = layout == "chat"
+    let w = widget ? 132 : chat ? 70 : 78
+    let h = widget ? 86 : chat ? 80 : 53
+    ZStack(alignment: .topLeading) {
+        if image != "" && imageMode != "" {
+            Image(image).frame(width: w, height: h).contentMode(imageMode)
+        } else if image != "" {
+            Image(image).frame(width: w, height: h)
+        }
+        if palette != nil {
+            let gray = color(palette.gray, opacity: 0.5)
+            if image == "" { Rect().background(palette.chatBackground).frame(width: w, height: h) }
+            if widget {
+                ThumbnailWidget(palette: palette, bubbled: bubbled, gray: gray)
+            } else {
+                ZStack(alignment: .topLeading) {
+                    ThumbnailMessages(palette: palette, bubbled: bubbled, chat: chat, gray: gray)
+                }.frame(width: chat ? 70 : 80, height: chat ? 80 : 55)
+                    .scale(x: chat || centered ? 1 : 78 / 80, y: chat || centered ? 1 : 53 / 55)
+                    .offset(x: chat ? 0 : -1, y: chat ? 0 : -1)
+            }
+        }
+    }.frame(width: w, height: h).cornerRadius(widget ? 17 : 10).clip().layoutDirection(.leftToRight).accessibility(role: "none")
+}
+component AppIconTile(image, selected = false, locked = false, loading = false) {
+    ZStack(alignment: .topLeading) {
+        Picture(name: image).frame(width: 60, height: 60)
+        Rect().frame(width: 56, height: 56).cornerRadius(14).border(.accent, 2).scale(selected ? 1 : 0.94).opacity(selected ? 1 : 0).animation(duration: 0.2, curve: "easeOut").margin(leading: 2, top: 2)
+        Rect().background(.accent).frame(width: 6, height: 6).cornerRadius(3).margin(leading: 27, top: 60).opacity(selected ? 1 : 0).animation(duration: 0.18, curve: "easeOut")
+        if locked { ZStack { Picture(name: "icon.premiumLock") }.frame(width: 24, height: 24).gradient(colors: ["#F977CC", "#1391FF"], start: [0, 0], end: [1, 1]).cornerRadius(12).margin(leading: 36) }
+        if loading { ZStack { Spinner().frame(width: 30, height: 30).color("#ffffff99") }.frame(width: 50, height: 50).background("#00000033").cornerRadius(10).margin(leading: 5, top: 5) }
+    }.frame(width: 60, height: 70).pressScale(1.03)
+}
+component AboutVersionInfo(name, version, description) {
+    Text {
+        Span(name).font(size: 15, weight: .medium).color(.text).link("copy")
+        Span("\n" + version).font(size: 13, weight: .medium).link("copy")
+        Span("\n\n").font(size: 13, weight: .regular)
+        Span(description).font(size: 13, weight: .regular).color(.text)
+    }.font(size: 15, weight: .medium).fontDesign("app").textAlign(.center).frame(maxWidth: 260)
+        .onLink { emit("copyVersion") }
+}
+component LanguageSuggestionLine(title, subtitle, titleHeight, separatorHeight, heading = false, selected = false) {
+    if heading {
+        ZStack(alignment: .top) {
+            Label(text: title, role: .row).font(size: 14, weight: .regular).fontDesign("app").frame(maxWidth: 240).offset(y: 24 - titleHeight)
+            Label(text: subtitle, role: .secondary).font(size: 13, weight: .regular).fontDesign("app").background(.card).frame(maxWidth: 240).offset(y: 26)
+            VStack(spacing: 0) { Spacer(); Rect().background(.separator).frame(height: separatorHeight).fillWidth() }.frame(height: 50).fillWidth()
+        }.pixelCenter("round").frame(height: 50).fillWidth()
+    } else {
+        ZStack(alignment: .topLeading) {
+            Label(text: title, role: .row).font(size: 14, weight: .regular).fontDesign("app").lineLimit(1).frame(maxWidth: 180).offset(x: 25, y: 5)
+            Label(text: subtitle, role: .secondary).font(size: 13, weight: .regular).fontDesign("app").lineLimit(1).background(.card).frame(maxWidth: 180).offset(x: 25, y: 43 - (title == "" ? 0 : titleHeight))
+            HStack(spacing: 0) {
+                Spacer()
+                if selected { Icon(name: "icon.generalSelect") }
+            }.pixelCenter("round").padding(trailing: 25).frame(height: 48).fillWidth()
+            VStack(spacing: 0) { Spacer(); Rect().background(.separator).frame(height: separatorHeight).fillWidth() }.padding(h: 25).frame(height: 48).fillWidth()
+        }.frame(height: 48).fillWidth().pressColor(.disabledTrack)
+    }
+}
+component SettingsGiftGlyph(mask, market = false, sendGiftColor = nil, giftMarketColors = nil) {
+    let send = sendGiftColor ?? "#FE5D0A"
+    let colors = market ? (giftMarketColors ?? ["#01A0EC", "#01D29A"]) : [send, send]
+    ZStack {
+        Rect().fill(.white).frame(width: 18, height: 18)
+        Rect().frame(width: 24, height: 24).gradient(colors: colors, start: [0, 1], end: [1, 0]).mask {
+            ZStack {
+                for i in range(4) key i {
+                    Icon(name: mask).frame(width: 24, height: 24)
+                }
+            }.frame(width: 24, height: 24)
+        }
+    }.frame(width: 24, height: 24)
+}
+component NameColorSample(palette, kind) {
+    if kind == "swatch" {
+        ZStack(alignment: .topLeading) {
+            Rect().fill(palette.secondary ?? palette.main).frame(width: 35, height: 35)
+            if palette.secondary != nil {
+                Path("M0 0L1 0L0 1Z").fill(palette.main).frame(width: 35, height: 35)
+                if palette.tertiary != nil {
+                    Rect().fill(palette.tertiary).cornerRadius(4).frame(width: 16, height: 16).rotation(45).margin(leading: 9.5, top: 9.5)
+                }
+            }
+        }.frame(width: 35, height: 35).mask("circle")
+    } else if kind == "selection" {
+        Rect().fill(.clear).border(palette.main, 2).cornerRadius(17.5).frame(width: 35, height: 35)
+    } else {
+        ZStack(alignment: .topLeading) {
+            Rect().fill(palette.secondary ?? palette.main).frame(width: 24, height: 24)
+            if palette.secondary != nil && palette.tertiary != nil {
+                Path("M1 0L1 1L0 1Z").fill(palette.main).frame(width: 24, height: 24)
+                Rect().fill(palette.tertiary).cornerRadius(2).frame(width: 10.8, height: 10.8).rotation(45).margin(leading: 6.6, top: 6.6)
+            } else if palette.secondary != nil {
+                Path("M0 0L1 0L0 1Z").fill(palette.main).frame(width: 24, height: 24)
+            }
+        }.frame(width: 24, height: 24).mask("circle")
+    }
+}
+component TranscriptionGlyph(kind) {
+    if kind == "dictation" {
+        Svg("""<svg width="19" height="25" viewBox="0 0 57 75" fill="none"><rect x="15.25" y="3.35" width="26.5" height="44.4" rx="13.25" stroke="currentColor" stroke-width="4"/><path d="M3 31.35V34.15A25.5 25.5 0 0 0 54 34.15V31.35" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M28.5 59.65V73.65" stroke="currentColor" stroke-width="4"/></svg>""").color(.accent)
+    } else if kind == "captions" {
+        Svg("""<svg width="23" height="17" viewBox="0 0 69 51" fill="none"><rect x="3.5" y="3" width="62" height="45" rx="10" stroke="currentColor" stroke-width="4"/><path d="M17 19.25H39.5M46.5 19.25H52M17 31.25H24.5M31.5 31.25H52" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>""").color(.accent)
+    } else if kind == "privacy" {
+        Svg("""<svg width="18" height="23" viewBox="0 0 54 69" fill="none"><rect x="2.5" y="29.1" width="49" height="37" rx="9.5" stroke="currentColor" stroke-width="4"/><path d="M12 29.1V17.9A15 15 0 0 1 42 17.9V29.1" stroke="currentColor" stroke-width="4"/></svg>""").color(.accent)
+    } else if kind == "privateModel" {
+        Svg("""<svg width="30" height="30" viewBox="0 0 30 30" fill="currentColor"><path fill-rule="evenodd" d="M10.665 8.75C10.665 6.356 12.606 4.415 15 4.415C17.394 4.415 19.335 6.356 19.335 8.75L19.335 11.839C19.037 11.835 18.711 11.835 18.354 11.835L18.354 11.835L18.325 11.835L11.675 11.835L11.646 11.835L11.646 11.835C11.289 11.835 10.963 11.835 10.665 11.839L10.665 8.75ZM9.335 11.911L9.335 8.75C9.335 5.621 11.871 3.085 15 3.085C18.129 3.085 20.665 5.621 20.665 8.75L20.665 11.911C21.076 11.964 21.444 12.059 21.789 12.234C22.479 12.586 23.039 13.146 23.391 13.836C23.61 14.266 23.703 14.734 23.747 15.275C23.79 15.803 23.79 16.455 23.79 17.271L23.79 17.271L23.79 17.3L23.79 20.2L23.79 20.229L23.79 20.229C23.79 21.045 23.79 21.697 23.747 22.225C23.703 22.766 23.61 23.234 23.391 23.664C23.039 24.353 22.479 24.914 21.789 25.265C21.359 25.485 20.891 25.578 20.35 25.622C19.822 25.665 19.169 25.665 18.354 25.665L18.325 25.665L11.675 25.665L11.646 25.665C10.831 25.665 10.178 25.665 9.65 25.622C9.109 25.578 8.641 25.485 8.211 25.265C7.522 24.914 6.961 24.353 6.609 23.664C6.39 23.234 6.297 22.766 6.253 22.225C6.21 21.697 6.21 21.044 6.21 20.229L6.21 20.2L6.21 17.3L6.21 17.271C6.21 16.455 6.21 15.803 6.253 15.275C6.297 14.734 6.39 14.266 6.609 13.836C6.961 13.146 7.522 12.586 8.211 12.234C8.556 12.059 8.924 11.964 9.335 11.911ZM8.815 13.419C9.026 13.312 9.3 13.241 9.759 13.204C10.226 13.165 10.824 13.165 11.675 13.165L18.325 13.165C19.176 13.165 19.774 13.165 20.241 13.204C20.7 13.241 20.974 13.312 21.185 13.419C21.624 13.643 21.982 14.001 22.206 14.44C22.313 14.651 22.384 14.925 22.421 15.384C22.46 15.851 22.46 16.449 22.46 17.3L22.46 20.2C22.46 21.051 22.46 21.649 22.421 22.116C22.384 22.575 22.313 22.849 22.206 23.06C21.982 23.499 21.624 23.857 21.185 24.08C20.974 24.188 20.7 24.259 20.241 24.296C19.774 24.334 19.176 24.335 18.325 24.335L11.675 24.335C10.824 24.335 10.226 24.334 9.759 24.296C9.3 24.259 9.026 24.188 8.815 24.08C8.376 23.857 8.018 23.499 7.795 23.06C7.687 22.849 7.616 22.575 7.579 22.116C7.541 21.649 7.54 21.051 7.54 20.2L7.54 17.3C7.54 16.449 7.541 15.851 7.579 15.384C7.616 14.925 7.687 14.651 7.795 14.44C8.018 14.001 8.376 13.643 8.815 13.419Z"/></svg>""").color(.accent)
+    } else if kind == "languageModel" {
+        Svg("""<svg width="30" height="30" viewBox="0 0 30 30" fill="currentColor"><path d="M9.948 6.249L13.168 4.39C14.301 3.735 15.699 3.735 16.832 4.39L23.272 8.108C24.406 8.763 25.105 9.973 25.105 11.282L25.105 18.718C25.105 20.027 24.406 21.237 23.272 21.892L16.832 25.61C15.699 26.265 14.301 26.265 13.168 25.61L6.728 21.892C5.594 21.237 4.895 20.027 4.895 18.718L4.895 11.282C4.895 9.973 5.594 8.763 6.728 8.108L9.948 6.249ZM10.613 7.401L7.393 9.26C6.67 9.677 6.225 10.448 6.225 11.282L6.225 18.718C6.225 19.552 6.67 20.323 7.393 20.74L13.832 24.458C14.555 24.875 15.445 24.875 16.168 24.458L22.607 20.74C23.33 20.323 23.775 19.552 23.775 18.718L23.775 11.282C23.775 10.448 23.33 9.677 22.607 9.26L16.168 5.542C15.445 5.125 14.555 5.125 13.832 5.542L10.613 7.401ZM14.668 14.424L23.705 9.206C24.023 9.023 24.43 9.131 24.614 9.45C24.797 9.768 24.688 10.174 24.37 10.358L15.332 15.576C15.014 15.76 14.608 15.651 14.424 15.332C14.24 15.014 14.349 14.608 14.668 14.424ZM15.665 15L15.665 25.436C15.665 25.803 15.367 26.101 15 26.101C14.633 26.101 14.335 25.803 14.335 25.436L14.335 15C14.335 14.633 14.633 14.335 15 14.335C15.367 14.335 15.665 14.633 15.665 15ZM14.668 15.576L5.63 10.358C5.312 10.174 5.203 9.768 5.386 9.45C5.57 9.131 5.977 9.023 6.295 9.206L15.332 14.424C15.651 14.608 15.76 15.014 15.576 15.332C15.392 15.651 14.986 15.76 14.668 15.576Z"/></svg>""").color(.accent)
+    } else if kind == "compactModel" {
+        Svg("""<svg width="30" height="30" viewBox="0 0 30 30" fill="currentColor"><path fill-rule="evenodd" d="M15 5.665C9.844 5.665 5.665 9.844 5.665 15C5.665 20.156 9.844 24.335 15 24.335C20.156 24.335 24.335 20.156 24.335 15C24.335 9.844 20.156 5.665 15 5.665ZM4.335 15C4.335 9.11 9.11 4.335 15 4.335C20.89 4.335 25.665 9.11 25.665 15C25.665 20.89 20.89 25.665 15 25.665C9.11 25.665 4.335 20.89 4.335 15ZM15 9.835C15.367 9.835 15.665 10.133 15.665 10.5L15.665 17.895L18.53 15.03C18.789 14.77 19.211 14.77 19.47 15.03C19.73 15.289 19.73 15.711 19.47 15.97L15.47 19.97C15.211 20.23 14.789 20.23 14.53 19.97L10.53 15.97C10.27 15.711 10.27 15.289 10.53 15.03C10.789 14.77 11.211 14.77 11.47 15.03L14.335 17.895L14.335 10.5C14.335 10.133 14.633 9.835 15 9.835Z"/></svg>""").color(.accent)
+    } else if kind == "premium" {
+        Svg("""<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M7.573 12.963L3.972 15.168C3.598 15.398 3.109 15.28 2.879 14.906C2.767 14.723 2.734 14.503 2.787 14.295L3.344 12.101C3.545 11.309 4.087 10.647 4.824 10.293L8.752 8.407C8.935 8.319 9.012 8.1 8.924 7.916C8.853 7.768 8.692 7.685 8.53 7.713L4.157 8.47C3.269 8.624 2.357 8.379 1.666 7.799L0.284 6.642C-0.052 6.36 -0.096 5.858 0.186 5.522C0.323 5.358 0.52 5.256 0.733 5.24L4.953 4.909C5.251 4.886 5.511 4.697 5.626 4.421L7.254 0.491C7.422 0.085 7.887 -0.107 8.293 0.061C8.487 0.141 8.642 0.296 8.723 0.491L10.351 4.421C10.465 4.697 10.725 4.886 11.023 4.909L15.267 5.242C15.705 5.276 16.032 5.658 15.998 6.096C15.981 6.307 15.881 6.502 15.721 6.639L12.484 9.398C12.257 9.592 12.157 9.898 12.227 10.189L13.222 14.323C13.325 14.749 13.062 15.179 12.635 15.282C12.43 15.331 12.214 15.297 12.034 15.186L8.404 12.963C8.149 12.806 7.828 12.806 7.573 12.963Z"/></svg>""").color(.accent)
+    } else if kind == "microphone" {
+        Svg("""<svg width="28" height="38.5" viewBox="0 0 28 38.5" fill="currentColor"><path d="M26.25 14.875C27.2165 14.875 28 15.6585 28 16.625V17.5C28 24.6393 22.656 30.5294 15.75 31.3906V36.75C15.75 37.7165 14.9665 38.5 14 38.5C13.0335 38.5 12.25 37.7165 12.25 36.75V31.3906C5.34402 30.5294 0 24.6393 0 17.5V16.625C0 15.6585 0.783502 14.875 1.75 14.875C2.7165 14.875 3.5 15.6585 3.5 16.625V17.5C3.5 23.299 8.20101 28 14 28C19.799 28 24.5 23.299 24.5 17.5V16.625C24.5 15.6585 25.2835 14.875 26.25 14.875ZM14 0C17.866 0 21 3.13401 21 7V17.5C21 21.366 17.866 24.5 14 24.5C10.134 24.5 7 21.366 7 17.5V7C7 3.13401 10.134 6.44256e-08 14 0Z"/></svg>""").color(.white)
+    } else if kind == "download" {
+        Svg("""<svg width="12" height="20" viewBox="0 0 12 20" fill="currentColor"><path d="M6 4C6.55228 4 7 4.44772 7 5V11.5859L9.29297 9.29297C9.68349 8.90244 10.3165 8.90244 10.707 9.29297C11.0976 9.68349 11.0976 10.3165 10.707 10.707L6.70703 14.707C6.31651 15.0976 5.68349 15.0976 5.29297 14.707L1.29297 10.707C0.902444 10.3165 0.902444 9.68349 1.29297 9.29297C1.68349 8.90244 2.31651 8.90244 2.70703 9.29297L5 11.5859V5C5 4.44772 5.44772 4 6 4Z"/></svg>""").color(.accent)
+    } else if kind == "pause" {
+        Svg("""<svg width="12" height="20" viewBox="0 0 12 20" fill="currentColor"><path d="M3 4C3.55228 4 4 4.44772 4 5V14C4 14.5523 3.55228 15 3 15C2.44772 15 2 14.5523 2 14V5C2 4.44772 2.44772 4 3 4ZM9 4C9.55228 4 10 4.44772 10 5V14C10 14.5523 9.55228 15 9 15C8.44772 15 8 14.5523 8 14V5C8 4.44772 8.44772 4 9 4Z"/></svg>""").color(.accent)
+    } else if kind == "learnMore" {
+        Svg("""<svg width="7" height="12" viewBox="0 0 7 12" fill="none"><path d="M1.2 1.2L5.8 6L1.2 10.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>""").color(.accent)
+    } else {
+        Svg("""<svg width="9" height="14" viewBox="0 0 9 14" fill="none"><path d="M1.2 5.2L4.5 1.7L7.8 5.2M1.2 8.8L4.5 12.3L7.8 8.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>""").color(.secondary)
+    }
+}
+component TranscriptionPreview(levels, sampleWidth) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .leading) {
+            HStack(spacing: 3) {
+                for level, i in slice(levels, 0, 56) key i {
+                    Rect().fill(.accent).frame(width: 3, height: level).cornerRadius(1.5)
+                }
+            }.keyframes(x: [-168, 0], duration: 3.5, repeat: true, curve: "linear")
+            HStack(spacing: 0) {
+                Rect().gradient(colors: ["card", color("card", opacity: 0)], angle: 0).frame(width: 43, height: 140)
+                Spacer()
+                Rect().gradient(colors: [color("card", opacity: 0), "card"], angle: 0).frame(width: 30, height: 140)
+            }.fillWidth()
+        }.frame(width: 133, height: 140).clip()
+        ZStack(alignment: .leading) {
+            HStack(spacing: 0) {
+                content
+                Spacer()
+            }.frame(width: 4000).keyframes(x: [-sampleWidth, 0], duration: sampleWidth / 40, repeat: true, curve: "linear")
+            HStack(spacing: 0) {
+                Rect().gradient(colors: ["card", color("card", opacity: 0)], angle: 0).frame(width: 30, height: 140)
+                Spacer()
+                Rect().gradient(colors: [color("card", opacity: 0), "card"], angle: 0).frame(width: 70, height: 140)
+            }.fillWidth()
+        }.frame(width: 137, height: 140).clip().margin(leading: 203)
+        ZStack {
+            Rect().fill(.accent).opacity(0.14).frame(width: 104, height: 104).cornerRadius(52)
+                .keyframes(scale: [1, 1.1, 1], duration: 2.2, repeat: true, curve: "easeInOut")
+            Rect().fill(.accent).opacity(0.2).frame(width: 84, height: 84).cornerRadius(42)
+                .keyframes(scale: [1.06, 0.98, 1.06], duration: 1.7, repeat: true, curve: "easeInOut")
+            Rect().fill(.accent).frame(width: 64, height: 64).cornerRadius(32)
+                .keyframes(scale: [1, 1.02, 1], duration: 1.4, repeat: true, curve: "easeInOut")
+            TranscriptionGlyph(kind: .microphone).frame(width: 19, height: 26)
+        }.frame(width: 120, height: 120).margin(leading: 110, top: 10)
+    }.frame(width: 340, height: 140).clip()
+}
+component WallpaperSwatch(colors) {
+    let n = count(colors)
+    ZStack(alignment: .topLeading) {
+        if n == 1 {
+            Rect().background(colors[0]).frame(width: 16, height: 16)
+        }
+        if n == 2 {
+            Rect().background(colors[0]).frame(width: 8, height: 16)
+            Rect().background(colors[1]).frame(width: 8, height: 16).margin(leading: 8)
+        }
+        if n == 3 {
+            Rect().background(colors[2]).frame(width: 16, height: 16)
+            Path("M0 0 L8 0 L8 8 L0 12.8 Z M8 16").fill(colors[0]).frame(width: 8, height: 16)
+            Path("M8 0 L0 0 L0 8 L8 12.8 Z M8 16").fill(colors[1]).frame(width: 8, height: 16).margin(leading: 8)
+        }
+        if n >= 4 {
+            Rect().background(colors[0]).frame(width: 8, height: 8)
+            Rect().background(colors[1]).frame(width: 8, height: 8).margin(leading: 8)
+            Rect().background(colors[2]).frame(width: 8, height: 8).margin(top: 8)
+            Rect().background(colors[3]).frame(width: 8, height: 8).margin(leading: 8, top: 8)
+        }
+    }
+        .frame(width: 16, height: 16)
+        .cornerRadius(8)
+        .clip()
+        .accessibility(role: "none")
+}
+component WallpaperCheck(checked) {
+    let disc = "M16 8C16 12.41828 12.41828 16 8 16C3.58172 16 0 12.41828 0 8C0 3.58172 3.58172 0 8 0C12.41828 0 16 3.58172 16 8Z"
+    let ring = "M14 8C14 11.31371 11.31371 14 8 14C4.68629 14 2 11.31371 2 8C2 4.68629 4.68629 2 8 2C11.31371 2 14 4.68629 14 8Z"
+    let tick = "M12.7682 6.6402L7.7682 12.6402A1 1 0 0 1 6.2929 12.7071L3.2929 9.7071A1 1 0 0 1 4.7071 8.2929L6.9328 10.5186L11.2318 5.3598A1 1 0 0 1 12.7682 6.6402Z"
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            Rect().background("#FFFFFF")
+                .frame(width: 16, height: 16)
+                .mask(path: disc + ring, fillRule: "evenOdd")
+        }
+            .frame(width: 16, height: 16)
+            .mask(path: disc)
+        if checked {
+            ZStack {
+                Rect().background("#FFFFFF")
+                    .frame(width: 16, height: 16)
+                    .mask(path: disc + tick, fillRule: "evenOdd")
+            }
+                .frame(width: 16, height: 16)
+                .mask(path: disc)
+        }
+    }
+        .frame(width: 16, height: 16)
+        .accessibility(role: "none")
+}
+component WallpaperPill(title, icon, colors, tint, tintAlpha, check = nil) {
+    HStack(spacing: 10) {
+        if check != nil {
+            WallpaperCheck(checked: check)
+        } else if icon == "" {
+            WallpaperSwatch(colors: colors)
+        } else {
+            Image(icon)
+                .frame(width: 16, height: 16)
+                .accessibility(role: "none")
+        }
+        Label(text: title, role: .headline, tone: .onColor)
+            .lineLimit(1)
+    }
+        .pixelCenter()
+        .padding(h: 10)
+        .frame(height: 28)
+        .glass(radius: 14, tint: tint, tintAlpha: tintAlpha, appearance: "dark")
+        .pressScale(1.03)
+}
+component WallpaperButton(kind = "close", tint = nil, tintAlpha = nil) {
+    if kind == "apply" {
+        ZStack { content }
+            .pixelCenter()
+            .fillWidth()
+            .frame(height: 40)
+            .glass(radius: 999, tint: .accent, appearance: "dark")
+            .pressScale(1.03)
+    } else if kind == "round" {
+        ZStack { content }
+            .pixelCenter()
+            .frame(width: 40, height: 40)
+            .glass(radius: 20, tint: tint, tintAlpha: tintAlpha, appearance: "dark")
+            .pressScale(1.03)
+    } else {
+        ZStack { content }
+            .pixelCenter()
+            .frame(width: 36, height: 36)
+            .glass(radius: 999)
+            .pressScale(1.03)
+    }
+}
+component WallpaperPanel() {
+    ZStack(alignment: .topLeading) { content }
+        .glass(radius: 20, tint: "#292b36", tintAlpha: 0.3, appearance: "dark")
+}
+component WallpaperColorPad(color) {
+    ZStack {
+        ColorPicker(color: color)
+            .id("color-picker")
+            .fillWidth()
+            .frame(height: 130)
+            .onChange { emit("pickColor", newValue) }
+    }
+        .fillWidth()
+        .frame(height: 130)
+        .cornerRadius(bottomLeading: 20, bottomTrailing: 20)
+        .clip()
+}
+component WallpaperPatternTile(selected, none = false, thumb = "", colors = nil, rotation = 0, phase = nil) {
+    ZStack(alignment: .topTrailing) {
+        if none {
+            Wallpaper(colors: colors, rotation: rotation, phase: phase)
+                .frame(width: 80, height: 80)
+                .cornerRadius(12)
+                .clip()
+        } else {
+            Image(thumb)
+                .frame(width: 80, height: 80)
+                .cornerRadius(12)
+                .clip()
+        }
+        if selected {
+            Icon(name: "icon.chatGroupToggleSelected")
+                .margin(top: 5, trailing: 5)
+        }
+    }
+        .frame(width: 80, height: 80)
+        .cornerRadius(12)
+}
+component AccentSwatch(color, inner = [], selected = false, ring = "", busy = false) {
+    ZStack {
+        Rect().background(color).cornerRadius(18).frame(width: 36, height: 36)
+        if count(inner) > 0 { Rect().gradient(colors: inner, angle: 90).cornerRadius(6.857).frame(width: 13.714, height: 13.714) }
+        if selected { Rect().border(ring, 2).cornerRadius(16).frame(width: 32, height: 32) }
+        if busy { BusyIndicator(variant: .tile, size: 24) }
+    }
+}
+component CustomColorSwatch() {
+    ZStack(alignment: .topLeading) {
+        for d in [["#d33213", 12, 13.714], ["#f08200", 12, 0], ["#edb400", 24, 6.857], ["#70bb23", 24, 20.571], ["#5396fa", 12, 27.429], ["#9472ee", 0, 20.571], ["#eb6ca4", 0, 6.857]] key d[0] {
+            Rect().background(d[0]).cornerRadius(4.286).frame(width: 8.571, height: 8.571).margin(leading: d[1], top: d[2])
+        }
+    }.frame(width: 36, height: 36)
+}
+component SkinThumbnail(look, radius) {
+    ZStack(alignment: .topLeading) {
+        if count(look.wallpaper ?? []) > 0 { Wallpaper(colors: look.wallpaper, rotation: look.rotation ?? 0) } else { Rect().background(look.palette.chatBackground ?? look.colors.background ?? "background") }
+        Rect().background(look.colors.card ?? "card").frame(width: 78, height: 11)
+        Rect().background(look.colors.separator ?? "separator").frame(width: 78, height: 1).margin(top: 11)
+        Circle().background(look.colors.accent ?? "accent").frame(width: 6, height: 6).margin(leading: 6, top: 2.5)
+        Rect().background(look.colors.secondary ?? "secondary").cornerRadius(1.5).frame(width: 22, height: 3).margin(leading: 16, top: 4)
+        Rect().background(look.palette.bubbleBackground_incoming ?? "card").border(look.palette.bubbleBorder_incoming ?? "#00000000", 1).cornerRadius(radius).frame(width: 42, height: 14).margin(leading: 7, top: 17)
+        Rect().background(look.palette.bubbleBackground_outgoing ?? "accent").border(look.palette.bubbleBorder_outgoing ?? "#00000000", 1).cornerRadius(radius).frame(width: 42, height: 14).margin(leading: 29, top: 34)
+    }.frame(width: 78, height: 53).cornerRadius(9, curve: "continuous").clip().layoutDirection(.leftToRight)
+}
+component DockIconPanel(width, height) {
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).backdrop(material: "light").cornerRadius(10).border("#ffffff33", 1)
+}
+component StorageUsageBar(width, progress) {
+    Slider(progress, lineWidth: 4).linear(["round": true]).tint("accent@0.8").background("accent@0.2")
+        .frame(width: width, height: 4).animation(duration: 0.2, curve: "linear")
+        .layoutDirection(.leftToRight).hitThrough().accessibility(role: "none").id("usageProgress")
+}
+component UsagePie(items, text) {
+    PieChart(items, text: text).borderColor(.background).lineWidth(1).color(.text).tint(.white)
+}
+component PasswordStrengthSegment(index, level, previous, reduce) {
+    let inks = ["secondary", "red", color(light: "#FF9500", dark: "#FF9F0A"), "green"]
+    let fill = level == 0 && previous != 0 ? inks[previous] : inks[level]
+    let on = level > index
+    ZStack(alignment: .leading) {
+        Rect().frame(height: 4).fillWidth().background(.secondary, opacity: 0.18).cornerRadius(2)
+        if reduce {
+            Rect().frame(height: 4).fillWidth().cornerRadius(2).anchor(.leading).scale(x: on ? 1 : 0)
+                .background(fill).colorAnimation(duration: 0.25, curve: "easeOut")
+                .keyframes(opacity: on && previous <= index ? [0, 1] : [1, 1], duration: 0.2, restart: level)
+        } else {
+            Rect().frame(height: 4).fillWidth().cornerRadius(2).anchor(.leading).scale(x: on ? 1 : 0)
+                .background(fill).shadow(color: fill, radius: 4, x: 0, y: 0, opacity: 0, path: false)
+                .animation(stiffness: 260, damping: on ? 28 : 34, delay: max(0, (on ? index - previous : previous - 1 - index) * 0.06))
+                .colorAnimation(duration: 0.25, curve: "easeOut")
+                .keyframes(shadowOpacity: level == 3 && previous != 3 ? [0, 0.7, 0] : [0, 0, 0], times: [0, 0.35, 1], duration: 0.7, delay: 0.12, restart: level)
+        }
+    }.frame(width: "33.33334%", height: 4)
+}
+component PasswordStrengthMeter(level, previous, reduce, titles) {
+    let inks = ["secondary", "red", color(light: "#FF9500", dark: "#FF9F0A"), "green"]
+    HStack(spacing: 12, alignment: .top) {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 6, alignment: .top) {
+                PasswordStrengthSegment(index: 0, level: level, previous: previous, reduce: reduce)
+                PasswordStrengthSegment(index: 1, level: level, previous: previous, reduce: reduce)
+                PasswordStrengthSegment(index: 2, level: level, previous: previous, reduce: reduce)
+            }.padding(top: 13, trailing: 12).frame(width: "100%")
+        }.grow()
+        ZStack(alignment: .topTrailing) {
+            Label(text: titles[1], role: .calloutStrong).opacity(0).accessibility(role: "none")
+            Label(text: titles[2], role: .calloutStrong).opacity(0).accessibility(role: "none")
+            Label(text: titles[3], role: .calloutStrong).opacity(0).accessibility(role: "none")
+            Text(titles[level]).font(size: 12, weight: "medium").color(inks[level]).textAlign(.trailing).contentTransition(reduce ? "fade" : "push")
+        }.padding(top: 7)
+    }.padding(h: 34).frame(height: 30).fillWidth().accessibility(l10n("Passcode.Strength.Title"), value: titles[level])
+}
+component UpdateReleaseNotes(version, lines) {
+    VStack(spacing: 0, alignment: .leading) {
+        Text(version).font(size: 15, weight: .semibold).color(.text).selectable().fillWidth()
+        for line, i in lines key i {
+            if startsWith(line, "•") || startsWith(line, "- ") || startsWith(line, "* ") {
+                HStack(spacing: 8, alignment: .top) {
+                    Label(text: "•", role: .accent)
+                    Label(text: trim(substring(line, 1, count(line))), role: .primary).lineHeight(points: 18).selectable().grow(1)
+                }.padding(bottom: 6).fillWidth()
+            } else if endsWith(line, ":") && count(line) <= 40 {
+                Text(substring(line, 0, count(line) - 1)).font(size: 13, weight: .semibold).color(.text).selectable().padding(top: 14, bottom: 6).fillWidth()
+            } else {
+                Label(text: line, role: .primary, tone: .muted).lineHeight(points: 18).selectable().padding(top: 6, bottom: 4).fillWidth()
+            }
+        }
+    }.padding(h: rowInset, top: 14, bottom: 10).fillWidth()
+}
+component StorageGridSizeBadge(text, playable = false) {
+    HStack(spacing: 0) {
+        if playable {
+            ZStack(alignment: .leading) { Icon(name: "icon.storageMediaPlay").offset(y: -13) }.frame(width: 9, height: 1)
+            Spacer().frame(width: 5)
+        }
+        Text(text).font(size: 10).color(.white).lineLimit(1)
+    }.pixelCenter("round").padding(h: 5, v: 3).background("#000000cc").cornerRadius(20)
+}
+component ChannelWallpaperTileFrame(selected, empty) {
+    ZStack(alignment: .topLeading) { content }.frame(width: 100, height: 140).cornerRadius(5).clip().border(selected ? "accent" : "separator", selected || empty ? 2 : 0)
+}
+component FolderColorSwatch(color, selected) {
+    ZStack {
+        Circle().border(color, 2).frame(width: 35, height: 35)
+        Circle().fill(color).frame(width: 35, height: 35).scale(selected ? 0.8 : 1).animation(duration: 0.2, curve: "easeOut")
+    }.frame(width: 45, height: 45).pressOpacity(1)
+}
+component AgentTemplateTile(symbol, colors) {
+    ZStack {
+        Rect().gradient(colors: colors, start: [0, 1], end: [1, 0]).fillWidth().fillHeight()
+        SymbolIcon(name: "symbol:" + symbol + ":19:text", ink: "#ffffff")
+    }.frame(width: 40, height: 40).cornerRadius(11).clip()
+}
+component WallpaperGalleryTile(colors = nil, rotation = 0, phase = nil, thumb = "", selected = false) {
+    ZStack(alignment: .topTrailing) {
+        if count(colors) > 0 {
+            Wallpaper(colors: colors, rotation: rotation, phase: phase).frame(width: 106, height: 163)
+        } else {
+            Surface(role: .card, shape: .rectangle).frame(width: 106, height: 163)
+        }
+        if thumb != "" {
+            Image(thumb).frame(width: 106, height: 163)
+        }
+        if selected {
+            Icon(name: "icon.chatGroupToggleSelected").margin(top: 10, trailing: 10)
+        }
+    }
+        .frame(width: 106, height: 163)
+        .cornerRadius(10)
+        .clip()
+        .border("separator", 1)
+        .accessibility("", role: "none")
+}
+component ChannelWallpaperTileArtwork(selected, empty, colors = nil, rotation = 0, phase = nil, image = "", repeat = 1, x = 0, y = 0, width = 0, height = 0, blend = false, intensity = 1, emoji = "") {
+    ChannelWallpaperTileFrame(selected: selected, empty: empty) {
+        if count(colors) > 0 {
+            Wallpaper(colors: colors, rotation: rotation, phase: phase).frame(width: 100, height: 140)
+        }
+        if image != "" {
+            for column in range(repeat) {
+                Picture(name: image).contentMode("stretch").frame(width: width, height: height)
+                    .offset(x: x + column * width, y: y)
+                    .blend(blend ? "softLight" : "normal").opacity(blend ? intensity : 1)
+            }
+        }
+        if emoji != "" {
+            Text(emoji).font(size: 18).textAlign(.center).frame(width: 30, height: 30).offset(x: 35, y: 100)
+        }
+        content
+    }
+}
+component SourcesDialogButton(title, color = "text", primary = false) {
+    if primary {
+        ModalWideButton(title: title, color: color)
+            .frame(maxWidth: "infinity")
+            .glass(radius: 999, tint: .accent, interactive: true)
+    } else {
+        ModalWideButton(title: title, color: color)
+            .frame(maxWidth: "infinity")
+            .glass(radius: 999)
+    }
+}
+component StorageAudioToggle(playing, overlay = false) {
+    RadialProgress("icon", image: playing ? "icon.storageMusicPause" : "icon.storageMusicPlay", iconOffset: [3, 3], animated: false)
+        .frame(width: 30, height: 30).background(overlay ? "#00000099" : "accent")
+        .color(overlay ? "white" : "accentText")
+}
+component AccentPreviewBackdrop(color) {
+    Rect().background(color)
+}
+component AccentPickerSheet() {
+    VStack(spacing: 0) { content }.background(.card).cornerRadius(topLeading: 20, topTrailing: 20).clip()
+}
+component PeerColorsStrip(colors) {
+    ZStack(alignment: .topLeading) {
+        for c, i in slice(colors, 0, 2) key i {
+            if i < count(colors) - 1 {
+                ZStack { NameColorSample(palette: c, kind: .preview) }
+                    .frame(width: 24, height: 24)
+                    .mask(path: "M0 0H24V24H0Z M16 12C16 4.268 22.268 -2 30 -2C37.732 -2 44 4.268 44 12C44 19.732 37.732 26 30 26C22.268 26 16 19.732 16 12Z", fillRule: "evenOdd")
+                    .margin(leading: i * 18)
+            } else {
+                NameColorSample(palette: c, kind: .preview).margin(leading: i * 18)
+            }
+        }
+    }.frame(width: count(colors) == 0 ? 24 : (count(colors) - 1) * 18 + 24, height: 24)
+}
+component UsernameLinkIcon(active) {
+    HStack(spacing: 0) {
+        Icon(name: active ? "theme:Icon_ExportedInvitation_Link:accentText" : "theme:Icon_ExportedInvitation_Expired:white").crossfade(0.2)
+    }.pixelCenter().frame(width: 35, height: 35).background(active ? "accent" : "surfaceDarker").cornerRadius(17.5)
+}
+component UsernameStatusLink(text, tone) {
+    Text(text).font(.caption).color(tone).markdown().onLink { emit("link", url) }.padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+}
+component AccountHeaderVideo(source, side) {
+    Media(source).frame(width: side, height: side).cornerRadius(side / 2).clip()
+}
+component AccountCover(active, rounded, story = false, next = "") {
+    RowSurface(active: active, rounded: rounded, variant: .summary) {
+        HStack(spacing: 0) {
+            Spacer().frame(width: story ? 82 : 85)
+            VStack(spacing: 2, alignment: .leading) {
+                slot title("title", false) { }
+                slot details(false) { }
+            }.fillWidth()
+            Spacer().frame(width: story ? 34 : 31)
+        }
+        if !active {
+            Icon(name: next).flipsForRightToLeft().alignSelf(.trailing).margin(trailing: 15)
+        }
+        if true { slot avatar(60, 16) { } }
+    }.margin(h: 12)
+}
+component SettingsRootList() {
+    VStack(spacing: 0) { slot rows(true, false) {} }.padding(h: 12).fillWidth()
+}
+component SettingsRootGap(height, joined = false) {
+    Spacer().frame(height: height)
+}
+component SettingsRowValue(text) {
+    Label(text: text, role: .rowValue)
+}
+component AccountHeaderTitle(title, smooth) {
+    Label(text: title, role: .title).lineLimit(1).smoothFonts(smooth)
+}
+component SettingsRootEditButton() {
+    let title = l10n("Navigation.Edit")
+    TextButtonFrame(title: title) {
+        Label(text: title, role: .title).lineLimit(1).accessibility(role: "none")
+    }.spacing(0).padding(h: 5, v: 7).pressScale(1.03).pressOpacity(1)
+        .accessibility(l10n("EditAccount.Title"), role: "button")
+        .onTap { emit("open", "headerEdit") }.onLongPress { }.id("account-edit")
+}
+component SettingsRootQrButton() {
+    let image = "icon.settingsQrCode"
+    IconButtonFrame(image: image) {
+        Icon(name: image, role: .primary)
+    }.spacing(0).justify(.center).pixelCenter().frame(width: 30, height: 30).pressScale(1.03).pressOpacity(1)
+        .accessibility(l10n("VoiceOver.Common.QRCode"), role: "button")
+        .onTap { emit("open", "headerQr") }.onLongPress { }.id("account-qr-code")
+}
+component DottedScaleSlider(value, maximum, preview, avatar, author, reply, message) {
+    let current = value
+    let fraction = clamp(current / max(1, maximum), 0, 1)
+    ZStack {
+        Slider(current, min: 0, max: maximum, lineWidth: 2, step: 1)
+            .linear(["align": "center", "live": false]).tint(.accent).background(.secondary)
+            .frame(height: 22).fillWidth().cursor("pointingHand")
+            .onScrub {
+                if phase == "start" { emit("scalePreview", current) }
+                else if phase == "move" && value != nil { emit("scalePreview", round(value)) }
+                else if phase == "end" { emit("scaleCancel") }
+            }
+            .onChange { emit("scaleCommit", round(newValue)) }.accessibility(role: "slider")
+        HStack(spacing: 0) {
+            for i in range(7) key i {
+                if i > 0 { Spacer() }
+                ZStack {
+                    Circle().fill(i / 6 <= fraction ? "accent" : "secondary").frame(width: 4, height: 4)
+                }.frame(width: 10, height: 10).background(.card)
+            }
+        }.fillWidth().margin(h: -5).hitThrough().accessibility(role: "none")
+        HStack(spacing: 0) {
+            if fraction > 0 { Rect().fill(.clear).frame(height: 1).grow(fraction) }
+            ZStack {
+                Rect().frame(width: 32, height: 20).background(.white).cornerRadius(10).border(.separator, 0.5)
+            }.frame(width: 0, height: 22).alignsOverflow()
+            if fraction < 1 { Rect().fill(.clear).frame(height: 1).grow(1 - fraction) }
+        }.fillWidth().pixelCenter("shares").hitThrough().accessibility(role: "none")
+        if preview > 0 {
+            let scale = preview / 100
+            ZStack(alignment: .bottom) {
+                HStack(spacing: 8 * scale, alignment: .bottom) {
+                    if avatar != "" { Avatar(image: avatar, size: 32 * scale, shape: .circle) }
+                    VStack(spacing: 4 * scale, alignment: .leading) {
+                        VStack(spacing: 0, alignment: .leading) {
+                            Text(author).font(size: 13 * scale, weight: .medium).color(.accent).lineLimit(1)
+                            Text(reply).font(size: 13 * scale).color(.text).lineLimit(2)
+                        }.padding(leading: 8 * scale).border(.accent, leading: 2 * scale)
+                        Text(message).font(size: 13 * scale).color(.text).lineLimit(4)
+                    }
+                }.padding(h: 14, v: 10).frame(maxWidth: 380).background(.card).cornerRadius(16).border(.separator, 0.5)
+                    .shadow(color: "black@0.2", radius: 10, y: 2).offsetY(-30)
+            }.frame(height: 22).alignsOverflow().margin(leading: -rowInset * 3, trailing: -rowInset - 66).hitThrough().accessibility(role: "none").transition("fade/0.15|fade/0.15")
+        }
+    }.frame(height: 22).fillWidth()
+}
+component SettingsScaleSlider(value, maximum, preview, avatar, author, reply, message) {
+    DottedScaleSlider(value: value, maximum: maximum, preview: preview, avatar: avatar, author: author, reply: reply, message: message)
+}
+component SettingsRootHeader(title, modal = false, sidebar = false, smooth = false, searching = false, hasCover = false, scrolled = false) {
+    ZStack(alignment: .topLeading) {
+        if modal {
+            let image = "icon.modalClose"
+            IconButtonFrame(image: image) {
+                Icon(name: image, role: .primary, size: 16)
+            }.frame(width: 32, height: 32).justify(.center).pressScale(1.03).margin(leading: 10, top: 6)
+                .onTap { emit("open", "dismissModal") }.id("close-settings").accessibility(l10n("Navigation.Close"), role: "button")
+        } else if sidebar {
+            ZStack(alignment: .bottomLeading) { SettingsRootQrButton() }.padding(leading: 10, bottom: 1).frame(height: 40).fillWidth()
+        }
+        ZStack(alignment: .top) {
+            AccountHeaderTitle(title: title, smooth: smooth).margin(top: 14).id("title")
+        }.frame(height: 40).fillWidth()
+        ZStack(alignment: .bottomTrailing) { SettingsRootEditButton() }.padding(trailing: 10).frame(height: 40).fillWidth()
+        HStack(spacing: 0) {
+            if !sidebar || modal { SettingsRootQrButton().margin(leading: 10) }
+            ZStack {
+                ZStack { content }.frame(height: 30).fillWidth()
+            }.frame(height: 30).fillWidth().margin(h: 10)
+        }.frame(height: 50).fillWidth().margin(top: 40)
+    }.frame(height: 90).fillWidth().id("header")
+}
+component SettingsSectionStrip() {
+    HStack(spacing: 0, alignment: .top) { content }.padding(trailing: 10).frame(height: 20).fillWidth().background(.surface)
+}
+component SettingsIntroPanel(rounded) {
+    VStack(spacing: 6, alignment: .leading) { content }.padding(h: rowInset, v: 12).fillWidth().background(.card).cornerRadius(topLeading: rounded ? 20 : 0, topTrailing: rounded ? 20 : 0)
+}
+component ColorPurchaseButton(title, loading, width) {
+    TextButtonFrame(title: title, loading: loading) {
+        ButtonLoading(loading: loading) {
+            Label(text: title, role: .headline, tone: .onAccent).lineLimit(1).textAlign(.center)
+        }
+    }.spacing(0).justify(.center).pixelCenter("round").frame(width: width, height: 40)
+        .glass(radius: 999, tint: .accent).pressScale(1.03).pressOpacity(1)
+}
+component PairingAction(title, primary, enabled) {
+    Button {
+        Text(title).font(.body).fontWeight("medium").color(primary ? "accentText" : "text").lineLimit(1).textAlign(.center).opacity(enabled ? 1 : 0.5)
+    }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!enabled)
+        .frame(maxWidth: "infinity")
+        .glass(radius: 999, tint: primary ? .accent : .clear, interactive: enabled)
+}
+component ProfileNameDialog(title, labels, focused, filled, invalid, saving) {
+    Screen {
+        Label(text: title, role: .headline)
+        for id in ["firstName", "lastName"] key id {
+            Label(text: labels[id], role: .secondary)
+            slot field(id, 14) {}
+        }
+        Label(text: l10n("Modal.Cancel"), role: .primary).onTap { emit("cancel") }.id("cancel")
+        Label(text: l10n("Modal.Save"), role: .primary).onTap { emit("primary") }.id("save")
+    }
+}
+component AccountPhotoEditor(image, progress, upload, label) {
+    EditablePhoto(image: image, size: 60, progress: progress, upload: upload,
+        camera: "icon.editAccountCamera", label: label, overlay: "#00000066", press: 1).cornerRadius(30).clip()
+}
+component AccentColorWell(selection) {
+    ColorPicker(color: selection).fillWidth().frame(height: 122)
+}
+component DesktopRadio(selected) {
+    ZStack(alignment: .center) {
+        Circle().frame(width: 22, height: 22).border(selected ? "#40A7E3|#5288C1" : "#B3B3B3|#4F6276", 2)
+        Circle().fill("#40A7E3|#5288C1").frame(width: 10, height: 10).scale(selected ? 1 : 0.01).opacity(selected ? 1 : 0)
+    }.frame(width: 22, height: 22).animation(duration: 0.12, curve: "linear").accessibility(role: "radioButton", value: selected)
+}
+component DesktopMoreGlyph() {
+    VStack(spacing: 2) {
+        for dot in [1, 2, 3] key dot { Circle().fill("#999999|#737E87").frame(width: 4, height: 4) }
+    }.frame(width: 32, height: 32).accessibility(role: "none")
+}
+component DesktopFormField(focused, placeholder, filled) {
+    VStack(spacing: 0, alignment: .leading) {
+        Spacer().frame(height: 20)
+        ZStack(alignment: .topLeading) {
+            Text(placeholder).font(size: 14, weight: "semibold").lineLimit(1)
+                .color(focused ? "accent" : "secondary")
+                .anchor(x: 0, y: 0).scale(x: focused || filled ? 0.9 : 1, y: focused || filled ? 0.9 : 1)
+                .offset(y: focused || filled ? -20 : 0).animation(duration: 0.15, curve: "easeOut").accessibility(role: "none")
+            slot input("#00000000", "") {}
+        }.padding(bottom: 4).fillWidth()
+        ZStack(alignment: .bottomLeading) {
+            Rect().background("separator").frame(height: 1).fillWidth().hardEdges()
+            Rect().background("accent").frame(height: 2).fillWidth().hardEdges()
+                .scale(x: focused ? 1 : 0, y: 1).opacity(focused ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+        }.frame(height: 2).fillWidth().accessibility(role: "none")
+    }.fillWidth()
+}
+component ProxyConnectionRow() {
+    HStack(spacing: 0) { content }.padding(leading: 10, trailing: 14).frame(height: 49).fillWidth().pressColor(.highlight)
+}
+component AddProxyRow(title) {
+    HStack(spacing: 0) { Icon(name: "icon.proxyAddProxy"); RowTitle(text: title, color: "accent").padding(leading: 5, bottom: 3); Spacer() }
+        .padding(leading: 9, top: 2, trailing: 14).frame(height: 40).fillWidth().pressColor(.highlight)
+}
+component ArchiveGuide(title, about, entries) {
+    VStack(spacing: 12, alignment: .leading) {
+        Label(text: title, role: .heading)
+        RichLabel(spans: about, links: true).id("about")
+        for item in entries key item.icon {
+            VStack(spacing: 3, alignment: .leading) {
+                Label(text: item.title, role: .headline)
+                Label(text: item.text, role: .primary)
+            }
+        }
+    }.padding(20).fillWidth()
+}
+component NotificationCategoryRow(id, title, detail, on) {
+    slot content() {
+        HStack(spacing: 0) {
+            HStack { RowTitle(text: title); Spacer() }.fillWidth().frame(height: listRowHeight).onTap { emit("open", id) }.id(id)
+            Switch(on: on).controlled(true).onTap { emit("categoryToggle", id) }
+        }
+    }
+}
+component PermissionSettingRow() {
+    HStack(spacing: 0) { content }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight)
+}
+component PermissionSettingSwitch(on, enabled) {
+    Switch(on: on, enabled: enabled).offTint("red").disabledTint("secondary@0.6")
+}
+component RequestedPermissionSwitch(selected, enabled, id) {
+    Switch(on: selected).controlled().id(id)
+        .tint(enabled ? "accent" : "accent@0.6").offTint(enabled ? "red" : "red@0.6")
+}
+component FeatureIntroHeader(fill) {
+    VStack(spacing: 0, alignment: .center) { content }.padding(top: 10).fillWidth().background(fill)
+}
+component BusinessMessageRow(id) {
+    Row(id: id, height: 70) { content }.pressColor("#00000000")
+}
+component ExportResultRow(title, id) {
+    LinkRow(title: title, id: id).color(.accent)
+}
+component ExportPasswordText(text, label) {
+    HStack(spacing: 0, alignment: .center) {
+        Text(spans: [["text": text, "spoiler": true]]).font(size: 18, weight: "medium").monospaced().kerning(1.5).lineLimit(1).selectable()
+            .accessibility(label, role: "sensitive")
+        Spacer()
+    }.pixelCenter("round").frame(height: 50).fillWidth()
+}
+component BotIconPlate(name) {
+    ZStack {
+        Rect().fill(.white).frame(width: 18, height: 18)
+        Icon(name: name, size: 24)
+    }.frame(width: 24, height: 24)
+}
+component LanguagePreviewText(text) {
+    TintedLabel(text: text, font: 11.5).fontDesign("app")
+}
+component FolderTabsPreviewRow(x, y, short, tag) {
+    Rect().background("grayIcon@0.8").frame(width: 36, height: 36).cornerRadius(18).offset(x: x, y: y)
+    ThumbnailBar(x: x + 47, y: y + 4, w: short, h: 4, ink: "grayIcon@0.8")
+    ThumbnailBar(x: 140 - tag, y: y + 4, w: tag, h: 4, ink: "grayIcon@0.8")
+    ThumbnailBar(x: x + 47, y: y + 16, w: 93 - x, h: 4, ink: "grayIcon@0.8")
+    ThumbnailBar(x: x + 47, y: y + 28, w: 93 - x, h: 4, ink: "grayIcon@0.8")
+}
+component FolderTabsPreview(left) {
+    let rail = left ? 36 : 0
+    ZStack(alignment: .topLeading) {
+        ThumbnailBar(x: rail + 10, y: 10, w: 130 - rail, h: 20, ink: "grayIcon@0.8")
+        if left {
+            Rect().background("grayIcon@0.8").frame(width: 1, height: 120).offset(x: 35, y: 0)
+            Rect().background("grayIcon@0.8").frame(width: 114, height: 1).offset(x: 36, y: 39)
+            for i in range(4) key i {
+                Rect().background(i == 1 ? "accent" : "accent@0.3").frame(width: 20, height: 20).cornerRadius(10).offset(x: 8, y: 10 + i * 26.5)
+            }
+            FolderTabsPreviewRow(x: 46, y: 48, short: 21, tag: 10)
+            FolderTabsPreviewRow(x: 46, y: 94, short: 21, tag: 10)
+        } else {
+            for i in range(3) key i {
+                ThumbnailBar(x: 10 + i * 47, y: 40, w: 36, h: 4, ink: i == 0 ? "accent" : "accent@0.3")
+            }
+            Rect().background("grayIcon@0.8").frame(width: 150, height: 1).offset(x: 0, y: 53)
+            Rect().background(.accent).frame(width: 36, height: 3).cornerRadius(topLeading: 1.5, topTrailing: 1.5).offset(x: 10, y: 51)
+            FolderTabsPreviewRow(x: 10, y: 63, short: 36, tag: 16)
+            FolderTabsPreviewRow(x: 10, y: 105, short: 36, tag: 16)
+        }
+    }.frame(width: 150, height: 120).border("grayIcon@0.8", 1).cornerRadius(surfaceShapeRadii["thumb"]).clip().accessibility(role: "none")
+}
+let forumPreviewInk = "grayIcon@0.8"
+let forumPreviewLine = "grayIcon@0.3"
+let forumPreviewFill = "grayIcon@0.1"
+component ForumPreviewBar(x, y, w, h = 3, ink = forumPreviewInk) {
+    Rect().background(ink).frame(width: w, height: h).cornerRadius(h / 2).offset(x: x, y: y)
+}
+component ForumPreviewShape(kind, x, y, side, ink = forumPreviewInk) {
+    if kind == "triangle" {
+        Path("M0.5 0L1 0.9Q1 1 0.9 1L0.1 1Q0 1 0 0.9Z").background(ink).frame(width: side, height: side).offset(x: x, y: y)
+    } else {
+        Rect().background(ink).frame(width: side, height: side).cornerRadius(kind == "circle" ? side / 2 : side * 0.28).offset(x: x, y: y)
+    }
+}
+component ForumPreviewBubble(x, y, w, h, outgoing) {
+    Rect().background(forumPreviewFill).frame(width: w, height: h).cornerRadius(8).cornerRadius(bottomLeading: outgoing ? 8 : 2, bottomTrailing: outgoing ? 2 : 8).offset(x: x, y: y)
+}
+component ForumLayoutPreview(mode) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(forumPreviewFill).frame(width: 100, height: 20)
+        if mode == "list" {
+            for kind, i in ["circle", "square", "triangle"] key kind {
+                ForumPreviewShape(kind: kind, x: 6, y: 28 + i * 27, side: 14)
+                ForumPreviewBar(x: 26, y: 28 + i * 27, w: 20)
+                ForumPreviewBar(x: 26, y: 34 + i * 27, w: 64, h: 2.5, ink: forumPreviewLine)
+                ForumPreviewBar(x: 26, y: 39.5 + i * 27, w: 40, h: 2.5, ink: forumPreviewLine)
+            }
+        } else if mode == "tabs" {
+            Rect().background(forumPreviewFill).frame(width: 100, height: 17).offset(x: 0, y: 24)
+            Rect().border(forumPreviewLine, 1.5).frame(width: 11, height: 11).cornerRadius(3).offset(x: 6, y: 27)
+            Rect().background(forumPreviewLine).frame(width: 1.5, height: 11).offset(x: 10.5, y: 27)
+            ForumPreviewShape(kind: "circle", x: 24, y: 28, side: 9)
+            ForumPreviewBar(x: 35, y: 31, w: 13)
+            ForumPreviewBar(x: 24, y: 38.5, w: 24, h: 2)
+            ForumPreviewShape(kind: "square", x: 55, y: 28, side: 9, ink: forumPreviewLine)
+            ForumPreviewBar(x: 66, y: 31, w: 13, ink: forumPreviewLine)
+            ForumPreviewShape(kind: "triangle", x: 86, y: 28, side: 9, ink: forumPreviewLine)
+            ForumPreviewBubble(x: 5, y: 51, w: 55, h: 32, outgoing: false)
+            ForumPreviewBubble(x: 62, y: 89, w: 33, h: 15, outgoing: true)
+        } else {
+            Rect().background(forumPreviewFill).frame(width: 29, height: 82).cornerRadius(6).offset(x: 67, y: 24)
+            for i in range(4) key i {
+                ForumPreviewShape(kind: "circle", x: 71, y: 31 + i * 19, side: 7)
+                ForumPreviewBar(x: 81, y: 31.5 + i * 19, w: 11, h: 2.5)
+                ForumPreviewBar(x: 81, y: 35.5 + i * 19, w: 7, h: 2, ink: forumPreviewLine)
+            }
+            ForumPreviewBubble(x: 4, y: 32, w: 46, h: 26, outgoing: false)
+            ForumPreviewBubble(x: 26, y: 64, w: 37, h: 17, outgoing: true)
+        }
+    }.frame(width: 100, height: 110).border(forumPreviewInk, 1).cornerRadius(10).clip().accessibility(role: "none")
+}
+component LanguagePackList(placeholder, focused, filled, savedCount, resultCount, recentMatches) {
+    if savedCount > 0 {
+        Card { VStack(spacing: 0) { slot recent(false) {} }.fillWidth() }
+        if resultCount > 0 || filled { SectionGap() }
+    }
+    if resultCount > 0 || filled {
+        Card(trailing: resultCount > 0 ? 1 : 0) {
+            HStack(spacing: 0) { slot input(nil) {} }.padding(h: rowInset, v: 10).frame(height: 50).fillWidth()
+            if resultCount > 0 { slot results() {} }
+        }
+    }
+    if resultCount == 0 && filled { EmptyState().padding(top: 51) }
+}
+
+component FlatSettingsRow(id, height = 39, enabled = true) {
+    HStack(spacing: 0) { content }.padding(h: 22).frame(minHeight: height).fillWidth().background(.card)
+        .hoverColor(enabled ? "highlight" : "clear").ripple("track").disabled(!enabled).id(id)
+}
+
+component FlatSettingsBand(text, footer = false) {
+    if text == "" {
+        Rect().frame(height: 8).fillWidth().background(.highlight)
+    } else if footer {
+        Text(text).font(size: 13).color(.listGray).padding(leading: 22, top: 8, bottom: 8, trailing: 22).fillWidth().background(.highlight)
+    } else {
+        let cleaned = lower(text)
+        let title = text == upper(text) ? upper(substring(cleaned, 0, 1)) + substring(cleaned, 1) : text
+        Text(title).font(size: 14, weight: "semibold").color(.accent).padding(leading: 22, top: 13, bottom: 9, trailing: 22).fillWidth().background(.card)
+    }
+}
+
+component FlatSettingsLabel(text, trailing = false, enabled = true) {
+    Text(text).font(size: 14).color(enabled ? (trailing ? "accent" : "text") : "secondary").lineLimit(1).padding(leading: trailing ? 16 : 0)
+}
+
+component FlatSettingsIcon(name) {
+    let glyphs = [
+        "icon.privacy.sessions": "td_menu_devices",
+        "icon.privacy.webSessions": "td_menu_ip_address",
+        "icon.privacy.twoStep": "td_row_2sv",
+        "icon.privacy.passcode": "td_menu_lock",
+        "icon.privacy.blocked": "td_menu_block",
+        "icon.privacy.autoDelete": "td_menu_auto_delete",
+        "icon.privacy.passkey": "td_admin_permissions",
+        "icon.privacy.loginEmail": "td_row_email"
+    ]
+    let glyph = glyphs[name] ?? name
+    let side = startsWith(glyph, "td_menu_") ? 32 : 24
+    ZStack { Image(glyph).tint("text").frame(width: side, height: side).accessibility(role: "none") }
+        .frame(width: 24, height: 24).offset(x: side == 24 ? 2 : -2).margin(trailing: 14)
+}
+
+component DesktopSwitch(on, enabled = true) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: 28, height: 14).background(on ? "#40A7E3|#5288C1" : "#999999|#6C7883").cornerRadius(7).margin(leading: 3, top: 3)
+        Circle().frame(width: 18, height: 18).background(.card).border(on ? "#40A7E3|#5288C1" : "#999999|#6C7883", 2).margin(leading: on ? 15 : 1, top: 1)
+    }.frame(width: 34, height: 20).opacity(enabled ? 1 : 0.5).animation(duration: 0.12, curve: "linear").accessibility(role: "checkBox", value: on)
+}

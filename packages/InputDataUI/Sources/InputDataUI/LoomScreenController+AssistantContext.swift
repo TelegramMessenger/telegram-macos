@@ -4,116 +4,52 @@ import LoomCore
 
 extension LoomScreenController: AssistantContextProviding {
     public func assistantContextTarget(atWindowPoint point: NSPoint) -> AssistantDropTarget? {
-        guard isLoaded(), let window = view.window else { return nil }
-        let local = view.convert(point, from: nil)
-        guard view.bounds.contains(local) else { return nil }
-        return makeAssistantContextTarget(window: window, pointInWindow: point)
-    }
-
-    public func assistantDefaultContextTarget() -> AssistantDropTarget? {
-        guard isLoaded(), let window = view.window else { return nil }
-        return makeAssistantContextTarget(window: window, pointInWindow: nil)
-    }
-
-    private func makeAssistantContextTarget(window: NSWindow, pointInWindow: NSPoint?) -> AssistantDropTarget {
-        let resolvedTitle = assistantScreenTitle()
-        let id = screenId ?? resolvedTitle
-        let isSettings = id.lowercased().hasPrefix("settings.") || resolvedTitle.lowercased().contains("settings")
-        let zone: AssistantContextZone = isSettings ? .settings : .loomScreen
-        let rect = view.convert(view.bounds, to: nil)
+        guard isLoaded(), let window = view.window, view.bounds.contains(view.convert(point, from: nil)) else { return nil }
+        let title = assistantScreenTitle(), id = screenId ?? title
+        let zone: AssistantContextZone = id.lowercased().hasPrefix("settings.") || title.lowercased().contains("settings") ? .settings : .loomScreen
         let targetKey = "loom-screen:\(id)"
-        var metadata: [String: String] = ["screenId": id, "title": resolvedTitle]
-        if let pointInWindow, let hovered = assistantHoveredText(atWindowPoint: pointInWindow) {
-            metadata["focusedText"] = hovered
-        }
+        var metadata = ["screenId": id, "title": title]
+        if let hovered = assistantHoveredText(atWindowPoint: point) { metadata["focusedText"] = hovered }
         return AssistantDropTarget(
-            id: targetKey,
-            zone: zone,
-            chipLabel: resolvedTitle,
-            title: resolvedTitle,
-            symbol: zone.defaultSymbol,
-            highlightRectInWindow: rect,
-            cornerRadius: isModalScreen || hostModal != nil ? 12 : 10,
-            view: view,
-            window: window,
-            conversationKey: targetKey,
-            metadata: metadata,
-            contextSummary: { [weak self] in
-                self?.buildAssistantScreenContext(focusedText: metadata["focusedText"])
-            }
+            id: targetKey, zone: zone, chipLabel: title, title: title, symbol: zone.defaultSymbol,
+            highlightRectInWindow: view.convert(view.bounds, to: nil), cornerRadius: isModalScreen || hostModal != nil ? 12 : 10,
+            view: view, window: window, conversationKey: targetKey, metadata: metadata,
+            contextSummary: { [weak self] in self?.buildAssistantScreenContext(focusedText: metadata["focusedText"]) }
         )
     }
 
     private func assistantScreenTitle() -> String {
-        if let key = document.meta["assistantTitle"]?.asString, !key.isEmpty {
-            let named = environment.context.localize(key).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !named.isEmpty { return named }
-        }
-        let raw = defaultBarTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !raw.isEmpty { return raw }
-        if let id = screenId, !id.isEmpty { return id }
-        return "Screen"
+        let candidates = [document.meta["assistantTitle"]?.asString.flatMap { $0.isEmpty ? nil : environment.context.localize($0) }, defaultBarTitle, screenId]
+        return candidates.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? "Screen"
     }
 
     private func assistantHoveredText(atWindowPoint point: NSPoint) -> String? {
-        guard document.meta["sensitive"]?.isTruthy != true, let loomView else { return nil }
-        let local = loomView.convert(point, from: nil)
-        guard let element = loomView.deepestRenderedElement(at: local, where: { _ in true }) else { return nil }
-        let text = element.style.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.isEmpty {
-            return String(text.prefix(120))
+        guard document.meta["sensitive"]?.isTruthy != true, let loomView,
+              let element = loomView.deepestRenderedElement(at: loomView.convert(point, from: nil), where: { _ in true }) else { return nil }
+        for raw in [element.style.text, element.style.accessibilityLabel] {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return String(trimmed.prefix(120)) }
         }
-        let label = element.style.accessibilityLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !label.isEmpty {
-            return String(label.prefix(120))
-        }
-        if !element.style.id.isEmpty {
-            return element.style.id
-        }
-        return nil
+        return element.style.id.isEmpty ? nil : element.style.id
     }
 
     private func buildAssistantScreenContext(focusedText: String?) -> String? {
         guard isLoaded(), view.window != nil else { return nil }
-        let title = assistantScreenTitle()
-        let id = screenId ?? "custom"
-        var lines: [String] = [
-            "[Attached Telegram Loom screen]",
-            "Screen: \(title) (\(id))"
-        ]
+        var lines = ["[Attached Telegram Loom screen]", "Screen: \(assistantScreenTitle()) (\(screenId ?? "custom"))"]
         if document.meta["sensitive"]?.isTruthy == true {
-            lines.append("Content redacted: this screen is marked sensitive.")
-            return lines.joined(separator: "\n")
+            return (lines + ["Content redacted: this screen is marked sensitive."]).joined(separator: "\n")
         }
-        if let focusedText, !focusedText.isEmpty {
-            lines.append("Focused element: \(focusedText)")
-        }
+        if let focusedText, !focusedText.isEmpty { lines.append("Focused element: \(focusedText)") }
         let state = currentState
         if !state.isEmpty {
-            let summary = state.keys.sorted().prefix(16).map { key -> String in
-                let raw = "\(state[key] ?? .null)"
-                return "\(key)=\(String(raw.prefix(80)))"
-            }
-            lines.append("Visible state: " + summary.joined(separator: ", "))
+            lines.append("Visible state: " + state.keys.sorted().prefix(16).map { "\($0)=\(String("\(state[$0] ?? .null)".prefix(80)))" }.joined(separator: ", "))
         }
         return lines.joined(separator: "\n")
     }
 }
 
-extension LoomModalController: AssistantContextProviding {
+extension LoomScreenModal: AssistantContextProviding {
     public func assistantContextTarget(atWindowPoint point: NSPoint) -> AssistantDropTarget? {
-        if let provider = currentPage as? AssistantContextProviding,
-           let target = provider.assistantContextTarget(atWindowPoint: point) {
-            return target
-        }
-        return screen.assistantContextTarget(atWindowPoint: point)
-    }
-
-    public func assistantDefaultContextTarget() -> AssistantDropTarget? {
-        if let provider = currentPage as? AssistantContextProviding,
-           let target = provider.assistantDefaultContextTarget() {
-            return target
-        }
-        return screen.assistantDefaultContextTarget()
+        currentPage.assistantContextTarget(atWindowPoint: point) ?? screen.assistantContextTarget(atWindowPoint: point)
     }
 }

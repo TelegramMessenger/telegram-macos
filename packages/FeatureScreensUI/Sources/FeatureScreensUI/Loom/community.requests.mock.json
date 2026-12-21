@@ -1,0 +1,106 @@
+{
+ "state": {
+  "communityId": "9",
+  "data": {
+   "hasLoadedOnce": true,
+   "banManageLinkedPeers": false,
+   "requests": [
+    {
+     "id": "1",
+     "peer": {
+      "title": "Design Review"
+     },
+     "requester": {
+      "user": {
+       "firstName": "Ann",
+       "lastName": null
+      }
+     },
+     "members": 42,
+     "visible": true
+    },
+    {
+     "id": "2",
+     "peer": {
+      "title": "Secret Club"
+     },
+     "requester": {
+      "user": {
+       "firstName": "Bob",
+       "lastName": "Stone"
+      }
+     },
+     "members": 0,
+     "visible": false
+    },
+    {
+     "id": "3",
+     "peer": {
+      "title": "Makers"
+     },
+     "requester": {
+      "user": {
+       "firstName": "Ann",
+       "lastName": null
+      }
+     },
+     "members": 1200,
+     "visible": false
+    }
+   ]
+  }
+ },
+ "scenarios": {
+  "approval": {
+   "state": {
+    "data": {
+     "hasLoadedOnce": true,
+     "banManageLinkedPeers": true,
+     "requests": [
+      {
+       "id": "1",
+       "peer": {
+        "title": "Design Review"
+       },
+       "requester": {
+        "user": {
+         "firstName": "Ann",
+         "lastName": null
+        }
+       },
+       "members": 42,
+       "visible": true
+      }
+     ]
+    }
+   }
+  },
+  "empty": {
+   "state": {
+    "data": {
+     "hasLoadedOnce": true,
+     "banManageLinkedPeers": false,
+     "requests": []
+    }
+   }
+  },
+  "emptyApproval": {
+   "state": {
+    "data": {
+     "hasLoadedOnce": true,
+     "banManageLinkedPeers": true,
+     "requests": []
+    }
+   }
+  },
+  "loading": {
+   "state": {
+    "data": {
+     "hasLoadedOnce": false,
+     "banManageLinkedPeers": false,
+     "requests": []
+    }
+   }
+  }
+ }
+}

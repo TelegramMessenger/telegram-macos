@@ -1,4 +1,3 @@
-import Foundation
 
 func canStartAvatarVideo(duration: Double) -> Bool {
     guard duration.isFinite, duration > 0 else { return false }

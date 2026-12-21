@@ -1,5 +1,3 @@
-import Foundation
-
 public struct FocusRect: Hashable, Codable {
     public var minPx: Px
     public var maxPx: Px
@@ -33,20 +31,13 @@ public enum Placement: Hashable, Codable {
 
     public func replacingKey(_ key: RowKey) -> Placement {
         switch self {
-        case .newestEdge, .oldestEdge:
-            return self
-        case .top(_, let gap):
-            return .top(key, gapPx: gap)
-        case .bottom(_, let gap):
-            return .bottom(key, gapPx: gap)
-        case .center:
-            return .center(key)
-        case .rect(_, let rect):
-            return .rect(key, rect)
-        case .minimalVisible:
-            return .minimalVisible(key)
-        case .keep:
-            return .keep(key)
+        case .newestEdge, .oldestEdge: self
+        case .top(_, let gap): .top(key, gapPx: gap)
+        case .bottom(_, let gap): .bottom(key, gapPx: gap)
+        case .center: .center(key)
+        case .rect(_, let rect): .rect(key, rect)
+        case .minimalVisible: .minimalVisible(key)
+        case .keep: .keep(key)
         }
     }
 }
@@ -150,13 +141,10 @@ extension RowGeometry {
             raw = (frame.offsetPx, Anchor(key: key, pointPx: 0, line: .top, distancePx: hit.topPx - frame.offsetPx - lines.topPx))
         }
         let range = scrollRange(in: frame)
-        if raw.offset > range.upperBound {
-            return PlacementResult(offsetPx: range.upperBound, landing: raw.landing.map { rebase($0, at: range.upperBound, lines: lines) }, clamp: .newest)
-        }
-        if raw.offset < range.lowerBound {
-            return PlacementResult(offsetPx: range.lowerBound, landing: raw.landing.map { rebase($0, at: range.lowerBound, lines: lines) }, clamp: .oldest)
-        }
-        return PlacementResult(offsetPx: raw.offset, landing: raw.landing, clamp: nil)
+        let offset = min(max(raw.offset, range.lowerBound), range.upperBound)
+        guard offset != raw.offset else { return PlacementResult(offsetPx: offset, landing: raw.landing, clamp: nil) }
+        return PlacementResult(offsetPx: offset, landing: raw.landing.map { rebase($0, at: offset, lines: lines) },
+                               clamp: raw.offset > offset ? .newest : .oldest)
     }
 
     private func topPlacement(_ hit: RowHit, gap: Px, lines: Lines) -> (offset: Px, landing: Anchor?) {

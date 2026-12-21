@@ -1,0 +1,31 @@
+test "Registration months follow the app locale, including leap years" {
+    expect(infoRegistration("03.2024", "en_US") == "Mar 2024")
+    expect(infoRegistration("12.2023", "en_US") == "Dec 2023")
+    expect(infoRegistration("14.2025", "en_US") == "")
+    expect(infoRegistration("", "en_US") == "")
+    expect(infoFlag("GB") == "🇬🇧" && infoFlag("XG") == "🛰️" && infoFlag("FT") == "💎")
+}
+
+test "Attribute rows use the taller label and share a column edge" {
+    expect(infoRows([["name": ["w": 50, "h": 38], "value": ["w": 25, "h": 15]]], 15, 260, 6).y == 59)
+    expect(infoRows([["name": ["w": 48, "h": 12], "value": ["w": 40, "h": 26]]], 15, 260, 6).rows[0].value.x == 137)
+}
+
+test "Only visible common groups contribute a press target" {
+    handle("measure", args: [["title": "Alex", "groups": 2, "hidden": 2], ["userInfoCardWidth": 260,
+        "userInfoSectionInset": 5, "userInfoTitleFont": 15, "userInfoFont": 13, "userInfoAttributeSpacing": 6, "userInfoRowFooterSpace": 20]])
+    expect(count(plan.rows) == 0 && plan.press == 0 && plan.height == plan.footer.y + plan.footer.h + 20)
+    handle("measure", args: [["title": "Alex", "groups": 4, "hidden": 1, "country": "Canada", "code": "CA"],
+        ["userInfoCardWidth": 260, "userInfoSectionInset": 5, "userInfoTitleFont": 15, "userInfoFont": 13,
+        "userInfoAttributeSpacing": 6, "userInfoRowFooterSpace": 20]])
+    expect(count(plan.rows) == 2 && plan.groups == 3 && plan.press == 1.03)
+    expect(plan.rows[0].value.text == "🇨🇦 Canada")
+    handle("place", args: [["width": 260, "inset": 10], 459, 150])
+    expect(plan.rect == [100, 5, 260, 140])
+}
+
+test "Long translated labels wrap without truncating the value column" {
+    expect(infoText("Very Long Wrapped Attribute Label Name", 13, 60, 0).h > infoText("OK", 13, 60, 0).h)
+    expect(infoRegistration("01.1970", "en_US") == "Jan 1970")
+    expect(infoRegistration("12.2000", "en_US") == "Dec 2000")
+}

@@ -1,24 +1,9 @@
 import XCTest
 import LoomCompiler
-import LoomCompilerServer
 @_spi(LoomTools) import LoomUI
 import LoomCompilerXPC
 import LoomCore
 @testable import LoomWidgets
-
-private final class NativeListener: NSObject, NSXPCListenerDelegate {
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connection.exportedInterface = LoomCompilerXPCInterface.service()
-        connection.exportedObject = LoomCompileSession()
-        connection.resume()
-        return true
-    }
-}
-
-private final class StubControl: LoomNativeControl {
-    let view = NSView()
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}
 
 private final class StubGlass: LoomHostedGlass {
     let view = NSView()
@@ -26,7 +11,7 @@ private final class StubGlass: LoomHostedGlass {
 }
 
 final class WidgetNativeComponentsTests: XCTestCase {
-    private let delegate = NativeListener()
+    private let delegate = WidgetCompilerListenerDelegate()
     private var listener: NSXPCListener!
     private var client: LoomCompilerClient!
 
@@ -89,12 +74,8 @@ final class WidgetNativeComponentsTests: XCTestCase {
 
     func testNativeComponentsCompileInTheWidgetServiceAndRenderWithTheAppKit() throws {
         _ = NSApplication.shared
-        var hosted: [NodeKind] = []
         var glasses = 0
-        LoomSandboxNatives.installed = LoomSandboxNatives(controls: [.toggle, .stepSlider, .textField], makeControl: { element, _ in
-            hosted.append(element.kind)
-            return StubControl()
-        }, makeGlass: { _ in
+        LoomSandboxNatives.installed = LoomSandboxNatives(makeGlass: { _ in
             glasses += 1
             return StubGlass()
         })
@@ -112,7 +93,10 @@ final class WidgetNativeComponentsTests: XCTestCase {
             XCTAssertGreaterThan(element.frame.width, 0, id)
             XCTAssertGreaterThan(element.frame.height, 0, id)
         }
-        XCTAssertEqual(Set(hosted), [.toggle, .stepSlider])
+        var probe = LoomUIContext(theme: .light, localize: { $0 })
+        probe.nativeControls = [.toggle, .stepSlider]
+        LoomSandboxNatives.installed.apply(to: &probe)
+        XCTAssertEqual(probe.nativeControls, [], "the engine draws every control in widgets")
         XCTAssertGreaterThanOrEqual(glasses, 1)
         XCTAssertEqual(LoomWidgetSession.allowedViews, LoomSandboxViews.allowedViews(.widget))
     }

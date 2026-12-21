@@ -1,17 +1,28 @@
 title "EditAccount.Title"
+meta titleState = "heading"
 meta done = "Navigation.Done"
-meta doneEnabled = "canSave"
+meta doneState = "bar"
 meta analytics = "settings.account"
 meta ready = "data"
 meta priority = "medium"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+meta focusState = "focused"
+meta pressFocusState = "pressed"
 
-import editAccountInfo
+import settingsRoot
 import account
 import ui
+import app
+import "./settings.namecolors.loom"
 
-state profile = nil from editAccountInfo.state()
+state sidebar = nil from settingsRoot.state()
+state layout = 0
+state heading = ""
+state pendingLogoutAccount = nil
+state bioJob = nil
+state savingBio = false
+state profile = nil from account.profile()
 state data = nil
 state canAdd = false from account.canAdd()
 state focus = ""
@@ -23,8 +34,14 @@ state initialized = false
 state aboutEdited = false
 state canSave = false
 state submitted = nil
-state savingBirthday = false
+state savingBirthday = ""
+state focused = ""
+state pressed = ""
+state birthdayField = ""
+state visible = true
+state bar = ["title": "Navigation.Done", "enabled": false, "loading": false]
 
+func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 func profileUsername(profile) {
     let username = first(profile.usernames, entry => entry.isActive).username ?? profile.username
     return username == nil ? "" : "@" + username
@@ -48,6 +65,20 @@ func personalChannelTitle(channel) {
     return channel == nil ? "" : channel.user != nil ? personalChannelUserTitle(channel.user) : title == "" ? " " : title
 }
 
+func profileBar() = ["hidden": layout == 1, "title": "Navigation.Done", "enabled": canSave, "loading": submitted != nil]
+
+func dayStart(year, month, day) {
+    let y = month > 2 ? year : year - 1
+    let days = floor((153 * (month > 2 ? month - 3 : month + 9) + 2) / 5) + day - 1
+    return (y * 365 + floor(y / 4) - floor(y / 100) + floor(y / 400) + days - 719468) * 86400
+}
+func birthdayText(birthday) {
+    let start = birthday == nil ? 0 : dayStart(birthday.year ?? 2000, birthday.month, birthday.day)
+    let date = dateParts(start, "UTC")
+    return birthday == nil || date.month != birthday.month || date.day != birthday.day ? ""
+        : formatDate(start, birthday.year == nil ? ["pattern": "MMM d", "calendar": "gregorian"] : ["style": "medium", "calendar": "gregorian"], nil, "UTC") ?? ""
+}
+func uploadShare(progress, stage) = progress == nil ? nil : stage == "converting" ? progress * 0.2 : stage == "video" ? 0.2 + progress * 0.8 : progress
 func profileFields(profile) = profile == nil ? nil : [
     "firstName": profile.firstName ?? "",
     "lastName": profile.lastName ?? "",
@@ -55,17 +86,16 @@ func profileFields(profile) = profile == nil ? nil : [
     "aboutKnown": profile.cachedProfile != nil,
     "aboutLimit": profile.premium ? profile.premiumAboutLimit : profile.defaultAboutLimit,
     "premium": profile.premium,
-    "birthday": profile.cachedProfile.formattedBirthday ?? "",
+    "birthday": birthdayText(profile.cachedProfile.birthday),
     "birthdayPrivacy": birthdayPrivacyKey(profile.birthdayPrivacy),
     "username": profileUsername(profile),
-    "phone": profile.formattedPhone ?? profile.phone ?? "",
+    "phone": profile.phone == nil || profile.phone == "" ? "" : app.formatPhone(profile.phone) ?? profile.phone,
     "channel": profile.channel,
     "hasBusinessHours": profile.cachedProfile.businessHoursTimeZoneId != nil,
     "hasBusinessLocation": profile.cachedProfile.businessLocationAddress != nil,
     "avatar": profile.avatar,
-    "nameColor": profile.nameColor,
-    "nameColorWidth": profile.nameColorWidth ?? 24,
-    "uploadProgress": profile.uploadProgress,
+    "nameColors": peerColorDots(profile.nameColors) ?? [],
+    "uploadProgress": uploadShare(profile.uploadProgress, profile.uploadStage),
     "uploadImage": profile.uploadImage,
 ]
 
@@ -75,12 +105,15 @@ on appear() {
 
 on change(name) {
     if name == "profile" {
+        layout = accountInfoLayout
+        heading = layout == 1 ? l10n("Telegram.PeerInfoController") : ""
         let fields = profileFields(profile)
         if fields != data {
             data = fields
             canSave = data != nil && submitted == nil
+            bar = profileBar()
             if data != nil {
-                if !initialized {
+                if !initialized || layout == 1 {
                     firstName = data.firstName
                     lastName = data.lastName
                     initialized = true
@@ -96,18 +129,40 @@ on change(name) {
 
 on input(id, text) {
     if id == "about" && acceptedAbout != text {
+        if layout == 1 {
+            about = replace(text, "\n", " ")
+            bioJob.cancel()
+            bioJob = after(1) { emit("saveBio") }
+        }
         aboutEdited = true
-        acceptedAbout = text
+        acceptedAbout = layout == 1 ? about : text
     }
 }
 
-on submit(id) { emit("done") }
+on submit(id) { if layout == 1 { emit("saveBio") } else { emit("done") } }
+
+on saveBio() {
+    bioJob.cancel()
+    if aboutEdited && !savingBio && utf16(about) <= data.aboutLimit {
+        let draft = trim(about)
+        savingBio = true
+        try {
+            await account.updateProfile(nil, nil, draft)
+            if trim(about) == draft { aboutEdited = false }
+            savingBio = false
+            if aboutEdited { emit("saveBio") }
+        } catch err {
+            savingBio = false
+            if visible && err != "cancelled" { ui.alert(l10n("UnknownError")) }
+        }
+    }
+}
 
 on done() {
     if canSave {
         if utf16(about) > data.aboutLimit {
             ui.shake("about")
-            if !data.premium { editAccountInfo.bioLimit("about", utf16(about)) }
+            if !data.premium { account.profileLimit("about", utf16(about)) }
         } else if trim(firstName) == "" {
             ui.shake("first_name")
         } else {
@@ -116,7 +171,24 @@ on done() {
             if namesChanged || aboutChanged {
                 submitted = ["firstName": firstName, "lastName": lastName, "about": about]
                 canSave = false
-                editAccountInfo.save(namesChanged ? firstName : nil, namesChanged ? lastName : nil, aboutChanged ? about : nil)
+                bar = profileBar()
+                try {
+                    await account.updateProfile(namesChanged ? firstName : nil, namesChanged ? lastName : nil, aboutChanged ? about : nil)
+                    let unchanged = firstName == submitted.firstName && lastName == submitted.lastName && about == submitted.about
+                    ui.success(1.5)
+                    if unchanged && visible {
+                        ui.done()
+                    } else {
+                        submitted = nil
+                        canSave = data != nil
+                        bar = profileBar()
+                    }
+                } catch err {
+                    submitted = nil
+                    canSave = data != nil
+                    bar = profileBar()
+                    if err != "cancelled" { ui.alert(l10n("UnknownError")) }
+                }
             } else {
                 ui.done()
             }
@@ -124,56 +196,73 @@ on done() {
     }
 }
 
-on saveFinished(status) {
-    let unchanged = submitted != nil && firstName == submitted.firstName && lastName == submitted.lastName && about == submitted.about
-    submitted = nil
-    canSave = data != nil
-    if status == "saved" {
-        ui.success(1.5)
-        if unchanged { ui.done() }
-    } else if status == "failed" {
-        ui.alert(l10n("UnknownError"))
-    }
-}
+let pushedDestinations = [
+    "username": "settings.username",
+    "business_hours": "business.hours",
+    "business_location": "business.location"
+]
+
+let modalDestinations = [
+    "phone": "settings.phone.intro",
+    "personal_channel": "settings.personalchannel",
+    "logout": "settings.logout"
+]
 
 on open(id) {
-    if id == "photo" {
+    if startsWith(id, "account:") {
+        settingsRoot.open(id)
+    } else if id == "name" {
+        ui.modal("settings.editAccountName", ["firstName": data.firstName, "lastName": data.lastName], "", ["source": id])
+    } else if id == "view-photo" {
+        settingsRoot.open("info-photo")
+    } else if id == "photo" {
         emit("photo")
-    } else if id == "phone" {
-        editAccountInfo.open("phone")
     } else if id == "add_account" {
         if canAdd { account.add() }
     } else if id == "birthday" {
-        if !savingBirthday { editAccountInfo.birthdayPicker() }
-    } else if id == "birthday_remove" {
-        if !savingBirthday && data.birthday != "" {
-            savingBirthday = true
-            editAccountInfo.setBirthday(nil)
+        if savingBirthday == "" {
+            birthdayField = focused != "" ? focused : pressed
+            account.pickBirthday()
         }
-    } else {
-        editAccountInfo.open(id)
+    } else if id == "birthday_remove" {
+        if data.birthday != "" { emit("saveBirthday", id, nil) }
+    } else if id == "name_color" {
+        account.openProfileColors()
+    } else if id == "chat_automation" {
+        ui.open("business.chatbot", nil, "push")
+    } else if modalDestinations[id] != nil {
+        ui.modal(modalDestinations[id], [:], "", ["source": id])
+    } else if pushedDestinations[id] != nil {
+        ui.open(pushedDestinations[id], nil, "push")
     }
 }
 
-on birthdayPicked(timestamp) {
-    if !savingBirthday {
-        savingBirthday = true
-        editAccountInfo.setBirthday(timestamp)
+on birthdayClosed(covered) {
+    if !covered && birthdayField != "" && focused == "" { ui.focus(birthdayField) }
+    birthdayField = ""
+}
+
+on birthdayPicked(timestamp) { emit("saveBirthday", "birthday", timestamp) }
+
+on saveBirthday(row, timestamp) {
+    if savingBirthday == "" {
+        savingBirthday = row
+        try {
+            await account.setBirthday(timestamp)
+            if timestamp != nil { ui.alert(l10n("Birthday.Alert.Added")) }
+        } catch err {
+            if err == "flood" { ui.alert(l10n("Login.FloodWait")) }
+            else if err != "cancelled" { ui.alert(l10n("UnknownError")) }
+        }
+        savingBirthday = ""
     }
 }
 
-on birthdayFinished(status) {
-    savingBirthday = false
-    if status == "saved" { ui.alert(l10n("Birthday.Alert.Added")) }
-    else if status == "flood" { ui.alert(l10n("Login.FloodWait")) }
-    else if status == "failed" { ui.alert(l10n("UnknownError")) }
-}
-
-on link(url) { editAccountInfo.open("birthday_privacy") }
+on link(url) { account.openBirthdayPrivacy() }
 
 on photo() {
     if data.uploadProgress != nil {
-        editAccountInfo.cancelPhoto()
+        account.cancelAvatar()
     } else {
         ui.menu("photoOption", [
             ["id": "file", "title": l10n("EditAvatar.PhotoOrVideo"), "icon": "menu_shared_media"],
@@ -182,92 +271,162 @@ on photo() {
     }
 }
 
-on photoOption(kind) { editAccountInfo.pickPhoto(kind) }
+on photoOption(kind) { account.pickAvatar(kind, l10n("VideoAvatar.ChooseDesc.Profile")) }
 
-on willAppear() { editAccountInfo.setActive(true) }
+on willAppear() {
+    visible = true
+    account.setAvatarActive(true)
+}
 
-on willDisappear() { editAccountInfo.setActive(false) }
+on willDisappear() {
+    if layout == 1 && aboutEdited { emit("saveBio") }
+    visible = false
+    account.setAvatarActive(false)
+}
 
-on removed() { editAccountInfo.cancelPending() }
+on removed() { account.disposeAvatar() }
 
-component ProfileValueRow(id, title, value, arrow) {
+component ProfileValueRow(id, title, value, arrow, pending = false) {
     Row(id: id) {
         RowTitle(text: title)
         Spacer()
-        if value != "" {
-            Text(value).font(.row).color(.secondary).lineLimit(1)
-                .padding(leading: 16, top: arrow ? 0 : 1, bottom: arrow ? 1 : 0)
+        RowTrailing(pending: pending) {
+            if value != "" {
+                RowValue(text: value).lineLimit(1)
+                    .padding(leading: 16).offset(y: arrow ? 0 : 1)
+            }
+            if arrow { RowNext() }
         }
-        if arrow { RowNext() }
+    }.busy(pending)
+}
+
+func channelValue() = personalChannelTitle(data.channel) == "" ? l10n("EditAccount.PersonalChannel.Add") : personalChannelTitle(data.channel)
+
+on accountChoice(choice) {
+    if choice.action == "window" {
+        settingsRoot.open("accountWindow:" + choice.id)
+    } else if choice.action == "logout" {
+        pendingLogoutAccount = choice.id
+        ui.confirm("confirmLogoutAccount", l10n("Account.Confirm.Logout"), l10n("Account.Confirm.LogoutText"), l10n("LogoutOptions.LogOut"), true)
     }
 }
 
-SettingsScreen {
-    if data != nil {
-        let channelTitle = personalChannelTitle(data.channel)
-        SectionGap()
-        ProfileIdentityCard(firstName: $firstName, lastName: $lastName, firstId: "first_name", lastId: "last_name", id: "info") {
-            EditablePhoto(image: data.avatar, size: 60, progress: data.uploadProgress, upload: data.uploadImage ?? "",
-                camera: "icon.editAccountCamera", label: l10n("VoiceOver.Common.ProfilePhoto"), overlay: "#00000066", press: 1).cornerRadius(30).clip()
-        }
-        Footer(text: l10n("EditAccount.NameDesc"))
+on confirmLogoutAccount() {
+    let id = pendingLogoutAccount
+    pendingLogoutAccount = nil
+    if id != nil { settingsRoot.open("accountLogout:" + id) }
+}
 
-        SectionGap()
-        Header(text: l10n("Bio.Header"))
-        Card {
-            InputRow(text: $about, id: "about", placeholder: l10n("Bio.Placeholder"), limit: data.aboutLimit, counter: data.aboutLimit > 30)
-        }
-        Footer(text: l10n("Bio.Description"))
+on detailChoice(choice) {
+    if choice.remove == true { emit("open", "birthday_remove") }
+    else { ui.copy(choice.text, l10n("Context.Alert.Copied")) }
+}
 
-        SectionGap()
-        Card {
-            ProfileValueRow(id: "birthday", title: l10n("EditAccount.Birthday.Date"), value: data.birthday == "" ? l10n("EditAccount.Birthday.Add") : data.birthday, arrow: false)
-            if data.birthday != "" {
-                RowSeparator()
-                ActionRow(title: l10n("EditAccount.Birthday.Remove"), id: "birthday_remove", color: "red")
+func accountName() = trim(data.firstName + " " + data.lastName)
+
+component AccountDetail(id, title, value = "") {
+    SettingsSectionRowFrame {
+        SettingsSectionIcon(image: "account-" + id, name: "")
+        SettingsSectionRowTitle(title: title, color: "text")
+        Spacer()
+        if id == "name_color" {
+            PeerColorsStrip(colors: data.nameColors)
+        } else if value != "" {
+            SettingsRowValue(text: value).lineLimit(1)
+        }
+    }.busy(id == "birthday" && savingBirthday != "").onTap { emit("open", id) }.onMenu {
+        let copy = id == "username" ? data.username : id == "birthday" ? data.birthday : id == "personal_channel" ? personalChannelTitle(data.channel) : value
+        if copy != "" {
+            ui.menu("detailChoice", [["id": ["text": copy], "title": l10n("Context.Copy"), "icon": "menu_copy"]] + (id == "birthday" ? [
+                ["id": ["remove": true], "title": l10n("EditAccount.Birthday.Remove"), "destructive": true, "icon": "menu_delete"]
+            ] : []))
+        }
+    }.accessibility(title + " " + value, role: "button").id(id)
+}
+
+if layout == 1 {
+    SettingsScreen {
+        if data != nil {
+            Card(trailing: 0) {
+                AccountInfoPhoto(image: avatarLetters(data.avatar, 32), progress: data.uploadProgress, upload: data.uploadImage ?? "", label: l10n("VoiceOver.Common.ProfilePhoto"), name: accountName(), status: l10n("Peer.Status.online"))
+                ProfileBioField(placeholder: l10n("Bio.Placeholder"), text: $about, remaining: data.aboutLimit - utf16(about))
             }
-        }
-        if data.birthdayPrivacy != "" {
-            Footer(text: l10n(data.birthdayPrivacy))
-        }
-
-        SectionGap()
-        Card {
-            ProfileValueRow(id: "username", title: l10n("EditAccount.Username"), value: data.username, arrow: true)
-            RowSeparator()
-            ProfileValueRow(id: "phone", title: l10n("EditAccount.ChangeNumber"), value: data.phone, arrow: true)
-            RowSeparator()
-            Row(id: "name_color") {
-                RowTitle(text: l10n("Appearance.YourNameColor"))
-                Spacer()
-                Image(data.nameColor).frame(width: data.nameColorWidth, height: 24)
-            }
-            RowSeparator()
-            ProfileValueRow(id: "personal_channel", title: l10n("EditAccount.PersonalChannel"), value: channelTitle == "" ? l10n("EditAccount.PersonalChannel.Add") : channelTitle, arrow: true)
-            RowSeparator()
-            LinkRow(title: l10n("EditAccountInfo.ChatAutomation"), id: "chat_automation")
-        }
-
-        if data.hasBusinessHours || data.hasBusinessLocation {
-            SectionGap()
+            Footer(text: l10n("Bio.Description"))
             Card {
-                if data.hasBusinessHours {
-                    LinkRow(title: l10n("Business.Hours.Title"), id: "business_hours")
+                Spacer().frame(height: 7)
+                AccountDetail(id: "name", title: l10n("Checkout.Name"), value: accountName())
+                AccountDetail(id: "phone", title: l10n("VoiceOver.Chat.ContactPhoneNumber"), value: data.phone)
+                AccountDetail(id: "username", title: l10n("EditAccount.Username"), value: data.username == "" ? l10n("EditAccount.AddUsername") : data.username)
+            }
+            Footer(text: l10n("EditAccount.UsernameAbout"))
+            Card {
+                Spacer().frame(height: 7)
+                AccountDetail(id: "personal_channel", title: l10n("EditAccount.PersonalChannel"), value: channelValue())
+                AccountDetail(id: "chat_automation", title: l10n("EditAccountInfo.ChatAutomation"))
+                AccountDetail(id: "name_color", title: l10n("Appearance.YourNameColor"))
+            }
+            ListSectionBreak()
+            Card {
+                Spacer().frame(height: 7)
+                AccountDetail(id: "birthday", title: l10n("EditAccount.BirthdayLabel"), value: data.birthday == "" ? l10n("EditAccount.Birthday.Add") : data.birthday)
+            }
+            if data.birthdayPrivacy != "" { Footer(text: l10n(data.birthdayPrivacy)) }
+            Card {
+                for a in filter(sidebar.accounts ?? [], a => a.id != sidebar.accountPicker.currentId) key a.id {
+                    let title = a.user == nil ? a.title : personalChannelUserTitle(a.user)
+                    RowSurface(variant: .account) {
+                        Avatar(image: a.avatar, size: 28)
+                        ListRowTitle(text: title).lineLimit(1).margin(leading: 10)
+                        Spacer()
+                        if a.unread > 0 { Counter(text: str(a.unread)) }
+                    }.onTap { emit("open", "account:" + a.id) }.onMenu {
+                        ui.menu("accountChoice", [
+                            ["id": ["action": "window", "id": a.id], "title": l10n("Account.OpenInWindow"), "icon": "menu_open_profile"],
+                            ["separator": true],
+                            ["id": ["action": "logout", "id": a.id], "title": l10n("AccountSettings.DeleteAccount"), "destructive": true, "icon": "menu_delete"]
+                        ])
+                    }.accessibility(title, role: "button").id("account:" + a.id)
                 }
-                if data.hasBusinessHours && data.hasBusinessLocation { RowSeparator() }
-                if data.hasBusinessLocation {
-                    LinkRow(title: l10n("Business.Location.Title"), id: "business_location")
+                if canAdd { AccountDetail(id: "add_account", title: l10n("EditAccount.AddAccount")) }
+            }
+        }
+    }
+} else {
+    SettingsPage(ready: data != nil, sections: [
+        ["id": "identity", "footer": l10n("EditAccount.NameDesc")],
+        ["header": l10n("Bio.Header"), "footer": l10n("Bio.Description"), "rows": [
+            ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Bio.Placeholder"), "limit": data.aboutLimit, "counter": data.aboutLimit > 30]]],
+        ["footer": data.birthdayPrivacy != "" ? l10n(data.birthdayPrivacy) : nil, "rows": [
+            ["kind": "profile", "id": "birthday", "title": l10n("EditAccount.Birthday.Date"), "value": data.birthday == "" ? l10n("EditAccount.Birthday.Add") : data.birthday, "arrow": false, "pending": savingBirthday == "birthday"],
+            ["kind": "action", "id": "birthday_remove", "title": l10n("EditAccount.Birthday.Remove"), "color": "red", "hidden": data.birthday == "", "pending": savingBirthday == "birthday_remove"]]],
+        ["rows": [
+            ["kind": "profile", "id": "username", "title": l10n("EditAccount.Username"), "value": data.username, "arrow": true],
+            ["kind": "profile", "id": "phone", "title": l10n("EditAccount.ChangeNumber"), "value": data.phone, "arrow": true],
+            ["kind": "nameColor", "id": "name_color"],
+            ["kind": "profile", "id": "personal_channel", "title": l10n("EditAccount.PersonalChannel"), "value": channelValue(), "arrow": true],
+            ["kind": "link", "id": "chat_automation", "title": l10n("EditAccountInfo.ChatAutomation")]]],
+        ["hidden": !data.hasBusinessHours && !data.hasBusinessLocation, "rows": [
+            ["kind": "link", "id": "business_hours", "title": l10n("Business.Hours.Title"), "hidden": !data.hasBusinessHours],
+            ["kind": "link", "id": "business_location", "title": l10n("Business.Location.Title"), "hidden": !data.hasBusinessLocation]]],
+        ["rows": [
+            ["kind": "action", "id": "add_account", "title": l10n("EditAccount.AddAccount"), "hidden": !canAdd],
+            ["kind": "action", "id": "logout", "title": l10n("EditAccount.Logout"), "color": "red"]]]
+    ]) {
+        slot row(r) {
+            if r.kind == "profile" {
+                ProfileValueRow(id: r.id, title: r.title, value: r.value, arrow: r.arrow, pending: r.pending ?? false)
+            } else {
+                Row(id: "name_color") {
+                    RowTitle(text: l10n("Appearance.YourNameColor"))
+                    Spacer()
+                    PeerColorsStrip(colors: data.nameColors)
                 }
             }
         }
-
-        SectionGap()
-        Card {
-            if canAdd {
-                ActionRow(title: l10n("EditAccount.AddAccount"), id: "add_account", color: "accent")
-                RowSeparator()
+        slot section(s) {
+            ProfileIdentityCard(firstName: $firstName, lastName: $lastName, firstId: "first_name", lastId: "last_name", id: "info") {
+                AccountPhotoEditor(image: avatarLetters(data.avatar, 22), progress: data.uploadProgress, upload: data.uploadImage ?? "", label: l10n("VoiceOver.Common.ProfilePhoto"))
             }
-            ActionRow(title: l10n("EditAccount.Logout"), id: "logout", color: "red")
         }
     }
 }

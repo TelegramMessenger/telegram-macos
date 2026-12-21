@@ -4,9 +4,9 @@ meta ready = "data"
 meta analytics = "auth.signup"
 
 import ui
-import authSignup
+import auth
 
-state data = ["ready": false, "locked": false, "error": nil] from authSignup.state()
+state data = ["ready": false, "locked": false, "error": nil] from auth.step("signup")
 state first = ""
 state last = ""
 state photo = ""
@@ -27,11 +27,11 @@ on photoMenu() {
 
 on photoAction(id) {
     if id == "select" {
-        authSignup.pickPhoto("photoPicked")
+        auth.pickSignupPhoto("photoPicked")
     } else if id == "remove" {
         photo = ""
         photoPreview = ""
-        authSignup.removePhoto()
+        auth.removeSignupPhoto()
     }
 }
 
@@ -47,7 +47,7 @@ on photoPicked(path, preview) {
 on submit() {
     if !data.locked {
         if first != "" {
-            authSignup.submit(first, last, photo)
+            auth.submitSignup(first, last, photo)
         } else {
             ui.shake("first")
         }
@@ -57,40 +57,35 @@ on submit() {
 on fieldKey(name, id, send) {
     if name == "tab" {
         ui.focus(id == "first" ? "last" : "first", true)
-    } else if name != "return" {
+    } else if name == "return" {
+        emit("submit")
+    } else {
         ui.pass()
     }
 }
 
 VStack(spacing: 0) {
     if data.ready {
-        ZStack {
-            Circle().fill(.accent).frame(width: 140, height: 140)
-            Image("icon.registerAddPhoto").opacity(photoPreview == "" ? 1 : 0)
-            Image(photoPreview).contentMode("fill").frame(width: 140, height: 140).cornerRadius(70).id("photoImage")
-        }.pixelCenter("round").frame(width: 140, height: 140).cornerRadius(70).pressScale(1.03).id("photo")
+        AuthPhotoPicker(photo: photoPreview).pressScale(1.03).id("photo")
             .accessibility(l10n("VoiceOver.Common.ProfilePhoto"))
             .onTap { emit("photoMenu") }
             .onMenu { emit("photoMenu") }
             .onLongPress { emit("photoMenu") }
-        Text(l10n("Login.New.Register.Header")).font(size: 22, weight: .medium).color(.text).textAlign(.center).padding(top: 20)
-        Text(l10n("Login.New.Register.Info")).font(size: 13.5).color(.secondary).textAlign(.center).padding(top: 10)
-        ZStack(alignment: .topLeading) {
-            TextField(l10n("Contacts.FirstName.Placeholder"), text: $first)
-                .font(size: 14).allow("[^\\n\\r]").background(.clear).frame(width: 260, height: 16).margin(leading: 10, top: 15)
+        AuthHeader(title: l10n("Login.New.Register.Header"), centered: true)
+        Label(text: l10n("Login.New.Register.Info"), role: "authInfo").textAlign(.center).padding(top: 10)
+        AuthField(lines: 2) {
+            TextInput(text: $first, placeholder: l10n("Contacts.FirstName.Placeholder"))
+                .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 15)
                 .id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
-            Rect().background(.separator).frame(width: 260, height: 1).margin(leading: 10, top: 40)
-            TextField(l10n("Contacts.LastName.Placeholder"), text: $last)
-                .font(size: 14).allow("[^\\n\\r]").background(.clear).frame(width: 260, height: 16).margin(leading: 10, top: 49)
+            TextInput(text: $last, placeholder: l10n("Contacts.LastName.Placeholder"))
+                .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 49)
                 .id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
-        }.frame(width: 280, height: 80).background(.surface).cornerRadius(10, curve: "continuous").margin(top: 20)
+        }.margin(top: 20)
         ZStack(alignment: .top) {
             ErrorLabel(text: errorText(lastError), shown: data.error != nil)
         }.padding(top: 10).frame(height: 40).fillWidth()
-        Button {
-            Text(l10n("Login.New.Register.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
-        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(data.locked ? .secondary : .accent)
-            .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(data.locked).id("next")
+        AuthButton(title: l10n("Login.New.Register.Next"), enabled: !data.locked)
+            .id("next")
             .onTap { emit("submit") }
     }
 }.pixelCenter("round").fillWidth().fillHeight()

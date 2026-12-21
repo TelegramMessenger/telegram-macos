@@ -1,0 +1,93 @@
+{
+  "width": 600,
+  "height": 600,
+  "state": {
+    "data": {
+      "ready": true,
+      "stage": "phoneEntry",
+      "hasOtherAccounts": true,
+      "proxyReady": true,
+      "probeFailed": true,
+      "proxyHasServers": true,
+      "proxyEnabled": true,
+      "proxyHasActiveServer": true,
+      "proxyConnection": "online",
+      "languageTitle": "Continue in English",
+      "languageCode": "en",
+      "prompt": {
+        "id": 0,
+        "kind": "",
+        "value": ""
+      }
+    }
+  },
+  "scenarios": {
+    "applyingLanguage": {
+      "state": {
+        "applyingLanguage": true
+      },
+      "actions": [
+        {
+          "advance": 500
+        }
+      ]
+    },
+    "languageFailed": {
+      "libraries": {
+        "auth.applyLanguage": {
+          "error": "failed"
+        }
+      },
+      "actions": [
+        {
+          "tap": "language"
+        },
+        {
+          "advance": 10
+        }
+      ]
+    },
+    "update": {
+      "state": {
+        "updateVisible": true,
+        "update": {
+          "status": "ready",
+          "critical": false,
+          "store": true
+        }
+      }
+    },
+    "installing": {
+      "state": {
+        "updateVisible": true,
+        "update": {
+          "status": "installing",
+          "critical": false,
+          "store": true
+        }
+      }
+    },
+    "connecting": {
+      "state": {
+        "data": {
+          "ready": true,
+          "stage": "phoneEntry",
+          "hasOtherAccounts": true,
+          "proxyReady": true,
+          "probeFailed": true,
+          "proxyHasServers": true,
+          "proxyEnabled": true,
+          "proxyHasActiveServer": true,
+          "proxyConnection": "connecting",
+          "languageTitle": "Continue in English",
+          "languageCode": "en",
+          "prompt": {
+            "id": 0,
+            "kind": "",
+            "value": ""
+          }
+        }
+      }
+    }
+  }
+}

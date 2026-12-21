@@ -1,9 +1,10 @@
 import Foundation
 import CoreGraphics
 import CoreText
+import LoomUI
 
-public enum AIAgentAvatarArtwork {
-    public static let palettes: [(start: UInt32, end: UInt32)] = [
+enum AIAgentAvatarArtwork {
+    static let palettes: [(start: UInt32, end: UInt32)] = [
         (0xFF9A62, 0xEE3B57),
         (0x52E6C6, 0x0B94A0),
         (0xFF8EC8, 0xE5337C),
@@ -18,14 +19,14 @@ public enum AIAgentAvatarArtwork {
         (0x84A6FF, 0x3B4CE6),
     ]
 
-    public static let shapes = 6
+    static let shapes = 6
 
-    public static func colors(palette: Int) -> (start: CGColor, end: CGColor) {
+    static func colors(palette: Int) -> (start: CGColor, end: CGColor) {
         let pair = palettes[wrap(palette, palettes.count)]
         return (color(pair.start), color(pair.end))
     }
 
-    public static func image(emoji: String, palette: Int, shape: Int, size: CGFloat, drawsEmoji: Bool = true, flipped: Bool = false) -> CGImage? {
+    static func image(emoji: String, palette: Int, shape: Int, size: CGFloat, drawsEmoji: Bool = true, flipped: Bool = false) -> CGImage? {
         let pixel = Int(max(1, size.rounded(.up)))
         let side = CGFloat(pixel)
         guard let context = CGContext(data: nil, width: pixel, height: pixel, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
@@ -60,24 +61,22 @@ public enum AIAgentAvatarArtwork {
         return CGColor(colorSpace: colorSpace, components: components) ?? CGColor(gray: 1, alpha: alpha)
     }
 
-    private static func white(_ alpha: CGFloat) -> CGColor {
-        return CGColor(colorSpace: colorSpace, components: [1, 1, 1, alpha]) ?? CGColor(gray: 1, alpha: alpha)
-    }
-
-    private static func polar(center: CGPoint, steps: Int = 240, radius: (CGFloat) -> CGFloat) -> CGPath {
+    private static func sampledPath(count: Int, point: (Int) -> CGPoint) -> CGPath {
         let path = CGMutablePath()
-        for step in 0 ..< steps {
-            let angle = CGFloat(step) / CGFloat(steps) * .pi * 2
-            let r = radius(angle)
-            let point = CGPoint(x: center.x + cos(angle) * r, y: center.y + sin(angle) * r)
-            if step == 0 {
-                path.move(to: point)
-            } else {
-                path.addLine(to: point)
-            }
+        path.move(to: point(0))
+        for index in 1 ..< count {
+            path.addLine(to: point(index))
         }
         path.closeSubpath()
         return path
+    }
+
+    private static func polar(center: CGPoint, steps: Int = 240, radius: (CGFloat) -> CGFloat) -> CGPath {
+        sampledPath(count: steps) { step in
+            let angle = CGFloat(step) / CGFloat(steps) * .pi * 2
+            let r = radius(angle)
+            return CGPoint(x: center.x + cos(angle) * r, y: center.y + sin(angle) * r)
+        }
     }
 
     private static func roundedStar(center: CGPoint, points: Int, outer: CGFloat, inner: CGFloat, tip: CGFloat, notch: CGFloat) -> CGPath {
@@ -101,27 +100,18 @@ public enum AIAgentAvatarArtwork {
     }
 
     private static func wave(side: CGFloat) -> CGPath {
-        let path = CGMutablePath()
         let steps = 96
         let amplitude = side * 0.045
         let length = side * 0.62
-        let top = side * 0.48
-        let bottom = side * 0.16
-        for step in 0 ... steps {
+        let count = 2 * (steps + 1)
+        return sampledPath(count: count) { index in
+            let top = index <= steps
+            let step = top ? index : count - 1 - index
             let x = CGFloat(step) / CGFloat(steps) * side
-            let y = top + sin(x / length * .pi * 2 + 0.4) * amplitude
-            if step == 0 {
-                path.move(to: CGPoint(x: x, y: y))
-            } else {
-                path.addLine(to: CGPoint(x: x, y: y))
-            }
+            let phase = x / length * .pi * 2 + 0.4
+            let y = side * (top ? 0.48 : 0.16) + sin(top ? phase : phase + .pi * 0.85) * amplitude
+            return CGPoint(x: x, y: y)
         }
-        for step in (0 ... steps).reversed() {
-            let x = CGFloat(step) / CGFloat(steps) * side
-            path.addLine(to: CGPoint(x: x, y: bottom + sin(x / length * .pi * 2 + 0.4 + .pi * 0.85) * amplitude))
-        }
-        path.closeSubpath()
-        return path
     }
 
     private static func shapePath(_ shape: Int, side: CGFloat) -> (path: CGPath, evenOdd: Bool) {
@@ -159,7 +149,7 @@ public enum AIAgentAvatarArtwork {
         context.saveGState()
         context.addPath(shape.path)
         context.clip(using: shape.evenOdd ? .evenOdd : .winding)
-        if let gradient = CGGradient(colorsSpace: colorSpace, colors: [white(0.46), white(0.28)] as CFArray, locations: [0, 1]) {
+        if let gradient = CGGradient(colorsSpace: colorSpace, colors: [color(0xffffff, alpha: 0.46), color(0xffffff, alpha: 0.28)] as CFArray, locations: [0, 1]) {
             context.drawLinearGradient(gradient, start: CGPoint(x: side * 0.3, y: side), end: CGPoint(x: side * 0.7, y: 0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
         }
         context.restoreGState()
@@ -206,8 +196,6 @@ public enum AIAgentAvatarArtwork {
     }
 
     private static func line(_ text: String, size: CGFloat) -> CTLine {
-        let font = CTFontCreateWithName("AppleColorEmoji" as CFString, size, nil)
-        let attributed = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): white(1)])
-        return CTLineCreateWithAttributedString(attributed)
+        LoomCoreTextBackend.line(text, coreFont: CTFontCreateWithName("AppleColorEmoji" as CFString, size, nil), ink: color(0xffffff))
     }
 }

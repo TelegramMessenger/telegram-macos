@@ -1,37 +1,6 @@
-import AppKit
+import Foundation
 import AVFoundation
 import SwiftSignalKit
-import TGUIKit
-
-enum StoryCaptureHoldHint: String {
-    case zoom
-    case lock
-    case releaseToLock
-    case flip
-
-    init(offset: CGPoint, canFlip: Bool = false) {
-        if offset.x < -60 && -offset.x > abs(offset.y) {
-            self = .releaseToLock
-        } else if offset.x < -30 && -offset.x > abs(offset.y) {
-            self = .lock
-        } else if canFlip, offset.x > 30, offset.x > abs(offset.y) {
-            self = .flip
-        } else {
-            self = .zoom
-        }
-    }
-}
-
-struct StoryCaptureClock {
-    let elapsed: Double
-
-    var progress: CGFloat { min(1, max(0, elapsed / 60)) }
-
-    var label: String {
-        let seconds = Int(min(3599, max(0, elapsed)))
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
-    }
-}
 
 enum StoryCameraCapture {
     case photo(StoryDraftFile)

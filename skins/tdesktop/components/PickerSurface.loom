@@ -1,0 +1,8 @@
+component PickerSurface(fill = "card", footer = false) {
+    ZStack(alignment: .top) {
+        content
+        if footer {
+            Rect().fill("shadowLine").frame(height: 1).fillWidth().hitThrough().accessibility(role: "none")
+        }
+    }.background(footer ? "card" : (pickerSurfaceFills[fill] ?? "card"))
+}

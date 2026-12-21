@@ -1,0 +1,85 @@
+state result = nil
+
+func donePanel(row) = row.panel != nil && row.panel != "asking"
+func askingPanel(row) = row.panel == "asking"
+
+func canApplyFeedback(command, row) =
+    command == "notInterested" ? row.panel == nil && !row.fading && !row.lingering :
+    command == "showPanel" ? row.panel == nil && row.fading :
+    command == "beginUndo" || command == "choose" ? askingPanel(row) && !row.panelFading :
+    command == "finishUndo" ? askingPanel(row) && row.panelFading :
+    command == "beginLingeringFade" ? row.lingering && !row.fading :
+    command == "finishLingeringFade" ? row.lingering && row.fading :
+    command == "beginPanelLeave" ? donePanel(row) && !row.panelFading :
+    command == "finishPanelLeave" ? donePanel(row) && row.panelFading :
+    command == "like" ? !row.liked : command == "unlike" && row.liked
+
+func feedbackPatch(command, row, choice, hiddenChannel) =
+    command == "notInterested" ? ["fading": true, "liked": false] :
+    command == "showPanel" ? ["fading": false, "panel": "asking"] :
+    command == "beginUndo" || command == "beginPanelLeave" ? ["panelFading": true] :
+    command == "finishUndo" ? ["panel": nil, "panelFading": false, "restored": (row.restored ?? false) || hiddenChannel] :
+    command == "choose" ? ["panel": choice, "hiddenPost": true, "restored": false] :
+    command == "beginLingeringFade" ? ["fading": true] :
+    command == "finishLingeringFade" ? ["lingering": false, "fading": false] :
+    command == "finishPanelLeave" ? ["panel": nil, "panelFading": false] :
+    ["liked": command == "like"]
+
+func feedbackTransition(command, row, choice, hiddenChannel, others) {
+    let hiding = command == "choose" && choice == "hideChannel"
+    return canApplyFeedback(command, row) ? [
+        "row": [...row, ...feedbackPatch(command, row, choice, hiddenChannel)],
+        "hideChannel": hiding,
+        "linger": hiding ? others : []
+    ] : nil
+}
+
+on transition(command, row, choice, hiddenChannel, others) {
+    result = feedbackTransition(command, row, choice, hiddenChannel, others)
+}
+
+Group {}
+
+let newsFeedbackFade = 0.16
+
+on revealFeedback(post, instant) {
+    if instant {
+        emit("applyFeedback", "showPanel", post, nil, false)
+    } else {
+        after(newsFeedbackFade) { emit("applyFeedback", "showPanel", post, nil, false) }
+    }
+}
+
+on restoreFeedback(post, channel, appears, instant) {
+    if instant {
+        emit("applyFeedback", "finishUndo", post, channel, appears)
+    } else {
+        after(newsFeedbackFade) { emit("applyFeedback", "finishUndo", post, channel, appears) }
+    }
+}
+
+on leaveFeedback(post, others) {
+    for other, index in others {
+        after(0.45 + index * 0.12) { emit("applyFeedback", "beginLingeringFade", other, nil, false) }
+    }
+    after(max(1.7, 0.45 + count(others) * 0.12 + 0.6)) { emit("applyFeedback", "beginPanelLeave", post, nil, false) }
+}
+
+on feedbackApplied(command, post) {
+    if command == "beginLingeringFade" {
+        after(newsFeedbackFade) { emit("applyFeedback", "finishLingeringFade", post, nil, false) }
+    } else if command == "beginPanelLeave" {
+        after(newsFeedbackFade) { emit("applyFeedback", "finishPanelLeave", post, nil, false) }
+    }
+}
+
+on reloadStarted() {
+    debounce("reload", 5) { emit("reloadTimedOut") }
+}
+
+on interestToggled(id, categories, selected) {
+    let wasSelected = contains(selected, id)
+    let ordered = filter(categories, category => category == id ? !wasSelected : contains(selected, category))
+    emit("changeInterests", ordered)
+    debounce("interests", 1) { emit("saveInterests") }
+}

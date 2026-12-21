@@ -1,0 +1,37 @@
+test "a changed tag is saved once" {
+    handle("input", args: ["tag_input", "Lead"])
+    expect(state("tagInput") == "Lead")
+    handle("primary")
+    handle("primary")
+    expectCall("peers.setMemberRank", args: ["10", "20", "Lead"], count: 1)
+    expectCall("ui.done", count: 1)
+    expect(button.loading == true)
+}
+
+test "a failed save gives the button back with the error toast" {
+    scenario("saveFails")
+    handle("input", args: ["tag_input", "Lead"])
+    handle("primary")
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(button.loading == false)
+    expect(button.enabled == true)
+    expect(state("tagInput") == "Lead")
+}
+
+test "an unchanged tag closes without saving" {
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    expectCall("peers.setMemberRank", count: 0)
+}
+
+test "the footer names the member" {
+    expect(contains(element("tag_info").text, "Alex Morgan"))
+    expect(element("tag_input").exists)
+}
+
+test "nothing shows before the participant loads" {
+    scenario("loading")
+    expect(!element("tag_input").exists)
+    expect(!element("tag_info").exists)
+}

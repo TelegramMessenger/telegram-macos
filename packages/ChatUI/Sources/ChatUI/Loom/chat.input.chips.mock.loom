@@ -1,0 +1,3 @@
+scenario "default" {
+    library("ui.menu", ["value": "model"])
+}

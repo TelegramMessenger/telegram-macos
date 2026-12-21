@@ -9,22 +9,11 @@ final class SurfaceAdmissionTests: XCTestCase {
         let row: Int
         let length: Int
         let rows: Int
-        private var bytes: UnsafeMutableRawPointer?
         var allocationReads = 0
         init(row: Int = 128, length: Int = 4096, rows: Int = 32) { self.row = row; self.length = length; self.rows = rows; super.init() }
         required init?(coder: NSCoder) { nil }
         override var width: Int { 32 }
         override var height: Int { rows }
-        override var baseAddress: UnsafeMutableRawPointer {
-            if let bytes { return bytes }
-            let made = UnsafeMutableRawPointer.allocate(byteCount: length, alignment: 16)
-            made.initializeMemory(as: UInt8.self, repeating: 0, count: length)
-            bytes = made
-            return made
-        }
-        override func lock(options: IOSurfaceLockOptions, seed: UnsafeMutablePointer<UInt32>?) -> kern_return_t { KERN_SUCCESS }
-        override func unlock(options: IOSurfaceLockOptions, seed: UnsafeMutablePointer<UInt32>?) -> kern_return_t { KERN_SUCCESS }
-        deinit { bytes?.deallocate() }
         override var allocationSize: Int { allocationReads += 1; return length }
         override var bytesPerRow: Int { row }
         override var bytesPerElement: Int { 4 }
@@ -74,12 +63,16 @@ final class SurfaceAdmissionTests: XCTestCase {
         defer { listener.invalidate() }
         let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: listener.endpoint), theme: "light", width: 32, selectsTextByDefault: false)
         defer { renderer.destroy() }
-        let surface = MetadataSurface(row: 4096, length: 64 << 20, rows: 16384)
-        renderer.receiver.surface(0, surface: surface)
+        let padded = MetadataSurface(row: 4096, length: 64 << 20, rows: 16384)
+        renderer.receiver.surface(0, surface: padded)
         renderer.receiver.frame(1, slot: 0, width: 32, height: 16384, top: 0, sizes: 0)
-        let deadline = Date().addingTimeInterval(1)
-        while renderer.framesShown == 0, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
-        XCTAssertEqual(renderer.framesShown, 1)
+        XCTAssertTrue(spinMain(until: { renderer.framesShown == 1 }, timeout: 1, step: 0.005))
+        XCTAssertNil(renderer.snapshot())
+        let large = makeTestSurface(4096, 16384)
+        XCTAssertGreaterThan(4096 * 16384, RemoteWidgetRenderer.maxSnapshotPixels)
+        renderer.receiver.surface(0, surface: large)
+        renderer.receiver.frame(2, slot: 0, width: 1024, height: 4096, top: 0, sizes: 0)
+        XCTAssertTrue(spinMain(until: { renderer.shownSurface === large }, timeout: 1, step: 0.005))
         XCTAssertNil(renderer.snapshot())
     }
 
@@ -88,8 +81,14 @@ final class SurfaceAdmissionTests: XCTestCase {
         let allocation = try XCTUnwrap(WidgetSurfaceAllocation(surface))
         XCTAssertTrue(allocation.surface === surface)
         XCTAssertEqual(surface.allocationReads, 1)
-        XCTAssertFalse(RemoteWidgetRenderer.acceptable(MetadataSurface(row: 65536, length: 2 << 20)))
-        XCTAssertFalse(RemoteWidgetRenderer.acceptable(MetadataSurface(length: 1 << 20)))
+        XCTAssertFalse(WidgetSurfaceAllocation.acceptable(MetadataSurface(row: 65536, length: 2 << 20)))
+        XCTAssertFalse(WidgetSurfaceAllocation.acceptable(MetadataSurface(length: 1 << 20)))
+    }
+
+    func testEmptyTruncatedAndOversizedSurfaceStorage() {
+        for length in [0, 4095, 4096 + 16385, Int.max] {
+            XCTAssertFalse(WidgetSurfaceAllocation.acceptable(MetadataSurface(length: length)))
+        }
     }
 
     func testPixelConversionRejectsUnrepresentableAndExcessiveGeometry() {
@@ -121,7 +120,7 @@ final class SurfaceAdmissionTests: XCTestCase {
             .bytesPerRow: 65536,
             .allocSize: 1 << 20,
         ]) else { throw XCTSkip("IOSurface allocation is unavailable in this session") }
-        XCTAssertFalse(RemoteWidgetRenderer.acceptable(surface))
+        XCTAssertFalse(WidgetSurfaceAllocation.acceptable(surface))
     }
 
     func testNormalAlignedSurfaceIsAccepted() throws {
@@ -131,6 +130,6 @@ final class SurfaceAdmissionTests: XCTestCase {
             .bytesPerElement: 4,
             .pixelFormat: kCVPixelFormatType_32BGRA,
         ]) else { throw XCTSkip("IOSurface allocation is unavailable in this session") }
-        XCTAssertTrue(RemoteWidgetRenderer.acceptable(surface))
+        XCTAssertTrue(WidgetSurfaceAllocation.acceptable(surface))
     }
 }

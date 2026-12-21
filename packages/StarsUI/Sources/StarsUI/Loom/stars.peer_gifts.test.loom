@@ -1,0 +1,13 @@
+test "a sender avatar on a profile card gives way to the pinned marker" {
+    set(data: ["item": ["asset": "gift", "profile": true, "sender": "Alice", "senderAvatar": "peer:12", "saved": true, "media": false, "palette": ["dark": false, "background": "#ffffffff"]]])
+    expect(displayGift(data.item, false, false).avatar == "peer:12")
+    expect(displayGift([...data.item, "pinned": true], false, false).avatar == "")
+    expect(displayGift([...data.item, "sender": nil], false, false).avatar == "")
+}
+
+test "profile gift ribbons group serial numbers in thousands" {
+    expect(call("groupedGiftNumber", [731]) == "731")
+    expect(call("groupedGiftNumber", [4731]) == "4 731")
+    expect(call("groupedGiftNumber", [178579]) == "178 579")
+    expect(call("groupedGiftNumber", [1012003]) == "1 012 003")
+}

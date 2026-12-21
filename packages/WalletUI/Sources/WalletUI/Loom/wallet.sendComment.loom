@@ -3,18 +3,31 @@ meta presentation = "modal"
 meta closeButton = true
 meta width = 320
 meta button = "Wallet.SendController.Add"
+meta buttonState = "button"
+meta titleState = "headerTitle"
 meta returnKey = "primary"
 meta analytics = "wallet.transfer.comment"
+meta headerContentInset = 56
+meta activePageChrome = true
 
 import ui
-import walletSend
+import "./wallet.transfer.loom"
 
 state comment = ""
 state isPublic = false
+state headerTitle = "Wallet.SendController.AddComment"
+state button = ["title": "Wallet.SendController.Add", "enabled": true]
+
+on appear() {
+    if comment != "" {
+        headerTitle = "Wallet.SendController.EditComment"
+        button = ["title": "Wallet.SendController.Save", "enabled": true]
+    }
+}
 
 on input(id, text) {
     if id == "comment" {
-        comment = walletSend.filterComment(text)
+        comment = transferComment(text)
     }
 }
 
@@ -32,14 +45,8 @@ on primary() {
     ui.done(["comment": trim(comment), "isPublic": isPublic])
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card {
-        InputRow(text: $comment, id: "comment", placeholder: l10n("Wallet.SendController.CommentPlaceholder"), limit: 960)
-    }
-    SectionGap().frame(height: 16)
-    Card {
-        SwitchRow(title: l10n("Wallet.SendController.MakeCommentPublic"), on: isPublic, id: "public")
-    }
-    Footer(text: l10n("Wallet.SendController.PublicCommentInfo"), bold: false)
-}
+FormPage(sections: [
+    ["rows": [["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("Wallet.SendController.CommentPlaceholder"), "limit": commentLimit]]],
+    ["gap": 16, "footer": l10n("Wallet.SendController.PublicCommentInfo"), "bold": false, "rows": [
+        ["kind": "switch", "id": "public", "title": l10n("Wallet.SendController.MakeCommentPublic"), "on": isPublic]]]
+])

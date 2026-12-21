@@ -1,0 +1,27 @@
+meta sensitive = true
+state plan = nil
+
+func dropBox(r, dx, dy) = [r.x + dx, r.y + dy, r.w - 2 * dx, r.h - 2 * dy]
+
+func visibleDropBox(box, visible) {
+    let x = max(visible.x, box[0])
+    let y = max(visible.y, box[1])
+    return [x, y, min(visible.x + visible.w, box[0] + box[2]) - x, min(visible.y + visible.h, box[1] + box[3]) - y]
+}
+
+func dropTarget(row, bubble, cell, visible, style, rtl) {
+    let outset = 2.5
+    let bubbled = style.bubbled && bubble.w > 0 && bubble.h > 0
+    let box = cell != nil ? dropBox(cell, -2, -2) : bubbled ? dropBox(bubble, -outset, -outset) : dropBox(row, 8, 2)
+    let clipped = visibleDropBox(box, visible)
+    let intact = cell == nil && bubbled && style.hasBubble && bubble.x >= visible.x && bubble.y >= visible.y && bubble.x + bubble.w <= visible.x + visible.w && bubble.y + bubble.h <= visible.y + visible.h
+    let radius = cell != nil ? 8 : bubbled ? style.radius + outset : 10
+    return ["visible": clipped[2] > 0 && clipped[3] > 0, "rect": intact ? box : clipped, "radius": radius,
+        "shape": intact ? [...style, "mirror": style.incoming != rtl, "outset": outset] : nil]
+}
+
+on target(row, bubble, cell, visible, style, rtl) {
+    plan = dropTarget(row, bubble, cell, visible, style, rtl)
+}
+
+Spacer()

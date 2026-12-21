@@ -1,0 +1,6 @@
+{
+  "state": {},
+  "scenarios": {
+    "round": {"state": {"gift": "sticker:1", "roundSize": 20}}
+  }
+}

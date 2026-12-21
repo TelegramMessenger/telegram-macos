@@ -1,16 +1,11 @@
-import Foundation
 import Postbox
 import TelegramCore
 
-public struct InstantPageExternalMediaResourceId {
-    public let url: String
+struct InstantPageExternalMediaResourceId {
+    let url: String
 
-    public var uniqueId: String {
+    var uniqueId: String {
         return "instantpage-media-\(persistentHash32(self.url))"
-    }
-
-    public var hashValue: Int {
-        return self.uniqueId.hashValue
     }
 }
 

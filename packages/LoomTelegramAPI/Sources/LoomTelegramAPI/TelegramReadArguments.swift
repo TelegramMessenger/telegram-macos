@@ -17,21 +17,42 @@ public struct TelegramReadParameter {
             case .chatFolder: return ["root", "archive"]
             case .stickerNamespace, .packNamespace: return ["stickers", "masks", "emoji"]
             case .stickerScope: return ["installed", "remote", "all"]
-            case .mediaFilter: return TelegramReadArguments.mediaFilters.sorted()
-            case .searchFilter: return TelegramReadArguments.searchFilters.sorted()
-            case .searchScope: return TelegramReadArguments.searchScopes.sorted()
-            case .chatFilter: return TelegramReadArguments.chatFilters.sorted()
-            case .memberFilter: return TelegramReadArguments.memberFilters.sorted()
-            case .callScope: return TelegramReadArguments.callScopes.sorted()
-            case .emojiCategoryKind: return TelegramReadArguments.emojiCategoryKinds.sorted()
-            case .giftFilter: return TelegramReadArguments.giftFilters.sorted()
-            case .giftSort: return TelegramReadArguments.giftSorts.sorted()
-            case .eventFilter: return TelegramReadArguments.eventFilters.sorted()
-            case .callEventScope: return TelegramReadArguments.callEventScopes.sorted()
-            case .translationTone: return TelegramReadArguments.translationTones.sorted()
-            case .windowDirection: return TelegramReadArguments.windowDirections.sorted()
-            case .starsDirection: return TelegramReadArguments.starsDirections.sorted()
-            default: return []
+            default: return choiceSet?.sorted() ?? []
+            }
+        }
+
+        var choiceSet: Set<String>? {
+            switch self {
+            case .chatFolder, .stickerNamespace, .packNamespace, .stickerScope: return Set(choices)
+            case .mediaFilter: return TelegramReadArguments.mediaFilters
+            case .searchFilter: return TelegramReadArguments.searchFilters
+            case .searchScope: return TelegramReadArguments.searchScopes
+            case .chatFilter: return TelegramReadArguments.chatFilters
+            case .memberFilter: return TelegramReadArguments.memberFilters
+            case .callScope: return TelegramReadArguments.callScopes
+            case .emojiCategoryKind: return TelegramReadArguments.emojiCategoryKinds
+            case .giftFilter: return TelegramReadArguments.giftFilters
+            case .giftSort: return TelegramReadArguments.giftSorts
+            case .eventFilter: return TelegramReadArguments.eventFilters
+            case .callEventScope: return TelegramReadArguments.callEventScopes
+            case .translationTone: return TelegramReadArguments.translationTones
+            case .windowDirection: return TelegramReadArguments.windowDirections
+            case .starsDirection: return TelegramReadArguments.starsDirections
+            default: return nil
+            }
+        }
+
+        var intRange: ClosedRange<Int>? {
+            switch self {
+            case .count: return 1...200
+            case .starsCount: return 1...50
+            case .offset: return 0...100_000
+            case .tzOffset: return -43_200...50_400
+            case .analyticsMaxMessages: return 1...5_000
+            case .topWordsLimit: return 1...50
+            case .contextWindow: return 0...50
+            case .threadDepth: return 1...8
+            default: return nil
             }
         }
 
@@ -40,18 +61,10 @@ public struct TelegramReadParameter {
             case .string, .writeText, .draftText, .pollQuestion: return "string"
             case .bool: return "bool"
             case .integer: return "int"
-            case .count: return "int (1…200)"
-            case .starsCount: return "int (1…50)"
-            case .offset: return "int (0…100000)"
             case .int32: return "int32"
             case .int64: return "int64 (decimal string)"
-            case .tzOffset: return "int (-43200…50400)"
             case .scheduleTimestamp: return "int (Unix time)"
             case .muteDuration: return "int (seconds)"
-            case .analyticsMaxMessages: return "int (1…5000)"
-            case .topWordsLimit: return "int (1…50)"
-            case .contextWindow: return "int (0…50)"
-            case .threadDepth: return "int (1…8)"
             case .peerId: return "peerId"
             case .messageId: return "messageId"
             case .mediaId: return "mediaId"
@@ -70,6 +83,8 @@ public struct TelegramReadParameter {
             case .int64s: return "[int64]"
             case .peerIds: return "[peerId]"
             case .messageIds, .nonemptyMessageIds: return "[messageId]"
+            case .count, .starsCount, .offset, .tzOffset, .analyticsMaxMessages, .topWordsLimit, .contextWindow, .threadDepth:
+                return intRange.map { "int (\($0.lowerBound)…\($0.upperBound))" } ?? "int"
             }
         }
     }
@@ -109,6 +124,10 @@ public struct TelegramReadArguments {
             guard Self.valid(value, as: parameter.kind) else { return nil }
         }
         self.values = values
+    }
+
+    public init?(validating source: TelegramReadSource, values: [Value]) {
+        self.init(source.parameters, values)
     }
 
     public func contains(_ index: Int) -> Bool { values.indices.contains(index) }
@@ -197,27 +216,19 @@ public struct TelegramReadArguments {
     public static let starsDirections: Set<String> = ["all", "incoming", "outgoing"]
 
     private static func valid(_ value: Value, as kind: TelegramReadParameter.Kind) -> Bool {
+        if let range = kind.intRange {
+            guard case let .int(number) = value else { return false }
+            return range.contains(number)
+        }
+        if let allowed = kind.choiceSet {
+            guard case let .string(text) = value else { return false }
+            return allowed.contains(text)
+        }
         switch (kind, value) {
         case (.bool, .bool), (.integer, .int):
             return true
-        case let (.count, .int(value)):
-            return (1...200).contains(value)
-        case let (.starsCount, .int(value)):
-            return (1...50).contains(value)
-        case let (.offset, .int(value)):
-            return (0...100_000).contains(value)
         case let (.int32, .int(value)):
             return Int32(exactly: value) != nil
-        case let (.tzOffset, .int(value)):
-            return (-43_200...50_400).contains(value)
-        case let (.analyticsMaxMessages, .int(value)):
-            return (1...5_000).contains(value)
-        case let (.topWordsLimit, .int(value)):
-            return (1...50).contains(value)
-        case let (.contextWindow, .int(value)):
-            return (0...50).contains(value)
-        case let (.threadDepth, .int(value)):
-            return (1...8).contains(value)
         case let (.scheduleTimestamp, .int(value)):
             return Int32(exactly: value) != nil && value > 0
         case let (.muteDuration, .int(value)):
@@ -255,40 +266,6 @@ public struct TelegramReadArguments {
             return TelegramReadMediaID(value) != nil
         case let (.dayDate, .string(value)):
             return TelegramReadDayDate(value) != nil
-        case let (.chatFolder, .string(value)):
-            return value == "root" || value == "archive"
-        case let (.stickerNamespace, .string(value)), let (.packNamespace, .string(value)):
-            return ["stickers", "masks", "emoji"].contains(value)
-        case let (.stickerScope, .string(value)):
-            return ["installed", "remote", "all"].contains(value)
-        case let (.mediaFilter, .string(value)):
-            return mediaFilters.contains(value)
-        case let (.searchFilter, .string(value)):
-            return searchFilters.contains(value)
-        case let (.searchScope, .string(value)):
-            return searchScopes.contains(value)
-        case let (.chatFilter, .string(value)):
-            return chatFilters.contains(value)
-        case let (.memberFilter, .string(value)):
-            return memberFilters.contains(value)
-        case let (.callScope, .string(value)):
-            return callScopes.contains(value)
-        case let (.emojiCategoryKind, .string(value)):
-            return emojiCategoryKinds.contains(value)
-        case let (.giftFilter, .string(value)):
-            return giftFilters.contains(value)
-        case let (.giftSort, .string(value)):
-            return giftSorts.contains(value)
-        case let (.eventFilter, .string(value)):
-            return eventFilters.contains(value)
-        case let (.callEventScope, .string(value)):
-            return callEventScopes.contains(value)
-        case let (.translationTone, .string(value)):
-            return translationTones.contains(value)
-        case let (.windowDirection, .string(value)):
-            return windowDirections.contains(value)
-        case let (.starsDirection, .string(value)):
-            return starsDirections.contains(value)
         case let (.reactionKey, .string(value)):
             return validReactionKey(value)
         case let (.messageLink, .string(value)):
@@ -319,18 +296,81 @@ public struct TelegramReadArguments {
     }
 }
 
+private enum TelegramReadIDBounds {
+    static let maxPeerNamespace: Int32 = 2
+    static let peerIds: ClosedRange<Int64> = 1...0x00ff_ffff_ffff_ffff
+
+    static func allowsMessageNamespace(_ namespace: Int32) -> Bool {
+        namespace != 2 && (0...10).contains(namespace)
+    }
+
+    static func allowsMediaNamespace(_ namespace: Int32) -> Bool {
+        (0...15).contains(namespace) && namespace != 9 && namespace != 10
+    }
+}
+
+private struct TelegramReadIDFields {
+    private var bytes: String.UTF8View.Iterator
+
+    init?(_ string: String, prefix: String, limit: Int) {
+        guard string.utf8.count <= limit else { return nil }
+        bytes = string.utf8.makeIterator()
+        for byte in prefix.utf8 where bytes.next() != byte { return nil }
+    }
+
+    mutating func number<T: FixedWidthInteger>(_ type: T.Type, last: Bool = false) -> T? {
+        let zero = UInt8(ascii: "0")
+        let nine = UInt8(ascii: "9")
+        guard let first = bytes.next(), (zero...nine).contains(first) else { return nil }
+        var value = T(first - zero)
+        while let byte = bytes.next() {
+            if byte == UInt8(ascii: ":") { return last ? nil : value }
+            guard first != zero, (zero...nine).contains(byte) else { return nil }
+            let (scaled, multiplyOverflow) = value.multipliedReportingOverflow(by: 10)
+            let (next, addOverflow) = scaled.addingReportingOverflow(T(byte - zero))
+            guard !multiplyOverflow, !addOverflow else { return nil }
+            value = next
+        }
+        return last ? value : nil
+    }
+
+    mutating func peer(last: Bool = false) -> TelegramReadPeerID? {
+        guard let namespace = number(Int32.self), namespace <= TelegramReadIDBounds.maxPeerNamespace,
+              let id = number(Int64.self, last: last), TelegramReadIDBounds.peerIds.contains(id) else { return nil }
+        return TelegramReadPeerID(namespace: namespace, id: id)
+    }
+
+    mutating func message(last: Bool = false) -> TelegramReadMessageID? {
+        guard let peer = peer(), let namespace = number(Int32.self), TelegramReadIDBounds.allowsMessageNamespace(namespace),
+              let id = number(Int32.self, last: last), id > 0 else { return nil }
+        return TelegramReadMessageID(peer: peer, namespace: namespace, id: id)
+    }
+
+    mutating func pin() -> Int32? {
+        var probe = bytes
+        if probe.next() == UInt8(ascii: "-") {
+            guard probe.next() == UInt8(ascii: "1"), probe.next() == UInt8(ascii: ":") else { return nil }
+            bytes = probe
+            return -1
+        }
+        guard let index = number(Int32.self), index <= 10_000 else { return nil }
+        return index
+    }
+}
+
 public struct TelegramReadPeerID: Equatable, Hashable {
     public let namespace: Int32
     public let id: Int64
 
     public init?(_ string: String) {
-        guard string.utf8.count <= 32 else { return nil }
-        let parts = string.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts[0] == "peer", let namespace = Int32(parts[1]),
-              let id = Int64(parts[2]), (0...2).contains(namespace), (1...0x00ff_ffff_ffff_ffff).contains(id),
-              parts[1] == String(namespace), parts[2] == String(id) else { return nil }
-        self.namespace = namespace
-        self.id = id
+        guard var fields = TelegramReadIDFields(string, prefix: "peer:", limit: 32),
+              let peer = fields.peer(last: true) else { return nil }
+        self = peer
+    }
+
+    public init?(validatingNamespace namespace: Int32, id: Int64) {
+        guard (0...TelegramReadIDBounds.maxPeerNamespace).contains(namespace), TelegramReadIDBounds.peerIds.contains(id) else { return nil }
+        self.init(namespace: namespace, id: id)
     }
 
     public init(namespace: Int32, id: Int64) {
@@ -347,15 +387,15 @@ public struct TelegramReadMessageID: Equatable, Hashable {
     public let id: Int32
 
     public init?(_ string: String) {
-        guard string.utf8.count <= 54 else { return nil }
-        let parts = string.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 5, parts[0] == "message",
-              let peer = TelegramReadPeerID("peer:\(parts[1]):\(parts[2])"),
-              let namespace = Int32(parts[3]), (0...10).contains(namespace), namespace != 2,
-              let id = Int32(parts[4]), id > 0, parts[3] == String(namespace), parts[4] == String(id) else { return nil }
-        self.peer = peer
-        self.namespace = namespace
-        self.id = id
+        guard var fields = TelegramReadIDFields(string, prefix: "message:", limit: 54),
+              let message = fields.message(last: true) else { return nil }
+        self = message
+    }
+
+    public init?(validatingPeerNamespace peerNamespace: Int32, peerId: Int64, namespace: Int32, id: Int32) {
+        guard let peer = TelegramReadPeerID(validatingNamespace: peerNamespace, id: peerId),
+              TelegramReadIDBounds.allowsMessageNamespace(namespace), id > 0 else { return nil }
+        self.init(peer: peer, namespace: namespace, id: id)
     }
 
     public init(peer: TelegramReadPeerID, namespace: Int32, id: Int32) {
@@ -375,8 +415,14 @@ public struct TelegramReadMediaID: Equatable, Hashable {
         guard string.utf8.count <= 36 else { return nil }
         let parts = string.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 3, parts[0] == "media", let namespace = Int32(parts[1]),
-              (0...15).contains(namespace), namespace != 9, namespace != 10,
+              TelegramReadIDBounds.allowsMediaNamespace(namespace),
               let id = Int64(parts[2]), id != 0, parts[1] == String(namespace), parts[2] == String(id) else { return nil }
+        self.namespace = namespace
+        self.id = id
+    }
+
+    public init?(validatingNamespace namespace: Int32, id: Int64) {
+        guard TelegramReadIDBounds.allowsMediaNamespace(namespace), id != 0 else { return nil }
         self.namespace = namespace
         self.id = id
     }
@@ -441,13 +487,9 @@ public struct TelegramReadMessageCursor: Equatable, Hashable {
     }
 
     public init?(_ string: String) {
-        guard string.utf8.count <= 80 else { return nil }
-        let parts = string.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 6, parts[0] == "m",
-              let msg = TelegramReadMessageID("message:\(parts[1]):\(parts[2]):\(parts[3]):\(parts[4])"),
-              let timestamp = Int32(parts[5]), parts[5] == String(timestamp), timestamp >= 0 else { return nil }
-        self.messageId = msg
-        self.timestamp = timestamp
+        guard var fields = TelegramReadIDFields(string, prefix: "m:", limit: 80),
+              let message = fields.message(), let timestamp = fields.number(Int32.self, last: true) else { return nil }
+        self.init(messageId: message, timestamp: timestamp)
     }
 
     public var string: String {
@@ -471,19 +513,11 @@ public struct TelegramReadChatCursor: Equatable, Hashable {
     }
 
     public init?(_ string: String) {
-        guard string.utf8.count <= 96 else { return nil }
-        let parts = string.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 7, parts[0] == "c",
-              let peer = TelegramReadPeerID("peer:\(parts[1]):\(parts[2])"),
-              let rawPin = Int32(parts[3]), parts[3] == String(rawPin), (-1...10_000).contains(rawPin),
-              let msgNs = Int32(parts[4]), parts[4] == String(msgNs), (0...10).contains(msgNs), msgNs != 2,
-              let msgId = Int32(parts[5]), parts[5] == String(msgId), msgId >= 0,
-              let timestamp = Int32(parts[6]), parts[6] == String(timestamp), timestamp >= 0 else { return nil }
-        self.peer = peer
-        self.pinIndex = rawPin >= 0 ? rawPin : nil
-        self.messageNamespace = msgNs
-        self.messageId = msgId
-        self.timestamp = timestamp
+        guard var fields = TelegramReadIDFields(string, prefix: "c:", limit: 96),
+              let peer = fields.peer(), let pin = fields.pin(),
+              let namespace = fields.number(Int32.self), TelegramReadIDBounds.allowsMessageNamespace(namespace),
+              let id = fields.number(Int32.self), let timestamp = fields.number(Int32.self, last: true) else { return nil }
+        self.init(peer: peer, pinIndex: pin >= 0 ? pin : nil, messageNamespace: namespace, messageId: id, timestamp: timestamp)
     }
 
     public var string: String {
@@ -502,59 +536,35 @@ public struct TelegramReadMessageLink: Equatable, Hashable {
     public let threadId: Int32?
 
     public init?(_ raw: String) {
-        guard (6...256).contains(raw.utf8.count), !raw.utf8.contains(0) else { return nil }
-        var body = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard body == raw else { return nil }
-        for prefix in ["https://", "http://"] {
-            if body.lowercased().hasPrefix(prefix) {
-                body = String(body.dropFirst(prefix.count))
-                break
-            }
+        guard (6...256).contains(raw.utf8.count), !raw.utf8.contains(0),
+              raw.trimmingCharacters(in: .whitespacesAndNewlines) == raw else { return nil }
+        var body = raw
+        if let scheme = ["https://", "http://"].first(where: { body.lowercased().hasPrefix($0) }) {
+            body = String(body.dropFirst(scheme.count))
         }
-        var hostMatched = false
-        for host in ["t.me/", "telegram.me/", "www.t.me/"] {
-            if body.lowercased().hasPrefix(host) {
-                body = String(body.dropFirst(host.count))
-                hostMatched = true
-                break
-            }
-        }
-        guard hostMatched else { return nil }
-        let pathPart = body.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]
-        let segments = pathPart.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        if segments.first == "c" {
-            guard segments.count == 3 || segments.count == 4,
-                  let channelId = Int64(segments[1]), channelId > 0, String(channelId) == segments[1] else { return nil }
-            if segments.count == 3 {
-                guard let msgId = Int32(segments[2]), msgId > 0, String(msgId) == segments[2] else { return nil }
-                self.target = .channelId(channelId)
-                self.messageId = msgId
-                self.threadId = nil
-            } else {
-                guard let thread = Int32(segments[2]), thread > 0, String(thread) == segments[2],
-                      let msgId = Int32(segments[3]), msgId > 0, String(msgId) == segments[3] else { return nil }
-                self.target = .channelId(channelId)
-                self.messageId = msgId
-                self.threadId = thread
-            }
-            return
-        }
-        guard segments.count == 2 || segments.count == 3 else { return nil }
-        let username = segments[0]
-        guard (3...64).contains(username.utf8.count), username.utf8.allSatisfy({
-            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 95
-        }) else { return nil }
-        if segments.count == 2 {
-            guard let msgId = Int32(segments[1]), msgId > 0, String(msgId) == segments[1] else { return nil }
-            self.target = .username(username)
-            self.messageId = msgId
-            self.threadId = nil
+        guard let host = ["t.me/", "telegram.me/", "www.t.me/"].first(where: { body.lowercased().hasPrefix($0) }) else { return nil }
+        let segments = String(body.dropFirst(host.count)).split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]
+            .split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        let head = segments.first == "c" ? 2 : 1
+        guard segments.count == head + 1 || segments.count == head + 2 else { return nil }
+        if head == 2 {
+            guard let channelId = Self.positive(segments[1], Int64.self) else { return nil }
+            self.target = .channelId(channelId)
         } else {
-            guard let thread = Int32(segments[1]), thread > 0, String(thread) == segments[1],
-                  let msgId = Int32(segments[2]), msgId > 0, String(msgId) == segments[2] else { return nil }
+            let username = segments[0]
+            guard (3...64).contains(username.utf8.count), username.utf8.allSatisfy({
+                (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 95
+            }) else { return nil }
             self.target = .username(username)
-            self.messageId = msgId
-            self.threadId = thread
         }
+        let ids = segments.dropFirst(head).compactMap { Self.positive($0, Int32.self) }
+        guard ids.count == segments.count - head else { return nil }
+        self.messageId = ids[ids.count - 1]
+        self.threadId = ids.count == 2 ? ids[0] : nil
+    }
+
+    private static func positive<T: FixedWidthInteger>(_ text: String, _ type: T.Type) -> T? {
+        guard let value = T(text), value > 0, String(value) == text else { return nil }
+        return value
     }
 }

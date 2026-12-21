@@ -4,7 +4,7 @@ scenario "default" {
 }
 
 scenario "generation" {
-    library("richTextCompose.generation", ["sequence": [
+    library("messages.composeRich", ["sequence": [
         nil, nil,
         ["publish": [["delayMs": 10, "value": ["id": 1, "error": "limitExceeded"]]]], nil,
         ["publish": [["delayMs": 10, "value": ["id": 2, "error": "textIsEmpty"]]]], nil,
@@ -19,4 +19,10 @@ scenario "generation" {
             ["delayMs": 20, "value": ["id": 9, "hasPage": true]],
         ]], nil,
     ]])
+}
+
+scenario "result" {
+    width(360)
+    height(300)
+    state(draft: "A short guide to brewing green tea", prompt: "A short guide to brewing green tea", result: 3)
 }

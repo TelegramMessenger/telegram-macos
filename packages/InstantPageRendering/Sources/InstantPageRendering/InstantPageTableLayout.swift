@@ -1,5 +1,4 @@
 import Cocoa
-import Foundation
 import Postbox
 import TelegramCore
 
@@ -38,26 +37,164 @@ public struct InstantPageTableLayout {
     static let empty = InstantPageTableLayout(totalWidth: 0.0, height: 0.0, borderWidth: 0.0, cells: [], anchors: [:])
 }
 
-private extension TableHorizontalAlignment {
+extension TableHorizontalAlignment {
     var textAlignment: NSTextAlignment {
         switch self {
-        case .left:
-            return .left
-        case .center:
-            return .center
-        case .right:
-            return .right
+        case .left: return .left
+        case .center: return .center
+        case .right: return .right
         }
     }
 }
 
-private struct TableCellPosition {
-    let row: Int
-    let column: Int
+struct InstantPageTableColumns {
+    private var rowSpans: [Int: [Range<Int>]] = [:]
+
+    mutating func place(_ cell: InstantPageTableCell, in row: Int, nextColumn: inout Int) -> Range<Int> {
+        if let spans = rowSpans[row] {
+            for span in spans {
+                guard span.lowerBound == nextColumn else { break }
+                nextColumn = span.upperBound
+            }
+        }
+        let span = nextColumn ..< nextColumn + max(1, Int(clamping: cell.colspan))
+        if cell.rowspan > 1 {
+            for coveredRow in row ..< row + Int(cell.rowspan) {
+                rowSpans[coveredRow, default: []].append(span)
+            }
+        }
+        nextColumn = span.upperBound
+        return span
+    }
+}
+
+struct InstantPageTableRowSpans<Cell> {
+    private struct Span {
+        let row: Int
+        let column: Int
+        let colspan: Int
+        let rowspan: Int
+        let minimumHeight: CGFloat
+        let cell: Cell
+    }
+
+    private var spans: [Int: [Span]] = [:]
+    private var heights: [Int: CGFloat] = [:]
+
+    func hasSpans(in row: Int) -> Bool {
+        return spans[row] != nil
+    }
+
+    mutating func add(row: Int, column: Int, colspan: Int, rowspan: Int, height: CGFloat, cell: Cell) {
+        let span = Span(row: row, column: column, colspan: colspan, rowspan: rowspan, minimumHeight: height, cell: cell)
+        for coveredRow in row ..< row + rowspan {
+            spans[coveredRow, default: []].append(span)
+        }
+    }
+
+    func skipCoveredColumns(in row: Int, column: inout Int, x: inout CGFloat, columnWidths: [CGFloat]) {
+        guard let rowSpans = spans[row] else { return }
+        for span in rowSpans {
+            guard span.column == column else { break }
+            x = tableSpanWidth(columnWidths, column: column, span: span.colspan, initial: x)
+            column += span.colspan
+        }
+    }
+
+    mutating func finish(row: Int, height: CGFloat, finalize: (Cell, CGFloat) -> Void) -> CGFloat {
+        heights[row] = height
+        guard let rowSpans = spans[row] else { return height }
+        var rowHeight = height
+        var completedColumns: [Int: Set<Int>] = [:]
+        for span in rowSpans {
+            let end = span.row + span.rowspan
+            guard heights[end - 1] != nil else { continue }
+            var cellHeight: CGFloat = 0.0
+            for coveredRow in span.row ..< end {
+                cellHeight += heights[coveredRow] ?? 0.0
+                completedColumns[coveredRow, default: []].insert(span.column)
+            }
+            if span.minimumHeight > cellHeight {
+                rowHeight += span.minimumHeight - cellHeight
+                cellHeight = span.minimumHeight
+                heights[row] = rowHeight
+            }
+            finalize(span.cell, cellHeight)
+        }
+        for (coveredRow, columns) in completedColumns {
+            spans[coveredRow]?.removeAll { columns.contains($0.column) }
+            if spans[coveredRow]?.isEmpty == true {
+                spans.removeValue(forKey: coveredRow)
+            }
+        }
+        return rowHeight
+    }
+}
+
+enum InstantPageTableRowMode {
+    case reader, richMessage
+}
+
+func layoutInstantPageTableRows<Cell>(
+    _ rows: [InstantPageTableRow],
+    columnWidths: [CGFloat],
+    borderWidth: CGFloat,
+    mode: InstantPageTableRowMode,
+    makeCell: (InstantPageTableCell, Int, Int, CGRect) -> (cell: Cell, height: CGFloat?),
+    finalize: (Cell, CGFloat) -> Void
+) -> CGFloat {
+    var spans = InstantPageTableRowSpans<Cell>()
+    var y = borderWidth / 2.0
+    var totalHeight: CGFloat = 0.0
+    for (rowIndex, row) in rows.enumerated() {
+        var height: CGFloat = 0.0
+        var hasContent = false
+        var x = borderWidth / 2.0
+        var column = 0
+        var cells: [Cell] = []
+        cells.reserveCapacity(row.cells.count)
+        for cell in row.cells {
+            if mode == .reader && spans.hasSpans(in: rowIndex) {
+                hasContent = true
+            }
+            spans.skipCoveredColumns(in: rowIndex, column: &column, x: &x, columnWidths: columnWidths)
+            let colspan = max(1, Int(clamping: cell.colspan))
+            let rowspan = max(1, Int(clamping: cell.rowspan))
+            let width = tableSpanWidth(columnWidths, column: column, span: colspan)
+            let frame = CGRect(x: x, y: y, width: width, height: 20.0)
+            let pending = makeCell(cell, rowIndex, column, frame)
+            if pending.height != nil {
+                hasContent = true
+            }
+            if rowspan == 1 {
+                cells.append(pending.cell)
+                if let measured = pending.height {
+                    height = max(height, measured)
+                }
+            } else {
+                spans.add(row: rowIndex, column: column, colspan: colspan, rowspan: rowspan,
+                          height: pending.height ?? frame.height, cell: pending.cell)
+            }
+            column += colspan
+            x += width
+        }
+        let heightBeforeSpans = hasContent ? height : 0.0
+        if mode == .richMessage && spans.hasSpans(in: rowIndex) {
+            hasContent = true
+        }
+        height = spans.finish(row: rowIndex, height: heightBeforeSpans, finalize: finalize)
+        for cell in cells {
+            finalize(cell, height)
+        }
+        if hasContent {
+            totalHeight += height
+            y += height
+        }
+    }
+    return totalHeight + borderWidth
 }
 
 private struct PendingTableCell {
-    let position: TableCellPosition
     let cell: InstantPageTableCell
     let frame: CGRect
     let filled: Bool
@@ -65,23 +202,10 @@ private struct PendingTableCell {
     let hasAdditionalItems: Bool
     let adjacentSides: InstantPageTableSides
 
-    var colspan: Int {
-        return cell.colspan > 1 ? Int(clamping: cell.colspan) : 1
-    }
-
-    var rowspan: Int {
-        return cell.rowspan > 1 ? Int(clamping: cell.rowspan) : 1
-    }
-}
-
-private struct TableRowWidths {
-    var minColumnWidths: [Int: CGFloat]
-    var maxColumnWidths: [Int: CGFloat]
 }
 
 public let instantPageTableCellInsets = NSEdgeInsetsMake(14.0, 12.0, 14.0, 12.0)
 let instantPageTableBorderWidth: CGFloat = 1.0
-public let instantPageTableCornerRadius: CGFloat = 5.0
 
 private struct TableTextMetrics {
     let lineHeight: CGFloat
@@ -89,25 +213,13 @@ private struct TableTextMetrics {
 }
 
 private func tableTextMetrics(_ item: InstantPageTextItem) -> TableTextMetrics? {
-    let string = item.attributedString
-    guard string.length > 0 else {
-        return nil
-    }
-    var foundFont = string.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
-    if foundFont == nil {
-        string.enumerateAttributes(in: NSMakeRange(0, string.length), options: []) { attributes, _, stop in
-            if let candidate = attributes[.font] as? NSFont {
-                foundFont = candidate
-                stop.pointee = true
-            }
-        }
-    }
-    guard let font = foundFont else {
+    let string = item.text
+    guard let font = instantPageFirstFont(string) else {
         return nil
     }
     var lineSpacingFactor: CGFloat = 1.12
-    if let attribute = string.attribute(.instantPageLineSpacingFactorAttribute, at: 0, effectiveRange: nil) as? NSNumber {
-        lineSpacingFactor = CGFloat(attribute.floatValue)
+    if let attribute = string.spans.first?.spacing {
+        lineSpacingFactor = CGFloat(Float(attribute))
     }
     let fontLineHeight = floor(font.ascender + font.descender)
     let lineAdvance = fontLineHeight + floor(fontLineHeight * lineSpacingFactor)
@@ -127,6 +239,16 @@ private func verticalTextOffset(_ verticalAlignment: TableVerticalAlignment, hei
     case .bottom:
         return boundingHeight - height - insets.bottom
     }
+}
+
+func tableSpanWidth(_ columnWidths: [CGFloat], column: Int, span: Int, initial: CGFloat = 0.0) -> CGFloat {
+    var width = initial
+    let end = min(column + span, columnWidths.count)
+    guard column < end else { return width }
+    for index in column ..< end {
+        width += columnWidths[index]
+    }
+    return width
 }
 
 func maxTableColumnCount(_ rows: [InstantPageTableRow]) -> Int {
@@ -156,9 +278,7 @@ func tableRowsWithClampedSpans(_ rows: [InstantPageTableRow]) -> [InstantPageTab
 }
 
 public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTableRow], styleStack: InstantPageTextStyleStack, bordered: Bool, striped: Bool, boundingWidth: CGFloat, media: [MediaId: Media], webpage: TelegramMediaWebpage) -> InstantPageTableLayout {
-    if unclampedRows.count == 0 {
-        return .empty
-    }
+    guard !unclampedRows.isEmpty else { return .empty }
 
     let insets = instantPageTableCellInsets
     let rows = tableRowsWithClampedSpans(unclampedRows)
@@ -166,92 +286,51 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
     let borderWidth = bordered ? instantPageTableBorderWidth : 0.0
     let totalCellPadding = insets.left + insets.right
     let cellWidthLimit = boundingWidth - totalCellPadding
-    var tableRows: [TableRowWidths] = []
-    var columnCount: Int = 0
-
+    let columnCount = maxTableColumnCount(rows)
+    var minColumnWidths: [Int: CGFloat] = [:]
+    var maxColumnWidths: [Int: CGFloat] = [:]
     var columnSpans: [Range<Int>: (CGFloat, CGFloat)] = [:]
-    var rowSpans: [Int: [(Int, Int)]] = [:]
+    var columnPlacement = InstantPageTableColumns()
 
-    var r: Int = 0
-    for row in rows {
-        var minColumnWidths: [Int: CGFloat] = [:]
-        var maxColumnWidths: [Int: CGFloat] = [:]
-        var i: Int = 0
+    for (rowIndex, row) in rows.enumerated() {
+        var nextColumn = 0
         for cell in row.cells {
-            if let rowSpan = rowSpans[r] {
-                for columnAndSpan in rowSpan {
-                    if columnAndSpan.0 == i {
-                        i += columnAndSpan.1
-                    } else {
-                        break
-                    }
-                }
-            }
-
-            var minCellWidth: CGFloat = 1.0
-            var maxCellWidth: CGFloat = 1.0
+            let columns = columnPlacement.place(cell, in: rowIndex, nextColumn: &nextColumn)
+            var minimum: CGFloat = 1.0
+            var preferred: CGFloat = 1.0
             if let text = cell.text {
-                if let shortestTextItem = layoutTextItemWithString(attributedStringForRichText(text, styleStack: styleStack, boundingWidth: cellWidthLimit - totalCellPadding), boundingWidth: cellWidthLimit, offset: CGPoint(), media: media, webpage: webpage, minimizeWidth: true).0 {
-                    minCellWidth = shortestTextItem.effectiveWidth() + totalCellPadding
+                func measure(minimizeWidth: Bool) -> CGFloat? {
+                    let spans = instantPageText(text, styleStack: styleStack, boundingWidth: cellWidthLimit - totalCellPadding)
+                    let item = layoutTextItemWithString(spans, boundingWidth: cellWidthLimit, offset: .zero,
+                                                        minimizeWidth: minimizeWidth).0
+                    return item.map { $0.effectiveWidth() + totalCellPadding }
                 }
-
-                if let longestTextItem = layoutTextItemWithString(attributedStringForRichText(text, styleStack: styleStack, boundingWidth: cellWidthLimit - totalCellPadding), boundingWidth: cellWidthLimit, offset: CGPoint(), media: media, webpage: webpage).0 {
-                    maxCellWidth = max(minCellWidth, longestTextItem.effectiveWidth() + totalCellPadding)
+                minimum = measure(minimizeWidth: true) ?? minimum
+                if let longest = measure(minimizeWidth: false) {
+                    preferred = max(minimum, longest)
                 }
             }
             if cell.colspan > 1 {
-                minColumnWidths[i] = 1.0
-                maxColumnWidths[i] = 1.0
-
-                let spanRange = i ..< i + Int(cell.colspan)
-                if let (minSpanWidth, maxSpanWidth) = columnSpans[spanRange] {
-                    columnSpans[spanRange] = (max(minSpanWidth, minCellWidth), max(maxSpanWidth, maxCellWidth))
-                } else {
-                    columnSpans[spanRange] = (minCellWidth, maxCellWidth)
-                }
-            } else {
-                minColumnWidths[i] = minCellWidth
-                maxColumnWidths[i] = maxCellWidth
+                let span = columnSpans[columns]
+                columnSpans[columns] = (max(span?.0 ?? minimum, minimum), max(span?.1 ?? preferred, preferred))
+            } else if columns.lowerBound < columnCount {
+                let index = columns.lowerBound
+                minColumnWidths[index] = max(minColumnWidths[index] ?? 1.0, minimum)
+                maxColumnWidths[index] = max(maxColumnWidths[index] ?? 1.0, preferred)
             }
-
-            let colspan = cell.colspan > 1 ? Int(clamping: cell.colspan) : 1
-            if cell.rowspan > 1 {
-                for j in r ..< r + Int(cell.rowspan) {
-                    if rowSpans[j] == nil {
-                        rowSpans[j] = [(i, colspan)]
-                    } else {
-                        rowSpans[j]!.append((i, colspan))
-                    }
-                }
-            }
-
-            i += colspan
         }
-        tableRows.append(TableRowWidths(minColumnWidths: minColumnWidths, maxColumnWidths: maxColumnWidths))
-        columnCount = max(columnCount, row.cells.count)
-        r += 1
     }
 
     let maxContentWidth = boundingWidth - borderWidth
     var availableWidth = maxContentWidth
-    var minColumnWidths: [Int: CGFloat] = [:]
-    var maxColumnWidths: [Int: CGFloat] = [:]
     var maxTotalWidth: CGFloat = 0.0
-    for i in 0 ..< columnCount {
-        var minWidth: CGFloat = 1.0
-        var maxWidth: CGFloat = 1.0
-        for row in tableRows {
-            if let columnWidth = row.minColumnWidths[i] {
-                minWidth = max(minWidth, columnWidth)
-            }
-            if let columnWidth = row.maxColumnWidths[i] {
-                maxWidth = max(maxWidth, columnWidth)
-            }
-        }
-        minColumnWidths[i] = minWidth
-        maxColumnWidths[i] = maxWidth
-        availableWidth -= minWidth
-        maxTotalWidth += maxWidth
+    for index in 0 ..< columnCount {
+        let minimum = minColumnWidths[index] ?? 1.0
+        let preferred = maxColumnWidths[index] ?? 1.0
+        minColumnWidths[index] = minimum
+        maxColumnWidths[index] = preferred
+        availableWidth -= minimum
+        maxTotalWidth += preferred
     }
 
     for (range, span) in columnSpans {
@@ -319,12 +398,6 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
 
     var finalizedCells: [InstantPageTableCellLayout] = []
     var anchors: [String: (CGFloat, Bool)] = [:]
-    var origin: CGPoint = CGPoint(x: borderWidth / 2.0, y: borderWidth / 2.0)
-    var totalHeight: CGFloat = 0.0
-    var rowHeights: [Int: CGFloat] = [:]
-
-    var awaitingSpanCells: [Int: [(Int, PendingTableCell)]] = [:]
-
     func finalize(_ pending: PendingTableCell, height: CGFloat) {
         guard pending.textItem != nil || pending.hasAdditionalItems else { return }
         var textY: CGFloat = 0.0
@@ -362,170 +435,33 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
         ))
     }
 
-    for i in 0 ..< rows.count {
-        let row = rows[i]
-        var maxRowHeight: CGFloat = 0.0
-        var isEmptyRow = true
-        origin.x = borderWidth / 2.0
-
-        var k: Int = 0
-        var rowCells: [PendingTableCell] = []
-
-        for cell in row.cells {
-            if let cells = awaitingSpanCells[i] {
-                isEmptyRow = false
-                for colAndCell in cells {
-                    let spanning = colAndCell.1
-                    if spanning.position.column == k {
-                        for j in 0 ..< spanning.colspan {
-                            if let width = finalColumnWidths[k + j] {
-                                origin.x += width
-                            }
-                        }
-                        k += spanning.colspan
-                    } else {
-                        break
-                    }
-                }
-            }
-
-            var cellWidth: CGFloat = 0.0
-            let colspan: Int = cell.colspan > 1 ? Int(clamping: cell.colspan) : 1
-            let rowspan: Int = cell.rowspan > 1 ? Int(clamping: cell.rowspan) : 1
-            for j in 0 ..< colspan {
-                if let width = finalColumnWidths[k + j] {
-                    cellWidth += width
-                }
-            }
-
-            var item: InstantPageTextItem?
-            var hasAdditionalItems = false
-            var cellHeight: CGFloat?
-            if let text = cell.text {
-                let textBoundingWidth = cellWidth - totalCellPadding
-                let (textItem, laidOutItems, _) = layoutTextItemWithString(attributedStringForRichText(text, styleStack: styleStack, boundingWidth: textBoundingWidth), boundingWidth: textBoundingWidth, alignment: cell.alignment.textAlignment, offset: CGPoint(), media: media, webpage: webpage)
-                if let textItem = textItem {
-                    isEmptyRow = false
-                    cellHeight = ceil(textItem.frame.height) + insets.top + insets.bottom
-                    item = textItem
-                }
-                for additional in laidOutItems where !(additional is InstantPageTextItem) {
-                    isEmptyRow = false
-                    hasAdditionalItems = true
-                    let additionalHeight = ceil(additional.frame.height) + insets.top + insets.bottom - 10.0
-                    if let currentCellHeight = cellHeight {
-                        cellHeight = max(currentCellHeight, additionalHeight)
-                    } else {
-                        cellHeight = additionalHeight
-                    }
-                }
-            }
-            var filled = cell.header
-            if !filled && striped {
-                filled = i % 2 == 0
-            }
-            var adjacentSides: InstantPageTableSides = []
-            if i == 0 {
-                adjacentSides.insert(.top)
-            }
-            if i == rows.count - 1 {
-                adjacentSides.insert(.bottom)
-            }
-            if k == 0 {
-                adjacentSides.insert(.left)
-            }
-            if k + colspan == columnCount {
-                adjacentSides.insert(.right)
-            }
-            let rowCell = PendingTableCell(position: TableCellPosition(row: i, column: k), cell: cell, frame: CGRect(x: origin.x, y: origin.y, width: cellWidth, height: cellHeight ?? 20.0), filled: filled, textItem: item, hasAdditionalItems: hasAdditionalItems, adjacentSides: adjacentSides)
-            if rowspan == 1 {
-                rowCells.append(rowCell)
-                if let cellHeight = cellHeight {
-                    maxRowHeight = max(maxRowHeight, cellHeight)
-                }
-            } else {
-                for j in i ..< i + rowspan {
-                    if awaitingSpanCells[j] == nil {
-                        awaitingSpanCells[j] = [(k, rowCell)]
-                    } else {
-                        awaitingSpanCells[j]!.append((k, rowCell))
-                    }
-                }
-            }
-
-            k += colspan
-            origin.x += cellWidth
-        }
-
-        if !isEmptyRow {
-            rowHeights[i] = maxRowHeight
-        } else {
-            rowHeights[i] = 0.0
-            maxRowHeight = 0.0
-        }
-
-        var completedSpans = [Int: Set<Int>]()
-        if let cells = awaitingSpanCells[i] {
-            for colAndCell in cells {
-                let spanning = colAndCell.1
-                let utmostRow = spanning.position.row + spanning.rowspan - 1
-                if rowHeights[utmostRow] == nil {
-                    continue
-                }
-
-                var cellHeight: CGFloat = 0.0
-                for k in spanning.position.row ..< utmostRow + 1 {
-                    if let height = rowHeights[k] {
-                        cellHeight += height
-                    }
-
-                    if completedSpans[k] == nil {
-                        var set = Set<Int>()
-                        set.insert(colAndCell.0)
-                        completedSpans[k] = set
-                    } else {
-                        completedSpans[k]!.insert(colAndCell.0)
-                    }
-                }
-
-                if spanning.frame.height > cellHeight {
-                    let delta = spanning.frame.height - cellHeight
-                    cellHeight = spanning.frame.height
-                    maxRowHeight += delta
-                    rowHeights[i] = maxRowHeight
-                }
-
-                finalize(spanning, height: cellHeight)
+    let columnWidths = (0 ..< columnCount).map { finalColumnWidths[$0] ?? 0 }
+    let totalHeight = layoutInstantPageTableRows(rows, columnWidths: columnWidths, borderWidth: borderWidth, mode: .reader, makeCell: { cell, row, column, frame in
+        var item: InstantPageTextItem?
+        var hasAdditionalItems = false
+        var cellHeight: CGFloat?
+        if let text = cell.text {
+            let width = frame.width - totalCellPadding
+            let spans = instantPageText(text, styleStack: styleStack, boundingWidth: width)
+            let (measured, images, _) = layoutTextItemWithString(spans, boundingWidth: width, alignment: cell.alignment.textAlignment,
+                                                                offset: .zero, media: media, webpage: webpage)
+            item = measured
+            cellHeight = measured.map { ceil($0.frame.height) + insets.top + insets.bottom }
+            for height in images {
+                hasAdditionalItems = true
+                let additional = ceil(height) + insets.top + insets.bottom - 10.0
+                cellHeight = cellHeight.map { max($0, additional) } ?? additional
             }
         }
-
-        for cell in rowCells {
-            finalize(cell, height: maxRowHeight)
-        }
-
-        if !completedSpans.isEmpty {
-            awaitingSpanCells = awaitingSpanCells.reduce([Int: [(Int, PendingTableCell)]]()) { (current, rowAndValue) in
-                var result = current
-                let cells = rowAndValue.value.filter({ column, _ in
-                    if let completedSpansInRow = completedSpans[rowAndValue.key] {
-                        return !completedSpansInRow.contains(column)
-                    } else {
-                        return true
-                    }
-                })
-                if !cells.isEmpty {
-                    result[rowAndValue.key] = cells
-                }
-                return result
-            }
-        }
-
-        if !isEmptyRow {
-            totalHeight += maxRowHeight
-            origin.y += maxRowHeight
-        }
-    }
-    totalHeight += borderWidth
+        var sides: InstantPageTableSides = []
+        if row == 0 { sides.insert(.top) }
+        if row == rows.count - 1 { sides.insert(.bottom) }
+        if column == 0 { sides.insert(.left) }
+        if column + max(1, Int(clamping: cell.colspan)) == columnCount { sides.insert(.right) }
+        let filled = cell.header || (striped && row.isMultiple(of: 2))
+        return (PendingTableCell(cell: cell, frame: frame, filled: filled, textItem: item,
+                                 hasAdditionalItems: hasAdditionalItems, adjacentSides: sides), cellHeight)
+    }, finalize: finalize)
 
     return InstantPageTableLayout(totalWidth: totalWidth, height: totalHeight, borderWidth: borderWidth, cells: finalizedCells, anchors: anchors)
 }

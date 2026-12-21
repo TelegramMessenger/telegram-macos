@@ -1,0 +1,8 @@
+test "privacy prompts use the compact name from shared peer records" {
+    expect(peerName(["user": ["firstName": "Ann", "lastName": "Lee"]]) == "Ann")
+    expect(peerName(["user": ["firstName": "", "lastName": "Lee"]]) == "Lee")
+    expect(peerName(["user": ["phone": "123"]]) == "123")
+    expect(peerName(["user": ["anonymous": true, "firstName": "Ann"]]) == "Author Hidden")
+    expect(peerName(["user": [:]]) == "Deleted Account")
+    expect(peerName(["title": "Team"]) == "Team")
+}

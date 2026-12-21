@@ -1,6 +1,8 @@
+import Colors
 import XCTest
 import AppKit
 import ColorPalette
+import Strings
 import TelegramTheme
 import ThemeSettings
 import TelegramUtils
@@ -44,14 +46,41 @@ final class ChatReactionsChipContrastTests: XCTestCase {
                 (.list, false, presentation.colors.background),
             ]
             for (renderType, isOutOfBounds, background) in placements {
-                let chip = ChatReactionsLayout.Theme.Current(theme: presentation, renderType: renderType, isIncoming: true, isOutOfBounds: isOutOfBounds, hasWallpaper: false, stateOverlayTextColor: presentation.colors.grayText, mode: .full, isStars: false)
+                let chip = ChatReactionsLayout.Theme.Current(theme: presentation, renderType: renderType, isIncoming: true, isOutOfBounds: isOutOfBounds, hasWallpaper: false, isStars: false)
                 if palette.isDark {
                     XCTAssertGreaterThanOrEqual(contrast(chip.textColor, chip.bgColor, over: background), 4.5, "\(palette.name) \(renderType) \(isOutOfBounds)")
                 } else {
                     XCTAssertEqual(chip.textColor, presentation.colors.accent, palette.name)
                 }
-                let stars = ChatReactionsLayout.Theme.Current(theme: presentation, renderType: renderType, isIncoming: true, isOutOfBounds: isOutOfBounds, hasWallpaper: false, stateOverlayTextColor: presentation.colors.grayText, mode: .full, isStars: true)
+                let stars = ChatReactionsLayout.Theme.Current(theme: presentation, renderType: renderType, isIncoming: true, isOutOfBounds: isOutOfBounds, hasWallpaper: false, isStars: true)
                 XCTAssertEqual(stars.textColor, GOLD, palette.name)
+            }
+        }
+    }
+
+    func testChipColorsForEachPlacementAndReactionKind() {
+        for palette in [dayClassicPalette, nightAccentPalette] {
+            let theme = generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
+            for stars in [false, true] {
+                let selected = stars ? GOLD : theme.colors.accent
+                let inactive = stars ? GOLD : palette.isDark ? theme.colors.text : theme.colors.accent
+                let highlighted = stars ? GOLD.withAlphaComponent(0.2) : theme.colors.accent.withAlphaComponent(0.15)
+                let onSelection = stars ? NSColor(0xffffff) : theme.colors.underSelectedColor
+                let outgoing = theme.chat.bubble(false, true).grayText
+                let placements: [(ChatItemRenderType, Bool, Bool, Bool, NSColor, NSColor, NSColor, NSColor)] = [
+                    (.list, false, true, true, highlighted, inactive, selected, selected.underTextColor),
+                    (.bubble, true, false, true, highlighted, inactive, selected, selected.underTextColor),
+                    (.bubble, false, false, false, outgoing.withAlphaComponent(0.15), outgoing, stars ? GOLD : outgoing, stars ? onSelection : theme.colors.blendedOutgoingColors),
+                    (.bubble, false, true, true, theme.blurServiceColor, theme.chatServiceItemTextColor, selected, stars ? onSelection : selected.underTextColor),
+                    (.bubble, true, true, false, stars ? highlighted : theme.colors.grayIcon.withAlphaComponent(0.3), inactive, selected, onSelection),
+                ]
+                for (render, incoming, outside, wallpaper, background, text, selection, selectedText) in placements {
+                    let chip = ChatReactionsLayout.Theme.Current(theme: theme, renderType: render, isIncoming: incoming, isOutOfBounds: outside, hasWallpaper: wallpaper, isStars: stars)
+                    XCTAssertEqual([chip.bgColor, chip.textColor, chip.selectedColor, chip.textSelectedColor],
+                                   [background, text, selection, selectedText])
+                    XCTAssertEqual(chip.reactionSize, NSSize(width: 16, height: 16))
+                    XCTAssertEqual(chip.overlay, render == .bubble && outside && wallpaper)
+                }
             }
         }
     }

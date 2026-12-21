@@ -1,0 +1,40 @@
+{
+  "width": 400,
+  "height": 900,
+  "libraries": {"app.fullDate": {"value": "Nov 21"}},
+  "state": {
+    "revenue": {
+      "loaded": true, "isChannel": true, "isCreator": true, "isBot": false, "graphs": [], "skeletonCharts": [],
+      "ton": {"amount": 11230700000, "nanos": 0, "text": "11.2307", "usd": "$94.12"},
+      "totalTon": {"amount": 12500000000, "nanos": 0, "text": "12.5000", "usd": "$104.80"},
+      "stars": {"amount": 1705, "nanos": 0, "text": "1705", "usd": "$23.42"},
+      "totalStars": {"amount": 2100, "nanos": 0, "text": "2100", "usd": "$28.80"},
+      "canWithdrawTon": true, "canWithdrawStars": true, "unlockAt": 0, "clockOffset": 0,
+      "tonWithdrawal": true, "adsURL": "", "affiliate": false,
+      "starRows": [], "tonRows": [], "hasStarsHistory": false
+    }
+  },
+  "scenarios": {
+    "narrow": {"width": 330},
+    "wide": {"width": 600},
+    "bot": {
+      "state": {
+        "revenue": {
+          "isChannel": false, "isCreator": false, "isBot": true,
+          "ton": {"amount": 750000000, "nanos": 0, "text": "0.7500", "usd": "$6.29"},
+          "totalTon": {"amount": 750000000, "nanos": 0, "text": "0.7500", "usd": "$6.29"},
+          "stars": null, "totalStars": null,
+          "canWithdrawTon": false, "canWithdrawStars": false,
+          "tonRows": [
+            {"id": "bot-ads-proceeds", "source": "ads", "title": "", "date": 1796346000, "adsProceedsFromDate": 1764547200, "adsProceedsToDate": 1765065600, "amount": "0.75", "amountValue": 750000000, "amountNanos": 0, "isTon": true, "image": "", "paidMedia": false}
+          ]
+        }
+      }
+    },
+    "locked": {"width": 360, "state": {"revenue": {"loaded": true, "isChannel": true, "isBot": false, "graphs": [], "skeletonCharts": [], "ton": {"amount": 11230700000, "nanos": 0, "text": "11.2307", "usd": "$94.12"}, "totalTon": {"amount": 12500000000, "nanos": 0, "text": "12.5000", "usd": "$104.80"}, "stars": {"amount": 1705, "nanos": 0, "text": "1705", "usd": "$23.42"}, "totalStars": {"amount": 2100, "nanos": 0, "text": "2100", "usd": "$28.80"}, "canWithdrawTon": true, "canWithdrawStars": true, "unlockAt": 999999999999, "clockOffset": 0, "tonWithdrawal": true, "adsURL": "", "affiliate": false, "starRows": [], "tonRows": [], "hasStarsHistory": false}}},
+    "stars-pending": {"state": {"checking": true, "withdrawal": 1500}, "actions": [{"advance": 500}]},
+    "withdraw": {"state": {"amountEntry": true, "withdrawalBalance": "1,000", "withdrawalMinimum": 100, "withdrawalMaximum": 100000, "amount": "500"}},
+    "withdraw-minimum": {"state": {"amountEntry": true, "withdrawalBalance": "1,000", "withdrawalMinimum": 100, "withdrawalMaximum": 100000, "amount": ""}},
+    "ton-pending": {"theme": "dark", "state": {"checking": true, "withdrawal": null}, "actions": [{"advance": 500}]}
+  }
+}

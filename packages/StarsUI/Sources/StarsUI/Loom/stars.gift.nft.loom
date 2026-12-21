@@ -3,7 +3,10 @@ meta presentation = "modal"
 meta button = "Modal.OK"
 meta buttonState = "button"
 meta returnKey = "primary"
+meta closable = "canClose"
 meta width = 340
+meta modalWidthState = "dialogWidth"
+meta measureOutsideScrollState = "includeDialogChrome"
 meta height = 300
 meta background = "card"
 meta modalBackground = "none"
@@ -11,634 +14,975 @@ meta footerFade = false
 meta analytics = "gifts.unique"
 meta ready = "data"
 
-import starGiftNft
-import giftCrafting
+import account
+import app
+import format
+import gifts
+import text
+import time
 import ui
+import "./stars.gift.link.loom"
 import navigate
+import "./stars.gift.message.loom"
 
+state giftStarsRate = nil from account.config("stars_usd_sell_rate_x1000")
+state giftTonRate = nil from account.config("ton_usd_rate")
+state explorerBase = nil from account.config("ton_blockchain_explorer_url")
+state keepOriginalInfo = true
+state starFunds = nil from account.stars()
+state unlisting = false
+state resalePending = false
+state loadingNext = false
+state menuAction = true
 state data = [
     "ready": false,
     "mode": "quickLook",
     "converted": true,
     "acceptsOnchainGift": false,
     "isConfirmingOnchainSale": false,
-    "fromManualShow": false,
-    "nameEnabled": true,
-    "hasToggle": false,
-    "toggleHasComment": false,
+    "transactionTitle": nil,
     "analytics": "gifts.unique",
-    "okText": "",
-    "okHidden": false,
+    "canManageOwner": false,
+    "hasNextUpgrade": false,
+    "listing": nil,
+    "hasUpgradeForm": false,
+    "upgradePricing": nil,
     "hasUniqueGift": false,
     "header": [
-        "height": 210,
-        "titleSpans": [],
-        "titleHostSpans": [],
-        "titleWidth": 0,
-        "titleHeight": 0,
-        "infoText": "",
-        "infoSpans": nil,
-        "hasInfoLink": false,
-        "hasAuthorMenu": false,
-        "authorPillColor": "",
-        "hasVariants": false,
-        "variantsSpans": [],
-        "hasOnSale": false,
-        "onSaleCaption": nil,
-        "onSalePillHeight": 20,
-        "stacksOnSaleAboveInfo": false,
+        "uniqueTitle": nil,
+        "uniqueNumber": nil,
+        "wearPeerTitle": nil,
+        "infoPeerName": nil,
+        "models": [],
+        "author": nil,
+        "giftSender": nil,
+        "patternColor": "",
+        "variants": nil,
+        "onSale": nil,
         "giftMessage": nil,
-        "giftMessageHeight": 0,
         "backdropKey": "",
         "modelKey": "",
         "modelRev": 0,
         "avatarKey": "",
-        "wearTooltip": "",
+        "wearGift": nil,
         "glassTint": "",
         "craftGlassTint": "",
-        "darkIcon": false,
-        "showCraftButton": false,
-        "actions": [],
-        "menuItems": []
+        "tintLightness": 0,
+        "quickAction": nil
     ],
-    "explorerLink": "",
-    "showTopBlockchainInfo": false,
-    "showBottomBlockchainInfo": false,
-    "showProfileVisibility": false,
-    "profileSaved": false,
-    "table": ["leftWidth": 80, "rows": []],
-] from starGiftNft.state()
-state craft = [
-    "width": 340,
-    "height": 400,
-    "failed": false,
-    "sure": false,
-    "liquid": false,
-    "title": "",
-    "desc": [],
-    "descSpoken": "",
-    "descY": 224,
-    "chances": [],
-    "variants": [],
-    "variantsLabel": "",
-    "vx": 0,
-    "vy": 0,
-    "vw": 0,
-    "vh": 0,
-    "vtx": 8,
-    "vty": 3,
-    "vcx": 0,
-    "vcy": 0,
-    "vfill": "#253144",
-    "vborder": "#3b4a63",
-    "craftY": 0,
-    "button": ["title": "", "subtitle": "", "label": "", "enabled": true, "colors": ["#000000", "#000000"], "titleColor": "#ffffff", "subtitleColor": "#ffffff", "sub": true],
-    "failedTitle": "",
-    "failedDesc": [],
-    "failedTitleY": 0,
-    "failedDescY": 0,
-    "failedGiftsY": 0,
-    "lost": []
-] from giftCrafting.state()
+    "giftAddress": "",
+    "hasHostPeer": false,
+    "ownerIsAddress": false,
+    "menu": nil,
+    "profileSaved": nil,
+    "table": nil,
+] from gifts.detail()
+state detailWidth = 0
+state dialogWidth = 340
+state includeDialogChrome = false
 state button = ["title": "Modal.OK", "enabled": false, "destructive": false]
+state working = ""
+state canClose = true
+state previewTick = 0 from time.tick(2500, 0, data.header.assets.revision ?? 0, cyclesPreview(data))
 
-func buttonFor(d) = [
-    "title": d.okText,
-    "enabled": !d.isConfirmingOnchainSale && !d.okHidden,
-    "destructive": false,
-    "hidden": d.okHidden,
-    "collapsed": d.okHidden
+func cyclesPreview(d) = d.ready && !d.converted && d.mode != "previewWear" && d.header.assets != nil
+
+func previewItem(items, tick, seed) = count(items) == 0 ? nil : items[tick == 0 ? 0 : random(seed, count(items))]
+
+func previewArt(assets, tick) {
+    let seed = assets.seed + tick * 3
+    let model = previewItem(assets.models, tick, seed)
+    let colors = previewItem(assets.colors, tick, seed + 1)
+    let pattern = previewItem(assets.patterns, tick, seed + 2) ?? "0"
+    let fade = tick > 0 || assets.revision > 0 ? "f" : ""
+    let key = colors == nil ? "" : "uniqueGiftBackdrop:" + hex(colors.center) + "," + hex(colors.edge) + "," + hex(colors.pattern) + "," + pattern + "," + fade + ",h,96"
+    return ["modelKey": model ?? "", "modelRev": assets.revision + tick, "backdropKey": key,
+        "patternColor": colors == nil ? "" : "#" + padStart(hex(colors.pattern), 6, "0") + "66"]
+}
+
+func messageBubblePath(w, h) {
+    let x = min(1, w / 38)
+    let y = min(1, h / 32)
+    return "M\(6*x) \(16*y) C\(6*x) \(7.163*y) \(13.163*x) 0 \(22*x) 0 L\(w - 16*x) 0 C\(w - 7.163*x) 0 \(w) \(7.163*y) \(w) \(16*y) L\(w) \(h - 16*y) C\(w) \(h - 7.163*y) \(w - 7.163*x) \(h) \(w - 16*x) \(h) L\(22*x) \(h) C\(18.65*x) \(h) \(15.43*x) \(h - 1.04*y) \(12.73*x) \(h - 2.959*y) C\(10.55*x) \(h - 0.986*y) \(6.81*x) \(h) \(1.5*x) \(h) L\(1.25*x) \(h) C\(4.24*x) \(h - 1.98*y) \(6*x) \(h - 5.16*y) \(6*x) \(h - 8.5*y) Z"
+}
+
+func starsCount(n) = l10n("Star.List.Item.Count_other", n)
+
+func upgradePrice(pricing) {
+    let next = first(filter(pricing.next ?? [], price => price.date > pricing.now))
+    return next != nil ? next.stars : pricing.last ?? pricing.stars
+}
+
+func marketOffer(d) = d.mode == "quickLook" && d.menu.market && !d.acceptsOnchainGift && !d.canManageOwner
+    && giftPrice(d) == nil && !d.menu.hasResalePrice && !d.menu.isMySale && !d.menu.ownerIsAccount
+    && (d.menu.canOfferOnchain || (d.menu.hasOwner && d.menu.minOfferStars != nil))
+
+func canBuyOnchain(d) = d.menu.usesOnchainSale && !d.menu.restrictsResale && d.menu.isListedOnchain
+    && (d.buyingForSelf || d.fixedSale) && !d.menu.manages
+
+func giftPrice(d) = d.listing == nil ? nil
+    : d.menu.usesOnchainSale ? (canBuyOnchain(d) ? [...d.listing, "currency": "grams"] : nil)
+    : d.allowsListing ? d.listing : nil
+
+func quickLookTitle(d) = d.canManageOwner ? l10n(d.hasNextUpgrade ? "StarGift.Unique.UpgradeNext" : "Modal.OK")
+    : marketOffer(d) ? l10n("Gift.View.OfferToBuy")
+    : giftPrice(d) != nil ? l10n("Star.Nft.BuyFor", buyPriceText(giftPrice(d)))
+    : l10n("Modal.OK")
+
+func upgradeTitle(d) = d.converted ? l10n("Modal.OK")
+    : !d.hasUpgradeForm ? l10n("Gift.Upgrade.Confirm")
+    : d.upgradePricing.stars != nil ? l10n("Gift.Upgrade.Pay", starsCount(upgradePrice(d.upgradePricing)))
+    : l10n("Modal.OK")
+
+func okTitle(d) = d.isConfirmingOnchainSale ? l10n("StarGift.Nft.Controller.WaitingForConfirmation")
+    : d.acceptsOnchainGift ? l10n("StarGift.Nft.AcceptGift")
+    : d.mode == "quickLook" ? quickLookTitle(d)
+    : d.mode == "previewWear" ? l10n("Gift.Wear.Start")
+    : d.mode == "upgrade" ? upgradeTitle(d)
+    : d.mode == "giftUpgrade" ? (d.upgradePricing.stars != nil ? l10n("StarGift.Value.PayForUpgrade", starsCount(d.upgradePricing.stars)) : l10n("Modal.OK"))
+    : d.mode == "craftSuccess" ? l10n("StarGift.Craft.AnotherGift")
+    : l10n("Modal.OK")
+
+func okHidden(d) = okTitle(d) == ""
+
+func hasNextUpgradeGift(d) = d.converted && d.profileSaved != nil && !d.acceptsOnchainGift && d.hasNextUpgrade
+
+func detailPanelWidth() = detailWidth > 0 ? detailWidth : giftDetailWidth
+func integratedGift(d) = detailPanelWidth() > 0 && d.mode == "quickLook" && d.hasUniqueGift
+
+func buttonFor(d) {
+    let title = okTitle(d)
+    return [
+        "title": title,
+        "enabled": !d.isConfirmingOnchainSale && title != "",
+        "destructive": false,
+        "loading": loadingNext || resalePending || working == "upgrade" || working == "wear",
+        "hidden": title == "" || integratedGift(d),
+        "collapsed": title == "" || integratedGift(d)
+    ]
+}
+
+func lastIndexFrom(text, part, from, found) {
+    let next = indexOf(text, part, from)
+    return next < 0 ? found : lastIndexFrom(text, part, next + 1, next)
+}
+
+func senderSpan(text, medium) = ["text": text, "size": 13, "weight": medium ? "medium" : "regular", "color": medium ? "#ffffffff" : "#ffffffcc"]
+
+func senderInfoSpans(name) {
+    let text = l10n("Chat.Service.StarGift.From", name)
+    let at = name == "" ? -1 : lastIndexFrom(text, name, 0, -1)
+    let end = at + count(name)
+    return at < 0 ? [senderSpan(text, false)]
+        : (at > 0 ? [senderSpan(substring(text, 0, at), false)] : [])
+            + [senderSpan(name, true)]
+            + (end < count(text) ? [senderSpan(substring(text, end), false)] : [])
+}
+
+func titleSpan(text, color, size) = ["text": text, "size": size, "weight": "medium", "color": color]
+
+func giftTitleSpans(d, h) =
+    d.mode == "preview" ? [titleSpan(l10n("Gift.Upgrade.IncludeTitle"), "#ffffffff", 18)]
+    : d.mode == "previewWear" ? [titleSpan(h.wearPeerTitle ?? "", "#ffffffff", 18)]
+    : d.mode == "giftUpgrade" ? [titleSpan(l10n("StarGift.Unique.Make"), "#ffffffff", 18)]
+    : h.uniqueTitle != nil ? [titleSpan(h.uniqueTitle, "#ffffffff", 18), titleSpan(" #" + str(h.uniqueNumber), "#ffffffcc", h.uniqueNumber < 1000 ? 20 : 18)]
+    : [titleSpan(l10n("Gift.Upgrade.Title"), "#ffffffff", 18)]
+
+func starsAmountText(value, nanos) = nanos == 0 ? str(value) : formatUnits(value * 1000000000 + nanos + 5000000, 9, 2, 2, ".", "")
+
+func saleAmountText(sale) = sale.ton ? formatUnits(sale.value, 9, 9, 0) : starsAmountText(sale.value, sale.nanos ?? 0)
+
+func gramsText(value) = l10n(formatUnits(value, 9, 9, 0) == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", formatUnits(value, 9, 9, 0))
+
+func buyPriceText(price) = price == nil ? nil
+    : price.currency == "grams" ? gramsText(price.value)
+    : price.currency == "ton" ? formatUnits(price.value, 9, 2, 0, ".", ",") + " TON"
+    : replace(l10nPlural("Star.List.Item.Count", price.value), str(price.value), formatUnits(price.value, 0, 0, 0, ".", " "))
+
+let saleMarker = "🤡"
+let saleMarkerGap = fromCodepoints([8201, 8201])
+let saleFont = ["size": 13]
+
+func evenUp(n) = n % 2 == 0 ? n : n + 1
+
+func saleIconFrame(cluster, top) {
+    let left = floor(cluster.x)
+    let width = evenUp(floor(ceil(cluster.x + cluster.width) - left))
+    return ["x": left + 10, "y": cluster.baseline + floor(-cluster.lineAscent) + 1 + top, "width": width - 2,
+            "height": ceil(cluster.lineAscent + cluster.lineDescent) - 2]
+}
+
+func onSaleCaptionFor(sale) {
+    let title = l10n("Star.Nft.OnSaleFor", saleMarker + saleMarkerGap + saleAmountText(sale))
+    let size = text.measure(title, saleFont, 304)
+    let height = max(20, size[1] + 4)
+    let top = round((height - size[1]) / 2)
+    let marker = first(filter(text.clusters(title, saleFont, 304), c => c.text == saleMarker))
+    let at = indexOf(title, saleMarker, 0)
+    let spans = at < 0 ? [["text": title, "size": 13, "color": "#ffffffff"]]
+        : filter([
+            at > 0 ? ["text": substring(title, 0, at), "size": 13, "color": "#ffffffff"] : nil,
+            ["text": saleMarker, "size": 13, "color": "#00000000"],
+            at + count(saleMarker) < count(title) ? ["text": substring(title, at + count(saleMarker)), "size": 13, "color": "#ffffffff"] : nil
+        ], span => span != nil)
+    let frame = marker == nil ? nil : saleIconFrame(marker, top)
+    return ["width": size[0], "height": size[1], "top": top, "pillHeight": height,
+            "label": replace(title, saleMarker + saleMarkerGap, (sale.ton ? "TON" : l10n("VoiceOver.Common.Stars")) + " "), "spans": spans,
+            "icon": frame == nil || frame.width + 6 <= 10 ? nil : [...frame, "ton": sale.ton]]
+}
+
+func explorerLink(address) = address == nil || address == "" ? "" : (explorerBase ?? "https://tonviewer.com/") + address
+
+func giftMessageBody(message) = measuredGiftMessage(message, false)
+func measuredGiftMessage(message, integrated) = [...giftMessageBubble(giftMessageSpans(message.text, message.entities, ["size": 13, "weight": "regular", "color": "#ffffff"]),
+    message.text, integrated ? detailPanelWidth() - 100 : 340 - 80 - 52, integrated ? 32 : 20, false), "integrated": integrated, "avatar": message.avatar ?? ""]
+
+func giftHeader(d) {
+    let h = d.header.assets == nil ? d.header : [...d.header, ...previewArt(d.header.assets, cyclesPreview(d) ? previewTick : 0)]
+    let modelCaption = integratedGift(d) && h.giftMessage != nil && count(h.models ?? []) > 0 && h.onSale == nil
+    let message = h.giftMessage == nil ? nil : measuredGiftMessage(h.giftMessage, modelCaption)
+    let titleSpans = giftTitleSpans(d, h)
+    let titleSize = text.measure(titleSpans, ["size": 18, "weight": "medium"], 300)
+    let sale = h.onSale == nil ? nil : onSaleCaptionFor(h.onSale)
+    let senderName = h.variants == nil && !modelCaption ? h.giftSender : nil
+    let plainInfo = h.variants == nil && sale == nil && senderName == nil
+    let authorName = plainInfo ? h.author : nil
+    return [...h,
+        "darkIcon": (h.tintLightness ?? 0) > 0.8,
+        "titleSpans": titleSpans,
+        "integrated": integratedGift(d),
+        "titleHostSpans": d.mode == "previewWear" ? [] : titleSpans,
+        "titleWidth": titleSize[0],
+        "titleHeight": titleSize[1],
+        "giftMessage": message,
+        "giftMessageHeight": message == nil ? 0 : (modelCaption ? 4 : 14) + message.bubbleHeight,
+        "hasOnSale": sale != nil,
+        "onSaleCaption": sale,
+        "onSalePillHeight": sale == nil ? 20 : sale.pillHeight,
+        "senderName": senderName,
+        "authorName": authorName,
+        "authorPillColor": authorName != nil && d.mode == "preview" ? (h.patternColor ?? "") : "",
+        "infoPeerName": plainInfo ? h.infoPeerName : nil,
+        "infoModels": plainInfo && authorName == nil ? (h.models ?? []) : []
+    ]
+}
+
+func headerInfoSpans(header) = header.senderName == nil ? nil : senderInfoSpans(header.senderName)
+
+func menuItem(id, title, icon) = ["id": id, "title": title, "icon": icon]
+
+func giftMenuItems(d) {
+    let menu = d.menu
+    let ownsGift = menu.ownerIsAccount || menu.ownerIsGroupCreator
+    let canTransfer = ownsGift && !menu.isMySale
+    let canManageSale = menu.manages && !d.isConfirmingOnchainSale && (!menu.usesOnchainSale || !menu.restrictsResale)
+    let canEditStarsPrice = canManageSale && !menu.usesOnchainSale && menu.hasResalePrice
+    let canEditOnchainPrice = canManageSale && menu.usesOnchainSale && menu.isListedOnchain
+    let canListOnchain = canManageSale && menu.usesOnchainSale && !menu.isListedOnchain && !menu.isMySale
+    return filter([
+        ownsGift && menu.pinned != nil && d.profileSaved != false ? menuItem("pin", l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), menu.pinned ? "menu_unpin" : "menu_pin") : nil,
+        menuItem("copyLink", l10n("Modal.CopyLink"), "menu_copy_link"),
+        menuItem("share", l10n("Story.MyInput.Share"), "menu_share"),
+        menu.ownerIsAccount && menu.isThemeAvailable ? menuItem("setAsTheme", l10n("Gift.ContextMenu.SetAsTheme"), "menu_change_colors") : nil,
+        canTransfer && d.profileSaved != nil && !d.acceptsOnchainGift ? menuItem("toggleVisibility", l10n(d.profileSaved ? "Gift.View.Context.HideFromProfile" : "Gift.View.Context.ShowOnProfile"), d.profileSaved ? "menu_eye_slash" : "menu_eye") : nil,
+        canTransfer ? menuItem("transfer", l10n("Gift.Transfer.Confirmation.TransferFree"), "menu_replace") : nil,
+        canTransfer && menu.hasCraftChance && menu.craftDemo != true ? menuItem("craft", l10n("StarGift.Craft.MenuItem"), "menu_craft") : nil,
+        canManageSale && !menu.usesOnchainSale ? menuItem(menu.hasResalePrice ? "unlist" : "sell", l10n(menu.hasResalePrice ? "Star.Nft.Unlist" : "Star.Nft.Sell"), "menu_fragment_list") : nil,
+        canEditStarsPrice ? menuItem("editPrice", l10n("Star.Nft.Price.Edit"), "menu_edit") : nil,
+        canEditOnchainPrice ? menuItem("editPrice", l10n(menu.canChangeOnchainSalePrice ? "StarGift.Nft.Controller.ChangePrice" : "StarGift.Nft.Controller.ChangeFragmentPrice"), "menu_edit") : nil,
+        canEditOnchainPrice ? menuItem("unlist", l10n(menu.canChangeOnchainSalePrice ? "StarGift.Nft.Controller.RemoveListing" : "StarGift.Nft.Controller.RemoveFromFragment"), "menu_fragment_list") : nil,
+        canListOnchain ? menuItem("sell", l10n("StarGift.Nft.Controller.ListOnBlockchain"), "menu_fragment_list") : nil,
+        menu.canMoveToGifts && !menu.usesOnchainSale && !menu.restrictsResale ? menuItem("moveToGifts", l10n("Gift.Transfer.MoveToGifts"), "menu_replace") : nil,
+        (menu.canOfferOnchain && !menu.restrictsResale) || (!menu.isMySale && !menu.canManage && menu.hasOwner) ? menuItem("makeOffer", l10n("StarGift.Nft.OfferToBuy"), "menu_paid") : nil,
+        menu.hasResalePrice && !ownsGift && !menu.isMySale && !menu.canManage && menu.hasOwner ? menuItem("viewInProfile", l10n("Gift.View.Context.ViewInProfile"), "menu_eye") : nil
+    ], item => item != nil)
+}
+
+func onSaleCaption(caption) = caption.icon == nil ? caption
+    : [...caption, "icon": [...caption.icon, "name": "theme:" + (caption.icon.ton ? "Icon_Ton_Balance_Filled" : "Icon_Peer_Premium") + ":white"]]
+
+func stacksSaleAboveInfo(header) = header.hasOnSale && header.senderName != nil
+
+func giftHeaderHeight(header, hasActions) {
+    let saleHeight = stacksSaleAboveInfo(header) ? header.onSalePillHeight + 6 : header.hasOnSale ? header.onSalePillHeight - 20 : 0
+    return 185 + header.titleHeight + header.giftMessageHeight + saleHeight + (hasActions ? 70 : 0)
+}
+
+let giftEmojiPlaceholder = "🤡"
+let giftQuickActionFont = ["size": 13, "weight": "regular"]
+
+func giftSpan(style, text, emoji) {
+    let span = ["text": text, "size": style.size, "weight": style.weight, "color": style.color]
+    return emoji == nil ? span : mergeRecord(span, ["emoji": emoji])
+}
+
+let variantStyle = ["size": 14, "weight": "medium", "color": "#292b36ff"]
+
+func variantPartSpans(part) = reduce(split(part, ">"), [], (spans, text, index) =>
+    spans + (index > 0 ? [giftSpan(variantStyle, giftEmojiPlaceholder, "theme:Icon_GeneralNext:#292b36")] : [])
+          + (text != "" ? [giftSpan(variantStyle, text, nil)] : []))
+
+func variantSpans(variants) {
+    let caption = l10n("StarGift.ViewAllVariants", giftEmojiPlaceholder + "  ")
+    return reduce(split(caption, giftEmojiPlaceholder), [], (spans, part, index) =>
+        spans + (index > 0 ? [giftSpan(variantStyle, giftEmojiPlaceholder, variants.emoji)] : [])
+              + variantPartSpans(part))
+}
+
+let giftIconAssets = [
+    "actions": "Icon_ChatActions", "anvil": "Icon_Nft_Anvil", "transfer": "Icon_NFT_Transfer", "wear": "Icon_NFT_Wear",
+    "sell": "Icon_Nft_Sell", "editPrice": "Icon_Nft_Sell", "unlist": "Icon_Nft_Unlist", "share": "Icon_NFT_Share"
 ]
+
+func giftIcon(name, dark) = "theme:" + giftIconAssets[name] + (dark ? ":black" : ":white")
+
+func quickActionTile(id, title, action, locked) {
+    let dark = (action.backdropLightness ?? 1) > 0.8
+    let style = mergeRecord(giftQuickActionFont, ["color": dark ? "#000000cc" : "#ffffffcc"])
+    let titleSpan = giftSpan(style, locked ? title + " " : title, nil)
+    let lockSpan = giftSpan(style, giftEmojiPlaceholder, "theme:Icon_EmojiLock:" + (dark ? "black" : "white") + ":0.8")
+    return ["id": id, "label": title, "icon": giftIcon(id, dark),
+            "titleSpans": locked ? [lockSpan, titleSpan] : [titleSpan],
+            "useGlass": action.liquidGlass && action.backdropLightness != nil, "fill": dark ? "#00000033" : "#ffffff33"]
+}
+
+func quickWearAction(action) = quickActionTile("wear", l10n(action.weared ? "Star.Nft.TakeOff" : "Star.Nft.Wear"), action, false)
+
+func managedListingActions(action) = filter([
+    !action.restrictsResale ? quickActionTile("editPrice", l10n("StarGift.Nft.Controller.ChangePrice"), action, false) : nil,
+    action.hasAddress && action.hostIsAccount && action.peerIsAccount ? quickWearAction(action) : nil,
+    !action.restrictsResale ? quickActionTile("unlist", l10n("StarGift.Nft.Controller.RemoveListing"), action, false) : nil
+], tile => tile != nil)
+
+func ownerQuickActions(d, action) {
+    let usesOnchainSale = d.menu.usesOnchainSale
+    let listed = usesOnchainSale ? d.menu.isListedOnchain : action.hasStarsListing
+    let canList = !usesOnchainSale || !action.restrictsResale
+    let listTile = canList ? quickActionTile(listed ? "unlist" : "sell", l10n(listed ? "Star.Nft.Unlist" : "Star.Nft.Sell"), action, !usesOnchainSale && d.hasHostPeer) : nil
+    return filter([
+        quickActionTile("transfer", l10n("Star.Nft.Transfer"), action, d.hasHostPeer),
+        quickWearAction(action),
+        action.hasGiftPurpose ? listTile : quickActionTile("share", l10n("Star.Nft.Share"), action, false)
+    ], tile => tile != nil)
+}
+
+func giftQuickActions(d) {
+    let action = d.header.quickAction
+    return action == nil || d.mode != "quickLook" || !d.hasUniqueGift ? []
+        : d.menu.isListedOnchain && d.menu.manages ? (d.isConfirmingOnchainSale ? [] : managedListingActions(action))
+        : !d.menu.isMySale && (action.peerIsHost || action.canManagePeer) ? ownerQuickActions(d, action) : []
+}
+
+func modelInfo(header) {
+    let name = last(header.infoModels).name ?? ""
+    let crafted = any(header.infoModels, model => !model.isPermille)
+    return name + (crafted ? l10n("StarGift.Craft.Crafted") : "")
+}
+
+func giftInfo(d, h) =
+    d.mode == "preview" ? l10n("Gift.Upgrade.IncludeDescription", h.infoPeerName)
+    : d.mode == "previewWear" ? l10n("Peer.Status.online")
+    : d.mode == "giftUpgrade" ? l10n("StarGift.Value.LetUserMakeUnique", h.infoPeerName)
+    : !d.hasUniqueGift ? l10n("Gift.Upgrade.Description")
+    : h.authorName != nil ? "@" + h.authorName
+    : modelInfo(h)
+
+func wearTooltip(gift) = gift != nil ? "\(gift.title) #\(gift.number)" : ""
 
 func giftOption(image, title, info) = ["image": image, "title": title, "text": info]
 func wearOptions() = [
-    giftOption("starGiftNftIcon:wearBadge", l10n("Gift.Wear.Badge.Title"), l10n("Gift.Wear.Badge.Text")),
-    giftOption("starGiftNftIcon:wearDesign", l10n("Gift.Wear.Design.Title"), l10n("Gift.Wear.Design.Text")),
-    giftOption("starGiftNftIcon:wearProof", l10n("Gift.Wear.Proof.Title"), l10n("Gift.Wear.Proof.Text"))
+    giftOption("theme:Icon_NFT_Radiant_Badge:accent", l10n("Gift.Wear.Badge.Title"), l10n("Gift.Wear.Badge.Text")),
+    giftOption("theme:Icon_ChannelFeature_CoverIcon:accent", l10n("Gift.Wear.Design.Title"), l10n("Gift.Wear.Design.Text")),
+    giftOption("theme:Icon_NFT_Verification:accent", l10n("Gift.Wear.Proof.Title"), l10n("Gift.Wear.Proof.Text"))
 ]
 func upgradeOptions(preview) = [
-    giftOption("icon.giftUnique", l10n("Gift.Upgrade.Unique.Title"), l10n(preview ? "Gift.Upgrade.Unique.IncludeDescription" : "Gift.Upgrade.Unique.Description")),
-    giftOption("icon.giftTransferable", l10n("Gift.Upgrade.Transferable.Title"), l10n(preview ? "Gift.Upgrade.Transferable.IncludeDescription" : "Gift.Upgrade.Transferable.Description")),
-    giftOption("icon.giftTradable", l10n("Gift.Upgrade.Tradable.Title"), l10n(preview ? "Gift.Upgrade.Unique.IncludeDescription" : "Gift.Upgrade.Unique.Description"))
+    giftOption("theme:Icon_NFT_Unique:accent", l10n("Gift.Upgrade.Unique.Title"), l10n(preview ? "Gift.Upgrade.Unique.IncludeDescription" : "Gift.Upgrade.Unique.Description")),
+    giftOption("theme:Icon_NFT_Transferable:accent", l10n("Gift.Upgrade.Transferable.Title"), l10n(preview ? "Gift.Upgrade.Transferable.IncludeDescription" : "Gift.Upgrade.Transferable.Description")),
+    giftOption("theme:Icon_NFT_Tradable:accent", l10n("Gift.Upgrade.Tradable.Title"), l10n(preview ? "Gift.Upgrade.Tradable.IncludeDescription" : "Gift.Upgrade.Tradable.Description"))
 ]
 
 on appear() {
     if data.ready {
         button = buttonFor(data)
-        starGiftNft.trackMode(data.analytics)
+        includeDialogChrome = integratedGift(data)
+        dialogWidth = includeDialogChrome ? detailPanelWidth() : 340
+        app.trackGiftMode(data.analytics)
     }
 }
 
 on change(name) {
     if name == "data" && data.ready {
         button = buttonFor(data)
-        starGiftNft.trackMode(data.analytics)
+        includeDialogChrome = integratedGift(data)
+        dialogWidth = includeDialogChrome ? detailPanelWidth() : 340
+        app.trackGiftMode(data.analytics)
     }
 }
 
 on primary() {
-    if data.ready && !data.okHidden && !data.isConfirmingOnchainSale {
-        starGiftNft.primary("closeNow")
+    if canClose && !resalePending && !loadingNext && working == "" && data.ready && !okHidden(data) && !data.isConfirmingOnchainSale {
+        if !data.acceptsOnchainGift && (data.mode == "upgrade" || data.mode == "giftUpgrade") {
+            emit("upgrade")
+        } else if !data.acceptsOnchainGift && data.mode == "previewWear" {
+            emit("wear")
+        } else if marketOffer(data) {
+            emit("headerMenu", "makeOffer")
+        } else if !data.acceptsOnchainGift && data.mode == "preview" {
+            emit("closeNow")
+        } else if !data.acceptsOnchainGift && data.mode == "quickLook" && !data.menu.usesOnchainSale && data.menu.canManage {
+            if data.hasNextUpgrade { emit("upgradeNext") } else { emit("closeNow") }
+        } else if !data.acceptsOnchainGift && data.mode == "quickLook" && (data.menu.usesOnchainSale ? !canBuyOnchain(data) : giftPrice(data) == nil) {
+            emit("closeNow")
+        } else {
+            app.acceptGiftDetail("closeNow")
+        }
+    }
+}
+
+func upgradeCharge(d) = d.mode == "giftUpgrade" || (d.mode == "upgrade" && d.hasUpgradeForm && (d.upgradePricing.prepaidStars ?? 0) <= 0) ? d.upgradePricing.stars : nil
+
+on upgrade() {
+    let cost = upgradeCharge(data)
+    if working == "" && starFunds.available && cost != nil && starFunds.balance < cost {
+        navigate.buyStars(cost)
+    } else if working == "" && starFunds.available {
+        working = "upgrade"
+        canClose = false
+        button = buttonFor(data)
+        try {
+            let outcome = await gifts.upgrade(keepOriginalInfo)
+            canClose = true
+            if outcome == "upgraded" || outcome == "prepaid" { ui.confetti() }
+            if outcome == "prepaid" {
+                ui.done()
+            } else {
+                working = ""
+                button = buttonFor(data)
+            }
+        } catch err {
+            working = ""
+            canClose = true
+            button = buttonFor(data)
+            if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+        }
+    }
+}
+
+on wear() {
+    if working == "" {
+        working = "wear"
+        button = buttonFor(data)
+        try {
+            let outcome = await gifts.wear()
+            working = ""
+            button = buttonFor(data)
+            if outcome == "applied" { ui.confetti() }
+        } catch err {
+            working = ""
+            button = buttonFor(data)
+            if err == "premiumRequired" { ui.toast(l10n("Gift.Unique.Needs.Premium"), nil, ["link": "wearPremium"]) }
+            if err == "failed" { ui.toast(l10n("UnknownError")) }
+        }
+    }
+}
+
+on openValue() {
+    if working == "" {
+        working = "value"
+        navigate.giftValue("valueShown")
+    }
+}
+on valueShown() { if working == "value" { working = "" } }
+
+on dismiss() {
+    if canClose { app.dismissGift("closeNow") }
+}
+
+on close() {
+    if canClose { ui.done() }
+}
+
+on resaleState(phase, error) {
+    resalePending = phase == "lookup" || phase == "paying"
+    canClose = phase != "paying"
+    if phase == "failed" { ui.toast(error ?? l10n("UnknownError")) }
+    button = buttonFor(data)
+}
+
+on upgradeNext() {
+    if !loadingNext && !resalePending && canClose && working == "" {
+        loadingNext = true
+        button = buttonFor(data)
+        try {
+            await gifts.nextUpgrade()
+        } catch err {
+            if err == "unavailable" { ui.done() }
+        }
+        loadingNext = false
+        button = buttonFor(data)
+    }
+}
+
+on confirmUnlist() {
+    if canClose && working == "" {
+        ui.confirm("unlistConfirmed", l10n("Gift.Unlist.Confirm.Title"), l10n("Gift.Unlist.Confirm.Text"), l10n("Gift.Unlist.Confirm.Ok"))
+    }
+}
+
+on unlistConfirmed() {
+    if canClose && working == "" {
+        canClose = false
+        unlisting = true
+        try {
+            await gifts.unlist()
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        unlisting = false
+        canClose = true
     }
 }
 
 on closeNow() {
-    ui.done()
+    if canClose { ui.done() }
 }
 
-on headerMenu(id) {
-    starGiftNft.action(id, "closeNow")
+on headerMenu(id) { emit("performAction", id, true) }
+on tileAction(id) { emit("performAction", id, false) }
+
+on wearPremium(url) { navigate.premium("emojiStatus", true) }
+
+on notice(kind, value) {
+    if kind == "craftFirstSlot" {
+        await ui.ask(["title": l10n("StarGift.Nft.CantChooseFirst"), "text": l10n("StarGift.Nft.CantChooseFirstInfo"), "single": true])
+    } else if kind == "resaleUnavailable" {
+        await ui.ask(["title": l10n("Gift.Resale.Unavailable.Title"), "text": l10n("Gift.Resale.Unavailable.Text", app.fullDate(value)), "single": true])
+    } else if kind == "purchase" {
+        ui.toast(l10n(value ? "StarGift.Nft.Controller.GiftDeliveredToRecipient" : "StarGift.Nft.Controller.GiftPurchased"))
+    } else if kind == "listed" {
+        ui.toast(l10n("StarGift.Nft.Controller.GiftListed"))
+    } else if kind == "priceChanged" {
+        ui.toast(l10n("StarGift.Nft.Controller.ListingPriceUpdated"))
+    } else if kind == "unlisted" {
+        ui.toast(l10n("StarGift.Nft.Controller.ListingRemoved"))
+    } else if kind == "transactionPending" {
+        ui.toast(l10n("StarGift.Nft.Controller.TransactionPending"))
+    } else if kind == "failed" {
+        ui.toast(l10n("UnknownError"))
+    } else if kind == "originalInfoDeleted" {
+        ui.success(2)
+    }
+}
+
+on performAction(id, menu) {
+    if id == "viewInProfile" {
+        navigate.giftPeer("owner")
+    } else if canClose && !resalePending && !loadingNext && working == "" {
+        menuAction = menu
+        let pinned = data.menu != nil ? data.menu.pinned : nil
+        if id == "copyLink" || id == "share" {
+            let link = collectibleLink(data.header.linkPrefix, data.header.uniqueTitle, data.header.uniqueNumber)
+            if link != "" {
+                if id == "share" { ui.share(link) }
+                else { ui.copy(link, data.menu != nil ? l10n("Context.Alert.Copied") : "") }
+            }
+        } else if id == "transfer" { navigate.transferGift("closeNow") }
+        else if id == "wear" { gifts.toggleWear("current") }
+        else if id == "sell" || id == "unlist" || id == "editPrice" { navigate.editGiftSale(id == "editPrice") }
+        else if id == "pin" { gifts.togglePin("current") }
+        else if id == "setAsTheme" { navigate.giftTheme("closeNow") }
+        else if id == "toggleVisibility" { gifts.toggleSaved() }
+        else if id == "craft" { navigate.craftGift() }
+        else if id == "moveToGifts" { navigate.moveToGifts() }
+        else if id == "makeOffer" { navigate.giftOffer() }
+        if id == "pin" && pinned == true {
+            ui.toast(l10n("Gift.Tooltip.Unpinned"))
+        } else if id == "pin" && pinned == false {
+            ui.toast(l10n("Gift.Tooltip.Pinned"))
+        }
+    }
 }
 
 on tableLink(target) {
     if target == "owner" || substring(target, 0, 5) == "peer:" {
-        starGiftNft.openTablePeer(target)
+        navigate.giftPeer(target)
     } else if target != "" {
         navigate.link(target)
     }
 }
 
-component CraftAboutFeature(id, image, title, description) {
-    ZStack(alignment: .topLeading) {
-        Image(image).frame(width: 24, height: 24).accessibility(role: "none")
-        VStack(spacing: 4, alignment: .leading) {
-            Text(l10n(title)).font(size: 13, weight: .medium).color(.text).padding(bottom: 1)
-            Text(l10n(description)).font(.body).color(.secondary).padding(bottom: 1)
-        }.padding(leading: 40)
-    }.frame(minHeight: 24).fillWidth().accessibility(l10n(title), role: "staticText", value: l10n(description)).id(id)
+func giftTableBadge(color, action, text) = ["text": text, "color": color, "bg": substring(color, 0, 1) == "#" ? substring(color, 0, 7) + "33" : color + "@0.2", "action": action]
+
+func rarityPercent(permille) = permille == 0 ? "<0.1%"
+    : permille % 10 == 0 ? str(permille / 10) + "%"
+    : str(floor(permille / 10)) + "." + str(permille % 10) + "%"
+
+func rarityBadge(rarity) = rarity == "rare" ? giftTableBadge("#25a3b9ff", "", l10n("Gift.Unique.Rarity.Rare"))
+    : rarity == "epic" ? giftTableBadge("#af52deff", "", l10n("Gift.Unique.Rarity.Epic"))
+    : rarity == "legendary" ? giftTableBadge("#d57e32ff", "", l10n("Gift.Unique.Rarity.Legendary"))
+    : rarity == "uncommon" ? giftTableBadge("#22b447ff", "", l10n("Gift.Unique.Rarity.Uncommon"))
+    : giftTableBadge("accent", "", rarityPercent(rarity))
+
+func attributeRow(attribute) = ["kind": attribute.kind, "id": attribute.kind + "." + str(attribute.index),
+    "value": (attribute.name ?? attribute.value), "badge": rarityBadge(attribute.rarity),
+    "spans": data.header.uniqueTitle == nil ? nil : [linkSpan((attribute.name ?? attribute.value), "accentIcon", "tg://gifts?collection=" + percentEncode(data.header.uniqueTitle, "unreserved")
+        + "&" + (attribute.kind == "pattern" ? "symbol" : attribute.kind) + "=" + percentEncode((attribute.name ?? attribute.value), "unreserved"))]]
+
+func attributeLabels() = [
+    "model": l10n("Gift.Unique.Model"),
+    "pattern": l10n("Gift.Unique.Symbol"),
+    "backdrop": l10n("Gift.Unique.Backdrop")
+]
+
+func tableRowLabel(row, labels) = row.left ?? labels[row.kind]
+
+func tableLabelWidth(labels) = reduce(filter(labels, label => label != nil && label != ""), 0, (widest, label) => max(widest, text.measure(label, 13, 340 / 1.5 - 40)[0] + 20))
+
+func middleDots(text) = count(text) > 20 ? substring(text, 0, 8) + "..." + substring(text, count(text) - 9) : text
+
+func linkSpan(text, color, link) = link != nil && link != ""
+    ? ["text": text, "size": 13, "weight": "medium", "color": color, "link": link]
+    : ["text": text, "size": 13, "weight": "medium", "color": color]
+
+func ownerSpans(owner, color) = owner.title != nil ? [linkSpan(owner.title, color, "owner")]
+    : owner.address != nil ? [linkSpan(middleDots(owner.address), color, owner.link)]
+    : owner.fullAddress != nil ? addressGridSpans(owner.fullAddress, owner.link) : nil
+
+func addressSeparator(index) = index == 0 ? "" : index % 4 == 0 ? "\n" : " "
+
+func addressPieces(address) = reduce(range(ceil(count(address) / 4)), [], (pieces, index) => pieces
+    + (index == 0 ? [] : [["text": addressSeparator(index), "color": "text"]])
+    + [["text": substring(address, index * 4, min(count(address), index * 4 + 4)), "color": (floor(index / 4) + index % 4) % 2 == 0 ? "text" : "secondary"]])
+
+func joinedSpan(spans, piece, link) = (last(spans).color == piece.color)
+    ? (slice(spans, 0, count(spans) - 1) + [[...last(spans), "text": last(spans).text + piece.text]])
+    : (spans + [[...piece, "size": 13, "weight": "medium", "mono": true, "link": link]])
+
+func addressGridSpans(address, link) = reduce(addressPieces(address), [], (spans, piece) => joinedSpan(spans, piece, link))
+
+func giftDiscount(usdCents, price, starsRate, tonRate) {
+    let rate = price.ton ? tonRate : starsRate
+    let usd = (usdCents ?? 0) / 100.0
+    let valuation = (rate ?? 0) <= 0 || (price.value ?? 0) <= 0 ? 0 : price.ton ? round(usd / rate * 100.0) / 100.0 : round(usd / (rate / 1000.0 / 100.0))
+    let amount = price.ton ? (price.value ?? 0) / 1000000000.0 : price.value
+    return valuation > 0 ? round((valuation - amount) / valuation * 100.0) : nil
 }
 
-component CraftingChance(c, failed) {
-    ZStack(alignment: .topLeading) {
-        Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 -3 40 43'><path d='M 7.272 28.728 A 18 18 0 1 1 32.728 28.728' fill='none' stroke='white' stroke-opacity='0.15' stroke-width='2' stroke-linecap='round'/></svg>").frame(width: 40, height: 43).margin(top: -3)
-        Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 -3 40 43'><path d='M 7.272 28.728 A 18 18 0 1 1 32.728 28.728' fill='none' stroke='white' stroke-opacity='0.9' stroke-width='2' stroke-linecap='round'/></svg>").stroke(start: 0, end: c.ring).frame(width: 40, height: 43).margin(top: -3)
-        if c.kind == "backdrop" {
-            Rect().frame(width: 28, height: 28).cornerRadius(14).gradient(colors: c.colors, type: "radial").margin(top: 2, leading: 6)
-        } else {
-            Media(c.image).frame(width: 20, height: 20).margin(top: 6, leading: 10)
-        }
-        ZStack(alignment: .topLeading) {
-            Text(c.pill).font(size: 8, weight: "medium").color("#ffffff").lineLimit(1).margin(top: 3, leading: 3)
-        }.frame(width: c.pillW, height: c.pillH).background("#1a1a2e").cornerRadius(c.pillH / 2).margin(top: 40 - c.pillH, leading: round((40 - c.pillW) / 2))
-    }.frame(width: 40, height: 40)
-        .pressScale(1.03)
-        .accessibility(c.pill, role: "button")
-        .onTap { if !failed { giftCrafting.chance(c.index) } }
-        .id("craftingChance." + c.id)
-        .margin(top: c.y, leading: c.x)
+func giftValueSpans(table) {
+    let weekly = table.usdCents != nil && (table.weekAgoUsdCents ?? 0) > 0
+    let percent = weekly ? round((table.usdCents - table.weekAgoUsdCents) / table.weekAgoUsdCents * 100.0)
+        : giftDiscount(table.usdCents, table.price, giftStarsRate, giftTonRate)
+    let label = percent == nil ? "" : (percent > 0 ? "+" : percent < 0 ? "−" : "") + str(abs(percent)) + "%"
+    return percent == nil ? nil : [["text": weekly ? l10n("Gift.Unique.ValueThisWeek", label) : label, "size": 13,
+             "color": percent > 0 ? "greenUI" : percent < 0 ? "redUI" : "text"]]
 }
 
-component CraftingLostGift(g, liquid) {
-    ZStack(alignment: .topLeading) {
-        if liquid {
-            Rect().frame(width: 60, height: 60).glass(radius: 10, tint: g.glassTint, shadow: false)
-        }
-        Image(g.backdrop).frame(width: 58, height: 58).margin(top: 1, leading: 1)
-        Media(g.sticker).frame(width: 36, height: 36).margin(top: 12, leading: 12)
-        Rect().frame(width: 60, height: 60).background("#8B000066")
-        ZStack(alignment: .topLeading) {
-            if liquid {
-                Rect().frame(width: 29, height: 29).glass(radius: 0, tintAlpha: 0.2, appearance: "dark").mask(image: "icon.giftRibbon")
-            }
-            Image(g.ribbonArt).frame(width: 29, height: 29).contentMode("stretch")
-            Image(g.ribbonText).frame(width: 29, height: 29).contentMode("stretch")
-        }.frame(width: 29, height: 29).margin(leading: 31)
-    }.frame(width: 60, height: 60).cornerRadius(10).clip()
-        .accessibility(g.title, role: "image")
-        .id("craftingLost." + g.id)
-        .keyframes(scale: [0.35, 1], duration: 0.35, curve: "easeOut")
+func linkedTable(d) {
+    let t = d.table
+    let standalone = d.mode == "quickLook" && d.hasGiftAddress && !d.hasHostPeer && d.ownerIsAddress
+    let owner = t.owner ?? (t.ownerName == nil ? nil
+        : standalone && t.transferAddress != nil ? ["fullAddress": t.transferAddress, "linkAddress": t.ownerName]
+        : t.isTonOwner ? ["address": t.ownerName] : ["value": t.ownerName])
+    let chain = d.hasHostPeer && d.hasGiftAddress ? ["address": d.giftAddress] : t.blockchainOwner
+    return t == nil ? nil : [...t, "price": d.header.onSale ?? (giftPrice(d) == nil ? nil : ["ton": giftPrice(d).currency != "stars", "value": giftPrice(d).value]), "approximateValue": t.approximateValue ?? standalone,
+        "owner": owner == nil ? nil : [...owner, "link": explorerLink(owner.linkAddress ?? owner.address)],
+        "blockchainOwner": chain == nil ? nil : [...chain, "link": explorerLink(chain.address)]]
 }
 
-component CraftingArea(a) {
-    ZStack(alignment: .topLeading) {
-        Rect().frame(width: a.width, height: a.height)
-            .gradient(colors: a.failed ? ["#4A241B", "#2A120F"] : [a.sure ? "#1B3C3D" : "#253144", "#232E3F"], start: [0.5, 0], end: [0.5, 1])
-        Rect().frame(width: 400, height: 400)
-            .gradient(colors: [a.failed ? "#8B00004d" : "#6C5CE733", "#00000000"], type: "radial")
-            .margin(top: -73, leading: (a.width - 400) / 2)
-
-        Media("giftCrafting:cube").frame(width: a.width - 40, height: 154).margin(top: 50, leading: 20).id("craftingCube")
-
-        Text(a.title).font(size: 14, weight: "medium").color("#ffffff").textAlign(.center)
-            .frame(width: a.width - 40).margin(top: 15, leading: 20).id("craftingTitle")
-
-        Text(spans: a.desc).textAlign(.center).frame(width: a.width - 40)
-            .margin(top: a.descY, leading: 20)
-            .opacity(a.failed ? 0 : 1).animation(duration: 0.25, curve: "easeOut")
-            .accessibility(a.descSpoken, role: "staticText")
-            .id("craftingDescription")
-
-        for c in slice(a.chances, 0, 12) key c.id {
-            CraftingChance(c: c, failed: a.failed).opacity(a.failed ? 0 : 1).animation(duration: 0.25, curve: "easeOut")
-        }
-
-        ZStack(alignment: .topLeading) {
-            Text(spans: a.variants).textAlign(.center).margin(top: a.vty, leading: a.vtx)
-            Image("giftCrafting:chevron").frame(width: 6, height: 10).margin(top: a.vcy, leading: a.vcx)
-        }.frame(width: a.vw, height: a.vh).background(a.vfill).border(a.vborder, 1).cornerRadius(a.vh / 2)
-            .pressScale(1.03)
-            .accessibility(a.variantsLabel, role: "button")
-            .onTap { if !a.failed { giftCrafting.models() } }
-            .margin(top: a.vy, leading: a.vx)
-            .opacity(a.failed ? 0 : 1).animation(duration: 0.25, curve: "easeOut")
-            .id("craftingVariants")
-
-        if a.failed {
-            ZStack(alignment: .topLeading) {
-                Text(a.failedTitle).font(size: 20, weight: "medium").color("#FF4444").textAlign(.center).lineLimit(1)
-                    .frame(width: a.width - 40).margin(top: a.failedTitleY, leading: 20)
-                    .keyframes(y: [20, 0], duration: 0.25, curve: "easeOut")
-                    .id("craftingFailedTitle")
-                Text(spans: a.failedDesc).textAlign(.center).frame(width: a.width - 40).margin(top: a.failedDescY, leading: 20)
-                    .keyframes(y: [20, 0], duration: 0.25, curve: "easeOut")
-                    .id("craftingFailedDescription")
-                ZStack(alignment: .topLeading) {
-                    for g in slice(a.lost, 0, 4) key g.id {
-                        ZStack { CraftingLostGift(g: g, liquid: a.liquid) }.frame(width: 60, height: 60)
-                            .keyframes(opacity: [0, 1], duration: 0.2, curve: "easeOut")
-                            .margin(leading: g.x)
-                    }
-                }.frame(width: a.width, height: 60).margin(top: a.failedGiftsY)
-                    .keyframes(y: [20, 0], duration: 0.25, curve: "easeOut")
-                    .id("craftingFailedGifts")
-            }.frame(width: a.width, height: a.height)
-                .keyframes(opacity: [0, 1], duration: 0.25, curve: "easeOut")
-                .id("craftingFailedContainer")
-        }
-
-        ZStack(alignment: .topLeading) {
-            Rect().frame(width: a.width - 40, height: 40).cornerRadius(20)
-                .gradient(colors: a.button.colors, start: [0, 0.5], end: [1, 0.5])
-                .border(a.failed ? "#ffffff33" : "#00000000", a.failed ? 1 : 0)
-                .opacity(a.button.enabled ? 1 : 0.5)
-            if !a.failed {
-                Media("giftCrafting:effect").frame(width: a.width - 10, height: 70).margin(top: -15, leading: -15)
-            }
-            VStack(spacing: 2, alignment: .center) {
-                Text(a.button.title).font(size: a.failed ? 14 : 13, weight: "medium").color(a.button.titleColor).lineLimit(1).textAlign(.center)
-                if a.button.sub {
-                    Text(a.button.subtitle).font(size: 11).color(a.button.subtitleColor).lineLimit(1).textAlign(.center)
-                }
-            }.frame(width: a.width - 40, height: 40).offsetY(a.button.sub ? 1 : 0).pixelCenter().opacity(a.button.enabled ? 1 : 0.5)
-        }.frame(width: a.width - 40, height: 40)
-            .pressScale(1.03)
-            .accessibility(a.button.label, role: "button")
-            .onTap { if a.button.enabled { giftCrafting.craft() } }
-            .margin(top: a.craftY, leading: 20)
-            .id("craftingButton")
-
-        ImageButton(image: "giftCrafting:close", width: 36, height: 36, scale: 1.03).glass(radius: 18)
-            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { giftCrafting.dismiss() }
-            .margin(top: 10, leading: 10).id("craftingDismiss")
-        ImageButton(image: "giftCrafting:info", width: 36, height: 36, scale: 1.03).glass(radius: 18)
-            .accessibility(l10n("VoiceOver.Common.Info"), role: "button").onTap { giftCrafting.info() }
-            .margin(top: 10, leading: a.width - 46).id("craftingInfo")
-    }.frame(width: a.width, height: a.height).clip()
+func giftValue(table) {
+    let amount = format.currency(table.valueAmount, table.valueCurrency, table.approximateValue && !integratedGift(data)) ?? ""
+    let display = integratedGift(data) && table.valueCurrency == "UZS" ? formatUnits(table.valueAmount, 2, 2, 2, ",", " ") + " UZS" : amount
+    return (table.approximateValue ? "~" : "") + display
 }
 
-component HeaderActionButton(a, tint) {
-    if a.useGlass {
-        Button {
-            ZStack(alignment: .top) {
-                VStack(spacing: 0, alignment: .center) {
-                    Image(a.icon).accessibility(role: "none")
-                }.padding(top: 5).fillWidth()
-                VStack(spacing: 0, alignment: .center) {
-                    Spacer()
-                    Text(spans: a.titleSpans).lineLimit(1).padding(bottom: 10)
-                }.frame(height: 60).fillWidth()
-            }.frame(height: 60).fillWidth()
-        }.spacing(0).grow().frame(height: 60)
-            .glass(radius: 20, tint: tint != "" ? tint : nil, appearance: "light")
-            .pressOpacity(1)
-            .accessibility(a.label, role: "button")
-            .onTap { starGiftNft.action(a.id, "closeNow") }
-            .id("action." + a.id)
-    } else {
-        Button {
-            ZStack(alignment: .top) {
-                VStack(spacing: 0, alignment: .center) {
-                    Image(a.icon).accessibility(role: "none")
-                }.padding(top: 5).fillWidth()
-                VStack(spacing: 0, alignment: .center) {
-                    Spacer()
-                    Text(spans: a.titleSpans).lineLimit(1).padding(bottom: 10)
-                }.frame(height: 60).fillWidth()
-            }.frame(height: 60).fillWidth()
-        }.spacing(0).grow().frame(height: 60)
-            .background(a.fill)
-            .cornerRadius(20, curve: "continuous")
-            .pressScale(1.03).pressOpacity(1)
-            .accessibility(a.label, role: "button")
-            .onTap { starGiftNft.action(a.id, "closeNow") }
-            .id("action." + a.id)
-    }
+func giftTableRows(table) {
+    let blockchainOwner = table.blockchainOwner != nil
+    let left = l10n(blockchainOwner ? "Gift.Unique.Telegram" : "Gift.Unique.Owner")
+    let owner = table.owner
+    let ownerRow = ["id": "owner", "left": left, "spans": ownerSpans(owner, "accentIcon"), "value": owner.value ?? "—",
+                    "valueRole": owner == nil ? "secondary" : "primary", "maxLines": table.isTonOwner ? 3 : 1,
+                    "leftAvatar": owner.leftAvatar, "rightStatus": owner.rightStatus, "rightStatusWidth": owner.rightStatusWidth]
+    let chainOwner = table.blockchainOwner
+    let top = blockchainOwner ? [["id": "blockchainOwner", "left": l10n("Gift.Unique.Owner"), "spans": [linkSpan(middleDots(chainOwner.address), "accentIcon", chainOwner.link)]], ownerRow] : [ownerRow]
+    let availability = table.availability
+    let grouped = integratedGift(data) && availability != nil
+    let availabilityRow = availability == nil ? nil : ["id": "availability", "left": l10n(grouped ? "Star.Auction.Preview.Quantity" : "Star.Transaction.Availability"),
+        "value": grouped ? replace(l10n("Star.Transaction.GiftUpgrade.Issued", formatUnits(availability.issued, 0, 0, 0, ".", " "), formatUnits(availability.total, 0, 0, 0, ".", " ")), "/", l10n("Star.Transaction.Availability.OfText", "", ""))
+        : l10n("Star.Transaction.GiftUpgrade.Issued", formatNumber(availability.issued) ?? "", formatNumber(availability.total) ?? "")]
+    let valueRow = table.valueAmount == nil || (table.valueCurrency ?? "") == "" ? nil : ["id": "value", "left": l10n("StarGift.Value.Row.Label"), "spans": giftValueSpans(table),
+        "value": giftValue(table),
+        "badge": giftTableBadge("accent", "value", l10n("StarGift.Value.Row.Badge"))]
+    let originalInfo = table.originalInfo == nil ? nil : ["id": "originalInfo", "left": "", "spans": originalInfoSpans(table.originalInfo), "canDelete": table.originalInfo.canDelete]
+    let giftText = table.giftText == nil ? nil : ["id": "giftText", "left": "", "spans": giftMessageSpans(table.giftText.text, table.giftText.entities, [:])]
+    let attributes = table.attributes ?? []
+    let ordered = integratedGift(data) ? filter(attributes, a => a.kind == "model") + filter(attributes, a => a.kind == "pattern") + filter(attributes, a => a.kind != "model" && a.kind != "pattern") : attributes
+    return table == nil ? [] : top + map(ordered, attribute => attributeRow(attribute))
+        + filter([availabilityRow, valueRow, originalInfo, giftText], row => row != nil)
 }
 
-component GiftTableRow(row, leftWidth, last = true) {
-    if row.left != "" {
-        HStack(spacing: 0, alignment: .center) {
-            HStack(spacing: 0, alignment: .center) {
-                Text(row.left).font(.body).color(.text).padding(h: 10)
-                Spacer()
-            }.pixelCenter("round").frame(width: leftWidth).fillHeight().background("separator@0.3").border(.separator, trailing: 1)
-            HStack(spacing: 0, alignment: .center) {
-                if row.leftAvatar != "" {
-                    Image(row.leftAvatar).frame(width: 20, height: 20).cornerRadius(10).clip().padding(trailing: 5).accessibility(role: "none")
-                }
-                if row.spans != nil {
-                    Text(spans: row.spans).font(.body).color(.text).lineLimit(row.maxLines).onLink { emit("tableLink", url) }.padding(v: 12)
-                } else {
-                    Text(row.value).font(.body).color(row.valueColor).lineLimit(row.maxLines).padding(v: 12)
-                }
-                if row.rightStatus != "" {
-                    Media(row.rightStatus).frame(width: row.rightStatusWidth, height: 16)
-                }
-                if row.badge != nil {
-                    Spacer().frame(width: 6)
-                    Button {
-                        Text(row.badge.text).font(size: 11).color(row.badge.color).lineLimit(1)
-                    }.spacing(0).justify(.center).padding(h: 5, v: 2)
-                        .background(row.badge.bg).cornerRadius(999, curve: "continuous")
-                        .pressScale(1.03).pressOpacity(1)
-                        .accessibility(row.left + ", " + row.badge.text, role: "button")
-                        .onTap {
+on giftTableRowTap2(row) {
                             if row.badge.action == "value" {
-                                starGiftNft.openValue()
+                                emit("openValue")
                             } else {
-                                starGiftNft.showModels(row.badge.action)
+                                let actions = ["model": "models", "pattern": "symbols", "backdrop": "backdrops"]
+                                navigate.giftTrait(actions[row.kind])
                             }
                         }
-                        .id("badge." + row.id)
-                }
-                Spacer()
-            }.pixelCenter("round").padding(h: 10).fillWidth()
-        }.frame(minHeight: row.minHeight).fillWidth().border(.separator, bottom: last ? 0 : 1).id("row." + row.id)
-    } else {
-        HStack(spacing: 0, alignment: .center) {
-            if row.spans != nil {
-                Text(spans: row.spans).font(.body).color(.text).onLink { emit("tableLink", url) }.fillWidth()
+
+on giftTableRowTap() { gifts.dropOriginal() }
+
+component GiftTableRow(row, label, leftWidth, last = true) {
+    GiftNftGiftTableRow(row: row, label: label, leftWidth: leftWidth, last: last, working: working, integrated: integratedGift(data))
+}
+
+component GiftDetailBody(metrics) {
+            ScrollPage(role: "card") {
+                VStack(spacing: 0, alignment: .leading) {
+            if data.ready {
+                let h = giftHeader(data)
+                        let actions = giftQuickActions(data)
+                        let hasActions = count(actions) > 0
+                        let extra = data.hasUniqueGift && data.mode != "previewWear" ? metrics.extra : 0
+                        let headerHeight = giftHeaderHeight(h, hasActions) + extra
+                        let stackedSale = stacksSaleAboveInfo(h)
+                        let titleTop = (hasActions ? 145 : 140) + extra
+                        ZStack(alignment: .topLeading) {
+                            if integratedGift(data) && metrics.previewTint != nil {
+                                AccentPreviewBackdrop(color: (h.glassTint ?? "") == "" ? metrics.previewTint : h.glassTint).frame(height: headerHeight).fillWidth()
+                            }
+                            if h.backdropKey != "" {
+                                Picture(name: h.backdropKey).frame(height: headerHeight).fillWidth().accessibility(role: "none").id("headerBackdrop")
+                    }
+                            if data.mode == "previewWear" {
+                                if h.avatarKey != "" {
+                            VStack(spacing: 0, alignment: .center) {
+                                        Avatar(image: h.avatarKey, size: 100, shape: .circle).id("headerAvatar")
+                                    }.padding(top: 30).fillWidth()
+                        }
+                            } else if h.modelKey != "" {
+                                VStack(spacing: 0, alignment: .center) {
+                                    Media(h.modelKey).value(h.modelRev).frame(width: 100 + extra * 2, height: 100 + extra * 2).pressScale(1.03).id("headerGift")
+                                }.padding(top: 30 - extra / 2).fillWidth()
+                    }
+                            VStack(spacing: 0, alignment: .center) {
+                                if data.mode == "previewWear" {
+                                    HStack(spacing: 2, alignment: .top) {
+                                        CollectibleTitle(variant: .compact, h: h)
+                                        if h.modelKey != "" {
+                                            Media(h.modelKey).value(h.modelRev).frame(width: 25, height: 25).offsetY(-3).pressScale(1.03)
+                                                .onTap { ui.toast(wearTooltip(h.wearGift)) }
+                                                .accessibility(wearTooltip(h.wearGift), role: "button")
+                                                .id("wearBadge")
+                                }
+                                    }.padding(h: pageInset).offsetX(3)
+                        } else {
+                                    if count(h.titleHostSpans) > 0 {
+                                        ZStack(alignment: .top) {
+                                            CollectibleTitle(variant: .host, h: h)
+                                        }.pixelCenter("round").fillWidth()
+                            } else {
+                                        CollectibleTitle(variant: .standard, h: h)
+                            }
+                        }
+                                Spacer().frame(height: 5)
+                                if h.hasOnSale {
+                                    let caption = onSaleCaption(h.onSaleCaption)
+                                    let pillWidth = caption.width + 16
+                            VStack(spacing: 0, alignment: .center) {
+                                        GiftNftOnSalePill(caption: caption, pillWidth: pillWidth, h: h)
+                                    }.pixelCenter("round").fillWidth()
+                                    if stackedSale {
+                                        Spacer().frame(height: 6)
+                            }
+                        }
+                                if h.variants != nil {
+                                    Spacer().frame(height: 5)
+                                    GiftNftVariantsPill(h: h, variantSpans: variantSpans(h.variants))
+                                } else if !h.hasOnSale || stackedSale {
+                            VStack(spacing: 0, alignment: .center) {
+                                        if h.senderName != nil {
+                                    ButtonFrame {
+                                                GiftNftHeaderInfo(h: h, headerInfoSpans: headerInfoSpans(h))
+                                            }.spacing(0).pressOpacity(1).onTap { navigate.giftSender() }.id("headerSender")
+                                        } else if h.authorName != nil {
+                                            let info = giftInfo(data, h)
+                                            if h.authorPillColor != "" || (metrics.authorPill && h.authorName != "" && info == "@" + h.authorName) {
+                                                GiftNftHeaderAuthor(info: info, h: h)
+                                            } else {
+                                                ButtonFrame {
+                                                    TintedLabel(text: info, font: "body", ink: "white@0.8").textAlign(.center)
+                                                }.spacing(0).pressOpacity(1).onTap { navigate.giftAuthor("headerAuthor") }.id("headerAuthor")
+                                            }
+                                        } else {
+                                            let info = giftInfo(data, h)
+                                            if info != "" {
+                                                TintedLabel(text: info, font: "body", ink: "white@0.8").textAlign(.center).padding(h: pageInset).fillWidth().id("headerInfo")
+                                            }
+                                        }
+                                    }.justify(.start).frame(height: 20).fillWidth()
+                                }
+                                if h.giftMessage != nil {
+                                    Spacer().frame(height: h.giftMessage.integrated ? 11 : 4)
+                                    ZStack(alignment: .center) {
+                                        HStack(spacing: 6, alignment: .bottom) {
+                                            let body = h.giftMessage
+                                            if body.avatar != "" {
+                                                ButtonFrame {
+                                                    Avatar(image: body.avatar, size: 20, shape: .circle)
+                                                }.spacing(0).pressOpacity(1).onTap { navigate.giftSender() }.id("messageAvatar")
+                                            } else {
+                                                Spacer().frame(width: 20, height: 20)
+                                            }
+                                            ZStack(alignment: .topLeading) {
+                                                GiftMessageBubble(body: body, messageBubblePath: messageBubblePath(body.bubbleWidth, body.bubbleHeight))
+                                                VStack(spacing: 0, alignment: .center) {
+                                                    GiftNftMessageText(body: body)
+                                                }.justify(.center).pixelCenter("pixel").frame(width: body.bubbleWidth - 6, height: body.bubbleHeight).offset(x: 6, y: 0)
+                                            }.frame(width: body.bubbleWidth, height: body.bubbleHeight)
+                                        }
+                                    }.pixelCenter("round").fillWidth().padding(h: h.integrated ? 24 : 40).id("headerMessage")
+                                }
+                            }.padding(top: titleTop).fillWidth()
+                            if hasActions {
+                                VStack(spacing: 0, alignment: .center) {
+                                    Spacer()
+                                    HStack(spacing: 10, alignment: .center) {
+                                        for a in actions key a.id {
+                                            GiftActionTile(id: a.id, icon: a.icon, title: a.titleSpans, label: a.label, glass: a.useGlass, tint: h.craftGlassTint != "" ? h.craftGlassTint : nil, fill: a.fill ?? "", busy: unlisting && !menuAction && a.id == "unlist")
+                                        }
+                                    }.padding(h: 10, bottom: 10).fillWidth()
+                                }.frame(height: headerHeight).fillWidth().id("ownerActions")
+                            }
+                        }.frame(height: headerHeight).fillWidth().clip().id("header")
+
+                        if data.giftAddress != "" && data.hasHostPeer {
+                            Label(text: l10n("StarGift.OnBlockchain.Info"), role: .caption).accessibility(role: "").markdown().textAlign(.center)
+                                .onLink { navigate.link(explorerLink(data.giftAddress)) }
+                                .padding(h: 34, v: 15).fillWidth().id("topBlockchainInfo")
+                        } else {
+                            Spacer().frame(height: metrics.tableTop)
+                        }
+
+                        if data.converted {
+                            let rows = giftTableRows(linkedTable(data))
+                            let labels = attributeLabels()
+                            let leftWidth = tableLabelWidth(map(rows, row => tableRowLabel(row, labels)))
+                            VStack(spacing: 0, alignment: .leading) {
+                                GiftNftTableFrame(integrated: integratedGift(data)) {
+                                    VStack(spacing: 0, alignment: .leading) {
+                                        for row, i in rows key row.id {
+                                            GiftTableRow(row: row, label: tableRowLabel(row, labels), leftWidth: leftWidth, last: i == count(rows) - 1)
+                                        }
+                                    }.fillWidth()
+                                }.fillWidth()
+                            }.padding(h: metrics.tableInset).fillWidth().id("attributesTable")
+
+                            if data.profileSaved != nil && !data.acceptsOnchainGift && !hasNextUpgradeGift(data) {
+                                Label(text: l10n(data.profileSaved ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile"), role: .primary, tone: .muted)
+                                    .accessibility(role: "").markdown().textAlign(.center)
+                                    .onLink { gifts.toggleSaved() }
+                                    .padding(h: 34, v: 15).fillWidth().id("profileVisibility")
+                            }
+                            if data.giftAddress != "" && !data.hasHostPeer && data.ownerIsAddress && data.mode != "quickLook" {
+                                Label(text: l10n("StarGift.OnBlockchain.Info"), role: .primary, tone: .muted).accessibility(role: "").markdown().textAlign(.center)
+                                    .onLink { navigate.link(explorerLink(data.giftAddress)) }
+                                    .padding(h: 34, v: 15).fillWidth().id("bottomBlockchainInfo")
+                            }
+                        } else {
+                            VStack(spacing: 0, alignment: .center) {
+                                let wearing = data.mode == "previewWear"
+                                let wearTitle = wearing ? l10n("Star.Nft.Wear.Title", wearTooltip(h.wearGift)) : ""
+                                if wearTitle != "" {
+                                    Label(text: wearTitle, role: .titleMedium).textAlign(.center)
+                                        .padding(h: pageInset).fillWidth().id("wearTitle")
+                                    Spacer().frame(height: 5)
+                                    Label(text: l10n("Star.Nft.Wear.Info"), role: .primary).textAlign(.center)
+                                        .padding(h: pageInset).fillWidth().id("wearInfo")
+                                    Spacer().frame(height: 20)
+                                }
+                                OptionsList(options: wearing ? wearOptions() : upgradeOptions(contains(["preview", "quickLook", "craftSuccess"], data.mode)), spacing: 20).padding(h: pageInset).id("options")
+                                if data.mode == "upgrade" {
+                                    let hasComment = (data.transactionTitle ?? "") != ""
+                                    let nameOptionTitle = l10n(hasComment ? "Gift.Upgrade.AddNameAndComment" : "Gift.Upgrade.AddName")
+                                    Spacer().frame(height: 23)
+                                    ButtonFrame {
+                                        HStack(spacing: 10, alignment: .top) {
+                                            Checkbox(selected: keepOriginalInfo)
+                                            Label(text: nameOptionTitle, role: .secondary).padding(top: 2)
+                                        }
+                                    }.spacing(0).frame(height: 22).pressOpacity(1)
+                                        .accessibility(nameOptionTitle, role: "checkBox", value: keepOriginalInfo)
+                                        .onTap { keepOriginalInfo = !keepOriginalInfo }
+                                        .id("nameToggle")
+                                } else {
+                                    Spacer().frame(height: 20)
+                                }
+                            }.fillWidth().id("infoSection")
+                        }
+
+                        if !okHidden(data) && !integratedGift(data) {
+                            SectionGap()
+                        }
+                    }
+                }.fillWidth()
+            }
+}
+
+GiftNftLayout(integrated: integratedGift(data)) {
+    slot layout(metrics) {
+        ZStack(alignment: .topLeading) {
+            if data.ready && integratedGift(data) && !okHidden(data) {
+                VStack(spacing: 0) {
+                    GiftDetailBody(metrics: metrics)
+                    GiftDetailAction(title: okTitle(data), enabled: button.enabled, loading: button.loading ?? false)
+                }.fillWidth().fillHeight()
             } else {
-                Text(row.value).font(.body).color(row.valueColor).fillWidth()
+                GiftDetailBody(metrics: metrics)
             }
-            if row.canDelete {
-                ImageButton(image: "starGiftNftIcon:delete", scale: 1.03)
-                    .padding(leading: 6)
-                    .accessibility(l10n("StarGift.RemoveDescriptionTitle"))
-                    .onTap { starGiftNft.deleteOriginalInfo() }
-                    .id("deleteOriginalInfo")
+
+            if data.ready {
+                let h = giftHeader(data)
+                let hasGiftActions = data.hasUniqueGift && data.mode != "previewWear"
+                let craftDemo = !data.menu.canManage || (data.menu.ownerIsPeer && !data.menu.ownerIsAccount)
+                let canDemoCraft = data.mode == "quickLook" && !data.acceptsOnchainGift && !hasNextUpgradeGift(data) && !data.isConfirmingOnchainSale
+                let closeIcon = h.darkIcon ? "theme:Icon_Pip_Close:black" : "theme:Icon_Pip_Close:white"
+                let actionsIcon = giftIcon("actions", h.darkIcon)
+                let anvilIcon = giftIcon("anvil", h.darkIcon)
+                GiftNftChrome(integrated: integratedGift(data)) {
+                    slot dismissControl() {
+                        SheetIconButton(image: closeIcon, tint: h.glassTint != "" ? h.glassTint : nil, appearance: metrics.iconAppearance ?? "light")
+                            .accessibility(l10n("VoiceOver.Common.Close"))
+                            .onTap { emit("dismiss") }
+                            .id("dismiss")
+                    }
+                    slot actions() {
+                        if hasGiftActions && data.menu.hasCraftChance && (!craftDemo || canDemoCraft) {
+                            ZStack(alignment: .top) {
+                                GiftNftCraftButton(anvilIcon: anvilIcon, h: h, craftDemo: craftDemo)
+                            }.frame(width: 36, height: 36)
+                        }
+                        if hasGiftActions {
+                            ZStack {
+                                SheetIconButton(image: !unlisting || !menuAction ? actionsIcon : "", tint: h.glassTint != "" ? h.glassTint : nil, appearance: metrics.iconAppearance ?? "light")
+                                    .busy(unlisting && menuAction)
+                                    .tapOnPress()
+                                    .accessibility(l10n("VoiceOver.Common.More"))
+                                    .onTap { if canClose { ui.menu("headerMenu", giftMenuItems(data)) } }
+                                    .id("actionsButton")
+                                if unlisting && menuAction { RowSpinner().hitThrough() }
+                            }.frame(width: 36, height: 36)
+                        }
+                    }
+                }
             }
-        }.pixelCenter("round").padding(h: 10, v: 12).frame(minHeight: 40).fillWidth().border(.separator, bottom: last ? 0 : 1).id("row." + row.id)
+        }.fillWidth().fillHeight()
     }
 }
 
-ZStack(alignment: .topLeading) {
-    ScrollView {
-        VStack(spacing: 0, alignment: .leading) {
-            if data.ready {
-                if data.mode == "crafting" {
-                    CraftingArea(a: craft).id("craftingArea")
-                } else {
-                    let h = data.header
-                    let hasActions = count(h.actions) > 0
-                    let titleTop = hasActions ? 145 : 140
-                    ZStack(alignment: .topLeading) {
-                        if h.backdropKey != "" {
-                            Image(h.backdropKey).frame(height: h.height).fillWidth().accessibility(role: "none").id("headerBackdrop")
-                        }
-                        if data.mode == "previewWear" {
-                            if h.avatarKey != "" {
-                                VStack(spacing: 0, alignment: .center) {
-                                    Image(h.avatarKey).frame(width: 100, height: 100).cornerRadius(50).clip().id("headerAvatar")
-                                }.padding(top: 30).fillWidth()
-                            }
-                        } else if h.modelKey != "" {
-                            VStack(spacing: 0, alignment: .center) {
-                                Media(h.modelKey).value(h.modelRev).frame(width: 100, height: 100).pressScale(1.03).id("headerGift")
-                            }.padding(top: 30).fillWidth()
-                        }
-                        VStack(spacing: 0, alignment: .center) {
-                            if data.mode == "previewWear" {
-                                HStack(spacing: 2, alignment: .top) {
-                                    Text(spans: h.titleSpans).textAlign(.center).id("headerTitle")
-                                    if h.modelKey != "" {
-                                        Media(h.modelKey).value(h.modelRev).frame(width: 25, height: 25).offsetY(-3).pressScale(1.03)
-                                            .onTap { ui.toast(h.wearTooltip) }
-                                            .accessibility(h.wearTooltip, role: "button")
-                                            .id("wearBadge")
-                                    }
-                                }.padding(h: pageInset).offsetX(3)
-                            } else {
-                                if count(h.titleHostSpans) > 0 {
-                                    ZStack(alignment: .top) {
-                                        Text(spans: h.titleHostSpans).textAlign(.leading).padding(h: 2)
-                                            .frame(width: h.titleWidth + 4, height: h.titleHeight).id("headerTitle")
-                                    }.pixelCenter("round").fillWidth()
-                                } else {
-                                    Text(spans: h.titleSpans).font(size: 18, weight: .medium).textAlign(.center).padding(h: pageInset).fillWidth().id("headerTitle")
-                                }
-                            }
-                            Spacer().frame(height: 5)
-                            if h.hasOnSale {
-                                let caption = h.onSaleCaption
-                                let pillWidth = caption.width + 16
-                                VStack(spacing: 0, alignment: .center) {
-                                    Button {
-                                        ZStack(alignment: .topLeading) {
-                                            Text(spans: caption.spans).padding(h: 2)
-                                                .frame(width: caption.width + 4, height: caption.height)
-                                                .offsetX(6).offsetY(caption.top).accessibility(role: "none")
-                                            if caption.icon != nil {
-                                                Image(caption.icon.name).contentMode("fit").frame(width: caption.icon.width, height: caption.icon.height)
-                                                    .offsetX(caption.icon.x).offsetY(caption.icon.y).accessibility(role: "none")
-                                            }
-                                        }.frame(width: pillWidth, height: h.onSalePillHeight)
-                                    }.spacing(0).justify(.center).pixelCenter("round")
-                                        .frame(width: pillWidth, height: h.onSalePillHeight)
-                                        .glass(radius: h.onSalePillHeight / 2, tint: h.glassTint != "" ? h.glassTint + "@0.55" : nil, tintAlpha: 0.2, appearance: "dark", shadow: false, customTint: true, interactive: true)
-                                        .pressOpacity(1)
-                                        .onTap { starGiftNft.openOnSale() }
-                                        .accessibility(caption.label, role: "button")
-                                        .id("onSalePill")
-                                }.pixelCenter("round").fillWidth()
-                                if h.stacksOnSaleAboveInfo {
-                                    Spacer().frame(height: 6)
-                                }
-                            }
-                            if h.hasVariants {
-                                Spacer().frame(height: 5)
-                                Button {
-                                    Text(spans: h.variantsSpans).lineLimit(1).padding(h: 4, v: 4)
-                                }.spacing(0).justify(.center).pixelCenter("round")
-                                    .glass(radius: 999, tint: h.glassTint != "" ? h.glassTint : nil, appearance: "light")
-                                    .pressScale(1.03).pressOpacity(1)
-                                    .onTap { starGiftNft.showModels("models") }
-                                    .id("variantsPill")
-                            } else if !h.hasOnSale || h.stacksOnSaleAboveInfo {
-                                VStack(spacing: 0, alignment: .center) {
-                                    if h.infoSpans != nil {
-                                        Button {
-                                            Text(spans: h.infoSpans).lineLimit(1).textAlign(.center)
-                                        }.spacing(0).pressOpacity(1).onTap { starGiftNft.openSender() }.id("headerSender")
-                                    } else if h.hasAuthorMenu {
-                                        if h.authorPillColor != "" {
-                                            Button {
-                                                Text(h.infoText).font(.body).color("white@0.8").lineLimit(1).padding(h: 6, v: 1)
-                                            }.spacing(0).background(h.authorPillColor).cornerRadius(999, curve: "continuous")
-                                                .pressOpacity(1).onTap { starGiftNft.openAuthorMenu() }.id("headerAuthor")
-                                        } else {
-                                            Button {
-                                                Text(h.infoText).font(.body).color("white@0.8").textAlign(.center)
-                                            }.spacing(0).pressOpacity(1).onTap { starGiftNft.openAuthorMenu() }.id("headerAuthor")
-                                        }
-                                    } else if h.infoText != "" {
-                                        Text(h.infoText).font(.body).color("white@0.8").textAlign(.center).padding(h: pageInset).fillWidth().id("headerInfo")
-                                    }
-                                }.justify(.start).frame(height: 20).fillWidth()
-                            }
-                            if h.giftMessage != nil {
-                                Spacer().frame(height: 4)
-                                ZStack(alignment: .center) {
-                                    HStack(spacing: 6, alignment: .bottom) {
-                                        let body = h.giftMessage
-                                        if body.avatar != "" {
-                                            Button {
-                                                Image(body.avatar).frame(width: 20, height: 20).cornerRadius(10).clip()
-                                            }.spacing(0).pressOpacity(1).onTap { starGiftNft.openSender() }.id("messageAvatar")
-                                        } else {
-                                            Spacer().frame(width: 20, height: 20)
-                                        }
-                                        ZStack(alignment: .topLeading) {
-                                            Image("starGiftNft:messageBubble").contentMode("stretch").frame(width: body.bubbleWidth, height: body.bubbleHeight).accessibility(role: "none")
-                                            VStack(spacing: 0, alignment: .center) {
-                                                Text(spans: body.spans).frame(width: body.textWidth, height: body.textHeight)
-                                                    .accessibility(role: body.accessibility == "" ? "none" : "staticTextValue", value: body.accessibility)
-                                            }.justify(.center).pixelCenter("pixel").frame(width: body.bubbleWidth - 6, height: body.bubbleHeight).offset(x: 6, y: 0)
-                                        }.frame(width: body.bubbleWidth, height: body.bubbleHeight)
-                                    }
-                                }.pixelCenter("round").fillWidth().padding(h: 40).id("headerMessage")
-                            }
-                        }.padding(top: titleTop).fillWidth()
-                        if hasActions {
-                            VStack(spacing: 0, alignment: .center) {
-                                Spacer()
-                                HStack(spacing: 10, alignment: .center) {
-                                    for a in h.actions key a.id {
-                                        HeaderActionButton(a: a, tint: h.craftGlassTint)
-                                    }
-                                }.padding(h: 10, bottom: 10).fillWidth()
-                            }.frame(height: h.height).fillWidth().id("ownerActions")
-                        }
-                    }.frame(height: h.height).fillWidth().clip().id("header")
+on giftNftCraftButtonTap() { navigate.craftGift() }
 
-                    if data.showTopBlockchainInfo {
-                        Text(l10n("StarGift.OnBlockchain.Info")).font(.caption).color(.secondary).markdown().textAlign(.center)
-                            .onLink { navigate.link(data.explorerLink) }
-                            .padding(h: 34, v: 15).fillWidth().id("topBlockchainInfo")
-                    } else {
-                        Spacer().frame(height: 20)
-                    }
+on giftNftHeaderAuthorTap() { navigate.giftAuthor("headerAuthor") }
 
-                    if data.mode == "aboutCraft" {
-                        VStack(spacing: 16, alignment: .leading) {
-                            CraftAboutFeature(id: "craftRare", image: "starGiftNftIcon:optionDiamond", title: "StarGift.Craft.FeatureRareModels", description: "StarGift.Craft.FeatureRareModelsDesc")
-                            CraftAboutFeature(id: "craftChances", image: "starGiftNftIcon:optionDice", title: "StarGift.Craft.FeatureMaximizeChances", description: "StarGift.Craft.FeatureMaximizeChancesDesc")
-                            CraftAboutFeature(id: "craftAffect", image: "starGiftNftIcon:optionCraft", title: "StarGift.Craft.FeatureAffectResult", description: "StarGift.Craft.FeatureAffectResultDesc")
-                        }.padding(h: pageInset).fillWidth().id("craftFeatures")
-                        Spacer().frame(height: 20)
-                        VStack(spacing: 0, alignment: .center) {
-                            ModalWideButton(title: l10n(data.fromManualShow ? "Monetization.Intro.Understood" : "StarGift.Craft.StartCrafting"), color: "accentText", height: 40)
-                                .glass(radius: 20, tint: .accent)
-                                .onTap { starGiftNft.startCrafting() }
-                                .id("craftStartButton")
-                        }.padding(h: pageInset, v: 10).fillWidth()
-                        Spacer().frame(height: 10)
-                    } else if data.converted {
-                        VStack(spacing: 0, alignment: .leading) {
-                            VStack(spacing: 0, alignment: .leading) {
-                                for row, i in data.table.rows key row.id {
-                                    GiftTableRow(row: row, leftWidth: data.table.leftWidth, last: i == count(data.table.rows) - 1)
-                                }
-                            }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().fillWidth()
-                        }.padding(h: pageInset).fillWidth().id("attributesTable")
+on giftNftVariantsPillTap() { navigate.giftTrait("models") }
 
-                        if data.showProfileVisibility {
-                            Text(l10n(data.profileSaved ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile"))
-                                .font(.body).color(.listGray).markdown().textAlign(.center)
-                                .onLink { starGiftNft.toggleProfileVisibility() }
-                                .padding(h: 34, v: 15).fillWidth().id("profileVisibility")
-                        }
-                        if data.showBottomBlockchainInfo {
-                            Text(l10n("StarGift.OnBlockchain.Info")).font(.body).color(.listGray).markdown().textAlign(.center)
-                                .onLink { navigate.link(data.explorerLink) }
-                                .padding(h: 34, v: 15).fillWidth().id("bottomBlockchainInfo")
-                        }
-                    } else {
-                        VStack(spacing: 0, alignment: .center) {
-                            let wearing = data.mode == "previewWear"
-                            let wearTitle = wearing ? l10n("Star.Nft.Wear.Title", h.wearTooltip) : ""
-                            if wearTitle != "" {
-                                Text(wearTitle).font(size: 18, weight: .medium).color(.text).textAlign(.center)
-                                    .padding(h: pageInset).fillWidth().id("wearTitle")
-                                Spacer().frame(height: 5)
-                                Text(l10n("Star.Nft.Wear.Info")).font(.body).color(.text).textAlign(.center)
-                                    .padding(h: pageInset).fillWidth().id("wearInfo")
-                                Spacer().frame(height: 20)
-                            }
-                            OptionsList(options: wearing ? wearOptions() : upgradeOptions(contains(["preview", "quickLook", "craftSuccess"], data.mode)), spacing: 20).padding(h: pageInset).id("options")
-                            if data.hasToggle {
-                                Spacer().frame(height: 23)
-                                Button {
-                                    HStack(spacing: 10, alignment: .top) {
-                                        Checkbox(selected: data.nameEnabled)
-                                        Text(l10n(data.toggleHasComment ? "Gift.Upgrade.AddNameAndComment" : "Gift.Upgrade.AddName"))
-                                            .font(.body).color(.secondary).padding(top: 2)
-                                    }
-                                }.spacing(0).frame(height: 22).pressOpacity(1)
-                                    .accessibility(l10n(data.toggleHasComment ? "Gift.Upgrade.AddNameAndComment" : "Gift.Upgrade.AddName"), role: "checkBox", value: data.nameEnabled)
-                                    .onTap { starGiftNft.toggleName() }
-                                    .id("nameToggle")
-                            } else {
-                                Spacer().frame(height: 20)
-                            }
-                        }.fillWidth().id("infoSection")
-                    }
-
-                    if !data.okHidden {
-                        SectionGap()
-                    }
-                }
-            }
-        }.fillWidth()
-    }.background("card").fillHeight()
-
-    if data.ready && data.mode != "crafting" {
-        let h = data.header
-        let closeIcon = h.darkIcon ? "icon.pipCloseBlack" : "icon.pipCloseWhite"
-        let actionsIcon = h.darkIcon ? "starGiftNftIcon:actions:dark" : "starGiftNftIcon:actions:light"
-        let anvilIcon = h.darkIcon ? "starGiftNftIcon:anvil:dark" : "starGiftNftIcon:anvil:light"
-        HStack(spacing: 5, alignment: .center) {
-            ImageButton(image: closeIcon, width: 36, height: 36, scale: 1.03)
-                .glass(radius: 18, tint: h.glassTint != "" ? h.glassTint : nil, appearance: "light")
-                .accessibility(l10n("VoiceOver.Common.Close"))
-                .onTap { starGiftNft.dismiss("closeNow") }
-                .id("dismiss")
-            Spacer()
-            if h.showCraftButton {
-                ImageButton(image: anvilIcon, width: 36, height: 36, scale: 1.03)
-                    .glass(radius: 18, tint: h.craftGlassTint != "" ? h.craftGlassTint : nil, appearance: "light")
-                    .accessibility(l10n("StarGift.Craft.MenuItem"))
-                    .onTap { starGiftNft.openCraftAbout() }
-                    .id("craftButton")
-            }
-            if data.hasUniqueGift && data.mode != "previewWear" {
-                ImageButton(image: actionsIcon, width: 36, height: 36, scale: 1.03)
-                    .glass(radius: 18, tint: h.glassTint != "" ? h.glassTint : nil, appearance: "light")
-                    .tapOnPress()
-                    .accessibility(l10n("VoiceOver.Common.More"))
-                    .onTap { ui.menu("headerMenu", h.menuItems) }
-                    .id("actionsButton")
-            }
-        }.padding(leading: 10, top: 10, trailing: 10).fillWidth()
-    }
-}.fillWidth().fillHeight()
+on giftNftOnSalePillTap() { navigate.giftSale() }

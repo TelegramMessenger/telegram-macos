@@ -1,0 +1,16 @@
+test "preview keeps the stats and terms visible while joining" {
+    expect(element("header").exists)
+    expect(element("stats").exists)
+    expect(element("terms").exists)
+    tap("join")
+    expect(state("joining"))
+    expect(element("stats").exists)
+    expect(element("terms").exists)
+    expectCall("peers.connectAffiliate", count: 1)
+}
+
+test "close dismisses without joining" {
+    tap("close")
+    expectCall("ui.done", count: 1)
+    expectCall("peers.connectAffiliate", count: 0)
+}

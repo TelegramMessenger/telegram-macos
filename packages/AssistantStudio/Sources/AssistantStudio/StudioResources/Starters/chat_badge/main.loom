@@ -1,0 +1,15 @@
+import telegram
+
+state context = [:]
+state peer = nil from telegram.profile.peer(id: context.peerId)
+
+Screen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card {
+        Row(id: "peer", height: 50) {
+            Image(context.peerId ?? "").frame(width: 36, height: 36).cornerRadius(18).padding(trailing: 10)
+            RowTitle(text: peer.title ?? "Open this from a chat").id("chat")
+        }
+    }
+}

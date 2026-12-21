@@ -1,0 +1,214 @@
+test "forward destinations skip unavailable peers and prefer recent then suggested then newest dialogs" {
+    handle("format", args: [[
+        "kind": "forward",
+        "selfPeer": ["id": "self", "index": 0, "isSelf": true],
+        "recent": [
+            ["id": "self", "index": 1, "isSelf": true, "canSend": true],
+            ["id": "recent", "index": 2, "title": "Recent", "canSend": true],
+            ["id": "deleted", "index": 3, "deleted": true, "canSend": true]
+        ],
+        "favorite": [
+            ["id": "recent", "index": 4, "canSend": true],
+            ["id": "suggested", "index": 5, "title": "Suggested", "canSend": true],
+            ["id": "ineligible", "index": 6, "canSend": false]
+        ],
+        "dialogs": [
+            ["id": "old", "index": 7, "title": "Older dialog", "canSend": true],
+            ["id": "suggested", "index": 8, "canSend": true],
+            ["id": "new", "index": 9, "title": "Newer dialog", "canSend": true]
+        ],
+        "hasFolders": true
+    ]])
+    expect(count(state("output")) == 11)
+    expect(state("output")[0].title == "Saved Messages")
+    expect(state("output")[1].kind == "separator" && state("output")[2].index == 2)
+    expect(state("output")[3].kind == "separator" && state("output")[4].index == 5)
+    expect(state("output")[5].kind == "separator" && state("output")[6].index == 9 && state("output")[7].index == 7)
+    expect(state("output")[8].kind == "separator" && state("output")[9].kind == "folders" && state("output")[10].kind == "more")
+}
+
+test "each recent group has at most five entries and omits secret chat destinations" {
+    handle("format", args: [[
+        "kind": "forward",
+        "selfPeer": ["id": "self", "index": 0, "isSelf": true],
+        "recent": [
+            ["id": "secret", "index": 1, "secret": true, "canSend": true],
+            ["id": "2", "index": 2, "title": "Two", "canSend": true],
+            ["id": "3", "index": 3, "title": "Three", "canSend": true],
+            ["id": "4", "index": 4, "title": "Four", "canSend": true],
+            ["id": "5", "index": 5, "title": "Five", "canSend": true],
+            ["id": "6", "index": 6, "title": "Six", "canSend": true]
+        ],
+        "favorite": [], "dialogs": [], "hasFolders": false
+    ]])
+    expect(count(where(state("output"), "kind", "peer")) == 5 && where(state("output"), "kind", "peer")[0].index == 0 && where(state("output"), "kind", "peer")[1].index == 2 && where(state("output"), "kind", "peer")[4].index == 5)
+    expect(last(state("output")).kind == "more")
+}
+
+test "folder destinations retain order and truncate by visible character count" {
+    handle("format", args: [["kind": "folder", "peers": [
+        ["id": "1", "index": 0, "title": "🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧🇬🇧"],
+        ["id": "2", "index": 1, "title": "Second"]
+    ]]])
+    expect(count(state("output")[0].title) == 20)
+    expect(endsWith(state("output")[0].title, "..."))
+    expect(state("output")[1].title == "Second")
+}
+
+test "a permitted supergroup pin offers notifications, while an older pin defaults to silent" {
+    handle("format", args: [["sent": true, "samePeer": true, "channelCanPin": true, "canSend": true, "supergroup": true]])
+    expect(state("output").spec.option != nil)
+    expect(state("output").spec.checked)
+    expect(!state("output").checked.silent && state("output").unchecked.silent)
+    handle("format", args: [["sent": true, "samePeer": true, "channelCanPin": true, "canSend": true, "supergroup": true, "older": true]])
+    expect(state("output").spec.option == nil)
+    expect(state("output").unchecked.silent)
+}
+
+test "basic groups and private chats preserve their different checkbox meanings" {
+    handle("format", args: [["sent": true, "samePeer": true, "groupCanPin": true]])
+    expect(state("output").spec.checked && state("output").checked.silent && !state("output").unchecked.silent)
+    handle("format", args: [["sent": true, "samePeer": true, "dialogCanPin": true, "hasDialogPeer": true, "peerTitle": "Nora"]])
+    expect(!state("output").spec.checked && state("output").unchecked.peerOnly && !state("output").checked.peerOnly)
+    expect(contains(state("output").spec.option, "Nora"))
+}
+
+test "existing permissions and message state govern pin availability" {
+    handle("format", args: [["sent": true, "samePeer": true, "channelCanPin": true, "canSend": true, "thread": true, "dialogCanPin": true, "hasDialogPeer": true]])
+    expect(state("output") == nil)
+    handle("format", args: [["sent": true, "samePeer": true, "scheduled": true, "isSelf": true]])
+    expect(state("output") == nil)
+    handle("format", args: [["sent": true, "samePeer": true, "isSelf": true, "pinnedMode": true]])
+    expect(state("output").spec == nil && state("output").silent && !state("output").unpin)
+    handle("format", args: [["sent": true, "samePeer": true, "pinned": true, "pinnedMode": true, "groupCanPin": true]])
+    expect(state("output").spec == nil && state("output").unpin && !state("output").silent)
+}
+
+test "file actions keep GIF, sticker set, favorite, ringtone and save order" {
+    handle("format", args: [["kind": "media", "file": true, "video": true, "animated": true, "gifSaved": true,
+        "sticker": true, "stickerSet": true, "stickerSaved": false,
+        "ringtone": ["saved": false, "size": 30, "maxSize": 31, "duration": 4, "maxDuration": 5, "count": 99, "maxCount": 100]
+    ]])
+    expect(count(state("output")) == 5)
+    expect(state("output")[0].action == "removeGif")
+    expect(state("output")[1].action == "stickerSet")
+    expect(state("output")[2].action == "addSticker")
+    expect(state("output")[3].action == "addRingtone")
+    expect(state("output")[4].action == "saveFile")
+    expect(state("output")[0].title == "Remove GIF")
+    expect(state("output")[1].title == "View Sticker Set")
+    expect(state("output")[3].title == "Save for Notifications" && state("output")[3].success == "Tone saved to your sound library")
+}
+
+test "unavailable favorites and media exports follow the original rules" {
+    handle("format", args: [["kind": "media", "file": true, "video": true, "animated": true,
+        "sticker": true, "stickerSet": true, "processing": true]])
+    expect(count(state("output")) == 1)
+    expect(state("output")[0].action == "addGif")
+    handle("format", args: [["kind": "media", "file": true, "sticker": true, "stickerSaved": true, "story": true]])
+    expect(count(state("output")) == 1)
+    expect(state("output")[0].action == "removeSticker")
+    handle("format", args: [["kind": "media", "image": true, "complete": false]])
+    expect(count(state("output")) == 1)
+    expect(state("output")[0].action == "saveImage")
+    handle("format", args: [["kind": "media", "image": true, "complete": true]])
+    expect(count(state("output")) == 2)
+    expect(state("output")[0].action == "copyImage")
+    expect(state("output")[1].action == "saveImage")
+    expect(state("output")[0].title == "Copy Media" && state("output")[1].title == "Save As...")
+    handle("format", args: [["kind": "media", "image": true, "complete": true, "story": true]])
+    expect(count(state("output")) == 0)
+}
+
+test "ringtones use exclusive caps and a saved tone can always be removed" {
+    handle("format", args: [["kind": "media", "file": true,
+        "ringtone": ["saved": false, "size": 30, "maxSize": 30, "duration": 4, "maxDuration": 5, "count": 0, "maxCount": 100]]])
+    expect(count(state("output")) == 1)
+    expect(state("output")[0].action == "saveFile")
+    handle("format", args: [["kind": "media", "file": true,
+        "ringtone": ["saved": false, "size": 30, "maxSize": 31, "duration": 5, "maxDuration": 5, "count": 0, "maxCount": 100]]])
+    expect(count(state("output")) == 1)
+    expect(state("output")[0].action == "saveFile")
+    handle("format", args: [["kind": "media", "file": true,
+        "ringtone": ["saved": false, "size": 30, "maxSize": 31, "duration": 4, "maxDuration": 5, "count": 100, "maxCount": 100]]])
+    expect(count(state("output")) == 1)
+    expect(state("output")[0].action == "saveFile")
+    handle("format", args: [["kind": "media", "file": true,
+        "ringtone": ["saved": true, "size": 30, "maxSize": 30, "duration": 5, "maxDuration": 5, "count": 100, "maxCount": 100]]])
+    expect(count(state("output")) == 2)
+    expect(state("output")[0].action == "removeRingtone")
+    expect(state("output")[1].action == "saveFile")
+    expect(state("output")[0].success == "Tone successfully removed")
+}
+
+test "favorite feedback respects availability and the limit while removal always confirms" {
+    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "gif", "count": 200, "defaultLimit": 200, "premiumLimit": 400]])
+    expect(state("output").title == "The Limit of Saved GIFs Reached")
+    expect(contains(state("output").text, "400 GIFs"))
+    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "sticker", "count": 200, "defaultLimit": 200, "premiumBlocked": true]])
+    expect(state("output").title == nil && state("output").text == "Sticker Added to Favorites")
+    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "sticker", "count": 200, "defaultLimit": 200, "premium": true]])
+    expect(state("output").title == nil && state("output").text == "Sticker Added to Favorites")
+    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "sticker", "count": 200, "defaultLimit": 200, "removed": true]])
+    expect(state("output").title == nil && state("output").text == "Sticker Removed from Favorites")
+}
+
+test "HLS plans put the sized premium original first then sort raw resolution keys" {
+    handle("format", args: [["kind": "videoDownload", "premium": true, "originalSize": "30 MB", "variants": [
+        ["key": 700, "quality": 720, "size": "12 MB"],
+        ["key": 721, "quality": 720, "size": "13 MB"],
+        ["key": 480, "quality": 480, "size": "7 MB"],
+        ["key": 360, "quality": 360]
+    ]]])
+    expect(state("output").title == "Save Video")
+    expect(state("output").options[0].original && state("output").options[0].title == "Original (30 MB)")
+    expect(count(state("output").options) == 4)
+    expect(state("output").options[1].key == 480 && state("output").options[1].title == "480p (7 MB)")
+    expect(state("output").options[2].key == 700 && state("output").options[2].title == "720p (12 MB)")
+    expect(state("output").options[3].key == 721 && state("output").options[3].title == "720p (13 MB)")
+    handle("format", args: [["kind": "videoDownload", "premium": false, "originalSize": "30 MB", "variants": []]])
+    expect(count(state("output").options) == 0)
+    handle("format", args: [["kind": "videoDownload", "premium": true, "variants": []]])
+    expect(count(state("output").options) == 0)
+}
+
+test "Blocking a replies author preserves the checked spam report" {
+    handle("format", args: [["kind": "blockAuthor", "user": true, "name": "Ada"]])
+    expect(output.title == "Block User" && output.text == "Do you want to block messages from Ada?")
+    expect(output.checked && output.option == "Report Spam")
+    expect(output.ok == "Block" && output.cancel == "Cancel")
+    handle("format", args: [["kind": "blockAuthor", "user": false, "name": "News"]])
+    expect(output.title == "Block Group" && output.text == "Do you want to block messages from News?")
+    expect(output.checked && output.option == "Report Spam")
+}
+
+test "Menu prompts distinguish polls from quizzes" {
+    handle("format", args: [["kind": "stopPoll", "quiz": true]])
+    expect(output.title == "Stop Quiz?" && output.ok == "Stop")
+    expect(output.text == "If you stop this quiz now, nobody will be able to answer in it anymore. This action cannot be undone.")
+    handle("format", args: [["kind": "stopPoll", "quiz": false]])
+    expect(output.title == "Stop Poll?" && output.ok == "Stop")
+    expect(output.text == "If you stop this poll now, nobody will be able to vote in it anymore. This action cannot be undone.")
+    handle("format", args: [["kind": "sendNow"]])
+    expect(count(output.title) > 0 && count(output.text) > 0 && count(output.ok) > 0)
+}
+
+test "Save actions report the completed operation" {
+    handle("format", args: [["kind": "ringtoneFeedback", "removed": true]])
+    expect(output == "Tone successfully removed")
+    handle("format", args: [["kind": "ringtoneFeedback", "removed": false]])
+    expect(output == "Tone saved to your sound library")
+    handle("format", args: [["kind": "downloadFeedback", "local": true]])
+    expect(output == "Downloaded. [Show in Finder](finder)")
+    handle("format", args: [["kind": "downloadFeedback", "local": false]])
+    expect(output == "Downloading. [Show in Downloads](manager)")
+}
+
+test "The message menu uses the same exclusive limits for ringtone actions" {
+    handle("format", args: [["kind": "ringtone", "saved": false, "size": 29, "maxSize": 30, "duration": 4, "maxDuration": 5, "count": 99, "maxCount": 100]])
+    expect(output == "add")
+    handle("format", args: [["kind": "ringtone", "saved": false, "size": 30, "maxSize": 30, "duration": 4, "maxDuration": 5, "count": 99, "maxCount": 100]])
+    expect(output == nil)
+    handle("format", args: [["kind": "ringtone", "saved": true, "count": 100, "maxCount": 100]])
+    expect(output == "remove")
+}

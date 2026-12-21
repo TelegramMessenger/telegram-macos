@@ -1,0 +1,367 @@
+{
+  "width": 360,
+  "height": 500,
+  "scenarios": {
+    "pending": {
+      "libraries": {
+        "stories.mediaPending": {
+          "value": {
+            "action": "archive",
+            "story": 1
+          }
+        }
+      },
+      "state": {
+        "mutation": {
+          "action": "archive",
+          "story": 1
+        }
+      }
+    },
+    "error": {},
+    "done": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": true,
+            "transparent": false
+          }
+        }
+      }
+    },
+    "archiveHeader": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": true,
+            "transparent": false,
+            "archive": true,
+            "items": [
+              {
+                "id": "a",
+                "storyId": 2,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 4
+              },
+              {
+                "id": "b",
+                "storyId": 3,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "loading": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": true,
+            "transparent": false,
+            "loading": true
+          }
+        }
+      }
+    },
+    "archiveEmpty": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": true,
+            "transparent": false,
+            "archive": true
+          }
+        }
+      }
+    },
+    "themed": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": true,
+            "transparent": false,
+            "theme": {
+              "text": "#202020",
+              "grayText": "#808080",
+              "accent": "#2a9d8f",
+              "background": "#f0e8d8"
+            }
+          }
+        }
+      }
+    },
+    "embedded": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": false,
+            "transparent": true,
+            "items": [
+              {
+                "id": "story",
+                "storyId": 1,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 18,
+                "seconds": 12
+              }
+            ]
+          }
+        }
+      }
+    },
+    "page": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": false,
+            "transparent": false,
+            "items": [
+              {
+                "id": "story",
+                "storyId": 1,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 18,
+                "seconds": 12
+              }
+            ]
+          }
+        }
+      }
+    },
+    "rows": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": false,
+            "transparent": false,
+            "items": [
+              {
+                "id": "s1",
+                "storyId": 1,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 700,
+                "seconds": 7,
+                "audience": "contacts",
+                "pinned": false
+              },
+              {
+                "id": "s2",
+                "storyId": 2,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 1400,
+                "audience": "closeFriends",
+                "pinned": true
+              },
+              {
+                "id": "s3",
+                "storyId": 3,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 2100,
+                "seconds": 21,
+                "audience": "nobody",
+                "pinned": false
+              },
+              {
+                "id": "s4",
+                "storyId": 4,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 2800,
+                "audience": "everyone",
+                "pinned": false
+              },
+              {
+                "id": "s5",
+                "storyId": 5,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 3500,
+                "seconds": 35,
+                "audience": "contacts",
+                "pinned": false
+              },
+              {
+                "id": "s6",
+                "storyId": 6,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 4200,
+                "audience": "closeFriends",
+                "pinned": false
+              },
+              {
+                "id": "s7",
+                "storyId": 7,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 4900,
+                "seconds": 49,
+                "audience": "nobody",
+                "pinned": false
+              },
+              {
+                "id": "s8",
+                "storyId": 8,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 5600,
+                "audience": "everyone",
+                "pinned": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    "standaloneRows": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": true,
+            "transparent": false,
+            "archive": true,
+            "items": [
+              {
+                "id": "t1",
+                "storyId": 1,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true,
+                "seenCount": 1234567
+              },
+              {
+                "id": "t2",
+                "storyId": 2,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              },
+              {
+                "id": "t3",
+                "storyId": 3,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              },
+              {
+                "id": "t4",
+                "storyId": 4,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              },
+              {
+                "id": "t5",
+                "storyId": 5,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "plainRows": {
+      "libraries": {
+        "stories.mediaGrid": {
+          "value": {
+            "isMy": true,
+            "standalone": false,
+            "transparent": false,
+            "plain": true,
+            "items": [
+              {
+                "id": "p1",
+                "storyId": 1,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              },
+              {
+                "id": "p2",
+                "storyId": 2,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              },
+              {
+                "id": "p3",
+                "storyId": 3,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              },
+              {
+                "id": "p4",
+                "storyId": 4,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              },
+              {
+                "id": "p5",
+                "storyId": 5,
+                "art": "",
+                "timestamp": 1797000000,
+                "own": true
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "stories.mediaGrid": {
+      "value": {
+        "isMy": true,
+        "standalone": true,
+        "transparent": false,
+        "items": [
+          {
+            "id": "story",
+            "storyId": 1,
+            "art": "",
+            "timestamp": 1797000000,
+            "own": true,
+            "seenCount": 18,
+            "seconds": 12
+          }
+        ]
+      }
+    }
+  },
+  "state": {
+    "width": 360
+  }
+}

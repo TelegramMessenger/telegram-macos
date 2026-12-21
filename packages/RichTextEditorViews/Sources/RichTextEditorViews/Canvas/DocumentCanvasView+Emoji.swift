@@ -1,27 +1,49 @@
-#if canImport(AppKit)
 import AppKit
+import LoomUI
 import RichTextEditorCore
 
-/// A non-interactive overlay so taps pass through to the canvas; hosts every emoji NSView.
 @available(macOS 12, *)
-final class NonInteractiveOverlayView: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override var isFlipped: Bool { true }
+final class HostedEmojiLayer {
+    private let attachment: EditorEmojiLayer
+    private let renderSize: CGSize
+    private(set) var canvasFrame: CGRect
+    private var playable = false
+
+    init(_ attachment: EditorEmojiLayer, canvasFrame: CGRect, overlay: LoomPresentationHost) {
+        self.attachment = attachment
+        self.canvasFrame = canvasFrame
+        renderSize = canvasFrame.size
+        attachment.setPlayable(false)
+        attachment.layer.frame = canvasFrame
+        overlay.layer?.addSublayer(attachment.layer)
+        attachment.hosted(overlay)
+    }
+
+    deinit {
+        if playable { attachment.setPlayable(false) }
+        attachment.hosted(nil)
+        attachment.layer.removeFromSuperlayer()
+    }
+
+    func place(at frame: CGRect) {
+        canvasFrame = frame
+        let renderFrame = CGRect(origin: frame.origin, size: renderSize)
+        if attachment.layer.frame != renderFrame { attachment.layer.frame = renderFrame }
+    }
+
+    func update(visible: CGRect, prefetched: CGRect) {
+        let hidden = !prefetched.intersects(canvasFrame)
+        if attachment.layer.isHidden != hidden { attachment.layer.isHidden = hidden }
+        let next = !hidden && visible.intersects(canvasFrame)
+        if playable != next {
+            playable = next
+            attachment.setPlayable(next)
+        }
+    }
 }
 
-/// One pooled host emoji view + its last placed canvas frame (used for culling).
 @available(macOS 12, *)
-final class HostedEmoji {
-    let view: NSView
-    var canvasFrame: CGRect
-    init(view: NSView, canvasFrame: CGRect) { self.view = view; self.canvasFrame = canvasFrame }
-}
-
-@available(macOS 12, *)
-extension DocumentCanvasView {
-    /// True for either of a code block's two leaf regions — its `.codeLanguage` line and its `.code` text.
-    /// Neither can carry an inline atom: the language is a plain string and a `.Pre` block carries no
-    /// nested entities, so a `U+FFFC` in either is sent as a literal object-replacement character.
+extension DocumentCanvasSession {
     static func regionIsCode(_ ref: TextNodeRef) -> Bool {
         switch ref {
         case .code, .codeLanguage: return true
@@ -29,86 +51,69 @@ extension DocumentCanvasView {
         }
     }
 
-    /// True when the caret sits in one of a code block's regions (language line or code text). The
-    /// atom-inserting commands — `insertEmoji`, `insertFormula` — refuse on it.
     func caretIsInCodeRegion() -> Bool {
         guard let (region, _) = leafRegion(containingGlobal: head) else { return false }
         return Self.regionIsCode(region.ref)
     }
 
-    /// Inserts one inline custom emoji (a single `U+FFFC` atom carrying an `EmojiRef`) at the caret,
-    /// replacing any non-empty selection first. The atom inherits the caret's typing attributes plus an
-    /// `EmojiTextAttachment`. Caret lands after the atom. The host NSView is realized in the next layout
-    /// pass (`syncEmojiViews`).
     func insertEmoji(id: String, altText: String?) {
         guard !boxes.isEmpty else { return }
-        // BOTH of a code block's regions are plain strings on the wire (a `.Pre` block carries no nested
-        // entities): a custom-emoji U+FFFC would survive into the model as a literal character in the
-        // language name or in the code body, with the emoji reference itself dropped on send. Refused
-        // BEFORE `editing { }` so a live selection isn't cleared by an insert that then declines to run.
         if selectionIsEntirelyInCodeLanguageRegion() || caretIsInCodeRegion() { return }
         let ref = EmojiRef(id: id, instanceID: BlockID.generate().rawValue, altText: altText)
         editing {
             if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
-            // A caret resting on a non-renderable slot (e.g. a table-box structural boundary) is
-            // snapped to the nearest real leaf region so the emoji lands in editable text.
-            if leafRegion(containingGlobal: head) == nil {
-                let snapped = snapToRenderable(head, forward: true); anchor = snapped; head = snapped
-            }
-            guard let (region, local) = leafRegion(containingGlobal: head) else { return }
-            // Re-check after the snap: a caret on a structural slot can land in a code region.
+            guard let (region, local) = prepareInlineInsertion() else { return }
             if Self.regionIsCode(region.ref) { return }
             var attrs = typingAttributeDict(region: region, atLocal: local)
             let font = (attrs[.font] as? NSFont) ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
             attrs[.attachment] = EmojiTextAttachment(ref: ref, scale: mapper.emojiScale,
                                                      renderBoost: mapper.emojiRenderBoost(forFont: font))
-            let frag = NSAttributedString(string: "\u{FFFC}", attributes: attrs)
-            region.layout.replace(start: local, end: local, with: frag)
-            recomputeSpans()
-            let caret = region.globalStart + local + 1
-            anchor = caret; head = caret
+            replaceInlineAtom(in: region, from: local, to: local, attributes: attrs)
         }
-        needsLayout = true
     }
 
-    /// Reconciles host emoji views against the attachments currently present in every leaf region:
-    /// pools/realizes by `instanceID`, positions each at its attachment's canvas rect, and removes
-    /// views whose attachment no longer exists. Called at the END of the layout pass.
     func syncEmojiViews() {
+        if emojiLayers.isEmpty && !root.containsTextLayout(where: { $0.hasAttachments }) {
+            return
+        }
         var present = Set<String>()
-        for region in allLeafRegions() {
-            let attr = region.layout.attributedString
-            attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length), options: []) { value, range, _ in
-                guard let att = value as? EmojiTextAttachment,
-                      let box = region.layout.selectionRects(start: range.location, end: range.location + range.length).first else { return }
-                // The visible host view renders `renderBoost` points larger than the reserved glyph box,
-                // centered on it — the layout box (line height, caret, selection) is untouched.
-                let canvasRect = box.offsetBy(dx: region.canvasOrigin.x, dy: region.canvasOrigin.y)
-                    .insetBy(dx: -att.renderBoost / 2, dy: -att.renderBoost / 2)
-                present.insert(att.ref.instanceID)
-                let hosted: HostedEmoji
-                if let h = emojiViews[att.ref.instanceID] { hosted = h }
-                else if let v = emojiViewProvider(att.ref.id, canvasRect.size) {
-                    v.frame = canvasRect                 // set the frame BEFORE adding to the window, so the
-                    let h = HostedEmoji(view: v, canvasFrame: canvasRect)   // host view sees a non-zero
-                    emojiViews[att.ref.instanceID] = h   // visibleRect in viewDidMoveToSuperview/Window and
-                    emojiOverlay.addSubview(v)           // begins animating immediately (not on a later re-poke)
-                    hosted = h
-                } else { return }
-                hosted.canvasFrame = canvasRect
-                hosted.view.frame = canvasRect
+        present.reserveCapacity(emojiLayers.count)
+        let managesLayers = emojiLayerProvider != nil || !emojiLayers.isEmpty
+        if managesLayers {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+        }
+        defer { if managesLayers { CATransaction.commit() } }
+
+        func process(layout: BlockLayout, canvasOrigin: CGPoint) {
+            guard layout.hasAttachments else { return }
+            for item in layout.emojiAttachments() {
+                let canvasRect = item.rect.offsetBy(dx: canvasOrigin.x, dy: canvasOrigin.y)
+                    .insetBy(dx: -item.renderBoost / 2, dy: -item.renderBoost / 2)
+                present.insert(item.instanceID)
+                if let layer = emojiLayers[item.instanceID] {
+                    layer.place(at: canvasRect)
+                } else if let attachment = emojiLayerProvider?(item.id, canvasRect.size) {
+                    emojiLayers[item.instanceID] = HostedEmojiLayer(attachment, canvasFrame: canvasRect, overlay: emojiOverlay)
+                }
             }
         }
-        for (iid, h) in emojiViews where !present.contains(iid) { h.view.removeFromSuperview(); emojiViews[iid] = nil }
-        cullEmojiViews()
+
+        root.forEachVisibleTextLayout { layout, _, _, origin in
+            process(layout: layout, canvasOrigin: origin)
+        }
+        for (iid, _) in emojiLayers where !present.contains(iid) { emojiLayers[iid] = nil }
+        cullEmojiLayers()
     }
 
-    /// Hides emoji views whose canvas frame falls outside the visible viewport expanded by
-    /// `emojiCullMargin` (so off-screen host views aren't paying layout/animation cost).
-    func cullEmojiViews() {
-        let visible = enclosingScrollView?.contentView.bounds ?? bounds
-        let expanded = visible.insetBy(dx: -emojiCullMargin, dy: -emojiCullMargin)
-        for (_, h) in emojiViews { h.view.isHidden = !expanded.intersects(h.canvasFrame) }
+    func cullEmojiLayers() {
+        guard !emojiLayers.isEmpty else { return }
+        let prefetched = (enclosingScrollView?.documentVisibleRect ?? bounds).insetBy(dx: -emojiCullMargin, dy: -emojiCullMargin)
+        let playableWindow = window.map { $0.isKeyWindow || !$0.canBecomeKey } == true
+        let visible = playableWindow && !emojiOverlay.isHiddenOrHasHiddenAncestor ? emojiOverlay.visibleRect : .zero
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for host in emojiLayers.values { host.update(visible: visible, prefetched: prefetched) }
+        CATransaction.commit()
     }
 }
-#endif

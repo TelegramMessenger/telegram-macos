@@ -39,10 +39,18 @@ final class OpusDredWeightsLoader {
     }
 
     static func sha256Hex(_ data: Data) -> String {
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        data.withUnsafeBytes { bytes in
-            _ = CC_SHA256(bytes.baseAddress, CC_LONG(bytes.count), &digest)
+        var context = CC_SHA256_CTX()
+        CC_SHA256_Init(&context)
+        var chunk = [UInt8](repeating: 0, count: min(data.count, 1 << 16))
+        var offset = 0
+        while offset < data.count {
+            let length = min(chunk.count, data.count - offset)
+            data.copyBytes(to: &chunk, from: data.startIndex + offset ..< data.startIndex + offset + length)
+            CC_SHA256_Update(&context, chunk, CC_LONG(length))
+            offset += length
         }
+        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        CC_SHA256_Final(&digest, &context)
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
@@ -96,10 +104,6 @@ final class OpusDredWeightsLoader {
 
     static func deadline(after seconds: Double) -> Signal<Void, NoError> {
         return Signal<Void, NoError>.single(Void()) |> delay(seconds, queue: Queue.concurrentDefaultQueue())
-    }
-
-    func weightsForCallStart(timeout seconds: Double, fetch: @escaping () -> Signal<Data?, NoError>) -> Signal<Data?, NoError> {
-        return self.weightsForCallStart(deadline: OpusDredWeightsLoader.deadline(after: seconds), fetch: fetch)
     }
 
     func weightsForCallStart(deadline: Signal<Void, NoError>, fetch: @escaping () -> Signal<Data?, NoError>) -> Signal<Data?, NoError> {
@@ -172,15 +176,11 @@ final class OpusDredWeightsLoader {
         self.lock.unlock()
 
         let settled = Atomic<Bool>(value: false)
-        disposable.set((fetch() |> take(1)).start(next: { [weak self] data in
-            if !settled.swap(true) {
-                self?.downloadFinished(data, outcome: outcome, disposable: disposable)
-            }
-        }, completed: { [weak self] in
-            if !settled.swap(true) {
-                self?.downloadFinished(nil, outcome: outcome, disposable: disposable)
-            }
-        }))
+        let finish: (Data?) -> Void = { [weak self] data in
+            guard !settled.swap(true) else { return }
+            self?.downloadFinished(data, outcome: outcome, disposable: disposable)
+        }
+        disposable.set((fetch() |> take(1)).start(next: finish, completed: { finish(nil) }))
         return outcome
     }
 
@@ -229,9 +229,7 @@ extension OpusDredWeightsLoader {
         return {
             let version = OpusDredWeightsLoader.voipModelsVersion
             let download = engine.calls.getVoipModels(version: version)
-            |> map { models -> [TelegramEngine.Calls.VoipModel]? in
-                return models
-            }
+            |> map(Optional.init)
             |> `catch` { error -> Signal<[TelegramEngine.Calls.VoipModel]?, NoError> in
                 Logger.shared.log("OpusDred", "Opus DRED weights: messages.getVoipModels(\(version)) failed: \(error.errorCode) \(error.errorDescription ?? "")")
                 return .single(nil)

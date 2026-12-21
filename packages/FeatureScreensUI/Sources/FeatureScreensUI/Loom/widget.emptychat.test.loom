@@ -1,0 +1,15 @@
+test "tips save their visibility and hidden space ignores attempts to hide them" {
+    handle("toggleTips")
+    expectCall("settings.set", args: ["app.empty_tips", true])
+    set(hiddenSpace: true)
+    handle("toggleTips")
+    expectCall("settings.set", count: 1)
+    expect(showsTips())
+}
+
+test "the pane clears selection on stage and delegates arrows" {
+    handle("stage", args: [true])
+    expectCall("ui.publish", args: ["clearSelection"])
+    handle("key", args: ["right"])
+    expectCall("ui.publish", args: ["right"])
+}

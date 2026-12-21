@@ -1,0 +1,361 @@
+import "./wallet.gram-format.loom"
+import "./wallet.chatCard.text.loom"
+
+state diamondWidth = 38
+state size = [216, 148]
+state scale = 2
+state formatted = ""
+state decimal = "."
+state incoming = false
+state name = ""
+state address = ""
+state reduceMotion = false
+state diamond = true
+state glyphs = true
+state awaiting = false
+state covered = false
+state sending = false
+state diamondGeneration = 0
+state pending = false
+state turn = 0
+state turnMotion = nil
+state turnAnimation = nil
+state motionActive = false
+state shimmer = "none"
+state shimmerRun = 0
+state hiding = false
+state shimmerEnd = nil
+state arrival = -1
+state arrivalSets = nil
+state arrivalLanded = false
+state arrivalStarted = false
+state amountBox = ["width": 0, "height": 0]
+
+let pi = 3.141592653589793
+let landing = passTime(122) - 0.08
+state landingTime = 0.5016598689874322
+let bandStops = [0, 0.22, 0.4, 0.5, 0.6, 0.78, 1]
+let bandProfile = [0, 0.18, 0.6, 1, 0.6, 0.18, 0]
+let shimmerDuration = 1.46
+let shimmerPass = 0.96
+let sheenCyan = "#5CDBFF"
+
+func px(v) = floor(v * scale) / scale
+func width() = size[0]
+func height() = size[1]
+
+func sign() = incoming ? "+" : "−"
+on amount(nanograms, decimalSeparator, groupingSeparator) {
+    formatted = gramAmount(nanograms, decimalSeparator, groupingSeparator, 3)
+    decimal = decimalSeparator
+}
+
+func parts() = split(formatted, decimal)
+func integral() = sign() + parts()[0]
+func fractional() = count(parts()) > 1 ? decimal + join(slice(parts(), 1, count(parts())), decimal) : ""
+func unit() = formatted == "1" ? l10n("Wallet.CardView.GramUnit") : l10n("Wallet.CardView.GramsUnit")
+func groups(text) = map(range(ceil(count(text) / 4)), i => substring(text, i * 4, min(count(text), i * 4 + 4)))
+func recipient() = count(groups(address)) > 6 ? join(slice(groups(address), 0, 6), " ") + "\n" + join(slice(groups(address), 6, 1000), " ") : join(groups(address), " ")
+func textSizes() = cardTextSizes(integral(), fractional(), unit(), upper(name), recipient(), width())
+func textGlyphs() = cardText(integral(), fractional(), unit(), upper(name), recipient(), width())
+
+func iconSide() = diamond ? 64 : 48
+func centered(block) = px((width() - block.width) / 2)
+
+func asin(v) = atan2(v, sqrt(max(0, 1 - v * v)))
+func exp(v) = pow(2.718281828459045, v)
+func passTime(x) = 0.05 + 1.1 * (0.5 - sin(asin(1 - 2 * clamp((x + 30) / 320, 0, 1)) / 3))
+func sheenX(t) = (t - 0.05) / 1.1 < 0 || (t - 0.05) / 1.1 > 1 ? nil : -30 + 320 * pow((t - 0.05) / 1.1, 2) * (3 - 2 * (t - 0.05) / 1.1)
+func crossing(x, y) = x + 4 + 0.35 * (y + 4) - 13.7
+
+func rollProgress(t, back, land) = clamp((t - back - 0.02) / max(land - 0.02, 0.05), 0, 1)
+func rollPosition(distance, t, back, land) = distance * (1 - pow(1 - rollProgress(t, back, land), 1.7))
+func rollWeight(index, samples) = samples > 1 ? 1 - 0.55 * pow(index / (samples - 1) * 2 - 1, 2) : 1
+func rollStrokes(value, column, pitch, land, t, integralCount) {
+    let now = rollPosition(value + 10 * min(column, 2), t, 0, land)
+    let was = rollPosition(value + 10 * min(column, 2), t, 1 / 60, land)
+    let travel = abs(now - was) * pitch
+    let samples = travel > 1 ? min(2 + floor(travel), 14) : 1
+    let total = reduce(range(samples), 0, (sum, i) => sum + rollWeight(i, samples))
+    let low = floor(min(now, was)) - 1
+    let high = ceil(max(now, was)) + 1
+    let digits = filter(range(high - low + 1), k => !((low + k) % 10 == 0 && column == 0 && integralCount > 1 && value != 0))
+    return reduce(digits, [], (list, k) => list + filter(map(range(samples), i => rollStroke(low + k, was + (now - was) * (samples > 1 ? i / (samples - 1) : 1) - (low + k), pitch, rollWeight(i, samples) / total)), s => s.alpha > 0.006))
+}
+func rollStroke(n, offset, pitch, weight) = ["digit": ((n % 10) + 10) % 10, "dy": offset * pitch, "alpha": (abs(offset * pitch) / (pitch * 0.58) >= 1 ? 0 : 1 - pow(abs(offset * pitch) / (pitch * 0.58), 2.2)) * weight]
+
+
+func packed(c) = round(c[0] * 255) * 65536 + round(c[1] * 255) * 256 + round(c[2] * 255)
+func roleColor(font) = font == "u" ? [0.0588, 0.8667, 1] : (font == "n" ? [0.0431, 0.8588, 1] : (font == "a" ? [0, 0.2118, 0.698] : [1, 1, 1]))
+
+func placed(block, x, y) = map(block.glyphs, g => [...g, "x": g.x + x, "y": g.y + y, "mx": g.mx + x, "my": g.my + y])
+func arrivalGlyphs(m) = placed(m.amount, centered(m.amount), 62) + placed(m.name, centered(m.name), 97) + placed(m.address, centered(m.address), 114)
+func integralDigits(m) = count(filter(m.amount.glyphs, g => g.digit >= 0 && g.font == "i"))
+
+func instance(g, c, dx, dy, s, opacity, color, sheened, key) = ["key": key, "glyph": c, "x": 32 + g.mx, "y": 32 + g.my - dy,
+    "width": g.advance * 2 + 16, "height": 40, "opacity": opacity,
+    "args": [g.mx + s * (g.x - g.mx), g.my - dy + s * (g.y - g.my), s, sheened ? packed(color) : -packed(color)]]
+
+func preparedGlyph(g, i, digits) = [...g, "key": "\(i)", "pass": passTime(crossing(g.mx, g.my)), "amount": g.font == "i" || g.font == "f" || g.font == "u", "digits": digits]
+func preparedSets(m) {
+    let prepared = map(arrivalGlyphs(m), (g, i) => preparedGlyph(g, i, integralDigits(m)))
+    return ["a": filter(prepared, g => g.font == "a"), "n": filter(prepared, g => g.font == "n"),
+        "i": filter(prepared, g => g.font == "i" || g.font == "u"), "f": filter(prepared, g => g.font == "f")]
+}
+func liftAt(t, pass) = t - pass <= 0 || t - pass >= 0.8 ? 0 : sin(2 * pi * 1.7 * (t - pass)) * exp(-(t - pass) / 0.2)
+func settledInstance(g, t, shift, opacity, tint) {
+    let l = liftAt(t, g.pass)
+    let s = 1 + (g.amount ? 0.1 : 0.08) * l
+    let dy = (g.amount ? 1.2 : 0.9) * l
+    return instance([...g, "y": g.y + shift, "my": g.my + shift], g.c, dy, dy, s, opacity, tint ?? roleColor(g.font), tint == nil, shift == 0 ? g.key : g.key + "-h")
+}
+func digitInstances(g, t) = g.digit >= 0 && rollProgress(t, 0, g.pass) < 0.999
+    ? map(rollStrokes(g.digit, g.column, g.font == "i" ? 17 : 13.2, g.pass, t, g.digits), (stroke, k) => rolledInstance(g, stroke, g.key + "-\(k)"))
+    : [settledInstance(g, t, 0, 1, nil)]
+func layerInstances(font, glyphs, t) = font == "a"
+    ? map(glyphs, g => settledInstance(g, t, 1, 0.06, [1, 1, 1])) + map(glyphs, g => settledInstance(g, t, 0, 1, nil))
+    : (font == "n" ? map(glyphs, g => settledInstance(g, t, 0, 1, nil)) : reduce(glyphs, [], (list, g) => list + digitInstances(g, t)))
+func sheenArgs(font) = [sheenX(arrival) ?? -100000, font == "a" ? 1 : (font == "n" ? 2 : 0), font == "a" ? 0.9 : 0.25]
+func rolledInstance(g, stroke, key) = ["key": key, "glyph": "\(stroke.digit)", "x": 32 + g.x, "y": 32 + g.y - stroke.dy - 6,
+    "width": g.advance * 2 + 16, "height": 40, "opacity": stroke.alpha,
+    "args": [g.x, g.y - stroke.dy, 1, -packed(roleColor(g.font))]]
+
+func atlasGlyphs(font) = font == "n" ? upper(name) : (font == "a" ? recipient() : "0123456789" + integral() + fractional() + unit())
+
+func motionStep(rotation, time, energy, hasEnergy) {
+    if !motionActive {
+        motionActive = true
+        if turnAnimation == nil { turnAnimation = ["duration": 0.22, "turns": 0, "start": nil] }
+    }
+    if hasEnergy && (pending || (arrival >= 0 && !arrivalLanded)) {
+        turnAnimation = nil
+        let previous = turnMotion
+        turnMotion = ["rotation": rotation, "time": time]
+        if previous == nil || time < previous.time { return }
+        let delta = rotation - previous.rotation
+        let step = atan2(sin(delta), cos(delta)) * 2 * (1 - 0.5 * clamp(energy, 0, 1)) + 0.12 * (time - previous.time)
+        setTurn(turn + step)
+    } else {
+        turnMotion = nil
+        if turnAnimation == nil {
+            setTurn(0)
+        } else {
+            let start = turnAnimation.start ?? ["time": time, "offset": atan2(sin(turn), cos(turn)) - turnAnimation.turns * 2 * pi]
+            let progress = clamp((time - start.time) / turnAnimation.duration, 0, 1)
+            turnAnimation = progress < 1 ? [...turnAnimation, "start": start] : nil
+            setTurn(start.offset * pow(1 - progress, 3))
+        }
+    }
+}
+func setTurn(value) {
+    let normalized = value - (value < 0 ? ceil(value / (2 * pi)) : floor(value / (2 * pi))) * 2 * pi
+    if normalized != turn { turn = normalized }
+}
+func stopMotion() {
+    motionActive = false
+    turnAnimation = nil
+    turnMotion = nil
+}
+
+on motion(rotation, time, energy, hasEnergy) {
+    if reduceMotion || awaiting { stopMotion() } else { motionStep(rotation, time, energy, hasEnergy) }
+}
+on motionStopped() { stopMotion() }
+on expanded(isExpanded) {
+    if isExpanded {
+        if turnAnimation != nil { turnAnimation = ["duration": 0.22, "turns": 0, "start": nil] }
+        turnMotion = nil
+    }
+}
+on transferState(isSending, isPending, animateCompletion) {
+    sending = isSending
+    pending = isPending
+    turnAnimation = isSending ? nil : ["duration": animateCompletion ? 1.8 : 0.22, "turns": animateCompletion ? 2 : 0, "start": nil]
+}
+on resetTransfer() {
+    stopMotion()
+    sending = false
+    pending = false
+    turn = 0
+    awaiting = false
+}
+on awaitFlight(value, animated) {
+    if awaiting != value {
+        if animated && !value {
+            withAnimation(0.15) { awaiting = value }
+        } else {
+            awaiting = value
+        }
+        stopMotion()
+    }
+}
+on replaceDiamond() {
+    diamondGeneration = diamondGeneration + 1
+}
+on diamondArrived() { emit("spinDiamond", 4.5, 0.7) }
+on setShimmer(visible, repeating, animated) {
+    if arrival < 0 {
+        if visible {
+            if shimmer != (repeating ? "repeat" : "once") {
+                shimmer = repeating ? "repeat" : "once"
+                shimmerRun += 1
+                shimmerEnd.cancel()
+                if !repeating {
+                    after(0.18) { if shimmer == "once" { emit("pushDiamond", 1.5) } }
+                    shimmerEnd = after(0.15 + shimmerDuration) { if shimmer == "once" { shimmer = "none"; hiding = false; emit("shimmerEnded") } }
+                }
+            }
+            hiding = false
+        } else if shimmer != "none" {
+            if animated {
+                if !hiding {
+                    hiding = true
+                    after(0.3) { if hiding { shimmer = "none"; hiding = false } }
+                }
+            } else {
+                shimmer = "none"
+                hiding = false
+            }
+        }
+    }
+}
+func beginArrival() {
+    if arrival < 0 {
+        shimmer = "none"
+        hiding = false
+        shimmerEnd.cancel()
+        arrivalSets = preparedSets(textGlyphs())
+        arrival = 0
+    }
+}
+on prepareArrival() { beginArrival() }
+on arrive(t) {
+    if !arrivalStarted {
+        arrivalStarted = true
+        turnAnimation = nil
+        turnMotion = nil
+    }
+    beginArrival()
+    arrival = max(0, t)
+    if arrival >= landing && !arrivalLanded {
+        arrivalLanded = true
+        turnAnimation = ["duration": 1.8, "turns": 2, "start": nil]
+    }
+}
+on arrived() {
+    if arrival >= 0 {
+        arrival = -1
+        arrivalSets = nil
+        arrivalLanded = false
+        arrivalStarted = false
+        turnMotion = nil
+        turnAnimation = ["duration": 0.22, "turns": 0, "start": nil]
+    }
+}
+
+component Band(key, w, peak, tint, blend, x, travel) {
+    WalletChatCardBand(key: key, w: w, peak: peak, tint: tint, blend: blend, x: x, travel: travel, bandProfile: bandProfile, bandStops: bandStops, width: width(), height: height(), shimmerPass: shimmerPass, shimmerDuration: shimmerDuration, shimmer: shimmer, shimmerRun: shimmerRun)
+}
+
+func edgePath() {
+    let w = width()
+    let h = height()
+    let k = 8.954305
+    return "M20 0 H\(w - 20) C\(w - k) 0 \(w) \(k) \(w) 20 V\(h - 20) C\(w) \(h - k) \(w - k) \(h) \(w - 20) \(h) H20 C\(k) \(h) 0 \(h - k) 0 \(h - 20) V20 C0 \(k) \(k) 0 20 0 Z"
+}
+
+component EdgeStroke(line) {
+    WalletChatCardEdgeStroke(line: line, edgePath: edgePath(), width: width(), height: height())
+}
+
+component Bands(x, travel) {
+    ZStack(alignment: .topLeading) {
+        Band(key: "surface", w: 160, peak: 0.07, tint: "#FFFFFF", blend: "screenBlendMode", x: x, travel: travel)
+        WalletChatCardGlowLayer(width: width(), height: height()) {
+            slot cutout { EdgeStroke(line: 4.5) }
+            Band(key: "glow", w: 128, peak: 0.28, tint: "#FFFFFF", blend: "", x: x, travel: travel)
+        }
+        WalletChatCardGlowLayer(width: width(), height: height()) {
+            slot cutout { EdgeStroke(line: 1.3) }
+            Band(key: "border", w: 112, peak: 0.55, tint: "#FFFFFF", blend: "", x: x, travel: travel)
+        }
+    }.frame(width: width(), height: height(), alignment: .topLeading)
+}
+
+component Shimmer(m) {
+    ZStack(alignment: .topLeading) {
+        Bands(x: -0.6 * (width() + 8), travel: 2.2 * (width() + 8))
+        if address != "" {
+            WalletCardMaskFrame(width: width(), height: height()) {
+                slot cutout { AddressText(m: m, tint: "#FFFFFF") }
+                Band(key: "address", w: 112, peak: 0.9, tint: sheenCyan, blend: "", x: -0.6 * (width() + 8), travel: 2.2 * (width() + 8))
+            }
+        }
+    }.frame(width: width(), height: height(), alignment: .topLeading)
+        .opacity(hiding ? 0 : 1)
+        .keyframes(opacity: hiding ? map(range(37), i => pow(1 - i / 36, 2.2)) : [], duration: 0.3, curve: "linear")
+        .id("shimmer")
+}
+
+component AddressText(m, tint) {
+    CardText(text: recipient(), size: 10, style: "code", ink: tint, smooth: scale == 1).lineLimit(2).textAlign(.center).pixelSnap(false)
+        .frame(width: m.address.width, height: m.address.height, alignment: .top)
+        .offset(x: centered(m.address), y: 114)
+}
+
+component Texts(m) {
+    ZStack(alignment: .topLeading) {
+        WalletChatCardAmount(integral: integral(), fractional: fractional(), unit: unit(), smooth: scale == 1)
+            .frame(width: m.amount.width, height: m.amount.height, alignment: .topLeading)
+            .offset(x: centered(m.amount), y: 62).geometry($amountBox).id("amount")
+        CardText(text: upper(name), size: 12, style: "mono", ink: "#0BDBFF", smooth: scale == 1).lineLimit(1).pixelSnap(false)
+            .frame(width: m.name.width, height: m.name.height, alignment: .topLeading)
+            .offset(x: centered(m.name), y: 97).id("name")
+        if address != "" {
+            ZStack(alignment: .topLeading) { AddressText(m: m, tint: "#FFFFFF0F") }.offset(y: 1)
+            AddressText(m: m, tint: "#0036B2").id("address")
+        }
+    }.frame(width: width(), height: height(), alignment: .topLeading).opacity(arrival >= 0 ? 0 : 1)
+}
+
+component GlyphLayer(glyphs, font, size, weight, design) {
+    MetalView("walletChatGlyph", sheenArgs(font), [0, 0], instances: layerInstances(font, glyphs, arrival),
+        textures: [["glyphs": atlasGlyphs(font), "size": size, "weight": weight, "design": design, "outline": true]])
+        .frame(width: width() + 64, height: height() + 64).offset(x: -32, y: -32).accessibility(role: "none").id("glyphs-\(font)")
+}
+
+component Arrival(m) {
+    ZStack(alignment: .topLeading) {
+        Bands(x: sheenX(arrival) ?? 0, travel: nil).opacity(sheenX(arrival) == nil ? 0 : 1)
+        if glyphs && arrivalSets != nil {
+            GlyphLayer(glyphs: arrivalSets.a, font: "a", size: 10, weight: "regular", design: "monospaced")
+            GlyphLayer(glyphs: arrivalSets.n, font: "n", size: 12, weight: "semibold", design: "monospaced")
+            GlyphLayer(glyphs: arrivalSets.i, font: "i", size: 18, weight: "semibold", design: "rounded")
+            GlyphLayer(glyphs: arrivalSets.f, font: "f", size: 14, weight: "semibold", design: "rounded")
+        }
+    }.frame(width: width(), height: height(), alignment: .topLeading).id("arrival")
+}
+
+func diamondState() = ["side": iconSide(), "width": diamondWidth, "rendering": !awaiting && !covered, "interactive": !sending && !awaiting]
+
+component Card(m) {
+WalletCardFrame(width: width(), height: height(), radius: 20) {
+    ColorFill(color: "#0088FF") {}.frame(width: width(), height: height())
+    WalletCardSheen().frame(width: 380, height: 295).pixelSnap(false)
+        .rotation(turn * 180 / pi).offset(x: width() / 2 - 190, y: height() / 2 - 147.5)
+    Texts(m: m)
+    if arrival >= 0 {
+        Arrival(m: m)
+    } else if shimmer != "none" {
+        Shimmer(m: m)
+    }
+    ZStack(alignment: .topLeading) {
+        for generation in [diamondGeneration] key generation {
+            Media("wallet.chatCard.diamond", state: diamondState()).frame(width: iconSide(), height: iconSide()).snapshotSource(["amount"], padding: 2)
+                .opacity(awaiting ? 0 : 1).id("diamond-\(generation)")
+        }
+    }.offset(x: px((width() - iconSide()) / 2), y: diamond ? 3 : 14).id("chat_diamond")
+}
+}
+
+Card(m: textSizes())

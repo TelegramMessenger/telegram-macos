@@ -1,0 +1,11 @@
+{
+  "state": {"history": {"title": "Chats Glance", "current": 2, "versions": [
+    {"version": 0, "request": "", "summary": "", "date": 1765800000},
+    {"version": 1, "request": "Make the header larger", "summary": "Larger header", "date": 1765803600},
+    {"version": 2, "request": "", "summary": "Dark cards with rounded corners", "date": 1765807200}
+  ]}},
+  "libraries": {"format.dateTime": {"value": "Dec 15, 14:00"}},
+  "scenarios": {
+    "untitled": {"state": {"history": {"title": "", "current": 0, "versions": [{"version": 0, "request": "", "summary": "", "date": 1765800000}]}}}
+  }
+}

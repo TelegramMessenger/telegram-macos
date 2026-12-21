@@ -1,0 +1,32 @@
+test "assigns independent occurrence IDs without converting Telegram IDs to floating point" {
+    handle("reset")
+    handle("place", args: [[["9007199254740993", [1, 2, 14, 18]], ["9007199254740992", [19, 2, 16, 18]], ["9007199254740993", [36, 2, 14, 18]]]])
+    expect(placements[0].key == "9007199254740993:0")
+    expect(placements[1].key == "9007199254740992:0")
+    expect(placements[2].key == "9007199254740993:1")
+    handle("place", args: [[["9007199254740993", [54, 2, 14, 18]]]])
+    expect(placements[0].key == "9007199254740993:2")
+}
+
+test "keeps the floored glyph frame and previous three point media bleed" {
+    handle("reset")
+    handle("place", args: [[["42", [-0.25, 14.75, 13.5, 17.25]]]])
+    expect(placements[0].frame == [-1, 14, 13.5, 17.25])
+    expect(placements[0].mediaSize == [16.5, 20.25])
+}
+
+test "centers retained media with the original half-away rounding when glyph bounds grow or shrink" {
+    handle("center", args: [[14, 17], [17, 20]])
+    expect(mediaFrame == [-2, -2, 17, 20])
+    handle("center", args: [[22, 23], [17, 20]])
+    expect(mediaFrame == [3, 2, 17, 20])
+}
+
+test "starts a fresh visible layout after removing concealed or deleted occurrences" {
+    handle("reset")
+    handle("place", args: [[["42", [1, 2, 14, 18]], ["42", [18, 2, 14, 18]]]])
+    expect(placements[1].key == "42:1")
+    handle("reset")
+    handle("place", args: [[["42", [18, 2, 14, 18]]]])
+    expect(count(placements) == 1 && placements[0].key == "42:0")
+}

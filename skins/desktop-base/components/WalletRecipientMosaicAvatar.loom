@@ -1,0 +1,3 @@
+component WalletRecipientMosaicAvatar(image) {
+    Image(image).holdsFirst().frame(width: 36, height: 36)
+}

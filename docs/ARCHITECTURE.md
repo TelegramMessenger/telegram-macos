@@ -10,14 +10,14 @@ From the bottom up. A layer may depend only on layers below it.
 |---|---|---|
 | Core (read-only) | `submodules/telegram-ios`: TelegramCore, Postbox, SwiftSignalKit, MtProtoKit, TelegramApi; native libraries in `core-xprojects/` | Never edited here; changes go to telegram-ios. |
 | Engine | `packages/Loom` (submodule `TelegramMessenger/Loom`): LoomCore, LoomCompiler, LoomUI, LoomTools, Loom2D, Loom3D, LoomAudio | Knows nothing about Telegram; Telegram specifics go through the host profile. |
-| Foundation helpers | `FoundationUtils`, `Strings`, `DateUtils`, `ObjcUtils`, `GZIP`, `RingBuffer`, `KeyboardKey`, … (no dependencies in `packages/`) | Pure code, no Telegram UI. |
-| Shared core | `SharedCore` (one dynamic framework that links TGUIKit, ColorPalette, Localization, InAppSettings, the image decode client, the helpers and TelegramCore and Postbox, so they load once), `TGUIKit` (legacy views, frozen) | Packages that need Loom and TGUIKit depend on `SharedCore`, not on its members (`tools/lint-deps`). |
+| Foundation helpers | `FoundationUtils`, `Strings`, `DateUtils`, `ObjcUtils`, `GZIP`, `RingBuffer`, `KeyboardKey`, `PlatformServices`, … (no dependencies in `packages/`) | Pure code, no Telegram UI. |
+| Shared core | `SharedCore` (one dynamic framework that links LoomAppKit, PlatformMac, PlatformServices, ColorPalette, Localization, InAppSettings, the image decode client, the helpers and TelegramCore and Postbox, so they load once) | Packages that need these members depend on `SharedCore`, not on its members (`tools/lint-deps`). |
 | Hubs | `TelegramContext` (`AccountContextProtocol`, `AppAction`), `TelegramTheme`, `TelegramUtils`, `InAppSettings`, `Localization`, `InputDataUI` (Loom screen hosts), `LoomTelegram` (prelude, library declarations, the screen build plugin) | Feature code stays out: a hub change recompiles most packages. |
-| Shared feature contracts | `FeatureNavigation`, `FilePanelHooks`, `HiddenChatHooks`, `PeerAvatarHooks`, `SceneEffectHooks` | Callers and installers import the contract they use. These packages depend on shared infrastructure and leave feature implementations to their installers. |
-| Shared feature code | Models (`ChatModeTypes`, `ChatHistoryModel`, `MessageUtils`, `MessageTextUtils`), shared UI (`AlertsUI`, `AvatarUI`, `ShortPeerRow`, `SelectPeersUI`, `InputView`, `InlineStickerLayer`), media (`TelegramMedia`, `TelegramMediaUtils`), XPC clients (`ImageDecodeXPC`, `MediaDecodeXPC`, `DocumentXPC`, …) | Reusable by several screens; no screen of its own unless it is a shared picker or alert. |
+| Shared feature contracts | `FeatureNavigation` | Callers and installers import the shared contracts (navigation, file panels, hidden chats, peer avatars, scene effects, Lottie render hooks). Depends on shared infrastructure and leaves feature implementations to installers. |
+| Shared feature code | Models (`ChatModeTypes`, `ChatHistoryModel`), shared UI (`AlertsUI`, `AvatarUI`, `ShortPeerRow`, `SelectPeersUI`, `InputView`, `InlineStickerLayer`), media (`TelegramMedia`, `TelegramMediaImages`), XPC clients (`ImageDecodeXPC`, `MediaDecodeXPC`, `DocumentXPC`, …) | Reusable by several screens; no screen of its own unless it is a shared picker or alert. |
 | Screen packages | One `*UI` package per feature (`ChatUI`, `ChatListUI`, `SettingsUI`, `PeerInfoUI`, `StarsUI`, `WalletUI`, …): `.loom` documents in `Loom/`, per-screen `*LoomLibrary.swift`, `*Hooks` | A screen package never depends on another screen package (the existing edges are debt). Other features' screens open by id. |
 | App target | `Telegram-Mac/`: `app/` (launch), `account/` (the concrete `AccountContext`), `packages-integration/hooks/` (hook installers, `AppActionsInstall.swift`, `LoomUIInstall.swift`), the XPC services (`<Name>Service/`), strings | The only place that sees every package. Keep it thin: it wires, it doesn't implement features. |
-| Tools | `tools/`: labs (`screen-lab`, `loom-bench`, `component-lab`, `loom-lab`, `perflab/*`), `loom`, `tgdev`, `l10n`, `tgdocs`; Dictator in `tools/agent-harness` (submodule) | Labs link packages directly; they never ship. |
+| Tools | `tools/`: `loom`, `tgdev`, `l10n`, `tgdocs`; Dictator in `tools/agent-harness` (submodule) | Developer tooling; never ships inside Telegram.app. |
 
 ## Where code goes
 
@@ -28,10 +28,23 @@ From the bottom up. A layer may depend only on layers below it.
 | A call into app-only code (`AccountContext`, app singletons, another feature) | A `<Name>Hooks` struct in its caller's package or the shared package for that contract. Install app implementations from `Telegram-Mac/packages-integration/hooks/`. Typed navigation actions live in `FeatureNavigation`. [HOW_TO](HOW_TO.md#reach-app-only-code-from-a-package-hooks-and-app-actions) |
 | Opening another feature's screen | `LoomScreens.open(id)`, `navigate.*` in a document, or a hook or typed action in `FeatureNavigation` |
 | Parsing bytes from outside | An XPC service and its client package ([START_HERE §10](START_HERE.md#10-untrusted-data-and-xpc-services)) |
+| A platform call | Use the [platform services](#platform-services) on `Platform.current`. Add missing capabilities to `PlatformServices` and implement them in `PlatformMac`. |
 | A string | `Telegram-Mac/en.lproj/Localizable.strings` (UTF-16), then `tools/l10n gen` |
 | A preference | `FastSettings` for this Mac, the account's preferences in `InAppSettings` for synced values |
 | A helper several features use | The lowest layer that has what it needs; a hub only when most packages need it |
 | Engine behaviour (layout, rendering, the language) | `packages/Loom`, committed in the submodule ([HOW_TO](HOW_TO.md#change-the-loom-engine)) |
+
+## Platform services
+
+`PlatformServices` defines the AppKit-free protocols and the headless implementation. `LoomAppKit` re-exports `PlatformServices` through `SharedCore`. Standalone libraries and XPC clients can depend directly on `PlatformServices`. Telegram and standalone macOS hosts install `MacPlatform` at startup. Processes that link the provider can also discover it on first access. A process without a provider gets headless services, including in-memory pasteboards.
+
+- Use `Platform.current.workspace` for URLs, Finder and running applications. Use `.application` for activation, lifecycle, icons, dock state and appearance. Keep native window lookups and responder callbacks at the window boundary.
+- Use `.input` for current events, modifiers, mouse state and monitors. Keep each monitor's `PlatformObservation` for its lifetime and cancel it when tracking ends. Native menu and drag callbacks can use `input.nativeEvent`.
+- Use `.screens.screen(for: window.frame)` for display facts and `Window(contentRect:…, platformScreen:)` for placement. Use `.cursor`, `.haptics`, `.sounds` and `.accessibility` for system feedback.
+- Use `.pasteboard` for the general clipboard. Convert a native editor or drag session's supplied board with `.platformPasteboard` and pass it through the entire operation. Keep file order and duplicates. Send image and document bytes to their XPC decoders.
+- Use `.filePanels` and `.sharing` for system pickers. Use `.notifications` and its delegate for delivery, replies and activation.
+
+`python3 -B tools/lint-platform --ci` checks app, share extension and package sources, including LoomAppKit. Only PlatformMac implements the services. Required AppKit callback types may appear in signatures. Calls in their bodies are checked. `tools/lint-platform --all` lists the sites.
 
 ## Dependency rules
 
@@ -40,13 +53,13 @@ From the bottom up. A layer may depend only on layers below it.
 - Keep feature code out of the hubs.
 - `*Share` products are for the share extension only.
 - Packages check exclusivity at run time and the app doesn't, so code moved into a package can trap on overlapping `inout` access.
-- `BETA`, `STABLE`, `ALPHA` and `APP_STORE` are false in packages in Xcode UI builds; only `buildbox/build-mac.sh` sets them.
+- `BETA`, `STABLE`, `ALPHA` and `APP_STORE` are false in packages in Xcode UI builds.
 - Release builds compile packages with `-Osize`; hot-path packages are listed in `buildbox/swift-optimization.xcconfig` to stay at `-O`.
 - App extensions such as `Peer.isForum` shadow TelegramCore members; in a package, call them through hooks.
 
 ## Runtime shape
 
 - **Launch:** `Telegram-Mac/app/main.swift` installs every hook set, the Loom context and the screen registrations (`installLoomScreens()` calls each package's `<Feature>LoomScreens.register()`), then `AppDelegate` starts the account.
-- **A screen:** `LoomScreens.make` or a registration builds a `LoomScreenController` / `LoomModalController` around a `LoomView`; the document's library functions call into the package's Swift, which reaches the app through hooks.
-- **Big screens** have custom hosts: `ChatListLoomBody` (chat list), `ChatLoomHistoryListHost` (chat history), `LoomNavigationView`, `LoomModalView`, `LoomSplitView`.
+- **A screen:** `LoomScreens.make` or a registration builds a `LoomScreenController` around a `LoomView`. For a modal, `LoomScreenModal` binds the screen to the engine’s `LoomDocumentModal`. Library functions reach the app through package hooks.
+- **Big screens** have custom hosts: `ChatListLoomBody` (chat list), `ChatLoomHistoryListHost` (chat history), `LoomModalView`, `LoomSplit` (the split document `LoomPlans.split` with panes as `Media` slots).
 - **Untrusted input** never reaches the app process unparsed: the XPC services return bounded, validated results.

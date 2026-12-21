@@ -1,0 +1,11 @@
+test "selection waits for peer records and wraps" {
+    set(peers: ["ready": false, "items": []])
+    handle("step", args: [-1])
+    set(recent: [["id": "1", "title": "Anna"], ["id": "2", "title": "Bob"]])
+    handle("change", args: ["recent"])
+    expect(state("selected") == 0)
+    handle("step", args: [-1])
+    expect(state("selected") == 1)
+    handle("confirm")
+    expect(state("finished") == true)
+}

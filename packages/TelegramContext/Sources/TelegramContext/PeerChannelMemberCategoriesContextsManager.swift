@@ -18,123 +18,111 @@ enum PeerChannelMemberContextKey: Equatable, Hashable {
 }
 
 
-private final class PeerChannelMembersOnlineContext {
-    public let subscribers = Bag<(Int32) -> Void>()
-    public let disposable: Disposable
-    public var value: Int32?
-    public var emptyTimer: SwiftSignalKit.Timer?
-    
-    public init(disposable: Disposable) {
-        self.disposable = disposable
+enum SmallChannelPresence {
+    static func peerIds(_ list: [RenderedChannelParticipant]) -> Set<PeerId> {
+        let members = list.prefix(200)
+        var ids = Set<PeerId>(minimumCapacity: members.count)
+        for member in members {
+            ids.insert(member.peer.id)
+        }
+        return ids
+    }
+
+    static func onlineCount(_ presences: [PeerId: PeerPresence], timestamp: TimeInterval, globalTime: () -> TimeInterval) -> Int32 {
+        guard !presences.isEmpty else {
+            return 0
+        }
+        let serverTime = globalTime()
+        let difference = serverTime > 0 ? serverTime - timestamp : 0
+        let now = timestamp.rounded(.towardZero) + difference.rounded(.towardZero)
+        let recentCutoff = now - TimeInterval(recentPresenceDuration)
+        var count: Int32 = 0
+        for case let presence as TelegramUserPresence in presences.values {
+            switch presence.status {
+            case let .present(until):
+                if TimeInterval(until) > now { count += 1 }
+            case .recently:
+                if TimeInterval(presence.lastActivity) > recentCutoff { count += 1 }
+            case .none, .lastWeek, .lastMonth:
+                break
+            }
+        }
+        return count
     }
 }
-
 
 private struct PeerParticipantKey: Hashable {
-    public let peerId: PeerId
-    public let participantId: PeerId
+    let peerId: Int64
+    let participantId: Int64
+
+    init(peerId: PeerId, participantId: PeerId) {
+        self.peerId = peerId.toInt64()
+        self.participantId = participantId.toInt64()
+    }
 }
 
-private final class PeerChannelMemberCategoriesContextsManagerImpl {
-    fileprivate var contexts: [PeerId: PeerChannelMemberCategoriesContext] = [:]
-    fileprivate var onlineContexts: [PeerId: PeerChannelMembersOnlineContext] = [:]
-    fileprivate var cachedParticipants: [PeerParticipantKey: RenderedChannelParticipant] = [:]
+final class PeerChannelMemberCategoriesContextsManagerImpl {
+    private var contexts: [PeerId: PeerChannelMemberCategoriesContext] = [:]
+    private lazy var onlineContexts = PeerChannelMembersOnlineContexts()
+    private var cachedParticipants: [PeerParticipantKey: RenderedChannelParticipant] = [:]
 
-    fileprivate let engine: TelegramEngine
-    fileprivate let account: Account
-    public init(_ engine: TelegramEngine, account: Account) {
-        self.engine = engine
-        self.account = account
+    subscript(peerId: PeerId, participantId: PeerId) -> RenderedChannelParticipant? {
+        get {
+            cachedParticipants[PeerParticipantKey(peerId: peerId, participantId: participantId)]
+        }
+        set {
+            cachedParticipants[PeerParticipantKey(peerId: peerId, participantId: participantId)] = newValue
+        }
     }
 
-    public func getContext(peerId: PeerId, key: PeerChannelMemberContextKey, requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl) {
+    func replayRank(peerId: PeerId, memberId: PeerId, previous: ChannelParticipant, updated: RenderedChannelParticipant) {
+        self[peerId, memberId] = updated
+        contexts[peerId]?.replayUpdates([(previous, updated, nil)])
+    }
+
+    func replayUpdates(peerId: PeerId, _ makeUpdates: @autoclosure () -> [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)]) {
+        let context = contexts[peerId]
+        guard context != nil || !cachedParticipants.isEmpty else {
+            return
+        }
+        let updates = makeUpdates()
+        if !cachedParticipants.isEmpty {
+            for (previous, updated, isMember) in updates {
+                guard let id = updated?.participant.peerId ?? previous?.peerId,
+                      let index = cachedParticipants.index(forKey: PeerParticipantKey(peerId: peerId, participantId: id)) else {
+                    continue
+                }
+                if let updated, isMember != false {
+                    cachedParticipants.values[index] = updated
+                } else {
+                    cachedParticipants.remove(at: index)
+                }
+            }
+        }
+        context?.replayUpdates(updates)
+    }
+
+    func getContext(peerId: PeerId, key: PeerChannelMemberContextKey, requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void, makeContext: () -> ChannelMemberCategoryListContext) -> (Disposable, PeerChannelMemberCategoryControl) {
+        let context: PeerChannelMemberCategoriesContext
         if let current = self.contexts[peerId] {
-            return current.getContext(key: key, requestUpdate: requestUpdate, updated: updated)
+            context = current
         } else {
-            var becameEmptyImpl: ((Bool) -> Void)?
-            let context = PeerChannelMemberCategoriesContext(engine: engine, account: account, peerId: peerId, becameEmpty: { value in
-                becameEmptyImpl?(value)
-            })
-            becameEmptyImpl = { [weak self, weak context] value in
+            context = PeerChannelMemberCategoriesContext { [weak self] empty in
                 assert(Queue.mainQueue().isCurrent())
-                if let strongSelf = self {
-                    if let current = strongSelf.contexts[peerId], current === context {
-                        strongSelf.contexts.removeValue(forKey: peerId)
-                    }
+                if let self, self.contexts[peerId] === empty {
+                    self.contexts.removeValue(forKey: peerId)
                 }
             }
             self.contexts[peerId] = context
-            return context.getContext(key: key, requestUpdate: requestUpdate, updated: updated)
         }
+        return context.getContext(key: key, requestUpdate: requestUpdate, updated: updated, makeContext: makeContext)
     }
-    
-    public func recentOnline(peerId: PeerId, updated: @escaping (Int32) -> Void) -> Disposable {
-        let context: PeerChannelMembersOnlineContext
-        if let current = self.onlineContexts[peerId] {
-            context = current
-        } else {
-            let disposable = MetaDisposable()
-            context = PeerChannelMembersOnlineContext(disposable: disposable)
-            self.onlineContexts[peerId] = context
-            
-            let signal = (
-                engine.peers.chatOnlineMembers(peerId: peerId)
-                    |> then(
-                        .complete()
-                            |> delay(30.0, queue: .mainQueue())
-                )
-                ) |> restart
-            
-            disposable.set(signal.start(next: { [weak context] value in
-                guard let context = context else {
-                    return
-                }
-                context.value = value
-                for f in context.subscribers.copyItems() {
-                    f(value)
-                }
-            }))
-        }
-        
-        if let emptyTimer = context.emptyTimer {
-            emptyTimer.invalidate()
-            context.emptyTimer = nil
-        }
-        
-        let index = context.subscribers.add({ next in
-            updated(next)
-        })
-        updated(context.value ?? 0)
-        
-        return ActionDisposable { [weak self, weak context] in
-            Queue.mainQueue().async {
-                guard let strongSelf = self else {
-                    return
-                }
-                if let current = strongSelf.onlineContexts[peerId], let context = context, current === context {
-                    current.subscribers.remove(index)
-                    if current.subscribers.isEmpty {
-                        if current.emptyTimer == nil {
-                            let timer = SwiftSignalKit.Timer(timeout: 60.0, repeat: false, completion: { [weak context] in
-                                if let current = strongSelf.onlineContexts[peerId], let context = context, current === context {
-                                    if current.subscribers.isEmpty {
-                                        strongSelf.onlineContexts.removeValue(forKey: peerId)
-                                        current.disposable.dispose()
-                                    }
-                                }
-                                }, queue: Queue.mainQueue())
-                            current.emptyTimer = timer
-                            timer.start()
-                        }
-                    }
-                }
-            }
-        }
-    }
-    
 
-    
-    public func loadMore(peerId: PeerId, control: PeerChannelMemberCategoryControl) {
+    func recentOnline(engine: TelegramEngine, peerId: PeerId, updated: @escaping (Int32) -> Void) -> Disposable {
+        return onlineContexts.subscribe(peerId: peerId, request: engine.peers.chatOnlineMembers(peerId: peerId), updated: updated)
+    }
+
+    func loadMore(peerId: PeerId, control: PeerChannelMemberCategoryControl) {
         if let context = self.contexts[peerId] {
             context.loadMore(control)
         }
@@ -150,7 +138,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
         self.engine = engine
         self.account = account
         self.impl = QueueLocalObject(queue: Queue.mainQueue(), generate: {
-            return PeerChannelMemberCategoriesContextsManagerImpl(engine, account: account)
+            return PeerChannelMemberCategoriesContextsManagerImpl()
         })
     }
 
@@ -166,7 +154,9 @@ public final class PeerChannelMemberCategoriesContextsManager {
         assert(Queue.mainQueue().isCurrent())
         
         return self.impl.syncWith({ impl in
-            return impl.getContext(peerId: peerId, key: key, requestUpdate: requestUpdate, updated: updated)
+            return impl.getContext(peerId: peerId, key: key, requestUpdate: requestUpdate, updated: updated) {
+                PeerChannelMemberCategoriesContext.makeContext(engine: self.engine, account: self.account, peerId: peerId, key: key)
+            }
         })
 
     }
@@ -178,11 +168,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
             |> beforeNext { [weak self] results in
                 if let strongSelf = self, let results = results {
                     strongSelf.impl.with { impl in
-                        for (contextPeerId, context) in impl.contexts {
-                            if peerId == contextPeerId {
-                                context.replayUpdates(results.map { ($0.0, $0.1, nil) })
-                            }
-                        }
+                        impl.replayUpdates(peerId: peerId, results.map { ($0.0, $0.1, nil) })
                     }
                 }
             }
@@ -194,7 +180,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
     
     public func fetchParticipant(peerId: PeerId, participantId: PeerId) -> Signal<RenderedChannelParticipant?, NoError> {
         let cached: RenderedChannelParticipant? = self.impl.syncWith { impl in
-            return impl.cachedParticipants[PeerParticipantKey(peerId: peerId, participantId: participantId)]
+            return impl[peerId, participantId]
         }
         if let cached = cached {
             return .single(cached)
@@ -213,7 +199,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
             |> beforeNext { [weak self] rendered in
                 if let rendered = rendered {
                     self?.impl.with { impl in
-                        impl.cachedParticipants[PeerParticipantKey(peerId: peerId, participantId: participantId)] = rendered
+                        impl[peerId, participantId] = rendered
                     }
                 }
             }
@@ -221,11 +207,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
 
     public func externallyAdded(peerId: PeerId, participant: RenderedChannelParticipant) {
         self.impl.with { impl in
-            for (contextPeerId, context) in impl.contexts {
-                if contextPeerId == peerId {
-                    context.replayUpdates([(nil, participant, nil)])
-                }
-            }
+            impl.replayUpdates(peerId: peerId, [(nil, participant, nil)])
         }
     }
     
@@ -252,7 +234,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
                 return EmptyDisposable
             }
             let disposable = strongSelf.impl.syncWith({ impl -> Disposable in
-                return impl.recentOnline(peerId: peerId, updated: { value in
+                return impl.recentOnline(engine: strongSelf.engine, peerId: peerId, updated: { value in
                     subscriber.putNext(value)
                 })
             })
@@ -267,63 +249,9 @@ public final class PeerChannelMemberCategoriesContextsManager {
     }
 
     public func recentOnlineSmallCounts(peerId: PeerId) -> Signal<(total: Int32, recent: Int32), NoError> {
-        let account = self.account
-        return Signal { [weak self] subscriber in
-            guard let strongSelf = self else {
-                return EmptyDisposable
-            }
-            var previousIds: Set<PeerId>?
-            let statusesDisposable = MetaDisposable()
-            let disposableAndControl = self?.recent(peerId: peerId, updated: { state in
-                var idList: [PeerId] = []
-                for item in state.list {
-                    idList.append(item.peer.id)
-                    if idList.count >= 200 {
-                        break
-                    }
-                }
-                let updatedIds = Set(idList)
-                if previousIds != updatedIds {
-                    previousIds = updatedIds
-                    let key: PostboxViewKey = .peerPresences(peerIds: updatedIds)
-                    statusesDisposable.set((strongSelf.account.postbox.combinedView(keys: [key])
-                        |> map { view -> Int32 in
-                            var count: Int32 = 0
-                            let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-                            if let presences = (view.views[key] as? PeerPresencesView)?.presences {
-                                for (_, presence) in presences {
-                                    if let presence = presence as? TelegramUserPresence {
-                                        let networkTime = account.network.globalTime > 0 ? account.network.globalTime - timestamp : 0
-                                        
-                                        let relativeStatus = relativeUserPresenceStatus(presence, timeDifference: networkTime, relativeTo: Int32(timestamp))
-                                        sw: switch relativeStatus {
-                                        case let .online(at: until):
-                                            if until > Int32(timestamp) {
-                                                count += 1
-                                            }
-                                        default:
-                                            break sw
-                                        }
-                                    }
-                                }
-                            }
-                            return count
-                        }
-                        |> distinctUntilChanged
-                        |> deliverOnMainQueue).start(next: { count in
-                            subscriber.putNext((Int32(updatedIds.count), count))
-                        }))
-                }
-            })
-            return ActionDisposable {
-                disposableAndControl?.0.dispose()
-                statusesDisposable.dispose()
-            }
-            }
-            |> runOn(Queue.mainQueue())
-        
+        observeSmallChannelCounts(peerId: peerId)
     }
-    
+
     public func admins(peerId: PeerId, searchQuery: String? = nil, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
         return self.getContext(peerId: peerId, key: .admins(searchQuery), requestUpdate: true, updated: updated)
     }
@@ -350,11 +278,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
             |> beforeNext { [weak self] (previous, updated, isMember) in
                 if let strongSelf = self {
                     strongSelf.impl.with { impl in
-                        for (contextPeerId, context) in impl.contexts {
-                            if peerId == contextPeerId {
-                                context.replayUpdates([(previous, updated, isMember)])
-                            }
-                        }
+                        impl.replayUpdates(peerId: peerId, [(previous, updated, isMember)])
                     }
                 }
             }
@@ -371,11 +295,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
                 if let strongSelf = self {
                     let (previous, updated) = result
                     strongSelf.impl.with { impl in
-                        for (contextPeerId, context) in impl.contexts {
-                            if peerId == contextPeerId {
-                                context.replayUpdates([(previous, updated, nil)])
-                            }
-                        }
+                        impl.replayUpdates(peerId: peerId, [(previous, updated, nil)])
                     }
                 }
             }
@@ -412,12 +332,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
                     let updated = RenderedChannelParticipant(participant: updatedParticipant, peer: participant.peer, peers: participant.peers, presences: participant.presences)
                     if let strongSelf = self {
                         strongSelf.impl.with { impl in
-                            for (contextPeerId, context) in impl.contexts {
-                                if peerId == contextPeerId {
-                                    context.replayUpdates([(participant.participant, updated, nil)])
-                                }
-                            }
-                            impl.cachedParticipants[PeerParticipantKey(peerId: peerId, participantId: memberId)] = updated
+                            impl.replayRank(peerId: peerId, memberId: memberId, previous: participant.participant, updated: updated)
                         }
                     }
                     let _ = (account.postbox.transaction { transaction in
@@ -467,11 +382,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
             |> beforeNext { [weak self] result in
                 if let strongSelf = self, let (previous, updated) = result {
                     strongSelf.impl.with { impl in
-                        for (contextPeerId, context) in impl.contexts {
-                            if peerId == contextPeerId {
-                                context.replayUpdates([(previous, updated, nil)])
-                            }
-                        }
+                        impl.replayUpdates(peerId: peerId, [(previous, updated, nil)])
                     }
                 }
             }
@@ -497,11 +408,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
                 strongSelf.impl.with { impl in
                     for (result, _, _) in results {
                         if let (previous, updated) = result {
-                            for (contextPeerId, context) in impl.contexts {
-                                if peerId == contextPeerId {
-                                    context.replayUpdates([(previous, updated, nil)])
-                                }
-                            }
+                            impl.replayUpdates(peerId: peerId, [(previous, updated, nil)])
                         }
                     }
                 }
@@ -540,11 +447,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
                     strongSelf.impl.with { impl in
                         for result in results {
                             if let (previous, updated) = result {
-                                for (contextPeerId, context) in impl.contexts {
-                                    if peerId == contextPeerId {
-                                        context.replayUpdates([(previous, updated, nil)])
-                                    }
-                                }
+                                impl.replayUpdates(peerId: peerId, [(previous, updated, nil)])
                             }
                         }
                     }
@@ -554,10 +457,76 @@ public final class PeerChannelMemberCategoriesContextsManager {
                 return .single(values.compactMap { $0?.1.peer.id })
             }
     }
-    
-    public func replyThread(account: Account, messageId: MessageId) -> Signal<MessageHistoryViewExternalInput, NoError> {
-        return .complete()
+}
+
+protocol SmallChannelPresenceSource: AnyObject {
+    func observeRecentMembers(peerId: PeerId, updated: @escaping (ChannelMemberListState) -> Void) -> Disposable
+    func memberPresenceCounts(for ids: Set<PeerId>) -> Signal<Int32, NoError>
+}
+
+extension PeerChannelMemberCategoriesContextsManager: SmallChannelPresenceSource {
+    func observeRecentMembers(peerId: PeerId, updated: @escaping (ChannelMemberListState) -> Void) -> Disposable {
+        recent(peerId: peerId, updated: updated).0
     }
 
+    func memberPresenceCounts(for ids: Set<PeerId>) -> Signal<Int32, NoError> {
+        let account = self.account
+        let key: PostboxViewKey = .peerPresences(peerIds: ids)
+        return account.postbox.combinedView(keys: [key])
+        |> map { view -> Int32 in
+            guard let presences = (view.views[key] as? PeerPresencesView)?.presences else {
+                return 0
+            }
+            let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
+            return SmallChannelPresence.onlineCount(presences, timestamp: timestamp) {
+                account.network.globalTime
+            }
+        }
+    }
+}
 
+private final class SmallChannelPresenceObservation {
+    var ids: Set<PeerId>?
+    var revision = 0
+    let statuses = MetaDisposable()
+
+    deinit {
+        statuses.dispose()
+    }
+}
+
+extension SmallChannelPresenceSource {
+    func observeSmallChannelCounts(peerId: PeerId) -> Signal<(total: Int32, recent: Int32), NoError> {
+        return Signal { [weak self] subscriber in
+            guard let self else { return EmptyDisposable }
+            let observation = SmallChannelPresenceObservation()
+            let members = self.observeRecentMembers(peerId: peerId) { [weak self, observation] state in
+                guard let self else { return }
+                let ids = SmallChannelPresence.peerIds(state.list)
+                guard observation.ids != ids else { return }
+                observation.ids = ids
+                observation.revision += 1
+                let revision = observation.revision
+                let total = Int32(ids.count)
+                let previous = Atomic<Int32?>(value: nil)
+                let subscription = self.memberPresenceCounts(for: ids).start(next: { [weak observation] count in
+                    guard previous.swap(count) != count else { return }
+                    Queue.mainQueue().async {
+                        guard observation?.revision == revision else { return }
+                        subscriber.putNext((total, count))
+                    }
+                })
+                if observation.revision == revision {
+                    observation.statuses.set(subscription)
+                } else {
+                    subscription.dispose()
+                }
+            }
+            return ActionDisposable { [weak observation] in
+                members.dispose()
+                observation?.statuses.dispose()
+            }
+        }
+        |> runOn(.mainQueue())
+    }
 }

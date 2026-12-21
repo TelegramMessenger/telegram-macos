@@ -1,0 +1,18 @@
+{
+  "width": 340,
+  "height": 640,
+  "state": {
+    "subscriptionId": "sub1"
+  },
+  "libraries": {
+    "stars.subscription": {
+      "value": {
+        "id": "sub1", "status": "active", "refulfil": false, "amount": 250, "amountNanos": 0,
+        "peer": {"id": "77", "kind": "channel", "title": "Design Club", "avatar": "", "deleted": false},
+        "title": null, "photo": null, "date": 1765800000, "renewDate": 1768478400, "inviteHash": null
+      }
+    },
+    "time.now": {"value": 1765900000},
+    "app.locale": {"value": {"language": "en", "dates": {"h12": true, "monthFirst": true, "separator": "/"}}}
+  }
+}

@@ -1,0 +1,124 @@
+import "./wallet.send.motion.loom"
+
+func txtChars(text) = map(range(count(text)), i => substring(text, i, i + 1))
+
+func txtIsDigit(c) = indexOf("0123456789", c) >= 0
+
+func txtRawGlyphs(text, font, color, m) {
+    let space = m.space[font] ?? 4
+    let baseline = m.baseline[font] ?? 12
+    let built = reduce(txtChars(text), ["x": 0.0, "glyphs": []], (acc, c) => c == " "
+        ? ["x": acc.x + space, "glyphs": acc.glyphs]
+        : ["x": acc.x + ceil(rmW(m, font, c)), "glyphs": acc.glyphs + [[
+            "t": c, "font": font, "color": color, "x": acc.x + rmW(m, font, c) / 2, "y": baseline, "w": rmW(m, font, c)
+        ]]])
+    return ["width": built.x, "height": m.height[font] ?? 15, "glyphs": built.glyphs]
+}
+
+func txtPrefixCount(prefix) = prefix == nil ? nil : count(filter(txtChars(prefix), c => c != " " && c != "\t" && c != "\n" && c != "\u{00A0}"))
+
+func txtGroup(i, c, firstDigit, lastDigit, decIdx, prefixCount, groupSep) =
+    firstDigit < 0 ? (prefixCount != nil && i >= prefixCount ? "suffix" : "prefix")
+    : i < firstDigit ? "prefix"
+    : i > lastDigit ? "suffix"
+    : decIdx >= 0 && i >= decIdx ? "fraction"
+    : c == groupSep ? "grouping"
+    : "integer"
+
+func txtLine(text, font, color, prefix, decSep, groupSep, m) {
+    let raw = txtRawGlyphs(text, font, color, m)
+    let gs = raw.glyphs
+    let digitIndices = filter(range(count(gs)), i => txtIsDigit(gs[i].t))
+    let firstDigit = count(digitIndices) > 0 ? first(digitIndices) : -1
+    let lastDigit = count(digitIndices) > 0 ? last(digitIndices) : -1
+    let decCandidates = firstDigit < 0 ? [] : filter(range(lastDigit - firstDigit + 1), k => gs[firstDigit + k].t == decSep)
+    let decIdx = count(decCandidates) > 0 ? firstDigit + first(decCandidates) : -1
+    let prefixCount = txtPrefixCount(prefix)
+    return ["width": raw.width, "height": raw.height,
+        "glyphs": map(range(count(gs)), i => [...gs[i], "group": txtGroup(i, gs[i].t, firstDigit, lastDigit, decIdx, prefixCount, groupSep)])]
+}
+
+func txtIdle(line) = [...rmIdle(line.glyphs, line.width), "fromWidth": line.width]
+
+func txtAnimate(previous, line, spin, up, reduced, now, frame, m) {
+    let interrupted = rmAnimating(previous, now)
+    let fromW = interrupted ? rmPresentedWidth(previous, rmShow(previous, now, frame, m), now, previous.fromWidth ?? previous.newExtent) : previous.newExtent
+    let plan = rmPlanLiquid(previous, line.glyphs, line.width, now, frame, spin, up, reduced, false, false, m)
+    return ["plan": [...plan, "fromWidth": fromW], "changed": true, "moving": true]
+}
+
+func txtUpdate(previous, text, font, color, prefix, decSep, groupSep, animate, spin, up, reduced, now, frame, m) {
+    let line = txtLine(text, font, color, prefix, decSep, groupSep, m)
+    return previous == nil || !animate
+        ? ["plan": txtIdle(line), "changed": true, "moving": false]
+        : line.glyphs == previous.glyphs && line.width == previous.newExtent
+            ? ["plan": previous, "changed": false, "moving": rmAnimating(previous, now)]
+            : txtAnimate(previous, line, spin, up, reduced, now, frame, m)
+}
+
+func txtPack(c) = round(c[0] * 255) * 65536 + round(c[1] * 255) * 256 + round(c[2] * 255)
+func txtTrailScale(s) = max(s.scale, s.scale - s.st) + max(0.01, s.spread, s.spread - s.spt) / max(s.w, 1) / 2
+func txtTrail(s, x, cap45, cap17, cap18, limit, packed, frame) {
+    let ts = max(txtTrailScale(s), 0.5)
+    return ["glyph": s.t, "x": 32 + x, "y": 32 + s.y - cap45,
+        "width": cap17 * ts + 12, "height": cap18 * ts + 12,
+        "opacity": s.alpha * s.color[3], "args": [x, s.y, s.scale, packed],
+        "trail": ["move": [s.tx, s.ty], "grow": s.st, "spread": [s.spread, s.spt], "soft": s.soft, "limit": limit, "frame": frame, "width": s.w]]
+}
+func txtIdleQuad(g, x, cap45, cap17, cap18, limit, packed, frame) = ["glyph": g.t, "x": 32 + x, "y": 32 + g.y - cap45,
+    "width": cap17 + 12, "height": cap18 + 12,
+    "opacity": g.color[3], "args": [x, g.y, 1, packed],
+    "trail": ["move": [0, 0], "grow": 0, "spread": [0, 0], "soft": 0, "limit": limit, "frame": frame, "width": g.w]]
+
+component AnimatedTextLine(plan, clock, frame, font, atlas, m, centered, boxWidth, boxHeight, scales) {
+    let now = clock / 1000
+    let active = rmAnimating(plan, now)
+    let rendered = active ? rmShow(plan, now, frame, m) : nil
+    let presented = active ? rmPresentedWidth(plan, rendered, now, plan.fromWidth ?? plan.newExtent) : plan.newExtent
+    let offsetX = centered ? (boxWidth - presented) / 2 : 0
+    let originX = min(0, offsetX)
+    let shiftX = offsetX - originX
+    let maxW = max(plan.fromWidth ?? plan.newExtent, plan.newExtent, presented, boxWidth)
+    let canvasWidth = ceil((maxW + max(0, offsetX)) / 64) * 64 + 64
+    let cap = rmCap(m, font) ?? 10
+    let cap45 = cap * 0.45
+    let cap17 = cap * 1.7
+    let cap18 = cap * 1.8
+    let limit = cap * 1.12
+    let liveScale = scales ? min(1, boxWidth / max(1, presented)) : 1
+    let sample = active ? first(rendered.sprites) : first(plan.glyphs)
+    let packed = sample != nil ? txtPack(sample.color) : 0
+    let instances = active
+        ? map(rendered.sprites, s => txtTrail(s, s.x + shiftX, cap45, cap17, cap18, limit, packed, frame))
+        : map(plan.glyphs, g => txtIdleQuad(g, g.x + shiftX, cap45, cap17, cap18, limit, packed, frame))
+    ZStack(alignment: .topLeading) {
+        MetalView("walletAmountGlyph", [cap / 2], [0, 0, 0, 0], instances: instances, textures: [atlas])
+            .frame(width: canvasWidth, height: boxHeight + 64).offset(x: originX - 32, y: -32).accessibility(role: "none")
+    }.frame(width: boxWidth, height: boxHeight).scale(liveScale).accessibility(role: "none")
+}
+
+component SendButtonBody(titlePlan, titleClock, subPlan, subClock, hasSub, frame, titleAtlas, subAtlas, m, width, height, enabled, reduce) {
+    let tH0 = m.height.bt ?? 16
+    let sH0 = m.height.bs ?? 13
+    let tTargetW = titlePlan.newExtent
+    let sTargetW = hasSub && subPlan != nil ? subPlan.newExtent : 0
+    let tScale = min(1, width / max(1, tTargetW))
+    let sScale = min(1, width / max(1, sTargetW))
+    let tH = tH0 * tScale
+    let sH = hasSub ? sH0 * sScale : 0
+    let spacing = hasSub ? 1 : 0
+    let contentY = floor(height - (tH + spacing + sH)) / 2
+    let titleY = contentY + (tH - tH0) / 2
+    let subY = contentY + tH + spacing + (sH - sH0) / 2
+    let anim = reduce ? 0 : 0.22
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            AnimatedTextLine(plan: titlePlan, clock: titleClock, frame: frame, font: "bt", atlas: titleAtlas, m: m, centered: true, boxWidth: width, boxHeight: tH0, scales: true)
+        }.frame(width: width, height: tH0).offset(y: titleY).animation(duration: anim, curve: "easeInOut").accessibility(role: "none")
+        if subPlan != nil {
+            ZStack(alignment: .topLeading) {
+                AnimatedTextLine(plan: subPlan, clock: subClock, frame: frame, font: "bs", atlas: subAtlas, m: m, centered: true, boxWidth: width, boxHeight: sH0, scales: true)
+            }.frame(width: width, height: sH0).offset(y: subY).opacity(hasSub ? 1 : 0).animation(duration: anim, curve: "easeInOut").accessibility(role: "none")
+        }
+    }.frame(width: width, height: height).opacity(enabled ? 1 : 0.5).accessibility(role: "none")
+}

@@ -1,0 +1,7 @@
+test "rows open the access of their agent" {
+    scenario("agents")
+    tap("agent.3")
+    expectCall("ui.open", args: ["ai.access.agent", ["key": "agent.3", "title": "Researcher"], "push"], count: 1)
+    tap("general")
+    expectCall("ui.open", count: 2)
+}

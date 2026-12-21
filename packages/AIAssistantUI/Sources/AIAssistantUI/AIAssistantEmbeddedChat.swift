@@ -1,10 +1,10 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit
 import TelegramContext
 import LocalAgent
 
 public enum AIAssistantEmbeddedChat {
-    public static func make(context: any AccountContextProtocol, window: Window, key: String, title: String, place: String, attachment: AIAssistantAttachment, newChat: @escaping () -> Void, greeting: String? = nil) -> ViewController? {
+    public static func make(context: any AccountContextProtocol, window: Window, key: String, title: String, place: String, attachment: AIAssistantAttachment, newChat: @escaping () -> Void, greeting: String? = nil) -> LoomScreenHost? {
         guard let make = AIFloatingAssistant.makeChat else { return nil }
         let chats = AIAssistantChats.shared(context: context)
         chats.settleLaunchChat()

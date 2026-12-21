@@ -1,0 +1,3 @@
+component PageColumn(role = "page") {
+    VStack(spacing: 0) { content }.background(surfaceRoleFills[role] ?? "background")
+}

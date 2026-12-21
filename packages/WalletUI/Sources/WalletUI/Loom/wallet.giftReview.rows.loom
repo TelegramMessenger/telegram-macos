@@ -1,0 +1,112 @@
+import text
+import "./wallet.gram-format.loom"
+import "./wallet.fiat-format.loom"
+import "./wallet.rarity.loom"
+
+func reviewTon(r, value) = gramAmount(value, r.decimal, r.grouping, 9)
+func reviewPercent(r) = " (" + (r.locale == nil ? formatPercent(min(10000, max(0, r.feeBps)) / 10000, 2) : formatPercent(min(10000, max(0, r.feeBps)) / 10000, 2, r.locale)) + ")"
+func reviewDeadline(r) = r.zone == nil ? formatDate(r.expiresAt, "MMMMdjm") : formatDate(r.expiresAt, "MMMMdjm", r.locale, r.zone)
+
+func reviewRow(label, value, detail, gram, isAddress, badge, badgeColor) = [
+    "label": label, "value": value, "detail": detail, "gram": gram, "isAddress": isAddress, "badge": badge, "badgeColor": badgeColor
+]
+func plainRow(label, value) = reviewRow(label, value, "", false, false, "", "accent")
+func reviewGramRow(r, label, amount, detail) = reviewRow(label, reviewTon(r, amount), detail, true, false, "", "accent")
+
+func onchainHeadRows(r) = r.action == "list" ? [reviewGramRow(r, l10n("WalletUI.Integration.ListingPrice"), r.listingAmount, "")]
+    : r.action == "changePrice" ? [reviewGramRow(r, l10n("WalletUI.Integration.NewListingPrice"), r.listingAmount, "")]
+    : [reviewGramRow(r, l10n("WalletUI.Integration.ListingPrice"), r.listingAmount, "")]
+
+func onchainCancelRows(r) = [reviewGramRow(r, l10n("WalletUI.Integration.ContractFee"), r.prepared, "")]
+    + (r.gasless == nil ? [] : [reviewGramRow(r, l10n("WalletUI.Integration.GaslessAlternative"), r.gasless, "")])
+
+func onchainFixed(r) = (r.action == "list" || r.action == "changePrice") && r.saleAddress != nil
+
+func onchainPaymentLabel(r) = onchainFixed(r) ? l10n("WalletUI.Integration.ContractFee")
+    : r.action == "buy" ? l10n(r.saleAddress == nil ? "WalletUI.Integration.WalletPayment" : "WalletUI.Integration.ContractPayment")
+    : l10n("WalletUI.Integration.WalletTransfer")
+
+func onchainFeeRows(r) = onchainFixed(r) ? [
+        reviewGramRow(r, l10n("Wallet.TransactionController.PlatformFee"), r.platformFee, reviewPercent(r)),
+        reviewGramRow(r, l10n("WalletUI.Integration.YouReceive"), r.listingAmount - r.platformFee, "")
+    ] : []
+
+func onchainNetworkRows(r) = !onchainFixed(r) && (r.fee > 0 || r.gasless == nil) ? [reviewGramRow(r, l10n("WalletUI.Integration.EstimatedNetworkFee"), r.fee, "")] : []
+
+func onchainAddressRow(r) = reviewRow(l10n(r.saleAddress == nil ? "WalletUI.Integration.Recipient" : "WalletUI.Integration.SaleContract"), r.saleAddress ?? r.recipient, "", false, true, "", "accent")
+
+func onchainRows(r) = r.action == "cancel" ? onchainCancelRows(r)
+    : onchainHeadRows(r) + onchainFeeRows(r) + [reviewGramRow(r, onchainPaymentLabel(r), r.prepared, "")] + onchainNetworkRows(r)
+        + (r.gasless == nil ? [] : [reviewGramRow(r, l10n("WalletUI.Integration.GaslessAlternative"), r.gasless, "")]) + [onchainAddressRow(r)]
+
+func attributeLabel(type) = l10n(type == "model" ? "Gift.Unique.Model" : type == "pattern" ? "Gift.Unique.Symbol" : "Gift.Unique.Backdrop")
+func attributeRows(r, type) = map(filter(r.attributes ?? [], a => a.type == type), a => reviewRow(attributeLabel(type), a.name, "", false, false, rarityText(a.rarity), rarityColor(a.rarity)))
+
+func offerFiat(r) = (r.usdRate ?? 0) <= 0 || r.amount * r.usdRate * 0 != 0 ? "" : " (" + walletTonFiat(r.amount, r.usdRate, "$", r.decimal, r.grouping, 0) + ")"
+
+func offerRows(r) = r.decision == "accept" ? [
+        reviewGramRow(r, l10n("WalletUI.Integration.Price"), r.amount, offerFiat(r)),
+        reviewGramRow(r, l10n("Wallet.TransactionController.PlatformFee"), r.platformFee, reviewPercent(r)),
+        reviewGramRow(r, l10n("WalletUI.Integration.YouReceive"), r.amount - r.platformFee, ""),
+        reviewGramRow(r, l10n("WalletUI.Integration.ContractFee"), r.prepared, "")
+    ] + (r.gasless == nil ? [] : [reviewGramRow(r, l10n("WalletUI.Integration.GaslessAlternative"), r.gasless, "")])
+    + attributeRows(r, "model") + attributeRows(r, "pattern") + attributeRows(r, "backdrop")
+    + [plainRow(l10n("Gift.Unique.Availability"), l10n("WalletUI.Integration.IssuedAvailability_other", r.issued, formatNumber(r.issued), formatNumber(r.total)))]
+    : r.decision == "offer" ? [
+        reviewGramRow(r, l10n("WalletUI.Integration.YourOffer"), r.amount, ""),
+        reviewGramRow(r, l10n("Wallet.TransactionController.PlatformFee"), r.platformFee, reviewPercent(r)),
+        reviewGramRow(r, l10n("WalletUI.Integration.OwnerReceives"), r.amount - r.platformFee, "")
+    ] + (r.prepared >= r.amount ? [reviewGramRow(r, l10n("WalletUI.Integration.ContractFee"), r.prepared - r.amount, "")] : [])
+    + [
+        reviewGramRow(r, l10n("WalletUI.Integration.ContractPayment"), r.prepared, ""),
+        plainRow(l10n("WalletUI.Integration.YouReceive"), r.giftTitle + " #" + str(r.giftNumber)),
+        plainRow(l10n("WalletUI.Integration.OfferExpires"), reviewDeadline(r))
+    ]
+    : []
+
+func reviewRows(r) = r == nil ? [] : r.flow == "offer" ? offerRows(r) : onchainRows(r)
+
+func addressGroups(address) = map(range(ceil(count(address) / 4)), index => substring(address, index * 4, index * 4 + 4))
+func addressSeparator(index) = index == 0 ? "" : index % 3 == 0 ? "\n" : " "
+func addressGridText(address) {
+    let groups = addressGroups(address)
+    return join(map(range(count(groups)), index => addressSeparator(index) + groups[index]), "")
+}
+func addressSpans(address) {
+    let groups = addressGroups(address)
+    return reduce(range(count(groups)), [], (spans, index) => spans
+        + (index == 0 ? [] : [["text": addressSeparator(index), "size": 13, "color": "text", "mono": true, "weight": "medium"]])
+        + [["text": groups[index], "size": 13, "color": (floor(index / 3) + index % 3) % 2 == 0 ? "text" : "secondary", "mono": true, "weight": "medium"]])
+}
+
+func reviewValueSize(row, maxWidth) = row.isAddress ? text.measure(addressGridText(row.value), ["size": 13, "monospaced": true, "weight": "medium"], maxWidth)
+    : text.measure(row.value + row.detail, 13, maxWidth)
+
+func reviewTableMetrics(rows, width) {
+    let labelMax = width / 1.5 - 40
+    let labels = map(rows, row => text.measure(row.label, 13, labelMax))
+    let column = reduce(labels, 0, (widest, size) => max(widest, size[0])) + 20
+    let valueWidth = width - 40 - column - 20
+    return ["column": column, "rows": map(range(count(rows)), index => reviewRowMetrics(rows[index], labels[index], valueWidth, labelMax))]
+}
+
+func reviewRowMetrics(row, label, valueWidth, labelMax) {
+    let badgeWidth = row.badge == "" ? 0 : text.measure(row.badge, 11)[0] + 16
+    let valueMax = max(1, valueWidth - (row.gram ? 25 : 0) - badgeWidth)
+    let value = reviewValueSize(row, valueMax)
+    return ["labelMax": max(1, labelMax), "valueMax": valueMax, "height": label[1] + 8 + value[1]]
+}
+
+func reviewTable(rows, width) {
+    let metrics = reviewTableMetrics(rows, width)
+    return ["column": metrics.column, "rows": map(range(count(rows)), index => reviewTableRow(rows[index], metrics.rows[index], index))]
+}
+
+func reviewTableRow(row, metrics, index) = [
+        ...row,
+        ...metrics,
+        "id": str(index),
+        "icon": row.gram ? "theme:Wallet_TransactionGram" : "",
+        "spans": row.isAddress ? addressSpans(row.value)
+            : [["text": row.value, "color": "text"]] + (row.detail == "" ? [] : [["text": row.detail, "color": "secondary"]])
+    ]

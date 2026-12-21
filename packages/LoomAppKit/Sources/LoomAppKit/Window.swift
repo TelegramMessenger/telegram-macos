@@ -1,7 +1,9 @@
+import PlatformServices
 import Cocoa
+import LoomCore
+import LoomUI
 import SwiftSignalKit
-import KeyboardKey
-import IdentifiedEquatable
+import Strings
 
 private final class WeakOwner<T: AnyObject> {
     weak var value: T?
@@ -15,137 +17,96 @@ public protocol WindowFocusedEventResponder: AnyObject {
     func routeFocusedEvent(_ event: NSEvent) -> Bool
 }
 
-public class AppWindow : Window {
+public weak var mw: Window?
+public var mainWindow: Window {
+    guard let window = NSApp.keyWindow as? Window ?? NSApp.mainWindow as? Window ?? mw else { fatalError("window not found") }
+    return window
+}
+public class AppWindow: Window {}
 
+private protocol WindowHandler {
+    associatedtype Order: Comparable
+    var priority: HandlerPriority { get }
+    var order: Order { get }
 }
 
-public enum HandlerPriority: Int, ValueComparable {
-    case low = 0
-    case medium = 1
-    case high = 2
-    case modal = 3
-    case supreme = 4
-}
-
-extension HandlerPriority {
-    public func isValueLess(than rhs: HandlerPriority) -> Bool {
-        let lhs = self
-        return lhs.rawValue < rhs.rawValue
+private extension WindowHandler {
+    static func runsBefore(_ lhs: Self, _ rhs: Self) -> Bool {
+        lhs.priority == rhs.priority ? lhs.order > rhs.order : lhs.priority > rhs.priority
     }
 }
 
-private final class KeyHandler : ValueComparable, ValueEquatable {
-    #if DEBUG
-    fileprivate(set) var handler: (NSEvent) -> KeyHandlerResult
-    #else
-    let handler:(NSEvent)->KeyHandlerResult
-    #endif
+private final class EventHandler: WindowHandler {
+    let handler: (NSEvent) -> KeyHandlerResult
     let object:WeakOwner<NSObject>
     let priority:HandlerPriority
     let modifierFlags:NSEvent.ModifierFlags?
-    let date: TimeInterval
+    let order: TimeInterval
     init(_ handler:@escaping(NSEvent)->KeyHandlerResult, _ object:NSObject?, _ priority:HandlerPriority, _ flags:NSEvent.ModifierFlags?) {
         self.handler = handler
         self.object = WeakOwner(value: object)
         self.priority = priority
         self.modifierFlags = flags
-        self.date = Date().timeIntervalSince1970
-    }
-}
-extension KeyHandler {
-    func isValueEqual(to rhs: KeyHandler) -> Bool {
-        let lhs = self
-        return lhs.priority == rhs.priority
-    }
-    func isValueLess(than rhs: KeyHandler) -> Bool {
-        let lhs = self
-        if lhs.priority == rhs.priority {
-            return lhs.date < rhs.date
-        }
-        return lhs.priority < rhs.priority
+        self.order = Date().timeIntervalSince1970
     }
 }
 
-private final class ResponderObserver : ValueComparable, ValueEquatable {
+private final class ShortcutHandler: WindowHandler {
+    let handler: (NSEvent?) -> KeyHandlerResult
+    let object: WeakOwner<NSObject>
+    let priority: HandlerPriority
+    let order: Int
+    init(_ handler: @escaping (NSEvent?) -> KeyHandlerResult, _ object: NSObject, _ priority: HandlerPriority, _ order: Int) {
+        self.handler = handler
+        self.object = WeakOwner(value: object)
+        self.priority = priority
+        self.order = order
+    }
+}
+
+private final class ResponderObserver: WindowHandler {
     let handler:()->NSResponder?
     let ignoreKeys:[KeyboardKey]
     let object:WeakOwner<NSObject>
     let priority:HandlerPriority
-    let date: TimeInterval
+    let order: TimeInterval
     init(_ handler:@escaping()->NSResponder?, _ object:NSObject?, _ priority:HandlerPriority, _ ignoreKeys: [KeyboardKey]) {
         self.handler = handler
         self.ignoreKeys = ignoreKeys
         self.object = WeakOwner(value: object)
         self.priority = priority
-        self.date = Date().timeIntervalSince1970
+        self.order = Date().timeIntervalSince1970
     }
-}
-extension ResponderObserver {
-    func isValueEqual(to rhs: ResponderObserver) -> Bool {
-        let lhs = self
-        return lhs.priority == rhs.priority
-    }
-    func isValueLess(than rhs: ResponderObserver) -> Bool {
-        let lhs = self
-        if lhs.priority == rhs.priority {
-            return lhs.date < rhs.date
-        }
-        return lhs.priority < rhs.priority
-    }
-}
-
-private final class MouseObserver : ValueComparable, ValueEquatable {
-    let handler:(NSEvent)->KeyHandlerResult
-    let object:WeakOwner<NSObject>
-    let priority:HandlerPriority
-    let type:NSEvent.EventType?
-    let date: TimeInterval
-    init(_ handler:@escaping(NSEvent)->KeyHandlerResult, _ object:NSObject?, _ priority:HandlerPriority, _ type:NSEvent.EventType) {
-        self.handler = handler
-        self.object = WeakOwner(value: object)
-        self.priority = priority
-        self.type = type
-        self.date = Date().timeIntervalSince1970
-    }
-}
-extension MouseObserver {
-    func isValueEqual(to rhs: MouseObserver) -> Bool {
-        let lhs = self
-        return lhs.priority == rhs.priority
-    }
-    func isValueLess(than rhs: MouseObserver) -> Bool {
-        let lhs = self
-        if lhs.priority == rhs.priority {
-            return lhs.date < rhs.date
-        }
-        return lhs.priority < rhs.priority
-    }
-}
-
-public enum KeyHandlerResult {
-    case invoked
-    case rejected
-    case invokeNext
 }
 
 open class Window: NSWindow {
     public var name: String = "TGUIKit.Window"
-    private var keyHandlers:[KeyboardKey:[KeyHandler]] = [:]
-    public var swipeRouting: (any WindowSwipeRouting)?
+    private var keyHandlers:[KeyboardKey:[EventHandler]] = [:]
+    private var shortcutHandlers: [String: [ShortcutHandler]] = [:]
+    private var shortcutHandlerOrder = 0
+    public var shortcuts: Shortcuts = .shared
+    public var blocksNavigationSwipe: ((Window) -> Bool)?
+    public private(set) var navigationSwipeBlocked = false
+    private weak var swipeOwner: NSObject?
+    private var swipe: ((NSEvent?) -> Void)?
     public var closeModalPresentations: ((Window) -> Void)?
 
     public func abortSwiping() {
-        swipeRouting?.abortSwiping()
+        let previous = swipe
+        swipe = nil
+        previous?(nil)
     }
 
     public var inLiveSwiping: Bool {
-        return swipeRouting?.inLiveSwiping ?? false
+        swipe != nil && swipeOwner != nil
     }
-    public var keyUpHandler:((NSEvent)->Void)?
+    public weak var keyRoutingParent: Window?
     private var responders:[ResponderObserver] = []
-    private var mouseHandlers:[UInt:[MouseObserver]] = [:]
+    private var mouseHandlers:[UInt:[EventHandler]] = [:]
     private var isWindowFrameMouseGesture = false
     private var isSystemWindowDragGesture = false
+    fileprivate private(set) var hitTestsWindowDragRegions = false
+    private weak var claimedDragHit: NSView?
     static var dragsOnControlCommandGesture: () -> Bool = { UserDefaults.standard.bool(forKey: "NSWindowShouldDragOnGesture") }
     private var saver:WindowSaver?
     public  var initFromSaver:Bool = false
@@ -154,7 +115,7 @@ open class Window: NSWindow {
     public  var pastehandler:(()->Bool)? = nil
 
     public var closeInterceptor:(()->Bool)? = nil
-    public weak var rootViewController: (any LoomControllerHost)?
+    public weak var rootViewController: LoomController?
     public var firstResponderFilter:(NSResponder?)->NSResponder? = { $0 }
     public var onToggleFullScreen:((Bool)->Void)? = nil
 
@@ -166,15 +127,54 @@ open class Window: NSWindow {
 
     public var acceptFirstMouse: Bool = true
 
+    private static let layoutDocument: Document = {
+        guard let url = Bundle.module.url(forResource: "window.layout", withExtension: "loomb", subdirectory: "Loom"),
+              let data = try? Data(contentsOf: url), let document = try? Document(data: data, limits: .bundled) else {
+            preconditionFailure("Missing bundled window.layout")
+        }
+        return document
+    }()
+
+    private static let layoutPlan = LoomLayoutPlan(document: layoutDocument)
+    private static let controls = Atomic(value: LoomLayoutPlan(document: layoutDocument).evaluate("controls", []))
+
+    public static func applyLayoutTokens(_ tokens: [String: Int]) {
+        let layout = LoomLayoutPlan(document: layoutDocument, tokens: .record(tokens.mapValues(Value.int)))
+        let next = layout.evaluate("controls", [])
+        guard controls.swap(next) != next, let app = NSApp else { return }
+        for case let window as Window in app.windows where window.usesStandardInset {
+            window.applyStandardInset()
+        }
+    }
+
+    private var usesStandardInset = false
+
+    private func applyStandardInset() {
+        let controls = Window.controls.with { $0 }
+        let prefix = self is AppWindow ? "main" : "panel"
+        setTrafficLightsInset(NSPoint(x: controls.dimension(prefix + "X"), y: controls.dimension(prefix + "Y")))
+        usesStandardInset = true
+    }
+
     private var _trafficLightsInset: NSPoint?
     private var _trafficLightsDefaults: [NSWindow.ButtonType: NSPoint] = [:]
     public func setTrafficLightsInset(_ inset: NSPoint?) {
+        usesStandardInset = false
         _trafficLightsInset = inset
         applyTrafficLightsInset()
     }
 
+    public static var trafficLightsOnRight = false {
+        didSet {
+            guard trafficLightsOnRight != oldValue, let app = NSApp else { return }
+            for case let window as Window in app.windows {
+                window.applyTrafficLightsInset()
+            }
+        }
+    }
+
     private func applyTrafficLightsInset() {
-        guard let inset = _trafficLightsInset, !isFullScreen else { return }
+        guard !isFullScreen, let inset = _trafficLightsInset ?? (Window.trafficLightsOnRight || !_trafficLightsDefaults.isEmpty ? .zero : nil) else { return }
         let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
         for kind in kinds {
             guard let button = standardWindowButton(kind) else { continue }
@@ -183,12 +183,34 @@ open class Window: NSWindow {
                 _trafficLightsDefaults[kind] = button.frame.origin
             }
             let base = _trafficLightsDefaults[kind] ?? button.frame.origin
-            button.setFrameOrigin(NSPoint(x: base.x + inset.x, y: base.y - inset.y))
+            let placement = Window.layoutPlan.evaluate("button", [.double(base.x), .double(base.y), .double(button.frame.width),
+                button.superview.map { .double($0.bounds.width) } ?? .null, .double(inset.x), .double(inset.y), .bool(Window.trafficLightsOnRight)])
+            button.setFrameOrigin(NSPoint(x: placement.dimension("x"), y: placement.dimension("y")))
+        }
+        if let titlebar = standardWindowButton(.closeButton)?.superview {
+            applyTitlePlacement(in: titlebar)
+        }
+    }
+
+    private var titleLeadingX: CGFloat?
+    private var titlePlacedX: CGFloat?
+
+    private func applyTitlePlacement(in titlebar: NSView) {
+        guard let field = titlebar.subviews.first(where: { $0 is NSTextField }) else { return }
+        let current = field.frame.minX
+        if current != titlePlacedX || titleLeadingX == nil {
+            titleLeadingX = current
+        }
+        guard let leading = titleLeadingX else { return }
+        let target = Window.layoutPlan.evaluate("title", [.double(leading), .double(field.frame.width), .double(titlebar.bounds.width), .bool(Window.trafficLightsOnRight)]).dimension("x")
+        titlePlacedX = target
+        if current != target {
+            field.setFrameOrigin(NSPoint(x: target, y: field.frame.minY))
         }
     }
 
     public static var controlsInset: CGFloat {
-        return 70
+        controls.with { $0.dimension("inset") }
     }
 
     public enum ChromeMode {
@@ -196,18 +218,26 @@ open class Window: NSWindow {
         case standard
     }
 
+    private var requestedChrome: ChromeMode = .standard
+    public var showsFilledTitlebar = false {
+        didSet {
+            if oldValue != showsFilledTitlebar { applyChrome(requestedChrome) }
+        }
+    }
+
     public func applyChrome(_ mode: ChromeMode) {
+        requestedChrome = mode
         let previousFrame = self.frame
         defer {
             if !isFullScreen, self.frame != previousFrame {
                 self.setFrame(previousFrame, display: false)
             }
         }
-        switch mode {
+        switch showsFilledTitlebar ? .compact : mode {
         case .compact:
             self.toolbar = nil
             self.styleMask.remove(.fullSizeContentView)
-            self.titlebarAppearsTransparent = false
+            self.titlebarAppearsTransparent = showsFilledTitlebar
             self.titleVisibility = .visible
             self.setTrafficLightsInset(nil)
         case .standard:
@@ -224,7 +254,7 @@ open class Window: NSWindow {
                 self.setTrafficLightsInset(nil)
             } else {
                 self.toolbar = nil
-                self.setTrafficLightsInset(self is AppWindow ? NSPoint(x: 15, y: 8) : NSPoint(x: 10, y: 6))
+                applyStandardInset()
             }
         }
     }
@@ -288,30 +318,37 @@ open class Window: NSWindow {
     }
 
     public func removeObserver(for object:NSObject) {
-        var copy:[ResponderObserver] = []
-        for observer in responders {
-            copy.append(observer)
-        }
-        for i in stride(from: copy.count - 1, to: -1, by: -1) {
-            if copy[i].object.value == object || copy[i].object.value == nil  {
-                responders.remove(at: i)
-            }
+        responders = responders.filter { observer in
+            guard let owner = observer.object.value else { return false }
+            return owner != object
         }
     }
 
     public func set(handler:@escaping(NSEvent) -> KeyHandlerResult, with object:NSObject, for key:KeyboardKey, priority:HandlerPriority = .low, modifierFlags:NSEvent.ModifierFlags? = nil) -> Void {
-        var handlers:[KeyHandler]? = keyHandlers[key]
-        if handlers == nil {
-            handlers = []
-            keyHandlers[key] = handlers
-        }
-
-        keyHandlers[key]?.append(KeyHandler(handler, object, priority, modifierFlags))
+        keyHandlers[key, default: []].append(EventHandler(handler, object, priority, modifierFlags))
 
         if key == .Return {
             set(handler: handler, with: object, for: .KeypadEnter, priority: priority, modifierFlags: modifierFlags)
         }
 
+    }
+
+    public func set(shortcut command: String, with object: NSObject, priority: HandlerPriority = .low, handler: @escaping (NSEvent?) -> KeyHandlerResult) {
+        shortcutHandlerOrder += 1
+        shortcutHandlers[command, default: []].append(ShortcutHandler(handler, object, priority, shortcutHandlerOrder))
+    }
+
+    public func remove(shortcut command: String, object: NSObject) {
+        shortcutHandlers[command]?.removeAll { $0.object.value == nil || $0.object.value === object }
+    }
+
+    public func perform(shortcut command: String, event: NSEvent? = nil) -> KeyHandlerResult {
+        let handlers = (shortcutHandlers[command] ?? []).filter { $0.object.value != nil }.sorted(by: ShortcutHandler.runsBefore)
+        for handler in handlers {
+            let result = handler.handler(event)
+            if result != .rejected { return result }
+        }
+        return .rejected
     }
 
     public func set(copyHandler: @escaping () -> Void, with owner: NSObject) {
@@ -321,57 +358,19 @@ open class Window: NSWindow {
 
     public func removeAllHandlers(for object:NSObject) {
         copyHandlers.removeAll { $0.owner.value == nil || $0.owner.value === object }
-        var newKeyHandlers:[KeyboardKey:[KeyHandler]] = [:]
-        for (key, handlers) in keyHandlers {
-            newKeyHandlers[key] = handlers
+        for command in Array(shortcutHandlers.keys) {
+            remove(shortcut: command, object: object)
         }
-
-        for (key, handlers) in keyHandlers {
-            var copy:[KeyHandler] = []
-            for handle in handlers {
-                copy.append(handle)
-            }
-            for i in stride(from: copy.count - 1, to: -1, by: -1) {
-                if copy[i].object.value === object || copy[i].object.value == nil {
-                    newKeyHandlers[key]?.remove(at: i)
-                }
-            }
-        }
-        self.keyHandlers = newKeyHandlers
-
-        var newMouseHandlers:[UInt:[MouseObserver]] = [:]
-        for (key, handlers) in mouseHandlers {
-            newMouseHandlers[key] = handlers
-        }
-
-        for (key, handlers) in mouseHandlers {
-            var copy:[MouseObserver] = []
-            for handle in handlers {
-                copy.append(handle)
-            }
-            for i in stride(from: copy.count - 1, to: -1, by: -1) {
-                if copy[i].object.value === object || copy[i].object.value == nil {
-                    newMouseHandlers[key]?.remove(at: i)
-                }
-            }
-        }
-        self.mouseHandlers = newMouseHandlers
-
-        swipeRouting?.removeHandlers(for: object)
+        removeEventHandlers(for: object)
         self.responders = responders.filter {
             $0.object.value !== object && $0.object.value != nil
         }
     }
 
     public func remove(object:NSObject, for key:KeyboardKey, modifierFlags: NSEvent.ModifierFlags? = nil, forceCheckFlags: Bool = false) {
-        let handlers = keyHandlers[key]
-        if let handlers = handlers {
-            var copy:[KeyHandler] = []
-            for handle in handlers {
-                copy.append(handle)
-            }
-            for i in stride(from: copy.count - 1, to: -1, by: -1) {
-                if (copy[i].object.value == object || copy[i].object.value == nil) && ((forceCheckFlags || modifierFlags == nil) && modifierFlags == copy[i].modifierFlags) {
+        if let handlers = keyHandlers[key] {
+            for i in handlers.indices.reversed() {
+                if (handlers[i].object.value == object || handlers[i].object.value == nil) && ((forceCheckFlags || modifierFlags == nil) && modifierFlags == handlers[i].modifierFlags) {
                     keyHandlers[key]?.remove(at: i)
                 }
             }
@@ -382,64 +381,40 @@ open class Window: NSWindow {
     }
 
     private func cleanUndefinedHandlers() {
-        var newKeyHandlers:[KeyboardKey:[KeyHandler]] = [:]
-        for (key, handlers) in keyHandlers {
-            newKeyHandlers[key] = handlers
+        for (command, handlers) in shortcutHandlers where handlers.contains(where: { $0.object.value == nil }) {
+            shortcutHandlers[command] = handlers.filter { $0.object.value != nil }
         }
+        removeEventHandlers(for: nil)
+    }
 
-        for (key, handlers) in keyHandlers {
-            var copy:[KeyHandler] = []
-            for handle in handlers {
-                copy.append(handle)
-            }
-            for i in stride(from: copy.count - 1, to: -1, by: -1) {
-                if copy[i].object.value == nil  {
-                    newKeyHandlers[key]?.remove(at: i)
-                }
-            }
+    private func removeEventHandlers(for object: NSObject?) {
+        if swipeOwner == nil || swipeOwner === object { swipe = nil }
+        func shouldRemove(_ handler: EventHandler) -> Bool {
+            guard let owner = handler.object.value else { return true }
+            return owner === object
         }
-        self.keyHandlers = newKeyHandlers
-
-        var newMouseHandlers:[UInt:[MouseObserver]] = [:]
-        for (key, handlers) in mouseHandlers {
-            newMouseHandlers[key] = handlers
+        for (key, handlers) in keyHandlers where handlers.contains(where: shouldRemove) {
+            keyHandlers[key] = handlers.filter { !shouldRemove($0) }
         }
-
-        for (key, handlers) in mouseHandlers {
-            var copy:[MouseObserver] = []
-            for handle in handlers {
-                copy.append(handle)
-            }
-            for i in stride(from: copy.count - 1, to: -1, by: -1) {
-                if copy[i].object.value == nil  {
-                    newMouseHandlers[key]?.remove(at: i)
-                }
-            }
+        for (type, handlers) in mouseHandlers where handlers.contains(where: shouldRemove) {
+            mouseHandlers[type] = handlers.filter { !shouldRemove($0) }
         }
-        self.mouseHandlers = newMouseHandlers
+    }
 
-        swipeRouting?.removeReleasedHandlers()
-
+    public func trackSwipe(for owner: NSObject, _ update: @escaping (NSEvent?) -> Void) {
+        swipeOwner = owner
+        swipe = update
     }
 
     public func set(mouseHandler:@escaping(NSEvent) -> KeyHandlerResult, with object:NSObject, for type:NSEvent.EventType, priority:HandlerPriority = .low) -> Void {
-        var handlers:[MouseObserver]? = mouseHandlers[type.rawValue]
-        if handlers == nil {
-            handlers = []
-            mouseHandlers[type.rawValue] = handlers
-        }
-        mouseHandlers[type.rawValue]?.append(MouseObserver(mouseHandler, object, priority, type))
+        if priority == .gesture { mouseHandlers[type.rawValue]?.removeAll { $0.priority == priority && $0.object.value === object } }
+        mouseHandlers[type.rawValue, default: []].append(EventHandler(mouseHandler, object, priority, nil))
     }
 
     public func remove(object:NSObject, for type:NSEvent.EventType) {
-        let handlers = mouseHandlers[type.rawValue]
-        if let handlers = handlers {
-            var copy:[MouseObserver] = []
-            for handle in handlers {
-                copy.append(handle)
-            }
-            for i in stride(from: copy.count - 1, to: -1, by: -1) {
-                if copy[i].object.value == object || copy[i].object.value == nil  {
+        if let handlers = mouseHandlers[type.rawValue] {
+            for i in handlers.indices.reversed() {
+                if handlers[i].object.value == object || handlers[i].object.value == nil  {
                     mouseHandlers[type.rawValue]?.remove(at: i)
                 }
             }
@@ -447,16 +422,12 @@ open class Window: NSWindow {
     }
 
     public func applyResponderIfNeeded(_ event: NSEvent? = nil) ->Void {
-        if event != nil, let editor = firstResponder as? NSTextView, editor.isEditable {
-            return
-        }
-        let sorted = responders.sorted(by: >)
-
+        if event != nil, hasEditableTextResponder { return }
         if let event = event, event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command)
          || event.modifierFlags.contains(.control) {
             return
         }
-        for observer in sorted {
+        for observer in responders.sorted(by: ResponderObserver.runsBefore) {
             if let event = event, let code = KeyboardKey(rawValue: event.keyCode), observer.ignoreKeys.contains(code) {
                 continue
             }
@@ -531,10 +502,8 @@ open class Window: NSWindow {
         }
         if isReleasedWhenClosed {
             closeModalPresentations?(self)
-            super.close()
-        } else {
-            super.close()
         }
+        super.close()
         self.visibleObserver.set(self.isVisible)
     }
 
@@ -544,9 +513,7 @@ open class Window: NSWindow {
                 return
             }
         }
-        if (firstResponder as? NSTextView)?.isEditable != true {
-            applyResponderIfNeeded()
-        }
+        if !hasEditableTextResponder { applyResponderIfNeeded() }
         if let firstResponder = firstResponder, firstResponder.responds(to: NSSelectorFromString("paste:")) {
             firstResponder.performSelector(onMainThread: NSSelectorFromString("paste:"), with: sender, waitUntilDone: false)
         }
@@ -563,15 +530,36 @@ open class Window: NSWindow {
 
     }
 
-    private func isWindowFrameEvent(_ event: NSEvent) -> Bool {
+    private enum MouseDownTarget {
+        case content
+        case windowFrame
+        case windowDragRegion
+    }
+
+    public func claimWindowDragHit(for view: NSView, atLocal point: NSPoint, within region: @autoclosure () -> NSRect) -> Bool {
+        guard hitTestsWindowDragRegions, view.window === self, !view.isHiddenOrHasHiddenAncestor,
+              view.isMousePoint(point, in: region()) else { return false }
+        claimedDragHit = view
+        return true
+    }
+
+    private func mouseDownTarget(_ event: NSEvent) -> MouseDownTarget {
         guard let contentView = contentView, let frameView = contentView.superview else {
-            return false
+            return .content
+        }
+        hitTestsWindowDragRegions = isMovable && !isFullScreen && sheets.isEmpty && event.clickCount == 1 && !event.modifierFlags.contains(.control)
+        defer {
+            hitTestsWindowDragRegions = false
+            claimedDragHit = nil
         }
         let point = frameView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
         guard let hitView = frameView.hitTest(point) else {
-            return false
+            return .content
         }
-        return hitView !== contentView && !hitView.isDescendant(of: contentView)
+        if hitTestsWindowDragRegions, hitView === claimedDragHit {
+            return .windowDragRegion
+        }
+        return hitView === contentView || hitView.isDescendant(of: contentView) ? .content : .windowFrame
     }
 
     func startsSystemWindowDrag(_ event: NSEvent) -> Bool {
@@ -606,24 +594,51 @@ open class Window: NSWindow {
 
         if belongsToInputMethod(event) { return .invokeNext }
         guard let key = KeyboardKey(rawValue: event.keyCode) else { return .invokeNext }
-        if let globalHandlers = keyHandlers[.All]?.sorted(by: >) {
+        let pressed = KeyboardShortcut(key, event.modifierFlags)
+        let commands = shortcuts.commands(for: pressed)
+        let bound = commands.isEmpty ? [] : commands.flatMap { shortcutHandlers[$0] ?? [] }.filter { $0.object.value != nil }.sorted(by: ShortcutHandler.runsBefore)
+        if let globalHandlers = keyHandlers[.All]?.sorted(by: EventHandler.runsBefore) {
             for handler in globalHandlers {
-                let specific = keyHandlers[key]?.sorted(by: >).first
+                let specific = keyHandlers[key]?.sorted(by: EventHandler.runsBefore).first
                 if let specific = specific, handler.priority < specific.priority { continue }
                 if let flags = specific?.modifierFlags, event.modifierFlags.contains(flags), handler.priority != .supreme { continue }
+                if let top = bound.first, handler.priority != .supreme || handler.priority < top.priority { continue }
                 let result = handler.handler(event)
                 if result != .rejected { return result }
             }
         }
-        if let handlers = keyHandlers[key]?.sorted(by: >) {
-            for handler in handlers {
+        var legacy = keyHandlers[key]?.sorted(by: EventHandler.runsBefore)[...] ?? []
+        var shortcut = bound[...]
+        while !legacy.isEmpty || !shortcut.isEmpty {
+            if let next = shortcut.first, legacy.first.map({ next.priority.rawValue >= $0.priority.rawValue }) ?? true {
+                shortcut.removeFirst()
+                guard isKeyWindow() else { continue }
+                let result = next.handler(event)
+                if result != .rejected { return result }
+            } else if let handler = legacy.popFirst() {
                 if let flags = handler.modifierFlags, !event.modifierFlags.contains(flags) { continue }
                 guard isKeyWindow() else { continue }
                 let result = handler.handler(event)
                 if result != .rejected { return result }
             }
         }
+        if pressed.menuKeyEquivalent == nil, isKeyWindow(), let selector = commands.lazy.compactMap(shortcuts.menuSelector).first,
+           Platform.current.application.sendAction(named: NSStringFromSelector(selector), from: self) {
+            return .invoked
+        }
         return .invokeNext
+    }
+
+    private func dispatchMouseHandlers(_ event: NSEvent) -> Bool {
+        guard let handlers = mouseHandlers[event.type.rawValue] else { return false }
+        for handler in handlers.sorted(by: EventHandler.runsBefore) {
+            switch handler.handler(event) {
+            case .invoked: return true
+            case .rejected: continue
+            case .invokeNext: return false
+            }
+        }
+        return false
     }
 
     open override func sendEvent(_ event: NSEvent) {
@@ -631,6 +646,16 @@ open class Window: NSWindow {
         if routesToSystemWindowDrag(event) {
             super.sendEvent(event)
             return
+        }
+
+        let eventType = event.type
+        if eventType == .leftMouseDown {
+            let target = mouseDownTarget(event)
+            isWindowFrameMouseGesture = target != .content
+            if target == .windowDragRegion {
+                performDrag(with: event)
+                return
+            }
         }
 
         if sheets.isEmpty, let responder = firstResponder as? WindowFocusedEventResponder {
@@ -642,14 +667,6 @@ open class Window: NSWindow {
             }
         }
 
-        if event.type == .keyUp {
-            self.keyUpHandler?(event)
-        }
-
-        let eventType = event.type
-        if eventType == .leftMouseDown {
-            isWindowFrameMouseGesture = isWindowFrameEvent(event)
-        }
         if isWindowFrameMouseGesture && (eventType == .leftMouseDown || eventType == .leftMouseDragged || eventType == .leftMouseUp) {
             if eventType == .leftMouseUp {
                 isWindowFrameMouseGesture = false
@@ -660,62 +677,30 @@ open class Window: NSWindow {
         if sheets.isEmpty {
             if eventType == .keyDown {
                 if routeKeyDown(event, isKeyWindow: {
-                    event.window?.isKeyWindow ?? (event.keyCode == KeyboardKey.LeftBracket.rawValue && self.isKeyWindow)
+                    event.window?.isKeyWindow ?? (self.isKeyWindow && (event.keyCode == KeyboardKey.LeftBracket.rawValue || event.keyCode == KeyboardKey.Escape.rawValue))
                 }) == .invoked {
                     return
                 }
-            } else if eventType == .scrollWheel, let swipeRouting = swipeRouting, swipeRouting.hasHandlers  {
-                let blocksNavigation = event.phase == .began && swipeRouting.blocksNavigationSwipe(in: self)
-
-                if let handlers = mouseHandlers[eventType.rawValue] {
-                    let sorted = handlers.sorted(by: >)
-                    loop: for handle in sorted {
-                        switch handle.handler(event) {
-                        case .invoked:
-                            return
-                        case .rejected:
-                            continue
-                        case .invokeNext:
-                            break loop
-                        }
-                    }
+                if isKeyWindow, let parent = keyRoutingParent, parent.routeKeyDown(event, isKeyWindow: { true }) == .invoked {
+                    return
                 }
-
-                swipeRouting.handleScroll(event, blocksNavigation: blocksNavigation)
-            } else if let handlers = mouseHandlers[eventType.rawValue] {
-                let sorted = handlers.sorted(by: >)
-                loop: for handle in sorted {
-                    switch handle.handler(event) {
-                    case .invoked:
-                        return
-                    case .rejected:
-                        continue
-                    case .invokeNext:
-                        break loop
-                    }
+            } else {
+                let began = eventType == .scrollWheel && event.phase == .began
+                if began, inLiveSwiping { abortSwiping() }
+                navigationSwipeBlocked = began && blocksNavigationSwipe?(self) == true
+                if dispatchMouseHandlers(event) { return }
+                if inLiveSwiping && (eventType == .rightMouseDown || (eventType == .scrollWheel && !began)) {
+                    swipe?(event)
+                    if eventType == .rightMouseDown || event.phase == .ended || event.phase == .cancelled { swipe = nil }
                 }
-            }
-            if eventType == .rightMouseDown {
-                swipeRouting?.handleRightMouseDown(event)
             }
 
             super.sendEvent(event)
-        } else {
-
         }
-
-    }
-
-    open override func swipe(with event: NSEvent) {
-        super.swipe(with: event)
     }
 
     public func set(escape handler:@escaping(NSEvent) -> KeyHandlerResult, with object:NSObject, priority:HandlerPriority = .low, modifierFlags:NSEvent.ModifierFlags? = nil) -> Void {
         set(handler: handler, with: object, for: .Escape, priority:priority, modifierFlags:modifierFlags)
-    }
-
-    open override func mouseDown(with event: NSEvent) {
-        super.mouseDown(with: event)
     }
 
     public var _canBecomeKey = true
@@ -725,10 +710,6 @@ open class Window: NSWindow {
     public var _canBecomeMain = true
     open override var canBecomeMain: Bool {
         return _canBecomeMain
-    }
-
-    open override func deminiaturize(_ sender: Any?) {
-        super.deminiaturize(sender)
     }
 
     public var isFullScreen: Bool {
@@ -767,16 +748,16 @@ open class Window: NSWindow {
 
     public var _windowDidExitFullScreen:(()->Void)?
 
-    @objc func windowWillEnterFullScreen(_ notification: Notification) {
+    @objc func windowWillEnterFullScreen() {
         toolbar?.isVisible = false
     }
 
-    @objc func windowDidEnterFullScreen(_ notification: Notification) {
+    @objc func windowDidEnterFullScreen() {
         toolbar?.isVisible = false
         isFullScreenValue.set(true)
     }
 
-    @objc func windowDidExitFullScreen(_ notification: Notification) {
+    @objc func windowDidExitFullScreen() {
         toolbar?.isVisible = true
         isFullScreenValue.set(false)
         applyTrafficLightsInset()
@@ -784,7 +765,7 @@ open class Window: NSWindow {
         _windowDidExitFullScreen = nil
     }
 
-    @objc func windowDidNeedSaveState(_ notification: Notification) {
+    @objc func windowDidNeedSaveState() {
         guard let saver = saver, !saver.isFullScreen && !isFullScreen else {
             self.saver?.save()
             return
@@ -819,6 +800,7 @@ open class Window: NSWindow {
     }
 
     public override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing bufferingType: NSWindow.BackingStoreType, defer flag: Bool) {
+        Self.installLoomBridge()
         super.init(contentRect: contentRect, styleMask: style, backing: bufferingType, defer: flag)
         WindowColorSpace.apply(to: self)
 
@@ -827,15 +809,15 @@ open class Window: NSWindow {
         isOpaque = true
 
         self.contentView?.allowedTouchTypes = [.direct]
-        NotificationCenter.default.addObserver(self, selector: #selector(windowDidNeedSaveState(_:)), name: NSWindow.didMoveNotification, object: self)
-        NotificationCenter.default.addObserver(self, selector: #selector(windowDidNeedSaveState(_:)), name: NSWindow.didResizeNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowDidNeedSaveState), name: NSWindow.didMoveNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowDidNeedSaveState), name: NSWindow.didResizeNotification, object: self)
 
         NotificationCenter.default.addObserver(self, selector: #selector(windowDidBecomeKey), name: NSWindow.didBecomeKeyNotification, object: self)
         NotificationCenter.default.addObserver(self, selector: #selector(windowDidResignKey), name: NSWindow.didResignKeyNotification, object: self)
 
-        NotificationCenter.default.addObserver(self, selector: #selector(windowWillEnterFullScreen(_:)), name: NSWindow.willEnterFullScreenNotification, object: self)
-        NotificationCenter.default.addObserver(self, selector: #selector(windowDidEnterFullScreen(_:)), name: NSWindow.didEnterFullScreenNotification, object: self)
-        NotificationCenter.default.addObserver(self, selector: #selector(windowDidExitFullScreen(_:)), name: NSWindow.didExitFullScreenNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillEnterFullScreen), name: NSWindow.willEnterFullScreenNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowDidEnterFullScreen), name: NSWindow.didEnterFullScreenNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowDidExitFullScreen), name: NSWindow.didExitFullScreenNotification, object: self)
 
         NotificationCenter.default.addObserver(self, selector: #selector(windowDidChangeOcclusionState), name: NSWindow.didChangeOcclusionStateNotification, object: self)
 
@@ -858,17 +840,19 @@ open class Window: NSWindow {
                CACurrentMediaTime() - lastHandled < 2.0 {
                 return
             }
-            let mouseLocation = self.mouseLocationOutsideOfEventStream
-            if let hit = self.contentView?.hitTest(mouseLocation),
-               findInteractiveControlAncestor(of: hit) != nil {
-                return
+            var hit = contentView?.hitTest(mouseLocationOutsideOfEventStream)
+            while let view = hit {
+                if let control = view as? WindowTitlebarControl, control.preventsTitlebarDoubleClickZoom {
+                    return
+                }
+                hit = view.superview
             }
         }
         super.setFrame(frameRect, display: displayFlag, animate: animateFlag)
     }
 
     private var isInTitlebarDoubleClickZoom: Bool {
-        guard let application = NSApp, let event = application.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp, event.clickCount >= 2 else {
+        guard let event = Platform.current.input.currentEvent as? NSEvent, event.type == .leftMouseDown || event.type == .leftMouseUp, event.clickCount >= 2 else {
             return false
         }
         for symbol in Thread.callStackSymbols {
@@ -881,34 +865,6 @@ open class Window: NSWindow {
 
 }
 
-private func findInteractiveControlAncestor(of view: NSView?) -> NSView? {
-    var current = view
-    while let value = current {
-        if let control = value as? WindowTitlebarControl, control.preventsTitlebarDoubleClickZoom {
-            return value
-        }
-        current = value.superview
-    }
-    return nil
-}
-
-public protocol WindowSwipeRouting: AnyObject {
-    var hasHandlers: Bool { get }
-    var inLiveSwiping: Bool { get }
-    func blocksNavigationSwipe(in window: Window) -> Bool
-    func handleScroll(_ event: NSEvent, blocksNavigation: Bool)
-    func handleRightMouseDown(_ event: NSEvent)
-    func abortSwiping()
-    func removeHandlers(for object: NSObject)
-    func removeReleasedHandlers()
-}
-
-public protocol WindowTitlebarControl: AnyObject {
+protocol WindowTitlebarControl: AnyObject {
     var preventsTitlebarDoubleClickZoom: Bool { get }
-}
-
-public extension NSWindow {
-    var bounds: NSRect {
-        return NSMakeRect(0, 0, frame.width, frame.height)
-    }
 }

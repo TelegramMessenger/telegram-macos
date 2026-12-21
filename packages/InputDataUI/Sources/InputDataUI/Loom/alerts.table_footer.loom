@@ -1,0 +1,48 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta widthState = "width"
+
+import text
+
+state width = 340
+state table = ["column": 0, "titleColor": "text", "rows": []]
+
+state measuredHeight = 0
+
+func titleCap(w) = max(1, w / 1.5 - 40)
+func columnWidth(t, w) = min(t.column, titleCap(w) + 20)
+
+func tableRow(r, index) {
+    let badge = r.badge != nil ? text.measure(r.badge, 11)[0] + 16 : 0
+    let span = ["text": r.value, "color": r.color, "link": r.link]
+    return [...r, "id": str(index), "spans": [span], "hasLink": r.link != nil,
+        "titleHeight": max(text.measure("A", 13)[1], text.measure(r.title, 13, titleCap(280), r.titleLines)[1]),
+        "reserve": badge + (r.icon == "" ? 0 : 25), "badge": r.badge ?? "",
+        "badgeColor": r.badgeColor ?? "accent", "badgeBg": r.badgeColor == nil ? "accent@0.2" : r.badgeColor + "@=0.2"]
+}
+
+on prepare(rows, ink) {
+    let widest = reduce(rows, 0, (w, row) => max(w, text.measure(row.title, 13)[0]))
+    table = ["column": widest + 20, "titleColor": ink ?? "text", "rows": map(rows, (r, i) => tableRow(r, i))]
+}
+
+on measure(proposed) {
+    let w = floor(proposed)
+    let available = w - 40 - columnWidth(table, w) - 20
+    measuredHeight = reduce(table.rows, 0, (total, r) => total + r.titleHeight + 8 + text.measure(r.value, 13, max(1, available - r.reserve), r.valueLines)[1])
+}
+
+func rowSpoken(title, value) = value == "" ? title : title == "" ? value : title + ": " + value
+
+component TableRow(row, column, titleColor, last, width) {
+    AlertTableRow(row: row, column: column, titleInk: titleColor, last: last, width: width)
+        .accessibility(rowSpoken(row.title, row.spans[0].text), role: "groupWithChildren").id("row." + row.id)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    AlertTable {
+        for row, i in table.rows key row.id {
+            TableRow(row: row, column: columnWidth(table, width), titleColor: table.titleColor, last: i == count(table.rows) - 1, width: width)
+        }
+    }
+}.padding(h: pageInset).fillWidth().id("table")

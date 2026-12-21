@@ -1,0 +1,37 @@
+meta agentVisibleTextState = "visibleText"
+
+state content = []
+state inkInset = [2, 3]
+state size = [0, 0]
+state visibleText = ""
+state spoken = ""
+state accessibilityEnabled = false
+
+state output = nil
+
+func validCharacterRange(location, length, textLength, forward) = location >= 0 && location <= textLength && length >= 0 && length <= textLength - location && (!forward || length < textLength - location)
+
+func characterRange(location, length, textLength, cursor, forward, stopsAtEnd) = validCharacterRange(location, length, textLength, forward && stopsAtEnd) ? moveValidCharacter(location, length, textLength, cursor, forward) : nil
+
+func moveValidCharacter(location, length, textLength, cursor, forward) {
+    let leading = location >= cursor
+    let nextLocation = forward ? (leading ? location : location + 1) : (leading && length > 1 ? location : max(0, location - 1))
+    let nextLength = forward ? (leading ? length + 1 : length - (length > 1 ? 1 : 0)) : (leading ? max(0, length - (length > 1 ? 1 : 0)) : length + (location > 0 ? 1 : 0))
+    let clippedLocation = min(textLength, nextLocation)
+    return ["location": clippedLocation, "length": min(nextLength, textLength - clippedLocation)]
+}
+
+on moveCharacter(location, length, textLength, cursor, forward, stopsAtEnd) {
+    output = characterRange(location, length, textLength, cursor, forward, stopsAtEnd)
+}
+
+ZStack(alignment: .topLeading) {
+    MeasuredText(spans: content)
+        .padding(h: inkInset[0], v: inkInset[1])
+        .frame(width: size[0] + inkInset[0] * 2, height: size[1] + inkInset[1] * 2)
+        .offset(x: -inkInset[0], y: -inkInset[1])
+        .accessibility(role: "none")
+}
+.frame(width: size[0], height: size[1])
+.accessibility(role: !accessibilityEnabled || spoken == "" ? "none" : "staticTextValue", value: spoken)
+.hitThrough()

@@ -1,251 +1,108 @@
 import AppKit
-import Postbox
-import TGUIKit
+import LoomAppKit
 import InputDataUI
-import LoomCore
-import LoomTelegram
 import LoomUI
 
 struct PeerCallSurfaceUpdate {
     var state: PeerCallState
     var arguments: Arguments
     var size: NSSize
-    var hideOutside: Bool
-    var largeVideo: Bool
-    var keyAnimationDuration: Double
-    var corner: String
-    var large: PeerCallVideoLoomLibrary.Video?
-    var small: PeerCallVideoLoomLibrary.Video?
-    var forceVideo: Bool
+    var animated: Bool
+    var videos: [PeerCallVideoFrames.Video]
 }
 
-final class PeerCallSurfaceLibrary {
-    let chrome: PeerCallChromeLoomLibrary
-    let video = PeerCallVideoLoomLibrary()
-    private let avatar: PeerCallAvatarImageSource
-    private var animationsActive = true
-    var drawnLevel: ((Double) -> Void)?
-
-    private let hostsNativeLayers: Bool
-
-#if arch(arm64)
-    private var backdropStorage: PeerCallBackdrop?
-
-    private var backdrop: PeerCallBackdrop? {
-        if let backdropStorage {
-            return backdropStorage
-        }
-        guard hostsNativeLayers else {
-            return nil
-        }
-        let backdrop = PeerCallBackdrop()
-        backdrop.setActive(animationsActive)
-        backdropStorage = backdrop
-        return backdrop
+enum PeerCallBackdropMedia {
+    static var isAvailable: Bool {
+    #if arch(arm64)
+        return true
+    #else
+        return false
+    #endif
     }
-#endif
+}
 
-    private lazy var audioLevel = PeerCallAudioLevel(drivesNativeBlob: { [weak self] in
-        self?.hasNativeBlob ?? false
-    }, setNativeScale: { [weak self] scale in
-        self?.setNativeBlobScale(scale)
-    }, setDrawnLevel: { [weak self] level in
-        self?.drawnLevel?(level)
-    })
+final class PeerCallMedia {
+    let chrome: PeerCallChrome
+    let video = PeerCallVideoFrames()
+    private let avatars: (any PeerCallAvatarImages)?
+    var audioLevel: ((Double) -> Void)?
 
-    init(participantAvatars: (any PeerCallParticipantAvatars)? = nil, callAvatar: (any PeerCallAvatarImages)? = nil, hostsNativeLayers: Bool = true) {
-        self.hostsNativeLayers = hostsNativeLayers
-        let avatar = PeerCallAvatarImageSource(source: callAvatar)
-        self.avatar = avatar
-        chrome = PeerCallChromeLoomLibrary(participantAvatars: participantAvatars, callAvatar: avatar)
+    init(avatars: (any PeerCallAvatarImages)? = nil) {
+        self.avatars = avatars
+        chrome = PeerCallChrome(avatars: avatars)
     }
 
-    func make() -> (libraries: LoomLibraries, media: LoomNativeControlFactory, layers: LoomHostedLayerFactory, images: LoomImageSource) {
-        let libraries = LoomLibraries([LoomTelegramLibraries.peerCallChrome, LoomTelegramLibraries.peerCallVideo])
-        chrome.install(into: libraries)
-        video.install(into: libraries)
+    func make() -> LoomScreenConfiguration {
         let media: LoomNativeControlFactory = { [weak self] element, _ in
-            self?.video.control(for: element.style.image)
+            self?.video.control(for: element)
         }
-        let layers: LoomHostedLayerFactory = { [weak self] element in
-            self?.hostedLayer(for: element.style.image)
-        }
-        return (libraries, media, layers, chrome.imageSource)
-    }
-
-    private func hostedLayer(for name: String) -> LoomHostedLayer? {
-    #if arch(arm64)
-        switch name {
-        case PeerCallBackdropMedia.background:
-            return backdrop?.backgroundHostedLayer()
-        case PeerCallBackdropMedia.blob:
-            return backdrop?.blobHostedLayer()
-        default:
-            return nil
-        }
-    #else
-        return nil
-    #endif
-    }
-
-    var createdNativeBackdrop: Bool {
-    #if arch(arm64)
-        return backdropStorage != nil
-    #else
-        return false
-    #endif
-    }
-
-    var hasNativeBlob: Bool {
-    #if arch(arm64)
-        return backdropStorage?.hasBlob ?? false
-    #else
-        return false
-    #endif
-    }
-
-    var nativeBlobInHierarchy: Bool {
-    #if arch(arm64)
-        return backdropStorage?.blob.isInHierarchy ?? false
-    #else
-        return false
-    #endif
-    }
-
-    private func setNativeBlobScale(_ scale: CGFloat) {
-    #if arch(arm64)
-        backdropStorage?.setBlobScale(scale)
-    #endif
-    }
-
-    func setCaptions(_ lines: [PeerCallCaption]) {
-        chrome.setCaptions(lines)
-    }
-
-    func setAnimationsActive(_ active: Bool) {
-        guard animationsActive != active else { return }
-        animationsActive = active
-    #if arch(arm64)
-        backdropStorage?.setActive(active)
-    #endif
-        audioLevel.setActive(active)
+        let layers: LoomHostedLayerFactory = { [weak self] in self?.video.layer(for: $0) }
+        return LoomScreenConfiguration(media: media, layers: layers, images: chrome.imageSource, configure: { [weak self] controller in
+            guard let screen = controller as? LoomScreenController else { return }
+            self?.chrome.attach(screen)
+            self?.video.screen = screen
+        })
     }
 
     func updateAudioLevel(_ level: Float) {
-        audioLevel.update(level)
-    }
-
-    func stopAudioLevel() {
-        audioLevel.stop()
-    }
-
-    func update(_ update: PeerCallSurfaceUpdate, loomView: LoomView?) {
-        var avatarName = ""
-        if !update.largeVideo, let peer = update.state.peer?._asPeer() {
-            avatarName = avatar.update(peer)
-        }
-        let appearance = PeerCallSurfaceAppearance(metal: PeerCallBackdropMedia.isAvailable, stateIndex: update.state.stateIndex, avatar: avatarName)
-    #if arch(arm64)
-        backdrop?.update(stateIndex: update.state.stateIndex, size: update.size, animated: update.keyAnimationDuration > 0)
-    #endif
-    #if arch(arm64)
-        backdropStorage?.setBlobVisible(!update.largeVideo)
-    #endif
-        audioLevel.setBlobVisible(!update.largeVideo)
-        video.update(size: update.size, duration: update.keyAnimationDuration, corner: update.corner, large: update.large, small: update.small, force: update.forceVideo)
-        chrome.update(update.state, arguments: update.arguments, size: update.size, hideOutside: update.hideOutside, largeVideo: update.largeVideo, keyAnimationDuration: update.keyAnimationDuration, appearance: appearance, loomView: loomView)
-        audioLevel.refresh()
-    }
-}
-
-final class PeerCallSurfaceHost: NSView {
-    let library: PeerCallSurfaceLibrary
-    private let controller: ViewController
-
-    init?(environment: LoomUIEnvironment?, participantAvatars: (any PeerCallParticipantAvatars)? = nil, callAvatar: (any PeerCallAvatarImages)? = nil, swap: @escaping (Bool) -> Void = { _ in }, snap: @escaping (String) -> Void = { _ in }) {
-        guard let environment else { return nil }
-        PrivateCallScreenLoomScreens.ensureRegistered()
-        let library = PeerCallSurfaceLibrary(participantAvatars: participantAvatars, callAvatar: callAvatar)
-        guard let controller = LoomScreens.controller("call.peer", environment: environment, native: ["library": library]) else { return nil }
-        library.video.onSwap = swap
-        library.video.onSnap = snap
-        self.library = library
-        self.controller = controller
-        super.init(frame: .zero)
-        controller.view.autoresizingMask = [.width, .height]
-        addSubview(controller.view)
-        loomView?.nativesFollowPaintOrder = true
-        loomView?.nativeMovesFollowCurve = true
-        loomView?.dragThreshold = 0
-        library.drawnLevel = { [weak self] level in
-            (self?.controller as? LoomScreenController)?.set("level", .double(max(0, min(1, level))))
-        }
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    var loomView: LoomView? {
-        (controller as? LoomScreenController)?.loomView
-    }
-
-    override var isFlipped: Bool {
-        true
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let loomView, !isHidden else { return nil }
-        let local = loomView.convert(point, from: superview)
-        guard loomView.interactiveElement(at: local) != nil else { return nil }
-        return self
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        loomView?.acceptsFirstMouse(for: event) ?? false
-    }
-
-    override var mouseDownCanMoveWindow: Bool {
-        false
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        loomView?.mouseDown(with: event)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        loomView?.mouseDragged(with: event)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        loomView?.mouseUp(with: event)
-    }
-
-    func setCaptions(_ lines: [PeerCallCaption]) {
-        library.setCaptions(lines)
-    }
-
-    func setAnimationsActive(_ active: Bool) {
-        library.setAnimationsActive(active)
-        (controller as? LoomScreenController)?.set("animating", .bool(active))
-    }
-
-    func updateAudioLevel(_ level: Float) {
-        library.updateAudioLevel(level)
-    }
-
-    func stopAudioLevel() {
-        library.stopAudioLevel()
+        audioLevel?(Double(max(0, min(1, level))))
     }
 
     func update(_ update: PeerCallSurfaceUpdate) {
-        library.update(update, loomView: loomView)
+        let peer = update.state.peer?._asPeer()
+        avatars?.update([peer].compactMap { $0 } + update.state.externalState.participants.map { $0._asPeer() })
+        let appearance = PeerCallSurfaceAppearance(metal: PeerCallBackdropMedia.isAvailable, avatar: peer.flatMap { avatars?.imageName($0.id) } ?? "")
+        video.update(size: update.size, animated: update.animated, videos: update.videos)
+        chrome.update(update.state, arguments: update.arguments, size: update.size, animated: update.animated, appearance: appearance)
+    }
+}
+
+final class PeerCallSurface {
+    let media: PeerCallMedia
+    private let controller: LoomScreenController
+
+    init?(environment: LoomUIEnvironment?, avatars: (any PeerCallAvatarImages)? = nil) {
+        guard let environment else { return nil }
+        PrivateCallScreenLoomScreens.ensureRegistered()
+        let media = PeerCallMedia(avatars: avatars)
+        guard let controller = LoomScreens.controller("call.peer", environment: environment, native: ["media": media]) as? LoomScreenController else { return nil }
+        self.media = media
+        self.controller = controller
+        controller.loadViewIfNeeded(.zero)
+        loomView?.nativesFollowPaintOrder = true
+        loomView?.nativeMovesFollowCurve = true
+        loomView?.dragThreshold = 0
+        loomView?.passesThroughNonInteractive = true
+        loomView?.claimsUnhandledHit = { _ in true }
+        media.audioLevel = { [weak controller] level in
+            controller?.set("level", .double(level))
+        }
     }
 
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        controller.view.frame = bounds
-        (controller as? LoomScreenController)?.viewDidResized(newSize)
+    var view: NSView { controller.view }
+    var loomView: LoomView? { controller.loomView }
+
+    var frame: NSRect {
+        get { view.frame }
+        set {
+            let sizeChanged = view.frame.size != newValue.size || loomView?.frame.size != newValue.size
+            view.frame = newValue
+            if sizeChanged { controller.viewDidResized(newValue.size) }
+        }
+    }
+
+    func resize(to size: NSSize) {
+        if frame.size != size || loomView?.frame.size != size {
+            frame = NSRect(origin: frame.origin, size: size)
+        }
+    }
+
+    func setAnimationsActive(_ active: Bool) {
+        controller.set("animating", .bool(active))
+    }
+
+    func update(_ update: PeerCallSurfaceUpdate) {
+        media.update(update)
     }
 }
 
@@ -271,21 +128,20 @@ public enum PeerCallChromePrewarm {
         run(dark: dark, environment: environment, onLoaded: nil)
     }
 
-    static func run(dark: Bool, environment: LoomUIEnvironment?, onLoaded: ((LoomScreenController, PeerCallSurfaceLibrary) -> Void)?) {
+    static func run(dark: Bool, environment: LoomUIEnvironment?, onLoaded: ((LoomScreenController, PeerCallMedia) -> Void)?) {
         autoreleasepool {
             _ = try? LoomScreenSource.bundled(id: "call.peer", bundle: .module).bundledDocument()
-            PeerCallChromeLoomLibrary.prewarmAssets()
             LoomMaterialWarmup.warm("light", dark: dark)
             guard let environment else { return }
             PrivateCallScreenLoomScreens.ensureRegistered()
-            let library = PeerCallSurfaceLibrary(hostsNativeLayers: false)
-            guard let controller = LoomScreens.controller("call.peer", environment: environment, native: ["library": library]) as? LoomScreenController else { return }
-            withExtendedLifetime(library) {
+            let media = PeerCallMedia()
+            guard let controller = LoomScreens.controller("call.peer", environment: environment, native: ["media": media]) as? LoomScreenController else { return }
+            withExtendedLifetime(media) {
                 controller.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 720, height: 560))
                 let size = NSSize(width: 720, height: 560)
-                library.update(PeerCallSurfaceUpdate(state: PeerCallState(), arguments: Arguments(toggleSecretKey: {}, openSettings: {}, addMembers: {}), size: size, hideOutside: false, largeVideo: false, keyAnimationDuration: 0, corner: "bottomRight", large: nil, small: nil, forceVideo: false), loomView: controller.loomView)
+                media.update(PeerCallSurfaceUpdate(state: PeerCallState(), arguments: Arguments(openSettings: {}, addMembers: { _ in }), size: size, animated: false, videos: []))
                 controller.loomView?.updateNow()
-                onLoaded?(controller, library)
+                onLoaded?(controller, media)
             }
         }
     }

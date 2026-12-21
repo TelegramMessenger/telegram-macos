@@ -1,0 +1,3 @@
+component SearchTabLabel(title, selected = false) {
+    Text(title).font(size: 13, weight: .semibold).color(selected ? "accent" : "secondary").lineLimit(1)
+}

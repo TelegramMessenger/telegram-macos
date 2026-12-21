@@ -1,0 +1,5 @@
+component ColumnPage(title, edge = true) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.padding(top: modalHeaderHeight).fillWidth().fillHeight()
+}

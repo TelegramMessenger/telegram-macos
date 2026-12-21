@@ -1,314 +1,54 @@
 import Cocoa
-import TGUIKit
-import Postbox
+import LoomAppKit
 import SwiftSignalKit
-import TelegramCore
 import TelegramContext
-import TelegramTheme
-import TelegramUtils
-import AvatarUI
-import HiddenChats
-import LottiePlayer
 import LocalAnimations
 
-
-func hiddenChatsTabImage(side: CGFloat) -> CGImage? {
-    return generateImage(NSMakeSize(side, side), contextGenerator: { size, ctx in
-        ctx.clear(CGRect(origin: CGPoint(), size: size))
-        ctx.setFillColor(NSColor(red: 0x58 / 255.0, green: 0x56 / 255.0, blue: 0xD6 / 255.0, alpha: 1).cgColor)
-        ctx.fillEllipse(in: CGRect(origin: CGPoint(), size: size))
-        guard #available(macOS 11.0, *), let base = NSImage(systemSymbolName: "eye.slash.fill", accessibilityDescription: nil) else {
-            return
-        }
-        let symbol = base.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size.width * 0.42, weight: .semibold)) ?? base
-        let scale: CGFloat = 4
-        guard let glyphContext = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return
-        }
-        glyphContext.scaleBy(x: scale, y: scale)
-        let symbolSize = symbol.size
-        let rect = NSRect(x: (size.width - symbolSize.width) / 2, y: (size.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: glyphContext, flipped: false)
-        symbol.draw(in: rect)
-        NSGraphicsContext.restoreGraphicsState()
-        glyphContext.setBlendMode(.sourceIn)
-        glyphContext.setFillColor(NSColor.white.cgColor)
-        glyphContext.fill(CGRect(origin: CGPoint(), size: size))
-        if let glyph = glyphContext.makeImage() {
-            ctx.draw(glyph, in: CGRect(origin: CGPoint(), size: size))
-        }
-    }, scale: System.backingScale)
-}
-
-final class AvatarTabContainer : View {
-    private let avatar = AvatarControl(font: .avatar(12))
-    private let hiddenBadge = View()
-    private var isHiddenMode = false
-    private let disposable = MetaDisposable()
-    private var selected: Bool = false
-    private let circle: View = View()
-    private var laidOutBounds: NSRect?
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        avatar.userInteractionEnabled = false
-        circle.layer?.borderWidth = 1.33
-        circle.layer?.borderColor = theme.colors.accentIcon.cgColor
-        hiddenBadge.isEventLess = true
-        hiddenBadge.isHidden = true
-        hiddenBadge.layer?.contentsGravity = .resizeAspect
-        addSubview(circle)
-        addSubview(avatar)
-        addSubview(hiddenBadge)
-        setSelected(false, animated: false)
-    }
-    
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    func setPeer(account: Account, peer: Peer?) {
-        avatar.setPeer(account: account, peer: peer)
+public final class TabAnimatedItem {
+    public enum Icon {
+        case sticker(LocalAnimatedSticker)
+        case images(CGImage, CGImage)
+        case symbol(String?)
     }
 
-    func setAccount(_ account: Account) {
-        let peer = account.postbox.peerView(id: account.peerId) |> map { $0.peers[$0.peerId] }
-        let isPrivate = HiddenChatsContext.context(for: account).visibility |> map { $0.isPrivate } |> distinctUntilChanged
-        disposable.set((combineLatest(peer, isPrivate) |> deliverOnMainQueue).start(next: { [weak self] peer, isPrivate in
-            self?.setPeer(account: account, peer: peer)
-            self?.setHiddenMode(isPrivate)
-        }))
-    }
+    let icon: Icon
+    public let controller: LoomScreenHost
+    private(set) var unreadCount: Int32?
+    var onChange: (() -> Void)?
+    public var hoverChanged: ((Bool) -> Void)?
+    let menuHandler: ((NSEvent) -> Void)?
+    public var accessibilityTitle: String? { didSet { if oldValue != accessibilityTitle { onChange?() } } }
+    private let subscriptions = DisposableSet()
+    private(set) var hasMultipleAccounts = false
 
-    private func setHiddenMode(_ isHiddenMode: Bool) {
-        guard self.isHiddenMode != isHiddenMode else {
-            return
-        }
-        self.isHiddenMode = isHiddenMode
-        if isHiddenMode, hiddenBadge.layer?.contents == nil {
-            hiddenBadge.layer?.contents = hiddenChatsTabImage(side: 30)
-        }
-        avatar.isHidden = isHiddenMode
-        hiddenBadge.isHidden = !isHiddenMode
-    }
-
-    deinit {
-        disposable.dispose()
-    }
-    
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        circle.layer?.borderColor = theme.colors.accentIcon.cgColor
-    }
-    
-    
-    override func layout() {
-        super.layout()
-        updateGeometry()
-    }
-    
-    func setSelected(_ selected: Bool, animated: Bool) {
-        updateGeometry()
-        self.selected = selected
-        circle.change(opacity: selected ? 1 : 0, animated: animated, duration: 0.4, timingFunction: .spring)
-        updateSelectionScales(animated: animated)
-    }
-
-    private func updateGeometry() {
-        guard laidOutBounds != bounds else {
-            return
-        }
-        laidOutBounds = bounds
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for view in [avatar, circle, hiddenBadge] {
-            view.layer?.removeAnimation(forKey: "transform")
-            view.layer?.transform = CATransform3DIdentity
-            view.frame = bounds
-        }
-        circle.layer?.cornerRadius = bounds.height / 2
-        updateSelectionScales(animated: false)
-        CATransaction.commit()
-    }
-
-    private func updateSelectionScales(animated: Bool) {
-        updateScale(selected && bounds.height > 0 ? 24 / bounds.height : 1, for: avatar.layer, animated: animated)
-        updateScale(selected && bounds.height > 0 ? 24 / bounds.height : 1, for: hiddenBadge.layer, animated: animated)
-        updateScale(selected ? 1 : 0.5, for: circle.layer, animated: animated)
-    }
-
-    private func updateScale(_ scale: CGFloat, for layer: CALayer?, animated: Bool) {
-        guard let layer else {
-            return
-        }
-        let center = NSMakePoint((0.5 - layer.anchorPoint.x) * layer.bounds.width, (0.5 - layer.anchorPoint.y) * layer.bounds.height)
-        var target = CATransform3DMakeTranslation(center.x, center.y, 0)
-        target = CATransform3DScale(target, scale, scale, 1)
-        target = CATransform3DTranslate(target, -center.x, -center.y, 0)
-        if animated && CATransform3DEqualToTransform(layer.transform, target) {
-            return
-        }
-        let animation = layer.animation(forKey: "transform") as? CABasicAnimation
-        let current: CATransform3D
-        if let animation {
-            current = layer.presentation()?.transform ?? (animation.fromValue as? NSValue)?.caTransform3DValue ?? layer.transform
-        } else {
-            current = layer.transform
-        }
-        layer.removeAnimation(forKey: "transform")
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.transform = target
-        CATransaction.commit()
-        if animated && !CATransform3DEqualToTransform(current, target) {
-            layer.animate(from: NSValue(caTransform3D: current), to: NSValue(caTransform3D: target), keyPath: "transform", timingFunction: .spring, duration: 0.3)
+    public init(_ icon: Icon, controller: LoomScreenHost, badge: Signal<Int32, NoError>? = nil, menuHandler: ((NSEvent) -> Void)? = nil) {
+        self.icon = icon
+        self.controller = controller
+        self.menuHandler = menuHandler
+        if let badge {
+            unreadCount = 0
+            subscriptions.add(badge.start(next: { [weak self] count in
+                self?.unreadCount = count
+                self?.onChange?()
+            }))
         }
     }
 
-}
-
-
-final class TabAnimatedIconView : LottiePlayerView {
-    private let sticker: LocalAnimatedSticker
-    private let animationData: Data?
-    private var selected: Bool = false
-
-    init(sticker: LocalAnimatedSticker, animationData: Data? = nil) {
-        self.sticker = sticker
-        self.animationData = animationData
-        super.init(frame: NSMakeRect(0, 0, 48, 48))
-        isEventLess = true
+    public convenience init(chats context: any AccountContextProtocol, controller: LoomScreenHost, menuHandler: @escaping (NSEvent) -> Void) {
+        self.init(.sticker(.tab_chats), controller: controller, badge: chatsBadgeCount(context.account, sharedContext: context.sharedContext), menuHandler: menuHandler)
     }
 
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required init() {
-        fatalError("init() has not been implemented")
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private var colors: [LottieColor] {
-        return [.init(keyPath: "", color: selected ? theme.colors.accentIcon : theme.colors.text)]
-    }
-
-    func setSelected(_ selected: Bool, animated: Bool) {
-        self.selected = selected
-        apply(playing: animated && selected)
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        if self.animation?.colors != colors {
-            apply(playing: false)
-        }
-    }
-
-    private func apply(playing: Bool) {
-        guard let data = animationData ?? sticker.data else {
-            return
-        }
-        let policy: LottiePlayPolicy = playing ? .toEnd(from: 0) : .toEnd(from: .max)
-        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(sticker.rawValue), size: frame.size), cachePurpose: .none, playPolicy: policy, colors: colors, runOnQueue: .mainQueue())
-        set(animation, reset: playing, saveContext: true)
-    }
-}
-
-public class TabAnimatedItem: TabItem {
-    public let sticker: LocalAnimatedSticker
-    public init(_ sticker: LocalAnimatedSticker, image: CGImage, selectedImage: CGImage, controller: ViewController, subNode: Node? = nil, longHoverHandler: ((Control)->Void)? = nil) {
-        self.sticker = sticker
-        super.init(image: image, selectedImage: selectedImage, controller: controller, subNode: subNode, longHoverHandler: longHoverHandler)
-    }
-
-    public override func withUpdatedImages(_ image: CGImage, _ selectedImage: CGImage) -> TabItem {
-        let item = TabAnimatedItem(sticker, image: image, selectedImage: selectedImage, controller: self.controller, subNode: self.subNode, longHoverHandler: self.longHoverHandler)
-        item.accessibilityTitle = accessibilityTitle
-        return item
-    }
-
-    public override func makeView() -> NSView {
-        return TabAnimatedIconView(sticker: sticker)
-    }
-
-    public override func setSelected(_ selected: Bool, for view: NSView, animated: Bool) {
-        if let view = view as? TabAnimatedIconView {
-            view.setSelected(selected, animated: animated)
-        } else {
-            super.setSelected(selected, for: view, animated: animated)
-        }
-    }
-}
-
-public class TabBadgeItem: TabAnimatedItem {
-    private let context:any AccountContextProtocol
-    public init(_ context: any AccountContextProtocol, controller:ViewController, image: CGImage, selectedImage: CGImage, longHoverHandler:((Control)->Void)? = nil, subNode: Node? = nil) {
-        self.context = context
-        super.init(.tab_chats, image: image, selectedImage: selectedImage, controller: controller, subNode: subNode ?? AppActions.perform(.chatListMakeTabBadgeNode, context, ()) ?? Node(), longHoverHandler: longHoverHandler)
-    }
-    public override func withUpdatedImages(_ image: CGImage, _ selectedImage: CGImage) -> TabItem {
-        let item = TabBadgeItem(context, controller: self.controller, image: image, selectedImage: selectedImage, longHoverHandler: self.longHoverHandler, subNode: subNode)
-        item.accessibilityTitle = accessibilityTitle
-        return item
-    }
-}
-public class TabAllBadgeItem: TabAnimatedItem {
-    private let context:any AccountContextProtocol
-    private let accountsDisposable = MetaDisposable()
-    public private(set) var hasMultipleAccounts = false
-    public var multipleAccountsChanged: ((Bool) -> Void)?
-
-    public init(_ context: any AccountContextProtocol, image: CGImage, selectedImage: CGImage, controller:ViewController, subNode:Node? = nil, longHoverHandler:((Control)->Void)? = nil) {
-        self.context = context
-        super.init(.tab_settings, image: image, selectedImage: selectedImage, controller: controller, subNode: subNode ?? AppActions.perform(.chatListMakeTabAllBadgeNode, context, ()) ?? Node(), longHoverHandler: longHoverHandler)
+    public convenience init(settings context: any AccountContextProtocol, controller: LoomScreenHost, menuHandler: @escaping (NSEvent) -> Void) {
+        self.init(.sticker(.tab_settings), controller: controller, badge: accountBadgeCount(context.account, sharedContext: context.sharedContext, otherAccounts: true), menuHandler: menuHandler)
         let multiple = context.sharedContext.activeAccounts |> map { $0.accounts.count > 1 } |> distinctUntilChanged
-        accountsDisposable.set(multiple.start(next: { [weak self] value in
-            if Thread.isMainThread {
-                self?.updateMultipleAccounts(value)
-            } else {
-                DispatchQueue.main.async { self?.updateMultipleAccounts(value) }
-            }
+        subscriptions.add((multiple |> deliverOnMainQueue).start(next: { [weak self] value in
+            guard let self, self.hasMultipleAccounts != value else { return }
+            self.hasMultipleAccounts = value
+            self.onChange?()
         }))
     }
 
     deinit {
-        accountsDisposable.dispose()
+        subscriptions.dispose()
     }
-
-    private func updateMultipleAccounts(_ value: Bool) {
-        guard value != hasMultipleAccounts else { return }
-        hasMultipleAccounts = value
-        multipleAccountsChanged?(value)
-    }
-    
-    public override func withUpdatedImages(_ image: CGImage, _ selectedImage: CGImage) -> TabItem {
-        let item = TabAllBadgeItem(context, image: image, selectedImage: selectedImage, controller: self.controller, subNode: self.subNode, longHoverHandler: self.longHoverHandler)
-        item.accessibilityTitle = accessibilityTitle
-        return item
-    }
-    
-    public override func makeView() -> NSView {
-        if !hasMultipleAccounts {
-            return super.makeView()
-        }
-        
-        let view = AvatarTabContainer(frame: NSMakeRect(0, 0, 30, 30))
-        /*
-         |> distinctUntilChanged(isEqual: { lhs, rhs -> Bool in
-         return lhs?.smallProfileImage != rhs?.smallProfileImage
-         })
- */
-        view.setAccount(context.account)
-        
-        return view
-    }
-    
-    public override func setSelected(_ selected: Bool, for view: NSView, animated: Bool) {
-        (view as? AvatarTabContainer)?.setSelected(selected, animated: animated)
-        super.setSelected(selected, for: view, animated: animated)
-    }
-    
 }

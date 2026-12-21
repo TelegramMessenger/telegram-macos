@@ -11,7 +11,7 @@ meta analytics = "call.feedback"
 import calls
 import ui
 
-state call = ["id": 0, "accessHash": 0]
+state call = ""
 state stars = 0
 state userInitiated = false
 state video = false
@@ -21,22 +21,12 @@ state logs = true
 state submitted = false
 
 component ReasonSwitch(title, on, id) {
-    HStack(spacing: 0) { Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
-        .padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).onTap { emit("toggle", id) }.id(id)
+    PressRow(kind: "highlight") { HStack(spacing: 0) { ListRowTitle(text: title).lineLimit(1).padding(trailing: 8); Spacer(); RowSwitch(on: on) }
+        .padding(h: rowInset).frame(height: listRowHeight).fillWidth() }.onTap { emit("toggle", id) }.id(id)
 }
 
-func allReasons() = [
-    ["tag": "distorted_video", "title": l10n("CallFeedback.VideoReasonDistorted"), "video": true],
-    ["tag": "pixelated_video", "title": l10n("CallFeedback.VideoReasonLowQuality"), "video": true],
-    ["tag": "echo", "title": l10n("CallFeedback.ReasonEcho"), "video": false],
-    ["tag": "noise", "title": l10n("CallFeedback.ReasonNoise"), "video": false],
-    ["tag": "interruptions", "title": l10n("CallFeedback.ReasonInterruption"), "video": false],
-    ["tag": "distorted_speech", "title": l10n("CallFeedback.ReasonDistortedSpeech"), "video": false],
-    ["tag": "silent_local", "title": l10n("CallFeedback.ReasonSilentLocal"), "video": false],
-    ["tag": "silent_remote", "title": l10n("CallFeedback.ReasonSilentRemote"), "video": false],
-    ["tag": "dropped", "title": l10n("CallFeedback.ReasonDropped"), "video": false]
-]
-func hashtags() = join(map(filter(allReasons(), r => contains(picked, r.tag)), r => "#" + r.tag), " ")
+func reasonTags() = ["distorted_video", "pixelated_video", "echo", "noise", "interruptions", "distorted_speech", "silent_local", "silent_remote", "dropped"]
+func hashtags() = join(map(filter(reasonTags(), tag => contains(picked, tag)), tag => "#" + tag), " ")
 func message() = comment + (comment != "" && count(picked) > 0 ? "\n" : "") + hashtags()
 
 on toggle(id) {
@@ -57,22 +47,19 @@ on submit(id) {
     if id == "comment" { emit("primary") }
 }
 
-Screen {
-    let reasons = filter(allReasons(), r => video || !r.video)
-    Header(text: l10n("CallFeedback.WhatWentWrong"))
-    Card {
-        for r, i in reasons {
-            if i > 0 { RowSeparator() }
-            ReasonSwitch(title: r.title, on: contains(picked, r.tag), id: r.tag)
-        }
-    }
-    SectionGap()
-    Card {
-        InputRow(text: $comment, id: "comment", placeholder: l10n("CallFeedback.AddComment"), limit: 255, counter: true)
-    }
-    SectionGap()
-    Card {
-        ReasonSwitch(title: l10n("CallFeedback.IncludeLogs"), on: logs, id: "logs")
-    }
-    Footer(text: l10n("CallFeedback.IncludeLogsInfo"))
+FormPage(sections: [
+    ["gap": 0, "header": l10n("CallFeedback.WhatWentWrong"), "rows": [
+        ["kind": "reason", "id": "distorted_video", "title": l10n("CallFeedback.VideoReasonDistorted"), "on": contains(picked, "distorted_video"), "hidden": !video],
+        ["kind": "reason", "id": "pixelated_video", "title": l10n("CallFeedback.VideoReasonLowQuality"), "on": contains(picked, "pixelated_video"), "hidden": !video],
+        ["kind": "reason", "id": "echo", "title": l10n("CallFeedback.ReasonEcho"), "on": contains(picked, "echo")],
+        ["kind": "reason", "id": "noise", "title": l10n("CallFeedback.ReasonNoise"), "on": contains(picked, "noise")],
+        ["kind": "reason", "id": "interruptions", "title": l10n("CallFeedback.ReasonInterruption"), "on": contains(picked, "interruptions")],
+        ["kind": "reason", "id": "distorted_speech", "title": l10n("CallFeedback.ReasonDistortedSpeech"), "on": contains(picked, "distorted_speech")],
+        ["kind": "reason", "id": "silent_local", "title": l10n("CallFeedback.ReasonSilentLocal"), "on": contains(picked, "silent_local")],
+        ["kind": "reason", "id": "silent_remote", "title": l10n("CallFeedback.ReasonSilentRemote"), "on": contains(picked, "silent_remote")],
+        ["kind": "reason", "id": "dropped", "title": l10n("CallFeedback.ReasonDropped"), "on": contains(picked, "dropped")]]],
+    ["rows": [["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("CallFeedback.AddComment"), "limit": 255, "counter": true]]],
+    ["footer": l10n("CallFeedback.IncludeLogsInfo"), "rows": [["kind": "reason", "id": "logs", "title": l10n("CallFeedback.IncludeLogs"), "on": logs]]]
+]) {
+    slot row(r) { ReasonSwitch(title: r.title, on: r.on, id: r.id) }
 }

@@ -1,0 +1,129 @@
+meta presentation = "modal"
+meta returnKey = "primary"
+meta ready = "data"
+meta width = 380
+meta height = 230
+meta analytics = "peer_info.stars_balance.withdraw"
+
+import account
+import peers
+import text
+import ui
+
+state peerId = ""
+state openingBalance = 0
+state revenue = nil from peers.starsRevenue(peerId)
+state configuredMinimum = false from account.config("stars_revenue_withdrawal_min")
+state configuredMaximum = false from account.config("stars_revenue_withdrawal_max")
+state data = [
+    "ready": false,
+    "openingBalance": 0,
+    "availableBalance": nil,
+    "configuredMinimum": nil,
+    "configuredMaximum": nil
+]
+state amountText = ""
+state filled = false
+state submitted = false
+
+func balance() = data.availableBalance ?? data.openingBalance
+func minimum() = data.configuredMinimum ?? 1000
+func maximum() = data.configuredMaximum ?? 10000000
+func amount() = text.number(amountText) ?? 0
+func inRange() = amount() >= minimum() && amount() <= maximum()
+func invalid() = !inRange() || amount() > balance()
+
+func firstPrefixWithMarker(text, marker, low, high) =
+    low == high ? low : narrowPrefix(text, marker, low, high, floor((low + high) / 2))
+
+func narrowPrefix(text, marker, low, high, middle) =
+    contains(substring(text, 0, middle), marker)
+        ? firstPrefixWithMarker(text, marker, low, middle)
+        : firstPrefixWithMarker(text, marker, middle + 1, high)
+
+func markerIndex(text, marker) =
+    contains(text, marker) ? firstPrefixWithMarker(text, marker, count(marker), count(text)) - count(marker) : -1
+
+on change(name) {
+    if name == "revenue" || name == "configuredMinimum" || name == "configuredMaximum" {
+        data = [
+            "ready": configuredMinimum != false && configuredMaximum != false,
+            "openingBalance": openingBalance,
+            "availableBalance": revenue?.available,
+            "configuredMinimum": configuredMinimum == false ? nil : configuredMinimum,
+            "configuredMaximum": configuredMaximum == false ? nil : configuredMaximum
+        ]
+    }
+    if data.ready && !filled {
+        filled = true
+        amountText = str(balance())
+    }
+}
+
+on input(raw) {
+    let digits = text.digits(raw)
+    if (text.number(digits) ?? 0) > balance() {
+        amountText = str(balance())
+        ui.shake("amount")
+    } else {
+        amountText = digits
+    }
+}
+
+on primary() {
+    if !submitted && invalid() {
+        ui.shake("amount")
+    } else if !submitted {
+        submitted = true
+        ui.done(amount())
+    }
+}
+
+component StarLogo(size = 20) {
+    Media("lottie:star_currency_new:once").frame(width: size, height: size).accessibility(role: "none")
+}
+
+FillScreen(bottom: 0) {
+    if data.ready {
+        let balanceText = str(balance())
+        ZStack {
+            HStack(spacing: 0) {
+                SheetIconButton(image: "icon.glassClose")
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
+                Spacer()
+                VStack(spacing: 0, alignment: .leading) {
+                    Label(text: trim(l10n("Star.Purchase.Balance", "")), role: .text).offset(x: 0, y: 2)
+                    ZStack(alignment: .leading) {
+                        TintedRichLabel(spans: [["text": "🤡", "emoji": "slot"], ["text": "  " + balanceText]], font: 13)
+                        StarLogo().offset(x: 1, y: 0)
+                    }.pixelCenter()
+                }.id("balance").accessibility(trim(l10n("Star.Purchase.Balance", "")), value: balanceText)
+            }.padding(h: pageInset).fillWidth().frame(height: 50).pixelCenter()
+            Label(text: l10n("Fragment.Star.Withdraw"), role: .textMedium).lineLimit(1)
+        }.fillWidth().frame(height: 50).pixelCenter().id("heading")
+        Header(text: l10n("Fragment.Star.WithdrawPlaceholder"))
+        VStack(spacing: 20) {
+            Surface(shape: .tile) { HStack(spacing: 10) {
+                StarLogo()
+                AmountInputField(placeholder: l10n("Fragment.Star.AmountPlaceholder"), text: $amountText, id: "amount", over: invalid())
+                    .onChange { emit("input", newValue) }.onTap { emit("primary") }
+            }.padding(h: 10).frame(height: 40).fillWidth().pixelCenter() }.fillWidth()
+                .accessibility(l10n("Fragment.Star.AmountPlaceholder"), value: amountText)
+            if inRange() {
+                ButtonFrame(kind: .primary, shape: .capsule) {
+                    let title = l10n("Fragment.Star.WithdrawInput", "#" + str(amount()))
+                    let logo = markerIndex(title, "#")
+                    TintedRichLabel(spans: [["text": substring(title, 0, logo)], ["text": "🤡", "emoji": "lottie:star_currency_new"], ["text": " " + substring(title, logo + 1)]], font: 13, ink: "accentText", weight: "medium").lineLimit(1).accessibility(substring(title, 0, logo) + substring(title, logo + 1))
+                }.frame(height: 40).fillWidth().pressScale(1.03)
+                    .onTap { emit("primary") }.id("withdraw").transition(.opacity)
+            } else {
+                Surface(shape: .tile) { HStack(spacing: 10) {
+                    StarLogo()
+                    Label(text: amount() < minimum() ? l10n("Fragment.Stars.MinWithdraw", minimum()) : l10n("Fragment.Stars.MaxWithdraw", maximum()), role: .textMedium).lineLimit(1)
+                    Spacer()
+                }.padding(h: 10).frame(height: 40).fillWidth() }.fillWidth().id("limit").transition(.opacity)
+            }
+        }.padding(h: pageInset).fillWidth()
+        SectionGap()
+    }
+}

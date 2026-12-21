@@ -1,0 +1,18 @@
+component StickerSectionHeader(section, height, sectionTitle, width, packPending, mode) {
+    ZStack(alignment: .topLeading) {
+        if section.kind == "found" {
+            BuiltIn()
+        } else if sectionTitle != "" {
+            Text(sectionTitle).font(size: 13, weight: .semibold).color("secondary").lineLimit(1)
+                .frame(maxWidth: width - 60).margin(leading: 14, top: max(0, height - 23)).id("title." + section.id).onTap { emit("headerTap", section) }
+            if section.kind == "recent" && mode == "common" {
+                HStack(spacing: 0) {
+                    Spacer()
+                    Icon("icon.stickerPanelClear", size: 20).contentMode("fill").pixelCenter()
+                        .id("clearRecent").accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
+                        .onTap { emit("clearRecent") }
+                }.fillWidth().padding(trailing: 14, top: 4)
+            }
+        }
+    }.frame(height: height).fillWidth()
+}

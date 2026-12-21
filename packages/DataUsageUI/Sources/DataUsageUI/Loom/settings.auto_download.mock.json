@@ -1,0 +1,64 @@
+{
+  "state": {
+    "data": {
+      "ready": true,
+      "privateChats": true,
+      "groupChats": false,
+      "channels": true,
+      "fileSize": null,
+      "preload": false
+    },
+    "category": "photo",
+    "sizeLimits": []
+  },
+  "scenarios": {
+    "files": {
+      "state": {
+        "data": {
+          "ready": true,
+          "privateChats": true,
+          "groupChats": true,
+          "channels": false,
+          "fileSize": 10485760,
+          "preload": false
+        },
+        "category": "file",
+        "sizeLimits": [
+          1048576,
+          5242880,
+          10485760,
+          52428800,
+          104857600
+        ]
+      }
+    },
+    "video": {
+      "state": {
+        "data": {
+          "ready": true,
+          "privateChats": false,
+          "groupChats": true,
+          "channels": true,
+          "fileSize": 52428800,
+          "preload": true
+        },
+        "category": "video",
+        "sizeLimits": [
+          1048576,
+          5242880,
+          10485760,
+          52428800,
+          104857600
+        ]
+      }
+    },
+    "loading": {
+      "state": {
+        "data": {
+          "ready": false
+        },
+        "category": "photo"
+      }
+    }
+  }
+}

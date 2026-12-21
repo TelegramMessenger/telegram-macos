@@ -10,30 +10,30 @@ func has(kind) = grants.filter(grant => grant.kind == kind).count > 0
 func severe() = (has("read") && has("links")) || has("write") || has("app")
 func riskText() = has("read") && has("links") ? l10n("LoomDeveloper.Consent.Risk.ReadAndLinks") : (has("write") ? l10n("LoomDeveloper.Consent.Risk.Write") : (has("app") ? l10n("LoomDeveloper.Consent.Risk.App") : (has("read") ? l10n("LoomDeveloper.Consent.Risk.Read") : l10n("LoomDeveloper.Consent.Risk.Open"))))
 
-VStack(spacing: 12, alignment: .leading) {
+Surface(role: .page, shape: .rectangle) { VStack(spacing: 12, alignment: .leading) {
     VStack(spacing: 4, alignment: .leading) {
-        Text(l10n("LoomDeveloper.Consent.Title")).font(size: 20, weight: .semibold).fillWidth().id("heading")
-        Text(origin).font(size: 13).color(.secondary).fillWidth().id("origin")
+        TintedLabel(text: l10n("LoomDeveloper.Consent.Title"), font: 20, ink: "text", weight: "semibold").fillWidth().id("heading")
+        Label(text: origin, role: .secondary).fillWidth().id("origin")
     }.fillWidth()
     ScrollView {
         VStack(spacing: 12, alignment: .leading) {
-            VStack(spacing: 8, alignment: .leading) {
-                Text(riskText()).font(size: 13, weight: .semibold).color(severe() ? .red : .text).fillWidth().id("risk")
-                Text(l10n("LoomDeveloper.Consent.Warning")).font(size: 13).color(.secondary).fillWidth().id("warning")
-                Text(l10n("LoomDeveloper.Consent.NotRunUntilAllowed")).font(size: 12).color(.secondary).fillWidth()
-            }.padding(12).fillWidth().background(.surface).cornerRadius(10)
-            Text(l10n("Plugins.Permissions")).font(size: 15, weight: .semibold)
+            Surface(role: .surface, shape: .tile) { VStack(spacing: 8, alignment: .leading) {
+                Label(text: riskText(), role: .textBold, tone: severe() ? "destructive" : "primary").fillWidth().id("risk")
+                Label(text: l10n("LoomDeveloper.Consent.Warning"), role: .secondary).fillWidth().id("warning")
+                Label(text: l10n("LoomDeveloper.Consent.NotRunUntilAllowed"), role: .callout, tone: .secondary).fillWidth()
+            }.padding(12).fillWidth() }.fillWidth()
+            Label(text: l10n("Plugins.Permissions"), role: .leadBold)
             for grant in grants key grant.kind + ":" + grant.id {
-                VStack(spacing: 4, alignment: .leading) {
-                    Text(grantTitle(grant)).font(size: 13, weight: .semibold).fillWidth()
-                    Text(grantExplanation(grant)).font(size: 12).color(.secondary).fillWidth()
-                }.padding(10).fillWidth().background(.surface).cornerRadius(8).id("grant:\(grant.kind):\(grant.id)")
+                Surface(role: .surface, shape: .thumb) { VStack(spacing: 4, alignment: .leading) {
+                    Label(text: grantTitle(grant), role: .textBold).fillWidth()
+                    Label(text: grantExplanation(grant), role: .callout, tone: .secondary).fillWidth()
+                }.padding(10).fillWidth() }.fillWidth().id("grant:\(grant.kind):\(grant.id)")
             }
         }.fillWidth().padding(bottom: 6)
     }.grow(1)
     HStack(spacing: 12) {
         Spacer()
-        Button(l10n("Plugins.Cancel")) { emit("cancel") }.id("cancel")
-        Button(l10n("LoomDeveloper.Consent.AllowAndRun")) { emit("accept") }.id("accept")
+        PushButton(title: l10n("Plugins.Cancel")).onTap { emit("cancel") }.id("cancel")
+        PushButton(title: l10n("LoomDeveloper.Consent.AllowAndRun")).onTap { emit("accept") }.id("accept")
     }.fillWidth()
-}.padding(20).frame(width: 460, height: 540).background(.background)
+}.padding(20).frame(width: 460, height: 540) }

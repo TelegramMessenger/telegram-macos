@@ -14,7 +14,9 @@ func splitWidth(value) {
 func splitLayout(metadata) {
     let width = splitWidth(metadata.foldersWidth) ?? 90
     return [
+        "navigationTabHeight": metadata.navigationTabHeight == 0 ? 0 : nil,
         "layout": splitSide(metadata.layout),
+        "sidebarWidth": metadata.sidebarWidth != nil && metadata.sidebarWidth >= 240 && metadata.sidebarWidth <= 480 ? round(metadata.sidebarWidth) : nil,
         "foldersSide": splitSide(metadata.foldersSide),
         "foldersWidth": width,
         "foldersCollapsedWidth": splitWidth(metadata.foldersCollapsedWidth) ?? width,

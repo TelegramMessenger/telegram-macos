@@ -1,20 +1,55 @@
-import inputContext
+import app
+import account
+import settings
+import media
+import text
 import ui
+import dates from "telegram:dates"
 
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 meta widthState = "width"
 
+state premium = false from account.isPremium()
+state usedChannelHashtag = false from settings.get("input.channel_hashtag_used")
 state rows = []
 state kind = ""
 state highlightOnly = false
 state selected = ""
+state escapedText = nil
 state highlighted = ""
 state pendingTop = false
 state pendingCenter = ""
 state width = 0
 state cell = -1
+state popupHeight = 0
+state popupY = 0
+state popupResizeDuration = 0
+state paginationHeights = []
+state inlineAudioRows = []
+state suggestionGeometry = nil
+state visibleAudio = []
+state transferSession = ""
+state inlineAudioStatus = [:] from media.transferStatus(transferSession, visibleAudio)
+state inlineAudioPlayer = [:] from media.audio(count(visibleAudio) > 0)
+
+let popupGap = 10
+let popupRadius = 20
+
+on fitPopup(containerHeight, bottom, top, anchorBottom, anchorHeight, explicitHeight, fullWidth, above, contentHeight, currentHeight) {
+    var available = explicitHeight ?? floor(containerHeight / 2)
+    if explicitHeight == nil && !fullWidth {
+        available = min(available, max(0, containerHeight - 50 - anchorHeight))
+    }
+    if fullWidth {
+        available = min(available, max(0, (above ? top : bottom - anchorBottom) - popupGap))
+    }
+    if kind == "emoji" { available = min(available, 120) }
+    popupHeight = min(contentHeight, available)
+    popupY = above ? top - popupHeight - popupGap : anchorBottom + popupGap
+    popupResizeDuration = above && popupHeight < currentHeight ? 0.5 : 0
+}
 
 func nextIndex(id, step) = (findIndex(rows, row => row.id == id) + step + count(rows)) % count(rows)
 func nextHighlight(step, start) = step > 0
@@ -31,24 +66,129 @@ func selectionTarget(step) = selected == ""
     : target(nextIndex(selected, step), step)
 func autoSelects(k) = k == "mentions" || k == "searchMessages" || k == "commands" || k == "hashtags" || k == "shortcut" || k == "emoji"
 func lastCell(i) = count(rows[i].cells) - 1
+func visibleAudioKeys(tracks, viewport) = viewport == nil || viewport.height <= 0 ? []
+    : map(filter(tracks, track => track.bottom > viewport.y && track.top < viewport.y + viewport.height), track => track.key)
 
-on update(newRows, newKind, selectIndex, resetToTop) {
+func updateVisibleAudio() {
+    let keys = visibleAudioKeys(inlineAudioRows, suggestionGeometry)
+    if keys != visibleAudio { visibleAudio = keys }
+}
+
+func updateAudioRows() {
+    var tracks = []
+    if kind == "inline" {
+        var top = 0
+        for row in rows {
+            if row.audioID != nil { tracks = tracks + [["key": row.media, "top": top, "bottom": top + row.height]] }
+            top += row.height
+        }
+    }
+    inlineAudioRows = tracks
+    updateVisibleAudio()
+}
+
+func widgetTitleHeight(title, availableWidth) = (title ?? "") == "" ? nil : text.measure(title, ["style": "body", "weight": "medium"], max(1, availableWidth - 24), 2)[1]
+
+func widgetLayout(row, availableWidth, roundHeight) {
+    let available = clamp(availableWidth - 24, 1, 450)
+    let titleHeight = widgetTitleHeight(row.title, availableWidth)
+    let contentWidth = row.widgetRequestedWidth > 0 ? min(available, max(200, row.widgetRequestedWidth)) : available
+    let contentHeight = clamp(row.widgetRequestedHeight > 0 ? row.widgetRequestedHeight : (row.widgetReportedHeight ?? 160), 50, 600)
+    let scale = min(1, 240 / contentHeight)
+    let widgetTop = titleHeight == nil ? 9 : titleHeight + 15
+    let height = widgetTop + contentHeight * scale + 9
+    return [...row, "widgetTop": widgetTop, "widgetWidth": contentWidth * scale, "widgetHeight": contentHeight * scale,
+            "widgetContentWidth": contentWidth, "widgetContentHeight": contentHeight, "height": roundHeight ? ceil(height) : height]
+}
+
+func mediaTileHeight(row) = reduce(row.cells, 120, (low, cell) => min(low, cell.height))
+
+func rowHeight(row) = ceil(row.kind == "stickerRow" ? (count(row.cells) > 0 ? row.cells[0].height : 40)
+    : row.kind == "mediaRow" ? mediaTileHeight(row)
+    : row.kind == "shortcut" || row.kind == "peer" ? 42
+    : row.kind == "quickHashtag" || row.kind == "message" ? 44
+    : row.kind == "inlineResult" ? 60 : 40)
+
+func arrangeWidgetRows(items, width) = map(items, row => row.kind == "widget" ? widgetLayout(row, width, true) : row)
+func widgetLabel(row) {
+    let caption = row.widgetCaption ?? ""
+    return trim(row.title != "" ? row.title : (caption != "" ? caption : l10n("ContextList.RowItem.Widget")))
+}
+
+func emojiClues(row) = slice(premium ? row.customEmoji : filter(row.customEmoji, clue => !clue.requiresPremium), 0, 30) + row.plainEmoji
+func initialEmojiCell(row) = row.firstWord ? findIndex(row.cells, clue => clue.matchesCurrent) : (count(row.cells) > 0 ? 0 : -1)
+func emojiClueLabel(clue, fallback) = clue.media ? (clue.customText ?? clue.stickerText ?? fallback) : trim(clue.text)
+
+func emojiAttachment(item, key) = item.file == nil ? item : [...item, "action": key, "media": "inputContextClue:" + key + "@" + item.file]
+func gridAttachment(item, key) = item.revision == nil ? item : [...item, "id": key, "media": "inputContextMedia:" + key + "@" + item.revision]
+
+func emojiAttachments(row) {
+    let custom = map(row.customEmoji, (item, i) => emojiAttachment(item, row.id + ":" + "\(i)"))
+    let plain = map(row.plainEmoji, (item, i) => [...item, "action": item.action ?? (row.id + ":" + "\(count(custom) + i)")])
+    return [...row, "customEmoji": custom, "plainEmoji": plain]
+}
+
+func suggestionMedia(row) = row.kind == "emoji" ? emojiAttachments(row)
+    : row.kind == "stickerRow" || row.kind == "mediaRow" ? [...row, "cells": map(row.cells, (item, i) => gridAttachment(item, row.id + ":" + "\(i)"))]
+    : row.revision != nil ? [...row, "media": "inputContextMedia:" + row.id + (row.kind == "widget" ? "@widget." : "@") + row.revision] : row
+
+func searchSuggestions(items) {
+    let peers = filter(items, row => row.kind == "peer")
+    let matches = filter(items, row => row.kind != "peer")
+    return slice(peers, 0, min(count(peers), max(6 - count(matches), 1))) + matches
+}
+
+func visibleSuggestions(items, query) = query == "hashtags" ? filter(items, row => row.kind != "quickHashtag" || count(row.hashtag) >= 4)
+    : query == "searchMessages" ? searchSuggestions(items) : items
+
+func suggestionMetrics(row) {
+    let sized = [...row, "height": rowHeight(row)]
+    return (row.kind == "message" || row.kind == "command") && startsWith(row.avatar ?? "", "peer:") ? [...sized, "avatar": row.avatar + ":letters:14"] : sized
+}
+
+func presentedRow(row) =
+    row.kind == "message" ? [...row, "selectedDetail": row.detail, "detail": replace(row.detail, "\n", " ")] :
+    row.kind == "shortcut" ? [...row, "title": "/" + row.shortcut] : row
+
+func displayRows(items, queryKind) = queryKind == "inline"
+    ? sortBy(items, row => row.kind == "webView" ? 0 : row.kind == "switchPeer" ? 1 : 2)
+    : (queryKind == "emoji" ? map(items, row => [...row, "cells": emojiClues(row)])
+    : (queryKind == "searchMessages" || queryKind == "shortcut" ? map(items, row => presentedRow(row)) : items))
+
+on change(name) {
+    if name == "premium" && kind == "emoji" {
+        let index = rowIndex(selected)
+        let action = index >= 0 && cell >= 0 ? rows[index].cells[cell].action : nil
+        rows = displayRows(rows, kind)
+        if index >= 0 {
+            let position = action == nil ? -1 : findIndex(rows[index].cells, clue => clue.action == action)
+            cell = position >= 0 ? position : initialEmojiCell(rows[index])
+        }
+    }
+}
+
+on update(newRows, newKind, selectIndex, resetToTop, inputText) {
     var nextSelected = ""
     var nextHighlighted = ""
     var nextCenter = ""
     var nextCell = -1
     pendingTop = resetToTop
-    rows = newRows
+    let hasWidgets = newKind == "inline" && findIndex(newRows, row => row.kind == "widget") >= 0
+    let sized = map(visibleSuggestions(newRows, newKind), row => suggestionMetrics(suggestionMedia(row)))
+    let arranged = hasWidgets ? arrangeWidgetRows(sized, width) : sized
+    paginationHeights = map(arranged, row => row.height)
+    let displayed = displayRows(arranged, newKind)
+    rows = displayed
     kind = newKind
-    let size = count(newRows)
+    updateAudioRows()
+    let size = count(displayed)
     if size > 0 {
-        let text = inputContext.inputText()
-        if !inputContext.escapeMarked(text) {
-            inputContext.clearEscape()
+        if escapedText == nil || escapedText != inputText {
+            escapedText = nil
             let hasExplicitIndex = selectIndex >= 0 && selectIndex < size
             let i = hasExplicitIndex ? selectIndex : (newKind == "shortcut" ? 1 : 0)
             if i < size {
-                let row = newRows[i]
+                let row = displayed[i]
                 if autoSelects(newKind) {
                     if newKind == "shortcut" {
                         if row.kind == "shortcut" { nextSelected = row.id }
@@ -63,7 +203,7 @@ on update(newRows, newKind, selectIndex, resetToTop) {
                     nextHighlighted = ""
                     nextCenter = row.id
                 }
-                if newKind == "emoji" && nextSelected != "" { nextCell = row.initialCell }
+                if newKind == "emoji" && nextSelected != "" { nextCell = initialEmojiCell(row) }
             }
         }
     }
@@ -74,24 +214,25 @@ on update(newRows, newKind, selectIndex, resetToTop) {
 }
 
 on placed() {
-    if pendingTop { inputContext.scrollTop() }
-    if pendingCenter != "" { inputContext.center(pendingCenter) }
+    if pendingTop { ui.scrollTop(false) }
+    if pendingCenter != "" { ui.reveal(pendingCenter, false, false) }
     pendingTop = false
     pendingCenter = ""
 }
 
-on widgetHeight(id, height, widgetWidth, widgetHeight, contentWidth) {
+on widgetHeight(id, height) {
     let i = rowIndex(id)
-    if i >= 0 {
-        rows[i].height = height
-        rows[i].widgetWidth = widgetWidth
-        rows[i].widgetHeight = widgetHeight
-        rows[i].widgetContentWidth = contentWidth
+    if i >= 0 && rows[i].kind == "widget" && rows[i].widgetRequestedHeight <= 0 {
+        rows[i] = widgetLayout([...rows[i], "widgetReportedHeight": height], width, false)
+        updateAudioRows()
     }
 }
 
 on clear() {
     rows = []
+    paginationHeights = []
+    inlineAudioRows = []
+    visibleAudio = []
     kind = ""
     selected = ""
     highlighted = ""
@@ -100,7 +241,17 @@ on clear() {
     cell = -1
 }
 
-on navKey(name) {
+func completionText(row) = row.kind == "hashtag" || row.kind == "quickHashtag" ? hashtagText(row.hashtag, row.username) + " " :
+    row.kind == "command" ? "/" + row.command + " " : ""
+
+func activateSuggestion(row) {
+    if row.channel && row.kind == "quickHashtag" && !usedChannelHashtag {
+        settings.set("input.channel_hashtag_used", true)
+    }
+    ui.chooseSuggestion(row.id, false, completionText(row))
+}
+
+on navKey(name, inputText) {
     if name == "down" || name == "up" {
         if count(rows) > 0 {
             let step = name == "down" ? 1 : -1
@@ -114,9 +265,9 @@ on navKey(name) {
                 if i >= 0 {
                     highlighted = rows[i].id
                     if previous == "" {
-                        inputContext.keyboardReveal(highlighted, edge)
+                        ui.revealMinimal(highlighted, edge)
                     } else {
-                        inputContext.keyboardReveal(highlighted, edge, previous)
+                        ui.revealMinimal(highlighted, edge, previous)
                     }
                 }
             } else {
@@ -134,7 +285,7 @@ on navKey(name) {
                     cell = min(max(previousCell, 0), lastCell(i))
                 }
                 if selected != "" {
-                    inputContext.keyboardReveal(selected, edge)
+                    ui.revealMinimal(selected, edge)
                 }
             }
         }
@@ -156,7 +307,7 @@ on navKey(name) {
                         let t = target((i + 1) % count(rows), 1)
                         if canSelect(rows[t]) { selected = rows[t].id }
                         cell = rows[rowIndex(selected)].kind == "stickerRow" ? 0 : -1
-                        inputContext.keyboardReveal(selected, "top")
+                        ui.revealMinimal(selected, "top")
                     } else {
                         cell = cell + 1
                     }
@@ -168,7 +319,7 @@ on navKey(name) {
                         if canSelect(rows[t]) { selected = rows[t].id }
                         let j = rowIndex(selected)
                         cell = rows[j].kind == "stickerRow" ? lastCell(j) : -1
-                        inputContext.keyboardReveal(selected, "bottom")
+                        ui.revealMinimal(selected, "bottom")
                     } else {
                         cell = cell - 1
                     }
@@ -181,23 +332,29 @@ on navKey(name) {
         ui.pass()
     } else if name == "return" {
         if kind == "emoji" {
-            if cell >= 0 { inputContext.activate(selected + ":" + "\(cell)") } else { ui.pass() }
+            let i = rowIndex(selected)
+            if i >= 0 && cell >= 0 && cell <= lastCell(i) { ui.chooseSuggestion(rows[i].cells[cell].action, false, "") } else { ui.pass() }
         } else if kind == "stickers" && cell >= 0 {
-            inputContext.activate(selected + ":" + "\(cell)")
+            ui.chooseSuggestion(selected + ":" + "\(cell)", false, "")
         } else {
-            inputContext.activate(selected)
+            let i = rowIndex(selected)
+            if i >= 0 { activateSuggestion(rows[i]) }
         }
     } else if name == "tab" {
         let i = rowIndex(selected)
         if kind == "emoji" {
-            inputContext.complete(selected + ":" + "\(cell)")
+            if i >= 0 {
+                let clues = rows[i].cells
+                let clue = cell >= 0 && cell < count(clues) ? clues[cell] : first(clues)
+                if clue != nil { ui.chooseSuggestion(clue.action, true, "") }
+            }
         } else if i >= 0 && rows[i].kind != "message" && rows[i].kind != "quickHashtag" {
-            inputContext.complete(selected)
+            ui.chooseSuggestion(selected, true, completionText(rows[i]))
         }
     } else if name == "escape" {
         selected = ""
         cell = -1
-        inputContext.markEscape(inputContext.inputText())
+        escapedText = inputText ?? ""
     }
 }
 
@@ -208,189 +365,249 @@ on slowModeTooltipShown() {
 func titleColor(on) = on ? "listSelectionText" : "text"
 func detailColor(on) = on ? "listSelectionGray" : "secondary"
 func selectionColor(on) = on ? "listSelection" : "clear"
-
-component Line(text, weight, color, limit, size = 13) {
-    Text(text).font(size: size, weight: weight).color(color).lineLimit(1).frame(maxWidth: max(0, limit))
+func hashtagText(hashtag, username) = "#" + hashtag + (username == nil ? "" : "@" + username)
+func mentionDetail(row) = row.username == nil ? "" : "@" + row.username
+func mentionTitleInset(row) = (row.scam ? 20 : 0) + (row.fake ? 20 : 0)
+func mentionLabel(row) {
+    let warning = row.scam ? l10n("VoiceOver.Common.Scam") : row.fake ? l10n("VoiceOver.Common.Fake") : row.verified ? l10n("VoiceOver.Common.Verified") : ""
+    return warning == "" ? row.title : row.title + ", " + warning
 }
+func quickHashtagTitle(row) = l10n("InputContext.HashtashHelp.Use", hashtagText(row.hashtag, row.username))
+func quickHashtagDetail(row) = row.channel ? l10n("InputContext.HashtashHelp.Channel") : l10n("InputContext.HashtashHelp.Basic")
+func spoken(parts, separator) = join(filter(map(parts, part => trim(part ?? "")), part => part != ""), separator)
+func messageTooltip(text) = count(text) > 300 ? substring(text, 0, 297) + "..." : text
+func suggestionLabel(row) =
+    row.kind == "peer" ? mentionLabel(row) :
+    row.kind == "command" ? trim("/" + row.command) :
+    row.kind == "hashtag" ? hashtagText(row.hashtag, nil) :
+    row.kind == "quickHashtag" ? trim(quickHashtagTitle(row)) :
+    row.kind == "quickReplySettings" ? trim(l10n("Chat.InputContext.EditQuickReply")) :
+    row.kind == "widget" ? widgetLabel(row) :
+    row.kind == "emoji" ? l10n("VoiceOver.Common.Emoji") :
+    row.kind == "stickerRow" ? l10n("VoiceOver.Stickers") :
+    row.kind == "mediaRow" ? l10n("VoiceOver.Chat.MediaResults") :
+    row.kind == "inlineResult" ? trim(join(filter([inlineResultTitle(row), row.detail], part => part != ""), "\n")) :
+    row.kind == "shortcut" ? row.title :
+    contains(["restricted", "switchPeer", "webView", "message"], row.kind) ? trim(row.title) : ""
+func suggestionAccessibilityValue(row) =
+    row.kind == "peer" ? mentionDetail(row) :
+    row.kind == "command" ? trim(row.detail) :
+    row.kind == "quickHashtag" ? trim(quickHashtagDetail(row)) :
+    row.kind == "message" ? spoken([row.detail, messageDate(row)], ", ") :
+    row.kind == "shortcut" ? spoken([row.detail, shortcutBadge(row)], ", ") : ""
+func shortcutBadge(row) = (row.totalCount ?? 0) > 1 ? l10nPlural("Business.QuickReply.More1", row.totalCount - 1) : ""
+func shortcutBadgeSize(badge) = badge == "" ? [0, 0] : [text.measure(badge, ["size": 11, "weight": "medium"])[0] + 6, 18]
+func centeredTextColor(kind) = kind == "restricted" ? "listGray" : kind == "webView" ? "link" : "text"
+func stickerCellLabel(item) = item.stickerText ?? l10n("VoiceOver.Common.Sticker")
+func shortcutSpans(row) = [["text": row.title + " ", "size": 13, "weight": "regular", "color": "text"]] + (row.previewSpans ?? [])
+func shortcutSelectedSpans(spans) = map(spans, span => [...span, "color": "accentText"])
+func shortcutRow(row) {
+    let badge = shortcutBadge(row)
+    let size = shortcutBadgeSize(badge)
+    let spans = shortcutSpans(row)
+    return [...row, "spans": spans, "selectedSpans": shortcutSelectedSpans(spans), "shortcutBadge": badge, "shortcutBadgeWidth": size[0], "shortcutBadgeHeight": size[1],
+            "shortcutSelection": "accentSelect", "selectedBadgeBackground": "accentText", "badgeBackground": "secondary@0.2"]
+}
+func centeredRow(row, background) = [...row, "textColor": centeredTextColor(row.kind), "background": background]
 
 component PeerSuggestion(row, on, hot) {
-    ZStack(alignment: .leading) {
-        Image(row.avatar).frame(width: 30, height: 30).margin(leading: 7)
+    let detail = mentionDetail(row)
+    let limit = width - 57 - mentionTitleInset(row)
+    RowBackdrop(variant: .suggestion, height: row.height, fill: on ? "listSelection" : (hot ? "track" : "clear")) {
+        Avatar(image: row.avatar, size: 30).margin(leading: 7)
         VStack(alignment: .leading, spacing: 1) {
-            Line(row.title, "regular", titleColor(on), width - 57 - row.titleInset)
-            if row.detail != "" {
-                Line(row.detail, "regular", detailColor(on), width - 57 - row.titleInset)
+            InputContextLine(row.title, "regular", titleColor(on), limit)
+            if detail != "" {
+                InputContextLine(detail, "regular", detailColor(on), limit)
             }
-        }.frame(height: row.height).pixelCenter(row.detail == "" ? "round" : true).margin(leading: 47)
-    }.frame(height: row.height).fillWidth()
-        .background(on ? "listSelection" : (hot ? "track" : "clear"))
+        }.frame(height: row.height).pixelCenter(detail == "" ? "round" : true).margin(leading: 47)
+    }
 }
 
 component CommandSuggestion(row, on) {
-    ZStack(alignment: .leading) {
-        Image(row.avatar).frame(width: 30, height: 30).margin(leading: 10)
+    RowBackdrop(variant: .suggestion, height: row.height, fill: selectionColor(on)) {
+        Avatar(image: row.avatar, size: 30).margin(leading: 10)
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .bottomLeading) {
-                Line(row.title, "medium", titleColor(on), width - 60)
+                InputContextLine("/" + row.command, "medium", titleColor(on), width - 60)
             }.frame(height: 20)
             ZStack(alignment: .topLeading) {
-                Line(row.detail, "regular", detailColor(on), width - 60)
+                InputContextLine(row.detail, "regular", detailColor(on), width - 60)
             }.frame(height: 20)
         }.margin(leading: 50)
-    }.frame(height: row.height).fillWidth().background(selectionColor(on))
+    }
 }
 
 component HashtagSuggestion(row, on) {
-    ZStack(alignment: .leading) {
-        Image("inputContext:hash").frame(width: 28, height: 28).margin(leading: 7)
-        Line(row.title, "regular", titleColor(on), width - 80).margin(leading: 47)
-    }.pixelCenter("round").frame(height: row.height).fillWidth().background(selectionColor(on))
+    HashtagSuggestionRow(title: hashtagText(row.hashtag, nil), titleColor: titleColor(on), limit: width - 80, height: row.height, fill: selectionColor(on))
 }
 
 component QuickHashtagSuggestion(row, on) {
-    ZStack(alignment: .leading) {
-        Image(row.avatar).frame(width: 28, height: 28).margin(leading: 20)
+    RowBackdrop(variant: .suggestion, height: row.height, fill: on ? "listSelection" : "elevatedBackground") {
+        if row.channel && row.avatar {
+            Avatar(image: row.avatar, size: 28).margin(leading: 20)
+        } else {
+            HashtagIcon(inset: 20)
+        }
         HStack(alignment: .top, spacing: 5) {
-            Line(row.title, "medium", titleColor(on), width - 100).priority(1)
-            if row.badge {
-                Image(on && row.invertBadge ? "inputContext:newSelected" : "inputContext:new")
-                    .frame(width: row.badgeWidth, height: row.badgeHeight)
+            InputContextLine(quickHashtagTitle(row), "medium", titleColor(on), width - 100).priority(1)
+            if row.channel && !usedChannelHashtag {
+                TitleBadge(text: l10n("Badge.New"), selected: on).id(row.id + ":new")
             }
         }.alignSelf(.topLeading).margin(leading: 60, top: 5)
-        Line(row.detail, "regular", detailColor(on), width - 80)
+        InputContextLine(quickHashtagDetail(row), "regular", detailColor(on), width - 80)
             .alignSelf(.bottomLeading).margin(leading: 60, bottom: 5)
-    }.frame(height: row.height).fillWidth()
-        .background(on ? "listSelection" : row.background)
+    }
 }
 
+func messageDate(row) = dates.messageListDate(floor(row.timestamp - row.timeDifference), row.now, row.dates) ?? ""
+func messageDateWidth(row) = text.measure(messageDate(row), 12)[0]
+func peerNameKey(index) = ["peerNameRed", "peerNameOrange", "peerNameViolet", "peerNameGreen", "peerNameCyan", "peerNameLightBlue", "peerNameBlue"][index]
+func messageNameColor(row) = row.peerColorId == nil ? "accent" : peerNameKey(abs(row.peerColorId) % 7)
+
 component MessageSuggestion(row, on, hot, first, last) {
-    ZStack(alignment: .leading) {
-        Image(row.avatar).frame(width: 30, height: 30).margin(leading: 8)
-        Line(row.title, "medium", on ? "listSelectionText" : row.nameColor, width - 70 - row.dateWidth)
-            .alignSelf(.topLeading).margin(leading: 48, top: 4)
-        Line(on ? row.selectedDetail : row.detail, "regular", on ? "listSelectionGray" : "text", width - 90 - row.dateWidth)
-            .alignSelf(.bottomLeading).margin(leading: 48, bottom: 6)
-        Line(row.date, "regular", detailColor(on), width - 8, size: 12)
-            .alignSelf(.trailing).margin(trailing: 8)
-    }.pixelCenter().frame(height: row.height).fillWidth()
-        .background(on ? "listSelection" : (hot ? "highlight" : "clear"))
-        .cornerRadius(topLeading: first ? 20 : 0, topTrailing: first ? 20 : 0,
-                      bottomLeading: last ? 20 : 0, bottomTrailing: last ? 20 : 0, curve: "continuous")
+    MessageSuggestionRow(row: [...row, "date": messageDate(row), "dateWidth": messageDateWidth(row), "nameColor": messageNameColor(row)], on: on, hot: hot, first: first, last: last, width: width, detailColor: detailColor(on))
 }
 
 component EmojiSuggestion(row, on) {
     HStack(spacing: 0) {
         ScrollView(.horizontal, reveal: on && cell >= 0 ? row.id + ":" + "\(cell)" : "", wheel: "horizontal") {
-            for clue, i in row.cells key clue.id {
-                ZStack {
-                    Rect().frame(width: 32, height: 32).background(on && cell == i ? "accent" : "clear").cornerRadius(5)
-                    if clue.media {
-                        Media(clue.media).frame(width: 30, height: 30)
-                    } else {
-                        Text(clue.text).font(size: 24).lineLimit(1).offset(x: 1, y: 1)
-                    }
-                }.frame(width: 40, height: 40).id(clue.id).accessibility(clue.label, role: "button").onTap {
+            for clue, i in row.cells key i {
+                EmojiSuggestionCell(clue: clue, selected: on && cell == i).id(row.id + ":" + "\(i)").accessibility(emojiClueLabel(clue, l10n("VoiceOver.Common.Emoji")), role: "button").onTap {
                     selected = row.id
                     highlighted = ""
                     cell = i
-                    inputContext.activate(clue.id)
+                    ui.chooseSuggestion(clue.action, false, "")
                 }
             }
         }.frame(height: 40).grow()
         if row.firstWord {
             ZStack {
-                Image("inputContext:disablePrediction").frame(width: row.disableImageWidth, height: row.disableImageHeight)
-            }.frame(width: row.disableWidth, height: 40).accessibility(row.disableLabel, role: "button").onTap {
-                inputContext.activate(row.id + ":disable")
+                Icon("icon.emojiPredictionDisable")
+            }.frame(minWidth: 40, height: 40).accessibility(l10n("GeneralSettings.EmojiPrediction.Disable"), role: "button").onTap {
+                let confirmed = await ui.confirm(nil, l10n("GeneralSettings.EmojiPrediction.DisableText"), l10n("GeneralSettings.EmojiPrediction.Disable"))
+                if confirmed { settings.set("emoji.suggest", false) }
             }
         }
     }.frame(height: 40).fillWidth()
 }
 
 component ShortcutSuggestion(row, on) {
-    ZStack(alignment: .leading) {
-        if row.avatar { Image(row.avatar).frame(width: 30, height: 30).margin(leading: 7) }
-        HStack(spacing: 5) {
-            Text(spans: on ? row.selectedSpans : row.spans).lineLimit(1).priority(1)
-                .frame(maxWidth: max(0, width - 47 - (row.shortcutBadgeWidth ?? 0) - (row.shortcutBadge == "" ? 0 : 5)))
-            if row.shortcutBadge != "" {
-                Text(row.shortcutBadge).font(size: 11, weight: "medium").color(on ? row.shortcutSelection : "secondary").lineLimit(1)
-                    .frame(width: row.shortcutBadgeWidth, height: row.shortcutBadgeHeight)
-                    .background(on ? row.selectedBadgeBackground : row.badgeBackground).cornerRadius(4)
-            }
-        }.margin(leading: 47)
-    }.pixelCenter().frame(height: row.height).fillWidth().background(on ? row.shortcutSelection : "clear")
+    ShortcutSuggestionRow(row: shortcutRow(row), on: on, width: width)
 }
 
+func stickerMenuItems(item) = (item.hasSet ? [["title": l10n("Context.ViewStickerSet"), "id": "set", "icon": "menu_view_sticker_set"]] : []) + [
+    ["title": l10n("Chat.Send.WithoutSound"), "id": "silent", "icon": "menu_mute"],
+    ["title": l10n("Chat.Send.ScheduledMessage"), "id": "schedule", "icon": "menu_schedule_message"]
+]
+
 component StickerSuggestion(row, on) {
+    let spacing = floor(((row.gridWidth - (row.cells[0].width - 4) * row.columns) / (row.columns + 1)) * row.gridScale) / row.gridScale
     ZStack(alignment: .leading) {
         for item, i in row.cells key item.id {
-            ZStack {
-                Media(item.media).frame(width: item.width, height: item.height)
-            }.pixelCenter("round").frame(width: item.box, height: item.boxHeight)
-                .background(on && cell == i ? "accent" : "clear").cornerRadius(5)
-                .margin(leading: item.x)
+            let x = reduce(slice(row.cells, 0, i), spacing, (left, previous) => left + (spacing + previous.width - 4))
+            StickerSuggestionCell(item: item, selected: on && cell == i)
+                .margin(leading: x)
                 .id(item.id)
-                .accessibility(item.label, role: "button")
+                .accessibility(stickerCellLabel(item), role: "button")
                 .pressOpacity(1)
-                .onTap { inputContext.clickMedia(item.id) }
-                .onLongPress { inputContext.peek() }
-                .onMenu { inputContext.mediaMenu(item.id) }
+                .onTap { ui.commitMedia("committed", item.id, "sticker", false, false) }
+                .onLongPress { ui.peekMedia() }
+                .onMenu {
+                    let picked = await ui.menu(stickerMenuItems(item))
+                    if picked == "set" { app.openStickerSet(item.id) } else if picked == "silent" { ui.commitMedia("committed", item.id, "sticker", true, false) } else if picked == "schedule" { ui.commitMedia("committed", item.id, "sticker", false, true) }
+                }
         }
     }.frame(height: row.height).fillWidth()
+}
+
+func inlineMediaLabel(item) = item.sticker
+    ? l10n("VoiceOver.Common.Sticker") + (item.sticker.text == null ? "" : ", " + item.sticker.text)
+    : item.gif ? l10n("Chat.List.GIF") : l10n("VoiceOver.Common.Photo")
+
+func inlineTileSize(item, height) {
+    let fit = min(height / max(1, item.width), (height - 8) / max(1, item.height))
+    let fitsSticker = item.sticker ? !item.sticker.animated : item.fit
+    return fitsSticker ? ["width": floor(item.width * fit), "height": floor(item.height * fit)] : item
 }
 
 component MediaSuggestion(row) {
+    let fitted = map(row.cells, item => inlineTileSize(item, mediaTileHeight(row)))
+    let inset = sum(fitted, size => size.width) < row.gridWidth
+    let trim = inset ? 2 : 0
+    let positions = inset ? fitted : row.cells
     ZStack(alignment: .topLeading) {
-        for item in row.cells key item.id {
-            Media(item.media).frame(width: item.width, height: item.height)
-                .margin(leading: item.x, top: item.y)
+        for item, i in row.cells key item.id {
+            let size = fitted[i]
+            let x = sum(slice(positions, 0, i), previous => previous.width) + (inset ? 3 : 0)
+            ZStack {
+                Media(item.media).frame(width: max(0, size.width - trim), height: max(0, size.height - trim)).id(item.id + ".artwork")
+            }.frame(width: max(0, size.width - trim), height: max(0, size.height - trim))
+                .margin(leading: x, top: inset ? 1 : 0)
                 .id(item.id)
-                .accessibility(item.label, role: "button")
+                .accessibility(inlineMediaLabel(item), role: "button")
                 .pressOpacity(1)
-                .onTap { inputContext.clickMedia(item.id) }
-                .onLongPress { inputContext.peek() }
+                .onTap { ui.commitMedia("committed", item.id, "inline", false, false) }
+                .onLongPress { ui.peekMedia() }
         }
     }.frame(height: row.height).fillWidth()
+}
+
+func inlineResultTextInset(row) = row.audio ? 60 : 70
+func inlineResultTitle(row) = row.title ?? "Untitled"
+
+func inlineAudioLoading(status) = status.kind == "fetching" || status.kind == "paused"
+func inlineAudioCanActivate(status) = status.kind == "local" || status.kind == "remote"
+func inlineAudioPlaying(row, player) = row.audioID != nil && row.audioID == player.inlineId && player.playing == true
+func inlineAudioAnimates(status, player) = (status.changedAt ?? 0) > (player.changedAt ?? 0)
+func inlineAudioLabel(loading, playing) = loading ? l10n("VoiceOver.Common.Loading")
+    : (playing ? l10n("VoiceOver.Common.Pause") : l10n("VoiceOver.Common.Play"))
+
+component InlineAudioSuggestion(row) {
+    let status = inlineAudioStatus[row.media]
+    let loading = inlineAudioLoading(status)
+    let playing = inlineAudioPlaying(row, inlineAudioPlayer)
+    InlineAudioButton(loading: loading, progress: status.progress, playing: playing, animated: inlineAudioAnimates(status, inlineAudioPlayer))
+        .accessibility(label: inlineAudioLabel(loading, playing), role: "button",
+                       value: loading ? "\(round(status.progress * 100))%" : "")
+        .onTap { if inlineAudioCanActivate(status) { app.playMedia(transferSession, row.media) } }
+        .id(row.id + ".audio")
 }
 
 component InlineResultSuggestion(row, on) {
-    ZStack(alignment: .leading) {
-        Media(row.media).frame(width: row.mediaSize, height: row.mediaSize).margin(leading: 10)
-        Text {
-            Span(row.title).font(size: 13, weight: "medium").color(on ? "listSelectionText" : "text")
-            Span(row.detail == "" ? "" : "\n" + row.detail).font(size: 13).color(on ? "listSelectionGray" : "secondary")
-        }.lineLimit(3).frame(maxWidth: max(0, width - row.textInset - 10)).margin(leading: row.textInset)
-    }.frame(height: row.height).fillWidth()
-        .background(row.audio ? "clear" : (on ? "listSelection" : row.background))
+    let mediaSize = row.audio ? 40 : 50
+    let textInset = inlineResultTextInset(row)
+    RowBackdrop(variant: .suggestion, height: row.height, fill: row.audio ? "clear" : (on ? "listSelection" : "elevatedBackground")) {
+        ZStack {
+            if row.audio {
+                InlineAudioSuggestion(row)
+            } else if row.fallback {
+                InlineResultFallback(text: upper(substring(row.fallback, 0, 1)), color: "#eaeaea").clip().accessibility(role: "none")
+            } else {
+                Media(row.media).frame(width: mediaSize, height: mediaSize).id(row.id + ".artwork")
+            }
+        }.frame(width: mediaSize, height: mediaSize).margin(leading: 10).id(row.id + ".thumbnail")
+        InlineResultText(row: [...row, "title": inlineResultTitle(row)], on: on).lineLimit(3).frame(maxWidth: max(0, width - textInset - 10)).margin(leading: textInset)
+    }
 }
 
 component WidgetSuggestion(row, on) {
-    ZStack(alignment: .topLeading) {
-        if row.title != "" {
-            Text(row.title).font(size: 13, weight: "medium").color(on ? "listSelectionText" : "text").lineLimit(2)
-                .frame(maxWidth: max(1, width - 24)).margin(leading: 12, top: 9)
-        }
-        Media(row.media).frame(width: row.widgetWidth, height: row.widgetHeight).margin(leading: 12, top: row.widgetTop)
-    }.frame(height: row.height).fillWidth().background(on ? "listSelection" : row.background)
+    WidgetSuggestionRow(row: [...row, "background": "elevatedBackground"], on: on, titleColor: titleColor(on), width: width)
 }
 
-component CenteredSuggestion(row, color, size, inset) {
-    ZStack {
-        Text(row.title).font(size: size).color(color).textAlign(.center).lineLimit(row.kind == "restricted" ? 2 : 1)
-            .frame(maxWidth: max(0, width - inset))
-    }.pixelCenter("round").frame(height: row.height).fillWidth()
+component CenteredSuggestion(row) {
+    SuggestionLabel(variant: .plain, row: centeredRow(row, "clear"), width: width)
 }
 
 func separatorInset(row) = row.kind == "peer" || row.kind == "shortcut" ? 47
     : (row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" ? 0
-    : (row.kind == "message" ? 48 : (row.kind == "inlineResult" ? row.textInset : 60)))
+    : (row.kind == "message" ? 48 : (row.kind == "inlineResult" ? inlineResultTextInset(row) : 60)))
 func drawsSeparator(row, on, hot, last) = !last && (row.kind == "switchPeer" || row.kind == "webView"
     || (!on && row.kind != "emoji" && row.kind != "command" && row.kind != "stickerRow" && row.kind != "mediaRow"
         && row.kind != "widget" && row.kind != "restricted" && !(row.kind == "message" && hot)))
 func rowRole(row) = row.kind == "peer" || row.kind == "shortcut" || row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" ? "button" : "group"
 
-ScrollView {
+component SuggestionRows() {
     List(spacing: 0) {
         for row, index in rows key row.id {
             let on = selected == row.id
@@ -412,7 +629,7 @@ ScrollView {
                 } else if row.kind == "shortcut" {
                     ShortcutSuggestion(row, on)
                 } else if row.kind == "quickReplySettings" {
-                    ZStack { Line(row.title, "regular", "text", width - 40) }.pixelCenter().fillWidth().frame(height: row.height)
+                    ZStack { InputContextLine(l10n("Chat.InputContext.EditQuickReply"), "regular", "text", width - 40) }.pixelCenter().fillWidth().frame(height: row.height)
                 } else if row.kind == "stickerRow" {
                     StickerSuggestion(row, on)
                 } else if row.kind == "mediaRow" {
@@ -421,30 +638,34 @@ ScrollView {
                     InlineResultSuggestion(row, on)
                 } else if row.kind == "widget" {
                     WidgetSuggestion(row, on)
-                } else if row.kind == "restricted" {
-                    CenteredSuggestion(row, row.textColor, 11.5, 40).background(row.background)
-                } else if row.kind == "webView" {
-                    CenteredSuggestion(row, row.textColor, 13, 40).background(row.background)
+                } else if row.kind == "restricted" || row.kind == "webView" {
+                    SuggestionLabel(variant: .filled, row: centeredRow(row, "card"), width: width)
                 } else if row.kind == "switchPeer" {
-                    CenteredSuggestion(row, row.textColor, 13, 40)
+                    CenteredSuggestion(row)
                 }
                 if drawsSeparator(row, on, hot, last) {
-                    Divider().margin(leading: separatorInset(row)).id("separator-" + row.id)
+                    Separator().margin(leading: separatorInset(row)).id("separator-" + row.id)
                 }
             }.frame(height: row.height).fillWidth()
                 .id(row.id)
-                .tooltip(on ? (row.selectedTooltip ?? "") : (row.tooltip ?? ""))
-                .accessibility(row.label, role: rowRole(row), value: row.accessibilityValue)
+                .tooltip(row.kind == "message" ? messageTooltip((on ? row.selectedDetail : row.detail) ?? "") : "")
+                .accessibility(suggestionLabel(row), role: rowRole(row), value: suggestionAccessibilityValue(row))
                 .onTap {
                     if row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" {
-                        inputContext.activate(row.id + ":open")
+                        ui.chooseSuggestion(row.id + ":open", false, "")
                     } else if row.kind != "emoji" && row.kind != "stickerRow" && row.kind != "mediaRow" {
                         selected = row.id
                         highlighted = ""
                         cell = -1
-                        inputContext.activate(row.id)
+                        activateSuggestion(row)
                     }
                 }
         }
     }
 }
+SuggestionsGlass(radius: popupRadius) {
+    SuggestionsScroll(radius: popupRadius) {
+        SuggestionRows()
+    }.geometry($suggestionGeometry).onChange { updateVisibleAudio() }
+        .id("suggestions-scroll").clip()
+}.id("suggestions-surface")

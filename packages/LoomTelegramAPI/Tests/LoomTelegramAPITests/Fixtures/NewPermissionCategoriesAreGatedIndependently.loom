@@ -1,0 +1,6 @@
+import telegram
+state stars = nil from telegram.stars.balance()
+state stats = nil from telegram.stats.canView("peer:2:42")
+state gifts = nil from telegram.gifts.peer("peer:0:9")
+state calls = nil from telegram.calls.history()
+Text("")

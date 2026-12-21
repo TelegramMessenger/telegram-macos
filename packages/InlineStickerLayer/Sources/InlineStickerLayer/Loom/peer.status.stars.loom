@@ -1,0 +1,13 @@
+import "./peer.status.part.stars.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state stars = null
+state playing = true
+
+ZStack(alignment: .topLeading) {
+    if stars {
+        StatusStars(base: stars.color, side: stars.side, playing: playing).id("stars")
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

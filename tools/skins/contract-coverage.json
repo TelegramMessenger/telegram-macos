@@ -1,0 +1,280 @@
+{
+  "builtin": {
+    "AccountCover": [
+      "event missing open"
+    ],
+    "AlertActions": [
+      "event missing dismiss"
+    ],
+    "AuctionGiftLink": [
+      "event did not fire link"
+    ],
+    "BoostGiveawayChoice": [
+      "event did not fire disabled"
+    ],
+    "BusinessMessageRow": [
+      "event did not fire disabled"
+    ],
+    "CollectiblePlainHero": [
+      "event did not fire link"
+    ],
+    "ConfirmSlider": [
+      "event did not fire link"
+    ],
+    "ExportResultRow": [
+      "event did not fire disabled"
+    ],
+    "GiftNftGiftTableRow": [
+      "event did not fire link"
+    ],
+    "MemberPickerCard": [
+      "MemberPickerCard emits tokenTextChanged, which its contract doesn't list"
+    ],
+    "MoreVoters": [
+      "event did not fire disabled",
+      "event did not fire open"
+    ],
+    "NftValueValuationHeader": [
+      "event did not fire cancel",
+      "event did not fire close",
+      "event did not fire done",
+      "event did not fire extra",
+      "event did not fire right"
+    ],
+    "PremiumFeaturesLimitCard": [
+      "event did not fire link"
+    ],
+    "SelfAuctionAvailabilityBar": [
+      "event did not fire link"
+    ],
+    "SharePanel": [
+      "event missing dismissTapped",
+      "event missing primary",
+      "event missing shareMenu",
+      "event missing shareSendOptions"
+    ],
+    "ShareTargetGrid": [
+      "event missing menu",
+      "event missing open"
+    ],
+    "SourcesDialogButton": [
+      "SourcesDialogButton emits cancel, which its contract doesn't list"
+    ],
+    "StakingPrimaryButton": [
+      "event did not fire cancel",
+      "event did not fire close",
+      "event did not fire extra",
+      "event did not fire right"
+    ],
+    "StarReactionLivePreview": [
+      "event did not fire link"
+    ],
+    "StarReactionSendButton": [
+      "event did not fire link"
+    ],
+    "StarsAppExampleRow": [
+      "event did not fire action",
+      "event did not fire disabled",
+      "event did not fire open",
+      "event did not fire pick",
+      "event did not fire remove",
+      "event did not fire tag",
+      "event did not fire toggle"
+    ],
+    "StreamCredentialRow": [
+      "event did not fire disabled"
+    ],
+    "TokenFieldTokens": [
+      "event missing removeToken"
+    ],
+    "WalletAlertButton": [
+      "event did not fire cancel",
+      "event did not fire close",
+      "event did not fire done",
+      "event did not fire extra",
+      "event did not fire right"
+    ],
+    "WalletHomePayoutBanner": [
+      "event did not fire disabled",
+      "event did not fire open"
+    ]
+  },
+  "desktop-base": {
+    "AccountCover": [
+      "event missing open"
+    ],
+    "AuctionGiftLink": [
+      "event did not fire link"
+    ],
+    "BoostGiveawayChoice": [
+      "event did not fire disabled"
+    ],
+    "BusinessMessageRow": [
+      "event did not fire disabled"
+    ],
+    "CollectiblePlainHero": [
+      "event did not fire link"
+    ],
+    "ConfirmSlider": [
+      "event did not fire link"
+    ],
+    "ExportResultRow": [
+      "event did not fire disabled"
+    ],
+    "GiftNftGiftTableRow": [
+      "event did not fire link"
+    ],
+    "MemberPickerCard": [
+      "MemberPickerCard emits tokenTextChanged, which its contract doesn't list"
+    ],
+    "MoreVoters": [
+      "event did not fire disabled",
+      "event did not fire open"
+    ],
+    "NftValueValuationHeader": [
+      "event did not fire cancel",
+      "event did not fire close",
+      "event did not fire done",
+      "event did not fire extra",
+      "event did not fire right"
+    ],
+    "PremiumFeaturesLimitCard": [
+      "event did not fire link"
+    ],
+    "SelfAuctionAvailabilityBar": [
+      "event did not fire link"
+    ],
+    "SharePanel": [
+      "event missing dismissTapped",
+      "event missing primary",
+      "event missing shareMenu",
+      "event missing shareSendOptions"
+    ],
+    "ShareTargetGrid": [
+      "event missing menu",
+      "event missing open"
+    ],
+    "SourcesDialogButton": [
+      "SourcesDialogButton emits cancel, which its contract doesn't list"
+    ],
+    "StakingPrimaryButton": [
+      "event did not fire cancel",
+      "event did not fire close",
+      "event did not fire extra",
+      "event did not fire right"
+    ],
+    "StarReactionLivePreview": [
+      "event did not fire link"
+    ],
+    "StarReactionSendButton": [
+      "event did not fire link"
+    ],
+    "StarsAppExampleRow": [
+      "event did not fire action",
+      "event did not fire disabled",
+      "event did not fire open",
+      "event did not fire pick",
+      "event did not fire remove",
+      "event did not fire tag",
+      "event did not fire toggle"
+    ],
+    "StreamCredentialRow": [
+      "event did not fire disabled"
+    ],
+    "TokenFieldTokens": [
+      "event missing removeToken"
+    ],
+    "WalletAlertButton": [
+      "event did not fire cancel",
+      "event did not fire close",
+      "event did not fire done",
+      "event did not fire extra",
+      "event did not fire right"
+    ],
+    "WalletHomePayoutBanner": [
+      "event did not fire disabled",
+      "event did not fire open"
+    ]
+  },
+  "tdesktop": {
+    "AuctionGiftLink": [
+      "event did not fire link"
+    ],
+    "BoostGiveawayChoice": [
+      "event did not fire disabled"
+    ],
+    "BusinessMessageRow": [
+      "event did not fire disabled"
+    ],
+    "CollectiblePlainHero": [
+      "event did not fire link"
+    ],
+    "ConfirmSlider": [
+      "event did not fire link"
+    ],
+    "ExportResultRow": [
+      "event did not fire disabled"
+    ],
+    "GiftNftGiftTableRow": [
+      "event did not fire link"
+    ],
+    "MemberPickerCard": [
+      "MemberPickerCard emits tokenTextChanged, which its contract doesn't list"
+    ],
+    "MoreVoters": [
+      "event did not fire disabled",
+      "event did not fire open"
+    ],
+    "NftValueValuationHeader": [
+      "event did not fire cancel",
+      "event did not fire close",
+      "event did not fire done",
+      "event did not fire extra",
+      "event did not fire right"
+    ],
+    "PremiumFeaturesLimitCard": [
+      "event did not fire link"
+    ],
+    "SelfAuctionAvailabilityBar": [
+      "event did not fire link"
+    ],
+    "SourcesDialogButton": [
+      "SourcesDialogButton emits cancel, which its contract doesn't list"
+    ],
+    "StakingPrimaryButton": [
+      "event did not fire cancel",
+      "event did not fire close",
+      "event did not fire extra",
+      "event did not fire right"
+    ],
+    "StarReactionLivePreview": [
+      "event did not fire link"
+    ],
+    "StarReactionSendButton": [
+      "event did not fire link"
+    ],
+    "StarsAppExampleRow": [
+      "event did not fire action",
+      "event did not fire disabled",
+      "event did not fire open",
+      "event did not fire pick",
+      "event did not fire remove",
+      "event did not fire tag",
+      "event did not fire toggle"
+    ],
+    "StreamCredentialRow": [
+      "event did not fire disabled"
+    ],
+    "WalletAlertButton": [
+      "event did not fire cancel",
+      "event did not fire close",
+      "event did not fire done",
+      "event did not fire extra",
+      "event did not fire right"
+    ],
+    "WalletHomePayoutBanner": [
+      "event did not fire disabled",
+      "event did not fire open"
+    ]
+  }
+}

@@ -1,0 +1,3 @@
+component ArticleBullet(ink) {
+    Circle().fill(ink).frame(width: 6, height: 6)
+}

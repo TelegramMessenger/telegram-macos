@@ -1,0 +1,3 @@
+component KeyHexText(text) {
+    Text(text).font(size: 14).monospaced().color(.text)
+}

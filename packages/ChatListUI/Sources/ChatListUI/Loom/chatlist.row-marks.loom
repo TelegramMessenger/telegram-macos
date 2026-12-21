@@ -1,0 +1,19 @@
+component StarBadge() { ChatBadge(variant: .star) }
+
+component Delivery(image, active) { ChatListDelivery(image: image, active: active) }
+
+component GramBadge(active, muted) { ChatBadge(variant: .gram, active: active, muted: muted) }
+
+component OnlineDot(active, visible = true) { ChatListOnlineDot(active: active, visible: visible) }
+
+component StoryRing(ring, loading = false, active = false, size = 50) {
+    let parts = split(ring, ":")
+    let flags = count(parts) > 3 ? parts[3] : ""
+    ChatListStoryRing(total: parseInt(parts[1]), unseen: parseInt(parts[2]), close: startsWith(flags, "1"), live: contains(flags, "l"), forum: contains(flags, "f"), loading: loading, active: active, size: size)
+}
+
+component AssistantBadge(active, muted) { ChatBadge(variant: .assistant, active: active, muted: muted) }
+
+component TimerBadge(peer, label, size) { ChatListTimerBadge(peer: peer, label: label, size: size) }
+
+component TypeGlyph(kind, active) { ChatListTypeGlyph(kind: kind, active: active) }

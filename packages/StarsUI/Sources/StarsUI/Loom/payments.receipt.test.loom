@@ -1,0 +1,15 @@
+test "loading keeps the invoice visible and Done stops the request" {
+    scenario("loading")
+    expect(element("preview").exists)
+    expect(contains(element("preview").text, "A cup of coffee"))
+    expect(element("loading").exists)
+    handle("primary")
+    expect(!state("active"))
+    expectCall("ui.done", count: 1)
+}
+
+test "a receipt shows the total and only the requested customer fields" {
+    expect(element("checkout_total").exists)
+    expect(element("checkout_phone_number").exists)
+    expect(!element("checkout_email").exists)
+}

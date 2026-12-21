@@ -21,9 +21,7 @@ public struct LoomPluginBotFailure: Error, Equatable {
     public let parameters: Value
 
     public init(_ kind: Kind, _ message: String, parameters: Value = .record([:])) {
-        self.kind = kind
-        self.message = message
-        self.parameters = parameters
+        self.kind = kind; self.message = message; self.parameters = parameters
     }
 
     public var value: Value {
@@ -273,10 +271,7 @@ public final class LoomPluginBotHTTP: LoomPluginBotTransport {
                 parse: @escaping (Data) throws -> LoomAssetValue = { try LoomAssetClient.shared.value($0, operation: .pluginMetadata) },
                 uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
                 clock: @escaping () -> Date = Date.init) {
-        self.initData = initData
-        self.parse = parse
-        self.uptime = uptime
-        self.clock = clock
+        self.initData = initData; self.parse = parse; self.uptime = uptime; self.clock = clock
     }
 
     private final class Attempt {
@@ -287,26 +282,17 @@ public final class LoomPluginBotHTTP: LoomPluginBotTransport {
     public func call(_ request: LoomPluginBotRequest, complete: @escaping (Result<Value, LoomPluginBotFailure>) -> Void) -> () -> Void {
         let attempt = Attempt()
         send(request, attempt: attempt, refreshed: false, complete: complete)
-        return {
-            DispatchQueue.main.async {
-                attempt.cancelled = true
-                attempt.cancelTransfer?()
-                attempt.cancelTransfer = nil
-            }
-        }
+        return { DispatchQueue.main.async { attempt.cancelled = true; attempt.cancelTransfer?(); attempt.cancelTransfer = nil } }
     }
 
     private func send(_ request: LoomPluginBotRequest, attempt: Attempt, refreshed: Bool, complete: @escaping (Result<Value, LoomPluginBotFailure>) -> Void) {
         token(for: request.bot, refresh: refreshed) { [weak self] initData in
             guard let self, !attempt.cancelled else { return }
             guard let initData else {
-                complete(.failure(.init(.unauthorized, "Telegram couldn't sign you in to \(request.bot.mention)")))
-                return
+                complete(.failure(.init(.unauthorized, "Telegram couldn't sign you in to \(request.bot.mention)"))); return
             }
-            let timestamp = Int(self.clock().timeIntervalSince1970)
-            guard let urlRequest = LoomPluginBot.urlRequest(request, initData: initData, timestamp: timestamp) else {
-                complete(.failure(.init(.limit, "The request is larger than \(LoomPluginBot.requestBytes >> 10) KiB")))
-                return
+            guard let urlRequest = LoomPluginBot.urlRequest(request, initData: initData, timestamp: Int(self.clock().timeIntervalSince1970)) else {
+                complete(.failure(.init(.limit, "The request is larger than \(LoomPluginBot.requestBytes >> 10) KiB"))); return
             }
             attempt.cancelTransfer = LoomPluginNetwork.send(urlRequest, limit: LoomPluginBot.responseBytes, timeout: request.timeout) { [weak self] result in
                 guard let self, !attempt.cancelled else { return }
@@ -338,15 +324,9 @@ public final class LoomPluginBotHTTP: LoomPluginBotTransport {
     private func token(for bot: LoomPluginManifest.Bot, refresh: Bool, complete: @escaping (String?) -> Void) {
         let key = bot.username.lowercased()
         if refresh { cache[key] = nil }
-        if let cached = cache[key], uptime() - cached.fetched < LoomPluginBot.initDataLifetime {
-            complete(cached.value)
-            return
-        }
+        if let cached = cache[key], uptime() - cached.fetched < LoomPluginBot.initDataLifetime { complete(cached.value); return }
         cache[key] = nil
-        if waiting[key] != nil {
-            waiting[key]?.append(complete)
-            return
-        }
+        if waiting[key] != nil { waiting[key]?.append(complete); return }
         waiting[key] = [complete]
         var finished = false
         let deliver: (String?) -> Void = { [weak self] value in
@@ -354,62 +334,11 @@ public final class LoomPluginBotHTTP: LoomPluginBotTransport {
             finished = true
             self.fetches.removeValue(forKey: key)?()
             if let value { self.cache[key] = (value, self.uptime()) }
-            let callbacks = self.waiting.removeValue(forKey: key) ?? []
-            for callback in callbacks { callback(value) }
+            for callback in self.waiting.removeValue(forKey: key) ?? [] { callback(value) }
         }
-        let cancel = initData(bot) { value in
-            DispatchQueue.main.async { deliver(value) }
-        }
-        fetches[key] = cancel
+        fetches[key] = initData(bot) { value in DispatchQueue.main.async { deliver(value) } }
         DispatchQueue.main.asyncAfter(deadline: .now() + LoomPluginBot.timeout) { deliver(nil) }
     }
 
-    deinit {
-        for cancel in fetches.values { cancel() }
-    }
-}
-
-public final class LoomPluginBotFixtures: LoomPluginBotTransport {
-    private let directory: URL
-    private let parse: (Data) throws -> LoomAssetValue
-
-    public init(directory: URL, parse: @escaping (Data) throws -> LoomAssetValue) {
-        self.directory = directory
-        self.parse = parse
-    }
-
-    public func files(for request: LoomPluginBotRequest) -> [String] {
-        var names: [String] = []
-        if case let .record(fields) = request.input, case let .string(action)? = fields["action"], LoomPluginBot.validName(action) {
-            names.append(request.name + "." + action + ".json")
-        }
-        names.append(request.name + ".json")
-        return names
-    }
-
-    public func call(_ request: LoomPluginBotRequest, complete: @escaping (Result<Value, LoomPluginBotFailure>) -> Void) -> () -> Void {
-        let names = files(for: request)
-        let outcome: Result<Value, LoomPluginBotFailure>
-        if let file = names.lazy.map({ self.directory.appendingPathComponent($0) }).first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
-            do {
-                let data = try Data(contentsOf: file)
-                guard data.count <= LoomPluginBot.responseBytes else {
-                    throw LoomPluginError.budget("Fixture is larger than \(LoomPluginBot.responseBytes >> 10) KiB")
-                }
-                let value = try parse(data)
-                if case let .record(fields) = value, case .bool? = fields["ok"] {
-                    outcome = LoomPluginBot.envelope(.success(value), status: 200)
-                } else {
-                    outcome = .success(value.loomValue)
-                }
-            } catch {
-                outcome = .failure(.init(.network, "Fixture \(file.lastPathComponent) isn't valid JSON within \(LoomPluginBot.responseBytes >> 10) KiB"))
-            }
-        } else {
-            outcome = .failure(.init(.endpoint, "No fixture for \(request.name): add " + names.joined(separator: " or "),
-                                     parameters: .record(["code": .string("NO_FIXTURE")])))
-        }
-        DispatchQueue.main.async { complete(outcome) }
-        return {}
-    }
+    deinit { for cancel in fetches.values { cancel() } }
 }

@@ -1,0 +1,40 @@
+scenario "default" {
+    library("ui.menu", ["value": "link.large"])
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "link", "below": true, "defaultLarge": true, "sizeOverride": false]])
+}
+
+scenario "linkPlain" {
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "link", "below": false, "defaultLarge": nil, "sizeOverride": false]])
+}
+
+scenario "forward" {
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "forward", "authors": 2, "hidden": true, "captions": 1, "captionsHidden": false, "another": true]])
+}
+
+scenario "forwardProtected" {
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "forward", "authors": 1, "hidden": false, "captions": 0, "captionsHidden": false, "another": false]])
+}
+
+scenario "edit" {
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "edit", "media": true, "inverted": true, "added": true]])
+}
+
+scenario "reply" {
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": true, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "reply", "another": true]])
+}
+
+scenario "none" {
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "none"]])
+}
+
+scenario "stripe" {
+    width(380)
+    height(42)
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": true, "thumb": "", "content": [
+        "title": "Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0,
+        "header": [["text": "Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 65, "headerH": 16,
+        "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16,
+        "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "#e08540", "third": "#a175eb", "secondaryAlpha": 1,
+        "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0
+    ]])
+}

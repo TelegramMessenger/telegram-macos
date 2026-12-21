@@ -1,0 +1,896 @@
+test "Hashtags and bot web apps keep their distinct activation paths" {
+    set(width: 400)
+    handle("update", args: [[
+        ["id": "tag", "kind": "hashtag", "height": 40, "hashtag": "news"],
+        ["id": "app", "kind": "webView", "height": 40, "title": "Open", "detail": ""]
+    ], "hashtags", -1, false])
+    expect(element("tag").frame.height == 40)
+    expect(element("app").frame.height == 40)
+    expect(element("separator-tag").exists && !element("separator-app").exists)
+    tap("tag")
+    tap("app")
+    expectCall("ui.chooseSuggestion", args: ["tag", false, "#news "], count: 1)
+    expectCall("ui.chooseSuggestion", args: ["app:open", false, ""], count: 1)
+}
+
+test "Inline ordering keeps web apps and switch chat first and applies indices in display order" {
+    handle("update", args: [[
+        ["id": "switch", "kind": "switchPeer", "height": 40, "title": "Switch Chat"],
+        ["id": "web", "kind": "webView", "height": 40, "title": "Open Web App"],
+        ["id": "first", "kind": "inlineResult", "height": 60, "title": "First"],
+        ["id": "second", "kind": "inlineResult", "height": 60, "title": "Second"]
+    ], "inline", 0, false])
+    expect(rows[0].id == "web" && rows[1].id == "switch" && rows[2].id == "first" && rows[3].id == "second")
+    expect(selected == "web")
+    handle("placed")
+    expectCall("ui.reveal", args: ["web", false, false], count: 1)
+    expect(element("separator-web").frame.width == element("web").frame.width)
+    handle("navKey", args: ["down"])
+    expect(selected == "switch" && element("separator-switch").exists)
+    expectCall("ui.revealMinimal", args: ["switch", "top"], count: 1)
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["switch", false, ""], count: 1)
+    handle("navKey", args: ["down"])
+    expect(selected == "first")
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", args: ["first", true, ""], count: 1)
+    tap("web")
+    tap("switch")
+    expectCall("ui.chooseSuggestion", args: ["web:open", false, ""], count: 1)
+    expectCall("ui.chooseSuggestion", args: ["switch:open", false, ""], count: 1)
+}
+
+test "Sticker slots preserve pixel rounding and keep the same tap and keyboard identities" {
+    set(width: 414)
+    handle("update", args: [[[
+        "id": "stickers", "kind": "stickerRow", "height": 83, "gridWidth": 414, "gridScale": 2, "columns": 5,
+        "cells": [
+            ["id": "stickers:0", "media": "inputContextMedia:stickers:0@0", "width": 82.5, "height": 82.5, "label": "Sticker"],
+            ["id": "stickers:1", "media": "inputContextMedia:stickers:1@0", "width": 82.5, "height": 82.5, "label": "Sticker"]
+        ]
+    ]], "stickers", -1, false])
+    expect(element("stickers").frame.height == 83)
+    expect(element("stickers:0").frame.x == 3.5 && element("stickers:0").frame.width == 78.5)
+    expect(element("stickers:1").frame.x == 85.5 && element("stickers:1").frame.width == 78.5)
+    expect(element("stickers:0.artwork").frame.width == 75 && element("stickers:0.artwork").frame.height == 75)
+    expect(element("stickers:1.artwork").frame.width == 75 && element("stickers:1.artwork").frame.height == 75)
+    expect(element("stickers:0.artwork").frame.x - element("stickers:0").frame.x == 2)
+    expect(element("stickers:0.artwork").frame.y - element("stickers:0").frame.y == 2)
+    expect(element("stickers:1.artwork").frame.x - element("stickers:0.artwork").frame.x == 82)
+    tap("stickers:0")
+    expectCall("ui.commitMedia", args: ["committed", "stickers:0", "sticker", false, false], count: 1)
+    handle("navKey", args: ["down"])
+    handle("navKey", args: ["right"])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["stickers:1", false, ""], count: 1)
+}
+
+test "Inline static stickers fit the tile while the row width determines whether to inset" {
+    set(width: 400)
+    handle("update", args: [[[
+        "id": "media", "kind": "mediaRow", "height": 100, "tileHeight": 100, "gridWidth": 400,
+        "cells": [
+            ["id": "media:0", "media": "inputContextMedia:media:0@0", "width": 100, "height": 100, "sticker": ["animated": false, "text": "🌙"]],
+            ["id": "media:1", "media": "inputContextMedia:media:1@0", "width": 100, "height": 100, "label": "GIF"]
+        ]
+    ]], "inline", -1, false])
+    expect(element("media:0").frame.x == 3 && element("media:0").frame.y == 1)
+    expect(element("media:0").frame.width == 90 && element("media:0").frame.height == 90)
+    expect(element("media:1").frame.x == 95 && element("media:1").frame.width == 98)
+    expect(element("media:0.artwork").frame == element("media:0").frame)
+    expect(element("media:1.artwork").frame == element("media:1").frame)
+    tap("media:0")
+    tap("media:1")
+    expectCall("ui.commitMedia", args: ["committed", "media:0", "inline", false, false], count: 1)
+    expectCall("ui.commitMedia", args: ["committed", "media:1", "inline", false, false], count: 1)
+    handle("update", args: [[[
+        "id": "media", "kind": "mediaRow", "height": 100, "tileHeight": 100, "gridWidth": 192,
+        "cells": [
+            ["id": "media:0", "media": "inputContextMedia:media:0@0", "width": 100, "height": 100, "sticker": ["animated": false, "text": "🌙"]],
+            ["id": "media:1", "media": "inputContextMedia:media:1@0", "width": 100, "height": 100, "label": "GIF"]
+        ]
+    ]], "inline", -1, false])
+    expect(element("media:0").frame.x == 0 && element("media:0").frame.y == 0)
+    expect(element("media:0").frame.width == 92 && element("media:0").frame.height == 92)
+    expect(element("media:1").frame.x == 100 && element("media:1").frame.width == 100)
+}
+
+test "Raw usernames, commands and hashtags produce their displayed and spoken forms" {
+    expect(suggestionLabel(["kind": "command", "command": "start"]) == "/start")
+    expect(suggestionAccessibilityValue(["kind": "command", "detail": "  Begin\n"]) == "Begin")
+    expect(suggestionLabel(["kind": "hashtag", "hashtag": "news"]) == "#news")
+    expect(hashtagText("news", "channel") == "#news@channel")
+    expect(completionText(["kind": "command", "command": "join"]) == "/join ")
+    expect(completionText(["kind": "quickHashtag", "hashtag": "news", "username": "daily"]) == "#news@daily ")
+    expect(suggestionAccessibilityValue(["kind": "peer", "username": "paul"]) == "@paul")
+    expect(suggestionAccessibilityValue(["kind": "peer"]) == "")
+    expect(mentionLabel(["title": "Paul", "scam": true, "fake": true]) == "Paul, Scam")
+    expect(mentionLabel(["title": "Paul", "verified": true]) == "Paul, Verified")
+    expect(mentionTitleInset(["scam": true, "fake": true]) == 40)
+    expect(suggestionAccessibilityValue(["kind": "message", "detail": "  News ", "timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "News, " + messageDate(["timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]))
+    expect(suggestionAccessibilityValue(["kind": "message", "detail": "  ", "timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == messageDate(["timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]))
+}
+
+test "Inline sticker facts choose animation sizing and localized labels" {
+    expect(inlineMediaLabel(["sticker": ["text": "🌙", "animated": false]]) == "Sticker, 🌙")
+    expect(inlineMediaLabel(["sticker": ["text": null, "animated": true]]) == "Sticker")
+    expect(inlineMediaLabel(["sticker": ["text": "", "animated": true]]) == "Sticker, ")
+    expect(inlineMediaLabel(["gif": true]) == "GIF")
+    expect(inlineMediaLabel(["width": 10]) == "Photo")
+    expect(stickerCellLabel(["stickerText": "🐱"]) == "🐱")
+    expect(stickerCellLabel(["stickerText": null]) == "Sticker")
+    expect(stickerCellLabel(["stickerText": ""]) == "")
+    expect(inlineTileSize(["width": 100, "height": 100, "sticker": ["animated": true]], 100).width == 100)
+    expect(inlineTileSize(["width": 100, "height": 100, "sticker": ["animated": false]], 100).width == 92)
+    expect(inlineTileSize(["width": 100, "height": 100, "fit": true], 100).width == 92)
+}
+
+test "A sticker's menu opens its set" {
+    set(width: 400)
+    handle("update", args: [[["id": "s", "kind": "stickerRow", "height": 80, "gridWidth": 400, "gridScale": 2, "columns": 5, "cells": [
+        ["id": "s:0", "media": "m0", "label": "Cat", "width": 80, "height": 80, "hasSet": true],
+        ["id": "s:1", "media": "m1", "label": "Dog", "width": 80, "height": 80, "hasSet": false]
+    ]]], "stickers", -1, false])
+    menu("s:0")
+    advance(25)
+    expectCall("ui.menu", args: [[["title": "View Sticker Set", "id": "set", "icon": "menu_view_sticker_set"], ["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 1)
+    expectCall("app.openStickerSet", args: ["s:0"], count: 1)
+    expectCall("ui.commitMedia", count: 0)
+}
+
+test "A sticker without a set offers only the two ways to send" {
+    scenario("silent")
+    set(width: 400)
+    handle("update", args: [[["id": "s", "kind": "stickerRow", "height": 80, "gridWidth": 400, "gridScale": 2, "columns": 5, "cells": [
+        ["id": "s:0", "media": "m0", "label": "Cat", "width": 80, "height": 80, "hasSet": true],
+        ["id": "s:1", "media": "m1", "label": "Dog", "width": 80, "height": 80, "hasSet": false]
+    ]]], "stickers", -1, false])
+    menu("s:1")
+    advance(25)
+    expectCall("ui.menu", args: [[["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 1)
+    expectCall("ui.commitMedia", args: ["committed", "s:1", "sticker", true, false], count: 1)
+}
+
+test "A sticker's menu schedules it" {
+    scenario("schedule")
+    set(width: 400)
+    handle("update", args: [[["id": "s", "kind": "stickerRow", "height": 80, "gridWidth": 400, "gridScale": 2, "columns": 5, "cells": [
+        ["id": "s:0", "media": "m0", "label": "Cat", "width": 80, "height": 80, "hasSet": true],
+        ["id": "s:1", "media": "m1", "label": "Dog", "width": 80, "height": 80, "hasSet": false]
+    ]]], "stickers", -1, false])
+    menu("s:0")
+    advance(25)
+    expectCall("ui.commitMedia", args: ["committed", "s:0", "sticker", false, true], count: 1)
+}
+
+test "Closing a sticker's menu sends nothing" {
+    scenario("closed")
+    set(width: 400)
+    handle("update", args: [[["id": "s", "kind": "stickerRow", "height": 80, "gridWidth": 400, "gridScale": 2, "columns": 5, "cells": [
+        ["id": "s:0", "media": "m0", "label": "Cat", "width": 80, "height": 80, "hasSet": true],
+        ["id": "s:1", "media": "m1", "label": "Dog", "width": 80, "height": 80, "hasSet": false]
+    ]]], "stickers", -1, false])
+    menu("s:0")
+    advance(25)
+    expectCall("ui.menu", count: 1)
+    expectCall("ui.commitMedia", count: 0)
+    expectCall("app.openStickerSet", count: 0)
+}
+
+
+test "inline thumbnail viewport anchors match the artwork and preserve row actions" {
+    set(width: 400)
+    handle("update", args: [[
+        ["id": "thumb", "kind": "inlineResult", "height": 60, "title": "GIF", "media": "inputContextMedia:thumb@0"],
+        ["id": "audio", "kind": "inlineResult", "height": 60, "title": "Voice", "media": "inputContextMedia:audio@0", "audio": true]
+    ], "inline", -1, false])
+    expect(element("thumb.thumbnail").frame == element("thumb.artwork").frame)
+    expect(element("thumb.artwork").frame.x == 10 && element("thumb.artwork").frame.width == 50 && element("thumb.artwork").frame.height == 50)
+    expect(element("audio.thumbnail").frame == element("audio.audio").frame)
+    expect(element("audio.audio").frame.x == 10 && element("audio.audio").frame.width == 40 && element("audio.audio").frame.height == 40)
+    tap("thumb")
+    expectCall("ui.chooseSuggestion", args: ["thumb", false, ""], count: 1)
+}
+
+test "Composer suggestions fit above the field and emoji stops at 120 points" {
+    handle("update", args: [[], "mentions", -1, false])
+    handle("fitPopup", args: [225, 225, 175, 215, 80, nil, false, true, 300, 120])
+    expect(popupHeight == 95 && popupY == 70 && popupResizeDuration == 0.5)
+    handle("update", args: [[], "emoji", -1, false])
+    handle("fitPopup", args: [600, 600, 460, 500, 40, nil, false, true, 300, 95])
+    expect(popupHeight == 120 && popupY == 330 && popupResizeDuration == 0)
+}
+
+test "Search suggestions fit below the search bar and use the same viewport" {
+    set(width: 400, highlightOnly: true)
+    handle("update", args: [[
+        ["id": "first", "kind": "message", "height": 42, "title": "First match", "detail": "Line one\nline two"],
+        ["id": "second", "kind": "message", "height": 42, "title": "Second match", "detail": "Plain"]
+    ], "searchMessages", -1, false])
+    handle("fitPopup", args: [180, 180, 84, 114, 30, nil, true, false, 84, 84])
+    expect(popupHeight == 56 && popupY == 124 && popupResizeDuration == 0)
+    expect(element("suggestions-surface").frame == element("suggestions-scroll").frame)
+    expect(rows[0].detail == "Line one line two" && rows[0].selectedDetail == "Line one\nline two" && rows[1].detail == "Plain")
+    handle("navKey", args: ["down"])
+    expect(highlighted == "second")
+    expect(selected == "")
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", count: 0)
+    tap("second")
+    expectCall("ui.chooseSuggestion", args: ["second", false, ""], count: 1)
+}
+
+test "An explicit height preserves the Stories popup cap" {
+    handle("update", args: [[], "mentions", -1, false])
+    handle("fitPopup", args: [520, 520, 410, 450, 40, 150, false, true, 200, 0])
+    expect(popupHeight == 150 && popupY == 250)
+    handle("fitPopup", args: [520, 520, 410, 450, 40, 150, false, true, 46, 150])
+    expect(popupHeight == 46 && popupY == 354)
+}
+
+test "Inline audio stays distinct from sending the suggestion" {
+    set(width: 400)
+    handle("update", args: [[[
+        "id": "track", "kind": "inlineResult", "height": 60, "title": "Track", "audio": true,
+        "audioID": "42", "media": "inputContextMedia:track@0"
+    ]], "inline", -1, false])
+    set(transferSession: "slot")
+    set(inlineAudioStatus: ["inputContextMedia:track@0": ["kind": "local", "progress": 1]])
+    expect(element("track.audio").frame.width == 40 && element("track.audio").frame.height == 40)
+    expect(!element("track.artwork").exists)
+    expect(inlineAudioCanActivate(inlineAudioStatus["inputContextMedia:track@0"]))
+    expect(inlineAudioLabel(false, false) == "Play")
+    tap("track.audio")
+    expectCall("app.playMedia", args: ["slot", "inputContextMedia:track@0"], count: 1)
+    expectCall("ui.chooseSuggestion", count: 0)
+    tap("track")
+    expectCall("ui.chooseSuggestion", args: ["track", false, ""], count: 1)
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["track", false, ""], count: 2)
+}
+
+test "Inline audio shows matched playback and does not start while downloading or paused" {
+    set(width: 400)
+    handle("update", args: [[[
+        "id": "track", "kind": "inlineResult", "height": 60, "title": "Song", "audio": true,
+        "audioID": "42", "media": "inputContextMedia:track@0"
+    ]], "inline", -1, false])
+    expect(inlineAudioPlaying(rows[0], ["inlineId": "42", "playing": true]))
+    expect(!inlineAudioPlaying(rows[0], ["inlineId": "22", "playing": true]))
+    expect(!inlineAudioPlaying(rows[0], ["inlineId": "42", "playing": false]))
+    expect(inlineAudioLabel(false, true) == "Pause")
+    expect(inlineAudioLabel(true, true) == "Loading")
+    expect(inlineAudioAnimates(["changedAt": 2], ["changedAt": 1]))
+    expect(!inlineAudioAnimates(["changedAt": 1], ["changedAt": 2]))
+    expect(!inlineAudioAnimates([:], ["changedAt": 2]))
+    set(transferSession: "slot")
+    set(inlineAudioStatus: ["inputContextMedia:track@0": ["kind": "fetching", "progress": 0.4, "changedAt": 2]])
+    tap("track.audio")
+    expectCall("app.playMedia", count: 0)
+    expectCall("ui.chooseSuggestion", count: 0)
+    set(inlineAudioStatus: ["inputContextMedia:track@0": ["kind": "paused", "progress": 0.4]])
+    tap("track.audio")
+    expectCall("app.playMedia", count: 0)
+    expectCall("ui.chooseSuggestion", count: 0)
+    set(inlineAudioStatus: ["inputContextMedia:track@0": ["kind": "remote", "progress": 0]])
+    tap("track.audio")
+    expectCall("app.playMedia", args: ["slot", "inputContextMedia:track@0"], count: 1)
+}
+
+test "Inline audio scopes subscriptions to visible tracks and updates after a widget resizes" {
+    handle("update", args: [[
+        ["id": "web", "kind": "webView", "height": 40, "title": "Open"],
+        ["id": "a", "kind": "inlineResult", "height": 60, "audio": true, "audioID": "42", "media": "a"],
+        ["id": "widget", "kind": "widget", "title": "", "widgetRequestedWidth": 300, "widgetRequestedHeight": 0, "widgetReportedHeight": 50],
+        ["id": "b", "kind": "inlineResult", "height": 60, "audio": true, "audioID": "43", "media": "b"],
+        ["id": "external", "kind": "inlineResult", "height": 60, "audio": true, "media": "external"]
+    ], "inline", -1, false])
+    expect(visibleAudioKeys(inlineAudioRows, ["y": 0, "height": 40]) == [])
+    expect(visibleAudioKeys(inlineAudioRows, ["y": 40, "height": 80]) == ["a"])
+    expect(visibleAudioKeys(inlineAudioRows, ["y": 100, "height": 100]) == ["b"])
+    expect(visibleAudioKeys(inlineAudioRows, ["y": 228, "height": 80]) == [])
+    handle("widgetHeight", args: ["widget", 140])
+    expect(visibleAudioKeys(inlineAudioRows, ["y": 100, "height": 100]) == [])
+    expect(visibleAudioKeys(inlineAudioRows, ["y": 235, "height": 65]) == ["b"])
+    handle("clear")
+    expect(visibleAudioKeys(inlineAudioRows, ["y": 0, "height": 300]) == [])
+}
+
+test "Widget sizing preserves fixed bounds preferring the guest’s own height" {
+    set(width: 416)
+    handle("update", args: [[
+        ["id": "fixed", "kind": "widget", "title": "Weather widget", "widgetCaption": "Hourly",
+         "widgetRequestedWidth": 800, "widgetRequestedHeight": 400, "media": "inputContextMedia:fixed@widget.0"]
+    ], "inline", -1, false])
+    expect(rows[0].widgetContentWidth == 392 && rows[0].widgetContentHeight == 400)
+    expect(rows[0].widgetTop == 31 && rows[0].height == 280)
+    expect(element("fixed.widget").frame.x == 12 && element("fixed.widget").frame.y == 31)
+    expect(abs(element("fixed.widget").frame.width - 235.2) < 0.001 && element("fixed.widget").frame.height == 240)
+    expect(widgetLabel(rows[0]) == "Weather widget")
+    handle("widgetHeight", args: ["fixed", 580])
+    expect(rows[0].widgetContentHeight == 400 && rows[0].height == 280)
+    tap("fixed")
+    expectCall("ui.chooseSuggestion", args: ["fixed", false, ""], count: 1)
+}
+
+test "Widget height reports keep the logical guest size separate from the visible preview" {
+    set(width: 192)
+    handle("update", args: [[
+        ["id": "dynamic", "kind": "widget", "title": "", "widgetCaption": "Hourly",
+         "widgetRequestedWidth": 100, "widgetRequestedHeight": 0, "media": "inputContextMedia:dynamic@widget.0"],
+        ["id": "following", "kind": "inlineResult", "height": 60, "title": "Following"]
+    ], "inline", -1, false])
+    expect(rows[0].widgetContentWidth == 168 && rows[0].widgetContentHeight == 160)
+    expect(rows[0].widgetTop == 9 && rows[0].height == 178)
+    expect(paginationHeights == [178, 60])
+    expect(widgetLabel(rows[0]) == "Hourly")
+    handle("widgetHeight", args: ["dynamic", 800])
+    expect(rows[0].widgetContentHeight == 600 && rows[0].widgetHeight == 240)
+    expect(abs(rows[0].widgetWidth - 67.2) < 0.001)
+    expect(rows[0].height == 258 && paginationHeights == [178, 60])
+    handle("widgetHeight", args: ["dynamic", 8])
+    expect(rows[0].widgetContentHeight == 50 && rows[0].height == 68)
+    expect(element("following").frame.y == 68)
+}
+
+test "Inline widget geometry matches the legacy width and height constraints" {
+    expect(widgetLayout(["widgetRequestedWidth": 0, "widgetRequestedHeight": 0], 374, true).widgetContentHeight == 160)
+    expect(widgetLayout(["widgetRequestedWidth": 0, "widgetRequestedHeight": 0, "widgetReportedHeight": 210], 374, true).widgetHeight == 210)
+    expect(widgetLayout(["widgetRequestedWidth": 0, "widgetRequestedHeight": 400], 374, true).widgetWidth == 210)
+    expect(widgetLayout(["widgetRequestedWidth": 100, "widgetRequestedHeight": 10], 374, true).widgetContentWidth == 200)
+    expect(widgetLayout(["widgetRequestedWidth": 100, "widgetRequestedHeight": 10], 374, true).widgetContentHeight == 50)
+    expect(widgetLayout(["widgetRequestedWidth": 800, "widgetRequestedHeight": 800], 374, true).widgetContentWidth == 350)
+    expect(widgetLayout(["widgetRequestedWidth": 800, "widgetRequestedHeight": 800], 374, true).widgetContentHeight == 600)
+    expect(widgetLayout(["widgetRequestedWidth": 100, "widgetRequestedHeight": 100], 174, true).widgetContentWidth == 150)
+    expect(widgetLayout(["widgetRequestedWidth": 0, "widgetRequestedHeight": 100, "widgetReportedHeight": 200], 374, true).widgetContentHeight == 100)
+    expect(widgetLayout(["widgetRequestedWidth": 0, "widgetRequestedHeight": 0, "widgetReportedHeight": 180], 1024, true).widgetContentWidth == 450)
+    expect(widgetLayout(["widgetRequestedWidth": 900, "widgetRequestedHeight": 400], 1024, true).widgetWidth == 270)
+}
+
+test "The first thirty eligible animated emoji precede every plain emoji" {
+    set(rows: [[
+        "firstWord": true,
+        "customEmoji": [
+            ["action": "emoji:0", "requiresPremium": true], ["action": "emoji:1"], ["action": "emoji:2"], ["action": "emoji:3"],
+            ["action": "emoji:4"], ["action": "emoji:5"], ["action": "emoji:6"], ["action": "emoji:7"],
+            ["action": "emoji:8"], ["action": "emoji:9"], ["action": "emoji:10"], ["action": "emoji:11"],
+            ["action": "emoji:12"], ["action": "emoji:13"], ["action": "emoji:14"], ["action": "emoji:15"],
+            ["action": "emoji:16"], ["action": "emoji:17"], ["action": "emoji:18"], ["action": "emoji:19"],
+            ["action": "emoji:20"], ["action": "emoji:21"], ["action": "emoji:22"], ["action": "emoji:23"],
+            ["action": "emoji:24"], ["action": "emoji:25"], ["action": "emoji:26"], ["action": "emoji:27"],
+            ["action": "emoji:28"], ["action": "emoji:29"], ["action": "emoji:30", "matchesCurrent": true], ["action": "emoji:31", "matchesCurrent": true]
+        ],
+        "plainEmoji": [["action": "emoji:32", "text": "🙂"], ["action": "emoji:33", "text": "🙂"]]
+    ]])
+    expect(count(emojiClues(rows[0])) == 32)
+    expect(emojiClues(rows[0])[0].action == "emoji:1")
+    expect(emojiClues(rows[0])[29].action == "emoji:30")
+    expect(emojiClues(rows[0])[30].action == "emoji:32" && emojiClues(rows[0])[31].action == "emoji:33")
+    expect(initialEmojiCell(displayRows(rows, "emoji")[0]) == 29)
+    set(premium: true)
+    expect(count(emojiClues(rows[0])) == 32)
+    expect(emojiClues(rows[0])[0].action == "emoji:0")
+    expect(emojiClues(rows[0])[29].action == "emoji:29")
+    expect(initialEmojiCell(displayRows(rows, "emoji")[0]) == -1)
+}
+
+test "A live Premium change preserves the selected emoji by action" {
+    set(premium: false)
+    handle("update", args: [[[
+        "id": "emoji", "kind": "emoji", "firstWord": false,
+        "customEmoji": [["action": "emoji:0", "requiresPremium": true]],
+        "plainEmoji": [["action": "emoji:1", "text": "🙂"]]
+    ]], "emoji", -1, false, ":smile"])
+    expect(cell == 0 && rows[0].cells[cell].action == "emoji:1")
+    set(premium: true)
+    handle("change", args: ["premium"])
+    expect(cell == 1 && rows[0].cells[cell].action == "emoji:1")
+    set(premium: false, cell: 0)
+    handle("change", args: ["premium"])
+    expect(cell == 0 && rows[0].cells[cell].action == "emoji:1")
+}
+
+test "Duplicate animated emoji use the first match and keep distinct action IDs" {
+    set(width: 400)
+    handle("update", args: [[[
+        "id": "emoji", "kind": "emoji", "height": 40, "firstWord": true,
+        "customEmoji": [
+            ["action": "emoji:0", "media": "inputContextClue:emoji:0@0_6", "customText": "Premium", "requiresPremium": true],
+            ["action": "emoji:1", "media": "inputContextClue:emoji:1@0_7", "customText": "Smile", "matchesCurrent": true],
+            ["action": "emoji:2", "media": "inputContextClue:emoji:2@0_7", "customText": "Smile", "matchesCurrent": true]
+        ],
+        "plainEmoji": [["action": "emoji:3", "text": "🙂"]]
+    ]], "emoji", -1, false])
+    expect(selected == "emoji" && cell == 0)
+    expect(element("emoji:0").frame.width == 40 && element("emoji:1").frame.x == 40)
+    expect(rows[0].cells[0].media == "inputContextClue:emoji:1@0_7" && rows[0].cells[1].media == "inputContextClue:emoji:2@0_7")
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["emoji:1", false, ""], count: 1)
+    handle("navKey", args: ["right"])
+    expect(cell == 1)
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", args: ["emoji:2", true, ""], count: 1)
+    tap("emoji:2")
+    expect(cell == 2)
+    expectCall("ui.chooseSuggestion", args: ["emoji:3", false, ""], count: 1)
+}
+
+test "Tab completes the first visible emoji if the current word has no eligible match" {
+    handle("update", args: [[[
+        "id": "emoji", "kind": "emoji", "height": 40, "firstWord": true,
+        "customEmoji": [["action": "emoji:0", "requiresPremium": true, "matchesCurrent": true]],
+        "plainEmoji": [["action": "emoji:1", "text": "🙂"], ["action": "emoji:2", "text": "🙂"]]
+    ]], "emoji", -1, false])
+    expect(cell == -1)
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", count: 0)
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", args: ["emoji:1", true, ""], count: 1)
+}
+
+test "Plain emoji match by first occurrence and the later-word default is the first cell" {
+    set(rows: [["action": "emoji:4", "text": "🙃"], ["action": "emoji:5", "text": "🙂", "matchesCurrent": true],
+               ["action": "emoji:6", "text": "🙂", "matchesCurrent": true]])
+    expect(initialEmojiCell(["firstWord": true, "cells": rows]) == 1)
+    expect(initialEmojiCell(["firstWord": false, "cells": rows]) == 0)
+    expect(initialEmojiCell(["firstWord": false, "cells": []]) == -1)
+}
+
+test "Emoji cell accessibility retains custom text, sticker text and the localized fallback" {
+    expect(emojiClueLabel(["media": "m", "customText": "🌙", "stickerText": "⭐️"], "Emoji") == "🌙")
+    expect(emojiClueLabel(["media": "m", "customText": "", "stickerText": "⭐️"], "Emoji") == "")
+    expect(emojiClueLabel(["media": "m", "stickerText": "⭐️"], "Emoji") == "⭐️")
+    expect(emojiClueLabel(["media": "m"], "Emoji") == "Emoji")
+    expect(emojiClueLabel(["text": " 🙂\n"], "Emoji") == "🙂")
+}
+
+test "Row labels and values match the per-kind accessibility text" {
+    expect(suggestionLabel(["kind": "emoji", "title": ""]) == "Emoji")
+    expect(suggestionLabel(["kind": "stickerRow", "title": ""]) == "Stickers")
+    expect(suggestionLabel(["kind": "mediaRow", "title": ""]) == "Media Results")
+    expect(suggestionLabel(["kind": "inlineResult", "title": " Song ", "detail": "Artist "]) == "Song \nArtist")
+    expect(suggestionLabel(["kind": "inlineResult", "title": "Song", "detail": ""]) == "Song")
+    expect(suggestionLabel(["kind": "shortcut", "title": "/hello"]) == "/hello")
+    expect(suggestionLabel(["kind": "restricted", "title": " Restricted \n"]) == "Restricted")
+    expect(suggestionLabel(["kind": "switchPeer", "title": "Switch "]) == "Switch")
+    expect(suggestionLabel(["kind": "webView", "title": " Open"]) == "Open")
+    expect(suggestionLabel(["kind": "message", "title": "Anna "]) == "Anna")
+    expect(suggestionLabel(["kind": "quickReplySettings", "title": ""]) == "Edit Quick Replies")
+    expect(suggestionAccessibilityValue(["kind": "shortcut", "detail": " Hi ", "totalCount": 3]) == "Hi, +2 MORE")
+    expect(suggestionAccessibilityValue(["kind": "shortcut", "detail": "Hi", "totalCount": 1]) == "Hi")
+    expect(suggestionLabel(["kind": "inlineResult", "title": nil, "detail": "About"]) == "Untitled\nAbout")
+    expect(inlineResultTitle(["title": nil]) == "Untitled" && inlineResultTitle(["title": ""]) == "")
+    expect(shortcutBadge(["totalCount": 13]) == "+12 MORE" && shortcutBadge(["totalCount": 1]) == "" && shortcutBadge([:]) == "")
+    expect(shortcutBadgeSize("+1 MORE")[0] == 55 && shortcutBadgeSize("+1 MORE")[1] == 18 && shortcutBadgeSize("+2 MORE")[0] == 56 && shortcutBadgeSize("+2 MORE")[1] == 18)
+    expect(shortcutBadgeSize("+12 MORE")[0] == 62 && shortcutBadgeSize("+12 MORE")[1] == 18 && shortcutBadgeSize("+120 MORE")[0] == 69 && shortcutBadgeSize("+120 MORE")[1] == 18 && shortcutBadgeSize("") == [0, 0])
+    expect(shortcutSpans(["title": "/hi", "previewSpans": [["text": "Hello", "color": "#000000ff"]]]) == [["text": "/hi ", "size": 13, "weight": "regular", "color": "text"], ["text": "Hello", "color": "#000000ff"]])
+    expect(shortcutRow(["title": "/hi"]).selectedSpans == [["text": "/hi ", "size": 13, "weight": "regular", "color": "accentText"]])
+    expect(suggestionAccessibilityValue(["kind": "inlineResult", "detail": "x"]) == "")
+    expect(centeredTextColor("restricted") == "listGray" && centeredTextColor("webView") == "link" && centeredTextColor("switchPeer") == "text")
+}
+
+test "Mention avatars leave selection and activation on the suggestion row" {
+    set(width: 320)
+    handle("update", args: [[
+        ["id": "anna", "kind": "peer", "height": 44, "avatar": "peer:1", "title": "Anna", "username": "anna"],
+        ["id": "paul", "kind": "peer", "height": 44, "avatar": "peer:2", "title": "Paul"]
+    ], "mentions", -1, false])
+    expect(selected == "anna")
+    handle("navKey", args: ["down"])
+    expect(selected == "paul")
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["paul", false, ""], count: 1)
+    tap("anna")
+    expect(selected == "anna")
+    expectCall("ui.chooseSuggestion", args: ["anna", false, ""], count: 1)
+}
+
+test "Message list dates match the legacy formatter, 12-hour month-first, now 1805106600" {
+    expect(messageDate(["timestamp": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "10:30 AM")
+    expect(messageDate(["timestamp": 1805106541 - dateParts(1805106541 - dateParts(1805106541).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "10:29 AM")
+    expect(messageDate(["timestamp": 1805103000 - dateParts(1805103000 - dateParts(1805103000).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "9:30 AM")
+    expect(messageDate(["timestamp": 1805070600 - dateParts(1805070600 - dateParts(1805070600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:30 AM")
+    expect(messageDate(["timestamp": 1805020200 - dateParts(1805020200 - dateParts(1805020200).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Sun")
+    expect(messageDate(["timestamp": 1805016600 - dateParts(1805016600 - dateParts(1805016600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Sun")
+    expect(messageDate(["timestamp": 1804933800 - dateParts(1804933800 - dateParts(1804933800).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Sat")
+    expect(messageDate(["timestamp": 1804588200 - dateParts(1804588200 - dateParts(1804588200).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Tue")
+    expect(messageDate(["timestamp": 1804501800 - dateParts(1804501800 - dateParts(1804501800).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "3/8/27")
+    expect(messageDate(["timestamp": 1804415400 - dateParts(1804415400 - dateParts(1804415400).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "3/7/27")
+    expect(messageDate(["timestamp": 1805110200 - dateParts(1805110200 - dateParts(1805110200).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:30 AM")
+    expect(messageDate(["timestamp": 1805193000 - dateParts(1805193000 - dateParts(1805193000).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "3/16/27")
+    expect(messageDate(["timestamp": 1805279400 - dateParts(1805279400 - dateParts(1805279400).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "3/17/27")
+    expect(messageDate(["timestamp": 1807698600 - dateParts(1807698600 - dateParts(1807698600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "4/14/27")
+    expect(messageDate(["timestamp": 1770546600 - dateParts(1770546600 - dateParts(1770546600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "2/8/26")
+    expect(messageDate(["timestamp": 941106600 - dateParts(941106600 - dateParts(941106600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "10/28/-1")
+    expect(messageDate(["timestamp": 1459506600 - dateParts(1459506600 - dateParts(1459506600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "4/1/16")
+    expect(messageDate(["timestamp": 1805068800 - dateParts(1805068800 - dateParts(1805068800).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 AM")
+    expect(messageDate(["timestamp": 1805112000 - dateParts(1805112000 - dateParts(1805112000).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 PM")
+    expect(messageDate(["timestamp": 1805068799 - dateParts(1805068799 - dateParts(1805068799).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Sun")
+    expect(messageDate(["timestamp": 1805155199 - dateParts(1805155199 - dateParts(1805155199).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:59 PM")
+    expect(messageDate(["timestamp": 1805155200 - dateParts(1805155200 - dateParts(1805155200).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "3/16/27")
+    expect(messageDate(["timestamp": 1805198461 - dateParts(1805198461 - dateParts(1805198461).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "3/16/27")
+}
+
+test "Message list dates match the legacy formatter, 12-hour month-first, now 1798762200" {
+    expect(messageDate(["timestamp": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:10 AM")
+    expect(messageDate(["timestamp": 1798762141 - dateParts(1798762141 - dateParts(1798762141).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:09 AM")
+    expect(messageDate(["timestamp": 1798758600 - dateParts(1798758600 - dateParts(1798758600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/31/26")
+    expect(messageDate(["timestamp": 1798726200 - dateParts(1798726200 - dateParts(1798726200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/31/26")
+    expect(messageDate(["timestamp": 1798675800 - dateParts(1798675800 - dateParts(1798675800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/31/26")
+    expect(messageDate(["timestamp": 1798672200 - dateParts(1798672200 - dateParts(1798672200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/30/26")
+    expect(messageDate(["timestamp": 1798589400 - dateParts(1798589400 - dateParts(1798589400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/30/26")
+    expect(messageDate(["timestamp": 1798243800 - dateParts(1798243800 - dateParts(1798243800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/26/26")
+    expect(messageDate(["timestamp": 1798157400 - dateParts(1798157400 - dateParts(1798157400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/25/26")
+    expect(messageDate(["timestamp": 1798071000 - dateParts(1798071000 - dateParts(1798071000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/24/26")
+    expect(messageDate(["timestamp": 1798765800 - dateParts(1798765800 - dateParts(1798765800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1:10 AM")
+    expect(messageDate(["timestamp": 1798848600 - dateParts(1798848600 - dateParts(1798848600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/2/27")
+    expect(messageDate(["timestamp": 1798935000 - dateParts(1798935000 - dateParts(1798935000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/3/27")
+    expect(messageDate(["timestamp": 1801354200 - dateParts(1801354200 - dateParts(1801354200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/31/27")
+    expect(messageDate(["timestamp": 1764202200 - dateParts(1764202200 - dateParts(1764202200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11/27/25")
+    expect(messageDate(["timestamp": 934762200 - dateParts(934762200 - dateParts(934762200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "8/16/-1")
+    expect(messageDate(["timestamp": 1453162200 - dateParts(1453162200 - dateParts(1453162200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/19/16")
+    expect(messageDate(["timestamp": 1798761600 - dateParts(1798761600 - dateParts(1798761600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 AM")
+    expect(messageDate(["timestamp": 1798804800 - dateParts(1798804800 - dateParts(1798804800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 PM")
+    expect(messageDate(["timestamp": 1798761599 - dateParts(1798761599 - dateParts(1798761599).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/31/26")
+    expect(messageDate(["timestamp": 1798847999 - dateParts(1798847999 - dateParts(1798847999).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:59 PM")
+    expect(messageDate(["timestamp": 1798848000 - dateParts(1798848000 - dateParts(1798848000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/2/27")
+    expect(messageDate(["timestamp": 1798891261 - dateParts(1798891261 - dateParts(1798891261).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/2/27")
+}
+
+test "Message list dates match the legacy formatter, 12-hour month-first, now 1798761000" {
+    expect(messageDate(["timestamp": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:50 PM")
+    expect(messageDate(["timestamp": 1798760941 - dateParts(1798760941 - dateParts(1798760941).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:49 PM")
+    expect(messageDate(["timestamp": 1798757400 - dateParts(1798757400 - dateParts(1798757400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "10:50 PM")
+    expect(messageDate(["timestamp": 1798725000 - dateParts(1798725000 - dateParts(1798725000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1:50 PM")
+    expect(messageDate(["timestamp": 1798674600 - dateParts(1798674600 - dateParts(1798674600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Wed")
+    expect(messageDate(["timestamp": 1798671000 - dateParts(1798671000 - dateParts(1798671000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Wed")
+    expect(messageDate(["timestamp": 1798588200 - dateParts(1798588200 - dateParts(1798588200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Tue")
+    expect(messageDate(["timestamp": 1798242600 - dateParts(1798242600 - dateParts(1798242600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Fri")
+    expect(messageDate(["timestamp": 1798156200 - dateParts(1798156200 - dateParts(1798156200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/24/26")
+    expect(messageDate(["timestamp": 1798069800 - dateParts(1798069800 - dateParts(1798069800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/23/26")
+    expect(messageDate(["timestamp": 1798764600 - dateParts(1798764600 - dateParts(1798764600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/1/27")
+    expect(messageDate(["timestamp": 1798847400 - dateParts(1798847400 - dateParts(1798847400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/1/27")
+    expect(messageDate(["timestamp": 1798933800 - dateParts(1798933800 - dateParts(1798933800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/2/27")
+    expect(messageDate(["timestamp": 1801353000 - dateParts(1801353000 - dateParts(1801353000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/30/27")
+    expect(messageDate(["timestamp": 1764201000 - dateParts(1764201000 - dateParts(1764201000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11/26/25")
+    expect(messageDate(["timestamp": 934761000 - dateParts(934761000 - dateParts(934761000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "8/15/-1")
+    expect(messageDate(["timestamp": 1453161000 - dateParts(1453161000 - dateParts(1453161000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/18/16")
+    expect(messageDate(["timestamp": 1798675200 - dateParts(1798675200 - dateParts(1798675200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 AM")
+    expect(messageDate(["timestamp": 1798718400 - dateParts(1798718400 - dateParts(1798718400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 PM")
+    expect(messageDate(["timestamp": 1798675199 - dateParts(1798675199 - dateParts(1798675199).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Wed")
+    expect(messageDate(["timestamp": 1798761599 - dateParts(1798761599 - dateParts(1798761599).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:59 PM")
+    expect(messageDate(["timestamp": 1798761600 - dateParts(1798761600 - dateParts(1798761600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/1/27")
+    expect(messageDate(["timestamp": 1798804861 - dateParts(1798804861 - dateParts(1798804861).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/1/27")
+}
+
+test "Message list dates match the legacy formatter, 12-hour month-first, now 1814702400" {
+    expect(messageDate(["timestamp": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 PM")
+    expect(messageDate(["timestamp": 1814702341 - dateParts(1814702341 - dateParts(1814702341).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:59 AM")
+    expect(messageDate(["timestamp": 1814698800 - dateParts(1814698800 - dateParts(1814698800).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:00 AM")
+    expect(messageDate(["timestamp": 1814666400 - dateParts(1814666400 - dateParts(1814666400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "2:00 AM")
+    expect(messageDate(["timestamp": 1814616000 - dateParts(1814616000 - dateParts(1814616000).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Sat")
+    expect(messageDate(["timestamp": 1814612400 - dateParts(1814612400 - dateParts(1814612400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Sat")
+    expect(messageDate(["timestamp": 1814529600 - dateParts(1814529600 - dateParts(1814529600).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Fri")
+    expect(messageDate(["timestamp": 1814184000 - dateParts(1814184000 - dateParts(1814184000).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Mon")
+    expect(messageDate(["timestamp": 1814097600 - dateParts(1814097600 - dateParts(1814097600).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "6/27/27")
+    expect(messageDate(["timestamp": 1814011200 - dateParts(1814011200 - dateParts(1814011200).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "6/26/27")
+    expect(messageDate(["timestamp": 1814706000 - dateParts(1814706000 - dateParts(1814706000).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1:00 PM")
+    expect(messageDate(["timestamp": 1814788800 - dateParts(1814788800 - dateParts(1814788800).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "7/5/27")
+    expect(messageDate(["timestamp": 1814875200 - dateParts(1814875200 - dateParts(1814875200).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "7/6/27")
+    expect(messageDate(["timestamp": 1817294400 - dateParts(1817294400 - dateParts(1817294400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "8/3/27")
+    expect(messageDate(["timestamp": 1780142400 - dateParts(1780142400 - dateParts(1780142400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "5/30/26")
+    expect(messageDate(["timestamp": 950702400 - dateParts(950702400 - dateParts(950702400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "2/16/00")
+    expect(messageDate(["timestamp": 1469102400 - dateParts(1469102400 - dateParts(1469102400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "7/21/16")
+    expect(messageDate(["timestamp": 1814659200 - dateParts(1814659200 - dateParts(1814659200).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 AM")
+    expect(messageDate(["timestamp": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 PM")
+    expect(messageDate(["timestamp": 1814659199 - dateParts(1814659199 - dateParts(1814659199).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Sat")
+    expect(messageDate(["timestamp": 1814745599 - dateParts(1814745599 - dateParts(1814745599).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:59 PM")
+    expect(messageDate(["timestamp": 1814745600 - dateParts(1814745600 - dateParts(1814745600).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "7/5/27")
+    expect(messageDate(["timestamp": 1814788861 - dateParts(1814788861 - dateParts(1814788861).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "7/5/27")
+}
+
+test "Message list dates match the legacy formatter, 12-hour month-first, now 1799193600" {
+    expect(messageDate(["timestamp": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 AM")
+    expect(messageDate(["timestamp": 1799193541 - dateParts(1799193541 - dateParts(1799193541).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Tue")
+    expect(messageDate(["timestamp": 1799190000 - dateParts(1799190000 - dateParts(1799190000).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Tue")
+    expect(messageDate(["timestamp": 1799157600 - dateParts(1799157600 - dateParts(1799157600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Tue")
+    expect(messageDate(["timestamp": 1799107200 - dateParts(1799107200 - dateParts(1799107200).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Tue")
+    expect(messageDate(["timestamp": 1799103600 - dateParts(1799103600 - dateParts(1799103600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Mon")
+    expect(messageDate(["timestamp": 1799020800 - dateParts(1799020800 - dateParts(1799020800).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Mon")
+    expect(messageDate(["timestamp": 1798675200 - dateParts(1798675200 - dateParts(1798675200).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/31/26")
+    expect(messageDate(["timestamp": 1798588800 - dateParts(1798588800 - dateParts(1798588800).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/30/26")
+    expect(messageDate(["timestamp": 1798502400 - dateParts(1798502400 - dateParts(1798502400).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/29/26")
+    expect(messageDate(["timestamp": 1799197200 - dateParts(1799197200 - dateParts(1799197200).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1:00 AM")
+    expect(messageDate(["timestamp": 1799280000 - dateParts(1799280000 - dateParts(1799280000).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/7/27")
+    expect(messageDate(["timestamp": 1799366400 - dateParts(1799366400 - dateParts(1799366400).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/8/27")
+    expect(messageDate(["timestamp": 1801785600 - dateParts(1801785600 - dateParts(1801785600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "2/5/27")
+    expect(messageDate(["timestamp": 1764633600 - dateParts(1764633600 - dateParts(1764633600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/2/25")
+    expect(messageDate(["timestamp": 935193600 - dateParts(935193600 - dateParts(935193600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "8/21/-1")
+    expect(messageDate(["timestamp": 1453593600 - dateParts(1453593600 - dateParts(1453593600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/24/16")
+    expect(messageDate(["timestamp": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 AM")
+    expect(messageDate(["timestamp": 1799236800 - dateParts(1799236800 - dateParts(1799236800).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 PM")
+    expect(messageDate(["timestamp": 1799193599 - dateParts(1799193599 - dateParts(1799193599).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Tue")
+    expect(messageDate(["timestamp": 1799279999 - dateParts(1799279999 - dateParts(1799279999).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:59 PM")
+    expect(messageDate(["timestamp": 1799280000 - dateParts(1799280000 - dateParts(1799280000).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/7/27")
+    expect(messageDate(["timestamp": 1799323261 - dateParts(1799323261 - dateParts(1799323261).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/7/27")
+}
+
+test "Message list dates match the legacy formatter, 12-hour month-first, now 1830254400" {
+    expect(messageDate(["timestamp": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 PM")
+    expect(messageDate(["timestamp": 1830254341 - dateParts(1830254341 - dateParts(1830254341).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:59 AM")
+    expect(messageDate(["timestamp": 1830250800 - dateParts(1830250800 - dateParts(1830250800).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:00 AM")
+    expect(messageDate(["timestamp": 1830218400 - dateParts(1830218400 - dateParts(1830218400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "2:00 AM")
+    expect(messageDate(["timestamp": 1830168000 - dateParts(1830168000 - dateParts(1830168000).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Thu")
+    expect(messageDate(["timestamp": 1830164400 - dateParts(1830164400 - dateParts(1830164400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Thu")
+    expect(messageDate(["timestamp": 1830081600 - dateParts(1830081600 - dateParts(1830081600).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Wed")
+    expect(messageDate(["timestamp": 1829736000 - dateParts(1829736000 - dateParts(1829736000).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Sat")
+    expect(messageDate(["timestamp": 1829649600 - dateParts(1829649600 - dateParts(1829649600).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/24/27")
+    expect(messageDate(["timestamp": 1829563200 - dateParts(1829563200 - dateParts(1829563200).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12/23/27")
+    expect(messageDate(["timestamp": 1830258000 - dateParts(1830258000 - dateParts(1830258000).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1:00 PM")
+    expect(messageDate(["timestamp": 1830340800 - dateParts(1830340800 - dateParts(1830340800).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/1/28")
+    expect(messageDate(["timestamp": 1830427200 - dateParts(1830427200 - dateParts(1830427200).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/2/28")
+    expect(messageDate(["timestamp": 1832846400 - dateParts(1832846400 - dateParts(1832846400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/30/28")
+    expect(messageDate(["timestamp": 1795694400 - dateParts(1795694400 - dateParts(1795694400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11/26/26")
+    expect(messageDate(["timestamp": 966254400 - dateParts(966254400 - dateParts(966254400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "8/14/00")
+    expect(messageDate(["timestamp": 1484654400 - dateParts(1484654400 - dateParts(1484654400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/17/17")
+    expect(messageDate(["timestamp": 1830211200 - dateParts(1830211200 - dateParts(1830211200).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 AM")
+    expect(messageDate(["timestamp": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "12:00 PM")
+    expect(messageDate(["timestamp": 1830211199 - dateParts(1830211199 - dateParts(1830211199).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "Thu")
+    expect(messageDate(["timestamp": 1830297599 - dateParts(1830297599 - dateParts(1830297599).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "11:59 PM")
+    expect(messageDate(["timestamp": 1830297600 - dateParts(1830297600 - dateParts(1830297600).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/1/28")
+    expect(messageDate(["timestamp": 1830340861 - dateParts(1830340861 - dateParts(1830340861).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == "1/1/28")
+}
+
+test "Message list dates match the legacy formatter, 24-hour day-first, now 1805106600" {
+    expect(messageDate(["timestamp": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "10:30")
+    expect(messageDate(["timestamp": 1805106541 - dateParts(1805106541 - dateParts(1805106541).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "10:29")
+    expect(messageDate(["timestamp": 1805103000 - dateParts(1805103000 - dateParts(1805103000).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "09:30")
+    expect(messageDate(["timestamp": 1805070600 - dateParts(1805070600 - dateParts(1805070600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:30")
+    expect(messageDate(["timestamp": 1805020200 - dateParts(1805020200 - dateParts(1805020200).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Sun")
+    expect(messageDate(["timestamp": 1805016600 - dateParts(1805016600 - dateParts(1805016600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Sun")
+    expect(messageDate(["timestamp": 1804933800 - dateParts(1804933800 - dateParts(1804933800).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Sat")
+    expect(messageDate(["timestamp": 1804588200 - dateParts(1804588200 - dateParts(1804588200).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Tue")
+    expect(messageDate(["timestamp": 1804501800 - dateParts(1804501800 - dateParts(1804501800).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "8.03.27")
+    expect(messageDate(["timestamp": 1804415400 - dateParts(1804415400 - dateParts(1804415400).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "7.03.27")
+    expect(messageDate(["timestamp": 1805110200 - dateParts(1805110200 - dateParts(1805110200).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "11:30")
+    expect(messageDate(["timestamp": 1805193000 - dateParts(1805193000 - dateParts(1805193000).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "16.03.27")
+    expect(messageDate(["timestamp": 1805279400 - dateParts(1805279400 - dateParts(1805279400).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "17.03.27")
+    expect(messageDate(["timestamp": 1807698600 - dateParts(1807698600 - dateParts(1807698600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "14.04.27")
+    expect(messageDate(["timestamp": 1770546600 - dateParts(1770546600 - dateParts(1770546600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "8.02.26")
+    expect(messageDate(["timestamp": 941106600 - dateParts(941106600 - dateParts(941106600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "28.10.-1")
+    expect(messageDate(["timestamp": 1459506600 - dateParts(1459506600 - dateParts(1459506600).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "1.04.16")
+    expect(messageDate(["timestamp": 1805068800 - dateParts(1805068800 - dateParts(1805068800).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:00")
+    expect(messageDate(["timestamp": 1805112000 - dateParts(1805112000 - dateParts(1805112000).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "12:00")
+    expect(messageDate(["timestamp": 1805068799 - dateParts(1805068799 - dateParts(1805068799).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Sun")
+    expect(messageDate(["timestamp": 1805155199 - dateParts(1805155199 - dateParts(1805155199).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23:59")
+    expect(messageDate(["timestamp": 1805155200 - dateParts(1805155200 - dateParts(1805155200).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "16.03.27")
+    expect(messageDate(["timestamp": 1805198461 - dateParts(1805198461 - dateParts(1805198461).tzOffset).tzOffset, "timeDifference": 0, "now": 1805106600 - dateParts(1805106600 - dateParts(1805106600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "16.03.27")
+}
+
+test "Message list dates match the legacy formatter, 24-hour day-first, now 1798762200" {
+    expect(messageDate(["timestamp": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:10")
+    expect(messageDate(["timestamp": 1798762141 - dateParts(1798762141 - dateParts(1798762141).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:09")
+    expect(messageDate(["timestamp": 1798758600 - dateParts(1798758600 - dateParts(1798758600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "31.12.26")
+    expect(messageDate(["timestamp": 1798726200 - dateParts(1798726200 - dateParts(1798726200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "31.12.26")
+    expect(messageDate(["timestamp": 1798675800 - dateParts(1798675800 - dateParts(1798675800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "31.12.26")
+    expect(messageDate(["timestamp": 1798672200 - dateParts(1798672200 - dateParts(1798672200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "30.12.26")
+    expect(messageDate(["timestamp": 1798589400 - dateParts(1798589400 - dateParts(1798589400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "30.12.26")
+    expect(messageDate(["timestamp": 1798243800 - dateParts(1798243800 - dateParts(1798243800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "26.12.26")
+    expect(messageDate(["timestamp": 1798157400 - dateParts(1798157400 - dateParts(1798157400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "25.12.26")
+    expect(messageDate(["timestamp": 1798071000 - dateParts(1798071000 - dateParts(1798071000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "24.12.26")
+    expect(messageDate(["timestamp": 1798765800 - dateParts(1798765800 - dateParts(1798765800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "01:10")
+    expect(messageDate(["timestamp": 1798848600 - dateParts(1798848600 - dateParts(1798848600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "2.01.27")
+    expect(messageDate(["timestamp": 1798935000 - dateParts(1798935000 - dateParts(1798935000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "3.01.27")
+    expect(messageDate(["timestamp": 1801354200 - dateParts(1801354200 - dateParts(1801354200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "31.01.27")
+    expect(messageDate(["timestamp": 1764202200 - dateParts(1764202200 - dateParts(1764202200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "27.11.25")
+    expect(messageDate(["timestamp": 934762200 - dateParts(934762200 - dateParts(934762200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "16.08.-1")
+    expect(messageDate(["timestamp": 1453162200 - dateParts(1453162200 - dateParts(1453162200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "19.01.16")
+    expect(messageDate(["timestamp": 1798761600 - dateParts(1798761600 - dateParts(1798761600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:00")
+    expect(messageDate(["timestamp": 1798804800 - dateParts(1798804800 - dateParts(1798804800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "12:00")
+    expect(messageDate(["timestamp": 1798761599 - dateParts(1798761599 - dateParts(1798761599).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "31.12.26")
+    expect(messageDate(["timestamp": 1798847999 - dateParts(1798847999 - dateParts(1798847999).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23:59")
+    expect(messageDate(["timestamp": 1798848000 - dateParts(1798848000 - dateParts(1798848000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "2.01.27")
+    expect(messageDate(["timestamp": 1798891261 - dateParts(1798891261 - dateParts(1798891261).tzOffset).tzOffset, "timeDifference": 0, "now": 1798762200 - dateParts(1798762200 - dateParts(1798762200).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "2.01.27")
+}
+
+test "Message list dates match the legacy formatter, 24-hour day-first, now 1798761000" {
+    expect(messageDate(["timestamp": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23:50")
+    expect(messageDate(["timestamp": 1798760941 - dateParts(1798760941 - dateParts(1798760941).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23:49")
+    expect(messageDate(["timestamp": 1798757400 - dateParts(1798757400 - dateParts(1798757400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "22:50")
+    expect(messageDate(["timestamp": 1798725000 - dateParts(1798725000 - dateParts(1798725000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "13:50")
+    expect(messageDate(["timestamp": 1798674600 - dateParts(1798674600 - dateParts(1798674600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Wed")
+    expect(messageDate(["timestamp": 1798671000 - dateParts(1798671000 - dateParts(1798671000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Wed")
+    expect(messageDate(["timestamp": 1798588200 - dateParts(1798588200 - dateParts(1798588200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Tue")
+    expect(messageDate(["timestamp": 1798242600 - dateParts(1798242600 - dateParts(1798242600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Fri")
+    expect(messageDate(["timestamp": 1798156200 - dateParts(1798156200 - dateParts(1798156200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "24.12.26")
+    expect(messageDate(["timestamp": 1798069800 - dateParts(1798069800 - dateParts(1798069800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23.12.26")
+    expect(messageDate(["timestamp": 1798764600 - dateParts(1798764600 - dateParts(1798764600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "1.01.27")
+    expect(messageDate(["timestamp": 1798847400 - dateParts(1798847400 - dateParts(1798847400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "1.01.27")
+    expect(messageDate(["timestamp": 1798933800 - dateParts(1798933800 - dateParts(1798933800).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "2.01.27")
+    expect(messageDate(["timestamp": 1801353000 - dateParts(1801353000 - dateParts(1801353000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "30.01.27")
+    expect(messageDate(["timestamp": 1764201000 - dateParts(1764201000 - dateParts(1764201000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "26.11.25")
+    expect(messageDate(["timestamp": 934761000 - dateParts(934761000 - dateParts(934761000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "15.08.-1")
+    expect(messageDate(["timestamp": 1453161000 - dateParts(1453161000 - dateParts(1453161000).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "18.01.16")
+    expect(messageDate(["timestamp": 1798675200 - dateParts(1798675200 - dateParts(1798675200).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:00")
+    expect(messageDate(["timestamp": 1798718400 - dateParts(1798718400 - dateParts(1798718400).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "12:00")
+    expect(messageDate(["timestamp": 1798675199 - dateParts(1798675199 - dateParts(1798675199).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Wed")
+    expect(messageDate(["timestamp": 1798761599 - dateParts(1798761599 - dateParts(1798761599).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23:59")
+    expect(messageDate(["timestamp": 1798761600 - dateParts(1798761600 - dateParts(1798761600).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "1.01.27")
+    expect(messageDate(["timestamp": 1798804861 - dateParts(1798804861 - dateParts(1798804861).tzOffset).tzOffset, "timeDifference": 0, "now": 1798761000 - dateParts(1798761000 - dateParts(1798761000).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "1.01.27")
+}
+
+test "Message list dates match the legacy formatter, 24-hour day-first, now 1814702400" {
+    expect(messageDate(["timestamp": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "12:00")
+    expect(messageDate(["timestamp": 1814702341 - dateParts(1814702341 - dateParts(1814702341).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "11:59")
+    expect(messageDate(["timestamp": 1814698800 - dateParts(1814698800 - dateParts(1814698800).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "11:00")
+    expect(messageDate(["timestamp": 1814666400 - dateParts(1814666400 - dateParts(1814666400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "02:00")
+    expect(messageDate(["timestamp": 1814616000 - dateParts(1814616000 - dateParts(1814616000).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Sat")
+    expect(messageDate(["timestamp": 1814612400 - dateParts(1814612400 - dateParts(1814612400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Sat")
+    expect(messageDate(["timestamp": 1814529600 - dateParts(1814529600 - dateParts(1814529600).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Fri")
+    expect(messageDate(["timestamp": 1814184000 - dateParts(1814184000 - dateParts(1814184000).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Mon")
+    expect(messageDate(["timestamp": 1814097600 - dateParts(1814097600 - dateParts(1814097600).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "27.06.27")
+    expect(messageDate(["timestamp": 1814011200 - dateParts(1814011200 - dateParts(1814011200).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "26.06.27")
+    expect(messageDate(["timestamp": 1814706000 - dateParts(1814706000 - dateParts(1814706000).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "13:00")
+    expect(messageDate(["timestamp": 1814788800 - dateParts(1814788800 - dateParts(1814788800).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "5.07.27")
+    expect(messageDate(["timestamp": 1814875200 - dateParts(1814875200 - dateParts(1814875200).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "6.07.27")
+    expect(messageDate(["timestamp": 1817294400 - dateParts(1817294400 - dateParts(1817294400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "3.08.27")
+    expect(messageDate(["timestamp": 1780142400 - dateParts(1780142400 - dateParts(1780142400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "30.05.26")
+    expect(messageDate(["timestamp": 950702400 - dateParts(950702400 - dateParts(950702400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "16.02.00")
+    expect(messageDate(["timestamp": 1469102400 - dateParts(1469102400 - dateParts(1469102400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "21.07.16")
+    expect(messageDate(["timestamp": 1814659200 - dateParts(1814659200 - dateParts(1814659200).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:00")
+    expect(messageDate(["timestamp": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "12:00")
+    expect(messageDate(["timestamp": 1814659199 - dateParts(1814659199 - dateParts(1814659199).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Sat")
+    expect(messageDate(["timestamp": 1814745599 - dateParts(1814745599 - dateParts(1814745599).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23:59")
+    expect(messageDate(["timestamp": 1814745600 - dateParts(1814745600 - dateParts(1814745600).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "5.07.27")
+    expect(messageDate(["timestamp": 1814788861 - dateParts(1814788861 - dateParts(1814788861).tzOffset).tzOffset, "timeDifference": 0, "now": 1814702400 - dateParts(1814702400 - dateParts(1814702400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "5.07.27")
+}
+
+test "Message list dates match the legacy formatter, 24-hour day-first, now 1799193600" {
+    expect(messageDate(["timestamp": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:00")
+    expect(messageDate(["timestamp": 1799193541 - dateParts(1799193541 - dateParts(1799193541).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Tue")
+    expect(messageDate(["timestamp": 1799190000 - dateParts(1799190000 - dateParts(1799190000).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Tue")
+    expect(messageDate(["timestamp": 1799157600 - dateParts(1799157600 - dateParts(1799157600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Tue")
+    expect(messageDate(["timestamp": 1799107200 - dateParts(1799107200 - dateParts(1799107200).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Tue")
+    expect(messageDate(["timestamp": 1799103600 - dateParts(1799103600 - dateParts(1799103600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Mon")
+    expect(messageDate(["timestamp": 1799020800 - dateParts(1799020800 - dateParts(1799020800).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Mon")
+    expect(messageDate(["timestamp": 1798675200 - dateParts(1798675200 - dateParts(1798675200).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "31.12.26")
+    expect(messageDate(["timestamp": 1798588800 - dateParts(1798588800 - dateParts(1798588800).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "30.12.26")
+    expect(messageDate(["timestamp": 1798502400 - dateParts(1798502400 - dateParts(1798502400).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "29.12.26")
+    expect(messageDate(["timestamp": 1799197200 - dateParts(1799197200 - dateParts(1799197200).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "01:00")
+    expect(messageDate(["timestamp": 1799280000 - dateParts(1799280000 - dateParts(1799280000).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "7.01.27")
+    expect(messageDate(["timestamp": 1799366400 - dateParts(1799366400 - dateParts(1799366400).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "8.01.27")
+    expect(messageDate(["timestamp": 1801785600 - dateParts(1801785600 - dateParts(1801785600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "5.02.27")
+    expect(messageDate(["timestamp": 1764633600 - dateParts(1764633600 - dateParts(1764633600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "2.12.25")
+    expect(messageDate(["timestamp": 935193600 - dateParts(935193600 - dateParts(935193600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "21.08.-1")
+    expect(messageDate(["timestamp": 1453593600 - dateParts(1453593600 - dateParts(1453593600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "24.01.16")
+    expect(messageDate(["timestamp": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:00")
+    expect(messageDate(["timestamp": 1799236800 - dateParts(1799236800 - dateParts(1799236800).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "12:00")
+    expect(messageDate(["timestamp": 1799193599 - dateParts(1799193599 - dateParts(1799193599).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Tue")
+    expect(messageDate(["timestamp": 1799279999 - dateParts(1799279999 - dateParts(1799279999).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23:59")
+    expect(messageDate(["timestamp": 1799280000 - dateParts(1799280000 - dateParts(1799280000).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "7.01.27")
+    expect(messageDate(["timestamp": 1799323261 - dateParts(1799323261 - dateParts(1799323261).tzOffset).tzOffset, "timeDifference": 0, "now": 1799193600 - dateParts(1799193600 - dateParts(1799193600).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "7.01.27")
+}
+
+test "Message list dates match the legacy formatter, 24-hour day-first, now 1830254400" {
+    expect(messageDate(["timestamp": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "12:00")
+    expect(messageDate(["timestamp": 1830254341 - dateParts(1830254341 - dateParts(1830254341).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "11:59")
+    expect(messageDate(["timestamp": 1830250800 - dateParts(1830250800 - dateParts(1830250800).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "11:00")
+    expect(messageDate(["timestamp": 1830218400 - dateParts(1830218400 - dateParts(1830218400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "02:00")
+    expect(messageDate(["timestamp": 1830168000 - dateParts(1830168000 - dateParts(1830168000).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Thu")
+    expect(messageDate(["timestamp": 1830164400 - dateParts(1830164400 - dateParts(1830164400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Thu")
+    expect(messageDate(["timestamp": 1830081600 - dateParts(1830081600 - dateParts(1830081600).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Wed")
+    expect(messageDate(["timestamp": 1829736000 - dateParts(1829736000 - dateParts(1829736000).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Sat")
+    expect(messageDate(["timestamp": 1829649600 - dateParts(1829649600 - dateParts(1829649600).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "24.12.27")
+    expect(messageDate(["timestamp": 1829563200 - dateParts(1829563200 - dateParts(1829563200).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23.12.27")
+    expect(messageDate(["timestamp": 1830258000 - dateParts(1830258000 - dateParts(1830258000).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "13:00")
+    expect(messageDate(["timestamp": 1830340800 - dateParts(1830340800 - dateParts(1830340800).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "1.01.28")
+    expect(messageDate(["timestamp": 1830427200 - dateParts(1830427200 - dateParts(1830427200).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "2.01.28")
+    expect(messageDate(["timestamp": 1832846400 - dateParts(1832846400 - dateParts(1832846400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "30.01.28")
+    expect(messageDate(["timestamp": 1795694400 - dateParts(1795694400 - dateParts(1795694400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "26.11.26")
+    expect(messageDate(["timestamp": 966254400 - dateParts(966254400 - dateParts(966254400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "14.08.00")
+    expect(messageDate(["timestamp": 1484654400 - dateParts(1484654400 - dateParts(1484654400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "17.01.17")
+    expect(messageDate(["timestamp": 1830211200 - dateParts(1830211200 - dateParts(1830211200).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "00:00")
+    expect(messageDate(["timestamp": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "12:00")
+    expect(messageDate(["timestamp": 1830211199 - dateParts(1830211199 - dateParts(1830211199).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "Thu")
+    expect(messageDate(["timestamp": 1830297599 - dateParts(1830297599 - dateParts(1830297599).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "23:59")
+    expect(messageDate(["timestamp": 1830297600 - dateParts(1830297600 - dateParts(1830297600).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "1.01.28")
+    expect(messageDate(["timestamp": 1830340861 - dateParts(1830340861 - dateParts(1830340861).tzOffset).tzOffset, "timeDifference": 0, "now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "1.01.28")
+}
+
+test "A widget row measures its two-line title in the body style it draws" {
+    expect(widgetTitleHeight("", 416) == nil && widgetTitleHeight(nil, 416) == nil)
+    expect(widgetTitleHeight("Weather widget", 416) == 16)
+    expect(widgetTitleHeight("A widget title long enough to wrap onto a second line in a narrow panel", 192) == 32)
+    expect(widgetTitleHeight("A widget title long enough to wrap onto a second line, and a third, and a fourth in a narrow panel", 192) == 32)
+}
+
+test "Shortcut rows ink the title and the selected copy in the document" {
+    expect(str(shortcutRow(["title": "/hi", "previewSpans": [["text": "Hello", "size": 13, "weight": "regular", "color": "#8b8b8bff"]]]).spans) == str([["text": "/hi ", "size": 13, "weight": "regular", "color": "text"], ["text": "Hello", "size": 13, "weight": "regular", "color": "#8b8b8bff"]]))
+    expect(str(shortcutRow(["title": "/hi", "previewSpans": [["text": "Hello", "size": 13, "weight": "regular", "color": "#8b8b8bff"]]]).selectedSpans) == str([["text": "/hi ", "size": 13, "weight": "regular", "color": "accentText"], ["text": "Hello", "size": 13, "weight": "regular", "color": "accentText"]]))
+    expect(count(shortcutRow(["title": "/hi"]).spans) == 1)
+}
+
+test "Message authors take a peer name key from their colour id and channels the accent" {
+    expect(messageNameColor([:]) == "accent")
+    expect(messageNameColor(["peerColorId": 7]) == "peerNameRed" && messageNameColor(["peerColorId": 13]) == "peerNameBlue")
+    expect(messageNameColor(["peerColorId": 1000000000004]) == "peerNameLightBlue")
+}
+
+test "A channel hashtag shows the NEW badge after its title" {
+    set(width: 400)
+    handle("update", args: [[
+        ["id": "quick", "kind": "quickHashtag", "height": 44, "hashtag": "news", "username": "daily", "channel": true],
+        ["id": "plain", "kind": "quickHashtag", "height": 44, "hashtag": "news", "channel": false]
+    ], "hashtags", 0, false])
+    expect(element("quick:new").exists && !element("plain:new").exists)
+    expect(element("quick:new").frame.height > 0 && element("quick:new").frame.x > element("quick").frame.x + 60)
+    tap("plain")
+    expectCall("settings.set", count: 0)
+    tap("quick")
+    expectCall("settings.set", args: ["input.channel_hashtag_used", true], count: 1)
+    set(usedChannelHashtag: true)
+    expect(!element("quick:new").exists)
+}
+
+test "Return on a channel hashtag records usage" {
+    handle("update", args: [[["id": "quick", "kind": "quickHashtag", "hashtag": "news", "username": "daily", "channel": true]], "hashtags", 0, false])
+    handle("navKey", args: ["return"])
+    expectCall("settings.set", args: ["input.channel_hashtag_used", true], count: 1)
+}
+
+test "Shortcut rows take their slash title from the raw shortcut" {
+    set(width: 400)
+    handle("update", args: [[
+        ["id": "settings", "kind": "quickReplySettings", "height": 40, "title": "", "detail": ""],
+        ["id": "hello", "kind": "shortcut", "height": 42, "shortcut": "hello", "title": "", "detail": "Hi there", "totalCount": 1]
+    ], "shortcut", -1, false])
+    expect(rows[1].title == "/hello" && rows[0].title == "")
+    expect(suggestionLabel(rows[1]) == "/hello")
+}
+
+test "Row heights come from the row kind and the sticker and media cells" {
+    handle("update", args: [[
+        ["id": "p", "kind": "peer", "title": "Ann"],
+        ["id": "h", "kind": "hashtag", "hashtag": "news"],
+        ["id": "q", "kind": "quickHashtag", "hashtag": "news"],
+        ["id": "m", "kind": "message", "title": "Ann", "detail": "Hi"],
+        ["id": "s", "kind": "shortcut", "shortcut": "hi"],
+        ["id": "i", "kind": "inlineResult", "title": "Result"],
+        ["id": "st", "kind": "stickerRow", "cells": [["id": "st:0", "width": 80, "height": 79.5], ["id": "st:1", "width": 80, "height": 60]]],
+        ["id": "md", "kind": "mediaRow", "cells": [["id": "md:0", "width": 90, "height": 140], ["id": "md:1", "width": 90, "height": 99.2]]]
+    ], "mentions", -1, false])
+    expect(rows[0].height == 42 && rows[1].height == 40 && rows[2].height == 44 && rows[3].height == 44)
+    expect(rows[4].height == 42 && rows[5].height == 60 && rows[6].height == 80 && rows[7].height == 100)
+    expect(paginationHeights == [42, 40, 44, 44, 42, 60, 80, 100])
+    expect(rowHeight(["kind": "mediaRow", "cells": [["height": 200]]]) == 120)
+    expect(rowHeight(["kind": "restricted"]) == 40 && rowHeight(["kind": "webView"]) == 40)
+    expect(rowHeight(["kind": "mediaRow", "cells": []]) == 120)
+    handle("clear")
+    expect(paginationHeights == [])
+}
+
+test "Suggestions share peer avatars with larger initials for commands and message results" {
+    expect(suggestionMetrics(["kind": "peer", "avatar": "peer:42"]).avatar == "peer:42")
+    expect(suggestionMetrics(["kind": "command", "avatar": "peer:42"]).avatar == "peer:42:letters:14")
+    expect(suggestionMetrics(["kind": "message", "avatar": "peer:42"]).avatar == "peer:42:letters:14")
+    expect(suggestionMetrics(["kind": "message", "avatar": "theme:bot"]).avatar == "theme:bot")
+}
+
+test "Escape suppresses reselection for the same input across a dismissed suggestion list" {
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"]], "mentions", -1, false, "anna"])
+    expect(selected == "anna")
+    handle("navKey", args: ["escape", "anna"])
+    handle("clear")
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"]], "mentions", -1, false, "anna"])
+    expect(selected == "" && escapedText == "anna")
+    set(escapedText: "previous")
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"]], "mentions", -1, false, "anna"])
+    expect(selected == "anna" && escapedText == nil)
+}
+
+test "media revisions and emoji indices preserve the native attachment identity" {
+    expect(suggestionMedia(["kind": "widget", "id": "a", "revision": "9"]).media == "inputContextMedia:a@widget.9")
+    expect(suggestionMedia(["kind": "emoji", "id": "b", "customEmoji": [["file": "f"]], "plainEmoji": [["text": "🍏"]]]).customEmoji[0].media == "inputContextClue:b:0@f")
+    expect(suggestionMedia(["kind": "emoji", "id": "b", "customEmoji": [["file": "f"]], "plainEmoji": [["text": "🍏"]]]).plainEmoji[0].action == "b:1")
+    expect(count(visibleSuggestions([["kind": "quickHashtag", "hashtag": "abc"]], "hashtags")) == 0)
+}

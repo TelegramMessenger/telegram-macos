@@ -1,7 +1,8 @@
+import PlatformServices
+import BoundedMemory
 import LoomAssetWire
 import AppKit
 import QuartzCore
-import CoreVideo
 import IOSurface
 import WidgetSandbox
 import WidgetSandboxProtocol
@@ -15,6 +16,8 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     }
 
     private static var warmConnection: NSXPCConnection?
+    static var hasWarmConnection: Bool { warmConnection != nil }
+    static var testWarmConnection: NSXPCConnection? { warmConnection }
 
     public static func dropWarmConnection() {
         precondition(Thread.isMainThread)
@@ -41,20 +44,27 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         let receiver = Receiver()
         receiver.connection = connection
         connection.exportedObject = receiver
-        connection.interruptionHandler = {
+        connection.interruptionHandler = { [weak connection] in
             DispatchQueue.main.async {
-                warmConnection = nil
+                guard let connection else { return }
+                if warmConnection === connection {
+                    warmConnection = nil
+                }
+                connection.invalidate()
             }
         }
-        connection.invalidationHandler = {
+        connection.invalidationHandler = { [weak connection] in
             DispatchQueue.main.async {
-                warmConnection = nil
+                guard let connection else { return }
+                if warmConnection === connection {
+                    warmConnection = nil
+                }
             }
         }
         connection.resume()
         warmConnection = connection
         let proxy = connection.remoteObjectProxyWithErrorHandler { _ in } as? WidgetRenderServiceXPC
-        proxy?.prewarm(width: Double(width), scale: Double(NSScreen.main?.backingScaleFactor ?? 2))
+        proxy?.prewarm(width: Double(width), scale: Double(Platform.current.screens.main?.backingScaleFactor ?? 2))
     }
 
     public var onMessage: ((String) -> Void)?
@@ -86,13 +96,13 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     public private(set) var framesShown = 0
     public private(set) var surfacesReceived = 0
     public private(set) var surfaceResets = 0
-    public var heldSurfaces: Int {
+    var heldSurfaces: Int {
         return surfaces.count
     }
     public private(set) var deathReason: String?
     private var placedSurfaces: [String: CALayer] = [:]
     private var reportedSurfaces: [WidgetRemoteSurface] = []
-    public private(set) var hostedSurfaces: [WidgetRemoteSurface] = []
+    private(set) var hostedSurfaces: [WidgetRemoteSurface] = []
 
     public var surfaceLayer: ((String) -> CALayer?)? {
         didSet {
@@ -150,9 +160,16 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         proxy = connection.remoteObjectProxyWithErrorHandler { error in
             receiver.died(error.localizedDescription)
         } as? WidgetRenderServiceXPC
-        let scale = Double(NSScreen.main?.backingScaleFactor ?? 2)
+        let scale = Double(Platform.current.screens.main?.backingScaleFactor ?? 2)
         let opened = OpenOnce()
+        let openTimeoutWork = DispatchWorkItem {
+            if opened.claim() {
+                receiver.died("the widget render service did not answer")
+            }
+        }
+        self.openTimeoutWork = openTimeoutWork
         proxy?.open(theme: theme, width: Double(width), scale: scale, settings: WidgetRenderXPCInterface.encode(settings)) { error in
+            openTimeoutWork.cancel()
             guard opened.claim() else {
                 return
             }
@@ -160,15 +177,14 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
                 receiver.died(error)
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + WidgetRenderXPCInterface.openTimeout) {
-            if opened.claim() {
-                receiver.died("the widget render service did not answer")
-            }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + WidgetRenderXPCInterface.openTimeout, execute: openTimeoutWork)
         geometryChanged()
     }
 
+    private var openTimeoutWork: DispatchWorkItem?
+
     deinit {
+        openTimeoutWork?.cancel()
         connection.invalidate()
     }
 
@@ -231,9 +247,11 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         guard allocation.width <= RemoteWidgetRenderer.maxSnapshotPixels / rows,
               allocation.bytesPerRow <= RemoteWidgetRenderer.maxSnapshotPixels * 4 / rows else { return nil }
         let surface = allocation.surface
-        surface.lock(options: .readOnly, seed: nil)
-        defer { surface.unlock(options: .readOnly, seed: nil) }
-        guard let context = CGContext(data: surface.baseAddress, width: allocation.width, height: rows, bitsPerComponent: 8, bytesPerRow: allocation.bytesPerRow, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let image = context.makeImage() else { return nil }
+        guard surface.lock(options: .readOnly, seed: nil) == KERN_SUCCESS else { return nil }
+        let copied = SurfaceBytes.copy(surface, offset: 0, count: allocation.bytesPerRow * rows)
+        surface.unlock(options: .readOnly, seed: nil)
+        guard let pixels = copied, let provider = CGDataProvider(data: pixels as CFData),
+              let image = CGImage(width: allocation.width, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: allocation.bytesPerRow, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: [.byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)], provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
         return NSImage(cgImage: image, size: shownSize)
     }
 
@@ -242,6 +260,8 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             return
         }
         destroyed = true
+        openTimeoutWork?.cancel()
+        openTimeoutWork = nil
         proxy?.destroy()
         onMessage = nil
         onParsedMessage = nil
@@ -316,12 +336,12 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     }
 
     func geometryChanged() {
-        let rate = RemoteWidgetRenderer.frameRate(of: remoteView.window?.screen ?? NSScreen.main)
+        let rate = RemoteWidgetRenderer.frameRate(of: remoteView.window.flatMap { Platform.current.screens.screen(for: $0.frame) } ?? Platform.current.screens.main)
         if rate != settings.frameRate {
             updateSettings { $0.frameRate = rate }
         }
         let size = remoteView.bounds.size
-        let scale = Double(remoteView.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        let scale = Double(remoteView.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2)
         guard size.width > 0, size.height > 0 else {
             return
         }
@@ -347,7 +367,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         proxy?.setViewport(top: viewport.top, height: viewport.height)
     }
 
-    static func frameRate(of screen: NSScreen?) -> Int {
+    static func frameRate(of screen: PlatformScreen?) -> Int {
         if #available(macOS 12.0, *), let rate = screen?.maximumFramesPerSecond, rate > 0 {
             return min(240, max(30, rate))
         }
@@ -403,15 +423,6 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         }
     }
 
-    public var prefersBottomResize: Bool {
-        get { settings.prefersBottomResize }
-        set { updateSettings { $0.prefersBottomResize = newValue } }
-    }
-
-    public var lastResizeDiff: WidgetRemoteResizeDiff? {
-        return state.resizeDiff
-    }
-
     public func ask(_ request: WidgetRemoteAsk, timeout: TimeInterval = 5, completion: @escaping (WidgetRemoteAnswer) -> Void) {
         guard !destroyed, let proxy = proxy else {
             return completion(WidgetRemoteAnswer(ok: false))
@@ -430,7 +441,13 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             break
         }
         let once = OpenOnce()
+        let timeoutWork = DispatchWorkItem {
+            if once.claim() {
+                completion(WidgetRemoteAnswer(ok: false))
+            }
+        }
         proxy.ask(WidgetRenderXPCInterface.encode(request)) { data in
+            timeoutWork.cancel()
             let answer = WidgetRenderXPCInterface.decodeReply(WidgetRemoteAnswer.self, from: data) ?? WidgetRemoteAnswer(ok: false)
             DispatchQueue.main.async {
                 if once.claim() {
@@ -438,11 +455,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
                 }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
-            if once.claim() {
-                completion(WidgetRemoteAnswer(ok: false))
-            }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: timeoutWork)
     }
 
     public func agentState(completion: @escaping ([String: Any]?) -> Void) {
@@ -538,10 +551,6 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         }
     }
 
-    static func isHostQueryAnswer(_ json: String) -> Bool {
-        return RendererInbound(json: json)?.isHostQueryAnswer ?? false
-    }
-
     func trusts(_ json: String) -> Bool {
         return admitted(json) == json
     }
@@ -627,10 +636,6 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         surfaceResets += 1
     }
 
-    static func acceptable(_ surface: IOSurface) -> Bool {
-        return WidgetSurfaceAllocation.acceptable(surface)
-    }
-
     fileprivate func received(allocation: WidgetSurfaceAllocation, slot: Int) {
         guard !destroyed, slot >= 0, slot < WidgetRenderXPCInterface.slots else { return }
         surfaces[slot] = allocation
@@ -685,7 +690,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     }
 
     private func place(_ surfaces: [WidgetRemoteSurface]) {
-        let scale = remoteView.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        let scale = remoteView.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2
         let wanted = Set(surfaces.map { $0.token })
         CATransaction.begin()
         CATransaction.setDisableActions(true)

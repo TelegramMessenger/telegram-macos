@@ -1,15 +1,14 @@
-import chatInputRecording
 import "./chat.input.recording.view.loom"
 import "./chat.input.recording.trim.view.loom"
 import "./chat.input.trimpill.view.loom"
 
 component ChatInputRecordingPanelDelete(key, s, d) {
     let idp = key == "" ? "" : key + "."
-    Button {
+    PlainButton {
         ZStack(alignment: .topLeading) {
-            Image(d.icon)
+            Picture(name: d.icon)
                 .frame(width: d.iw, height: d.ih)
-                .margin(leading: d.ix, top: d.iy)
+                .margin(leading: d.ix ?? snapRecordingPill((d.w - d.iw) / 2, d.scale), top: d.iy ?? snapRecordingPill((d.h - d.ih) / 2, d.scale))
                 .accessibility(role: "none")
         }.frame(width: d.w, height: d.h)
     }
@@ -22,33 +21,78 @@ component ChatInputRecordingPanelDelete(key, s, d) {
     .keyframes(opacity: [d.a0, 1], scale: [d.s0, 1], duration: d.ad, curve: d.ac, restart: d.appear)
     .animation(s.m)
     .accessibility(d.label, role: "button")
-    .onTap { chatInputRecording.delete() }
+    .onTap { emit("partDelete", key) }
     .id(idp + "rec.delete")
 }
 
 component ChatInputRecordingPanelThumbs(key, r) {
-    let idp = key == "" ? "" : key + "."
-    ZStack(alignment: .topLeading) {
-        for th, i in r.thumbs key i {
-            ZStack(alignment: .topLeading) {
-                Image(th.name).frame(width: th.w, height: r.h)
-                Rect().frame(width: th.sep, height: r.h).background(r.sepColor).margin(leading: th.w - th.sep)
-            }
-                .frame(width: th.w, height: r.h)
-                .clip()
-                .margin(leading: th.x)
-                .accessibility(role: "none")
-                .id(idp + "rec.thumb\(i)")
-        }
-    }
-        .frame(width: r.w, height: r.h)
-        .cornerRadius(r.h / 2)
-        .clip()
-        .id(idp + "rec.thumbs")
+    ChatInputRecordingThumbs(key: key, r: r)
 }
 
-component ChatInputRecordingPanelTrim(key, s, r, progress) {
+func snapRecordingPill(value, scale) = floor(value * scale) / scale
+
+func recordingTrimOffset(r, value, track) = r.duration > 0 ? snapRecordingPill(track * min(1, max(0, value / r.duration)), r.scale) : 0
+
+func recordingTrack(width) = max(0, width - 32)
+
+func recordingTrim(r) {
+    let video = r.t.video
+    let track = recordingTrack(r.w)
+    let handle = min(16, r.w / 2)
+    let left = recordingTrimOffset(r, r.start, track)
+    let right = handle + max(left, recordingTrimOffset(r, r.end, track))
+    let selection = max(0, right + handle - left)
+    return [
+        ...r, "lx": left, "rx": right, "hw": handle, "slop": 9, "seekX": left + handle, "seekW": max(0, right - (left + handle)),
+        "sepColor": "black@0.3",
+        "t": [
+            ...r.t, "dim": "black@0.5", "accent": "accent", "grip": video ? "white" : "accentText",
+            "outside": "grayIcon@0.4", "unplayed": "accentText@0.5", "played": "accentText", "w": r.w, "h": r.h, "r": r.h / 2, "handles": r.duration <= 0 || r.duration >= 2, "hw": handle,
+            "leftX": left, "rightX": right, "selX": left, "selW": selection,
+            "dimL": video ? left + handle : left, "dimR": video ? right : left + selection,
+            "gripOffset": video ? 10 : 8, "gripY": snapRecordingPill((r.h - 12) / 2, r.scale),
+            "waveX": 16, "waveW": track, "lo": left + handle - 16, "hi": right - 16
+        ]
+    ]
+}
+
+func recordingTrimDragged(r, dx, isEnd) {
+    let track = recordingTrack(r.w)
+    let from = r.baseStart ?? r.start
+    let to = r.baseEnd ?? r.end
+    let minimum = track > 0 ? min(min(r.duration, max(1, 56 / track * r.duration)), to - from) : 0
+    let delta = track > 0 ? dx / track * r.duration : 0
+    return r.duration < 2 || track <= 0 ? nil : (isEnd ? [from, min(r.duration, max(from + minimum, to + delta))] : [max(0, min(to - minimum, from + delta)), to])
+}
+
+func recordingPill(r) {
+    let p = r.pill
+    let gap = r.seekW
+    let contentWidth = 12 + 4 + p.textWidth
+    let expandedWidth = max(63, contentWidth + 12)
+    let collapsed = gap < expandedWidth + 7
+    let width = collapsed ? 27 : expandedWidth
+    let contentX = snapRecordingPill((width - contentWidth) / 2, p.scale)
+    let x = r.seekX + snapRecordingPill((gap - width) / 2, p.scale)
+    return [
+        "on": !r.t.video && gap >= 27, "w": width, "h": 22, "x": x,
+        "y": snapRecordingPill((r.h - 22) / 2, p.scale),
+        "label": p.label, "value": collapsed ? "" : p.text,
+        "s": [
+            "playing": p.playing, "iconW": 12, "iconH": 12, "iconY": snapRecordingPill(5, p.scale),
+            "iconX": collapsed ? snapRecordingPill((width - 12) / 2, p.scale) : contentX,
+            "text": p.text, "color": "text@0.7", "showText": !collapsed,
+            "textX": collapsed ? 0 : contentX + 12 + 4,
+            "textY": collapsed ? 0 : snapRecordingPill((22 - p.textHeight) / 2, p.scale),
+            "w": width, "h": 22
+        ]
+    ]
+}
+
+component ChatInputRecordingPanelTrim(key, s, raw, progress) {
     let idp = key == "" ? "" : key + "."
+    let r = raw.duration == nil ? raw : recordingTrim(raw)
+    let pill = r.pill.scale == nil ? r.pill : recordingPill(r)
     ZStack(alignment: .topLeading) {
         if r.t.video {
             ChatInputRecordingPanelThumbs(key: key, r: r)
@@ -60,8 +104,8 @@ component ChatInputRecordingPanelTrim(key, s, r, progress) {
             .disabled(!r.enabled)
             .tapOnPress()
             .accessibility(r.seekLabel, role: "slider")
-            .onTap { chatInputRecording.seek() }
-            .onDrag { chatInputRecording.seek() }
+            .onTap { emit("partSeek", key) }
+            .onDrag { emit("partSeek", key) }
             .animation(s.m)
             .id(idp + "rec.seek")
         if r.t.handles {
@@ -70,8 +114,11 @@ component ChatInputRecordingPanelTrim(key, s, r, progress) {
                 .margin(leading: r.lx - r.slop)
                 .cursor("resizeLeftRight")
                 .disabled(!r.enabled)
-                .onTap { chatInputRecording.trimCommit(false) }
-                .onDrag { chatInputRecording.trimDrag(false, dx, ended) }
+                .onTap { emit("partTrimCommit", key, false) }
+                .onDrag {
+                    let range = recordingTrimDragged(r, dx, false)
+                    if range != nil { emit("partTrimDrag", key, false, range[0], range[1], ended) }
+                }
                 .animation(s.m)
                 .accessibility(role: "none")
                 .id(idp + "rec.handle.left")
@@ -80,28 +127,28 @@ component ChatInputRecordingPanelTrim(key, s, r, progress) {
                 .margin(leading: r.rx - r.slop)
                 .cursor("resizeLeftRight")
                 .disabled(!r.enabled)
-                .onTap { chatInputRecording.trimCommit(true) }
-                .onDrag { chatInputRecording.trimDrag(true, dx, ended) }
+                .onTap { emit("partTrimCommit", key, true) }
+                .onDrag {
+                    let range = recordingTrimDragged(r, dx, true)
+                    if range != nil { emit("partTrimDrag", key, true, range[0], range[1], ended) }
+                }
                 .animation(s.m)
                 .accessibility(role: "none")
                 .id(idp + "rec.handle.right")
         }
-        if r.pill.on {
-            Button {
+        if pill.on {
+            ChatInputTrimPillButton(pill: pill) {
                 ZStack(alignment: .topLeading) {
-                    ChatInputTrimPillPart(key: key, st: ["s": r.pill.s])
-                }.frame(width: r.pill.w, height: r.pill.h)
+                    ChatInputTrimPillPart(key: key, st: ["s": pill.s])
+                }.frame(width: pill.w, height: pill.h)
             }
-            .spacing(0)
-            .frame(width: r.pill.w, height: r.pill.h)
-            .glass(radius: r.pill.h / 2, tintAlpha: 0.5, shadow: true, border: true)
-            .margin(leading: r.pill.x, top: r.pill.y)
+            .margin(leading: pill.x, top: pill.y)
             .disabled(!r.enabled)
             .pressScale(1.03)
             .pressOpacity(1)
             .animation(s.m)
-            .accessibility(r.pill.label, role: "button", value: r.pill.value)
-            .onTap { chatInputRecording.play() }
+            .accessibility(pill.label, role: "button", value: pill.value)
+            .onTap { emit("partPlay", key) }
             .id(idp + "rec.pill")
         }
     }
@@ -125,7 +172,7 @@ component ChatInputRecordingPanelPart(key, st) {
                 .id(idp + "rec.bar")
         }
         if s.trim.on {
-            ChatInputRecordingPanelTrim(key: key, s: s, r: s.trim, progress: st.progress)
+            ChatInputRecordingPanelTrim(key: key, s: s, raw: s.trim, progress: st.progress)
         }
         if s.del.on {
             ChatInputRecordingPanelDelete(key: key, s: s, d: s.del)

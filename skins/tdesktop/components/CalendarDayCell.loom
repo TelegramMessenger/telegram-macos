@@ -1,0 +1,21 @@
+component CalendarDayCell(number, label, value, enabled = true, selected = false, inRange = false, today = false, preview = "") {
+    let filled = enabled && selected
+    let color = !enabled ? "secondary" : filled || inRange || preview != "" ? "listSelectionText" : today ? "accent" : "text"
+    Button {
+        ZStack {
+            if filled {
+                Circle().background("listSelection").frame(width: 34, height: 34)
+            } else if preview != "" {
+                ZStack {
+                    Rect().background(.surface)
+                    Picture(name: preview).contentMode(.fill).crossfade().frame(width: 34, height: 34)
+                    Rect().background("black@0.25")
+                }.frame(width: 34, height: 34).cornerRadius(17).clip()
+            }
+            Text(number).font(size: 14, weight: preview != "" ? "semibold" : "regular").color(color)
+        }.pixelCenter().frame(width: 38, height: 38)
+    }.justify(.center).pixelCenter().frame(width: 38, height: 38)
+        .cornerRadius(19)
+        .ripple(preview != "" ? "#00000018" : filled ? "accentHighlight" : "highlight").pressScale(1).pressOpacity(1)
+        .accessibility(label, role: "button", value: value)
+}

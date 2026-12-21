@@ -1,0 +1,488 @@
+component ProfileGradient(space, samples = 0, path = false, sampleAt = nil) {
+    if path {
+        Rect().gradient(space: space).cornerRadius(0.01, curve: "path")
+    } else if samples > 0 {
+        Rect().gradient(space: space, samples: samples, sampleAt: sampleAt)
+    } else {
+        Rect().gradient(space: space)
+    }
+}
+component ProfileFade(width, height, fill = "", space = "", sampleAt = nil) {
+    if space != "" {
+        Rect().gradient(space: space, samples: 2, sampleAt: sampleAt).frame(width: width, height: height)
+            .mask {
+                Rect().gradient(colors: ["#00000000", "#000000", "#000000"], start: [0, 0], end: [1, 0], stops: [0, 0.7, 1])
+                    .frame(width: width, height: height)
+            }
+    } else {
+        Rect().gradient(colors: [color(fill, opacity: 0), fill, fill], start: [0, 0], end: [1, 0], stops: [0, 0.7, 1])
+            .frame(width: width, height: height)
+    }
+}
+component ProfileBackdrop(colors, width, height, kind = "profile") {
+    if kind == "topic" {
+        ZStack(alignment: .topLeading) {
+            Rect().frame(width: width, height: height)
+                .gradient(colors: colors, type: "radial", start: [0.5, 0], end: [0.5, 1])
+            Rect().frame(width: 300, height: 300)
+                .gradient(colors: ["#ffffff33", "#ffffff21", "#ffffff12", "#ffffff08", "#ffffff02", "#ffffff00"], type: "radial", start: [0.5, 0.5], end: [1, 0])
+                .margin(leading: round((width - 300) / 2), top: round((height - 300) / 2))
+        }.frame(width: width, height: height)
+    } else {
+        Rect().frame(width: width, height: height)
+            .gradient(colors: [colors[0], colors[1], colors[2], colors[2]],
+                stops: [0, 306 / height, 437 / height, 1], start: [0.5, 0], end: [0.5, 1])
+    }
+}
+component ProfileCardFill(fill, space, corners) {
+    Rect().background(fill).gradient(space == nil ? nil : ["space": space]).corners(corners)
+}
+component ProfileColorDisc(main, secondary = nil, tertiary = nil) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(secondary ?? main).frame(width: 24, height: 24)
+        if secondary != nil && tertiary != nil {
+            Path("M1 0L1 1L0 1Z").fill(main).frame(width: 24, height: 24)
+            Rect().fill(tertiary).cornerRadius(2).frame(width: 10.8, height: 10.8).rotation(45).margin(leading: 6.6, top: 6.6)
+        } else if secondary != nil {
+            Path("M0 0L1 0L0 1Z").fill(main).frame(width: 24, height: 24)
+        }
+    }.frame(width: 24, height: 24).mask("circle")
+}
+component VideoCropOutline(w, h, left, top, right, bottom) {
+    let x = (left + right) / 2
+    let y = (top + bottom) / 2
+    let a = (right - left) / 2
+    let b = (bottom - top) / 2
+    ZStack(alignment: .topLeading) {
+        Path("M0 0 H\(w) V\(h) H0 Z M\(x + a) \(y) C\(x + a) \(y + b * 0.55228475) \(x + a * 0.55228475) \(y + b) \(x) \(y + b) C\(x - a * 0.55228475) \(y + b) \(x - a) \(y + b * 0.55228475) \(x - a) \(y) C\(x - a) \(y - b * 0.55228475) \(x - a * 0.55228475) \(y - b) \(x) \(y - b) C\(x + a * 0.55228475) \(y - b) \(x + a) \(y - b * 0.55228475) \(x + a) \(y) Z")
+            .frame(width: w, height: h).fill("#000000@0.8").fillRule("evenOdd")
+        Rect().fill("#ffffff").frame(width: 2, height: 20).offset(x: left - 2, y: top - 2)
+        Rect().fill("#ffffff").frame(width: 20, height: 2).offset(x: left - 2, y: top - 2)
+        Rect().fill("#ffffff").frame(width: 2, height: 20).offset(x: right, y: top - 2)
+        Rect().fill("#ffffff").frame(width: 20, height: 2).offset(x: right - 18, y: top - 2)
+        Rect().fill("#ffffff").frame(width: 2, height: 20).offset(x: left - 2, y: bottom - 18)
+        Rect().fill("#ffffff").frame(width: 20, height: 2).offset(x: left - 2, y: bottom)
+        Rect().fill("#ffffff").frame(width: 2, height: 20).offset(x: right, y: bottom - 18)
+        Rect().fill("#ffffff").frame(width: 20, height: 2).offset(x: right - 18, y: bottom)
+    }.frame(width: w, height: h)
+}
+component VideoFilmstrip(w, h, left, right, count, revision) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: w, height: h).fill("#000000@0.85")
+        if count > 0 {
+            HStack(spacing: 0) {
+                for i in range(count) key i {
+                    Image("videoAvatar:thumb:\(i):\(revision)").contentMode(.fill).frame(width: w / count, height: h)
+                }
+            }
+        }
+        if left > 0 { Rect().frame(width: left, height: h).fill("#000000@0.85") }
+        if right < w { Rect().frame(width: w - right, height: h).fill("#000000@0.85").offset(x: right) }
+    }.frame(width: w, height: h).cornerRadius(5).clip()
+}
+component TrimTimelineFrame(w) {
+    ZStack(alignment: .topLeading) { content }.frame(width: w, height: 44).shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.4, path: false)
+}
+component TrimMarker() {
+    Rect().fill("#ffffff").frame(width: 4, height: 44).cornerRadius(2).shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.2)
+}
+component TrimHandle(width, trailing = false) {
+    Rect().fill("accent").frame(width: width, height: 40).cornerRadius(topLeading: trailing ? 0 : 4, topTrailing: trailing ? 4 : 0, bottomLeading: trailing ? 0 : 4, bottomTrailing: trailing ? 4 : 0)
+}
+component PlayheadDot(size = 6) {
+    Circle().fill("#ffffff").frame(width: size, height: size)
+}
+component SecretKeyIdenticon(paths, side) {
+    ZStack(alignment: .topLeading) {
+        Path(paths[0]).fill("#d5e6f3").frame(width: side, height: side)
+        Path(paths[1]).fill("#2d5775").frame(width: side, height: side)
+        Path(paths[2]).fill("#2f99c9").frame(width: side, height: side)
+    }.frame(width: side, height: side).background("#ffffff")
+}
+component RankPill(text, tint) {
+    HStack(spacing: 0) {
+        TintedLabel(text: text, font: 12, ink: "white", weight: "medium").opacity(0.9).lineLimit(1).padding(h: 7).offsetY(-0.5)
+    }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).cornerRadius(10)
+        .glass(radius: 10, tint: tint, tintAlpha: 0.55, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked")
+}
+component PeerHeaderAction(b, busy = false) {
+    ZStack(alignment: .topLeading) {
+        if b.tile == true {
+            ZStack(alignment: .topLeading) {
+                TintedIcon(name: b.icon, ink: b.iconInk).frame(width: b.iconW, height: b.iconH).margin(leading: b.iconX, top: b.iconY)
+                    .opacity(busy ? 0 : 1).keyframes(opacity: busy ? [1, 1, 0] : [], times: [0, 0.625, 1], duration: 0.4)
+                if busy { ButtonSpinner(color: b.ink).margin(leading: round((b.w - 18) / 2), top: b.iconY + round((b.iconH - 18) / 2)) }
+                TintedLabel(text: b.title, font: "appText", ink: b.ink).textAlign(.center).frame(width: b.textW, height: b.textH).margin(leading: round((b.w - b.textW) / 2), top: b.textY)
+            }.frame(width: b.w, height: b.h).background(b.fill).cornerRadius(20, curve: "continuous").clip().accessibility(b.label, role: "button", value: busy ? l10n("VoiceOver.Common.Loading") : "").id("peerHeader:action:" + b.id + ":shape")
+        } else {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    TintedIcon(name: b.icon, ink: b.iconInk).frame(width: b.iconW, height: b.iconH).margin(leading: b.iconX, top: b.iconY)
+                        .opacity(busy ? 0 : 1).keyframes(opacity: busy ? [1, 1, 0] : [], times: [0, 0.625, 1], duration: 0.4)
+                    if busy { ButtonSpinner(color: b.ink).margin(leading: 18, top: 18) }
+                }.frame(width: 54, height: 54)
+                    .glass(radius: 27, tint: b.tint, tintAlpha: b.tintAlpha, shadow: true, border: true, interactive: true)
+                    .margin(leading: b.circleX, top: 0)
+                    .id("peerHeader:action:" + b.id + ":shape")
+                ProfileIdentityText(text: b.title, size: 13, weight: "regular", ink: b.ink, lines: 1, align: "center").padding(h: 2, v: 3)
+                    .frame(width: b.textW + 4, height: b.textH + 6).margin(leading: b.textX - 2, top: b.textY - 3).accessibility(role: "none")
+            }.frame(width: b.w, height: b.h).pressOpacity(1).accessibility(b.label, role: "button", value: busy ? l10n("VoiceOver.Common.Loading") : "")
+        }
+    }.background(b.tile == true ? "clear" : nil)
+}
+component ProfileRowFrame(fill, space, corners) {
+    ZStack(alignment: .topLeading) {
+        ProfileCardFill(fill: fill, space: space, corners: corners).fillWidth().fillHeight()
+        content
+    }.fillWidth()
+}
+component AgentInitialTile(initial, side) {
+    ZStack {
+        Rect().fill(.accent).frame(width: side, height: side).cornerRadius(floor(side / 4))
+        Text(initial).font(size: side / 2, weight: .medium).color(.accentText).lineLimit(1)
+    }.frame(width: side, height: side).clip()
+}
+component PeerInfoPillWaveform(color) {
+    HStack(spacing: 1, alignment: .bottom) {
+        for bar in range(3) key bar {
+            Rect().fill(color).frame(width: 2, height: 4).cornerRadius(1).anchor(.bottom)
+                .keyframes(scaleY: [1, 1.8 + bar * 0.2], duration: 0.27 + bar * 0.08, repeat: true, autoreverse: true)
+        }
+    }.frame(width: 8, height: 8, alignment: .bottom)
+}
+component ProfilePreviewIdentity(avatar, title, status, titleColor, statusColor, maxWidth, statusMedia, statusWidth) {
+    VStack(spacing: 0, alignment: .center) {
+        Avatar(image: avatar, size: 120, shape: .circle).margin(top: 30)
+        HStack(spacing: 0, alignment: .top) {
+            if statusMedia != "" { Spacer().frame(width: statusWidth + 4) }
+            Text(title).font(size: 18, weight: "medium").color(titleColor).lineLimit(1).frame(maxWidth: maxWidth).id("preview_profile_name")
+            if statusMedia != "" { Media(statusMedia).frame(width: statusWidth + 4, height: 20) }
+        }.margin(top: 20)
+        Text(status).font(size: 15).color(statusColor).frame(maxWidth: maxWidth).margin(top: 4).id("preview_profile_status")
+    }.pixelCenter().fillWidth()
+}
+component PersonalChannelCard(height, radius, fill = "", press = "", kind = "card") {
+    if kind == "backdrop" {
+        ProfileGradient(space: "profileCard").frame(height: height).fillWidth().cornerRadius(radius)
+    } else {
+        ZStack(alignment: .topLeading) { content }.frame(height: height).fillWidth().cornerRadius(radius).clip()
+            .background(fill).pressColor(press).pressScale(1.03).pressOpacity(1)
+    }
+}
+component PeerInfoBalanceDiamond(ink, highlighted) {
+    let canvas = "M0 0L0 0M14 14L14 14"
+    let diamond = "M8.907 2.8C9.306 2.8 9.506 2.8 9.686 2.856C9.846 2.905 9.994 2.986 10.122 3.094C10.266 3.215 10.374 3.384 10.59 3.719L11.785 5.579C11.951 5.836 12.033 5.965 12.056 6.1C12.076 6.219 12.063 6.342 12.018 6.455C11.967 6.582 11.859 6.691 11.643 6.907L7.606 10.944C7.394 11.156 7.287 11.262 7.165 11.302C7.058 11.337 6.941 11.337 6.834 11.302C6.712 11.262 6.606 11.156 6.393 10.944L2.356 6.907C2.139 6.691 2.031 6.582 1.98 6.455C1.936 6.342 1.923 6.219 1.942 6.1C1.965 5.965 2.048 5.836 2.213 5.579L3.409 3.719C3.625 3.383 3.733 3.215 3.877 3.094C4.005 2.986 4.153 2.905 4.312 2.856C4.493 2.8 4.693 2.8 5.091 2.8L8.907 2.8Z"
+    let sparkle = "M8.124 4.027C8.165 3.918 8.319 3.918 8.359 4.027L8.806 5.235C8.823 5.28 8.858 5.316 8.903 5.332L10.111 5.779C10.22 5.82 10.22 5.974 10.111 6.014L8.903 6.461C8.858 6.478 8.823 6.513 8.806 6.558L8.359 7.766C8.319 7.875 8.165 7.875 8.124 7.766L7.677 6.558C7.661 6.513 7.625 6.478 7.58 6.461L6.372 6.014C6.263 5.974 6.263 5.82 6.372 5.779L7.58 5.332C7.625 5.316 7.661 5.28 7.677 5.235L8.124 4.027Z"
+    ZStack {
+        Path(canvas + diamond + sparkle).fill(ink).fillRule("evenOdd").frame(width: 14, height: 14).opacity(highlighted ? 0.45 : 1)
+        if highlighted { Path(canvas + sparkle).fill(ink).frame(width: 14, height: 14) }
+    }.frame(width: 14, height: 14).accessibility(role: "none")
+}
+component RatingLevelBubble(width, bodyPath, tailPath = nil, red = false) {
+    ZStack(alignment: .topLeading) {
+        Path(bodyPath).fill(red ? "red" : "accent").frame(width: width, height: 50)
+        if tailPath != nil {
+            Path(tailPath).fill(red ? "red" : "accent").frame(width: width, height: 50)
+        }
+        content
+    }.frame(width: width, height: 50)
+}
+component MapPinGroundDot() {
+    Rect().frame(width: 4, height: 4).background("accentIcon").cornerRadius(2)
+}
+component ProfileLiveBadge(monochrome = false) {
+    ZStack(alignment: .center) {
+        ZStack(alignment: .center) {
+            Text("LIVE").font(size: 11, weight: .bold, design: .rounded).foreground(monochrome ? "accentText" : "white")
+        }.frame(width: 31, height: 17).background(monochrome ? "accent" : "#ff3777").cornerRadius(8.5)
+    }.frame(width: 35, height: 21).background("card").cornerRadius(10.5)
+}
+component ProfileNavigationSurface(width, height, bar, colored = false, edge = nil) {
+    Media("peerHeader:navigationBackdrop", state: ["fade": edge, "shown": edge != nil]).frame(width: width, height: height)
+}
+component ProfileMediaHeaderEdge(width, height) {
+    ZStack {}.frame(width: width, height: height)
+        .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 60)
+        .hitThrough().accessibility(role: "none")
+}
+component ProfileSectionSurface(part, height, first = false, colored = false) {
+    Spacer().frame(height: height).fillWidth()
+}
+component ProfileCornerFrame(topRadius, bottomRadius, curve = "", clipped = true) {
+    ZStack(alignment: .topLeading) { content }
+        .cornerRadius(topLeading: topRadius, topTrailing: topRadius, bottomLeading: bottomRadius, bottomTrailing: bottomRadius, curve: curve)
+        .clip(clipped)
+}
+component ProfileLabeledValue(part, labelY, textY, textHeight, leading = 14, field = "", ink = "grayText") {
+    ZStack(alignment: .topLeading) { content }.margin(leading: leading, top: part == "label" ? labelY : textY)
+}
+component RatingBadgeCutout(path) {
+    Path(path).fill(.white).fillRule("evenOdd")
+}
+component ProfileAvatarFrame(width, height, move, interactive) {
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).animation(duration: move, curve: "easeOut")
+        .pressScale(interactive ? 1.03 : 1).pressOpacity(1)
+}
+component ProfileAvatarVideo(source, side, radius) {
+    Media(source).frame(width: side, height: side).cornerRadius(radius).clip()
+}
+component ProfilePhotoBackdrop(image, width, height, band, sigma) {
+    let k = 4
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Image(image).contentMode("stretch").frame(width: band[2] / k, height: band[3] / k).margin(leading: band[0] / k, top: band[1] / k).transition("none")
+        }.frame(width: width / k, height: height / k)
+            .layerEffect("identity", passes: [["blur": [sigma[0] / k, sigma[1] / k], "within": [band[0] / k, band[1] / k, band[2] / k, band[3] / k], "linear": true]])
+            .anchor(.topLeading).scale(k).transition("none")
+    }.frame(width: width, height: height).clip()
+}
+component ProfileExpandedPhoto(image, width, height, radius, fade = true) {
+    ZStack(alignment: .topLeading) {
+        Image(image).contentMode("stretch").frame(width: width, height: height)
+            .mask {
+                Rect().gradient(colors: fade ? ["#ffffff", "#ffffff", "#ffffff00", "#ffffff00"] : ["#ffffff", "#ffffff", "#ffffff", "#ffffff"],
+                                stops: [0, 0.66, 0.94, 1], start: [0.5, 0], end: [0.5, 1]).fillWidth().fillHeight().transition("none")
+            }.transition("none")
+    }.frame(width: width, height: height).cornerRadius(radius).clip().transition("none")
+}
+component ProfilePhotoCorners(width, height, topLeading = 0, topTrailing = 0, bottomLeading = 0, bottomTrailing = 0) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.frame(width: width, height: height).cornerRadius(topLeading: topLeading, topTrailing: topTrailing, bottomLeading: bottomLeading, bottomTrailing: bottomTrailing).clip()
+}
+component ProfilePhotoFade(width, height, fade = true) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.frame(width: width, height: height)
+        .mask {
+            Rect().gradient(colors: fade ? ["#ffffff", "#ffffff", color("#ffffff", opacity: 0.7), "#ffffff00"] : ["#ffffff", "#ffffff", "#ffffff", "#ffffff"],
+                            stops: [0, 0.71, 0.90, 1], start: [0.5, 0], end: [0.5, 1]).fillWidth().fillHeight().transition("none")
+        }
+}
+component ProfileStatusPill(title, font, ink, fill, width, height, enabled = true) {
+    TextButtonFrame(title: title, enabled: enabled) {
+        TintedLabel(text: title, font: font, ink: ink, weight: "medium").lineLimit(1)
+    }.justify(.center).frame(width: width, height: height).background(fill).cornerRadius(height / 2)
+}
+component ProfileIdentityText(text, size, weight, ink, lines = 1, align = "natural", pill = nil) {
+    Text(spans: [pill == nil ? ["text": text] : ["text": text, "background": pill, "pill": true]])
+        .fontSize(size).fontWeight(weight).fontDesign(.app).color(ink).lineLimit(pill == nil ? lines : 1).textAlign(pill == nil ? align : "center")
+}
+component GiftTooltipBubble(outline, fill, width, height) {
+    let band = 60
+    ZStack(alignment: .topLeading) {
+        if width > 0 {
+            Path(outline).frame(width: width, height: height).fill(fill)
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Rect().frame(width: band, height: height)
+                        .gradient(colors: ["#ffffff00", "#ffffff66", "#ffffff00"], angle: 0)
+                        .keyframes(x: [0 - band, width], duration: 2.2, repeat: true, curve: "linear")
+                }.frame(width: width, height: height).mask(path: outline, stroke: 3)
+            }.frame(width: width, height: height).mask(path: outline)
+            content
+        }
+    }.frame(width: width, height: height)
+}
+component GiftTooltipLabel(title, size, weight) {
+    Text(spans: [["text": title, "size": size, "weight": weight, "color": "#ffffffff"]]).font(size: size, weight: weight)
+}
+component SimilarChannelList(transparent, themed) {
+    VStack(spacing: 0) { content }.background(transparent && !themed ? "clear" : "card")
+        .cornerRadius(bottomLeading: themed ? 20 : 0, bottomTrailing: themed ? 20 : 0).clip()
+}
+component OverlappingPeerColor() {
+    ZStack { content }.frame(width: 24, height: 24).mask(path: "M0 0H24V24H0Z M16 12C16 4.268 22.268 -2 30 -2C37.732 -2 44 4.268 44 12C44 19.732 37.732 26 30 26C22.268 26 16 19.732 16 12Z", fillRule: "evenOdd")
+}
+component ProfileEditorAction(height, top, bottom, press) {
+    ZStack(alignment: .topLeading) { content }.frame(height: height).fillWidth()
+        .cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom)
+        .clip(top > 0 || bottom > 0)
+        .pressColor(press)
+}
+component VerificationStrip(width, height) {
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).background(.listBackground)
+}
+component ProfileRatingBar() {
+    ZStack(alignment: .topLeading) { content }.frame(width: 300, height: 30).cornerRadius(10, curve: "continuous").clip()
+}
+component ProfileInfoColumn(fill) {
+    VStack(spacing: 0, justify: .start) { content }.fillWidth().background(fill)
+}
+component InvitationPremiumTitle(title) {
+    Text(title).font(size: 18, weight: .medium).lineLimit(1)
+}
+component InvitationLinkBadge() {
+    HStack(spacing: 0) {
+        Icon(name: "theme:Icon_ExportedInvitation_Link:accentText").accessibility(role: "none")
+    }.frame(width: 60, height: 40).background(.accent).cornerRadius(20, curve: "continuous").pixelCenter("round")
+}
+component ProfileAgentThumbnail(side) {
+    ZStack { content }.frame(width: side, height: side).mask("thumb")
+}
+component ProfileGlassAction(width, height, glass, appearance) {
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height)
+        .glass(radius: glass.radius, tint: glass.tint == "" ? nil : glass.tint,
+            tintAlpha: glass.tintAlpha ?? glass.tintColorAlpha ?? 0.2,
+            appearance: appearance, shadow: glass.shadow == true, border: true, interactive: true)
+}
+component ProfileSolidAction(width, height, fill, radius) {
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).background(fill).cornerRadius(radius, curve: "continuous")
+}
+component ProfileRatingLevel(text, filled) {
+    if filled {
+        Label(text: text, role: .headline, tone: .onAccent).lineLimit(1)
+    } else {
+        Label(text: text, role: .headline).color(.grayIcon).lineLimit(1)
+    }
+}
+component RecentActionsPanel(title, settings, info, loading) {
+    ZStack {
+        content
+        VStack(spacing: 0) {
+            Spacer()
+            EventLogFilterPill(title: title, loading: loading)
+                .id("filters").accessibility(title, role: "button")
+                .onTap { emit("open", "filters") }.aboveNatives()
+        }.padding(bottom: 12).fillWidth().fillHeight()
+
+        VStack(spacing: 0) {
+            Spacer()
+            HStack(spacing: 0) {
+                Spacer()
+                FloatingGlassIconButton(image: "theme:Icon_ChannelPromoInfo:text")
+                    .id("info").accessibility(info, role: "button")
+                    .onTap { emit("open", "info") }.aboveNatives()
+            }
+        }.padding(trailing: 12, bottom: 12).fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
+}
+component ActionFilterRow(id, title, on, expanded, counter = "", child = false) {
+    if child {
+        HStack(spacing: 0) {
+            Checkbox(selected: on).padding(top: 2)
+            RowTitle(text: title).lineLimit(1).padding(leading: 16).offsetY(-2)
+            Spacer()
+        }.padding(leading: 50, trailing: 14).frame(height: 40).fillWidth().id(id).onTap { emit("toggleEvent", id) }
+    } else {
+        HStack(spacing: 0) {
+            Checkbox(selected: on).pressScale(1.03).pressOpacity(1).padding(top: 2).id(id + ".check").accessibility(title, role: "checkBox", value: on)
+                .onTap { if id == "admins" { emit("toggleAdmins") } else { emit("toggleGroup", id) } }
+            RowTitle(text: title).lineLimit(1).padding(leading: 16)
+            if counter != "" {
+                Label(text: counter, role: .headline).lineLimit(1).padding(leading: 8, bottom: 2).accessibility(counter)
+                Icon(expanded ? "theme:Icon_Small_Chevron_Up:text" : "theme:Icon_Small_Chevron_Down:text", role: "primary").padding(leading: 3).offsetY(-1)
+            }
+            Spacer()
+        }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().id(id).onTap { emit("expand", id) }
+    }
+}
+component PeerSearchHeader(title, status, image, measured, width, height, leading, back, searching) {
+    let left = leading + (back ? 62 : 22)
+    let available = max(0, width - left - 62)
+    let compact = min(clamp(measured + 62, 220, 260), max(40, available - 170))
+    let field = max(0, available - compact - 10)
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 8) {
+            Avatar(image: image, size: 32).accessibility(role: "none")
+            VStack(spacing: 2, alignment: .leading) {
+                Text(title).font(size: 14, weight: "medium").color(.text).lineLimit(1)
+                Text(status).font(size: 13).color(.secondary).lineLimit(1)
+            }.frame(width: max(1, compact - 58))
+        }.padding(leading: 4, trailing: 14).frame(width: compact, height: 40)
+            .glass(radius: 20, shadow: false, border: true).clip()
+            .margin(leading: left, top: (height - 40) / 2)
+            .accessibility(title, role: "staticTextValue", value: status).id("peerHeader")
+        ZStack(alignment: .leading) {
+            if searching { content }
+        }.frame(width: searching ? field : 40, height: 40)
+            .glass(radius: 20, shadow: false, border: true).clip()
+            .margin(leading: searching ? left + compact + 10 : width - 102, top: (height - 40) / 2)
+            .opacity(searching ? 1 : 0).animation(duration: 0.22, curve: "easeOut").id("peerSearch")
+    }.frame(width: width, height: height).hitThrough()
+}
+component ProfileGiftGlint(g, glint) {
+    Path(glint.path).fill("#ffffff").frame(width: glint.size, height: glint.size)
+        .scale(g.scale).rotation(g.angle).opacity(g.opacity).offset(x: g.x, y: g.y).pixelSnap(false)
+}
+component ProfileGiftBubble(b) {
+    let d = b.diameter
+    let spec = b.specular.frame
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Rect().frame(width: d, height: d).gradient(colors: b.fill.colors, stops: b.fill.stops, type: "radial", start: b.fill.start, end: b.fill.end)
+            Rect().frame(width: d, height: d).gradient(colors: b.rim.colors, start: b.rim.start, end: b.rim.end).mask(path: b.rim.path, stroke: b.rim.width)
+            Rect().frame(width: spec[2], height: spec[3]).gradient(colors: b.specular.colors, type: "radial", start: b.specular.start, end: b.specular.end)
+                .rotation(b.specular.angle).margin(leading: spec[0], top: spec[1])
+        }.frame(width: d, height: d).cornerRadius(d / 2).clip().transform(matrix: b.deform)
+        for g in slice(b.rear, 0, 16) {
+            ProfileGiftGlint(g: g, glint: b.glint)
+        }
+        Media(b.sticker).frame(width: b.stickerSize, height: b.stickerSize).rotation(b.lean)
+            .margin(leading: b.stickerInset, top: b.stickerInset).accessibility(role: "none")
+        for g in slice(b.front, 0, 16) {
+            ProfileGiftGlint(g: g, glint: b.glint)
+        }
+    }.frame(width: d, height: d).scale(b.scale).opacity(b.opacity).zIndex(b.z)
+        .offset(x: b.x, y: b.y).pixelSnap(false).accessibility(role: "none").id(b.id)
+}
+component ProfileIdentityAlignment() {
+    slot align(false) {}
+}
+component ProfileMediaListRow(label, mode, height, previews = []) {
+    HStack(alignment: .center) {
+        Text(label).font(.row).color(mode == 23 ? "redUI" : "text").lineLimit(1)
+    }.padding(h: rowInset).frame(height: height).fillWidth().hoverColor("highlight")
+}
+component ProfileLinkTile(initial, thumbnail) {
+    if thumbnail != "" {
+        RoundedPicture(name: thumbnail, radius: 4).frame(width: 51, height: 51)
+    } else {
+        let ink = "accent"
+        RoundedFill(color: ink, radius: 4) {
+            TintedLabel(text: initial, font: 26, ink: "white", weight: "medium").lineLimit(1)
+        }.frame(width: 51, height: 51)
+    }
+}
+component ContactEditor(title, avatar, name, phone, labels, focused, filled, invalid, actions, info, saving) {
+    Screen {
+        Label(text: title, role: .headline)
+        Label(text: name, role: .primary)
+        Label(text: phone, role: .secondary)
+        for id in ["firstName", "lastName", "note"] key id {
+            Label(text: labels[id], role: .secondary)
+            slot field(id, 14) {}
+        }
+        for item in actions key item.id {
+            Label(text: item.title, role: .primary).onTap { emit("perform", item.id) }.id(item.id)
+        }
+        Label(text: info, role: .secondary)
+        Label(text: l10n("PeerInfo.ContactActions.Delete"), role: .primary).onTap { emit("perform", "delete") }.id("delete")
+        Label(text: l10n("Modal.Cancel"), role: .primary).onTap { emit("cancel") }.id("cancel")
+        Label(text: l10n("Navigation.Done"), role: .primary).onTap { emit("primary") }.id("done")
+    }
+}
+component AccountInfoPhoto(image, progress, upload, label, name, status) {
+    VStack(spacing: 0, alignment: .center) {
+        ZStack(alignment: .topLeading) {
+            ZStack {
+                if image != "" { Image(image).frame(width: 110, height: 110) }
+                if progress != nil {
+                    if upload != "" { Image(upload).frame(width: 110, height: 110) }
+                    Rect().frame(width: 110, height: 110).background("#00000099")
+                    RadialProgress("fetching", progress: progress).frame(width: 40, height: 40).color("white")
+                }
+            }.frame(width: 110, height: 110).cornerRadius(55).clip()
+                .pressOpacity(1)
+                .onTap { emit("open", "view-photo") }.accessibility(name, role: "button").id("info-avatar").margin(leading: 9)
+            ZStack {
+                ZStack {
+                    Image("icon.editAccountCamera").frame(width: 26, height: 26).tint("white")
+                }.frame(width: 35, height: 35).background(.accent).cornerRadius(17.5).clip()
+                    .onTap { emit("open", "photo") }.accessibility(label, role: "button").id("photo")
+            }.frame(width: 39, height: 39).background(.card).cornerRadius(19.5).margin(leading: 89, top: 73)
+        }.frame(width: 128, height: 110).margin(top: 2, bottom: 8)
+        Text(name).font(size: 19, weight: .semibold).color(.text).lineLimit(1).frame(height: 24)
+        Text(status).font(size: 15).color(.accent).lineLimit(1).frame(height: 19)
+    }.padding(h: 22).frame(height: 178).fillWidth().background(.card)
+}

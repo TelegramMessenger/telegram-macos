@@ -4,8 +4,9 @@ meta analytics = "settings.plugins.details"
 
 state plugins = []
 state journal = []
+state journalLabels = ["allowed": "", "denied": ""]
 state journalLimit = 10
-state selected = null
+state selectedID = ""
 state busy = false
 state available = true
 state requiresNewerOS = false
@@ -14,8 +15,9 @@ state autoUpdates = true
 state updatable = false
 
 SettingsScreen {
+    let selected = selectedPlugin(plugins, selectedID)
     if selected != null {
-        PluginDetails(plugin: selected, journal: journal, uninstall: true, limit: journalLimit) {
+        PluginDetails(plugin: selected, journal: journal, journalLabels: journalLabels, uninstall: true, limit: journalLimit) {
             slot journalMore { ActionRow(title: l10n("Plugins.JournalShowMore"), id: "journalMore").onTap { journalLimit = journalLimit + 30 } }
         }
     }

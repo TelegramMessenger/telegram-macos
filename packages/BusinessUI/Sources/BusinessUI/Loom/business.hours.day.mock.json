@@ -1,0 +1,9 @@
+{
+  "height": 800,
+  "state": {"title": "Monday"},
+  "scenarios": {
+    "open": {"state": {"day": {"open": true, "hours": [{"id": 0, "from": 540, "to": 780}, {"id": 1, "from": 840, "to": 1080}]}}},
+    "late": {"state": {"day": {"open": true, "hours": [{"id": 0, "from": 600, "to": 1439}]}}},
+    "allDay": {"state": {"day": {"open": true, "hours": [{"id": 0, "from": 0, "to": 1440}]}}}
+  }
+}

@@ -1,14 +1,18 @@
+import InputDataUI
 import AppKit
 import ChatHistoryModel
 import LoomUI
 import Postbox
 import HostedRows
-import TGUIKit
-import TelegramContext
+import LoomAppKit; import FoundationUtils
 
 enum ChatLoomDrawnRegionActions {
     @discardableResult
-    static func perform(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget, local: CGPoint, root: LoomView) -> Bool {
+    static func perform(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget, local: CGPoint, root: LoomView, host: ChatLoomDrawnRowHost? = nil) -> Bool {
+        if region == .share, target.item.chatInteraction.showsPinnedMessageSource, let message = target.item.firstMessage {
+            target.item.chatInteraction.showPinnedMessage(message.id)
+            return true
+        }
         if let run = target.textRuns.last(where: { $0.region == region && $0.frame.contains(local) }) {
             return run.perform(item: target.item, window: root.window as? Window)
         }
@@ -26,23 +30,21 @@ enum ChatLoomDrawnRegionActions {
         }
         if region == .forwardName, let forward = target.item.message?.forwardInfo, ChatCompactForward.isHidden(forward),
            let frame = target.regions.last(where: { $0.region == .forwardName && $0.frame.contains(local) })?.frame {
-            ChatCompactForward.showHiddenName(for: root, frame: frame.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY))
+            ChatCompactForward.showHiddenName(for: root, frame: target.rootRect(frame))
             return true
         }
         if region == .psa, let type = target.item.message?.forwardInfo?.psaType,
            let frame = target.regions.last(where: { $0.region == .psa && $0.frame.contains(local) })?.frame {
-            ChatCompactForward.showPsa(type, for: root, frame: frame.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY))
+            ChatCompactForward.showPsa(type, for: root, frame: target.rootRect(frame))
             return true
         }
         if region == .adminBadge {
-            let badge = target.regions.last(where: { $0.region == .adminBadge && $0.frame.contains(local) })?.frame
-            let rect = badge?.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY)
-            return ChatCompactChrome.badgeInteraction(target.item, morphSource: { [weak root] in
-                guard let root, let rect else { return nil }
-                return ChatLoomDrawnRowActions.morphProxy(root: root, rect: rect)
-            })
+            let morph = morphRegion(target: target, root: root, host: host) { current in
+                current.regions.last(where: { $0.region == .adminBadge })?.frame
+            }
+            return ChatCompactChrome.badgeInteraction(target.item, morphRegion: morph)
         }
-        if region == .media, let sticker = target.item as? ChatCompactStickerItem, sticker.staticSticker != nil {
+        if region == .media, let sticker = target.item as? ChatCompactStickerItem {
             return sticker.activateMedia()
         }
         if let card = target.item as? ChatCompactCardItem, card.perform(region) { return true }
@@ -90,17 +92,18 @@ enum ChatLoomDrawnRegionActions {
     }
 
     static func showMenu(target: ChatLoomDrawnRowTarget, local: CGPoint, event: NSEvent, root: LoomView) -> Bool {
-        if target.region(at: local) == .avatar, let compact = target.item as? ChatCompactStickerLocationRow,
-           let peer = compact.peer, let menu = ChatAvatarContextMenu.photoContextMenu(compact, peer: peer, setOpenProgress: { _ in })() {
-            AppMenu.show(menu: menu, event: event, for: root)
-            return true
+        guard target.region(at: local) == .avatar else { return false }
+        let avatar: (row: any ChatFloatingAvatarRow, peer: Peer)?
+        if let compact = target.item as? ChatCompactStickerLocationRow, let peer = compact.peer {
+            avatar = (compact, peer)
+        } else if let row = target.item as? any ChatCompactListRow, let peer = row.peer {
+            avatar = (row, peer)
+        } else {
+            avatar = nil
         }
-        if target.region(at: local) == .avatar, let row = target.item as? any ChatCompactListRow,
-           let peer = row.peer, let menu = ChatAvatarContextMenu.photoContextMenu(row, peer: peer, setOpenProgress: { _ in })() {
-            AppMenu.show(menu: menu, event: event, for: root)
-            return true
-        }
-        return false
+        guard let avatar, let menu = ChatAvatarContextMenu.photoContextMenu(avatar.row, peer: avatar.peer, setOpenProgress: { _ in })() else { return false }
+        LoomMenuHost.present(menu, event: event, for: root)
+        return true
     }
 
     static func activateAnchor(target: ChatLoomDrawnRowTarget, local: CGPoint, pressed: CGPoint, clickCount: Int, root: LoomView? = nil, host: ChatLoomDrawnRowHost? = nil) -> Bool {
@@ -108,10 +111,7 @@ enum ChatLoomDrawnRegionActions {
         guard clickCount == 1, let anchor = anchors.last(where: { $0.frame.contains(local) }),
               anchors.last(where: { $0.frame.contains(pressed) })?.id == anchor.id else { return false }
         if let card = target.item as? ChatCompactCardItem {
-            let rect = anchor.frame.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY)
-            return card.activate(anchor.id, morph: { [weak root] in
-                root.flatMap { ChatLoomDrawnRowActions.morphProxy(root: $0, rect: rect) }
-            })
+            return card.activate(anchor.id, morph: anchorMorphRegion(anchor.id, target: target, root: root, host: host))
         }
         if let media = target.item as? ChatCompactMediaItem {
             return media.activate(anchor.id)
@@ -120,18 +120,35 @@ enum ChatLoomDrawnRegionActions {
             return attachment.activate(anchor.id)
         }
         if let text = target.item as? ChatCompactTextItem {
-            let rect = anchor.frame.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY)
             if anchor.id.hasPrefix("richtext:media:") {
                 let progress = CGRect(x: anchor.frame.midX - 20, y: anchor.frame.midY - 20, width: 40, height: 40)
                 if progress.contains(local), progress.contains(pressed) {
                     return text.activate("richtext:transfer:" + anchor.id.dropFirst("richtext:media:".count))
                 }
             }
-            return text.activate(anchor.id, morph: { [weak root] in
-                root.flatMap { ChatLoomDrawnRowActions.morphProxy(root: $0, rect: rect) }
-            })
+            return text.activate(anchor.id, morph: anchorMorphRegion(anchor.id, target: target, root: root, host: host))
         }
         return false
+    }
+
+    private static func anchorMorphRegion(_ id: String, target: ChatLoomDrawnRowTarget, root: LoomView?, host: ChatLoomDrawnRowHost?) -> (() -> ModalMorphRegion?)? {
+        morphRegion(target: target, root: root, host: host) { current in
+            current.anchors.last(where: { $0.id == id })?.frame
+        }
+    }
+
+    private static func morphRegion(target: ChatLoomDrawnRowTarget, root: LoomView?, host: ChatLoomDrawnRowHost?,
+                                    frame: @escaping (ChatLoomDrawnRowTarget) -> CGRect?) -> (() -> ModalMorphRegion?)? {
+        guard let root, let host else { return nil }
+        let key = target.key
+        let stableId = target.item.stableId
+        return { [weak root, weak host] in
+            guard let root, let current = host?.drawnTarget(key: key), current.item.stableId == stableId,
+                  let frame = frame(current) else { return nil }
+            let rect = current.rootRect(frame)
+            guard rect.width >= 1, rect.height >= 1, root.bounds.intersects(rect) else { return nil }
+            return ModalMorphRegion(view: root, rect: rect)
+        }
     }
 
     static func fragmentAdMenuItem(target: ChatLoomDrawnRowTarget, local: CGPoint) -> HostedRowItem? {
@@ -143,61 +160,5 @@ enum ChatLoomDrawnRegionActions {
 
     static func scrubAnchor(target: ChatLoomDrawnRowTarget, local: CGPoint) -> (id: String, frame: CGRect)? {
         target.anchors.last(where: { ChatLoomDrawnScrub.isScrubbable($0.id) && $0.frame.contains(local) })
-    }
-}
-
-extension ChatLoomDrawnText.Role {
-    init(_ role: ChatLoomDrawnRowChrome.DrawnText.Role) {
-        switch role {
-        case .name: self = .name
-        case .forward: self = .forward
-        case .badge: self = .badge
-        case .time: self = .time
-        case .other: self = .other
-        }
-    }
-}
-
-extension ChatLoomTextBubble {
-    static func drawnTexts(body: Text?, time: Text?, stamp: CGRect, parts: [Part], richTexts: [ChatLoomDrawnText],
-                           chrome: ChatLoomDrawnRowChrome?) -> [ChatLoomDrawnText] {
-        var texts: [ChatLoomDrawnText] = []
-        for part in parts {
-            let frame = CGRect(origin: part.text.origin, size: part.text.drawingSize)
-            switch part.suffix {
-            case "n": texts.append(ChatLoomDrawnText(frame: frame, layout: part.text.layout, role: .name, selectable: false))
-            case "b": texts.append(ChatLoomDrawnText(frame: frame, layout: part.text.layout, role: .badge, selectable: false))
-            case "f": texts.append(ChatLoomDrawnText(frame: frame, layout: part.text.layout, role: .forward, selectable: false))
-            default: break
-            }
-        }
-        let chromeTexts = chrome?.texts ?? []
-        texts += chromeTexts.filter { $0.role != .time }.map { ChatLoomDrawnText(frame: $0.frame, layout: $0.layout, role: .init($0.role), selectable: $0.selectable) }
-        if let body {
-            let bodyIsRichPlaceholder = (body.layout as? TextViewLayout).flatMap(ChatLoomDrawnRichTextHost.entry) != nil
-            texts.append(ChatLoomDrawnText(frame: CGRect(origin: body.origin, size: body.drawingSize), layout: body.layout, role: .body, selectable: !bodyIsRichPlaceholder))
-        }
-        for part in parts where part.suffix.hasPrefix("t") {
-            texts.append(ChatLoomDrawnText(frame: CGRect(origin: part.text.origin, size: part.text.drawingSize), layout: part.text.layout, role: .body))
-        }
-        texts += richTexts
-        if let date = chromeTexts.last(where: { $0.role == .time }) {
-            texts.append(ChatLoomDrawnText(frame: date.frame, layout: date.layout, role: .time, selectable: false))
-        } else if let time {
-            texts.append(ChatLoomDrawnText(frame: stamp, layout: time.layout, role: .time, selectable: false))
-        }
-        return texts
-    }
-}
-
-extension ChatLoomDrawnRows {
-    func imageChain(context: any AccountContextProtocol, base: LoomImageSource?) -> LoomImageSource? {
-        var source: LoomImageSource? = images.chrome.attach(fallback: base)
-        source = inlineEmoji.attach(context: context, fallback: source)
-        let service = ChatLoomDrawnServiceAssets(owner: self, fallback: source)
-        serviceState.assets = service
-        source = visual.attach(fallback: service)
-        if let audio = ChatLoomDrawnAudioLive.live(for: self) { source = audio.images.attach(fallback: source) }
-        return source
     }
 }

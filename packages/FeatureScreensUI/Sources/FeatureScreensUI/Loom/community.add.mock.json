@@ -1,0 +1,8 @@
+{
+  "state": {"communityId": "8", "peerId": "5", "chats": [{"id": "5", "title": "Design Review", "avatar": "peer:5"}], "memberCount": 42},
+  "scenarios": {
+    "hidden": {"state": {"chats": [{"id": "5", "title": "Design Review", "avatar": "peer:5"}], "memberCount": 0, "visible": false}},
+    "saving": {"state": {"chats": [{"id": "5", "title": "Design Review", "avatar": "peer:5"}], "memberCount": 42, "phase": "saving"}},
+    "loading": {"state": {"chats": [], "memberCount": null}}
+  }
+}

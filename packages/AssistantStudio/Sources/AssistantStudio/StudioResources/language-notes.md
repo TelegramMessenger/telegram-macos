@@ -1,0 +1,13 @@
+## Notes for add-ons
+- Files start with `import telegram`, `import store`, `import plugin`, `import network` as needed.
+- `state x = default from source(...)` binds a live source; `on change(name)` runs when a source slot changes.
+- Buttons call handlers with emit("name", args…); declare `on name(args) { … }`.
+- `let res = await telegram.write.sendText(peerId, text)` proposes a foreground write inside `try { … } catch err { … }` (needs messages.write); `res.undoToken` can be passed to `await telegram.write.undo(token)` when present. Both proposals require user approval in Telegram.
+- `let ok = await plugin.request("messages.read")` asks the user for a declared permission (foreground only).
+- `store.set(key, value)`, `state saved = "" from store.watch(key, "")` keep data between sessions (needs store).
+- `await network.get(url)` returns text from an allowed host (needs a network:<host> permission).
+- `plugin.notify(text)` (needs notifications), `plugin.openPanel(entryId)` opens a declared panel.
+- `plugin.remember(key, value)` keeps a small value without asking (up to {{rememberedKeys}} keys of {{rememberedValueBytes}} bytes, for example a dragged position) and `state pos = … from plugin.recall(key, fallback)` reads it live after a relaunch.
+- `plugin.overlay(name, payload)` signals this add-on's open overlays, also from background handlers; the overlay declares `on overlay(name, payload) { … }`.
+- Localize with l10n("Key") and l10n/en.json, l10n/<lang>.json when the user writes in another language.
+- Games (input capture): the player clicks the game to focus it, then keys reach `on key(code, down)` and Esc gives control back (the game still gets `on key("escape")`). For mouse look put `.onLook { yaw = yaw + dx * 0.2 }` on the game view: that click also locks the pointer, `locked` says whether it is captured, and scrolls or pinches over a focused game go to its onScroll, onSwipe, onMagnify and onRotate instead of the chat. Telegram shows "Press Esc to exit" by itself; don't draw your own.

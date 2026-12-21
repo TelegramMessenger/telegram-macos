@@ -1,0 +1,272 @@
+import "./monetization.transactions.loom"
+title "Fragment.Stars.Title"
+meta analytics = "peer_info.stars_balance"
+meta priority = "medium"
+
+import format
+import monetization
+import navigate
+import time
+import ui
+
+state peerId = ""
+state dashboard = ["loaded": false, "chart": nil] from monetization.stars(peerId)
+state mode = "all"
+state clockRunning = false
+state checking = false
+state now = 0 from time.now(500, clockRunning)
+
+func modes() = ["all"] + (count(dashboard.pages.incoming.rows) > 0 ? ["incoming"] : []) + (count(dashboard.pages.outgoing.rows) > 0 ? ["outgoing"] : [])
+func filterTitle(key) = l10n(["all": "Star.List.Transactions.All", "incoming": "Star.List.Transactions.Incoming", "outgoing": "Star.List.Transactions.Outgoing"][key])
+func remaining() = dashboard.withdrawalDeadline == nil ? -1 : dashboard.withdrawalDeadline - floor(now + (dashboard.clockOffset ?? 0))
+func availablePositive() = (dashboard.available ?? 0) > 0 || ((dashboard.available ?? 0) == 0 && (dashboard.availableNanos ?? 0) > 0)
+func canWithdraw() = dashboard.withdrawEnabled && availablePositive() && (dashboard.withdrawalDeadline == nil || (now > 0 && remaining() < 0))
+func countdown(seconds) = seconds < 600 ? "0" + format.duration(seconds) : format.duration(seconds)
+func decimalPoint(value) = findIndex(range(utf16(value)), i => substring(value, i, i + 1) == ".")
+func usdSpans(value, prefix) = decimalPoint(value) < 0 ? [["text": prefix + value, "size": 13, "color": "secondary"]] : [["text": prefix + substring(value, 0, decimalPoint(value)), "size": 13, "color": "secondary"], ["text": substring(value, decimalPoint(value)), "size": 13 / 1.5, "color": "secondary"]]
+func transactionIcon(source) = ["appStore": "theme:Icon_StarTransaction_Row_Stars", "playMarket": "theme:Icon_StarTransaction_Row_Android", "premiumBot": "theme:Icon_StarTransaction_Row_PremiumBot", "apiLimitExtension": "theme:Icon_StarTransaction_Row_PaidBroadcast"][source] ?? "theme:Icon_StarTransaction_Row_Fragment"
+
+on change(slot) {
+    if slot == "dashboard" {
+        if !contains(modes(), mode) { mode = "all" }
+        clockRunning = remaining() >= 0
+    }
+    if slot == "now" && remaining() < 0 { clockRunning = false }
+}
+
+on select(id, index) {
+    if id == "transactions" && index >= 0 && index < count(modes()) { mode = modes()[index] }
+}
+
+on open(id) {
+    if id == "showMore" && dashboard.pages[mode].canLoadMore && !dashboard.pages[mode].loading { monetization.loadMore(peerId, mode) }
+}
+
+on withdrawChosen(amount) {
+    if amount != nil && amount > 0 && !checking {
+        checking = true
+        try {
+            await monetization.checkWithdrawal()
+            emit("withdrawChecked", amount, "none")
+        } catch err {
+            emit("withdrawChecked", amount, err)
+        }
+    }
+}
+
+on withdrawChecked(amount, result) {
+    checking = false
+    if result == "tooFresh" { ui.info(l10n("Monetization.Withdraw.Error.Text")) }
+    if result == "unknown" { ui.info(l10n("UnknownError")) }
+    if result == "password" {
+        monetization.authorizeWithdrawal(peerId, "withdrawalURL", amount, l10n("Monetization.Withdraw.EnterPassword.Title"), l10n("Monetization.Withdraw.EnterPassword.Text"), l10n("Login.FloodWait"), l10n("Monetization.Withdraw.Error.Text"), "")
+    }
+}
+
+on withdrawalURL(url) { if url != "" { navigate.link(url) } }
+on link(url) { navigate.link(url) }
+
+component OverviewAmount(stars, usd, label) {
+    let amount = format.currency(stars, "XTR")
+    VStack(spacing: 2, alignment: .leading) {
+        ZStack(alignment: .topLeading) {
+            Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(y: -3)
+            MeasuredText(spans: [["text": amount, "size": 15, "weight": "medium"]] + usdSpans(usd, " ≈")).padding(leading: 22)
+        }.fillWidth()
+        Label(text: label, role: .secondary)
+    }.padding(h: rowInset, v: 12).fillWidth().accessibility(label, value: amount + " " + l10n("VoiceOver.Common.Stars") + ", ≈" + usd)
+}
+
+component BalanceAction(label, enabled, seconds = -1, loading = false) {
+    ButtonFrame(kind: .primary, shape: .capsule) {
+        if seconds >= 0 {
+            ZStack(alignment: .top) {
+                Label(text: label, role: .primary, tone: .onAccent).lineLimit(1).padding(top: 5)
+                HStack(spacing: 2) {
+                    Picture(name: "icon.starsWithdrawLock").frame(width: 12, height: 12)
+                    Label(text: countdown(seconds), role: .small, tone: .onAccent)
+                }.pixelCenter("floor").padding(top: 22)
+            }.frame(height: 40).fillWidth()
+        } else if loading {
+            ButtonLoading(loading: true) { Label(text: label, role: .primary, tone: .onAccent).lineLimit(1).fillWidth().textAlign(.center).frame(height: 40) }
+        } else {
+            Label(text: label, role: .primary, tone: .onAccent).lineLimit(1).fillWidth().textAlign(.center).frame(height: 40)
+        }
+    }.frame(height: 40, alignment: .top).grow().pressScale(1.03).pressOpacity(1).disabled(!enabled).busy(loading)
+}
+
+func dashboardAvailableUsd() = dashboard.availableUSD ?? starsUsd(dashboard.available ?? 0, dashboard.availableNanos ?? 0, dashboard.usdRate ?? 0)
+func dashboardCurrentUsd() = dashboard.currentUSD ?? starsUsd(dashboard.current ?? 0, dashboard.currentNanos ?? 0, dashboard.usdRate ?? 0)
+
+component BalanceCard() {
+    let available = format.currency(dashboard.available ?? 0, "XTR")
+    let usd = dashboardAvailableUsd()
+    Card(trailing: 0) {
+        ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Media("lottie:star_currency_new:once").frame(width: 46, height: 46).offset(y: -3)
+                    TintedLabel(text: available, font: 40, weight: "medium")
+                }.pixelCenter("floor").accessibility(available + " " + l10n("VoiceOver.Common.Stars"), value: "≈" + usd)
+                MeasuredText(spans: usdSpans(usd, "≈")).offset(y: -4)
+            }.padding(top: 12).fillWidth()
+            VStack(spacing: 0) {
+                Spacer()
+                HStack(spacing: 10) {
+                    BalanceAction(label: l10n("Monetization.BalanceWithdraw.Stars"), enabled: canWithdraw(), seconds: now > 0 ? remaining() : -1, loading: checking).id("withdraw").onTap { if canWithdraw() && !checking { ui.open("monetization.withdraw", ["peerId": peerId, "openingBalance": dashboard.available ?? 0], "modal", "withdrawChosen") } }
+                    if dashboard.showAds {
+                        BalanceAction(label: l10n("Stars.Balance.BuyAds"), enabled: dashboard.adsUrl != nil).id("ads").onTap { if dashboard.adsUrl != nil { navigate.link(dashboard.adsUrl) } }
+                    }
+                }.fillWidth().padding(h: rowInset, bottom: 14)
+            }.fillWidth().fillHeight()
+        }.frame(height: 147).fillWidth()
+    }
+}
+
+component TransactionRow(row) {
+    let label = transactionTitle(row)
+    let desc = transactionDetail(row, false) ?? ""
+    let date = transactionDate(row)
+    let negative = txValueNegative(row)
+    let amount = (negative ? "" : "+") + txAmountText(row)
+    let tint = negative ? "red" : "green"
+    HStack(spacing: 10) {
+        ZStack(alignment: .leading) {
+            if row.image != "" {
+                RevenueAvatar(image: row.image)
+            } else {
+                Picture(name: transactionIcon(row.source)).frame(width: 40, height: 40)
+            }
+        }.frame(width: 44).pixelCenter("floor")
+        VStack(spacing: 0, alignment: .leading) {
+            Label(text: label, role: .listMedium).lineLimit(1)
+            if desc != "" {
+                ZStack(alignment: .bottomLeading) {
+                    if row.preview != nil {
+                        ZStack(alignment: .bottomLeading) {
+                            Media("emoji:" + row.preview).frame(width: 18, height: 18)
+                        }.frame(width: 18, height: 16, alignment: .bottomLeading)
+                    }
+                    Label(text: desc).padding(leading: row.preview != nil ? 22 : 0)
+                }.padding(top: 2)
+            }
+            Label(text: date, role: .secondary).padding(top: desc != "" ? 2 : 4)
+        }.padding(v: 7).grow()
+        HStack(spacing: 4) {
+            TintedLabel(text: amount, font: 13, ink: tint, weight: "medium").lineLimit(1)
+            if row.isTon {
+                TintedMedia(name: "lottie:ton_logo:once", ink: tint).frame(width: 16, height: 16)
+            } else {
+                Media("lottie:star_currency_new:once").frame(width: 16, height: 16)
+            }
+        }.pixelCenter("floor")
+    }.padding(h: 10).frame(minHeight: 50).fillWidth().pixelCenter("floor").pressScale(1.03).pressOpacity(1)
+        .accessibility(label, role: "button", value: amount + " " + (row.isTon ? "TON" : l10n("VoiceOver.Common.Stars")) + (desc == "" ? "" : ", " + desc) + ", " + date)
+        .id(row.id).onTap { monetization.openTransaction(peerId, row.id) }
+}
+
+component SkeletonShape(width, height, radius) {
+    SkeletonBlock(radius: radius).frame(width: width, height: height)
+}
+
+component OverviewSkeleton() {
+    VStack(spacing: 7, alignment: .leading) {
+        SkeletonShape(width: 150, height: 16, radius: 6)
+        SkeletonShape(width: 96, height: 10, radius: 5)
+    }.padding(h: rowInset, top: 13, bottom: 14).frame(height: 61, alignment: .top).fillWidth().accessibility(l10n("VoiceOver.Common.Loading"))
+}
+
+Screen {
+    HStack(spacing: 0) {
+        VStack(spacing: 0, alignment: .leading) {
+            if !dashboard.loaded {
+                if dashboard.chart != nil {
+                    SectionGap()
+                    Header(text: l10n("Fragment.Stars.RevenueTitle"))
+                    StatsChart(chart: dashboard.chart).id("revenueChart")
+                }
+                SectionGap()
+                Header(text: l10n("Fragment.Stars.Overvew"))
+                Card(trailing: 0) {
+                    ZStack(alignment: .bottomLeading) {
+                        OverviewSkeleton()
+                        RowSeparator()
+                    }
+                    OverviewSkeleton()
+                }
+                SectionGap()
+                Header(text: l10n("Fragment.Stars.BalanceTitle"))
+                Card(trailing: 0) {
+                    VStack(spacing: 8) {
+                        SkeletonShape(width: 160, height: 30, radius: 10).padding(top: 20)
+                        SkeletonShape(width: 90, height: 10, radius: 5)
+                        Spacer()
+                        SkeletonBlock(radius: 10).frame(height: 40).fillWidth().margin(bottom: 24)
+                    }.padding(h: rowInset).frame(height: 147).fillWidth()
+                }
+                SectionGap()
+                Header(text: l10n("Monetization.TransactionsTitle"))
+                Card(trailing: 0) {
+                    for i in range(3) key i {
+                        HStack(spacing: 10) {
+                            SkeletonShape(width: 36, height: 36, radius: 18)
+                            VStack(spacing: 7, alignment: .leading) {
+                                SkeletonShape(width: 120, height: 11, radius: 5.5)
+                                SkeletonShape(width: 72, height: 9, radius: 4.5)
+                            }
+                            Spacer()
+                            SkeletonShape(width: 58, height: 11, radius: 5.5)
+                        }.padding(h: rowInset).frame(height: 50).fillWidth()
+                        if i < 2 { RowSeparator() }
+                    }
+                }
+            } else {
+                if dashboard.chart != nil && dashboard.chart.state != "empty" {
+                    SectionGap()
+                    Header(text: l10n("Fragment.Stars.RevenueTitle"))
+                    StatsChart(chart: dashboard.chart).id("revenueChart")
+                }
+                SectionGap()
+                Header(text: l10n("Fragment.Stars.Overvew"))
+                Card(trailing: 0) {
+                    ZStack(alignment: .bottomLeading) {
+                        OverviewAmount(stars: dashboard.available ?? 0, usd: dashboardAvailableUsd(), label: l10n("Fragment.Stars.AvailableBalance"))
+                        RowSeparator()
+                    }
+                    OverviewAmount(stars: dashboard.current ?? 0, usd: dashboardCurrentUsd(), label: l10n("Fragment.Stars.TotalCurrent"))
+                }
+                SectionGap()
+                Header(text: l10n("Fragment.Stars.BalanceTitle"))
+                BalanceCard()
+                Footer(text: l10n("Fragment.Stars.WithdrawInfo"))
+                if count(dashboard.pages.all.rows) > 0 {
+                    let filters = modes()
+                    let page = dashboard.pages[mode]
+                    SectionGap()
+                    Header(text: l10n("Monetization.TransactionsTitle"))
+                    Card(trailing: page.canLoadMore && !page.loading ? 1 : 0) {
+                        ZStack(alignment: .bottomLeading) {
+                            TabStrip(tabs: map(filters, key => filterTitle(key)), selected: findIndex(filters, key => key == mode), height: 50, size: 13, border: "clear", id: "transactions")
+                            RowSeparator()
+                        }
+                        List(spacing: 0) {
+                            for row, i in page.rows key row.id {
+                                ZStack(alignment: .bottomLeading) {
+                                    TransactionRow(row: row)
+                                    if i + 1 < count(page.rows) || page.loading || page.canLoadMore {
+                                        RowSeparator(inset: 50)
+                                    }
+                                }
+                            }
+                        }
+                        if page.loading {
+                            HStack { BusyIndicator(variant: .standard) }.frame(height: 40).fillWidth().id("loadingMore")
+                        } else {
+                            if page.canLoadMore { ActionRow(title: l10n("Fragment.Stars.ShowMore"), id: "showMore") }
+                        }
+                    }
+                }
+            }
+        }.frame(maxWidth: 640)
+    }.fillWidth().justify(.center)
+}

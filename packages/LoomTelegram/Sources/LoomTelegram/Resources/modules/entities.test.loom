@@ -1,0 +1,114 @@
+test "Text without entities is one plain run" {
+    expect(spans("Hello", [], [:]) == [["text": "Hello"]])
+    expect(spans("", [["type": "bold", "offset": 0, "length": 3]], [:]) == [])
+    expect(spans(nil, nil, [:]) == [])
+}
+
+test "Emphasis entities become span styles" {
+    expect(spans("ab", [["type": "bold", "offset": 0, "length": 1]], [:]) == [["text": "a", "weight": "semibold"], ["text": "b"]])
+    expect(spans("ab", [["type": "italic", "offset": 1, "length": 1]], [:]) == [["text": "a"], ["text": "b", "italic": true]])
+    expect(spans("ab", [["type": "underline", "offset": 0, "length": 2]], [:]) == [["text": "ab", "underline": true]])
+    expect(spans("ab", [["type": "strikethrough", "offset": 0, "length": 2]], [:]) == [["text": "ab", "strike": true]])
+    expect(spans("ab", [["type": "spoiler", "offset": 0, "length": 2]], [:]) == [["text": "ab", "spoiler": true]])
+}
+
+test "Code is monospaced and copyable, pre is monospaced with its own colour" {
+    expect(spans("x code", [["type": "code", "offset": 2, "length": 4]], [:]) == [["text": "x "], ["text": "code", "mono": true, "color": "monospacedCode", "link": "2"]])
+    expect(spans("x code", [["type": "code", "offset": 2, "length": 4]], ["copyCode": false]) == [["text": "x "], ["text": "code", "mono": true, "color": "monospacedCode"]])
+    expect(spans("let a", [["type": "pre", "offset": 0, "length": 5, "language": "swift"]], [:])
+        == [["text": "let a", "mono": true, "color": "monospacedPre", "quote": ["id": "pre:0", "color": "accent", "code": true,
+            "header": "swift", "link": "pre:0", "icon": "theme:Icon_CopyCode"]]])
+}
+
+test "Every link kind is a palette coloured link with an action id" {
+    expect(spans("go t.me", [["type": "url", "offset": 3, "length": 4]], [:]) == [["text": "go "], ["text": "t.me", "color": "link", "link": "3"]])
+    expect(spans("site", [["type": "textUrl", "offset": 0, "length": 4, "url": "https://t.me"]], [:]) == [["text": "site", "color": "link", "link": "0"]])
+    expect(spans("@durov", [["type": "mention", "offset": 0, "length": 6]], [:]) == [["text": "@durov", "color": "link", "link": "0"]])
+    expect(spans("Pavel", [["type": "textMention", "offset": 0, "length": 5, "peer": "1"]], [:]) == [["text": "Pavel", "color": "link", "link": "0"]])
+    expect(spans("#tag", [["type": "hashtag", "offset": 0, "length": 4]], [:]) == [["text": "#tag", "color": "link", "link": "0"]])
+    expect(spans("$TON", [["type": "cashtag", "offset": 0, "length": 4]], [:]) == [["text": "$TON", "color": "link", "link": "0"]])
+    expect(spans("/start", [["type": "botCommand", "offset": 0, "length": 6]], [:]) == [["text": "/start", "color": "link", "link": "0"]])
+    expect(spans("a@b.c", [["type": "email", "offset": 0, "length": 5]], [:]) == [["text": "a@b.c", "color": "link", "link": "0"]])
+    expect(spans("+1 555", [["type": "phone", "offset": 0, "length": 6]], [:]) == [["text": "+1 555", "color": "link", "link": "0"]])
+    expect(spans("4111", [["type": "bankCard", "offset": 0, "length": 4]], [:]) == [["text": "4111", "color": "link", "link": "0"]])
+}
+
+test "Custom emoji keep their file id and quotes become block quotes" {
+    expect(spans("a🙂", [["type": "customEmoji", "offset": 1, "length": 2, "fileId": "42"]], [:]) == [["text": "a"], ["text": "🙂", "emoji": "42"]])
+    expect(spans("quote", [["type": "quote", "offset": 0, "length": 5]], [:]) == [["text": "quote", "quote": ["id": "quote:0", "color": "accent"]]])
+    expect(spans("quote", [["type": "quote", "offset": 0, "length": 5]], ["quoteColor": "text"]) == [["text": "quote", "quote": ["id": "quote:0", "color": "text"]]])
+}
+
+test "A style can drop custom emoji, quotes and code copying" {
+    expect(spans("a🙂", [["type": "customEmoji", "offset": 1, "length": 2, "fileId": "42"]], ["customEmoji": [:]]) == [["text": "a🙂"]])
+    expect(spans("quote", [["type": "quote", "offset": 0, "length": 5]], ["quote": [:]]) == [["text": "quote"]])
+    expect(spans("12:00", [["type": "date", "offset": 0, "length": 5, "date": 1]], [:]) == [["text": "12:00"]])
+    expect(spans("ab", [["type": "bold", "offset": 0, "length": 1], ["type": "spoiler", "offset": 1, "length": 1]], ["only": ["spoiler"]]) == [["text": "a"], ["text": "b", "spoiler": true]])
+}
+
+test "A record without a type is already a mark and keeps its span fields" {
+    expect(spans("Note: x", [["offset": 0, "length": 5, "weight": "bold"], ["offset": 5, "length": 2, "color": "#8e8e93"]], ["base": ["size": 13]])
+        == [["text": "Note:", "size": 13, "weight": "bold"], ["text": " x", "size": 13, "color": "#8e8e93"]])
+}
+
+test "Overlapping entities combine and offsets count UTF-16 units" {
+    expect(spans("bold link", [["type": "bold", "offset": 0, "length": 9], ["type": "url", "offset": 5, "length": 4]], [:])
+        == [["text": "bold ", "weight": "semibold"], ["text": "link", "weight": "semibold", "color": "link", "link": "5"]])
+    expect(spans("👍 ok", [["type": "italic", "offset": 3, "length": 2]], [:]) == [["text": "👍 "], ["text": "ok", "italic": true]])
+    expect(spans("ab", [["type": "unknown", "offset": 0, "length": 1], ["type": "bold"]], [:]) == [["text": "ab"]])
+}
+
+test "A style replaces the fields of a kind, of every link, the base and the link prefix" {
+    expect(spans("b u", [["type": "bold", "offset": 0, "length": 1], ["type": "url", "offset": 2, "length": 1]],
+        ["bold": ["weight": "bold"], "link": ["color": "accent"], "base": ["size": 13], "linkPrefix": "ext:"])
+        == [["text": "b", "size": 13, "weight": "bold"], ["text": " ", "size": 13], ["text": "u", "size": 13, "color": "accent", "link": "ext:2"]])
+    expect(spans("u", [["type": "url", "offset": 0, "length": 1]], ["url": ["underline": true]]) == [["text": "u", "underline": true, "link": "0"]])
+    expect(spans("m", [["type": "medium", "offset": 0, "length": 1]], ["medium": ["weight": "medium"]]) == [["text": "m", "weight": "medium"]])
+}
+
+test "Links resolve back to their entity and value" {
+    expect(entityAt([["type": "bold", "offset": 0, "length": 2], ["type": "textUrl", "offset": 3, "length": 4, "url": "https://t.me"], ["type": "mention", "offset": 8, "length": 3]], "3", [:]).url == "https://t.me")
+    expect(entityAt([["type": "bold", "offset": 0, "length": 2], ["type": "textUrl", "offset": 3, "length": 4, "url": "https://t.me"], ["type": "mention", "offset": 8, "length": 3]], "0", [:]) == nil)
+    expect(entityAt([["type": "bold", "offset": 0, "length": 2], ["type": "textUrl", "offset": 3, "length": 4, "url": "https://t.me"], ["type": "mention", "offset": 8, "length": 3]], "ext:8", ["linkPrefix": "ext:"]).type == "mention")
+    expect(linkValue("hi site @me", entityAt([["type": "bold", "offset": 0, "length": 2], ["type": "textUrl", "offset": 3, "length": 4, "url": "https://t.me"], ["type": "mention", "offset": 8, "length": 3]], "3", [:])) == "https://t.me")
+    expect(linkValue("hi site @me", entityAt([["type": "bold", "offset": 0, "length": 2], ["type": "textUrl", "offset": 3, "length": 4, "url": "https://t.me"], ["type": "mention", "offset": 8, "length": 3]], "8", [:])) == "@me")
+    expect(linkText("👍 @me", ["offset": 3, "length": 3]) == "@me")
+}
+
+test "Inert text keeps link colours without link targets, and TON addresses are links" {
+    expect(spans("a b", [["type": "url", "offset": 0, "length": 1], ["type": "code", "offset": 2, "length": 1]], ["inert": true]) == [["text": "a", "color": "link"], ["text": " "], ["text": "b", "mono": true, "color": "monospacedCode"]])
+    expect(spans("UQ", [["type": "tonAddress", "offset": 0, "length": 2]], [:]) == [["text": "UQ", "color": "link", "link": "0"]])
+}
+
+test "A formatted date keeps source offsets for the next custom action" {
+    expect(spans("👍 D 1:23", [["type": "date", "date": 1700000000, "format": ["pattern": "yyyy"], "offset": 3, "length": 1],
+        ["type": "custom", "offset": 5, "length": 4, "value": 83], ["type": "bold", "offset": 3, "length": 6]], ["linkPrefix": "tap:"])
+        == [["text": "👍 "], ["text": formatDate(1700000000, ["pattern": "yyyy"]), "link": "tap:3", "color": "link", "weight": "semibold"],
+            ["text": " ", "weight": "semibold"], ["text": "1:23", "link": "tap:5", "color": "link", "weight": "semibold"]])
+    expect(linkValue("👍 D 1:23", entityAt([["type": "custom", "offset": 5, "length": 4, "value": 83]], "tap:5", ["linkPrefix": "tap:"])) == 83)
+    expect(spans("A", [["type": "custom", "offset": 0, "length": 1]], [:]) == [["text": "A"]])
+    expect(spans("A", [["type": "custom", "offset": 0, "length": 1, "value": 0, "replacement": "Start"]], ["inert": true]) == [["text": "Start", "color": "link"]])
+}
+
+test "Inserted dates and relative dates use separate display and action values" {
+    expect(spans("x", [["type": "date", "offset": 0, "length": 0, "replacement": "Today ", "date": 42], ["type": "url", "offset": 0, "length": 1]], [:])
+        == [["text": "Today ", "color": "link", "link": "date:0"], ["text": "x", "color": "link", "link": "0"]])
+    expect(linkValue("x", entityAt([["type": "date", "date": 42, "replacement": "Today ", "offset": 0, "length": 0]], "date:0", [:])) == 42)
+    expect(spans("D", [["type": "date", "offset": 0, "length": 1, "date": 42, "format": "relative"]], ["now": 3600, "inert": true])
+        == [["text": relativeDate(42, 3600), "color": "link"]])
+}
+
+test "Preformatted headers copy the whole source block and respect presentation overrides" {
+    expect(linkValue("x a\nb", entityAt([["type": "pre", "offset": 2, "length": 3]], "tap:pre:2", ["linkPrefix": "tap:"])) == "a\nb")
+    expect(spans("a\nb", [["type": "pre", "offset": 0, "length": 3]], ["inert": true])
+        == [["text": "a\nb", "mono": true, "color": "monospacedPre", "quote": ["id": "pre:0", "code": true, "color": "accent", "header": codeTitle("")]]])
+    expect(codeTitle("abcdefghijklmnop") == "abcdefghijkl...")
+    expect(spans("let a", [["type": "pre", "offset": 0, "length": 5, "language": "swift"]], ["pre": ["mono": true]]) == [["text": "let a", "mono": true]])
+    expect(entityAt([["type": "pre", "offset": 0, "length": 1]], "pre:0", ["copyCode": false]) == nil)
+}
+
+test "Hosted captions can keep resolved labels and native actions" {
+    expect(spans("Today 1:23", [["type": "date", "date": 42, "offset": 0, "length": 5], ["type": "custom", "offset": 6, "length": 4]],
+        ["inert": true, "date": ["color": "link"], "custom": ["color": "link"]])
+        == [["text": "Today", "color": "link"], ["text": " "], ["text": "1:23", "color": "link"]])
+}

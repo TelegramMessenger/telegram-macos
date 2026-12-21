@@ -1,25 +1,24 @@
-import Cocoa
-import TGUIKit
+import QuartzCore
+import LoomAppKit
 import TelegramCore
 import SwiftSignalKit
-import ColorPalette
 import TelegramTheme
+import ThemeSettings
+import ColorPalette
+import InputDataUI
 import TelegramContext
 import LoomUI
+import LoomCore
 
 public final class LoomThemeThumbnails: LoomImageSource {
     private final class Load {
         let key: String
-        let size: CGSize
-        let scale: CGFloat
         let update: (CGImage?, Bool) -> Void
         let disposable = MetaDisposable()
         var hasImage = false
 
-        init(key: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) {
+        init(key: String, update: @escaping (CGImage?, Bool) -> Void) {
             self.key = key
-            self.size = size
-            self.scale = scale
             self.update = update
         }
 
@@ -40,6 +39,8 @@ public final class LoomThemeThumbnails: LoomImageSource {
         return cache
     }()
 
+    var thumbSource: AppearanceThumbSource = .general
+    private var bubbled: Bool { thumbSource == .widget || presentation.bubbled }
     private let context: any AccountContextProtocol
     private let fallback: LoomImageSource?
     private var presentation: TelegramPresentationTheme
@@ -71,31 +72,45 @@ public final class LoomThemeThumbnails: LoomImageSource {
     public func hasThumbnail(_ key: String) -> Bool {
         guard let source = themes[key] else { return false }
         var image: CGImage?
-        _ = cachedThemeThumb(source: source, bubbled: presentation.bubbled).start(next: { image = $0?.image })
+        _ = cachedThemeThumb(source: source, bubbled: bubbled, thumbSource: thumbSource).start(next: { image = $0?.image })
         return image != nil
     }
 
     public func installSource(_ key: String) -> InstallThemeSource? {
         guard let source = themes[key] else { return nil }
-        return LoomThemeThumbnails.installed.object(forKey: LoomThemeThumbnails.cacheKey(source, bubbled: presentation.bubbled))?.source
+        return LoomThemeThumbnails.installed.object(forKey: cacheKey(source))?.source
+    }
+
+    func palettes(_ sources: [(key: String, source: ThemeSource)]) -> Value {
+        var values: [String: Value] = [:]
+        for (key, _) in sources {
+            if let palette = installSource(key)?.thumbnailPalette {
+                values[key] = themeThumbnailPalette(palette)
+            }
+        }
+        return .record(values)
+    }
+
+    private static func owns(_ name: String) -> Bool {
+        name.hasPrefix(prefix) && !name.dropFirst(prefix.count).contains(":")
     }
 
     public func handles(_ name: String) -> Bool {
-        name.hasPrefix(LoomThemeThumbnails.prefix) || fallback?.handles(name) == true
+        LoomThemeThumbnails.owns(name) || fallback?.handles(name) == true
     }
 
     public func appliesTransforms(_ name: String) -> Bool {
-        name.hasPrefix(LoomThemeThumbnails.prefix) || fallback?.appliesTransforms(name) == true
+        !LoomThemeThumbnails.owns(name) && fallback?.appliesTransforms(name) == true
     }
 
     public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(LoomThemeThumbnails.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update) }
+        guard LoomThemeThumbnails.owns(name) else { return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update) }
         return loadImage(name, size: size, scale: scale, update: update)
     }
 
     public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(LoomThemeThumbnails.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
-        let load = Load(key: String(name.dropFirst(LoomThemeThumbnails.prefix.count)), size: size, scale: scale, update: update)
+        guard LoomThemeThumbnails.owns(name) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
+        let load = Load(key: String(name.dropFirst(LoomThemeThumbnails.prefix.count)), update: update)
         let id = ObjectIdentifier(load)
         loads[load.key, default: [:]][id] = load
         start(load)
@@ -113,54 +128,79 @@ public final class LoomThemeThumbnails: LoomImageSource {
             load.update(nil, false)
             return
         }
-        let bubbled = presentation.bubbled
-        let centered: Bool
-        let cloud: Bool
-        switch source {
-        case .local:
-            centered = false
-            cloud = false
-        case let .cloud(theme):
-            centered = theme.file == nil
-            cloud = true
+        let bubbled = self.bubbled
+        let thumbSource = self.thumbSource
+        let cloud: Bool = switch source {
+        case .local: false
+        case .cloud: true
         }
-        let size = load.size, scale = load.scale
         var cached: CGImage?
-        _ = cachedThemeThumb(source: source, bubbled: bubbled).start(next: { cached = $0?.image })
+        _ = cachedThemeThumb(source: source, bubbled: bubbled, thumbSource: thumbSource).start(next: { cached = $0?.image })
         if let cached = cached {
             load.hasImage = true
-            load.update(centered ? LoomThemeThumbnails.fit(cached, size: size, scale: scale, centered: true) : cached, false)
+            load.update(cached, false)
         }
         let animated = cloud && !load.hasImage
-        let key = LoomThemeThumbnails.cacheKey(source, bubbled: bubbled)
-        let signal = themeAppearanceThumbAndData(context: context, bubbled: bubbled, parent: presentation.colors, source: source) |> deliverOnMainQueue
+        let key = cacheKey(source)
+        let signal = themeAppearanceThumbAndData(context: context, bubbled: bubbled, parent: presentation.colors, source: source, thumbSource: thumbSource) |> deliverOnMainQueue
         load.disposable.set(signal.start(next: { [weak self, weak load] result, data in
-            cacheThemeThumb(result, source: source, bubbled: bubbled)
+            cacheThemeThumb(result, source: source, bubbled: bubbled, thumbSource: thumbSource)
+            let changed = LoomThemeThumbnails.installed.object(forKey: key)?.source != data
             LoomThemeThumbnails.installed.setObject(Installed(data), forKey: key)
             guard let load = load else { return }
             let first = !load.hasImage
             load.hasImage = true
-            load.update(centered ? LoomThemeThumbnails.fit(result.image, size: size, scale: scale, centered: true) : result.image, animated)
-            if first { self?.onLoad?(load.key) }
+            load.update(result.image, animated)
+            if first || changed { self?.onLoad?(load.key) }
         }))
     }
 
-    private static func cacheKey(_ source: ThemeSource, bubbled: Bool) -> NSString {
-        String(PhotoCacheKeyEntry.theme(source, bubbled, .general).hashValue) as NSString
+    private func cacheKey(_ source: ThemeSource) -> NSString {
+        String(PhotoCacheKeyEntry.theme(source, bubbled, thumbSource).hashValue) as NSString
+    }
+}
+
+extension LoomThemeThumbnails {
+    public static func preferredTheme(_ call: LoomCall, _ id: String) -> DefaultTheme? {
+        guard let images = call.ownerScreen?.images as? LoomThemeThumbnails, let source = images.installSource(id) else { return nil }
+        switch source {
+        case let .local(palette): return DefaultTheme(local: palette.parent, cloud: nil)
+        case let .cloud(theme, cached):
+            guard let cached else { return nil }
+            let wallpaper = AssociatedWallpaper(cloud: cached.cloudWallpaper, wallpaper: cached.wallpaper)
+            return DefaultTheme(local: cached.palette.parent, cloud: DefaultCloudTheme(cloud: theme, palette: cached.palette, wallpaper: wallpaper))
+        }
     }
 
-    static func fit(_ image: CGImage?, size: CGSize, scale: CGFloat, centered: Bool) -> CGImage? {
-        guard let image = image else { return nil }
-        let width = Int((size.width * scale).rounded()), height = Int((size.height * scale).rounded())
-        guard width > 0, height > 0, let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return image }
-        ctx.interpolationQuality = .default
-        if centered {
-            let x = ((CGFloat(width) - CGFloat(image.width)) / 2).rounded(.down)
-            let y = ((CGFloat(height) - CGFloat(image.height)) / 2).rounded(.down)
-            ctx.draw(image, in: CGRect(x: x, y: y, width: CGFloat(image.width), height: CGFloat(image.height)))
-        } else {
-            ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    public static func catalog(_ input: Signal<(AutoNightThemePreferences, [TelegramTheme]), NoError>, context: any AccountContextProtocol) -> Signal<(Value, (LoomCall) -> Void), NoError> {
+        let thumbnails = LoomThemeThumbnails(context: context, presentation: theme, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let palettes = [dayClassicPalette, whitePalette, darkPalette, nightAccentPalette, systemPalette, monochromePalette, monochromeDarkPalette]
+        let local: [Value] = palettes.map { ["id": .string($0.name), "parent": .string($0.parent.rawValue), "image": .string(name($0.name))] }
+        let loaded = Signal<Void, NoError> { subscriber in
+            subscriber.putNext(())
+            thumbnails.onLoad = { _ in subscriber.putNext(()) }
+            return ActionDisposable { thumbnails.onLoad = nil }
         }
-        return ctx.makeImage()
+        let catalog = combineLatest(queue: .mainQueue(), appearanceSignal, input)
+        |> mapToSignal { appearance, data -> Signal<Value, NoError> in
+            let (settings, themes) = data
+            let selected = settings.theme.cloud?.cloud
+            let cloud = [selected].compactMap { $0 } + themes.filter { $0.file != nil }
+            let sources: [(key: String, source: ThemeSource)] = palettes.map { ($0.name, .local($0, nil)) } + cloud.map { (cloudKey($0), .cloud($0)) }
+            thumbnails.update(sources, presentation: appearance.presentation)
+            return loaded |> map {
+                func entry(_ theme: TelegramTheme) -> Value {
+                    let key = cloudKey(theme)
+                    return ["id": .string(key), "title": .string(theme.title), "hasFile": .bool(theme.file != nil), "image": .string(name(key)),
+                            "thumbnail": .bool(thumbnails.hasThumbnail(key)), "installed": .bool(thumbnails.installSource(key) != nil)]
+                }
+                return ["local": .list(local), "thumbnailPalettes": thumbnails.palettes(sources), "bubbled": .bool(appearance.presentation.bubbled),
+                        "cloud": .list(themes.map(entry)), "localParent": .string(settings.theme.local.palette.parent.rawValue),
+                        "cloudSelection": selected.map(entry) ?? .null]
+            }
+        } |> distinctUntilChanged
+        return catalog |> map { value in (value, { call in call.ownerScreen?.images = thumbnails }) }
     }
+
+    static func cloudKey(_ theme: TelegramTheme) -> String { "c\(theme.id)" }
 }

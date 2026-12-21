@@ -1,0 +1,33 @@
+{
+  "width": 380,
+  "height": 600,
+  "state": {
+    "data": {
+      "ready": true,
+      "token": "abc",
+      "updatedAt": 1,
+      "passkeyAvailable": true
+    },
+    "qrLoad": {
+      "ready": false,
+      "token": null,
+      "loadingCycle": 0,
+      "loadingStartedAt": null,
+      "loadingElapsed": null
+    },
+    "revealed": false,
+    "matrixVisible": true
+  },
+  "scenarios": {
+    "nopasskey": {
+      "state": {
+        "data": {
+          "ready": true,
+          "token": "abc",
+          "updatedAt": 1,
+          "passkeyAvailable": false
+        }
+      }
+    }
+  }
+}

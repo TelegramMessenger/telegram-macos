@@ -1,5 +1,4 @@
 import Foundation
-import Localization
 
 public var walletDecimalSeparator: String {
     return Locale.current.decimalSeparator ?? "."
@@ -9,7 +8,7 @@ public var walletGroupingSeparator: String {
     return Locale.current.groupingSeparator ?? ","
 }
 
-public func walletFormattedNumber(_ count: Int64, _ groupingSeparator: String) -> String {
+func walletFormattedNumber(_ count: Int64, _ groupingSeparator: String) -> String {
     let sign = count < 0 ? "-" : ""
     let digits = "\(count.magnitude)"
     guard !groupingSeparator.isEmpty, digits.count > 3 else {
@@ -115,18 +114,6 @@ public func formatTonFiatValue(_ value: Int64, divide: Bool = true, rate: Double
         currencySymbol: currencySymbol,
         maxDecimalPositions: maxDecimalPositions
     )
-}
-
-public func formatTonFiatValuePrecise(_ value: Int64, divide: Bool = true, rate: Double = 1.0, currencySymbol: String, minDecimalPositions: Int = 2, maxDecimalPositions: Int = 8, significantDigits: Int = 2) -> String {
-    let normalizedValue: Double = divide ? Double(value) / 1000000000 : Double(value)
-    let converted = normalizedValue * rate
-    var positions = minDecimalPositions
-    if converted.isFinite, converted != 0 {
-        let exponent = Int(floor(log10(abs(converted))))
-        positions = max(minDecimalPositions, significantDigits - 1 - exponent)
-        positions = min(positions, maxDecimalPositions)
-    }
-    return formatFiatValue(converted, currencySymbol: currencySymbol, maxDecimalPositions: positions)
 }
 
 public func formatTonUsdValue(_ value: Int64, divide: Bool = true, rate: Double = 1.0, maxDecimalPositions: Int = 2) -> String {

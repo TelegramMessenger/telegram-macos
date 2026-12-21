@@ -1,37 +1,19 @@
-import Foundation
 import TelegramCore
 
 public func userPresenceStringRefreshTimeout(_ presence: TelegramUserPresence, timeDifference: Int32, relativeTo timestamp: Int32) -> Double {
     switch presence.status {
     case let .present(statusTimestamp):
-
-        let statusTimestampInt: Int = Int(statusTimestamp)
-        let statusTimestamp = Int32(min(statusTimestampInt, Int(INT32_MAX)))
-
-        if statusTimestamp > INT32_MAX - 1 {
-            return Double.infinity
-        }
-        if statusTimestamp >= timestamp {
-            return max(1.0, Double(statusTimestamp - timestamp))
-        } else {
-            let difference = timestamp - statusTimestamp
-            if difference < 30 {
-                return Double((30 - difference) + 1)
-            } else if difference < 60 * 60 {
-                return Double(60 - difference % 60 + 1)
-            } else {
-                return Double.infinity
-            }
-        }
+        guard statusTimestamp != .max else { return .infinity }
+        let remaining = Int64(statusTimestamp) - Int64(timeDifference) - Int64(timestamp)
+        if remaining >= 0 { return Double(max(1, remaining)) }
+        let elapsed = -remaining
+        if elapsed < 30 { return Double(31 - elapsed) }
+        if elapsed < 3600 { return Double(61 - elapsed % 60) }
+        return .infinity
     case .recently:
         let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
-        if activeUntil >= timestamp {
-            return Double(activeUntil - timestamp + 1)
-        } else {
-            return Double.infinity
-        }
-
+        return activeUntil >= timestamp ? Double(Int64(activeUntil) - Int64(timestamp) + 1) : .infinity
     case .none, .lastWeek, .lastMonth:
-        return Double.infinity
+        return .infinity
     }
 }

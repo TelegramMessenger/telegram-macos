@@ -87,7 +87,7 @@ struct DiamondMotion {
     var swayScale: Float = 0 {
         didSet {
             if swayScale != 0 && swayPhase == nil {
-                swayPhase = SIMD2(Float.random(in: 0 ..< 2 * .pi), Float.random(in: 0 ..< 2 * .pi))
+                swayPhase = SIMD2(diamondRandom(in: 0 ..< 2 * .pi), diamondRandom(in: 0 ..< 2 * .pi))
             }
         }
     }
@@ -767,7 +767,7 @@ enum DiamondSparkleAnimation {
             let probability = speed >= Self.highSpeedThreshold ? Self.highSpeedProbability : Self.probability
             while self.rotation >= Self.rotationInterval {
                 self.rotation -= Self.rotationInterval
-                if Float.random(in: 0 ..< 1) < probability, self.age >= Self.rise {
+                if diamondRandom(in: 0 ..< 1) < probability, self.age >= Self.rise {
                     self.from = self.state
                     self.age = 0
                 }

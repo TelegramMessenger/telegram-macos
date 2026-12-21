@@ -1,0 +1,159 @@
+state items = []
+
+on tileMenu(m) {
+    items = present([
+        m.image ? ["title": l10n("RichTextEditor.Edit"), "icon": "menu_change_colors", "id": "edit"] : nil,
+        m.image || m.video ? ["title": m.spoiler ? l10n("PreviewSender.SpoilerTooltip.Disable") : l10n("PreviewSender.SpoilerTooltip.Enable"), "icon": m.spoiler ? "menu_eye" : "menu_eye_slash", "checked": m.spoiler, "id": "spoiler"] : nil,
+        ["title": l10n("RichTextEditor.Replace"), "icon": "menu_shared_media", "id": "replace"],
+        ["title": l10n("RichTextEditor.Delete"), "icon": "menu_delete", "destructive": true, "id": "delete"]
+    ])
+}
+
+on editorMenu(m) {
+    items = editorItems(m)
+}
+
+on formatMenu(m) {
+    items = formatItems(m)
+}
+
+on listMenu(m) {
+    items = listItems(m)
+}
+
+on quoteMenu(m) {
+    items = quoteItems(m)
+}
+
+on tableMenu(m) {
+    items = tableMenuItems(m)
+}
+
+on attachMenu(m) {
+    items = attachItems(m)
+}
+
+func entry(title, glyph, id) = ["title": title, "glyph": glyph, "id": id]
+
+func plain(title, id) = ["title": title, "id": id]
+
+func danger(title, glyph, id) = [...entry(title, glyph, id), "destructive": true]
+
+func check(title, glyph, id, on) = [...entry(title, glyph, id), "checked": on]
+
+func separator() = ["separator": true]
+
+func present(list) = filter(list, item => item != nil)
+
+export func tableItems(t) = [
+    entry(l10n("RichTextEditor.InsertAbove"), "menu_add_above", "insertAbove"),
+    entry(l10n("RichTextEditor.InsertBelow"), "menu_add_below", "insertBelow"),
+    entry(l10n("RichTextEditor.InsertLeft"), "menu_add_left", "insertLeft"),
+    entry(l10n("RichTextEditor.InsertRight"), "menu_add_right", "insertRight"),
+    separator(),
+    entry(l10n("RichTextEditor.Highlight"), "menu_highlight", "highlight"),
+    entry(l10n("RichTextEditor.RemoveHighlight"), "menu_remove_highlight", "removeHighlight"),
+    separator(),
+    entry(l10n("RichTextEditor.AlignLeft"), "menu_align_left", "alignLeft"),
+    entry(l10n("RichTextEditor.AlignCenter"), "menu_center_horizontal", "alignCenter"),
+    entry(l10n("RichTextEditor.AlignRight"), "menu_align_right", "alignRight"),
+    separator(),
+    plain(t.bordered ? l10n("RichTextEditor.Table.BordersOff") : l10n("RichTextEditor.Table.BordersOn"), "borders"),
+    plain(t.compact ? l10n("RichTextEditor.Table.CompactOff") : l10n("RichTextEditor.Table.CompactOn"), "compact"),
+    separator(),
+    danger(l10n("RichTextEditor.DeleteRow"), "menu_delete_cell", "deleteRow"),
+    danger(l10n("RichTextEditor.DeleteColumn"), "menu_delete_cell", "deleteColumn")
+]
+
+func formatSubmenu() = ["title": l10n("RichTextEditor.Format"), "glyph": "menu_text", "items": [
+    entry(l10n("TextView.Transform.Bold"), "menu_bold", "bold"),
+    entry(l10n("TextView.Transform.Italic"), "menu_italic", "italic"),
+    entry(l10n("TextView.Transform.Underline"), "menu_underline", "underline"),
+    entry(l10n("TextView.Transform.Strikethrough"), "menu_strikethrough", "strikethrough"),
+    entry(l10n("RichTextEditor.Link"), "menu_link", "link"),
+    entry(l10n("TextView.Transform.Spoiler"), "menu_spoiler", "spoiler"),
+    entry(l10n("RichTextEditor.Body"), "menu_text", "body")
+]]
+
+func isGroup(media) = media.kind == "collage" || media.kind == "slideshow"
+
+func mediaItems(media) = present([
+    isGroup(media) || media.kind == "image" || media.kind == "video"
+        ? ["title": l10n("RichTextEditor.AddMedia"), "icon": "menu_shared_media", "id": "addMedia"] : nil,
+    media.kind == "collage" ? plain(l10n("RichTextEditor.ShowAsSlider"), "showAsSlider")
+        : media.kind == "slideshow" ? plain(l10n("RichTextEditor.ShowAsCollage"), "showAsCollage") : nil,
+    danger(l10n("RichTextEditor.Remove"), "menu_delete_cell", "removeMedia")
+])
+
+func editorTail(m) = m.media != nil ? [separator()] + mediaItems(m.media)
+    : m.table != nil ? [separator()] + tableItems(m.table)
+    : m.inlineButton ? [separator(), entry(l10n("RichTextEditor.MenuInlineButton"), "menu_add_button", "inlineButton")]
+    : []
+
+export func editorItems(m) = present([
+    m.selection ? entry(l10n("RichTextEditor.Cut"), "menu_cut", "cut") : nil,
+    m.selection ? entry(l10n("RichTextEditor.Copy"), "menu_copy", "copy") : nil,
+    entry(l10n("RichTextEditor.Paste"), "menu_paste", "paste"),
+    entry(l10n("RichTextEditor.SelectAll"), "menu_select_all", "selectAll"),
+    m.media == nil ? formatSubmenu() : nil
+]) + (m.formula ? [separator(), entry(l10n("RichTextEditor.EditFormula"), "Icon_RichEditor_Latex", "editFormula")] : [])
+    + (m.codeBlock ? [separator(), ["title": l10n("RichTextEditorWindow.SetLanguage"), "icon": "menu_edit", "id": "setLanguage"]] : [])
+    + editorTail(m)
+
+func heading(m, level) {
+    let id = "heading" + str(level)
+    let title = "Heading " + str(level)
+    let size = [16, 15, 14, 13, 13, 12][level - 1]
+    let weight = level <= 3 ? "bold" : level == 4 ? "semibold" : "medium"
+    return ["title": title, "glyph": "menu_heading_" + str(level), "id": id, "checked": m.style == id, "lock": !m.premium,
+        "spans": [["text": title, "size": size, "weight": weight, "color": "text"]], "height": max(26, ceil(size * 1.2) + 8), "spansTop": 0]
+}
+
+export func formatItems(m) = [
+    ["title": l10n("RichTextEditor.Heading"), "glyph": "menu_heading", "items": map(range(1, 7), level => heading(m, level))],
+    [...check(l10n("RichTextEditor.Text"), "menu_text", "body", m.style == "body"), "lock": false],
+    separator(),
+    check(l10n("TextView.Transform.Bold"), "menu_bold", "bold", m.bold),
+    check(l10n("TextView.Transform.Italic"), "menu_italic", "italic", m.italic),
+    check(l10n("TextView.Transform.Underline"), "menu_underline", "underline", m.underline),
+    check(l10n("TextView.Transform.Strikethrough"), "menu_strikethrough", "strikethrough", m.strikethrough),
+    check(l10n("TextView.Transform.Code"), "menu_code", "code", m.code),
+    check(l10n("TextView.Transform.Spoiler"), "menu_spoiler", "spoiler", m.spoiler),
+    [...entry(l10n("RichTextEditor.Formula"), "menu_formula", "formula"), "lock": !m.premium],
+    separator(),
+    [...entry(l10n("RichTextEditor.MenuInlineButton"), "menu_add_button", "inlineButton"), "lock": !m.premium, "enabled": m.inlineButton],
+    [...entry(l10n("RichTextEditor.MenuButtonRow"), "menu_button_row", "buttonRow"), "lock": !m.premium, "enabled": m.buttonRow]
+]
+
+func listItem(m, title, glyph, marker, lock) = [...check(title, glyph, "list:" + marker, m.list == marker), "lock": lock, "enabled": !m.inTable]
+
+export func listItems(m) = [
+    listItem(m, l10n("RichTextEditor.ListNone"), "menu_none", "none", false),
+    listItem(m, l10n("RichTextEditor.BulletList"), "menu_bullet_list", "bullet", !m.premium),
+    listItem(m, l10n("RichTextEditor.NumberedList"), "menu_numbered_list", "ordered", !m.premium),
+    listItem(m, l10n("RichTextEditor.Checklist"), "menu_checklist", "checklist", !m.premium),
+    separator(),
+    entry(l10n("RichTextEditor.IncreaseIndent"), "menu_indent", "indent"),
+    entry(l10n("RichTextEditor.DecreaseIndent"), "menu_outdent", "outdent")
+]
+
+export func quoteItems(m) = [
+    [...entry(l10n("TextView.Transform.Quote"), "menu_quote", "quote"), "enabled": !m.inTable],
+    [...entry(l10n("RichTextEditorWindow.PullQuote"), "menu_pullquote", "pullQuote"), "enabled": !m.inTable],
+    [...entry(l10n("RichTextEditorWindow.CodeBlock"), "menu_code", "codeBlock"), "enabled": !m.inTable]
+]
+
+export func tableMenuItems(m) = m.table == nil
+    ? [[...entry(l10n("RichTextEditor.InsertTable"), "menu_table", "insertTable"), "lock": !m.premium]]
+    : tableItems(m.table)
+
+func attachItem(m, title, icon, id) = ["title": title, "icon": icon, "id": id, "lock": !m.premium, "enabled": !m.inTable]
+
+export func attachItems(m) = [
+    attachItem(m, l10n("InputAttach.Popover.PhotoOrVideo"), "menu_shared_media", "photoOrVideo"),
+    attachItem(m, l10n("InputAttach.Popover.File"), "menu_file", "file"),
+    attachItem(m, l10n("InputAttach.Popover.Location"), "menu_location", "location"),
+    attachItem(m, l10n("InputAttach.Popover.Music"), "menu_music", "music")
+]
+
+VStack {}

@@ -6,12 +6,22 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "LoomPlugins", targets: ["LoomPlugins"]),
-        .executable(name: "loom-plugin", targets: ["LoomPluginLab"]),
         .executable(name: "loom-plugin-publish", targets: ["LoomPluginPublish"])
     ],
-    dependencies: [.package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../LoomCompilerXPC"), .package(path: "../LoomStore"), .package(path: "../LoomTelegramAPI"), .package(path: "../AudioDecodeXPC")],
+    dependencies: [
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(path: "../Loom"),
+        .package(path: "../LoomTelegram"),
+        .package(path: "../LoomCompilerXPC"),
+        .package(path: "../LoomStore"),
+        .package(path: "../LoomTelegramAPI"),
+        .package(path: "../TelegramXPC")
+    ],
     targets: [
         .target(name: "LoomPlugins", dependencies: [
+            .product(name: "PlatformMac", package: "PlatformMac"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "Loom3D", package: "Loom"),
             .product(name: "LoomAssetClient", package: "Loom"),
@@ -26,25 +36,13 @@ let package = Package(
             .product(name: "LoomStore", package: "LoomStore"),
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .executableTarget(name: "LoomPluginLab", dependencies: [
-            "LoomPlugins", .product(name: "LoomCore", package: "Loom"),
-            .product(name: "Loom2D", package: "Loom"),
-            .product(name: "LoomAssetServer", package: "Loom"),
-            .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
-            .product(name: "LoomCompiler", package: "Loom"),
-            .product(name: "LoomTelegram", package: "LoomTelegram"),
-            .product(name: "LoomUI", package: "Loom"),
-            .product(name: "LoomStore", package: "LoomStore"),
-            .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
-        ]),
         .target(name: "LoomPluginPublishing", dependencies: [
             "LoomPlugins",
             .product(name: "LoomAssetServer", package: "Loom"),
-            .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),
-            .product(name: "AudioDecodeCore", package: "AudioDecodeXPC"),
-            .product(name: "AudioDecodeServer", package: "AudioDecodeXPC")
+            .product(name: "AudioDecodeCore", package: "TelegramXPC"),
+            .product(name: "AudioDecodeServer", package: "TelegramXPC")
         ]),
         .executableTarget(name: "LoomPluginPublish", dependencies: ["LoomPluginPublishing"]),
         .testTarget(name: "LoomPluginsTests", dependencies: [

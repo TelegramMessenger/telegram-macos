@@ -1,0 +1,235 @@
+import Foundation
+import CoreGraphics
+
+final class HeadlessPlatform: PlatformServicing {
+    let workspace: PlatformWorkspace = HeadlessWorkspace()
+    let accessibility: PlatformAccessibility = HeadlessWorkspace()
+    let pasteboard: PlatformPasteboard = MemoryPasteboard()
+    let screens: PlatformScreens = HeadlessScreens()
+    let cursor: PlatformCursor = HeadlessFeedback()
+    let haptics: PlatformHaptics = HeadlessFeedback()
+    let sounds: PlatformSounds = HeadlessFeedback()
+    let notifications: PlatformNotifications = HeadlessNotifications()
+    let filePanels: PlatformFilePanels = HeadlessFilePanels()
+    let sharing: PlatformSharing = HeadlessFilePanels()
+    let application: PlatformApplication = HeadlessApplication()
+    let input: PlatformInput = HeadlessApplication()
+    let glass: PlatformGlassFactory = HeadlessGlass()
+    private let lock = NSLock()
+    private var named: [String: MemoryPasteboard] = [:]
+
+    func pasteboard(named name: String) -> PlatformPasteboard {
+        lock.withLock {
+            if let board = named[name] { return board }
+            let board = MemoryPasteboard()
+            named[name] = board
+            return board
+        }
+    }
+}
+
+private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility {
+    func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
+    var frontmostApplication: PlatformRunningApplication? { return nil }
+    func open(_ url: URL) -> Bool { return false }
+    func open(_ urls: [URL], withApplicationAt application: URL) {}
+    func openFile(_ path: String) -> Bool { return false }
+    func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { false }
+    func activateFileViewerSelecting(_ urls: [URL]) {}
+    func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { return nil }
+    func urlForApplication(toOpen url: URL) -> URL? { return nil }
+    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { return nil }
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage? { return nil }
+    func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], CocoaError(.featureUnsupported)) }
+    func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
+    func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
+
+    func readingOrder(_ children: [Any], header: (items: [Any], frame: CGRect)?) -> [Any] { (header?.items ?? []) + children }
+    func audit(_ root: AnyObject) -> [String] { [] }
+    var reduceMotion: Bool { return false }
+    var reduceTransparency: Bool { return false }
+    func announce(_ text: String) {}
+    var voiceOverEnabled: Bool { return false }
+    var switchControlEnabled: Bool { return false }
+    func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
+    func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
+}
+
+public final class MemoryPasteboard: PlatformPasteboard {
+    private let lock = NSLock()
+    private var items: [PlatformPasteboardType: Data] = [:]
+    private var declared: [PlatformPasteboardType] = []
+    private var urls: [URL] = []
+    private var count = 0
+
+    public init() {}
+
+    public var changeCount: Int { lock.withLock { count } }
+    public var types: [PlatformPasteboardType] { lock.withLock { declared } }
+    public var hasString: Bool { data(forType: .string) != nil }
+    public var canReadImage: Bool {
+        availableType(from: [.png, .tiff, .pdf, PlatformPasteboardType("public.jpeg")]) != nil
+    }
+    public var filePaths: [String]? {
+        lock.withLock { urls.isEmpty ? nil : urls.map(\.path) }
+    }
+    public var pasteboardItems: [PlatformPasteboardItem] {
+        lock.withLock {
+            if !urls.isEmpty { return urls.map { PlatformPasteboardItem(types: declared, fileURL: $0) } }
+            return declared.isEmpty ? [] : [PlatformPasteboardItem(types: declared, fileURL: nil)]
+        }
+    }
+
+    public func clearContents() -> Int { declareTypes([]) }
+    public func declareTypes(_ types: [PlatformPasteboardType]) -> Int { replace(types, urls: []) }
+
+    private func replace(_ types: [PlatformPasteboardType], urls: [URL]) -> Int {
+        lock.withLock {
+            self.urls = urls
+            declared = types
+            items = urls.first.map { [.fileURL: Data($0.absoluteString.utf8)] } ?? [:]
+            count += 1
+            return count
+        }
+    }
+
+    public func addTypes(_ types: [PlatformPasteboardType]) -> Int {
+        lock.withLock {
+            for type in types where !declared.contains(type) { declared.append(type) }
+            return count
+        }
+    }
+
+    public func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
+        setData(Data(string.utf8), forType: type)
+    }
+
+    public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {
+        lock.withLock {
+            if !declared.contains(type) { declared.append(type) }
+            if type == .fileURL {
+                urls = data.flatMap { String(data: $0, encoding: .utf8) }.flatMap(URL.init(string:)).map { [$0] } ?? []
+            }
+            items[type] = data
+            return true
+        }
+    }
+
+    public func string(forType type: PlatformPasteboardType) -> String? {
+        data(forType: type).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    public func data(forType type: PlatformPasteboardType) -> Data? { lock.withLock { items[type] } }
+
+    public func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? {
+        lock.withLock { types.first { items[$0] != nil } }
+    }
+
+    public func writeFileURLs(_ urls: [URL]) -> Bool {
+        _ = replace(urls.isEmpty ? [] : [.fileURL], urls: urls)
+        return !urls.isEmpty
+    }
+
+    public func write(fileURLs: [URL], images: [CGImage]) -> Bool { writeFileURLs(fileURLs) }
+}
+
+private final class HeadlessScreens: PlatformScreens {
+    var main: PlatformScreen? { return nil }
+    var all: [PlatformScreen] { return [] }
+    func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
+}
+
+private final class HeadlessFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
+    func set(_ shape: PlatformCursorShape) {}
+    func push(_ shape: PlatformCursorShape) {}
+    func pop() {}
+    func hide() {}
+    func unhide() {}
+    func perform(_ pattern: PlatformHapticPattern, performanceTime: PlatformHapticTime) {}
+    func beep() {}
+    func sound(named name: String) -> PlatformSound? { return nil }
+    func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { return nil }
+    func sound(data: Data) -> PlatformSound? { return nil }
+}
+
+private final class HeadlessNotifications: PlatformNotifications {
+    var isSupported: Bool { return false }
+    weak var delegate: PlatformNotificationsDelegate?
+    func setCategories(_ categories: [PlatformNotificationCategory]) {}
+    func requestAuthorization(_ completion: @escaping (Bool) -> Void) { completion(false) }
+    func authorizationStatus(_ completion: @escaping (PlatformNotificationAuthorization) -> Void) { completion(.unsupported) }
+    func soundsEnabled(_ completion: @escaping (Bool) -> Void) { completion(false) }
+    func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) { completion?(CocoaError(.featureUnsupported)) }
+    func delivered(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) { completion([]) }
+    func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) { completion([]) }
+    func removeDelivered(identifiers: [String]) {}
+    func removePending(identifiers: [String]) {}
+}
+
+private final class HeadlessPanel: PlatformPanel {
+    func cancel() {}
+}
+
+private final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing {
+    func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
+              completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+        completion(.failed)
+        return HeadlessPanel()
+    }
+
+    func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
+              completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
+        completion(.failed)
+        return HeadlessPanel()
+    }
+
+    func showPicker(items: [PlatformShareItem], relativeTo rectInWindow: CGRect, in window: AnyObject, preferredEdge: PlatformRectEdge,
+                    completion: ((Bool) -> Void)?) {
+        completion?(false)
+    }
+}
+
+private final class HeadlessApplication: PlatformApplication, PlatformInput {
+    var isRunning: Bool { false }
+    var isRightToLeft: Bool { false }
+    weak var delegate: AnyObject?
+    func runModal(for window: AnyObject) -> Int { -1 }
+    func stopModal(code: Int?) {}
+    func abortModal() {}
+    func sendAction(named name: String, from sender: AnyObject?) -> Bool { false }
+    var isVisible: Bool { false }
+    var icon: PlatformApplicationIcon?
+    func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
+    func run() {}
+    func notification(_ event: PlatformApplicationEvent) -> Notification.Name { Notification.Name("Platform.\(event)") }
+    func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    var isActive: Bool { return false }
+    var isHidden: Bool { return false }
+    func activate(ignoringOtherApps: Bool) {}
+    func activateCooperatively() {}
+    func hide() {}
+    func terminate() {}
+    var dockBadgeLabel: String?
+    func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
+    var effectiveAppearance: PlatformAppearance { return .light }
+
+    var currentEvent: PlatformInputEvent? { nil }
+    func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}
+    func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? { nil }
+    func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
+    var mouseLocation: CGPoint { return .zero }
+    var pressedMouseButtons: Int { return 0 }
+}
+
+private final class HeadlessGlass: PlatformGlassFactory {
+    let available = false
+    var enabled: Bool {
+        get { false }
+        set {}
+    }
+    var blurEnabled = false
+    func makeSurface(_ style: PlatformGlassStyle) -> PlatformGlassSurface? { nil }
+    func makeGroup(flipped: Bool, spacing: CGFloat) -> PlatformGlassGroup? { nil }
+    func beginRecording() {}
+    func endRecording() {}
+}

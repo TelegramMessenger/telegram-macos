@@ -1,0 +1,25 @@
+meta sensitive = true
+
+let bodyText = ["font": "body", "key": "RichTextEditor.Placeholder.TypeSomething", "fallback": "Type something…"]
+let captionText = ["font": "caption", "key": "RichTextEditor.Placeholder.AddCaption", "fallback": "Add caption…"]
+
+state draws = []
+
+func bodyPlaceholder(block, anchor, head) = block.kind == "paragraph" && block.style == "body" && block.length == 0 &&
+    block.list == nil && block.firstLineIndent == 0 && anchor == head && head == block.start
+
+func placeholder(block, anchor, head) {
+    let caption = block.kind == "caption" && block.length == 0
+    return caption || bodyPlaceholder(block, anchor, head)
+        ? mergeRecord(caption ? captionText : bodyText, [
+            "x": caption ? block.x : block.x + (block.insetX ?? 0),
+            "y": caption ? block.y + block.insetY + block.mediaHeight + block.gap : block.y + block.insetY
+        ])
+        : nil
+}
+
+on plan(blocks, anchor, head) {
+    draws = filter(map(blocks, block => placeholder(block, anchor, head)), draw => draw != nil)
+}
+
+Spacer()

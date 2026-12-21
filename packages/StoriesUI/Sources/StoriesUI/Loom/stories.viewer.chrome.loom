@@ -6,6 +6,10 @@ meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
 
+import scroll
+import text
+import ui
+
 state width = 360
 state height = 640
 
@@ -16,96 +20,349 @@ state bar = [
     "value": 0
 ]
 state clock = nil
-state shade = ["hasPrev": false, "hasNext": false, "prev": false, "next": false, "animated": false]
-state pause = ["shown": false, "label": "", "animated": false]
-state ui = ["hidden": false, "animated": false]
+state shade = ["hasPrev": false, "hasNext": false]
+state surface = ["areaMenu": false, "areas": []]
+state pressSide = ""
+state pause = ["shown": false, "animated": false]
+state viewer = ["longDown": false, "magnified": false, "wideInput": false, "animated": false]
+state menuPending = false
 state head = ["visible": false]
-state mute = ["image": "", "label": ""]
+state headerSource = nil
+state headerImages = nil
+state mute = nil
 state areas = ["animated": false, "items": []]
 state music = ["on": false]
 state cap = ["on": false]
-state capui = ["hidden": false, "animated": false]
+state capOffset = 0
+state loading = ["on": false, "animated": false]
+state unsupported = false
 
-func segmentWidth(count, w) = max(2, (w - 12 - (count - 1) * 2) / max(1, count))
-func segmentX(i, count, w) = 6 + i * (segmentWidth(count, w) + 2)
-func fade() = ui.animated ? 0.2 : 0
+func storyFraction(position, duration) = position == nil ? 0 : duration == 0 ? 1 : max(0, min(1, position / duration))
+
+func sameClock(a, b) = a != nil && b != nil && a.seek == b.seek && a.speed == b.speed && a.duration == b.duration
+    && abs(a.offset + (b.begin - a.begin) * a.speed - b.offset) < 0.2
+
+on storyCount(total, sameStory) {
+    if !sameStory { clock = nil }
+    bar = [...bar, "count": total, "value": sameStory ? bar.value : 0]
+}
+
+on playback(index, seekable, duration, position, stream, nextClock) {
+    let continues = index == bar.selected && sameClock(clock, nextClock)
+    let fill = stream ? 1 : storyFraction(position, duration)
+    let next = ["count": bar.count, "selected": index, "seekable": seekable, "value": continues ? bar.value : fill]
+    if next != bar { bar = next }
+    if !continues && nextClock != clock { clock = nextClock }
+}
+
+func storyRun(value, size, alpha, weight) = ["text": value, "size": size, "weight": weight, "color": alpha == 1 ? "white" : "white@" + str(alpha)]
+func dateRun(value) = storyRun(value, 11, 0.8, "medium")
+func storyText(spans, size, limit, lines, truncation) {
+    let measured = text.measure(spans, ["size": size, "truncation": truncation], limit, lines)
+    return ["spans": spans, "w": measured[0], "h": measured[1], "limit": limit]
+}
+
+func storyWidth(w, muted, more, privacy, repost, author) = max(1, w - 24 - 32 - 20 -
+    (muted ? 20 : 0) - (more ? 20 : 0) - (privacy ? 20 : 0) - (repost > 0 ? repost + 3 : 0) - (author > 0 ? author + 3 : 0))
+
+func storyHeading(f) {
+    let name = f.own ? l10n("Story.Controls.YourStory") : f.title
+    return [storyRun(name, 14, 1, "medium")] + (f.position == nil ? [] :
+        [storyRun(" " + l10n("bullet") + " " + str(f.position + 1) + "/" + str(f.total), 11, 0.8, "regular")])
+}
+
+func storyDate(f) {
+    let bullet = l10n("bullet") + " "
+    let viewers = f.watchers == nil ? l10n("Story.Controls.LiveStream.Loading") : l10nPlural("Story.Controls.LiveStream.Watching", max(1, f.watchers))
+    let prefix = f.broadcasting ? [storyRun(viewers, 11, 1, "medium")] : f.repostName == nil ? [] :
+        [storyRun(f.repostName, 11, 1, "medium"), dateRun(" " + bullet)]
+    return prefix + (f.authorName == nil ? [] : [dateRun(bullet)]) + (f.broadcasting ? [] : [dateRun(f.date)]) +
+        (f.edited ? [dateRun(" " + bullet), storyRun(l10n("Story.Controls.Edited"), 12, 0.8, "medium")] : [])
+}
+
+let repostImage = "theme:Icon_StoryView_Repost:white"
+let musicImage = "theme:Icon_Peer_Music_Waveform:white"
+
+func storyHeader(raw, w, animated, images) {
+    let target = raw.authorId ?? (raw.broadcasting ? nil : raw.repostId)
+    let f = [...raw, "own": raw.isSelf && !raw.hasItemPeer, "position": raw.hasDay == false ? nil : raw.position,
+        "avatar": raw.peerId == nil ? raw.avatar : "peer:" + raw.peerId,
+        "repostAvatar": raw.repostId == nil ? nil : "peer:" + raw.repostId,
+        "authorAvatar": raw.authorId == nil ? nil : "peer:" + raw.authorId]
+    let privacy = f.closeFriends ? "closeFriends" : f.selectedContacts ? "selectedContacts" : f.contacts ? "contacts" : ""
+    let more = !f.isSelf && !f.isBot
+    let repost = !f.broadcasting && f.repostName != nil
+    let repostSize = repost ? imageSize(repostImage) ?? [12, 12] : [0, 0]
+    let repostW = !repost ? 0 : f.repostAvatar == nil ? 12 : 27
+    let name = storyText([dateRun(f.authorName ?? "")], 11, 100, nil, "end")
+    let bylineW = f.authorName == nil ? 0 : 15 + name.w
+    let limit = storyWidth(w, f.canMute, more, privacy != "", repostW, bylineW)
+    let title = storyText(storyHeading(f), 14, limit, 1, "middle")
+    let date = storyText(storyDate(f), 11, limit, 1, "end")
+    return ["visible": true, "animated": animated, "avatar": f.avatar, "ring": f.isLive ? f.ringColor : "", "width": w,
+        "author": ["label": join(map(title.spans, s => s.text), ""), "value": join(map(date.spans, s => s.text), ""),
+            "dateLabel": target == nil ? "" : f.authorName ?? f.repostName ?? ""],
+        "title": [...title, "bot": f.isBot], "date": [...date, "press": target != nil, "target": target],
+        "live": ["on": f.isLive, "w": images.liveW, "h": images.liveH],
+        "repost": ["on": repost, "w": repostW, "avatar": f.repostAvatar ?? "", "iconW": repostSize[0], "iconH": repostSize[1]],
+        "byline": ["on": f.authorName != nil, "w": bylineW, "nameH": name.h, "avatar": f.authorAvatar ?? "", "spans": name.spans],
+        "more": ["on": more], "privacy": ["on": privacy != "", "kind": privacy], "muted": ["on": f.canMute]]
+}
+
+on setHeader(f, w, animated, images) {
+    headerSource = f
+    headerImages = images
+    head = f == nil ? ["visible": false, "animated": animated] : storyHeader(f, w, animated, images)
+}
+
+func musicRecord(title, artist, iconW, iconH) {
+    let song = storyText([storyRun(title, 11, 1, "medium")], 11, 150, 1, "end")
+    let dot = storyText([storyRun(" · ", 11, 0.7, "regular")], 11, nil, 1, "end")
+    let name = storyText([storyRun(artist, 11, 0.7, "regular")], 11, 100, 1, "end")
+    return ["on": true, "title": title, "artistName": artist, "artist": artist != "", "iconW": iconW, "iconH": iconH,
+        "titleW": song.w, "titleH": song.h, "titleSpans": song.spans, "dotW": dot.w, "dotH": dot.h, "dotSpans": dot.spans,
+        "artistW": name.w, "artistH": name.h, "artistSpans": name.spans]
+}
+
+on setMusic(raw, artist, filename) {
+    let title = raw == "" ? filename ?? "Audio" : raw
+    if title == nil {
+        music = ["on": false]
+    } else if music.title != title || music.artistName != artist {
+        let size = imageSize(musicImage) ?? [14, 14]
+        music = musicRecord(title, artist, size[0], size[1])
+    }
+}
+
+func repostLayout(r, w) {
+    let limit = max(1, w - 35)
+    let image = r.channel ? "Icon_Reply_Channel" : r.group ? "Icon_Reply_Group" : "Icon_Reply_User"
+    let name = storyText([["text": "🤡", "image": "theme:" + image + ":white"], storyRun(r.name, 13, 1, "regular")], 13, limit, 1, "end")
+    let body = storyText([storyRun(r.text, 13, 0.8, "regular")], 13, limit, 1, "end")
+    return ["on": true, "border": r.textVisible, "tall": r.textVisible, "label": trim(r.name),
+        "nameWidth": name.w, "nameSpans": name.spans, "textHeight": body.h, "textWidth": body.w, "limit": limit,
+        "textOn": r.textVisible, "textSpans": body.spans]
+}
+
+on setCaption(f, w) {
+    let h = f.on ? min(f.textH + 20, 228) : 0
+    cap = [...f, "h": h, "repost": f.repost == nil ? ["on": false] : repostLayout(f.repost, w)]
+}
+
+func captionRevealable() = cap.overflows && !cap.revealed
+
+func temperatureLayout(a) {
+    let font = ["size": a.h * 0.69, "weight": "semibold", "digits": true, "kern": -a.h / 38]
+    let value = upper(a.temperature)
+    let measured = text.measure(value, font)
+    return [...a, "tx": a.w - measured[0] - a.h * 0.2, "ty": centered(a.h, measured[1]),
+        "spans": [[...font, "text": value, "color": a.lightness > 0.705 ? "black" : "white"]]]
+}
+
+func mediaAreaFrame(a, w, h, scale) {
+    let aw = a.w / 100.0 * w
+    let ah = a.h / 100.0 * h
+    return ["x": floor((a.x / 100.0 * w - aw / 2.0) * scale) / scale,
+        "y": floor((a.y / 100.0 * h - ah / 2.0) * scale) / scale,
+        "w": floor(aw * scale) / scale, "h": floor(ah * scale) / scale]
+}
+
+func mediaAreaLayout(a, key, w, h, scale) {
+    let row = [...a, ...mediaAreaFrame(a, w, h, scale), "id": "area" + key + "." + str(a.index)]
+    return a.kind == "weather" ? temperatureLayout(row) : row
+}
+
+on areaMenu(active) { surface = [...surface, "areaMenu": active] }
+
+func areaLayout(animated, w, h, scale) {
+    let visible = filter(surface.areas, a => a.kind == "reaction" || a.kind == "weather")
+    return ["animated": animated, "items": map(visible, a => mediaAreaLayout(a, surface.key, w, h, scale))]
+}
+
+on setAreas(animated, items, key, w, h, scale) {
+    surface = [...surface, "areas": items, "key": key]
+    areas = areaLayout(animated, w, h, scale)
+}
+
+on resizeChrome(w, h, scale) {
+    if headerSource != nil && head.width != w { head = storyHeader(headerSource, w, false, headerImages) }
+    if surface.key != nil { areas = areaLayout(false, w, h, scale) }
+}
+
+on setLoading(v) {
+    if v.animated && loading.on && !v.on {
+        withAnimation(0.2) { loading = v }
+    } else {
+        loading = v
+    }
+}
+
+on playbackPresentation(input) {
+    let pauseOverlay = input.paused && input.hasMedia && input.currentPeer
+        && (input.wideInput || input.recording || input.reactions)
+    if pause.shown != pauseOverlay {
+        if !pauseOverlay { emit("pauseOverlayEnded", input.animated) }
+        pause = ["shown": pauseOverlay, "animated": input.animated]
+    } else if pauseOverlay && pause.animated != input.animated {
+        pause = ["shown": true, "animated": input.animated]
+    }
+    viewer = ["longDown": input.hold == true, "magnified": input.magnified == true,
+        "wideInput": input.wideInput == true, "animated": input.animated == true]
+}
+
+func chromeHidden() = viewer.longDown || viewer.magnified
+func captionY() = height - cap.h
+func captionHidden() = chromeHidden() || viewer.wideInput
+func fade() = viewer.animated ? 0.2 : 0
 func move() = head.animated ? 0.2 : 0
 
-component SideShade(side, visible, black) {
-    ZStack {}
+func sideAt(x) = (x < width / 2) != env.rtl ? "prev" : "next"
+func shadeShown(side) = pressSide == side && !chromeHidden() && !surface.areaMenu
+func areaAngle(a) = -a.rotation * 3.141592653589793 / 180
+func areaDx(a, x) = x - a.x / 100 * width
+func areaDy(a, y) = y - a.y / 100 * height
+func areaHit(a, x, y) = abs(areaDx(a, x) * cos(areaAngle(a)) - areaDy(a, y) * sin(areaAngle(a))) <= a.w / 100 * width / 2
+    && abs(areaDx(a, x) * sin(areaAngle(a)) + areaDy(a, y) * cos(areaAngle(a))) <= a.h / 100 * height / 2
+func areaClickable(a) = a.kind != "reaction" && a.kind != "weather"
+func areaAt(x, y) = findIndex(surface.areas, a => areaClickable(a) && areaHit(a, x, y))
+
+on surfacePress(down, x) {
+    if down {
+        if !viewer.magnified {
+            pressSide = sideAt(x)
+            emit("down")
+        }
+    } else {
+        pressSide = ""
+        if !viewer.magnified {
+            emit("up")
+        }
+    }
+}
+
+on surfaceLongPress() {
+    if !viewer.magnified {
+        emit("longDown")
+    }
+}
+
+on surfaceTap(x, y) {
+    if !viewer.magnified {
+        let index = areaAt(x, y)
+        if index >= 0 {
+            emit("mediaArea", surface.areas[index].index)
+        } else if sideAt(x) == "prev" {
+            emit("prev")
+        } else {
+            emit("next")
+        }
+    }
+}
+
+on surfaceMenu() {
+    if !viewer.magnified {
+        emit("rightDown")
+    }
+}
+
+component StoryHitSurface() {
+    Surface(role: "plain") {}
+        .frame(width: width, height: height)
+        .yieldsToControls()
+        .id("surface")
+        .accessibility(l10n("VoiceOver.Common.Story"), role: "button")
+        .onPress { emit("surfacePress", pressed, x) }
+        .onLongPress { emit("surfaceLongPress") }
+        .onTap { emit("surfaceTap", x, y) }
+        .onMenu { emit("surfaceMenu") }
+}
+
+component LoadingShimmer() {
+    StoryLoadingShimmer(width: width, height: height)
+        .keyframes(opacity: [0, 0, 1], times: [0, loading.animated ? 0.882 : 0.999, 1], duration: loading.animated ? 1.7 : 1.5)
+        .transition("|fade/0.2")
+        .hitThrough()
+        .accessibility(role: "none")
+        .id("loadingShimmer")
+}
+
+component SideShade(side, visible) {
+    MediaShade(kind: side)
         .frame(width: 40, height: height)
-        .gradient(colors: ["#00000000", black, black], stops: [0, 0.7, 1], start: side == "prev" ? [1, 0.5] : [0, 0.5], end: side == "prev" ? [0, 0.5] : [1, 0.5])
         .margin(leading: side == "prev" ? 0 : width - 40)
         .opacity(visible ? 1 : 0)
-        .animation(duration: shade.animated ? 0.2 : 0, curve: "easeOut")
+        .animation(duration: chromeHidden() ? fade() : 0.2, curve: "easeOut")
         .hitThrough()
         .accessibilityRole("none")
         .id(side + "Shade")
 }
 
-component HeaderText(spans, x, y) {
-    Text(spans: spans)
+component HeaderText(spans, x, y, limit = nil, middle = false, lines = nil) {
+    MeasuredText(spans: spans).lineLimit(lines).truncation(middle ? "middle" : "end").frame(maxWidth: limit)
         .padding(h: 2, v: 3)
         .margin(leading: x - 2, top: y - 3)
         .accessibility(role: "none")
 }
 
+func centered(container, value) = round((container - value) / 2)
+func dateOffset(child) = child.on ? child.w + 3 : 0
+func dateW() = head.date.w + dateOffset(head.repost) + dateOffset(head.live) + dateOffset(head.byline)
+func dateX() = head.live.on ? dateOffset(head.live) : head.repost.on ? dateOffset(head.repost) : dateOffset(head.byline)
+
 component DateChildren() {
     if head.live.on {
-        Image("storyChrome:live").frame(width: head.live.w, height: head.live.h)
-            .margin(leading: head.live.x, top: head.live.y)
-            .accessibilityRole("none")
+        Icon(name: "storyChrome:live").contentMode("").frame(width: head.live.w, height: head.live.h)
+            .margin(top: centered(head.date.h, head.live.h) + 1)
             .id("liveBadge")
             .transition("none|fade").animation(duration: move(), curve: "easeOut")
     }
     if head.repost.on {
         ZStack(alignment: .topLeading) {
-            Image("storyChrome:repost").frame(width: head.repost.iconW, height: head.repost.iconH)
-                .margin(leading: head.repost.iconX, top: head.repost.iconY)
-                .accessibilityRole("none")
+            Icon(name: repostImage).contentMode("").frame(width: head.repost.iconW, height: head.repost.iconH)
+                .margin(top: centered(16, head.repost.iconH))
             if head.repost.avatar != "" {
-                Image(head.repost.avatar).frame(width: 12, height: 12)
-                    .margin(leading: head.repost.avatarX, top: head.repost.avatarY)
+                Avatar(image: head.repost.avatar, size: 12).clip(false)
+                    .margin(leading: head.repost.iconW + 3, top: 2)
                     .accessibilityRole("none")
             }
-        }.frame(width: head.repost.w, height: head.repost.h)
-            .margin(leading: head.repost.x, top: head.repost.y)
+        }.frame(width: head.repost.w, height: 16)
+            .margin(top: centered(head.date.h, 16))
             .id("repost")
             .transition("none|fade").animation(duration: move(), curve: "easeOut")
     }
     if head.byline.on {
         ZStack(alignment: .topLeading) {
-            Image(head.byline.avatar).frame(width: 12, height: 12)
-                .margin(leading: head.byline.avatarX, top: head.byline.avatarY)
+            Avatar(image: head.byline.avatar, size: 12).clip(false)
+                .margin(top: 2)
                 .accessibilityRole("none")
-            HeaderText(spans: head.byline.spans, x: head.byline.nameX, y: head.byline.nameY)
-        }.frame(width: head.byline.w, height: head.byline.h)
-            .margin(leading: head.byline.x, top: head.byline.y)
+            HeaderText(spans: head.byline.spans, x: 15, y: centered(16, head.byline.nameH), limit: 100)
+        }.frame(width: head.byline.w, height: 16)
+            .margin(top: centered(head.date.h, 16))
             .id("byline")
             .transition("none|fade").animation(duration: move(), curve: "easeOut")
     }
-    HeaderText(spans: head.date.spans, x: head.date.tx, y: head.date.ty)
+    HeaderText(spans: head.date.spans, x: dateX(), y: 0, limit: head.date.limit, lines: 1)
 }
 
 component DateRow() {
-    if head.date.on {
+    if dateOn() {
         if head.date.press {
             ZStack(alignment: .topLeading) {
                 DateChildren()
-            }.frame(width: head.date.w, height: head.date.h)
-                .margin(leading: head.date.x, top: head.date.y)
+            }.frame(width: dateW(), height: head.date.h)
+                .margin(leading: 42, top: 32 - head.date.h)
                 .pressScale(1.03)
                 .id("date")
                 .accessibility(head.author.dateLabel, role: "button")
                 .animation(duration: move(), curve: "easeOut")
-                .onTap { emit("date") }
+                .onTap { emit("date", head.date.target) }
                 .onLongPress { emit("noop") }
                 .onMenu { emit("rightDown") }
-        } else if head.date.swallow {
+        } else if dateSwallows() {
             ZStack(alignment: .topLeading) {
                 DateChildren()
-            }.frame(width: head.date.w, height: head.date.h)
-                .margin(leading: head.date.x, top: head.date.y)
+            }.frame(width: dateW(), height: head.date.h)
+                .margin(leading: 42, top: 32 - head.date.h)
                 .pressScale(1.03)
                 .id("date")
                 .animation(duration: move(), curve: "easeOut")
@@ -115,160 +372,213 @@ component DateRow() {
         } else {
             ZStack(alignment: .topLeading) {
                 DateChildren()
-            }.frame(width: head.date.w, height: head.date.h)
-                .margin(leading: head.date.x, top: head.date.y)
+            }.frame(width: dateW(), height: head.date.h)
+                .margin(leading: 42, top: 32 - head.date.h)
                 .id("date")
                 .animation(duration: move(), curve: "easeOut")
         }
     }
 }
 
+func dateOn() = !head.title.bot
+func dateSwallows() = !head.date.press && head.repost.on
+func authorValue() = head.title.bot ? "" : head.author.value
+func privacyImage(kind) = kind == "closeFriends" ? "theme:Icon_StoryCloseFriends"
+    : kind == "selectedContacts" ? "theme:Icon_Story_Selected_Contacts"
+    : kind == "contacts" ? "theme:Icon_Story_Contacts"
+    : ""
+func privacyValue(kind) = kind == "closeFriends" ? l10n("StoryPrivacy.CloseFriends")
+    : kind == "selectedContacts" ? l10n("StoryPrivacy.SelectUsers")
+    : kind == "contacts" ? l10n("StoryPrivacy.Contacts")
+    : ""
+func muteImage() = mute == nil ? "" : (mute.noSound ? "theme:Icon_StoryMute:white:0.75" : (mute.silent ? "theme:Icon_StoryMute:white" : "theme:Icon_StoryUnmute:white"))
+func muteLabel() = mute == nil ? "" : l10n(mute.noSound ? "Story.Controls.VideoNoSound" : (mute.silent ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"))
+
+func headerAuthorFrame() = [head.author.x ?? 12, head.author.y ?? 16, head.author.w ?? (head.title.w + head.date.w + 32 + 10), head.author.h ?? 32]
+func headerControlFrame(box, index) = [box.x ?? ((head.width ?? width) - 29 * index), box.y ?? 20, box.w ?? 24, box.h ?? 24]
+func moreFrame() = headerControlFrame(head.more, 1)
+func privacyFrame() = headerControlFrame(head.privacy, head.more.on ? 2 : 1)
+func muteFrame() = headerControlFrame(head.muted, 1 + (head.more.on ? 1 : 0) + (head.privacy.on ? 1 : 0))
+
 component AuthorButton() {
+    let anchor = headerAuthorFrame()
     ZStack(alignment: .topLeading) {
-        Image(head.avatar).frame(width: 32, height: 32).accessibilityRole("none").id("avatar")
+        Avatar(image: head.avatar, size: 32).clip(false).accessibilityRole("none").id("avatar")
         if head.ring != "" {
-            Rect().frame(width: 36, height: 36)
-                .border(head.ring, 1)
-                .cornerRadius(18)
+            StoryAuthorRing(color: head.ring)
                 .margin(leading: -2, top: -2)
                 .hitThrough()
                 .accessibilityRole("none")
                 .id("ring")
                 .transition("none|fade").animation(duration: move(), curve: "easeOut")
         }
-        HeaderText(spans: head.title.spans, x: head.title.x, y: head.title.y)
+        HeaderText(spans: head.title.spans, x: 42, y: head.title.bot ? centered(32, head.title.h) : 0, limit: head.title.limit, middle: true, lines: 1)
         DateRow()
-    }.frame(width: head.author.w, height: head.author.h)
-        .margin(leading: head.author.x, top: head.author.y)
+    }.frame(width: anchor[2], height: anchor[3])
+        .margin(leading: anchor[0], top: anchor[1])
         .pressScale(1.03)
         .id("authorButton")
-        .accessibility(head.author.label, role: "button", value: head.author.value)
+        .accessibility(head.author.label, role: "button", value: authorValue())
         .animation(duration: move(), curve: "easeOut")
-        .accessibilityAction([head.date.on ? head.author.dateLabel : ""]) { emit("date") }
-        .onTap { emit("author") }
+        .accessibilityAction([dateOn() ? head.author.dateLabel : ""]) { emit("date", head.date.target) }
+        .onTap { emit("author", anchor) }
         .onLongPress { emit("noop") }
         .onMenu { emit("rightDown") }
 }
 
 component BarButton(bid, box, image, label, note) {
+    let pending = bid == "more" && menuPending
     ZStack {
-        Image(image).frame(width: 24, height: 24).contentMode("center").accessibilityRole("none")
+        if pending { RowSpinner(size: 16, color: "#ffffff").id("moreSpinner") }
+        else { Icon(name: image, size: 24).contentMode("center") }
     }.frame(width: 24, height: 24)
-        .margin(leading: box.x, top: box.y)
+        .margin(leading: box[0], top: box[1])
         .pressScale(1.03)
-        .id(bid)
+        .busy(pending).id(bid)
         .accessibility(label, role: "button", value: note)
         .animation(duration: move(), curve: "easeOut")
 }
 
 component Header() {
     ZStack(alignment: .topLeading) {
-        ZStack {}
+        MediaShade(kind: "header")
             .frame(width: width, height: 74)
-            .gradient(colors: ["#00000080", "#00000080", "#00000000"], stops: [0, 0.3, 1], start: [0.5, 0], end: [0.5, 1])
             .hitThrough()
             .accessibilityRole("none")
             .id("headerShadow")
         AuthorButton()
         if head.muted.on {
-            BarButton(bid: "mute", box: head.muted, image: mute.image, label: mute.label, note: "")
-                .onTap { emit("mute") }
-                .onLongPress { emit("volume") }
-                .onMenu { emit("volume") }
+            BarButton(bid: "mute", box: muteFrame(), image: muteImage(), label: muteLabel(), note: "")
+                .onTap { if mute != nil && mute.noSound { emit("noSound") } else { emit("mute") } }
+                .onLongPress { emit("volume", muteFrame()) }
+                .onMenu { emit("volume", muteFrame()) }
         }
         if head.privacy.on {
-            BarButton(bid: "privacy", box: head.privacy, image: head.privacy.image, label: head.privacy.label, note: head.privacy.value)
-                .onTap { emit("privacy") }
+            BarButton(bid: "privacy", box: privacyFrame(), image: privacyImage(head.privacy.kind), label: l10n("StoryPrivacy.Title.Privacy"), note: privacyValue(head.privacy.kind))
+                .onTap { emit("privacy", privacyFrame()) }
                 .onLongPress { emit("noop") }
                 .onMenu { emit("rightDown") }
         }
         if head.more.on {
-            BarButton(bid: "more", box: head.more, image: "storyChrome:more", label: head.more.label, note: "")
-                .onTap { emit("more") }
-                .onLongPress { emit("more") }
-                .onMenu { emit("more") }
+            BarButton(bid: "more", box: moreFrame(), image: "theme:Icon_StoryMore:white", label: l10n("VoiceOver.Common.More"), note: "")
+                .onTap { if !menuPending { emit("more", moreFrame()) } }
+                .onLongPress { if !menuPending { emit("more", moreFrame()) } }
+                .onMenu { if !menuPending { emit("more", moreFrame()) } }
         }
     }.frame(width: width, height: height)
-        .opacity(ui.hidden ? 0 : 1)
+        .opacity(chromeHidden() ? 0 : 1)
         .animation(duration: fade(), curve: "easeOut")
         .id("header")
 }
 
+func musicWidth() = min(8 + music.iconW + 4 + music.titleW + (music.artist ? music.dotW + music.artistW : 0) + 8, 280)
+func musicFrame() = [12, (cap.on ? -4 : height - 4) - 24, musicWidth(), 24]
+
 component MusicBadge() {
     if music.on {
-        ZStack(alignment: .topLeading) {
-            Image("storyChrome:music").frame(width: music.iconW, height: music.iconH)
-                .margin(leading: music.iconX, top: music.iconY)
-                .accessibilityRole("none")
-            HeaderText(spans: music.titleSpans, x: music.titleX, y: music.titleY)
+        let box = musicFrame()
+        let titleX = 8 + music.iconW + 4
+        let dotX = titleX + music.titleW
+        MediaPlate(kind: "badge", radius: 12) {
+            Icon(name: musicImage).contentMode("").frame(width: music.iconW, height: music.iconH)
+                .margin(leading: 8, top: centered(24, music.iconH)).id("music.icon")
+            HeaderText(spans: music.titleSpans, x: titleX, y: centered(24, music.titleH), limit: 150, lines: 1).id("music.title")
             if music.artist {
-                HeaderText(spans: music.dotSpans, x: music.dotX, y: music.dotY)
-                HeaderText(spans: music.artistSpans, x: music.artistX, y: music.artistY)
+                HeaderText(spans: music.dotSpans, x: dotX, y: centered(24, music.dotH)).id("music.dot")
+                HeaderText(spans: music.artistSpans, x: dotX + music.dotW, y: centered(24, music.artistH), limit: 100, lines: 1).id("music.artist")
             }
-        }.frame(width: music.w, height: music.h)
-            .background("#00000080")
-            .cornerRadius(12)
-            .margin(leading: music.x, top: music.y)
+        }.frame(width: box[2], height: box[3])
+            .margin(leading: box[0], top: box[1])
             .pressScale(1.03)
             .id("music")
-            .accessibility(music.label, role: "button")
-            .onTap { emit("music") }
+            .accessibility(music.artist ? l10n("VoiceOver.Chat.MusicTitle", music.title, music.artistName) : music.title, role: "button")
+            .onTap { emit("music", box) }
             .onLongPress { emit("noop") }
     }
 }
 
+func reactionCount(n, decimalSeparator, unit) {
+    let whole = (n - n % 1000) / 1000
+    let tenths = (n % 1000 - n % 100) / 100
+    return n < 1000 ? str(n)
+        : whole >= 1000 && unit < 3 ? reactionCount(whole, decimalSeparator, unit + 1)
+        : str(whole) + (tenths == 0 ? "" : decimalSeparator + str(tenths)) + ["K", "M", "B", "T"][unit]
+}
+
 component ReactionArea(a) {
+    let countShown = a.count > 0
+    let bx = a.w * -0.05
+    let by = a.h * -0.08
+    let bw = a.w - bx - a.w * -0.02
+    let bh = a.h - by - a.h * -0.01
+    let stickerSide = floor(min(a.w, a.h) * 0.65)
+    let stickerX = a.w * 0.49 - stickerSide / 2
+    let stickerY = a.h * (0.47 + (countShown ? -0.05 : 0)) - stickerSide / 2
+    let flip = a.flipped ? -1 : 1
+    let cover = a.dark ? "theme:Icon_Story_InlineReaction:black:0.5" : "theme:Icon_Story_InlineReaction:white"
     ZStack(alignment: .topLeading) {
-        Image("storyChrome:areaShadow").frame(width: a.bw, height: a.bh)
+        Picture(name: "theme:Icon_Story_InlineReaction_Shadow").frame(width: bw, height: bh)
             .contentMode("stretch")
-            .margin(leading: a.bx, top: a.by)
-            .scale(x: a.flip, y: 1)
+            .margin(leading: bx, top: by)
+            .scale(x: flip, y: 1)
             .rotation(a.rotation)
             .accessibilityRole("none")
-        Image(a.cover).frame(width: a.bw, height: a.bh)
+        Picture(name: cover).frame(width: bw, height: bh)
             .contentMode("stretch")
-            .margin(leading: a.bx, top: a.by)
-            .scale(x: a.flip, y: 1)
+            .margin(leading: bx, top: by)
+            .scale(x: flip, y: 1)
             .rotation(a.rotation)
             .accessibilityRole("none")
+            .id(a.id + ".cover")
         if a.sticker != "" {
-            Media(a.sticker).frame(width: a.ss, height: a.ss)
-                .margin(leading: a.sx, top: a.sy)
-                .scale(a.stickerScale)
+            Media(a.sticker).frame(width: stickerSide, height: stickerSide)
+                .margin(leading: stickerX, top: stickerY)
+                .scale(countShown ? 0.8 : 1)
                 .rotation(a.rotation)
                 .accessibility(role: "none")
+                .id(a.id + ".sticker")
         }
-        if a.counter != "" {
-            Media(a.counter).frame(width: a.w, height: a.h)
-                .accessibility(role: "none", value: str(a.count))
+        if countShown {
+            ZStack(alignment: .top) {
+                StoryAreaCount(text: reactionCount(a.count, a.decimalSeparator ?? ".", 0), size: 17 * max(0.01, min(1.8, a.w / 140)), dark: a.dark)
+                    .lineLimit(1)
+                    .counter(reversed: true)
+                    .margin(top: floor((a.h * 0.765 - 5) * 2) / 2)
+                    .id(a.id + ".count")
+            }.frame(width: a.w, height: a.h)
+                .rotation(a.rotation)
         }
     }.frame(width: a.w, height: a.h)
         .margin(leading: a.x, top: a.y)
         .pressScale(1.03)
         .id(a.id)
         .accessibility(role: "none")
-        .onTap { emit("area", a.index) }
+        .onTap { emit("area", a.index, a) }
 }
 
 component WeatherArea(a) {
-    ZStack(alignment: .topLeading) {
-        Text(spans: a.spans)
+    let emojiSide = floor(a.h * 0.71)
+    let emojiX = a.h * 0.558 - emojiSide / 2
+    let emojiY = floor((a.h - emojiSide) / 2)
+    let radius = a.cornerRadius == nil ? a.h * 0.17 : a.cornerRadius * a.w / 100
+    MediaPlate(fill: a.color, radius: min(a.h / 2, max(0, radius)), continuous: true) {
+        StoryTemperature(spans: a.spans)
             .padding(h: 2, v: 3)
             .margin(leading: a.tx - 2, top: a.ty - 3)
             .accessibility(role: "none")
         if a.sticker != "" {
-            Media(a.sticker).frame(width: a.es, height: a.es)
-                .margin(leading: a.ex, top: a.ey)
+            Media(a.sticker).frame(width: emojiSide, height: emojiSide)
+                .margin(leading: emojiX, top: emojiY)
                 .accessibility(role: "none")
+                .id(a.id + ".emoji")
         } else {
-            Text(a.emoji).font(size: a.efont).textAlign(.center)
-                .frame(width: a.es, height: a.es)
-                .margin(leading: a.ex, top: a.ey)
+            TintedLabel(text: a.emoji, font: emojiSide * 0.9).textAlign(.center)
+                .frame(width: emojiSide, height: emojiSide)
+                .margin(leading: emojiX, top: emojiY)
                 .accessibility(role: "none")
+                .id(a.id + ".emoji")
         }
     }.frame(width: a.w, height: a.h)
-        .background(a.color)
-        .cornerRadius(a.radius, curve: "continuous")
         .margin(leading: a.x, top: a.y)
         .rotation(a.rotation)
         .hitThrough()
@@ -287,24 +597,19 @@ component Areas() {
 }
 
 component CaptionRepost() {
-    ZStack(alignment: .topLeading) {
+    let h = cap.repost.tall ? 36 : 20
+    let w = max(6 + cap.repost.nameWidth, 8 + cap.repost.textWidth) + 5
+    let y = captionY() - h - (cap.revealed ? 10 : 0)
+    MediaPlate(kind: "strong", radius: cap.repost.tall ? 5 : h / 2) {
         if cap.repost.border {
-            Media(cap.repost.dash).frame(width: 3, height: cap.repost.h)
-                .accessibility(role: "none")
+            QuoteBar(bar: ["c": "#ffffff", "h": h, "w": 3, "x": 0, "y": 0])
         }
-        if cap.repost.icon != "" {
-            Media(cap.repost.icon).frame(width: cap.repost.iw, height: cap.repost.ih)
-                .margin(leading: cap.repost.ix, top: cap.repost.iy)
-                .accessibility(role: "none")
-        }
-        HeaderText(spans: cap.repost.nameSpans, x: 6, y: 2)
+        HeaderText(spans: cap.repost.nameSpans, x: 6, y: 2, limit: cap.repost.limit, lines: 1)
         if cap.repost.textOn {
-            HeaderText(spans: cap.repost.textSpans, x: cap.repost.textX, y: cap.repost.textY)
+            HeaderText(spans: cap.repost.textSpans, x: 8, y: h - cap.repost.textHeight - 3, limit: cap.repost.limit, lines: 1)
         }
-    }.frame(width: cap.repost.w, height: cap.repost.h)
-        .background("#00000099")
-        .cornerRadius(cap.repost.radius)
-        .margin(leading: 10, top: cap.repost.y)
+    }.frame(width: w, height: h)
+        .margin(leading: 10, top: y)
         .pressScale(1.03)
         .id("captionRepost")
         .accessibility(cap.repost.label, role: "button")
@@ -313,118 +618,134 @@ component CaptionRepost() {
         .onLongPress { emit("noop") }
 }
 
+component CaptionBody() {
+    ZStack(alignment: .topLeading) {
+        MeasuredText(spans: cap.text)
+            .padding(h: 2, v: 3)
+            .frame(width: cap.textW + 4, height: cap.textH + 6)
+            .margin(leading: 8, top: 7)
+            .selectable(!captionRevealable())
+            .disabled(captionRevealable())
+            .keyframes(opacity: cap.appear ? [0, 1] : [], duration: 0.2, curve: "easeOut", restart: cap.serial)
+            .accessibility("", role: "staticText", value: cap.spoken)
+            .onLink { emit("captionLink", url) }
+            .id("captionText")
+        for header in slice(cap.headers, 0, 64) key header.index {
+            Surface(role: "plain") {}.frame(width: header.w, height: header.h)
+                .margin(leading: 10 + header.x, top: 10 + header.y)
+                .cursor("pointingHand")
+                .onTap {
+                    emit("captionCopyCode", header.index)
+                    ui.toast(l10n("Share.Link.Copied"))
+                }
+                .id("captionCode." + header.index)
+        }
+        if cap.more != nil {
+            MeasuredText(spans: cap.more.text)
+                .frame(width: cap.more.w, height: cap.more.h)
+                .margin(leading: width - cap.more.w - 10, top: cap.textH + 10 - cap.more.h)
+                .keyframes(opacity: cap.animated ? [0, 1] : [], duration: 0.2, curve: "easeOut", restart: cap.serial)
+                .accessibility(role: "none")
+                .onTap { emit("captionToggle") }
+                .id("captionMore")
+        }
+    }
+    .frame(width: width, height: cap.textH + 10)
+}
+
+component CaptionScroll() {
+    ZStack(alignment: .topLeading) {
+        if captionRevealable() || cap.revealed {
+            ScrollView(offset: $capOffset) {
+                CaptionBody()
+            }
+            .onChange {
+                if (captionRevealable() && newValue > 5) || (cap.revealed && newValue < -5) {
+                    scroll.toOffset("captionScroll", 0, false)
+                    emit("captionToggle")
+                }
+            }
+            .scrollIndicators(false).fillWidth().fillHeight()
+            .cursor(captionRevealable() ? "pointingHand" : "arrow")
+            .onTap { emit("captionToggle") }
+            .accessibility(captionRevealable() ? l10n("VoiceOver.Common.Expand") : "", role: captionRevealable() ? "button" : "group")
+            .id("captionScroll")
+        } else {
+            ScrollView(offset: $capOffset) {
+                CaptionBody()
+            }
+            .scrollIndicators(false).fillWidth().fillHeight()
+            .id("captionScroll")
+        }
+    }
+    .frame(width: width, height: cap.h)
+}
+
 component Caption() {
     if cap.on {
-        ZStack(alignment: .topLeading) {
+        MediaPlate(kind: "none", radius: 10) {
             if cap.revealed {
-                Rect().background(.clear)
+                Surface(role: "plain") {}
                     .frame(width: width, height: height)
                     .accessibilityRole("none")
                     .id("captionDismiss")
                     .onTap { emit("captionToggle") }
             }
-            ZStack {}
+            MediaPlate(kind: cap.revealed ? "solid" : "clear") {}
                 .frame(width: width, height: cap.h)
-                .background(cap.shade)
-                .margin(top: cap.y)
+                .margin(top: captionY())
                 .animation(duration: cap.animated ? 0.2 : 0, curve: "easeOut")
                 .hitThrough()
                 .accessibilityRole("none")
                 .id("captionBackground")
-            ZStack {}
+            MediaShade(kind: "caption")
                 .frame(width: width, height: cap.h)
-                .gradient(colors: ["#00000000", "#00000099", "#00000099"], stops: [0, 0.7, 1], start: [0.5, 0], end: [0.5, 1])
-                .margin(top: cap.y)
+                .margin(top: captionY())
                 .animation(duration: cap.animated ? 0.2 : 0, curve: "easeOut")
                 .hitThrough()
                 .accessibilityRole("none")
                 .id("captionShadow")
-            Media(cap.media).frame(width: width, height: cap.h)
-                .margin(top: cap.y)
+            CaptionScroll()
+                .frame(width: width, height: cap.h)
+                .margin(top: captionY())
                 .animation(duration: cap.animated ? 0.2 : 0, curve: "easeOut")
-                .accessibility(role: "none")
-                .id("captionText")
             if cap.repost.on {
                 CaptionRepost()
             }
         }.frame(width: width, height: height)
-            .cornerRadius(10)
             .clip()
-            .opacity(capui.hidden ? 0 : 1)
-            .animation(duration: capui.animated ? 0.2 : 0, curve: "easeOut")
+            .opacity(captionHidden() ? 0 : 1)
+            .animation(duration: fade(), curve: "easeOut")
             .id("caption")
     }
 }
 
+component UnsupportedStory() {
+    StoryUnsupportedPage(width: width, height: height) {
+        StoryUnsupportedNote(text: l10n("Story.Media.Unsupported"))
+            .frame(maxWidth: max(0, width - 40))
+            .id("unsupportedNote")
+    }
+}
+
 component ProgressBar() {
-    ZStack(alignment: .topLeading) {
-        for i in slice(range(bar.count), 0, 256) key i {
-            Rect().fill("#FFFFFF")
-                .opacity(i < bar.selected ? 1 : 0.3)
-                .frame(width: segmentWidth(bar.count, width), height: 2)
-                .cornerRadius(1)
-                .margin(leading: segmentX(i, bar.count, width), top: 6)
-                .hitThrough()
-                .accessibilityRole("none")
-                .id("segment" + str(i))
-        }
-        Rect().background(.clear)
-            .frame(width: width, height: 10)
-            .margin(top: 2)
-            .accessibilityRole("none")
-            .id("progressStrip")
-            .onTap { emit("noop") }
-        if bar.count > 0 && bar.selected >= 0 && bar.selected < bar.count {
-            if bar.seekable {
-                Slider(bar.value, lineWidth: 2)
-                    .linear(["align": "center", "round": true, "live": false])
-                    .tint("#FFFFFF")
-                    .playback(clock)
-                    .cornerRadius(1)
-                    .frame(width: segmentWidth(bar.count, width), height: 10)
-                    .margin(leading: segmentX(bar.selected, bar.count, width), top: 2)
-                    .accessibility(l10n("VoiceOver.Common.PlaybackPosition"))
-                    .id("seek")
-                    .onScrub {
-                        if phase == "start" {
-                            emit("seekStart")
-                        } else if phase == "move" && value != nil {
-                            emit("seek", value)
-                        } else if phase == "end" {
-                            emit("seekFinish")
-                        }
-                    }
-                    .onChange { emit("seek", newValue) }
-            } else {
-                Slider(bar.value, lineWidth: 2)
-                    .linear(["align": "center", "round": true, "live": false])
-                    .tint("#FFFFFF")
-                    .playback(clock)
-                    .cornerRadius(1)
-                    .frame(width: segmentWidth(bar.count, width), height: 10)
-                    .margin(leading: segmentX(bar.selected, bar.count, width), top: 2)
-                    .hitThrough()
-                    .accessibility(role: "none")
-                    .id("seek")
-                Rect().background(.clear)
-                    .frame(width: segmentWidth(bar.count, width), height: 10)
-                    .margin(leading: segmentX(bar.selected, bar.count, width), top: 2)
-                    .accessibilityRole("none")
-                    .id("seekHold")
-                    .onPress { if pressed { emit("seekStart") } else { emit("seekFinish") } }
-                    .onTap { emit("noop") }
-            }
-        }
-    }.frame(width: width, height: 12)
+    StoryProgress(count: bar.count, selected: bar.selected, position: bar.value, seekable: bar.seekable, clock: clock, width: width)
         .aboveNatives()
-        .opacity(ui.hidden ? 0 : 1)
+        .opacity(chromeHidden() ? 0 : 1)
         .animation(duration: fade(), curve: "easeOut")
         .id("progress")
 }
 
 ZStack(alignment: .topLeading) {
+    if unsupported {
+        UnsupportedStory()
+    }
+    StoryHitSurface()
+    if loading.on {
+        LoadingShimmer()
+    }
     if shade.hasNext {
-        SideShade(side: "next", visible: shade.next, black: "#00000033")
+        SideShade(side: "next", visible: shadeShown("next"))
     }
     if head.visible {
         Header()
@@ -433,15 +754,14 @@ ZStack(alignment: .topLeading) {
     Areas()
     Caption()
     if shade.hasPrev {
-        SideShade(side: "prev", visible: shade.prev, black: "#00000026")
+        SideShade(side: "prev", visible: shadeShown("prev"))
     }
     if pause.shown {
-        Rect().background("#00000040")
+        MediaPlate(kind: "dim", radius: 10) {}
             .frame(width: width, height: height)
-            .cornerRadius(10)
             .aboveNatives()
             .id("pauseOverlay")
-            .accessibility(pause.label, role: "button")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
             .transition("fade").animation(duration: pause.animated ? 0.2 : 0, curve: "easeOut")
             .onTap { emit("pauseOverlay") }
     }

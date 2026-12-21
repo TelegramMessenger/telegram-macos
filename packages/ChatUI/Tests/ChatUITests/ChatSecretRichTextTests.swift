@@ -3,6 +3,7 @@ import TelegramCore
 import RichTextEditorCore
 import RichTextEditorViews
 @testable import ChatUI
+@testable import ChatInputPanel
 
 final class ChatSecretRichTextTests: XCTestCase {
     private func paragraph(_ runs: [TextRun], style: ParagraphStyleName = .body) -> RichTextOutgoingBlock {

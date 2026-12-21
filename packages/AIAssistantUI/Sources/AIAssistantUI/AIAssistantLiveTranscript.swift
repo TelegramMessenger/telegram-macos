@@ -1,4 +1,3 @@
-import Localization
 import Foundation
 import Postbox
 import LocalAgent
@@ -194,17 +193,7 @@ public final class AIAssistantLiveTranscript {
         guard let label else {
             return isGroup ? L.aiAssistant.liveTranscriptSomeone : title
         }
-        if isGroup {
-            return label
-        }
-        switch label {
-        case AIAssistantSpeakerSegmenter.me:
-            return L.aiAssistant.liveTranscriptYou
-        case AIAssistantSpeakerSegmenter.remote:
-            return title
-        default:
-            return label
-        }
+        return assistantCallSpeakerName(label, isGroup: isGroup, title: title, you: L.aiAssistant.liveTranscriptYou)
     }
 
     private func transcribe(_ chunk: AIAssistantCallChunk) {
@@ -263,7 +252,7 @@ public final class AIAssistantLiveTranscript {
                     self.heard(trimmed, speaker: speaker, start: chunk.start, end: chunk.start + chunk.seconds)
                 }
             case let .failure(error):
-                if error.isPasscodeLocked {
+                if error.isAccessRevoked {
                     kept = true
                     return false
                 }

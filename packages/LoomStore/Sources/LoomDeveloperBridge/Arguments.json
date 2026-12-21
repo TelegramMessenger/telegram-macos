@@ -1,0 +1,521 @@
+{
+  "api": {
+    "optional": [
+      "limit"
+    ],
+    "required": [
+      "query"
+    ]
+  },
+  "ast": {
+    "optional": [
+      "request",
+      "dry_run"
+    ],
+    "required": [
+      "id",
+      "edits"
+    ]
+  },
+  "budget": {
+    "optional": [],
+    "required": [
+      "screen"
+    ]
+  },
+  "component": {
+    "optional": [],
+    "required": [
+      "name"
+    ]
+  },
+  "contract_test": {
+    "optional": [
+      "skin"
+    ],
+    "required": [
+      "component"
+    ]
+  },
+  "create_app": {
+    "optional": [
+      "permissions",
+      "icon"
+    ],
+    "required": [
+      "app",
+      "title"
+    ]
+  },
+  "create_project": {
+    "optional": [],
+    "required": [
+      "kind",
+      "name"
+    ]
+  },
+  "current_screen": {
+    "optional": [],
+    "required": []
+  },
+  "delete_file": {
+    "optional": [],
+    "required": [
+      "project",
+      "path"
+    ]
+  },
+  "design_review": {
+    "optional": [],
+    "required": [
+      "id"
+    ]
+  },
+  "diagnostics": {
+    "optional": [],
+    "required": [
+      "project"
+    ]
+  },
+  "diff": {
+    "optional": [
+      "to",
+      "points",
+      "color",
+      "width"
+    ],
+    "required": [
+      "id",
+      "version"
+    ]
+  },
+  "docs": {
+    "optional": [],
+    "required": [
+      "query"
+    ]
+  },
+  "edit_screen": {
+    "optional": [
+      "request",
+      "dry_run"
+    ],
+    "required": [
+      "id",
+      "edits"
+    ]
+  },
+  "examples": {
+    "optional": [
+      "limit"
+    ],
+    "required": [
+      "query"
+    ]
+  },
+  "goto": {
+    "optional": [
+      "element",
+      "property"
+    ],
+    "required": [
+      "id",
+      "version"
+    ]
+  },
+  "graph": {
+    "optional": [
+      "limit",
+      "offset"
+    ],
+    "required": [
+      "query"
+    ]
+  },
+  "hello": {
+    "optional": [],
+    "required": []
+  },
+  "history": {
+    "optional": [],
+    "required": [
+      "id"
+    ]
+  },
+  "inspect_app": {
+    "optional": [
+      "element",
+      "question",
+      "tokens"
+    ],
+    "required": [
+      "app"
+    ]
+  },
+  "list_apps": {
+    "optional": [],
+    "required": []
+  },
+  "list_files": {
+    "optional": [],
+    "required": [
+      "project"
+    ]
+  },
+  "list_projects": {
+    "optional": [],
+    "required": []
+  },
+  "list_screens": {
+    "optional": [],
+    "required": []
+  },
+  "logs": {
+    "optional": [
+      "since"
+    ],
+    "required": [
+      "project"
+    ]
+  },
+  "open_folder": {
+    "optional": [],
+    "required": [
+      "path"
+    ]
+  },
+  "pair": {
+    "optional": [],
+    "required": [
+      "name"
+    ]
+  },
+  "previews": {
+    "optional": [
+      "screen",
+      "component"
+    ],
+    "required": [
+      "variants"
+    ]
+  },
+  "query": {
+    "optional": [
+      "tokens",
+      "width"
+    ],
+    "required": [
+      "screen",
+      "selector"
+    ]
+  },
+  "read_app": {
+    "optional": [],
+    "required": [
+      "app"
+    ]
+  },
+  "read_components": {
+    "optional": [],
+    "required": []
+  },
+  "read_file": {
+    "optional": [],
+    "required": [
+      "project",
+      "path"
+    ]
+  },
+  "read_screen": {
+    "optional": [],
+    "required": [
+      "id"
+    ]
+  },
+  "record_start": {
+    "optional": [
+      "seconds",
+      "mode",
+      "scenario"
+    ],
+    "required": [
+      "screen"
+    ]
+  },
+  "record_stop": {
+    "optional": [
+      "discard",
+      "anonymize"
+    ],
+    "required": [
+      "screen"
+    ]
+  },
+  "redo": {
+    "optional": [
+      "steps"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "replay": {
+    "optional": [
+      "step",
+      "element",
+      "anonymize"
+    ],
+    "required": [
+      "screen"
+    ]
+  },
+  "revert_screen": {
+    "optional": [],
+    "required": [
+      "id"
+    ]
+  },
+  "run": {
+    "optional": [],
+    "required": [
+      "project"
+    ]
+  },
+  "run_app": {
+    "optional": [],
+    "required": [
+      "app"
+    ]
+  },
+  "screenshot": {
+    "optional": [],
+    "required": [
+      "project"
+    ]
+  },
+  "skin_add_screen": {
+    "optional": [
+      "slot"
+    ],
+    "required": [
+      "skin",
+      "screen",
+      "source"
+    ]
+  },
+  "skin_contracts": {
+    "optional": [
+      "query",
+      "skin"
+    ],
+    "required": []
+  },
+  "skin_create": {
+    "optional": [
+      "skin",
+      "title",
+      "brief",
+      "template"
+    ],
+    "required": []
+  },
+  "skin_delete": {
+    "optional": [],
+    "required": [
+      "skin"
+    ]
+  },
+  "skin_export": {
+    "optional": [],
+    "required": [
+      "skin"
+    ]
+  },
+  "skin_goto": {
+    "optional": [],
+    "required": [
+      "skin",
+      "version"
+    ]
+  },
+  "skin_history": {
+    "optional": [],
+    "required": [
+      "skin"
+    ]
+  },
+  "skin_import": {
+    "optional": [
+      "source",
+      "files"
+    ],
+    "required": []
+  },
+  "skin_list": {
+    "optional": [],
+    "required": []
+  },
+  "skin_override": {
+    "optional": [],
+    "required": [
+      "skin",
+      "component",
+      "source"
+    ]
+  },
+  "skin_preview": {
+    "optional": [],
+    "required": [
+      "skin"
+    ]
+  },
+  "skin_read": {
+    "optional": [
+      "screen"
+    ],
+    "required": [
+      "skin"
+    ]
+  },
+  "skin_redo": {
+    "optional": [
+      "steps"
+    ],
+    "required": [
+      "skin"
+    ]
+  },
+  "skin_reset": {
+    "optional": [],
+    "required": []
+  },
+  "skin_screenshot": {
+    "optional": [],
+    "required": [
+      "skin",
+      "screens"
+    ]
+  },
+  "skin_set_tokens": {
+    "optional": [
+      "style",
+      "theme"
+    ],
+    "required": [
+      "skin"
+    ]
+  },
+  "skin_undo": {
+    "optional": [
+      "steps"
+    ],
+    "required": [
+      "skin"
+    ]
+  },
+  "skin_validate": {
+    "optional": [],
+    "required": [
+      "skin"
+    ]
+  },
+  "step": {
+    "optional": [
+      "direction",
+      "element",
+      "anonymize"
+    ],
+    "required": [
+      "screen"
+    ]
+  },
+  "stop": {
+    "optional": [],
+    "required": []
+  },
+  "stop_app": {
+    "optional": [],
+    "required": [
+      "app"
+    ]
+  },
+  "task": {
+    "optional": [
+      "tokens",
+      "element",
+      "variants",
+      "dry_run"
+    ],
+    "required": [
+      "goal",
+      "screen",
+      "budget"
+    ]
+  },
+  "tree": {
+    "optional": [
+      "screen",
+      "project",
+      "element",
+      "question",
+      "tokens",
+      "width"
+    ],
+    "required": []
+  },
+  "undo": {
+    "optional": [
+      "steps"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "why": {
+    "optional": [
+      "tokens",
+      "width"
+    ],
+    "required": [
+      "screen",
+      "element",
+      "question"
+    ]
+  },
+  "write_app": {
+    "optional": [],
+    "required": [
+      "app",
+      "source"
+    ]
+  },
+  "write_components": {
+    "optional": [
+      "request",
+      "dry_run"
+    ],
+    "required": [
+      "source"
+    ]
+  },
+  "write_file": {
+    "optional": [
+      "text",
+      "base64"
+    ],
+    "required": [
+      "project",
+      "path"
+    ]
+  },
+  "write_screen": {
+    "optional": [
+      "request",
+      "dry_run"
+    ],
+    "required": [
+      "id",
+      "source"
+    ]
+  }
+}

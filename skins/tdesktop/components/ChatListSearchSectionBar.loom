@@ -1,0 +1,9 @@
+component ChatListSearchSectionBar(height, title = "", smooth = false) {
+    let brands = [" mac ": " Mac ", " api ": " API ", " ton ": " TON ", " stars ": " Stars ", " gifs ": " GIFs ", " telegram ": " Telegram ", " premium ": " Premium ", " ai ": " AI "]
+    let restored = trim(reduce(keys(brands), " " + lower(title) + " ", (line, word) => replace(line, word, brands[word])))
+    let sentence = upper(substring(restored, 0, 1)) + substring(restored, 1)
+    HStack(spacing: 6) {
+        if title != "" { Text(sentence).font(size: 13).smoothFonts(smooth).color("sectionBarText").lineLimit(1) }
+        content
+    }.padding(h: 14).frame(height: height).fillWidth().background("sectionBar")
+}

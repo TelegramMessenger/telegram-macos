@@ -1,0 +1,10 @@
+component ComposerPill(width, height, tint, appearance, variant = "interactive") {
+    ZStack(alignment: .topLeading) {
+        content
+    }
+        .frame(width: width, height: height)
+        .background(variant == "fading" ? "panelBackground" : "card")
+        .border("separator", 1)
+        .cornerRadius(20)
+        .shadow(color: "#00000020|#0000003C", radius: 4, y: 1)
+}

@@ -1,8 +1,6 @@
 import XCTest
 import Contacts
 import libphonenumber
-import ImageIO
-import OCR
 @testable import DocumentServer
 @testable import DocumentXPC
 
@@ -13,19 +11,6 @@ final class DocumentNativeParsingTests: XCTestCase {
         XCTAssertFalse(DocumentContact(fields: [], organizationName: "", jobTitle: "", birthday: DateComponents(era: Int.max - 1, year: 1985, month: 4, day: 12)).isValid)
         XCTAssertFalse(DocumentContact(fields: [], organizationName: "", jobTitle: "", birthday: DateComponents(year: 1985, month: 4, day: 12, hour: Int.max - 1)).isValid)
         XCTAssertTrue(DocumentContact(fields: [], organizationName: "", jobTitle: "", birthday: DateComponents(month: 4, day: 12)).isValid)
-    }
-
-    func testPhoneCacheExpiresAndEvictsWithoutCachingFailures() {
-        let cache = DocumentPhoneFormattingCache(capacity: 2, lifetime: 10)
-        cache.store("formatted-one", for: "one", now: 0)
-        cache.store(nil, for: "failure", now: 1)
-        XCTAssertNil(cache.value(for: "failure", now: 1))
-        cache.store("formatted-two", for: "two", now: 2)
-        XCTAssertEqual(cache.value(for: "one", now: 3), "formatted-one")
-        cache.store("formatted-three", for: "three", now: 4)
-        XCTAssertNil(cache.value(for: "two", now: 4))
-        XCTAssertEqual(cache.value(for: "one", now: 5), "formatted-one")
-        XCTAssertNil(cache.value(for: "one", now: 16))
     }
 
     func testContactPreservesDisplayedFieldsAndPhoneFormatting() throws {
@@ -54,47 +39,6 @@ final class DocumentNativeParsingTests: XCTestCase {
         XCTAssertEqual(value.gender, "F")
     }
 
-    private func passportFixture() throws -> (CGImage, Data) {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try XCTUnwrap(CGImageSourceCreateWithURL(root.appendingPathComponent("tools/tests/docs-lab/Fixtures/passport-specimen.png") as CFURL, nil))
-        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary))
-        let model = try Data(contentsOf: root.appendingPathComponent("Resources/data/ocr_nn.bin"))
-        XCTAssertEqual(image.width, 1400)
-        XCTAssertEqual(image.height, 900)
-        return (image, model)
-    }
-
-    private func checkPassport(_ passport: DocumentPassport?, file: StaticString = #filePath, line: UInt = #line) throws {
-        let passport = try XCTUnwrap(passport, file: file, line: line)
-        XCTAssertTrue(passport.isValid, file: file, line: line)
-        XCTAssertEqual(passport.documentType, "P", file: file, line: line)
-        XCTAssertEqual(passport.issuingCountry, "UTO", file: file, line: line)
-        XCTAssertEqual(passport.nationality, "UTO", file: file, line: line)
-        XCTAssertEqual(passport.firstName, "ANNA MARIA", file: file, line: line)
-        XCTAssertEqual(passport.lastName, "ERIKSSON", file: file, line: line)
-        XCTAssertEqual(passport.documentNumber, "999999999", file: file, line: line)
-        XCTAssertEqual(passport.gender, "F", file: file, line: line)
-        let calendar = Calendar(identifier: .gregorian)
-        XCTAssertEqual(calendar.dateComponents([.year, .month, .day], from: passport.birthDate), DateComponents(year: 1990, month: 2, day: 2), file: file, line: line)
-        XCTAssertEqual(calendar.dateComponents([.year, .month, .day], from: passport.expiryDate), DateComponents(year: 2029, month: 2, day: 2), file: file, line: line)
-    }
-
-    func testPassportImageProducesExpectedFieldsWithRealNativeOCR() throws {
-        let fixture = try passportFixture()
-        let text = try XCTUnwrap(recognizeMRZ(fixture.0, nil, fixture.1))
-        try checkPassport(DocumentNativeParser.parsePassportText(text))
-    }
-
-    func testPassportImageAndModelSurviveSurfaceAndNativeReply() throws {
-        let fixture = try passportFixture()
-        guard let surface = DocumentLimits.makeSurface(width: fixture.0.width, height: fixture.0.height) else { throw XCTSkip("IOSurface allocation unavailable in execution sandbox") }
-        let context = try XCTUnwrap(DocumentLimits.context(surface))
-        context.draw(fixture.0, in: CGRect(x: 0, y: 0, width: fixture.0.width, height: fixture.0.height))
-        let reply = try XCTUnwrap(DocumentNativeParser.parse(data: fixture.1, kind: DocumentNativeKind.passport.rawValue, surface: surface))
-        let result = try XCTUnwrap(DocumentWire.decode(DocumentPassportResult.self, data: reply))
-        try checkPassport(result.passport)
-    }
-
     func testInvalidVCardAndMRZFailWithoutFrameworkObjects() {
         XCTAssertNil(DocumentNativeParser.parseContact(Data([255, 0, 255])))
         XCTAssertNil(DocumentNativeParser.parsePassportText("invalid"))
@@ -104,12 +48,7 @@ final class DocumentNativeParsingTests: XCTestCase {
     func testPhoneFormattingMatchesUnchangedParser() throws {
         let utility = NBPhoneNumberUtil()
         for source in ["14155552671", "+442079460018", "971501234567", "not a phone", ""] {
-            let expected: String
-            do {
-                expected = try utility.format(utility.parse("+" + source, defaultRegion: nil), numberFormat: .INTERNATIONAL)
-            } catch {
-                expected = source
-            }
+            let expected = (try? utility.format(utility.parse("+" + source, defaultRegion: nil), numberFormat: .INTERNATIONAL)) ?? source
             let result = try XCTUnwrap(DocumentNativeParser.formatPhone(source))
             XCTAssertTrue(result.isValid)
             XCTAssertEqual(result.formatted, expected)

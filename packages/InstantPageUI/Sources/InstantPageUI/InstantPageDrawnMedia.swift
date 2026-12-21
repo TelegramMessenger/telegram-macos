@@ -1,10 +1,10 @@
-import Cocoa
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
 import TelegramMediaImages
-import MediaFetchPolicy
+import TelegramMedia
 import TelegramContext
 
 struct InstantPageDrawnMedia {
@@ -98,7 +98,7 @@ struct InstantPageDrawnMedia {
             let rendersImage = file.mimeType.hasPrefix("image/") && !file.mimeType.hasSuffix("gif")
             return LoomMediaImages.Item(media: file, dimensions: file.dimensions?.size, usesSharedCache: !rendersImage, signal: { scale in
                 rendersImage
-                    ? instantPageImageFile(account: account, fileReference: reference, scale: scale, fetched: true)
+                    ? instantPageImageFile(account: account, fileReference: reference, scale: scale)
                     : chatMessageVideo(account: account, fileReference: reference, scale: scale)
             })
         }

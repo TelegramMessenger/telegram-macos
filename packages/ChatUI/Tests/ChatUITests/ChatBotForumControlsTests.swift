@@ -1,4 +1,5 @@
 import XCTest
+@testable import ChatCore
 @testable import ChatUI
 
 final class ChatBotForumControlsTests: XCTestCase {
@@ -37,15 +38,5 @@ final class ChatBotForumControlsTests: XCTestCase {
         XCTAssertFalse(ChatBotForumControls.startsBotAutomatically(behavior: .none, historyCount: nil))
         XCTAssertFalse(ChatBotForumControls.startsBotAutomatically(behavior: .none, historyCount: 1))
         XCTAssertTrue(ChatBotForumControls.startsBotAutomatically(behavior: .none, historyCount: 2))
-    }
-
-    func testForumNavbarMatchesIOSHistoryAndThreadRules() {
-        XCTAssertEqual(ChatBotForumControls.navigationAction(hasForum: true, isPreview: false, isPinned: false, historyCount: nil, threadId: nil), .hidden)
-        XCTAssertEqual(ChatBotForumControls.navigationAction(hasForum: true, isPreview: false, isPinned: false, historyCount: 0, threadId: nil), .hidden)
-        XCTAssertEqual(ChatBotForumControls.navigationAction(hasForum: true, isPreview: false, isPinned: false, historyCount: 1, threadId: nil), .search)
-        XCTAssertEqual(ChatBotForumControls.navigationAction(hasForum: true, isPreview: false, isPinned: false, historyCount: 0, threadId: 1), .more)
-        XCTAssertEqual(ChatBotForumControls.navigationAction(hasForum: true, isPreview: true, isPinned: false, historyCount: 1, threadId: 1), .hidden)
-        XCTAssertEqual(ChatBotForumControls.navigationAction(hasForum: true, isPreview: false, isPinned: true, historyCount: 1, threadId: 1), .hidden)
-        XCTAssertNil(ChatBotForumControls.navigationAction(hasForum: false, isPreview: false, isPinned: false, historyCount: 1, threadId: nil))
     }
 }

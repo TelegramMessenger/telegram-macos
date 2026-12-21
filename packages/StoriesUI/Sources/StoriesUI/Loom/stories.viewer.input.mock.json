@@ -1,0 +1,337 @@
+{
+  "width": 360,
+  "height": 120,
+  "scenarios": {
+    "default": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "reply",
+                "ready": true,
+                "reply": {
+                  "w": 340,
+                  "h": 120,
+                  "barH": 50,
+                  "fieldHeight": 50,
+                  "bg": "#00000099",
+                  "like": {
+                    "hasReaction": false,
+                    "wideInput": false,
+                    "emojiState": 0
+                  },
+                  "action": {
+                    "w": 46,
+                    "h": 50,
+                    "key": "share",
+                    "glass": false,
+                    "tint": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "replyGlass": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "reply",
+                "ready": true,
+                "reply": {
+                  "w": 340,
+                  "h": 120,
+                  "barH": 50,
+                  "fieldHeight": 50,
+                  "bg": "#00000099",
+                  "like": {
+                    "hasReaction": true,
+                    "wideInput": true,
+                    "emojiState": 1
+                  },
+                  "action": {
+                    "w": 46,
+                    "h": 50,
+                    "key": "text",
+                    "glass": true,
+                    "tint": "#3390ec"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "replyPaid": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "reply",
+                "ready": true,
+                "reply": {
+                  "w": 340,
+                  "h": 120,
+                  "barH": 50,
+                  "fieldHeight": 50,
+                  "bg": "#00000099",
+                  "like": {
+                    "hasReaction": false,
+                    "wideInput": false,
+                    "emojiState": 0
+                  },
+                  "action": {
+                    "w": 90,
+                    "h": 50,
+                    "key": "paid.1",
+                    "glass": false,
+                    "tint": "",
+                    "badge": "paid",
+                    "amount": 10,
+                    "paidBg": "#ffffff",
+                    "paidFg": "#000000"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "liveStars": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "live",
+                "ready": true,
+                "live": {
+                  "w": 340,
+                  "h": 120,
+                  "barH": 40,
+                  "fieldHeight": 40,
+                  "fieldWidth": 200,
+                  "bg": "#00000099",
+                  "toggle": {
+                    "on": true,
+                    "unread": true,
+                    "dot": "#ff3b30",
+                    "bg": "#00000099",
+                    "hidden": false
+                  },
+                  "sendAs": {
+                    "on": false,
+                    "w": 0,
+                    "h": 0
+                  },
+                  "like": {
+                    "on": false
+                  },
+                  "action": {
+                    "w": 60,
+                    "h": 40,
+                    "key": "starReactions.1",
+                    "glass": false,
+                    "tint": "",
+                    "badge": "starReactions",
+                    "amount": 12,
+                    "pending": true,
+                    "idleBg": "#00000099"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "liveStarsPlain": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "live",
+                "ready": true,
+                "live": {
+                  "w": 340,
+                  "h": 120,
+                  "barH": 40,
+                  "fieldHeight": 40,
+                  "fieldWidth": 200,
+                  "bg": "#00000099",
+                  "toggle": {
+                    "on": true,
+                    "unread": false,
+                    "dot": "#ff3b30",
+                    "bg": "#00000099",
+                    "hidden": false
+                  },
+                  "sendAs": {
+                    "on": false,
+                    "w": 0,
+                    "h": 0
+                  },
+                  "like": {
+                    "on": false
+                  },
+                  "action": {
+                    "w": 60,
+                    "h": 40,
+                    "key": "starReactions.1",
+                    "glass": false,
+                    "tint": "",
+                    "badge": "starReactions",
+                    "amount": 0,
+                    "idleBg": "#ffb400"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "livePill": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "live",
+                "ready": true,
+                "live": {
+                  "w": 340,
+                  "h": 120,
+                  "barH": 40,
+                  "fieldHeight": 40,
+                  "fieldWidth": 200,
+                  "bg": "#00000099",
+                  "toggle": {
+                    "on": false
+                  },
+                  "sendAs": {
+                    "on": false,
+                    "w": 0,
+                    "h": 0
+                  },
+                  "like": {
+                    "on": false
+                  },
+                  "action": {
+                    "w": 70,
+                    "h": 40,
+                    "key": "starPrice.1",
+                    "glass": false,
+                    "tint": "",
+                    "badge": "starPrice",
+                    "amount": 250
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "mine": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "mine",
+                "ready": true,
+                "mine": {
+                  "hasStory": true,
+                  "seenCount": 12,
+                  "reactedCount": 3,
+                  "seen": [
+                    "peer:1",
+                    "peer:2",
+                    "peer:3"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "channel": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "channel",
+                "ready": true,
+                "channel": {
+                  "hasStory": true,
+                  "seenCount": 1530,
+                  "reactedCount": 2,
+                  "forwardCount": 5,
+                  "decimalSeparator": ".",
+                  "sharable": true,
+                  "hasOwnReaction": false,
+                  "hasReaction": false,
+                  "wideInput": false,
+                  "emojiState": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "unavailable": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "unavailable",
+                "ready": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "premium": {
+      "actions": [
+        {
+          "handle": {
+            "name": "update",
+            "args": [
+              {
+                "kind": "premium",
+                "ready": true,
+                "notice": {
+                  "title": "Telegram Tips"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

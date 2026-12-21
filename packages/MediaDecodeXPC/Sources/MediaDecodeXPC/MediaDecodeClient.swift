@@ -121,6 +121,11 @@ public final class MediaDecodeClient {
         }
         var discardBefore = CMTime.zero
         var pendingAction: ((UUID) -> Void)?
+        var pendingRelease: Int64 = 0
+        var pendingReleaseStamp: UInt64 = 0
+        var pendingReleaseFlush: DispatchWorkItem?
+        var closeTimeout: DispatchWorkItem?
+        var reopenTimeout: DispatchWorkItem?
         var state: MediaDecodeStreamState = .ready
         var stateHandler: ((MediaDecodeStreamState) -> Void)?
         let bufferedAudio = MediaDecodeAudioReadBuffer()
@@ -130,7 +135,27 @@ public final class MediaDecodeClient {
             self.slot = slot; self.key = key; self.input = input; self.ring = ring; self.audio = audio; self.hardware = hardware; self.ignoreEditList = ignoreEditList
         }
 
-        deinit { operationTimer?.cancel() }
+        deinit {
+            operationTimer?.cancel()
+            pendingReleaseFlush?.cancel()
+            closeTimeout?.cancel()
+            reopenTimeout?.cancel()
+        }
+
+        func cancelPendingReleaseFlush() {
+            pendingReleaseFlush?.cancel()
+            pendingReleaseFlush = nil
+        }
+
+        func cancelCloseTimeout() {
+            closeTimeout?.cancel()
+            closeTimeout = nil
+        }
+
+        func cancelReopenTimeout() {
+            reopenTimeout?.cancel()
+            reopenTimeout = nil
+        }
 
         func setState(_ state: MediaDecodeStreamState) {
             self.state = state
@@ -153,6 +178,11 @@ public final class MediaDecodeClient {
     private var audioRingSweepScheduled = false
     private var ready = false
     private var generation: UInt64 = 0
+    private var connectTimeout: DispatchWorkItem?
+    var connectTimeoutWakeups = 0
+    var closeTimeoutWakeups = 0
+    var pendingReleaseFlushWakeups = 0
+    func syncState<T>(_ body: () -> T) -> T { queue.sync(execute: body) }
     private var entries: [UUID: Entry] = [:]
     private var fingerprintsBeingAttributed = Set<String>()
     private var starters: [(Bool) -> Void] = []
@@ -160,16 +190,13 @@ public final class MediaDecodeClient {
     private var admissions = 0
     private var audioAdmissions = 0
     private let metadataCache = MediaDecodeMetadataCache()
+    private var metadataWaiters: [String: [(Result<MediaDecodeMetadata, MediaDecodeError>) -> Void]] = [:]
     var timeout: TimeInterval = 10
     private static let logLock = NSLock()
     private static var storedLog: ((String) -> Void)?
     public static var log: ((String) -> Void)? {
         get { logLock.lock(); defer { logLock.unlock() }; return storedLog }
         set { logLock.lock(); storedLog = newValue; logLock.unlock() }
-    }
-
-    public convenience init(serviceName: String, recoveryServiceName: String? = nil, poisonFile: URL? = nil, onDisconnect: ((MediaDecodeError, [Int32: UInt32]) -> Void)? = nil) {
-        self.init(poisonFile: poisonFile, onDisconnect: onDisconnect, makeRecoveryConnection: recoveryServiceName.map { name in { NSXPCConnection(serviceName: name) } }) { NSXPCConnection(serviceName: serviceName) }
     }
 
     public init(poisonFile: URL? = nil, onDisconnect: ((MediaDecodeError, [Int32: UInt32]) -> Void)? = nil, makeRecoveryConnection: (() -> NSXPCConnection?)? = nil, makeConnection: @escaping () -> NSXPCConnection?) {
@@ -181,11 +208,24 @@ public final class MediaDecodeClient {
     }
 
     deinit {
+        connectTimeout?.cancel()
         connection?.invalidationHandler = nil
         connection?.interruptionHandler = nil
         connection?.invalidate()
-        for entry in entries.values { entry.lifecycle.close(.closed) }
+        let pendingMetadata = metadataWaiters
+        metadataWaiters.removeAll()
+        for entry in entries.values {
+            entry.cancelPendingReleaseFlush()
+            entry.cancelCloseTimeout()
+            entry.cancelReopenTimeout()
+            entry.lifecycle.close(.closed)
+        }
         for starter in starters { starter(false) }
+        for waiters in pendingMetadata.values {
+            for waiter in waiters {
+                waiter(.failure(.closed))
+            }
+        }
     }
 
     public func prewarm(completion: @escaping (Bool) -> Void = { _ in }) {
@@ -237,13 +277,21 @@ public final class MediaDecodeClient {
                 self.connected()
             }
         }
-        queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
-            guard let self, self.generation == generation, !self.ready else { return }
+        connectTimeout?.cancel()
+        let connectItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.connectTimeout = nil
+            self.connectTimeoutWakeups += 1
+            guard self.generation == generation, !self.ready else { return }
             self.disconnect(generation, error: .unavailable)
         }
+        connectTimeout = connectItem
+        queue.asyncAfter(deadline: .now() + timeout, execute: connectItem)
     }
 
     private func connected() {
+        connectTimeout?.cancel()
+        connectTimeout = nil
         ready = true
         let callbacks = starters; starters.removeAll(); callbacks.forEach { $0(true) }
         standby?.prepare(timeout: timeout)
@@ -262,7 +310,7 @@ public final class MediaDecodeClient {
         let phase = ready ? "ready" : "starting"
         if onDisconnect != nil || log != nil {
             let markers = Dictionary(uniqueKeysWithValues: entries.values.map { entry in
-                (entry.slot, board.flatMap { MediaDecodeLimits.marker($0, slot: entry.slot) }.map { MDAtomicLoad32($0) } ?? 0)
+                (entry.slot, board.flatMap { MediaDecodeLimits.marker($0, slot: entry.slot) }?.state ?? 0)
             })
             onDisconnect?(error, markers)
             if let log {
@@ -273,6 +321,8 @@ public final class MediaDecodeClient {
         var poisoned = 0
         var exhausted = 0
         generation &+= 1
+        connectTimeout?.cancel()
+        connectTimeout = nil
         let previous = connection
         connection = nil; ready = false; recoveryScheduled = false
         reusableAudioRings.removeAll()
@@ -282,7 +332,7 @@ public final class MediaDecodeClient {
             return nil
         })
         for (token, entry) in entries {
-            let marker = board.flatMap { MediaDecodeLimits.marker($0, slot: entry.slot) }.map { MDAtomicLoad32($0) } ?? 0
+            let marker = board.flatMap { MediaDecodeLimits.marker($0, slot: entry.slot) }?.state ?? 0
             let terminal = marker == 2 || marker == 3
             if terminal { attribute(entry); poisoned += 1 }
             entry.initialVideo = nil
@@ -290,6 +340,9 @@ public final class MediaDecodeClient {
             entry.id = 0
             entry.openingRemote = false
             entry.closingRemote = false
+            entry.cancelPendingReleaseFlush()
+            entry.cancelCloseTimeout()
+            entry.cancelReopenTimeout()
             if terminal || entry.info == nil || entry.lifecycle.isClosed || error == .rejected {
                 entry.recovering = false
                 entry.pendingAction = nil
@@ -360,8 +413,8 @@ public final class MediaDecodeClient {
             return
         }
         guard let board, let marker = MediaDecodeLimits.marker(board, slot: entry.slot) else { return }
-        MDAtomicStore32(marker, 0)
-        if let ring = entry.ring, !MDRingInitialize(ring.baseAddress, ring.allocationSize, MediaDecodeLimits.audioCapacity) {
+        marker.state = 0
+        if let ring = entry.ring, !MDRingInitialize(ring, MediaDecodeLimits.audioCapacity) {
             failRecovery(token, error: .unavailable)
             return
         }
@@ -374,6 +427,9 @@ public final class MediaDecodeClient {
                 entry.openingRemote = false
                 entry.id = max(0, id)
                 entry.remoteGeneration = expected
+                entry.pendingRelease = 0
+                entry.pendingReleaseStamp &+= 1
+                entry.cancelPendingReleaseFlush()
                 guard entry.recovering, !entry.closing else {
                     self.closeRemote(token, entry: entry)
                     return
@@ -389,6 +445,7 @@ public final class MediaDecodeClient {
                 }
                 let resumed = {
                     guard self.generation == expected, self.entries[token] === entry, entry.recovering, !entry.closing else { return }
+                    entry.cancelReopenTimeout()
                     entry.recovering = false
                     entry.discardBefore = entry.resumeTime
                     entry.setState(.ready)
@@ -410,14 +467,20 @@ public final class MediaDecodeClient {
             }
         }
         if case .remote = entry.input, !entry.boundedLocalInput { return }
-        queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
-            guard let self, self.generation == expected, self.entries[token]?.recovering == true else { return }
+        entry.cancelReopenTimeout()
+        let reopenItem = DispatchWorkItem { [weak self, weak entry] in
+            guard let self else { return }
+            entry?.reopenTimeout = nil
+            guard self.generation == expected, self.entries[token]?.recovering == true else { return }
             self.disconnect(expected, error: .interrupted)
         }
+        entry.reopenTimeout = reopenItem
+        queue.asyncAfter(deadline: .now() + timeout, execute: reopenItem)
     }
 
     private func failRecovery(_ token: UUID, error: MediaDecodeError) {
         guard let entry = entries[token] else { return }
+        entry.cancelReopenTimeout()
         entry.recovering = false
         entry.initialVideo = nil
         entry.pendingAction = nil
@@ -485,7 +548,8 @@ public final class MediaDecodeClient {
 
     private func prepare(input: Input, key: String, audio: Bool, hardware: Bool, ignoreEditList: Bool, cancellation: MediaDecodeOpenCancellation? = nil, completion: @escaping (UUID?, MediaDecodeError?) -> Void) {
         guard !policy.contains(key) else { releaseAdmission(audio: audio); completion(nil, .poisoned); return }
-        connect { accepted in
+        connect { [weak self] accepted in
+            guard let self else { completion(nil, .closed); return }
             guard cancellation?.isCancelled != true else { self.releaseAdmission(audio: audio); completion(nil, .closed); return }
             guard accepted, let board = self.board else { self.releaseAdmission(audio: audio); completion(nil, .unavailable); return }
             let used = Set(self.entries.values.map(\.slot))
@@ -500,12 +564,12 @@ public final class MediaDecodeClient {
                 } else {
                     ring = MediaDecodeLimits.makeBytes(Int(MDRingSize(MediaDecodeLimits.audioCapacity)))
                 }
-                guard let ring, MDRingInitialize(ring.baseAddress, ring.allocationSize, MediaDecodeLimits.audioCapacity) else {
+                guard let ring, MDRingInitialize(ring, MediaDecodeLimits.audioCapacity) else {
                     self.releaseAdmission(audio: audio); completion(nil, .unavailable); return
                 }
             }
-            MDAtomicStore32(marker, 0)
-            MDAtomicStore32(marker.advanced(by: 4), 0)
+            marker.state = 0
+            marker.cancelled = false
             let token = UUID()
             self.entries[token] = Entry(slot: slot, key: key, input: input, ring: ring, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList)
             completion(token, nil)
@@ -570,25 +634,13 @@ public final class MediaDecodeClient {
         return entry
     }
 
-    public func open(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, replyQueue: DispatchQueue? = nil, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+    func open(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, replyQueue: DispatchQueue? = nil, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
         let deliver: (Result<MediaDecodeStream, MediaDecodeError>) -> Void = { result in
             if let replyQueue { replyQueue.async { completion(result) } } else { completion(result) }
         }
         prepare(path: path, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList) { token, error in
             guard let token else { deliver(.failure(error ?? .rejected)); return }
             self.openPrepared(token, replyQueue: replyQueue, prefetchVideo: prefetchVideo && !audio, completion: deliver)
-        }
-    }
-
-    public func openAsset(path: String, audio: Bool, start: Double, end: Double, channels: Int = 2, sampleRate: Int = 44100, frameRate: Int = 0, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
-        guard start.isFinite, end.isFinite, start >= 0, end > start, end <= Double(MediaDecodeLimits.maximumTimeSeconds),
-              (1 ... 2).contains(channels), (sampleRate == 0 || (8000 ... 192000).contains(sampleRate)), (0 ... 240).contains(frameRate) else { completion(.failure(.rejected)); return }
-        let options = MediaDecodeWire.encode([Int64(bitPattern: start.bitPattern), Int64(bitPattern: end.bitPattern), Int64(channels), Int64(sampleRate), Int64(frameRate)])
-        prepare(path: path, audio: audio) { token, error in
-            guard let token, let entry = self.entries[token] else { completion(.failure(error ?? .rejected)); return }
-            entry.assetOptions = options
-            entry.assetExtension = URL(fileURLWithPath: path).pathExtension.lowercased()
-            self.openPrepared(token, replyQueue: nil, completion: completion)
         }
     }
 
@@ -719,7 +771,7 @@ public final class MediaDecodeClient {
               let pixelBuffer = MediaDecodeLimits.pixelBuffer(surface), Self.attachColor(values, to: pixelBuffer) else { return false }
         let lease = MediaDecodeFrameLease(client: self, token: token, id: entry.id, frame: values[5], generation: entry.remoteGeneration)
         CVBufferSetAttachment(pixelBuffer, "org.telegram.MediaDecode.lease" as CFString, lease, .shouldNotPropagate)
-        entry.initialVideo = MediaDecodeVideoFrame(pixelBuffer: pixelBuffer, pts: CMTime(value: values[0], timescale: Int32(values[2])), duration: CMTime(value: values[1], timescale: Int32(values[2])), hardwareAccelerated: values[10] == 1)
+        entry.initialVideo = MediaDecodeVideoFrame(pixelBuffer: pixelBuffer, pts: CMTime(value: values[0], timescale: Int32(values[2])), duration: CMTime(value: values[1], timescale: Int32(values[2])))
         return true
     }
 
@@ -727,9 +779,7 @@ public final class MediaDecodeClient {
         guard entry.audio else { return true }
         guard let frames = MediaDecodeOpenReply.audio(wire: MediaDecodeLimits.readMetadata(board: board, slot: entry.slot, count: 16), info: info, read: { count in
             guard let ring = entry.ring else { return nil }
-            var data = Data(count: count)
-            guard data.withUnsafeMutableBytes({ MDRingRead(ring.baseAddress, ring.allocationSize, MediaDecodeLimits.audioCapacity, $0.baseAddress, count) }) == count else { return nil }
-            return data
+            return MediaDecodeLimits.readAudio(ring, count: count)
         }) else { return false }
         if !frames.isEmpty { entry.bufferedAudio.append(frames) }
         return true
@@ -761,7 +811,13 @@ public final class MediaDecodeClient {
             deliverAudio(frame, entry: entry, token: token, completion: completion)
             return
         }
-        self.proxy()?.read(entry.id) { status, surface in
+        let releasing = entry.pendingRelease
+        if releasing != 0 {
+            entry.pendingRelease = 0
+            entry.pendingReleaseStamp &+= 1
+            entry.cancelPendingReleaseFlush()
+        }
+        self.proxy()?.read(entry.id, releasingFrame: releasing) { status, surface in
             self.queue.async {
                 guard let entry = self.finish(token, operation), let info = entry.info else { return }
                 if status == 2 {
@@ -773,8 +829,7 @@ public final class MediaDecodeClient {
                         self.close(token); completion(.failure(.invalidReply)); return
                     }
                     let size = Int(values[1])
-                    var data = Data(count: size)
-                    guard data.withUnsafeMutableBytes({ MDRingRead(ring.baseAddress, ring.allocationSize, MediaDecodeLimits.audioCapacity, $0.baseAddress, size) }) == size,
+                    guard let data = MediaDecodeLimits.readAudio(ring, count: size),
                           let frames = MediaDecodeAudioBatch.decode(data, count: Int(values[0]), sampleRate: info.sampleRate, channels: info.channels) else {
                         self.close(token); completion(.failure(.invalidReply)); return
                     }
@@ -801,10 +856,7 @@ public final class MediaDecodeClient {
                           values[4] == values[3] * Int64(info.channels * format.bytesPerSample) else {
                         self.close(token); completion(.failure(.invalidReply)); return
                     }
-                    var data = Data(count: Int(values[4]))
-                    let size = data.count
-                    let read = data.withUnsafeMutableBytes { MDRingRead(ring.baseAddress, ring.allocationSize, MediaDecodeLimits.audioCapacity, $0.baseAddress, size) }
-                    guard read == size else { self.close(token); completion(.failure(.invalidReply)); return }
+                    guard var data = MediaDecodeLimits.readAudio(ring, count: Int(values[4])) else { self.close(token); completion(.failure(.invalidReply)); return }
                     let duration = CMTime(value: values[3], timescale: Int32(info.sampleRate))
                     let end = CMTimeAdd(pts, duration)
                     if end <= entry.discardBefore && entry.discardBefore > .zero {
@@ -832,7 +884,12 @@ public final class MediaDecodeClient {
                         self.close(token); completion(.failure(.invalidReply)); return
                     }
                     if end <= entry.discardBefore && entry.discardBefore > .zero {
-                        self.proxy()?.releaseFrame(entry.id, frame: values[5])
+                        if entry.pendingRelease != 0 {
+                            let previous = entry.pendingRelease
+                            entry.pendingRelease = 0
+                            self.proxy()?.releaseFrame(entry.id, frame: previous)
+                        }
+                        entry.pendingRelease = values[5]
                         self.read(token, completion: completion)
                         return
                     }
@@ -841,7 +898,7 @@ public final class MediaDecodeClient {
                     entry.discardBefore = .zero
                     let lease = MediaDecodeFrameLease(client: self, token: token, id: entry.id, frame: values[5], generation: entry.remoteGeneration)
                     CVBufferSetAttachment(pixelBuffer, "org.telegram.MediaDecode.lease" as CFString, lease, .shouldNotPropagate)
-                    completion(.success(.video(MediaDecodeVideoFrame(pixelBuffer: pixelBuffer, pts: pts, duration: duration, hardwareAccelerated: values[10] == 1))))
+                    completion(.success(.video(MediaDecodeVideoFrame(pixelBuffer: pixelBuffer, pts: pts, duration: duration))))
                 }
             }
         }
@@ -871,10 +928,40 @@ public final class MediaDecodeClient {
     }
 
     fileprivate func releaseFrame(token: UUID, id: Int64, frame: Int64, generation: UInt64) {
-        queue.async {
-            guard self.generation == generation, self.entries[token]?.id == id else { return }
-            self.proxy()?.releaseFrame(id, frame: frame)
+        queue.async { [self] in
+            guard self.generation == generation, let entry = self.entries[token], entry.id == id, !entry.closing else { return }
+            if entry.pendingRelease != 0 {
+                let previous = entry.pendingRelease
+                entry.pendingRelease = 0
+                self.proxy()?.releaseFrame(id, frame: previous)
+            }
+            entry.pendingRelease = frame
+            entry.pendingReleaseStamp &+= 1
+            if entry.pendingReleaseFlush == nil {
+                self.schedulePendingReleaseFlush(token: token, entry: entry, id: id, generation: generation)
+            }
         }
+    }
+
+    private func schedulePendingReleaseFlush(token: UUID, entry: Entry, id: Int64, generation: UInt64) {
+        entry.cancelPendingReleaseFlush()
+        let stamp = entry.pendingReleaseStamp
+        let item = DispatchWorkItem { [weak self, weak entry] in
+            guard let self, let entry else { return }
+            entry.pendingReleaseFlush = nil
+            self.pendingReleaseFlushWakeups += 1
+            guard self.generation == generation, self.entries[token] === entry, entry.id == id, !entry.closing, entry.pendingRelease != 0 else { return }
+            if entry.pendingReleaseStamp == stamp {
+                let frame = entry.pendingRelease
+                entry.pendingRelease = 0
+                entry.pendingReleaseStamp &+= 1
+                self.proxy()?.releaseFrame(id, frame: frame)
+            } else {
+                self.schedulePendingReleaseFlush(token: token, entry: entry, id: id, generation: generation)
+            }
+        }
+        entry.pendingReleaseFlush = item
+        queue.asyncAfter(deadline: .now() + 0.05, execute: item)
     }
 
     fileprivate func seek(_ token: UUID, to time: CMTime, completion: @escaping (Bool) -> Void) {
@@ -883,6 +970,13 @@ public final class MediaDecodeClient {
             guard let (entry, operation) = self.begin(token, failure: { _ in completion(false) }) else { return }
             entry.pendingAction = { [weak self] operation in
                 guard let self, let entry = self.entries[token] else { return }
+                if entry.pendingRelease != 0 {
+                    let frame = entry.pendingRelease
+                    entry.pendingRelease = 0
+                    entry.pendingReleaseStamp &+= 1
+                    entry.cancelPendingReleaseFlush()
+                    self.proxy()?.releaseFrame(entry.id, frame: frame)
+                }
                 self.proxy()?.seek(entry.id, value: time.value, timescale: time.timescale) { success in
                     self.queue.async {
                         guard let entry = self.finish(token, operation) else { return }
@@ -900,6 +994,10 @@ public final class MediaDecodeClient {
             guard let entry = self.entries[token], !entry.closing else { return }
             entry.closing = true
             entry.pendingAction = nil
+            entry.pendingRelease = 0
+            entry.pendingReleaseStamp &+= 1
+            entry.cancelPendingReleaseFlush()
+            entry.cancelReopenTimeout()
             entry.lifecycle.close(.closed)
             entry.initialVideo = nil
             entry.bufferedAudio.close()
@@ -923,18 +1021,28 @@ public final class MediaDecodeClient {
                     guard self.generation == generation, self.entries[token] === entry else { return }
                     entry.id = 0
                     entry.closingRemote = false
+                    entry.cancelCloseTimeout()
                     if entry.closing { self.remove(token, recycleRing: true) }
                 }
             }
         }
-        queue.asyncAfter(deadline: .now() + timeout) { [weak self, weak entry] in
-            guard let self, let entry, self.entries[token] === entry, entry.openingRemote || entry.closingRemote else { return }
+        entry.cancelCloseTimeout()
+        let closeItem = DispatchWorkItem { [weak self, weak entry] in
+            guard let self else { return }
+            self.closeTimeoutWakeups += 1
+            guard let entry, self.entries[token] === entry, entry.openingRemote || entry.closingRemote else { return }
+            entry.closeTimeout = nil
             self.disconnect(generation, error: .interrupted)
         }
+        entry.closeTimeout = closeItem
+        queue.asyncAfter(deadline: .now() + timeout, execute: closeItem)
     }
 
     private func remove(_ token: UUID, recycleRing: Bool = false) {
         guard let entry = entries.removeValue(forKey: token) else { return }
+        entry.cancelPendingReleaseFlush()
+        entry.cancelCloseTimeout()
+        entry.cancelReopenTimeout()
         if recycleRing, let ring = entry.ring, reusableAudioRings.count < 4 {
             reusableAudioRings.append((ring, false))
             if !audioRingSweepScheduled {
@@ -943,7 +1051,7 @@ public final class MediaDecodeClient {
             }
         }
         entry.lifecycle.close(.closed)
-        if let board, let marker = MediaDecodeLimits.marker(board, slot: entry.slot) { MDAtomicStore32(marker, 0) }
+        if let board, let marker = MediaDecodeLimits.marker(board, slot: entry.slot) { marker.state = 0 }
         releaseAdmission(audio: entry.audio)
     }
 
@@ -973,27 +1081,54 @@ public final class MediaDecodeClient {
     }
 
     public func metadata(path: String, completion: @escaping (Result<MediaDecodeMetadata, MediaDecodeError>) -> Void) {
-        if let value = metadataCache.value(path) { queue.async { completion(.success(value)) }; return }
-        let cacheKey = metadataCache.key(path)
+        let cached = metadataCache.lookup(path)
+        if let value = cached.value { queue.async { completion(.success(value)) }; return }
+        let cacheKey = cached.key
         let fileExtension = URL(fileURLWithPath: path).pathExtension.lowercased()
         guard fileExtension.utf8.count <= 16 else { completion(.failure(.rejected)); return }
-        prepare(path: path, audio: false) { token, error in
+        guard let cacheKey else {
+            runMetadata(path: path, cacheKey: nil, fileExtension: fileExtension, completion: completion)
+            return
+        }
+        let coalesceKey = "\(cacheKey)|\(fileExtension)"
+        queue.async {
+            if let value = self.metadataCache.lookup(path).value {
+                completion(.success(value))
+                return
+            }
+            if self.metadataWaiters[coalesceKey] != nil {
+                self.metadataWaiters[coalesceKey]?.append(completion)
+                return
+            }
+            self.metadataWaiters[coalesceKey] = [completion]
+            self.runMetadata(path: path, cacheKey: cacheKey, fileExtension: fileExtension) { [weak self] result in
+                guard let self else { return }
+                let waiters = self.metadataWaiters.removeValue(forKey: coalesceKey) ?? []
+                for waiter in waiters {
+                    waiter(result)
+                }
+            }
+        }
+    }
+
+    private func runMetadata(path: String, cacheKey: String?, fileExtension: String, completion: @escaping (Result<MediaDecodeMetadata, MediaDecodeError>) -> Void) {
+        prepare(path: path, audio: false) { [weak self] token, error in
+            guard let self else { completion(.failure(.closed)); return }
             guard let token else { completion(.failure(error ?? .rejected)); return }
             guard let (entry, operation) = self.begin(token, failure: { completion(.failure($0)) }), let board = self.board else { return }
             guard case let .file(file, _, _) = entry.input else { self.remove(token); completion(.failure(.rejected)); return }
-            self.proxy()?.metadata(file, board: board, slot: entry.slot, fileExtension: fileExtension) { success, title, performer, artwork in
-                self.queue.async {
+            self.proxy()?.metadata(file, board: board, slot: entry.slot, fileExtension: fileExtension) { [weak self] success, title, performer, artwork in
+                guard let self else { completion(.failure(.closed)); return }
+                self.queue.async { [weak self] in
+                    guard let self else { completion(.failure(.closed)); return }
                     guard self.finish(token, operation) != nil else { return }
                     defer { self.remove(token) }
                     guard success, let wire = MediaDecodeLimits.readMetadata(board: board, slot: entry.slot, count: 9) else { completion(.failure(.rejected)); return }
-                    var pixels: CVPixelBuffer?
                     if let artwork {
                         guard artwork.width <= 320, artwork.height <= 320, artwork.pixelFormat == kCVPixelFormatType_32BGRA,
-                              let value = MediaDecodeLimits.pixelBuffer(artwork) else { completion(.failure(.invalidReply)); return }
-                        CVBufferSetAttachment(value, kCVImageBufferCGColorSpaceKey, CGColorSpace(name: CGColorSpace.sRGB)!, .shouldPropagate)
-                        pixels = value
+                              MediaDecodeLimits.pixelBuffer(artwork) != nil else { completion(.failure(.invalidReply)); return }
                     }
-                    guard let metadata = MediaDecodeMetadata(wire: wire, title: title, performer: performer, artwork: pixels) else { completion(.failure(.invalidReply)); return }
+                    guard let metadata = MediaDecodeMetadata(wire: wire, title: title, performer: performer) else { completion(.failure(.invalidReply)); return }
                     if let cacheKey { self.metadataCache.store(metadata, key: cacheKey) }
                     completion(.success(metadata))
                 }
@@ -1026,6 +1161,7 @@ public final class MediaDecodeClient {
             }
             self.prepare(input: .remote(input, size: size), key: key, audio: false, hardware: true, ignoreEditList: false) { token, error in
                 guard let token else { deliver(.failure(error ?? .rejected)); return }
+                guard !request.isCancelled else { self.remove(token); return }
                 guard let entry = self.entries[token] else { return }
                 entry.firstFrame = true
                 entry.thumbnailResourceKey = resourceKey
@@ -1034,7 +1170,7 @@ public final class MediaDecodeClient {
                 request.onCancel {
                     self.queue.async {
                         guard self.entries[token] === entry else { return }
-                        MDAtomicStore32(marker.advanced(by: 4), 1)
+                        marker.cancelled = true
                     }
                 }
                 self.proxy()?.firstFrame(input, size: size, board: board, slot: entry.slot, width: Int32(maximumSize.width), height: Int32(maximumSize.height)) { status, surface in
@@ -1057,28 +1193,6 @@ public final class MediaDecodeClient {
             }
         }
         return request
-    }
-
-    public func thumbnail(path: String, maximumSide: Int = 800, diagnostic: ((String) -> Void)? = nil, completion: @escaping (Result<CVPixelBuffer, MediaDecodeError>) -> Void) {
-        guard maximumSide > 0, maximumSide <= 2048 else { queue.async { completion(.failure(.rejected)) }; return }
-        prepare(path: path, audio: false) { token, error in
-            guard let token else { completion(.failure(error ?? .rejected)); return }
-            guard let (entry, operation) = self.begin(token, failure: { completion(.failure($0)) }), let board = self.board else { return }
-            guard case let .file(file, _, _) = entry.input else { self.remove(token); completion(.failure(.rejected)); return }
-            self.proxy()?.thumbnail(file, board: board, slot: entry.slot, maximumSide: Int32(maximumSide)) { surface in
-                self.queue.async {
-                    guard self.finish(token, operation) != nil else { return }
-                    defer { self.remove(token) }
-                    let values = MediaDecodeLimits.readMetadata(board: board, slot: entry.slot, count: 2).flatMap { MediaDecodeWire.decode($0, count: 2) }
-                    guard let surface else { diagnostic?("helper-stage=\(values?.last ?? -1)"); completion(.failure(.rejected)); return }
-                    guard surface.width <= maximumSide, surface.height <= maximumSide, surface.pixelFormat == kCVPixelFormatType_32BGRA, let pixelBuffer = MediaDecodeLimits.pixelBuffer(surface),
-                          let identifier = values?.first,
-                          let colorSpace = MediaDecodeImages.thumbnailColorSpace(identifier) else { diagnostic?("surface-or-colorspace-validation"); completion(.failure(.rejected)); return }
-                    CVBufferSetAttachment(pixelBuffer, kCVImageBufferCGColorSpaceKey, colorSpace, .shouldPropagate)
-                    completion(.success(pixelBuffer))
-                }
-            }
-        }
     }
 }
 
@@ -1189,7 +1303,7 @@ enum MediaDecodeInput {
 
     static func digest(_ data: Data) -> String {
         var result = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        data.withUnsafeBytes { _ = CC_SHA256($0.baseAddress, CC_LONG($0.count), &result) }
+        _ = CC_SHA256(Array(data), CC_LONG(data.count), &result)
         let digits = Array("0123456789abcdef".utf8)
         var hex = [UInt8](repeating: 0, count: result.count * 2)
         for (index, byte) in result.enumerated() {
@@ -1211,7 +1325,7 @@ enum MediaDecodeInput {
         for offset in offsets {
             var bytes = [UInt8](repeating: 0, count: length)
             var count: Int
-            repeat { count = bytes.withUnsafeMutableBytes { pread(file, $0.baseAddress, $0.count, offset) } } while count < 0 && errno == EINTR
+            repeat { count = pread(file, &bytes, length, offset) } while count < 0 && errno == EINTR
             guard count == length else { return nil }
             data.append(contentsOf: bytes)
         }
@@ -1224,10 +1338,11 @@ enum MediaDecodeInput {
         var bytes = [UInt8](repeating: 0, count: 256 * 1024)
         var offset: Int64 = 0
         while offset < size {
-            let count = bytes.withUnsafeMutableBytes { pread(file, $0.baseAddress, min($0.count, Int(size - offset)), offset) }
+            let length = min(bytes.count, Int(size - offset))
+            let count = pread(file, &bytes, length, offset)
             if count < 0 && errno == EINTR { continue }
             guard count > 0 else { return nil }
-            bytes.withUnsafeBytes { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG(count)) }
+            _ = CC_SHA256_Update(&context, bytes, CC_LONG(count))
             offset += Int64(count)
         }
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))

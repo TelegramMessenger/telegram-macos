@@ -1,0 +1,16 @@
+scenario "default" {
+    width(320)
+    height(180)
+    state(viewport: ["editorWidth": 312, "editorHeight": 168, "height": 180])
+}
+
+scenario "wide" {
+    width(600)
+    height(68)
+    state(viewport: ["editorWidth": 592, "editorHeight": 56, "height": 68])
+}
+
+scenario "rtl" {
+    width(320)
+    direction("rtl")
+}

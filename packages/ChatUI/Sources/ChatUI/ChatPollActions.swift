@@ -1,29 +1,7 @@
-import Cocoa
-import TGUIKit
+import InputDataUI
+import Foundation
 import TelegramCore
 import Postbox
-
-public func isPollEffectivelyClosed(message: Message, poll: TelegramMediaPoll) -> Bool {
-    if poll.isClosed {
-        return true
-    } /*else if let deadlineTimeout = poll.deadlineTimeout, message.id.namespace == Namespaces.Message.Cloud {
-        let startDate: Int32
-        if let forwardInfo = message.forwardInfo {
-            startDate = forwardInfo.date
-        } else {
-            startDate = message.timestamp
-        }
-        
-        let timestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
-        if timestamp >= startDate + deadlineTimeout {
-            return true
-        } else {
-            return false
-        }
-    }*/ else {
-        return false
-    }
-}
 
 struct SeededRandomNumberGenerator: RandomNumberGenerator {
     private var state: UInt64
@@ -50,56 +28,28 @@ enum ChatPollActions {
         let isBotQuiz: Bool
     }
 
+    private static func isPendingOrFailed(_ message: Message) -> Bool {
+        !message.flags.isDisjoint(with: [.Failed, .Sending, .Unsent])
+    }
+
     static func canAddOption(poll: TelegramMediaPoll, isClosed: Bool, appConfiguration: AppConfiguration) -> Bool {
-        let optionsLimit = Int(appConfiguration.getGeneralValue("poll_answers_max", orElse: 10))
-        return poll.openAnswers && !isClosed && poll.pollId.namespace == Namespaces.Media.CloudPoll && poll.options.count < optionsLimit
+        ChatCompactPollCard.canAddOption(poll, isClosed: isClosed, limit: Int(appConfiguration.getGeneralValue("poll_answers_max", orElse: 10)))
     }
 
     static func actionButtonText(poll: TelegramMediaPoll, isClosed: Bool, isBotQuiz: Bool, hasSelected: Bool) -> String? {
-        if isBotQuiz {
-            return nil
-        }
+        if isBotQuiz { return nil }
         let totalCount = poll.results.totalVoters ?? 0
-        let viewVotesText = L.chatPoll.viewVotes(Int(totalCount))
         if isClosed {
-            if totalCount == 0 {
-                return nil
-            }
-            if poll.publicity != .anonymous {
-                return viewVotesText
-            } else {
-                return nil
-            }
+            return totalCount != 0 && poll.publicity != .anonymous ? L.chatPoll.viewVotes(Int(totalCount)) : nil
         }
-        if poll.isMultiple {
-            if !hasSelected {
-                return L.chat.pollSubmitVote
-            } else {
-                if poll.publicity != .anonymous {
-                    if hasSelected {
-                        return viewVotesText
-                    }
-                }
-            }
-        } else {
-            if poll.publicity != .anonymous {
-                if hasSelected {
-                    return viewVotesText
-                }
-            }
+        if poll.isMultiple, !hasSelected {
+            return L.chat.pollSubmitVote
         }
-        return nil
+        return hasSelected && poll.publicity != .anonymous ? L.chatPoll.viewVotes(Int(totalCount)) : nil
     }
 
     static func actionButtonIsEnabled(poll: TelegramMediaPoll, message: Message, hasSelected: Bool) -> Bool {
-        if message.flags.contains(.Failed) || message.flags.contains(.Sending) || message.flags.contains(.Unsent) {
-            return false
-        }
-        if poll.isMultiple {
-            return hasSelected
-        } else {
-            return true
-        }
+        !isPendingOrFailed(message) && (!poll.isMultiple || hasSelected)
     }
 
     static func displayOptions(_ poll: TelegramMediaPoll) -> [TelegramMediaPollOption] {
@@ -119,23 +69,14 @@ enum ChatPollActions {
             }
             chatInteraction.vote(message.id, identifiers, !state.poll.isMultiple)
         } else if state.poll.hideResultsUntilClose && !state.isClosed && state.hasSelected {
-            showModalText(for: chatInteraction.interactionContext.window, text: L.chatPoll.resultsAfterEnd)
-        } else {
-            if state.hasSelected || state.isClosed, state.poll.publicity == .public {
-                if message.flags.contains(.Failed) || message.flags.contains(.Unsent) || message.flags.contains(.Sending) || state.isLoading {
-                    return
-                }
-                invokeAction(state, fromOption: option.opaqueIdentifier, interaction: chatInteraction)
-            }
+            LoomAppUI.toast(L.chatPoll.resultsAfterEnd, for: chatInteraction.interactionContext.window)
+        } else if state.hasSelected || state.isClosed, state.poll.publicity == .public, !isPendingOrFailed(message), !state.isLoading {
+            invokeAction(state, fromOption: option.opaqueIdentifier, interaction: chatInteraction)
         }
     }
 
     private static func canInvokeVote(_ state: VoteState) -> Bool {
-        let message = state.message
-        if message.flags.contains(.Failed) || message.flags.contains(.Unsent) || message.flags.contains(.Sending) {
-            return false
-        }
-        return !state.isClosed && !state.isLoading
+        !isPendingOrFailed(state.message) && !state.isClosed && !state.isLoading
     }
 
     static func invokeAction(_ state: VoteState, fromOption: Data? = nil, interaction chatInteraction: ChatInteraction) {

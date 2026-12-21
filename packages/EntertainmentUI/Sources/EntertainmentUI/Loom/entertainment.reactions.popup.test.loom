@@ -1,0 +1,84 @@
+test "own-chat pickers use tags while the message-effect picker keeps its route" {
+    handle("configure", args: ["messageEffects", true, true, true])
+    expect(configuration.mode == "defaultTags")
+    expect(configuration.analytics == "chat.reaction_picker" && configuration.material == "glass")
+    handle("configure", args: ["messageEffects", false, false, true])
+    expect(configuration.mode == "messageEffects")
+    expect(configuration.analytics == "chat.message_effect_picker" && configuration.material == "blur")
+    handle("configure", args: ["stories", false, false, false])
+    expect(configuration.mode == "stories" && configuration.analytics == "" && configuration.material == "plain")
+}
+
+test "compact reaction bars ignore the row offset and retain the screen origin" {
+    handle("place", args: [["x": 100, "y": 200, "width": 300, "height": 60], 300, 60, 27, true])
+    expect(placement.window.x == 90 && placement.window.y == 24)
+    expect(placement.window.width == 360 && placement.window.height == 340 && placement.inset == 20)
+    expect(placement.bar.x == 10 && placement.bar.y == 5 && placement.bar.width == 280 && placement.bar.height == 40)
+    expect(placement.raiseBy == 0 && placement.animateNew && placement.moveMenuBy == -216)
+}
+
+test "a tall picker reserves its submenu offset and raises near the lower screen edge" {
+    handle("place", args: [["x": -540, "y": 199, "width": 312, "height": 91], 312, 91, 24, true])
+    expect(placement.window.x == -550 && placement.window.y == -8)
+    expect(placement.bar.width == 292 && placement.bar.height == 71)
+    expect(placement.raiseBy == 100 && !placement.animateNew && placement.moveMenuBy == -216)
+    handle("place", args: [["x": 0, "y": 400, "width": 320, "height": 91], 320, 91, nil, false])
+    expect(placement.window.y == 255 && placement.moveMenuBy == 0 && placement.animateNew)
+}
+
+test "mask keyframes and native glass samples share the same reveal curve" {
+    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], true])
+    expect(count(frames) == 37 && abs(duration - 0.3) < 0.000001)
+    expect(first(frames).x == 10 && first(frames).y == 20 && first(frames).width == 30 && first(frames).height == 40)
+    expect(last(frames).x == 0 && last(frames).y == 0 && last(frames).width == 320 && last(frames).height == 300)
+    handle("sample", args: [0.025])
+    expect(abs(frame.x - 8.585786437626904) < 0.000001)
+    expect(abs(frame.width - 32.82842712474619) < 0.000001)
+    expect(abs(frame.x - frames[3].x) < 0.000001 && abs(frame.width - frames[3].width) < 0.000001)
+    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], false])
+    expect(count(frames) == 0)
+    handle("sample", args: [0.28])
+    expect(frame.x == 0 && frame.y == 0 && frame.width == 320 && frame.height == 300)
+}
+
+test "the release that opened the picker leaves it open until the next parent click" {
+    handle("parentPointer", args: [false])
+    expect(!dismissFromParent)
+    handle("parentPointer", args: [true])
+    expect(!dismissFromParent)
+    handle("parentPointer", args: [false])
+    expect(dismissFromParent)
+}
+
+test "an outside press and release dismiss the picker on the release" {
+    handle("parentPointer", args: [true])
+    expect(!dismissFromParent)
+    handle("parentPointer", args: [false])
+    expect(dismissFromParent)
+}
+
+test "the drawn reveal masks the frames around the view centre with the popup corner radius" {
+    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], true, 20])
+    expect(revealRun == 1 && count(reveal.width) == 37 && reveal.radius == [20, 20])
+    expect(first(reveal.width) == 30 && first(reveal.height) == 40 && first(reveal.x) == -135 && first(reveal.y) == -110)
+    expect(last(reveal.width) == 320 && last(reveal.height) == 300 && last(reveal.x) == 0 && last(reveal.y) == 0)
+    expect(abs(reveal.x[3] - (frames[3].x + frames[3].width / 2 - 160)) < 0.000001)
+    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], false, 20])
+    expect(revealRun == 1)
+}
+
+test "closing fades the popup out" {
+    expect(!closing)
+    handle("close")
+    expect(closing)
+}
+
+test "a carried sticker flies from its menu frame into its slot" {
+    handle("carry", args: [[
+        ["id": "a.top.1", "start": ["x": -40, "y": 10, "width": 30, "height": 30], "end": ["x": 0, "y": 0, "width": 37, "height": 34]],
+        ["id": "a.top.2", "start": ["x": 0, "y": 0, "width": 37, "height": 34], "end": ["x": 0, "y": 0, "width": 37, "height": 34]]
+    ]])
+    expect(count(carries) == 1 && carries[0].id == "a.top.1")
+    expect(carries[0].x == [-43.5, 0] && carries[0].y == [8, 0])
+    expect(carries[0].scaleX == [30 / 37, 1] && carries[0].scaleY == [30 / 34, 1])
+}

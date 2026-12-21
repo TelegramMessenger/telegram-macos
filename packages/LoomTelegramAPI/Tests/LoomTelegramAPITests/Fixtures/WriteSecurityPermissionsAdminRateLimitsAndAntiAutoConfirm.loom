@@ -1,0 +1,16 @@
+import telegram
+state out = nil
+state errCode = ""
+on go(peer, text) {
+    out = nil
+    errCode = ""
+    try { out = await telegram.write.sendText(peer, text) }
+    catch e { errCode = e.code }
+}
+on tryPin(peer, msg) {
+    out = nil
+    errCode = ""
+    try { out = await telegram.write.pin(peer, msg) }
+    catch e { errCode = e.code }
+}
+Text(errCode)

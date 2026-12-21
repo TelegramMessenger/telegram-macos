@@ -1,15 +1,6 @@
-import Cocoa
 import Foundation
-import TGUIKit
 import TelegramCore
-import ObjcUtils
 import Postbox
-import SwiftSignalKit
-import DateUtils
-import InAppSettings
-import ChatHistoryModel
-import LocalAnimations
-import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -31,7 +22,7 @@ enum ChatGiveawayGiftLink {
                         
                         let transaction = StarsContext.State.Transaction(flags: [.isGift], id: transactionId, count: .init(amount: .init(value: amount, nanos: 0), currency: .stars), date: message.timestamp, peer: .peer(.init(peer)), title: nil, description: nil, photo: nil, transactionDate: nil, transactionUrl: nil, paidMessageId: nil, giveawayMessageId: giveawayMessageId, media: [], subscriptionPeriod: nil, starGift: nil, floodskipNumber: nil, starrefCommissionPermille: nil, starrefPeerId: nil, starrefAmount: nil, paidMessageCount: nil, premiumGiftMonths: nil, adsProceedsFromDate: nil, adsProceedsToDate: nil)
                         
-                        ChatNavigationHooks.shared.showGiftTransaction(context, .init(peer), transaction, .payment, nil, nil)
+                        ChatNavigationHooks.shared.showGiftTransaction(context, .init(peer), transaction, .payment, nil)
                     }
                 default:
                     break
@@ -39,7 +30,7 @@ enum ChatGiveawayGiftLink {
                 
             }
         } else {
-            ChatNavigationHooks.shared.showPremiumGift(context, fromId, toId, days, slug, unclaimed, nil)
+            ChatNavigationHooks.shared.showPremiumGift(context, fromId, toId, days, slug, unclaimed)
         }
     }
 }

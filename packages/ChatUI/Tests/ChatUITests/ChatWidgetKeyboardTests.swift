@@ -2,14 +2,27 @@ import AppKit
 import ChatUI
 import LoomCompiler
 import LoomCore
+import LoomUI
 import LoomWidgets
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 
 private final class ChatWidgetTestWindow: Window {
     var active = true
     override var isKeyWindow: Bool { active }
     override var occlusionState: NSWindow.OcclusionState { [.visible] }
+}
+
+private final class ChatWidgetKeyboardHost: LoomNativePlaybackControl {
+    let host: LoomWidgetHostView
+    let game: LoomView
+    var view: NSView { game }
+    init(_ host: LoomWidgetHostView, _ game: LoomView) {
+        self.host = host
+        self.game = game
+    }
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+    func setPlayable(_ playable: Bool) { host.setPlayable(playable) }
 }
 
 final class ChatWidgetKeyboardTests: XCTestCase {
@@ -22,8 +35,6 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         let draft = NSTextView(frame: NSRect(x: 0, y: 0, width: 360, height: 40))
         draft.string = "unfinished message"
         content.addSubview(draft)
-        let host = LoomWidgetHostView(frame: NSRect(x: 0, y: 44, width: 360, height: 116))
-        content.addSubview(host)
         let document = try LoomCompiler.compile("""
         state last = ""
         state held = false
@@ -32,9 +43,30 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         """, trust: .untrusted)
         let session = LoomWidgetSession(document: document, state: [:], theme: .light, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
         let view = session.makeView(width: 360)
+        let host = LoomWidgetHostView()
         host.display(view)
+        let control = ChatWidgetKeyboardHost(host, view)
+        var source = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { source.deleteLastPathComponent() }
+        source.appendPathComponent("ChatCompactRows/Sources/ChatCompactRows/Loom/chat.compact.widget.loomb")
+        let chrome = try Document(data: LoomScreenBuild.binary(at: source, profile: .telegram))
+        let row = LoomView(document: chrome, context: LoomUIContext(theme: .light, localize: { $0 }),
+                           initialState: ["row": .record([
+                            "width": .int(360), "height": .int(122), "widgetWidth": .int(360), "widgetHeight": .int(116),
+                            "placement": .record(["bubble": .bool(true), "inset": .int(0)])
+                           ])], frame: NSRect(x: 0, y: 41, width: 360, height: 122), media: { element, _ in
+            element.style.image == "chat.widget.surface" ? control : nil
+        }, trust: .app, rendersInitially: false)
+        row.acceptsFocus = false
+        row.backgroundToken = "clear"
+        content.addSubview(row)
+        row.updateNow()
+        XCTAssertTrue(view.isDescendant(of: row))
+        XCTAssertEqual(view.convert(view.bounds, to: row), NSRect(x: 0, y: 3, width: 360, height: 116))
+        XCTAssertTrue(LoomWidgetHostView.router(for: view) === host)
         host.returnToInput = { window.makeFirstResponder(draft) }
         window.makeKeyAndOrderFront(nil)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
         window.makeFirstResponder(draft)
         func click(_ p: CGPoint) throws {
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -47,6 +79,7 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         }
         try click(CGPoint(x: 40, y: 95))
         XCTAssertTrue(window.firstResponder === view)
+        XCTAssertEqual(row.runtime.value(of: "focused"), .bool(true))
         window.set(responder: { draft }, with: draft, priority: .high)
         var shortcuts = 0
         window.set(handler: { _ in shortcuts += 1; return .invoked }, with: draft, for: .A, priority: .high, modifierFlags: .command)
@@ -63,6 +96,7 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         XCTAssertEqual(view.runtime.value(of: "last"), .string("escape"))
         XCTAssertTrue(window.firstResponder === draft)
         XCTAssertEqual(draft.string, "unfinished message")
+        XCTAssertEqual(row.runtime.value(of: "focused"), .bool(false))
         try click(CGPoint(x: 40, y: 95))
         try click(CGPoint(x: 10, y: 12))
         XCTAssertFalse(window.firstResponder === view)

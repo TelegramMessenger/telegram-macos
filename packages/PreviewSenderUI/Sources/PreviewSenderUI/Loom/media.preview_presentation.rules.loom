@@ -1,0 +1,1 @@
+func canCollageState(isAppFile, mode, urlsCanCollage, mediaOnlyOptions) = !isAppFile && urlsCanCollage && (mode == "media" ? mediaOnlyOptions : mode != "archive")

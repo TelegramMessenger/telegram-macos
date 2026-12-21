@@ -1,5 +1,4 @@
-import Foundation
-import IdentifiedEquatable
+import Strings
 import Postbox
 import TelegramCore
 

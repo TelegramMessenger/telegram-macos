@@ -1,0 +1,214 @@
+test "chat map menu marks the current layer and preserves the pin" {
+    expect(state("mapLayer") == "map")
+    tap("mapLayer")
+    expectCall("ui.menu", args: ["chooseMapLayer", [
+        ["title": "Map", "id": "map", "checked": true],
+        ["title": "Satellite", "id": "satellite", "checked": false],
+        ["title": "Hybrid", "id": "hybrid", "checked": false]
+    ]], count: 1)
+    expect(state("mapLayer") == "map")
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    handle("chooseMapLayer", args: ["satellite"])
+    expect(state("mapLayer") == "satellite")
+    tap("mapLayer")
+    expectCall("ui.menu", args: ["chooseMapLayer", [
+        ["title": "Map", "id": "map", "checked": false],
+        ["title": "Satellite", "id": "satellite", "checked": true],
+        ["title": "Hybrid", "id": "hybrid", "checked": false]
+    ]], count: 1)
+    expect(state("pick").kind == "custom" && state("pinRaised") == true)
+    set(mode: "expanded")
+    expect(!element("mapLayer").exists)
+    set(mode: "normal")
+    expect(state("mapLayer") == "satellite")
+    handle("chooseMapLayer", args: ["hybrid"])
+    expect(state("mapLayer") == "hybrid")
+    handle("chooseMapLayer", args: [nil])
+    expect(state("mapLayer") == "hybrid")
+    handle("chooseMapLayer", args: ["map"])
+    expect(state("mapLayer") == "map")
+    expectCall("ui.done", count: 0)
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "hybrid selection shows a checkmark and no menu icons" {
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 41.3, "longitude": 69.2]])
+    handle("chooseMapLayer", args: ["hybrid"])
+    tap("mapLayer")
+    expectCall("ui.menu", args: ["chooseMapLayer", [
+        ["title": "Map", "id": "map", "checked": false],
+        ["title": "Satellite", "id": "satellite", "checked": false],
+        ["title": "Hybrid", "id": "hybrid", "checked": true]
+    ]], count: 1)
+}
+
+test "map menu sits beside locate when available" {
+    expect(!element("locate").exists)
+    set(locateHidden: false)
+    expect(element("locate").frame.y == element("mapLayer").frame.y)
+    expect(element("locate").frame.x >= element("mapLayer").frame.x + element("mapLayer").frame.width)
+    tap("locate")
+    expectCall("locationPicker.focus", args: ["user", 0.005, false], count: 1)
+}
+
+test "glass zoom controls stay below the toolbar and hide in the nearby strip" {
+    expect(element("zoomIn").frame.x == element("zoomOut").frame.x)
+    expect(element("zoomIn").frame.y + 36 == element("zoomOut").frame.y)
+    expect(element("zoomControls").frame.y + 82 == element("map").frame.height)
+    tap("zoomIn")
+    expectCall("locationPicker.zoom", args: [0.5], count: 1)
+    tap("zoomOut")
+    expectCall("locationPicker.zoom", args: [2], count: 1)
+    set(mode: "expanded")
+    expect(!element("zoomIn").exists && !element("zoomOut").exists)
+    set(mode: "normal", height: 200)
+    expect(!element("zoomIn").exists)
+}
+
+test "other location pickers keep their original controls" {
+    set(destination: "business")
+    expect(!element("mapLayer").exists)
+    set(destination: "select")
+    expect(!element("mapLayer").exists)
+    set(destination: "story")
+    expect(!element("mapLayer").exists)
+}
+
+test "venue colors match base Swift fixtures for empty, known categories and sub-categories" {
+    set(venueResult: [
+        "loading": false,
+        "query": "",
+        "items": [
+            ["id": "v0", "reference": "external", "title": "T", "address": "A", "type": nil, "colorHash": 0],
+            ["id": "v1", "reference": "external", "title": "T", "address": "A", "type": "", "colorHash": 377927480],
+            ["id": "v2", "reference": "external", "title": "T", "address": "A", "type": "building/medical", "colorHash": 1954590129],
+            ["id": "v3", "reference": "external", "title": "T", "address": "A", "type": "building/gym", "colorHash": 57100559],
+            ["id": "v4", "reference": "external", "title": "T", "address": "A", "type": "arts_entertainment", "colorHash": 507897638],
+            ["id": "v5", "reference": "external", "title": "T", "address": "A", "type": "travel/bedandbreakfast", "colorHash": 493326537],
+            ["id": "v6", "reference": "external", "title": "T", "address": "A", "type": "travel/hotel", "colorHash": 1746669117],
+            ["id": "v7", "reference": "external", "title": "T", "address": "A", "type": "travel/hostel", "colorHash": 1085638743],
+            ["id": "v8", "reference": "external", "title": "T", "address": "A", "type": "travel/resort", "colorHash": 1760585144],
+            ["id": "v9", "reference": "external", "title": "T", "address": "A", "type": "building", "colorHash": 1915228460],
+            ["id": "v10", "reference": "external", "title": "T", "address": "A", "type": "education", "colorHash": 1540274612],
+            ["id": "v11", "reference": "external", "title": "T", "address": "A", "type": "event", "colorHash": 1947971966],
+            ["id": "v12", "reference": "external", "title": "T", "address": "A", "type": "food", "colorHash": 103233053],
+            ["id": "v13", "reference": "external", "title": "T", "address": "A", "type": "education/cafeteria", "colorHash": 1675680026],
+            ["id": "v14", "reference": "external", "title": "T", "address": "A", "type": "nightlife", "colorHash": 1152267306],
+            ["id": "v15", "reference": "external", "title": "T", "address": "A", "type": "travel/hotel_bar", "colorHash": 561108563],
+            ["id": "v16", "reference": "external", "title": "T", "address": "A", "type": "parks_outdoors", "colorHash": 497225748],
+            ["id": "v17", "reference": "external", "title": "T", "address": "A", "type": "shops", "colorHash": 841988793],
+            ["id": "v18", "reference": "external", "title": "T", "address": "A", "type": "travel", "colorHash": 19983602],
+            ["id": "v19", "reference": "external", "title": "T", "address": "A", "type": "work", "colorHash": 617190673],
+            ["id": "v20", "reference": "external", "title": "T", "address": "A", "type": "home", "colorHash": 1656582594],
+            ["id": "v21", "reference": "external", "title": "T", "address": "A", "type": "food/bakery", "colorHash": 2117236343],
+            ["id": "v22", "reference": "external", "title": "T", "address": "A", "type": "building/apartment", "colorHash": 458538659],
+            ["id": "v23", "reference": "external", "title": "T", "address": "A", "type": "travel/airport", "colorHash": 1708783223],
+            ["id": "v24", "reference": "external", "title": "T", "address": "A", "type": "education/university", "colorHash": 582602686],
+            ["id": "v25", "reference": "external", "title": "T", "address": "A", "type": "parks_outdoors/park", "colorHash": 427475098],
+            ["id": "skip", "reference": "internal"],
+        ],
+    ])
+    handle("change", args: ["venueResult"])
+    expect(count(state("venueRows")) == 26)
+    expect(state("venueRows")[0].color == "#008df2")
+    expect(state("venueRows")[1].color == "#008df2")
+    expect(state("venueRows")[2].color == "#43b3f4")
+    expect(state("venueRows")[3].color == "#43b3f4")
+    expect(state("venueRows")[4].color == "#e56dd6")
+    expect(state("venueRows")[5].color == "#9987ff")
+    expect(state("venueRows")[6].color == "#9987ff")
+    expect(state("venueRows")[7].color == "#9987ff")
+    expect(state("venueRows")[8].color == "#9987ff")
+    expect(state("venueRows")[9].color == "#6e81b2")
+    expect(state("venueRows")[10].color == "#a57348")
+    expect(state("venueRows")[11].color == "#959595")
+    expect(state("venueRows")[12].color == "#f7943f")
+    expect(state("venueRows")[13].color == "#f7943f")
+    expect(state("venueRows")[14].color == "#e56dd6")
+    expect(state("venueRows")[15].color == "#e56dd6")
+    expect(state("venueRows")[16].color == "#6cc039")
+    expect(state("venueRows")[17].color == "#ffb300")
+    expect(state("venueRows")[18].color == "#1c9fff")
+    expect(state("venueRows")[19].color == "#ad7854")
+    expect(state("venueRows")[20].color == "#00aeef")
+    expect(state("venueRows")[21].color == "#f7943f")
+    expect(state("venueRows")[22].color == "#6e81b2")
+    expect(state("venueRows")[23].color == "#1c9fff")
+    expect(state("venueRows")[24].color == "#a57348")
+    expect(state("venueRows")[25].color == "#6cc039")
+}
+
+test "venue colors match base Swift palette fixtures for unknown categories" {
+    set(venueResult: [
+        "loading": false,
+        "query": "",
+        "items": [
+            ["id": "u0", "reference": "external", "title": "T", "address": "A", "type": "beta", "colorHash": 768572532],
+            ["id": "u1", "reference": "external", "title": "T", "address": "A", "type": "custom/sub", "colorHash": 1875962512],
+            ["id": "u2", "reference": "external", "title": "T", "address": "A", "type": "unknown_cat_b", "colorHash": 1444476575],
+            ["id": "u3", "reference": "external", "title": "T", "address": "A", "type": "gamma", "colorHash": 1055633502],
+            ["id": "u4", "reference": "external", "title": "T", "address": "A", "type": "alpha", "colorHash": 1959470167],
+            ["id": "u5", "reference": "external", "title": "T", "address": "A", "type": "epsilon", "colorHash": 362979923],
+            ["id": "u6", "reference": "external", "title": "T", "address": "A", "type": "unknown_cat_a", "colorHash": 1422176370],
+            ["id": "u7", "reference": "external", "title": "T", "address": "A", "type": "misc/foo", "colorHash": 1355428744],
+            ["id": "u8", "reference": "external", "title": "T", "address": "A", "type": "unknown_cat_c", "colorHash": 16335746],
+        ],
+    ])
+    handle("change", args: ["venueResult"])
+    expect(state("venueRows")[0].color == "#e56cd5")
+    expect(state("venueRows")[1].color == "#f89440")
+    expect(state("venueRows")[2].color == "#9986ff")
+    expect(state("venueRows")[3].color == "#44b3f5")
+    expect(state("venueRows")[4].color == "#6dc139")
+    expect(state("venueRows")[5].color == "#ff5d5a")
+    expect(state("venueRows")[6].color == "#f87aad")
+    expect(state("venueRows")[7].color == "#6e82b3")
+    expect(state("venueRows")[8].color == "#f5ba21")
+}
+
+test "storyResolved prefers venue title then street, city, country and default fallback" {
+    handle("storyResolved", args: ["Blue Bottle", ["street": "Mint St", "city": "San Francisco", "country": "USA"]])
+    expectCall("ui.done", args: [["kind": "story", "title": "Blue Bottle"]], count: 1)
+
+    handle("storyResolved", args: [nil, ["street": "Mint St", "city": "San Francisco", "country": "USA"]])
+    expectCall("ui.done", args: [["kind": "story", "title": "Mint St"]], count: 1)
+
+    handle("storyResolved", args: [nil, ["street": nil, "city": "San Francisco", "country": "USA"]])
+    expectCall("ui.done", args: [["kind": "story", "title": "San Francisco"]], count: 1)
+
+    handle("storyResolved", args: [nil, ["street": nil, "city": nil, "country": "USA"]])
+    expectCall("ui.done", args: [["kind": "story", "title": "USA"]], count: 1)
+
+    handle("storyResolved", args: [nil, nil])
+    expectCall("ui.done", args: [["kind": "story", "title": "Location"]], count: 1)
+}
+
+test "user tracking animates only after the first fix and follows modal height" {
+    handle("followUser")
+    expectCall("locationPicker.focus", args: ["user", 0.005, false])
+    handle("followUser")
+    expectCall("locationPicker.focus", args: ["user", 0.005, true])
+    set(height: 301)
+    expect(element("map").frame.height == 191)
+    set(mode: "expanded")
+    expect(element("map").frame.height == 50)
+}
+
+test "uncached search keeps chat venues while loading and a cache hit wins immediately" {
+    set(query: "cafe", venueRows: [["id": "old"]], venueResult: ["loading": true, "query": "cafe", "cached": false, "items": []])
+    handle("change", args: ["venueResult"])
+    advance(100)
+    expect(venues.query == "")
+    advance(110)
+    expect(venues.query == "cafe" && venueRows[0].id == "old")
+    set(query: "tea", venueResult: ["loading": false, "query": "tea", "cached": true, "items": [["id": "new", "reference": "external"]]])
+    handle("change", args: ["venueResult"])
+    expect(venueRows[0].id == "new")
+    set(destination: "story", venueResult: ["loading": true, "query": "tea", "cached": false, "items": []])
+    handle("change", args: ["venueResult"])
+    expect(count(venueRows) == 0)
+    expect(venueColor(["type": "other", "colorHash": -23]) == venueColor(["type": "other", "colorHash": 23]))
+}

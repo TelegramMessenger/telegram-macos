@@ -64,7 +64,7 @@ final class ConicPathMaskTests: XCTestCase {
     }
 
     func testTracksTakeUpToTheFrameCap() throws {
-        let many = Value.list((0..<300).map { Value.int($0) })
+        let many = Value.list((0..<(LoomKeyframes.maxFrames * 2)).map { Value.int($0) })
         let k = try XCTUnwrap(LoomKeyframes.parse(.record(["lineWidth": many, "startAngle": many])))
         XCTAssertEqual(k.values["lineWidth"]?.count, LoomKeyframes.maxFrames)
         XCTAssertEqual(k.values["startAngle"]?.count, LoomKeyframes.maxFrames)

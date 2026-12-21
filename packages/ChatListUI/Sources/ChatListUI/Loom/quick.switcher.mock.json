@@ -1,0 +1,59 @@
+{
+  "width": 300,
+  "height": 360,
+  "state": {
+    "list": {
+      "ready": true,
+      "accountsLimit": 3,
+      "premiumBlocked": false,
+      "me": null,
+      "recent": [],
+      "peers": [
+        {
+          "id": "40",
+          "peerId": "40",
+          "title": "Developers",
+          "forum": true,
+          "isSelf": false,
+          "avatar": "",
+          "savedAvatar": "",
+          "secret": false,
+          "account": "1",
+          "primary": false,
+          "premium": false,
+          "isVerified": false,
+          "isScam": false,
+          "isFake": false,
+          "hasEmojiStatus": false,
+          "hasVerificationIcon": false
+        }
+      ]
+    }
+  },
+  "scenarios": {
+    "pending": {
+      "state": {
+        "forum": "40",
+        "forumGeneration": 1
+      }
+    },
+    "error": {
+      "state": {
+        "forum": ""
+      }
+    },
+    "done": {
+      "state": {
+        "forum": "40",
+        "forumGeneration": 1,
+        "topics": {
+          "ready": true,
+          "generation": 1,
+          "peer": "40",
+          "items": []
+        },
+        "slide": "in"
+      }
+    }
+  }
+}

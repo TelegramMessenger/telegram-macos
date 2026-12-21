@@ -1,0 +1,22 @@
+test "switches write the archive settings" {
+    tap("unmuted")
+    expectCall("archive.set", args: ["keepArchivedUnmuted", true], count: 1)
+    tap("folders")
+    expectCall("archive.set", args: ["keepArchivedFolders", true], count: 1)
+}
+test "new chats ask for premium without it" {
+    tap("newChats")
+    expectCall("ui.alert", count: 1)
+    expectCall("archive.set", count: 0)
+    handle("learnPremium")
+    expectCall("navigate.premium", count: 1)
+}
+test "premium users switch new chats" {
+    scenario("on")
+    tap("newChats")
+    expectCall("archive.set", args: ["automaticallyArchiveAndMuteNonContacts", false], count: 1)
+}
+test "the new chats section hides when unavailable" {
+    scenario("nonew")
+    expect(!element("newChats").exists)
+}

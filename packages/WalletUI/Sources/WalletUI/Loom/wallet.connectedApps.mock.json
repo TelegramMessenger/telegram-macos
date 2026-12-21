@@ -1,0 +1,12 @@
+{
+  "state": {"data": {"ready": true, "items": [
+    {"id": "1", "name": "Fragment", "domain": "fragment.com", "url": "https://fragment.com", "icon": "walletApp:1"},
+    {"id": "2", "name": "Getgems", "domain": "getgems.io", "url": "https://getgems.io", "icon": "walletApp:2"},
+    {"id": "3", "name": "A very long application name that does not fit on one row", "domain": "subdomain.of.a.very.long.domain.example.com", "url": "https://example.com", "icon": "walletApp:3"}
+  ]}},
+  "scenarios": {
+    "one": {"state": {"data": {"ready": true, "items": [{"id": "1", "name": "Fragment", "domain": "fragment.com", "url": "https://fragment.com", "icon": "walletApp:1"}]}}},
+    "empty": {"state": {"data": {"ready": true, "items": []}}},
+    "loading": {"state": {"data": {"ready": false, "items": []}}}
+  }
+}

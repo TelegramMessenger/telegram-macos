@@ -1,0 +1,199 @@
+import Cocoa
+import LoomAppKit; import TelegramTheme
+import LoomUI
+import TelegramCore
+import Postbox
+import SwiftSignalKit
+import TelegramContext
+import TelegramUtils
+import InputDataUI
+import LoomCore
+import InputView
+import SceneEffects
+
+public typealias GiftCheckout = (
+    peer: (PeerId) -> Signal<EnginePeer?, NoError>,
+    form: (BotPaymentInvoiceSource) -> Signal<BotPaymentForm, BotPaymentFormRequestError>,
+    balance: (Bool) -> Signal<StarsAmount, NoError>,
+    pay: (Int64, BotPaymentInvoiceSource) -> Signal<SendBotPaymentResult, SendBotPaymentFormError>,
+    purchased: (StarGift.UniqueGift, ProfileGiftsContext?, ResaleGiftsContext?) -> Void
+)
+
+enum GiftResalePurchase {
+    static func start(_ checkout: GiftCheckout, context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: PeerId, window: Window, morphSource: (() -> NSView?)?, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
+        let peerSignal = checkout.peer(toPeerId) |> deliverOnMainQueue
+        let starsFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
+        if gift.resellForTonOnly {
+            starsFormSignal = .single(nil)
+        } else {
+            starsFormSignal = checkout.form(.starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: false, hideName: true, text: nil, entities: nil)) |> map(Optional.init)
+        }
+        let tonFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
+        if StarsHooks.shared.restrictGiftResaleToStars {
+            tonFormSignal = .single(nil)
+        } else {
+            tonFormSignal = checkout.form(.starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: true, hideName: true, text: nil, entities: nil)) |> map(Optional.init)
+        }
+        call.send("resaleState", ["lookup", .null])
+        let forms = combineLatest(peerSignal |> castError(BotPaymentFormRequestError.self), starsFormSignal, tonFormSignal) |> take(1) |> deliverOnMainQueue
+        disposables.add(forms.start(next: { [weak window] peer, starsForm, tonForm in
+            call.send("resaleState", ["idle", .null])
+            guard let peer, let window, let form = starsForm ?? tonForm else { return }
+            LoomModalMorphContext.withSource(morphSource) {
+                confirm(checkout, context: context, gift: gift, peer: peer, toPeerId: toPeerId, starsForm: form, tonForm: tonForm ?? form, window: window, giftsContext: giftsContext, resaleContext: resaleContext, disposables: disposables, call: call, onPurchase: onPurchase, onFinish: onFinish)
+            }
+        }, error: { _ in
+            call.send("resaleState", ["failed", .null])
+        }))
+    }
+
+    private static func confirm(_ checkout: GiftCheckout, context: any AccountContextProtocol, gift: StarGift.UniqueGift, peer: EnginePeer, toPeerId: PeerId, starsForm: BotPaymentForm, tonForm: BotPaymentForm, window: Window, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
+        var buyForSelected: CurrencyAmount.Currency = gift.resellForTonOnly ? .ton : .stars
+        var modifyData: ((ModalAlertData) -> Void)? = nil
+
+        func getData() -> ModalAlertData {
+            let form = buyForSelected == .stars ? starsForm : tonForm
+            let fullAmount = form.invoice.prices.first?.amount ?? 0
+            let resellAmount = CurrencyAmount(amount: StarsAmount(value: fullAmount, nanos: 0), currency: buyForSelected)
+            let resellStars = resellAmount.fullyFormatted
+            let infoText = peer.id == context.peerId
+                ? L.star.nftGiftBuyConfirmSelf(gift.title, resellStars)
+                : L.star.nftGiftBuyConfirm(gift.title, resellStars, peer._asPeer().displayTitle)
+
+            return ModalAlertData(
+                title: L.star.nftGiftConfirmTitle,
+                info: infoText,
+                description: nil,
+                ok: L.star.nftGiftConfirmOk(resellStars),
+                options: [],
+                mode: .confirm(text: L.modal.cancel, isThird: false),
+                header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context, transferType: .buy(onlyTon: gift.resellForTonOnly), buyForSelected: buyForSelected, onBuyChanged: { updated in
+                    buyForSelected = updated
+                    modifyData?(getData())
+                }),
+                footer: makeStarGiftAttributesFooter(gift: gift)
+            )
+        }
+
+        let topUpDisposable = MetaDisposable()
+        disposables.add(topUpDisposable)
+
+        var paying = false
+        var purchased = false
+        func payStep(_ message: Updated_ChatTextInputState?, _ isMessagePublic: Bool) {
+            guard !paying, !purchased else { return }
+            paying = true
+            call.send("resaleState", ["paying", .null])
+            func releasePayment() {
+                paying = false
+                call.send("resaleState", ["idle", .null])
+            }
+            let (text, entities) = giftPurchaseMessage(message)
+            let hideName = !isMessagePublic
+            let form = buyForSelected == .stars ? starsForm : tonForm
+            let fullAmount = form.invoice.prices.first?.amount ?? 0
+
+            let presentStarsTopUp: (Int64) -> Void = { required in
+                showStarsTopup(context: context, source: .buy(suffix: nil, amount: required), for: window)
+                topUpDisposable.set((context.starsContext.state
+                |> filter { ($0?.balance.value ?? 0) >= required }
+                |> take(1)
+                |> deliverOnMainQueue).startStrict(next: { [weak window] _ in
+                    guard let window else { return }
+                    showModalAlert(for: window, data: getData(), completion: { _ in
+                        payStep(message, isMessagePublic)
+                    }, takeNewData: { f in
+                        modifyData = f
+                    })
+                }))
+            }
+
+            let balanceSignal = checkout.balance(buyForSelected == .ton)
+            _ = (balanceSignal |> deliverOnMainQueue).startStandalone(next: { myBalance in
+                if fullAmount > myBalance.value {
+                    releasePayment()
+                    if buyForSelected == .ton {
+                        LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(fullAmount - myBalance.value))], presentation: .modal)
+                    } else {
+                        presentStarsTopUp(fullAmount)
+                    }
+                    return
+                }
+                let source: BotPaymentInvoiceSource = .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: buyForSelected == .ton, hideName: hideName, text: text, entities: entities)
+
+                func performPayment(_ formId: Int64, _ paidAmount: Int64) {
+                    let resellAmount = CurrencyAmount(amount: StarsAmount(value: paidAmount, nanos: 0), currency: buyForSelected).fullyFormatted
+                    let payment = checkout.pay(formId, source) |> take(1) |> deliverOnMainQueue
+                    _ = payment.startStandalone(next: { result in
+                        releasePayment()
+                        switch result {
+                        case let .done(_, _, purchasedGift):
+                            checkout.purchased(gift, giftsContext, resaleContext)
+                            if peer.id == context.peerId {
+                                PlayConfetti(for: window, stars: true)
+                                LoomAppUI.toast(L.star.nftGiftBuySuccessSelf(gift.title, resellAmount), for: window)
+                            } else {
+                                LoomAppUI.toast(L.star.nftGiftBuySuccess(gift.title, resellAmount, peer._asPeer().displayTitle), for: window)
+                                AppActions.perform(.starsOpenChat, context, (peer.id, nil))
+                            }
+
+                            let savedGift = purchasedGift.flatMap { $0.gift.id == gift.id ? $0 : nil }
+                            onPurchase?(savedGift ?? .placeholder(gift: gift, reference: peer.id == context.peerId ? .slug(slug: gift.slug) : nil))
+                            onFinish()
+                            topUpDisposable.set(nil)
+                            purchased = true
+                        default:
+                            break
+                        }
+                    }, error: { error in
+                        paying = false
+                        call.send("resaleState", ["failed", .string(StarsPaymentFormFailure(error).localizedText)])
+                        topUpDisposable.set(nil)
+                    })
+                }
+
+                let lookup = checkout.form(source) |> take(1) |> deliverOnMainQueue
+                _ = lookup.startStandalone(next: { freshForm in
+                    let freshAmount = freshForm.invoice.prices.first?.amount ?? 0
+                    if freshAmount > fullAmount {
+                        releasePayment()
+                        let previousAmount = CurrencyAmount(amount: StarsAmount(value: fullAmount, nanos: 0), currency: buyForSelected).fullyFormatted
+                        let updatedAmount = CurrencyAmount(amount: StarsAmount(value: freshAmount, nanos: 0), currency: buyForSelected).fullyFormatted
+                        LoomAppUI.ask(L.star.nftGiftPriceChangedInfo(previousAmount, updatedAmount), title: L.star.nftGiftPriceChangedTitle, ok: L.star.nftGiftPriceChangedOK(updatedAmount), for: window) { answer in
+                            guard answer.ok else { return }
+                            if freshAmount > myBalance.value {
+                                if buyForSelected == .ton {
+                                    LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(freshAmount - myBalance.value))], presentation: .modal)
+                                } else {
+                                    presentStarsTopUp(freshAmount)
+                                }
+                            } else {
+                                guard !paying, !purchased else { return }
+                                paying = true
+                                call.send("resaleState", ["paying", .null])
+                                performPayment(freshForm.id, freshAmount)
+                            }
+                        }
+                    } else {
+                        performPayment(freshForm.id, freshAmount)
+                    }
+                }, error: { _ in
+                    paying = false
+                    call.send("resaleState", ["failed", .null])
+                })
+            })
+        }
+
+        showModalAlert(for: window, data: getData(), completion: { [weak window] _ in
+            if peer.id == context.peerId {
+                payStep(nil, false)
+            } else if let window, let controller = LoomScreens.modal("stars.gift.add_message", context: context, native: ["gift": gift, "send": { (message: Updated_ChatTextInputState, isPublic: Bool) in
+                payStep(message, isPublic)
+            }]) {
+                LoomScreens.present(controller, for: window)
+            }
+        }, takeNewData: { f in
+            modifyData = f
+        })
+    }
+}

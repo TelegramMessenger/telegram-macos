@@ -1,10 +1,21 @@
-import Cocoa
-import TGUIKit
+import InputDataUI
+import Foundation
+import LoomAppKit; import FoundationUtils
 import TelegramCore
+import TelegramContext
 import Postbox
 import SwiftSignalKit
-import AlertsUI
 import TelegramTheme
+
+func visibleMessageCounterThreads(for location: ChatLocation) -> [(peerId: PeerId, threadId: Int64?)] {
+    switch location {
+    case let .peer(peerId):
+        return [(peerId, nil)]
+    case let .thread(topic):
+        guard topic.isForumPost, topic.threadId != Message.newTopicThreadId else { return [] }
+        return [(topic.peerId, nil), (topic.peerId, topic.threadId)]
+    }
+}
 
 extension ChatController {
     func completeViewLoad(threadId64: @escaping ()->Int64?) {
@@ -13,22 +24,20 @@ extension ChatController {
         let mode = self.mode
         let chatLocationContextHolder = self.chatLocationContextHolder
         let chatLocationValue = self.chatLocationValue |> distinctUntilChanged
-        botCallbackAlertMessageDisposable = (self.botCallbackAlertMessage.get()
+        presentationDisposable.add((botCallbackAlertMessage.get()
             |> deliverOnMainQueue).start(next: { [weak self] (message, isAlert) in
                
                 if let strongSelf = self, let message = message {
-                    if !message.isEmpty {
-                        if isAlert {
-                            alert(for: context.window, info: message)
-                        } else {
-                            strongSelf.chatInteraction.showToaster(.initialize(string: message.fixed, color: theme.colors.text, font: .normal(.text)))
-                        }
-                    } else {
+                    if message.isEmpty {
                         strongSelf.chatInteraction.removeToaster()
+                    } else if isAlert {
+                        LoomAppUI.info(message, for: context.window)
+                    } else {
+                        strongSelf.chatInteraction.showToaster(message.fixed)
                     }
                 }
                 
-            })
+            }))
 
         switch mode {
 
@@ -37,10 +46,16 @@ extension ChatController {
             let unreadCount = chatLocationValue |> mapToSignal { location in
                 return context.chatLocationUnreadCount(for: location, contextHolder: chatLocationContextHolder)
             } |> deliverOnMainQueue
-            
-            let unseenPersonalMessages = chatLocationValue |> mapToSignal { location in
-                return context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: peerId, threadId: location.threadId)
-            } |> deliverOnMainQueue
+
+            let viewTracker: AccountViewTracker = context.account.viewTracker
+            let messageCounterContext = ObjectIdentifier(self).hashValue
+            viewTracker.updateMessageCounterContextShown(context: messageCounterContext, isShown: false)
+            let unseenPersonalMessages = chatLocationValue
+            |> deliverOnMainQueue
+            |> mapToSignal { location in
+                viewTracker.updateVisibleMessageCounters(context: messageCounterContext, threads: visibleMessageCounterThreads(for: location))
+                return viewTracker.unseenPersonalMessagesAndReactionCount(peerId: location.peerId, threadId: location.threadId)
+            }
     
             var previousCounts: (mentions: Int32, reactions: Int32, pollVotes: Int32, scroller: Int32)?
             weak var previousCountsTheme: TelegramPresentationTheme?
@@ -70,35 +85,18 @@ extension ChatController {
             return context.account.peerInputActivities(peerId: .init(peerId: peerId, category: mode.activityCategory(location.threadId)))
         }
 
-        self.peerInputActivitiesDisposable.set((peerInputActivities
+        self.presentationDisposable.add((peerInputActivities
             |> mapToSignal { activities -> Signal<[(Peer, PeerInputActivity)], NoError> in
-                var foundAllPeers = true
-                var cachedResult: [(Peer, PeerInputActivity)] = []
-                previousPeerCache.with { dict -> Void in
-                    for (peerId, activity) in activities {
-                        if let peer = dict[peerId] {
-                            cachedResult.append((peer, activity))
-                        } else {
-                            foundAllPeers = false
-                            break
-                        }
-                    }
+                func resolve(_ peers: [PeerId: Peer]) -> [(Peer, PeerInputActivity)] {
+                    activities.compactMap { id, activity in peers[id].map { ($0, activity) } }
                 }
-                if foundAllPeers {
-                    return .single(cachedResult)
-                } else {
-                    return context.account.postbox.transaction { transaction -> [(Peer, PeerInputActivity)] in
-                        var result: [(Peer, PeerInputActivity)] = []
-                        var peerCache: [PeerId: Peer] = [:]
-                        for (peerId, activity) in activities {
-                            if let peer = transaction.getPeer(peerId) {
-                                result.append((peer, activity))
-                                peerCache[peerId] = peer
-                            }
-                        }
-                        _ = previousPeerCache.swap(peerCache)
-                        return result
-                    }
+                let cached = previousPeerCache.with(resolve)
+                if cached.count == activities.count { return .single(cached) }
+                let items = activities.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.0) }
+                return context.engine.data.get(EngineDataMap(items)) |> map { result in
+                    let peers = result.compactMapValues { $0?._asPeer() }
+                    _ = previousPeerCache.swap(peers)
+                    return resolve(peers)
                 }
             }
             |> deliverOnMainQueue).start(next: { [weak self] activities in
@@ -106,38 +104,20 @@ extension ChatController {
                     strongSelf.genericView.bubblesView.inputActivities = (strongSelf.chatInteraction.peerId, activities)
                     
                     for activity in activities {
-                        switch activity.1 {
-                        case let .interactingWithEmoji(emoticon, messageId, interaction: interaction):
-                            
-                            let animations = interaction?.animations ?? []
-                            
-                            let item = strongSelf.genericView.findItem(by: messageId) as? ChatHistoryMessageRow
-                            
-                            if let item = item {
-                                let mirror = item.isIncoming && item.renderType == .bubble
-                                for animation in animations {
-                                    delay(Double(animation.timeOffset), closure: { [weak strongSelf] in
-                                        guard let strongSelf = strongSelf else {
-                                            return
-                                        }
-                                        strongSelf.emojiEffects.addAnimation(emoticon.fixed, index: animation.index, mirror: mirror, isIncoming: true, messageId: messageId, animationSize: NSMakeSize(350, 350), viewFrame: context.window.bounds, for: context.window.contentView!)
-                                    })
+                        guard case let .interactingWithEmoji(emoticon, messageId, interaction: interaction) = activity.1,
+                              let item = strongSelf.genericView.findItem(by: messageId) as? ChatHistoryMessageRow else { continue }
+                        let mirror = item.isIncoming && item.renderType == .bubble
+                        for animation in interaction?.animations ?? [] {
+                            delay(Double(animation.timeOffset), closure: { [weak strongSelf] in
+                                guard let strongSelf = strongSelf else {
+                                    return
                                 }
-                            }
-                            
-                            break
-                        default:
-                            break
+                                strongSelf.emojiEffects.addAnimation(emoticon.fixed, mirror: mirror, isIncoming: true, messageId: messageId, animationSize: NSMakeSize(350, 350), viewFrame: context.window.bounds, for: context.window.contentView!)
+                            })
                         }
                     }
                 }
             }))
-        
-        
-        
-        
-        
-       // var beginHistoryTime:CFAbsoluteTime?
 
         installScrollHandling()
 
@@ -151,19 +131,17 @@ extension ChatController {
             let hidesScheduled = self.chatInteraction.hiddenChatsFloor != nil
             let hasScheduledMessages = combineLatest(peerView.get() |> take(1), chatLocationValue |> map { $0.threadId } |> distinctUntilChanged)
             |> mapToSignal { view, threadId -> Signal<Bool, NoError> in
-                if hidesScheduled {
+                let channel = peerViewMainPeer(view) as? TelegramChannel
+                if hidesScheduled || channel?.hasPermission(.sendSomething) == false {
                     return .single(false)
-                } else if let view = view as? PeerView, let peer = peerViewMainPeer(view) as? TelegramChannel, !peer.hasPermission(.sendSomething) {
-                    return .single(false)
-                } else {
-                    return context.account.viewTracker.scheduledMessagesViewForLocation(.peer(peerId: peerId, threadId: threadId))
-                        |> map { view, _, _ in
-                            return !view.entries.isEmpty
-                    }
+                }
+                return context.account.viewTracker.scheduledMessagesViewForLocation(.peer(peerId: peerId, threadId: threadId))
+                    |> map { view, _, _ in
+                        return !view.entries.isEmpty
                 }
             } |> deliverOnMainQueue
             
-            hasScheduledMessagesDisposable.set(hasScheduledMessages.start(next: { [weak self] hasScheduledMessages in
+            presentationDisposable.add(hasScheduledMessages.start(next: { [weak self] hasScheduledMessages in
                 self?.chatInteraction.update({
                     $0.withUpdatedHasScheduled(hasScheduledMessages)
                 })
@@ -179,7 +157,7 @@ extension ChatController {
                 if let threadId = threadId64() {
                     return PeerId(threadId)
                 }
-                if let value = (view as? PeerView)?.cachedData as? CachedChannelData, case let .known(peerId) = value.linkedDiscussionPeerId {
+                if let value = view.cachedData as? CachedChannelData, case let .known(peerId) = value.linkedDiscussionPeerId {
                     return peerId
                 }
                 return nil
@@ -190,29 +168,23 @@ extension ChatController {
             return .single(Void())
         }
 
-        pollChannelDiscussionDisposable.set(discussion.start())
+        presentationDisposable.add(discussion.start())
 
         let personalChannelSignal: Signal<Void, NoError>
 
         if peerId.namespace == Namespaces.Peer.CloudUser {
             personalChannelSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: peerId)) |> mapToSignal { value in
-                switch value {
-                case let .known(channel):
-                    if let channel = channel {
-                        return context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 10, fixedCombinedReadStates: nil) |> map { _ in }
-                    } else {
-                        return .single(Void())
-                    }
-                case .unknown:
+                guard case let .known(channel?) = value else {
                     return .single(Void())
                 }
+                return context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 10, fixedCombinedReadStates: nil) |> map { _ in }
             }
         } else {
             personalChannelSignal = .single(Void())
         }
 
-        preloadPersonalChannel.set(personalChannelSignal.start())
+        presentationDisposable.add(personalChannelSignal.start())
 
-        self.premiumOrStarsRequiredDisposable.set(((self.context.engine.peers.isPremiumRequiredToContact([peerId]) |> then(.complete() |> suspendAwareDelay(60.0, queue: Queue.concurrentDefaultQueue()))) |> restart).startStandalone())
+        self.presentationDisposable.add(((self.context.engine.peers.isPremiumRequiredToContact([peerId]) |> then(.complete() |> suspendAwareDelay(60.0, queue: Queue.concurrentDefaultQueue()))) |> restart).startStandalone())
     }
 }

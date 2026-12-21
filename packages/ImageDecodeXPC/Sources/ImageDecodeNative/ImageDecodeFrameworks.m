@@ -62,11 +62,6 @@ static void ImageDecodeTrackFrameworks(void) {
     });
 }
 
-void ImageDecodeTraceFrameworkLoads(void) {
-    atomic_store(&ImageDecodeTraceAppKit, true);
-    ImageDecodeTrackFrameworks();
-}
-
 NSArray<NSString *> *ImageDecodeLoadedFrameworks(void) {
     ImageDecodeTrackFrameworks();
     pthread_mutex_lock(&ImageDecodeFrameworkLock);

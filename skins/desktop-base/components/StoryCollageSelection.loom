@@ -1,0 +1,5 @@
+component StoryCollageSelection(path, width, height) {
+    Path(path).border("#ffffff", width: 1.0)
+        .frame(width: width, height: height)
+        .id("collageSelection")
+}

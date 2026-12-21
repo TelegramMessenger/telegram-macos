@@ -1,0 +1,68 @@
+state items = []
+
+on model(m) {
+    items = modelMenu(m)
+}
+
+on effort(m) {
+    items = effortMenu(m)
+}
+
+func separator() = ["separator": true]
+
+func pathParts(id) = filter(split(id, "/") ?? [id], part => part != "")
+
+func modelRow(model, current) = ["title": model.name, "id": ["model", model.id], "checked": model.id == current]
+
+func vendorOf(model) = contains(model.id, "/") ? (first(pathParts(model.id)) ?? "") : ""
+
+func isLetter(character) = lower(character) != upper(character)
+
+export func capitalized(text) = join(map(range(count(text)), i => i == 0 || !isLetter(substring(text, i - 1, i)) ? upper(substring(text, i, i + 1)) : lower(substring(text, i, i + 1))), "")
+
+export func featuredModels(m) {
+    let ids = map(m.catalog, model => model.id)
+    let featured = filter(m.preferred, model => count(m.catalog) == 0 || contains(ids, model.id))
+    return any(featured, model => model.id == m.current.id) ? featured : [m.current] + featured
+}
+
+func vendorRow(vendor, models, current) = [
+    "title": vendor == "" ? l10n("AIAssistant.ModelPicker.Other") : capitalized(vendor),
+    "items": map(filter(models, model => vendorOf(model) == vendor), model => [...modelRow(model, current), "title": last(pathParts(model.id)) ?? model.id, "full": true])
+]
+
+func moreRows(rest, current) {
+    let vendors = sort(unique(map(rest, model => vendorOf(model))))
+    return count(vendors) > 1 ? map(vendors, vendor => vendorRow(vendor, rest, current)) : map(rest, model => modelRow(model, current))
+}
+
+func moreItems(m, featured) {
+    let shown = map(featured, model => model.id)
+    let rest = filter(m.catalog, model => !contains(shown, model.id))
+    return count(rest) == 0 ? [] : [separator(), ["title": l10n("AIAssistant.ModelPicker.MoreModels"), "icon": "menu_more", "items": moreRows(rest, m.current.id)]]
+}
+
+func providerItem(m) = [
+    "title": l10n("AIAssistant.ModelPicker.Provider", m.providerTitle),
+    "icon": "menu_gear",
+    "items": map(m.providers, provider => ["title": provider.title, "id": ["provider", provider.id], "checked": provider.id == m.provider])
+        + [separator(), ["title": l10n("AIAssistant.ModelPicker.KeysAndSettings"), "id": "settings"]]
+]
+
+export func modelMenu(m) {
+    let featured = featuredModels(m)
+    return map(featured, model => modelRow(model, m.current.id)) + moreItems(m, featured) + [separator(), providerItem(m)]
+}
+
+func effortSpans(level, recommended) = [["text": level.title, "weight": "medium", "color": "text"]]
+    + (level.id == recommended ? [["text": "  " + l10n("AIAssistant.ModelPicker.Recommended"), "weight": "medium", "size": 12, "color": "accent"]] : [])
+    + (level.detail != "" ? [["text": " · " + level.detail, "color": "secondary"]] : [])
+
+export func effortMenu(m) = map(m.levels, level => [
+    "title": level.title,
+    "spans": effortSpans(level, m.recommended),
+    "id": ["effort", level.id],
+    "checked": level.id == m.shown
+])
+
+VStack {}

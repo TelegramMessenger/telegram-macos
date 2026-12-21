@@ -1,0 +1,22 @@
+test "create opens the community composer" {
+    tap("create")
+    expectCall("ui.modal", args: ["community.create", ["peerId": "10"], "linkFinished"], count: 1)
+}
+
+test "an eligible community opens add" {
+    expect(element("21").exists)
+    expect(element("22").exists)
+    tap("21")
+    expectCall("ui.modal", args: ["community.add", ["peerId": "10", "communityId": "21"], "linkFinished"], count: 1)
+}
+
+test "no eligible communities hides the list" {
+    scenario("atLimit")
+    expect(element("create").exists)
+    expect(!element("21").exists)
+}
+
+test "a finished link closes the screen" {
+    handle("linkFinished", args: [nil])
+    expectCall("ui.done", count: 1)
+}

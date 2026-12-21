@@ -1,6 +1,8 @@
 title "Gifting.Title"
 meta presentation = "modal"
 meta closeButton = true
+meta aboveNativesInScrolls = true
+meta hidesInactiveHeaderTitle = true
 meta headerContentInset = 56
 meta width = 400
 meta widthState = "width"
@@ -9,25 +11,55 @@ meta titleState = "titleKey"
 meta analytics = "gifts.catalog"
 
 import account
-import gifting
+import gifts
+import peers
+import time
 import navigate
 import ui
+import markdown from "telegram:markdown"
+import "telegram:giftcard"
 
 state width = 400
 state selfGift = false
+state birthday = false
+state now = 0 from time.now(60000)
 state titleKey = "Gifting.Title"
-state catalog = ["ready": false] from gifting.catalog()
+state catalog = ["ready": false] from gifts.catalog()
+state starFunds = nil from account.stars()
 state premium = false from account.isPremium()
 state filterId = "all"
 state pendingTransfer = ""
 state pendingAuction = ""
+state auction = nil
 state activeGift = ""
+state checking = ""
 state closing = false
 
-func intro(markdown) = gifting.intro(markdown, catalog.peerName)
+let introPeerMarker = "{gifting-peer}"
 
-func tabs() = ["all"] + (count(catalog.collectibles) > 0 && !catalog.noUnique ? ["mine"] : []) + (count(catalog.resale) > 0 ? ["resale"] : [])
-func gift(id) = find(catalog.gifts, g => g.key == id)
+func literalName(name) = reduce(["\\", "[", "]", "(", ")", "*", "_", "-"], name, (text, mark) => replace(text, mark, "\\" + mark))
+func intro(template) = map(markdown.spans(template, ["base": ["weight": "regular"], "link": [:]]), s => [...s, "text": replace(s.text, introPeerMarker, catalog.peerName)])
+
+func productLabel(p) = p.months == 12 ? l10n("Giveaway.PaymentOptions.Year") : l10n("Giveaway.PaymentOptions.Months", p.months)
+func discountLabel(percent) = percent >= 1 && percent <= 100 ? "-\(floor(percent))%" : nil
+func discountPercent(p) = p.monthly > 0 && p.months > 0 ? 100 * (p.monthly * p.months - p.amount) / (p.monthly * p.months) : 0
+func premiumCard(p) = p.months == nil ? p : [...p, "title": productLabel(p), "discount": discountLabel(discountPercent(p))]
+
+func allowed(g) = g.resale || !((g.total != nil || g.limited) ? catalog.noLimited : catalog.noUnlimited)
+
+func nearBirthday(month, day, timestamp) {
+    let today = dateParts(timestamp)
+    let noon = timestamp + (12 - today.hour) * 3600
+    return month != nil && day != nil && timestamp > 0 && any([dateParts(noon - 86400), today, dateParts(noon + 86400)], d => d.month == month && d.day == day)
+}
+
+func catalogGifts(tab) {
+    let items = filter(catalog.gifts ?? [], g => tab == "resale" ? g.resale : allowed(g))
+    return (birthday || nearBirthday(catalog.birthMonth, catalog.birthDay, now)) ? filter(items, g => g.birthday) + filter(items, g => !g.birthday) : items
+}
+
+func tabs() = ["all"] + (count(catalog.collectibles) > 0 && !catalog.noUnique ? ["mine"] : []) + (any(catalog.gifts ?? [], g => g.resale) ? ["resale"] : [])
+func gift(id) = find(catalog.gifts, g => g.key == id && allowed(g))
 func collectible(id) = find(catalog.collectibles, g => g.key == id)
 func stars(n) = l10n("Star.List.Item.Count_other", n)
 func tabTitle(id) = id == "mine" ? l10n("Gifting.MyGifts") : id == "resale" ? l10n("Gifting.StarGift.Label.Collectibles") : l10n("Gifting.StarGift.All")
@@ -50,7 +82,7 @@ on change(name) {
 
 on link(url) {
     if url == "stars" {
-        gifting.open("stars", "")
+        ui.modal("stars.promo", [:], "")
     } else if url == "premium" {
         navigate.premium()
     } else {
@@ -59,32 +91,42 @@ on link(url) {
 }
 
 on gift(id) {
-    if !closing {
+    if !closing && checking == "" {
         activeGift = id
         let owned = collectible(id)
         if owned != nil {
-            if owned.cost != nil && catalog.balance != nil && catalog.balance < owned.cost {
-                gifting.open("topUp", id)
+            if owned.cost != nil && starFunds.available && starFunds.balance < owned.cost {
+                navigate.buyStars(owned.cost)
             } else {
                 pendingTransfer = id
-                let info = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Text", owned.name, catalog.markdownName, stars(owned.cost)) : l10n("Gift.Transfer.Confirmation.TextFree", owned.name, catalog.markdownName)
+                let giftName = literalName(owned.title) + " #" + str(owned.number)
+                let recipient = literalName(catalog.peerName)
+                let info = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Text", giftName, recipient, stars(owned.cost)) : l10n("Gift.Transfer.Confirmation.TextFree", giftName, recipient)
                 let button = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Transfer") + " " + stars(owned.cost) : l10n("Gift.Transfer.Confirmation.TransferFree")
-                gifting.confirmTransfer("transferConfirmed", id, info, button)
+                let transfer = ["gift": owned.unique, "peerId": catalog.peerId, "stars": owned.cost]
+                ui.modal("stars.gifting.confirm", ["transfer": transfer, "info": info, "confirmTitle": button], "transferConfirmed", ["style": "alert", "stickers": [owned.unique.sticker]])
             }
         } else if any(catalog.products, p => p.key == id) {
-            gifting.open("premiumGift", id)
+            navigate.giftItem("premiumGift", id)
         } else if gift(id) != nil {
-            gifting.checkLock(id)
+            checking = id
+            try {
+                let status = await gifts.checkLock(id)
+                emit("lockChecked", id, status)
+            } catch err {
+                checking = ""
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
         }
     }
 }
 
-on transferConfirmed() {
-    if !closing && pendingTransfer != "" {
-        let id = pendingTransfer
-        pendingTransfer = ""
+on transferConfirmed(accepted) {
+    let id = pendingTransfer
+    pendingTransfer = ""
+    if accepted == true && !closing && id != "" && activeGift == id {
         closing = true
-        gifting.transfer(id)
+        gifts.transfer(id)
         ui.done()
     }
 }
@@ -94,114 +136,148 @@ on filterSelected(id) {
 }
 
 on lockChecked(id, status) {
+    if checking == id { checking = "" }
     let g = gift(id)
     if g != nil && activeGift == id && !closing {
         if status == "failed" {
             ui.info(l10n("UnknownError"))
         } else if status == "locked" {
-            gifting.open("locked", id)
+            navigate.giftItem("locked", id)
         } else if status == "available" {
-            if g.limitReached && !g.resale {
+            let limitReached = g.perUser == 0 || g.limitReached == true
+            if limitReached && !g.resale {
                 ui.toast(l10n("Gift.Send.Error.LimitReached_other", g.limit))
             } else if g.premiumOnly && !premium && !g.resale {
-                gifting.open("limitedPremium", id)
+                navigate.giftItem("limitedPremium", id)
             } else if g.auction && !g.resale {
-                gifting.lookupAuction(id)
-            } else if g.limited && (g.unavailable || g.limitReached || catalog.channel) {
-                gifting.open(g.resale ? "marketplace" : "unavailable", id)
+                checking = id
+                try {
+                    auction = await gifts.bidStatus(g.giftId)
+                    if auction == nil {
+                        ui.toast(l10n("Auction.Error.NotExists"))
+                    } else if changingRecipient(auction, catalog.peerId) {
+                        let recipient = await peers.snapshot(auction.bidPeerId)
+                        emit("confirmRecipient", id, recipient)
+                    } else if auction.active {
+                        await navigate.giftAuction(g.giftId, catalog.peerId)
+                    } else {
+                        navigate.giftItem("auctionPreview", id)
+                    }
+                    checking = ""
+                } catch err {
+                    checking = ""
+                    if err != "cancelled" { ui.toast(l10n("Auction.Error.NotExists")) }
+                }
+            } else if (g.total != nil || g.limited) && (g.unavailable || limitReached || catalog.channel) {
+                navigate.giftItem(g.resale ? "marketplace" : "unavailable", id)
             } else {
-                gifting.open("preview", id)
+                navigate.giftItem("preview", id)
             }
         }
     }
 }
 
-on auctionLoaded(id, status, fromName) {
+func changingRecipient(bid, peerId) = bid.active && bid.bidPeerId != nil && bid.bidPeerId != peerId
+
+on confirmRecipient(id, recipient) {
     if activeGift == id && !closing {
-        if status == "missing" {
+        if recipient == nil {
             ui.toast(l10n("Auction.Error.NotExists"))
-        } else if status == "changeRecipient" {
+        } else {
             pendingAuction = id
-            gifting.confirmRecipient("auctionConfirmed", id, l10n("Star.Auction.ChangePeer.Title"), l10n("Star.Auction.ChangePeer.Info", fromName, catalog.markdownName), l10n("Star.Auction.ChangePeer.Ok"))
-        } else if status == "active" {
-            gifting.open("auctionBid", id)
-        } else if status == "inactive" {
-            gifting.open("auctionPreview", id)
+            let recipients = ["from": recipient.avatar + ":letters:15", "to": catalog.avatar + ":letters:15", "label": recipient.title + " → " + catalog.peerName]
+            let info = l10n("Star.Auction.ChangePeer.Info", literalName(recipient.title), literalName(catalog.peerName))
+            ui.modal("stars.gifting.confirm", ["recipients": recipients, "heading": l10n("Star.Auction.ChangePeer.Title"), "info": info, "confirmTitle": l10n("Star.Auction.ChangePeer.Ok")], "auctionConfirmed", ["style": "alert"])
         }
     }
 }
 
-on auctionConfirmed() {
+on auctionConfirmed(accepted) {
     let id = pendingAuction
     pendingAuction = ""
-    if id != "" { gifting.continueAuction(id) }
+    if accepted == true && id != "" && activeGift == id { emit("auctionContinue", id) }
 }
 
-on auctionContinue(id) { gifting.continueAuction(id) }
+on auctionContinue(id) {
+    if id == activeGift && checking == "" && !closing && auction != nil {
+        if selfGift && auction.hasVariants {
+            checking = id
+            try {
+                let prepared = await gifts.prepareUpgrade(auction.giftId)
+                if prepared { navigate.giftItem("preparedAuction", id) }
+            } catch err {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            checking = ""
+        } else {
+            navigate.giftItem("preview", id)
+        }
+    }
+}
 
 component GiftPortrait(name, size) {
-    ZStack {
-        Image(name).frame(width: size, height: size)
-        Circle().border("background", 2).frame(width: size, height: size)
-    }.frame(width: size, height: size).accessibility(role: "none")
+    GiftingGiftPortrait(name: name, size: size)
 }
 
-component FilterSegments(options, id) {
-    Segments(titles: map(options, option => ["id": option, "title": tabTitle(option)]), selected: findIndex(options, option => option == filterId), overlapping: true)
-        .onChange { if options[newValue] != nil { emit("filterSelected", options[newValue]) } }
-        .id(id)
+component FilterSegments(options, titles, id) {
+    GiftingFilterSegments(options: options, titles: titles, id: id, filterId: filterId)
 }
 
 component FilterTabs() {
     let options = tabs()
+    let titles = map(options, option => ["id": option, "title": tabTitle(option)])
     HStack(spacing: 0) {
         ViewThatFits {
-            FilterSegments(options: options, id: "filterTabs")
+            FilterSegments(options: options, titles: titles, id: "filterTabs")
             ScrollView(.horizontal) {
-                FilterSegments(options: options, id: "filterTabs.scroll")
+                FilterSegments(options: options, titles: titles, id: "filterTabs.scroll")
             }
         }
     }.justify(.center).padding(h: 15).fillWidth().accessibility(l10n("VoiceOver.Common.Filter"), role: "groupWithChildren")
 }
 
 component CatalogHeading(title, text) {
-    VStack(spacing: 2) {
-        Text(title).font(size: 15, weight: "medium").lineLimit(1).textAlign(.center)
-        Text(spans: text).font(size: 13).textAlign(.center).onLink { emit("link", url) }
-    }.padding(h: pageInset).fillWidth().pixelCenter("round")
+    GiftingCatalogHeading(title: title, text: text)
 }
 
 FillScreen(bottom: 10) {
     VStack(spacing: 0) {
         if catalog.ready && !catalog.rejectsAll {
             ZStack(alignment: .top) {
-                Media("gifting:scene").frame(height: 70).fillWidth().accessibility(role: "none")
+                StarsScene(role: "gift")
                 GiftPortrait(name: catalog.avatar, size: 100).offset(y: -30).aboveNatives().id("hero-avatar")
             }.fillWidth().frame(height: 70).accessibility(catalog.peerName, role: "image").id("hero")
 
             if !selfGift && catalog.user && !catalog.noPremium {
                 SectionGap()
                 if count(catalog.products) > 0 {
-                    CatalogHeading(title: l10n("Gifting.Premium.Title"), text: intro(l10n("Gifting.Premium.Info", catalog.introMarker))).aboveNatives().id("premium-heading")
+                    CatalogHeading(title: l10n("Gifting.Premium.Title"), text: intro(l10n("Gifting.Premium.Info", introPeerMarker))).aboveNatives().id("premium-heading")
                     SectionGap()
-                    GiftRow(gifts: catalog.products, width: width, inset: 16, catalog: true)
+                    GiftRow(gifts: map(reverse(catalog.products), product => displayGift(premiumCard(product), true, false)), width: width, inset: 16, catalog: true)
                 }
             }
 
             SectionGap()
-            let info = filterId != "all" ? [["text": l10n("Gifting.StarGift.Info.Collectibles")]] : selfGift ? [["text": l10n("Gift.Options.GiftSelf.Text")]] : intro(l10n("Gifting.StarGift.Info", catalog.introMarker))
+            let info = filterId != "all" ? [["text": l10n("Gifting.StarGift.Info.Collectibles")]] : selfGift ? [["text": l10n("Gift.Options.GiftSelf.Text")]] : intro(l10n("Gifting.StarGift.Info", introPeerMarker))
             CatalogHeading(title: l10n(selfGift ? "Gifting.StarGift.Title.Buy" : "Gifting.StarGift.Title.Send"), text: info).aboveNatives().id("stars-heading")
             SectionGap().frame(height: 10)
             FilterTabs()
 
-            let shown = filterId == "mine" ? catalog.collectibles : filterId == "resale" ? catalog.resale : catalog.gifts
+            let shown = filterId == "mine" ? catalog.collectibles : catalogGifts(filterId)
             if count(shown) > 0 {
                 SectionGap().frame(height: 10)
                 let tile = max(0, floor((width - 32 - 20) / 3))
                 LazyGrid(columns: 3, spacing: 10, rowSpacing: 10) {
                     for g, i in shown key g.id {
-                        let row = slice(shown, floor(i / 3) * 3, floor(i / 3) * 3 + 3)
-                        GiftCard(g: g, width: tile, height: row[0].payment ? (any(row, x => x.starsLine != nil) ? 201 : 178) : 154, catalog: true).transition("bounce")
+                        let base = floor(i / 3) * 3
+                        let h = shown[base].payment ? (shown[base].starsLine != nil || shown[base + 1].starsLine != nil || shown[base + 2].starsLine != nil ? 201 : 178) : 154
+                        let pending = checking == g.key
+                        ZStack(alignment: .topLeading) {
+                            GiftCard(g: displayGift(g, true, false), width: tile, height: h, catalog: true).busy(pending)
+                            if pending {
+                                RowSpinner().margin(leading: tile - 24, top: 8).aboveNatives().id("checking." + g.key)
+                            }
+                        }.transition("bounce")
                     }
                 }.frame(width: tile * 3 + 20).margin(leading: 16)
                 SectionGap().frame(height: 10)

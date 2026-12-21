@@ -1,10 +1,14 @@
+meta background = "clear"
+
 state progress = 0.5
-state uploadingText = ""
+state started = false
 state smoothText = false
 
-on updateProgress(value, title) {
+func uploadingText() = started ? l10n("ShareExtension.Uploading", l10n("bullet") + " " + str(ceil(progress * 100)) + "%") : ""
+
+on updateProgress(value) {
     progress = value
-    uploadingText = title
+    started = true
 }
 
 on cancelPressed() {
@@ -14,8 +18,8 @@ on cancelPressed() {
 ZStack(alignment: .topLeading) {
     VStack(spacing: 20, alignment: .center) {
         Media("shareExtension:uploadAnimation").frame(width: 150, height: 150).id("uploadAnimation")
-        if uploadingText != "" {
-            Text(uploadingText).font(size: 14).smoothFonts(smoothText).color(.text).lineLimit(1).id("uploadLabel")
+        if uploadingText() != "" {
+            Text(uploadingText()).font(size: 14).smoothFonts(smoothText).color(.text).lineLimit(1).id("uploadLabel")
         } else {
             Spacer().frame(height: 0)
         }
@@ -30,3 +34,4 @@ ZStack(alignment: .topLeading) {
         .accessibility(l10n("VoiceOver.Common.Cancel"))
         .onTap { emit("cancelPressed") }
 }.fillWidth().fillHeight().background(.card)
+    .keyframes(opacity: [0, 1], duration: 0.35, curve: "easeOut").id("upload")

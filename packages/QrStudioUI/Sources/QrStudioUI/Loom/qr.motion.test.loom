@@ -1,0 +1,52 @@
+test "a paused group freezes at the phased frame and resumes on the common epoch" {
+    handle("frames", args: [12, 2, 3, 6, 100, 100.5, true, true])
+    expect(state("result").frame == 9)
+    expect(state("result").duration == 0)
+    handle("frames", args: [12, 2, 3, 6, 100, 100.5, false, false])
+    expect(state("result").since == 100)
+    expect(state("result").offset == 1)
+    expect(state("result").frame == 9)
+    expect(state("result").repeat)
+    handle("frames", args: [12, 2, 3, 6, 100, 100.5, false, true])
+    expect(state("result").since == 101)
+    expect(state("result").offset == 0)
+    expect(state("result").frame == 0)
+    handle("frames", args: [1, 0, 0, 1, 10, 10, false, false])
+    expect(state("result").duration == 0)
+}
+
+test "the ink runs over sixteen colour samples and the label uses the short fade" {
+    handle("ink")
+    expect(count(state("result").params.color) == 16)
+    expect(state("result").params.color[15] == 1)
+    handle("fade", args: [true])
+    expect(state("result").duration == 0.2)
+    set(qrFade: 120)
+    handle("fade", args: [false])
+    expect(state("result").duration == 0.12)
+}
+
+test "the background wave covers the far corner and its feather, the ring goes dark" {
+    handle("reveal", args: [[100, 100], [400, 500], 12])
+    expect(count(state("result").mask.gradientStops) == 31)
+    expect(state("result").mask.params.endX[30] == 1.675)
+    expect(state("result").mask.params.endY[30] == 1.34)
+    expect(state("result").mask.duration == 0.9)
+    expect(state("result").ring.since == 12)
+    expect(abs(state("result").ring.opacity[30]) < 0.00001)
+    expect(abs(state("result").disc.side - 570 * 2 / 0.72) < 0.00001)
+}
+
+test "a code change travels bottom to top and module birth inverts its curve" {
+    expect(sweepFront(200, 0) == 209)
+    expect(sweepFront(200, 0.49) == -65 && sweepFront(200, 5) == -65)
+    expect(abs(sweepFront(200, birth(200, 0))) < 0.01)
+    expect(abs(sweepFront(200, birth(200, 100)) - 100) < 0.01)
+    expect(abs(sweepFront(200, birth(200, 200)) - 200) < 0.01)
+    expect(sweepFront(200, 0.1) > sweepFront(200, 0.24) && sweepFront(200, 0.24) > sweepFront(200, 0.4))
+    expect(edgeY(35, 100, 0.2) > 100 && edgeY(35, 100, 0.2) < 109)
+    expect(abs(hashUnit(0, 1) * 65535 - 54134) < 0.01)
+    handle("sweep", args: [200, 33])
+    expect(count(state("result").stripe) == 31 && count(state("result").births) == 33)
+    expect(first(state("result").motion) == 274 && last(state("result").motion) == 0)
+}

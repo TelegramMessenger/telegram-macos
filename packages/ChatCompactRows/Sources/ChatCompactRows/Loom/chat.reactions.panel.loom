@@ -1,0 +1,18 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state slots = nil
+
+component AccessorySlot(id, rect) {
+    Spacer().frame(width: rect[2], height: rect[3]).margin(leading: rect[0], top: rect[1])
+        .accessibility(role: "none").id(id)
+}
+
+ZStack(alignment: .topLeading) {
+    Spacer().fillWidth().fillHeight().accessibility(role: "none").id("background")
+    if slots {
+        AccessorySlot(id: "more", rect: slots.more)
+        if slots.hint { AccessorySlot(id: "hint", rect: slots.hint) }
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

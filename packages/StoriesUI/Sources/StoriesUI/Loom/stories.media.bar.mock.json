@@ -1,0 +1,5 @@
+{
+  "width": 70, "height": 50,
+  "state": {"data": {"selecting": false, "archived": false, "itemCount": 4}},
+  "scenarios": {"selecting": {"state": {"data": {"selecting": true, "archived": false, "itemCount": 4}}}}
+}

@@ -1,0 +1,3 @@
+component ThemeCardProgress(reduceMotion = false) {
+    TileBorderProgress(width: 80, height: 55, radius: 4, reduceMotion: reduceMotion).margin(leading: 10)
+}

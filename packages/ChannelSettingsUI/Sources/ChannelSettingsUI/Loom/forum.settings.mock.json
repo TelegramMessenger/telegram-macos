@@ -1,0 +1,18 @@
+{
+  "width": 400,
+  "state": {"peerId": "42"},
+  "height": 640,
+  "libraries": {
+    "peers.forum": {"value": {"ready": true, "channel": {"isForum": true, "displayForumAsSidebar": false, "displayForumAsTabs": true}}}
+  },
+  "scenarios": {
+    "migrated": {"libraries": {"peers.forum": {"value": {"ready": true, "legacy": true, "migrationId": "84", "channel": null}}}},
+    "off": {"libraries": {"peers.forum": {"value": {"ready": true, "channel": {"isForum": false, "displayForumAsSidebar": false, "displayForumAsTabs": false}}}}},
+    "sidebar": {"libraries": {"peers.forum": {"value": {"ready": true, "channel": {"isForum": true, "displayForumAsSidebar": true, "displayForumAsTabs": false}}}}},
+    "list": {"libraries": {"peers.forum": {"value": {"ready": true, "channel": {"isForum": true, "displayForumAsSidebar": false, "displayForumAsTabs": false}}}}},
+    "loading": {"libraries": {"peers.forum": {"value": {"ready": false, "channel": null}}}},
+    "wide": {"width": 900},
+    "togglePending": {"state": {"busy": "toggle", "pending": {"isForum": false, "mode": "tabs"}}},
+    "modePending": {"theme": "dark", "state": {"busy": "list", "pending": {"isForum": true, "mode": "list"}}}
+  }
+}

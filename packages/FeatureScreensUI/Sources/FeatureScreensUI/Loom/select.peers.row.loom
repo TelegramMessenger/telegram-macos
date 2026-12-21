@@ -1,0 +1,140 @@
+func orderedEntries(items) = sortBy(items, "index")
+
+func selectedPeer(peerId, title, avatar) = ["peerId": peerId, "tokenId": parseInt(peerId), "title": title, "avatar": avatar]
+
+func digitGroup(digits, end) = substring(digits, max(0, end - 3), end)
+
+func groupedMembers(n) {
+    let digits = str(n)
+    let length = count(digits)
+    let groups = ceil(length / 3)
+    return n < 1000 ? digits : join(map(range(groups), i => digitGroup(digits, length - 3 * (groups - i - 1))), " ")
+}
+
+func memberStatus(n) = replace(l10n("PrivacySettings.GroupMembersCount_other", n), str(n), groupedMembers(n))
+
+func botStatus(username) {
+    let label = lower(l10n("Presence.bot"))
+    return username == nil ? label : "@" + username + " (" + label + ")"
+}
+
+func peerSaved(item) = item.lookSaved == true && item.account == true
+
+func peerStatusEmoji(item) = !peerSaved(item) && item.emojiStatus == true && item.scam != true && item.fake != true
+
+func peerBadge(item) = peerSaved(item) || peerStatusEmoji(item) ? ""
+    : item.verified ? "icon.peerVerified" : item.scam ? "icon.peerScam" : item.fake ? "icon.peerFake" : item.premium ? "icon.peerPremium" : ""
+
+func peerMark(item) = peerStatusEmoji(item) ? "peerStatus:" + item.peerId : ""
+
+func peerMarkWidth(item) = peerStatusEmoji(item) && item.verified ? 34 : 16
+
+func peerLeftMark(item) = !peerSaved(item) && item.verificationIcon == true ? "peerStatus:" + item.peerId + ":left" : ""
+
+func peerTrust(item) = peerSaved(item) ? 0 : (item.verified || item.verificationIcon ? 1 : 0) + (item.fake ? 2 : 0) + (item.scam ? 4 : 0)
+
+func peerSavedStatus(item) = item.account ? item.savedStatus : nil
+
+func peerPresenceShown(item) = item.presence != nil && !item.group && !item.channel && !item.ignoreStatus && peerSavedStatus(item) == nil
+
+func fallbackStatus(item) = peerSavedStatus(item) != nil ? peerSavedStatus(item)
+    : item.ignoreStatus ? ""
+    : item.group ? (item.subscribers != nil ? memberStatus(item.subscribers) : "")
+    : item.channel ? ""
+    : item.bot ? botStatus(item.addressName)
+    : item.addressName != nil ? "@" + item.addressName : l10n("Peer.Status.longTimeAgo")
+
+func fallbackAccent(item) = peerSavedStatus(item) != nil ? item.savedStatusAccent
+    : item.ignoreStatus || item.group || item.channel ? item.grayAccent
+    : item.addressName != nil ? true
+    : peerPresenceShown(item) ? item.presenceAccent : item.grayAccent
+
+func trustLabels() {
+    let verified = l10n("VoiceOver.Common.Verified")
+    let fake = l10n("VoiceOver.Common.Fake")
+    let scam = l10n("VoiceOver.Common.Scam")
+    return ["", verified, fake, fake, scam, scam, scam, scam]
+}
+
+func userRequirementLines(req) = req.isPremium == nil ? []
+    : [req.isPremium ? l10n("ChoosePeer.Requirements.User.Premium") : l10n("ChoosePeer.Requirements.User.NonPremium")]
+
+func groupRequirementLines(req) = filter([
+    req.hasUsername == nil ? "" : (req.hasUsername ? l10n("ChoosePeer.Requirements.Group.Public") : l10n("ChoosePeer.Requirements.Group.Private")),
+    req.isCreator ? l10n("ChoosePeer.Requirements.Group.Owner") : "",
+    req.isForum == nil ? "" : (req.isForum ? l10n("ChoosePeer.Requirements.Group.Forum") : l10n("ChoosePeer.Requirements.Group.NonForum")),
+    count(req.adminRights) > 0 ? l10n("ChoosePeer.Requirements.Group.AdminRights", join(req.adminRights, ", ")) : ""
+], s => s != "")
+
+func channelRequirementLines(req) = filter([
+    req.hasUsername == nil ? "" : (req.hasUsername ? l10n("ChoosePeer.Requirements.Channel.Public") : l10n("ChoosePeer.Requirements.Channel.Private")),
+    req.isCreator ? l10n("ChoosePeer.Requirements.Channel.Owner") : "",
+    count(req.adminRights) > 0 ? l10n("ChoosePeer.Requirements.Channel.AdminRights", join(req.adminRights, ", ")) : ""
+], s => s != "")
+
+func requirementLines(req) = req == nil ? []
+    : req.kind == "user" ? userRequirementLines(req)
+    : req.kind == "group" ? groupRequirementLines(req)
+    : req.kind == "channel" ? channelRequirementLines(req) : []
+
+func requirementText(req) = join(requirementLines(req), "\n")
+
+func requirementSpans(req, includeTitle) {
+    let body = requirementText(req)
+    let title = ["text": l10n("ChoosePeer.Requirements.Title"), "role": "detailStrong", "tone": "muted"]
+    return includeTitle
+        ? (body == "" ? [title] : [title, ["text": "\n", "role": "detailStrong"], ["text": body, "role": "detail", "tone": "secondary"]])
+        : (body == "" ? [] : [["text": body, "role": "detail", "tone": "secondary"]])
+}
+
+func botRequestButtonTitle(kind) = kind == "group" ? l10n("ChoosePeer.Requirements.Group.Create")
+    : kind == "channel" ? l10n("ChoosePeer.Requirements.Channel.Create") : ""
+
+component PickerRowContent(item, labels, status, statusColor, selectSide, picked, passLeft) {
+    PeerRow(
+        id: item.peerId,
+        avatar: item.avatar,
+        title: peerSaved(item) ? l10n("Peer.SavedMessages") : item.title,
+        status: status,
+        statusColor: statusColor,
+        badge: peerBadge(item),
+        mark: peerMark(item),
+        markWidth: peerMarkWidth(item),
+        leftMark: peerLeftMark(item),
+        trust: labels[peerTrust(item)] ?? "",
+        height: pickerRowHeight,
+        photo: pickerRowPhoto,
+        enabled: item.enabled,
+        select: selectSide,
+        picked: picked,
+        passLeft: passLeft,
+        inset: pickerRowInset
+    )
+}
+
+component PickerPeerRow(item, labels, selectSide, picked, passLeft = false) {
+    if peerPresenceShown(item) && !item.bot {
+        PickerRowContent(item: item, labels: labels, status: item.presence, statusColor: item.presenceAccent ? "accent" : "secondary",
+                         selectSide: selectSide, picked: picked, passLeft: passLeft)
+    } else {
+        PickerRowContent(item: item, labels: labels, status: fallbackStatus(item), statusColor: fallbackAccent(item) ? "accent" : "secondary",
+                         selectSide: selectSide, picked: picked, passLeft: passLeft)
+    }
+}
+
+component ActionButtonRow(item) {
+    PickerActionRowFace(icon: item.icon, iconWidth: item.iconWidth, iconHeight: item.iconHeight, title: item.title, color: item.color)
+        .onTap { emit("tapActionButton", item.id, item.closes) }.id(item.id)
+}
+
+component SeparatorRow(item) {
+    SectionTitle(variant: .picker, title: item.title).pixelCenter("round").id(item.id)
+}
+
+component SearchEmptyRow(item) {
+    VStack(spacing: 0) {
+        Spacer()
+        Picture(name: item.icon).frame(width: item.iconWidth, height: item.iconHeight)
+        Spacer()
+    }.frame(minHeight: 330).fillWidth().id(item.id)
+}

@@ -1,5 +1,4 @@
-import Cocoa
-import TGUIKit
+import Foundation
 import LoomCore
 import LoomUI
 
@@ -42,12 +41,6 @@ struct ChatLoomHistoryRows {
         listTop + total - scrollOffset
     }
 
-    func visibleBand(insetHeight: CGFloat, topInset: CGFloat) -> ClosedRange<CGFloat> {
-        let lower = insetHeight == 0 ? max(0, topInset) : -insetHeight
-        let upper = viewportHeight + insetHeight
-        return min(lower, upper) ... upper
-    }
-
     func newestRange(intersecting band: ClosedRange<CGFloat>) -> NSRange {
         guard count > 0 else { return NSMakeRange(0, 0) }
         let lo = band.lowerBound + scrollOffset - listTop
@@ -66,41 +59,6 @@ struct ChatLoomHistoryRows {
         }
         guard a < count, last >= a else { return NSMakeRange(0, 0) }
         return NSMakeRange(newestIndex(loomRow: last), last - a + 1)
-    }
-
-    func visibleNewestRows(insetHeight: CGFloat, topInset: CGFloat) -> NSRange {
-        newestRange(intersecting: visibleBand(insetHeight: insetHeight, topInset: topInset))
-    }
-
-    func newestIndex(atViewportY y: CGFloat) -> Int? {
-        guard count > 0 else { return nil }
-        let target = y + scrollOffset - listTop
-        guard target >= 0, target < total else { return nil }
-        var a = 0
-        var b = count
-        while a < b {
-            let m = (a + b) / 2
-            if offsets[m] + heights[m] <= target { a = m + 1 } else { b = m }
-        }
-        guard a < count, offsets[a] <= target else { return nil }
-        return newestIndex(loomRow: a)
-    }
-
-    func offsetRevealing(newest index: Int, top topInset: CGFloat, bottom bottomInset: CGFloat) -> CGFloat? {
-        guard index >= 0, index < count else { return nil }
-        let rowTop = top(newest: index)
-        let rowBottom = rowTop + height(newest: index)
-        let lower = topInset
-        let upper = viewportHeight - bottomInset
-        let delta: CGFloat
-        if rowTop < lower {
-            delta = rowTop - lower
-        } else if rowBottom > upper {
-            delta = min(rowBottom - upper, rowTop - lower)
-        } else {
-            return nil
-        }
-        return min(max(0, scrollOffset + delta), maxScrollOffset)
     }
 }
 

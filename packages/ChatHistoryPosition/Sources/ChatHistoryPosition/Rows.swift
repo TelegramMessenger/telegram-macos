@@ -1,5 +1,3 @@
-import Foundation
-
 public struct RowKey: Hashable, Comparable, Codable {
     public let raw: Int64
 
@@ -82,10 +80,6 @@ public struct RowSpec: Hashable, Codable {
         flags = try container.decode(RowFlags.self, forKey: .flags)
         order = try container.decode(HistoryOrder.self, forKey: .order)
         isArrival = try container.decode(Bool.self, forKey: .isArrival)
-    }
-
-    public var isReadingAnchorCandidate: Bool {
-        heightPx > 0 && flags.isDisjoint(with: .readingExcluded)
     }
 
     public static func storableHeight(_ heightPx: Px) -> Px {

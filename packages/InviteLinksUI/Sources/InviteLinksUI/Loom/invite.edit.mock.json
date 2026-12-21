@@ -1,0 +1,17 @@
+{
+  "height": 900,
+  "state": {"name": "Friends", "peerId": "100"},
+  "libraries": {
+    "peers.peer": {"id": "100", "kind": "group", "title": "Friends", "username": ""},
+    "account.config": 2500,
+    "time.now": {"value": 1765800000}
+  },
+  "scenarios": {
+    "fee": {"state": {"feeOn": true, "fee": "500"}},
+    "approval": {"state": {"approval": true}},
+    "public": {"libraries": {"peers.peer": {"id": "100", "kind": "group", "title": "Friends", "username": "friends"}}},
+    "editing": {"state": {"isEditing": true, "feeOn": true, "fee": "100", "expires": 86400, "uses": 10}},
+    "tooMuch": {"state": {"feeOn": true, "fee": "3000"}},
+    "saving": {"state": {"saving": true, "button": {"title": "EditInvitation.OK.Create", "loading": true}}}
+  }
+}

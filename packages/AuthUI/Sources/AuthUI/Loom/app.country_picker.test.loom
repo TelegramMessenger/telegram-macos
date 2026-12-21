@@ -1,0 +1,24 @@
+test "hidden countries stay out and rows have a one-point separator" {
+    expect(!element("XX").exists)
+    expect(contains([0, 16, 20], element("AF").frame.x))
+    expect(element("AF").frame.height >= 32 && element("AF").frame.height <= 72)
+    expect(element("AL").frame.y - element("AF").frame.y == element("AF").frame.height + 1)
+}
+
+test "picked countries are returned in tap order" {
+    tap("AL")
+    tap("AE")
+    handle("primary")
+    expectCall("ui.done", args: [[
+        ["countryCodes": ["355"], "hidden": false, "id": "AL", "localizedName": "Albania", "name": "Albania", "title": "🇦🇱 Albania"],
+        ["countryCodes": ["971"], "hidden": false, "id": "AE", "localizedName": "United Arab Emirates", "name": "United Arab Emirates", "title": "🇦🇪 United Arab Emirates"]
+    ]])
+}
+
+test "at the limit other countries are disabled and a second tap removes one" {
+    scenario("limit")
+    expect(element("AF").disabled)
+    expect(!element("AE").disabled)
+    tap("AE")
+    expect(!element("AF").disabled)
+}

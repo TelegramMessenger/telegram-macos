@@ -1,0 +1,18 @@
+{
+  "width": 360,
+  "height": 70,
+  "state": {
+    "tabs": [{"id": "-4", "title": "Chats"}, {"id": "256", "title": "Photos"}, {"id": "512", "title": "Videos"}],
+    "selected": "256"
+  },
+  "scenarios": {
+    "rtl": {
+      "direction": "rtl",
+      "width": 320,
+      "state": {
+        "tabs": [{"id": "-4", "title": "المحادثات"}, {"id": "256", "title": "الصور"}, {"id": "512", "title": "الفيديو"}],
+        "selected": "-4"
+      }
+    }
+  }
+}

@@ -47,7 +47,6 @@ let package = Package(
             dependencies: [
                 "ModelPreviewCore",
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ModelPreviewUI",

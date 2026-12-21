@@ -1,20 +1,20 @@
 import Cocoa
 #if !SHARE
-import DustLayer
-import AvatarUI
+import SceneEffects
 import TelegramTheme
 import StoriesUI
 #endif
-import TGUIKit
-import ColorPalette
+import LoomAppKit; import Colors
 import TelegramIconsTheme
-import InAppSettings
+#if SHARE
+import LoomUI
+#endif
 
 private func themeHookImage(_ image: TelegramThemeImage) -> NSImage {
     #if SHARE
     return shareThemeHookImage(image)
     #else
-    return Bundle(for: AppDelegate.self).image(forResource: NSImage.Name(image.rawValue))!
+    return TelegramVectorIcons.named(image.rawValue) ?? Bundle(for: AppDelegate.self).image(forResource: NSImage.Name(image.rawValue)) ?? NSImage(size: NSMakeSize(1, 1))
     #endif
 }
 
@@ -22,12 +22,12 @@ func installTelegramThemeHooks() {
     #if !SHARE
     TelegramThemeHooks.themeTransition = ThemeDissolve.start(in:snapshot:intoDark:bubbled:)
     TelegramThemeHooks.cancelThemeTransition = ThemeDissolve.cancel(in:)
+    #else
+    LoomImageNames.named = shareNamedImage
     #endif
     TelegramThemeHooks.install(TelegramThemeHooks(
         image: themeHookImage,
         icons: generateIcons(from:bubbled:),
-        chatGroupToggleSelected: generateChatGroupToggleSelected(foregroundColor:backgroundColor:),
-        chatGroupToggleUnselected: generateChatGroupToggleUnselected(foregroundColor:backgroundColor:),
         setDefaultTheme: setDefaultTheme(for:),
         liteMode: {
             #if !SHARE
@@ -43,9 +43,6 @@ func installTelegramThemeHooks() {
             #else
             return theme
             #endif
-        },
-        liveStreamBadgeColor: {
-            return AvatarStoryIndicatorComponent.ActiveColors.default.stream[0]
         }
     ))
     installTelegramUtilsHooks()

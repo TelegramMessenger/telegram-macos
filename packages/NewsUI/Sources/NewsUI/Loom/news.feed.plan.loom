@@ -1,0 +1,34 @@
+state feed = [:]
+
+func newsFeedMessage(text, action, actionTitle) =
+    ["kind": "message", "text": text, "action": action, "actionTitle": actionTitle]
+
+func newsFeedFailure(action) =
+    newsFeedMessage(l10n("News.Controller.LoadFailed"), action, l10n("News.Controller.Retry"))
+
+func addedFeedPlan(feed) =
+    feed.hasPosts ? ["kind": "content"] :
+    !feed.resolved ? ["kind": "hidden"] :
+    feed.loadingInitial ? ["kind": "skeleton"] :
+    feed.failed ? newsFeedFailure("retryAdded") :
+    feed.sidebar ? ["kind": "message", "text": l10n("News.Controller.NoChannelPosts"), "illustration": "lottie:duck_empty:once:plain", "inset": 10, "minimum": 220] :
+    newsFeedMessage(l10n("News.Controller.ChannelsEmpty"), nil, nil)
+
+func forYouFeedPlan(feed) =
+    feed.hasPosts && feed.loadingMore ? ["kind": "more"] :
+    feed.failed ? newsFeedFailure("retryForYou") :
+    feed.hasPosts || (feed.sidebar && feed.interestsRow && feed.hasCategories) ? ["kind": "content"] :
+    feed.exhausted && !feed.loadingMore ?
+        (feed.sidebar ? ["kind": "message", "text": l10n("News.Controller.NoRecommendedPosts"), "inset": 2, "minimum": 160] :
+        newsFeedMessage(l10n("News.Controller.NoPosts"), "refreshForYou", l10n("News.Controller.Refresh"))) :
+        ["kind": "skeleton"]
+
+func newsFeedPlan(feed) =
+    !feed.loaded ? ["kind": feed.shown ? "skeleton" : "hidden"] :
+    feed.reloading || (feed.added && feed.jumping) ? ["kind": "skeleton"] :
+    feed.added ? addedFeedPlan(feed) : forYouFeedPlan(feed)
+
+VStack {
+    let plan = newsFeedPlan(feed)
+    Label(text: plan.text ?? "")
+}

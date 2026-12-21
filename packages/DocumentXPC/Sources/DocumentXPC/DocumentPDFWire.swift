@@ -20,8 +20,8 @@ enum DocumentPDFWire {
 
     static func decode(_ data: Data) -> DocumentPDFMetadata? {
         guard data.count <= DocumentLimits.maximumTextUnits * 4 + 64, data.starts(with: magic) else { return nil }
-        return try? data.withUnsafeBytes { bytes in
-            var reader = DocumentWireReader(data: data, bytes: bytes)
+        do {
+            var reader = DocumentWireReader(data: data)
             let pageCount = try reader.integer()
             let pageSize = try CGSize(width: reader.number(), height: reader.number())
             let renderedSize = try CGSize(width: reader.number(), height: reader.number())
@@ -30,6 +30,6 @@ enum DocumentPDFWire {
             let value = DocumentPDFMetadata(text: text, pageCount: pageCount, pageSize: pageSize, renderedSize: renderedSize, imageSize: imageSize)
             guard reader.offset == data.count, value.isValid else { throw DocumentWireError.invalid }
             return value
-        }
+        } catch { return nil }
     }
 }

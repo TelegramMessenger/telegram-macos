@@ -1,8 +1,7 @@
-import Cocoa
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import KeyboardKey
+import Strings
 
 public enum VoiceCallDataSaving: Int32 {
     case never
@@ -30,10 +29,6 @@ public struct PushToTalkValue : Equatable, Codable {
             self.flag = UInt(bitPattern: Int(try container.decode(Int64.self, forKey: "f")))
         }
         
-    }
-    
-    public var isSpace: Bool {
-        return keyCodes == [KeyboardKey.Space.rawValue] && modifierFlags.isEmpty && otherMouse.isEmpty
     }
     
     public var keyCodes: [UInt16]

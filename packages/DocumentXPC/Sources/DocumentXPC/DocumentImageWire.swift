@@ -18,8 +18,8 @@ enum DocumentImageWire {
 
     static func decodeInput(_ data: Data) -> DocumentFaviconInput? {
         guard data.count <= DocumentLimits.maximumInputBytes, data.starts(with: inputMagic) else { return nil }
-        return try? data.withUnsafeBytes { bytes in
-            var reader = DocumentWireReader(data: data, bytes: bytes)
+        do {
+            var reader = DocumentWireReader(data: data)
             let size = try CGSize(width: reader.number(), height: reader.number())
             let scale = try reader.number()
             let flag = try reader.integer()
@@ -27,7 +27,7 @@ enum DocumentImageWire {
             let value = DocumentFaviconInput(data: content, size: size, scale: scale, allowSVG: flag == 1)
             guard flag <= 1, reader.offset == data.count, value.isValid else { throw DocumentWireError.invalid }
             return value
-        }
+        } catch { return nil }
     }
 
     static func encode(_ value: DocumentImagePreview) -> Data? {
@@ -44,8 +44,8 @@ enum DocumentImageWire {
 
     static func decodePreview(_ data: Data) -> DocumentImagePreview? {
         guard data.count <= DocumentTextAttachment.maximumBytes + 36, data.starts(with: previewMagic) else { return nil }
-        return try? data.withUnsafeBytes { bytes in
-            var reader = DocumentWireReader(data: data, bytes: bytes)
+        do {
+            var reader = DocumentWireReader(data: data)
             let width = try reader.integer()
             let height = try reader.integer()
             let size = try CGSize(width: reader.number(), height: reader.number())
@@ -53,6 +53,6 @@ enum DocumentImageWire {
             let value = DocumentImagePreview(data: content, width: width, height: height, size: size)
             guard reader.offset == data.count, value.isValid else { throw DocumentWireError.invalid }
             return value
-        }
+        } catch { return nil }
     }
 }

@@ -2,37 +2,66 @@ meta background = "clear"
 meta ready = "data"
 meta acceptsFocus = false
 meta tableRowPointerActivation = true
+meta button = "Contacts.AddContact"
+meta cancelButton = "Navigation.Close"
 
-import contactsList
+import app
+import chats
+import contacts
+import presence from "telegram:presence"
+import theme
 import navigate
 import time
 import ui
 
 state visible = false
 state openOnPress = false
-state data = ["ready": false, "items": []] from contactsList.rows(visible)
+state byName = false
+state directory = nil from contacts.directory(visible)
+state colors = [] from theme.components(["grayText", "accent"])
+state data = ["ready": false, "items": []]
 state minute = 0 from time.tick(60000, 0, data.now, visible && data.ready)
-state location = nil from contactsList.selection()
+state location = nil from chats.location()
 state selection = ""
 
+func contactName(peer) = peer.deleted == true ? l10n("Peer.DeletedUser") : peer.title
+
+func contactRank(p) = p == nil ? 5 : p.status == "online" || p.status == "offline" ? -p.at :
+    (["recently": 1, "lastWeek": 2, "lastMonth": 3][p.status] ?? 4)
+
+func contactsInOrder(items, names) {
+    let peers = filter(items, p => p.isSelf != true)
+    return names ? map(app.localizedOrder(map(peers, p => contactName(p)), true), i => peers[i])
+        : sortBy(sortBy(peers, p => parseInt(p.id)), p => contactRank(p.presence))
+}
+
+on primary() { ui.open("contacts.add") }
 on change(slot) {
+    if (slot == "directory" || slot == "byName") && directory != nil {
+        data = ["ready": true, "items": contactsInOrder(directory.items, byName), "now": directory.now, "timeDifference": directory.timeDifference]
+    }
     if slot == "location" && !location.thread { selection = location.peer ?? "" }
 }
 
 on open(id) {
-    if visible { contactsList.validate([id], "validated", "") }
+    if visible { emit("validate", [id], "") }
+}
+
+on validate(ids, edge) {
+    try {
+        let id = await contacts.firstVisible(slice(ids, 0, 5000))
+        if id != nil { emit("validated", id, edge) }
+    } catch error {}
 }
 
 on validated(id, edge) {
     if visible && find(data.items, peer => peer.id == id) != nil {
-        if id == selection {
-            contactsList.reselect()
-        } else {
+        if id != selection {
             selection = id
-            contactsList.refreshSelection()
+            chats.refreshSelection()
             navigate.chat(id)
         }
-        if edge != "" { ui.revealMinimal(id, edge) }
+        if edge == "" { ui.closeModals(true) } else { ui.revealMinimal(id, edge) }
     }
 }
 
@@ -43,85 +72,35 @@ on moveSelection(direction, wraps) {
         let next = current < 0 && direction < 0 ? size - 1 : current + direction
         let target = wraps ? (next + size) % size : max(0, min(size - 1, next))
         let candidates = direction > 0 ? slice(data.items, target, size) : reverse(slice(data.items, 0, target + 1))
-        contactsList.validate(map(candidates, "id"), "validated", direction > 0 ? "top" : "bottom")
+        emit("validate", map(candidates, "id"), direction > 0 ? "top" : "bottom")
     }
 }
 
 func contactTrust(peer) =
-    peer.isScam ? l10n("VoiceOver.Common.Scam") :
-    peer.isFake ? l10n("VoiceOver.Common.Fake") :
-    peer.isVerified || peer.hasVerificationIcon ? l10n("VoiceOver.Common.Verified") : ""
+    peer.scam ? l10n("VoiceOver.Common.Scam") :
+    peer.fake ? l10n("VoiceOver.Common.Fake") :
+    peer.verified || peer.hasVerificationIcon ? l10n("VoiceOver.Common.Verified") : ""
 
-func contactAccessibility(peer) {
-    let trust = contactTrust(peer)
-    return trust == "" ? "" : "\(peer.title), \(trust)"
+func contactStatus(p) {
+    let kind = p == nil ? "recently" : (p.status == "online" || p.status == "offline" ? "present" : p.status)
+    return presence.status(["kind": kind, "until": p.at ?? 0, "lastActivity": p.at ?? 0], data.now + minute * 60, data.timeDifference ?? 0)
 }
 
-func contactStatus(peer, online) {
-    return online ? l10n("Peer.Status.online") :
-        peer.formattedDate ??
-        (peer.presence == nil || peer.presence == "recently" ? l10n("Peer.Status.recently") :
-        peer.presence == "present" ? contactRecentStatus(contactsNow() - peer.presenceTime) :
-        peer.presence == "lastWeek" ? l10n("Peer.Status.lastWeek") :
-        peer.presence == "lastMonth" ? l10n("Peer.Status.lastMonth") :
-        l10n("Peer.Status.longTimeAgo"))
+func contactMarkWidth(peer) = 16 + (peer.scam || peer.fake ? 20 : 0) + (peer.verified && peer.hasEmojiStatus ? 18 : 0)
+
+component ContactRow(peer, divider) {
+    let status = contactStatus(peer.presence)
+    ContactListRow(id: peer.id, avatar: peer.avatar, title: contactName(peer), status: status.text,
+                   statusColor: status.online || (count(colors) == 2 && colors[0] == colors[1]) ? "accent" : "secondary", selected: peer.id == selection, divider: divider,
+                   leftMark: peer.hasVerificationIcon ? "peerStatus:\(peer.id):left" : "",
+                   mark: peer.scam || peer.fake || peer.verified || peer.premium || peer.hasEmojiStatus ? "peerStatus:\(peer.id)" : "",
+                   markWidth: contactMarkWidth(peer), trust: contactTrust(peer), pressOpens: openOnPress)
 }
 
-func contactsNow() = data.now + minute * 60
-
-func contactRecentStatus(elapsed) =
-    elapsed < 59 ? l10n("Peer.Status.justNow") :
-    elapsed < 3600 ? l10n("Peer.Status.minAgo_other", max(1, floor(elapsed / 60))) :
-    l10n("LastSeen.HoursAgo_other", floor(elapsed / 3600))
-
-func contactMarkWidth(peer) = 16 + (peer.isScam || peer.isFake ? 20 : 0) + (peer.isVerified && peer.hasEmojiStatus ? 18 : 0)
-
-component ContactContent(peer, selected) {
-    let suffix = selected ? ":selected" : ""
-    let now = contactsNow()
-    let online = peer.presenceTime != nil && (peer.presenceTime > now || (peer.presenceTime == now && peer.presence == "recently"))
-    let status = contactStatus(peer, online)
-    HStack(spacing: 0) {
-        Image(peer.avatar).frame(width: 36, height: 36)
-        VStack(spacing: 1, alignment: .leading) {
-            HStack(spacing: 0, alignment: .top) {
-                if peer.hasVerificationIcon {
-                    ZStack { Media("peerStatus:\(peer.id):left" + suffix).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2)
-                }
-                Text(peer.title).font(size: 14, weight: .medium).color(selected ? "accentText" : "text").lineLimit(1)
-                    .accessibility(contactAccessibility(peer))
-                if peer.isScam || peer.isFake || peer.isVerified || peer.isPremium || peer.hasEmojiStatus {
-                    ZStack { Media("peerStatus:\(peer.id)" + suffix).frame(width: contactMarkWidth(peer), height: 16) }.padding(leading: 2, top: 1)
-                }
-            }
-            if selected || status != "" {
-                Text(status).font(.body).color(selected ? "accentText" : (online || data.offlineAccent ? "accent" : "secondary")).lineLimit(1)
-            }
-        }.padding(leading: 10)
-        Spacer()
-    }.padding(leading: 10, top: selected ? 0 : 2, trailing: 10).frame(height: selected ? 50 : 49).fillWidth()
-}
-
-component ContactRow(peer, selected, showsDivider) {
-    VStack(spacing: 0) {
-        if selected {
-            ContactContent(peer: peer, selected: true).pixelCenter().background(.accent)
-        } else {
-            ContactContent(peer: peer, selected: false).onMenu { emit("menu", peer.id) }
-            ZStack(alignment: .bottom) {
-                if showsDivider {
-                    Divider().padding(leading: peer.hasVerificationIcon ? 74 : 56)
-                }
-            }.frame(height: 1).fillWidth()
-        }
-    }.frame(height: 50).fillWidth().pressOpacity(1).tapOnPress(openOnPress)
-        .onTap { emit("open", peer.id) }.id(peer.id)
-}
-
-ScrollView {
+TrailingRuleScroll {
     List(spacing: 0) {
         for peer, index in data.items key peer.id {
-            ContactRow(peer: peer, selected: peer.id == selection, showsDivider: index + 1 < count(data.items))
+            ContactRow(peer: peer, divider: index + 1 < count(data.items))
         }
     }
-}.border("separator", trailing: 1).fillHeight()
+}.fillHeight()

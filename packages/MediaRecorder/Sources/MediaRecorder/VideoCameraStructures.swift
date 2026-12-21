@@ -1,17 +1,7 @@
-import Cocoa
 import Foundation
-import IdentifiedEquatable
-import TGUIKit
-import TelegramCore
-import Postbox
-import SwiftSignalKit
-import ColorPalette
-import InAppSettings
-import TelegramTheme
-import TelegramContext
+import Strings
 import TelegramUtils
 import ObjcUtils
-import AVFoundation
 
 public struct VideoRecorderPreviewCommand {
     public let trimRange: Range<Double>?

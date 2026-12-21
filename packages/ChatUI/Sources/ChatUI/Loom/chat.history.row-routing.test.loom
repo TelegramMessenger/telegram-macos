@@ -1,0 +1,66 @@
+test "history keeps the specialized gift and photo update before generic service fallbacks" {
+    expect(rowCandidates("action", true, false) == ["gift", "action", "photoUpdate", "service", "serviceCard", "text", "card"])
+    expect(rowCandidates("action", false, false) == ["action", "service", "serviceCard", "text", "card"])
+    expect(first(where(state("historyPlans"), "kind", "action")).candidates == rowCandidates("action", true, false))
+}
+
+test "audio and stickers get the first attempt at a file and text falls back after service" {
+    expect(rowCandidates("file", true, false) == ["audio", "sticker", "media", "attachment", "service", "text", "card"])
+    expect(rowCandidates("widget", true, false) == ["loomWidget", "activity", "widget", "text", "card"])
+    expect(rowCandidates("story", true, false) == ["media", "storyMention", "service", "text", "card"])
+    expect(rowCandidates("image", true, false) == ["media", "service", "text", "card"])
+    expect(rowCandidates("paid", true, false) == ["media", "text", "card"])
+    expect(rowCandidates("expired", true, false) == ["service", "text", "card"])
+    expect(rowCandidates("map", true, false) == ["location", "text", "card"])
+    expect(rowCandidates("dice", true, false) == ["sticker", "text", "card"])
+    expect(rowCandidates("other", true, false) == ["text", "card"])
+}
+
+test "text can become an emoji row and only ad messages with no media fall back to a card" {
+    expect(rowCandidates("empty", true, false) == ["text"])
+    expect(rowCandidates("text", true, false) == ["sticker", "text"])
+    expect(rowCandidates("sponsored", true, false) == ["text", "card"])
+    expect(rowCandidates("sponsoredText", true, false) == ["sticker", "text", "card"])
+}
+
+test "assistant routes prepend their own rows while grouped media uses the same plans" {
+    expect(rowCandidates("widget", true, true) == ["embeddedCard", "assistantWidget", "loomWidget", "activity", "widget", "text", "card"])
+    expect(rowCandidates("text", false, true) == ["embeddedCard", "assistantWidget", "sticker", "text"])
+    expect(rowCandidates("grouped", true, true) == ["groupedAudio", "media"])
+    expect(rowCandidates("grouped", false, false) == ["groupedAudio", "media"])
+    expect(count(state("historyPlans")) == 15)
+    expect(count(state("assistantHistoryPlans")) == 15)
+    expect(count(state("previewPlans")) == 15)
+    expect(count(state("assistantPreviewPlans")) == 15)
+}
+test "Press preview prioritizes the sticker player or GIF player over the ordinary video player" {
+    expect(count(filePreviewKinds) == 64)
+    expect(filePreviewKinds[1 + 4 + 8 + 16] == "gif")
+    expect(filePreviewKinds[1 + 2 + 8 + 16] == "animatedSticker")
+    expect(filePreviewKinds[4 + 8 + 16] == "animatedSticker")
+    expect(filePreviewKinds[8 + 16] == "sticker")
+}
+
+test "Press preview supports ordinary video and animated files, and skips other attachments" {
+    expect(filePreviewKinds[0] == nil)
+    expect(filePreviewKinds[16] == "video")
+    expect(filePreviewKinds[32] == "video")
+    expect(filePreviewKinds[16 + 32] == "video")
+}
+
+test "embedded cards preserve assistant, bubble, and avatar-column insets" {
+    expect(embeddedCard.padding == 3 && embeddedCard.width == 0)
+    handle("embeddedCardLayout", args: [400, false, true, 13, 46])
+    expect(embeddedCard.x == 13 && embeddedCard.width == 374 && embeddedCard.padding == 3)
+    handle("embeddedCardLayout", args: [400, true, false, 13, 46])
+    expect(embeddedCard.x == 13 && embeddedCard.width == 374)
+    handle("embeddedCardLayout", args: [400, false, false, 13, 46])
+    expect(embeddedCard.x == 59 && embeddedCard.width == 328)
+}
+
+test "embedded cards constrain provider width while preserving vertical padding" {
+    handle("embeddedCardLayout", args: [150, false, true, 13, 46])
+    expect(embeddedCard.x == 13 && embeddedCard.width == 200 && embeddedCard.padding == 3)
+    handle("embeddedCardLayout", args: [840, false, true, 13, 46])
+    expect(embeddedCard.x == 13 && embeddedCard.width == 480 && embeddedCard.padding == 3)
+}

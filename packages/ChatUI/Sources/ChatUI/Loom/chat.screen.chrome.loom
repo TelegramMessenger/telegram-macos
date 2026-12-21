@@ -1,83 +1,167 @@
-import chatScreenChrome
 import "./chat.navigate.badge.loom"
 
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+let navSize = 64
+let panelPressScale = 1.03
+
 state g = ["w": 0, "h": 0, "tint": [1, 1, 1, 0.3], "appearance": ""]
+state navigationOnly = false
 state input = []
 state nav = []
+state progressLeaves = false
 state p = ["on": false, "x": 0, "y": 0, "blur": false, "fill": "#00000000", "tint": "#00000000", "color": "#FFFFFFFF", "d": 0.2, "tr": "|fade"]
 state edges = []
+state edgeFacts = []
+state edgesSelecting = nil
 state toasts = []
 state stars = []
 state videos = []
+
+func region(r) = [r.x, r.y, r.w, r.h]
+
+func pointerRegions(nav, toasts, stars, videos) {
+    let panels = stars + videos
+    let tracking = map(nav, b => [b.x, b.y, navSize, navSize]) + map(toasts + panels, r => region(r))
+    let presses = map(panels, r => region(r) + [panelPressScale])
+    return [tracking, presses]
+}
 
 on update(gv, iv, nv, pv) {
     g = gv
     input = iv
     nav = nv
     p = pv
+    let regions = pointerRegions(nav, toasts, stars, videos)
+    emit("pointerRegions", regions[0], regions[1])
+}
+
+func navRank(id) = indexOf(["scroller", "mentions", "reactions", "pollVotes"], id)
+
+on prepareColumn(buttons, progressShown, animated) {
+    prepareNavigation(map(buttons, b => b.id), progressShown, animated)
+}
+
+on showColumn(buttons, assets, scale, progress, duration, curve) {
+    let indicator = [...progress, "fill": progress.blur ? "#00000000" : progress.fill, "tint": progress.blur ? progress.tint : "#00000000"]
+    showNavigation(map(buttons, b => [...b, ...assets[b.id], "scale": scale]), indicator, duration, curve)
+}
+
+on prepareNavigation(ids, progressShown, animated) { prepareNavigation(ids, progressShown, animated) }
+
+func prepareNavigation(ids, progressShown, animated) {
+    progressLeaves = p.on && !progressShown
+    if progressLeaves || any(nav, button => !contains(ids, button.id)) {
+        nav = map(nav, button => [...button, "d": 0, "c": "easeOut", "exits": animated || button.id != "scroller"])
+        p = [...p, "d": 0, "tr": animated ? "|fade" : ""]
+    }
+}
+
+on showNavigation(buttons, progress, duration, curve) { showNavigation(buttons, progress, duration, curve) }
+
+func showNavigation(buttons, progress, duration, curve) {
+    nav = map(sortBy(buttons, button => navRank(button.id)), button => [
+        ...button,
+        "d": duration,
+        "c": curve,
+        "fade": button.id != "scroller" || button.scrollerFadesIn,
+        "exits": true
+    ])
+    p = [...progress, "d": progressLeaves ? duration : 0, "tr": "|fade"]
+    progressLeaves = false
+    let regions = pointerRegions(nav, toasts, stars, videos)
+    emit("pointerRegions", regions[0], regions[1])
 }
 
 on glass(gv) {
     g = gv
 }
 
-on inputGlass(iv) {
-    input = iv
-}
-
-on paintEdges(ev) {
-    edges = ev
-}
-
 on overlays(tv, sv, vv) {
     toasts = tv
     stars = sv
     videos = vv
+    let regions = pointerRegions(nav, toasts, stars, videos)
+    emit("pointerRegions", regions[0], regions[1])
 }
 
-component ScreenText(r) {
-    if r.center {
-        Text(r.t).font(size: r.s, weight: r.w).color(r.c).lineLimit(r.n > 0 ? r.n : 1000).textAlign(.center).frame(width: r.tw, height: r.th).margin(leading: r.x, top: r.y)
-    } else {
-        Text(r.t).font(size: r.s, weight: r.w).color(r.c).lineLimit(r.n > 0 ? r.n : 1000).frame(width: r.tw, height: r.th).margin(leading: r.x, top: r.y)
+func screenEase(t) = t * t * t * (t * (t * 6 - 15) + 10)
+
+func screenEdgeAlpha(rgb, alpha) =
+    rgb == nil ? "#00000000" : rgb + upper(padStart(hex(round(clamp(alpha, 0, 1) * 255)), 2, "0"))
+
+func screenEdgeStops(steps) = map(range(steps + 1), i => i / steps)
+
+func screenEdgeMask(fraction) {
+    let ratios = screenEdgeStops(12)
+    let left = map(ratios, t => screenEdgeAlpha("#FFFFFF", screenEase(t)))
+    let right = map(ratios, t => screenEdgeAlpha("#FFFFFF", 1 - screenEase(t)))
+    return [
+        "colors": left + ["#FFFFFFFF"] + right,
+        "stops": map(ratios, t => fraction * t) + [1 - fraction] + map(ratios, t => 1 - fraction + fraction * t)
+    ]
+}
+
+func screenEdgePlan(f, previous, painted, duration, curve, fallback) {
+    let frame = f.frame
+    let blur = f.blur
+    let blurFrame = blur.rect
+    let down = f.id == "top"
+    let fraction = clamp(f.horizontalFade, 0, 0.5)
+    let oldFraction = clamp(previous.horizontalFade ?? 0, 0, 0.5)
+    let sameFill = painted != nil && previous.rgb == f.rgb && previous.alpha == f.alpha
+    let ratios = painted.stops ?? screenEdgeStops(32)
+    let colors = sameFill ? painted.colors : map(ratios, t => screenEdgeAlpha(f.rgb, f.alpha * (1 - screenEase(t))))
+    let mask = fraction <= 0 ? nil : (fraction == oldFraction && painted != nil ? ["colors": painted.hcolors, "stops": painted.hstops] : screenEdgeMask(fraction))
+    let staticFrame = previous == nil || (!fallback && (down || (previous.blur == nil) != (blur == nil)))
+    return [
+        "id": f.id, "x": frame.x, "y": frame.y, "w": max(0, frame.w), "h": max(0, frame.h),
+        "solid": sameFill ? painted.solid : screenEdgeAlpha(f.rgb, f.alpha),
+        "fh": (1 - clamp(1 - f.edgeSize / max(1, frame.h), 0, 1)) * max(0, frame.h),
+        "colors": colors, "stops": ratios, "sy": down ? 0 : 1, "ey": down ? 1 : 0,
+        "blur": blur != nil, "bx": blur == nil ? 0 : blurFrame.x - frame.x, "by": blur == nil ? 0 : blurFrame.y - frame.y,
+        "bw": max(0, blurFrame.w ?? 0), "bh": max(0, blurFrame.h ?? 0), "be": blur.size ?? 0, "br": blur.radius ?? 0,
+        "fade": down ? "bottom" : "top", "hfade": mask != nil, "hcolors": mask.colors ?? [], "hstops": mask.stops ?? [],
+        "d": staticFrame ? 0 : duration, "c": staticFrame ? "easeOut" : curve
+    ]
+}
+
+func screenEdgeUpdate(f, previous, painted, duration, curve, fallback) {
+    return f == previous && painted != nil ? painted : screenEdgePlan(f, previous, painted, duration, curve, fallback)
+}
+
+on paintEdgeFacts(next, selecting, duration, curve) {
+    let snap = edgesSelecting != nil && edgesSelecting != selecting
+    edgesSelecting = selecting
+    if next != edgeFacts {
+        edges = map(next, f => screenEdgeUpdate(
+            f, find(edgeFacts, old => old.id == f.id), find(edges, old => old.id == f.id),
+            snap ? 0 : duration, snap ? "easeOut" : curve, navigationOnly
+        ))
+        edgeFacts = next
     }
+}
+
+func centeredOffset(outer, inner) = round((outer - inner) / 2)
+
+func fallbackEdgeStops(e) {
+    let solid = e.h > 0 ? 1 - e.fh / e.h : 0
+    return [0, solid] + map(e.stops, t => solid + (1 - solid) * t)
 }
 
 component EdgeFill(e) {
-    ZStack(alignment: .topLeading) {
-        ZStack {}
-            .frame(width: e.w, height: max(0, e.h - e.fh))
-            .margin(top: e.sy == 0 ? 0 : e.fh)
-            .background(e.solid)
-            .animation(duration: e.d, curve: e.c)
-        ZStack {}
-            .frame(width: e.w, height: e.fh)
-            .margin(top: e.sy == 0 ? max(0, e.h - e.fh) : 0)
-            .gradient(colors: e.colors, stops: e.stops, start: [0.5, e.sy], end: [0.5, e.ey])
-            .animation(duration: e.d, curve: e.c)
-    }
-        .frame(width: e.w, height: e.h)
-        .animation(duration: e.d, curve: e.c)
+    ChatEdgeFill(e: e, navigationOnly: navigationOnly, fallbackEdgeStops: fallbackEdgeStops(e))
 }
 
 component EdgeEffect(e) {
     ZStack(alignment: .topLeading) {
         if e.blur {
-            ZStack {}
-                .frame(width: e.bw, height: e.bh)
-                .margin(leading: e.bx, top: e.by)
-                .backdrop(material: "variableBlur", blur: e.br, fade: e.fade, edgeSize: e.be)
-                .animation(duration: e.d, curve: e.c)
+            ChatEdgeBlur(e: e)
         }
         if e.hfade {
-            EdgeFill(e: e)
-                .mask {
-                    ZStack {}.frame(width: e.w, height: e.h).gradient(colors: e.hcolors, stops: e.hstops, start: [0, 0.5], end: [1, 0.5])
-                }
+            ChatEdgeFadeFill(e: e, navigationOnly: navigationOnly, stops: fallbackEdgeStops(e))
         } else {
             EdgeFill(e: e)
         }
@@ -89,34 +173,44 @@ component EdgeEffect(e) {
         .id("edge." + e.id)
 }
 
-func navTransition(b) = (b.fade ? "fade" : "") + "|" + (b.exits ? (b.id == "scroller" ? "fade" : "shrink@0.01") : "")
-
-component Badge(b) {
-    let height = navigationBadgeHeight(b.badge)
-    HStack(spacing: 0) {
-        HStack(spacing: 0) {
-            Text(b.badge.text).font(size: 11, weight: .bold).color("accentText").lineLimit(1).padding(h: 4)
-        }.justify(.center).pixelCenter("round").frame(minWidth: height, height: height).background(.accent).cornerRadius(height / 2, curve: "drawn")
-    }.margin(leading: navigationBadgeX(b.badge, height, b.scale) - 12, top: -12)
+func navTransition(b) {
+    let fallbackIndicator = navigationOnly && b.id != "scroller"
+    let enter = !b.fade ? "" : fallbackIndicator ? "fade/0.2/easeOut" : "fade"
+    let exit = !b.exits ? "" : b.id == "scroller" ? "fade" :
+        fallbackIndicator ? "shrink@0.01/0.2/easeOut" : "shrink@0.01"
+    return enter + "|" + exit
 }
 
-component NavButton(b) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            Image(b.icon).pressImage(b.active).frame(width: b.iw, height: b.ih).margin(leading: (40 - b.iw) / 2, top: (40 - b.ih) / 2)
-            if b.count > 0 {
-                Badge(b: b)
-            }
-        }
-            .frame(width: 40, height: 40)
-            .glass(radius: 999, tint: g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
+func navLabel(id) = id == "scroller" ? l10n("VoiceOver.Common.ScrollToBottom") :
+    id == "mentions" ? l10n("VoiceOver.Common.Mentions") :
+    id == "reactions" ? l10n("VoiceOver.Common.UnreadReactions") :
+    l10n("VoiceOver.Chat.PollVotes")
+
+func navSpokenCount(button) = button.count <= 0 ? "" :
+    button.id != "scroller" ? formatCompactNumber(button.count) :
+    button.count == 1 ? l10n("VoiceOver.Chat.UnreadMessages_one", button.count) :
+    l10nPlural("VoiceOver.Chat.UnreadMessages", button.count)
+
+component NavButton(button) {
+    let b = [...button, "badge": navigationBadge(button.count)]
+    ChatNavigationTarget {
+        let badged = !navigationOnly && b.count > 0
+        let badgeHeight = badged ? navigationBadgeHeight(b.badge) : 0
+        ScrollToBottom(b: b, tint: g.tint, appearance: g.appearance, centered: navigationOnly, badge: badged, badgeHeight: badgeHeight, badgeX: badged ? navigationBadgeX(b.badge, badgeHeight, b.scale) : 0)
             .margin(leading: 12, top: 12)
             .id("glass." + b.id)
+        if navigationOnly && b.count > 0 {
+            FallbackNavigationBadge(badge: b.badge, count: b.count, scale: b.scale)
+        }
     }
-        .frame(width: 64, height: 64)
-        .onTap { chatScreenChrome.tap(b.id) }
-        .onLongPress { chatScreenChrome.longPress(b.id) }
-        .accessibility(b.label, role: "button", value: b.value)
+        .frame(width: navSize, height: navSize)
+        .swallowsScroll(navigationOnly)
+        .onTap { emit("tap", b.id) }
+        .onLongPress {
+            if b.id == "mentions" { emit("tap", "clearMentions") }
+            if b.id == "reactions" || b.id == "pollVotes" { emit("tap", "clearReactions") }
+        }
+        .accessibility(b.label ?? navLabel(b.id), role: "button", value: b.value ?? navSpokenCount(b))
         .margin(leading: b.x, top: b.y)
         .animation(duration: b.d, curve: b.c)
         .transition(navTransition(b))
@@ -127,40 +221,18 @@ ZStack(alignment: .topLeading) {
     for e in edges key e.id {
         EdgeEffect(e: e)
     }
-    ZStack(alignment: .topLeading) {
+    ScreenGlassGroup(width: max(0, g.w), height: max(0, g.h)) {
         for m in input key m.id {
-            ZStack {}
-                .frame(width: m.w, height: m.h)
-                .glass(radius: m.r, tint: m.defaultTint == true ? null : m.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, fadesOut: m.fadesOut == true)
-                .margin(leading: m.x, top: m.y)
-                .animation(duration: m.d, curve: m.c)
-                .transition(m.tr ?? "|")
-                .id(m.id)
+            ScreenGlassMember(m: m, g: g).id(m.id)
         }
     }
-        .frame(width: max(0, g.w), height: max(0, g.h))
-        .glassGroup(spacing: 5)
         .id("glass.group")
     for b in nav key b.id {
-        NavButton(b: b)
+        NavButton(button: b)
     }
     if p.on {
         ZStack(alignment: .topLeading) {
-            if p.blur {
-                ZStack(alignment: .topLeading) {
-                    Spinner().color(p.color).frame(width: 24, height: 24).margin(leading: 3, top: 3)
-                }
-                    .frame(width: 30, height: 30)
-                    .backdrop(material: "window", tint: p.tint)
-                    .cornerRadius(15)
-            } else {
-                ZStack(alignment: .topLeading) {
-                    Spinner().color(p.color).frame(width: 24, height: 24).margin(leading: 3, top: 3)
-                }
-                    .frame(width: 30, height: 30)
-                    .background(p.fill)
-                    .cornerRadius(15)
-            }
+            ScreenProgress(p: p)
         }
             .frame(width: 30, height: 30)
             .margin(leading: p.x, top: p.y)
@@ -170,63 +242,56 @@ ZStack(alignment: .topLeading) {
             .id("progress")
     }
     for t in toasts key t.id {
-        ZStack(alignment: .topLeading) {
-            ScreenText(r: t.text)
+        ScreenToastFrame(width: t.w, height: t.h) {
+            ScreenText(r: t.text, x: centeredOffset(t.w, t.text.tw), y: centeredOffset(t.h, t.text.th), id: "toast.text")
         }
-            .frame(width: t.w, height: t.h)
-            .glass(radius: 999, tintAlpha: 0, shadow: true, border: true)
-            .onTap { chatScreenChrome.tapOverlay("toast") }
+            .onTap { emit("tapOverlay", "toast") }
             .margin(leading: t.x, top: t.y)
             .animation(duration: t.d, curve: t.c)
             .transition(t.tr)
             .id("toast")
     }
     for s in stars key "star" {
-        ZStack(alignment: .topLeading) {
+        ScreenOverlayPanel(width: s.w, height: s.h) {
             Media("lottie:star_currency_new").frame(width: 30, height: 30).margin(leading: 10, top: 7)
-            ScreenText(r: s.title)
-            ScreenText(r: s.info)
-            ScreenText(r: s.undo)
+            ScreenText(r: s.title, x: 50, y: 5, id: "star.title")
+            ScreenText(r: s.info, x: 50, y: s.h - s.info.th - 5, id: "star.info")
+            ScreenText(r: s.undo, x: s.w - 30 - 10 - s.undo.tw - 5, y: centeredOffset(s.h, s.undo.th), id: "star.undo")
             for c in [s.countdown] key c {
-                Media("lottie:countdown5s:once").color(s.accent).frame(width: 30, height: 30).margin(leading: s.w - 40, top: 7)
+                TintedMedia(name: "lottie:countdown5s:once", ink: s.accent).frame(width: 30, height: 30).margin(leading: s.w - 40, top: 7)
             }
         }
-            .frame(width: s.w, height: s.h)
-            .backdrop(material: "ultraDark")
-            .cornerRadius(10)
-            .pressScale(1.03)
-            .onTap { chatScreenChrome.tapOverlay("star") }
+            .pressScale(panelPressScale)
+            .onTap { emit("tapOverlay", "star") }
             .margin(leading: s.x, top: s.y)
             .animation(duration: s.d, curve: s.c)
             .transition("springGrow@0.1/0.2|fade/0.2")
             .id("star")
     }
     for v in videos key v.id {
-        ZStack(alignment: .topLeading) {
+        ScreenOverlayPanel(width: v.w, height: v.h) {
             if v.published {
-                Media("screen:videoThumb").frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
+                RoundedPicture(name: "media:videoThumb", radius: 4).frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
             } else {
-                Media("lottie:improving_video:tint").color("#FFFFFFFF").frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
+                TintedMedia(name: "lottie:improving_video:tint", ink: "#FFFFFFFF").frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
             }
-            ScreenText(r: v.title)
-            if v.hasInfo {
-                ScreenText(r: v.info)
+            ScreenText(r: v.title, x: 50, y: v.info == nil ? centeredOffset(v.h, v.title.th) : 7, id: "video.title")
+            if v.info != nil {
+                ScreenText(r: v.info, x: 50, y: v.h - v.info.th - 7, id: "video.info")
             }
-            if v.hasAction {
+            if v.action != nil {
                 ZStack(alignment: .topLeading) {
-                    ScreenText(r: v.action)
+                    ScreenText(r: v.action, x: centeredOffset(v.aw, v.action.tw), y: centeredOffset(v.ah, v.action.th), id: "video.action.text")
                 }
                     .frame(width: v.aw, height: v.ah)
-                    .pressScale(1.03)
-                    .onTap { chatScreenChrome.tapOverlay("videoAction") }
-                    .margin(leading: v.ax, top: v.ay)
+                    .pressScale(panelPressScale)
+                    .onTap { emit("tapOverlay", "videoAction") }
+                    .margin(leading: v.ax ?? (v.w - 10 - v.aw), top: v.ay ?? centeredOffset(v.h, v.ah))
+                    .id("video.action")
             }
         }
-            .frame(width: v.w, height: v.h)
-            .backdrop(material: "ultraDark")
-            .cornerRadius(10)
-            .pressScale(1.03)
-            .onTap { chatScreenChrome.tapOverlay("video") }
+            .pressScale(panelPressScale)
+            .onTap { emit("tapOverlay", "video") }
             .margin(leading: v.x, top: v.y)
             .animation(duration: v.d, curve: v.c)
             .transition("springGrow@0.1/0.2|fade/0.2")

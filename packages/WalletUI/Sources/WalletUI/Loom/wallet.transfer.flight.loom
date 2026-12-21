@@ -1,0 +1,27 @@
+import motion
+import "./wallet.transfer.motion.loom"
+
+state flight = nil
+state target = nil
+state reduceMotion = false from motion.reduced()
+
+on change(name) {
+    if name == "reduceMotion" && reduceMotion { emit("cancelled") }
+}
+
+component TransferDiamond(flight, target) {
+    let place = target ?? flight
+    let times = transferFlightTimes
+    Media("wallet.transfer").frame(width: transferCanvas, height: transferCanvas).pixelSnap(false)
+        .margin(leading: place.x - transferCanvas / 2, top: place.y - transferCanvas / 2).accessibility(role: "none")
+        .keyframes(x: target == nil ? nil : map(times, t => transferFlightX(flight.x, target.x, t) - target.x),
+            y: target == nil ? nil : map(times, t => transferFlightY(flight.y, target.y, t) - target.y),
+            params: ["width": target == nil ? [flight.width, flight.width] : map(times, t => transferFlightWidth(flight.width, target.width, t)),
+                "speed": target == nil ? [transferDrift, transferDrift] : map(times, t => transferFlightSpeed(t)), "done": [0, 0]],
+            events: [["at": 1, "name": "spin", "args": [7, 0.7]], ["at": 1, "name": "landed"]], times: target == nil ? [0, 1] : times, duration: transferFlightTime, since: flight.since)
+        .id("diamond")
+}
+
+ZStack(alignment: .topLeading) {
+    if flight != nil { TransferDiamond(flight: flight, target: target) }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

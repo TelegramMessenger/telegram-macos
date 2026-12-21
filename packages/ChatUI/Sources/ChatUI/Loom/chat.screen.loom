@@ -1,11 +1,561 @@
+import text
+import "./chat.input.bar.loom"
+
+title "Telegram.ChatController"
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta containerCornerRadius = 0
+meta priority = "medium"
+meta column = true
+meta ready = "hostReady"
+meta readyWithoutTimeout = true
+meta navigationOptionsState = "navigation"
+meta removeAfterDisappearState = "removeOnExit"
+
+state hostReady = false
+state pendingInputs = ["history", "appearance", "peer", "initialData", "input", "monoforum"]
+
+on readyInput(name) {
+    if contains(pendingInputs, name) {
+        pendingInputs = filter(pendingInputs, item => item != name)
+        if count(pendingInputs) == 0 {
+            hostReady = true
+            emit("chatReady")
+        }
+    }
+}
+
+state pendingDraft = nil
+state setupNote = nil
+
+on draftChanged(empty) {
+    pendingDraft.cancel()
+    if empty {
+        pendingDraft = nil
+        emit("saveDraft")
+    } else {
+        pendingDraft = after(0.5) {
+            pendingDraft = nil
+            emit("saveDraft")
+        }
+    }
+}
+
+on setupPanelChanged(heading, body) {
+    let note = heading == nil ? nil : heading + "\n" + body
+    if note != setupNote {
+        setupNote = note
+        emit("refreshEmpty")
+    }
+}
+
+state navigation = ["back": false]
+state removeOnExit = false
+
+on willAppear() { emit("prepare") }
+on appeared() { emit("visible", true) }
+on reappear() { emit("visible", true) }
+on willDisappear() { emit("suspend") }
+on disappear() {
+    if count(dropCards) > 0 { endDrop() }
+    emit("visible", false)
+}
+
+state dropCards = []
+state dropTarget = ""
+
+func dropTitle(kind) = kind == "edit" ? l10n("Chat.DropEditTitle") : kind == "folder" ? l10n("Chat.DropFolder.Title") : l10n("Chat.DropTitle")
+func dropDescription(kind) = kind == "edit" ? l10n("Chat.DropEditDesc") : kind == "folder" ? l10n("Chat.DropFolder.Desc") : kind == "media" ? l10n("Chat.DropQuickDesc") : l10n("Chat.DropAsFilesDesc")
+
+on dropOptions(options) {
+    dropCards = filter(["edit", "folder", "file", "media"], kind => contains(options, kind))
+    dropTarget = ""
+}
+
+func endDrop() {
+    dropCards = []
+    dropTarget = ""
+    emit("dropExited")
+}
 
 state s = ["w": 0, "h": 0, "x": 0, "y": 0, "sw": 0, "sh": 0]
 state bg = ["x": 0, "y": 0, "w": 0, "h": 0, "colors": ["#FFFFFFFF"], "rotation": 0, "pattern": "", "patternSize": nil, "intensity": 50, "invert": false]
 
-on update(sv, bv) {
+func panelDuration() = 0.2
+
+state topicColumn = 80
+
+func topicColumnWidth(g) = g.stripMetrics.topicColumnWidth ?? 80
+func columnWidth() = topicColumn
+func topicInset(vertical) = topicGapInset(vertical, 12)
+func topicGapInset(vertical, gap) = vertical ? columnWidth() + gap : 0
+
+func selectionPresentation(f) {
+    let reloadHistory = f.tagChanged || f.showAll != f.wasShowingAll
+    let refreshMenu = f.selectionChanged || f.reportChanged
+    return [
+        "presenceChanged": f.selecting != f.wasSelecting,
+        "actionsChanged": f.selectionChanged,
+        "menu": refreshMenu ? (f.selecting ? "done" : "menu") : nil,
+        "historyFilter": reloadHistory ? (f.showAll ? "all" : "tag") : nil
+    ]
+}
+
+on selectionPresentation(f) {
+    emit("screenResult", selectionPresentation(f))
+}
+
+func chromePresentation(f) {
+    let topicModeChanged = f.topicMode != f.oldTopicMode
+    let threadChanged = f.thread != f.oldThread
+    let pinVisibilityChanged = f.hidePin != f.oldHidePin
+    let peerArrived = f.peer && !f.oldPeer
+    let sidebarChanged = f.createTopics != f.oldCreateTopics || topicModeChanged || f.topicsChanged || f.locationChanged || f.sidebar != f.oldSidebar || f.title != f.oldTitle
+    let headerChanged = any(f.headerFacts, changed => changed) || pinVisibilityChanged || f.reportChanged || threadChanged || f.historyCount != f.oldHistoryCount || topicModeChanged || (f.topicsChanged && f.topicMode == "horizontal")
+    return [
+        "sidebar": sidebarChanged ? ["mode": f.sidebar != nil, "saved": f.sidebar == "saved", "wasSaved": f.oldSidebar == "saved"] : nil,
+        "header": headerChanged,
+        "forcePin": pinVisibilityChanged,
+        "reportSearch": f.reportChanged,
+        "watchTopics": f.thread == nil,
+        "emptyHistory": peerArrived || f.inaccessible != f.oldInaccessible || f.paidChanged
+    ]
+}
+
+on chromePresentation(f) {
+    emit("screenResult", chromePresentation(f))
+}
+
+func peerPanel(f) {
+    let pin = f.pin && !f.dismissed && !f.hidePin && !f.pinnedList && !f.pinRestricted
+    return !f.status ? (pin ? "pinned" : "none") :
+        f.bot && f.inviter && (f.report || (f.block && !f.blocked)) ? "invitedBot" :
+        f.requestTitle && f.requestDate && f.mainPeer ? "request" :
+        f.canAdd && f.add ? "contact" :
+        f.report ? "report" :
+        f.share ? "share" :
+        pin ? "pinned" : "none"
+}
+
+func primaryPanel(f) {
+    return f.paid ? "paid" :
+        f.restricted ? "none" :
+        !f.preview && f.closed && f.channel && (f.admin || f.creator || f.owner) ? "restart" :
+        f.needsPhoto ? "photo" :
+        f.pending && f.importers > 0 && !f.thread ? "requests" :
+        f.reporting ? "none" :
+        f.ad ? "promo" : peerPanel(f)
+}
+
+func headerPlan(f) {
+    let panel = primaryPanel(f)
+    let search = f.search && !f.restricted && panel != "paid"
+    let inset = topicGapInset(f.vertical && !f.sidebar, panelGap)
+    return [
+        "panel": search ? "search" : panel,
+        "beside": search && panel == "pinned",
+        "blockContact": f.report || f.block,
+        "allowBlock": !f.blocked,
+        "tags": f.saved && (f.free || f.tags > 0),
+        "voice": !f.thread && !f.preview && f.callData && !f.joined && (f.participants != 0 || f.scheduled),
+        "translate": !f.restricted && f.translate && !search,
+        "manager": !f.preview,
+        "ad": f.messages >= 2,
+        "horizontal": f.horizontal,
+        "inset": inset,
+        "width": f.width - inset - 2 * panelGap
+    ]
+}
+
+on panels(f) {
+    emit("screenResult", headerPlan(f))
+}
+
+func topicPlan(f) {
+    let sidebar = f.sidebar && f.present
+    let column = !sidebar && f.vertical
+    let inline = !sidebar && f.horizontal
+    return [
+        "sidebar": sidebar,
+        "restore": f.inherited && f.available,
+        "close": !sidebar,
+        "column": column,
+        "strip": inline,
+        "animate": f.animated && !f.saved && !f.wasSaved,
+        "slideOut": inline || !f.present,
+        "exit": [-f.width, inline ? f.y : 0],
+        "enter": [0 - columnWidth(), 0],
+        "alpha": 0.5,
+        "duration": panelDuration()
+    ]
+}
+
+on topics(f) {
+    emit("screenResult", topicPlan(f))
+}
+
+on sidebar(open, dismiss) {
+    emit("screenResult", ["open": !dismiss && !open])
+}
+
+func inlinePanel(g) = g.inline == nil || g.pinInline || panelInset(g) == 0 || (g.search && g.inline[2] < g.minimumSearch) ? nil : g.inline
+
+func scrollPlan(distance, atEnd, empty, initial, dragging) {
+    return [
+        "hidden": (distance < 80 && atEnd) || empty,
+        "duration": initial || dragging ? 0 : panelDuration()
+    ]
+}
+
+on scroll(distance, atEnd, empty, initial, dragging) {
+    emit("screenResult", scrollPlan(distance, atEnd, empty, initial, dragging))
+}
+
+func scrollerTransition(f) {
+    let target = scrollPlan(f.distance, f.atEnd, f.empty, f.initial, f.dragging)
+    return [
+        "apply": !f.visibilityOnly || f.hidden != target.hidden,
+        "hidden": target.hidden,
+        "duration": target.duration,
+        "fadesIn": f.hidden == target.hidden ? f.fadesIn : target.duration > 0 && f.hidden == true
+    ]
+}
+
+on scrollerTransition(f) {
+    emit("screenResult", scrollerTransition(f))
+}
+
+func historySearchPlan(f) {
+    let empty = f.thread ? f.rows == (f.bubbles ? 4 : 3) : f.empty
+    let search = f.botForum ? !f.pinned && !f.threadId && f.messages > 0 : !f.scheduled && !empty
+    return ["available": !f.report && !f.preview && !f.custom && search, "closePinned": f.pinned && f.empty]
+}
+
+on historySearch(f) {
+    emit("screenResult", historySearchPlan(f))
+}
+
+state historyLoading = false
+
+func showHistoryProgress(waiting, loading, messages, inaccessible) = waiting && !(loading && messages) && !inaccessible
+
+state checkedOpeningMessage = false
+
+func historyInput(f) {
+    let keyboard = f.timestamp != nil && (f.floor == nil || f.timestamp >= f.floor)
+    let force = keyboard && f.force
+    let messages = f.waiting ? nil : f.count
+    let changed = keyboard ? f.changed : f.hadKeyboard
+    return ["messages": messages, "keyboard": keyboard, "reply": force && !f.dismissed,
+            "process": keyboard && changed && (f.channel || f.group), "update": messages != f.previous || changed || force]
+}
+
+on historyUpdate(f) {
+    let progress = showHistoryProgress(f.waiting, f.loading, f.messages, f.inaccessible)
+    let changed = progress != historyLoading
+    let verify = !checkedOpeningMessage && !f.waiting && f.opening
+    if verify { checkedOpeningMessage = true }
+    historyLoading = progress
+    emit("screenResult", [
+        ...historyInput(f), "changed": changed, "offset": f.column / 2, "duration": f.animated ? panelDuration() : 0,
+        "refreshEmpty": f.inaccessible, "checkDelay": verify ? 1.5 : nil
+    ])
+}
+
+func historyEffect(row) {
+    let delivered = row.incoming || row.sent
+    let sticker = row.sticker && !row.blocked
+    let emoji = delivered && row.emoji
+    let kind = sticker ? "sticker" : emoji ? "emoji" : delivered && row.effect ? "effect" : nil
+    return kind == nil ? nil : ["index": row.index, "kind": kind, "mirror": row.list ? kind != "effect" : row.mirror]
+}
+
+func historyEffects(rows) {
+    let targets = filter(map(rows, row => historyEffect(row)), target => target != nil)
+    let stickers = filter(targets, target => target.kind == "sticker")
+    let emoji = filter(targets, target => target.kind == "emoji")
+    let effects = filter(targets, target => target.kind == "effect")
+    return ["play": stickers + effects + emoji, "mark": map(stickers + emoji + effects, target => target.index)]
+}
+
+on historyEffects(rows) {
+    emit("screenResult", historyEffects(rows))
+}
+
+func composerInset(preview, height, chips, m) = preview ? 12 : historyBottom(height, chips, m, composerTokens(m).historyBottomInset)
+func historyBottom(height, chips, m, inset) = inset == nil ? max(40, max(0, height - 12) + chips) + 20 : composerFrameHeight(m, height) + chips + inset
+func composerFrameHeight(m, height) = max(composerBar(m) ? composerBarHeight(m) : inputMinimum(), height)
+
+func chipsGap() = 6
+func dictationGap() = 8
+func inputMinimum() = 50
+
+func initialPlacement(w, h, bar, preview, chipHeight, m) {
+    let initialHeight = composerFrameHeight(m, 0)
+    let y = h - initialHeight
+    return [
+        "history": [0, 0, w, y],
+        "bar": [0, 0, w, bar],
+        "input": [0, y, w, initialHeight],
+        "duration": panelDuration(),
+        "composer": !preview,
+        "bottom": composerInset(preview, 0, 0, m),
+        "chips": chipHeight + chipsGap(),
+        "dictationGap": dictationGap()
+    ]
+}
+
+on initialScreen(w, h, bar, preview, chipHeight, m) {
+    emit("screenResult", initialPlacement(w, h, bar, preview, chipHeight, m))
+}
+
+func composerHidden(preview, inaccessible, group, left, member, drag) = drag ?? (preview || (inaccessible && !(group && left && member)))
+
+on composer(preview, inaccessible, group, left, member, drag) {
+    emit("screenResult", ["hidden": composerHidden(preview, inaccessible, group, left, member, drag)])
+}
+
+on inputInset(preview, height, chips, m, previous) {
+    let bottom = composerInset(preview, height, chips, m)
+    emit("screenResult", ["bottom": bottom, "changed": previous != bottom])
+}
+
+func selectorPlacement(width, bottom, size, animated) {
+    return ["frame": [0, bottom, size == nil ? width : size[0], size == nil ? 230 : size[1]], "duration": animated ? panelDuration() : 0]
+}
+
+on selector(width, bottom, size, animated) {
+    emit("screenResult", selectorPlacement(width, bottom, size, animated))
+}
+
+func accessoryPlacement(field, height, chips) {
+    let y = field[1] - height - (chips ? chipsGap() : 10)
+    return ["frame": [field[0], y, field[2], height]]
+}
+
+on accessory(field, height, chips) {
+    emit("screenResult", accessoryPlacement(field, height, chips))
+}
+
+func historyObstruction(tableBottom, top) {
+    return ["height": top == nil ? 0 : max(0, tableBottom - top)]
+}
+
+on obstruction(tableBottom, top) {
+    emit("screenResult", historyObstruction(tableBottom, top))
+}
+
+func dictationPlacement(field, anchor, w, h, scale, attached) {
+    let x = max(field[0] + 6, min(anchor - w / 2, field[0] + field[2] - w - 6))
+    let y = field[1] - h - dictationGap()
+    return ["frame": [floor(x * scale) / scale, attached ? y : floor(y * scale) / scale, w, h]]
+}
+
+on dictation(field, anchor, w, h, scale, attached) {
+    emit("screenResult", dictationPlacement(field, anchor, w, h, scale, attached))
+}
+
+func toastWidth(w) = max(80, w - 24)
+
+func overlayMeasurements(w) {
+    return [
+        "toastWidth": toastWidth(w),
+        "textWidth": max(40, toastWidth(w) - 36),
+        "lines": 3,
+        "videoWidth": 300,
+        "timeout": 5,
+        "duration": panelDuration(),
+        "slide": -12,
+        "spring": 0.25,
+        "bounce": 0.3,
+        "toastEnter": "bounce@0.5",
+        "toastExit": "fade",
+        "toastScale": 0.5,
+        "tipScale": 0.1
+    ]
+}
+
+on overlayMetrics(w) {
+    emit("screenResult", overlayMeasurements(w))
+}
+
+state overlayStarKey = nil
+state overlayStarCount = 0
+
+func overlayText(value, size, weight, color, lines, width) {
+    let measured = text.measure(value, ["size": size, "weight": weight], width, lines)
+    return ["t": value, "s": size, "w": weight, "c": color, "tw": measured[0], "th": measured[1], "n": lines, "center": false]
+}
+
+func toastText(value, w) = [...overlayText(value, 13, "regular", "toastText", overlayMeasurements(w).lines, overlayMeasurements(w).textWidth), "center": true]
+
+on toastCopy(value, w) {
+    emit("screenResult", toastText(value, w))
+}
+
+func starOverlayCopy(count, animated, accent) = [
+    "animated": animated,
+    "accent": accent,
+    "title": overlayText(l10n("ChatReaction.Undo.StarsSent"), 13, "medium", "#FFFFFFFF", 1, 100000),
+    "info": overlayText(l10nPlural("ChatReaction.Undo.Reacted", count), 13, "regular", "#FFFFFFB3", 1, 100000),
+    "undo": overlayText(l10n("ChatReaction.Undo"), 14, "medium", accent, 1, 100000)
+]
+
+on showStarOverlay(key, count, accent) {
+    let animated = overlayStarKey != nil
+    overlayStarCount = overlayStarKey == key ? overlayStarCount + count : count
+    overlayStarKey = key
+    emit("screenResult", starOverlayCopy(overlayStarCount, animated, accent))
+}
+
+on resetStarOverlay {
+    overlayStarKey = nil
+    overlayStarCount = 0
+}
+
+func videoOverlayPlan(published, forwarded, visible) {
+    let width = overlayMeasurements(0).videoWidth
+    return [
+        "animated": visible,
+        "hasThumbnail": published,
+        "title": overlayText(published ? l10n("Chat.VideoProccessing.Published") : l10n("Chat.VideoProccessing.Improving"), 13, "medium", "#FFFFFFFF", 1, width),
+        "info": published ? nil : overlayText(forwarded ? l10n("Chat.VideoProccessing.Improving.Info.Forward") : l10n("Chat.VideoProccessing.Improving.Info"), 13, "regular", "#FFFFFFD9", 0, width),
+        "action": published ? overlayText(l10n("Chat.VideoProccessing.Published.View"), 14, "medium", "accent", 1, 100000) : nil
+    ]
+}
+
+on videoOverlayCopy(published, forwarded, visible) {
+    emit("screenResult", videoOverlayPlan(published, forwarded, visible))
+}
+
+func overlaySize(kind, w, title, info, action) {
+    let textW = max(title[0], info == nil ? 0 : info[0])
+    let textH = title[1] + (info == nil ? 0 : info[1] + 3)
+    return kind == "toast" ? [min(toastWidth(w), title[0] + 36), max(36, title[1] + 16)] :
+        kind == "stars" ? [105 + textW + action, 44] :
+        kind == "video" ? [max(300, 60 + textW + (action == nil ? 0 : action + 10)), max(44, 14 + textH)] : title
+}
+
+func overlayPlacement(kind, w, bar, below, overflow, initial, title, info, action) {
+    let size = overlaySize(kind, w, title, info, action)
+    let toast = kind == "toast" || kind == "nativeToast"
+    let y = bar + below + (toast ? (initial ? 8 : 0) : 10 + (initial ? 0 : overflow))
+    return ["frame": [round((w - size[0]) / 2), y, size[0], size[1]]]
+}
+
+on overlay(kind, w, bar, below, overflow, initial, title, info, action) {
+    emit("screenResult", overlayPlacement(kind, w, bar, below, overflow, initial, title, info, action))
+}
+
+func screenFrame(x, y, w, h) = [x, y, max(0, w), max(0, h)]
+
+func floatingButton(id, x, y, count, fadesIn) = ["id": id, "x": x, "y": y, "count": count, "scrollerFadesIn": fadesIn]
+
+func floatingPlacement(g) {
+    let x = g.w - 64 - (g.selection ? 44 : 0)
+    let navigationInset = g.recording ? 12 : 0
+    let bottom = g.h - g.inputHeight - 70 - navigationInset
+    let mentions = g.mentions > 0
+    let reactions = g.reactions > 0
+    let votes = g.pollVotes > 0
+    let mentionsBadge = g.mentionsBadge ?? mentions
+    let reactionsBadge = g.reactionsBadge ?? reactions
+    let votesBadge = g.pollVotesBadge ?? votes
+    let scrollerBadge = g.scrollerBadge > 0
+    let mentionsY = bottom - (g.scrollerHidden ? 0 : scrollerBadge ? 56 : 50)
+    let reactionsY = mentionsY - (mentions ? (mentionsBadge ? 56 : 50) : 0)
+    let votesY = reactionsY - (reactions ? (reactionsBadge ? 56 : 50) : 0)
+    let top = votes ? votesY : reactions ? reactionsY : mentions ? mentionsY : g.scrollerHidden ? nil : bottom
+    let badge = votes ? votesBadge : reactions ? reactionsBadge : mentions ? mentionsBadge : scrollerBadge
+    return [
+        "navigation": filter([
+            g.scrollerHidden ? nil : floatingButton("scroller", x, bottom, g.scrollerBadge, g.fadesIn),
+            mentions ? floatingButton("mentions", x, mentionsY, g.mentions, true) : nil,
+            reactions ? floatingButton("reactions", x, reactionsY, g.reactions, true) : nil,
+            votes ? floatingButton("pollVotes", x, votesY, g.pollVotes, true) : nil
+        ], b => b != nil),
+        "nav.scroller": [x, bottom, 64, 64],
+        "nav.mentions": mentions ? [x, mentionsY, 64, 64] : nil,
+        "nav.reactions": reactions ? [x, reactionsY, 64, 64] : nil,
+        "nav.pollVotes": votes ? [x, votesY, 64, 64] : nil,
+        "anchor": top == nil ? nil : top + navigationInset - (badge ? 6 : 0),
+        "progress": g.progress ? [round((g.w - 30) / 2) + g.progressDx, round((g.h - 30) / 2) - g.inputHeight / 2, 30, 30] : nil
+    ]
+}
+
+on floating(g) {
+    emit("screenResult", floatingPlacement(g))
+}
+
+func panelInset(g) = g.stripMetrics.panelInset ?? 12
+func panelsTop(g) = panelInset(g) == 0 && (g.stripMetrics.headerBand ?? 0) > 0 ? min(g.barHeight, g.stripMetrics.headerBand + 1) : g.barHeight
+
+func screenPlacement(g) {
+    let inline = inlinePanel(g)
+    let pinned = panelInset(g) == 0 ? nil : g.pinned
+    let panelsH = inline != nil ? 0 : g.headerHeight - (pinned == nil ? 0 : (g.pinHeight ?? 0))
+    let inputH = composerFrameHeight(g.stripMetrics, g.inputHeight)
+    let occupied = composerBar(g.stripMetrics) ? inputH : g.inputHeight
+    let inputY = g.themeSelector ? g.h : g.h - occupied
+    let barBottom = g.overflow + g.barHeight
+    let panelsY = g.overflow + panelsTop(g)
+    let columnTop = panelInset(g) == 0 ? panelsY : barBottom
+    let listTop = barBottom + panelsH
+    let topExtend = max(100, g.inset)
+    let shadowWidth = max(g.w, g.shadowWidth)
+    let topH = max(0, listTop + 24 + topExtend)
+    let pillTop = inputY + inputH - occupied
+    let blurBottom = max(g.h, pillTop)
+    let blurHeight = max(60, blurBottom - pillTop - 4)
+    let mono = g.vertical ? topicColumnWidth(g) + panelInset(g) : 0
+    let selector = g.selectorHeight ?? 0
+    return [
+        "history": screenFrame(0, g.tolerance, g.w, g.h - g.tolerance),
+        "input": screenFrame(0, inputY, g.w, inputH),
+        "wallpaper": screenFrame(g.shadowX, g.h - g.windowHeight, shadowWidth, g.windowHeight),
+        "edge.top": screenFrame(g.shadowX, -topExtend, shadowWidth, (g.stripMetrics.headerBand ?? 0) > 0 ? 0 : topH),
+        "edge.top.blur": screenFrame(g.shadowX, -topExtend, shadowWidth, (g.stripMetrics.headerBand ?? 0) > 0 ? 0 : listTop + 10 + topExtend),
+        "edge.bottom": screenFrame(g.shadowX, max(0, inputY - 24), shadowWidth, composerBar(g.stripMetrics) ? 0 : max(g.windowHeight + 200, 600)),
+        "edge.bottom.blur": screenFrame(g.shadowX, blurBottom - blurHeight, shadowWidth, composerBar(g.stripMetrics) ? 0 : blurHeight),
+        "edges": [
+            "opacity": 0.6,
+            "top": min(60, topH),
+            "topBlur": 80,
+            "bottom": 60,
+            "bottomBlur": nil,
+            "fade": shadowWidth > 0 ? min(0.5, 60 / shadowWidth) : 0
+        ],
+        "bar": screenFrame(0, g.overflow, g.w, g.barHeight),
+        "panelsH": panelsH,
+        "inline": inline != nil,
+        "header": inline == nil ? screenFrame(mono + panelInset(g), panelsY, g.w - mono - 2 * panelInset(g), panelsH) : screenFrame(inline[0], inline[1] + g.overflow, inline[2], inline[3]),
+        "pinned": pinned == nil ? nil : screenFrame(pinned[0], pinned[1] + g.overflow, pinned[2], pinned[3]),
+        "monoforum": g.vertical ? screenFrame(panelInset(g), columnTop, topicColumnWidth(g), inputY - (panelInset(g) == 0 ? 0 : 10) - columnTop) : nil,
+        "selector": g.themeSelector ? screenFrame(0, g.h - selector, g.w, selector) : nil,
+        "stick": panelsTop(g) + panelsH - g.tolerance + (panelsH > 0 && panelInset(g) > 0 ? 10 : 0),
+        "content": panelsTop(g) + (g.hasHistory ? panelsH : 0),
+        "scrollInset": occupied + composerScrollClearance(g.stripMetrics) + (g.chipsHeight ?? 0)
+    ]
+}
+
+state panelGap = 12
+
+on resolve(g) {
+    panelGap = panelInset(g)
+    topicColumn = topicColumnWidth(g)
+    emit("screenResult", screenPlacement(g))
+}
+
+state slide = ["y": 0, "d": 0, "c": "easeOut", "n": 0]
+
+func wallpaperTop(bv) = min(0, bv.y)
+
+on update(sv, bv, d, c) {
+    let shift = wallpaperTop(bg) - wallpaperTop(bv)
+    if (d ?? 0) > 0 && shift != 0 {
+        slide = ["y": shift, "d": d, "c": c == "spring" ? "easeOut" : c, "n": slide.n + 1]
+    }
     s = sv
     bg = bv
 }
@@ -18,6 +568,16 @@ on wallpaper(bv) {
     bg = bv
 }
 
+state slots = ["history": [], "monoforum": [], "input": [], "header": [], "overlay": []]
+
+on slots(v) {
+    slots = v
+}
+
+component Member(name) {
+    Media(name).frame(width: 0, height: 0).id(name)
+}
+
 component Slot(name) {
     Media(name)
         .frame(width: max(0, s.sw), height: max(0, s.sh))
@@ -27,19 +587,33 @@ component Slot(name) {
 
 ZStack(alignment: .topLeading) {
     ZStack(alignment: .topLeading) {
-        Rect()
-            .gradient(colors: bg.colors, type: "wallpaper", rotation: bg.rotation, phase: 0, pattern: bg.pattern, patternSize: bg.patternSize, intensity: bg.intensity, invert: bg.invert)
-            .frame(width: max(0, bg.w), height: max(0, bg.h))
-            .margin(leading: bg.x, top: bg.y)
+        ChatWallpaper(bg: bg)
+            .keyframes(y: slide.n > 0 ? [slide.y, 0] : [], duration: slide.d, curve: slide.c, restart: slide.n)
             .id("screen.wallpaper")
     }
         .frame(width: max(0, s.w), height: max(0, s.h))
+        .layoutDirection(.leftToRight)
         .accessibility(role: "none")
-    Slot(name: "screen:history")
+        .hitThrough()
+    for name in slice(slots.history, 0, 64) key name { Member(name: name) }
     Slot(name: "screen:chrome")
-    Slot(name: "screen:monoforum")
-    Slot(name: "screen:input")
-    Slot(name: "screen:header")
-    Slot(name: "screen:overlay")
+    for name in slice(slots.monoforum, 0, 64) key name { Member(name: name) }
+    for name in slice(slots.input, 0, 64) key name { Member(name: name) }
+    for name in slice(slots.header, 0, 64) key name { Member(name: name) }
+    for name in slice(slots.overlay, 0, 64) key name { Member(name: name) }
+    ZStack {
+        if count(dropCards) > 0 {
+            DropZones {
+                for kind in dropCards key kind {
+                    DropCard(title: dropTitle(kind), desc: dropDescription(kind), targeted: dropTarget == kind)
+                        .dropKinds("files,image").onDropHover { dropTarget = hovering ? kind : "" }
+                        .onDrop { emit("dropped", kind, pasteboard) }.id("drop." + kind)
+                }
+            }
+        }
+    }.fillWidth().fillHeight().hitThrough().aboveNatives()
+        .dropKinds("files,image").onDropHover {
+            if hovering { emit("dropEntered", files, contains(kinds, "image")) } else { endDrop() }
+        }.id("dropzone")
 }
     .frame(width: max(0, s.w), height: max(0, s.h))

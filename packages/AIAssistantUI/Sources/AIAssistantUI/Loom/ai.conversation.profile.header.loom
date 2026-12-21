@@ -1,0 +1,17 @@
+component ProfileAction(title, symbol, color = "accent") {
+    Surface(role: .card, shape: .panelSmooth) { VStack(spacing: 4, alignment: .center) {
+        HStack(spacing: 0) { Icon(name: "symbol:" + symbol + ":18:" + color) }.frame(height: 22.5).padding(top: 0.5).pixelCenter()
+        TintedLabel(text: title, font: 12, ink: color).textAlign(.center).lineLimit(1)
+    }.pixelCenter().fillWidth() }.pixelCenter().padding(h: 4, top: 8, bottom: 8.5).frame(minWidth: 60).grow().pressScale(0.95).id("action." + symbol).accessibility(title, role: "button")
+}
+
+component ProfileHeader(name, role, avatar) {
+    VStack(spacing: 0, alignment: .center) {
+        Avatar(image: avatar, size: 96, shape: .circle)
+        Label(text: name, role: .titleMedium).textAlign(.center).lineLimit(2).padding(h: 30, top: 12)
+        if role != "" {
+            Label(text: role, role: .secondary).textAlign(.center).lineLimit(3).padding(h: 30, top: 4)
+        }
+        HStack(spacing: 10) { content }.justify(.center).frame(maxWidth: 440).padding(h: 40, top: role != "" ? 16 : 14)
+    }.padding(top: 8, bottom: 4).fillWidth().pixelCenter().accessibility(role == "" ? name : name + ", " + role)
+}

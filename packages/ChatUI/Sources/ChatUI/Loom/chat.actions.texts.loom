@@ -1,0 +1,50 @@
+import dates from "telegram:dates"
+meta background = "clear"
+meta acceptsFocus = false
+
+state spec = nil
+
+func suggestedAmount(f) = f.currency == "ton" ? f.ton + " TON"
+    : f.currency == "stars" ? l10nPlural("Star.List.Item.Count", f.stars)
+    : l10n("Chat.Service.SuggestPost.Header.Price.Free")
+
+func suggestPublish(f) {
+    let amount = suggestedAmount(f)
+    let paid = f.currency != nil
+    return [
+        "info": paid ? l10n("Chat.SuggestPost.Publish.Info", amount, f.percent) : l10n("Chat.SuggestPost.Publish.InfoFree"),
+        "acceptTitle": l10n("Chat.SuggestPost.Publish.AcceptTitle"),
+        "now": l10n("Chat.SuggestPost.Publish.ActionNow"),
+        "confirmTitle": l10n("Chat.SuggestPost.Publish.ConfirmHeader"),
+        "confirmText": paid ? l10n("Chat.SuggestPost.Publish.ConfirmInfo", f.author, amount, f.percent) : l10n("Chat.SuggestPost.Publish.ConfirmInfoFree", f.author),
+        "confirmOk": l10n("Chat.SuggestPost.Publish.ConfirmButton")
+    ]
+}
+
+func joinError(f) = [
+    "generic": ["text": l10n("UnknownError")],
+    "tooMuchUsers": ["text": l10n("Group.UsersTooMuchError")],
+    "inviteRequestSent": ["toast": l10n("Chat.SendJoinRequest.Info"), "title": l10n("Chat.SendJoinRequest.Title")]
+][f.error]
+
+func attachDisclaimer(f) = [
+    "title": l10n("WebBot.Account.Disclaimer.Title"),
+    "info": l10n("WebBot.Account.Disclaimer.Text"),
+    "ok": l10n("WebBot.Account.Disclaimer.OK"),
+    "option": l10n("WebBot.Account.Disclaimer.Third"),
+    "description": f.install ? l10n("WebBot.Account.Desclaimer.Desc", f.bot) : nil
+]
+
+on suggestPublish(f) { spec = suggestPublish(f) }
+func suggestDateText(timestamp) = l10n("Chat.SuggestPost.Publish.DateConfirm", dates.dateWithoutYear(timestamp))
+
+on suggestDate(f) { spec = suggestDateText(f.date) }
+on joinError(f) { spec = joinError(f) }
+on attachDisclaimer(f) { spec = attachDisclaimer(f) }
+on attachMissing(f) { spec = l10n("WebApp.Attach.DoenstExist", "@" + f.bot) }
+on attachAdded(f) { spec = l10n("WebApp.Attach.Success", f.bot) }
+on editCancel(f) { spec = ["text": l10n("Chat.Edit.Cancel.Text"), "ok": l10n("Alert.Discard"), "cancel": l10n("Alert.NO")] }
+on voiceChatUnavailable(f) { spec = l10n("Chat.VoiceChat.JoinLink.Unavailable") }
+on linkCopied(f) { spec = l10n("Share.Link.Copied") }
+
+Spacer()

@@ -1,0 +1,42 @@
+title "Report.AdditionText.Button"
+meta presentation = "modal"
+meta button = "Report.AdditionText.Button"
+meta closeButton = true
+meta returnKey = "primary"
+meta headerContentInset = 56
+meta analytics = "report.details"
+
+import ui
+
+state comment = ""
+state submitted = false
+
+on primary() {
+    if !submitted {
+        if utf16(comment) > 128 {
+            ui.shake("comment")
+        } else {
+            submitted = true
+            emit("completeReportDetails", comment)
+        }
+    }
+}
+
+on submit(id) { emit("primary") }
+
+InfoSheet(blocks: [
+    ["kind": "sticker", "source": "lottie:police", "size": 120, "gap": 10],
+    ["kind": "caption"],
+    ["kind": "comment", "gap": 28]
+]) {
+    slot custom(b) {
+        if b.kind == "caption" {
+            ReportDetailsBlock(kind: "caption", text: l10n("Report.AdditionText"))
+        } else {
+            ReportDetailsBlock(kind: "comment", counter: utf16(comment) >= 84 && utf16(comment) != 128 ? str(128 - utf16(comment)) : "", over: utf16(comment) > 128) {
+                PlainTextInput(text: $comment, placeholder: l10n("Report.AdditionText.Placeholder")).id("comment").fillWidth()
+                    .onTap { emit("submit", "comment") }
+            }
+        }
+    }
+}

@@ -1,17 +1,30 @@
 meta presentation = "modal"
 meta closeButton = true
 meta button = "JoinLink.Join"
+meta buttonState = "button"
 meta width = 300
 meta analytics = "link.invite_preview"
 
+import app
 import format
-import inviteJoin
+import peers
 import ui
 
-state preview = nil from inviteJoin.preview()
+state hash = ""
+state preview = nil
+state locale = nil from app.locale()
 state phase = "preview"
+state button = ["loading": false]
 
 func nonemptyTitle(title) = (title ?? "") == "" ? " " : title
+
+func remainingCount(value, separator) {
+    let unit = value >= 1000000000 ? 1000000000 : value >= 1000000 ? 1000000 : 1000
+    let suffix = unit == 1000 ? "K" : unit == 1000000 ? "M" : "B"
+    let tenths = floor(value / (unit / 10))
+    let digit = tenths % 10
+    return value < 1000 ? str(value) : str(floor(tenths / 10)) + (digit == 0 ? "" : separator + str(digit)) + suffix
+}
 
 func userTitle(user) =
     user.anonymous ? l10n("ChatList.AuthorHidden") :
@@ -48,27 +61,32 @@ func participantAvatar(index) = "joinLinkPreview:member:\(index)"
 on primary() {
     if phase == "preview" && preview != nil {
         phase = "joining"
-        inviteJoin.join("joinFinished")
+        button = ["loading": true]
+        try {
+            joinFinished(await peers.joinInvite(hash))
+        } catch err {
+            joinFinished(["status": "generic"])
+        }
     }
 }
 
 on close() {
     if phase == "preview" || phase == "joining" {
         phase = "closed"
-        inviteJoin.cancelJoin()
         ui.done()
     }
 }
 
-on joinFinished(status, peer) {
+func joinFinished(result) {
+    let status = result.status
     if phase == "joining" {
         if status == "joined" || status == "webView" {
             phase = "finished"
-            ui.done(peer)
-            if status == "webView" { inviteJoin.openDestination() }
+            ui.done(result)
         } else {
             phase = "preview"
-            if status == "tooMuchJoined" { inviteJoin.openChannelLimit() }
+            button = ["loading": false]
+            if status == "tooMuchJoined" { ui.publish(result) }
             if status == "tooMuchUsers" { ui.info(l10n("Group.UsersTooMuchError")) }
             if status == "flood" { ui.info(l10n("JoinLink.FloodError")) }
             if status == "requestSent" || status == "generic" { ui.info(l10n("UnknownError")) }
@@ -82,11 +100,9 @@ Screen {
         let memberCount = preview.count ?? 0
         let status = l10n("Peer.Status.Member_other", memberCount, format.number(memberCount))
         VStack(spacing: 0) {
-            Image("joinLinkPreview:group").frame(width: 70, height: 70)
-            Text {
-                Span(title + "\n")
-                Span(status).font(size: 13).color(.secondary)
-            }.font(.row).textAlign(.center).padding(h: pageInset, top: 10)
+            Avatar(image: preview.avatar ?? "joinLinkPreview:group", size: 70)
+            Label(title, role: .row).textAlign(.center).padding(h: pageInset, top: 10)
+            Label(status, role: .secondary).textAlign(.center).padding(h: pageInset).margin(top: 1)
         }.padding(top: 20, bottom: 10).fillWidth().pixelCenter().id("group")
             .accessibility(title + "\n" + status, role: "staticText")
         let participants = slice(preview.participants ?? [], 0, 3)
@@ -98,10 +114,11 @@ Screen {
                 HStack(spacing: 10) {
                     for p, index in participants key participantAvatar(index) {
                         let avatar = participantAvatar(index)
-                        Image(avatar).frame(width: 50, height: 50).id(avatar)
+                        Avatar(image: p.avatar ?? avatar, size: 50).id(avatar)
                     }
                     if remaining > 0 {
-                        Image("joinLinkPreview:remaining:\(remaining)").frame(width: 50, height: 50).id("remaining")
+                        let label = remainingCount(remaining, locale?.decimalSeparator ?? ".")
+                        AvatarOverflow(label: label, colors: preview.avatarColors ?? ["accent", "accent"]).id("remaining").accessibility(role: "none")
                     }
                 }
             }.padding(bottom: 20).fillWidth().pixelCenter().id("participants")

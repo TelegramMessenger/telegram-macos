@@ -1,4 +1,4 @@
-import chatHeader
+import ui
 import "./chat.header.part.search.loom"
 
 meta background = "clear"
@@ -7,6 +7,6 @@ meta structuralAnimation = 0
 meta widthState = "width"
 
 state width = 380
-state panel = ["searchWidth": 0, "scale": 1, "leading": [], "trailing": [], "count": nil, "tokens": []] from chatHeader.panel()
+state panel = ["searchWidth": 0, "scale": 1, "leading": [], "trailing": [], "count": nil, "tokens": []]
 
 HeaderSearchRow(p: panel, width: width, ns: "")

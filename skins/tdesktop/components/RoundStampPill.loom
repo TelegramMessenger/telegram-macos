@@ -1,0 +1,3 @@
+component RoundStampPill(p, m = null) {
+    Rect().background("serviceBackground").frame(width: p.w, height: p.h).cornerRadius(6).offset(x: p.x, y: p.y).animation(m)
+}

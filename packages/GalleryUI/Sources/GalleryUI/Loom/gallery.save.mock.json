@@ -1,0 +1,10 @@
+{
+  "width": 200,
+  "height": 200,
+  "state": {"kind": "image"},
+  "scenarios": {
+    "empty": {"state": {"kind": ""}},
+    "file": {"state": {"kind": "file"}},
+    "webVideo": {"state": {"kind": "webVideo"}}
+  }
+}

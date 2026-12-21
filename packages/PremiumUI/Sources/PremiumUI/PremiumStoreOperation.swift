@@ -1,42 +1,37 @@
 import AppAnalytics
-import InputDataUI
 import Foundation
-import Localization
+import InputDataUI
 import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TGUIKit
+import LoomAppKit
 
 private final class PremiumStoreOperation {
-    private static let registryLock = NSLock()
+    private static let lock = NSLock()
     private static var activeManagers: Set<ObjectIdentifier> = []
     private let managerId: ObjectIdentifier
     private let context: AnalyticsContext
     private var presentation: AnalyticsPresentation?
-
     var isActive: Bool { presentation != nil }
 
     static func begin(manager: any InAppPurchaseManagerProtocol, context: AnalyticsContext) -> PremiumStoreOperation? {
         precondition(Thread.isMainThread)
-        let managerId = ObjectIdentifier(manager)
-        registryLock.lock()
-        let inserted = activeManagers.insert(managerId).inserted
-        registryLock.unlock()
-        guard inserted else { return nil }
-        return PremiumStoreOperation(managerId: managerId, context: context)
+        let id = ObjectIdentifier(manager)
+        lock.lock()
+        let inserted = activeManagers.insert(id).inserted
+        lock.unlock()
+        return inserted ? PremiumStoreOperation(managerId: id, context: context) : nil
     }
 
-    private static func remove(_ managerId: ObjectIdentifier) {
-        registryLock.lock()
-        activeManagers.remove(managerId)
-        registryLock.unlock()
+    private static func remove(_ id: ObjectIdentifier) {
+        lock.lock()
+        activeManagers.remove(id)
+        lock.unlock()
     }
 
     private init(managerId: ObjectIdentifier, context: AnalyticsContext) {
-        self.managerId = managerId
-        self.context = context
-        self.presentation = context.beginPresentation()
+        self.managerId = managerId; self.context = context; self.presentation = context.beginPresentation()
     }
 
     func finish(_ action: () -> Void) {
@@ -45,18 +40,12 @@ private final class PremiumStoreOperation {
         let delivery = context.beginPresentation()
         self.presentation = nil
         Self.remove(managerId)
-        defer {
-            presentation.end()
-            delivery.end()
-        }
+        defer { presentation.end(); delivery.end() }
         action()
     }
 
     deinit {
-        if let presentation {
-            Self.remove(managerId)
-            presentation.end()
-        }
+        if let presentation { Self.remove(managerId); presentation.end() }
     }
 }
 
@@ -69,17 +58,15 @@ func premiumStorePurchase(context: any AccountContextProtocol, product: InAppPur
         guard operation.isActive else { return }
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
-        if let lockModal { showModal(with: lockModal, for: context.window) }
+        if let lockModal { LoomScreens.present(lockModal, for: context.window) }
     })
 
+    let closeLock = { operation.finish { lockModal?.close() } }
     var checkedEligibility = false
     let eligibility = context.engine.payments.canPurchasePremium(purpose: .subscription) |> take(1) |> deliverOnMainQueue
     _ = analyticsContext.preservingPresentation(eligibility).start(next: { available in
         checkedEligibility = true
-        guard available else {
-            operation.finish { lockModal?.close() }
-            return
-        }
+        guard available else { closeLock(); return }
         let purchase = manager.buyProduct(product, purpose: .subscription) |> take(1) |> deliverOnMainQueue
         _ = analyticsContext.preservingPresentation(purchase).start(next: { _ in
             operation.finish {
@@ -90,8 +77,8 @@ func premiumStorePurchase(context: any AccountContextProtocol, product: InAppPur
                 delay(0.2, closure: {
                     defer { feedback.end() }
                     PlayConfetti(for: context.window)
-                    showModalText(for: context.window, text: L.premium.boardingAppStoreSuccess)
-                    let _ = updatePremiumPromoConfigurationOnce(account: context.account).start()
+                    LoomAppUI.toast(L.premium.boardingAppStoreSuccess, for: context.window)
+                    _ = updatePremiumPromoConfigurationOnce(account: context.account).start()
                 })
             }
         }, error: { error in
@@ -100,44 +87,31 @@ func premiumStorePurchase(context: any AccountContextProtocol, product: InAppPur
                 lockModal?.close()
                 let text: String
                 switch error {
-                case .generic, .assignFailed:
-                    text = L.premium.purchaseErrorUnknown
-                case .network:
-                    text = L.premium.purchaseErrorNetwork
-                case .notAllowed:
-                    text = L.premium.purchaseErrorNotAllowed
-                case .cantMakePayments:
-                    text = L.premium.purchaseErrorCantMakePayments
-                case .cancelled:
-                    text = L.premium.boardingAppStoreCancelled
+                case .generic, .assignFailed: text = L.premium.purchaseErrorUnknown
+                case .network: text = L.premium.purchaseErrorNetwork
+                case .notAllowed: text = L.premium.purchaseErrorNotAllowed
+                case .cantMakePayments: text = L.premium.purchaseErrorCantMakePayments
+                case .cancelled: text = L.premium.boardingAppStoreCancelled
                 }
-                showModalText(for: context.window, text: text)
+                LoomAppUI.toast(text, for: context.window)
             }
-        }, completed: {
-            operation.finish { lockModal?.close() }
-        })
+        }, completed: closeLock)
     }, completed: {
-        if !checkedEligibility {
-            operation.finish { lockModal?.close() }
-        }
+        if !checkedEligibility { closeLock() }
     })
 }
 
 func premiumStoreRestore(context: any AccountContextProtocol, analyticsContext: AnalyticsContext) {
-    let manager = context.inAppPurchaseManager
-    guard let operation = PremiumStoreOperation.begin(manager: manager, context: analyticsContext) else { return }
-    manager.restorePurchases(completion: { result in
+    guard let operation = PremiumStoreOperation.begin(manager: context.inAppPurchaseManager, context: analyticsContext) else { return }
+    context.inAppPurchaseManager.restorePurchases { result in
         DispatchQueue.main.async {
             operation.finish {
                 switch result {
-                case let .succeed(value):
-                    if value {
-                        showModalText(for: context.window, text: L.premium.restoreSuccess)
-                    }
-                case .failed:
-                    showModalText(for: context.window, text: L.premium.restoreErrorUnknown)
+                case let .succeed(value) where value: LoomAppUI.toast(L.premium.restoreSuccess, for: context.window)
+                case .succeed: break
+                case .failed: LoomAppUI.toast(L.premium.restoreErrorUnknown, for: context.window)
                 }
             }
         }
-    })
+    }
 }

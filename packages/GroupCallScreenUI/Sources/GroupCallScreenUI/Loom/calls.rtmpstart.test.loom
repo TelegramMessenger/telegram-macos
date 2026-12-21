@@ -1,0 +1,32 @@
+test "a credential row copies its value" {
+    tap("server-url")
+    expectCall("ui.copy", args: ["rtmps://dc4-1.rtmp.t.me/s/", "Copied to Clipboard"], count: 1)
+    tap("stream-key-copy")
+    expectCall("ui.copy", count: 2)
+}
+
+test "the eye button shows and hides the stream key" {
+    expect(state("hideKey"))
+    tap("key-visibility")
+    expect(!state("hideKey"))
+    tap("key-visibility")
+    expect(state("hideKey"))
+}
+
+test "done closes once" {
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "a failed request shows the error and no rows" {
+    scenario("failed")
+    expect(!element("server-url").exists)
+    expect(!element("loading").exists)
+}
+
+test "while loading only the spinner row shows" {
+    scenario("loading")
+    expect(element("loading").exists)
+    expect(!element("server-url").exists)
+}

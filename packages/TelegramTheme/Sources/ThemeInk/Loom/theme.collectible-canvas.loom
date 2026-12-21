@@ -1,0 +1,6 @@
+meta artwork = "CollectibleCanvas"
+
+state side = 0
+state inset = 0
+
+CollectibleCanvas(side: side, inset: inset)

@@ -1,0 +1,183 @@
+{
+  "scenarios": {
+    "expanded": {
+      "actions": [
+        {
+          "tap": "members"
+        },
+        {
+          "tap": "admins"
+        }
+      ],
+      "height": 900
+    },
+    "channel": {
+      "actions": [
+        {
+          "tap": "settings"
+        }
+      ],
+      "height": 700,
+      "state": {
+        "model": {
+          "ready": true,
+          "channel": true,
+          "admins": [
+            {
+              "id": "100",
+              "title": "Anna Petrova",
+              "creator": true
+            },
+            {
+              "id": "101",
+              "title": "Boris Ivanov",
+              "creator": false
+            }
+          ]
+        }
+      }
+    },
+    "manyAdmins": {
+      "height": 1400,
+      "actions": [
+        {
+          "tap": "admins"
+        },
+        {
+          "tap": "102"
+        }
+      ],
+      "state": {
+        "model": {
+          "ready": true,
+          "channel": false,
+          "admins": [
+            {
+              "id": "100",
+              "title": "Anna Petrova",
+              "creator": true
+            },
+            {
+              "id": "101",
+              "title": "Boris Ivanov",
+              "creator": false
+            },
+            {
+              "id": "102",
+              "title": "Chen Wei",
+              "creator": false
+            },
+            {
+              "id": "103",
+              "title": "Dana Scully",
+              "creator": false
+            },
+            {
+              "id": "104",
+              "title": "Eve Moneypenny",
+              "creator": false
+            },
+            {
+              "id": "105",
+              "title": "Fox Mulder",
+              "creator": false
+            },
+            {
+              "id": "106",
+              "title": "Gina Linetti",
+              "creator": false
+            },
+            {
+              "id": "107",
+              "title": "Hal Jordan",
+              "creator": false
+            },
+            {
+              "id": "108",
+              "title": "Iris West",
+              "creator": false
+            },
+            {
+              "id": "109",
+              "title": "Jack Ryan",
+              "creator": false
+            },
+            {
+              "id": "110",
+              "title": "Kara Danvers",
+              "creator": false
+            },
+            {
+              "id": "111",
+              "title": "Leo Fitz",
+              "creator": false
+            },
+            {
+              "id": "112",
+              "title": "Mia Wallace",
+              "creator": false
+            }
+          ]
+        }
+      },
+      "libraries": {
+        "account.config": {
+          "value": "999"
+        },
+        "peers.peer": {
+          "value": {
+            "id": "999",
+            "title": "Anti-Spam",
+            "role": "member"
+          }
+        }
+      }
+    },
+    "unchecked": {
+      "actions": [
+        {
+          "tap": "messages.check"
+        },
+        {
+          "tap": "messages"
+        },
+        {
+          "tap": "admins.check"
+        }
+      ],
+      "height": 900
+    },
+    "loading": {
+      "state": {
+        "model": {
+          "ready": false,
+          "channel": false,
+          "admins": []
+        }
+      }
+    }
+  },
+  "state": {
+    "model": {
+      "ready": true,
+      "channel": false,
+      "admins": [
+        {
+          "id": "100",
+          "title": "Anna Petrova",
+          "creator": true
+        },
+        {
+          "id": "101",
+          "title": "Boris Ivanov",
+          "creator": false
+        },
+        {
+          "id": "102",
+          "title": "Chen Wei",
+          "creator": false
+        }
+      ]
+    }
+  }
+}

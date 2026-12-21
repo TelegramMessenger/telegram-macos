@@ -60,15 +60,15 @@ public enum HLSFragmentTiming {
     private struct BoxReader {
         let bytes: Data
 
-        func u8(_ offset: Int) -> UInt8? {
-            guard offset >= 0, offset < self.bytes.count else {
+        func u8(_ offset: Int, in range: Range<Int>) -> UInt8? {
+            guard offset >= range.lowerBound, offset < range.upperBound, offset >= 0, offset < self.bytes.count else {
                 return nil
             }
             return self.bytes[self.bytes.startIndex + offset]
         }
 
-        func u32(_ offset: Int) -> UInt32? {
-            guard offset >= 0, offset <= self.bytes.count - 4 else {
+        func u32(_ offset: Int, in range: Range<Int>) -> UInt32? {
+            guard offset >= range.lowerBound, range.upperBound - offset >= 4, offset >= 0, offset <= self.bytes.count - 4 else {
                 return nil
             }
             let index = self.bytes.startIndex + offset
@@ -79,32 +79,31 @@ public enum HLSFragmentTiming {
             return value
         }
 
-        func u64(_ offset: Int) -> UInt64? {
-            guard let high = self.u32(offset), let low = self.u32(offset + 4) else {
+        func u64(_ offset: Int, in range: Range<Int>) -> UInt64? {
+            guard let high = self.u32(offset, in: range), let low = self.u32(offset + 4, in: range) else {
                 return nil
             }
             return (UInt64(high) << 32) | UInt64(low)
         }
 
-        func fourCC(_ offset: Int) -> String? {
-            guard offset >= 0, offset <= self.bytes.count - 4 else {
+        func fourCC(_ offset: Int, in range: Range<Int>) -> String? {
+            guard offset >= range.lowerBound, range.upperBound - offset >= 4, offset >= 0, offset <= self.bytes.count - 4 else {
                 return nil
             }
             let index = self.bytes.startIndex + offset
             return String(bytes: self.bytes[index ..< index + 4], encoding: .isoLatin1)
         }
 
-        // The boxes directly inside `range`, as (type, body range); nil when one runs past it.
         func children(_ range: Range<Int>) -> [(String, Range<Int>)]? {
             var result: [(String, Range<Int>)] = []
             var position = range.lowerBound
             while position + 8 <= range.upperBound {
-                guard var size = self.u32(position).map(Int.init), let type = self.fourCC(position + 4) else {
+                guard var size = self.u32(position, in: range).map(Int.init), let type = self.fourCC(position + 4, in: range) else {
                     return nil
                 }
                 var header = 8
                 if size == 1 {
-                    guard let large = self.u64(position + 8), large <= UInt64(Int.max) else {
+                    guard let large = self.u64(position + 8, in: range), large <= UInt64(Int.max) else {
                         return nil
                     }
                     size = Int(large)
@@ -144,7 +143,7 @@ public enum HLSFragmentTiming {
                     tracks.append(track)
                 } else if type == "mvex", let mvexChildren = self.children(body) {
                     for (childType, trex) in mvexChildren where childType == "trex" {
-                        guard let trackId = self.u32(trex.lowerBound + 4), let duration = self.u32(trex.lowerBound + 12) else {
+                        guard let trackId = self.u32(trex.lowerBound + 4, in: trex), let duration = self.u32(trex.lowerBound + 12, in: trex) else {
                             return nil
                         }
                         defaultDurations[trackId] = duration
@@ -211,23 +210,23 @@ public enum HLSFragmentTiming {
 
         func parseTrack(_ trak: Range<Int>) -> TrackHeader? {
             var track = TrackHeader()
-            guard let tkhd = self.child("tkhd", in: trak), let version = self.u8(tkhd.lowerBound), let trackId = self.u32(tkhd.lowerBound + (version == 1 ? 20 : 12)) else {
+            guard let tkhd = self.child("tkhd", in: trak), let version = self.u8(tkhd.lowerBound, in: tkhd), let trackId = self.u32(tkhd.lowerBound + (version == 1 ? 20 : 12), in: tkhd) else {
                 return nil
             }
             track.trackId = trackId
-            guard let mdia = self.child("mdia", in: trak), let mdhd = self.child("mdhd", in: mdia), let mdhdVersion = self.u8(mdhd.lowerBound), let timescale = self.u32(mdhd.lowerBound + (mdhdVersion == 1 ? 20 : 12)), timescale > 0, let hdlr = self.child("hdlr", in: mdia), let handler = self.fourCC(hdlr.lowerBound + 8) else {
+            guard let mdia = self.child("mdia", in: trak), let mdhd = self.child("mdhd", in: mdia), let mdhdVersion = self.u8(mdhd.lowerBound, in: mdhd), let timescale = self.u32(mdhd.lowerBound + (mdhdVersion == 1 ? 20 : 12), in: mdhd), timescale > 0, let hdlr = self.child("hdlr", in: mdia), let handler = self.fourCC(hdlr.lowerBound + 8, in: hdlr) else {
                 return nil
             }
             track.timescale = timescale
             track.handler = handler
-            if let minf = self.child("minf", in: mdia), let stbl = self.child("stbl", in: minf), let stsd = self.child("stsd", in: stbl), let entryCount = self.u32(stsd.lowerBound + 4), entryCount > 0 {
-                track.sampleEntry = self.fourCC(stsd.lowerBound + 12)
+            if let minf = self.child("minf", in: mdia), let stbl = self.child("stbl", in: minf), let stsd = self.child("stsd", in: stbl), let entryCount = self.u32(stsd.lowerBound + 4, in: stsd), entryCount > 0 {
+                track.sampleEntry = self.fourCC(stsd.lowerBound + 12, in: stsd)
                 if handler == "soun", track.sampleEntry == "mp4a", stsd.lowerBound + 8 <= stsd.upperBound, let entry = self.children(stsd.lowerBound + 8 ..< stsd.upperBound)?.first {
                     track.plainAACSampleRate = self.plainAACSampleRate(entry: entry.1)
                 }
             }
             if let edts = self.child("edts", in: trak), let elst = self.child("elst", in: edts) {
-                guard let version = self.u8(elst.lowerBound), let count = self.u32(elst.lowerBound + 4), count == 1 else {
+                guard let version = self.u8(elst.lowerBound, in: elst), let count = self.u32(elst.lowerBound + 4, in: elst), count == 1 else {
                     return nil
                 }
                 let entry = elst.lowerBound + 8
@@ -235,15 +234,15 @@ public enum HLSFragmentTiming {
                 let mediaTime: Int64?
                 let rateOffset: Int
                 if version == 1 {
-                    segmentDuration = self.u64(entry)
-                    mediaTime = self.u64(entry + 8).map { Int64(bitPattern: $0) }
+                    segmentDuration = self.u64(entry, in: elst)
+                    mediaTime = self.u64(entry + 8, in: elst).map { Int64(bitPattern: $0) }
                     rateOffset = entry + 16
                 } else {
-                    segmentDuration = self.u32(entry).map(UInt64.init)
-                    mediaTime = self.u32(entry + 4).map { Int64(Int32(bitPattern: $0)) }
+                    segmentDuration = self.u32(entry, in: elst).map(UInt64.init)
+                    mediaTime = self.u32(entry + 4, in: elst).map { Int64(Int32(bitPattern: $0)) }
                     rateOffset = entry + 8
                 }
-                guard segmentDuration == 0, let mediaTime, mediaTime >= 0, self.u32(rateOffset) == 0x00010000 else {
+                guard segmentDuration == 0, let mediaTime, mediaTime >= 0, self.u32(rateOffset, in: elst) == 0x00010000 else {
                     return nil
                 }
                 track.editMediaTime = mediaTime
@@ -256,12 +255,10 @@ public enum HLSFragmentTiming {
         // core coder or extension flag, and nothing after it but a sync extension that signals SBR as absent. Nil for
         // anything else, HE-AAC included.
         func plainAACSampleRate(entry: Range<Int>) -> Int? {
-            // SampleEntry (6 reserved, data reference index), AudioSampleEntry (version, 6 reserved, channel count,
-            // sample size, 4 reserved, sample rate), then its boxes.
-            guard entry.lowerBound + 28 <= entry.upperBound, self.u8(entry.lowerBound + 8) == 0, self.u8(entry.lowerBound + 9) == 0, let esds = self.child("esds", in: entry.lowerBound + 28 ..< entry.upperBound), esds.lowerBound + 4 <= esds.upperBound else {
+            guard entry.lowerBound + 28 <= entry.upperBound, self.u8(entry.lowerBound + 8, in: entry) == 0, self.u8(entry.lowerBound + 9, in: entry) == 0, let esds = self.child("esds", in: entry.lowerBound + 28 ..< entry.upperBound), esds.lowerBound + 4 <= esds.upperBound else {
                 return nil
             }
-            guard let es = self.descriptor(tag: 0x03, in: esds.lowerBound + 4 ..< esds.upperBound), let esFlags = self.u8(es.lowerBound + 2) else {
+            guard let es = self.descriptor(tag: 0x03, in: esds.lowerBound + 4 ..< esds.upperBound), let esFlags = self.u8(es.lowerBound + 2, in: es) else {
                 return nil
             }
             var position = es.lowerBound + 3
@@ -269,7 +266,7 @@ public enum HLSFragmentTiming {
                 position += 2
             }
             if esFlags & 0x40 != 0 {
-                guard let length = self.u8(position) else {
+                guard let length = self.u8(position, in: es) else {
                     return nil
                 }
                 position += 1 + Int(length)
@@ -277,7 +274,7 @@ public enum HLSFragmentTiming {
             if esFlags & 0x20 != 0 {
                 position += 2
             }
-            guard position <= es.upperBound, let decoderConfig = self.descriptor(tag: 0x04, in: position ..< es.upperBound), decoderConfig.lowerBound + 13 <= decoderConfig.upperBound, self.u8(decoderConfig.lowerBound) == 0x40, let config = self.descriptor(tag: 0x05, in: decoderConfig.lowerBound + 13 ..< decoderConfig.upperBound) else {
+            guard position <= es.upperBound, let decoderConfig = self.descriptor(tag: 0x04, in: position ..< es.upperBound), decoderConfig.lowerBound + 13 <= decoderConfig.upperBound, self.u8(decoderConfig.lowerBound, in: decoderConfig) == 0x40, let config = self.descriptor(tag: 0x05, in: decoderConfig.lowerBound + 13 ..< decoderConfig.upperBound) else {
                 return nil
             }
             var bits = BitReader(bytes: self.bytes, range: config)
@@ -292,16 +289,14 @@ public enum HLSFragmentTiming {
             return HLSFragmentTiming.aacSampleRates[frequencyIndex]
         }
 
-        // The body of the first descriptor in `range` (ISO 14496-1: a tag, then a size of up to four 7-bit bytes) if
-        // its tag is `tag`; nil when it runs past `range`.
         func descriptor(tag: UInt8, in range: Range<Int>) -> Range<Int>? {
-            guard range.lowerBound < range.upperBound, self.u8(range.lowerBound) == tag else {
+            guard range.lowerBound < range.upperBound, self.u8(range.lowerBound, in: range) == tag else {
                 return nil
             }
             var position = range.lowerBound + 1
             var size = 0
             for index in 0 ..< 4 {
-                guard position < range.upperBound, let byte = self.u8(position) else {
+                guard position < range.upperBound, let byte = self.u8(position, in: range) else {
                     return nil
                 }
                 position += 1
@@ -320,7 +315,7 @@ public enum HLSFragmentTiming {
         }
 
         func parseTrackFragment(_ traf: Range<Int>, defaultDurations: [UInt32: UInt32]) -> Fragment? {
-            guard let trafChildren = self.children(traf), let tfhd = trafChildren.first(where: { $0.0 == "tfhd" })?.1, let tfhdFlags = self.u32(tfhd.lowerBound).map({ $0 & 0x00ffffff }), let trackId = self.u32(tfhd.lowerBound + 4) else {
+            guard let trafChildren = self.children(traf), let tfhd = trafChildren.first(where: { $0.0 == "tfhd" })?.1, let tfhdFlags = self.u32(tfhd.lowerBound, in: tfhd).map({ $0 & 0x00ffffff }), let trackId = self.u32(tfhd.lowerBound + 4, in: tfhd) else {
                 return nil
             }
             var offset = tfhd.lowerBound + 8
@@ -332,29 +327,29 @@ public enum HLSFragmentTiming {
             }
             var defaultDuration = defaultDurations[trackId]
             if tfhdFlags & 0x8 != 0 {
-                guard let duration = self.u32(offset) else {
+                guard let duration = self.u32(offset, in: tfhd) else {
                     return nil
                 }
                 defaultDuration = duration
             }
-            guard let tfdt = trafChildren.first(where: { $0.0 == "tfdt" })?.1, let tfdtVersion = self.u8(tfdt.lowerBound) else {
+            guard let tfdt = trafChildren.first(where: { $0.0 == "tfdt" })?.1, let tfdtVersion = self.u8(tfdt.lowerBound, in: tfdt) else {
                 return nil
             }
             let baseDecodeTime: Int64
             if tfdtVersion == 1 {
-                guard let value = self.u64(tfdt.lowerBound + 4), value <= UInt64(Int64.max) else {
+                guard let value = self.u64(tfdt.lowerBound + 4, in: tfdt), value <= UInt64(Int64.max) else {
                     return nil
                 }
                 baseDecodeTime = Int64(value)
             } else {
-                guard let value = self.u32(tfdt.lowerBound + 4) else {
+                guard let value = self.u32(tfdt.lowerBound + 4, in: tfdt) else {
                     return nil
                 }
                 baseDecodeTime = Int64(value)
             }
             var fragment = Fragment(trackId: trackId, decodeEnd: baseDecodeTime)
             for (type, trun) in trafChildren where type == "trun" {
-                guard let header = self.u32(trun.lowerBound), let sampleCount = self.u32(trun.lowerBound + 4).map(Int.init) else {
+                guard let header = self.u32(trun.lowerBound, in: trun), let sampleCount = self.u32(trun.lowerBound + 4, in: trun).map(Int.init) else {
                     return nil
                 }
                 let flags = header & 0x00ffffff
@@ -365,7 +360,7 @@ public enum HLSFragmentTiming {
                 if flags & 0x4 != 0 {
                     position += 4
                 }
-                let bytesPerSample = [0x100, 0x200, 0x400, 0x800].filter { flags & $0 != 0 }.count * 4
+                let bytesPerSample = (((flags & 0x100) != 0 ? 4 : 0) + ((flags & 0x200) != 0 ? 4 : 0) + ((flags & 0x400) != 0 ? 4 : 0) + ((flags & 0x800) != 0 ? 4 : 0))
                 fragment.sampleCount += sampleCount
                 guard fragment.sampleCount <= HLSFragmentTiming.maximumSampleCount, position <= trun.upperBound, sampleCount * bytesPerSample <= trun.upperBound - position else {
                     return nil
@@ -373,7 +368,7 @@ public enum HLSFragmentTiming {
                 for _ in 0 ..< sampleCount {
                     var duration = defaultDuration
                     if flags & 0x100 != 0 {
-                        duration = self.u32(position)
+                        duration = self.u32(position, in: trun)
                         position += 4
                     }
                     if flags & 0x200 != 0 {
@@ -384,9 +379,7 @@ public enum HLSFragmentTiming {
                     }
                     var compositionOffset: Int64 = 0
                     if flags & 0x800 != 0 {
-                        // FFmpeg reads an offset as signed whatever the box version, and shifts every decode time by
-                        // the largest negative one.
-                        guard let value = self.u32(position), Int32(bitPattern: value) >= 0 else {
+                        guard let value = self.u32(position, in: trun), Int32(bitPattern: value) >= 0 else {
                             return nil
                         }
                         compositionOffset = Int64(value)

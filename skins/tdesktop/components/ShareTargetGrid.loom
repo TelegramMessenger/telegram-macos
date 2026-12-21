@@ -1,0 +1,34 @@
+component ShareTargetGrid(cells, highlighted = "") {
+    ZStack(alignment: .topLeading) {
+        if any(cells, c => c.kind == "topic" || c.kind == "ai") {
+            BuiltIn()
+        } else {
+            LazyGrid(columns: 4, spacing: 0, cellHeight: 108) {
+                for cell in filter(cells, c => c.kind != "separator") key cell.id {
+                    VStack(spacing: 0, alignment: .center) {
+                        ZStack {
+                            Circle().border("accentFill", 2).frame(width: 56, height: 56).opacity(cell.picked ? 1 : 0)
+                            if cell.avatar == "peerLook:saved" {
+                                SavedMessagesAvatar(size: cell.picked ? 48 : 56)
+                            } else {
+                                Avatar(image: cell.avatar, size: cell.picked ? 48 : 56)
+                            }
+                            ZStack {
+                                Circle().background("accentFill").border("card", 2).frame(width: 22, height: 22)
+                                Path("M0 4 L3.5 7.5 L11 0").border("accentText", 2).lineCap("round").lineJoin("round").frame(width: 11, height: 7.5)
+                            }.frame(width: 22, height: 22).margin(leading: 38, top: 38).opacity(cell.picked ? 1 : 0)
+                        }.frame(width: 56, height: 56).animation(duration: 0.15, curve: "easeOut")
+                        Text(cell.title).font(size: 11).color(cell.picked ? "accent" : "text").textAlign(.center).lineLimit(2).lineBreak(.tail)
+                            .padding(h: 3, top: 6).fillWidth()
+                        Spacer()
+                    }.padding(top: 6).frame(height: 108).fillWidth()
+                        .background(cell.id == highlighted ? "highlight" : "").cursor("pointingHand").pressScale(1)
+                        .accessibility(cell.title, role: "button", value: cell.picked ? l10n("VoiceOver.Common.Selected") : "")
+                        .onTap { emit("open", cell.id) }
+                        .onMenu { emit("menu", cell.id) }
+                        .id(cell.id)
+                }
+            }.padding(h: 13, top: 12, bottom: 6).fillWidth()
+        }
+    }.fillWidth()
+}

@@ -1,11 +1,10 @@
-import Foundation
 
-public enum ForumSidebarMenuAction: Equatable {
+enum ForumSidebarMenuAction: Equatable {
     case mute, newTopic, addMembers, markAllRead
 }
 
-public struct ForumSidebarMenuPolicy {
-    public static func actions(kind: ChatSidebarKind, canCreateTopics: Bool, canInviteMembers: Bool) -> [ForumSidebarMenuAction] {
+struct ForumSidebarMenuPolicy {
+    static func actions(kind: ChatSidebarKind, canCreateTopics: Bool, canInviteMembers: Bool) -> [ForumSidebarMenuAction] {
         switch kind {
         case .savedMessages:
             return []

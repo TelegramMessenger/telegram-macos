@@ -1,0 +1,220 @@
+title "ProxySettings.Title"
+meta rightButton = "more"
+meta boxHeaderHeight = 48
+meta fitLayer = ["maxListHeight": 492, "fixedBottom": 54]
+meta measureOutsideScrollState = "measureButtons"
+meta analytics = "settings.proxy"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import proxy
+import navigate
+import ui
+
+state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": proxySettingsLayout != 1]
+state measureButtons = proxySettingsLayout == 1
+state showUseCalls = true
+state settings = ["enabled": false, "selectedKind": nil, "serverCount": 0, "calls": false] from proxy.settings()
+state known = ["saved": [], "active": nil] from proxy.servers()
+
+func serverList(known) {
+    let saved = unique(known.saved)
+    return known.active == nil || any(saved, s => s.id == known.active.id) ? saved : [known.active] + saved
+}
+func active() = settings.enabled && settings.selectedKind != nil
+func callsAllowed() = !active() || (settings.selectedKind != "mtp" && settings.selectedKind != "web")
+
+func proxyConnectionState(server) {
+    if server.active { return server.network == "online" || server.network == "updating" ? "online" : "connecting" }
+    return server.availability ?? "untested"
+}
+func proxyConnectionStatus(server, phase) {
+    if phase == "online" { return l10n("ConnectingStatus.online") }
+    if phase == "connecting" { return l10n("ConnectingStatus.connecting") + "…" }
+    if phase == "available" { return l10n("ProxySettings.Item.Available", str(parseInt(server.seconds * 1000))) }
+    if phase == "checking" { return l10n("ProxySettings.Item.Checking") + "…" }
+    return phase == "unavailable" ? l10n("ProxySettings.Item.NotAvailable") : l10n("ProxySettings.Web.NotTested")
+}
+
+component ProxyRow(server, last) {
+    let kind = server.kind == "mtp" ? l10n("ProxySettings.MTP") : (server.kind == "web" ? l10n("ProxySettings.WEB") : l10n("ProxySettings.Socks5"))
+    let endpoint = server.address != "" ? server.address : server.host + ":" + server.port
+    if measureButtons {
+        let phase = proxyConnectionState(server)
+        let status = proxyConnectionStatus(server, phase)
+        let tone = ["online": "accent", "available": "positive", "unavailable": "destructive"]
+        PressRow {
+            HStack(spacing: 0) {
+                ZStack {
+                    if phase == "connecting" {
+                        BusyIndicator(variant: .standard, tone: .indicator).frame(width: 22, height: 22)
+                    } else { DesktopRadio(selected: server.selected || server.active) }
+                }.frame(width: 22, height: 22).margin(trailing: 10)
+                VStack(spacing: 2, alignment: .leading) {
+                    RichLabel(spans: [["text": kind + " "], ["text": endpoint, "tone": "secondary"]], role: .headline).lineLimit(1)
+                    HStack(spacing: 0) {
+                        if phase == "checking" { BusyIndicator(variant: .standard, tone: .secondary).frame(width: 8, height: 8).margin(leading: 2, trailing: 6) }
+                        Label(text: status, role: .primary, tone: tone[phase] ?? "secondary").lineLimit(1)
+                    }
+                }.fillWidth()
+                DesktopMoreGlyph().frame(width: 44, height: 54)
+                    .onTap { proxyMenu(server) }.id("more:" + server.id).accessibility(l10n("VoiceOver.Common.More"), role: "button")
+            }.padding(leading: 22, trailing: 8).frame(height: 56).fillWidth()
+        }.onTap { proxy.connect(server.id) }.onMenu { proxyMenu(server) }.id(server.id)
+            .accessibility(kind + " " + endpoint, role: "buttonWithChildren", value: status)
+            .accessibilityAction([l10n("VoiceOver.Common.Edit"), l10n("VoiceOver.Common.Delete")]) {
+                if action == 0 { proxy.edit(server.id) } else { proxy.remove(server.id) }
+            }
+    } else {
+        let status = lower(kind) + ": " + (
+            server.active ? (
+                server.network == "connecting" || server.network == "waitingForNetwork" ? l10n("ConnectingStatus.connecting") : (
+                    server.availability == "available" ? l10n("ProxySettings.Item.ConnectedPing", str(parseInt(server.seconds * 1000))) : l10n("ProxySettings.Item.Connected")
+                )
+            ) : (
+                server.availability == "available" ? l10n("ProxySettings.Item.Available", str(parseInt(server.seconds * 1000))) : (
+                    server.availability == "checking" ? l10n("ProxySettings.Item.Checking") : (
+                        server.kind == "web" ? l10n("ProxySettings.Web.NotTested") : l10n("ProxySettings.Item.NeverConnected")
+                    )
+                )
+            )
+        )
+        ProxyConnectionRow {
+            ZStack(alignment: .leading) {
+                if server.active && (server.network == "connecting" || server.network == "waitingForNetwork") {
+                    BusyIndicator(variant: .standard, tone: .indicator).frame(width: 23, height: 22).padding(leading: 3, top: 2).accessibility("", role: "none")
+                } else {
+                    if server.selected && !server.active { Icon(name: "icon.proxyNextWaitingListItem").padding(top: 2) } else { if server.active { Icon(name: "icon.proxyConnectedListItem").padding(top: 2) } }
+                }
+            }.frame(width: 33)
+            VStack(spacing: 0, alignment: .leading) {
+                if server.address != "" {
+                    Label(text: server.address, role: .headline).lineLimit(1).accessibility("", role: "none")
+                } else {
+                    Label(text: "**" + server.host + "**:" + server.port, role: .secondary).markdown(["weight": "medium", "color": "text"]).lineLimit(1).accessibility("", role: "none")
+                }
+                Spacer()
+                Label(text: status, role: .secondary, tone: server.active && (server.network == "online" || server.network == "updating") ? "accent" : (!server.active && server.availability == "unavailable" ? "destructive" : "secondary")).lineLimit(1).accessibility("", role: "none")
+            }.padding(top: 7, bottom: 6).fillHeight()
+            Spacer()
+            ZStack(alignment: .leading) {
+                Icon(name: "icon.proxyDeleteListItem").padding(leading: 10, top: 2).margin(leading: 30)
+                    .onTap { proxy.remove(server.id) }.accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
+                Icon(name: "icon.proxyInfoListItem").padding(top: 2)
+                    .onTap { proxy.edit(server.id) }.accessibility(l10n("VoiceOver.Common.Info"), role: "button")
+            }
+        }.onTap { proxy.connect(server.id) }.id(server.id)
+            .accessibility(server.address != "" ? server.address : server.host + ":" + server.port, role: "buttonWithChildren", value: status)
+            .accessibilityAction([l10n("VoiceOver.Common.Info"), l10n("VoiceOver.Common.Delete")]) {
+                if action == 0 { proxy.edit(server.id) } else { proxy.remove(server.id) }
+            }
+        if !last { RowSeparator(inset: 30).margin(trailing: -14) }
+    }
+}
+
+func proxyTopActions() {
+    let add = ["id": "import", "title": l10n("ProxySettings.AddFromClipboard"), "icon": "menu_note_download"]
+    let remove = ["id": "removeAll", "title": l10n("ChatToolsActions.DeleteAll"), "icon": "menu_delete", "destructive": true]
+    return count(serverList(known)) == 0 ? [add] : [add, remove]
+}
+on appear() { more["hidden"] = !measureButtons }
+on rightButton() { if measureButtons { ui.menu("proxyMore", proxyTopActions()) } }
+on proxyMore(choice) {
+    if choice == "import" { proxy.importClipboard() }
+    if choice == "removeAll" {
+        ui.confirm("removeConfirmed", l10n("ProxySettings.Title"), l10n("ProxySettings.RemoveAllPrompt"), l10n("ChatToolsActions.DeleteAll"))
+    }
+}
+on removeConfirmed() { for server in serverList(known) { proxy.remove(server.id) } }
+on proxyImportFailed() { ui.toast(l10n("ProxySettings.InvalidClipboard")) }
+
+func proxyMenu(server) {
+    ui.menu("proxyAction", [
+        ["id": ["id": server.id, "edit": true], "title": l10n("VoiceOver.Common.Edit"), "icon": "menu_edit"],
+        ["id": ["id": server.id, "edit": false], "title": l10n("VoiceOver.Common.Delete"), "icon": "menu_delete", "destructive": true]
+    ])
+}
+
+on proxyAction(choice) {
+    if choice != nil {
+        if choice.edit { proxy.edit(choice.id) } else { proxy.remove(choice.id) }
+    }
+}
+
+if measureButtons {
+    let servers = serverList(known)
+    ChromeFill {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 0, alignment: .leading) {
+                    for option in ["disable", "enable"] key option {
+                        FlatSettingsRow(id: option, height: 33) {
+                            DesktopRadio(selected: active() == (option == "enable"))
+                            Spacer().frame(width: 10)
+                            Label(text: l10n(option == "disable" ? "ProxySettings.DisableProxy" : "ProxySettings.CustomProxy"), role: .list)
+                            Spacer()
+                        }.onTap {
+                            if option == "disable" { if active() { proxy.disable() } }
+                            else if !active() { if count(servers) == 0 { proxy.edit("") } else { proxy.enable() } }
+                        }
+                    }
+                    if showUseCalls {
+                        FlatSettingsRow(id: "calls", height: 35, enabled: callsAllowed()) {
+                            BoxCheckbox(selected: settings.calls && callsAllowed(), enabled: callsAllowed())
+                            Spacer().frame(width: 10)
+                            Label(text: l10n("ProxySettings.UseForCalls"), role: .list, tone: callsAllowed() ? "text" : "secondary")
+                            Spacer()
+                        }.onTap { if callsAllowed() { proxy.useForCalls(!settings.calls) } }
+                            .accessibility(l10n("ProxySettings.UseForCalls"), role: "checkBox", value: settings.calls && callsAllowed())
+                    }
+                    Surface(role: "highlight") {
+                        Label(text: l10n("ProxySettings.Description"), role: .secondary)
+                            .padding(leading: 22, top: 7, trailing: 22, bottom: 14).fillWidth()
+                    }
+                    VStack(spacing: 0, alignment: .leading) {
+                        Spacer().frame(height: 8)
+                        if count(servers) == 0 {
+                            Label(text: l10n("ProxySettings.EmptyServers"), role: .secondary).textAlign(.center).padding(h: 22).fillWidth().margin(top: 48)
+                        } else {
+                            for server, i in servers key server.id {
+                                ProxyRow(server: server, last: i == count(servers) - 1)
+                            }
+                        }
+                        Spacer().frame(height: 8)
+                    }.justify(.start).frame(minHeight: 168).fillWidth().id("serverList")
+                }.fillWidth()
+            }.fillHeight()
+            HStack(spacing: 6) {
+                Spacer()
+                ActionButton(variant: .dialog, title: l10n("VoiceOver.Common.Close")).onTap { navigate.back() }.id("close")
+                ActionButton(variant: .dialog, title: l10n("ProxySettings.AddServer")).onTap { proxy.edit("") }.id("add")
+            }.padding(trailing: 10).frame(height: 54).fillWidth()
+        }.fillHeight().fillWidth()
+    }
+} else {
+    SettingsPage(sections: [
+        ["rows": [["kind": "enable", "id": "enable"], ["kind": "calls", "id": "calls", "hidden": !showUseCalls]]],
+        ["id": "servers"]
+    ]) {
+        slot row(r) {
+            if r.id == "enable" {
+                SwitchRow(title: l10n("ProxySettings.Enable"), on: active(), id: "enable", enabled: settings.serverCount > 0 || active()).onTap { if settings.enabled { proxy.disable() } else { proxy.enable() } }
+            } else {
+                SwitchRow(title: l10n("ProxySettings.UseForCalls"), on: settings.calls && callsAllowed(), id: "calls", enabled: callsAllowed()).onTap { if callsAllowed() { proxy.useForCalls(!settings.calls) } }
+            }
+        }
+        slot section(s) {
+            let servers = serverList(known)
+            Card {
+                AddProxyRow(title: l10n("ProxySettings.AddProxy")).onTap { proxy.edit("") }.id("add")
+                if count(servers) > 0 { RowSeparator(inset: 30) }
+                List(spacing: 0) {
+                    for server, i in servers key server.id {
+                        ProxyRow(server: server, last: i == count(servers) - 1)
+                    }
+                }
+            }
+        }
+    }
+}

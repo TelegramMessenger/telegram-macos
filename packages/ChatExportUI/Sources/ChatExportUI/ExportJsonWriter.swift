@@ -1,21 +1,21 @@
 import Foundation
 
-public final class ExportJsonWriter {
+final class ExportJsonWriter {
     private let baseURL: URL
     private let url: URL
     private var handle: FileHandle?
-    public private(set) var writeError: Error?
+    private(set) var writeError: Error?
 
     private var chatsOpen = false
     private var chatsListNeedsComma = false
     private var messagesNeedComma = false
 
-    public init(baseURL: URL) {
+    init(baseURL: URL) {
         self.baseURL = baseURL
         self.url = baseURL.appendingPathComponent("result.json")
     }
 
-    public func begin(about: String) throws {
+    func begin(about: String) throws {
         try FileManager.default.createDirectory(at: baseURL, withIntermediateDirectories: true, attributes: nil)
         FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil)
         handle = try FileHandle(forWritingTo: url)
@@ -23,34 +23,34 @@ public final class ExportJsonWriter {
         write("\"about\": \(jsonScalar(about))")
     }
 
-    public func writeSection(_ key: String, object: Any) {
+    func writeSection(_ key: String, object: Any) {
         write(",\n\(jsonScalar(key)): \(serialize(object))")
     }
 
-    public func beginChats(about: String) {
+    func beginChats(about: String) {
         write(",\n\"chats\": {\n\"about\": \(jsonScalar(about)),\n\"list\": [")
         chatsOpen = true
         chatsListNeedsComma = false
     }
 
-    public func beginChat(name: String, type: String, id: Int64) {
+    func beginChat(name: String, type: String, id: Int64) {
         write(chatsListNeedsComma ? ",\n" : "\n")
         chatsListNeedsComma = true
         write("{\n\"name\": \(jsonScalar(name)),\n\"type\": \(jsonScalar(type)),\n\"id\": \(id),\n\"messages\": [")
         messagesNeedComma = false
     }
 
-    public func appendMessage(_ object: [String: Any]) {
+    func appendMessage(_ object: [String: Any]) {
         write(messagesNeedComma ? ",\n" : "\n")
         messagesNeedComma = true
         write(serialize(object))
     }
 
-    public func endChat() {
+    func endChat() {
         write("]\n}")
     }
 
-    public func endChats() {
+    func endChats() {
         if chatsOpen {
             write("\n]\n}")
             chatsOpen = false
@@ -58,7 +58,7 @@ public final class ExportJsonWriter {
     }
 
     @discardableResult
-    public func finish() -> URL {
+    func finish() -> URL {
         endChats()
         write("\n}\n")
         handle?.closeFile()
@@ -104,20 +104,15 @@ public final class ExportJsonWriter {
             return
         }
         do {
-            try Data(string.utf8).withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-                guard let baseAddress = bytes.baseAddress else {
-                    return
-                }
-                var offset = 0
-                while offset < bytes.count {
-                    let written = Darwin.write(handle.fileDescriptor, baseAddress.advanced(by: offset), bytes.count - offset)
-                    if written > 0 {
-                        offset += written
-                    } else if written < 0 && errno == EINTR {
-                        continue
-                    } else {
-                        throw NSError(domain: NSPOSIXErrorDomain, code: Int(written < 0 ? errno : EIO))
-                    }
+            var pending = Array(string.utf8)
+            while !pending.isEmpty {
+                let written = Darwin.write(handle.fileDescriptor, pending, pending.count)
+                if written > 0 {
+                    pending = written == pending.count ? [] : Array(pending[written...])
+                } else if written < 0 && errno == EINTR {
+                    continue
+                } else {
+                    throw NSError(domain: NSPOSIXErrorDomain, code: Int(written < 0 ? errno : EIO))
                 }
             }
         } catch {

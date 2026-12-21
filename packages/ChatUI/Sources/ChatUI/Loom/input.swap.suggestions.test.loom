@@ -1,0 +1,89 @@
+test "eligibility follows the setting and the chat relationship" {
+    handle("eligibility", args: [false, false, false, true])
+    expect(!permitted)
+    handle("eligibility", args: [false, true, false, true])
+    expect(permitted)
+    handle("eligibility", args: [false, false, true, true])
+    expect(permitted)
+    handle("eligibility", args: [false, true, true, false])
+    expect(!permitted)
+    handle("eligibility", args: [true, false, false, false])
+    expect(permitted)
+}
+
+test "matching recent files come first and duplicate files keep their first eligible source" {
+    handle("rank", args: [["installed", "both", "installed2"], [
+        ["id": "featured", "alt": "😢"], ["id": "featured", "alt": "🙂"],
+        ["id": "both", "alt": "🙂"], ["id": "other", "alt": "🙂"], ["id": "noAlt", "alt": nil],
+    ], ["featured", "both"], "🙂"])
+    expect(ranked == [4, 1, 0, 2, 6])
+    handle("rank", args: [[], [], ["featured"], "🙂"])
+    expect(ranked == [])
+}
+
+test "popup centers on the glyph and clamps the notch at both edges" {
+    handle("place", args: [100, 80, 300, true, true, true,
+        [["id": "1", "media": "swapClue:1:r", "alt": "🙂"], ["id": "2", "media": "swapClue:2:r", "stickerText": "🙂"], ["id": "3", "media": "swapClue:3:r"]]])
+    expectEvent("placement", args: [["x": 35, "y": 25, "w": 130, "h": 55, "visible": true, "move": false]])
+    expect(bubble.width == 120 && bubble.notch == 50 && !bubble.animated && appearing && appearRun == 1)
+    expect(element("swap.popup").exists && element("swap.bubble").exists && element("swap.3").exists)
+    tap("swap.2")
+    expectEvent("select", args: ["2"])
+
+    handle("place", args: [2, 80, 300, true, true, false, nil])
+    expectEvent("placement", args: [["x": 10, "y": 25, "w": 130, "h": 55, "visible": true, "move": true]])
+    expect(bubble.notch == 10 && bubble.animated && appearRun == 1)
+
+    handle("place", args: [298, 80, 300, false, false, false, nil])
+    expectEvent("placement", args: [["x": 160, "y": 25, "w": 130, "h": 55, "visible": false, "move": false]])
+    expect(bubble.notch == 91 && !bubble.animated)
+}
+
+test "long suggestion strips retain the horizontal scroll viewport" {
+    handle("place", args: [170, 100, 340, true, false, false, [["id": "1"], ["id": "2"], ["id": "3"], ["id": "4"], ["id": "5"], ["id": "6"]]])
+    expect(bubble.width == 220)
+    expect(element("swap.list").frame == ["x": 0.0, "y": 0.0, "width": 220.0, "height": 40.0])
+}
+
+test "replacement walks a UTF-16 run and stops at the first animated or mismatching span" {
+    handle("beginReplacement", args: [23, 11, true])
+    expect(replacementRun.next == 23)
+    handle("replacementCandidate", args: [true, false])
+    expect(replacementRun == ["start": 23, "length": 11, "count": 1, "next": 12])
+    handle("replacementCandidate", args: [true, false])
+    expect(replacementRun == ["start": 12, "length": 11, "count": 2, "next": 1])
+    handle("replacementCandidate", args: [true, true])
+    expect(replacementRun == ["start": 12, "length": 11, "count": 2, "next": nil])
+    handle("replacementCandidate", args: [true, false])
+    expect(replacementRun.count == 2)
+
+    handle("beginReplacement", args: [3, 2, true])
+    handle("replacementCandidate", args: [true, false])
+    handle("replacementCandidate", args: [false, false])
+    expect(replacementRun == ["start": 3, "length": 2, "count": 1, "next": nil])
+}
+
+test "denied selection clears the previous draft plan" {
+    handle("beginReplacement", args: [8, 2, true])
+    handle("replacementCandidate", args: [true, false])
+    expect(replacementRun.count == 1)
+    handle("beginReplacement", args: [4, 2, false])
+    expect(replacementRun == nil)
+    handle("replacementCandidate", args: [true, false])
+    expect(replacementRun == nil)
+
+    handle("beginReplacement", args: [0, 1, true])
+    handle("replacementCandidate", args: [true, false])
+    expect(replacementRun == ["start": 0, "length": 1, "count": 1, "next": nil])
+}
+
+test "zero matches and empty queries still return an insertion plan" {
+    handle("beginReplacement", args: [8, 2, true])
+    handle("replacementCandidate", args: [true, true])
+    expect(replacementRun == ["start": 8, "length": 2, "count": 0, "next": nil])
+
+    handle("beginReplacement", args: [2, 0, true])
+    expect(replacementRun == ["start": 2, "length": 0, "count": 0, "next": nil])
+    handle("replacementCandidate", args: [true, false])
+    expect(replacementRun.count == 0)
+}

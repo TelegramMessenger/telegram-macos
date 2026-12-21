@@ -1,71 +1,151 @@
 import Cocoa
-import LoomNative
+import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore
+import LoomUI
 import CoreGraphics
 import QuartzCore
 import TelegramCore
-import SwiftSignalKit
-import LottiePlayer
 import TelegramContext
 import TelegramTheme
 
-public func PlayConfetti(for window: Window, playEffect: Bool = false, stars: Bool = false) {
-    let contentView = window.contentView!
-    
-    contentView.addSubview(ConfettiView(frame: contentView.bounds, stars: stars))
-    
+public func PlayConfetti(for window: Window, playEffect _: Bool = false, stars: Bool = false) {
+    guard let content = window.contentView, content.bounds.width >= 1, content.bounds.height >= 1 else { return }
+    content.wantsLayer = true
+    let surface = SimpleLayer(frame: content.bounds)
+    surface.isGeometryFlipped = !content.isFlipped
+    surface.masksToBounds = true
+    content.layer?.addSublayer(surface)
+    let burst = Confetti(surface: surface, stars: stars)
+    surface.didExitHierarchy = { burst.stop() }
 }
-
 
 private struct Vector2 {
-    public var x: Float
-    public var y: Float
+    var x: Float
+    var y: Float
 }
-
-private final class NullActionClass: NSObject, CAAction {
-    @objc public func run(forKey event: String, object anObject: Any, arguments dict: [AnyHashable : Any]?) {
-    }
-}
-
-private let nullAction = NullActionClass()
 
 private final class ParticleLayer: SimpleLayer {
-    public let mass: Float
-    public var velocity: Vector2
-    public var angularVelocity: Float
-    public var rotationAngle: Float = 0.0
-    
-    public init(image: CGImage, size: CGSize, position: CGPoint, mass: Float, velocity: Vector2, angularVelocity: Float) {
+    let mass: Float
+    var velocity: Vector2
+    var angularVelocity: Float
+    var rotationAngle: Float = 0.0
+
+    init(size: CGSize, position: CGPoint, mass: Float, velocity: Vector2, angularVelocity: Float) {
         self.mass = mass
         self.velocity = velocity
         self.angularVelocity = angularVelocity
-        
         super.init()
-        
-        self.contents = image
         self.bounds = CGRect(origin: CGPoint(), size: size)
         self.position = position
     }
-    
-    public required convenience init?(coder: NSCoder) {
+
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-    
-    public override func action(forKey event: String) -> CAAction? {
-        return nullAction
     }
 }
 
-public final class ConfettiView: View {
-    private var particles: [ParticleLayer] = []
-    private var displayLink: ConstantDisplayLinkAnimator?
+private func particleSlowdown(time: Float, dt: Float, start: Float, duration: Float) -> (dt: Float, damping: Float)? {
+    guard time >= start && time <= start + duration else {
+        return nil
+    }
+    let timestamp: Float = time - start
+    let rampInDuration: Float = 0.15
+    let rampOutDuration: Float = 0.5
+    let transition: Float
+    if timestamp < rampInDuration {
+        transition = timestamp / rampInDuration
+    } else if timestamp >= duration - rampOutDuration {
+        let reverseTransition = (timestamp - (duration - rampOutDuration)) / rampOutDuration
+        transition = 1.0 - reverseTransition
+    } else {
+        transition = 1.0
+    }
+    let slowdownFactor: Float = 0.3 * transition + 1.0 * (1.0 - transition)
+    let dampingFactor: Float = 0.94 * transition + 1.0 * (1.0 - transition)
+    return (dt * slowdownFactor, dampingFactor)
+}
+
+private final class ParticleAnimation {
+    enum Effect {
+        case confetti
+        case strike
+    }
+
+    private let effect: Effect
+    var particles: [ParticleLayer] = []
+    private var time: Float = 0
+
+    init(_ effect: Effect) {
+        self.effect = effect
+    }
+
+    func advance(_ duration: CGFloat, boundsHeight: CGFloat, frameHeight: CGFloat) -> Bool {
+        let currentTime = time
+        let elapsed = Float(duration)
+        time += elapsed
+        let frames = Float(duration * 60)
+        let start: Float = effect == .confetti ? 0.27 : 0.05
+        let length: Float = effect == .confetti ? 0.9 : 0.2
+        let launching = effect == .strike && currentTime < start
+        let (dt, damping) = particleSlowdown(time: currentTime, dt: elapsed, start: start, duration: length) ?? (elapsed, launching ? 1.05 : 1)
+        let decay = pow(damping, frames)
+        let bottom = boundsHeight + (effect == .confetti ? 30 : 0)
+        var finished = true
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let turbulence: [Float] = effect == .confetti ? (0..<20).map { _ in Float.random(in: -9..<9) } : []
+        for (index, particle) in particles.enumerated() {
+            var velocity = particle.velocity
+            var position = particle.position
+            position.x += CGFloat(velocity.x * dt)
+            position.y += CGFloat(velocity.y * dt)
+            particle.position = position
+            switch effect {
+            case .confetti:
+                particle.rotationAngle += particle.angularVelocity * dt
+                particle.transform = CATransform3DMakeRotation(CGFloat(particle.rotationAngle), 0, 0, 1)
+                velocity.y += 9.8 * particle.mass * dt
+                velocity.x += turbulence[index % turbulence.count] * frames.squareRoot()
+            case .strike:
+                if launching {
+                    let y = -Float.random(in: 40..<50)
+                    let x = arc4random64() % 2 == 0 ? -Float.random(in: 5..<10) : Float.random(in: 5..<10)
+                    velocity.x += x * particle.mass * dt
+                    velocity.y += y * particle.mass * dt
+                } else {
+                    velocity.y += 6 * particle.mass * dt
+                }
+                var scale: CGFloat = 1
+                if position.y > frameHeight / 2, currentTime > start + length + 0.35 {
+                    scale -= (position.y - frameHeight / 2) / (frameHeight / 3)
+                }
+                let appear = CustomReactionStrikeLayer.appearance(time: currentTime)
+                particle.transform = CATransform3DMakeScale(scale * appear, scale * appear, scale)
+                particle.opacity = Float(scale)
+            }
+            if position.y > 0 {
+                velocity.x *= decay
+                velocity.y *= decay
+            }
+            particle.velocity = velocity
+            if position.y < bottom {
+                finished = false
+            }
+        }
+        CATransaction.commit()
+        return finished
+    }
+}
+
+private final class Confetti {
+    private weak var surface: SimpleLayer?
+    private let particleAnimation = ParticleAnimation(.confetti)
+    private var displayLink: LoomFrameLink?
     
-    private var localTime: Float = 0.0
     
-    
-    public required init(frame: CGRect, stars: Bool) {
-        super.init(frame: frame)
-        
-        self.isEventLess = true
+    init(surface: SimpleLayer, stars: Bool) {
+        self.surface = surface
+        let frame = surface.bounds
         
         let colors: [NSColor] = ([
             0x56CE6B,
@@ -73,30 +153,10 @@ public final class ConfettiView: View {
             0x1E9AFF,
             0xFF8724
             ] as [UInt32]).map(NSColor.init(rgb:)).map { presentation.contentFilter.apply($0) }
-        let imageSize = CGSize(width: 8.0, height: 8.0)
-        var images: [(CGImage, CGSize)] = []
-        for imageType in 0 ..< 2 {
-            for color in colors {
-                if imageType == 0 {
-                    if stars {
-                        images.append((TelegramThemeHooks.shared.image(.iconPeerPremium).precomposed(color), NSMakeSize(12, 12)))
-                    } else {
-                        images.append((generateFilledCircleImage(diameter: imageSize.width, color: color), imageSize))
-                    }
-                } else {
-                    let spriteSize = CGSize(width: 2.0, height: 6.0)
-                    images.append((generateImage(spriteSize, opaque: false, rotatedContext: { size, context in
-                        context.clear(CGRect(origin: CGPoint(), size: size))
-                        context.setFillColor(color.cgColor)
-                        context.fillEllipse(in: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: size.width, height: size.width)))
-                        context.fillEllipse(in: CGRect(origin: CGPoint(x: 0.0, y: size.height - size.width), size: CGSize(width: size.width, height: size.width)))
-                        context.fill(CGRect(origin: CGPoint(x: 0.0, y: size.width / 2.0), size: CGSize(width: size.width, height: size.height - size.width)))
-                    })!, spriteSize))
-                }
-            }
-        }
-        let imageCount = images.count
-        
+        let star = stars ? TelegramThemeHooks.shared.image(.iconPeerPremium)._cgImage : nil
+        let largeSize = stars ? CGSize(width: 12, height: 12) : CGSize(width: 8, height: 8)
+        let sprites = colors.map { ($0, largeSize, star) } + colors.map { ($0, CGSize(width: 2, height: 6), nil as CGImage?) }
+
         let originXRange = 0 ..< Int(frame.width)
         let originYRange = Int(-frame.height) ..< Int(0)
         let topMassRange: Range<Float> = 40.0 ..< 50.0
@@ -105,11 +165,9 @@ public final class ConfettiView: View {
         let sizeVariation = Float(0.8) ..< Float(1.6)
         
         for i in 0 ..< 70 {
-            let (image, size) = images[i % imageCount]
+            let (color, size, mask) = sprites[i % sprites.count]
             let sizeScale = CGFloat(Float.random(in: sizeVariation))
-            let particle = ParticleLayer(image: image, size: CGSize(width: size.width * sizeScale, height: size.height * sizeScale), position: CGPoint(x: CGFloat(Int.random(in: originXRange)), y: CGFloat(Int.random(in: originYRange))), mass: Float.random(in: topMassRange), velocity: Vector2(x: 0.0, y: Float.random(in: velocityYRange)), angularVelocity: Float.random(in: angularVelocityRange))
-            self.particles.append(particle)
-            self.layer?.addSublayer(particle)
+            self.add(ParticleLayer(size: CGSize(width: size.width * sizeScale, height: size.height * sizeScale), position: CGPoint(x: CGFloat(Int.random(in: originXRange)), y: CGFloat(Int.random(in: originYRange))), mass: Float.random(in: topMassRange), velocity: Vector2(x: 0.0, y: Float.random(in: velocityYRange)), angularVelocity: Float.random(in: angularVelocityRange)), color: color, mask: mask)
         }
         
         let sideMassRange: Range<Float> = 100.0 ..< 110.0
@@ -132,442 +190,107 @@ public final class ConfettiView: View {
                 let velocityAngle = Float.random(in: sideOriginVelocityAngleRange)
                 let velocityX = sideSign * velocityValue * sinf(velocityAngle)
                 let velocityY = velocityValue * cosf(velocityAngle)
-                let (image, size) = images[i % imageCount]
+                let (color, size, mask) = sprites[i % sprites.count]
                 let sizeScale = CGFloat(Float.random(in: sizeVariation))
-                let particle = ParticleLayer(image: image, size: CGSize(width: size.width * sizeScale, height: size.height * sizeScale), position: CGPoint(x: originX + offsetX, y: CGFloat(Float.random(in: sideOriginYRange))), mass: Float.random(in: sideMassRange), velocity: Vector2(x: velocityX, y: velocityY), angularVelocity: Float.random(in: angularVelocityRange))
-                self.particles.append(particle)
-                self.layer?.addSublayer(particle)
+                self.add(ParticleLayer(size: CGSize(width: size.width * sizeScale, height: size.height * sizeScale), position: CGPoint(x: originX + offsetX, y: CGFloat(Float.random(in: sideOriginYRange))), mass: Float.random(in: sideMassRange), velocity: Vector2(x: velocityX, y: velocityY), angularVelocity: Float.random(in: angularVelocityRange)), color: color, mask: mask)
             }
         }
         
-        self.displayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] duration in
-            self?.step(duration)
+        self.displayLink = LoomScreenFrames.shared.link(maxFps: 0, paused: true, { [weak self] duration in
+            guard let self, let surface = self.surface else { return }
+            if self.particleAnimation.advance(duration, boundsHeight: surface.bounds.height, frameHeight: surface.frame.height) {
+                self.stop()
+                surface.removeFromSuperlayer()
+            }
         })
         
         self.displayLink?.isPaused = false
     }
-    
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    private func step(_ duration: CGFloat) {
-        var haveParticlesAboveGround = false
-        let minPositionY: CGFloat = 0.0
-        let maxPositionY = self.bounds.height + 30.0
-        let currentTime = self.localTime
-        let dt = Float(duration)
-        let frames = Float(FrameStep.scale(duration))
-        let slowdownDt: Float
-        let slowdownStart: Float = 0.27
-        let slowdownDuration: Float = 0.9
-        let damping: Float
-        if currentTime >= slowdownStart && currentTime <= slowdownStart + slowdownDuration {
-            let slowdownTimestamp: Float = currentTime - slowdownStart
-            
-            let slowdownRampInDuration: Float = 0.15
-            let slowdownRampOutDuration: Float = 0.5
-            let slowdownTransition: Float
-            if slowdownTimestamp < slowdownRampInDuration {
-                slowdownTransition = slowdownTimestamp / slowdownRampInDuration
-            } else if slowdownTimestamp >= slowdownDuration - slowdownRampOutDuration {
-                let reverseTransition = (slowdownTimestamp - (slowdownDuration - slowdownRampOutDuration)) / slowdownRampOutDuration
-                slowdownTransition = 1.0 - reverseTransition
-            } else {
-                slowdownTransition = 1.0
-            }
-            
-            let slowdownFactor: Float = 0.3 * slowdownTransition + 1.0 * (1.0 - slowdownTransition)
-            slowdownDt = dt * slowdownFactor
-            let dampingFactor: Float = 0.94 * slowdownTransition + 1.0 * (1.0 - slowdownTransition)
-            damping = dampingFactor
+
+    private func add(_ particle: ParticleLayer, color: NSColor, mask: CGImage?) {
+        particle.backgroundColor = color.cgColor
+        if let mask {
+            let shape = SimpleLayer()
+            shape.frame = particle.bounds
+            shape.contents = mask
+            particle.mask = shape
         } else {
-            slowdownDt = dt
-            damping = 1.0
+            particle.cornerRadius = particle.bounds.width / 2
         }
-        self.localTime += dt
-        
-        let g: Vector2 = Vector2(x: 0.0, y: 9.8)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        var turbulenceVariation: [Float] = []
-        for _ in 0 ..< 20 {
-            turbulenceVariation.append(Float.random(in: -9.0 ..< 9.0))
-        }
-        let turbulenceVariationCount = turbulenceVariation.count
-        var index = 0
-        for particle in self.particles {
-            var position = particle.position
-            
-            let localDt: Float = slowdownDt
-            
-            position.x += CGFloat(particle.velocity.x * localDt)
-            position.y += CGFloat(particle.velocity.y * localDt)
-            particle.position = position
-            
-            particle.rotationAngle += particle.angularVelocity * localDt
-            particle.transform = CATransform3DMakeRotation(CGFloat(particle.rotationAngle), 0.0, 0.0, 1.0)
-            
-            let acceleration = g
-            
-            var velocity = particle.velocity
-            velocity.x += acceleration.x * particle.mass * localDt
-            velocity.y += acceleration.y * particle.mass * localDt
-            velocity.x += turbulenceVariation[index % turbulenceVariationCount] * frames.squareRoot()
-            if position.y > minPositionY {
-                velocity.x *= pow(damping, frames)
-                velocity.y *= pow(damping, frames)
-            }
-            particle.velocity = velocity
-            
-            index += 1
-            
-            if position.y < maxPositionY {
-                haveParticlesAboveGround = true
-            }
-        }
-        CATransaction.commit()
-        if !haveParticlesAboveGround {
-            self.displayLink?.isPaused = true
-            self.removeFromSuperview()
-        }
+        self.particleAnimation.particles.append(particle)
+        surface?.addSublayer(particle)
     }
+
+    func stop() { displayLink = nil }
 }
 
+final class CustomReactionStrikeLayer: LoomHostedLayer {
+    let layer: CALayer = SimpleLayer()
+    var onFinish: () -> Void = {}
 
-private final class ParticleReactionLayer: SimpleLayer {
-    public let mass: Float
-    public var velocity: Vector2
-    public var angularVelocity: Float
-    public var rotationAngle: Float = 0.0
-    
-    public init(sublayer: CALayer, size: CGSize, position: CGPoint, mass: Float, velocity: Vector2, angularVelocity: Float) {
-        self.mass = mass
-        self.velocity = velocity
-        self.angularVelocity = angularVelocity
-        
-        super.init()
-        
-        self.addSublayer(sublayer)
-        self.bounds = CGRect(origin: CGPoint(), size: size)
-        self.position = position
-    }
-    
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public override func action(forKey event: String) -> CAAction? {
-        return nullAction
-    }
-}
+    private let particleAnimation = ParticleAnimation(.strike)
+    private var displayLink: LoomFrameLink?
+    private var source: (context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?)?
+    private var started = false
 
-public final class CustomReactionEffectView: View {
-    public enum Style {
-        case particles
-        case inlinePattern(mirrored: Bool)
+    func prepare(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) {
+        source = (context, fileId, file)
     }
-    
-    private var particles: [ParticleReactionLayer] = []
-    private var displayLink: ConstantDisplayLinkAnimator?
-    
-    private var localTime: Float = 0.0
-    
-    public var triggerOnFinish:()->Void = {}
-    private let backgroundView: LottiePlayerView
-    
-    private let disposable = MetaDisposable()
-    private let context: (any AccountContextProtocol)
-    
-    private let style: Style
-    
-    public required init(frame: CGRect, context: (any AccountContextProtocol), fileId: Int64, file: TelegramMediaFile? = nil, style: Style = .particles) {
-        self.context = context
-        self.style = style
-        self.backgroundView = LottiePlayerView(frame: NSMakeRect(0, 0, floor(frame.width / 2), floor(frame.height / 2)))
-        super.init(frame: frame)
-        addSubview(backgroundView)
-        
-        backgroundView.center()
-        let size = backgroundView.frame.size
-        
-        let signal: Signal<LottieAnimation?, NoError> = context.engine.stickers.loadedStickerPack(reference: .emojiGenericAnimations, forceActualized: false) |> map { pack -> StickerPackItem? in
-            switch pack {
-            case let .result(_, items, _):
-                for item in items {
-                    _ = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .init(file: item.file._parse()), reference: .standalone(resource: item.file._parse().resource), ranges: nil).start()
-                }
-                return items.randomElement()
-            default:
-                return nil
-            }
-        } |> mapToSignal { item -> Signal<Data?, NoError> in
-            if let item = item {
-                return context.account.postbox.mediaBox.resourceData(item.file._parse().resource) |> take(1) |> map { resource in
-                    if resource.complete {
-                        return resource.read()
-                    } else {
-                        return nil
-                    }
-                }
-            } else {
-                return .single(nil)
-            }
-        } |> map { data in
-            let data = data ?? SceneEffectsHooks.shared.customReactionFallbackData()
-            if let data = data {
-                return LottieAnimation(compressed: data, key: .init(key: .bundle("custom_\(arc4random64())"), size: size, backingScale: Int(System.backingScale), fitzModifier: nil), cachePurpose: .none, playPolicy: .onceEnd)
-            } else {
-                return nil
-            }
-        } |> deliverOnMainQueue
-                
-        let fileSignal: Signal<(TelegramMediaFile?, LottieAnimation?), NoError> = SceneEffectsHooks.shared.loadCustomReactionFileAndAnimation(context, fileId, size)
-        
-        let combined = combineLatest(signal, fileSignal)
-                                     |> deliverOnMainQueue
-        
-        
-        //
-        
-        disposable.set(combined.start(next: { [weak self] animation, file in
-            if let statusFile = file.0 {
-                if let builtinAnimation = file.1, false {
-                    builtinAnimation.triggerOn = (.last, { [weak self] in
-                        self?.triggerOnFinish()
-                    }, {})
-                    self?.backgroundView.set(builtinAnimation)
-                } else if let style = self?.style, case let .inlinePattern(mirrored) = style {
-                    self?.backgroundView.set(animation)
-                    self?.playPattern(fileId, statusFile, mirrored: mirrored)
-                } else {
-                    if !SceneEffectsHooks.shared.isDefaultStatusesPack(statusFile) {
-                        self?.backgroundView.set(animation)
-                    }
-                    self?.playStrikeAnimation(fileId, statusFile)
-                }
-            }
-        }))
-        self.backgroundView.userInteractionEnabled = false
-        self.backgroundView.isEventLess = true
-        self.isEventLess = true
 
-    }
-    
-    private func playPattern(_ fileId: Int64, _ file: TelegramMediaFile?, mirrored: Bool) {
-        let unit = min(self.frame.width, self.frame.height) * 0.72 / ReactionBurstPattern.side
-        let baseScale: CGFloat = 0.25
-        let side = floor(ReactionBurstPattern.emojiSide * unit * baseScale)
-        let center = NSMakePoint(self.bounds.midX, self.bounds.midY)
-        let direction: CGFloat = mirrored ? -1 : 1
-        let count = Int(ceil(ReactionBurstPattern.duration * 120)) + 1
-        let duration = ReactionBurstPattern.duration
-        let keyTimes = (0 ..< count).map { NSNumber(value: Double($0) / Double(count - 1)) }
-        
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
-        for copy in 0 ..< ReactionBurstPattern.copyCount {
-            var positions: [NSValue] = []
-            var transforms: [NSValue] = []
-            var opacities: [NSNumber] = []
-            for index in 0 ..< count {
-                let frame = ReactionBurstPattern.frameCount * CGFloat(index) / CGFloat(count - 1)
-                let sample = ReactionBurstPattern.sample(copy: copy, frame: frame)
-                positions.append(NSValue(point: NSMakePoint(center.x + sample.position.x * unit * direction, center.y - sample.position.y * unit)))
-                transforms.append(NSValue(caTransform3D: CATransform3DMakeScale(sample.scale.width / baseScale * direction, sample.scale.height / baseScale, 1)))
-                opacities.append(NSNumber(value: Float(sample.opacity)))
-            }
-            let container = SimpleLayer(frame: NSMakeRect(center.x - side / 2, center.y - side / 2, side, side))
-            container.opacity = 0
-            let sublayer = SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, NSMakeSize(side, side))
-            sublayer.frame = container.bounds
-            container.addSublayer(sublayer)
-            self.layer?.addSublayer(container)
-            
-            let begin = container.convertTime(CACurrentMediaTime(), from: nil)
-            for (keyPath, values) in [("position", positions as [Any]), ("transform", transforms as [Any]), ("opacity", opacities as [Any])] {
-                let animation = CAKeyframeAnimation(keyPath: keyPath)
-                animation.values = values
-                animation.keyTimes = keyTimes
-                animation.duration = duration
-                animation.calculationMode = .linear
-                animation.timingFunction = CAMediaTimingFunction(name: .linear)
-                animation.beginTime = begin
-                animation.fillMode = .both
-                animation.isRemovedOnCompletion = false
-                container.add(animation, forKey: "burst.\(keyPath)")
-            }
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        guard !started, size.width > 0, size.height > 0, let source else {
+            return
         }
-        CATransaction.commit()
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
-            self?.triggerOnFinish()
-        }
+        started = true
+        play(source.context, source.fileId, source.file, size: size)
     }
-    
-    private func playStrikeAnimation(_ fileId: Int64, _ file: TelegramMediaFile?) {
-        
-//        let originXRange = Int(frame.width / 2 - 20) ..< Int(frame.width / 2 + 20)
+
+    func stop() {
+        displayLink?.isPaused = true
+        displayLink = nil
+    }
+
+    static func appearance(time: Float) -> CGFloat {
+        let duration: Float = 0.1
+        guard time < duration else {
+            return 1
+        }
+        let eased = ReactionBurstPattern.timingValue(CGFloat(max(0, time) / duration), (0.42, 0, 0.58, 1))
+        return 0.1 + 0.9 * eased
+    }
+
+    private func play(_ context: any AccountContextProtocol, _ fileId: Int64, _ file: TelegramMediaFile?, size frame: CGSize) {
         let topMassRange: Range<Float> = 40.0 ..< 50.0
         let velocityYRange = Float(3.0) ..< Float(5.0)
-        let angularVelocityRange = Float(-3) ..< Float(3)
-        _ = Float(0.8) ..< Float(1.6)
-        
         let count: Int = 7
-        
         let r: CGFloat = max(25, frame.width / 8)
         let mid = NSMakePoint(frame.width / 2, frame.height / 2)
-        for i in 0 ..< count {
-            
-            let gotSize = CGFloat.random(in: 20..<28)
-            let size = NSMakeSize(gotSize, gotSize)
-
-            let angle = 360.0 / CGFloat(count) * CGFloat(i)
-            let point = NSMakePoint(mid.x + r * sin(angle), mid.y + r * cos(angle))
-            
-
-            
-            let sublayer = SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, size)
-            
-            let particle = ParticleReactionLayer(sublayer: sublayer, size: CGSize(width: size.width, height: size.height), position: point, mass: Float.random(in: topMassRange), velocity: Vector2(x: 0, y: Float.random(in: velocityYRange)), angularVelocity: Float.random(in: angularVelocityRange))
-            self.particles.append(particle)
-            self.layer?.addSublayer(particle)
-            particle.animateScale(from: 0.1, to: 1, duration: 0.1)
-        }
-        
-        self.displayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] duration in
-            self?.step(duration)
-        })
-        self.step(1.0 / 60.0)
-        self.displayLink?.isPaused = false
-    }
-    
-    deinit {
-        disposable.dispose()
-    }
-    
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    private func step(_ duration: CGFloat) {
-        
-        var haveParticlesAboveGround = false
-        let minPositionY: CGFloat = 0.0
-        let maxPositionY = self.bounds.height
-        let currentTime = self.localTime
-        let dt = Float(duration)
-        let frames = Float(FrameStep.scale(duration))
-        let slowdownDt: Float
-        let slowdownStart: Float = 0.05
-        let slowdownDuration: Float = 0.2
-        let damping: Float
-        
-
-        
-        if currentTime >= slowdownStart && currentTime <= slowdownStart + slowdownDuration {
-            let slowdownTimestamp: Float = currentTime - slowdownStart
-            
-            let slowdownRampInDuration: Float = 0.15
-            let slowdownRampOutDuration: Float = 0.5
-            let slowdownTransition: Float
-            if slowdownTimestamp < slowdownRampInDuration {
-                slowdownTransition = slowdownTimestamp / slowdownRampInDuration
-            } else if slowdownTimestamp >= slowdownDuration - slowdownRampOutDuration {
-                let reverseTransition = (slowdownTimestamp - (slowdownDuration - slowdownRampOutDuration)) / slowdownRampOutDuration
-                slowdownTransition = 1.0 - reverseTransition
-            } else {
-                slowdownTransition = 1.0
-            }
-            
-            let slowdownFactor: Float = 0.3 * slowdownTransition + 1.0 * (1.0 - slowdownTransition)
-            slowdownDt = dt * slowdownFactor
-            let dampingFactor: Float = 0.94 * slowdownTransition + 1.0 * (1.0 - slowdownTransition)
-            damping = dampingFactor
-        } else {
-            slowdownDt = dt
-            if currentTime < slowdownStart {
-                damping = 1.05
-            } else {
-                damping = 1.0
-            }
-        }
-        self.localTime += dt
-        
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        var turbulenceVariation: [Float] = []
-        for _ in 0 ..< 20 {
-            turbulenceVariation.append(Float.random(in: -1 ..< 1))
-        }
-        _ = turbulenceVariation.count
-        var index = 0
-        for particle in self.particles {
-            var position = particle.position
-            
-            let localDt: Float = slowdownDt
-            
-            position.x += CGFloat(particle.velocity.x * localDt)
-            position.y += CGFloat(particle.velocity.y * localDt)
-            particle.position = position
-            
-          //  particle.rotationAngle += particle.angularVelocity * localDt
-            
-            var g: Vector2 = Vector2(x: 0.0, y: 6)
-
-            
-            if currentTime < slowdownStart {
-                g.y = -Float.random(in: 40..<50)
-                g.x = arc4random64() % 2 == 0 ? -Float.random(in: 5..<10) : Float.random(in: 5..<10)
-            }
-            
-            
-            var fr = CATransform3DIdentity
-            
-            var scale: CGFloat = 1.0
-            let oneOfThree = frame.height / 3
-
-            var opacity: CGFloat = 1.0
-            if position.y > frame.height / 2, currentTime > slowdownStart + slowdownDuration + 0.35 {
-                let rest = (position.y - frame.height / 2)
-                scale = 1 - rest / oneOfThree
-                opacity = scale
-            }
-            fr = CATransform3DRotate(fr, CGFloat(particle.rotationAngle), 0.0, 0.0, 1.0)
-            fr = CATransform3DScale(fr, scale, scale, scale)
-            particle.transform = fr
-            particle.opacity = Float(opacity)
-            let acceleration = g
-            
-            var velocity = particle.velocity
-            velocity.x += acceleration.x * particle.mass * localDt
-            velocity.y += acceleration.y * particle.mass * localDt
-//            velocity.x += turbulenceVariation[index % turbulenceVariationCount]
-            if position.y > minPositionY {
-                velocity.x *= pow(damping, frames)
-                velocity.y *= pow(damping, frames)
-            }
-            particle.velocity = velocity
-            
-            index += 1
-            
-            if position.y < maxPositionY {
-                haveParticlesAboveGround = true
-            }
+        for i in 0 ..< count {
+            let gotSize = CGFloat.random(in: 20..<28)
+            let size = NSMakeSize(gotSize, gotSize)
+            let angle = 360.0 / CGFloat(count) * CGFloat(i)
+            let point = NSMakePoint(mid.x + r * sin(angle), mid.y + r * cos(angle))
+            let sublayer = SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, size)
+            let particle = ParticleLayer(size: size, position: point, mass: Float.random(in: topMassRange), velocity: Vector2(x: 0, y: Float.random(in: velocityYRange)), angularVelocity: 0)
+            particle.addSublayer(sublayer)
+            self.particleAnimation.particles.append(particle)
+            self.layer.addSublayer(particle)
         }
         CATransaction.commit()
-        if !haveParticlesAboveGround {
-            self.displayLink?.isPaused = true
-            self.triggerOnFinish()
+
+        self.displayLink = LoomScreenFrames.shared.link(maxFps: 0, paused: true, { [weak self] duration in
+            self?.step(duration, height: frame.height)
+        })
+        self.step(1.0 / 60.0, height: frame.height)
+        self.displayLink?.isPaused = false
+    }
+
+    private func step(_ duration: CGFloat, height: CGFloat) {
+        if particleAnimation.advance(duration, boundsHeight: height, frameHeight: height) {
+            stop()
+            onFinish()
         }
     }
 }

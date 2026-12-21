@@ -1,4 +1,3 @@
-import Cocoa
 
 public enum TranscribeAudioState : Equatable {
     case loading

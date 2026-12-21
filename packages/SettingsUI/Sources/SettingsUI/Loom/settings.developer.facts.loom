@@ -1,0 +1,71 @@
+title "AccountFacts.Title"
+meta analytics = "developer.facts"
+
+import account
+import app
+import chats
+import contacts
+import format
+import navigate
+import settings
+import ui
+
+state me = nil from account.me()
+state stars = nil from account.stars()
+state limits = nil from account.limits()
+state chatList = [] from chats.list(0, 100)
+state folders = [] from chats.folders()
+state people = [] from contacts.list()
+state info = nil from app.info()
+state look = nil from app.theme()
+state locale = nil from app.locale()
+state showIds = false from settings.get("app.show_ids")
+state largeEmoji = false from settings.get("emoji.large")
+
+func limitText(key) = limits == nil ? "" : l10n("AccountFacts.LimitValue", format.number(limits.current[key]), format.number(limits.max[key]))
+
+component FactRow(title, value, id) {
+    Row(id: id) { RowTitle(text: title); Spacer(); RowValue(text: value) }
+}
+
+on toggle(id) { if id == "showIds" { settings.set("app.show_ids", !showIds) } else { settings.set("emoji.large", !largeEmoji) } }
+on select(id) { if id == "copyId" { ui.copy(me.id, l10n("AccountFacts.IdCopied")) } else { navigate.peer(me.id) } }
+
+SettingsPage(sections: [
+    ["id": "top"],
+    ["hidden": me == nil, "gap": 0, "rows": [
+        ["kind": "me", "id": "me"],
+        ["kind": "fact", "id": "phone", "title": l10n("AccountFacts.Phone"), "value": me.phone == "" ? "—" : app.formatPhone("+" + me.phone)],
+        ["kind": "fact", "id": "premium", "title": l10n("AccountFacts.Premium"), "value": me.premium ? l10n("AccountFacts.Active") : l10n("AccountFacts.NotActive")],
+        ["kind": "fact", "id": "stars", "title": l10n("AccountFacts.Stars"), "value": stars == nil || !stars.ready ? "…" : format.number(stars.balance)]
+    ]],
+    ["hidden": me == nil, "header": l10n("AccountFacts.Limits"), "rows": [
+        ["kind": "fact", "id": "limitFolders", "title": l10n("AccountFacts.Limit.Folders"), "value": limitText("folders")],
+        ["kind": "fact", "id": "limitPinned", "title": l10n("AccountFacts.Limit.PinnedChats"), "value": limitText("pinnedChats")],
+        ["kind": "fact", "id": "limitChannels", "title": l10n("AccountFacts.Limit.Channels"), "value": limitText("channels")]
+    ]],
+    ["hidden": me == nil, "header": l10n("AccountFacts.Chats"), "footer": l10n("AccountFacts.ChatsInfo"), "rows": [
+        ["kind": "fact", "id": "unread", "title": l10n("AccountFacts.UnreadChats"), "value": format.number(count(chatList, c => c.unread > 0 || c.markedUnread))],
+        ["kind": "fact", "id": "muted", "title": l10n("AccountFacts.MutedChats"), "value": format.number(count(chatList, c => c.muted))],
+        ["kind": "fact", "id": "folders", "title": l10n("AccountFacts.Folders"), "value": format.number(count(folders))],
+        ["kind": "fact", "id": "contacts", "title": l10n("AccountFacts.Contacts"), "value": format.number(count(people))],
+        ["kind": "fact", "id": "online", "title": l10n("AccountFacts.OnlineNow"), "value": format.number(count(people, p => p.presence.status == "online"))]
+    ]],
+    ["header": l10n("AccountFacts.App"), "rows": [
+        ["kind": "fact", "id": "version", "title": l10n("AccountFacts.Version"), "value": info == nil ? "" : "\(info.version) (\(info.build)) \(info.channel)"],
+        ["kind": "fact", "id": "theme", "title": l10n("AccountFacts.Theme"), "value": look == nil ? "" : look.name],
+        ["kind": "fact", "id": "language", "title": l10n("AccountFacts.Language"), "value": locale == nil ? "" : locale.language]
+    ]],
+    ["header": l10n("AccountFacts.Preferences"), "footer": me == nil ? l10n("AccountFacts.Info") : nil, "rows": [
+        ["kind": "switch", "id": "showIds", "title": l10n("AccountFacts.ShowIds"), "on": showIds],
+        ["kind": "switch", "id": "largeEmoji", "title": l10n("AccountFacts.LargeEmoji"), "on": largeEmoji]
+    ]],
+    ["hidden": me == nil, "footer": l10n("AccountFacts.Info"), "rows": [
+        ["kind": "action", "id": "copyId", "title": l10n("AccountFacts.CopyId"), "event": "select"],
+        ["kind": "action", "id": "openProfile", "title": l10n("AccountFacts.OpenProfile"), "event": "select"]
+    ]]
+]) {
+    slot row(r) {
+        if r.kind == "fact" { FactRow(title: r.title, value: r.value, id: r.id) } else { PeerRow(id: "me", avatar: me.avatar, title: me.title, status: me.username == "" ? "" : "@" + me.username, height: 60, photo: 44) }
+    }
+}

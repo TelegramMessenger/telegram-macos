@@ -1,20 +1,62 @@
 import ui
-import chatListChrome
+import folders
+import settings
+import scroll
+import text
+import entities from "telegram:entities"
 
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0.2
 
 state smoothText = false
+state appearance = "default" from settings.get("app.folder_tabs")
 state tabs = []
+state pendingFolder = ""
 state selected = 0
+state pagingPosition = nil
+state indicatorDuration = 0
+state stripGeometry = ["width": 0, "x": 0, "contentWidth": 0]
 state movable = [0, 0]
 state revealTab = "folder.start"
 state alternateRevealTarget = false
+state selectionKey = nil
+state badgePalette = ["accent": "accent", "muted": "chatBadgeMuted", "ink": "card"]
 
-on folders(list, premium, hasLayout, shouldReveal) {
-    let index = reduce(list, 0, (selectedIndex, tab, i) => tab.matchesSelection ? i : selectedIndex)
+func badgeBox(label, size) = [label, max(size[0] + 8, size[1] + 5), size[1] + 5]
+func badgeOf(count) = badgeBox(formatCompactNumber(count), text.measure(formatCompactNumber(count), ["size": 12, "weight": "medium"], 100000, 1))
+func withBadge(tab) = (tab.unreadCount ?? 0) <= 0 ? tab : withBadgeBox(tab, badgeOf(tab.unreadCount))
+func withBadgeBox(tab, box) = [...tab, "badgeText": box[0], "badgeWidth": box[1], "badgeHeight": box[2]]
+
+func folderTitle(tab) {
+    let spans = entities.spans(tab.title, tab.entities, ["only": ["customEmoji"], "base": ["size": 13]])
+    let runs = tab.animatesEmoji == false ? map(spans, s => s.emoji == nil ? s : [...s, "emoji": s.emoji + ":still"]) : spans
+    let size = text.measure(runs, 13)
+    return [...tab, "spans": runs, "activeSpans": runs, "titleWidth": size[0], "titleHeight": size[1]]
+}
+
+on folders(incoming, premium, hasLayout, appearance) {
+    let list = map(incoming, tab => withBadge(tab.entities == nil ? tab : folderTitle(tab)))
+    let matches = filter(range(count(list)), i => list[i].matchesSelection)
+    let firstIndex = first(matches)
+    let folder = firstIndex == nil ? nil : list[firstIndex]
+    let key = folder == nil ? nil : [folder.id, firstIndex, folder.title, folder.unreadCount, folder.hasUnmutedUnread, folder.badgeFilterRevision, appearance]
+    let shouldReveal = hasLayout && key != nil && key != selectionKey
+    selectionKey = key
+    let index = last(matches) ?? 0
     let movableCount = reduce(list, 0, (total, tab) => total + (tab.isAgents ? 0 : 1))
+    if map(list, tab => tab.id) != map(tabs, tab => tab.id) {
+        pagingPosition = nil
+        indicatorDuration = 0
+    } else if index != selected {
+        let position = pagingPosition ?? selected
+        if position == index {
+            pagingPosition = nil
+        } else if abs(position - index) >= 1 || position == selected {
+            pagingPosition = nil
+            indicatorDuration = 0.2
+        }
+    }
     tabs = list
     selected = index
     movable = premium ? [0, movableCount] : [1, max(1, movableCount)]
@@ -26,16 +68,32 @@ on folders(list, premium, hasLayout, shouldReveal) {
     }
 }
 
+on page(position, animated) {
+    indicatorDuration = animated ? 0.4 : 0
+    pagingPosition = animated && position == selected ? nil : position
+    if count(tabs) > 0 && stripGeometry.width > 0 && stripGeometry.contentWidth > stripGeometry.width {
+        let frame = indicatorFrame(position)
+        let lookahead = min(100, max(0, (stripGeometry.width - frame.width) / 2))
+        let current = stripGeometry.x
+        let left = frame.x - lookahead
+        let right = frame.x + frame.width + lookahead - stripGeometry.width
+        let target = min(max(current < right ? right : min(current, left), 0), stripGeometry.contentWidth - stripGeometry.width)
+        if abs(target - current) > 0.5 {
+            scroll.toOffset("folderStrip", target, animated)
+        }
+    }
+}
+
 on select(id, index) {
-    chatListChrome.selectFolder(index)
+    emit("openFolder", index)
 }
 
 on move(id, from, to) {
-    chatListChrome.moveFolder(from, to)
+    if from != to && from >= movable[0] && to >= movable[0] && from < movable[1] && to < movable[1] { folders.reorder(from, to) }
 }
 
 on menu(id, index) {
-    chatListChrome.folderMenu(index)
+    if pendingFolder == "" { emit("showFolderMenu", index) }
 }
 
 on folderMenuItems(items) {
@@ -43,39 +101,88 @@ on folderMenuItems(items) {
 }
 
 on folderMenuPick(index) {
-    chatListChrome.menuPick(index)
+    if pendingFolder == "" { emit("pickFolderAction", index) }
 }
+
+func folderBadgeFill(tab) = tab.matchesSelection || tab.hasUnmutedUnread ? badgePalette.accent : badgePalette.muted
 
 component FolderBadge(tab) {
     let top = tab.titleWidth == 0 ? round((40 - tab.badgeHeight) / 2) : round((40 - tab.titleHeight) / 2) - 2
     ZStack(alignment: .topLeading) {
-        Text(spans: tab.badgeSpans).frame(width: tab.badgeWidth, height: tab.badgeHeight)
-            .hardEdges().offsetY(top).accessibility(role: "none").id("folder.badge." + tab.id)
-    }.frame(width: tab.badgeWidth, height: 40)
+        FolderTabBadge(text: tab.badgeText, fill: folderBadgeFill(tab), ink: badgePalette.ink, width: tab.badgeWidth, height: tab.badgeHeight, smooth: smoothText)
+            .offsetY(top).id("folder.badge." + tab.id).animation(duration: 0.25, curve: "easeOut")
+    }.frame(width: tab.badgeWidth, height: 40).transition("softGrow@0.4/0.4/spring|softShrink@0.4/0.18/easeIn")
 }
 
-component FolderTab(tab, index, selected) {
-    Button {
+func tabHasIcon(tab) = folderSettingsLayout == 1 && tab.icon != nil && (appearance == "icons" || appearance == "both")
+func tabTextWidth(tab) = tabHasIcon(tab) && appearance == "icons" ? 0 : (tab.titleWidth ?? 0)
+func tabContentWidth(tab) = tabTextWidth(tab) + (tabHasIcon(tab) ? (tabTextWidth(tab) > 0 ? 29 : 24) : 0)
+
+component FolderTab(tab, index, isSelected) {
+    let pending = pendingFolder == tab.id
+    let selection = max(0, 1 - abs(index - (pagingPosition ?? selected)))
+    FolderTabButton(id: "folder." + tab.id, label: folderLabel(tab), selected: isSelected, pending: pending) {
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
-                if tab.titleWidth > 0 {
+                if tabHasIcon(tab) {
+                    Icon(name: "theme:" + tab.icon, role: isSelected ? "accent" : "secondary", size: 24)
+                        .frame(height: 40).margin(trailing: tabTextWidth(tab) > 0 ? 5 : 0).id("folder.icon." + tab.id)
+                }
+                if tabTextWidth(tab) > 0 {
                     ZStack(alignment: .topLeading) {
-                        Text(spans: tab.spans).smoothFonts(smoothText).color(selected ? "text" : "secondary").frame(width: tab.titleWidth, height: tab.titleHeight)
+                        MeasuredText(spans: tab.spans, smooth: smoothText, ink: tab.activeSpans == nil && isSelected ? "text" : "secondary").frame(width: tab.titleWidth, height: tab.titleHeight)
                             .offsetY(round((40 - tab.titleHeight) / 2)).accessibility(role: "none").id("folder.title." + tab.id)
+                        if tab.activeSpans != nil {
+                            MeasuredText(spans: tab.activeSpans, smooth: smoothText, ink: "text").frame(width: tab.titleWidth, height: tab.titleHeight)
+                                .offsetY(round((40 - tab.titleHeight) / 2)).opacity(selection * selection)
+                                .animation(duration: indicatorDuration, curve: "spring")
+                                .accessibility(role: "none")
+                        }
                     }.frame(width: tab.titleWidth, height: 40)
                 }
                 if tab.badgeWidth > 0 {
-                    if tab.titleWidth > 0 { Spacer().frame(width: 5) }
+                    if tabContentWidth(tab) > 0 { Spacer().frame(width: 5) }
                     FolderBadge(tab: tab)
                 }
-            }.pixelCenter("round").padding(h: tab.titleWidth > 0 ? 10 : (tab.badgeWidth > 0 ? 5 : 2.5)).frame(height: 40)
-            if selected {
-                HStack(spacing: 0) {
-                    Rect().background("accent").cornerRadius(2, curve: "drawn").hardEdges().fillWidth().frame(height: 6).matchedGeometry("tabsel.folders").animation(duration: 0.2, curve: "easeOut")
-                }.padding(leading: 10, trailing: 10, top: 37)
+            }.pixelCenter("round").padding(h: tabContentWidth(tab) > 0 ? 10 : (tab.badgeWidth > 0 ? 5 : 2.5)).frame(height: 40)
+                .opacity(pending ? 0 : 1)
+            if pending {
+                ZStack { RowSpinner() }.frame(width: tabWidth(tab), height: 40).id("folder.wait." + tab.id)
             }
         }.id("folder.center." + tab.id)
-    }.spacing(0).frame(height: 40).pressOpacity(selected ? 1 : 0.8).id("folder." + tab.id).onTap { emit("select", "folders", index) }.onMenu { emit("menu", "folders", index) }.accessibility(folderLabel(tab), role: "radioButton", value: selected)
+    }.onTap { emit("select", "folders", index) }.onMenu { emit("menu", "folders", index) }
+}
+
+func tabWidth(tab) = tabContentWidth(tab) + (tab.badgeWidth ?? 0)
+    + (tabContentWidth(tab) > 0 && tab.badgeWidth > 0 ? 5 : 0)
+    + (tabContentWidth(tab) > 0 ? 20 : (tab.badgeWidth > 0 ? 10 : 5))
+
+func tabOffset(index) = reduce(slice(tabs, 0, index), 0, (width, tab) => width + tabWidth(tab))
+
+func underlineInset(width) = min(10, max(0, (width - 6) / 2))
+
+func indicatorFrame(position) {
+    let last = count(tabs) - 1
+    let page = min(max(position, 0), last)
+    let left = floor(page)
+    let fraction = page - left
+    let leftWidth = tabWidth(tabs[left])
+    let rightWidth = tabWidth(tabs[min(left + 1, last)])
+    let leftInset = underlineInset(leftWidth)
+    let rightInset = underlineInset(rightWidth)
+    let x = tabOffset(left) + leftInset + fraction * (leftWidth + rightInset - leftInset)
+    let width = (leftWidth - 2 * leftInset) * (1 - fraction) + (rightWidth - 2 * rightInset) * fraction
+    return ["x": x, "width": width]
+}
+
+component FolderIndicator(position) {
+    let frame = indicatorFrame(position)
+    HStack(spacing: 0) {
+        Spacer().frame(width: frame.x)
+        FolderTabIndicator()
+            .frame(width: frame.width, height: 6).accessibility(role: "none").id("folder.indicator")
+            .animation(duration: indicatorDuration, curve: "spring")
+    }.padding(top: 37)
 }
 
 func folderLabel(tab) = (tab.unreadCount ?? 0) > 0
@@ -86,17 +193,24 @@ func lo() = min(max(movable[0], 0), count(tabs))
 func hi() = min(max(movable[1], lo()), count(tabs))
 
 ZStack(alignment: .bottomLeading) {
-    Rect().background("separator").frame(height: 1).fillWidth()
-    ScrollView(.horizontal, reveal: revealTab, justify: .center) {
-        Spacer().frame(width: 0, height: 0).id("folder.start").accessibility(role: "none")
-        for t, i in slice(tabs, 0, lo()) key t.id {
-            FolderTab(tab: t, index: i, selected: i == selected)
-        }
-        for t, i in slice(tabs, lo(), hi()) key t.id {
-            FolderTab(tab: t, index: lo() + i, selected: lo() + i == selected)
-        }.onMove(hold: true) { emit("move", "folders", lo() + from, lo() + to) }
-        for t, i in slice(tabs, hi(), count(tabs)) key t.id {
-            FolderTab(tab: t, index: hi() + i, selected: hi() + i == selected)
-        }
-    }.frame(height: 40).fillWidth().id("folderStrip")
+    Separator()
+    ScrollView(.horizontal, reveal: revealTab, justify: .center, wheel: "horizontal") {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                Spacer().frame(width: 0, height: 0).id("folder.start").accessibility(role: "none")
+                for t, i in slice(tabs, 0, lo()) key t.id {
+                    FolderTab(tab: t, index: i, isSelected: i == selected)
+                }
+                for t, i in slice(tabs, lo(), hi()) key t.id {
+                    FolderTab(tab: t, index: lo() + i, isSelected: lo() + i == selected)
+                }.onMove(hold: true) { emit("move", "folders", lo() + from, lo() + to) }
+                for t, i in slice(tabs, hi(), count(tabs)) key t.id {
+                    FolderTab(tab: t, index: hi() + i, isSelected: hi() + i == selected)
+                }
+            }
+            if count(tabs) > 0 {
+                FolderIndicator(position: pagingPosition ?? selected)
+            }
+        }.frame(height: 40)
+    }.frame(height: 40).fillWidth().id("folderStrip").geometry($stripGeometry)
 }.frame(height: 40).fillWidth().clip().accessibility(l10n("ChatList.Filter.List.Title"), role: "tabGroup", value: count(tabs) > 0 ? folderLabel(tabs[selected]) + ", " + l10n("VoiceOver.Common.Selected") : "")

@@ -1,0 +1,6 @@
+{"width": 440, "height": 900, "state": {"chartParticles": false, "data": {"ready": true, "since": 0, "items": [{"id": "messages", "incoming": 12000000, "outgoing": 3000000}, {"id": "photos", "incoming": 320000000, "outgoing": 40000000}, {"id": "videos", "incoming": 900000000, "outgoing": 120000000}, {"id": "files", "incoming": 80000000, "outgoing": 5000000}, {"id": "audio", "incoming": 20000000, "outgoing": 1000000}, {"id": "calls", "incoming": 15000000, "outgoing": 15000000}]}},
+  "scenarios": {
+    "revealed": {"state": {"revealed": ["videos"]}},
+    "empty": {"height": 500, "state": {"data": {"ready": true, "since": 0, "items": [{"id": "messages", "incoming": 0, "outgoing": 0}]}}}
+  }
+}

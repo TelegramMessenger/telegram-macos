@@ -1,0 +1,24 @@
+test "preserves the emitter size and native single-precision density" {
+    handle("measure", args: [92.5, 21.75, 2011.875])
+    expect(size == [92.5, 21.75])
+    expect(abs(birthRate - 704.1562380085) < 0.000001)
+    handle("measure", args: [520, 610, 317200])
+    expect(birthRate == 100000)
+    handle("measure", args: [4, 5, 0])
+    expect(birthRate == 0)
+}
+
+test "keeps the window playback gate separate from reveal completion" {
+    expect(!revealed && !windowKey && !fadedOut)
+    handle("windowKeyChanged", args: [true])
+    expect(windowKey)
+    handle("dissolve")
+    expect(revealed && startsFade && !fadedOut && completionDelay == 0.35)
+    handle("windowKeyChanged", args: [false])
+    expect(!windowKey && !fadedOut)
+    handle("dissolve")
+    expect(!startsFade && completionDelay == 0.35)
+    handle("finishDissolve")
+    handle("windowKeyChanged", args: [true])
+    expect(windowKey && fadedOut)
+}

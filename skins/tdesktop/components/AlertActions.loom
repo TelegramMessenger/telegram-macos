@@ -1,0 +1,18 @@
+component AlertActions(ok, confirm = nil, enabled = true, destructive = false, monochrome = false, destructiveTint = "red", glass = nil, secondaryColor = "darkGrayText", stacks = false, width = 280, okTextWidth = nil, exactWidePrimary = false, cancel = "") {
+    let separate = confirm != nil && stacks
+    VStack(spacing: 8, alignment: .trailing) {
+        if separate {
+            TextButton(title: confirm.text, size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30).ripple("buttonRipple").onTap { emit("secondary") }.id("secondary")
+        }
+        HStack(spacing: 8, alignment: .center) {
+            Spacer()
+            if !separate && confirm != nil {
+                TextButton(title: confirm.text, size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30).ripple("buttonRipple").onTap { emit("secondary") }.id("secondary")
+            }
+            if confirm != nil && confirm.isThird {
+                TextButton(title: cancel, size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30).ripple("buttonRipple").onTap { emit("dismiss") }.id("cancel")
+            }
+            TextButton(title: ok, size: 14, weight: "semibold", color: destructive ? "red" : "accent", hover: destructive ? "dangerHover" : "buttonHover", highlight: destructive ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30, enabled: enabled).ripple(destructive ? "red@0.2" : "buttonRipple").onTap { emit("primary") }.id("primary")
+        }.pixelCenter("round").fillWidth()
+    }.padding(h: infoInset - 15, v: 10).fillWidth()
+}

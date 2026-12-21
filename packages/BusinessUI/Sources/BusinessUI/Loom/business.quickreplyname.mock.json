@@ -1,0 +1,6 @@
+{
+  "scenarios": {
+    "edit": {"state": {"name": "hello", "initial": "hello"}},
+    "taken": {"state": {"name": "thanks", "names": ["thanks"], "error": "This shortcut already exists."}}
+  }
+}

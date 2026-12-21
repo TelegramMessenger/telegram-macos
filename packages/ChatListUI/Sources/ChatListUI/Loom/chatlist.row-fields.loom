@@ -1,3 +1,6 @@
+import text
+import previews from "telegram:preview"
+
 func selfTitle(myNotes) = myNotes == nil ? "" : (myNotes ? l10n("Peer.MyNotes") : l10n("Peer.SavedMessages"))
 
 func label(title, badge, peerless) =
@@ -25,5 +28,143 @@ func shortTimer(seconds) {
 
 func timer(chat) {
     let seconds = chat.timer.seconds
-    return seconds == nil ? chat.timer : (chat.community || chat.live || chat.topicIcon != "" ? "" : shortTimer(seconds))
+    return seconds == nil ? chat.timer : (chat.community || live(chat) || isTopic(chat) ? "" : shortTimer(seconds))
+}
+
+func isTopic(chat) = (chat.topicIcon ?? "") != ""
+
+func storyVisible(chat) = chat.story != nil && !chat.story.own && !isTopic(chat)
+
+func live(chat) = chat.story == nil ? (chat.live ?? false) : storyVisible(chat) && chat.story.live
+
+func liveTop(chat) = chat.story == nil ? (chat.liveTop ?? 0) : 60 - floor(chat.story.badgeHeight * 0.7)
+
+func storyRing(chat) =
+    chat.story == nil ? (chat.ring ?? "") :
+    !storyVisible(chat) || chat.story.total <= 0 ? "" :
+    "chatlist-ring:" + str(chat.story.total) + ":" + str(chat.story.unseen)
+        + ":" + (chat.story.closeFriends ? "1" : "0") + (chat.story.forum ? "f" : "") + (chat.story.live ? "l" : "")
+
+func online(chat) = chat.online && !live(chat)
+
+func call(chat) = chat.call && !live(chat) && !isTopic(chat)
+
+func star(chat) = chat.star && !isTopic(chat)
+
+func storyReply(chat) = chat.storyReply && !chat.forum
+
+func badgeMuted(chat) = chat.badgeMuted || chat.muted
+
+func preview(chat, active) = active && chat.textActive != nil ? chat.textActive : chat.text
+
+export func folderTag(title, marks, color, single, animated) {
+    let label = upper(title)
+    let runs = count(marks) == 0 ? [] : textRuns(label, marks, ["weight": "bold"])
+    let visible = count(runs) == 0 ? label : join(map(runs, r => r.emoji == nil ? r.text : "🤡"), "")
+    let still = !animated && count(runs) > 0
+    return ["text": label, "color": "chatListFolderTagInk." + str(color), "fill": "chatListFolderTagFill." + str(color),
+        "singleLayout": single, "width": label == "" ? 0 : ceil(text.size(visible, ["size": 10, "weight": "semibold"])[0]),
+        "spans": still ? map(runs, r => r.emoji == nil ? r : [...r, "emoji": r.emoji + ":still"]) : runs,
+        "selectedSpans": still ? runs : nil]
+}
+
+func draftLine(text) = replace(text, "\n", " ")
+
+func draftPrefix(label) {
+    let marked = trim(draftLine(label) + " x")
+    return substring(marked, 0, count(marked) - 1)
+}
+
+func draftBodyPart(run, last, color) {
+    let text = draftLine(run.text)
+    return run.emoji != nil ? ["text": run.text, "emoji": run.emoji, "color": color] :
+        ["text": last ? substring(trim("x" + text), 1) : text, "color": color]
+}
+
+export func draftCaption(label, draft, previewLimit, prefixColor, bodyColor) {
+    let prefix = draftPrefix(label)
+    let runs = draft.runs ?? previews.spans(draft.preview, false)
+    let lastRun = last(filter(range(count(runs)), i => runs[i].emoji != nil || trim(runs[i].text) != ""))
+    let body = lastRun == nil ? [] : map(slice(runs, 0, lastRun + 1), (run, i) => draftBodyPart(run, i == lastRun, bodyColor))
+    let heading = ["text": lastRun == nil ? trim(prefix) : prefix, "color": prefixColor]
+    return trim(prefix) == "" || draft.nativeText || utf16(label) + 1 + draft.length > previewLimit ? nil : [heading] + body
+}
+
+export func previewSpans(preview, still) = previews.spans(preview, still)
+
+func senderShown(chat, tokens) = (chat.senderName ?? "") != "" && (chat.chatType ?? "group") == "group" && !((chat.senderPost ?? false) && (tokens.chatRowPostAuthor ?? 1) == 0)
+
+func senderAvatarShown(chat, tokens) = (chat.senderAvatar ?? "") != "" && chat.peerKind != "topic" && (tokens.chatRowSenderAvatar ?? 1) != 0
+
+func sender(chat, tokens) = !senderShown(chat, tokens) ? []
+    : senderAvatarShown(chat, tokens) ? [["text": "🤡", "emoji": chat.senderAvatar], ["text": " "], ["text": chat.senderName]]
+    : [["text": chat.senderName]]
+
+func iconWidth(name) = (imageSize(name) ?? [0, 0])[0]
+
+func emojiStatus(peer) = peer.emoji == true && peer.scam != true && peer.fake != true
+
+func status(chat) = chat.peerStatus == nil ? "" : emojiStatus(chat.peerStatus) ? "peerStatus:" + chat.peerId : ""
+
+func mark(chat) {
+    let peer = chat.peerStatus
+    return peer == nil ? "" : emojiStatus(peer) ? "" : peer.verified ? "icon.peerVerified" : peer.scam ? "icon.peerScam"
+        : peer.fake ? "icon.peerFake" : peer.premium ? "icon.peerPremium" : ""
+}
+
+func delivery(chat) = chat.closed ? "" : chat.dateContext != nil && chat.dateContext.hasDraft == true ? ""
+    : chat.failed == true ? "icon.chatListFailed" : chat.sending == true ? "icon.chatListSending"
+    : chat.outgoingRead == nil ? "" : chat.outgoingRead ? "icon.chatListRead" : "icon.chatListSent"
+
+func statusReserve(chat, status, mark) = (chat.statusReserve ?? 0) - (status != "" ? chat.peerStatus.width + 3
+    : mark == "" ? 0 : mark == "icon.peerPremium" ? 19 : iconWidth(mark) + 3)
+
+func deliveryReserve(chat, state) {
+    return (chat.closedTopic == true ? 10 : 0)
+        + (chat.outgoingRead == nil ? 0 : chat.outgoingRead ? 20 : 12)
+        - (chat.closed ? iconWidth("icon.chatListTopicClosed") + 4
+            : state == "icon.chatListRead" ? iconWidth("icon.chatListSent") + 6
+            : state != "" ? iconWidth(state) + 4 : 0)
+}
+
+func draftDateReserve(chat) {
+    let context = chat.dateContext
+    return context == nil || context.hasDraft != true || context.sponsored == true || context.psaType != nil ? 0 : text.measure(chat.date, 12)[0]
+}
+
+func titleReserve(chat, status, mark, state) = chat.peerless == true ? (chat.short == true ? 20 : 0)
+    : (chat.short == true ? 20 : 0) + statusReserve(chat, status, mark) + deliveryReserve(chat, state)
+        + (chat.dateContext == nil ? 0 : draftDateReserve(chat)) + (chat.secret ? 8 - iconWidth("icon.chatListSecret") : 0)
+
+func timerFits(label, size) = text.size(label, ["size": size, "weight": "bold"])[0] <= 11
+
+func timerFontSize(label) = timerFits(label, 10) ? 10 : timerFits(label, 9) ? 9 : timerFits(label, 8) ? 8
+    : timerFits(label, 7) ? 7 : timerFits(label, 6) ? 6 : timerFits(label, 5) ? 5
+    : timerFits(label, 4) ? 4 : timerFits(label, 3) ? 3 : 2
+
+func badgeFont() = ["size": 11, "weight": "medium"]
+
+export func badgeWidth(badge) {
+    let size = text.measure(badge, badgeFont())
+    return badge == "" ? 0 : max(size[1] + 7, size[0] + 8)
+}
+
+func drawnBadgeReserve(badge) {
+    let font = text.font(badgeFont())
+    return badge == "" ? 0 : max(ceil(font.ascender) + ceil(0 - font.descender) + 7, text.measure(badge, badgeFont())[0] + 8) + 5
+}
+
+func markReserve(chat) = (chat.mention || chat.gram ? 24 : 0) + (chat.reaction ? 24 : 0) + (chat.poll ? 24 : 0) + (chat.assistant ? 24 : 0)
+
+func captionDeliveryReserve(chat) = chat.closed || chat.failed ? 0 : chat.sending ? 12 : chat.outgoingRead == nil ? 0 : chat.outgoingRead ? 20 : 12
+
+func chatNameWidth(chat, width) = max(200, width) - 77 - drawnBadgeReserve(chat.badge) - markReserve(chat) - captionDeliveryReserve(chat)
+
+func senderAvatarWidth(chat) = chat.senderAvatar != "" && chat.peerKind != "topic" ? ceil(text.size("🤡 x", 13)[0] - text.size("x", 13)[0]) : 0
+
+export func senderMax(chat, width) = chat.topic == "" ? 0 : chatNameWidth(chat, width) / 2 - 20
+
+export func topicMax(chat, width) {
+    let name = chatNameWidth(chat, width)
+    return chat.topic == "" ? 0 : max(0, name - min(name / 2 - 20, ceil(text.size(chat.senderName, 13)[0]) + senderAvatarWidth(chat)) - 20)
 }

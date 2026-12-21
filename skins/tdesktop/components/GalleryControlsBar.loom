@@ -1,0 +1,65 @@
+component GalleryControlsBar(author, tools, hover = "") {
+    ZStack(alignment: .bottomLeading) {
+        Spacer().fillWidth().fillHeight().onTap { emit("galleryDismiss") }.accessibility("", role: "none").id("background")
+        Spacer().frame(width: 0, height: 0).onTap { emit("galleryClose") }
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("close")
+        Spacer().frame(width: 0, height: 0).onTap { emit("galleryAuthor") }.accessibility("", role: "none").id("photo")
+        if (author.heading ?? "") != "" {
+            Text(author.heading).font(size: 13).fontWeight(.semibold).color("#ffffff").lineLimit(1).truncation(.middle)
+                .frame(maxWidth: author.headingWidth).frame(height: 17).margin(leading: 14, bottom: 30)
+        }
+        HStack(spacing: 5) {
+            Text(spans: [["text": author.name, "underline": hover == "name"]]).font(size: 13).color("#ffffff").lineLimit(1)
+                .frame(maxWidth: 320).opacity(hover == "name" ? 1 : 0.8)
+                .onHover { emit("galleryHover", "name", hovering) }
+                .onTap { emit("galleryAuthor") }
+                .accessibility(author.title, role: "button").id("name")
+            if author.name != "" && author.date != "" {
+                Text("•").font(size: 13).color("#ffffff").opacity(0.8).accessibility("", role: "none")
+            }
+            Text(spans: [["text": author.date, "underline": hover == "date"]]).font(size: 13).color("#ffffff").lineLimit(1)
+                .opacity(hover == "date" ? 1 : 0.8)
+                .onHover { emit("galleryHover", "date", hovering) }
+                .onTap { emit("galleryDate") }
+                .accessibility(author.date, role: "button").id("date")
+        }.frame(height: 17).margin(leading: 14, bottom: 9)
+        ZStack { content }.alignSelf(.bottom)
+        HStack(spacing: 0) {
+            Spacer()
+            if tools.zoom {
+                ZStack {
+                    Image("viewer_zoom_out").frame(width: 24, height: 24).tint("#ffffffcc").hoverTint("#ffffff").pressTint("#ffffffff")
+                }.frame(width: 46, height: 54).disabled(!tools.zoomOut).opacity(tools.zoomOut ? 1 : 0.4)
+                    .accessibility(l10n("VoiceOver.Common.ZoomOut"), role: "button").id("zoomOut").onTap { emit("galleryTool", "zoomOut") }
+                ZStack {
+                    Image("viewer_zoom_in").frame(width: 24, height: 24).tint("#ffffffcc").hoverTint("#ffffff").pressTint("#ffffffff")
+                }.frame(width: 46, height: 54).disabled(!tools.zoomIn).opacity(tools.zoomIn ? 1 : 0.4)
+                    .accessibility(l10n("VoiceOver.Common.ZoomIn"), role: "button").id("zoomIn").onTap { emit("galleryTool", "zoomIn") }
+            }
+            if tools.save {
+                ZStack {
+                    Image("viewer_fast_save").frame(width: 24, height: 24).tint("#ffffffcc").hoverTint("#ffffff").pressTint("#ffffffff")
+                }.frame(width: 46, height: 54)
+                    .accessibility(l10n("VoiceOver.Common.Save"), role: "button").id("fastSave").onTap { emit("galleryTool", "fastSave") }
+            }
+            if tools.share {
+                ZStack {
+                    Image("viewer_share").frame(width: 24, height: 24).tint("#ffffffcc").hoverTint("#ffffff").pressTint("#ffffffff")
+                }.frame(width: 46, height: 54)
+                    .accessibility(l10n("VoiceOver.Common.Share"), role: "button").id("share").onTap { emit("galleryTool", "share") }
+            }
+            if tools.rotate {
+                ZStack {
+                    Image("viewer_rotate").frame(width: 24, height: 24).tint("#ffffffcc").hoverTint("#ffffff").pressTint("#ffffffff")
+                }.frame(width: 46, height: 54)
+                    .accessibility(l10n("VoiceOver.Common.Rotate"), role: "button").id("rotate").onTap { emit("galleryTool", "rotate") }
+            }
+            if tools.more {
+                ZStack {
+                    Image("viewer_more").frame(width: 24, height: 24).tint("#ffffffcc").hoverTint("#ffffff").pressTint("#ffffffff")
+                }.frame(width: 46, height: 54)
+                    .accessibility(l10n("VoiceOver.Common.More"), role: "button").id("more").onTap { emit("galleryTool", "more") }
+            }
+        }.fillWidth().frame(height: 54)
+    }
+}

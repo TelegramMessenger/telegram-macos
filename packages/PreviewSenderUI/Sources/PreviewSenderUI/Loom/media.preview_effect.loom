@@ -1,0 +1,56 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state flight = nil
+state target = nil
+state artwork = false
+let duration = 0.2
+let effectSide = 200
+let samples = map(range(10), i => i / 9)
+
+func burstFrame(box) = [
+    "x": box.x - effectSide / 2 - 50, "y": box.y + box.height - effectSide / 2 - 30,
+    "width": effectSide, "height": effectSide
+]
+
+func path(fromX, fromY, x, y, width, height) {
+    let dx = fromX - x - width / 2
+    let dy = fromY - y - height / 2
+    let rise = abs(dx) < 5 && abs(dy) < 5 ? 0 : dy / 2 + (dy > 0 ? 50 : -50)
+    return ["x": map(samples, t => dx * (1 - t)), "y": map(samples, t => dy * (1 - t) + 4 * t * (1 - t) * rise)]
+}
+
+on play(fromX, fromY, x, y, width, height, hasArtwork) {
+    target = ["x": x, "y": y, "width": width, "height": height]
+    flight = path(fromX, fromY, x, y, width, height)
+    artwork = hasArtwork
+    debounce("flight", duration) {
+        flight = nil
+        emit("landed")
+        if !artwork { emit("finished") }
+    }
+    debounce("expiry", 6) {
+        if artwork {
+            artwork = false
+            if flight == nil { emit("finished") }
+        }
+    }
+}
+
+on artworkEnded() {
+    artwork = false
+    if flight == nil { emit("finished") }
+}
+
+ZStack(alignment: .topLeading) {
+    if flight != nil {
+        StickerPreviewArtwork(layer: ["name": "flight", "frame": ["x": 0, "y": 0, "width": target.width, "height": target.height]], revision: 1)
+            .keyframes(x: flight.x, y: flight.y, scale: [1, 2, 1], duration: duration, curve: "linear")
+            .margin(leading: target.x, top: target.y).accessibility(role: "none")
+    }
+    if artwork {
+        StickerPreviewArtwork(layer: ["name": "artwork", "frame": burstFrame(target)], revision: 1)
+            .accessibility(role: "none")
+    }
+}.fillWidth().fillHeight().hitThrough()

@@ -1,0 +1,27 @@
+{
+  "width": 320,
+  "height": 300,
+  "scenarios": {
+    "compact": {
+      "state": {
+        "title": "2 Files", "status": "1.5 MB / 2 MB", "progress": 0.75, "downloading": true, "scale": 2,
+        "undoTitle": "Chat deleted", "seconds": 5,
+        "dock": {
+          "showDownloads": true, "downloads": [20, 208, 280, 30], "downloadsExit": [20, 300, 280, 30],
+          "showUndo": true, "undo": [12, 152, 296, 44], "undoExit": [12, 300, 296, 44]
+        }
+      }
+    },
+    "wide": {
+      "width": 600,
+      "state": {
+        "title": "2 Files", "status": "1.5 MB / 2 MB", "progress": 0.75, "downloading": true, "scale": 2,
+        "undoTitle": "Chat deleted", "seconds": 5,
+        "dock": {
+          "showDownloads": true, "downloads": [50, 208, 500, 30], "downloadsExit": [50, 300, 500, 30],
+          "showUndo": true, "undo": [12, 152, 576, 44], "undoExit": [12, 300, 576, 44]
+        }
+      }
+    }
+  }
+}

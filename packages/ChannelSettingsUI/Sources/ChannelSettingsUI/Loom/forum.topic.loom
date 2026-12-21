@@ -1,0 +1,219 @@
+title "ForumTopic.Title.Create"
+meta navigationTitleState = "titleKey"
+meta done = "ForumTopic.Done.New"
+meta doneState = "bar"
+meta doneEnabled = "canSave"
+meta ready = "editor"
+meta analytics = "chat.forum_topic_editor"
+meta priority = "medium"
+
+import account
+import ui
+import navigate
+import peers
+import stickers
+import motion
+
+state purpose = "create"
+state peer = ""
+state threadId = ""
+state general = false
+state name = ""
+state originalName = ""
+state originalIcon = ""
+state originalColor = 0
+state titleKey = ""
+state originalHidden = false
+state hidden = false
+state icon = ["kind": "letter", "fileId": "", "color": 0, "title": "A"]
+state forumInfo = nil from peers.forum(peer)
+state me = nil from account.me()
+state freeTopicEmoji = [] from stickers.topicEmoji()
+state pickerReady = false
+state editor = ["ready": false]
+state bar = ["title": "ForumTopic.Done.New", "enabled": false]
+state canSave = false
+state saving = false
+state iconAppearRun = 0
+state previousIcon = nil
+state flight = nil
+state iconBox = [:]
+
+let iconDuration = 0.2
+let flightSize = 26
+let samples = map(range(10), i => i / 9)
+
+func canManage() = forumInfo?.channel?.canManageTopics == true
+func iconInk(kind) = kind == "general" ? "chatBadgeMuted" : kind == "emoji" ? "accent" : ""
+func outgoingIcon() = ["spec": iconSpec(), "ink": iconInk(icon.kind)]
+func flightPath(from, box) {
+    let dx = from[0] - box.rootX - box.width / 2
+    let dy = from[1] - box.rootY - box.height / 2
+    let rise = abs(dx) < 5 && abs(dy) < 5 ? 0 : dy / 2 + (dy > 0 ? 50 : -50)
+    return ["x": map(samples, t => dx * (1 - t)), "y": map(samples, t => dy * (1 - t) + 4 * t * (1 - t) * rise)]
+}
+
+func emojiId() = icon.kind == "emoji" ? icon.fileId : ""
+func infoEdited() = purpose == "create" || name != originalName || (!general && emojiId() != originalIcon)
+func hiddenEdited() = purpose != "create" && hidden != originalHidden
+func edited() = infoEdited() || hiddenEdited()
+func savable() = name != "" && utf16(name) <= 128 && edited()
+func doneBar() = ["title": purpose == "create" ? "ForumTopic.Done.New" : "ForumTopic.Done.Edit", "enabled": savable(), "loading": saving]
+func iconSpec() = icon.kind == "emoji" ? "emoji:" + icon.fileId : icon.kind == "general" ? "general" : "letter:" + str(icon.color) + ":" + icon.title
+func originalIconRecord() = general ? ["kind": "general", "fileId": "", "color": 0, "title": ""]
+    : originalIcon != "" ? ["kind": "emoji", "fileId": originalIcon, "color": 0, "title": ""]
+    : ["kind": "letter", "fileId": "", "color": originalColor, "title": name]
+func pickerSpec() = icon.kind == "letter" ? "letter:" + str(icon.color) + ":" + name : "emoji:" + icon.fileId
+
+on change(name) {
+    if name == "forumInfo" || name == "pickerReady" {
+        editor = ["ready": (general || pickerReady) && forumInfo?.ready == true]
+        if name == "pickerReady" && pickerReady { emit("syncPicker") }
+    }
+}
+
+on syncPicker() {
+    if !general { try { await ui.request(["syncPicker", pickerSpec()]) } catch _ {} }
+}
+
+on landed(file) {
+    try { await ui.request(["landed", file, 160, 120]) } catch _ {}
+}
+
+on appear() {
+    if titleKey == "" {
+        titleKey = purpose == "create" ? "ForumTopic.Title.Create" : "ForumTopic.Title.Edit"
+        if purpose != "create" { icon = originalIconRecord() }
+    }
+    bar = doneBar()
+    canSave = savable()
+    emit("syncPicker")
+}
+
+on input(id, text) {
+    name = text
+    if icon.kind == "letter" {
+        if substring(icon.title, 0, 1) != substring(text, 0, 1) {
+            previousIcon = outgoingIcon()
+            iconAppearRun += 1
+            flight = nil
+            debounce("iconChange", iconDuration) { previousIcon = nil }
+        }
+        icon = ["kind": "letter", "fileId": "", "color": icon.color, "title": text]
+    }
+    bar = doneBar()
+    canSave = savable()
+    emit("syncPicker")
+}
+
+func pickLocked(p) = p.premium == true || (p.kind == "emoji" && p.isPremiumEmoji == true && me?.premium != true && !contains(freeTopicEmoji, p.fileId))
+
+on pick(p) {
+    if pickLocked(p) && p.fileId != originalIcon {
+        ui.toast(replace(l10n("CustomEmoji.PremiumAlert"), "]()", "](premium)"), nil, ["link": "premiumLink"])
+    } else {
+        let before = outgoingIcon()
+        if p.kind == "letter" {
+            icon = ["kind": "letter", "fileId": "", "color": p.color, "title": p.title]
+        } else {
+            icon = ["kind": "emoji", "fileId": p.fileId, "color": 0, "title": ""]
+        }
+        if before.spec != iconSpec() {
+            previousIcon = before
+            iconAppearRun += 1
+            flight = p.from != nil && iconBox.rootX != nil ? ["path": flightPath(p.from, iconBox), "file": p.effectId] : nil
+            debounce("iconChange", iconDuration) {
+                if flight != nil { emit("landed", flight.file) }
+                flight = nil
+                previousIcon = nil
+            }
+        }
+        bar = doneBar()
+        canSave = savable()
+        emit("syncPicker")
+    }
+}
+
+on premiumLink(url) { navigate.premium("premiumEmoji") }
+
+on toggle(id) {
+    hidden = !hidden
+    bar = doneBar()
+    canSave = savable()
+}
+
+on done() {
+    if !saving {
+        if savable() {
+            saving = true
+            bar = doneBar()
+            try {
+                if purpose == "create" {
+                    let thread = await peers.createForumTopic(peer, name, emojiId())
+                    saving = false
+                    bar = doneBar()
+                    navigate.openTopic(peer, thread)
+                } else {
+                    await peers.editForumTopic(peer, threadId, infoEdited() ? name : nil, general ? "" : emojiId(), hiddenEdited() ? hidden : nil)
+                    saving = false
+                    bar = doneBar()
+                    navigate.back()
+                }
+            } catch err {
+                saving = false
+                bar = doneBar()
+                if err != "cancelled" { ui.info(l10n(purpose == "create" ? "ForumTopic.Error.Create" : "ForumTopic.Error.Edit", err)) }
+            }
+        } else {
+            if edited() { ui.shake("name") }
+        }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    FillScreen(bottom: 0) {
+        SectionGap()
+        Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicName" : "ForumTopic.Edit.TopicName"))
+        Card {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: 128, counter: true)
+                }.padding(leading: 32).fillWidth()
+                ZStack {
+                    if previousIcon != nil {
+                        TintedMedia(name: "forumTopic:out:" + previousIcon.spec, ink: previousIcon.ink)
+                            .frame(width: 30, height: 30)
+                            .keyframes(opacity: [1, 0], duration: iconDuration, curve: "easeOut", restart: iconAppearRun)
+                            .accessibility(role: "none")
+                    }
+                    TintedMedia(name: "forumTopic:icon:" + iconSpec(), ink: iconInk(icon.kind))
+                        .frame(width: 30, height: 30).geometry($iconBox).id("topicIcon")
+                        .opacity(flight == nil ? 1 : 0)
+                        .keyframes(opacity: previousIcon != nil && flight == nil ? [0, 1] : [],
+                            scale: previousIcon != nil && flight == nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
+                            duration: iconDuration, opacityCurve: "easeOut", restart: iconAppearRun)
+                }.padding(leading: 12, top: 4)
+            }.fillWidth()
+        }
+        SectionGap()
+        Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon"))
+        if general {
+            Card { SwitchRow(title: l10n("ForumTopic.Edit.General.Show"), on: !hidden, id: "hidden", enabled: canManage()) }
+            Footer(text: l10n("ForumTopic.Edit.General.Info"))
+            SectionGap()
+        } else {
+            VStack(spacing: 0) {
+                Surface(role: "card", shape: "card") {
+                    Media("forumTopic:picker").fillWidth().fillHeight().onChange { emit("pick", newValue) }
+                }.clip().fillWidth().fillHeight()
+            }.padding(leading: pageInset, bottom: sectionGap, trailing: pageInset).fillWidth().fillHeight()
+        }
+    }
+    if flight != nil {
+        TintedMedia(name: "forumTopic:fly:" + iconSpec(), ink: iconInk(icon.kind))
+            .frame(width: flightSize, height: flightSize).aboveNatives()
+            .keyframes(x: flight.path.x, y: flight.path.y, scale: [1, 2, 1], duration: iconDuration, curve: "linear", restart: iconAppearRun)
+            .margin(leading: iconBox.rootX + (iconBox.width - flightSize) / 2, top: iconBox.rootY + (iconBox.height - flightSize) / 2)
+            .accessibility(role: "none").hitThrough().id("flyingIcon")
+    }
+}.fillWidth().fillHeight()

@@ -1,0 +1,3 @@
+component AccentPreviewBackdrop(color) {
+    Rect().background(color)
+}

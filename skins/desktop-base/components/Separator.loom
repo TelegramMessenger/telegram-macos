@@ -1,0 +1,3 @@
+component Separator(role = "standard") {
+    Divider().color(separatorRoleInks[role] ?? "separator").accessibility(role: "none")
+}

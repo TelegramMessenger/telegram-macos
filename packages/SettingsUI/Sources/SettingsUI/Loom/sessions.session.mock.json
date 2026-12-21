@@ -1,0 +1,90 @@
+{
+  "libraries": {"time.now": {"value": 1765803600}},
+  "state": {
+    "current": true,
+    "details": {
+      "device": "MacBook Pro",
+      "renamedDevice": "Studio",
+      "ip": "",
+      "country": "",
+      "region": "",
+      "app": "Telegram macOS",
+      "version": "12.1 (283811)",
+      "platform": "macOS",
+      "system": "26.2",
+      "monochrome": false,
+      "activityDate": 1765800000,
+      "creationDate": 1764583200,
+      "languageCode": "en",
+      "official": true,
+      "secret": false,
+      "calls": true
+    }
+  },
+  "scenarios": {
+    "other": {
+      "state": {
+        "current": false,
+        "details": {
+          "device": "iPhone 17",
+          "renamedDevice": null,
+          "ip": "203.0.113.7",
+          "country": "Netherlands",
+          "region": "North Holland",
+          "app": "Telegram iOS",
+          "version": "12.2",
+          "platform": "iOS",
+          "system": "26.1",
+          "monochrome": false,
+          "activityDate": 1765716600,
+          "creationDate": 1762161120,
+      "languageCode": "en",
+          "official": false,
+          "secret": true,
+          "calls": false
+        }
+      },
+      "height": 900
+    },
+    "locating": {
+      "state": {
+        "current": false,
+        "locating": true,
+        "details": {
+          "device": "Chrome 140",
+          "ip": "",
+          "country": "Germany",
+          "region": "",
+          "app": "Telegram Web A",
+          "version": "11.0",
+          "platform": "Web",
+          "system": "Windows 11",
+          "monochrome": true,
+          "activityDate": 1765544400,
+          "creationDate": 1759276800,
+      "languageCode": "en",
+          "official": true,
+          "secret": false,
+          "calls": false
+        }
+      },
+      "height": 900
+    },
+    "loading": {
+      "state": {
+        "details": null
+      },
+      "height": 900
+    },
+    "tall": {
+      "height": 900
+    },
+    "secretPending": {
+      "state": {
+        "current": false,
+        "updating": "secret"
+      },
+      "height": 640
+    }
+  }
+}

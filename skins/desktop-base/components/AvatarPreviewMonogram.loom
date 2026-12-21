@@ -1,0 +1,3 @@
+component AvatarPreviewMonogram(text) {
+    Text(text).font(size: 80, weight: .bold, design: .rounded).color("#ffffff").lineLimit(1).accessibility(role: "staticText")
+}

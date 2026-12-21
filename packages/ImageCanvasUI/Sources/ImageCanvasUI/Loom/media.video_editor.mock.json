@@ -1,0 +1,53 @@
+{
+  "width": 720,
+  "height": 600,
+  "state": {
+    "editor": {
+      "muted": false,
+      "hasAudio": true,
+      "playing": false,
+      "degrees": 0,
+      "mirrored": false,
+      "hasCropRect": true,
+      "paintingCount": 0,
+      "entityCount": 0,
+      "toolValues": [],
+      "levels": [
+        {
+          "id": 1,
+          "resolution": 720
+        },
+        {
+          "id": 2,
+          "resolution": 1080
+        }
+      ],
+      "bestQuality": 2,
+      "selectedQuality": 1
+    }
+  },
+  "scenarios": {
+    "best": {
+      "state": {
+        "editor": {
+          "muted": true,
+          "hasAudio": true,
+          "playing": false,
+          "degrees": 0,
+          "mirrored": false,
+          "hasCropRect": false,
+          "paintingCount": 0,
+          "entityCount": 0,
+          "toolValues": [],
+          "levels": [
+            {
+              "id": 2,
+              "resolution": 1080
+            }
+          ],
+          "bestQuality": 2
+        }
+      }
+    }
+  }
+}

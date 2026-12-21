@@ -82,7 +82,6 @@ public final class AIAssistantAttachment {
     public let title: String
     public let chipLabel: String
     public let symbol: String
-    public let zone: AssistantContextZone
     public let context: () -> String?
     public let commands: [Command]
     public let onDetach: (() -> Void)?
@@ -108,7 +107,6 @@ public final class AIAssistantAttachment {
         let resolvedLabel = (chipLabel ?? title).trimmingCharacters(in: .whitespacesAndNewlines)
         self.chipLabel = resolvedLabel.isEmpty ? title : resolvedLabel
         self.symbol = symbol ?? zone.defaultSymbol
-        self.zone = zone
         self.context = context
         self.commands = commands
         self.onDetach = onDetach

@@ -1,0 +1,42 @@
+component PickerTabStrip(tabs, selected, position, floating = true, backing = "#ffffff", appearance = "", label = "", height = 56) {
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 0) {
+            for i in range(count(tabs)) key tabs[i].id {
+                let active = i == selected
+                ZStack(alignment: .bottom) {
+                    Text(tabs[i].title)
+                        .font(size: 13, weight: .semibold)
+                        .color(active ? "accent" : .secondary)
+                        .lineLimit(1)
+                        .colorAnimation(duration: 0.15, curve: "easeOut")
+                        .margin(bottom: 15)
+                    if active {
+                        Text(tabs[i].title)
+                            .font(size: 13, weight: .semibold)
+                            .color("clear")
+                            .lineLimit(1)
+                            .padding(h: 3)
+                            .frame(height: 6)
+                            .background("accent")
+                            .cornerRadius(2)
+                            .margin(bottom: -3)
+                            .matchedGeometry("pickerTabBar")
+                            .animation(duration: 0.15, curve: "easeOut")
+                            .accessibility(role: "none")
+                            .id("bar")
+                    }
+                }
+                    .fillWidth().frame(height: 43).clip()
+                    .hoverColor(active ? "buttonHover" : "chatListHover")
+                    .ripple(active ? "buttonRipple" : "track")
+                    .accessibility(tabs[i].title, role: "tab", value: active ? "1" : "0")
+                    .onTap {
+                        emit("tabChange", i)
+                        emit("tabTap")
+                    }
+                    .id("tab." + tabs[i].id)
+            }
+        }.fillWidth().frame(height: 43).id("tabs")
+        Rect().frame(height: 1).fillWidth().background("shadowLine").hitThrough().accessibility(role: "none").id("edge")
+    }.fillWidth().frame(height: 43).background(.card).accessibility(label, role: "tabGroup").aboveNatives().blocksPaging().id("strip")
+}

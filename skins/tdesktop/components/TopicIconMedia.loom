@@ -1,0 +1,25 @@
+component TopicIconMedia(name, active = false, size = 30) {
+    ZStack {
+        let parts = split(name, ":")
+        if count(parts) >= 6 && parts[0] == "chatlist-topic" && parts[2] == "0" && parts[4] == "0" {
+            let palette = [
+                "16766590": ["#FFD67E", "#FC8601", "#DA9400"],
+                "13338331": ["#CB86DB", "#9338AF", "#812E98"],
+                "9367192": ["#8EEE98", "#02B504", "#02A01B"],
+                "16749490": ["#FF93B2", "#E23264", "#FC447A"],
+                "16478047": ["#FB6F5F", "#D72615", "#DC1908"]
+            ]
+            let colors = palette[parts[3]] ?? ["#6FB9F0", "#0261E4", "#026CB5"]
+            let shape = "<svg viewBox='0 0 24 24'><path d='M12 1 C5.8 1 1 5.5 1 11.3 C1 14.2 2.2 16.8 4.1 18.5 L2.3 22.3 Q2 23.2 3.1 22.9 L8.6 21.1 C15.8 23.1 23 18.5 23 11.3 C23 5.5 18.2 1 12 1 Z' fill='currentColor'/></svg>"
+            let letter = parts[5] == "" ? ":" : upper(substring(parts[5], 0, 1))
+            ZStack {
+                Svg(shape).color(colors[2]).frame(width: size, height: size)
+                Rect().gradient(colors: [colors[0], colors[1]], start: [0, 0], end: [0, 1]).frame(width: size - 1, height: size - 1)
+                    .mask { Svg(shape).color("white").frame(width: size - 1, height: size - 1) }
+                Text(letter).font(round(size * 0.52)).fontWeight("bold").color("white").lineLimit(1).offset(y: -1)
+            }.frame(width: size, height: size).disabled(true).accessibility(role: "none")
+        } else {
+            BuiltIn()
+        }
+    }.frame(width: size, height: size).disabled(true).accessibility(role: "none")
+}

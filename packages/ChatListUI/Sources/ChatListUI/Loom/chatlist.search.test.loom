@@ -1,0 +1,566 @@
+test "a keyed result refreshes its caption and action token" {
+    set(results: [["id": "global.42", "kind": "peer", "height": 50, "title": "Results", "status": "10 subscribers", "token": 1]])
+    expect(contains(element("global.42").text, "10 subscribers"))
+    tap("global.42", x: 80, y: 20)
+    expectEvent("open", args: ["global.42", 1])
+
+    set(results: [["id": "global.42", "kind": "peer", "height": 50, "title": "Results", "status": "20 subscribers", "token": 2]])
+    expect(contains(element("global.42").text, "20 subscribers"))
+    tap("global.42", x: 80, y: 20)
+    menu("global.42")
+    expectEvent("open", args: ["global.42", 2])
+    expectEvent("menu", args: ["global.42", 2])
+}
+
+test "loading and empty search are distinct states" {
+    set(results: [["id": "loading", "kind": "loading", "height": 350]])
+    expect(element("loading").visible)
+
+    set(results: [["id": "empty", "kind": "empty", "height": 100, "title": "No results"]])
+    expect(!element("loading").exists)
+    expect(element("empty").text == "No results")
+    expectEvent("open", count: 0)
+}
+
+test "active search deduplicates saved, link, local, remote and toggles global show more" {
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "Saved",
+        "listType": "",
+        "publicPosts": false,
+        "myMessages": false,
+        "messagesSource": "allChats",
+        "accountPeerId": "1",
+        "accountPeer": ["id": "1", "title": "Me"],
+        "inLinkPeer": ["id": "11", "title": "User 1", "username": "user1name"],
+        "localPeers": [
+            ["id": "11", "title": "User 1", "username": "user1name", "unread": 3, "storyTotal": 2, "storyUnseen": 1],
+            ["id": "30", "title": "MiniBot", "username": "minibot", "hasWebApp": true],
+            ["id": "8589934632", "title": "News Channel", "username": "newschannel", "isChannel": true, "isVerified": true, "unread": 12, "muted": true]
+        ],
+        "remoteLocalPeers": [
+            ["id": "11", "title": "User 1"],
+            ["id": "12", "title": "User 2", "unread": 5, "muted": true]
+        ],
+        "remoteGlobalPeers": [
+            ["id": "8589934632", "title": "News Channel", "username": "newschannel", "isChannel": true, "subscribers": 500, "isVerified": true, "unread": 2],
+            ["id": "8589934633", "title": "Dev Group", "username": "devgroup", "isSupergroup": true, "subscribers": 42],
+            ["id": "13", "title": "User 3", "username": "user3name"],
+            ["id": "14", "title": "User 4", "username": "user4name"],
+            ["id": "15", "title": "User 5", "username": "user5name"],
+            ["id": "16", "title": "User 6", "username": "user6name"]
+        ],
+        "adPeers": [
+            ["id": "99", "title": "Sponsored", "username": "sponsor", "adId": "ad1"]
+        ],
+        "messages": [],
+        "loading": false,
+        "visibility": ["isPrivate": false, "hiddenIds": []]
+    ]])
+
+    expect(count(state("results")) == 12)
+    expect(state("results")[0].id == "separator.0" && state("results")[0].section == "chatsAndContacts")
+    expect(state("results")[1].id == "saved" && state("results")[1].title == "Saved Messages" && state("results")[1].avatar == "chatList:saved")
+    expect(state("results")[2].id == "local.11" && state("results")[2].control == nil)
+    expect(state("results")[3].id == "local.30" && state("results")[3].miniApp == "OPEN" && state("results")[3].control == "add")
+    expect(state("results")[4].id == "local.8589934632" && state("results")[4].badge == "12" && state("results")[4].muted == true && state("results")[4].verification == "icon.peerVerified")
+    expect(state("results")[5].id == "local.12" && state("results")[5].badge == "5" && state("results")[5].muted == true)
+    expect(state("results")[6].id == "separator.10000" && state("results")[6].section == "globalPeers" && state("results")[6].buttonState == "short")
+    expect(state("results")[7].id == "global.99" && state("results")[7].ad == "Ad" && state("results")[7].status == "@sponsor")
+    expect(state("results")[8].id == "global.8589934633" && state("results")[8].status == "@devgroup, 42 members" && state("results")[8].titleSize == 14)
+
+    handle("toggleReveal", args: ["globalPeers"])
+    expect(count(state("results")) == 13)
+    expect(state("results")[6].buttonState == "all")
+    expect(state("results")[12].id == "global.16")
+
+    handle("excludeAd", args: ["ad1", false])
+    expect(count(state("results")) == 12)
+    expect(state("results")[7].id == "global.8589934633")
+    expect(state("results")[6].buttonState == nil)
+}
+
+test "cyrillic keyboard transform and arabic queries match community peers and forum topics" {
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "community",
+        "query": "еуые",
+        "accountPeerId": "1",
+        "communityPeers": [
+            ["id": "43", "title": "Test Chat"],
+            ["id": "42", "title": "أحمد"],
+            ["id": "31", "title": "PlainBot"]
+        ],
+        "messages": [],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 2)
+    expect(state("results")[0].section == "chatsAndContacts")
+    expect(state("results")[1].id == "local.43" && state("results")[1].title == "Test Chat" && state("results")[1].control == nil)
+
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "community",
+        "query": "أحم",
+        "accountPeerId": "1",
+        "communityPeers": [
+            ["id": "43", "title": "Test Chat"],
+            ["id": "42", "title": "أحمد"],
+            ["id": "31", "title": "PlainBot"]
+        ],
+        "messages": [],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 2)
+    expect(state("results")[1].id == "local.42" && state("results")[1].title == "أحمد")
+
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "forum",
+        "query": "ghbdtn",
+        "accountPeerId": "1",
+        "topics": [
+            ["id": "1", "peerId": "50", "title": "General", "isGeneral": true],
+            ["id": "2", "peerId": "50", "title": "ghbdtn topic", "icon": 7, "iconColor": 1]
+        ],
+        "messages": [
+            ["id": "message.50.0.1", "peerId": "50", "hasThreadInfo": false],
+            ["id": "message.50.0.2", "peerId": "50", "hasThreadInfo": true]
+        ],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 4)
+    expect(state("results")[0].section == "topics")
+    expect(state("results")[1].id == "topic.2" && state("results")[1].title == "ghbdtn topic")
+    expect(state("results")[2].section == "messages")
+    expect(state("results")[3].id == "message.50.0.2")
+}
+
+test "listType filters local peers to channels or webApp bots" {
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "a",
+        "listType": "channels",
+        "accountPeerId": "1",
+        "localPeers": [
+            ["id": "10", "title": "Alice"],
+            ["id": "20", "title": "Announcements", "isChannel": true],
+            ["id": "30", "title": "MiniApp", "hasWebApp": true]
+        ],
+        "messages": [],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 2)
+    expect(state("results")[1].id == "local.20")
+
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "a",
+        "listType": "bots",
+        "accountPeerId": "1",
+        "localPeers": [
+            ["id": "10", "title": "Alice"],
+            ["id": "20", "title": "Announcements", "isChannel": true],
+            ["id": "30", "title": "MiniApp", "hasWebApp": true]
+        ],
+        "messages": [],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 2)
+    expect(state("results")[1].id == "local.30")
+}
+
+test "hidden chats move matching public peers to global and filter private space" {
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "@secr",
+        "accountPeerId": "1",
+        "localPeers": [
+            ["id": "10", "title": "Hidden Public", "username": "secretchan", "unread": 9],
+            ["id": "11", "title": "Hidden Private", "username": "other"],
+            ["id": "12", "title": "Visible Peer", "username": "visible"]
+        ],
+        "remoteGlobalPeers": [
+            ["id": "13", "title": "Hidden Global", "username": "secretglobal", "unread": 4]
+        ],
+        "messages": [
+            ["id": "message.10.0.1", "peerId": "10"],
+            ["id": "message.12.0.2", "peerId": "12"]
+        ],
+        "loading": false,
+        "visibility": ["isPrivate": false, "hiddenIds": ["10", "11", "13"]]
+    ]])
+    expect(state("results")[0].id == "separator.0")
+    expect(state("results")[1].id == "local.12")
+    expect(state("results")[2].id == "separator.10000")
+    expect(state("results")[3].id == "global.13" && state("results")[3].badge == nil)
+    expect(state("results")[4].id == "global.10" && state("results")[4].badge == nil && state("results")[4].status == "@secretchan")
+    expect(state("results")[5].id == "separator.20000")
+    expect(state("results")[6].id == "message.12.0.2")
+
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "abc",
+        "accountPeerId": "1",
+        "localPeers": [
+            ["id": "10", "title": "Hidden Public", "username": "abctest"]
+        ],
+        "messages": [],
+        "loading": false,
+        "visibility": ["isPrivate": false, "hiddenIds": ["10"]]
+    ]])
+    expect(count(state("results")) == 1 && state("results")[0].id == "empty")
+
+    handle("applyRaw", args: [[
+        "mode": "recent",
+        "target": "common",
+        "query": "",
+        "accountPeerId": "1",
+        "accountPeer": ["id": "1", "title": "Me"],
+        "topPeers": [
+            ["id": "10", "title": "Hidden"],
+            ["id": "12", "title": "Visible"]
+        ],
+        "recentPeers": [
+            ["id": "10", "title": "Hidden", "status": "online"],
+            ["id": "12", "title": "Visible", "status": "online"]
+        ],
+        "visibility": ["isPrivate": true, "hiddenIds": ["10"], "privateIds": ["10"]]
+    ]])
+    expect(count(state("results")) == 2)
+    expect(state("results")[0].id == "separator.0" && state("results")[0].section == "recent")
+    expect(state("results")[1].id == "recent.10")
+}
+
+test "directory bots and channels match base fixtures" {
+    handle("applyRaw", args: [[
+        "mode": "directoryBots",
+        "target": "common",
+        "query": "",
+        "accountPeerId": "1",
+        "recentBots": [
+            ["id": "101", "title": "Bot 1", "hasWebApp": true, "subscribers": 12345],
+            ["id": "102", "title": "Bot 2", "hasWebApp": true],
+            ["id": "103", "title": "Bot 3", "hasWebApp": true, "subscribers": 300],
+            ["id": "104", "title": "Bot 4", "hasWebApp": true, "subscribers": 400],
+            ["id": "105", "title": "Bot 5", "hasWebApp": true, "subscribers": 500],
+            ["id": "106", "title": "Bot 6", "hasWebApp": true, "subscribers": 600]
+        ],
+        "recommendedBots": [
+            ["id": "101", "title": "Bot 1", "hasWebApp": true, "subscribers": 12345],
+            ["id": "200", "title": "Grossing Bot", "hasWebApp": true, "subscribers": 987654]
+        ]
+    ]])
+    expect(count(state("results")) == 9)
+    expect(state("results")[0].id == "separator.-1" && state("results")[0].section == "appsYouUse" && state("results")[0].buttonState == "short")
+    expect(state("results")[1].id == "recent.101" && state("results")[1].status == "12,345 monthly users" && state("results")[1].miniApp == "OPEN" && state("results")[1].grossing == false)
+    expect(state("results")[2].id == "recent.102" && state("results")[2].status == "bot")
+    expect(state("results")[6].id == "separator.5" && state("results")[6].section == "appsPopular")
+    expect(state("results")[7].id == "recent.200" && state("results")[7].status == "987,654 monthly users" && state("results")[7].grossing == true)
+    expect(state("results")[8].id == "disclaimer")
+
+    handle("toggleReveal", args: ["appsYouUse"])
+    expect(count(state("results")) == 10)
+    expect(state("results")[0].buttonState == "all")
+    expect(state("results")[6].id == "recent.106")
+    expect(state("results")[7].id == "separator.6")
+
+    handle("applyRaw", args: [[
+        "mode": "directoryBots",
+        "target": "common",
+        "query": "",
+        "accountPeerId": "1",
+        "recentBots": [
+            ["id": "101", "title": "Bot 1", "hasWebApp": true]
+        ],
+        "recommendedBots": []
+    ]])
+    expect(count(state("results")) == 1 && state("results")[0].id == "empty.bots" && state("results")[0].emptyType == "bots")
+
+    handle("applyRaw", args: [[
+        "mode": "directoryChannels",
+        "target": "common",
+        "query": "",
+        "accountPeerId": "1",
+        "localChannels": [
+            ["id": "8589934893", "title": "Chan 1", "subscribers": 54321],
+            ["id": "8589934894", "title": "Chan 2"],
+            ["id": "8589934895", "title": "Chan 3", "subscribers": 0]
+        ],
+        "recommendedChannels": []
+    ]])
+    expect(count(state("results")) == 3)
+    expect(state("results")[0].id == "recent.8589934893" && state("results")[0].status == "54,321 subscribers")
+    expect(state("results")[1].id == "recent.8589934894" && state("results")[1].status == "channel")
+    expect(state("results")[2].id == "recent.8589934895" && state("results")[2].status == "0 subscribers")
+}
+
+test "hashtag stories, public posts, global posts approval and tokens behave identically" {
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "#news",
+        "publicPosts": true,
+        "myMessages": false,
+        "accountPeerId": "1",
+        "stories": ["total": 4, "avatars": ["peer:1", "peer:2"]],
+        "hashtagMessages": [
+            ["id": "message.1.0.1", "peerId": "1"],
+            ["id": "message.1.0.2", "peerId": "1"],
+            ["id": "message.1.0.3", "peerId": "1"],
+            ["id": "message.1.0.4", "peerId": "1"]
+        ],
+        "hashtagTotalCount": 10,
+        "hasCachedHashtag": true,
+        "messages": [
+            ["id": "message.2.0.1", "peerId": "2"]
+        ],
+        "loading": false
+    ]])
+    expect(state("results")[0].id == "stories" && state("results")[0].total == 4)
+    expect(state("results")[1].id == "separator.15000" && state("results")[1].section == "publicPosts" && state("results")[1].buttonState == "showPublicPosts")
+    expect(state("results")[2].id == "message.1.0.1")
+    expect(state("results")[4].id == "message.1.0.3")
+    expect(state("results")[5].id == "separator.20000" && state("results")[5].buttonState == "showAsMessages")
+
+    handle("applyRaw", args: [[
+        "mode": "globalPosts",
+        "query": "fixture",
+        "approvedGlobalPosts": false,
+        "postState": ["totalFree": 3, "remaining": 0, "price": 10]
+    ]])
+    expect(count(state("results")) == 1 && state("results")[0].id == "empty.globalPosts" && state("results")[0].price == 10)
+
+    handle("applyRaw", args: [[
+        "mode": "globalPosts",
+        "query": "fixture",
+        "approvedGlobalPosts": false,
+        "postState": ["totalFree": 3, "remaining": 0, "price": 12]
+    ]])
+    expect(state("results")[0].price == 12)
+}
+
+test "loading preserves previous results until replacement arrives" {
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "a",
+        "accountPeerId": "1",
+        "localPeers": [["id": "11", "title": "Alice"]],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 2 && state("results")[1].id == "local.11")
+
+    handle("invalidate", args: [true])
+    expect(state("showingPrevious") == true)
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "ab",
+        "accountPeerId": "1",
+        "localPeers": [],
+        "loading": true
+    ]])
+    expect(count(state("results")) == 2 && state("results")[1].id == "local.11" && state("showingPrevious") == true)
+
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "ab",
+        "accountPeerId": "1",
+        "localPeers": [["id": "12", "title": "Bob"]],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 2 && state("results")[1].id == "local.12" && state("showingPrevious") == false)
+}
+
+test "forum topics by icon, empty target, savedMessages and invalidate tokens" {
+    handle("applyRaw", args: [[
+        "mode": "forumTopicsByIcon",
+        "target": "forum",
+        "query": "",
+        "topics": [
+            ["id": "1", "peerId": "50", "title": "General", "isGeneral": true],
+            ["id": "2", "peerId": "50", "title": "Design", "icon": 9, "iconColor": 2]
+        ],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 3)
+    expect(state("results")[0].section == "topics")
+    expect(state("results")[1].id == "topic.1" && state("results")[2].id == "topic.2")
+
+    handle("applyRaw", args: [[
+        "mode": "emptyTarget",
+        "target": "forum",
+        "topics": [
+            ["id": "1", "peerId": "50", "title": "General"],
+            ["id": "2", "peerId": "50", "title": "Design"]
+        ]
+    ]])
+    expect(count(state("results")) == 2 && state("results")[0].id == "topic.2" && state("results")[1].id == "topic.1")
+
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "savedMessages",
+        "query": "ali",
+        "accountPeerId": "1",
+        "savedIsSelf": false,
+        "savedPeers": [
+            ["id": "10", "title": "Alice"],
+            ["id": "11", "title": "Bob"]
+        ],
+        "messages": [],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 2)
+    expect(state("results")[1].id == "local.10" && state("results")[1].divider == false && state("results")[1].control == nil)
+
+    handle("invalidate", args: [false])
+    expect(count(state("results")) == 0 && state("selected") == "")
+    handle("applyRaw", args: [[
+        "mode": "globalPosts",
+        "query": "fixture",
+        "approvedGlobalPosts": false,
+        "postState": ["totalFree": 3, "remaining": 0, "price": 10]
+    ]])
+    expect(state("results")[0].id == "empty.globalPosts" && state("results")[0].price == 10)
+}
+
+test "evalRaw emits active results for plain peers, preserves previous on loading and handles reveal and ad exclusion" {
+    handle("evalRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "alice",
+        "accountPeerId": "1",
+        "localPeers": [
+            ["id": "10", "title": "Alice", "plain": true, "isVerified": true, "unread": 2, "muted": nil],
+            ["id": "10", "title": "Alice Dup", "plain": true, "isVerified": nil, "unread": nil, "muted": nil],
+            ["id": "11", "title": "Bob", "plain": true, "isVerified": nil, "unread": 5, "muted": true]
+        ],
+        "remoteGlobalPeers": [
+            ["id": "20", "title": "G1"], ["id": "21", "title": "G2"], ["id": "22", "title": "G3"],
+            ["id": "23", "title": "G4"], ["id": "24", "title": "G5"], ["id": "25", "title": "G6"]
+        ],
+        "adPeers": [
+            ["id": "99", "title": "AdPeer", "username": "adpeer", "adId": "ad1"]
+        ],
+        "messages": [
+            ["id": "message.10.0.1", "peerId": "10", "version": 1, "sig": 42]
+        ],
+        "loading": false
+    ], true])
+    expectEvent("evalResult", count: 1)
+    expect(state("hasContent") == true && state("showingPrevious") == false)
+
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "wait", "accountPeerId": "1", "loading": true], true])
+    expectEvent("evalResult", count: 2)
+
+    handle("toggleReveal", args: ["globalPeers", [
+        "mode": "active",
+        "target": "common",
+        "query": "alice",
+        "accountPeerId": "1",
+        "remoteGlobalPeers": [
+            ["id": "20", "title": "G1"], ["id": "21", "title": "G2"], ["id": "22", "title": "G3"],
+            ["id": "23", "title": "G4"], ["id": "24", "title": "G5"], ["id": "25", "title": "G6"]
+        ],
+        "loading": false
+    ]])
+    expectEvent("evalResult", count: 3)
+    expect(state("revealed") == true)
+
+    handle("excludeAd", args: ["ad1", false, [
+        "mode": "active",
+        "target": "common",
+        "query": "alice",
+        "accountPeerId": "1",
+        "adPeers": [["id": "99", "title": "AdPeer", "username": "adpeer", "adId": "ad1"]],
+        "loading": false
+    ]])
+    expectEvent("evalResult", count: 4)
+    expect(contains(state("excludedAds"), "ad1"))
+
+    handle("invalidate", args: [false])
+    expect(state("hasContent") == false)
+
+    handle("applyRaw", args: [[
+        "mode": "active",
+        "target": "common",
+        "query": "alice",
+        "accountPeerId": "1",
+        "localPeers": [
+            ["id": "10", "title": "Alice", "plain": true, "isVerified": true, "unread": 2, "muted": nil],
+            ["id": "10", "title": "Alice Dup", "plain": true, "isVerified": nil, "unread": nil, "muted": nil],
+            ["id": "11", "title": "Bob", "plain": true, "isVerified": nil, "unread": 5, "muted": true]
+        ],
+        "messages": [],
+        "loading": false
+    ]])
+    expect(count(state("results")) == 3)
+    expect(state("results")[1].id == "local.10" && state("results")[1].verification == "icon.peerVerified" && state("results")[1].badge == "2" && state("results")[1].muted == nil && state("results")[1].divider == true && state("results")[1].control == "add")
+    expect(state("results")[2].id == "local.11" && state("results")[2].verification == nil && state("results")[2].badge == "5" && state("results")[2].muted == true && state("results")[2].titleColor == "text" && state("results")[2].status == "")
+}
+
+test "handwriting ink keeps the path the fixed(x, 1) formula drew" {
+    expect(hwFixed(2) == "2.0")
+    expect(hwFixed(9.96) == "10.0")
+    expect(hwFixed(6.94) == "6.9")
+    expect(hwScribble(0, 40) == "M0 0 L0 0 M2.0 10.0 L3.5 9.8 L4.9 9.2 L6.0 8.4 L6.7 7.6 L6.9 7.0 L6.7 6.8 L6.4 7.0 L6.1 7.6 L6.2 8.4 L6.8 9.2 L7.8 9.8 L9.2 10.0 L10.8 9.8 L12.2 9.1 L13.4 8.3 L14.0 7.4 L14.2 6.8 L14.0 6.6 L13.6 6.8 L13.3 7.4 L13.4 8.3 L13.9 9.1 L15.0 9.8 L16.4 10.0 L17.9 9.8 L19.2 9.2 L20.3 8.5 L21.0 7.7 L21.2 7.2 L21.0 7.0 L20.8 7.2 L20.6 7.7 L20.7 8.5 L21.3 9.2 L22.3 9.8 L23.6 10.0 L26.3 9.5 L28.7 8.2 L30.4 6.4 L31.1 4.6 L30.8 3.3 L29.6 2.8 L28.2 3.3 L26.9 4.6 L26.4 6.4 L26.9 8.2 L28.5 9.5 L30.8 10.0 L32.5 9.7 L34.1 9.0 L35.2 8.1 L35.9 7.1 L36.0 6.5 L35.7 6.2 L35.2 6.5 M40 14")
+    expect(hwScribble(13, 46) == "M0 0 L0 0 M2.0 10.0 L4.4 9.6 L6.7 8.4 L8.3 6.8 L9.0 5.2 L8.7 4.0 L7.8 3.5 L6.5 4.0 L5.5 5.2 L5.1 6.8 L5.6 8.4 L7.0 9.6 L9.2 10.0 L10.7 9.8 L12.1 9.2 L13.2 8.4 L13.9 7.6 L14.1 7.0 L13.9 6.8 L13.6 7.0 L13.3 7.6 L13.4 8.4 L14.0 9.2 L15.0 9.8 L16.4 10.0 L18.0 9.8 L19.4 9.1 L20.6 8.3 L21.2 7.4 L21.4 6.8 L21.2 6.6 L20.8 6.8 L20.5 7.4 L20.6 8.3 L21.1 9.1 L22.2 9.8 L23.6 10.0 L25.1 9.8 L26.4 9.2 L27.5 8.5 L28.2 7.7 L28.4 7.2 L28.2 7.0 L28.0 7.2 L27.8 7.7 L27.9 8.5 L28.5 9.2 L29.5 9.8 L30.8 10.0 L33.5 9.5 L35.9 8.2 L37.6 6.4 L38.3 4.6 L38.0 3.3 L36.8 2.8 L35.4 3.3 L34.1 4.6 L33.6 6.4 L34.1 8.2 L35.7 9.5 L38.0 10.0 L39.7 9.7 L41.3 9.0 L42.4 8.1 L43.1 7.1 L43.2 6.5 M46 14")
+}
+
+test "results that replace a loading list are written in, first twelve content rows only" {
+    handle("setResults", args: [[["id": "loading", "kind": "loading", "height": 350]]])
+    expect(!state("searchWriting"))
+    handle("setResults", args: [[["id": "separator.0", "kind": "separator", "height": 30, "section": "chatsAndContacts"], ["id": "local.1", "kind": "peer", "height": 50, "title": "One", "token": 1], ["id": "local.2", "kind": "peer", "height": 50, "title": "Two", "token": 1], ["id": "loading", "kind": "loading", "height": 350]]])
+    expect(state("searchWriting"))
+    expect(state("writingIds") == ["", "local.1", "local.2", ""])
+    handle("setResults", args: [[["id": "local.2", "kind": "peer", "height": 50, "title": "Two", "token": 1]]])
+    expect(state("writingIds") == ["local.2"])
+    advance(1600)
+    expect(!state("searchWriting"))
+    expect(element("local.2").visible)
+}
+
+test "a skin's section height sizes the separator rows and leaves the others" {
+    set(tokens: ["searchSectionHeight": 28])
+    handle("setResults", args: [[["id": "separator.0", "kind": "separator", "height": 20, "section": "chatsAndContacts"], ["id": "local.1", "kind": "peer", "height": 50, "title": "One", "token": 1]]])
+    expect(state("results")[0].height == 28)
+    expect(state("results")[1].height == 50)
+    set(tokens: ["searchSectionHeight": 28, "searchRowHeight": 56])
+    handle("setResults", args: [[["id": "separator.0", "kind": "separator", "height": 20, "section": "chatsAndContacts"], ["id": "local.1", "kind": "peer", "height": 50, "title": "One", "token": 1], ["id": "loading", "kind": "loading", "height": 350]]])
+    expect(state("results")[1].height == 56)
+    expect(state("results")[2].height == 350)
+    set(tokens: ["searchTopPeersHeight": 77])
+    handle("setResults", args: [[["id": "popular", "kind": "popular", "height": 84, "token": 0, "tiles": []], ["id": "separator.0", "kind": "separator", "height": 20, "section": "recent"]]])
+    expect(state("results")[0].height == 77)
+    expect(state("results")[1].height == 20)
+    set(tokens: [:])
+    handle("setResults", args: [[["id": "separator.0", "kind": "separator", "height": 20, "section": "chatsAndContacts"]]])
+    expect(state("results")[0].height == 20)
+}
+
+test "The first response releases the page even when the query has no results" {
+    expect(!state("received"))
+    handle("setResults", args: [[]])
+    expect(state("received"))
+    handle("appeared")
+    handle("willDisappear")
+    handle("reappear")
+    expectEvent("enter", count: 2)
+    expectEvent("leave", count: 1)
+}
+
+test "message facts supply the spoken preview and selected ink" {
+    set(results: [["id": "m1", "kind": "message", "title": "Team", "authorName": "Sana", "authorAvatar": "peer", "forum": "Topic", "chatNameWidth": 220, "previewTop": 25, "previewWidth": 180, "previewModel": ["text": "Hello", "marks": []], "date": "12:30", "height": 70]])
+    expect(searchMessage(results[0]).label == "Team, Sana, Topic, Hello, 12:30")
+    expect(searchMessage(results[0]).author[0].emoji == "peer")
+    expect(searchMessage(results[0]).authorTop == 26)
+    expect(searchMessage(results[0]).previewActive[0].color == "listSelectionGray")
+    expect(searchMessage(results[0]).previewRTL == false)
+}

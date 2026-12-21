@@ -1,0 +1,42 @@
+import telegram
+import plugin
+
+state chats = nil from telegram.chats.filtered(filter: "unread", count: 12)
+state summary = nil from telegram.chats.unreadSummary()
+state opened = ""
+
+func rows(page) = page == nil ? [] : (page.items ?? [])
+func badge(chat) = chat.unreadCount > 99 ? "99+" : str(chat.unreadCount > 0 ? chat.unreadCount : 1)
+func total(summary) = summary == nil ? "" : str(summary.unreadMessages ?? 0)
+
+ScrollView {
+    VStack(spacing: 12, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text("Unread chats").font(.title).bold().id("title")
+            Spacer()
+            Text(total(summary)).font(.headline).color(.accent).id("total")
+        }
+        if chats == nil {
+            Text("Loading…").color(.secondary).id("loading")
+        } else if count(rows(chats)) == 0 {
+            Text("All caught up").color(.secondary).id("empty")
+        } else {
+            VStack(spacing: 6) {
+                for chat in rows(chats) key chat.peerId {
+                    HStack(spacing: 10) {
+                        Text(chat.title ?? "Chat").lineLimit(1).grow().id("title-" + chat.peerId)
+                        Text(badge(chat)).font(size: 12).bold().color(.white)
+                            .padding(h: 7, v: 2).background(chat.isMuted ? .secondary : .accent).cornerRadius(9)
+                            .id("count-" + chat.peerId)
+                    }
+                    .padding(h: 12, v: 10).background(.card).cornerRadius(10).fillWidth()
+                    .onTap {
+                        let ok = await plugin.openChat(chat.peerId)
+                        opened = ok ? chat.peerId : ""
+                    }
+                    .id("chat-" + chat.peerId)
+                }
+            }
+        }
+    }.padding(16).fillWidth()
+}

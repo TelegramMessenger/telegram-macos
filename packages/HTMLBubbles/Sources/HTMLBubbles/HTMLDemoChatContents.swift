@@ -1,10 +1,10 @@
-import Cocoa
+import Foundation
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
 import TelegramTheme
-import Localization
+import PlatformServices
 
 public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     private final class WeakContents {
@@ -28,7 +28,6 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     }
     public let kind: ChatCustomContentsKind
     public let messageLimit: Int? = nil
-    public var hashtagSearchResultsUpdate: ((SearchMessagesResult, SearchMessagesState)) -> Void = { _ in }
     public var openExternalLink: ((String) -> Void)?
     public var openDemoRival: (() -> Void)?
 
@@ -57,11 +56,11 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         }
         if let preset = chat.preset {
             for file in HTMLDemoCatalog.widgetFiles(preset) {
-                appendMessage(text: file.name, attributes: [], author: chat.peer, outgoing: false)
-                appendState(makeState(file.html, outgoing: false, keys: [], conversationId: nil, selfContained: true, summary: file.summary), author: chat.peer, outgoing: false)
+                appendMessage(text: file.name, attributes: [], outgoing: false)
+                appendState(makeState(file.html, outgoing: false, keys: [], conversationId: nil, selfContained: true, summary: file.summary))
             }
         } else {
-            appendBotHTML(HTMLDemoCatalog.welcomeHTML(engine: chat.engine), keys: [], conversationId: nil, selfContained: false, removesTyping: false)
+            appendBotHTML(HTMLDemoCatalog.welcomeHTML(engine: chat.engine), conversationId: nil, selfContained: false, removesTyping: false)
         }
     }
 
@@ -129,9 +128,6 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         }
     }
 
-    public func editMessage(id: EngineMessage.Id, text: String, media: RequestEditMessageMedia, entities: TextEntitiesMessageAttribute?, webpagePreviewAttribute: WebpagePreviewMessageAttribute?, disableUrlPreview: Bool) {
-    }
-
     public func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
         return Signal { [weak self] subscriber in
             let set = Set(ids)
@@ -155,22 +151,9 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         pipe.putNext((makeView(), .Generic))
     }
 
-    private func author(for senderId: String, in conversation: HTMLDemoConversation) -> (Peer, Bool) {
-        if let participant = conversation.participant(senderId), participant.isMe {
-            return (accountPeer, true)
-        }
-        return (chat.peer, false)
-    }
-
     @discardableResult
-    private func append(_ template: HTMLDemoMessageTemplate, conversation: HTMLDemoConversation) -> MessageId {
-        let (author, outgoing) = self.author(for: template.senderId, in: conversation)
-        return appendHTML(template.html, author: author, outgoing: outgoing, keys: template.activeKeys, conversationId: conversation.id)
-    }
-
-    @discardableResult
-    private func appendHTML(_ html: String, author: Peer, outgoing: Bool, keys: [String], conversationId: String?, selfContained: Bool = false) -> MessageId {
-        return appendState(makeState(html, outgoing: outgoing, keys: keys, conversationId: conversationId, selfContained: selfContained), author: author, outgoing: outgoing)
+    private func appendHTML(_ html: String, outgoing: Bool, keys: [String], conversationId: String?) -> MessageId {
+        return appendState(makeState(html, outgoing: outgoing, keys: keys, conversationId: conversationId, selfContained: false))
     }
 
     private func makeState(_ html: String, outgoing: Bool, keys: [String], conversationId: String?, selfContained: Bool, summary: HTMLBubbleSummary? = nil) -> HTMLBubbleState {
@@ -187,12 +170,12 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     }
 
     @discardableResult
-    private func appendState(_ state: HTMLBubbleState, author: Peer, outgoing: Bool) -> MessageId {
-        return appendMessage(text: state.plainText, attributes: [HTMLMessageAttribute(state: state)], author: author, outgoing: outgoing)
+    private func appendState(_ state: HTMLBubbleState) -> MessageId {
+        return appendMessage(text: state.plainText, attributes: [HTMLMessageAttribute(state: state)], outgoing: state.outgoing)
     }
 
-    private func appendBotHTML(_ html: String, keys: [String], conversationId: String?, selfContained: Bool, removesTyping: Bool) {
-        let state = makeState(html, outgoing: false, keys: keys, conversationId: conversationId, selfContained: selfContained)
+    private func appendBotHTML(_ html: String, conversationId: String?, selfContained: Bool, removesTyping: Bool) {
+        let state = makeState(html, outgoing: false, keys: [], conversationId: conversationId, selfContained: selfContained)
         let append: () -> Void = { [weak self] in
             guard let self = self else {
                 return
@@ -200,18 +183,15 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
             if removesTyping {
                 self.removeTyping()
             }
-            self.appendState(state, author: self.chat.peer, outgoing: false)
+            self.appendState(state)
             self.publish()
         }
-        if chat.engine.usesWidgetSandbox {
-            state.measureTwidget(appearance: HTMLBubbleStyle.appearance(theme: theme, incoming: true), width: 440, timeout: 1.5, completion: append)
-        } else {
-            append()
-        }
+        state.measureTwidget(appearance: HTMLBubbleStyle.appearance(theme: theme, incoming: true), width: 440, timeout: 1.5, completion: append)
     }
 
     @discardableResult
-    private func appendMessage(text: String, attributes: [MessageAttribute], author: Peer, outgoing: Bool) -> MessageId {
+    private func appendMessage(text: String, attributes: [MessageAttribute], outgoing: Bool) -> MessageId {
+        let author = outgoing ? accountPeer : chat.peer
         let id = MessageId(peerId: chat.peer.id, namespace: Namespaces.Message.Local, id: nextId)
         nextId += 1
         lastTimestamp = max(lastTimestamp + 1, Int32(Date().timeIntervalSince1970))
@@ -242,9 +222,9 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         }
         let id: MessageId
         if HTMLBubbleState.looksLikeHTML(trimmed) {
-            id = appendHTML(trimmed, author: accountPeer, outgoing: true, keys: [], conversationId: nil)
+            id = appendHTML(trimmed, outgoing: true, keys: [], conversationId: nil)
         } else {
-            id = appendMessage(text: trimmed, attributes: [], author: accountPeer, outgoing: true)
+            id = appendMessage(text: trimmed, attributes: [], outgoing: true)
         }
         publish()
         if !fromCard || trimmed.hasPrefix("/") {
@@ -337,7 +317,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
 
     private func reply(_ html: String) {
         showTyping(after: 0.1)
-        deliver(html, keys: [], conversationId: nil, after: 0.6)
+        deliver(html, conversationId: nil, after: 0.6)
     }
 
     private func send(_ command: HTMLDemoCommand, intro: String?) {
@@ -347,35 +327,30 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         showTyping(after: 0.1)
         var t: Double = 0.7
         if let intro = intro {
-            deliver(intro, keys: [], conversationId: nil, after: t)
+            deliver(intro, conversationId: nil, after: t)
             t += 0.35
         }
         for index in command.messageIndices where conversation.messages.indices.contains(index) {
-            let template = conversation.messages[index]
-            if chat.engine.usesWidgetSandbox {
-                guard let ported = HTMLDemoCatalog.portedHTML(conversationId: conversation.id, index: index) else {
-                    continue
-                }
-                deliver(ported, keys: [], conversationId: conversation.id, after: t, selfContained: true)
-            } else {
-                deliver(template.html, keys: template.activeKeys, conversationId: conversation.id, after: t)
+            guard let ported = HTMLDemoCatalog.portedHTML(conversationId: conversation.id, index: index) else {
+                continue
             }
+            deliver(ported, conversationId: conversation.id, after: t, selfContained: true)
             t += 0.35
         }
     }
 
-    private func deliver(_ html: String, keys: [String], conversationId: String?, after timeout: Double, selfContained: Bool = false) {
+    private func deliver(_ html: String, conversationId: String?, after timeout: Double, selfContained: Bool = false) {
         after(timeout) { [weak self] in
             guard let self = self else {
                 return
             }
-            self.appendBotHTML(html, keys: keys, conversationId: conversationId, selfContained: selfContained, removesTyping: true)
+            self.appendBotHTML(html, conversationId: conversationId, selfContained: selfContained, removesTyping: true)
         }
     }
 
     private func runAction(_ actionId: String?, conversationId: String?) {
         guard let actionId = actionId, let conversation = conversationId.flatMap({ HTMLDemoCatalog.conversation($0) }), let templates = conversation.actions[actionId] else {
-            NSSound.beep()
+            Platform.current.sounds.beep()
             return
         }
         var t: Double = 0
@@ -394,7 +369,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
                 if typing {
                     self.removeTyping()
                 }
-                self.append(template, conversation: conversation)
+                self.appendHTML(template.html, outgoing: isMe, keys: template.activeKeys, conversationId: conversation.id)
                 self.publish()
             }
         }
@@ -405,8 +380,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
             guard let self = self else {
                 return
             }
-            let typing = self.chat.engine.usesWidgetSandbox ? HTMLDemoCatalog.staticTypingHTML : HTMLDemoCatalog.typingHTML
-            let id = self.appendHTML(typing, author: self.chat.peer, outgoing: false, keys: [], conversationId: nil)
+            let id = self.appendHTML(HTMLDemoCatalog.staticTypingHTML, outgoing: false, keys: [], conversationId: nil)
             self.typingIds.append(id)
             self.publish()
         }
@@ -428,7 +402,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
                 runAction(params["id"], conversationId: state.conversationId)
             case "send":
                 if let html = params["html"], !html.isEmpty {
-                    appendHTML(html, author: accountPeer, outgoing: true, keys: [], conversationId: state.conversationId)
+                    appendHTML(html, outgoing: true, keys: [], conversationId: state.conversationId)
                     publish()
                 } else {
                     _ = sendText(params["text"] ?? "", fromCard: true)
@@ -437,7 +411,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
                     runAction(then, conversationId: state.conversationId)
                 }
             default:
-                NSSound.beep()
+                Platform.current.sounds.beep()
             }
             return
         }

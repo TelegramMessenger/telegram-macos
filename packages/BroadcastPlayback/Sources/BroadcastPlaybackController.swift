@@ -1,7 +1,7 @@
 // Live position and quality ported from hls.js v1.7.3 (src/controller/latency-controller.ts, src/controller/stream-controller.ts, src/controller/abr-controller.ts), Copyright (c) Dailymotion and hls.js contributors, Apache License 2.0.
 
 import Foundation
-import AdaptiveStreaming
+import HLSPlayback
 
 // Decides what a broadcast listener or stream viewer fetches and when it plays, replacing tgcalls'
 // `StreamingMediaContext`. In listener format it owns the playback clock (the host's) and tells the environment when

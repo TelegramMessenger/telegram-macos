@@ -1,37 +1,25 @@
 import TelegramContext
 import InputDataUI
-import Cocoa
-import TGUIKit
-import TelegramCore
+import Foundation
 import Postbox
 import WalletContext
-import LoomCore
 
 @available(macOS 10.15, *)
-public func WalletController(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, opensCollectibles: Bool = false, opensStaking: Bool = false) -> LoomModalController? {
-    makeWalletController(context: context, environment: environment, walletContext: walletContext, opensCollectibles: opensCollectibles, opensStaking: opensStaking,
-                         stakingSource: WalletStakingSource.make(wallet: walletContext, context: context, environment: environment))
-}
-
-@available(macOS 10.15, *)
-func makeWalletController(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, opensCollectibles: Bool, opensStaking: Bool, stakingSource: WalletStakingSource) -> LoomModalController? {
+func WalletController(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, opensCollectibles: Bool = false, opensStaking: Bool = false) -> LoomScreenModal? {
     guard let base = (context as? LoomUIContextProviding)?.loomUI else {
         return nil
     }
-    let home = WalletHomeLoomSession.make(context: context, environment: environment, walletContext: walletContext, opensCollectibles: opensCollectibles, stakingSource: stakingSource)
+    let home = WalletHomeLoomSession.make(context: context, environment: environment, walletContext: walletContext)
     let session = home.session
     let modal = LoomScreens.make(.bundled(id: "wallet.home", bundle: .module), environment: walletLoomEnvironment(base), account: context,
-                                 state: ["opensStaking": .bool(opensStaking)], libraries: home.libraries, media: session.media.media, mediaMeasure: session.media.measure, images: session.avatars,
-                                 modal: { screen, interactions, size in
-                                     let modal = WalletHomeLoomModalController(screen, modalInteractions: interactions, size: size)
-                                     modal.session = session
-                                     session.modal = modal
-                                     return modal
-                                 }) as? LoomModalController
+                                 state: ["opensStaking": .bool(opensStaking), "tab": .string(opensCollectibles ? "collectibles" : "transactions")], libraries: home.libraries, media: session.media.media,
+                                 layers: session.media.layers, images: session.avatars,
+                                 presentation: walletAlertPresentation) as? LoomScreenModal
     guard let modal else {
         session.invalidate()
         return nil
     }
+    session.attach(to: modal)
     modal.onDeinit = {
         session.invalidate()
     }
@@ -49,22 +37,17 @@ public func WalletTonConnectController(
     approve: @escaping (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void,
     cancelled: @escaping () -> Void,
     closed: @escaping () -> Void
-) -> (LoomModalController, () -> Void)? {
+) -> (LoomScreenModal, () -> Void)? {
     guard let base = (context as? LoomUIContextProviding)?.loomUI else {
         return nil
     }
-    let made = WalletTonConnectLoomSession.make(context: context, environment: environment, walletContext: walletContext, subject: subject, showConnectionSuccess: showConnectionSuccess, requestingBot: requestingBot, inputDelay: inputDelay, approve: approve, cancelled: cancelled, closed: closed)
-    let session = made.session
+    let session = WalletApproval(context: context, environment: environment, wallet: walletContext, subject: subject, showSuccess: showConnectionSuccess, bot: requestingBot, delay: inputDelay, authorize: approve, cancelled: cancelled, closed: closed)
     let loomEnvironment = walletLoomEnvironment(base)
-    let modal = LoomScreens.make(.bundled(id: "wallet.tonconnect", bundle: .module), environment: loomEnvironment, account: context,
-                                 libraries: made.libraries, media: session.media, mediaMeasure: session.measure, images: session.images,
-                                 modal: { screen, interactions, size in
-                                     let modal = WalletTonConnectLoomModalController(screen, modalInteractions: interactions, size: size)
-                                     modal.session = session
-                                     session.attach(to: modal)
-                                     return modal
-                                 }, buttonTheme: { walletModalTheme },
-                                 meta: ["analytics": .string(session.analytics), "modalBackground": .string(session.isSigning ? "background" : "card")]) as? LoomModalController
+    let modal = LoomScreens.make(WalletApproval.source, environment: loomEnvironment, account: context,
+                                 libraries: session.controls, images: session.images,
+                                 buttonTheme: { walletModalTheme }, presentation: walletAlertPresentation,
+                                 meta: ["analytics": .string(session.analytics)]) as? LoomScreenModal
     guard let modal else { return nil }
+    session.attach(to: modal)
     return (modal, { [weak session] in session?.dismiss() })
 }

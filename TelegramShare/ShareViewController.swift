@@ -1,6 +1,6 @@
 import ImageDecodeXPC
 import Cocoa
-import TGUIKit
+import LoomAppKit; import TelegramThemeShare
 import Postbox
 import TelegramCore
 import ApiCredentials
@@ -13,8 +13,6 @@ import FoundationUtils
 import PasscodeCore
 import LottieRenderXPC
 import LoomCompilerXPC
-import InputView
-import LoomUI
 
 class ShareViewController: NSViewController {
 
@@ -60,11 +58,8 @@ class ShareViewController: NSViewController {
             })?.prewarm()
         }
         LoomCompilerClient.install()
-        ChatInputTextLabels.make = { LoomAttributedText(frame: .zero) }
-        
-        System.updateScaleFactor(NSScreen.main?.backingScaleFactor ?? 1)
-        
-
+        LoomImagePipeline.deliverOnMain = ImageDecodeMainDelivery.shared.deliver; LoomImagePipeline.redrawScope = { ImageDecodeRedraw.perform($0) }
+        System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? 1)
         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .appExtension, keychainScope: ApiEnvironment.keychainScope))
         configureDatabaseDeviceKey()
         initializeAccountManagement()
@@ -308,23 +303,24 @@ class ShareViewController: NSViewController {
                 assert(Queue.mainQueue().isCurrent())
                 
                 if let context = context {
-                    context.rootController.view.frame = self.view.bounds
+                    context.rootController.load(frame: self.view.bounds)
                     
                     readyDisposable.set((context.rootController.ready.get() |> take(1)).start(next: { [weak context] _ in
                         guard let context = context else { return }
-                        if let contextValue = self.contextValue {
-                            performSubviewRemoval(contextValue.rootController.view, animated: false)
+                        if let previous = self.contextValue?.rootController.view {
+                            performSubviewRemoval(previous, animated: false)
                         }
                         let hasPrevious = self.contextValue != nil
                         self.contextValue = context
-                        if let passlock = self.passlock, passlock.isLoaded() {
+                        if let passlock = self.passlock {
                             performSubviewRemoval(passlock.view, animated: true)
                             self.passlock = nil
                         }
-                        self.view.addSubview(context.rootController.view, positioned: .below, relativeTo: self.view.subviews.first)
-                        if hasPrevious {
-                            context.rootController.view.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+                        if let rootView = context.rootController.view {
+                            rootView.frame = self.view.bounds
+                            self.view.addSubview(rootView, positioned: .below, relativeTo: self.view.subviews.first)
                         }
+                        context.rootController.appear(animated: hasPrevious)
                         
                     }))
                 }

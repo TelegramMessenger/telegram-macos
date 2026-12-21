@@ -1,0 +1,19 @@
+func previewFlag(flags, bit) = floor(flags / bit) % 2 == 1
+
+func previewPlayer(picker, flags) = picker == "gif" ? "gif"
+    : previewFlag(flags, 1) && !previewFlag(flags, 2) ? "gif"
+    : (previewFlag(flags, 2) || previewFlag(flags, 4) || (picker != "grid" && previewFlag(flags, 8))) ? "animatedSticker"
+    : previewFlag(flags, 16) ? "sticker"
+    : nil
+
+func previewPlan(picker) = [
+    "picker": picker,
+    "reference": picker == "gif" ? "savedGif" : picker == "grid" ? "stickerPack" : "emojiOrStickerPack",
+    "requiresPack": picker == "emoji",
+    "cellAnchor": picker == "grid",
+    "players": map(range(32), flags => previewPlayer(picker, flags))
+]
+
+state pickerPlans = map(["emoji", "gif", "pack", "grid"], picker => previewPlan(picker))
+
+Spacer()

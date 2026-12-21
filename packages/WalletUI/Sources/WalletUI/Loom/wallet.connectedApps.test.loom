@@ -1,0 +1,32 @@
+test "disconnect all is available only for multiple sessions" {
+    set(data: ["ready": true, "items": [["id": "7", "name": "Fragment", "domain": "fragment.com", "icon": "walletApp:7"]]])
+    expect(!element("disconnectAll").exists)
+    tap("7")
+    expectCall("app.presentModal", count: 1)
+    expect(!idle)
+    handle("infoClosed", args: [nil])
+    expect(idle)
+    set(data: ["ready": true, "items": [["id": "7", "name": "Fragment", "domain": "fragment.com", "icon": "walletApp:7"], ["id": "8", "name": "Getgems", "domain": "getgems.io", "icon": "walletApp:8"]]])
+    expect(element("disconnectAll").exists)
+    set(idle: false)
+    tap("disconnectAll")
+    expectCall("ui.ask", count: 0)
+}
+
+test "connection changes wait for the open detail sheet" {
+    set(data: ["ready": true, "items": [["id": "7", "name": "Site", "connected": true], ["id": "8", "connected": false]]])
+    expect(!element("8").exists)
+    tap("7")
+    set(data: ["ready": true, "items": []])
+    handle("change", args: ["data"])
+    expectCall("ui.done", count: 0)
+    handle("infoClosed", args: ["Site disconnected."])
+    expectCall("ui.done", args: ["Site disconnected."], count: 1)
+}
+
+test "a failed disconnect reports the error and restores actions" {
+    set(idle: false)
+    handle("disconnected", args: [false])
+    expect(idle)
+    expectCall("ui.ask", args: [["text": "Unable to disconnect these apps. Please try again.", "title": "Telegram", "ok": "OK", "single": true, "palette": "wallet"]], count: 1)
+}

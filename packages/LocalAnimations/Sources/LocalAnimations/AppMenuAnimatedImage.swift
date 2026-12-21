@@ -1,216 +1,47 @@
-import Foundation
-import LoomNative
 import SwiftSignalKit
-import AppKit
+import Foundation
 import TelegramCore
 import Postbox
 import LottiePlayer
 import TelegramContext
 import TelegramTheme
-import InAppSettings
+import LoomUI
 import TelegramUtils
 
 public typealias MenuAnimation = LocalAnimatedSticker
 
-extension MenuAnimation {
-    public var value: (NSColor, ContextMenuItem)-> AppMenuItemImageDrawable {
-        { color, item in
-            return AppMenuAnimatedImage(self, color, item)
+public final class MenuRemoteAnimation {
+    private let fetch = DisposableSet()
+    private let player = LottieLayerPlayer(frame: NSMakeRect(0, 0, 18, 18))
+    private let slot = LoomLayerSlot()
+
+    public init(_ context: any AccountContextProtocol, file: TelegramMediaFile, bot: Peer, thumb: LocalAnimatedSticker) {
+        let box = context.account.postbox.mediaBox
+        slot.view.frame = player.layer.frame
+        slot.view.layer?.addSublayer(player.layer)
+        if let peer = PeerReference(bot) {
+            fetch.add(fetchedMediaResource(mediaBox: box, userLocation: .peer(bot.id), userContentType: .other, reference: .media(media: .attachBot(peer: peer, media: file), resource: file.resource)).start())
         }
-    }
-}
-
-public struct MenuRemoteAnimation {
-    fileprivate let context: any AccountContextProtocol
-    fileprivate let file: TelegramMediaFile
-    fileprivate let thumb: LocalAnimatedSticker
-    fileprivate let bot: Peer
-    public init(_ context: any AccountContextProtocol, file: TelegramMediaFile, bot: Peer, thumb: LocalAnimatedSticker)  {
-        self.context = context
-        self.file = file
-        self.bot = bot
-        self.thumb = thumb
-    }
-    
-    public var value: (NSColor, ContextMenuItem)-> AppMenuItemImageDrawable {
-        { color, item in
-            return AppMenuAnimatedRemoteImage(self, color, item)
-        }
-    }
-}
-
-
-public final class AppMenuAnimatedImage : LottiePlayerView, AppMenuItemImageDrawable {
-    
-    public let sticker: LocalAnimatedSticker
-    private let item: ContextMenuItem
-    private let imageView = ImageView(frame: NSMakeRect(0, 0, 18, 18))
-    
-    
-    private let disposable = MetaDisposable()
-
-    public var localSticker: LocalAnimatedSticker {
-        return sticker
-    }
-
-    public init(_ sticker: LocalAnimatedSticker, _ color: NSColor?, _ item: ContextMenuItem) {
-        self.sticker = sticker
-        self.item = item
-        super.init(frame: NSMakeRect(0, 0, 18, 18))
-        addSubview(imageView)
-        self.imageView.isAccessibilityDecorative = true
-        self.imageView.image = sticker.menuIcon(color ?? theme.colors.text)
-        
-        if let data = sticker.data {
-
-            var colors:[LottieColor] = []
-            if let color = color {
-                colors = [.init(keyPath: "", color: color)]
-            } else {
-                colors = []
-            }
-
-            let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle(self.sticker.rawValue), size: frame.size), type: .lottie, cachePurpose: .none, playPolicy: .framesCount(1), maximumFps: 60, colors: colors, metalSupport: false)
-
-            self.set(animation)
-
-        }
-        
-        disposable.set(state.start(next: { [weak self] state in
-            switch state {
-            case .playing, .finished, .stoped:
-                self?.imageView.isHidden = true
-            case .initializing, .failed:
-                break
-            }
+        fetch.add((box.resourceData(file.resource, attemptSynchronously: true) |> deliverOnMainQueue).start(next: { [weak self] value in
+            guard let self, let data = (value.complete ? value.read() : nil) ?? thumb.data else { return }
+            let key = LottieAnimationEntryKey(key: .bundle("file_id_\(file.fileId)_\(data.hashValue)"), size: player.layer.frame.size)
+            player.set(LottieAnimation(compressed: data, key: key, type: .lottie, cachePurpose: .none, playPolicy: .framesCount(1), maximumFps: 60, colors: [.init(keyPath: "", color: theme.colors.text)]), reset: true)
         }))
     }
-    
-    deinit {
-        disposable.dispose()
-    }
-    
-    public required convenience init?(coder decoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public required init() {
-        fatalError("init() has not been implemented")
-    }
-    
-    public required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    public func isEqual(to item: ContextMenuItem) -> Bool {
-        return self.item.id == item.id
-    }
-    public func setColor(_ color: NSColor) {
-        self.setColors([.init(keyPath: "", color: color)])
-        self.imageView.image = sticker.menuIcon(color)
-    }
-    public func updateState(_ controlState: ControlState) {
-        switch controlState {
-        case .Hover:
-            if !TelegramUtilsHooks.shared.isLite(.menu_animations) {
-                if self.animation?.playPolicy == .framesCount(1) {
-                    self.set(self.animation?.withUpdatedPolicy(.once), reset: false)
-                } else if self.currentState != .playing {
-                    self.playAgain()
-                }
-            }
-            
-        default:
-            break
+
+    deinit { fetch.dispose() }
+
+    public var row: LoomViewSlot {
+        let row = LoomViewSlot(slot.view, owner: self)
+        row.hitPolicy = .none
+        var wasHot = false
+        row.onUpdate = { [player] element in
+            let hot = element.style.image.hasSuffix(":hot")
+            defer { wasHot = hot }
+            guard hot, !wasHot, !TelegramUtilsHooks.shared.isLite(.menu_animations), let animation = player.animation else { return }
+            if animation.playPolicy == .framesCount(1) { player.set(animation.withUpdatedPolicy(.once)) }
+            else { player.playAgain() }
         }
+        return row
     }
-    
 }
-
-
-
-public final class AppMenuAnimatedRemoteImage : LottiePlayerView, AppMenuItemImageDrawable {
-    
-    private let sticker: MenuRemoteAnimation
-    private let item: ContextMenuItem
-    private let disposable = MetaDisposable()
-    private let color: NSColor?
-    public init(_ sticker: MenuRemoteAnimation, _ color: NSColor?, _ item: ContextMenuItem) {
-        self.sticker = sticker
-        self.item = item
-        self.color = color
-        super.init(frame: NSMakeRect(0, 0, 18, 18))
-        
-        if let reference = PeerReference(sticker.bot) {
-            _ = fetchedMediaResource(mediaBox: sticker.context.account.postbox.mediaBox, userLocation: .peer(sticker.bot.id), userContentType: .other, reference: .media(media: .attachBot(peer: reference, media: sticker.file), resource: sticker.file.resource)).start()
-        }
-        
-        let signal = sticker.context.account.postbox.mediaBox.resourceData(sticker.file.resource, attemptSynchronously: true) |> deliverOnMainQueue
-        
-        disposable.set(signal.start(next: { [weak self] data in
-            if data.complete, let data = data.read() {
-                self?.apply(data)
-            } else {
-                if let data = self?.sticker.thumb.data {
-                    self?.apply(data)
-                }
-            }
-        }))
-        
-
-    }
-    
-    private func apply(_ data: Data) {
-        var colors:[LottieColor] = []
-        if let color = color {
-            colors = [.init(keyPath: "", color: color)]
-        } else {
-            colors = []
-        }
-
-        let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle("file_id_\(self.sticker.file.fileId)_\(data.hashValue)"), size: frame.size), type: .lottie, cachePurpose: .none, playPolicy: .framesCount(1), maximumFps: 60, colors: colors, metalSupport: false)
-
-        self.set(animation, reset: true, saveContext: false, animated: false)
-        
-    }
-    
-    deinit {
-        disposable.dispose()
-    }
-    
-    public required convenience init?(coder decoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public required init() {
-        fatalError("init() has not been implemented")
-    }
-    
-    public required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    public func isEqual(to item: ContextMenuItem) -> Bool {
-        return self.item.id == item.id
-    }
-    public func setColor(_ color: NSColor) {
-        self.setColors([.init(keyPath: "", color: color)])
-    }
-    public func updateState(_ controlState: ControlState) {
-        switch controlState {
-        case .Hover:
-            if !TelegramUtilsHooks.shared.isLite(.menu_animations) {
-                if self.animation?.playPolicy == .framesCount(1) {
-                    self.set(self.animation?.withUpdatedPolicy(.once), reset: false)
-                } else {
-                    self.playAgain()
-                }
-            }
-        default:
-            break
-        }
-    }
-    
-}
-
-

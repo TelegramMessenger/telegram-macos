@@ -1,0 +1,72 @@
+{
+  "width": 340,
+  "height": 420,
+  "libraries": {
+    "peers.affiliateProgram": {
+      "value": {
+        "bot": {
+          "id": "99",
+          "kind": "bot",
+          "title": "StarBot",
+          "avatar": "",
+          "monthlyUsers": 123456
+        },
+        "peer": {
+          "id": "7",
+          "kind": "user",
+          "title": "Me",
+          "avatar": ""
+        },
+        "commission": 150,
+        "months": 12,
+        "revenue": {
+          "whole": 1,
+          "nanos": 500000000
+        }
+      }
+    }
+  },
+  "scenarios": {
+    "pending": {
+      "actions": [
+        {
+          "handle": "join"
+        }
+      ]
+    },
+    "error": {
+      "libraries": {
+        "peers.connectAffiliate": {
+          "error": "failed"
+        }
+      },
+      "actions": [
+        {
+          "handle": "join"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    },
+    "done": {
+      "libraries": {
+        "peers.connectAffiliate": {
+          "value": null
+        }
+      },
+      "actions": [
+        {
+          "handle": "join"
+        },
+        {
+          "advance": 25
+        }
+      ]
+    }
+  },
+  "state": {
+    "peerId": "7",
+    "botId": "99"
+  }
+}

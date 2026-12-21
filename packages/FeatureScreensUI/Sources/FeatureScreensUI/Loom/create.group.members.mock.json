@@ -1,0 +1,20 @@
+{
+  "width": 420,
+  "height": 480,
+  "state": {
+    "list": {
+      "ready": true,
+      "revision": 1,
+      "items": [
+        {"id": "sep:0:0", "kind": "separator", "title": "Contacts"},
+        {"id": "peer:1", "kind": "peer", "peerId": "1", "title": "Alex Morgan", "avatar": "peer:1", "presence": "online", "presenceAccent": true, "enabled": true},
+        {"id": "peer:2", "kind": "peer", "peerId": "2", "title": "Taylor Lee", "avatar": "peer:2", "presence": "last seen recently", "presenceAccent": false, "enabled": true}
+      ]
+    }
+  },
+  "scenarios": {
+    "selected": {"state": {"selected": [{"peerId": "1", "tokenId": 1, "title": "Alex Morgan"}], "selectedMap": {"1": true}}},
+    "narrow": {"width": 320},
+    "wide": {"width": 740}
+  }
+}

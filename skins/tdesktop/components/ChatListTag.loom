@@ -1,0 +1,9 @@
+component ChatListTag(text = "", spans = nil, color = "accent", fill = "", selected = false, smooth = false) {
+    if spans != nil {
+        Text(spans: spans).font(size: 10).smoothFonts(smooth).color(selected ? "chatTagSelectedText" : color).lineLimit(1)
+            .padding(h: 4).frame(height: 14).background(selected ? "chatTagSelected" : fill).cornerRadius(4.5)
+    } else {
+        Text(text).font(size: 10).smoothFonts(smooth).color(selected ? "chatTagSelectedText" : color).lineLimit(1)
+            .padding(h: 4).frame(height: 14).background(selected ? "chatTagSelected" : fill).cornerRadius(4.5)
+    }
+}

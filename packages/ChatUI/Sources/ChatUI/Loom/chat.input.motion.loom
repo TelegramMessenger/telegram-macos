@@ -1,0 +1,166 @@
+func recordingTimes(samples) = range(samples + 1).map(i => i / samples)
+
+func composerBounce(from, to, duration, samples) {
+    let decay = 88 / (2 * 5)
+    let frequency = sqrt(900 / 5 - decay * decay)
+    let step = duration / samples
+    let e = 2.718281828459045
+    return range(samples + 1).map(i => to + (from - to) * pow(e, 0 - decay * step * i) * (cos(frequency * step * i) + decay / frequency * sin(frequency * step * i)))
+}
+
+func recordingLegacySpring(from, to) {
+    let root = sqrt(500 * 500 - 4 * 3 * 1000)
+    let slow = (root - 500) / (2 * 3)
+    let fast = (0 - root - 500) / (2 * 3)
+    let step = 0.5 / 40
+    let e = 2.718281828459045
+    return range(41).map(i => to + (from - to) * (fast * pow(e, slow * step * i) - slow * pow(e, fast * step * i)) / (fast - slow))
+}
+
+func recordingSpringMotion(duration) = ["mass": 3, "stiffness": 1000, "damping": 500, "springDuration": 0.5, "duration": duration]
+
+func recordingBounce(from, to) = composerBounce(from, to, 0.8560375970676437, 60)
+
+func sendVisibility(on, transition, reset, now) {
+    let bounce = transition == "bounceIn"
+    let fadeIn = transition == "fieldIn" || bounce
+    let fade = ["on": on, "fo": fadeIn ? [0, 1] : [1, 0], "fs": now, "fd": bounce ? 0.1 : transition == "fadeOut" ? 0.2 : 0.08]
+    return bounce ? [...fade, "bs": recordingBounce(0.1, 1), "bt": recordingTimes(60), "bd": 0.6, "bsince": now]
+        : transition != nil ? fade
+        : reset ? ["on": on, "fo": [1, 1], "fd": 0.01, "fs": 0, "bs": [1, 1], "bt": [0, 1], "bd": 0.01, "bsince": 0]
+        : ["on": on]
+}
+
+func sendDisplacement(t) {
+    let decay = 47.118 / 2
+    let frequency = sqrt(555.027 - decay * decay)
+    return pow(2.718281828459045, 0 - decay * t) * (cos(frequency * t) + decay / frequency * sin(frequency * t))
+}
+
+func sendReveal(time, delay) = 1 - pow(1 - clamp((time - delay) / 0.2, 0, 1), 2)
+func sendHide(p) = 1 - p * p * (3 - 2 * p)
+
+func sendFlight(x, y, now, kind) {
+    let d = 0.4
+    let times = recordingTimes(60)
+    let offsets = map(times, t => sendDisplacement(d * t))
+    let base = ["since": now, "t": times, "d": d]
+    let send = [...base, "x": map(offsets, k => x * k), "y": map(offsets, k => y * k),
+        "o": map(times, t => kind == "finish" ? sendReveal(d * t, 0.04) : 1)]
+    return kind != "dictation" ? ["send": send] : [
+        "send": send, "wave": [...base, "o": map(times, t => sendReveal(d * t, 0.06))],
+        "icon": [...base, "o": map(times, t => sendHide(clamp(d * t / 0.2, 0, 1)))]
+    ]
+}
+
+func sendAsItem(item) {
+    let scale = item.leaving ? 0.1 : 1
+    return [...item, "scale": scale, "ks": item.since > 0 ? recordingBounce(item.leaving ? 1 : 0.1, scale) : [],
+        "kt": item.since > 0 ? recordingTimes(60) : []]
+}
+
+func bubblePoint(fraction, time, level, energy, calm, swell) {
+    let pi = 3.141592653589793
+    let phi = fraction * 2 * pi
+    let ripple = 0.5 * sin(2 * phi + 2.1 * time) + 0.32 * sin(3 * phi - 2.9 * time + 1.3) + 0.22 * sin(5 * phi + 4.3 * time + 0.7)
+    let jelly = cos(2 * phi) * sin(time * 15)
+    let offset = ((0.45 + 1.7 * level + 1.2 * energy) * ripple + 2.2 * energy * jelly) * calm
+    let distance = fraction * (16 + 32 * pi)
+    let arc = 16 * pi
+    let right = distance < 8 + arc
+    let straight = distance < 8 || (!right && distance < 16 + arc)
+    let angle = right ? (distance - 8) / 16 - pi / 2 : pi / 2 + (distance - 16 - arc) / 16
+    let x = straight ? (right ? distance - 4 : 12 + arc - distance) : (right ? 4 : -4) + cos(angle) * (16 + offset)
+    let y = (straight ? (right ? -1 : 1) : sin(angle)) * (16 + offset)
+    return [28 + x * swell, 24 + y * swell]
+}
+
+func bubbleMotion(previous, event, now, input) {
+    let start = event == "start"
+    let target = previous.target ?? 0
+    let energy = start ? 1 : previous.energy
+    let settle = 0.24
+    let value = clamp(input, 0, 1)
+    let kick = value - target
+    return event == "stop" ? ["state": [...previous, "stop": previous.stop ?? now], "finishAfter": settle + 0.05]
+        : event == "level" ? ["state": [...previous, "target": value, "energy": kick > 0.22 ? min(1, energy + 0.3 * kick) : energy]]
+        : bubbleFrame(previous, start, target, energy, settle, now)
+}
+
+func bubbleFrame(previous, start, target, energy, settle, now) {
+    let stop = start ? nil : previous.stop
+    let remaining = stop == nil ? 1 : max(0, 1 - (now - stop) / settle)
+    let origin = previous.origin ?? now
+    let time = now - origin
+    let dt = start ? 0 : clamp(now - previous.last, 0, 0.05)
+    let old = previous.level ?? 0
+    let level = old + (target - old) * min(1, (target > old ? 18 : 5) * dt)
+    let next = energy * pow(2.718281828459045, -3.2 * dt)
+    let calm = remaining * remaining * (3 - 2 * remaining)
+    let swell = 1 + (0.035 * level + 0.03 * next * sin(time * 15)) * calm
+    return remaining <= 0 ? [:] : [
+        "state": ["target": target, "level": level, "energy": next, "stop": stop, "last": now, "origin": origin],
+        "box": [0, 0, 56, 48], "points": range(40).map(i => bubblePoint(i / 40, time, level, next, calm, swell))
+    ]
+}
+
+func glyphEase(a, b, value) {
+    let t = clamp((value - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+}
+
+func shimmerBand(s, now) {
+    let progress = (now - s.start) / s.duration
+    let phase = s.loop ? max(0, progress) - floor(max(0, progress)) : clamp(progress, 0, 1)
+    let completed = glyphEase(0, 0.2, progress) * (1 - glyphEase(0.8, 1, progress))
+    let envelope = s.loop ? s.from + (s.to - s.from) * glyphEase(s.born, s.born + s.fade, now) : completed * 1.3
+    return ["travel": 0.5 - cos(phase * 3.141592653589793) / 2, "depth": envelope * 0.5,
+        "started": s.loop || progress >= 0, "finished": s.loop ? s.to == 0 && now >= s.born + s.fade : progress >= 1]
+}
+
+func shimmerTransition(old, event, now, delay, length) {
+    let finish = event == "finish"
+    let rise = event == "loop"
+    let wait = finish ? max(0.08, delay) : delay
+    let duration = finish ? clamp(0.42 + length * 0.004, 0.45, 0.7) : old.duration ?? 1.1
+    let fade = rise ? 0.3 : 0.5
+    return ["loop": !finish, "start": finish ? now + wait : old.start ?? now, "duration": duration,
+        "from": old == nil || finish ? 0 : shimmerBand(old, now).depth * 2, "to": rise ? 1 : 0,
+        "born": now + wait, "fade": fade, "deadline": wait + (finish ? duration : fade) + 0.1]
+}
+
+func dictationGlyphPlan(arrive, n, size, glyphs) {
+    let last = max(0, count(glyphs) - 1)
+    let stagger = min(0.03, 0.3 / max(1, last))
+    let farthest = reduce(glyphs, 0, (d, g) => max(d, g[0]))
+    let speed = max(18, farthest / 0.6)
+    return ["arrive": arrive, "n": n, "stagger": stagger, "glyphs": glyphs, "speed": speed, "amplitude": min(7, size * 0.45),
+        "duration": arrive ? last * stagger + 0.42 + 0.05 : (farthest + 10.4) / speed + 0.15]
+}
+
+func arrivalPose(plan, elapsed, distance, opacity) {
+    let p = clamp((elapsed - distance * plan.stagger) / 0.42, 0, 1)
+    let appear = 1 - pow(1 - p, 3)
+    return [plan.amplitude * 0.8 * (1 - appear), 0.82 + 0.18 * appear + 0.07 * sin(p * 3.141592653589793),
+        0.9 * (1 - glyphEase(0.3, 1, p)), appear * opacity]
+}
+
+func glyphBell(x) = pow(2.718281828459045, 0 - x * x)
+func ripplePose(plan, elapsed, distance, opacity) {
+    let x = (distance - elapsed * plan.speed) / 2.6
+    let crest = glyphBell(x)
+    let gain = (1 - glyphEase(0.6, 1, elapsed / plan.duration)) / (1 + distance * 0.02)
+    return [0 - plan.amplitude * (crest - 0.4 * glyphBell(x + 1.7)) * gain, 1 + 0.16 * crest * gain,
+        0.9 * (1 - glyphEase(-0.3, 2.2, 0 - x)), opacity]
+}
+
+func glyphPose(plan, elapsed, glyph, center, depth) {
+    let opacity = depth == 0 ? 1 : 1 - depth * (1 - glyphBell((glyph[1] - center) / 5))
+    return plan.arrive ? arrivalPose(plan, elapsed, glyph[0], opacity) : ripplePose(plan, elapsed, glyph[0], opacity)
+}
+
+func dictationGlyphs(plan, elapsed, shimmer, now) {
+    let band = shimmer == nil ? nil : shimmerBand(shimmer, now)
+    let center = -10 + (plan.n + 20) * (band.travel ?? 0)
+    return elapsed >= plan.duration ? [] : map(plan.glyphs, g => glyphPose(plan, elapsed, g, center, band.depth ?? 0))
+}

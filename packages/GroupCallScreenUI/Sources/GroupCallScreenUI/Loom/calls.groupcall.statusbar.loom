@@ -1,0 +1,55 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state sharing = nil
+state pulseTimer = nil
+state pulseIndex = 0
+state drawAtlas = false
+state frameWidth = 24
+state frameHeight = 20
+state frameCount = 12
+
+func sharingRows(screen, camera, blocked) =
+    (screen ? [["id": "stopScreen", "icon": "group_call_stop_share_screen", "title": l10n("GroupCall.StatusBar.StopScreen")]] :
+        !blocked ? [["id": "shareScreen", "icon": "group_call_share_screen", "title": l10n("GroupCall.StatusBar.StartScreen")]] : [])
+    + (camera ? [["id": "stopVideo", "icon": "group_call_stop_share_video", "title": l10n("GroupCall.StatusBar.StopVideo")]] :
+        !blocked ? [["id": "shareVideo", "icon": "group_call_share_video", "title": l10n("GroupCall.StatusBar.StartVideo")]] : [])
+
+let statusDotColor = "#ec6657"
+
+func pulseFrame(index) = min(index, 2 * frameCount - 1 - index)
+func pulseOpacity(frame) = 0.3 + 0.7 * frame / (frameCount - 1)
+
+on updateSharing(screen, camera, blocked) {
+    emit("statusMenu", sharingRows(screen, camera, blocked))
+
+    let active = screen || camera
+    if active != sharing {
+        sharing = active
+        if active {
+            emit("prepareStatusIcon")
+            pulseIndex = 0
+            pulseTimer = every(0.125) {
+                emit("statusIconFrame", pulseFrame(pulseIndex))
+                pulseIndex = (pulseIndex + 1) % (2 * frameCount)
+            }
+        } else {
+            pulseTimer.cancel()
+            pulseTimer = nil
+            emit("restoreStatusIcon")
+        }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    if drawAtlas {
+        HStack(spacing: 0) {
+            for frame in range(12) key frame {
+                ZStack(alignment: .topLeading) {
+                    ColorFill(color: statusDotColor, shape: "chip") {}.frame(width: 10, height: 10).opacity(pulseOpacity(frame))
+                        .margin(leading: 6, top: 5).id("status-dot-\(frame)")
+                }.frame(width: frameWidth, height: frameHeight)
+            }
+        }.layoutDirection(.leftToRight)
+    }
+}

@@ -1,0 +1,28 @@
+test "chat progress shows a count or percentage and only reaches 100 on completion" {
+    expect(chatStatus([:]) == "Exporting Chat History")
+    expect(chatStatus(["phase": "failed"]) == "Exporting Chat History")
+    expect(chatStatus(["phase": "progress", "processed": 0, "total": 0]) == "Exporting Chat History")
+    expect(chatStatus(["phase": "progress", "processed": 12, "total": 0]) == "Exporting Chat History — 12")
+    expect(chatStatus(["phase": "progress", "processed": 50, "total": 100]) == "Exporting Chat History — 50%")
+    expect(chatStatus(["phase": "progress", "processed": 120, "total": 100]) == "Exporting Chat History — 99%")
+    expect(chatStatus(["phase": "completed"]) == "Exporting Chat History — 100%")
+    expect(progressStatus(["phase": "encrypting", "fraction": 0.42], false) == "Encrypting… 42%")
+}
+
+test "account progress reports the stage, chat count and unsuccessful exports" {
+    expect(accountStatus([:]) == "Exporting Telegram Data")
+    expect(accountStatus(["phase": "progress", "chatIndex": 2, "chatCount": 5]) == "Exporting Telegram Data — 2/5")
+    expect(accountStatus(["phase": "progress", "chatCount": 0, "stage": "Contacts"]) == "Exporting Telegram Data — Contacts")
+    expect(progressStatus(["phase": "encrypting", "fraction": 0.5], true) == "Encrypting… 50%")
+    expect(accountStatus(["phase": "failed"]) == "Export failed")
+    expect(accountStatus(["phase": "completed", "failed": []]) == "Chat history exported successfully.")
+    expect(accountStatus(["phase": "completed", "failed": [1]]) == "Export failed")
+}
+
+test "navigation reserves the full height and opens the running export" {
+    expect(element("banner").frame.height == 47)
+    expect(element("progress").frame.x == 12 && element("progress").frame.y == 12)
+    expect(element("progress").frame.width == 376 && element("progress").frame.height == 35)
+    tap("progress")
+    expectEvent("showProgress", count: 1)
+}

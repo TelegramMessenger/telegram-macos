@@ -1,125 +1,114 @@
-import Foundation
+import LoomCore
 import TelegramCore
-import TelegramContext
 
-extension StarGift.UniqueGift {
-    public func link(_ context: (any AccountContextProtocol)) -> String {
-        return context.meUrlPrefix + "nft/\(self.title.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "’", with: ""))-\(self.number)"
+public enum Star_TransactionPurpose: Equatable {
+    public struct GiftDetails: Equatable {
+        public let gift: StarGift
+        public var giftTitle: String { gift.title }
+        public let convertStars: Int64?
+        public let text: String?
+        public let entities: [MessageTextEntity]?
+        public let nameHidden: Bool
+        public let savedToProfile: Bool
+        public let converted: Bool
+        public let fromProfile: Bool
+        public let upgraded: Bool
+        public let prepaidUpgradeHash: String?
+        let transferStars: Int64?
+        let canExportDate: Int32?
+        let reference: StarGiftReference?
+        public let sender: EnginePeer?
+        let saverId: Int64?
+        let canTransferDate: Int32?
+        let canResaleDate: Int32?
+        public let dropOriginalDetailsStars: Int64?
+        public let canUpgrade: Bool
+        public let number: Int32?
+        public let isRefunded: Bool
+        let canCraftAt: Int32?
+        let craftChancePermille: Int32?
+        public let upgradeStars: Int64?
     }
-}
 
-public enum Star_TransactionPurpose : Equatable {
     case payment
     case gift
     case tonGift
     case unavailableGift
-    case starGift(gift: StarGift, convertStars: Int64?, text: String?, entities: [MessageTextEntity]?, nameHidden: Bool, savedToProfile: Bool, converted: Bool, fromProfile: Bool, upgraded: Bool, prepaidUpgradeHash: String?, transferStars: Int64?, canExportDate: Int32?, reference: StarGiftReference?, sender: EnginePeer?, saverId: Int64?, canTransferDate: Int32?, canResaleDate: Int32?, dropOriginalDetailsStars: Int64?, canUpgrade: Bool, number: Int32?, isRefunded: Bool, canCraftAt: Int32?, craftChancePermille: Int32?, upgradeStars: Int64?)
+    case starGift(GiftDetails)
 
-    public var isGift: Bool {
-        switch self {
-        case .gift, .starGift, .unavailableGift, .tonGift:
-            return true
-        default:
-            return false
-        }
+    public static func starGift(
+        gift: StarGift, convertStars: Int64?, text: String?, entities: [MessageTextEntity]?,
+        nameHidden: Bool, savedToProfile: Bool, converted: Bool, fromProfile: Bool, upgraded: Bool,
+        prepaidUpgradeHash: String?, transferStars: Int64?, canExportDate: Int32?, reference: StarGiftReference?,
+        sender: EnginePeer?, saverId: Int64?, canTransferDate: Int32?, canResaleDate: Int32?, dropOriginalDetailsStars: Int64?,
+        canUpgrade: Bool, number: Int32?, isRefunded: Bool, canCraftAt: Int32?, craftChancePermille: Int32?, upgradeStars: Int64?
+    ) -> Self {
+        .starGift(GiftDetails(
+            gift: gift, convertStars: convertStars, text: text, entities: entities,
+            nameHidden: nameHidden, savedToProfile: savedToProfile, converted: converted, fromProfile: fromProfile,
+            upgraded: upgraded, prepaidUpgradeHash: prepaidUpgradeHash, transferStars: transferStars,
+            canExportDate: canExportDate, reference: reference, sender: sender, saverId: saverId,
+            canTransferDate: canTransferDate, canResaleDate: canResaleDate, dropOriginalDetailsStars: dropOriginalDetailsStars,
+            canUpgrade: canUpgrade, number: number, isRefunded: isRefunded, canCraftAt: canCraftAt,
+            craftChancePermille: craftChancePermille, upgradeStars: upgradeStars
+        ))
     }
 
-    public var isUpgraded: Bool {
-        switch self {
-        case let .starGift(_, _, _, _, _, _, _, _, upgraded, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
-            return upgraded
-        default:
-            return false
+    var giftDetails: GiftDetails? {
+        guard case let .starGift(details) = self else { return nil }
+        return details
+    }
+}
+
+extension StarGift.UniqueGift {
+    var loomRecord: Value {
+        var backdrop: Value = .null
+        var patternId: Int64 = 0
+        var attributes: [Value] = []
+        for attribute in self.attributes {
+            switch attribute {
+            case let .model(name, _, rarity, _):
+                attributes.append(giftAttribute("model", name, rarity))
+            case let .pattern(name, file, rarity):
+                patternId = file.fileId.id
+                attributes.append(giftAttribute("pattern", name, rarity))
+            case let .backdrop(name, _, innerColor, outerColor, patternColor, _, rarity):
+                backdrop = .record([
+                    "center": rgb(innerColor), "edge": rgb(outerColor), "pattern": rgb(patternColor),
+                ])
+                attributes.append(giftAttribute("backdrop", name, rarity))
+            case .originalInfo: break
+            }
         }
+        if case var .record(fields) = backdrop {
+            fields["patternId"] = .string(String(patternId))
+            backdrop = .record(fields)
+        }
+        let value = valueAmount.flatMap { amount in valueCurrency.map { Value.record(["amount": .int(Int(amount)), "currency": .string($0)]) } }
+        return .record([
+            "slug": .string(self.slug),
+            "name": .string(self.title),
+            "number": .int(Int(self.number)),
+            "sticker": self.file.map { .string("sticker:\($0.fileId.id)") } ?? .null,
+            "backdrop": backdrop,
+            "attributes": .list(attributes),
+            "value": value ?? .null,
+        ])
     }
 
-    public var isRefunded: Bool {
-        switch self {
-        case let .starGift(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, isRefunded, _, _, _):
-            return isRefunded
-        default:
-            return false
-        }
+    private func rgb(_ color: Int32) -> Value {
+        .int(Int(UInt32(bitPattern: color) & 0xffffff))
     }
 
-    public var upgradeStars: Int64? {
-        switch self {
-        case let .starGift(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, upgradeStars):
-            return upgradeStars
-        default:
-            return nil
+    private func giftAttribute(_ id: String, _ name: String, _ rarity: StarGift.UniqueGift.Attribute.Rarity) -> Value {
+        let value: Value
+        switch rarity {
+        case let .permille(permille): value = .int(Int(permille))
+        case .uncommon: value = "uncommon"
+        case .rare: value = "rare"
+        case .epic: value = "epic"
+        case .legendary: value = "legendary"
         }
-    }
-
-    public var sender: EnginePeer? {
-        switch self {
-        case let .starGift(_, _, _, _, _, _, _, _, _, _, _, _, _, sender, _, _, _, _, _, _, _, _, _, _):
-            return sender
-        default:
-            return nil
-        }
-    }
-
-    public var giftText: String? {
-        switch self {
-        case let .starGift(_, _, text, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
-            return text
-        default:
-            return nil
-        }
-    }
-
-    public var giftEntities: [MessageTextEntity]? {
-        switch self {
-        case let .starGift(_, _, _, entities, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
-            return entities
-        default:
-            return nil
-        }
-    }
-
-    public var gift: StarGift? {
-        switch self {
-        case let .starGift(gift, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
-            return gift
-        default:
-            return nil
-        }
-    }
-
-    public var canUpgrade: Bool {
-        switch self {
-        case let .starGift(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, canUpgrade, _, _, _, _, _):
-            return canUpgrade
-        default:
-            return false
-        }
-    }
-
-    public var canCraftAt: Int32? {
-        switch self {
-        case let .starGift(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, canCraftAt, _, _):
-            return canCraftAt
-        default:
-            return nil
-        }
-    }
-
-    public var craftChancePermille: Int32? {
-        switch self {
-        case let .starGift(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, craftChancePermille, _):
-            return craftChancePermille
-        default:
-            return nil
-        }
-    }
-
-    public var reference: StarGiftReference? {
-        switch self {
-        case let .starGift(_, _, _, _, _, _, _, _, _, _, _, _, reference, _, _, _, _, _, _, _, _, _, _, _):
-            return reference
-        default:
-            return nil
-        }
+        return .record(["id": .string(id), "value": .string(name), "rarity": value])
     }
 }

@@ -1,4 +1,3 @@
-import mainTabBar
 import ui
 
 meta background = "clear"
@@ -9,14 +8,16 @@ meta tabGroup = "tabs"
 meta tabGroupState = "group"
 
 state viewport = ["width": 0, "height": 0, "hidden": false, "empty": true]
-state loomCapsule = false
 state tabs = []
 state scale = 2
+state bottomInset = 64
 state group = ["selected": 0, "reorder": false, "hidden": false]
 state preview = -1
+state pageFades = []
+state pageFadeRun = 0
 
 func capsuleWidth() = max(0, min(500, viewport.width - 40))
-func capsuleTop() = max(0, viewport.height - 64)
+func capsuleTop() = max(0, viewport.height - bottomInset)
 func fadeTop() = max(0, capsuleTop() - 24)
 func fadeHeight() = viewport.height - fadeTop()
 func fadeSolid() = 1 - min(60, fadeHeight()) / max(1, fadeHeight())
@@ -25,12 +26,11 @@ func fadeColors() = [color(.background, opacity: 0.6), color(.background, opacit
 func fadeStops() = [0, fadeSolid()] + map(range(0, 33), step => fadeSolid() + (1 - fadeSolid()) * step / 32.0)
 
 func px(v) = floor(v * scale) / scale
-func slotLeft(i) = px(4 + (capsuleWidth() - 8) * i / max(1, count(tabs)))
+func slotLeft(i) = px(4 + max(0, capsuleWidth() - 8) * i / max(1, count(tabs)))
 func slotWidth(i) = slotLeft(i + 1) - slotLeft(i)
 func commonWidth() = reduce(range(0, count(tabs)), 100000, (acc, i) => min(acc, slotWidth(i)))
 func itemWidth(i) = group.reorder ? commonWidth() : slotWidth(i)
-func itemLeft(i) = group.reorder ? slotLeft(i) + slotWidth(i) / 2 - commonWidth() / 2 : slotLeft(i)
-func itemPixelOffset(i) = itemLeft(i) - round(itemLeft(i) * scale) / scale
+func itemLeft(i) = group.reorder ? px(slotLeft(i) + (slotWidth(i) - commonWidth()) / 2) : slotLeft(i)
 func iconLeft(i, w) = round((itemWidth(i) - w) / 2)
 func iconTop(h) = round((40 - h) / 2)
 func shown() = preview >= 0 ? preview : group.selected
@@ -42,19 +42,22 @@ func lottieOf(index) = index >= 0 && index < count(tabs) ? (tabs[index].lottie ?
 func shownTabs(items) = items
 func keyAt(index) = index >= 0 && index < count(tabs) ? tabs[index].key : ""
 func positionIn(list, key) = indexOf(map(list, tab => tab.key), key)
-func compactUnread(count, unit) {
-    let scaled = floor(count / 100) / 10.0
-    return scaled >= 1000 ? compactUnread(floor(scaled), unit + 1) : str(scaled * 10 / 10) + ["K", "M", "B"][unit]
-}
-func compactBadge(count, separator) = count <= 0 ? "" : (count < 1000 ? str(count) : replace(compactUnread(count, 0), ".", separator ?? "."))
+func compactBadge(count, separator) = count <= 0 ? "" : replace(formatCompactNumber(count, "en_US") ?? str(count), ".", separator ?? ".")
 func cappedBadge(count) = count <= 0 ? "" : (count > 99 ? "99+" : str(count))
-func presentTab(tab, separator, colors) = [...tab,
-    "title": tab.title ?? "",
-    "icon": tab.avatar != nil ? "avatar" : (tab.lottie != nil ? "lottie" : "image"),
-    "badge": tab.globalBadge ? compactBadge(tab.unreadCount, separator) : cappedBadge(tab.unreadCount),
-    "badgeFill": tab.globalBadge ? colors.globalFill : colors.localFill,
-    "badgeInk": tab.globalBadge ? colors.globalInk : colors.localInk
-]
+func presentTab(tab, separator, monochrome) {
+    let avatar = tab.multipleAccounts && tab.sticker == "tab_settings"
+    let neutral = tab.globalBadge && monochrome == true
+    return [...tab,
+        "avatar": avatar && !tab.privateSpace ? "mainTab.avatar:12:" + str(tab.revision) : nil,
+        "hiddenAvatar": avatar && tab.privateSpace,
+        "lottie": avatar ? nil : tab.lottie,
+        "title": tab.title ?? "",
+        "icon": avatar ? "avatar" : (tab.lottie != nil ? "lottie" : (tab.symbol != nil ? "symbol" : "image")),
+        "badge": tab.globalBadge ? compactBadge(tab.unreadCount, separator) : cappedBadge(tab.unreadCount),
+        "badgeFill": neutral ? "chatBadge" : "red",
+        "badgeInk": neutral ? "accentText" : "white"
+    ]
+}
 func presentMenuItem(item, separator) = item.badgeSpace != nil
     ? [...item, "badge": item.badgeSpace ? compactBadge(item.badge, separator) : ""]
     : (item.items != nil ? [...item, "items": map(item.items, child => presentMenuItem(child, separator))] : item)
@@ -64,8 +67,7 @@ func insertTab(order, tab, index) = slice(order, 0, index) + [tab] + slice(order
 func restoredTabOrder(saved, builtIn) {
     let order = unique(filter(saved, id => contains(builtIn, id)) + builtIn)
     let withoutNews = filter(order, id => id != "news")
-    let afterChats = indexOf(withoutNews, "chats") + 1
-    return contains(saved, "news") ? order : insertTab(withoutNews, "news", afterChats)
+    return contains(saved, "news") ? order : insertTab(withoutNews, "news", indexOf(withoutNews, "chats"))
 }
 
 func initialTabOrder(order, showsNews, showsContactsSlot) = filter(order, id => (id != "news" || showsNews) && (id != "contacts" || showsContactsSlot))
@@ -113,10 +115,9 @@ on layout(width, height, hidden, tabCount) {
     group = ["selected": group.selected, "reorder": group.reorder, "hidden": hidden]
 }
 
-on tabs(items, selected, reorder, hidden, backingScale, decimalSeparator, badgeColors) {
-    let shownItems = shownTabs(map(items, tab => presentTab(tab, decimalSeparator, badgeColors)))
+on tabs(items, selected, reorder, hidden, backingScale, decimalSeparator, monochrome) {
+    let shownItems = shownTabs(map(items, tab => presentTab(tab, decimalSeparator, monochrome)))
     let selectedKey = selected >= 0 && selected < count(items) ? items[selected].key : ""
-    loomCapsule = true
     tabs = shownItems
     scale = backingScale
     group = ["selected": positionIn(shownItems, selectedKey), "reorder": reorder, "hidden": hidden]
@@ -124,11 +125,11 @@ on tabs(items, selected, reorder, hidden, backingScale, decimalSeparator, badgeC
 
 on select(index, tabCount, selectedIndex, currentMatches, key) {
     if index >= 0 && index < tabCount && (index != selectedIndex || !currentMatches) {
-        if loomCapsule {
+        if count(tabs) > 0 {
             group = withSelected(positionIn(tabs, key))
             emit("play", lottieOf(positionIn(tabs, key)))
         }
-        mainTabBar.select(index)
+        emit("selectTab", index)
     }
 }
 
@@ -145,7 +146,16 @@ on tabSelect(index, dragged) {
     if dragged {
         emit("play", lottieOf(index))
     }
-    mainTabBar.selectKey(keyAt(index))
+    emit("selectTabKey", keyAt(index))
+}
+
+on backdropTab(key) {
+    let index = positionIn(tabs, key)
+    if index >= 0 && index != group.selected && !group.hidden {
+        preview = -1
+        group = withSelected(index)
+        emit("selectTabKey", key)
+    }
 }
 
 on tabRepeat(index) {
@@ -154,7 +164,7 @@ on tabRepeat(index) {
     } else {
         preview = -1
         group = withSelected(index)
-        mainTabBar.selectKey(keyAt(index))
+        emit("selectTabKey", keyAt(index))
     }
 }
 
@@ -166,65 +176,92 @@ on tabReorder(from, to) {
     emit("moveTab", fromKey, toKey)
 }
 
-on menu(items, decimalSeparator) {
-    ui.menu("menuPick", map(items, item => presentMenuItem(item, decimalSeparator)), "menuHover")
+func shortTitle(title, limit) = substring(title, limit) != "" ? substring(title, 0, limit - 3) + "..." : title
+
+func readAllMenu(m) = m.unread > (m.excluded ?? 0) ? [["title": l10n("ChatList.Popover.ReadAll"), "icon": "menu_folder_read", "id": "readAll"]] : []
+
+func accountRow(account, id) = ["title": shortTitle(account.title, 20), "image": "mainMenuAccount:13:" + account.id, "badge": account.unread, "badgeSpace": true, "id": id]
+
+func accountRows(m) {
+    let current = filter(m.accounts, account => account.id == m.current)
+    let others = filter(m.accounts, account => account.id != m.current)
+    let leave = m.privateSpace == true && count(current) > 0 ? [accountRow(current[0], "leave")] : []
+    return leave + map(others, account => accountRow(account, ["account", account.id]))
 }
 
+func settingsActions(m) = [
+    m.passcode ? ["title": l10n("FastSettings.LockTelegram"), "icon": "menu_lock", "id": "lock"] : ["title": l10n("FastSettings.SetPasscode"), "icon": "menu_lock", "id": "setPasscode"],
+    m.dark ? ["title": l10n("FastSettings.DisableDarkMode"), "icon": "menu_sun", "id": "toggleDark"] : ["title": l10n("FastSettings.EnableDarkMode"), "icon": "menu_moon", "id": "toggleDark"],
+    m.muted ? ["title": l10n("FastSettings.Unmute"), "icon": "menu_unmuted", "id": "toggleMute"] : ["title": l10n("FastSettings.Mute2Hours"), "icon": "menu_mute", "id": "toggleMute"]
+]
+
+func settingsMenu(m) {
+    let accounts = m.support ? [] : accountRows(m)
+    return accounts + (count(accounts) > 0 ? [["separator": true]] : []) + settingsActions(m)
+}
+
+export func tabMenu(kind, m) = kind == "settings" ? settingsMenu(m) : readAllMenu(m)
+
+on tabMenu(kind, m, decimalSeparator) {
+    ui.menu("menuPick", map(tabMenu(kind, m), item => presentMenuItem(item, decimalSeparator)), "menuHover")
+}
+
+on pageFade(key, out) {
+    pageFadeRun += 1
+    pageFades = filter(pageFades, fade => fade.key != key) + [["key": key, "out": out, "run": pageFadeRun]]
+}
+
+func pageFadeOpacity(out) = out ? [1, 0] : [0, 1]
+
 on menuPick(id) {
-    mainTabBar.menuPick(id)
+    emit("menuPick", id)
 }
 
 on menuHover(id) {
-    mainTabBar.menuHover(id)
+    emit("menuHover", id)
 }
 
 ZStack(alignment: .top) {
     if !viewport.hidden && !viewport.empty && fadeHeight() > 0 {
-        VStack(spacing: 0) {
-            Rect().id("fade").fillWidth().frame(height: fadeHeight())
-                .gradient(colors: fadeColors(), angle: 270, stops: fadeStops())
-        }.padding(top: fadeTop())
+        EdgeScrim(top: fadeTop(), height: fadeHeight(), colors: fadeColors(), stops: fadeStops())
     }
-    if !loomCapsule {
+    if !viewport.hidden && count(tabs) > 0 {
         HStack(spacing: 0) {
-            Media("main-tab-bar").id("legacyTabs").frame(width: capsuleWidth(), height: 48)
-        }.fillWidth().pixelCenter().padding(top: capsuleTop())
-    } else if !viewport.hidden {
-        HStack(spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    for i in range(count(tabs)) key tabs[i].key {
+            TabBarCapsule(width: capsuleWidth()) {
+                for i in range(count(tabs)) key tabs[i].key {
+                    TabBarItemSurface(width: itemWidth(i), leading: itemLeft(i)) {
                         ZStack(alignment: .topLeading) {
-                            ZStack(alignment: .topLeading) {
-                                if tabs[i].icon == "lottie" {
-                                    Media(tabs[i].lottie).frame(width: 48, height: 48).margin(leading: iconLeft(i, 48), top: iconTop(48)).color(i == shown() ? "accentIcon" : "text")
-                                } else if tabs[i].icon == "avatar" {
-                                    ZStack {
-                                        Rect().frame(width: 30, height: 30).cornerRadius(15).border(.accentIcon, 1.33)
-                                            .opacity(i == shown() ? 1 : 0).scale(i == shown() ? 1 : 0.5).animation(duration: 0.4, curve: "spring")
-                                        Image(tabs[i].avatar).frame(width: 30, height: 30).cornerRadius(15)
-                                            .scale(i == shown() ? 0.8 : 1).animation(duration: 0.3, curve: "spring")
-                                    }.frame(width: 30, height: 30).margin(leading: iconLeft(i, 30), top: iconTop(30))
-                                } else {
-                                    Image(i == shown() ? tabs[i].selectedImage : tabs[i].image).frame(width: tabs[i].iconWidth, height: tabs[i].iconHeight)
-                                        .margin(leading: iconLeft(i, tabs[i].iconWidth), top: iconTop(tabs[i].iconHeight))
-                                }
-                            }.frame(width: itemWidth(i), height: 40)
-                            if tabs[i].badge != "" {
-                                HStack(spacing: 0) {
-                                    Text(tabs[i].badge).font(size: 11, weight: .bold).color(tabs[i].badgeInk).lineLimit(1)
-                                }.pixelCenter().padding(h: 4).frame(minWidth: 20, height: 20).background(tabs[i].badgeFill).cornerRadius(10)
-                                    .margin(leading: floor(itemWidth(i) / 2), top: 4).id("tabs.badge." + tabs[i].key)
+                            if tabs[i].icon == "lottie" {
+                                TintedMedia(name: tabs[i].lottie, ink: i == shown() ? "accentIcon" : "text").frame(width: 48, height: 48).margin(leading: iconLeft(i, 48), top: iconTop(48))
+                            } else if tabs[i].icon == "avatar" {
+                                TabBarAvatarIcon(selected: i == shown(), hidden: tabs[i].hiddenAvatar) {
+                                    Avatar(image: tabs[i].avatar, size: 30, shape: .circle)
+                                }.margin(leading: iconLeft(i, 30), top: iconTop(30))
+                            } else if tabs[i].icon == "symbol" {
+                                TabBarSymbolIcon(symbol: tabs[i].symbol, selected: i == shown())
+                                    .margin(leading: iconLeft(i, 48), top: iconTop(32))
+                            } else {
+                                Icon(name: i == shown() ? tabs[i].selectedImage : tabs[i].image).frame(width: tabs[i].iconWidth, height: tabs[i].iconHeight)
+                                    .margin(leading: iconLeft(i, tabs[i].iconWidth), top: iconTop(tabs[i].iconHeight))
                             }
-                        }.frame(width: itemWidth(i), height: 40).margin(leading: itemLeft(i), top: 4).offset(x: itemPixelOffset(i)).background("#00000000").id("tabs.item." + tabs[i].key)
-                            .tooltip(tabs[i].title)
-                            .onHover { emit("hoverTab", tabs[i].key, hovering) }
-                            .onMenu { emit("longHoverTab", tabs[i].key) }
-                            .accessibility(tabs[i].title, role: "radioButton", value: i == group.selected)
-                    }
-                }.id("tabs.items").frame(width: capsuleWidth(), height: 48).background("#00000000")
-            }.id("tabs").frame(width: capsuleWidth(), height: 48).glass(radius: 24, tintAlpha: 0.15)
+                        }.frame(width: itemWidth(i), height: 40)
+                        if tabs[i].badge != "" {
+                            TabBarCountBadge(text: tabs[i].badge, ink: tabs[i].badgeInk, fill: tabs[i].badgeFill)
+                                .margin(leading: floor(itemWidth(i) / 2), top: 4).animation(duration: 0.25, curve: "easeOut")
+                                .transition("softGrow@0.4/0.4/spring|softShrink@0.4/0.18/easeIn").id("tabs.badge." + tabs[i].key)
+                        }
+                    }.id("tabs.item." + tabs[i].key)
+                        .tooltip(tabs[i].title)
+                        .onHover { emit("hoverTab", tabs[i].key, hovering) }
+                        .onMenu { emit("longHoverTab", tabs[i].key) }
+                        .accessibility(tabs[i].title, role: "radioButton", value: i == group.selected)
+                }
+            }.id("tabs")
                 .accessibility(l10n("VoiceOver.Common.Tabs"), role: "tabGroup")
         }.fillWidth().pixelCenter().padding(top: capsuleTop())
+    }
+    for fade in pageFades key fade.key {
+        ZStack {}.id("tabs.page." + fade.key)
+            .keyframes(opacity: pageFadeOpacity(fade.out), duration: 0.15, curve: "easeOut", restart: fade.run)
     }
 }.fillWidth().fillHeight()

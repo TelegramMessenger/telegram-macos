@@ -3,10 +3,15 @@ title "ChannelStats.Title"
 meta analytics = "peer_info.stats"
 meta ready = "data"
 
-import channelStatistics
+import app
+import navigate
+import stats
 import format
+import theme
 
-state data = ["ready": false, "loading": true, "overview": nil, "graphs": [], "posts": []] from channelStatistics.state()
+state peerId = ""
+state data = ["ready": false, "loading": true, "overview": [:], "charts": [:], "posts": []] from stats.channel(peerId)
+state inks = nil from theme.components([.text, .green, .red])
 
 state chartDetails = [:]
 
@@ -21,55 +26,98 @@ func metricTitles() = [
     "reactionsPerStory": l10n("ChannelStats.Overview.ReactionsPerStory")
 ]
 
-on statsChartZoom(source, x) { channelStatistics.loadChartDetail(source, x) }
-on statsChartDetail(id, source, detail) { chartDetails[id] = ["source": source, "data": detail] }
+func channelOverview(stats) {
+    let overview = stats.overview ?? [:]
+    let colors = overviewInks(inks)
+    let items = [
+        ["title": "followers", "value": overview.followers],
+        ["title": "enabledNotifications", "percent": overview.enabledNotifications],
+        ["title": "viewsPerPost", "value": overview.viewsPerPost],
+        ["title": "viewsPerStory", "value": overview.viewsPerStory],
+        ["title": "sharesPerPost", "value": overview.sharesPerPost],
+        ["title": "sharesPerStory", "value": overview.sharesPerStory],
+        ["title": "reactionsPerPost", "value": overview.reactionsPerPost],
+        ["title": "reactionsPerStory", "value": overview.reactionsPerStory]
+    ]
+    let visible = filter(items, item => item.percent != nil ? item.percent.total != 0 : item.value != nil && item.value.current > 0)
+    let tiles = map(visible, (item, index) => item.percent != nil ? percentOverviewTile(item.title, item.percent, index) : overviewTile(item, index, colors))
+    return overviewModel(tiles, stats.loading, 4)
+}
+
+func channelGraphs(charts, loading) {
+    let graphs = [
+        ["id": "growthGraph", "titleKey": "ChannelStats.Graph.Growth"],
+        ["id": "followersGraph", "titleKey": "ChannelStats.Graph.Followers"],
+        ["id": "muteGraph", "titleKey": "ChannelStats.Graph.Notifications"],
+        ["id": "topHoursGraph", "titleKey": "ChannelStats.Graph.ViewsByHours"],
+        ["id": "viewsBySourceGraph", "titleKey": "ChannelStats.Graph.ViewsBySource"],
+        ["id": "newFollowersBySourceGraph", "titleKey": "ChannelStats.Graph.NewFollowersBySource"],
+        ["id": "languagesGraph", "titleKey": "ChannelStats.Graph.Language"],
+        ["id": "interactionsGraph", "titleKey": "ChannelStats.Graph.Interactions"],
+        ["id": "reactionsByEmotionGraph", "titleKey": "ChannelStats.Graph.Reactions"],
+        ["id": "storyInteractionsGraph", "titleKey": "ChannelStats.Graph.Stories"],
+        ["id": "storyReactionsByEmotionGraph", "titleKey": "ChannelStats.Graph.StoriesReactions"]
+    ]
+    let candidates = loading ? slice(graphs, 0, 3) : graphs
+    return filter(candidates, graph => charts[graph.id] != nil && charts[graph.id].state != "empty")
+}
+
+on statsChartZoom(source, x) {
+    try {
+        let detail = await stats.chartDetail(source, x)
+        if data.charts[detail.id].source == source { chartDetails[detail.id] = ["source": source, "data": detail] }
+    } catch e {}
+}
 on statsChartZoomOut(id) { chartDetails[id] = nil }
 
-component ChartSection(graph) {
+component ChartSection(graph, chart) {
     SectionGap()
     Header(text: l10n(graph.titleKey))
-    StatsChart(chart: graph.chart, detail: chartDetails[graph.id]).id(graph.id)
+    if graph.id == "growthGraph" {
+        GrowthChart(chart: chart, detail: chartDetails[graph.id]).id(graph.id)
+    } else {
+        StatsChart(chart: chart, detail: chartDetails[graph.id]).id(graph.id)
+    }
 }
 
 component PostThumbnail(post) {
-    if post.story {
-        ZStack {
-            Rect().gradient(colors: post.live ? ["#ff2d55", "#ff3777"] : ["#3da1fd", "#34c76f"]).cornerRadius(18).frame(width: 36, height: 36)
-            Rect().fill(.card).cornerRadius(16).frame(width: 32, height: 32)
-            Image(post.image).frame(width: 30, height: 30).contentMode("fill").cornerRadius(15)
-        }.frame(width: 30, height: 34).margin(trailing: 14)
-    } else {
-        Image(post.image).frame(width: 34, height: 34).contentMode("fill").cornerRadius(4).margin(trailing: 10)
-    }
+    PostThumb(image: post.image, story: post.story, live: post.live).margin(trailing: post.story ? 14 : 10)
 }
 
 component PostCounter(icon, value) {
     HStack(spacing: 4) {
-        Image(icon)
-        Text(value).font(size: 12).color(.secondary).lineLimit(1)
+        Icon(name: icon)
+        Label(text: value, role: .callout, tone: .secondary).lineLimit(1)
     }.pixelCenter("round")
 }
+
+let recentPostHeight = 46
+
+func recentPosts(posts) = sortBy(posts, post => -post.date)
 
 component RecentPost(post, separated) {
     let title = post.story ? l10n("Stats.Story.Title") : post.title
     let views = replace(l10n("ChannelStats.ViewsCount_other", post.views), str(post.views), format.number(post.views))
+    let shares = post.shares > 0 ? format.number(post.shares) : ""
+    let likes = post.likes > 0 ? format.number(post.likes) : ""
+    let date = app.fullDate(post.date)
     ZStack(alignment: .bottom) {
-        Row(id: post.id, height: 46) {
+        Row(id: post.id, height: recentPostHeight) {
             if post.image != "" { PostThumbnail(post: post) }
             VStack(spacing: 0, alignment: .leading) {
-                Text(title).font(size: 13, weight: "medium").lineLimit(1)
+                Label(text: title, role: .textMedium).lineLimit(1)
                 Spacer()
-                Text(post.date).font(.body).color(.secondary).lineLimit(1)
+                Label(text: date, role: .secondary).lineLimit(1)
             }.frame(height: 36).grow().padding(trailing: 10)
             VStack(spacing: 0, alignment: .trailing) {
-                Text(views).font(size: 12).lineLimit(1)
+                Label(text: views, role: .note).lineLimit(1)
                 Spacer()
                 HStack(spacing: 4) {
-                    if post.likes != "" { PostCounter(icon: "icon.channelStatsLikes", value: post.likes) }
-                    if post.shares != "" { PostCounter(icon: "icon.channelStatsShares", value: post.shares) }
+                    if likes != "" { PostCounter(icon: "icon.channelStatsLikes", value: likes) }
+                    if shares != "" { PostCounter(icon: "icon.channelStatsShares", value: shares) }
                 }
             }.frame(height: 36)
-        }.pixelCenter("round").accessibility(title, role: "button", value: join(filter([post.date, views, post.shares, post.likes], value => value != ""), ", "))
+        }.pixelCenter("round").accessibility(title, role: "button", value: join(filter([date, views, shares, likes], value => value != ""), ", "))
         if separated { RowSeparator() }
     }
 }
@@ -80,18 +128,20 @@ FillScreen(bottom: 0) {
             VStack(spacing: 0, alignment: .leading) {
                 SectionGap()
                 Header(text: l10n("ChannelStats.Overview"))
-                StatisticsOverview(overview: data.overview, titles: metricTitles()).id("overview")
-                for graph in data.graphs key graph.id {
-                    ChartSection(graph: graph)
+                StatisticsOverview(overview: channelOverview(data), titles: metricTitles()).id("overview")
+                for graph in channelGraphs(data.charts, data.loading) key graph.id {
+                    ChartSection(graph: graph, chart: data.charts[graph.id])
                 }
                 if !data.loading {
                     SectionGap()
                     if count(data.posts) > 0 {
                         Header(text: l10n("ChannelStats.Recent.Header"))
                         Card(trailing: 0) {
-                            for post, index in data.posts key post.id {
-                                RecentPost(post: post, separated: index < count(data.posts) - 1)
-                            }
+                            List(spacing: 0) {
+                                for post, index in recentPosts(data.posts) key post.id {
+                                    RecentPost(post: post, separated: index < count(data.posts) - 1)
+                                }
+                            }.frame(height: count(data.posts) * recentPostHeight)
                         }
                         SectionGap()
                     }
@@ -102,5 +152,5 @@ FillScreen(bottom: 0) {
 }
 
 on open(id) {
-    channelStatistics.openPost(id)
+    navigate.postStats(id)
 }

@@ -1,0 +1,6 @@
+component SidebarFolderSurface() {
+    VStack(spacing: 0) { content }
+        .fillWidth()
+        .fillHeight()
+        .background("#293A4C|#0E1621")
+}

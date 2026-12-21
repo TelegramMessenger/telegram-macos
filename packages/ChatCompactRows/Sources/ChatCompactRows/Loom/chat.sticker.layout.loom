@@ -1,0 +1,72 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+
+func box(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+
+func stickerStamp(f, bubble, content, leading) {
+    let m = f.m
+    let w = f.stamp[0]
+    let h = f.stamp[1]
+    let end = f.map ? bubble.x + bubble.w : content.x + content.w
+    let x = end - w - f.inset - (leading ? 0 : 6)
+    let bottom = bubble.y + bubble.h - h - f.comments
+    let y = bottom - m.timestampBottomInset - (f.overlay && !f.map ? m.timestampBareOverlayInset : 0)
+    let left = f.overlay ? max(m.timestampOverlayMinimumX, x + m.timestampOverlayTrailingOffset) : x
+    let top = f.emoji ? bottom : y - (f.overlay ? m.timestampOverlayBottomOffset : 0)
+    return f.bubbled ? box(left, top, w, h) : box(f.width - w - 12, f.top, w, h)
+}
+
+func stickerLayout(f) {
+    let m = f.m
+    let wide = f.bubbled && m.historyWideWidth > 0 && f.width >= m.historyWideWidth
+    let leading = f.incoming || wide
+    let full = f.full
+    let extra = f.map ? (f.live ? (f.bubbled ? 46 : 40) : f.bubbled && f.venue && f.stamp[0] > f.size[0] - 70 ? f.stamp[1] : 0)
+        : f.bubbled && !f.sticker ? f.stamp[1] : !f.bubbled && f.emoji && f.avatar ? 2 : 0
+    let gap = full || (f.bubbled && !f.map) ? 4 : 7
+    let reactions = f.reactions == nil ? 0 : gap + f.reactions[1]
+    let outside = f.map ? full : f.bubbled || f.emoji
+    let outsideHeight = outside ? reactions : 0
+    let reply = f.reply == nil ? 0 : !f.bubbled ? f.reply + (!f.emoji && f.author > 0 ? 5 : 0) : f.map ? f.reply + 7 : 0
+    let top = f.top + f.header + reply - (full ? 7 : 0)
+    let bottom = full ? 5 - 2 * f.corner : f.top
+    let h = max(f.stamp[1] + 8, f.size[1] + top + bottom + extra + reactions) + f.comments
+    let height = f.replyBottom == nil ? h : max(max(h - outsideHeight, 48), f.replyBottom + f.top) + outsideHeight
+    let mapWidth = f.map ? max(f.size[0], max(f.name, f.bubbled ? max(f.forward, max(f.reactions[0] ?? 0, f.replyWidth)) : 0)) : 0
+    let width = 6 + (f.map ? (full ? f.size[0] + 2 * f.corner : mapWidth + 2 * f.inset)
+        : f.size[0] + (!f.bubbled && f.sticker ? 2 * f.inset : 0))
+    let left = f.left + (wide ? f.wide : 0)
+    let x = f.centered ? round((f.width - (width + m.centeredThreadTailInset)) / 2)
+        : leading ? left - f.shift : f.width - width - m.historyInset
+    let bubble = box(x, 2, width, height - 4 - outsideHeight)
+    let base = f.bubbled ? x + f.inset + (leading ? 6 : 0) : left
+    let adjust = full || (f.bubbled && !f.map && !f.emoji)
+    let cx = base + (full ? f.corner : 0) - (adjust ? f.inset : 0)
+    let content = box(cx, top, f.size[0], f.size[1])
+    let rx = !leading && outside && f.reactions != nil ? cx + content.w - f.reactions[0] : cx
+    let ry = (full || (f.bubbled && f.emoji) ? bubble.y + bubble.h : content.y + content.h) + gap
+    let labelX = cx + (full ? f.inset : 0)
+    let labelY = top + content.h + 7
+    return ["height": height, "leading": leading, "bubble": bubble, "content": content,
+        "stamp": stickerStamp(f, bubble, content, leading), "measure": base - (adjust && !leading ? 2 * f.inset : 0),
+        "reactions": f.reactions == nil ? nil : box(rx, ry, f.reactions[0], f.reactions[1]),
+        "title": f.live ? box(labelX, labelY, f.title[0], f.title[1]) : nil,
+        "updated": f.live ? box(labelX, labelY + f.title[1], f.updated[0], f.updated[1]) : nil,
+        "timer": f.live ? box(cx + content.w - f.timer - (f.bubbled ? 7 : 0) - 3, labelY + 5, f.timer, f.timer) : nil]
+}
+
+func liveLocation(f) {
+    let age = f.now - f.offset - f.timestamp
+    let elapsed = floor(f.now + f.offset) - f.updated
+    return f.timeout != 2147483647 && age >= f.timeout ? nil : [
+        "title": l10n("Chat.LiveLocation"),
+        "updated": elapsed < 60 ? l10n("Chat.LiveLocation.UpdatedNow") : l10nPlural("Chat.LiveLocation.Updated", floor(elapsed / 60)),
+        "start": 100 - age / f.timeout * 100]
+}
+
+on live(f) { plan = liveLocation(f) }
+on measure(f) { plan = stickerLayout(f) }
+
+Spacer()

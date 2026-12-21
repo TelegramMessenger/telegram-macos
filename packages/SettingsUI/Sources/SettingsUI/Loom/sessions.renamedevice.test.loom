@@ -1,0 +1,16 @@
+test "saving renames the device" {
+    scenario("named")
+    handle("primary")
+    expectCall("device.rename", args: ["Work laptop"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+test "a long name shakes" {
+    scenario("long")
+    handle("submit", args: ["name"])
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("device.rename", count: 0)
+}
+test "typing updates the name" {
+    type("name", "Desk")
+    expect(state("name") == "Desk")
+}

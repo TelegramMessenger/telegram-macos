@@ -1,0 +1,16 @@
+component FlatSettingsIcon(name) {
+    let glyphs = [
+        "icon.privacy.sessions": "td_menu_devices",
+        "icon.privacy.webSessions": "td_menu_ip_address",
+        "icon.privacy.twoStep": "td_row_2sv",
+        "icon.privacy.passcode": "td_menu_lock",
+        "icon.privacy.blocked": "td_menu_block",
+        "icon.privacy.autoDelete": "td_menu_auto_delete",
+        "icon.privacy.passkey": "td_admin_permissions",
+        "icon.privacy.loginEmail": "td_row_email"
+    ]
+    let glyph = glyphs[name] ?? name
+    let side = startsWith(glyph, "td_menu_") ? 32 : 24
+    ZStack { Image(glyph).tint("text").frame(width: side, height: side).accessibility(role: "none") }
+        .frame(width: 24, height: 24).offset(x: side == 24 ? 2 : -2).margin(trailing: 14)
+}

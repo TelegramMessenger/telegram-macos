@@ -1,4 +1,3 @@
-import Foundation
 
 public enum MonoforumUIState : Int {
     case vertical = 0

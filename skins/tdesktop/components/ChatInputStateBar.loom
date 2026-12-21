@@ -1,0 +1,36 @@
+component ChatInputStateBar(key, s, pressed) {
+    let idp = key == "" ? "" : key + "."
+    let containerX = s.cx ?? 0
+    let containerWidth = s.cw ?? s.w
+    let containerHeight = s.ch ?? s.h
+    ZStack(alignment: .topLeading) {
+        if s.kind == "action" && s.mode == "flat" {
+            for k in [s.key] key k {
+                ZStack {
+                    Text(upper(s.title))
+                        .font(size: 13, weight: .semibold)
+                        .color(s.color)
+                        .lineLimit(1)
+                        .frame(maxWidth: max(0, min(containerWidth, s.chrome.pw - (count(s.chrome.additions ?? []) > 0 ? 92 : 32))))
+                }
+                    .frame(width: containerWidth, height: containerHeight)
+                    .margin(leading: containerX)
+                    .hitThrough()
+                    .opacity(s.pending ? 0 : 1)
+                    .transition("fade/0.15|fade/0.15")
+                    .animation(duration: 0.15, curve: "easeInOut")
+                    .accessibility(role: "none")
+                    .id(idp + "title." + str(k))
+            }
+            if s.pending {
+                ButtonSpinner(color: s.color, size: 18)
+                    .margin(leading: containerX + round((containerWidth - 18) / 2), top: round((containerHeight - 18) / 2))
+                    .id(idp + "spinner")
+            }
+        } else {
+            BuiltIn()
+        }
+    }
+        .frame(width: s.w, height: s.h)
+        .busy(s.kind == "action" && s.mode == "flat" && s.pending == true)
+}

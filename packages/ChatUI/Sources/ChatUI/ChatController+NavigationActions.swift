@@ -1,21 +1,23 @@
-import Cocoa
-import TGUIKit
+import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import AlertsUI
 import ChatHistoryModel
-import MessageUtils
 import TelegramContext
 import InputView
 import HiddenChats
-import AudioPlayerCore
-
+import TelegramMedia
+import InputDataUI
 extension ChatController {
     func installNavigationActions(chatLocation: @escaping ()->ChatLocation) {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: PeerId = self.chatInteraction.peerId
+        chatInteraction.calendarBounds = { [weak self] in
+            guard let view = self?.historyView?.originalView, !view.isLoading else { return (nil, nil) }
+            return (view.holeEarlier || view.earlierId != nil ? nil : view.entries.first?.message.timestamp,
+                    view.holeLater || view.laterId != nil ? nil : view.entries.last?.message.timestamp)
+        }
         chatInteraction.jumpToDate = { [weak self] date in
             if let strongSelf = self, let window = self?.window, let peerId = self?.chatInteraction.peerId {
                 strongSelf.cancelMessageFocus()
@@ -41,9 +43,7 @@ extension ChatController {
                         return false
                     })
                     if let item = targetItem ?? newestItem {
-                        let topInset = strongSelf.genericView.history.contentInsets.top
-                        let inset: CGFloat = topInset + 30 + 10
-                        strongSelf.genericView.history.scroll(to: .top(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: inset))
+                        strongSelf.genericView.history.scroll(to: .top(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: strongSelf.genericView.history.contentInsets.top + 40))
                     }
                     return
                 }
@@ -52,13 +52,11 @@ extension ChatController {
                 case .history, .thread, .preview:
                     let signal = context.engine.messages.searchMessageIdByTimestamp(peerId: peerId, threadId: chatLocation.threadId, timestamp: Int32(date.timeIntervalSince1970))
                     
-                    strongSelf.dateDisposable.set(showModalProgress(signal: signal |> deliverOnMainQueue, for: window).start(next: { [weak strongSelf] messageId in
+                    strongSelf.dateDisposable.set(pendingToast(signal, for: window).start(next: { [weak strongSelf] messageId in
                         guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
                               strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else { return }
                         if let messageId = messageId {
-                            let topInset = strongSelf.genericView.history.contentInsets.top
-                            let inset: CGFloat = topInset + 30 + 10
-                            strongSelf.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: inset))
+                            strongSelf.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: strongSelf.genericView.history.contentInsets.top + 40))
                         }
                     }))
                 case .scheduled:
@@ -78,22 +76,15 @@ extension ChatController {
                         return true
                     })
                     if let targetItem {
-                        let topInset = strongSelf.genericView.history.contentInsets.top
-                        let inset: CGFloat = topInset + 30 + 10
-                        strongSelf.genericView.history.scroll(to: .top(id: targetItem.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: inset))
+                        strongSelf.genericView.history.scroll(to: .top(id: targetItem.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: strongSelf.genericView.history.contentInsets.top + 40))
                     }
-                case .pinned:
-                    break
-                case .customChatContents:
-                    break
-                case .customLink:
+                case .pinned, .customChatContents, .customLink:
                     break
                 }
                 
                 
             }
         }
-
         chatInteraction.scrollToLatest = { [weak self] removeStack in
             if let strongSelf = self {
                 if removeStack {
@@ -102,7 +93,6 @@ extension ChatController {
                 strongSelf.scrollup(force: removeStack)
             }
         }
-
         chatInteraction.inlineAudioPlayer = { [weak self] controller in
             if let floor = self?.chatInteraction.hiddenChatsFloor, let controller = controller as? APChatController {
                 let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
@@ -112,14 +102,12 @@ extension ChatController {
             }
             self?.showInlineAudioPlayer(controller)
         }
-
         chatInteraction.searchPeerMessages = { [weak self] peer in
             guard let `self` = self else { return }
             self.chatInteraction.update({ current in
                 return current.updatedSearchMode(.init(inSearch: true, peer: .init(peer), query: nil, tag: nil))
             })
         }
-
         chatInteraction.movePeerToInput = { [weak self] (peer) in
             if let strongSelf = self {
                 let textInputState = strongSelf.chatInteraction.presentation.effectiveInput
@@ -150,10 +138,6 @@ extension ChatController {
             self?.searchState.set(state)
         }
 
-        chatInteraction.setLocation = { [weak self] location in
-            self?.setLocation(location)
-        }
-
         chatInteraction.setLocationTag = { [weak self] tag in
             guard let `self` = self else {
                 return
@@ -179,21 +163,17 @@ extension ChatController {
             
             
             let signal = historyView
-            |> mapToSignal { historyView -> Signal<(MessageIndex?, Bool), NoError> in
-                switch historyView {
-                case .Loading:
-                    return .single((nil, true))
-                case .HistoryView:
-                    return .single((nil, false))
-                }
+            |> map { historyView -> Bool in
+                if case .Loading = historyView { return true }
+                return false
             }
-            |> take(until: { index in
-                return SignalTakeAction(passthrough: !index.1, complete: !index.1)
+            |> take(until: { isLoading in
+                return SignalTakeAction(passthrough: !isLoading, complete: !isLoading)
             })
 
             
             strongSelf.chatInteraction.loadingMessage.set(.single(true) |> delay(0.2, queue: Queue.mainQueue()))
-            strongSelf.messageIndexDisposable.set(showModalProgress(signal: signal, for: context.window).start(next: { [weak strongSelf] _ in
+            strongSelf.messageIndexDisposable.set(pendingToast(signal, for: context.window).start(next: { [weak strongSelf] _ in
                 guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
                       strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else { return }
                 strongSelf.setLocation(scroll)
@@ -216,7 +196,7 @@ extension ChatController {
         }
 
         chatInteraction.toggleUnderMouseMessage = { [weak self] in
-            if let event = Control.currentInteractionEvent, let `self` = self {
+            if let event = Platform.current.input.nativeEvent, let `self` = self {
                 let row = self.genericView.history.row(atWindowPoint: event.locationInWindow)
                 if row != -1 {
                     let item = self.genericView.history.item(at: row)
@@ -226,11 +206,8 @@ extension ChatController {
         }
 
         chatInteraction.restartTopic = {
-            switch chatLocation() {
-            case let .thread(data):
+            if case let .thread(data) = chatLocation() {
                 _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: data.threadId, isClosed: false).start()
-            default:
-                break
             }
         }
 
@@ -247,29 +224,23 @@ extension ChatController {
                         })
                     })
                 }
-                if let message = message?._asMessage(), let modal = ChatUIHooks.shared.makeReplyForwardShareModal(context, message, subject, resetCurrent) {
-                    showModal(with: modal, for: context.window)
+                if let message = message?._asMessage() {
+                    ChatUIHooks.shared.showReplyForward(context, message, subject, resetCurrent)
                 }
-            })
-        }
-
-        chatInteraction.previewTopic = { [weak self] threadId in
-            guard let self else { return }
-            let peerId = self.chatInteraction.peerId
-            let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-            _ = (fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] result in
-                self?.navigationController?.push(ChatController(context: context, chatLocation: .thread(result.message), mode: .preview, chatLocationContextHolder: result.contextHolder))
             })
         }
 
         chatInteraction.closeAfterPeek = { [weak self] peek in
             
             let showConfirm:()->Void = {
-                verifyAlert_button(for: context.window, header: L.privateChannel.peekHeader, information: L.privateChannel.peekText, ok: L.privateChannel.peekOK, cancel: L.privateChannel.peekCancel, successHandler: { _ in
-                    self?.chatInteraction.joinChannel()
-                }, cancelHandler: {
-                    self?.navigationController?.back()
-                })
+                LoomAppUI.ask(L.privateChannel.peekText, title: L.privateChannel.peekHeader, ok: L.privateChannel.peekOK, cancel: L.privateChannel.peekCancel, for: context.window) { answer in
+                    if answer.ok {
+                        self?.chatInteraction.joinChannel()
+                    } else {
+                        self?.navigationController?.back()
+                    }
+                }
+
             }
             
             let timeout = TimeInterval(peek) - Date().timeIntervalSince1970

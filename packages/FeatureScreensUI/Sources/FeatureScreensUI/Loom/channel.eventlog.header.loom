@@ -1,0 +1,27 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import text
+
+state navigation = [:]
+state peerTitle = ""
+state peerId = ""
+state barStatus = "Telegram.ChannelEventLogController"
+state searching = false
+state query = ""
+
+on setSearching(active) {
+    searching = active
+    if active { emit("focusSearch") } else { query = "" }
+}
+
+func labelWidth(title, status) = max(text.measure(title, ["size": 14, "weight": "medium"])[0], text.measure(status, 13)[0])
+
+PeerSearchHeader(title: peerTitle, status: l10n(barStatus), image: "peer:" + peerId,
+    measured: labelWidth(peerTitle, l10n(barStatus)), width: navigation.barW ?? 0, height: navigation.barH ?? 0,
+    leading: navigation.barLeading ?? 0, back: navigation.bar.back != nil, searching: searching) {
+    SearchInput(text: $query).fillWidth().frame(height: 40).id("search")
+        .onChange { emit("search", newValue) }
+        .onFocus { if !focused && searching { emit("rightButton") } }
+}

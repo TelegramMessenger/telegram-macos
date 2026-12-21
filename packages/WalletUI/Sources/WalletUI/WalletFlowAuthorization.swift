@@ -1,10 +1,81 @@
-import Foundation
-import TGUIKit
+import LoomCore
+import LoomAppKit
 import SwiftSignalKit
 import TelegramContext
 import WalletContext
 import PasscodeCore
-import Localization
+import InputDataUI
+
+public final class WalletSigning {
+    private let authorize: (@escaping (Bool) -> Void) -> Void
+    private let registered: (String) -> Void
+    private let pending = MetaDisposable()
+    private(set) var busy = false
+
+    public var binding: (authorize: (@escaping (Bool) -> Void) -> Void, pending: MetaDisposable, finish: (String?) -> Void) {
+        ({ [weak self] reply in
+            guard let self, !busy else { return }
+            busy = true
+            authorize { [weak self] granted in if self != nil { reply(granted) } }
+        }, pending, { [weak self] id in
+            if let id { self?.registered(id) } else { self?.busy = false }
+        })
+    }
+
+    @available(macOS 10.15, *)
+    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, window: @escaping () -> Window, registered: @escaping (String) -> Void) {
+        self.registered = registered
+        authorize = { done in
+            walletEnsureSigningAccess(context: context, environment: environment, walletContext: wallet, window: window(), cancelled: { done(false) }, next: { done(true) })
+        }
+    }
+
+    deinit { pending.dispose() }
+}
+
+public final class WalletKeyCreation {
+    public let authorize: (@escaping (Bool, Value) -> Void) -> Void
+    private let pending = MetaDisposable()
+
+    @available(macOS 10.15, *)
+    init(context: any AccountContextProtocol, wallet: WalletContext, window: Window) {
+        let flow = WalletFlowAuthorization(walletContext: wallet, reason: walletConfirmAccessFlowReason)
+        var busy = false
+        authorize = { [pending] reply in
+            guard !busy, wallet.stateValue.activeOperation == nil else { return reply(false, .null) }
+            busy = true
+            let created = Atomic<WalletContext.WalletInfo?>(value: nil)
+            let lifetime = DisposableSet()
+            pending.set(lifetime)
+            var finished = false
+            func finish(_ error: WalletContext.WalletError? = nil) {
+                guard !finished else { return }
+                finished = true
+                if error == nil || error == .authorizationCancelled { flow.end() }
+                busy = error == nil
+                if let error, error != .authorizationCancelled {
+                    reply(false, .record(LoomRecord(walletErrorFields(error))))
+                } else {
+                    reply(error == nil, .null)
+                }
+            }
+            lifetime.add((wallet.state |> filter { state in
+                guard let key = created.with({ $0 }), state.activeOperation == nil, let current = state.phase.walletInfo else { return false }
+                return current.address == key.address && current.publicKey == key.publicKey && current.canSign
+            } |> take(1) |> deliverOnMainQueue).start(next: { _ in finish() }))
+            lifetime.add(performWalletAuthorizedOperation(context: context, window: window, showsProgress: false, operation: { password in
+                let creation = created.with { $0 }.map { Signal<WalletContext.WalletInfo, WalletContext.WalletError>.single($0) }
+                    ?? (flow.authorize() |> mapToSignal { wallet.createWallet(password: password, session: $0) })
+                return creation |> deliverOnMainQueue |> mapToSignal { key in
+                    _ = created.swap(key)
+                    return flow.authorize() |> mapToSignal { wallet.completeWalletCreation(key, password: password, session: $0) }
+                }
+            }, next: { _ in finish() }, failed: { finish($0) }))
+        }
+    }
+
+    deinit { pending.dispose() }
+}
 
 let walletRestoreFlowReason = L.wallet.flowAuthorizationRestoreReason
 let walletConfirmAccessFlowReason = L.wallet.flowAuthorizationConfirmAccessReason
@@ -67,10 +138,9 @@ func presentWalletRestoreError(environment: WalletUIEnvironment, _ error: Wallet
         cancel()
         return
     }
-    let message = walletAuthorizationErrorMessage(error) ?? (title: L.wallet.flowAuthorizationRestoreFailedTitle, text: L.wallet.flowAuthorizationCheckConnection)
-    environment.verifyAlert(for: window, header: message.title, information: message.text, ok: L.wallet.flowAuthorizationRetry, cancel: L.wallet.flowAuthorizationCancel, successHandler: { _ in
-        retry()
-    }, cancelHandler: cancel)
+    showWalletNotice("restoreFailed", walletErrorFields(error), environment: environment, for: window) { accepted in
+        accepted ? retry() : cancel()
+    }
 }
 
 @available(macOS 10.15, *)
@@ -80,12 +150,13 @@ func walletRestoreSigningAccess(
     window: Window,
     walletContext: WalletContext,
     authorization: WalletFlowAuthorization,
+    progress: LoomSpinnerBinding? = nil,
     retry: @escaping () -> Void,
     next: @escaping () -> Void,
     failed: @escaping () -> Void
 ) -> Disposable {
     let generation = authorization.generation
-    return performWalletAuthorizedOperation(context: context, environment: environment, window: window, operation: { password -> Signal<[String], WalletContext.WalletError> in
+    return performWalletAuthorizedOperation(context: context, window: window, progress: progress, operation: { password -> Signal<[String], WalletContext.WalletError> in
         guard authorization.isCurrent(generation) else {
             return .fail(.authorizationCancelled)
         }
@@ -141,9 +212,11 @@ public func walletEnsureSigningAccess(context: any AccountContextProtocol, envir
         }
         restore?()
     } else {
-        environment.verifyAlert(for: window, header: L.wallet.transactionControllerSecretPhraseRequiredTitle, information: L.wallet.tonConnectSecretPhraseRequiredInfo, ok: L.wallet.transactionControllerProceed, cancel: L.wallet.transactionControllerCancel, successHandler: { _ in
+        showWalletNotice("phraseRequired", environment: environment, for: window) { accepted in
+            guard accepted else { cancelled?(); return }
             var imported = false
-            guard let controller = WalletImportController(context: context, environment: environment, walletContext: walletContext, mode: .enterRecoveryPhrase, onImported: {
+            guard LoomScreens.present("wallet.import", context: context, native: ["wallet": walletContext, "mode": WalletImportMode.enterRecoveryPhrase], window: window, onResult: {
+                guard $0 == "imported" else { return }
                 imported = true
                 next()
             }, onClose: cancelled.map { cancelled in
@@ -154,11 +227,7 @@ public func walletEnsureSigningAccess(context: any AccountContextProtocol, envir
                         }
                     }
                 }
-            }) else {
-                cancelled?()
-                return
-            }
-            showModal(with: controller, for: window)
-        }, cancelHandler: { cancelled?() })
+            }) != nil else { cancelled?(); return }
+        }
     }
 }

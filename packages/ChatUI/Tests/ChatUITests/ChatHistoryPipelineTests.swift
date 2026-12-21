@@ -1,0 +1,131 @@
+import AppKit
+import ChatHistoryModel
+import ChatModeTypes
+import HostedRows
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import TelegramTheme
+import LoomAppKit; import Colors
+import XCTest
+@testable import ChatUI
+
+extension ChatHistoryMediaModeTests {
+    func testMakeHistoryEntriesRoutingScrollStatesAndOpeningPolicies() throws {
+        try cardContext { _, peer, interaction in
+            let imageRep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: 101), progressiveSizes: [], immediateThumbnailData: nil)
+            let image = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 101), representations: [imageRep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            func file(_ id: Int64, _ mime: String, _ size: Int64, preview: [TelegramMediaImageRepresentation] = [], _ attrs: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
+                makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), resource: LocalFileMediaResource(fileId: id), previewRepresentations: preview, mimeType: mime, size: size, attributes: attrs)
+            }
+            func msgEntry(_ id: Int32, text: String = "", media: [Media] = [], groupInfo: MessageGroupInfo? = nil, timestamp: Int32 = 1_800_000_000, version: UInt32 = 0, data: ChatHistoryEntryData = .init()) -> ChatHistoryEntry {
+                let m = makeChatTestMessage(stableId: UInt32(id), stableVersion: version, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: groupInfo.map { Int64($0.stableId) }, groupInfo: groupInfo, timestamp: timestamp, flags: [.Incoming], author: peer, text: text, media: media, peers: SimpleDictionary([peer.id: peer]))
+                return .MessageEntry(m, m.index, true, .bubble, groupInfo == nil ? .Full(rank: nil, rankType: .none, header: .normal) : .Short(rank: nil, rankType: .none, header: .short), nil, data)
+            }
+
+            let gi = MessageGroupInfo(stableId: 500)
+            let baseIndex = MessageIndex(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 100), timestamp: 1_700_000_100)
+            let nextIndex = MessageIndex(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 101), timestamp: 1_700_000_101)
+            let routingCases: [(String, ChatHistoryEntry, HostedRowItem.Type)] = [
+                ("plainText", msgEntry(1, text: "Hello world"), ChatCompactTextItem.self),
+                ("emptyFallback", msgEntry(2), ChatCompactUnsupportedItem.self),
+                ("image", msgEntry(3, media: [image]), ChatCompactMediaItem.self),
+                ("video", msgEntry(4, media: [file(102, "video/mp4", 8192, preview: [imageRep], [.Video(duration: 12, size: PixelDimensions(width: 640, height: 480), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])]), ChatCompactMediaItem.self),
+                ("audio", msgEntry(5, media: [file(103, "audio/mpeg", 4096, [.Audio(isVoice: false, duration: 90, title: "Song", performer: "Artist", waveform: nil), .FileName(fileName: "song.mp3")])]), ChatCompactMediaAudioItem.self),
+                ("sticker", msgEntry(6, media: [file(104, "image/webp", 2048, [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))])]), ChatCompactStickerItem.self),
+                ("document", msgEntry(7, media: [file(105, "application/pdf", 16384, [.FileName(fileName: "report.pdf")])]), ChatCompactAttachmentItem.self),
+                ("webpage", msgEntry(8, text: "https://example.com", media: [TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 106), content: .Pending(0, "https://example.com"))]), ChatCompactTextItem.self),
+                ("phoneCall", msgEntry(9, media: [TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: false))]), ChatCompactCardItem.self),
+                ("groupCreated", msgEntry(10, media: [TelegramMediaAction(action: .groupCreated(title: "Team"))]), ChatLoomHistoryServiceItem.self),
+                ("location", msgEntry(11, media: [TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)]), ChatCompactLocationItem.self),
+                ("dice", msgEntry(12, media: [TelegramMediaDice(emoji: "🎲", value: 4, gameOutcome: nil)]), ChatCompactStickerItem.self),
+                ("paidContent", msgEntry(13, media: [TelegramMediaPaidContent(amount: 25, extendedMedia: [.preview(dimensions: PixelDimensions(width: 640, height: 480), immediateThumbnailData: nil, videoDuration: nil)])]), ChatCompactMediaItem.self),
+                ("expired", msgEntry(14, media: [TelegramMediaExpiredContent(data: .image)]), ChatLoomHistoryServiceItem.self),
+                ("groupedPhotos", .groupedPhotos([msgEntry(20, media: [image], groupInfo: gi), msgEntry(21, media: [image], groupInfo: gi)], groupInfo: gi), ChatCompactMediaItem.self),
+                ("dateSeparator", .DateEntry(baseIndex, .bubble, theme, .init()), ChatLoomHistoryDateItem.self),
+                ("unread", .UnreadEntry(nextIndex, .bubble, theme, .init()), ChatLoomUnreadRowItem.self),
+                ("emptySpacer", .empty(baseIndex, theme), ChatLoomHistorySpacerItem.self),
+                ("topThreadInset", .topThreadInset(24, baseIndex, .bubble), ChatLoomHistorySpacerItem.self),
+                ("bottomSpacer", .bottom(theme), ChatLoomHistorySpacerItem.self)
+            ]
+            for (name, entry, expectedClass) in routingCases {
+                let rows = prepareRows([entry], interaction: interaction)
+                XCTAssertEqual(rows.count, 1, name)
+                XCTAssertTrue(type(of: try XCTUnwrap(rows.first, name)) === expectedClass, name)
+            }
+
+            let oneEntry = msgEntry(1, text: "Hello")
+            let history = makeHistoryView([oneEntry], interaction: interaction)
+            let fromHistory = makeHistoryView([oneEntry], interaction: interaction)
+            let scrollCases: [(ChatHistoryView?, ChatHistoryViewUpdateType, TableSavingSide?, TableScrollState)] = [
+                (nil, .Initial(fadeIn: false), nil, .saveVisible(.upper, true)),
+                (nil, .Initial(fadeIn: false), .lower, .saveVisible(.lower, true)),
+                (nil, .Initial(fadeIn: true), nil, .saveVisible(.upper, false)),
+                (fromHistory, .Generic(type: .Generic), nil, .none(liveUpdate: false)),
+                (fromHistory, .Generic(type: .FillHole), nil, .saveVisible(.upper, false)),
+                (fromHistory, .Generic(type: .UpdateVisible), nil, .saveVisible(.upper, false))
+            ]
+            for (fromView, reason, side, expected) in scrollCases {
+                XCTAssertEqual(try XCTUnwrap(collectTransitions(from: fromView, to: history, interaction: interaction, scrollPosition: nil, reason: reason, side: side).first).0.state, expected)
+                XCTAssertEqual(try XCTUnwrap(collectTransitions(from: fromView, to: history, interaction: interaction, scrollPosition: nil, reason: reason, liveUpdate: true, side: side).first).0.state, expected == .none(liveUpdate: false) ? .none(liveUpdate: true) : expected)
+            }
+
+            let rowHeights: [CGFloat] = [52, 50, 40, 30, 1, 20]
+            var events: [String] = [], measured: [Int] = []
+            let centered = chatInitialCenteredRows(count: rowHeights.count, anchor: 2, viewportHeight: 100, hasInnerId: false, focusesWholeRow: true, relativeOffset: 0, makeItem: { (i: Int) -> Int in events.append("make \(i)"); return i }, height: { events.append("measure \($0)"); return rowHeights[$0] })
+            XCTAssertEqual(centered.range, 1 ..< 5); XCTAssertEqual(centered.items, [1, 2, 3, 4])
+            XCTAssertEqual(events, ["make 2", "measure 2", "make 3", "measure 3", "make 1", "measure 1", "make 4", "measure 4"])
+            XCTAssertEqual(chatUnreadOpeningAnchorIndex(divider: 3, previous: 4, available: 70) { measured.append($0); return rowHeights[$0] }, 3)
+            XCTAssertEqual(measured, [3, 2])
+
+            var entries: [ChatHistoryEntry] = []
+            for id: Int32 in 1...30 {
+                entries.append(msgEntry(id, text: "Line \(id)", timestamp: 1_800_000_000 + id))
+                if id == 15 { entries.append(.UnreadEntry(MessageIndex(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 15), timestamp: 1_800_000_015), .bubble, theme, .init())) }
+            }
+            let fullView = makeHistoryView(entries, interaction: interaction)
+            let unread = collectTransitions(from: nil, to: fullView, interaction: interaction, scrollPosition: .unread(index: entries[15].index), reason: .Initial(fadeIn: false))
+            guard unread.count == 2, case .initial(_, nil)? = unread[0].1, case .remainder? = unread[1].1 else { return XCTFail() }
+            XCTAssertEqual(unread[0].0.state, .saveVisible(.upper, false)); XCTAssertEqual(unread[0].0.inserted.count + unread[1].0.inserted.count, entries.count)
+
+            let target = entries[10]
+            let restored = collectTransitions(from: nil, to: fullView, interaction: interaction, scrollPosition: .positionRestoration(index: target.index, relativeOffset: 42), reason: .Initial(fadeIn: false))
+            guard restored.count == 2, case let .initial(id, offset)? = restored[0].1, id == AnyHashable(target.stableId), offset == 42 else { return XCTFail() }
+            XCTAssertEqual(restored[0].0.inserted.count + restored[1].0.inserted.count, entries.count)
+
+            for pos in [TableScrollState.top(id: target.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0), .center(id: target.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0)] {
+                let res = collectTransitions(from: nil, to: fullView, interaction: interaction, scrollPosition: .scroll(pos), reason: .Initial(fadeIn: false))
+                XCTAssertEqual(res.count, 2); XCTAssertEqual(res[0].0.inserted.count + res[1].0.inserted.count, entries.count)
+            }
+            let shortEntries = Array(entries.prefix(3)) + [.bottom(theme)]
+            let shortTop = collectTransitions(from: nil, to: makeHistoryView(shortEntries, interaction: interaction), interaction: interaction, scrollPosition: .scroll(.top(id: shortEntries[1].stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0)), reason: .Initial(fadeIn: false))
+            XCTAssertEqual(shortTop.count, 2); XCTAssertEqual(shortTop[0].0.inserted.count + shortTop[1].0.inserted.count, shortEntries.count)
+
+            func build(_ count: Int, summarize: Int? = nil, suffix: String = "", version: UInt32 = 0) -> [ChatHistoryEntry] {
+                (1...count).map { i in msgEntry(Int32(i), text: "Msg \(i)\(suffix)", timestamp: 1_800_000_000 + Int32(i), version: version, data: summarize == i ? .init(nil, .init(summarize: .complete(toLang: "en"))) : .init()) }
+            }
+            let base = build(25), fromBase = makeHistoryView(base, interaction: interaction)
+            let summarized = build(25, summarize: 12)
+            let sumTrans = collectTransitions(from: fromBase, to: makeHistoryView(summarized, interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic))
+            XCTAssertEqual(sumTrans.count, 1)
+            XCTAssertEqual(sumTrans[0].0.state, .saveVisible(.aroundIndex(summarized[11].stableId), true))
+            let split = collectTransitions(from: fromBase, to: makeHistoryView(build(25, suffix: " edited", version: 1), interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic), visibleRows: { NSRange(location: 0, length: 4) })
+            XCTAssertEqual(split.map(\.0.updated.count), [12, 13])
+            XCTAssertEqual(collectTransitions(from: fromBase, to: makeHistoryView(base + [.bottom(theme)], interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic)).first?.0.state, .saveVisible(.lower, false))
+            XCTAssertEqual(collectTransitions(from: fromBase, to: makeHistoryView(base + [.topThreadInset(20, base[0].index, .bubble)], interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic)).first?.0.state, .none(liveUpdate: false))
+        }
+    }
+
+    private func makeHistoryView(_ entries: [ChatHistoryEntry], interaction: ChatInteraction) -> ChatHistoryView {
+        ChatHistoryView(originalView: nil, filteredEntries: entries.map { ChatWrappedEntry(appearance: .init(entry: $0, appearance: appAppearance), tag: nil, commentDiscussionGroupId: nil) }, theme: theme, locationInput: .init(content: .Initial(count: entries.count, scrollPosition: nil), chatLocation: interaction.chatLocation, tag: nil, id: 0))
+    }
+
+    private func collectTransitions(from fromView: ChatHistoryView?, to toView: ChatHistoryView, interaction: ChatInteraction, scrollPosition: ChatHistoryViewScrollPosition?, reason: ChatHistoryViewUpdateType, liveUpdate: Bool = false, side: TableSavingSide? = nil, visibleRows: (() -> NSRange?)? = nil) -> [(ChatHistoryTransition, ChatHistoryOpeningPosition?)] {
+        let completed = expectation(description: "Prepare transitions")
+        var emissions: [(ChatHistoryTransition, ChatHistoryOpeningPosition?)] = []
+        let disposable = prepareEntries(from: fromView, to: toView, timeDifference: 0, initialSize: NSSize(width: 460, height: 500), interaction: interaction, scrollPosition: scrollPosition, reason: reason, liveUpdate: liveUpdate, side: side, messagesViewQueue: .mainQueue(), visibleRows: visibleRows).start(next: { emissions.append($0) }, completed: { completed.fulfill() })
+        wait(for: [completed], timeout: 5)
+        disposable.dispose()
+        return emissions
+    }
+}

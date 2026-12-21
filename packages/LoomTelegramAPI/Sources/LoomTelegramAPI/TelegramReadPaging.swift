@@ -20,23 +20,28 @@ extension TelegramReadSource {
     }
 }
 
-public enum TelegramReadPaging {
-    public static func normalized(_ value: Value) -> Value {
+enum TelegramReadPaging {
+    static func normalized(_ value: Value) -> Value {
         guard case var .record(fields) = value else { return value }
-        if fields["items"] == nil, let messages = fields["messages"] {
+        if fields["items"] == nil {
+            guard let messages = fields["messages"] else { return value }
             fields["items"] = messages
         }
-        guard fields["items"] != nil else { return value }
-        var nextCursor = fields["nextCursor"] ?? .null
-        if nextCursor == .null, case let .int(offset)? = fields["nextOffset"] {
-            nextCursor = .string(TelegramReadOffsetCursor.token(offset))
+        let cursor = fields["nextCursor"]
+        var hasCursor = cursor != nil && cursor != .null
+        if !hasCursor {
+            if case let .int(offset)? = fields["nextOffset"] {
+                fields["nextCursor"] = .string(TelegramReadOffsetCursor.token(offset))
+                hasCursor = true
+            } else if case let .string(earlier)? = fields["earlierCursor"] {
+                fields["nextCursor"] = .string(earlier)
+                hasCursor = true
+            } else if cursor == nil {
+                fields["nextCursor"] = .null
+            }
         }
-        if nextCursor == .null, case let .string(earlier)? = fields["earlierCursor"] {
-            nextCursor = .string(earlier)
-        }
-        fields["nextCursor"] = nextCursor
         if fields["hasEarlier"] == nil {
-            fields["hasEarlier"] = .bool(nextCursor != .null)
+            fields["hasEarlier"] = .bool(hasCursor)
         }
         if fields["hasLater"] == nil {
             fields["hasLater"] = .bool(false)

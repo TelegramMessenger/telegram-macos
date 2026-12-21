@@ -1,27 +1,7 @@
+import PlatformMac
 import Cocoa
 import HostedRows
-import TGUIKit
 import LoomUI
-
-final class ChatLoomStickyHeaderContainer: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.masksToBounds = false
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override var isFlipped: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let view = super.hitTest(point)
-        if view === self || view is ChatHistoryStickView { return nil }
-        return view
-    }
-
-    override func isAccessibilityElement() -> Bool { false }
-}
 
 struct ChatLoomStickyHeaderLayout: Equatable {
     struct Header: Equatable {
@@ -61,11 +41,20 @@ struct ChatLoomStickyHeaderLayout: Equatable {
 
     mutating func yield(to headers: [ChatLoomStickyHeaderLayout]) {
         for _ in 0 ..< 2 {
-            let overlapping = headers.filter { $0.y < y + height && $0.y + $0.height > y }
-            if let header = overlapping.max(by: { $0.y + $0.height < $1.y + $1.height }) {
-                y = min(sectionEnd - height, max(y, header.y + header.height))
-                offsetBy = header.id
+            var best: ChatLoomStickyHeaderLayout?
+            var bestBottom: CGFloat = -.greatestFiniteMagnitude
+            for header in headers where header.y < y + height && header.y + header.height > y {
+                let bottom = header.y + header.height
+                if best == nil || bottom > bestBottom {
+                    best = header
+                    bestBottom = bottom
+                }
             }
+            guard let header = best else {
+                break
+            }
+            y = min(sectionEnd - height, max(y, bestBottom))
+            offsetBy = header.id
         }
     }
 
@@ -126,34 +115,221 @@ struct ChatLoomStickyHeaderLayout: Equatable {
         return result
     }
 
-    static func stableSlack(primary: [Header], secondary: [Header], layouts: [ChatLoomStickyHeaderLayout], bottom: CGFloat, viewport: CGFloat, inset: CGFloat) -> CGFloat {
-        var lines: [CGFloat] = [inset, 0, viewport, -viewport, viewport * 2]
-        for layout in layouts where layout.floating {
-            guard abs(layout.y - (layout.sectionEnd - layout.height)) > 0.01 else { return 0 }
-            lines.append(layout.y)
-            lines.append(layout.y + layout.height)
-        }
-        var moving: [CGFloat] = [bottom]
-        let all = primary + secondary
-        for header in all {
-            moving.append(header.top)
-            moving.append(header.top + header.height)
-            for other in all {
-                moving.append(header.top - other.height)
+    static func stableSlack(primary: [Header], secondary: [Header], primaryLayouts: [ChatLoomStickyHeaderLayout], secondaryLayouts: [ChatLoomStickyHeaderLayout], bottom: CGFloat, viewport: CGFloat, inset: CGFloat) -> CGFloat {
+        var fy0: CGFloat = 0
+        var fb0: CGFloat = 0
+        var fy1: CGFloat = 0
+        var fb1: CGFloat = 0
+        var floatingCount = 0
+        var extraLines: [CGFloat] = []
+
+        func recordFloating(_ group: [ChatLoomStickyHeaderLayout]) -> Bool {
+            for layout in group where layout.floating {
+                guard abs(layout.y - (layout.sectionEnd - layout.height)) > 0.01 else { return false }
+                let top = layout.y
+                let end = layout.y + layout.height
+                if floatingCount == 0 {
+                    fy0 = top
+                    fb0 = end
+                } else if floatingCount == 1 {
+                    fy1 = top
+                    fb1 = end
+                } else {
+                    extraLines.append(top)
+                    extraLines.append(end)
+                }
+                floatingCount += 1
             }
-            moving.append(bottom - header.height)
+            return true
         }
+
+        guard recordFloating(primaryLayouts), recordFloating(secondaryLayouts) else {
+            return 0
+        }
+
+        var h0: CGFloat = 0
+        var h1: CGFloat = 0
+        var hCount = 0
+        var extraHeights: [CGFloat] = []
+
+        func recordHeight(_ height: CGFloat) {
+            if hCount == 0 {
+                h0 = height
+                hCount = 1
+            } else if height == h0 {
+                return
+            } else if hCount == 1 {
+                h1 = height
+                hCount = 2
+            } else if height == h1 {
+                return
+            } else if !extraHeights.contains(height) {
+                extraHeights.append(height)
+            }
+        }
+
+        for header in primary { recordHeight(header.height) }
+        for header in secondary { recordHeight(header.height) }
+
+        let negViewport = -viewport
+        let doubleViewport = viewport * 2
         var slack = CGFloat.greatestFiniteMagnitude
-        for value in moving {
-            for line in lines {
-                slack = min(slack, abs(value - line))
+
+        func check(_ value: CGFloat) {
+            var d = min(abs(value - inset), abs(value))
+            d = min(d, abs(value - viewport))
+            d = min(d, abs(value - negViewport))
+            d = min(d, abs(value - doubleViewport))
+            if floatingCount > 0 {
+                d = min(d, abs(value - fy0))
+                d = min(d, abs(value - fb0))
+                if floatingCount > 1 {
+                    d = min(d, abs(value - fy1))
+                    d = min(d, abs(value - fb1))
+                    if !extraLines.isEmpty {
+                        for line in extraLines {
+                            d = min(d, abs(value - line))
+                        }
+                    }
+                }
             }
+            if d < slack {
+                slack = d
+            }
+        }
+
+        check(bottom)
+
+        func scan(_ headers: [Header]) {
+            for header in headers {
+                let top = header.top
+                check(top)
+                check(top + header.height)
+                if hCount > 0 {
+                    check(top - h0)
+                    if hCount > 1 {
+                        check(top - h1)
+                        if !extraHeights.isEmpty {
+                            for h in extraHeights {
+                                check(top - h)
+                            }
+                        }
+                    }
+                }
+                check(bottom - header.height)
+                if slack == 0 {
+                    return
+                }
+            }
+        }
+
+        scan(primary)
+        if slack > 0 {
+            scan(secondary)
         }
         return slack - 1
     }
 
+    static func floatsDuringGlide(_ layout: ChatLoomStickyHeaderLayout, offsets: [CGFloat], inset: CGFloat) -> Bool {
+        guard layout.shown, !offsets.isEmpty else { return false }
+        if layout.floating { return true }
+        for shift in offsets {
+            let naturalY = layout.naturalY - shift
+            let sectionEnd = layout.sectionEnd - shift
+            if sectionEnd > 0, naturalY < inset - 0.5 {
+                let y = min(max(inset, naturalY), sectionEnd - layout.height)
+                if abs(y - naturalY) > 0.5 && y + layout.height > 0 {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     static func nearbyWindow(_ geometry: ChatLoomHistoryRows) -> ClosedRange<CGFloat> {
         -geometry.viewportHeight ... geometry.viewportHeight * 2
+    }
+
+    static func glideKeyframes(layout: ChatLoomStickyHeaderLayout, primary isPrimary: Bool,
+                               primaryHeaders: [Header], secondaryHeaders: [Header],
+                               bottom: CGFloat, viewport: CGFloat, inset: CGFloat,
+                               times pathTimes: [CFTimeInterval], offsets pathOffsets: [CGFloat]) -> (times: [CFTimeInterval], values: [CGFloat]) {
+        let count = min(pathTimes.count, pathOffsets.count)
+        guard count > 0 else { return ([], []) }
+        let sourceHeaders = isPrimary ? primaryHeaders : secondaryHeaders
+        let headerIndex = sourceHeaders.firstIndex(where: { $0.id == layout.id })
+        let baseNaturalY = headerIndex.map { sourceHeaders[$0].top } ?? layout.naturalY
+        let baseHeight = headerIndex.map { sourceHeaders[$0].height } ?? layout.height
+        let baseSectionEnd: CGFloat
+        if let idx = headerIndex {
+            baseSectionEnd = idx + 1 < sourceHeaders.count ? sourceHeaders[idx + 1].top : bottom
+        } else {
+            baseSectionEnd = layout.sectionEnd
+        }
+
+        func y(at shift: CGFloat) -> CGFloat? {
+            guard headerIndex != nil else { return nil }
+            let naturalY = baseNaturalY - shift
+            let sectionEnd = baseSectionEnd - shift
+            guard naturalY < viewport, sectionEnd > 0 else { return nil }
+            var currentSectionEnd = sectionEnd
+            var currentY = min(max(inset, naturalY), currentSectionEnd - baseHeight)
+            if isPrimary {
+                return currentY
+            }
+            let pCount = primaryHeaders.count
+            if pCount == 0 {
+                return currentY
+            }
+            var lower = 0
+            var upper = pCount
+            while lower < upper {
+                let middle = (lower + upper) / 2
+                if primaryHeaders[middle].top <= shift { lower = middle + 1 } else { upper = middle }
+            }
+            let start = max(0, lower - 1)
+            var endIdx = start
+            while endIdx < pCount {
+                let pHeader = primaryHeaders[endIdx]
+                let pNaturalY = pHeader.top - shift
+                if pNaturalY >= viewport { break }
+                let pSectionEnd = (endIdx + 1 < pCount ? primaryHeaders[endIdx + 1].top : bottom) - shift
+                if pSectionEnd > 0, pNaturalY > naturalY, pNaturalY < currentSectionEnd, abs(pNaturalY + pHeader.height - currentSectionEnd) < 1 {
+                    currentSectionEnd = pNaturalY
+                    currentY = min(currentY, currentSectionEnd - baseHeight)
+                    break
+                }
+                endIdx += 1
+            }
+            for _ in 0 ..< 2 {
+                var found = false
+                var bestBottom: CGFloat = -.greatestFiniteMagnitude
+                var idx = start
+                while idx < pCount {
+                    let pHeader = primaryHeaders[idx]
+                    let pNaturalY = pHeader.top - shift
+                    if pNaturalY >= viewport { break }
+                    let pSectionEnd = (idx + 1 < pCount ? primaryHeaders[idx + 1].top : bottom) - shift
+                    if pSectionEnd > 0 {
+                        let pY = min(max(inset, pNaturalY), pSectionEnd - pHeader.height)
+                        if pY < currentY + baseHeight && pY + pHeader.height > currentY {
+                            let bottomEdge = pY + pHeader.height
+                            if !found || bottomEdge > bestBottom {
+                                found = true
+                                bestBottom = bottomEdge
+                            }
+                        }
+                    }
+                    idx += 1
+                }
+                guard found else { break }
+                currentY = min(currentSectionEnd - baseHeight, max(currentY, bestBottom))
+            }
+            return currentY
+        }
+
+        return LoomGlideFollow.keyframes(times: Array(pathTimes.prefix(count)), offsets: Array(pathOffsets.prefix(count)),
+                                         kinks: [layout.naturalY - inset, layout.sectionEnd - layout.height - inset], base: layout.y, position: y)
     }
 
     static func stickRows(in items: [HostedRowItem], of cls: AnyClass) -> [Int] {
@@ -172,15 +348,55 @@ final class ChatLoomHistoryStickyHeaders {
     }
 
     private struct MountedHeader {
-        let view: ChatHistoryStickView
+        enum Content {
+            case topic(ChatLoomHistoryTopicMount)
+            case date(ChatLoomHistoryDateMount)
+        }
+
+        let content: Content
+        var view: LoomView {
+            switch content {
+            case let .topic(mount): return mount.view
+            case let .date(mount): return mount.view
+            }
+        }
         var naturalY: CGFloat
+        var y: CGFloat
         var layoutRevision: Int?
         var partner: AnyHashable?
+
+        func render() {
+            switch content {
+            case let .topic(mount):
+                mount.render()
+            case let .date(mount):
+                mount.render()
+            }
+        }
+
+        func slidePartner(from offset: CGFloat) {
+            if case let .topic(mount) = content { mount.slidePartner(from: offset) }
+        }
+
+        func update(item: HostedRowItem, relayout: Bool, visible: Bool) {
+            switch content {
+            case let .topic(mount):
+                guard let topic = item as? ChatLoomHistoryTopicItem, mount.item !== topic || relayout else { return }
+                mount.update(item: topic, hidden: false)
+            case let .date(mount):
+                guard let date = item as? ChatLoomHistoryDateItem else { return }
+                if mount.item !== date || relayout {
+                    mount.update(item: date, visible: visible)
+                } else {
+                    mount.setVisible(visible)
+                }
+            }
+        }
     }
 
     static let flashTimeout: CFTimeInterval = 2.0
 
-    let container = ChatLoomStickyHeaderContainer()
+    private weak var historyView: NSView?
     private(set) var primaryClass: AnyClass?
     private(set) var secondaryClass: AnyClass?
     private(set) var inset: CGFloat = 0
@@ -193,22 +409,20 @@ final class ChatLoomHistoryStickyHeaders {
     private var deadline: CFTimeInterval = 0
     private var timerArmed = false
     private var floatingItems = Set<ObjectIdentifier>()
-    private var nearby: [HostedRowItem] = []
+    private var pointerMonitor: PlatformObservation?
+    private let glideFollower = LoomGlideFollower(key: ChatLoomHistoryStickyHeaders.glideKey)
 
     var isActive: Bool { primaryClass != nil || secondaryClass != nil }
 
-    init() {
-        container.autoresizingMask = []
-    }
-
     deinit {
-        container.removeFromSuperview()
+        if let pointerMonitor { pointerMonitor.cancel() }
+        for header in mounted.values { header.view.removeFromSuperview() }
     }
 
-    func attach(above view: NSView) {
-        guard let superview = view.superview else { return }
-        container.frame = view.frame
-        superview.addSubview(container, positioned: .above, relativeTo: view)
+    static func mountView(_ view: LoomView, above anchor: NSView, history: LoomView) {
+        guard let parent = history.superview else { return }
+        parent.addSubview(view, positioned: .above, relativeTo: anchor)
+        history.followViewportSlides(view)
     }
 
     func setClasses(primary: AnyClass?, secondary: AnyClass?) {
@@ -254,7 +468,7 @@ final class ChatLoomHistoryStickyHeaders {
         for header in mounted.values where header.view.frame.width != width {
             let view = header.view
             view.setFrameSize(NSMakeSize(width, view.frame.height))
-            view.updateLayout(size: view.frame.size, transition: .immediate)
+            header.render()
         }
     }
 
@@ -267,9 +481,17 @@ final class ChatLoomHistoryStickyHeaders {
         return rows
     }
 
-    func layout(items: [HostedRowItem], geometry: ChatLoomHistoryRows?, list: ChatLoomHistoryList, followsRows: Bool = false) {
+    struct GlidePath {
+        let times: [CFTimeInterval]
+        let offsets: [CGFloat]
+        let content: CALayer
+    }
+
+    func layout(items: [HostedRowItem], geometry: ChatLoomHistoryRows?, list: ChatLoomHistoryList, followsRows: Bool = false, glide glideOverride: GlidePath? = nil, mountAbove: ((NSView, NSView) -> Void)? = nil) {
         stable = nil
-        guard isActive, let geometry, geometry.count == items.count else { return }
+        let history = list.view
+        guard isActive, let parent = history.superview, let geometry, geometry.count == items.count else { return }
+        historyView = history
         let rows = stickRows(items)
         let primary = ChatLoomStickyHeaderLayout.headers(rows: rows.primary, items: items, geometry: geometry)
         let secondary = ChatLoomStickyHeaderLayout.headers(rows: rows.secondary, items: items, geometry: geometry)
@@ -283,67 +505,83 @@ final class ChatLoomHistoryStickyHeaders {
 
         var visible = Set<Key>()
         var floating = Set<ObjectIdentifier>()
-        let glide = list.loomView.flatMap { view in list.scrollElement.flatMap { view.glidePath(of: $0) } }
-        let width = container.frame.width
-        let steadyWidth = width == lastLayoutWidth && container.window?.inLiveResize != true
+        let glide = glideOverride ?? list.loomView.flatMap { view in list.scrollElement.flatMap { view.glidePath(of: $0) } }.map {
+            GlidePath(times: $0.times, offsets: $0.offsets, content: $0.content)
+        }
+        let width = history.bounds.width
+        let steadyWidth = width == lastLayoutWidth && history.window?.inLiveResize != true
+        let viewportDisplacement = history.layer.flatMap { layer in
+            layer.presentation().map { $0.frame.minY - layer.frame.minY }
+        } ?? 0
         lastLayoutWidth = width
+        lazy var top = parent.subviews.last { candidate in
+            self.mounted.values.contains { $0.view === candidate }
+        } ?? history
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        for (isPrimary, group) in [(false, layouts.secondary), (true, layouts.primary)] {
-            for layout in group where layout.shown && layout.floating {
+        func applyGroup(_ group: [ChatLoomStickyHeaderLayout], isPrimary: Bool) {
+            for layout in group where layout.shown && (layout.floating || (glide.map { ChatLoomStickyHeaderLayout.floatsDuringGlide(layout, offsets: $0.offsets, inset: inset) } ?? false)) {
                 let item = items[layout.row]
                 let key = Key(primary: isPrimary, id: layout.id)
-                guard var header = mounted[key] ?? mount(item: item, layout: layout, width: width) else { continue }
+                guard var header = mounted[key] ?? mount(item: item, layout: layout, width: width, list: list) else { continue }
                 let view = header.view
                 visible.insert(key)
                 floating.insert(ObjectIdentifier(item))
                 header.naturalY = layout.naturalY
+                header.y = layout.y
+                let frame = history.convert(NSRect(x: 0, y: layout.y, width: width, height: layout.height), to: parent)
                 let previousY: CGFloat?
                 var follows = false
                 if steadyWidth, let previous = header.partner, let partner = layout.offsetBy, previous != partner {
-                    previousY = view.layer?.presentation()?.frame.minY ?? view.frame.minY
-                } else if followsRows, steadyWidth, view.superview === container, abs(view.frame.minY - layout.y) > 0.25 {
-                    previousY = view.layer?.presentation()?.frame.minY ?? view.frame.minY
+                    previousY = view.layer?.presentation().map { $0.frame.minY - viewportDisplacement } ?? view.frame.minY
+                } else if followsRows, steadyWidth, view.superview === parent, abs(view.frame.minY - frame.minY) > 0.25 {
+                    previousY = view.layer?.presentation().map { $0.frame.minY - viewportDisplacement } ?? view.frame.minY
                     follows = true
                 } else {
                     previousY = nil
                 }
-                let size = NSMakeSize(width, layout.height)
-                let sizeChanged = view.frame.size != size
-                view.frame = NSRect(origin: NSMakePoint(0, layout.y), size: size)
-                if !view.header {
-                    view.header = true
+                let sizeChanged = view.frame.size != frame.size
+                if view.frame != frame {
+                    view.frame = frame
                 }
                 if let previousY {
                     if follows {
-                        ChatLoomHistoryStickyHeaders.followRows(view, from: previousY - layout.y)
+                        ChatLoomHistoryStickyHeaders.followRows(view, from: previousY - frame.minY)
                     } else {
-                        ChatLoomHistoryStickyHeaders.animateOffset(view, from: previousY - layout.y)
+                        header.slidePartner(from: previousY - frame.minY)
                     }
                 }
                 if let glide {
                     follow(view, layout: layout, primary: isPrimary, headers: (primary, secondary), bottom: geometry.bottom, viewport: geometry.viewportHeight, path: glide)
-                } else {
-                    view.layer?.removeAnimation(forKey: ChatLoomHistoryStickyHeaders.glideKey)
+                } else if let layer = view.layer {
+                    glideFollower.stop(layer)
                 }
                 header.partner = layout.offsetBy
                 let revision = (item as? ChatLoomHistorySeparatorItem)?.layoutRevision
                 let refreshed = revision != header.layoutRevision
                 header.layoutRevision = revision
                 mounted[key] = header
-                if view.item !== item {
-                    view.set(item: item, animated: false)
-                    view.updateLayout(size: view.frame.size, transition: .immediate)
-                } else if sizeChanged || refreshed {
-                    view.updateLayout(size: view.frame.size, transition: .immediate)
+                header.update(item: item, relayout: sizeChanged || refreshed,
+                              visible: !isPrimary || flashing || layout.y - layout.naturalY < layout.height * 0.5)
+                if view.superview !== parent {
+                    let previousTop = top
+                    let anchor = isPrimary ? previousTop : history
+                    if let mountAbove {
+                        mountAbove(view, anchor)
+                        list.loomView?.followViewportSlides(view)
+                    } else if let history = list.loomView {
+                        Self.mountView(view, above: anchor, history: history)
+                    }
+                    if isPrimary || previousTop === history { top = view }
                 }
-                view.updateIsVisible(!isPrimary || flashing || layout.y - layout.naturalY < layout.height * 0.5, animated: false)
-                if view.superview !== container {
-                    container.addSubview(view, positioned: isPrimary ? .above : .below, relativeTo: nil)
+                if case let .date(mount) = header.content {
+                    mount.pointerMoved(windowPoint: history.window?.mouseLocationOutsideOfEventStream)
                 }
             }
         }
+        applyGroup(layouts.secondary, isPrimary: false)
+        applyGroup(layouts.primary, isPrimary: true)
 
         if mounted.count != visible.count {
             for key in mounted.keys.filter({ !visible.contains($0) }) {
@@ -351,14 +589,10 @@ final class ChatLoomHistoryStickyHeaders {
             }
         }
         floatingItems = floating
-        let slack = ChatLoomStickyHeaderLayout.stableSlack(primary: primary, secondary: secondary, layouts: layouts.primary + layouts.secondary,
+        updatePointerMonitor()
+        let slack = ChatLoomStickyHeaderLayout.stableSlack(primary: primary, secondary: secondary, primaryLayouts: layouts.primary, secondaryLayouts: layouts.secondary,
                                                            bottom: geometry.bottom, viewport: geometry.viewportHeight, inset: inset)
-        stable = slack > 0 ? (items.count, geometry.scrollOffset, slack, geometry.scrollOffset) : nil
-        let window = ChatLoomStickyHeaderLayout.nearbyWindow(geometry)
-        nearby = []
-        for group in [primary, secondary] {
-            for header in group where window.contains(header.top) { nearby.append(items[header.row]) }
-        }
+        stable = glide == nil && slack > 0 ? (items.count, geometry.scrollOffset, slack, geometry.scrollOffset) : nil
         syncInListRows(list)
 
         if flashing {
@@ -367,94 +601,35 @@ final class ChatLoomHistoryStickyHeaders {
     }
 
     func syncInListRows(_ list: ChatLoomHistoryList) {
-        guard isActive else { return }
-        for item in nearby {
-            guard let stick = list.rowView(for: item) as? ChatHistoryStickView, stick.item === item else { continue }
-            stick.updateIsVisible(!floatingItems.contains(ObjectIdentifier(item)), animated: false)
-        }
+        list.syncHostedSeparators(floating: floatingItems)
         list.syncDrawnStickRows(floating: floatingItems)
     }
 
-    private func mount(item: HostedRowItem, layout: ChatLoomStickyHeaderLayout, width: CGFloat) -> MountedHeader? {
-        guard let viewClass = item.viewClass() as? ChatHistoryStickView.Type else { return nil }
-        let view = viewClass.init(frame: NSRect(x: 0, y: layout.y, width: width, height: layout.height))
-        view.header = true
-        view.set(item: item, animated: false)
-        view.updateLayout(size: view.frame.size, transition: .immediate)
-        return MountedHeader(view: view, naturalY: layout.naturalY)
+    private func mount(item: HostedRowItem, layout: ChatLoomStickyHeaderLayout, width: CGFloat, list: ChatLoomHistoryList) -> MountedHeader? {
+        let frame = NSRect(x: 0, y: layout.y, width: width, height: layout.height)
+        if let topic = item as? ChatLoomHistoryTopicItem {
+            guard let mount = ChatLoomHistoryTopicMount(item: topic, frame: frame, floating: true, list: list) else { return nil }
+            return MountedHeader(content: .topic(mount), naturalY: layout.naturalY, y: layout.y, layoutRevision: topic.layoutRevision)
+        }
+        if let date = item as? ChatLoomHistoryDateItem {
+            guard let mount = list.mountFloatingDate(date, frame: frame) else { return nil }
+            return MountedHeader(content: .date(mount), naturalY: layout.naturalY, y: layout.y, layoutRevision: date.layoutRevision)
+        }
+        return nil
     }
 
     private static let glideKey = "stickGlide"
 
-    private func follow(_ view: NSView, layout: ChatLoomStickyHeaderLayout, primary isPrimary: Bool, headers: (primary: [ChatLoomStickyHeaderLayout.Header], secondary: [ChatLoomStickyHeaderLayout.Header]), bottom: CGFloat, viewport: CGFloat, path: LoomGlidePath) {
+    private func follow(_ view: NSView, layout: ChatLoomStickyHeaderLayout, primary isPrimary: Bool, headers: (primary: [ChatLoomStickyHeaderLayout.Header], secondary: [ChatLoomStickyHeaderLayout.Header]), bottom: CGFloat, viewport: CGFloat, path: GlidePath) {
         guard let layer = view.layer else { return }
-        let inset = self.inset
-        func y(at shift: CGFloat, fallback: CGFloat) -> CGFloat {
-            func moved(_ header: ChatLoomStickyHeaderLayout.Header) -> ChatLoomStickyHeaderLayout.Header {
-                ChatLoomStickyHeaderLayout.Header(row: header.row, id: header.id, top: header.top - shift, height: header.height)
-            }
-            let layouts = ChatLoomStickyHeaderLayout.stacked(primary: headers.primary.map(moved), secondary: headers.secondary.map(moved), bottom: bottom - shift, viewport: viewport, inset: inset)
-            return (isPrimary ? layouts.primary : layouts.secondary).first(where: { $0.id == layout.id })?.y ?? fallback
-        }
-        let kinks = [layout.naturalY - inset, layout.sectionEnd - layout.height - inset]
-        var times: [CFTimeInterval] = []
-        var values: [CGFloat] = []
-        var last = layout.y
-        for (index, time) in path.times.enumerated() {
-            let shift = path.offsets[index]
-            if index > 0 {
-                let previous = path.offsets[index - 1]
-                let previousTime = path.times[index - 1]
-                let crossings = kinks.compactMap { kink -> CGFloat? in
-                    (previous - kink) * (shift - kink) < 0 ? (kink - previous) / (shift - previous) : nil
-                }.sorted()
-                for progress in crossings {
-                    last = y(at: previous + (shift - previous) * progress, fallback: last)
-                    times.append(previousTime + (time - previousTime) * Double(progress))
-                    values.append(last - layout.y)
-                }
-            }
-            last = y(at: shift, fallback: last)
-            times.append(time)
-            values.append(last - layout.y)
-        }
-        guard let first = times.first, let end = times.last, values.contains(where: { abs($0) > 0.01 }) else {
-            layer.removeAnimation(forKey: ChatLoomHistoryStickyHeaders.glideKey)
-            return
-        }
-        let span = max(end - first, 1.0 / 240)
-        let animation = CAKeyframeAnimation(keyPath: "position")
-        animation.values = values.map { NSValue(point: NSMakePoint(0, $0)) }
-        animation.keyTimes = times.map { NSNumber(value: ($0 - first) / span) }
-        animation.calculationMode = .linear
-        animation.isAdditive = true
-        animation.fillMode = .both
-        animation.isRemovedOnCompletion = false
-        animation.beginTime = layer.convertTime(first, from: path.content)
-        animation.duration = span
-        layer.add(animation, forKey: ChatLoomHistoryStickyHeaders.glideKey)
+        let (times, values) = ChatLoomStickyHeaderLayout.glideKeyframes(layout: layout, primary: isPrimary, primaryHeaders: headers.primary, secondaryHeaders: headers.secondary,
+                                                                        bottom: bottom, viewport: viewport, inset: inset, times: path.times, offsets: path.offsets)
+        glideFollower.follow(layer, times: times, values: values, base: layout.y, content: path.content)
     }
 
     private static func followRows(_ view: NSView, from offset: CGFloat) {
         guard let layer = view.layer, abs(offset) > 0.25 else { return }
-        let animation = CABasicAnimation(keyPath: "position")
-        animation.fromValue = NSValue(point: NSMakePoint(0, offset))
-        animation.toValue = NSValue(point: .zero)
-        animation.isAdditive = true
-        animation.duration = ChatLoomHistoryRowMotion.duration
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        layer.add(animation, forKey: "stickFollow")
-    }
-
-    private static func animateOffset(_ view: NSView, from offset: CGFloat) {
-        guard let layer = view.layer, abs(offset) > 0.25 else { return }
-        let animation = CABasicAnimation(keyPath: "position")
-        animation.fromValue = NSValue(point: NSMakePoint(0, offset))
-        animation.toValue = NSValue(point: .zero)
-        animation.isAdditive = true
-        animation.duration = 0.35
-        animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, 1.0 + 0.4 / 3.0, 1.0, 1.0)
-        layer.add(animation, forKey: "stickPartner")
+        layer.add(LoomRowMotion.slide(from: NSMakePoint(0, offset), duration: LoomRowMotion.Policy.chatHistory.duration, timing: LoomRowMotion.Policy.chatHistory.timing), forKey: "stickFollow")
     }
 
     private func armTimeout() {
@@ -480,14 +655,36 @@ final class ChatLoomHistoryStickyHeaders {
     func endFlash() {
         flashing = false
         for (key, header) in mounted where key.primary {
-            let view = header.view
-            view.updateIsVisible(view.frame.minY - header.naturalY < view.frame.height * 0.5, animated: true)
+            let visible = header.y - header.naturalY < header.view.frame.height * 0.5
+            switch header.content {
+            case let .date(mount):
+                mount.pointerMoved(windowPoint: historyView?.window?.mouseLocationOutsideOfEventStream)
+                mount.setVisible(visible, animated: true)
+            case .topic: break
+            }
         }
     }
 
     func updateColors() {
         for header in mounted.values {
-            header.view.updateColors()
+            header.render()
+        }
+    }
+
+    private func updatePointerMonitor() {
+        let showsDate = mounted.values.contains { if case .date = $0.content { return true } else { return false } }
+        if showsDate, pointerMonitor == nil {
+            pointerMonitor = Platform.current.input.monitorLocal(matching: [.mouseMoved, .mouseEntered, .mouseExited]) { [weak self] event in
+                guard let self, let window = self.historyView?.window, window === event.window else { return event }
+                let point = event.type == .mouseExited ? window.mouseLocationOutsideOfEventStream : event.locationInWindow
+                for header in self.mounted.values {
+                    if case let .date(mount) = header.content { mount.pointerMoved(windowPoint: point) }
+                }
+                return event
+            }
+        } else if !showsDate, let pointerMonitor {
+            pointerMonitor.cancel()
+            self.pointerMonitor = nil
         }
     }
 
@@ -497,7 +694,7 @@ final class ChatLoomHistoryStickyHeaders {
             header.view.removeFromSuperview()
         }
         mounted.removeAll()
+        updatePointerMonitor()
         floatingItems.removeAll()
-        nearby.removeAll()
     }
 }

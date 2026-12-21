@@ -1,0 +1,14 @@
+test "Window controls and titles mirror around the same axis" {
+    expect(windowLeading(15, 12, 500, true) == 473)
+    expect(windowLeading(70, 120, 500, true) == 310)
+    expect(windowLeading(15, 12, 500, false) == 15)
+    expect(windowLeading(15, 12, nil, true) == 15)
+}
+
+test "A skin may reserve a wider control area" {
+    handle("controls")
+    expect(state("plan").inset == 70)
+    set(tokens: ["windowControlsInset": 88])
+    handle("controls")
+    expect(state("plan").inset == 88)
+}

@@ -1,0 +1,19 @@
+component ArchiveGuide(title, about, entries) {
+    VStack(spacing: 0) {
+        ZStack {
+            Circle().frame(width: 48, height: 48).background("#40A7E3|#2F6EA5")
+            Image("td_menu_archive_userpic").tint("white").frame(width: 32, height: 32)
+        }.accessibility(role: "none")
+        Text(title).font(size: 18, weight: "semibold").color(.text).textAlign(.center).padding(top: 12)
+        RichLabel(spans: about, role: .primary, links: true).textAlign(.center).padding(h: 24, top: 12, bottom: 24).id("about")
+        for item in entries key item.icon {
+            HStack(spacing: 0, alignment: .top) {
+                Image("td_menu_" + item.icon).tint("grayIcon").frame(width: 32, height: 32).margin(leading: 14, top: 3, trailing: 14).accessibility(role: "none")
+                VStack(spacing: 3, alignment: .leading) {
+                    Text(item.title).font(size: 14, weight: "semibold").color(.text)
+                    Text(item.text).font(size: 14).color(.text)
+                }.fillWidth()
+            }.padding(trailing: 24, bottom: 12).fillWidth()
+        }
+    }.padding(top: 18, bottom: 18).fillWidth().background(.card)
+}

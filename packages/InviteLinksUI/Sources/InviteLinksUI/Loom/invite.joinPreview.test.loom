@@ -1,0 +1,77 @@
+test "preview renders peer avatar names when provided and keeps overflow badge" {
+    set(preview: [
+        "avatar": "peer:4294967296",
+        "title": "Design Chat",
+        "count": 10,
+        "participants": [
+            ["kind": "user", "firstName": "Alice", "avatar": "peer:11"],
+            ["kind": "user", "firstName": "Bob", "avatar": "peer:12"],
+            ["kind": "user", "firstName": "Carol", "avatar": "peer:13"],
+            ["kind": "user", "firstName": "Dave", "avatar": "peer:14"]
+        ]
+    ])
+    expect(element("joinLinkPreview:member:0").exists && element("joinLinkPreview:member:2").exists && !element("joinLinkPreview:member:3").exists && element("remaining").exists)
+}
+
+test "join waits in the button and closes with the joined peer" {
+    handle("primary")
+    handle("primary")
+    expectCall("peers.joinInvite", args: ["design"], count: 1)
+    expectCall("ui.done", args: [["status": "joined", "peer": "42"]], count: 1)
+    expect(state("phase") == "finished")
+    expect(button.loading == true)
+}
+
+test "a flood error returns to the preview with the button back" {
+    scenario("flood")
+    handle("primary")
+    expect(state("phase") == "preview")
+    expect(button.loading == false)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("peers.joinInvite", count: 2)
+}
+
+test "too many channels keeps the preview open and asks the host for the channel limit" {
+    scenario("tooMuchJoined")
+    handle("primary")
+    expect(state("phase") == "preview")
+    expectCall("ui.publish", args: [["status": "tooMuchJoined"]], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a join bot result closes with the Mini App for the host" {
+    scenario("webView")
+    handle("primary")
+    expectCall("ui.done", args: [["status": "webView", "webView": ["bot": "7", "url": "https://example.org", "queryId": "1", "peer": nil]]], count: 1)
+}
+
+test "closing while joining closes the sheet" {
+    scenario("pending")
+    handle("close")
+    expectCall("ui.done", count: 1)
+    expect(state("phase") == "closed")
+}
+
+test "the group hero and the member strip are labelled" {
+    expect(element("group").exists)
+    expect(element("participants").exists)
+    expect(element("remaining").exists)
+    expect(!element("joinLinkPreview:member:3").exists)
+}
+
+test "a preview without participants hides the strip" {
+    scenario("noParticipants")
+    expect(element("group").exists)
+    expect(!element("participants").exists)
+}
+
+test "remaining member counts truncate at tenths and use the local separator" {
+    expect(remainingCount(7, ".") == "7")
+    expect(remainingCount(999, ".") == "999")
+    expect(remainingCount(1000, ".") == "1K")
+    expect(remainingCount(1299, ",") == "1,2K")
+    expect(remainingCount(1250999, ".") == "1.2M")
+    expect(remainingCount(2147483647, ".") == "2.1B")
+}

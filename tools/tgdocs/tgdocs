@@ -8,6 +8,12 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from tgdocs_core import main
 
 if __name__ == "__main__":
+    if "graph" in sys.argv[1:3] and next((arg for arg in sys.argv[1:] if not arg.startswith("-")), None) == "graph":
+        binary = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "loom", "loom")
+        os.environ["LOOM_DEVELOPER_CLI"] = "1"
+        args = sys.argv[1:]
+        args.remove("graph")
+        os.execv(binary, [binary, "graph", *args])
     try:
         sys.exit(main(sys.argv[1:]))
     except BrokenPipeError:

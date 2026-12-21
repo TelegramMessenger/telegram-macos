@@ -1,0 +1,11 @@
+{
+  "state": {"original": {"id": "s1", "title": "Weekly digest", "json": "{}", "pinned": true}, "name": "Weekly digest", "icon": "📰", "script": "ask: Summarise this week\nsay: {{result}}", "describe": "", "canDelete": true, "canPickEmoji": true},
+  "width": 400,
+  "height": 1000,
+  "scenarios": {
+    "new": {"state": {"original": {"id": "", "title": "", "json": "", "pinned": true}, "name": "", "icon": "", "script": "", "canDelete": false, "canPickEmoji": false}},
+    "generating": {"state": {"describe": "Add the weather", "generating": true, "showInChat": false}},
+    "problem": {"state": {"describe": "Add the weather", "error": "Line 2: unknown step"}},
+    "dark": {"theme": "dark", "state": {"describe": "Add the weather", "error": "Line 2: unknown step", "canDelete": false}}
+  }
+}

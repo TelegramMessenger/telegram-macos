@@ -1,4 +1,5 @@
-import Cocoa
+import CoreGraphics
+import Foundation
 import LockdownMode
 import LoomCore
 import TelegramTheme
@@ -56,7 +57,7 @@ public final class HTMLWidgetSnapshot {
 
     private func start(_ request: Request) {
         let scheme = request.appearance.dark ? "dark" : "light"
-        guard let renderer = TwidgetRemoteRendering.make(theme: scheme, width: request.width) as? RemoteWidgetRenderer else {
+        guard let renderer = TwidgetRemoteRendering.make(theme: scheme, width: request.width) else {
             finish(nil)
             return
         }

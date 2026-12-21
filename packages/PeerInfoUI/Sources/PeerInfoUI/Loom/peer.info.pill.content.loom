@@ -1,53 +1,83 @@
-component PillText(t) {
+func pillRound(n) = n < 0 ? ceil(n - 0.5) : floor(n + 0.5)
+func pillCenterY(d, h) = pillRound((d.h - h) / 2)
+func topicMusicLeft(d) = pillRound((d.w - (d.images[0].w + d.textWidths[0] + d.images[1].w + 6)) / 2)
+func pillIconX(i, d) = (
+    d.layout == "balance" ? (i.id == 0 ? d.leadingInset + d.textWidths[0] + 2 :
+        d.leadingInset + d.textWidths[0] + d.images[0].w + d.textWidths[1] + 5) :
+    d.layout == "music" ? 14 :
+    d.layout == "topicMusic" ? (i.id == 0 ? topicMusicLeft(d) : topicMusicLeft(d) + d.images[0].w + d.textWidths[0] + 6) : i.x
+)
+func pillTextX(t, d) = (
+    d.layout == "balance" ? (t.id == 0 ? d.leadingInset : d.leadingInset + d.textWidths[0] + d.images[0].w + 3) :
+    d.layout == "music" ? 30 :
+    d.layout == "topicMusic" ? topicMusicLeft(d) + d.images[0].w + 3 : t.x
+)
+
+component PillText(t, x = nil, y = nil, key = nil) {
+    let left = x ?? t.x
+    let top = y ?? t.y
     if t.hosted == true {
-        Text(spans: t.spans).padding(h: 2, v: 3).frame(width: t.w + 4, height: t.h + 6)
-            .margin(leading: t.x - 2, top: t.y - 3).accessibility(role: "none")
+        MeasuredText(spans: t.spans).padding(h: 2, v: 3).frame(width: t.w + 4, height: t.h + 6)
+            .margin(leading: left - 2, top: top - 3).accessibility(role: "none").id(key)
     } else {
-        Text(spans: t.spans).font(size: t.size, weight: t.weight).lineLimit(1).padding(leading: t.x - floor(t.x))
-            .frame(width: t.w + t.x - floor(t.x), height: t.h).margin(leading: floor(t.x), top: t.y)
+        PillSpans(spans: t.spans, size: t.size, weight: t.weight ?? "regular").lineLimit(1).textAlign(t.align ?? "natural").padding(leading: left - floor(left))
+            .frame(width: t.w + left - floor(left), height: t.h).margin(leading: floor(left), top: top).id(key)
     }
 }
 
-component PillContent(d) {
-    ZStack(alignment: .topLeading) {
-        for i in filter(d.images, image => image.name != nil) key i.id {
-            if d.playingMusic == nil || (i.name != "peerActions:pill:musicBars" && i.name != "peerActions:pill:musicWaveform") {
-                Image(i.name).frame(width: i.w, height: i.h).margin(leading: i.x, top: i.y)
+component PillContent(d, key) {
+    for i in filter(d.images, image => image.name != nil) key i.id {
+        if d.playingMusic == nil || i.id != 0 {
+            if i.ink == nil {
+                Icon(name: i.name).frame(width: i.w, height: i.h).margin(leading: pillIconX(i, d), top: d.layout == nil ? i.y : pillCenterY(d, i.h)).id(key + ":image:" + i.id)
+            } else {
+                TintedIcon(name: i.name, ink: i.ink).frame(width: i.w, height: i.h).margin(leading: pillIconX(i, d), top: pillCenterY(d, i.h)).id(key + ":image:" + i.id)
             }
         }
-        if d.playingMusic != nil {
-            HStack(spacing: 1, alignment: .bottom) {
-                for bar in range(3) key bar {
-                    Rect().fill(d.playingMusic.color).frame(width: 2, height: 4).cornerRadius(1).anchor(.bottom)
-                        .keyframes(scaleY: [1, 1.8 + bar * 0.2], duration: 0.27 + bar * 0.08, repeat: true, autoreverse: true)
-                }
-            }.frame(width: 8, height: 8, alignment: .bottom).margin(leading: d.playingMusic.x, top: d.playingMusic.y)
-        }
-        for t in d.texts key t.id {
-            PillText(t: t)
-        }
-        for m in d.media ?? [] key m.id {
-            Media(m.source ?? m.name).frame(width: m.w, height: m.h).margin(leading: m.x, top: m.y)
-        }
-    }.frame(width: d.w, height: d.h)
+    }
+    if d.diamondInk != nil {
+        PeerInfoBalanceDiamond(ink: d.diamondInk, highlighted: d.highlighted)
+            .margin(leading: pillIconX(d.images[0], d), top: pillCenterY(d, 14)).id(key + ":image:0")
+    }
+    if d.barColor != nil && d.playingMusic == nil {
+        HStack(spacing: 1, alignment: .center) {
+            for bar in range(3) key bar {
+                InkRect(ink: d.barColor, radius: 1).frame(width: 2, height: 12 - bar * 4)
+            }
+        }.frame(width: 8, height: 12).margin(leading: 14, top: pillCenterY(d, 12)).id(key + ":image:0")
+    }
+    if d.playingMusic != nil {
+        PeerInfoPillWaveform(color: d.playingMusic.color)
+            .margin(leading: d.playingMusic.x ?? (pillRound(pillIconX(d.images[0], d) + d.images[0].w / 2) - 4),
+                    top: d.playingMusic.y ?? (pillRound(pillCenterY(d, d.images[0].h) + d.images[0].h / 2) - 4)).id(key + ":waveform")
+    }
+    for t in d.texts key t.id {
+        PillText(t: t, x: pillTextX(t, d), y: d.layout == nil ? t.y : d.textY ?? pillCenterY(d, t.h), key: key + ":text:" + t.id)
+    }
+    for m in d.media ?? [] key m.id {
+        Media(m.source ?? m.name).frame(width: m.w, height: m.h).margin(leading: m.x, top: m.y)
+    }
 }
 
 func pillGlassAppearance(appearance) = appearance == "forceDark" ? "dark" : appearance == "forceLight" ? "light" : (appearance == "automatic" || appearance == "" ? nil : appearance)
 
-component ProfilePill(data, key) {
+component ProfilePill(data, key, slot = false, lifted = false) {
     ZStack(alignment: .topLeading) {
-        if data.glass != nil {
-            PillContent(d: data)
-                .glass(radius: data.glass.radius, tint: data.glass.tint == "" ? nil : data.glass.tint,
-                    tintAlpha: data.glass.tintAlpha ?? data.glass.tintColorAlpha ?? 0.2,
-                    appearance: pillGlassAppearance(data.glass.appearance), shadow: data.glass.shadow == true, border: true, interactive: true)
+        if slot {
+            ProfileSolidAction(width: data.w, height: data.h, fill: data.fill, radius: data.h / 2) {
+                ZStack(alignment: .topLeading) { PillContent(d: data, key: key) }
+                    .frame(width: data.w, height: data.h).offset(y: lifted ? -data.h : 0)
+            }.clip().pressScale(1).pressOpacity(1)
+                .onTap { emit("pillTap", key) }
+                .accessibility(data.label, role: "button").id(key)
+        } else if data.glass != nil {
+            ProfileGlassAction(width: data.w, height: data.h, glass: data.glass, appearance: pillGlassAppearance(data.glass.appearance)) { PillContent(d: data, key: key) }
                 .onTap { emit("pillTap", key) }
                 .accessibility(data.label, role: "button")
                 .margin(leading: data.outset, top: data.outset)
                 .id(key)
         } else {
-            PillContent(d: data)
-                .background(data.fill).cornerRadius(data.radius ?? data.h / 2, curve: "continuous").pressScale(1.03)
+            ProfileSolidAction(width: data.w, height: data.h, fill: data.fill, radius: data.radius ?? data.h / 2) { PillContent(d: data, key: key) }.pressScale(1.03)
                 .onTap { emit("pillTap", key) }
                 .accessibility(data.label, role: "button")
                 .margin(leading: data.outset, top: data.outset)

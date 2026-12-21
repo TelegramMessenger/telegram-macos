@@ -1,0 +1,13 @@
+{
+  "libraries": {"time.now": {"value": 1765803600}, "webSessions.remove": {"value": true}, "ui.confirm": {"reply": {"handler": "$event"}}},
+  "state": {"data": {"ready": true, "loading": false, "count": 2, "items": [
+    {"id": "1", "title": "Example Bot", "avatar": "", "domain": "example.org", "browser": "Safari", "platform": "macOS", "ip": "1.2.3.4", "region": "Netherlands", "dateActive": 1765800000},
+    {"id": "2", "title": "Shop Bot", "avatar": "", "domain": "shop.example.com", "browser": "Chrome", "platform": "macOS", "ip": "5.6.7.8", "region": "Germany", "dateActive": 1765717200}
+  ]}},
+  "height": 520,
+  "scenarios": {
+    "pending": {"state": {"pending": ["1"]}, "actions": [{"advance": 500}]},
+    "logoutAllPending": {"theme": "dark", "state": {"pending": ["logoutAll"]}, "actions": [{"advance": 500}]},
+    "removeFails": {"libraries": {"webSessions.remove": {"error": "failed"}}}
+  }
+}

@@ -1,0 +1,5 @@
+test "the fade band starts at the origin and runs to the bottom" {
+    expect(fadeBand(40, 18).y == 18 && fadeBand(40, 18).height == 22)
+    expect(fadeBand(40, 60).height == 0)
+    expect(fadeBand(40, -4).y == 0 && fadeBand(40, -4).height == 40)
+}

@@ -14,7 +14,7 @@ syntax = bridge[bridge.index("    public static func syntax("):bridge.index("   
 controller = (repo / "packages/ChatUI/Sources/ChatUI/ChatController+MessageBlocksActions.swift").read_text()
 callback_start = controller.index("signal.startStrict(next: { [weak self] result in", controller.index("chatInteraction.interactionEnqueueCodeSyntax"))
 callback = controller[callback_start + len("signal.startStrict(next: "):controller.index("            })", callback_start) + len("            }")]
-value_equatable = (repo / "packages/IdentifiedEquatable/Sources/IdentifiedEquatable/ValueEquatable.swift").read_text()
+value_equatable = (repo / "packages/Strings/Sources/IdentifiedEquatable/ValueEquatable.swift").read_text()
 source = value_equatable + r'''
 import Cocoa
 public struct MessageId: Hashable {
@@ -33,8 +33,9 @@ final class CodeHighlightClient {
     }
 }
 final class CodeSyntax {
-    static func attributed(code: String, spans: [CodeHighlightSpan], theme: SyntaxterTheme) -> NSAttributedString {
-        NSAttributedString(string: code)
+    typealias Highlight = CodeSyntaxResult.Highlight
+    static func highlight(code: String, spans: [CodeHighlightSpan], theme: SyntaxterTheme) -> Highlight {
+        (code, [])
     }
 '''+syntax+"\n}\n"+model+r'''
 let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
@@ -42,7 +43,7 @@ func key(_ value: Int, dark: Bool = false, text: String = "let n = 1") -> CodeSy
     CodeSyntaxKey(messageId: MessageId(value: value), range: NSRange(location: 0, length: text.utf16.count), language: "swift", code: text, theme: CodeSyntaxThemeKey(dark: dark, textColor: .black, textFont: font, italicFont: font, mediumFont: font))
 }
 func result(_ text: String = "let n = 1") -> CodeSyntaxResult {
-    CodeSyntaxResult(resut: NSAttributedString(string: text, attributes: [.foregroundColor: NSColor.red]))
+    CodeSyntaxResult(highlight: (text, [(NSRange(0..<text.utf16.count), .red)]))
 }
 var completionCalled = false
 CodeHighlightClient.shared.result = nil
@@ -106,14 +107,14 @@ precondition(replacements.values[key(1, dark: true, text: edited)] != nil)
 print("2 theme/edit replacement checks passed")
 
 var retry = CodeSyntaxCache()
-retry.insert(CodeSyntaxResult(resut: nil), for: key(7))
+retry.insert(CodeSyntaxResult(highlight: nil), for: key(7))
 precondition(retry.values[key(7)] == nil)
 retry.insert(result(), for: key(7))
-precondition(retry.values[key(7)]?.resut != nil)
+precondition(retry.values[key(7)]?.highlight != nil)
 let original = retry
 precondition(retry.touch(key(7)))
 precondition(retry == original)
-retry.insert(CodeSyntaxResult(resut: nil), for: key(7))
+retry.insert(CodeSyntaxResult(highlight: nil), for: key(7))
 precondition(retry.values.isEmpty && retry.byteCount == 0)
 retry.insert(result(), for: key(7))
 precondition(retry.values.count == 1)
@@ -131,8 +132,8 @@ final class CompletionController {
     var codeSyntaxHighlightDisposables: [CodeSyntaxKey: TrackingDisposable] = [:]
     var state = PresentationState()
     var updates = 0
-    func updateState(_ f: (PresentationState) -> PresentationState) {
-        state = f(state)
+    func mutateState(_ f: (inout PresentationState) -> Void) {
+        f(&state)
         updates += 1
     }
     func completion(for key: CodeSyntaxKey) -> (CodeSyntaxResult) -> Void {
@@ -143,7 +144,7 @@ final class CompletionController {
 let controller = CompletionController()
 let failedRequest = TrackingDisposable()
 controller.codeSyntaxHighlightDisposables[key(7)] = failedRequest
-controller.completion(for: key(7))(CodeSyntaxResult(resut: nil))
+controller.completion(for: key(7))(CodeSyntaxResult(highlight: nil))
 precondition(failedRequest.disposed)
 precondition(controller.codeSyntaxHighlightDisposables.isEmpty)
 precondition(controller.state.codeSyntaxes.values.isEmpty)

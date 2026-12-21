@@ -8,13 +8,23 @@ meta ready = "data"
 import account
 import format
 import navigate
+import peers
 import ui
 
 state data = ["ready": false, "channels": [], "selected": ""] from account.personalChannels()
+state resolvedPeers = [] from peers.get(map(filter(data.channels, c => needsPeer(c)), "id"))
+state firstChannels = nil
 
+func needsPeer(c) = (trim(c.title ?? "") == "" && trim(c.sourceTitle ?? "") == "") || (c.avatar ?? "") == ""
 func replaceAt(s, i, a, b) = i < 0 ? s : substring(s, 0, i) + b + substring(s, i + count(a))
-func replaceFirst(s, a, b) = replaceAt(s, findIndex(range(count(s)), i => substring(s, i, i + count(a)) == a), a, b)
+func replaceFirst(s, a, b) = replaceAt(s, indexOf(s, a), a, b)
 func status(c) = c.subscribers == nil ? l10n("Peer.Status.channel") : replaceFirst(l10n("Peer.Status.Subscribers_other", c.subscribers), str(c.subscribers), format.number(c.subscribers))
+
+on change(name) {
+    if name == "data" && data.ready && firstChannels == nil {
+        firstChannels = count(data.channels) <= 22 ? 22 : 20
+    }
+}
 
 on pick(id) {
     account.setPersonalChannel(id)
@@ -27,30 +37,47 @@ on create() {
     ui.done()
 }
 
+let channelHeight = 44
+
+component ChannelRow(channel, peersById) {
+    let peer = first(peersById[channel.id])
+    let title = trim(channel.title ?? "") == "" ? channel.sourceTitle : channel.title
+    let name = trim(title ?? "") == "" ? peer.title : title
+    let avatar = (channel.avatar ?? "") == "" ? peer.avatar : channel.avatar
+    PeerRow(id: channel.id, avatar: (avatar ?? "") == "" ? "peer:\(channel.id)" : avatar, title: trim(name ?? "") == "" ? channel.id : name, status: status(channel), selectable: true, checked: channel.id == data.selected, height: channelHeight, photo: 30).onTap { emit("pick", channel.id) }
+}
+
 Screen {
     if data.ready {
-        let channels = sortBy(data.channels, c => c.id == data.selected ? 0 : 1)
+        let peersById = groupBy(resolvedPeers, "id")
+        let channels = data.selected == "" ? data.channels : sortBy(data.channels, c => c.id == data.selected ? 0 : 1)
         SectionGap().frame(height: 10)
         if data.selected != "" || count(channels) > 0 {
-            Card {
+            Card(trailing: count(channels) > firstChannels ? 0 : 1) {
                 if data.selected != "" {
                     Row(id: "hide") {
-                        ZStack(alignment: .leading) { Image("icon.personalChannelOff").padding(leading: 4, top: 2) }.frame(width: 41)
+                        ZStack(alignment: .leading) { Icon("theme:Icon_PersonalChannel_Off:accent").padding(leading: 4, top: 2) }.frame(width: 41)
                         RowTitle(text: l10n("PersonalChannel.Hide"), color: "accent")
                         Spacer()
                     }.onTap { emit("pick", "") }
                     if count(channels) > 0 { RowSeparator(inset: 41) }
                 }
-                for c, i in channels {
+                for c, i in slice(channels, 0, firstChannels) key c.id {
                     if i > 0 { RowSeparator(inset: 40) }
-                    PeerRow(id: c.id, avatar: c.avatar, title: c.title, status: status(c), selectable: true, checked: c.id == data.selected, height: 44, photo: 30).onTap { emit("pick", c.id) }
+                    ChannelRow(channel: c, peersById: peersById)
+                }
+                if count(channels) > firstChannels {
+                    RowSeparator(inset: 40)
+                    LazyRows(items: slice(channels, firstChannels, count(channels)), height: channelHeight, inset: 40) {
+                        slot row(c, i) { ChannelRow(channel: c, peersById: peersById) }
+                    }
                 }
             }
         }
         if count(channels) == 0 {
             VStack(spacing: 0, alignment: .center) {
                 Media("lottie:duck_empty").frame(width: 150, height: 150)
-                Text(l10n("PersonalChannel.Empty")).font(.body).color(.listGray).markdown().onLink { emit("create") }.textAlign(.center).padding(top: 20)
+                Label(text: l10n("PersonalChannel.Empty"), role: .primary, tone: .muted).markdown().onLink { emit("create") }.textAlign(.center).padding(top: 20)
             }.padding(h: 40, top: 30, bottom: 50).fillWidth()
         }
     }

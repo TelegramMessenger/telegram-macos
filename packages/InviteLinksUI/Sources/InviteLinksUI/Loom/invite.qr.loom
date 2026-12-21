@@ -7,9 +7,10 @@ meta width = 340
 meta height = 300
 
 import ui
-import inviteQr
+import app
 
 state isChannel = false
+state link = ""
 state logo = "lottie:login_airplane"
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
 
@@ -20,35 +21,37 @@ func menuItems() = [
     ["id": "copyImage", "title": l10n("InviteLink.QrCode.MenuCopyImage"), "icon": "menu_copy_media"]
 ]
 
-on primary() { inviteQr.prepareShare("shareReady") }
-on shareReady() { ui.done("share") }
+func image(cap) = "qr:" + cap + ":" + link
+
+on primary() {
+    app.shareImage(image("logo"), 768, 768, link)
+    ui.done(nil)
+}
 on rightButton() { emit("qrMenu") }
 on qrMenu() { ui.menu("picked", menuItems()) }
 
 on picked(id) {
     if id == "share" { emit("primary") }
     else if id == "copyLink" {
-        inviteQr.copyLink()
-        ui.toast(l10n("Share.Link.Copied"))
+        ui.copy(link, l10n("Share.Link.Copied"))
     }
-    else if id == "saveImage" { inviteQr.saveImage() }
-    else if id == "copyImage" { inviteQr.copyImage("imageCopied") }
+    else if id == "saveImage" { app.saveImage(image("logo"), 768, 768, "qr-code.png") }
+    else if id == "copyImage" {
+        if await app.copyImage(image("logo"), 768, 768) { ui.toast(l10n("Context.Alert.Copied")) }
+    }
 }
-
-on imageCopied() { ui.toast(l10n("Context.Alert.Copied")) }
 
 FillScreen(bottom: 0) {
     SectionGap().frame(height: 10)
     VStack(spacing: 0) {
-        ZStack {
-            Image("inviteQr:preview").frame(width: 212, height: 212)
+        ContentCard(variant: .code) {
+            Picture(name: image("empty")).frame(width: 212, height: 212)
                 .accessibility(l10n("VoiceOver.Common.QRCode"), role: "image")
             Media(logo).frame(width: 40, height: 40)
                 .accessibility(role: "none")
-        }.frame(width: 240, height: 240).background("#ffffff").cornerRadius(16, curve: "continuous")
+        }
         Spacer().frame(height: 16)
-        Text(l10n(isChannel ? "InviteLink.QrCode.InfoChannel" : "InviteLink.QrCode.InfoGroup"))
-            .font(.body).color(.secondary).textAlign(.center).frame(maxWidth: 240)
+        Label(text: l10n(isChannel ? "InviteLink.QrCode.InfoChannel" : "InviteLink.QrCode.InfoGroup"), role: .secondary).textAlign(.center).frame(maxWidth: 240)
         Spacer().frame(height: 10)
     }.fillWidth().pixelCenter("round").onMenu { emit("qrMenu") }.id("qr")
     SectionGap().frame(height: 10)

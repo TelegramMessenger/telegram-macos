@@ -1,0 +1,3 @@
+component ReactionsMoreBackdrop() {
+    Rect().fillWidth().fillHeight().background("frost").cornerRadius(13)
+}

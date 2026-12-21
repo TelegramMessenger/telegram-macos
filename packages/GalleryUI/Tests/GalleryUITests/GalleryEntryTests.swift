@@ -1,0 +1,71 @@
+import AppKit
+import ChatModeTypes
+import Postbox
+import TelegramCore
+import XCTest
+@testable import GalleryUI
+
+final class GalleryEntryTests: XCTestCase {
+    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+
+    private func image(_ id: Int64) -> TelegramMediaImage {
+        TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    }
+
+    private func message(_ id: Int32) -> Message {
+        Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: id, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [image(1)], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    }
+
+    private func instant(_ index: Int, namespace: Int32 = Namespaces.Media.CloudWebpage) -> GalleryInstantMedia {
+        let page = TelegramMediaWebpage(webpageId: MediaId(namespace: namespace, id: 5), content: .Pending(0, nil))
+        return GalleryInstantMedia(index: index, media: image(1), webpage: page, url: nil, caption: nil, credit: nil)
+    }
+
+    func testEntryComparisonKeepsTheExistingIdentityAndOrderingRules() {
+        let first = message(1)
+        let second = message(2)
+        let media = GalleryEntry.media(image(1), 3, first)
+        XCTAssertEqual(media, .media(image(1), 3, second))
+        XCTAssertNotEqual(media, .media(image(2), 3, first))
+        XCTAssertLessThan(media, .media(image(1), 4, first))
+
+        let instantMedia = GalleryEntry.instantMedia(instant(3), first)
+        XCTAssertEqual(instantMedia, .instantMedia(instant(3, namespace: Namespaces.Media.LocalWebpage), second))
+        XCTAssertLessThan(instantMedia, .instantMedia(instant(4), first))
+        XCTAssertNotEqual(instantMedia, media)
+        XCTAssertFalse(instantMedia < media)
+        XCTAssertFalse(media < instantMedia)
+    }
+
+    func testEmbeddedImageReferencesPreferTheParentOnlyForNonCloudPages() {
+        let photo = image(1)
+        let parent = message(1)
+        let cloud = instant(3)
+        let local = instant(3, namespace: Namespaces.Media.LocalWebpage)
+        XCTAssertEqual(GalleryEntry.media(photo, 3, parent).reference(for: photo).abstract, .message(message: MessageReference(parent), media: photo))
+        XCTAssertEqual(GalleryEntry.instantMedia(cloud, parent).reference(for: photo).abstract, .webPage(webPage: WebpageReference(cloud.webpage), media: photo))
+        XCTAssertEqual(GalleryEntry.instantMedia(local, parent).reference(for: photo).abstract, .message(message: MessageReference(parent), media: photo))
+        XCTAssertEqual(GalleryEntry.instantMedia(local, nil).reference(for: photo).abstract, .webPage(webPage: WebpageReference(local.webpage), media: photo))
+    }
+
+    func testEntryAndPreviewExposeMediaIndependentlyOfTheirContainer() {
+        let photo = image(1)
+        let attached = GalleryEntry.media(photo, 3, message(1))
+        let embedded = GalleryEntry.instantMedia(instant(3), nil)
+        for entry in [attached, embedded] {
+            XCTAssertEqual(entry.mediaId, photo.id)
+            XCTAssertNil(entry.file)
+            XCTAssertNil(entry.webpage)
+            XCTAssertNil(entry.publicPhoto)
+        }
+        XCTAssertTrue(attached.canShare)
+        XCTAssertFalse(embedded.canShare)
+        XCTAssertNil(embedded.interfaceState)
+        XCTAssertEqual(attached.interfaceState?.0, peerId)
+
+        let image = NSImage(size: NSSize(width: 13, height: 17))
+        XCTAssertTrue(GPreviewValue.image(image, nil).hasValue)
+        XCTAssertFalse(GPreviewValue.image(nil, nil).hasValue)
+        XCTAssertEqual(GPreviewValue.image(image, nil).size, image.size)
+    }
+}

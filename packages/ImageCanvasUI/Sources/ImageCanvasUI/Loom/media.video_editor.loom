@@ -8,20 +8,32 @@ meta analytics = "media_editor.video"
 meta returnKey = "done"
 meta structuralAnimation = 0
 meta widthState = "width"
+meta heightState = "height"
 
 import ui
-import videoEditor
 import videoTrim
 
 state width = 720
-state editor = ["muted": false, "hasAudio": false, "degrees": 0, "mirrored": false, "hasCropRect": false, "paintingCount": 0, "entityCount": 0, "toolValues": [], "levels": []] from videoEditor.state()
+state height = 600
+state editor = ["muted": false, "hasAudio": false, "playing": false, "degrees": 0, "mirrored": false, "hasCropRect": false, "paintingCount": 0, "entityCount": 0, "toolValues": [], "levels": []]
 state scrubber = nil from videoTrim.state("scrubber", scrubberWidth())
 state trimFocus = ""
 state closing = false
 
+on editorChanged(value) { editor = value }
+
+func playerSize() {
+    let w = max(1, editor.videoWidth ?? 16)
+    let h = max(1, editor.videoHeight ?? 9)
+    let scale = min(max(1, width - 48) / w, max(1, height - 204) / h)
+    return ["width": floor(w * scale), "height": floor(h * scale)]
+}
+
 func rowWidth() = min(width - 32, 440)
 func scrubberWidth() = min(width - 32, 720)
-func icon(name, on) = "canvas:videoEditor:" + name + (on ? ":on" : "")
+let editorIconAssets = ["crop": "Icon_EditVideoCrop", "paint": "Icon_EditVideoPaint", "tools": "Icon_EditVideoTools", "sound": "Icon_EditVideoSound", "gif": "Icon_EditVideoGif"]
+
+func icon(name, on) = "theme:" + editorIconAssets[name] + (on ? ":#2ea6ff" : ":white")
 
 func hasCrop() = editor.hasCropRect || editor.degrees != 0 || editor.mirrored
 func hasPaint() = editor.paintingCount > 0 || editor.entityCount > 0
@@ -31,15 +43,14 @@ func qualityEnabled() = !(editor.muted && editor.hasAudio)
 func qualityIcon() {
     let level = first(editor.levels, q => q.id == (editor.selectedQuality ?? editor.bestQuality))
     let label = level == nil || level.resolution == 1080 ? "HD" : str(level.resolution)
-    return icon("quality:" + label, editor.selectedQuality != nil)
+    return "glyph:quality:" + label + (editor.selectedQuality != nil ? ":on" : "")
 }
 
 on done() {
     if !closing {
         if changed() {
             closing = true
-            videoEditor.finish()
-            ui.done()
+            ui.done("finish")
         } else {
             emit("cancel")
         }
@@ -59,8 +70,7 @@ on cancel() {
 on discard() {
     if !closing {
         closing = true
-        videoEditor.cancelled()
-        ui.done()
+        ui.done("cancelled")
     }
 }
 
@@ -106,34 +116,49 @@ on quality() {
 }
 
 on qualityPicked(id) {
-    videoEditor.quality(id)
+    ui.publish(["quality": id])
 }
 
 component EditorGlassIcon(id, image, label) {
-    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
-        .glass(radius: 999, appearance: "dark", interactive: true)
+    CanvasAction(variant: .overlay, image: image)
         .id(id)
         .accessibility(label, role: "button")
 }
 
-component EditorRoundIcon(id, image, label, fill, opacity = 1) {
-    ImageButton(image: image, width: 40, height: 40, radius: 20, scale: 1.03, hardImage: true)
-        .background(fill, opacity: opacity)
+component EditorRoundIcon(id, image, label, kind) {
+    CanvasAction(variant: .tool, image: image, kind: kind)
         .id(id)
         .accessibility(label, role: "button")
 }
 
 VStack(spacing: 0, alignment: .center) {
-    Media("videoEditor:player")
+    ZStack {
+        Media("videoEditor:player")
+            .frame(width: playerSize().width, height: playerSize().height)
+            .id("player")
+            .accessibility(l10n(editor.playing ? "VoiceOver.Common.Pause" : "VoiceOver.Common.Play"), role: "button")
+            .onTap { ui.publish("play") }
+        if !editor.playing {
+            CanvasImageButton(image: "glyph:play", width: 60, height: 60, scale: 1.03, animated: false)
+                .aboveNatives()
+                .id("play")
+                .accessibility(l10n("VoiceOver.Common.Play"), role: "button")
+                .onTap { ui.publish("play") }
+        }
+    }
+        .pixelCenter("round")
         .fillWidth()
         .grow()
         .margin(leading: 24, top: 24, trailing: 24, bottom: 12)
-        .id("player")
 
     HStack(spacing: 0) {
         if editor.hasAudio {
-            EditorGlassIcon(id: "mute", image: editor.muted ? "canvas:videoEditor:gif" : "canvas:videoEditor:sound", label: l10n(editor.muted ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"))
-                .onTap { videoEditor.mute() }
+            EditorGlassIcon(id: "mute", image: editor.muted ? "theme:Icon_EditVideoGif:#2ea6ff" : "theme:Icon_EditVideoSound:white", label: l10n(editor.muted ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"))
+                .onTap {
+                    let muting = !editor.muted
+                    ui.publish("mute")
+                    if muting { ui.tooltip("mute", l10n("EditVideo.Controller.MutedTooltip")) }
+                }
         }
         Spacer()
     }
@@ -149,21 +174,21 @@ VStack(spacing: 0, alignment: .center) {
 
     ZStack {
         HStack(spacing: 0) {
-            EditorRoundIcon(id: "cancel", image: "canvas:close", label: l10n("VoiceOver.Common.Cancel"), fill: "#ffffff", opacity: 0.15)
+            EditorRoundIcon(id: "cancel", image: "glyph:close", label: l10n("VoiceOver.Common.Cancel"), kind: "cancel")
                 .onTap { emit("cancel") }
             Spacer()
-            EditorRoundIcon(id: "done", image: "canvas:check", label: l10n("VoiceOver.Common.Done"), fill: "accent")
+            EditorRoundIcon(id: "done", image: "glyph:check", label: l10n("VoiceOver.Common.Done"), kind: "done")
                 .onTap { emit("done") }
         }
             .frame(width: rowWidth(), height: 40)
 
         HStack(spacing: 10) {
             EditorGlassIcon(id: "crop", image: icon("crop", hasCrop()), label: l10n("VoiceOver.Common.Crop"))
-                .onTap { videoEditor.crop() }
+                .onTap { ui.publish("crop") }
             EditorGlassIcon(id: "paint", image: icon("paint", hasPaint()), label: l10n("VoiceOver.Common.Draw"))
-                .onTap { videoEditor.paint() }
+                .onTap { ui.publish("paint") }
             EditorGlassIcon(id: "tools", image: icon("tools", hasTools()), label: l10n("EditVideo.Controller.Tools"))
-                .onTap { videoEditor.tools() }
+                .onTap { ui.publish("tools") }
             EditorGlassIcon(id: "quality", image: qualityIcon(), label: l10n("EditVideo.Controller.Quality"))
                 .opacity(qualityEnabled() ? 1 : 0.4)
                 .disabled(!qualityEnabled())

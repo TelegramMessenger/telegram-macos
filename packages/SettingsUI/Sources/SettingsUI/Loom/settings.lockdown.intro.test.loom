@@ -1,0 +1,23 @@
+test "the sheet names what Lockdown Mode protects" {
+    expect(count(features()) == 3 && features()[0].symbols == ["photo.on.rectangle.angled", "photo"] && features()[1].tint == "teal" && features()[2].tint == "orange")
+    expect(features()[1].title == "Safer links and web" && startsWith(features()[1].text, "Choose rules for links, mini apps"))
+    expect(element("feature-2").exists && element("footer").exists)
+}
+
+test "only the confirm button turns Lockdown Mode on" {
+    tap("dismiss")
+    handle("key", args: ["return"])
+    expectCall("lockdown.enable", count: 0)
+    expectCall("ui.done", count: 2)
+    handle("primary")
+    expectCall("lockdown.enable", count: 1)
+}
+
+test "a system without the symbols still has every row and the confirm button" {
+    expect(glyph(["no.such.symbol"]) == "" && glyph(["no.such.symbol", "lock.fill"]) == "lock.fill")
+    expect(element("header").exists && element("feature-0").exists && element("feature-1").exists && element("feature-2").exists)
+}
+
+test "feature icons sit on the system blue, teal and orange the window's appearance resolves" {
+    expect(systemTint(features()[0].tint) == "systemBlue" && systemTint(features()[1].tint) == "systemTeal" && systemTint(features()[2].tint) == "systemOrange")
+}

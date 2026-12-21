@@ -5,49 +5,88 @@ meta width = 360
 meta analytics = "wallet.connected_apps"
 meta ready = "data"
 meta closable = "idle"
+meta headerContentInset = 56
 
 import ui
-import wallet
+import app
+import payments
 
-state data = ["ready": false, "items": []] from wallet.connectedApps()
-state idle = true from wallet.connectedAppsIdle()
+state data = ["ready": false, "items": []] from payments.walletApps()
+state idle = true
+state closing = false
 
+func activeApps() = filter(data.items, item => item.connected != false)
+
+func reconcile(notice) {
+    if !idle || closing || !data.ready { return }
+    if count(activeApps()) == 0 {
+        closing = true
+        ui.done(notice)
+    } else if notice != nil {
+        ui.toast(notice, "")
+    }
+}
+
+on appear() { reconcile(nil) }
+on change(name) { if name == "data" { reconcile(nil) } }
 on closeButton() { if idle { ui.done() } }
-on disconnectAllConfirmed() { wallet.disconnectAllApps() }
+on selected(item) {
+    if idle && !closing {
+        idle = false
+        app.presentModal("wallet.connectedApp", ["app": item], "", "infoClosed")
+    }
+}
+on infoClosed(notice) { idle = true; reconcile(notice) }
+on disconnected(ok) {
+    idle = true
+    if ok { reconcile(l10n("Wallet.ConnectedAppsController.AllAppsDisconnected")) }
+    else {
+        let answer = await ui.ask(["title": "Telegram", "text": l10n("Wallet.ConnectedAppsController.DisconnectAllFailed"), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
+    }
+}
+
+func confirmDisconnectAll() {
+    let answer = await ui.ask(["title": l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmTitle"), "text": l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmInfo"), "ok": l10n("Wallet.ConnectedAppsController.DisconnectAll"), "cancel": l10n("Wallet.ConnectedAppsController.Cancel"), "palette": "wallet"])
+    if answer.ok && idle && count(activeApps()) > 0 { idle = false; payments.disconnectWallet() }
+}
 
 component AppRow(app) {
-    HStack(spacing: 0) {
-        Image("\(app.icon):30").frame(width: 30, height: 30).margin(trailing: 10)
+    let loaded = app.iconLoaded ?? false
+    WalletConnectionRow {
+        WalletConnectionLogo(loaded: loaded) {
+            if !loaded {
+                TintedLabel(text: upper(substring(trim(app.name), 0, 1)), font: 15, ink: "#ffffff", weight: "bold").textAlign(.center)
+            }
+            Picture(name: "\(app.icon):30").contentMode("fill").frame(width: 30, height: 30)
+        }.accessibility(role: "none").margin(trailing: 10)
         VStack(spacing: 6, alignment: .leading) {
-            Text(app.name).font(size: 14, weight: "medium").color(.text).lineLimit(1)
-            Text(app.domain).font(size: 13).color(.secondary).lineLimit(1)
+            Label(text: app.name, role: .title).lineLimit(1)
+            Label(text: app.domain, role: .secondary).lineLimit(1)
         }
         Spacer()
         RowNext().padding(bottom: 2)
-    }.padding(leading: 14, top: 2, trailing: 14).frame(minHeight: 48).fillWidth().pressColor(.highlight).mask("row").id(app.id).accessibility(app.name, role: "button", value: app.domain).onTap { wallet.openConnectedApp(app.id) }
+    }.id(app.id).accessibility(app.name, role: "button", value: app.domain).onTap { emit("selected", app) }
 }
 
-Screen {
-    let apps = data.items
-    SectionGap().frame(height: 10)
-    Header(text: l10n("Wallet.ConnectedAppsController.ActiveConnections"))
-    Card {
-        if count(apps) > 1 {
-            Row(id: "disconnectAll") {
-                Image("icon.walletDisconnectAll").padding(top: 2, trailing: 10)
-                RowTitle(text: l10n("Wallet.ConnectedAppsController.DisconnectAllApps"), color: "red")
-                Spacer()
-            }.onTap {
-                wallet.confirm("disconnectAllConfirmed", l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmTitle"), l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmInfo"), l10n("Wallet.ConnectedAppsController.DisconnectAll"), l10n("Wallet.ConnectedAppsController.Cancel"))
+FormPage(sections: [["id": "apps", "header": l10n("Wallet.ConnectedAppsController.ActiveConnections"), "footer": l10n("Wallet.ConnectedAppsController.Footer")]]) {
+    slot section(s) {
+        Card {
+            if count(activeApps()) > 1 {
+                Row(id: "disconnectAll") {
+                    Icon(name: "theme:Wallet_DisconnectAll:red").padding(top: 2, trailing: 10)
+                    RowTitle(text: l10n("Wallet.ConnectedAppsController.DisconnectAllApps"), color: "red")
+                    Spacer()
+                }.onTap {
+                    if idle { confirmDisconnectAll() }
+                }
+                RowSeparator(inset: 40)
             }
-            RowSeparator(inset: 40)
-        }
-        List(spacing: 0) {
-            for app, i in apps key app.id {
-                if i > 0 { RowSeparator(inset: 40) }
-                AppRow(app: app)
+            List(spacing: 0) {
+                for app, i in activeApps() key app.id {
+                    if i > 0 { RowSeparator(inset: 40) }
+                    AppRow(app: app)
+                }
             }
         }
     }
-    Footer(text: l10n("Wallet.ConnectedAppsController.Footer"))
 }

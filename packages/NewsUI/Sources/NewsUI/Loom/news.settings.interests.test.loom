@@ -5,3 +5,39 @@ test "toggles topics and saves them" {
     tap("interest_1")
     expectCall("newsSettings.setInterests", args: [[2]])
 }
+
+test "draws a topic without an emoji field as its title alone" {
+    set(interests: ["selectedIds": [2], "categories": [["id": 1, "title": "Tech"], ["id": 2, "title": "Art", "emoji": "🎨", "emojiFileId": 5]]])
+    expect(element("interest_1").text == "Tech")
+    expect(contains(element("interest_2").text, "🎨"))
+    tap("interest_1")
+    expectCall("newsSettings.setInterests", args: [[2, 1]])
+}
+
+test "interest fetch retries after three and four and a half seconds" {
+    handle("appear")
+    advance(10)
+    expectCall("newsSettings.refreshInterests", count: 1)
+    advance(2989)
+    expectCall("newsSettings.refreshInterests", count: 1)
+    advance(20)
+    expectCall("newsSettings.refreshInterests", count: 2)
+    advance(4510)
+    expectCall("newsSettings.refreshInterests", count: 3)
+    expect(element("interestsFailedPage").exists)
+    handle("appear")
+    advance(10000)
+    expectCall("newsSettings.refreshInterests", count: 3)
+}
+
+test "an interest update stops retries and clears failure" {
+    handle("appear")
+    advance(10)
+    set(interests: ["categories": [["id": 1, "title": "Tech"]]])
+    advance(3020)
+    expectCall("newsSettings.refreshInterests", count: 2)
+    advance(6000)
+    expectCall("newsSettings.refreshInterests", count: 2)
+    expect(!element("interestsFailedPage").exists)
+    expect(element("interest_1").exists)
+}

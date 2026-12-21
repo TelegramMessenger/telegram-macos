@@ -2,7 +2,6 @@ import Foundation
 import QuartzCore
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import RangeSet
 import HLSPlayback
 
@@ -18,14 +17,6 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
             let action = self.action
             self.action = nil
             action?()
-        }
-    }
-
-    private final class ScheduledAction: HLSCancellable {
-        var isCancelled = false
-
-        func cancel() {
-            self.isCancelled = true
         }
     }
 
@@ -86,11 +77,7 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
                 guard let self else {
                     return
                 }
-                if case .Fetching(true, _) = status {
-                    self.levelStates[level].isFetching = true
-                } else {
-                    self.levelStates[level].isFetching = false
-                }
+                self.levelStates[level].isFetching = if case .Fetching(true, _) = status { true } else { false }
             }))
         }
     }
@@ -99,9 +86,7 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         for state in self.levelStates {
             state.rangesDisposable.dispose()
             state.statusDisposable.dispose()
-            for (_, waiter) in state.waiters {
-                waiter.fetch?.dispose()
-            }
+            state.waiters.values.forEach { $0.fetch?.dispose() }
         }
     }
 
@@ -124,13 +109,13 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
     }
 
     func schedule(after delay: Double, _ action: @escaping () -> Void) -> HLSCancellable {
-        let scheduled = ScheduledAction()
+        var isCancelled = false
         Queue.mainQueue().after(max(0.0, delay), {
-            if !scheduled.isCancelled {
+            if !isCancelled {
                 action()
             }
         })
-        return scheduled
+        return Cancellable { isCancelled = true }
     }
 
     func missingBytes(level: Int, range: Range<Int64>) -> Int64 {

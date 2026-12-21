@@ -1,19 +1,22 @@
-import Cocoa
-import TGUIKit
-import Postbox
-import TelegramCore
+import LoomAppKit
+import LoomUI
 import SwiftSignalKit
 import ChatUI
-import TelegramComponents
+import FeatureScreensUI
 import InputDataUI
 import ModelPreviewUI
-import ModelPreviewCore
 import EntertainmentUI
-import ExternalVideoUtils
+import TelegramMedia
 import GalleryUI
 
 extension ModelPreviewBubbleView: @retroactive ChatModelPreviewView {
-
+    public var slot: LoomViewSlot { LoomViewSlot(view) }
+    public func open(_ request: ChatModelPreviewOpenRequest) {
+        let viewer = ModelViewerRequest(path: request.path, fileName: request.fileName, mimeType: request.mimeType, fileSize: request.fileSize, canOpenExternally: request.canOpenExternally, showInFinder: request.showInFinder, saveAs: request.saveAs)
+        _ = LoomModalMorphContext.withSource({ [weak self] in self?.view }) {
+            LoomScreens.present("model.viewer", environment: telegramLoomUI, for: request.window, native: ["request": viewer])
+        }
+    }
 }
 
 private func mapChatMediaStickerPackPreviewSource(_ source: ChatMediaStickerPackPreviewSource) -> StickerPackPreviewSource {
@@ -26,9 +29,7 @@ private func mapChatMediaStickerPackPreviewSource(_ source: ChatMediaStickerPack
 }
 
 func installChatMediaUIHooks() {
-    var hooks = ChatMediaUIHooks(getAudioPlayer: { context in
-        return (context as? AccountContext)?.sharedContext.getAudioPlayer()
-    }, showQuickLookPreview: { context, media, stableId, delegate in
+    let hooks = ChatMediaUIHooks(getAudioPlayer: appAudioPlayer, showQuickLookPreview: { context, media, stableId, delegate in
         #if DEBUG
         if LoomDebugPreview.canOpen(media), let context = context as? AccountContext {
             LoomDebugPreview.open(context: context, media: media)
@@ -36,50 +37,17 @@ func installChatMediaUIHooks() {
         }
         #endif
         QuickLookPreview.current.show(context: context as! AccountContext, with: media, stableId: stableId, delegate)
-    }, makeStickerPackPreview: { context, peerId, references in
-        return StickerPackPreviewModalController(context as! AccountContext, peerId: peerId, references: references.map(mapChatMediaStickerPackPreviewSource))
+    }, presentStickerPack: { context, peerId, references, origin in
+        guard let preview = LoomScreens.modal("stickers.set", context: context, native: ["references": references.map(mapChatMediaStickerPackPreviewSource), "peerId": peerId as Any, "analyticsContext": origin as Any]) else { return false }
+        if let origin { preview.analyticsContext = origin }
+        LoomScreens.present(preview, for: context.window)
+        return true
     })
-    hooks.makeStickerPackPreviewWithContext = { context, peerId, references, analyticsContext in
-        return StickerPackPreviewModalController(context, peerId: peerId, references: references.map(mapChatMediaStickerPackPreviewSource), analyticsContext: analyticsContext)
-    }
     ChatMediaUIHooks.install(hooks)
-    ChatMediaUIHooks.isExternalVideoPlayable = { content in
-        return ExternalVideoLoader.isPlayable(content)
-    }
-    ChatMediaUIHooks.externalVideoPlayIcon = { content in
-        return ExternalVideoLoader.playIcon(content)
-    }
-    ChatMediaUIHooks.externalVideoIsFetching = { content in
-        return sharedVideoLoader.status(for: content)
-            |> map { status in
-                if case .fetching? = status {
-                    return true
-                }
-                return false
-            }
-            |> `catch` { _ in .single(false) }
-    }
-    ChatMediaUIHooks.fetchExternalVideo = { content in
-        _ = sharedVideoLoader.fetch(for: content).start()
-    }
-    installChatModelPreviewHooks()
     ChatComponentsHooks.detachedWindowReservedWidth = DetachedWindowControls.reservedWidth(in:)
-    ChatComponentsHooks.makeSendingClockProgress = { frame, face, hour, minute in
-        let view = SendingClockProgress(frame: frame)
-        view.set(frame: face, hour: hour, minute: minute)
-        return view
-    }
-}
-
-private func installChatModelPreviewHooks() {
     ChatModelPreviewHooks.install(ChatModelPreviewHooks(canPreview: { fileName, mimeType, fileSize in
         return ModelPreviewStore.shared.canPreview(fileName: fileName, mimeType: mimeType, fileSize: fileSize)
     }, makeView: {
-        return ModelPreviewBubbleView(frame: .zero)
-    }, open: { request in
-        let viewer = ModelViewerRequest(path: request.path, fileName: request.fileName, mimeType: request.mimeType, fileSize: request.fileSize, canOpenExternally: request.canOpenExternally, showInFinder: request.showInFinder, saveAs: request.saveAs)
-        if let controller = LoomScreens.modal("model.viewer", environment: telegramLoomUI, native: ["request": viewer]) {
-            showModal(with: controller, for: request.window, morphSource: request.morphSource)
-        }
+        return ModelPreviewBubbleView()
     }))
 }

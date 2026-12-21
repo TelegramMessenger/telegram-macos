@@ -20,17 +20,13 @@ enum ModelPreviewImportInterop {
                                      rowBytes: rowBytes, length: min(attribute.bufferSize, mesh.vertexBuffers[descriptor.bufferIndex].length)) else {
             return nil
         }
-        return mappedBytes(start: start, length: length, retaining: map)
+        return withExtendedLifetime(map) { Data(bytes: start, count: length) }
     }
 
     static func buffer(_ buffer: any MDLMeshBuffer, length: Int) -> Data? {
         guard length >= 0, length <= buffer.length else { return nil }
         guard length > 0 else { return Data() }
         let map = buffer.map()
-        return mappedBytes(start: map.bytes, length: length, retaining: map)
-    }
-
-    private static func mappedBytes(start: UnsafeMutableRawPointer, length: Int, retaining map: MDLMeshBufferMap) -> Data {
-        Data(bytesNoCopy: start, count: length, deallocator: .custom { _, _ in withExtendedLifetime(map) {} })
+        return withExtendedLifetime(map) { Data(bytes: map.bytes, count: length) }
     }
 }

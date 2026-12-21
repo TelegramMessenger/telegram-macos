@@ -11,13 +11,6 @@ final class PluginSoundCacheTests: XCTestCase {
         { source, id, modules in try LoomCompiler.compile(source, libraries: LoomPluginLibraries.declarations(), trust: .user, modules: modules, sourceID: id) }
     }
 
-    private func scratch() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("loom-sound-cache-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
-        return dir
-    }
-
     private func payload(seconds: Double, rate: Int, channels: Int, seed: Int) -> Data {
         let frames = Int(seconds * Double(rate))
         var samples = [Float](repeating: 0, count: frames * channels)
@@ -42,28 +35,19 @@ final class PluginSoundCacheTests: XCTestCase {
     }
 
     private func files(_ sounds: [String: Data], id: String = "org.example.farm") throws -> [String: Data] {
-        let manifest: [String: Any] = [
-            "format": 1, "id": id, "name": "Farm", "version": "1.0.0", "author": "Tests",
-            "minimumEngineVersion": "1.8.0",
-            "documents": ["main": "documents/main.loom"],
-            "permissions": [["id": "audio", "required": false, "reason": "Play the farm's sounds."]],
-            "extensions": [["id": "panel", "point": "settings", "document": "main", "title": "Farm"]],
-            "assetHashes": sounds.mapValues { LoomPluginPackage.sha256Hex($0) },
-        ]
-        var f: [String: Data] = ["documents/main.loom": Data("import audio\non invoke(input) {}\nText(\"farm\")".utf8)]
-        f["plugin.json"] = try JSONSerialization.data(withJSONObject: manifest, options: .sortedKeys)
+        var f = try pluginFixtureFiles(id: id, name: "Farm", source: "import audio\non invoke(input) {}\nText(\"farm\")", engine: "1.8.0",
+                                       permissions: pluginFixturePermissions(["audio"], reason: "Play the farm's sounds."),
+                                       entries: [["id": "panel", "point": "settings", "document": "main", "title": "Farm"]]) {
+            $0["assetHashes"] = sounds.mapValues { LoomPluginPackage.sha256Hex($0) }
+        }
         for (k, v) in sounds { f[k] = v }
         return f
     }
 
-    private func heapBytes() -> Int {
-        var stats = malloc_statistics_t()
-        malloc_zone_statistics(nil, &stats)
-        return Int(stats.size_in_use)
-    }
+    private func heapBytes() -> Int { var s = malloc_statistics_t(); malloc_zone_statistics(nil, &s); return Int(s.size_in_use) }
 
     func testInstalledSoundsAreMappedFromTheCacheAndLeaveWithThePlugin() throws {
-        let dir = try scratch()
+        let dir = try pluginTestDirectory(prefix: "loom-sound-cache-")
         let shapes = farm()
         var decodes = 0
         let saved = LoomPluginPackage.isolatedAudioDecoder
@@ -123,7 +107,7 @@ final class PluginSoundCacheTests: XCTestCase {
     }
 
     func testCorruptCacheFilesAreDecodedAgain() throws {
-        let dir = try scratch()
+        let dir = try pluginTestDirectory(prefix: "loom-sound-cache-")
         let cache = LoomPluginSoundCache(directory: dir)
         let hash = String(repeating: "a", count: 64)
         let good = payload(seconds: 0.2, rate: 48000, channels: 1, seed: 1)

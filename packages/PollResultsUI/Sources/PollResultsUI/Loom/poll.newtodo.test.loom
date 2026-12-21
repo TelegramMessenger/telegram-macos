@@ -1,24 +1,126 @@
 test "task field sits inside the row padding like the title field" {
+    expect(element("addTask").frame.height >= 32 && element("addTask").frame.height <= 72)
+    expect(contains([0, 16, 20], element("addTask").frame.x))
+    expect((element("addTask").frame.x == 16) == (element("addTask").frame.height == 38))
+    expect(element("addTask").frame.width == 400 - 2 * element("addTask").frame.x)
     expect(element("task.1").frame.x == element("title").frame.x)
-    expect(element("task.1").frame.x == 34)
-    expect(element("task.1").frame.width == 275)
+    expect(element("task.1").frame.x == element("addTask").frame.x + 14)
+    expect(element("task.1").frame.width == element("addTask").frame.width - 14 - 71)
 }
 
 test "task field ends before the clear button" {
+    expect(element("addTask").frame.height >= 32 && element("addTask").frame.height <= 72)
+    expect(contains([0, 16, 20], element("addTask").frame.x))
+    expect((element("addTask").frame.x == 16) == (element("addTask").frame.height == 38))
+    expect(element("remove.task.1").frame.width == 24)
     expect(element("task.1").frame.x + element("task.1").frame.width < element("remove.task.1").frame.x)
-    expect(element("remove.task.1").frame.x + element("remove.task.1").frame.width <= 366)
+    expect(element("remove.task.1").frame.x + element("remove.task.1").frame.width == 400 - element("addTask").frame.x - 14)
 }
 
 test "every task row keeps the same padding" {
     scenario("multi")
-    expect(element("task.1").frame.x == 34)
-    expect(element("task.2").frame.x == 34)
-    expect(element("task.2").frame.width == 275)
+    expect(element("addTask").frame.height >= 32 && element("addTask").frame.height <= 72)
+    expect(contains([0, 16, 20], element("addTask").frame.x))
+    expect((element("addTask").frame.x == 16) == (element("addTask").frame.height == 38))
+    expect(element("addTask").frame.width == 400 - 2 * element("addTask").frame.x)
+    expect(element("task.1").frame.x == element("addTask").frame.x + 14)
+    expect(element("task.2").frame.x == element("addTask").frame.x + 14)
+    expect(element("task.2").frame.width == element("addTask").frame.width - 14 - 71)
     expect(element("task.2").frame.x + element("task.2").frame.width < element("remove.task.2").frame.x)
 }
 
 test "read-only title and new task align in append mode" {
     scenario("append")
-    expect(element("title").frame.x == 34)
-    expect(element("task.2").frame.x == 34)
+    expect(element("addTask").frame.height >= 32 && element("addTask").frame.height <= 72)
+    expect(contains([0, 16, 20], element("addTask").frame.x))
+    expect((element("addTask").frame.x == 16) == (element("addTask").frame.height == 38))
+    expect(element("title").disabled)
+    expect(element("title").frame.x == element("addTask").frame.x + 14)
+    expect(element("task.2").frame.x == element("addTask").frame.x + 14)
+}
+
+test "task filter strips leading and trailing newlines and remaps UTF-16 entities" {
+    handle("input", args: ["task.1", "\n" + base64Decode("DQo=") + "😀 task\ninner" + base64Decode("4oCo") + "\n", [
+        ["type": "customEmoji", "offset": 3, "length": 2, "fileId": "7", "text": "😀"],
+        ["type": "bold", "offset": 6, "length": 10],
+        ["type": "italic", "offset": 0, "length": 18]
+    ]])
+    expect(state("tasks")[0].text == "😀 task\ninner")
+    expect(state("tasks")[0].entities == [
+        ["type": "customEmoji", "offset": 0, "length": 2, "fileId": "7", "text": "😀"],
+        ["type": "bold", "offset": 3, "length": 10],
+        ["type": "italic", "offset": 0, "length": 13]
+    ])
+
+    handle("input", args: ["task.1", "a\nb", [["type": "bold", "offset": 0, "length": 3]]])
+    expect(state("tasks")[0].text == "a\nb")
+    expect(state("tasks")[0].entities == [["type": "bold", "offset": 0, "length": 3]])
+
+    handle("input", args: ["task.1", "\n" + base64Decode("DQ==") + base64Decode("4oCp"), [["type": "bold", "offset": 0, "length": 3]]])
+    expect(state("tasks")[0].text == "")
+    expect(state("tasks")[0].entities == [])
+
+    handle("input", args: ["task.1", "", []])
+    expect(state("tasks")[0].text == "")
+    expect(state("tasks")[0].entities == [])
+}
+
+test "paste splits lines by unicode newlines, honors blank lines in limit, and truncates graphemes" {
+    handle("paste", args: ["task.1", "first" + base64Decode("DQo=") + "second" + base64Decode("DQo=") + "third"])
+    expect(count(state("tasks")) == 3)
+    expect(state("tasks")[0].text == "first")
+    expect(state("tasks")[1].text == "second")
+    expect(state("tasks")[2].text == "third")
+}
+
+test "paste honors task limit with CRLF blank lines and unicode separators" {
+    set(data: ["ready": true, "mode": "create", "title": nil, "titleEntities": [], "tasks": [], "titleLimit": 32, "taskTextLimit": 10, "taskLimit": 3, "othersCanComplete": nil, "othersCanAdd": nil, "premium": true, "focusedTaskId": nil])
+    handle("paste", args: ["task.1", "first" + base64Decode("DQo=") + "second" + base64Decode("DQo=") + "third"])
+    expect(count(state("tasks")) == 2)
+    expect(state("tasks")[0].text == "first")
+    expect(state("tasks")[1].text == "second")
+}
+
+test "paste splits unicode newlines and truncates emoji by grapheme" {
+    set(data: ["ready": true, "mode": "create", "title": nil, "titleEntities": [], "tasks": [], "titleLimit": 32, "taskTextLimit": 3, "taskLimit": 10, "othersCanComplete": nil, "othersCanAdd": nil, "premium": true, "focusedTaskId": nil])
+    handle("paste", args: ["task.1", "😀🎉🚀✨\n  hello  "])
+    expect(count(state("tasks")) == 2)
+    expect(state("tasks")[0].text == "😀🎉🚀")
+    expect(state("tasks")[1].text == "hel")
+}
+
+test "paste splits all unicode newline scalars" {
+    handle("paste", args: ["task.1", "a" + base64Decode("4oCo") + "b" + base64Decode("4oCp") + "c" + base64Decode("woU=") + "d" + base64Decode("Cw==") + "e" + base64Decode("DA==") + "f"])
+    expect(count(state("tasks")) == 6)
+    expect(state("tasks")[0].text == "a")
+    expect(state("tasks")[1].text == "b")
+    expect(state("tasks")[2].text == "c")
+    expect(state("tasks")[3].text == "d")
+    expect(state("tasks")[4].text == "e")
+    expect(state("tasks")[5].text == "f")
+}
+
+test "task filter strips CRLF-only leading and trailing line breaks" {
+    handle("input", args: ["task.1", base64Decode("DQo=") + "Task" + base64Decode("DQo="), [
+        ["type": "bold", "offset": 0, "length": 8],
+        ["type": "italic", "offset": 2, "length": 2]
+    ]])
+    expect(state("tasks")[0].text == "Task")
+    expect(state("tasks")[0].entities == [
+        ["type": "bold", "offset": 0, "length": 4],
+        ["type": "italic", "offset": 0, "length": 2]
+    ])
+
+    handle("input", args: ["task.1", base64Decode("DQo="), [["type": "bold", "offset": 0, "length": 2]]])
+    expect(state("tasks")[0].text == "")
+    expect(state("tasks")[0].entities == [])
+}
+
+test "creation returns a validated draft to the chat" {
+    handle("input", args: ["title", "Trip", []])
+    handle("input", args: ["task.1", "Pack", []])
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("ui.done", count: 1)
+    expectCall("messages.updateChecklist", count: 0)
 }

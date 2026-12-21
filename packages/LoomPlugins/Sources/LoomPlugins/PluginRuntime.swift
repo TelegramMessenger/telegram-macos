@@ -1,11 +1,47 @@
+import PlatformMac
 import AppKit
-import Foundation
 import LoomCompilerXPC
 import LoomCore
 import LoomStore
 import LoomTelegramAddons
 import LoomTelegramAPI
 import LoomUI
+
+func onMain(_ body: @escaping () -> Void) {
+    if Thread.isMainThread { body() } else { DispatchQueue.main.async(execute: body) }
+}
+
+func formatTemplate(_ template: String, args: [String]) -> String {
+    var result = "", index = template.startIndex, nextArg = 0
+    while index < template.endIndex {
+        let ch = template[index]
+        if ch == "%", let second = template.index(index, offsetBy: 1, limitedBy: template.endIndex), second < template.endIndex {
+            let next = template[second]
+            if next == "%" { result.append("%"); index = template.index(after: second); continue }
+            if next == "@" || next == "d" {
+                result.append(nextArg < args.count ? args[nextArg] : "")
+                nextArg += 1
+                index = template.index(after: second)
+                continue
+            }
+        }
+        if ch == "{", let close = template[index...].firstIndex(of: "}"),
+           let pos = Int(template[template.index(after: index)..<close]), args.indices.contains(pos) {
+            result.append(args[pos])
+            index = template.index(after: close)
+            continue
+        }
+        result.append(ch)
+        index = template.index(after: index)
+    }
+    return result
+}
+
+extension LoomView {
+    func publish(_ values: [String: Value]) {
+        for (key, value) in values { publish(key, value) }
+    }
+}
 
 public struct LoomPluginGesture: Equatable {
     public let token: UUID
@@ -38,7 +74,7 @@ public final class LoomPluginRuntime {
     public var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     public weak var hostImageProvider: LoomPluginHostImageProvider?
     public var composerBackend: (() -> LoomPluginComposerBackend?)?
-    public var currentEvent: () -> NSEvent? = { NSApp.currentEvent }
+    public var currentEvent: () -> NSEvent? = { Platform.current.input.nativeEvent }
     var composerLayoutChanged: (() -> Void)?
     public var inputCaptureHint: String?
     public var nowProvider: () -> Date = Date.init
@@ -50,9 +86,9 @@ public final class LoomPluginRuntime {
     public var appLocale: () -> Locale = { .current }
     public let sockets = LoomPluginSockets()
     private var botLimiter = LoomPluginBotLimiter()
-    private let backend: () -> TelegramReadBackend?
-    private let writeBackend: () -> TelegramWriteBackend?
-    private lazy var sharedUpstream = PluginSharedUpstreamBackend(owner: self)
+    fileprivate let backend: () -> TelegramReadBackend?
+    fileprivate let writeBackend: () -> TelegramWriteBackend?
+    fileprivate lazy var sharedUpstream: TelegramReadBackend = PluginSharedUpstreamBackend(owner: self)
     let allowsNetwork: Bool
     private var sessions: [WeakSession] = []
     private var timers: [String: Timer] = [:]
@@ -100,11 +136,7 @@ public final class LoomPluginRuntime {
         }
         writeJournal.onEntry = { [weak registry] entry in
             let allowed = entry.decision == .executed || entry.decision == .undone
-            let record = { [weak registry] in
-                registry?.access(entry.pluginId, permission: entry.permission.rawValue, operation: entry.operation.rawValue, allowed: allowed)
-            }
-            if Thread.isMainThread { record() }
-            else { DispatchQueue.main.async { record() } }
+            onMain { registry?.access(entry.pluginId, permission: entry.permission.rawValue, operation: entry.operation.rawValue, allowed: allowed) }
         }
         refreshTimers()
     }
@@ -295,10 +327,44 @@ public final class LoomPluginRuntime {
         sessions.compactMap(\.value).filter { $0.id == id && $0.active }
     }
 
+    private func acquirePrompt() -> UUID? {
+        guard pendingPrompt == nil else { return nil }
+        let prompt = UUID()
+        pendingPrompt = prompt
+        return prompt
+    }
+
+    private func releasePrompt(_ prompt: UUID) -> Bool {
+        guard pendingPrompt == prompt else { return false }
+        pendingPrompt = nil
+        return true
+    }
+
+    private func runPrompt<T>(prepare: () -> Void = {}, _ present: (@escaping (T) -> Void) -> Void,
+                              then handle: @escaping (LoomPluginRuntime, T) -> Void) -> Bool {
+        guard let prompt = acquirePrompt() else { return false }
+        prepare()
+        present { [weak self] value in
+            guard let self, self.releasePrompt(prompt) else { return }
+            handle(self, value)
+        }
+        return true
+    }
+
+    private func notifySessions(_ id: String, _ body: (LoomPluginSession) -> Void) {
+        for item in sessions where item.value?.id == id { item.value.map(body) }
+    }
+
+    private func sanitizePayload(_ payload: Value?, limit: Int, session: LoomPluginSession) -> Value? {
+        guard let payload, payload != .null else { return .null }
+        guard LoomRuntimeLimits.fitsValueBudget([payload], maximum: limit) else { return nil }
+        return PluginReadBackend.visible(payload, canSeePeer: session.canSeePeer)
+    }
+
     func grantFromSettings(_ grant: String, record: LoomPluginRecord) throws {
         guard available else { throw LoomPluginError.unavailable("Plugins are unavailable") }
         try registry.allow(grant, plugin: record.manifest.id, digest: record.digest, whileDisabled: true)
-        for session in sessions(plugin: record.manifest.id) { session.permissionsChanged() }
+        notifySessions(record.manifest.id) { $0.permissionsChanged() }
     }
 
     public func requestGrant(_ id: String, grant: String, completion: @escaping (Bool) -> Void) {
@@ -307,15 +373,12 @@ public final class LoomPluginRuntime {
             return
         }
         if record.grants.contains(grant) { completion(true); return }
-        guard pendingPrompt == nil, let requestPermission else { completion(false); return }
-        let prompt = UUID()
-        pendingPrompt = prompt
+        guard let requestPermission, let prompt = acquirePrompt() else { completion(false); return }
         requestPermission(record, grant) { [weak self] allowed in
-            guard let self, self.pendingPrompt == prompt else { completion(false); return }
-            self.pendingPrompt = nil
+            guard let self, self.releasePrompt(prompt) else { completion(false); return }
             guard allowed, self.available else { completion(false); return }
             do { try self.registry.allow(grant, plugin: id, digest: record.digest) } catch { completion(false); return }
-            for item in self.sessions where item.value?.id == id { item.value?.permissionsChanged() }
+            self.notifySessions(id) { $0.permissionsChanged() }
             completion(true)
         }
     }
@@ -345,27 +408,29 @@ public final class LoomPluginRuntime {
         refreshTimers()
     }
 
-    public func newMessage(_ message: LoomPluginMessage) {
-        let timestamp = Int(Date().timeIntervalSince1970)
-        dispatchEvent(TelegramEvent(
-            kind: .newMessage, timestamp: timestamp, peerId: TelegramReadPeerID(message.peer.id),
-            messageId: TelegramReadMessageID(message.id),
-            payload: TelegramEventRecords.newMessage(timestamp: timestamp, peerId: message.peer.id,
-                                                     messageId: message.id, message: .null)
-        ))
+    private func isEventVisible(_ event: TelegramEvent) -> Bool {
+        if let peerId = event.peerId {
+            guard peerId.namespace != 3, let peer = LoomPluginPeer(peerId.string), isPeerVisible(peer) else { return false }
+        }
+        if let messageId = event.messageId {
+            guard messageId.namespace != 2, messageId.peer.namespace != 3,
+                  let peer = LoomPluginPeer(messageId.peer.string), isPeerVisible(peer) else { return false }
+        }
+        return true
+    }
+
+    private func admitBackgroundEvent(pluginID: String, dispatchKey: String, now: TimeInterval) -> Bool {
+        var history = (backgroundEventHistory[pluginID] ?? []).filter { now - $0 < 60 }
+        guard history.count < 30 else { return false }
+        history.append(now)
+        backgroundEventHistory[pluginID] = history
+        lastMessageDispatch[dispatchKey] = now
+        return true
     }
 
     public func dispatchEvent(_ event: TelegramEvent) {
-        guard available, !suspended else { return }
-        if let peerId = event.peerId {
-            if peerId.namespace == 3 { return }
-            guard let peer = LoomPluginPeer(peerId.string), isPeerVisible(peer) else { return }
-        }
-        if let messageId = event.messageId {
-            if messageId.namespace == 2 || messageId.peer.namespace == 3 { return }
-            guard let peer = LoomPluginPeer(messageId.peer.string), isPeerVisible(peer) else { return }
-        }
-        guard LoomRuntimeLimits.fitsValueBudget([event.payload], maximum: 64 * 1024),
+        guard available, !suspended, isEventVisible(event),
+              LoomRuntimeLimits.fitsValueBudget([event.payload], maximum: 64 * 1024),
               let filtered = eventVisibility.filterEventPayload(event.payload, kind: event.kind),
               let payload = PluginReadBackend.visible(filtered, canSeePeer: { identifier in
                   LoomPluginPeer(identifier).map(isPeerVisible) ?? false
@@ -398,47 +463,23 @@ public final class LoomPluginRuntime {
                     pendingNewMessages[dispatchKey] = entryBatch
                 }
                 if pendingNewMessageTimers[dispatchKey] == nil {
-                    let delay = max(0.05, 1.0 - elapsed)
-                    let work = DispatchWorkItem { [weak self] in
-                        self?.flushEventBatch(for: dispatchKey)
-                    }
+                    let work = DispatchWorkItem { [weak self] in self?.flushEventBatch(for: dispatchKey) }
                     pendingNewMessageTimers[dispatchKey] = work
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, 1.0 - elapsed), execute: work)
                 }
                 continue
             }
-            guard elapsed >= 1 else { continue }
-            var history = (backgroundEventHistory[item.pluginID] ?? []).filter { now - $0 < 60 }
-            guard history.count < 30 else { continue }
-            history.append(now)
-            backgroundEventHistory[item.pluginID] = history
-            lastMessageDispatch[dispatchKey] = now
-            let batch = point == .newMessage ? [visibleEvent] : []
-            runBackground(item, context: .event(point, visibleEvent, batch: batch))
-        }
-    }
-
-    public func flushPendingEventBatches() {
-        for key in Array(pendingNewMessages.keys) {
-            flushEventBatch(for: key)
+            guard elapsed >= 1, admitBackgroundEvent(pluginID: item.pluginID, dispatchKey: dispatchKey, now: now) else { continue }
+            runBackground(item, context: .event(point, visibleEvent, batch: point == .newMessage ? [visibleEvent] : []))
         }
     }
 
     private func flushEventBatch(for dispatchKey: String) {
         pendingNewMessageTimers.removeValue(forKey: dispatchKey)?.cancel()
         guard available, !suspended, let queued = pendingNewMessages.removeValue(forKey: dispatchKey) else { return }
-        let visibleEvents = queued.events.filter { event in
-            if let peerId = event.peerId, let peer = LoomPluginPeer(peerId.string), !isPeerVisible(peer) { return false }
-            if let msgId = event.messageId, let peer = LoomPluginPeer(msgId.peer.string), !isPeerVisible(peer) { return false }
-            return true
-        }
-        guard let first = visibleEvents.first else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        var history = (backgroundEventHistory[queued.item.pluginID] ?? []).filter { now - $0 < 60 }
-        guard history.count < 30 else { return }
-        history.append(now)
-        backgroundEventHistory[queued.item.pluginID] = history
-        lastMessageDispatch[dispatchKey] = now
+        let visibleEvents = queued.events.filter(isEventVisible)
+        guard let first = visibleEvents.first,
+              admitBackgroundEvent(pluginID: queued.item.pluginID, dispatchKey: dispatchKey, now: ProcessInfo.processInfo.systemUptime) else { return }
         runBackground(queued.item, context: .event(.newMessage, first, batch: Array(visibleEvents.prefix(16))))
     }
 
@@ -530,9 +571,6 @@ public final class LoomPluginRuntime {
         !eventVisibility.isPrivate && !eventVisibility.hidesPeer(peerId)
     }
 
-    fileprivate func makeBackend() -> TelegramReadBackend? { backend() }
-    fileprivate func makeWriteBackend() -> TelegramWriteBackend? { writeBackend() }
-
     fileprivate func callBot(_ session: LoomPluginSession, args: [Value], call: LoomCall) {
         let pluginID = session.id
         guard allowsNetwork, !session.context.point.background, session.manifest.bot != nil,
@@ -566,9 +604,7 @@ public final class LoomPluginRuntime {
             case let .failure(failure): call.fail(failure.value)
             }
         }
-        let cancel = transport.call(request) { result in
-            if Thread.isMainThread { finish(result) } else { DispatchQueue.main.async { finish(result) } }
-        }
+        let cancel = transport.call(request) { result in onMain { finish(result) } }
         if finished { cancel() } else { cancelTransport = cancel }
         DispatchQueue.main.asyncAfter(deadline: .now() + request.timeout) {
             finish(.failure(LoomPluginBotFailure(.network, "The bot didn't answer in \(Int(request.timeout)) seconds")))
@@ -577,55 +613,40 @@ public final class LoomPluginRuntime {
             DispatchQueue.main.async { finish(.failure(LoomPluginBotFailure(.network, "Cancelled"))) }
         }
     }
-    fileprivate func sharedBackend() -> TelegramReadBackend { sharedUpstream }
 
     fileprivate func ask(_ session: LoomPluginSession, grant: String, call: LoomCall) {
         guard !session.context.point.background, session.active, let record = registry.record(session.id),
               record.manifest.requestedGrants.contains(grant) else { call.fail(.string("undeclaredPermission")); return }
         if session.allows(grant) { call.reply(.bool(true)); return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard pendingPrompt == nil, now - (lastPrompt[session.id] ?? -.infinity) >= 15,
-              let requestPermission else { call.fail(.string("promptUnavailable")); return }
-        let prompt = UUID()
-        lastPrompt[session.id] = now
-        pendingPrompt = prompt
-        requestPermission(record, grant) { [weak self, weak session] allowed in
-            guard let self, self.pendingPrompt == prompt else { return }
-            self.pendingPrompt = nil
-            guard let session, session.active, !call.isCancelled else { return }
-            if allowed {
-                do { try self.registry.allow(grant, plugin: session.id, digest: session.digest) }
-                catch { call.fail(.string("permissionUnavailable")); return }
-                for item in self.sessions where item.value?.id == session.id { item.value?.permissionsChanged() }
-            }
-            call.reply(.bool(allowed))
-        }
+        guard now - (lastPrompt[session.id] ?? -.infinity) >= 15, let requestPermission,
+              runPrompt(prepare: { lastPrompt[session.id] = now }, { requestPermission(record, grant, $0) },
+                        then: { [weak session] runtime, allowed in
+                  guard let session, session.active, !call.isCancelled else { return }
+                  if allowed {
+                      do { try runtime.registry.allow(grant, plugin: session.id, digest: session.digest) }
+                      catch { call.fail(.string("permissionUnavailable")); return }
+                      runtime.notifySessions(session.id) { $0.permissionsChanged() }
+                  }
+                  call.reply(.bool(allowed))
+              }) else { call.fail(.string("promptUnavailable")); return }
     }
 
     fileprivate func confirm(_ session: LoomPluginSession, title: String, message: String, button: String, destructive: Bool, call: LoomCall) {
         guard !session.context.point.background, session.active, let record = registry.record(session.id) else {
-            call.fail(.string("confirmUnavailable"))
-            return
+            call.fail(.string("confirmUnavailable")); return
         }
         guard LoomPluginManifest.display(title, limit: 120),
               LoomPluginManifest.multilineDisplay(message, limit: 400),
               LoomPluginManifest.display(button, limit: 40) else {
-            call.fail(.string("invalidConfirmation"))
-            return
+            call.fail(.string("invalidConfirmation")); return
         }
-        guard pendingPrompt == nil, let confirmAction else {
-            call.fail(.string("confirmUnavailable"))
-            return
-        }
-        let prompt = UUID()
-        pendingPrompt = prompt
-        confirmAction(record, title, message, button, destructive) { [weak self, weak session] allowed in
-            guard let self, self.pendingPrompt == prompt else { return }
-            self.pendingPrompt = nil
-            guard let session, session.active, !call.isCancelled else { return }
-            self.registry.access(session.id, permission: "confirm", operation: "plugin.confirm", allowed: allowed)
-            call.reply(.bool(allowed))
-        }
+        guard let confirmAction,
+              runPrompt({ confirmAction(record, title, message, button, destructive, $0) }, then: { [weak session] runtime, allowed in
+                  guard let session, session.active, !call.isCancelled else { return }
+                  runtime.registry.access(session.id, permission: "confirm", operation: "plugin.confirm", allowed: allowed)
+                  call.reply(.bool(allowed))
+              }) else { call.fail(.string("confirmUnavailable")); return }
     }
 
     fileprivate func confirmMutation(_ session: LoomPluginSession, fields: [TelegramWritePreviewField],
@@ -648,18 +669,14 @@ public final class LoomPluginRuntime {
         localWrites.removeAll()
         let session = localWriteSession
         localWriteSession = nil
-        guard let session, session.active, available, privacyGeneration == generation, pendingPrompt == nil,
-              let plugin = registry.record(session.id), let confirmLocalWrite else {
+        guard let session, session.active, available, privacyGeneration == generation,
+              let plugin = registry.record(session.id), let confirmLocalWrite,
+              runPrompt({ confirmLocalWrite(plugin, writes.flatMap(\.fields), $0) }, then: { [weak session] runtime, allowed in
+                  let apply = allowed && session?.active == true && runtime.available && runtime.privacyGeneration == generation
+                  for write in writes { write.complete(apply) }
+              }) else {
             for write in writes { write.complete(false) }
             return
-        }
-        let prompt = UUID()
-        pendingPrompt = prompt
-        confirmLocalWrite(plugin, writes.flatMap(\.fields)) { [weak self, weak session] allowed in
-            guard let self, self.pendingPrompt == prompt else { return }
-            self.pendingPrompt = nil
-            let apply = allowed && session?.active == true && self.available && self.privacyGeneration == generation
-            for write in writes { write.complete(apply) }
         }
     }
 
@@ -681,20 +698,13 @@ public final class LoomPluginRuntime {
 
     fileprivate func panel(_ session: LoomPluginSession, entryID: String, payload: Value?) {
         guard !session.context.point.background, session.active, let record = registry.record(session.id),
-              let entry = record.manifest.extensions.first(where: { $0.id == entryID }) else { return }
-        let sanitizedPayload: Value?
-        if let payload, payload != .null {
-            guard LoomRuntimeLimits.fitsValueBudget([payload], maximum: 4 * 1024),
-                  let visible = PluginReadBackend.visible(payload, canSeePeer: session.canSeePeer) else { return }
-            sanitizedPayload = visible
-        } else {
-            sanitizedPayload = nil
-        }
+              let entry = record.manifest.extensions.first(where: { $0.id == entryID }),
+              let sanitized = sanitizePayload(payload, limit: 4 * 1024, session: session) else { return }
+        let sanitizedPayload = sanitized == .null ? nil : sanitized
         let message = session.context.message.flatMap { session.canSeePeer($0.peer.id) ? $0 : nil }
         let context: LoomPluginContext
         switch entry.point {
-        case .floatingPanel:
-            context = .floatingPanel(session.context.peer, message: message, payload: sanitizedPayload)
+        case .floatingPanel: context = .floatingPanel(session.context.peer, message: message, payload: sanitizedPayload)
         case .sidePanel:
             guard let peer = session.context.peer else { return }
             context = .sidePanel(peer, message: message, payload: sanitizedPayload)
@@ -712,12 +722,8 @@ public final class LoomPluginRuntime {
             registry.access(session.id, permission: grant, operation: "open." + point.rawValue, allowed: false)
             return
         }
-        var sanitizedPayload: Value?
-        if let payload, payload != .null {
-            guard LoomRuntimeLimits.fitsValueBudget([payload], maximum: 4 * 1024),
-                  let visible = PluginReadBackend.visible(payload, canSeePeer: session.canSeePeer) else { return }
-            sanitizedPayload = visible
-        }
+        guard let sanitized = sanitizePayload(payload, limit: 4 * 1024, session: session) else { return }
+        let sanitizedPayload = sanitized == .null ? nil : sanitized
         let peer = session.context.peer.flatMap { session.canSeePeer($0.id) ? $0 : nil }
         let context: LoomPluginContext = point == .page ? .page(peer, payload: sanitizedPayload) : .modal(peer, payload: sanitizedPayload)
         showSurface?(LoomPluginContribution(pluginID: session.id, entry: entry), context, gesture)
@@ -756,29 +762,19 @@ public final class LoomPluginRuntime {
     fileprivate func openURL(_ session: LoomPluginSession, raw: String, call: LoomCall) {
         guard !session.context.point.background, session.checkCallBudget(), let record = registry.record(session.id),
               session.context.peer.map({ session.canSeePeer($0.id) }) ?? true, let url = Self.validatedExternalURL(raw),
-              pendingPrompt == nil, let openURLAction else {
-            call.reply(.bool(false))
-            return
-        }
+              pendingPrompt == nil, let openURLAction else { call.reply(.bool(false)); return }
         let linkGrant = Self.linkGrant(for: url, grants: record.grants)
-        guard linkGrant.map({ session.authorize($0, "plugin.openURL.destination") }) == true,
-              !Self.isTelegramLink(url) || telegramLinkAllowed?(url) == true else {
-            call.reply(.bool(false))
-            return
-        }
-        let prompt = UUID()
-        pendingPrompt = prompt
         let generation = privacyGeneration
-        openURLAction(record, url) { [weak self, weak session] allowed in
-            guard let self, self.pendingPrompt == prompt else { return }
-            self.pendingPrompt = nil
-            guard let session, session.active, self.available, !call.isCancelled,
-                  session.context.peer.map({ session.canSeePeer($0.id) }) ?? true,
-                  self.privacyGeneration == generation else { call.reply(.bool(false)); return }
-            self.registry.access(session.id, permission: "navigation", operation: "plugin.openURL", allowed: allowed)
-            guard allowed, let openApprovedURL = self.openApprovedURL else { call.reply(.bool(false)); return }
-            openApprovedURL(url, call)
-        }
+        guard linkGrant.map({ session.authorize($0, "plugin.openURL.destination") }) == true,
+              !Self.isTelegramLink(url) || telegramLinkAllowed?(url) == true,
+              runPrompt({ openURLAction(record, url, $0) }, then: { [weak session] runtime, allowed in
+                  guard let session, session.active, runtime.available, !call.isCancelled,
+                        session.context.peer.map({ session.canSeePeer($0.id) }) ?? true,
+                        runtime.privacyGeneration == generation else { call.reply(.bool(false)); return }
+                  runtime.registry.access(session.id, permission: "navigation", operation: "plugin.openURL", allowed: allowed)
+                  guard allowed, let openApprovedURL = runtime.openApprovedURL else { call.reply(.bool(false)); return }
+                  openApprovedURL(url, call)
+              }) else { call.reply(.bool(false)); return }
     }
 
     static func linkGrant(for url: URL, grants: Set<String>) -> String? {
@@ -821,17 +817,12 @@ public final class LoomPluginRuntime {
     }
 
     fileprivate func signalOverlays(_ session: LoomPluginSession, name: String, payload: Value?) {
-        guard available, session.active, LoomPluginManifest.identifier(name.lowercased()), name.utf8.count <= 48 else { return }
-        var sanitized: Value = .null
-        if let payload, payload != .null {
-            guard LoomRuntimeLimits.fitsValueBudget([payload], maximum: LoomPluginLimits.overlaySignalBytes),
-                  let visible = PluginReadBackend.visible(payload, canSeePeer: session.canSeePeer) else { return }
-            sanitized = visible
-        }
-        let targets = sessions.compactMap { item -> WeakSession? in
+        guard available, session.active, LoomPluginManifest.identifier(name.lowercased()), name.utf8.count <= 48,
+              let sanitized = sanitizePayload(payload, limit: LoomPluginLimits.overlaySignalBytes, session: session) else { return }
+        let targets = sessions.filter { item in
             guard let overlay = item.value, overlay !== session, overlay.id == session.id, overlay.active,
-                  overlay.context.point == .overlay else { return nil }
-            return item
+                  overlay.context.point == .overlay else { return false }
+            return true
         }
         guard !targets.isEmpty else { return }
         let now = uptime()
@@ -844,10 +835,6 @@ public final class LoomPluginRuntime {
         DispatchQueue.main.async {
             for target in targets { target.value?.receiveOverlaySignal(name, sanitized) }
         }
-    }
-
-    public func hasOpenOverlay(plugin id: String) -> Bool {
-        sessions.contains { $0.value?.id == id && $0.value?.active == true && $0.value?.context.point == .overlay }
     }
 
     fileprivate func copyText(_ session: LoomPluginSession, text: String) {
@@ -865,8 +852,7 @@ public final class LoomPluginRuntime {
         if let copyTextAction {
             copied = copyTextAction(text)
         } else {
-            NSPasteboard.general.clearContents()
-            copied = NSPasteboard.general.setString(text, forType: .string)
+            copied = Platform.current.pasteboard.copy(text)
         }
         registry.access(session.id, permission: "clipboard", operation: "plugin.copyText", allowed: copied)
     }
@@ -874,31 +860,16 @@ public final class LoomPluginRuntime {
     fileprivate func snapshot(_ session: LoomPluginSession, viewId: String?, scale: Double?, call: LoomCall) {
         let grant = LoomPluginManifest.sharePermission
         guard available, !session.context.point.background, session.context.point != .overlay, session.active,
-              let view = session.liveView, session.authorize(grant, "plugin.snapshot") else {
-            call.reply(.null)
-            return
-        }
-        let now = uptime()
-        let pluginID = session.id
-        let digest = session.digest
-        guard snapshots.admits(plugin: pluginID, now: now) else {
-            call.reply(.null)
-            return
-        }
+              let view = session.liveView, session.authorize(grant, "plugin.snapshot") else { call.reply(.null); return }
+        let now = uptime(), pluginID = session.id, digest = session.digest
+        guard snapshots.admits(plugin: pluginID, now: now) else { call.reply(.null); return }
         snapshots.begin(plugin: pluginID, now: now)
         DispatchQueue.main.async { [weak self, weak session, weak view] in
             guard let self else { return }
-            guard self.available, let session, session.active, let view, session.liveView === view, !call.isCancelled else {
-                self.snapshots.end(plugin: pluginID)
-                call.reply(.null)
-                return
-            }
+            let fail = { self.snapshots.end(plugin: pluginID); call.reply(.null) }
+            guard self.available, let session, session.active, let view, session.liveView === view, !call.isCancelled else { fail(); return }
             view.updateNow()
-            guard let image = LoomPluginSnapshotCapture.image(of: view, elementID: viewId, scale: scale) else {
-                self.snapshots.end(plugin: pluginID)
-                call.reply(.null)
-                return
-            }
+            guard let image = LoomPluginSnapshotCapture.image(of: view, elementID: viewId, scale: scale) else { fail(); return }
             DispatchQueue.global(qos: .userInitiated).async {
                 let png = LoomPluginSnapshotCapture.png(image)
                 let preview = LoomPluginSnapshotCapture.preview(image)
@@ -907,10 +878,7 @@ public final class LoomPluginRuntime {
                     self.snapshots.end(plugin: pluginID)
                     guard let png, let preview, png.count <= LoomPluginLimits.snapshotBytes, self.available,
                           let session, session.active, !call.isCancelled,
-                          self.registry.record(pluginID)?.digest == digest else {
-                        call.reply(.null)
-                        return
-                    }
+                          self.registry.record(pluginID)?.digest == digest else { call.reply(.null); return }
                     self.finishSnapshot(png, preview: preview, plugin: pluginID, digest: digest, call: call)
                 }
             }
@@ -920,8 +888,7 @@ public final class LoomPluginRuntime {
     private func finishSnapshot(_ png: Data, preview: CGImage, plugin pluginID: String, digest: String, call: LoomCall) {
         let handle = snapshots.insert(png, preview: preview, plugin: pluginID, digest: digest, now: uptime())
         DispatchQueue.main.asyncAfter(deadline: .now() + LoomPluginLimits.snapshotLifetime + 1) { [weak self] in
-            guard let self else { return }
-            self.snapshots.purge(now: self.uptime())
+            self.map { $0.snapshots.purge(now: $0.uptime()) }
         }
         call.reply(.string(handle))
     }
@@ -930,38 +897,27 @@ public final class LoomPluginRuntime {
         let grant = LoomPluginManifest.sharePermission
         guard available, !session.context.point.background, session.context.point != .overlay, session.active,
               let view = session.liveView, let record = registry.record(session.id), let shareAction,
-              session.authorize(grant, "plugin.share.content") else {
-            call.reply(.bool(false))
-            return
-        }
-        let now = uptime()
-        let pluginID = session.id
-        let digest = session.digest
-        let actions = view.runtime.userActions
-        let snapshots = self.snapshots
+              session.authorize(grant, "plugin.share.content") else { call.reply(.bool(false)); return }
+        let now = uptime(), pluginID = session.id, digest = session.digest, actions = view.runtime.userActions, snapshots = self.snapshots
         guard actions > 0, actions != session.lastShareAction,
               ProcessInfo.processInfo.systemUptime - view.runtime.userActionUptime <= LoomPluginLimits.shareActionWindow,
               now - (lastShareCancel[pluginID] ?? -.infinity) >= LoomPluginLimits.shareCancelCooldown,
               pendingPrompt == nil,
-              let request = LoomPluginShareRequest(content, pluginName: record.manifest.name, snapshot: { handle in
-                  snapshots.item(handle, plugin: pluginID, digest: digest, now: now)
-              }, peer: { peer in
-                  (session.allows("chats.read") || session.allows("messages.read")) && session.canSeePeer(peer.id)
+              let request = LoomPluginShareRequest(content, snapshot: {
+                  snapshots.item($0, plugin: pluginID, digest: digest, now: now)
+              }, peer: {
+                  (session.allows("chats.read") || session.allows("messages.read")) && session.canSeePeer($0.id)
+              }),
+              runPrompt(prepare: { session.lastShareAction = actions }, { shareAction(record, request, $0) },
+                        then: { [weak session] runtime, sent in
+                  if !sent { runtime.lastShareCancel[pluginID] = runtime.uptime() }
+                  runtime.registry.access(pluginID, permission: grant, operation: "plugin.share", allowed: sent)
+                  guard let session, session.active, !call.isCancelled else { return }
+                  call.reply(.bool(sent))
               }) else {
             registry.access(pluginID, permission: grant, operation: "plugin.share", allowed: false)
             call.reply(.bool(false))
             return
-        }
-        session.lastShareAction = actions
-        let prompt = UUID()
-        pendingPrompt = prompt
-        shareAction(record, request) { [weak self, weak session] sent in
-            guard let self, self.pendingPrompt == prompt else { return }
-            self.pendingPrompt = nil
-            if !sent { self.lastShareCancel[pluginID] = self.uptime() }
-            self.registry.access(pluginID, permission: grant, operation: "plugin.share", allowed: sent)
-            guard let session, session.active, !call.isCancelled else { return }
-            call.reply(.bool(sent))
         }
     }
 
@@ -970,44 +926,30 @@ public final class LoomPluginRuntime {
         let failed = Value.string(LoomPluginPaymentStatus.failed.rawValue)
         guard available, allowsNetwork, !session.context.point.background, session.context.point != .overlay, session.active,
               let view = session.liveView, let record = registry.record(session.id), let bot = record.manifest.bot,
-              let paymentBackend, session.authorize(grant, "plugin.pay") else {
-            call.reply(failed)
-            return
-        }
-        let pluginID = session.id
-        let digest = session.digest
-        let actions = view.runtime.userActions
+              let paymentBackend, session.authorize(grant, "plugin.pay") else { call.reply(failed); return }
+        let pluginID = session.id, digest = session.digest, actions = view.runtime.userActions
         guard actions > 0, actions != session.lastPayAction,
               ProcessInfo.processInfo.systemUptime - view.runtime.userActionUptime <= LoomPluginPayments.actionWindow,
               uptime() - (lastPaymentCancel[pluginID] ?? -.infinity) >= LoomPluginPayments.cancelCooldown,
-              pendingPrompt == nil,
-              let slug = link?.asString.flatMap(LoomPluginPayments.slug) else {
+              let slug = link?.asString.flatMap(LoomPluginPayments.slug),
+              let prompt = acquirePrompt() else {
             registry.access(pluginID, permission: grant, operation: "plugin.pay", allowed: false)
             call.reply(failed)
             return
         }
         session.lastPayAction = actions
-        let prompt = UUID()
-        pendingPrompt = prompt
         let request = LoomPluginPaymentRequest(pluginID: pluginID, pluginName: record.manifest.name, slug: slug, bot: bot)
         let finish: (LoomPluginPaymentStatus) -> Void = { [weak self] status in
-            guard let self, self.pendingPrompt == prompt else { return }
-            self.pendingPrompt = nil
+            guard let self, self.releasePrompt(prompt) else { return }
             if status == .cancelled { self.lastPaymentCancel[pluginID] = self.uptime() }
             self.registry.access(pluginID, permission: grant, operation: "plugin.pay", allowed: status == .paid)
-            guard !call.isCancelled else { return }
-            call.reply(.string(status.rawValue))
+            if !call.isCancelled { call.reply(.string(status.rawValue)) }
         }
         _ = LoomPluginPayments.check(slug: slug, bot: bot, backend: paymentBackend) { [weak self, weak session] refusal in
             guard let self, self.pendingPrompt == prompt else { return }
             guard refusal == nil, self.available, let session, session.active, !call.isCancelled,
-                  self.registry.record(pluginID)?.digest == digest, session.allows(grant) else {
-                finish(.failed)
-                return
-            }
-            paymentBackend.present(request) { status in
-                if Thread.isMainThread { finish(status) } else { DispatchQueue.main.async { finish(status) } }
-            }
+                  self.registry.record(pluginID)?.digest == digest, session.allows(grant) else { finish(.failed); return }
+            paymentBackend.present(request) { status in onMain { finish(status) } }
         }
     }
 
@@ -1093,29 +1035,19 @@ public final class LoomPluginRuntime {
             }
             if seen.insert(peer.id).inserted { peers.append(peer) }
         }
-        guard !peers.isEmpty, pendingPrompt == nil, let authorizeMuteScheduleAction else {
-            call.reply(.bool(false))
-            return
-        }
-        let prompt = UUID()
-        pendingPrompt = prompt
         let generation = privacyGeneration
-        authorizeMuteScheduleAction(record, peers, startMinute, endMinute) { [weak self, weak session] allowed in
-            guard let self, self.pendingPrompt == prompt else { return }
-            self.pendingPrompt = nil
-            guard let session, session.active, !call.isCancelled else { return }
-            let maySave = allowed && self.available && generation == self.privacyGeneration &&
-                session.allows("chats.mute.scheduled") && peers.allSatisfy(self.isPeerVisible)
-            let saved: Bool
-            if maySave {
-                let policy = LoomPluginScheduledMutePolicy(peerIds: peers.map(\.id), startMinute: startMinute, endMinute: endMinute)
-                saved = ((try? self.registry.setScheduledMutePolicy(policy, plugin: session.id, digest: session.digest)) != nil)
-            } else {
-                saved = false
-            }
-            self.registry.access(session.id, permission: "chats.mute.scheduled", operation: "plugin.authorizeMuteSchedule", allowed: saved)
-            call.reply(.bool(saved))
-        }
+        guard !peers.isEmpty, let authorizeMuteScheduleAction,
+              runPrompt({ authorizeMuteScheduleAction(record, peers, startMinute, endMinute, $0) },
+                        then: { [weak session] runtime, allowed in
+                  guard let session, session.active, !call.isCancelled else { return }
+                  let maySave = allowed && runtime.available && generation == runtime.privacyGeneration &&
+                      session.allows("chats.mute.scheduled") && peers.allSatisfy(runtime.isPeerVisible)
+                  let saved = maySave && ((try? runtime.registry.setScheduledMutePolicy(
+                      LoomPluginScheduledMutePolicy(peerIds: peers.map(\.id), startMinute: startMinute, endMinute: endMinute),
+                      plugin: session.id, digest: session.digest)) != nil)
+                  runtime.registry.access(session.id, permission: "chats.mute.scheduled", operation: "plugin.authorizeMuteSchedule", allowed: saved)
+                  call.reply(.bool(saved))
+              }) else { call.reply(.bool(false)); return }
     }
 
     public func checkDueScheduledNotifications() {
@@ -1132,13 +1064,11 @@ public final class LoomPluginRuntime {
     }
 
     private func notifyScheduledNotificationsChanged(plugin id: String) {
-        for item in sessions where item.value?.id == id {
-            item.value?.scheduledNotificationsChanged()
-        }
+        notifySessions(id) { $0.scheduledNotificationsChanged() }
     }
 
     private func invalidate(_ id: String) {
-        for item in sessions where item.value?.id == id { item.value?.cancel() }
+        notifySessions(id) { $0.cancel() }
         snapshots.remove(plugin: id)
         lastShareCancel[id] = nil
         lastPaymentCancel[id] = nil
@@ -1254,11 +1184,8 @@ public final class LoomPluginRuntime {
             if name == "plugin.openURL" && manifest.linkAllowlist.isEmpty {
                 throw LoomPluginError.denied("Declare link destinations to call plugin.openURL")
             }
-            if name == "plugin.copyText" && !grant.contains("clipboard") {
-                throw LoomPluginError.denied("Declare clipboard to call plugin.copyText")
-            }
-            if (name == "plugin.snapshot" || name == "plugin.share") && !grant.contains(LoomPluginManifest.sharePermission) {
-                throw LoomPluginError.denied("Declare share to call \(name)")
+            if let required = LoomPluginReview.fixedPermissions[name], !grant.contains(required) {
+                throw LoomPluginError.denied("Declare \(required) to call \(name)")
             }
             if name.hasPrefix("telegram.") && !TelegramReadLibrary.isFunctionAuthorized(name, grants: grant) {
                 if let telegram = TelegramReadLibrary.requiredPermission(forFunction: name) {
@@ -1280,19 +1207,11 @@ public final class LoomPluginRuntime {
             if name == "plugin.pay" && (manifest.bot == nil || !grant.contains(LoomPluginManifest.paymentsPermission)) {
                 throw LoomPluginError.denied("Declare a bot and the payments permission to call plugin.pay")
             }
-            if ["plugin.notify", "plugin.scheduleNotification", "plugin.cancelNotification", "plugin.scheduledNotifications"].contains(name) && !grant.contains("notifications") {
-                throw LoomPluginError.denied("Declare notifications to call \(name)")
+            if (name == "plugin.currentChat" || name == "plugin.openChat"), !grant.contains("chats.read"), !grant.contains("messages.read") {
+                throw LoomPluginError.denied("Declare chats.read or messages.read to call \(name)")
             }
-            if name == "plugin.currentChat" && !grant.contains("chats.read") && !grant.contains("messages.read") {
-                throw LoomPluginError.denied("Declare chats.read or messages.read to call plugin.currentChat")
-            }
-            if name == "plugin.openChat" && !grant.contains("chats.read") && !grant.contains("messages.read") {
-                throw LoomPluginError.denied("Declare chats.read or messages.read to call plugin.openChat")
-            }
-            if name == "plugin.authorizeMuteSchedule" && !grant.contains("chats.mute.scheduled") {
-                throw LoomPluginError.denied("Declare chats.mute.scheduled to call plugin.authorizeMuteSchedule")
-            }
-            for (function, point) in [("plugin.openPage", LoomPluginPoint.page), ("plugin.openModal", .modal)] where name == function {
+            if name == "plugin.openPage" || name == "plugin.openModal" {
+                let point: LoomPluginPoint = name == "plugin.openPage" ? .page : .modal
                 guard let required = point.surfacePermission, grant.contains(required),
                       manifest.extensions.contains(where: { $0.point == point }) else {
                     throw LoomPluginError.denied("Declare \(point.surfacePermission ?? "") and a \(point.rawValue) extension to call \(name)")
@@ -1355,7 +1274,6 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     private var faulted = false
     private var pendingReads = Set<UUID>()
     private var writeConfirmer: PluginWriteConfirmer?
-    private var memoryTracker: TelegramPluginMemoryTracker?
     private var activeLocale: Locale = .current
     private var grantEmitters: [UUID: (Value) -> Void] = [:]
     private var currentChatEmitters: [UUID: (Value) -> Void] = [:]
@@ -1415,30 +1333,18 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         composerLayoutChanged()
     }
 
-    func composerCommand(_ text: String) {
+    private func forwardComposerEvent(_ name: String, _ args: [Value] = [], directInput: Bool = false) {
         guard active, !faulted, let view else { return }
-        if view.handle("composerCommand", [.string(text)], directInput: true) { view.updateNow() }
+        if view.handle(name, args, directInput: directInput) { view.updateNow() }
     }
 
-    func composerInput(_ text: String) {
-        guard active, !faulted, let view else { return }
-        if view.handle("composerInput", [.string(text)]) { view.updateNow() }
-    }
-
+    func composerCommand(_ text: String) { forwardComposerEvent("composerCommand", [.string(text)], directInput: true) }
+    func composerInput(_ text: String) { forwardComposerEvent("composerInput", [.string(text)]) }
     func composerKey(_ name: String, text: String) -> Bool {
-        guard active, !faulted, let view else { return false }
-        return view.handleTaking("composerKey", [.string(name), .string(text)], directInput: true)
+        active && !faulted && view?.handleTaking("composerKey", [.string(name), .string(text)], directInput: true) == true
     }
-
-    func composerDidLeave() {
-        guard active, !faulted, let view else { return }
-        if view.handle("composerLeave") { view.updateNow() }
-    }
-
-    func composerDidSend(_ peer: LoomPluginPeer) {
-        guard active, !faulted, let view else { return }
-        if view.handle("composerSent", [.string(peer.id)]) { view.updateNow() }
-    }
+    func composerDidLeave() { forwardComposerEvent("composerLeave") }
+    func composerDidSend(_ peer: LoomPluginPeer) { forwardComposerEvent("composerSent", [.string(peer.id)]) }
 
     func currentChatChanged() {
         guard active, !currentChatEmitters.isEmpty else { return }
@@ -1460,14 +1366,10 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         guard active, let owner else { return false }
         let allowed = allows(permission) && owner.canExpose(context)
         owner.registry.access(id, permission: permission, operation: operation, allowed: allowed)
-        return withinCallBudget() && allowed
+        return checkCallBudget() && allowed
     }
 
     fileprivate func checkCallBudget() -> Bool {
-        withinCallBudget()
-    }
-
-    private func withinCallBudget() -> Bool {
         guard active, !faulted else { return false }
         let now = ProcessInfo.processInfo.systemUptime
         if now - cadence >= 1 { calls = 0; cadence = now }
@@ -1544,26 +1446,22 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         return context.point == .overlay ? LoomPluginOverlayProfile.clearTheme(sandboxed) : sandboxed
     }
 
-    func uiContext(theme: LoomTheme) -> LoomUIContext {
-        let table = localizedTable(activeLocale)
-        var ui = LoomUIContext(theme: sessionTheme(theme), localize: { table[$0] ?? $0 })
-        ui.locale = activeLocale
-        ui.format = Self.pluralFormatter(table: table, locale: activeLocale)
-        ui.libraries = view?.runtime.libraries ?? libraries()
+    static func makeUIContext(theme: LoomTheme, table: [String: String], locale: Locale, libraries: LoomLibraries) -> LoomUIContext {
+        var ui = LoomUIContext(theme: theme, localize: { table[$0] ?? $0 })
+        ui.locale = locale; ui.format = pluralFormatter(table: table, locale: locale); ui.libraries = libraries
         LoomSandboxNatives.installed.apply(to: &ui)
         return ui
     }
 
+    func uiContext(theme: LoomTheme) -> LoomUIContext {
+        Self.makeUIContext(theme: sessionTheme(theme), table: localizedTable(activeLocale), locale: activeLocale,
+                           libraries: view?.runtime.libraries ?? libraries())
+    }
+
     public func makeView(theme: LoomTheme, locale requested: Locale? = nil, frame: CGRect) -> LoomView? {
         guard active, runtime == nil, owner?.canExpose(context) == true else { return nil }
-        let locale = requested ?? owner?.appLocale() ?? .current
-        activeLocale = locale
-        let table = localizedTable(locale)
-        var ui = LoomUIContext(theme: sessionTheme(theme), localize: { table[$0] ?? $0 })
-        ui.locale = locale
-        ui.format = Self.pluralFormatter(table: table, locale: locale)
-        ui.libraries = libraries()
-        LoomSandboxNatives.installed.apply(to: &ui)
+        activeLocale = requested ?? owner?.appLocale() ?? .current
+        let ui = uiContext(theme: theme)
         let start = ProcessInfo.processInfo.systemUptime
         let images = LoomPluginImages(
             files: package.files,
@@ -1612,10 +1510,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         watchdog = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: timer)
         if allows("store"), document.functions.contains(where: { $0.hasPrefix("store.") }) {
-            registry.storeSession(id).prepare { [weak self] in
-                if Thread.isMainThread { self?.invokeBackground() }
-                else { DispatchQueue.main.async { [weak self] in self?.invokeBackground() } }
-            }
+            registry.storeSession(id).prepare { [weak self] in onMain { self?.invokeBackground() } }
         } else {
             invokeBackground()
         }
@@ -1685,7 +1580,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         recentEvents.append(LoomPluginEvent(time: Date(), name: name, args: args))
         if recentEvents.count > 40 { recentEvents.removeFirst(recentEvents.count - 40) }
     }
-    public func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
+    public func loomRuntimeWillScheduleActions(_: LoomRuntime) {}
 
     public func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {
         guard !queued else { return }
@@ -1733,79 +1628,88 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
 
     fileprivate func dropOversized(_ source: String) {
         guard active else { return }
-        let notice = "\(source) returned more than \(LoomPluginLimits.telegramResponseBytes / (1024 * 1024)) MB and was skipped; ask it for fewer items."
-        DispatchQueue.main.async { [weak owner, id, digest] in
-            guard let owner, owner.registry.record(id)?.digest == digest else { return }
-            owner.registry.notify(id, notice: notice)
-        }
+        postNotice("\(source) returned more than \(LoomPluginLimits.telegramResponseBytes / (1024 * 1024)) MB and was skipped; ask it for fewer items.")
     }
 
     private func warnSlow(_ milliseconds: Double) {
         guard active, !slowWarned else { return }
         slowWarned = true
-        let notice = "Extension updates are slow (\(Int(milliseconds)) ms); it keeps running, but the app may feel less smooth while it is open."
-        DispatchQueue.main.async { [weak owner, id, digest] in
-            guard let owner, owner.registry.record(id)?.digest == digest else { return }
-            owner.registry.notify(id, notice: notice)
-        }
+        postNotice("Extension updates are slow (\(Int(milliseconds)) ms); it keeps running, but the app may feel less smooth while it is open.")
     }
 
     fileprivate func fault(_ notice: String) {
         guard active, !faulted else { return }
         faulted = true
+        postNotice(notice, quarantine: true)
+    }
+
+    private func postNotice(_ notice: String, quarantine: Bool = false) {
         DispatchQueue.main.async { [weak owner, id, digest] in
             guard let owner, owner.registry.record(id)?.digest == digest else { return }
-            owner.registry.quarantine(id, notice: notice)
+            if quarantine {
+                owner.registry.quarantine(id, notice: notice)
+            } else {
+                owner.registry.notify(id, notice: notice)
+            }
+        }
+    }
+
+    private func installSource(_ name: String, in libraries: LoomLibraries,
+                               emitters: ReferenceWritableKeyPath<LoomPluginSession, [UUID: (Value) -> Void]>,
+                               value: @escaping (LoomPluginSession) -> Value) {
+        libraries.implementSource(name) { [weak self] _, _, emit in
+            guard let self else { return {} }
+            let token = UUID()
+            self[keyPath: emitters][token] = emit
+            emit(value(self))
+            return { [weak self] in self?[keyPath: emitters].removeValue(forKey: token) }
         }
     }
 
     private func libraries() -> LoomLibraries {
         let plugin = LoomLibraries([LoomPluginLibraries.plugin, LoomPluginLibraries.network, LoomPluginLibraries.bot, LoomPluginLibraries.socket]).merged(with: .standard)
         let result = package.trust == .app ? (owner?.appLibraries?().merged(with: plugin) ?? plugin).refusingSensitive() : plugin
-        result.implementAsync("plugin.request") { [weak self] args, call in
-            guard let self, let grant = args.first?.asString, let owner = self.owner else { call.fail(.string("permissionUnavailable")); return }
-            owner.ask(self, grant: grant, call: call)
+        func withOwner(_ name: String, unavailable: @escaping (LoomCall) -> Void,
+                       _ invoke: @escaping (LoomPluginRuntime, LoomPluginSession, [Value], LoomCall) -> Void) {
+            result.implementAsync(name) { [weak self] args, call in
+                guard let self, let owner = self.owner else { unavailable(call); return }
+                invoke(owner, self, args, call)
+            }
         }
-        result.implementAsync("plugin.confirm") { [weak self] args, call in
-            guard let self, args.count >= 2, let owner = self.owner else { call.fail(.string("confirmUnavailable")); return }
-            let title = args[0].text
-            let message = args[1].text
+        func replyFalse(_ call: LoomCall) { call.reply(.bool(false)) }
+        func withOwnerBool(_ name: String, _ invoke: @escaping (LoomPluginRuntime, LoomPluginSession, [Value], LoomCall) -> Void) {
+            withOwner(name, unavailable: replyFalse, invoke)
+        }
+        func ownerAction(_ name: String, _ invoke: @escaping (LoomPluginRuntime, LoomPluginSession, [Value]) -> Void) {
+            result.implementAction(name) { [weak self] args, _ in
+                if let self, let owner = self.owner { invoke(owner, self, args) }
+            }
+        }
+        func stringAction(_ name: String, _ invoke: @escaping (LoomPluginRuntime, LoomPluginSession, String) -> Void) {
+            ownerAction(name) { owner, session, args in if let text = args.first?.asString { invoke(owner, session, text) } }
+        }
+
+        withOwner("plugin.request", unavailable: { $0.fail(.string("permissionUnavailable")) }) { owner, session, args, call in
+            guard let grant = args.first?.asString else { call.fail(.string("permissionUnavailable")); return }
+            owner.ask(session, grant: grant, call: call)
+        }
+        withOwner("plugin.confirm", unavailable: { $0.fail(.string("confirmUnavailable")) }) { owner, session, args, call in
+            guard args.count >= 2 else { call.fail(.string("confirmUnavailable")); return }
             let button = args.count > 2 && !args[2].text.isEmpty ? args[2].text : "Confirm"
-            let destructive = args.count > 3 ? args[3].isTruthy : false
-            owner.confirm(self, title: title, message: message, button: button, destructive: destructive, call: call)
+            owner.confirm(session, title: args[0].text, message: args[1].text, button: button, destructive: args.count > 3 && args[3].isTruthy, call: call)
         }
-        result.implementSource("plugin.currentChat") { [weak self] _, _, emit in
-            guard let self else { return {} }
-            let token = UUID()
-            self.currentChatEmitters[token] = emit
-            emit(self.currentChatValue())
-            return { [weak self] in self?.currentChatEmitters.removeValue(forKey: token) }
-        }
-        result.implementSource("plugin.chromeInsets") { [weak self] _, _, emit in
-            guard let self else { return {} }
-            let token = UUID()
-            self.chromeInsetEmitters[token] = emit
-            emit(self.chromeInsets.value)
-            return { [weak self] in self?.chromeInsetEmitters.removeValue(forKey: token) }
-        }
-        result.implementSource("plugin.grants") { [weak self] _, _, emit in
-            guard let self else { return {} }
-            let token = UUID()
-            self.grantEmitters[token] = emit
-            emit(self.currentGrantsValue())
-            return { [weak self] in self?.grantEmitters.removeValue(forKey: token) }
-        }
+        installSource("plugin.currentChat", in: result, emitters: \.currentChatEmitters) { $0.currentChatValue() }
+        installSource("plugin.chromeInsets", in: result, emitters: \.chromeInsetEmitters) { $0.chromeInsets.value }
+        installSource("plugin.grants", in: result, emitters: \.grantEmitters) { $0.currentGrantsValue() }
+        installSource("plugin.scheduledNotifications", in: result, emitters: \.scheduledNotificationEmitters) { $0.currentScheduledNotificationsValue() }
         result.implementAction("plugin.remember") { [weak self] args, _ in
             guard let self, self.active, !self.faulted, args.count > 1, let key = args.first?.asString,
-                  let stored = Self.rememberedKey(key), self.withinCallBudget() else { return }
+                  let stored = Self.rememberedKey(key), self.checkCallBudget() else { return }
             let value = args[1]
             guard value == .null || LoomStoreCodec.encode(value, limit: LoomPluginLimits.rememberedValueBytes) != nil else { return }
             let space = self.registry.storeSession(self.id)
             space.prepare {
-                if value == .null {
-                    space.apply([.remove(stored)]) { _, _ in }
-                    return
-                }
+                if value == .null { space.apply([.remove(stored)]) { _, _ in }; return }
                 let kept = space.keys(prefix: Self.rememberedPrefix)
                 guard kept.contains(stored) || kept.count < LoomPluginLimits.rememberedKeys else { return }
                 space.apply([.set(stored, value)]) { _, _ in }
@@ -1813,128 +1717,85 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         }
         result.implementSource("plugin.recall") { [weak self] args, _, emit in
             guard let self, let key = args.first?.asString, let stored = Self.rememberedKey(key) else { return {} }
-            let fallback = args.count > 1 ? args[1] : .null
-            let space = self.registry.storeSession(self.id)
-            var observation: LoomStoreObservation?
-            var cancelled = false
+            let fallback = args.count > 1 ? args[1] : .null, space = self.registry.storeSession(self.id)
+            var observation: LoomStoreObservation?, cancelled = false
             space.prepare {
                 guard !cancelled else { return }
                 emit(space.get(stored) ?? fallback)
                 observation = space.observe(stored) { _ in emit(space.get(stored) ?? fallback) }
             }
-            return {
-                cancelled = true
-                observation?.cancel()
-                observation = nil
+            return { cancelled = true; observation?.cancel(); observation = nil }
+        }
+        ownerAction("plugin.overlay") { owner, session, args in
+            if let name = args.first?.asString { owner.signalOverlays(session, name: name, payload: args.count > 1 ? args[1] : nil) }
+        }
+        ownerAction("plugin.openPanel") { owner, session, args in
+            guard let entry = args.first?.asString else { return }
+            let payload = args.count > 1 ? args[1] : nil
+            DispatchQueue.main.async { [weak session, weak owner] in
+                if let session { owner?.panel(session, entryID: entry, payload: payload) }
             }
         }
-        result.implementAction("plugin.overlay") { [weak self] args, _ in
-            guard let self, let name = args.first?.asString else { return }
-            self.owner?.signalOverlays(self, name: name, payload: args.count > 1 ? args[1] : nil)
-        }
-        result.implementAction("plugin.openPanel") { [weak self] args, _ in
-            guard let self, let entry = args.first?.asString else { return }
-            let payload = args.count > 1 ? args[1] : nil
-            DispatchQueue.main.async { [weak self] in if let self { self.owner?.panel(self, entryID: entry, payload: payload) } }
-        }
         for (name, point) in [("plugin.openPage", LoomPluginPoint.page), ("plugin.openModal", .modal)] {
-            result.implementAction(name) { [weak self] args, _ in
-                guard let self, let entry = args.first?.asString, let owner = self.owner else { return }
-                let direct = !self.context.point.background && self.liveView?.runtime.isHandlingDirectInput == true
-                let gesture = direct ? owner.userGesture(plugin: self.id) : nil
+            ownerAction(name) { owner, session, args in
+                guard let entry = args.first?.asString else { return }
+                let direct = !session.context.point.background && session.liveView?.runtime.isHandlingDirectInput == true
+                let gesture = direct ? owner.userGesture(plugin: session.id) : nil
                 let payload = args.count > 1 ? args[1] : nil
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.owner?.surface(self, point: point, entryID: entry, payload: payload, gesture: gesture)
+                DispatchQueue.main.async { [weak session, weak owner] in
+                    if let session { owner?.surface(session, point: point, entryID: entry, payload: payload, gesture: gesture) }
                 }
             }
         }
-        result.implementAsync("plugin.openChat") { [weak self] args, call in
-            guard let self, let peerId = args.first?.asString, let owner = self.owner else { call.reply(.bool(false)); return }
-            let messageId = args.count > 1 ? args[1].asString : nil
-            owner.openChat(self, peerId: peerId, messageId: messageId, call: call)
+        withOwnerBool("plugin.openChat") { owner, session, args, call in
+            guard let peerId = args.first?.asString else { replyFalse(call); return }
+            owner.openChat(session, peerId: peerId, messageId: args.count > 1 ? args[1].asString : nil, call: call)
         }
-        result.implementAsync("plugin.openURL") { [weak self] args, call in
-            guard let self, let raw = args.first?.asString, let owner = self.owner else { call.reply(.bool(false)); return }
-            owner.openURL(self, raw: raw, call: call)
+        withOwnerBool("plugin.openURL") { owner, session, args, call in
+            guard let raw = args.first?.asString else { replyFalse(call); return }
+            owner.openURL(session, raw: raw, call: call)
         }
-        result.implementAction("plugin.composeTo") { [weak self] args, _ in
-            guard let self, let owner = self.owner else { return }
-            let peerId = args.first?.asString ?? ""
-            let focus = args.count > 1 && args[1].isTruthy
-            owner.composeTo(self, peerId: peerId, focus: focus)
+        ownerAction("plugin.composeTo") { owner, session, args in
+            owner.composeTo(session, peerId: args.first?.asString ?? "", focus: args.count > 1 && args[1].isTruthy)
         }
         result.implementAction("plugin.setComposerText") { [weak self] args, _ in
             guard let self, self.active, !self.faulted, let text = args.first?.asString, let composer = self.composer,
                   self.allows(LoomPluginManifest.composePermission), self.checkCallBudget() else { return }
-            let accepted = composer.setCommandText(text)
-            self.registry.access(self.id, permission: LoomPluginManifest.composePermission, operation: "composer.setText", allowed: accepted)
+            self.registry.access(self.id, permission: LoomPluginManifest.composePermission, operation: "composer.setText",
+                                 allowed: composer.setCommandText(text))
         }
-        result.implementAction("plugin.passKey") { [weak self] _, _ in
-            self?.view?.passEvent()
+        result.implementAction("plugin.passKey") { [weak self] _, _ in self?.view?.passEvent() }
+        stringAction("plugin.copyText") { $0.copyText($1, text: $2) }
+        withOwner("plugin.snapshot", unavailable: { $0.reply(.null) }) { owner, session, args, call in
+            owner.snapshot(session, viewId: args.first?.asString, scale: args.count > 1 ? args[1].asDouble : nil, call: call)
         }
-        result.implementAction("plugin.copyText") { [weak self] args, _ in
-            guard let self, let text = args.first?.asString else { return }
-            self.owner?.copyText(self, text: text)
+        withOwnerBool("plugin.share") { owner, session, args, call in
+            guard let content = args.first else { replyFalse(call); return }
+            owner.share(session, content: content, call: call)
         }
-        result.implementAsync("plugin.snapshot") { [weak self] args, call in
-            guard let self, let owner = self.owner else { call.reply(.null); return }
-            let viewId = args.first?.asString
-            let scale = args.count > 1 ? args[1].asDouble : nil
-            owner.snapshot(self, viewId: viewId, scale: scale, call: call)
+        withOwner("plugin.pay", unavailable: { $0.reply(.string(LoomPluginPaymentStatus.failed.rawValue)) }) { owner, session, args, call in
+            owner.pay(session, link: args.first, call: call)
         }
-        result.implementAsync("plugin.share") { [weak self] args, call in
-            guard let self, let owner = self.owner, let content = args.first else { call.reply(.bool(false)); return }
-            owner.share(self, content: content, call: call)
+        stringAction("plugin.notify") { _ = $0.deliverNotification($1, text: $2) }
+        withOwnerBool("plugin.notify") { owner, session, args, call in
+            guard let text = args.first?.asString else { replyFalse(call); return }
+            call.reply(.bool(owner.deliverNotification(session, text: text)))
         }
-        result.implementAsync("plugin.pay") { [weak self] args, call in
-            guard let self, let owner = self.owner else { call.reply(.string(LoomPluginPaymentStatus.failed.rawValue)); return }
-            owner.pay(self, link: args.first, call: call)
+        withOwnerBool("plugin.scheduleNotification") { owner, session, args, call in
+            guard args.count >= 3, let id = args[0].asString, let fireAt = args[1].asInt,
+                  let title = args[2].asString else { replyFalse(call); return }
+            owner.scheduleNotification(session, id: id, fireAt: fireAt, title: title, body: args.count > 3 ? args[3].asString : nil, call: call)
         }
-        result.implementAction("plugin.notify") { [weak self] args, _ in
-            guard let self, let text = args.first?.asString else { return }
-            _ = self.owner?.deliverNotification(self, text: text)
+        stringAction("plugin.cancelNotification") { $0.cancelNotification($1, id: $2) }
+        withOwnerBool("plugin.authorizeMuteSchedule") { owner, session, args, call in
+            guard args.count >= 3, let rawPeers = args[0].asList, let startMinute = args[1].asInt, let endMinute = args[2].asInt,
+                  case let peerIds = rawPeers.compactMap(\.asString), peerIds.count == rawPeers.count else { replyFalse(call); return }
+            owner.authorizeMuteSchedule(session, peerIds: peerIds, startMinute: startMinute, endMinute: endMinute, call: call)
         }
-        result.implementAsync("plugin.notify") { [weak self] args, call in
-            guard let self, let text = args.first?.asString, let owner = self.owner else { call.reply(.bool(false)); return }
-            call.reply(.bool(owner.deliverNotification(self, text: text)))
+        ownerAction("plugin.setBadge") { owner, session, args in
+            if args.count >= 2, let peerId = args[0].asString, let label = args[1].asString { owner.setBadge(session, peerId: peerId, label: label) }
         }
-        result.implementAsync("plugin.scheduleNotification") { [weak self] args, call in
-            guard let self, args.count >= 3, let id = args[0].asString, let fireAt = args[1].asInt,
-                  let title = args[2].asString, let owner = self.owner else { call.reply(.bool(false)); return }
-            let body = args.count > 3 ? args[3].asString : nil
-            owner.scheduleNotification(self, id: id, fireAt: fireAt, title: title, body: body, call: call)
-        }
-        result.implementAction("plugin.cancelNotification") { [weak self] args, _ in
-            guard let self, let id = args.first?.asString else { return }
-            self.owner?.cancelNotification(self, id: id)
-        }
-        result.implementSource("plugin.scheduledNotifications") { [weak self] _, _, emit in
-            guard let self else { return {} }
-            let token = UUID()
-            self.scheduledNotificationEmitters[token] = emit
-            emit(self.currentScheduledNotificationsValue())
-            return { [weak self] in self?.scheduledNotificationEmitters.removeValue(forKey: token) }
-        }
-        result.implementAsync("plugin.authorizeMuteSchedule") { [weak self] args, call in
-            guard let self, args.count >= 3, let rawPeers = args[0].asList,
-                  let startMinute = args[1].asInt, let endMinute = args[2].asInt,
-                  let owner = self.owner else { call.reply(.bool(false)); return }
-            let peerIds = rawPeers.compactMap(\.asString)
-            guard peerIds.count == rawPeers.count else { call.reply(.bool(false)); return }
-            owner.authorizeMuteSchedule(self, peerIds: peerIds, startMinute: startMinute, endMinute: endMinute, call: call)
-        }
-        result.implementAction("plugin.setBadge") { [weak self] args, _ in
-            guard let self, args.count >= 2, let peerId = args[0].asString, let label = args[1].asString else { return }
-            self.owner?.setBadge(self, peerId: peerId, label: label)
-        }
-        result.implementAsync("bot.call") { [weak self] args, call in
-            guard let self, let owner = self.owner else {
-                call.fail(LoomPluginBotFailure(.denied, "Bot calls are unavailable right now").value)
-                return
-            }
-            owner.callBot(self, args: args, call: call)
-        }
+        withOwner("bot.call", unavailable: { $0.fail(LoomPluginBotFailure(.denied, "Bot calls are unavailable right now").value) }) { $0.callBot($1, args: $2, call: $3) }
         result.implementAsync("network.get") { [weak self] args, call in
             guard let self, self.owner?.allowsNetwork == true, !self.context.point.background,
                   let text = args.first?.asString, let url = LoomPluginNetwork.url(text), let host = url.host,
@@ -1946,50 +1807,32 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         if usesTelegram {
             let permissions = Set(manifest.requestedGrants.map(TelegramReadPermission.init(rawValue:)))
             let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: LoomPluginSession.maxTelegramResponseBytes, maxRetainedBytes: LoomPluginLimits.telegramRetainedBytes)
-            tracker.onExceeded = { [weak self] _ in
-                self?.fault("Telegram response exceeded the extension memory budget")
-            }
-            self.memoryTracker = tracker
+            tracker.onExceeded = { [weak self] _ in self?.fault("Telegram response exceeded the extension memory budget") }
             let confirmer = PluginWriteConfirmer(owner: owner, session: self)
             self.writeConfirmer = confirmer
-            let backend = PluginReadBackend(self, owner: owner)
             libraries = libraries.merged(with: TelegramReadLibrary.make(
-                backend: backend,
-                writeBackend: owner?.makeWriteBackend(),
-                confirmer: confirmer,
-                eventBus: nil,
-                sharedHub: nil,
-                memoryTracker: tracker,
-                journal: owner?.writeJournal ?? TelegramWriteJournal(),
-                pluginId: id,
-                pluginName: manifest.name,
-                isBackground: context.point.background,
+                backend: PluginReadBackend(self, owner: owner), writeBackend: owner?.writeBackend(), confirmer: confirmer,
+                eventBus: nil, sharedHub: nil, memoryTracker: tracker, journal: owner?.writeJournal ?? TelegramWriteJournal(),
+                pluginId: id, pluginName: manifest.name, isBackground: context.point.background,
                 isPeerVisible: { [weak self] peerId in self?.canSeePeer(peerId.string) ?? false },
                 scheduledMutePolicy: { [weak self] peerId, operation, until in
-                    guard let self, let owner = self.owner,
-                          self.allows("chats.mute.scheduled"),
+                    guard let self, let owner = self.owner, self.allows("chats.mute.scheduled"),
                           let policy = owner.registry.record(self.id)?.scheduledMutePolicy,
-                          policy.peerIds.contains(peerId.string),
-                          self.canSeePeer(peerId.string) else { return false }
+                          policy.peerIds.contains(peerId.string), self.canSeePeer(peerId.string) else { return false }
                     if operation == .unmute || until == 0 { return true }
-                    let now = owner.nowProvider()
-                    let cal = Calendar.current
-                    let minuteOfDay = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
-                    return policy.isWithinWindow(minuteOfDay: minuteOfDay)
+                    let now = owner.nowProvider(), cal = Calendar.current
+                    return policy.isWithinWindow(minuteOfDay: cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now))
                 },
                 grants: permissions,
                 writeGrantsProvider: { [weak self] in
-                    guard let self else { return [] }
-                    return Set(TelegramWritePermission.all.filter { self.allows($0.rawValue) })
+                    self.map { s in Set(TelegramWritePermission.all.filter { s.allows($0.rawValue) }) } ?? []
                 },
-                admitWrite: { [weak self] in self?.withinCallBudget() == true },
-                limits: TelegramReadLimits(concurrent: 4, burst: 8, startsPerSecond: 3),
-                eventLimits: TelegramEventLimits()
+                admitWrite: { [weak self] in self?.checkCallBudget() == true },
+                limits: TelegramReadLimits(concurrent: 4, burst: 8, startsPerSecond: 3), eventLimits: TelegramEventLimits()
             ))
         }
         if document.functions.contains(where: { $0.hasPrefix("store.") }), let owner {
-            let store = PluginStoreSpace(self, owner.registry.storeSession(id))
-            libraries = libraries.merged(with: LoomStoreLibrary.make(store))
+            libraries = libraries.merged(with: LoomStoreLibrary.make(PluginStoreSpace(self, owner.registry.storeSession(id))))
         }
         return libraries
     }
@@ -2003,55 +1846,17 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         let lang = locale.identifier.replacingOccurrences(of: "_", with: "-").split(separator: "-").first.map { String($0).lowercased() } ?? "en"
         return { key, values in
             guard let first = values.first?.asInt, key.hasSuffix("_other") else { return nil }
-            let stem = String(key.dropLast(6))
-            let n = abs(first)
+            let stem = String(key.dropLast(6)), n = abs(first)
             let suffix: String
             if lang == "ru" || lang == "uk" || lang == "be" {
-                let mod10 = n % 10
-                let mod100 = n % 100
-                if mod10 == 1 && mod100 != 11 { suffix = "_one" }
-                else if (2...4).contains(mod10) && !(12...14).contains(mod100) { suffix = "_few" }
-                else { suffix = "_many" }
+                let mod10 = n % 10, mod100 = n % 100
+                suffix = (mod10 == 1 && mod100 != 11) ? "_one" : ((2...4).contains(mod10) && !(12...14).contains(mod100) ? "_few" : "_many")
             } else {
                 suffix = n == 1 ? "_one" : "_other"
             }
             guard let template = table[stem + suffix] ?? table[key] else { return nil }
-            return Self.fillTemplate(template, args: values.map(\.text))
+            return formatTemplate(template, args: values.map(\.text))
         }
-    }
-
-    private static func fillTemplate(_ template: String, args: [String]) -> String {
-        var result = ""
-        var index = template.startIndex
-        var nextArg = 0
-        while index < template.endIndex {
-            let ch = template[index]
-            if ch == "%", let second = template.index(index, offsetBy: 1, limitedBy: template.endIndex), second < template.endIndex {
-                let next = template[second]
-                if next == "%" {
-                    result.append("%")
-                    index = template.index(after: second)
-                    continue
-                }
-                if next == "@" || next == "d" {
-                    result.append(nextArg < args.count ? args[nextArg] : "")
-                    nextArg += 1
-                    index = template.index(after: second)
-                    continue
-                }
-            }
-            if ch == "{", let close = template[index...].firstIndex(of: "}") {
-                let inner = template[template.index(after: index)..<close]
-                if let pos = Int(inner), pos >= 0, pos < args.count {
-                    result.append(args[pos])
-                    index = template.index(after: close)
-                    continue
-                }
-            }
-            result.append(ch)
-            index = template.index(after: index)
-        }
-        return result
     }
 }
 
@@ -2085,22 +1890,14 @@ private final class PluginWriteConfirmer: TelegramWriteConfirmer {
     }
 
     func cancelWrite(_ proposalId: UUID) {
-        if Thread.isMainThread { owner?.cancelWriteConfirmation?(proposalId) }
-        else { DispatchQueue.main.async { [weak self] in self?.owner?.cancelWriteConfirmation?(proposalId) } }
+        onMain { [weak self] in self?.owner?.cancelWriteConfirmation?(proposalId) }
     }
 
     func confirmWrite(_ proposal: TelegramWriteProposal, authority: TelegramWriteHostAuthority,
                       completion: @escaping (TelegramWriteConfirmationReceipt?) -> Void) {
         guard let owner, let session, session.active, !session.context.point.background,
-              let confirm = owner.confirmWrite else {
-            completion(nil)
-            return
-        }
-        let invoke: () -> Void = {
-            confirm(proposal, authority, completion)
-        }
-        if Thread.isMainThread { invoke() }
-        else { DispatchQueue.main.async(execute: invoke) }
+              let confirm = owner.confirmWrite else { completion(nil); return }
+        onMain { confirm(proposal, authority, completion) }
     }
 }
 
@@ -2113,7 +1910,7 @@ private final class PluginSharedUpstreamBackend: TelegramIncrementalBackend {
 
     func start(_ source: TelegramReadSource, arguments: TelegramReadArguments, emit: @escaping (Value) -> Void,
                complete: @escaping () -> Void) -> () -> Void {
-        guard let backend = owner?.makeBackend() else {
+        guard let backend = owner?.backend() else {
             emit(.null)
             complete()
             return {}
@@ -2125,7 +1922,7 @@ private final class PluginSharedUpstreamBackend: TelegramIncrementalBackend {
                           emitSnapshot: @escaping (Value) -> Void,
                           emitDelta: @escaping (TelegramListDelta) -> Void,
                           complete: @escaping () -> Void) -> () -> Void {
-        guard let backend = owner?.makeBackend() else {
+        guard let backend = owner?.backend() else {
             emitSnapshot(.null)
             complete()
             return {}
@@ -2155,21 +1952,30 @@ private final class PluginReadBackend: TelegramIncrementalBackend {
                           emitSnapshot: @escaping (Value) -> Void,
                           emitDelta: @escaping (TelegramListDelta) -> Void,
                           complete: @escaping () -> Void) -> () -> Void {
+        func empty() -> () -> Void { emitSnapshot(.null); complete(); return {} }
+        func deliver(_ value: Value, session: LoomPluginSession?, grant: String, emitNull: Bool, end token: UUID? = nil) {
+            onMain { [weak session] in
+                guard let session, session.allows(grant) else { return }
+                guard LoomRuntimeLimits.fitsValueBudget([value], maximum: LoomPluginSession.maxTelegramResponseBytes) else {
+                    session.dropOversized(source.rawValue)
+                    if emitNull { emitSnapshot(.null) }
+                    session.endRead(token)
+                    return
+                }
+                if let filtered = Self.visible(value, canSeePeer: session.canSeePeer) { emitSnapshot(filtered) }
+                else if emitNull { emitSnapshot(.null) }
+                session.endRead(token)
+            }
+        }
         let grant = source.permission.rawValue
         guard let session, session.authorize(grant, source.rawValue), let owner,
-              Self.admits(source, arguments: arguments, session: session) else {
-            emitSnapshot(.null)
-            complete()
-            return {}
-        }
+              Self.admits(source, arguments: arguments, session: session) else { return empty() }
         if let eventKind = TelegramEventKind(source: source) {
-            let filter = TelegramEventFilter.from(kind: eventKind, arguments: arguments)
-            let upstream: ((@escaping (TelegramEvent) -> Void) -> () -> Void)?
-            if [.typing, .readState, .chatListChange, .storyPosted].contains(eventKind) {
-                upstream = { publish in
+            let upstream: ((@escaping (TelegramEvent) -> Void) -> () -> Void)? =
+                [.typing, .readState, .chatListChange, .storyPosted].contains(eventKind) ? { publish in
                     owner.sharedHub.subscribe(
                         source: source, rawArgs: arguments.rawValues, arguments: arguments,
-                        visibilityScope: "v\(owner.privacyGeneration)", backend: owner.sharedBackend(),
+                        visibilityScope: "v\(owner.privacyGeneration)", backend: owner.sharedUpstream,
                         onSnapshot: { value in
                             guard case let .record(fields) = value, fields["kind"]?.asString == eventKind.rawValue,
                                   let timestamp = fields["timestamp"]?.asInt else { return }
@@ -2178,95 +1984,33 @@ private final class PluginReadBackend: TelegramIncrementalBackend {
                                 peerId: fields["peerId"]?.asString.flatMap(TelegramReadPeerID.init), payload: value,
                                 metadata: TelegramEventMetadata(folder: fields["folder"]?.asString)
                             ))
-                        },
-                        onDelta: { _ in }, onComplete: {}
+                        }, onDelta: { _ in }, onComplete: {}
                     )
-                }
-            } else {
-                upstream = nil
-            }
-            guard let cancel = owner.eventBus.subscribe(
-                pluginId: session.id,
-                kind: eventKind,
-                filter: filter,
-                limits: TelegramEventLimits(),
-                upstream: upstream,
-                emit: { [weak session] value in
-                    Self.onMain { [weak session] in
-                        guard let session, session.allows(grant) else { return }
-                        guard LoomRuntimeLimits.fitsValueBudget([value], maximum: LoomPluginSession.maxTelegramResponseBytes) else {
-                            session.dropOversized(source.rawValue)
-                            return
-                        }
-                        if let filtered = Self.visible(value, session: session) {
-                            emitSnapshot(filtered)
-                        }
-                    }
-                }
-            ) else {
-                emitSnapshot(.null)
-                complete()
-                return {}
-            }
-            return cancel
+                } : nil
+            return owner.eventBus.subscribe(
+                pluginId: session.id, kind: eventKind, filter: TelegramEventFilter.from(kind: eventKind, arguments: arguments),
+                limits: TelegramEventLimits(), upstream: upstream,
+                emit: { [weak session] value in deliver(value, session: session, grant: grant, emitNull: false) }
+            ) ?? empty()
         }
         let token = session.beginRead()
+        guard let backend = owner.backend() else { session.endRead(token); return empty() }
         let deliverSnapshot: (Value) -> Void = { [weak session] value in
-            Self.onMain { [weak session] in
-                guard let session, session.allows(grant) else { return }
-                guard LoomRuntimeLimits.fitsValueBudget([value], maximum: LoomPluginSession.maxTelegramResponseBytes) else {
-                    session.dropOversized(source.rawValue)
-                    emitSnapshot(.null)
-                    session.endRead(token)
-                    return
-                }
-                emitSnapshot(Self.visible(value, session: session) ?? .null)
-                session.endRead(token)
-            }
+            deliver(value, session: session, grant: grant, emitNull: true, end: token)
         }
         let deliverDelta: (TelegramListDelta) -> Void = { [weak session] delta in
-            Self.onMain { [weak session] in
+            onMain { [weak session] in
                 guard let session, session.allows(grant), let snapshot = delta.fallbackSnapshot else { return }
                 deliverSnapshot(snapshot())
             }
         }
-        let finish: () -> Void = { [weak session] in
-            Self.onMain { [weak session] in
-                complete()
-                session?.endRead(token)
-            }
-        }
-        let cancel: () -> Void
-        if source.isLive {
-            guard owner.makeBackend() != nil else {
-                emitSnapshot(.null)
-                complete()
-                session.endRead(token)
-                return {}
-            }
-            cancel = owner.sharedHub.subscribe(
-                source: source,
-                rawArgs: arguments.rawValues,
-                arguments: arguments,
-                visibilityScope: "v\(owner.privacyGeneration)",
-                backend: owner.sharedBackend(),
-                onSnapshot: deliverSnapshot,
-                onDelta: deliverDelta,
-                onComplete: finish
-            )
-        } else {
-            guard let backend = owner.makeBackend() else {
-                emitSnapshot(.null)
-                complete()
-                session.endRead(token)
-                return {}
-            }
-            cancel = backend.start(source, arguments: arguments, emit: deliverSnapshot, complete: finish)
-        }
-        return { [weak session] in
-            cancel()
-            session?.endRead(token)
-        }
+        let finish: () -> Void = { [weak session] in onMain { complete(); session?.endRead(token) } }
+        let cancel = source.isLive
+            ? owner.sharedHub.subscribe(source: source, rawArgs: arguments.rawValues, arguments: arguments,
+                                        visibilityScope: "v\(owner.privacyGeneration)", backend: owner.sharedUpstream,
+                                        onSnapshot: deliverSnapshot, onDelta: deliverDelta, onComplete: finish)
+            : backend.start(source, arguments: arguments, emit: deliverSnapshot, complete: finish)
+        return { [weak session] in cancel(); session?.endRead(token) }
     }
 
     private static func admits(_ source: TelegramReadSource, arguments: TelegramReadArguments, session: LoomPluginSession) -> Bool {
@@ -2285,10 +2029,6 @@ private final class PluginReadBackend: TelegramIncrementalBackend {
             }
         }
         return true
-    }
-
-    private static func visible(_ value: Value, session: LoomPluginSession) -> Value? {
-        visible(value, canSeePeer: session.canSeePeer)
     }
 
     static func visible(_ value: Value, canSeePeer: (String) -> Bool) -> Value? {
@@ -2319,11 +2059,6 @@ private final class PluginReadBackend: TelegramIncrementalBackend {
         }
         return true
     }
-
-    private static func onMain(_ action: @escaping () -> Void) {
-        if Thread.isMainThread { action() }
-        else { DispatchQueue.main.async(execute: action) }
-    }
 }
 
 private final class PluginStoreSpace: LoomStoreSpace {
@@ -2339,23 +2074,14 @@ private final class PluginStoreSpace: LoomStoreSpace {
     var isReady: Bool { !allowed || space.isReady }
     private var allowed: Bool { session?.allows("store") == true }
 
-    func prepare(_ done: @escaping () -> Void) {
-        if allowed { space.prepare(done) } else { done() }
+    private func authorized<T>(_ op: String, fallback: T, _ body: () -> T) -> T {
+        session?.authorize("store", op) == true ? body() : fallback
     }
 
-    func get(_ key: String) -> Value? {
-        guard session?.authorize("store", "store.get") == true else { return nil }
-        return space.get(key)
-    }
-
-    func keys(prefix: String) -> [String] {
-        session?.authorize("store", "store.keys") == true ? space.keys(prefix: prefix) : []
-    }
-
-    func usage() -> LoomStoreUsage {
-        if session?.authorize("store", "store.usage") == true { return space.usage() }
-        return Self.emptyUsage
-    }
+    func prepare(_ done: @escaping () -> Void) { if allowed { space.prepare(done) } else { done() } }
+    func get(_ key: String) -> Value? { authorized("store.get", fallback: nil) { space.get(key) } }
+    func keys(prefix: String) -> [String] { authorized("store.keys", fallback: []) { space.keys(prefix: prefix) } }
+    func usage() -> LoomStoreUsage { authorized("store.usage", fallback: Self.emptyUsage) { space.usage() } }
 
     func apply(_ ops: [LoomStoreOp], failed: @escaping (LoomStoreError, String?) -> Void) {
         guard let session, let owner = session.owner, session.authorize("store", "store.write") else {

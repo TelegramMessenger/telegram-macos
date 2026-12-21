@@ -50,6 +50,7 @@ public enum LoomWidgetLayout {
     }
 
     private static func remember(_ width: CGFloat) {
+        guard widths.last != width else { return }
         if let index = widths.firstIndex(of: width) {
             widths.remove(at: index)
         }

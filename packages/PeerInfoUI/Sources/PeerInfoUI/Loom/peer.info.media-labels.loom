@@ -1,0 +1,33 @@
+export func counterText(id, count, bot) = (
+    id == -1 ? l10n("SharedMedia.MediaCount_other", count) :
+    id == 1 ? l10n("SharedMedia.FileCount_other", count) :
+    id == 4 ? l10n("SharedMedia.VoiceCount_other", count) :
+    id == 2 ? l10n("SharedMedia.LinkCount_other", count) :
+    id == 3 ? l10n("SharedMedia.MusicCount_other", count) :
+    id == 5 ? l10n("SharedMedia.GifCount_other", count) :
+    id == -2 ? l10n("SharedMedia.ArchiveStoryCount_other", count) :
+    id == -6 ? (bot ? l10n("SharedMedia.BotPreviewCount_other", count) : l10n("SharedMedia.StoryCount_other", count)) :
+    id == 6 ? l10n("SharedMedia.CommonGroupsCount_other", count) :
+    id == 0 ? l10n("SharedMedia.SavedCount_other", count) :
+    id == -4 ? l10n("SharedMedia.SavedMessagesCount_other", count) :
+    id == 7 ? l10n("SharedMedia.SimilarCount_other", count) :
+    id == 8 ? l10n("SharedMedia.SimilarBotsCount_other", count) :
+    id == -5 ? l10n("SharedMedia.StarGifts_other", count) :
+    id == 9 ? l10n("PeerMedia.Polls") : nil
+)
+
+export func profileMediaLabel(id, total, bot) = (
+    id == -6 && !bot ? l10nPlural("PeerInfo.MediaList.Posts", total) :
+    id == -5 ? l10nPlural("PeerInfo.MediaList.Gifts", total) :
+    id == 0 ? l10nPlural("PeerInfo.MediaList.Saved", total) :
+    id == 10 ? l10nPlural("PeerInfo.MediaList.Photos", total) :
+    id == 11 ? l10nPlural("PeerInfo.MediaList.Videos", total) :
+    id == 1 ? l10nPlural("PeerInfo.MediaList.Files", total) :
+    id == 3 ? l10nPlural("PeerInfo.MediaList.Audio", total) :
+    id == 2 ? l10nPlural("PeerInfo.MediaList.Links", total) :
+    id == 9 ? l10nPlural("PeerInfo.MediaList.Polls", total) :
+    id == 4 ? l10nPlural("PeerInfo.MediaList.Voice", total) :
+    id == 5 ? l10nPlural("PeerInfo.MediaList.GIFs", total) :
+    id == 6 ? l10nPlural("PeerInfo.MediaList.Groups", total) :
+    counterText(id, total, bot)
+)

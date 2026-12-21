@@ -1,0 +1,170 @@
+{
+  "width": 420,
+  "height": 200,
+  "scenarios": {
+    "rtl": {
+      "direction": "rtl"
+    },
+    "quotes": {
+      "height": 320,
+      "state": {
+        "caption": {
+          "sections": [
+            {
+              "key": "s7",
+              "id": "captionSection.7",
+              "index": 0,
+              "textId": "caption.7",
+              "text": [
+                {
+                  "text": "A long quoted note that keeps going over several lines so the fade shows.",
+                  "color": "#ffffff",
+                  "size": 14
+                }
+              ],
+              "width": 300,
+              "height": 60,
+              "textWidth": 300,
+              "textHeight": 80,
+              "quote": true,
+              "disclosureBlocks": [
+                {
+                  "x": 0,
+                  "y": 3,
+                  "width": 300,
+                  "height": 77,
+                  "main": "accent",
+                  "opaque": "accent",
+                  "secondary": "red",
+                  "tertiary": "green",
+                  "secondaryAlpha": 1
+                }
+              ],
+              "collapsed": true,
+              "fadeLineBottom": 27,
+              "headers": [],
+              "spoken": "Notes"
+            },
+            {
+              "key": "s3",
+              "id": "captionSection.3",
+              "index": 1,
+              "textId": "caption.3",
+              "text": [
+                {
+                  "text": "let x = 1",
+                  "color": "#ffffff",
+                  "size": 14
+                }
+              ],
+              "width": 240,
+              "height": 70,
+              "textWidth": 240,
+              "textHeight": 70,
+              "quote": true,
+              "disclosureBlocks": [
+                {
+                  "x": 0,
+                  "y": 3,
+                  "width": 240,
+                  "height": 67,
+                  "main": "#81b8ea",
+                  "opaque": "#81b8ea",
+                  "codeFill": "#203040",
+                  "header": {
+                    "title": "Swift",
+                    "width": 34,
+                    "height": 16
+                  }
+                }
+              ],
+              "collapsed": false,
+              "fadeLineBottom": null,
+              "headers": [
+                {
+                  "index": 0,
+                  "x": 0,
+                  "y": 3,
+                  "width": 240,
+                  "height": 22
+                }
+              ],
+              "spoken": "swift"
+            },
+            {
+              "key": "s5",
+              "id": "captionSection.5",
+              "index": 2,
+              "textId": "caption.5",
+              "text": [
+                {
+                  "text": "Quote",
+                  "color": "#ffffff",
+                  "size": 14
+                }
+              ],
+              "width": 260,
+              "height": 40,
+              "textWidth": 260,
+              "textHeight": 40,
+              "quote": true,
+              "disclosureBlocks": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "width": 260,
+                  "height": 40,
+                  "main": "#e0a000",
+                  "opaque": "#e0a000",
+                  "secondary": "#e0a000",
+                  "secondaryAlpha": 0.2
+                }
+              ],
+              "collapsed": false,
+              "fadeLineBottom": null,
+              "headers": [],
+              "spoken": "q"
+            },
+            {
+              "key": "s6",
+              "id": "captionSection.6",
+              "index": 3,
+              "textId": "caption.6",
+              "text": [
+                {
+                  "text": "Plain caption text",
+                  "color": "#ffffff",
+                  "size": 14
+                }
+              ],
+              "width": 260,
+              "height": 20,
+              "textWidth": 260,
+              "textHeight": 20,
+              "quote": false,
+              "disclosureBlocks": [],
+              "collapsed": false,
+              "fadeLineBottom": null,
+              "headers": [],
+              "spoken": "p"
+            }
+          ],
+          "photo": [
+            {
+              "text": "Photo by Alice",
+              "color": "#ffffff",
+              "size": 14
+            }
+          ],
+          "photoWidth": 200,
+          "photoHeight": 20,
+          "spoken": "cap"
+        },
+        "box": {
+          "top": 0,
+          "bottom": 0
+        }
+      }
+    }
+  }
+}

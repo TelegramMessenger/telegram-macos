@@ -1,0 +1,655 @@
+{
+  "width": 900,
+  "height": 600,
+  "scenarios": {
+    "codes": {
+      "state": {
+        "recognition": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "barcodes": [
+            {
+              "payload": "https://t.me/telegram",
+              "link": "https://t.me/telegram",
+              "tl": [0.4, 0.6],
+              "tr": [0.6, 0.6],
+              "br": [0.6, 0.4],
+              "bl": [0.4, 0.4]
+            },
+            {
+              "payload": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "link": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "tl": [0.05, 0.2],
+              "tr": [0.2, 0.2],
+              "br": [0.2, 0.0],
+              "bl": [0.05, 0.0]
+            },
+            {
+              "payload": "WIFI:S:Home Network;T:WPA;P:secret;;",
+              "link": null,
+              "tl": [0.62, 0.78],
+              "tr": [0.82, 0.72],
+              "br": [0.76, 0.48],
+              "bl": [0.56, 0.54]
+            }
+          ]
+        }
+      }
+    },
+    "hoverA": {
+      "state": {
+        "recognition": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "barcodes": [
+            {
+              "payload": "https://t.me/telegram",
+              "link": "https://t.me/telegram",
+              "tl": [0.4, 0.6],
+              "tr": [0.6, 0.6],
+              "br": [0.6, 0.4],
+              "bl": [0.4, 0.4]
+            },
+            {
+              "payload": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "link": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "tl": [0.05, 0.2],
+              "tr": [0.2, 0.2],
+              "br": [0.2, 0.0],
+              "bl": [0.05, 0.0]
+            },
+            {
+              "payload": "WIFI:S:Home Network;T:WPA;P:secret;;",
+              "link": null,
+              "tl": [0.62, 0.78],
+              "tr": [0.82, 0.72],
+              "br": [0.76, 0.48],
+              "bl": [0.56, 0.54]
+            }
+          ]
+        },
+        "hover": "area-0"
+      }
+    },
+    "chipA": {
+      "state": {
+        "recognition": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "barcodes": [
+            {
+              "payload": "https://t.me/telegram",
+              "link": "https://t.me/telegram",
+              "tl": [0.4, 0.6],
+              "tr": [0.6, 0.6],
+              "br": [0.6, 0.4],
+              "bl": [0.4, 0.4]
+            },
+            {
+              "payload": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "link": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "tl": [0.05, 0.2],
+              "tr": [0.2, 0.2],
+              "br": [0.2, 0.0],
+              "bl": [0.05, 0.0]
+            },
+            {
+              "payload": "WIFI:S:Home Network;T:WPA;P:secret;;",
+              "link": null,
+              "tl": [0.62, 0.78],
+              "tr": [0.82, 0.72],
+              "br": [0.76, 0.48],
+              "bl": [0.56, 0.54]
+            }
+          ]
+        },
+        "hover": "chip-0"
+      }
+    },
+    "chipB": {
+      "state": {
+        "recognition": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "barcodes": [
+            {
+              "payload": "https://t.me/telegram",
+              "link": "https://t.me/telegram",
+              "tl": [0.4, 0.6],
+              "tr": [0.6, 0.6],
+              "br": [0.6, 0.4],
+              "bl": [0.4, 0.4]
+            },
+            {
+              "payload": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "link": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "tl": [0.05, 0.2],
+              "tr": [0.2, 0.2],
+              "br": [0.2, 0.0],
+              "bl": [0.05, 0.0]
+            },
+            {
+              "payload": "WIFI:S:Home Network;T:WPA;P:secret;;",
+              "link": null,
+              "tl": [0.62, 0.78],
+              "tr": [0.82, 0.72],
+              "br": [0.76, 0.48],
+              "bl": [0.56, 0.54]
+            }
+          ]
+        },
+        "hover": "near-1"
+      }
+    },
+    "chipC": {
+      "state": {
+        "recognition": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "barcodes": [
+            {
+              "payload": "https://t.me/telegram",
+              "link": "https://t.me/telegram",
+              "tl": [0.4, 0.6],
+              "tr": [0.6, 0.6],
+              "br": [0.6, 0.4],
+              "bl": [0.4, 0.4]
+            },
+            {
+              "payload": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "link": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "tl": [0.05, 0.2],
+              "tr": [0.2, 0.2],
+              "br": [0.2, 0.0],
+              "bl": [0.05, 0.0]
+            },
+            {
+              "payload": "WIFI:S:Home Network;T:WPA;P:secret;;",
+              "link": null,
+              "tl": [0.62, 0.78],
+              "tr": [0.82, 0.72],
+              "br": [0.76, 0.48],
+              "bl": [0.56, 0.54]
+            }
+          ]
+        },
+        "hover": "area-2"
+      }
+    },
+    "progress": {
+      "state": {
+        "recognition": {
+          "progress": 0.45
+        },
+        "progress": 0.45,
+        "progressShown": true
+      }
+    },
+    "selecting": {
+      "state": {
+        "recognition": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "barcodes": [
+            {
+              "payload": "https://t.me/telegram",
+              "link": "https://t.me/telegram",
+              "tl": [0.4, 0.6],
+              "tr": [0.6, 0.6],
+              "br": [0.6, 0.4],
+              "bl": [0.4, 0.4]
+            },
+            {
+              "payload": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "link": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "tl": [0.05, 0.2],
+              "tr": [0.2, 0.2],
+              "br": [0.2, 0.0],
+              "bl": [0.05, 0.0]
+            },
+            {
+              "payload": "WIFI:S:Home Network;T:WPA;P:secret;;",
+              "link": null,
+              "tl": [0.62, 0.78],
+              "tr": [0.82, 0.72],
+              "br": [0.76, 0.48],
+              "bl": [0.56, 0.54]
+            }
+          ]
+        },
+        "selection": {
+          "from": [60, 40],
+          "to": [420, 140],
+          "finished": false
+        }
+      }
+    },
+    "selected": {
+      "state": {
+        "recognition": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "barcodes": [
+            {
+              "payload": "https://t.me/telegram",
+              "link": "https://t.me/telegram",
+              "tl": [0.4, 0.6],
+              "tr": [0.6, 0.6],
+              "br": [0.6, 0.4],
+              "bl": [0.4, 0.4]
+            },
+            {
+              "payload": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "link": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "tl": [0.05, 0.2],
+              "tr": [0.2, 0.2],
+              "br": [0.2, 0.0],
+              "bl": [0.05, 0.0]
+            },
+            {
+              "payload": "WIFI:S:Home Network;T:WPA;P:secret;;",
+              "link": null,
+              "tl": [0.62, 0.78],
+              "tr": [0.82, 0.72],
+              "br": [0.76, 0.48],
+              "bl": [0.56, 0.54]
+            }
+          ]
+        },
+        "selection": {
+          "from": [60, 40],
+          "to": [420, 140],
+          "finished": true
+        }
+      }
+    },
+    "translating": {
+      "state": {
+        "recognition": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "barcodes": [
+            {
+              "payload": "https://t.me/telegram",
+              "link": "https://t.me/telegram",
+              "tl": [0.4, 0.6],
+              "tr": [0.6, 0.6],
+              "br": [0.6, 0.4],
+              "bl": [0.4, 0.4]
+            },
+            {
+              "payload": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "link": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "tl": [0.05, 0.2],
+              "tr": [0.2, 0.2],
+              "br": [0.2, 0.0],
+              "bl": [0.05, 0.0]
+            },
+            {
+              "payload": "WIFI:S:Home Network;T:WPA;P:secret;;",
+              "link": null,
+              "tl": [0.62, 0.78],
+              "tr": [0.82, 0.72],
+              "br": [0.76, 0.48],
+              "bl": [0.56, 0.54]
+            }
+          ]
+        },
+        "translation": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ]
+        }
+      }
+    },
+    "translated": {
+      "state": {
+        "recognition": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "barcodes": [
+            {
+              "payload": "https://t.me/telegram",
+              "link": "https://t.me/telegram",
+              "tl": [0.4, 0.6],
+              "tr": [0.6, 0.6],
+              "br": [0.6, 0.4],
+              "bl": [0.4, 0.4]
+            },
+            {
+              "payload": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "link": "https://telegram.org/blog/a-very-long-article-name-that-keeps-going",
+              "tl": [0.05, 0.2],
+              "tr": [0.2, 0.2],
+              "br": [0.2, 0.0],
+              "bl": [0.05, 0.0]
+            },
+            {
+              "payload": "WIFI:S:Home Network;T:WPA;P:secret;;",
+              "link": null,
+              "tl": [0.62, 0.78],
+              "tr": [0.82, 0.72],
+              "br": [0.76, 0.48],
+              "bl": [0.56, 0.54]
+            }
+          ]
+        },
+        "translation": {
+          "blocks": [
+            {
+              "text": "Hello world",
+              "tl": [0.1, 0.9],
+              "tr": [0.4, 0.9],
+              "br": [0.4, 0.85],
+              "bl": [0.1, 0.85]
+            },
+            {
+              "text": "Second line here",
+              "tl": [0.1, 0.8],
+              "tr": [0.45, 0.8],
+              "br": [0.45, 0.75],
+              "bl": [0.1, 0.75]
+            },
+            {
+              "text": "Tilted",
+              "tl": [0.55, 0.3],
+              "tr": [0.8, 0.36],
+              "br": [0.81, 0.31],
+              "bl": [0.56, 0.25]
+            }
+          ],
+          "texts": [
+            "Hallo Welt",
+            "Zweite Zeile hier",
+            "Schräg"
+          ]
+        }
+      }
+    },
+    "center1000": {
+      "width": 1000,
+      "height": 800,
+      "state": {
+        "recognition": {
+          "blocks": [],
+          "barcodes": [
+            {
+              "payload": "https://t.me/durov",
+              "link": "https://t.me/durov",
+              "tl": [0.4, 0.6000000000000001],
+              "tr": [0.6000000000000001, 0.6000000000000001],
+              "br": [0.6000000000000001, 0.4],
+              "bl": [0.4, 0.4]
+            }
+          ]
+        }
+      }
+    },
+    "bottom1000": {
+      "width": 1000,
+      "height": 800,
+      "state": {
+        "recognition": {
+          "blocks": [],
+          "barcodes": [
+            {
+              "payload": "https://telegram.org",
+              "link": "https://telegram.org",
+              "tl": [0.1, 0.2],
+              "tr": [0.30000000000000004, 0.2],
+              "br": [0.30000000000000004, 0.0],
+              "bl": [0.1, 0.0]
+            }
+          ]
+        }
+      }
+    },
+    "fill400": {
+      "width": 400,
+      "height": 400,
+      "state": {
+        "recognition": {
+          "blocks": [],
+          "barcodes": [
+            {
+              "payload": "https://telegram.org",
+              "link": "https://telegram.org",
+              "tl": [0, 1],
+              "tr": [1, 1],
+              "br": [1, 0],
+              "bl": [0, 0]
+            }
+          ]
+        }
+      }
+    },
+    "edge500": {
+      "width": 500,
+      "height": 500,
+      "state": {
+        "recognition": {
+          "blocks": [],
+          "barcodes": [
+            {
+              "payload": "https://example.com/a/very/long/path/that/will/not/fit/in/the/chip/at/all/even/when/truncated",
+              "link": "https://example.com/a/very/long/path/that/will/not/fit/in/the/chip/at/all/even/when/truncated",
+              "tl": [0.9, 0.6],
+              "tr": [1.0, 0.6],
+              "br": [1.0, 0.5],
+              "bl": [0.9, 0.5]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,44 @@
+test "icon names, selection and locks come from the file names" {
+    expect(iconName("Deep_Blue.icns") == "Deep Blue")
+    expect(iconName("Default.icns") == "Default")
+    expect(iconName("") == "")
+    expect(iconName(nil) == "")
+    expect(iconSelected("Default.icns", nil) == true)
+    expect(iconSelected("Classic.icns", nil) == false)
+    expect(iconSelected("Classic.icns", "Classic.icns") == true)
+    expect(iconSelected("Default.icns", "Classic.icns") == false)
+    expect(iconLocked("Premium_Gold.icns", false) == true)
+    expect(iconLocked("Premium_Gold.icns", true) == false)
+    expect(iconLocked("Classic.icns", false) == false)
+    expect(iconLocked(nil, false) == false)
+}
+
+test "icons sit four per row in the dock box" {
+    expect(dockIcon(["id": "Default.icns", "file": "Default.icns", "image": "appearance.dock:Default.icns", "loading": false], 0, nil, false) == ["id": "Default.icns", "image": "appearance.dock:Default.icns", "selected": true, "locked": false, "loading": false, "name": "Default", "x": 20, "y": 20])
+    expect(dockIcon(["id": "Night.icns", "file": "Night.icns", "image": "appearance.dock:Night.icns", "loading": true], 3, "Classic.icns", true) == ["id": "Night.icns", "image": "", "selected": false, "locked": false, "loading": true, "name": "Night", "x": 200, "y": 20])
+    expect(dockIcon(["id": "4", "file": nil, "image": "appearance.dock:4", "loading": false], 4, "Classic.icns", false) == ["id": "4", "image": "appearance.dock:4", "selected": false, "locked": false, "loading": false, "name": "", "x": 20, "y": 90])
+    expect(dockIcons(["dockSelection": nil, "premium": false, "dock": [["fileName": "a", "local": true], ["fileName": nil, "local": false]]], [1, 0])[0].id == "1")
+    expect(boxHeight([1, 2, 3, 4, 5]) == 170)
+    expect(boxHeight([1, 2, 3, 4]) == 100)
+    expect(boxHeight([1]) == 100)
+}
+
+test "shuffle retains the default and chooses at most seven other icons" {
+    expect(sample(0, 42) == [])
+    expect(sample(1, 42) == [0])
+    expect(sample(20, 42)[0] == 0 && count(sample(20, 42)) == 8)
+    expect(sample(20, 42) != sample(20, 178))
+}
+
+test "locked icons offer premium and available icons apply through themes" {
+    set(shown: [0, 1], data: ["ready": true, "dockSelection": nil, "premium": false, "dock": [["fileName": "Night.icns", "local": true], ["fileName": "Premium.icns", "local": true]]])
+    tap("icon.Premium.icns")
+    expectCall("navigate.premium", args: ["settings"])
+    tap("icon.Night.icns")
+    expectCall("themes.dockIcon", args: ["Night.icns"])
+}
+
+test "the embedded card opens Appearance in the account navigation" {
+    handle("link", args: ["appearance"])
+    expectCall("ui.open", args: ["settings.appearance", nil, "push"])
+}

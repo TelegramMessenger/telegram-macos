@@ -1,0 +1,22 @@
+state candidate = nil
+state replacement = nil
+
+let hyphenUnit = 45
+let spaceUnit = 32
+
+on classify(inserted, units, bullets, dashes) {
+    replacement = nil
+    if bullets && inserted == " " && units == [hyphenUnit, spaceUnit] {
+        candidate = ["text": "• ", "ownUndo": false, "needsLineStart": true]
+    } else if dashes && inserted == "-" && units == [hyphenUnit, hyphenUnit] {
+        candidate = ["text": "—", "ownUndo": true, "needsLineStart": false]
+    } else {
+        candidate = nil
+    }
+}
+
+on validate(startsLine, insideCode) {
+    replacement = candidate != nil && !insideCode && (!candidate.needsLineStart || startsLine) ? candidate : nil
+}
+
+Spacer().hidden()

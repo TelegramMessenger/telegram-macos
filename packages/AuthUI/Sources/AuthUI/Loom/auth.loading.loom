@@ -2,5 +2,5 @@ meta background = "clear"
 meta acceptsFocus = false
 
 ZStack {
-    Spinner().frame(width: 40, height: 40).color(.text).margin(leading: 1, top: 1)
+    BusyIndicator(variant: .standard, tone: "primary").frame(width: 40, height: 40).margin(leading: 1, top: 1)
 }.fillWidth().fillHeight()

@@ -4,7 +4,6 @@ import Foundation
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let webp = root.appendingPathComponent("core-xprojects/libwebp/build/libwebp/lib").path
-let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let package = Package(
     name: "ImageDecodeXPC",
@@ -12,22 +11,33 @@ let package = Package(
     products: [
         .library(name: "ImageDecodeXPC", targets: ["ImageDecodeXPC"]),
         .library(name: "ImageDecodeServer", targets: ["ImageDecodeServer"]),
-        .executable(name: "ImageDecodeBenchmark", targets: ["ImageDecodeBenchmark"]),
     ],
     dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Svg", path: "../Svg"),
     ],
     targets: [
-        .target(name: "ImageDecodeTransport"),
-        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport"], swiftSettings: benchSettings),
+        .target(name: "ImageDecodeTransportNative", linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("IOSurface")]),
+        .target(name: "ImageDecodeTransport", dependencies: [
+            "ImageDecodeTransportNative",
+            .product(name: "BoundedMemory", package: "BoundedInflate"),
+        ]),
+        .target(name: "ImageDecodeXPC", dependencies: [
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            "ImageDecodeTransport",
+            "ImageDecodeTransportNative",
+            .product(name: "BoundedMemory", package: "BoundedInflate"),
+        ]),
         .target(name: "ImageDecodeNative", cSettings: [
             .unsafeFlags(["-I" + root.appendingPathComponent("submodules/libwebp/SharedHeaders/libwebp/include").path]),
         ]),
         .target(name: "ImageDecodeServer", dependencies: [
             "ImageDecodeTransport",
             .product(name: "BoundedInflateNative", package: "BoundedInflate"),
+            .product(name: "BoundedMemory", package: "BoundedInflate"),
+            "ImageDecodeTransportNative",
             "ImageDecodeNative",
             .product(name: "SvgCore", package: "Svg"),
         ], linkerSettings: [
@@ -40,7 +50,14 @@ let package = Package(
             .linkedFramework("IOSurface"),
             .linkedFramework("Accelerate"),
         ]),
-        .executableTarget(name: "ImageDecodeBenchmark", dependencies: ["ImageDecodeXPC", "ImageDecodeServer", .product(name: "libwebp", package: "libwebp")]),
-        .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeXPC", "ImageDecodeServer", .product(name: "libwebp", package: "libwebp")]),
+        .testTarget(name: "ImageDecodeXPCTests", dependencies: [
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            "ImageDecodeXPC",
+            "ImageDecodeServer",
+            "ImageDecodeNative",
+            "ImageDecodeTransportNative",
+            .product(name: "BoundedMemory", package: "BoundedInflate"),
+            .product(name: "libwebp", package: "libwebp"),
+        ]),
     ]
 )

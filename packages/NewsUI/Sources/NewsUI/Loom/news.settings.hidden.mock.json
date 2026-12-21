@@ -1,0 +1,13 @@
+{
+  "state": {"loading": false, "items": [
+    {"peerId": 10, "title": "Alpha News", "avatar": "peer:10", "status": "1K subscribers"},
+    {"peerId": 11, "title": "Named", "avatar": "peer:11", "username": "news_chan"},
+    {"peerId": 12, "title": "Private", "avatar": "peer:12", "username": ""}
+  ]},
+  "scenarios": {
+    "more": {"state": {"nextOffset": "n1", "removing": [11]}},
+    "loading": {"state": {"loading": true}},
+    "empty": {"state": {"items": []}},
+    "failed": {"state": {"items": [], "failed": true}}
+  }
+}

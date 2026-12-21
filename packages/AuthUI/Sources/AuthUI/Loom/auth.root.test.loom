@@ -1,0 +1,144 @@
+test "initial steps hide back without other accounts and later steps show it" {
+    set(data: ["ready": true, "stage": "loading", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
+    expect(element("back").disabled)
+
+    set(data: ["ready": true, "stage": "displayToken", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
+    expect(element("back").disabled)
+
+    set(data: ["ready": true, "stage": "phoneEntry", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
+    expect(element("back").disabled)
+
+    set(data: ["ready": true, "stage": "confirmationCodeEntry", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
+    expect(!element("back").disabled)
+    tap("back")
+    expectCall("ui.confirm", count: 1)
+}
+
+test "back removes auth on initial steps when other accounts exist and confirms on later steps" {
+    set(data: ["ready": true, "stage": "displayToken", "hasOtherAccounts": true, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
+    expect(!element("back").disabled)
+    tap("back")
+    expectCall("auth.removeAuth", count: 1)
+
+    set(data: ["ready": true, "stage": "passwordEntry", "hasOtherAccounts": true, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
+    tap("back")
+    expectCall("ui.confirm", count: 1)
+}
+
+test "proxy visibility and suggested language button follow shell state" {
+    set(data: ["ready": true, "stage": "phoneEntry", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
+    expect(!element("proxy").exists)
+    expect(!element("language").exists)
+
+    set(data: ["ready": true, "stage": "phoneEntry", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": true, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "Continue in English", "languageCode": "en", "prompt": ["id": 0, "kind": "", "value": ""]])
+    expect(element("proxy").exists)
+    expect(element("language").exists)
+    tap("proxy")
+    expectCall("auth.openProxy", count: 1)
+    tap("language")
+    expectCall("auth.applyLanguage", args: ["en"], count: 1)
+    advance(10)
+    expect(state("applyingLanguage") == false)
+    expect(!element("language").exists)
+    set(data: ["ready": true, "stage": "phoneEntry", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": true, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
+    expect(!element("language").exists)
+}
+
+test "the suggested language button waits while the language is applied and ignores another tap" {
+    set(applyingLanguage: true, data: ["ready": true, "stage": "phoneEntry", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "Continue in English", "languageCode": "en", "prompt": ["id": 0, "kind": "", "value": ""]])
+    expect(element("language").exists)
+    handle("applyLanguage", args: ["en"])
+    expectCall("auth.applyLanguage", count: 0)
+}
+
+test "both reset confirmations start the account reset" {
+    handle("resetAccountConfirmed")
+    handle("emailResetConfirmed")
+    expectCall("auth.performAccountReset", args: [], count: 2)
+}
+
+test "passkeyErrorText maps every verification error name identically to legacy fallback" {
+    expect(passkeyErrorText("limitExceeded") != passkeyErrorText("unknown"))
+    expect(passkeyErrorText("invalidCode") != passkeyErrorText("unknown"))
+    expect(passkeyErrorText("codeExpired") != passkeyErrorText("unknown"))
+    expect(passkeyErrorText("invalidEmailToken") == passkeyErrorText("unknown"))
+    expect(passkeyErrorText("generic") == passkeyErrorText("unknown"))
+    expect(passkeyErrorText("invalidEmailAddress") == passkeyErrorText("unknown"))
+    expect(passkeyErrorText("") == passkeyErrorText("unknown"))
+    expect(passkeyErrorText(nil) == passkeyErrorText("unknown"))
+    expect(passkeyErrorText("خطأ") == passkeyErrorText("unknown"))
+}
+
+test "a language that fails to download gives the button back with the error" {
+    scenario("languageFailed")
+    expectCall("auth.applyLanguage", args: ["en"], count: 1)
+    expect(state("applyingLanguage") == false)
+    expect(element("language").exists)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "token retries keep the same step and locked submissions wait before switching" {
+    set(data: ["stage": "displayToken", "languageTitle": "English", "languageCode": "en"])
+    handle("change", args: ["data"])
+    expect(activeStep() == "token" && languageVisible())
+    set(data: ["stage": "changeAccountAndRetry", "languageTitle": "English", "languageCode": "en"])
+    handle("change", args: ["data"])
+    expect(activeStep() == "token" && languageVisible())
+    set(data: ["stage": "passwordRequested", "locked": true, "languageTitle": "English", "languageCode": "en"])
+    handle("change", args: ["data"])
+    expect(activeStep() == "token" && languageVisible())
+    set(data: ["stage": "passwordEntry", "locked": false, "languageTitle": "English", "languageCode": "en"])
+    handle("change", args: ["data"])
+    expect(activeStep() == "password" && !languageVisible())
+}
+
+test "the account challenge determines which protected field is mounted" {
+    expect(stageStep("requestToken") == "token")
+    expect(stageStep("emailSetupRequired") == "emailSetup")
+    expect(stageStep("wordOrPhrase") == "word")
+    expect(stageStep("passwordRecovery") == "email")
+    expect(stageStep("awaitingAccountReset") == "awaitingReset")
+    expect(stageStep("signUp") == "signup")
+    expect(stageStep("unknown") == "")
+}
+
+test "opening a proxy persists across network updates and the current language is hidden" {
+    set(data: ["stage": "phoneEntry", "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "languageTitle": "English", "languageCode": "en", "currentLanguage": "en"])
+    expect(!proxyVisible() && !languageVisible())
+    expect(proxyModalSize == [350, 440])
+    handle("connectionChoice", args: [1])
+    expect(proxyVisible())
+}
+
+test "update banner follows app.update, ages for desktop builds and dismisses on store tap" {
+    expect(!element("install-update").exists)
+
+    set(update: ["status": "ready", "critical": false, "store": true])
+    handle("change", args: ["update"])
+    expect(element("install-update").exists)
+    expect(updateTint() == "accent")
+    tap("install-update")
+    expectCall("app.installUpdateWithNotes", count: 1)
+    expect(state("updateVisible") == false)
+    expect(!element("install-update").exists)
+
+    set(update: ["status": "ready", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("install-update").exists)
+    expect(updateTint() == "accent")
+    set(updateAge: 1)
+    expect(updateTint() == "green")
+    set(updateAge: 2)
+    expect(updateTint() == "red")
+
+    set(update: ["status": "installing", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("progress").exists)
+    tap("install-update")
+    expectCall("app.installUpdateWithNotes", count: 1)
+
+    set(update: ["status": "uptodate", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(!element("install-update").exists)
+    expect(state("updateVisible") == false)
+}

@@ -1,6 +1,5 @@
 import ImageDecodeXPC
 import Cocoa
-import ImageIO
 
 public enum EditImageCanvasArchive {
     private struct Painting: Codable {

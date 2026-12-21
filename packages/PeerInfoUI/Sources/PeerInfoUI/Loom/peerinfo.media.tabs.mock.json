@@ -1,0 +1,11 @@
+{
+  "width": 600,
+  "height": 64,
+  "libraries": {"sectionsBar.tabs": {"value": {"titles": ["Posts", "Media", "Files", "Links", "Gifts"], "selected": 1, "label": "Shared Media", "gifts": [], "giftTab": 4, "tint": null, "inContent": true, "maxWidth": 560, "main": [false, true, true, true, true], "own": true, "canEdit": false}}},
+  "scenarios": {
+    "pinnedMembers": {"width": 431, "libraries": {"sectionsBar.tabs": {"value": {"titles": ["Members", "Media", "Saved", "Files", "Links", "Music", "Voice"], "selected": 0, "label": "Shared Media", "gifts": [], "giftTab": -1, "tint": null, "inContent": true, "maxWidth": 431, "main": [], "own": false, "canEdit": false, "edge": {"width": 431, "x": 0, "tabsY": 0, "overflow": 64, "pinned": true, "blur": false}}}}},
+    "tinted": {"libraries": {"sectionsBar.tabs": {"value": {"titles": ["Posts", "Media", "Files", "Links", "Gifts"], "selected": 0, "label": "Shared Media", "gifts": [], "giftTab": 4, "tint": "#3b4f7a", "inContent": true, "maxWidth": 560, "main": [false, true, true, true, true], "own": true, "canEdit": false}}}},
+    "narrow": {"width": 320, "libraries": {"sectionsBar.tabs": {"value": {"titles": ["Posts", "Media", "Files", "Links", "Voice", "Music", "GIFs", "Gifts", "Groups"], "selected": 7, "label": "Shared Media", "gifts": [], "giftTab": 7, "tint": null, "inContent": true, "maxWidth": 280, "main": [], "own": false, "canEdit": false}}}},
+    "two": {"libraries": {"sectionsBar.tabs": {"value": {"titles": ["Files", "Links"], "selected": 0, "label": "Shared Media", "gifts": [], "giftTab": -1, "tint": null, "inContent": true, "maxWidth": 560, "main": [], "own": false, "canEdit": false}}}}
+  }
+}

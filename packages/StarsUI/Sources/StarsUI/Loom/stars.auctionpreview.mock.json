@@ -1,0 +1,11 @@
+{
+  "scenarios": {
+    "pending": {"state": {"joining": true, "button": {"loading": true, "title": "Star.Auction.Preview.Join"}}},
+    "error": {"state": {}},
+    "done": {"state": {}},
+    "japanese": {"strings": {"Format.TimeoutShort.day": "日", "Format.TimeoutShort.hour": "時間", "Format.TimeoutShort.minute": "分"}}
+  },
+  "width": 340,
+  "height": 330,
+  "libraries": {"gifts.auction": {"value": {"ready": true, "hasGift": true, "title": "Desk Calendar", "finished": false, "dropSize": 10, "colors": [5737149, 3232128]}}}
+}

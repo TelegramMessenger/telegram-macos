@@ -1,19 +1,33 @@
 import AppKit
 import InstantPageRendering
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore
+import LoomUI
 import ColorPalette
 import ThemeSettings
-import InAppSettings
 import TelegramTheme
+import ChatHistoryModel
+import ChatUI
+@testable import InputDataUI
 
 enum UITestBootstrap {
     private static var retained: [NSImage] = []
+    private static let inputWindow: Window = {
+        let window = Window(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        return window
+    }()
 
     private static let installed: Void = {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         System.updateScaleFactor(2)
         System.liquidGlass = false
+        ChatUIHooks.install(.placeholder)
+        ChatHistoryModelHooks.install(.placeholder)
+        if InputDataUIHooks.current == nil {
+            InputDataUIHooks.install(.init(mainWindow: { inputWindow }))
+        }
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] {
             let image = TestImages.named(name)
             _ = image.setName(name)
@@ -22,12 +36,9 @@ enum UITestBootstrap {
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { TestImages.theme($0) },
             icons: { generateIcons(from: $0, bubbled: $1) },
-            chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) },
-            chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
-            darkAppearance: { theme },
-            liveStreamBadgeColor: { .systemRed }))
+            darkAppearance: { theme }))
         InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in
             let size = CGSize(width: 20, height: 16)
             let image = NSImage(size: size, flipped: false) { rect in
@@ -36,10 +47,15 @@ enum UITestBootstrap {
                 return true
             }
             return InstantPageMathRenderResult(image: image, size: size, width: size.width, ascent: 12, descent: 4)
-        }, detectLinks: { _ in }))
+        }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()
+
+    static func page() -> LoomScreenController {
+        install()
+        return try! LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+    }
 
     static func install() {
         _ = installed

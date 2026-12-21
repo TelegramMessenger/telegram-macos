@@ -1,0 +1,17 @@
+test "the boost counter badge is as wide as its digits at the widest rounded digit, plus the bolt and insets" {
+    expect(boostDigitWidth() == 14)
+    expect(counterBadgeWidth("7") == 64)
+    expect(counterBadgeWidth("64") == 78)
+    expect(counterBadgeWidth("1") == counterBadgeWidth("8"))
+}
+
+test "boost thresholds use the server's exact integer or the feature default" {
+    expect(boostLevel(nil, 10) == 10)
+    expect(boostLevel(0, 10) == 0)
+    expect(boostLevel(7, 10) == 7)
+    expect(boostLevel(0.5, 10) == 10)
+    expect(boostLevel("2", 10) == 10)
+    expect(boostLevel(true, 10) == 10)
+    expect(boostLevel(2147483648, 10) == 10)
+    expect(boostLevel(-2147483649, 10) == 10)
+}

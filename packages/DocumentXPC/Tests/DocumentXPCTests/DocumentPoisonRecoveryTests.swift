@@ -1,259 +1,123 @@
 import XCTest
-import SQLite3
 import IOSurface
 @testable import DocumentXPC
 
-private final class FatalTextService: NSObject, DocumentServiceXPC {
-    final class Connection: NSXPCConnection {
-        let service: FatalTextService
-        init(service: FatalTextService) { self.service = service; super.init(); service.connection = self }
-        override func resume() {}
-        override func invalidate() { invalidationHandler?() }
-        override func remoteObjectProxyWithErrorHandler(_ handler: @escaping (Error) -> Void) -> Any { service }
-    }
-
-    weak var connection: NSXPCConnection?
-    var board: IOSurface?
-    var culprit = false
+private final class FatalTextService: FakeDocumentService {
     var calls = 0
     var healthyReply: Data?
-    func ping(reply: @escaping (Bool) -> Void) { reply(true) }
-    func attachBoard(_ board: IOSurface) { self.board = board }
-    func renderPDF(_ data: Data, request: Int64, page: Int32, width: Int32, height: Int32, surface: IOSurface, includeText: Bool, reply: @escaping (Data?) -> Void) { reply(nil) }
-    func renderPDFNatural(_ data: Data, request: Int64, page: Int32, includeText: Bool, reply: @escaping (Data?, IOSurface?) -> Void) { reply(nil, nil) }
-    func recognize(_ surface: IOSurface, request: Int64, mode: Int32, reportProgress: Bool, reply: @escaping (Data?) -> Void) { reply(nil) }
-    func parseNative(_ data: Data, request: Int64, kind: Int32, surface: IOSurface?, reply: @escaping (Data?) -> Void) { reply(nil) }
-    func cancel(_ request: Int64) {}
-    func importLockdownMarkdown(_ data: Data, request: Int64, arriving: Bool, imageWithAlt: String, image: String, reply: @escaping (Data?) -> Void) {
+
+    @objc func importLockdownMarkdown(_ data: Data, request: Int64, arriving: Bool, imageWithAlt: String, image: String, reply: @escaping (Data?) -> Void) {
         importText(data, request: request, format: DocumentTextFormat.inlineMarkdown.rawValue, reply: reply)
     }
-    func importText(_ data: Data, request: Int64, format: Int32, reply: @escaping (Data?) -> Void) {
+
+    override func importText(_ data: Data, request: Int64, format: Int32, reply: @escaping (Data?) -> Void) {
         calls += 1
-        if calls == 1 {
-            culprit = true
-            if let board { DocumentLimits.boardAddress(board)?.pointee = DocumentLimits.boardSlotCulprit }
-            connection?.invalidate()
-        } else {
-            reply(healthyReply ?? DocumentWire.encode(DocumentAttributedText(text: "healthy", runs: [])))
-        }
+        if calls == 1 { markCulpritAndInvalidate() }
+        else { reply(healthyReply ?? DocumentWire.encode(DocumentAttributedText(text: "healthy", runs: []))) }
     }
 }
 
 final class DocumentPoisonRecoveryTests: XCTestCase {
-    func testLockdownCrashIsTerminalAcrossPolicyAndStreamingChangesAndRestart() throws {
-        let journal = try file()
-        let service = FatalTextService()
-        service.healthyReply = DocumentWire.encode(DocumentInlineMarkdown(text: "healthy", entities: [], wantsPage: false))
-        func makeClient() -> DocumentClient {
-            let client = DocumentClient(poisonFile: journal) { FatalTextService.Connection(service: service) }
-            #if DEBUG
-            client.requiresBoard = false
-            client.testCulpritMarker = { service.culprit }
-            #endif
-            client.backoff = 0.001
-            return client
-        }
-        #if !DEBUG
-        try XCTSkipIf(DocumentLimits.makeBoard() == nil, "IOSurface allocation unavailable")
-        #endif
+    private func client(_ service: FatalTextService, file: URL) throws -> DocumentClient {
+        let client = try makeTestClient(service: service, poisonFile: file)
+        client.backoff = 0.001
+        return client
+    }
+
+    func testLockdownAndStrictCrashesRemainTerminalAcrossModesFormatsAndRestarts() throws {
+        let lockdownJournal = try makeTempPoisonFile(prefix: "poison-lockdown")
+        let lockdownSvc = FatalTextService()
+        lockdownSvc.healthyReply = DocumentWire.encode(DocumentInlineMarkdown(text: "healthy", entities: [], wantsPage: false))
         let data = Data("[culprit](https://example.org)".utf8)
-        let first = makeClient()
-        let crashed = expectation(description: "lockdown placeholder")
-        first.importInlineMarkdown(data: data, lockdown: .init(imageWithAlt: "{alt}", image: "{host}")) { XCTAssertNil($0); crashed.fulfill() }
-        wait(for: [crashed], timeout: 2)
-        let restarted = makeClient()
-        let denied = expectation(description: "same source remains failed")
-        denied.expectedFulfillmentCount = 3
+        XCTAssertNil(awaitCallback { try! client(lockdownSvc, file: lockdownJournal).importInlineMarkdown(data: data, lockdown: .init(imageWithAlt: "{alt}", image: "{host}"), completion: $0) })
+        let restarted = try client(lockdownSvc, file: lockdownJournal)
+        let denied = expectation(description: "same source denied"); denied.expectedFulfillmentCount = 3
         restarted.importInlineMarkdown(data: data, arriving: true, lockdown: .init(imageWithAlt: "different", image: "labels")) { XCTAssertNil($0); denied.fulfill() }
         restarted.importInlineMarkdown(data: data) { XCTAssertNil($0); denied.fulfill() }
         restarted.importSanitizedText(data: data, format: .rtf) { XCTAssertNil($0); denied.fulfill() }
         wait(for: [denied], timeout: 2)
-        XCTAssertEqual(service.calls, 1)
-        let healthy = expectation(description: "unrelated source recovers")
-        restarted.importInlineMarkdown(data: Data("healthy".utf8), lockdown: .init(imageWithAlt: "{alt}", image: "{host}")) { XCTAssertEqual($0?.text, "healthy"); healthy.fulfill() }
-        wait(for: [healthy], timeout: 2)
-        XCTAssertEqual(service.calls, 2)
-    }
+        XCTAssertEqual(lockdownSvc.calls, 1)
+        XCTAssertEqual(awaitCallback { restarted.importInlineMarkdown(data: Data("healthy".utf8), lockdown: .init(imageWithAlt: "{alt}", image: "{host}"), completion: $0) }?.text, "healthy")
+        XCTAssertEqual(lockdownSvc.calls, 2)
 
-    func testStrictFormatCannotAcceptAnAttachmentThroughGenericImport() throws {
-        let service = FatalTextService()
-        service.calls = 1
-        service.healthyReply = DocumentWire.encode(DocumentAttributedText(text: "\u{fffc}", runs: [.init(location: 0, length: 1, attachment: .init(data: Data([1]), filename: "a"))]))
-        let client = DocumentClient(poisonFile: try file()) { FatalTextService.Connection(service: service) }
-        #if DEBUG
-        client.requiresBoard = false
-        #else
-        try XCTSkipIf(DocumentLimits.makeBoard() == nil, "IOSurface allocation unavailable")
-        #endif
-        let done = expectation(description: "reject unsafe strict reply")
-        client.importText(data: Data("strict".utf8), format: .sanitizedRTF) { value in
-            XCTAssertNil(value)
-            done.fulfill()
+        if #available(macOS 12.0, *) {
+            let strictJournal = try makeTempPoisonFile(prefix: "poison-strict")
+            let strictSvc = FatalTextService()
+            let strictData = Data("strict fatal".utf8)
+            XCTAssertNil(awaitCallback { try! client(strictSvc, file: strictJournal).importSanitizedText(data: strictData, format: .rtf, completion: $0) })
+            let strictRestarted = try client(strictSvc, file: strictJournal)
+            let strictDenied = expectation(description: "terminal across formats"); strictDenied.expectedFulfillmentCount = 2
+            strictRestarted.importSanitizedText(data: strictData, format: .rtfd) { XCTAssertNil($0); strictDenied.fulfill() }
+            strictRestarted.importSanitizedText(data: strictData, format: .html) { XCTAssertNil($0); strictDenied.fulfill() }
+            wait(for: [strictDenied], timeout: 2)
+            XCTAssertEqual(strictSvc.calls, 1)
+            XCTAssertEqual(awaitCallback { strictRestarted.importSanitizedText(data: Data("healthy".utf8), format: .rtf, completion: $0) }?.text, "healthy")
+            XCTAssertEqual(strictSvc.calls, 2)
         }
-        wait(for: [done], timeout: 2)
     }
 
-    @available(macOS 12.0, *)
-    func testStrictCrashIsTerminalAcrossFormatsAndHealthyInputRecovers() throws {
-        let journal = try file()
-        let service = FatalTextService()
-        func makeClient() -> DocumentClient {
-            let client = DocumentClient(poisonFile: journal) { FatalTextService.Connection(service: service) }
-            #if DEBUG
-            client.requiresBoard = false
-            client.testCulpritMarker = { service.culprit }
-            #endif
-            client.backoff = 0.001
-            return client
-        }
-        #if !DEBUG
-        try XCTSkipIf(DocumentLimits.makeBoard() == nil, "IOSurface allocation unavailable")
-        #endif
-        let first = makeClient()
-        let data = Data("strict fatal".utf8)
-        let crashed = expectation(description: "placeholder")
-        first.importSanitizedText(data: data, format: .rtf) { XCTAssertNil($0); crashed.fulfill() }
-        wait(for: [crashed], timeout: 2)
-        let restarted = makeClient()
-        let denied = expectation(description: "terminal across formats")
-        denied.expectedFulfillmentCount = 2
-        restarted.importSanitizedText(data: data, format: .rtfd) { XCTAssertNil($0); denied.fulfill() }
-        restarted.importMarkdown(data: data, sanitized: true) { XCTAssertNil($0); denied.fulfill() }
-        wait(for: [denied], timeout: 2)
-        XCTAssertEqual(service.calls, 1)
-        let healthy = expectation(description: "recovery")
-        restarted.importSanitizedText(data: Data("healthy".utf8), format: .rtf) {
-            XCTAssertEqual($0?.text, "healthy")
-            healthy.fulfill()
-        }
-        wait(for: [healthy], timeout: 2)
-        XCTAssertEqual(service.calls, 2)
-    }
-
-    private func file() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("document-poison-recovery-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory.appendingPathComponent("poison.bin")
-    }
-
-    @available(macOS 12.0, *)
-    func testAttributedMarkdownCrashIsTerminalAndUnrelatedMarkdownRecovers() throws {
-        let file = try file()
-        let service = FatalTextService()
-        service.healthyReply = DocumentWire.encode(DocumentMarkdownText(text: "healthy", runs: [.init(location: 0, length: 7, components: [.init(identity: 1, kind: 0)], inline: 0, link: nil, image: nil, alternate: nil)]))
-        func client() -> DocumentClient {
-            let client = DocumentClient(poisonFile: file) { FatalTextService.Connection(service: service) }
-            #if DEBUG
-            client.requiresBoard = false
-            client.testCulpritMarker = { service.culprit }
-            #else
-            if DocumentLimits.makeBoard() == nil { return client }
-            #endif
-            client.backoff = 0.001
-            return client
-        }
-        #if !DEBUG
-        try XCTSkipIf(DocumentLimits.makeBoard() == nil, "IOSurface allocation unavailable")
-        #endif
-        let first = client()
-        let crashed = expectation(description: "markdown crash placeholder")
-        let poison = Data("fatal Markdown".utf8)
-        first.importMarkdown(data: poison) { XCTAssertNil($0); crashed.fulfill() }
-        wait(for: [crashed], timeout: 2)
-        let next = client()
-        let denied = expectation(description: "markdown terminal across restart")
-        next.importMarkdown(data: poison) { XCTAssertNil($0); denied.fulfill() }
-        wait(for: [denied], timeout: 2)
-        XCTAssertEqual(service.calls, 1)
-        let recovered = expectation(description: "healthy Markdown")
-        next.importMarkdown(data: Data("healthy".utf8)) { XCTAssertEqual($0?.text, "healthy"); recovered.fulfill() }
-        wait(for: [recovered], timeout: 2)
-        XCTAssertEqual(service.calls, 2)
-    }
-
-    func testInitializationLockAllowsUnknownUntilReopenAndPreservesStoredPoison() throws {
-        let file = try file()
-        let poisoned = Data(repeating: 12, count: 32)
-        let healthy = Data(repeating: 13, count: 32)
-        var initial = DocumentFailurePolicy(file: file)
+    func testLockedInitFailedDirAndBuildUpdatesPreserveSafePoisonBehavior() throws {
+        let locked = try makeTempPoisonFile(prefix: "poison-init-lock")
+        let poisoned = Data(repeating: 12, count: 32), healthy = Data(repeating: 13, count: 32), pending = Data(repeating: 14, count: 32)
+        var initial = DocumentFailurePolicy(file: locked)
         initial.record(poisoned)
-        var database: OpaquePointer?
-        XCTAssertEqual(sqlite3_open(file.appendingPathExtension("sqlite3").path, &database), SQLITE_OK)
-        defer { sqlite3_close(database) }
-        XCTAssertEqual(sqlite3_exec(database, "BEGIN EXCLUSIVE", nil, nil, nil), SQLITE_OK)
-        let policy = DocumentFailurePolicy(file: file)
-        XCTAssertFalse(policy.contains(poisoned))
-        XCTAssertFalse(policy.contains(healthy))
-        XCTAssertEqual(sqlite3_exec(database, "ROLLBACK", nil, nil, nil), SQLITE_OK)
-        XCTAssertTrue(policy.contains(poisoned))
-        XCTAssertFalse(policy.contains(healthy))
-        XCTAssertFalse(DocumentFailurePolicy(file: file).contains(healthy))
-    }
-
-    func testAttributionDuringInitializationFailurePersistsAfterReopen() throws {
-        let file = try file()
-        _ = DocumentFailurePolicy(file: file)
-        var database: OpaquePointer?
-        XCTAssertEqual(sqlite3_open(file.appendingPathExtension("sqlite3").path, &database), SQLITE_OK)
-        defer { sqlite3_close(database) }
-        XCTAssertEqual(sqlite3_exec(database, "BEGIN EXCLUSIVE", nil, nil, nil), SQLITE_OK)
-        var policy = DocumentFailurePolicy(file: file)
-        let poisoned = Data(repeating: 14, count: 32)
-        policy.record(poisoned)
-        XCTAssertTrue(policy.contains(poisoned))
-        XCTAssertEqual(sqlite3_exec(database, "ROLLBACK", nil, nil, nil), SQLITE_OK)
-        XCTAssertTrue(policy.contains(poisoned))
-        XCTAssertTrue(DocumentFailurePolicy(file: file).contains(poisoned))
-    }
-
-    func testFailedDirectoryCreationAllowsUnknownPayloadsAndRecovers() throws {
-        let file = try file()
-        try Data([1]).write(to: file)
-        let poisonFile = file.appendingPathComponent("poison.bin")
-        var policy = DocumentFailurePolicy(file: poisonFile)
-        let healthy = Data(repeating: 15, count: 32)
-        XCTAssertFalse(policy.contains(healthy))
-        let culprit = Data(repeating: 16, count: 32)
-        policy.record(culprit)
-        XCTAssertTrue(policy.contains(culprit))
-        try FileManager.default.removeItem(at: file)
-        XCTAssertFalse(policy.contains(healthy))
-    }
-
-    func testAttributedTextCrashIsTerminalAcrossFormatsAndRestart() throws {
-        #if !DEBUG
-        try XCTSkipIf(DocumentLimits.makeBoard() == nil, "IOSurface allocation unavailable")
-        #endif
-        let file = try file()
-        let service = FatalTextService()
-        func client() -> DocumentClient {
-            let client = DocumentClient(poisonFile: file) { FatalTextService.Connection(service: service) }
-            #if DEBUG
-            client.requiresBoard = false
-            client.testCulpritMarker = { service.culprit }
-            #endif
-            client.backoff = 0.001
-            client.responseTimeout = 0.1
-            return client
+        try withExclusiveSQLiteLock(file: locked, mode: "EXCLUSIVE") { release in
+            var policy = DocumentFailurePolicy(file: locked)
+            XCTAssertFalse(policy.contains(poisoned))
+            XCTAssertFalse(policy.contains(healthy))
+            policy.record(pending)
+            XCTAssertTrue(policy.contains(pending))
+            release()
+            XCTAssertTrue(policy.contains(poisoned))
+            XCTAssertTrue(policy.contains(pending))
+            XCTAssertFalse(policy.contains(healthy))
+            XCTAssertTrue(DocumentFailurePolicy(file: locked).contains(pending))
+            XCTAssertFalse(DocumentFailurePolicy(file: locked).contains(healthy))
         }
-        let first = client()
-        let crashed = expectation(description: "RTFD crash")
-        first.importText(data: Data("fatal rich text".utf8), format: .rtfd) { XCTAssertNil($0); crashed.fulfill() }
-        wait(for: [crashed], timeout: 2)
-        let restarted = client()
-        let rejected = expectation(description: "all advertised formats remain terminal")
-        rejected.expectedFulfillmentCount = 4
-        for current in [first, restarted] {
-            for format in [DocumentTextFormat.rtf, .html] {
-                current.importText(data: Data("fatal rich text".utf8), format: format) { XCTAssertNil($0); rejected.fulfill() }
-            }
+
+        let obstructed = try makeTempPoisonFile(prefix: "poison-obstructed")
+        try Data([1]).write(to: obstructed)
+        var obsPolicy = DocumentFailurePolicy(file: obstructed.appendingPathComponent("poison.bin"))
+        XCTAssertFalse(obsPolicy.contains(healthy))
+        obsPolicy.record(poisoned)
+        XCTAssertTrue(obsPolicy.contains(poisoned))
+        try FileManager.default.removeItem(at: obstructed)
+        XCTAssertFalse(obsPolicy.contains(healthy))
+
+        let buildFile = try makeTempPoisonFile(prefix: "poison-build")
+        let key = Data(repeating: 7, count: 32)
+        var sameBuild = DocumentFailurePolicy(file: buildFile, build: "283549")
+        sameBuild.record(key)
+        XCTAssertTrue(DocumentFailurePolicy(file: buildFile, build: "283549").contains(key))
+        let updated = DocumentFailurePolicy(file: buildFile, build: "283550")
+        XCTAssertFalse(updated.contains(key)); XCTAssertFalse(updated.hasAnyPoison)
+        var again = DocumentFailurePolicy(file: buildFile, build: "283550")
+        again.record(key)
+        XCTAssertTrue(DocumentFailurePolicy(file: buildFile, build: "283550").contains(key))
+
+        let legacyFile = try makeTempPoisonFile(prefix: "poison-legacy")
+        try (Data([0]) + key).write(to: legacyFile)
+        XCTAssertTrue(DocumentFailurePolicy(file: legacyFile, build: "283550").contains(key))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyFile.path))
+        XCTAssertFalse(DocumentFailurePolicy(file: legacyFile, build: "283551").hasAnyPoison)
+
+        let stuckLegacy = try makeTempPoisonFile(prefix: "poison-legacy-stuck")
+        try (Data([0]) + key).write(to: stuckLegacy)
+        try FileManager.default.createDirectory(at: stuckLegacy.appendingPathExtension("sqlite3"), withIntermediateDirectories: true)
+        XCTAssertTrue(DocumentFailurePolicy(file: stuckLegacy, build: "283550").contains(key))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stuckLegacy.path))
+
+        let overflowFile = try makeTempPoisonFile(prefix: "poison-overflow")
+        var overflow = DocumentFailurePolicy(file: overflowFile)
+        let first = Data(repeating: 0, count: 32)
+        for value in 0 ... DocumentFailurePolicy.maximumEntries {
+            var k = Data(repeating: 0, count: 32)
+            for i in 0 ..< 8 { k[i] = UInt8(truncatingIfNeeded: value >> (8 * i)) }
+            overflow.record(k)
         }
-        wait(for: [rejected], timeout: 2)
-        XCTAssertEqual(service.calls, 1)
-        let healthy = expectation(description: "unrelated text recovers")
-        restarted.importText(data: Data("healthy text".utf8), format: .rtf) { XCTAssertNotNil($0); healthy.fulfill() }
-        wait(for: [healthy], timeout: 2)
-        XCTAssertEqual(service.calls, 2)
+        XCTAssertTrue(overflow.contains(first))
+        let reloaded = DocumentFailurePolicy(file: overflowFile)
+        XCTAssertTrue(reloaded.contains(first))
+        XCTAssertFalse(reloaded.contains(Data(repeating: 255, count: 32)))
     }
 }

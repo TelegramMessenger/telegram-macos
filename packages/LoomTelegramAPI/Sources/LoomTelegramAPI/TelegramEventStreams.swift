@@ -13,17 +13,7 @@ public enum TelegramEventKind: String, CaseIterable, Equatable, Hashable {
     case storyPosted
 
     public var sourceName: String {
-        switch self {
-        case .newMessage: return "telegram.events.onNewMessage"
-        case .edit: return "telegram.events.onEdit"
-        case .delete: return "telegram.events.onDelete"
-        case .reaction: return "telegram.events.onReaction"
-        case .readState: return "telegram.events.onReadState"
-        case .typing: return "telegram.events.onTyping"
-        case .chatListChange: return "telegram.events.onChatListChange"
-        case .call: return "telegram.events.onCall"
-        case .storyPosted: return "telegram.events.onStoryPosted"
-        }
+        "telegram.events.on" + rawValue.prefix(1).uppercased() + rawValue.dropFirst()
     }
 
     public var permission: TelegramReadPermission {
@@ -419,15 +409,15 @@ public enum TelegramEventRecords {
     }
 }
 
-public struct TelegramEventBusStats: Equatable {
-    public let publishedCount: Int
-    public let deliveredCount: Int
-    public let coalescedCount: Int
-    public let droppedHiddenCount: Int
-    public let droppedRateLimitCount: Int
-    public let droppedBudgetCount: Int
-    public let droppedMemoryCapCount: Int
-    public let activeStreams: Int
+struct TelegramEventBusStats: Equatable {
+    let publishedCount: Int
+    let deliveredCount: Int
+    let coalescedCount: Int
+    let droppedHiddenCount: Int
+    let droppedRateLimitCount: Int
+    let droppedBudgetCount: Int
+    let droppedMemoryCapCount: Int
+    let activeStreams: Int
 }
 
 public final class TelegramEventBus {
@@ -468,6 +458,7 @@ public final class TelegramEventBus {
         let filter: TelegramEventFilter
         let limits: TelegramEventLimits
         let emit: (Value) -> Void
+        var stopUpstream: (() -> Void)?
         var active = true
         var nextSeq = 1
         var pendingPayload: Value?
@@ -488,6 +479,7 @@ public final class TelegramEventBus {
     private let lock = NSRecursiveLock()
     private let now: () -> TimeInterval
     private var visibility: TelegramReadVisibility
+    private var visibilityRevision: UInt64 = 0
     private var subscriptions: [UUID: Subscription] = [:]
     private var quotas: [String: PluginQuota] = [:]
     private var publishedCount = 0
@@ -507,26 +499,37 @@ public final class TelegramEventBus {
         self.now = now
     }
 
+    deinit {
+        for sub in subscriptions.values {
+            sub.pendingWork?.cancel()
+            sub.stopUpstream?()
+        }
+    }
+
     public func updateVisibility(_ visibility: TelegramReadVisibility) {
         lock.lock()
-        let becamePrivate = visibility.isPrivate && !self.visibility.isPrivate
-        let changed = visibility != self.visibility
-        self.visibility = visibility
-        let subs = Array(subscriptions.values)
-        if changed {
-            for sub in subs {
-                discardPending(sub)
-            }
+        guard visibility != self.visibility else {
+            lock.unlock()
+            return
         }
+        let becamePrivate = visibility.isPrivate && !self.visibility.isPrivate
+        self.visibility = visibility
+        visibilityRevision &+= 1
+        let revision = visibilityRevision
+        let subs = subscriptions.values
+        for sub in subs { discardPending(sub) }
         lock.unlock()
         if becamePrivate {
-            for sub in subs where sub.active {
-                sub.emit(TelegramReadVisibility.suspended)
+            for sub in subs {
+                lock.lock()
+                let suspend = sub.active && revision == visibilityRevision
+                lock.unlock()
+                if suspend { sub.emit(TelegramReadVisibility.suspended) }
             }
         }
     }
 
-    public var stats: TelegramEventBusStats {
+    var stats: TelegramEventBusStats {
         lock.lock()
         defer { lock.unlock() }
         return TelegramEventBusStats(
@@ -567,13 +570,8 @@ public final class TelegramEventBus {
             return nil
         }
         let currentVisibility = visibility
-        if let peer = filter.peerId, currentVisibility.hidesPeer(peer.string) {
-            droppedHiddenCount += 1
-            lock.unlock()
-            emit(.null)
-            return {}
-        }
-        if let message = filter.messageId, currentVisibility.hidesPeer(message.peer.string) {
+        if filter.peerId.map({ currentVisibility.hidesPeer($0.string) }) == true
+            || filter.messageId.map({ currentVisibility.hidesPeer($0.peer.string) }) == true {
             droppedHiddenCount += 1
             lock.unlock()
             emit(.null)
@@ -589,20 +587,21 @@ public final class TelegramEventBus {
             emit(TelegramReadVisibility.suspended)
         }
         let id = sub.id
-        let stopUpstream = isPrivate ? nil : upstream? { [weak self] event in self?.publish(event, subscriptionId: id) }
+        sub.stopUpstream = isPrivate ? nil : upstream? { [weak self] event in self?.publish(event, subscriptionId: id) }
 
-        return { [weak self, pluginId] in
-            defer { stopUpstream?() }
+        return { [weak self] in
             guard let self else { return }
             self.lock.lock()
-            if let existing = self.subscriptions.removeValue(forKey: id) {
+            let existing = self.subscriptions.removeValue(forKey: id)
+            if let existing {
                 existing.active = false
                 self.discardPending(existing)
-                if let quota = self.quotas[pluginId] {
+                if let quota = self.quotas[existing.pluginId] {
                     quota.activeStreams = max(0, quota.activeStreams - 1)
                 }
             }
             self.lock.unlock()
+            existing?.stopUpstream?()
         }
     }
 
@@ -614,33 +613,36 @@ public final class TelegramEventBus {
         lock.lock()
         publishedCount += 1
         let currentVisibility = visibility
-        if currentVisibility.isPrivate {
+        guard !currentVisibility.isPrivate,
+              event.peerId.map({ $0.namespace == 3 || currentVisibility.hidesPeer($0.string) }) != true,
+              event.messageId.map({ $0.peer.namespace == 3 || $0.namespace == 2 || currentVisibility.hidesPeer($0.peer.string) }) != true,
+              let sanitized = currentVisibility.filterEventPayload(event.payload, kind: event.kind) else {
             droppedHiddenCount += 1
             lock.unlock()
             return
         }
-        if let peer = event.peerId, peer.namespace == 3 || currentVisibility.hidesPeer(peer.string) {
-            droppedHiddenCount += 1
+        let targets: [Subscription]
+        if let subscriptionId {
+            guard let sub = subscriptions[subscriptionId], sub.active, sub.kind == event.kind, sub.filter.matches(event) else {
+                lock.unlock()
+                return
+            }
+            targets = [sub]
+        } else {
+            targets = subscriptions.values.filter { $0.active && $0.kind == event.kind && $0.filter.matches(event) }
+        }
+        guard let limit = targets.lazy.map({ $0.limits.maxPayloadBytes }).max(),
+              let bytes = TelegramValueSizer.estimateBytes(sanitized, limit: limit) else {
+            droppedMemoryCapCount += targets.count
             lock.unlock()
             return
         }
-        if let message = event.messageId, message.peer.namespace == 3 || message.namespace == 2 || currentVisibility.hidesPeer(message.peer.string) {
-            droppedHiddenCount += 1
-            lock.unlock()
-            return
-        }
-        guard let sanitized = currentVisibility.filterEventPayload(event.payload, kind: event.kind) else {
-            droppedHiddenCount += 1
-            lock.unlock()
-            return
-        }
-        let candidates = subscriptionId.map { subscriptions[$0].map { [$0] } ?? [] } ?? Array(subscriptions.values)
-        let targets = candidates.filter { $0.active && $0.kind == event.kind && $0.filter.matches(event) }
-        var immediateDeliveries: [((Value) -> Void, Value)] = []
+        let revision = visibilityRevision
+        var immediate: [Subscription] = []
         let time = now()
 
         for sub in targets {
-            guard TelegramValueSizer.estimateBytes(sanitized, limit: sub.limits.maxPayloadBytes) != nil else {
+            guard bytes <= sub.limits.maxPayloadBytes else {
                 droppedMemoryCapCount += 1
                 continue
             }
@@ -653,11 +655,8 @@ public final class TelegramEventBus {
             }
             let decision = quota.consumeToken(now: time)
             if decision.allowed {
-                let seq = sub.nextSeq
-                sub.nextSeq += 1
-                let stamped = Self.stamp(sanitized, seq: seq, coalescedCount: 1)
-                deliveredCount += 1
-                immediateDeliveries.append((sub.emit, stamped))
+                if immediate.isEmpty { immediate.reserveCapacity(targets.count) }
+                immediate.append(sub)
             } else if decision.budgetExceeded {
                 droppedBudgetCount += 1
             } else {
@@ -676,12 +675,29 @@ public final class TelegramEventBus {
         }
         lock.unlock()
 
-        for (emit, value) in immediateDeliveries {
-            emit(value)
+        var cached: (seq: Int, value: Value)?
+        for sub in immediate {
+            lock.lock()
+            guard sub.active, revision == visibilityRevision else {
+                lock.unlock()
+                continue
+            }
+            let seq = sub.nextSeq
+            sub.nextSeq += 1
+            deliveredCount += 1
+            lock.unlock()
+            let value: Value
+            if let cached, cached.seq == seq {
+                value = cached.value
+            } else {
+                value = Self.stamp(sanitized, seq: seq, coalescedCount: 1)
+                cached = (seq, value)
+            }
+            sub.emit(value)
         }
     }
 
-    public func flushPendingForTesting() {
+    func flushPendingForTesting() {
         lock.lock()
         let ids = Array(subscriptions.keys)
         lock.unlock()

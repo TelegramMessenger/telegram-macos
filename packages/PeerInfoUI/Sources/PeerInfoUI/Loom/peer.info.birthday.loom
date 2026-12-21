@@ -1,0 +1,64 @@
+meta background = "clear"
+
+state digits = []
+
+let birthdayFlightDuration = 3
+let birthdayFlightTimes = [0, 1 / 15, 1 / 9, 2 / 9, 3 / 9, 4 / 9, 0.5, 5 / 9, 6 / 9, 7 / 9, 8 / 9, 1]
+
+func birthdayParabola(from, to) {
+    let elevation = from.y > to.y ? 50 : -50
+    let x1 = from.x
+    let y1 = from.y
+    let x2 = (from.x + to.x) / 2
+    let y2 = from.y + elevation
+    let x3 = to.x
+    let y3 = to.y
+    let straight = abs(y1 - y3) < 5 && abs(x1 - x3) < 5
+    let d = (x1 - x2) * (x1 - x3) * (x2 - x3)
+    let a = straight ? 0 : (x3 * (y2 - y1) + x2 * (y1 - y3) + x1 * (y3 - y2)) / d
+    let b = straight ? 0 : (x1 * x1 * (y2 - y3) + x3 * x3 * (y1 - y2) + x2 * x2 * (y3 - y1)) / d
+    let c = straight ? 0 : (x2 * x2 * (x3 * y1 - x1 * y3) + x2 * (x1 * x1 * y3 - x3 * x3 * y1) + x1 * x3 * (x3 - x1) * y2) / d
+    return map(range(10), i => [
+        "x": x1 * (1 - i / 9.0) + x3 * (i / 9.0),
+        "y": straight ? y1 * (1 - i / 9.0) + y3 * (i / 9.0)
+            : a * pow(x1 * (1 - i / 9.0) + x3 * (i / 9.0), 2) + b * (x1 * (1 - i / 9.0) + x3 * (i / 9.0)) + c
+    ])
+}
+
+func birthdayPathAt(path, t) {
+    let i = min(8, floor(t * 9))
+    let f = t * 9 - i
+    return ["x": path[i].x + (path[i + 1].x - path[i].x) * f, "y": path[i].y + (path[i + 1].y - path[i].y) * f]
+}
+
+func birthdayDigits(row, window, height, ids, size) = map(ids, (id, i) => [
+    "id": id, "size": size,
+    "from": ["x": row.x + i * size, "y": row.y + size / 2],
+    "to": ["x": window.w / 2 + i * size, "y": height - window.h]
+])
+
+on fly(row, window, height, ids, size) {
+    digits = birthdayDigits(row, window, height, ids, size)
+    after(birthdayFlightDuration) {
+        digits = []
+        emit("finished")
+    }
+}
+
+component BirthdayDigit(d) {
+    let path = birthdayParabola(d.from, d.to)
+    Media(d.id).frame(width: d.size, height: d.size).margin(leading: d.to.x - d.size / 2, top: d.to.y - d.size / 2)
+        .keyframes(x: map(birthdayFlightTimes, t => birthdayPathAt(path, t).x - d.to.x),
+                   y: map(birthdayFlightTimes, t => birthdayPathAt(path, t).y - d.to.y),
+                   scale: map(birthdayFlightTimes, t => t <= 0.5 ? 1 + 2 * t : 3 - 2 * t),
+                   opacity: map(birthdayFlightTimes, t => t == 0 ? 0 : 1),
+                   times: birthdayFlightTimes, duration: birthdayFlightDuration, curve: "linear", opacityCurve: "easeOut")
+        .accessibility(role: "none")
+        .id(d.id)
+}
+
+ZStack(alignment: .topLeading) {
+    for d in slice(digits, 0, 4) key d.id {
+        BirthdayDigit(d: d)
+    }
+}.fillWidth().fillHeight()

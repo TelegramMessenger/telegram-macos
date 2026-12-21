@@ -1,0 +1,8 @@
+{
+  "state": {"name": "Helper", "instructions": "Answer briefly."},
+  "scenarios": {
+    "create": {"state": {"creating": true, "name": "", "instructions": ""}},
+    "call": {"state": {"agentId": 7, "callAgentId": 7, "callNotesSupported": true, "otherCallAgent": true, "name": "Caller", "instructions": "Take notes."}},
+    "both": {"state": {"creating": true, "showsCallNotes": true, "callNotes": false, "name": "New", "instructions": "Do it."}}
+  }
+}

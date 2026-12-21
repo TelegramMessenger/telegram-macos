@@ -1,8 +1,7 @@
 import XCTest
 import Postbox
 import TelegramCore
-import TelegramMediaUtils
-import LockdownMode
+import TelegramMedia
 
 final class LockdownContentPolicyTests: XCTestCase {
     func testAllowRestoresContentWithoutRevealingIt() {

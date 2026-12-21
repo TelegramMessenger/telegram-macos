@@ -1,0 +1,112 @@
+{
+  "height": 1500,
+  "state": {
+    "ready": true,
+    "features": {
+      "assistantTab": false,
+      "plugins": false,
+      "loomDeveloper": false
+    },
+    "liteMode": false,
+    "spellWhileTyping": true,
+    "spellGrammar": false,
+    "spellAuto": true,
+    "emojiReplacements": true,
+    "predictEmoji": true,
+    "bigEmoji": true,
+    "contactsTab": true,
+    "callsTab": false,
+    "statusBar": true,
+    "previewChats": false,
+    "rtf": true,
+    "largePhotos": false,
+    "forceTouch": "reply",
+    "sending": "enter",
+    "profileId": false
+  },
+  "scenarios": {
+    "assistant": {
+      "state": {
+        "ready": true,
+        "features": {
+          "assistantTab": true,
+          "plugins": true,
+          "loomDeveloper": true
+        },
+        "liteMode": true,
+        "spellWhileTyping": false,
+        "spellGrammar": true,
+        "spellAuto": false,
+        "emojiReplacements": false,
+        "predictEmoji": false,
+        "bigEmoji": false,
+        "contactsTab": false,
+        "callsTab": true,
+        "statusBar": false,
+        "previewChats": true,
+        "rtf": false,
+        "largePhotos": true,
+        "forceTouch": "react",
+        "sending": "cmd_enter",
+        "profileId": true
+      }
+    },
+    "plugins": {
+      "state": {
+        "ready": true,
+        "features": {
+          "assistantTab": false,
+          "plugins": true,
+          "loomDeveloper": false
+        },
+        "liteMode": false,
+        "spellWhileTyping": false,
+        "spellGrammar": false,
+        "spellAuto": false,
+        "emojiReplacements": false,
+        "predictEmoji": true,
+        "bigEmoji": false,
+        "contactsTab": false,
+        "callsTab": false,
+        "statusBar": false,
+        "previewChats": false,
+        "rtf": false,
+        "largePhotos": false,
+        "forceTouch": "edit",
+        "sending": "enter",
+        "profileId": false
+      }
+    },
+    "developer": {
+      "state": {
+        "ready": true,
+        "features": {
+          "assistantTab": false,
+          "plugins": false,
+          "loomDeveloper": true
+        },
+        "liteMode": false,
+        "spellWhileTyping": false,
+        "spellGrammar": false,
+        "spellAuto": false,
+        "emojiReplacements": false,
+        "predictEmoji": true,
+        "bigEmoji": false,
+        "contactsTab": false,
+        "callsTab": false,
+        "statusBar": false,
+        "previewChats": false,
+        "rtf": false,
+        "largePhotos": false,
+        "forceTouch": "forward",
+        "sending": "enter",
+        "profileId": false
+      }
+    },
+    "loading": {
+      "state": {
+        "ready": null
+      }
+    }
+  }
+}

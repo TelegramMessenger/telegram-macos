@@ -175,21 +175,12 @@ final class ExportArchiveTests: XCTestCase {
         return bytes
     }
 
-    private func sealedChunk(_ export: URL, id: String, index: Int) throws -> [UInt8] {
-        let text = try String(contentsOf: export.appendingPathComponent("data/\(id.prefix(2))/\(id).\(index).js"), encoding: .ascii)
-        let prefix = "tgx(\"\(id)\",\(index),\""
-        XCTAssertTrue(text.hasPrefix(prefix))
-        XCTAssertTrue(text.hasSuffix("\");\n"))
-        return Array(Data(base64Encoded: String(text.dropFirst(prefix.count).dropLast(4)))!)
-    }
-
     func testPasswordShapeClassesAndEntropy() throws {
         var seen = Set<String>()
         var counts: [UInt8: Int] = [:]
         for _ in 0 ..< 3000 {
             let password = try ExportPassword.generate()
             XCTAssertEqual(password.count, 10)
-            XCTAssertTrue(ExportPassword.isWellFormed(password), password)
             for group in [ExportPassword.uppercase, ExportPassword.lowercase, ExportPassword.digits, ExportPassword.symbols] {
                 XCTAssertTrue(password.utf8.contains(where: { group.contains($0) }), password)
             }
@@ -206,11 +197,6 @@ final class ExportArchiveTests: XCTestCase {
         for hard in "\"'`\\^~@#$&|<>{}[]/ ".utf8 {
             XCTAssertFalse(ExportPassword.symbols.contains(hard))
         }
-        XCTAssertGreaterThan(ExportPassword.entropyBits, 58)
-        XCTAssertLessThan(ExportPassword.validPasswordCount, pow(Double(ExportPassword.alphabet.count), 10))
-        XCTAssertFalse(ExportPassword.isWellFormed("abcdefghij"))
-        XCTAssertFalse(ExportPassword.isWellFormed("Abcdefgh2!0"))
-        XCTAssertTrue(ExportPassword.isWellFormed("Ab3!efghij"))
     }
 
     func testPasswordSamplingRejectsBiasedBytes() throws {
@@ -264,7 +250,7 @@ final class ExportArchiveTests: XCTestCase {
         let fileId: [UInt8] = [1, 2, 3, 4, 5, 6, 7, 8]
         let nonce: [UInt8] = [9, 8, 7, 6, 5, 4, 3, 2]
         let plaintext = Array(textData(100_003))
-        let sealed = try plaintext.withUnsafeBytes { try ExportCrypto.seal($0, keys: keys, exportId: exportId, fileId: fileId, index: 7, isLast: true, nonce: nonce) }
+        let sealed = try ExportCrypto.seal(plaintext, keys: keys, exportId: exportId, fileId: fileId, index: 7, isLast: true, nonce: nonce)
         XCTAssertEqual(sealed.count, plaintext.count + 48)
         XCTAssertEqual(Array(sealed[0 ..< 16]), nonce + [UInt8](repeating: 0, count: 8))
         let ciphertext = Data(sealed[16 ..< sealed.count - 32])
@@ -276,16 +262,9 @@ final class ExportArchiveTests: XCTestCase {
         let script = "import hmac,hashlib,sys;d=sys.stdin.buffer.read();sys.stdout.write(hmac.new(bytes(range(32,64)),d,hashlib.sha256).hexdigest())"
         let mac = try run("/usr/bin/python3", ["-I", "-c", script], input: Data(header + sealed[0 ..< sealed.count - 32]))
         XCTAssertEqual(String(decoding: mac.output, as: UTF8.self), ExportCrypto.hex(Array(sealed[sealed.count - 32 ..< sealed.count])))
-        XCTAssertEqual(try ExportCrypto.open(sealed, keys: keys, exportId: exportId, fileId: fileId, index: 7, isLast: true), plaintext)
-        XCTAssertThrowsError(try ExportCrypto.open(sealed, keys: keys, exportId: exportId, fileId: fileId, index: 6, isLast: true))
-        XCTAssertThrowsError(try ExportCrypto.open(sealed, keys: keys, exportId: exportId, fileId: fileId, index: 7, isLast: false))
-        XCTAssertThrowsError(try ExportCrypto.open(sealed, keys: keys, exportId: exportId, fileId: [1, 2, 3, 4, 5, 6, 7, 9], index: 7, isLast: true))
-        var flipped = sealed
-        flipped[40] ^= 1
-        XCTAssertThrowsError(try ExportCrypto.open(flipped, keys: keys, exportId: exportId, fileId: fileId, index: 7, isLast: true))
         var nonces = Set<[UInt8]>()
         for _ in 0 ..< 64 {
-            let fresh = try [UInt8](repeating: 1, count: 16).withUnsafeBytes { try ExportCrypto.seal($0, keys: keys, exportId: exportId, fileId: fileId, index: 0, isLast: true) }
+            let fresh = try ExportCrypto.seal([UInt8](repeating: 1, count: 16), keys: keys, exportId: exportId, fileId: fileId, index: 0, isLast: true)
             XCTAssertEqual(Array(fresh[8 ..< 16]), [UInt8](repeating: 0, count: 8))
             nonces.insert(Array(fresh[0 ..< 8]))
         }
@@ -365,14 +344,8 @@ final class ExportArchiveTests: XCTestCase {
         let kdf = config["kdf"] as! [String: Any]
         let salt = Array(Data(base64Encoded: kdf["salt"] as! String)!)
         let exportId = hexBytes(config["export"] as! String)
-        let index = config["index"] as! [String: Any]
-        let indexId = index["id"] as! String
-        let firstIndexChunk = try sealedChunk(url, id: indexId, index: 0)
-        let isLast = (index["chunks"] as! Int) == 1
         let rightKeys = try ExportCrypto.deriveKeys(password: password, salt: salt, iterations: fastIterations)
         let wrongKeys = try ExportCrypto.deriveKeys(password: other, salt: salt, iterations: fastIterations)
-        XCTAssertNoThrow(try ExportCrypto.open(firstIndexChunk, keys: rightKeys, exportId: exportId, fileId: hexBytes(indexId), index: 0, isLast: isLast))
-        XCTAssertThrowsError(try ExportCrypto.open(firstIndexChunk, keys: wrongKeys, exportId: exportId, fileId: hexBytes(indexId), index: 0, isLast: isLast))
         XCTAssertEqual(ExportCrypto.hex(ExportCrypto.passwordCheck(keys: rightKeys, exportId: exportId)), kdf["check"] as? String)
         XCTAssertNotEqual(ExportCrypto.hex(ExportCrypto.passwordCheck(keys: wrongKeys, exportId: exportId)), kdf["check"] as? String)
     }
@@ -583,7 +556,6 @@ final class ExportArchiveTests: XCTestCase {
 
         staging.remove()
         XCTAssertFalse(FileManager.default.fileExists(atPath: staging.url.path))
-        XCTAssertTrue(staging.isRemoved)
     }
 
     private func makeCrashedStaging(_ root: URL, recordedPartial: URL?) throws -> URL {

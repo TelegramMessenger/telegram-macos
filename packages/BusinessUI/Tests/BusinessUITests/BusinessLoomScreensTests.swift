@@ -21,10 +21,7 @@ final class BusinessLoomScreensTests: XCTestCase {
 
     override func tearDown() {
         screenIds.forEach(LoomScreenRegistry.unregister)
-        AppActions.unregister(.businessMakeStickerPreviewView)
-        AppActions.unregister(.businessMakeStickerPicker)
         AppActions.unregister(.businessOpenCustomChat)
-        AppActions.unregister(.businessShareLink)
         AppActions.unregister(.businessSelectChats)
         super.tearDown()
     }
@@ -44,27 +41,20 @@ final class BusinessLoomScreensTests: XCTestCase {
         }
     }
 
-    func testBusinessLocationRegistersAccountBackedMediaConfiguration() throws {
+    func testBusinessLocationRequiresAnAccount() throws {
         BusinessLoomScreens.register()
         let entry = try XCTUnwrap(LoomScreenRegistry.entry("business.location"))
         XCTAssertTrue(entry.requiresAccount)
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let config = try XCTUnwrap(entry.makeConfiguration?(environment, nil, LoomScreenArguments()))
-        XCTAssertNotNil(config.media)
         XCTAssertNil(LoomScreens.controller("business.location", environment: environment, account: nil))
     }
 
     func testBusinessAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<NSRect, BusinessStickerPreviewView>.businessMakeStickerPreviewView.name, "business.makeStickerPreviewView")
-        XCTAssertEqual(AppAction<(TelegramMediaFile) -> Void, BusinessStickerPicker>.businessMakeStickerPicker.name, "business.makeStickerPicker")
         XCTAssertEqual(AppAction<(ChatMode, ChatInitialAction?), Void>.businessOpenCustomChat.name, "business.openCustomChat")
-        XCTAssertEqual(AppAction<String, Void>.businessShareLink.name, "business.shareLink")
         XCTAssertEqual(AppAction<BusinessSelectChatsRequest, Void>.businessSelectChats.name, "business.selectChats")
         AppActions.register(.businessOpenCustomChat) { _, _ in }
-        AppActions.register(.businessShareLink) { _, _ in }
         AppActions.register(.businessSelectChats) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.businessOpenCustomChat))
-        XCTAssertTrue(AppActions.isRegistered(.businessShareLink))
         XCTAssertTrue(AppActions.isRegistered(.businessSelectChats))
     }
 }

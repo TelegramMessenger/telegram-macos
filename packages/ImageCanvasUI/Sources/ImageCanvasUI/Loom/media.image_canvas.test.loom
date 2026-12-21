@@ -1,0 +1,1014 @@
+test "Drawing actions keep their arguments and history order" {
+    set(data: ["mode": "drawing", "canUndo": true, "canRedo": true, "canClear": true, "imageWidth": 1000, "zoom": 2])
+    handle("selectTool", args: ["neon"])
+    expectCall("ui.publish", args: [["selectTool", "neon"]], count: 1)
+    handle("plus")
+    expectCall("ui.publish", args: [["menu", "shapesMenu", "plus"]], count: 1)
+    handle("shapePicked", args: ["bubble"])
+    expectCall("ui.publish", args: [["addShape", shapeSpec("bubble")]], count: 1)
+    expect(shapeSpec("bubble").kind == "bubble" && shapeSpec("bubble").width == 250 && shapeSpec("bubble").height == 175 && shapeSpec("bubble").tailY == 31.5)
+    handle("undo")
+    expectCall("ui.publish", args: [["undo"]], count: 1)
+    handle("redo")
+    expectCall("ui.publish", args: [["redo"]], count: 1)
+    handle("clearAllConfirmed")
+    expectCall("ui.publish", args: [["clearAll"]], count: 1)
+}
+
+test "Escape closes the picker before it can deselect the entity" {
+    set(data: ["eyedropperOpen": true, "colorPickerOpen": true, "hasSelectedEntity": true])
+    handle("close")
+    expectCall("ui.publish", args: [["hideEyedropper"]], count: 1)
+    expectCall("ui.publish", args: [["hideColorPicker"]], count: 0)
+    expectCall("ui.publish", args: [["deselectEntity"]], count: 0)
+    set(data: ["colorPickerOpen": true, "hasSelectedEntity": true])
+    handle("close")
+    expectCall("ui.publish", args: [["hideColorPicker"]], count: 1)
+    set(data: ["hasSelectedEntity": true])
+    handle("close")
+    expectCall("ui.publish", args: [["deselectEntity"]], count: 1)
+    expectCall("ui.publish", args: [["prepareCancel", "cancelReady"]], count: 0)
+}
+
+test "The default brush uses the spectrum and opens shapes" {
+    set(data: ["selectedKind": "none", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FF453A", "currentColorAlpha": 1])
+    expect(!element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)
+    expect(element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["menu", "shapesMenu", "plus"]], count: 1)
+}
+
+test "Translucent preset colors show the custom swatch" {
+    set(data: ["selectedKind": "none", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FFFFFF", "currentColorAlpha": 0.999])
+    expect(!element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)
+    expect(!element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["menu", "shapesMenu", "plus"]], count: 1)
+}
+
+test "Zoom out appears when nothing is selected" {
+    set(data: ["selectedKind": "none", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": true, "currentColor": "#FF453A", "currentColorAlpha": 1])
+    expect(!element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && element("zoom-out").exists)
+    expect(element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["menu", "shapesMenu", "plus"]], count: 1)
+}
+
+test "The open sticker picker selects sticker mode" {
+    set(data: ["selectedKind": "none", "isEditingText": false, "isStickerPickerShown": true, "isZoomed": false, "currentColor": "#FF453A", "currentColorAlpha": 1])
+    expect(!element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)
+    expect(element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["showStickers", "plus"]], count: 1)
+}
+
+test "Shapes expose the fill control" {
+    set(data: ["selectedKind": "shape", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FFFFFF", "currentColorAlpha": 1, "drawType": "fill", "vectorType": "oneSidedArrow"])
+    expect(element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)
+    expect(element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["menu", "shapesMenu", "plus"]], count: 1)
+}
+
+test "Bubbles expose fill and flip" {
+    set(data: ["selectedKind": "bubble", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FFFFFF", "currentColorAlpha": 1])
+    expect(element("toggle-draw-type").exists && element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)
+    expect(element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["menu", "shapesMenu", "plus"]], count: 1)
+}
+
+test "Vectors expose the arrow control" {
+    set(data: ["selectedKind": "vector", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FFFFFF", "currentColorAlpha": 1, "drawType": "stroke", "vectorType": "twoSidedArrow"])
+    expect(!element("toggle-draw-type").exists && !element("flip").exists && element("cycle-vector-type").exists && !element("zoom-out").exists)
+    expect(element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["menu", "shapesMenu", "plus"]], count: 1)
+}
+
+test "Stickers expose flip and open the sticker picker" {
+    set(data: ["selectedKind": "sticker", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FF453A", "currentColorAlpha": 1])
+    expect(!element("toggle-draw-type").exists && element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)
+    expect(element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["showStickers", "plus"]], count: 1)
+}
+
+test "Text editing exposes Cancel and Done and keeps text mode" {
+    set(data: ["selectedKind": "text", "isEditingText": true, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FFFFFF", "currentColorAlpha": 1])
+    expect(element("text-cancel").exists && element("text-done").exists)
+    expect(!element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)
+    expect(element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["addText"]], count: 1)
+}
+
+test "An existing weather sticker takes precedence over zoom out" {
+    set(data: ["selectedKind": "weather", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": true, "currentColor": "#FFFFFF", "currentColorAlpha": 1])
+    expect(!element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)
+    expect(element("color-spectrum").exists)
+    handle("plus")
+    expectCall("ui.publish", args: [["menu", "shapesMenu", "plus"]], count: 1)
+}
+
+test "Raw tools, selectedText fontId, and selectedKind drive chrome and delete/close" {
+    set(data: [
+        "tool": "pen",
+        "tools": [
+            ["id": "pen", "color": "#FF453A", "size": 0.23],
+            ["id": "arrow", "color": "#FF8A00", "size": 0.23],
+            ["id": "marker", "color": "#FFD60A", "size": 0.75],
+            ["id": "neon", "color": "#34C759", "size": 0.4],
+            ["id": "blur", "color": "#FFFFFF", "size": 0.5],
+            ["id": "eraser", "color": "#FFFFFF", "size": 0.5]
+        ],
+        "selectedKind": "shape",
+        "isEditingText": false,
+        "eyedropperOpen": false,
+        "colorPickerOpen": false
+    ])
+    expect(element("tool-pen").exists && element("tool-eraser").exists)
+    handle("deleteSelected")
+    expectCall("ui.publish", args: [["deleteSelected"]], count: 1)
+    handle("close")
+    expectCall("ui.publish", args: [["deselectEntity"]], count: 1)
+
+    set(data: [
+        "selectedKind": "none",
+        "isEditingText": false,
+        "eyedropperOpen": false,
+        "colorPickerOpen": false
+    ])
+    handle("deleteSelected")
+    expectCall("ui.publish", args: [["deleteSelected"]], count: 1)
+    handle("close")
+    expectCall("ui.publish", args: [["prepareCancel", "cancelReady"]], count: 1)
+
+    set(data: [
+        "selectedKind": "text",
+        "selectedText": ["style": "filled", "alignment": "center", "fontId": 5]
+    ])
+    expect(element("text-font").exists && !element("tools-row").exists)
+}
+
+test "canvasState fixtures 1" {
+    expect(toolHasBand("pen") == true)
+    expect(toolHasTip("pen") == true)
+    expect(toolTipAbove("pen") == true)
+    expect(toolLabelKey("pen") == "VoiceOver.ImageEditor.Pen")
+    expect(toolHasBand("arrow") == true)
+    expect(toolHasTip("arrow") == true)
+    expect(toolTipAbove("arrow") == true)
+    expect(toolLabelKey("arrow") == "VoiceOver.ImageEditor.Arrow")
+    expect(toolHasBand("marker") == true)
+    expect(toolHasTip("marker") == true)
+    expect(toolTipAbove("marker") == false)
+    expect(toolLabelKey("marker") == "VoiceOver.ImageEditor.Marker")
+    expect(toolHasBand("neon") == true)
+    expect(toolHasTip("neon") == true)
+    expect(toolTipAbove("neon") == false)
+    expect(toolLabelKey("neon") == "VoiceOver.ImageEditor.Neon")
+    expect(toolHasBand("blur") == false)
+    expect(toolHasTip("blur") == true)
+    expect(toolTipAbove("blur") == false)
+    expect(toolLabelKey("blur") == "VoiceOver.ImageEditor.Blur")
+    expect(toolHasBand("eraser") == false)
+    expect(toolHasTip("eraser") == false)
+    expect(toolTipAbove("eraser") == true)
+    expect(toolLabelKey("eraser") == "VoiceOver.ImageEditor.Eraser")
+    expect(toolLabelKey("") == "")
+    expect(toolLabelKey("unknown") == "")
+    expect(fontTitle(0) == "San Francisco")
+    expect(fontTitle(1) == "Typewriter")
+    expect(fontTitle(2) == "Avenir Next")
+    expect(fontTitle(3) == "Courier New")
+    expect(fontTitle(4) == "Noteworthy")
+    expect(fontTitle(5) == "Georgia")
+    expect(fontTitle(6) == "Papyrus")
+    expect(fontTitle(7) == "Snell Roundhand")
+    expect(fontTitle(-1) == "")
+    expect(fontTitle(8) == "")
+    expect(darkenHex("#FF453A") == "#B33029")
+    expect(darkenHex("#FF8A00") == "#B36100")
+    expect(darkenHex("#FFD60A") == "#B39607")
+    expect(darkenHex("#34C759") == "#248B3E")
+    expect(darkenHex("#63E6E2") == "#45A19E")
+    expect(darkenHex("#0A84FF") == "#075CB3")
+    expect(darkenHex("#BF5AF2") == "#863FA9")
+    expect(darkenHex("#FFFFFF") == "#B3B3B3")
+    expect(darkenHex("#000000") == "#000000")
+    expect(darkenHex("#FF0000") == "#B30000")
+    expect(darkenHex("#00FF00") == "#00B300")
+    expect(darkenHex("#0000FF") == "#0000B3")
+    expect(darkenHex("#123456") == "#0D243C")
+    expect(darkenHex("#808080") == "#5A5A5A")
+}
+
+test "canvasState fixtures 2" {
+    expect(darkenHex("#ff453a") == "#B33029")
+    expect(darkenHex("#000000") == "#000000")
+    expect(darkenHex("#050505") == "#030303")
+    expect(darkenHex("#0A0A0A") == "#070707")
+    expect(darkenHex("#0F0F0F") == "#0B0B0B")
+    expect(darkenHex("#141414") == "#0E0E0E")
+    expect(darkenHex("#191919") == "#111111")
+    expect(darkenHex("#1E1E1E") == "#151515")
+    expect(darkenHex("#232323") == "#191919")
+    expect(darkenHex("#282828") == "#1C1C1C")
+    expect(darkenHex("#2D2D2D") == "#202020")
+    expect(darkenHex("#323232") == "#232323")
+    expect(darkenHex("#373737") == "#272727")
+    expect(darkenHex("#3C3C3C") == "#2A2A2A")
+    expect(darkenHex("#414141") == "#2D2D2D")
+    expect(darkenHex("#464646") == "#313131")
+    expect(darkenHex("#4B4B4B") == "#353535")
+    expect(darkenHex("#505050") == "#383838")
+    expect(darkenHex("#555555") == "#3B3B3B")
+    expect(darkenHex("#5A5A5A") == "#3F3F3F")
+    expect(darkenHex("#5F5F5F") == "#434343")
+    expect(darkenHex("#646464") == "#464646")
+    expect(darkenHex("#696969") == "#4A4A4A")
+    expect(darkenHex("#6E6E6E") == "#4D4D4D")
+    expect(darkenHex("#737373") == "#515151")
+    expect(darkenHex("#787878") == "#545454")
+    expect(darkenHex("#7D7D7D") == "#575757")
+    expect(darkenHex("#828282") == "#5B5B5B")
+    expect(darkenHex("#878787") == "#5E5E5E")
+    expect(darkenHex("#8C8C8C") == "#626262")
+    expect(darkenHex("#919191") == "#666666")
+    expect(darkenHex("#969696") == "#696969")
+    expect(darkenHex("#9B9B9B") == "#6C6C6C")
+    expect(darkenHex("#A0A0A0") == "#707070")
+    expect(darkenHex("#A5A5A5") == "#747474")
+    expect(darkenHex("#AAAAAA") == "#777777")
+    expect(darkenHex("#AFAFAF") == "#7A7A7A")
+    expect(darkenHex("#B4B4B4") == "#7E7E7E")
+    expect(darkenHex("#B9B9B9") == "#828282")
+    expect(darkenHex("#BEBEBE") == "#858585")
+    expect(darkenHex("#C3C3C3") == "#888888")
+    expect(darkenHex("#C8C8C8") == "#8C8C8C")
+    expect(darkenHex("#CDCDCD") == "#909090")
+    expect(darkenHex("#D2D2D2") == "#939393")
+    expect(darkenHex("#D7D7D7") == "#979797")
+    expect(darkenHex("#DCDCDC") == "#9A9A9A")
+    expect(darkenHex("#E1E1E1") == "#9D9D9D")
+    expect(darkenHex("#E6E6E6") == "#A1A1A1")
+    expect(darkenHex("#EBEBEB") == "#A4A4A4")
+    expect(darkenHex("#F0F0F0") == "#A8A8A8")
+}
+
+test "canvasState fixtures 3" {
+    expect(darkenHex("#F5F5F5") == "#ABABAB")
+    expect(darkenHex("#FAFAFA") == "#AFAFAF")
+    expect(darkenHex("#FFFFFF") == "#B3B3B3")
+    expect(darkenHex("#3B716D") == "#294F4C")
+    expect(darkenHex("#81E410") == "#5AA00B")
+    expect(darkenHex("#46CA9D") == "#318D6E")
+    expect(darkenHex("#3BDC42") == "#299A2E")
+    expect(darkenHex("#EEBE2A") == "#A7851D")
+    expect(darkenHex("#CA3E27") == "#8D2B1B")
+    expect(darkenHex("#1AD002") == "#129201")
+    expect(darkenHex("#49C76B") == "#338B4B")
+    expect(darkenHex("#E75643") == "#A23C2F")
+    expect(darkenHex("#4761E5") == "#3244A0")
+    expect(darkenHex("#71161E") == "#4F0F15")
+    expect(darkenHex("#802C1F") == "#5A1F16")
+    expect(darkenHex("#CB12BC") == "#8E0D84")
+    expect(darkenHex("#1B6B7B") == "#134B56")
+    expect(darkenHex("#7FB193") == "#597C67")
+    expect(darkenHex("#B39CE3") == "#7D6D9F")
+    expect(darkenHex("#F3224F") == "#AA1837")
+    expect(darkenHex("#E82721") == "#A21B17")
+    expect(darkenHex("#CEC0B8") == "#908681")
+    expect(darkenHex("#A42956") == "#731D3C")
+    expect(darkenHex("#EEDFF7") == "#A79CAD")
+    expect(darkenHex("#FAF13C") == "#AFA92A")
+    expect(darkenHex("#4A7F58") == "#34593E")
+    expect(darkenHex("#0843B4") == "#062F7E")
+    expect(darkenHex("#8CD81E") == "#629715")
+    expect(darkenHex("#D48E99") == "#94636B")
+    expect(darkenHex("#347B84") == "#24565C")
+    expect(darkenHex("#18B683") == "#117F5C")
+    expect(darkenHex("#D824EC") == "#9719A5")
+    expect(darkenHex("#155A32") == "#0F3F23")
+    expect(darkenHex("#32F00A") == "#23A807")
+    expect(darkenHex("#589D13") == "#3E6E0D")
+    expect(darkenHex("#5AE979") == "#3FA355")
+    expect(darkenHex("#C5EAEF") == "#8AA4A7")
+    expect(darkenHex("#6D66EE") == "#4C47A7")
+    expect(darkenHex("#791479") == "#550E55")
+    expect(darkenHex("#3D34AC") == "#2B2478")
+    expect(darkenHex("#7A0C85") == "#55085D")
+    expect(darkenHex("#DFBF46") == "#9C8631")
+    expect(darkenHex("#3B71AB") == "#294F78")
+}
+
+test "The picker grid keeps the native palette order" {
+    expect(pickerPalette == ["FFFFFF", "EBEBEB", "D6D6D6", "C2C2C2", "ADADAD", "999999", "858585", "707070", "5C5C5C", "474747", "333333", "000000", "00374A", "011D57", "11053B", "2E063D", "3C071B", "5C0701", "5A1C00", "583300", "563D00", "666100", "4F5504", "263E0F", "004D65", "012F7B", "1A0A52", "450D59", "551029", "831100", "7B2900", "7A4A00", "785800", "8D8602", "6F760A", "38571A", "016E8F", "0042A9", "2C0977", "61187C", "791A3D", "B51A00", "AD3E00", "A96800", "A67B01", "C4BC00", "9BA50E", "4E7A27", "008CB4", "0056D6", "371A94", "7A219E", "99244F", "E22400", "DA5100", "D38301", "D19D01", "F5EC00", "C3D117", "669D34", "00A1D8", "0061FE", "4D22B2", "982ABC", "B92D5D", "FF4015", "FF6A00", "FFAB01", "FDC700", "FEFB41", "D9EC37", "76BB40", "01C7FC", "3A87FE", "5E30EB", "BE38F3", "E63B7A", "FF6250", "FF8648", "FEB43F", "FECB3E", "FFF76B", "E4EF65", "96D35F", "52D6FC", "74A7FF", "864FFE", "D357FE", "EE719E", "FF8C82", "FFA57D", "FFC777", "FFD977", "FFF994", "EAF28F", "B1DD8B", "93E3FD", "A7C6FF", "B18CFE", "E292FE", "F4A4C0", "FFB5AF", "FFC5AB", "FFD9A8", "FEE4A8", "FFFBB9", "F2F7B7", "CDE8B5", "CBF0FF", "D3E2FF", "D9C9FE", "EFCAFF", "F9D3E0", "FFDBD8", "FFE2D6", "FFECD4", "FFF2D5", "FEFCDD", "F7FADB", "DFEED4"])
+    expect(pickerFixed == ["000000", "0161FD", "32C759", "FFCC02", "FF3A30"])
+}
+
+test "Grid cell hue keys match the native color names 1" {
+    expect(hueKey(hexRGB(pickerPalette[0])) == "VoiceOver.Color.White")
+    expect(hueKey(hexRGB(pickerPalette[1])) == "VoiceOver.Color.White")
+    expect(hueKey(hexRGB(pickerPalette[2])) == "VoiceOver.Color.Gray")
+    expect(hueKey(hexRGB(pickerPalette[3])) == "VoiceOver.Color.Gray")
+    expect(hueKey(hexRGB(pickerPalette[4])) == "VoiceOver.Color.Gray")
+    expect(hueKey(hexRGB(pickerPalette[5])) == "VoiceOver.Color.Gray")
+    expect(hueKey(hexRGB(pickerPalette[6])) == "VoiceOver.Color.Gray")
+    expect(hueKey(hexRGB(pickerPalette[7])) == "VoiceOver.Color.Gray")
+    expect(hueKey(hexRGB(pickerPalette[8])) == "VoiceOver.Color.Gray")
+    expect(hueKey(hexRGB(pickerPalette[9])) == "VoiceOver.Color.Gray")
+    expect(hueKey(hexRGB(pickerPalette[10])) == "VoiceOver.Color.Black")
+    expect(hueKey(hexRGB(pickerPalette[11])) == "VoiceOver.Color.Black")
+    expect(hueKey(hexRGB(pickerPalette[12])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[13])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[14])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[15])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[16])) == "VoiceOver.Color.Pink")
+    expect(hueKey(hexRGB(pickerPalette[17])) == "VoiceOver.Color.Red")
+    expect(hueKey(hexRGB(pickerPalette[18])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[19])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[20])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[21])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[22])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[23])) == "VoiceOver.Color.Green")
+    expect(hueKey(hexRGB(pickerPalette[24])) == "VoiceOver.Color.Cyan")
+    expect(hueKey(hexRGB(pickerPalette[25])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[26])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[27])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[28])) == "VoiceOver.Color.Pink")
+    expect(hueKey(hexRGB(pickerPalette[29])) == "VoiceOver.Color.Red")
+    expect(hueKey(hexRGB(pickerPalette[30])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[31])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[32])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[33])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[34])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[35])) == "VoiceOver.Color.Green")
+    expect(hueKey(hexRGB(pickerPalette[36])) == "VoiceOver.Color.Cyan")
+    expect(hueKey(hexRGB(pickerPalette[37])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[38])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[39])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[40])) == "VoiceOver.Color.Pink")
+    expect(hueKey(hexRGB(pickerPalette[41])) == "VoiceOver.Color.Red")
+    expect(hueKey(hexRGB(pickerPalette[42])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[43])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[44])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[45])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[46])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[47])) == "VoiceOver.Color.Green")
+    expect(hueKey(hexRGB(pickerPalette[48])) == "VoiceOver.Color.Cyan")
+    expect(hueKey(hexRGB(pickerPalette[49])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[50])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[51])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[52])) == "VoiceOver.Color.Pink")
+    expect(hueKey(hexRGB(pickerPalette[53])) == "VoiceOver.Color.Red")
+    expect(hueKey(hexRGB(pickerPalette[54])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[55])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[56])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[57])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[58])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[59])) == "VoiceOver.Color.Green")
+}
+
+test "Grid cell hue keys match the native color names 2" {
+    expect(hueKey(hexRGB(pickerPalette[60])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[61])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[62])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[63])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[64])) == "VoiceOver.Color.Pink")
+    expect(hueKey(hexRGB(pickerPalette[65])) == "VoiceOver.Color.Red")
+    expect(hueKey(hexRGB(pickerPalette[66])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[67])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[68])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[69])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[70])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[71])) == "VoiceOver.Color.Green")
+    expect(hueKey(hexRGB(pickerPalette[72])) == "VoiceOver.Color.Cyan")
+    expect(hueKey(hexRGB(pickerPalette[73])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[74])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[75])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[76])) == "VoiceOver.Color.Pink")
+    expect(hueKey(hexRGB(pickerPalette[77])) == "VoiceOver.Color.Red")
+    expect(hueKey(hexRGB(pickerPalette[78])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[79])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[80])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[81])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[82])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[83])) == "VoiceOver.Color.Green")
+    expect(hueKey(hexRGB(pickerPalette[84])) == "VoiceOver.Color.Cyan")
+    expect(hueKey(hexRGB(pickerPalette[85])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[86])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[87])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[88])) == "VoiceOver.Color.Pink")
+    expect(hueKey(hexRGB(pickerPalette[89])) == "VoiceOver.Color.Red")
+    expect(hueKey(hexRGB(pickerPalette[90])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[91])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[92])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[93])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[94])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[95])) == "VoiceOver.Color.Green")
+    expect(hueKey(hexRGB(pickerPalette[96])) == "VoiceOver.Color.Cyan")
+    expect(hueKey(hexRGB(pickerPalette[97])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[98])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[99])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[100])) == "VoiceOver.Color.Pink")
+    expect(hueKey(hexRGB(pickerPalette[101])) == "VoiceOver.Color.Red")
+    expect(hueKey(hexRGB(pickerPalette[102])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[103])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[104])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[105])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[106])) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB(pickerPalette[107])) == "VoiceOver.Color.Green")
+    expect(hueKey(hexRGB(pickerPalette[108])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[109])) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB(pickerPalette[110])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[111])) == "VoiceOver.Color.Violet")
+    expect(hueKey(hexRGB(pickerPalette[112])) == "VoiceOver.Color.Pink")
+    expect(hueKey(hexRGB(pickerPalette[113])) == "VoiceOver.Color.Red")
+    expect(hueKey(hexRGB(pickerPalette[114])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[115])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[116])) == "VoiceOver.Color.Orange")
+    expect(hueKey(hexRGB(pickerPalette[117])) == "VoiceOver.Color.White")
+    expect(hueKey(hexRGB(pickerPalette[118])) == "VoiceOver.Color.White")
+    expect(hueKey(hexRGB(pickerPalette[119])) == "VoiceOver.Color.White")
+}
+
+test "Color names and hex match the native picker" {
+    expect(hueKey(hexRGB("000000")) == "VoiceOver.Color.Black")
+    expect(hueKey(hexRGB("0161FD")) == "VoiceOver.Color.Blue")
+    expect(hueKey(hexRGB("32C759")) == "VoiceOver.Color.Green")
+    expect(hueKey(hexRGB("FFCC02")) == "VoiceOver.Color.Yellow")
+    expect(hueKey(hexRGB("FF3A30")) == "VoiceOver.Color.Red")
+    expect(hueKey([1, 1, 1]) == "VoiceOver.Color.White")
+    expect(hueKey([0, 0, 0]) == "VoiceOver.Color.Black")
+    expect(hueKey([1, 0, 0]) == "VoiceOver.Color.Red")
+    expect(hueKey([0, 1, 0]) == "VoiceOver.Color.Green")
+    expect(hueKey([0, 0, 1]) == "VoiceOver.Color.Blue")
+    expect(hueKey([0.07058823529411765, 0.20392156862745098, 0.33725490196078434]) == "VoiceOver.Color.Blue")
+    expect(hueKey([0.5019607843137255, 0.5019607843137255, 0.5019607843137255]) == "VoiceOver.Color.Gray")
+    expect(hueKey([1, 0.8, 0.00784313725490196]) == "VoiceOver.Color.Yellow")
+    expect(hueKey([0.2, 0.4, 0.6]) == "VoiceOver.Color.Blue")
+    expect(hueKey([0.9, 0.1, 0.5]) == "VoiceOver.Color.Pink")
+    expect(hueKey([0.12800000000000014, 0.6400000000000001, 0]) == "VoiceOver.Color.Green")
+    expect(hueKey([1, 0.6, 0.8399999999999999]) == "VoiceOver.Color.Pink")
+    expect(hueKey([0.3607843137254902, 0.027450980392156862, 0.00392156862745098]) == "VoiceOver.Color.Red")
+    expect(rgbHex([1, 1, 1]) == "FFFFFF")
+    expect(rgbHex([0, 0, 0]) == "000000")
+    expect(rgbHex([1, 0, 0]) == "FF0000")
+    expect(rgbHex([0, 1, 0]) == "00FF00")
+    expect(rgbHex([0, 0, 1]) == "0000FF")
+    expect(rgbHex([0.07058823529411765, 0.20392156862745098, 0.33725490196078434]) == "123456")
+    expect(rgbHex([0.5019607843137255, 0.5019607843137255, 0.5019607843137255]) == "808080")
+    expect(rgbHex([1, 0.8, 0.00784313725490196]) == "FFCC02")
+    expect(rgbHex([0.2, 0.4, 0.6]) == "336699")
+    expect(rgbHex([0.9, 0.1, 0.5]) == "E61A80")
+    expect(rgbHex([0.12800000000000014, 0.6400000000000001, 0]) == "21A300")
+    expect(rgbHex([1, 0.6, 0.8399999999999999]) == "FF99D6")
+    expect(rgbHex([0.3607843137254902, 0.027450980392156862, 0.00392156862745098]) == "5C0701")
+}
+
+test "Spectrum colors match NSColor HSB 1" {
+    expect(abs(spectrumColor(0, 0)[0] - 1) < 0.000000001 && abs(spectrumColor(0, 0)[1] - 1) < 0.000000001 && abs(spectrumColor(0, 0)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0, 0.1)[0] - 1) < 0.000000001 && abs(spectrumColor(0, 0.1)[1] - 0.8) < 0.000000001 && abs(spectrumColor(0, 0.1)[2] - 0.8) < 0.000000001)
+    expect(abs(spectrumColor(0, 0.2)[0] - 1) < 0.000000001 && abs(spectrumColor(0, 0.2)[1] - 0.6) < 0.000000001 && abs(spectrumColor(0, 0.2)[2] - 0.6) < 0.000000001)
+    expect(abs(spectrumColor(0, 0.30000000000000004)[0] - 1) < 0.000000001 && abs(spectrumColor(0, 0.30000000000000004)[1] - 0.3999999999999999) < 0.000000001 && abs(spectrumColor(0, 0.30000000000000004)[2] - 0.3999999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0, 0.4)[0] - 1) < 0.000000001 && abs(spectrumColor(0, 0.4)[1] - 0.19999999999999996) < 0.000000001 && abs(spectrumColor(0, 0.4)[2] - 0.19999999999999996) < 0.000000001)
+    expect(abs(spectrumColor(0, 0.5)[0] - 1) < 0.000000001 && abs(spectrumColor(0, 0.5)[1] - 0) < 0.000000001 && abs(spectrumColor(0, 0.5)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0, 0.6000000000000001)[0] - 0.8199999999999998) < 0.000000001 && abs(spectrumColor(0, 0.6000000000000001)[1] - 0) < 0.000000001 && abs(spectrumColor(0, 0.6000000000000001)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0, 0.7000000000000001)[0] - 0.6399999999999999) < 0.000000001 && abs(spectrumColor(0, 0.7000000000000001)[1] - 0) < 0.000000001 && abs(spectrumColor(0, 0.7000000000000001)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0, 0.8)[0] - 0.45999999999999985) < 0.000000001 && abs(spectrumColor(0, 0.8)[1] - 0) < 0.000000001 && abs(spectrumColor(0, 0.8)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0, 0.9)[0] - 0.2799999999999999) < 0.000000001 && abs(spectrumColor(0, 0.9)[1] - 0) < 0.000000001 && abs(spectrumColor(0, 0.9)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0, 1)[0] - 0.09999999999999998) < 0.000000001 && abs(spectrumColor(0, 1)[1] - 0) < 0.000000001 && abs(spectrumColor(0, 1)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0)[0] - 1) < 0.000000001 && abs(spectrumColor(0.125, 0)[1] - 1) < 0.000000001 && abs(spectrumColor(0.125, 0)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0.1)[0] - 1) < 0.000000001 && abs(spectrumColor(0.125, 0.1)[1] - 0.95) < 0.000000001 && abs(spectrumColor(0.125, 0.1)[2] - 0.8) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0.2)[0] - 1) < 0.000000001 && abs(spectrumColor(0.125, 0.2)[1] - 0.9) < 0.000000001 && abs(spectrumColor(0.125, 0.2)[2] - 0.6) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0.30000000000000004)[0] - 1) < 0.000000001 && abs(spectrumColor(0.125, 0.30000000000000004)[1] - 0.85) < 0.000000001 && abs(spectrumColor(0.125, 0.30000000000000004)[2] - 0.3999999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0.4)[0] - 1) < 0.000000001 && abs(spectrumColor(0.125, 0.4)[1] - 0.8) < 0.000000001 && abs(spectrumColor(0.125, 0.4)[2] - 0.19999999999999996) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0.5)[0] - 1) < 0.000000001 && abs(spectrumColor(0.125, 0.5)[1] - 0.75) < 0.000000001 && abs(spectrumColor(0.125, 0.5)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0.6000000000000001)[0] - 0.8199999999999998) < 0.000000001 && abs(spectrumColor(0.125, 0.6000000000000001)[1] - 0.6149999999999999) < 0.000000001 && abs(spectrumColor(0.125, 0.6000000000000001)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0.7000000000000001)[0] - 0.6399999999999999) < 0.000000001 && abs(spectrumColor(0.125, 0.7000000000000001)[1] - 0.4799999999999999) < 0.000000001 && abs(spectrumColor(0.125, 0.7000000000000001)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0.8)[0] - 0.45999999999999985) < 0.000000001 && abs(spectrumColor(0.125, 0.8)[1] - 0.34499999999999986) < 0.000000001 && abs(spectrumColor(0.125, 0.8)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 0.9)[0] - 0.2799999999999999) < 0.000000001 && abs(spectrumColor(0.125, 0.9)[1] - 0.20999999999999994) < 0.000000001 && abs(spectrumColor(0.125, 0.9)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.125, 1)[0] - 0.09999999999999998) < 0.000000001 && abs(spectrumColor(0.125, 1)[1] - 0.07499999999999998) < 0.000000001 && abs(spectrumColor(0.125, 1)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0)[0] - 1) < 0.000000001 && abs(spectrumColor(0.25, 0)[1] - 1) < 0.000000001 && abs(spectrumColor(0.25, 0)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0.1)[0] - 0.9) < 0.000000001 && abs(spectrumColor(0.25, 0.1)[1] - 1) < 0.000000001 && abs(spectrumColor(0.25, 0.1)[2] - 0.8) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0.2)[0] - 0.8) < 0.000000001 && abs(spectrumColor(0.25, 0.2)[1] - 1) < 0.000000001 && abs(spectrumColor(0.25, 0.2)[2] - 0.6) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0.30000000000000004)[0] - 0.7) < 0.000000001 && abs(spectrumColor(0.25, 0.30000000000000004)[1] - 1) < 0.000000001 && abs(spectrumColor(0.25, 0.30000000000000004)[2] - 0.3999999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0.4)[0] - 0.6) < 0.000000001 && abs(spectrumColor(0.25, 0.4)[1] - 1) < 0.000000001 && abs(spectrumColor(0.25, 0.4)[2] - 0.19999999999999996) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0.5)[0] - 0.5) < 0.000000001 && abs(spectrumColor(0.25, 0.5)[1] - 1) < 0.000000001 && abs(spectrumColor(0.25, 0.5)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0.6000000000000001)[0] - 0.4099999999999999) < 0.000000001 && abs(spectrumColor(0.25, 0.6000000000000001)[1] - 0.8199999999999998) < 0.000000001 && abs(spectrumColor(0.25, 0.6000000000000001)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0.7000000000000001)[0] - 0.31999999999999995) < 0.000000001 && abs(spectrumColor(0.25, 0.7000000000000001)[1] - 0.6399999999999999) < 0.000000001 && abs(spectrumColor(0.25, 0.7000000000000001)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0.8)[0] - 0.22999999999999993) < 0.000000001 && abs(spectrumColor(0.25, 0.8)[1] - 0.45999999999999985) < 0.000000001 && abs(spectrumColor(0.25, 0.8)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 0.9)[0] - 0.13999999999999996) < 0.000000001 && abs(spectrumColor(0.25, 0.9)[1] - 0.2799999999999999) < 0.000000001 && abs(spectrumColor(0.25, 0.9)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.25, 1)[0] - 0.04999999999999999) < 0.000000001 && abs(spectrumColor(0.25, 1)[1] - 0.09999999999999998) < 0.000000001 && abs(spectrumColor(0.25, 1)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0)[0] - 1) < 0.000000001 && abs(spectrumColor(0.375, 0)[1] - 1) < 0.000000001 && abs(spectrumColor(0.375, 0)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0.1)[0] - 0.8) < 0.000000001 && abs(spectrumColor(0.375, 0.1)[1] - 1) < 0.000000001 && abs(spectrumColor(0.375, 0.1)[2] - 0.85) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0.2)[0] - 0.6) < 0.000000001 && abs(spectrumColor(0.375, 0.2)[1] - 1) < 0.000000001 && abs(spectrumColor(0.375, 0.2)[2] - 0.7) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0.30000000000000004)[0] - 0.3999999999999999) < 0.000000001 && abs(spectrumColor(0.375, 0.30000000000000004)[1] - 1) < 0.000000001 && abs(spectrumColor(0.375, 0.30000000000000004)[2] - 0.5499999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0.4)[0] - 0.19999999999999996) < 0.000000001 && abs(spectrumColor(0.375, 0.4)[1] - 1) < 0.000000001 && abs(spectrumColor(0.375, 0.4)[2] - 0.39999999999999997) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0.5)[0] - 0) < 0.000000001 && abs(spectrumColor(0.375, 0.5)[1] - 1) < 0.000000001 && abs(spectrumColor(0.375, 0.5)[2] - 0.25) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0.6000000000000001)[0] - 0) < 0.000000001 && abs(spectrumColor(0.375, 0.6000000000000001)[1] - 0.8199999999999998) < 0.000000001 && abs(spectrumColor(0.375, 0.6000000000000001)[2] - 0.20499999999999996) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0.7000000000000001)[0] - 0) < 0.000000001 && abs(spectrumColor(0.375, 0.7000000000000001)[1] - 0.6399999999999999) < 0.000000001 && abs(spectrumColor(0.375, 0.7000000000000001)[2] - 0.15999999999999998) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0.8)[0] - 0) < 0.000000001 && abs(spectrumColor(0.375, 0.8)[1] - 0.45999999999999985) < 0.000000001 && abs(spectrumColor(0.375, 0.8)[2] - 0.11499999999999996) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 0.9)[0] - 0) < 0.000000001 && abs(spectrumColor(0.375, 0.9)[1] - 0.2799999999999999) < 0.000000001 && abs(spectrumColor(0.375, 0.9)[2] - 0.06999999999999998) < 0.000000001)
+    expect(abs(spectrumColor(0.375, 1)[0] - 0) < 0.000000001 && abs(spectrumColor(0.375, 1)[1] - 0.09999999999999998) < 0.000000001 && abs(spectrumColor(0.375, 1)[2] - 0.024999999999999994) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 0)[0] - 1) < 0.000000001 && abs(spectrumColor(0.5, 0)[1] - 1) < 0.000000001 && abs(spectrumColor(0.5, 0)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 0.1)[0] - 0.8) < 0.000000001 && abs(spectrumColor(0.5, 0.1)[1] - 1) < 0.000000001 && abs(spectrumColor(0.5, 0.1)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 0.2)[0] - 0.6) < 0.000000001 && abs(spectrumColor(0.5, 0.2)[1] - 1) < 0.000000001 && abs(spectrumColor(0.5, 0.2)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 0.30000000000000004)[0] - 0.3999999999999999) < 0.000000001 && abs(spectrumColor(0.5, 0.30000000000000004)[1] - 1) < 0.000000001 && abs(spectrumColor(0.5, 0.30000000000000004)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 0.4)[0] - 0.19999999999999996) < 0.000000001 && abs(spectrumColor(0.5, 0.4)[1] - 1) < 0.000000001 && abs(spectrumColor(0.5, 0.4)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 0.5)[0] - 0) < 0.000000001 && abs(spectrumColor(0.5, 0.5)[1] - 1) < 0.000000001 && abs(spectrumColor(0.5, 0.5)[2] - 1) < 0.000000001)
+}
+
+test "Spectrum colors match NSColor HSB 2" {
+    expect(abs(spectrumColor(0.5, 0.6000000000000001)[0] - 0) < 0.000000001 && abs(spectrumColor(0.5, 0.6000000000000001)[1] - 0.8199999999999998) < 0.000000001 && abs(spectrumColor(0.5, 0.6000000000000001)[2] - 0.8199999999999998) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 0.7000000000000001)[0] - 0) < 0.000000001 && abs(spectrumColor(0.5, 0.7000000000000001)[1] - 0.6399999999999999) < 0.000000001 && abs(spectrumColor(0.5, 0.7000000000000001)[2] - 0.6399999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 0.8)[0] - 0) < 0.000000001 && abs(spectrumColor(0.5, 0.8)[1] - 0.45999999999999985) < 0.000000001 && abs(spectrumColor(0.5, 0.8)[2] - 0.45999999999999985) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 0.9)[0] - 0) < 0.000000001 && abs(spectrumColor(0.5, 0.9)[1] - 0.2799999999999999) < 0.000000001 && abs(spectrumColor(0.5, 0.9)[2] - 0.2799999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.5, 1)[0] - 0) < 0.000000001 && abs(spectrumColor(0.5, 1)[1] - 0.09999999999999998) < 0.000000001 && abs(spectrumColor(0.5, 1)[2] - 0.09999999999999998) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0)[0] - 1) < 0.000000001 && abs(spectrumColor(0.625, 0)[1] - 1) < 0.000000001 && abs(spectrumColor(0.625, 0)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0.1)[0] - 0.8) < 0.000000001 && abs(spectrumColor(0.625, 0.1)[1] - 0.85) < 0.000000001 && abs(spectrumColor(0.625, 0.1)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0.2)[0] - 0.6) < 0.000000001 && abs(spectrumColor(0.625, 0.2)[1] - 0.7) < 0.000000001 && abs(spectrumColor(0.625, 0.2)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0.30000000000000004)[0] - 0.3999999999999999) < 0.000000001 && abs(spectrumColor(0.625, 0.30000000000000004)[1] - 0.5499999999999999) < 0.000000001 && abs(spectrumColor(0.625, 0.30000000000000004)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0.4)[0] - 0.19999999999999996) < 0.000000001 && abs(spectrumColor(0.625, 0.4)[1] - 0.39999999999999997) < 0.000000001 && abs(spectrumColor(0.625, 0.4)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0.5)[0] - 0) < 0.000000001 && abs(spectrumColor(0.625, 0.5)[1] - 0.25) < 0.000000001 && abs(spectrumColor(0.625, 0.5)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0.6000000000000001)[0] - 0) < 0.000000001 && abs(spectrumColor(0.625, 0.6000000000000001)[1] - 0.20499999999999996) < 0.000000001 && abs(spectrumColor(0.625, 0.6000000000000001)[2] - 0.8199999999999998) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0.7000000000000001)[0] - 0) < 0.000000001 && abs(spectrumColor(0.625, 0.7000000000000001)[1] - 0.15999999999999998) < 0.000000001 && abs(spectrumColor(0.625, 0.7000000000000001)[2] - 0.6399999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0.8)[0] - 0) < 0.000000001 && abs(spectrumColor(0.625, 0.8)[1] - 0.11499999999999996) < 0.000000001 && abs(spectrumColor(0.625, 0.8)[2] - 0.45999999999999985) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 0.9)[0] - 0) < 0.000000001 && abs(spectrumColor(0.625, 0.9)[1] - 0.06999999999999998) < 0.000000001 && abs(spectrumColor(0.625, 0.9)[2] - 0.2799999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.625, 1)[0] - 0) < 0.000000001 && abs(spectrumColor(0.625, 1)[1] - 0.024999999999999994) < 0.000000001 && abs(spectrumColor(0.625, 1)[2] - 0.09999999999999998) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0)[0] - 1) < 0.000000001 && abs(spectrumColor(0.75, 0)[1] - 1) < 0.000000001 && abs(spectrumColor(0.75, 0)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0.1)[0] - 0.9) < 0.000000001 && abs(spectrumColor(0.75, 0.1)[1] - 0.8) < 0.000000001 && abs(spectrumColor(0.75, 0.1)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0.2)[0] - 0.8) < 0.000000001 && abs(spectrumColor(0.75, 0.2)[1] - 0.6) < 0.000000001 && abs(spectrumColor(0.75, 0.2)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0.30000000000000004)[0] - 0.7) < 0.000000001 && abs(spectrumColor(0.75, 0.30000000000000004)[1] - 0.3999999999999999) < 0.000000001 && abs(spectrumColor(0.75, 0.30000000000000004)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0.4)[0] - 0.6) < 0.000000001 && abs(spectrumColor(0.75, 0.4)[1] - 0.19999999999999996) < 0.000000001 && abs(spectrumColor(0.75, 0.4)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0.5)[0] - 0.5) < 0.000000001 && abs(spectrumColor(0.75, 0.5)[1] - 0) < 0.000000001 && abs(spectrumColor(0.75, 0.5)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0.6000000000000001)[0] - 0.4099999999999999) < 0.000000001 && abs(spectrumColor(0.75, 0.6000000000000001)[1] - 0) < 0.000000001 && abs(spectrumColor(0.75, 0.6000000000000001)[2] - 0.8199999999999998) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0.7000000000000001)[0] - 0.31999999999999995) < 0.000000001 && abs(spectrumColor(0.75, 0.7000000000000001)[1] - 0) < 0.000000001 && abs(spectrumColor(0.75, 0.7000000000000001)[2] - 0.6399999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0.8)[0] - 0.22999999999999993) < 0.000000001 && abs(spectrumColor(0.75, 0.8)[1] - 0) < 0.000000001 && abs(spectrumColor(0.75, 0.8)[2] - 0.45999999999999985) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 0.9)[0] - 0.13999999999999996) < 0.000000001 && abs(spectrumColor(0.75, 0.9)[1] - 0) < 0.000000001 && abs(spectrumColor(0.75, 0.9)[2] - 0.2799999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.75, 1)[0] - 0.04999999999999999) < 0.000000001 && abs(spectrumColor(0.75, 1)[1] - 0) < 0.000000001 && abs(spectrumColor(0.75, 1)[2] - 0.09999999999999998) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0)[0] - 1) < 0.000000001 && abs(spectrumColor(0.875, 0)[1] - 1) < 0.000000001 && abs(spectrumColor(0.875, 0)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0.1)[0] - 1) < 0.000000001 && abs(spectrumColor(0.875, 0.1)[1] - 0.8) < 0.000000001 && abs(spectrumColor(0.875, 0.1)[2] - 0.95) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0.2)[0] - 1) < 0.000000001 && abs(spectrumColor(0.875, 0.2)[1] - 0.6) < 0.000000001 && abs(spectrumColor(0.875, 0.2)[2] - 0.9) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0.30000000000000004)[0] - 1) < 0.000000001 && abs(spectrumColor(0.875, 0.30000000000000004)[1] - 0.3999999999999999) < 0.000000001 && abs(spectrumColor(0.875, 0.30000000000000004)[2] - 0.85) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0.4)[0] - 1) < 0.000000001 && abs(spectrumColor(0.875, 0.4)[1] - 0.19999999999999996) < 0.000000001 && abs(spectrumColor(0.875, 0.4)[2] - 0.8) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0.5)[0] - 1) < 0.000000001 && abs(spectrumColor(0.875, 0.5)[1] - 0) < 0.000000001 && abs(spectrumColor(0.875, 0.5)[2] - 0.75) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0.6000000000000001)[0] - 0.8199999999999998) < 0.000000001 && abs(spectrumColor(0.875, 0.6000000000000001)[1] - 0) < 0.000000001 && abs(spectrumColor(0.875, 0.6000000000000001)[2] - 0.6149999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0.7000000000000001)[0] - 0.6399999999999999) < 0.000000001 && abs(spectrumColor(0.875, 0.7000000000000001)[1] - 0) < 0.000000001 && abs(spectrumColor(0.875, 0.7000000000000001)[2] - 0.4799999999999999) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0.8)[0] - 0.45999999999999985) < 0.000000001 && abs(spectrumColor(0.875, 0.8)[1] - 0) < 0.000000001 && abs(spectrumColor(0.875, 0.8)[2] - 0.34499999999999986) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 0.9)[0] - 0.2799999999999999) < 0.000000001 && abs(spectrumColor(0.875, 0.9)[1] - 0) < 0.000000001 && abs(spectrumColor(0.875, 0.9)[2] - 0.20999999999999994) < 0.000000001)
+    expect(abs(spectrumColor(0.875, 1)[0] - 0.09999999999999998) < 0.000000001 && abs(spectrumColor(0.875, 1)[1] - 0) < 0.000000001 && abs(spectrumColor(0.875, 1)[2] - 0.07499999999999998) < 0.000000001)
+    expect(abs(spectrumColor(1, 0)[0] - 1) < 0.000000001 && abs(spectrumColor(1, 0)[1] - 1) < 0.000000001 && abs(spectrumColor(1, 0)[2] - 1) < 0.000000001)
+    expect(abs(spectrumColor(1, 0.1)[0] - 1) < 0.000000001 && abs(spectrumColor(1, 0.1)[1] - 0.8) < 0.000000001 && abs(spectrumColor(1, 0.1)[2] - 0.8) < 0.000000001)
+    expect(abs(spectrumColor(1, 0.2)[0] - 1) < 0.000000001 && abs(spectrumColor(1, 0.2)[1] - 0.6) < 0.000000001 && abs(spectrumColor(1, 0.2)[2] - 0.6) < 0.000000001)
+    expect(abs(spectrumColor(1, 0.30000000000000004)[0] - 1) < 0.000000001 && abs(spectrumColor(1, 0.30000000000000004)[1] - 0.3999999999999999) < 0.000000001 && abs(spectrumColor(1, 0.30000000000000004)[2] - 0.3999999999999999) < 0.000000001)
+    expect(abs(spectrumColor(1, 0.4)[0] - 1) < 0.000000001 && abs(spectrumColor(1, 0.4)[1] - 0.19999999999999996) < 0.000000001 && abs(spectrumColor(1, 0.4)[2] - 0.19999999999999996) < 0.000000001)
+    expect(abs(spectrumColor(1, 0.5)[0] - 1) < 0.000000001 && abs(spectrumColor(1, 0.5)[1] - 0) < 0.000000001 && abs(spectrumColor(1, 0.5)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(1, 0.6000000000000001)[0] - 0.8199999999999998) < 0.000000001 && abs(spectrumColor(1, 0.6000000000000001)[1] - 0) < 0.000000001 && abs(spectrumColor(1, 0.6000000000000001)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(1, 0.7000000000000001)[0] - 0.6399999999999999) < 0.000000001 && abs(spectrumColor(1, 0.7000000000000001)[1] - 0) < 0.000000001 && abs(spectrumColor(1, 0.7000000000000001)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(1, 0.8)[0] - 0.45999999999999985) < 0.000000001 && abs(spectrumColor(1, 0.8)[1] - 0) < 0.000000001 && abs(spectrumColor(1, 0.8)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(1, 0.9)[0] - 0.2799999999999999) < 0.000000001 && abs(spectrumColor(1, 0.9)[1] - 0) < 0.000000001 && abs(spectrumColor(1, 0.9)[2] - 0) < 0.000000001)
+    expect(abs(spectrumColor(1, 1)[0] - 0.09999999999999998) < 0.000000001 && abs(spectrumColor(1, 1)[1] - 0) < 0.000000001 && abs(spectrumColor(1, 1)[2] - 0) < 0.000000001)
+}
+
+test "Spectrum knob positions match NSColor HSB" {
+    expect(abs(spectrumPosition([1, 1, 1])[0] - 0) < 0.000000001 && abs(spectrumPosition([1, 1, 1])[1] - 0) < 0.000000001)
+    expect(abs(spectrumPosition([0, 0, 0])[0] - 0) < 0.000000001 && abs(spectrumPosition([0, 0, 0])[1] - 1.0555555555555556) < 0.000000001)
+    expect(abs(spectrumPosition([1, 0, 0])[0] - 1) < 0.000000001 && abs(spectrumPosition([1, 0, 0])[1] - 0.5) < 0.000000001)
+    expect(abs(spectrumPosition([0, 1, 0])[0] - 0.3333333333333333) < 0.000000001 && abs(spectrumPosition([0, 1, 0])[1] - 0.5) < 0.000000001)
+    expect(abs(spectrumPosition([0, 0, 1])[0] - 0.6666666666666666) < 0.000000001 && abs(spectrumPosition([0, 0, 1])[1] - 0.5) < 0.000000001)
+    expect(abs(spectrumPosition([0.07058823529411765, 0.20392156862745098, 0.33725490196078434])[0] - 0.5833333333333334) < 0.000000001 && abs(spectrumPosition([0.07058823529411765, 0.20392156862745098, 0.33725490196078434])[1] - 0.8681917211328976) < 0.000000001)
+    expect(abs(spectrumPosition([0.5019607843137255, 0.5019607843137255, 0.5019607843137255])[0] - 0) < 0.000000001 && abs(spectrumPosition([0.5019607843137255, 0.5019607843137255, 0.5019607843137255])[1] - 0.7766884531590414) < 0.000000001)
+    expect(abs(spectrumPosition([1, 0.8, 0.00784313725490196])[0] - 0.13306982872200265) < 0.000000001 && abs(spectrumPosition([1, 0.8, 0.00784313725490196])[1] - 0.49607843137254903) < 0.000000001)
+    expect(abs(spectrumPosition([0.2, 0.4, 0.6])[0] - 0.5833333333333334) < 0.000000001 && abs(spectrumPosition([0.2, 0.4, 0.6])[1] - 0.7222222222222222) < 0.000000001)
+    expect(abs(spectrumPosition([0.9, 0.1, 0.5])[0] - 0.9166666666666666) < 0.000000001 && abs(spectrumPosition([0.9, 0.1, 0.5])[1] - 0.5555555555555556) < 0.000000001)
+    expect(abs(spectrumPosition([0.12800000000000014, 0.6400000000000001, 0])[0] - 0.3) < 0.000000001 && abs(spectrumPosition([0.12800000000000014, 0.6400000000000001, 0])[1] - 0.7) < 0.000000001)
+    expect(abs(spectrumPosition([1, 0.6, 0.8399999999999999])[0] - 0.9) < 0.000000001 && abs(spectrumPosition([1, 0.6, 0.8399999999999999])[1] - 0.2) < 0.000000001)
+    expect(abs(spectrumPosition([0.3607843137254902, 0.027450980392156862, 0.00392156862745098])[0] - 0.010989010989011005) < 0.000000001 && abs(spectrumPosition([0.3607843137254902, 0.027450980392156862, 0.00392156862745098])[1] - 0.855119825708061) < 0.000000001)
+}
+
+test "Grid cells, slider positions and readouts match the native picker" {
+    expect(pickerPalette[gridIndex(0, 0, 300, 250)] == "FFFFFF")
+    expect(pickerPalette[gridIndex(299.9, 249.9, 300, 250)] == "DFEED4")
+    expect(pickerPalette[gridIndex(-5, 400, 300, 250)] == "CBF0FF")
+    expect(pickerPalette[gridIndex(25, 25, 300, 250)] == "011D57")
+    expect(pickerPalette[gridIndex(24.9, 24.9, 300, 250)] == "FFFFFF")
+    expect(pickerPalette[gridIndex(150, 124, 300, 250)] == "DA5100")
+    expect(pickerPalette[gridIndex(301, 10, 300, 250)] == "000000")
+    expect(pickerPalette[gridIndex(12.5, 100, 300, 250)] == "008CB4")
+    expect(sliderValueAt(-3, 244) == 0)
+    expect(sliderValueAt(0, 244) == 0)
+    expect(sliderValueAt(15, 244) == 0)
+    expect(sliderValueAt(16, 244) == 0.004672897196261682)
+    expect(sliderValueAt(100, 244) == 0.397196261682243)
+    expect(sliderValueAt(199, 244) == 0.8598130841121495)
+    expect(sliderValueAt(214, 244) == 0.9299065420560748)
+    expect(sliderValueAt(300, 244) == 1)
+    expect(sliderValueAt(-3, 236) == 0)
+    expect(sliderValueAt(0, 236) == 0)
+    expect(sliderValueAt(15, 236) == 0)
+    expect(sliderValueAt(16, 236) == 0.0048543689320388345)
+    expect(sliderValueAt(100, 236) == 0.41262135922330095)
+    expect(sliderValueAt(199, 236) == 0.8932038834951457)
+    expect(sliderValueAt(214, 236) == 0.9660194174757282)
+    expect(sliderValueAt(300, 236) == 1)
+    expect(sliderValueAt(-3, 236) == 0)
+    expect(sliderValueAt(0, 236) == 0)
+    expect(sliderValueAt(15, 236) == 0)
+    expect(sliderValueAt(16, 236) == 0.0048543689320388345)
+    expect(sliderValueAt(100, 236) == 0.41262135922330095)
+    expect(sliderValueAt(199, 236) == 0.8932038834951457)
+    expect(sliderValueAt(214, 236) == 0.9660194174757282)
+    expect(sliderValueAt(300, 236) == 1)
+    expect(sliderValueAt(-3, 236) == 0)
+    expect(sliderValueAt(0, 236) == 0)
+    expect(sliderValueAt(15, 236) == 0)
+    expect(sliderValueAt(16, 236) == 0.0048543689320388345)
+    expect(sliderValueAt(100, 236) == 0.41262135922330095)
+    expect(sliderValueAt(199, 236) == 0.8932038834951457)
+    expect(sliderValueAt(214, 236) == 0.9660194174757282)
+    expect(sliderValueAt(300, 236) == 1)
+    expect(percentText(0) == "0%" && channelText(0) == "0")
+    expect(percentText(0.001) == "0%" && channelText(0.001) == "0")
+    expect(percentText(0.5) == "50%" && channelText(0.5) == "128")
+    expect(percentText(0.25) == "25%" && channelText(0.25) == "64")
+    expect(percentText(0.7) == "70%" && channelText(0.7) == "179")
+    expect(percentText(0.998) == "100%" && channelText(0.998) == "254")
+    expect(percentText(1) == "100%" && channelText(1) == "255")
+    expect(percentText(0.123) == "12%" && channelText(0.123) == "31")
+    expect(percentText(0.502) == "50%" && channelText(0.502) == "128")
+    expect(percentText(0.0019607843) == "0%" && channelText(0.0019607843) == "0")
+    expect(percentText(0.65) == "65%" && channelText(0.65) == "166")
+}
+
+test "Hex input accepts what the native field accepted" {
+    expect(pickerHexInput("#12abCD") == "12ABCD")
+    expect(pickerHexInput(" 12ABCD ") == "12ABCD")
+    expect(pickerHexInput("12ABC") == nil)
+    expect(pickerHexInput("GGGGGG") == nil)
+    expect(pickerHexInput("#1234567") == nil)
+    expect(pickerHexInput("# 0a0b0c") == "0A0B0C")
+    expect(pickerHexInput("##ff00ff") == "FF00FF")
+    expect(pickerHexInput("ff 00ff") == nil)
+    expect(pickerHexInput("FFFFFF") == "FFFFFF")
+    expect(pickerHexInput("") == nil)
+    expect(pickerHexInput("+12345") == "012345")
+    expect(pickerHexInput("+abcde") == "0ABCDE")
+    expect(pickerHexInput("-00000") == "000000")
+    expect(pickerHexInput("-12345") == nil)
+    expect(pickerHexInput("++1234") == nil)
+    expect(pickerHexInput("#+12345#") == "012345")
+}
+
+test "The color picker is a Loom panel laid out like the native one" {
+    set(data: ["colorPickerOpen": true, "pickerSegment": 0, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7], "viewportWidth": 720, "viewportHeight": 600])
+    expect(element("color-picker").frame.x == 200 && element("color-picker").frame.y == 40)
+    expect(element("color-picker").frame.width == 320 && element("color-picker").frame.height == 520)
+    expect(element("picker-grid").frame.x == 210 && element("picker-grid").frame.y == 140)
+    expect(element("picker-grid").frame.width == 300 && element("picker-grid").frame.height == 250)
+    expect(element("picker-cell-119").exists && !element("picker-cell-selection").exists)
+    expect(element("picker-opacity").frame.x == 210 && element("picker-opacity").frame.y == 425)
+    expect(element("picker-opacity").frame.width == 244 && element("picker-opacity").frame.height == 30)
+    expect(element("picker-close").frame.x == 212 && element("picker-close").frame.y == 52)
+    expect(element("picker-eyedropper").frame.x == 476 && element("picker-eyedropper").frame.y == 52)
+    expect(element("picker-preview").frame.x == 210 && element("picker-preview").frame.y == 473)
+    expect(element("picker-fixed-0").frame.x == 296 && element("picker-fixed-0").frame.y == 489)
+    expect(element("picker-fixed-4").frame.x == 472)
+    expect(element("picker-title").text == "Colors")
+    expect(!element("picker-spectrum").exists && !element("picker-hex").exists)
+    set(data: ["colorPickerOpen": true, "pickerSegment": 2, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7], "viewportWidth": 720, "viewportHeight": 600])
+    expect(element("picker-channel-0").frame.x == 214 && element("picker-channel-0").frame.y == 164)
+    expect(element("picker-channel-2").frame.y == 276 && element("picker-channel-2").frame.width == 236)
+    expect(element("picker-hex").frame.x == 396 && element("picker-hex").frame.y == 316)
+    expect(!element("picker-grid").exists)
+    set(data: ["colorPickerOpen": true, "pickerSegment": 1, "currentColor": "#5C0701", "currentColorAlpha": 1, "currentRGBA": nil, "viewportWidth": 720, "viewportHeight": 600])
+    expect(element("picker-spectrum").exists && !element("picker-grid").exists)
+    set(data: ["colorPickerOpen": true, "pickerSegment": 0, "currentColor": "#5C0701", "currentColorAlpha": 1, "currentRGBA": nil, "viewportWidth": 720, "viewportHeight": 600])
+    expect(element("picker-cell-selection").exists)
+    expect(element("picker-cell-selection").frame.x == 210 + 5 * 25 && element("picker-cell-selection").frame.y == 140 + 25)
+}
+
+test "Picker controls call the library like the native picker" {
+    set(data: ["colorPickerOpen": true, "pickerSegment": 0, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7], "viewportWidth": 400, "viewportHeight": 700])
+    expect(element("color-picker").frame.x == 40 && element("color-picker").frame.y == 90)
+    tap("picker-segment-2")
+    expectCall("ui.publish", args: [["setPickerSegment", 2]], count: 1)
+    tap("picker-close")
+    expectCall("ui.publish", args: [["hideColorPicker"]], count: 1)
+    tap("picker-eyedropper")
+    expectCall("ui.publish", args: [["openEyedropper"]], count: 1)
+    tap("picker-fixed-2")
+    expectCall("ui.publish", args: [["setColor", 0.19607843137254902, 0.7803921568627451, 0.34901960784313724, 1]], count: 1)
+    expect(pickerHex == "32C759")
+}
+
+test "Grid, spectrum and channels keep the other components" {
+    set(data: ["colorPickerOpen": true, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7]])
+    handle("pickGrid", args: [17])
+    expectCall("ui.publish", args: [["setColor", 0.3607843137254902, 0.027450980392156862, 0.00392156862745098, 0.7]], count: 1)
+    handle("pickChannel", args: [1, 0.5])
+    expectCall("ui.publish", args: [["setColor", 0.2, 0.5, 0.6, 0.7]], count: 1)
+    handle("pickChannel", args: [3, 0.25])
+    expectCall("ui.publish", args: [["setColor", 0.2, 0.4, 0.6, 0.25]], count: 1)
+    handle("adjustChannel", args: [0, 0.05])
+    expectCall("ui.publish", args: [["setColor", 0.25, 0.4, 0.6, 0.7]], count: 1)
+    handle("pickSpectrum", args: [0.5, 0.75])
+    expectCall("ui.publish", args: [["setColor", 0.0, 0.55, 0.55, 0.7]], count: 1)
+    expect(pickerSpectrumPos == [0.5, 0.75])
+    expect(pickerHex == "008C8C")
+    handle("pickSpectrum", args: [-1, 2])
+    expect(pickerSpectrumPos == [0, 1])
+}
+
+test "Accessibility steps stop at the ends like the native sliders" {
+    set(data: ["colorPickerOpen": true, "currentColor": "#FFFFFF", "currentColorAlpha": 1, "currentRGBA": [1, 1, 1, 1]])
+    handle("adjustChannel", args: [0, 0.05])
+    handle("adjustChannel", args: [3, 0.05])
+    expectCall("ui.publish", count: 0)
+    handle("adjustChannel", args: [3, -0.05])
+    expectCall("ui.publish", args: [["setColor", 1, 1, 1, 0.95]], count: 1)
+    handle("adjustSpectrum", args: [0, -0.05])
+    expectCall("ui.publish", count: 1)
+    handle("adjustSpectrum", args: [0.041666666666666664, 0])
+    expectCall("ui.publish", count: 2)
+    expect(abs(pickerSpectrumPos[0] - 0.041666666666666664) < 0.000000001 && pickerSpectrumPos[1] == 0)
+}
+
+test "The hex field applies valid input and restores invalid input" {
+    set(data: ["colorPickerOpen": true, "pickerSegment": 2, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7]])
+    handle("showColorPicker")
+    expectCall("ui.publish", args: [["showColorPicker"]], count: 1)
+    expect(pickerHex == "336699")
+    set(pickerHex: "#12abCD")
+    handle("pickerHexEntered")
+    expectCall("ui.publish", args: [["setColor", 0.07058823529411765, 0.6705882352941176, 0.803921568627451, 0.7]], count: 1)
+    expect(pickerHex == "12ABCD")
+    set(pickerHex: "12ABC")
+    handle("pickerHexEntered")
+    expectCall("ui.publish", count: 2)
+    expect(pickerHex == "336699")
+}
+
+test "The color button speaks the current hue" {
+    set(data: ["currentColor": "#0161FD", "currentColorAlpha": 1, "currentRGBA": [0.00392156862745098, 0.3803921568627451, 0.9921568627450981, 1]])
+    expect(hueKey(pickerRGBA()) == "VoiceOver.Color.Blue")
+    expect(gridLabel(12) == "Blue, shade 1 of 9")
+    expect(gridLabel(3) == "Gray, shade 4 of 12")
+}
+test "The size slider maps the pointer like the native slider" {
+    set(data: ["selectedKind": "none", "size": 0.5, "embeddedInStory": true, "storyCanvasX": 0, "storyCanvasY": 0, "storyCanvasWidth": 300, "storyCanvasHeight": 240])
+    expect(element("size-slider").frame.height == 240 && element("size-slider").frame.x == 14)
+    expect(sliderValueAtY(0) == 1)
+    expect(sliderValueAtY(12) == 1)
+    expect(sliderValueAtY(120) == 0.5)
+    expect(sliderValueAtY(228) == 0)
+    expect(sliderValueAtY(239) == 0)
+    expect(sliderValueAtY(50.5) == 0.8217592592592593)
+    set(data: ["selectedKind": "none", "size": 0.5, "embeddedInStory": true, "storyCanvasX": 0, "storyCanvasY": 0, "storyCanvasWidth": 300, "storyCanvasHeight": 100])
+    expect(element("size-slider").frame.height == 100 && element("size-slider").frame.x == 14)
+    expect(sliderValueAtY(30) == 0.7631578947368421)
+    expect(sliderValueAtY(60) == 0.368421052631579)
+    handle("sizePick", args: [30, false])
+    expectCall("ui.publish", args: [["updateSize", 0.7631578947368421, false]], count: 1)
+    expectCall("ui.publish", args: [["previewSize", 0.7631578947368421]], count: 1)
+    handle("sizePick", args: [30, true])
+    expectCall("ui.publish", args: [["updateSize", 0.7631578947368421, true]], count: 1)
+    expectCall("ui.publish", args: [["previewSize", nil]], count: 1)
+}
+
+test "Size slider accessibility step from 0" {
+    set(data: ["selectedKind": "none", "size": 0])
+    handle("sizeStep", args: [0.1])
+    expectCall("ui.publish", args: [["updateSize", 0.1, true]], count: 1)
+    expectCall("ui.publish", args: [["previewSize", nil]], count: 1)
+    expect(percentText(0.1) == "10%")
+}
+
+test "Size slider accessibility step from 0.05" {
+    set(data: ["selectedKind": "none", "size": 0.05])
+    handle("sizeStep", args: [0.1])
+    expectCall("ui.publish", args: [["updateSize", 0.15000000000000002, true]], count: 1)
+    expectCall("ui.publish", args: [["previewSize", nil]], count: 1)
+    expect(percentText(0.15000000000000002) == "15%")
+}
+
+test "Size slider accessibility step from 0.5" {
+    set(data: ["selectedKind": "none", "size": 0.5])
+    handle("sizeStep", args: [0.1])
+    expectCall("ui.publish", args: [["updateSize", 0.6, true]], count: 1)
+    expectCall("ui.publish", args: [["previewSize", nil]], count: 1)
+    expect(percentText(0.6) == "60%")
+}
+
+test "Size slider accessibility step from 0.95" {
+    set(data: ["selectedKind": "none", "size": 0.95])
+    handle("sizeStep", args: [0.1])
+    expectCall("ui.publish", args: [["updateSize", 1, true]], count: 1)
+    expectCall("ui.publish", args: [["previewSize", nil]], count: 1)
+    expect(percentText(1) == "100%")
+}
+
+test "Size slider accessibility step from 1" {
+    set(data: ["selectedKind": "none", "size": 1])
+    handle("sizeStep", args: [0.1])
+    expectCall("ui.publish", count: 0)
+    expect(percentText(1) == "100%")
+}
+
+test "Size slider accessibility step from 0.333" {
+    set(data: ["selectedKind": "none", "size": 0.333])
+    handle("sizeStep", args: [0.1])
+    expectCall("ui.publish", args: [["updateSize", 0.43300000000000005, true]], count: 1)
+    expectCall("ui.publish", args: [["previewSize", nil]], count: 1)
+    expect(percentText(0.43300000000000005) == "43%")
+}
+
+test "Scrolling over the size slider commits like the native slider" {
+    set(data: ["selectedKind": "none", "size": 0.5])
+    handle("sizeScroll", args: [3, false])
+    expectCall("ui.publish", args: [["updateSize", 0.6, true]], count: 1)
+    handle("sizeScroll", args: [-60, true])
+    expectCall("ui.publish", args: [["updateSize", 0.3, true]], count: 1)
+    expectCall("ui.publish", args: [["previewSize", nil]], count: 2)
+}
+
+test "a library notice shows its toast" {
+    handle("notice", args: ["subjectNotFound"])
+    expectCall("ui.toast", args: ["No subject found in this photo."])
+    expect(noticeKey("linkLimit") == "EditImage.CanvasController.LinkStickerLimit")
+    expect(noticeKey("reactionLimit") == "EditImage.CanvasController.ReactionStickerLimit")
+}
+
+test "Window shortcuts pick tools and delete only when no text is being edited" {
+    set(data: ["mode": "drawing", "selectedKind": "none", "isEditingText": false, "canUndo": true, "canRedo": true])
+    handle("windowShortcut", args: ["L"])
+    expectCall("ui.publish", args: [["selectTool", "pen"]], count: 1)
+    handle("windowShortcut", args: ["A"])
+    expectCall("ui.publish", args: [["selectTool", "arrow"]], count: 1)
+    handle("windowShortcut", args: ["E"])
+    expectCall("ui.publish", args: [["selectTool", "eraser"]], count: 1)
+    expectCall("ui.pass", count: 0)
+    handle("windowShortcut", args: ["delete"])
+    expectCall("ui.pass", args: [], count: 1)
+    expectCall("ui.publish", args: [["deleteSelected"]], count: 0)
+    handle("windowShortcut", args: ["Q"])
+    expectCall("ui.pass", args: [], count: 2)
+    set(data: ["mode": "drawing", "selectedKind": "sticker", "isEditingText": false, "canUndo": true, "canRedo": true])
+    handle("windowShortcut", args: ["delete"])
+    expectCall("ui.publish", args: [["deleteSelected"]], count: 1)
+    handle("windowShortcut", args: ["undo"])
+    expectCall("ui.publish", args: [["undo"]], count: 1)
+    handle("windowShortcut", args: ["redo"])
+    expectCall("ui.publish", args: [["redo"]], count: 1)
+    handle("windowShortcut", args: ["paste"])
+    expectCall("ui.publish", args: [["pasteImage"]], count: 1)
+    expectCall("ui.pass", args: [], count: 2)
+    set(data: ["mode": "text", "selectedKind": "text", "isEditingText": true, "canUndo": true, "canRedo": true])
+    handle("windowShortcut", args: ["delete"])
+    handle("windowShortcut", args: ["L"])
+    expectCall("ui.pass", args: [], count: 4)
+    expectCall("ui.publish", args: [["deleteSelected"]], count: 1)
+    expectCall("ui.publish", count: 7)
+    handle("windowShortcut", args: ["undo"])
+    expectCall("ui.pass", args: [], count: 4)
+    expectCall("ui.beep", args: [], count: 1)
+}
+
+test "the shapes menu lists the five shapes with their icons and adds the picked one" {
+    handle("shapesMenu")
+    expectCall("ui.menu", args: ["shapePicked", [
+        ["title": "Rectangle", "id": "rectangle", "image": "theme:Icon_EditImageShapeRectangle"],
+        ["title": "Ellipse", "id": "ellipse", "image": "theme:Icon_EditImageShapeEllipse"],
+        ["title": "Bubble", "id": "bubble", "image": "theme:Icon_EditImageShapeBubble"],
+        ["title": "Star", "id": "star", "image": "theme:Icon_EditImageShapeStar"],
+        ["title": "Arrow", "id": "arrow", "image": "theme:Icon_EditImageShapeArrow"]
+    ]], count: 1)
+}
+
+test "the fonts menu opens from the font button and lists every font in white" {
+    handle("openFontsMenu")
+    expectCall("ui.publish", args: [["menu", "fontsMenu", "text-font"]], count: 1)
+    handle("fontsMenu")
+    expect(fontMenuItem(["Typewriter", ""], 1) == ["title": "Typewriter", "id": 1, "spans": [["text": "Typewriter", "color": "#ffffff"]]])
+    expect(fontMenuItem(["Georgia", "bold"], 5) == ["title": "Georgia", "id": 5, "spans": [["text": "Georgia", "color": "#ffffff", "weight": "bold"]]])
+    expectCall("ui.menu", count: 1)
+    handle("fontPicked", args: [3])
+    expectCall("ui.publish", args: [["setTextFont", 3]], count: 1)
+}
+
+test "a text entity's menu offers delete, edit, move forward and duplicate" {
+    handle("entityMenu", args: [["id": "7", "kind": "text", "cutOut": false, "moveForward": true]])
+    expectCall("ui.menu", args: ["entityPicked", [
+        ["title": "Delete", "id": ["7", "delete"], "destructive": true],
+        ["title": "Edit", "id": ["7", "edit"]],
+        ["title": "Move Forward", "id": ["7", "moveForward"]],
+        ["title": "Duplicate", "id": ["7", "duplicate"]]
+    ]], count: 1)
+}
+
+test "a reaction's menu edits, flips and changes style, and the pick runs the entity action" {
+    expect(entityMenuItems(["id": "9", "kind": "reaction", "cutOut": false, "moveForward": false]) == [
+        ["title": "Delete", "id": ["9", "delete"], "destructive": true],
+        ["title": "Edit", "id": ["9", "edit"]],
+        ["title": "Flip", "id": ["9", "flip"]],
+        ["title": "Change Style", "id": ["9", "changeStyle"]],
+        ["title": "Duplicate", "id": ["9", "duplicate"]]
+    ])
+    expect(entityMenuItems(["id": "3", "kind": "sticker", "cutOut": true, "moveForward": false]) == [
+        ["title": "Delete", "id": ["3", "delete"], "destructive": true],
+        ["title": "Flip", "id": ["3", "flip"]],
+        ["title": "Cut Out", "id": ["3", "cutOut"]],
+        ["title": "Duplicate", "id": ["3", "duplicate"]]
+    ])
+    handle("entityPicked", args: [["9", "flip"]])
+    expectCall("ui.publish", args: [["entityAction", "9", "flip"]], count: 1)
+}
+
+test "weather can change style but cannot be duplicated" {
+    expect(entityMenuItems(["id": "8", "kind": "weather", "cutOut": false, "moveForward": false]) == [
+        ["title": "Delete", "id": ["8", "delete"], "destructive": true],
+        ["title": "Change Style", "id": ["8", "changeStyle"]]
+    ])
+}
+
+test "The eyedropper covers the canvas and the loupe follows its record" {
+    set(data: ["eyedropperOpen": true, "viewportWidth": 400, "viewportHeight": 700])
+    expect(element("eyedropper").exists && !element("eyedropper-loupe").exists)
+    expect(element("eyedropper").frame.x == element("canvas-area").frame.x && element("eyedropper").frame.y == element("canvas-area").frame.y)
+    expect(element("eyedropper").frame.width == element("canvas-area").frame.width && element("eyedropper").frame.height == element("canvas-area").frame.height)
+    set(data: ["eyedropperOpen": true, "viewportWidth": 400, "viewportHeight": 700, "eyedropper": ["x": 120, "y": 90, "cellX": 7, "cellY": 5, "color": "#FF453A", "image": "canvas:snapshot:1", "w": 80, "h": 60]])
+    expect(element("eyedropper-loupe").exists)
+    set(data: ["eyedropperOpen": false])
+    expect(!element("eyedropper").exists)
+}
+
+test "The font button names each story font face" {
+    expect(fontSpans(0) == [["text": "San Francisco"]])
+    expect(fontSpans(1) == [["text": "Typewriter", "name": "AmericanTypewriter"]])
+    expect(fontSpans(7) == [["text": "Snell Roundhand", "name": "SnellRoundhand-Bold"]])
+    expect(fontSpans(8) == [["text": ""]])
+}
+
+test "Fill and arrow controls pass the next value to the library" {
+    set(data: ["selectedKind": "shape", "drawType": "stroke"])
+    handle("toggleDrawType")
+    expectCall("ui.publish", args: [["setDrawType", "fill"]], count: 1)
+    set(data: ["selectedKind": "shape", "drawType": "fill"])
+    handle("toggleDrawType")
+    expectCall("ui.publish", args: [["setDrawType", "stroke"]], count: 1)
+    expect(nextVectorType("oneSidedArrow") == "twoSidedArrow")
+    expect(nextVectorType("twoSidedArrow") == "line")
+    expect(nextVectorType("line") == "oneSidedArrow")
+    set(data: ["selectedKind": "vector", "vectorType": "line"])
+    expect(element("cycle-vector-type").exists && vectorNextLabel() == "Switch to One-Sided Arrow")
+    handle("cycleVectorType")
+    expectCall("ui.publish", args: [["setVectorType", "oneSidedArrow"]], count: 1)
+}
+
+test "Text style and alignment buttons cycle in the document" {
+    expect(nextTextStyle("regular") == "filled")
+    expect(nextTextStyle("filled") == "semi")
+    expect(nextTextStyle("semi") == "regular")
+    expect(nextTextAlignment("left") == "center")
+    expect(nextTextAlignment("center") == "right")
+    expect(nextTextAlignment("right") == "left")
+    set(data: ["selectedKind": "text", "selectedText": ["style": "semi", "alignment": "right", "fontId": 0]])
+    handle("cycleTextStyle")
+    expectCall("ui.publish", args: [["setTextStyle", "regular"]], count: 1)
+    handle("cycleTextAlignment")
+    expectCall("ui.publish", args: [["setTextAlignment", "left"]], count: 1)
+    set(data: ["selectedKind": "none", "selectedText": nil])
+    handle("cycleTextStyle")
+    expectCall("ui.publish", args: [["setTextStyle", "regular"]], count: 1)
+}
+
+test "The modal keeps a 16 to 40 pt inset from the window and a 320 x 400 minimum" {
+    expect(modalSize == nil)
+    handle("windowSize", args: [1200, 800])
+    expect(modalSize == [1120, 720])
+    handle("windowSize", args: [1000, 650])
+    expect(modalSize == [950, 600])
+    handle("windowSize", args: [300, 380])
+    expect(modalSize == [320, 400])
+}
+
+test "Shapes take the old Swift sizes: half the image wide, 3:4 high, star square, arrow a quarter each way" {
+    set(data: ["imageWidth": 1001, "zoom": 1])
+    expect(shapeSpec("rectangle").kind == "rectangle" && shapeSpec("rectangle").lineWidth == 0.15 && shapeSpec("rectangle").width == 501 && shapeSpec("rectangle").height == 376)
+    expect(shapeSpec("ellipse").height == 376)
+    expect(shapeSpec("star").width == 501 && shapeSpec("star").height == 501)
+    expect(shapeSpec("bubble").width == 501 && shapeSpec("bubble").height == 351 && shapeSpec("bubble").tailX == 0.16 && abs(shapeSpec("bubble").tailY - 63.18) < 0.000001)
+    expect(shapeSpec("arrow").lineWidth == 0.3 && shapeSpec("arrow").half == 250.25 && shapeSpec("arrow").width == nil)
+    set(data: ["imageWidth": 1001, "zoom": 2])
+    expect(shapeSpec("rectangle").width == 250.5 && shapeSpec("rectangle").height == 188)
+}
+
+test "Text editing veils the canvas with the scrim and the caption layer" {
+    set(data: ["isEditingText": false])
+    expect(!element("canvas-edit-scrim").exists)
+    set(data: ["isEditingText": true])
+    expect(element("canvas-edit-scrim").exists)
+    expect(element("canvas-edit-scrim").frame.width == element("canvas-area").frame.width && element("canvas-edit-scrim").frame.height == element("canvas-area").frame.height)
+}

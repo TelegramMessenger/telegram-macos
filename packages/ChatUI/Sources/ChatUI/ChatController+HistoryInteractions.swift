@@ -1,9 +1,7 @@
-import Cocoa
-import ChatPermissions
-import TGUIKit
+import Foundation
+import LoomAppKit; import TelegramTheme
 import TelegramCore
 import SwiftSignalKit
-import ChatModeTypes
 import InputDataUI
 
 extension ChatController {
@@ -11,11 +9,6 @@ extension ChatController {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let mode = self.mode
-        chatInteraction.updateFrame = { [weak self] frame, transition in
-//            self?.reactionManager?.updateLayout(size: frame.size, transition: transition)
-            self?.genericView.loomHistoryList?.floatingAvatars.invalidate(animated: transition.isAnimated)
-        }
-
         chatInteraction.setupReplyMessage = { [weak self] message, subject in
             guard let `self` = self else { return }
             
@@ -47,10 +40,11 @@ extension ChatController {
                 return current
             })
             guard let subject, replyMessage == nil else { return }
-            self.replyMessageDisposable.set((self.chatInteraction.interactionContext.account.postbox.messageAtId(subject.messageId) |> deliverOnMainQueue).start(next: { [weak self] message in
+            let message = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: subject.messageId))
+            self.replyMessageDisposable.set((message |> deliverOnMainQueue).start(next: { [weak self] result in
                 self?.chatInteraction.update({ current in
                     guard current.interfaceState.replyMessageId == subject else { return current }
-                    return current.updatedInterfaceState({ $0.withUpdatedReplyMessage(message) })
+                    return current.updatedInterfaceState({ $0.withUpdatedReplyMessage(result?._asMessage()) })
                 })
             }))
             
@@ -65,113 +59,32 @@ extension ChatController {
 
         chatInteraction.voiceSendFlight = ChatVoiceSendFlight(tableView: genericView.history)
 
-        chatInteraction.voiceTranscription = ChatVoiceTranscription(chatInteraction: chatInteraction, host: genericView)
+        chatInteraction.voiceTranscription = ChatVoiceTranscription(chatInteraction: chatInteraction, panelHost: genericView)
 
         self.textSendFlight = ChatTextSendFlight(view: genericView)
-
-        self.textSendFlight?.active = chatInteraction.sendFlightActive
 
         genericView.launchChipFlight = { [weak self] source in
             self?.textSendFlight?.launchChip(source)
         }
 
-        if ChatHistoryPositionBridge.isEnabled, let model = genericView.history as? ChatLoomHistoryModel {
-            model.positionBridge.onLoadWindow = { [weak self] target in
-                self?.loadPositionWindow(target) ?? false
-            }
-            if mode.customChatContents?.kind.isAIAssistant == true {
-                model.instantRowGeometry = true
-                model.liftsSentPrompts = true
-                model.promptRole = { item in
-                    guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                        return .other
-                    }
-                    if !message.flags.contains(.Incoming), abs(Int32(Date().timeIntervalSince1970) - message.timestamp) < 120 {
-                        return .prompt
-                    }
-                    return .message
-                }
-            } else if mode.customChatContents == nil, mode == .history || (mode.threadMode != nil && !mode.isSavedMessagesThread) {
-                model.promptRole = { item in
-                    guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                        return .other
-                    }
-                    if message.attributes.contains(where: { ($0 as? TypingDraftMessageAttribute)?.isStopped == false }) {
-                        return .liveDraft
-                    }
-                    if !message.flags.contains(.Incoming), message.id.namespace == Namespaces.Message.Cloud {
-                        return .prompt
-                    }
-                    return .message
-                }
-            }
+        let model = genericView.history
+        model.positionBridge.onLoadWindow = { [weak self] target in
+            self?.loadPositionWindow(target) ?? false
         }
-
-        if !ChatHistoryPositionBridge.isEnabled, mode.customChatContents?.kind.isAIAssistant == true, let readingSurface = genericView.readingSurface {
-            let readingValue = chatInteraction.readingSpace
-            let bottomInset = chatInteraction.bottomInset
-            let readingSpace = ChatReadingSpace(surface: readingSurface, spacerId: AnyHashable(ChatHistoryEntryId.bottom), base: {
-                return bottomInset.with { $0 }
-            }, apply: { value in
-                _ = readingValue.swap(value)
-            })
-            self.readingSpace = readingSpace
-            readingSpace.onSettle = { [weak self] in
-                self?.textSendFlight?.sync()
-                self?.chatInteraction.voiceSendFlight?.sync()
-                self?.followBubbleGradients()
-            }
-            self.textSendFlight?.readingSpace = readingSpace
-            self.textSendFlight?.matchesSentMessages = true
-            self.textSendFlight?.onLand = { [weak self] in
-                self?.followBubbleGradients()
-                self?.readingSpace?.scheduleRepair()
-            }
-            chatInteraction.voiceSendFlight?.readingSpace = readingSpace
-            chatInteraction.voiceSendFlight?.matchesSentMessages = true
-            if !ChatController.debugLegacyMotion, let loomHistory = genericView.loomHistoryList {
-                let model = loomHistory.model
-                model.afterSetupItem = { [weak self] view, _ in
-                    self?.readingSpace?.attach(view)
+        if mode.customChatContents?.kind.isAIAssistant == true {
+            model.instantRowGeometry = true
+            model.liftsSentPrompts = true
+            model.promptRole = { item in
+                guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
+                    return .other
                 }
-                model.instantRowGeometry = true
-                model.keepsOverscroll = { [weak model] in
-                    return model?.liveScrolling == true
+                if !message.flags.contains(.Incoming), abs(Int32(Date().timeIntervalSince1970) - message.timestamp) < 120 {
+                    return .prompt
                 }
-                model.changeCoordinator = { [weak readingSpace] change in
-                    if let readingSpace {
-                        readingSpace.perform(change)
-                    } else {
-                        change()
-                    }
-                }
-                let onItems = model.onItems
-                model.onItems = { [weak self] items in
-                    onItems?(items)
-                    self?.readingSpace?.attachRealized()
-                }
+                return .message
             }
-            genericView.onBoundsChange = { [weak self] in
-                self?.textSendFlight?.sync(glide: false)
-                self?.chatInteraction.voiceSendFlight?.sync(glide: false)
-            }
-            genericView.history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-                self?.readingSpace?.attachRealized()
-                self?.textSendFlight?.sync(glide: false)
-                self?.chatInteraction.voiceSendFlight?.sync(glide: false)
-                self?.followBubbleGradients()
-            }))
-            genericView.didLeaveWindow = { [weak self] in
-                self?.resetReadingSpace()
-            }
-        } else if !ChatHistoryPositionBridge.isEnabled, mode.customChatContents == nil, mode == .history || (mode.threadMode != nil && !mode.isSavedMessagesThread) {
-            let bottomInset = chatInteraction.bottomInset
-            let liftValue = chatInteraction.readingSpace
-            self.draftLift = ChatDraftLift(table: genericView.history, spacerId: AnyHashable(ChatHistoryEntryId.bottom), base: {
-                return bottomInset.with { $0 }
-            }, apply: { value in
-                _ = liftValue.swap(value)
-            }, classify: { item in
+        } else if mode.customChatContents == nil, mode == .history || (mode.threadMode != nil && !mode.isSavedMessagesThread) {
+            model.promptRole = { item in
                 guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
                     return .other
                 }
@@ -182,29 +95,6 @@ extension ChatController {
                     return .prompt
                 }
                 return .message
-            }, setAnchor: { item, anchor in
-                (item as? ChatHistoryMessageRow)?.draftLiftAnchor = anchor
-            })
-            genericView.onContentInsetsChange = { [weak self] in
-                self?.draftLift?.update()
-            }
-            let table = genericView.history
-            table.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self, weak table] _ in
-                guard let self, let draftLift = self.draftLift, draftLift.space > 0, let table else {
-                    return
-                }
-                let byUser: Bool
-                if let event = NSApp.currentEvent {
-                    byUser = table.liveScrolling || event.type == .scrollWheel || event.type == .leftMouseDragged || event.type == .keyDown
-                } else {
-                    byUser = table.liveScrolling
-                }
-                draftLift.scrolled(byUser: byUser)
-            }))
-            let endedLiveScrolling = table.scrollDidEndLiveScrolling
-            table.scrollDidEndLiveScrolling = { [weak self] in
-                endedLiveScrolling?()
-                self?.draftLift?.scrollEnded()
             }
         }
 
@@ -220,18 +110,20 @@ extension ChatController {
             }
         })
 
-        genericView.history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-            self?.chatInteraction.mediaSendFlight?.historyDidScroll()
-        }))
-
         chatInteraction.reportMessages = { [weak self] value, ids in
             LoomScreens.open("report.details", context: context, state: ["comment": .string(value.comment)], presentation: .modal, onResult: { [weak self] result in
-                guard let comment = result.asString else { return }
-                _ = showModalProgress(signal: context.engine.peers.reportPeerMessages(messageIds: ids, reason: value.reason, message: comment), for: context.window).start(completed: { [weak self] in
-                    showModalText(for: context.window, text: L.peerInfo.channelReported)
-                    self?.changeState()
+                guard let self, let comment = result.asString else { return }
+                let request = context.engine.peers.reportPeerMessages(messageIds: ids, reason: value.reason, message: comment)
+                let waiting = ids.count == 1 ? self.chatInteraction.messageWait(request, on: ids[0]) : pendingToast(request, for: context.window)
+                _ = waiting?.start(completed: { [weak self] in
+                    LoomAppUI.toast(L.peerInfo.channelReported, for: context.window)
+                    self?.toggleSelection()
                 })
             })
+        }
+
+        chatInteraction.messageProgress = { [weak self] id in
+            self?.genericView.loomHistoryList.list.messageProgress(id)
         }
 
         installForwardingActions()

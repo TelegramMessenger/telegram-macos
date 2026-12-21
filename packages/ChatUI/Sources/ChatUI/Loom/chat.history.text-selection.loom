@@ -1,0 +1,73 @@
+state output = nil
+
+func scrollAction(selecting, pressure) = selecting ? "messages" : pressure ? "idle" : "text"
+
+func dragStep(started, anchor, popover, selecting, clicks, confirmed, crossedThreshold, pressure) {
+    let running = started && anchor && !popover && !(selecting && clicks > 1)
+    let ready = confirmed || (running && crossedThreshold)
+    let scroll = running && ready
+    return ["running": running, "confirmed": ready, "consume": running && !selecting, "scroll": scroll,
+            "action": scroll ? scrollAction(selecting, pressure) : "idle"]
+}
+
+func beginMessageSelection(bubble, selecting, bubbled) = bubble != nil && (selecting || (bubbled && !bubble))
+
+func historyRows(anchor, target, rowCount, text, selecting, bubble, bubbled, inside, character, verticalDistance) {
+    let first = min(anchor, target)
+    let last = max(anchor, target)
+    let outside = text && inside && bubbled && bubble == false
+    let canSelectMessages = outside ? character && (first != last || verticalDistance > 10) : !text && selecting
+    let limit = min(last, rowCount - 1)
+    return anchor < 0 || target < 0 ? nil :
+        canSelectMessages ? (first > limit ? nil : ["first": first, "last": limit, "reversed": target < anchor, "action": "messages"]) :
+        text && !outside ? ["first": first, "last": last, "reversed": target < anchor, "action": "text"] : nil
+}
+
+func startingEndpoints(reversed, reversible) = reversed ? [reversible ? "bottom" : "top", "end"] : ["begin", reversible ? "bottom" : "top"]
+func endingEndpoints(reversed, reversible) = reversed ? ["begin", reversible ? "top" : "bottom"] : [reversible ? "top" : "bottom", "end"]
+func baseEndpoints(row, low, high, reversed, reversible) = low == high ? ["begin", "end"] : row == low ? startingEndpoints(reversed, reversible) : row == high ? endingEndpoints(reversed, reversible) : ["top", "bottom"]
+func forwardFragment(index, low, high, base) = index == low ? [base[0], "bottom"] : ["top", index < high ? "bottom" : base[1]]
+func reverseFragment(index, low, high, base) = index == low ? ["bottom", base[1]] : [index < high ? "bottom" : base[0], "top"]
+func fragmentEndpoints(index, low, high, direction, base) = low == nil || high == nil ? base : index < low || index > high ? nil : low == high || direction == 0 ? base : direction > 0 ? forwardFragment(index, low, high, base) : reverseFragment(index, low, high, base)
+
+func rowEndpoints(row, low, high, reversed, reversible, intersections, direction) {
+    let base = baseEndpoints(row, low, high, reversed, reversible)
+    let hit = row == low || row == high ? filter(range(count(intersections)), i => intersections[i]) : []
+    let firstHit = first(hit)
+    let lastHit = last(hit)
+    return map(intersections, (_, i) => fragmentEndpoints(i, firstHit, lastHit, direction, base))
+}
+
+func recordsChange(row, selecting) = selecting ? (row.changed && row.before) || (!row.before && row.after) : (row.changed && !row.before) || (row.before && !row.after)
+func changedMessages(rows, selecting) = filter(range(count(rows)), i => recordsChange(rows[i], selecting))
+func leavingMessages(inRange, selecting) = ["indices": filter(range(count(inRange)), i => !inRange[i]), "action": selecting ? "remove" : "restore"]
+
+on drag(started, anchor, popover, selecting, clicks, confirmed, crossedThreshold, pressure) {
+    output = dragStep(started, anchor, popover, selecting, clicks, confirmed, crossedThreshold, pressure)
+}
+
+on scrolled(selecting, pressure) {
+    output = ["action": scrollAction(selecting, pressure), "consume": !selecting]
+}
+
+on beginMessage(bubble, selecting, bubbled) {
+    output = beginMessageSelection(bubble, selecting, bubbled)
+}
+
+on rows(anchor, target, rowCount, text, selecting, bubble, bubbled, inside, character, verticalDistance) {
+    output = historyRows(anchor, target, rowCount, text, selecting, bubble, bubbled, inside, character, verticalDistance)
+}
+
+on endpoints(row, first, last, reversed, reversible, intersections, direction) {
+    output = rowEndpoints(row, first, last, reversed, reversible, intersections, direction)
+}
+
+on changed(rows, selecting) {
+    output = changedMessages(rows, selecting)
+}
+
+on leaving(inRange, selecting) {
+    output = leavingMessages(inRange, selecting)
+}
+
+Spacer()

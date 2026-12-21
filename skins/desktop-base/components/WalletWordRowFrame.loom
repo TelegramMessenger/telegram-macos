@@ -1,0 +1,3 @@
+component WalletWordRowFrame(mismatched) {
+    ZStack(alignment: .trailing) { content }.background(.surface).cornerRadius(20, curve: "continuous").border(mismatched ? "red" : "clear", mismatched ? 1 : 0).clip()
+}

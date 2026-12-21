@@ -1,0 +1,8 @@
+{
+  "height": 260,
+  "scenarios": {
+    "filled": {"state": {"integral": "1,234", "fractional": ".56", "fiat": "≈ $4,321.00", "name": "MY WALLET", "address": "UQBy4mR3kV0p9QwErTyUiOpAsDfGhJkLzXcVbNm1234567890ab", "integralBox": {"width": 60, "height": 26}, "fractionalBox": {"width": 30, "height": 22}, "currencyBox": {"width": 60, "height": 26}, "fiatBox": {"width": 90, "height": 18}, "nameBox": {"width": 90, "height": 18}}},
+    "crisp": {"state": {"integral": "1,234", "fractional": ".56", "fiat": "≈ $4,321.00", "name": "MY WALLET", "address": "UQBy4mR3kV0p9QwErTyUiOpAsDfGhJkLzXcVbNm1234567890ab", "integralBox": {"width": 60, "height": 26}, "fractionalBox": {"width": 30, "height": 22}, "currencyBox": {"width": 60, "height": 26}, "fiatBox": {"width": 90, "height": 18}, "nameBox": {"width": 90, "height": 18}, "scale": 1}},
+    "transfer": {"state": {"integral": "1,234", "fractional": ".56", "fiat": "≈ $4,321.00", "name": "MY WALLET", "address": "UQBy4mR3kV0p9QwErTyUiOpAsDfGhJkLzXcVbNm1234567890ab", "integralBox": {"width": 60, "height": 26}, "fractionalBox": {"width": 30, "height": 22}, "currencyBox": {"width": 60, "height": 26}, "fiatBox": {"width": 90, "height": 18}, "nameBox": {"width": 90, "height": 18}, "transfer": true, "recipient": "UQBy4mR3kV0p9QwErTyUiOpAsDfGhJkLzXcVbNm1234567890ab"}}
+  }
+}

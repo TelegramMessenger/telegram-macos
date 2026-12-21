@@ -1,4 +1,3 @@
-import Foundation
 
 public final class AnalyticsShareJourney: AnalyticsRevocable {
     public typealias Spec = AnalyticsFlows.ChatShare

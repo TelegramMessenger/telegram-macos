@@ -1,52 +1,52 @@
-import TGUIKit
-import TelegramCore
+import Foundation
 import Postbox
 import ChatHistoryModel
-import MessageUtils
+import ChatModeTypes
 
-enum PeerMediaMonthEntry: Comparable, Identifiable {
-    case line(index: MessageIndex, stableId: MessageIndex, items: [Message], galleryType: PeerMediaGalleryAppearType, gap: Int)
+struct PeerMediaGridSizing {
+    let columns: Int
+    private let cellWidth: CGFloat
+
+    init(width: CGFloat, maximumColumns: Int) {
+        let width = width.isFinite ? max(92, width) : 92
+        var columns = max(1, maximumColumns)
+        while columns > 1 && (width - CGFloat(columns * 2)) / CGFloat(columns) < 90 {
+            columns -= 1
+        }
+        self.columns = columns
+        self.cellWidth = (width - CGFloat(columns * 2)) / CGFloat(columns)
+    }
+
+    func itemCount(height: CGFloat) -> Int {
+        guard height.isFinite, height > 0 else { return columns }
+        let count = (height / cellWidth) * CGFloat(columns) + CGFloat(columns)
+        return count.isFinite && count < CGFloat(Int.max / 10) ? Int(count) : columns
+    }
+}
+
+enum PeerMediaMonthEntry: Comparable {
+    case line(index: MessageIndex, stableId: MessageIndex, items: [Message], gap: Int)
     case date(index: MessageIndex)
-    case section(index: MessageIndex)
 
     static func < (lhs: PeerMediaMonthEntry, rhs: PeerMediaMonthEntry) -> Bool {
-        if lhs.index != rhs.index {
-            return lhs.index > rhs.index
-        }
-        if lhs.order != rhs.order {
-            return lhs.order < rhs.order
-        }
+        if lhs.index != rhs.index { return lhs.index > rhs.index }
+        if lhs.isDate != rhs.isDate { return lhs.isDate }
         return sharedMediaDisplayPrecedes(lhs.stableId, rhs.stableId)
     }
 
-    private var order: Int {
-        switch self {
-        case .section:
-            return 0
-        case .date:
-            return 1
-        case .line:
-            return 2
-        }
+    private var isDate: Bool {
+        if case .date = self { return true }
+        return false
     }
 
     var stableId: MessageIndex {
-        switch self {
-        case let .line(_, stableId, _, _, _):
-            return stableId
-        default:
-            return self.index
-        }
+        if case let .line(_, stableId, _, _) = self { return stableId }
+        return index
     }
 
     var index: MessageIndex {
         switch self {
-        case let .line(index, _, _, _, _):
-            return index
-        case let .date(index):
-            return index
-        case let .section(index):
-            return index
+        case let .line(index, _, _, _), let .date(index): return index
         }
     }
 }
@@ -58,14 +58,9 @@ struct PeerMediaGridBounds {
     let holeEarlier: Bool
 
     static let complete = PeerMediaGridBounds(laterIndex: nil, earlierIndex: nil, holeLater: false, holeEarlier: false)
+}
 
-    init(laterIndex: MessageIndex?, earlierIndex: MessageIndex?, holeLater: Bool, holeEarlier: Bool) {
-        self.laterIndex = laterIndex
-        self.earlierIndex = earlierIndex
-        self.holeLater = holeLater
-        self.holeEarlier = holeEarlier
-    }
-
+extension PeerMediaGridBounds {
     init(view: MessageHistoryView?) {
         if let view {
             self.init(laterIndex: view.laterId, earlierIndex: view.earlierId, holeLater: view.holeLater, holeEarlier: view.holeEarlier)
@@ -76,87 +71,99 @@ struct PeerMediaGridBounds {
 }
 
 struct PeerMediaGridHint {
-    let perRowCount: Int
-    private(set) var rowStarts: [MessageId: Bool]
+    private(set) var perRowCount = 0
+    private(set) var rowStarts = Set<MessageId>()
 
-    init(perRowCount: Int) {
-        self.perRowCount = perRowCount
-        self.rowStarts = [:]
-    }
-
-    func recording(_ entries: [PeerMediaMonthEntry], perRowCount: Int) -> PeerMediaGridHint {
-        var result = perRowCount == self.perRowCount ? self : PeerMediaGridHint(perRowCount: perRowCount)
+    mutating func record(_ entries: [PeerMediaMonthEntry], perRowCount: Int) {
+        if self.perRowCount != perRowCount {
+            self.perRowCount = perRowCount
+            rowStarts.removeAll()
+        }
         var isFirstRowOfMonth = true
         for entry in entries {
             switch entry {
-            case .date, .section:
+            case .date:
                 isFirstRowOfMonth = true
-            case let .line(_, _, items, _, _):
+            case let .line(_, _, items, _):
                 let isEdge = isFirstRowOfMonth && items.count < perRowCount
                 for (index, message) in items.enumerated() {
-                    result.rowStarts[message.id] = index == 0 && !isEdge
+                    if index == 0 && !isEdge {
+                        rowStarts.insert(message.id)
+                    } else {
+                        rowStarts.remove(message.id)
+                    }
                 }
                 isFirstRowOfMonth = false
             }
         }
-        return result
     }
 }
 
 func peerMediaMonthEntries(messages: [Message], perRowCount: Int, timeDifference: Int32, bounds: PeerMediaGridBounds, hint: PeerMediaGridHint?) -> [PeerMediaMonthEntry] {
-    let galleryType: PeerMediaGalleryAppearType = .history
     let perRowCount = max(1, perRowCount)
-
-    var months: [(index: MessageIndex, items: [Message])] = []
-    var current: [Message] = []
-    var currentDateId: Int64?
-    for message in messages {
-        let dateId = mediaDateId(for: message.timestamp - timeDifference)
-        if let currentDateId, currentDateId != dateId, let last = current.last {
-            months.append((MessageIndex(id: MessageId(peerId: last.id.peerId, namespace: last.id.namespace, id: 0), timestamp: Int32(currentDateId)), current))
-            current.removeAll()
-        }
-        currentDateId = dateId
-        current.append(message)
-    }
-    if let currentDateId, let last = current.last {
-        months.append((MessageIndex(id: MessageId(peerId: last.id.peerId, namespace: last.id.namespace, id: 0), timestamp: Int32(currentDateId)), current))
-    }
-
-    let rowStarts = hint?.perRowCount == perRowCount ? hint?.rowStarts ?? [:] : [:]
-    func monthOf(_ index: MessageIndex) -> Int64 {
-        return mediaDateId(for: index.timestamp - timeDifference)
-    }
-
+    guard let first = messages.first else { return [] }
+    let rowStarts = hint?.perRowCount == perRowCount ? hint?.rowStarts ?? [] : []
     var entries: [PeerMediaMonthEntry] = []
-    for (monthIndex, month) in months.enumerated() {
-        let items = month.items
-        let dateId = Int64(month.index.timestamp)
-        let startLoaded = monthIndex > 0 || (bounds.laterIndex.map { monthOf($0) != dateId } ?? !bounds.holeLater)
-        let endLoaded = monthIndex < months.count - 1 || (bounds.earlierIndex.map { monthOf($0) != dateId } ?? !bounds.holeEarlier)
+    entries.reserveCapacity(messages.count / perRowCount + 1)
+
+    func monthOf(_ timestamp: Int32) -> Int64 {
+        mediaDateId(for: Int32(clamping: Int64(timestamp) - Int64(timeDifference)))
+    }
+
+    func appendMonth(_ range: Range<Int>, dateId: Int64) {
+        let last = messages[range.upperBound - 1]
+        let month = MessageIndex(id: MessageId(peerId: last.id.peerId, namespace: last.id.namespace, id: 0), timestamp: Int32(clamping: dateId))
+        let startLoaded = range.lowerBound > 0 || (bounds.laterIndex.map { monthOf($0.timestamp) != dateId } ?? !bounds.holeLater)
+        let endLoaded = range.upperBound < messages.count || (bounds.earlierIndex.map { monthOf($0.timestamp) != dateId } ?? !bounds.holeEarlier)
 
         let leading: Int
         if startLoaded {
             leading = 0
-        } else if let anchor = items.firstIndex(where: { rowStarts[$0.id] == true }) {
-            leading = anchor % perRowCount
+        } else if let anchor = messages[range].firstIndex(where: { rowStarts.contains($0.id) }) {
+            leading = (anchor - range.lowerBound) % perRowCount
         } else if endLoaded {
-            leading = items.count % perRowCount
+            leading = range.count % perRowCount
         } else {
             leading = 0
         }
 
-        if monthIndex > 0 {
-            entries.append(.date(index: month.index))
-        }
-        var position = 0
-        while position < items.count {
-            let length = position == 0 && leading > 0 ? leading : perRowCount
-            let chunk = Array(items[position ..< min(position + length, items.count)])
-            let gap = position == 0 && leading > 0 ? perRowCount - leading : 0
-            entries.append(.line(index: month.index, stableId: MessageIndex(chunk[0]), items: chunk, galleryType: galleryType, gap: gap))
-            position += length
+        if range.lowerBound > 0 { entries.append(.date(index: month)) }
+        var position = range.lowerBound
+        while position < range.upperBound {
+            let partial = position == range.lowerBound && leading > 0
+            let length = partial ? leading : perRowCount
+            let end = position + min(length, range.upperBound - position)
+            let chunk = Array(messages[position ..< end])
+            entries.append(.line(index: month, stableId: MessageIndex(chunk[0]), items: chunk, gap: partial ? perRowCount - leading : 0))
+            position = end
         }
     }
+
+    var start = 0
+    var dateId = monthOf(first.timestamp)
+    var index = 1
+    while index < messages.count {
+        let last = index + min(perRowCount, messages.count - index) - 1
+        let oldest = messages[last].timestamp
+        let lastMonth = monthOf(oldest)
+        if lastMonth == dateId {
+            let newest = messages[index - 1].timestamp
+            while index < last {
+                let timestamp = messages[index].timestamp
+                guard oldest <= timestamp && timestamp <= newest else { break }
+                index += 1
+            }
+        }
+        while index <= last {
+            let next = index == last ? lastMonth : monthOf(messages[index].timestamp)
+            if next != dateId {
+                appendMonth(start ..< index, dateId: dateId)
+                start = index
+                dateId = next
+            }
+            index += 1
+        }
+    }
+    appendMonth(start ..< messages.count, dateId: dateId)
     return entries
 }

@@ -1,0 +1,8 @@
+test "A story avatar handed back by a closing viewer fades in over a fifth of a second" {
+    expect(!element("hold.release").exists)
+    handle("holdRelease", args: [0.2])
+    expect(element("hold.release").exists)
+    handle("holdRelease", args: [0.12])
+    expect(state("fade") == 0.12)
+    expect(state("holdRelease") == 2)
+}

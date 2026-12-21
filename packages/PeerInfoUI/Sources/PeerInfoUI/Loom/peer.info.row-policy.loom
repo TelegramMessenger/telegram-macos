@@ -1,0 +1,56 @@
+state result = nil
+
+func profileUsername(d) {
+    let links = map(d.usernames, name => "@" + name)
+    let publicLink = d.sidebar && d.share
+    let primary = publicLink ? replace(d.prefix, "https://", "") + first(d.usernames) : first(links)
+    let multiple = count(links) > 1
+    return [
+        "primary": primary,
+        "text": multiple ? l10n("PeerInfo.Usernames.List", primary, join(slice(links, 1), ", ")) : primary,
+        "label": publicLink ? l10n("RichTextEditor.Link") : d.share ? l10n("PeerInfo.sharelink") : l10n("PeerInfo.username"),
+        "copyTitle": d.share ? l10n("Text.CopyLabel_ShareLink") : l10n("Text.CopyLabel_Username"),
+        "selectable": !d.share || multiple, "copyButton": d.share && !publicLink, "selectWhole": d.share
+    ]
+}
+
+func profileUsernameAction(d) {
+    let name = replace(d.link, "@", "")
+    let index = indexOf(d.usernames, name)
+    return ["fragment": index >= 0, "main": index == 0, "username": name]
+}
+
+func profileBirthday(d) {
+    let age = d.years == nil || d.years <= 0 ? nil : l10n("Birthday.YearsOld_other", d.years)
+    let text = age == nil ? d.date : (d.today ? "🎂 " : "") + d.date + " (" + age + ")"
+    return ["text": text, "gift": d.today || d.tomorrow || d.yesterday]
+}
+
+func profilePhone(d) {
+    let anonymous = startsWith(d.number, "888")
+    return ["fragment": anonymous, "copy": "+" + d.number,
+        "disclaimer": anonymous ? l10n("PeerInfo.Phone.AnonymousInfo") : nil,
+        "disclaimerSeparator": anonymous && d.copy]
+}
+
+func profileShareLink(d) {
+    let public = d.address != nil && d.address != ""
+    let address = public ? d.address : "c/" + d.peer
+    return d.thread != nil ? d.prefix + address + "/" + d.thread
+        : public ? d.prefix + address : d.invitation ?? (d.prefix + address)
+}
+
+func profileTextMenu(d) {
+    let translate = d.canTranslate && (d.language == nil || (d.language != d.target && !contains(d.excluded, d.language)))
+    return !d.canCopy ? [] : [["id": "copy", "icon": "menu_copy", "title": d.copyTitle]]
+        + (translate ? [["id": "translate", "icon": "menu_translate", "title": l10n("PeerInfo.Translate")]] : [])
+}
+
+on username(data) { result = profileUsername(data) }
+on usernameAction(data) { result = profileUsernameAction(data) }
+on birthday(data) { result = profileBirthday(data) }
+on phone(data) { result = profilePhone(data) }
+on share(data) { result = profileShareLink(data) }
+on textMenu(data) { result = profileTextMenu(data) }
+
+Spacer()

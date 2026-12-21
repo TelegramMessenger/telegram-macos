@@ -1,5 +1,4 @@
 import DocumentXPC
-import Localization
 import Foundation
 import SwiftSignalKit
 import LocalAgent

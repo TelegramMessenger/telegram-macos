@@ -1,4 +1,3 @@
-import ChunkMediaPlayer
 import LottiePlayer
 import Foundation
 import SwiftSignalKit
@@ -148,17 +147,11 @@ final class HLSNativePartStore {
     }
 
     func removeAll() {
-        for (_, disposable) in self.makeDisposables {
-            disposable.dispose()
-        }
+        self.makeDisposables.values.forEach { $0.dispose() }
         self.makeDisposables.removeAll()
-        for (_, part) in self.parts {
-            TempBox.shared.dispose(part.content.file)
-        }
+        self.parts.values.forEach { TempBox.shared.dispose($0.content.file) }
         self.parts.removeAll()
-        for file in self.pendingDisposal {
-            TempBox.shared.dispose(file)
-        }
+        self.pendingDisposal.forEach { TempBox.shared.dispose($0) }
         self.pendingDisposal.removeAll()
     }
 

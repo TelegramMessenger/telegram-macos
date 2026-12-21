@@ -1,34 +1,32 @@
-import AppKit
-import LocalAnimations
+import InputDataUI
+import LoomCore
+import Foundation
 import LoomUI
 import Postbox
 import TelegramContext
-import TGUIKit
+import TelegramTheme
+import LoomAppKit; import FoundationUtils
 
 public enum ChatListPluginHooks {
     public static var menu: ((any AccountContextProtocol, PeerId) -> [ContextMenuItem])?
     public static var headerMenu: ((any AccountContextProtocol) -> [ContextMenuItem])?
     public static var hasBadges: ((any AccountContextProtocol) -> Bool)?
-    public static var badge: ((any AccountContextProtocol, PeerId) -> NSView?)?
+    public static var badge: ((any AccountContextProtocol, PeerId) -> LoomView?)?
 
     public static func headerMenuItems(_ groups: [ChatListPluginMenuGroup]) -> [ContextMenuItem] {
-        groups.flatMap { group -> [ContextMenuItem] in
-            var items = group.items.map(headerMenuItem)
-            if !group.more.isEmpty {
-                let more = ContextMenuItem(group.moreTitle, itemImage: MenuAnimation.menu_apps.value)
-                let submenu = ContextMenu()
-                for entry in group.more {
-                    submenu.addItem(headerMenuItem(entry))
-                }
-                more.submenu = submenu
-                items.append(more)
-            }
-            return items
+        var actions: [() -> Void] = []
+        func entry(_ item: ChatListPluginMenuEntry) -> Value {
+            let index = actions.count
+            actions.append(item.open)
+            return .record(["title": .string(item.title), "index": .int(index)])
         }
-    }
-
-    private static func headerMenuItem(_ entry: ChatListPluginMenuEntry) -> ContextMenuItem {
-        ContextMenuItem(entry.title, handler: entry.open, itemImage: MenuAnimation.menu_apps.value)
+        let data = groups.map { group -> Value in
+            .record(["visible": .list(group.items.map(entry)), "more": .list(group.more.map(entry)), "title": .string(group.moreTitle)])
+        }
+        return LoomMenuHost.items("chatlist.plugins.menu", bundle: .module, data: .list(data)) { [actions] id in
+            guard let index = id.asInt, actions.indices.contains(index) else { return }
+            actions[index]()
+        }
     }
 }
 
@@ -54,47 +52,38 @@ public struct ChatListPluginMenuGroup {
     }
 }
 
-extension ChatListController {
+extension ChatListSession {
     public func refreshPluginBadges() {
         loomRows?.refreshPluginBadges()
     }
 }
 
 final class ChatListPluginBadges {
-    private weak var view: LoomView?
-    private var observer: Int?
-    private var badges: [String: NSView] = [:]
-    private let make: (String) -> NSView?
-
-    init(view: LoomView, make: @escaping (String) -> NSView?) {
-        self.view = view
-        self.make = make
-        observer = view.addScrollObserver { [weak self] _ in self?.update() }
-        DispatchQueue.main.async { [weak self] in self?.update() }
-    }
+    private var badges: [String: LoomView] = [:]
 
     deinit {
-        if let observer { view?.removeScrollObserver(observer) }
         for badge in badges.values { badge.removeFromSuperview() }
     }
 
-    private func update() {
-        guard let view else { return }
+    func update(in body: ChatListLoomBody, context: any AccountContextProtocol) {
+        guard let view = body.screen.loomView else { return }
         var visible = Set<String>()
-        for list in view.runtime.lazyForEaches {
+        lists: for list in view.runtime.lazyForEaches {
             guard let rows = list.lazyRows else { continue }
             for index in list.renderedRange where rows.indices.contains(index) {
-                guard visible.count < 22, let row = rows[index], let key = row.key.asString else { continue }
+                if visible.count == 22 { break lists }
+                guard let row = rows[index], let key = row.key.asString else { continue }
                 let rect = view.renderedFrame(row)
                 guard rect.height > 32, rect.width > 185, rect.intersects(view.bounds) else { continue }
                 visible.insert(key)
-                let overlay: NSView
+                let overlay: LoomView
                 if let current = badges[key] {
                     overlay = current
                 } else {
-                    guard let badge = make(key) else { continue }
-                    overlay = ChatListPluginBadgeHitBox(frame: badge.frame)
-                    overlay.addSubview(badge)
+                    guard case let .chat(item, _, _, _, _, _, _, _, _, _, _, _)? = body.entries[key]?.entry,
+                          let badge = ChatListPluginHooks.badge?(context, item.renderedPeer.peerId) else { continue }
+                    badge.allowsHitTest = { _ in false }
+                    overlay = badge
                     view.addSubview(overlay, positioned: .above, relativeTo: nil)
                     badges[key] = overlay
                 }
@@ -103,8 +92,4 @@ final class ChatListPluginBadges {
         }
         for key in badges.keys where !visible.contains(key) { badges.removeValue(forKey: key)?.removeFromSuperview() }
     }
-}
-
-private final class ChatListPluginBadgeHitBox: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

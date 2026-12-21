@@ -1,0 +1,44 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state plan = nil
+state arrow = nil
+state layout = nil
+
+func audioTitle(outgoing) = outgoing ? l10n("Chat.Call.Outgoing") : l10n("Chat.Call.Incoming")
+func videoTitle(outgoing) = outgoing ? l10n("Chat.VideoCall.Outgoing") : l10n("Chat.VideoCall.Incoming")
+func phoneFailure(outgoing) = outgoing ? l10n("Chat.Service.Call.Cancelled") : l10n("Chat.Service.Call.Missed")
+func durationLabel(seconds) = seconds < 60 ? l10nPlural("Call.ShortSeconds", seconds) : l10nPlural("Call.ShortMinutes", floor(seconds / 60))
+
+func groupTitle(a) = a.missed ? l10n("Chat.Service.DeclinedGroupCall")
+    : a.timestamp < a.now - a.missedTimeout ? l10n("Chat.Service.MissedGroupCall")
+    : a.duration != nil ? l10n("Chat.Service.CancelledGroupCall")
+    : a.incoming ? l10n("Chat.Service.IncomingGroupCall") : l10n("Chat.Service.OutgoingGroupCall")
+
+func arrowStyle(outgoing, failed, bubbled, incoming) = [
+    "icon": failed && !outgoing ? "Icon_MessageCallIncoming" : "Icon_MessageCallOutgoing",
+    "color": failed ? (bubbled ? (incoming ? "redBubbleIncoming" : "redBubbleOutgoing") : "redUI")
+        : (bubbled ? "greenBubbleOutgoing" : "greenUI")
+]
+
+func callPresentation(a) {
+    let failed = !a.group && (a.duration == nil || a.duration <= 0)
+    let audio = audioTitle(a.outgoing)
+    let title = a.group ? groupTitle(a) : a.video ? videoTitle(a.outgoing) : audio
+    let subtitle = a.group ? (a.duration == nil ? audio : audio + ", " + durationLabel(a.duration))
+        : failed ? phoneFailure(a.outgoing) : durationLabel(a.duration)
+    let button = [
+        "icon": a.video ? "Icon_VideoCall" : a.bubbled ? "Icon_callNavigationHeader" : "Icon_MessageCall",
+        "color": a.bubbled ? (a.incoming ? "textBubbleIncoming" : "textBubbleOutgoing") : "accentIcon"
+    ]
+    return ["title": title, "subtitle": subtitle, "button": button,
+        "titleSpans": [["text": title, "size": 13, "weight": "medium"]],
+        "subtitleSpans": [["text": subtitle, "size": 13, "weight": "regular"]],
+        "arrow": arrowStyle(a.outgoing, failed, a.bubbled, a.incoming), "canCall": !a.group || a.duration == nil]
+}
+
+on present(a) { plan = callPresentation(a) }
+on direction(outgoing, failed, bubbled, incoming) { arrow = arrowStyle(outgoing, failed, bubbled, incoming) }
+on metrics() { layout = ["textX": 46, "height": 36, "arrowBottom": 4, "arrowGap": 4, "lineGap": 3] }
+
+Spacer()

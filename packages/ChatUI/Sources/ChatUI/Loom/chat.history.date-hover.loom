@@ -1,0 +1,95 @@
+import "./chat.history.date-pill.layout.loom"
+
+meta sensitive = true
+
+let hoverDelay = 0.3
+let cacheLifetime = 30
+
+state hovered = nil
+state expanded = nil
+state active = false
+state dwell = nil
+state fetch = false
+state requestedSource = nil
+state cache = []
+state displayed = nil
+state counterPlan = nil
+
+func cached(key, source) = source == nil ? nil : find(cache, entry => entry.key == key && entry.source == source)
+func fresh(entry, now) = entry != nil && now - entry.at < cacheLifetime
+
+func expand(entry) {
+    displayed = entry
+    if expanded != entry.key {
+        expanded = entry.key
+        emit("redraw", entry.key)
+    }
+}
+
+func stopHover() {
+    active = false
+    fetch = false
+    requestedSource = nil
+    dwell.cancel()
+    dwell = nil
+    emit("invalidate")
+    displayed = nil
+    counterPlan = nil
+    if expanded != nil {
+        let previous = expanded
+        expanded = nil
+        emit("redraw", previous)
+    }
+}
+
+on hover(key, source, now) {
+    stopHover()
+    hovered = key
+    if key != nil {
+        active = true
+        let entry = cached(key, source)
+        if fresh(entry, now) { expand(entry) }
+        dwell = after(hoverDelay) { emit("dwellElapsed", key) }
+    }
+}
+
+on cancel { stopHover() }
+
+on dwellElapsed(key) {
+    if active && hovered == key {
+        dwell = nil
+        emit("probe", key)
+    }
+}
+
+on probeChecked(key, source, now) {
+    fetch = false
+    requestedSource = nil
+    if active && hovered == key && source != nil {
+        let entry = cached(key, source)
+        if fresh(entry, now) {
+            expand(entry)
+        } else {
+            fetch = true
+            requestedSource = source
+        }
+    }
+}
+
+on reply(key, source, count, now) {
+    if active && hovered == key && fetch && source == requestedSource && count != nil && count > 0 {
+        let entry = ["key": key, "source": source, "count": count, "at": now]
+        cache = filter(cache, old => old.key != key && old.at > now - cacheLifetime) + [entry]
+        expand(entry)
+    }
+}
+
+on prepareCounter(width, titleWidth, vertical, metrics) {
+    let available = dateWidth(["w": width, "vertical": vertical, "list": false], metrics)
+    counterPlan = displayed == nil ? nil : [
+        "label": dateCountLabel(displayed.count),
+        "width": available - min(available, titleWidth) - metrics.counterGap
+    ]
+}
+
+Spacer()

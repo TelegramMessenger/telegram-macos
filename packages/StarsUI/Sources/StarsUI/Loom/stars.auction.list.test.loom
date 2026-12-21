@@ -1,0 +1,35 @@
+test "an opened bid sheet closes the list" {
+    scenario("done")
+    expectCall("navigate.giftAuction", args: ["1", nil], count: 1)
+    expect(state("closing") == true)
+    expectCall("ui.done", count: 1)
+}
+
+test "a missing auction keeps the list open and gives the button back" {
+    scenario("error")
+    expectCall("navigate.giftAuction", args: ["1", nil], count: 1)
+    expect(state("opening") == nil)
+    expect(state("closing") == false)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+}
+
+test "an auction that no longer exists says so and keeps the list open" {
+    scenario("gone")
+    expectCall("navigate.giftAuction", args: ["1", nil], count: 1)
+    expect(state("opening") == nil)
+    expectCall("ui.toast", args: ["Auction doesn't exist"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "the countdown pads minutes and seconds, adds hours and switches to periods from a day" {
+    expect(timerText(45) == "00:45")
+    expect(timerText(3700) == "01:01:40")
+    expect(timerText(-5) == "-00:05")
+    expect(startsWith(timerText(86400), "1 ") && contains(timerText(86400), "day"))
+    expect(startsWith(timerText(14 * 86400), "2 ") && contains(timerText(14 * 86400), "week"))
+}
+
+test "a bid above the round's size is outbid" {
+    expect(outbid(["place": 9, "perRound": 5]) && !outbid(["place": 2, "perRound": 50]))
+}

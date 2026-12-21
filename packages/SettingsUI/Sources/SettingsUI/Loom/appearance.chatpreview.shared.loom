@@ -1,0 +1,12 @@
+func clockSeconds(hour, minute) = hour * 3600 + minute * 60
+func names() = [l10n("AppearanceSettings.ChatPreview.UserName1"), l10n("AppearanceSettings.ChatPreview.UserName2")]
+func sample() = ["authors": names(), "messages": [
+    ["author": 0, "text": l10n("AppearanceSettings.ChatPreview.1"), "time": clockSeconds(18, 18)],
+    ["author": 1, "text": l10n("AppearanceSettings.ChatPreview.2"), "time": clockSeconds(18, 20), "incoming": true, "replyTo": 0],
+    ["author": 0, "text": l10n("AppearanceSettings.ChatPreview.3"), "time": clockSeconds(18, 22)]
+]]
+func editorSample() = ["authors": names(), "messages": [
+    ["author": 1, "text": l10n("AppearanceSettings.ChatPreview.FirstText"), "time": clockSeconds(18, 20), "incoming": true, "replyTo": 2],
+    ["author": 0, "text": l10n("AppearanceSettings.ChatPreview.SecondText"), "time": clockSeconds(18, 22)],
+    ["author": 0, "text": l10n("AppearanceSettings.ChatPreview.ZeroText"), "time": clockSeconds(18, 22), "hidden": true]
+]]

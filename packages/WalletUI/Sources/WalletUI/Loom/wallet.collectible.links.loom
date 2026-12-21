@@ -1,0 +1,17 @@
+import text
+
+func withoutAt(value) = startsWith(value, "@") ? withoutAt(substring(value, 1)) : endsWith(value, "@") ? withoutAt(substring(value, 0, count(value) - 1)) : value
+func usernameSlug(name) {
+    let value = withoutAt(trim(name))
+    return endsWith(lower(value), ".t.me") ? substring(value, 0, count(value) - 5) : value
+}
+func fragmentSlug(d) = d.kind == "username" ? usernameSlug(d.name ?? "")
+    : d.kind == "anonymousNumber" ? text.digits(d.name ?? "")
+    : d.kind == "gift" ? (d.giftSlug ?? "") : ""
+func fragmentUrl(d) {
+    let paths = ["username": "username", "anonymousNumber": "number", "gift": "gift"]
+    let slug = fragmentSlug(d)
+    return slug == "" ? "" : "https://fragment.com/" + paths[d.kind] + "/" + percentEncode(slug, "segment")
+}
+func explorerUrl(d) = (d.explorerBase ?? "") == "" || (d.address ?? "") == "" ? ""
+    : (endsWith(d.explorerBase, "/") ? d.explorerBase : d.explorerBase + "/") + percentEncode(d.address)

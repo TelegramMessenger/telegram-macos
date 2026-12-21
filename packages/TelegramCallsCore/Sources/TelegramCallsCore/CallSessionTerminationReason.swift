@@ -1,7 +1,4 @@
-import Foundation
 import TelegramCore
-import AVFoundation
-import SystemPermissions
 
 extension CallSessionTerminationReason {
     public var recall: Bool {

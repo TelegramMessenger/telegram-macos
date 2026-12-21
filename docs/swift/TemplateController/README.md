@@ -14,5 +14,5 @@
 - `packages/InputDataUI/Sources/InputDataUI/LoomScreens.swift` — `LoomScreens.make`
 - `packages/InputDataUI/Sources/InputDataUI/LoomScreenRegistry.swift` — `LoomScreenRegistry.register`, `LoomScreens.controller`, `LoomScreens.modal`, `LoomScreens.open`
 - `packages/InputDataUI/Sources/InputDataUI/LoomScreenController.swift` — pushed and embedded Loom screen host
-- `packages/InputDataUI/Sources/InputDataUI/LoomModalController.swift` — modal Loom screen host
+- `packages/InputDataUI/Sources/InputDataUI/LoomScreenModal.swift` — modal Loom screen host
 - `packages/InputDataUI/Sources/InputDataUI/LoomScreenRegistry.swift` — screen registration by id

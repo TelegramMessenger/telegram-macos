@@ -1,4 +1,3 @@
-import TGUIKit
 import InputDataUI
 
 extension ChatController {
@@ -6,7 +5,7 @@ extension ChatController {
         let context = self.context
         let chatInteraction = self.chatInteraction
         chatInteraction.removeAd = { [weak self] opaqueId in
-            self?.adMessages?.remove(opaqueId: opaqueId)
+            self?.adMessages?.actions.removed(opaqueId)
         }
 
         chatInteraction.dismissPeerStatusOptions = { [weak self] in
@@ -17,7 +16,7 @@ extension ChatController {
         }
 
         chatInteraction.markAdAction = { [weak self] opaqueId, media in
-            self?.adMessages?.markAction(opaqueId: opaqueId, media: media)
+            self?.adMessages?.actions.opened(opaqueId, media)
         }
 
         chatInteraction.freezeAccountAlert = {
@@ -34,7 +33,7 @@ extension ChatController {
 
         chatInteraction.showRestrictionToast = { [weak self] text in
             guard let self else { return }
-            showModalText(for: self.context.window, text: text)
+            LoomAppUI.toast(text, for: self.context.window)
         }
 
         chatInteraction.removeToaster = { [weak self] in

@@ -1,0 +1,145 @@
+state result = nil
+state previewSize = nil
+let dragInset = 8
+
+let identity = [1, 0, 0, 1]
+
+func dragEase(value) {
+    let x = clamp(value, 0, 1)
+    return x * x * (3 - 2 * x)
+}
+
+func centerX(frame) = frame[0] + frame[2] / 2
+func centerY(frame) = frame[1] + frame[3] / 2
+func dragDistance(x, y) = sqrt(x * x + y * y)
+func dragReturnDuration(from, to) = 0.68 + 0.12 * min(1, dragDistance(centerX(to) - centerX(from), centerY(to) - centerY(from)) / 600)
+
+func dragFrame(centerX, centerY, width, height) = [centerX - width / 2, centerY - height / 2, width, height]
+func dragState(frame, alpha, transform) = ["frame": frame, "alpha": alpha, "transform": transform]
+func dragInterpolate(from, to, amount) = map(range(4), i => from[i] + (to[i] - from[i]) * amount)
+
+func dragReappear(target, progress) {
+    let remaining = 1 - progress
+    let scale = 1 + remaining * remaining * remaining * (5.285043430570758 * progress - 0.96)
+    let frame = dragFrame(centerX(target), centerY(target), target[2] * scale, target[3] * scale)
+    return dragState(frame, dragEase(progress / 0.12), identity)
+}
+
+func dragLand(start, target, progress) {
+    let dx = centerX(target) - centerX(start)
+    let dy = centerY(target) - centerY(start)
+    let travel = dragEase(progress) * progress
+    let lift = min(40, max(18, start[3] * 0.48)) * 16 * progress * progress * (1 - progress) * (1 - progress)
+    let resize = dragEase((progress - 0.28) / 0.72)
+    let size = dragInterpolate(start, target, resize)
+    let frame = dragFrame(centerX(start) + dx * travel, centerY(start) + dy * travel + lift, size[2], size[3])
+    let sine = sin(3.141592653589793 * progress)
+    let turn = sine * sine
+    let angle = (dx < 0 ? -1 : 1) * 0.14 * turn
+    let stretch = 1 - 0.12 * turn
+    return dragState(frame, 1 - dragEase((progress - 0.68) / 0.32),
+        [cos(angle) * stretch, sin(angle) * stretch, -sin(angle), cos(angle)])
+}
+
+func dragReturn(start, target, progress) {
+    let dx = centerX(target) - centerX(start)
+    let dy = centerY(target) - centerY(start)
+    let distance = dragDistance(dx, dy)
+    let damping = 0.64
+    let frequency = 8.0
+    let oscillation = frequency * sqrt(1 - damping * damping)
+    let phase = oscillation * progress
+    let decay = pow(2.718281828459045, -damping * frequency * progress)
+    let response = 1 - decay * (cos(phase) + damping * frequency / oscillation * sin(phase))
+    let velocity = decay * frequency * frequency / oscillation * sin(phase)
+    let settling = clamp((progress - 0.78) / 0.22, 0, 1)
+    let settle = settling * settling * settling * (10 + settling * (-15 + 6 * settling))
+    let excess = max(0, response - 1)
+    let limit = distance > 480 ? 1 + pow(excess * distance / 78, 4) : 1
+    let bounded = response > 1 ? 1 + excess / pow(limit, 0.25) : response
+    let travel = bounded + (1 - bounded) * settle
+    let stretch = 1 + 0.22 * min(1, abs(velocity / pow(limit, 1.25)) * distance / 1100) * (1 - settle)
+    let ux = dx / max(1, distance)
+    let uy = dy / max(1, distance)
+    let oblique = (stretch - 1 / stretch) * ux * uy
+    let transform = [1 + (stretch - 1) * ux * ux + (1 / stretch - 1) * uy * uy, oblique, oblique,
+        1 + (stretch - 1) * uy * uy + (1 / stretch - 1) * ux * ux]
+    let size = dragInterpolate(start, target, dragEase(min(1, progress / 0.55)))
+    let frame = dragFrame(centerX(start) + dx * travel, centerY(start) + dy * travel, size[2], size[3])
+    return dragState(frame, 1, transform)
+}
+
+func dragReduced(from, to, eased, reappearing) = reappearing ? dragState(to, from.alpha + (1 - from.alpha) * eased, identity) :
+    [...dragState(from.frame, from.alpha * (1 - eased), from.transform), "keepsNativeTransform": true]
+
+func dragSettled(from, to, eased, landing) = dragState(
+    dragInterpolate(from.frame, to, eased), from.alpha + ((landing ? 0 : 1) - from.alpha) * eased,
+    map(range(4), i => identity[i] + (from.transform[i] - identity[i]) * (1 - eased)))
+
+func folderDragMotion(from, to, progress, phase, reducedMotion, settling) {
+    let t = clamp(progress, 0, 1)
+    let eased = dragEase(t)
+    let landing = phase == "landing"
+    let reappearing = phase == "reappearing"
+    return reducedMotion ? dragReduced(from, to, eased, reappearing) : settling ? dragSettled(from, to, eased, landing) :
+        reappearing ? dragReappear(to, t) : landing ? dragLand(from.frame, to, t) : dragReturn(from.frame, to, t)
+}
+
+func dragTarget(anchor, size, added) {
+    let width = added ? 12 : anchor[2] * (size[0] + 2 * dragInset) / max(1, size[0])
+    let height = added ? 12 : anchor[3] * (size[1] + 2 * dragInset) / max(1, size[1])
+    return dragFrame(centerX(anchor), centerY(anchor), width, height)
+}
+
+func visualDragEdges(motion) {
+    let frame = motion.frame
+    let matrix = motion.transform
+    let width = abs(matrix[0]) * frame[2] + abs(matrix[2]) * frame[3]
+    let height = abs(matrix[1]) * frame[2] + abs(matrix[3]) * frame[3]
+    let visual = dragFrame(centerX(frame), centerY(frame), width, height)
+    return [visual[0], visual[1], visual[0] + width, visual[1] + height]
+}
+
+func enclosingDragEdges(bounds, motion) {
+    let edges = visualDragEdges(motion)
+    return [min(bounds[0], edges[0]), min(bounds[1], edges[1]), max(bounds[2], edges[2]), max(bounds[3], edges[3])]
+}
+
+func dragPanelFrame(frames) {
+    let edges = reduce(frames, visualDragEdges(first(frames)), (bounds, motion) => enclosingDragEdges(bounds, motion))
+    return [edges[0] - 4, edges[1] - 4, edges[2] - edges[0] + 8, edges[3] - edges[1] + 8]
+}
+
+on pickup(anchor, reduced) {
+    let inset = dragInset + (reduced ? 0 : 3)
+    result = ["frame": dragFrame(centerX(anchor), centerY(anchor), anchor[2] + 2 * inset, anchor[3] + 2 * inset)]
+}
+
+on target(anchor, size, added) { result = ["frame": dragTarget(anchor, size, added)] }
+on motion(from, to, progress, phase, reducedMotion, settling) { result = folderDragMotion(from, to, progress, phase, reducedMotion, settling) }
+
+func dragDuration(from, target, phase, reduced, remaining) {
+    if remaining != nil { return reduced ? 0.15 : clamp(remaining, 0.12, 0.20) }
+    if phase == "reappearing" { return reduced ? 0.18 : 0.40 }
+    return reduced ? 0.15 : phase == "landing" ? 0.60 : dragReturnDuration(from, target)
+}
+
+on duration(from, target, phase, reduced, remaining) {
+    result = dragDuration(from, target, phase, reduced, remaining)
+}
+
+on playback(from, to, phase, reduced, settling, duration) {
+    let frames = map(range(61), i => folderDragMotion(from, to, i / 60, phase, reduced, settling))
+    let panel = dragPanelFrame(frames)
+    let motion = ["absolute": true, "duration": duration, "curve": "linear",
+        "x": map(frames, f => centerX(f.frame) - panel[0]), "y": map(frames, f => centerY(f.frame) - panel[1]),
+        "width": map(frames, f => f.frame[2]), "height": map(frames, f => f.frame[3]),
+        "matrix": map(frames, f => [f.transform[0], f.transform[1], f.transform[2], f.transform[3], 0, 0]), "opacity": map(frames, f => f.alpha)]
+    result = ["panel": panel, "final": last(frames), "motion": motion]
+}
+
+if previewSize != nil {
+    DragPreview(image: "preview", width: previewSize[0], height: previewSize[1], inset: dragInset, ink: "dragInk")
+} else {
+    Spacer()
+}

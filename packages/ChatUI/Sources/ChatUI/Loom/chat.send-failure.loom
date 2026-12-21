@@ -1,0 +1,73 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state failure = nil
+
+func slowmodeSeconds(code) = startsWith(code, "SLOWMODE_WAIT_") ? parseInt(substring(code, 14)) : nil
+
+func slowmode(code) {
+    let seconds = slowmodeSeconds(code)
+    return seconds != nil && seconds > 0
+        ? l10n("ChatSend.Failure.SlowModeWait", formatDuration(seconds, "full"))
+        : l10n("Chat.SendMessageSlowmodeError")
+}
+
+func byReason(f) = [
+    "flood": [l10n("Chat.SendMessageErrorFlood"), true],
+    "publicBan": [f.channel ? l10n("ChatSend.Failure.ChannelRestricted") : l10n("Chat.SendMessageErrorGroupRestricted"), false],
+    "mediaRestricted": [f.code == "CHAT_SEND_PLAIN_FORBIDDEN" ? l10n("ChatSend.Failure.PlainForbidden") : l10n("ChatSend.Failure.MediaForbidden"), false],
+    "slowmodeActive": [slowmode(f.code), true],
+    "tooMuchScheduled": [l10n("Chat.SendMessageError.TooMuchScheduled"), true],
+    "voiceMessagesForbidden": [l10n("Chat.SendVoice.PrivacyError", f.peer ?? ""), true],
+    "sendingTooFast": [l10n("Chat.SendMessage.Error.TooFast"), true],
+    "nonPremiumMessagesForbidden": [l10n("Chat.SendMessageErrorNonPremiumForbidden", f.peer ?? ""), true],
+    "starsBalanceTooLow": [l10n("Star.List.SpendTopupUnavailable"), true]
+][f.reason]
+
+func byCode(f) = [
+    "CHAT_RESTRICTED": [f.channel ? l10n("ChatSend.Failure.ChannelWriteForbidden") : l10n("ChatSend.Failure.ChatWriteForbidden"), false],
+    "CHAT_WRITE_FORBIDDEN": [f.channel ? l10n("ChatSend.Failure.ChannelWriteForbidden") : l10n("ChatSend.Failure.ChatWriteForbidden"), false],
+    "CHANNEL_INVALID": [l10n("ChatSend.Failure.ChatInaccessible"), false],
+    "CHANNEL_PRIVATE": [l10n("ChatSend.Failure.ChatInaccessible"), false],
+    "CHAT_ADMIN_REQUIRED": [l10n("ChatSend.Failure.AdminRequired"), false],
+    "CHAT_GUEST_SEND_FORBIDDEN": [l10n("ChatSend.Failure.GuestSendForbidden"), false],
+    "CHAT_FORWARDS_RESTRICTED": [l10n("ChatSend.Failure.ForwardsRestricted"), false],
+    "TOPIC_CLOSED": [l10n("Chat.Input.TopicClosed"), false],
+    "TOPIC_DELETED": [l10n("ChatSend.Failure.TopicDeleted"), false],
+    "MESSAGE_TOO_LONG": [l10n("ChatSend.Failure.MessageTooLong"), false],
+    "ENTITIES_TOO_LONG": [l10n("ChatSend.Failure.EntitiesTooLong"), false],
+    "PREMIUM_ACCOUNT_REQUIRED": [l10n("ChatSend.Failure.PremiumRequired"), false],
+    "USER_IS_BLOCKED": [l10n("ChatSend.Failure.UserBlocked"), false],
+    "internal": [l10n("ChatSend.Failure.Generic"), true],
+    "": [l10n("ChatSend.Failure.Generic"), true]
+][f.code]
+
+func fileReference(code) = startsWith(code, "FILE_REFERENCE_") || startsWith(code, "FILEREF_INVALID")
+
+func serverCode(f) = byCode(f)
+    ?? (fileReference(f.code) ? [l10n("ChatSend.Failure.FileReferenceExpired"), true] : [l10n("ChatSend.Failure.ServerError", f.code), true])
+
+func classify(f) {
+    let result = f.reason != nil ? byReason(f) : serverCode(f)
+    let spamBot = f.reason == "flood" || f.reason == "publicBan"
+    return [
+        "text": result[0], "retry": result[1], "spamBot": spamBot,
+        "title": l10n("Alert.SendError.Header"), "more": spamBot ? l10n("Generic.ErrorMoreInfo") : nil
+    ]
+}
+
+func resend(f) {
+    let failure = f.code != nil ? classify(f) : ["text": l10n("Alert.SendError.Text"), "retry": true, "spamBot": false]
+    return [
+        "text": failure.text,
+        "title": l10n("Alert.SendError.Header"),
+        "ok": failure.retry ? l10n("Alert.SendError.Resend") : l10n("Alert.SendError.Delete"),
+        "third": failure.retry ? l10n("Alert.SendError.Delete") : nil,
+        "retry": failure.retry
+    ]
+}
+
+on classify(f) { failure = classify(f) }
+on resend(f) { failure = resend(f) }
+
+Spacer()

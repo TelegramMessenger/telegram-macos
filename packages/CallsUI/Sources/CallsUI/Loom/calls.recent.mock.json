@@ -1,0 +1,14 @@
+{
+  "width": 380,
+  "height": 300,
+  "state": {"data": {"ready": true, "calls": [
+    {"id": "team", "peerId": "100", "title": "Design Sync", "peerName": "Design", "action": {"kind": "conference", "isMissed": false}, "timestamp": 1765540800, "avatar": "", "messageIds": ["team"]}
+  ]}},
+  "libraries": {"time.now": {"value": 1765800000}},
+  "scenarios": {
+    "empty": {"state": {"conferenceLimit": 12, "data": {"ready": true, "calls": []}}},
+    "pending": {"state": {"pending": "team"}},
+    "error": {"libraries": {"calls.redial": {"error": "flood"}}, "actions": [{"handle": {"name": "open", "args": ["team"]}}, {"advance": 10}]},
+    "done": {"actions": [{"handle": {"name": "open", "args": ["team"]}}, {"advance": 10}]}
+  }
+}

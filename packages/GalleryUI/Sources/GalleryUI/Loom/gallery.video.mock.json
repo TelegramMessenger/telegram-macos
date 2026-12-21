@@ -1,0 +1,190 @@
+{
+  "width": 640,
+  "height": 360,
+  "scenarios": {
+    "pending": {
+      "state": {
+        "reportingAd": true,
+        "data": {
+          "ad": {
+            "title": "Channel",
+            "text": "Sponsored text t.me/lab",
+            "entities": [
+              {
+                "type": "url",
+                "offset": 15,
+                "length": 8
+              }
+            ],
+            "sponsorInfo": "",
+            "authorId": 1
+          },
+          "status": "paused"
+        }
+      }
+    },
+    "error": {
+      "state": {
+        "data": {
+          "ad": {
+            "title": "Channel",
+            "text": "Sponsored text t.me/lab",
+            "entities": [
+              {
+                "type": "url",
+                "offset": 15,
+                "length": 8
+              }
+            ],
+            "sponsorInfo": "",
+            "authorId": 1
+          },
+          "status": "paused"
+        }
+      }
+    },
+    "sponsor": {
+      "state": {
+        "data": {
+          "ad": {
+            "title": "Channel",
+            "text": "Sponsored text t.me/lab",
+            "entities": [
+              {
+                "type": "url",
+                "offset": 15,
+                "length": 8
+              }
+            ],
+            "sponsorInfo": "Advertiser: Lab",
+            "additionalInfo": "Lab LLC",
+            "authorId": 1
+          },
+          "status": "paused"
+        }
+      }
+    },
+    "replaced": {
+      "state": {
+        "menuAd": 1,
+        "data": {
+          "ad": {
+            "generation": 2
+          }
+        }
+      }
+    },
+    "done": {
+      "state": {}
+    },
+    "compact-clock": {
+      "width": 260,
+      "height": 300,
+      "state": {
+        "viewWidth": 260,
+        "viewHeight": 300,
+        "data": {
+          "timestamp": 3723,
+          "duration": 7265,
+          "status": "paused"
+        }
+      }
+    },
+    "quality-menu": {
+      "state": {
+        "menuOptions": {
+          "rate": 1.25,
+          "quality": {
+            "available": [
+              0,
+              360,
+              420,
+              421,
+              600,
+              601,
+              720,
+              900,
+              901,
+              1260,
+              1261,
+              1800,
+              1801,
+              2160,
+              9000
+            ],
+            "preferred": 601
+          }
+        }
+      }
+    },
+    "auto-menu": {
+      "state": {
+        "menuOptions": {
+          "rate": 1,
+          "quality": {
+            "available": [],
+            "preferred": null
+          }
+        }
+      }
+    },
+    "pip": {
+      "state": {
+        "data": {
+          "isPipMode": true,
+          "status": "playing",
+          "timestamp": 30,
+          "duration": 120,
+          "volume": 0.5,
+          "bufferingRanges": [
+            [
+              0,
+              0.6
+            ]
+          ]
+        }
+      }
+    },
+    "buffering": {
+      "state": {
+        "bufferVisible": true,
+        "data": {
+          "status": "buffering",
+          "streamable": true,
+          "bufferingWhilePlaying": true,
+          "timestamp": 30,
+          "duration": 120,
+          "volume": 0,
+          "bufferingRanges": [
+            [
+              0,
+              0.5
+            ]
+          ]
+        }
+      }
+    },
+    "preview": {
+      "state": {
+        "data": {
+          "status": "paused",
+          "timestamp": 60,
+          "duration": 120,
+          "previewFrame": {
+            "sequence": 1,
+            "width": 160,
+            "height": 90
+          },
+          "previewFraction": 0.4,
+          "previewDuration": 120
+        }
+      }
+    }
+  },
+  "state": {
+    "menuOptions": {
+      "rate": 1,
+      "quality": null
+    }
+  }
+}

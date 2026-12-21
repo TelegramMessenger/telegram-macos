@@ -1,4 +1,5 @@
-import Cocoa
+import PlatformServices
+import Foundation
 import Postbox
 import SwiftSignalKit
 import WidgetSandbox
@@ -45,10 +46,10 @@ public final class HTMLWidgetStorage {
 
     init(queue: DispatchQueue) {
         self.queue = queue
-        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in
+        observers.append(NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.willTerminate), object: nil, queue: nil) { [weak self] _ in
             self?.flushAll()
         })
-        for name in [NSApplication.willResignActiveNotification, NSApplication.didHideNotification] {
+        for name in [Platform.current.application.notification(.willResignActive), Platform.current.application.notification(.didHide)] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
                 self?.queue.async {
                     self?.writePending()
@@ -148,7 +149,7 @@ public final class HTMLWidgetStorage {
             }))
         }
         prune()
-        let observer = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+        let observer = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: .main) { _ in
             prune()
         }
         disposables.add(ActionDisposable {

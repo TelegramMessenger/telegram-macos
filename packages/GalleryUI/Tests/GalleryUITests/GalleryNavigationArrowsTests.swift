@@ -1,52 +1,27 @@
 import XCTest
-import LoomCore
 @testable import GalleryUI
 
 final class GalleryNavigationArrowsTests: XCTestCase {
-    func testPreviousArrowShowsWithinTheLeadingEdgeOnly() {
-        XCTAssertTrue(GalleryNavigationVisibility(pointerX: 0, width: 1000, hasPrev: true, hasNext: true).prev)
-        XCTAssertTrue(GalleryNavigationVisibility(pointerX: 80, width: 1000, hasPrev: true, hasNext: true).prev)
-        XCTAssertFalse(GalleryNavigationVisibility(pointerX: 80.5, width: 1000, hasPrev: true, hasNext: true).prev)
-        XCTAssertFalse(GalleryNavigationVisibility(pointerX: 0, width: 1000, hasPrev: false, hasNext: true).prev)
-    }
+    func testGalleryPrefetchKeepsRequestOrderIncludingEdgesAndAnimatedTargets() {
+        func requests(_ count: Int, selected: Int, target: Int? = nil) -> [Int] {
+            var result: [Int] = []
+            let items: [Any] = (0 ..< count).map { $0 }
+            GalleryPageController.requestNeighbors(in: items, selectedIndex: selected, including: target) { item in
+                if let index = item as? Int {
+                    result.append(index)
+                } else {
+                    XCTFail()
+                }
+            }
+            return result
+        }
 
-    func testNextArrowShowsWithinTheTrailingEdgeOnly() {
-        XCTAssertTrue(GalleryNavigationVisibility(pointerX: 1000, width: 1000, hasPrev: true, hasNext: true).next)
-        XCTAssertTrue(GalleryNavigationVisibility(pointerX: 920, width: 1000, hasPrev: true, hasNext: true).next)
-        XCTAssertFalse(GalleryNavigationVisibility(pointerX: 919.5, width: 1000, hasPrev: true, hasNext: true).next)
-        XCTAssertFalse(GalleryNavigationVisibility(pointerX: 1000, width: 1000, hasPrev: true, hasNext: false).next)
-    }
-
-    func testMiddleOfThePagerShowsNoArrow() {
-        let visibility = GalleryNavigationVisibility(pointerX: 500, width: 1000, hasPrev: true, hasNext: true)
-        XCTAssertFalse(visibility.prev)
-        XCTAssertFalse(visibility.next)
-    }
-
-    func testStatePublishesAvailabilityVisibilityAnimationAndImageSizes() {
-        let state = GalleryNavigationState(hasPrev: true, hasNext: false, showPrev: true, showNext: false)
-        let value = state.value(animated: true, prevSize: CGSize(width: 20, height: 30), nextSize: CGSize(width: 22, height: 32))
-        XCTAssertEqual(value, .record([
-            "prev": .bool(true),
-            "next": .bool(false),
-            "showPrev": .bool(true),
-            "showNext": .bool(false),
-            "animated": .bool(true),
-            "prevWidth": .double(20),
-            "prevHeight": .double(30),
-            "nextWidth": .double(22),
-            "nextHeight": .double(32),
-        ]))
-    }
-
-    func testStateEqualityTracksEveryPublishedFlag() {
-        let base = GalleryNavigationState(hasPrev: true, hasNext: true, showPrev: false, showNext: false)
-        var changed = base
-        XCTAssertEqual(base, changed)
-        changed.showNext = true
-        XCTAssertNotEqual(base, changed)
-        changed = base
-        changed.hasPrev = false
-        XCTAssertNotEqual(base, changed)
+        XCTAssertEqual(requests(0, selected: 0), [])
+        XCTAssertEqual(requests(1, selected: 0, target: 0), [])
+        XCTAssertEqual(requests(2, selected: 0), [0, 1])
+        XCTAssertEqual(requests(3, selected: 2, target: 2), [1, 2, 2])
+        XCTAssertEqual(requests(6000, selected: 0, target: 0), [0, 0, 1])
+        XCTAssertEqual(requests(6000, selected: 3200), [3199, 3201])
+        XCTAssertEqual(requests(6000, selected: 3200, target: 5999), [3199, 5999, 3201])
     }
 }

@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
-import TGUIKit
+import LoomCore
+import LoomAppKit; import Colors
 @testable import InputTextView
 
 final class LoomInputControlMeasureTests: XCTestCase {
@@ -13,9 +14,9 @@ final class LoomInputControlMeasureTests: XCTestCase {
 
     private func fresh(_ text: String, width: CGFloat, font: NSFont) -> CGFloat {
         if text.isEmpty {
-            return NSAttributedString(string: "", attributes: [.font: font]).sizeFittingWidth(10000).height
+            return LoomTypesetter.containerSize(NSAttributedString(string: "", attributes: [.font: font]), width: 10000).height
         }
-        return NSAttributedString(string: text, attributes: [.font: font]).sizeFittingWidth(width).height
+        return LoomTypesetter.containerSize(NSAttributedString(string: text, attributes: [.font: font]), width: width).height
     }
 
     private func assertMatches(_ text: String, width: CGFloat, font: NSFont? = nil, file: StaticString = #filePath, line: UInt = #line) {

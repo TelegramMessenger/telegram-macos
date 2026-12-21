@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 import TelegramCore
-import LoomAppKit
+import LoomAppKit; import FoundationUtils; import Colors
 @testable import AppAnalytics
 
 final class AnalyticsPrivacyTests: XCTestCase {
@@ -135,7 +135,7 @@ final class AnalyticsPrivacyTests: XCTestCase {
         let hub = hub()
         let ordinary = NSObject()
         hub.screens.showStandalone(.chat, owner: ordinary, scope: scope(hub))
-        let child = LoomController().analytics(.appAlert)
+        let child = LoomController(); child.analyticsScreen = .appAlert
         hub.screens.didAppear(child)
         hub.screens.showStandalone(.systemFilePicker, owner: child)
         hub.screens.didDisappear(child)

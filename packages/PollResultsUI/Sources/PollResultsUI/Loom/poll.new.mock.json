@@ -1,0 +1,25 @@
+{
+  "width": 340,
+  "height": 720,
+  "libraries": {
+    "messages.pollPreset": {
+      "value": {
+        "isChannel": false,
+        "isQuiz": null
+      }
+    },
+    "account.isPremium": {
+      "value": true
+    },
+    "messages.pollAttachments": {
+      "value": {}
+    }
+  },
+  "scenarios": {
+    "tall": {"height": 1500, "state": {"isAnonymous": false, "allowRevoting": true, "limitDuration": true, "deadlineTimeout": 3600, "hideResults": true}},
+    "channelQuiz": {"height": 1800, "state": {"mode": "quiz", "question": "Which engine?", "options": [{"id": "opt_1", "text": "Loom", "entities": [], "selected": true}, {"id": "opt_2", "text": "Other", "entities": [], "selected": false}], "limitDuration": true, "limitByCountry": true, "countries": [{"id": "AE", "name": "United Arab Emirates"}], "restrictToSubscribers": true}, "libraries": {"messages.pollPreset": {"value": {"isChannel": true, "isQuiz": null}}}},
+    "quizPreset": {"height": 1500, "state": {"mode": "quiz", "options": [{"id": "opt_1", "text": "A", "entities": [], "selected": false}, {"id": "opt_2", "text": "B", "entities": [], "selected": false}, {"id": "opt_3", "text": "C", "entities": [], "selected": false}]}, "libraries": {"messages.pollPreset": {"value": {"isChannel": false, "isQuiz": true}}}},
+    "channelMultiple": {"height": 1500, "state": {"mode": "multiple", "limitByCountry": true}, "libraries": {"messages.pollPreset": {"value": {"isChannel": true, "isQuiz": null}}}},
+    "addOption": {"state": {"existingOptions": ["Yes", "No"], "options": [{"id": "opt_3", "text": "", "entities": [], "selected": false}]}}
+  }
+}

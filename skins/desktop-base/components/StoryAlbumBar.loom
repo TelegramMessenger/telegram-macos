@@ -1,0 +1,3 @@
+component StoryAlbumBar(ink, fill) {
+    slot albums(ink, ink, fill, "row") {}
+}

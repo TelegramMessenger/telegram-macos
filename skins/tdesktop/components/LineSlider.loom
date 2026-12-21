@@ -1,0 +1,18 @@
+component LineSlider(id, value, min = 0, max = 100, step = 1, role = "settings") {
+    let diameter = role == "preview" ? 9 : 15
+    let edge = floor(diameter / 2)
+    let fraction = max > min ? clamp((value - min) / (max - min), 0, 1) : 0
+    ZStack(alignment: .center) {
+        Slider(value, min: min, max: max, lineWidth: 3, step: step)
+            .linear(["align": "center", "round": true])
+            .tint("#40A7E3|#5288C1").background("#E1EAEF|#364554")
+            .frame(height: 15).fillWidth().margin(leading: edge, trailing: diameter - edge).cursor("pointingHand")
+            .onChange { emit("sliderChange", id, newValue) }
+            .accessibility(role: "slider", value: value)
+        HStack(spacing: 0, alignment: .center) {
+            if fraction > 0 { Rect().fill(.clear).frame(height: 1).grow(fraction) }
+            Circle().fill("#40A7E3|#5288C1").frame(width: diameter, height: diameter)
+            if fraction < 1 { Rect().fill(.clear).frame(height: 1).grow(1 - fraction) }
+        }.fillWidth().pixelCenter("shares").hitThrough().accessibility(role: "none")
+    }.frame(height: 15).fillWidth()
+}

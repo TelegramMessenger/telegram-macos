@@ -8,16 +8,18 @@ import time
 
 from lint_deps_manifest import Call, ManifestError, SList, evaluate
 
-HUBS = ("TGUIKit", "TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
-FOUNDATION = ("ApiCredentials", "CalendarUtils", "FoundationUtils", "Strings", "DateUtils", "ObjcUtils", "SelectorValues")
+HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
+FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings")
 UMBRELLAS = ("SharedCore",)
-SHARED_COMPONENTS = ("AlertsUI", "AvatarUI", "ShortPeerRow", "SelectPeersUI", "InputView", "InlineStickerLayer")
+SHARED_COMPONENTS = ("InputView", "InlineStickerLayer")
 ENGINE = ("Loom", "LoomTelegram")
 SHARE_EXTENSION_TARGETS = ("TelegramShare",)
-UI_MODULES = ("TGUIKit", "LoomUI", "InputDataUI", "TelegramTheme", "SharedCore")
+UI_MODULES = ("LoomAppKit", "LoomUI", "InputDataUI", "TelegramTheme", "SharedCore")
 NOT_LINTED = ("Loom",)
 DICTATOR_PACKAGES = "tools/agent-harness/Packages"
 FANOUT_LIMIT = 30
+SMALL_PACKAGE_LINES = 3000
+SMALL_PACKAGE = "small package"
 BASELINE = "tools/lint-deps.baseline.json"
 ALLOW = "tools/lint-deps.allow.json"
 
@@ -34,9 +36,10 @@ RULES = {
     "duplicate": "duplicate declaration (a merge kept both sides)",
     "cycle": "package dependency cycle",
     "new_edge": "new dependency without a reason",
+    "small_package": "package under %d lines of Swift and Loom" % SMALL_PACKAGE_LINES,
 }
 BASELINED = ("unused", "undeclared", "screen_to_screen", "ui_to_ui", "hub_feature", "foundation_ui", "xpc_ui", "share_product", "core_member",
-             "duplicate", "cycle")
+             "duplicate", "cycle", "small_package")
 
 IMPORT_PREFIX = re.compile(r"[ \t]*((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)(?:(?:public|internal|private|fileprivate|package|open)[ \t]+)?")
 IMPORT_MODULE = re.compile(r"[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)")
@@ -704,6 +707,12 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
         for product in products:
             if product.endswith("Share"):
                 add("share_product", f"Telegram.xcodeproj:{target}", product, {"package": "Telegram.xcodeproj"})
+    for package in graph.packages.values():
+        if not graph.linted(package) or not package.rel.startswith("packages" + os.sep):
+            continue
+        size = package_lines(package)
+        if 0 < size < SMALL_PACKAGE_LINES:
+            add("small_package", package.dir_name, SMALL_PACKAGE, {"package": package.rel, "lines": size})
     for cycle in package_cycles(graph):
         add("cycle", cycle[0], " -> ".join(cycle + [cycle[0]]), {"package": "packages"})
     hub_dependents = {}
@@ -720,6 +729,21 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
         hub_dependents[hub] = len(users)
     return {"graph": graph, "found": found, "edges": edges, "exempt": exempt, "fanout": sorted(fanout, reverse=True), "fanout_limit": fanout_limit,
             "details": details, "hub_dependents": hub_dependents, "seconds": time.time() - started}
+
+
+def package_lines(package):
+    total = 0
+    for target in package.targets.values():
+        if target.is_test or not target.directory or not os.path.isdir(target.directory):
+            continue
+        for directory, dirs, files in os.walk(target.directory):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for name in files:
+                path = os.path.join(directory, name)
+                if ((name.endswith(".swift") and not name.startswith("Strings+")) or name.endswith(".loom")) and os.path.isfile(path):
+                    with open(path, encoding="utf-8", errors="replace") as fh:
+                        total += sum(1 for _ in fh)
+    return total
 
 
 def check_package_declarations(graph, package, members, add):
@@ -890,13 +914,14 @@ def evaluate_state(result, baseline, allow):
     for rule in BASELINED:
         current = flatten(found[rule])
         known = flatten(baseline.get(rule, {}))
-        new[rule] = sorted(current - known - (allowed if rule == "unused" else set()))
+        exempt_pairs = allowed if rule == "unused" else ({pair for pair in allowed if pair[1] == SMALL_PACKAGE} if rule == "small_package" else set())
+        new[rule] = sorted(current - known - exempt_pairs) if rule != "small_package" or rule in baseline else []
         stale[rule] = sorted(known - current)
     current_edges = flatten(result["edges"])
     known_edges = flatten(baseline.get("edges", {}))
     exempt = flatten(result["exempt"])
     new["new_edge"] = sorted(current_edges - known_edges - exempt - allowed)
-    stale["allow"] = sorted(" -> ".join(pair) for pair in allowed - current_edges - flatten(found["unused"]))
+    stale["allow"] = sorted(" -> ".join(pair) for pair in allowed - current_edges - flatten(found["unused"]) - flatten(found["small_package"]))
     return new, stale
 
 
@@ -948,6 +973,9 @@ def describe(rule, source, item, result):
         return f"{where}: {source} declares {item} more than once"
     if rule == "cycle":
         return f"package cycle {item}"
+    if rule == "small_package":
+        return (f"{where}: {source} has {detail.get('lines')} lines of Swift and Loom, under {SMALL_PACKAGE_LINES}; every package adds time to every build, "
+                f"even a no-op one, so put the code in the package that uses it, or add \"{source} -> {SMALL_PACKAGE}\": \"<one-line reason>\" to {ALLOW}")
     if rule == "new_edge":
         return f"new dependency {source} -> {item}: remove it, or add \"{source} -> {item}\": \"<one-line reason>\" to {ALLOW}"
     return f"{source}: {item}"
@@ -1041,10 +1069,12 @@ def update_baseline(root, result, baseline, allow, accept_new):
     allowed = allowed_pairs(allow)
     data = {}
     for rule in BASELINED:
+        if rule == "small_package" and rule not in baseline:
+            continue
         current = flatten(found[rule])
         if not accept_new:
             current &= flatten(baseline.get(rule, {}))
-        elif rule == "unused":
+        elif rule in ("unused", "small_package"):
             current -= allowed
         data[rule] = _group(current)
     current_edges = flatten(result["edges"])
@@ -1056,7 +1086,9 @@ def update_baseline(root, result, baseline, allow, accept_new):
     data["hub_dependents"] = {hub: count for hub, count in sorted(result["hub_dependents"].items())}
     data["fanout"] = {target: n for n, target, _ in sorted(result["fanout"], key=lambda entry: entry[1])}
     write_grouped_json(os.path.join(root, BASELINE), data)
-    needed = (current_edges - kept) | (flatten(found["unused"]) - flatten(data["unused"]))
+    needed = current_edges - kept
+    for rule in ("unused", "small_package"):
+        needed.update(flatten(found[rule]) - flatten(data.get(rule, {})))
     remaining = {key: reason for key, reason in allow.items() if tuple(key.split(" -> ", 1)) in needed}
     if remaining != allow:
         write_grouped_json(os.path.join(root, ALLOW), remaining)

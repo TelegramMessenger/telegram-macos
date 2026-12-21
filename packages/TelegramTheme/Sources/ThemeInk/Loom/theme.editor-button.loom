@@ -1,0 +1,10 @@
+meta artwork = "RichEditorButton"
+meta pixelSnap = false
+
+state w = 1
+state h = 1
+state inset = 0
+state labelWidth = 0
+state labelHeight = 0
+
+RichEditorButton(w: w, h: h, inset: inset, labelWidth: labelWidth, labelHeight: labelHeight).layoutDirection(.leftToRight)

@@ -1,0 +1,7 @@
+test "The standalone icon button forwards a tap only while enabled" {
+    handle("update", args: [["icon": "expand", "iw": 14, "ih": 16, "tap": true, "press": 1.03, "role": "expand"]])
+    tap("button")
+    expectEvent("partTap", args: [""], count: 1)
+    handle("update", args: [["icon": "expand", "iw": 14, "ih": 16, "tap": false, "press": 1.03, "role": "expand"]])
+    expect(!element("button").exists)
+}

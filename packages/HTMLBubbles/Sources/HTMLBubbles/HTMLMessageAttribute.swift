@@ -1,18 +1,17 @@
-import Foundation
 import Postbox
 
-public final class HTMLMessageAttribute: MessageAttribute {
-    public let state: HTMLBubbleState
+final class HTMLMessageAttribute: MessageAttribute {
+    let state: HTMLBubbleState
 
-    public init(state: HTMLBubbleState) {
+    init(state: HTMLBubbleState) {
         self.state = state
     }
 
-    public init(decoder: PostboxDecoder) {
+    init(decoder: PostboxDecoder) {
         self.state = HTMLBubbleState(html: decoder.decodeStringForKey("h", orElse: ""), outgoing: decoder.decodeInt32ForKey("o", orElse: 0) != 0)
     }
 
-    public func encode(_ encoder: PostboxEncoder) {
+    func encode(_ encoder: PostboxEncoder) {
         encoder.encodeString(state.source, forKey: "h")
         encoder.encodeInt32(state.outgoing ? 1 : 0, forKey: "o")
     }

@@ -1,0 +1,41 @@
+test "the amount badge centres the star and label in at least 100 points" {
+    expect(badgeLayout("50").width == 100)
+    expect(badgeLayout("50").inset == 18)
+    expect(badgeLayout("50").textTop == 10)
+    expect(badgeLayout("50").starTop == 9)
+    expect(badgeLayout("50").spans[0].rounded == true)
+    expect(badgeLayout("10,000").width == 32 + badgeLayout("10,000").textWidth + 30)
+}
+
+test "the account balance decides whether to open a top-up" {
+    set(amount: 50, wallet: ["balance": 49])
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [["amount": 50, "topUp": true]], count: 1)
+}
+
+test "the full balance can be sent without a top-up" {
+    set(amount: 50, wallet: ["balance": 50])
+    handle("primary")
+    expectCall("ui.done", args: [["amount": 50, "topUp": false]], count: 1)
+}
+
+test "the slider stops at the first step beyond the balance and preserves separate interval truncation" {
+    set(amount: 10, sliderMinimum: 5, wallet: ["balance": 500])
+    handle("appear")
+    expect(position == 1111)
+    handle("slide", args: [0.7])
+    expect(position == 4446 && amount == 500)
+    expectCall("app.levelHaptic", count: 1)
+    handle("slide", args: [0])
+    expect(position == 0 && amount == 5)
+}
+
+test "a minimum on or above the first breakpoint keeps its original interval" {
+    set(sliderMinimum: 10)
+    expect(sliderPosition(10) == 0 && sliderAmount(0) == 10)
+    set(sliderMinimum: 50)
+    expect(sliderPosition(50) == 2222)
+    set(sliderMinimum: 10000)
+    expect(sliderPosition(10000) == 10000 && sliderAmount(10000) == 10000)
+}

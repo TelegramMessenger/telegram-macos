@@ -1,0 +1,26 @@
+test "confirm completes with true once" {
+    expect(element("heading").exists)
+    expect(element("account-badge").exists)
+    handle("primary")
+    expectCall("ui.done", args: [true], count: 1)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "the close button completes with false" {
+    tap("dismiss")
+    expectCall("ui.done", args: [false], count: 1)
+}
+
+test "no account hides the badge" {
+    scenario("noAccount")
+    expect(element("explanation").exists)
+    expect(!element("account-badge").exists)
+}
+
+test "confirm waits for the preview" {
+    scenario("loading")
+    expect(!element("heading").exists)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}

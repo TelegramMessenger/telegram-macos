@@ -4,9 +4,10 @@ import WalletContext
 import TelegramCore
 import Postbox
 import InputDataUI
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import TelegramUtils
 import SwiftSignalKit
+import LoomCore
 @testable import WalletUI
 
 final class WalletUITests: WalletUITestCase {
@@ -47,22 +48,11 @@ final class WalletUITests: WalletUITestCase {
         .init(words: Array(repeating: "", count: count))
     }
 
-    private func request(messages: [WalletContext.TonConnectOperationRequest.Message]) -> WalletContext.TonConnectOperationRequest {
-        .init(id: "request", applicationName: "Test App", domain: "example.test", icon: nil, method: .sendTransaction, messages: messages, feeNanograms: "1", validUntil: nil, relayerWillSubmit: false, needsWalletStateInit: false, warnings: [], actions: [])
-    }
-
     func testHistoryFilteringPreservesOrderAndFailedTransfers() {
         let input = [transaction("deploy", kind: .deployContract), transaction("small", direction: .incoming, amount: 1), transaction("out"), transaction("failed", direction: .unknown, status: .failed), transaction("unknown", direction: .unknown), transaction("in", direction: .incoming)]
-        XCTAssertEqual(walletVisibleTransactions(input).map(\.id), ["out", "failed", "in"])
-    }
-
-    func testHomeEntryIdentityAndDefaultTab() {
-        XCTAssertNotEqual(WalletHomeLoomSession.transactionElementId("pending:1"), WalletHomeLoomSession.transactionElementId("pending:2"))
-        XCTAssertNotEqual(WalletHomeLoomSession.transactionElementId("pending:1"), WalletHomeLoomSession.transactionElementId("1"))
-        var state = WalletHomeState()
-        XCTAssertEqual(state.selectedTab, .transactions)
-        state.selectedTab = .collectibles
-        XCTAssertEqual(state.selectedTab, .collectibles)
+        let rows = input.map { Value.record(["tx": .string($0.id), "history": .bool($0.isVisibleInWalletHistory), "kind": .string($0.kind == .deployContract ? "deployContract" : "transfer")]) }
+        let shown = WalletHomeTestRow().evaluate("lists", [.list(rows)])?["lists"]?.asList
+        XCTAssertEqual(shown?.map(\.text), ["out", "failed", "in"])
     }
 
     func testWalletHistoryOpensTheTappedDuplicate() {
@@ -70,130 +60,81 @@ final class WalletUITests: WalletUITestCase {
         let second = transaction("duplicate", amount: 30_000_000)
         let values = [first, second]
         let id = first.presentationId
-        XCTAssertEqual(WalletHomeLoomSession.transaction(in: values, presentationId: id, rowId: nil), first)
-        XCTAssertEqual(WalletHomeLoomSession.transaction(in: values, presentationId: id, rowId: WalletHomeLoomSession.transactionElementId(id, occurrence: 1)), second)
-        XCTAssertNil(WalletHomeLoomSession.transaction(in: values, presentationId: id, rowId: WalletHomeLoomSession.transactionElementId(id, occurrence: 2)))
+        XCTAssertEqual(WalletHomeLoomSession.transaction(in: values, presentationId: id, at: 0), first)
+        XCTAssertEqual(WalletHomeLoomSession.transaction(in: values, presentationId: id, at: 1), second)
+        XCTAssertEqual(WalletHomeLoomSession.transaction(in: values, presentationId: id, at: 2), first)
+        XCTAssertNil(WalletHomeLoomSession.transaction(in: values, presentationId: "missing", at: 0))
     }
 
-    func testCollectibleSuppressionSurvivesRestoringButClearsOnWalletSwitch() {
-        var home = WalletHomeState()
-        home.walletState = state(.wallet(.init(address: "A", publicKey: "key")))
-        home.updateSuppressedCollectibles(previous: nil)
-        home.suppressedCollectibleAddresses = ["sent"]
-        home.walletState = state(.restoring)
-        home.updateSuppressedCollectibles(previous: nil)
-        XCTAssertEqual(home.suppressedCollectibleAddresses, ["sent"])
-        home.walletState = state(.wallet(.init(address: "A", publicKey: "key")))
-        home.updateSuppressedCollectibles(previous: nil)
-        XCTAssertEqual(home.suppressedCollectibleAddresses, ["sent"])
-        home.walletState = state(.wallet(.init(address: "B", publicKey: "key")))
-        home.updateSuppressedCollectibles(previous: nil)
-        XCTAssertTrue(home.suppressedCollectibleAddresses.isEmpty)
-    }
-
-    func testCollectibleSuppressionClearsForEmptyCreatingAndFailedWallets() {
-        for phase: WalletContext.Phase in [.empty, .creating, .failed(.corrupted)] {
-            var home = WalletHomeState()
-            home.suppressedCollectibleAddresses = ["sent"]
-            home.suppressedCollectiblesWalletAddress = "A"
-            home.walletState = state(phase)
-            home.updateSuppressedCollectibles(previous: nil)
-            XCTAssertTrue(home.suppressedCollectibleAddresses.isEmpty)
-            XCTAssertNil(home.suppressedCollectiblesWalletAddress)
-        }
-    }
-
-    func testFiatFallsBackToUsdAndRequiresBalance() {
+    func testFiatRatesCarrySelectedAndUsd() {
         let usd = WalletContext.FiatRate(unitsPerUsd: 1, unitsPerGram: 2)
         let eur = WalletContext.FiatRate(unitsPerUsd: 0.9, unitsPerGram: 1.8)
         let balance: WalletContext.Resource<Int64> = .value(1_000_000_000, updatedAt: 0)
         let fallback = state(balance: balance, fiat: .init(selectedCurrency: .eur, rates: .value([.usd: usd], updatedAt: 0)))
-        XCTAssertEqual(walletFiatText(fallback), formatTonFiatValue(1_000_000_000, rate: 2, currencySymbol: WalletContext.FiatCurrency.usd.symbol))
+        XCTAssertEqual(walletFiatRates(fallback), .record(["selected": .null, "usd": .record(["rate": .double(2), "symbol": .string(WalletContext.FiatCurrency.usd.symbol)])]))
         let selected = state(balance: balance, fiat: .init(selectedCurrency: .eur, rates: .value([.usd: usd, .eur: eur], updatedAt: 0)))
-        XCTAssertEqual(walletFiatText(selected), formatTonFiatValue(1_000_000_000, rate: 1.8, currencySymbol: WalletContext.FiatCurrency.eur.symbol))
-        XCTAssertNil(walletFiatText(state()))
-        XCTAssertNil(walletFiatText(state(balance: balance)))
-    }
-
-    func testDisplayBalanceHidesDustBelowMilligram() {
-        XCTAssertNil(walletDisplayBalance(state()))
-        XCTAssertEqual(walletDisplayBalance(state(balance: .value(0, updatedAt: 0))), 0)
-        XCTAssertEqual(walletDisplayBalance(state(balance: .value(999_999, updatedAt: 0))), 0)
-        XCTAssertEqual(walletDisplayBalance(state(balance: .value(-999_999, updatedAt: 0))), 0)
-        XCTAssertEqual(walletDisplayBalance(state(balance: .value(1_000_000, updatedAt: 0))), 1_000_000)
-        XCTAssertEqual(walletDisplayBalance(state(balance: .value(2_500_000_000, updatedAt: 0))), 2_500_000_000)
-
-        let usd = WalletContext.FiatRate(unitsPerUsd: 1, unitsPerGram: 2)
-        let dust = state(balance: .value(500_000, updatedAt: 0), fiat: .init(selectedCurrency: .usd, rates: .value([.usd: usd], updatedAt: 0)))
-        XCTAssertEqual(walletFiatText(dust, balance: walletDisplayBalance(dust)), formatTonFiatValue(0, rate: 2, currencySymbol: WalletContext.FiatCurrency.usd.symbol, maxDecimalPositions: 0))
-        XCTAssertEqual(walletFiatText(dust, balance: 1_000_000_000), formatTonFiatValue(1_000_000_000, rate: 2, currencySymbol: WalletContext.FiatCurrency.usd.symbol))
-        XCTAssertNil(walletFiatText(dust, balance: nil))
-    }
-
-    func testRecipientTransferLinkExtractsAmountAndComment() {
-        let parsed = walletParseRecipient("  ton://transfer/\(address)?amount=1000000001&text=hello%20world  ")
-        XCTAssertEqual(parsed.address, address)
-        XCTAssertEqual(parsed.amount, 1_000_000_001)
-        XCTAssertEqual(parsed.comment, "hello world")
-        XCTAssertEqual(walletParseRecipient("  alice.ton  ").address, "alice.ton")
-    }
-
-    func testRecipientRejectsNonpositiveAndOverflowLinkAmounts() {
-        for value in ["0", "-1", "999999999999999999999", "oops"] {
-            XCTAssertNil(walletParseRecipient("ton://transfer/\(address)?amount=\(value)").amount)
-        }
-        XCTAssertNil(walletParseRecipient("ton://transfer/\(address)?text=").comment)
+        XCTAssertEqual(walletFiatRates(selected), .record([
+            "selected": .record(["rate": .double(1.8), "symbol": .string(WalletContext.FiatCurrency.eur.symbol)]),
+            "usd": .record(["rate": .double(2), "symbol": .string(WalletContext.FiatCurrency.usd.symbol)]),
+        ]))
+        XCTAssertEqual(walletFiatRates(state(balance: balance)), .record(["selected": .null, "usd": .null]))
     }
 
     func testRecipientSearchShowsOnlySearchResultsAndDeduplicates() {
         let alice = peer(1, title: "Alice Example")
         let bob = peer(2, title: "Bob")
-        var state = WalletRecipientState()
+        var state = RecipientFixture()
         state.address = "ex"
         state.recentPeers = [alice, bob]
-        XCTAssertTrue(walletMatchingPeers(state).isEmpty)
+        XCTAssertEqual(try WalletRecipientTestTree(state).peers, [])
         state.localSearchResults = [bob, bob, alice]
-        XCTAssertEqual(walletMatchingPeers(state).map(\.id), [bob.id, alice.id])
+        XCTAssertEqual(try WalletRecipientTestTree(state).peers, [bob.id, alice.id])
     }
 
     func testRecipientListShowsRecentPeersWithoutQueryAndCapsThirtyPeers() {
         let stale = peer(99, title: "Stale")
-        var state = WalletRecipientState()
+        var state = RecipientFixture()
         state.localSearchResults = [stale]
         state.recentPeers = (1...40).map { peer(Int64($0), title: "Peer \($0)") }
-        XCTAssertEqual(walletMatchingPeers(state).count, 30)
-        XCTAssertFalse(walletMatchingPeers(state).contains { $0.id == stale.id })
+        XCTAssertEqual(try WalletRecipientTestTree(state).peers, (11...40).reversed().map { peer(Int64($0), title: "").id })
         state.resolved = .init(address: address, displayName: nil)
-        XCTAssertTrue(walletMatchingPeers(state).isEmpty)
+        XCTAssertEqual(try WalletRecipientTestTree(state).peers, [])
     }
 
-    func testTonDomainRecipientValidation() throws {
-        XCTAssertTrue(walletNeedsRecipientResolution(address))
-        XCTAssertTrue(walletNeedsRecipientResolution(" alice.ton "))
-        XCTAssertTrue(walletNeedsRecipientResolution("name.t.me"))
-        XCTAssertFalse(walletNeedsRecipientResolution(""))
-        XCTAssertFalse(walletNeedsRecipientResolution("bad name.ton"))
-        var state = WalletRecipientState()
+    func testTonDomainRecipientDoesNotShowAnInvalidAddress() throws {
+        var state = RecipientFixture()
         state.address = "alice.ton"
         XCTAssertFalse(try WalletRecipientTestTree(state).texts.contains("Wallet.RecipientController.InvalidAddress"))
     }
 
-    func testAmountPrecisionLocaleAndOverflow() {
-        XCTAssertEqual(walletSendNanograms(text: "1.000000001", mode: .gram, rate: nil, decimalSeparator: "."), 1_000_000_001)
-        XCTAssertEqual(walletSendNanograms(text: "0,000000001", mode: .gram, rate: nil, decimalSeparator: ","), 1)
-        XCTAssertNil(walletSendNanograms(text: "1.0000000001", mode: .gram, rate: nil, decimalSeparator: "."))
-        XCTAssertNil(walletSendNanograms(text: "9223372037", mode: .gram, rate: nil, decimalSeparator: "."))
-        XCTAssertNil(walletSendNanograms(text: "-1", mode: .gram, rate: nil, decimalSeparator: "."))
-        XCTAssertEqual(walletSendNanograms(text: "", mode: .gram, rate: nil, decimalSeparator: "."), 0)
+    func testAmountPrecisionLocaleAndOverflow() throws {
+        let parser = try WalletAmountParser()
+        XCTAssertEqual(parser.nanograms(text: "1.000000001", mode: .gram, rate: nil, decimalSeparator: "."), 1_000_000_001)
+        XCTAssertEqual(parser.nanograms(text: "0,000000001", mode: .gram, rate: nil, decimalSeparator: ","), 1)
+        XCTAssertNil(parser.nanograms(text: "1.0000000001", mode: .gram, rate: nil, decimalSeparator: "."))
+        XCTAssertNil(parser.nanograms(text: "9223372037", mode: .gram, rate: nil, decimalSeparator: "."))
+        XCTAssertNil(parser.nanograms(text: "-1", mode: .gram, rate: nil, decimalSeparator: "."))
+        XCTAssertEqual(parser.nanograms(text: "", mode: .gram, rate: nil, decimalSeparator: "."), 0)
     }
 
-    func testFiatAmountsRequireFinitePositiveRate() {
-        XCTAssertEqual(walletSendNanograms(text: "2", mode: .fiat, rate: 2, decimalSeparator: "."), 1_000_000_000)
+    func testFiatAmountsRequireFinitePositiveRate() throws {
+        let parser = try WalletAmountParser()
+        XCTAssertEqual(parser.nanograms(text: "2", mode: .fiat, rate: 2, decimalSeparator: "."), 1_000_000_000)
         for rate in [0, -1, Double.infinity, Double.nan] {
-            XCTAssertNil(walletSendNanograms(text: "2", mode: .fiat, rate: rate, decimalSeparator: "."))
+            XCTAssertNil(parser.nanograms(text: "2", mode: .fiat, rate: rate, decimalSeparator: "."))
         }
-        XCTAssertNil(walletSendNanograms(text: "2", mode: .fiat, rate: nil, decimalSeparator: "."))
+        XCTAssertNil(parser.nanograms(text: "2", mode: .fiat, rate: nil, decimalSeparator: "."))
     }
+
+    func testSendAmountConversionBoundaries() throws {
+        let parser = try WalletAmountParser()
+        XCTAssertEqual(parser.nanograms(text: "٩٢٢٣٣٧٢٠٣٦,٨٥٤٧٧٥٨٠٧", mode: .gram, rate: nil, decimalSeparator: ","), Int64.max)
+        XCTAssertNil(parser.nanograms(text: "9223372036.854775808", mode: .gram, rate: nil, decimalSeparator: "."))
+        XCTAssertEqual(parser.nanograms(text: ".", mode: .gram, rate: nil, decimalSeparator: "."), 0)
+        XCTAssertNil(parser.nanograms(text: ".", mode: .fiat, rate: 1, decimalSeparator: "."))
+        XCTAssertNil(parser.nanograms(text: "1", mode: .fiat, rate: .leastNonzeroMagnitude, decimalSeparator: "."))
+    }
+
 
     func testSendValidationBlocksLoadingResolvingAndDuplicateSubmission() {
         var state = sendState()
@@ -219,24 +160,6 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertFalse(retried.isResolvingSigningAccess)
         XCTAssertTrue(walletCanSend(retried))
         XCTAssertEqual(retried.amount, state.amount)
-    }
-
-    func testDismissWhileSendingCancelsInsteadOfAskingToDiscard() {
-        var state = sendState()
-        state.isSending = true
-        XCTAssertEqual(walletSendDismissAction(state, closesWithoutConfirmation: false, hasInput: true), .cancelSendingAndClose)
-        XCTAssertEqual(walletSendDismissAction(state, closesWithoutConfirmation: false, hasInput: false), .cancelSendingAndClose)
-    }
-
-    func testDismissWithInputAsksToDiscard() {
-        XCTAssertEqual(walletSendDismissAction(sendState(), closesWithoutConfirmation: false, hasInput: true), .confirm)
-        XCTAssertEqual(walletSendDismissAction(sendState(), closesWithoutConfirmation: false, hasInput: false), .close)
-    }
-
-    func testCloseAfterRegistrationNeverAsks() {
-        var state = sendState()
-        state.isSending = true
-        XCTAssertEqual(walletSendDismissAction(state, closesWithoutConfirmation: true, hasInput: true), .close)
     }
 
     func testSendAllIsOnlyForManualExactBalance() {
@@ -270,51 +193,6 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertNil(walletTransactionComment(nil))
         XCTAssertNil(walletTransactionComment(" \n "))
         XCTAssertEqual(walletTransactionComment("  hello\nworld  "), "hello\nworld")
-    }
-
-    func testTransferPreviewKindsAndFailureSubtitles() {
-        let incoming = WalletTransferPresentation.PreviewItem(id: "in", kind: .transfer, direction: .incoming, address: nil, amount: "1", comment: nil, succeeded: true)
-        XCTAssertEqual(walletTransferPreviewRowContent(incoming).subtitle, "Deposit")
-        let outgoing = WalletTransferPresentation.PreviewItem(id: "out", kind: .transfer, direction: .outgoing, address: nil, amount: "1", comment: nil, succeeded: false)
-        XCTAssertEqual(walletTransferPreviewRowContent(outgoing).subtitle, "Withdrawal · Failed")
-        let contract = WalletTransferPresentation.PreviewItem(id: "call", kind: .callContract, direction: nil, address: nil, amount: nil, comment: nil, succeeded: false)
-        XCTAssertEqual(walletTransferPreviewRowContent(contract).title, "Call Contract")
-        XCTAssertEqual(walletTransferPreviewRowContent(contract).subtitle, "Failed")
-    }
-
-    func testDetachedSubmissionWaitsForBothRequestAndObservation() {
-        var state = WalletDetachedSubmissionState()
-        state.submitCompleted = true
-        XCTAssertFalse(state.shouldCleanUp)
-        XCTAssertEqual(state.observe(matchesWallet: true, status: .pending, hasTransfer: true), .none)
-        XCTAssertTrue(state.hasObservedTransfer)
-        XCTAssertEqual(state.observe(matchesWallet: true, status: .completed, hasTransfer: true), .completed)
-        state.observationStopped = true
-        XCTAssertTrue(state.shouldCleanUp)
-        XCTAssertEqual(state.observe(matchesWallet: true, status: .completed, hasTransfer: true), .none)
-    }
-
-    func testDetachedSubmissionStopsForFailureDisappearanceOrWalletChange() {
-        var state = WalletDetachedSubmissionState()
-        XCTAssertEqual(state.observe(matchesWallet: true, status: nil, hasTransfer: false), .none)
-        XCTAssertEqual(state.observe(matchesWallet: true, status: .pending, hasTransfer: true), .none)
-        XCTAssertEqual(state.observe(matchesWallet: true, status: nil, hasTransfer: false), .stop)
-        XCTAssertEqual(state.observe(matchesWallet: false, status: .completed, hasTransfer: true), .stop)
-        XCTAssertEqual(state.observe(matchesWallet: true, status: .failed, hasTransfer: true), .stop)
-        state.observationStopped = true
-        XCTAssertFalse(state.shouldCleanUp)
-    }
-
-    func testTransactionCommentBubbleImageMatchesTheElementSize() {
-        let incoming = walletTransactionBubbleName(incoming: true)
-        XCTAssertTrue(incoming.hasPrefix("walletTransaction:bubble:in:"))
-        XCTAssertTrue(walletTransactionBubbleName(incoming: false).hasPrefix("walletTransaction:bubble:out:"))
-        let image = walletTransactionBubbleImage(name: incoming, size: CGSize(width: 140, height: 62), scale: 2)
-        XCTAssertEqual(image?.width, 280)
-        XCTAssertEqual(image?.height, 124)
-        XCTAssertNil(walletTransactionBubbleImage(name: incoming, size: .zero, scale: 2))
-        XCTAssertNotNil(walletTransactionBubbleImage(name: "walletTransaction:bubble:out:d-10203040-ffffff80", size: CGSize(width: 140, height: 62), scale: 2))
-        XCTAssertNil(walletTransactionBubbleImage(name: "walletTransaction:bubble:out:d-#102030-ffffff", size: CGSize(width: 140, height: 62), scale: 2))
     }
 
     func testRecoveryNormalization() {
@@ -351,10 +229,15 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertEqual(walletRecoveryWords(incomplete), rowOrder.dropLast().map { words[$0 - 1] } + ["muffin"])
     }
 
-    func testRecoveryPasteFilterReplacesOnlyForSeveralWords() {
-        XCTAssertTrue(walletRecoveryPasteFilter("1. spirit 2. sock") == (true, "spirit sock"))
-        XCTAssertTrue(walletRecoveryPasteFilter("“Spirit”") == (false, "spirit"))
-        XCTAssertTrue(walletRecoveryPasteFilter("•") == (false, ""))
+    func testRecoveryPasteKeepsMalformedNumberingInInputOrder() {
+        let words = (1...24).map { "word\($0)" }
+        let reversed = words.indices.reversed().map { "[\($0 + 1)]\(words[$0])" }.joined(separator: " ")
+        XCTAssertEqual(walletRecoveryWords(reversed), words)
+        for extra in ["1.", "[25]", "999999999999999999999:"] {
+            XCTAssertEqual(walletRecoveryWords(extra + " " + reversed), Array(words.reversed()))
+            XCTAssertEqual(walletRecoveryWords(reversed + " " + extra), Array(words.reversed()))
+        }
+        XCTAssertEqual(walletRecoveryWords("[2) (3] 4word ５. 6] 07:Word"), ["[2)", "(3]", "4word", "５.", "6]", "word"])
     }
 
     func testRecoveryPasteSelectsTwelveOrTwentyFourFields() {
@@ -410,12 +293,6 @@ final class WalletUITests: WalletUITestCase {
         }
         let busy = WalletContext.State(phase: .empty, balance: .idle, transactions: .init(items: [], offset: 0, canLoadMore: false, isLoadingMore: false, error: nil), pendingTransfers: [], activeOperation: .disablingBackup)
         XCTAssertFalse(walletCanSubmitImport(input, walletState: busy, isMnemonicWord: { _ in true }))
-    }
-
-    func testDetachedSuccessCanOnlyBePresentedOnce() {
-        var state = WalletDetachedSubmissionState()
-        XCTAssertTrue(state.beginPresentingSuccess())
-        XCTAssertFalse(state.beginPresentingSuccess())
     }
 
     func testEmptyVerificationPasteDoesNotClearSuggestions() {
@@ -519,22 +396,6 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertEqual(walletAuthorizationErrorMessage(.commentEncryptionRecipientUnavailable)?.title, "Couldn’t Encrypt Comment")
         XCTAssertNil(walletAuthorizationErrorMessage(.authorizationCancelled))
         XCTAssertNil(walletAuthorizationErrorMessage(.network))
-    }
-
-    func testTonConnectSubjectAndMessageOrder() {
-        let messages: [WalletContext.TonConnectOperationRequest.Message] = [
-            .init(id: "first", destination: address, amountNanograms: "1000000001", payload: .comment("hello"), stateInit: nil),
-            .init(id: "second", destination: address, amountNanograms: "2", payload: .raw("data"), stateInit: nil)
-        ]
-        let operation = request(messages: messages)
-        let subject = WalletTonConnectSubject.operation(operation)
-        XCTAssertEqual(subject.id, "request")
-        XCTAssertEqual(subject.applicationName, "Test App")
-        let presentation = WalletTransferPresentation(request: operation, walletState: nil)
-        XCTAssertEqual(presentation.amountNanograms, "1000000003")
-        XCTAssertEqual(presentation.previewItems.map(\.id), ["first", "second"])
-        XCTAssertEqual(presentation.previewItems.map(\.kind), [.transfer, .callContract])
-        XCTAssertEqual(presentation.previewItems.first?.comment, "hello")
     }
 
     func testTonConnectSuccessFinishesBeforeCloseAndConnectionNotification() {

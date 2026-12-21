@@ -1,8 +1,6 @@
-import Cocoa
 import AppAnalytics
-import FilePanelHooks
-import Postbox
-import FilePanels
+import FeatureNavigation
+import FeatureScreensUI
 import TelegramTheme
 
 func filePanelPresentation(_ context: AnalyticsContext?) -> FilePanelPresentationProvider {
@@ -31,30 +29,16 @@ func filePanelPresentation(_ context: AnalyticsContext?) -> FilePanelPresentatio
 }
 
 func installFilePanelsHooks() {
-    let showSavedPathSuccess: (String) -> Void = { path in
-        appDelegate?.showSavedPathSuccess(path)
-    }
-    FilePanelsHooks.install(FilePanelsHooks(showSavedPathSuccess: showSavedPathSuccess, copyItem: { sourcePath, destinationPath in
-        try MediaBoxContent.copyItem(atPath: sourcePath, toPath: destinationPath)
-    }, beginPresentation: filePanelPresentation(nil)))
-    FeatureFilePanelsHooks.showSavedPathSuccess = showSavedPathSuccess
+    FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) }
+    FilePanelsHooks.beginPresentation = filePanelPresentation(nil)
     FeatureFilePanelsHooks.presentFilePanel = { exts, allowMultiple, canChooseDirectories, window, appearance, context, cancelled, completion in
-        let appearance = appearance ?? theme.appearance
-        let presentation = filePanelPresentation(context)
-        if let cancelled {
-            filePanel(with: exts, allowMultiple: allowMultiple, canChooseDirectories: canChooseDirectories, for: window, appearance: appearance, presentation: presentation, cancelled: cancelled, completion: completion)
-        } else {
-            filePanel(with: exts, allowMultiple: allowMultiple, canChooseDirectories: canChooseDirectories, for: window, appearance: appearance, presentation: presentation, completion: completion)
-        }
+        filePanel(with: exts, allowMultiple: allowMultiple, canChooseDirectories: canChooseDirectories, for: window, appearance: appearance ?? theme.appearance, presentation: filePanelPresentation(context), cancelled: cancelled, completion: completion)
     }
     FeatureFilePanelsHooks.presentSelectFolder = { window, context, completion in
         selectFolder(for: window, presentation: filePanelPresentation(context), completion: completion)
     }
     FeatureFilePanelsHooks.presentSavePanel = { file, ext, window, defaultName, context, completion in
         savePanel(file: file, ext: ext, for: window, defaultName: defaultName, presentation: filePanelPresentation(context), completion: completion)
-    }
-    FeatureFilePanelsHooks.presentSavePanelNamed = { file, named, window, context, completion in
-        savePanel(file: file, named: named, for: window, presentation: filePanelPresentation(context), completion: completion)
     }
     FeatureFilePanelsHooks.presentPicturePicker = { window, context, completion in
         pickImage(for: window, presentation: filePanelPresentation(context), completion: completion)

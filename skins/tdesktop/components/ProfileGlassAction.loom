@@ -1,0 +1,9 @@
+component ProfileGlassAction(width, height, glass, appearance) {
+    let tinted = glass.tint != nil && glass.tint != ""
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height)
+        .background(tinted ? "#00000029" : "card@0.84")
+        .hoverColor(tinted ? "#FFFFFF20" : "chatListHover")
+        .ripple(tinted ? "#FFFFFF30" : "track")
+        .cornerRadius(glass.radius).clip()
+        .animation(duration: 0.12, curve: "easeOut")
+}

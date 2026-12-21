@@ -4,7 +4,6 @@ import PackageDescription
 
 let common: [Target.Dependency] = [
     .product(name: "SharedCore", package: "SharedCore"),
-    .product(name: "CalendarUtils", package: "CalendarUtils"),
 ]
 
 let package = Package(
@@ -18,8 +17,8 @@ let package = Package(
         .library(name: "TelegramUtilsShare", targets: ["TelegramUtilsShare"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(path: "../CalendarUtils"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
     ],
@@ -30,6 +29,8 @@ let package = Package(
         .target(
             name: "TelegramUtils",
             dependencies: common + [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
                 "LocalizedDateFormatting",
                 "RepliesPeerIds",
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
@@ -39,16 +40,14 @@ let package = Package(
         .target(
             name: "TelegramUtilsShare",
             dependencies: common + [
-                "LocalizedDateFormatting",
                 "RepliesPeerIds",
                 .product(name: "TelegramThemeShare", package: "TelegramTheme", condition: nil),
-                .product(name: "TelegramContextShare", package: "TelegramContext", condition: nil),
             ],
             path: "Sources/TelegramUtilsShare",
             swiftSettings: [.define("SHARE")]),
         .testTarget(
             name: "TelegramUtilsTests",
-            dependencies: ["TelegramUtils"],
+            dependencies: ["TelegramUtils", "LocalizedDateFormatting", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore")],
             path: "Tests/TelegramUtilsTests"),
     ]
 )

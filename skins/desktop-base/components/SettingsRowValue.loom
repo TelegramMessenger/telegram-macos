@@ -1,0 +1,3 @@
+component SettingsRowValue(text) {
+    Label(text: text, role: .rowValue)
+}

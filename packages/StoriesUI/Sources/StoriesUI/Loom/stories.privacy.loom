@@ -10,27 +10,29 @@ meta height = 300
 meta ready = "ready"
 meta analytics = "stories.post"
 
+import account
 import navigate
-import storyPrivacy
+import stories
 import ui
 
 state mode = "settings"
+state initialSender = ""
 state period = 24
 state caption = ""
 state entities = []
 state batchCaptions = []
 state previewAuthor = nil
 state previewImage = ""
-state repostIcon = ""
-state emojiIcon = ""
 
 state ready = false
-state saved = nil from storyPrivacy.saved()
-state account = nil from storyPrivacy.account()
+state session = ""
+state saved = nil from stories.postPreferences(session)
+state limits = nil from account.limits()
+state account = nil from stories.postingAccount(session)
 state privacy = ["selected": "everyone", "sendAs": "", "screenshots": true, "pin": true]
 state audiences = [:]
-state names = [:] from storyPrivacy.names(audiences)
-state albums = [:] from storyPrivacy.albums(mode == "create" && ready ? albumPeer : "")
+state names = [:] from stories.audienceNames(session, audiences)
+state albums = [:] from stories.albums(session, mode == "create" && ready ? albumPeer : "")
 state pickedAlbums = []
 state albumPeer = ""
 state expanded = false
@@ -44,6 +46,14 @@ func creating() = mode == "create"
 func posting() = mode != "settings"
 func hasPreview() = mode == "share" || mode == "upload"
 func senderId() = any(account.senders, p => p.id == privacy.sendAs) ? privacy.sendAs : account.self
+func dotted(text, limit) = count(text) > limit ? substring(text, 0, limit - 3) + "..." : text
+func senderCount(p, key, fallback) = p.subscribers != nil ? l10nPlural(key, p.subscribers, p.subscribers) : l10n(fallback)
+func senderStatus(p) = p.kind == "user" ? l10n("Chat.SendAs.PersonalAccount") : p.kind == "group" ? senderCount(p, "Chat.SendAs.Group", "Peer.Status.group") : senderCount(p, "Chat.SendAs.Channel", "Peer.Status.channel")
+func senderMenu() {
+    let ordered = filter(account.senders, p => p.id == senderId()) + filter(account.senders, p => p.id != senderId())
+    return [["title": l10n("StoryPrivacy.Context.PostAs"), "enabled": false]]
+        + map(ordered, p => ["id": p.id, "title": dotted(p.title, 20), "avatar": p.avatar, "status": senderStatus(p), "ring": p.id == ordered[0].id])
+}
 func personal() = senderId() == account.self
 func availableAlbums() = albums.peer == senderId() ? albums.items : []
 func buttonTitle() = creating() ? (pending == "submit" ? "Story.PrivacyModalController.PreparingStory" : "Story.PrivacyModalController.PostStory") : "Modal.Done"
@@ -57,6 +67,7 @@ func friendNote(names) = count(names) == 0 ? l10n("StoryPrivacy.EditList") : (co
 func exceptionsNote(id, ids) = id == "selected" ? (count(members(id)) == 0 ? l10n("StoryPrivacy.Choose") : peopleText(ids)) : (count(ids) == 0 ? l10n("StoryPrivacy.ExcludePeople") : l10n("StoryPrivacy.ExceptPeople", peopleText(ids)))
 func summary(id, ids) = id != "selected" ? audienceTitle(id) : (count(ids) > 3 ? l10n("StoryPrivacy.PeopleList_other", count(ids)) : peopleText(ids))
 func pickerTitle(id) = l10n(id == "friends" ? "StoryPrivacy.Select.Title.CloseFriends" : (id == "selected" ? "StoryPrivacy.Select.Title.Nobody" : (id == "blocked" ? "StoryPrivacy.Select.HideFrom" : "StoryPrivacy.Select.Title.Contacts")))
+func captionLimit() = limits.current.storyCaptionLength ?? account.captionLimit
 func captionFits(limit) = utf16(caption) <= limit && all(batchCaptions, (text, index) => index == 0 || utf16(text ?? "") <= limit)
 
 on appear() {
@@ -66,7 +77,7 @@ on appear() {
 }
 
 on change(name) {
-    if name == "saved" || name == "account" { emit("initialize") }
+    if name == "saved" || name == "account" || name == "limits" { emit("initialize") }
     if name == "account" && ready { emit("senderChanged") }
     if name == "albums" && albums.peer == senderId() {
         pickedAlbums = filter(pickedAlbums, id => any(albums.items, album => album.id == id))
@@ -74,12 +85,12 @@ on change(name) {
 }
 
 on initialize() {
-    if !ready && saved != nil && account != nil {
+    if !ready && saved != nil && account != nil && (!creating() || captionLimit() != nil) {
         let stored = saved.preferences
         let rule = saved.storyAudience
         audiences = stored.audiences ?? ["everyone": [], "contacts": [], "friends": [], "selected": []]
         if rule != nil { audiences[rule.base] = rule.peers }
-        privacy = ["selected": rule.base ?? stored.selected ?? "everyone", "sendAs": posting() ? (stored.sendAs ?? account.self) : "",
+        privacy = ["selected": rule.base ?? stored.selected ?? "everyone", "sendAs": creating() && initialSender != "" ? initialSender : posting() ? (stored.sendAs ?? account.self) : "",
                    "screenshots": !stored.forwardingDisabled, "pin": stored.pin ?? true, "audiences": audiences]
         ready = true
         albumPeer = senderId()
@@ -88,11 +99,11 @@ on initialize() {
     button = ["title": buttonTitle(), "enabled": ready && !(creating() && pending == "submit")]
 }
 
-on preferences() { if posting() { storyPrivacy.persist(preferences(privacy.sendAs)) } }
+on preferences() { if posting() && initialSender == "" { stories.savePostPreferences(session, preferences(privacy.sendAs)) } }
 
 on open(id) {
     if id == "reveal" { expanded = true }
-    if id == "sender" && pending == "" { storyPrivacy.chooseSender("senderPicked", senderId()) }
+    if id == "sender" && pending == "" && count(account.senders) > 0 { ui.menu("senderPicked", senderMenu()) }
 }
 
 on senderPicked(id) {
@@ -101,16 +112,20 @@ on senderPicked(id) {
             emit("setSender", id)
         } else {
             pending = "sender"
-            storyPrivacy.checkSender("senderChecked", id)
+            stories.checkSender(session, "senderChecked", id)
         }
     }
 }
 
 on senderChecked(id, result) {
     if pending == "sender" {
+        if result == "boost" {
+            try { await stories.showSenderBoost(session, id) } catch err {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+        }
         pending = ""
         if result == "available" { emit("setSender", id) }
-        if result == "boost" { storyPrivacy.openBoost(id) }
     }
 }
 
@@ -147,46 +162,44 @@ on editAudience(id) {
 on pick(id, ids) {
     pending = id
     hiddenFromPicker = filter(ids, peer => hidden(peer))
-    storyPrivacy.pick("peoplePicked", pickerTitle(id), visible(ids))
+    ui.publish(["title": pickerTitle(id), "ids": visible(ids)])
 }
 
 on link(target) {
     if target == "select_people" && pending == "" {
         pending = "loadBlocked"
-        storyPrivacy.loadBlocked("blockedLoaded")
-    }
-}
-
-on blockedLoaded(ids, failed) {
-    if pending == "loadBlocked" {
-        pending = ""
-        if ids != nil { emit("pick", "blocked", ids) }
-        if failed { ui.info(l10n("UnknownError")) }
+        try {
+            let ids = await stories.blockedAudience(session)
+            pending = ""
+            emit("pick", "blocked", ids)
+        } catch err {
+            pending = ""
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
     }
 }
 
 on peoplePicked(ids) {
-    if pending != "" {
+    if pending != "" && !startsWith(pending, "save.") && pending != "loadBlocked" {
         let list = pending
         pending = ""
+        let hiddenPeople = hiddenFromPicker
+        hiddenFromPicker = []
         if ids != nil {
-            let updated = ids + filter(hiddenFromPicker, id => !contains(ids, id))
+            let updated = ids + filter(hiddenPeople, id => !contains(ids, id))
             if list == "friends" || list == "blocked" {
-                pending = "saveList"
-                storyPrivacy.saveList("listSaved", list, updated)
+                pending = "save." + list
+                try {
+                    await stories.saveAudience(session, list, updated)
+                } catch err {
+                    if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                }
+                pending = ""
             } else {
                 audiences[list] = updated
                 emit("preferences")
             }
         }
-        hiddenFromPicker = []
-    }
-}
-
-on listSaved(result) {
-    if pending == "saveList" {
-        pending = ""
-        if result == "failed" { ui.info(l10n("UnknownError")) }
     }
 }
 
@@ -205,8 +218,10 @@ on primary() { emit("send") }
 
 on send() {
     if ready && pending == "" {
-        if creating() && !captionFits(account.captionLimit) {
-            ui.info(l10n("Story.PrivacyModalController.CaptionLimit_other", account.captionLimit))
+        if creating() && initialSender != "" && privacy.sendAs != senderId() {
+            ui.info(l10n("UnknownError"))
+        } else if creating() && !captionFits(captionLimit()) {
+            ui.info(l10n("Story.PrivacyModalController.CaptionLimit_other", captionLimit()))
         } else if creating() && personal() && privacy.selected == "selected" && count(members("selected")) == 0 {
             emit("editAudience", "selected")
         } else {
@@ -214,7 +229,7 @@ on send() {
             button = ["title": buttonTitle(), "enabled": !creating()]
             let submission = preferences(personal() ? "" : senderId())
             let folders = privacy.pin ? filter(pickedAlbums, id => any(availableAlbums(), album => album.id == id)) : []
-            storyPrivacy.submit("submitted", submission, caption, entities, period, folders)
+            stories.post(session, "submitted", submission, caption, entities, period, folders)
         }
     }
 }
@@ -245,20 +260,21 @@ on submitted(result, remaining) {
 }
 
 on close() {
-    storyPrivacy.cancel()
+    stories.cancelPost(session)
     ui.done(false)
 }
 
-component AudienceRow(id, icon, title, note, image, chosen) {
+component AudienceRow(id, icon, title, note, image, chosen, waiting = false) {
     Row(id: id, height: image ? 40 : 48) {
         HStack(spacing: 0) { Radio(selected: chosen) }.pixelCenter().frame(width: 22).margin(trailing: image ? 13 : 16)
-        if image { Image(icon).frame(width: 30, height: 30).margin(trailing: 13) }
+        if image { Picture(name: icon).frame(width: 30, height: 30).margin(trailing: 13) }
         VStack(spacing: 0, alignment: .leading) {
-            Text(title).font(size: 14, weight: image ? .medium : .regular).color(.text).lineLimit(1)
-            Text(note).font(.body).color(.accent).lineLimit(4).id("edit." + id)
+            Label(text: title, role: image ? "listMedium" : "list").lineLimit(1)
+            Label(note, role: .accent).lineLimit(4).id("edit." + id)
                 .accessibility(note, role: "button").onTap { emit("editAudience", id) }
         }.justify(.spaceBetween).padding(v: 5).frame(minHeight: image ? 40 : 48).fillWidth()
-    }.pixelCenter().onTap { emit("selectAudience", id) }
+        if waiting { RowSpinner().margin(leading: 8) }
+    }.pixelCenter().busy(waiting).onTap { emit("selectAudience", id) }
 }
 
 Screen {
@@ -267,22 +283,22 @@ Screen {
         if hasPreview() {
             if previewAuthor != nil {
                 HStack(spacing: 0, alignment: .top) {
-                    Image(repostIcon).frame(width: 14, height: 14).margin(trailing: 4)
-                    Image(previewAuthor.avatar).frame(width: 16, height: 16).margin(trailing: 5)
-                    Text(previewAuthor.title).font(.body).color(.listGray).lineLimit(1)
+                    Picture(name: "theme:Icon_StoryRepostFrom:listGray").frame(width: 14, height: 14).margin(trailing: 4)
+                    Picture(name: previewAuthor.avatar).frame(width: 16, height: 16).margin(trailing: 5)
+                    Label(text: previewAuthor.title, role: .primary, tone: .muted).lineLimit(1)
                 }.padding(leading: headerInset, trailing: 16).frame(height: 24).fillWidth()
                     .accessibility(l10n("VoiceOver.Chat.ForwardedFrom", previewAuthor.title))
             }
             Card(trailing: 0) {
                 ZStack(alignment: .topLeading) {
-                    if previewImage != "" { Image(previewImage).contentMode("fill").frame(width: 100, height: 100).accessibility(l10n("VoiceOver.Common.Story")) }
-                    TextField(l10n("PreviewSender.CaptionPlaceholder"), text: $caption)
-                        .rich(["entities": entities, "transforms": true]).color(.text).id("caption").fillWidth().frame(maxHeight: 90)
+                    if previewImage != "" { Picture(name: previewImage).contentMode("fill").frame(width: 100, height: 100).accessibility(l10n("VoiceOver.Common.Story")) }
+                    RichCaptionInput(text: $caption, placeholder: l10n("PreviewSender.CaptionPlaceholder"), entities: entities)
+                        .id("caption").fillWidth().frame(maxHeight: 90)
                         .padding(leading: 109, top: 5, trailing: 20)
                         .onChange { entities = newValue.entities ?? entities }
                     ZStack(alignment: .bottomTrailing) {
-                        ImageButton(image: emojiIcon, width: 30, height: 30, scale: 1.03)
-                            .id("emoji").accessibility(l10n("VoiceOver.Common.Emoji")).onTap { storyPrivacy.emoji("emoji") }
+                        ImageButton(image: "icon.chatEntertainment", width: 30, height: 30, scale: 1.03)
+                            .id("emoji").accessibility(l10n("VoiceOver.Common.Emoji")).onTap { ui.publish(["emoji": true]) }
                     }.padding(trailing: 5, bottom: 5).fillWidth().fillHeight()
                 }.frame(height: 100).fillWidth()
             }
@@ -293,7 +309,7 @@ Screen {
             Header(text: l10n("StoryPrivacy.PostStoryAs"))
             if sender != nil {
                 Card {
-                    PeerRow(id: "sender", avatar: sender.avatar, title: sender.title, status: l10n("StoryPrivacy.PersonalAccount"))
+                    PeerRow(id: "sender", avatar: sender.avatar, title: sender.title, status: initialSender == "" ? l10n("StoryPrivacy.PersonalAccount") : senderStatus(sender), pending: pending == "sender")
                 }
                 SectionGap()
             }
@@ -311,14 +327,18 @@ Screen {
                     for category, index in categories key category.id {
                         if index > 0 { RowSeparator(inset: creating() ? 78 : 38) }
                         let note = audienceNote(category.id)
-                        AudienceRow(id: category.id, icon: "storyPrivacy.icon." + category.icon,
+                        AudienceRow(id: category.id, icon: "theme:Icon_StoryEditorPrivacy" + category.icon,
                                     title: audienceTitle(category.id), note: creating() ? note + " ›" : note,
-                                    image: creating(), chosen: privacy.selected == category.id)
+                                    image: creating(), chosen: privacy.selected == category.id, waiting: pending == "save." + category.id)
                     }
                 }
                 let blockedCount = count(account.blocked, id => !hidden(id))
                 let grayList = blockedCount == 0 ? l10n("StoryPrivacy.GrayList_Part1") : l10n("StoryPrivacy.GrayListPerson_other", blockedCount)
-                Footer(text: l10n("StoryPrivacy.GrayList_Main", grayList))
+                let blockedWaiting = pending == "loadBlocked" || pending == "save.blocked"
+                ZStack(alignment: .topLeading) {
+                    Footer(text: l10n("StoryPrivacy.GrayList_Main", grayList)).opacity(blockedWaiting ? 0 : 1).keyframes(opacity: blockedWaiting ? [1, 1, 0] : [], times: [0, 0.625, 1], duration: 0.4)
+                    if blockedWaiting { RowSpinner(size: 14).margin(leading: headerInset, top: 10) }
+                }.busy(blockedWaiting).id("grayList")
             }
             if posting() {
                 SectionGap()

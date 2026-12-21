@@ -1,0 +1,255 @@
+{
+  "width": 329,
+  "height": 500,
+  "state": {
+    "data": {
+      "ready": true,
+      "wallpaperKind": "gradient",
+      "argb": [
+        4286499043,
+        4282019493,
+        4291027173
+      ],
+      "rotation": 45,
+      "patternImage": "",
+      "invert": false,
+      "previewKey": "",
+      "isBlurred": false,
+      "hasPattern": true,
+      "chatPeerName": null,
+      "fetching": false,
+      "fetchProgress": 0,
+      "pillTint": "#292b36",
+      "pillTintAlpha": 0.3,
+      "pillTintSelected": "#3a6ea5",
+      "pillTintSelectedAlpha": 0.5,
+      "forBothTintSelected": "#292b36",
+      "forBothTintSelectedAlpha": 0.3,
+      "patterns": [
+        {
+          "id": "p1",
+          "selected": true,
+          "index": 0
+        },
+        {
+          "id": "p2",
+          "selected": false,
+          "index": 1
+        }
+      ],
+      "intensity": 80,
+      "wallpaperIntensity": 50,
+      "slug": "",
+      "linkPrefix": "https://t.me/",
+      "premium": true,
+      "custom": false,
+      "initialKind": "gradient"
+    },
+    "selectedColor": 0,
+    "forBoth": false
+  },
+  "scenarios": {
+    "color": {
+      "state": {
+        "mode": "color"
+      }
+    },
+    "pattern": {
+      "state": {
+        "mode": "pattern"
+      }
+    },
+    "photo": {
+      "state": {
+        "data": {
+          "ready": true,
+          "wallpaperKind": "photo",
+          "argb": [],
+          "rotation": 45,
+          "patternImage": "",
+          "invert": false,
+          "previewKey": "",
+          "isBlurred": true,
+          "hasPattern": true,
+          "chatPeerIsUser": true,
+          "chatPeerName": "Ada",
+          "fetching": true,
+          "fetchProgress": 0.4,
+          "pillTint": "#292b36",
+          "pillTintAlpha": 0.3,
+          "pillTintSelected": "#3a6ea5",
+          "pillTintSelectedAlpha": 0.5,
+          "forBothTintSelected": "#292b36",
+          "forBothTintSelectedAlpha": 0.3,
+          "patterns": [
+            {
+              "id": "p1",
+              "selected": true,
+              "index": 0
+            },
+            {
+              "id": "p2",
+              "selected": false,
+              "index": 1
+            }
+          ],
+          "intensity": 80,
+          "wallpaperIntensity": 50,
+          "slug": "",
+          "linkPrefix": "https://t.me/",
+          "premium": true,
+          "custom": false,
+          "initialKind": "image"
+        },
+        "selectedColor": 0,
+        "forBoth": true
+      }
+    },
+    "four": {
+      "state": {
+        "data": {
+          "ready": true,
+          "wallpaperKind": "color",
+          "argb": [
+            4294901760,
+            4278255360,
+            4278190335,
+            4294967040
+          ],
+          "rotation": 45,
+          "patternImage": "",
+          "invert": false,
+          "previewKey": "",
+          "isBlurred": false,
+          "hasPattern": false,
+          "chatPeerName": null,
+          "fetching": false,
+          "fetchProgress": 0,
+          "pillTint": "#292b36",
+          "pillTintAlpha": 0.3,
+          "pillTintSelected": "#3a6ea5",
+          "pillTintSelectedAlpha": 0.5,
+          "forBothTintSelected": "#292b36",
+          "forBothTintSelectedAlpha": 0.3,
+          "patterns": [
+            {
+              "id": "p1",
+              "selected": true,
+              "index": 0
+            },
+            {
+              "id": "p2",
+              "selected": false,
+              "index": 1
+            }
+          ],
+          "intensity": 80,
+          "wallpaperIntensity": 50,
+          "slug": "",
+          "linkPrefix": "https://t.me/",
+          "premium": true,
+          "custom": false,
+          "initialKind": "color"
+        },
+        "selectedColor": 0,
+        "forBoth": false
+      }
+    },
+    "two": {
+      "state": {
+        "data": {
+          "ready": true,
+          "wallpaperKind": "gradient",
+          "argb": [
+            4294936576,
+            4278225151
+          ],
+          "rotation": 45,
+          "patternImage": "",
+          "invert": false,
+          "previewKey": "",
+          "isBlurred": false,
+          "hasPattern": true,
+          "chatPeerName": null,
+          "fetching": false,
+          "fetchProgress": 0,
+          "pillTint": "#292b36",
+          "pillTintAlpha": 0.3,
+          "pillTintSelected": "#3a6ea5",
+          "pillTintSelectedAlpha": 0.5,
+          "forBothTintSelected": "#292b36",
+          "forBothTintSelectedAlpha": 0.3,
+          "patterns": [
+            {
+              "id": "p1",
+              "selected": true,
+              "index": 0
+            },
+            {
+              "id": "p2",
+              "selected": false,
+              "index": 1
+            }
+          ],
+          "intensity": 80,
+          "wallpaperIntensity": 50,
+          "slug": "",
+          "linkPrefix": "https://t.me/",
+          "premium": true,
+          "custom": false,
+          "initialKind": "gradient"
+        },
+        "mode": "pattern",
+        "selectedColor": 0,
+        "forBoth": false
+      }
+    },
+    "one": {
+      "state": {
+        "data": {
+          "ready": true,
+          "wallpaperKind": "color",
+          "argb": [
+            4283804279
+          ],
+          "rotation": 45,
+          "patternImage": "",
+          "invert": false,
+          "previewKey": "",
+          "isBlurred": false,
+          "hasPattern": true,
+          "chatPeerName": null,
+          "fetching": false,
+          "fetchProgress": 0,
+          "pillTint": "#292b36",
+          "pillTintAlpha": 0.3,
+          "pillTintSelected": "#3a6ea5",
+          "pillTintSelectedAlpha": 0.5,
+          "forBothTintSelected": "#292b36",
+          "forBothTintSelectedAlpha": 0.3,
+          "patterns": [
+            {
+              "id": "p1",
+              "selected": true,
+              "index": 0
+            },
+            {
+              "id": "p2",
+              "selected": false,
+              "index": 1
+            }
+          ],
+          "intensity": 80,
+          "wallpaperIntensity": 50,
+          "slug": "",
+          "linkPrefix": "https://t.me/",
+          "premium": true,
+          "custom": false,
+          "initialKind": "color"
+        },
+        "selectedColor": 0,
+        "forBoth": false
+      }
+    }
+  }
+}

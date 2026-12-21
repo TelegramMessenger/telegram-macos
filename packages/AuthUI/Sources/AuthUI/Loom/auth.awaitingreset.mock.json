@@ -1,0 +1,40 @@
+{
+  "width": 380,
+  "height": 600,
+  "state": {
+    "data": {
+      "ready": true,
+      "protectedUntil": null,
+      "number": "+1 555 0100",
+      "resetting": false
+    }
+  },
+  "scenarios": {
+    "resetting": {
+      "state": {
+        "data": {
+          "ready": true,
+          "protectedUntil": null,
+          "number": "+1 555 0100",
+          "resetting": true
+        }
+      },
+      "actions": [
+        {
+          "advance": 500
+        }
+      ]
+    },
+    "waiting": {
+      "state": {
+        "now": 1000,
+        "data": {
+          "ready": true,
+          "protectedUntil": 278261,
+          "number": "+1 555 0100",
+          "resetting": false
+        }
+      }
+    }
+  }
+}

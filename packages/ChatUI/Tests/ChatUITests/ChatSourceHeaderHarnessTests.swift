@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 import Postbox
 import TelegramCore
-import TGUIKit
+import LoomAppKit; import Colors
 import ChatHistoryModel
 import InAppSettings
 import TelegramContext
@@ -20,28 +20,27 @@ final class ChatSourceHeaderHarnessTests: XCTestCase {
         super.setUp()
         UITestBootstrap.install()
         ChatHistoryModelHooks.install(.placeholder)
-        TelegramUtilsHooks.install(.init(animationsAreLite: { false }, isLite: { _ in true }, peerTitle: { ($0 as? TelegramUser)?.firstName ?? ($0 as? TelegramChannel)?.title ?? "" }, peerLetters: { _ in [] }, peerIsForum: { _ in false }, peerCompactTitle: { _ in "" }, repliesPeerId: { .init(0) }))
+        TelegramUtilsHooks.install(.init(isLite: { _ in true }))
         presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
     }
 
     private func user(_ id: Int64, _ title: String) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: title, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), firstName: title)
     }
 
     private func channel(_ id: Int64, forum: Bool) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: nil, title: forum ? "Forum" : "Channel direct messages", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: forum ? [.isForum] : [.isMonoforum], restrictionInfo: nil, adminRights: .init(rights: [.canManageDirect]), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), title: forum ? "Forum" : "Direct", info: .group(.init(flags: [])), flags: forum ? [.isForum] : [.isMonoforum], adminRights: .init(rights: [.canManageDirect]))
     }
 
-    private func fixture(chat: Peer, topicInfo: Bool = false, album: Bool = false) -> [MessageHistoryEntry] {
+    private func fixture(chat: Peer, topicInfo: Bool = false, album: Bool = false, sameSender: Bool = false) -> [MessageHistoryEntry] {
         let authors = [user(501, "Mike"), user(502, "Widget Bot")]
-        let sequence = album ? [0, 0, 1, 1] : [0, 1, 0]
-        return sequence.enumerated().map { index, source in
+        return (album ? [0, 0, 1, 1] : [0, 1, 0]).enumerated().map { index, source in
             let author = authors[source]
             var peers: [PeerId: Peer] = [chat.id: chat]
             if !topicInfo { authors.forEach { peers[$0.id] = $0 } }
             let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: Int64(index + 1)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-            let message = Message(stableId: UInt32(index + 1), stableVersion: 0, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), globallyUniqueId: nil, groupingKey: album ? Int64(source + 1) : nil, groupInfo: album ? MessageGroupInfo(stableId: UInt32(source + 1)) : nil, threadId: author.id.toInt64(), timestamp: 1_793_673_600 + Int32(index), flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: .init(author: author, source: author, sourceMessageId: MessageId(peerId: author.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 20)), date: 1_793_673_500, authorSignature: nil, psaType: nil, flags: []), author: author, text: "Source message \(index + 1)", attributes: [], media: album ? [image] : [], peers: SimpleDictionary(peers), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: topicInfo ? .init(title: source == 0 ? "Topic A" : "Topic B", icon: nil, iconColor: 0, isClosed: false) : nil, associatedStories: [:])
-            return MessageHistoryEntry(message: message, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+            let msg = Message(stableId: UInt32(index + 1), stableVersion: 0, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), globallyUniqueId: nil, groupingKey: album ? Int64(source + 1) : nil, groupInfo: album ? MessageGroupInfo(stableId: UInt32(source + 1)) : nil, threadId: author.id.toInt64(), timestamp: 1_793_673_600 + Int32(index), flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: sameSender ? nil : .init(author: author, source: author, sourceMessageId: MessageId(peerId: author.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 20)), date: 1_793_673_500, authorSignature: nil, psaType: nil, flags: []), author: sameSender ? authors[0] : author, text: "Source \(index + 1)", attributes: [], media: album ? [image] : [], peers: SimpleDictionary(peers), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: topicInfo ? .init(title: source == 0 ? "Topic A" : "Topic B", icon: nil, iconColor: 0, isClosed: false) : nil, associatedStories: [:])
+            return MessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
         }
     }
 
@@ -49,72 +48,49 @@ final class ChatSourceHeaderHarnessTests: XCTestCase {
         messageEntries(input, location: location, dayGrouping: true, renderType: .bubble, groupingPhotos: album, chatTheme: presentation, monoforumState: state, accountPeerId: accountId)
     }
 
-    private func separators(_ entries: [ChatHistoryEntry]) -> [ChatHistoryEntry] {
-        entries.filter { if case .topicSeparator = $0 { return true }; return false }
-    }
+    private func sepCount(_ entries: [ChatHistoryEntry]) -> Int { entries.filter { if case .topicSeparator = $0 { return true }; return false }.count }
 
-    private func assertMessagesPreserved(_ input: [MessageHistoryEntry], _ output: [ChatHistoryEntry], file: StaticString = #filePath, line: UInt = #line) {
-        let messages = output.flatMap { $0.messages }.sorted { $0.id.id < $1.id.id }
-        XCTAssertEqual(messages.count, input.count, file: file, line: line)
-        for (original, rendered) in zip(input.map { $0.message }, messages) {
-            XCTAssertEqual(rendered.id, original.id, file: file, line: line)
-            XCTAssertEqual(rendered.text, original.text, file: file, line: line)
-            XCTAssertEqual(rendered.threadId, original.threadId, file: file, line: line)
-            XCTAssertEqual(rendered.forwardInfo, original.forwardInfo, file: file, line: line)
-            XCTAssertEqual(rendered.media.count, original.media.count, file: file, line: line)
+    private func assertPreserved(_ input: [MessageHistoryEntry], _ output: [ChatHistoryEntry]) {
+        let msgs = output.flatMap(\.messages).sorted { $0.id.id < $1.id.id }
+        XCTAssertEqual(msgs.count, input.count)
+        for (o, r) in zip(input.map(\.message), msgs) {
+            XCTAssertTrue(r.id == o.id && r.text == o.text && r.threadId == o.threadId && r.forwardInfo == o.forwardInfo && r.media.count == o.media.count)
         }
-        XCTAssertEqual(output.filter { if case .DateEntry = $0 { return true }; return false }.count, 1, file: file, line: line)
+        XCTAssertEqual(output.filter { if case .DateEntry = $0 { return true }; return false }.count, 1)
     }
 
-    func testSavedMessagesHasNoSourceHeadersInEveryLayout() throws {
-        let input = fixture(chat: user(100, "Saved Messages"))
+    func testSourceHeaderExclusionsForumDividersAndGroupingBreaks() {
+        let saved = fixture(chat: user(100, "Saved Messages"))
         for state in [MonoforumUIState.sidebar, .vertical, .horizontal] {
-            let output = history(input, location: .peer(accountId), state: state)
-            assertMessagesPreserved(input, output)
-            XCTAssertTrue(separators(output).isEmpty, "Saved Messages inserted source headers in \(state)")
+            let out = history(saved, location: .peer(accountId), state: state)
+            assertPreserved(saved, out); XCTAssertEqual(sepCount(out), 0)
         }
-    }
-
-    func testSavedMessagesWithoutExplicitLocationStillHasNoSourceHeaders() {
-        let input = fixture(chat: user(100, "Saved Messages"))
-        XCTAssertTrue(separators(history(input, location: nil)).isEmpty)
-    }
-
-    func testRepliesAndVerificationCodesFollowTheSameIOSExclusion() {
+        XCTAssertEqual(sepCount(history(saved, location: nil)), 0)
         for id: Int64 in [708513, 1271266957, 489000] {
-            let chat = user(id, "Special chat")
-            XCTAssertTrue(separators(history(fixture(chat: chat), location: .peer(chat.id))).isEmpty)
+            let special = user(id, "Special")
+            XCTAssertEqual(sepCount(history(fixture(chat: special), location: .peer(special.id))), 0)
         }
-    }
+        let savedAlbums = fixture(chat: user(100, "Saved Messages"), album: true)
+        let savedAlbumOut = history(savedAlbums, location: .peer(accountId), album: true)
+        assertPreserved(savedAlbums, savedAlbumOut)
+        XCTAssertTrue(sepCount(savedAlbumOut) == 0 && savedAlbumOut.filter { if case .groupedPhotos = $0 { return true }; return false }.count == 2)
 
-    func testSavedMediaAlbumsPreserveMessagesWithoutSourceHeaders() {
-        let input = fixture(chat: user(100, "Saved Messages"), album: true)
-        let output = history(input, location: .peer(accountId), album: true)
-        assertMessagesPreserved(input, output)
-        XCTAssertTrue(separators(output).isEmpty)
-        XCTAssertEqual(output.filter { if case .groupedPhotos = $0 { return true }; return false }.count, 2)
-    }
+        for (chat, topicInfo) in [(channel(1000, forum: true), true), (channel(1001, forum: false), false)] {
+            let input = fixture(chat: chat, topicInfo: topicInfo)
+            let out = history(input, location: .peer(chat.id))
+            assertPreserved(input, out); XCTAssertEqual(sepCount(out), 2)
+            XCTAssertEqual(sepCount(history(input, location: .makeSaved(chat.id, threadId: 501))), 0)
+            XCTAssertEqual(sepCount(history(input, location: .peer(chat.id), state: nil)), 0)
+        }
 
-    func testForumTopicsRetainDividers() throws {
-        let chat = channel(1000, forum: true)
-        let input = fixture(chat: chat, topicInfo: true)
-        let output = history(input, location: .peer(chat.id))
-        assertMessagesPreserved(input, output)
-        XCTAssertEqual(separators(output).count, 2)
-    }
-
-    func testChannelDirectMessagesRetainSourceDividers() throws {
-        let chat = channel(1001, forum: false)
-        let input = fixture(chat: chat)
-        let output = history(input, location: .peer(chat.id))
-        assertMessagesPreserved(input, output)
-        XCTAssertEqual(separators(output).count, 2)
-    }
-
-    func testSelectedThreadAndDisabledTopicLayoutHaveNoDividers() {
-        let chat = channel(1000, forum: true)
-        let input = fixture(chat: chat, topicInfo: true)
-        XCTAssertTrue(separators(history(input, location: .makeSaved(chat.id, threadId: 501))).isEmpty)
-        XCTAssertTrue(separators(history(input, location: .peer(chat.id), state: nil)).isEmpty)
+        let direct = channel(1001, forum: false), sameInput = fixture(chat: direct, sameSender: true)
+        let separated = Array(repeating: ChatItemType.Full(rank: nil, rankType: .none, header: .normal), count: sameInput.count)
+        for bubbled in [true, false] {
+            func project(_ loc: ChatLocation, _ state: MonoforumUIState?) -> [ChatHistoryEntry] {
+                messageEntries(sameInput, location: loc, renderType: bubbled ? .bubble : .list, chatTheme: presentation, monoforumState: state, accountPeerId: accountId)
+            }
+            let visible = project(.peer(direct.id), .sidebar), hidden = project(.peer(direct.id), nil), selected = project(.makeSaved(direct.id, threadId: 501), .sidebar)
+            XCTAssertTrue(sepCount(visible) == 2 && visible.compactMap(\.itemType) == separated && sepCount(hidden) == 0 && hidden.compactMap(\.itemType) != separated && selected.compactMap(\.itemType) == hidden.compactMap(\.itemType))
+        }
     }
 }

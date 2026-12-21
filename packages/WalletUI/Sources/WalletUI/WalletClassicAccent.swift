@@ -1,31 +1,32 @@
 import Cocoa
 import ColorPalette
 import TelegramTheme
-import TGUIKit
+import LoomAppKit
+import InputDataUI
 
 var walletClassicAccent: NSColor {
     return walletDefaultAccent(for: theme.colors)
 }
 
-func walletGramColor(for palette: ColorPalette) -> NSColor {
-    return NSColor(rgb: palette.isDark ? 0x30A1F5 : 0x0088ff)
+public func walletResourceURL(_ name: String, withExtension ext: String) -> URL? {
+    return Bundle.module.url(forResource: name, withExtension: ext)
 }
 
-func walletDefaultAccent(for palette: ColorPalette) -> NSColor {
+public func walletDefaultAccent(for palette: ColorPalette) -> NSColor {
     if palette.parent == .nightAccent {
         return nightAccentPalette.accent
     }
     return palette.isDark ? darkPalette.accent : dayClassicPalette.accent
 }
 
-var walletModalTheme: ModalViewController.Theme {
-    return ModalViewController.Theme(accent: walletClassicAccent)
+var walletModalTheme: ModalTheme {
+    return ModalTheme(accent: walletClassicAccent)
 }
 
 func walletAlertPalette(_ palette: ColorPalette) -> ColorPalette {
     return palette.withAccentColor(PaletteAccentColor(walletDefaultAccent(for: palette)), disableTint: true)
 }
 
-public var walletAlertPresentation: TelegramPresentationTheme {
+var walletAlertPresentation: TelegramPresentationTheme {
     return theme.withUpdatedColors(walletAlertPalette(theme.colors))
 }

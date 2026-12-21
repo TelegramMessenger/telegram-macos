@@ -1,0 +1,47 @@
+// swift-tools-version:5.9
+
+import PackageDescription
+import Foundation
+
+let deps: [(String, String)] = [
+    ("SharedCore", "../SharedCore"),
+    ("ChatCore", "../ChatCore"),
+    ("ChatHistoryModel", "../ChatHistoryModel"),
+    ("ChatModeTypes", "../ChatModeTypes"),
+    ("HTMLBubbles", "../HTMLBubbles"),
+    ("HiddenChats", "../HiddenChats"),
+    ("InlineStickerLayer", "../InlineStickerLayer"),
+    ("InputDataUI", "../InputDataUI"),
+    ("NeuralActivityViews", "../NeuralActivityViews"),
+    ("TelegramCallsCore", "../TelegramCallsCore"),
+    ("TelegramContext", "../TelegramContext"),
+    ("TelegramMedia", "../TelegramMedia"),
+    ("TelegramTheme", "../TelegramTheme"),
+    ("TelegramUtils", "../TelegramUtils"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
+]
+
+let package = Package(
+    name: "ChatHeaderPanels",
+    platforms: [.macOS(.v10_13)],
+    products: [
+        .library(name: "ChatHeaderPanels", targets: ["ChatHeaderPanels"]),
+    ],
+    dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+    ] + deps.map { .package(name: $0.0, path: $0.1) },
+    targets: [
+        .target(
+            name: "ChatHeaderPanels",
+            dependencies: [
+                .product(name: "ChatPermissions", package: "ChatModeTypes"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PeerPresenceRefresh", package: "TelegramUtils"),
+            ] + deps.map { .product(name: $0.0, package: $0.0) },
+            path: "Sources/ChatHeaderPanels"
+        ),
+    ]
+)

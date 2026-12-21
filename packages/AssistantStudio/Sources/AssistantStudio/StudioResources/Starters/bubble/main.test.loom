@@ -1,0 +1,5 @@
+test "counts taps" {
+    tap("tap")
+    tap("tap")
+    expect(element("score").text == "2")
+}

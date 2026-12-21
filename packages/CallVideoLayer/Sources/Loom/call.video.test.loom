@@ -1,0 +1,4 @@
+test "the video fills the view its library caller sizes" {
+    expect(element("video").frame.x == 0 && element("video").frame.y == 0)
+    expect(element("video").frame.width > 0 && element("video").frame.height > 0)
+}

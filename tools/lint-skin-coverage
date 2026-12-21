@@ -1,0 +1,1201 @@
+#!/usr/bin/env python3
+import argparse
+import bisect
+import json
+import os
+import re
+import runpy
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+
+BASELINE = "tools/lint-skin-coverage.baseline.json"
+WAVES = "tools/lint-skin-coverage.waves.json"
+PLAN = "docs/loom/skins/contracts-plan.md"
+PRELUDE = "packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom"
+PRELUDE_FAMILIES = "packages/LoomTelegram/Sources/LoomTelegram/Resources/families"
+CONTRACTS = "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"
+CORE = re.compile(r"^packages/[^/]+/Sources/[^/]+/Loom/[^/]+\.loom$")
+SKIPPED = (".test.loom", ".mock.loom")
+HOST_MODULES = "packages/LoomTelegram/Sources/LoomTelegram/Resources/modules"
+HOST_SCHEME = "telegram:"
+HINT = ("Draw it with a contract component (or a prelude component until its contract exists) instead of a raw primitive in the "
+        "core screen: a skin replaces contracts, never core markup. Families and waves: " + PLAN)
+POLICY = ("Owner policy (2026-12-17): --ci fails only on raw markup in a wave marked done and on a core screen that defines a contract; "
+          "growth elsewhere is a warning. --update-baseline only lowers ceilings; --accept-growth records growth the owner approved.")
+ACCEPT_GROWTH = "python3 -B tools/lint-skin-coverage --accept-growth"
+
+LAYOUT = frozenset(("VStack", "HStack", "ZStack", "Spacer", "Group", "ScrollView", "Scroll", "List", "LazyVStack", "HList",
+                    "LazyHStack", "LazyGrid", "LazyVGrid", "Grid", "Pager", "Wrap", "Flow", "ViewThatFits"))
+DRAWING = frozenset(("Rect", "Rectangle", "Circle", "Path", "Svg", "SVG", "Text", "Span", "Image", "Divider"))
+CONTROLS = frozenset(("Button", "Toggle", "TextField", "SearchField", "TokenField", "Slider", "StepSlider", "Progress", "ProgressBar",
+                      "Spinner", "RadialProgress", "InfiniteProgress", "ArcProgress", "Segments", "SegmentedControl", "TimePicker",
+                      "ColorPicker", "CodeField", "KeyEntry"))
+CONTENT = frozenset(("Media", "MetalView", "Tilemap", "Sprite", "Scene3D", "Particles", "VoiceBlob", "Waveform", "PieChart", "Chart",
+                     "ChartPreview", "ChartLegend", "Physics", "Mesh", "Light", "Voxels", "Terrain", "Model", "GlyphGrass", "Particles3D",
+                     "NavGrid", "Panel3D", "FireTimer", "StoryRing"))
+COLOR_MODIFIERS = frozenset(("color", "colour", "fill", "foreground", "background", "tint", "hoverColor", "pressColor", "hoverTint",
+                             "pressTint", "offTint", "disabledTint", "gradient", "stroke", "colorAnimation"))
+FONT_MODIFIERS = frozenset(("font", "fontSize", "fontWeight", "fontDesign", "fontFeatures", "bold", "monospaced", "lineHeight",
+                            "letters", "smoothFonts", "underline", "strikethrough", "strikeStyle"))
+SHAPE_MODIFIERS = frozenset(("cornerRadius", "corners", "border", "borderSides", "shadow", "shadowStyle", "glass", "glassGroup", "blur",
+                             "backdrop", "blend", "mask"))
+KINDS = ("drawing", "controls", "color", "font", "shape")
+KIND_TITLES = {
+    "drawing": "drawing views (Rect, Circle, Path, Svg, Text, Span, Image, Divider)",
+    "controls": "engine controls (Button, Toggle, TextField, Slider, Spinner, Progress, Segments, ...)",
+    "color": "colour modifiers (.color, .fill, .background, .foreground, .tint, .gradient, .stroke, ...)",
+    "font": "font modifiers (.font, .bold, .monospaced, .lineHeight, .underline, ...)",
+    "shape": "shape modifiers (.cornerRadius, .border, .shadow, .glass, .blur, .mask, ...)",
+}
+SYMBOLS = ("...", "&&", "||", "=>", "==", "!=", "<=", ">=", "+=", "-=", "*=", "??", "?.", "->", "{", "}", "(", ")", "[", "]", ",",
+           ":", ".", "=", "+", "-", "*", "/", "%", "<", ">", "!", "?", "$")
+INFIX = frozenset(("??", "||", "&&", "==", "!=", "<", "<=", ">", ">=", "+", "-", "*", "/", "%"))
+GAME_ASSETS = frozenset(("pixels", "tilemap", "spritesheet"))
+TOP_KEYWORDS = frozenset(("type", "enum", "func", "async", "component", "let"))
+TRIVIA = re.compile(r"(?:[ \t\n\r\f\v;]+|//[^\n]*|/\*(?:.|\n)*?(?:\*/|\Z))+")
+IDENT = re.compile(r"(?:@|[^\W\d])[@\w]*")
+NUMBER = re.compile(r"[0-9][0-9_]*(?:\.[0-9][0-9_]*)?")
+PERCENT_END = re.compile(r"[ \t]*(?:/\*(?:.|\n)*?\*/[ \t]*)*(?:[),\]};\n]|//|\Z)")
+
+
+class LoomSyntaxError(Exception):
+    def __init__(self, message, offset):
+        super().__init__(message)
+        self.offset = offset
+
+
+def scan_interpolation(text, i):
+    regions = [1]
+    n = len(text)
+    while i < n and regions:
+        region = regions[-1]
+        c = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if isinstance(region, int):
+            if c == "(":
+                regions[-1] = region + 1
+            elif c == ")" and region > 1:
+                regions[-1] = region - 1
+            elif c == ")":
+                regions.pop()
+                if not regions:
+                    return i
+            elif text.startswith('"""', i):
+                regions.append("raw")
+                i += 2
+            elif c == '"':
+                regions.append("quoted")
+            elif c == "/" and nxt == "/":
+                regions.append("line")
+                i += 1
+            elif c == "/" and nxt == "*":
+                regions.append("block")
+                i += 1
+        elif region == "quoted":
+            if c == "\\" and nxt:
+                if nxt == "(":
+                    regions.append(1)
+                i += 1
+            elif c == '"':
+                regions.pop()
+        elif region == "raw":
+            if text.startswith('"""', i):
+                regions.pop()
+                i += 2
+        elif region == "line":
+            if c == "\n":
+                regions.pop()
+        elif region == "block":
+            if c == "*" and nxt == "/":
+                regions.pop()
+                i += 1
+        i += 1
+    return None
+
+
+def lex(text):
+    tokens = []
+    i = 0
+    n = len(text)
+    while True:
+        trivia = TRIVIA.match(text, i)
+        if trivia:
+            i = trivia.end()
+        if i >= n:
+            tokens.append(("eof", "", n))
+            return tokens
+        c = text[i]
+        if c == "/":
+            tokens.append(("sym", "/", i))
+            i += 1
+            continue
+        match = IDENT.match(text, i)
+        if match:
+            tokens.append(("id", match.group(0), i))
+            i = match.end()
+            continue
+        if c.isdigit():
+            match = NUMBER.match(text, i)
+            if not match:
+                raise LoomSyntaxError("bad number", i)
+            end = match.end()
+            if end < n and text[end] == "%" and PERCENT_END.match(text, end + 1):
+                tokens.append(("str", match.group(0) + "%", i))
+                i = end + 1
+            else:
+                tokens.append(("num", match.group(0), i))
+                i = end
+            continue
+        if text.startswith('"""', i):
+            end = text.find('"""', i + 3)
+            if end < 0:
+                raise LoomSyntaxError('unterminated """ string', i)
+            tokens.append(("str", text[i + 3:end], i))
+            i = end + 3
+            continue
+        if c == '"':
+            start = i
+            i += 1
+            while True:
+                if i >= n:
+                    raise LoomSyntaxError("unterminated string", start)
+                ch = text[i]
+                if ch == '"':
+                    i += 1
+                    break
+                if ch == "\\" and i + 1 < n:
+                    if text[i + 1] == "(":
+                        close = scan_interpolation(text, i + 2)
+                        if close is None:
+                            raise LoomSyntaxError("unterminated string", start)
+                        i = close + 1
+                    else:
+                        i += 2
+                    continue
+                i += 1
+            tokens.append(("str", text[start + 1:i - 1], start))
+            continue
+        for symbol in SYMBOLS:
+            if text.startswith(symbol, i):
+                tokens.append(("sym", symbol, i))
+                i += len(symbol)
+                break
+        else:
+            raise LoomSyntaxError(f"unexpected character {c!r}", i)
+
+
+class Parser:
+    def __init__(self, text):
+        self.tokens = lex(text)
+        self.p = 0
+        self.calls = []
+        self.modifiers = []
+        self.components = {}
+        self.imports = []
+        self.aliases = {}
+        self.component = None
+
+    @property
+    def tok(self):
+        return self.tokens[self.p]
+
+    def at(self, offset):
+        return self.tokens[min(self.p + offset, len(self.tokens) - 1)]
+
+    def sym(self, s, offset=0):
+        token = self.at(offset)
+        return token[0] == "sym" and token[1] == s
+
+    def ident_at(self, offset=0, value=None):
+        token = self.at(offset)
+        return token[0] == "id" and (value is None or token[1] == value)
+
+    def next(self):
+        if self.p < len(self.tokens) - 1:
+            self.p += 1
+
+    def fail(self, message):
+        raise LoomSyntaxError(message, self.tok[2])
+
+    def expect(self, s):
+        if not self.sym(s):
+            self.fail(f"expected {s!r}")
+        self.next()
+
+    def ident(self):
+        if self.tok[0] != "id":
+            self.fail("expected a name")
+        name = self.tok[1]
+        self.next()
+        return name
+
+    def skip_group(self):
+        opening = self.tok[1]
+        closing = {"(": ")", "[": "]", "{": "}"}[opening]
+        stack = [closing]
+        self.next()
+        while stack:
+            kind, value, _ = self.tok
+            if kind == "eof":
+                self.fail(f"expected {stack[-1]!r}")
+            if kind == "sym":
+                if value in ("(", "[", "{"):
+                    stack.append({"(": ")", "[": "]", "{": "}"}[value])
+                elif value in (")", "]", "}"):
+                    if value != stack[-1]:
+                        self.fail(f"expected {stack[-1]!r}")
+                    stack.pop()
+            self.next()
+
+    def type_name(self):
+        if self.sym("["):
+            self.skip_group()
+        else:
+            name = self.ident()
+            if name in self.aliases and self.sym(".") and self.ident_at(1):
+                self.next()
+                self.ident()
+        if self.sym("?"):
+            self.next()
+
+    def expr(self):
+        self.binary()
+        if self.sym("?"):
+            self.next()
+            self.expr()
+            self.expect(":")
+            self.expr()
+
+    def binary(self):
+        self.unary()
+        while self.tok[0] == "sym" and self.tok[1] in INFIX:
+            self.next()
+            self.unary()
+
+    def unary(self):
+        while self.sym("!") or self.sym("-") or self.ident_at(0, "await"):
+            self.next()
+        self.primary()
+        self.postfix()
+
+    def postfix(self):
+        while True:
+            if self.sym(".") and self.ident_at(1):
+                self.next()
+                self.next()
+                if self.sym("("):
+                    self.skip_group()
+            elif self.sym("?."):
+                self.next()
+                self.ident()
+            elif self.sym("["):
+                self.skip_group()
+            else:
+                return
+
+    def primary(self):
+        kind, value, _ = self.tok
+        if kind in ("num", "str"):
+            self.next()
+            return
+        if kind == "id":
+            self.next()
+            if self.sym("=>"):
+                self.next()
+                self.expr()
+            elif self.sym("("):
+                self.skip_group()
+            return
+        if self.sym("$") or self.sym("."):
+            self.next()
+            self.ident()
+            if self.sym("("):
+                self.skip_group()
+            return
+        if self.sym("("):
+            self.skip_group()
+            if self.sym("=>"):
+                self.next()
+                self.expr()
+            return
+        if self.sym("{") and self.sym("...", 1):
+            self.skip_group()
+            return
+        if self.sym("["):
+            self.skip_group()
+            return
+        self.fail("expected an expression")
+
+    def arg_list(self):
+        self.expect("(")
+        unlabeled = False
+        while not self.sym(")"):
+            if self.tok[0] == "eof":
+                self.fail("expected ')'")
+            if self.tok[0] == "id" and self.sym(":", 1):
+                self.next()
+                self.next()
+            else:
+                unlabeled = True
+            if self.sym("{"):
+                self.skip_group()
+            else:
+                self.expr()
+            if self.sym(","):
+                self.next()
+            elif not self.sym(")"):
+                self.fail("expected ',' or ')'")
+        self.next()
+        return unlabeled
+
+    def view_block(self):
+        self.expect("{")
+        while not self.sym("}"):
+            if self.tok[0] == "eof":
+                self.fail("expected '}'")
+            self.view()
+        self.next()
+
+    def modifier_list(self):
+        while self.sym(".") and self.ident_at(1):
+            self.next()
+            offset = self.tok[2]
+            name = self.ident()
+            self.modifiers.append((name, offset, self.component))
+            arguments = False
+            if self.sym("("):
+                arguments = True
+                self.arg_list()
+            if name == "mask" and not arguments and self.sym("{"):
+                self.view_block()
+                continue
+            if self.sym("{"):
+                self.skip_group()
+
+    def loop_head(self):
+        self.ident()
+        if self.sym(","):
+            self.next()
+            self.ident()
+        if not self.ident_at(0, "in"):
+            self.fail("expected 'in'")
+        self.next()
+        self.expr()
+
+    def view(self):
+        if self.ident_at(0, "if"):
+            self.next()
+            self.expr()
+            self.view_block()
+            if self.ident_at(0, "else"):
+                self.next()
+                if self.ident_at(0, "if"):
+                    self.view()
+                else:
+                    self.view_block()
+            return
+        if self.ident_at(0, "inline") and self.ident_at(1, "for"):
+            self.next()
+            self.next()
+            self.loop_head()
+            self.view_block()
+            return
+        if self.ident_at(0, "for") or self.ident_at(0, "ForEach"):
+            self.next()
+            self.loop_head()
+            if self.ident_at(0, "key") or self.ident_at(0, "id"):
+                self.next()
+                self.expr()
+            self.view_block()
+            self.modifier_list()
+            return
+        if self.ident_at(0, "slot") and self.ident_at(1):
+            self.next()
+            self.next()
+            if self.sym("("):
+                self.skip_group()
+            if self.sym("{"):
+                self.view_block()
+            return
+        if self.ident_at(0, "content") and not self.sym("(", 1):
+            self.next()
+            return
+        if (self.ident_at(0, "let") or self.ident_at(0, "var")) and self.ident_at(1) and (self.sym("=", 2) or self.sym(":", 2)):
+            self.next()
+            self.next()
+            if self.sym(":"):
+                self.next()
+                self.type_name()
+            self.expect("=")
+            self.expr()
+            return
+        offset = self.tok[2]
+        name = self.ident()
+        if name in self.aliases and self.sym(".") and self.ident_at(1):
+            self.next()
+            name += "." + self.ident()
+        self.calls.append((name, offset, self.component))
+        unlabeled = self.arg_list() if self.sym("(") else False
+        if self.sym("{"):
+            if name == "Button" and unlabeled:
+                self.skip_group()
+            else:
+                self.view_block()
+        self.modifier_list()
+
+    def parameters(self):
+        if not self.sym("("):
+            return
+        self.next()
+        while not self.sym(")"):
+            self.ident()
+            if self.sym(":"):
+                self.next()
+                self.type_name()
+            if self.sym("="):
+                self.next()
+                self.expr()
+            if self.sym(","):
+                self.next()
+            elif not self.sym(")"):
+                self.fail("expected ',' or ')'")
+        self.next()
+
+    def handler(self):
+        self.next()
+        self.ident()
+        if self.sym("("):
+            self.skip_group()
+        if not self.sym("{"):
+            self.fail("expected '{'")
+        self.skip_group()
+
+    def function(self):
+        self.next()
+        self.ident()
+        if self.sym("<"):
+            while not self.sym(">"):
+                if self.tok[0] == "eof":
+                    self.fail("expected '>'")
+                self.next()
+            self.next()
+        if not self.sym("("):
+            self.fail("expected '('")
+        self.skip_group()
+        if self.sym("->"):
+            self.next()
+            self.type_name()
+        if self.sym("{"):
+            self.skip_group()
+            return
+        self.expect("=")
+        self.expr()
+
+    def parse(self):
+        while self.tok[0] != "eof":
+            if self.ident_at(0, "export") and self.at(1)[0] == "id" and self.at(1)[1] in TOP_KEYWORDS:
+                self.next()
+                continue
+            if self.ident_at(0, "exclusive") and self.ident_at(1, "on") and self.ident_at(2) and (self.sym("(", 3) or self.sym("{", 3)):
+                self.next()
+                self.handler()
+            elif self.ident_at(0, "on") and self.ident_at(1) and (self.sym("(", 2) or self.sym("{", 2)):
+                self.handler()
+            elif self.ident_at(0, "meta") and self.ident_at(1) and self.sym("=", 2):
+                self.next()
+                self.next()
+                self.next()
+                self.expr()
+            elif (self.ident_at(0, "type") or self.ident_at(0, "enum")) and self.ident_at(1):
+                self.next()
+                self.next()
+                if not self.sym("{"):
+                    self.fail("expected '{'")
+                self.skip_group()
+            elif self.ident_at(0, "async") and self.ident_at(1, "func") and self.ident_at(2) and self.sym("(", 3):
+                self.next()
+                self.function()
+            elif self.ident_at(0, "func") and self.ident_at(1) and (self.sym("(", 2) or self.sym("<", 2)):
+                self.function()
+            elif (self.ident_at(0, "voxels") or (self.tok[0] == "id" and self.tok[1] in GAME_ASSETS)) and self.ident_at(1) and self.sym("(", 2):
+                self.next()
+                self.next()
+                self.skip_group()
+            elif self.ident_at(0, "import"):
+                self.next()
+                if self.tok[0] == "id":
+                    name = self.ident()
+                    if not self.ident_at(0, "from"):
+                        continue
+                    self.next()
+                    self.aliases[name] = self.tok[1] if self.tok[0] == "str" else ""
+                if self.tok[0] != "str":
+                    self.fail("expected library name or relative module path")
+                self.imports.append(self.tok[1])
+                self.next()
+            elif self.ident_at(0, "title") and not self.sym("(", 1):
+                self.next()
+                self.next()
+            elif self.ident_at(0, "state") or self.ident_at(0, "let") or self.ident_at(0, "var"):
+                self.next()
+                self.ident()
+                if self.sym(":"):
+                    self.next()
+                    self.type_name()
+                self.expect("=")
+                self.expr()
+                if self.ident_at(0, "from"):
+                    self.next()
+                    self.expr()
+            elif self.ident_at(0, "shader") and self.ident_at(1):
+                self.next()
+                self.next()
+                self.next()
+            elif self.ident_at(0, "component"):
+                self.next()
+                start = self.tok[2]
+                name = self.ident()
+                self.parameters()
+                self.component = name
+                self.view_block()
+                self.component = None
+                self.components[name] = (start, self.tokens[self.p - 1][2])
+            else:
+                self.view()
+        return self
+
+
+def parse_text(text):
+    return Parser(text).parse()
+
+
+def fallback_uses(text):
+    parser = Parser.__new__(Parser)
+    parser.tokens = lex(text)
+    parser.calls = []
+    parser.modifiers = []
+    parser.components = {}
+    parser.imports = []
+    parser.aliases = {}
+    tokens = parser.tokens
+    for index, (kind, value, offset) in enumerate(tokens[:-1]):
+        following = tokens[index + 1]
+        previous = tokens[index - 1] if index > 0 else ("sym", "", 0)
+        if kind == "id" and value[:1].isupper() and following[0] == "sym" and following[1] in ("(", "{"):
+            if previous not in (("sym", ".", previous[2]),) and previous[:2] not in (("id", "component"), ("id", "enum"), ("id", "type")):
+                parser.calls.append((value, offset, None))
+        if kind == "sym" and value == "." and following[0] == "id" and previous[0] == "sym" and previous[1] in (")", "}"):
+            parser.modifiers.append((following[1], following[2], None))
+    return parser
+
+
+def classify_view(name, prelude, contracts, local, modules):
+    if name in local:
+        return "local"
+    if name in modules:
+        return "module"
+    if name in contracts:
+        return "contract"
+    if name in prelude:
+        return "prelude"
+    if name in LAYOUT:
+        return "layout"
+    if name in DRAWING:
+        return "drawing"
+    if name in CONTROLS:
+        return "controls"
+    if name in CONTENT:
+        return "content"
+    return "unknown"
+
+
+def classify_modifier(name):
+    if name in COLOR_MODIFIERS:
+        return "color"
+    if name in FONT_MODIFIERS:
+        return "font"
+    if name in SHAPE_MODIFIERS:
+        return "shape"
+    return None
+
+
+def git_paths(root):
+    command = ["git", "-C", root, "-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
+               "packages/*.loom"]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode != 0:
+        raise RuntimeError("git ls-files failed: " + result.stderr.decode("utf-8", "replace").strip())
+    paths = sorted({p for p in result.stdout.decode("utf-8", "replace").split("\0") if p})
+    return [p for p in paths if CORE.match(p) and not p.endswith(SKIPPED) and os.path.isfile(os.path.join(root, p))]
+
+
+def read(root, path):
+    with open(os.path.join(root, path), encoding="utf-8", errors="replace") as handle:
+        return handle.read()
+
+
+def read_prelude(root):
+    texts = [read(root, PRELUDE)]
+    families = os.path.join(root, PRELUDE_FAMILIES)
+    for name in sorted(os.listdir(families)) if os.path.isdir(families) else []:
+        if name.endswith(".loom"):
+            texts.append(read(root, os.path.join(PRELUDE_FAMILIES, name)))
+    contracts = load_entries(root)
+    names = {name: entry.get("component", name) for name, entry in contracts.items()}
+    declared = set(re.findall(r"^component\s+(\w+)", "\n".join(texts), re.MULTILINE))
+    for name, entry in contracts.items():
+        if "base" in entry:
+            if names[name] in declared:
+                raise ValueError(f"{name}: derived contract already declared in the prelude")
+            texts.append(f"component {names[name]}() {{ {names[entry['base']]}() }}")
+    return "\n".join(texts)
+
+
+contract_tree = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "skins/contracts.py"))
+
+
+def load_entries(root):
+    try:
+        entries = contract_tree["read_contracts"](os.path.join(root, CONTRACTS))
+    except FileNotFoundError:
+        return {}
+    return entries
+
+
+def load_contracts(root):
+    return contract_tree["components"](load_entries(root))
+
+
+def line_index(text):
+    return [i for i, c in enumerate(text) if c == "\n"]
+
+
+class Document:
+    def __init__(self, path, text, parsed, error):
+        self.path = path
+        self.text = text
+        self.parsed = parsed
+        self.error = error
+        self.newlines = None
+
+    def line(self, offset):
+        if self.newlines is None:
+            self.newlines = line_index(self.text)
+        return bisect.bisect_right(self.newlines, offset - 1) + 1
+
+
+def load_documents(root, paths):
+    documents = {}
+    for path in paths:
+        text = read(root, path)
+        try:
+            parsed, error = parse_text(text), None
+        except LoomSyntaxError as failure:
+            try:
+                parsed = fallback_uses(text)
+            except LoomSyntaxError:
+                parsed = Parser.__new__(Parser)
+                parsed.calls, parsed.modifiers, parsed.components, parsed.imports, parsed.aliases = [], [], {}, [], {}
+            error = failure
+        documents[path] = Document(path, text, parsed, error)
+    return documents
+
+
+def host_module_path(module):
+    if not module.startswith(HOST_SCHEME):
+        return None
+    return os.path.join(HOST_MODULES, module[len(HOST_SCHEME):] + ".loom")
+
+
+def host_module_paths(root):
+    folder = os.path.join(root, HOST_MODULES)
+    if not os.path.isdir(folder):
+        return []
+    return sorted(os.path.join(HOST_MODULES, name) for name in os.listdir(folder) if name.endswith(".loom") and not name.endswith(SKIPPED))
+
+
+def is_module_import(module):
+    return module.startswith(".") or host_module_path(module) is not None
+
+
+def module_target(path, module):
+    host = host_module_path(module)
+    if host is not None:
+        return host
+    return os.path.normpath(os.path.join(os.path.dirname(path), module))
+
+
+def module_components(documents, path):
+    names = set()
+    seen = set()
+    pending = [path]
+    while pending:
+        current = pending.pop()
+        document = documents.get(current)
+        if document is None:
+            continue
+        for module in document.parsed.imports:
+            if not is_module_import(module):
+                continue
+            target = module_target(current, module)
+            if target in seen:
+                continue
+            seen.add(target)
+            if target in documents:
+                names.update(documents[target].parsed.components)
+                pending.append(target)
+    document = documents.get(path)
+    if document is not None:
+        for alias, module in document.parsed.aliases.items():
+            target = module_target(path, module) if is_module_import(module) else None
+            if target in documents:
+                names.update(alias + "." + name for name in documents[target].parsed.components)
+    return names
+
+
+def check_variant(document, index, name, choices):
+    tokens = document.parsed.tokens
+    if tokens[index + 1][1] != "(":
+        return
+    depth = 0
+    for i in range(index + 2, len(tokens) - 2):
+        kind, value, offset = tokens[i]
+        if kind == "sym" and value in ("(", "[", "{"):
+            depth += 1
+        elif kind == "sym" and value in (")", "]", "}"):
+            if not depth:
+                break
+            depth -= 1
+        elif not depth and kind == "id" and value == "variant" and tokens[i + 1][1] == ":":
+            kind, choice, _ = tokens[i + 2]
+            if kind == "sym" and choice == "." and i + 3 < len(tokens):
+                choice = tokens[i + 3][1]
+            elif kind != "str":
+                return
+            if choice not in choices:
+                raise ValueError(f"{document.path}:{document.line(offset)}: unknown {name} variant {choice}")
+            return
+
+
+def scan(root):
+    contracts = load_contracts(root)
+    prelude = set(parse_text(read_prelude(root)).components)
+    paths = git_paths(root)
+    documents = load_documents(root, paths)
+    modules = dict(documents)
+    modules.update(load_documents(root, host_module_paths(root)))
+    uses = []
+    calls = {}
+    shadows = []
+    for path, document in documents.items():
+        parsed = document.parsed
+        local = set(parsed.components)
+        for name, (start, _) in sorted(parsed.components.items()):
+            if name in contracts:
+                shadows.append({"path": path, "line": document.line(start), "name": name})
+        imported = module_components(modules, path)
+        positions = None
+        for name, offset, component in parsed.calls:
+            kind = classify_view(name, prelude, contracts, local, imported)
+            if kind == "contract" and (choices := contracts[name].get("allowedValues", {}).get("variant")):
+                if positions is None:
+                    positions = {token[2]: i for i, token in enumerate(parsed.tokens)}
+                check_variant(document, positions[offset], name, choices)
+            calls.setdefault(path, []).append((name, kind))
+            if kind in ("drawing", "controls"):
+                uses.append({"path": path, "line": document.line(offset), "kind": kind, "name": name, "component": component})
+        for name, offset, component in parsed.modifiers:
+            kind = classify_modifier(name)
+            if kind:
+                uses.append({"path": path, "line": document.line(offset), "kind": kind, "name": "." + name, "component": component})
+    uses.sort(key=lambda u: (u["path"], u["line"], u["kind"], u["name"]))
+    return {"documents": documents, "uses": uses, "calls": calls, "prelude": prelude, "contracts": contracts, "shadows": shadows}
+
+
+def document_key(path):
+    parts = path.split("/")
+    return parts[1] + "/" + parts[-1][:-len(".loom")]
+
+
+def load_waves(root):
+    try:
+        with open(os.path.join(root, WAVES), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return []
+    raw = data.get("waves") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        raise ValueError(f"{WAVES}: expected {{\"waves\": [entries]}}")
+    waves = []
+    for index, entry in enumerate(raw):
+        where = f"{WAVES} wave {index + 1}"
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not isinstance(entry.get("title"), str):
+            raise ValueError(f"{where}: needs an id and a title")
+        if not isinstance(entry.get("done", False), bool):
+            raise ValueError(f"{where}: done must be true or false")
+        patterns = entry.get("match")
+        if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
+            raise ValueError(f"{where}: match must be a list of regular expressions over <Package>/<screen id>")
+        try:
+            compiled = [re.compile(p) for p in patterns]
+        except re.error as error:
+            raise ValueError(f"{where}: {error}")
+        waves.append({"id": entry["id"], "title": entry["title"], "done": entry.get("done", False), "match": compiled})
+    return waves
+
+
+def wave_of(waves, path):
+    key = document_key(path)
+    for wave in waves:
+        if any(pattern.match(key) for pattern in wave["match"]):
+            return wave["id"]
+    return None
+
+
+def wave_table(waves, documents, uses):
+    rows = {wave["id"]: {"id": wave["id"], "title": wave["title"], "done": wave["done"], "documents": 0, "drawn": set(),
+                         "kinds": {kind: 0 for kind in KINDS}} for wave in waves}
+    owner = {path: wave_of(waves, path) for path in documents}
+    for path, wave in owner.items():
+        if wave:
+            rows[wave]["documents"] += 1
+    for use in uses:
+        wave = owner.get(use["path"])
+        if wave:
+            rows[wave]["kinds"][use["kind"]] += 1
+            rows[wave]["drawn"].add(use["path"])
+    table = []
+    for wave in waves:
+        row = rows[wave["id"]]
+        table.append({"id": row["id"], "title": row["title"], "done": row["done"], "documents": row["documents"],
+                      "drawing_documents": len(row["drawn"]), "total": sum(row["kinds"].values()), "kinds": row["kinds"]})
+    return table, owner
+
+
+def done_violations(waves, owner, uses):
+    done = {wave["id"] for wave in waves if wave["done"]}
+    return [use for use in uses if owner.get(use["path"]) in done]
+
+
+def counts_of(uses):
+    files = {}
+    for use in uses:
+        found = files.setdefault(use["path"], {})
+        found[use["kind"]] = found.get(use["kind"], 0) + 1
+    return {path: dict(sorted(found.items())) for path, found in sorted(files.items())}
+
+
+def kind_totals(files):
+    totals = {kind: 0 for kind in KINDS}
+    for found in files.values():
+        for kind, count in found.items():
+            totals[kind] = totals.get(kind, 0) + count
+    return totals
+
+
+def load_baseline(root):
+    try:
+        with open(os.path.join(root, BASELINE), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return None
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict) or not all(isinstance(v, dict) and all(isinstance(n, int) for n in v.values()) for v in files.values()):
+        raise ValueError(f"{BASELINE}: \"files\" must map a path to {{kind: count}}")
+    unknown = sorted({kind for found in files.values() for kind in found} - set(KINDS))
+    if unknown:
+        raise ValueError(f"{BASELINE}: unknown kinds {', '.join(unknown)}")
+    totals = kind_totals(files)
+    if data.get("total") != sum(totals.values()) or data.get("kinds") != totals:
+        raise ValueError(f"{BASELINE}: \"total\" and \"kinds\" don't add up to \"files\"; change it only with --update-baseline")
+    return files
+
+
+def write_baseline(root, files):
+    files = {path: {kind: n for kind, n in sorted(found.items()) if n > 0} for path, found in sorted(files.items())}
+    files = {path: found for path, found in files.items() if found}
+    totals = kind_totals(files)
+    lines = ["{", f"  \"total\": {sum(totals.values())},", "  \"kinds\": {"]
+    for index, kind in enumerate(KINDS):
+        lines.append(f"    {json.dumps(kind)}: {totals[kind]}{',' if index + 1 < len(KINDS) else ''}")
+    lines.append("  },")
+    lines.append("  \"files\": {")
+    paths = list(files)
+    for index, path in enumerate(paths):
+        lines.append(f"    {json.dumps(path)}: {json.dumps(files[path])}{',' if index + 1 < len(paths) else ''}")
+    lines.append("  }")
+    lines.append("}")
+    with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
+
+
+def evaluate(uses, ceilings):
+    current = counts_of(uses)
+    new = []
+    for path, found in current.items():
+        for kind, count in found.items():
+            ceiling = ceilings.get(path, {}).get(kind, 0)
+            if count > ceiling:
+                new.append({"path": path, "kind": kind, "uses": count, "ceiling": ceiling})
+    fixed = 0
+    for path, found in ceilings.items():
+        for kind, ceiling in found.items():
+            fixed += max(0, ceiling - current.get(path, {}).get(kind, 0))
+    return current, new, fixed
+
+
+def update(root, current, ceilings, accept_new):
+    if ceilings is None:
+        write_baseline(root, current)
+        return None
+    if not accept_new:
+        kept = {}
+        for path, found in ceilings.items():
+            for kind, ceiling in found.items():
+                count = min(ceiling, current.get(path, {}).get(kind, 0))
+                if count:
+                    kept.setdefault(path, {})[kind] = count
+        write_baseline(root, kept)
+        return None
+    before = kind_totals(ceilings)
+    after = kind_totals(current)
+    grown = [f"{kind} {before.get(kind, 0)} -> {after[kind]}" for kind in KINDS if after[kind] > before.get(kind, 0)]
+    if grown:
+        return ("--accept-new records moved uses (a renamed or split screen) only; these totals would grow: " + ", ".join(grown)
+                + ". Growth the owner approved is recorded with --accept-growth")
+    write_baseline(root, current)
+    return None
+
+
+def accept_growth(root, uses, ceilings):
+    _, raised, _ = evaluate(uses, ceilings or {})
+    before = kind_totals(ceilings or {})
+    write_baseline(root, counts_of(uses))
+    return raised, before
+
+
+def print_raised(raised, before, after):
+    print(f"--accept-growth raised {plural(len(raised), 'ceiling')} in {BASELINE} (owner-approved growth):")
+    for entry in raised:
+        print(f"  {entry['path']}: {entry['kind']} {entry['ceiling']} -> {entry['uses']}")
+    grown = [f"{kind} {before.get(kind, 0)} -> {after[kind]}" for kind in KINDS if after[kind] > before.get(kind, 0)]
+    if grown:
+        print("  totals: " + ", ".join(grown))
+
+
+def package_of(path):
+    return path.split("/")[1]
+
+
+def component_usage(result):
+    usage = {}
+    for path, calls in result["calls"].items():
+        for name, kind in calls:
+            if kind not in ("prelude", "contract", "module"):
+                continue
+            entry = usage.setdefault(name, {"kind": kind, "calls": 0, "documents": set()})
+            entry["calls"] += 1
+            entry["documents"].add(path)
+    return usage
+
+
+def inventory(result):
+    documents = result["documents"]
+    per_document = {}
+    for path, document in documents.items():
+        row = {"raw": {kind: 0 for kind in KINDS}, "calls": {}}
+        for name, kind in result["calls"].get(path, []):
+            row["calls"][kind] = row["calls"].get(kind, 0) + 1
+        per_document[path] = row
+    for use in result["uses"]:
+        per_document[use["path"]]["raw"][use["kind"]] += 1
+    usage = component_usage(result)
+    unknown = {}
+    for path, calls in result["calls"].items():
+        for name, kind in calls:
+            if kind == "unknown":
+                unknown.setdefault(name, set()).add(path)
+    raw_names = {}
+    for use in result["uses"]:
+        raw_names[use["name"]] = raw_names.get(use["name"], 0) + 1
+    return {
+        "documents": len(documents),
+        "parse_failures": {path: f"{document.line(document.error.offset)}: {document.error}" for path, document in documents.items() if document.error},
+        "prelude_components": len(result["prelude"]),
+        "contracts": sorted(result["contracts"]),
+        "bases": {name: entry["base"] for name, entry in result["contracts"].items() if "base" in entry},
+        "component_usage": {name: {"kind": e["kind"], "calls": e["calls"], "documents": len(e["documents"])}
+                            for name, e in sorted(usage.items(), key=lambda item: (-len(item[1]["documents"]), item[0]))},
+        "unused_prelude": sorted(result["prelude"] - set(usage)),
+        "unknown_calls": {name: len(paths) for name, paths in sorted(unknown.items())},
+        "raw_names": dict(sorted(raw_names.items(), key=lambda item: -item[1])),
+        "per_document": per_document,
+    }
+
+
+def plural(count, word):
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+def summary_line(totals, limits, documents, files):
+    parts = ", ".join(f"{kind} {totals[kind]}" for kind in KINDS)
+    return f"skin coverage: {sum(totals.values())} raw visual uses in {files} of {documents} core documents ({parts}; ceiling {sum(limits.values())})"
+
+
+def package_table(uses):
+    table = {}
+    for use in uses:
+        row = table.setdefault(package_of(use["path"]), {kind: 0 for kind in KINDS})
+        row[use["kind"]] += 1
+    return sorted(((package, sum(row.values()), row) for package, row in table.items()), key=lambda item: (-item[1], item[0]))
+
+
+def print_waves(table):
+    print()
+    print(f"  {'wave':<10} {'title':<64} {'docs':>5} {'raw docs':>8} {'raw':>6}  " + "  ".join(f"{kind:>8}" for kind in KINDS))
+    for row in table:
+        title = row["title"] + (" (done)" if row["done"] else "")
+        print(f"  {row['id']:<10} {title:<64} {row['documents']:>5} {row['drawing_documents']:>8} {row['total']:>6}  "
+              + "  ".join(f"{row['kinds'][kind]:>8}" for kind in KINDS))
+
+
+def print_human(result, current, ceilings, warnings, fixed, seconds, args):
+    uses = result["uses"]
+    documents = result["documents"]
+    totals = kind_totals(current)
+    limits = kind_totals(ceilings)
+    failures = [d for d in documents.values() if d.error]
+    if not args.ci:
+        print(f"lint-skin-coverage: {sum(totals.values())} raw visual uses in {len(current)} of {len(documents)} core documents, in {seconds:.2f} s")
+        print(f"  {'kind':<92} {'uses':>6}  {'ceiling':>7}")
+        for kind in KINDS:
+            print(f"    {KIND_TITLES[kind]:<90} {totals[kind]:>6}  {limits.get(kind, 0):>7}")
+        print(f"  contracts in {CONTRACTS}: {len(result['contracts'])}")
+    if failures:
+        print(f"{plural(len(failures), 'document')} the parser can't read; counted by tokens instead:")
+        for document in failures:
+            print(f"  {document.path}:{document.line(document.error.offset)}: {document.error}")
+    if args.packages:
+        print()
+        print(f"  {'package':<26} {'total':>6}  " + "  ".join(f"{kind:>8}" for kind in KINDS))
+        for package, count, row in package_table(uses)[:args.packages]:
+            print(f"  {package:<26} {count:>6}  " + "  ".join(f"{row[kind]:>8}" for kind in KINDS))
+    if args.documents:
+        print()
+        ranked = sorted(current.items(), key=lambda item: (-sum(item[1].values()), item[0]))[:args.documents]
+        for path, found in ranked:
+            print(f"  {sum(found.values()):>5}  {path}  " + ", ".join(f"{kind} {n}" for kind, n in found.items()))
+    if args.waves:
+        print_waves(result["waves"])
+    if args.all:
+        print()
+        for use in uses:
+            if args.kind and use["kind"] not in args.kind:
+                continue
+            where = f" in {use['component']}" if use["component"] else ""
+            print(f"  {use['path']}:{use['line']}: [{use['kind']}] {use['name']}{where}")
+    print(summary_line(totals, limits, len(documents), len(current)))
+    if warnings:
+        print(f"\nWarning: raw visual markup grew in core screens outside done waves (over {BASELINE}); this doesn't fail the lint:")
+        for entry in warnings:
+            path, kind = entry["path"], entry["kind"]
+            print(f"  {path}: {kind} {plural(entry['uses'], 'use')}, ceiling {entry['ceiling']}")
+            for use in uses:
+                if use["path"] == path and use["kind"] == kind:
+                    print(f"    {path}:{use['line']}: {use['name']}")
+        print(HINT)
+        print(POLICY + " Record approved growth with " + ACCEPT_GROWTH + ".")
+    if result["shadows"]:
+        print(f"\nCore documents that define a contract component (the screen bypasses every skin; call the contract from {CONTRACTS} instead):")
+        for shadow in result["shadows"]:
+            print(f"  {shadow['path']}:{shadow['line']}: component {shadow['name']}")
+    if result["done_violations"]:
+        print(f"\nRaw visual markup in a wave marked done in {WAVES} (its screens draw only through contracts):")
+        for use in result["done_violations"]:
+            print(f"  {use['path']}:{use['line']}: {use['name']}")
+    if fixed:
+        print(f"\n{plural(fixed, 'use')} fewer than the baseline; run python3 -B tools/lint-skin-coverage --update-baseline to lower the ceiling")
+    if not result["done_violations"] and not result["shadows"]:
+        print("skin coverage ok" + (f" ({plural(len(warnings), 'growth warning')})" if warnings else ""))
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="tools/lint-skin-coverage",
+                                     description="Raw visual markup in core Loom screens that a skin can't replace: drawing views (Rect, Text, "
+                                                 "Image, Svg, Path, ...), engine controls and colour, font and shape modifiers used directly in "
+                                                 "packages/*/Sources/*/Loom/*.loom (contract implementations live in the prelude and skins/, "
+                                                 "outside it; a core document may not define a contract component). " + POLICY + " "
+                                                 "Contract families and the wave plan: " + PLAN)
+    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), help="repository root (default: this checkout)")
+    parser.add_argument("--ci", action="store_true", help="terse output; exit 1 on raw uses in a wave marked done or a core screen that defines a "
+                                                          "contract; growth elsewhere prints a warning and exits 0")
+    parser.add_argument("--json", action="store_true", help="machine-readable summary")
+    parser.add_argument("--inventory", action="store_true", help="with --json: component usage per prelude component and raw and call counts per document")
+    parser.add_argument("--waves", action="store_true", help="raw uses per migration wave (" + WAVES + ")")
+    parser.add_argument("--all", action="store_true", help="also list every raw use")
+    parser.add_argument("--kind", action="append", choices=KINDS, help="with --all: only this kind (repeatable)")
+    parser.add_argument("--packages", type=int, nargs="?", const=40, default=0, metavar="N", help="rank packages by raw uses (default 40 rows)")
+    parser.add_argument("--documents", type=int, nargs="?", const=40, default=0, metavar="N", help="rank documents by raw uses (default 40 rows)")
+    parser.add_argument("--update-baseline", action="store_true", help="lower the baseline to the current counts, never raise it (creates it on the first run)")
+    parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record moved uses; never lets a kind's total grow (owner review)")
+    parser.add_argument("--accept-growth", action="store_true", help="owner-approved growth only: set the baseline to the current counts, raising "
+                                                                     "ceilings, and print every ceiling it raised")
+    args = parser.parse_args(argv)
+    root = os.path.abspath(args.root)
+    started = time.time()
+    try:
+        result = scan(root)
+        ceilings = load_baseline(root)
+        waves = load_waves(root)
+    except (RuntimeError, ValueError, OSError, LoomSyntaxError) as error:
+        print(f"error: {error}")
+        return 1
+    result["waves"], owner = wave_table(waves, result["documents"], result["uses"])
+    result["done_violations"] = done_violations(waves, owner, result["uses"])
+    current = counts_of(result["uses"])
+    raised = None
+    if args.accept_growth:
+        raised, before = accept_growth(root, result["uses"], ceilings)
+        ceilings = load_baseline(root)
+        if not args.json:
+            print_raised(raised, before, kind_totals(ceilings))
+    elif args.update_baseline:
+        refusal = update(root, current, ceilings, args.accept_new)
+        if refusal:
+            print(f"error: {refusal}")
+            return 1
+        ceilings = load_baseline(root)
+    elif ceilings is None:
+        print(f"error: {BASELINE} is missing; run python3 -B tools/lint-skin-coverage --update-baseline to create it")
+        return 1
+    current, new, fixed = evaluate(result["uses"], ceilings)
+    done = {wave["id"] for wave in waves if wave["done"]}
+    warnings = [entry for entry in new if owner.get(entry["path"]) not in done]
+    seconds = time.time() - started
+    if args.json:
+        totals = kind_totals(current)
+        limits = kind_totals(ceilings)
+        output = {"total": sum(totals.values()), "ceiling": sum(limits.values()), "kinds": totals, "files": len(current),
+                  "documents": len(result["documents"]), "contracts": len(result["contracts"]),
+                  "packages": [{"package": package, "total": count, "kinds": row} for package, count, row in package_table(result["uses"])],
+                  "parse_failures": sorted(path for path, d in result["documents"].items() if d.error),
+                  "waves": result["waves"],
+                  "done_violations": [{"path": u["path"], "line": u["line"], "name": u["name"]} for u in result["done_violations"]],
+                  "shadowed_contracts": result["shadows"],
+                  "new": new, "growth_warnings": warnings, "fixed": fixed, "hint": HINT, "policy": POLICY, "seconds": round(seconds, 3)}
+        if raised is not None:
+            output["raised"] = raised
+        if args.inventory:
+            output["inventory"] = inventory(result)
+        json.dump(output, sys.stdout, indent=2)
+        print()
+    else:
+        print_human(result, current, ceilings, warnings, fixed, seconds, args)
+    return 1 if result["done_violations"] or result["shadows"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

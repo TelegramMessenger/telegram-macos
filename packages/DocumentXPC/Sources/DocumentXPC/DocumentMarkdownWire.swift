@@ -46,8 +46,8 @@ enum DocumentMarkdownWire {
 
     static func decode(_ data: Data) -> DocumentMarkdownText? {
         guard data.count <= DocumentLimits.maximumReplyBytes, data.starts(with: magic) else { return nil }
-        return try? data.withUnsafeBytes { bytes in
-            var reader = DocumentWireReader(data: data, bytes: bytes)
+        do {
+            var reader = DocumentWireReader(data: data)
             let text = try reader.string(limit: 1_600_000)
             let count = try reader.integer()
             guard count <= 20_000, count <= (data.count - reader.offset) / 16 else { throw DocumentWireError.invalid }
@@ -89,6 +89,6 @@ enum DocumentMarkdownWire {
             let result = DocumentMarkdownText(text: text, runs: runs)
             guard reader.offset == data.count, result.isValid else { throw DocumentWireError.invalid }
             return result
-        }
+        } catch { return nil }
     }
 }

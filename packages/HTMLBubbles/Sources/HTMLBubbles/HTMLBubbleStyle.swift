@@ -1,6 +1,5 @@
 import Cocoa
-import IdentifiedEquatable
-import TGUIKit
+import Strings
 import ColorPalette
 import TelegramTheme
 import WidgetSandbox
@@ -26,9 +25,38 @@ public enum HTMLBubbleStyle {
     public static func appearance(theme: TelegramPresentationTheme, incoming: Bool) -> HTMLBubbleAppearance {
         let bubbled = theme.bubbled
         let palette = theme.colors
-        let text = theme.chat.textColor(incoming, bubbled)
-        let gray = theme.chat.grayText(incoming, bubbled)
-        let link = theme.chat.linkColor(incoming, bubbled)
+        let text = theme.chat.bubble(incoming, bubbled).text
+        let gray = theme.chat.bubble(incoming, bubbled).grayText
+        let link = theme.chat.bubble(incoming, bubbled).link
+
+        let tokens: [(String, String)] = [
+            ("BLUEH", css(palette.accent.blended(withFraction: 0.15, of: .black) ?? palette.accent)),
+            ("BLUE", css(palette.accent)),
+            ("CARD", css(palette.background)),
+            ("BORDER", css(palette.border)),
+            ("FG", css(palette.text)),
+            ("MUTED", css(palette.grayText)),
+            ("SEP", css(palette.border)),
+            ("GREEN", css(palette.greenUI)),
+            ("RED", css(palette.redUI)),
+            ("ORANGE", css(palette.peerAvatarOrangeTop)),
+            ("PURPLE", css(palette.peerAvatarVioletTop)),
+            ("TEAL", css(palette.peerAvatarCyanTop)),
+            ("KBD", css(palette.background)),
+        ]
+        let widgetTheme = self.widgetTheme(chat: theme.chat, palette: theme.colors, bubbled: theme.bubbled, fontSize: theme.fontSize, incoming: incoming)
+        let widgetKey = widgetTheme.params.sorted { $0.key < $1.key }.map { $0.value }.joined(separator: ",")
+        let selectionBackground = flatten(theme.chat.bubble(incoming, bubbled).bubbleBackground, over: palette.background)
+        let selectionColor = selectionOverlayColor(theme.chat.bubble(incoming, bubbled).selectText, over: selectionBackground)
+        let key = css(selectionColor, alpha: selectionColor.alphaComponent) + "|" + tokens.map { $0.1 }.joined(separator: ",") + "|\(css(text))|\(css(gray))|\(css(link))|\(theme.fontSize)|\(palette.isDark)|\(incoming)|\(widgetKey)"
+
+        lock.lock()
+        if let cached = cache[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
         let fontSize = Int(theme.fontSize.rounded())
 
         let base = [
@@ -56,34 +84,6 @@ public enum HTMLBubbleStyle {
             ".widget > *:last-child { margin-bottom: 0; }",
         ].joined(separator: "\n")
 
-        let tokens: [(String, String)] = [
-            ("BLUEH", css(palette.accent.blended(withFraction: 0.15, of: .black) ?? palette.accent)),
-            ("BLUE", css(palette.accent)),
-            ("CARD", css(palette.background)),
-            ("BORDER", css(palette.border)),
-            ("FG", css(palette.text)),
-            ("MUTED", css(palette.grayText)),
-            ("SEP", css(palette.border)),
-            ("GREEN", css(palette.greenUI)),
-            ("RED", css(palette.redUI)),
-            ("ORANGE", css(palette.peerAvatarOrangeTop)),
-            ("PURPLE", css(palette.peerAvatarVioletTop)),
-            ("TEAL", css(palette.peerAvatarCyanTop)),
-            ("KBD", css(palette.background)),
-        ]
-        let widgetTheme = self.widgetTheme(chat: theme.chat, palette: theme.colors, bubbled: theme.bubbled, fontSize: theme.fontSize, incoming: incoming)
-        let widgetKey = widgetTheme.params.sorted { $0.key < $1.key }.map { $0.value }.joined(separator: ",")
-        let selectionBackground = flatten(theme.chat.bubbleBackgroundColor(incoming, bubbled), over: palette.background)
-        let selectionColor = selectionOverlayColor(theme.chat.selectText(incoming, bubbled), over: selectionBackground)
-        let key = css(selectionColor, alpha: selectionColor.alphaComponent) + "|" + tokens.map { $0.1 }.joined(separator: ",") + "|\(css(text))|\(css(gray))|\(css(link))|\(theme.fontSize)|\(palette.isDark)|\(incoming)|\(widgetKey)"
-
-        lock.lock()
-        if let cached = cache[key] {
-            lock.unlock()
-            return cached
-        }
-        lock.unlock()
-
         var kit = kitTemplate
         for (token, value) in tokens {
             kit = kit.replacingOccurrences(of: token, with: value)
@@ -108,17 +108,17 @@ public enum HTMLBubbleStyle {
     }
 
     static func widgetTheme(chat: TelegramChatColors, palette: ColorPalette, bubbled: Bool, fontSize: CGFloat, incoming: Bool) -> WidgetTheme {
-        let background = chat.bubbleBackgroundColor(incoming, bubbled)
+        let background = chat.bubble(incoming, bubbled).bubbleBackground
         let opaque = flatten(background, over: palette.background)
         let bg = hex(opaque, over: opaque)
-        let text = hex(chat.textColor(incoming, bubbled), over: opaque)
-        let hint = hex(chat.grayText(incoming, bubbled), over: opaque)
-        let link = chat.linkColor(incoming, bubbled)
+        let text = hex(chat.bubble(incoming, bubbled).text, over: opaque)
+        let hint = hex(chat.bubble(incoming, bubbled).grayText, over: opaque)
+        let link = chat.bubble(incoming, bubbled).link
         let linkHex = hex(link, over: opaque)
-        let accent = incoming || !bubbled ? palette.accent : chat.activityColor(incoming, bubbled)
+        let accent = incoming || !bubbled ? palette.accent : chat.bubble(incoming, bubbled).activity
         let button = hex(accent, over: opaque)
         let buttonText = incoming || !bubbled ? hex(palette.underSelectedColor, over: palette.accent) : bg
-        let separator = incoming || !bubbled ? palette.border : chat.grayText(incoming, bubbled).withAlphaComponent(0.3)
+        let separator = incoming || !bubbled ? palette.border : chat.bubble(incoming, bubbled).grayText.withAlphaComponent(0.3)
         let params: [String: String] = [
             "bg_color": bg,
             "text_color": text,
@@ -129,7 +129,7 @@ public enum HTMLBubbleStyle {
             "secondary_bg_color": hex(link.withAlphaComponent(0.1), over: opaque),
             "accent_text_color": linkHex,
             "subtitle_text_color": hint,
-            "destructive_text_color": hex(chat.redUI(incoming, bubbled), over: opaque),
+            "destructive_text_color": hex(chat.bubble(incoming, bubbled).redUI, over: opaque),
             "section_bg_color": bg,
             "section_header_text_color": hint,
             "section_separator_color": hex(separator, over: opaque),

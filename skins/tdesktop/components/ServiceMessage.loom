@@ -1,0 +1,22 @@
+component ServiceMessage(l, ins = 0) {
+    if l.t == "topicBackdrop" {
+        TopicPill(row: l.s, frame: [l.x, l.y, l.w, l.h], style: l.s.style)
+    } else if l.t == "topicChevron" {
+        TopicChevron(frame: [l.x, l.y, l.w, l.h], ink: l.s)
+    } else if l.t == "pill" {
+        ServiceTextBackdrop(l: l)
+    } else if l.t == "blur" {
+        Rect().background("serviceBackground").frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y)
+    } else if l.t == "blurMask" || l.t == "flip" {
+        ZStack(alignment: .topLeading) {
+            Rect().background("serviceBackground").frame(width: l.w, height: l.h)
+        }.frame(width: l.w, height: l.h).clip().mask {
+            ZStack(alignment: .topLeading) {
+                Image(l.t == "flip" ? l.s : l.m).contentMode("stretch")
+                    .frame(width: l.t == "flip" ? l.w : l.mw, height: l.t == "flip" ? l.h : l.mh).scale(x: 1, y: -1)
+            }.frame(width: l.w, height: l.h)
+        }.offset(x: l.x, y: l.y)
+    } else {
+        BuiltIn()
+    }
+}

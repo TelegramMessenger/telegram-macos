@@ -24,19 +24,17 @@ enum DocumentWallpaperWire {
 
     static func decodeInput(_ data: Data) -> DocumentWallpaperInput? {
         guard data.count <= DocumentLimits.maximumInputBytes, data.starts(with: inputMagic) else { return nil }
-        return data.withUnsafeBytes { bytes in
-            var reader = DocumentWireReader(data: data, bytes: bytes)
-            do {
-                let width = try reader.number(), height = try reader.number(), scale = try reader.number(), render = try reader.integer()
-                guard render <= 1 else { return nil }
-                let xml = try reader.content(limit: 8 * 1024 * 1024)
-                let pixels = try reader.content(limit: DocumentTextAttachment.maximumBytes + 128)
-                let pattern = pixels.isEmpty ? nil : DocumentImageWire.decodePreview(pixels)
-                guard reader.offset == bytes.count, pixels.isEmpty || pattern != nil else { return nil }
-                let input = DocumentWallpaperInput(data: xml, size: CGSize(width: width, height: height), pattern: pattern, render: render == 1, scale: CGFloat(scale))
-                return input.isValid ? input : nil
-            } catch { return nil }
-        }
+        var reader = DocumentWireReader(data: data)
+        do {
+            let width = try reader.number(), height = try reader.number(), scale = try reader.number(), render = try reader.integer()
+            guard render <= 1 else { return nil }
+            let xml = try reader.content(limit: 8 * 1024 * 1024)
+            let pixels = try reader.content(limit: DocumentTextAttachment.maximumBytes + 128)
+            let pattern = pixels.isEmpty ? nil : DocumentImageWire.decodePreview(pixels)
+            guard reader.offset == data.count, pixels.isEmpty || pattern != nil else { return nil }
+            let input = DocumentWallpaperInput(data: xml, size: CGSize(width: width, height: height), pattern: pattern, render: render == 1, scale: CGFloat(scale))
+            return input.isValid ? input : nil
+        } catch { return nil }
     }
 
     static func encode(_ result: DocumentWallpaperResult) -> Data? {
@@ -60,17 +58,15 @@ enum DocumentWallpaperWire {
 
     static func decodeResult(_ data: Data) -> DocumentWallpaperResult? {
         guard data.count <= DocumentLimits.maximumReplyBytes, data.starts(with: resultMagic) else { return nil }
-        return data.withUnsafeBytes { bytes in
-            var reader = DocumentWireReader(data: data, bytes: bytes)
-            do {
-                let pixels = try reader.content(limit: DocumentTextAttachment.maximumBytes + 128)
-                let slots = try reader.content(limit: 2 * 1024 * 1024)
-                let image = pixels.isEmpty ? nil : DocumentImageWire.decodePreview(pixels)
-                let metadata = slots.isEmpty ? nil : try? JSONDecoder().decode(DocumentWallpaperMetadata.self, from: slots)
-                guard reader.offset == bytes.count, pixels.isEmpty || image != nil, slots.isEmpty || metadata != nil else { return nil }
-                let result = DocumentWallpaperResult(image: image, metadata: metadata)
-                return result.isValid ? result : nil
-            } catch { return nil }
-        }
+        var reader = DocumentWireReader(data: data)
+        do {
+            let pixels = try reader.content(limit: DocumentTextAttachment.maximumBytes + 128)
+            let slots = try reader.content(limit: 2 * 1024 * 1024)
+            let image = pixels.isEmpty ? nil : DocumentImageWire.decodePreview(pixels)
+            let metadata = slots.isEmpty ? nil : try? JSONDecoder().decode(DocumentWallpaperMetadata.self, from: slots)
+            guard reader.offset == data.count, pixels.isEmpty || image != nil, slots.isEmpty || metadata != nil else { return nil }
+            let result = DocumentWallpaperResult(image: image, metadata: metadata)
+            return result.isValid ? result : nil
+        } catch { return nil }
     }
 }

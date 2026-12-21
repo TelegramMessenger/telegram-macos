@@ -1,20 +1,17 @@
-import Cocoa
-import TGUIKit
-import Postbox
-import TelegramCore
 import SwiftSignalKit
 import TelegramCallsCore
-import TelegramMediaUtils
+import TelegramMedia
 import TelegramVoip
 import TgVoipWebrtc
 import TelegramContext
-import AlertsUI
 import CallsUI
 import CallVideoLayer
+import LoomCore
+import LoomUI
 
 func installCallsCoreUIHooks() {
     installCallsCoreHooks(.init(presentScreenCapturePicker: { devices, microIsOff, context, select in
-        presentDesktopCapturerWindow(mode: .screencast, select: select, devices: devices, microIsOff: microIsOff, context: context)
+        presentDesktopCapturerWindow(mode: .screencast, select: select, devices: devices, microIsOff: microIsOff, context: context)?.window
     }, showCall: { session in
         appDelegate?.sharedApplicationContextValue?.sharedContext.showCall(with: session)
         observeAIAssistantCall(session)
@@ -29,16 +26,8 @@ func installCallsCoreUIHooks() {
             preconditionFailure("devicesContext requires a concrete SharedAccountContext")
         }
         return sharedContext.devicesContext
-    }, alert: { window, info in
-        alert(for: window, info: info)
-    }, verifyAlert: { window, information, ok, cancel, option, handler in
-        verifyAlert_button(for: window, information: information, ok: ok, cancel: cancel, option: option, successHandler: { result in
-            if case .thrid = result {
-                handler(true)
-            } else {
-                handler(false)
-            }
-        })
+    }, notice: { window, event, arguments, onResult in
+        showCallNotice(event, arguments, for: window, onResult: onResult)
     }, isCallVideoOptimized: {
         CallVideoTuning.isOptimized
     }, makeMetalVideoSource: { stream in
@@ -47,23 +36,23 @@ func installCallsCoreUIHooks() {
         guard let videoSource = source as? VideoSource else {
             return nil
         }
-        let videoView = MetalVideoMakeView(videoSource: videoSource)
-        return PresentationCallVideoView(holder: videoView, view: videoView, setOnFirstFrameReceived: { [weak videoView] f in
-            videoView?.firstFrameRendered = {
+        let video = MetalVideoMakeVideo(videoSource: videoSource)
+        return PresentationCallVideoView(holder: video, view: MetalVideoMakeView(video), setOnFirstFrameReceived: { [weak video] f in
+            video?.firstFrameRendered = {
                 f?(0)
             }
         }, getOrientation: {
             .rotation0
         }, getAspect: {
             return 0
-        }, setVideoContentMode: { [weak videoView] gravity in
-            videoView?.setGravity(gravity)
+        }, setVideoContentMode: { [weak video] gravity in
+            video?.setGravity(gravity)
         }, setOnOrientationUpdated: { _ in
         }, setOnIsMirroredUpdated: { _ in
-        }, setIsPaused: { [weak videoView] paused in
-            videoView?.isPaused = paused
-        }, renderToSize: { [weak videoView] size, animated in
-            videoView?.updateLayout(size: size, transition: animated ? .animated(duration: 0.3, curve: .easeOut) : .immediate)
+        }, setIsPaused: { [weak video] paused in
+            video?.isPaused = paused
+        }, renderToSize: { [weak video] size, animated in
+            video?.resize(to: size, curve: animated ? LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0) : nil)
         })
     }))
 }

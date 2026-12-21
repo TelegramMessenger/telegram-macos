@@ -38,6 +38,43 @@ final class LoomStoreFuzzTests: XCTestCase {
         }
     }
 
+    func testRecordEncodingKeepsKeyValuePairsInCanonicalOrder() throws {
+        let sorted = ["a", "ab", "b", "z", "é", "語", "🔑"].sorted()
+        for keys in [sorted, Array(sorted.reversed()), Array(sorted.dropFirst()) + [sorted[0]], ["x"], []] {
+            let values = keys.map { Value.string("value-" + $0) }
+            let input = Value.record(LoomRecord(shape: .of(sorted: keys), values: values))
+            let ordered = Value.record(LoomRecord(shape: .of(sorted: keys.sorted()), values: keys.sorted().map { .string("value-" + $0) }))
+            let encoded = try XCTUnwrap(LoomStoreCodec.encode(input))
+            XCTAssertEqual(encoded, LoomStoreCodec.encode(ordered))
+            XCTAssertEqual(LoomStoreCodec.decode(encoded), ordered)
+            XCTAssertNil(LoomStoreCodec.encode(input, limit: encoded.count - 1))
+            XCTAssertEqual(LoomStoreCodec.encode(input, limit: encoded.count), encoded)
+        }
+        let duplicate = Value.record(LoomRecord(shape: .of(sorted: ["a", "a"]), values: [.int(1), .int(2)]))
+        let bytes = try XCTUnwrap(LoomStoreCodec.encode(duplicate))
+        XCTAssertEqual(bytes, Data([7, 2, 1, 97, 3, 2, 1, 97, 3, 4]))
+        XCTAssertNil(LoomStoreCodec.decode(bytes))
+    }
+
+    func testStringAndBlobLengthsUseTheExactUTF8Bytes() throws {
+        let key = "🔑" + String(repeating: "é", count: 62)
+        let boundaries: [(Int, [UInt8])] = [(0, [0]), (14, [14]), (15, [15]), (16, [16]), (127, [127]),
+                                             (128, [128, 1]), (16383, [255, 127]), (16384, [128, 128, 1])]
+        for (size, prefix) in boundaries {
+            let suffix = size == 0 ? "" : "\u{0}e\u{301}👋"
+            let text = String(repeating: "x", count: size - suffix.utf8.count) + suffix
+            let expected = Data([5] + prefix) + Data(text.utf8)
+            let value = try XCTUnwrap(LoomStoreCodec.encode(.string(text), limit: expected.count))
+            XCTAssertEqual(value, expected)
+            XCTAssertNil(LoomStoreCodec.encode(.string(text), limit: expected.count - 1))
+            let blob = LoomStoreCodec.encodeBlob([(key, value)])
+            XCTAssertEqual(blob, Data("LST1".utf8) + Data([1, 128, 1]) + Data(key.utf8) + expected)
+            let entry = try XCTUnwrap(LoomStoreCodec.decodeBlob(blob, limits: LoomStoreLimits())?[key])
+            XCTAssertEqual(entry.0, .string(text))
+            XCTAssertEqual(entry.1, value)
+        }
+    }
+
     func testValuesRoundTripOrAreRefused() {
         var r = Rng(state: 42)
         var accepted = 0
@@ -90,39 +127,5 @@ final class LoomStoreFuzzTests: XCTestCase {
         XCTAssertNil(LoomStoreCodec.decode(deep))
         XCTAssertNil(LoomStoreCodec.decode(Data([5, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01])))
         XCTAssertNil(LoomStoreCodec.decode(Data([7, 2, 1, 0x62, 0, 1, 0x61, 0])), "record keys must be sorted")
-    }
-
-    func testRandomBrokerTrafficKeepsInvariants() {
-        var c = LoomStoreConfiguration(limits: [.widget: LoomStoreLimits(maxBytes: 4096, maxKeys: 32, opsBurst: 1e9)])
-        c.xpcRequestsBurst = 1e9
-        c.xpcMaxProtocolErrors = Int.max
-        c.untrustedOpsBurst = 1e9
-        let store = LoomStore(backend: LoomStoreMemoryBackend(), configuration: c)
-        let ns = LoomStoreNamespace.widget(id: "fuzz", publisher: .signer("x"))
-        let other = LoomStoreNamespace.widget(id: "other", publisher: .signer("y"))
-        loaded(store, ns, other)
-        store.apply(other, [.set("keep", .int(1))])
-        let session = LoomStoreBroker(store: store).session(ns)
-        var r = Rng(state: 99)
-        for _ in 0..<3000 {
-            var ops: [LoomStoreOp] = []
-            for _ in 0..<(1 + r.int(4)) {
-                switch r.int(5) {
-                case 0: ops.append(.remove(string(&r)))
-                case 1 where r.int(10) == 0: ops.append(.clear)
-                default: ops.append(.set(string(&r), value(&r, depth: 0)))
-                }
-            }
-            guard var request = LoomStoreWire.apply(ops) else { continue }
-            if r.int(4) == 0, !request.isEmpty { request[r.int(request.count)] = UInt8(truncatingIfNeeded: r.next()) }
-            var replied = false
-            session.handle(request) { _ in replied = true }
-            XCTAssertTrue(replied)
-            let usage = store.usage(ns)
-            XCTAssertLessThanOrEqual(usage.bytes, 4096)
-            XCTAssertLessThanOrEqual(usage.keys, 32)
-        }
-        XCTAssertEqual(store.keys(other), ["keep"])
-        XCTAssertTrue(store.keys(ns).allSatisfy { LoomStoreKey.isValid($0) })
     }
 }

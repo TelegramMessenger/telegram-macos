@@ -1,0 +1,6 @@
+component GiftDetailAction(title, enabled, loading, compact = false) {
+    VStack(spacing: 0) {
+        TextButton(title: title, size: 15, weight: "semibold", color: "#FFFFFF", background: "#40A7E3|#2F6EA5", hover: "#39A0DC|#357AAF", radius: 4, scale: 1, height: 46, enabled: enabled && !loading)
+            .fillWidth().ripple("accentHighlight").busy(loading).onTap { emit("primary") }.accessibility(title, role: "button").id("gift.primary")
+    }.padding(leading: 24, top: compact ? 15 : 30, trailing: 24, bottom: 24).fillWidth().background(.card)
+}

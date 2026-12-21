@@ -1,47 +1,117 @@
 import Cocoa
-import TGUIKit
-import SwiftSignalKit
-import TelegramCore
-import Postbox
-import RichTextEditorCore
-import TelegramContext
-import TelegramTheme
+import CoreText
+import InputDataUI
 import InstantPageRendering
+import Localization
 import LoomCore
+import LoomTelegram
 import LoomUI
+import RichTextEditorCore
+import TelegramCore
+import TelegramTheme
+import LoomAppKit; import Colors
 
 @available(macOS 12, *)
-final class ButtonEditorSession {
-    weak var context: (any AccountContextProtocol)?
-    let initialButton: ButtonRef
-    let pickerDisposable = MetaDisposable()
-    let peerDisposable = MetaDisposable()
-    var isOpen = true
-    private var cached: (spec: RichTextEditorLoomLibrary.ButtonPreviewSpec, width: CGFloat, theme: ObjectIdentifier, layout: InstantPageV2Layout, pageTheme: InstantPageTheme)?
+final class RichTextButtonPreview: LoomNativeControl {
+    static let colors: [String: ButtonColor] = ["primary": .primary, "danger": .danger, "success": .success]
+    struct Spec: Equatable {
+        let actionKind: String
+        let style: String
+        let label: String
+    }
 
-    init(context: any AccountContextProtocol, button: ButtonRef) {
-        self.context = context
+    static func parse(_ name: String) -> Spec? {
+        let parts = name.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
+        guard parts.count == 4, parts[0] == "richTextButton.preview" else { return nil }
+        return Spec(actionKind: String(parts[1]), style: String(parts[2]), label: String(parts[3]))
+    }
+
+    static func control(_ element: Element, button: ButtonRef) -> RichTextButtonPreview? {
+        parse(element.style.image).flatMap { RichTextButtonPreview(spec: $0, button: button) }
+    }
+
+    private static let source = LoomScreenSource.bundled(id: "chat.rich_editor.inline_button.preview", bundle: .module)
+    private let loom: LoomView
+    private let libraries: LoomLibraries
+    private var spec: RichTextButtonPreview.Spec
+    private var appearance = appAppearance
+
+    var view: NSView { loom }
+
+    init?(spec: RichTextButtonPreview.Spec, button: ButtonRef) {
+        guard let document = try? Self.source.bundledDocument() else { return nil }
+        let measure = ButtonPreviewMeasurement(button: button)
+        let libraries = LoomLibraries([LoomTelegramLibraries.ui])
+        libraries.bindPure("ui.attachmentMetrics") { (label: String, style: String, action: String, width: Double, _: Int) -> Value in
+            measure.previewMetrics(spec: .init(actionKind: action, style: style, label: label), width: CGFloat(width))
+        }
+        self.libraries = libraries
+        self.spec = spec
+        let context = Self.context(theme: .light, libraries: libraries)
+        self.loom = LoomView(document: document, context: context, initialState: [
+            "actionKind": .string(spec.actionKind), "style": .string(spec.style), "label": .string(spec.label)
+        ], trust: .app, rendersInitially: false, hostTextRegistry: measure.previewText)
+        loom.backgroundToken = "clear"
+        loom.acceptsFocus = false
+    }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        if let next = Self.parse(element.style.image), next != spec {
+            spec = next
+            loom.runtime.set("actionKind", .string(next.actionKind))
+            loom.runtime.set("style", .string(next.style))
+            loom.runtime.set("label", .string(next.label))
+        }
+        let current = appAppearance
+        if !appearance.isValueEqual(to: current) {
+            appearance = current
+            let generation = loom.runtime.value(of: "appearance")?.asInt ?? 0
+            loom.runtime.set("appearance", .int(generation + 1))
+            loom.update(context: Self.context(theme: theme, libraries: libraries))
+        } else if loom.theme.identity != theme.identity {
+            loom.theme = Self.context(theme: theme, libraries: libraries).theme
+        }
+        loom.updateNow()
+    }
+
+    private static func context(theme: LoomTheme, libraries: LoomLibraries) -> LoomUIContext {
+        var previewTheme = theme
+        previewTheme.images = { name in
+            guard name.hasPrefix(ButtonPreviewMeasurement.iconPrefix) else { return nil }
+            return ButtonPreviewMeasurement.icon(name)
+        }
+        var context = LoomUIContext(theme: previewTheme, localize: { translate(key: $0, []) })
+        context.libraries = libraries
+        return context
+    }
+}
+
+@available(macOS 12, *)
+private final class ButtonPreviewMeasurement {
+    let previewText = LoomHostText(limit: 1, keepsTextForRegistration: true)
+    private let initialButton: ButtonRef
+    private var preview = RichTextPreviewLayoutCache<RichTextButtonPreview.Spec>()
+    private var metrics: (key: RichTextButtonPreview.Spec, width: CGFloat, appearance: ObjectIdentifier, value: Value)?
+
+    init(button: ButtonRef) {
         self.initialButton = button
     }
 
-    deinit {
-        close()
-    }
-
-    func close() {
-        isOpen = false
-        pickerDisposable.dispose()
-        peerDisposable.dispose()
-    }
-
-    func layout(spec: RichTextEditorLoomLibrary.ButtonPreviewSpec, width: CGFloat) -> (layout: InstantPageV2Layout, theme: InstantPageTheme, height: CGFloat)? {
+    func previewMetrics(spec: RichTextButtonPreview.Spec, width: CGFloat) -> Value {
         let width = max(40, width)
-        let key = ObjectIdentifier(theme)
-        let current: (layout: InstantPageV2Layout, theme: InstantPageTheme)
-        if let cached, cached.spec == spec, cached.width == width, cached.theme == key {
-            current = (cached.layout, cached.pageTheme)
-        } else {
-            let label = spec.label.isEmpty ? L.richTextEditor.buttonLabelPlaceholder : spec.label
+        let appearance = ObjectIdentifier(theme)
+        if let metrics, metrics.key == spec, metrics.width == width, metrics.appearance == appearance {
+            return metrics.value
+        }
+        let laidOut = layout(spec: spec, width: width)
+        guard case let .buttonRow(row)? = laidOut.layout.items.first, let entry = row.buttons.first else { return .null }
+        let value = previewValue(entry.attachment, size: entry.frame.size, palette: laidOut.theme)
+        metrics = (spec, width, appearance, value)
+        return value
+    }
+
+    private func layout(spec: RichTextButtonPreview.Spec, width: CGFloat) -> RichTextPreviewLayout {
+        preview.layout(key: spec, width: width) {
             let action: ButtonAction
             switch spec.actionKind {
             case "url": action = .url("")
@@ -50,87 +120,77 @@ final class ButtonEditorSession {
             case "disabled": action = .disabled
             default: action = initialButton.action
             }
-            let color: ButtonColor?
-            let isLink: Bool
-            switch spec.style {
-            case "primary": color = .primary; isLink = false
-            case "danger": color = .danger; isLink = false
-            case "success": color = .success; isLink = false
-            case "link": color = initialButton.color; isLink = true
-            default: color = nil; isLink = false
-            }
-            let page = InstantPage(
+            let isLink = spec.style == "link"
+            let color = isLink ? initialButton.color : RichTextButtonPreview.colors[spec.style]
+            return InstantPage(
                 blocks: [.buttonRow(alignment: .center, buttons: [InstantPageButton(
-                    text: .plain(label),
+                    text: .plain(spec.label),
                     action: replyMarkupButtonAction(from: action),
                     color: replyMarkupColor(from: color),
                     isLink: isLink
                 )])],
                 media: [:], isComplete: true, rtl: false, url: "", views: nil
             )
-            let pageTheme = ChatInstantPageTheme.buildInstantPageTheme(for: theme, isIncoming: true, isBubbled: false)
-            let layout = layoutInstantPageV2(webpage: RichTextEditorLoomLibrary.webpage(page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: pageTheme)
-            cached = (spec, width, key, layout, pageTheme)
-            current = (layout, pageTheme)
-        }
-        let height = current.layout.items.map { $0.frame.maxY }.max() ?? current.layout.contentSize.height
-        return (current.layout, current.theme, height)
-    }
-}
-
-@available(macOS 12, *)
-final class RichTextButtonPreviewControl: LoomNativeControl {
-    private let container: RichTextButtonPreviewView
-
-    var view: NSView { container }
-
-    init(session: ButtonEditorSession) {
-        container = RichTextButtonPreviewView(session: session)
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        if let spec = RichTextEditorLoomLibrary.parseButtonPreviewSpec(element.style.image) {
-            container.spec = spec
-        }
-    }
-}
-
-@available(macOS 12, *)
-private final class RichTextButtonPreviewView: View {
-    private let session: ButtonEditorSession
-    private let rich = InstantPageV2View(frame: .zero)
-    private var applied: (spec: RichTextEditorLoomLibrary.ButtonPreviewSpec, width: CGFloat, theme: ObjectIdentifier)?
-
-    var spec: RichTextEditorLoomLibrary.ButtonPreviewSpec? {
-        didSet {
-            guard spec != oldValue else { return }
-            needsLayout = true
         }
     }
 
-    init(session: ButtonEditorSession) {
-        self.session = session
-        super.init(frame: .zero)
-        rich.context = session.context
-        addSubview(rich)
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func layout() {
-        super.layout()
-        guard frame.width > 0, let spec, let current = session.layout(spec: spec, width: frame.width) else { return }
-        let key = (spec: spec, width: frame.width, theme: ObjectIdentifier(theme))
-        if applied?.spec != key.spec || applied?.width != key.width || applied?.theme != key.theme {
-            applied = key
-            rich.update(layout: current.layout, theme: current.theme)
+    private func previewValue(_ attachment: InstantPageInlineButtonAttachment, size: CGSize, palette: InstantPageTheme) -> Value {
+        let label = attachment.labelString.buttonLabel()
+        let line = label.line
+        let ink = CTLineGetImageBounds(line, nil)
+        let labelWidth = attachment.size.width - 2 * attachment.horizontalPadding
+        var spans: Value = .null
+        if let layout = label.hostLayout(lines: [line], origins: [CGPoint(x: 0, y: attachment.ascent)],
+                                          size: CGSize(width: labelWidth, height: attachment.size.height),
+                                          lineHeight: attachment.size.height, paletteIdentity: 0) {
+            let generation = previewText.register("button-label", layout.withFixedColors())
+            spans = LoomHostText.spans(id: "button-label", generation: generation, text: label.string)
         }
-        rich.frame = NSMakeRect(0, 0, max(40, frame.width), current.height)
+        let iconName = Self.iconName(attachment.icon)
+        let icon = instantPageButtonActionIcon(attachment.icon)
+        let scale = System.backingScale
+        return .record([
+            "w": .double(size.width), "h": .double(size.height), "scale": .double(scale),
+            "enabled": .bool(attachment.isEnabled), "label": .string(label.string), "spans": spans,
+            "labelWidth": .double(labelWidth), "labelHeight": .double(attachment.size.height),
+            "labelPad": .double(attachment.horizontalPadding), "ascent": .double(attachment.ascent),
+            "inkY": ink.isEmpty || ink.isInfinite ? .null : .double(ink.midY),
+            "icon": (icon == nil ? nil : iconName).map { .string(Self.iconPrefix + $0) } ?? .null,
+            "iconWidth": .double(CGFloat(icon?.width ?? 0) / scale),
+            "iconHeight": .double(CGFloat(icon?.height ?? 0) / scale),
+            "ink": color(palette.panelPrimaryColor), "fill": color(palette.tableHeaderColor),
+            "link": color(palette.linkColor), "primaryInk": color(palette.checkboxForeground), "primaryFill": color(palette.checkboxFill),
+            "danger": color(palette.buttonDangerColor), "success": color(palette.buttonSuccessColor)
+        ])
+    }
+
+    private func color(_ color: NSColor) -> Value {
+        .string(String(format: "#%06x", color.rgb) + "@\(color.alphaComponent)")
+    }
+
+    static let iconPrefix = "richTextButton.icon:"
+
+    private static func iconName(_ icon: InstantPageButtonUIIcon?) -> String? {
+        switch icon {
+        case .url: return "url"
+        case .share: return "share"
+        case .profile: return "profile"
+        case .web: return "web"
+        case .copy: return "copy"
+        case .payment: return "payment"
+        case nil: return nil
+        }
+    }
+
+    static func icon(_ name: String) -> CGImage? {
+        switch name.dropFirst(iconPrefix.count) {
+        case "url": return instantPageButtonActionIcon(.url)
+        case "share": return instantPageButtonActionIcon(.share)
+        case "profile": return instantPageButtonActionIcon(.profile)
+        case "web": return instantPageButtonActionIcon(.web)
+        case "copy": return instantPageButtonActionIcon(.copy)
+        case "payment": return instantPageButtonActionIcon(.payment)
+        default: return nil
+        }
     }
 }

@@ -1,0 +1,25 @@
+test "the editor keeps Send and Favorites ahead of the pack submenu" {
+    handle("menu", args: [["chat": true, "packs": [
+        ["index": 0, "title": "Emoji", "cloudStickers": true, "emoji": true],
+        ["index": 1, "title": "First pack", "cloudStickers": true, "emoji": false],
+        ["index": 2, "title": "Masks", "cloudStickers": false, "emoji": false],
+        ["index": 3, "title": "עוד מדבקות", "cloudStickers": true, "emoji": false]
+    ]]])
+    expect(count(state("items")) == 3)
+    expect(state("items")[0].id.action == "send" && state("items")[0].icon == "menu_send_now")
+    expect(state("items")[1].id.action == "favorites" && state("items")[1].icon == "menu_add_to_favorites")
+    expect(state("items")[2].id.action == nil && state("items")[2].icon == "menu_add")
+    expect(count(state("items")[2].items) == 4)
+    expect(state("items")[2].items[0].id.action == "newPack" && state("items")[2].items[0].id.title == "New Sticker Set")
+    expect(state("items")[2].items[1].separator == true)
+    expect(state("items")[2].items[2] == ["id": ["action": "existingPack", "index": 1], "title": "First pack"])
+    expect(state("items")[2].items[3] == ["id": ["action": "existingPack", "index": 3], "title": "עוד מדבקות"])
+}
+
+test "an editor without a chat offers Favorites and a new pack without an empty section" {
+    handle("menu", args: [["chat": false, "packs": []]])
+    expect(count(state("items")) == 2)
+    expect(state("items")[0].id.action == "favorites" && state("items")[1].id.action == nil)
+    expect(count(state("items")[1].items) == 1)
+    expect(state("items")[1].items[0].id.action == "newPack")
+}

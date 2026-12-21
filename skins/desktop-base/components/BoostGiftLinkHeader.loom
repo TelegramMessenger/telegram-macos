@@ -1,0 +1,3 @@
+component BoostGiftLinkHeader(headerText) {
+    Text(headerText).font(.body).markdown().textAlign(.center).padding(h: 30, top: 15, bottom: 15).fillWidth().id("header")
+}

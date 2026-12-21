@@ -1,0 +1,9 @@
+{
+  "state": {"wordCount": 24, "replacement": false, "backup": false},
+  "scenarios": {
+    "twelve": {"state": {"wordCount": 12}},
+    "replacement": {"state": {"wordCount": 24, "replacement": true}},
+    "backup": {"state": {"wordCount": 24, "backup": true}},
+    "loading": {"state": {"wordCount": 0}}
+  }
+}

@@ -1,0 +1,62 @@
+state result = nil
+
+func smooth(a, b, x) {
+    let t = clamp((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+}
+
+func fadesAt(config, open) {
+    let o = clamp(open, 0, 1)
+    let has = config.snapshot
+    let first = config.initial == nil ? [has ? 1 : 0, 0, has ? 1 : 0, has ? 0 : 1] : config.initial
+    let start = clamp(config.start, 0, 0.999)
+    return config.opening ? openingFades(first, has, (o - start) / (1 - start)) : closingFades(first, has, config.destination, o / max(0.001, config.start))
+}
+
+func openingFades(first, has, v) = [first[0] * (1 - smooth(0.04, 0.42, v)), first[1] + (1 - first[1]) * smooth(0.4, 0.92, v),
+                first[2] + (1 - first[2]) * smooth(0, 0.16, v), has ? 0 : first[3] * (1 - smooth(0.08, 0.3, v))]
+
+func closingFades(first, has, destination, v) = !destination ? [first[0] * smooth(0, 1, v), first[1] * smooth(0.5, 1, v), first[2] * smooth(0, 1, v), 0]
+    : [has ? first[0] + (1 - first[0]) * (1 - smooth(0, 0.45, v)) : 0, first[1] * smooth(0.7, 1, v),
+            has ? first[2] + (1 - first[2]) * (1 - smooth(0.5, 1, v)) : first[2] * smooth(0, 0.35, v),
+            has ? 0 : first[3] + (1 - first[3]) * (1 - smooth(0, 0.4, v))]
+
+func viewerFrame(state, size) {
+    let w = max(1, state[2])
+    let h = max(1, state[3])
+    let scale = size[0] > 0 && size[1] > 0 ? max(w / size[0], h / size[1]) : 1
+    let cw = size[0] * scale
+    let ch = size[1] * scale
+    let side = max(w, h)
+    return ["bubble": [state[0] - w / 2, state[1] - h / 2, w, h],
+            "radius": clamp(state[4], 0, 1) * min(w, h) / 2, "scale": scale,
+            "content": [(w - cw) / 2, (h - ch) / 2, cw, ch],
+            "snapshot": [(w - side) / 2, (h - side) / 2, side, side]]
+}
+
+on geometry(state, size) { result = viewerFrame(state, size) }
+on fades(config, open) { result = ["values": fadesAt(config, open)] }
+
+on timeline(states, size, config) {
+    result = ["frames": map(states, s => [...viewerFrame(s, size), "fades": fadesAt(config, s[5])])]
+}
+
+func anchorTrack(frames, key, anchor) = ["x": map(frames, f => f[key][0] + anchor[0] * f[key][2]), "y": map(frames, f => f[key][1] + anchor[1] * f[key][3])]
+
+func boundsTrack(frames, key) = ["width": map(frames, f => f[key][2]), "height": map(frames, f => f[key][3])]
+
+on playback(frames, times, duration, since, closing, bubble, content, source) {
+    let clock = ["absolute": true, "times": times, "duration": duration, "since": since, "keep": closing, "timelineCurve": "linear"]
+    result = ["bubble": [...clock, ...anchorTrack(frames, "bubble", bubble), ...boundsTrack(frames, "bubble"),
+                        "cornerRadius": map(frames, f => f.radius), "opacity": map(frames, f => f.fades[2])],
+              "content": [...clock, ...anchorTrack(frames, "content", content), "scale": map(frames, f => f.scale)],
+              "snapshot": [...clock, ...anchorTrack(frames, "snapshot", [0, 0]), ...boundsTrack(frames, "snapshot"), "opacity": map(frames, f => f.fades[0])],
+              "source": [...clock, "opacity": map(frames, f => f.fades[3] * source)],
+              "chrome": [...clock, "opacity": map(frames, f => f.fades[1])]]
+}
+
+on chrome(track, alpha) {
+    result = [...track, "opacity": map(track.opacity, o => o * alpha)]
+}
+
+Spacer()

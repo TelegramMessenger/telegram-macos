@@ -151,43 +151,7 @@ public struct DocumentPhone: Codable {
     public var isValid: Bool { formatted.utf16.count <= 4096 }
 }
 
-final class DocumentPhoneFormattingCache {
-    private let lock = NSLock()
-    private let capacity: Int
-    private let lifetime: TimeInterval
-    private var values: [String: (String, TimeInterval)] = [:]
-
-    init(capacity: Int = 512, lifetime: TimeInterval = 60) {
-        self.capacity = max(1, capacity)
-        self.lifetime = lifetime
-    }
-
-    func value(for key: String, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let entry = values[key] else { return nil }
-        guard now - entry.1 < lifetime else { values.removeValue(forKey: key); return nil }
-        values[key] = (entry.0, now)
-        return entry.0
-    }
-
-    func store(_ value: String?, for key: String, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard let value, key.utf16.count <= 4096, value.utf16.count <= 4096 else { return }
-        lock.lock()
-        defer { lock.unlock() }
-        if values[key] == nil, values.count >= capacity, let oldest = values.min(by: { $0.value.1 < $1.value.1 })?.key {
-            values.removeValue(forKey: oldest)
-        }
-        values[key] = (value, now)
-    }
-}
-
 public extension DocumentClient {
-    func cachedPhone(_ number: String) -> String? {
-        guard number.utf16.prefix(4097).count <= 4096 else { return nil }
-        return phoneFormattingCache.value(for: number)
-    }
-
     @discardableResult
     internal func parseNativeValue<Value>(data: Data, kind: DocumentNativeKind, image: CGImage? = nil, decode: @escaping (Data) -> Value?, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
         var value: Value?
@@ -228,41 +192,6 @@ public extension DocumentClient {
                 reply(value)
             }
         }, rejected: rejectContact, completion: completion)
-    }
-
-    @discardableResult
-    func recognizePassport(image: CGImage, model: Data, completion: @escaping (DocumentPassport?) -> Void) -> DocumentCancellation {
-        parseNativeValue(data: model, kind: .passport, image: image, decode: { data -> DocumentPassportResult? in
-            guard let result = DocumentWire.decode(DocumentPassportResult.self, data: data), result.isValid else { return nil }
-            return result
-        }) { result in
-            completion(result?.passport)
-        }
-    }
-
-    @discardableResult
-    func formatPhone(_ number: String, completion: @escaping (String?) -> Void) -> DocumentCancellation {
-        guard number.utf16.prefix(4097).count <= 4096 else {
-            let cancellation = DocumentCancellation()
-            DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
-            return cancellation
-        }
-        if let cached = cachedPhone(number) {
-            let cancellation = DocumentCancellation()
-            DispatchQueue.global(qos: .userInitiated).async {
-                if !cancellation.isCancelled { completion(cached) }
-            }
-            return cancellation
-        }
-        let cache = phoneFormattingCache
-        return parseNativeValue(data: Data(number.utf8), kind: .phone, decode: { data -> DocumentPhone? in
-            guard let result = DocumentWire.decode(DocumentPhone.self, data: data), result.isValid else { return nil }
-            return result
-        }) { result in
-            let formatted = result?.formatted
-            cache.store(formatted, for: number)
-            completion(formatted)
-        }
     }
 }
 

@@ -2,7 +2,7 @@ test "loading displays only the loading row" {
     scenario("loading")
     expect(element("loading").visible && !element("header").exists)
     expect(!initialized && count(modelRows) == 0 && count(backdropRows) == 0 && count(symbolRows) == 0)
-    expectCall("giftModelBuilder.setAssetOrder", count: 0)
+    expect(count(modelRows) + count(backdropRows) + count(symbolRows) == 0)
 }
 
 test "empty catalogue and dismiss" {
@@ -12,7 +12,9 @@ test "empty catalogue and dismiss" {
     expect(element("filterInfo").text == "This collection features 0 unique models.")
     expect(!element("loading").exists && !element("attr.0.0").exists)
     expect(selectedModel == -1 && selectedBackdrop == -1 && selectedSymbol == -1 && rng == 4)
-    expectCall("giftModelBuilder.setAssetOrder", args: [[], [], []], count: 1)
+    expect(count(modelRows) == 0)
+    expect(count(backdropRows) == 0)
+    expect(count(symbolRows) == 0)
     tap("toggleMode")
     expect(element("headerInfo").text == "Selected Traits")
     expect(selectedModel == -1 && selectedBackdrop == -1 && selectedSymbol == -1 && rng == 4)
@@ -26,7 +28,9 @@ test "an unmatched collectible preset stays custom without a selection" {
     expect(count(modelRows) == 1 && modelRows[0].index == 0 && element("attr.0.0").text == "Amber <0.1%")
     expect(element("attr.0.0").exists)
     expect(!element("attr.0.1").exists && count(backdropRows) == 0 && count(symbolRows) == 0)
-    expectCall("giftModelBuilder.setAssetOrder", args: [[data.attributes[0]], [], []], count: 1)
+    expect([assetIndex(modelRows[0])] == [0])
+    expect(count(backdropRows) == 0)
+    expect(count(symbolRows) == 0)
 }
 
 test "one of each trait uses the same indexes in random and custom mode" {
@@ -36,13 +40,18 @@ test "one of each trait uses the same indexes in random and custom mode" {
     expect(mode == "random" && selectedModel == 0 && selectedBackdrop == 0 && selectedSymbol == 0 && rng == 4)
     expect(element("attr.0.0").text == "Amber <0.1%")
     expect(backdropRows[0].trait.tint == "#AB4444")
-    expectCall("giftModelBuilder.setAssetOrder", args: [[data.attributes[1]], [data.attributes[2]], [data.attributes[0]]], count: 1)
+    expect([assetIndex(modelRows[0])] == [1])
+    expect([assetIndex(backdropRows[0])] == [2])
+    expect([assetIndex(symbolRows[0])] == [0])
     tap("traitBackdrop")
-    expect(section == 1 && mode == "random" && element("attr.1.0").text == "Peach legendary")
+    expect(section == 1 && mode == "custom" && element("attr.1.0").text == "Peach legendary")
+    expect(element("filterInfo").text == "This collection features 1 unique backdrop.")
+    expect(!element("randomizeTip").exists)
     tap("attr.1.0")
     expect(selectedBackdrop == 0 && mode == "custom")
     tap("traitSymbol")
     expect(section == 2 && element("attr.2.0").text == "Star uncommon")
+    expect(element("filterInfo").text == "This collection features 1 unique symbol.")
 }
 
 test "collectible preset order, duplicate names, rarity labels and RTL text" {
@@ -55,20 +64,20 @@ test "collectible preset order, duplicate names, rarity labels and RTL text" {
     expect(element("attr.0.2").text == "Amber <0.1%" && element("attr.0.3").text == "Café epic" && element("attr.0.4").text == "Amber <0.1%")
     expect(backdropRows[0].trait.name == "أزرق" && backdropRows[0].trait.tint == "#4455FF" && backdropRows[1].trait.name == "Peach")
     expect(symbolRows[0].trait.name == "Moon" && symbolRows[1].trait.name == "Star")
-    expectCall("giftModelBuilder.setAssetOrder", args: [
-        [data.attributes[4], data.attributes[7], data.attributes[1], data.attributes[5], data.attributes[9]],
-        [data.attributes[8], data.attributes[3]],
-        [data.attributes[6], data.attributes[0]]
-    ], count: 1)
+    expect([assetIndex(modelRows[0]), assetIndex(modelRows[1]), assetIndex(modelRows[2]), assetIndex(modelRows[3]), assetIndex(modelRows[4])] == [4, 7, 1, 5, 9])
+    expect([assetIndex(backdropRows[0]), assetIndex(backdropRows[1])] == [8, 3])
+    expect([assetIndex(symbolRows[0]), assetIndex(symbolRows[1])] == [6, 0])
     expect(!element("attr.0.0").exists && element("attr.0.1").exists)
     tap("attr.0.1")
     expect(selectedModel == 1 && selectedBackdrop == 0 && selectedSymbol == 0)
     tap("traitBackdrop")
     expect(section == 1 && element("attr.1.0").text == "أزرق 2.3%" && element("attr.1.1").text == "Peach legendary")
+    expect(element("filterInfo").text == "This collection features 2 unique backdrops.")
     tap("attr.1.1")
     expect(selectedBackdrop == 1)
     tap("traitSymbol")
     expect(section == 2 && element("attr.2.0").text == "Moon 100%" && element("attr.2.1").text == "Star uncommon")
+    expect(element("filterInfo").text == "This collection features 2 unique symbols.")
     tap("attr.2.1")
     expect(selectedSymbol == 1)
     handle("toggleModelFilter")
@@ -86,11 +95,9 @@ test "explicit media matches skip preset ordering and preserve the crafted filte
     expect(section == 2 && modelFilter == "craftable" && mode == "custom" && rng == 1)
     expect(selectedModel == 2 && selectedBackdrop == 1 && selectedSymbol == 1)
     expect(modelRows[0].trait.name == "Amber" && modelRows[1].trait.name == "Café" && modelRows[2].trait.name == "Café")
-    expectCall("giftModelBuilder.setAssetOrder", args: [
-        [data.attributes[1], data.attributes[4], data.attributes[5], data.attributes[7], data.attributes[9]],
-        [data.attributes[3], data.attributes[8]],
-        [data.attributes[0], data.attributes[6]]
-    ], count: 1)
+    expect([assetIndex(modelRows[0]), assetIndex(modelRows[1]), assetIndex(modelRows[2]), assetIndex(modelRows[3]), assetIndex(modelRows[4])] == [1, 4, 5, 7, 9])
+    expect([assetIndex(backdropRows[0]), assetIndex(backdropRows[1])] == [3, 8])
+    expect([assetIndex(symbolRows[0]), assetIndex(symbolRows[1])] == [0, 6])
     tap("traitModel")
     expect(element("attr.0.1").exists && !element("attr.0.2").exists)
     handle("toggleModelFilter")
@@ -105,11 +112,9 @@ test "unknown explicit matches and mode preserve their fallbacks" {
     expect(section == 1 && mode == "unknown" && rng == 1)
     expect(selectedModel == -1 && selectedBackdrop == -1 && selectedSymbol == -1)
     expect(element("headerInfo").text == "Selected Traits")
-    expectCall("giftModelBuilder.setAssetOrder", args: [
-        [data.attributes[1], data.attributes[4], data.attributes[5], data.attributes[7], data.attributes[9]],
-        [data.attributes[3], data.attributes[8]],
-        [data.attributes[0], data.attributes[6]]
-    ], count: 1)
+    expect([assetIndex(modelRows[0]), assetIndex(modelRows[1]), assetIndex(modelRows[2]), assetIndex(modelRows[3]), assetIndex(modelRows[4])] == [1, 4, 5, 7, 9])
+    expect([assetIndex(backdropRows[0]), assetIndex(backdropRows[1])] == [3, 8])
+    expect([assetIndex(symbolRows[0]), assetIndex(symbolRows[1])] == [0, 6])
     tap("toggleMode")
     expect(mode == "custom" && selectedModel == -1 && selectedBackdrop == -1 && selectedSymbol == -1)
 }
@@ -119,6 +124,120 @@ test "random mode uses the same seed and section indexes" {
     expect(mode == "random" && section == 2 && selectedModel == 2 && selectedBackdrop == 1 && selectedSymbol == 0 && rng == 4)
     tap("toggleMode")
     expect(mode == "custom" && selectedModel == 2 && selectedBackdrop == 1 && selectedSymbol == 0 && rng == 4)
+    expect(element("randomizeTip").text == "Randomize Traits")
     tap("toggleMode")
     expect(mode == "random" && selectedModel == 2 && selectedBackdrop == 0 && selectedSymbol == 1 && rng == 7)
+    expect(!element("randomizeTip").exists)
+    tap("attr.2.0")
+    expect(mode == "custom" && selectedSymbol == 0 && element("randomizeTip").exists)
+    tap("toggleMode")
+    expect(mode == "random" && !element("randomizeTip").exists)
+}
+
+test "switching the model filter pauses the preview" {
+    scenario("unique")
+    tap("toggleMode")
+    expect(mode == "random")
+    handle("toggleModelFilter")
+    expect(mode == "custom" && modelFilter == "craftable" && !element("randomizeTip").exists)
+}
+
+test "a collection with only crafted models shows every tile without an empty filter" {
+    set(options: ["title": "Crafted", "onlyCraftedModels": false])
+    set(data: ["ready": true, "isLoading": false, "attributes": [
+        ["kind": "model", "name": "Sun", "crafted": true, "rarity": "rare"],
+        ["kind": "model", "name": "Moon", "crafted": true, "rarity": "epic"]
+    ]])
+    handle("change", args: ["data"])
+    expect(element("attr.0.0").exists && element("attr.0.1").exists)
+    expect(element("filterInfo").text == "This collection features 2 unique models.")
+    tap("attr.0.1")
+    expect(selectedModel == 1 && mode == "custom")
+}
+
+test "the crafted model entry point offers no switch to an empty primary group" {
+    set(options: ["title": "Crafted", "onlyCraftedModels": true])
+    set(data: ["ready": true, "isLoading": false, "attributes": [
+        ["kind": "model", "name": "Sun", "crafted": true, "rarity": "rare"],
+        ["kind": "model", "name": "Moon", "crafted": true, "rarity": "epic"]
+    ]])
+    handle("change", args: ["data"])
+    expect(element("attr.0.0").exists && element("attr.0.1").exists)
+    expect(element("filterInfo").text == "This collection features 2 unique models.")
+}
+
+test "the hero keeps the shown model until the next one has loaded" {
+    scenario("unique")
+    set(heroShown: -1, mode: "custom", selectedModel: 0)
+    expect(count(heroEntries()) == 1 && heroEntries()[0].model == 0 && !heroEntries()[0].pending)
+    set(heroShown: 0, selectedModel: 1)
+    expect(count(heroEntries()) == 2 && heroEntries()[0].model == 0 && !heroEntries()[0].pending)
+    expect(heroEntries()[1].model == 1 && heroEntries()[1].pending)
+    expect(heroAsset(heroEntries()[0].model) == "9007199254740997" && heroAsset(heroEntries()[1].model) == "9007199254741000")
+    expect(headerAssets().symbol == "9007199254740999")
+    expect(headerAssets().gradient == "uniqueGiftBackdrop:4455ff,4455ff,0,0,,h,90")
+    expect(headerAssets().pattern == "uniqueGiftBackdrop:4455ff,4455ff,0,9007199254740999,,hp,90")
+    expect(element("heroGift.0").exists && element("heroGift.1").exists)
+    set(heroShown: 1)
+    expect(count(heroEntries()) == 1 && heroEntries()[0].model == 1 && !element("heroGift.0").exists)
+}
+
+test "a backdrop's tint is its raw centre colour written as six hex digits" {
+    expect(traitTint(255) == "#0000FF")
+    expect(traitTint(11224132) == "#AB4444")
+    expect(traitRow(["name": "Amber", "rgb": nil], 0).trait.tint == nil)
+}
+
+test "backdrops wait for both images and ignore stale selections" {
+    scenario("unique")
+    set(reduce: false, selectedBackdrop: 0, selectedSymbol: 0)
+    handle("backdropReady", args: [headerAssets().pattern])
+    expect(visibleBackdrop == nil)
+    handle("backdropReady", args: [headerAssets().gradient])
+    expect(backdropRun == 0 && visibleBackdrop == headerAssets())
+    set(selectedBackdrop: 1, selectedSymbol: 1)
+    expect(count(headerFrames()) == 2 && headerFrames()[1].pending)
+    handle("backdropReady", args: [headerAssets().gradient])
+    handle("backdropReady", args: [visibleBackdrop.pattern])
+    expect(backdropRun == 0 && visibleBackdrop != headerAssets())
+    handle("backdropReady", args: [headerAssets().pattern])
+    expect(backdropRun == 1 && backdropReveal && patternPulse)
+    expect(element("header.backdrop-ink").exists && element("header.pattern-pulse").exists)
+    expect(element("header.backdrop-reveal").frame.width > 900)
+    set(selectedSymbol: 0)
+    handle("backdropReady", args: [headerAssets().pattern])
+    handle("backdropReady", args: [headerAssets().gradient])
+    expect(backdropRun == 2 && !backdropReveal && patternPulse)
+    expect(!element("header.backdrop-ink").exists)
+    set(reduce: true, selectedBackdrop: 0, selectedSymbol: 1)
+    handle("backdropReady", args: [headerAssets().gradient])
+    handle("backdropReady", args: [headerAssets().pattern])
+    expect(backdropRun == 3 && !backdropReveal && !patternPulse)
+    expect(!element("header.backdrop-reveal").exists && !element("header.pattern-pulse").exists)
+    advance(401)
+    expect(count(headerFrames()) == 1)
+}
+
+test "a plain backdrop needs only its gradient" {
+    scenario("empty")
+    expect(headerFrames() == [])
+    set(backdropRows: [["trait": ["center": 1, "edge": 2, "pattern": 3]]])
+    expect(headerAssets().pattern == "")
+    handle("backdropReady", args: [headerAssets().gradient])
+    expect(visibleBackdrop == headerAssets() && priorBackdrop == nil)
+}
+
+test "wallet and collectible rows open the corresponding trait section" {
+    expect(sectionIndex(nil) == 0 && sectionIndex("models") == 0 && sectionIndex("model") == 0)
+    expect(sectionIndex("backdrops") == 1 && sectionIndex("backdrop") == 1)
+    expect(sectionIndex("symbols") == 2 && sectionIndex("symbol") == 2)
+}
+
+test "tile media uses the source file and backdrop colors" {
+    expect(tileSticker(["fileId": "9007199254740993"], true) == "sticker:9007199254740993:play:tint")
+    expect(tileSticker(["fileId": "42"], false) == "sticker:42:play")
+    expect(tileSticker(nil, false) == "")
+    expect(tileBackground(["center": 16711680, "edge": 255, "pattern": 0], ["fileId": "9007199254740993"]) == "uniqueGiftBackdrop:ff0000,ff,0,9007199254740993,,i,45,14,0")
+    expect(tileBackground(["center": 16711680, "edge": 255, "pattern": 0], nil) == "uniqueGiftBackdrop:ff0000,ff,0,0,,i,45,14,0")
+    expect(tileBackground(nil, nil) == "")
 }

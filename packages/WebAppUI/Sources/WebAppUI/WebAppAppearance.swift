@@ -1,99 +1,61 @@
 import Cocoa
-import Foundation
-import WebKit
-import TGUIKit
-import TelegramCore
-import Postbox
-import SwiftSignalKit
-import Localization
-import ColorPalette
-import InAppSettings
-import FoundationUtils
-import ObjcUtils
-import KeyboardKey
-import TelegramIconsTheme
+import LoomAppKit; import Colors
 import TelegramTheme
-import TelegramContext
-import TelegramUtils
-import InputDataUI
-import ModalAlerts
-import Svg
-import LocalAuthentication
+
+enum WebAppColorHex {
+    static func rgb(_ value: UInt32) -> String {
+        String(format: "#%06x", value & 0xffffff)
+    }
+
+    static func parse(_ text: String) -> String? {
+        let scalars = Array(text.lowercased().unicodeScalars)
+        guard (7...9).contains(scalars.count), scalars.allSatisfy({ "#0123456789abcdef".unicodeScalars.contains($0) }) else { return nil }
+        let start = scalars.first == "#" ? 1 : 0
+        guard let rgb = UInt32(String(String.UnicodeScalarView(scalars[start..<7])), radix: 16) else { return nil }
+        guard scalars.count == 9 else { return Self.rgb(rgb) }
+        let alpha = UInt32(String(String.UnicodeScalarView(scalars[7..<9])), radix: 16) ?? 0
+        return alpha < 255 ? Self.rgb(rgb) + String(format: "%02x", alpha) : Self.rgb(rgb)
+    }
+}
+
+final class OneShot<T> {
+    private var completion: ((T) -> Void)?
+    private let fallback: (() -> T)?
+
+    init(_ completion: @escaping (T) -> Void, onDeinit: (() -> T)? = nil) {
+        self.completion = completion
+        self.fallback = onDeinit
+    }
+
+    func finish(_ value: T) {
+        guard let callback = completion else { return }
+        completion = nil
+        callback(value)
+    }
+
+    deinit {
+        if let fallback { finish(fallback()) }
+    }
+}
 
 public func generateWebAppThemeParams(_ presentationTheme: PresentationTheme) -> [String: Any] {
+    let colors = presentationTheme.colors
+    let rgb: (NSColor) -> Int32 = { Int32(bitPattern: $0.rgb) }
     return [
-        "bg_color": Int32(bitPattern: presentationTheme.colors.background.rgb),
-        "text_color": Int32(bitPattern: presentationTheme.colors.text.rgb),
-        "hint_color": Int32(bitPattern: presentationTheme.colors.grayText.rgb),
-        "link_color": Int32(bitPattern: presentationTheme.colors.link.rgb),
-        "button_color": Int32(bitPattern: presentationTheme.colors.accent.rgb),
-        "button_text_color": Int32(bitPattern: presentationTheme.colors.underSelectedColor.rgb),
-        "secondary_bg_color":Int32(bitPattern: presentationTheme.colors.listBackground.rgb),
-        "header_bg_color": Int32(bitPattern: presentationTheme.colors.listBackground.rgb),
-        "accent_text_color": Int32(bitPattern: presentationTheme.colors.accent.rgb),
-        "section_bg_color": Int32(bitPattern: presentationTheme.colors.background.rgb),
-        "section_header_text_color": Int32(bitPattern: presentationTheme.colors.listGrayText.rgb),
-        "subtitle_text_color": Int32(bitPattern: presentationTheme.colors.grayText.rgb),
-        "destructive_text_color": Int32(bitPattern: presentationTheme.colors.redUI.rgb),
-        "bottom_bar_bg_color": Int32(bitPattern: presentationTheme.colors.grayForeground.rgb),
-        "section_separator_color": Int32(bitPattern: presentationTheme.colors.border.rgb)
+        "bg_color": rgb(colors.background),
+        "text_color": rgb(colors.text),
+        "hint_color": rgb(colors.grayText),
+        "link_color": rgb(colors.link),
+        "button_color": rgb(colors.accent),
+        "button_text_color": rgb(colors.underSelectedColor),
+        "secondary_bg_color": rgb(colors.listBackground),
+        "header_bg_color": rgb(colors.listBackground),
+        "accent_text_color": rgb(colors.accent),
+        "section_bg_color": rgb(colors.background),
+        "section_header_text_color": rgb(colors.listGrayText),
+        "subtitle_text_color": rgb(colors.grayText),
+        "destructive_text_color": rgb(colors.redUI),
+        "bottom_bar_bg_color": rgb(colors.grayForeground),
+        "section_separator_color": rgb(colors.border)
     ]
-}
-
-public func generateContextMenuInstantView(color: NSColor, size: NSSize = NSMakeSize(20, 20)) -> NSImage {
-    let icon = TelegramThemeHooks.shared.image(.iconInstantViewFavicon).precomposed(theme.colors.darkGrayText, flipVertical: true)
-    return generateImage(size, rotatedContext: { size, ctx in
-        ctx.clear(size.bounds)
-        ctx.round(size, 4)
-        ctx.setFillColor(color.cgColor)
-        ctx.fill(size.bounds)
-        
-        ctx.draw(icon, in: size.bounds.focus(icon.backingSize))
-    }).flatMap {
-        NSImage(cgImage: $0, size: size)
-    }!
-}
-
-public func generateContextMenuUrl(color: NSColor, state: WebpageModalState?, size: NSSize = NSMakeSize(20, 20)) -> NSImage {
-    
-    let text: String
-    if state?.error != nil {
-        text = "!"
-    } else if let url = state?.url, let parsedUrl = URL(string: url) {
-        text = parsedUrl.host?.first.flatMap(String.init) ?? "!"
-    } else {
-        text = "!"
-    }
-    
-    let textNode = TextNode.layoutText(.initialize(string: text.uppercased(), color: theme.colors.darkGrayText, font: .medium(.text)), nil, 1, .end, NSMakeSize(.greatestFiniteMagnitude, 20), nil, false, .center)
-    
-    return generateImage(size, rotatedContext: { size, ctx in
-        ctx.clear(size.bounds)
-        ctx.round(size, 4)
-        ctx.setFillColor(color.cgColor)
-        ctx.fill(size.bounds)
-        
-        textNode.1.draw(size.bounds.focus(textNode.0.size), in: ctx, backingScaleFactor: System.backingScale, backgroundColor: .clear)
-    }).flatMap {
-        NSImage(cgImage: $0, size: size)
-    }!
-}
-
-public func generateContextMenuSubsCount(_ count: Int32?) -> CGImage? {
-    
-    guard let count else {
-        return nil
-    }
-    
-    let presentation = AppMenu.Presentation.current(theme.colors)
-    let membersImage = TelegramThemeHooks.shared.image(.iconMiniAppMembers).precomposed(presentation.disabledTextColor, flipVertical: true)
-
-    let textNode = TextNode.layoutText(.initialize(string: Int64(count).prettyNumber, color: presentation.disabledTextColor, font: .normal(.text)), nil, 1, .end, NSMakeSize(.greatestFiniteMagnitude, 20), nil, false, .center)
-    var size = textNode.0.size
-    size.width += membersImage.backingSize.width
-    return generateImage(size, rotatedContext: { size, ctx in
-        ctx.clear(size.bounds)
-        ctx.draw(membersImage, in: size.bounds.focusY(membersImage.backingSize, x: 0))
-        textNode.1.draw(size.bounds.focusY(textNode.0.size, x: membersImage.backingSize.width), in: ctx, backingScaleFactor: System.backingScale, backgroundColor: .clear)
-    })
 }

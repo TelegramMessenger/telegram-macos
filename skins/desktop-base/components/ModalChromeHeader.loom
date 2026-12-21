@@ -1,0 +1,28 @@
+component ModalChromeHeader(header, height, titleOpacity) {
+    let back = header.left != nil && !header.left.close
+    ZStack(alignment: .topLeading) {
+        Rect().frame(height: height).fillWidth().onTap {}.accessibility(role: "none")
+        HStack(spacing: 0, alignment: .center) {
+            if back {
+                Rect().frame(width: 10, height: 1).opacity(0).accessibility(role: "none")
+                ModalChromeSideButton(b: header.left, side: "left")
+                Rect().frame(width: 6, height: 1).opacity(0).accessibility(role: "none")
+            } else {
+                Rect().frame(width: infoInset, height: 1).opacity(0).accessibility(role: "none")
+            }
+            VStack(spacing: 1, alignment: .leading) {
+                HStack(spacing: 8, alignment: .center) {
+                    Text(header.title ?? "").font(size: 16, weight: "semibold").color(.text).lineLimit(1).opacity(titleOpacity).animation(duration: 0.2, curve: "easeOut").accessibility(role: "staticTextValue").id("modal.title")
+                    if header.badge != nil { ModalChromeBadge(badge: header.badge) }
+                }
+                if (header.subtitle ?? "") != "" { Text(header.subtitle).font("modalSubtitle").color(.secondary).lineLimit(1).id("modal.subtitle") }
+            }.justify(.center).fillWidth()
+            if header.right != nil {
+                ModalChromeSideButton(b: header.right, side: "right")
+                Rect().frame(width: 10, height: 1).opacity(0).accessibility(role: "none")
+            } else {
+                Rect().frame(width: infoInset, height: 1).opacity(0).accessibility(role: "none")
+            }
+        }.pixelCenter("round").frame(height: height).fillWidth()
+    }.frame(height: height).fillWidth().id("modal.header")
+}

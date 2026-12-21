@@ -1,0 +1,26 @@
+import telegram
+
+state context = [:]
+state message = nil from telegram.messages.get(id: context.messageId)
+state result = ""
+
+on open(id) {
+    if id == "run" { withAnimation(0.2) { result = upper(message.text ?? "") } }
+}
+
+Screen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    Card {
+        Text(message.text ?? "Open this from a message").font(.row).color(.text).padding(h: 14, v: 11).fillWidth().id("original")
+        RowSeparator()
+        ActionRow(title: "Run", id: "run")
+    }
+    if result != "" {
+        VStack(spacing: 0, alignment: .leading) {
+            SectionGap()
+            Header(text: "Result")
+            Card { Text(result).font(.row).color(.text).padding(h: 14, v: 11).fillWidth().id("result") }
+        }.fillWidth().transition(.fade)
+    }
+}

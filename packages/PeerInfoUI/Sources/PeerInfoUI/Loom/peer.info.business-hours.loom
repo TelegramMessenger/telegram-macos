@@ -1,0 +1,145 @@
+import text
+
+state result = nil
+
+let minutesPerDay = 1440
+let minutesPerWeek = 10080
+
+func wrappedMinute(minute, period) = ((minute % period) + period) % period
+
+func mergeHoursInterval(merged, interval) {
+    let previous = last(merged)
+    return previous == nil || interval.start > previous.end ? merged + [interval]
+        : slice(merged, 0, count(merged) - 1) + [["start": previous.start, "end": max(previous.end, interval.end)]]
+}
+
+func hoursDayClip(interval, dayStart, dayEnd) =
+    min(interval.end, interval.start == dayStart ? dayEnd : dayEnd + minutesPerDay / 2)
+
+func splitHoursDay(week, day) {
+    let start = day * minutesPerDay
+    let end = start + minutesPerDay
+    let intervals = map(filter(week.remaining, interval => interval.start < end), interval =>
+        ["start": interval.start - start, "end": hoursDayClip(interval, start, end) - start])
+    let remaining = filter(map(week.remaining, interval =>
+        ["start": interval.start < end ? hoursDayClip(interval, start, end) : interval.start, "end": interval.end]),
+        interval => interval.start < interval.end)
+    let wholeDay = count(intervals) == 1 && intervals[0].start == 0
+        && (intervals[0].end == minutesPerDay || intervals[0].end == minutesPerDay - 1)
+    let kind = count(intervals) == 0 ? "closed" : wholeDay ? "allDay" : "intervals"
+    return ["days": week.days + [["kind": kind, "intervals": kind == "intervals" ? intervals : []]], "remaining": remaining]
+}
+
+func splitHoursWeek(intervals) {
+    let sorted = sortBy(filter(intervals, interval => interval.start < interval.end), interval => interval.start)
+    let merged = reduce(sorted, [], (merged, interval) => mergeHoursInterval(merged, interval))
+    return reduce(range(7), ["days": [], "remaining": merged], (week, day) => splitHoursDay(week, day)).days
+}
+
+func coversMinute(interval, minute) = interval.start <= minute && minute < interval.end
+
+func minutesToOpen(interval, now) {
+    let distance = wrappedMinute(interval.start - now, minutesPerWeek)
+    return distance == 0 ? minutesPerWeek : distance
+}
+
+func shiftHoursDay(day, offset) = ["kind": day.kind, "intervals": map(day.intervals, interval =>
+    ["start": wrappedMinute(interval.start + offset, minutesPerDay), "end": wrappedMinute(interval.end + offset, minutesPerDay)])]
+
+func hoursClockMinutes(days) = reduce(days, [], (minutes, day) =>
+    reduce(day.intervals, minutes, (minutes, interval) => minutes + [interval.start, interval.end]))
+
+func planBusinessHours(d) {
+    let now = wrappedMinute(d.weekMinute, minutesPerWeek)
+    let open = any(d.intervals, interval => coversMinute(interval, now) || coversMinute(interval, now + minutesPerWeek))
+    let next = open || count(d.intervals) == 0 ? nil
+        : reduce(d.intervals, minutesPerWeek, (delay, interval) => min(delay, minutesToOpen(interval, now)))
+    let days = splitHoursWeek(d.intervals)
+    let business = map(days, day => shiftHoursDay(day, 0))
+    let local = d.localOffset == 0 ? business : map(days, day => shiftHoursDay(day, d.localOffset))
+    let clockMinutes = hoursClockMinutes(d.localOffset == 0 ? business : business + local)
+    return ["open": open, "next": next, "openingSeconds": next != nil && next >= 360 ? next * 60 : nil,
+        "shiftOpeningDate": !d.local, "business": business, "local": local, "clockMinutes": clockMinutes,
+        "localOffset": d.localOffset, "showLocal": d.local, "revealed": d.revealed, "today": d.today]
+}
+
+func businessDayText(day, clock) = day.kind == "allDay" ? l10n("PeerInfo.Business.Hours.Opens24Hours")
+    : day.kind == "closed" ? l10n("PeerInfo.Business.Hours.Closed")
+    : join(map(day.intervals, interval => (clock[str(interval.start)] ?? "") + " - " + (clock[str(interval.end)] ?? "")), "\n")
+
+func businessWeekday(day) = [
+    l10n("Weekday.Monday"), l10n("Weekday.Tuesday"), l10n("Weekday.Wednesday"), l10n("Weekday.Thursday"),
+    l10n("Weekday.Friday"), l10n("Weekday.Saturday"), l10n("Weekday.Sunday")
+][day]
+
+func businessHoursCopy(plan, clock, openingDate) {
+    let business = map(plan.business, day => businessDayText(day, clock))
+    let local = plan.localOffset == 0 ? business : map(plan.local, day => businessDayText(day, clock))
+    let entries = plan.showLocal ? local : business
+    let zone = business == local ? nil : plan.showLocal ? l10n("PeerInfo.Business.Hours.local") : l10n("PeerInfo.Business.Hours.my")
+    let open = plan.open
+    let status = open ? l10n("PeerInfo.Business.Hours.Current.Open") : l10n("PeerInfo.Business.Hours.Current.Closed")
+    let today = plan.next == nil ? entries[plan.today]
+        : plan.next < 60 ? l10n("PeerInfo.Business.Hours.Current.OpenInMinutes_other", plan.next)
+        : plan.next < 360 ? l10n("PeerInfo.Business.Hours.Current.OpenInHours_other", floor(plan.next / 60))
+        : l10n("PeerInfo.Business.Hours.Current.OpenIn", openingDate)
+    let days = map(range(1, 7), step => (plan.today + step) % 7)
+    let rows = map(days, day => ["day": businessWeekday(day), "hours": split(entries[day], "\n")])
+    let details = plan.revealed ? map(rows, row => trim(row.day) + " " + join(map(row.hours, hour => trim(hour)), ", ")) : []
+    return ["title": l10n("PeerInfo.Business.Hours"), "status": status, "today": today, "zone": zone,
+        "open": open, "days": rows, "accessibility": join([trim(status), trim(today)] + details, ", ")]
+}
+
+on schedule(data) { result = planBusinessHours(data) }
+on presentation(plan, clock, openingDate) { result = businessHoursCopy(plan, clock, openingDate) }
+
+func businessField(value, size, width, lines, color, x, y, id, spoken) {
+    let spans = [["text": value, "size": size, "color": color]]
+    let extent = text.measure(spans, ["size": size, "rendered": true], max(1, width), lines)
+    return ["id": id, "text": value, "spans": spans, "width": extent[0], "height": extent[1], "x": x, "y": y, "axText": spoken]
+}
+
+func hoursSpeech(p, value) {
+    let words = trim(value)
+    return words == "" || contains(lower(p.title), words) || contains(p.accessibility, words) ? nil : words
+}
+
+func businessDayLayout(day, index, width, style, p) {
+    let name = businessField(day.day, 13, width, 1, style.text, 0, 8, 0, hoursSpeech(p, day.day))
+    let labels = map(day.hours, (hour, i) => businessField(hour, 13, width - name.width - 8, 1, style.label, 0, 0, i, hoursSpeech(p, hour)))
+    let intervals = reduce(labels, ["bottom": 4, "rows": []], (result, line) =>
+        ["bottom": result.bottom + 4 + line.height, "rows": result.rows + [[...line, "x": width - line.width, "y": result.bottom + 4]]])
+    return ["id": index, "name": name, "lines": intervals.rows, "height": max(8 + name.height, intervals.bottom)]
+}
+
+func businessZone(p, style, right, width, y) {
+    let caption = businessField(p.zone, 11, width - 10, 1, style.accent, 5, 2, 0, nil)
+    return ["label": caption, "axText": hoursSpeech(p, p.zone), "x": right - caption.width - 10, "y": y + 4,
+        "width": caption.width + 10, "height": caption.height + 4]
+}
+
+func businessLayout(p, style) {
+    let lead = style.leading ?? 14
+    let trail = style.trailing ?? 14
+    let width = max(1, style.width - lead - trail)
+    let column = max(1, width - style.arrow - 6)
+    let right = style.width - trail - style.arrow - 6
+    let title = businessField(lower(p.title), 13, width, 1, style.label, lead, 10, 0, nil)
+    let y = title.height + 14
+    let status = businessField(p.status, 14, width, 1, p.open ? style.open : style.closed, lead, y, 0, nil)
+    let today = businessField(p.today, 13, column - status.width - 8, nil, style.label, 0, y, 0, nil)
+    let bottom = y + max(status.height, today.height)
+    let zone = p.zone == nil ? nil : businessZone(p, style, right, column, bottom)
+    let start = bottom + (zone == nil ? 0 : zone.height + 4)
+    let days = map(p.days, (day, index) => businessDayLayout(day, index, column, style, p))
+    let stack = reduce(days, ["height": 0, "rows": []], (result, day) =>
+        ["height": result.height + day.height, "rows": result.rows + [[...day, "y": result.height]]])
+    let height = style.revealed ? stack.height : 0
+    return ["title": title, "status": status, "today": [...today, "x": right - today.width], "zone": zone,
+        "rightEdge": style.width - trail, "days": stack.rows, "daysY": start, "daysX": lead, "daysWidth": max(0, right - lead),
+        "daysHeight": height, "height": start + height + 10, "accessibilityLabel": trim(title.text), "accessibilityValue": p.accessibility]
+}
+
+on layout(style) { result = businessLayout(style.schedule, style) }
+
+Spacer()

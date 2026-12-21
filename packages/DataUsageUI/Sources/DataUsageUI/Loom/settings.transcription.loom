@@ -1,0 +1,200 @@
+title "SpeechToText.Title"
+meta ready = "speech"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import account
+import app
+import navigate
+import transcription
+import ui
+import model from "./transcription-model.loom"
+
+state models = ["ready": false] from transcription.settings()
+state me = nil from account.me()
+state locale = nil from app.locale()
+state speech = ["ready": false]
+
+func variantName(languageName, variant) = model.variantName(languageName, variant)
+
+on change(name) {
+    if models.ready && me != nil && locale != nil {
+        speech = mergeRecord(models, ["isPremium": me.premium == true, "interfaceLanguage": locale.baseLanguage != "" ? locale.baseLanguage : locale.language])
+    }
+}
+
+on willAppear() { transcription.refresh() }
+on toggle(id) { transcription.setLiveText(!speech.liveText) }
+on premiumAdd() { navigate.premium("settings") }
+on deleteConfirmed() { transcription.deleteModels() }
+
+on choose(language, selection) {
+    let row = model.rowOf(speech, language)
+    let result = selection ?? ["autoDetect": speech.autoDetect, "languages": speech.enabledLanguages]
+    if selection != nil {
+        transcription.setSelection(selection.autoDetect, selection.languages)
+    }
+    if model.downloadsAfterSelection(model.isChecked(speech, language), model.selectionChecks(result, language), row.state) {
+        transcription.download(language)
+    }
+}
+
+on tapLanguage(language, target) {
+    let row = model.rowOf(speech, language)
+    let tap = model.rowTap(target, row)
+    if tap == "pause" {
+        transcription.pause(language)
+    } else if tap == "download" {
+        transcription.download(language)
+    } else if tap == "openVariants" {
+        ui.menu("variantPicked", model.variantMenu(row, speech.picked))
+    } else if tap == "toggle" {
+        emit("choose", language, model.tappingSelection(speech, language))
+    }
+}
+
+on variantPicked(selection) {
+    let row = model.rowOf(speech, selection.language)
+    let inUse = model.variantInUse(row, speech.picked)
+    transcription.setVariant(selection.language, selection.code)
+    emit("choose", selection.language, model.variantSelection(speech, selection.language, selection.code, inUse))
+}
+
+on actionPicked(selection) {
+    if selection.code != nil {
+        emit("variantPicked", selection)
+    } else {
+        emit("tapLanguage", selection.language, selection.target)
+    }
+}
+
+on menu(id) {
+    if startsWith(id, "language.") {
+        let row = model.rowOf(speech, substring(id, 9))
+        if count(model.rowActions(row)) > 0 {
+            ui.menu("actionPicked", model.actionMenu(row, speech.picked))
+        }
+    }
+}
+
+on open(id) {
+    if id == "autoDetect" {
+        transcription.setSelection(true, [])
+    } else if id == "deleteAll" {
+        ui.confirm("deleteConfirmed", nil, l10n("SpeechToText.DeleteAllModelsText"), l10n("Modal.Delete"), true)
+    } else if id == "onDevice" {
+        transcription.setLocalTranscription(true, speech.isPremium)
+    } else if id == "cloud" {
+        if speech.isPremium {
+            transcription.setLocalTranscription(false, true)
+        } else {
+            ui.toast(l10n("Privacy.Messages.PremiumToast.Text"), l10n("Privacy.Messages.PremiumToast.Title"), ["button": l10n("Privacy.Messages.PremiumToast.Action"), "event": "premiumAdd"])
+        }
+    } else if startsWith(id, "language.") {
+        emit("tapLanguage", substring(id, 9), "row")
+    }
+}
+
+component Feature(title, text) {
+    HStack(spacing: 10, alignment: .top) {
+        HStack(spacing: 0) { content }.justify(.center).frame(width: 30, height: 20)
+        VStack(spacing: 2, alignment: .leading) {
+            Label(text: title, role: .title)
+            Label(text: text, role: .secondary)
+        }
+    }
+}
+
+component LearnMore() {
+    HStack(spacing: 6) {
+        Label(text: l10n("SpeechToText.LearnMore"), role: .accent)
+        TranscriptionGlyph(kind: .learnMore)
+    }.margin(leading: 40).id("learnMore").onTap { ui.open("settings.transcription.info", [:], "modal") }
+}
+
+component StatusGlyph(glyph) {
+    if glyph == "download" {
+        TranscriptionGlyph(kind: .download).frame(width: 8, height: 14)
+    } else if glyph == "pause" {
+        TranscriptionGlyph(kind: .pause).frame(width: 8, height: 14)
+    }
+}
+
+component ProgressLine(percent) {
+    ZStack(alignment: .leading) {
+        Spacer().frame(height: 2).fillWidth()
+        Surface(role: .accent, shape: .capsule).frame(width: "\(percent)%", height: 2).animation(duration: 0.2, curve: "linear")
+    }.margin(h: rowInset).frame(height: 2).fillWidth().id("progress")
+}
+
+let languageRowHeight = 48
+let initialLanguages = 16
+
+component LanguageRow(row, picked, checked) {
+    RowSeparator()
+    ZStack(alignment: .bottomLeading) {
+        ChoiceContentRow(id: "language." + row.language, height: languageRowHeight, on: checked, multiple: true) {
+            VStack(spacing: 2, alignment: .leading) {
+                HStack(spacing: 5) {
+                    Label(text: model.rowTitle(row, picked), role: .row).lineLimit(1)
+                    if model.hasVariants(row) { TranscriptionGlyph(kind: .variants) }
+                }.id("name." + row.language).onTap { emit("tapLanguage", row.language, "name") }
+                HStack(spacing: 4) {
+                    StatusGlyph(glyph: model.statusGlyph(row))
+                    Label(text: model.statusText(row), role: .secondary).lineLimit(1)
+                }.id("status." + row.language).onTap { emit("tapLanguage", row.language, "status") }
+            }
+        }
+        if row.state == "downloading" {
+            ProgressLine(percent: model.progressPercent(row))
+        }
+    }
+}
+
+SettingsPage(ready: speech.ready, sections: [
+    ["id": "features"],
+    ["footer": l10n("SpeechToText.LiveTextInfo"), "rows": [
+        ["kind": "switch", "id": "liveText", "title": l10n("SpeechToText.LiveText"), "on": speech.liveText]]],
+    ["id": "languages", "header": upper(l10n("SpeechToText.LanguagesHeader"))],
+    ["hidden": !speech.hasDownloads, "rows": [
+        ["kind": "action", "id": "deleteAll", "title": l10n("SpeechToText.DeleteAllModels"), "color": "red"]]],
+    ["header": upper(l10n("SpeechToText.VoiceMessagesHeader")), "footer": l10n("SpeechToText.VoiceMessagesInfo"), "rows": [
+        ["kind": "check", "id": "onDevice", "title": l10n("SpeechToText.VoiceMessagesOnDevice"), "on": model.onDevice(speech)],
+        ["kind": "cloud", "id": "cloud", "title": l10n("SpeechToText.VoiceMessagesCloud")]]]
+]) {
+    slot row(r) {
+        let accessory = model.cloudAccessory(speech)
+        ChoiceContentRow(id: r.id, on: accessory == "check", locked: accessory == "lock") {
+            RowTitle(text: r.title)
+            TranscriptionGlyph(kind: .premium).padding(leading: 6)
+        }
+    }
+    slot section(s) {
+        if s.id == "features" {
+            Card {
+                VStack(spacing: 14, alignment: .leading) {
+                    Feature(title: l10n("SpeechToText.FeatureDictationTitle"), text: l10n("SpeechToText.FeatureDictationText")) { TranscriptionGlyph(kind: .dictation) }
+                    Feature(title: l10n("SpeechToText.FeatureCaptionsTitle"), text: l10n("SpeechToText.FeatureCaptionsText")) { TranscriptionGlyph(kind: .captions) }
+                    Feature(title: l10n("SpeechToText.FeaturePrivateTitle"), text: l10n("SpeechToText.FeaturePrivateText")) { TranscriptionGlyph(kind: .privacy) }
+                    LearnMore()
+                }.fillWidth().padding(h: rowInset, v: 14)
+            }
+        } else {
+            Card {
+                ChoiceContentRow(id: "autoDetect", on: speech.autoDetect) { RowTitle(text: l10n("SpeechToText.AutoDetect")) }
+                let languages = map(slice(speech.languages, 0, 300), row => model.namedRow(row, speech.interfaceLanguage))
+                let enabled = speech.autoDetect ? [] : speech.enabledLanguages
+                for row in slice(languages, 0, initialLanguages) key row.language {
+                    LanguageRow(row: row, picked: speech.picked, checked: contains(enabled, row.language))
+                }
+                if count(languages) > initialLanguages {
+                    List(spacing: 0) {
+                        for row in slice(languages, initialLanguages, count(languages)) key row.language {
+                            LanguageRow(row: row, picked: speech.picked, checked: contains(enabled, row.language))
+                        }
+                    }.frame(height: (count(languages) - initialLanguages) * (languageRowHeight + 1))
+                }
+            }
+        }
+    }
+}

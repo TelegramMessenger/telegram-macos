@@ -1,9 +1,8 @@
 import AppAnalytics
-import Cocoa
+import Foundation
+import CoreGraphics
 import InputDataUI
-import LoomCore
-import SwiftSignalKit
-import TGUIKit
+import LoomUI
 import TelegramContext
 import TelegramTheme
 
@@ -27,7 +26,7 @@ public enum EditImageCanvasStickerDrag {
 
 public protocol EditImageCanvasStickerPicker: AnyObject {
     var visibilityChanged: ((Bool) -> Void)? { get set }
-    func show(for control: Control, select: @escaping (EditImageCanvasStickerPick) -> Void, drag: @escaping (EditImageCanvasStickerDrag) -> Void)
+    func show(for control: LoomPresentationHost, select: @escaping (EditImageCanvasStickerPick) -> Void, drag: @escaping (EditImageCanvasStickerDrag) -> Void)
     func close()
 }
 
@@ -36,7 +35,10 @@ public extension AppAction where Input == Bool, Output == EditImageCanvasSticker
 }
 
 public enum ImageCanvasLoomScreens {
-    public static func register() {
+    public static func register(paint: @escaping (LoomScreenArguments) -> (EditedImageData, EditImageCanvasOptions)? = { _ in nil }) {
+        LoomScreenRegistry.registerScreen("imagecanvas.cutout", bundle: .module, requiresAccount: true, make: cutout)
+        LoomScreenRegistry.registerScreen("avatar.editimage", bundle: .module, requiresAccount: true, make: photo)
+        LoomScreenRegistry.registerScreen("media.image_canvas", bundle: .module) { _, args in drawing(args, paint: paint) }
         LoomScreenRegistry.registerScreen("media.video_editor", bundle: .module) { environment, arguments in
             guard let url = arguments.native("url", as: URL.self) else {
                 return nil
@@ -45,26 +47,16 @@ public enum ImageCanvasLoomScreens {
             let edited = arguments.native("edited", as: EditedVideoData.self)
             let analyticsContext = arguments.native("analyticsContext", as: AnalyticsContext.self)
             let onCancelled = arguments.native("onCancelled", as: (() -> Void).self)
-            let completion = arguments.native("completion", as: ((URL, EditedVideoData?) -> Void).self) ?? { _, _ in }
-            let screen = EditVideoEditorLoomLibrary.make(
+            let apply: ((URL, Any?) -> Void)? = arguments.native("apply")
+            let completion = arguments.native("completion", as: ((URL, EditedVideoData?) -> Void).self) ?? { apply?($0, $1) }
+            return EditVideoEditorSession.make(
                 context: context,
                 url: url,
                 edited: edited,
                 analyticsContext: analyticsContext,
-                storyAttachment: arguments.native("storyAttachment", as: Bool.self) == true,
                 onCancelled: onCancelled,
                 completion: completion
-            )
-            return LoomScreenConfiguration(
-                environment: EditImageCanvasLoomLibrary.environment(environment),
-                libraries: screen.libraries,
-                media: screen.media,
-                images: screen.images,
-                modal: screen.modal,
-                presentation: TelegramThemeHooks.shared.darkAppearance(),
-                meta: screen.meta,
-                onClose: screen.onClose
-            )
+            ).withVideoEnvironment(environment)
         }
         LoomScreenRegistry.registerScreen("media.video_crop", bundle: .module) { environment, arguments in
             guard let still = arguments.native("still", as: CGImage.self) else {
@@ -74,23 +66,14 @@ public enum ImageCanvasLoomScreens {
             let crop = arguments.native("crop", as: CGRect.self)
             let analyticsContext = arguments.native("analyticsContext", as: AnalyticsContext.self)
             let completion = arguments.native("completion", as: ((EditVideoOrientation, CGRect?) -> Void).self) ?? { _, _ in }
-            let screen = EditVideoCropLoomLibrary.make(
+            return EditVideoCropImages.make(
                 still: still,
                 orientation: orientation,
                 crop: crop,
                 analyticsContext: analyticsContext,
+                size: arguments.native("size", as: CGSize.self),
                 completion: completion
-            )
-            return LoomScreenConfiguration(
-                environment: EditImageCanvasLoomLibrary.environment(environment),
-                state: screen.state,
-                images: screen.images,
-                modal: screen.modal,
-                presentation: TelegramThemeHooks.shared.darkAppearance(),
-                meta: screen.meta,
-                onResult: screen.onResult,
-                onClose: screen.onClose
-            )
+            ).withVideoEnvironment(environment)
         }
         LoomScreenRegistry.registerScreen("media.video_tools", bundle: .module) { environment, arguments in
             guard let still = arguments.native("still", as: CGImage.self),
@@ -99,35 +82,22 @@ public enum ImageCanvasLoomScreens {
             }
             let analyticsContext = arguments.native("analyticsContext", as: AnalyticsContext.self)
             let completion = arguments.native("completion", as: (([EditVideoTool: Int], EditVideoTint) -> Void).self) ?? { _, _ in }
-            let screen = EditVideoToolsLoomLibrary.make(
+            return EditVideoToolsSession.make(
                 still: still,
                 spec: spec,
                 analyticsContext: analyticsContext,
+                size: arguments.native("size", as: CGSize.self),
                 completion: completion
-            )
-            return LoomScreenConfiguration(
-                environment: EditImageCanvasLoomLibrary.environment(environment),
-                state: screen.state,
-                libraries: screen.libraries,
-                media: screen.media,
-                modal: screen.modal,
-                presentation: TelegramThemeHooks.shared.darkAppearance(),
-                meta: screen.meta,
-                onResult: screen.onResult,
-                onClose: screen.onClose
-            )
+            ).withVideoEnvironment(environment)
         }
-        LoomScreenRegistry.registerScreen("imagecanvas.editcontrols", bundle: .module) { environment, arguments in
-            guard let settings = arguments.native("settings", as: EditControllerSettings.self),
-                  let controlsArguments = arguments.native("arguments", as: EditImageControlsArguments.self),
-                  let stateValue = arguments.native("stateValue", as: Signal<EditedImageData, NoError>.self) else {
-                return nil
-            }
-            return LoomScreenConfiguration(
-                environment: EditImageControlsLoomLibrary.environment(environment),
-                libraries: EditImageControlsLoomLibrary.make(settings: settings, arguments: controlsArguments, stateValue: stateValue),
-                onResult: { _ in controlsArguments.cancel() }
-            )
-        }
+    }
+}
+
+private extension LoomScreenConfiguration {
+    func withVideoEnvironment(_ environment: LoomUIEnvironment) -> Self {
+        var screen = self
+        screen.environment = EditImageCanvasLoomLibrary.environment(environment)
+        screen.presentation = TelegramThemeHooks.shared.darkAppearance()
+        return screen
     }
 }

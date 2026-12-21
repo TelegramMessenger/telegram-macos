@@ -1,0 +1,52 @@
+test "select all picks every shareable chat" {
+    expect(element("selectAll").exists)
+    tap("selectAll")
+    expect(state("selectionOverrides") == ["103"])
+    tap("selectAll")
+    expect(state("selectionOverrides") == ["101", "102"])
+}
+
+test "a shareable chat toggles and an ineligible one shakes" {
+    tap("103")
+    expect(state("selectionOverrides") == ["103"])
+    tap("104")
+    expectCall("ui.shake", args: ["104", true], count: 1)
+    expect(state("selectionOverrides") == ["103"])
+}
+
+test "the link copies and shares" {
+    tap("copy")
+    expectCall("ui.copy", count: 1)
+    tap("share")
+    expectCall("ui.share", count: 1)
+}
+
+test "without a link there is no link card" {
+    scenario("noLink")
+    expect(!element("link").exists)
+    expect(element("101").exists)
+}
+
+test "a failed save gives the Done button back and keeps the draft" {
+    scenario("saveError")
+    expectCall("folders.editLink", count: 1)
+    expect(state("pending") == false)
+    expect(state("button").loading == false)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a saved link keeps the spinner and closes with the status" {
+    scenario("saved")
+    expect(state("button").loading == true)
+    expectCall("ui.done", args: ["saved"], count: 1)
+}
+
+test "a folder link can clear its optional name using the shared prompt" {
+    handle("appear")
+    handle("linkAction", args: ["rename"])
+    expectCall("ui.modal", args: ["input.text", ["promptTitle": "ShareFolder.NameLink.Title", "placeholder": "Link name",
+        "text": "Team chats", "limit": 32, "allowEmpty": true], "renamed"])
+    handle("renamed", args: [""])
+    expect(draftTitle == "" && modalTitle == "ShareFolder.Title")
+}

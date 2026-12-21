@@ -1,0 +1,104 @@
+test "double limits renders all ten rows without host limitColors and navigates slides" {
+    set(data: [
+        "width": 380, "height": 530, "initial": "double_limits",
+        "text": "#000000ff", "background": "#ffffffff", "dots": "#999999cc",
+        "surface": "#f4f4f4ff", "gray": "#999999ff", "border": "#eeeeeeff",
+        "limits": ["channels": 1000, "pins": 10, "publicLinks": 20, "savedGifs": 200, "favoriteStickers": 200, "bio": 140, "captions": 2048, "folders": 20, "chatsInFolder": 200, "uploadBytes": 2097152000],
+        "free": ["channels": 500, "pins": 5, "publicLinks": 10, "savedGifs": 25, "favoriteStickers": 5, "bio": 70, "captions": 1024, "folders": 10, "chatsInFolder": 100, "accounts": 3]
+    ])
+    expect(element("double_limits").exists)
+    expect(element("limits").exists)
+    handle("next", args: ["slides", 2])
+    expect(element("more_upload").exists)
+    handle("prev", args: ["slides", 3])
+    expect(element("double_limits").exists)
+}
+
+test "derives accept button height and payment title from offer without host height" {
+    set(data: [
+        "width": 380, "height": 530, "initial": "faster_download",
+        "text": "#000000ff", "dots": "#999999cc",
+        "phone": ["width": 236, "height": 486],
+        "limits": ["channels": 1000, "pins": 10, "publicLinks": 20, "savedGifs": 200, "favoriteStickers": 200, "bio": 140, "captions": 2048, "folders": 20, "chatsInFolder": 200, "uploadBytes": 2097152000],
+        "free": ["channels": 500, "pins": 5, "publicLinks": 10, "savedGifs": 25, "favoriteStickers": 5, "bio": 70, "captions": 1024, "folders": 10, "chatsInFolder": 100, "accounts": 3]
+    ])
+    expect(acceptHeight() == 0)
+    expect(!element("accept").exists)
+
+    set(data: [
+        "width": 380, "height": 530, "initial": "faster_download",
+        "text": "#000000ff", "dots": "#999999cc",
+        "phone": ["width": 236, "height": 486],
+        "accept": ["kind": "subscribe", "offer": ["months": 12, "fullAmount": "$36", "renewal": false, "canPay": false, "activateForFree": false]],
+        "limits": ["channels": 1000, "pins": 10, "publicLinks": 20, "savedGifs": 200, "favoriteStickers": 200, "bio": 140, "captions": 2048, "folders": 20, "chatsInFolder": 200, "uploadBytes": 2097152000],
+        "free": ["channels": 500, "pins": 5, "publicLinks": 10, "savedGifs": 25, "favoriteStickers": 5, "bio": 70, "captions": 1024, "folders": 10, "chatsInFolder": 100, "accounts": 3]
+    ])
+    expect(acceptHeight() == 40)
+    expect(element("accept").exists)
+
+    set(data: [
+        "width": 380, "height": 530, "initial": "faster_download",
+        "text": "#000000ff", "dots": "#999999cc",
+        "phone": ["width": 236, "height": 486],
+        "accept": ["kind": "ok"],
+        "limits": ["channels": 1000, "pins": 10, "publicLinks": 20, "savedGifs": 200, "favoriteStickers": 200, "bio": 140, "captions": 2048, "folders": 20, "chatsInFolder": 200, "uploadBytes": 2097152000],
+        "free": ["channels": 500, "pins": 5, "publicLinks": 10, "savedGifs": 25, "favoriteStickers": 5, "bio": 70, "captions": 1024, "folders": 10, "chatsInFolder": 100, "accounts": 3]
+    ])
+    expect(acceptHeight() == 40)
+    expect(element("accept").exists)
+}
+
+test "translations slide cycles thirteen distinct greetings" {
+    set(data: ["width": 380, "height": 530, "initial": "translations", "text": "#000000", "dots": "#999999cc"])
+    expect(element("hello").exists)
+    expect(count(helloPhrases) == 5 && count(helloPositions) == 1)
+    advance(900)
+    expect(count(helloShown) == 13)
+    expect(helloPending == 0)
+    expect(count(helloPhrases) == 5)
+    expect(count(helloPositions) == 1)
+    advance(2300)
+    expect(count(helloShown) == 13)
+    expect(count(helloPhrases) + count(helloShown) == 18)
+    expect(count(helloPositions) + count(helloShown) == 14)
+    handle("next", args: ["slides", 14])
+    advance(1000)
+    handle("prev", args: ["slides", 15])
+    expect(element("hello").exists)
+    advance(900)
+    expect(count(helloShown) == 13)
+    handle("next", args: ["slides", 14])
+    advance(2300)
+    expect(count(helloShown) == 0)
+    expect(count(helloPhrases) == 18 && count(helloPositions) == 14)
+}
+
+test "stickers round to the closest slot and wrap past the last one" {
+    expect(selectedSticker(0, 15) == 0)
+    expect(selectedSticker(0.49 / 15, 15) == 0)
+    expect(selectedSticker(0.51 / 15, 15) == 1)
+    expect(selectedSticker(14.6 / 15, 15) == 0)
+    expect(selectedSticker(0.5, 0) == 0)
+}
+
+test "download animation starts and resets at the same strict clock boundaries" {
+    handle("demoPlayback", args: [0.85])
+    expect(effect == nil)
+    handle("demoPlayback", args: [0.851])
+    expect(effect == "start")
+    handle("demoPlayback", args: [8])
+    expect(effect == "start")
+    handle("demoPlayback", args: [8.001])
+    expect(effect == "reset")
+    handle("demoPlayback", args: [0])
+    expect(effect == nil)
+}
+
+test "OK goes back and disabled offers never start checkout" {
+    set(data: ["width": 380, "height": 530, "initial": "stories", "accept": ["kind": "ok"]])
+    tap("accept")
+    expectCall("ui.request", args: [["back"]], count: 1)
+    set(data: ["width": 380, "height": 530, "initial": "stories", "accept": ["kind": "subscribe", "offer": ["canPay": false, "activateForFree": false]]])
+    handle("acceptTap")
+    expectCall("ui.request", args: [["accept"]], count: 0)
+}

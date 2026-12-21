@@ -222,18 +222,13 @@ enum StudioLookup {
     }
 
     static func signature(_ name: String, _ parameters: [TelegramReadParameter]) -> String {
-        let parts = parameters.map { parameter -> String in
-            var type = parameter.kind.typeName
-            let choices = parameter.kind.choices
+        StudioCapabilities.signature(name, parameters: parameters) { kind in
+            let choices = kind.choices
             if !choices.isEmpty && choices.count <= 14 {
-                type = choices.map { "\"\($0)\"" }.joined(separator: "|")
+                return choices.map { "\"\($0)\"" }.joined(separator: "|")
             }
-            var text = parameter.name + ": " + type
-            if parameter.nullable { text += "?" }
-            if parameter.omittable { text = "[" + text + "]" }
-            return text
+            return kind.typeName
         }
-        return name + "(" + parts.joined(separator: ", ") + ")"
     }
 
     static func contextual(_ example: String) -> String {
@@ -250,14 +245,9 @@ enum StudioLookup {
 
     static func buildEntries() -> [Entry] {
         var list: [Entry] = []
-        for area in TelegramAPICatalog.unavailableAreas {
+        for area in TelegramAPICatalog.unavailableAreas + StudioCapabilities.platformRules {
             list.append(Entry(.unavailable, id: "unavailable/\(area.name)", kind: "unavailable", strong: area.name, covers: area.covers) {
                 ["kind": "unavailable", "name": area.name, "summary": area.summary]
-            })
-        }
-        for rule in StudioCapabilities.platformRules {
-            list.append(Entry(.unavailable, id: "unavailable/\(rule.name)", kind: "unavailable", strong: rule.name, covers: rule.covers) {
-                ["kind": "unavailable", "name": rule.name, "summary": rule.summary]
             })
         }
         for source in TelegramReadSource.allCases {

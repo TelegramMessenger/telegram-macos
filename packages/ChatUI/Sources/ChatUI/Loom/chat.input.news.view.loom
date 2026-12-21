@@ -1,121 +1,67 @@
+import text
 import "./chat.input.state.chrome.view.loom"
 
+func newsPlus(mode) = mode == "add" || mode == "offer"
+func newsTitleText(mode) = mode == "offer" ? l10n("Chat.InputStateContainers.AddToChats")
+    : mode == "add" ? l10n("Chat.InputStateContainers.AddToNews")
+    : mode == "news" ? l10n("Chat.InputStateContainers.AddedToNews") : l10n("Chat.InputStateContainers.AddedToChats")
+func newsTitleFont(mode) = ["style": "chatInputStateAction", "size": 14, "weight": newsPlus(mode) ? "medium" : "regular"]
+func newsGlyph(cluster, font) = ["text": cluster.text, "x": cluster.caret, "width": text.measure(cluster.text, font)[0], "height": text.measure(cluster.text, font)[1]]
+
+func newsTitleLayout(mode) {
+    let title = newsTitleText(mode)
+    let font = newsTitleFont(mode)
+    let full = text.measure(title, font)
+    let glyphs = map(text.clusters(title, font), cluster => newsGlyph(cluster, font))
+    return ["text": title, "weight": font.weight, "iconSize": newsIconSize(mode), "width": full[0], "height": reduce(glyphs, full[1], (tallest, glyph) => max(tallest, glyph.height)), "glyphs": glyphs]
+}
+
+func newsPixelFloor(scale, value) = floor(value * scale) / scale
+func newsIconSize(mode) = newsPlus(mode) ? 14 : mode == "chats" ? 20 : 0
+func newsIconWidth(mode) = mode == "news" ? 0 : newsIconSize(mode) + 6
+func newsChevronWidth(mode) = newsPlus(mode) ? 0 : 20
+
+func newsContainer(mode, width, height, contentWidth, scale) {
+    let containerWidth = min(contentWidth + (newsPlus(mode) ? 96 : 64), width - 20)
+    return [newsPixelFloor(scale, (width - containerWidth) / 2), 0, containerWidth, height - 12]
+}
+
+func newsBarLayout(mode, width, height, scale) {
+    let title = newsTitleLayout(mode)
+    let iconWidth = newsIconWidth(mode)
+    let contentWidth = iconWidth + title.width + newsChevronWidth(mode)
+    let container = newsContainer(mode, width, height, contentWidth, scale)
+    let contentHeight = container[3]
+    return ["container": container,
+            "content": [newsPixelFloor(scale, (container[2] - contentWidth) / 2), 0, contentWidth, contentHeight],
+            "title": [iconWidth, newsPixelFloor(scale, (contentHeight - title.height) / 2), title.width, title.height],
+            "icon": [0, newsPixelFloor(scale, (contentHeight - newsIconSize(mode)) / 2), newsIconSize(mode), newsIconSize(mode)],
+            "chevron": [iconWidth + title.width + 6, newsPixelFloor(scale, (contentHeight - 14) / 2), 14, 14]]
+}
+
+func newsInk(mode) = newsPlus(mode) ? "accentText" : "text"
+func newsIconName(kind) = kind == "muted" ? "theme:Icon_FilterMuted:text"
+    : kind == "unmuted" ? "theme:Icon_FilterUnmuted:text"
+    : kind == "chevron" ? "theme:Icon_HorizontalChevron:text" : ""
+func newsPicture(p) = [...p, "name": newsIconName(p.kind), "plus": p.kind == "plus" ? newsInk("add") : nil]
+func newsSlot(p) = p == nil || p == "" ? p : newsPicture(p)
+
+func newsContentModel(s) = [...s, "accent": "accent",
+    "glyphs": map(s.glyphs ?? [], g => [...g, "color": newsInk(g.mode)]),
+    "icon": newsSlot(s.icon), "chevron": newsSlot(s.chevron),
+    "iconGhosts": map(s.iconGhosts ?? [], p => newsPicture(p)), "chevronGhosts": map(s.chevronGhosts ?? [], p => newsPicture(p))]
+
 component ChatInputNewsPart(key, st) {
-    let s = st.s
-    if s.chrome {
-        ChatInputStateChrome(key: key, c: s.chrome) {
+    let s = newsContentModel(st.s)
+    if s.chrome && st.flat {
+        ChatInputStateFlatChrome(key: key, c: s.chrome, pending: s.pending ?? false) {
+            ChatInputNewsContent(key: key, s: [...s, "accentOn": false, "af": [], "glares": [], "tint": "accent", "glyphs": map(s.glyphs, g => [...g, "color": "accent"])])
+        }
+    } else if s.chrome {
+        ChatInputStateChrome(key: key, c: s.chrome, pending: s.pending ?? false) {
             ChatInputNewsContent(key: key, s: s)
         }
     } else {
         ChatInputNewsContent(key: key, s: s)
     }
-}
-
-component ChatInputNewsContent(key, s) {
-    let idp = key == "" ? "" : key + "."
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            Rect()
-                .frame(width: s.aw, height: s.ah)
-                .cornerRadius(s.ah / 2, curve: "continuous")
-                .fill(s.accent)
-                .margin(leading: 2, top: 2)
-                .animation(s.motion)
-                .id(idp + "accent")
-        }
-            .frame(width: s.w, height: s.h)
-            .opacity(s.accentOn ? 1 : 0)
-            .keyframes(opacity: s.af, duration: s.afd, curve: "easeOut", since: s.afs)
-            .id(idp + "accentLayer")
-        for gl in s.glares key gl.key {
-            ZStack(alignment: .topLeading) {
-                Rect()
-                    .frame(width: gl.band, height: gl.bh)
-                    .gradient(colors: ["#ffffff00", "#ffffffe6", "#ffffff00"], angle: 0, stops: [0, 0.5, 1])
-                    .rotation(gl.angle)
-                    .margin(leading: gl.bx, top: gl.by)
-                    .keyframes(x: gl.sx, duration: gl.sd, curve: "easeInOut", since: gl.since)
-                    .id(idp + "glareBand")
-            }
-                .frame(width: gl.w, height: s.h)
-                .cornerRadius(s.h / 2)
-                .clip()
-                .keyframes(width: gl.ws, times: gl.wt, duration: gl.wd, curve: "linear", since: gl.since)
-                .id(idp + "glare")
-        }
-        ZStack(alignment: .topLeading) {
-            for g in s.iconGhosts key g.key {
-                Image(g.name)
-                    .frame(width: g.size, height: g.size)
-                    .contentMode("fit")
-                    .opacity(0)
-                    .keyframes(opacity: g.fo, duration: s.fd, curve: "easeOut", since: g.since)
-                    .margin(leading: g.x, top: g.y)
-                    .id(idp + "iconGhost." + str(g.key))
-            }
-            for g in s.chevronGhosts key g.key {
-                Image(g.name)
-                    .frame(width: g.size, height: g.size)
-                    .contentMode("fit")
-                    .opacity(0)
-                    .keyframes(opacity: g.fo, duration: s.fd, curve: "easeOut", since: g.since)
-                    .margin(leading: g.x, top: g.y)
-                    .id(idp + "chevronGhost." + str(g.key))
-            }
-            if s.icon {
-                ZStack(alignment: .topLeading) {
-                    Image(s.icon.name)
-                        .frame(width: s.icon.size, height: s.icon.size)
-                        .contentMode("fit")
-                        .id(idp + "iconImage")
-                }
-                    .frame(width: s.icon.size, height: s.icon.size)
-                    .keyframes(opacity: s.icon.fo, duration: s.fd, curve: "easeOut", since: s.icon.since)
-                    .margin(leading: s.icon.x, top: s.icon.y)
-                    .animation(s.motion)
-                    .id(idp + "icon")
-            }
-            ZStack(alignment: .topLeading) {
-                for g in s.glyphs key g.id {
-                    ZStack(alignment: .topLeading) {
-                        ZStack(alignment: .topLeading) {
-                            Text(g.text)
-                                .font(size: 14, weight: g.weight)
-                                .color(g.color)
-                                .lineLimit(1)
-                                .opacity(g.out ? 0 : 1)
-                                .keyframes(opacity: g.ko, duration: 0.18, curve: "easeInOut", since: g.since, delay: g.delay)
-                                .id(idp + "glyphText." + str(g.id))
-                        }
-                            .keyframes(blur: g.kb, duration: g.kbd, curve: "easeInOut", since: g.since, delay: g.delay)
-                            .id(idp + "glyphBlur." + str(g.id))
-                    }
-                        .anchor(.topLeading)
-                        .keyframes(scale: g.ks, y: g.ky, times: g.kt, duration: 0.4, curve: "linear", since: g.since, delay: g.delay)
-                        .margin(leading: g.x)
-                        .animation(s.roll)
-                        .id(idp + "glyph." + str(g.id))
-                }
-            }
-                .frame(width: s.tw, height: s.th)
-                .margin(leading: s.tx, top: s.ty)
-                .animation(s.motion)
-                .id(idp + "title")
-            if s.chevron {
-                Image(s.chevron.name)
-                    .frame(width: 14, height: 14)
-                    .contentMode("fit")
-                    .keyframes(opacity: s.chevron.fo, duration: s.fd, curve: "easeOut", since: s.chevron.since)
-                    .margin(leading: s.chevron.x, top: s.chevron.y)
-                    .animation(s.motion)
-                    .id(idp + "chevron")
-            }
-        }
-            .frame(width: s.cw, height: s.h)
-            .margin(leading: s.cx)
-            .animation(s.motion)
-            .id(idp + "content")
-    }
-        .frame(width: s.w, height: s.h)
-        .accessibility(role: "none")
 }

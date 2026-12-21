@@ -1,0 +1,93 @@
+state metrics = ["titleFont": 10, "iconFont": 9]
+state box = ["w": 0, "h": 0]
+state iconSize = ["w": 0, "h": 0]
+state titleSize = ["w": 0, "h": 0]
+state titleMaxWidth = 10
+state title = []
+state tokenRange = ["location": 0, "length": 0]
+state selected = false
+state label = ""
+state adjustedRange = nil
+state clipboardAction = "handled"
+
+func fontSizes(size) = ["titleFont": max(10, size - 1), "iconFont": max(9, size - 3)]
+func iconSpacing(width) = width > 0 ? 3 : 0
+func overlapsSelection(start, end, otherStart, otherEnd) = max(start, otherStart) < min(end, otherEnd)
+func selectedBy(range, selection) =
+    range.length > 0 && selection.length > 0 &&
+    overlapsSelection(range.location, range.location + range.length, selection.location, selection.location + selection.length)
+func leading(boxWidth, imageWidth, measuredTitleWidth) =
+    max(5, floor((boxWidth - imageWidth - iconSpacing(imageWidth) - measuredTitleWidth) / 2))
+func centered(boxHeight, contentHeight) = floor((boxHeight - contentHeight) / 2)
+
+func tokenContainsCaret(token, caret) = token[0] < caret && caret < token[1]
+
+func expandEdit(range, token) {
+    let overlaps = range[0] < token[1] && range[1] > token[0]
+    let lower = range[0] < token[0] ? range[0] : token[0]
+    let upper = range[1] > token[1] ? range[1] : token[1]
+    return range[0] == range[1]
+        ? (overlaps ? [token[1], token[1]] : range)
+        : (overlaps ? [lower, upper] : range)
+}
+
+func snapCaret(caret, previous, token) {
+    let useStart = caret < previous || (caret == previous && caret - token[0] <= token[1] - caret)
+    let target = useStart ? token[0] : token[1]
+    return [target, target]
+}
+
+on adjustRange(proposed, previous, tokens) {
+    if previous == nil || proposed[0] < proposed[1] {
+        adjustedRange = reduce(sortBy(tokens, token => token[0]), proposed, (result, token) => expandEdit(result, token))
+    } else {
+        let caret = proposed[0]
+        let token = find(tokens, token => tokenContainsCaret(token, caret))
+        adjustedRange = token == nil ? proposed : snapCaret(caret, previous, token)
+    }
+}
+
+on clipboardOperation(selection, tokens, isCut, hasDelegate) {
+    let token = selection == nil ? nil : find(tokens, range => overlapsSelection(selection[0], selection[1], range[0], range[1]))
+    if token != nil {
+        clipboardAction = isCut ? "copyThenDelete" : "copyExpanded"
+    } else {
+        clipboardAction = !isCut && hasDelegate ? "copyAttributed" : "native"
+    }
+}
+
+on clipboardCopyResult(expanded, accepted) {
+    clipboardAction = accepted ? "handled" : (expanded ? "plain" : "native")
+}
+
+on configureTheme(fontSize) {
+    metrics = fontSizes(fontSize)
+}
+
+on configure(bounds, icon, range, selection, accessibilityLabel, titleString) {
+    box = bounds
+    iconSize = icon
+    tokenRange = range
+    selected = selectedBy(range, selection)
+    titleMaxWidth = max(10, bounds.w - 10 - icon.w - iconSpacing(icon.w))
+    label = accessibilityLabel ?? titleString
+}
+
+on select(selection) {
+    selected = selectedBy(tokenRange, selection)
+}
+
+on shapeTitle(spans, size) {
+    title = spans
+    titleSize = size
+}
+
+EditableTokenChrome(selected: selected, icon: "editableInputClipboard@\(metrics.iconFont)", iconWidth: iconSize.w, iconHeight: iconSize.h, iconX: leading(box.w, iconSize.w, titleSize.w), iconY: centered(box.h, iconSize.h)) {
+    if titleSize.h > 0 {
+        MeasuredText(spans: title).padding(h: 2, v: 3)
+            .frame(width: titleSize.w + 4, height: titleSize.h + 6)
+            .offset(x: leading(box.w, iconSize.w, titleSize.w) + iconSize.w + iconSpacing(iconSize.w) - 2, y: centered(box.h, titleSize.h) - 3)
+            .accessibility(role: "none")
+    }
+}.fillWidth().fillHeight().takesFocus(false).cursor("pointingHand").pressScale(1.03)
+    .accessibility(role: "button", label: label).onTap { emit("expand") }.id("editable-input-token")

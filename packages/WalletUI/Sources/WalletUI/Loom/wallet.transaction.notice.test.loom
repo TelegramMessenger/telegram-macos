@@ -1,0 +1,37 @@
+test "a collectible transfer without Grams offers a top up, every other error only informs" {
+    expect(transactionNotice("transferFailed", ["code": "insufficientBalance", "collectible": true]) == ["title": "Not Enough Grams", "text": "You need at least 0.1 Grams in your wallet to transfer an NFT. Top up your balance and try again.", "ok": "Top Up", "cancel": "Cancel"])
+    expect(transactionNotice("transferFailed", ["code": "insufficientBalance", "collectible": false]).cancel == nil)
+    expect(transactionNotice("transferFailed", ["code": "insufficientBalance", "collectible": false]) == transactionNotice("transferFailed", ["code": "failed", "collectible": true]))
+    expect(transactionNotice("transferFailed", ["code": "commentTooLong", "collectible": false]) == ["title": "Comment Too Long", "text": "The encrypted comment is too long. Shorten it and try again."])
+    expect(transferFailure("encryptionRecipientUnavailable", false).title == transferFailure("encryptionFailed", false).title)
+    expect(transferFailure("encryptionRecipientUnavailable", false).text != transferFailure("encryptionFailed", false).text)
+}
+
+test "decryption asks for the secret phrase and prefers the wallet's own error text" {
+    expect(transactionNotice("phraseRequired", [:]).ok != nil && transactionNotice("phraseRequired", [:]).cancel == "Cancel")
+    expect(transactionNotice("decryptFailed", ["code": "decryptionFailed"]) == ["title": "Couldn’t Decrypt Comment", "text": "The comment could not be decrypted."])
+    expect(transactionNotice("decryptFailed", ["code": "passwordTooNew", "seconds": 90]) == ["title": "Password Is Too New", "text": "Try again in 1 minute."])
+    expect(transactionNotice("decryptFailed", ["code": "keyMismatch"]).title == "Wallet Key Changed")
+    expect(transactionNotice("decryptFailed", ["code": "network"]) == ["title": "Couldn’t Decrypt Comment", "text": "The comment could not be decrypted."])
+    expect(transactionNotice("decryptFailed", ["code": "other"]).title != nil && transactionNotice("decryptFailed", [:]).cancel == nil)
+}
+
+test "a sent collectible names the peer, or shortens an address of more than eight characters" {
+    expect(transactionNotice("collectibleSent", ["name": "Jack", "address": "EQabcdefghijkl"]) == ["text": "The collectible has been sent to Jack.", "button": "Open Chat"])
+    expect(transactionNotice("collectibleSent", ["name": nil, "address": "EQabcdefghijkl"]).text == "The collectible has been sent to EQab…ijkl.")
+    expect(shortAddress("12345678") == "12345678" && shortAddress("123456789") == "1234…6789")
+}
+
+test "a notice has one button and a question keeps its two, both in the wallet's palette" {
+    expect(noticeQuestion(transactionNotice("transferFailed", ["code": "failed", "collectible": true])).single == true)
+    expect(noticeQuestion(transactionNotice("transferFailed", ["code": "insufficientBalance", "collectible": true])).single == nil)
+    expect(noticeQuestion(transactionNotice("phraseRequired", [:])).palette == "wallet" && noticeQuestion(transactionNotice("decryptFailed", [:])).palette == "wallet")
+}
+
+test "a sent collectible toast is the notice's answer and offers Open Chat only with a chat" {
+    handle("toast", args: ["collectibleSent", ["name": "Jack", "address": "EQabcdefghijkl"], true])
+    expectCall("ui.toast", args: ["The collectible has been sent to Jack.", nil, ["button": "Open Chat", "answer": true]])
+    handle("toast", args: ["collectibleSent", ["name": nil, "address": "EQabcdefghijkl"], false])
+    expectCall("ui.toast", args: ["The collectible has been sent to EQab…ijkl.", nil, ["answer": true]])
+    expectCall("ui.done", count: 0)
+}

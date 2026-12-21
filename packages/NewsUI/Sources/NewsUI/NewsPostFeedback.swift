@@ -1,174 +1,147 @@
 import Foundation
+import InputDataUI
+import LoomCore
 import Postbox
 
-enum NewsPostFeedbackChoice: Equatable {
+enum NewsPostFeedbackChoice: String {
     case hideChannel
     case fewerLikeThis
 
     var hidesChannel: Bool {
-        switch self {
-        case .hideChannel:
-            return true
-        case .fewerLikeThis:
-            return false
-        }
+        self == .hideChannel
     }
 }
 
 enum NewsPostFeedbackPhase: Equatable {
     case asking
     case done(NewsPostFeedbackChoice)
-}
 
-enum NewsPostFeedbackRow: Equatable {
-    case post(fading: Bool)
-    case panel(NewsPostFeedbackPhase, fading: Bool)
-    case hidden
+    var choice: NewsPostFeedbackChoice? {
+        guard case let .done(choice) = self else { return nil }
+        return choice
+    }
 }
 
 struct NewsPostFeedbackState: Equatable {
-    private(set) var panels: [String: NewsPostFeedbackPhase] = [:]
-    private(set) var hiddenPosts = Set<String>()
-    private(set) var hiddenChannels = Set<PeerId>()
-    private(set) var lingering = Set<String>()
-    private(set) var restoredPosts = Set<String>()
-    private(set) var fadingPosts = Set<String>()
-    private(set) var fadingPanels = Set<String>()
-    private(set) var likedPosts = NewsLikedPostsStore.load()
-
-    mutating func like(_ post: String) -> Bool {
-        guard likedPosts.insert(post).inserted else { return false }
-        NewsLikedPostsStore.save(likedPosts)
-        return true
+    enum Command: String {
+        case like, unlike, notInterested, showPanel, beginUndo, finishUndo, choose
+        case beginLingeringFade, finishLingeringFade, beginPanelLeave, finishPanelLeave
     }
 
-    mutating func unlike(_ post: String) -> Bool {
-        guard likedPosts.remove(post) != nil else { return false }
-        NewsLikedPostsStore.save(likedPosts)
-        return true
-    }
+    fileprivate static let document = try? LoomScreenSource.bundled(id: "news.feed.feedback", bundle: .module).bundledDocument()
+    private var rows: [String: LoomRecord] = [:]
+    private var hiddenChannels = Set<PeerId>()
+    private var likedPosts = NewsLikedPostsStore.load()
 
-    func row(post: String, channel: PeerId) -> NewsPostFeedbackRow {
-        if let phase = panels[post] {
-            return .panel(phase, fading: fadingPanels.contains(post))
-        }
-        if !lingering.contains(post) && (hiddenPosts.contains(post) || (hiddenChannels.contains(channel) && !restoredPosts.contains(post))) {
-            return .hidden
-        }
-        return .post(fading: fadingPosts.contains(post))
-    }
-
-    func isLeaving(_ post: String) -> Bool {
-        return lingering.contains(post) || fadingPosts.contains(post)
-    }
-
-    mutating func beginNotInterested(_ post: String) -> Bool {
-        guard panels[post] == nil, !fadingPosts.contains(post), !lingering.contains(post) else {
+    mutating func apply(_ command: Command, post: String, channel: PeerId? = nil, choice: NewsPostFeedbackChoice? = nil,
+                        others: [String] = []) -> Bool {
+        guard let document = Self.document else {
+            assertionFailure("Missing News feedback policy")
             return false
         }
-        fadingPosts.insert(post)
-        return true
-    }
-
-    mutating func showPanel(_ post: String) -> Bool {
-        guard panels[post] == nil, fadingPosts.contains(post) else {
-            return false
+        var input = rows[post] ?? LoomRecord()
+        input["liked"] = .bool(likedPosts.contains(post))
+        let runtime = LoomRuntime(document: document, trust: .app)
+        runtime.handle("transition", [.string(command.rawValue), .record(input), choice.map { .string($0.rawValue) } ?? .null,
+                                      .bool(channel.map { hiddenChannels.contains($0) } ?? false), .list(others.map(Value.string))])
+        guard case let .record(result) = runtime.value(of: "result"), case var .record(row) = result["row"] else { return false }
+        let liked = row["liked"]?.isTruthy == true
+        row["liked"] = nil
+        let rowState = LoomRecord(pairs: row.filter { !$0.1.isNull && $0.1 != .bool(false) })
+        rows[post] = rowState.isEmpty ? nil : rowState
+        if liked != likedPosts.contains(post) {
+            if liked { likedPosts.insert(post) } else { likedPosts.remove(post) }
+            NewsLikedPostsStore.save(likedPosts)
         }
-        fadingPosts.remove(post)
-        panels[post] = .asking
-        return true
-    }
-
-    mutating func beginUndo(_ post: String) -> Bool {
-        guard panels[post] == .asking, !fadingPanels.contains(post) else {
-            return false
-        }
-        fadingPanels.insert(post)
-        return true
-    }
-
-    mutating func finishUndo(_ post: String, channel: PeerId) -> Bool {
-        guard panels[post] == .asking, fadingPanels.contains(post) else {
-            return false
-        }
-        panels[post] = nil
-        fadingPanels.remove(post)
-        if hiddenChannels.contains(channel) {
-            restoredPosts.insert(post)
+        if result["hideChannel"]?.isTruthy == true, let channel { hiddenChannels.insert(channel) }
+        for id in result["linger"]?.asList?.compactMap(\.asString) ?? [] {
+            rows[id, default: LoomRecord()]["lingering"] = .bool(true)
         }
         return true
     }
 
-    mutating func choose(_ post: String, channel: PeerId, choice: NewsPostFeedbackChoice, others: [String]) -> Bool {
-        guard panels[post] == .asking, !fadingPanels.contains(post) else {
-            return false
-        }
-        panels[post] = .done(choice)
-        hiddenPosts.insert(post)
-        restoredPosts.remove(post)
-        if choice.hidesChannel {
-            hiddenChannels.insert(channel)
-            lingering.formUnion(others)
-        }
-        return true
-    }
-
-    mutating func beginLingeringFade(_ post: String) -> Bool {
-        guard lingering.contains(post), !fadingPosts.contains(post) else {
-            return false
-        }
-        fadingPosts.insert(post)
-        return true
-    }
-
-    mutating func finishLingeringFade(_ post: String) -> Bool {
-        guard lingering.contains(post), fadingPosts.contains(post) else {
-            return false
-        }
-        lingering.remove(post)
-        fadingPosts.remove(post)
-        return true
-    }
-
-    mutating func beginPanelLeave(_ post: String) -> Bool {
-        guard case .done? = panels[post], !fadingPanels.contains(post) else {
-            return false
-        }
-        fadingPanels.insert(post)
-        return true
-    }
-
-    mutating func finishPanelLeave(_ post: String) -> Bool {
-        guard case .done? = panels[post], fadingPanels.contains(post) else {
-            return false
-        }
-        panels[post] = nil
-        fadingPanels.remove(post)
-        return true
+    func presentationFacts(post: String, channel: PeerId, panelTime: Double?, appearTime: Double?, morphRestored: Bool) -> [String: Value] {
+        var facts = Dictionary(uniqueKeysWithValues: (rows[post] ?? LoomRecord()).map { ($0.key, $0.value) })
+        facts["hiddenChannel"] = .bool(hiddenChannels.contains(channel))
+        facts["liked"] = .bool(likedPosts.contains(post))
+        facts["morphRestored"] = .bool(morphRestored)
+        facts["panelTime"] = panelTime.map(Value.double) ?? .null
+        facts["appearTime"] = appearTime.map(Value.double) ?? .null
+        return facts
     }
 
     func others(of post: String, channel: PeerId, in posts: [(post: String, channel: PeerId)], visible: Set<String>) -> [String] {
-        return posts.compactMap { item in
-            guard item.post != post, item.channel == channel, visible.contains(item.post), case .post(fading: false) = row(post: item.post, channel: item.channel) else {
-                return nil
-            }
-            return item.post
+        let records: [Value] = posts.map { item in
+            var facts = presentationFacts(post: item.post, channel: item.channel, panelTime: nil, appearTime: nil, morphRestored: false)
+            facts["id"] = .string(item.post)
+            facts["channel"] = .int(Int(item.channel.toInt64()))
+            facts["visible"] = .bool(visible.contains(item.post))
+            return .record(facts)
         }
+        return NewsFeedRowsPresentation.related(records, post: post, channel: channel)
     }
 }
 
+final class NewsFeedInteractionDriver: LoomRuntimeDelegate {
+    private let runtime: LoomRuntime
+    private weak var model: NewsFeedModel?
+
+    init?(model: NewsFeedModel) {
+        guard let document = NewsPostFeedbackState.document else { return nil }
+        self.model = model
+        runtime = LoomRuntime(document: document, trust: .app)
+        runtime.delegate = self
+    }
+
+    func reveal(_ post: String, instant: Bool) {
+        runtime.handle("revealFeedback", [.string(post), .bool(instant)])
+    }
+
+    func restore(_ post: String, channel: PeerId, appears: Bool, instant: Bool) {
+        runtime.handle("restoreFeedback", [.string(post), .int(Int(channel.toInt64())), .bool(appears), .bool(instant)])
+    }
+
+    func leave(_ post: String, others: [String]) {
+        runtime.handle("leaveFeedback", [.string(post), .list(others.map(Value.string))])
+    }
+
+    func reloadStarted() {
+        runtime.handle("reloadStarted")
+    }
+
+    func toggleInterest(_ id: Int32, categories: [Int32], selected: Set<Int32>) {
+        runtime.handle("interestToggled", [.int(Int(id)), .list(categories.map { .int(Int($0)) }),
+                                            .list(selected.map { .int(Int($0)) })])
+    }
+
+    func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+        guard let model else { return }
+        switch name {
+        case "applyFeedback":
+            guard args.count == 4, let command = args[0].asString.flatMap(NewsPostFeedbackState.Command.init(rawValue:)),
+                  let post = args[1].asString else { return }
+            if model.applyScheduledFeedback(command, post: post, channel: args[2].asInt.map { PeerId(Int64($0)) }, appears: args[3].isTruthy) {
+                runtime.handle("feedbackApplied", [args[0], args[1]])
+            }
+        case "reloadTimedOut":
+            model.setReloading(nil)
+        case "changeInterests":
+            guard let values = args.first?.asList else { return }
+            let ordered = values.compactMap { $0.asInt.flatMap(Int32.init(exactly:)) }
+            model.updateState { $0.pendingInterests = ordered; $0.interestsTouched = true }
+        case "saveInterests":
+            model.saveInterests()
+        default:
+            break
+        }
+    }
+
+    func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+}
+
 enum NewsFeedbackTiming {
-    static let fadeOut: Double = 0.16
     static let appearDelay: Double = 0.08
     static let appearWindow: Double = 0.3
-
-    static func othersFadeDelay(index: Int) -> Double {
-        return 0.45 + Double(index) * 0.12
-    }
-
-    static func panelLeaveDelay(othersCount: Int) -> Double {
-        return max(1.7, 0.45 + Double(othersCount) * 0.12 + 0.6)
-    }
 
     static func pruned(_ times: [String: Double], now: Double) -> [String: Double] {
         return times.filter { now - $0.value < appearWindow }

@@ -1,0 +1,29 @@
+func flag(mask, bit) = floor(mask / bit) % 2 == 1
+
+func mask(peer, left) = (peer.verified ? 1 : 0) + (peer.scam ? 2 : 0) + (peer.fake ? 4 : 0) + (peer.premium ? 8 : 0)
+    + (peer.emojiStatus ? 16 : 0) + (peer.verificationIcon ? 32 : 0) + (left ? 64 : 0)
+
+func presentation(mask) {
+    let verified = flag(mask, 1)
+    let scam = flag(mask, 2)
+    let fake = flag(mask, 4)
+    let premium = flag(mask, 8)
+    let hasEmoji = flag(mask, 16)
+    let hasVerificationIcon = flag(mask, 32)
+    let left = flag(mask, 64)
+    let warning = scam || fake
+    let shown = left ? hasVerificationIcon : verified || warning || premium || hasEmoji
+    let extra = (warning ? 20 : 0) + (verified && hasEmoji && !left ? 18 : 0)
+    let badge = left ? "" : verified ? "verified" : scam ? "scam" : fake ? "fake" : premium && !hasEmoji ? "premium" : ""
+    let emoji = left ? (hasVerificationIcon ? "verification" : "") : (hasEmoji && !warning ? "status" : "")
+    let trust = scam ? "scam" : fake ? "fake" : verified || hasVerificationIcon ? "verified" : ""
+    let label = scam ? "scam" : fake ? "fake" : verified || (left && hasVerificationIcon) ? "verified" : hasEmoji ? "emojiStatus" : premium ? "premium" : ""
+    return ["shown": shown, "smallWidth": 16 + extra, "smallHeight": 16, "bigWidth": 20 + extra, "bigHeight": 20,
+     "badge": badge, "emoji": emoji, "stars": !left && hasEmoji, "tintedOpacity": hasEmoji ? 0.4 : 1,
+     "trust": trust, "label": label, "emojiOverlap": badge == "" ? 0 : 7, "starsArea": 20, "starsSide": 25]
+}
+
+func markWidth(peer, left) {
+    let p = presentation(mask(peer, left))
+    return p.shown ? p.smallWidth : nil
+}

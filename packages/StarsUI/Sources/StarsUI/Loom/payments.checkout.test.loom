@@ -1,0 +1,38 @@
+test "Pay spins in its pill, ignores a second click and refuses close while the payment is sent" {
+    scenario("pending")
+    expect(state("phase") == "submitting")
+    expect(state("payButton").loading == true)
+    expect(state("payButton").enabled == true)
+    expect(state("canClose") == false)
+    handle("primary")
+    handle("close")
+    expectCall("payments.submitPayment", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a declined payment shows the provider's message once and closes as failed" {
+    scenario("error")
+    expectCall("payments.submitPayment", count: 1)
+    expectCall("ui.info", args: ["Provider declined"], count: 1)
+    expectCall("ui.done", args: ["failed"], count: 1)
+}
+
+test "a paid invoice keeps the spinner while the modal closes" {
+    scenario("done")
+    expectCall("payments.submitPayment", count: 1)
+    expectCall("ui.done", args: ["paid"], count: 1)
+    expect(state("payButton").loading == true)
+}
+
+test "terms keep merchant markup literal and link only the localized terms label" {
+    set(form: ["merchant": "A **Shop** [x](fake)", "terms": ["recurring": false, "url": "https://shop.example/terms"]])
+    expect(count(termsSpans()) == 5)
+    expect(termsSpans()[0].text == "I accept the ")
+    expect(termsSpans()[3].text == "A **Shop** [x](fake)")
+    expect(termsSpans()[1] == ["text": "Terms of Service", "weight": nil, "color": "link", "link": "https://shop.example/terms"])
+    expect(termsSpans()[3].weight == "medium")
+    expect(termsSpans()[3].link == nil)
+    set(form: ["merchant": "Shop", "terms": ["recurring": true, "url": "https://shop.example/renewal"]])
+    expect(termsSpans()[0].text == "I accept ")
+    expect(termsSpans()[1].link == "https://shop.example/renewal")
+}

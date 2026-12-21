@@ -1,22 +1,19 @@
-import Cocoa
+import Foundation
+import InputDataUI
 import TelegramCore
 
 extension ChatController {
     func showChatThemeSelector() {
-        
         guard themeSelector == nil else {
             return
         }
-        
         let context = self.context
-        
         if let peer = chatInteraction.peer as? TelegramChannel {
-            if peer.hasPermission(.changeInfo), let controller = ChatNavigationHooks.shared.makeSelectColorController(context, peer) {
-                navigationController?.push(controller)
+            if peer.hasPermission(.changeInfo), let navigation = page?.navigationController {
+                LoomScreens.open("settings.selectcolor", context: context, native: ["peer": peer], presentation: .push, navigation: navigation)
             }
             return
         }
-        
         guard let peer = chatInteraction.peer else { return }
         let previewID = UUID()
         guard let selector = ChatThemeSelectorLoomController(context: context, peer: peer, installed: uiState.with { $0.presentation_emoticon }, chatTheme: chatThemeValue.get(), preview: { [weak self] preview in
@@ -39,10 +36,10 @@ extension ChatController {
         let showIfReady = { [weak self, weak selector] in
             guard let self, let selector, self.themeSelector === selector,
                   selector.currentState["ready"]?.isTruthy == true, selector.view.superview == nil else { return }
-            self.genericView.showChatThemeSelector(selector.view, animated: true)
+            self.genericView.showChatThemeSelector(.init(selector.view), animated: true)
         }
         selector.observe("ready") { _ in showIfReady() }
-        selector.loadViewIfNeeded(NSMakeRect(0, frame.maxY, frame.width, 230))
+        selector.loadViewIfNeeded(genericView.selectorPlacement(in: page?.frame ?? genericView.frame, size: nil, animated: true).frame)
         showIfReady()
     }
 }

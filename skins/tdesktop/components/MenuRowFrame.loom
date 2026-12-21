@@ -1,0 +1,121 @@
+component MenuRowFrame(title, pick = -1, enabled = true, selected = false, height = 26, wrap = 0, value = "", plain = nil) {
+    let key = plain.animation ?? ""
+    let icons = ["menu_copy": "copy", "menu_copy_link": "link", "menu_copy_media": "copy", "menu_view_replies": "view_replies", "menu_save_as": "save_image",
+                 "menu_open_with": key == "menu_open_with" && title == l10n("Account.OpenInWindow") ? "new_window" : nil, "menu_open_profile": "profile", "menu_gear": key == "menu_gear" && title == l10n("PeerList.Archive.Settings") ? "manage" : "settings", "menu_faq": "faq",
+                 "menu_add_to_folder": "add_to_folder", "menu_unread": "unread", "menu_unarchive": "unarchive",
+                 "menu_eye": "name_show", "menu_eye_slash": "name_hide", "menu_show": "name_show", "menu_hide": "name_hide",
+                 "menu_stories": "add_story", "menu_expand": "expand", "menu_collapse": "collapse",
+                 "menu_mute_for_1_hour": "mute_for", "menu_mute_for_2_days": "mute_for",
+                 "menu_show_info": "info", "menu_mute": "mute", "menu_unmuted": "unmute",
+                 "menu_create_group": "groups_create", "menu_read": "read", "menu_change_colors": "colors",
+                 "menu_video_chat": "video_chat", "menu_video_call": "video_chat", "menu_call": key == "menu_call" && title == l10n("PeerInfo.Action.VoiceChat") ? "video_chat" : "phone",
+                 "menu_statistics": "stats", "menu_translate": "translate", "menu_lock": "lock",
+                 "menu_show_message": key == "menu_show_message" && title == l10n("PeerInfo.Action.Discussion") ? "chat_discuss" : "chat_bubble",
+                 "menu_clear_history": "clear", "menu_archive": key == "menu_archive" && title == l10n("PeerInfo.Action.AcrhivedStories") ? "stories_archive" : "archive",
+                 "menu_pin": "pin", "menu_unpin": "unpin", "menu_schedule_message": key == "menu_schedule_message" && contains([l10n("Housekeeping.Actions.Reschedule"), l10n("Chat.Context.Scheduled.Reschedule"), l10n("Chat.Context.Selection.Reschedule")], title) ? "reschedule" : "calendar", "menu_send_now": "send",
+                 "menu_pause": key == "menu_pause" && title == l10n("ChatList.Context.Pause") ? "block" : nil,
+                 "menu_play": key == "menu_play" && title == l10n("ChatList.Context.Start") ? "restart_bot" : nil, "menu_channel": "channel",
+                 "menu_shared_media": "image", "menu_music": key == "menu_music" && title == l10n("ChatList.Context.Sound") ? "sound_select" : "sound_enable", "menu_poll": "create_poll",
+                 "menu_list": "select", "menu_select_messages": "select", "menu_location": "payment_address",
+                 "menu_article": "article_rich", "menu_camera": "photo_set", "menu_folder_bot": "bot", "menu_reply": "reply",
+                 "menu_file": key == "menu_file" && title == l10n("ChatExport.MenuTitle") ? "export" : "file",
+                 "menu_autodelete_1d": "auto_delete", "menu_autodelete_1w": "auto_delete", "menu_autodelete_1m": "auto_delete",
+                 "menu_autodelete_never": "auto_delete", "menu_secret_chat": key == "menu_secret_chat" && title == l10n("Chat.Context.AutoDelete") ? "auto_delete" : "lock",
+                 "menu_gift": "gift_premium", "menu_autodelete_customize": "auto_delete", "menu_share": "share", "menu_forward": "forward",
+                 "menu_paid": "earn", "menu_craft": "craft_start", "menu_replace": "input_replace",
+                 "menu_fragment_list": key == "menu_fragment_list" && contains([l10n("Star.Nft.Unlist"), l10n("StarGift.Nft.Controller.RemoveListing"), l10n("StarGift.Nft.Controller.RemoveFromFragment")], title) ? "tag_remove" : "tag_sell",
+                 "menu_report": "report", "menu_leave": "leave", "menu_search": "search", "menu_boost": "boosts",
+                 "menu_edit": "edit", "menu_gram": "wallet", "menu_note_download": key == "menu_note_download" && title == l10n("ProxySettings.AddFromClipboard") ? "import_theme" : "export",
+                 "menu_disable_sharing": "share_off", "menu_enable_sharing": "share_on", "menu_folder_add": "add_to_folder",
+                 "menu_restrict": "block", "menu_unblock": "unblock", "menu_delete": "delete"]
+    let orderIcon = key != "menu_music" ? nil : title == l10n("AudioPlayer.ReverseOrder") ? "td_audio_player_order" : title == l10n("VoiceOver.Common.Shuffle") ? "td_audio_player_shuffle" : nil
+    let speed = key == "menu_speed" && plain.sliderPreset != nil
+    let icon = speed ? "speed_" + str(round(plain.sliderPreset * 10))
+        : key == "menu_edit" && contains([l10n("Star.Nft.Price.Edit"), l10n("StarGift.Nft.Controller.ChangePrice"), l10n("StarGift.Nft.Controller.ChangeFragmentPrice")], title) ? "tag_sell"
+        : key == "menu_add_member" && title == l10n("AccountSettings.AddAccount") ? "add_account"
+        : key != "menu_plus" ? icons[key]
+        : title == l10n("PeerInfo.Action.AddMembers") ? "invite"
+        : title == l10n("PeerInfo.Bot.AddToGroup") ? "bot_add"
+        : title == l10n("PeerInfo.Bot.Settings") ? "settings"
+        : title == l10n("PeerInfo.Bot.Help") ? "faq"
+        : title == l10n("PeerInfo.Bot.Privacy") ? "lock"
+        : title == l10n("Chat.Context.ReturnMessageFee") ? "cancel_fee" : "add"
+    let folder = plain.folderMark.icon != nil || plain.spans != nil && (startsWith(key, "menu_folder_") || key == "menu_channel" || key == "menu_unmuted")
+    let mark = plain.folderMark
+    let prefix = mark.prefix == true && !contains(["🐱", "📕", "💰", "🎮", "💡", "👌", "🎵", "🎨", "✈", "⚽", "⭐", "🎓", "🛫", "👤", "👥", "💬", "✅", "🤖", "👑", "🌹", "🏠", "❤", "🎭", "🍸", "📈", "💼", "🔔", "📢", "📁", "📋"], replace(mark.emoticon ?? "", "️", ""))
+    let remainder = prefix && count(mark.runs) > 1 ? trim(mark.runs[1].text + ".") : ""
+    let label = !prefix ? mark.runs ?? plain.spans : count(mark.runs) < 2 ? []
+        : [[...mark.runs[1], "text": substring(remainder, 0, count(remainder) - 1)]] + slice(mark.runs, 2, count(mark.runs))
+    let folderName = !folder ? "" : key == "menu_channel" ? "channel" : key == "menu_unmuted" ? "unmuted" : substring(key, 12)
+    let folderGlyph = plain.folderMark.icon ?? ("Icon_Sidebar_" + (folderName == "all_chats" ? "AllChats"
+            : upper(substring(folderName, 0, 1)) + substring(folderName, 1)))
+    let tag = folder && plain.folderMark.color != nil && plain.folderMark.color >= 0
+        ? ["#D45246", "#F68136", "#6C61DF", "#46BA43", "#359AD4", "#408ACF", "#D95574"][plain.folderMark.color % 7] : nil
+    let check = key == "menu_check_selected"
+    let muteDuration = key == "menu_mute_for_2_days" && title == l10n("ChatList.Mute.3Days") ? l10n("MessageTimer.ShortDays", "3")
+        : key == "menu_mute_for_1_hour" && title == l10n("ChatList.Mute.1Hour") ? l10n("MessageTimer.ShortHours", "1")
+        : key == "menu_mute_for_1_hour" && title == l10n("ChatList.Mute.8Hours") ? l10n("MessageTimer.ShortHours", "8") : ""
+    let simple = plain != nil && (plain.spans == nil || folder) && (key == "" || icon != nil || folder || check) && (plain.image ?? "") == ""
+    let ink = !enabled ? "#CCCCCC|#3D4E5C" : orderIcon != nil && plain.checked ? "accent" : plain.destructive ? "red" : plain.ink ?? "text"
+    let iconInk = plain.destructive ? ink : plain.iconInk ?? "text"
+    let hover = "#F1F1F1|#232E3C"
+    Button {
+        if simple {
+            if folder || check {
+                ZStack {
+                    if check || plain.checked == true {
+                        TintedIcon(name: "td_menu_player_check", ink: "#40A7E3|#5288C1", size: 35)
+                    }
+                }.frame(width: 35, height: 35)
+                Spacer().frame(width: 12)
+            } else if muteDuration != "" {
+                ZStack(alignment: .topLeading) {
+                    TintedIcon(name: "td_menu_mute_for_plain", ink: iconInk, size: 35)
+                    Text(muteDuration).font(size: 9, weight: "semibold").color(iconInk).lineLimit(1).margin(leading: 20, top: 5)
+                }.frame(width: 35, height: 35)
+                Spacer().frame(width: 12)
+            } else if orderIcon != nil {
+                TintedIcon(name: orderIcon, ink: ink, size: 24)
+                Spacer().frame(width: 12)
+            } else if speed {
+                TintedIcon(name: "td_menu_" + icon, ink: plain.checked ? "accentFill" : iconInk, size: 24)
+                Spacer().frame(width: 13)
+            } else if icon != nil {
+                TintedIcon(name: (contains(["gift_premium", "channel", "stories_archive", "create_poll", "bot"], icon) ? "td_profile_row_" : "td_menu_") + icon, ink: iconInk, size: 35)
+                Spacer().frame(width: 12)
+            } else if plain.column == true { Spacer().frame(width: 47) }
+            if label != nil {
+                Text(spans: enabled ? label : map(label, run => [...run, "color": ink])).font(size: 14).color(ink).lineLimit(1)
+            } else {
+                Text(title).font(size: 14).color(ink).lineLimit(1)
+            }
+            Spacer()
+            if folder {
+                Spacer().frame(width: 2)
+                ZStack(alignment: .topLeading) {
+                    if prefix {
+                        Text { Span("🤡").emoji(first(mark.runs).emoji) }
+                            .font(size: 27).color("#BBBBBB|#3E546A").lineLimit(1).frame(width: 27, height: 27).scale(0.75).offset(x: -2.625, y: -0.375)
+                    } else {
+                        Icon(name: "theme:" + folderGlyph + ":#BBBBBB|#3E546A", size: 27)
+                    }
+                    if tag != nil {
+                        Circle().fill(selected ? hover : "#FFFFFF|#17212B").frame(width: 12, height: 12).margin(leading: 16.5, top: 13.5)
+                        Circle().fill(tag).frame(width: 9, height: 9).margin(leading: 18, top: 15)
+                    }
+                }.frame(width: 27, height: 27)
+            } else if plain.checked == true && !check && orderIcon == nil {
+                Path("M0 5 L4 9 L13 0").border(enabled ? "accent" : "secondary", 2).lineCap("round").lineJoin("round").frame(width: 13, height: 9).padding(leading: 12)
+            }
+            if (plain.shortcut ?? "") != "" { Text(plain.shortcut).font(size: 14).color("secondary").lineLimit(1).padding(leading: 10) }
+            if plain.submenu == true {
+                Spacer().frame(width: 15)
+                TintedIcon(name: "td_menu_submenu_arrow", ink: iconInk, size: 35)
+            }
+        } else { content }
+    }.spacing(0).padding(leading: orderIcon != nil ? 13 : speed ? 17 : simple && (folder || plain.column) ? 12 : 19, trailing: orderIcon != nil ? 17 : speed ? 13 : simple && plain.submenu == true ? 2 : 19).frame(height: wrap > 0 ? nil : height, minWidth: contains(["menu_reply", "menu_select_messages", "menu_copy", "menu_copy_media"], key) ? 178 : 172, minHeight: height).fillWidth()
+        .background(selected ? hover : "clear").hoverColor(enabled ? hover : "").ripple("track")
+        .pressScale(1).pressOpacity(1).disabled(!enabled)
+        .onTap { if pick >= 0 { emit("menuPick", pick) } }
+        .accessibility(title, role: "menuItem", value: value)
+}

@@ -5,36 +5,53 @@ meta ready = "loc"
 meta analytics = "settings.business.location"
 meta priority = "medium"
 
+import app
 import ui
 import business
+import time
+import theme
 
-state loc = ["ready": false, "address": nil, "lat": nil, "lon": nil] from business.location()
-state address = "" from business.address()
+state loc = nil from business.location()
+state address = ""
+state addressLoaded = false
 state editedPoint = nil
 state changed = false
+state themeKey = 0 from theme.key()
 
 func mapped(text, point) = text == nil || text == "" ? nil : ["address": text, "lat": point.lat, "lon": point.lon]
-func currentPoint() = editedPoint ?? loc
+func savedAddress() = loc != nil && loc.enabled ? loc.address : nil
+func currentPoint() = editedPoint ?? loc ?? ["lat": nil, "lon": nil]
 func onMap() {
     let point = currentPoint()
     return point.lat != nil && point.lon != nil
 }
 on change(name) {
-    if name == "loc" { editedPoint = nil }
-    if name == "address" && address == nil { address = "" }
+    if name == "loc" && loc != nil && !addressLoaded {
+        addressLoaded = true
+        time.cancelAwaits()
+        editedPoint = nil
+        if address == "" { address = savedAddress() ?? "" }
+    }
 }
-on edited() { changed = mapped(address, currentPoint()) != mapped(loc.address, loc) }
-on input(id, text) { emit("edited") }
+on edited() { changed = mapped(address, currentPoint()) != mapped(savedAddress(), loc ?? ["lat": nil, "lon": nil]) }
+on input(id, text) {
+    time.cancelAwaits()
+    emit("edited")
+}
 on picked(lat, lon) {
-    if address == "" { business.geocode("geocoded", lat, lon) }
+    time.cancelAwaits()
     editedPoint = ["lat": lat, "lon": lon]
     emit("edited")
-}
-on geocoded(text) {
-    address = text
-    emit("edited")
+    if address == "" {
+        let street = await app.geocode(lat, lon)
+        if address == "" {
+            address = street
+            emit("edited")
+        }
+    }
 }
 on removeMap() {
+    time.cancelAwaits()
     editedPoint = ["lat": nil, "lon": nil]
     emit("edited")
 }
@@ -43,41 +60,39 @@ on done() {
         ui.shake("address")
     } else if changed {
         let point = currentPoint()
-        business.saveLocation(address, point.lat, point.lon)
+        business.setLocation(address, point.lat, point.lon)
         ui.toast(l10n("Business.Updated"))
         ui.done()
     }
 }
 
-SettingsScreen {
-    SectionGap()
-    StickerHeader(source: "lottie:business_location", text: l10n("Business.Location.Header"))
-    SectionGap()
-    Card {
-        InputRow(text: $address, id: "address", placeholder: l10n("Business.Location.EnterAddress"), limit: 96)
-    }
-    SectionGap()
-    Card(trailing: onMap() ? 0 : 1) {
-        SwitchRow(title: l10n("Business.Location.SetOnMap"), on: onMap(), id: "map").onTap {
-            if onMap() {
-                emit("removeMap")
-            } else {
-                let point = currentPoint()
-                business.pickLocation("picked", point.lat, point.lon)
-            }
-        }
+on pickLocation() {
+    let point = currentPoint()
+    ui.pickLocation("picked", point.lat, point.lon)
+}
+on toggle(id) {
+    if id == "map" {
         if onMap() {
-            RowSeparator()
-            Media("map:\(currentPoint().lat),\(currentPoint().lon)").frame(height: 200).fillWidth().cornerRadius(20).accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap {
-                let point = currentPoint()
-                business.pickLocation("picked", point.lat, point.lon)
-            }
+            emit("removeMap")
+        } else {
+            emit("pickLocation")
         }
     }
-    if onMap() {
-        SectionGap()
-        Card {
-            ActionRow(title: l10n("Business.Location.Remove"), id: "remove", color: "red").onTap { emit("removeMap") }
-        }
+}
+on open(id) {
+    if id == "remove" { emit("removeMap") }
+}
+
+SettingsPage(sections: [
+    ["id": "header"],
+    ["rows": [["kind": "input", "id": "address", "value": $address, "placeholder": l10n("Business.Location.EnterAddress"), "limit": 96]]],
+    ["trailing": onMap() ? 0 : 1, "rows": [
+        ["kind": "switch", "id": "map", "title": l10n("Business.Location.SetOnMap"), "on": onMap()],
+        ["kind": "map", "id": "preview", "hidden": !onMap()]]],
+    ["hidden": !onMap(), "rows": [["kind": "action", "id": "remove", "title": l10n("Business.Location.Remove"), "color": "red"]]]
+]) {
+    slot section(s) { StickerHeader(source: "lottie:business_location", text: l10n("Business.Location.Header")) }
+    slot row(r) {
+        MapPreview(source: "map:\(currentPoint().lat),\(currentPoint().lon):\(themeKey)").frame(height: 200).fillWidth().id("map-preview").accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap { emit("pickLocation") }
     }
 }

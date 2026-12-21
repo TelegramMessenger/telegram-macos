@@ -1,5 +1,4 @@
-import Foundation
-import AdaptiveStreaming
+import HLSPlayback
 
 public enum BroadcastBitrateKey: Hashable {
     case audio

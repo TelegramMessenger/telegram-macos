@@ -1,6 +1,12 @@
+import AppKit
 import XCTest
+import ColorPalette
+import LoomCore
 import Postbox
 import TelegramCore
+import TelegramMediaImages
+import TelegramTheme
+import TelegramUtils
 import ChatHistoryModel
 @testable import PeerMediaUI
 
@@ -108,14 +114,6 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         ))
     }
 
-    func testDecodeBase64OptionsRejectsMalformedElements() {
-        let a = Data([0x01, 0x02])
-        let b = Data([0x03, 0x04])
-        XCTAssertEqual(PeerMediaHistorySupport.decodeBase64Options([a.base64EncodedString(), b.base64EncodedString()]), [a, b])
-        XCTAssertEqual(PeerMediaHistorySupport.decodeBase64Options([]), [])
-        XCTAssertNil(PeerMediaHistorySupport.decodeBase64Options([a.base64EncodedString(), "!!!not-base64!!!"]))
-    }
-
     func testSelectedPollOptionsReturnsOnlySelectedIdentifiers() {
         let optA = Data([1])
         let optB = Data([2])
@@ -166,5 +164,121 @@ final class PeerMediaHistorySupportTests: XCTestCase {
             pollHash: 0
         )
         XCTAssertEqual(PeerMediaHistorySupport.selectedPollOptions(in: emptyPoll), Set())
+    }
+
+    func testPhotosLibraryNewerAtTopSnapsToUpperBoundLocation() {
+        let anchor = index(10)
+        let current = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 80, side: .lower)
+
+        let jumped = PeerMediaHistorySupport.nextLocation(
+            direction: .newer,
+            laterId: nil,
+            earlierId: index(1),
+            holeLater: false,
+            anchorIndex: .message(anchor),
+            currentLocation: current,
+            count: 80,
+            side: .lower,
+            anchorMessageIndex: { anchor }
+        )
+        XCTAssertEqual(jumped, .Navigation(index: .upperBound, anchorIndex: .upperBound, count: 80, side: .lower))
+        if let jumped {
+            XCTAssertTrue(PeerMediaHistorySupport.isLocationAtUpperBound(jumped))
+            let repeated = PeerMediaHistorySupport.nextLocation(
+                direction: .newer,
+                laterId: nil,
+                earlierId: index(1),
+                holeLater: false,
+                anchorIndex: .message(anchor),
+                currentLocation: jumped,
+                count: 80,
+                side: .lower,
+                anchorMessageIndex: { anchor }
+            )
+            XCTAssertNil(repeated)
+        }
+    }
+
+    func testInstantVideoLayerDeclaresPlaysMedia() {
+        let layer = PeerMediaInstantVideoLayer(path: "/nonexistent/video.mp4")
+        XCTAssertTrue(layer.playsMedia)
+        layer.setPlayable(false)
+        XCTAssertFalse(layer.isPlayingRequested)
+    }
+
+    func testRowResourceStateDeduplicatesUnchangedEmissions() {
+        var state = PeerMediaRowResourceState()
+        XCTAssertTrue(state.apply(status: .Fetching(isActive: true, progress: 0.25), complete: false, videoPath: nil))
+        XCTAssertFalse(state.apply(status: .Fetching(isActive: true, progress: 0.25), complete: false, videoPath: nil))
+        XCTAssertTrue(state.apply(status: .Fetching(isActive: true, progress: 0.5), complete: false, videoPath: nil))
+        XCTAssertTrue(state.apply(status: .Local, complete: true, videoPath: "/tmp/video.mp4"))
+        XCTAssertFalse(state.apply(status: .Local, complete: true, videoPath: "/tmp/video.mp4"))
+        XCTAssertTrue(state.apply(status: .Local, complete: true, videoPath: nil))
+    }
+
+    func testChromeCacheRetainsIconsAcrossSteadyPublishesAndRebuildsOnThemeOrScaleChange() throws {
+        let pixel: NSImage = {
+            let image = NSImage(size: NSSize(width: 2, height: 2))
+            image.lockFocus()
+            NSColor.white.setFill()
+            NSRect(x: 0, y: 0, width: 2, height: 2).fill()
+            image.unlockFocus()
+            return image
+        }()
+        var cgRect = CGRect(x: 0, y: 0, width: 2, height: 2)
+        let cgPixel = try XCTUnwrap(pixel.cgImage(forProposedRect: &cgRect, context: nil, hints: nil))
+        var installedTheme: TelegramPresentationTheme?
+        TelegramThemeHooks.install(TelegramThemeHooks(
+            image: { _ in pixel },
+            icons: { palette, bubbled in generateIcons(from: palette, bubbled: bubbled) },
+            setDefaultTheme: { _ in },
+            liteMode: { .standart },
+            darkAppearance: { installedTheme ?? theme }
+        ))
+        let testTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())
+        installedTheme = testTheme
+
+        var cache = PeerMediaListChromeCache()
+        var artwork = PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>()
+
+        artwork.begin()
+        let first = cache.prepare(theme: testTheme, profile: nil, tags: .file, scale: 2.0, artwork: &artwork)
+        let firstRemoved = artwork.finish()
+        XCTAssertTrue(first.changed)
+        XCTAssertEqual(first.revision, 1)
+        XCTAssertEqual(artwork.updates.count, 8)
+        XCTAssertTrue(firstRemoved.isEmpty)
+        XCTAssertEqual(first.baseRecord["kind"], Value.string("file"))
+        XCTAssertEqual(first.baseRecord["emptyIcon"], Value.string(LoomMediaImages.name("peerMedia_1_empty")))
+
+        artwork.begin()
+        let second = cache.prepare(theme: testTheme, profile: nil, tags: .file, scale: 2.0, artwork: &artwork)
+        let secondRemoved = artwork.finish()
+        XCTAssertFalse(second.changed)
+        XCTAssertEqual(second.revision, 1)
+        XCTAssertTrue(artwork.updates.isEmpty)
+        XCTAssertTrue(secondRemoved.isEmpty)
+        XCTAssertEqual(second.baseRecord, first.baseRecord)
+
+        artwork.begin()
+        let scaled = cache.prepare(theme: testTheme, profile: nil, tags: .file, scale: 1.0, artwork: &artwork)
+        let scaledRemoved = artwork.finish()
+        XCTAssertTrue(scaled.changed)
+        XCTAssertEqual(scaled.revision, 2)
+        XCTAssertEqual(artwork.updates.count, 8)
+        XCTAssertEqual(scaledRemoved.count, 8)
+        XCTAssertEqual(scaled.baseRecord["emptyIcon"], Value.string(LoomMediaImages.name("peerMedia_2_empty")))
+
+        let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 101)
+        let timestamp: Int32 = 1_700_000_000
+        let expectedTitle = DateSelectorUtil.mediaDate.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+        let dateRow1 = cache.dateRow(id: messageId, timestamp: timestamp)
+        let dateRow2 = cache.dateRow(id: messageId, timestamp: timestamp)
+        XCTAssertEqual(dateRow1, dateRow2)
+        XCTAssertEqual(dateRow1, .record([
+            "id": .string("date_" + LoomMediaImages.key(messageId)),
+            "kind": .string("date"),
+            "title": .string(expectedTitle),
+        ]))
     }
 }

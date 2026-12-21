@@ -1,50 +1,14 @@
-import Cocoa
-import TGUIKit
-import Postbox
-import TelegramCore
-import SwiftSignalKit
-import LocalAnimations
-import BoostUI
-import SelectPeersUI
-import TelegramMediaUtils
-import TelegramTheme
-import FeatureBadgeArtwork
-
-extension PremiumConfiguration: BoostPremiumConfiguration {
-
-}
-
-extension BoostSubject {
-    func requiredLevel(context: AccountContext, group: Bool, configuration: PremiumConfiguration) -> Int32 {
-        return requiredBoostSubjectLevel(subject: self, group: group, context: context, configuration: configuration)
-    }
-}
+import FeatureScreensUI
+import TelegramCoreBackend
 
 func installBoostUIHooks() {
-    BoostHooks.install(BoostHooks(generalPrepaidGiveawayIcon: { bgColor, count in
-        return generalPrepaidGiveawayIcon(bgColor, count: count)
-    }, iconBoostLighting: {
-        return NSImage(resource: .iconBoostLighting)
-    }, iconGiveawayPremium: {
-        return NSImage(resource: .iconGiveawayPremium)
-    }, iconGiveawayStars: {
-        return NSImage(resource: .iconGiveawayStars)
-    }, iconGiveawayRandom: {
-        return NSImage(resource: .iconGiveawayRandom)
-    }, iconGiveawayRandomResult: {
-        return NSImage(resource: .iconGiveawayRandomResult)
-    }, selectGiveawayRecipients: { window, context, peerId, title, selected, chooseRandomly in
-        let behavior = SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, limit: 10, settings: [.remote, .excludeBots])
-        if let chooseRandomly = chooseRandomly {
-            behavior.additionTopItem = .init(title: chooseRandomly.title, color: chooseRandomly.color, icon: chooseRandomly.icon, callback: {
-                chooseRandomly.action()
-                closeSelectModalPeers(in: window)
-            })
-        }
-        return selectModalPeers(window: window, context: context, title: title, behavior: behavior, selectedPeerIds: selected)
-    }, selectGiveawayChannel: { window, context, isGroup, excludePeerIds, title in
-        let settings: SelectPeerSettings = isGroup ? [.channels, .groups] : [.channels]
-        let behavior = SelectChatsBehavior(settings: settings, excludePeerIds: excludePeerIds, limit: 1)
-        return selectModalPeers(window: window, context: context, title: title, behavior: behavior)
-    }))
+    var hooks = BoostHooks()
+    hooks.selectGiveawayRecipients = { window, context, peerId, title, selected, chooseRandomly in
+        let top = chooseRandomly.map { r in PeerPickerTopAction(title: r.title, color: r.color, icon: r.icon) { r.action(); LoomPeerPicker.close(in: window) } }
+        return LoomPeerPicker.present(window: window, context: context, title: title, source: .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, settings: [.remote, .excludeBots], topAction: top), limit: 10, selectedPeerIds: selected)
+    }
+    hooks.selectGiveawayChannel = { window, context, isGroup, excludePeerIds, title in
+        LoomPeerPicker.present(window: window, context: context, title: title, source: .chats(settings: isGroup ? [.channels, .groups] : [.channels], excludePeerIds: excludePeerIds), limit: 1)
+    }
+    BoostHooks.install(hooks)
 }

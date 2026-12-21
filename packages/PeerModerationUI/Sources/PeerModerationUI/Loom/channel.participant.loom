@@ -7,13 +7,19 @@ meta width = 350
 meta height = 350
 meta returnKey = "primary"
 meta analytics = "peer_info.member"
-meta ready = "loaded"
+meta ready = "peer"
 
-import channelParticipant
+import app
+import peers
 import ui
 import text
 
-state loaded = false from channelParticipant.ready()
+state peerId = ""
+state memberId = ""
+state peer = nil from peers.peer(peerId)
+state appTheme = ["bubbles": true] from app.theme()
+state messageBox = nil
+state previewBox = nil
 state initialTag = ""
 state memberName = ""
 state isSelf = false
@@ -21,55 +27,67 @@ state tagInput = ""
 state saving = false
 state button = ["title": "ChannelParticipant.EditTag", "enabled": false]
 
+func loaded() = peer != nil && (peer.kind == "group" || peer.kind == "channel")
 func saveButton() = [
     "title": initialTag != "" && trim(tagInput) == "" ? "ChannelParticipant.RemoveTag" : "ChannelParticipant.EditTag",
-    "enabled": loaded && !saving
+    "enabled": loaded(),
+    "loading": saving
 ]
 
-on appear() { button = saveButton() }
+on appear() { tagInput = initialTag; button = saveButton() }
 on change(name) {
-    if name == "loaded" { button = saveButton() }
+    if name == "peer" { button = saveButton() }
+    if name == "previewBox" && previewBox.height > 0 {
+        try { await ui.request(["previewCanvas", 0, previewBox.height, previewBox.width + 40, previewBox.height]) } catch _ {}
+    }
+    if name == "messageBox" && messageBox.height > 0 {
+        try { await ui.request(["preview", tagInput, messageBox.width, messageBox.height]) } catch _ {}
+    }
 }
 on input(id, raw) {
     if id == "tag_input" {
         tagInput = text.withoutEmoji(substring(raw, 0, 16))
         button = saveButton()
+        if messageBox != nil && messageBox.height > 0 {
+            try { await ui.request(["preview", tagInput, messageBox.width, messageBox.height]) } catch _ {}
+        }
     }
 }
 on submit(id) {
     if id == "tag_input" { emit("primary") }
 }
 on primary() {
-    if loaded && !saving {
+    if loaded() && !saving {
         let tag = trim(tagInput)
         if tag == initialTag {
             ui.done()
         } else {
             saving = true
             button = saveButton()
-            channelParticipant.saveTag("tagSaved", tag)
+            try {
+                await peers.setMemberRank(peerId, memberId, tag)
+                ui.done()
+                ui.toast(l10n("ChannelParticipant.TagUpdated"))
+            } catch err {
+                if err != "cancelled" {
+                    saving = false
+                    button = saveButton()
+                    ui.toast(l10n("ChannelParticipant.TagUpdateError"))
+                }
+            }
         }
-    }
-}
-on tagSaved(status) {
-    saving = false
-    button = saveButton()
-    if status == "success" {
-        ui.done()
-        ui.toast(l10n("ChannelParticipant.TagUpdated"))
-    } else if status == "error" {
-        ui.toast(l10n("ChannelParticipant.TagUpdateError"))
     }
 }
 
-Screen {
-    if loaded {
-        SectionGap().frame(height: 10)
+func footer() = isSelf ? l10n("ChannelParticipant.TagDescSelf") : l10n("ChannelParticipant.TagDescOther", memberName)
+
+FormPage(ready: loaded(), sections: [["id": "tag", "footer": footer(), "footerId": "tag_info", "plain": true]]) {
+    slot section(s) {
         Card {
-            Media("member-tag:\(tagInput)").frame(maxWidth: 600).alignSelf(.center).id("tag_preview")
+            PreparedMessagePreview(plain: true, measured: (messageBox.height ?? 0) > 0, role: .member, bubbled: appTheme.bubbles != false) {
+                Media("member-tag:\(tagInput)").fillWidth().geometry($messageBox).id("tag_preview")
+            }.geometry($previewBox).accessibility(l10n("ChannelParticipant.PreviewMessage"), role: "group")
             InputRow(text: $tagInput, id: "tag_input", placeholder: l10n("ChannelParticipant.AddTag"), limit: 16)
         }
-        let footer = isSelf ? l10n("ChannelParticipant.TagDescSelf") : l10n("ChannelParticipant.TagDescOther", memberName)
-        Text(footer).font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("tag_info")
     }
 }

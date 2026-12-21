@@ -1,5 +1,5 @@
 import AppKit
-import TGUIKit
+import LoomAppKit; import Colors
 import ColorPalette
 import ThemeSettings
 import InAppSettings
@@ -16,12 +16,9 @@ enum UITestBootstrap {
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { TestImages.stub(String(describing: $0)) },
             icons: { generateIcons(from: $0, bubbled: $1) },
-            chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) },
-            chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
-            darkAppearance: { theme },
-            liveStreamBadgeColor: { .systemRed }))
+            darkAppearance: { theme }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()

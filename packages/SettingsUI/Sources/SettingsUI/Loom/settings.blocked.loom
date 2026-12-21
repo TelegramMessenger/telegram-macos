@@ -4,21 +4,29 @@ meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.privacy.blocked"
 
+import navigate
 import blockedPeers
 import peers
 import ui
+import "./settings.peer-title.shared.loom"
 
 state data = ["ids": []] from blockedPeers.state()
 state list = [] from peers.get(data.ids)
+state removing = []
 state editing = false
 state bar = [["id": "edit", "title": "Navigation.Edit", "hidden": true]]
-state menuId = ""
 
 func ready() = data.loading != nil
 func editBar() = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": count(data.ids) == 0]]
 
 on change(name) {
-    if name == "data" { bar = editBar() }
+    if name == "data" {
+        bar = editBar()
+        if data.peers == nil && count(list) > 0 && map(list, "id") != slice(data.ids, 0, count(list)) {
+            let byId = groupBy(list, "id")
+            list = filter(map(data.ids, id => first(byId[id])), peer => peer != nil)
+        }
+    }
 }
 on barButton(id) {
     if id == "edit" {
@@ -26,18 +34,26 @@ on barButton(id) {
         bar = editBar()
     }
 }
-on open(id) { blockedPeers.open(id) }
-on remove(id) { blockedPeers.unblock(id) }
+on open(id) { navigate.peer(id) }
+func unblock(id) {
+    if contains(removing, id) || !contains(data.ids, id) { return }
+    removing = removing + [id]
+    try { await blockedPeers.unblock(id) }
+    catch error { if error != "cancelled" { ui.info(l10n("UnknownError")) } }
+    removing = filter(removing, item => item != id)
+}
+on remove(id) { unblock(id) }
 on menu(id) {
     if !editing {
-        menuId = id
-        ui.menu("menuPicked", [["title": l10n("Chat.Input.Unblock"), "id": "unblock", "icon": "menu_unblock"]])
+        ui.menu("menuPicked", [["title": l10n("Chat.Input.Unblock"), "id": id, "icon": "menu_unblock"]])
     }
 }
-on menuPicked(action) {
-    if action == "unblock" { blockedPeers.unblock(menuId) }
+on menuPicked(id) {
+    if contains(data.ids, id) { unblock(id) }
 }
 on loadMore(id) { blockedPeers.loadMore() }
+
+let peerHeight = 46
 
 if ready() && count(data.ids) == 0 {
     FillScreen(bottom: 0) {
@@ -46,14 +62,21 @@ if ready() && count(data.ids) == 0 {
 } else {
     SettingsScreen {
         if ready() {
+            let rows = data.peers ?? list
+            let byId = groupBy(list, "id")
+            let size = count(rows)
             SectionGap()
-            Card {
+            Card(trailing: 0) {
                 List(spacing: 0) {
-                    for peer, i in list key peer.id {
-                        if i > 0 { RowSeparator(inset: editing ? 80 : 42) }
-                        PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, badge: peer.badge ?? "", mark: peer.mark ?? "", markWidth: peer.markWidth ?? 16, leftMark: peer.leftMark ?? "", trust: peer.trust ?? "", height: 46, photo: 32, enabled: !contains(data.removing, peer.id), deleting: editing)
+                    for row, i in rows key row.id {
+                        let peer = first(byId[row.id]) ?? row
+                        let title = trim(peer.title ?? "") == "" ? peerTitle(row) : peer.title
+                        let name = trim(title ?? "") != "" ? title : (trim(peer.username ?? "") != "" ? "@" + peer.username : row.id)
+                        let avatar = (row.avatar ?? "") == "" ? "peer:\(row.id)" : row.avatar
+                        PeerRow(id: row.id, avatar: avatar, title: name, badge: peer.badge ?? "", mark: peer.mark ?? "", markWidth: peer.markWidth ?? 16, leftMark: peer.leftMark ?? "", trust: peer.trust ?? "", height: peerHeight, photo: 32, enabled: !contains(removing, row.id), deleting: editing)
+                        if i < size - 1 { RowSeparator(inset: editing ? 80 : 42) } else { Spacer().frame(height: 1) }
                     }
-                }.loadMore(hasMore: data.canLoadMore, loading: data.loading, token: count(data.ids))
+                }.frame(height: size * peerHeight).loadMore(hasMore: data.canLoadMore, loading: data.loading, token: count(data.ids))
             }
         }
     }

@@ -1,0 +1,67 @@
+test "voice call privacy preserves independent rule and peer-to-peer selections" {
+    set(data: ["kind": "voiceCalls", "premium": true, "initial": ["setting": "contacts", "p2p": "everybody"]])
+    handle("change", args: ["data"])
+    expect(setting == "contacts" && p2p == "everybody")
+    handle("open", args: ["nobody"])
+    expectCall("account.selectPrivacyMode", args: ["nobody"])
+    handle("open", args: ["p2p.contacts"])
+    expect(setting == "nobody" && p2p == "contacts")
+    handle("primary")
+    handle("removed")
+    handle("removed")
+    expectCall("account.savePrivacyRule", args: [["setting": "nobody", "p2p": "contacts", "discovery": nil, "hideReadTime": nil,
+        "gifts": ["unlimited": false, "limited": false, "unique": false, "premium": false, "channel": false], "showGiftButton": false]])
+    expectCall("account.savePrivacyRule", count: 1)
+}
+
+test "profilePhoto exception picker uses its existing localized controller title" {
+    set(data: ["kind": "profilePhoto", "premium": true, "initial": ["setting": "contacts"]])
+    handle("change", args: ["data"])
+    handle("open", args: ["enable"])
+    expectCall("account.privacyExceptions", args: ["enable", "Always Share With"])
+}
+
+test "phoneNumber exception picker uses its existing localized controller title" {
+    set(data: ["kind": "phoneNumber", "premium": true, "initial": ["setting": "contacts"]])
+    handle("change", args: ["data"])
+    handle("open", args: ["enable"])
+    expectCall("account.privacyExceptions", args: ["enable", "Always Share With…"])
+}
+
+test "gifts exception picker uses its existing localized controller title" {
+    set(data: ["kind": "gifts", "premium": true, "initial": ["setting": "contacts"]])
+    handle("change", args: ["data"])
+    handle("open", args: ["enable"])
+    expectCall("account.privacyExceptions", args: ["enable", "Always Share With"])
+}
+
+test "voiceCalls exception picker uses its existing localized controller title" {
+    set(data: ["kind": "voiceCalls", "premium": true, "initial": ["setting": "contacts"]])
+    handle("change", args: ["data"])
+    handle("open", args: ["enable"])
+    expectCall("account.privacyExceptions", args: ["enable", "Always Allow"])
+}
+
+test "the bar title names the rule" {
+    expect(ruleTitle("presence") == "PrivacySettings.LastSeen" && ruleTitle("groupInvitations") == "PrivacySettings.Groups" && ruleTitle("savedMusic") == "SelectivePrivacy.SavedMusic" && ruleTitle("gifts") == "PrivacySettings.Gifts" && ruleTitle("other") == "")
+}
+
+test "peer avatars ask for 12 point placeholder letters, as the Swift avatar source drew them" {
+    expect(avatarLetters("peer:7", 12) == "peer:7:letters:12" && avatarLetters("", 12) == "" && avatarLetters("theme:x", 12) == "theme:x")
+}
+
+test "birthday privacy saves the selected date, reports failures and stays silent on cancellation" {
+    set(data: ["kind": "birthday", "hasBirthday": false, "initial": ["setting": "contacts"]])
+    handle("link", args: [""])
+    expectCall("account.pickBirthday", count: 1)
+    handle("birthdayPicked", args: [978307200])
+    expectCall("account.setBirthday", args: [978307200], count: 1)
+    expectCall("ui.toast", args: ["Birthday added."], count: 1)
+    handle("birthdayPicked", args: [978307200])
+    expectCall("ui.toast", args: ["Attempts exceeded, please try again later."], count: 1)
+    handle("birthdayPicked", args: [978307200])
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    handle("birthdayPicked", args: [978307200])
+    expectCall("account.setBirthday", count: 4)
+    expectCall("ui.toast", count: 3)
+}

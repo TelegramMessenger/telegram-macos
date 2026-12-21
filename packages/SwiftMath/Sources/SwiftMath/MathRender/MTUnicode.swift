@@ -8,20 +8,13 @@
 
 import Foundation
 
-public struct UnicodeSymbol {
+struct UnicodeSymbol {
     static let multiplication              = "\u{00D7}"
     static let division                    = "\u{00F7}"
-    static let fractionSlash               = "\u{2044}"
     static let whiteSquare                 = "\u{25A1}"
-    static let blackSquare                 = "\u{25A0}"
     static let lessEqual                   = "\u{2264}"
     static let greaterEqual                = "\u{2265}"
     static let notEqual                    = "\u{2260}"
-    static let squareRoot                  = "\u{221A}" // \sqrt
-    static let cubeRoot                    = "\u{221B}"
-    static let infinity                    = "\u{221E}" // \infty
-    static let angle                       = "\u{2220}" // \angle
-    static let degree                      = "\u{00B0}" // \circ
     
     static let capitalGreekStart           = UInt32(0x0391)
     static let capitalGreekEnd             = UInt32(0x03A9)

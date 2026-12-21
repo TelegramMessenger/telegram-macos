@@ -13,19 +13,7 @@ private func serverTransactionMessageHash(id: String) -> String? {
     return nil
 }
 
-public func serverTransactionNftItemAddress(id: String) -> String? {
-    for marker in [":nft:in:", ":nft:out:"] {
-        if let range = id.range(of: marker, options: .backwards) {
-            let components = id[range.upperBound...].split(separator: ":", maxSplits: 1)
-            if components.count == 2, !components[1].isEmpty {
-                return String(components[1])
-            }
-        }
-    }
-    return nil
-}
-
-public func walletNormalizedTransactionHash(_ value: String) -> String? {
+func walletNormalizedTransactionHash(_ value: String) -> String? {
     let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
     let hexValue: Substring
     if value.hasPrefix("0x") || value.hasPrefix("0X") {

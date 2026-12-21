@@ -1,0 +1,27 @@
+{
+  "width": 380,
+  "height": 600,
+  "state": {
+    "data": {
+      "ready": true,
+      "locked": false,
+      "error": null,
+      "errorRevision": 0,
+      "pattern": "j***@example.com"
+    }
+  },
+  "scenarios": {
+    "error": {
+      "state": {
+        "lastError": "invalidCode",
+        "data": {
+          "ready": true,
+          "locked": true,
+          "error": "invalidCode",
+          "errorRevision": 0,
+          "pattern": "j***@example.com"
+        }
+      }
+    }
+  }
+}

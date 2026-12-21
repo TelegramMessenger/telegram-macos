@@ -1,0 +1,78 @@
+test "the first selection appears without a fade and later ones cross-fade" {
+    set(defaults: ["screen": nil])
+    handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "A"], ["id": "desktop:2", "title": "B"]], "windows": [], "cameraAccess": true, "sharingAccess": true]])
+    expect(chosenSource == "desktop:1" && selection == ["id": "desktop:1", "kind": "screen", "available": true])
+    expect(!previewAnimated)
+    tap("desktop:2")
+    expect(previewAnimated && selection.id == "desktop:2")
+    expectCall("calls.setCaptureSource", args: ["desktop:2"])
+}
+
+test "an empty list keeps the next selection unanimated" {
+    set(defaults: ["camera": "camera:2"])
+    handle("captureChanged", args: [["ready": true, "mode": "camera", "camerasLoaded": false, "cameras": [], "screens": [], "windows": [], "cameraAccess": true, "sharingAccess": false]])
+    expect(selection == nil && !savedConsidered)
+    set(defaults: ["camera": "camera:2"])
+    handle("captureChanged", args: [["ready": true, "mode": "camera", "camerasLoaded": true, "cameras": [["id": "camera:1", "title": "A"], ["id": "camera:2", "title": "B"]], "screens": [], "windows": [], "cameraAccess": true, "sharingAccess": false]])
+    expect(selection == ["id": "camera:2", "kind": "camera", "available": true] && !previewAnimated)
+}
+
+test "the saved source starts selected, a vanished one falls back to the first and the choice survives refreshes" {
+    expect(selectedSource(["mode": "screen", "cameras": [["id": "camera:1"]], "screens": [["id": "desktop:1"]], "windows": [["id": "desktop:2"]]], "desktop:2") == "desktop:2")
+    expect(selectedSource(["mode": "screen", "cameras": [["id": "camera:1"]], "screens": [["id": "desktop:1"]], "windows": []], "desktop:2") == "camera:1")
+    expect(selectedSource(["mode": "screen", "cameras": [], "screens": [["id": "desktop:1"]], "windows": []], nil) == "desktop:1")
+    expect(selectedSource(["mode": "screen", "cameras": [], "screens": [], "windows": []], nil) == nil)
+    set(defaults: ["screen": "desktop:2"])
+    expect(startingSource(["cameras": [], "screens": [["id": "desktop:1"]], "windows": [["id": "desktop:2"]]]) == "desktop:2")
+    expect(startingSource(["cameras": [], "screens": [["id": "desktop:1"]], "windows": []]) == nil)
+    set(defaults: ["screen": "desktop:2"])
+    handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "A"], ["id": "desktop:2", "title": "B"]], "windows": [], "cameraAccess": true, "sharingAccess": true]])
+    expect(chosenSource == "desktop:2")
+    tap("desktop:1")
+    handle("change", args: ["captureSources"])
+    expect(chosenSource == "desktop:1")
+    set(defaults: ["screen": "desktop:1"])
+    handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "A"], ["id": "desktop:2", "title": "B"]], "windows": [], "cameraAccess": true, "sharingAccess": false]])
+    expect(selection == ["id": "desktop:1", "kind": "screen", "available": false])
+}
+
+test "an unavailable screen shows the permission link and keeps Share disabled" {
+    set(selection: ["id": "desktop:1", "kind": "screen", "available": false])
+    expect(element("unavailable").exists)
+    expect(element("unavailable").text == "Unable to share your screen, please grant access in [System Settings](screen).")
+    expect(element("share").disabled)
+}
+
+test "an unavailable camera names the camera and an available source hides the notice" {
+    set(selection: ["id": "camera:1", "kind": "camera", "available": false])
+    expect(element("unavailable").text == "Unable to share your camera, please grant access in [System Settings](camera).")
+    set(selection: ["id": "camera:1", "kind": "camera", "available": true])
+    expect(!element("unavailable").exists)
+    expect(!element("share").disabled)
+}
+
+test "every available tile draws its shade and title over the preview, inside the 115pt bottom inset" {
+    set(captureSources: ["ready": true, "cameras": [["id": "camera:c1", "title": "FaceTime HD Camera"]], "screens": [["id": "desktop:1", "title": "Built-in Retina Display"]], "windows": [], "cameraAccess": true, "sharingAccess": true])
+    expect(element("shade-camera:c1").exists)
+    expect(element("title-camera:c1").text == "FaceTime HD Camera")
+    expect(element("shade-desktop:1").frame.width == 127)
+    expect(element("shade-desktop:1").frame.height == 82)
+    expect(element("title-desktop:1").text == "Built-in Retina Display")
+    expect(element("title-desktop:1").frame.width <= 115)
+
+    set(captureSources: ["ready": true, "cameras": [["id": "camera:c1", "title": "FaceTime HD Camera"]], "screens": [["id": "desktop:1", "title": "A Very Long Application Window Title That Must Truncate In The Middle"]], "windows": [], "cameraAccess": true, "sharingAccess": true])
+    expect(element("title-desktop:1").frame.width <= 115)
+
+    set(captureSources: ["ready": true, "cameras": [["id": "camera:c1", "title": "FaceTime HD Camera"]], "screens": [["id": "desktop:1", "title": "مرحبا بالعالم — شاشة العرض"]], "windows": [], "cameraAccess": true, "sharingAccess": true])
+    expect(element("title-desktop:1").text == "مرحبا بالعالم — شاشة العرض")
+    expect(element("title-desktop:1").frame.width <= 115)
+
+    set(captureSources: ["ready": true, "cameras": [["id": "camera:c1", "title": "FaceTime HD Camera"]], "screens": [["id": "desktop:1", "title": ""]], "windows": [], "cameraAccess": true, "sharingAccess": true])
+    expect(element("title-desktop:1").text == "")
+}
+
+test "a tile without access shows its title without a shade" {
+    set(captureSources: ["ready": true, "cameras": [], "screens": [["id": "desktop:1", "title": "Display 1"]], "windows": [], "cameraAccess": true, "sharingAccess": false])
+    expect(!element("shade-desktop:1").exists)
+    expect(element("desktop:1").exists)
+}

@@ -3,29 +3,26 @@
 import PackageDescription
 import Foundation
 
-let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
-
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
-    ("AlertsUI", "../AlertsUI"),
-    ("LockdownDialogs", "../LockdownDialogs"),
     ("AssistantStudio", "../AssistantStudio"),
-    ("LoomDeveloperBridge", "../LoomDeveloperBridge"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("LoomPlugins", "../LoomPlugins"),
     ("LoomCompilerXPC", "../LoomCompilerXPC"),
     ("SharedCore", "../SharedCore"),
     ("ApiCredentials", "../ApiCredentials"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("InputDataUI", "../InputDataUI"),
-    ("HiddenChatHooks", "../HiddenChatHooks"),
     ("LockdownMode", "../LockdownMode"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("ShortPeerRow", "../ShortPeerRow"),
     ("TelegramContext", "../TelegramContext"),
-    ("SoundEffects", "../SoundEffects"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
+    ("TelegramMedia", "../TelegramMedia"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramUtils", "../TelegramUtils"),
+    ("TelegramHelpers", "../TelegramHelpers"),
+    ("FeatureNavigation", "../FeatureNavigation"),
+    ("HiddenChats", "../HiddenChats"),
+    ("HostedRows", "../HostedRows"),
+    ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
 
 let package = Package(
@@ -36,8 +33,9 @@ let package = Package(
         .library(name: "AccountResetSupport", targets: ["AccountResetSupport"]),
     ],
     dependencies: [
+        .package(name: "SceneEffects", path: "../SceneEffects"),
+        .package(name: "InputTextView", path: "../InputTextView"),
         .package(name: "LoomStore", path: "../LoomStore"),
-        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -45,17 +43,22 @@ let package = Package(
         .target(
             name: "SettingsUI",
             dependencies: [
+                .product(name: "LockdownDialogs", package: "LockdownMode"),
+                .product(name: "SceneEffects", package: "SceneEffects"),
                 "AccountResetSupport",
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTools", package: "Loom"),
-                .product(name: "LoomDeveloperClient", package: "LoomDeveloperBridge"),
+                .product(name: "LoomAssetClient", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "LoomDeveloperClient", package: "LoomStore"),
+                .product(name: "HiddenSpace", package: "HiddenChats"),
+                .product(name: "LoomDeveloperBridge", package: "LoomStore"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/SettingsUI",
-            exclude: ["Loom"],
-            swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
             name: "AccountResetSupport",
             dependencies: [
@@ -65,20 +68,23 @@ let package = Package(
         .testTarget(
             name: "SettingsUIAccountResetTests",
             dependencies: [
+                .product(name: "LoomUI", package: "Loom"),
                 "SettingsUI",
                 .product(name: "LoomPlugins", package: "LoomPlugins"),
                 .product(name: "LoomStore", package: "LoomStore"),
                 .product(name: "AssistantStudio", package: "AssistantStudio"),
-                .product(name: "LoomDeveloperBridge", package: "LoomDeveloperBridge"),
-                "AccountResetSupport",
+                .product(name: "LoomDeveloperBridge", package: "LoomStore"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
-                .product(name: "rnoise", package: "rnoise"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+                .product(name: "InputTextView", package: "InputTextView"),
+                .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
             ],
             path: "Tests/SettingsUIAccountResetTests"),
     ]

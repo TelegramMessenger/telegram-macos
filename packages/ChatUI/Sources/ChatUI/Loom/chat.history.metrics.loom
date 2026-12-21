@@ -1,16 +1,29 @@
-meta adminBadgeInset = 1
-meta adminBadgeTrailingInset = 4
-meta plainAdminBadgeGap = 6
-meta plainAdminBadgeStatusOverlap = 2
-meta centeredThreadTailInset = 8
-meta timestampBottomInset = 6
-meta timestampBareOverlayInset = 2
-meta timestampVideoBottomInset = 3
-meta timestampOverlayTrailingOffset = 5
-meta timestampOverlayBottomOffset = 2
-meta timestampOverlayMinimumX = 20
-meta timestampTranscriptionGap = 5
-meta timestampIncomingVideoTrailingInset = 40
+meta row = [
+    "historyInset": 13, "rowTopOffset": 10, "rowTightTop": 2, "bubblePadding": 11,
+    "bubbleMaxWidth": 450, "avatarColumn": 36, "historyWideWidth": 0, "historyColumn": 0,
+    "adminBadgeInset": 1, "adminBadgeTrailingInset": 4, "plainAdminBadgeGap": 6,
+    "plainAdminBadgeStatusOverlap": 2, "centeredThreadTailInset": 8, "timestampBottomInset": 6,
+    "timestampBareOverlayInset": 2, "timestampVideoBottomInset": 3, "timestampOverlayTrailingOffset": 5,
+    "timestampOverlayBottomOffset": 2, "timestampOverlayMinimumX": 20, "timestampTranscriptionGap": 5,
+    "timestampIncomingVideoTrailingInset": 40, "forwardHeaderAccent": 0, "reactionFileTint": 0,
+    "bubbleGap": 4, "bubbleGroupGap": 4, "avatarSize": 36, "avatarLeft": 13,
+    "avatarLift": 1, "fileButton": 40, "fileButtonGap": 10, "wideAvatars": 1,
+    "pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42,
+    "pollAnswerPadding": 10, "pollAnswerMinimum": 44, "pollMediaReserve": 42, "pollMediaPadding": 10,
+    "pollMediaMinimum": 44, "pollMediaHeight": 150, "pollBarHeight": 5, "pollVoterSize": 16, "pollVoterStep": 15,
+    "mediaMaxSize": 320, "stickerSize": 208, "roundVideoSize": 280,
+    "photoBubbleMinimum": 100, "photoMinimumHeight": 46, "videoMaxWidth": 420,
+    "mediaCornerInset": 1, "mediaDateGap": 10, "mediaCaptionGap": 7, "mediaReactionGap": 4,
+    "albumMaxWidth": 360, "albumMaxHeight": 320, "albumGap": 2, "albumBareGap": 4,
+    "serviceBubbleInset": 84, "serviceActionInset": 35, "serviceListInset": 57, "serviceProfileInset": 66,
+    "serviceTopicInset": 89, "serviceListWidth": 800, "serviceReactionWidth": 320,
+    "serviceWalletOverlap": 4, "serviceWalletBottom": 9, "serviceTextTop": 6,
+    "userInfoTitleFont": 15, "userInfoFont": 13,
+    "commentsHeight": 42,
+    "commentsAvatar": 22, "commentsAvatarStep": 18, "commentsAvatarCut": 3, "groupWindow": 600,
+    "groupRoundVideos": 0, "selectionCheckBottom": 0, "selectionCheckOffset": 0,
+    "replyLeadingInset": 8, "replyTrailingInset": 6, "replyVerticalInset": 2, "replyMinimumHeight": 38
+]
 meta serviceVerticalTopicOffset = 40
 meta datePillMaximumWidthInset = 40
 meta datePillVerticalTopicWidthInset = 120
@@ -18,6 +31,7 @@ meta servicePillHorizontalInset = 8
 meta servicePillVerticalInset = 3
 meta dateCounterGap = 6
 meta dateRowHeight = 30
+meta datePillTop = 0
 meta topicTitleWidthInset = 100
 meta forumTopicPillHeight = 22
 meta peerTopicPillHeight = 24
@@ -64,3 +78,6 @@ meta userInfoRowFooterSpace = 20
 meta userInfoSectionInset = 5
 meta userInfoAttributeSpacing = 6
 meta userInfoRadius = 12
+
+meta historyHeaderFont = 13
+meta newThreadTitleFont = 14

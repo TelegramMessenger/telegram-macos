@@ -5,46 +5,65 @@ meta priority = "medium"
 
 import storageUsage
 import ui
+import byteSize from "./byte-size.loom"
 
 state chats = ["ready": false, "editing": false, "peers": []] from storageUsage.chats()
 state menuPeer = ""
 
+func orderedPeers(peers) {
+    let byId = sortBy(peers, "peerId")
+    let byNamespace = sortBy(byId, "namespace")
+    let byTitle = sortBy(byNamespace, "title")
+    return reverse(sortBy(byTitle, "bytes"))
+}
+
+func peerTitle(peer) = peer.isSelf ? l10n("Peer.SavedMessages") : peer.title
+func sizeLabel(bytes) = byteSize.label(bytes, 1000)
+
 on open(id) { storageUsage.open(id) }
 on pick(id) { storageUsage.toggle(id) }
 on menu(id) {
-    menuPeer = id
     ui.menu("rowMenu", [
-        ["id": "select", "title": l10n("StorageUsage.Message.Context.Select"), "icon": "menu_select_messages"],
+        ["id": ["action": "select", "peer": id], "title": l10n("StorageUsage.Message.Context.Select"), "icon": "menu_select_messages"],
         ["separator": true],
-        ["id": "clear", "title": l10n("StorageUsage.Message.Context.Clear"), "icon": "menu_delete", "destructive": true]
+        ["id": ["action": "clear", "peer": id], "title": l10n("StorageUsage.Message.Context.Clear"), "icon": "menu_delete", "destructive": true]
     ])
 }
-on rowMenu(action) {
-    if action == "select" {
-        storageUsage.toggle(menuPeer)
-    } else if action == "clear" {
-        ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.All"))
+on rowMenu(item) {
+    if any(chats.peers, p => p.id == item.peer) {
+        if item.action == "select" {
+            storageUsage.toggle(item.peer)
+        } else if item.action == "clear" {
+            menuPeer = item.peer
+            ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.All"))
+        }
     }
 }
 on clearConfirmed() {
-    let p = first(chats.peers, x => x.id == menuPeer)
-    storageUsage.clear(menuPeer)
-    if p != nil && p.bytes > 0 { ui.toast(l10n("StorageUsage.ClearedText", p.size)) }
+    let peer = first(chats.peers, p => p.id == menuPeer)
+    menuPeer = ""
+    if peer != nil {
+        storageUsage.clear(peer.id)
+        if peer.bytes > 0 { ui.toast(l10n("StorageUsage.ClearedText", sizeLabel(peer.bytes))) }
+    }
 }
 
 ScrollView {
     VStack(spacing: 0) {
+        let peers = orderedPeers(chats.peers)
+        Surface(role: .card, shape: .cardBottom) {
         List(spacing: 0) {
-            for p, i in chats.peers key p.id {
+            for p, i in peers key p.id {
                 ZStack(alignment: .topLeading) {
                     Spacer().frame(width: 0, height: 0).transition("bounce")
-                    PeerRow(id: p.id, avatar: p.avatar, title: p.title ?? l10n("Peer.SavedMessages"), value: p.size, height: 42, photo: 30, select: chats.editing ? "left" : "", picked: p.picked, passLeft: true)
-                    if i < count(chats.peers) - 1 {
+                    PeerRow(id: p.id, avatar: p.avatar, title: peerTitle(p), value: sizeLabel(p.bytes), height: 42, photo: 30, select: chats.editing ? "left" : "", picked: chats.editing && p.selected, passLeft: true)
+                    if i < count(peers) - 1 {
                         VStack(spacing: 0) { Spacer(); RowSeparator(inset: chats.editing ? 74 : 40) }.frame(height: 42).fillWidth()
                     }
                 }.frame(height: 42).fillWidth()
             }
-        }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().fillWidth()
+        }.fillWidth()
+        }.clip().fillWidth()
         Spacer().frame(height: chats.editing ? 70 : 20)
     }.fillWidth()
 }.fillHeight()

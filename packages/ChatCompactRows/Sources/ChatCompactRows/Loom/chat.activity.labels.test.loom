@@ -1,0 +1,67 @@
+test "running tasks use their clock and localized step count" {
+    handle("subtitle", args: [["running": true, "start": 10, "total": 2], 74, false])
+    expect(label == "· 1:04 · 2 steps")
+    handle("subtitle", args: [["running": true, "start": 0, "total": 1], 74, false])
+    expect(label == "· 0s · 1 step")
+    handle("subtitle", args: [["running": true, "start": 100, "total": 0], 74, false])
+    expect(label == "· 0s")
+}
+
+test "terminal tasks use the end time and missing starts omit duration" {
+    handle("subtitle", args: [["done": true, "start": 100, "end": 102, "total": 1], 200, false])
+    expect(label == "· took 2s · 1 step")
+    handle("subtitle", args: [["start": 100, "end": 160, "total": 0], 200, false])
+    expect(label == "· after 1:00")
+    handle("subtitle", args: [["start": 0, "total": 2], 200, false])
+    expect(label == "· 2 steps")
+}
+
+test "compaction keeps the expanding hint and distinguishes empty count and failures" {
+    handle("subtitle", args: [["running": true, "start": 90, "compaction": ["count": 0]], 100, false])
+    expect(label == "Summarizing earlier messages · 10s")
+    handle("subtitle", args: [["running": true, "start": 90, "end": 91, "compaction": ["count": 1]], 100, false])
+    expect(label == "Summarizing 1 message · 10s")
+    handle("subtitle", args: [["done": true, "compaction": ["count": 2]], 100, false])
+    expect(label == "2 messages summarized · tap to read the summary")
+    handle("subtitle", args: [["done": true, "compaction": ["count": 2]], 100, true])
+    expect(label == "2 messages summarized · tap to hide the summary")
+    handle("subtitle", args: [["compaction": ["count": 2, "error": "Offline"]], 100, false])
+    expect(label == "Offline")
+    handle("subtitle", args: [["compaction": ["count": 0]], 100, false])
+    expect(label == "Nothing changed; you can keep chatting.")
+}
+
+test "accessibility speaks natural durations and removes duplicate task titles" {
+    handle("accessibility", args: [["running": true, "headline": "Thinking…", "title": "Thinking", "start": 10, "total": 2], 71, false])
+    expect(label == "Working, Thinking, 1 minute 1 second, 2 steps")
+    handle("accessibility", args: [["done": true, "headline": "Checked...", "title": "Results", "start": 100, "end": 220, "total": 1], 500, false])
+    expect(label == "Checked, Results, took 2 minutes, 1 step")
+    handle("accessibility", args: [["headline": "Stopped", "start": 0, "total": 0], 500, false])
+    expect(label == "Stopped")
+    handle("accessibility", args: [["headline": "Compacted", "done": true, "compaction": ["count": 1]], 500, false])
+    expect(label == "Compacted, 1 message summarized · tap to read the summary")
+}
+
+test "step timing respects explicit endpoints and completed activity clock" {
+    handle("stepTime", args: [["running": true, "end": 90], 200, 134, nil, false])
+    expect(label == "1:06")
+    handle("stepTime", args: [["done": true, "end": 140], 200, 134, nil, false])
+    expect(label == "6s")
+    handle("stepTime", args: [["running": true], 200, 134, 136, true])
+    expect(label == "2s")
+    handle("stepTime", args: [["done": true, "end": 130], 200, 134, nil, true])
+    expect(label == "")
+}
+
+test "Earlier messages and steps use their own counts and grouped steps suppress duplicate titles" {
+    handle("earlier", args: [1, false, false])
+    expect(label == "Show 1 earlier message")
+    handle("earlier", args: [2, true, false])
+    expect(label == "Hide earlier messages")
+    handle("earlier", args: [2, true, true])
+    expect(label == nil)
+    handle("expanded", args: [["total": 4, "title": "Read"], 2, false])
+    expect(label.more == "+2 earlier steps" && label.title == "Read")
+    handle("expanded", args: [["total": 2, "title": "Read"], 2, true])
+    expect(label.more == nil && label.title == nil)
+}

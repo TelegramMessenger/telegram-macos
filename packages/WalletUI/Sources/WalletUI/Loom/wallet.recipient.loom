@@ -1,20 +1,24 @@
 title "Wallet.RecipientController.Title"
 meta presentation = "modal"
+meta activePageChrome = true
 meta closeButton = true
 meta width = 360
 meta button = "Wallet.RecipientController.Continue"
 meta buttonState = "button"
 meta rightButton = "more"
 meta fixedHeight = 376
+meta headerContentInset = 56
 meta analytics = "wallet.transfer.recipient"
 meta returnKey = "primary"
 
 import ui
-import walletRecipient
+import payments
+import navigate
 
-state data = ["resolving": false, "recipient": nil, "recent": [], "local": [], "remote": []] from walletRecipient.state()
+state data = ["resolving": false, "recipient": nil, "recent": [], "local": [], "remote": []] from payments.walletRecipients()
 state peers = []
 state collectible = nil
+state initialAddress = ""
 state address = ""
 state query = ""
 state amount = nil
@@ -25,8 +29,11 @@ state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More
 
 func canContinue() = data.recipient != nil && !data.resolving
 func collapsed() = !showAll && count(peers) > 5
+func walletPeers(items, checked) = checked ? filter(items, p => p.address != nil) : items
 func matchingPeers(model) {
-    let candidates = trim(model.address) == "" ? model.recent : model.local + model.remote
+    let candidates = trim(model.address) == ""
+        ? walletPeers(reverse(model.recent), model.recentChecked)
+        : walletPeers(model.local, model.localChecked) + walletPeers(model.remote, model.remoteChecked)
     let groups = groupBy(candidates, p => p.id)
     let ids = slice(unique(map(candidates, p => p.id)), 0, 30)
     return map(ids, id => first(groups[id]))
@@ -34,13 +41,39 @@ func matchingPeers(model) {
 func noResults() = data.recipient == nil && !data.resolving && data.resolveFailed && !data.searchingLocal && !data.searchingRemote && trim(data.address) != "" && count(peers) == 0
 func shortAddress(value) = substring(value, 0, 4) + "..." + substring(value, count(value) - 4)
 func peerStatus(p) = (p.username ?? "") != "" ? "@" + p.username : p.address != nil ? shortAddress(p.address) : ""
-func looksLikeAddress(text) {
-    let syntax = walletRecipient.querySyntax(text)
-    let friendly = count(text) == 48 || (count(text) > 32 && any(["EQ", "UQ", "kQ", "0Q", "Ef", "Uf", "kf", "0f"], prefix => startsWith(text, prefix)))
-    return startsWith(lower(text), "ton://") || syntax.workchain != nil || (!startsWith(text, "@") && !syntax.hasWhitespace && friendly)
+func whitespacePattern() = jsonParse("\"[\\t-\\r\\u0085 \\u00A0\\u1680\\u2000-\\u200B\\u2028\\u2029\\u202F\\u205F\\u3000]\"")
+func lineSeparators() = jsonParse("[\"\\r\\n\", \"\\n\", \"\\u000B\", \"\\f\", \"\\r\", \"\\u0085\", \"\\u2028\", \"\\u2029\"]")
+func linkAddress(text) = join(regexFindAll(text, "[A-Za-z0-9_=:/?&%.+-]+") ?? [], "")
+func singleLine(text) = reduce(lineSeparators(), text, (line, separator) => replace(line, separator, utf16(separator) == 2 ? "  " : " "))
+func fitsWorkchain(digits, negative) {
+    let significant = regexExtract(digits, "^0*([0-9]*)$", 1) ?? ""
+    let limit = negative ? "9223372036854775808" : "9223372036854775807"
+    return count(significant) < 19 || (count(significant) == 19 && significant <= limit)
 }
-func invalidAddress(text) = utf16(text) == 48 && regexMatches(text, "^[A-Za-z0-9_=-]+$") && walletRecipient.transferAddress(text) == nil
+func hasWorkchain(text) {
+    let colon = indexOf(text, ":")
+    let prefix = colon < 0 ? "" : substring(text, 0, colon)
+    return colon >= 0 && regexMatches(prefix, "^[+-]?[0-9]+$") == true && fitsWorkchain(regexExtract(prefix, "([0-9]+)$", 1), startsWith(prefix, "-"))
+}
+func querySyntax(text) = ["workchain": hasWorkchain(text), "hasWhitespace": regexMatches(text, whitespacePattern()) == true]
+func looksLikeAddress(text) {
+    let syntax = querySyntax(text)
+    let friendly = count(text) == 48 || (count(text) > 32 && any(["EQ", "UQ", "kQ", "0Q", "Ef", "Uf", "kf", "0f"], prefix => startsWith(text, prefix)))
+    return startsWith(lower(text), "ton://") || syntax.workchain || (!startsWith(text, "@") && !syntax.hasWhitespace && friendly)
+}
+func invalidAddress(text) = utf16(text) == 48 && regexMatches(text, "^[A-Za-z0-9_=-]+$") && payments.transferAddress(text) == nil
 func noResultsText() = looksLikeAddress(query) ? l10n("Wallet.RecipientNoResultsItem.InvalidAddress") : l10n("Wallet.RecipientNoResultsItem.NoResultsFor", query)
+
+on appear() {
+    if initialAddress != "" {
+        let parsed = payments.transferLink(initialAddress)
+        initialAddress = ""
+        address = parsed.address
+        query = trim(address)
+        amount = parsed.amount
+        comment = parsed.comment
+    }
+}
 
 on change(name) {
     if name == "data" {
@@ -51,56 +84,62 @@ on change(name) {
 
 on input(id, text) {
     let trimmed = trim(text)
-    if startsWith(lower(trimmed), "ton:") {
-        let parsed = walletRecipient.parseLink(trimmed)
+    let isLink = startsWith(lower(trimmed), "ton:")
+    if isLink {
+        let parsed = payments.transferLink(trimmed)
         amount = parsed.amount
         comment = parsed.comment
-        address = parsed.address
+        address = linkAddress(parsed.address)
     } else {
-        address = join(walletRecipient.lines(trimmed), " ")
+        address = singleLine(trimmed)
     }
-    if trim(address) != query {
-        query = trim(address)
+    let destination = trim(address)
+    if destination != query {
+        if !isLink {
+            amount = nil
+            comment = nil
+        }
+        query = destination
         showAll = false
-        walletRecipient.update(query)
+        payments.searchRecipients(query)
     }
 }
 
-on submit(id) { walletRecipient.submit() }
-on primary() { walletRecipient.submit() }
+on submit(id) { openRecipient() }
+on primary() { openRecipient() }
 on fieldKey(name, id, send) {
     if name == "return" && id == "address" {
-        walletRecipient.submit()
+        openRecipient()
     } else {
         ui.pass()
     }
 }
 
-on continue() {
+func openRecipient() {
     if canContinue() {
-        walletRecipient.open(amount, comment)
+        navigate.walletRecipient(amount, comment)
     } else if query != "" {
         ui.shake("address")
     }
 }
 
 on open(id) {
-    if id == "recipient" { walletRecipient.open(amount, comment) }
-    if id == "gifts" { walletRecipient.moveToGifts() }
+    if id == "recipient" { navigate.walletRecipient(amount, comment) }
+    if id == "gifts" { navigate.moveToGifts() }
     if id == "showMore" { showAll = true }
 }
 
-on pick(id) { walletRecipient.select(id) }
+on pick(id) { navigate.walletPeer(id, "withoutAddress") }
+on withoutAddress() { ui.toast(l10n("Wallet.RecipientController.UnknownError")) }
 
 on rightButton() {
-    if walletRecipient.depositAddress() != nil {
+    if data.canDeposit {
         ui.menu("deposit", [["id": "deposit", "title": l10n("Wallet.RecipientController.DepositFunds"), "icon": "menu_plus"]])
     }
 }
-on deposit(id) { walletRecipient.deposit() }
+on deposit(id) { navigate.walletReceive() }
 
-on close() { walletRecipient.close() }
-on dismiss() { ui.done() }
+on close() { ui.done() }
 
 component RecipientPeer(p, id) {
     ZStack(alignment: .trailing) {
@@ -119,17 +158,20 @@ Screen {
         SectionGap().frame(height: 12)
         Card {
             Row(id: "gifts") {
-                Image("walletRecipient:gifts").frame(width: 30, height: 30).margin(top: 2)
-                Text(l10n("Gift.Transfer.MoveToGifts")).font(size: 14, weight: .medium).color(.text).padding(leading: 10, bottom: 1)
+                ZStack {
+                    WalletRecipientMark()
+                    Glyph(name: "icon.Wallet_MoveToGifts", color: "#ffffff").contentMode("stretch").frame(width: 22.5, height: 22.5)
+                }.frame(width: 30, height: 30).margin(top: 2)
+                Label(text: l10n("Gift.Transfer.MoveToGifts"), role: .title).padding(leading: 10, bottom: 1)
                 Spacer()
             }
         }
     }
     if noResults() {
         VStack(spacing: 0, alignment: .center) {
-            Media("walletRecipient:noResults").frame(width: 148, height: 148)
-            Text(l10n("Wallet.RecipientNoResultsItem.Title")).font(size: 17, weight: .medium).color(.secondary).textAlign(.center).padding(top: 8).fillWidth()
-            Text(noResultsText()).font(size: 15).color(.secondary).textAlign(.center).padding(top: 8).fillWidth()
+            Media("lottie:data:walletNoResults:once").frame(width: 148, height: 148)
+            TintedLabel(text: l10n("Wallet.RecipientNoResultsItem.Title"), font: 17, ink: "secondary", weight: "medium").textAlign(.center).padding(top: 8).fillWidth()
+            Label(text: noResultsText(), role: .lead, tone: .secondary).textAlign(.center).padding(top: 8).fillWidth()
         }.padding(leading: 44, top: 48, bottom: 48, trailing: 44).fillWidth().id("noResults")
     } else {
         if data.resolving {
@@ -145,14 +187,14 @@ Screen {
                     PeerRow(id: "recipient", avatar: data.recipient.peer.avatar, title: data.recipient.peer.title, status: peerStatus(data.recipient.peer), height: 44, photo: 30)
                 } else if data.recipient.displayName != nil {
                     Row(id: "recipient", height: 48) {
-                        Image("walletRecipient:ton").frame(width: 30, height: 30).margin(top: 2, trailing: 10)
+                        Icon(name: "icon.Wallet_Ton", size: 30).margin(top: 2, trailing: 10)
                         RowTitleDesc(title: data.recipient.displayName, desc: shortAddress(data.recipient.address), descColor: "secondary")
                         Spacer()
                         RowNext()
                     }
                 } else {
                     Row(id: "recipient") {
-                        Image("walletRecipient:ton").frame(width: 30, height: 30).margin(top: 2, trailing: 10)
+                        Icon(name: "icon.Wallet_Ton", size: 30).margin(top: 2, trailing: 10)
                         RowTitle(text: shortAddress(data.recipient.address))
                         Spacer()
                         RowNext()
@@ -164,16 +206,15 @@ Screen {
             SectionGap().frame(height: 12)
             Header(text: l10n(query == "" ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"))
             Card {
-                for p, i in peers key p.id {
-                    if !collapsed() || i < 5 {
-                        if i > 0 { RowSeparator(inset: 40) }
-                        RecipientPeer(p: p, id: "peer." + p.id)
-                    }
+                let limited = collapsed()
+                for p, i in limited ? slice(peers, 0, 5) : peers key p.id {
+                    if i > 0 { RowSeparator(inset: 40) }
+                    RecipientPeer(p: p, id: "peer." + p.id)
                 }
-                if collapsed() {
+                if limited {
                     RowSeparator(inset: 40)
                     Row(id: "showMore") {
-                        Image("walletRecipient:showMore").frame(width: 30, height: 30).margin(leading: 4, top: 2)
+                        Glyph(name: "theme:Icon_SearchArrow", color: "accent").contentMode("fit").frame(width: 30, height: 30).scaleY(-1).accessibility(role: "none").margin(leading: 4, top: 2)
                         RowTitle(text: l10n("Wallet.RecipientController.ShowMore"), color: "accent").padding(leading: 18)
                         Spacer()
                     }

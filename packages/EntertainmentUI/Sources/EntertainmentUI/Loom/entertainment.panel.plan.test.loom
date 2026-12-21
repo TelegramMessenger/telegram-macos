@@ -1,0 +1,60 @@
+test "the stored tab opens when the panel has it" {
+    handle("planTabs", args: ["stickers"])
+    expect(tabPlan.tabs == ["emoji", "stickers", "gifs"])
+    expect(tabPlan.initial == "stickers")
+    handle("planTabs", args: ["gifs"])
+    expect(tabPlan.initial == "gifs")
+    handle("planTabs", args: [nil])
+    expect(tabPlan.initial == "emoji")
+}
+
+test "the story editor's panel opens the story emoji picker and every other host the chat emoji picker" {
+    handle("planTabs", args: ["emoji", "stories"])
+    expect(tabPlan.emojiMode == "stories")
+    expect(emojiMode("common") == "emoji" && emojiMode("selectAvatar") == "emoji" && emojiMode("intro") == "emoji" && emojiMode(nil) == "emoji")
+    handle("planTabs", args: ["emoji", "intro"])
+    expect(tabPlan.emojiMode == "emoji")
+}
+
+test "escape reaches the emoji and sticker pages, and only the emoji tab marks the emoji section" {
+    handle("planTabs", args: ["emoji", "common"])
+    expect(tabPlan.escapeTabs == ["emoji", "stickers"])
+    expect(tabPlan.emojiSection == "emoji")
+}
+
+test "a sent sticker or GIF carries the search query typed on its own tab or on the emoji tab" {
+    handle("planTabs", args: ["emoji", "common"])
+    expect(tabPlan.stickerQueryTabs == ["stickers", "emoji"])
+    expect(tabPlan.gifQueryTabs == ["gifs", "emoji"])
+    expect(!contains(tabPlan.stickerQueryTabs, "gifs") && !contains(tabPlan.gifQueryTabs, "stickers"))
+}
+
+test "no emoji section: stickers opens stickers, not the second page" {
+    expect(openingTab(["stickers", "gifs"], "stickers") == "stickers")
+    expect(openingTab(["stickers", "gifs"], "gifs") == "gifs")
+    expect(openingTab(["stickers", "gifs"], "emoji") == "stickers")
+    expect(openingTab([], "emoji") == nil)
+}
+
+test "only the floating blurred shell without glass warms the menu material" {
+    handle("planWarmup", args: [["floating": true, "liquidGlass": false, "blurEnabled": true, "liteBlur": false]])
+    expect(warmMaterial == "menu")
+    handle("planWarmup", args: [["floating": true, "liquidGlass": true, "blurEnabled": true, "liteBlur": false]])
+    expect(warmMaterial == nil)
+    handle("planWarmup", args: [["floating": false, "liquidGlass": false, "blurEnabled": true, "liteBlur": false]])
+    expect(warmMaterial == nil)
+    handle("planWarmup", args: [["floating": true, "liquidGlass": false, "blurEnabled": true, "liteBlur": true]])
+    expect(warmMaterial == nil)
+    handle("planWarmup", args: [["floating": true, "liquidGlass": false, "blurEnabled": false, "liteBlur": false]])
+    expect(warmMaterial == nil)
+}
+
+test "the panel opens 350 wide and fits the window height between 300 and 550, with a 56 point tab strip and a 358 point sidebar" {
+    handle("planPanelGeometry", args: [700])
+    expect(panelGeometry.size == ["width": 350, "height": 450] && panelGeometry.tabsHeight == 56)
+    expect(panelGeometry.sidebar == ["width": 358, "insets": ["top": 8, "left": 0, "bottom": 8, "right": 8]])
+    handle("planPanelGeometry", args: [400])
+    expect(panelGeometry.size.height == 300)
+    handle("planPanelGeometry", args: [1200])
+    expect(panelGeometry.size.height == 550)
+}

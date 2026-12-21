@@ -1,0 +1,21 @@
+component CollectibleUsernameHero(title, size, usernameHeaderTint, viewportWidth) {
+    let heroHeight = 200
+    ZStack(alignment: .topLeading) {
+        Rect().gradient(colors: [usernameHeaderTint, "#4286cc"], start: [0, 0], end: [0, 1]).frame(height: heroHeight).fillWidth()
+        Rect().gradient(colors: ["#3DC8DBBB", "#3DC8DB00"], type: "radial", start: [0.5, 0.43], end: [0.94, 1]).frame(height: heroHeight).fillWidth()
+        let symbols = ["✦", "♥", "★", "◆", "➤", "♛", "✦"]
+        for i in [1, 2, 3, 4, 5, 6, 11, 12, 17, 18, 19, 20, 21, 22, 23] key i {
+            Text(symbols[i % 7]).font(size: 14 + i % 3 * 4).color("black@0.09")
+                .margin(leading: floor((i % 6 + (floor(i / 6) % 2 == 0 ? 0.2 : 0.6)) * viewportWidth / 6), top: 12 + floor(i / 6) * 51)
+                .accessibility("", role: "none")
+        }
+        for point, index in [[0.29, 48, 9], [0.67, 43, 13], [0.39, 153, 8], [0.8, 142, 10]] key index {
+            Text("✦").font(size: point[2]).color("white@0.85")
+                .margin(leading: floor(viewportWidth * point[0]), top: point[1]).accessibility("", role: "none")
+        }
+        VStack(spacing: 10, alignment: .center) {
+            Text(title).font(size: size, weight: "bold").color(.white).textAlign(.center).lineLimit(2).id("username_title")
+            TintedLabel(text: l10n("Wallet.Username.Title"), font: 16, ink: "white@0.8").textAlign(.center)
+        }.justify(.center).padding(h: 16).frame(height: heroHeight).fillWidth()
+    }.frame(height: heroHeight).fillWidth().clip().id("username_hero")
+}

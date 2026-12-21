@@ -17,33 +17,7 @@ public enum HandlerPriority { case supreme, modal }
 public struct PresentationTheme {}
 public struct ControllerBar { let height: CGFloat }
 public class Window: NSWindow { func removeAllHandlers(for object: AnyObject) {} }
-public class ModalViewController: NSObject {
-    var view = NSView()
-    var window: Window?
-    var bar = ControllerBar(height: 0)
-    init(frame: NSRect) {}
-    public func viewDidLoad() {}
-    public func viewWillDisappear(_ animated: Bool) {}
-    public func windowDidBecomeKey() {}
-    public func windowDidResignKey() {}
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {}
-    public func firstResponder() -> NSResponder? { nil }
-    public func escapeKeyAction() -> KeyHandlerResult { .invoked }
-    public func returnKeyAction() -> KeyHandlerResult { .invoked }
-    public func viewClass() -> AnyClass { NSView.self }
-    public var isVisualEffectBackground: Bool { false }
-    public var isFullScreen: Bool { true }
-    public var background: NSColor { .black }
-    public var containerBackground: NSColor { .black }
-    public var closable: Bool { false }
-    public var handleEvents: Bool { true }
-    public var handleAllEvents: Bool { true }
-    public var shouldCloseAllTheSameModals: Bool { false }
-    public var cornerRadius: CGFloat { 0 }
-    public var responderPriority: HandlerPriority { .supreme }
-    func readyOnce() {}
-    func close() {}
-}
+public protocol ModalPresentable: AnyObject { func close() }
 final class PasscodeLockView: NSView {
     var logoutImpl: (() -> Void)?
     var useTouchIdImpl: (() -> Void)?
@@ -83,7 +57,6 @@ extension TestStrings {
     var coldStartPasslockControllerEraseFailed: String { "synthetic" }
 }
 func verifyAlert(for window: Window, information: String, ok: String, isDestructive: Bool, successHandler: @escaping (Bool) -> Void) {}
-func showModalProgress(signal: Signal<Bool, NoError>, for window: Window) -> Signal<Bool, NoError> { signal }
 func delay(_ value: Double, closure: @escaping () -> Void) {}
 func alert(for window: Window, info: String) {}
 
@@ -166,7 +139,7 @@ final class UNUserNotifications {
     static var current: UNUserNotifications?
     func registerCategories() {}
 }
-func showModal(with: ColdStartPasslockController, for window: NSWindow) {}
+enum LoomScreens { static func present(_ modal: ModalPresentable, for window: NSWindow) {} }
 enum SharedNotificationManager { static func relaunchAfterLocalWipe() {} }
 let prepareQueue = Queue(name: "Compatibility.prepare")
 final class LaunchFixture {

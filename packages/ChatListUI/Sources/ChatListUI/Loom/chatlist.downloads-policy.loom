@@ -1,0 +1,22 @@
+state result = nil
+
+func downloadSummary(entries, seen) = count(entries) > 0 ? activeDownloads(entries) : unseenDownloads(seen)
+
+func activeDownloads(entries) {
+    let totals = reduce(entries, ["loaded": 0.0, "total": 0.0], (sum, entry) => downloadTotals(sum, entry))
+    return ["mode": "active", "loaded": totals.loaded, "total": totals.total]
+}
+
+func unseenDownloads(seen) {
+    let unseen = filter(range(count(seen)), i => !seen[i])
+    return count(unseen) > 0 ? ["mode": "unseen", "indices": unseen] : ["mode": "empty"]
+}
+
+func downloadTotals(sum, entry) {
+    let size = entry.size ?? 1073741824
+    return ["loaded": sum.loaded + size * entry.progress, "total": sum.total + size]
+}
+
+on summary(entries, seen) { result = downloadSummary(entries, seen) }
+
+Spacer()

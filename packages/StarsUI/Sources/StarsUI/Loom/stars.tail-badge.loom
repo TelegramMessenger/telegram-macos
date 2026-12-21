@@ -1,0 +1,41 @@
+func tailBadgeNumber(v) = str(round(v * 10000) / 10000)
+
+func tailBadgePoint(x, y) = tailBadgeNumber(x) + " " + tailBadgeNumber(-y)
+
+func tailBadgeArc(cx, cy, r, from, to, clockwise) =
+    " L" + tailBadgePoint(cx + r * cos(from), cy + r * sin(from))
+    + " A" + tailBadgeNumber(r) + " " + tailBadgeNumber(r) + " 0 0 " + (clockwise ? "1 " : "0 ")
+    + tailBadgePoint(cx + r * cos(to), cy + r * sin(to))
+
+func tailBadgeSide(p) {
+    let near = min(p, 1 - p)
+    return ["arc": max(0, near - 0.15) / 0.35, "link": max(0, near - 0.35) / 0.15, "reach": near < 0.27 ? near / 0.27 : 1]
+}
+
+func tailBadgePath(width, height, tail) {
+    let pi = 3.141592653589793
+    let p = max(0, min(1, tail))
+    let r = height / 2
+    let top = 9
+    let x = width * p
+    let side = tailBadgeSide(p)
+    let left = p < 0.5 ? side : ["arc": 1, "link": 1, "reach": 1]
+    let right = p > 0.5 ? side : ["arc": 1, "link": 1, "reach": 1]
+    let leftLink = 4 * left.link
+    let rightLink = 4 * right.link
+    let leftStart = max(0, x - 10 * left.reach - leftLink)
+    let rightStart = min(width, x + 10 * right.reach + rightLink)
+    return "M" + tailBadgePoint(0, top + r)
+        + tailBadgeArc(r, top + r, r, pi, pi + max(0.0001, pi / 2 * left.arc), false)
+        + tailBadgeArc(leftStart, top - leftLink, leftLink, pi / 2, pi / 4, true)
+        + " L" + tailBadgePoint(max(0, x - 4 * left.reach), 0)
+        + tailBadgeArc(x, 2, 4, -pi / 2 - pi / 4 * left.reach, -pi / 2 + pi / 4 * right.reach, false)
+        + " L" + tailBadgePoint(min(width, x + 4 * right.reach), 0)
+        + tailBadgeArc(rightStart, top - rightLink, rightLink, pi - pi / 4, pi / 2, true)
+        + tailBadgeArc(width - r, top + r, r, min(-0.0001, -pi / 2 * right.arc), 0, false)
+        + " L" + tailBadgePoint(width, top + height - r)
+        + tailBadgeArc(width - r, top + height - r, r, 0, pi / 2, false)
+        + " L" + tailBadgePoint(r, top + height)
+        + tailBadgeArc(r, top + height - r, r, pi / 2, pi, false)
+        + " Z"
+}

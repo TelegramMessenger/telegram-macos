@@ -1,0 +1,37 @@
+test "Fix grammar is checked by default, then the styles with their emoji and the AI editor" {
+    handle("rows", args: [["fixId": "fix", "selected": "fix", "styles": [["id": "formal", "title": "Formal", "fileId": nil], ["id": "custom_1", "title": "Pirate", "fileId": 5123], ["id": "short", "title": "Short", "fileId": 0]]]])
+    expect(state("items") == [
+        ["title": "Fix Grammar", "icon": "menu_edit", "id": "style:fix", "checked": true],
+        ["separator": true],
+        ["title": "Formal", "id": "style:formal", "checked": false],
+        ["title": "Pirate", "id": "style:custom_1", "checked": false, "emoji": 5123],
+        ["title": "Short", "id": "style:short", "checked": false],
+        ["separator": true],
+        ["title": "AI Editor…", "icon": "menu_translate", "id": "editor"],
+    ])
+}
+
+test "A chosen style is checked and no styles leave fix and the editor" {
+    handle("rows", args: [["fixId": "fix", "selected": "formal", "styles": [["id": "formal", "title": "Formal", "fileId": nil]]]])
+    expect(state("items")[0].checked == false)
+    expect(state("items")[2] == ["title": "Formal", "id": "style:formal", "checked": true])
+    handle("rows", args: [["fixId": "fix", "selected": "fix", "styles": []]])
+    expect(state("items") == [
+        ["title": "Fix Grammar", "icon": "menu_edit", "id": "style:fix", "checked": true],
+        ["separator": true],
+        ["title": "AI Editor…", "icon": "menu_translate", "id": "editor"],
+    ])
+}
+
+test "The open menu keeps the animated style file id and emits the chosen style" {
+    handle("menu", args: [["fixId": "fix", "selected": "fix", "styles": [["id": "formal", "title": "Formal", "fileId": 5123456789012345678]]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Fix Grammar", "icon": "menu_edit", "id": "style:fix", "checked": true],
+        ["separator": true],
+        ["title": "Formal", "id": "style:formal", "checked": false, "emoji": 5123456789012345678],
+        ["separator": true],
+        ["title": "AI Editor…", "icon": "menu_translate", "id": "editor"],
+    ]], count: 1)
+    handle("picked", args: ["style:formal"])
+    expectEvent("pick", args: ["style:formal"], count: 1)
+}

@@ -1,8 +1,8 @@
 import Cocoa
 import TelegramCore
 
-public struct EditImageCanvasLink: Equatable, Codable {
-    public static var chainImage: NSImage { NSImage(resource: .iconEditImageStoryLink) }
+public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppearance {
+    public static var chainImage: NSImage { editCanvasImage("Icon_EditImageStoryLink") ?? NSImage() }
 
     public let url: String
     public let title: String
@@ -31,9 +31,9 @@ public struct EditImageCanvasLink: Equatable, Codable {
 
     public static func migrate(url: String, title: String, coordinates: MediaArea.Coordinates, referenceSize: CGSize) -> EditImageCanvasEntity {
         let link = Self(legacyURL: url, title: title)
-        let layout = link.layout(referenceSize: referenceSize)
-        let scale = min(coordinates.width / 100 * referenceSize.width / layout.size.width,
-                        coordinates.height / 100 * referenceSize.height / layout.size.height)
+        let size = link.geometry(referenceSize: referenceSize).size
+        let scale = min(coordinates.width / 100 * referenceSize.width / size.width,
+                        coordinates.height / 100 * referenceSize.height / size.height)
         return EditImageCanvasEntity(content: .link(link),
             position: CGPoint(x: referenceSize.width * coordinates.x / 100, y: referenceSize.height * coordinates.y / 100),
             scale: scale, rotation: coordinates.rotation * .pi / 180, referenceSize: referenceSize)
@@ -62,13 +62,6 @@ public struct EditImageCanvasLink: Equatable, Codable {
         }
     }
 
-    mutating func setColor(_ color: EditImageCanvasColor) {
-        customColor = color == .white ? nil : color
-        style = customColor == nil ? .white : .custom
-    }
-
-    var color: EditImageCanvasColor { customColor ?? .white }
-
     private var badge: EditImageCanvasBadge {
         let blue = NSColor(srgbRed: 10.0 / 255, green: 132.0 / 255, blue: 1, alpha: 1)
         let cyan = NSColor(srgbRed: 100.0 / 255, green: 210.0 / 255, blue: 1, alpha: 1)
@@ -77,16 +70,12 @@ public struct EditImageCanvasLink: Equatable, Codable {
             backgroundColor: style.background(customColor: customColor))
     }
 
-    func layout(referenceSize: CGSize) -> EditImageCanvasBadge.Layout {
-        return badge.layout(referenceSize: referenceSize)
-    }
-
     func geometry(referenceSize: CGSize) -> (size: CGSize, radius: CGFloat) {
         if let preview = visiblePreview {
             let layout = preview.layout(label: displayTitle, referenceSize: referenceSize, dark: usesDarkPreview)
             return (layout.size, layout.radius)
         }
-        let layout = self.layout(referenceSize: referenceSize)
+        let layout = badge.layout(referenceSize: referenceSize)
         return (layout.size, layout.radius)
     }
 

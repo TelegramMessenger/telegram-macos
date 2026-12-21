@@ -6,10 +6,10 @@ let package = Package(
     name: "BroadcastPlayback",
     platforms: [.macOS(.v10_13)],
     products: [.library(name: "BroadcastPlayback", targets: ["BroadcastPlayback"])],
-    dependencies: [.package(name: "AdaptiveStreaming", path: "../AdaptiveStreaming")],
+    dependencies: [.package(name: "HLSPlayback", path: "../HLSPlayback")],
     targets: [
         .target(name: "BroadcastPlayback", dependencies: [
-            .product(name: "AdaptiveStreaming", package: "AdaptiveStreaming"),
+            .product(name: "HLSPlayback", package: "HLSPlayback"),
         ], path: "Sources"),
     ]
 )

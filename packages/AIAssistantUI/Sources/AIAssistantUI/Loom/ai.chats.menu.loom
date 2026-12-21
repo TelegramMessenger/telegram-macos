@@ -1,0 +1,34 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+func symbol(name) = "symbol:" + name + ":13:text"
+
+func accessory(chat, checked) {
+    let gap = checked ? 6 : 0
+    return chat.busy ? ["accessory": ["spinner": true, "color": "secondary@0.75", "width": 14, "height": 14, "gap": gap], "extra": 9 - gap]
+        : chat.unread > 0 ? ["accessory": ["text": chat.unread > 99 ? "99+" : str(chat.unread), "color": "accentText", "gap": gap], "extra": 9 - gap]
+        : [:]
+}
+
+func chatRow(chat, id, checked) = [...accessory(chat, checked), "title": chat.title, "id": id, "image": chat.avatar ?? symbol("bubble.left"), "checked": checked]
+
+func actionRow(title, icon, id, checked) = ["title": title, "id": id, "image": symbol(icon), "checked": checked]
+
+export func chatsMenu(m) = (m.current != nil ? [chatRow(m.current, "current", false), ["separator": true]] : []) + [
+    actionRow(l10n("AIFloating.Assistant.Auto"), "wand.and.stars", "auto", m.pinned == nil),
+    actionRow(l10n("AIFloating.Assistant.NewChat"), "square.and.pencil", "new", false),
+    actionRow(l10n("AIAssistant.Chats.NewTemporaryChat"), "eye.slash", "temporary", false)
+] + (count(m.chats) > 0 ? [["separator": true]] : []) + map(m.chats, chat => chatRow(chat, ["chat", chat.id], chat.id == m.pinned))
+
+on menu(m) {
+    ui.menu("picked", chatsMenu(m))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+Spacer().frame(width: 0, height: 0)

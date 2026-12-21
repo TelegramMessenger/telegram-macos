@@ -5,16 +5,19 @@ meta background = "clear"
 meta acceptsFocus = false
 
 state presentsMenu = false
-state presentation = ["image": "", "label": "", "spinning": false]
+state presentation = ["kind": ""]
 state retina = false
 
-on composeMenuItems(items) { ui.menu("composeMenuPick", items) }
+on composeMenu(m) { ui.menu("composeMenuPick", composeItems(m)) }
+
 on composeMenuPick(id) { emit("composeMenuSelection", id) }
 
-if presentsMenu {
-    ChatListHeaderButton(image: presentation.image, label: presentation.label, id: "header-control", spinning: presentation.spinning, retina: retina)
+if presentation.kind == "skin" {
+    ChatListSkinButton(id: "header-control").onTap { emit("activate") }
+} else if presentsMenu {
+    ChatListHeaderButton(image: headerButtonImage(presentation), label: headerButtonLabel(presentation), id: "header-control", spinning: headerSpinning(presentation), retina: retina, plain: presentation.kind != "proxy")
         .onTap { emit("menu") }.onMenu { emit("menu") }.onLongPress { emit("menu") }
 } else {
-    ChatListHeaderButton(image: presentation.image, label: presentation.label, id: "header-control", spinning: presentation.spinning, retina: retina)
+    ChatListHeaderButton(image: headerButtonImage(presentation), label: headerButtonLabel(presentation), id: "header-control", spinning: headerSpinning(presentation), retina: retina, plain: presentation.kind != "proxy")
         .onTap { emit("activate") }
 }

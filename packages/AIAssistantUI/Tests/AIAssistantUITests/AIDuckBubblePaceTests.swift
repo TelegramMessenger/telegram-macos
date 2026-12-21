@@ -146,10 +146,24 @@ final class AIDuckBubblePaceTests: XCTestCase {
         XCTAssertTrue(renderer.isCalm)
         renderer.morphMembrane(opening: true, capsule: { CGRect(x: 600, y: 600, width: 80, height: 30) }, fallback: CGRect(x: 600, y: 600, width: 80, height: 30), duration: 0.4, now: 0)
         XCTAssertFalse(renderer.isCalm)
+        let restingLayers = renderer.front.sublayers?.count ?? 0
+        renderer.popMembrane()
+        XCTAssertEqual(renderer.front.sublayers?.suffix(9).map { $0.bounds.width }, [3, 2, 2, 3, 2, 2, 3, 2, 2])
+        XCTAssertEqual(renderer.front.sublayers?.count, restingLayers + 9)
         renderer.clearFlights()
+        XCTAssertEqual(renderer.front.sublayers?.count, restingLayers)
         XCTAssertTrue(renderer.isCalm)
         renderer.fly(1, from: CGRect(x: 0, y: 0, width: 26, height: 26), to: { CGRect(x: 10, y: 10, width: 26, height: 26) }, fallback: .zero, duration: 0.3, delay: 0, holds: true, now: 0, completion: nil)
         XCTAssertFalse(renderer.isCalm)
+    }
+
+    func testEqualLengthDuckExitsContinueInTheCurrentDirection() {
+        let clip = AIDuckPose.laptop.key(.blue)
+        let layout = AIDuckClipLayout.of(clip)
+        let advancing = AIDuckPosition(clip: clip, index: layout.loopForward.lowerBound + 94)
+        let reversing = AIDuckPosition(clip: clip, index: layout.loopBackward.lowerBound + 84)
+        XCTAssertEqual(AIDuckPlanner.exit(advancing).last?.range, layout.outro)
+        XCTAssertEqual(AIDuckPlanner.exit(reversing).last?.range, layout.introBackward)
     }
 
     func testAvatarSyncSkipsTransactionWhenNothingChanges() {

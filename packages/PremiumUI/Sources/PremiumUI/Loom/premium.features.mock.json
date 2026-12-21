@@ -1,0 +1,7 @@
+{
+  "state": {"data": {"width": 380, "height": 530, "initial": "stories", "text": "#000000", "dots": "#999999cc", "accept": {"title": "Subscribe for $4.99 per month", "kind": "subscribe", "enabled": true}}},
+  "scenarios": {
+    "ok": {"state": {"data": {"width": 380, "height": 530, "initial": "double_limits", "text": "#000000", "dots": "#999999cc", "accept": {"kind": "ok"}}}},
+    "disabled": {"state": {"data": {"width": 380, "height": 530, "initial": "stories", "text": "#000000", "dots": "#999999cc", "accept": {"title": "Subscribe", "kind": "subscribe", "enabled": false}}}}
+  }
+}

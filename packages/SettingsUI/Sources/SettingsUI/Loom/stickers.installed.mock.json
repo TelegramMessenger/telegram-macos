@@ -1,0 +1,94 @@
+{
+  "state": {
+    "data": {
+      "suggest": "installed",
+      "loop": true,
+      "dynamicOrder": false
+    },
+    "packs": [
+      {
+        "id": "19",
+        "title": "Cats",
+        "count": 7,
+        "thumbnail": "",
+        "shortName": "cats"
+      },
+      {
+        "id": "27",
+        "title": "Hearts",
+        "count": 24,
+        "thumbnail": "",
+        "shortName": "hearts"
+      }
+    ],
+    "emojiPacks": [
+      {}
+    ],
+    "featured": [
+      {
+        "unread": true
+      },
+      {
+        "unread": false
+      },
+      {
+        "unread": true
+      }
+    ],
+    "quick": null
+  },
+  "scenarios": {
+    "loading": {
+      "state": {
+        "data": {
+          "suggest": "all",
+          "loop": false,
+          "dynamicOrder": false
+        },
+        "packs": null,
+        "emojiPacks": null,
+        "featured": null,
+        "quick": null
+      }
+    },
+    "bare": {
+      "state": {
+        "data": {
+          "suggest": "none",
+          "loop": false,
+          "dynamicOrder": true
+        },
+        "packs": [],
+        "emojiPacks": [],
+        "featured": [],
+        "quick": {
+          "selected": null
+        }
+      }
+    },
+    "unread": {
+      "theme": "dark",
+      "state": {
+        "data": {
+          "suggest": "all",
+          "loop": false,
+          "dynamicOrder": true
+        },
+        "packs": [
+          {
+            "id": "19",
+            "title": "Cats",
+            "count": 7,
+            "thumbnail": "",
+            "shortName": "cats"
+          }
+        ],
+        "emojiPacks": [],
+        "featured": null,
+        "quick": {
+          "selected": null
+        }
+      }
+    }
+  }
+}

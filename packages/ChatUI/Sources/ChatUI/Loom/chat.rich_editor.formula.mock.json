@@ -1,0 +1,39 @@
+{
+  "libraries": {
+    "ui.attachmentMetrics": {
+      "value": null
+    }
+  },
+  "scenarios": {
+    "invalid": {
+      "state": {
+        "latex": "\\frac{1}{"
+      },
+      "libraries": {
+        "ui.attachmentMetrics": {
+          "value": null
+        }
+      }
+    },
+    "rendered": {
+      "state": {
+        "latex": "E=mc^2"
+      },
+      "libraries": {
+        "ui.attachmentMetrics": {
+          "value": [120, 30]
+        }
+      }
+    },
+    "wide": {
+      "state": {
+        "latex": "\\sum_{i=0}^{n} i"
+      },
+      "libraries": {
+        "ui.attachmentMetrics": {
+          "value": [584, 61]
+        }
+      }
+    }
+  }
+}

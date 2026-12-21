@@ -1,0 +1,14 @@
+func flag(bits, place) = floor(bits / place) % 2 == 1
+
+func startChoice(hasText, sameThemeColor) = hasText && !sameThemeColor ? "probe" : "theme"
+func runChoice(hasValue, endsEarly) = hasValue || endsEarly ? "initial" : "probe"
+
+state plan = [
+    "window": 64,
+    "attributes": ["spoiler", "customEmoji", "textMention", "quote"],
+    "start": map(range(4), bits => startChoice(flag(bits, 1), flag(bits, 2))),
+    "run": map(range(4), bits => runChoice(flag(bits, 1), flag(bits, 2))),
+    "exhausted": "theme"
+]
+
+Spacer().hidden()

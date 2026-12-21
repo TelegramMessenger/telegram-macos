@@ -1,0 +1,77 @@
+test "text toast shows title, body and button, and reads 5 to 10 seconds" {
+    set(text: "Chat archived.", title: "Archive", button: "Undo", hasCallback: true)
+    expect(element("toast").exists == true)
+    expect(element("title").exists == true)
+    expect(element("button").exists == true)
+    expect(element("success").exists == false)
+    expect(readingSeconds("Hi", "") == 5)
+    expect(readingSeconds("x", "") == 5)
+    expect(showSeconds() == 5)
+}
+
+test "the button runs the callback with action and closes once" {
+    set(text: "Chat archived.", button: "Undo", hasCallback: true)
+    tap("button")
+    expectCall("toast.invoke", args: ["action"])
+    expectCall("ui.done", args: ["dismiss"])
+    tap("toast")
+    expectCall("toast.invoke", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a body click without a callback only closes" {
+    set(text: "Link copied.")
+    tap("toast")
+    expectCall("toast.invoke", count: 0)
+    expectCall("ui.done", args: ["dismiss"])
+}
+
+test "the timer closes the toast after the reading time" {
+    set(text: "Link copied.", seconds: 2)
+    handle("appear")
+    advance(1999)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expectCall("ui.done", args: ["timeout"])
+}
+
+test "success shows only the check" {
+    set(kind: "success", icon: ["name": "icon.successModalProgress", "width": 44, "height": 44], seconds: 1)
+    expect(element("success").exists == true)
+    expect(element("toast").exists == false)
+    expect(showSeconds() == 1)
+}
+
+test "without a skin timing the toast shows at once and closes on the timer" {
+    set(text: "Link copied.", seconds: 2)
+    expect(visibility() == 1)
+    handle("appear")
+    expect(visibility() == 1)
+    advance(2000)
+    expectCall("ui.done", args: ["timeout"])
+}
+
+test "a skin timing fades the toast in, keeps it for its duration and fades it out before closing" {
+    set(text: "Link copied.", timing: ["fadeIn": 200, "fadeOut": 1000, "duration": 1500])
+    expect(showSeconds() == 1.5)
+    expect(visibility() == 0)
+    handle("appear")
+    expect(visibility() == 1)
+    expect(fadeSeconds() == 0.2)
+    advance(1500)
+    expect(visibility() == 0)
+    expect(fadeSeconds() == 1)
+    expectCall("ui.done", count: 0)
+    advance(1000)
+    expectCall("ui.done", args: ["timeout"])
+}
+
+test "a caller's seconds win over the skin duration and a click still closes at once" {
+    set(text: "Saved.", seconds: 4, hasCallback: true, timing: ["fadeIn": 200, "fadeOut": 1000, "duration": 1500])
+    expect(showSeconds() == 4)
+    handle("appear")
+    tap("toast")
+    expectCall("ui.done", args: ["dismiss"])
+    advance(5000)
+    expectCall("ui.done", count: 1)
+}

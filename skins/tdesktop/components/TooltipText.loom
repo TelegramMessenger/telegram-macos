@@ -1,0 +1,32 @@
+component TooltipText(text, spans = nil, markdown = false, width = 350, alignment = "center") {
+    if spans != nil {
+        Text(spans: map(spans, span => span.link == nil ? [...span, "color": "tooltipText"] : span))
+            .font(size: 13)
+            .color("tooltipText")
+            .lineHeight(points: 18)
+            .textAlign(alignment)
+            .frame(maxWidth: width)
+            .onLink { emit("link", url) }
+            .id("text")
+    } else if markdown {
+        Text(text)
+            .markdown(["weight": "semibold", "linkColor": "accent"])
+            .font(size: 13)
+            .color("tooltipText")
+            .lineHeight(points: 18)
+            .textAlign(alignment)
+            .frame(maxWidth: width)
+            .onLink { emit("link", url) }
+            .accessibility(role: "")
+            .id("text")
+    } else {
+        Text(text)
+            .font(size: 13)
+            .color("tooltipText")
+            .lineHeight(points: 18)
+            .textAlign(alignment)
+            .frame(maxWidth: width)
+            .accessibility(role: "staticText")
+            .id("text")
+    }
+}

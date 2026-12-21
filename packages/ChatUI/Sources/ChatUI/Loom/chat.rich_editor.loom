@@ -6,22 +6,33 @@ meta widthState = "modalWidth"
 meta acceptsFocus = false
 meta analytics = "chat.rich_editor"
 
-import richTextEditor
+import messages
+import account
+import navigate
+import text
 import ui
+
+func toastText(editing) = l10n(editing ? "RichTextEditorWindow.PremiumToastEdit" : "RichTextEditorWindow.PremiumToastSend")
+func toastReserve(width, editing) = ceil(text.measure(toastText(editing), ["style": "appText", "size": 13, "markdown": "medium"], max(120, width - 80), 2)[1] + 16 + 9)
 
 state isEditing = false
 state isSecretChat = false
-state isPremium = true
+state isPremium = true from account.isPremium()
 state hasSendMenu = false
 state modalWidth = 560
-state status = ["contentHeight": 0, "needsPremium": false] from richTextEditor.status()
+state status = ["contentHeight": 0, "needsPremium": false]
 state pendingSend = nil
 
 component ToolButton(id, icon, label, starred = false) {
-    Button {
+    IconButtonFrame(image: icon) {
         ZStack(alignment: .bottomTrailing) {
-            ZStack { Image(icon) }.frame(width: 30, height: 30).pixelCenter()
-            if starred { Image("richEditorIcon:starBadge").accessibility(role: "none") }
+            ZStack { Icon(name: icon) }.frame(width: 30, height: 30).pixelCenter()
+            if starred {
+                ZStack {
+                    Icon(name: "theme:Icon_Menu_Star_Outline", role: "onBadge")
+                    Icon(name: "theme:Icon_Menu_Star")
+                }.pixelCenter().accessibility(role: "none")
+            }
         }.frame(width: 30, height: 30)
     }
     .spacing(0).justify(.center).frame(width: 30, height: 30)
@@ -31,26 +42,26 @@ component ToolButton(id, icon, label, starred = false) {
 
 on key(name) {
     if name == "return" {
-        richTextEditor.handleReturn()
+        ui.publish("return")
     } else {
         ui.pass()
     }
 }
 
 on close() {
-    richTextEditor.handleClose("closeRequested")
+    ui.publish("close")
 }
 
 on closeRequested() {
     if status.needsPremium {
         ui.confirm("confirmDiscard", l10n("MediaSender.DiscardChanges.Header"), l10n("MediaSender.DiscardChanges.Text"), l10n("MediaSender.DiscardChanges.OK"))
     } else {
-        richTextEditor.cancel(false)
+        ui.publish("cancel")
     }
 }
 
 on confirmDiscard() {
-    richTextEditor.cancel(true)
+    ui.publish("discard")
 }
 
 on tapAI() {
@@ -58,20 +69,20 @@ on tapAI() {
         if !isPremium {
             ui.alert(l10n("RichTextEditorWindow.AiPremiumRequired"), l10n("Alert.LearnMore"), "openPremium")
         } else {
-            richTextEditor.openAI()
+            ui.publish("ai")
         }
     }
 }
 
 on openPremium() {
-    richTextEditor.openPremium()
+    navigate.premium("richFormatting", true)
 }
 
 on sendReady(snapshotId, kind) {
     if kind == "empty" {
         ui.alert(l10n("RichTextEditorWindow.EmptyMessage"))
     } else if kind == "delete" {
-        richTextEditor.deleteMessage()
+        ui.publish("delete")
     } else if kind == "secretEmpty" {
         ui.info(l10n("RichText.EditorWindowController.SecretChatEmptyDraft"))
     } else if kind == "secretFallback" {
@@ -81,7 +92,7 @@ on sendReady(snapshotId, kind) {
         pendingSend = snapshotId
         ui.confirmOption("confirmPremiumSend", l10n("RichTextEditorWindow.RichFormattingRequiresPremium"), l10n(isEditing ? "RichTextEditorWindow.Edit" : "RichTextEditorWindow.Send"), l10n("RichTextEditorWindow.RemoveFormatting"), l10n(isEditing ? "RichTextEditorWindow.EditWithoutFormatting" : "RichTextEditorWindow.SendWithoutFormatting"), true)
     } else if kind == "direct" {
-        richTextEditor.commitSend(snapshotId, "direct")
+        messages.commitDraft(snapshotId, "direct")
     }
 }
 
@@ -89,7 +100,7 @@ on confirmSecretSend() {
     if pendingSend != nil {
         let id = pendingSend
         pendingSend = nil
-        richTextEditor.commitSend(id, "secretFallback")
+        messages.commitDraft(id, "secretFallback")
     }
 }
 
@@ -98,89 +109,84 @@ on confirmPremiumSend(stripFormatting) {
         let id = pendingSend
         pendingSend = nil
         if stripFormatting {
-            richTextEditor.commitSend(id, "stripFormatting")
+            messages.commitDraft(id, "stripFormatting")
         } else {
-            richTextEditor.openPremium()
+            navigate.premium("richFormatting", true)
         }
     }
 }
 
-ZStack(alignment: .topLeading) {
+TopLeadingScreenFill(fill: .background) {
     let showToast = !isPremium && !isSecretChat && status.needsPremium
-    let toastGap = showToast ? richTextEditor.toastReserve(modalWidth, isEditing) : 0
+    let toastGap = showToast ? toastReserve(modalWidth, isEditing) : 0
     let clipTop = 62 + toastGap
 
-    ScrollView {
+    FilledScroll(fill: .background) {
         VStack(spacing: 0, alignment: .leading) {
             Spacer().frame(height: 10)
             Spacer().frame(height: 52 + toastGap)
             VStack(spacing: 0) {
-                Media("richTextEditor.canvas:\(clipTop)")
-                    .frame(height: max(status.contentHeight, 300))
-                    .fillWidth()
-                    .id("editor")
+                EmbeddedScreenSlot(source: "richTextEditor.canvas:\(clipTop)", id: "editor", height: max(status.contentHeight, 300))
                     .accessibility(l10n("VoiceOver.Chat.Editor"), role: "group")
             }.padding(h: 6).fillWidth()
             Spacer().frame(height: 20)
         }.fillWidth()
-    }.background(.background).fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
 
     HStack(spacing: 0) {
-        HStack(spacing: 0) {
-            ToolButton(id: "close", icon: "richEditorIcon:close", label: l10n("VoiceOver.Common.Close")).onTap { emit("closeRequested") }
-        }.padding(h: 5, v: 4).frame(height: 38).glass(radius: 19)
+        RichEditorGlassCapsule {
+            ToolButton(id: "close", icon: "icon.richEditorClose", label: l10n("VoiceOver.Common.Close")).onTap { emit("closeRequested") }
+        }
 
         if !isSecretChat {
             Spacer().frame(width: 8)
-            HStack(spacing: 0) {
-                ToolButton(id: "ai", icon: "richEditorIcon:ai", label: l10n("VoiceOver.RichEditor.AICompose"), starred: !isPremium).onTap { emit("tapAI") }
-            }.padding(h: 4, v: 4).frame(width: 38, height: 38).glass(radius: 19)
+            RichEditorGlassCapsule(padH: 4, width: 38) {
+                ToolButton(id: "ai", icon: "theme:Icon_Ai_RichComposer:text", label: l10n("VoiceOver.RichEditor.AICompose"), starred: !isPremium).onTap { emit("tapAI") }
+            }
         }
 
         Spacer().frame(width: 8)
 
-        HStack(spacing: 2) {
-            ToolButton(id: "format", icon: "richEditorIcon:format", label: l10n("RichTextEditor.Format")).onTap { richTextEditor.showMenu("format") }
-            ToolButton(id: "list", icon: "richEditorIcon:list", label: l10n("VoiceOver.RichEditor.List"), starred: !isPremium).onTap { richTextEditor.showMenu("list") }
-            ToolButton(id: "quote", icon: "richEditorIcon:quote", label: l10n("TextView.Transform.Quote")).onTap { richTextEditor.showMenu("quote") }
-            ToolButton(id: "table", icon: "richEditorIcon:table", label: l10n("RichTextEditor.InsertTable"), starred: !isPremium).onTap { richTextEditor.showMenu("table") }
+        RichEditorGlassCapsule(spacing: 2) {
+            ToolButton(id: "format", icon: "theme:Icon_RichText_Format:text", label: l10n("RichTextEditor.Format")).onTap { ui.publish("format") }
+            ToolButton(id: "list", icon: "theme:Icon_RichText_List:text", label: l10n("VoiceOver.RichEditor.List"), starred: !isPremium).onTap { ui.publish("list") }
+            ToolButton(id: "quote", icon: "theme:Icon_RichText_Quote:text", label: l10n("TextView.Transform.Quote")).onTap { ui.publish("quote") }
+            ToolButton(id: "table", icon: "theme:Icon_RichText_Table:text", label: l10n("RichTextEditor.InsertTable"), starred: !isPremium).onTap { ui.publish("table") }
             if !isSecretChat {
-                ToolButton(id: "attach", icon: "richEditorIcon:attach", label: l10n("TouchBar.Attach")).onTap { richTextEditor.showMenu("attach") }
+                ToolButton(id: "attach", icon: "theme:Icon_RichText_Attach:text", label: l10n("TouchBar.Attach")).onTap { ui.publish("attach") }
             }
-            ToolButton(id: "link", icon: "richEditorIcon:link", label: l10n("RichTextEditor.Link")).onTap { richTextEditor.openLink() }
-            ToolButton(id: "emoji", icon: "richEditorIcon:emoji", label: l10n("VoiceOver.Common.Emoji")).onTap { richTextEditor.openEmoji("emoji") }
-        }.padding(h: 5, v: 4).frame(height: 38).glass(radius: 19)
+            ToolButton(id: "link", icon: "theme:Icon_RichText_Link:text", label: l10n("RichTextEditor.Link")).onTap { ui.publish("link") }
+            ToolButton(id: "emoji", icon: "theme:Icon_RichText_Emoji:text", label: l10n("VoiceOver.Common.Emoji")).onTap { ui.publish("emoji") }
+        }
 
         Spacer()
 
         ZStack(alignment: .bottomLeading) {
-            ImageButton(image: "richEditorIcon:send", width: 38, height: 38, scale: 1.03)
-                .glass(radius: 19, tint: .accent, tintAlpha: 1)
+            IconAction(variant: .primary, image: "theme:Icon_SendMessage_Large:accentText")
                 .id("send")
                 .accessibility(l10n("Modal.Send"), role: "button")
-                .onTap { richTextEditor.prepareSend("sendReady") }
-                .onMenu { if hasSendMenu { richTextEditor.showSendMenu("sendReady", "send") } }
+                .onTap { messages.prepareDraft("sendReady") }
+                .onMenu { if hasSendMenu { ui.publish("sendMenu") } }
             if status.needsPremium {
-                Image("richEditorIcon:lockBadge")
-                    .frame(width: 24, height: 24)
-                    .offset(x: -5, y: 5)
-                    .accessibility(role: "none")
+                ZStack {
+                    FilledCircle(fill: "card", size: 24)
+                    FilledCircle(fill: "accent", size: 20)
+                    Icon(name: "theme:Icon_RichEditor_Lock:accentText", size: 18)
+                }.frame(width: 24, height: 24).offset(x: -5, y: 5)
             }
         }
     }.padding(leading: 16, top: 17, trailing: 16).fillWidth()
 
     if showToast {
         HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                Text(l10n(isEditing ? "RichTextEditorWindow.PremiumToastEdit" : "RichTextEditorWindow.PremiumToastSend"))
-                    .font(.body)
-                    .color(.text)
+            RichEditorGlassCapsule(kind: "toast") {
+                Label(text: toastText(isEditing), role: .primary)
                     .markdown("medium")
                     .lineLimit(2)
                     .textAlign(.center)
-                    .onLink { richTextEditor.openPremium() }
+                    .onLink { navigate.premium("richFormatting", true) }
                     .frame(maxWidth: max(120, modalWidth - 80))
-            }.padding(h: 16, v: 8).glass(radius: 999).id("premiumToast")
+            }
         }.justify(.center).pixelCenter().padding(top: 63).fillWidth()
     }
-}.background(.background).fillWidth().fillHeight()
+}

@@ -1,0 +1,25 @@
+test "the close button's glass follows the brightness of the page under the sheet" {
+    expect(closeGlassAppearance([1, 1, 1, 1]) == "light")
+    expect(closeGlassAppearance([0.937, 0.937, 0.957, 1]) == "light")
+    expect(closeGlassAppearance([0.08, 0.1, 0.13, 1]) == "dark")
+    expect(closeGlassAppearance([0, 0.7, 0, 1]) == "light")
+    expect(closeGlassAppearance([1, 0, 1, 1]) == "dark")
+    expect(closeGlassAppearance([0.5, 0.5, 0.5, 1]) == "light")
+}
+
+test "Touch ID waits for the key window and an invalid passcode clears the bound field" {
+    set(touchId: true)
+    handle("appear")
+    expectCall("app.whenActive", args: ["active"], count: 1)
+    handle("active")
+    expectCall("app.authenticateBiometrics", args: ["biometricsVerified"], count: 1)
+    handle("biometricsVerified", args: ["cancelled", 0])
+    handle("input", args: [4])
+    handle("check")
+    handle("check")
+    expectCall("app.submitSecret", args: ["verified"], count: 1)
+    handle("verified", args: ["invalidCode", 0])
+    expectCall("app.clearSecret", count: 1)
+    expect(state("valueLength") == 0)
+    expectCall("ui.done", count: 0)
+}

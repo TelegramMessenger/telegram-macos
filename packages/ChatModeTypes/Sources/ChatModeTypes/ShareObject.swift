@@ -1,15 +1,11 @@
-import Cocoa
-import ChatPermissions
+import Foundation
 import TelegramUtils
 import InputView
-import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import Localization
 import InAppSettings
 import TelegramContext
-import TelegramTheme
 
 public final class ShareAdditionItem {
     public let peer: Peer
@@ -37,16 +33,11 @@ public final class ShareAdditionItems {
 open class ShareObject {
     
     public let additionTopItems:ShareAdditionItems?
-    public var presentation: TelegramPresentationTheme?
     public let context: any AccountContextProtocol
     public let emptyPerformOnClose: Bool
     public let excludePeerIds: Set<PeerId>
     public let defaultSelectedIds:Set<PeerId>
     public let limit: Int?
-    
-    open var appearance: TelegramPresentationTheme {
-        return presentation ?? theme
-    }
     
     open var messagesCount: Int {
         return 0
@@ -140,11 +131,7 @@ open class ShareObject {
         return peer.canSendMessage(false) && !self.excludePeerIds.contains(peer.id)
     }
     open func statusString(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? {
-        return peer.id == context.peerId ? (multipleSelection ? nil : L.forward.toSavedMessages) : presence?.status.string
+        return peer.id == context.peerId ? (multipleSelection ? nil : L.forward.toSavedMessages) : presence?.status
     }
-    open func statusStyle(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> ControlStyle {
-        let color = presence?.status.string.isEmpty == false ? presence?.status.attribute(NSAttributedString.Key.foregroundColor, at: 0, effectiveRange: nil) as? NSColor : nil
-        let theme = presentation ?? theme
-        return ControlStyle(font: .normal(.text), foregroundColor: peer.id == context.peerId ? theme.colors.grayText : color ?? theme.colors.grayText)
-    }
+    open var showsPresence: Bool { true }
 }

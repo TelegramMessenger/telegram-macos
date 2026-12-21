@@ -1,0 +1,20 @@
+{
+  "state": {
+    "comment": "",
+    "isPublic": false
+  },
+  "scenarios": {
+    "filled": {
+      "state": {
+        "comment": "Dinner at Luigi's, split three ways",
+        "isPublic": true
+      }
+    },
+    "long": {
+      "state": {
+        "comment": "Thanks for the tickets to the concert last night, it was a great evening and the seats were wonderful. See you next week at the office!",
+        "isPublic": false
+      }
+    }
+  }
+}

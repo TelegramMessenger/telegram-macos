@@ -1,4 +1,3 @@
-import Foundation
 
 public enum AppConfigTranslateState : String {
     case enabled

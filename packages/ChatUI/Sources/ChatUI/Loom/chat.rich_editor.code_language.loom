@@ -19,9 +19,6 @@ on primary() {
     ui.done(language)
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Card(trailing: 0) {
-        InputRow(text: $language, id: "language", placeholder: "swift", limit: 30)
-    }
-}
+FormPage(sections: [
+    ["trailing": 0, "rows": [["kind": "input", "id": "language", "value": $language, "placeholder": "swift", "limit": 30]]]
+])

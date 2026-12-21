@@ -1,61 +1,59 @@
 import Foundation
 
-public enum ChatAgentMarkupCodec {
-    private struct TagEvent {
-        let position: Int
-        let isOpen: Bool
-        let length: Int
-        let index: Int
-    }
-
+enum ChatAgentMarkupCodec {
     private struct ParsedTag {
         let isClosing: Bool
         let index: Int
         let next: String.UTF8View.Index
     }
 
-    public static func encode(_ text: String, ranges: [Range<Int>]) -> String? {
-        guard !ranges.isEmpty else {
-            return text
-        }
+    static func encode(_ text: String, ranges: [Range<Int>]) -> String? {
+        guard !ranges.isEmpty else { return text }
         let utf16 = text.utf16
-        let totalLength = utf16.count
-        guard rangesAreValidAndWellNested(ranges, totalLength: totalLength) else {
-            return nil
+        let length = utf16.count
+        guard ranges.allSatisfy({ !$0.isEmpty && $0.lowerBound >= 0 && $0.upperBound <= length }) else { return nil }
+        let ordered = ranges.indices.sorted { lhs, rhs in
+            let left = ranges[lhs], right = ranges[rhs]
+            if left.lowerBound != right.lowerBound { return left.lowerBound < right.lowerBound }
+            if left.upperBound != right.upperBound { return left.upperBound > right.upperBound }
+            return lhs < rhs
         }
-        var events: [TagEvent] = []
-        events.reserveCapacity(ranges.count * 2)
-        for (index, range) in ranges.enumerated() {
-            let length = range.count
-            events.append(TagEvent(position: range.lowerBound, isOpen: true, length: length, index: index))
-            events.append(TagEvent(position: range.upperBound, isOpen: false, length: length, index: index))
+        var active: [Int] = []
+        active.reserveCapacity(ranges.count)
+        for index in ordered {
+            let range = ranges[index]
+            while let end = active.last, end <= range.lowerBound { active.removeLast() }
+            if let end = active.last, range.upperBound > end { return nil }
+            active.append(range.upperBound)
         }
-        events.sort { lhs, rhs in
-            if lhs.position != rhs.position { return lhs.position < rhs.position }
-            if lhs.isOpen != rhs.isOpen { return !lhs.isOpen }
-            if lhs.isOpen {
-                return lhs.length != rhs.length ? lhs.length > rhs.length : lhs.index < rhs.index
-            }
-            return lhs.length != rhs.length ? lhs.length < rhs.length : lhs.index > rhs.index
-        }
+        active.removeAll(keepingCapacity: true)
         var result = ""
         result.reserveCapacity(text.utf8.count + ranges.count * 10)
-        var previousOffset = 0
         var cursor = utf16.startIndex
-        for event in events {
-            if event.position > previousOffset {
-                let next = utf16.index(cursor, offsetBy: event.position - previousOffset)
+        var offset = 0
+        func appendTag(_ index: Int, opening: Bool, at position: Int) {
+            if position > offset {
+                let next = utf16.index(cursor, offsetBy: position - offset)
                 appendUTF16Slice(utf16[cursor ..< next], to: &result)
                 cursor = next
-                previousOffset = event.position
+                offset = position
             }
-            if event.isOpen {
-                result.append("<f")
-            } else {
-                result.append("</f")
-            }
-            result.append(String(event.index))
+            result.append(opening ? "<f" : "</f")
+            result.append(String(index))
             result.append(">")
+        }
+
+        for index in ordered {
+            let range = ranges[index]
+            while let previous = active.last, ranges[previous].upperBound <= range.lowerBound {
+                appendTag(previous, opening: false, at: ranges[previous].upperBound)
+                active.removeLast()
+            }
+            appendTag(index, opening: true, at: range.lowerBound)
+            active.append(index)
+        }
+        for index in active.reversed() {
+            appendTag(index, opening: false, at: ranges[index].upperBound)
         }
         if cursor < utf16.endIndex {
             appendUTF16Slice(utf16[cursor ..< utf16.endIndex], to: &result)
@@ -63,7 +61,7 @@ public enum ChatAgentMarkupCodec {
         return result
     }
 
-    public static func decode(_ marked: String, count: Int) -> (text: String, ranges: [Range<Int>])? {
+    static func decode(_ marked: String, count: Int) -> (text: String, ranges: [Range<Int>])? {
         guard count >= 0 else {
             return nil
         }
@@ -129,34 +127,6 @@ public enum ChatAgentMarkupCodec {
             resolved.append(range)
         }
         return (text, resolved)
-    }
-
-    private static func rangesAreValidAndWellNested(_ ranges: [Range<Int>], totalLength: Int) -> Bool {
-        for range in ranges {
-            if range.lowerBound < 0 || range.upperBound > totalLength || range.isEmpty {
-                return false
-            }
-        }
-        var order = Array(ranges.indices)
-        order.sort { lhs, rhs in
-            let a = ranges[lhs], b = ranges[rhs]
-            if a.lowerBound != b.lowerBound { return a.lowerBound < b.lowerBound }
-            if a.upperBound != b.upperBound { return a.upperBound > b.upperBound }
-            return lhs < rhs
-        }
-        var activeEnds: [Int] = []
-        activeEnds.reserveCapacity(ranges.count)
-        for index in order {
-            let range = ranges[index]
-            while let top = activeEnds.last, top <= range.lowerBound {
-                activeEnds.removeLast()
-            }
-            if let enclosingEnd = activeEnds.last, range.upperBound > enclosingEnd {
-                return false
-            }
-            activeEnds.append(range.upperBound)
-        }
-        return true
     }
 
     private static func appendUTF16Slice(_ slice: String.UTF16View.SubSequence, to output: inout String) {

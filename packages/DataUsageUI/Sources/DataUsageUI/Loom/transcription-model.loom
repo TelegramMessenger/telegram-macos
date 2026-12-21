@@ -1,0 +1,134 @@
+import format
+import byteSize from "./byte-size.loom"
+
+func titled(name) = upper(substring(name, 0, 1)) + substring(name, 1)
+
+func sameCode(first, second) = first != nil && second != nil && lower(first) == lower(second)
+
+func languageOrder(speech) = map(speech.languages, row => row.language)
+
+func rowOf(speech, language) = namedRow(first(filter(speech.languages, row => row.language == language)), speech.interfaceLanguage)
+
+func isChecked(speech, language) = !speech.autoDetect && contains(speech.enabledLanguages, language)
+
+func selectionChecks(selection, language) = !selection.autoDetect && contains(selection.languages, language)
+
+func autoDetectSelection() = ["autoDetect": true, "languages": []]
+
+func orderedLanguages(chosen, order) = filter(order, language => contains(chosen, language)) + filter(chosen, language => !contains(order, language))
+
+func tappingSelection(speech, language) {
+    let chosen = contains(speech.enabledLanguages, language)
+        ? filter(speech.enabledLanguages, other => other != language)
+        : speech.enabledLanguages + [language]
+    return speech.autoDetect ? ["autoDetect": false, "languages": [language]]
+        : count(chosen) == 0 ? autoDetectSelection()
+        : ["autoDetect": false, "languages": orderedLanguages(chosen, languageOrder(speech))]
+}
+
+func hasVariants(row) = count(row.variants) > 0
+
+func variantInUse(row, picked) {
+    let matching = filter(row.variants, variant => sameCode(variant.code, picked[row.language]))
+    return hasVariants(row) ? (count(matching) > 0 ? matching[0].code : row.variants[0].code) : nil
+}
+
+func variantNamed(row, code) = first(filter(row.variants, variant => variant.code == code))
+
+func subtags(code) {
+    let parts = filter(split(replace(code, "_", "-"), "-"), s => s != "")
+    return count(parts) > 1 ? slice(parts, 1, count(parts)) : []
+}
+
+func subtagName(tag, locale) =
+    regexMatches(tag, "^\\p{L}\\p{L}\\p{L}\\p{L}$") == true ? format.scriptName(upper(substring(tag, 0, 1)) + lower(substring(tag, 1)), locale)
+    : regexMatches(tag, "^(\\p{L}\\p{L}|\\p{N}\\p{N}\\p{N})$") == true ? format.regionName(upper(tag), locale)
+    : nil
+
+func systemNames(code, locale) {
+    let names = map(subtags(code), tag => subtagName(tag, locale))
+    return count(names) == 0 || any(names, name => name == nil) ? nil : names
+}
+
+func namedRow(row, locale) = row == nil ? nil : [...row,
+    "name": format.languageName(row.language, locale) ?? row.language,
+    "variants": map(row.variants, code => ["code": code, "systemNames": systemNames(code, locale)])]
+
+func variantName(languageName, variant) {
+    let tags = subtags(variant.code)
+    let isMixed = count(tags) == 2 && lower(tags[0]) == "latin" && lower(tags[1]) == "russian"
+    let suffix = variant.systemNames != nil ? join(variant.systemNames, ", ") : join(map(tags, s => titled(s)), ", ")
+    return count(tags) == 0 ? languageName
+        : isMixed ? l10n("SpeechToText.VariantMixed", languageName)
+        : "\(languageName) (\(suffix))"
+}
+
+func rowTitle(row, picked) {
+    let variant = variantNamed(row, variantInUse(row, picked))
+    return titled(variant == nil ? row.name : variantName(row.name, variant))
+}
+
+func variantItem(row, variant, inUse) = [
+    "title": titled(variantName(row.name, variant)),
+    "id": ["language": row.language, "code": variant.code],
+    "checked": sameCode(variant.code, inUse)
+]
+
+func variantMenu(row, picked) {
+    let inUse = variantInUse(row, picked)
+    let others = sortBy(slice(row.variants, 1, count(row.variants)), variant => lower(variantName(row.name, variant)))
+    return map([row.variants[0]] + others, variant => variantItem(row, variant, inUse))
+}
+
+func variantSelection(speech, language, code, inUse) {
+    let keepsSelection = speech.autoDetect || (contains(speech.enabledLanguages, language) && !sameCode(inUse, code))
+    return keepsSelection ? nil : tappingSelection(speech, language)
+}
+
+func downloadsAfterSelection(wasChecked, isChecked, state) = isChecked && (!wasChecked || state == "notDownloaded" || state == "paused")
+
+func rowTap(target, row) =
+    target == "row" ? "toggle"
+    : target == "name" ? (hasVariants(row) ? "openVariants" : "toggle")
+    : row.state == "downloading" ? "pause"
+    : row.state == "downloaded" ? "toggle"
+    : row.modelDownloading || row.downloadGivenUp ? "none"
+    : "download"
+
+func statusAction(row) {
+    let tap = rowTap("status", row)
+    return tap == "pause" ? ["pause"] : tap == "download" ? [row.state == "updateAvailable" ? "update" : "download"] : []
+}
+
+func rowActions(row) = statusAction(row) + (hasVariants(row) ? ["variants"] : [])
+
+func actionTitle(action) = action == "download" ? l10n("SpeechToText.ActionDownload")
+    : action == "update" ? l10n("SpeechToText.ActionUpdate")
+    : action == "pause" ? l10n("SpeechToText.ActionPause")
+    : l10n("SpeechToText.ActionVariants")
+
+func actionIcon(action) = action == "pause" ? "menu_pause"
+    : action == "update" ? "menu_reload"
+    : "menu_save_as"
+
+func actionMenu(row, picked) = map(rowActions(row), action => action == "variants"
+    ? ["title": actionTitle(action), "icon": "menu_translate", "items": variantMenu(row, picked)]
+    : ["title": actionTitle(action), "icon": actionIcon(action), "id": ["language": row.language, "target": "status"]])
+
+func sizeLabel(bytes) = byteSize.label(bytes, 1024)
+
+func progressLabel(row) = l10n("SpeechToText.DownloadProgress", sizeLabel(floor(row.bytes * row.progress)), sizeLabel(row.bytes))
+
+func statusText(row) = row.state == "downloading" || row.state == "paused" ? progressLabel(row)
+    : row.state == "updateAvailable" ? l10n("SpeechToText.UpdateSize", sizeLabel(row.bytes))
+    : sizeLabel(row.bytes)
+
+func statusGlyph(row) = row.state == "downloading" ? "pause"
+    : row.state == "downloaded" ? ""
+    : "download"
+
+func progressPercent(row) = row.state == "downloading" ? floor(row.progress * 100) : 0
+
+func onDevice(speech) = speech.isPremium ? (speech.localTranscriptionPremium ?? false) : (speech.localTranscriptionFree ?? true)
+
+func cloudAccessory(speech) = !onDevice(speech) ? "check" : !speech.isPremium ? "lock" : ""

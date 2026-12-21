@@ -1,0 +1,138 @@
+scenario "default" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.restricted", ["members": [["peer": ["id": "7", "title": "Bob", "deleted": false], "ban": ["flags": 524292, "until": 0, "by": "2", "at": 100]]], "more": false, "loading": false])
+    library("peers.moderation", [
+        "kind": "channel",
+        "isForum": false,
+        "isPublic": true,
+        "defaultFlags": 0,
+        "maxStars": 10000,
+        "commissionPermille": 850,
+        "gigagroup": false,
+        "isCreator": true,
+        "memberCount": 199500,
+        "maxSupergroupMembers": 200000,
+        "paidMessagesAvailable": true,
+        "price": nil,
+        "slowMode": 60,
+        "boosters": nil,
+        "kickedCount": 4
+    ])
+}
+
+scenario "forum" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.restricted", ["members": [], "more": false, "loading": false])
+    library("peers.moderation", [
+        "kind": "channel",
+        "isForum": true,
+        "isPublic": false,
+        "defaultFlags": 1,
+        "maxStars": 10000,
+        "commissionPermille": 855,
+        "gigagroup": false,
+        "isCreator": false,
+        "memberCount": 100,
+        "maxSupergroupMembers": 200000,
+        "paidMessagesAvailable": true,
+        "price": 500,
+        "slowMode": 0,
+        "boosters": nil,
+        "kickedCount": 0
+    ])
+}
+
+scenario "group" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.restricted", ["members": [], "more": false, "loading": false])
+    library("peers.moderation", [
+        "kind": "group",
+        "isForum": false,
+        "isPublic": false,
+        "defaultFlags": 0,
+        "maxStars": 10000,
+        "commissionPermille": 850
+    ])
+}
+
+scenario "gigagroup" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.restricted", ["members": [], "more": false, "loading": false])
+    library("peers.moderation", [
+        "kind": "channel",
+        "isForum": false,
+        "isPublic": false,
+        "defaultFlags": 524292,
+        "maxStars": 10000,
+        "commissionPermille": 850,
+        "gigagroup": true,
+        "isCreator": true,
+        "paidMessagesAvailable": true,
+        "kickedCount": 0
+    ])
+}
+
+scenario "boosters" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.restricted", ["members": [["peer": ["id": "7", "title": "Bob", "deleted": false], "ban": ["flags": 524292, "until": 0, "by": "2", "at": 100]], ["peer": ["id": "8", "title": "Alice", "deleted": false], "ban": ["flags": 4, "until": 0, "by": "2", "at": 100]]], "more": false, "loading": false])
+    library("peers.moderation", [
+        "kind": "group",
+        "isForum": false,
+        "isPublic": false,
+        "defaultFlags": 524292,
+        "maxStars": 10000,
+        "commissionPermille": 850,
+        "boosters": 2
+    ])
+}
+
+scenario "slowModePending" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.restricted", ["members": [["peer": ["id": "7", "title": "Bob", "deleted": false], "ban": ["flags": 524292, "until": 0, "by": "2", "at": 100]]], "more": false, "loading": false])
+    library("peers.moderation", [
+        "kind": "channel",
+        "isForum": false,
+        "isPublic": true,
+        "defaultFlags": 0,
+        "maxStars": 10000,
+        "commissionPermille": 850,
+        "gigagroup": false,
+        "isCreator": true,
+        "memberCount": 199500,
+        "maxSupergroupMembers": 200000,
+        "paidMessagesAvailable": true,
+        "price": nil,
+        "slowMode": 60,
+        "boosters": nil,
+        "kickedCount": 4
+    ])
+    state(slowShown: 4, slowBusy: true)
+}
+
+scenario "groupSlowModePending" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.restricted", ["members": [], "more": false, "loading": false])
+    library("peers.moderation", [
+        "kind": "group",
+        "isForum": false,
+        "isPublic": false,
+        "defaultFlags": 0,
+        "maxStars": 10000,
+        "commissionPermille": 850
+    ])
+    state(slowShown: 2, slowBusy: true)
+}

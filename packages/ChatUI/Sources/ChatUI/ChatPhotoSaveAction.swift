@@ -1,15 +1,10 @@
-import Cocoa
-import TGUIKit
+import InputDataUI
+import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import TelegramContext
-import TelegramMediaUtils
-import MessageUtils
-import FilePanelHooks
-import InputDataUI
-import AlertsUI
-import Localization
+import TelegramMedia
+import FeatureNavigation
 
 enum ChatPhotoSaveAction {
     struct Item {
@@ -77,11 +72,12 @@ enum ChatPhotoSaveAction {
         let context = chatInteraction.interactionContext
         let window = context.window
         FeatureFilePanelsHooks.selectFolder(for: window) { directory in
-            let currentItems = context.account.postbox.transaction { transaction -> [Item] in
-                return messages.flatMap { message in
-                    let current = transaction.getMessage(message.id) ?? message
-                    return items(from: [current], cachedData: transaction.getPeerCachedData(peerId: current.id.peerId))
-                }
+            let ids = Set(messages.map(\.id))
+            let currentItems = context.engine.data.get(
+                TelegramEngine.EngineData.Item.Messages.Messages(ids: ids),
+                EngineDataMap(Set(ids.map(\.peerId)).map { TelegramEngine.EngineData.Item.Peer.CachedData(id: $0) })
+            ) |> map { current, cached in
+                messages.flatMap { items(from: [current[$0.id]?._asMessage() ?? $0], cachedData: cached[$0.id.peerId] ?? nil) }
             }
             |> castError(SaveError.self)
             |> mapToSignal { items -> Signal<[URL], SaveError> in
@@ -109,10 +105,10 @@ enum ChatPhotoSaveAction {
                     }
                 }
             }
-            _ = showModalProgress(signal: currentItems, for: window).startStandalone(next: { _ in
+            _ = pendingToast(currentItems, for: window).startStandalone(next: { _ in
                 FeatureFilePanelsHooks.showSavedPathSuccess(directory)
             }, error: { _ in
-                alert(for: window, info: L.unscoped.unknownError)
+                LoomAppUI.info(L.unscoped.unknownError, for: window)
             })
         }
     }

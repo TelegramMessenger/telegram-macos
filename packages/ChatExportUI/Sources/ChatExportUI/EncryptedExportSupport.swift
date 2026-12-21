@@ -1,12 +1,8 @@
-import Localization
-import Cocoa
-import TGUIKit
+import Foundation
 import SwiftSignalKit
-import InputDataUI
-import BasicAlerts
-import TelegramTheme
 import ApiCredentials
 import ExportArchive
+import PlatformServices
 
 var exportStagingRoot: URL {
     let container = ApiEnvironment.containerURL ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
@@ -93,19 +89,12 @@ func runEncryptedExport(destinationPath: String, folderName: String, password: S
     }
 }
 
-func encryptingProgressText(_ fraction: Float) -> String {
-    let percent = max(0, min(100, Int(fraction * 100)))
-    return L.encryptedExport.encrypting("\(percent)%")
-}
-
 final class ExportPasswordBox {
     let password: String
-    private let pasteboard: NSPasteboard
+    private let pasteboard: PlatformPasteboard
     private let copiedState = Atomic<Bool>(value: false)
-    private let copiedPromise = ValuePromise<Bool>(false, ignoreRepeated: true)
-    private let revealedState = Atomic<Bool>(value: false)
 
-    init(password: String, pasteboard: NSPasteboard = .general) {
+    init(password: String, pasteboard: PlatformPasteboard = Platform.current.pasteboard) {
         self.password = password
         self.pasteboard = pasteboard
     }
@@ -114,50 +103,21 @@ final class ExportPasswordBox {
         return copiedState.with { $0 }
     }
 
-    var copiedSignal: Signal<Bool, NoError> {
-        return copiedPromise.get()
-    }
-
-    var revealed: Bool {
-        return revealedState.with { $0 }
-    }
-
-    func reveal() {
-        _ = revealedState.swap(true)
-    }
-
     func copy() {
         let pasteboard = self.pasteboard
-        let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
         pasteboard.clearContents()
-        pasteboard.declareTypes([.string, concealed], owner: nil)
+        pasteboard.declareTypes([.string, .concealed])
         pasteboard.setString(password, forType: .string)
-        pasteboard.setString(password, forType: concealed)
+        pasteboard.setString(password, forType: .concealed)
         _ = copiedState.swap(true)
-        copiedPromise.set(true)
     }
-
-    func copySelection(_ selection: String) {
-        pasteboard.clearContents()
-        pasteboard.declareTypes([.string], owner: nil)
-        pasteboard.setString(selection, forType: .string)
-    }
-}
-
-func copyExportPassword(_ box: ExportPasswordBox, window: Window) {
-    box.copy()
-    showModalText(for: window, text: L.encryptedExport.passwordCopiedToClipboard)
 }
 
 func openInDefaultBrowser(_ url: URL) {
-    let workspace = NSWorkspace.shared
+    let workspace = Platform.current.workspace
     guard let probe = URL(string: "https://telegram.org"), let browser = workspace.urlForApplication(toOpen: probe) else {
         workspace.open(url)
         return
     }
-    if #available(macOS 10.15, *) {
-        workspace.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
-    } else {
-        _ = try? workspace.open([url], withApplicationAt: browser, options: [], configuration: [:])
-    }
+    workspace.open([url], withApplicationAt: browser)
 }

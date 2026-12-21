@@ -1,0 +1,40 @@
+state result = nil
+
+func verificationLabels(d) {
+    let kind = d.bot ? "bot" : d.channel ? "channel" : d.supergroup ? "group" : "user"
+    let addTitle = kind == "bot" ? l10n("BotVerification.Verify.Bot.Title")
+        : kind == "channel" ? l10n("BotVerification.Verify.Channel.Title")
+        : kind == "group" ? l10n("BotVerification.Verify.Group.Title")
+        : l10n("BotVerification.Verify.User.Title")
+    let addBody = kind == "bot" ? l10n("BotVerification.Verify.Bot.Text")
+        : kind == "channel" ? l10n("BotVerification.Verify.Channel.Text")
+        : kind == "group" ? l10n("BotVerification.Verify.Group.Text")
+        : l10n("BotVerification.Verify.User.Text")
+    let removeBody = kind == "bot" ? l10n("BotVerification.Remove.Bot.Text")
+        : kind == "channel" ? l10n("BotVerification.Remove.Channel.Text")
+        : kind == "group" ? l10n("BotVerification.Remove.Group.Text")
+        : l10n("BotVerification.Remove.User.Text")
+    return ["title": d.removing ? l10n("BotVerification.Remove.Title") : addTitle,
+        "info": d.removing ? removeBody : addBody,
+        "ok": d.removing ? l10n("BotVerification.Remove.Remove") : l10n("BotVerification.Verify.Verify"),
+        "descriptionField": !d.removing]
+}
+
+func verificationNotice(d) = d.removing ? l10n("BotVerification.Removed", d.title) : l10n("BotVerification.Added", d.title)
+
+func verificationDraft(d) = [
+    "description": d.text == "" ? nil : d.text,
+    "entities": d.text == "" ? [] : d.entities,
+]
+
+func blockConfirmation(d) = d.blocked ? [
+    "confirm": true, "title": l10n("PeerInfo.Block.Header"), "body": l10n("PeerInfo.Block.Text", d.title),
+    "button": l10n("PeerInfo.Block.OK")
+] : ["confirm": false]
+
+on verification(data) { result = verificationLabels(data) }
+on verificationNotice(data) { result = verificationNotice(data) }
+on verificationDraft(data) { result = verificationDraft(data) }
+on block(data) { result = blockConfirmation(data) }
+
+Spacer()

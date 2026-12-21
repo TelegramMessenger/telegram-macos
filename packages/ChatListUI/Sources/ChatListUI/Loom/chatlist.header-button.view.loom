@@ -1,13 +1,64 @@
-component ChatListHeaderButton(image, label, id, spinning = false, retina = false) {
-    Button {
-        ZStack {
-            Image(image).accessibility(role: "none")
-            if spinning {
-                let adjustment = retina ? -0.5 : 0
-                Spinner().frame(width: 11, height: 11).color(.accentIcon).offset(x: adjustment, y: adjustment)
-                    .animation(duration: 0.2, curve: "easeOut").transition(.fade).accessibility(role: "none")
-            }
-        }.pixelCenter("round").frame(width: 30, height: 30)
-    }.frame(width: 30, height: 30).justify(.center)
-        .pressOpacity(1).pressScale(1.03).id(id).accessibility(label, role: "button")
+func headerMenuItem(title, icon, id) = ["title": l10n(title), "icon": icon, "id": [id]]
+func headerMenuGroups(lists) = reduce(filter(lists, list => count(list) > 0), [],
+    (out, list) => count(out) == 0 ? list : out + [["separator": true]] + list)
+func groupCommand(title, icon, action, destructive) = ["title": l10n(title), "icon": icon, "id": ["forumAction", action], "destructive": destructive]
+func headerForumItems(m) {
+    let create = m.createsTopics && !m.topicShown ? [headerMenuItem("ForumTopic.Context.New", "menu_edit", "forumNewTopic")] : []
+    let navigation = filter([!m.infoShown ? headerMenuItem("ForumTopic.Context.Info", "menu_show_info", "forumInfo") : nil,
+        !m.sidebar && !m.chatShown ? headerMenuItem("ForumTopic.Context.ShowAsMessages", "menu_read", "forumShowAsMessages") : nil], item => item != nil)
+    let actions = filter([
+        m.topicCount > 1 ? headerMenuItem("Context.Menu.Search", "menu_search", "forumSearch") : nil,
+        m.creator || m.admin || m.edit ? groupCommand("PeerInfo.Manage.Group", "menu_edit", "manage", false) : nil,
+        m.invite ? groupCommand("PeerInfo.AddMember", "menu_add_member", "invite", false) : nil,
+        groupCommand("PeerInfo.Action.BoostGroup", "menu_boost", "boost", false),
+        m.video ? groupCommand("PeerInfo.Action.VoiceChat", "menu_video_chat", "video", false) : nil
+    ], item => item != nil)
+    let membership = filter([
+        !m.creator ? groupCommand("PeerInfo.Action.Report", "menu_report", "report", false) : nil,
+        m.member ? groupCommand("ChatList.Context.LeaveGroup", "menu_leave", "leave", true) :
+            m.left ? groupCommand("PeerInfo.Action.JoinChannel", "menu_channel", "join", false) : nil
+    ], item => item != nil)
+    return m.topicCount == nil ? headerMenuGroups([navigation, create]) : headerMenuGroups([create + navigation + actions, membership])
+}
+func headerChatsItems(m) = headerMenuGroups([
+    m.privateHidden ? [headerMenuItem("HiddenChats.Widget.AddChats", "menu_hide", "hiddenChatsAdd")] : [],
+    [headerMenuItem("PeersList.Controller.NewStory", "menu_stories", "newStory"), headerMenuItem("Compose.Popover.NewGroup", "menu_create_group", "newGroup"),
+     headerMenuItem("Compose.Popover.NewSecretChat", "menu_lock", "newSecretChat"), headerMenuItem("Compose.Popover.NewChannel", "menu_channel", "newChannel")],
+    m.plugins ?? []
+])
+export func composeItems(m) = m.kind == "forum" ? headerForumItems(m)
+    : m.kind == "contacts" ? [headerMenuItem("NewContact.Title", "menu_add_member", "newContact")]
+    : m.kind == "archiveMenu" ? [headerMenuItem("Context.Menu.Search", "menu_search", "archiveSearch"), ["separator": true], headerMenuItem("PeerList.Archive.Settings", "menu_gear", "archiveSettings"), headerMenuItem("Archive.Guide.Help", "menu_faq", "archiveGuide")]
+    : m.kind == "archive" ? [headerMenuItem("PeerList.Archive.Settings", "menu_gear", "archiveSettings")]
+    : m.kind == "chats" ? headerChatsItems(m) : []
+
+export func headerSpinning(p) = p.kind == "proxy" && (p.connecting ?? false) && (p.enabled ?? false)
+
+export func headerButtonImage(p) =
+    p.kind == "contacts" ? "icon.chatListContactsAdd" :
+    p.kind == "archive" || p.kind == "saved" || p.kind == "community" || p.kind == "more" ? "icon.chatListComposeOptions" :
+    p.kind == "proxy" ? (headerSpinning(p) ? "icon.chatListProxyConnecting" : (p.enabled ?? false) ? "icon.chatListProxyOnline" : "icon.chatListProxyOff") :
+    p.kind == "back" ? ((p.minimised ?? false) ? "icon.instantViewBack" : "icon.chatListBack") :
+    p.kind == "apps" ? "icon.chatListOpenApps" :
+    p.kind == "compose" ? "icon.composeNewChat" : ""
+
+export func headerButtonLabel(p) =
+    p.kind == "contacts" ? l10n("VoiceOver.Contacts.AddContact") :
+    p.kind == "archive" ? l10n("VoiceOver.ChatList.ArchiveOptions") :
+    p.kind == "saved" ? l10n("VoiceOver.ChatList.SavedMessagesOptions") :
+    p.kind == "community" ? l10n("VoiceOver.ChatList.CommunityOptions") :
+    p.kind == "more" ? l10n("VoiceOver.Common.More") :
+    p.kind == "proxy" ? l10n("VoiceOver.Navigation.ProxySettings") :
+    p.kind == "back" ? l10n("VoiceOver.Common.BackTo", l10n("PeerList.Title.Chats")) :
+    p.kind == "apps" ? l10n("ChatList.AppsTag") :
+    p.kind == "compose" ? l10n("VoiceOver.Navigation.Compose") : ""
+
+component ChatListHeaderButton(image, label, id, spinning = false, retina = false, plain = true) {
+    ChatListHeaderButtonControl(image: image, label: label, id: id, spinning: spinning, retina: retina, plain: plain)
+}
+
+component ChatListSkinButton(id) {
+    ChatListGlyphButton(label: l10n("Appearance.Skin.Menu"), id: id) {
+        MenuIcon(variant: .bar)
+    }
 }

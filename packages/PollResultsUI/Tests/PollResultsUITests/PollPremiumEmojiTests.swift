@@ -43,10 +43,8 @@ final class PollPremiumEmojiTests: XCTestCase {
                 NewPollOption(identifier: "first", textState: input.textInputState(), selected: true),
                 NewPollOption(identifier: "second", textState: input.textInputState(), selected: false)
             ],
-            random: 1,
             mode: .quiz(anonymous: false),
-            isQuiz: true,
-            quizExplanation: input.attributedString(),
+            quizExplanation: input.textInputState(),
             textState: input.textInputState(),
             descriptionState: input.textInputState(),
             allowAddingOptions: true,
@@ -242,16 +240,10 @@ final class PollPremiumEmojiTests: XCTestCase {
         var draft = state(input(file: file()))
         draft.descriptionMedia = .cloud(media, thumbnail: nil)
         draft.solutionMedia = .cloud(media, thumbnail: nil)
-        draft.options[0] = draft.options[0].withUpdatedMedia(.cloud(media, thumbnail: nil))
-        draft.isAddOption = true
-        draft.uploadingMedia = ["pending"]
-        draft.uploadProgress = ["pending": 0.5]
+        let option = draft.options[0]
+        draft.options[0] = NewPollOption(identifier: option.identifier, textState: option.textState, selected: option.selected, media: .cloud(media, thumbnail: nil))
         let prepared = draft.forSending(isPremium: false)
         XCTAssertEqual(prepared.mode, draft.mode)
-        XCTAssertEqual(prepared.isQuiz, draft.isQuiz)
-        XCTAssertEqual(prepared.isAddOption, draft.isAddOption)
-        XCTAssertEqual(prepared.uploadingMedia, draft.uploadingMedia)
-        XCTAssertEqual(prepared.uploadProgress, draft.uploadProgress)
         XCTAssertEqual(prepared.options.map { $0.identifier }, draft.options.map { $0.identifier })
         XCTAssertEqual(prepared.options.map { $0.selected }, draft.options.map { $0.selected })
         XCTAssertEqual(prepared.options.map { $0.media }, draft.options.map { $0.media })

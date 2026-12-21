@@ -329,6 +329,26 @@ func databaseKeyAvailableSpace(path: String) -> Int64? {
     return Int64(info.f_bavail) * Int64(info.f_bsize)
 }
 
+let launchStorageAmpleSpace: Int64 = 64 * 1024 * 1024
+let launchStorageRequiredSpace = 4 * 1024 * 1024
+let launchStorageCheckFileName = ".launch-storage-check"
+
+func profileStorageAcceptsWrites(rootPath: String, availableSpace: (String) -> Int64? = databaseKeyAvailableSpace(path:)) -> Bool {
+    if let available = availableSpace(rootPath), available >= launchStorageAmpleSpace {
+        return true
+    }
+    let url = URL(fileURLWithPath: rootPath).appendingPathComponent(launchStorageCheckFileName)
+    defer {
+        try? FileManager.default.removeItem(at: url)
+    }
+    do {
+        try Data(count: launchStorageRequiredSpace).write(to: url)
+        return true
+    } catch {
+        return false
+    }
+}
+
 private func databaseKeyFileSize(_ path: String) -> Int64 {
     var attributes = stat()
     guard stat(path, &attributes) == 0 else {
@@ -553,12 +573,6 @@ final class DatabaseKeyRotationFinisher {
             self.retryScheduled = false
             self.check()
         })
-    }
-
-    func attemptNow() -> DatabaseKeyRotationAttempt {
-        return queue.sync {
-            return self.attempt()
-        }
     }
 
     private func pendingDatabases(migrating: Bool) -> DatabaseKeyRotationAttempt? {

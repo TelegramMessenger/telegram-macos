@@ -1,0 +1,40 @@
+title "Checkout.NewCard.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta border = true
+meta width = 380
+meta height = 440
+meta minHeight = 500
+meta maxHeight = 500
+meta windowHeightInset = 70
+meta keepsHeaderEdgeVisible = true
+meta returnKeyPassthrough = true
+meta single = true
+meta titleState = "title"
+meta analytics = "payments.card"
+
+import ui
+
+state intent = "addPaymentMethod"
+state title = "Checkout.NewCard.Title"
+state blocked = false
+
+func pageTitle(intent) = intent == "externalVerification" ? "Checkout.WebConfirmation.Title" : "Checkout.NewCard.Title"
+
+on willDisappear() { ui.publish("closing") }
+
+on appear() {
+    title = pageTitle(intent)
+}
+
+Surface(role: "page") {
+    ZStack(alignment: .topLeading) {
+        if blocked {
+            VStack(spacing: 0) {
+                TintedLabel(text: l10n("Lockdown.Blocked.Payments"), font: 14, ink: "secondary", smooth: true).textAlign(.center).fillWidth()
+            }.padding(leading: 24, top: 40, trailing: 24).fillWidth()
+        } else {
+            Media("paymentWeb:page").fillWidth().fillHeight().onChange { ui.done() }
+        }
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

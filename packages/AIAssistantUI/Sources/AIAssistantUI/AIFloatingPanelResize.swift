@@ -1,4 +1,5 @@
-import AppKit
+import PlatformServices
+import QuartzCore
 
 struct AIFloatingResizeEdges: OptionSet, Equatable {
     let rawValue: Int
@@ -99,37 +100,17 @@ enum AIFloatingPanelResize {
         ]
     }
 
-    static func cursor(for edges: AIFloatingResizeEdges) -> NSCursor {
-        let horizontal = edges.contains(.left) || edges.contains(.right)
-        let vertical = edges.contains(.top) || edges.contains(.bottom)
-        if #available(macOS 15.0, *) {
-            let position: NSCursor.FrameResizePosition
-            switch (edges.contains(.left), edges.contains(.right), edges.contains(.top), edges.contains(.bottom)) {
-            case (true, _, true, _):
-                position = .topLeft
-            case (_, true, true, _):
-                position = .topRight
-            case (true, _, _, true):
-                position = .bottomLeft
-            case (_, true, _, true):
-                position = .bottomRight
-            case (true, _, _, _):
-                position = .left
-            case (_, true, _, _):
-                position = .right
-            case (_, _, true, _):
-                position = .top
-            default:
-                position = .bottom
-            }
-            return NSCursor.frameResize(position: position, directions: .all)
+    static func cursor(for edges: AIFloatingResizeEdges) -> PlatformCursorShape {
+        if edges.contains(.left) {
+            if edges.contains(.top) { return .frameResize(.topLeft) }
+            if edges.contains(.bottom) { return .frameResize(.bottomLeft) }
+            return .frameResize(.left)
         }
-        if horizontal && !vertical {
-            return .resizeLeftRight
+        if edges.contains(.right) {
+            if edges.contains(.top) { return .frameResize(.topRight) }
+            if edges.contains(.bottom) { return .frameResize(.bottomRight) }
+            return .frameResize(.right)
         }
-        if vertical && !horizontal {
-            return .resizeUpDown
-        }
-        return .crosshair
+        return .frameResize(edges.contains(.top) ? .top : .bottom)
     }
 }

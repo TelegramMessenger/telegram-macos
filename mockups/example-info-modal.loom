@@ -29,7 +29,7 @@ FillScreen(bottom: 0) {
         KitTable {
             KitTableRow(key: "From") { KitAvatar(letter: "P"); KitValue(text: "Patrick", color: "accent"); KitChip(text: "send a gift") }
             KitTableRow(key: "Date") { KitValue(text: "20/11/25 at 10:00 AM") }
-            KitTableRow(key: "Value", last: true) { Image("icon.affiliateStar").frame(width: 16, height: 16); KitValue(text: "15") }
+            KitTableRow(key: "Value", last: true) { Image("theme:Icon_BotAffiliate_Star:accent").frame(width: 16, height: 16); KitValue(text: "15") }
         }
         KitLinkLine(text: "This gift is hidden.", link: "Show on profile")
     }.fillWidth()

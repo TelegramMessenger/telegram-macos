@@ -1,0 +1,5 @@
+component PreviewComposerPanel() {
+    VStack(spacing: 0) {
+        content
+    }.fillWidth().background(.card)
+}

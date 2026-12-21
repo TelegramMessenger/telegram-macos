@@ -1,0 +1,22 @@
+component ProfileNameDialog(title, labels, focused, filled, invalid, saving) {
+    let accentInk = "accent"
+    VStack(spacing: 0) {
+        Text(title).font(size: 18, weight: "semibold").color(.text).lineLimit(1).padding(h: 26).frame(height: 53).fillWidth()
+        for id in ["firstName", "lastName"] key id {
+            let active = focused == id
+            let error = invalid && id == "firstName"
+            TextFieldFrame(focused: active, error: error, placeholder: labels[id], filled: filled[id] == true) {
+                slot input(fill, hint) {
+                    slot field(id, 15) {}
+                }
+            }.padding(h: 26, top: 15).fillWidth()
+        }
+        HStack(spacing: 4, alignment: .center) {
+            Spacer()
+            TextButton(title: l10n("Modal.Cancel"), size: 15, weight: "semibold", color: accentInk, hover: "chatListHover", highlight: "chatListHover", radius: 4, height: 36, padH: 36)
+                .onTap { emit("cancel") }.id("cancel")
+            TextButton(title: l10n("Modal.Save"), size: 15, weight: "semibold", color: accentInk, hover: "chatListHover", highlight: "chatListHover", radius: 4, height: 36, padH: 36)
+                .onTap { emit("primary") }.id("save")
+        }.padding(h: 10).frame(height: 57).fillWidth().margin(top: 18)
+    }.background("card").fillWidth().disabled(saving)
+}

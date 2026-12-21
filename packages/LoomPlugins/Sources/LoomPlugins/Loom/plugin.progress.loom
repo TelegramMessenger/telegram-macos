@@ -1,0 +1,47 @@
+meta presentation = "modal"
+meta titleState = "heading"
+meta closeButton = true
+meta button = "Plugins.Cancel"
+meta width = 360
+
+state heading = ""
+state name = ""
+state publisher = ""
+state downloads = true
+state stage = "download"
+
+on appear() { heading = l10n(downloads ? "Plugins.Progress.Installing" : "Plugins.Progress.Preparing") }
+on primary() { emit("cancel") }
+
+func stages() = downloads ? ["download", "verify", "review"] : ["verify", "review"]
+func stageTitle(id) = id == "download" ? l10n("Plugins.Progress.Download") : (id == "verify" ? l10n("Plugins.Progress.Verify") : l10n("Plugins.Progress.Review"))
+func stageIndex(id) = max(0, indexOf(stages(), id))
+func stageState(id) = stageIndex(id) < stageIndex(stage) ? "done" : (id == stage ? "active" : "pending")
+
+component StageRow(id) {
+    HStack(spacing: 10, alignment: .center) {
+        StepMark(state: stageState(id))
+        Label(text: stageTitle(id), role: .primary, tone: stageState(id) == "pending" ? .secondary : .primary).lineLimit(1).grow(1)
+    }.padding(h: rowInset, v: 11).fillWidth().id("stage:\(id)").accessibility(label: stageTitle(id), value: stageState(id))
+}
+
+Screen {
+    VStack(spacing: 4, alignment: .center) {
+        ZStack(alignment: .center) {
+            ProgressRing(size: 78, lineWidth: 2.5)
+            PluginTile(kind: .hero)
+        }.frame(width: 84, height: 84).margin(bottom: 10).id("activity").accessibility(role: "none")
+        Label(text: name, role: "leadBold").textAlign(.center).lineLimit(2).fillWidth().id("name")
+        if publisher != "" {
+            Label(text: publisher, role: .callout, tone: .secondary).textAlign(.center).lineLimit(1).fillWidth().id("publisher")
+        }
+    }.padding(h: pageInset, top: 8).fillWidth()
+    SectionGap()
+    Card(trailing: 0) {
+        for id in slice(stages(), 0, 3) key id {
+            if stageIndex(id) > 0 { RowSeparator() }
+            StageRow(id: id)
+        }
+    }.animation(.smooth)
+    SectionGap()
+}

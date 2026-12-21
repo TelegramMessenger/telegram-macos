@@ -1,0 +1,38 @@
+component GlassSegments(titles, selected, position, tint, alpha) {
+    let tinted = tint != nil
+    ZStack(alignment: .bottomLeading) {
+        if tinted {
+            Rect().frame(height: 1).fillWidth().fill("#FFFFFF26").accessibility(role: "none")
+        } else {
+            Separator()
+        }
+        ScrollView(.horizontal, reveal: "media-tab." + str(selected), justify: .center, wheel: "horizontal") {
+            HStack(spacing: 0, alignment: .bottom) {
+                for t, i in titles key i {
+                    let on = i == selected
+                    let title = t.title ?? t
+                    ZStack(alignment: .bottom) {
+                        Text(title).font(size: 13, weight: "semibold").color(tinted ? (on ? "#FFFFFF" : "#FFFFFFB3") : (on ? "accent" : "secondary")).lineLimit(1)
+                            .padding(h: 14).frame(height: 40)
+                        if on {
+                            HStack(spacing: 0) {
+                                Rect().fill(tinted ? "#FFFFFF" : "accent").fillWidth().frame(height: 3).cornerRadius(1.5)
+                                    .matchedGeometry("mediaTabBar").animation(duration: 0.15, curve: "easeOut")
+                            }.padding(h: 14)
+                        }
+                    }.frame(height: 40)
+                        .hoverColor(tinted ? "#FFFFFF18" : (on ? "buttonHover" : "chatListHover"))
+                        .ripple(tinted ? "#FFFFFF28" : (on ? "buttonRipple" : "track"))
+                        .pressScale(1).pressOpacity(1)
+                        .onTap {
+                            emit("select", i)
+                            emit("tap")
+                        }
+                        .onMenu { emit("menu", i) }
+                        .accessibility(title, role: "radioButton", value: on)
+                        .id("media-tab." + str(i))
+                }
+            }.frame(height: 40)
+        }.frame(height: 40).fillWidth()
+    }.frame(height: 40).fillWidth().background(tint ?? "card")
+}

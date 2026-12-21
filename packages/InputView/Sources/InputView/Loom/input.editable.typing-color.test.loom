@@ -1,0 +1,13 @@
+test "empty drafts and the exact theme color need no attributed-run probe" {
+    expect(plan.start == ["theme", "probe", "theme", "theme"])
+}
+
+test "a value at the probe point or a later run in the window keeps the initial color" {
+    expect(plan.run == ["probe", "initial", "initial", "initial"])
+    expect(plan.exhausted == "theme")
+}
+
+test "the prefix lookahead and attribute priority match the native editor" {
+    expect(plan.window == 64)
+    expect(plan.attributes == ["spoiler", "customEmoji", "textMention", "quote"])
+}

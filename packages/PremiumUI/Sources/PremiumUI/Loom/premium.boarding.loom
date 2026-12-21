@@ -9,17 +9,30 @@ meta ready = "data"
 meta scrollState = "offset"
 meta scrollEndDistance = 1
 
+import account
+import boosts
+import messages
 import navigate
-import premiumBoarding
+import premium
+import entities from "telegram:entities"
 import perks from "./premium-perk-copy.loom"
 import ui
 
-state data = [:] from premiumBoarding.state()
+state boardingSource = nil
+state boarding = nil from premium.boarding(boardingSource)
+state accountLimits = nil from account.limits()
+state hostStyle = [:]
+state data = [:]
 state months = 0
 state offset = 0
 state endOffset = nil
 state endRevision = -1
 state focus = ""
+state accepting = false
+state openInitialFeature = false
+state awaitingOffers = false
+state viewedPerks = []
+state feature = nil
 
 func periods() = data.periods ?? []
 func ready() = count(periods()) > 0
@@ -27,19 +40,35 @@ func monthChoices(options) = unique(map(options, p => p.months))
 func chosenMonth(choices) = months > 0 && contains(choices, months) ? months : (first(choices) ?? 0)
 func selectedMonths() = chosenMonth(monthChoices(periods()))
 func selected() {
-    let selection = selectedMonths()
-    return find(periods(), p => p.months == selection)
+    let options = periods()
+    return (months > 0 ? find(options, p => p.months == months) : nil) ?? first(options)
 }
 func business() = data.source == "business" || data.source == "business_standalone"
 func standalone() = data.source == "business_standalone"
-func activateForFree() = data.gift.recipient && data.gift.unclaimed && data.gift.hasCode
+func activateForFree() = data.gift.recipient == true && data.gift.unclaimed && data.gift.hasCode
 func showGiftLink() = !data.gift.sent && data.gift.unclaimed && data.gift.hasCode
-func giftLink(gift) = gift.boundedLink ?? (gift.prefix + "giftcode/" + (gift.longSlug ? substring(gift.slug, 0, 17) + "..." : gift.slug))
+func boardingLimits() = data.limits ?? (accountLimits == nil ? [:] : [
+    "channels": accountLimits.max.channels, "folders": accountLimits.max.folders,
+    "pins": accountLimits.max.pinnedChats, "publicLinks": accountLimits.max.publicLinks,
+    "uploadBytes": floor(accountLimits.free.uploadParts / 2) * 1024 * 1024
+])
+func giftFullLink(gift) = gift.fullLink ?? (gift.rawSlug != nil ? (gift.prefix ?? "") + "giftcode/" + gift.rawSlug : nil)
+func giftSlug(gift) = gift.rawSlug ?? gift.slug
+func giftLink(gift) = gift.boundedLink ?? (gift.rawSlug != nil
+    ? (gift.prefix ?? "") + "giftcode/" + (count(gift.rawSlug) > 20 ? substring(gift.rawSlug, 0, 17) + "..." : gift.rawSlug)
+    : gift.prefix + "giftcode/" + (gift.longSlug ? substring(gift.slug, 0, 17) + "..." : gift.slug))
 func showAccept() = ready() && (!data.isPremium || activateForFree())
 func titleShown() = offset > 127
 func atBottom() = endOffset != nil && endRevision == data.revision && offset >= endOffset
 
-func perkIds(isBusiness) = map(filter(data.perkOrder, perk => perk.business == isBusiness), perk => perk.id)
+func perkIds(isBusiness) = unique(map(filter(data.perkOrder, perk => perk.business == isBusiness), perk => perk.id))
+
+func initialPerk(source) =
+    startsWith(source, "double_limits__") ? "double_limits" :
+    startsWith(source, "stories__") ? "stories" :
+    source == "premium_emoji" ? "animated_emoji" :
+    source == "noforwards" ? "pm_noforwards" :
+    source == "business" || perkAssets()[source] == nil ? nil : source
 
 func premiumPerks() {
     let ids = perkIds(false)
@@ -49,28 +78,91 @@ func premiumPerks() {
 func periodTitle(months) = l10n(months == 1 ? "Premium.Period.Monthly" : months == 6 ? "Premium.Period.SixMonth" :
     months == 12 ? "Premium.Period.Annual" : "Premium.Period.TwoYears")
 
-func periodPrice(p) = p.months == 1 || p.months == 6 ? l10n("Premium.Period.Price", p.monthlyAmount) :
-    l10n(p.months == 12 ? "Premium.Period.Price.Year" : "Premium.Period.Price.TwoYear", p.fullAmount)
+func monthlyRate(months, amount) = months > 0 ? floor(amount * 1.0 / months) : 0
+
+func highestMonthly(options) = reduce(options, 0, (best, item) => max(best, monthlyRate(item.months, item.amount)))
+
+func periodDiscount(months, amount, options) {
+    let highest = highestMonthly(options)
+    let monthly = monthlyRate(months, amount)
+    return highest > 0 ? floor((highest - monthly) * 100.0 / highest) : 0
+}
+
+func periodPrice(p) = p.months == 1 || p.months == 6 ? l10n("Premium.Period.Price", perks.monthlyAmount(p)) :
+    l10n(p.months == 12 ? "Premium.Period.Price.Year" : "Premium.Period.Price.TwoYear", perks.fullAmount(p))
 
 func buttonTitle(p) = perks.paymentTitle(p, activateForFree(), data.canPay, data.source == "grace_period")
+
+func boardingGiftDuration(days) = days <= 0 ? l10nPlural("Timer.Seconds", days * 86400) :
+    days < 7 ? l10nPlural("Timer.Days", days) :
+    days < 30 ? l10nPlural("Timer.Weeks", floor(days / 7)) :
+    days < 360 ? l10nPlural("Timer.Months", floor(days / 30)) :
+    l10nPlural("Timer.Years", max(1, floor(days / 365)))
+
+func boardingHeaderPlan(facts) =
+    contains(["limited_gift", "business", "business_standalone", "grace_period"], facts.source) ? nil :
+    facts.name == nil ? (facts.premium ? ["kind": "account"] : nil) :
+    facts.source == "gift" ? ["kind": "profile", "title": facts.sent ?
+        l10n("Premium.Boarding.Peer.Gift.You.Title.Updated", facts.name, boardingGiftDuration(facts.days)) :
+        l10n("Premium.Boarding.Peer.Gift.Title.Updated", facts.name, boardingGiftDuration(facts.days))] :
+    facts.pack != nil ? ["kind": "pack", "title": l10n("Premium.Boarding.PeerStatus.Custom.Title", facts.name, facts.pack)] :
+    facts.status ? ["kind": "defaultStatus"] :
+    ["kind": "profile", "title": l10n("Premium.Boarding.Peer.Title", facts.name)]
+
+func headerPlan(h) = boardingHeaderPlan(["source": data.source, "premium": data.isPremium == true, "status": h.status == true,
+    "name": h.name == nil ? nil : "{{name}}", "pack": h.pack == nil ? nil : "{{pack}}", "days": h.days ?? 0, "sent": h.sent == true])
+
+func titleValues(text, h) = join(map(split(text, "{{name}}"), part => replace(part, "{{pack}}", h.pack ?? "")), h.name ?? "")
+
+func titleLinkRuns(part) {
+    let label = split(part, "](")
+    let tail = split(join(slice(label, 1, count(label)), "]("), ")")
+    return count(label) < 2 || count(tail) < 2 ? [["text": "[" + part]] :
+        [["text": first(label), "link": first(tail)], ["text": join(slice(tail, 1, count(tail)), ")")]]
+}
+
+func titleRuns(template) {
+    let parts = split(template, "[")
+    return reduce(slice(parts, 1, count(parts)), [["text": first(parts) ?? ""]], (runs, part) => runs + titleLinkRuns(part))
+}
+
+func titleEmojiSpans(text, weight, emoji) {
+    let parts = split(text, "🤡")
+    let size = weight == "bold" ? 13 : 15
+    return reduce(parts, [], (spans, part, i) => spans + (i == 0 ? [] : [["text": "🤡", "emoji": emoji, "size": 15, "weight": weight]]) +
+        (part == "" ? [] : [["text": part, "size": size, "weight": weight]]))
+}
+
+func titleRunSpans(run, h, kind) {
+    let parts = split(run.text, "**")
+    return run.link != nil ? [["text": titleValues(run.text, h), "size": 15, "weight": "medium", "color": "avatarViolet", "link": kind == "pack" || run.link == "" ? "pack" : run.link]] :
+        reduce(parts, [], (spans, part, i) => spans + titleEmojiSpans(titleValues(part, h), i % 2 == 1 && i < count(parts) - 1 ? "bold" : "medium", kind == "pack" ? h.packEmoji : nil))
+}
+
+func linkedTitle(h) {
+    let plan = headerPlan(h)
+    return plan.title == nil ? nil : reduce(titleRuns(plan.title), [], (spans, run) => spans + titleRunSpans(run, h, plan.kind))
+}
 
 func headerTitle(h) =
     data.source == "limited_gift" ? l10n("Premium.StarGift.Title") :
     business() ? l10n("PremiumBoarding.Business.TelegramBusiness") :
     data.source == "grace_period" ? l10n("Premium.Boarding.GraceTitle") :
-    h.statusName != nil ? l10n("Premium.Boarding.PeerStatus.Default.Title", h.statusName) :
+    headerPlan(h).kind == "defaultStatus" ? l10n("Premium.Boarding.PeerStatus.Default.Title", h.name) :
     l10n(data.isPremium ? "Premium.Boarding.Got.Title" : "Premium.Boarding.Title")
 
 func peerInfo(h) =
     data.gift != nil ? l10n(data.gift.sent ? "Premium.Boarding.Peer.Gift.You.Info" :
         data.gift.hasCode ? "Premium.Boarding.Peer.Gift.LinkInfo" : "Premium.Boarding.Peer.Gift.Info") :
-    l10n(h.hasEmojiStatus ? "Premium.Boarding.PeerStatus.Info" : "Premium.Boarding.Peer.Info")
+    l10n(h.emojiId != nil ? "Premium.Boarding.PeerStatus.Info" : "Premium.Boarding.Peer.Info")
 
 func headerInfo(h) =
     data.source == "limited_gift" ? l10nPlural("Premium.StarGift.Info", h.giftLimit ?? 0) :
     business() ? l10n(data.isPremium ? "PremiumBoarding.Business.TelegramBusiness.HeaderInfo1" : "PremiumBoarding.Business.TelegramBusiness.HeaderInfo2") :
     data.source == "grace_period" ? l10n("Premium.Boarding.GraceText") :
-    h.linkedTitle != nil || h.statusName != nil ? peerInfo(h) : l10n("Premium.Boarding.Info")
+    contains(["profile", "pack", "defaultStatus"], headerPlan(h).kind) ? peerInfo(h) : l10n("Premium.Boarding.Info")
+
+func statusSpans() = entities.spans(data.statusText, data.statusEntities, ["linkPrefix": "status:"])
 
 func plainSpan(text, size, weight) = ["text": text, "size": size, "weight": weight]
 func singleSpan(text, size, weight) = text == "" ? [] : [plainSpan(text, size, weight)]
@@ -85,10 +177,56 @@ func appendInfoRun(runs, part, emphasized) {
 func infoSpans(h, text) {
     let parts = split(text, "**")
     let runs = reduce(parts, [], (runs, part, i) => appendInfoRun(runs, part, i % 2 == 1 && i < count(parts) - 1))
-    return map(slice(runs, 0, 512), run => plainSpan(run.text, 13, run.emphasized ? h.emphasisWeight : h.bodyWeight))
+    return map(slice(runs, 0, 512), run => plainSpan(run.text, 13, run.emphasized ? "medium" : "regular"))
 }
 
-on appear() { premiumBoarding.appeared("loaded", "closed") }
+func newPerk(id) = contains(data.newPerks, id) && !contains(viewedPerks, id)
+
+func featureButton(p) = data.isPremium || p == nil ? ["kind": "ok"] :
+    ["kind": "subscribe", "offer": ["months": p.months, "amount": p.amount, "currency": p.currency,
+        "renewal": data.source == "grace_period", "canPay": data.canPay, "activateForFree": activateForFree()]]
+
+on request(args) {
+    try { await ui.request(args) } catch _ {}
+}
+
+func openPerk(id, period, animated) {
+    if standalone() {
+        premium.dismissPerk(id)
+        emit("request", ["openBusinessFeature", id])
+    } else if !pageOpen() {
+        premium.dismissPerk(id)
+        if newPerk(id) { viewedPerks = viewedPerks + [id] }
+        let offer = find(periods(), p => p.months == period) ?? first(periods())
+        feature = ["animated": animated, "button": featureButton(offer)]
+        emit("request", ["openFeature", id, offer.months, animated])
+    }
+}
+
+func offersReady() {
+    if awaitingOffers && ready() {
+        awaitingOffers = false
+        emit("request", ["appeared", "loaded", "closed"])
+        let sourceFeature = initialPerk(data.source ?? "")
+        if openInitialFeature && sourceFeature != nil { openPerk(sourceFeature, nil, false) }
+    }
+}
+
+on appear() {
+    awaitingOffers = true
+    offersReady()
+}
+
+on change(slot) {
+    if slot == "boarding" && boarding != nil {
+        data = [...boarding, ...hostStyle]
+        offersReady()
+    } else if slot == "hostStyle" && boarding != nil {
+        data = [...boarding, ...hostStyle]
+    } else if slot == "data" {
+        offersReady()
+    }
+}
 
 on loaded() { if focus != "" { ui.reveal(focus) } }
 
@@ -99,17 +237,58 @@ on scrollEnd() {
     }
 }
 
-on close() { premiumBoarding.back("closed") }
+on close() {
+    if pageOpen() { emit("featureBack") } else { emit("closed") }
+}
+
+on featureBack() {
+    if pageOpen() {
+        feature = nil
+        endOffset = nil
+        emit("request", ["closeFeature"])
+    }
+}
 
 on closed() { ui.done() }
 
 on buy() {
-    if ready() && (data.canPay || activateForFree()) { premiumBoarding.accept("closed", selectedMonths()) }
+    if ready() && !accepting && (data.canPay || activateForFree()) {
+        if activateForFree() && giftSlug(data.gift) != nil {
+            if data.isPremium {
+                ui.toast(l10n("PremiumBoarding.ActivateForFree.Already"))
+            } else {
+                boosts.applyGiftCode(giftSlug(data.gift))
+                ui.confetti()
+                ui.toast(l10n("GiftLink.UseSuccess"))
+                emit("closed")
+            }
+        } else {
+            accepting = true
+            premium.logAccept()
+            try {
+                await ui.request(["accept", "closed", selectedMonths()])
+                accepting = false
+            } catch err {
+                if err != "cancelled" {
+                    accepting = false
+                    if err == "invoiceMissing" { ui.toast(l10n("Payments.Invoice.NotExists")) }
+                }
+            }
+        }
+    }
 }
 
-on restore() { premiumBoarding.restore() }
+on headerLink(url) {
+    if url == "pack" && data.header.packShortName != nil {
+        navigate.url("https://t.me/addemoji/" + data.header.packShortName)
+    } else {
+        emit("request", ["link", "closed", url])
+    }
+}
 
-on toggle(id) { if id == "toggle_ads" { premiumBoarding.toggleAds(!data.adsEnabled) } }
+on restore() { emit("request", ["restore"]) }
+
+on toggle(id) { if id == "toggle_ads" { messages.setSponsoredEnabled(!data.adsEnabled) } }
 
 on link(url) {
     if url == "terms" { navigate.link("https://telegram.org/tos") }
@@ -117,16 +296,20 @@ on link(url) {
     if url != "terms" && url != "privacy" { navigate.link(url == "" ? "https://telegram.org/tos" : url) }
 }
 
+func headerMedia(h, isBusiness) = h.giftId != nil ? "sticker:" + h.giftId + ":inline"
+    : isBusiness ? "premiumBoarding:scene:coin"
+    : h.emojiId != nil ? "emoji:" + h.emojiId : "premiumBoarding:scene:star"
+
 component SceneHeader() {
     let h = data.header
-    let limitedGift = data.source == "limited_gift"
-    let media = limitedGift ? "premiumBoarding:gift" : business() ? "premiumBoarding:scene:coin" :
-        h.hasEmojiStatus ? "premiumBoarding:status" : "premiumBoarding:scene:star"
-    let sticker = media == "premiumBoarding:gift" || media == "premiumBoarding:status"
-    let title = h.linkedTitle == nil ? headerTitle(h) : ""
-    let info = h.statusInfo == nil ? headerInfo(h) : ""
+    let media = headerMedia(h, business())
+    let sticker = h.giftId != nil || (!business() && h.emojiId != nil)
+    let linked = linkedTitle(h)
+    let title = linked == nil ? headerTitle(h) : trim(join(map(linked, span => span.text), ""))
+    let accountStatus = headerPlan(h).kind == "account"
+    let info = accountStatus ? "" : headerInfo(h)
     let plainInfo = business() ? info : replace(info, "**", "")
-    let body = h.statusInfo ?? (business() || h.sameBodyFont ? singleSpan(plainInfo, 13, h.bodyWeight) : infoSpans(h, info))
+    let body = accountStatus ? statusSpans() : business() ? singleSpan(plainInfo, 13, "regular") : infoSpans(h, info)
     ZStack(alignment: .top) {
         if sticker {
             VStack(spacing: 0, alignment: .center) {
@@ -136,22 +319,22 @@ component SceneHeader() {
             Media(media).frame(height: 150).fillWidth().margin(top: 5).accessibility(role: "none").id("header-scene")
         }
         VStack(spacing: 10, alignment: .center) {
-            Text(spans: h.linkedTitle ?? singleSpan(title, 15, h.titleWeight)).font(size: 15, weight: .medium).color(.text).textAlign(.center).fillWidth()
-                .onLink { premiumBoarding.link("closed", url) }
-            Text(spans: body).font(size: 13).color(.text).textAlign(.center).fillWidth()
-                .onLink { premiumBoarding.link("closed", url) }
-        }.padding(h: pageInset, top: sticker ? 145 : 135, bottom: h.hasEmojiStatus ? 30 : 20).fillWidth().frame(maxWidth: standalone() ? 640 : nil).alignSelf(.center)
-    }.fillWidth().id("header").accessibility(h.label ?? trim(title), role: "staticText", value: h.detail ?? trim(plainInfo))
+            RichLabel(spans: linked ?? singleSpan(title, 15, "medium"), role: .leadMedium).accessibility(role: "").textAlign(.center).fillWidth()
+                .onLink { emit("headerLink", url) }
+            RichLabel(spans: body, role: .text).accessibility(role: "").textAlign(.center).fillWidth()
+                .onLink { emit("headerLink", url) }
+        }.padding(h: pageInset, top: sticker ? 145 : 135, bottom: h.emojiId != nil ? 30 : 20).fillWidth().frame(maxWidth: standalone() ? 640 : nil).alignSelf(.center)
+    }.fillWidth().id("header").accessibility(trim(title), role: "staticText", value: trim(accountStatus ? data.statusText ?? "" : plainInfo))
 }
 
 component GiftLink() {
     Card(trailing: 0) {
         HStack(spacing: 0, alignment: .center) {
-            Text(giftLink(data.gift)).font(size: 13).color(.text).padding(leading: 14, top: 12, bottom: 12, trailing: 45).fillWidth()
+            Label(text: giftLink(data.gift), role: .text).padding(leading: 14, top: 12, bottom: 12, trailing: 45).fillWidth()
             ImageButton(image: "icon.fastCopyLink").accessibility(l10n("VoiceOver.Common.Copy"), role: "button").padding(trailing: 10)
                 .id("copy").onTap {
-                    premiumBoarding.copyLink()
-                    ui.toast(l10n("Share.Link.Copied"))
+                    let full = giftFullLink(data.gift)
+                    if full != nil { ui.copy(full, l10n("Share.Link.Copied")) }
                 }
         }.fillWidth()
     }
@@ -160,48 +343,58 @@ component GiftLink() {
 component Period(p, last, offeredMonths) {
     let title = periodTitle(p.months)
     let price = periodPrice(p)
+    let discount = periodDiscount(p.months, p.amount, data.optionPrices ?? periods())
     let on = p.months == chosenMonth(offeredMonths)
-    ZStack {
-        HStack(spacing: 0, alignment: .center) {
-            Radio(selected: on, selectedImage: "premium-boarding:radio-on", unselectedImage: "premium-boarding:radio-off")
-                .frame(width: 20, height: 20).margin(leading: 15, trailing: 15).accessibility(role: "none")
-            Text(title).font(size: 14).color(.text).lineLimit(1)
-            if p.discount > 0 {
-                Text("-\(p.discount)%").font(size: 11, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center)
-                    .padding(h: 4, v: 2).background(data.premiumColor).cornerRadius(5).margin(leading: 5)
-            }
-            Spacer()
-            Text(price).font(size: 14).color(.secondary).lineLimit(1).padding(trailing: 15)
-        }.frame(height: 40).fillWidth().pixelCenter("round")
-        if !last { Divider().padding(leading: 50).alignSelf(.bottom) }
-    }.fillWidth().accessibility(title, role: "radioButton", value: on, help: price)
+    PlanOption(title: title, price: price, selected: on, discount: discount > 0 ? "-\(discount)%" : "", badge: data.premiumColor, last: last)
+        .accessibility(title, role: "radioButton", value: on, help: price)
         .id("period-\(p.months)").onTap { months = p.months }
 }
 
-component Perk(id, index, separator) {
+func perkAssets() = [
+    "double_limits": "Icon_Premium_Boarding_X2", "more_upload": "Icon_Premium_Boarding_Files",
+    "faster_download": "Icon_Premium_Boarding_Speed", "voice_to_text": "Icon_Premium_Boarding_Voice",
+    "no_ads": "Icon_Premium_Boarding_Ads", "infinite_reactions": "Icon_Premium_Boarding_Reactions",
+    "emoji_status": "Icon_Premium_Boarding_Status", "premium_stickers": "Icon_Premium_Boarding_Stickers",
+    "animated_emoji": "Icon_Premium_Boarding_Emoji", "advanced_chat_management": "Icon_Premium_Boarding_Chats",
+    "profile_badge": "Icon_Premium_Boarding_Badge", "animated_userpics": "Icon_Premium_Boarding_Profile",
+    "translations": "Icon_Premium_Boarding_Translations", "stories": "Icon_Premium_Stories",
+    "wallpapers": "Icon_Premium_Wallpapers", "peer_colors": "Icon_Premium_Peer_Colors",
+    "saved_tags": "Icon_Premium_Boarding_Tag", "last_seen": "Icon_Premium_Boarding_LastSeen",
+    "message_privacy": "Icon_Premium_Boarding_MessagePrivacy", "pm_noforwards": "Icon_PremiumBoarding_Noforward",
+    "business": "Icon_PremiumBoarding_Business", "business_location": "Icon_Premium_Business_Location",
+    "business_hours": "Icon_Premium_Business_Hours", "quick_replies": "Icon_Premium_Business_QuickReply",
+    "greeting_message": "Icon_Premium_Business_Greeting", "away_message": "Icon_Premium_Business_Away",
+    "business_bots": "Icon_Premium_Business_Bot", "business_intro": "Icon_Premium_Business_Intro",
+    "business_links": "Icon_Premium_Business_Links", "folder_tags": "Icon_Premium_Boarding_Tag",
+    "todo": "Icon_Premium_Boarding_Todo", "ai_compose": "Icon_PremiumBoarding_AI",
+    "rich_formatting": "Icon_Premium_Boarding_Article"
+]
+
+func perkIcon(id) = perkAssets()[id] == nil ? "" : "theme:" + perkAssets()[id]
+
+func premiumPerkColors() = [
+    "#ef6922ff", "#d6593eff", "#e95a2cff", "#e74e33ff", "#e54837ff", "#e3433cff", "#db374bff", "#cb3e6dff",
+    "#bc4395ff", "#ab4ac4ff", "#9b4fedff", "#7861ffff", "#8958ffff", "#676bffff", "#4e8aeaff", "#5b79ffff",
+    "#4492ffff", "#4397eaff", "#429bd5ff", "#41a6a5ff", "#3eb26dff", "#3dbd4aff", "#51c736ff", "#5ed429ff"
+]
+
+func businessPerkColors(monochrome) = monochrome
+    ? ["#7c7c7cff", "#868686ff", "#949494ff", "#8c8c8cff", "#a2a2a2ff", "#a8a8a8ff", "#7b7b7bff", "#818181ff"]
+    : ["#007affff", "#ac64f3ff", "#ef6922ff", "#e95d44ff", "#f2822aff", "#e79519ff", "#676bffff", "#5a78ffff"]
+
+component Perk(id, index, tint, separator) {
     let title = perks.perkTitle(id)
-    let detail = perks.perkInfo(id, data.limits)
-    ZStack {
-        HStack(spacing: 0) {
-            ZStack { Image("premium-boarding-perk:\(data.palette):\(index):\(id)").frame(width: 24, height: 24) }.padding(leading: 16, top: 12, trailing: 10).alignSelf(.top)
-            VStack(spacing: 4, alignment: .leading) {
-                HStack(spacing: 5, alignment: .top) {
-                    Text(title).font(size: 14, weight: .medium).color(.text)
-                    if contains(data.newPerks, id) { Image("icon.newBadge").padding(top: 1).accessibility(role: "none") }
-                }
-                Text(detail).font(size: 13).color(.secondary)
-            }.padding(top: 10, bottom: 10, trailing: 1).fillWidth()
-            ZStack { Image("icon.premiumGiftingPerkNext").frame(width: 7, height: 12) }.padding(trailing: 20)
-        }.fillWidth().pixelCenter("round")
-        if separator { RowSeparator(inset: 36).alignSelf(.bottom) }
-    }.pressColor(.secondary, opacity: 0.1).accessibility(title, role: "button", help: detail)
-        .id(id).onTap { premiumBoarding.openFeature(id, selectedMonths()) }
+    let detail = perks.perkInfo(id, boardingLimits())
+    PremiumPerkRow(title: title, detail: detail, icon: perkIcon(id), tint: tint, isNew: newPerk(id), separator: separator)
+        .accessibility(title, role: "button", help: detail)
+        .id(id).onTap { openPerk(id, selectedMonths(), true) }
 }
 
-component Perks(list) {
+component Perks(list, colors) {
+    let lastIndex = count(list) - 1
     Card(trailing: 0) {
         for id, i in list key id {
-            Perk(id: id, index: i, separator: i < count(list) - 1)
+            Perk(id: id, index: i, tint: count(colors) > 0 ? colors[min(i, count(colors) - 1)] : "accent", separator: i < lastIndex)
         }
     }
 }
@@ -215,9 +408,10 @@ component Content() {
     let periodCount = count(options)
     if periodCount > 0 && !data.isPremium {
         let offeredMonths = monthChoices(options)
+        let offers = count(offeredMonths) == periodCount ? options : map(offeredMonths, duration => find(options, p => p.months == duration))
         Card(trailing: 0) {
-            for p, i in options key p.months {
-                Period(p: p, last: i == periodCount - 1, offeredMonths: offeredMonths)
+            for p, i in offers key p.months {
+                Period(p: p, last: i == count(offeredMonths) - 1, offeredMonths: offeredMonths)
             }
         }
         SectionGap()
@@ -225,22 +419,22 @@ component Content() {
     let businessIds = business() ? perkIds(true) : []
     let premiumIds = standalone() ? [] : premiumPerks()
     if count(businessIds) > 0 {
-        Perks(list: businessIds)
+        Perks(list: businessIds, colors: businessPerkColors(data.monochrome == true))
         if data.source == "business" {
             SectionGap()
             Header(text: l10nPlural("PremiumBoarding.MoreBusinessHeader", count(premiumIds)))
         }
     }
     if !standalone() {
-        Perks(list: premiumIds)
+        Perks(list: premiumIds, colors: premiumPerkColors())
         if !data.isPremium {
-            Text(spans: data.status).font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).fillWidth()
-                .id("status").onLink { premiumBoarding.link("closed", url) }
+            RichLabel(spans: statusSpans(), role: .caption, tone: .muted).accessibility(role: "").padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).fillWidth()
+                .id("status").onLink { emit("headerLink", url) }
         } else {
             SectionGap()
             Header(text: upper(l10n("Premium.Boarding.About.Title")))
             Card(trailing: 0) {
-                Text(l10n("Premium.Boarding.About.Text")).font(size: 13).color(.text).markdown().padding(h: rowInset, v: 12).fillWidth().id("about")
+                Label(text: l10n("Premium.Boarding.About.Text"), role: .text).markdown().padding(h: rowInset, v: 12).fillWidth().id("about")
             }
             Footer(text: l10n("Premium.Boarding.About.Tos"))
         }
@@ -257,50 +451,38 @@ component Content() {
 
 component AcceptButton() {
     let title = buttonTitle(selected())
-    Button {
-        ZStack {
-            Text(title).font(size: 13, weight: .medium).color("white").lineLimit(1)
-            Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
-                .keyframes(x: [-330, 330, 330], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
-        }.frame(height: 40).fillWidth().pixelCenter()
-    }.frame(height: 40).fillWidth().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0])
-        .cornerRadius(20).clip().pressScale(1.03).pressOpacity(1).opacity(data.canPay || activateForFree() ? 1 : 0.7)
+    PremiumButton {
+        ButtonLoading(loading: accepting, color: "white") {
+            Label(text: title, role: .textMedium, tone: .onColor).lineLimit(1)
+        }
+    }.opacity(data.canPay || activateForFree() ? 1 : 0.7)
         .disabled(!(data.canPay || activateForFree())).accessibility(title, role: "button").id("accept")
         .onTap { emit("buy") }
 }
 
 component AcceptBar() {
-    ZStack(alignment: .topLeading) {
+    let bottom = atBottom()
+    PageLayer(role: bottom ? "page" : "card") {
         AcceptButton().margin(h: pageInset, top: 10, bottom: 10)
-        Divider().opacity(atBottom() ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
-    }.frame(height: 60).fillWidth().background(atBottom() ? "background" : "card").animation(duration: 0.2, curve: "easeOut").id("acceptbar")
+        Separator().opacity(bottom ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+    }.frame(height: 60).fillWidth().animation(duration: 0.2, curve: "easeOut").id("acceptbar")
 }
 
 component TopBar() {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0, alignment: .center) {
-                Text(l10n("Premium.Boarding.Title")).font(size: 15, weight: .medium).color(.text).lineLimit(1)
-            }.pixelCenter().frame(height: 50).fillWidth()
-            Divider().alignSelf(.bottom)
-        }.frame(height: 50).fillWidth().background(.card).opacity(titleShown() ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
-            .accessibility(role: "none").id("titlebar")
-        ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 18).margin(top: 7, leading: 10)
-            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
-            .onTap { premiumBoarding.back("closed") }
-    }.frame(height: 50).fillWidth()
+    let shown = titleShown()
+    PremiumBoardingTopBar(shown: shown)
 }
 
-func pageOpen() = data.page != nil
+func pageOpen() = feature != nil
 func shiftX() = pageOpen() ? -30 : 0
 func shiftDuration() = standalone() ? 0 : 0.4
-func pageMotion() = data.page.animated ? "slideRight/0.4/spring|slideRight/0.4/spring" : "none|slideRight/0.4/spring"
-func dimMotion() = data.page.animated ? "fade/0.35/easeOut|fade/0.35/easeOut" : "none|fade/0.35/easeOut"
+func pageMotion() = feature.animated ? "slideRight/0.4/spring|slideRight/0.4/spring" : "none|slideRight/0.4/spring"
+func dimMotion() = feature.animated ? "fade/0.35/easeOut|fade/0.35/easeOut" : "none|fade/0.35/easeOut"
 
 component FeaturePage() {
     ZStack(alignment: .topLeading) {
-        Rect().background(data.dim).fillWidth().fillHeight().transition(dimMotion()).id("page-dim").accessibility(role: "none")
-        Media("premiumBoarding:page").fillWidth().fillHeight().transition(pageMotion()).id("page").accessibility(role: "none")
+        ColorFill(color: data.dim) {}.fillWidth().fillHeight().transition(dimMotion()).id("page-dim").accessibility(role: "none")
+        Media("premiumBoarding:page", state: feature.button).fillWidth().fillHeight().transition(pageMotion()).id("page").accessibility(role: "none")
     }.fillWidth().fillHeight().aboveNatives()
 }
 

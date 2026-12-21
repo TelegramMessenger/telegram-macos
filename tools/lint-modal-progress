@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+
+HINT = "The full-window progress is deleted; loading shows inline in the control that started it, or in pendingToast when nothing on screen started it: docs/loom/design/guidelines.md 2.10, 2.11"
+SWIFT_ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
+EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/")
+
+
+class Pattern:
+    def __init__(self, name, needle, regex, suffix, scope=None):
+        self.name = name
+        self.needle = needle
+        self.regex = re.compile(regex)
+        self.suffix = suffix
+        self.scope = scope
+
+    def applies(self, path):
+        return path.endswith(self.suffix) and (self.scope is None or path.startswith(self.scope))
+
+
+PATTERNS = (
+    Pattern("showModalProgress", "showModalProgress", r"\bshowModalProgress\b", ".swift"),
+    Pattern("runModalProgress", "runModalProgress", r"\brunModalProgress\b", ".swift"),
+    Pattern("walletModalProgress", "walletModalProgress", r"\bwalletModalProgress\b", ".swift"),
+    Pattern("SettingsSaveOperation", "SettingsSaveOperation", r"\bSettingsSaveOperation\b", ".swift"),
+    Pattern("runStickerProgress", "runStickerProgress", r"\brunStickerProgress\b", ".swift"),
+    Pattern("withProgress", "withProgress", r"\bwithProgress\b", ".swift", "packages/CallsUI/"),
+    Pattern("ProgressModalExternal.presentProgress", "presentProgress", r"\bProgressModalExternal\s*\.\s*presentProgress\b", ".swift"),
+    Pattern("ui.progress", "ui.progress", r"\bui\.progress\b", ".loom"),
+)
+
+
+def linted(path):
+    if path.startswith(EXCLUDED):
+        return False
+    if path.endswith(".swift"):
+        return path.startswith(SWIFT_ROOTS) and "/Tests/" not in path and not path.endswith("Tests.swift")
+    if path.endswith(".loom"):
+        return not path.endswith((".test.loom", ".mock.loom"))
+    return False
+
+
+def scan(root):
+    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-n", "--null", "--no-color", "-F"]
+    for needle in sorted({p.needle for p in PATTERNS}):
+        command += ["-e", needle]
+    command += ["--"] + [r + "*.swift" for r in SWIFT_ROOTS] + ["*.loom"] + [":!" + e for e in EXCLUDED]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode not in (0, 1):
+        raise RuntimeError("git grep failed: " + result.stderr.decode("utf-8", "replace").strip())
+    uses = {}
+    for record in result.stdout.decode("utf-8", "replace").split("\n"):
+        parts = record.split("\0", 2)
+        if len(parts) != 3 or not linted(parts[0]):
+            continue
+        path, number, text = parts
+        for pattern in PATTERNS:
+            if not pattern.applies(path):
+                continue
+            for _ in pattern.regex.finditer(text):
+                uses.setdefault(path, {}).setdefault(pattern.name, []).append((int(number), text.strip()))
+    return uses
+
+
+def totals_of(uses):
+    totals = {p.name: 0 for p in PATTERNS}
+    for found in uses.values():
+        for name, lines in found.items():
+            totals[name] += len(lines)
+    return totals
+
+
+def print_human(uses, seconds, ci):
+    totals = totals_of(uses)
+    total = sum(totals.values())
+    if not ci:
+        print(f"lint-modal-progress: {total} uses in {len(uses)} files in {seconds:.2f} s")
+        for pattern in PATTERNS:
+            where = f" ({pattern.scope.rstrip('/')})" if pattern.scope else ""
+            print(f"  {pattern.name + where:<48} {totals[pattern.name]:>4}")
+    print(f"modal progress: {total} uses (allowed 0)")
+    if total == 0:
+        print("modal progress ok")
+        return
+    print("\nFull-window progress uses:")
+    for path in sorted(uses):
+        for name in sorted(uses[path]):
+            for number, text in sorted(set(uses[path][name])):
+                print(f"  {path}:{number}: [{name}] {text[:140]}")
+    print(HINT)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="tools/lint-modal-progress",
+                                     description="Full-window modal progress (showModalProgress, its wrappers, Loom's ui.progress) is deleted; any use fails")
+    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), help="repository root (default: this checkout)")
+    parser.add_argument("--ci", action="store_true", help="terse output; exit 1 on any use")
+    parser.add_argument("--json", action="store_true", help="machine-readable summary")
+    args = parser.parse_args(argv)
+    root = os.path.abspath(args.root)
+    started = time.time()
+    try:
+        uses = scan(root)
+    except RuntimeError as error:
+        print(f"error: {error}")
+        return 1
+    seconds = time.time() - started
+    totals = totals_of(uses)
+    total = sum(totals.values())
+    if args.json:
+        json.dump({"total": total, "allowed": 0, "files": len(uses),
+                   "patterns": {name: {"uses": count} for name, count in totals.items()},
+                   "uses": [{"path": path, "pattern": name, "line": number}
+                            for path in sorted(uses) for name in sorted(uses[path])
+                            for number, _ in sorted(set(uses[path][name]))],
+                   "hint": HINT, "seconds": round(seconds, 3)}, sys.stdout, indent=2)
+        print()
+    else:
+        print_human(uses, seconds, args.ci)
+    return 1 if total else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

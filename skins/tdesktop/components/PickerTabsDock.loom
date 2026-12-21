@@ -1,0 +1,8 @@
+component PickerTabsDock() {
+    VStack(spacing: 0) {
+        slot tabs {}
+        ZStack {
+            slot pages {}
+        }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
+}

@@ -1,0 +1,54 @@
+test "done with an empty name shakes the name field" {
+    scenario("new")
+    expect(element("newHeader").exists == (!leadingFolderIcon()))
+    expect(!leadingFolderIcon() || element("folderIcon").frame.width == 44)
+    expect(!leadingFolderIcon() || element("folderIcon").frame.x == 22)
+    expect(!leadingFolderIcon() || element("name").frame.x == 82)
+    expect(!leadingFolderIcon() || element("name").frame.width == 268)
+    expect(!leadingFolderIcon() || element("toggleNameAnimation").frame.x + element("toggleNameAnimation").frame.width == 378)
+    expect(!leadingFolderIcon() || element("toggleNameAnimation").frame.y + element("toggleNameAnimation").frame.height <= element("name").frame.y - 3)
+    handle("done")
+    expectCall("ui.shake", args: ["name"], count: 1)
+}
+
+test "show more reveals the hidden chats" {
+    scenario("many")
+    expect(!element("inc.311").exists)
+    tap("showAllInclude")
+    expect(element("inc.311").exists)
+}
+
+test "the avatar button removes an included chat" {
+    tap("inc.101.remove")
+    expectCall("folderEditor.removeInclude", args: ["101"], count: 1)
+    tap("exc.201")
+    expectCall("folderEditor.openPeer", args: ["201"], count: 1)
+}
+
+test "a Premium folder accepts a colour from the palette" {
+    tap("color.3")
+    expectCall("folderEditor.setColor", args: [3], count: 1)
+    expectCall("ui.alert", count: 0)
+}
+
+test "a colour without Premium asks to upgrade" {
+    scenario("loadingLinks")
+    tap("color.3")
+    expectCall("ui.alert", count: 1)
+    expectCall("folderEditor.setColor", count: 0)
+}
+
+test "a shared folder has no excluded chats section" {
+    scenario("shared")
+    expect(!element("addExclude").exists)
+    expect(element("addInclude").exists)
+    tap("shareInvite")
+    expectCall("folderEditor.createInviteLink", count: 0)
+}
+
+test "folder name controls keep their separate actions" {
+    tap("toggleNameAnimation")
+    expectCall("folderEditor.toggleNameAnimation", count: 1)
+    tap("folderIcon")
+    expectCall("folderEditor.pickIcon", args: ["folderIcon"], count: 1)
+}

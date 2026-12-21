@@ -1,0 +1,3 @@
+component PickerClip() {
+    ZStack { content }.cornerRadius(8).clip()
+}

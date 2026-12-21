@@ -1,13 +1,15 @@
 import Cocoa
+import InlineStickerLayer
+import InputTextView
+import ChatModeTypes
 import LoomCore
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
-import TelegramMediaUtils
 import TelegramTheme
 import TelegramUtils
-import TGUIKit
 
 extension ChatLoomDrawnWebpage {
     static func addArticleStatus(_ layout: WPArticleLayout, image: TelegramMediaImage, frame: CGRect, token: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
@@ -17,10 +19,10 @@ extension ChatLoomDrawnWebpage {
             layout.context.account.postbox.mediaBox.resourceStatus(representation.resource, approximateSynchronousValue: false)
                 |> map { ChatLoomDrawnRichSnapshot(articleStatus($0)) }
         }
-        let spinner = ChatMediaUIHooks.isExternalVideoPlayable(layout.content) && ChatLoomDrawnRichStatus.snapshot("article:video:\(token)", item: item) {
-            ChatMediaUIHooks.externalVideoIsFetching(layout.content)
-                |> map { fetching in
-                    if fetching { return ChatLoomDrawnRichSnapshot(.Fetching(isActive: true, progress: 0)) }
+        let spinner = ExternalVideoLoader.isPlayable(layout.content) && ChatLoomDrawnRichStatus.snapshot("article:video:\(token)", item: item) {
+            (sharedVideoLoader.status(for: layout.content) |> `catch` { _ in .single(nil) })
+                |> map { status in
+                    if case .fetching? = status { return ChatLoomDrawnRichSnapshot(.Fetching(isActive: true, progress: 0)) }
                     return ChatLoomDrawnRichSnapshot(.Local)
                 }
         }.map {
@@ -36,7 +38,7 @@ extension ChatLoomDrawnWebpage {
                 guard let radial = articleRadial(status) else { return false }
                 guard chrome.element(ChatLoomDrawnRichMediaStatus.dark(articleStatusID, radial, frame: rect)) else { return false }
             case .Local:
-                if !spinner, layout.isFullImageSize, let icon = ChatMediaUIHooks.externalVideoPlayIcon(layout.content) {
+                if !spinner, layout.isFullImageSize, let icon = ExternalVideoLoader.playIcon(layout.content) {
                     let iconFrame = frame.focus(icon.backingSize).offsetBy(dx: frame.minX, dy: frame.minY)
                     guard chrome.element(ChatLoomDrawnGeneratedImages.element("wpPlay", icon, iconFrame)) else { return false }
                 }
@@ -74,16 +76,6 @@ extension ChatLoomDrawnWebpage {
         }
     }
 
-    static func staticSticker(_ file: TelegramMediaFile, id: String, frame: CGRect, account: Account, small: Bool) -> ChatLoomDrawnElement {
-        let dimensions = file.dimensions?.size.aspectFitted(frame.size) ?? frame.size
-        let reference = stickerPackFileReference(file)
-        let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: dimensions, boundingSize: frame.size, intrinsicInsets: NSEdgeInsets())
-        let name = store("\(imagePrefix)sticker:\(file.resource.id.stringRepresentation):\(argumentsToken(arguments))", .transform(signal: { scale in
-            chatMessageSticker(postbox: account.postbox, file: reference, small: small, scale: scale, fetched: true)
-        }, arguments: arguments))
-        return .source(id, name, frame, mode: "stretch")
-    }
-
     static func addStickerPreview(_ layout: WPArticleLayout, frame: CGRect, token: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         if let id = layout.aiTextStyleEmojiFileId {
             let rect = CGRect(origin: frame.origin, size: CGSize(width: 50, height: 50))
@@ -116,6 +108,11 @@ extension ChatLoomDrawnWebpage {
         return .init(text: L.chat.linkPreviewAuctionFinished, live: false)
     }
 
+    static func auctionInfo(title: String, availability: String) -> ChatTextSpans {
+        ChatTextSpans(segments: [.init(title, font: .medium(.text)), .init("\n", font: .normal(.text)),
+                                 .init(availability, color: NSColor.white.withAlphaComponent(0.7), font: .normal(.small))], color: .white, font: .medium(.text))
+    }
+
     static func addAuction(_ layout: WPArticleLayout, attribute: TelegramMediaWebpageGiftAuctionAttribute, frame: CGRect, token: String,
                            to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let gift = attribute.gift.generic
@@ -140,9 +137,8 @@ extension ChatLoomDrawnWebpage {
             }
         }
         let font = NSFont.normal(.small)
-        let timeoutLayout = TextViewLayout(.initialize(string: timeout, color: .white, font: font), alignment: .center)
-        timeoutLayout.measure(width: .greatestFiniteMagnitude)
-        let pill = CGRect(x: frame.minX + 5, y: frame.minY + 5, width: timeoutLayout.layoutSize.width + 8, height: timeoutLayout.layoutSize.height + 4)
+        let timeoutSize = TelegramTextLayout(LoomCoreTextBackend.Label(timeout, font: font, color: .white), width: .greatestFiniteMagnitude).size
+        let pill = CGRect(x: frame.minX + 5, y: frame.minY + 5, width: timeoutSize.width + 8, height: timeoutSize.height + 4)
         var label = ChatLoomDrawnElement.rect("wpAuctionTime", pill, color: .blackTransparent, radius: pill.height / 2)
         label.custom = "wpAuctionTime"
         label.extra = ["title": .string(timeout), "fs": .double(font.pointSize)]
@@ -161,14 +157,9 @@ extension ChatLoomDrawnWebpage {
             guard chrome.element(element) else { return false }
         }
 
-        let text = NSMutableAttributedString()
-        text.append(string: gift?.title ?? "", color: NSColor.white, font: .medium(.text))
-        text.append(string: "\n")
         let availability = gift?.soldOut != nil ? L.chat.linkPreviewAuctionSoldOut
             : L.gifting.starGiftBadgeRemaining(Int(gift?.availability?.remains ?? 0))
-        text.append(string: availability, color: NSColor.white.withAlphaComponent(0.7), font: .normal(.small))
-        let info = TextViewLayout(text, alignment: .center)
-        info.measure(width: .greatestFiniteMagnitude)
+        let info = auctionInfo(title: gift?.title ?? "", availability: availability).paragraph.layout(width: .greatestFiniteMagnitude, alignment: .center)
         return chrome.add("wpAuctionInfo", info, at: CGPoint(x: frame.midX - round(info.layoutSize.width / 2),
                                                              y: frame.maxY - 10 - info.layoutSize.height)) != nil
     }

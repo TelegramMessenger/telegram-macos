@@ -1,12 +1,26 @@
-import Cocoa
-import HostedRows
-import TGUIKit
-import TelegramContext
-import Localization
+import Foundation
+import InputDataUI
+import LoomCore
+import SwiftSignalKit
 
-class PeerMediaBlockRowItem<Context: AccountContextProtocol>: PeerInfoRowItem, PeerInfoMediaPaneRow {
+enum PeerInfoMediaLayout {
+    private static let planner: Atomic<LoomLayoutPlan> = {
+        let source = LoomScreenSource.bundled(id: "peerinfo.root", bundle: .module)
+        guard let document = try? source.bundledDocument() else { preconditionFailure("Missing peerinfo.root") }
+        return Atomic(value: LoomLayoutPlan(document: document))
+    }()
+
+    static func pane(height: CGFloat = 0, shown: Bool = true, top: CGFloat = 0, offset: CGFloat = 0, navigation: CGFloat? = nil) -> LoomRecord {
+        planner.with { $0.evaluate("mediaPane", [.double(height), .bool(shown), .double(top), .double(offset), navigation.map { .double($0) } ?? .null]) }
+    }
+}
+
+final class PeerMediaBlockRowItem: PeerInfoRowItem {
     let controller: any PeerMediaProfileBlock
     let isMediaVisible: Bool
+    var directory: LoomRecord?
+    var previews: [PeerMediaTabsGift] = []
+    var openDirectory: ((Int) -> Void)?
 
     init(_ initialSize: NSSize, stableId: AnyHashable, controller: any PeerMediaProfileBlock, isVisible: Bool, viewType: PeerInfoViewType) {
         self.controller = controller
@@ -19,15 +33,7 @@ class PeerMediaBlockRowItem<Context: AccountContextProtocol>: PeerInfoRowItem, P
     }
 
     override var height: CGFloat {
-        guard isMediaVisible else {
-            return 1
-        }
-        return max(1, (scrollHost?.peerInfoViewportHeight ?? initialSize.height) - PeerInfoLoomPage.mediaPaneTopInset)
-    }
-
-    override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
-        _ = super.makeSize(width, oldWidth: oldWidth)
-        return true
+        directory?.dimension("height") ?? PeerInfoMediaLayout.pane(height: scrollHost?.bounds.height ?? initialSize.height, shown: isMediaVisible).dimension("height")
     }
 
     override var accessibilityLabel: String? {
@@ -36,15 +42,5 @@ class PeerMediaBlockRowItem<Context: AccountContextProtocol>: PeerInfoRowItem, P
 
     override var accessibilityIsSpacer: Bool {
         return !isMediaVisible
-    }
-
-    override func viewClass() -> AnyClass {
-        return PeerMediaBlockRowView.self
-    }
-}
-
-private final class PeerMediaBlockRowView: HostedRowView {
-    override var backdorColor: NSColor {
-        return .clear
     }
 }

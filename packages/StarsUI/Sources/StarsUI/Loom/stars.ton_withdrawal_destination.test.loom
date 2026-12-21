@@ -1,0 +1,9 @@
+test "the chosen destination is withdrawn to" {
+    expectCall("payments.withdrawRevenue", count: 0)
+    tap("fragment")
+    expect(state("selected") == "fragment")
+    handle("primary")
+    expectCall("payments.withdrawRevenue", args: ["fragment"], count: 1)
+    tap("wallet")
+    expect(state("selected") == "wallet")
+}

@@ -1,0 +1,3 @@
+component WalletRecipientCardFrame(height) {
+    HStack(spacing: 0) { content }.pixelCenter().frame(height: height).fillWidth().background(.surface).cornerRadius(height / 2).clip()
+}

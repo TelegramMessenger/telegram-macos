@@ -1,4 +1,3 @@
-import chatHeader
 import "./chat.header.part.search.loom"
 
 meta background = "clear"
@@ -6,7 +5,8 @@ meta acceptsFocus = false
 meta structuralAnimation = 0.2
 meta widthState = "width"
 
+state pinnedOrder = nil
 state width = 380
-state panel = ["toggle": "", "toggleW": 0, "toggleH": 0, "items": []] from chatHeader.panel()
+state panel = ["items": []]
 
-HeaderMonoforum(p: panel, width: width, ns: "")
+HeaderMonoforum(p: panel, width: width, ns: "", pinnedOrder: $pinnedOrder)

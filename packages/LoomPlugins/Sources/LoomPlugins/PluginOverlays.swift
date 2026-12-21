@@ -1,43 +1,28 @@
+import PlatformServices
 import AppKit
 import LoomCompilerXPC
 import LoomCore
 import LoomUI
 
 public enum LoomPluginOverlayTarget: Hashable, CustomStringConvertible {
-    case window
-    case chat
-    case chatList
-    case leftColumn
-    case rightColumn
-    case profile
-    case screen(String)
+    case window, chat, chatList, leftColumn, rightColumn, profile, screen(String)
+
+    private static let named: [(String, Self)] = [
+        ("window", .window), ("chat", .chat), ("chatList", .chatList),
+        ("leftColumn", .leftColumn), ("rightColumn", .rightColumn), ("profile", .profile)
+    ]
 
     public init?(_ raw: String) {
-        switch raw {
-        case "window": self = .window
-        case "chat": self = .chat
-        case "chatList": self = .chatList
-        case "leftColumn": self = .leftColumn
-        case "rightColumn": self = .rightColumn
-        case "profile": self = .profile
-        default:
-            guard raw.hasPrefix("screen:") else { return nil }
-            let id = String(raw.dropFirst(7))
-            guard Self.isScreenID(id) else { return nil }
-            self = .screen(id)
-        }
+        if let match = Self.named.first(where: { $0.0 == raw })?.1 { self = match; return }
+        guard raw.hasPrefix("screen:") else { return nil }
+        let id = String(raw.dropFirst(7))
+        guard Self.isScreenID(id) else { return nil }
+        self = .screen(id)
     }
 
     public var description: String {
-        switch self {
-        case .window: return "window"
-        case .chat: return "chat"
-        case .chatList: return "chatList"
-        case .leftColumn: return "leftColumn"
-        case .rightColumn: return "rightColumn"
-        case .profile: return "profile"
-        case let .screen(id): return "screen:" + id
-        }
+        if case let .screen(id) = self { return "screen:" + id }
+        return Self.named.first { $0.1 == self }?.0 ?? ""
     }
 
     public static let documented: [(target: String, covers: String)] = [
@@ -49,10 +34,6 @@ public enum LoomPluginOverlayTarget: Hashable, CustomStringConvertible {
         ("profile", "the open profile; context.peerId is that peer"),
         ("screen:<screen id>", "one Telegram screen or modal by id, for example screen:audio.profileplayer (the music player)")
     ]
-
-    public static var documentedText: String {
-        documented.map { "\"\($0.target)\" covers \($0.covers)" }.joined(separator: "; ")
-    }
 
     static func isScreenID(_ id: String) -> Bool {
         let bytes = id.utf8
@@ -214,8 +195,9 @@ public final class LoomPluginOverlayView: NSView {
     private(set) var items: [Item] = []
     public private(set) var paused = false
     public private(set) var exclusions: [NSRect] = []
-    var reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    var reducesMotion: () -> Bool = { Platform.current.accessibility.reduceMotion }
     var windowVisible: (NSWindow) -> Bool = { $0.isVisible && $0.occlusionState.contains(.visible) }
+    private var displayObservation: PlatformObservation?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
     override init(frame frameRect: NSRect) {
@@ -231,8 +213,6 @@ public final class LoomPluginOverlayView: NSView {
         unobserve()
         if let superviewFrame { NotificationCenter.default.removeObserver(superviewFrame) }
     }
-
-    public var pluginViews: [LoomView] { items.map(\.view) }
 
     func exclude(_ rects: [NSRect]) {
         let visible = rects.map { $0.intersection(bounds) }.filter { !$0.isEmpty }
@@ -406,13 +386,16 @@ public final class LoomPluginOverlayView: NSView {
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
             observers.append((center, center.addObserver(forName: name, object: window, queue: .main, using: update)))
         }
-        let workspace = NSWorkspace.shared.notificationCenter
-        observers.append((workspace, workspace.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main, using: update)))
+        displayObservation = Platform.current.accessibility.observeDisplayOptions { [weak self] in
+            self?.updateActivity()
+        }
     }
 
     private func unobserve() {
         for (center, token) in observers { center.removeObserver(token) }
         observers.removeAll()
+        displayObservation?.cancel()
+        displayObservation = nil
     }
 }
 
@@ -423,30 +406,28 @@ public struct LoomPluginOverlayPlacement {
     public let payload: Value?
 
     public init(target: LoomPluginOverlayTarget, container: NSView, peer: LoomPluginPeer? = nil, payload: Value? = nil) {
-        self.target = target
-        self.container = container
-        self.peer = peer
-        self.payload = payload
+        self.target = target; self.container = container; self.peer = peer; self.payload = payload
     }
 }
 
 public final class LoomPluginOverlays {
     private final class Attachment {
-        weak var container: NSView?
-        let target: LoomPluginOverlayTarget
-        var peer: LoomPluginPeer?
-        var payload: Value?
+        private(set) var placement: LoomPluginOverlayPlacement
         let view: LoomPluginOverlayView
 
-        init(container: NSView, target: LoomPluginOverlayTarget, peer: LoomPluginPeer?, payload: Value?) {
-            self.container = container
-            self.target = target
-            self.peer = peer
-            self.payload = payload
-            view = LoomPluginOverlayView(frame: container.bounds)
+        init(placement: LoomPluginOverlayPlacement, frame: NSRect) {
+            self.placement = placement
+            view = LoomPluginOverlayView(frame: frame)
         }
 
-        var context: LoomPluginContext { .overlay(target, peer: peer, payload: payload) }
+        func update(_ next: LoomPluginOverlayPlacement) {
+            guard placement.peer != next.peer || placement.payload != next.payload else { return }
+            placement = next
+            let context = self.context
+            for item in view.items { item.session.reinvoke(context) }
+        }
+
+        var context: LoomPluginContext { .overlay(placement.target, peer: placement.peer, payload: placement.payload) }
     }
 
     private let runtime: LoomPluginRuntime
@@ -458,102 +439,61 @@ public final class LoomPluginOverlays {
     public var visibleTargets: (() -> [LoomPluginOverlayPlacement])?
 
     public init(runtime: LoomPluginRuntime, theme: @escaping () -> LoomTheme, locale: @escaping () -> Locale = { .current }) {
-        self.runtime = runtime
-        self.theme = theme
-        self.locale = locale
+        self.runtime = runtime; self.theme = theme; self.locale = locale
         runtime.composerLayoutChanged = { [weak self] in self?.excludeComposers() }
     }
 
     func excludeComposers() {
         for attachment in attachments {
             let view = attachment.view
-            guard let window = view.window else {
-                view.exclude([])
-                continue
-            }
-            view.exclude(runtime.composerFrames(in: window).map { view.convert($0, from: nil) })
+            view.exclude(view.window.map { runtime.composerFrames(in: $0).map { view.convert($0, from: nil) } } ?? [])
         }
     }
 
     deinit { detachAll() }
 
-    public func wants(_ target: LoomPluginOverlayTarget) -> Bool {
-        !runtime.overlays(target).isEmpty
-    }
+    public func wants(_ target: LoomPluginOverlayTarget) -> Bool { !runtime.overlays(target).isEmpty }
 
     @discardableResult
     public func attach(_ target: LoomPluginOverlayTarget, peer: LoomPluginPeer? = nil, payload: Value? = nil, to container: NSView) -> LoomPluginOverlayView? {
-        prune()
-        let payload = payload.flatMap(Self.sanitized)
-        if let existing = attachments.first(where: { $0.container === container }) {
-            guard existing.target == target else {
-                detach(from: container)
-                return attach(target, peer: peer, payload: payload, to: container)
-            }
-            let changed = existing.peer != peer || existing.payload != payload
-            existing.peer = peer
-            existing.payload = payload
-            if changed { reinvoke(existing) }
-            sync(existing)
-            return existing.view.superview == nil ? nil : existing.view
+        removeAttachments { placement in
+            guard let current = placement.container else { return true }
+            return current === container && placement.target != target
         }
-        let attachment = Attachment(container: container, target: target, peer: peer, payload: payload)
-        configure?(attachment.view)
-        attachments.append(attachment)
+        let placement = LoomPluginOverlayPlacement(target: target, container: container, peer: peer, payload: payload.flatMap(Self.sanitized))
+        let attachment: Attachment
+        if let existing = attachments.first(where: { $0.placement.container === container }) {
+            attachment = existing
+            existing.update(placement)
+        } else {
+            attachment = Attachment(placement: placement, frame: container.bounds)
+            configure?(attachment.view)
+            attachments.append(attachment)
+        }
         sync(attachment)
         return attachment.view.superview == nil ? nil : attachment.view
     }
 
     public func showContext(_ target: LoomPluginOverlayTarget?, peer: LoomPluginPeer?, in container: NSView?) {
-        if let previous = contextPlacement?.container, previous !== container {
-            detach(from: previous)
-        }
-        guard let target, let container else {
-            contextPlacement = nil
-            return
-        }
+        if let previous = contextPlacement?.container, previous !== container { detach(from: previous) }
+        guard let target, let container else { contextPlacement = nil; return }
         contextPlacement = LoomPluginOverlayPlacement(target: target, container: container, peer: peer)
-        if wants(target) {
-            attach(target, peer: peer, to: container)
-        } else {
-            detach(from: container)
-        }
+        if wants(target) { attach(target, peer: peer, to: container) } else { detach(from: container) }
     }
 
     public func update(payload: Value?, for container: NSView) {
-        guard let attachment = attachments.first(where: { $0.container === container }) else { return }
-        let payload = payload.flatMap(Self.sanitized)
-        guard attachment.payload != payload else { return }
-        attachment.payload = payload
-        reinvoke(attachment)
+        guard let attachment = attachments.first(where: { $0.placement.container === container }) else { return }
+        let placement = attachment.placement
+        attachment.update(.init(target: placement.target, container: container, peer: placement.peer, payload: payload.flatMap(Self.sanitized)))
     }
 
-    public func detach(from container: NSView) {
-        let removed = attachments.filter { $0.container === container || $0.container == nil }
-        attachments.removeAll { $0.container === container || $0.container == nil }
-        for attachment in removed { close(attachment) }
-    }
-
-    public func detach(_ target: LoomPluginOverlayTarget) {
-        let removed = attachments.filter { $0.target == target }
-        attachments.removeAll { $0.target == target }
-        for attachment in removed { close(attachment) }
-    }
-
-    public func detachAll() {
-        let removed = attachments
-        attachments.removeAll()
-        for attachment in removed { close(attachment) }
-    }
+    public func detach(from container: NSView) { removeAttachments { $0.container === container || $0.container == nil } }
+    public func detachAll() { removeAttachments { _ in true } }
 
     public func refresh() {
-        prune()
-        let hidden = attachments.filter { $0.container?.window == nil }
-        attachments.removeAll { $0.container?.window == nil }
-        for attachment in hidden { close(attachment) }
+        removeAttachments { $0.container?.window == nil }
         for placement in visibleTargets?() ?? [] {
-            guard let container = placement.container else { continue }
-            attach(placement.target, peer: placement.peer, payload: placement.payload, to: container)
+            if let container = placement.container { attach(placement.target, peer: placement.peer, payload: placement.payload, to: container) }
         }
         if let placement = contextPlacement, let container = placement.container, container.window != nil {
             attach(placement.target, peer: placement.peer, to: container)
@@ -564,18 +504,8 @@ public final class LoomPluginOverlays {
     public func updateTheme() {
         let current = theme()
         for attachment in attachments {
-            for item in attachment.view.items {
-                item.view.update(theme: item.session.uiContext(theme: current))
-            }
+            for item in attachment.view.items { item.view.update(theme: item.session.uiContext(theme: current)) }
         }
-    }
-
-    public func overlay(in container: NSView) -> LoomPluginOverlayView? {
-        attachments.first { $0.container === container }?.view
-    }
-
-    public var attachedTargets: [LoomPluginOverlayTarget] {
-        attachments.filter { $0.container != nil && $0.view.superview != nil }.map(\.target)
     }
 
     static func sanitized(_ value: Value) -> Value? {
@@ -583,40 +513,31 @@ public final class LoomPluginOverlays {
         var fields: [String: Value] = [:]
         for (key, item) in record where fields.count < LoomPluginLimits.overlayPayloadFields && LoomPluginManifest.identifier(key.lowercased()) {
             switch item {
-            case let .string(text):
-                var bytes = text.utf8.prefix(LoomPluginLimits.overlayPayloadTextBytes)
-                while !bytes.isEmpty && String(bytes: bytes, encoding: .utf8) == nil { bytes = bytes.dropLast() }
-                fields[key] = .string(String(decoding: bytes, as: UTF8.self))
-            case .bool, .int:
-                fields[key] = item
-            case let .double(number) where number.isFinite:
-                fields[key] = item
-            default:
-                continue
+            case let .string(text): fields[key] = .string(text.truncatedUTF8(LoomPluginLimits.overlayPayloadTextBytes))
+            case .bool, .int: fields[key] = item
+            case let .double(number) where number.isFinite: fields[key] = item
+            default: continue
             }
         }
         return fields.isEmpty ? nil : .record(LoomRecord(fields))
     }
 
-    private func prune() {
-        let stale = attachments.filter { $0.container == nil }
-        attachments.removeAll { $0.container == nil }
-        for attachment in stale { close(attachment) }
-    }
-
-    private func close(_ attachment: Attachment) {
-        attachment.view.cancelAll()
-        attachment.view.removeFromSuperview()
-    }
-
-    private func reinvoke(_ attachment: Attachment) {
-        let context = attachment.context
-        for item in attachment.view.items { item.session.reinvoke(context) }
+    private func removeAttachments(where predicate: (LoomPluginOverlayPlacement) -> Bool) {
+        var removed: [Attachment] = []
+        attachments.removeAll { attachment in
+            guard predicate(attachment.placement) else { return false }
+            removed.append(attachment)
+            return true
+        }
+        for attachment in removed {
+            attachment.view.cancelAll()
+            attachment.view.removeFromSuperview()
+        }
     }
 
     private func sync(_ attachment: Attachment) {
-        guard let container = attachment.container else { return }
-        let items = runtime.overlays(attachment.target)
+        guard let container = attachment.placement.container else { return }
+        let items = runtime.overlays(attachment.placement.target)
         let wanted = Set(items.map { $0.pluginID + ":" + $0.entryID })
         for item in attachment.view.items where !wanted.contains(item.key) || !item.session.active ||
             runtime.registry.record(item.session.id)?.digest != item.session.digest {

@@ -1,0 +1,297 @@
+{
+  "width": 420,
+  "height": 380,
+  "state": {
+    "motionStyle": {"resize": 0.2, "resizeCurve": "easeOut", "fade": 0.15, "dismiss": 0.25, "reveal": 0.4, "dimCurve": "easeOut", "startAlpha": 0.1},
+    "w": 380,
+    "h": 300,
+    "radius": 20,
+    "header": {
+      "title": "Edit Folder",
+      "subtitle": "",
+      "left": {
+        "kind": "chrome",
+        "image": "modal.left",
+        "label": "Close",
+        "width": 36,
+        "title": "",
+        "glass": null,
+        "close": true
+      },
+      "right": null,
+      "badge": null
+    },
+    "footer": {
+      "accept": "Save",
+      "subtitle": "",
+      "label": "Save",
+      "busyLabel": "",
+      "enabled": true,
+      "hidden": false,
+      "loading": false,
+      "destructive": false,
+      "image": "",
+      "imageInset": 0,
+      "imageTrailing": false,
+      "shadow": false,
+      "cancel": "",
+      "cancelColor": "accent",
+      "cancelStyle": "glass",
+      "glass": null,
+      "cancelLeft": false,
+      "layout": "plain",
+      "height": 56,
+      "inset": 0,
+      "extra": "",
+      "extraEnabled": true,
+      "border": false,
+      "flowsBehind": false,
+      "contentMask": false,
+      "showsShadow": false,
+      "footerView": false,
+      "footerWidth": 0,
+      "footerHeight": 0
+    },
+    "active": true,
+    "cancelTitle": "Cancel"
+  },
+  "scenarios": {
+    "cancel": {
+      "state": {
+        "footer": {
+          "accept": "Save",
+          "subtitle": "",
+          "label": "Save",
+          "busyLabel": "",
+          "enabled": true,
+          "hidden": false,
+          "loading": false,
+          "destructive": false,
+          "image": "",
+          "imageInset": 0,
+          "imageTrailing": false,
+          "shadow": false,
+          "cancel": "Cancel",
+          "cancelColor": "accent",
+          "cancelStyle": "glass",
+          "glass": null,
+          "cancelLeft": false,
+          "layout": "plain",
+          "height": 56,
+          "inset": 0,
+          "extra": "",
+          "extraEnabled": true,
+          "border": false,
+          "flowsBehind": false,
+          "contentMask": false,
+          "showsShadow": false,
+          "footerView": false,
+          "footerWidth": 0,
+          "footerHeight": 0
+        }
+      }
+    },
+    "flowing": {
+      "state": {
+        "footer": {
+          "accept": "Save",
+          "subtitle": "",
+          "label": "Save",
+          "busyLabel": "",
+          "enabled": true,
+          "hidden": false,
+          "loading": false,
+          "destructive": false,
+          "image": "",
+          "imageInset": 0,
+          "imageTrailing": false,
+          "shadow": false,
+          "cancel": "Cancel",
+          "cancelColor": "accent",
+          "cancelStyle": "glass",
+          "glass": null,
+          "cancelLeft": false,
+          "layout": "plain",
+          "height": 56,
+          "inset": 0,
+          "extra": "",
+          "extraEnabled": true,
+          "border": false,
+          "flowsBehind": true,
+          "contentMask": true,
+          "showsShadow": true,
+          "footerView": false,
+          "footerWidth": 0,
+          "footerHeight": 0
+        }
+      }
+    },
+    "destructive": {
+      "state": {
+        "footer": {
+          "accept": "Delete",
+          "subtitle": "",
+          "label": "Delete",
+          "busyLabel": "",
+          "enabled": true,
+          "hidden": false,
+          "loading": false,
+          "destructive": true,
+          "image": "",
+          "imageInset": 0,
+          "imageTrailing": false,
+          "shadow": false,
+          "cancel": "Cancel",
+          "cancelColor": "accent",
+          "cancelStyle": "glass",
+          "glass": null,
+          "cancelLeft": false,
+          "layout": "plain",
+          "height": 56,
+          "inset": 0,
+          "extra": "",
+          "extraEnabled": true,
+          "border": false,
+          "flowsBehind": false,
+          "contentMask": false,
+          "showsShadow": false,
+          "footerView": false,
+          "footerWidth": 0,
+          "footerHeight": 0
+        }
+      }
+    },
+    "back": {
+      "state": {
+        "header": {
+          "title": "Members",
+          "subtitle": "12 members",
+          "left": {
+            "kind": "chrome",
+            "image": "modal.left",
+            "label": "Back",
+            "width": 36,
+            "title": "",
+            "glass": null,
+            "close": false
+          },
+          "right": {
+            "kind": "text",
+            "title": "Done",
+            "label": "Done",
+            "width": 0,
+            "glass": null,
+            "close": false
+          },
+          "badge": null
+        }
+      }
+    },
+    "single": {
+      "state": {
+        "footer": {
+          "accept": "Save",
+          "subtitle": "",
+          "label": "Save",
+          "busyLabel": "",
+          "enabled": true,
+          "hidden": false,
+          "loading": false,
+          "destructive": false,
+          "image": "",
+          "imageInset": 0,
+          "imageTrailing": false,
+          "shadow": false,
+          "cancel": "",
+          "cancelColor": "accent",
+          "cancelStyle": "glass",
+          "glass": null,
+          "cancelLeft": false,
+          "layout": "single",
+          "height": 68,
+          "inset": 14,
+          "extra": "",
+          "extraEnabled": true,
+          "border": false,
+          "flowsBehind": false,
+          "contentMask": false,
+          "showsShadow": false,
+          "footerView": false,
+          "footerWidth": 0,
+          "footerHeight": 0
+        }
+      }
+    },
+    "glass": {
+      "state": {
+        "footer": {
+          "accept": "Save",
+          "subtitle": "",
+          "label": "Save",
+          "busyLabel": "",
+          "enabled": true,
+          "hidden": false,
+          "loading": false,
+          "destructive": false,
+          "image": "",
+          "imageInset": 0,
+          "imageTrailing": false,
+          "shadow": false,
+          "cancel": "Cancel",
+          "cancelColor": "accent",
+          "cancelStyle": "glass",
+          "glass": null,
+          "cancelLeft": false,
+          "layout": "glass",
+          "height": 68,
+          "inset": 0,
+          "extra": "",
+          "extraEnabled": true,
+          "border": false,
+          "flowsBehind": false,
+          "contentMask": false,
+          "showsShadow": false,
+          "footerView": false,
+          "footerWidth": 0,
+          "footerHeight": 0
+        }
+      }
+    },
+    "badge": {
+      "state": {
+        "footer": {
+          "accept": "Increase Limit",
+          "subtitle": "",
+          "label": "Increase Limit",
+          "busyLabel": "",
+          "enabled": true,
+          "hidden": false,
+          "loading": false,
+          "destructive": false,
+          "image": "",
+          "imageInset": 6,
+          "imageTrailing": false,
+          "shadow": false,
+          "cancel": "",
+          "cancelColor": "accent",
+          "cancelStyle": "glass",
+          "glass": null,
+          "cancelLeft": false,
+          "layout": "single",
+          "height": 68,
+          "inset": 14,
+          "extra": "",
+          "extraEnabled": true,
+          "border": false,
+          "flowsBehind": false,
+          "contentMask": false,
+          "showsShadow": false,
+          "footerView": false,
+          "footerWidth": 0,
+          "footerHeight": 0,
+          "badge": "X50"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,138 @@
+import account
+import motion
+import time
+import navigate
+import videoRecorder
+import ui
+
+meta presentation = "modal"
+meta single = true
+meta background = "clear"
+meta acceptsFocus = false
+meta analytics = "chat.video_message_recorder"
+meta size = "fixed"
+meta width = 300
+meta height = 300
+meta header = false
+meta dim = false
+meta modalBackground = "clear"
+meta closable = false
+
+state premium = false from account.isPremium()
+state shape = 0
+state reduceMotion = false from motion.reduced()
+state blend = nil
+state originWeights = nil
+state shapeClock = 0 from time.frame(0, shape, blend != nil && !reduceMotion, true)
+
+func weights(option) = map(range(4), i => i == option ? 1 : 0)
+state phase = "idle"
+state closed = false
+state limitPending = false
+state limit = 60
+state status = nil from videoRecorder.status()
+state elapsed = nil from videoRecorder.duration(phase == "recording" && !limitPending && !closed)
+state trim = nil from videoRecorder.previewCommands()
+
+func trimBounds(range) = range == nil ? nil : [range.lowerBound, range.upperBound]
+
+ZStack {
+    if shape == 0 && blend == nil { VideoRecorderBackdrop() }
+    VideoMessagePicture(source: "videoRecorder:preview", side: 264, layout: ["shape": shape, "blend": blend]).id("preview")
+    if phase != "finished" {
+        let fraction = min(1, (elapsed ?? 0) / limit)
+        if shape == 0 && blend == nil {
+            RecorderRing(progress: fraction, running: elapsed != nil)
+                .frame(width: 281, height: 281).id("progress")
+        } else {
+            VideoMessageFrame(shape: shape, side: 264, progress: fraction, tint: .accent, outside: true, blend: blend) { }.id("progress")
+        }
+    }
+}.frame(width: 300, height: 300).pixelCenter("round")
+
+on selectVideoShape(option) {
+    if !closed && !limitPending && (phase == "recording" || phase == "paused") && option != shape && option >= 0 && option <= 3 {
+        if option != 0 && !premium {
+            navigate.premium()
+        } else {
+            originWeights = blend ?? weights(shape)
+            blend = reduceMotion ? nil : originWeights
+            shape = option
+            if option == 0 { videoRecorder.shapeCircle() }
+            if option == 1 { videoRecorder.shapeHeart() }
+            if option == 2 { videoRecorder.shapeHexagon() }
+            if option == 3 { videoRecorder.shapeSquircle() }
+        }
+    }
+}
+
+on appear() {
+    videoRecorder.start()
+}
+
+on change(name) {
+    if name == "reduceMotion" && reduceMotion { blend = nil }
+    if name == "shapeClock" && blend != nil && shapeClock > 0 {
+        let t = min(1, shapeClock / 260)
+        let remaining = (1 - t) * (1 - t) * (1 + 2 * t)
+        blend = t == 1 ? nil : map(range(4), i => originWeights[i] * remaining + (shape == i ? 1 - remaining : 0))
+    }
+    if !closed && name == "status" {
+        if status.kind == "recording" {
+            phase = "recording"
+            videoRecorder.showLive()
+        } else if status.kind == "paused" {
+            phase = "paused"
+            videoRecorder.showPaused()
+        } else if status.kind == "stoppingRecording" {
+            phase = "finishing"
+        } else if status.kind == "finishRecording" {
+            phase = "finished"
+            videoRecorder.showFinished()
+            videoRecorder.stopCapture()
+        } else if status.kind == "madeThumbnail" {
+            videoRecorder.saveThumbnail()
+        } else if status.kind == "failed" {
+            closed = true
+            videoRecorder.fail()
+            videoRecorder.stopCapture()
+            ui.done("failed")
+        } else if status.kind == "stopped" {
+            closed = true
+            videoRecorder.stopCapture()
+            ui.done("stopped")
+        }
+    }
+    if !closed && name == "trim" && phase == "paused" && trim != nil {
+        videoRecorder.seekPreview(trimBounds(trim.trimRange), trim.seekTo, trim.play)
+    }
+    if !closed && name == "elapsed" && phase == "recording" && !limitPending && elapsed >= limit {
+        limitPending = true
+        videoRecorder.submitAtLimit("limitRequested")
+    }
+}
+
+on limitRequested(accepted) {
+    if !closed {
+        if accepted {
+            closed = true
+            videoRecorder.stopCapture()
+            ui.done("submitted")
+        } else {
+            limitPending = false
+        }
+    }
+}
+
+on key(name) {
+    if name == "escape" { emit("escape") } else { ui.pass() }
+}
+
+on escape() {
+    if !closed && !limitPending {
+        closed = true
+        videoRecorder.cancel()
+        videoRecorder.stopCapture()
+        ui.done("cancelled")
+    }
+}

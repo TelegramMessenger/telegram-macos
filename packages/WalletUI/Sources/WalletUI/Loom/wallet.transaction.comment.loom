@@ -1,0 +1,67 @@
+import text
+
+let commentLines = 3
+let commentToggleGap = 12
+
+func commentInk(clusters) = reduce(filter(clusters, c => trim(c.text) != ""), 0, (edge, c) => max(edge, c.x + c.width))
+func commentPosition(value, offset) = utf16(value) == count(value) ? offset
+    : first(filter(range(min(count(value), offset) + 1), position => utf16(substring(value, 0, position)) >= offset)) ?? count(value)
+
+func commentRightToLeft(value) {
+    let clusters = text.clusters(value, 13)
+    let lead = first(sortBy(clusters, "index"))
+    return lead != nil && lead.x > 0.5
+}
+
+func commentTurns(clusters) = filter(range(1, max(1, count(clusters))), i => clusters[i].line == clusters[i - 1].line && clusters[i].index < clusters[i - 1].index)
+func commentMixes(value, width) = count(commentTurns(text.clusters(value, 13, width))) > 0
+func commentMark(value, index) {
+    let before = split(substring(value, 0, commentPosition(value, index)), "\n")
+    return commentRightToLeft(split(value, "\n")[count(before) - 1]) ? jsonParse("\"\\u200f\"") : jsonParse("\"\\u200e\"")
+}
+func commentRow(value, n, y, bodyWidth, last) {
+    let turns = commentTurns(filter(text.clusters(value, 13), c => c.index > 0))
+    let width = last ? n.width : text.measure(value, 13)[0]
+    let exact = min(width, text.lines(value, 13, 10000)[0].width)
+    let right = last ? count(turns) > 0 : count(turns) > 0 && turns[0] == 1
+    return ["text": value, "width": width, "y": y, "x": right ? bodyWidth - exact : (count(turns) > 0 ? n.ink - exact : 0)]
+}
+func commentRows(value, width, line, bodyWidth) = map(text.lines(value, 13, width), (l, i) => commentRow(commentMark(value, l.index) + replace(l.text, "\n", ""), ["ink": l.width], line * i, bodyWidth, false))
+
+func collapsedRows(head, joined, wrap, line, bodyWidth, tail) = commentRows(head, wrap, line, bodyWidth) + [commentRow(joined, ["width": tail, "ink": tail], line * (commentLines - 1), bodyWidth, true)]
+
+func commentThirdLine(value, width) {
+    let clusters = text.clusters(value, 13, width)
+    let third = filter(clusters, c => c.line == commentLines - 1)
+    let before = filter(clusters, c => c.line < commentLines - 1)
+    return commentPosition(value, count(third) > 0 ? reduce(third, third[0].index, (start, c) => min(start, c.index))
+        : reduce(before, 0, (end, c) => max(end, c.index + c.length)))
+}
+
+func longComment(value, modalWidth) {
+    let width = min(280, modalWidth - 120)
+    let full = text.measure(value, 13, width)
+    let toggle = text.measure(l10n("Wallet.TransactionController.ShowMore"), ["size": 13, "weight": "medium"], width, 1)
+    let reserved = toggle[0] + commentToggleGap
+    let visible = commentInk(filter(text.clusters(value, 13, width), c => c.line < commentLines))
+    let wrap = min(width, max(ceil(visible), reserved + 40))
+    let start = full[2] > commentLines ? commentThirdLine(value, wrap) : 0
+    let head = substring(value, 0, start)
+    let rest = substring(value, start)
+    let mixes = commentMixes(value, width)
+    let joined = (mixes ? commentMark(value, utf16(head)) : "") + replace(rest, "\n", "")
+    let whole = text.measure(joined, 13)[0]
+    let fits = text.measure(split(rest, "\n")[0], 13)[0] <= wrap - reserved && whole <= width - reserved
+    let tail = fits ? whole : text.measure(joined, 13, wrap - reserved, 1)[0]
+    let bodyWidth = max(text.measure(head, 13, wrap, commentLines - 1)[0], tail)
+    let line = full[1] / full[2]
+    return full[2] <= commentLines ? nil : [
+        "collapsed": [
+            "text": head, "bodyWidth": bodyWidth, "bodyHeight": line * commentLines, "lastLineEdge": tail,
+            "rows": mixes ? collapsedRows(head, joined, wrap, line, bodyWidth, tail) : nil,
+            "tail": joined, "tailX": 0, "tailY": line * (commentLines - 1),
+            "toggleWidth": toggle[0], "toggleHeight": toggle[1]
+        ],
+        "expanded": ["text": value, "rows": mixes ? commentRows(value, width, line, full[0]) : nil, "bodyWidth": full[0], "bodyHeight": full[1], "lastLineEdge": 0]
+    ]
+}

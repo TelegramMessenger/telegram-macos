@@ -1,0 +1,44 @@
+{
+  "height": 800,
+  "state": {
+    "loc": {
+      "enabled": false,
+      "address": "",
+      "lat": null,
+      "lon": null
+    }
+  },
+  "scenarios": {
+    "address": {
+      "state": {
+        "loc": {
+          "enabled": true,
+          "address": "1 Infinite Loop",
+          "lat": null,
+          "lon": null
+        },
+        "address": "1 Infinite Loop"
+      }
+    },
+    "map": {
+      "state": {
+        "loc": {
+          "enabled": true,
+          "address": "1 Infinite Loop",
+          "lat": 37.33,
+          "lon": -122.03
+        },
+        "address": "1 Infinite Loop"
+      }
+    },
+    "edited": {
+      "state": {
+        "editedPoint": {
+          "lat": 51.5,
+          "lon": -0.12
+        },
+        "changed": true
+      }
+    }
+  }
+}

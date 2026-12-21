@@ -1,5 +1,3 @@
-import Foundation
-
 public enum HistoryChangeLocation: UInt8, Hashable {
     case visible
     case above
@@ -28,24 +26,13 @@ public enum HistoryChangeEvent<ID: Hashable>: Hashable {
 public struct HistoryChanges<ID: Hashable> {
     public var events: [HistoryChangeEvent<ID>]
     public var arrivals: [ID]
-    public var ownSends: [ID]
     public var commonCount: Int
 
-    public init(events: [HistoryChangeEvent<ID>] = [], arrivals: [ID] = [], ownSends: [ID] = [], commonCount: Int = 0) {
+    public init(events: [HistoryChangeEvent<ID>] = [], arrivals: [ID] = [], commonCount: Int = 0) {
         self.events = events
         self.arrivals = arrivals
-        self.ownSends = ownSends
         self.commonCount = commonCount
     }
 
-    public var isEmpty: Bool { events.isEmpty }
-
     public var hasLiveEdgeArrivals: Bool { !arrivals.isEmpty }
-
-    public var replacesWindow: Bool {
-        events.contains { event in
-            if case .windowReplaced = event { return true }
-            return false
-        }
-    }
 }

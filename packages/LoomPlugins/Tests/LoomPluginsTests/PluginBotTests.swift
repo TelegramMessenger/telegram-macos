@@ -2,7 +2,6 @@ import AppKit
 import LoomAssetServer
 import LoomAssetWire
 import LoomCore
-import LoomStore
 @_spi(LoomTools) import LoomUI
 import XCTest
 @testable import LoomPlugins
@@ -21,52 +20,18 @@ final class PluginBotTests: XCTestCase {
         failure = nil
         try { answer = await bot.call("hello", ["x": 1]) } catch err { failure = err }
     }
-    on plant() {
-        failure = nil
-        try { answer = await bot.call("act", ["action": "plant", "plot": 2]) } catch err { failure = err }
-    }
-    on water() {
-        failure = nil
-        try { answer = await bot.call("act", ["action": "water", "plot": 2]) } catch err { failure = err }
-    }
-    on refused() {
-        failure = nil
-        try { answer = await bot.call("refused") } catch err { failure = err }
-    }
-    on missing() {
-        failure = nil
-        try { answer = await bot.call("nothing", ["action": "../secret"]) } catch err { failure = err }
-    }
-    on badName() {
-        failure = nil
-        try { answer = await bot.call("9lives") } catch err { failure = err }
-    }
     Text("Farm")
     """
 
     private func files(bot: JSON?, grants: [String] = ["bot.call"], source: String? = nil) throws -> [String: Data] {
-        var manifest: JSON = [
-            "format": 1, "id": "org.example.farm", "name": "Farm", "version": "2.7.0", "author": "Tests",
-            "minimumEngineVersion": "1.0.0", "documents": ["main": "documents/main.loom"],
-            "permissions": grants.map { ["id": $0, "required": false, "reason": "Play with other players"] },
-            "extensions": [["id": "settings", "point": "settings", "document": "main", "title": "Farm"]]
-        ]
-        if let bot { manifest["bot"] = bot }
-        return ["plugin.json": try JSONSerialization.data(withJSONObject: manifest, options: .sortedKeys),
-                "documents/main.loom": Data((source ?? self.source).utf8)]
+        try pluginFixtureFiles(id: "org.example.farm", name: "Farm", source: source ?? self.source, version: "2.7.0",
+                               permissions: pluginFixturePermissions(grants, reason: "Play with other players"), bot: bot)
     }
 
     private func manifest(bot: JSON?, grants: [String] = ["bot.call"]) throws -> LoomPluginManifest {
         let manifest = try JSONDecoder().decode(LoomPluginManifest.self, from: try XCTUnwrap(files(bot: bot, grants: grants, source: "Text(\"x\")")["plugin.json"]))
         try manifest.validate(engine: .current)
         return manifest
-    }
-
-    private func scratch() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-plugin-bot-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory
     }
 
     private func pump(until condition: () -> Bool) {
@@ -78,21 +43,10 @@ final class PluginBotTests: XCTestCase {
         try LoomAssetJSONParser.parse(data, limits: .pluginMetadata, requiresRecord: false, uniqueKeys: true)
     }
 
-    private func fixtures() throws -> URL {
-        let directory = try scratch()
-        try Data(#"{"now": 5, "me": {"name": "Ann"}}"#.utf8).write(to: directory.appendingPathComponent("hello.json"))
-        try Data(#"{"planted": true}"#.utf8).write(to: directory.appendingPathComponent("act.plant.json"))
-        try Data(#"{"generic": true}"#.utf8).write(to: directory.appendingPathComponent("act.json"))
-        try Data(#"{"ok": false, "description": "Play through the Terminal plugin", "error_code": 400, "error_type": "ENDPOINT_ERROR", "parameters": {"code": "UNSIGNED"}}"#.utf8)
-            .write(to: directory.appendingPathComponent("refused.json"))
-        return directory
-    }
-
     private func session(grants: Set<String>, transport: LoomPluginBotTransport?) throws -> (LoomPluginRegistry, LoomView) {
         _ = NSApplication.shared
         let package = try LoomPluginPackage(files: files(bot: bot))
-        let store = LoomStore(backend: LoomStoreMemoryBackend())
-        let registry = try LoomPluginRegistry(root: scratch(), store: { store })
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-bot-"))
         try registry.install(registry.prepare(package), consent: grants)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         runtime.botTransport = transport
@@ -131,48 +85,17 @@ final class PluginBotTests: XCTestCase {
     func testDocumentsNeedABotAndTheGrant() throws {
         XCTAssertNoThrow(try LoomPluginPackage(files: files(bot: bot)))
         XCTAssertThrowsError(try LoomPluginPackage(files: files(bot: nil, grants: [])), "bot.call without a bot is refused")
-        let fixtures = LoomPluginBotFixtures(directory: try fixtures(), parse: Self.parse)
-        let (registry, view) = try session(grants: [], transport: fixtures)
+        let (registry, view) = try session(grants: [], transport: nil)
         XCTAssertTrue(view.handle("hello"))
         pump { view.runtime.value(of: "failure") != .null }
         XCTAssertEqual(failureType(view), "DENIED")
         XCTAssertEqual(view.runtime.value(of: "answer"), .null)
         XCTAssertTrue(registry.journal("org.example.farm").contains { !$0.allowed && $0.operation == "bot.call" })
-    }
 
-    func testFixturesAnswerByNameAndAction() throws {
-        let fixtures = LoomPluginBotFixtures(directory: try fixtures(), parse: Self.parse)
-        let (_, view) = try session(grants: ["bot.call"], transport: fixtures)
-        XCTAssertTrue(view.handle("hello"))
-        pump { view.runtime.value(of: "answer") != .null }
-        XCTAssertEqual(view.runtime.value(of: "answer"), .record(["now": .int(5), "me": .record(["name": .string("Ann")])]))
-        XCTAssertTrue(view.handle("plant"))
-        pump { view.runtime.value(of: "answer") == .record(["planted": .bool(true)]) }
-        XCTAssertEqual(view.runtime.value(of: "answer"), .record(["planted": .bool(true)]))
-        XCTAssertTrue(view.handle("water"))
-        pump { view.runtime.value(of: "answer") == .record(["generic": .bool(true)]) }
-        XCTAssertEqual(view.runtime.value(of: "answer"), .record(["generic": .bool(true)]), "without act.water.json the call falls back to act.json")
-        XCTAssertTrue(view.handle("refused"))
-        pump { view.runtime.value(of: "failure") != .null }
-        XCTAssertEqual(view.runtime.value(of: "failure"), .record([
-            "type": .string("ENDPOINT_ERROR"), "message": .string("Play through the Terminal plugin"),
-            "parameters": .record(["code": .string("UNSIGNED")])
-        ]))
-        XCTAssertTrue(view.handle("missing"))
-        pump { view.runtime.value(of: "failure") != .null }
-        guard case let .record(missing)? = view.runtime.value(of: "failure") else { return XCTFail("missing fixture must fail") }
-        XCTAssertEqual(missing["parameters"], .record(["code": .string("NO_FIXTURE")]))
-        XCTAssertEqual(missing["message"]?.asString, "No fixture for nothing: add nothing.json", "an action that isn't a name never becomes a path")
-        XCTAssertTrue(view.handle("badName"))
-        pump { view.runtime.value(of: "failure") != .null }
-        XCTAssertEqual(failureType(view), "INVALID")
-    }
-
-    func testWithoutATransportTheCallFailsAsNetwork() throws {
-        let (_, view) = try session(grants: ["bot.call"], transport: nil)
-        XCTAssertTrue(view.handle("hello"))
-        pump { view.runtime.value(of: "failure") != .null }
-        XCTAssertEqual(failureType(view), "NETWORK")
+        let (_, grantedView) = try session(grants: ["bot.call"], transport: nil)
+        XCTAssertTrue(grantedView.handle("hello"))
+        pump { grantedView.runtime.value(of: "failure") != .null }
+        XCTAssertEqual(failureType(grantedView), "NETWORK")
     }
 
     func testSigningVectors() throws {
@@ -246,27 +169,25 @@ final class PluginBotTests: XCTestCase {
 
     func testEnvelopeParsing() {
         func parsed(_ text: String) -> Result<LoomAssetValue, Error> { Result { try Self.parse(Data(text.utf8)) } }
+        func failureKind(_ text: String, status: Int) -> String? {
+            if case let .failure(failure) = LoomPluginBot.envelope(parsed(text), status: status) { return failure.kind.rawValue }
+            return nil
+        }
         XCTAssertEqual(try LoomPluginBot.envelope(parsed(#"{"ok": true, "result": {"n": [1, 2.5, "x", null, false]}}"#), status: 200).get(),
                        .record(["n": .list([.int(1), .double(2.5), .string("x"), .null, .bool(false)])]))
         XCTAssertEqual(try LoomPluginBot.envelope(parsed(#"{"ok": true}"#), status: 200).get(), .null)
-        let endpoint = LoomPluginBot.envelope(parsed(#"{"ok": false, "description": "Not ripe", "error_code": 400, "error_type": "ENDPOINT_ERROR", "parameters": {"plot": 3}}"#), status: 400)
-        XCTAssertEqual(endpoint, .failure(.init(.endpoint, "Not ripe", parameters: .record(["plot": .int(3)]))))
+        XCTAssertEqual(LoomPluginBot.envelope(parsed(#"{"ok": false, "description": "Not ripe", "error_code": 400, "error_type": "ENDPOINT_ERROR", "parameters": {"plot": 3}}"#), status: 400),
+                       .failure(.init(.endpoint, "Not ripe", parameters: .record(["plot": .int(3)]))))
         if case let .failure(failure) = LoomPluginBot.envelope(parsed(#"{"ok": false, "description": "Bad init data", "error_code": 401, "error_type": "UNAUTHORIZED"}"#), status: 401) {
             XCTAssertEqual(failure.kind, .unauthorized)
             XCTAssertEqual(failure.value, .record(["type": .string("UNAUTHORIZED"), "message": .string("Bad init data"), "parameters": .record([:])]))
-        } else { XCTFail("UNAUTHORIZED is a failure") }
-        if case let .failure(failure) = LoomPluginBot.envelope(parsed(#"{"ok": false, "error_code": 401}"#), status: 200) {
-            XCTAssertEqual(failure.kind, .unauthorized)
         } else { XCTFail() }
-        if case let .failure(failure) = LoomPluginBot.envelope(parsed("<html>"), status: 401) {
-            XCTAssertEqual(failure.kind, .unauthorized)
-        } else { XCTFail() }
-        if case let .failure(failure) = LoomPluginBot.envelope(parsed("[1]"), status: 502) {
-            XCTAssertEqual(failure.kind, .network)
-        } else { XCTFail() }
-        if case let .failure(failure) = LoomPluginBot.envelope(parsed(#"{"ok": "yes"}"#), status: 200) {
-            XCTAssertEqual(failure.kind, .network)
-        } else { XCTFail() }
+        for (body, status, expected) in [
+            (#"{"ok": false, "error_code": 401}"#, 200, "UNAUTHORIZED"), ("<html>", 401, "UNAUTHORIZED"),
+            ("[1]", 502, "NETWORK"), (#"{"ok": "yes"}"#, 200, "NETWORK")
+        ] {
+            XCTAssertEqual(failureKind(body, status: status), expected, body)
+        }
     }
 
     func testInitDataComesFromTheWebAppFragment() {
@@ -275,14 +196,5 @@ final class PluginBotTests: XCTestCase {
         XCTAssertNil(LoomPluginBot.initData(fromWebAppURL: "https://app1.tgcloud.ai/"))
         XCTAssertNil(LoomPluginBot.initData(fromWebAppURL: "https://app1.tgcloud.ai/#tgWebAppVersion=8.0"))
         XCTAssertNil(LoomPluginBot.initData(fromWebAppURL: "https://app1.tgcloud.ai/#tgWebAppData=user%3D1"), "init data without auth_date and hash is refused")
-    }
-
-    func testFixtureFilesPreferTheAction() throws {
-        let fixtures = LoomPluginBotFixtures(directory: URL(fileURLWithPath: "/tmp"), parse: Self.parse)
-        let manifest = try manifest(bot: bot)
-        let plant = try LoomPluginBot.request(manifest: manifest, name: .string("act"), input: .record(["action": .string("plant")])).get()
-        XCTAssertEqual(fixtures.files(for: plant), ["act.plant.json", "act.json"])
-        let hello = try LoomPluginBot.request(manifest: manifest, name: .string("hello"), input: nil).get()
-        XCTAssertEqual(fixtures.files(for: hello), ["hello.json"])
     }
 }

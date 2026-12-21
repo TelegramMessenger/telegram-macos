@@ -1,0 +1,83 @@
+test "view counts read as Telegram counters" {
+    expect(viewsText(nil) == "")
+    expect(viewsText(0) == "0")
+    expect(viewsText(999) == "999")
+    expect(viewsText(1000) == "1K")
+    expect(viewsText(1234) == "1.2K")
+    expect(viewsText(15300) == "15.3K")
+    expect(viewsText(999999) == "999.9K")
+    expect(viewsText(1000000) == "1M")
+    expect(viewsText(2500000000) == "2.5B")
+}
+
+test "a tile shows its view count" {
+    expect(element("views.s1").exists)
+    expect(element("views.s4").exists)
+    expect(element("views.s2").exists == false)
+}
+
+test "tapping tiles toggles membership and submit hands the changes in first-tap order" {
+    expect(isSelected("s2") && !isSelected("s1"))
+    tap("s4")
+    tap("s1")
+    tap("s2")
+    expect(isSelected("s1") && isSelected("s4") && !isSelected("s2"))
+    expect(selectedCount() == 2)
+    tap("s4")
+    tap("s4")
+    handle("primary")
+    expectCall("stories.selectAlbumItems", args: ["fixture", "submitted", ["s4", "s1"], ["s2"]])
+    handle("submitted", args: ["done"])
+    expectCall("ui.done", count: 1)
+    tap("s1")
+    expect(isSelected("s1"))
+}
+
+test "a story that cannot be picked ignores taps" {
+    set(data: mergeRecord(state("data"), ["items": [["id": "s9", "hasThumbnail": true, "duration": nil, "streamable": false, "seenCount": nil, "live": false, "timestamp": 0, "spokenDuration": nil, "selectable": false]]]))
+    handle("toggle", args: ["s9"])
+    expect(count(selection) == 0)
+    handle("toggle", args: ["missing"])
+    expect(count(selection) == 0)
+}
+
+test "a live album limit applies to an existing selection" {
+    set(albumLimit: 2)
+    tap("s1")
+    expect(isSelected("s1") && !overLimit())
+    set(albumLimit: 1)
+    expect(overLimit())
+    tap("s2")
+    expect(!overLimit())
+}
+
+test "the album limit stops new picks but not removals" {
+    set(albumLimit: 1)
+    tap("s1")
+    expect(!isSelected("s1"))
+    expectCall("ui.toast", count: 1)
+    tap("s2")
+    expect(!isSelected("s2"))
+    tap("s1")
+    expect(isSelected("s1") && selectedCount() == 1)
+}
+
+test "submitting over the limit asks to remove stories instead" {
+    set(selection: [["id": "s1", "on": true], ["id": "s4", "on": true]])
+    set(albumLimit: 2)
+    expect(overLimit())
+    handle("primary")
+    expectCall("stories.selectAlbumItems", count: 0)
+    expectCall("ui.toast", count: 1)
+}
+
+test "picks of stories that left the list are dropped unless more pages may bring them back" {
+    set(selection: [["id": "gone", "on": true], ["id": "s1", "on": true]])
+    handle("change", args: ["data"])
+    expect(count(selection) == 1 && selection[0].id == "s1")
+    set(selection: [["id": "gone", "on": true]])
+    set(data: mergeRecord(state("data"), ["list": ["isCached": false, "isLoading": false, "peerId": 1, "hasMore": true]]))
+    handle("change", args: ["data"])
+    expect(count(selection) == 1)
+    expectCall("stories.loadAlbumItems", count: 1)
+}

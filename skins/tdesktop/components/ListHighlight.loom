@@ -1,0 +1,7 @@
+component ListHighlight(fill = "listSelection", variant = "row") {
+    if variant == "tile" {
+        HStack(spacing: 0) { Spacer() }.frame(width: 64, height: 64).background(fill).cornerRadius(14, curve: "continuous").transition("none")
+    } else {
+        HStack(spacing: 0) { Spacer() }.fillWidth().fillHeight().background(fill).transition("none")
+    }
+}

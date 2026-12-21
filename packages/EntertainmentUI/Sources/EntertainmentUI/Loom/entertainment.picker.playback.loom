@@ -1,0 +1,41 @@
+meta background = "clear"
+
+state stickerPlaybackVariants = []
+state emojiPlaybackVariants = []
+
+func stickerPlan(category, liteStickers, liteEmoji) {
+    let animation = category ? (liteEmoji ? "last" : "once") : "loop"
+    let playable = map([false, true], attached => map([false, true], visible =>
+        attached && visible && (category || !liteStickers)))
+    return ["category": category, "liteStickers": liteStickers, "liteEmoji": liteEmoji, "animation": animation, "playable": playable]
+}
+
+on loadStickerPlayback() {
+    let values = [false, true]
+    stickerPlaybackVariants = reduce(values, [], (all, category) =>
+        all + reduce(values, [], (variants, liteStickers) =>
+            variants + map(values, liteEmoji => stickerPlan(category, liteStickers, liteEmoji))))
+}
+
+func emojiVisibility(visible, still) {
+    let canPlayCarried = visible && !still
+    return ["release": !visible, "resume": canPlayCarried, "layers": [visible, canPlayCarried, nil]]
+}
+
+func emojiPlan(mode, liteEmoji) {
+    let still = liteEmoji || mode == "forumTopic" || mode == "backgroundIcon"
+    return [
+        "poolKey": still ? "still" : "animated",
+        "standard": still ? "first" : "loop",
+        "singleFrame": "first",
+        "category": still ? "last" : "once",
+        "visibility": map([false, true], visible => emojiVisibility(visible, still)),
+        "settled": ["failed", "stopped", "finished"]
+    ]
+}
+
+on loadEmojiPlayback(mode) {
+    emojiPlaybackVariants = map([false, true], liteEmoji => emojiPlan(mode, liteEmoji))
+}
+
+Spacer()

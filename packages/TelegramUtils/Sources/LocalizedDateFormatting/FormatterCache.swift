@@ -1,37 +1,49 @@
 import Foundation
 
 public enum FormatterCache {
+    private final class Storage {
+        let locale: String
+        let timeZone: String
+        var dateFormatters: [String: DateFormatter] = [:]
+        var templates: [String: String] = [:]
+
+        init(locale: String, timeZone: String) {
+            self.locale = locale
+            self.timeZone = timeZone
+        }
+    }
+
     private static let lock = NSLock()
-    private static var dateFormatters: [String: DateFormatter] = [:]
-    private static var templates: [String: String] = [:]
-    private static var decimalSeparators: [String: String] = [:]
+    private static var current: Storage?
+    private static let capacity = 64
 
     private static let observers: [NSObjectProtocol] = {
         let names: [Notification.Name] = [NSLocale.currentLocaleDidChangeNotification, .NSSystemTimeZoneDidChange]
         return names.map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil, using: { _ in
-                FormatterCache.reset()
+                lock.lock()
+                current = nil
+                lock.unlock()
             })
         }
     }()
 
-    private static func reset() {
-        lock.lock()
-        dateFormatters.removeAll()
-        templates.removeAll()
-        decimalSeparators.removeAll()
-        lock.unlock()
-    }
-
-    private static func environmentKey(_ key: String) -> String {
+    private static func lockStorage() -> Storage {
         _ = observers
-        return key + "|" + Locale.current.identifier + "|" + TimeZone.current.identifier
+        let locale = Locale.current.identifier
+        let timeZone = TimeZone.current.identifier
+        lock.lock()
+        if let current, current.locale == locale, current.timeZone == timeZone {
+            return current
+        }
+        let storage = Storage(locale: locale, timeZone: timeZone)
+        current = storage
+        return storage
     }
 
     public static func dateFormatter(_ key: String, _ configure: (DateFormatter) -> Void) -> DateFormatter {
-        let fullKey = environmentKey(key)
-        lock.lock()
-        if let formatter = dateFormatters[fullKey] {
+        let storage = lockStorage()
+        if let formatter = storage.dateFormatters[key] {
             lock.unlock()
             return formatter
         }
@@ -39,19 +51,20 @@ public enum FormatterCache {
         let formatter = DateFormatter()
         configure(formatter)
         lock.lock()
-        if dateFormatters.count >= 64 {
-            dateFormatters.removeAll()
+        defer { lock.unlock() }
+        if let stored = storage.dateFormatters[key] {
+            return stored
         }
-        let stored = dateFormatters[fullKey] ?? formatter
-        dateFormatters[fullKey] = stored
-        lock.unlock()
-        return stored
+        if storage.dateFormatters.count >= capacity {
+            storage.dateFormatters.removeAll()
+        }
+        storage.dateFormatters[key] = formatter
+        return formatter
     }
 
     public static func dateFormat(fromTemplate template: String) -> String? {
-        let fullKey = environmentKey(template)
-        lock.lock()
-        if let format = templates[fullKey] {
+        let storage = lockStorage()
+        if let format = storage.templates[template] {
             lock.unlock()
             return format
         }
@@ -60,23 +73,11 @@ public enum FormatterCache {
             return nil
         }
         lock.lock()
-        templates[fullKey] = format
+        if storage.templates.count >= capacity && storage.templates[template] == nil {
+            storage.templates.removeAll()
+        }
+        storage.templates[template] = format
         lock.unlock()
         return format
-    }
-
-    public static var decimalSeparator: String {
-        let fullKey = environmentKey("decimal")
-        lock.lock()
-        if let separator = decimalSeparators[fullKey] {
-            lock.unlock()
-            return separator
-        }
-        lock.unlock()
-        let separator = NumberFormatter().decimalSeparator ?? "."
-        lock.lock()
-        decimalSeparators[fullKey] = separator
-        lock.unlock()
-        return separator
     }
 }

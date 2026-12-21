@@ -4,26 +4,37 @@ meta closeButton = true
 meta returnKey = "primary"
 meta width = 460
 meta height = 400
+meta maxHeight = 580
+meta windowHeightInset = 120
 meta horizontalInset = 40
 meta headerContentInset = 56
 meta autoFocus = false
+meta tokens = ["listGray": "secondary", "track": "secondary", "highlight": "background@0.25"]
 meta analytics = "group_call.settings"
 meta ready = "call"
+meta openingState = "opening"
+meta focusState = "focused"
 
 import calls
-import groupcall
+import rtmp
 import time
 import ui
 
-state call = ["ready": false] from groupcall.state()
-state captions = nil from groupcall.captions()
+state source = ""
+state credentials = nil from rtmp.groupCredentials(source)
+state call = ["ready": false] from calls.groupSettings(source)
+state captions = nil from calls.groupCaptions(source)
 state devices = ["ready": false, "input": [], "output": [], "selected": ["input": "", "output": ""]] from calls.devices()
+state pending = ""
 state visible = true
 state presented = false
+state opening = ["pending": true, "remaining": 0]
+state focused = ""
 state didFocus = false
-state level = 0 from calls.inputLevel(visible && call.ready && !call.isStream ? (microphone().id ?? "") : "")
+state inputLevel = 0 from calls.inputLevel(visible && call.ready && !call.isStream ? (microphone().id ?? "") : "")
 state title = ""
 state titleLoaded = false
+state titleEdited = false
 state recordName = ""
 state recordVideo = true
 state portrait = false
@@ -59,6 +70,11 @@ func recordingDuration(seconds) {
         : hours > 0 ? padStart(str(hours), 2, "0") + ":" + clock
         : clock
 }
+func showJoin() = call.peers != nil ? (count(call.peers) > 0 && !call.isStream) : call.peer != nil
+func showComments() = call.messagesEnabled.canChange == true
+func showMute() = call.canManage && call.mutedByDefault != nil && !call.isStream && call.peer != nil
+func gapAfter(shown) = shown ? sectionGap : 10
+func isCreator() = call.peer != nil && call.canManage && call.peer.isCreator
 func deviceMenu(list) = [["title": l10n("CallSettings.Device.Default"), "id": ""]] + map(list, d => ["title": d.title, "id": d.id])
 
 on change(name) {
@@ -73,8 +89,10 @@ on change(name) {
 }
 
 on presented() {
-    presented = true
-    emit("focusEmptyField")
+    if focused == "" {
+        presented = true
+        emit("focusEmptyField")
+    }
 }
 
 on focusEmptyField() {
@@ -90,9 +108,10 @@ on focusEmptyField() {
 
 on input(id, text) {
     if id == "title" {
+        if !titleLoaded || title != text { calls.setGroupTitle(source, text, false) }
         titleLoaded = true
+        titleEdited = true
         title = text
-        groupcall.setTitle(text, false)
     }
 }
 
@@ -100,7 +119,7 @@ on willAppear() { visible = true }
 on willDisappear() {
     visible = false
     if editingShortcut { emit("stopShortcut") }
-    if titleLoaded { groupcall.setTitle(title, true) }
+    if titleEdited { calls.setGroupTitle(source, title, true) }
 }
 
 on primary() { ui.done() }
@@ -112,32 +131,32 @@ on submit(id) {
 }
 
 on toggle(id) {
-    if id == "comments" { groupcall.setComments(!(call.messagesEnabled.isEnabled == true)) }
+    if id == "comments" { calls.setGroupComments(source, !(call.messagesEnabled.isEnabled == true)) }
     if id == "recordVideo" { recordVideo = !recordVideo }
     if id == "ptt" {
-        if call.mode == "none" { groupcall.checkPermission() }
-        groupcall.setMode(call.mode == "none" ? "pushToTalk" : "none")
+        if call.mode == "none" { ui.publish(["checkPermission"]) }
+        calls.setInputMode(source, call.mode == "none" ? "pushToTalk" : "none")
     }
-    if id == "noise" { groupcall.setNoise(!call.noise) }
-    if id == "captions" && captions.available { groupcall.setCaptions(!captions.enabled) }
+    if id == "noise" { calls.setNoiseSuppression(source, !call.noise) }
+    if id == "captions" && captions.available { calls.setGroupCaptions(source, !captions.enabled) }
 }
 
 on open(id) {
-    if id == "allMembers" { groupcall.setMuted(false) }
-    if id == "onlyAdmins" { groupcall.setMuted(true) }
-    if id == "modeAlways" { groupcall.setMode("always") }
-    if id == "modePushToTalk" { groupcall.setMode("pushToTalk") }
+    if id == "allMembers" { calls.muteNewMembers(source, false) }
+    if id == "onlyAdmins" { calls.muteNewMembers(source, true) }
+    if id == "modeAlways" { calls.setInputMode(source, "always") }
+    if id == "modePushToTalk" { calls.setInputMode(source, "pushToTalk") }
     if id == "resetLink" {
-        groupcall.resetLink()
+        calls.resetGroupLink(source)
         ui.toast(l10n("VoiceChat.Settings.ResetLink.Success"))
     }
-    if id == "revokeKey" { groupcall.confirm("revokeKey", l10n("VoiceChat.RTMP.Revoke"), l10n("VoiceChat.RTMP.Revoke.Info"), l10n("Alert.Yes"), l10n("Alert.NO")) }
-    if id == "end" { groupcall.confirm("endCall", l10n("VoiceChat.Settings.End.Confirm.Title"), l10n("VoiceChat.Settings.End.Confirm"), l10n("VoiceChat.Settings.End.Confirm.OK")) }
+    if pending == "" && id == "revokeKey" { if (await ui.ask(["title": l10n("VoiceChat.RTMP.Revoke"), "text": l10n("VoiceChat.RTMP.Revoke.Info"), "ok": l10n("Alert.Yes"), "cancel": l10n("Alert.NO"), "palette": "call"])).ok { emit("revokeKey") } }
+    if pending == "" && id == "end" { if (await ui.ask(["title": l10n("VoiceChat.Settings.End.Confirm.Title"), "text": l10n("VoiceChat.Settings.End.Confirm"), "ok": l10n("VoiceChat.Settings.End.Confirm.OK"), "palette": "call"])).ok { emit("endCall") } }
     if id == "recording" {
         if call.recordingStart == nil {
-            groupcall.confirm("startRecording", l10n("VoiceChat.Recording.Start.Title"), l10n("VoiceChat.Recording.Start.Text1"), l10n("VoiceChat.Recording.Start.OK"))
+            if (await ui.ask(["title": l10n("VoiceChat.Recording.Start.Title"), "text": l10n("VoiceChat.Recording.Start.Text1"), "ok": l10n("VoiceChat.Recording.Start.OK"), "palette": "call"])).ok { emit("startRecording") }
         } else {
-            groupcall.confirm("stopRecording", l10n("VoiceChat.Recording.Stop.Title"), l10n("VoiceChat.Recording.Stop.Text"), l10n("VoiceChat.Recording.Stop.OK"))
+            if (await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"), "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])).ok { emit("stopRecording") }
         }
     }
 }
@@ -145,32 +164,44 @@ on open(id) {
 on select(id) { ui.menu(id + "Picked", deviceMenu(id == "input" ? devices.input : devices.output)) }
 on menu(id) {
     if id == "input" || id == "output" { ui.menu(id + "Picked", deviceMenu(id == "input" ? devices.input : devices.output)) }
-    if call.credentials != nil && (id == "server-url" || id == "stream-key") {
+    if credentials != nil && (id == "server-url" || id == "stream-key") {
         ui.menu("copyCredential", [["id": id, "title": l10n("Text.Copy"), "icon": "menu_copy"]])
     }
 }
 on inputPicked(id) { calls.setDevice("input", id) }
 on outputPicked(id) { calls.setDevice("output", id) }
 
-on joinAs(id) { groupcall.joinAs(id) }
-on startRecording() { groupcall.record(true, recordName != "" ? recordName : nil, recordVideo ? portrait : nil) }
+on joinAs(id) { calls.joinGroupAs(source, id) }
+on startRecording() { calls.recordGroup(source, true, recordName != "" ? recordName : nil, recordVideo ? portrait : nil) }
 on stopRecording() {
-    groupcall.record(false, "", nil)
+    calls.recordGroup(source, false, "", nil)
     ui.toast(l10n("VoiceChat.Toast.Stop"))
 }
-on revokeKey() { groupcall.revokeKey() }
-on endCall() { groupcall.end() }
+on revokeKey() { emit("perform", "revokeKey") }
+on perform(id) {
+    if pending == "" {
+        pending = id
+        try {
+            if id == "end" { await calls.endGroup(source) }
+            else { await rtmp.revokeGroupKey(source) }
+            pending = ""
+        } catch err {
+            pending = ""
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+    }
+}
+on endCall() { emit("perform", "end") }
 
 on copyCredential(id) {
-    if call.credentials != nil {
-        groupcall.copy(id)
-        ui.toast(l10n("Context.Alert.Copied"))
+    if credentials != nil {
+        ui.copy(rtmp.credential(credentials.reference, id), l10n("Context.Alert.Copied"))
     }
 }
 
 on stopShortcut() {
     editingShortcut = false
-    groupcall.stopShortcut()
+    ui.publish(["stopShortcut"])
 }
 
 on editShortcut() {
@@ -178,52 +209,44 @@ on editShortcut() {
         emit("stopShortcut")
     } else {
         editingShortcut = true
-        groupcall.recordShortcut("shortcutRecorded")
+        ui.publish(["recordShortcut"])
     }
 }
-on shortcutRecorded() { editingShortcut = false }
+on shortcutRecorded(names) {
+    editingShortcut = false
+    if names != nil { ui.publish(["saveShortcut", shortcutText(names)]) }
+}
 
-on link(url) { groupcall.openPermissions() }
+func shortcutMouse(text, mouse, index) = index >= count(mouse) ? text
+    : shortcutMouse((text == "" ? "" : text + " + ") + "MOUSE" + str(mouse[index]) + (index < count(mouse) - 1 ? " + " : ""), mouse, index + 1)
+func shortcutText(shortcut) = shortcutMouse(shortcut.modifier + join(map(shortcut.keys, key => upper(key)), " + "), shortcut.mouse, 0)
+
+on link(url) { ui.publish(["openPermissions"]) }
 
 component Desc(text) {
-    Text(text).font(.caption).color(.listGray).padding(leading: 36, top: 4, bottom: 7, trailing: 20)
+    Label(text, role: "footnote").padding(leading: 36, top: 4, bottom: 7, trailing: 20)
 }
 
 component InputLevel() {
+    let level = floor(min(1, max(0, inputLevel)) * 36)
+    let active = floor(level * 20 / 36)
     HStack(spacing: 0) {
-        Text(l10n("CallSettings.InputLevel")).font(.row).color(.text).padding(top: 1); Spacer()
+        Label(l10n("CallSettings.InputLevel"), role: "row").padding(top: 1); Spacer()
         HStack(spacing: 4) {
-            for i in range(20) key i { Image(i < floor(level * 20 / 36) ? "icon.callLevelOn" : "icon.callLevelOff").frame(width: 4, height: 12) }
+            for i in range(20) key i {
+                MeterSegment(on: i < active)
+                    .frame(width: 4, height: 12).id("input-level-\(i)")
+            }
         }.padding(v: 4, trailing: 4).accessibility(role: "none")
     }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
 }
 
-component CheckRow(title, on, id) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }
-}
-
 component OrientationTile(isPortrait, selected) {
     VStack(spacing: 5) {
-        ZStack {
-            if isPortrait {
-                VStack(spacing: 1, alignment: .leading) {
-                    Image("groupcall.recordAvatar1").cornerRadius(2)
-                    HStack(spacing: 1) {
-                        for i in range(3) key i { Image("groupcall.recordAvatar" + str(i + 2)).frame(width: 19, height: 19).cornerRadius(2) }
-                    }
-                }.frame(width: 60, height: 81)
-            } else {
-                HStack(spacing: 1, alignment: .top) {
-                    Image("groupcall.recordAvatar1").cornerRadius(2)
-                    VStack(spacing: 1) {
-                        for i in range(3) key i { Image("groupcall.recordAvatar" + str(i + 2)).frame(width: 19, height: 19).cornerRadius(2) }
-                    }
-                }.frame(width: 80, height: 60)
-            }
-        }.frame(width: 120, height: 100).background(.background).cornerRadius(4).borderColor(selected ? "purple" : "clear").borderWidth(selected ? 2 : 0)
+        CallLayoutPreview(portrait: isPortrait, selected: selected)
             .pressScale(1).onTap { portrait = isPortrait }
             .accessibility(l10n(isPortrait ? "VoiceChat.Settings.Record.Orientation.Portrait" : "VoiceChat.Settings.Record.Orientation.Landscape"), role: "radioButton", value: selected)
-        Text(l10n(isPortrait ? "VoiceChat.Settings.Record.Orientation.Portrait" : "VoiceChat.Settings.Record.Orientation.Landscape")).font(size: 13, weight: "medium").color(selected ? "purple" : "secondary").accessibility(role: "none")
+        Label(l10n(isPortrait ? "VoiceChat.Settings.Record.Orientation.Portrait" : "VoiceChat.Settings.Record.Orientation.Landscape"), role: "textMedium", tone: selected ? "chosen" : "secondary").accessibility(role: "none")
     }
 }
 
@@ -237,77 +260,109 @@ component OrientationRow() {
 component RecorderRow() {
     let recording = call.recordingStart != nil
     let title = l10n(recording ? "VoiceChat.StopRecording" : "VoiceChat.StartRecording")
-    HStack(spacing: 0) {
+    PressRow(kind: "highlight") { HStack(spacing: 0) {
         VStack(spacing: 0, alignment: .leading) {
-            Text(title).font(.body).color(.text)
+            Label(title)
             if recording {
                 Spacer()
                 HStack(spacing: 4) {
-                    Spacer().frame(width: 8, height: 8).background(.red).cornerRadius(4)
-                        .keyframes(opacity: [0.5, 1], duration: 1, repeat: true, autoreverse: true, curve: "easeInEaseOut")
-                    Text(recordingDuration(max(0, floor(now) - (call.recordingStart - call.timeOffset)))).font(size: 12).color(.secondary)
+                    RecordingBlinkDot()
+                    Label(text: recordingDuration(max(0, floor(now) - (call.recordingStart - call.timeOffset))), role: .callout, tone: .secondary)
                 }
             }
         }.padding(v: recording ? 5 : 0).justify(recording ? .start : .center).fillHeight()
         Spacer()
-    }.padding(h: rowInset).frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("open", "recording") }.id("recording")
+    }.padding(h: rowInset).frame(height: 42).fillWidth() }.onTap { emit("open", "recording") }.id("recording")
         .accessibility(title, role: "button")
 }
 
 component ShortcutRow() {
     let editing = editingShortcut
     HStack(spacing: 0) {
-        Text(call.shortcut != nil ? call.shortcut : l10n("VoiceChat.Settings.PushToTalk.Undefined")).font(size: 15, weight: "medium").color(call.shortcut != nil ? "white" : "secondary").padding(top: 1)
+        Label(text: call.shortcut != nil ? shortcutText(call.shortcut) : l10n("VoiceChat.Settings.PushToTalk.Undefined"), role: .heading, tone: call.shortcut != nil ? "onColor" : "secondary").padding(top: 1)
         Spacer()
-        Button {
-            Text(l10n(editing ? "VoiceChat.Settings.PushToTalk.StopRecording" : "VoiceChat.Settings.PushToTalk.EditKeybind")).font(size: 13, weight: "medium").color(editing ? "red" : "accent")
-        }.padding(h: 10).frame(height: 42).background(color(editing ? "red" : "accent", 0.2)).cornerRadius(21).pressScale(1.03)
-            .onTap { emit("editShortcut") }.id("shortcutButton")
+        if editing {
+            ButtonFrame(kind: "destructiveTint", shape: "capsule") {
+                Label(text: l10n("VoiceChat.Settings.PushToTalk.StopRecording"), role: .headline, tone: "destructive")
+            }.padding(h: 10).frame(height: 42).pressScale(1.03)
+                .onTap { emit("editShortcut") }.id("shortcutButton")
+        } else {
+            ButtonFrame(kind: "accentTint", shape: "capsule") {
+                Label(text: l10n("VoiceChat.Settings.PushToTalk.EditKeybind"), role: .headline, tone: "accent")
+            }.padding(h: 10).frame(height: 42).pressScale(1.03)
+                .onTap { emit("editShortcut") }.id("shortcutButton")
+        }
     }.padding(leading: 14, trailing: 4).frame(height: 50).fillWidth().id("shortcut")
-        .accessibility(l10n("VoiceChat.Settings.PushToTalk"), value: call.shortcut != nil ? call.shortcut : l10n("VoiceChat.Settings.PushToTalk.Undefined"))
+        .accessibility(l10n("VoiceChat.Settings.PushToTalk"), value: call.shortcut != nil ? shortcutText(call.shortcut) : l10n("VoiceChat.Settings.PushToTalk.Undefined"))
 }
 
 component CredentialRow(id, title, value, canHide = false) {
     let visibilityLabel = l10n(hideKey ? "VoiceOver.Common.Show" : "VoiceOver.Common.Hide")
-    Row(id: id, height: 0) {
+    StreamCredentialRow(id: id) {
         VStack(spacing: 4, alignment: .leading) {
             HStack(spacing: 3, alignment: .top) {
-                Text(title).font(.body).lineLimit(1)
+                Label(title).lineLimit(1)
                 if canHide {
-                    ImageButton(image: hideKey ? "icon.eyeOn" : "icon.eyeOff", scale: 1.03)
+                    ImageButton(image: hideKey ? "theme:Icon_Eye_On:accent" : "theme:Icon_Eye_Off:accent", scale: 1.03)
                         .id("key-visibility").accessibility(visibilityLabel).onTap { hideKey = !hideKey }
                 }
             }.frame(height: 16)
-            Text(value).font(size: 14, weight: "medium").monospaced().color(.accent)
+            CodeText(value)
         }.padding(v: 10).grow()
         Spacer().frame(width: 6)
         ImageButton(image: "icon.fastCopyLink", scale: 1.03).id(id + "-copy")
             .accessibility(l10n("VoiceOver.Common.Copy") + ", " + title).onTap { emit("copyCredential", id) }
-    }.pixelCenter("round").pressColor(.clear).accessibility(title, value: value).onTap { emit("copyCredential", id) }
+    }.accessibility(title, value: value).onTap { emit("copyCredential", id) }
         .accessibilityAction(canHide ? visibilityLabel : "") { hideKey = !hideKey }
 }
 
-Screen {
-    if call.ready {
-        let showTitle = call.canManage
-        let showJoin = call.peers != nil ? (count(call.peers) > 0 && !call.isStream) : call.peer != nil
-        let showComments = call.messagesEnabled.canChange == true
-        let showRecording = canRecord()
-        let showMute = call.canManage && call.mutedByDefault != nil && !call.isStream && call.peer != nil
-        let before3 = showTitle || showJoin
-        let before4 = before3 || showComments
-        let before5 = before4 || showRecording
-        let before6 = before5 || showMute
-        let before7 = before6 || !call.isStream
-        let mic = microphone()
-        SectionGap().frame(height: 10)
-        if showTitle {
-            Card { InputRow(text: $title, id: "title", placeholder: l10n("VoiceChat.Settings.Title.Placeholder"), limit: 40) }
+FormPage(ready: call.ready, sections: [
+    ["hidden": !call.canManage, "rows": [
+        ["kind": "input", "id": "title", "value": $title, "placeholder": l10n("VoiceChat.Settings.Title.Placeholder"), "limit": 40]]],
+    ["id": "joinAs", "hidden": !showJoin(), "gap": gapAfter(call.canManage), "header": call.peers != nil ? l10n("VoiceChat.Settings.DisplayAs.Title") : nil],
+    ["hidden": !showComments(), "gap": gapAfter(call.canManage || showJoin()), "rows": [
+        ["kind": "switch", "id": "comments", "title": l10n("GroupCall.Settings.EnableMessages"), "on": call.messagesEnabled.isEnabled]]],
+    ["id": "record", "hidden": !canRecord(), "gap": gapAfter(call.canManage || showJoin() || showComments()), "header": recordTitle()],
+    ["hidden": !showMute(), "gap": gapAfter(call.canManage || showJoin() || showComments() || canRecord()), "header": l10n("VoiceChat.Settings.Permissions.Title"), "rows": [
+        ["kind": "check", "id": "allMembers", "title": l10n("VoiceChat.Settings.AllMembers"), "on": !call.mutedByDefault],
+        ["kind": "check", "id": "onlyAdmins", "title": l10n("VoiceChat.Settings.OnlyAdmins"), "on": call.mutedByDefault]]],
+    ["hidden": call.isStream, "gap": gapAfter(call.canManage || showJoin() || showComments() || canRecord() || showMute()), "header": l10n("CallSettings.Input.Title"), "trailing": microphone() != nil ? 0 : 1, "rows": [
+        ["kind": "selector", "id": "input", "title": l10n("CallSettings.Input.Text"), "value": inputValue(microphone())],
+        ["kind": "level", "id": "level", "hidden": microphone() == nil]]],
+    ["gap": gapAfter(call.canManage || showJoin() || showComments() || canRecord() || showMute() || !call.isStream), "header": l10n("VoiceChat.Settings.Output"), "rows": [
+        ["kind": "selector", "id": "output", "title": l10n("VoiceChat.Settings.Output.Device"), "value": outputValue()]]],
+    ["hidden": call.isStream, "header": l10n("VoiceChat.Settings.PushToTalk.Title"), "rows": [
+        ["kind": "switch", "id": "ptt", "title": l10n("VoiceChat.Settings.PushToTalk.Enabled"), "on": call.mode != "none"]]],
+    ["hidden": call.isStream || call.mode == "none", "header": l10n("VoiceChat.Settings.InputMode"), "rows": [
+        ["kind": "check", "id": "modeAlways", "title": l10n("VoiceChat.Settings.InputMode.Always"), "on": call.mode == "always"],
+        ["kind": "check", "id": "modePushToTalk", "title": l10n("VoiceChat.Settings.InputMode.PushToTalk"), "on": call.mode == "pushToTalk"]]],
+    ["id": "shortcut", "hidden": call.isStream || call.mode == "none"],
+    ["hidden": call.isStream, "header": l10n("VoiceChat.Settings.Performance.Header"), "footer": l10n("VoiceChat.Settings.Performance.Desc"), "rows": [
+        ["kind": "switch", "id": "noise", "title": l10n("VoiceChat.Settings.NoiseSuppression"), "on": call.noise]]],
+    ["hidden": !isCreator() || call.isStream, "rows": [
+        ["kind": "action", "id": "resetLink", "title": l10n("VoiceChat.Settings.ResetLink")],
+        ["kind": "action", "id": "end", "pending": pending == "end", "title": l10n("VoiceChat.Settings.End"), "color": "red"]]],
+    ["hidden": !isCreator() || !call.isStream || credentials == nil, "header": l10n("VoiceChat.Settings.RTMP"), "footer": l10n("VoiceChat.RTMP.Info"), "rows": [
+        ["kind": "credential", "id": "server-url", "title": l10n("VoiceChat.RTMP.ServerURL")],
+        ["kind": "credential", "id": "stream-key", "title": l10n("VoiceChat.RTMP.StreamKey")],
+        ["kind": "action", "id": "revokeKey", "pending": pending == "revokeKey", "title": l10n("VoiceChat.RTMP.Revoke"), "color": "red"]]],
+    ["hidden": !isCreator() || !call.isStream, "rows": [
+        ["kind": "action", "id": "end", "pending": pending == "end", "title": l10n("VoiceChat.Settings.End"), "color": "red"]]],
+    ["hidden": !captions.available, "rows": [
+        ["kind": "switch", "id": "captions", "title": l10n("GroupCall.TitleView.LiveCaptions"), "on": captions.enabled]]]
+]) {
+    slot row(r) {
+        if r.kind == "level" {
+            InputLevel()
+        } else if r.id == "server-url" {
+            CredentialRow(id: "server-url", title: r.title, value: rtmp.credential(credentials.reference, "server-url"))
+        } else {
+            CredentialRow(id: "stream-key", title: r.title, value: hideKey ? padStart("", floor(credentials.keyLength / 2), "*") : rtmp.credential(credentials.reference, "stream-key"), canHide: true)
         }
-        if showJoin {
-            if showTitle { SectionGap() }
+    }
+    slot section(s) {
+        if s.id == "joinAs" {
             if call.peers != nil {
-                Header(text: l10n("VoiceChat.Settings.DisplayAs.Title"))
                 Card {
                     PeerRow(id: "self", avatar: call.account.avatar, title: call.account.title, status: l10n("VoiceChat.Settings.DisplayAs.PersonalAccount"), selectable: true, checked: call.account.id == call.joinAs, height: 50, photo: 36).onTap { emit("joinAs", call.account.id) }
                     for p in call.peers key p.id {
@@ -318,14 +373,7 @@ Screen {
             } else {
                 Card { LoadingRow().id("loading") }
             }
-        }
-        if showComments {
-            if before3 { SectionGap() }
-            Card { SwitchRow(title: l10n("GroupCall.Settings.EnableMessages"), on: call.messagesEnabled.isEnabled, id: "comments") }
-        }
-        if showRecording {
-            if before4 { SectionGap() }
-            Header(text: recordTitle())
+        } else if s.id == "record" {
             Card(trailing: 0) {
                 if call.recordingStart == nil {
                     InputRow(text: $recordName, id: "recordName", placeholder: l10n("VoiecChat.Settings.Record.Placeholder1"), limit: 40)
@@ -339,85 +387,17 @@ Screen {
                 }
                 RecorderRow()
             }
-        }
-        if showMute {
-            if before5 { SectionGap() }
-            Header(text: l10n("VoiceChat.Settings.Permissions.Title"))
-            Card {
-                CheckRow(title: l10n("VoiceChat.Settings.AllMembers"), on: !call.mutedByDefault, id: "allMembers")
-                RowSeparator()
-                CheckRow(title: l10n("VoiceChat.Settings.OnlyAdmins"), on: call.mutedByDefault, id: "onlyAdmins")
+        } else {
+            Desc(text: l10n("VoiceChat.Settings.PushToTalk"))
+            ShortcutCaptureCard(recording: editingShortcut) { ShortcutRow() }
+                .keyframes(shadowOpacity: editingShortcut ? [0.5, 1] : [], duration: 0.8, repeat: true, autoreverse: true, curve: "easeInEaseOut", restart: editingShortcut)
+            if call.permission == false {
+                Label(l10n("VoiceChat.Settings.PushToTalk.Access"), role: "caption", tone: "destructive").accessibility(role: "").markdown().onLink { emit("link", url) }.padding(leading: 36, top: 4, bottom: 7, trailing: 20)
+            } else if call.permission == true {
+                Desc(text: l10n("VoiceChat.Settings.PushToTalk.Desc"))
             }
-        }
-        if !call.isStream {
-            if before6 { SectionGap() }
-            Header(text: l10n("CallSettings.Input.Title"))
-            Card(trailing: mic != nil ? 0 : 1) {
-                SelectorRow(title: l10n("CallSettings.Input.Text"), value: inputValue(mic), id: "input")
-                if mic != nil {
-                    RowSeparator()
-                    InputLevel()
-                }
-            }
-        }
-        if before7 { SectionGap() }
-        Header(text: l10n("VoiceChat.Settings.Output"))
-        Card { SelectorRow(title: l10n("VoiceChat.Settings.Output.Device"), value: outputValue(), id: "output") }
-        if !call.isStream {
-            SectionGap()
-            Header(text: l10n("VoiceChat.Settings.PushToTalk.Title"))
-            Card { SwitchRow(title: l10n("VoiceChat.Settings.PushToTalk.Enabled"), on: call.mode != "none", id: "ptt") }
-            if call.mode != "none" {
-                SectionGap()
-                Header(text: l10n("VoiceChat.Settings.InputMode"))
-                Card {
-                    CheckRow(title: l10n("VoiceChat.Settings.InputMode.Always"), on: call.mode == "always", id: "modeAlways")
-                    RowSeparator()
-                    CheckRow(title: l10n("VoiceChat.Settings.InputMode.PushToTalk"), on: call.mode == "pushToTalk", id: "modePushToTalk")
-                }
-                SectionGap()
-                Desc(text: l10n("VoiceChat.Settings.PushToTalk"))
-                Card { ShortcutRow() }
-                    .shadow(color: .red, radius: 3, x: 0, y: 0, opacity: editingShortcut ? 1 : 0)
-                    .keyframes(shadowOpacity: editingShortcut ? [0.5, 1] : [], duration: 0.8, repeat: true, autoreverse: true, curve: "easeInEaseOut", restart: editingShortcut)
-                if call.permission == false {
-                    Text(l10n("VoiceChat.Settings.PushToTalk.Access")).font(.caption).color(.red).markdown().onLink { emit("link", url) }.padding(leading: 36, top: 4, bottom: 7, trailing: 20)
-                } else if call.permission == true {
-                    Desc(text: l10n("VoiceChat.Settings.PushToTalk.Desc"))
-                }
-            }
-            SectionGap()
-            Header(text: l10n("VoiceChat.Settings.Performance.Header"))
-            Card { SwitchRow(title: l10n("VoiceChat.Settings.NoiseSuppression"), on: call.noise, id: "noise") }
-            Footer(text: l10n("VoiceChat.Settings.Performance.Desc"))
-        }
-        if call.peer != nil && call.canManage && call.peer.isCreator {
-            SectionGap()
-            if !call.isStream {
-                Card {
-                    ActionRow(title: l10n("VoiceChat.Settings.ResetLink"), id: "resetLink")
-                    RowSeparator()
-                    ActionRow(title: l10n("VoiceChat.Settings.End"), id: "end", color: "red")
-                }
-            } else {
-                if call.credentials != nil {
-                    Header(text: l10n("VoiceChat.Settings.RTMP"))
-                    Card {
-                        CredentialRow(id: "server-url", title: l10n("VoiceChat.RTMP.ServerURL"), value: groupcall.credential("server-url", call.credentials.revision))
-                        RowSeparator()
-                        CredentialRow(id: "stream-key", title: l10n("VoiceChat.RTMP.StreamKey"), value: hideKey ? padStart("", floor(call.credentials.keyLength / 2), "*") : groupcall.credential("stream-key", call.credentials.revision), canHide: true)
-                        RowSeparator()
-                        ActionRow(title: l10n("VoiceChat.RTMP.Revoke"), id: "revokeKey", color: "red")
-                    }
-                    Footer(text: l10n("VoiceChat.RTMP.Info"))
-                    SectionGap()
-                }
-                Card { ActionRow(title: l10n("VoiceChat.Settings.End"), id: "end", color: "red") }
-            }
-        }
-        if captions.available {
-            SectionGap()
-            Card { SwitchRow(title: l10n("GroupCall.TitleView.LiveCaptions"), on: captions.enabled, id: "captions") }
         }
     }
+    Spacer().frame(width: 0, height: 0).accessibility(role: "none")
+        .onChange(of: opening) { if newValue.pending == false { after(max(0, newValue.remaining ?? 0)) { emit("presented") } } }
 }

@@ -1,0 +1,5 @@
+component PreviewBackdropFrame(b) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.frame(width: b.w, height: b.h).background(.previewBackdrop).clip()
+}

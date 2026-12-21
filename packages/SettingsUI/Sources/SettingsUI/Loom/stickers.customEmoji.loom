@@ -1,0 +1,118 @@
+title "InstalledStickers.CustomEmoji"
+meta analytics = "settings.stickers_emoji.custom_emoji"
+meta ready = "packs"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+
+import stickers
+import settings
+import navigate
+import ui
+
+state snapshot = nil from stickers.packs("emoji")
+state packs = ["ready": false, "items": []]
+state suggest = false from settings.get("emoji.suggest_custom")
+state visible = false
+state removing = ""
+
+func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
+func shouldDismiss() = visible && packs.ready && count(packs.items) == 0
+
+on willAppear() {
+    visible = true
+    emit("checkEmptyPacks")
+}
+on willDisappear() {
+    visible = false
+}
+on change(name) {
+    if name == "snapshot" {
+        let wasReady = packs.ready
+        let hadPacks = count(packs.items) > 0
+        packs = ["ready": snapshot != nil, "items": filter(snapshot ?? [], pack => pack.stored > 0)]
+        if !wasReady || hadPacks { emit("checkEmptyPacks") }
+    }
+}
+on checkEmptyPacks() {
+    if shouldDismiss() {
+        debounce("emptyPacks", 0) {
+            if shouldDismiss() { ui.done() }
+        }
+    }
+}
+on toggle(id) {
+    if id == "suggest" {
+        suggest = !suggest
+        settings.set("emoji.suggest_custom", suggest)
+    }
+}
+on link(url) { navigate.url("https://t.me/stickers") }
+on removePack(id) {
+    removing = id
+    ui.confirm("removeConfirmed", nil, l10n("CustomEmoji.Remove.Confirm"), l10n("InstalledStickers.Remove.Delete"))
+}
+on removeConfirmed() {
+    let target = removing
+    removing = ""
+    if target != "" && any(packs.items, pack => pack.id == target) {
+        stickers.remove("emoji", target)
+    }
+}
+on reorder(from, to) {
+    let items = packs.items
+    if from != to && from >= 0 && to >= 0 && from < count(items) && to < count(items) {
+        let fromPack = items[from]
+        let toPack = items[to]
+        let all = snapshot ?? []
+        let source = findIndex(all, pack => pack == fromPack)
+        let target = findIndex(all, pack => pack == toPack)
+        snapshot = moved(all, source, target)
+        packs["items"] = moved(items, from, to)
+        stickers.reorder("emoji", map(snapshot, pack => pack.id))
+    }
+}
+
+component PackRow(pack) {
+    let subtitle = l10n("Stickers.Set.Count1_other", pack.stored)
+    Row(id: "pack-" + pack.id, height: 50) {
+        if pack.thumbnail != "" {
+            Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
+        } else {
+            Spacer().frame(width: 35)
+        }
+        Spacer().frame(width: 15)
+        VStack(spacing: 0, alignment: .leading) {
+            Label(pack.title, role: .row).lineLimit(1)
+            Spacer()
+            Label(subtitle, role: .secondary).lineLimit(1)
+        }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
+        ImageButton(image: "icon.proxyDeleteListItem", width: 30, height: 30)
+            .id("remove-" + pack.id)
+            .accessibility(l10n("VoiceOver.Common.Remove") + ", " + pack.title, role: "button")
+            .onTap { emit("removePack", pack.id) }
+    }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
+        .accessibilityAction(l10n("VoiceOver.Common.Remove")) { emit("removePack", pack.id) }
+        .onTap { navigate.url("https://t.me/addemoji/" + pack.shortName) }
+}
+
+SettingsPage(ready: packs.ready, sections: [
+    ["rows": [["kind": "switch", "id": "suggest", "title": l10n("CustomEmoji.Suggest"), "on": suggest]]],
+    ["id": "packs"]
+]) {
+    slot section(s) {
+        if count(packs.items) > 0 {
+            Card(trailing: 0) {
+                List(spacing: 0) {
+                    for pack, i in packs.items key pack.id {
+                        ZStack(alignment: .bottom) {
+                            PackRow(pack: pack)
+                            if i < count(packs.items) - 1 { RowSeparator(inset: 50) }
+                        }
+                    }.onMove { emit("reorder", from, to) }
+                }.frame(height: count(packs.items) * 50)
+            }
+        }
+    }
+    Footer(text: l10n("CustomEmoji.Info")).id("pack-info")
+}

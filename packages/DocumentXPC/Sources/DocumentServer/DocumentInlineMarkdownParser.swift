@@ -1,10 +1,10 @@
 import Foundation
 import DocumentXPC
 
-public enum DocumentInlineMarkdownParser {
+enum DocumentInlineMarkdownParser {
     private typealias Entity = DocumentInlineMarkdown.Entity
 
-    public static func parse(data: Data, arriving: Bool, display: Bool = true, lockdown: DocumentMarkdownLockdown? = nil) -> DocumentInlineMarkdown? {
+    static func parse(data: Data, arriving: Bool, display: Bool = true, lockdown: DocumentMarkdownLockdown? = nil) -> DocumentInlineMarkdown? {
         guard !data.isEmpty, data.count <= DocumentTextPolicy.maximumInputBytes else { return nil }
         let encoding: String.Encoding
         let bytes: Data
@@ -266,12 +266,7 @@ public enum DocumentInlineMarkdownParser {
         }
 
         func string(_ range: Range<Int>) -> String {
-            return chars[range].withUnsafeBufferPointer { buffer in
-                guard let base = buffer.baseAddress else {
-                    return ""
-                }
-                return String(utf16CodeUnits: base, count: buffer.count)
-            }
+            String(decoding: chars[range], as: UTF16.self)
         }
     }
 
@@ -289,7 +284,7 @@ public enum DocumentInlineMarkdownParser {
         return low < taken.count && taken[low].overlaps(range)
     }
 
-    public static func wantsPage(_ input: String) -> Bool {
+    static func wantsPage(_ input: String) -> Bool {
         var lines: [Substring] = []
         var inFence = false
         for line in input.split(separator: "\n", omittingEmptySubsequences: false) {

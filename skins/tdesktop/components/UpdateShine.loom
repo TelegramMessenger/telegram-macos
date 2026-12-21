@@ -1,0 +1,3 @@
+component UpdateShine(radius) {
+    Spacer().frame(width: 0, height: 0).accessibility(role: "none")
+}

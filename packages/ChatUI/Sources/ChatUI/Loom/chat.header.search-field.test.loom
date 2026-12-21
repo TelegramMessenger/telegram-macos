@@ -1,0 +1,64 @@
+test "idle field remains centered and the focused editor keeps the native text coordinates" {
+    set(facts: ["placeholderW": 44, "placeholderH": 15, "iconW": 20, "iconH": 20, "clearW": 12, "clearH": 12])
+    expect(searchFieldPlan(200, 30, facts).icon == [66, 5, 20, 20])
+    expect(searchFieldPlan(200, 30, facts).placeholder == [91, 7, 44, 15])
+    expect(searchFieldPlan(200, 30, facts).editor == [89, 7, 141, 21])
+    expect(searchFieldPlan(200, 30, [...facts, "focused": true, "tokensWidth": 32]).editor == [65, 7, 141, 21])
+    expect(searchFieldPlan(200, 30, [...facts, "leftOriented": true]).icon == [10, 5, 20, 20])
+}
+
+test "only focused loading swaps the clear glyph for the native sized spinner" {
+    set(facts: ["focused": true, "clearW": 12, "clearH": 12])
+    expect(searchFieldPlan(200, 30, facts).clear)
+    expect(searchFieldPlan(200, 30, facts).trailing == [178, 9, 12, 12])
+    expect(!searchFieldPlan(200, 30, [...facts, "clearHidden": true]).clear)
+    expect(searchFieldPlan(200, 30, [...facts, "loading": true]).spinner)
+    expect(searchFieldPlan(200, 30, [...facts, "loading": true]).trailing == [174, 6, 18, 18])
+    expect(!searchFieldPlan(200, 30, [...facts, "focused": false, "loading": true]).spinner)
+}
+
+test "clear requires press and release within the original padded hit target" {
+    set(width: 200, height: 30, facts: ["focused": true, "clearW": 12, "clearH": 12])
+    handle("searchPointerDown", args: [175, 15])
+    expect(state("clearPressed") == true)
+    handle("searchPointerUp", args: [193, 15])
+    expectEvent("searchClear", count: 1)
+    handle("searchPointerDown", args: [130, 15])
+    handle("searchPointerUp", args: [185, 15])
+    expectEvent("searchClear", count: 1)
+    expectEvent("searchFocus", count: 1)
+}
+
+test "loading uses the original unpadded release target" {
+    set(width: 200, height: 30, facts: ["focused": true, "loading": true])
+    handle("searchPointerDown", args: [160, 13])
+    handle("searchPointerUp", args: [175, 13])
+    expectEvent("searchClear", count: 1)
+    handle("searchPointerDown", args: [185, 13])
+    handle("searchPointerUp", args: [195, 13])
+    expectEvent("searchClear", count: 1)
+    expectEvent("searchFocus", count: 1)
+}
+
+test "the transitional slide is opted in and a narrow viewport has no negative editor width" {
+    handle("searchChrome", args: [["focused": true], true])
+    expect(state("motion") == 0.2)
+    handle("searchChrome", args: [["focused": false], false])
+    expect(state("motion") == 0)
+    handle("searchResize", args: [true])
+    expect(state("resizeMotion") == 0.2)
+    handle("searchResize", args: [false])
+    expect(state("resizeMotion") == 0)
+    expect(searchFieldPlan(42, 30, ["clearW": 12]).editor[2] == 0)
+}
+
+test "search images keep their measured sizes when typing replaces the placeholder with clear" {
+    set(facts: ["icon": "check", "iconW": 20, "iconH": 20, "placeholder": "next", "placeholderW": 44, "placeholderH": 15, "clear": "check", "clearW": 12, "clearH": 12])
+    expect(element("search-icon").frame.width == 20)
+    expect(element("search-placeholder").frame.width == 44 && element("search-placeholder").frame.height == 15)
+    expect(!element("search-clear").exists)
+    handle("searchChrome", args: [[...facts, "focused": true, "hasText": true], false])
+    expect(!element("search-placeholder").exists)
+    expect(element("search-icon").exists && element("search-editor").exists)
+    expect(element("search-clear").frame.width == 12 && element("search-clear").frame.height == 12)
+}

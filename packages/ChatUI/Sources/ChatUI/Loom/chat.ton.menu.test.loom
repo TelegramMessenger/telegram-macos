@@ -1,0 +1,20 @@
+test "a TON address with a wallet and an owner offers send, copy, explorer, then the owner" {
+    handle("menu", args: [["walletAvailable": true, "owner": ["title": "Durov", "image": "peer:1"]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Send Money", "icon": "menu_gram", "id": "send"],
+        ["title": "Copy Address", "icon": "menu_copy", "id": "copy"],
+        ["title": "View in Explorer", "icon": "menu_search", "id": "explorer"],
+        ["separator": true],
+        ["title": "Durov", "id": "owner", "image": "peer:1"],
+    ]], count: 1)
+    handle("picked", args: ["owner"])
+    expectEvent("pick", args: ["owner"], count: 1)
+}
+
+test "without the wallet and an owner only copy and explorer are left" {
+    handle("menu", args: [["walletAvailable": false, "owner": nil]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Copy Address", "icon": "menu_copy", "id": "copy"],
+        ["title": "View in Explorer", "icon": "menu_search", "id": "explorer"],
+    ]], count: 1)
+}

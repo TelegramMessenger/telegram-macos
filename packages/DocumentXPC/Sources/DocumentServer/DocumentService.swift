@@ -46,12 +46,14 @@ public final class DocumentService: NSObject, NSXPCListenerDelegate {
         let listener = NSXPCListener.service()
         listener.delegate = service
         withExtendedLifetime(service) { listener.resume() }
-        exit(EXIT_FAILURE)
+        _exit(EXIT_FAILURE)
     }
 
     private let requiresSandbox: Bool
     private let lock = NSLock()
     private var connections: [ObjectIdentifier: NSXPCConnection] = [:]
+    private var exitWorkItem: DispatchWorkItem?
+    private var exitGeneration: UInt64 = 0
     var exitsWhenUnused = false
     var unusedGrace: TimeInterval = 2
     var terminate: () -> Void = { _exit(EXIT_SUCCESS) }
@@ -66,6 +68,9 @@ public final class DocumentService: NSObject, NSXPCListenerDelegate {
         let key = ObjectIdentifier(connection)
         lock.lock()
         guard connections.count < 16 else { lock.unlock(); return false }
+        exitGeneration &+= 1
+        exitWorkItem?.cancel()
+        exitWorkItem = nil
         connections[key] = connection
         lock.unlock()
         let session = DocumentSession(sandboxed: !requiresSandbox || DocumentSandbox.isSandboxed, connection: connection)
@@ -77,25 +82,31 @@ public final class DocumentService: NSObject, NSXPCListenerDelegate {
             guard let self else { return }
             self.lock.lock()
             self.connections.removeValue(forKey: key)
-            let unused = self.connections.isEmpty
+            if self.connections.isEmpty { self.scheduleExitIfUnusedLocked() }
             self.lock.unlock()
-            if unused { self.scheduleExitIfUnused() }
         }
         connection.interruptionHandler = { [weak session] in session?.invalidate() }
         connection.resume()
         return true
     }
 
-    private func scheduleExitIfUnused() {
+    private func scheduleExitIfUnusedLocked() {
         guard exitsWhenUnused else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + unusedGrace) { [weak self] in
+        exitGeneration &+= 1
+        let generation = exitGeneration
+        exitWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.lock.lock()
-            if self.connections.isEmpty {
+            let shouldTerminate = self.exitGeneration == generation && self.connections.isEmpty
+            if shouldTerminate {
+                self.exitWorkItem = nil
                 self.terminate()
             }
             self.lock.unlock()
         }
+        exitWorkItem = item
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + unusedGrace, execute: item)
     }
 }
 
@@ -131,7 +142,7 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
         return receivedPDFBufferStorage
     }
     #if DEBUG
-    var testMarker: UnsafeMutablePointer<UInt32>?
+    var testMarker: DocumentMarker?
     static var testSubjectWarmupEntered: (() -> Void)?
     static var testLiftReceived: (() -> Void)?
     #endif
@@ -217,7 +228,7 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     }
 
     func attachBoard(_ board: IOSurface) {
-        guard DocumentLimits.boardAddress(board) != nil else { return }
+        guard DocumentLimits.boardWord(board) != nil else { return }
         lock.lock()
         if active == nil && !invalidated { self.board = board }
         lock.unlock()
@@ -234,8 +245,7 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
 
     private func perform<T>(request: Int64, main: Bool = false, subject: Bool = false, empty: T?, reply: @escaping (T?) -> Void, body: @escaping () -> T?) {
         lock.lock()
-        let board = self.board
-        var marker = board.flatMap { DocumentLimits.boardAddress($0) }
+        var marker = board.flatMap(DocumentMarker.init)
         #if DEBUG
         if marker == nil { marker = testMarker }
         #endif
@@ -244,8 +254,7 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
         cancelled = false
         lock.unlock()
         let admission = subject ? Self.subjectAdmission : Self.admission
-        let admitted = admission.submit(on: main ? DispatchQueue.main : subject ? Self.subjectQueue : Self.queue) { [self, board] in
-            defer { withExtendedLifetime(board) {} }
+        let admitted = admission.submit(on: main ? DispatchQueue.main : subject ? Self.subjectQueue : Self.queue) { [self, marker] in
             lock.lock()
             let shouldRun = !cancelled && !invalidated
             lock.unlock()
@@ -281,10 +290,7 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     func renderPDFNatural(_ data: Data, request: Int64, page: Int32, includeText: Bool, reply: @escaping (Data?, IOSurface?) -> Void) {
         guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, page >= 0 else { reply(nil, nil); return }
         perform(request: request, reply: { reply($0, nil) }) {
-            #if VCARD_LAB
-            DocumentContactLab.pdfEntered?()
-            #endif
-            return DocumentParser.renderNaturalReply(data: data, page: Int(page), includeText: includeText)
+            DocumentParser.renderNaturalReply(data: data, page: Int(page), includeText: includeText)
         }
     }
 
@@ -467,19 +473,12 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     }
 
     func recognize(request: Int64, reply: @escaping (Data?) -> Void, body: @escaping () -> Data?) {
-        #if VCARD_LAB
-        perform(request: request, empty: nil, reply: reply) {
-            DocumentContactLab.recognitionEntered?()
-            return body()
-        }
-        #else
         perform(request: request, empty: nil, reply: reply, body: body)
-        #endif
     }
 }
 
-public enum DocumentSandbox {
-    public static let isSandboxed: Bool = {
+enum DocumentSandbox {
+    static let isSandboxed: Bool = {
         guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil), (value as? Bool) == true,
               ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil,
               let entry = getpwuid(getuid()), let home = entry.pointee.pw_dir else { return false }

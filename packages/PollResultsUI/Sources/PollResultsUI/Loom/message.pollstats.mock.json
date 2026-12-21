@@ -1,0 +1,4 @@
+{
+  "state": {"peerId": 42, "id": 7},
+  "libraries": {"messages.pollTimeline": {"value": {"graphState": null}}}
+}

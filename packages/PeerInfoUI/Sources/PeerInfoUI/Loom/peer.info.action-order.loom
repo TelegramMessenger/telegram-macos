@@ -1,0 +1,24 @@
+func primaryOrder(d) {
+    let person = ["menu_show_message", "menu_call", "menu_video_call", "menu_mute", "menu_search"]
+    let chat = ["menu_video_chat", "menu_call"] + (d.broadcast && !d.monoforum
+        ? ["menu_mute", "menu_unmuted", "menu_show_message"]
+        : ["menu_show_message", "menu_mute", "menu_unmuted"]) + ["menu_search"]
+    return d.user ? person + (d.bot && d.blocked == false ? ["menu_restrict"] : [])
+        : chat + (d.channel && !d.admin && !d.creator ? ["menu_leave"] : [])
+}
+
+export func actionSlots(d) {
+    let gap = d.colored ? 12 : 20
+    return d.profile ? min(5, max(1, floor((d.band - 32) / 54)))
+        : min(4, max(1, ceil((d.width + gap) / (125 + gap)) - 1))
+}
+
+export func actionOrder(d) {
+    let slots = actionSlots(d)
+    let all = range(count(d.keys))
+    let reorder = d.profile && d.other
+    let preferred = reorder ? filter(map(primaryOrder(d), key => findIndex(d.keys, name => name == key)), i => i >= 0) : all
+    let remaining = reorder ? filter(all, i => !contains(preferred, i)) : []
+    let limit = min(count(preferred), count(remaining) == 0 && count(preferred) <= slots ? slots : slots - 1)
+    return ["primary": slice(preferred, 0, limit), "menu": slice(preferred, limit) + remaining]
+}

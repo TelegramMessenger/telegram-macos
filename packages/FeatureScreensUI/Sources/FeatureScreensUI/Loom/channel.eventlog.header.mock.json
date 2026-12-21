@@ -1,0 +1,11 @@
+{
+  "width": 650, "height": 50,
+  "state": {
+    "peerTitle": "Design Team", "peerId": "100",
+    "navigation": {"barW": 650, "barH": 50, "barLeading": 0, "bar": {"back": {"kind": "back"}}}
+  },
+  "scenarios": {
+    "search": {"state": {"searching": true, "query": "December", "barStatus": "Channel.EventLogs.TitleSelected"}},
+    "inset": {"state": {"navigation": {"barW": 650, "barH": 50, "barLeading": 62, "bar": {"back": null}}}}
+  }
+}

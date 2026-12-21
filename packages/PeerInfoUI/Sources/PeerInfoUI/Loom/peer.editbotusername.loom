@@ -5,10 +5,11 @@ meta ready = "data"
 meta priority = "medium"
 
 import navigate
+import peers
 import ui
-import usernames
 
-state data = nil from usernames.list()
+state peerId = nil
+state data = nil from peers.usernames(peerId)
 state items = []
 state pending = nil
 
@@ -32,65 +33,68 @@ on toggleConfirmed() {
     pending = nil
     let item = find(items, u => u.username == change.name)
     if item != nil && item.active != change.active {
-        items = map(items, u => u.username == change.name ? [...u, "active": change.active] : u)
-        usernames.setActive(change.name, change.active)
+        let previous = items
+        let attempted = map(items, u => u.username == change.name ? [...u, "active": change.active] : u)
+        items = attempted
+        try {
+            await peers.setUsernameActive(peerId, change.name, change.active)
+        } catch err {
+            if items == attempted { items = previous }
+        }
     }
 }
 on reordered(from, to) {
     let lead = activeCount(items)
     if from != to && from >= 0 && to >= 0 && from < lead && to < lead {
-        items = moved(items, from, to)
-        usernames.reorder(map(items, "username"))
+        let previous = items
+        let attempted = moved(items, from, to)
+        items = attempted
+        try {
+            await peers.reorderUsernames(peerId, map(attempted, "username"))
+        } catch err {
+            if items == attempted { items = previous }
+        }
     }
-}
-on usernamesMutationFailed(attempted, previous) {
-    if items == attempted { items = previous }
 }
 
 component UsernameRow(u) {
+    PressRow(kind: .lighter) {
     HStack(spacing: 0) {
-        HStack(spacing: 0) {
-            Image(u.active ? "icon.invitePrivacyLink" : "icon.usernameExpired").crossfade(0.2)
-        }.pixelCenter().frame(width: 35, height: 35).background(u.active ? "accent" : "surfaceDarker").cornerRadius(17.5).animation(duration: 0.2, curve: "easeOut").margin(top: 1)
+        ColorFill(color: u.active ? "accent" : "surfaceDarker", shape: .capsule) {
+            HStack(spacing: 0) {
+                Icon(name: u.active ? "theme:Icon_ExportedInvitation_Link:accentText" : "theme:Icon_ExportedInvitation_Expired:white").crossfade(0.2)
+            }.pixelCenter().frame(width: 35, height: 35)
+        }.frame(width: 35, height: 35).animation(duration: 0.2, curve: "easeOut").margin(top: 1)
         VStack(spacing: 0, alignment: .leading) {
-            Text("@" + u.username).font(size: 13).color(.text).lineLimit(1)
+            Label(text: "@" + u.username).lineLimit(1)
             Spacer()
-            Text(status(u)).font(size: 13).color(u.active ? "accent" : "secondary").lineLimit(1)
+            Label(text: status(u), role: u.active ? "accent" : "secondary").lineLimit(1)
         }.padding(leading: 14, top: 7, bottom: 7).fillHeight()
         Spacer()
-        Image("icon.resort").opacity(u.active ? 1 : 0).accessibility(role: "none")
-    }.padding(h: rowInset).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row")
-        .onTap { emit("toggle", u.username, u.active) }.id("external_" + u.username)
+        Icon(name: "icon.resort").opacity(u.active ? 1 : 0)
+    }.padding(h: rowInset).frame(height: 50).fillWidth()
+    }.fillWidth().onTap { emit("toggle", u.username, u.active) }.id("external_" + u.username)
         .accessibility("@" + u.username, role: "button", value: status(u))
 }
 
-Screen {
-    if data != nil {
-        SectionGap()
-        Header(text: l10n("BotUsername.Header"))
-        Card {
-            Row(id: "username", enabled: false) {
-                RowTitle(text: data.items[0].username ?? data.username ?? "", enabled: false)
-                Spacer()
+SettingsPage(ready: data != nil, sections: [
+    ["header": l10n("BotUsername.Header"), "footer": l10n("BotUsername.Info"), "rows": [
+        ["kind": "action", "id": "username", "title": data.items[0].username ?? data.username ?? "", "enabled": false]]],
+    ["id": "order", "hidden": count(items) == 0, "header": l10n("BotUsername.List.Title"), "footer": l10n("BotUsername.List.Info")]
+]) {
+    slot section(s) {
+        let lead = activeCount(items)
+        Card(trailing: 0) {
+            //TODOLOOM(E-148) Use one keyed loop when Loom supports a restricted move range.
+            for u, i in slice(items, 0, lead) key u.username {
+                UsernameRow(u: u)
+                if i < count(items) - 1 { RowSeparator().margin(top: -1) }
+            }.onMove { emit("reordered", from, to) }
+            for u, i in slice(items, lead, count(items)) key u.username {
+                UsernameRow(u: u)
+                if lead + i < count(items) - 1 { RowSeparator().margin(top: -1) }
             }
-        }
-        Footer(text: l10n("BotUsername.Info"))
-        SectionGap()
-        if count(items) > 0 {
-            let lead = activeCount(items)
-            Header(text: l10n("BotUsername.List.Title"))
-            Card(trailing: 0) {
-                //TODOLOOM(E-148) Use one keyed loop when Loom supports a restricted move range.
-                for u, i in slice(items, 0, lead) key u.username {
-                    UsernameRow(u: u)
-                    if i < count(items) - 1 { RowSeparator().margin(top: -1) }
-                }.onMove { emit("reordered", from, to) }
-                for u, i in slice(items, lead, count(items)) key u.username {
-                    UsernameRow(u: u)
-                    if lead + i < count(items) - 1 { RowSeparator().margin(top: -1) }
-                }
-            }
-            Footer(text: l10n("BotUsername.List.Info"))
         }
     }
+    if data != nil && count(items) == 0 { SectionGap() }
 }

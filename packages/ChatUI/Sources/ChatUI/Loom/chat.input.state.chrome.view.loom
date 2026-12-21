@@ -1,46 +1,52 @@
-import chatInputState
-component ChatInputStateAdditionIcon(a) {
+import ui
+
+func additionHelp(kind) = kind == "gigagroup_info" ? l10n("Chat.Gigagroup.Help") : ""
+func additionLabel(kind) = kind == "gigagroup_info" ? l10n("VoiceOver.Common.Info") : kind == "monoforum_suggestion" ? l10n("VoiceOver.SuggestPost") : l10n("VoiceOver.Common.Gift")
+
+component ChatInputStateAdditionIcon(a, ink = nil) {
     ZStack(alignment: .topLeading) {
-        Image(a.icon)
-            .frame(width: a.iconW, height: a.iconH)
-            .margin(leading: a.iconX, top: a.iconY)
-            .accessibility(role: "none")
+        if ink != nil {
+            Icon(name: a.icon, role: ink).frame(width: a.iconW, height: a.iconH)
+                .margin(leading: a.iconX ?? (40 - a.iconW) / 2, top: a.iconY ?? (40 - a.iconH) / 2)
+        } else {
+            Picture(name: a.icon)
+                .frame(width: a.iconW, height: a.iconH)
+                .margin(leading: a.iconX ?? (40 - a.iconW) / 2, top: a.iconY ?? (40 - a.iconH) / 2)
+                .accessibility(role: "none")
+        }
     }.frame(width: 40, height: 40)
 }
 
-component ChatInputStateAddition(key, c, a) {
+component ChatInputStateAddition(key, c, a, dy = 0) {
     let idp = key == "" ? "" : key + "."
-    if c.hidden {
-        Button {
-            ChatInputStateAdditionIcon(a: a)
+    if c.hidden && c.additionInk == nil {
+        PlainButton {
+            ChatInputStateAdditionIcon(a: a, ink: c.additionInk)
         }
         .spacing(0)
         .frame(width: 40, height: 40)
-        .margin(leading: a.x, top: a.y)
+        .margin(leading: a.x, top: a.y + dy)
         .pressScale(1.03)
         .transition("fade/0.2|fade/0.2")
         .animation(c.motion)
-        .accessibility(a.label, role: "button")
-        .onTap { chatInputState.addition(a.side) }
+        .accessibility(additionLabel(a.kind), role: "button")
+        .onTap { if a.help == true { ui.tooltip(idp + "addition." + a.id, additionHelp(a.kind)) } else { emit("partAddition", key, a.side) } }
         .id(idp + "addition." + a.id)
     } else {
-        Button {
+        ChatInputStateGlassButton(c: [...c, "addition": a.kind]) {
             ChatInputStateAdditionIcon(a: a)
         }
-        .spacing(0)
-        .frame(width: 40, height: 40)
-        .glass(radius: 20, tint: c.tint, appearance: c.appearance, shadow: true, border: true, interactive: true)
-        .margin(leading: a.x, top: a.y)
+        .margin(leading: c.additionInk == nil ? a.x : a.side == "left" ? 3 : c.pw - 43, top: c.additionInk == nil ? a.y : floor((c.ph - 40) / 2))
         .pressOpacity(1)
         .transition("fade/0.2|fade/0.2")
         .animation(c.motion)
-        .accessibility(a.label, role: "button")
-        .onTap { chatInputState.addition(a.side) }
+        .accessibility(additionLabel(a.kind), role: "button")
+        .onTap { if a.help == true { ui.tooltip(idp + "addition." + a.id, additionHelp(a.kind)) } else { emit("partAddition", key, a.side) } }
         .id(idp + "addition." + a.id)
     }
 }
 
-component ChatInputStateChrome(key, c) {
+component ChatInputStateChrome(key, c, pending = false) {
     let idp = key == "" ? "" : key + "."
     ZStack(alignment: .topLeading) {
         for a in c.additions key a.id {
@@ -56,26 +62,24 @@ component ChatInputStateChrome(key, c) {
                     .pressScale(c.press ? 1.03 : 1)
                     .pressOpacity(1)
                     .animation(c.motion)
-                    .accessibility(c.label, role: c.role)
+                    .accessibility(c.label, role: c.role).busy(pending)
                     .tooltip(c.tooltip)
-                    .onTap { if c.menu { chatInputState.menu() } else { chatInputState.action() } }
-                    .onMenu { if c.menu { chatInputState.menu() } }
-                    .onLongPress { if c.menu { chatInputState.menu() } }
+                    .onTap { if c.menu { emit("partMenu", key) } else { emit("partTap", key) } }
+                    .onMenu { if c.menu { emit("partMenu", key) } }
+                    .onLongPress { if c.menu { emit("partMenu", key) } }
                     .id(idp + "pill")
             } else {
-                ZStack(alignment: .topLeading) {
+                ComposerPill(variant: .interactive, width: c.w, height: c.h, tint: c.tint, appearance: c.appearance) {
                     content
                 }
-                    .frame(width: c.w, height: c.h)
-                    .glass(radius: 20, tint: c.tint, appearance: c.appearance, shadow: true, border: true, interactive: true)
                     .margin(leading: c.x, top: c.y)
                     .pressOpacity(1)
                     .animation(c.motion)
-                    .accessibility(c.label, role: c.role)
+                    .accessibility(c.label, role: c.role).busy(pending)
                     .tooltip(c.tooltip)
-                    .onTap { if c.menu { chatInputState.menu() } else { chatInputState.action() } }
-                    .onMenu { if c.menu { chatInputState.menu() } }
-                    .onLongPress { if c.menu { chatInputState.menu() } }
+                    .onTap { if c.menu { emit("partMenu", key) } else { emit("partTap", key) } }
+                    .onMenu { if c.menu { emit("partMenu", key) } }
+                    .onLongPress { if c.menu { emit("partMenu", key) } }
                     .id(idp + "pill")
             }
         } else {
@@ -89,16 +93,40 @@ component ChatInputStateChrome(key, c) {
                     .tooltip(c.tooltip)
                     .id(idp + "pill")
             } else {
-                ZStack(alignment: .topLeading) {
+                ComposerPill(variant: .stationary, width: c.w, height: c.h, tint: c.tint, appearance: c.appearance) {
                     content
                 }
-                    .frame(width: c.w, height: c.h)
-                    .glass(radius: 20, tint: c.tint, appearance: c.appearance, shadow: true, border: true)
                     .margin(leading: c.x, top: c.y)
                     .animation(c.motion)
                     .tooltip(c.tooltip)
                     .id(idp + "pill")
             }
+        }
+    }
+        .frame(width: c.pw, height: c.ph)
+}
+
+component ChatInputStateFlatChrome(key, c, pending = false) {
+    let idp = key == "" ? "" : key + "."
+    let flat = [...c, "hidden": true, "additionInk": "accent"]
+    ZStack(alignment: .topLeading) {
+        if c.interactive {
+            ChatInputStateFlatPress(c: c)
+                .accessibility(c.label, role: c.role).busy(pending)
+                .tooltip(c.tooltip)
+                .onTap { if c.menu { emit("partMenu", key) } else { emit("partTap", key) } }
+                .onMenu { if c.menu { emit("partMenu", key) } }
+                .onLongPress { if c.menu { emit("partMenu", key) } }
+                .id(idp + "pill")
+        }
+        ZStack(alignment: .center) {
+            content
+        }
+            .frame(width: c.pw, height: c.ph)
+            .tooltip(c.interactive ? null : c.tooltip)
+            .id(idp + "pill.content")
+        for a in c.additions key a.id {
+            ChatInputStateAddition(key: key, c: flat, a: a, dy: floor((c.ph - c.h) / 2) - c.y)
         }
     }
         .frame(width: c.pw, height: c.ph)

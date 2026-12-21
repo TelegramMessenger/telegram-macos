@@ -90,13 +90,4 @@ final class ProfileGiftMusicTests: XCTestCase {
         music.updateStatus(status(.playing, seek: 1, generation: 105))
         XCTAssertEqual(music.step(dt: 1 / 60, now: 105).on, 0)
     }
-
-    func testThrowVelocityUsesReleasePointAndExpiresAfterHoldingStill() {
-        var drag = ProfileGiftDrag(at: .zero, time: 0)
-        _ = drag.record(CGPoint(x: 20, y: 10), at: 0.06)
-        let flick = drag.record(CGPoint(x: 40, y: 20), at: 0.08)
-        XCTAssertEqual(flick.width, 500, accuracy: 0.001)
-        XCTAssertEqual(flick.height, 250, accuracy: 0.001)
-        XCTAssertEqual(drag.record(CGPoint(x: 40, y: 20), at: 0.21), .zero)
-    }
 }

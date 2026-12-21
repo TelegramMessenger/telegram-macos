@@ -1,0 +1,5 @@
+component StoryAlbumBar(ink, fill) {
+    ZStack {
+        slot albums("rowText", "secondary", "card", 14) {}
+    }.fillWidth().frame(height: 40).background("highlight")
+}

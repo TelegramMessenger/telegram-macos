@@ -1,0 +1,10 @@
+test "the reset button starts the reset once it is allowed" {
+    tap("reset")
+    expectCall("auth.requestReset", count: 1)
+}
+
+test "the reset button waits while the account is reset and ignores taps" {
+    scenario("resetting")
+    tap("reset")
+    expectCall("auth.requestReset", count: 0)
+}

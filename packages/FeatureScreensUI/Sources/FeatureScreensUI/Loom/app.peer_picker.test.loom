@@ -1,0 +1,111 @@
+test "user requirements match base fixtures in search and empty states" {
+    set(list: [
+        "ready": true,
+        "revision": 1,
+        "items": [
+            ["id": "req:0", "kind": "requirements", "requirements": ["kind": "user", "isPremium": true, "hasUsername": nil, "isCreator": false, "isForum": nil, "adminRights": []]],
+            ["id": "botRequestEmpty", "kind": "botRequestEmpty", "requirements": ["kind": "user", "isPremium": false, "hasUsername": nil, "isCreator": false, "isForum": nil, "adminRights": []]]
+        ]
+    ])
+    expect(element("req:0:text").text == "Requirements:\n• The user must have a Premium subscription.")
+    expect(element("botRequestEmptyTitle").text == "Requirements:")
+    expect(element("botRequestEmptyRequirements").text == "• The user must not have a Premium subscription.")
+    expect(!element("botRequestCreate").exists)
+}
+
+test "group requirements match base fixtures with admin rights and create button" {
+    set(list: [
+        "ready": true,
+        "revision": 1,
+        "items": [
+            ["id": "req:0", "kind": "requirements", "requirements": ["kind": "group", "isPremium": nil, "hasUsername": true, "isCreator": true, "isForum": true, "adminRights": ["Change Info", "Ban Users"]]],
+            ["id": "botRequestEmpty", "kind": "botRequestEmpty", "requirements": ["kind": "group", "isPremium": nil, "hasUsername": false, "isCreator": false, "isForum": false, "adminRights": []]]
+        ]
+    ])
+    expect(element("req:0:text").text == "Requirements:\n• The group must be public.\n• You must be the owner of the group.\n• The group must have topics turned on.\n• You must have the admin rights to Change Info, Ban Users")
+    expect(element("botRequestEmptyRequirements").text == "• The group must be private.\n• The group must have topics turned off.")
+    expect(element("botRequestCreate").exists)
+}
+
+test "channel requirements handle header-only and full fixtures" {
+    set(list: [
+        "ready": true,
+        "revision": 1,
+        "items": [
+            ["id": "req:0", "kind": "requirements", "requirements": ["kind": "channel", "isPremium": nil, "hasUsername": nil, "isCreator": false, "isForum": nil, "adminRights": []]],
+            ["id": "botRequestEmpty", "kind": "botRequestEmpty", "requirements": ["kind": "channel", "isPremium": nil, "hasUsername": false, "isCreator": true, "isForum": nil, "adminRights": ["Post Messages", "Pin Messages"]]]
+        ]
+    ])
+    expect(element("req:0:text").text == "Requirements:")
+    expect(element("botRequestEmptyRequirements").text == "• The channel must be private.\n• You must be the owner of the channel.\n• You must have the admin rights to Post Messages, Pin Messages")
+    expect(element("botRequestCreate").exists)
+}
+
+test "peer rows render saved messages, bot status, member counts and action buttons" {
+    set(
+        initData: ["ready": true, "selected": [], "limit": 5, "okTitle": "Add", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0],
+        list: [
+            "ready": true,
+            "revision": 1,
+            "items": [
+                ["id": "action:0:0", "kind": "actionButton", "title": "Invite via Link", "color": "accent", "icon": "selectPeersAction:0", "iconWidth": 24, "iconHeight": 24, "closes": true],
+                ["id": "sep:1:0", "kind": "separator", "title": "Contacts"],
+                ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Me", "title": "My Name", "avatar": "peer:1", "lookSaved": true, "account": true, "presence": nil, "presenceAccent": false, "addressName": nil, "bot": false, "channel": false, "grayAccent": false, "group": false, "ignoreStatus": false, "savedStatus": "Forward here", "savedStatusAccent": false, "subscribers": nil, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
+                ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bot", "title": "Helper", "avatar": "peer:2", "emojiStatus": true, "verified": true, "presence": nil, "presenceAccent": false, "addressName": "helperbot", "bot": true, "channel": false, "grayAccent": false, "group": false, "ignoreStatus": false, "savedStatus": nil, "savedStatusAccent": false, "subscribers": nil, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
+                ["id": "peer:3", "kind": "peer", "peerId": "3", "shortTitle": "Group", "title": "Team", "avatar": "peer:3", "verified": true, "verificationIcon": true, "scam": true, "presence": nil, "presenceAccent": false, "addressName": nil, "bot": false, "channel": false, "grayAccent": false, "group": true, "ignoreStatus": false, "savedStatus": nil, "savedStatusAccent": false, "subscribers": 12345, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []]
+            ]
+        ]
+    )
+    expect(element("action:0:0").exists)
+    expect(element("sep:1:0").exists)
+    expect(element("1").exists)
+    expect(element("2").exists)
+    expect(element("3").exists)
+    tap("2")
+    expect(count(selected) == 1)
+    expect(state("button").enabled == true)
+}
+
+test "peer marks, trust and presence come from raw peer flags" {
+    expect(peerBadge(["verified": true, "scam": true]) == "icon.peerVerified")
+    expect(peerBadge(["premium": true, "emojiStatus": true, "peerId": "7"]) == "")
+    expect(peerMark(["premium": true, "emojiStatus": true, "peerId": "7"]) == "peerStatus:7")
+    expect(peerMarkWidth(["emojiStatus": true, "verified": true, "peerId": "7"]) == 34)
+    expect(peerMarkWidth(["emojiStatus": true, "scam": true, "verified": true, "peerId": "7"]) == 16)
+    expect(peerBadge(["emojiStatus": true, "fake": true, "peerId": "7"]) == "icon.peerFake")
+    expect(peerLeftMark(["verificationIcon": true, "peerId": "7"]) == "peerStatus:7:left")
+    expect(peerTrust(["verificationIcon": true, "fake": true, "scam": true]) == 7)
+    expect(peerTrust(["lookSaved": true, "account": true, "verified": true]) == 0)
+    expect(peerBadge(["lookSaved": true, "account": true, "premium": true]) == "")
+    expect(peerBadge(["lookSaved": true, "account": false, "premium": true]) == "icon.peerPremium")
+    expect(peerPresenceShown(["presence": "online"]))
+    expect(!peerPresenceShown(["presence": "online", "group": true]))
+    expect(!peerPresenceShown(["presence": "online", "account": true, "savedStatus": "Forward here"]))
+    expect(peerPresenceShown(["presence": "online", "savedStatus": "Forward here"]))
+    expect(fallbackStatus(["account": true, "savedStatus": "Forward here", "ignoreStatus": true]) == "Forward here")
+    expect(fallbackStatus(["ignoreStatus": true, "addressName": "x"]) == "")
+}
+
+test "picker rows respect entry indices and preserve ties" {
+    set(list: ["ready": true, "items": [
+        ["id": "last", "kind": "separator", "index": 8, "title": "Last"],
+        ["id": "first", "kind": "separator", "index": -1, "title": "First"],
+        ["id": "second", "kind": "separator", "index": -1, "title": "Second"]
+    ]])
+    handle("change", args: ["list"])
+    expect(list.items[0].id == "first" && list.items[1].id == "second" && list.items[2].id == "last")
+}
+
+test "initial peer ids load from peers.list and submit caches peers before confirming" {
+    set(
+        initialPeerIds: ["10"],
+        initialPeers: [["id": "10", "kind": "user", "firstName": "Alice", "lastName": "Smith", "title": "Alice Smith", "avatar": "peer:10"]],
+        initData: ["ready": true, "selected": [], "limit": 5, "okTitle": "Add", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]
+    )
+    handle("change", args: ["initData"])
+    expect(count(selected) == 1)
+    expect(selected[0].title == "Alice")
+    handle("primary", args: [])
+    expectCall("peers.cache", args: [["10"]])
+    expectCall("ui.request", args: [["confirm", "confirmDone", ["10"]]])
+}

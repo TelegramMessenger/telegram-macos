@@ -1,0 +1,146 @@
+state metrics = nil
+
+func newsCompactMetrics(tokens, header, line) {
+    let inset = tokens.newsRowInset ?? 14
+    let padding = tokens.newsRowPadding ?? 12
+    let lines = tokens.newsPreviewLines ?? 3
+    let size = tokens.newsThumbSize ?? 72
+    let side = size == 0 ? header + 4 + lines * line : size
+    return ["inset": inset, "padding": padding, "margin": min(inset, tokens.newsRowMargin ?? 8),
+            "spacing": min(padding, tokens.newsRowSpacing ?? 3), "authorGap": tokens.newsAuthorGap ?? 6,
+            "ruleEnd": tokens.newsRowRuleEnd ?? inset,
+            "lines": lines, "side": side, "reserve": side + (tokens.newsThumbGap ?? 12)]
+}
+
+func newsCompactRowHeight(m) {
+    let content = m.header + (m.body == nil ? 0 : 4 + m.body) + (m.file ? 24 : 0)
+    return (m.thumbnail ? max(m.layout.side ?? 72, content) : content) + 2 * (m.layout.padding ?? 12)
+}
+
+func newsMediaAspect(size) = size.w > 0 && size.h > 0 ? size.w / size.h : 1
+func newsGalleryTile(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+
+func newsGalleryGrid(media, column) {
+    let width = floor(max(1, column))
+    let cap = floor(min(width * 0.75, 420))
+    let n = count(media)
+    let ratio = newsMediaAspect(first(media))
+    let h = n == 1 ? floor(min(width / ratio, cap)) : floor(min(width * 0.5625, cap))
+    let left = floor((width - 2) / 2)
+    let right = width - left - 2
+    let top = floor((h - 2) / 2)
+    let w = n == 1 && ratio <= 1 ? floor(min(width, h * ratio)) : width
+    let leading = newsGalleryTile(0, 0, left, n == 4 ? top : h)
+    let trailing = newsGalleryTile(left + 2, 0, right, n == 2 ? h : top)
+    let last = newsGalleryTile(left + 2, top + 2, right, h - top - 2)
+    let tiles = n == 1 ? [newsGalleryTile(0, 0, w, h)]
+        : n == 2 ? [leading, trailing]
+        : n == 3 ? [leading, trailing, last]
+        : [leading, trailing, newsGalleryTile(0, top + 2, left, h - top - 2), last]
+    return ["tiles": tiles, "width": w, "height": h, "grid": true]
+}
+
+func newsAppendStripTile(s, size, column) {
+    let w = min(column, max(120, floor(270 * newsMediaAspect(size))))
+    return ["x": s.x + (w + 4), "tiles": s.tiles + [newsGalleryTile(s.x, 0, w, 270)]]
+}
+
+func newsGalleryStrip(media, column) {
+    let width = max(1, column)
+    let n = count(media)
+    let ratio = newsMediaAspect(first(media))
+    let w = max(min(width, floor(270 * ratio)), min(width, 120))
+    let h = min(270, floor(w / ratio))
+    let strip = n > 1 ? reduce(media, ["x": 0, "tiles": []], (s, item) => newsAppendStripTile(s, item, width)) : nil
+    return n == 0 ? ["tiles": [], "width": 0, "height": 0, "grid": false]
+        : n == 1 ? ["tiles": [newsGalleryTile(0, 0, w, h)], "width": w, "height": h, "grid": false]
+        : ["tiles": strip.tiles, "width": strip.x - 4, "height": 270, "grid": false]
+}
+
+func newsGalleryGeometry(media, column, reader) {
+    let n = count(media)
+    return reader && n >= 1 && n <= 4 ? newsGalleryGrid(media, column) : newsGalleryStrip(media, column)
+}
+
+func newsExpandedRowGeometry(m) {
+    let headerBottom = 12 + m.header
+    let bodyY = headerBottom - 4
+    let bodyEnd = m.more ? bodyY + m.body + (m.inline ? 0 : 22) : (m.fullBody == nil ? headerBottom : bodyY + m.body)
+    let hasBody = m.fullBody != nil
+    let hasPreview = m.preview != nil
+    let previewY = bodyEnd + (hasPreview && hasBody ? 6 : 0)
+    let previewEnd = hasPreview ? previewY + m.preview : bodyEnd
+    let hasText = hasBody || hasPreview
+    let gallery = newsGalleryGeometry(m.media, m.column, m.reader)
+    let hasMedia = count(gallery.tiles) > 0
+    let galleryY = previewEnd + (hasMedia && hasText ? 6 : 0)
+    let galleryEnd = hasMedia ? galleryY + gallery.height : previewEnd
+    let hasGallery = hasText || hasMedia
+    let hasFiles = m.files > 0
+    let filesY = galleryEnd + (hasFiles && hasGallery ? 6 : 0)
+    let filesHeight = hasFiles ? m.files * 44 + (m.files - 1) * 4 : 0
+    let filesEnd = hasFiles ? filesY + filesHeight : galleryEnd
+    let hasContent = hasGallery || hasFiles
+    let hasReactions = m.reactions != nil
+    let reactionsY = hasReactions ? filesEnd + (hasContent ? 8 : 0) : 0
+    let reactionsEnd = hasReactions ? reactionsY + m.reactions : filesEnd
+    let actionsY = reactionsEnd + (hasContent || hasReactions ? 4 : 0)
+    let height = m.reader ? max(48, actionsY + 30) + 6 : max(48, reactionsEnd) + 12
+    let fullTail = bodyY + (m.fullBody ?? 0) + (hasPreview ? 6 : 0)
+    let fullHeight = hasContent ? max(48, fullTail + (m.preview ?? 0) + (hasMedia ? 6 : 0) + gallery.height + (hasFiles ? 6 + filesHeight : 0)) + 12 : 0
+    return [
+        "height": height, "fullHeight": fullHeight, "fullTail": fullTail,
+        "bodyY": bodyY, "previewY": previewY, "galleryY": galleryY, "filesY": filesY,
+        "filesHeight": filesHeight, "reactionsY": reactionsY, "actionsY": m.reader ? actionsY : nil, "gallery": gallery
+    ]
+}
+
+func newsWrappedRowCount(widths, width, inset, spacing) {
+    let result = reduce(widths, ["x": inset, "lines": 1], (previous, chip) => newsNextChip(previous, chip, width, inset, spacing))
+    return result.lines
+}
+
+func newsNextChip(previous, chip, width, inset, spacing) {
+    let wraps = previous.x > inset && previous.x + chip > width - inset
+    return ["x": (wraps ? inset : previous.x) + (chip + spacing), "lines": previous.lines + (wraps ? 1 : 0)]
+}
+
+func newsInterestAppend(state, chip, width) {
+    let wraps = state.used > 0 && state.used + 6 + chip > width
+    let group = ["start": state.start, "end": state.index]
+    return ["used": wraps || state.used == 0 ? chip : state.used + 6 + chip,
+            "start": wraps ? state.index : state.start, "index": state.index + 1,
+            "groups": wraps ? state.groups + [group] : state.groups]
+}
+
+func newsInterestGeometry(metrics) {
+    let inset = metrics.tokens.newsRowInset ?? 14
+    let padding = metrics.tokens.newsRowPadding ?? 12
+    let gap = metrics.tokens.newsInterestGap ?? 11
+    let available = max(0, metrics.width - inset * 2)
+    let state = reduce(metrics.chips, ["start": 0, "index": 0, "used": 0, "groups": []], (s, chip) => newsInterestAppend(s, chip, available))
+    let groups = state.index == 0 ? [] : state.groups + [["start": state.start, "end": state.index]]
+    return ["groups": groups, "inset": inset, "padding": padding, "gap": gap,
+            "height": padding * 2 + metrics.header + gap + max(0, count(groups) * 34 - 6)]
+}
+
+func newsFeedRowGeometry(metrics) {
+    let kind = metrics.kind
+    return kind == "compactMetrics" ? newsCompactMetrics(metrics.tokens, metrics.header, metrics.line)
+        : kind == "interestMetrics" ? ["inset": metrics.tokens.newsRowInset ?? 14, "chipLeading": metrics.tokens.newsInterestLeading ?? 12, "semibold": metrics.tokens.newsInterestSemibold ?? 0]
+        : kind == "expanded" ? newsExpandedRowGeometry(metrics)
+        : kind == "interests" ? newsInterestGeometry(metrics)
+        : kind == "reactions" ? newsWrappedRowCount(metrics.chips, metrics.width, 0, 6) * 34 - 6
+        : kind == "feedback" ? (metrics.slim ? 46 : 138)
+        : kind == "empty" && metrics.message.minimum != nil ? (metrics.message.illustration == nil ? metrics.message.minimum : max(metrics.message.minimum, metrics.body + 130))
+        : kind == "empty" ? 32 + metrics.body + 32 + (metrics.action == nil ? 0 : 12 + metrics.action + 8)
+        : kind == "shimmer" ? max(metrics.height, metrics.available)
+        : kind == "channel" ? 50
+        : kind == "channelHeader" ? 30
+        : newsCompactRowHeight(metrics)
+}
+
+VStack(spacing: 0) {
+    let geometry = newsFeedRowGeometry(metrics)
+    Surface(role: .plain).frame(height: geometry.height ?? geometry).id("rowHeight")
+}

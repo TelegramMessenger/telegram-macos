@@ -1,0 +1,14 @@
+component PersonalChannelCard(height, radius, fill = "", press = "", kind = "card") {
+    ZStack(alignment: .topLeading) {
+        if kind == "backdrop" {
+            ProfileGradient(space: "profileCard").frame(height: height).fillWidth()
+        } else {
+            ZStack(alignment: .topLeading) { content }.frame(height: height).fillWidth().clip()
+                .background(fill == "" || fill == "#00000000" ? fill : "card")
+                .hoverColor(press == "highlight" ? "highlight" : "")
+                .ripple(press == "highlight" ? "track" : "")
+                .pressColor(press == "highlight" ? "" : press)
+                .pressOpacity(1)
+        }
+    }
+}

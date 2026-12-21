@@ -1,0 +1,32 @@
+import text
+
+func labelLimit(width) = max(1, width / 1.5 - 40)
+
+func column(labels, width) = reduce(filter(labels, label => label != nil && label != ""), 0,
+    (widest, label) => max(widest, text.measure(label, 13, labelLimit(width))[0] + 20))
+
+func caption(label, color, size, width) {
+    let spans = [["text": label, "size": size, "color": color]]
+    let bounds = text.measure(spans, ["size": size, "rendered": true], max(1, width))
+    return ["spans": spans, "width": bounds[0], "height": bounds[1], "lines": bounds[2]]
+}
+
+func iconSpace(row) = (row.icon ?? "") == "" ? 0 : (row.iconSize ?? 20) + 5
+
+func detail(row, width, columnWidth) {
+    let left = row.left == nil ? nil : caption(row.left, "text", 13, labelLimit(width))
+    let column = max(1, width - 60 - (left == nil ? 0 : columnWidth) - iconSpace(row))
+    let badge = (row.badgeText ?? "") == "" ? nil : caption(row.badgeText, row.badgeColor, 11, column - 10)
+    let font = ["size": 13, "rendered": true]
+    let wrap = badge != nil && (badge.lines > 1 || text.measure(row.rightSpans, font)[0] + badge.width + 16 > column)
+    let available = max(1, column - (badge == nil || wrap ? 0 : badge.width + 16))
+    let limit = (row.rightLines ?? 0) > 0 ? row.rightLines : 1000
+    let right = text.measure(row.rightSpans, font, available, limit)
+    let height = (left.height ?? 16) + 8 + right[1] + (wrap ? badge.height + 9 : 0)
+    return [...row, "leftCaption": left, "height": height, "badgeCaption": badge, "badgeWrapped": wrap]
+}
+
+func details(rows, width) {
+    let left = column(map(rows, "left"), width)
+    return ["tableWidth": width - 40, "tableLeftWidth": left, "rows": map(rows, row => detail(row, width, left))]
+}

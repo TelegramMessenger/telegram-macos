@@ -1,0 +1,466 @@
+{
+ "state": {
+  "peer": "1",
+  "settings": {
+   "ready": true,
+   "mute": "unmuted",
+   "storyMute": "default",
+   "enabled": true,
+   "categoryStoryMute": "unmuted",
+   "tone": "modern.1",
+   "cloud": [
+    {
+     "id": "cloud.7",
+     "fileName": "Night.m4a"
+    },
+    {
+     "id": "cloud.8",
+     "fileName": "Voice memo.m4a"
+    }
+   ],
+   "maxSaved": 3,
+   "muteUntil": 0,
+   "now": 100,
+   "displayPreviews": "default",
+   "categoryDisplayPreviews": true,
+   "hideSender": "default",
+   "categoryHideSender": "show",
+   "categoryTone": "default",
+   "appTone": "default",
+   "defaultCloud": null
+  },
+  "toneRows": {
+   "cloud": [
+    {
+     "id": "cloud.7",
+     "title": "Night"
+    },
+    {
+     "id": "cloud.8",
+     "title": "Voice memo"
+    }
+   ],
+   "alert": [
+    {
+     "id": "default",
+     "title": "NotificationsDefaultSound"
+    },
+    {
+     "id": "none",
+     "title": "None"
+    },
+    {
+     "id": "modern.0",
+     "title": "Note"
+    },
+    {
+     "id": "modern.1",
+     "title": "Aurora"
+    },
+    {
+     "id": "modern.2",
+     "title": "Bamboo"
+    },
+    {
+     "id": "modern.3",
+     "title": "Chord"
+    },
+    {
+     "id": "modern.4",
+     "title": "Circles"
+    },
+    {
+     "id": "modern.5",
+     "title": "Complete"
+    },
+    {
+     "id": "modern.6",
+     "title": "Hello"
+    },
+    {
+     "id": "modern.7",
+     "title": "Input"
+    },
+    {
+     "id": "modern.8",
+     "title": "Keys"
+    },
+    {
+     "id": "modern.9",
+     "title": "Popcorn"
+    },
+    {
+     "id": "modern.10",
+     "title": "Pulse"
+    },
+    {
+     "id": "modern.11",
+     "title": "Synth"
+    }
+   ],
+   "classic": [
+    {
+     "id": "classic.0",
+     "title": "Tritone"
+    },
+    {
+     "id": "classic.1",
+     "title": "Tremolo"
+    },
+    {
+     "id": "classic.2",
+     "title": "Alert"
+    },
+    {
+     "id": "classic.3",
+     "title": "Bell"
+    },
+    {
+     "id": "classic.4",
+     "title": "Calypso"
+    },
+    {
+     "id": "classic.5",
+     "title": "Chime"
+    },
+    {
+     "id": "classic.6",
+     "title": "Glass"
+    },
+    {
+     "id": "classic.7",
+     "title": "Telegraph"
+    }
+   ]
+  }
+ },
+ "scenarios": {
+  "tall": {
+   "height": 1800
+  },
+  "muted": {
+   "height": 1800,
+   "state": {
+    "settings": {
+     "ready": true,
+     "mute": "muted",
+     "storyMute": "default",
+     "enabled": true,
+     "categoryStoryMute": "unmuted",
+     "tone": "cloud.8",
+     "cloud": [
+      {
+       "id": "cloud.7",
+       "fileName": "Night.m4a"
+      },
+      {
+       "id": "cloud.8",
+       "fileName": "Voice memo.m4a"
+      }
+     ],
+     "maxSaved": 3,
+     "muteUntil": 2147483647,
+     "now": 100,
+     "displayPreviews": "default",
+     "categoryDisplayPreviews": true,
+     "hideSender": "default",
+     "categoryHideSender": "show",
+     "categoryTone": "default",
+     "appTone": "default",
+     "defaultCloud": null
+    }
+   }
+  },
+  "stories": {
+   "height": 1800,
+   "state": {
+    "stories": true,
+    "settings": {
+     "ready": true,
+     "mute": "unmuted",
+     "storyMute": "muted",
+     "enabled": true,
+     "categoryStoryMute": "unmuted",
+     "tone": "modern.1",
+     "cloud": [
+      {
+       "id": "cloud.7",
+       "fileName": "Night.m4a"
+      },
+      {
+       "id": "cloud.8",
+       "fileName": "Voice memo.m4a"
+      }
+     ],
+     "maxSaved": 3,
+     "muteUntil": 0,
+     "now": 100,
+     "displayPreviews": "default",
+     "categoryDisplayPreviews": true,
+     "hideSender": "default",
+     "categoryHideSender": "show",
+     "categoryTone": "default",
+     "appTone": "default",
+     "defaultCloud": null
+    }
+   }
+  },
+  "storiesOn": {
+   "height": 1800,
+   "state": {
+    "stories": true,
+    "isNew": true,
+    "settings": {
+     "ready": true,
+     "mute": "unmuted",
+     "storyMute": "unmuted",
+     "enabled": true,
+     "categoryStoryMute": "unmuted",
+     "tone": "modern.1",
+     "cloud": [
+      {
+       "id": "cloud.7",
+       "fileName": "Night.m4a"
+      },
+      {
+       "id": "cloud.8",
+       "fileName": "Voice memo.m4a"
+      }
+     ],
+     "maxSaved": 3,
+     "muteUntil": 0,
+     "now": 100,
+     "displayPreviews": "default",
+     "categoryDisplayPreviews": true,
+     "hideSender": "default",
+     "categoryHideSender": "show",
+     "categoryTone": "default",
+     "appTone": "default",
+     "defaultCloud": null
+    }
+   }
+  },
+  "new": {
+   "height": 1800,
+   "state": {
+    "isNew": true,
+    "settings": {
+     "ready": true,
+     "mute": "default",
+     "storyMute": "default",
+     "enabled": true,
+     "categoryStoryMute": "unmuted",
+     "tone": "modern.1",
+     "cloud": [
+      {
+       "id": "cloud.7",
+       "fileName": "Night.m4a"
+      },
+      {
+       "id": "cloud.8",
+       "fileName": "Voice memo.m4a"
+      }
+     ],
+     "maxSaved": 3,
+     "muteUntil": 0,
+     "now": 100,
+     "displayPreviews": "default",
+     "categoryDisplayPreviews": true,
+     "hideSender": "default",
+     "categoryHideSender": "show",
+     "categoryTone": "default",
+     "appTone": "default",
+     "defaultCloud": null
+    },
+    "previews": "off"
+   }
+  },
+  "nocloud": {
+   "height": 1800,
+   "state": {
+    "automatic": true,
+    "settings": {
+     "ready": true,
+     "mute": "unmuted",
+     "storyMute": "default",
+     "enabled": true,
+     "categoryStoryMute": "unmuted",
+     "tone": "modern.1",
+     "cloud": [],
+     "maxSaved": 0,
+     "muteUntil": 0,
+     "now": 100,
+     "displayPreviews": "default",
+     "categoryDisplayPreviews": true,
+     "hideSender": "default",
+     "categoryHideSender": "show",
+     "categoryTone": "default",
+     "appTone": "default",
+     "defaultCloud": null
+    },
+    "toneRows": {
+     "cloud": [],
+     "alert": [
+      {
+       "id": "default",
+       "title": "NotificationsDefaultSound"
+      },
+      {
+       "id": "none",
+       "title": "None"
+      },
+      {
+       "id": "modern.0",
+       "title": "Note"
+      },
+      {
+       "id": "modern.1",
+       "title": "Aurora"
+      },
+      {
+       "id": "modern.2",
+       "title": "Bamboo"
+      },
+      {
+       "id": "modern.3",
+       "title": "Chord"
+      },
+      {
+       "id": "modern.4",
+       "title": "Circles"
+      },
+      {
+       "id": "modern.5",
+       "title": "Complete"
+      },
+      {
+       "id": "modern.6",
+       "title": "Hello"
+      },
+      {
+       "id": "modern.7",
+       "title": "Input"
+      },
+      {
+       "id": "modern.8",
+       "title": "Keys"
+      },
+      {
+       "id": "modern.9",
+       "title": "Popcorn"
+      },
+      {
+       "id": "modern.10",
+       "title": "Pulse"
+      },
+      {
+       "id": "modern.11",
+       "title": "Synth"
+      }
+     ],
+     "classic": [
+      {
+       "id": "classic.0",
+       "title": "Tritone"
+      },
+      {
+       "id": "classic.1",
+       "title": "Tremolo"
+      },
+      {
+       "id": "classic.2",
+       "title": "Alert"
+      },
+      {
+       "id": "classic.3",
+       "title": "Bell"
+      },
+      {
+       "id": "classic.4",
+       "title": "Calypso"
+      },
+      {
+       "id": "classic.5",
+       "title": "Chime"
+      },
+      {
+       "id": "classic.6",
+       "title": "Glass"
+      },
+      {
+       "id": "classic.7",
+       "title": "Telegraph"
+      }
+     ]
+    }
+   }
+  },
+  "full": {
+   "height": 1800,
+   "state": {
+    "settings": {
+     "ready": true,
+     "mute": "unmuted",
+     "storyMute": "default",
+     "enabled": true,
+     "categoryStoryMute": "unmuted",
+     "tone": "modern.1",
+     "cloud": [
+      {
+       "id": "cloud.7",
+       "fileName": "Night.m4a"
+      },
+      {
+       "id": "cloud.8",
+       "fileName": "Voice memo.m4a"
+      }
+     ],
+     "maxSaved": 2,
+     "muteUntil": 0,
+     "now": 100,
+     "displayPreviews": "default",
+     "categoryDisplayPreviews": true,
+     "hideSender": "default",
+     "categoryHideSender": "show",
+     "categoryTone": "default",
+     "appTone": "default",
+     "defaultCloud": null
+    }
+   }
+  },
+  "loading": {
+   "state": {
+    "settings": {
+     "ready": false,
+     "mute": "unmuted",
+     "storyMute": "default",
+     "enabled": true,
+     "categoryStoryMute": "unmuted",
+     "tone": "modern.1",
+     "cloud": [
+      {
+       "id": "cloud.7",
+       "fileName": "Night.m4a"
+      },
+      {
+       "id": "cloud.8",
+       "fileName": "Voice memo.m4a"
+      }
+     ],
+     "maxSaved": 3,
+     "muteUntil": 0,
+     "now": 100,
+     "displayPreviews": "default",
+     "categoryDisplayPreviews": true,
+     "hideSender": "default",
+     "categoryHideSender": "show",
+     "categoryTone": "default",
+     "appTone": "default",
+     "defaultCloud": null
+    }
+   }
+  },
+  "remove-pending": {"state": {"busy": "cloud.8"}},
+  "upload-pending": {"theme": "dark", "state": {"busy": "upload"}}
+ }
+}

@@ -7,14 +7,13 @@ import TelegramContext
 
 final class StoriesLoomScreensTests: XCTestCase {
     private let screenIds = [
-        "stories.stealthmode",
+        "stories.stealthmode", "stories.viewer", "stories.search_results", "stories.select", "stories.creation", "stories.privacy", "stories.viewers",
     ]
 
     override func tearDown() {
         screenIds.forEach(LoomScreenRegistry.unregister)
         AppActions.unregister(.featurePreloadStoryMedia)
         AppActions.unregister(.featureShowStoryCreator)
-        AppActions.unregister(.featureMakeStoryFoundListController)
         AppActions.unregister(.featurePushMyStories)
         AppActions.unregister(.featurePushArchivedStories)
         super.tearDown()
@@ -35,7 +34,6 @@ final class StoriesLoomScreensTests: XCTestCase {
         }
         XCTAssertTrue(AppActions.isRegistered(.featurePreloadStoryMedia))
         XCTAssertTrue(AppActions.isRegistered(.featureShowStoryCreator))
-        XCTAssertTrue(AppActions.isRegistered(.featureMakeStoryFoundListController))
         XCTAssertTrue(AppActions.isRegistered(.featurePushMyStories))
         XCTAssertTrue(AppActions.isRegistered(.featurePushArchivedStories))
     }

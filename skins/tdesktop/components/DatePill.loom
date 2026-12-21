@@ -1,0 +1,29 @@
+component DatePill(row, f, counter, motion, glass) {
+    ZStack(alignment: .topLeading) {
+        if row.mediaDate {
+            Text(row.title).font(size: 14, weight: .semibold).color("serviceText").lineLimit(1)
+                .padding(h: 13).frame(height: 28).background("#00000056").cornerRadius(14)
+                .opacity(row.shown ? 1 : 0).animation(duration: motion, curve: "linear")
+                .margin(top: 11).hitThrough().accessibility(role: "none")
+        } else {
+            ZStack(alignment: .topLeading) {
+                if glass {
+                    Rect().frame(width: f.pill[2], height: f.pill[3]).background("serviceBackground")
+                        .cornerRadius(f.radius).id("date-glass")
+                } else {
+                    Rect().frame(width: f.pill[2], height: f.pill[3]).background("serviceBackground")
+                        .cornerRadius(f.radius).id("date-service")
+                }
+                ZStack(alignment: .center) {
+                    Text(row.title).font(size: 13, weight: .semibold).color("serviceText").lineLimit(1)
+                }.frame(width: f.text[0] * 2 + f.text[2], height: f.pill[3])
+                    .accessibility(role: "none")
+                if counter != nil && f.count != nil {
+                    Text(spans: counter.spans).offset(x: f.count[0], y: f.count[1]).opacity(f.countAlpha)
+                        .accessibility(role: "none").id("date-count")
+                }
+            }.frame(width: f.pill[2], height: f.pill[3])
+                .animation(duration: motion, curve: "easeOut")
+        }
+    }
+}

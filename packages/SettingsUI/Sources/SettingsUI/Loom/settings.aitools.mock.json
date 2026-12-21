@@ -1,0 +1,12 @@
+{
+  "state": {},
+  "scenarios": {
+    "added": {"state": {"claudeAdded": true, "bridge": {"available": true, "enabled": true, "startFailed": false, "tools": []}}},
+    "copied": {"state": {"copied": "codex", "bridge": {"available": true, "enabled": true, "startFailed": false, "tools": []}}},
+    "connected": {"state": {"bridge": {"available": true, "enabled": true, "startFailed": false, "tools": [
+      {"name": "Claude Code", "date": "2026-12-16T09:12:00Z", "time": 1797412320, "remembered": true},
+      {"name": "Codex", "date": "2026-12-16T10:40:00Z", "time": 1797417600, "remembered": false}
+    ]}}},
+    "failed": {"state": {"bridge": {"available": true, "enabled": true, "startFailed": true, "tools": []}}}
+  }
+}

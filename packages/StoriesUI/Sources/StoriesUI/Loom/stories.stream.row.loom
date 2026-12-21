@@ -1,52 +1,62 @@
-component StreamText(t) {
-    if t.glow {
-        Text(spans: t.s).padding(h: 2, v: 3).margin(leading: t.x - 2, top: t.y - 3).shadow(color: "#000000", radius: 3, opacity: 0.8, path: false).accessibility(role: "none")
-    } else {
-        Text(spans: t.s).padding(h: 2, v: 3).margin(leading: t.x - 2, top: t.y - 3).accessibility(role: "none")
-    }
+import text
+
+func streamLabel(id, value, size, weight, ink) {
+    let spans = [["text": value, "size": size, "weight": weight, "color": ink]]
+    let extent = text.measure(spans, ["size": size, "rendered": true], 1000, 1)
+    return ["id": id, "s": spans, "w": extent[0], "h": extent[1]]
 }
 
-component StreamIcon(i) {
-    Image(i.n).frame(width: i.w, height: i.h).contentMode("center").margin(leading: i.x, top: i.y).accessibility(role: "none")
+func streamBubble(r) {
+    let body = r.body
+    let name = r.name
+    let live = r.live
+    let admin = r.admin
+    let amount = r.amount
+    let badge = r.badge
+    let crown = r.crown
+    let height = max(32, 10 + (body.h ?? 0)) + (r.blur ? name.h : 0)
+    let bubble = height - 6
+    let extra = (live == nil ? 0 : live.w + 2) + (admin == nil ? 0 : admin.w + 8)
+    let width = 40 + max(extra + name.w, body.w ?? 0) + (amount == nil ? 0 : amount.w + 6) + (badge == nil ? 0 : badge.w + 2)
+    let y = r.blur ? 4 : round((bubble - (body.h ?? 0)) / 2)
+    let glow = !r.blur && !r.spark
+    let texts = [[...name, "x": 32, "y": y, "glow": glow]] + (body == nil ? [] : [[...body, "x": 32, "y": r.blur ? name.h + 8 : y, "glow": glow]])
+    let chip = amount == nil ? nil : ["id": "amount", "x": name.w + 36, "y": round((bubble - amount.h - 4) / 2),
+        "w": amount.w + 6, "h": amount.h + 4, "r": (amount.h + 4) / 2]
+    let stars = amount != nil ? [...amount, "x": chip.x + 3, "y": chip.y + 2] :
+        badge != nil ? [...badge, "x": width - badge.w - 8, "y": bubble - badge.h - 3] : nil
+    let crownY = body.lines == 1 ? 4 : 1
+    let icons = (stars == nil ? [] : [[...stars.icon, "x": stars.x + stars.icon.x, "y": stars.y + stars.icon.y]]) +
+        (live == nil ? [] : [[...live, "x": name.w + 34, "y": y + 2]]) +
+        (crown == nil ? [] : [[...crown, "x": 29, "y": crownY]])
+    let labels = (stars == nil ? [] : [stars]) + (admin == nil ? [] : [[...admin, "x": width - admin.w - 6, "y": y + 2]]) +
+        (crown == nil ? [] : [[...r.rank, "x": 29 + round((crown.w - r.rank.w) / 2), "y": crownY + round((crown.h - r.rank.h) / 2)]])
+    return [...r, "h": height, "bw": width, "bh": bubble, "av": [...r.av, "x": 2, "y": r.blur || height == 32 ? 2 : y],
+        "texts": texts, "icons": icons, "chips": chip == nil ? [] : [chip], "labels": labels,
+        "value": join(filter([r.message, r.stars], part => part != nil && part != ""), "\n")]
 }
 
-component StreamChip(c) {
-    Rect().fill("#000000@0.2").frame(width: c.w, height: c.h).cornerRadius(c.r).margin(leading: c.x, top: c.y).accessibility(role: "none")
-}
-
-component StreamMessageLayers(r) {
-    ZStack(alignment: .topLeading) {
-        if r.blur {
-            Rect().backdrop(material: "window", tint: "#00000033", appearance: "dark").frame(width: r.bw, height: r.bh).accessibility(role: "none")
-        }
-        if r.bg != "" {
-            Rect().fill(r.bg).frame(width: r.bw, height: r.bh).accessibility(role: "none")
-        }
-        Image(r.av.n).frame(width: 22, height: 22).margin(leading: r.av.x, top: r.av.y)
-            .onTap { emit("avatar", r.id) }
-            .accessibility(r.av.label, role: "button")
-        for t in slice(r.texts, 0, 2) key t.id { StreamText(t: t) }
-        if r.spark {
-            Media("reactionSparkles").frame(width: r.bw, height: r.bh)
-        }
-        for c in slice(r.chips, 0, 1) key c.id { StreamChip(c: c) }
-        for i in slice(r.icons, 0, 4) key i.id { StreamIcon(i: i) }
-        for t in slice(r.labels, 0, 4) key t.id { StreamText(t: t) }
-    }
+func streamPinned(f) {
+    let name = streamLabel("name", f.title, 13, "medium", "white")
+    let width = 42 + name.w
+    let remain = max(0, f.date + f.lifetime - f.now)
+    let progress = remain == 0 ? 0 : f.lifetime <= 0 ? 1 : min(1, remain / f.lifetime)
+    return [...f, "w": 56 + name.w, "cw": width, "pw": floor(width * progress * f.scale) / f.scale, "remain": remain,
+        "av": [...f.av, "x": 2, "y": 4], "texts": [[...name, "x": 32, "y": round((30 - name.h) / 2)]]]
 }
 
 component StreamMessageContent(r) {
-    ZStack(alignment: .topLeading) {
-        StreamMessageLayers(r: r)
+    MediaPlate(kind: "none", radius: 13) {
+        StoryStreamMessage(r: r)
             .keyframes(opacity: r.flash > 0 ? [1, 0.7, 0.7, 1] : [1, 1], times: r.flash > 0 ? [0, 0.26, 0.74, 1] : [0, 1], duration: r.flash > 0 ? 1.35 : 0.01, since: r.flash)
     }
 }
 
-component StreamMessage(r, w) {
+component StreamMessage(raw, w) {
+    let r = raw.name == nil ? raw : streamBubble(raw)
     if r.ins {
         StreamMessageContent(r: r)
             .frame(width: r.bw, height: r.bh)
-            .cornerRadius(13)
             .clip()
             .margin(leading: 10, top: 3, bottom: 3, trailing: max(0, w - 10 - r.bw))
             .keyframes(scale: r.d > 0 ? [0.01, 0.01, 1] : [0.01, 1], times: r.d > 0 ? [0, r.d / (r.d + 0.6), 1] : [0, 1], duration: r.d + 0.6, curve: "easeOut", since: r.t0)
@@ -56,7 +66,6 @@ component StreamMessage(r, w) {
     } else {
         StreamMessageContent(r: r)
             .frame(width: r.bw, height: r.bh)
-            .cornerRadius(13)
             .clip()
             .margin(leading: 10, top: 3, bottom: 3, trailing: max(0, w - 10 - r.bw))
             .onMenu { emit("menu", r.id) }
@@ -65,39 +74,21 @@ component StreamMessage(r, w) {
     }
 }
 
-component StreamPreview(r) {
+component StreamPreview(raw) {
+    let r = raw.name == nil ? raw : streamBubble(raw)
     ZStack {
         StreamMessageContent(r: r)
             .frame(width: r.bw, height: r.bh)
-            .cornerRadius(13)
             .clip()
             .accessibility(r.label, role: "staticText", value: r.value)
     }.fillWidth().frame(height: r.h).id("preview")
 }
 
-component StreamFixedContent(f) {
-    ZStack(alignment: .topLeading) {
-        Rect().backdrop(material: "window", tint: "#00000033", appearance: "dark").frame(width: f.cw, height: 30).accessibility(role: "none")
-        Rect().fill(f.members).frame(width: f.cw, height: 30).accessibility(role: "none")
-        Rect().fill(f.tint).frame(width: f.cw, height: 30).accessibility(role: "none")
-        ZStack(alignment: .topLeading) {
-            Rect().fill(f.color).frame(width: f.cw, height: 30)
-            Media("reactionSparkles").frame(width: f.cw, height: 30)
-        }
-            .frame(width: f.live ? 0 : f.pw, height: 30)
-            .clip()
-            .keyframes(width: f.live ? [f.pw, 0] : [f.pw, f.pw], times: [0, 1], duration: max(0.01, f.remain), curve: "linear", since: f.t0)
-            .accessibility(role: "none")
-        for t in slice(f.texts, 0, 1) key t.id { StreamText(t: t) }
-        Image(f.av.n).frame(width: 22, height: 22).margin(leading: f.av.x, top: f.av.y).accessibility(role: "none")
-    }
-}
-
-component StreamFixed(f) {
+component StreamFixed(raw) {
+    let f = raw.title == nil ? raw : streamPinned(raw)
     if f.ins {
-        StreamFixedContent(f: f)
+        StoryStreamPinned(f: f)
             .frame(width: f.cw, height: 30)
-            .cornerRadius(13)
             .clip()
             .margin(leading: 10, trailing: 4)
             .keyframes(scale: [0.1, 1], duration: 0.6, curve: "easeOut", since: f.it0)
@@ -106,9 +97,8 @@ component StreamFixed(f) {
             .accessibility(f.label, role: "button", value: f.value)
             .id(f.id)
     } else {
-        StreamFixedContent(f: f)
+        StoryStreamPinned(f: f)
             .frame(width: f.cw, height: 30)
-            .cornerRadius(13)
             .clip()
             .margin(leading: 10, trailing: 4)
             .onTap { emit("focus", f.id) }
@@ -119,7 +109,7 @@ component StreamFixed(f) {
 }
 
 component StreamReaction(b) {
-    Image(b.n).frame(width: b.w, height: b.h).margin(leading: b.x, top: b.y)
+    StoryStreamReaction(b: b).margin(leading: b.x, top: b.y)
         .opacity(0)
         .keyframes(opacity: b.op, scale: b.sc, x: b.dx, y: b.dy, times: b.t, duration: b.dur, curve: "linear")
         .accessibility(role: "none")

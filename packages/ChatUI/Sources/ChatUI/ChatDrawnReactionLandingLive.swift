@@ -1,13 +1,10 @@
-import Cocoa
+import QuartzCore
 import HostedRows
-import InlineStickerLayer
-import LoomCore
 import LoomUI
-import Postbox
-import Reactions
+import ChatModeTypes
 import SceneEffects
 import TelegramCore
-import TGUIKit
+import LoomAppKit
 
 extension ChatDrawnReactionLanding {
     static func candidates(updated: [(Int, HostedRowItem)], previous: (AnyHashable) -> HostedRowItem?) -> [Candidate] {
@@ -30,20 +27,11 @@ enum ChatDrawnReactionConceal {
     static let safety: CFTimeInterval = 4
 
     static func hide(_ layers: [CALayer]) {
-        for layer in layers {
-            let animation = CABasicAnimation(keyPath: "opacity")
-            animation.fromValue = 0
-            animation.toValue = 0
-            animation.duration = safety
-            animation.isRemovedOnCompletion = true
-            layer.add(animation, forKey: key)
-        }
+        LoomLayerConceal.hide(layers, key: key, safety: safety)
     }
 
     static func show(_ layers: [CALayer]) {
-        for layer in layers {
-            layer.removeAnimation(forKey: key)
-        }
+        LoomLayerConceal.show(layers, key: key)
     }
 }
 
@@ -62,29 +50,30 @@ enum ChatDrawnReactionFlight {
 
     static func start(_ reaction: ChatReactionsLayout.Reaction, from source: NSRect, to target: NSRect, window: Window,
                       concealing icon: [CALayer], snapshot: Any?, isLarge: Bool, completion: @escaping () -> Void) -> () -> Void {
-        let layer = reaction.getInlineLayer(reaction.mode)
+        let layer = reaction.getInlineLayer()
         if layer.contents == nil, let snapshot {
             layer.contents = snapshot
             layer.contentsGravity = .resizeAspect
         }
         let handoff = icon.isEmpty ? nil : ChatReactionIconHandoff(hide: { ChatDrawnReactionConceal.hide(icon) },
                                                                     show: { ChatDrawnReactionConceal.show(icon) })
-        let previousUpdate = layer.contentDidUpdate
-        layer.contentDidUpdate = { image in
-            previousUpdate?(image)
-            DispatchQueue.main.async { handoff?.contentDidDraw() }
+        if let handoff, layer.contents == nil {
+            layer.contentDidUpdate = { _ in
+                DispatchQueue.main.async { handoff.contentDidDraw() }
+            }
+        } else {
+            handoff?.contentDidDraw()
         }
-        if layer.contents != nil { handoff?.contentDidDraw() }
         var finished = false
         let finish: () -> Bool = {
             guard !finished else { return false }
             finished = true
             handoff?.finish()
-            layer.contentDidUpdate = previousUpdate
+            layer.contentDidUpdate = nil
             return true
         }
-        let overlay = parabollicReactionAnimation(layer, fromPoint: NSPoint(x: source.midX, y: source.midY), toPoint: NSPoint(x: target.midX, y: target.midY),
-                                                  window: window, completion: { _ in
+        let overlay = LoomParabola.animate(layer, fromPoint: NSPoint(x: source.midX, y: source.midY), toPoint: NSPoint(x: target.midX, y: target.midY),
+                                           in: window, completion: { _ in
             if finish() { completion() }
         }, duration: isLarge ? 0.5 : 0.2)
         return {
@@ -134,7 +123,7 @@ extension ChatDrawnReactionLanding.Environment {
                 }
                 selected.runEffect(landing.key.value, landing.interactive.isLarge)
                 if flew {
-                    NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .default)
+                    Platform.current.haptics.perform(.levelChange, performanceTime: .default)
                     if landing.key.value == .stars, let window = window as? Window {
                         PlayConfetti(for: window, stars: true)
                     }
@@ -162,11 +151,11 @@ extension ChatLoomHistoryList {
     func drawnReactionIconLayers(for item: HostedRowItem, value: MessageReaction.Reaction) -> [CALayer] {
         guard let root = loomView, let key = drawnKey(for: item),
               let element = drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)), element.rendered else { return [] }
-        var layers = ChatLoomHistoryRowMotion.renderLayers(in: element)
+        var layers = LoomRowMotion.renderLayers(in: element)
         if element.kind == .media, let layer = root.nativeView(for: element)?.layer, layer.superlayer != nil, !layers.contains(where: { $0 === layer }) {
             layers.append(layer)
         }
-        layers += ChatLoomHistoryRowMotion.nativeLayers(in: element, view: root, rowLayers: layers)
+        layers += LoomRowMotion.nativeLayers(in: element, view: root, rowLayers: layers)
         return layers
     }
 }

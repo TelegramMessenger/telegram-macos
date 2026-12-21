@@ -1,0 +1,18 @@
+scenario "camera-denied" {
+    state(data: [
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "animated": false,
+        "peer": ["isUser": true, "firstName": "Sample Contact"], "secretKey": "", "supportsConferenceCalls": false, "callStateKnown": true,
+        "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 110, "reception": 4], "isMuted": false, "remoteMuted": false,
+        "videoAvailable": true, "videoActive": false, "videoOff": true, "cameraPermitted": false, "outgoingVideoPaused": false
+    ])
+    library("ui.ask", ["sequence": [
+        ["value": ["button": "cancel", "ok": false, "checked": false]],
+        ["value": ["button": "ok", "ok": true, "checked": false]],
+        ["error": "closed"],
+        ["value": ["button": "third", "ok": false, "checked": false]]
+    ]])
+}
+
+scenario "ringing-clock" {
+    library("time.media", 42.25)
+}

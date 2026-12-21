@@ -1,0 +1,9 @@
+component WalletDetailsTableFrame(column) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            ColorFill(color: "highlight") {}.frame(width: column).fillHeight()
+            ColorFill(color: "separator") {}.frame(width: 1).fillHeight().margin(leading: column)
+            content
+        }.background(.card).cornerRadius(8).border("separator", 1).clip()
+    }.padding(h: 22).fillWidth()
+}

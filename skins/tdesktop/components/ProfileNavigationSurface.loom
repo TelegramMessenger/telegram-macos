@@ -1,0 +1,24 @@
+component ProfileNavigationSurface(width, height, bar, colored = false, edge = nil) {
+    let h = min(bar, height)
+    let shown = edge == nil ? 0 : (edge.opacity ?? 0)
+    let cover = edge == nil ? nil : edge.cover
+    ZStack(alignment: .topLeading) {
+        if colored {
+            ZStack(alignment: .topLeading) {
+                if cover != nil && count(cover.colors ?? []) > 0 {
+                    ProfileBackdrop(colors: cover.colors, width: cover.w ?? width, height: cover.h ?? max(437, h), kind: cover.kind ?? "profile")
+                        .offset(x: cover.offsetX ?? 0, y: cover.offsetY ?? 0)
+                } else {
+                    Rect().frame(width: width, height: h).fill(edge.fill ?? "#000000")
+                }
+            }.frame(width: width, height: h).clip().opacity(min(1, shown * 1.4))
+                .animation(duration: 0.15, curve: "easeOut")
+        } else {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(width: width, height: h).background("background").opacity(min(1, shown * 1.6))
+                Rect().frame(width: width, height: 1).fill("separator").margin(top: max(0, h - 1)).opacity(shown)
+            }.frame(width: width, height: h)
+                .animation(duration: 0.15, curve: "easeOut")
+        }
+    }.frame(width: width, height: height).aboveNatives().accessibility(role: "none")
+}

@@ -2,22 +2,6 @@ import XCTest
 @testable import GalleryUI
 
 final class GalleryCaptionScrollTests: XCTestCase {
-    func testPanelGrowsWithTheWheelUpToTheReach() {
-        XCTAssertEqual(GalleryCaptionScroll.height(current: 130, scrollingDeltaY: -50, documentHeight: 800), 180)
-        XCTAssertEqual(GalleryCaptionScroll.height(current: 130, scrollingDeltaY: -1000, documentHeight: 800), 400)
-    }
-
-    func testPanelShrinksToTheMinimumHeight() {
-        XCTAssertEqual(GalleryCaptionScroll.height(current: 300, scrollingDeltaY: 120, documentHeight: 800), 180)
-        XCTAssertEqual(GalleryCaptionScroll.height(current: 130, scrollingDeltaY: 1000, documentHeight: 800), 100)
-    }
-
-    func testPanelNeverExceedsAShortDocument() {
-        XCTAssertEqual(GalleryCaptionScroll.height(current: 60, scrollingDeltaY: -200, documentHeight: 60), 60)
-        XCTAssertEqual(GalleryCaptionScroll.height(current: 60, scrollingDeltaY: 200, documentHeight: 60), 60)
-        XCTAssertEqual(GalleryCaptionScroll.height(current: 80, scrollingDeltaY: -30, documentHeight: 150), 110)
-    }
-
     func testPanelSizeAddsTheInsetAndCapsTheInitialHeight() {
         XCTAssertEqual(GalleryCaptionScroll.panelSize(content: CGSize(width: 200, height: 300)), CGSize(width: 210, height: 130))
         XCTAssertEqual(GalleryCaptionScroll.panelSize(content: CGSize(width: 200, height: 50)), CGSize(width: 210, height: 60))
@@ -58,5 +42,11 @@ final class GalleryCaptionScrollTests: XCTestCase {
     func testContentRectFollowsTheBoxTopWhileFolding() {
         let rect = GalleryCaptionScroll.contentRect(content: CGSize(width: 100, height: 40), offset: 0, top: 12)
         XCTAssertEqual(rect, CGRect(x: 5, y: 17, width: 100, height: 40))
+    }
+
+    func testStaleCaptionFadeCompletionDoesNotRemoveCaptionAfterTransition() {
+        XCTAssertTrue(shouldRemoveGalleryCaptionAfterFade(completed: true, fadeGeneration: 2, currentGeneration: 2))
+        XCTAssertFalse(shouldRemoveGalleryCaptionAfterFade(completed: true, fadeGeneration: 2, currentGeneration: 3))
+        XCTAssertFalse(shouldRemoveGalleryCaptionAfterFade(completed: false, fadeGeneration: 2, currentGeneration: 2))
     }
 }

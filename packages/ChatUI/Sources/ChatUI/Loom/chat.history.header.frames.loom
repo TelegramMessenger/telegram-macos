@@ -1,0 +1,28 @@
+func frame(x, y, w, h) = [x, y, w, h]
+func separatorColumn(row, m) = m.column != nil && m.column > 0 && m.wideWidth > 0 && row.w >= m.wideWidth ? min(row.w, m.column) : row.w
+func unreadLayout(row, m) = unreadFrames(row, m, separatorColumn(row, m))
+func unreadFrames(row, m, w) = [
+    "background": frame(m.x, m.y, w - m.x * 2, row.h - m.y * 2),
+    "text": [round((w - row.text.w) / 2) + row.offset, round((row.h - row.text.h) / 2)]
+]
+
+func commentsLayout(row, m) = commentsPlacement(row, separatorColumn(row, m), row.text.w + m.x * 2, row.text.h + m.y * 2)
+func commentsPlacement(row, column, w, h) = commentsFrames(row, w, h, round((column - w) / 2), round((row.h - h) / 2))
+func commentsFrames(row, w, h, x, y) = ["background": frame(x, y, w, h), "text": [x + round((w - row.text.w) / 2), y + round((h - row.text.h) / 2)]]
+
+func repliesLayout(row, m) = repliesFrames(row, m, frame(floor((row.w - row.cardWidth) / 2), m.top, row.cardWidth, row.h - m.top - m.bottom))
+func repliesFrames(row, m, card) = [
+    "card": card, "radius": row.flat ? 0 : m.radius,
+    "text": row.text ? [card[0] + round((card[2] - row.text.w) / 2), card[1] + m.textTop] : nil
+]
+
+func threadCentered(card, size, y) = frame(card[0] + round((card[2] - size.w) / 2), y, size.w, size.h)
+func threadLayout(row, m) = threadPhoto(row, m, frame(round((row.w - m.cardWidth) / 2) + row.offset, round(m.heightInset / 2), m.cardWidth, row.h - m.heightInset))
+func threadPhoto(row, m, card) = threadTitle(row, m, card, threadCentered(card, ["w": 80, "h": 80], card[1] + m.photoTop))
+func threadTitle(row, m, card, photo) = threadInfo(row, m, card, photo, threadCentered(card, row.title, photo[1] + photo[3] + m.gap))
+func threadInfo(row, m, card, photo, title) = threadChevron(row, m, card, photo, title, threadCentered(card, row.info, title[1] + title[3] + m.gap))
+func threadChevron(row, m, card, photo, title, info) = [
+    "card": card, "photo": photo, "title": title, "info": info,
+    "icon": frame(photo[0] + round((photo[2] - row.icon.w) / 2), photo[1] + round((photo[3] - row.icon.h) / 2), row.icon.w, row.icon.h),
+    "chevron": threadCentered(card, row.chevron, info[1] + info[3] + m.gap)
+]

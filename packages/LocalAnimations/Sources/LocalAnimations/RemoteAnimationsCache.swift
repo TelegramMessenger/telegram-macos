@@ -1,11 +1,19 @@
 import Foundation
 import CommonCrypto
 
-public func remoteAnimationSha256(_ data: Data) -> String {
-    var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-    data.withUnsafeBytes { raw in
-        _ = CC_SHA256(raw.baseAddress, CC_LONG(data.count), &digest)
+func remoteAnimationSha256(_ data: Data) -> String {
+    var context = CC_SHA256_CTX()
+    CC_SHA256_Init(&context)
+    var chunk = [UInt8](repeating: 0, count: min(data.count, 1 << 16))
+    var offset = 0
+    while offset < data.count {
+        let length = min(chunk.count, data.count - offset)
+        data.copyBytes(to: &chunk, from: data.startIndex + offset ..< data.startIndex + offset + length)
+        CC_SHA256_Update(&context, chunk, CC_LONG(length))
+        offset += length
     }
+    var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+    CC_SHA256_Final(&digest, &context)
     return digest.map { String(format: "%02x", $0) }.joined()
 }
 
@@ -33,24 +41,23 @@ final class RemoteAnimationsCache {
             return nil
         }
         let capacity = Int(maximumSize) + 1
-        var buffer = [UInt8](repeating: 0, count: capacity)
-        var total = 0
-        while total < capacity {
-            let count = buffer.withUnsafeMutableBytes { raw in
-                Darwin.read(descriptor, raw.baseAddress!.advanced(by: total), capacity - total)
-            }
-            if count < 0 {
+        var buffer: [UInt8] = []
+        var chunk = [UInt8](repeating: 0, count: min(capacity, 1 << 16))
+        while buffer.count < capacity {
+            let wanted = min(chunk.count, capacity - buffer.count)
+            let count = Darwin.read(descriptor, &chunk, wanted)
+            if count < 0 || count > wanted {
                 return nil
             }
             if count == 0 {
                 break
             }
-            total += count
+            buffer.append(contentsOf: chunk[0 ..< count])
         }
-        guard Int64(total) <= maximumSize else {
+        guard Int64(buffer.count) <= maximumSize else {
             return nil
         }
-        return Data(buffer.prefix(total))
+        return Data(buffer)
     }
 
     static func verified(_ data: Data, size: Int64, sha256: String) -> Bool {

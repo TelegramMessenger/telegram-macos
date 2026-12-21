@@ -29,7 +29,7 @@ def check(root, package, environment):
         source = source.replace('IntegrationEntitlements.create(', 'SecTaskCreateFromSelf(').replace('IntegrationEntitlements.copy(', 'SecTaskCopyValueForEntitlement(')
         (output / name).write_text(source)
     for name in ['PasscodeLockController.swift', 'ColdStartPasslockController.swift']:
-        source = (root / 'packages/PasscodeUI/Sources/PasscodeUI' / name).read_text()
+        source = (root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI' / name).read_text()
         source = source[source.index('public class ' + Path(name).stem + ':'):]
         (output / name).write_text('import Cocoa\nimport BuildConfig\nimport LocalAuthentication\nimport SwiftSignalKit\n@testable import PasscodeUI\n' + source)
     share = (root / 'TelegramShare/ShareViewController.swift').read_text()

@@ -2,12 +2,28 @@ import Foundation
 import LoomCore
 
 enum LoomPluginNetwork {
-    static func url(_ text: String) -> URL? {
-        guard text.utf8.count <= 2048, let parts = URLComponents(string: text),
-              parts.scheme == "https", let host = parts.host, LoomPluginManifest.domain(host),
+    static func validatedURL(_ text: String, scheme: String, maxBytes: Int = 2048) -> URL? {
+        guard text.utf8.count <= maxBytes, let parts = URLComponents(string: text),
+              parts.scheme == scheme, let host = parts.host, LoomPluginManifest.domain(host),
               parts.percentEncodedHost == host, parts.user == nil, parts.password == nil,
               parts.port == nil || parts.port == 443, parts.fragment == nil else { return nil }
         return parts.url
+    }
+
+    static func url(_ text: String) -> URL? { validatedURL(text, scheme: "https") }
+
+    static func ephemeralSessionConfiguration(requestTimeout: TimeInterval, resourceTimeout: TimeInterval) -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        config.connectionProxyDictionary = [:]
+        config.timeoutIntervalForRequest = requestTimeout
+        config.timeoutIntervalForResource = resourceTimeout
+        return config
     }
 
     static func fetch(_ url: URL, _ call: LoomCall) {
@@ -86,10 +102,7 @@ enum LoomPluginNetwork {
 
         func cancel() {
             DispatchQueue.main.async { [weak self] in
-                self?.complete = nil
-                self?.statusComplete = nil
-                self?.session?.invalidateAndCancel()
-                self?.session = nil
+                self?.complete = nil; self?.statusComplete = nil; self?.session?.invalidateAndCancel(); self?.session = nil
             }
         }
 

@@ -64,7 +64,7 @@ public final class ContentFilterVideoFrames {
         guard let base = CVPixelBufferGetBaseAddress(target) else {
             return nil
         }
-        filter.applyBGRA(base, width: CVPixelBufferGetWidth(target), height: CVPixelBufferGetHeight(target), bytesPerRow: CVPixelBufferGetBytesPerRow(target))
+        filter.applyBGRA(bytes: base, width: CVPixelBufferGetWidth(target), height: CVPixelBufferGetHeight(target), bytesPerRow: CVPixelBufferGetBytesPerRow(target))
         CVBufferPropagateAttachments(source, target)
         return target
     }
@@ -113,9 +113,10 @@ public final class ContentFilterVideoFrames {
             let table = chromaLookup(saturation)
             var input = vImage_Buffer(data: sourceChroma, height: vImagePixelCount(rows), width: vImagePixelCount(CVPixelBufferGetWidthOfPlane(source, 1) * 2), rowBytes: CVPixelBufferGetBytesPerRowOfPlane(source, 1))
             var output = vImage_Buffer(data: targetChroma, height: vImagePixelCount(rows), width: vImagePixelCount(CVPixelBufferGetWidthOfPlane(target, 1) * 2), rowBytes: targetStride)
-            table.withUnsafeBufferPointer { values in
-                _ = vImageTableLookUp_Planar8(&input, &output, values.baseAddress!, vImage_Flags(kvImageNoFlags))
+            guard table.count == 256 else {
+                return nil
             }
+            _ = vImageTableLookUp_Planar8(&input, &output, table, vImage_Flags(kvImageNoFlags))
         }
         CVBufferPropagateAttachments(source, target)
         return target

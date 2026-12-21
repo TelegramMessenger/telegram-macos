@@ -44,18 +44,6 @@ public func normalizedTelegramLinkQuery(_ url: String) -> String {
     return url.replacingCharacters(in: separator, with: "?")
 }
 
-public func addUrlParameter(value: String, to url: String) -> String {
-    if let _ = url.range(of: "?") {
-        return url + "&" + value
-    } else {
-        if url.hasSuffix("/") {
-            return url + value
-        } else {
-            return url + "/" + value
-        }
-    }
-}
-
 public func proxySettings(from url:String) -> (ProxyServerSettings?, Bool) {
     if let settings = webProxySettings(from: url) {
         return (settings, true)

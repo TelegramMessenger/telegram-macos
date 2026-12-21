@@ -1,0 +1,168 @@
+{
+  "height": 700,
+  "state": {
+    "peerId": "1"
+  },
+  "libraries": {
+    "peers.permissions": {
+      "defaults": 0,
+      "isForum": false,
+      "isGroup": true,
+      "isChannel": true,
+      "canBan": true
+    },
+    "peers.peer": {
+      "id": "1",
+      "kind": "group",
+      "title": "Group",
+      "avatar": "peer:1"
+    },
+    "account.timeDifference": 0,
+    "peers.banned": {
+      "loading": false,
+      "more": false,
+      "members": [
+        {
+          "peer": {
+            "id": "8",
+            "kind": "user",
+            "title": "Carol",
+            "avatar": "peer:8"
+          },
+          "bannedBy": {
+            "id": "5",
+            "kind": "user",
+            "title": "Alice",
+            "avatar": "peer:5"
+          },
+          "blocked": true,
+          "botAccess": null,
+          "invitedAt": 1700000200
+        },
+        {
+          "peer": {
+            "id": "7",
+            "kind": "user",
+            "title": "Bob",
+            "avatar": "peer:7"
+          },
+          "bannedBy": {
+            "id": "5",
+            "kind": "user",
+            "title": "Alice",
+            "avatar": "peer:5"
+          },
+          "blocked": true,
+          "botAccess": null,
+          "invitedAt": 1700000100
+        }
+      ]
+    }
+  },
+  "scenarios": {
+    "searching": {
+      "state": {
+        "searching": true,
+        "query": "b"
+      }
+    },
+    "removing": {
+      "state": {
+        "busy": [
+          "8"
+        ]
+      }
+    },
+    "adding": {
+      "state": {
+        "busy": [
+          "add"
+        ]
+      }
+    },
+    "editing": {
+      "state": {
+        "editing": true
+      }
+    },
+    "viewer": {
+      "libraries": {
+        "peers.permissions": {
+          "defaults": 0,
+          "isForum": false,
+          "isGroup": false,
+          "isChannel": true,
+          "canBan": false
+        },
+        "peers.peer": {
+          "id": "1",
+          "kind": "channel",
+          "title": "Channel",
+          "avatar": "peer:1"
+        },
+        "peers.banned": {
+          "loading": false,
+          "more": false,
+          "members": [
+            {
+              "peer": {
+                "id": "7",
+                "kind": "user",
+                "title": "Bob",
+                "avatar": "peer:7"
+              },
+              "bannedBy": null,
+              "blocked": false,
+              "botAccess": null,
+              "invitedAt": 1700000100
+            }
+          ]
+        }
+      }
+    },
+    "emptyAdmin": {
+      "libraries": {
+        "peers.permissions": {
+          "defaults": 0,
+          "isForum": false,
+          "isGroup": false,
+          "isChannel": true,
+          "canBan": true
+        },
+        "peers.peer": {
+          "id": "1",
+          "kind": "channel",
+          "title": "Channel",
+          "avatar": "peer:1"
+        },
+        "peers.banned": {
+          "loading": false,
+          "more": false,
+          "members": []
+        }
+      }
+    },
+    "notChannel": {
+      "libraries": {
+        "peers.permissions": {
+          "defaults": null,
+          "isForum": false,
+          "isGroup": false,
+          "isChannel": false,
+          "canBan": false
+        },
+        "peers.peer": {
+          "id": "1",
+          "kind": "community",
+          "title": "Community",
+          "avatar": "peer:1"
+        },
+        "peers.banned": {
+          "loading": false,
+          "more": false,
+          "members": []
+        }
+      }
+    }
+  }
+}

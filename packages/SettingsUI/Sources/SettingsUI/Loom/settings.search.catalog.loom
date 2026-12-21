@@ -1,0 +1,167 @@
+let namespaces = ["profile": 1, "proxy": 2, "stickers": 5, "notifications": 6, "privacy": 7, "data": 8, "appearance": 9, "language": 10, "support": 14, "faq": 15, "general": 16]
+
+func entryId(icon, number) = str(namespaces[icon] * 4294967296 + number)
+
+func texts(keys) = map(keys, key => ["key": key])
+
+func entry(icon, number, title, terms, path, route) = [
+    "id": entryId(icon, number), "icon": icon, "title": ["key": title],
+    "alternate": terms == nil ? [] : [["key": "SettingsSearch.Synonyms." + terms]], "breadcrumbs": texts(path), "route": route
+]
+
+func page(screen) = ["kind": "screen", "screen": screen]
+func spot(screen, focus) = ["kind": "screen", "screen": screen, "focus": focus]
+
+func profileEntries(canAddAccount) {
+    let root = ["EditAccount.Title"]
+    return [
+        entry("profile", 0, "EditAccount.Title", "EditProfile.Title", [], ["kind": "account", "focus": ""]),
+        entry("profile", 1, "AccountSettings.Bio", "EditProfile.Title", root, ["kind": "account", "focus": "about"]),
+        entry("profile", 2, "EditAccount.ChangeNumber", "EditProfile.PhoneNumber", root, page("settings.phone.intro")),
+        entry("profile", 3, "EditAccount.Username", "EditProfile.Username", root, page("settings.username"))
+    ] + (canAddAccount ? [entry("profile", 4, "EditAccount.AddAccount", "EditProfile.AddAccount", root, ["kind": "addAccount"])] : []) + [
+        entry("profile", 5, "EditAccount.Logout", "EditProfile.Logout", root, ["kind": "modal", "screen": "settings.logout"])
+    ]
+}
+
+func stickerEntries() {
+    let root = ["AccountSettings.Stickers"]
+    return [
+        entry("stickers", 0, "AccountSettings.Stickers", "Stickers.Title", [], spot("stickers.installed", "")),
+        entry("stickers", 1, "Stickers.SuggestStickers", "Stickers.SuggestStickers", root, spot("stickers.installed", "suggest")),
+        entry("stickers", 3, "InstalledStickers.Tranding", "Stickers.FeaturedPacks", root, page("stickers.featured")),
+        entry("stickers", 4, "InstalledStickers.Archived", "Stickers.ArchivedPacks", root, page("stickers.archived"))
+    ]
+}
+
+func notificationGroup(first, title, options, route) =
+    [entry("notifications", first, title, nil, ["AccountSettings.Notifications", "NotificationSettings.MessageNotifications"], [...route, "focus": ""])]
+    + map(options, (option, i) => entry("notifications", first + 1 + i, option.title, nil, ["AccountSettings.Notifications", title], [...route, "focus": option.focus]))
+
+func categoryEntries(category, first, title) {
+    let head = category == "stories" ? [
+        ["title": "NotificationSettings.Stories.New", "focus": "enabled"],
+        ["title": "NotificationSettings.Stories.Important", "focus": "important"],
+        ["title": "NotificationSettings.Category.ShowSender", "focus": "previews"]
+    ] : [
+        ["title": "NotificationSettings.Category.ShowNotifications", "focus": "enabled"],
+        ["title": "NotificationSettings.MessagesPreview", "focus": "previews"]
+    ]
+    return notificationGroup(first, title, head + [
+        ["title": "NotificationSettings.Category.Sound", "focus": "sound"],
+        ["title": "NotificationSettings.Exceptions.Add", "focus": "addException"],
+        ["title": "NotificationSettings.Exceptions.DeleteAll", "focus": "deleteAll"]
+    ], ["kind": "category", "category": category])
+}
+
+func notificationEntries() {
+    let section = "AccountSettings.Notifications"
+    let device = [section, "NotificationSettings.ThisDevice.Header"]
+    let badge = [section, "NotificationSettings.BadgeHeader"]
+    let screen = "settings.notifications"
+    return categoryEntries("privateChats", 30, "NotificationSettings.PrivateChats")
+        + categoryEntries("groupChats", 40, "NotificationSettings.GroupChats")
+        + categoryEntries("channels", 50, "NotificationSettings.Channels")
+        + categoryEntries("stories", 60, "NotificationSettings.Stories")
+        + notificationGroup(70, "NotificationSettings.Reactions", [
+            ["title": "NotificationSettings.Reactions.Messages", "focus": "messages"],
+            ["title": "NotificationSettings.Category.ShowSender", "focus": "showSender"],
+            ["title": "NotificationSettings.Category.Sound", "focus": "sound"]
+        ], page("settings.reactionnotifications"))
+        + [
+            entry("notifications", 0, section, "Notifications.Title", [], spot(screen, "")),
+            entry("notifications", 2, "NotificationSettings.ThisDevice.ShowMessageText", "Notifications.MessageNotificationsPreview", device, spot(screen, "messagePreviews")),
+            entry("notifications", 19, "NotificationSettings.IncludeChannels", "Notifications.BadgeIncludeMutedChannels", badge, spot(screen, "includeChannels")),
+            entry("notifications", 20, "NotificationSettings.CountUnreadMessages", "Notifications.BadgeCountUnreadMessages", badge, spot(screen, "unreadCountCategory")),
+            entry("notifications", 21, "NotificationSettings.ContactJoined", "Notifications.ContactJoined", [section], spot(screen, "joinedNotifications")),
+            entry("notifications", 23, "NotificationSettings.AllAccounts", nil, [section], spot(screen, "allAccounts")),
+            entry("notifications", 24, "NotificationSettings.ThisDevice.DefaultSound", nil, device, spot(screen, "tone")),
+            entry("notifications", 22, "NotificationSettings.ResetAll", "Notifications.ResetAllNotifications", [section], spot(screen, "reset"))
+        ]
+}
+
+func privacyEntries() {
+    let section = "AccountSettings.PrivacyAndSecurity"
+    let root = [section]
+    return [
+        entry("privacy", 0, section, "Privacy.Title", [], spot("settings.privacy", "")),
+        entry("privacy", 1, "PrivacySettings.BlockedUsers", "Privacy.BlockedUsers", root, page("settings.blocked")),
+        entry("privacy", 2, "PrivacySettings.LastSeen", "Privacy.LastSeen", root, ["kind": "selective", "rule": "presence"]),
+        entry("privacy", 3, "PrivacySettings.ProfilePhoto", "Privacy.ProfilePhoto", root, ["kind": "selective", "rule": "profilePhoto"]),
+        entry("privacy", 4, "PrivacySettings.Forwards", "Privacy.Forwards", root, ["kind": "selective", "rule": "forwards"]),
+        entry("privacy", 5, "PrivacySettings.VoiceCalls", "Privacy.Calls", root, ["kind": "selective", "rule": "voiceCalls"]),
+        entry("privacy", 6, "PrivacySettings.Groups", "Privacy.GroupsAndChannels", root, ["kind": "selective", "rule": "groupInvitations"]),
+        entry("privacy", 7, "PrivacySettings.Passcode", nil, root, page("settings.passcode_settings")),
+        entry("privacy", 8, "PrivacySettings.TwoStepVerification", "Privacy.TwoStepAuth", root, ["kind": "twoStep"]),
+        entry("privacy", 9, "PrivacySettings.ActiveSessions", "Privacy.AuthSessions", root, page("settings.sessions")),
+        entry("privacy", 10, "PrivacySettings.DeleteAccountHeader", "Privacy.DeleteAccountIfAwayFor", root, spot("settings.privacy", "accountTimeout")),
+        entry("privacy", 14, "Suggest.Frequent.Contacts", "Privacy.Data.TopPeers", root, spot("settings.privacy", "topPeers")),
+        entry("privacy", 15, "PrivacyAndSecurity.ClearCloudDrafts", "Privacy.Data.DeleteDrafts", root, spot("settings.privacy", "cloudDraft"))
+    ]
+}
+
+func dataEntries() {
+    let section = "AccountSettings.DataAndStorage"
+    let storage = [section, "DataAndStorage.StorageUsage"]
+    let autoplay = [section, "DataAndStorage.Autoplay.Header"]
+    let screen = "settings.data_storage"
+    return [
+        entry("data", 0, section, "Data.Title", [], spot(screen, "")),
+        entry("data", 1, "DataAndStorage.StorageUsage", "Data.Storage.Title", [section], page("storage.usage")),
+        entry("data", 2, "StorageUsage.KeepMedia", "Data.Storage.KeepMedia", storage, page("storage.usage")),
+        entry("data", 3, "LogoutOptions.ClearCacheTitle", "Data.Storage.ClearCache", storage, page("storage.usage")),
+        entry("data", 4, "DataAndStorage.NetworkUsage", "Data.NetworkUsage", [section], page("settings.network_usage")),
+        entry("data", 7, "DataAndStorage.AutomaticDownload.Reset", "Data.AutoDownloadReset", [section], spot(screen, "reset")),
+        entry("data", 8, "DataAndStorage.Autoplay.GIFs", "Data.AutoplayGifs", autoplay, spot(screen, "autoplayGifs")),
+        entry("data", 9, "DataAndStorage.Autoplay.Videos", "Data.AutoplayVideos", autoplay, spot(screen, "autoplayVideos"))
+    ]
+}
+
+func proxyEntries(kinds) {
+    let root = ["AccountSettings.Proxy"]
+    let route = ["kind": "proxy"]
+    return [
+        entry("proxy", 0, "AccountSettings.Proxy", "Proxy.Title", [], route),
+        entry("proxy", 1, "ProxySettings.AddProxy", "Proxy.AddProxy", root, route)
+    ] + (contains(kinds, "socks5") ? [entry("proxy", 2, "ProxySettings.UseForCalls", "Proxy.UseForCalls", root, route)] : [])
+}
+
+func appearanceEntries() {
+    let root = ["AccountSettings.Theme"]
+    let screen = "settings.appearance"
+    return [
+        entry("appearance", 0, "AccountSettings.Theme", "Appearance.Title", [], page(screen)),
+        entry("appearance", 1, "AppearanceSettings.TextSize.Header", "Appearance.TextSize", root, spot(screen, "theme_text_size")),
+        entry("appearance", 2, "GeneralSettings.ChatBackground", "Appearance.ChatBackground", root, ["kind": "chatBackground"]),
+        entry("appearance", 5, "Appearance.Settings.AutoNight", "Appearance.AutoNightTheme", root, page("settings.autonight")),
+        entry("appearance", 8, "AppearanceSettings.ColorTheme.Header", "Appearance.ColorTheme", root, spot(screen, "theme_accent_list")),
+        entry("appearance", 7, "AppearanceSettings.ChatView.Header", "Appearance.ChatMode", root, spot(screen, "theme_chat_mode"))
+    ]
+}
+
+func generalEntries() =
+    [entry("general", 0, "LiteMode.Title", "PowerSaving", ["AccountSettings.General"], page("settings.litemode"))]
+    + map(["animations", "stickers", "emoji", "menu_animations"], (name, i) =>
+        entry("general", i + 1, "LiteMode.Key." + name + ".Title", nil, ["AccountSettings.General", "LiteMode.Title"], page("settings.litemode")))
+
+func languageEntries(languages) =
+    [entry("language", 0, "AccountSettings.Language", "AppLanguage", [], page("settings.language"))]
+    + map(languages, (language, i) => [
+        "id": entryId("language", i + 1), "icon": "language", "title": ["text": language.localized],
+        "alternate": [["text": language.title]], "breadcrumbs": texts(["AccountSettings.Language"]), "route": ["kind": "language", "code": language.code]
+    ])
+
+func settingsEntries(facts) = profileEntries(facts.canAddAccount) + stickerEntries() + notificationEntries() + privacyEntries() + dataEntries()
+    + proxyEntries(facts.proxyKinds) + appearanceEntries() + generalEntries() + languageEntries(facts.languages) + [
+        entry("support", 0, "AccountSettings.AskQuestion", "Support", [], ["kind": "support"]),
+        entry("faq", 0, "AccountSettings.FAQ", "FAQ", [], ["kind": "faq"])
+    ]
+
+func faqEntries(questions) {
+    let numbered = filter(range(count(questions)), i => !contains(questions[i].anchor ?? "", "delete-my-account"))
+    return map(questions, (question, i) => [
+        "id": entryId("faq", contains(question.anchor ?? "", "delete-my-account") ? 1 : 2 + indexOf(numbered, i)),
+        "icon": "faq", "title": ["text": question.title], "alternate": [],
+        "breadcrumbs": [["key": "AccountSettings.FAQ"], ["text": question.section]], "route": ["kind": "question", "index": i]
+    ])
+}

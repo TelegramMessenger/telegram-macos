@@ -1,0 +1,43 @@
+{
+  "width": 360,
+  "height": 640,
+  "state": {
+    "peerId": "42", "messageId": 9,
+    "quiz": false,
+    "total": 6,
+    "ballot": [
+      {
+        "id": "AQ==",
+        "text": "River trail",
+        "entities": [],
+        "votes": 6
+      }
+    ]
+  },
+  "libraries": {
+    "messages.pollVoters": {
+      "value": {
+        "question": {"text": "Which route?", "entities": []},
+        "canCopy": true,
+        "now": 1797508800,
+        "dates": {"h12": false, "monthFirst": false, "separator": "."},
+        "pages": {
+          "AQ==": {
+            "count": 6,
+            "loaded": true,
+            "loading": false,
+            "canLoadMore": false,
+            "voters": [
+              {"id": "1", "name": "Scam User", "date": 1797501600, "scam": true, "fake": false, "verified": true, "premium": false, "emojiStatus": true, "leftVerified": false},
+              {"id": "2", "name": "Fake User", "date": 1797501660, "scam": false, "fake": true, "verified": false, "premium": false, "emojiStatus": false, "leftVerified": false},
+              {"id": "3", "name": "Verified User", "date": 1797501720, "scam": false, "fake": false, "verified": true, "premium": false, "emojiStatus": false, "leftVerified": false},
+              {"id": "4", "name": "Premium User", "date": 1797501780, "scam": false, "fake": false, "verified": false, "premium": true, "emojiStatus": false, "leftVerified": false},
+              {"id": "5", "name": "Emoji User", "date": 1797501840, "scam": false, "fake": false, "verified": true, "premium": true, "emojiStatus": true, "leftVerified": false},
+              {"id": "6", "name": "Left Verified", "date": 1797501900, "scam": false, "fake": false, "verified": false, "premium": false, "emojiStatus": false, "leftVerified": true}
+            ]
+          }
+        }
+      }
+    }
+  }
+}

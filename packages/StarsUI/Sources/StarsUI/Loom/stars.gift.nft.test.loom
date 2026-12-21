@@ -1,0 +1,935 @@
+test "owned menu and header" {
+    fixture("owned")
+    expect(element("dismiss").frame.x == 10 || element("dismiss").frame.x == element("header").frame.width - 45)
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "pin", "title": "Pin", "icon": "menu_pin"],
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "setAsTheme", "title": "Set as Theme in...", "icon": "menu_change_colors"],
+        ["id": "toggleVisibility", "title": "Hide from Profile", "icon": "menu_eye_slash"],
+        ["id": "transfer", "title": "Transfer", "icon": "menu_replace"],
+        ["id": "craft", "title": "Craft Gift", "icon": "menu_craft"],
+        ["id": "moveToGifts", "title": "Move to My Gifts", "icon": "menu_replace"]
+    ]])
+}
+
+test "gift preview rotates independent traits and fades only after the first frame" {
+    set(data: ["ready": true, "mode": "upgrade", "converted": false, "header": ["assets": [
+        "seed": 42, "revision": 0, "models": ["sticker:1", "sticker:2"],
+        "patterns": ["9223372036854775800"], "colors": [["center": 16, "edge": 32, "pattern": 42]]
+    ]]])
+    expect(giftHeader(data).modelKey == "sticker:1")
+    expect(giftHeader(data).backdropKey == "uniqueGiftBackdrop:10,20,2a,9223372036854775800,,h,96")
+    expect(giftHeader(data).patternColor == "#00002a66")
+    expect(previewArt(data.header.assets, 1).backdropKey == "uniqueGiftBackdrop:10,20,2a,9223372036854775800,f,h,96")
+    expect(previewArt([...data.header.assets, "patterns": [], "revision": 1], 0).backdropKey == "uniqueGiftBackdrop:10,20,2a,0,f,h,96")
+    expect(previewArt([...data.header.assets, "colors": [], "models": []], 1).modelKey == "")
+    expect(cyclesPreview(data))
+    expect(!cyclesPreview([...data, "converted": true]))
+    expect(!cyclesPreview([...data, "mode": "previewWear"]))
+}
+
+test "creator menu and header" {
+    fixture("creator")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "pin", "title": "Unpin", "icon": "menu_unpin"],
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "transfer", "title": "Transfer", "icon": "menu_replace"]
+    ]])
+}
+
+test "hidden menu and header" {
+    fixture("hidden")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "setAsTheme", "title": "Set as Theme in...", "icon": "menu_change_colors"],
+        ["id": "toggleVisibility", "title": "Show on Profile", "icon": "menu_eye"],
+        ["id": "transfer", "title": "Transfer", "icon": "menu_replace"],
+        ["id": "craft", "title": "Craft Gift", "icon": "menu_craft"]
+    ]])
+}
+
+test "starsListing menu and header" {
+    fixture("starsListing")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "unlist", "title": "Unlist", "icon": "menu_fragment_list"],
+        ["id": "editPrice", "title": "edit", "icon": "menu_edit"]
+    ]])
+}
+
+test "fragmentListing menu and header" {
+    fixture("fragmentListing")
+    expect(element("header").frame.height == 274 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "editPrice", "title": "Change Fragment Price", "icon": "menu_edit"],
+        ["id": "unlist", "title": "Remove from Fragment", "icon": "menu_fragment_list"]
+    ]])
+}
+
+test "fixedListing menu and header" {
+    fixture("fixedListing")
+    expect(element("header").frame.height == 344 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "editPrice", "title": "Change Price", "icon": "menu_edit"],
+        ["id": "unlist", "title": "Remove Listing", "icon": "menu_fragment_list"]
+    ]])
+}
+
+test "unlistedOnchain menu and header" {
+    fixture("unlistedOnchain")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "sell", "title": "List on Blockchain", "icon": "menu_fragment_list"]
+    ]])
+}
+
+test "restrictedOnchain menu and header" {
+    fixture("restrictedOnchain")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"]
+    ]])
+}
+
+test "confirming menu and header" {
+    fixture("confirming")
+    expect(element("header").frame.height == 248 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"]
+    ]])
+}
+
+test "offering menu and header" {
+    fixture("offering")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "setAsTheme", "title": "Set as Theme in...", "icon": "menu_change_colors"],
+        ["id": "transfer", "title": "Transfer", "icon": "menu_replace"],
+        ["id": "craft", "title": "Craft Gift", "icon": "menu_craft"],
+        ["id": "makeOffer", "title": "Offer to Buy", "icon": "menu_paid"]
+    ]])
+}
+
+test "peerOffer menu and header" {
+    fixture("peerOffer")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "makeOffer", "title": "Offer to Buy", "icon": "menu_paid"]
+    ]])
+}
+
+test "marketListing menu and header" {
+    fixture("marketListing")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "makeOffer", "title": "Offer to Buy", "icon": "menu_paid"],
+        ["id": "viewInProfile", "title": "View in Profile", "icon": "menu_eye"]
+    ]])
+}
+
+test "accepting menu and header" {
+    fixture("accepting")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    tap("actionsButton")
+    expectCall("ui.menu", args: ["headerMenu", [
+        ["id": "pin", "title": "Unpin", "icon": "menu_unpin"],
+        ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
+        ["id": "share", "title": "Share", "icon": "menu_share"],
+        ["id": "setAsTheme", "title": "Set as Theme in...", "icon": "menu_change_colors"],
+        ["id": "transfer", "title": "Transfer", "icon": "menu_replace"],
+        ["id": "craft", "title": "Craft Gift", "icon": "menu_craft"]
+    ]])
+}
+
+test "wearing menu and header" {
+    fixture("wearing")
+    expect(element("header").frame.height == 208)
+    expect(!element("actionsButton").exists)
+}
+
+test "generic menu and header" {
+    fixture("generic")
+    expect(element("header").frame.height == 208)
+    expect(!element("actionsButton").exists)
+}
+
+
+test "gift-in-telegram visibility" {
+    fixture("gift-in-telegram")
+    expect(element("craftButton").exists)
+    expect(element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(element("profileVisibility").exists)
+    expect(!element("nameToggle").exists)
+}
+
+test "hosted-without-address visibility" {
+    fixture("hosted-without-address")
+    expect(!element("craftButton").exists)
+    expect(!element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(!element("nameToggle").exists)
+}
+
+test "external-preview visibility" {
+    fixture("external-preview")
+    expect(!element("craftButton").exists)
+    expect(!element("topBlockchainInfo").exists)
+    expect(element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(!element("nameToggle").exists)
+}
+
+test "external-quick-look visibility" {
+    fixture("external-quick-look")
+    expect(!element("craftButton").exists)
+    expect(!element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(!element("nameToggle").exists)
+}
+
+test "a craftable gift from another owner offers Demo Mode" {
+    fixture("external-peer-owner")
+    expect(element("craftButton").exists && element("craftDemoBadge").exists)
+    expect(!element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(!element("nameToggle").exists)
+}
+
+test "accepting-conversion visibility" {
+    fixture("accepting-conversion")
+    expect(!element("craftButton").exists)
+    expect(element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(!element("nameToggle").exists)
+}
+
+test "next-upgrade visibility" {
+    fixture("next-upgrade")
+    expect(!element("craftButton").exists)
+    expect(element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(!element("nameToggle").exists)
+}
+
+test "wear-preview visibility" {
+    fixture("wear-preview")
+    expect(!element("craftButton").exists)
+    expect(element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(!element("nameToggle").exists)
+}
+
+test "upgrade-comment visibility" {
+    fixture("upgrade-comment")
+    expect(!element("craftButton").exists)
+    expect(!element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(element("nameToggle").exists)
+    expect(element("nameToggle").text == "Add sender's name and comment")
+}
+
+test "upgrade-empty visibility" {
+    fixture("upgrade-empty")
+    expect(!element("craftButton").exists)
+    expect(!element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(element("nameToggle").exists)
+    expect(element("nameToggle").text == "Add sender's name")
+}
+
+test "gift-upgrade visibility" {
+    fixture("gift-upgrade")
+    expect(!element("craftButton").exists)
+    expect(!element("topBlockchainInfo").exists)
+    expect(!element("bottomBlockchainInfo").exists)
+    expect(!element("profileVisibility").exists)
+    expect(!element("nameToggle").exists)
+}
+
+test "include-peer header text" {
+    fixture("include-peer")
+    expect(element("headerInfo").text == "Let Alice 🍃 turn this gift into a unique collectible.")
+}
+
+test "include-author header text" {
+    fixture("include-author")
+    expect(element("headerAuthor").text == "Let Alice 🍃 turn this gift into a unique collectible.")
+}
+
+test "wear-title header text" {
+    fixture("wear-title")
+    expect(element("headerInfo").text == "online")
+    tap("wearBadge")
+    expectCall("ui.toast", args: ["Plush Pepe 🪙 #12345"])
+}
+
+test "choose-upgrade header text" {
+    fixture("choose-upgrade")
+    expect(element("headerInfo").text == "Let Alice turn this gift into a unique collectible.")
+}
+
+test "named-model header text" {
+    fixture("named-model")
+    expect(element("headerInfo").text == "Cozy")
+}
+
+test "crafted-model header text" {
+    fixture("crafted-model")
+    expect(element("headerInfo").text == "Final (crafted)")
+}
+
+test "known-author header text" {
+    fixture("known-author")
+    expect(element("headerAuthor").text == (element("dismiss").frame.x > element("header").frame.width / 2 ? "released by @telegram" : "@telegram"))
+}
+
+test "unnamed-author header text" {
+    fixture("unnamed-author")
+    expect(element("headerAuthor").text == "@")
+}
+
+test "generic-gift header text" {
+    fixture("generic-gift")
+    expect(element("headerInfo").text == "Turn your gift into a unique collectible that you can transfer or auction.")
+}
+
+test "unknown-owner table rows" {
+    fixture("unknown-owner")
+    expect(contains(element("row.owner").text, "Owner"))
+    expect(contains(element("row.owner").text, "—"))
+    expect(contains(element("row.pattern.0").text, "Symbol"))
+    expect(contains(element("row.pattern.0").text, "Heart"))
+    expect(element("badge.pattern.0").text == "rare")
+    expect(element("row.owner").frame.y < element("row.pattern.0").frame.y)
+    expect(contains(element("row.model.2").text, "Model"))
+    expect(contains(element("row.model.2").text, "Cozy"))
+    expect(element("badge.model.2").text == "1.5%")
+    expect((element("row.pattern.0").frame.y < element("row.model.2").frame.y) == !integratedGift(data))
+    expect(contains(element("row.backdrop.3").text, "Backdrop"))
+    expect(contains(element("row.backdrop.3").text, "Slate"))
+    expect(element("badge.backdrop.3").text == "1.5%")
+    expect(element("row.model.2").frame.y < element("row.backdrop.3").frame.y)
+    expect(contains(element("row.availability").text, integratedGift(data) ? "Quantity" : "Availability"))
+    expect(contains(element("row.availability").text, integratedGift(data) ? "1 200 of 4 000 issued" : "1,200/4,000 issued"))
+    expect(element("row.backdrop.3").frame.y < element("row.availability").frame.y)
+}
+
+test "hosted-table table rows" {
+    fixture("hosted-table")
+    expect(contains(element("row.blockchainOwner").text, "Owner"))
+    expect(contains(element("row.blockchainOwner").text, "12345678...234567890"))
+    expect(contains(element("row.owner").text, "Telegram"))
+    expect(contains(element("row.owner").text, "Alice"))
+    expect(element("row.blockchainOwner").frame.y < element("row.owner").frame.y)
+    expect(contains(element("row.pattern.0").text, "Symbol"))
+    expect(contains(element("row.pattern.0").text, "Heart"))
+    expect(element("badge.pattern.0").text == "rare")
+    expect(element("row.owner").frame.y < element("row.pattern.0").frame.y)
+    expect(contains(element("row.model.2").text, "Model"))
+    expect(contains(element("row.model.2").text, "Cozy"))
+    expect(element("badge.model.2").text == "1.5%")
+    expect((element("row.pattern.0").frame.y < element("row.model.2").frame.y) == !integratedGift(data))
+    expect(contains(element("row.backdrop.3").text, "Backdrop"))
+    expect(contains(element("row.backdrop.3").text, "Slate"))
+    expect(element("badge.backdrop.3").text == "1.5%")
+    expect(element("row.model.2").frame.y < element("row.backdrop.3").frame.y)
+    expect(contains(element("row.availability").text, integratedGift(data) ? "Quantity" : "Availability"))
+    expect(contains(element("row.availability").text, integratedGift(data) ? "1 200 of 4 000 issued" : "1,200/4,000 issued"))
+    expect(element("row.backdrop.3").frame.y < element("row.availability").frame.y)
+    expect(contains(element("row.value").text, "Value"))
+    expect(contains(element("row.value").text, "$12.34"))
+    expect(element("badge.value").text == "learn more")
+    expect(element("row.availability").frame.y < element("row.value").frame.y)
+    expect(contains(element("row.originalInfo").text, "Gifted by Bob to Alice on 11/14/23."))
+    expect(element("row.value").frame.y < element("row.originalInfo").frame.y)
+    expect(contains(element("row.giftText").text, "Congratulations!"))
+    expect(element("row.originalInfo").frame.y < element("row.giftText").frame.y)
+    tap("badge.pattern.0")
+    expectCall("navigate.giftTrait", args: ["symbols"])
+    tap("badge.model.2")
+    expectCall("navigate.giftTrait", args: ["models"])
+    tap("badge.backdrop.3")
+    expectCall("navigate.giftTrait", args: ["backdrops"])
+    tap("badge.value")
+    expectCall("navigate.giftValue", args: ["valueShown"])
+    tap("deleteOriginalInfo")
+    expectCall("gifts.dropOriginal", args: [])
+}
+
+test "standalone-table table rows" {
+    fixture("standalone-table")
+    expect(contains(element("row.owner").text, "Owner"))
+    expect(contains(element("row.owner").text, "UQBx Kd3p Vn2s J0Yh"))
+    expect(contains(element("row.pattern.0").text, "Symbol"))
+    expect(contains(element("row.pattern.0").text, "Heart"))
+    expect(element("badge.pattern.0").text == "rare")
+    expect(element("row.owner").frame.y < element("row.pattern.0").frame.y)
+    expect(contains(element("row.model.2").text, "Model"))
+    expect(contains(element("row.model.2").text, "Cozy"))
+    expect(element("badge.model.2").text == "1.5%")
+    expect((element("row.pattern.0").frame.y < element("row.model.2").frame.y) == !integratedGift(data))
+    expect(contains(element("row.backdrop.3").text, "Backdrop"))
+    expect(contains(element("row.backdrop.3").text, "Slate"))
+    expect(element("badge.backdrop.3").text == "1.5%")
+    expect(element("row.model.2").frame.y < element("row.backdrop.3").frame.y)
+    expect(contains(element("row.availability").text, integratedGift(data) ? "Quantity" : "Availability"))
+    expect(contains(element("row.availability").text, integratedGift(data) ? "1 200 of 4 000 issued" : "1,200/4,000 issued"))
+    expect(element("row.backdrop.3").frame.y < element("row.availability").frame.y)
+    expect(contains(element("row.value").text, "Value"))
+    expect(contains(element("row.value").text, "~$12"))
+    expect(element("badge.value").text == "learn more")
+    expect(element("row.availability").frame.y < element("row.value").frame.y)
+}
+
+test "named-owner table rows" {
+    fixture("named-owner")
+    expect(contains(element("row.owner").text, "Owner"))
+    expect(contains(element("row.owner").text, "Anonymous"))
+    expect(contains(element("row.pattern.0").text, "Symbol"))
+    expect(contains(element("row.pattern.0").text, "Heart"))
+    expect(element("badge.pattern.0").text == "rare")
+    expect(element("row.owner").frame.y < element("row.pattern.0").frame.y)
+    expect(contains(element("row.model.2").text, "Model"))
+    expect(contains(element("row.model.2").text, "Cozy"))
+    expect(element("badge.model.2").text == "1.5%")
+    expect((element("row.pattern.0").frame.y < element("row.model.2").frame.y) == !integratedGift(data))
+    expect(contains(element("row.backdrop.3").text, "Backdrop"))
+    expect(contains(element("row.backdrop.3").text, "Slate"))
+    expect(element("badge.backdrop.3").text == "1.5%")
+    expect(element("row.model.2").frame.y < element("row.backdrop.3").frame.y)
+    expect(contains(element("row.availability").text, integratedGift(data) ? "Quantity" : "Availability"))
+    expect(contains(element("row.availability").text, integratedGift(data) ? "1 200 of 4 000 issued" : "1,200/4,000 issued"))
+    expect(element("row.backdrop.3").frame.y < element("row.availability").frame.y)
+}
+
+test "hidden-original table rows" {
+    fixture("hidden-original")
+    expect(contains(element("row.blockchainOwner").text, "Owner"))
+    expect(contains(element("row.blockchainOwner").text, "12345678...234567890"))
+    expect(contains(element("row.owner").text, "Telegram"))
+    expect(contains(element("row.owner").text, "Alice"))
+    expect(element("row.blockchainOwner").frame.y < element("row.owner").frame.y)
+    expect(contains(element("row.pattern.0").text, "Symbol"))
+    expect(contains(element("row.pattern.0").text, "Heart"))
+    expect(element("badge.pattern.0").text == "rare")
+    expect(element("row.owner").frame.y < element("row.pattern.0").frame.y)
+    expect(contains(element("row.model.2").text, "Model"))
+    expect(contains(element("row.model.2").text, "Cozy"))
+    expect(element("badge.model.2").text == "1.5%")
+    expect((element("row.pattern.0").frame.y < element("row.model.2").frame.y) == !integratedGift(data))
+    expect(contains(element("row.backdrop.3").text, "Backdrop"))
+    expect(contains(element("row.backdrop.3").text, "Slate"))
+    expect(element("badge.backdrop.3").text == "1.5%")
+    expect(element("row.model.2").frame.y < element("row.backdrop.3").frame.y)
+    expect(contains(element("row.availability").text, integratedGift(data) ? "Quantity" : "Availability"))
+    expect(contains(element("row.availability").text, integratedGift(data) ? "1 200 of 4 000 issued" : "1,200/4,000 issued"))
+    expect(element("row.backdrop.3").frame.y < element("row.availability").frame.y)
+    expect(contains(element("row.value").text, "Value"))
+    expect(contains(element("row.value").text, "$12.34"))
+    expect(element("badge.value").text == "learn more")
+    expect(element("row.availability").frame.y < element("row.value").frame.y)
+    expect(!element("row.originalInfo").exists)
+    expect(!element("row.giftText").exists)
+}
+
+test "generic-table table rows" {
+    fixture("generic-table")
+    expect(contains(element("row.owner").text, "Owner"))
+    expect(contains(element("row.owner").text, "—"))
+    expect(contains(element("row.giftText").text, "Nice gift"))
+    expect(element("row.owner").frame.y < element("row.giftText").frame.y)
+}
+
+test "managed-action-tiles quick actions" {
+    fixture("managed-action-tiles")
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(contains(element("action.editPrice").text, "Change Price"))
+    expect(contains(element("action.wear").text, "Take off"))
+    expect(element("action.editPrice").frame.x < element("action.wear").frame.x)
+    expect(contains(element("action.unlist").text, "Remove Listing"))
+    expect(element("action.wear").frame.x < element("action.unlist").frame.x)
+    tap("action.editPrice")
+    expectCall("navigate.editGiftSale", args: [true])
+}
+
+test "restricted-action-tiles quick actions" {
+    fixture("restricted-action-tiles")
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(contains(element("action.wear").text, "Wear"))
+    tap("action.wear")
+    expectCall("gifts.toggleWear", args: ["current"])
+}
+
+test "confirming-action-tiles quick actions" {
+    fixture("confirming-action-tiles")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(!element("ownerActions").exists)
+}
+
+test "stars-action-tiles quick actions" {
+    fixture("stars-action-tiles")
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(contains(element("action.transfer").text, "Transfer"))
+    expect(contains(element("action.wear").text, "Wear"))
+    expect(element("action.transfer").frame.x < element("action.wear").frame.x)
+    expect(contains(element("action.unlist").text, "Unlist"))
+    expect(element("action.wear").frame.x < element("action.unlist").frame.x)
+    tap("action.transfer")
+    expectCall("navigate.transferGift", args: ["closeNow"])
+}
+
+test "share-action-tiles quick actions" {
+    fixture("share-action-tiles")
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(contains(element("action.transfer").text, "Transfer"))
+    expect(contains(element("action.wear").text, "Wear"))
+    expect(element("action.transfer").frame.x < element("action.wear").frame.x)
+    expect(contains(element("action.share").text, "Share"))
+    expect(element("action.wear").frame.x < element("action.share").frame.x)
+    tap("action.transfer")
+    expectCall("navigate.transferGift", args: ["closeNow"])
+}
+
+test "blocked-onchain-action-tiles quick actions" {
+    fixture("blocked-onchain-action-tiles")
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(contains(element("action.transfer").text, "Transfer"))
+    expect(contains(element("action.wear").text, "Wear"))
+    expect(element("action.transfer").frame.x < element("action.wear").frame.x)
+    tap("action.transfer")
+    expectCall("navigate.transferGift", args: ["closeNow"])
+}
+
+test "nonowner-action-tiles quick actions" {
+    fixture("nonowner-action-tiles")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(!element("ownerActions").exists)
+}
+
+test "preview-action-tiles quick actions" {
+    fixture("preview-action-tiles")
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(!element("ownerActions").exists)
+}
+
+test "no-backdrop-action-tiles quick actions" {
+    fixture("no-backdrop-action-tiles")
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(contains(element("action.transfer").text, "Transfer"))
+    expect(contains(element("action.wear").text, "Wear"))
+    expect(element("action.transfer").frame.x < element("action.wear").frame.x)
+    expect(contains(element("action.sell").text, "Sell"))
+    expect(element("action.wear").frame.x < element("action.sell").frame.x)
+    tap("action.transfer")
+    expectCall("navigate.transferGift", args: ["closeNow"])
+}
+
+test "variant-english caption" {
+    fixture("variant-english")
+    expect(element("variantsPill").text == "🤡   View all variants 🤡")
+    tap("variantsPill")
+    expectCall("navigate.giftTrait", args: ["models"])
+}
+
+test "variant-repeat caption" {
+    fixture("variant-repeat")
+    expect(element("variantsPill").text == "🤡🤡🤡   with 🤡 and another 🤡")
+    tap("variantsPill")
+    expectCall("navigate.giftTrait", args: ["models"])
+}
+
+test "variant-no-markup caption" {
+    fixture("variant-no-markup")
+    expect(element("variantsPill").text == "See the variants")
+    tap("variantsPill")
+    expectCall("navigate.giftTrait", args: ["models"])
+}
+
+test "variant-empty-translation caption" {
+    fixture("variant-empty-translation")
+    expect(element("variantsPill").text == "")
+    tap("variantsPill")
+    expectCall("navigate.giftTrait", args: ["models"])
+}
+
+test "Unlisting prevents repeat requests and dismissal" {
+    scenario("pending")
+    handle("unlistConfirmed")
+    handle("closeNow")
+    expectCall("gifts.unlist", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "Resale locks dismissal while a payment is in flight and releases on error" {
+    handle("resaleState", args: ["paying", nil])
+    expect(!state("canClose") && state("resalePending"))
+    handle("closeNow")
+    expectCall("ui.done", count: 0)
+    handle("resaleState", args: ["failed", "Failed"])
+    expect(state("canClose") && !state("resalePending"))
+    expectCall("ui.toast", args: ["Failed"])
+}
+
+test "a failed upgrade gives the button back with the old notice" {
+    scenario("upgrade-error")
+    expectCall("gifts.upgrade", args: [true], count: 1)
+    expectCall("app.acceptGiftDetail", count: 0)
+    expect(state("button").loading == false)
+    expect(state("canClose") == true)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.confetti", count: 0)
+}
+
+test "a paid prepaid upgrade celebrates and closes with the spinner kept" {
+    scenario("upgrade-done")
+    expectCall("gifts.upgrade", args: [true], count: 1)
+    expectCall("ui.confetti", count: 1)
+    expectCall("ui.done", count: 1)
+    expect(state("button").loading == true)
+}
+
+test "a failed wear gives the button back with the old notice" {
+    scenario("wear-error")
+    expectCall("gifts.wear", count: 1)
+    expect(state("button").loading == false)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "wearing without Premium shows the Premium notice" {
+    scenario("wear-premium")
+    expectCall("ui.toast", count: 1)
+    expectCall("navigate.premium", count: 0)
+    handle("wearPremium", args: ["premium"])
+    expectCall("navigate.premium", args: ["emojiStatus", true])
+}
+
+test "a worn gift celebrates and keeps the modal open" {
+    scenario("wear-done")
+    expectCall("ui.confetti", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("working") == "")
+}
+
+test "the value badge gives itself back once the value modal is open" {
+    scenario("value-done")
+    expectCall("navigate.giftValue", count: 1)
+    expect(state("working") == "")
+}
+
+test "pinning from the menu shows Pinned" {
+    fixture("owned")
+    handle("headerMenu", args: ["pin"])
+    expectCall("gifts.togglePin", args: ["current"])
+    expectCall("ui.toast", args: ["Gift Pinned"])
+}
+
+test "unpinning from the menu shows Unpinned" {
+    fixture("creator")
+    handle("headerMenu", args: ["pin"])
+    expectCall("ui.toast", args: ["Gift Unpinned"])
+}
+
+test "copying the link shows Copied" {
+    fixture("owned")
+    handle("headerMenu", args: ["copyLink"])
+    expectCall("ui.copy", args: ["https://t.me/nft/PlushPepe-42", "Copied to Clipboard"])
+    handle("tileAction", args: ["share"])
+    expectCall("ui.share", args: ["https://t.me/nft/PlushPepe-42"])
+    expectCall("navigate.transferGift", count: 0)
+}
+
+test "gift prices respect the buyer and sale restrictions" {
+    set(data: ["menu": ["usesOnchainSale": true, "isListedOnchain": true, "manages": false, "restrictsResale": false], "listing": ["currency": "ton", "value": 1000000000], "buyingForSelf": false, "fixedSale": true])
+    expect(giftPrice(data).currency == "grams")
+    expect(giftPrice([...data, "fixedSale": false]) == nil)
+    expect(giftPrice([...data, "fixedSale": false, "buyingForSelf": true]).value == 1000000000)
+    expect(giftPrice([...data, "menu": [...data.menu, "manages": true]]) == nil)
+    expect(giftPrice([...data, "menu": [...data.menu, "restrictsResale": true]]) == nil)
+}
+
+test "the button title follows the gift's mode, owner and price" {
+    expect(okTitle(["mode": "quickLook", "canManageOwner": true, "hasNextUpgrade": true, "allowsListing": true, "listing": ["currency": "stars", "value": 1000]]) == "Upgrade Next Gift")
+    expect(okTitle(["mode": "quickLook", "canManageOwner": true, "hasNextUpgrade": false, "allowsListing": true, "listing": ["currency": "stars", "value": 1000]]) == "OK")
+    expect(okTitle(["mode": "quickLook", "canManageOwner": false, "allowsListing": true, "listing": ["currency": "stars", "value": 1000]]) == "Buy for 1 000 Stars")
+    expect(okTitle(["mode": "quickLook", "canManageOwner": false, "allowsListing": true, "listing": nil]) == "OK")
+    expect(okTitle(["mode": "quickLook", "isConfirmingOnchainSale": true, "acceptsOnchainGift": true, "allowsListing": true, "listing": ["currency": "grams", "value": 1000000000]]) == "Waiting for Confirmation")
+    expect(okTitle(["mode": "quickLook", "acceptsOnchainGift": true, "canManageOwner": true]) == "Accept Gift")
+    expect(okTitle(["mode": "preview"]) == "OK")
+    expect(okTitle(["mode": "previewWear"]) == "Start Wearing")
+    expect(okTitle(["mode": "craftSuccess"]) == "Craft Another Gift")
+    expect(okTitle(["mode": "giftUpgrade", "upgradePricing": ["stars": 50]]) == "Pay 50 Stars for Upgrade")
+    expect(okTitle(["mode": "giftUpgrade", "upgradePricing": ["stars": nil]]) == "OK")
+}
+
+test "the upgrade button pays the next price that has not started yet" {
+    expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "now": 100, "last": 10, "next": [["date": 90, "stars": 40], ["date": 150, "stars": 30], ["date": 200, "stars": 20]]]]) == "Pay 30 Stars")
+    expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "now": 300, "last": 10, "next": [["date": 200, "stars": 20]]]]) == "Pay 10 Stars")
+    expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "now": 300, "last": nil, "next": []]]) == "Pay 25 Stars")
+    expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": 1, "now": 0, "last": 1, "next": []]]) == "Pay 1 Stars")
+    expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": nil, "now": 0, "next": []]]) == "OK")
+    expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": false, "upgradePricing": ["stars": 25, "now": 100, "last": 10, "next": [["date": 90, "stars": 40], ["date": 150, "stars": 30], ["date": 200, "stars": 20]]]]) == "Confirm")
+    expect(okTitle(["mode": "upgrade", "converted": true, "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "now": 100, "last": 10, "next": [["date": 90, "stars": 40], ["date": 150, "stars": 30], ["date": 200, "stars": 20]]]]) == "OK")
+}
+
+test "the next gift to upgrade shows only for a saved, converted gift" {
+    expect(hasNextUpgradeGift(["converted": true, "profileSaved": false, "acceptsOnchainGift": false, "hasNextUpgrade": true]))
+    expect(!hasNextUpgradeGift(["converted": true, "profileSaved": nil, "acceptsOnchainGift": false, "hasNextUpgrade": true]))
+    expect(!hasNextUpgradeGift(["converted": false, "profileSaved": true, "acceptsOnchainGift": false, "hasNextUpgrade": true]))
+    expect(!hasNextUpgradeGift(["converted": true, "profileSaved": true, "acceptsOnchainGift": true, "hasNextUpgrade": true]))
+    expect(!hasNextUpgradeGift(["converted": true, "profileSaved": true, "acceptsOnchainGift": false, "hasNextUpgrade": false]))
+}
+
+test "the sender line bolds the last match of the name" {
+    expect(senderInfoSpans("Alice") == [
+        ["text": "Gift from ", "size": 13, "weight": "regular", "color": "#ffffffcc"],
+        ["text": "Alice", "size": 13, "weight": "medium", "color": "#ffffffff"]
+    ])
+    expect(senderInfoSpans("Gift") == [
+        ["text": "Gift from ", "size": 13, "weight": "regular", "color": "#ffffffcc"],
+        ["text": "Gift", "size": 13, "weight": "medium", "color": "#ffffffff"]
+    ])
+    expect(senderInfoSpans("") == [["text": "Gift from ", "size": 13, "weight": "regular", "color": "#ffffffcc"]])
+}
+
+test "rarity badges match the legacy texts and colours" {
+    expect(rarityBadge("rare") == ["text": "rare", "color": "#25a3b9ff", "bg": "#25a3b933", "action": ""])
+    expect(rarityBadge("epic").color == "#af52deff")
+    expect(rarityBadge("legendary").bg == "#d57e3233")
+    expect(rarityBadge("uncommon").text == "uncommon")
+    expect(rarityBadge(15) == ["text": "1.5%", "color": "accent", "bg": "accent@0.2", "action": ""])
+    expect(rarityPercent(0) == "<0.1%")
+    expect(rarityPercent(3) == "0.3%")
+    expect(rarityPercent(10) == "1%")
+    expect(rarityPercent(1000) == "100%")
+    expect(rarityPercent(1234) == "123.4%")
+    expect(attributeRow(["kind": "model", "index": 2, "value": "Cozy", "rarity": 15]).id == "model.2")
+}
+
+test "availability groups issued and total counts" {
+    fixture("hosted-table")
+    expect(contains(element("row.availability").text, integratedGift(data) ? "1 200 of 4 000 issued" : "1,200/4,000 issued"))
+    expect(element("badge.value").text == "learn more")
+}
+
+test "owner and blockchain owner links are built in the document with middle-dot addresses" {
+    expect(middleDots("123456789012345678901234567890") == "12345678...234567890")
+    expect(middleDots("12345678901234567890") == "12345678901234567890")
+    expect(middleDots("123456789012345678901") == "12345678...345678901")
+    expect(ownerSpans(["title": "Alice"], "#3366ccff") == [["text": "Alice", "size": 13, "weight": "medium", "color": "#3366ccff", "link": "owner"]])
+    expect(ownerSpans(["address": "123456789012345678901234567890", "link": "https://tonviewer.com/123456789012345678901234567890"], "#3366ccff") == [["text": "12345678...234567890", "size": 13, "weight": "medium", "color": "#3366ccff", "link": "https://tonviewer.com/123456789012345678901234567890"]])
+    expect(ownerSpans(["address": "", "link": ""], "#3366ccff") == [["text": "", "size": 13, "weight": "medium", "color": "#3366ccff"]])
+    expect(ownerSpans(nil, "#3366ccff") == nil)
+    expect(giftTableRows(["blockchainOwner": ["address": "123456789012345678901234567890", "link": "https://tonviewer.com/1"], "owner": ["title": "Alice"]])[0].spans == [["text": "12345678...234567890", "size": 13, "weight": "medium", "color": "accentIcon", "link": "https://tonviewer.com/1"]])
+    expect(giftTableRows(["owner": ["title": "Alice"]])[0].spans[0].color == "accentIcon")
+    expect(giftTableRows(["blockchainOwner": ["address": "1", "link": "https://tonviewer.com/1"], "owner": ["title": "Alice"]])[1].left == "Telegram")
+}
+
+test "an owner without a profile shows the whole address in fours, four to a line, in a checkerboard" {
+    expect(ownerSpans(["fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "link": "x"], "") == [
+        ["text": "UQBx ", "color": "text", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": "Kd3p", "color": "secondary", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": " Vn2s ", "color": "text", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": "J0Yh", "color": "secondary", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": "\n", "color": "text", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": "8fQm", "color": "secondary", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": " R4tL ", "color": "text", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": "z6Wc", "color": "secondary", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": " E1aG\n9bNk ", "color": "text", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": "XyPo", "color": "secondary", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": " TuSi ", "color": "text", "size": 13, "weight": "medium", "mono": true, "link": "x"],
+        ["text": "DvFr", "color": "secondary", "size": 13, "weight": "medium", "mono": true, "link": "x"]
+    ])
+    expect(ownerSpans(["fullAddress": "abcdef", "link": "x"], "") == [["text": "abcd ", "color": "text", "size": 13, "weight": "medium", "mono": true, "link": "x"], ["text": "ef", "color": "secondary", "size": 13, "weight": "medium", "mono": true, "link": "x"]])
+    expect(ownerSpans(["value": "Bob"], "") == nil)
+}
+
+test "the header chooses the sender, author, pill colour and model lines in the document" {
+    expect(giftHeader(["mode": "quickLook", "header": ["variants": nil, "hasOnSale": false, "giftSender": "Alice", "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366"]]).senderName == "Alice")
+    expect(giftHeader(["mode": "quickLook", "header": ["variants": nil, "hasOnSale": false, "giftSender": "Alice", "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366"]]).authorName == nil)
+    expect(giftHeader(["mode": "quickLook", "header": ["variants": nil, "hasOnSale": false, "giftSender": "Alice", "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366", "variants": ["emoji": "x"]]]).senderName == nil)
+    expect(giftHeader(["mode": "preview", "header": ["variants": nil, "hasOnSale": false, "giftSender": nil, "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366"]]).authorName == "tg")
+    expect(giftHeader(["mode": "preview", "header": ["variants": nil, "hasOnSale": false, "giftSender": nil, "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366"]]).authorPillColor == "#11223366")
+    expect(giftHeader(["mode": "quickLook", "header": ["variants": nil, "hasOnSale": false, "giftSender": nil, "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366"]]).authorPillColor == "")
+    expect(giftHeader(["mode": "quickLook", "header": ["variants": nil, "hasOnSale": false, "giftSender": nil, "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366"]]).infoModels == [])
+    expect(giftHeader(["mode": "quickLook", "header": ["variants": nil, "hasOnSale": false, "giftSender": nil, "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366", "author": nil]]).infoModels == [["name": "Cozy", "isPermille": true]])
+    expect(giftHeader(["mode": "quickLook", "header": ["variants": nil, "hasOnSale": false, "giftSender": nil, "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366", "author": nil]]).infoPeerName == "Bob")
+    expect(giftHeader(["mode": "quickLook", "header": ["variants": nil, "hasOnSale": false, "giftSender": nil, "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366", "onSale": ["ton": true, "value": 1500000000]]]).infoPeerName == nil)
+    expect(giftHeader(["mode": "quickLook", "header": ["variants": nil, "hasOnSale": false, "giftSender": nil, "author": "tg", "models": [["name": "Cozy", "isPermille": true]], "infoPeerName": "Bob", "patternColor": "#11223366", "onSale": ["ton": true, "value": 1500000000]]]).authorName == nil)
+}
+
+test "action icons, the sale currency and table colours are theme keys" {
+    expect(giftIcon("editPrice", true) == "theme:Icon_Nft_Sell:black")
+    expect(giftIcon("actions", false) == "theme:Icon_ChatActions:white")
+    expect(onSaleCaption(["icon": ["ton": true, "x": 1]]).icon == ["ton": true, "x": 1, "name": "theme:Icon_Ton_Balance_Filled:white"])
+    expect(onSaleCaption(["icon": ["ton": false]]).icon.name == "theme:Icon_Peer_Premium:white")
+    expect(onSaleCaption(["width": 3]).icon == nil)
+    expect(giftTableBadge("accent", "", "x").bg == "accent@0.2")
+    expect(variantSpans(["emoji": "starGiftNft.gift.1"])[0].color == "#292b36ff")
+}
+
+test "the header title, sale caption, prices and explorer links are built in the document" {
+    expect(giftTitleSpans(["mode": "quickLook"], ["uniqueTitle": "Plush Pepe", "uniqueNumber": 42]) == [
+        ["text": "Plush Pepe", "size": 18, "weight": "medium", "color": "#ffffffff"],
+        ["text": " #42", "size": 20, "weight": "medium", "color": "#ffffffcc"]])
+    expect(giftTitleSpans(["mode": "quickLook"], ["uniqueTitle": "Plush Pepe", "uniqueNumber": 1042])[1].size == 18)
+    expect(giftTitleSpans(["mode": "preview"], [:])[0].text == "Make Unique")
+    expect(giftTitleSpans(["mode": "upgrade"], [:])[0].text == "Upgrade Gift")
+    expect(giftTitleSpans(["mode": "previewWear"], ["wearPeerTitle": "Alice"])[0].text == "Alice")
+    expect(giftHeader(["mode": "quickLook", "header": ["uniqueTitle": "Plush Pepe", "uniqueNumber": 42]]).titleHeight == 23)
+    expect(giftHeader(["mode": "previewWear", "header": ["wearPeerTitle": "Alice"]]).titleHostSpans == [])
+    expect(buyPriceText(["currency": "grams", "value": 1000000000]) == "1 Gram")
+    expect(buyPriceText(["currency": "grams", "value": 2500000000]) == formatNumber(2.5) + " Grams")
+    expect(buyPriceText(["currency": "grams", "value": 1]) == "0" + substring(formatNumber(1.5), 1, 2) + "000000001 Grams")
+    expect(buyPriceText(["currency": "ton", "value": 1234567891234]) == "1,234.56 TON")
+    expect(buyPriceText(["currency": "ton", "value": 1]) == "0 TON")
+    expect(buyPriceText(["currency": "stars", "value": 15000]) == "15 000 Stars")
+    expect(buyPriceText(["currency": "stars", "value": 1]) == "1 Stars")
+    expect(starsAmountText(12, 500000000) == "12.50")
+    expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).label == "On sale for TON " + formatNumber(1.5))
+    expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).pillHeight == 20)
+    expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).spans[1] == ["text": "🤡", "size": 13, "color": "#00000000"])
+    expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).icon.x == 79)
+    expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).icon.y == 3)
+    expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).icon.width == 18)
+    expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).icon.height == 14)
+    expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).icon.ton)
+    expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).width == 109)
+    expect(onSaleCaptionFor(["ton": false, "value": 500]).label == "On sale for Stars 500")
+    set(explorerBase: nil)
+    expect(explorerLink("EQ1") == "https://tonviewer.com/EQ1")
+    expect(explorerLink("") == "")
+    set(explorerBase: "https://x/")
+    expect(linkedTable(["table": ["owner": ["fullAddress": "UQ", "linkAddress": "raw"], "blockchainOwner": ["address": "EQ"]]]).owner.link == "https://x/raw")
+    expect(linkedTable(["table": ["owner": ["fullAddress": "UQ", "linkAddress": "raw"], "blockchainOwner": ["address": "EQ"]]]).blockchainOwner.link == "https://x/EQ")
+    set(data: ["mode": "quickLook", "hasGiftAddress": true, "hasHostPeer": false, "ownerIsAddress": true, "giftAddress": "EQ", "table": ["ownerName": "raw", "isTonOwner": true, "transferAddress": "UQ"]])
+    expect(linkedTable(data).owner.fullAddress == "UQ")
+    expect(linkedTable(data).owner.link == "https://x/raw")
+    expect(linkedTable(data).approximateValue)
+    expect(linkedTable([...data, "hasHostPeer": true]).blockchainOwner.link == "https://x/EQ")
+    expect(linkedTable(["table": nil]) == nil)
+}
+
+test "the original details sentence picks its template and links the sender and recipient in the document" {
+    expect(originalInfoSpans(["recipient": "Alice", "recipientId": 6, "date": 1699963200, "now": 1800000000, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]) == [
+        ["text": "Gifted to ", "size": 13, "weight": "regular", "color": "text"],
+        ["text": "Alice", "size": 13, "weight": "regular", "color": "accent", "link": "peer:6"],
+        ["text": " on 11/14/23.", "size": 13, "weight": "regular", "color": "text"]])
+    expect(originalInfoSpans(["sender": "Bob", "senderId": 5, "recipient": "Alice", "recipientId": 6, "date": 1699963200, "now": 1800000000,
+        "dates": ["h12": true, "monthFirst": true, "separator": "/"], "text": "Hi", "entities": [["type": "bold", "offset": 0, "length": 2]]]) == [
+        ["text": "Gifted by ", "size": 13, "weight": "regular", "color": "text"],
+        ["text": "Bob", "size": 13, "weight": "regular", "color": "accent", "link": "peer:5"],
+        ["text": " to ", "size": 13, "weight": "regular", "color": "text"],
+        ["text": "Alice", "size": 13, "weight": "regular", "color": "accent", "link": "peer:6"],
+        ["text": " on 11/14/23 with comment \"", "size": 13, "weight": "regular", "color": "text"],
+        ["text": "Hi", "size": 13, "weight": "bold", "color": "text"],
+        ["text": "\"", "size": 13, "weight": "regular", "color": "text"]])
+}
+
+test "the header message builds its spans, measures its bubble and grows the header" {
+    expect(giftMessageBody(["text": "Hi there", "entities": [["type": "bold", "offset": 3, "length": 5]], "avatar": "peer:1"]).spans == [
+        ["text": "Hi ", "size": 13, "weight": "regular", "color": "#ffffff"], ["text": "there", "size": 13, "weight": "bold", "color": "#ffffff"]])
+    expect(giftMessageBody(["text": "Hi", "entities": []]).bubbleWidth == 26 + giftMessageBody(["text": "Hi", "entities": []]).textWidth)
+    expect(giftMessageBody(["text": "Hi", "entities": []]).bubbleHeight == 10 + giftMessageBody(["text": "Hi", "entities": []]).textHeight)
+    expect(giftMessageBody(["text": "Hi", "entities": [], "avatar": "peer:1"]).avatar == "peer:1")
+    expect(giftMessageBody(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []]).textWidth <= 208)
+    expect(giftMessageBody(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []]).textHeight > giftMessageBody(["text": "Hi", "entities": []]).textHeight)
+    expect(giftHeader(["mode": "quickLook", "header": ["uniqueTitle": "Gift", "uniqueNumber": 1, "giftMessage": ["text": "Hi", "entities": []]]]).giftMessageHeight == 14 + giftMessageBody(["text": "Hi", "entities": []]).bubbleHeight)
+    expect(giftHeader(["mode": "quickLook", "header": ["uniqueTitle": "Gift", "uniqueNumber": 1]]).giftMessageHeight == 0)
+    expect(giftMessageSpans("x", [["type": "url", "offset": 0, "length": 1]], [:])[0] == ["text": "x", "color": "link"])
+    expect(giftMessageSpans("🙂", [["type": "customEmoji", "fileId": "42", "offset": 0, "length": 2]], [:])[0].emoji == "42")
+}
+
+test "gift values use weekly changes before listing discounts and require positive rates" {
+    set(giftStarsRate: 1500)
+    expect(giftValueSpans(["usdCents": 1500, "weekAgoUsdCents": 2000, "price": ["ton": false, "value": 800]])[0].text == "−25% this week")
+    expect(giftValueSpans(["usdCents": 1500, "weekAgoUsdCents": 0, "price": ["ton": false, "value": 800]])[0].text == "+20%")
+    expect(giftValueSpans(["usdCents": 1500, "weekAgoUsdCents": 1500])[0].text == "0% this week")
+    expect(giftDiscount(1500, ["ton": false, "value": 800], nil, nil) == nil)
+    expect(giftDiscount(1500, ["ton": false, "value": 800], 0, 1) == nil)
+    expect(giftDiscount(1500, ["ton": true, "value": 6000000000], nil, 3) == -20)
+    expect(giftDiscount(1, ["ton": true, "value": 1000000000], nil, 10) == nil)
+    expect(giftValueSpans(["usdCents": 1500]) == nil)
+}
+
+test "the market offer button respects the owner and price" {
+    expect(quickLookTitle(["mode": "quickLook", "menu": ["market": true, "hasOwner": true, "minOfferStars": 250]]) == "Offer to Buy")
+    expect(!marketOffer(["mode": "quickLook", "menu": ["market": true, "hasOwner": true, "minOfferStars": 250], "listing": ["currency": "stars", "value": 150], "allowsListing": true]))
+    expect(!marketOffer(["mode": "quickLook", "menu": ["market": true, "hasOwner": true, "minOfferStars": 250, "ownerIsAccount": true]]))
+    expect(!marketOffer(["mode": "quickLook", "menu": ["market": true, "hasOwner": true, "minOfferStars": nil]]))
+    expect(marketOffer(["mode": "quickLook", "menu": ["market": true, "canOfferOnchain": true]]))
+}
+
+test "gift upgrades require a balance and a paid form unless prepaid" {
+    set(data: ["mode": "upgrade", "hasUpgradeForm": true, "upgradePricing": ["stars": 25]])
+    set(starFunds: ["available": false, "balance": 0])
+    handle("upgrade")
+    expectCall("navigate.buyStars", count: 0)
+    set(starFunds: ["available": true, "balance": 24])
+    handle("upgrade")
+    expectCall("navigate.buyStars", args: [25])
+    expectCall("gifts.upgrade", count: 0)
+    expect(working == "" && canClose)
+    expect(upgradeCharge(["mode": "upgrade", "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "prepaidStars": 25]]) == nil)
+    expect(upgradeCharge(["mode": "upgrade", "hasUpgradeForm": false, "upgradePricing": ["stars": 25]]) == nil)
+    expect(upgradeCharge(["mode": "giftUpgrade", "upgradePricing": ["stars": 25]]) == 25)
+}
+
+test "a gift upgrade sends the selected name and comment preference" {
+    fixture("upgrade-comment")
+    expect(keepOriginalInfo)
+    tap("nameToggle")
+    expect(!keepOriginalInfo)
+    set(starFunds: ["available": true, "balance": 1000000])
+    handle("upgrade")
+    expectCall("gifts.upgrade", args: [false])
+}
+
+test "collectible quick look uses the configured dialog and action" {
+    fixture("external-quick-look")
+    handle("appear")
+    expect(dialogWidth == (integratedGift(data) ? 400 : 340))
+    expect(element("gift.primary").exists == integratedGift(data))
+}

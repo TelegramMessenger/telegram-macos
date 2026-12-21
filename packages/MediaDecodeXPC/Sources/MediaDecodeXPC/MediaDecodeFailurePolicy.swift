@@ -23,9 +23,9 @@ struct MediaDecodeFailurePolicy {
         defer { Darwin.close(descriptor) }
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size >= 0, info.st_size <= 4096 * 130 + 64 else { return }
-        var data = Data(count: Int(info.st_size))
-        let count = data.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, $0.count) }
-        guard count == data.count, let text = String(data: data, encoding: .utf8) else { return }
+        var data = [UInt8](repeating: 0, count: Int(info.st_size))
+        let count = Darwin.read(descriptor, &data, data.count)
+        guard count == data.count, let text = String(bytes: data, encoding: .utf8) else { return }
         let lines = text.split(separator: "\n")
         guard let header = lines.first, header == Self.header else { return }
         for key in lines.dropFirst().suffix(self.maximumCount) {

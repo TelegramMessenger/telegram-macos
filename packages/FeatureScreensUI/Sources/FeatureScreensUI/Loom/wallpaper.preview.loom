@@ -1,0 +1,439 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta width = 329
+meta height = 500
+meta analytics = "app.wallpaper_preview"
+meta ready = "data"
+meta structuralAnimation = 0
+
+import navigate
+import ui
+import wallpaperPreview
+
+state data = [
+    "ready": false,
+    "wallpaperKind": "color",
+    "argb": [],
+    "rotation": nil,
+    "wallpaperIntensity": nil,
+    "slug": "",
+    "linkPrefix": "",
+    "patternImage": "",
+    "invert": false,
+    "previewKey": "",
+    "isBlurred": false,
+    "hasPattern": false,
+    "initialKind": "",
+    "chatPeerName": nil,
+    "chatPeerIsUser": false,
+    "initialPattern": false,
+    "premium": false,
+    "custom": false,
+    "fetching": false,
+    "fetchProgress": 0,
+    "pillTint": "#292b36",
+    "pillTintAlpha": 0.3,
+    "pillTintSelected": "#292b36",
+    "pillTintSelectedAlpha": 0.3,
+    "forBothTintSelected": "#292b36",
+    "forBothTintSelectedAlpha": 0.3,
+    "patterns": [],
+    "intensity": 80
+] from wallpaperPreview.state()
+state modalSize = nil
+state selectedColor = nil
+state forBoth = false
+state mode = "normal"
+state phase = 0
+state hexText = ""
+state hexFor = ""
+
+on measureModal(chatWidth, windowWidth, windowHeight, wallpaperWidth, wallpaperHeight, imageWidth, imageHeight) {
+    let height = min(500, windowHeight - 150)
+    let scale = min(chatWidth / wallpaperWidth, height / wallpaperHeight)
+    let wide = imageHeight > 0 && imageWidth * wallpaperHeight > imageHeight * wallpaperWidth
+    modalSize = wide ? [min(max(chatWidth, windowWidth - 100), floor(imageWidth * height / imageHeight)), height]
+        : [floor(wallpaperWidth * scale), floor(wallpaperHeight * scale)]
+}
+
+func previewSample(d) {
+    let photo = d.initialKind == "image" || (d.initialKind == "file" && !d.initialPattern)
+    let first = photo ? l10n("Chat.WP.FirstMessage") : l10n("Chat.WP.Color.FirstMessage")
+    let second = photo ? l10n("Chat.WP.SecondMessage") : l10n("Chat.WP.Color.SecondMessage")
+    let incoming = ["stableId": 0, "author": 1, "time": 18 * 3600 + 20 * 60, "text": first, "incoming": true]
+    let outgoing = ["stableId": 1, "author": 0, "time": 18 * 3600 + 22 * 60, "text": second]
+    let service = d.chatPeerName == nil ? [] : [mergeRecord(incoming, ["stableId": 111, "service": l10n("Wallpaper.Background.NoApplyToPeer", d.chatPeerName)])]
+    return ["authors": [l10n("AppearanceSettings.ChatPreview.UserName1"), l10n("AppearanceSettings.ChatPreview.UserName2")], "messages": [outgoing, incoming] + service]
+}
+func hexDigits(argb) = padStart(hex(bitAnd(argb, 16777215)), 6, "0")
+func opaqueHex(argb) = "#" + hexDigits(argb)
+func alpha(argb) = shiftRight(argb, 24)
+func pickedHex(argb) = alpha(argb) < 255 ? "#" + upper(hexDigits(argb)) + ":" + fixed(alpha(argb) / 255, 2) : "#" + upper(hexDigits(argb))
+func selectedIndex(d) = count(d.argb) == 0 ? 0 : clamp(selectedColor ?? (count(d.argb) - 1), 0, count(d.argb) - 1)
+func selectedHex(d) = count(d.argb) == 0 ? "" : pickedHex(d.argb[selectedIndex(d)])
+func hexValues(text) = map(range(count(text)), i => indexOf("0123456789abcdef", substring(text, i, i + 1)))
+func parseHex(text) {
+    let values = hexValues(lower(startsWith(text, "#") ? substring(text, 1) : text))
+    return count(values) == 6 && !contains(values, -1) ? 4278190080 + reduce(values, 0, (acc, v) => acc * 16 + v) : nil
+}
+func nextRotation(d) = count(d.argb) == 2 && (d.rotation ?? 0) + 45 != 360 ? (d.rotation ?? 0) + 45 : nil
+func linkColors(argb) = join(map(argb, c => hexDigits(c)), "~")
+func fileLinkOptions(d) {
+    let blur = d.isBlurred ? ["mode=blur"] : []
+    let colors = d.hasPattern && count(d.argb) > 0 ? ["bg_color=" + linkColors(d.argb)] : []
+    let intensity = d.hasPattern ? ["intensity=" + str(d.wallpaperIntensity ?? 50)] : []
+    let rotation = d.hasPattern && d.rotation != nil ? ["rotation=" + str(d.rotation)] : []
+    let options = blur + colors + intensity + rotation
+    return count(options) == 0 ? "" : "?" + join(options, "&")
+}
+func colorsLink(d) = d.linkPrefix + "bg/" + linkColors(d.argb) + (d.wallpaperKind == "gradient" && d.rotation != nil ? "?rotation=" + str(d.rotation) : "")
+func fileLink(d) = d.slug == "" ? "" : d.linkPrefix + "bg/" + d.slug + fileLinkOptions(d)
+func shareLink(d) = d.wallpaperKind == "color" || d.wallpaperKind == "gradient" ? colorsLink(d) : fileLink(d)
+func patternThumb(id, argb) = "wpPat:" + id + ":" + join(map(argb, c => padStart(hex(c), 8, "0")), "-")
+
+on change(name) {
+    if name == "data" {
+        let key = "\(selectedIndex(data)):\(selectedHex(data))"
+        if key != hexFor {
+            hexFor = key
+            hexText = substring(selectedHex(data), 0, 7)
+        }
+    }
+}
+
+on dismiss() { ui.done() }
+
+on share() {
+    let link = shareLink(data)
+    if link != "" {
+        ui.share(link)
+    }
+}
+
+on toggleBlur() { wallpaperPreview.toggleBlur() }
+on toggleForBoth() { forBoth = !forBoth }
+
+on toggleColor() {
+    withAnimation(0.2) {
+        if mode == "color" {
+            mode = "normal"
+        } else {
+            hexFor = "\(selectedIndex(data)):\(selectedHex(data))"
+            hexText = substring(selectedHex(data), 0, 7)
+            mode = "color"
+        }
+    }
+}
+
+on togglePattern() {
+    withAnimation(0.2) {
+        if mode == "pattern" {
+            mode = "normal"
+        } else {
+            mode = "pattern"
+            if !data.hasPattern && count(data.patterns) > 0 {
+                wallpaperPreview.selectPattern(data.patterns[0].id)
+            }
+        }
+    }
+}
+
+on rotate() {
+    if count(data.argb) > 2 {
+        phase -= 1
+    }
+    if count(data.argb) > 0 {
+        wallpaperPreview.rotate(nextRotation(data))
+    }
+}
+
+on select(id, i) {
+    if i >= 0 && i < count(data.argb) {
+        selectedColor = i
+        hexFor = "\(i):\(selectedHex(data))"
+        hexText = substring(selectedHex(data), 0, 7)
+    }
+}
+
+on add(id) {
+    let n = count(data.argb)
+    if n > 0 && n < 4 {
+        let i = selectedIndex(data)
+        let colors = slice(data.argb, 0, i) + [data.argb[i]] + slice(data.argb, i, n)
+        selectedColor = i + 1
+        wallpaperPreview.setColors(colors, n == 1 ? nil : data.rotation)
+    }
+}
+
+on remove(id) {
+    let n = count(data.argb)
+    if n > 1 {
+        let i = selectedIndex(data)
+        let colors = slice(data.argb, 0, i) + slice(data.argb, i + 1, n)
+        selectedColor = min(i, n - 2)
+        wallpaperPreview.setColors(colors, n == 2 ? nil : data.rotation)
+    }
+}
+
+on replaceColor(color) {
+    if color != nil && count(data.argb) > 0 {
+        let index = selectedIndex(data)
+        wallpaperPreview.setColors(map(data.argb, (c, i) => i == index ? color : c), data.rotation)
+    }
+}
+
+on pickColor(value) {
+    let color = value != nil ? parseHex(value) : nil
+    emit("replaceColor", color)
+}
+
+on hex(id, text) {
+    let up = upper(text)
+    let next = substring(up == "" ? "#" : (startsWith(up, "#") ? up : "#" + up), 0, 7)
+    if next != text {
+        hexText = next
+    }
+    let color = utf16(next) == 7 ? parseHex(next) : nil
+    emit("replaceColor", color)
+}
+
+on selectPattern(id) {
+    wallpaperPreview.selectPattern(id)
+}
+
+on sliderChange(id, value) {
+    if id == "intensity-slider" {
+        emit("setIntensity", value)
+    }
+}
+
+on setIntensity(value) {
+    wallpaperPreview.setIntensity(clamp(round(value), 0, 100))
+}
+
+on apply() {
+    if forBoth && !data.premium {
+        navigate.premium("settings", true)
+    } else {
+        wallpaperPreview.apply(forBoth)
+        if !data.custom {
+            ui.closeModals()
+        } else {
+            ui.done()
+        }
+    }
+}
+
+component PillToggle(id, title, check, colors, tint, tintAlpha, checked) {
+    WallpaperPill(title: title, icon: "", colors: colors, tint: tint, tintAlpha: tintAlpha, check: check)
+        .id(id)
+        .accessibility(title, role: "checkBox", value: checked)
+}
+
+ZStack(alignment: .topLeading) {
+    let panelOpen = mode == "color" || mode == "pattern"
+    let colors = map(data.argb, c => opaqueHex(c))
+    let rotation = data.rotation ?? 0
+    if data.ready {
+        if count(colors) == 0 {
+            Surface(role: "card")
+                .fillWidth()
+                .fillHeight()
+                .accessibility(role: "none")
+        }
+
+        if count(colors) > 0 || data.patternImage != "" {
+            Wallpaper(colors: colors, rotation: rotation, phase: phase, pattern: data.patternImage, intensity: abs(data.wallpaperIntensity ?? 50), invert: data.invert)
+                .fillWidth()
+                .fillHeight()
+                .accessibility(role: "none")
+        }
+
+        VStack(spacing: 0) {
+            Media("wpPreview:\(data.previewKey)", state: previewSample(data))
+                .id("chat-preview")
+                .fillWidth()
+                .accessibility(l10n("VoiceOver.Common.Wallpaper"), role: "group")
+        }
+            .justify(.end)
+            .padding(bottom: panelOpen ? 290 : 122)
+            .fillWidth()
+            .fillHeight()
+            .animation(duration: 0.2, curve: "easeInOut")
+
+        if data.fetching {
+            ZStack {
+                MediaMeter(variant: .playback, state: "impossible", progress: data.fetchProgress, twist: true)
+                    .id("fetching-progress")
+            }
+                .pixelCenter()
+                .fillWidth()
+                .fillHeight()
+        }
+
+        HStack(spacing: 10) {
+            let showRotate = data.wallpaperKind == "gradient" || data.wallpaperKind == "pattern"
+            let showColors = showRotate || data.wallpaperKind == "color"
+            if showColors {
+                let patternActive = mode == "pattern"
+                PillToggle(
+                    id: "toggle-pattern",
+                    title: l10n("Chat.WP.Pattern"),
+                    check: data.hasPattern || patternActive,
+                    colors: [],
+                    tint: patternActive ? data.pillTintSelected : data.pillTint,
+                    tintAlpha: patternActive ? data.pillTintSelectedAlpha : data.pillTintAlpha,
+                    checked: patternActive
+                ).onTap { emit("togglePattern") }
+            }
+            if showRotate {
+                let isMultiColor = count(colors) > 2
+                WallpaperButton(kind: "round", tint: data.pillTint, tintAlpha: data.pillTintAlpha) {
+                    Icon(name: isMultiColor ? "theme:Icon_ChatMusicPlay:white" : "theme:Icon_GradientRotate:white")
+                        .rotation(isMultiColor ? 0 : rotation)
+                        .animation(duration: 0.25, curve: "easeInOut")
+                }
+                    .id("rotate-colors")
+                    .accessibility(isMultiColor ? l10n("VoiceOver.Common.Play") : l10n("VoiceOver.Common.Rotate"), role: "button")
+                    .onTap { emit("rotate") }
+            }
+            if showColors {
+                let colorActive = mode == "color"
+                PillToggle(
+                    id: "toggle-color",
+                    title: l10n("Chat.WP.Color"),
+                    check: nil,
+                    colors: colors,
+                    tint: colorActive ? data.pillTintSelected : data.pillTint,
+                    tintAlpha: colorActive ? data.pillTintSelectedAlpha : data.pillTintAlpha,
+                    checked: colorActive
+                ).onTap { emit("toggleColor") }
+            }
+            if data.wallpaperKind == "photo" {
+                PillToggle(
+                    id: "toggle-blur",
+                    title: l10n("WallpaperPreview.Blurred"),
+                    check: data.isBlurred,
+                    colors: [],
+                    tint: data.isBlurred ? data.pillTintSelected : data.pillTint,
+                    tintAlpha: data.isBlurred ? data.pillTintSelectedAlpha : data.pillTintAlpha,
+                    checked: data.isBlurred
+                ).onTap { emit("toggleBlur") }
+            }
+            let forBothTitle = data.chatPeerIsUser && data.chatPeerName != nil ? l10n("Channel.Wallpaper.ApplyBoth", data.chatPeerName) : ""
+            if forBothTitle != "" {
+                PillToggle(
+                    id: "toggle-for-both",
+                    title: forBothTitle,
+                    check: forBoth,
+                    colors: [],
+                    tint: forBoth ? data.forBothTintSelected : "#292b36",
+                    tintAlpha: forBoth ? data.forBothTintSelectedAlpha : 0.3,
+                    checked: forBoth
+                ).onTap { emit("toggleForBoth") }
+            }
+        }
+            .pixelCenter()
+            .frame(height: 50)
+            .margin(bottom: panelOpen ? 242 : 74)
+            .alignSelf(.bottom)
+            .animation(duration: 0.2, curve: "easeInOut")
+
+        if mode == "color" {
+            WallpaperPanel {
+                VStack(spacing: 0) {
+                    ColorStrip(colors: colors, selected: selectedIndex(data), hex: $hexText, id: "colors", transparent: true)
+                    WallpaperColorPad(color: selectedHex(data))
+                }
+                    .frame(height: 168)
+                    .fillWidth()
+            }
+                .id("color-drawer")
+                .fillWidth()
+                .margin(h: 12, bottom: 64)
+                .alignSelf(.bottom)
+        }
+
+        if mode == "pattern" {
+            WallpaperPanel {
+                VStack(spacing: 0) {
+                    MediaTileClip(corners: [20, 20, 20, 20]) {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 10) {
+                                WallpaperPatternTile(selected: !data.hasPattern, none: true, colors: colors, rotation: rotation, phase: phase)
+                                    .id("pattern-none")
+                                    .accessibility(l10n("Chat.WP.Pattern.None"), role: "radioButton", value: !data.hasPattern)
+                                    .onTap { emit("selectPattern", "none") }
+                                for p in data.patterns key p.id {
+                                    WallpaperPatternTile(selected: p.selected, thumb: patternThumb(p.id, data.argb), colors: colors, rotation: rotation, phase: phase)
+                                        .id("pattern-\(p.id)")
+                                        .accessibility(l10n("VoiceOver.Wallpaper.PatternItem", p.index + 1), role: "radioButton", value: p.selected)
+                                        .onTap { emit("selectPattern", p.id) }
+                                }
+                            }
+                                .padding(10)
+                        }
+                            .frame(height: 100)
+                            .fillWidth()
+                    }
+                        .frame(height: 100)
+                        .fillWidth()
+                    if data.hasPattern {
+                        VStack(spacing: 3) {
+                            Label(text: l10n("Chat.WP.Intensity"), role: .secondary)
+                                .accessibility(role: "none")
+                            LineSlider(id: "intensity-slider", value: data.intensity, step: 5, role: "preview")
+                                .id("intensity-slider")
+                                .frame(height: 12)
+                                .fillWidth()
+                                .margin(h: 4)
+                                .accessibility(l10n("Chat.WP.Intensity"), value: "\(data.intensity)%")
+                        }
+                            .padding(h: 10, top: 10)
+                            .fillWidth()
+                    }
+                }
+                    .fillWidth()
+                    .frame(height: 168)
+            }
+                .id("pattern-drawer")
+                .fillWidth()
+                .margin(h: 12, bottom: 64)
+                .alignSelf(.bottom)
+        }
+
+        WallpaperButton(kind: "apply") {
+            Label(text: l10n("WallpaperPreview.Apply"), role: .headline, tone: .onAccent)
+                .lineLimit(1)
+        }
+            .id("apply")
+            .margin(h: 12, bottom: 12)
+            .alignSelf(.bottom)
+            .accessibility(l10n("WallpaperPreview.Apply"), role: "button")
+            .onTap { emit("apply") }
+
+        WallpaperButton(kind: "close") {
+            Icon(name: "icon.glassClose")
+        }
+            .id("dismiss")
+            .margin(leading: 10, top: 10)
+            .alignSelf(.topLeading)
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { emit("dismiss") }
+
+        if contains(["file", "color", "gradient"], data.initialKind) {
+            WallpaperButton(kind: "close") {
+                Icon(name: "theme:Icon_ShareStickerPack:text")
+            }
+                .id("share")
+                .margin(trailing: 10, top: 10)
+                .alignSelf(.topTrailing)
+                .accessibility(l10n("VoiceOver.Common.Share"), role: "button")
+                .onTap { emit("share") }
+        }
+    }
+}
+    .fillWidth()
+    .fillHeight()
+    .clip()

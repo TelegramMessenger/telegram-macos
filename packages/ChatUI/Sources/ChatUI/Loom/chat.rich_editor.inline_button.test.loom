@@ -1,0 +1,44 @@
+test "preview stays mounted as the label action and style change" {
+    expect(element("preview").exists && element("url").exists)
+    set(label: "Continue")
+    handle("open", args: ["style.danger"])
+    expect(style == "danger" && element("preview").exists)
+    handle("actionPicked", args: ["copyText"])
+    expect(actionKind == "copyText" && actionText == "" && element("preview").exists)
+    set(actionText: "Message contents")
+    handle("primary")
+    expectCall("ui.done", args: [["label": "Continue", "actionKind": "copyText", "actionText": "Message contents", "profileId": "", "style": "danger"]])
+}
+
+test "block preview keeps the profile route and hides the inline link style" {
+    set(isBlockPill: true, label: "Alice")
+    handle("actionPicked", args: ["userProfile"])
+    expect(element("preview").exists && element("user").exists && !element("style.link").exists)
+    handle("userPicked", args: ["42", ["user": ["firstName": "Old profile"]], 0])
+    expect(profileId == "")
+    handle("userPicked", args: ["43", ["user": ["firstName": "Alice"]], 1])
+    handle("primary")
+    expectCall("ui.done", args: [["label": "Alice", "actionKind": "userProfile", "actionText": "", "profileId": "43", "style": "none"]])
+}
+
+test "profile name follows only the selected peer" {
+    set(actionKind: "userProfile", profileId: "42")
+    set(profile: ["id": "42", "title": "Alice"])
+    expect(displayProfileName() == "Alice")
+    set(profileId: "43")
+    expect(displayProfileName() == "")
+    handle("userPicked", args: ["44", ["user": ["firstName": "Eve"]], 0])
+    set(profile: ["id": "43", "title": "Late"])
+    expect(displayProfileName() == "Eve")
+}
+
+test "The profile picker ignores non-users and keeps the current request version" {
+    handle("actionPicked", args: ["userProfile"])
+    handle("open", args: ["user"])
+    expect(pickVersion == 1)
+    expectCall("ui.pickPeer", count: 1)
+    handle("userPicked", args: ["42", ["title": "Channel"], 1])
+    expect(profileId == "")
+    handle("userPicked", args: ["43", ["user": ["firstName": "Ana", "lastName": "Li"]], 1])
+    expect(profileId == "43" && displayProfileName() == "Ana Li")
+}

@@ -1,31 +1,9 @@
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import Postbox
-import Cocoa
-
+import Foundation
 
 public extension ChatListFilter {
-   
-
-    var isFullfilled: Bool {
-        switch self {
-        case .allChats:
-            return true
-        case let .filter(_, _, _, data):
-            return data.categories == .all && data.includePeers.peers.isEmpty && data.excludePeers.isEmpty && !data.excludeMuted && !data.excludeRead && data.excludeArchived
-        }
-    }
-    var isEmpty: Bool {
-        switch self {
-        case .allChats:
-            return false
-        case let .filter(_, _, _, data):
-            return data.categories.isEmpty && data.includePeers.peers.isEmpty && data.excludePeers.isEmpty && !data.excludeMuted && !data.excludeRead
-        }
-    }
-   
-    
     static func new(excludeIds: [Int32]) -> ChatListFilter {
         var id:Int32! = nil
         while id == nil {
@@ -310,7 +288,7 @@ public func excludedUnreadValue(_ counts: [ExcludedUnreadCount], inAppSettings: 
     return value
 }
 
-public func excludingPeers(_ filter: ChatListFilter, _ peerIds: Set<PeerId>) -> ChatListFilter {
+func excludingPeers(_ filter: ChatListFilter, _ peerIds: Set<PeerId>) -> ChatListFilter {
     guard !peerIds.isEmpty, case let .filter(id, title, emoticon, data) = filter else {
         return filter
     }

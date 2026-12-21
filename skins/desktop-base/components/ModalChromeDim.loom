@@ -1,0 +1,3 @@
+component ModalChromeDim(full = false) {
+    Rect().background(full ? "modalContainer" : "modalDim").fillWidth().fillHeight().accessibility(role: "none").id("modal.dim.fill")
+}

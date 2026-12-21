@@ -1,0 +1,21 @@
+func ink(kind) = kind == "service" ? "chatListService" : kind == "draft" ? "draftLabel" : kind == "peer" ? "text" : nil
+
+func inked(kind) = kind == "service" || kind == "draft" || kind == "peer"
+
+func mark(m, still) =
+    m.kind == "emoji" ? ["offset": m.offset, "length": m.length, "emoji": still ? m.id + ":still" : m.id, "fallback": m.fallback]
+    : m.kind == "italic" ? ["offset": m.offset, "length": m.length, "italic": true]
+    : m.kind == "mono" ? ["offset": m.offset, "length": m.length, "mono": true]
+    : m.kind == "strike" ? ["offset": m.offset, "length": m.length, "strike": true]
+    : m.kind == "icon" ? ["offset": m.offset, "length": m.length, "image": "theme:Icon_Peer_Premium:secondary"]
+    : ["offset": m.offset, "length": m.length, "color": ink(m.kind)]
+
+func run(r) = r.fallback == nil ? r
+    : ["text": r.fallback, "emoji": r.emoji, "color": r.color, "italic": r.italic, "mono": r.mono, "strike": r.strike]
+
+func runs(text, marks, still) = filter(map(textRuns(text ?? "", map(marks ?? [], m => mark(m, still))) ?? [], r => run(r)), r => r.text != "")
+
+export func spans(preview, still) = preview == nil ? []
+    : runs(preview.text, preview.serviceInk == false ? filter(preview.marks, m => m.kind != "service") : preview.marks, still)
+
+export func plain(preview) = preview == nil ? [] : runs(preview.text, filter(preview.marks, m => !inked(m.kind)), false)

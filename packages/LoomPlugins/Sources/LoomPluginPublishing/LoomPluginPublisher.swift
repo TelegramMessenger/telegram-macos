@@ -3,18 +3,13 @@ import AudioDecodeServer
 import CryptoKit
 import Foundation
 import LoomAssetServer
-import LoomCore
 import LoomGLTF
 import LoomModelPayload
 @_spi(LoomPluginTools) import LoomPlugins
 
 public struct LoomPluginPublishFailure: LocalizedError {
     public let message: String
-
-    public init(_ message: String) {
-        self.message = message
-    }
-
+    public init(_ message: String) { self.message = message }
     public var errorDescription: String? { message }
 }
 
@@ -33,11 +28,6 @@ public struct LoomPluginPublisher {
     public static let publicKeyFile = "ed25519_public_key.txt"
     static let placeholderName = "[A-Z][A-Z0-9_]*"
 
-    private struct Published {
-        let entry: LoomPluginRepository.Entry
-        let archive: Data
-    }
-
     private struct Planned {
         let entry: LoomPluginRepository.Entry
         let archive: Data
@@ -55,17 +45,12 @@ public struct LoomPluginPublisher {
     public init(repository root: URL, key: Curve25519.Signing.PrivateKey, secrets: [String: String] = [:],
                 compile: LoomPluginPackage.Compile? = nil) {
         LoomPluginArchive.installLocalParser(archive: LoomAssetArchiveParser.files, installed: LoomAssetArchiveParser.installedFiles)
-        self.root = root.standardizedFileURL
-        self.key = key
-        self.secrets = secrets
-        self.compile = compile ?? Self.compileOnLargeStack
+        self.root = root.standardizedFileURL; self.key = key; self.secrets = secrets
+        self.compile = compile ?? LoomPluginPackage.largeStackCompiler(fallback: LoomPluginPublishFailure("The compiler did not finish"))
         let local = self.root
         repository = LoomPluginRepository(base: URL(string: "https://repository.example.com")!,
                                           verify: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey])) { url, limit, complete in
-            complete(Result {
-                let data = try Self.read(local.appendingPathComponent(String(url.path.dropFirst())), limit: limit)
-                return data
-            })
+            complete(Result { try Self.read(local.appendingPathComponent(String(url.path.dropFirst())), limit: limit) })
             return {}
         }
     }
@@ -135,7 +120,7 @@ public struct LoomPluginPublisher {
             let digest = LoomPluginPackage.hash(files)
             let versions = published[id] ?? [:]
             if let existing = versions[manifest.version] {
-                guard existing.entry.digest == digest else {
+                guard existing.digest == digest else {
                     throw LoomPluginPublishFailure("sources/\(id) changed, but \(label) is already published and is never rewritten; raise \"version\" in sources/\(id)/plugin.json")
                 }
                 report.unchanged.append(label)
@@ -152,10 +137,10 @@ public struct LoomPluginPublisher {
             try LoomPluginEngine.check(repository.package(export.archive, entry: entry, compile: compile, importModel: importModel, decodeAudio: decodeAudio))
             let path = "packages/\(id)/\(manifest.version).loomplugin"
             planned.append(Planned(entry: entry, archive: export.archive, path: path))
-            published[id, default: [:]][manifest.version] = Published(entry: entry, archive: export.archive)
+            published[id, default: [:]][manifest.version] = entry
             report.published.append(label)
         }
-        let entries = published.keys.sorted().compactMap { id in published[id]?.max { $0.key < $1.key }?.value.entry }
+        let entries = published.keys.sorted().compactMap { id in published[id]?.max { $0.key < $1.key }?.value }
         let indexURL = root.appendingPathComponent("index.json")
         let current = (try? Self.read(indexURL, limit: 1024 * 1024)).flatMap { try? repository.decodeIndex($0) }
         let index = try LoomPluginRepository.signedIndex(entries) { input in
@@ -197,9 +182,9 @@ public struct LoomPluginPublisher {
         }
     }
 
-    private func scanPublished() throws -> [String: [LoomPluginVersion: Published]] {
+    private func scanPublished() throws -> [String: [LoomPluginVersion: LoomPluginRepository.Entry]] {
         let verify = LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey])
-        var result: [String: [LoomPluginVersion: Published]] = [:]
+        var result: [String: [LoomPluginVersion: LoomPluginRepository.Entry]] = [:]
         for id in try children(of: "packages") {
             let folder = "packages/\(id)"
             for name in try children(of: folder) {
@@ -219,7 +204,7 @@ public struct LoomPluginPublisher {
                     throw LoomPluginPublishFailure("\(folder)/\(name) is not a \(id) \(version) package signed by this publisher key")
                 }
                 let entry = LoomPluginRepository.Entry(id: id, name: manifest.name, author: manifest.author, version: version, digest: digest)
-                result[id, default: [:]][version] = Published(entry: entry, archive: archive)
+                result[id, default: [:]][version] = entry
             }
         }
         return result
@@ -278,18 +263,5 @@ public struct LoomPluginPublisher {
 
     public static func decodeAudio(_ data: Data, _ fileExtension: String, _ sha256: String) throws -> Data {
         try AudioDecoder.decode(data, fileExtension: fileExtension, limits: AudioDecodeServiceInterface.limits).encoded()
-    }
-
-    static func compileOnLargeStack(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> Document {
-        var result: Result<Document, Error> = .failure(LoomPluginPublishFailure("The compiler did not finish"))
-        let done = DispatchSemaphore(value: 0)
-        let thread = Thread {
-            result = Result { try LoomPluginPackage.compileInProcess(source, sourceID, modules) }
-            done.signal()
-        }
-        thread.stackSize = 64 * 1024 * 1024
-        thread.start()
-        done.wait()
-        return try result.get()
     }
 }

@@ -1,0 +1,1 @@
+component ListSectionGap() { Rect().frame(height: sectionGap).fillWidth().background(.highlight) }

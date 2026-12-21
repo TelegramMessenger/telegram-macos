@@ -1,0 +1,12 @@
+test "hidden chat badge keeps the row and mini app actions separate" {
+    set(community: ["title": "Community", "admin": true, "chats": [
+        ["id": "42", "title": "Hidden", "visible": false, "participation": 0, "botHasWebApp": true]
+    ]])
+    expect(element("42").frame.height == 64)
+    menu("42", x: 46, y: 46)
+    expectCall("ui.menu", count: 1)
+    tap("42", x: 46, y: 46)
+    expectCall("navigate.chat", args: ["42"])
+    tap("app-42")
+    expectCall("navigate.botApp", args: ["42"])
+}

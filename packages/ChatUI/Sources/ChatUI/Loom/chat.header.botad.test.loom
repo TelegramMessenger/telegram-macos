@@ -22,15 +22,49 @@ test "a text ad shows the original labels and forwards taps with the empty names
     tap("what")
     menu("open", x: 160, y: 35)
     tap("dismiss")
-    expectCall("chatHeader.openBotAd", args: [""])
-    expectCall("chatHeader.botAdMenu", args: [""], count: 2)
-    expectCall("chatHeader.dismissBotAd", args: [""])
+    expectEvent("openBotAd", args: [""])
+    expectEvent("botAdMenu", args: [""], count: 2)
+    expectCall("navigate.premium", args: ["noAds", true])
+    expectCall("messages.setSponsoredEnabled", count: 0)
+    expectEvent("dismissBotAd", count: 0)
+    expectCall("ui.toast", count: 0)
 }
 
-test "hosted media replaces the dismiss button without adding a Loom media tap" {
-    scenario("hostedMedia")
+test "dismissing as a premium user who can turn ads off says so" {
+    scenario("premium")
+    tap("dismiss")
+    expectCall("messages.setSponsoredEnabled", args: [false])
+    expectCall("navigate.premium", count: 0)
+    expectEvent("dismissBotAd", args: [""])
+    expectCall("ui.toast", args: ["You will no longer see ads from Telegram."], count: 1)
+}
+
+test "a missing ad id never changes the account preference" {
+    scenario("premium")
+    set(panel: [...panel, "hasAdId": false])
+    tap("dismiss")
+    expectCall("messages.setSponsoredEnabled", count: 0)
+    expectCall("navigate.premium", args: ["noAds", true])
+}
+
+test "media the panel can't draw replaces the dismiss button without adding a media tap" {
+    scenario("undrawnMedia")
     expect(!element("dismiss").exists && !element("media").exists)
-    expectCall("chatHeader.openBotAdMedia", count: 0)
+    expectCall("media.fetch", count: 0)
+    expectCall("media.cancel", count: 0)
+}
+
+test "a local video shows the play glyph over its still" {
+    scenario("localVideo")
+    expect(element("media").visible && element("media").text == "play")
+    expect(element("media").frame.width == 40 && element("media").frame.height == 40)
+}
+
+test "a spoilered video keeps its download control and its action" {
+    scenario("spoilerVideo")
+    expect(element("media").visible && element("media").text == "remote")
+    tap("media")
+    expectCall("media.fetch", args: ["slot", "photo"])
 }
 
 test "a remote photo exposes the download control and its action" {
@@ -40,21 +74,21 @@ test "a remote photo exposes the download control and its action" {
     expect(element("media").frame.x == 320 && element("media").frame.y == 18)
     expect(element("media").frame.width == 40 && element("media").frame.height == 40)
     tap("media")
-    expectCall("chatHeader.openBotAdMedia", args: [""])
+    expectCall("media.fetch", args: ["slot", "photo"])
 }
 
 test "a fetching photo shows the cancel control" {
     scenario("fetching")
     expect(element("media").text == "fetching")
     tap("media")
-    expectCall("chatHeader.openBotAdMedia", args: [""])
+    expectCall("media.cancel", args: ["slot", "photo", false])
 }
 
 test "a paused photo shows the same cancel control" {
     scenario("paused")
     expect(element("media").text == "fetching")
     tap("media")
-    expectCall("chatHeader.openBotAdMedia", args: [""])
+    expectCall("media.cancel", args: ["slot", "photo", false])
 }
 
 test "a local photo hides progress without removing the photo" {
@@ -73,4 +107,13 @@ test "a long right-to-left ad preserves both strings and the multiline height" {
     scenario("rtl")
     expect(element("open").text == "Ad what's this? اسم طويل جدًا للجهة الراعية التي تقدّم هذه الخدمة باللغة العربية جرّب البوت الجديد\nهذه رسالة متعددة الأسطر مع نص طويل لقياس التفاف الأسطر.")
     expect(element("dismiss").frame.y == 36)
+}
+
+test "body entities and wrapping set the full panel height" {
+    set(panel: ["width": 190, "ad": "Ad", "what": "Info", "header": "Example Bot", "body": "🔥 Try this very long message across several lines", "entities": [["type": "customEmoji", "fileId": "42", "offset": 0, "length": 2], ["type": "bold", "offset": 3, "length": 3]]])
+    expect(botAdLayout(panel).text[0].emoji == "42")
+    expect(botAdLayout(panel).text[2].weight == "semibold")
+    expect(botAdLayout(panel).textConstrainedWidth == 150)
+    expect(botAdLayout(panel).textHeight > botAdLayout(panel).adHeight)
+    expect(botAdLayout(panel).height == panelBotAdTextY(botAdLayout(panel)) + botAdLayout(panel).textHeight + 10)
 }

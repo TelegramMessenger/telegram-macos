@@ -1,56 +1,50 @@
-import Cocoa
-import ColorPalette
-import CurrencyFormat
-import PeerAvatarHooks
 import InputDataUI
-import Localization
 import LoomCore
-import LoomTelegram
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramTheme
-import TGUIKit
+import WalletContext
 
-public func walletMoveActionIcon(_ name: String, diameter: CGFloat = 40) -> CGImage? {
-    guard let glyph = NSImage(named: name)?.precomposed(.white) else { return nil }
-    return generateImage(NSMakeSize(diameter, diameter), rotatedContext: { size, context in
-        context.clear(size.bounds)
-        context.addEllipse(in: size.bounds)
-        context.clip()
-        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [NSColor(0x72d5fd).cgColor, NSColor(0x2a9ef1).cgColor] as CFArray, locations: [0, 1]) {
-            context.drawLinearGradient(gradient, start: .zero, end: NSMakePoint(0, size.height), options: [])
+public final class WalletGiftDeposit {
+    public let binding: (slug: String, fee: Signal<Int64?, NoError>, pending: MetaDisposable, prepare: (StarGiftDepositPayload) -> Signal<(Bool, Value), NoError>)
+    let finish: () -> Void
+
+    @available(macOS 10.15, *)
+    init(wallet: WalletContext, collectible: WalletContext.Collectible?, slug: String, name: String, confirmed: @escaping (WalletContext.PreparedTransfer) -> Void) {
+        func item() -> WalletContext.Collectible? {
+            collectible ?? wallet.stateValue.collectibles.items.first { $0.giftSlug == slug }
         }
-        context.draw(glyph, in: size.bounds.insetBy(dx: diameter / 8, dy: diameter / 8))
-    })
-}
-
-@available(macOS 10.15, *)
-func walletGiftDepositConfirmationController(context: any AccountContextProtocol, environment: WalletUIEnvironment, networkFee: Signal<Int64?, NoError>, confirmed: @escaping () -> Void) -> ModalViewController? {
-    guard let base = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let peer = context.myPeer
-    let avatars = FeaturePeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(16) })
-    var avatar = ""
-    if let peer {
-        avatars.update([peer])
-        avatar = FeaturePeerAvatars.name(peer.id)
+        let fee: Signal<Int64?, NoError> = item().map { gift in
+            wallet.estimateTransferFee(address: gift.address, comment: .none)
+            |> map { Optional($0.fee) }
+            |> `catch` { _ in .single(nil) }
+        } ?? .single(nil)
+        var prepared: WalletContext.PreparedTransfer?
+        finish = {
+            if let transfer = prepared {
+                prepared = nil
+                confirmed(transfer)
+            }
+        }
+        binding = (slug, fee, MetaDisposable(), { payload in
+            let gift = item() ?? WalletContext.Collectible(address: payload.nftAddress, name: name, kind: .gift, giftSlug: slug)
+            return wallet.prepareCollectibleDeposit(collectible: gift, address: payload.nftAddress, payload: payload.payload, amount: payload.amount)
+            |> deliverOnMainQueue
+            |> map { transfer -> (Bool, Value) in
+                prepared = transfer
+                return (true, .null)
+            }
+            |> `catch` { error -> Signal<(Bool, Value), NoError> in
+                prepared = nil
+                if error == .authorizationCancelled { return .single((false, .null)) }
+                var failure = walletErrorFields(error)
+                failure["kind"] = "transfer"
+                return .single((false, .record(LoomRecord(failure))))
+            }
+        })
     }
-    let phone = (peer as? TelegramUser)?.phone.flatMap { $0.isEmpty ? nil : "+" + $0 } ?? ""
-    let profileName = peer.map { environment.peerTitle($0, compact: false) } ?? L.accountSettings.myProfile
-    let monochrome = theme.colors.parent.isMonochrome
-    guard let modal = LoomScreens.make(.bundled(id: "wallet.giftDepositConfirmation", bundle: .module), environment: walletGiftDepositLoomEnvironment(base), account: context,
-                                 state: ["profileName": .string(profileName), "phone": .string(phone), "avatar": .string(avatar)],
-                                 libraries: walletGiftDepositLoomLibrary(networkFee: networkFee),
-                                 images: avatars,
-                                 modal: { WalletLoomModalController($0, modalInteractions: $1, size: $2) },
-                                 buttonTheme: { ModalViewController.Theme(text: theme.colors.darkGrayText, accent: walletClassicAccent) },
-                                 meta: [
-                                    "width": .double(Double(walletGiftDepositWidth(ok: L.gift.moveToWalletMove, cancel: L.modal.cancel))),
-                                    "modalBackground": .string(monochrome ? (theme.colors.isDark ? "surface" : "card") : "background"),
-                                    "border": .bool(monochrome)
-                                 ],
-                                 onResult: { _ in confirmed() }) as? LoomModalController else { return nil }
-    return modal
+
+    deinit { binding.pending.dispose() }
+
 }

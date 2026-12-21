@@ -1,13 +1,11 @@
-import Cocoa
-import LoomCore
+import QuartzCore
 import LoomUI
 import Postbox
-import Reactions
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TGUIKit
 import TelegramUtils
+import PlatformServices
 
 struct NewsPostReactionChip: Equatable {
     let id: String
@@ -50,7 +48,7 @@ enum NewsPostStars {
         if action == sheet {
             AppActions.perform(.newsStarReactionsSheet, context, messageId)
         } else {
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
+            Platform.current.haptics.perform(.alignment, performanceTime: .default)
             AppActions.perform(.newsSendStarsReaction, context, (messageId, sent))
         }
     }
@@ -73,9 +71,6 @@ public func sendNewsStarsReaction(context: any AccountContextProtocol, messageId
 }
 
 struct NewsPostReactionsLayout: Equatable {
-    static let chipHeight: CGFloat = 28
-    static let spacing: CGFloat = 6
-    static let topSpacing: CGFloat = 8
     static let iconSize: CGFloat = 20
     static let insetLeading: CGFloat = 9
     static let insetInner: CGFloat = 6
@@ -95,20 +90,11 @@ struct NewsPostReactionsLayout: Equatable {
         }.map(\.element)
         chips = ordered.map { reaction in
             let count = Int(reaction.count).prettyNumber
-            let textWidth = TextSystem.shapeAttributedText(.initialize(string: count, font: .normal(13)), maxWidth: 200, alignment: .natural, lineLimit: 1)?.size.width ?? 0
+            let textWidth = LoomCoreTextBackend.Label(count, font: .normal(13)).layout(width: 200, lineLimit: 1, alignment: .natural)?.size.width ?? 0
             let width = NewsPostReactionsLayout.insetLeading + NewsPostReactionsLayout.iconSize + NewsPostReactionsLayout.insetInner + textWidth + NewsPostReactionsLayout.insetTrailing
             return NewsPostReactionChip(id: NewsPostReactionChip.id(reaction.value), reaction: reaction.value, count: count, chosen: reaction.isSelected, width: ceil(width))
         }
-        var x: CGFloat = 0
-        var lines: CGFloat = 1
-        for chipWidth in chips.map(\.width) {
-            if x > 0, x + chipWidth > width {
-                lines += 1
-                x = 0
-            }
-            x += chipWidth + NewsPostReactionsLayout.spacing
-        }
-        height = lines * NewsPostReactionsLayout.chipHeight + (lines - 1) * NewsPostReactionsLayout.spacing
+        height = NewsRowMeasurement.wrappedHeight(kind: "reactions", widths: chips.map(\.width), width: width)
     }
 
     static func updated(_ message: Message, toggling reaction: MessageReaction.Reaction, limit: Int) -> [UpdateMessageReaction] {
@@ -139,38 +125,13 @@ struct NewsPostReactionsLayout: Equatable {
     }
 }
 
-struct NewsReactionAccess: Equatable {
-    let allowed: PeerAllowedReactions
-    let quick: [String]
-
-    var canReact: Bool {
-        if case .empty = allowed { return false }
-        return true
-    }
-
-    var addable: [String] {
-        switch allowed {
-        case .all:
-            return quick
-        case let .limited(list):
-            return list.compactMap { reaction in
-                if case let .builtin(emoji) = reaction { return emoji }
-                return nil
-            }
-        case .empty:
-            return []
-        }
-    }
-}
-
 final class NewsReactionAccessCache {
     private static var sharedAvailable: [AccountRecordId: AvailableReactions] = [:]
     private(set) static var iconFiles: [Int64: TelegramMediaFile] = [:]
     private var allowed: [PeerId: PeerAllowedReactions] = [:]
     private var pending = Set<PeerId>()
-    private var quick: [String]?
     private var available: AvailableReactions?
-    private var loadingQuick = false
+    private var loadingAvailable = false
     private let disposables = DisposableSet()
     var loaded: () -> Void = {}
 
@@ -178,19 +139,20 @@ final class NewsReactionAccessCache {
         disposables.dispose()
     }
 
-    func access(engine: TelegramEngine, peerId: PeerId) -> NewsReactionAccess? {
-        loadQuick(engine)
+    func canReact(engine: TelegramEngine, peerId: PeerId) -> Bool {
+        loadAvailable(engine)
         if let value = allowed[peerId] {
-            return NewsReactionAccess(allowed: value, quick: quick ?? [])
+            if case .empty = value { return false }
+            return true
         }
-        guard pending.insert(peerId).inserted else { return nil }
+        guard pending.insert(peerId).inserted else { return false }
         disposables.add((engine.data.get(TelegramEngine.EngineData.Item.Peer.AllowedReactions(id: peerId)) |> deliverOnMainQueue).startStrict(next: { [weak self] value in
             guard let self else { return }
             self.pending.remove(peerId)
             self.allowed[peerId] = value.knownValue ?? .all
             self.loaded()
         }))
-        return nil
+        return false
     }
 
     private var customFiles: [Int64: TelegramMediaFile] = [:]
@@ -276,29 +238,21 @@ final class NewsReactionAccessCache {
         }
     }
 
-    private func loadQuick(_ engine: TelegramEngine) {
-        guard quick == nil, !loadingQuick else { return }
-        loadingQuick = true
+    private func loadAvailable(_ engine: TelegramEngine) {
+        guard available == nil, !loadingAvailable else { return }
+        loadingAvailable = true
         let account = engine.account.id
         if let shared = NewsReactionAccessCache.sharedAvailable[account] {
-            apply(shared)
+            available = shared
         }
         disposables.add((engine.stickers.availableReactions() |> take(1) |> deliverOnMainQueue).startStrict(next: { [weak self] available in
             if let available {
                 NewsReactionAccessCache.sharedAvailable[account] = available
             }
             guard let self else { return }
-            self.apply(available)
+            self.available = available
             self.loaded()
         }))
-    }
-
-    private func apply(_ available: AvailableReactions?) {
-        self.available = available
-        quick = (available?.reactions ?? []).compactMap { reaction in
-            guard reaction.isEnabled, !reaction.isPremium, case let .builtin(emoji) = reaction.value else { return nil }
-            return emoji
-        }
     }
 }
 

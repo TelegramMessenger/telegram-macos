@@ -1,0 +1,48 @@
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import layout_gate as gate
+
+
+class GateTests(unittest.TestCase):
+    def test_only_existing_counts_are_allowed(self):
+        issue = {"element": "title", "rule": "contrast", "detail": "2.8"}
+        self.assertEqual(gate.regressions([issue, issue], {"contrast/title": 1}), [issue])
+        self.assertEqual(gate.regressions([issue], {"contrast/value": 1}), [issue])
+        self.assertEqual(gate.regressions([], {"contrast/title": 1}), [])
+
+    @patch("layout_gate.subprocess.run")
+    def test_prior_fixture_uses_its_own_prelude_and_skin(self, run):
+        run.return_value.returncode = 0
+        run.return_value.stdout = '{"findings":[]}'
+        root = Path("/previous")
+        gate.render("loomc-telegram", root / "auth.phone.loom", "desktop-base", root)
+        env = run.call_args.kwargs["env"]
+        self.assertEqual(env["LOOM_SKIN_SOURCE"], "/previous/skins/desktop-base")
+        self.assertEqual(env["LOOM_LAYOUT_RESOURCES"], "/previous/packages/LoomTelegram/Sources/LoomTelegram/Resources")
+
+    @patch("layout_gate.subprocess.run")
+    @patch("layout_gate.subprocess.Popen")
+    @patch("layout_gate.git")
+    def test_identical_screen_moved_between_packages(self, git, archive, run):
+        git.side_effect = [b"", b"R100\0packages/A/Loom/nav.loom\0packages/B/Loom/nav.loom\0"]
+        archive.return_value.__enter__.return_value.wait.return_value = 0
+        old = gate.previous(gate.ROOT / "packages/B/Loom/nav.loom", "base", Path("/previous"))
+        self.assertEqual(old, Path("/previous/packages/A/Loom/nav.loom"))
+
+    def test_git_reference_cannot_expand_recorded_allowances(self):
+        issue = {"element": "x", "rule": "spacing", "detail": "3"}
+        self.assertFalse(gate.compare_shot("new", "builtin", "extra", [issue], [issue]))
+        self.assertTrue(gate.compare_shot("new", "builtin", "extra", [issue], []))
+        self.assertTrue(gate.compare_shot("input.text", "builtin", "input.text-default-dark", [issue], [issue]))
+
+    def test_skin_and_theme_separation(self):
+        issue = {"element": "@0.0.0.0.0", "rule": "contrast", "detail": "2.8"}
+        for skin in ("builtin", "desktop-base", "tdesktop"):
+            self.assertFalse(gate.compare_shot("input.text", skin, "input.text-default", [issue]))
+            self.assertTrue(gate.compare_shot("input.text", skin, "input.text-default-dark", [issue]))
+
+
+if __name__ == "__main__":
+    unittest.main()

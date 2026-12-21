@@ -1,0 +1,3 @@
+component PickerPacksDock(tabbed = false) {
+    slot page(false) {}
+}

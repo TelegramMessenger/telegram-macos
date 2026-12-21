@@ -1,7 +1,7 @@
 import XCTest
 import QuartzCore
 import SceneEffects
-import PremiumStatusViews
+import InlineStickerLayer
 
 final class StarsEmitterPauseTests: XCTestCase {
     override func setUp() {
@@ -9,8 +9,15 @@ final class StarsEmitterPauseTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    private func emitter(_ layer: CALayer) -> CAEmitterLayer? {
-        return layer.sublayers?.compactMap { $0 as? CAEmitterLayer }.first
+    private func emitters(_ layer: CALayer) -> [CAEmitterLayer] {
+        let own = (layer as? CAEmitterLayer).map { [$0] } ?? []
+        return own + (layer.sublayers ?? []).flatMap { emitters($0) }
+    }
+
+    private func sparkleRate(_ layer: CALayer) -> Float {
+        emitters(layer).reduce(0) { total, emitter in
+            total + emitter.birthRate * (emitter.emitterCells ?? []).reduce(0) { $0 + $1.birthRate }
+        }
     }
 
     func testStarReactionEmitterStopsWhenNotPlaying() {
@@ -24,12 +31,13 @@ final class StarsEmitterPauseTests: XCTestCase {
     }
 
     func testGiftStatusEmitterStopsWhenNotPlaying() {
-        let layer = StarsEffectLayer()
-        layer.update(color: .systemYellow, size: CGSize(width: 25, height: 25))
-        XCTAssertEqual(self.emitter(layer)?.birthRate, 1)
-        layer.isPlaying = false
-        XCTAssertEqual(self.emitter(layer)?.birthRate, 0)
-        layer.isPlaying = true
-        XCTAssertEqual(self.emitter(layer)?.birthRate, 1)
+        let stars = StarsEffectLayer()
+        stars.update(color: .systemYellow, size: CGSize(width: 25, height: 25))
+        XCTAssertFalse(emitters(stars.layer).isEmpty)
+        XCTAssertGreaterThan(sparkleRate(stars.layer), 0)
+        stars.isPlaying = false
+        XCTAssertEqual(sparkleRate(stars.layer), 0)
+        stars.isPlaying = true
+        XCTAssertGreaterThan(sparkleRate(stars.layer), 0)
     }
 }

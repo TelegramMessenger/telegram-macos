@@ -5,7 +5,6 @@
     "staking": {
       "balance": 2500000000000,
       "depositReserve": 1000000000,
-      "separator": ".",
       "fiatRate": 0.58,
       "fiatCurrency": "$",
       "info": {
@@ -13,6 +12,9 @@
         "depositsClosed": false,
         "apr": 0.042,
         "staked": 1000000000000,
+        "daily": 115000000,
+        "monthly": 3500000000,
+        "earned": 9750000000,
         "available": 300000000000,
         "closesAt": 1800000000
       }
@@ -20,6 +22,7 @@
   },
   "scenarios": {
     "position": {
+      "height": 550,
       "state": { "mode": "position" }
     },
     "help": {

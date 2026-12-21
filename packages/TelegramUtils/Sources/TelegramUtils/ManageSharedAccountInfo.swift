@@ -1,71 +1,44 @@
 import Foundation
+import FoundationUtils
+import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-import Postbox
-import FoundationUtils
-
 private func accountInfo(account: Account) -> Signal<StoredAccountInfo, NoError> {
     let peerName = account.postbox.transaction { transaction -> String in
-        guard let peer = transaction.getPeer(account.peerId) else {
-            return ""
-        }
-        if let addressName = peer.addressName {
-            return "\(addressName)"
-        }
-        return peer.displayTitle
+        guard let peer = transaction.getPeer(account.peerId) else { return "" }
+        return peer.addressName ?? peer.displayTitle
     }
-    
     let primaryDatacenterId = Int32(account.network.datacenterId)
     let context = account.network.context
-    
     var datacenters: [Int32: AccountDatacenterInfo] = [:]
-    for nId in context.knownDatacenterIds() {
-        if let id = nId as? Int {
-            if let authInfo = context.authInfoForDatacenter(withId: id, selector: .persistent), let authKey = authInfo.authKey {
-                let transportScheme = context.chooseTransportSchemeForConnection(toDatacenterId: id, schemes: context.transportSchemesForDatacenter(withId: id, media: true, enforceMedia: false, isProxy: false))
-                var addressList: [AccountDatacenterAddress] = []
-                if let transportScheme = transportScheme, let host = transportScheme.address.host {
-                    let secret: Data? = transportScheme.address.secret
-                    addressList.append(AccountDatacenterAddress(host: host, port: Int32(transportScheme.address.port), isMedia: transportScheme.address.preferForMedia, secret: secret))
-                }
-                datacenters[Int32(id)] = AccountDatacenterInfo(masterKey: AccountDatacenterKey(id: authInfo.authKeyId, data: authKey), addressList: addressList)
-            }
+    for case let id as Int in context.knownDatacenterIds() {
+        guard let authInfo = context.authInfoForDatacenter(withId: id, selector: .persistent), let authKey = authInfo.authKey else { continue }
+        let scheme = context.chooseTransportSchemeForConnection(toDatacenterId: id, schemes: context.transportSchemesForDatacenter(withId: id, media: true, enforceMedia: false, isProxy: false))
+        var addresses: [AccountDatacenterAddress] = []
+        if let address = scheme?.address, let host = address.host {
+            addresses.append(AccountDatacenterAddress(host: host, port: Int32(address.port), isMedia: address.preferForMedia, secret: address.secret))
         }
+        datacenters[Int32(id)] = AccountDatacenterInfo(masterKey: AccountDatacenterKey(id: authInfo.authKeyId, data: authKey), addressList: addresses)
     }
-    
-    let notificationKey = masterNotificationsKey(account: account, ignoreDisabled: false)
-    
-    return combineLatest(peerName, notificationKey)
-        |> map { peerName, notificationKey -> StoredAccountInfo in
-            return StoredAccountInfo(id: account.id.int64, primaryId: primaryDatacenterId, isTestingEnvironment: account.testingEnvironment, peerName: peerName, datacenters: datacenters, notificationKey: AccountNotificationKey(id: notificationKey.id, data: notificationKey.data))
+    return combineLatest(peerName, masterNotificationsKey(account: account, ignoreDisabled: false)) |> map { peerName, key in
+        StoredAccountInfo(id: account.id.int64, primaryId: primaryDatacenterId, isTestingEnvironment: account.testingEnvironment, peerName: peerName, datacenters: datacenters, notificationKey: AccountNotificationKey(id: key.id, data: key.data))
     }
 }
 
 public func sharedAccountInfos(accountManager: AccountManager<TelegramAccountManagerTypes>, accounts: Signal<[Account], NoError>) -> Signal<StoredAccountInfos, NoError> {
-    return combineLatest(accountManager.sharedData(keys: [SharedDataKeys.proxySettings]), accounts)
-        |> mapToSignal { sharedData, accounts -> Signal<StoredAccountInfos, NoError> in
-            let proxySettings = sharedData.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self)
-            let proxy = proxySettings?.effectiveActiveServer.flatMap { proxyServer -> AccountProxyConnection? in
-                var username: String?
-                var password: String?
-                var secret: Data?
-                switch proxyServer.connection {
-                case let .socks5(usernameValue, passwordValue):
-                    username = usernameValue
-                    password = passwordValue
-                case let .mtp(secretValue):
-                    secret = secretValue
-                case .web:
-                    return nil
-                }
-                return AccountProxyConnection(host: proxyServer.host, port: proxyServer.port, username: username, password: password, secret: secret)
+    combineLatest(accountManager.sharedData(keys: [SharedDataKeys.proxySettings]), accounts) |> mapToSignal { sharedData, accounts in
+        let proxy = sharedData.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self)?.effectiveActiveServer.flatMap { server -> AccountProxyConnection? in
+            switch server.connection {
+            case let .socks5(username, password):
+                return AccountProxyConnection(host: server.host, port: server.port, username: username, password: password, secret: nil)
+            case let .mtp(secret):
+                return AccountProxyConnection(host: server.host, port: server.port, username: nil, password: nil, secret: secret)
+            case .web:
+                return nil
             }
-            
-            return combineLatest(accounts.map(accountInfo))
-                |> map { infos -> StoredAccountInfos in
-                    return StoredAccountInfos(proxy: proxy, accounts: infos)
-            }
+        }
+        return combineLatest(accounts.map(accountInfo)) |> map { StoredAccountInfos(proxy: proxy, accounts: $0) }
     }
 }
 
@@ -74,8 +47,7 @@ public func storeAccountsData(rootPath: String, accounts: StoredAccountInfos) {
         Logger.shared.log("storeAccountsData", "Error encoding data")
         return
     }
-    guard let _ = try? data.write(to: URL(fileURLWithPath: rootPath + "/accounts-shared-data")) else {
+    if (try? data.write(to: URL(fileURLWithPath: rootPath + "/accounts-shared-data"))) == nil {
         Logger.shared.log("storeAccountsData", "Error saving data")
-        return
     }
 }

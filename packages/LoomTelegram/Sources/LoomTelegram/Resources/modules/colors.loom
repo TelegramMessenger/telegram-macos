@@ -1,0 +1,23 @@
+func rgbComponents(value) {
+    let unsigned = value < 0 ? value + 4294967296 : value
+    let rgb = unsigned % 16777216
+    return [floor(rgb / 65536) / 255, floor(rgb / 256) % 256 / 255, rgb % 256 / 255]
+}
+
+func filterRow(output, saturation, scale) {
+    let luma = [0.299, 0.587, 0.114]
+    return map([0, 1, 2], input => ((output == input ? saturation : 0) + (1 - saturation) * luma[input]) * scale)
+}
+
+func filtered(components, filter) {
+    let saturation = filter == nil ? 1 : max(0, min(1, filter.saturation ?? 1))
+    let tint = filter == nil ? nil : filter.tint
+    let scale = tint == nil ? [1, 1, 1] : rgbComponents(tint)
+    return saturation >= 1 && tint == nil ? components
+        : map([0, 1, 2], output => min(1, max(0, reduce(zip(filterRow(output, saturation, scale[output]), components), 0, (sum, pair) => sum + pair[0] * pair[1]))))
+}
+
+func hexByte(component) = padStart(hex(max(0, min(255, round(component * 255)))), 2, "0")
+func hexColor(components) = "#" + join(map(components, c => hexByte(c)), "")
+
+func filteredHex(value, filter) = hexColor(filtered(rgbComponents(value), filter))

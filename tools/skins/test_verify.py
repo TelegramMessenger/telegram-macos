@@ -1,0 +1,305 @@
+import importlib.machinery
+import importlib.util
+import json
+import os
+import platform
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+loader = importlib.machinery.SourceFileLoader("skin_verify", str(Path(__file__).with_name("verify")))
+verify = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(verify)
+
+PRELUDE = """
+component Label(text) { Text(text) }
+component Icon() { Image("icon") }
+component Surface() { content }
+component Separator() { Rect() }
+component Row() { Label("Title") }
+component Page() { Surface { Row() } }
+"""
+
+
+class MatrixTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.folder = self.root / "packages/Feature/Sources/Feature/Loom"
+        self.prelude = self.root / verify.coverage["PRELUDE"]
+        self.prelude.parent.mkdir(parents=True)
+        self.prelude.write_text(PRELUDE)
+        registry = dict.fromkeys(["Label", "Icon", "Surface", "Separator"])
+        settings = patch.multiple(verify, ROOT=self.root, GOLDENS=self.root / "goldens", CONTRACTS=registry)
+        settings.start()
+        self.addCleanup(settings.stop)
+
+    def screen(self, name, source, folder=None):
+        file = (folder or self.folder) / (name + ".loom")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(source)
+        return file
+
+    def screens(self):
+        screens, _ = verify.matrix()
+        return screens
+
+    def test_direct_and_nested_are_sorted_and_unique(self):
+        other = self.screen("z", 'Icon ()\nIcon()\nLabel /* gap */ ("x")')
+        nested = self.screen("a", 'component Local() { if true { Page() } }\nLocal()')
+        self.assertEqual(list(self.screens().items()), [
+            (nested, ("Label", "Surface")), (other, ("Icon", "Label"))
+        ])
+
+    def test_contract_implementation_can_call_another_contract(self):
+        self.prelude.write_text(PRELUDE.replace("Rect()", "Icon()"))
+        file = self.screen("line", "Separator()")
+        self.assertEqual(self.screens(), {file: ("Icon", "Separator")})
+
+    def test_module_scope_plain_and_qualified_imports(self):
+        self.screen("parts/icons", "component Cell() { Icon() }")
+        self.screen("parts/rows", 'import "./icons.loom"\nexport component Body() { Cell() }')
+        self.screen("labels", "component Cell() { Row() }\ncomponent Spare() { Separator() }")
+        file = self.screen("page", '''import rows from "./parts/rows.loom"
+import "./labels.loom"
+import labels from "./labels.loom"
+VStack { rows.Body() Cell() labels.Cell() }''')
+        self.screen("empty", 'import "./labels.loom"\nText("empty")')
+        self.assertEqual(self.screens(), {file: ("Icon", "Label")})
+
+    def test_host_modules_resolve_from_the_telegram_resources(self):
+        modules = self.root / verify.coverage["HOST_MODULES"]
+        self.screen("dates", "func short(t) = str(t)\ncomponent Stamp() { Icon() }", modules)
+        file = self.screen("page", 'import dates from "telegram:dates"\nVStack { Text(dates.short(1)) dates.Stamp() Row() }')
+        self.assertEqual(self.screens(), {file: ("Icon", "Label")})
+        self.screen("missing", 'import "telegram:absent"\nRow()')
+        with self.assertRaisesRegex(ValueError, "unresolved import telegram:absent"):
+            self.screens()
+
+    def test_unused_declarations_strings_comments_and_non_views(self):
+        self.screen("text", r'''let title = "Label(\"test\") and \(str("Icon()"))"
+let raw = """Separator()"""
+// Surface { Icon() }
+/* Label("x") */
+component Spare() { Page() }
+func status() = model.Icon()
+Text(title).onTap { emit("Separator()") }''')
+        self.screen("local", 'component Row() { Text("local") }\nRow()')
+        self.screen("unused.test", "Icon()")
+        self.screen("unused.mock", "Icon()")
+        self.screen("ignored", "Icon()", self.folder / ".build")
+        self.assertEqual(self.screens(), {})
+
+    def test_shared_and_cyclic_edges_terminate(self):
+        self.screen("one", 'import "./two.loom"\ncomponent A() { B() Row() }')
+        self.screen("two", 'import "./one.loom"\ncomponent B() { A() Icon() }')
+        file = self.screen("page", 'import "./one.loom"\nVStack { A() A() Row() }')
+        self.assertEqual(self.screens(), {file: ("Icon", "Label")})
+
+    def test_invalid_inputs_fail_closed(self):
+        for source, reason in [
+            ("Page {", "broken.loom:1:"),
+            ('import "./missing.loom"\nRow()', "unresolved import"),
+            ("component Icon() { Text(1) }\nIcon()", "shadows contracts Icon"),
+        ]:
+            with self.subTest(source=source):
+                self.screen("broken", source)
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.screens()
+
+    def test_conflicting_imports_cannot_hide_a_contract(self):
+        self.screen("a", "component Cell() { Icon() }")
+        self.screen("b", 'component Cell() { Text("x") }')
+        self.screen("page", 'import "./a.loom"\nimport "./b.loom"\nCell()')
+        with self.assertRaisesRegex(ValueError, "ambiguous component Cell"):
+            self.screens()
+
+    def test_share_target_can_reuse_the_same_document(self):
+        source = self.screen("shared", "Icon()")
+        link = self.folder.parent.parent / "Share/Loom"
+        link.parent.mkdir()
+        link.symlink_to(self.folder, target_is_directory=True)
+        self.assertEqual(self.screens(), {source: ("Icon",)})
+
+    def test_duplicate_screen_ids_cannot_overwrite_shots(self):
+        self.screen("same", "Page()")
+        self.screen("same", "Icon()", self.root / "packages/Other/Sources/Loom")
+        with self.assertRaisesRegex(ValueError, "duplicate screen id"):
+            self.screens()
+
+    def test_qualified_import_does_not_shadow_prelude(self):
+        self.screen("other", "component Row() { Icon() }")
+        plain = self.screen("plain", 'import parts from "./other.loom"\nRow()')
+        qualified = self.screen("qualified", 'import parts from "./other.loom"\nparts.Row()')
+        self.assertEqual(self.screens(), {plain: ("Label",), qualified: ("Icon",)})
+
+    def test_protection_follows_importer_for_tests_and_shots(self):
+        folder = self.root / "packages/LoomAppKit/Sources/LoomAppKit/Loom"
+        self.screen("part", "component Part() { Page() }", folder)
+        protected = self.screen("modal.chrome", 'import "./part.loom"\nPart()', folder)
+        ordinary = self.screen("plain", 'import "./part.loom"\nPart()', folder)
+        for file in (protected, ordinary):
+            file.with_suffix(".test.loom").touch()
+            file.with_suffix(".mock.json").touch()
+        verify.GOLDENS.mkdir()
+        verify.golden_path("child").write_text(json.dumps({"macOS": platform.mac_ver()[0].split(".")[0], "shots": {}}))
+        calls = []
+        profiles = {}
+
+        def run(command, env):
+            binary, action, file, *args = command
+            self.assertEqual(binary, "loomc-telegram")
+            if action == "export-profile":
+                self.assertNotIn("LOOM_DEVELOPER_CLI", env)
+                self.assertEqual(env["LOOM_SKIN_SOURCE"], str(self.root / "skins/child"))
+                self.assertEqual(env["LOOM_SKIN_STRICT"], "1")
+                self.assertNotIn(file, profiles)
+                profiles[file] = env.get("LOOM_SKIN_PROTECTED")
+                return 0, ""
+            self.assertNotIn("LOOM_SKIN_SOURCE", env)
+            self.assertNotIn("LOOM_SKIN_PROTECTED", env)
+            self.assertEqual(env["LOOM_DEVELOPER_CLI"], "1")
+            calls.append((action, file, profiles[args[args.index("--profile") + 1]]))
+            if action == "shot":
+                self.assertIn("--all", args)
+                (Path(args[-1]) / "day.png").write_bytes(b"fixture")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_BIN="loomc-telegram", LOOM_DEVELOPER_CLI="1", LOOM_SKIN_SOURCE="stale", LOOM_SKIN_PROTECTED="1"):
+            with patch.object(verify, "compose", return_value=([], {})), patch.object(verify, "run", side_effect=run):
+                problems = verify.verify("child", False, None, self.screens())
+        self.assertEqual(len(profiles), 2)
+        self.assertTrue(all(not folder.exists() for folder in profiles))
+        self.assertCountEqual(calls, [("test", protected, "1"), ("shot", protected, "1"),
+                                      ("test", ordinary, None), ("shot", ordinary, None)])
+        self.assertEqual(problems, ["child: shot modal.chrome/day.png new", "child: shot plain/day.png new"])
+
+    def test_parallel_screens_share_one_profile_in_a_run(self):
+        for name in ("first", "second", "third"):
+            self.screen(name, "Page()").with_suffix(".test.loom").touch()
+        exported = []
+
+        def run(command, env):
+            _, action, file, *args = command
+            if action == "export-profile":
+                exported.append(file)
+            else:
+                self.assertEqual(args[args.index("--profile") + 1], exported[-1])
+                self.assertTrue(exported[-1].parent.is_dir())
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_BIN="loomc-telegram"):
+            with patch.object(verify, "compose", return_value=([], {})), patch.object(verify, "run", side_effect=run):
+                for jobs in (1, 3):
+                    self.assertEqual(verify.verify("child", True, None, self.screens(), jobs), [])
+        self.assertEqual(len(set(exported)), 2)
+        self.assertEqual(len(exported), 2)
+        self.assertFalse(any(folder.parent.exists() for folder in exported))
+
+    def test_skins_share_one_pool_and_keep_their_own_results(self):
+        self.screen("plain", "Page()").with_suffix(".mock.loom").touch()
+        calls = []
+
+        def compose(skin):
+            return (["broken: component.Label: bad"], {}) if skin == "broken" else ([], {"chain": [skin]})
+
+        def run(command, env):
+            _, action, file, *args = command
+            if action == "export-profile":
+                return 0, ""
+            profile = Path(args[args.index("--profile") + 1])
+            calls.append(profile.parent.name)
+            (Path(args[-1]) / "day.png").write_bytes(profile.parent.name.encode())
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_BIN="loomc-telegram"):
+            with patch.object(verify, "compose", side_effect=compose), patch.object(verify, "run", side_effect=run):
+                results = verify.verify_all(["first", "broken", "second"], True, None, self.screens(), 4)
+        self.assertEqual(results, {"first": [], "broken": ["broken: component.Label: bad"], "second": []})
+        self.assertCountEqual(calls, ["first", "second"])
+        self.assertFalse(verify.golden_path("broken").exists())
+        for skin in ("first", "second"):
+            recorded = json.loads(verify.golden_path(skin).read_text())
+            self.assertEqual(recorded["chain"], [skin])
+            self.assertEqual(recorded["shots"], {"plain/day.png": verify.hashlib.sha256(skin.encode()).hexdigest()})
+
+    def test_export_failure_keeps_goldens_and_never_runs_unskinned(self):
+        self.screen("plain", "Page()").with_suffix(".mock.loom").touch()
+        verify.GOLDENS.mkdir()
+        path = verify.golden_path("child")
+        path.write_text("original")
+        with patch.dict(os.environ, LOOM_BIN="loomc-telegram"):
+            with patch.object(verify, "compose", return_value=([], {})), patch.object(verify, "run", return_value=(1, "failed")) as run:
+                problems = verify.verify("child", True, None, self.screens())
+        self.assertIn("cannot export", problems[0])
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(path.read_text(), "original")
+
+    def test_reference_profiles_keep_their_own_resources(self):
+        root = self.root / "prior"
+        (root / "skins/child").mkdir(parents=True)
+        (root / "skins/child/manifest.json").touch()
+        for name in ("one", "two"):
+            screen = self.screen(name, "Page()")
+            screen.with_suffix(".mock.json").touch()
+            self.screen(name, "Page()", root / self.folder.relative_to(self.root)).with_suffix(".mock.json").touch()
+        profiles = {}
+        calls = []
+
+        def run(command, env):
+            _, action, file, *args = command
+            if action == "export-profile":
+                profiles[file] = Path(env["LOOM_SKIN_SOURCE"]).parents[1]
+                return 0, ""
+            profile = args[args.index("--profile") + 1]
+            base = profiles[profile]
+            self.assertEqual(base, args[args.index("--repo") + 1])
+            self.assertTrue(file.is_relative_to(base))
+            if base == root:
+                self.assertTrue(Path(env["LOOM_LAYOUT_RESOURCES"]).is_relative_to(root))
+            self.assertNotIn("LOOM_SKIN_SOURCE", env)
+            calls.append(base)
+            (Path(args[-1]) / "day.png").write_bytes(b"fixture")
+            (Path(args[-1]) / "day.png.layout").write_text("[]")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_BIN="loomc-telegram"), patch.object(verify, "base_tree", return_value=root):
+            with patch.object(verify, "compose", return_value=([], {})), patch.object(verify, "run", side_effect=run):
+                results = verify.verify_all(["child"], True, None, self.screens(), base="beta")
+        self.assertEqual(results, {"child": []})
+        self.assertCountEqual(profiles.values(), [self.root, root])
+        self.assertCountEqual(calls, [self.root, root] * 2)
+
+    def test_pixel_only_requires_two_trees_and_a_successful_comparison(self):
+        before, after = "a" * 64, "b" * 64
+        self.assertIn("unavailable", verify.explain_pixels(before, after))
+        verify.tree_cache(before).parent.mkdir(parents=True)
+        for digest in (before, after):
+            verify.tree_cache(digest).write_text("[]")
+        with patch.dict(os.environ, LOOM_BIN="loomc-telegram"), patch.object(verify, "run") as run:
+            run.return_value = (1, "")
+            self.assertIn("failed", verify.explain_pixels(before, after))
+            run.return_value = (0, '{"changes":[]}')
+            self.assertIn("pixels only", verify.explain_pixels(before, after))
+            run.return_value = (0, '{"changes":[{"incomplete":true}]}')
+            self.assertIn("incomplete", verify.explain_pixels(before, after))
+
+    @patch("runpy.run_path", return_value={"test_contracts": lambda: []})
+    def test_empty_shot_keeps_goldens(self, pack):
+        self.screen("plain", "Page()").with_suffix(".mock.loom").touch()
+        verify.GOLDENS.mkdir()
+        path = verify.golden_path("builtin")
+        path.write_text("original")
+        with patch.dict(os.environ, LOOM_BIN="loomc-telegram"):
+            with patch.object(verify, "run", return_value=(0, "")) as run:
+                problems = verify.verify("builtin", True, None, self.screens())
+        self.assertNotIn("--profile", run.call_args.args[0])
+        self.assertEqual(problems, ["plain: loom shot produced no images"])
+        pack.assert_called_once_with(str(self.root / "skins/pack.py"))
+        self.assertEqual(path.read_text(), "original")
+
+
+if __name__ == "__main__":
+    unittest.main()

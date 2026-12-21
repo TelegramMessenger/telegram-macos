@@ -1,0 +1,8 @@
+func agentInitial(name) = name == "" ? "" : upper(substring(name, 0, 1))
+
+component AgentIcon(image, name, side, ready) {
+    ZStack {
+        AgentInitialTile(initial: agentInitial(name), side: side).opacity(ready == true ? 0 : 1)
+        Icon(name: image, size: side)
+    }.frame(width: side, height: side).accessibility(role: "none")
+}

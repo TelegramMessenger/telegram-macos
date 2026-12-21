@@ -1,58 +1,45 @@
 import AVFoundation
 import CoreImage
 
-private final class StoryVideoNoteInstruction: NSObject, AVVideoCompositionInstructionProtocol {
+final class StoryVideoInstruction: NSObject, AVVideoCompositionInstructionProtocol {
     let timeRange: CMTimeRange
     let enablePostProcessing = false
     let containsTweening = true
     let passthroughTrackID = kCMPersistentTrackID_Invalid
     let requiredSourceTrackIDs: [NSValue]?
-    let base: CMPersistentTrackID
-    let note: CMPersistentTrackID?
-    let baseTransform: CGAffineTransform
-    let noteTransform: CGAffineTransform
-    let renderBase: (CIImage, Double, StoryCreationVideoNote.Frame?) -> CIImage
-    let notePlacement: StoryCreationVideoNote.Placement
+    let base: CMPersistentTrackID?
+    let render: (AVAsynchronousVideoCompositionRequest, CVPixelBuffer?) -> CIImage?
 
-    init(range: CMTimeRange, base: CMPersistentTrackID, note: CMPersistentTrackID?, baseTransform: CGAffineTransform, noteTransform: CGAffineTransform, notePlacement: StoryCreationVideoNote.Placement, renderBase: @escaping (CIImage, Double, StoryCreationVideoNote.Frame?) -> CIImage) {
-        timeRange = range
+    init(timeRange: CMTimeRange, base: CMPersistentTrackID? = nil, trackIDs: [CMPersistentTrackID],
+         render: @escaping (AVAsynchronousVideoCompositionRequest, CVPixelBuffer?) -> CIImage?) {
+        self.timeRange = timeRange
         self.base = base
-        self.note = note
-        self.baseTransform = baseTransform
-        self.noteTransform = noteTransform
-        self.notePlacement = notePlacement
-        self.renderBase = renderBase
-        requiredSourceTrackIDs = ([base] + (note.map { [$0] } ?? [])).map { NSNumber(value: $0) }
+        self.requiredSourceTrackIDs = trackIDs.map { NSNumber(value: $0) }
+        self.render = render
     }
 }
 
-final class StoryVideoNoteCompositor: NSObject, AVVideoCompositing {
+class StoryVideoCompositor: NSObject, AVVideoCompositing {
     private let context = CIContext()
     private let format = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
     var sourcePixelBufferAttributes: [String: Any]? { format }
     var requiredPixelBufferAttributesForRenderContext: [String: Any] { format }
+    var errorDomain: String { "StoryVideoNote" }
 
     func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
 
     func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
-        guard let instruction = request.videoCompositionInstruction as? StoryVideoNoteInstruction,
-              let source = request.sourceFrame(byTrackID: instruction.base),
-              let target = request.renderContext.newPixelBuffer() else {
-            request.finish(with: NSError(domain: "StoryVideoNote", code: 1))
+        let instruction = request.videoCompositionInstruction as? StoryVideoInstruction
+        let source = instruction?.base.flatMap { request.sourceFrame(byTrackID: $0) }
+        guard let instruction, instruction.base == nil || source != nil,
+              let output = request.renderContext.newPixelBuffer(),
+              let image = instruction.render(request, source) else {
+            request.finish(with: NSError(domain: errorDomain, code: 1))
             return
         }
-        let note = instruction.note.flatMap { request.sourceFrame(byTrackID: $0) }.map {
-            StoryCreationVideoNote.Frame(image: upright($0, transform: instruction.noteTransform), placement: instruction.notePlacement)
-        }
-        let image = instruction.renderBase(upright(source, transform: instruction.baseTransform), request.compositionTime.seconds, note)
         let bounds = CGRect(origin: .zero, size: request.renderContext.size)
-        context.render(image, to: target, bounds: bounds, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-        request.finish(withComposedVideoFrame: target)
-    }
-
-    private func upright(_ buffer: CVPixelBuffer, transform: CGAffineTransform) -> CIImage {
-        let image = CIImage(cvPixelBuffer: buffer).transformed(by: transform)
-        return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+        context.render(image, to: output, bounds: bounds, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        request.finish(withComposedVideoFrame: output)
     }
 }
 
@@ -167,20 +154,18 @@ struct StoryCreationVideoNote {
         return cache.frame?.image.map { Frame(image: $0, placement: timing.placement ?? .init()) }
     }
 
-    func compose(base: AVAsset, range: ClosedRange<Double>, zoom: CGFloat, offset: CGPoint, framing: StoryCreationFraming? = nil, enhance: CGFloat,
-                 link: StoryCreationLink?, colors: StoryCreationColorSettings?, canvas: (any StoryCanvasEdits)? = nil, soundtrack: StoryCreationAudioTrack? = nil) -> StoryVideoComposition? {
+    func compose(base: AVAsset, range: ClosedRange<Double>, adjustments: StoryCreationDrafts.Adjustments = .init(),
+                 canvas: (any StoryCanvasEdits)? = nil, soundtrack: StoryCreationAudioTrack? = nil) -> StoryVideoComposition? {
         guard timing.isValid,
               let baseTrack = base.tracks(withMediaType: .video).first else { return nil }
         let dualVideo = timing.dualVideo
         let orientedSize = CGRect(origin: .zero, size: baseTrack.naturalSize).applying(baseTrack.preferredTransform).standardized.size
         let dualProcessor = dualVideo.flatMap {
-            StoryCreationRendering.dualVideoFrameProcessor(video: $0, sourceSize: orientedSize, zoom: zoom, offset: offset,
-                                                            framing: framing, enhance: enhance, link: link, colors: colors, canvas: canvas)
+            StoryCreationRendering.dualVideoFrameProcessor(video: $0, sourceSize: orientedSize, adjustments: adjustments, canvas: canvas)
         }
         let asset = AVMutableComposition()
         guard let baseLayer = asset.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              let processor = dualProcessor?.processor ?? StoryCreationRendering.videoFrameProcessor(size: orientedSize, zoom: zoom, offset: offset,
-                framing: framing, enhance: enhance, link: link, colors: colors, canvas: canvas) else { return nil }
+              let processor = dualProcessor?.processor ?? StoryCreationRendering.videoFrameProcessor(size: orientedSize, adjustments: adjustments, canvas: canvas) else { return nil }
         let start = CMTime(seconds: range.lowerBound, preferredTimescale: 600)
         let end = CMTime(seconds: range.upperBound, preferredTimescale: 600)
         let sourceRange = CMTimeRangeGetIntersection(baseTrack.timeRange, otherRange: CMTimeRange(start: start, end: end))
@@ -213,7 +198,7 @@ struct StoryCreationVideoNote {
         }
 
         let output = AVMutableVideoComposition()
-        output.customVideoCompositorClass = StoryVideoNoteCompositor.self
+        output.customVideoCompositorClass = StoryVideoCompositor.self
         output.frameDuration = CMTime(value: 1, timescale: 30)
         output.renderSize = processor.size
         let noteEndTime = noteOffset + noteDuration
@@ -222,18 +207,32 @@ struct StoryCreationVideoNote {
         let insetTimeOffset = startTime - timing.start + timing.trimStart
         output.instructions = [(CMTime.zero, noteOffset, false), (noteOffset, noteEndTime, true), (noteEndTime, sourceRange.duration, false)].compactMap { from, to, includesNote in
             guard to > from else { return nil }
-            return StoryVideoNoteInstruction(range: CMTimeRange(start: from, end: to), base: baseLayer.trackID,
-                note: includesNote ? noteID : nil, baseTransform: baseTrack.preferredTransform, noteTransform: noteTransform, notePlacement: timing.placement ?? .init(), renderBase: { image, time, note in
-                    if let dualProcessor {
-                        return dualProcessor.render(main: image, inset: note?.image, at: time + startTime - baseStart,
-                                                    sourceTime: time + startTime, insetTime: time + insetTimeOffset,
-                                                    placement: timing.placement ?? .init())
-                    }
-                    return processor.render(image, time + startTime, note)
-                })
+            let base = baseLayer.trackID
+            let baseTransform = baseTrack.preferredTransform
+            let inset = includesNote ? noteID : nil
+            let insetTransform = noteTransform
+            let placement = timing.placement ?? .init()
+            return StoryVideoInstruction(timeRange: CMTimeRange(start: from, end: to), base: base, trackIDs: [base] + (inset.map { [$0] } ?? [])) { request, source in
+                guard let source else { return nil }
+                let main = Self.upright(source, transform: baseTransform)
+                let note = inset.flatMap { request.sourceFrame(byTrackID: $0) }.map {
+                    Frame(image: Self.upright($0, transform: insetTransform), placement: placement)
+                }
+                let time = request.compositionTime.seconds
+                if let dualProcessor {
+                    return dualProcessor.render(main: main, inset: note?.image, at: time + startTime - baseStart,
+                                                sourceTime: time + startTime, insetTime: time + insetTimeOffset, placement: placement)
+                }
+                return processor.render(main, time + startTime, note)
+            }
         }
         return StoryVideoComposition(asset: asset, video: output, originalAudio: originalAudio,
             soundtrackLevels: soundtrack?.insert(in: asset, storyRange: sourceRange.start.seconds...sourceRange.end.seconds) ?? [:])
+    }
+
+    private static func upright(_ buffer: CVPixelBuffer, transform: CGAffineTransform) -> CIImage {
+        let image = CIImage(cvPixelBuffer: buffer).transformed(by: transform)
+        return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
     }
 
     static func insertAudio(from asset: AVAsset, range: CMTimeRange, in composition: AVMutableComposition, at time: CMTime) -> [AVCompositionTrack] {

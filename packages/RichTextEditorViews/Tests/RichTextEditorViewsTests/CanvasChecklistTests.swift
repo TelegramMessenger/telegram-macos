@@ -1,15 +1,12 @@
-#if canImport(AppKit)
 import AppKit
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
-/// Checklist list type: a `.checklist` marker with a per-item `checked` state (Core), rendered as a
-/// ☐/☑ marker, toggled by tapping the checkbox or `toggleChecklistItem()`.
 @available(macOS 12, *)
 final class CanvasChecklistTests: AppKitTestCase {
-    private func seeded() -> (DocumentCanvasView, NSWindow) {
-        let v = DocumentCanvasView()
+    private func seeded() -> (DocumentCanvasSession, NSWindow) {
+        let v = DocumentCanvasSession()
         v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "task one")]))], width: 400)
         let win = hostInWindow(v); v.layoutSubtreeIfNeeded()
         return (v, win)
@@ -88,4 +85,3 @@ final class CanvasChecklistTests: AppKitTestCase {
         XCTAssertEqual(back, m, "the new checked field round-trips (and is omitted/nil for bullet/ordered)")
     }
 }
-#endif

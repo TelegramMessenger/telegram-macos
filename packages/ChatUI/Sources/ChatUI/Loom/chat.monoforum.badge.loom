@@ -1,0 +1,41 @@
+import text
+
+func topicTab(t) = t.unreadCount == nil ? t : [
+    ...t, "label": t.title ?? t.peerTitle, "avatar": t.title == nil,
+    "unread": t.unreadCount > 0 ? ["count": t.unreadCount, "muted": t.muted, "monochrome": t.monochrome] : nil
+]
+
+func monoforumUnreadLabel(unread, label) {
+    let size = text.measure(label, ["size": 12, "weight": "medium"])
+    return ["text": label, "w": size[0], "h": size[1], "muted": unread.muted, "monochrome": unread.monochrome]
+}
+
+func monoforumUnread(unread) = unread == nil || unread.count == nil ? unread : monoforumUnreadLabel(unread, formatCompactNumber(unread.count) ?? "")
+
+component MonoforumBadge(tab, id, iconEnd = nil, scale = 1) {
+    let vertical = iconEnd != nil
+    let unread = monoforumUnread(tab.unread)
+    let pinned = tab.pinnedIndex != nil
+    let locked = vertical && tab.closed
+    if unread != nil || pinned || locked {
+        let height = unread != nil ? unread.h + 5 : 18
+        let width = unread != nil ? max(height, unread.w + 8) : pinned && locked ? 35 : 21
+        let x = vertical ? iconEnd - floor(scale * width / 2) / scale - 4 : 5
+        let fill = unread == nil ? "badgeMuted" : !unread.muted ? "badgeAccent" : vertical ? "badgePrimary" : "badgeSecondary"
+        Surface(role: .card, shape: .capsule) {
+            Surface(role: fill, shape: .capsule) {
+                if unread != nil {
+                    Label(unread.text, role: scale == 1 ? .calloutStrongSmooth : .calloutStrong, tone: unread.muted && !unread.monochrome ? .onColor : .onAccent)
+                        .lineLimit(1).textAlign(.center).frame(width: unread.w, height: unread.h).accessibility(role: "none")
+                } else {
+                    HStack(spacing: 1) {
+                        if pinned { Icon("icon.monoforumPin", role: .onBadge).frame(width: 13, height: 12) }
+                        if locked { Icon("icon.monoforumLock", role: .onBadge).frame(width: 13, height: 12) }
+                    }.layoutDirection(.leftToRight)
+                }
+            }.frame(width: width - 2, height: height - 2)
+        }.frame(width: width, height: height)
+            .margin(leading: x, top: vertical ? 3 : 0).offset(y: vertical ? 0 : -2).id(id)
+            .accessibility(role: "none").hitThrough()
+    }
+}

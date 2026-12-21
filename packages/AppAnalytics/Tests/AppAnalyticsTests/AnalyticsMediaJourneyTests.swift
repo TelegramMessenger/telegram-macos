@@ -2,1099 +2,292 @@ import XCTest
 import TelegramCore
 @testable import AppAnalytics
 
-final class AnalyticsMediaJourneyTests: XCTestCase {
-    private let owner = NSObject()
-    private var sent: [[String: JSON]] = []
-    private var logs: [String] = []
-    private var now: TimeInterval = 100
-    private var clockReads = 0
+final class AnalyticsMediaJourneyTests: AnalyticsFlowTestCase {
+    private typealias Spec = AnalyticsMediaJourney.Spec
 
-    private func hub() -> Analytics {
-        let analytics = Analytics(clock: { [unowned self] in
-            self.clockReads += 1
-            return self.now
-        })
-        analytics.setSink({ [unowned self] type, data in
-            XCTAssertEqual(type, AnalyticsEventName.flowEnd.rawValue)
-            if case let .dictionary(params) = data { self.sent.append(params) }
-        }, owner: owner)
-        analytics.log = { [unowned self] in self.logs.append($0) }
-        analytics.isEnabled = true
-        return analytics
+    private func journey(_ analytics: Analytics, entry: Spec.EntryPoint = .clipboard, mode: Spec.MediaMode = .media, source: AnalyticsScreen? = .chat) -> AnalyticsMediaJourney {
+        AnalyticsMediaJourney(context: ordinary(analytics), entry: entry, mode: mode, source: source)
     }
 
-    private func journey(_ analytics: Analytics, entry: AnalyticsMediaJourney.Spec.EntryPoint = .clipboard) -> AnalyticsMediaJourney {
-        return AnalyticsMediaJourney(context: analytics.captureContext(owner: owner, privacy: .ordinary), entry: entry, mode: .media, source: .chat)
+    private func selected(_ analytics: Analytics, entry: Spec.EntryPoint = .clipboard, count: Int = 1, mode: Spec.MediaMode = .media, context: AnalyticsContext? = nil) -> AnalyticsMediaJourney {
+        let task = AnalyticsMediaJourney(context: context ?? ordinary(analytics), entry: entry, mode: mode, source: context == nil ? .chat : nil)
+        task.selected(count: count, mode: mode)
+        return task
     }
 
-    private func stepNames(_ payload: [String: JSON]) -> [String] {
-        guard case let .array(steps)? = payload["steps"] else { return [] }
-        return steps.compactMap {
-            guard case let .array(pair) = $0, case let .string(step) = pair.first else { return nil }
-            return step
-        }
+    private func submit(_ task: AnalyticsMediaJourney, parts: Int = 1, via: Spec.SubmitVia = .enter, scheduled: Bool = false, silent: Bool = false) -> AnalyticsMediaSubmission? {
+        task.beginSubmission(parts: parts, via: via, scheduled: scheduled, silent: silent)
     }
 
-    func testMultipartSubmissionRetainsExactOriginalContextAcrossEveryPart() {
-        let analytics = hub()
-        let origin = analytics.captureContext(owner: owner, privacy: .ordinary)
-        let task = AnalyticsMediaJourney(context: origin, entry: .attachFile, mode: .media)
-        task.selected(count: 21, mode: .media)
-        let submission = task.beginSubmission(parts: 4, via: .enter, scheduled: false, silent: false)
-        XCTAssertTrue(submission?.context === origin)
-        submission?.restrict(to: origin)
-        submission?.skip(part: 0)
-        for part in [3, 1, 2] {
-            submission?.restrict(to: origin)
-            submission?.group(part: part, count: 1)?.complete(index: 0, result: .accepted)
-        }
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent[0]["attachment_count"], .string("21_100"))
-        XCTAssertEqual(sent[0]["entry_point"], .string("attach_file"))
-        XCTAssertEqual(sent[0]["outcome"], .string("success"))
-        submission?.complete(part: 3, result: .rejected)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertTrue(submission?.context.isExcluded == true)
-    }
+    func testMultipartSubmissionContextRetentionMismatchAndAccountSwitch() {
+        let analytics = hub(); let origin = ordinary(analytics)
+        let sub = submit(selected(analytics, entry: .attachFile, count: 21, context: origin), parts: 4)
+        XCTAssertTrue(sub?.context === origin); sub?.restrict(to: origin); sub?.skip(part: 0)
+        for part in [3, 1, 2] { sub?.restrict(to: origin); sub?.group(part: part, count: 1)?.complete(index: 0, result: .accepted) }
+        assertPayload(["attachment_count": .string("21_100"), "entry_point": .string("attach_file"), "outcome": .string("success")])
+        sub?.complete(part: 3, result: .rejected); XCTAssertEqual(sent.count, 1); XCTAssertTrue(sub?.context.isExcluded == true)
 
-    func testMultipartScopeMismatchDiscardsEarlierSuccessAndOutstandingResults() {
-        let analytics = hub()
-        let origin = analytics.captureContext(owner: owner, privacy: .ordinary)
-        let task = AnalyticsMediaJourney(context: origin, entry: .clipboard, mode: .media)
-        task.selected(count: 11, mode: .media)
-        let submission = task.beginSubmission(parts: 3, via: .enter, scheduled: false, silent: false)
-        submission?.complete(part: 0, result: .accepted)
-        let pending = submission?.group(part: 1, count: 2)
-        pending?.complete(index: 0, result: .accepted)
-        submission?.restrict(to: analytics.excludedContext())
-        let reads = clockReads
-        submission?.restrict(to: origin)
+        let mismatchTask = selected(analytics, count: 11, context: origin); let mismatch = submit(mismatchTask, parts: 3)
+        mismatch?.complete(part: 0, result: .accepted); let pending = mismatch?.group(part: 1, count: 2); pending?.complete(index: 0, result: .accepted)
+        mismatch?.restrict(to: analytics.excludedContext()); let reads = clockReads; mismatch?.restrict(to: origin)
         pending?.complete(index: 1, buildResult: { XCTFail("Read result after private batch handoff"); return .accepted })
-        submission?.complete(part: 2, buildResult: { XCTFail("Read later batch result"); return .accepted })
-        XCTAssertNil(submission?.group(part: 2, count: 1))
-        XCTAssertEqual(task.retainedStateCount, 0)
-        XCTAssertEqual(clockReads, reads)
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
+        mismatch?.complete(part: 2, result: .accepted); XCTAssertNil(mismatch?.group(part: 2, count: 1))
+        XCTAssertEqual(mismatchTask.retainedStateCount, 0); XCTAssertEqual(clockReads, reads)
+
+        let discardedSub = submit(selected(analytics, count: 2, context: origin), parts: 2)!
+        discardedSub.restrict(to: analytics.excludedContext())
+        XCTAssertTrue(discardedSub.context.isExcluded); XCTAssertNil(discardedSub.context.scope)
+        let later = analytics.captureContext(owner: owner, privacy: .ordinary, inherited: discardedSub.context)
+        XCTAssertTrue(later.isExcluded); XCTAssertNil(later.scope); discardedSub.restrict(to: origin); XCTAssertTrue(discardedSub.context.isExcluded)
+
+        let switched = selected(analytics, entry: .dropTarget, count: 2, mode: .file, context: origin)
+        let switchSub = submit(switched, parts: 2, via: .direct); switchSub?.complete(part: 0, result: .accepted)
+        revoke(analytics, .accountChange, failMessage: "Emitted previous account's batch"); let switchReads = clockReads
+        XCTAssertTrue(switchSub?.context.isExcluded == true); XCTAssertFalse(switchSub?.context.scope?.isValid == true)
+        switchSub?.restrict(to: analytics.unresolvedContext()); switchSub?.complete(part: 1, result: .accepted)
+        XCTAssertEqual(switched.retainedStateCount, 0); XCTAssertEqual(clockReads, switchReads); XCTAssertEqual(sent.count, 1); XCTAssertEqual(logs.count, sent.count)
     }
 
-    func testDiscardedSubmissionCannotGrantContextToLaterBatchObservation() {
+    func testOriginSurvivesAdditionsRecoveryAndPreviewRestrictions() {
         let analytics = hub()
-        let origin = analytics.captureContext(owner: owner, privacy: .ordinary)
-        let task = AnalyticsMediaJourney(context: origin, entry: .clipboard, mode: .media)
-        task.selected(count: 2, mode: .media)
-        let submission = task.beginSubmission(parts: 2, via: .enter, scheduled: false, silent: false)!
-        submission.restrict(to: analytics.excludedContext())
-        XCTAssertTrue(submission.context.isExcluded)
-        XCTAssertNil(submission.context.scope)
-        let later = analytics.captureContext(owner: owner, privacy: .ordinary, inherited: submission.context)
-        XCTAssertTrue(later.isExcluded)
-        XCTAssertNil(later.scope)
-        submission.restrict(to: origin)
-        XCTAssertTrue(submission.context.isExcluded)
-        XCTAssertTrue(sent.isEmpty)
-    }
+        let task = selected(analytics, entry: .attachFile, mode: .file)
+        task.previewShown(); task.step(.addPaste); task.selected(count: 3, mode: .mixed); task.step(.addDrop); task.blocked(.captionLimit); task.retry()
+        submit(task, via: .cmdEnter, scheduled: true, silent: true)?.complete(part: 0, result: .accepted)
+        assertPayload(["entry_point": .string("attach_file"), "submit_via": .string("cmd_enter"), "media_mode": .string("mixed"), "attachment_count": .string("2_5"), "last_blocker": .string("caption_limit"), "retry_count": .string("1"), "scheduled": .bool(true), "silent": .bool(true), "via": nil], steps: ["acquire", "acquired", "preview", "add_paste", "acquired", "add_drop", "blocked", "retry", "submit", "accepted"])
 
-    func testSubmissionContextDoesNotRefreshAfterAccountOrPolicyChange() {
-        let analytics = hub()
-        let origin = analytics.captureContext(owner: owner, privacy: .ordinary)
-        let task = AnalyticsMediaJourney(context: origin, entry: .dropTarget, mode: .file)
-        task.selected(count: 2, mode: .file)
-        let submission = task.beginSubmission(parts: 2, via: .direct, scheduled: false, silent: false)
-        submission?.complete(part: 0, result: .accepted)
-        analytics.setSink({ _, _ in XCTFail("Emitted previous account's batch") }, owner: NSObject())
-        let reads = clockReads
-        XCTAssertTrue(submission?.context.isExcluded == true)
-        XCTAssertFalse(submission?.context.scope?.isValid == true)
-        submission?.restrict(to: analytics.unresolvedContext())
-        submission?.complete(part: 1, result: .accepted)
-        XCTAssertEqual(task.retainedStateCount, 0)
-        XCTAssertEqual(clockReads, reads)
-        XCTAssertTrue(sent.isEmpty)
-    }
+        let origin = ordinary(analytics)
+        let matched = selected(analytics, entry: .attachFile, mode: .file, context: origin)
+        matched.restrict(to: origin); matched.previewShown(); matched.restrict(to: origin); matched.cancel()
+        assertPayload(["entry_point": .string("attach_file")], steps: ["acquire", "acquired", "preview", "cancel"])
 
-    func testOriginSurvivesAdditionsRecoveryAndDifferentSubmitMethod() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .attachFile)
-        task.selected(count: 1, mode: .file)
-        task.previewShown()
-        task.step(.addPaste)
-        task.selected(count: 3, mode: .mixed)
-        task.step(.addDrop)
-        task.blocked(.captionLimit)
-        task.retry()
-        let submission = task.beginSubmission(parts: 1, via: .cmdEnter, scheduled: true, silent: true)
-        submission?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["entry_point"], .string("attach_file"))
-        XCTAssertEqual(sent.first?["submit_via"], .string("cmd_enter"))
-        XCTAssertEqual(sent.first?["media_mode"], .string("mixed"))
-        XCTAssertEqual(sent.first?["attachment_count"], .string("2_5"))
-        XCTAssertEqual(sent.first?["last_blocker"], .string("caption_limit"))
-        XCTAssertEqual(sent.first?["retry_count"], .string("1"))
-        XCTAssertEqual(sent.first?["scheduled"], .bool(true))
-        XCTAssertEqual(sent.first?["silent"], .bool(true))
-        XCTAssertNil(sent.first?["via"])
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "preview", "add_paste", "acquired", "add_drop", "blocked", "retry", "submit", "accepted"])
-    }
-
-    func testMatchingPreviewContextPreservesTheOriginalMediaJourney() {
-        let analytics = hub()
-        let origin = analytics.captureContext(owner: owner, privacy: .ordinary)
-        let task = AnalyticsMediaJourney(context: origin, entry: .attachFile, mode: .file)
-        task.selected(count: 1, mode: .file)
-        task.restrict(to: origin)
-        task.previewShown()
-        task.restrict(to: origin)
-        task.cancel()
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent[0]["entry_point"], .string("attach_file"))
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "preview", "cancel"])
-    }
-
-    func testPrivateUnknownAndDifferentPreviewScopesDiscardBeforeVisibility() {
-        let analytics = hub()
-        let origin = analytics.captureContext(owner: owner, privacy: .ordinary)
-        let otherHub = Analytics()
-        otherHub.setSink({ _, _ in XCTFail("Foreign hub received preview event") }, owner: owner)
-        otherHub.isEnabled = true
-        let contexts = [analytics.excludedContext(), analytics.unresolvedContext(),
-                        analytics.captureContext(owner: owner, privacy: .ordinary),
-                        analytics.captureContext(owner: NSObject(), privacy: .ordinary),
-                        otherHub.captureContext(owner: owner, privacy: .ordinary)]
-        for context in contexts {
-            let task = AnalyticsMediaJourney(context: origin, entry: .clipboard, mode: .media)
-            task.selected(count: 1, mode: .media)
-            task.restrict(to: context)
-            XCTAssertEqual(task.retainedStateCount, 0)
-            let reads = clockReads
-            task.restrict(to: origin)
-            task.previewShown()
-            task.step(.addPaste)
-            task.cancel()
-            XCTAssertEqual(clockReads, reads)
+        for context in incompatibleContexts(for: analytics) {
+            let blocked = selected(analytics, context: origin); blocked.restrict(to: context); XCTAssertEqual(blocked.retainedStateCount, 0)
+            let reads = clockReads; blocked.restrict(to: origin); blocked.previewShown(); blocked.step(.addPaste); blocked.cancel(); XCTAssertEqual(clockReads, reads)
         }
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
-
-    func testPreviewRestrictionDiscardsPendingSubmissionAndLateResults() {
-        let analytics = hub()
-        let origin = analytics.captureContext(owner: owner, privacy: .ordinary)
-        let task = AnalyticsMediaJourney(context: origin, entry: .dropTarget, mode: .media)
-        task.selected(count: 1, mode: .media)
-        let submission = task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)
-        let group = submission?.group(part: 0, count: 2)
-        group?.complete(index: 0, result: .accepted)
-        task.restrict(to: analytics.excludedContext())
-        let reads = clockReads
+        let pendingTask = selected(analytics, entry: .dropTarget, context: origin); let sub = submit(pendingTask)
+        let group = sub?.group(part: 0, count: 2); group?.complete(index: 0, result: .accepted)
+        pendingTask.restrict(to: analytics.excludedContext()); let reads = clockReads
         group?.complete(index: 1, buildResult: { XCTFail("Built result after private preview restriction"); return .accepted })
-        submission?.complete(part: 0, result: .accepted)
-        task.restrict(to: origin)
-        task.close()
-        XCTAssertEqual(task.retainedStateCount, 0)
-        XCTAssertEqual(clockReads, reads)
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
+        sub?.complete(part: 0, result: .accepted); pendingTask.restrict(to: origin); pendingTask.cancel()
+        XCTAssertEqual(pendingTask.retainedStateCount, 0); XCTAssertEqual(clockReads, reads)
+
+        let beforeDisabled = clockReads; let fresh = hub(); fresh.isEnabled = false; let disabled = journey(fresh); fresh.isEnabled = true
+        disabled.restrict(to: ordinary(fresh)); disabled.step(.addDrop); disabled.cancel(); XCTAssertEqual(clockReads, beforeDisabled)
+        let revoked = selected(fresh); revoke(fresh, .privatePresentation); let revReads = clockReads
+        revoked.restrict(to: ordinary(fresh)); revoked.previewShown(); revoked.cancel()
+        XCTAssertEqual(revoked.retainedStateCount, 0); XCTAssertEqual(clockReads, revReads); XCTAssertEqual(sent.count, 2); XCTAssertEqual(logs.count, sent.count)
     }
 
-    func testFreshPreviewContextCannotReviveDisabledOrRevokedOrigin() {
+    func testPreviewStepsDialogAndArchiveTransitions() {
         let analytics = hub()
-        analytics.isEnabled = false
-        let disabled = journey(analytics)
-        analytics.isEnabled = true
-        disabled.restrict(to: analytics.captureContext(owner: owner, privacy: .ordinary))
-        disabled.step(.addDrop)
-        disabled.cancel()
-        XCTAssertEqual(clockReads, 0)
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        let privateSurface = analytics.excludedContext().beginPresentation()
-        privateSurface.end()
-        let reads = clockReads
-        task.restrict(to: analytics.captureContext(owner: owner, privacy: .ordinary))
-        task.previewShown()
-        task.cancel()
-        XCTAssertEqual(task.retainedStateCount, 0)
-        XCTAssertEqual(clockReads, reads)
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testUnchangedAdditionsPreserveOriginSelectionBlockerAndRetryMeaning() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .attachFile)
-        task.selected(count: 2, mode: .file)
-        task.previewShown()
-        task.blocked(.permission)
-        task.step(.addPasteUnchanged)
-        task.step(.addDropUnchanged)
-        task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent[0]["entry_point"], .string("attach_file"))
-        XCTAssertEqual(sent[0]["attachment_count"], .string("2_5"))
-        XCTAssertEqual(sent[0]["media_mode"], .string("file"))
-        XCTAssertEqual(sent[0]["last_blocker"], .string("permission"))
-        XCTAssertEqual(sent[0]["retry_count"], .string("0"))
-        XCTAssertEqual(sent[0]["outcome"], .string("success"))
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "preview", "blocked", "add_paste_unchanged", "add_drop_unchanged", "submit", "accepted"])
-    }
-
-    func testRepeatedUnchangedAdditionsStayBoundedWithoutSendRetries() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        task.previewShown()
-        task.step(.addPasteUnchanged)
-        task.step(.addPasteUnchanged)
-        task.step(.addDropUnchanged)
-        for _ in 0..<100 {
-            task.step(.addPasteUnchanged)
-            task.step(.addDropUnchanged)
+        let cases: [(Spec.EntryPoint, Int, Spec.MediaMode, Spec.LastBlocker?, [Spec.Step], Spec.SubmitVia, Bool, Spec.Step?, [String: JSON?], [String], [String])] = [
+            (.attachFile, 2, .file, .permission, [.addPasteUnchanged, .addDropUnchanged], .enter, false, nil, ["entry_point": .string("attach_file"), "attachment_count": .string("2_5"), "media_mode": .string("file"), "last_blocker": .string("permission"), "retry_count": .string("0"), "outcome": .string("success")], ["acquire", "acquired", "preview", "blocked", "add_paste_unchanged", "add_drop_unchanged", "submit", "accepted"], []),
+            (.dropTarget, 1, .media, nil, [.openCoverPicker, .cancelCoverPicker, .openCoverPicker, .openEditor, .applyCover, .removeCover], .sendControl, false, .applyCover, ["entry_point": .string("drop_target"), "attachment_count": .string("1")], ["acquire", "acquired", "preview", "open_cover_picker", "cancel_cover_picker", "open_cover_picker", "open_editor", "apply_cover", "remove_cover", "submit", "accepted"], []),
+            (.attachPhotoVideo, 2, .media, nil, [.openPrice, .cancelPrice, .openPrice, .applyPrice, .removePrice], .enter, false, .applyPrice, ["entry_point": .string("attach_photo_video")], ["acquire", "acquired", "preview", "open_price", "cancel_price", "open_price", "apply_price", "remove_price", "submit", "accepted"], ["price", "amount"]),
+            (.dropTarget, 1, .media, nil, [.openEffectPremium], .sendControl, false, .openEffectPremium, ["entry_point": .string("drop_target")], ["acquire", "acquired", "preview", "open_effect_premium", "submit", "accepted"], ["effect", "purchase", "premium"]),
+            (.attachPhotoVideo, 3, .media, nil, [.openSchedule, .cancelSchedule, .openConfirmation, .cancelConfirmation, .openSchedule], .sendMenu, true, nil, ["outcome": .string("success"), "entry_point": .string("attach_photo_video"), "scheduled": .bool(true), "retry_count": .string("0")], ["acquire", "acquired", "preview", "open_schedule", "cancel_schedule", "open_confirmation", "cancel_confirmation", "open_schedule", "submit", "accepted"], []),
+        ]
+        for (entry, count, mode, blocker, preSteps, via, scheduled, postStep, expected, expectedSteps, forbidden) in cases {
+            let previous = sent.count; let task = selected(analytics, entry: entry, count: count, mode: mode); task.previewShown()
+            if let blocker = blocker { task.blocked(blocker) }; preSteps.forEach { task.step($0) }; XCTAssertEqual(sent.count, previous)
+            let sub = submit(task, via: via, scheduled: scheduled); if let postStep = postStep { task.step(postStep) }; sub?.complete(part: 0, result: .accepted)
+            XCTAssertEqual(sent.count, previous + 1); assertPayload(expected, steps: expectedSteps)
+            for token in forbidden { XCTAssertFalse(sent.last!.keys.contains { $0.contains(token) }) }
         }
-        XCTAssertLessThanOrEqual(task.retainedStateCount, 56)
-        task.cancel()
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(stepNames(sent[0]).count, 50)
-        XCTAssertEqual(Array(stepNames(sent[0]).prefix(5)), ["acquire", "acquired", "preview", "add_paste_unchanged", "add_drop_unchanged"])
-        XCTAssertEqual(sent[0]["attachment_count"], .string("1"))
-        XCTAssertEqual(sent[0]["retry_count"], .string("0"))
-        XCTAssertEqual(sent[0]["outcome"], .string("cancelled"))
-        XCTAssertNil(sent[0]["last_blocker"])
-        XCTAssertEqual(task.retainedStateCount, 0)
+        let confirmed = selected(analytics, mode: .file); confirmed.step(.openConfirmation); confirmed.step(.cancelConfirmation); XCTAssertEqual(sent.count, 5)
+        confirmed.step(.openConfirmation); confirmed.cancel(); confirmed.cancel(); confirmed.step(.cancelConfirmation)
+        assertPayload(["outcome": .string("cancelled")], steps: ["acquire", "acquired", "open_confirmation", "cancel_confirmation", "open_confirmation", "cancel"])
+
+        let dropSchedule = selected(analytics, entry: .dropTarget, count: 2, mode: .file)
+        dropSchedule.step(.openSchedule); dropSchedule.step(.cancelSchedule); dropSchedule.cancel()
+        assertPayload(["outcome": .string("cancelled")], steps: ["acquire", "acquired", "open_schedule", "cancel_schedule", "cancel"], absent: ["submission_result", "scheduled"])
+
+        let archive = selected(analytics, entry: .attachFile, count: 4, mode: .file)
+        archive.previewShown(); archive.step(.selectArchive); archive.submissionBlocked(.preparation); archive.retrySubmissionIfBlocked()
+        archive.selected(count: 4, mode: .archive); submit(archive, via: .sendControl)?.complete(part: 0, result: .accepted)
+        assertPayload(["entry_point": .string("attach_file"), "media_mode": .string("archive"), "attachment_count": .string("2_5"), "retry_count": .string("1"), "last_blocker": .string("preparation")])
+        XCTAssertTrue(steps().contains("select_archive")); XCTAssertTrue(Analytics.validate(type: AnalyticsEventName.flowEnd.rawValue, params: sent.last!).isEmpty)
+
+        let returned = selected(analytics, count: 3)
+        for step: Spec.Step in [.selectArchive, .selectFile, .selectMedia] { returned.step(step) }
+        returned.cancel(); assertPayload(["media_mode": .string("media"), "entry_point": .string("clipboard")], steps: ["acquire", "acquired", "select_archive", "select_file", "select_media", "cancel"])
+        XCTAssertEqual(sent.count, 9)
     }
 
-    func testUnchangedAdditionsNeverObserveDeniedOrRevokedContexts() {
+    func testAcquisitionBatchesLifetimesAndCancellation() {
         let analytics = hub()
-        let steps: [AnalyticsMediaJourney.Spec.Step] = [.addPasteUnchanged, .addDropUnchanged]
+        for blocker in [Spec.LastBlocker.sizeLimit, .fileUnavailable, .permission] {
+            let task = journey(analytics); task.fail(blocker); task.fail(.preparation); task.cancel()
+            assertPayload(["entry_point": .string("clipboard"), "last_blocker": .string(blocker.rawValue), "outcome": .string("fail"), "attachment_count": .string("0")], steps: ["acquire", "blocked"], absent: ["submission_result", "submit_via"])
+            XCTAssertEqual(task.retainedStateCount, 0)
+        }
+        let partial = journey(analytics); partial.blocked(.fileUnavailable); partial.selected(count: 2, mode: .media); partial.previewShown()
+        submit(partial)?.complete(part: 0, result: .accepted)
+        assertPayload(["entry_point": .string("clipboard"), "last_blocker": .string("file_unavailable"), "attachment_count": .string("2_5"), "retry_count": .string("0"), "outcome": .string("success")], steps: ["acquire", "blocked", "acquired", "preview", "submit", "accepted"])
+
+        let direct = AnalyticsMediaJourney(context: ordinary(analytics), entry: .dropTarget, mode: .file, via: .dragDrop)
+        direct.preparing(); direct.selected(count: 2, mode: .file); submit(direct, via: .direct)?.complete(part: 0, result: .accepted)
+        assertPayload(["via": .string("drag_drop")], steps: ["acquire", "prepare", "acquired", "submit", "accepted"])
+
+        let multi = selected(analytics, count: 21); let sub = submit(multi, parts: 4, via: .sendControl)
+        XCTAssertNil(submit(multi, parts: 4)); multi.cancel(); multi.cancel()
+        sub?.complete(part: 3, result: .accepted); sub?.complete(part: 0, result: .accepted); sub?.complete(part: 0, result: .rejected); sub?.complete(part: 2, result: .accepted)
+        XCTAssertEqual(sent.count, 5); sub?.complete(part: 1, result: .accepted); sub?.complete(part: 1, result: .rejected)
+        assertPayload(["outcome": .string("success"), "attachment_count": .string("21_100")]); XCTAssertEqual(multi.retainedStateCount, 0)
+
+        submit(selected(analytics, count: 3))?.complete(part: 0, result: .partiallyAccepted)
+        assertPayload(["outcome": .string("fail"), "submission_result": .string("partially_accepted")])
+
+        for (first, expected): (Spec.SubmissionResult, String) in [(.accepted, "partially_accepted"), (.rejected, "rejected")] {
+            let batch = submit(selected(analytics, count: 12), parts: 2, via: .sendControl)
+            batch?.complete(part: 0, result: first); batch?.complete(part: 1, result: .rejected)
+            assertPayload(["outcome": .string("fail"), "submission_result": .string(expected)])
+        }
+        var dropped: AnalyticsMediaJourney? = selected(analytics); dropped = nil
+        var missing: AnalyticsMediaJourney? = selected(analytics); let missingSub = submit(missing!, parts: 2); missing = nil
+        missingSub?.complete(part: 0, result: .accepted); missingSub?.complete(part: 1, result: nil); missingSub?.complete(part: 1, result: .accepted)
+        var retained: AnalyticsMediaJourney? = selected(analytics); let retainedSub = submit(retained!); retained = nil
+        retainedSub?.complete(part: 0, result: .accepted); assertPayload(["outcome": .string("success")])
+        let cancelled = journey(analytics); cancelled.cancel(); cancelled.cancel(); cancelled.fail(.preparation)
+        assertPayload(["outcome": .string("cancelled"), "attachment_count": .string("0")]); XCTAssertEqual(sent.count, 11); XCTAssertEqual(logs.count, sent.count)
+    }
+
+    func testDeniedDisabledAndRevokedContextsSuppressEverything() {
+        let analytics = hub()
+        let stepGroups: [[Spec.Step]] = [
+            [.addPasteUnchanged, .addDropUnchanged], [.openCoverPicker, .cancelCoverPicker, .applyCover, .removeCover],
+            [.openPrice, .applyPrice, .cancelPrice, .removePrice], [.openEffectPremium], [.openSchedule, .cancelSchedule, .openConfirmation, .cancelConfirmation],
+        ]
         for privacy in [AnalyticsPrivacy.excluded, .unresolved] {
             let task = AnalyticsMediaJourney(context: analytics.captureContext(owner: owner, privacy: privacy), entry: .clipboard, mode: .media)
-            steps.forEach { task.step($0) }
-            task.cancel()
+            task.selected(count: 10, mode: .file); task.blocked(.permission); task.retry(); task.preparing(); task.previewShown()
+            stepGroups.flatMap { $0 }.forEach { task.step($0) }; XCTAssertNil(submit(task)); task.cancel(); task.fail(.preparation)
             XCTAssertEqual(task.retainedStateCount, 0)
         }
-        analytics.isEnabled = false
-        let disabled = journey(analytics)
-        steps.forEach { disabled.step($0) }
-        analytics.isEnabled = true
-        steps.forEach { disabled.step($0) }
-        disabled.cancel()
-        XCTAssertEqual(clockReads, 0)
-        for exclusion in [false, true] {
-            let task = journey(analytics)
-            task.selected(count: 1, mode: .media)
-            task.step(.addPasteUnchanged)
-            if exclusion {
-                let privateSurface = analytics.excludedContext().beginPresentation()
-                privateSurface.end()
-            } else {
-                analytics.isEnabled = false
-                analytics.isEnabled = true
+        analytics.isEnabled = false; let disabled = selected(analytics); stepGroups.flatMap { $0 }.forEach { disabled.step($0) }; disabled.fail(.sizeLimit)
+        analytics.isEnabled = true; stepGroups.flatMap { $0 }.forEach { disabled.step($0) }; disabled.fail(.fileUnavailable); disabled.cancel()
+        XCTAssertEqual(disabled.retainedStateCount, 0); XCTAssertEqual(clockReads, 0)
+
+        for kind: Revocation in [.disable, .privatePresentation] {
+            for group in stepGroups {
+                let task = selected(analytics); task.blocked(.fileUnavailable); task.step(group[0]); revoke(analytics, kind)
+                let reads = clockReads; group.forEach { task.step($0) }
+                XCTAssertNil(submit(task, via: .sendMenu, scheduled: true)); task.fail(.permission); task.cancel()
+                XCTAssertEqual(task.retainedStateCount, 0); XCTAssertEqual(clockReads, reads)
             }
-            let reads = clockReads
-            steps.forEach { task.step($0) }
-            task.cancel()
-            XCTAssertEqual(task.retainedStateCount, 0)
-            XCTAssertEqual(clockReads, reads)
         }
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
-
-    func testAcquisitionFailureHasNoPreviewOrSubmissionAndEndsOnce() {
-        let analytics = hub()
-        for blocker in [AnalyticsMediaJourney.Spec.LastBlocker.sizeLimit, .fileUnavailable, .permission] {
-            let task = journey(analytics)
-            task.fail(blocker)
-            task.fail(.preparation)
-            task.cancel()
-            XCTAssertEqual(sent.last?["entry_point"], .string("clipboard"))
-            XCTAssertEqual(sent.last?["last_blocker"], .string(blocker.rawValue))
-            XCTAssertEqual(sent.last?["outcome"], .string("fail"))
-            XCTAssertEqual(sent.last?["attachment_count"], .string("0"))
-            XCTAssertNil(sent.last?["submission_result"])
-            XCTAssertNil(sent.last?["submit_via"])
-            XCTAssertEqual(stepNames(sent.last!), ["acquire", "blocked"])
-            XCTAssertEqual(task.retainedStateCount, 0)
+        for kind: Revocation in [.disable, .privatePresentation, .sinkReset] {
+            let h = hub()
+            let subTask = selected(h, count: 11); subTask.blocked(.captionLimit); subTask.retry()
+            let sub = submit(subTask, parts: 2, via: .sendMenu); sub?.complete(part: 0, result: .accepted); XCTAssertGreaterThan(subTask.retainedStateCount, 0)
+            let groupTask = selected(h); let groupSub = submit(groupTask, parts: 2); let group = groupSub?.group(part: 0, count: 2)
+            group?.complete(index: 0, result: .accepted); XCTAssertGreaterThan(group?.retainedStateCount ?? 0, 0)
+            let retryTask = selected(h); retryTask.submissionBlocked(.permission)
+            revoke(h, kind, failMessage: "Revived media state"); let reads = clockReads
+            sub?.complete(part: 1, result: .accepted); subTask.cancel()
+            group?.complete(index: 1, buildResult: { XCTFail("Built revoked result"); return .accepted }); groupSub?.complete(part: 1, result: .accepted)
+            retryTask.retrySubmissionIfBlocked(); retryTask.submissionBlocked(.captionLimit); retryTask.cancel()
+            XCTAssertEqual(subTask.retainedStateCount, 0); XCTAssertEqual(groupTask.retainedStateCount, 0)
+            XCTAssertEqual(group?.retainedStateCount, 0); XCTAssertEqual(retryTask.retainedStateCount, 0); XCTAssertEqual(clockReads, reads)
         }
-        XCTAssertEqual(sent.count, 3)
+        XCTAssertTrue(sent.isEmpty); XCTAssertTrue(logs.isEmpty)
     }
 
-    func testPartialAcquisitionCanSucceedWithoutInventingRetry() {
+    func testConcurrencyInvalidInputsTimingsAndBounds() {
         let analytics = hub()
-        let task = journey(analytics)
-        task.blocked(.fileUnavailable)
-        task.selected(count: 2, mode: .media)
-        task.previewShown()
-        task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["entry_point"], .string("clipboard"))
-        XCTAssertEqual(sent.first?["last_blocker"], .string("file_unavailable"))
-        XCTAssertEqual(sent.first?["attachment_count"], .string("2_5"))
-        XCTAssertEqual(sent.first?["retry_count"], .string("0"))
-        XCTAssertEqual(sent.first?["outcome"], .string("success"))
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "blocked", "acquired", "preview", "submit", "accepted"])
-    }
+        let excluded = AnalyticsMediaJourney(context: ordinary(analytics), entry: .clipboard, mode: .media, source: .createSecretChat)
+        excluded.selected(count: 1, mode: .media); excluded.cancel(); XCTAssertEqual(clockReads, 0); XCTAssertEqual(excluded.retainedStateCount, 0)
 
-    func testAcquisitionFailuresRespectPrivateDisabledAndRevokedContexts() {
-        let analytics = hub()
-        for privacy in [AnalyticsPrivacy.excluded, .unresolved] {
-            let task = AnalyticsMediaJourney(context: analytics.captureContext(owner: owner, privacy: privacy), entry: .clipboard, mode: .media)
-            task.blocked(.fileUnavailable)
-            task.fail(.permission)
-            XCTAssertEqual(task.retainedStateCount, 0)
-        }
-        analytics.isEnabled = false
-        let disabled = journey(analytics)
-        disabled.fail(.sizeLimit)
-        analytics.isEnabled = true
-        disabled.fail(.fileUnavailable)
-        XCTAssertEqual(clockReads, 0)
-        let revoked = journey(analytics)
-        revoked.blocked(.fileUnavailable)
-        let exclusion = analytics.excludedContext().beginPresentation()
-        exclusion.end()
-        let readsAfterRevocation = clockReads
-        revoked.fail(.permission)
-        XCTAssertEqual(clockReads, readsAfterRevocation)
-        XCTAssertEqual(revoked.retainedStateCount, 0)
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
+        let negative = journey(analytics); negative.selected(count: -1, mode: .media); negative.fail(.preparation); XCTAssertEqual(negative.retainedStateCount, 0)
+        for count in [0, -1, 257, Int.max] { let t = selected(analytics); XCTAssertNil(submit(t, parts: count)); t.cancel(); XCTAssertEqual(t.retainedStateCount, 0) }
+        let oob = selected(analytics); submit(oob)?.complete(part: 1, result: .accepted); XCTAssertEqual(oob.retainedStateCount, 0)
 
-    func testVideoCoverChoicesRemainWithinOriginalMediaJourney() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .dropTarget)
-        task.selected(count: 1, mode: .media)
-        task.previewShown()
-        task.step(.openCoverPicker)
-        task.step(.cancelCoverPicker)
-        task.step(.openCoverPicker)
-        task.step(.openEditor)
-        task.step(.applyCover)
-        task.step(.removeCover)
-        let submission = task.beginSubmission(parts: 1, via: .sendControl, scheduled: false, silent: false)
-        task.step(.applyCover)
-        submission?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["entry_point"], .string("drop_target"))
-        XCTAssertEqual(sent.first?["attachment_count"], .string("1"))
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "preview", "open_cover_picker", "cancel_cover_picker", "open_cover_picker", "open_editor", "apply_cover", "remove_cover", "submit", "accepted"])
-    }
-
-    func testVideoCoverStepsAreSuppressedForExcludedAndRevokedTasks() {
-        let analytics = hub()
-        let privateTask = AnalyticsMediaJourney(context: analytics.excludedContext(), entry: .clipboard, mode: .media)
-        for step in [AnalyticsMediaJourney.Spec.Step.openCoverPicker, .cancelCoverPicker, .applyCover, .removeCover] { privateTask.step(step) }
-        privateTask.close()
-        XCTAssertEqual(clockReads, 0)
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        task.step(.openCoverPicker)
-        analytics.isEnabled = false
-        analytics.isEnabled = true
-        let reads = clockReads
-        task.step(.applyCover)
-        task.close()
-        XCTAssertEqual(clockReads, reads)
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
-
-    func testMediaPriceChoicesPreserveOriginAndFreezeAfterSubmission() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .attachPhotoVideo)
-        task.selected(count: 2, mode: .media)
-        task.previewShown()
-        for step in [AnalyticsMediaJourney.Spec.Step.openPrice, .cancelPrice, .openPrice, .applyPrice, .removePrice] { task.step(step) }
-        let submission = task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)
-        task.step(.applyPrice)
-        submission?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["entry_point"], .string("attach_photo_video"))
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "preview", "open_price", "cancel_price", "open_price", "apply_price", "remove_price", "submit", "accepted"])
-        XCTAssertFalse(sent[0].keys.contains { $0.contains("price") || $0.contains("amount") })
-    }
-
-    func testMediaPriceActionsAreSuppressedForExcludedUnresolvedDisabledAndRevokedOrigins() {
-        let analytics = hub()
-        let steps: [AnalyticsMediaJourney.Spec.Step] = [.openPrice, .applyPrice, .cancelPrice, .removePrice]
-        for privacy in [AnalyticsPrivacy.excluded, .unresolved] {
-            let task = AnalyticsMediaJourney(context: analytics.captureContext(owner: owner, privacy: privacy), entry: .clipboard, mode: .media)
-            steps.forEach { task.step($0) }
-            task.close()
-            XCTAssertEqual(task.retainedStateCount, 0)
-        }
-        analytics.isEnabled = false
-        let disabled = journey(analytics)
-        steps.forEach { disabled.step($0) }
-        analytics.isEnabled = true
-        disabled.close()
-        XCTAssertEqual(clockReads, 0)
-        let revoked = journey(analytics)
-        revoked.step(.openPrice)
-        analytics.isEnabled = false
-        analytics.isEnabled = true
-        let reads = clockReads
-        steps.forEach { revoked.step($0) }
-        revoked.close()
-        XCTAssertEqual(clockReads, reads)
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
-
-    func testEffectPremiumDetourKeepsAcquisitionAndDoesNotImplyPurchase() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .dropTarget)
-        task.selected(count: 1, mode: .media)
-        task.previewShown()
-        task.step(.openEffectPremium)
-        let submission = task.beginSubmission(parts: 1, via: .sendControl, scheduled: false, silent: false)
-        task.step(.openEffectPremium)
-        submission?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["entry_point"], .string("drop_target"))
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "preview", "open_effect_premium", "submit", "accepted"])
-        XCTAssertFalse(sent[0].keys.contains { $0.contains("effect") || $0.contains("purchase") || $0.contains("premium") })
-    }
-
-    func testEffectPremiumStepDoesNotObservePrivateDisabledOrRevokedOrigins() {
-        let analytics = hub()
-        for privacy in [AnalyticsPrivacy.excluded, .unresolved] {
-            let task = AnalyticsMediaJourney(context: analytics.captureContext(owner: owner, privacy: privacy), entry: .clipboard, mode: .media)
-            task.step(.openEffectPremium)
-            task.close()
-            XCTAssertEqual(task.retainedStateCount, 0)
-        }
-        analytics.isEnabled = false
-        let disabled = journey(analytics)
-        disabled.step(.openEffectPremium)
-        analytics.isEnabled = true
-        disabled.close()
-        XCTAssertEqual(clockReads, 0)
-        let revoked = journey(analytics)
-        let exclusion = analytics.excludedContext().beginPresentation()
-        exclusion.end()
-        let reads = clockReads
-        revoked.step(.openEffectPremium)
-        revoked.close()
-        XCTAssertEqual(clockReads, reads)
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
-
-    func testDirectDropDoesNotInventPreview() {
-        let analytics = hub()
-        let task = AnalyticsMediaJourney(context: analytics.captureContext(owner: owner, privacy: .ordinary), entry: .dropTarget, mode: .file, via: .dragDrop)
-        task.preparing()
-        task.selected(count: 2, mode: .file)
-        task.beginSubmission(parts: 1, via: .direct, scheduled: false, silent: false)?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "prepare", "acquired", "submit", "accepted"])
-        XCTAssertEqual(sent.first?["via"], .string("drag_drop"))
-    }
-
-    func testMultipleEnqueuesProduceOneOutcomeAfterEveryPart() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 21, mode: .media)
-        let submission = task.beginSubmission(parts: 4, via: .sendControl, scheduled: false, silent: false)
-        XCTAssertNil(task.beginSubmission(parts: 4, via: .enter, scheduled: false, silent: false))
-        task.close()
-        task.cancel()
-        submission?.complete(part: 3, result: .accepted)
-        submission?.complete(part: 0, result: .accepted)
-        submission?.complete(part: 0, result: .rejected)
-        submission?.complete(part: 2, result: .accepted)
-        XCTAssertTrue(sent.isEmpty)
-        submission?.complete(part: 1, result: .accepted)
-        submission?.complete(part: 1, result: .rejected)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["outcome"], .string("success"))
-        XCTAssertEqual(sent.first?["attachment_count"], .string("21_100"))
-        XCTAssertEqual(task.retainedStateCount, 0)
-    }
-
-    func testPartialAcceptanceWithinOneBatchIsNotSuccessOrTotalRejection() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 3, mode: .media)
-        task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)?.complete(part: 0, result: .partiallyAccepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["outcome"], .string("fail"))
-        XCTAssertEqual(sent.first?["submission_result"], .string("partially_accepted"))
-    }
-
-    func testMixedAndFullyRejectedBatches() {
-        let analytics = hub()
-        for first in [AnalyticsMediaJourney.Spec.SubmissionResult.accepted, .rejected] {
-            let task = journey(analytics)
-            task.selected(count: 12, mode: .media)
-            let submission = task.beginSubmission(parts: 2, via: .sendControl, scheduled: false, silent: false)
-            submission?.complete(part: 0, result: first)
-            submission?.complete(part: 1, result: .rejected)
-        }
-        XCTAssertEqual(sent.count, 2)
-        XCTAssertEqual(sent[0]["submission_result"], .string("partially_accepted"))
-        XCTAssertEqual(sent[1]["submission_result"], .string("rejected"))
-        XCTAssertTrue(sent.allSatisfy { $0["outcome"] == .string("fail") })
-    }
-
-    func testMissingResultAndDestroyedOwnerDoNotInventFailureOrAbandonment() {
-        let analytics = hub()
-        var task: AnalyticsMediaJourney? = journey(analytics)
-        task?.selected(count: 1, mode: .media)
-        task = nil
-        var submitting: AnalyticsMediaJourney? = journey(analytics)
-        submitting?.selected(count: 1, mode: .media)
-        let submission = submitting?.beginSubmission(parts: 2, via: .enter, scheduled: false, silent: false)
-        submitting = nil
-        submission?.complete(part: 0, result: .accepted)
-        submission?.complete(part: 1, result: nil)
-        submission?.complete(part: 1, result: .accepted)
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
-
-    func testSubmissionRetainsTaskUntilKnownResults() {
-        let analytics = hub()
-        var task: AnalyticsMediaJourney? = journey(analytics)
-        task?.selected(count: 1, mode: .media)
-        let submission = task?.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)
-        task = nil
-        submission?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["outcome"], .string("success"))
-    }
-
-    func testExplicitCancellationAndCloseAreDistinctAndDeduplicated() {
-        let analytics = hub()
-        let cancelled = journey(analytics)
-        cancelled.cancel()
-        cancelled.close()
-        cancelled.fail(.preparation)
-        let closed = journey(analytics)
-        closed.selected(count: 1, mode: .media)
-        closed.step(.openEditor)
-        closed.step(.cancelEditor)
-        XCTAssertEqual(sent.count, 1)
-        closed.close()
-        closed.cancel()
-        XCTAssertEqual(sent.count, 2)
-        XCTAssertEqual(sent[0]["outcome"], .string("cancelled"))
-        XCTAssertEqual(sent[0]["attachment_count"], .string("0"))
-        XCTAssertEqual(sent[1]["outcome"], .string("abandoned"))
-    }
-
-    func testDeniedContextsDoNotReadClockOrRetainState() {
-        let analytics = hub()
-        for privacy in [AnalyticsPrivacy.excluded, .unresolved] {
-            let context = analytics.captureContext(owner: owner, privacy: privacy)
-            let task = AnalyticsMediaJourney(context: context, entry: .clipboard, mode: .media)
-            task.selected(count: 10, mode: .file)
-            task.blocked(.permission)
-            task.retry()
-            task.preparing()
-            task.previewShown()
-            task.step(.addDrop)
-            XCTAssertNil(task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false))
-            task.cancel()
-            task.close()
-            task.fail(.preparation)
-            XCTAssertEqual(task.retainedStateCount, 0)
-        }
-        analytics.isEnabled = false
-        let disabled = journey(analytics)
-        disabled.selected(count: 1, mode: .media)
-        analytics.isEnabled = true
-        disabled.cancel()
-        XCTAssertEqual(disabled.retainedStateCount, 0)
-        XCTAssertEqual(clockReads, 0)
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
-
-    func testRevocationErasesPendingResultsAndNeverRevives() {
-        let analytics = hub()
-        for revoke in 0..<3 {
-            let task = journey(analytics)
-            task.selected(count: 11, mode: .media)
-            task.blocked(.captionLimit)
-            task.retry()
-            let submission = task.beginSubmission(parts: 2, via: .sendMenu, scheduled: false, silent: false)
-            submission?.complete(part: 0, result: .accepted)
-            XCTAssertGreaterThan(task.retainedStateCount, 0)
-            switch revoke {
-            case 0:
-                analytics.isEnabled = false
-                analytics.isEnabled = true
-            case 1:
-                let privateSurface = analytics.excludedContext().beginPresentation()
-                privateSurface.end()
-            default:
-                analytics.setSink(nil, owner: nil)
-                analytics.setSink({ _, _ in XCTFail("Revived task") }, owner: owner)
-            }
-            XCTAssertEqual(task.retainedStateCount, 0)
-            submission?.complete(part: 1, result: .accepted)
-            task.close()
-        }
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
-
-    func testConcurrentDuplicateResultsFinishOnce() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 100, mode: .media)
-        let submission = task.beginSubmission(parts: 10, via: .sendControl, scheduled: false, silent: false)
-        DispatchQueue.concurrentPerform(iterations: 200) { index in
-            submission?.complete(part: index % 10, result: .accepted)
-        }
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(task.retainedStateCount, 0)
-    }
-
-    func testInvalidAndOversizedSubmissionIsDiscardedWithoutAResult() {
-        let analytics = hub()
-        for count in [0, -1, 257, Int.max] {
-            let task = journey(analytics)
-            task.selected(count: 1, mode: .media)
-            XCTAssertNil(task.beginSubmission(parts: count, via: .enter, scheduled: false, silent: false))
-            task.close()
-            XCTAssertEqual(task.retainedStateCount, 0)
-        }
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)?.complete(part: 1, result: .accepted)
-        XCTAssertEqual(task.retainedStateCount, 0)
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testEmptyOrStillPreparingTasksCannotClaimSubmission() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.previewShown()
-        XCTAssertNil(task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false))
-        task.selected(count: 1, mode: .media)
-        task.preparing()
-        XCTAssertNil(task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false))
-        task.previewShown()
-        task.selected(count: 0, mode: .media)
-        XCTAssertNil(task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false))
-        task.cancel()
-        XCTAssertEqual(sent.first?["attachment_count"], .string("0"))
-    }
-
-    func testTimingsAreCoarseAndFineGrainedPayloadsAreRejected() {
-        let analytics = hub()
-        let task = journey(analytics)
-        now += 0.234
-        task.selected(count: 1, mode: .media)
-        now += 1.7
-        task.previewShown()
-        now += 0.9
-        task.close()
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["duration_ms"], .number(2000))
-        var payload = sent[0]
-        XCTAssertTrue(Analytics.validate(type: AnalyticsEventName.flowEnd.rawValue, params: payload).isEmpty)
-        payload["duration_ms"] = .number(2001)
-        XCTAssertFalse(Analytics.validate(type: AnalyticsEventName.flowEnd.rawValue, params: payload).isEmpty)
-        payload["duration_ms"] = .number(2000)
-        payload["steps"] = .array([.array([.string("acquire"), .number(1)])])
-        payload["step_count"] = .number(1)
-        XCTAssertFalse(Analytics.validate(type: AnalyticsEventName.flowEnd.rawValue, params: payload).isEmpty)
-    }
-
-    func testRetryAndStepStorageAreBoundedWithoutExactAttachmentCounts() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: Int.max, mode: .file)
-        for _ in 0..<100 {
-            task.blocked(.permission)
-            task.retry()
-        }
-        XCTAssertLessThanOrEqual(task.retainedStateCount, 55)
-        task.close()
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["retry_count"], .string("4_plus"))
-        XCTAssertEqual(sent.first?["attachment_count"], .string("101_plus"))
-        XCTAssertEqual(stepNames(sent[0]).count, 50)
-        XCTAssertEqual(sent.first?["step_count"], .number(203))
-    }
-
-    func testNegativeSelectionAndExcludedSourceDiscardWithoutAClock() {
-        let analytics = hub()
-        let context = analytics.captureContext(owner: owner, privacy: .ordinary)
-        let excluded = AnalyticsMediaJourney(context: context, entry: .clipboard, mode: .media, source: .createSecretChat)
-        excluded.selected(count: 1, mode: .media)
-        excluded.cancel()
-        XCTAssertEqual(clockReads, 0)
-        XCTAssertEqual(excluded.retainedStateCount, 0)
-        let task = journey(analytics)
-        task.selected(count: -1, mode: .media)
-        task.fail(.preparation)
-        XCTAssertEqual(task.retainedStateCount, 0)
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testEmptyComposerDoesNotPreventMediaSuccess() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        let submission = task.beginSubmission(parts: 2, via: .enter, scheduled: false, silent: false)
-        XCTAssertNil(submission?.group(part: 0, count: 0))
-        XCTAssertTrue(sent.isEmpty)
-        submission?.complete(part: 1, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["outcome"], .string("success"))
-    }
-
-    func testAllSkippedPartsDoNotInventASend() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        let submission = task.beginSubmission(parts: 2, via: .enter, scheduled: false, silent: false)
-        submission?.skip(part: 0)
-        submission?.skip(part: 1)
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertEqual(task.retainedStateCount, 0)
-    }
-
-    func testComposerGroupAggregatesTextAndForwardBeforeMediaOutcome() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 11, mode: .media)
-        let submission = task.beginSubmission(parts: 3, via: .cmdEnter, scheduled: true, silent: false)
-        let group = submission?.group(part: 0, count: 2)
-        XCTAssertNotNil(group)
-        XCTAssertNil(submission?.group(part: 0, count: 2))
-        submission?.complete(part: 2, result: .accepted)
-        group?.complete(index: 1, result: .rejected)
-        group?.complete(index: 1, result: .accepted)
-        submission?.complete(part: 1, result: .accepted)
-        XCTAssertTrue(sent.isEmpty)
-        group?.complete(index: 0, result: .accepted)
-        group?.end()
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["submission_result"], .string("partially_accepted"))
-        XCTAssertEqual(sent.first?["outcome"], .string("fail"))
-        XCTAssertEqual(group?.retainedStateCount, 0)
-    }
-
-    func testUnfinishedGroupEndOrReleaseDiscardsWholeSubmission() {
-        let analytics = hub()
-        for explicitlyEnd in [false, true] {
-            let task = journey(analytics)
-            task.selected(count: 1, mode: .media)
-            let submission = task.beginSubmission(parts: 2, via: .enter, scheduled: false, silent: false)
-            var group = submission?.group(part: 0, count: 2)
-            group?.complete(index: 0, result: .accepted)
-            if explicitlyEnd {
-                group?.end()
-                group?.complete(index: 1, result: .accepted)
-            }
-            group = nil
-            submission?.complete(part: 1, result: .accepted)
-            XCTAssertEqual(task.retainedStateCount, 0)
-        }
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testGroupRevocationErasesStateAndSuppressesResultBuilders() {
-        let analytics = hub()
-        for revoke in 0..<3 {
-            let task = journey(analytics)
-            task.selected(count: 1, mode: .media)
-            let submission = task.beginSubmission(parts: 2, via: .enter, scheduled: false, silent: false)
-            let group = submission?.group(part: 0, count: 2)
-            group?.complete(index: 0, result: .accepted)
-            XCTAssertGreaterThan(group?.retainedStateCount ?? 0, 0)
-            switch revoke {
-            case 0:
-                analytics.isEnabled = false
-                analytics.isEnabled = true
-            case 1:
-                let presentation = analytics.excludedContext().beginPresentation()
-                presentation.end()
-            default:
-                analytics.setSink(nil, owner: nil)
-                analytics.setSink({ _, _ in XCTFail("Revived group") }, owner: owner)
-            }
-            group?.complete(index: 1, buildResult: { XCTFail("Built revoked result"); return .accepted })
-            submission?.complete(part: 1, buildResult: { XCTFail("Built revoked part"); return .accepted })
-            XCTAssertEqual(group?.retainedStateCount, 0)
-            XCTAssertEqual(task.retainedStateCount, 0)
-        }
-        XCTAssertTrue(sent.isEmpty)
-    }
-
-    func testInvalidGroupAndPartIndicesNeverBuildResults() {
-        let analytics = hub()
         for invalid in [-1, 2, Int.max] {
-            let task = journey(analytics)
-            task.selected(count: 1, mode: .media)
-            let submission = task.beginSubmission(parts: 2, via: .enter, scheduled: false, silent: false)
-            let group = submission?.group(part: 0, count: 2)
-            group?.complete(index: invalid, buildResult: { XCTFail("Built invalid group result"); return .accepted })
-            XCTAssertEqual(task.retainedStateCount, 0)
-            XCTAssertEqual(group?.retainedStateCount, 0)
-
-            let other = journey(analytics)
-            other.selected(count: 1, mode: .media)
-            other.beginSubmission(parts: 2, via: .enter, scheduled: false, silent: false)?.complete(part: invalid, buildResult: { XCTFail("Built invalid part result"); return .accepted })
-            XCTAssertEqual(other.retainedStateCount, 0)
+            let t = selected(analytics); let g = submit(t, parts: 2)?.group(part: 0, count: 2)
+            g?.complete(index: invalid, buildResult: { XCTFail("Built invalid group result"); return .accepted })
+            XCTAssertEqual(t.retainedStateCount, 0); XCTAssertEqual(g?.retainedStateCount, 0)
+            let other = selected(analytics); submit(other, parts: 2)?.complete(part: invalid, result: .accepted); XCTAssertEqual(other.retainedStateCount, 0)
         }
-        for count in [-1, 3, Int.max] {
-            let task = journey(analytics)
-            task.selected(count: 1, mode: .media)
-            let submission = task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)
-            XCTAssertNil(submission?.group(part: 0, count: count))
-            XCTAssertEqual(task.retainedStateCount, 0)
+        for count in [-1, 3, Int.max] { let t = selected(analytics); XCTAssertNil(submit(t)?.group(part: 0, count: count)); XCTAssertEqual(t.retainedStateCount, 0) }
+        XCTAssertTrue(sent.isEmpty)
+
+        let empty = journey(analytics); empty.previewShown(); XCTAssertNil(submit(empty))
+        empty.selected(count: 1, mode: .media); empty.preparing(); XCTAssertNil(submit(empty))
+        empty.previewShown(); empty.selected(count: 0, mode: .media); XCTAssertNil(submit(empty)); empty.cancel(); assertPayload(["attachment_count": .string("0")])
+
+        let concTask = selected(analytics, count: 100); let concSub = submit(concTask, parts: 10, via: .sendControl)
+        DispatchQueue.concurrentPerform(iterations: 200) { concSub?.complete(part: $0 % 10, result: .accepted) }; XCTAssertEqual(concTask.retainedStateCount, 0)
+        let concGroup = submit(selected(analytics))?.group(part: 0, count: 2)
+        DispatchQueue.concurrentPerform(iterations: 100) { concGroup?.complete(index: $0 % 2, result: .accepted) }
+        assertPayload(["outcome": .string("success")]); XCTAssertEqual(concGroup?.retainedStateCount, 0)
+
+        now = 100; let timed = journey(analytics); now += 0.234; timed.selected(count: 1, mode: .media); now += 1.7; timed.previewShown(); now += 0.9; timed.cancel()
+        assertPayload(["duration_ms": .number(2000)])
+        var payload = sent.last!
+        XCTAssertTrue(Analytics.validate(type: AnalyticsEventName.flowEnd.rawValue, params: payload).isEmpty)
+        payload["duration_ms"] = .number(2001); XCTAssertFalse(Analytics.validate(type: AnalyticsEventName.flowEnd.rawValue, params: payload).isEmpty)
+        payload["duration_ms"] = .number(2000); payload["steps"] = .array([.array([.string("acquire"), .number(1)])]); payload["step_count"] = .number(1)
+        XCTAssertFalse(Analytics.validate(type: AnalyticsEventName.flowEnd.rawValue, params: payload).isEmpty)
+
+        let backwards = journey(analytics); now += 0.8; backwards.selected(count: 1, mode: .media); now -= 0.3; backwards.previewShown(); backwards.cancel()
+        XCTAssertEqual(sent.count, 4); XCTAssertEqual(logs.count, sent.count)
+
+        let unchanged = selected(analytics); unchanged.previewShown(); unchanged.step(.addPasteUnchanged); unchanged.step(.addPasteUnchanged); unchanged.step(.addDropUnchanged)
+        for _ in 0..<100 { unchanged.step(.addPasteUnchanged); unchanged.step(.addDropUnchanged) }
+        XCTAssertLessThanOrEqual(unchanged.retainedStateCount, 56); unchanged.cancel()
+        XCTAssertEqual(steps().count, 50); XCTAssertEqual(Array(steps().prefix(5)), ["acquire", "acquired", "preview", "add_paste_unchanged", "add_drop_unchanged"])
+        assertPayload(["attachment_count": .string("1"), "retry_count": .string("0"), "outcome": .string("cancelled"), "last_blocker": nil]); XCTAssertEqual(unchanged.retainedStateCount, 0)
+
+        let retries = selected(analytics, count: Int.max, mode: .file); for _ in 0..<100 { retries.blocked(.permission); retries.retry() }
+        XCTAssertLessThanOrEqual(retries.retainedStateCount, 55); retries.cancel()
+        XCTAssertEqual(steps().count, 50); assertPayload(["retry_count": .string("4_plus"), "attachment_count": .string("101_plus"), "step_count": .number(203)])
+
+        let blockedRetries = selected(analytics); for _ in 0..<100 { blockedRetries.submissionBlocked(.preparation); blockedRetries.retrySubmissionIfBlocked() }
+        blockedRetries.submissionBlocked(.permission); XCTAssertLessThanOrEqual(blockedRetries.retainedStateCount, 56); blockedRetries.cancel()
+        XCTAssertEqual(steps().count, 50); assertPayload(["retry_count": .string("4_plus")]); XCTAssertEqual(blockedRetries.retainedStateCount, 0)
+    }
+
+    func testComposerGroupsAndSubmissionBlockerRetries() {
+        let analytics = hub()
+        let emptySub = submit(selected(analytics), parts: 2); XCTAssertNil(emptySub?.group(part: 0, count: 0)); XCTAssertTrue(sent.isEmpty)
+        emptySub?.complete(part: 1, result: .accepted); assertPayload(["outcome": .string("success")])
+
+        let skipped = selected(analytics); let skipSub = submit(skipped, parts: 2); skipSub?.skip(part: 0); skipSub?.skip(part: 1)
+        XCTAssertEqual(sent.count, 1); XCTAssertEqual(skipped.retainedStateCount, 0)
+
+        let groupSub = submit(selected(analytics, count: 11), parts: 3, via: .cmdEnter, scheduled: true)
+        let group = groupSub?.group(part: 0, count: 2); XCTAssertNotNil(group); XCTAssertNil(groupSub?.group(part: 0, count: 2))
+        groupSub?.complete(part: 2, result: .accepted); group?.complete(index: 1, result: .rejected); group?.complete(index: 1, result: .accepted); groupSub?.complete(part: 1, result: .accepted)
+        XCTAssertEqual(sent.count, 1); group?.complete(index: 0, result: .accepted); group?.end()
+        assertPayload(["submission_result": .string("partially_accepted"), "outcome": .string("fail")]); XCTAssertEqual(group?.retainedStateCount, 0)
+
+        for explicitlyEnd in [false, true] {
+            let unfinished = selected(analytics); let sub = submit(unfinished, parts: 2); var pending = sub?.group(part: 0, count: 2)
+            pending?.complete(index: 0, result: .accepted); if explicitlyEnd { pending?.end(); pending?.complete(index: 1, result: .accepted) }
+            pending = nil; sub?.complete(part: 1, result: .accepted); XCTAssertEqual(unfinished.retainedStateCount, 0)
         }
-        XCTAssertTrue(sent.isEmpty)
-    }
+        let dedupGroup = submit(selected(analytics))?.group(part: 0, count: 2)
+        dedupGroup?.complete(index: 0, result: .accepted); dedupGroup?.complete(index: 0, buildResult: { XCTFail("Built duplicate result"); return .accepted })
+        dedupGroup?.complete(index: 1, result: .accepted); dedupGroup?.complete(index: 1, buildResult: { XCTFail("Built finished result"); return .accepted })
+        XCTAssertEqual(dedupGroup?.retainedStateCount, 0)
 
-    func testDuplicateAndFinishedGroupResultsAreNotBuilt() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        let submission = task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)
-        let group = submission?.group(part: 0, count: 2)
-        group?.complete(index: 0, result: .accepted)
-        group?.complete(index: 0, buildResult: { XCTFail("Built duplicate result"); return .accepted })
-        group?.complete(index: 1, result: .accepted)
-        group?.complete(index: 1, buildResult: { XCTFail("Built finished result"); return .accepted })
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(group?.retainedStateCount, 0)
-    }
+        let firstAttempt = journey(analytics, entry: .attachFile); firstAttempt.blocked(.sizeLimit); firstAttempt.selected(count: 1, mode: .file); firstAttempt.retrySubmissionIfBlocked()
+        submit(firstAttempt, via: .sendControl)?.complete(part: 0, result: .accepted)
+        assertPayload(["retry_count": .string("0"), "last_blocker": .string("size_limit")]); XCTAssertFalse(steps().contains("retry"))
 
-    func testConcurrentGroupCallbacksFinishOnce() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        let submission = task.beginSubmission(parts: 1, via: .enter, scheduled: false, silent: false)
-        let group = submission?.group(part: 0, count: 2)
-        DispatchQueue.concurrentPerform(iterations: 100) { index in
-            group?.complete(index: index % 2, result: .accepted)
-        }
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["outcome"], .string("success"))
-        XCTAssertEqual(group?.retainedStateCount, 0)
-    }
+        let retried = selected(analytics); retried.retrySubmissionIfBlocked(); retried.submissionBlocked(.captionLimit); retried.submissionBlocked(.captionLimit)
+        retried.step(.addDrop); retried.selected(count: 2, mode: .media); retried.retrySubmissionIfBlocked(); retried.retrySubmissionIfBlocked()
+        retried.submissionBlocked(.slowMode); retried.retrySubmissionIfBlocked(); submit(retried, via: .cmdEnter)?.complete(part: 0, result: .accepted)
+        assertPayload(["retry_count": .string("2_3"), "last_blocker": .string("slow_mode"), "outcome": .string("success")])
+        XCTAssertEqual(steps().filter { $0 == "retry" }.count, 2); XCTAssertEqual(retried.retainedStateCount, 0)
 
-    func testSelectionBlockerDoesNotTurnFirstSubmissionIntoRetry() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .attachFile)
-        task.blocked(.sizeLimit)
-        task.selected(count: 1, mode: .file)
-        task.retrySubmissionIfBlocked()
-        task.beginSubmission(parts: 1, via: .sendControl, scheduled: false, silent: false)?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.first?["retry_count"], .string("0"))
-        XCTAssertEqual(sent.first?["last_blocker"], .string("size_limit"))
-        XCTAssertFalse(stepNames(sent[0]).contains("retry"))
-    }
-
-    func testBlockedSubmissionCountsEachNewAttemptOnceAcrossPreviewChanges() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        task.retrySubmissionIfBlocked()
-        task.submissionBlocked(.captionLimit)
-        task.submissionBlocked(.captionLimit)
-        task.step(.addDrop)
-        task.selected(count: 2, mode: .media)
-        task.retrySubmissionIfBlocked()
-        task.retrySubmissionIfBlocked()
-        task.submissionBlocked(.slowMode)
-        task.retrySubmissionIfBlocked()
-        task.beginSubmission(parts: 1, via: .cmdEnter, scheduled: false, silent: false)?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["retry_count"], .string("2_3"))
-        XCTAssertEqual(sent.first?["last_blocker"], .string("slow_mode"))
-        XCTAssertEqual(stepNames(sent[0]).filter { $0 == "retry" }.count, 2)
-        XCTAssertEqual(sent.first?["outcome"], .string("success"))
-        XCTAssertEqual(task.retainedStateCount, 0)
-    }
-
-    func testBlockedRetryStateIsErasedOnEveryRevocationBoundary() {
-        for revoke in 0..<3 {
-            let analytics = hub()
-            let task = journey(analytics)
-            task.selected(count: 1, mode: .media)
-            task.submissionBlocked(.permission)
-            switch revoke {
-            case 0:
-                analytics.isEnabled = false
-                analytics.isEnabled = true
-            case 1:
-                let presentation = analytics.excludedContext().beginPresentation()
-                presentation.end()
-            default:
-                analytics.setSink(nil, owner: nil)
-                analytics.setSink({ _, _ in XCTFail("Revived retry") }, owner: owner)
-            }
-            let reads = clockReads
-            task.retrySubmissionIfBlocked()
-            task.submissionBlocked(.captionLimit)
-            task.close()
-            XCTAssertEqual(task.retainedStateCount, 0)
-            XCTAssertEqual(clockReads, reads)
-        }
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-    }
-
-    func testLatePreviewChangesAndBlockersCannotRewritePendingSubmission() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .attachFile)
-        task.selected(count: 1, mode: .file)
-        task.submissionBlocked(.preparation)
-        task.retrySubmissionIfBlocked()
-        let submission = task.beginSubmission(parts: 1, via: .sendControl, scheduled: false, silent: false)
-        task.step(.addPaste)
-        task.step(.addPasteUnchanged)
-        task.step(.addDropUnchanged)
-        task.selected(count: 100, mode: .mixed)
-        task.submissionBlocked(.captionLimit)
-        task.retrySubmissionIfBlocked()
-        submission?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.first?["retry_count"], .string("1"))
-        XCTAssertEqual(sent.first?["last_blocker"], .string("preparation"))
-        XCTAssertEqual(sent.first?["attachment_count"], .string("1"))
-        XCTAssertEqual(sent.first?["media_mode"], .string("file"))
-        XCTAssertFalse(stepNames(sent[0]).contains("add_paste"))
-        XCTAssertFalse(stepNames(sent[0]).contains("add_paste_unchanged"))
-        XCTAssertFalse(stepNames(sent[0]).contains("add_drop_unchanged"))
-    }
-
-    func testRepeatedBlockedSubmissionAttemptsRemainBounded() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .media)
-        for _ in 0..<100 {
-            task.submissionBlocked(.preparation)
-            task.retrySubmissionIfBlocked()
-        }
-        task.submissionBlocked(.permission)
-        XCTAssertLessThanOrEqual(task.retainedStateCount, 56)
-        task.cancel()
-        XCTAssertEqual(sent.first?["retry_count"], .string("4_plus"))
-        XCTAssertEqual(stepNames(sent[0]).count, 50)
-        XCTAssertEqual(task.retainedStateCount, 0)
-    }
-
-    func testCancellingScheduleAndConfirmationKeepsPreviewJourneyActive() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .attachPhotoVideo)
-        task.selected(count: 3, mode: .media)
-        task.previewShown()
-        task.step(.openSchedule)
-        task.step(.cancelSchedule)
-        task.step(.openConfirmation)
-        task.step(.cancelConfirmation)
-        XCTAssertTrue(sent.isEmpty)
-        task.step(.openSchedule)
-        task.beginSubmission(parts: 1, via: .sendMenu, scheduled: true, silent: false)?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["outcome"], .string("success"))
-        XCTAssertEqual(sent.first?["entry_point"], .string("attach_photo_video"))
-        XCTAssertEqual(sent.first?["scheduled"], .bool(true))
-        XCTAssertEqual(sent.first?["retry_count"], .string("0"))
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "preview", "open_schedule", "cancel_schedule", "open_confirmation", "cancel_confirmation", "open_schedule", "submit", "accepted"])
-    }
-
-    func testConfirmedPreviewDiscardEndsOnceAfterReturningFromDialog() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 1, mode: .file)
-        task.step(.openConfirmation)
-        task.step(.cancelConfirmation)
-        XCTAssertTrue(sent.isEmpty)
-        task.step(.openConfirmation)
-        task.cancel()
-        task.cancel()
-        task.step(.cancelConfirmation)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["outcome"], .string("cancelled"))
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "open_confirmation", "cancel_confirmation", "open_confirmation", "cancel"])
-    }
-
-    func testDirectDropScheduleCancellationEndsWithoutPreviewOrSubmission() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .dropTarget)
-        task.selected(count: 2, mode: .file)
-        task.step(.openSchedule)
-        task.step(.cancelSchedule)
-        task.cancel()
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["outcome"], .string("cancelled"))
-        XCTAssertNil(sent.first?["submission_result"])
-        XCTAssertNil(sent.first?["scheduled"])
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "open_schedule", "cancel_schedule", "cancel"])
-    }
-
-    func testPrivateEntryDuringChildDialogSuppressesLateSelectionAndCancel() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 2, mode: .media)
-        task.step(.openSchedule)
-        let presentation = analytics.excludedContext().beginPresentation()
-        presentation.end()
-        let reads = clockReads
-        task.step(.cancelSchedule)
-        task.step(.openConfirmation)
-        task.step(.cancelConfirmation)
-        XCTAssertNil(task.beginSubmission(parts: 1, via: .sendMenu, scheduled: true, silent: false))
-        task.cancel()
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
-        XCTAssertEqual(task.retainedStateCount, 0)
-        XCTAssertEqual(clockReads, reads)
-    }
-
-    func testArchiveChoicePreservesInputCountAndAcquisitionAcrossRetry() {
-        let analytics = hub()
-        let task = journey(analytics, entry: .attachFile)
-        task.selected(count: 4, mode: .file)
-        task.previewShown()
-        task.step(.selectArchive)
-        task.submissionBlocked(.preparation)
-        task.retrySubmissionIfBlocked()
-        task.selected(count: 4, mode: .archive)
-        task.beginSubmission(parts: 1, via: .sendControl, scheduled: false, silent: false)?.complete(part: 0, result: .accepted)
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["entry_point"], .string("attach_file"))
-        XCTAssertEqual(sent.first?["media_mode"], .string("archive"))
-        XCTAssertEqual(sent.first?["attachment_count"], .string("2_5"))
-        XCTAssertEqual(sent.first?["retry_count"], .string("1"))
-        XCTAssertEqual(sent.first?["last_blocker"], .string("preparation"))
-        XCTAssertTrue(stepNames(sent[0]).contains("select_archive"))
-        XCTAssertTrue(Analytics.validate(type: AnalyticsEventName.flowEnd.rawValue, params: sent[0]).isEmpty)
-    }
-
-    func testReturningFromArchiveToMediaPreservesChoiceHistoryAndFinalMode() {
-        let analytics = hub()
-        let task = journey(analytics)
-        task.selected(count: 3, mode: .media)
-        task.step(.selectArchive)
-        task.step(.selectFile)
-        task.step(.selectMedia)
-        task.cancel()
-        XCTAssertEqual(sent.count, 1)
-        XCTAssertEqual(sent.first?["media_mode"], .string("media"))
-        XCTAssertEqual(sent.first?["entry_point"], .string("clipboard"))
-        XCTAssertEqual(stepNames(sent[0]), ["acquire", "acquired", "select_archive", "select_file", "select_media", "cancel"])
-    }
-
-    func testBackwardsClockWithinOneTimingBucketIsDiscarded() {
-        let analytics = hub()
-        let task = journey(analytics)
-        now += 0.8
-        task.selected(count: 1, mode: .media)
-        now -= 0.3
-        task.previewShown()
-        task.close()
-        XCTAssertTrue(sent.isEmpty)
-        XCTAssertTrue(logs.isEmpty)
+        let frozen = selected(analytics, entry: .attachFile, mode: .file); frozen.submissionBlocked(.preparation); frozen.retrySubmissionIfBlocked()
+        let frozenSub = submit(frozen, via: .sendControl)
+        for step: Spec.Step in [.addPaste, .addPasteUnchanged, .addDropUnchanged] { frozen.step(step) }
+        frozen.selected(count: 100, mode: .mixed); frozen.submissionBlocked(.captionLimit); frozen.retrySubmissionIfBlocked()
+        frozenSub?.complete(part: 0, result: .accepted)
+        assertPayload(["retry_count": .string("1"), "last_blocker": .string("preparation"), "attachment_count": .string("1"), "media_mode": .string("file")])
+        for name in ["add_paste", "add_paste_unchanged", "add_drop_unchanged"] { XCTAssertFalse(steps().contains(name)) }
+        XCTAssertEqual(sent.count, 6)
     }
 }

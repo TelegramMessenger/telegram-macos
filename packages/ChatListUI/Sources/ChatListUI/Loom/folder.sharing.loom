@@ -1,0 +1,293 @@
+title "SharedFolder.Title.AddFolder"
+meta presentation = "modal"
+meta closeButton = true
+meta button = "Modal.OK"
+meta buttonState = "button"
+meta titleState = "modalTitle"
+meta returnKey = "primary"
+meta analytics = "chat_list.shared_folder_invite"
+
+import ui
+import folders
+
+state folder = ["mode": "join", "name": "", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []]
+state selected = []
+state counts = [:] from folders.memberCounts()
+state invitations = [] from folders.invitations()
+state deleting = []
+func visibleLinks() = filter(invitations, link => !contains(deleting, link.id))
+state modalTitle = ""
+state button = ["enabled": false]
+state joining = false
+state creating = false
+state linkToDelete = nil
+
+func pendingSelection() = count(filter(folder.peers, p => !p.joined && contains(selected, p.id)))
+func folderExists() = folder.localFilterId != nil
+func folderName() = folder.name ?? l10n("ChatList.Filter.AllChats")
+func folderNameSpans() = folder.name == nil ? [["text": folderName()]] : textRuns(folder.name, folder.nameEmoji ?? [])
+func buttonTitle() =
+    folder.mode == "join" ? (!folderExists() ? "SharedFolder.Done.AddFolder" : pendingSelection() > 0 ? "SharedFolder.Done.JoinChats" : "Modal.OK") :
+    folder.mode == "updates" ? (pendingSelection() > 0 ? "SharedFolder.Done.JoinChats" : "SharedFolder.Done.DonNotJoinChats") :
+    count(selected) > 0 ? "SharedFolder.Done.RemoveFolderAndChats" : "SharedFolder.Done.RemoveFolder"
+func peerStatus(p) = counts[p.id] != nil ? l10n("Peer.Status.Member_other", counts[p.id]) :
+    l10n(p.isChannel ? "Peer.Status.channel" : p.isForum ? "Peer.Status.forum" : "Peer.Status.group")
+func addChatsText() = pendingSelection() == 0 ? l10n("SharedFolder.Status.AddChats_ZeroValueHolder") :
+    l10n("SharedFolder.Status.AddChats_other", pendingSelection(), folderName())
+func description() =
+    folder.mode == "join" ? (folderExists() ? (pendingSelection() == 0 ? l10n("SharedFolder.Status.FullyAdded") : addChatsText()) : l10n("SharedFolder.Status.AddNew")) :
+    folder.mode == "updates" ? addChatsText() :
+    folder.mode == "remove" ? l10n("SharedFolder.Status.Remove", folderName()) : l10n("SharedFolder.Status.Links")
+
+on appear() {
+    selected = map(filter(folder.peers, p => folder.defaultSelection == nil || contains(folder.defaultSelection, p.id)), "id")
+    emit("refreshButtons")
+}
+
+on refreshButtons() {
+    button = ["title": buttonTitle(), "enabled": joining || folder.mode != "join" || count(selected) > 0, "loading": joining]
+    modalTitle = folder.mode == "updates" ? l10n("SharedFolder.Title.AddChats_other", count(selected)) :
+        folder.mode == "remove" ? "SharedFolder.Title.RemoveFolder" :
+        folder.mode == "links" ? "SharedFolder.Title.ShareFolder" : "SharedFolder.Title.AddFolder"
+}
+
+on pick(id) {
+    if !joining {
+        if contains(selected, id) {
+            selected = filter(selected, p => p != id)
+        } else {
+            selected.append(id)
+        }
+        emit("refreshButtons")
+    }
+}
+
+on toggleAll() {
+    if !joining {
+        let allSelected = all(folder.peers, p => p.joined || contains(selected, p.id))
+        selected = map(filter(folder.peers, p => !allSelected || p.joined), "id")
+        emit("refreshButtons")
+    }
+}
+
+on disabled(id) {
+    let peer = find(folder.peers, p => p.id == id)
+    if peer != nil {
+        ui.toast(l10n(peer.isChannel ? "SharedFolder.Alert.AlreadyMember.Channel" : "SharedFolder.Alert.AlreadyMember.Group"))
+    }
+}
+
+on primary() {
+    if button.enabled && !joining {
+        if folder.mode == "join" || folder.mode == "updates" {
+            if (folder.mode == "updates" || folderExists()) && pendingSelection() == 0 {
+                if folder.mode == "updates" { folders.dismissUpdates() }
+                ui.done()
+            } else {
+                joining = true
+                emit("refreshButtons")
+                try {
+                    let result = await folders.joinInvite(selected)
+                    emit("joined", result)
+                } catch error {
+                    if error != "cancelled" {
+                        joining = false
+                        emit("refreshButtons")
+                        emit("failed", error)
+                    }
+                }
+            }
+        } else if folder.mode == "remove" {
+            if folder.hasSharedLinks {
+                ui.confirm("removeConfirmed", l10n("SharedFolder.Confirm.Delete"), l10n("SharedFolder.Confirm.Delete.Text"), l10n("Alert.OK"))
+            } else {
+                emit("removeConfirmed")
+            }
+        }
+    }
+}
+
+on removeConfirmed() {
+    folders.leave(selected)
+    ui.done()
+}
+
+on joined(result) {
+    ui.done()
+    if folder.mode == "join" {
+        let title = l10n("SharedFolder.Tooltip.Added.Title", result.name)
+        if result.joinedCount > 0 {
+            ui.toast(l10n("SharedFolder.Tooltip.Added.Text_other", result.joinedCount), title)
+        } else {
+            ui.toast(title)
+        }
+        ui.publish(["navigate", result.folderId])
+    } else if result.joinedCount > 0 {
+        ui.toast(l10n("SharedFolder.Tooltip.Updated.Text_other", result.joinedCount), l10n("SharedFolder.Tooltip.Updated.Title", result.name ?? l10n("ChatList.Filter.AllChats")))
+    }
+}
+
+on failed(error) {
+    if error == "generic" {
+        ui.info(l10n("UnknownError"))
+    } else if error == "someUserTooManyChannels" {
+        ui.info(l10n("SharedFolder.Error.SomeUserTooMany"))
+    } else {
+        ui.publish(["limit", error])
+    }
+}
+
+on createLink() {
+    if !creating {
+        creating = true
+        try {
+            let id = await folders.exportLink(deleting)
+            emit("created", "", id)
+        } catch error { emit("created", error, nil) }
+    }
+}
+
+on created(error, linkId) {
+    creating = false
+    if error == "" {
+        ui.publish(["open", linkId])
+    } else {
+        emit("failed", error)
+    }
+}
+
+on linkMenu(item) {
+    if item.action == "copy" {
+        ui.toast(l10n("Share.Link.Copied"))
+        ui.copy(first(visibleLinks(), link => link.id == item.id).url)
+    } else {
+        linkToDelete = item.id
+        ui.confirm("deleteConfirmed", nil, l10n("ChatList.Filter.InviteLink.Delete.Confirm"), l10n("ChatList.Filter.InviteLink.Delete"))
+    }
+}
+
+on deleteConfirmed() {
+    if linkToDelete != nil {
+        let id = linkToDelete
+        linkToDelete = nil
+        deleting.append(id)
+        try {
+            await folders.removeLink(id)
+        } catch error { ui.info(l10n("UnknownError")) }
+        deleting = filter(deleting, other => other != id)
+    }
+}
+
+component FolderSideLabel(title, leading) {
+    ZStack(alignment: leading ? .trailing : .leading) {
+        FolderEdgeFadeLabel(title: title, leading: leading)
+    }.frame(width: 132).accessibility(role: "none")
+}
+
+component FolderHeading(badge) {
+    HStack(spacing: 0) {
+        HStack(spacing: 20) {
+            FolderSideLabel(title: l10n("SharedFolder.Title.AllChats"), leading: true).margin(leading: -132)
+            ZStack(alignment: .bottom) {
+                HStack(spacing: 5) {
+                    TintedRichLabel(spans: folderNameSpans(), font: 14, ink: "accent", weight: "medium").frame(maxWidth: 136)
+                    if badge != "" {
+                        FolderHeadingAccent(kind: "badge") {
+                            Label(text: badge, role: .calloutStrong, tone: .onAccent).textAlign(.center)
+                        }
+                    }
+                }.pixelCenter("round").frame(height: 36)
+                FolderHeadingAccent(kind: "underline")
+            }
+            FolderSideLabel(title: l10n("SharedFolder.Title.Personal"), leading: false).margin(trailing: -132)
+        }.pixelCenter("round")
+    }.justify(.center).pixelCenter("round").frame(width: 340, height: 36).clip()
+}
+
+component FolderPeerCard(peers) {
+    Card(trailing: 0) {
+        List(spacing: 0) {
+            for p, i in peers key p.id {
+                ZStack(alignment: .bottom) {
+                    PeerRow(id: p.id, avatar: "peer:" + p.id, title: p.title, status: peerStatus(p), enabled: !p.joined, select: "left", picked: contains(selected, p.id), passLeft: true)
+                        .padding(top: 0).frame(height: 50).pixelCenter()
+                    if i < count(peers) - 1 { RowSeparator(inset: 80) }
+                }
+            }
+        }
+    }
+}
+
+component FolderLinkIcon(name, height) {
+    HStack(spacing: 0) {
+        ListIcon(name: name).accessibility(role: "none")
+    }.justify(.start).padding(leading: 4).frame(width: 52, height: height).pixelCenter("round")
+}
+
+Screen {
+    let pending = filter(folder.peers, p => !p.joined)
+    let joined = filter(folder.peers, "joined")
+    let badge = count(selected) == 0 ? "" : folder.mode == "join" ? str(count(selected)) : folder.mode == "updates" ? "+" + str(count(selected)) : ""
+    FolderHeading(badge: badge)
+    Label(text: description(), role: .primary, tone: .muted).markdown().textAlign(.center)
+        .padding(h: 34, v: 15).fillWidth()
+
+    if count(pending) > 0 {
+        SectionGap().frame(height: 10)
+        let title = l10n(folder.mode == "remove" ? "SharedFolder.ListHeader.Quit_other" : folder.mode == "updates" ? "SharedFolder.ListHeader.Updates_other" : "SharedFolder.ListHeader.ChatsToJoin_other", count(pending))
+        if count(pending) > 1 {
+            HStack(spacing: 20, alignment: .bottom) {
+                Label(text: title, role: .footnote).fillWidth()
+                TextButton(title: l10n(all(pending, p => contains(selected, p.id)) ? "SharedFolder.DeselectAll" : "SharedFolder.SelectAll"), size: 12, height: 14, scale: 1.03)
+                    .onTap { emit("toggleAll") }.id("selectAll").offsetY(1)
+            }.padding(h: 34, top: 4, bottom: 7).fillWidth()
+        } else {
+            Header(text: title)
+        }
+        FolderPeerCard(peers: pending)
+    }
+
+    if count(joined) > 0 {
+        SectionGap().frame(height: count(pending) == 0 ? 10 : 20)
+        Header(text: l10n("SharedFolder.ListHeader.Already_other", count(joined)))
+        FolderPeerCard(peers: joined)
+    }
+
+    if folder.mode == "links" {
+        Header(text: l10n("ChatList.Filter.InviteLink.header"))
+        Card(trailing: 0) {
+            ZStack(alignment: .bottom) {
+                Row(id: "createLink", height: 41) {
+                    FolderLinkIcon(name: "icon.folderShareCreate", height: 41)
+                    RowTitle(text: l10n("SharedFolder.CreateLink"), color: "accent")
+                    Spacer()
+                    if creating { RowLoading() }
+                }.onTap { emit("createLink") }
+                if count(visibleLinks()) > 0 { RowSeparator(inset: 52) }
+            }
+            List(spacing: 0) {
+                for link, i in visibleLinks() key link.id {
+                    ZStack(alignment: .bottom) {
+                        Row(id: link.id, height: 49) {
+                            FolderLinkIcon(name: link.revoked ? "icon.folderShareRevokedLink" : "icon.folderShareLink", height: 49)
+                            VStack(spacing: 3, alignment: .leading) {
+                                RowTitle(text: link.title == "" ? link.url : link.title).lineLimit(1)
+                                Label(text: l10n("ChatList.Filter.InviteLink.Desc_other", link.peerCount), role: .secondary).lineLimit(4)
+                            }.justify(.spaceBetween).padding(top: 5, bottom: 5).fillHeight()
+                            Spacer()
+                        }.onTap { ui.publish(["open", link.id]) }
+                            .onMenu {
+                                ui.menu("linkMenu", [
+                                    ["title": l10n("Context.Copy"), "id": ["action": "copy", "id": link.id], "icon": "menu_copy"],
+                                    ["separator": true],
+                                    ["title": l10n("ChatList.Filter.InviteLink.Delete"), "id": ["action": "delete", "id": link.id], "icon": "menu_delete", "destructive": true]
+                                ])
+                            }
+                        if i < count(visibleLinks()) - 1 { RowSeparator(inset: 52) }
+                    }
+                }
+            }
+        }
+        Footer(text: l10n("ChatList.Filter.InviteLink.Info"))
+    }
+}

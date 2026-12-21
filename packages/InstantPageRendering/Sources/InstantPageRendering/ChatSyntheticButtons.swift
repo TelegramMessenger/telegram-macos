@@ -1,24 +1,20 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import Postbox
-import SwiftSignalKit
-import TGUIKit
-import TelegramTheme
 import TelegramContext
-import TelegramUtils
 
 #if DEBUG
 
-public let chatSyntheticButtonsCommand = "/synthetic_buttons"
+let chatSyntheticButtonsCommand = "/synthetic_buttons"
 
-public enum SyntheticButtonKind {
+enum SyntheticButtonKind {
     case regular
     case accent
     case success
     case destructive
 }
 
-public func syntheticButton(_ text: RichText, kind: SyntheticButtonKind, action: ReplyMarkupButtonAction, isEnabled: Bool = true) -> InstantPageButton {
+func syntheticButton(_ text: RichText, kind: SyntheticButtonKind, action: ReplyMarkupButtonAction, isEnabled: Bool = true) -> InstantPageButton {
     let color: ReplyMarkupButton.Style.Color?
     switch kind {
     case .regular:     color = nil
@@ -29,16 +25,15 @@ public func syntheticButton(_ text: RichText, kind: SyntheticButtonKind, action:
     return InstantPageButton(text: isEnabled ? text : instantPageDisabledButtonText(text), action: action, color: color)
 }
 
-public func syntheticButton(_ label: String, kind: SyntheticButtonKind, action: ReplyMarkupButtonAction, isEnabled: Bool = true) -> InstantPageButton {
+func syntheticButton(_ label: String, kind: SyntheticButtonKind, action: ReplyMarkupButtonAction, isEnabled: Bool = true) -> InstantPageButton {
     return syntheticButton(.plain(label), kind: kind, action: action, isEnabled: isEnabled)
 }
 
-/// Callback buttons deliberately have no corner icon. The payload makes each fixture action distinct.
-public func syntheticCallback(_ label: String) -> ReplyMarkupButtonAction {
+func syntheticCallback(_ label: String) -> ReplyMarkupButtonAction {
     return .callback(requiresPassword: false, data: MemoryBuffer(data: Data(label.utf8)))
 }
 
-public func syntheticButtonsInstantPage(peerId: PeerId) -> InstantPage {
+func syntheticButtonsInstantPage(peerId: PeerId) -> InstantPage {
     let firstParagraph = RichText.concat([
         .plain("Your daily "),
         .textButton(syntheticButton("🏆 challenge", kind: .accent, action: syntheticCallback("challenge"))),
@@ -99,9 +94,6 @@ public func syntheticButtonsInstantPage(peerId: PeerId) -> InstantPage {
             ]),
             .paragraph(estimateParagraph),
             .buttonRow(alignment: .right, buttons: [
-                // Deliberately NOT a telegram.org URL: `execute(inapp:)` drops the confirmation when the
-                // host is in the server's `whitelisted_domains` app-config, so a Telegram link opens
-                // silently and the confirm path never gets exercised.
                 syntheticButton("Open", kind: .accent, action: .url("https://example.com")),
                 syntheticButton("Share", kind: .regular, action: .switchInline(samePeer: false, query: "", peerTypes: []))
             ]),
@@ -126,17 +118,12 @@ public func syntheticButtonsInstantPage(peerId: PeerId) -> InstantPage {
     )
 }
 
-/// True when `text` is exactly the synthetic-buttons command.
 public func isChatSyntheticButtonsCommand(_ text: String) -> Bool {
     return text.trimmingCharacters(in: .whitespacesAndNewlines) == chatSyntheticButtonsCommand
 }
 
-/// Inserts the fixture as a pair of local messages (one incoming, one outgoing). Nothing is sent to
-/// the server.
 public func insertSyntheticButtonsMessages(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64?) {
     let page = syntheticButtonsInstantPage(peerId: peerId)
-    // `text` is left empty, so the message renders purely from its RichTextMessageAttribute; the
-    // chat-list preview shows nothing for it, which is acceptable for a debug fixture.
     let timestamp = Int32(Date().timeIntervalSince1970)
     let accountPeerId = context.account.peerId
 

@@ -1,0 +1,95 @@
+test "overview tiles keep growth, decline, unchanged and hidden metrics" {
+    set(data: [
+        "dates": ["start": "Nov 1", "end": "Nov 30"],
+        "overview": [
+            "members": ["current": 1200, "previous": 1000, "value": "1.2K", "deltaMagnitude": "200"],
+            "messages": ["current": 950, "previous": 1000, "value": "950", "deltaMagnitude": "50"],
+            "viewers": ["current": 500, "previous": 500, "value": "500", "deltaMagnitude": "0"],
+            "posters": ["current": 0, "previous": 3, "value": "0", "deltaMagnitude": "3"]
+        ],
+        "charts": [:], "posters": [], "admins": [], "inviters": []
+    ])
+    expect(element("overviewTile0").text == "Members 1.2K +200 (20.00%)")
+    expect(element("overviewTile1").text == "Messages 950 -50 (5.00%)")
+    expect(element("overviewTile2").text == "Viewing Members 500")
+    expect(!element("overviewTile3").exists)
+}
+
+test "negative messages stay visible and a zero previous value drops the percentage" {
+    set(inks: [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]])
+    set(data: [
+        "dates": ["start": "Nov 1", "end": "Nov 30"],
+        "overview": [
+            "members": ["current": 0, "previous": 0, "value": "0", "deltaMagnitude": "0"],
+            "messages": ["current": -4, "previous": 0, "value": "-4", "deltaMagnitude": "4"],
+            "viewers": ["current": 7, "previous": 0, "value": "7", "deltaMagnitude": "7"],
+            "posters": ["current": 2, "previous": 5, "value": "2", "deltaMagnitude": "3"]
+        ],
+        "charts": [:], "posters": [], "admins": [], "inviters": []
+    ])
+    expect(element("overviewTile0").text == "Messages -4 -4")
+    expect(element("overviewTile1").text == "Viewing Members 7 +7")
+    expect(element("overviewTile2").text == "Posting Members 2 -3 (60.00%)")
+    expect(!element("overviewTile3").exists)
+}
+
+test "loading shows four overview skeleton tiles" {
+    set(data: ["overview": [:], "charts": [:], "posters": [], "admins": [], "inviters": []])
+    expect(element("overviewTile0").exists)
+    expect(element("overviewTile3").exists)
+    expect(!element("overviewTile4").exists)
+}
+
+test "compactOverviewNumber fixtures 1" {
+    expect(compactOverviewNumber(0, "en_US") == "0")
+    expect(compactOverviewNumber(-4, "en_US") == "-4")
+    expect(compactOverviewNumber(-12345, "en_US") == "-12345")
+    expect(compactOverviewNumber(12.9, "en_US") == "12")
+    expect(compactOverviewNumber(-12.9, "en_US") == "-12")
+    expect(compactOverviewNumber(1, "en_US") == "1")
+    expect(compactOverviewNumber(999, "en_US") == "999")
+    expect(compactOverviewNumber(1000, "en_US") == "1K")
+    expect(compactOverviewNumber(1001, "en_US") == "1K")
+    expect(compactOverviewNumber(1099, "en_US") == "1K")
+    expect(compactOverviewNumber(1100, "en_US") == "1.1K")
+    expect(compactOverviewNumber(1200, "en_US") == "1.2K")
+    expect(compactOverviewNumber(4321, "en_US") == "4.3K")
+    expect(compactOverviewNumber(9999, "en_US") == "9.9K")
+    expect(compactOverviewNumber(10000, "en_US") == "10K")
+    expect(compactOverviewNumber(10100, "en_US") == "10.1K")
+    expect(compactOverviewNumber(99900, "en_US") == "99.9K")
+    expect(compactOverviewNumber(99999, "en_US") == "99.9K")
+    expect(compactOverviewNumber(100000, "en_US") == "100K")
+    expect(compactOverviewNumber(120142, "en_US") == "120.1K")
+    expect(compactOverviewNumber(999900, "en_US") == "999.9K")
+    expect(compactOverviewNumber(999999, "en_US") == "999.9K")
+    expect(compactOverviewNumber(1000000, "en_US") == "1M")
+    expect(compactOverviewNumber(1050000, "en_US") == "1M")
+    expect(compactOverviewNumber(1234567, "en_US") == "1.2M")
+    expect(compactOverviewNumber(999999999, "en_US") == "999.9M")
+    expect(compactOverviewNumber(1000000000, "en_US") == "1B")
+    expect(compactOverviewNumber(2500000000, "en_US") == "2.5B")
+    expect(compactOverviewNumber(1000000000000, "en_US") == "1T")
+    expect(compactOverviewNumber(1500000000000, "en_US") == "1.5T")
+    expect(compactOverviewNumber(999999999999999, "en_US") == "999.9T")
+    expect(compactOverviewNumber(1000000000000000, "en_US") == "")
+    expect(compactOverviewNumber(1000000000000000000.0, "en_US") == "")
+    expect(compactOverviewNumber(1200, "de_DE") == "1,2K")
+    expect(compactOverviewNumber(1000, "de_DE") == "1K")
+    expect(compactOverviewNumber(120142, "de_DE") == "120,1K")
+}
+
+test "formatPeriodDate fixtures 1" {
+    expect(formatPeriodDate(43200) == "01.01.1970")
+    expect(formatPeriodDate(1736078400) == "05.01.2025")
+    expect(formatPeriodDate(1709208000) == "29.02.2024")
+    expect(formatPeriodDate(1798718400) == "31.12.2026")
+    expect(formatPeriodDate(1780315200) == "01.06.2026")
+    expect(formatPeriodDate(946728000) == "01.01.2000")
+}
+
+test "the overview compares the theme inks itself" {
+    expect(overviewInks(nil) == [:])
+    expect(overviewInks([[0, 0, 0, 1], [0, 1, 0, 1], [1, 0, 0, 1]]) == ["textMatchesGreen": false, "textMatchesRed": false, "redMatchesGreen": false])
+    expect(overviewInks([[0, 1, 0, 1], [0, 1, 0, 1], [0, 1, 0, 1]]) == ["textMatchesGreen": true, "textMatchesRed": true, "redMatchesGreen": true])
+}

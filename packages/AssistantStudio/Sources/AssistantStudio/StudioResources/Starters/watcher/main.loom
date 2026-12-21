@@ -1,0 +1,15 @@
+import telegram
+import plugin
+
+state context = [:]
+state message = nil from telegram.messages.get(id: context.messageId)
+
+on invoke(input) {}
+
+on change(name) {
+    if name == "message" && contains(lower(message.text ?? ""), "invoice") {
+        plugin.notify("Invoice: \(message.text)")
+    }
+}
+
+Text("")

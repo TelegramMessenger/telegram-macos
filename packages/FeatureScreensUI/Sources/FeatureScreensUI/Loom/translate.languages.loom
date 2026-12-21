@@ -1,0 +1,136 @@
+let catalog = [
+    ["id": "af", "title": "🇿🇦 Afrikaans", "key": "Translate.Language.Afrikaans"],
+    ["id": "sq", "title": "🇦🇱 Albanian", "key": "Translate.Language.Albanian"],
+    ["id": "am", "title": "🇪🇹 Amharic", "key": "Translate.Language.Amharic"],
+    ["id": "ar", "title": "🇸🇦 Arabic", "key": "Translate.Language.Arabic"],
+    ["id": "hy", "title": "🇦🇲 Armenian", "key": "Translate.Language.Armenian"],
+    ["id": "az", "title": "🇦🇿 Azerbaijani", "key": "Translate.Language.Azerbaijani"],
+    ["id": "eu", "title": "🇪🇸 Basque", "key": "Translate.Language.Basque"],
+    ["id": "be", "title": "🇧🇾 Belarusian", "key": "Translate.Language.Belarusian"],
+    ["id": "bn", "title": "🇧🇩 Bengali", "key": "Translate.Language.Bengali"],
+    ["id": "bs", "title": "🇧🇦 Bosnian", "key": "Translate.Language.Bosnian"],
+    ["id": "bg", "title": "🇧🇬 Bulgarian", "key": "Translate.Language.Bulgarian"],
+    ["id": "ca", "title": "🇪🇸 Catalan", "key": "Translate.Language.Catalan"],
+    ["id": "ceb", "title": "🌐 Cebuano", "key": "Translate.Language.Cebuano"],
+    ["id": "zh-CN", "title": "🌐 Chinese (Simplified)", "key": "Translate.Language.Chinese_Simplified"],
+    ["id": "zh-TW", "title": "🌐 Chinese (Traditional)", "key": "Translate.Language.Chinese_Traditional"],
+    ["id": "co", "title": "🌐 Corsican", "key": "Translate.Language.Corsican"],
+    ["id": "hr", "title": "🇭🇷 Croatian", "key": "Translate.Language.Croatian"],
+    ["id": "cs", "title": "🇨🇿 Czech", "key": "Translate.Language.Czech"],
+    ["id": "da", "title": "🇩🇰 Danish", "key": "Translate.Language.Danish"],
+    ["id": "nl", "title": "🇳🇱 Dutch", "key": "Translate.Language.Dutch"],
+    ["id": "en", "title": "🇬🇧 English", "key": "Translate.Language.English"],
+    ["id": "eo", "title": "🇪🇺 Esperanto", "key": "Translate.Language.Esperanto"],
+    ["id": "et", "title": "🇪🇪 Estonian", "key": "Translate.Language.Estonian"],
+    ["id": "fi", "title": "🇫🇮 Finnish", "key": "Translate.Language.Finnish"],
+    ["id": "fr", "title": "🇫🇷 French", "key": "Translate.Language.French"],
+    ["id": "fy", "title": "🌐 Frisian", "key": "Translate.Language.Frisian"],
+    ["id": "gl", "title": "🇪🇸 Galician", "key": "Translate.Language.Galician"],
+    ["id": "ka", "title": "🇬🇪 Georgian", "key": "Translate.Language.Georgian"],
+    ["id": "de", "title": "🇩🇪 German", "key": "Translate.Language.German"],
+    ["id": "el", "title": "🇬🇷 Greek", "key": "Translate.Language.Greek"],
+    ["id": "gu", "title": "🇮🇳 Gujarati", "key": "Translate.Language.Gujarati"],
+    ["id": "ht", "title": "🇭🇹 Haitian Creole", "key": "Translate.Language.Haitian_Creole"],
+    ["id": "ha", "title": "🇳🇬 Hausa", "key": "Translate.Language.Hausa"],
+    ["id": "haw", "title": "🌐 Hawaiian", "key": "Translate.Language.Hawaiian"],
+    ["id": "he", "title": "🇮🇱 Hebrew", "key": "Translate.Language.Hebrew"],
+    ["id": "hi", "title": "🇮🇳 Hindi", "key": "Translate.Language.Hindi"],
+    ["id": "hmn", "title": "🌐 Hmong", "key": "Translate.Language.Hmong"],
+    ["id": "hu", "title": "🇭🇺 Hungarian", "key": "Translate.Language.Hungarian"],
+    ["id": "is", "title": "🇮🇸 Icelandic", "key": "Translate.Language.Icelandic"],
+    ["id": "ig", "title": "🇳🇬 Igbo", "key": "Translate.Language.Igbo"],
+    ["id": "id", "title": "🇮🇩 Indonesian", "key": "Translate.Language.Indonesian"],
+    ["id": "ga", "title": "🇮🇪 Irish", "key": "Translate.Language.Irish"],
+    ["id": "it", "title": "🇮🇹 Italian", "key": "Translate.Language.Italian"],
+    ["id": "ja", "title": "🇯🇵 Japanese", "key": "Translate.Language.Japanese"],
+    ["id": "jv", "title": "🇮🇩 Javanese", "key": "Translate.Language.Javanese"],
+    ["id": "kn", "title": "🇮🇳 Kannada", "key": "Translate.Language.Kannada"],
+    ["id": "kk", "title": "🇰🇿 Kazakh", "key": "Translate.Language.Kazakh"],
+    ["id": "km", "title": "🇰🇭 Khmer", "key": "Translate.Language.Khmer"],
+    ["id": "rw", "title": "🇷🇼 Kinyarwanda", "key": "Translate.Language.Kinyarwanda"],
+    ["id": "ko", "title": "🇰🇷 Korean", "key": "Translate.Language.Korean"],
+    ["id": "ku", "title": "🇮🇶 Kurdish", "key": "Translate.Language.Kurdish"],
+    ["id": "ky", "title": "🇰🇬 Kyrgyz", "key": "Translate.Language.Kyrgyz"],
+    ["id": "lo", "title": "🇱🇦 Lao", "key": "Translate.Language.Lao"],
+    ["id": "lv", "title": "🇱🇻 Latvian", "key": "Translate.Language.Latvian"],
+    ["id": "lt", "title": "🇱🇹 Lithuanian", "key": "Translate.Language.Lithuanian"],
+    ["id": "lb", "title": "🇱🇺 Luxembourgish", "key": "Translate.Language.Luxembourgish"],
+    ["id": "mk", "title": "🇲🇰 Macedonian", "key": "Translate.Language.Macedonian"],
+    ["id": "mg", "title": "🇲🇬 Malagasy", "key": "Translate.Language.Malagasy"],
+    ["id": "ms", "title": "🇲🇾 Malay", "key": "Translate.Language.Malay"],
+    ["id": "ml", "title": "🇮🇳 Malayalam", "key": "Translate.Language.Malayalam"],
+    ["id": "mt", "title": "🇲🇹 Maltese", "key": "Translate.Language.Maltese"],
+    ["id": "mi", "title": "🇳🇿 Maori", "key": "Translate.Language.Maori"],
+    ["id": "mr", "title": "🇮🇳 Marathi", "key": "Translate.Language.Marathi"],
+    ["id": "mn", "title": "🇲🇳 Mongolian", "key": "Translate.Language.Mongolian"],
+    ["id": "my", "title": "🇲🇲 Myanmar (Burmese)", "key": "Translate.Language.Myanmar_Burmese"],
+    ["id": "ne", "title": "🇳🇵 Nepali", "key": "Translate.Language.Nepali"],
+    ["id": "no", "title": "🇳🇴 Norwegian", "key": "Translate.Language.Norwegian"],
+    ["id": "ny", "title": "🇲🇼 Nyanja (Chichewa)", "key": "Translate.Language.Nyanja_Chichewa"],
+    ["id": "or", "title": "🇮🇳 Odia (Oriya)", "key": "Translate.Language.Odia_Oriya"],
+    ["id": "ps", "title": "🇦🇫 Pashto", "key": "Translate.Language.Pashto"],
+    ["id": "fa", "title": "🇮🇷 Persian", "key": "Translate.Language.Persian"],
+    ["id": "pl", "title": "🇵🇱 Polish", "key": "Translate.Language.Polish"],
+    ["id": "pt", "title": "🇵🇹 Portuguese (Portugal, Brazil)", "key": "Translate.Language.Portuguese_Portugal_Brazil"],
+    ["id": "pa", "title": "🇮🇳 Punjabi", "key": "Translate.Language.Punjabi"],
+    ["id": "ro", "title": "🇷🇴 Romanian", "key": "Translate.Language.Romanian"],
+    ["id": "ru", "title": "🇷🇺 Russian", "key": "Translate.Language.Russian"],
+    ["id": "sm", "title": "🇼🇸 Samoan", "key": "Translate.Language.Samoan"],
+    ["id": "gd", "title": "🇬🇧 Scots Gaelic", "key": "Translate.Language.Scots_Gaelic"],
+    ["id": "sr", "title": "🇷🇸 Serbian", "key": "Translate.Language.Serbian"],
+    ["id": "st", "title": "🇿🇦 Sesotho", "key": "Translate.Language.Sesotho"],
+    ["id": "sn", "title": "🇿🇼 Shona", "key": "Translate.Language.Shona"],
+    ["id": "sd", "title": "🇵🇰 Sindhi", "key": "Translate.Language.Sindhi"],
+    ["id": "si", "title": "🇱🇰 Sinhala (Sinhalese)", "key": "Translate.Language.Sinhala_Sinhalese"],
+    ["id": "sk", "title": "🇸🇰 Slovak", "key": "Translate.Language.Slovak"],
+    ["id": "sl", "title": "🇸🇮 Slovenian", "key": "Translate.Language.Slovenian"],
+    ["id": "so", "title": "🇸🇴 Somali", "key": "Translate.Language.Somali"],
+    ["id": "es", "title": "🇪🇸 Spanish", "key": "Translate.Language.Spanish"],
+    ["id": "su", "title": "🇮🇩 Sundanese", "key": "Translate.Language.Sundanese"],
+    ["id": "sw", "title": "🇰🇪 Swahili", "key": "Translate.Language.Swahili"],
+    ["id": "sv", "title": "🇸🇪 Swedish", "key": "Translate.Language.Swedish"],
+    ["id": "tl", "title": "🌐 Tagalog (Filipino)", "key": "Translate.Language.Tagalog_Filipino"],
+    ["id": "tg", "title": "🇹🇯 Tajik", "key": "Translate.Language.Tajik"],
+    ["id": "ta", "title": "🇮🇳 Tamil", "key": "Translate.Language.Tamil"],
+    ["id": "tt", "title": "🇷🇺 Tatar", "key": "Translate.Language.Tatar"],
+    ["id": "te", "title": "🇮🇳 Telugu", "key": "Translate.Language.Telugu"],
+    ["id": "th", "title": "🇹🇭 Thai", "key": "Translate.Language.Thai"],
+    ["id": "tr", "title": "🇹🇷 Turkish", "key": "Translate.Language.Turkish"],
+    ["id": "tk", "title": "🇹🇲 Turkmen", "key": "Translate.Language.Turkmen"],
+    ["id": "uk", "title": "🇺🇦 Ukrainian", "key": "Translate.Language.Ukrainian"],
+    ["id": "ur", "title": "🇵🇰 Urdu", "key": "Translate.Language.Urdu"],
+    ["id": "ug", "title": "🇨🇳 Uyghur", "key": "Translate.Language.Uyghur"],
+    ["id": "uz", "title": "🇺🇿 Uzbek", "key": "Translate.Language.Uzbek"],
+    ["id": "vi", "title": "🇻🇳 Vietnamese", "key": "Translate.Language.Vietnamese"],
+    ["id": "cy", "title": "🇬🇧 Welsh", "key": "Translate.Language.Welsh"],
+    ["id": "xh", "title": "🇿🇦 Xhosa", "key": "Translate.Language.Xhosa"],
+    ["id": "yi", "title": "🇮🇱 Yiddish", "key": "Translate.Language.Yiddish"],
+    ["id": "yo", "title": "🇳🇬 Yoruba", "key": "Translate.Language.Yoruba"],
+    ["id": "zu", "title": "🇿🇦 Zulu", "key": "Translate.Language.Zulu"]
+]
+
+func entries(code) = code == nil ? [] : catalog
+
+func matches(entry, code) = entry.id == code || (code == "zh" && entry.id == "zh-CN") || (code == "iw" && entry.id == "he")
+
+func normalizeCode(code) {
+    let raw = code ?? ""
+    let exact = first(entries(raw), e => matches(e, raw))
+    let base = exact != nil ? raw : (contains(raw, "-") ? split(raw, "-")[0] : raw)
+    return base == "nb" ? "no" : base
+}
+
+func languageKey(code) {
+    let raw = code ?? ""
+    let norm = raw == "" ? "" : normalizeCode(raw)
+    let found = norm == "" ? nil : first(entries(norm), e => matches(e, norm))
+    return found?.key
+}
+
+func menu(selected) {
+    let raw = selected ?? ""
+    let norm = raw == "" ? "" : normalizeCode(raw)
+    let idx = norm == "" ? -1 : findIndex(entries(norm), e => matches(e, norm))
+    let items = map(entries(norm), (e, i) => ["title": e.title, "id": e.id, "checked": i == idx])
+    return idx > 0 ? [items[idx]] + removeAt(items, idx) : items
+}

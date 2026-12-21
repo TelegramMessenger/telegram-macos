@@ -44,8 +44,9 @@ struct MediaDecodeMetadataProbe {
             let numbers = [duration, audio?.timeRange.duration.seconds ?? 0, audio?.timeRange.start.seconds ?? 0,
                            abs(size.width), abs(size.height), Double(video?.nominalFrameRate ?? 0), 0]
             guard numbers.allSatisfy({ $0.isFinite && abs($0) <= Double(MediaDecodeLimits.maximumTimeSeconds) }) else { return nil }
-            let metadata = asset.availableMetadataFormats.flatMap { asset.metadata(forFormat: $0) }
-            let tagValues = Self.tags(asset.availableMetadataFormats.map { asset.metadata(forFormat: $0) })
+            let formatMetadata = asset.availableMetadataFormats.map { asset.metadata(forFormat: $0) }
+            let metadata = formatMetadata.flatMap { $0 }
+            let tagValues = Self.tags(formatMetadata)
             let title = tagValues.0.isEmpty ? asset.commonMetadata.first { $0.commonKey == .commonKeyTitle }?.stringValue : tagValues.0
             let artist = tagValues.1
             let data = (asset.commonMetadata + metadata).first { $0.commonKey == .commonKeyArtwork }?.dataValue

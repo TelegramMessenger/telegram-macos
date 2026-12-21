@@ -1,0 +1,24 @@
+{
+  "width": 360,
+  "height": 760,
+  "state": {
+    "rotation": 0,
+    "now": 0,
+    "preview": {
+      "ready": true, "backdrop": "", "avatar": "", "name": "Alice", "model": "",
+      "limited": { "id": "g1", "sticker": "", "stars": 500 },
+      "upgraded": { "id": "g2", "sticker": "", "stars": 0 }
+    },
+    "auction": { "dropSize": 50, "totalRounds": 10, "giftsLeft": 320 }
+  },
+  "scenarios": {
+    "backdrop": {
+      "state": {
+        "rotation": 0,
+        "now": 0,
+        "preview": { "ready": true, "backdrop": "icon.giftBackdropSample", "avatar": "", "name": "Alice", "model": "", "limited": { "id": "g1", "sticker": "", "stars": 500 } },
+        "auction": {}
+      }
+    }
+  }
+}

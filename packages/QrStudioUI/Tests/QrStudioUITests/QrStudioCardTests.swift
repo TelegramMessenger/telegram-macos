@@ -43,7 +43,7 @@ final class QrStudioCardTests: XCTestCase {
         XCTAssertEqual(text.origin.y + baseline, label.frame.minY + label.origin.y, accuracy: 0.5)
         XCTAssertGreaterThanOrEqual(text.origin.x, label.frame.minX - 0.001)
         XCTAssertLessThanOrEqual(text.origin.x + layout.size.width, label.frame.maxX + 1.0)
-        XCTAssertEqual(text.attributed.string, "@TELEGRAM")
+        XCTAssertEqual(text.string, "@TELEGRAM")
     }
 
     func testUsernameHostTextIsCentredInTheCard() throws {

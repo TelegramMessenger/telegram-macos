@@ -1,0 +1,25 @@
+{
+  "width": 340,
+  "height": 300,
+  "state": {
+    "peerId": "1",
+    "item": {
+      "kind": "username", "subject": "durov", "purchaseDate": 1668945600,
+      "cryptoAmount": 1000000000000, "cryptoCurrency": "TON", "amount": 200000, "currency": "USD",
+      "url": "https://fragment.com/username/durov"
+    }
+  },
+  "libraries": {
+    "peers.peer": {"value": {"id": "1", "kind": "user", "title": "Pavel Durov", "firstName": "Pavel", "lastName": "Durov", "avatar": "", "deleted": false}},
+    "time.now": {"value": 1800000000},
+    "app.locale": {"value": {"language": "en", "dates": {"h12": true, "monthFirst": true, "separator": "/"}}},
+    "app.formatPhone": {"value": "+888 1234 5678"}
+  },
+  "scenarios": {
+    "username": {},
+    "phone": {
+      "state": {"item": {"kind": "phoneNumber", "subject": "88812345678", "cryptoAmount": 500000000000, "amount": 100000, "url": ""}},
+      "libraries": {"peers.peer": {"value": {"id": "2", "kind": "channel", "title": "Saved", "firstName": "", "lastName": "", "avatar": "", "deleted": false}}}
+    }
+  }
+}

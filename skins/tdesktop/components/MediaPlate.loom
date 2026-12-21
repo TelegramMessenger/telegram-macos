@@ -1,0 +1,4 @@
+component MediaPlate(kind = "badge", radius = 0, fill = "", continuous = false) {
+    ZStack(alignment: .topLeading) { content }.background(fill != "" ? fill : (kind == "caption" ? "#1111118E" : mediaPlateFills[kind]))
+        .cornerRadius(fill == "" && kind == "caption" ? 6 : radius, curve: continuous ? "continuous" : nil)
+}

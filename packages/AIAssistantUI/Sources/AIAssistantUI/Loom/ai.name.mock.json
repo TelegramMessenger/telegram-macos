@@ -1,0 +1,9 @@
+{
+  "state": {"text": ""},
+  "width": 340,
+  "height": 200,
+  "scenarios": {
+    "filled": {"state": {"text": "Research notes"}},
+    "dark": {"theme": "dark", "state": {"text": "Research notes"}}
+  }
+}

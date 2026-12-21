@@ -1,0 +1,39 @@
+component Caption(good, text) {
+    HStack(spacing: 4, alignment: .center) {
+        Text(good ? "Good" : "Bad").font(size: 11, weight: .semibold).color(good ? "green" : "red")
+        Text(text).font(size: 11).color(.listGray).lineLimit(1)
+        Spacer()
+    }.padding(leading: 4, bottom: 6).fillWidth()
+}
+component Bad() {
+    VStack(spacing: 0, alignment: .leading) {
+        VStack(spacing: 8, alignment: .leading) {
+            Text("No saved replies found").font(size: 19, weight: .bold).color(.text)
+            Text("You don't have any saved replies yet. Saved replies let you store messages and send them later in any chat. To create one, press the button below.").font(size: 12).color(.secondary)
+            Text("Error: list is empty").font(size: 12).color(.red)
+            HStack(spacing: 8) {
+                TextButton(title: "Create", color: "white", background: "#3478F6", radius: 6, padH: 16, height: 26)
+                TextButton(title: "Learn More", color: "#3478F6", background: "surface", radius: 6, padH: 16, height: 26)
+            }
+        }.padding(12).background(.card).cornerRadius(8).margin(h: 12, top: 12)
+        Spacer()
+    }.fillWidth().fillHeight()
+}
+component Good() {
+    VStack(spacing: 0, alignment: .center) {
+        Spacer()
+        Image("icon.emptySearch").scale(0.6).frame(width: 80, height: 80)
+        Text("No saved replies").font(size: 15, weight: .medium).color(.text).textAlign(.center).margin(top: 10)
+        Text("Save a message to reuse it in any chat.").font(.body).color(.secondary).textAlign(.center).frame(maxWidth: 170).margin(top: 6)
+        HStack(spacing: 0) { Text("Add Reply").font(size: 13, weight: .medium).color(.accentText).lineLimit(1) }
+            .padding(h: 18).frame(height: 36).glass(radius: 18, tint: .accent, tintAlpha: 0.88).margin(top: 16)
+        Spacer()
+    }.padding(h: 12).fillWidth().fillHeight()
+}
+component Side(good) {
+    VStack(spacing: 0, alignment: .leading) {
+        Caption(good: good, text: good ? "centred, short, one action" : "card, wall of text, two buttons")
+        ZStack(alignment: .topLeading) { if good { Good() } else { Bad() } }.frame(height: 260).background(.background).cornerRadius(12, curve: "continuous").border(.separator, 1).fillWidth()
+    }.fillWidth()
+}
+HStack(spacing: 12, alignment: .top) { Side(good: false); Side(good: true) }.padding(14).fillWidth().fillHeight().background(.card)

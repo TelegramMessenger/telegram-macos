@@ -1,0 +1,471 @@
+meta background = "clear"
+meta structuralAnimation = 0
+meta acceptsFocus = false
+meta pixelSnap = false
+
+state blocks = []
+state paragraphs = []
+state thinkingAttached = false
+state emojiSession = 0
+state tableText = []
+state tables = []
+state attachments = []
+state revision = 0
+state revealedMedia = [:]
+state revealed = false
+state dusted = true
+state anchors = []
+state bodies = []
+state mediaReady = false
+state clicks = 1
+state pressPoint = [0, 0]
+state wheelTaken = false
+state linkInk = "#000000"
+state foreground = "#000000"
+state placeholder = "#ffffff"
+state markerSize = 13
+state scale = 2
+state scrollerHeight = 20
+state canCopy = true
+state offsets = [:]
+state drag = nil
+state expanded = [:]
+state highlights = []
+state sequence = 0
+
+state articleButtons = []
+state buttonPalette = [:]
+state pressedButton = ""
+state hasSelection = false
+
+func isHiddenLink(l) = !startsWith(l.url, "#") && !startsWith(l.url, "tg://user?id=") && !startsWith(l.url, "tel:") && l.shown != l.url
+func shortURL(url) = count(url) > 70 ? substring(url, 0, 67) + "..." : url
+func destination(url, decoded, address) = url == nil || address ? "" : decoded == nil ? url : shortURL(decoded)
+
+func pressButton(id, down, inside, unsupported) {
+    let armed = pressedButton == id
+    pressedButton = down ? id : ""
+    if !down && armed && inside {
+        if unsupported { emit("unsupported") } else { emit("button", id) }
+    }
+}
+on buttonPress(id, down, inside) { pressButton(id, down, inside, false) }
+
+func clearSelection() {
+    if hasSelection {
+        hasSelection = false
+        emit("clearSelection")
+    }
+}
+on selectionChanged(active) { hasSelection = active }
+on pressOutside() { if clicks == 1 { clearSelection() } }
+
+func openLink(l, x, top, height) {
+    let name = startsWith(l.url, "#") ? substring(l.url, 1, count(l.url)) : nil
+    let matches = name == nil ? [] : filter(anchors, a => a.name == name)
+    let target = first(filter(matches, a => a.rect != nil))
+    let hint = trim(first(filter(matches, a => a.text != nil)).text ?? "")
+    if target != nil {
+        let shift = target.table == nil ? 0 : position(tables[target.table])
+        flash([...target.rect, "x": target.rect.x - shift], linkInk)
+    } else if hint != "" {
+        emit("anchorTooltip", hint, x, top, height)
+    } else {
+        emit("open", l.id, isHiddenLink(l))
+    }
+}
+func pressText(p, line, offset, l, x, top) {
+    if canCopy && (clicks == 2 || clicks == 3) {
+        emit("select", p.id, line.index, offset, clicks == 2)
+    } else {
+        if clicks == 1 { clearSelection() }
+        if clicks == 1 && l != nil { openLink(l, x, top, line.h) } else { emit("pass") }
+    }
+}
+
+func buttonInk(b, palette) = b.plain ? (b.plainInk ?? palette.inlineInk) : b.link ? palette.link : b.style == "primary" ? palette.primaryInk :
+    b.style == "danger" ? palette.danger : b.style == "success" ? palette.success : b.inline ? palette.inlineInk : palette.ink
+
+func buttonFill(b, palette) = b.plain || b.link || b.emojiOnly ? nil : b.style == "primary" ? palette.primaryFill :
+    b.style == "danger" ? color(palette.danger, 0.15) : b.style == "success" ? color(palette.success, 0.15) : b.inline ? palette.inlineFill : palette.fill
+
+func buttonLabelX(b) = max(b.labelPad, (b.w - b.labelWidth) / 2)
+func buttonLabelY(b) = b.inkY == nil ? (b.h - b.labelHeight) / 2 : b.h / 2 + b.inkY - b.ascent
+
+component ArticleRowButton(b) {
+    let baseInk = buttonInk(b, buttonPalette)
+    let ink = b.enabled ? baseInk : color(baseInk, 0.4)
+    let fill = buttonFill(b, buttonPalette)
+    let x = buttonLabelX(b)
+    let y = buttonLabelY(b)
+    let pressed = pressedButton == b.id
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if fill != nil {
+                ColorFill(color: fill, shape: .capsule).frame(width: b.w, height: b.h)
+            }
+            MeasuredText(spans: b.spans, smooth: scale == 1, ink: ink)
+                .offset(x: x, y: y).accessibility(role: "none")
+            for segment, i in b.strike key i {
+                ColorFill(color: ink).frame(width: segment[1], height: 1)
+                    .offset(x: x + segment[0], y: floor(b.y + b.h / 2) - b.y)
+            }
+            if !b.inline && !b.plain && b.enabled && b.icon != nil {
+                TemplateIcon(name: b.icon, ink: ink, width: b.iconWidth, height: b.iconHeight)
+                    .offset(x: b.w - b.iconWidth - max(5, round(b.h * 0.3)), y: max(4, round(b.h * 0.2)))
+            }
+        }.frame(width: b.w, height: b.h).opacity(pressed ? 0.8 : 1)
+        for e in b.emoji key e.source { ArticleEmoji(e: e, alpha: b.enabled ? 1 : 0.4) }
+    }.frame(width: b.w, height: b.h).offset(x: b.x, y: b.y)
+}
+
+component ArticleEmoji(e, alpha = 1) {
+    if emojiSession != 0 {
+        Media(e.source + ":" + str(emojiSession)).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).opacity(alpha)
+            .pixelSnap(false).id(e.source).accessibility(role: "none").hitThrough()
+    }
+}
+
+component ArticleButtonHit(b) {
+    if !b.enabled {
+        HitArea(width: b.w, height: b.h).offset(x: b.x, y: b.y).onTap { clicks = 1 }.accessibility(role: "none")
+    }
+    HitArea(width: b.w, height: b.h).offset(x: b.x, y: b.y).id(b.id)
+        .disabled(!b.enabled).accessibility(b.label, role: "button")
+        .cursor(b.enabled ? "pointingHand" : "arrow").tooltip(destination(b.url, b.decoded, false))
+        .onTap { clicks = 1 }.onPress { pressButton(b.id, pressed, x >= 0 && y >= 0 && x < b.w && y < b.h, false) }
+        .onAccessibilityPress { emit("button", b.id) }
+}
+
+component ArticleHits(p) {
+    for line in p.lines key line.index {
+        if p.kind != "title" {
+            HitArea(width: line.w, height: line.h).offset(x: line.x, y: line.y).accessibility(role: "none")
+                .cursor("iBeam").tapOnPress().onTap { pressText(p, line, x, nil, pressPoint[0], pressPoint[1] - y) }
+        }
+        for l in line.links key l.id {
+            if p.kind == "title" {
+                HitArea(width: l.w, height: line.h).offset(x: line.x + l.x, y: line.y).accessibility(role: "none")
+                    .cursor("pointingHand").tooltip(isHiddenLink(l) ? destination(l.url, l.decoded, l.address) : "")
+            } else {
+                HitArea(width: l.w, height: line.h).offset(x: line.x + l.x, y: line.y).id(l.id).accessibility(role: "none")
+                    .cursor("pointingHand").tooltip(isHiddenLink(l) ? destination(l.url, l.decoded, l.address) : "")
+                    .tapOnPress().onTap { pressText(p, line, l.x + x, l, pressPoint[0], pressPoint[1] - y) }
+            }
+        }
+    }
+    if !revealed {
+        for area, i in p.spoilers key i {
+            if p.kind == "title" {
+                HitArea(width: area.w, height: area.h).offset(x: area.x, y: area.y).cursor("pointingHand").accessibility(role: "none")
+            } else {
+                HitArea(width: area.w, height: area.h).offset(x: area.x, y: area.y).id(p.id + "/spoiler.\(i)").accessibility(role: "none")
+                    .cursor("pointingHand").tapOnPress().onTap { revealSpoilers() }
+            }
+        }
+    }
+    if p.kind != "title" {
+        for b in p.buttons key b.id { ArticleButtonHit(b: b) }
+    }
+}
+
+func revealSpoilers() {
+    if !revealed {
+        revealed = true
+        emit("revealText")
+        after(0.35) { dusted = false }
+    }
+}
+on reveal() { revealSpoilers() }
+on mediaChanged(items) {
+    revision += 1
+    attachments = items
+}
+
+func scrollLimit(t) = max(0, t.contentWidth - t.w)
+func position(t) = offsets["\(t.index)"] ?? 0
+func thumbOffset(t, travel) = scrollLimit(t) == 0 ? 0 : travel * position(t) / scrollLimit(t)
+func moveTable(t, target) {
+    let value = max(0, min(scrollLimit(t), target))
+    if value != position(t) {
+        offsets["\(t.index)"] = value
+    }
+}
+on layoutTables(data) {
+    let reset = count(data) != count(tables)
+    tables = data
+    if reset { offsets = [:]; drag = nil }
+    for t in data { moveTable(t, position(t)) }
+}
+func scrollTable(x, y) = first(filter(tables, t => t.scrolls && scrollLimit(t) > 0 && x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h))
+on wheel(x, y, dx, dy) {
+    let t = abs(dx) > abs(dy) ? scrollTable(x, y) : nil
+    wheelTaken = t != nil
+    if t != nil { moveTable(t, position(t) - dx) }
+}
+on wheelProbe(x, y) { wheelTaken = scrollTable(x, y) != nil }
+
+func clipped(r, clip) = clip == nil ? r : ["x": max(r.x, clip.x), "y": max(r.y, clip.y),
+    "w": min(r.x + r.w, clip.x + clip.w) - max(r.x, clip.x), "h": min(r.y + r.h, clip.y + clip.h) - max(r.y, clip.y)]
+func dust(list, dx, dy, clip) = reduce(list ?? [], [], (all, p) => all + map(p.spoilers ?? [], s => clipped(["x": s.x + p.x + dx, "y": s.y + p.y + dy, "w": s.w, "h": s.h], clip)))
+func tableClip(t) = ["x": t.x, "y": t.y - 2, "w": t.w, "h": t.h + 4]
+func tableDust(t, content) = dust(content.title, t.x + (t.title.x ?? 0), t.y + (t.title.y ?? 0), tableClip(t))
+    + reduce(content.cells ?? [], [], (all, cell) => all + dust(cell.paragraphs, t.x + cell.x - position(t), t.y + t.titleHeight + cell.y, tableClip(t)))
+func articleDust() = filter(dust(paragraphs, 0, 0, nil) + reduce(tables, [], (all, t) => all + tableDust(t, tableText[t.index])), r => r.w > 0 && r.h > 0)
+func beginDrag(t, pointer, track, thumb) {
+    let travel = track - thumb
+    let x = thumbOffset(t, travel)
+    if travel > 0 && (pointer < x || pointer >= x + thumb) {
+        moveTable(t, (pointer - thumb / 2) * scrollLimit(t) / travel)
+    }
+    drag = ["index": t.index, "start": position(t)]
+}
+func dragTo(t, delta, travel) {
+    if drag != nil && drag.index == t.index && travel > 0 {
+        moveTable(t, drag.start + delta * scrollLimit(t) / travel)
+    }
+}
+func flash(rect, ink) {
+    if rect.h > 0 {
+        sequence += 1
+        let key = sequence
+        highlights = highlights + [["key": key, "rect": rect, "ink": ink]]
+        after(2.5) { highlights = filter(highlights, item => item.key != key) }
+    }
+}
+
+component ArticleDisclosure(b, w, h, centerX, centerY) {
+    let key = "\(b.index)"
+    let open = expanded[key] ?? b.expanded
+    ZStack(alignment: .topLeading) {
+        ArticleChevron(ink: b.ink).scale(open ? -1 : 1)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4)
+            .offset(x: centerX - 5, y: centerY - 2.5)
+    }.frame(width: w, height: h).id("details-\(key)").onTap { expanded[key] = !open }
+}
+
+component ArticleBlock(b) {
+    if b.kind == "code" {
+        ArticlePreviewSurface(fill: b.fill, radius: b.radius, width: b.w, height: b.h) {
+            ZStack(alignment: .topLeading) {
+                ColorFill(color: b.ink).frame(width: 3, height: b.h)
+                if b.header != nil && b.headerHeight > 0 {
+                    ColorFill(color: color(b.ink, 0.2)) {
+                        HStack(spacing: 0, alignment: .center) {
+                            TintedLabel(text: b.header, font: 13, ink: b.ink, weight: "medium").lineLimit(1).offsetY(-0.5)
+                            Spacer()
+                            TemplateIcon(name: "Icon_CopyCode", ink: b.ink)
+                        }.padding(leading: 8, trailing: 6).frame(width: b.w, height: b.headerHeight)
+                    }.frame(width: b.w, height: b.headerHeight).id("copy.\(b.index)").disabled(!canCopy)
+                        .tapOnPress().onTap { emit("copy", b.index) }
+                }
+            }.frame(width: b.w, height: b.h)
+        }
+    } else if b.kind == "quote" {
+        ArticlePreviewSurface(fill: color(b.ink, 0.1), radius: b.radius, width: b.w, height: b.h) {
+        ZStack(alignment: .topLeading) {
+            ColorFill(color: b.ink).frame(width: b.bar, height: b.h).offsetX(b.rtl ? b.w - b.bar : 0)
+            if b.index != nil {
+                ArticleDisclosure(b: b, w: 22, h: 22, centerX: 11, centerY: 11).offset(x: b.rtl ? 2 : b.w - 24, y: 1)
+            } else if b.icon {
+                HStack(spacing: 0) {
+                    if !b.rtl { Spacer() }
+                    TemplateIcon(name: "Icon_Quote", ink: b.ink)
+                    if b.rtl { Spacer() }
+                }.padding(h: 4).frame(width: b.w).offsetY(4)
+            }
+        }.frame(width: b.w, height: b.h)
+        }
+    } else if b.kind == "details" {
+        let inset = b.inset + 9
+        ArticleDisclosure(b: b, w: b.title.w, h: b.title.h, centerX: b.rtl ? b.title.w - inset : inset,
+            centerY: floor((b.title.y + b.title.h / 2) * scale) / scale).offset(x: b.title.x, y: b.title.y)
+    } else if b.kind == "mark" {
+        TemplateIcon(name: b.open ? "Icon_RichText_QuoteOpen" : "Icon_RichText_QuoteClose", ink: b.ink, width: b.w, height: b.h)
+    } else if b.kind == "bullet" {
+        ColorFill(color: b.ink, shape: .capsule).frame(width: b.w, height: b.h)
+    } else if b.kind == "number" {
+        HStack(spacing: 0, alignment: .center) {
+            TintedLabel(text: b.text, font: markerSize, ink: b.ink).lineLimit(1).frame(width: ceil(b.w) + 1)
+        }.frame(width: ceil(b.w) + 1, height: b.h).offset(x: -0.5, y: 0.5)
+    } else if b.kind == "check" {
+        if b.checked {
+            ArticlePreviewSurface(fill: b.fill, radius: 5, width: b.w, height: b.h) {
+                TemplateIcon(name: "articleCheck", ink: b.ink)
+            }
+        } else {
+            ArticleCheckOutline(width: b.w, height: b.h, ink: b.border).offset(x: 0.5, y: 0.5)
+        }
+    } else if b.kind == "formula" {
+        let image = b.placement
+        ZStack(alignment: .topLeading) {
+            Picture(name: b.image).contentMode("stretch").frame(width: image.w, height: image.h)
+                .offset(x: image.x, y: image.y).id("formula.\(b.index)")
+        }.frame(width: b.w, height: b.h).clip(b.clip).cursor("iBeam")
+    } else if b.kind == "media" {
+        if !b.slides && !b.file && !b.music && !b.voice {
+            ArticlePreviewSurface(fill: placeholder, radius: b.radius ?? 8, width: b.w, height: b.h, clipped: false)
+        }
+    } else {
+        ArticlePreviewSurface(fill: b.ink, radius: b.radius ?? 0, width: b.w, height: b.h, clipped: false)
+    }
+}
+
+func articleFloor(value) = floor(value * scale) / scale
+
+component ArticleBandLabel(text, x, y) {
+    if text != nil {
+        MeasuredText(spans: text.spans, smooth: scale == 1, ink: text.color).offset(x: x, y: y)
+    }
+}
+
+component ArticleUnsupported(p) {
+    let titleHeight = p.title.h ?? 0
+    let captionHeight = p.subtitle.h ?? 0
+    let textX = p.icon.x + p.icon.w + p.labelGap
+    let textY = p.row.y + articleFloor((p.row.h - titleHeight - captionHeight - p.lineGap) / 2)
+    let actionX = p.pill.x + articleFloor((p.pill.w - (p.action.w ?? 0)) / 2)
+    let actionY = p.pill.y + articleFloor((p.pill.h - (p.action.h ?? 0)) / 2)
+    ZStack(alignment: .topLeading) {
+        if p.iconBackground != nil {
+            TemplateIcon(name: "articleUnsupportedBackground", ink: p.iconBackground, width: p.icon.w, height: p.icon.h)
+                .offset(x: p.icon.x, y: p.icon.y)
+        }
+        TemplateIcon(name: "articleUnsupportedForeground", ink: p.iconForeground, width: p.icon.w, height: p.icon.h)
+            .offset(x: p.icon.x, y: p.icon.y)
+        ArticleBandLabel(text: p.title, x: textX, y: textY)
+        ArticleBandLabel(text: p.subtitle, x: textX, y: textY + titleHeight + p.lineGap)
+        if p.background != nil {
+            ColorFill(color: p.background, shape: .capsule)
+                .frame(width: p.pill.w, height: p.pill.h).offset(x: p.pill.x, y: p.pill.y)
+        }
+        ArticleBandLabel(text: p.action, x: actionX, y: actionY)
+        HitArea(width: p.pill.w, height: p.pill.h).offset(x: p.pill.x, y: p.pill.y).id(p.id + "/pill").accessibility(role: "none")
+            .cursor("pointingHand").onTap { clicks = 1 }
+            .onPress { pressButton(p.id + "/pill", pressed, x >= 0 && y >= 0 && x < p.pill.w && y < p.pill.h, true) }
+    }.frame(width: p.w, height: p.h).id(p.id)
+}
+
+component ArticleGlyph(p) {
+    MeasuredText(spans: p.spans, smooth: scale == 1).id(p.id)
+        .accessibility(role: p.concealed || p.kind == "thinking" ? "none" : "")
+}
+
+component ArticleParagraphInk(p) {
+    for m, i in p.marks key i {
+        let height = floor(m.h * 1.2)
+        ArticleInkMark(ink: m.color, width: m.w + 4, height: height).offset(x: m.x - 2, y: floor(m.y + (m.h - height) / 2))
+    }
+    if p.kind != "row" { ArticleGlyph(p: p) }
+    for b in p.buttons key b.id { ArticleRowButton(b: b) }
+    for f, i in p.formulas key i {
+        Picture(name: f.source).contentMode("stretch").frame(width: f.w, height: f.h).offset(x: f.x, y: f.y)
+            .accessibility(role: "none")
+    }
+    for e in p.emoji key e.source { ArticleEmoji(e: e) }
+}
+
+component ArticleThinking(p, dx, dy) {
+    let inset = 4
+    let sweep = ["value": "pending", "band": 200, "alpha": 0.3, "period": 1]
+    ArticleParagraphSweep(width: p.w + 2 * inset, height: p.h + 2 * inset, x: p.x + dx - inset, y: p.y + dy - inset, reveal: thinkingAttached ? sweep : "") {
+        ZStack(alignment: .topLeading) {
+            ArticleParagraphInk(p: p)
+        }.frame(width: p.w, height: p.h).offset(x: inset, y: inset)
+    }.id(p.id + "/shimmer")
+}
+
+component ArticleParagraph(p, dx = 0, dy = 0) {
+    if p.kind == "unsupported" {
+        ArticleUnsupported(p: p).offset(x: p.x + dx, y: p.y + dy)
+    } else if p.kind == "thinking" {
+        ArticleThinking(p: p, dx: dx, dy: dy)
+    } else if count(p.marks) == 0 && count(p.buttons) == 0 && count(p.formulas) == 0 && count(p.emoji) == 0 {
+        ArticleGlyph(p: p).offset(x: p.x + dx, y: p.y + dy)
+    } else {
+        ZStack(alignment: .topLeading) {
+            ArticleParagraphInk(p: p)
+        }.frame(width: p.w, height: p.h).offset(x: p.x + dx, y: p.y + dy)
+    }
+    if p.kind != "unsupported" {
+        ZStack(alignment: .topLeading) {
+            ArticleHits(p: p)
+        }.frame(width: p.w, height: p.h).offset(x: p.x + dx, y: p.y + dy)
+    }
+}
+
+component ArticleTable(t) {
+    let left = t.scrolls ? 0.5 : t.outer.x
+    let top = t.outer.y + t.titleHeight
+    let width = t.scrolls ? t.w - 1 : t.outer.w
+    let shift = position(t) + left
+    ArticleTableSurface(width: width, height: t.outer.h, radius: t.radius, left: left, top: top, bordered: t.bordered, ink: t.ink) {
+        for cell, i in t.cells key i {
+            if cell.fill != nil {
+                ColorFill(color: cell.fill).frame(width: cell.w, height: cell.h).offset(x: cell.x - shift, y: cell.y - t.outer.y)
+            }
+        }
+        for line, i in t.lines key i {
+            ColorFill(color: t.ink).frame(width: line.w, height: line.h).offset(x: line.x - shift, y: line.y - t.outer.y)
+        }
+    }
+    ZStack(alignment: .topLeading) {
+        let content = tableText[t.index]
+        for p in content.title key p.id {
+            ArticleParagraph(p: p, dx: t.title.x, dy: t.title.y + 2)
+        }
+        for cell in content.cells key cell.index {
+            ZStack(alignment: .topLeading) {
+                for p in cell.paragraphs key p.id { ArticleParagraph(p: p) }
+            }.frame(width: cell.w, height: cell.h).offset(x: cell.x - position(t), y: cell.y + t.titleHeight + 2)
+        }
+    }.frame(width: t.w, height: t.h + 4).clip(t.scrolls).offsetY(-2)
+    if t.scrolls {
+        let track = t.w - 8
+        let height = scrollerHeight - 8
+        let thumb = max(28, track * max(0.12, min(1, t.w / t.contentWidth)))
+        let active = drag != nil && drag.index == t.index
+        ArticleScrollTrack(width: track, height: height, thumbWidth: thumb, thumbX: thumbOffset(t, track - thumb), thumbFill: color(foreground, active ? 0.85 : 0.55), thumbId: "thumb.\(t.index)", ink: t.ink)
+            .offset(x: 4, y: t.h - scrollerHeight + 4).id("track.\(t.index)").cursor(active ? "closedHand" : "openHand")
+            .onPress { if pressed { beginDrag(t, x, track, thumb) } else { drag = nil } }
+            .onDrag { dragTo(t, dx, track - thumb) }.dragThreshold(0)
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    for b, i in blocks key i {
+        ZStack(alignment: .topLeading) {
+            ArticleBlock(b: b)
+        }.frame(width: b.w, height: b.h).offset(x: b.x, y: b.y).id("block.\(i)")
+    }
+    for t in tables key t.index {
+        ZStack(alignment: .topLeading) {
+            ArticleTable(t: t)
+        }.frame(width: t.w, height: t.h).offset(x: t.x, y: t.y).id("table.\(t.index)")
+    }
+    for p in paragraphs key p.id { ArticleParagraph(p: p) }
+    for b in articleButtons key b.id {
+        ArticleRowButton(b: b)
+        ArticleButtonHit(b: b)
+    }
+    for part in mediaReady ? attachments : [] key part.key {
+        let covered = part.spoiler && !(revealedMedia[part.key] ?? false)
+        Media("articleMedia:\(part.index):\(revision):\(covered ? 1 : 0):\(part.radius <= 0 ? 1 : 0)")
+            .frame(width: part.w, height: part.h).offset(x: part.x, y: part.y).id(part.key)
+        if covered {
+            HitArea(width: part.w, height: part.h).offset(x: part.x, y: part.y)
+                .aboveNatives().tapOnPress().onTap { revealedMedia[part.key] = true }
+        }
+    }
+    for area, i in dusted ? articleDust() : [] key i {
+        Media("articleInk:\(foreground)").frame(width: area.w, height: area.h).offset(x: area.x, y: area.y)
+            .opacity(revealed ? 0 : 1).animation(duration: revealed ? 0.3 : 0, curve: "linear").accessibility(role: "none").hitThrough().id("ink.\(i)")
+    }
+    for body in bodies key body.index {
+        Media("articleBody:\(body.index)").frame(width: body.w, height: body.h).offset(x: body.x, y: body.y).id("body.\(body.index)")
+    }
+    for item in highlights key item.key {
+        InkRect(ink: color(item.ink, 0.25), radius: 6).frame(width: item.rect.w + 8, height: item.rect.h + 4)
+            .offset(x: item.rect.x - 4, y: item.rect.y - 2).keyframes(opacity: [1, 0], duration: 2.5, curve: "easeOut").aboveNatives()
+    }
+}.fillWidth().fillHeight()

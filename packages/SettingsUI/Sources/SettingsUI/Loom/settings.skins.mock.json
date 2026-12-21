@@ -1,0 +1,5 @@
+{
+  "width": 380, "height": 420,
+  "state": {"catalog": {"selected": "tdesktop", "busy": false, "skipped": 0, "refused": null, "items": [{"id": "tdesktop", "name": "Desktop", "author": "Telegram"}]}},
+  "scenarios": {"narrow": {"width": 320}, "wide": {"width": 820}, "failed": {"state": {"catalog": {"selected": "builtin", "items": [], "busy": false, "skipped": 0, "refused": {"id": "tdesktop", "message": "Remove unknown token composerBotMenuHeight. See loom_docs telegram-skins."}}}}}
+}

@@ -1,0 +1,36 @@
+test "the only button picks the first id" {
+    tap("button-0")
+    expectCall("ui.done", args: [["id": "ok"]], count: 1)
+    tap("button-0")
+    expectCall("ui.done", count: 1)
+}
+
+test "two buttons show the second on the left and pick by index" {
+    scenario("two")
+    expect(element("button-1").frame.x < element("button-0").frame.x)
+    tap("button-1")
+    expectCall("ui.done", args: [["id": "cancel"]], count: 1)
+}
+
+test "stacked buttons pick the tapped one" {
+    scenario("stacked")
+    expect(element("button-2").frame.y > element("button-1").frame.y)
+    tap("button-2")
+    expectCall("ui.done", args: [["id": "c"]], count: 1)
+}
+
+test "return picks the first button" {
+    scenario("destructive")
+    handle("primary")
+    expectCall("ui.done", args: [["id": "delete"]], count: 1)
+}
+
+test "two long titles stack" {
+    scenario("stackedTwo")
+    expect(element("button-1").frame.y > element("button-0").frame.y)
+}
+
+test "two short titles sit side by side" {
+    scenario("two")
+    expect(element("button-1").frame.y == element("button-0").frame.y)
+}

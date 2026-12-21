@@ -1,0 +1,12 @@
+test "linking a private group preserves its visibility" {
+    handle("open", args: ["hidden"])
+    handle("primary")
+    handle("primary")
+    expectCall("peers.linkCommunity", args: ["8", "5", false], count: 1)
+}
+
+test "no link can be saved before the chat arrives" {
+    scenario("loading")
+    handle("primary")
+    expectCall("peers.linkCommunity", count: 0)
+}

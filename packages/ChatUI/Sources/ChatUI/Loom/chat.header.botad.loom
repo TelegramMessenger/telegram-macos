@@ -1,4 +1,5 @@
-import chatHeader
+import media
+import ui
 import "./chat.header.part.panels.loom"
 
 meta background = "clear"
@@ -7,6 +8,7 @@ meta structuralAnimation = 0
 meta widthState = "width"
 
 state width = 380
-state panel = ["ad": "", "adWidth": 0, "adHeight": 0, "what": "", "whatWidth": 0, "whatHeight": 0, "header": "", "headerWidth": 0, "headerHeight": 0, "textWidth": 0, "textHeight": 0, "height": 0, "mediaCount": 0, "dismiss": "", "dismissWidth": 0, "dismissHeight": 0] from chatHeader.panel()
+state panel = ["ad": "", "adWidth": 0, "adHeight": 0, "what": "", "whatWidth": 0, "whatHeight": 0, "header": "", "headerWidth": 0, "headerHeight": 0, "textWidth": 0, "textHeight": 0, "height": 0, "mediaCount": 0, "dismiss": "", "dismissWidth": 0, "dismissHeight": 0]
 
-HeaderBotAd(p: panel, width: width, ns: "")
+state adStatus = [:] from media.transferStatus(panel.transferSession ?? "", ["photo"])
+HeaderBotAd(p: panel, status: adStatus.photo, width: width, ns: "")

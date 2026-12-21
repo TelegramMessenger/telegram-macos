@@ -1,7 +1,6 @@
 import Foundation
 import ChatModeTypes
 import LocalAgent
-import Localization
 import LoomAssetClient
 
 enum AIAssistantBuiltInCard {
@@ -21,12 +20,6 @@ enum AIAssistantBuiltInCard {
         return make(kind, json: json, data: data)
     }
 
-    #if LOOM_BENCH
-    static func fixture(_ kind: ChatAssistantCard.Kind, json: String) -> ChatAssistantCard? {
-        guard let data = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return nil }
-        return make(kind, json: json, data: data)
-    }
-    #endif
 
     static func make(_ kind: ChatAssistantCard.Kind, json: String, data: [String: Any]) -> ChatAssistantCard? {
         let title = data["title"] as? String ?? ""
@@ -106,8 +99,3 @@ enum AIAssistantBuiltInCard {
     }
 }
 
-#if LOOM_BENCH
-public func assistantWidgetFixture(_ kind: ChatAssistantCard.Kind, json: String) -> ChatAssistantCard? {
-    AIAssistantBuiltInCard.fixture(kind, json: json)
-}
-#endif

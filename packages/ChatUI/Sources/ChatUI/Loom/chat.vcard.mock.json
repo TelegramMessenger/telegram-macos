@@ -1,73 +1,64 @@
 {
   "scenarios": {
     "empty": {
-      "libraries": {
-        "vcard.details": {
-          "value": {
-            "birthday": null,
-            "fields": [],
-            "jobTitle": "",
-            "organization": ""
-          }
+      "state": {
+        "card": {
+          "birthday": null,
+          "fields": [],
+          "jobTitle": "",
+          "organization": ""
         }
       }
     },
     "phone": {
-      "libraries": {
-        "vcard.details": {
-          "value": {
-            "fields": [
-              {
-                "id": "phone",
-                "kind": "phone",
-                "label": "_$!<Home>!$_",
-                "value": "  +15550100  "
-              }
-            ],
-            "organization": "",
-            "jobTitle": "",
-            "birthday": null
-          }
-        },
-        "vcard.displayText": {
-          "value": "+15550100"
+      "state": {
+        "card": {
+          "fields": [
+            {
+              "kind": "phone",
+              "label": "_$!<Home>!$_",
+              "value": "  +15550100  ",
+              "identifier": "phone"
+            }
+          ],
+          "organization": "",
+          "jobTitle": "",
+          "birthday": null
         }
       }
     },
     "multiple": {
-      "libraries": {
-        "vcard.details": {
-          "value": {
-            "birthday": null,
-            "fields": [
-              {
-                "id": "social",
-                "kind": "social",
-                "label": "Social",
-                "value": "  https://example.org  "
-              },
-              {
-                "id": "phone",
-                "kind": "phone",
-                "label": "_$!<Home>!$_",
-                "value": "  +15550100  "
-              },
-              {
-                "id": "im",
-                "kind": "instantMessage",
-                "label": null,
-                "value": "RTL: ‎علي"
-              },
-              {
-                "id": "address",
-                "kind": "postal",
-                "label": "Unknown",
-                "value": "   شارع  \n\nالمدينة\r\n "
-              }
-            ],
-            "jobTitle": "Position",
-            "organization": "Company"
-          }
+      "state": {
+        "card": {
+          "birthday": null,
+          "fields": [
+            {
+              "kind": "social",
+              "label": "Social",
+              "value": "  https://example.org  ",
+              "identifier": "social"
+            },
+            {
+              "kind": "phone",
+              "label": "_$!<Home>!$_",
+              "value": "  +15550100  ",
+              "identifier": "phone"
+            },
+            {
+              "kind": "instantMessage",
+              "label": null,
+              "value": "RTL: ‎علي",
+              "identifier": "im"
+            },
+            {
+              "kind": "postal",
+              "label": "Unknown",
+              "value": "   شارع  \n\nالمدينة\r\n ",
+              "identifier": "address"
+            }
+          ],
+          "jobTitle": "Position",
+          "organization": "Company"
         }
       }
     }

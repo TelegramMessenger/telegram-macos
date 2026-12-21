@@ -1,0 +1,30 @@
+meta emptyHeight = 12
+
+state output = nil
+
+let horizontalInset = 14
+let verticalInset = 6
+let radius = 16
+
+func previewAvailableWidth(width) = floor(max(width - 2 * horizontalInset, 40))
+func previewRenderWidth(width, declared, minimum) = declared > 0
+    ? min(previewAvailableWidth(width), max(declared, minimum))
+    : previewAvailableWidth(width)
+func previewWidgetHeight(width, height, renderWidth, scrollInset, stats) =
+    max(height + (width > renderWidth + 0.5 ? scrollInset : 0) + stats, 1)
+func previewHeight(content) = [content, content + 2 * verticalInset]
+func previewWidgetFrame(width, height, contentWidth, contentHeight, incoming, bubbled, flipped) = [
+    incoming || !bubbled ? horizontalInset : width - horizontalInset - contentWidth,
+    flipped ? verticalInset : height - verticalInset - contentHeight,
+    contentWidth, contentHeight, radius
+]
+
+on measureWidth(width, declared, minimum) { output = previewRenderWidth(width, declared, minimum) }
+on measureHeight(width, height, renderWidth, scrollInset, stats) {
+    output = previewHeight(previewWidgetHeight(width, height, renderWidth, scrollInset, stats))
+}
+on place(width, height, contentWidth, contentHeight, incoming, bubbled, flipped) {
+    output = previewWidgetFrame(width, height, contentWidth, contentHeight, incoming, bubbled, flipped)
+}
+
+Spacer()

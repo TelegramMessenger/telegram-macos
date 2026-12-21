@@ -1,0 +1,382 @@
+func rmClamp(t) = min(max(t, 0), 1)
+func rmEase(raw) = 1 - pow(1 - min(max(raw, 0), 1), 2.2)
+func rmSpeed(raw) = 2.2 * pow(1 - min(max(raw, 0), 1), 1.2)
+func rmSpring(raw, decay, swing) {
+    let c = min(max(raw, 0), 1)
+    let u = c * c * (3 - 2 * c)
+    return 1 - pow(2.718281828459045, -decay * u) * (cos(swing * u) + decay / swing * sin(swing * u))
+}
+func rmInertia(raw) = rmSpring(raw, 4.2, 5.6)
+func rmSettle(raw) = rmSpring(raw, 5.6, 6.2)
+func rmLocal(t, delay, span) = delay > 0 || span < 0.46 ? min(max((t * 0.46 - delay) / span, 0), 1) : t
+func rmLerp(a, b, p) = a + (b - a) * p
+func rmMix(a, b, p) = [rmLerp(a[0], b[0], p), rmLerp(a[1], b[1], p), rmLerp(a[2], b[2], p), rmLerp(a[3], b[3], p)]
+func rmFlat(lists) = reduce(lists, [], (acc, l) => acc + l)
+func rmChars(text) = map(range(count(text)), i => substring(text, i, i + 1))
+
+func rmW(m, font, c) = c == "" ? 0 : (m.advances[font][c][0] ?? 0)
+func rmCap(m, font) = m.caps[font]
+
+func rmCell(kind, a, b, column, font, fontTo, cf, ct, m) = [
+    "kind": kind, "a": a, "b": b, "column": column, "font": font, "fontTo": fontTo, "cf": cf, "ct": ct,
+    "from": rmW(m, font, a), "to": rmW(m, fontTo ?? font, b), "squeeze": true, "delay": 0, "span": 0.46,
+    "slide": 0, "orbits": false, "springs": false, "melts": false, "space": false
+]
+
+func rmHead(a, b) {
+    let n = min(count(a), count(b))
+    let i = findIndex(range(n), k => a[k] != b[k])
+    return i < 0 ? n : i
+}
+
+func rmTail(a, b, head) {
+    let n = min(count(a), count(b)) - head
+    let i = findIndex(range(n), k => a[count(a) - 1 - k] != b[count(b) - 1 - k])
+    return i < 0 ? n : i
+}
+
+func rmSlots(a, b) {
+    let head = rmHead(a, b)
+    let tail = rmTail(a, b, head)
+    let om = count(a) - tail - head
+    let nm = count(b) - tail - head
+    let paired = min(om, nm)
+    return map(range(head), i => [i, i])
+        + map(range(paired), k => [head + k, head + k])
+        + map(range(om - paired), k => [head + paired + k, nil])
+        + map(range(nm - paired), k => [nil, head + paired + k])
+        + map(range(tail), k => [count(a) - tail + k, count(b) - tail + k])
+}
+
+func rmSplit(text, sep) = reduce(rmChars(text), ["digits": [], "seps": []], (acc, c) => c == sep
+    ? ["digits": acc.digits, "seps": acc.seps + [count(acc.digits)]]
+    : ["digits": acc.digits + [c], "seps": acc.seps])
+
+func rmTyping(cell, liquid) = [...cell, "springs": true, "melts": liquid,
+    "span": liquid && cell.kind == "pop" && cell.a != "" && cell.b != "" ? 0.12 : (liquid && cell.kind == "pop" && cell.b == "" ? 0.12 * 1.3 : 0.22)]
+
+func rmSepCells(slot, gone, born, moved, sep, font, fontTo, cf, ct, liquid, m) =
+    (slot[0] != nil && indexOf(gone, slot[0]) >= 0 ? [rmTyping(rmCell("pop", sep, "", [], font, fontTo, cf, ct, m), liquid)] : [])
+    + (slot[1] == nil ? [] : indexOf(moved, slot[1]) >= 0 ? [[...rmTyping(rmCell("still", sep, sep, [], font, fontTo, cf, ct, m), liquid), "orbits": true]]
+        : indexOf(born, slot[1]) >= 0 ? [rmTyping(rmCell("pop", "", sep, [], font, fontTo, cf, ct, m), liquid)] : [])
+
+func rmDigitCell(was, will, font, fontTo, cf, ct, liquid, m) = rmTyping(rmCell(was == will ? "still" : "pop", was ?? "", will ?? "", [], font, fontTo, cf, ct, m), liquid)
+
+func rmNumber(old, new, font, fontTo, cf, ct, sep, liquid, m) {
+    let a = rmSplit(old, sep)
+    let b = rmSplit(new, sep)
+    let common = min(count(a.seps), count(b.seps))
+    let gone = slice(a.seps, 0, count(a.seps) - common)
+    let born = slice(b.seps, 0, count(b.seps) - common)
+    let moved = slice(b.seps, count(b.seps) - common, count(b.seps))
+    let slots = rmSlots(a.digits, b.digits)
+    return rmFlat(map(slots, s => rmSepCells(s, gone, born, moved, sep, font, fontTo, cf, ct, liquid, m)
+        + [rmDigitCell(s[0] == nil ? nil : a.digits[s[0]], s[1] == nil ? nil : b.digits[s[1]], font, fontTo, cf, ct, liquid, m)]))
+        + rmSepCells([count(a.digits), count(b.digits)], gone, born, moved, sep, font, fontTo, cf, ct, liquid, m)
+}
+
+func rmDigit(c) = indexOf("0123456789", c)
+func rmRing(from, to, up) = map(range(((up ? to - from : from - to) + 10) % 10 + 1), k => str((from + (up ? k : 10 - k) % 10 + 10) % 10))
+func rmWalkFull(x, y, up) = map(range(((up ? y - x : x - y) + 10) % 10 + 1), k => (x + (up ? k : 10 - k) % 10 + 10) % 10)
+func rmWalk(x, y, up) {
+    let path = rmWalkFull(x, y, up)
+    let n = count(path)
+    return n <= 6 ? path : [path[0]] + map(range(4), k => path[round((k + 1) / 5 * (n - 1))]) + [path[n - 1]]
+}
+func rmColumn(a, b, up) = a == b ? [a] : (rmDigit(a) < 0 || rmDigit(b) < 0 ? [a, b] : map(rmWalk(rmDigit(a), rmDigit(b), up), v => str(v)))
+
+func rmSpinCell(was, will, font, fontTo, cf, ct, up, clicks, m) = was == will && was != nil
+    ? rmCell("still", was, was, [], font, fontTo, cf, ct, m)
+    : rmCell("drum", was ?? "", will ?? "",
+        was != nil && will != nil ? rmColumn(was, will, up)
+        : will != nil && rmDigit(will) >= 0 ? rmRing((rmDigit(will) - clicks * (up ? 1 : -1) + 100) % 10, rmDigit(will), up)
+        : was != nil && rmDigit(was) >= 0 ? rmRing(rmDigit(was), (rmDigit(was) + clicks * (up ? 1 : -1) + 100) % 10, up)
+        : [was ?? " ", will ?? " "], font, fontTo, cf, ct, m)
+
+func rmSpinning(old, new, font, fontTo, cf, ct, fromRight, up, m) {
+    let a = rmChars(old)
+    let b = rmChars(new)
+    let n = max(count(a), count(b))
+    let pairs = map(range(n), slot => [
+        fromRight ? (count(a) - 1 - slot >= 0 ? a[count(a) - 1 - slot] : nil) : (slot < count(a) ? a[slot] : nil),
+        fromRight ? (count(b) - 1 - slot >= 0 ? b[count(b) - 1 - slot] : nil) : (slot < count(b) ? b[slot] : nil)
+    ])
+    let steps = map(filter(pairs, p => p[0] != nil && p[1] != nil && p[0] != p[1]), p => count(rmColumn(p[0], p[1], up)) - 1)
+    let clicks = count(steps) > 0 ? max(steps) : 2
+    let cells = map(pairs, p => rmSpinCell(p[0], p[1], font, fontTo, cf, ct, up, clicks, m))
+    return fromRight ? reverse(cells) : cells
+}
+
+func rmLetters(old, new, font, fontTo, cf, ct, m) {
+    let a = rmChars(old)
+    let b = rmChars(new)
+    let head = rmHead(a, b)
+    let tail = rmTail(a, b, head)
+    let om = count(a) - tail - head
+    let nm = count(b) - tail - head
+    let n = max(om, nm)
+    let step = n > 1 ? min(0.05, 0.46 * 0.25 / (n - 1)) : 0
+    let span = 0.46 - step * max(n - 1, 0)
+    return map(range(head), i => [...rmCell("still", b[i], b[i], [], font, fontTo, cf, ct, m), "squeeze": false])
+        + map(range(n), k => [...rmCell("drum", k < om ? a[head + k] : "", k < nm ? b[head + k] : "",
+            [k < om ? a[head + k] : " ", k < nm ? b[head + k] : " "], font, fontTo, cf, ct, m), "squeeze": false, "delay": step * k, "span": span])
+        + map(range(tail), i => [...rmCell("still", b[count(b) - tail + i], b[count(b) - tail + i], [], font, fontTo, cf, ct, m), "squeeze": false])
+}
+
+func rmLeading(g) = g.x - g.w / 2
+func rmInGroup(g, group) = g.group == group || (group == "integer" && g.group == "grouping")
+func rmGroupIndices(list, group) = sortBy(filter(range(count(list)), i => rmInGroup(list[i], group)), i => list[i].x)
+func rmAdvance(index, indices, source) {
+    let at = indexOf(indices, index)
+    return at >= 0 && at + 1 < count(indices) ? rmLeading(source[indices[at + 1]]) - rmLeading(source[index]) : source[index].w
+}
+func rmTake(unused, source, c) = c == "" ? -1 : findIndex(unused, i => source[i].t == c)
+
+func rmSampleFor(samples, index) = index == nil ? nil : first(filter(samples, s => s.index == index))
+func rmNeedsSnapshot(sample, from) = sample != nil && (count(sample.sprites) != 1 || sample.sprites[0].morph != nil
+    || sample.sprites[0].t != from.t || sample.sprites[0].font != from.font || sample.sprites[0].color != from.color
+    || sample.sprites[0].alpha < 0.999 || abs(sample.sprites[0].scale - 1) > 0.001 || sample.sprites[0].spread > 0.01)
+
+func rmMatch(acc, cell, prev, glyphs, old, new, samples, before, after) {
+    let oi = rmTake(acc.unusedOld, prev, cell.a)
+    let ni = rmTake(acc.unusedNew, glyphs, cell.b)
+    let oldIndex = oi < 0 ? nil : acc.unusedOld[oi]
+    let newIndex = ni < 0 ? nil : acc.unusedNew[ni]
+    let from = oldIndex == nil ? nil : prev[oldIndex]
+    let to = newIndex == nil ? nil : glyphs[newIndex]
+    let sample = rmSampleFor(samples, oldIndex)
+    let fromWidth = oldIndex == nil ? 0 : rmAdvance(oldIndex, old, prev)
+    let toWidth = newIndex == nil ? 0 : rmAdvance(newIndex, new, glyphs)
+    let cellFrom = sample != nil ? sample.width : fromWidth
+    let slide = from == nil ? cell.slide : (sample != nil ? sample.center - sample.width / 2 : rmLeading(from)) - acc.pen
+    let placed = [...cell, "from": cellFrom, "to": toWidth, "slide": slide]
+    let entry = ["target": newIndex,
+        "bFrom": sample != nil ? sample.baseline : (from != nil ? from.y : after.y),
+        "bTo": to != nil ? to.y : before.y,
+        "inkFrom": ((from != nil ? from.w : fromWidth) - fromWidth) / 2,
+        "inkTo": ((to != nil ? to.w : toWidth) - toWidth) / 2,
+        "source": rmNeedsSnapshot(sample, from) ? sample : nil]
+    return ["unusedOld": oi < 0 ? acc.unusedOld : removeAt(acc.unusedOld, oi), "unusedNew": ni < 0 ? acc.unusedNew : removeAt(acc.unusedNew, ni),
+        "pen": acc.pen + cellFrom, "cells": acc.cells + [placed], "entries": acc.entries + [entry]]
+}
+
+func rmSpace(from, to, span, springs) = ["space": true, "from": from, "to": to, "span": span, "springs": springs]
+
+func rmGroupStep(acc, group, prev, glyphs, plan, samples, m) = count(rmGroupIndices(prev, group)) == 0 && count(rmGroupIndices(glyphs, group)) == 0 ? acc
+    : rmGroupBuild(acc, group, prev, glyphs, plan, samples, m)
+
+func rmGroupBuild(acc, group, prev, glyphs, plan, samples, m) {
+    let old = rmGroupIndices(prev, group)
+    let new = rmGroupIndices(glyphs, group)
+    let example = count(new) > 0 ? glyphs[new[0]] : prev[old[0]]
+    let before = count(old) > 0 ? prev[old[0]] : example
+    let after = count(new) > 0 ? glyphs[new[0]] : example
+    let oldStart = count(old) > 0 ? rmLeading(prev[old[0]]) : acc.oldEnd
+    let newStart = count(new) > 0 ? rmLeading(glyphs[new[0]]) : acc.newEnd
+    let gap = oldStart - acc.oldEnd
+    let span = plan.spin ? 0.46 : 0.22
+    let a = join(map(old, i => prev[i].t), "")
+    let b = join(map(new, i => glyphs[i].t), "")
+    let fontTo = before.font == after.font ? nil : after.font
+    let separatorNew = first(filter(new, i => glyphs[i].group == "grouping"))
+    let separatorOld = first(filter(old, i => prev[i].group == "grouping"))
+    let separator = separatorNew != nil ? glyphs[separatorNew].t : (separatorOld != nil ? prev[separatorOld].t : "\u{0}")
+    let built = group == "suffix" || group == "prefix" ? rmLetters(a, b, before.font, fontTo, before.color, after.color, m)
+        : plan.spin ? rmSpinning(a, b, before.font, fontTo, before.color, after.color, group == "integer", plan.up, m)
+        : rmNumber(a, b, before.font, fontTo, before.color, after.color, separator, plan.liquid ?? true, m)
+    let cells = plan.fromPlaceholder && group == "integer" && !plan.spin ? map(built, c => c.from > 0 ? [...c, "span": 0.12] : c) : built
+    let matched = reduce(cells, ["unusedOld": old, "unusedNew": new, "pen": acc.pen + gap, "cells": [], "entries": []],
+        (inner, cell) => rmMatch(inner, cell, prev, glyphs, old, new, samples, before, after))
+    return ["segments": acc.segments + [rmSpace(gap, newStart - acc.newEnd, span, !plan.spin)] + matched.cells,
+        "entries": acc.entries + matched.entries, "pen": matched.pen,
+        "oldEnd": count(old) > 0 ? prev[last(old)].x + prev[last(old)].w / 2 : acc.oldEnd,
+        "newEnd": count(new) > 0 ? glyphs[last(new)].x + glyphs[last(new)].w / 2 : acc.newEnd]
+}
+
+func rmIdle(glyphs, width) = ["glyphs": glyphs, "width": width, "start": nil, "segments": [], "entries": [], "outgoing": [], "reducedSource": [],
+    "oldExtent": width, "newExtent": width, "spin": false, "up": true, "reduced": false, "fromPlaceholder": false, "liquid": true]
+
+func rmProgress(plan, now) = plan.start == nil ? 1 : min(max((now - plan.start) / (plan.reduced ? 0.15 : 0.46), 0), 1)
+func rmAnimating(plan, now) = plan.start != nil && rmProgress(plan, now) < 1
+
+func rmPlan(previous, glyphs, width, now, frame, spin, up, reduced, fromPlaceholder, m) =
+    rmPlanLiquid(previous, glyphs, width, now, frame, spin, up, reduced, fromPlaceholder, true, m)
+
+func rmPlanLiquid(previous, glyphs, width, now, frame, spin, up, reduced, fromPlaceholder, liquid, m) {
+    let interrupted = rmAnimating(previous, now)
+    let rendered = interrupted ? rmRender(previous, now, frame, m) : nil
+    let samples = rendered != nil && !previous.reduced ? rendered.samples : []
+    let departing = rendered != nil && !previous.reduced ? rendered.departing : []
+    let visible = rendered != nil ? rendered.sprites : map(previous.glyphs, g => rmSprite(g))
+    let oldExtent = interrupted && !previous.reduced ? rendered.width : previous.newExtent
+    let plan = [...rmIdle(glyphs, width), "start": now, "spin": spin, "up": up, "reduced": reduced, "fromPlaceholder": fromPlaceholder, "liquid": liquid,
+        "oldExtent": oldExtent, "newExtent": width, "reducedSource": reduced ? visible : [], "outgoing": reduced ? [] : departing]
+    return reduced ? plan : rmPlanCells(plan, previous, glyphs, width, interrupted, oldExtent, samples, spin, m)
+}
+
+func rmPlanCells(plan, previous, glyphs, width, interrupted, oldExtent, samples, spin, m) {
+    let span = spin ? 0.46 : 0.22
+    let groups = (plan.liquid ?? true) ? ["integer", "fraction", "suffix"] : ["prefix", "integer", "fraction", "suffix"]
+    let grouped = reduce(groups, ["segments": [], "entries": [], "pen": 0, "oldEnd": 0, "newEnd": 0],
+        (acc, group) => rmGroupStep(acc, group, previous.glyphs, glyphs, plan, samples, m))
+    let tail = previous.newExtent - grouped.oldEnd
+    let pen = grouped.pen + tail
+    let remaining = oldExtent - pen
+    let extra = interrupted && abs(remaining) > 0.001 ? [rmSpace(remaining, 0, span, !spin)] : []
+    return [...plan, "segments": grouped.segments + [rmSpace(tail, width - grouped.newEnd, span, !spin)] + extra, "entries": grouped.entries]
+}
+
+func rmCellWidth(cell, t) = cell.springs ? max(0, cell.from + (cell.to - cell.from) * rmSettle(rmLocal(t, cell.delay, cell.span)))
+    : rmLerp(cell.from, cell.to, rmEase(rmLocal(t, cell.delay, cell.span)))
+func rmSpaceWidth(item, t) = item.springs ? item.from + (item.to - item.from) * rmSettle(rmLocal(t, 0, item.span))
+    : rmLerp(item.from, item.to, rmEase(rmLocal(t, 0, item.span)))
+func rmItemWidth(item, t) = item.space ? rmSpaceWidth(item, t) : rmCellWidth(item, t)
+
+func rmRow(plan, t) {
+    let widths = map(plan.segments, item => rmItemWidth(item, t))
+    let pens = reduce(widths, [0], (acc, w) => acc + [last(acc) + w])
+    let cells = filter(range(count(plan.segments)), i => !plan.segments[i].space)
+    return ["width": last(pens), "placed": map(cells, i => ["x": pens[i], "width": widths[i], "cell": plan.segments[i]])]
+}
+
+func rmSprite(g) = ["t": g.t, "font": g.font, "color": g.color, "x": g.x, "y": g.y, "w": g.w, "alpha": 1, "scale": 1, "spread": 0,
+    "tx": 0, "ty": 0, "st": 0, "spt": 0, "soft": 0, "morph": nil]
+
+func rmPut(c, font, color, x, y, w, wasDx, wasDy, wasScale, wasSpread, dx, dy, scale, spread, alpha, soft) = alpha <= 0.006 || c == " " || c == "" ? []
+    : [["t": c, "font": font, "color": color, "x": x + dx, "y": y + dy, "w": w, "alpha": alpha, "scale": scale, "spread": spread,
+        "tx": dx - wasDx, "ty": dy - wasDy, "st": scale - wasScale, "spt": spread - wasSpread, "soft": soft, "morph": nil]]
+
+func rmWindow(dy, pitch) = abs(dy) / (pitch * 0.58) >= 1 ? 0 : 1 - pow(abs(dy) / (pitch * 0.58), 2.2)
+func rmOpen(cell, p) = cell.from == 0 ? p : (cell.to == 0 ? 1 - p : 1)
+
+func rmMelt(a, b, cell, center, y, p, m) {
+    let fontTo = cell.fontTo ?? cell.font
+    let to = ["t": b, "font": fontTo, "color": cell.ct, "x": center, "y": y, "w": rmW(m, fontTo, b)]
+    let from = ["t": a, "font": cell.font, "color": cell.cf, "x": center, "y": y, "w": rmW(m, cell.font, a)]
+    return p <= 0 ? [rmSprite(from)] : p >= 1 ? [rmSprite(to)]
+        : [[...rmSprite(to), "color": rmMix(cell.cf, cell.ct, p), "morph": ["from": from, "progress": p]]]
+}
+
+func rmPose(cell, x, width, baseline, t, frame, m) {
+    let now = rmLocal(t, cell.delay, cell.span)
+    let was = max(now - frame / 0.46, 0)
+    let p = rmEase(now)
+    let face = cell.fontTo != nil && p >= 0.5 ? cell.fontTo : cell.font
+    let cap = rmCap(m, face)
+    let hop = cell.orbits && abs(cell.slide) > 0.5 ? cap * 0.22 : 0
+    return ["now": now, "was": was, "p": p, "face": face, "cap": cap, "pitch": cap * 0.8, "center": x + width / 2, "baseline": baseline,
+        "color": now >= 1 ? cell.ct : rmMix(cell.cf, cell.ct, p),
+        "slide": cell.slide == 0 ? 0 : cell.slide * (1 - rmInertia(now)),
+        "slideWas": cell.slide == 0 ? 0 : cell.slide * (1 - rmInertia(was)),
+        "arc": hop == 0 ? 0 : hop * pow(sin(3.141592653589793 * rmClamp(rmInertia(now))), 0.7),
+        "arcWas": hop == 0 ? 0 : hop * pow(sin(3.141592653589793 * rmClamp(rmInertia(was))), 0.7),
+        "lift": hop == 0 ? 1 : 1 + 0.1 * sin(3.141592653589793 * min(1, rmInertia(now))),
+        "liftWas": hop == 0 ? 1 : 1 + 0.1 * sin(3.141592653589793 * min(1, rmInertia(was)))]
+}
+
+func rmDraw(cell, x, width, baseline, t, frame, up, m) = cell.kind == "still" ? rmDrawStill(cell, rmPose(cell, x, width, baseline, t, frame, m), m)
+    : cell.kind == "drum" ? rmDrawDrum(cell, rmPose(cell, x, width, baseline, t, frame, m), up, m)
+    : rmDrawPop(cell, rmPose(cell, x, width, baseline, t, frame, m), m)
+
+func rmDrawStill(cell, o, m) = rmPut(cell.b, o.face, o.color, o.center, o.baseline, rmW(m, o.face, cell.b), o.slideWas, o.arcWas, o.liftWas, 0, o.slide, o.arc, o.lift, 0, 1,
+    sqrt((o.slide - o.slideWas) * (o.slide - o.slideWas) + (o.arc - o.arcWas) * (o.arc - o.arcWas)) * 3)
+
+func rmDrawDrum(cell, o, up, m) = count(cell.column) <= 1
+    ? rmPut(cell.column[0], o.face, o.color, o.center, o.baseline, rmW(m, o.face, cell.column[0]), 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+    : rmDrumSprites(cell, o, count(cell.column) - 1, up ? 1 : -1, rmOpen(cell, o.p), rmOpen(cell, rmEase(o.was)), rmSpeed(o.now) / 2.2, m)
+
+func rmDrumSprites(cell, o, steps, direction, open, openWas, pace, m) {
+    let travel = o.p * steps
+    let travelWas = rmEase(o.was) * steps
+    let fade = pow(open, 2.2)
+    let alphas = map(range(count(cell.column)), index => rmWindow((index - travel) * o.pitch * direction, o.pitch) * fade)
+    let spread = cell.squeeze ? (1 - open) * o.cap * 0.65 : 0
+    let spreadWas = cell.squeeze ? (1 - openWas) * o.cap * 0.65 : 0
+    let soft = o.cap * 0.45 * pace * pace
+    return map(filter(range(count(cell.column)), index => alphas[index] > 0.006 && cell.column[index] != " " && cell.column[index] != ""),
+        index => rmDrumSprite(cell.column[index], o, (index - travel) * o.pitch * direction + o.arc, (index - travelWas) * o.pitch * direction + o.arcWas, spread, spreadWas, alphas[index], soft, m))
+}
+
+func rmDrumSprite(c, o, dy, dyWas, spread, spreadWas, alpha, soft, m) = ["t": c, "font": o.face, "color": o.color, "x": o.center + o.slide, "y": o.baseline + dy,
+    "w": rmW(m, o.face, c), "alpha": alpha, "scale": 1, "spread": spread, "tx": o.slide - o.slideWas, "ty": dy - dyWas, "st": 0, "spt": spread - spreadWas, "soft": soft, "morph": nil]
+
+func rmDrawPop(cell, o, m) = cell.melts && cell.a != "" && cell.b != ""
+    ? rmMelt(cell.a, cell.b, cell, o.center + o.slide, o.baseline + o.arc, o.now, m)
+    : rmPopSprites(cell, o, cell.springs ? rmSettle(o.now) : o.p, cell.springs ? rmSettle(o.was) : rmEase(o.was), o.cap * 0.2 * (rmSpeed(o.now) / 2.2) * (rmSpeed(o.now) / 2.2), m)
+
+func rmPopSprites(cell, o, bounce, bounceWas, soft, m) =
+    rmPut(cell.a, o.face, cell.cf, o.center, o.baseline, rmW(m, o.face, cell.a), o.slideWas, o.arcWas, o.liftWas - 0.14 * bounceWas, 0, o.slide, o.arc, o.lift - 0.14 * bounce, 0, pow(1 - o.p, 1.2), soft)
+    + rmPut(cell.b, o.face, cell.ct, o.center, o.baseline, rmW(m, o.face, cell.b), o.slideWas, o.arcWas, o.liftWas - 0.14 + 0.14 * bounceWas, 0, o.slide, o.arc, o.lift - 0.14 + 0.14 * bounce, 0, pow(o.p, 1.2), soft)
+
+func rmCellSprites(placed, entry, t, frame, up, m) {
+    let cell = placed.cell
+    let own = rmLocal(t, cell.delay, cell.span)
+    let p = rmEase(own)
+    let baseline = rmLerp(entry.bFrom, entry.bTo, p)
+    let ink = rmLerp(entry.inkFrom, entry.inkTo, p)
+    let drawn = rmDraw(cell, placed.x + ink, placed.width, baseline, t, frame, up, m)
+    let center = placed.x + placed.width / 2 + cell.slide * (1 - rmInertia(own))
+    let blended = entry.source == nil || own >= 1 ? drawn
+        : map(drawn, s => [...s, "alpha": s.alpha * p]) + map(entry.source.sprites, s => [...s,
+            "x": s.x + center - entry.source.center, "y": s.y + baseline - entry.source.baseline,
+            "alpha": s.alpha * (1 - p), "tx": 0, "ty": 0, "st": 0])
+    return ["center": center, "baseline": baseline, "sprites": filter(blended, s => s.alpha > 0.006)]
+}
+
+func rmFading(plan, t) = filter(map(plan.outgoing, s => [...s, "alpha": s.alpha * (1 - rmEase(rmLocal(t, 0, 0.12 * 1.3))), "tx": 0, "ty": 0, "st": 0]), s => s.alpha > 0.006)
+
+func rmRender(plan, now, frame, m) = plan.start == nil || rmProgress(plan, now) >= 1
+    ? ["width": plan.newExtent, "sprites": map(plan.glyphs, g => rmSprite(g)), "samples": [], "departing": [], "t": 1]
+    : plan.reduced ? rmRenderReduced(plan, rmProgress(plan, now)) : rmRenderMoving(plan, rmProgress(plan, now), frame, m)
+
+func rmRenderReduced(plan, t) = ["width": plan.newExtent, "t": t, "samples": [], "departing": [],
+    "sprites": map(plan.reducedSource, s => [...s, "alpha": s.alpha * (1 - rmEase(t))]) + map(plan.glyphs, g => [...rmSprite(g), "alpha": rmEase(t)])]
+
+func rmRenderMoving(plan, t, frame, m) {
+    let row = rmRow(plan, t)
+    let cells = map(range(count(row.placed)), i => [...rmCellSprites(row.placed[i], plan.entries[i], t, frame, plan.up, m), "width": row.placed[i].width, "index": plan.entries[i].target])
+    let outgoing = rmFading(plan, t)
+    return ["width": row.width, "t": t,
+        "sprites": rmFlat(map(cells, c => c.sprites)) + outgoing,
+        "samples": filter(cells, c => c.index != nil),
+        "departing": rmFlat(map(filter(cells, c => c.index == nil), c => c.sprites)) + outgoing]
+}
+
+func rmShow(plan, now, frame, m) = plan.start == nil || rmProgress(plan, now) >= 1
+    ? ["width": plan.newExtent, "sprites": map(plan.glyphs, g => rmSprite(g)), "t": 1]
+    : plan.reduced ? rmRenderReduced(plan, rmProgress(plan, now)) : rmShowMoving(plan, rmProgress(plan, now), frame, m)
+
+func rmShowMoving(plan, t, frame, m) {
+    let row = rmRow(plan, t)
+    return ["width": row.width, "t": t,
+        "sprites": rmFlat(map(range(count(row.placed)), i => rmCellSprites(row.placed[i], plan.entries[i], t, frame, plan.up, m).sprites)) + rmFading(plan, t)]
+}
+
+func rmLayoutProgress(plan, now) = plan.start == nil ? 1 : rmEase(rmProgress(plan, now))
+func rmPresentedWidth(plan, rendered, now, fromWidth) = plan.start == nil || rendered.t >= 1 ? plan.newExtent
+    : rmLerp(fromWidth, plan.newExtent, rmLayoutProgress(plan, now)) + (plan.reduced ? 0 : rendered.width - rmLerp(plan.oldExtent, plan.newExtent, rmLayoutProgress(plan, now)))
+
+func recipientSpring(time) {
+    let omega = 2 * 3.141592653589793 / 0.52
+    let damping = 0.36
+    let frequency = omega * sqrt(1 - damping * damping)
+    return pow(2.718281828459045, -damping * omega * time) * (cos(frequency * time) + damping * omega / frequency * sin(frequency * time))
+}
+
+func recipientTrack(times, spring, since) = [
+    "since": since,
+    "times": times,
+    "y": map(spring, value => 26 * value),
+    "scale": map(spring, value => 1 - 0.07 * value)
+]
+
+func recipientOpeningTrack() {
+    let samples = map(range(128), index => 2.1 * pow(index / 127, 1.8))
+    return recipientTrack(map(samples, time => time / 2.1), map(samples, time => recipientSpring(time)), 0)
+}
+
+func recipientCompletionTrack(start, from) {
+    let times = map(range(21), index => index / 20)
+    let spring = map(times, p => recipientSpring(from + (2.1 - from) * (p * p * (3 - 2 * p))))
+    return recipientTrack(times, spring, start)
+}

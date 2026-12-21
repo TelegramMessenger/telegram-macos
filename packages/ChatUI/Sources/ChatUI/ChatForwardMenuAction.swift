@@ -1,6 +1,5 @@
 import AppAnalytics
 import Postbox
-import TelegramCore
 
 final class ChatForwardMenuAction {
     let analyticsContext: AnalyticsContext
@@ -10,12 +9,7 @@ final class ChatForwardMenuAction {
     init(chatInteraction: ChatInteraction, sources: [Message]) {
         self.chatInteraction = chatInteraction
         self.action = chatInteraction.captureDeferredSendAction()
-        var origin = chatInteraction.captureAnalyticsContext()
-        for message in sources {
-            if message.containsSecretMedia { origin = Analytics.shared.unresolvedContext() }
-            origin = origin.restricting(peerId: message.id.peerId)
-        }
-        self.analyticsContext = origin
+        self.analyticsContext = chatInteraction.captureAnalyticsContext().restricting(messages: sources)
     }
 
     func openPicker(messages: [Message], entry: AnalyticsFlows.ChatForwardPicker.EntryPoint) {

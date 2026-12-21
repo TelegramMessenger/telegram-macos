@@ -1,0 +1,65 @@
+test "a channel stays visible when the available identities change order" {
+    tap("peer.20")
+    advance(100)
+    expect(element("peer.20").visible)
+    expect(state("button").title == "Continue as News")
+    handle("primary")
+    expectCall("ui.done", args: [["peerId": "20", "scheduleDate": nil]])
+}
+
+test "losing a selected channel requires choosing an available identity before joining" {
+    tap("peer.20")
+    advance(300)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expect(state("button").enabled == false)
+    tap("self")
+    expect(state("button").title == "Continue as Alice")
+    handle("primary")
+    expectCall("ui.done", args: [["peerId": "10", "scheduleDate": nil]])
+}
+
+test "Start With validates the live clock before opening a scheduled stream and allows retry" {
+    set(canBeScheduled: true, scheduleDate: 1700000010)
+    tap("schedule")
+    handle("cancel")
+    expectCall("ui.publish", count: 0)
+    expectCall("ui.shakeWhole", args: ["schedule-pickers"])
+    expect(!openingRTMP && !submitted)
+    set(scheduleDate: 1700000011)
+    handle("cancel")
+    handle("cancel")
+    expectCall("ui.publish", args: [1700000011], count: 1)
+    expect(openingRTMP && !submitted)
+}
+
+test "defaultScheduleDateFromMoment fixtures 1" {
+    expect(defaultScheduleDateFromMoment(["hours": 1, "start": -3600]) == 7200)
+    expect(defaultScheduleDateFromMoment(["hours": 1, "start": -3600]) == 7200)
+    expect(defaultScheduleDateFromMoment(["hours": 1, "start": -3600]) == 7200)
+    expect(defaultScheduleDateFromMoment(["hours": 22, "start": 1699920000]) == 1700006400)
+    expect(defaultScheduleDateFromMoment(["hours": 0, "start": 1704067200]) == 1704074400)
+    expect(defaultScheduleDateFromMoment(["hours": 0, "start": 1704067200]) == 1704074400)
+    expect(defaultScheduleDateFromMoment(["hours": 12, "start": 1704067200]) == 1704117600)
+    expect(defaultScheduleDateFromMoment(["hours": 21, "start": 1704067200]) == 1704150000)
+    expect(defaultScheduleDateFromMoment(["hours": 22, "start": 1704067200]) == 1704153600)
+    expect(defaultScheduleDateFromMoment(["hours": 22, "start": 1704067200]) == 1704153600)
+    expect(defaultScheduleDateFromMoment(["hours": 23, "start": 1704067200]) == 1704157200)
+    expect(defaultScheduleDateFromMoment(["hours": 23, "start": 1704067200]) == 1704157200)
+    expect(defaultScheduleDateFromMoment(["hours": 23, "start": 1709078400]) == 1709168400)
+    expect(defaultScheduleDateFromMoment(["hours": 0, "start": 1709164800]) == 1709172000)
+    expect(defaultScheduleDateFromMoment(["hours": 23, "start": 1709164800]) == 1709254800)
+    expect(defaultScheduleDateFromMoment(["hours": 23, "start": 1740700800]) == 1740790800)
+    expect(defaultScheduleDateFromMoment(["hours": 22, "start": 1735603200]) == 1735689600)
+    expect(defaultScheduleDateFromMoment(["hours": 23, "start": 1735603200]) == 1735693200)
+    expect(defaultScheduleDateFromMoment(["hours": 0, "start": 2051222400]) == 2051229600)
+    expect(defaultScheduleDateFromMoment(["hours": 0, "start": 2524608000]) == 2524615200)
+}
+
+test "the modal keeps the default title and retitles it when the call can be scheduled" {
+    handle("appear")
+    expect(state("titleKey") == "")
+    set(canBeScheduled: true)
+    handle("appear")
+    expect(state("titleKey") == "DisplayMeAs.New.Title")
+}

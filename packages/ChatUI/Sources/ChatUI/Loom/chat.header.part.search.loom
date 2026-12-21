@@ -1,7 +1,53 @@
-import chatHeader
+import navigate
+import chats
+import text
+import ui
 import "./chat.header.part.common.loom"
+import "./chat.monoforum.badge.loom"
+import "./chat.monoforum.order.loom"
 
 func searchPixelFloor(value, scale) = floor(value * scale) / scale
+
+func searchResultText(current, total) = l10n("Chat.SearchCount", current, total)
+
+func searchResultGeometry(width, buttons, reserved) {
+    let available = width - 16 - sum(buttons, button => button + 8)
+    let countWidth = reserved > 0 && available - reserved - 8 >= 160 ? reserved : 0
+    let field = max(0, available - (countWidth > 0 ? countWidth + 8 : 0))
+    return ["field": field, "countWidth": countWidth]
+}
+
+func searchResultMotion(previous, text, width, animated, oldTotal, total) {
+    return width <= 0 ? nil : previous != nil && previous.text == text ? previous : [
+        "text": text,
+        "fadeIn": previous == nil ? animated && oldTotal == 0 && total > 0 : previous.fadeIn,
+        "fadeText": previous != nil && animated && oldTotal > 0 && total > 0
+    ]
+}
+
+func searchResultMetrics(label) = ["width": text.measure(label, 13, 0, 1)[0], "height": text.measure(label, 13, 0, 1)[1]]
+
+func searchRowPlan(f) {
+    let old = f.previous
+    let shown = f.total > 0
+    let text = shown ? (f.refresh || old.current != f.current || old.total != f.total ? searchResultText(f.current, f.total) : old.text) : ""
+    let measured = shown ? (f.refresh || old.text != text ? searchResultMetrics(text) : old.metrics) : nil
+    let reserved = !shown ? 0 : old.total == f.total && old.reserved > 0 ? old.reserved
+        : ceil(searchResultMetrics(searchResultText(f.total, f.total)).width ?? 0)
+    let geometry = searchResultGeometry(f.width, f.buttons, reserved)
+    let motion = searchResultMotion(old.motion, text, geometry.countWidth, f.animated, old.total ?? 0, f.total)
+    return [
+        "field": geometry.field,
+        "counter": ["text": text, "width": geometry.countWidth, "textWidth": measured.width ?? 0, "textHeight": measured.height ?? 0,
+            "shown": shown, "fadeIn": motion.fadeIn ?? false, "fadeText": motion.fadeText ?? false],
+        "state": ["current": f.current, "total": f.total, "text": text, "metrics": measured, "reserved": reserved, "motion": motion]
+    ]
+}
+
+func searchRowToken(t, emoji) = t.frame == nil ? t : [
+    "kind": t.kind, "text": trim(t.text), "emoji": t.kind == "tag" ? emoji : "",
+    "x": t.frame[0], "y": t.frame[1], "w": t.frame[2], "h": t.frame[3]
+]
 
 func searchRowButtons(p) {
     let buttons = p.leading + p.trailing
@@ -11,20 +57,29 @@ func searchRowButtons(p) {
         : buttons
 }
 
+func searchRowButtonLabel(b) =
+    b.label != nil && b.label != "" ? b.label
+    : b.id == "prev" ? l10n("VoiceOver.Common.Previous")
+    : b.id == "next" ? l10n("VoiceOver.Common.Next")
+    : b.id == "from" ? l10n("VoiceOver.Chat.SearchByMember")
+    : b.id == "calendar" ? l10n("VoiceOver.Common.Calendar")
+    : b.id == "cancel" ? l10n("VoiceOver.Common.Cancel")
+    : ""
+
 component HeaderSearchToken(t, scale, ns) {
     if t.kind == "tag" {
         ZStack(alignment: .topLeading) {
-            Image(partImage(ns, t.bg)).frame(width: t.w, height: t.h)
+            Picture(name: "icon.chatSearchToken").contentMode("nine 0 4 0 17").frame(width: t.w, height: t.h)
             if t.emoji != "" {
-                Image(partImage(ns, t.emoji)).frame(width: 14, height: 14).margin(leading: 5, top: searchPixelFloor((t.h - 14) / 2, scale))
+                Picture(name: partImage(ns, t.emoji)).frame(width: 14, height: 14).margin(leading: 5, top: searchPixelFloor((t.h - 14) / 2, scale))
             }
         }.frame(width: t.w, height: t.h).margin(leading: t.x, top: t.y).transition("fade/0.2|fade/0.2").id(ns + "token.tag")
     } else {
         ZStack(alignment: .topLeading) {
-            Rect().background("surface").frame(width: t.w, height: t.h).id(ns + "token." + t.kind + ".box")
+            ChromeFill(role: .surface) {}.frame(width: t.w, height: t.h).id(ns + "token." + t.kind + ".box")
             ZStack(alignment: .topLeading) {
-                Text(t.text).font(size: 13).color(t.kind == "peer" ? "link" : .text).lineLimit(1)
-            }.frame(width: t.kind == "peer" ? t.maxWidth : t.w + 4, height: t.h)
+                TintedLabel(text: t.text, font: 13, ink: t.kind == "peer" ? "link" : .text).lineLimit(1)
+            }.frame(width: t.kind == "peer" ? (t.maxWidth ?? 50) : t.w + 4, height: t.h)
         }.margin(leading: t.x, top: t.y)
             .transition(t.kind == "peer" ? "fade/0.2|fade/0.2" : "none|fade/0.2").id(ns + "token." + t.kind)
             .accessibility(t.text, role: "staticText")
@@ -35,32 +90,34 @@ component HeaderSearchRow(p, width, ns) {
     let counter = p.count
     ZStack(alignment: .topLeading) {
         HStack(alignment: .top, spacing: 8) {
-            Media("search:field").frame(width: p.searchWidth, height: 30).margin(top: 5).id(ns + "field")
+            VStack(spacing: 0) {
+                EmbeddedScreenSlot(source: "search:field", id: ns + "field", height: 30)
+            }.frame(width: p.searchWidth, height: 30).margin(top: 5)
             for b in searchRowButtons(p) key b.id {
                 if b.id == "count" {
                     ZStack(alignment: .topLeading) {
                         ZStack(alignment: .topLeading) {
                             for value in [counter.text] key value {
-                                Text(value).font(size: 13).color(.secondary).lineLimit(1).margin(leading: searchPixelFloor((counter.width - counter.textWidth) / 2, p.scale), top: searchPixelFloor((20 - counter.textHeight) / 2, p.scale))
+                                Label(text: value, role: .text, tone: .secondary).lineLimit(1).margin(leading: searchPixelFloor((counter.width - counter.textWidth) / 2, p.scale), top: searchPixelFloor((20 - counter.textHeight) / 2, p.scale))
                             }
                         }.frame(width: counter.width, height: 20).animation(duration: 0.12, curve: "linear").contentTransition(counter.fadeText ? "fadeWithDefaultTiming" : "")
                     }.frame(width: counter.width, height: 20).margin(top: 10).opacity(counter.shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut").transition(counter.fadeIn ? "fade|none" : "").id(ns + "count")
                         .accessibility(counter.text, role: "staticText")
                 } else {
-                    Image(partImage(ns, b.icon)).frame(width: b.w, height: b.h).margin(top: searchPixelFloor((40 - b.h) / 2, p.scale)).opacity(1).pressOpacity(1).disabled(!b.enabled).id(ns + b.id)
-                        .accessibility(b.label, role: "button")
+                    Picture(name: partImage(ns, b.icon)).frame(width: b.w, height: b.h).margin(top: searchPixelFloor((40 - b.h) / 2, p.scale)).opacity(1).pressOpacity(1).disabled(!b.enabled).id(ns + b.id)
+                        .accessibility(searchRowButtonLabel(b), role: "button")
                         .onTap {
                             if b.enabled {
                                 if b.id == "prev" {
-                                    chatHeader.previousSearchResult(ns)
+                                    emit("previousSearchResult", ns)
                                 } else if b.id == "next" {
-                                    chatHeader.nextSearchResult(ns)
+                                    emit("nextSearchResult", ns)
                                 } else if b.id == "from" {
-                                    chatHeader.searchFrom(ns)
+                                    emit("searchFrom", ns)
                                 } else if b.id == "calendar" {
-                                    chatHeader.searchCalendar(ns)
+                                    emit("searchCalendar", ns)
                                 } else if b.id == "cancel" {
-                                    chatHeader.cancelSearch(ns)
+                                    emit("cancelSearch", ns)
                                 }
                             }
                         }
@@ -70,7 +127,7 @@ component HeaderSearchRow(p, width, ns) {
         if count(p.tokens) > 0 {
             ZStack(alignment: .topLeading) {
                 for t in p.tokens key t.kind {
-                    HeaderSearchToken(t: t, scale: p.scale, ns: ns)
+                    HeaderSearchToken(t: searchRowToken(t, p.tokenEmoji ?? ""), scale: p.scale, ns: ns)
                 }
             }.frame(width: p.searchWidth, height: 30).margin(leading: 5, top: 5).aboveNatives().id(ns + "tokens")
         }
@@ -79,66 +136,115 @@ component HeaderSearchRow(p, width, ns) {
 
 func searchTagCenter(height, container) = round((container - height) / 2)
 
+func searchTagTextSize(value) = text.measure(value, 13)
+
 func searchUnlockChip(unlock) {
     let title = l10n("SavedMessages.Tags.Unlock")
+    let size = unlock.w == nil ? searchTagTextSize(title) : [unlock.w - 45, unlock.textHeight]
     return [
-        "key": "unlock", "kind": "unlock", "w": unlock.w, "bg": unlock.bg,
+        "key": "unlock", "kind": "unlock", "w": size[0] + 45,
         "lock": unlock.lock, "lockW": unlock.lockW, "lockH": unlock.lockH, "lockY": searchTagCenter(unlock.lockH, 26),
-        "title": title, "titleX": unlock.lockW + 8, "textY": searchTagCenter(unlock.textHeight, 26),
+        "title": title, "titleX": unlock.lockW + 8, "textY": searchTagCenter(size[1], 26),
         "count": "", "emoji": "", "enabled": true, "label": title, "value": "",
     ]
 }
 
+func searchTagMeasured(t, countText) {
+    let titleWidth = t.titled ? searchTagTextSize(t.title)[0] : nil
+    let countWidth = countText == nil ? nil : searchTagTextSize(countText)[0]
+    return [...t, "titleWidth": titleWidth, "w": 30 + (titleWidth == nil ? 0 : titleWidth + 5) + (countWidth == nil ? 0 : countWidth + 10)]
+}
+
+func searchTagChip(p, tag) {
+    let countText = tag.count == nil || tag.count == "" || tag.count == 0 ? nil : str(tag.count)
+    let t = tag.w == nil ? searchTagMeasured(tag, countText) : tag
+    let names = filter([t.title, t.emojiLabel, t.fileEmojiLabel], label => label != nil && label != "")
+    let label = count(names) > 0 ? names[0] : (p.tagLabel ?? l10n("VoiceOver.MessageSelectionButtonTag"))
+    let value = join(filter([t.selected ? (p.selectedLabel ?? l10n("VoiceOver.Common.Selected")) : nil, countText], label => label != nil), ", ")
+    return [...t, "kind": "tag", "lock": "", "enabled": p.isPremium, "label": label, "value": value,
+        "count": countText ?? "", "titleX": 26, "countX": t.titleWidth == nil ? 26 : 31 + t.titleWidth,
+        "textY": searchTagCenter(p.tagTextHeight ?? searchTagTextSize("A")[1], 26), "emoji": "searchtag:" + t.key, "emojiY": 5]
+}
+
+func searchTagMenuItems(t) = [["title": t.titled ? l10n("Chat.Reaction.Context.EditTag") : l10n("Chat.Reaction.Context.AddLabel"), "id": "label", "icon": "menu_tag_rename"]]
+
 component HeaderSearchTagChip(t, ns) {
     ZStack(alignment: .topLeading) {
-        Image(partImage(ns, t.bg)).frame(width: t.w, height: 26)
+        let unlock = t.kind == "unlock"
+        Picture(name: unlock ? "icon.chatSearchTagPremium" : (t.selected ? "icon.chatSearchTagSelected" : "icon.chatSearchTag")).contentMode(unlock ? "nine 3 5 3 10" : "nine 3 5 3 15").frame(width: t.w, height: 26)
         if t.lock != "" {
-            Image(partImage(ns, t.lock)).frame(width: t.lockW, height: t.lockH).margin(leading: 4, top: t.lockY)
+            Picture(name: partImage(ns, t.lock)).frame(width: t.lockW, height: t.lockH).margin(leading: 4, top: t.lockY)
         }
         if t.emoji != "" {
             Media(t.emoji).frame(width: 16, height: 16).margin(leading: 5, top: t.emojiY)
         }
         if t.title != "" {
-            Text(t.title).font(size: 13).color(t.kind == "unlock" ? .accent : (t.selected ? "accentText" : .secondary)).lineLimit(1).margin(leading: t.titleX, top: t.textY)
+            TintedLabel(text: t.title, font: 13, ink: unlock ? .accent : (t.selected ? "accentText" : .secondary)).lineLimit(1).margin(leading: t.titleX, top: t.textY)
         }
         if t.count != "" {
-            Text(t.count).font(size: 13).color(t.selected ? "accentText" : .secondary).lineLimit(1).margin(leading: t.countX, top: t.textY)
+            TintedLabel(text: t.count, font: 13, ink: t.selected ? "accentText" : .secondary).lineLimit(1).margin(leading: t.countX, top: t.textY)
         }
     }.frame(width: t.w, height: 26).opacity(t.enabled ? 1 : 0.8)
+}
+
+func searchAddTagsMeasured(add, title, second) {
+    let titleSize = searchTagTextSize(title)
+    let secondSize = searchTagTextSize(second)
+    return [...add, "titleWidth": titleSize[0], "titleHeight": titleSize[1], "secondWidth": secondSize[0], "secondHeight": secondSize[1]]
+}
+
+func searchRowTags(data) {
+    let lock = data.assets.lock
+    let arrow = data.assets.arrow
+    return data.assets == nil ? data : [...data,
+        "unlock": ["lock": lock.icon, "lockW": lock.w, "lockH": lock.h],
+        "addTags": ["chevron": arrow.icon, "chevronW": arrow.w, "chevronH": arrow.h],
+        "tags": map(data.tags, tag => [...tag, "title": tag.title ?? "", "titled": tag.title != nil, "selected": tag.reaction == data.selected])]
 }
 
 component HeaderSearchTags(p, width, ns) {
     ZStack(alignment: .topLeading) {
         ScrollView(.horizontal) {
-            for t in (p.isPremium == false ? [searchUnlockChip(p.unlock)] + p.tags : p.tags) key t.key {
+            for entry in (p.isPremium == false ? [searchUnlockChip(p.unlock)] + p.tags : p.tags) key entry.key {
+                let t = entry.kind != "unlock" && (p.tagTextHeight != nil || entry.w == nil) ? searchTagChip(p, entry) : entry
                 ZStack(alignment: .topLeading) {
                     HeaderSearchTagChip(t: t, ns: ns).margin(leading: 5, top: 7)
                         .pressScale(t.enabled ? 1.03 : 1)
                         .pressOpacity(1)
                         .id(t.kind == "unlock" ? ns + "unlock" : ns + "tag." + t.key)
                         .accessibility(t.label, role: "button", value: t.value)
-                        .onTap { if t.kind == "unlock" { chatHeader.unlockSearchTags(ns) } else { if t.enabled { chatHeader.selectSearchTag(ns, t.key) } } }
-                        .onMenu { if t.kind == "tag" { chatHeader.searchTagMenu(ns, t.key) } }
-                        .onLongPress { if t.kind == "tag" { chatHeader.searchTagMenu(ns, t.key) } }
+                        .onTap { if t.kind == "unlock" { navigate.premium("savedTags", true) } else { if t.enabled { emit("selectSearchTag", ns, t.selected ? "" : t.key) } } }
+                        .onMenu {
+                            if t.kind == "tag" {
+                                let picked = await ui.menu(searchTagMenuItems(t))
+                                if picked == "label" { navigate.editSavedTag(t.reaction, t.title ?? "", "searchTagMenu") }
+                            }
+                        }
+                        .onLongPress {
+                            if t.kind == "tag" {
+                                let picked = await ui.menu(searchTagMenuItems(t))
+                                if picked == "label" { navigate.editSavedTag(t.reaction, t.title ?? "", "searchTagMenu") }
+                            }
+                        }
                 }.frame(width: t.w + 10, height: 40)
             }
         }.frame(width: width, height: 40)
         if p.addTags != nil && p.isPremium && count(p.tags) == 0 {
-            let add = p.addTags
             let title = l10n("ChatHeader.Search.AddTags")
             let second = l10n("ChatHeader.Search.AddTags.Second")
+            let add = p.addTags.titleWidth != nil ? p.addTags : searchAddTagsMeasured(p.addTags, title, second)
             let secondX = 46 + add.titleWidth
             ZStack(alignment: .topLeading) {
-                Image(partImage(ns, add.bg)).frame(width: add.titleWidth + 6, height: 22).margin(leading: 24, top: 9)
-                Text(title).font(size: 13).color(.accent).lineLimit(1).margin(leading: 30, top: searchTagCenter(add.titleHeight, 40))
-                Text(second).font(size: 13).color(.secondary).lineLimit(1).margin(leading: secondX, top: searchTagCenter(add.secondHeight, 40))
-                Image(partImage(ns, add.chevron)).frame(width: add.chevronW, height: add.chevronH).margin(leading: secondX + add.secondWidth + 5, top: searchTagCenter(add.chevronH, 40) + 1)
+                Picture(name: "icon.chatSearchTagPremium").contentMode("nine 3 5 3 10").frame(width: add.titleWidth + 6, height: 22).margin(leading: 24, top: 9)
+                Label(text: title, role: .text, tone: .accent).lineLimit(1).margin(leading: 30, top: searchTagCenter(add.titleHeight, 40))
+                Label(text: second, role: .text, tone: .secondary).lineLimit(1).margin(leading: secondX, top: searchTagCenter(add.secondHeight, 40))
+                Picture(name: partImage(ns, add.chevron)).frame(width: add.chevronW, height: add.chevronH).flipsForRightToLeft().margin(leading: secondX + add.secondWidth + 5, top: searchTagCenter(add.chevronH, 40) + 1)
             }.frame(width: width, height: 40)
                 .pressScale(1.03)
                 .pressOpacity(1)
                 .id(ns + "premium")
                 .accessibility(title + " " + second, role: "button")
-                .onTap { chatHeader.searchTagsPremium(ns) }
+                .onTap { navigate.premium("savedTags", true, "", ns + "premium") }
         }
     }.frame(width: width, height: 40)
 }
@@ -152,7 +258,7 @@ func monoforumSpecialTitle(newChat) = newChat ? l10n("ChatMonoforum.NewChat") : 
 
 func monoforumFirstTab(newChat, selected) {
     let title = monoforumSpecialTitle(newChat)
-    return ["id": 0, "spans": [["text": title]], "label": title, "left": 0, "icon": "", "selected": selected]
+    return ["id": 0, "spans": [["text": title]], "label": title, "left": 0, "selected": selected]
 }
 
 func monoforumSpecialTab(tab) {
@@ -160,64 +266,72 @@ func monoforumSpecialTab(tab) {
     return [...tab, "label": title, "spans": [["text": "🤡  " + title]]]
 }
 
-component HeaderMonoforumTab(tab, index, selected, textY, ns, motion = false) {
-    Button {
+component HeaderMonoforumTab(tab, index, selected, textY, scale, ns, motion = false) {
+    PlainButton {
         ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: 0) {
-                Text(spans: tab.spans).font(size: 14).color(selected ? .accent : .text).lineLimit(1)
-                if tab.icon != "" {
-                    Image(partImage(ns, tab.icon)).frame(width: tab.iconW, height: tab.iconH).margin(leading: 5).offset(y: -2)
-                }
+                let spans = tab.spans ?? (tab.media == nil ? [["text": "🤡  " + tab.label]]
+                    : [["text": "🤡", "emoji": tab.media], ["text": (tab.avatar ? "   " : "  ") + tab.label]])
+                TintedRichLabel(spans: spans, font: 14, ink: selected ? .accent : .text).lineLimit(1)
+                MonoforumBadge(tab: tab, id: ns + "mf.badge." + index, scale: scale)
             }.padding(leading: tab.left ?? 10, trailing: 10).margin(top: textY)
             if selected {
                 HStack(spacing: 0) {
-                    Rect().background(.accent).cornerRadius(2, curve: "drawn").hardEdges().fillWidth().frame(height: 6).matchedGeometry(ns + "tabsel.monoforum").animation(duration: 0.2, curve: "easeOut")
+                    MonoforumTabSelector().fillWidth().frame(height: 6).matchedGeometry(ns + "tabsel.monoforum").animation(duration: 0.2, curve: "easeOut")
                 }.padding(leading: tab.left ?? 10, trailing: 10, top: 37)
             }
-        }
+        }.frame(height: 40)
     }.spacing(0).frame(height: 40).pressOpacity(selected ? 1 : 0.8)
         .transition(motion ? "fade/0.2|fade/0.2" : "")
         .animation(duration: motion ? 0.2 : 0, curve: "easeOut")
         .id(ns + "mf." + index)
         .accessibility(tab.label, role: "radioButton", value: selected ? "1" : "0")
-        .onTap { chatHeader.selectMonoforum(ns, index) }
-        .onMenu { if index > 0 && tab.id >= 1 { chatHeader.monoforumMenu(ns, index) } }
+        .onTap { emit("selectMonoforum", ns, index) }
+        .onMenu { if index > 0 && tab.id >= 1 { emit("monoforumMenu", ns, index) } }
 }
 
-component HeaderMonoforum(p, width, ns, motion = false) {
+component HeaderMonoforum(p, width, ns, pinnedOrder, motion = false) {
     let selectedId = p.selectedId
-    let ready = p.lineHeight != nil
+    let ready = p.ready == true || p.lineHeight != nil
     let newChat = p.hasForum && p.forumManagedByUser
     let firstSelected = ready && (selectedId == nil || (newChat && selectedId == p.newTopicId))
-    let items = any(p.items, "mode") ? map(p.items, tab => tab.mode ? monoforumSpecialTab(tab) : tab) : p.items
+    let items = map(p.items, tab => tab.mode ? monoforumSpecialTab(tab) : topicTab(tab))
     let selectedItems = selectedId == nil ? items : map(items, tab => tab.id == selectedId ? [...tab, "selected": true] : tab)
     let tabs = (ready ? [monoforumFirstTab(newChat, firstSelected)] : []) + selectedItems
     let moveStart = findIndex(p.items, tab => tab.pinnedIndex != nil) + 1
     let moveEnd = moveStart + count(p.items, tab => tab.pinnedIndex != nil)
     let selected = firstSelected ? 0 : monoforumSelectedIndex(p.items, selectedId)
-    let textY = ready ? round((40 - p.lineHeight) / 2) - 2 : 0
+    let textY = ready ? round((40 - (p.lineHeight ?? text.measure("A", 14)[1])) / 2) - 2 : 0
     ZStack(alignment: .topLeading) {
         ZStack {
-            Image(partImage(ns, p.toggle)).frame(width: p.toggleW, height: p.toggleH)
+            Icon("icon.monoforumToggle", role: .primary, size: 24)
         }.frame(width: 40, height: 40)
             .pressScale(1.03)
             .pressOpacity(1)
             .id(ns + "toggle")
             .accessibility(l10n("VoiceOver.Chat.SwitchTopicsView"), role: "button")
-            .onTap { chatHeader.toggleMonoforum(ns) }
+            .onTap { emit("toggleMonoforum", ns) }
         ZStack(alignment: .topLeading) {
             if selected < 0 {
-                Rect().background(.accent).cornerRadius(2, curve: "drawn").hardEdges().frame(width: max(0, width - 40), height: 6).margin(top: 37)
+                MonoforumTabSelector().frame(width: max(0, width - 40), height: 6).margin(top: 37)
             }
             ScrollView(.horizontal, reveal: ns + "mf." + selected, justify: .center) {
                 for t, i in slice(tabs, 0, moveStart) key str(t.id) {
-                    HeaderMonoforumTab(tab: t, index: i, selected: t.selected, textY: textY, ns: ns, motion: motion)
+                    HeaderMonoforumTab(tab: t, index: i, selected: t.selected, textY: textY, scale: p.scale, ns: ns, motion: motion)
                 }
                 for t, i in slice(tabs, moveStart, moveEnd) key str(t.id) {
-                    HeaderMonoforumTab(tab: t, index: moveStart + i, selected: t.selected, textY: textY, ns: ns, motion: motion)
-                }.onMove(hold: true) { chatHeader.moveMonoforum(ns, moveStart + from, moveStart + to) }
+                    HeaderMonoforumTab(tab: t, index: moveStart + i, selected: t.selected, textY: textY, scale: p.scale, ns: ns, motion: motion)
+                }.onMove(hold: true) {
+                    let ids = map(filter(p.items, tab => tab.pinnedIndex != nil), tab => tab.id)
+                    let order = pinnedOrder.peer == p.peerId && pinnedOrder.base == ids ? pinnedOrder.ids : ids
+                    if from >= 0 && to >= 0 && from < count(order) && to < count(order) {
+                        let moved = movedTopicIds(order, from, to)
+                        pinnedOrder = ["peer": p.peerId, "base": ids, "ids": moved]
+                        chats.setPinnedTopics(p.peerId, moved)
+                    }
+                }
                 for t, i in slice(tabs, moveEnd, count(tabs)) key str(t.id) {
-                    HeaderMonoforumTab(tab: t, index: moveEnd + i, selected: t.selected, textY: textY, ns: ns, motion: motion)
+                    HeaderMonoforumTab(tab: t, index: moveEnd + i, selected: t.selected, textY: textY, scale: p.scale, ns: ns, motion: motion)
                 }
                 Spacer().frame(width: 5, height: 40)
             }.frame(width: max(0, width - 40), height: 40)

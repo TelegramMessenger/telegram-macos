@@ -6,7 +6,7 @@
 #   tools/wt-warm.sh --release <worktree> [--force]   give the slot back (refuses with uncommitted changes or commits not on origin/loom)
 #   tools/wt-warm.sh --list                 slots, their lessees and commits; stored base binaries
 #   tools/wt-warm.sh --link <worktree>      only link the main checkout's submodules and ignored build inputs into a worktree
-#   tools/wt-warm.sh --bin <lab> [<rev>]    print the stored base binary of <lab> (screen-lab, loom-bench, component-lab) for <rev>
+#   tools/wt-warm.sh --bin <tool> [<rev>]   print the stored base binary of <tool> for <rev>
 #                                           (default: the merge-base of HEAD and origin/loom in the current directory); exit 1 when absent
 #
 # Why slots and not copies: SwiftPM and Swift Build key every build step on absolute paths and file identity, so a .build cloned
@@ -69,7 +69,7 @@ link_inputs() {
     case "$s" in packages/Loom|tools/agent-harness) continue ;; esac
     if [ -d "${wt:?}/${s:?}" ] && [ ! -L "$wt/$s" ] && [ -z "$(ls -A "$wt/$s" 2>/dev/null)" ]; then rmdir "${wt:?}/${s:?}" && ln -s "$APP/$s" "$wt/$s"; fi
   done
-  for p in $(cd "$APP" && ls -d core-xprojects/*/build submodules/*/SharedHeaders Resources/hls packages/WalletBackupCrypto packages/WalletEngine/*.xcframework 2>/dev/null); do
+  for p in $(cd "$APP" && ls -d core-xprojects/*/build submodules/*/SharedHeaders Resources/hls packages/WalletBackupCrypto packages/WalletEngine/*.xcframework packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift 2>/dev/null); do
     [ -e "$wt/$p" ] || [ -L "$wt/$p" ] || { mkdir -p "$(dirname "$wt/$p")"; ln -s "$APP/$p" "$wt/$p"; }
   done
 }

@@ -1,0 +1,3 @@
+component MediaVisualPill(p, native = false) {
+    Rect().frame(width: p.w, height: p.h).background("#00000054").cornerRadius(p.r).offset(x: p.x, y: p.y).aboveNatives(native)
+}

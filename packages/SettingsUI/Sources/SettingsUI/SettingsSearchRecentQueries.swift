@@ -1,39 +1,25 @@
-import Cocoa
+import Foundation
 import Postbox
 import SwiftSignalKit
 import InAppSettings
 import TelegramCore
 
-private struct SettingsSearchRecentQueryItemId {
-    public let rawValue: MemoryBuffer
-    
-    public var value: Int64 {
-        return self.rawValue.makeData().withUnsafeBytes { buffer -> Int64 in
-            guard let bytes = buffer.baseAddress?.assumingMemoryBound(to: Int64.self) else {
-                return 0
-            }
-            return bytes.pointee
-        }
-    }
-    
-    public init(_ rawValue: MemoryBuffer) {
-        self.rawValue = rawValue
-    }
-    
-    public init(_ value: Int64) {
-        var value = value
-        self.rawValue = MemoryBuffer(data: Data(bytes: &value, count: MemoryLayout.size(ofValue: value)))
-    }
+func settingsSearchRecentItemKey(_ value: Int64) -> MemoryBuffer {
+    MemoryBuffer(data: Data((0 ..< 8).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }))
 }
 
-public final class RecentSettingsSearchQueryItem: Codable {
-    public init() {
+func settingsSearchRecentItemValue(_ key: MemoryBuffer) -> Int64 {
+    key.makeData().prefix(8).reversed().reduce(0) { $0 << 8 | Int64($1) }
+}
+
+final class RecentSettingsSearchQueryItem: Codable {
+    init() {
     }
     
-    public init(from decoder: Decoder) throws {
+    init(from decoder: Decoder) throws {
     }
     
-    public func encode(to encoder: Encoder) throws {
+    func encode(to encoder: Encoder) throws {
     }
 }
 
@@ -41,14 +27,13 @@ extension TelegramEngine {
     func addRecentSettingsSearchItem(_ item: SettingsSearchableItemId) {
         let postbox = account.postbox
         let _ = (postbox.transaction { transaction in
-            let itemId = SettingsSearchRecentQueryItemId(item.index)
             if let entry = CodableEntry(RecentSettingsSearchQueryItem()) {
-                transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, item: OrderedItemListEntry(id: itemId.rawValue, contents: entry), removeTailIfCountExceeds: 100)
+                transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, item: OrderedItemListEntry(id: settingsSearchRecentItemKey(item.index), contents: entry), removeTailIfCountExceeds: 100)
             }
         }).start()
     }
 
-    func clearRecentSettingsSearchItems() {
+    public func clearRecentSettingsSearchItems() {
         let postbox = account.postbox
         let _ = (postbox.transaction { transaction -> Void in
             transaction.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: [])
@@ -62,7 +47,7 @@ extension TelegramEngine {
             return postbox.transaction { _ -> [SettingsSearchableItemId] in
                 let view = view.views[.orderedItemList(id: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems)] as? OrderedItemListView
                 return view?.items.compactMap { item in
-                    let id = SettingsSearchableItemId(index: SettingsSearchRecentQueryItemId(item.id).value)
+                    let id = SettingsSearchableItemId(index: settingsSearchRecentItemValue(item.id))
                     return id == .appearance(6) ? .appearance(7) : id
                 } ?? []
             }

@@ -1,4 +1,3 @@
-import AppKit
 import AVFoundation
 import LoomCore
 import LoomUI
@@ -8,160 +7,137 @@ import LottiePlayer
 import TelegramMediaResources
 import TelegramUtils
 import TgVoipWebrtc
-import TGUIKit
 
-final class DesktopCapturerNativePreview: LoomNativeControl {
-    let view: NSView = DesktopCapturerPassiveView(frame: NSRect(x: 0, y: 0, width: 660, height: 360))
-    private var selection: DesktopCapturePreviewSelection?
-    private var stop: (() -> Void)?
-    private weak var current: NSView?
-    private var visible = false
-    private var hasPresented = false
+final class DesktopCaptureCameraLayer: LoomHostedLayer {
+    private let capture: DesktopCaptureCameraPreview
+    private let gate: DesktopCaptureGate
+    var layer: CALayer { capture.layer }
+    var playsMedia: Bool { true }
+    var playsInBackgroundWindow: Bool { true }
 
-    init() {
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor.black.cgColor
-        view.layer?.cornerRadius = 10
-        view.layer?.masksToBounds = true
+    init(_ camera: CameraCaptureDevice, gravity: AVLayerVideoGravity, visibility: Signal<Bool, NoError>, startDelay: Double) {
+        let capture = DesktopCaptureCameraPreview(camera, gravity: gravity)
+        self.capture = capture
+        gate = DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { capture.setRunning(true) }, stop: { capture.setRunning(false) })
     }
 
-    deinit {
-        stop?()
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }
+}
+
+final class DesktopCapturerNativePreview: LoomNativePlaybackControl {
+    let view: NSView
+    private let gate: DesktopCaptureGate
+    var hitPolicy: LoomNativeHitPolicy { .none }
+    var followsAncestorOpacity: Bool { true }
+    var playsInBackgroundWindow: Bool { true }
+
+    init(source: DesktopCaptureSourceMac, manager: DesktopCaptureSourceManagerMac, size: CGSize, visibility: Signal<Bool, NoError>) {
+        let scope = DesktopCaptureSourceScopeMac(source: source, data: DesktopCaptureSourceDataMac(size: CGSize(width: size.width * 2.5, height: size.height * 2.5), fps: 24, captureMouse: true))
+        view = manager.create(forScope: scope)
+        gate = DesktopCaptureGate(window: visibility, startDelay: 0, start: { [weak manager] in manager?.start(scope) }, stop: { [weak manager] in manager?.stop(scope) })
     }
 
+    func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-
-    func setVisible(_ visible: Bool) {
-        guard self.visible != visible else { return }
-        self.visible = visible
-        update(animated: false)
-    }
-
-    func setSelection(_ selection: DesktopCapturePreviewSelection?) {
-        self.selection = selection
-        update(animated: hasPresented)
-        hasPresented = hasPresented || selection != nil
-    }
-
-    private func update(animated: Bool) {
-        stop?()
-        stop = nil
-        let next = visible ? selection.flatMap(makePreview) : nil
-        let shouldAnimate = animated && visible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if !shouldAnimate {
-            for previous in view.subviews {
-                previous.removeFromSuperview()
-            }
-        } else if let previous = current {
-            if let layer = previous.layer {
-                let opacity = CGFloat(layer.presentation()?.opacity ?? layer.opacity)
-                layer.animateAlpha(from: opacity, to: 0, duration: 0.2, removeOnCompletion: false, completion: { [weak previous] _ in
-                    previous?.removeFromSuperview()
-                })
-            } else {
-                previous.removeFromSuperview()
-            }
-        }
-        current = next
-        if let next {
-            next.frame = view.bounds
-            next.autoresizingMask = [.width, .height]
-            view.addSubview(next)
-            if shouldAnimate {
-                next.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-            }
-        }
-    }
-
-    private func makePreview(_ selection: DesktopCapturePreviewSelection) -> NSView? {
-        guard selection.available else { return nil }
-        switch selection.source {
-        case let .desktop(source, manager):
-            let size = CGSize(width: view.bounds.width * 2.5, height: view.bounds.height * 2.5)
-            let scope = DesktopCaptureSourceScopeMac(source: source, data: DesktopCaptureSourceDataMac(size: size, fps: 24, captureMouse: true))
-            let view = manager.create(forScope: scope)
-            manager.start(scope)
-            stop = { manager.stop(scope) }
-            return view
-        case let .camera(source):
-            let capture = DesktopCaptureCameraPreview(source, gravity: .resizeAspect)
-            let view = View()
-            view.layer = capture.layer
-            capture.setRunning(true)
-            stop = { capture.setRunning(false) }
-            return view
-        }
-    }
 }
 
 final class DesktopCaptureCameraPreview {
-    private static let queue = DispatchQueue(label: "CallsUI.DesktopCaptureCamera")
+    static let queue = DispatchQueue(label: "CallsUI.DesktopCaptureCamera")
     private let session = AVCaptureSession()
     private let wantsCapture = Atomic(value: false)
     let layer: AVCaptureVideoPreviewLayer
 
-    init(_ camera: CameraCaptureDevice, gravity: AVLayerVideoGravity) {
-        if let input = try? AVCaptureDeviceInput(device: camera.device), session.canAddInput(input) {
-            session.addInput(input)
-        }
+    convenience init(_ camera: CameraCaptureDevice, gravity: AVLayerVideoGravity) {
+        self.init(
+            input: try? AVCaptureDeviceInput(device: camera.device),
+            isMirrored: shouldBeMirrored(camera.device),
+            gravity: gravity
+        )
+    }
+
+    init(input: AVCaptureInput?, isMirrored: Bool, gravity: AVLayerVideoGravity) {
+        if let input, session.canAddInput(input) { session.addInput(input) }
         layer = AVCaptureVideoPreviewLayer(session: session)
         layer.connection?.automaticallyAdjustsVideoMirroring = false
-        layer.connection?.isVideoMirrored = shouldBeMirrored(camera.device)
+        layer.connection?.isVideoMirrored = isMirrored
         layer.videoGravity = gravity
     }
 
+    deinit {
+        Self.schedule(running: false, session: session, wantsCapture: wantsCapture, layer: layer)
+    }
+
     func setRunning(_ running: Bool) {
+        Self.schedule(running: running, session: session, wantsCapture: wantsCapture, layer: layer)
+    }
+
+    static func afterQueuedChanges(_ action: @escaping () -> Void) {
+        queue.async { DispatchQueue.main.async(execute: action) }
+    }
+
+    private static func schedule(
+        running: Bool,
+        session: AVCaptureSession,
+        wantsCapture: Atomic<Bool>,
+        layer: AVCaptureVideoPreviewLayer
+    ) {
         guard wantsCapture.swap(running) != running else { return }
-        Self.queue.async { [session, wantsCapture] in
+        let retainedLayer = Atomic<AVCaptureVideoPreviewLayer?>(value: layer)
+        queue.async { [session, wantsCapture] in
             let shouldRun = wantsCapture.with { $0 }
-            guard session.isRunning != shouldRun else { return }
-            if shouldRun {
-                session.startRunning()
-            } else {
-                session.stopRunning()
+            if session.isRunning != shouldRun { shouldRun ? session.startRunning() : session.stopRunning() }
+            DispatchQueue.main.async {
+                let layer = retainedLayer.swap(nil)
+                withExtendedLifetime(layer) {}
             }
         }
     }
 }
 
-private final class DesktopCapturerPassiveView: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-}
-
-final class DesktopCapturerMicrophoneControl: LoomNativeControl {
+final class DesktopCapturerMicrophoneLayer: LoomHostedLayer {
+    static let prefix = "desktopCapturer:microphone:"
     private static let cachedStickerData = Atomic<[String: Data]>(value: [:])
 
-    let view: NSView = DesktopCapturerPassiveView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
-    private let player = LottiePlayerView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
-    private var current: String?
+    let layer = CALayer()
+    private var context: AnimationPlayerContext?
+    private var request: (source: String, size: CGSize, scale: Int)?
+    private var generation = 0
 
     init() {
-        player.autoresizingMask = [.width, .height]
-        view.addSubview(player)
+        layer.contentsGravity = .resize
+        layer.actions = ["contents": NSNull()]
     }
 
     private static func stickerData(named name: String) -> Data? {
-        if let data = cachedStickerData.with({ $0[name] }) {
-            return data
-        }
+        if let data = cachedStickerData.with({ $0[name] }) { return data }
         guard let data = LocalBundleResources.bytes(name: name, ext: "tgs") else { return nil }
-        _ = cachedStickerData.modify { current in
-            var current = current
-            current[name] = data
-            return current
-        }
+        _ = cachedStickerData.modify { var d = $0; d[name] = data; return d }
         return data
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let name = element.style.image
-        guard current != name else { return }
-        current = name
-        let stickerName = name.contains(":unmute:") ? "voice_chat_unmute" : "voice_chat_mute"
-        let shouldAnimate = name.hasSuffix(":play") && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let playPolicy: LottiePlayPolicy = shouldAnimate ? .toEnd(from: 0) : .toEnd(from: .max)
-        if let data = Self.stickerData(named: stickerName) {
-            player.set(.init(compressed: data, key: .init(key: .bundle(stickerName), size: player.bounds.size), cachePurpose: .none, playPolicy: playPolicy, runOnQueue: .mainQueue()))
-        }
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        let source = element.style.image
+        let backingScale = max(1, Int(scale))
+        guard size.width > 0, size.height > 0, source.hasPrefix(Self.prefix),
+              request?.source != source || request?.size != size || request?.scale != backingScale else { return }
+        let options = source.dropFirst(Self.prefix.count).split(separator: ":")
+        guard options.count == 2, options[0] == "voice_chat_mute" || options[0] == "voice_chat_unmute",
+              let data = Self.stickerData(named: String(options[0])) else { return }
+
+        let sticker = String(options[0])
+        let policy: LottiePlayPolicy = .toEnd(from: options[1] == "play" ? 0 : .max)
+        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(sticker), size: size, backingScale: backingScale), cachePurpose: .none, playPolicy: policy, runOnQueue: .mainQueue())
+        request = (source, size, backingScale)
+        generation &+= 1
+        let current = generation
+        layer.contentsScale = CGFloat(backingScale)
+        context = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
+            let image = frame.image
+            lottieDispatchMain { [weak self] in
+                guard let self, self.generation == current else { return }
+                self.layer.contents = image
+            }
+        }, release: {}, updateState: { _ in })
     }
 }

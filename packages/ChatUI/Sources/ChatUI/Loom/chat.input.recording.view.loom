@@ -1,27 +1,26 @@
+import text
+
+let recordingTimerFont = ["size": 13, "digits": true]
+let recordingHintFont = ["size": 13, "truncation": "middle"]
+
+func recordingTimerWidth() = ceil(text.measure("00:00,00", recordingTimerFont)[0])
+
+func recordingBarMetrics(s) {
+    let hint = text.measure(s.desc, recordingHintFont, max(1, s.descW), 2)
+    return [...s, "dot": "accent", "fg": "text", "timerWidth": recordingTimerWidth(), "timerHeight": text.measure("0:00,00", recordingTimerFont)[1], "descriptionWidth": hint[0], "descriptionHeight": hint[1]]
+}
+
+func recordingTwoDigits(n) = n < 10 ? "0" + str(n) : str(n)
+
+func recordingClock(total) {
+    let hours = floor(total / 3600)
+    let clock = recordingTwoDigits(floor(total / 60) % 60) + ":" + recordingTwoDigits(total % 60)
+    return hours > 0 ? str(hours) + ":" + clock : clock
+}
+
+func recordingTimerText(centiseconds) = recordingClock(floor(centiseconds / 100)) + "," + recordingTwoDigits(floor(centiseconds % 100))
+
 component ChatInputRecordingPart(key, st) {
-    let idp = key == "" ? "" : key + "."
-    let s = st.s
     let timer = st.timer
-    let blink = st.blink
-    ZStack(alignment: .topLeading) {
-        ZStack {}
-            .frame(width: 14, height: 14)
-            .background(s.dot)
-            .cornerRadius(7)
-            .margin(leading: 20, top: 13)
-            .keyframes(opacity: blink > 0 ? [1, 0.3] : [1, 1], duration: 1.5, repeat: true, curve: "linear", restart: blink)
-            .id(idp + "dot")
-        Text(timer).font(size: 13).monospaced("digits").color(s.fg).lineLimit(1).margin(leading: s.timerX, top: s.timerY).id(idp + "timer")
-        Text(s.desc)
-            .font(size: 13)
-            .color(s.fg)
-            .lineLimit(2)
-            .lineBreak(.middle)
-            .textAlign(.center)
-            .frame(maxWidth: s.descW)
-            .margin(leading: s.descX, top: s.descY)
-            .keyframes(opacity: [s.fadeFrom, 1], duration: 0.2, restart: s.fade)
-            .id(idp + "desc")
-    }
-        .frame(width: s.w, height: 40)
+    ChatInputRecordingBar(key: key, st: [...st, "s": recordingBarMetrics(st.s)], recordingTimerText: recordingTimerText(timer))
 }

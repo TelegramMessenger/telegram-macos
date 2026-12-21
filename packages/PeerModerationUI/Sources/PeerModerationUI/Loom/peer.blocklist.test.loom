@@ -1,0 +1,65 @@
+test "admins keep the fixed add action during inline directory search only" {
+    set(data: ["ready": true, "channel": true, "loading": false, "canBan": true, "isGroup": true, "isChannel": false, "isCommunity": false, "peers": []])
+    expect(element("add").exists)
+    tap("add")
+    expectCall("ui.pickMember", count: 1)
+    expectCall("peers.setBanned", count: 0)
+    set(searching: true)
+    expect(element("add").exists == element("directorySearch").exists)
+    expect(element("close").exists == element("directorySearch").exists)
+}
+
+test "a chat that isn't a channel shows the empty text" {
+    set(data: ["ready": true, "channel": false, "loading": false, "canBan": false, "isGroup": false, "isChannel": false, "isCommunity": false, "peers": []])
+    expect(element("empty").exists)
+}
+
+test "blocked peers are listed from the earliest invite, the creator first" {
+    expect(shownPeers([["id": "a", "invitedAt": 30], ["id": "b"], ["id": "c", "invitedAt": 10], ["id": "d", "invitedAt": 30]])[0].id == "b")
+    expect(shownPeers([["id": "a", "invitedAt": 30], ["id": "b"], ["id": "c", "invitedAt": 10], ["id": "d", "invitedAt": 30]])[1].id == "c")
+    expect(shownPeers([["id": "a", "invitedAt": 30], ["id": "b"], ["id": "c", "invitedAt": 10], ["id": "d", "invitedAt": 30]])[2].id == "a")
+    expect(shownPeers([["id": "a", "invitedAt": 30], ["id": "b"], ["id": "c", "invitedAt": 10], ["id": "d", "invitedAt": 30]])[3].id == "d")
+}
+
+test "removed users are ordered by join date and their presence is worded in the document" {
+    set(data: ["ready": true, "channel": true, "loading": false, "canBan": true, "isGroup": true, "isChannel": false, "isCommunity": false, "peers": [["id": "2", "invitedAt": 20, "status": nil], ["id": "1", "status": nil], ["id": "3", "invitedAt": 10, "status": nil]]])
+    expect(shownPeers(data.peers)[0].id == "1" && shownPeers(data.peers)[1].id == "3" && shownPeers(data.peers)[2].id == "2")
+    expect(statusText(["presence": ["status": "lastMonth"]]) == "last seen within a month")
+    expect(statusText(nil) == "last seen recently")
+}
+
+test "the list is assembled from the API records" {
+    set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true, "canBan": true])
+    set(main: ["id": "1", "kind": "group", "title": "Group"])
+    set(banned: ["loading": false, "more": false, "members": [["peer": ["id": "7", "kind": "user", "title": "Bob", "avatar": "peer:7", "deleted": false], "bannedBy": ["id": "5", "title": "Alice", "deleted": false], "blocked": true, "botAccess": nil, "invitedAt": 10]]])
+    handle("change", args: ["banned"])
+    expect(data.channel && data.canBan && data.isGroup && !data.isChannel && !data.isCommunity)
+    expect(data.peers[0].id == "7" && data.peers[0].title == "Bob" && data.peers[0].editable)
+    expect(data.peers[0].status.restrictedBy == "Alice" && data.peers[0].status.blocked)
+}
+
+test "a community shows the community empty text and its analytics screen" {
+    set(main: ["id": "1", "kind": "community", "title": "Community"])
+    set(chat: ["defaults": nil, "isForum": false, "isGroup": false, "isChannel": false, "canBan": false])
+    handle("change", args: ["main"])
+    expect(data.isCommunity && !data.channel)
+    expectCall("app.analyticsScreen", args: ["community.removed_users"])
+    expect(element("empty").exists)
+}
+
+test "picking a member bans them" {
+    set(peerId: "1")
+    handle("picked_member", args: ["9"])
+    expectCall("peers.setBanned", args: ["1", "9", true])
+}
+
+test "Directory unban checks moderation rights and editability" {
+    set(data: ["channel": true, "canBan": false, "peers": [["id": "7", "editable": true]]])
+    handle("button", args: ["7"])
+    set(data: ["channel": true, "canBan": true, "peers": [["id": "7", "editable": false]]])
+    handle("button", args: ["7"])
+    expectCall("peers.setBanned", count: 0)
+    set(data: ["channel": true, "canBan": true, "peers": [["id": "7", "editable": true]]])
+    handle("button", args: ["7"])
+    expectCall("peers.setBanned", count: 1)
+}

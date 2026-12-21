@@ -1,0 +1,165 @@
+test "appear starts capture and recording updates live preview and progress" {
+    handle("appear")
+    expectCall("videoRecorder.start", count: 1)
+    expect(element("preview").exists)
+    expect(element("progress").exists)
+
+    set(status: ["kind": "recording", "revision": 1])
+    handle("change", args: ["status"])
+    expect(state("phase") == "recording")
+    expectCall("videoRecorder.showLive", count: 1)
+
+    set(elapsed: 15)
+    handle("change", args: ["elapsed"])
+    expectCall("videoRecorder.submitAtLimit", count: 0)
+
+    set(status: ["kind": "madeThumbnail", "revision": 2])
+    handle("change", args: ["status"])
+    expect(state("phase") == "recording")
+    expectCall("videoRecorder.saveThumbnail", count: 1)
+}
+
+test "paused forwards trim commands and ignores them while recording" {
+    handle("appear")
+    set(status: ["kind": "recording", "revision": 1])
+    handle("change", args: ["status"])
+    set(trim: ["trimRange": nil, "seekTo": 3, "play": false, "revision": 1])
+    handle("change", args: ["trim"])
+    expectCall("videoRecorder.seekPreview", count: 0)
+
+    set(status: ["kind": "paused", "revision": 2])
+    handle("change", args: ["status"])
+    expect(state("phase") == "paused")
+    expectCall("videoRecorder.showPaused", count: 1)
+
+    set(trim: ["trimRange": nil, "seekTo": 10, "play": false, "revision": 2])
+    handle("change", args: ["trim"])
+    expectCall("videoRecorder.seekPreview", args: [nil, 10, false], count: 1)
+
+    set(trim: ["trimRange": ["lowerBound": 2, "upperBound": 10], "seekTo": 2, "play": true, "revision": 3])
+    handle("change", args: ["trim"])
+    expectCall("videoRecorder.seekPreview", args: [[2, 10], 2, true], count: 1)
+}
+
+test "finishing and finished hide progress and stop capture without closing" {
+    handle("appear")
+    set(status: ["kind": "recording", "revision": 1])
+    handle("change", args: ["status"])
+    set(status: ["kind": "stoppingRecording", "revision": 2])
+    handle("change", args: ["status"])
+    expect(state("phase") == "finishing")
+    set(elapsed: 60)
+    handle("change", args: ["elapsed"])
+    expectCall("videoRecorder.submitAtLimit", count: 0)
+
+    set(status: ["kind": "finishRecording", "revision": 3])
+    handle("change", args: ["status"])
+    expect(state("phase") == "finished")
+    expect(!state("closed"))
+    expect(element("preview").exists)
+    expect(!element("progress").exists)
+    expectCall("videoRecorder.showFinished", count: 1)
+    expectCall("videoRecorder.stopCapture", count: 1)
+}
+
+test "stopped closes and stops capture without failing" {
+    handle("appear")
+    set(status: ["kind": "recording", "revision": 1])
+    handle("change", args: ["status"])
+    set(status: ["kind": "stopped", "revision": 2])
+    handle("change", args: ["status"])
+    expect(state("closed"))
+    expectCall("videoRecorder.stopCapture", count: 1)
+    expectCall("ui.done", args: ["stopped"], count: 1)
+}
+
+test "failed marks preparation failure and dismisses" {
+    handle("appear")
+    set(status: ["kind": "failed", "revision": 1])
+    handle("change", args: ["status"])
+    expect(state("closed"))
+    expectCall("videoRecorder.fail", count: 1)
+    expectCall("videoRecorder.stopCapture", count: 1)
+    expectCall("ui.done", args: ["failed"], count: 1)
+}
+
+test "escape cancels and closes when not submitting at limit" {
+    handle("appear")
+    set(status: ["kind": "paused", "revision": 1])
+    handle("change", args: ["status"])
+    handle("key", args: ["escape"])
+    expect(state("closed"))
+    expectCall("videoRecorder.cancel", count: 1)
+    expectCall("videoRecorder.stopCapture", count: 1)
+    expectCall("ui.done", args: ["cancelled"], count: 1)
+}
+
+test "duration limit requests submission once and handles accept or decline" {
+    handle("appear")
+    set(status: ["kind": "recording", "revision": 1])
+    handle("change", args: ["status"])
+    set(elapsed: 60)
+    handle("change", args: ["elapsed"])
+    expect(state("limitPending"))
+    expect(!state("closed"))
+    expectCall("videoRecorder.submitAtLimit", args: ["limitRequested"], count: 1)
+
+    handle("escape")
+    expectCall("videoRecorder.cancel", count: 0)
+
+    handle("limitRequested", args: [false])
+    expect(!state("limitPending"))
+    expect(!state("closed"))
+
+    set(elapsed: 60.5)
+    handle("change", args: ["elapsed"])
+    expectCall("videoRecorder.submitAtLimit", args: ["limitRequested"], count: 2)
+    handle("limitRequested", args: [true])
+    expect(state("closed"))
+    expectCall("videoRecorder.stopCapture", count: 1)
+    expectCall("ui.done", args: ["submitted"], count: 1)
+}
+
+test "locked shapes open Premium and leave the recording round" {
+    set(phase: "recording", premium: false)
+    handle("selectVideoShape", args: [1])
+    expectCall("navigate.premium", count: 1)
+    expectCall("videoRecorder.shapeHeart", count: 0)
+    expect(state("shape") == 0)
+}
+
+test "shape changes survive pause and cannot alter a submitted recording" {
+    set(phase: "recording", premium: true)
+    handle("selectVideoShape", args: [1])
+    expectCall("videoRecorder.shapeHeart", count: 1)
+    set(phase: "paused")
+    handle("selectVideoShape", args: [2])
+    expectCall("videoRecorder.shapeHexagon", count: 1)
+    handle("selectVideoShape", args: [3])
+    expectCall("videoRecorder.shapeSquircle", count: 1)
+    set(limitPending: true)
+    handle("selectVideoShape", args: [0])
+    expectCall("videoRecorder.shapeCircle", count: 0)
+    expect(state("shape") == 3)
+}
+
+test "shape transitions retarget the visible outline without restarting capture" {
+    set(phase: "recording", premium: true)
+    handle("selectVideoShape", args: [1])
+    set(shapeClock: 130)
+    handle("change", args: ["shapeClock"])
+    expect(state("blend") == [0.5, 0.5, 0.0, 0.0])
+    expect(element("preview").exists && element("progress").exists)
+    handle("selectVideoShape", args: [3])
+    expect(state("originWeights") == [0.5, 0.5, 0.0, 0.0])
+    set(shapeClock: 260)
+    handle("change", args: ["shapeClock"])
+    expect(state("blend") == nil && state("shape") == 3)
+    expectCall("videoRecorder.stopCapture", count: 0)
+}
+
+test "reduced motion skips the morph" {
+    set(phase: "paused", premium: true, reduceMotion: true)
+    handle("selectVideoShape", args: [2])
+    expect(state("blend") == nil && state("shape") == 2)
+}

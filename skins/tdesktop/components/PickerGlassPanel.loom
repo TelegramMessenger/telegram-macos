@@ -1,0 +1,9 @@
+component PickerGlassPanel(kind = "picker", legacy = false) {
+    let radius = kind == "sidebar" ? 0 : 8
+    ZStack(alignment: .topLeading) {
+        ZStack { content }.fillWidth().fillHeight().cornerRadius(radius).clip()
+        if kind == "sidebar" {
+            SplitPaneDivider()
+        }
+    }.background(.card).cornerRadius(radius)
+}

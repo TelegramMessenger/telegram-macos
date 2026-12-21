@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomAppKit; import Colors
 import ColorPalette
 import TelegramIconsTheme
 import InAppSettings
@@ -46,7 +46,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconChatAdmins = "Icon_ChatAdmins"
     case iconCommunityPendingRequests = "Icon_Community_PendingRequests"
     case iconInstantViewFavicon = "Icon_InstantView_Favicon"
-    case iconMiniAppMembers = "Icon_MiniApp_Members"
     case iconChatActionsActive = "Icon_ChatActionsActive"
     case iconPipClose = "Icon_Pip_Close"
     case iconChatNavigationBack = "Icon_ChatNavigationBack"
@@ -56,9 +55,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconExportedInvitationLink = "Icon_ExportedInvitation_Link"
     case iconExportedInvitationExpired = "Icon_ExportedInvitation_Expired"
     case iconBusinessLinksAdd = "Icon_Business_Links_Add"
-    case textSpeckleNormal = "textSpeckle_Normal"
-    case iconVideoMessageShadow = "Icon_VideoMessageShadow"
-    case videoMessagePlaceholder = "VideoMessagePlaceholder"
     case iconNftUnlist = "Icon_Nft_Unlist"
     case iconNftSell = "Icon_Nft_Sell"
     case iconAuctionPreviewArrow = "Icon_AuctionPreview_Arrow"
@@ -89,7 +85,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconOptionDiamond = "Icon_Option_Diamond"
     case iconOptionDice = "Icon_Option_Dice"
     case iconSendMessage = "Icon_SendMessage"
-    case iconSendViaTon = "Icon_SendVia_Ton"
     case iconStarCurrency = "Icon_Star_Currency"
     case iconStarGiftLock = "Icon_StarGift_Lock"
     case iconStarInfoBot = "Icon_StarInfo_Bot"
@@ -213,8 +208,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconSvgParticlePhotos = "Icon_Svg_Particle_Photos"
     case iconSvgParticleVideos = "Icon_Svg_Particle_Videos"
     case iconUserTag = "Icon_UserTag"
-    case iconUserTagMessageBubble = "Icon_UserTag_MessageBubble"
-    case iconUserTagMessageContent = "Icon_UserTag_MessageContent"
     case iconCallStar = "Icon_CallStar"
     case iconCallStarHighlighted = "Icon_CallStar_Highlighted"
     case iconChatSearchCancel = "Icon_ChatSearchCancel"
@@ -443,7 +436,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconChannelFeatureStatus = "Icon_ChannelFeature_Status"
     case iconChannelFeatureStories = "Icon_ChannelFeature_Stories"
     case iconChannelFeatureVoiceToText = "Icon_ChannelFeature_VoiceToText"
-    case iconChannelIntro = "Icon_ChannelIntro"
     case iconChannelStatsLikes = "Icon_ChannelStats_Likes"
     case iconChannelStatsShares = "Icon_ChannelStats_Shares"
     case iconChatBanned = "Icon_ChatBanned"
@@ -565,12 +557,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconNewMessage = "Icon_NewMessage"
     case iconNotificationAdd = "Icon_Notification_Add"
     case iconPasscodeLogin = "Icon_PasscodeLogin"
-    case iconPassportDriverLicense = "Icon_PassportDriverLicense"
-    case iconPassportIdCard = "Icon_PassportIdCard"
-    case iconPassportIdCardReverse = "Icon_PassportIdCardReverse"
-    case iconPassportPassport = "Icon_PassportPassport"
-    case iconPassportSelfie = "Icon_PassportSelfie"
-    case iconPassportSettings = "Icon_PassportSettings"
     case iconPeerInfoBalance = "Icon_PeerInfo_Balance"
     case iconPeerInfoBotUsername = "Icon_PeerInfo_Bot_Username"
     case iconPeerInfoChannel = "Icon_PeerInfo_ChannelColor"
@@ -605,7 +591,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconProfileCallNew = "Icon_Profile_Call_New"
     case iconProfileChannelStats = "Icon_Profile_Channel_Stats"
     case iconProfileChannelType = "Icon_Profile_ChannelType"
-    case iconProfileDestruct = "Icon_Profile_Destruct"
     case iconProfileDiscussion = "Icon_Profile_Discussion"
     case iconProfileEditPhoto = "Icon_Profile_EditPhoto"
     case iconProfileGroupType = "Icon_Profile_GroupType"
@@ -636,6 +621,7 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconQuizExplanation = "Icon_QuizExplanation"
     case iconReactionBadge = "Icon_ReactionBadge"
     case iconReactionButton = "Icon_ReactionButton"
+    case iconReactionsShowMore = "Icon_Reactions_ShowMore"
     case iconRecordingVoice = "Icon_RecordingVoice"
     case iconRepliesChat = "Icon_RepliesChat"
     case iconReplyMarkupButton = "Icon_ReplyMarkupButton"
@@ -649,10 +635,8 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconSecretAutoremoveMedia = "Icon_SecretAutoremoveMedia"
     case iconSecretChatLock = "Icon_SecretChatLock"
     case iconSecretTimer = "Icon_SecretTimer"
-    case iconSecureIdAuth = "Icon_SecureIdAuth"
     case iconSettingsAddPassword = "Icon_Settings_AddPassword"
     case iconSettingsAskQuestion = "Icon_SettingsAskQuestion"
-    case iconSettingsBio = "Icon_SettingsBio"
     case iconSettingsBusiness = "Icon_SettingsBusiness"
     case iconSettingsFaq = "Icon_SettingsFaq"
     case iconSettingsFilters = "Icon_SettingsFilters"
@@ -729,16 +713,9 @@ public enum TelegramThemeImage: String, CaseIterable {
     case premiumBoardingFeatureNext = "Premium_Boarding_Feature_Next"
     case statusIcon = "StatusIcon"
     case iconSharedFolder = "Icon_SharedFolder"
-    case tabsselectTopGray = "tabsselect_top_gray"
-    case tabsselectTopSystemcol = "tabsselect_top_systemcol"
-    case tabsselectLeftGray = "tabsselect_left_gray"
-    case tabsselectLeftSystemcol = "tabsselect_left_systemcol"
-    case iconForumTabs = "Icon_Forum_Tabs"
-    case iconForumList = "Icon_Forum_List"
     case iconFragmentAdsLogo = "Icon_Fragment_AdsLogo"
     case iconBoosterMultiplier = "Icon_Booster_Multiplier"
     case iconGiveawayStars = "Icon_Giveaway_Stars"
-    case iconGiveawayRandom = "Icon_Giveaway_Random"
     case iconBoostGiveaway = "Icon_Boost_Giveaway"
     case iconGiftBirthday = "Icon_Gift_Birthday"
     case iconEyeOn = "Icon_Eye_On"
@@ -773,31 +750,29 @@ public enum TelegramThemeImage: String, CaseIterable {
 public struct TelegramThemeHooks {
     public let image: (TelegramThemeImage) -> NSImage
     public let icons: (ColorPalette, Bool) -> TelegramIconsTheme
-    public let chatGroupToggleSelected: (NSColor, NSColor) -> CGImage
-    public let chatGroupToggleUnselected: (NSColor, NSColor) -> CGImage
     public let setDefaultTheme: (Window?) -> Void
     public let liteMode: () -> LiteMode
     public let darkAppearance: () -> TelegramPresentationTheme
-    public let liveStreamBadgeColor: () -> NSColor
 
     public init(image: @escaping (TelegramThemeImage) -> NSImage,
                 icons: @escaping (ColorPalette, Bool) -> TelegramIconsTheme,
-                chatGroupToggleSelected: @escaping (NSColor, NSColor) -> CGImage,
-                chatGroupToggleUnselected: @escaping (NSColor, NSColor) -> CGImage,
                 setDefaultTheme: @escaping (Window?) -> Void,
                 liteMode: @escaping () -> LiteMode,
-                darkAppearance: @escaping () -> TelegramPresentationTheme,
-                liveStreamBadgeColor: @escaping () -> NSColor) {
+                darkAppearance: @escaping () -> TelegramPresentationTheme) {
         self.image = { name in
-            return TelegramThemeContentImages.resolve(name, image)
+            return TelegramThemeContentImages.resolve(name) { name in
+                #if !SHARE
+                if let vector = TelegramVectorIcons.image(named: name.rawValue) {
+                    return vector
+                }
+                #endif
+                return image(name)
+            }
         }
         self.icons = icons
-        self.chatGroupToggleSelected = chatGroupToggleSelected
-        self.chatGroupToggleUnselected = chatGroupToggleUnselected
         self.setDefaultTheme = setDefaultTheme
         self.liteMode = liteMode
         self.darkAppearance = darkAppearance
-        self.liveStreamBadgeColor = liveStreamBadgeColor
     }
 
     private static var _shared: TelegramThemeHooks?
@@ -835,6 +810,15 @@ enum TelegramThemeContentImages {
         let name: TelegramThemeImage
         let filter: ContentFilter
         let scale: CGFloat
+        let icons: Int
+    }
+
+    private static var iconSet: Int {
+        #if SHARE
+        return 0
+        #else
+        return TelegramVectorIcons.activeSkin?.identity ?? 0
+        #endif
     }
 
     private static let lock = NSLock()
@@ -845,7 +829,7 @@ enum TelegramThemeContentImages {
         guard !filter.isIdentity, names.contains(name) else {
             return load(name)
         }
-        let key = Key(name: name, filter: filter, scale: System.backingScale)
+        let key = Key(name: name, filter: filter, scale: System.backingScale, icons: iconSet)
         lock.lock()
         if let image = cache[key] {
             lock.unlock()
@@ -875,7 +859,7 @@ enum TelegramThemeContentImages {
             return nil
         }
         context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
-        filter.applyBGRA(data, width: width, height: height, bytesPerRow: context.bytesPerRow)
+        filter.applyBGRA(bytes: data, width: width, height: height, bytesPerRow: context.bytesPerRow)
         guard let result = context.makeImage() else {
             return nil
         }

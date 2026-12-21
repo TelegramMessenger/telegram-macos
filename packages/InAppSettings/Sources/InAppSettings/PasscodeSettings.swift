@@ -1,4 +1,3 @@
-import Cocoa
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -15,19 +14,6 @@ public struct PasscodeSettings: Codable, Equatable {
     
     public init(timeout: Int32?) {
         self.timeout = timeout
-    }
-    
-    
-    public init(decoder: PostboxDecoder) {
-        self.timeout = decoder.decodeOptionalInt32ForKey("t")
-    }
-    
-    public func encode(_ encoder: PostboxEncoder) {
-        if let timeout = self.timeout {
-            encoder.encodeInt32(timeout, forKey: "t")
-        } else {
-            encoder.encodeNil(forKey: "t")
-        }
     }
     
     public init(from decoder: Decoder) throws {

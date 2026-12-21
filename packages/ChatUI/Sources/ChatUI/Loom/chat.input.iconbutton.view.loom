@@ -1,31 +1,35 @@
-import chatInputAttach
-import chatInputAI
-import chatInputExpand
+func iconButtonImage(role) = role == "ai" ? "icon.chatInputAi" : role == "expand" ? "theme:Icon_ExpandRichText:text" : "icon.chatInputAttach"
+func iconButtonIcon(s) = s.icon == nil || s.icon == "" ? iconButtonImage(s.role) : s.icon
+func iconButtonSize(s) {
+    let size = s.iw == nil ? imageSize(iconButtonIcon(s)) : [s.iw, s.ih]
+    return size == nil ? [0, 0] : size
+}
 component ChatInputIconButtonPartBody(key, st) {
     let idp = key == "" ? "" : key + "."
     let s = st.s
+    let label = s.label ?? (s.role == "ai" ? l10n("VoiceOver.Common.Translate") : s.role == "expand" ? l10n("VoiceOver.Common.Expand") : l10n("VoiceOver.AttachMedia"))
+    let icon = iconButtonIcon(s)
+    let size = iconButtonSize(s)
     ZStack {
-        if s.tap {
+        if s.tap != false {
             ZStack {
-                Image(s.icon)
-                    .frame(width: s.iw, height: s.ih)
+                ComposerButtonGlyph(icon: icon, hover: "", width: size[0], height: size[1], picture: true)
                     .opacity(s.held == true ? 0 : 1)
                     .crossfade()
                     .id(idp + "icon")
             }
                 .fillWidth()
                 .fillHeight()
-                .pressScale(s.press)
+                .pressScale(s.press ?? (s.role == "attach" ? 1 : 1.03))
                 .pressOpacity(1)
-                .accessibility(key == "" ? "" : s.label, role: key == "" ? "none" : "button")
-                .onTap { if s.role == "ai" { chatInputAI.tap() } else if s.role == "expand" { chatInputExpand.tap() } else { chatInputAttach.tap() } }
-                .onLongPress { if s.role == "ai" { chatInputAI.long() } else if s.role == "expand" { chatInputExpand.long() } else { chatInputAttach.long() } }
-                .onMenu { if s.role == "ai" { chatInputAI.menu() } else if s.role == "expand" { chatInputExpand.menu() } else { chatInputAttach.menu() } }
-                .onDrag { if key != "" { if s.role == "ai" { chatInputAI.drag(dx, dy, ended) } else if s.role == "expand" { chatInputExpand.drag(dx, dy, ended) } else { chatInputAttach.drag(dx, dy, ended) } } }
+                .accessibility(key == "" ? "" : label, role: key == "" ? "none" : "button")
+                .onTap { emit("partTap", key) }
+                .onLongPress { emit("partLong", key) }
+                .onMenu { emit("partMenu", key) }
+                .onDrag { if key != "" { emit("partDrag", key, dx, dy, ended) } }
                 .id(idp + "button")
         } else {
-            Image(s.icon)
-                .frame(width: s.iw, height: s.ih)
+            ComposerButtonGlyph(icon: icon, hover: "", width: size[0], height: size[1], picture: true)
                 .opacity(s.held == true ? 0 : 1)
                 .crossfade()
                 .id(idp + "icon")

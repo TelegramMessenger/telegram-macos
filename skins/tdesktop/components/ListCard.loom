@@ -1,0 +1,5 @@
+component ListCard(trailing = 1) {
+    VStack(spacing: 0) {
+        VStack(spacing: 0) { content; Spacer().frame(height: trailing > 0 ? trailing + 5 : 0) }.clip().fillWidth()
+    }.padding(h: pageInset).background(.card)
+}

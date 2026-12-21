@@ -1,0 +1,35 @@
+test "storage media grid conceals spoiler and sensitive thumbnails" {
+    set(tab: "media", width: 600, data: ["ready": true, "editing": false, "items": [
+        ["id": "normal", "kind": "photo", "art": "media:normal", "bytes": 1_000_000],
+        ["id": "spoiler", "kind": "photo", "art": "media:spoiler:spoiler", "bytes": 2_000_000, "spoiler": true],
+        ["id": "sensitive", "kind": "video", "art": "media:sensitive:spoiler", "bytes": 3_000_000, "spoiler": true, "sensitive": true],
+        ["id": "unsupported", "kind": "photo", "art": "", "bytes": 4_000_000, "spoiler": true]
+    ]])
+    expect(element("art.normal").exists)
+    expect(element("art.spoiler").exists)
+    expect(element("art.sensitive").exists)
+    expect(!element("dust.normal").exists)
+    expect(element("dust.spoiler").exists)
+    expect(!element("sensitive.spoiler").exists)
+    expect(element("sensitive.sensitive").exists)
+    expect(element("unsupported.unsupported").exists)
+    expect(!element("dust.unsupported").exists)
+}
+
+test "storage grid preserves adjacent tiles and the one point row gutter" {
+    expect(dragIndex(["x": 96.99, "y": 96.99], 3, 97) == 0)
+    expect(dragIndex(["x": 97, "y": 0], 3, 97) == 1)
+    expect(dragIndex(["x": 1, "y": 97], 3, 97) == nil)
+    expect(dragIndex(["x": 1, "y": 98], 3, 97) == 3)
+    expect(dragIndex(["x": 291, "y": 2], 3, 97) == nil)
+    expect(dragIndex(["x": -0.5, "y": 2], 3, 97) == nil)
+    expect(dragIndex(nil, 3, 97) == nil)
+}
+
+test "storage rows write their date in the tab's style" {
+    set(tab: "files")
+    expect(dateLabel(["timestamp": 1_766_000_000]) == formatDate(1_766_000_000, "shortDateTime"))
+    set(tab: "media")
+    expect(dateLabel(["timestamp": 1_766_000_000]) == formatDate(1_766_000_000, "longDateTime"))
+    expect(dateLabel(["timestamp": 1_766_000_000]) != formatDate(1_766_000_000, "shortDateTime"))
+}

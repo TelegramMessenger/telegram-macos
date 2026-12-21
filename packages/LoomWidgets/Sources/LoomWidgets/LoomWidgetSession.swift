@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomUI
 import Loom2D
@@ -28,7 +28,7 @@ public final class LoomWidgetSession {
     public static var allowedViews: [String] { LoomSandboxViews.allowedViews(.widget) }
 
     public let document: Document
-    private let state: [String: Value]
+    private var pendingState: [String: Value]
     private let theme: LoomTheme
     private let locale: String
     private let canRequest: Bool
@@ -44,7 +44,7 @@ public final class LoomWidgetSession {
                 ask: @escaping (String) -> Void, request: @escaping Request,
                 now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.document = document
-        self.state = state
+        self.pendingState = state
         self.theme = theme
         self.locale = locale
         self.canRequest = canRequest
@@ -53,19 +53,17 @@ public final class LoomWidgetSession {
         self.now = now
     }
 
-    private var initialState: [String: Value] {
-        let slots = Set(document.state.map(\.name))
-        return state.filter { slots.contains($0.key) }
-    }
-
     public func makeView(width: CGFloat) -> LoomView {
         if let view { return view }
+        let slots = Set(document.state.map(\.name))
+        let initialState = pendingState.filter { slots.contains($0.key) }
         let view = Self.makeView(document: document, state: initialState, theme: theme, locale: locale,
                                  frame: NSRect(x: 0, y: 0, width: width, height: Self.minimumHeight))
         view.onEmit = { [weak self] name, args in
             self?.handle(name, args)
         }
         self.view = view
+        pendingState = [:]
         view.updateNow()
         return view
     }

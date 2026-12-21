@@ -1,0 +1,3 @@
+component PickerPages(material) {
+    ZStack { content }.cornerRadius(material == "glass" ? 18 : 0, curve: "continuous").clip()
+}

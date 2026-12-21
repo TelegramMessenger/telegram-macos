@@ -1,0 +1,79 @@
+import motion
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state spawn = nil
+state plan = nil
+
+let rings = [
+    [24, 18, 24, 19, 25, 22, 20, 20],
+    [20, 25, 19, 18, 18, 18, 20, 18],
+    [22, 18, 22, 24, 21, 18, 22, 23],
+    [20, 18, 23, 20, 19, 22, 25, 20]
+]
+
+func container(w, h, center) = [center[0] ?? w / 2, center[1] ?? h / 2 - 30, w, h]
+
+func spread(fraction, distance) {
+    let x = clamp((min(1, distance / 140) - ((1 - fraction) * -0.8 + fraction)) / 0.8, 0, 1)
+    let t = reduce(range(4), x, (v, _) => v - (((1.6 * v - 2.4) * v + 1.8) * v - x) / ((4.8 * v - 4.8) * v + 1.8))
+    let y = (3 - 2 * t) * t * t
+    return y >= 0.997 ? 1 : y
+}
+
+func ring(row, fraction, darken, opacity, scale) {
+    let sizes = rings[row]
+    let step = 3.141592653589793 * 2 / count(sizes)
+    let distance = 80 + 28 * row
+    let visible = spread(fraction, distance)
+    let radius = (distance * visible + 20 * (1 - visible)) * scale
+    let alpha = opacity ?? (1 - row / 5) * visible
+    return map(sizes, (size, i) => spot(size * scale, step * i - 3.141592653589793 / 2 + row % 2 * step / 2,
+        radius, darken, alpha, visible))
+}
+
+func spot(size, angle, radius, darken, alpha, visible) {
+    let x = cos(angle) * radius
+    let y = sin(angle) * radius
+    let ellipse = sqrt((x / 190) * (x / 190) + (y / 90) * (y / 90))
+    let shade = darken ? 0.6 * max(0, 1 - ellipse / sqrt(2)) * visible : alpha
+    return ["frame": [x - size / 2, y - size / 2, size, size], "alpha": shade]
+}
+
+on prepare(w, h, darken) {
+    plan = ["frame": container(w, h, nil), "tint": darken ? "black" : "source"]
+}
+
+on place(w, h, center, fraction, darken, opacity, scale) {
+    plan = ["frame": container(w, h, center), "blend": darken ? "overlayBlendMode" : nil,
+        "items": reduce(range(count(rings)), [], (items, row) => items + ring(row, fraction, darken, opacity, scale))]
+}
+
+on spawnIn(offsets, delay, duration) {
+    spawn = ["offsets": offsets, "delay": delay, "duration": duration, "n": spawn == nil ? 1 : spawn.n + 1]
+}
+
+func frameCount() = 61
+
+func clock(duration) = map(range(frameCount()), i => i / (frameCount() - 1) * duration)
+
+func springProgress(t, duration) = 1 - motion.springRemaining(0.5 * min(t, duration) / duration, sqrt(1000 / 3), 500 / (2 * sqrt(3000)))
+
+func spawnTrack(from) = map(clock(0.4), t => from * (1 - springProgress(t, 0.4)))
+
+ZStack(alignment: .topLeading) {
+    if spawn != nil {
+        for offset, i in spawn.offsets key i {
+            Spacer().frame(width: 0, height: 0)
+                .keyframes(x: spawnTrack(offset[0]), y: spawnTrack(offset[1]), duration: spawn.duration, delay: spawn.delay, curve: "linear", restart: spawn.n)
+                .id("spawn.item.\(i)")
+        }
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(opacity: [0, 1], duration: 0.01, delay: spawn.delay, curve: "linear", restart: spawn.n)
+            .id("spawn.container")
+    }
+}
+.hitThrough()
+.accessibility("", role: "none")

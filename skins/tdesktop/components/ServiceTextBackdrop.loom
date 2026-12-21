@@ -1,0 +1,16 @@
+component ServiceTextBackdrop(l) {
+    let p = l.s
+    let blur = p.blur && !p.lite && !p.selected
+    let fill = "serviceBackground"
+    let w = blur ? l.w : first(p.contours).w
+    let h = blur ? l.h : first(p.contours).h
+    if count(p.contours) > 0 {
+        Rect().background(fill).frame(width: w, height: h).mask {
+            ZStack(alignment: .topLeading) {
+                ServiceContour(p: p, color: "white")
+            }.frame(width: w, height: h)
+        }.offset(x: l.x, y: l.y).accessibility(role: "none")
+    } else if blur {
+        Rect().background(fill).frame(width: w, height: h).offset(x: l.x, y: l.y).accessibility(role: "none")
+    }
+}

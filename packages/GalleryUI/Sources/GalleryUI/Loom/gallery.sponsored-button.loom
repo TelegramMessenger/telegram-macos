@@ -4,9 +4,9 @@ meta structuralAnimation = 0
 
 state content = ["title": "", "spans": [], "width": 0, "height": 0]
 
-ZStack(alignment: .topLeading) {
+MediaPlate(fill: "sponsoredButtonFill", radius: 10, continuous: true) {
     if count(content.spans) > 0 {
-        Text(spans: content.spans)
+        MeasuredText(spans: content.spans)
             .frame(width: content.width, height: content.height)
             .margin(leading: round((300 - min(300, content.width)) / 2), top: floor((40 - content.height) / 2))
             .accessibility("", role: "none")
@@ -14,8 +14,7 @@ ZStack(alignment: .topLeading) {
     }
 }
 .fillWidth().fillHeight()
-.background("sponsoredButtonFill")
-.cornerRadius(10, curve: "continuous").clip()
+.clip()
 .pressScale(1.03)
 .pressOpacity(1)
 .tapOnPress()

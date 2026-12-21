@@ -1,0 +1,16 @@
+component SearchInputFrame(placeholder = "", filled = false) {
+    ZStack(alignment: .leading) {
+        Svg("""<svg viewBox="0 0 16 16" width="16" height="16"><circle cx="9.6" cy="6.4" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.3 9.7 L2.2 13.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>""")
+            .color(.secondary).frame(width: 16, height: 16).offset(x: 8).accessibility(role: "none").hitThrough()
+        if !filled {
+            Text(placeholder).font(size: 13).color(.secondary).lineLimit(1).padding(leading: 36, trailing: 32).accessibility(role: "none").hitThrough()
+        } else {
+            HStack(spacing: 0) {
+                Spacer()
+                Svg("""<svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 2 L10 10 M10 2 L2 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>""")
+                    .color(.secondary).frame(width: 12, height: 12)
+            }.padding(trailing: 10).fillWidth().accessibility(role: "none").hitThrough()
+        }
+        slot input("", [33, 32]) {}
+    }.frame(minHeight: 30).fillWidth()
+}

@@ -1,0 +1,54 @@
+test "the gradient keeps its stops when the viewport is short" {
+    set(width: 300, height: 200, colors: [])
+    expect(!element("profile-gradient").exists)
+    set(colors: ["#809FFF", "#7093FA", "#7055E0"])
+    expect(element("profile-gradient").frame.height == 437)
+    set(height: 720)
+    expect(element("profile-gradient").frame.height == 720)
+}
+
+test "native materials and the cover sample the same gradient on both sides of each stop" {
+    handle("gradient", args: [[[0.3, 0.4, 0.7, 1], [0.2, 0.3, 0.6, 1]]])
+    expect(count(colors) == 3 && upper(colors[0]) == "#465DA3FF" && upper(colors[2]) == "#334D99FF")
+    handle("sampleColor", args: [-10])
+    expect(sample == stops[0])
+    handle("sampleColor", args: [306])
+    expect(sample == stops[1])
+    handle("sampleColor", args: [900])
+    expect(sample == stops[2])
+    handle("gradient", args: [[]])
+    handle("sampleColor", args: [100])
+    expect(sample == nil && !element("profile-gradient").exists)
+}
+
+test "profile cards lift dark fills, shade bright fills and keep media labels legible" {
+    handle("card", args: [[0, 0, 0, 1]])
+    expect(abs(result.fill[0] - 0.06) < 0.00001 && result.text == [1, 1, 1, 1])
+    expect(readable(result.accent, luminance(result.fill)))
+    handle("card", args: [[1, 1, 1, 1]])
+    expect(abs(result.fill[0] - 0.892) < 0.00001 && result.text == [0, 0, 0, 1])
+    expect(result.accent[0] < 0.15)
+    handle("card", args: [[173 / 255.0, 99 / 255.0, 150 / 255.0, 1]])
+    expect(abs(result.fill[0] * 255 - 153.3704) < 0.001 && abs(result.fill[1] * 255 - 81.8928) < 0.001 && abs(result.fill[2] * 255 - 129.156) < 0.001)
+}
+
+test "music lighting dims cards only over an active colored cover" {
+    handle("gradient", args: [[[1, 1, 1, 1]]])
+    handle("cover", args: [true, false])
+    handle("music", args: [0.8, false])
+    expect(!light.active && dimming == 0)
+    handle("music", args: [0.8, true])
+    expect(light.active && light.updateCover && light.updateCards && dimming == 0.4)
+    handle("sampleCard", args: [500])
+    expect(sample.from == stops[2] && sample.to == black && sample.fraction == 0.4)
+    handle("cardMaterial", args: [[0.65, 0.65, 0.65, 1]])
+    expect(sample[0] < 0.6)
+    handle("sampleLight", args: [500])
+    expect(sample.from == stops[2] && sample.to == white && sample.fraction == 0.3)
+    handle("music", args: [0.805, true])
+    expect(!light.updateCover && !light.updateCards && dimming == 0.4)
+    handle("cover", args: [true, true])
+    handle("music", args: [0.8, true])
+    expect(!light.active && light.updateCover && light.updateCards && dimming == 0)
+    expect(!decor.pattern && decor.opacity == 1)
+}

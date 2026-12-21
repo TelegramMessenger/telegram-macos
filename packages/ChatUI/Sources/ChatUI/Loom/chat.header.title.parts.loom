@@ -1,241 +1,158 @@
-component ChatTitleActivityTyping(a) {
-    for dot in a.dots key dot.k {
-        Circle()
-            .fill(a.shape)
-            .frame(width: 5, height: 5)
-            .margin(leading: dot.x, top: dot.y)
-            .keyframes(scale: dot.s, opacity: dot.o, duration: a.d, repeat: true, curve: "linear")
-            .id("activity.dot." + dot.k)
-    }
-}
+import "./chat.header.part.layout.loom"
 
-component ChatTitleActivityRecording(a) {
-    for arc in a.arcs key arc.k {
-        ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                Circle()
-                    .border(a.shape, 3)
-                    .frame(width: arc.size, height: arc.size)
-                    .margin(leading: arc.x, top: arc.y)
-                    .anchor(.center)
-                    .keyframes(width: arc.w, height: arc.w, duration: a.d, repeat: true, curve: "linear")
-                    .id("activity.ring." + arc.k)
-            }
-                .frame(width: a.iw, height: a.ih)
-                .mask {
-                    Path("M4 13 L32.532 3.7294 L32.532 22.2706 Z")
-                        .fill("#FFFFFFFF")
-                        .frame(width: 28.532, height: 18.5412)
-                        .margin(leading: 4, top: 3.7294)
-                }
-            Circle()
-                .fill(a.shape)
-                .frame(width: 3, height: 3)
-                .margin(leading: arc.capX, top: arc.capY)
-                .keyframes(x: arc.cx, y: arc.cu, duration: a.d, repeat: true, curve: "linear")
-                .id("activity.cap.up." + arc.k)
-            Circle()
-                .fill(a.shape)
-                .frame(width: 3, height: 3)
-                .margin(leading: arc.capX, top: arc.capY)
-                .keyframes(x: arc.cx, y: arc.cd, duration: a.d, repeat: true, curve: "linear")
-                .id("activity.cap.down." + arc.k)
-        }
-            .frame(width: a.iw, height: a.ih)
-            .keyframes(opacity: arc.o, duration: a.d, repeat: true, curve: "linear")
-            .id("activity.arc." + arc.k)
-    }
-}
-
-component ChatTitleActivityUploading(a) {
+component ChatTitleActivity(a, available) {
+    let indicatorWidth = activityIndicatorWidth(a.kind)
     ZStack(alignment: .topLeading) {
-        Rect()
-            .fill(a.base)
-            .frame(width: a.iw, height: a.ih)
-        Rect()
-            .fill(a.overlay)
-            .frame(width: a.iw, height: a.ih)
-        Rect()
-            .fill(a.shape)
-            .cornerRadius(2)
-            .frame(width: a.bar.w, height: a.bar.h)
-            .margin(leading: a.bar.x, top: a.bar.y)
-            .keyframes(x: a.bar.xs, duration: a.d, repeat: true, curve: "linear")
-            .id("activity.bar")
-    }
-        .frame(width: a.iw, height: a.ih)
-        .mask {
-            Rect()
-                .fill("#FFFFFFFF")
-                .cornerRadius(2)
-                .frame(width: a.track.w, height: a.track.h)
-                .margin(leading: a.track.x, top: a.track.y)
-        }
-}
-
-component ChatTitleActivityEye(a, x) {
-    ZStack(alignment: .topLeading) {
-        Circle()
-            .fill(a.color)
-            .frame(width: 7, height: 7)
-            .margin(top: 2.5)
-            .keyframes(scaleY: a.eo, times: a.t, curves: [cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear", cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear"], duration: a.d, repeat: true)
-    }
-        .frame(width: 7, height: 12)
-        .mask {
-            Path("M0 0 H7 V40 H0 Z M6 20 C6 22.7614 4.8807 25 3.5 25 C2.1193 25 1 22.7614 1 20 C1 17.2386 2.1193 15 3.5 15 C4.8807 15 6 17.2386 6 20 Z")
-                .fillRule("evenOdd")
-                .fill("#FFFFFFFF")
-                .frame(width: 7, height: 40)
-                .margin(top: -14)
-                .keyframes(scaleY: a.ei, times: a.t, curves: [cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear", cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear"], duration: a.d, repeat: true)
-        }
-        .margin(leading: x - 3.5, top: 4)
-}
-
-component ChatTitleActivityPupil(a, x) {
-    Circle()
-        .fill(a.color)
-        .frame(width: 4, height: 4)
-        .margin(leading: x - 2, top: 8)
-        .keyframes(x: a.px, times: a.t, curves: [cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear", cubicBezier(0.333333, 0.666667, 0.666667, 1), "linear"], duration: a.d, repeat: true)
-}
-
-component ChatTitleActivitySticker(a) {
-    ZStack(alignment: .topLeading) {
-        ChatTitleActivityEye(a: a, x: a.left)
-        ChatTitleActivityPupil(a: a, x: a.left)
-        ChatTitleActivityEye(a: a, x: a.right)
-        ChatTitleActivityPupil(a: a, x: a.right)
-    }
-        .frame(width: a.iw, height: a.ih)
-        .keyframes(x: a.ox, times: a.t, curve: "linear", duration: a.d, repeat: true)
-        .id("activity.eyes")
-}
-
-component ChatTitleActivity(a) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            if a.kind == "typing" {
-                ChatTitleActivityTyping(a: a)
-            } else if a.kind == "recording" {
-                ChatTitleActivityRecording(a: a)
-            } else if a.kind == "uploading" {
-                ChatTitleActivityUploading(a: a)
-            } else if a.kind == "sticker" {
-                ChatTitleActivitySticker(a: a)
-            }
-        }
-            .frame(width: a.iw, height: a.ih)
-            .margin(top: a.iy)
-            .id("activity.indicator." + a.kind)
-        Text(a.text)
-            .font(size: 13)
-            .color(a.color)
+        ActivityIndicator(kind: a.kind, color: a.color, base: a.base ?? "#000000")
+            .margin(top: a.kind == 4 ? -1 : -4)
+            .id("activity.indicator")
+        TintedLabel(text: a.text, font: 13, ink: a.color)
             .lineLimit(1)
-            .margin(leading: a.iw)
+            .frame(maxWidth: max(0, available - indicatorWidth))
+            .margin(leading: indicatorWidth)
             .id("activity.text")
     }
         .frame(height: a.h)
         .accessibility(role: "none")
 }
 
-component ChatTitleStoryStroke(r, p) {
-    Rect()
-        .gradient(colors: p.colors, angle: 90)
-        .frame(width: r.size, height: r.size)
-        .mask {
-            Path(p.path)
-                .border("#FFFFFFFF", p.lw)
-                .lineCap("round")
-                .frame(width: p.w, height: p.h)
-                .margin(leading: p.x, top: p.y)
-        }
+func storyRingRound(v) = round(v * 10000) / 10000
+
+func storyRingText(p) = fixed(p[0], 4) + " " + fixed(p[1], 4)
+
+func storyRingPoint(c, r, angle) = [storyRingRound(c + cos(angle) * r), storyRingRound(c + sin(angle) * r)]
+
+func storyRingPiece(c, r, k, from, to) {
+    let ax = cos(from)
+    let ay = sin(from)
+    let bx = cos(to)
+    let by = sin(to)
+    return [storyRingPoint(c, r, from),
+            [storyRingRound(c + r * (ax - k * ay)), storyRingRound(c + r * (ay + k * ax))],
+            [storyRingRound(c + r * (bx + k * by)), storyRingRound(c + r * (by - k * bx))],
+            storyRingPoint(c, r, to)]
 }
 
-component ChatTitleStoryRing(r, loading) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            for p in r.passes key p.k {
-                ChatTitleStoryStroke(r: r, p: p).id("avatar.ring." + p.k)
-            }
-        }
-            .frame(width: r.size, height: r.size)
-            .opacity(loading ? 0 : 1)
-            .animation(duration: 0.2, curve: "easeOut")
-            .id("avatar.ring.passes")
-        if loading {
-            Rect()
-                .gradient(colors: r.dash.colors, angle: 90)
-                .frame(width: r.size, height: r.size)
-                .mask {
-                    ZStack(alignment: .topLeading) {
-                        Path(r.dash.path)
-                            .border("#FFFFFFFF", r.dash.lw)
-                            .lineCap("round")
-                            .lineJoin("round")
-                            .stroke(start: 0, end: r.dashEnd)
-                            .frame(width: r.dash.w, height: r.dash.h)
-                            .margin(leading: r.dash.x, top: r.dash.y)
-                            .keyframes(strokeStart: [0, r.dashEnd, r.dashEnd, 0], times: [0, 0.45, 0.55, 1], duration: 2.5, repeat: true, curve: "linear")
-                    }
-                        .frame(width: r.size, height: r.size)
-                        .replicate(count: r.count, rotation: r.step, delay: 0.025)
-                        .keyframes(rotation: [-90, 270], duration: 4, repeat: true, curve: "linear")
-                }
-                .transition(.fade)
-                .animation(duration: 0.2, curve: "easeOut")
-                .id("avatar.ring.loading")
-        }
-    }
-        .frame(width: r.size, height: r.size)
+func storyRingPieces(c, r, s) {
+    let sweep = s[1] - s[0]
+    let count = max(1, ceil(abs(sweep) / (3.141592653589793 / 2) - 0.000000001))
+    let step = sweep / count
+    let k = 4 / 3 * tan(step / 4)
+    let angles = reduce(range(count), [s[0]], (acc, i) => acc + [last(acc) + step])
+    return map(range(count), i => storyRingPiece(c, r, k, angles[i], angles[i + 1]))
+}
+
+func storyRingCubic(p0, p1, p2, p3, t) = (1 - t) * (1 - t) * (1 - t) * p0 + 3 * (1 - t) * (1 - t) * t * p1 + 3 * (1 - t) * t * t * p2 + t * t * t * p3
+
+func storyRingTurns(p0, p1, p2, p3) {
+    let a = p3 - 3 * p2 + 3 * p1 - p0
+    let b = 2 * (p2 - 2 * p1 + p0)
+    let c = p1 - p0
+    let d = b * b - 4 * a * c
+    let roots = abs(a) < 0.000000000001 ? (b == 0 ? [] : [0 - c / b]) : (d < 0 ? [] : [(sqrt(d) - b) / (2 * a), (0 - b - sqrt(d)) / (2 * a)])
+    return map(filter(roots, t => t > 0 && t < 1), t => storyRingCubic(p0, p1, p2, p3, t))
+}
+
+func storyRingExtent(pieces, axis) = reduce(pieces, [], (acc, p) => acc + [p[0][axis], p[3][axis]] + storyRingTurns(p[0][axis], p[1][axis], p[2][axis], p[3][axis]))
+
+func storyRingStroke(key, colors, c, r, segments, lw) {
+    let parts = map(segments, s => storyRingPieces(c, r, s))
+    let pieces = reduce(parts, [], (acc, ps) => acc + ps)
+    let xs = storyRingExtent(pieces, 0)
+    let ys = storyRingExtent(pieces, 1)
+    return ["k": key, "colors": colors, "lw": lw, "x": min(xs), "y": min(ys), "w": max(xs) - min(xs), "h": max(ys) - min(ys),
+            "path": join(map(parts, ps => "M" + storyRingText(ps[0][0]) + " " + join(map(ps, p => "C" + storyRingText(p[1]) + " " + storyRingText(p[2]) + " " + storyRingText(p[3])), " ")), " ")]
+}
+
+func storyRingCircle(key, colors, c, r, lw) {
+    let pi = 3.141592653589793
+    return storyRingStroke(key, colors, c, r, [[0, pi / 2], [pi / 2, pi], [pi, pi * 1.5], [pi * 1.5, pi * 2]], lw)
+}
+
+func storyRingSegments(from, to, gap, angle) {
+    return map(range(from, to), i => [i * (gap + angle) - 3.141592653589793 * 0.5 + gap * 0.5, i * (gap + angle) - 3.141592653589793 * 0.5 + gap * 0.5 + angle])
+}
+
+func storyRingPasses(ring, c, r, lw) {
+    let gap = 3 / r
+    let length = (3.141592653589793 * 2 * r - 3 * ring.total) / ring.total
+    let angle = length / r
+    let seen = ring.total - ring.unseen
+    return !ring.live && ring.total > 1 && ring.total < 50 && length >= 1
+        ? (seen > 0 ? [storyRingStroke("seen", ring.inactive, c, r, storyRingSegments(0, seen, gap, angle), lw)] : [])
+            + (ring.unseen > 0 ? [storyRingStroke("unseen", ring.active, c, r, storyRingSegments(seen, ring.total, gap, angle), lw)] : [])
+        : [storyRingCircle("full", ring.live || ring.hasUnseen ? ring.active : ring.inactive, c, r, lw)]
+}
+
+func storyRing(ring) {
+    let size = ring.available + 6
+    let lw = ring.hasUnseen ? 2 : 1
+    let dashEnd = 0.0333
+    return ["size": size, "passes": storyRingPasses(ring, size / 2, (size - lw) * 0.5, lw),
+            "dash": storyRingCircle("dash", ring.loadingColors, size / 2, (size - 2) * 0.5, lw),
+            "dashEnd": dashEnd, "count": floor(1 / dashEnd), "step": 360 / (1 / dashEnd)]
 }
 
 component ChatTitleAvatarContent(v, storyLoading) {
-    Image(v.image)
-        .frame(width: v.side, height: v.side)
-        .margin(leading: v.inset, top: v.inset)
-        .animation(duration: v.ia ?? 0, curve: "easeOut")
-        .id("avatar.image")
-    if v.ring.on == true {
-        ChatTitleStoryRing(r: v.ring, loading: storyLoading || v.ring.loading)
-            .transition(v.ring.appear == true ? "softGrow/0.2|fade/0.2" : "|fade/0.2")
-            .id("avatar.ring")
-    }
+    ChatHeaderAvatarContent(v: v, storyLoading: storyLoading, storyRing: storyRing(v.ring))
 }
 
-component ChatTitleAvatar(v, storyLoading) {
-    ZStack(alignment: .topLeading) {
+func avatarMaskPoint(x, y) = fixed(x, 4) + " " + fixed(y, 4)
+
+func avatarMaskCircle(x, y, radius) {
+    let k = radius * 0.5522847498
+    let right = avatarMaskPoint(x + radius, y)
+    let bottom = avatarMaskPoint(x, y + radius)
+    let left = avatarMaskPoint(x - radius, y)
+    let top = avatarMaskPoint(x, y - radius)
+    return "M" + right
+        + " C" + avatarMaskPoint(x + radius, y + k) + " " + avatarMaskPoint(x + k, y + radius) + " " + bottom
+        + " C" + avatarMaskPoint(x - k, y + radius) + " " + avatarMaskPoint(x - radius, y + k) + " " + left
+        + " C" + avatarMaskPoint(x - radius, y - k) + " " + avatarMaskPoint(x - k, y - radius) + " " + top
+        + " C" + avatarMaskPoint(x + k, y - radius) + " " + avatarMaskPoint(x + radius, y - k) + " " + right + " Z"
+}
+
+func companionAvatarMask(side, step) {
+    let edge = fixed(side, 4)
+    let radius = side / 2 + 2
+    let rect = "M0 2.0000 H" + edge + " V" + fixed(side + 2, 4) + " H0 Z"
+    let circle = avatarMaskCircle(side / 2 + step, radius, radius)
+    return ["path": rect + " " + circle, "width": step - 2 + radius * 2, "height": radius * 2, "y": -2]
+}
+
+func titleAvatarMask(v, step) {
+    let side = v.size
+    let edge = fixed(side, 4)
+    return v.holePath != nil ? ["path": v.holePath, "width": v.holeW, "height": v.holeH, "y": v.holeY]
+        : v.holeOn ? companionAvatarMask(side, step)
+        : ["path": "M0 0 H" + edge + " V" + edge + " H0 Z", "width": side, "height": side, "y": 0]
+}
+
+component ChatTitleAvatar(v, storyLoading, step) {
+    let mask = titleAvatarMask(v, step)
+    TitleAvatarCutout(size: v.size, mask: mask) {
         ChatTitleAvatarContent(v: v, storyLoading: storyLoading)
     }
-        .frame(width: v.size, height: v.size)
-        .mask {
-            Path(v.holePath)
-                .fillRule("evenOdd")
-                .fill("#FFFFFFFF")
-                .frame(width: v.holeW, height: v.holeH)
-                .margin(top: v.holeY)
-        }
 }
 
 component ChatTitleLiveBadge(v, x, y) {
     if v.liveOn == true {
-        Image(v.live)
+        Picture(name: v.live)
             .frame(width: v.liveW, height: v.liveH)
-            .margin(leading: x + v.liveX, top: y + v.liveY)
+            .margin(leading: x + (v.liveX ?? (v.size - v.liveW) / 2), top: y + (v.liveY ?? v.size - v.liveH))
             .id("avatar.live")
     }
 }
 
-component ChatTitleStatusMark(s) {
-    Image(s.image)
+component ChatTitleStatusMark(s, height) {
+    Picture(name: s.image)
         .frame(width: s.w, height: s.h)
-        .margin(leading: s.x, top: s.y)
+        .margin(leading: s.x ?? 0, top: s.y ?? round((height - s.h) / 2))
         .id("status.image")
 }
 
 component ChatTitleTopicIcon(t) {
-    Image(t.image)
+    Picture(name: t.image)
         .frame(width: 30, height: 30)
         .id("topic.image")
 }

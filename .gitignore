@@ -21,11 +21,13 @@ test-glass/
 temp/
 core-xprojects/wallet-engine/build
 packages/WalletEngine/wallet_engineFFI.xcframework
+packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift
 core-xprojects/mtproto-engine/build
 core-xprojects/nova-engine/build
 core-xprojects/tlottie/build
 core-xprojects/tinyasr/build
 core-xprojects/litehtml-parser/build
+core-xprojects/speech-native/build
 
 # SwiftPM build output and Xcode-generated package metadata
 .build/
@@ -42,3 +44,18 @@ harness-artifacts/
 packages/*/Sources/Loom/*.loomb
 packages/*/Sources/*/Loom/*.loomb
 .claude/settings.local.json
+
+/skins/OfficialSkins/*.tgskin
+/skins/OfficialSkins/*.tgskin.sig
+.env
+.env.*
+
+# Screenshots, lab results and scratch labs that tools write into the checkout
+skins/**/*.png
+skins/*/settings.skins/
+skins/*/*/hosts/
+tools/perflab/
+tools/**/results/
+tools/**/build/
+
+/TelegramShare/Loom/*.loomb

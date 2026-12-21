@@ -1,0 +1,92 @@
+export let sections = [
+    ["id": "chat", "title": "ShortcutsController.Chat"],
+    ["id": "video_chat", "title": "ShortcutsController.VideoChat"],
+    ["id": "search", "title": "ShortcutsController.Search"],
+    ["id": "markdown", "title": "ShortcutsController.Markdown"],
+    ["id": "others", "title": "ShortcutsController.Others"]
+]
+
+export let actions = [
+    ["id": "chat_open_info", "section": "chat", "title": "ShortcutsController.Chat.OpenInfo", "keys": ["RightArrow"], "scope": "chat", "editable": false],
+    ["id": "reply_to_message", "section": "chat", "title": "ShortcutsController.Chat.SelectMessageToReply", "keys": ["cmd+UpArrow", "cmd+DownArrow"], "scope": "chat", "editable": false],
+    ["id": "edit_message", "section": "chat", "title": "ShortcutsController.Chat.EditLastMessage", "keys": ["UpArrow"], "scope": "chat", "editable": false],
+    ["id": "edit_media", "section": "chat", "title": "ShortcutsController.Chat.RecordVoiceMessage", "keys": ["cmd+R"], "scope": "chat", "editable": true],
+    ["id": "search_in_chat", "section": "chat", "title": "ShortcutsController.Chat.SearchMessages", "keys": ["cmd+F"], "scope": "main", "editable": true],
+    ["id": "toggle_camera", "section": "video_chat", "title": "ShortcutsController.VideoChat.ToggleCamera", "keys": ["cmd+E"], "scope": "call", "editable": true],
+    ["id": "toggle_screen", "section": "video_chat", "title": "ShortcutsController.VideoChat.ToggleScreencast", "keys": ["cmd+T"], "scope": "call", "editable": true],
+    ["id": "quick_search", "section": "search", "title": "ShortcutsController.Search.QuickSearch", "keys": ["cmd+K"], "scope": "app", "editable": true, "menu": "showQuickSwitcher:"],
+    ["id": "global_search", "section": "search", "title": "ShortcutsController.Search.GlobalSearch", "keys": ["shift+cmd+F"], "scope": "main", "editable": true, "menu": "globalSearch:"],
+    ["id": "switch_account", "section": "search", "title": "ShortcutsController.Search.SwitchAccount", "keys": ["shift+cmd+M"], "scope": "main", "editable": true],
+    ["id": "markdown_bold", "section": "markdown", "title": "ShortcutsController.Markdown.Bold", "keys": ["cmd+B"], "scope": "input", "editable": true, "syntax": "**"],
+    ["id": "markdown_italic", "section": "markdown", "title": "ShortcutsController.Markdown.Italic", "keys": ["cmd+I"], "scope": "input", "editable": true, "syntax": "__"],
+    ["id": "markdown_monospace", "section": "markdown", "title": "ShortcutsController.Markdown.Monospace", "keys": ["shift+cmd+K"], "scope": "input", "editable": true, "syntax": "`"],
+    ["id": "markdown_url", "section": "markdown", "title": "ShortcutsController.Markdown.Hyperlink", "keys": ["cmd+U"], "scope": "input", "editable": true],
+    ["id": "markdown_strikethrough", "section": "markdown", "title": "ShortcutsController.Markdown.Strikethrough", "keys": ["shift+cmd+X"], "scope": "input", "editable": true, "syntax": "~~"],
+    ["id": "markdown_underline", "section": "markdown", "title": "TextView.Transform.Underline", "keys": ["shift+cmd+U"], "scope": "input", "editable": true],
+    ["id": "markdown_spoiler", "section": "markdown", "title": "TextView.Transform.Spoiler", "keys": ["shift+cmd+P"], "scope": "input", "editable": true],
+    ["id": "markdown_quote", "section": "markdown", "title": "TextView.Transform.Quote", "keys": ["shift+cmd+I"], "scope": "input", "editable": true],
+    ["id": "markdown_remove_formatting", "section": "markdown", "title": "TextView.Transform.RemoveAll", "keys": ["cmd+Backslash"], "scope": "input", "editable": true],
+    ["id": "lock_passcode", "section": "others", "title": "ShortcutsController.Others.LockByPasscode", "keys": ["cmd+L"], "scope": "main", "editable": true]
+]
+
+export let commandSections = [
+    ["id": "navigation", "title": "ShortcutsController.Section.Navigation"],
+    ["id": "chat", "title": "ShortcutsController.Section.Chat"]
+]
+
+export let commands = [
+    ["id": "open_saved_messages", "section": "navigation", "title": "ShortcutsController.Command.SavedMessages", "scope": "main"],
+    ["id": "show_chats", "section": "navigation", "title": "ShortcutsController.Command.Chats", "scope": "main"],
+    ["id": "show_calls", "section": "navigation", "title": "ShortcutsController.Command.Calls", "scope": "main"],
+    ["id": "show_settings", "section": "navigation", "title": "ShortcutsController.Command.Settings", "scope": "main"],
+    ["id": "toggle_mute_chat", "section": "chat", "title": "ShortcutsController.Command.ToggleMute", "scope": "chat"]
+]
+
+export let system = [
+    "cmd+Q", "cmd+W", "cmd+H", "opt+cmd+H", "cmd+M", "cmd+C", "cmd+V", "opt+cmd+V", "cmd+X", "cmd+Z", "shift+cmd+Z", "cmd+A",
+    "cmd+Comma", "cmd+Tab", "shift+cmd+Tab", "cmd+Grave", "cmd+Space", "ctrl+Space", "ctrl+cmd+F", "ctrl+cmd+Q",
+    "shift+cmd+Three", "shift+cmd+Four", "shift+cmd+Five"
+]
+
+export let taken = [
+    "cmd+O", "cmd+Slash", "cmd+Zero", "cmd+Equal", "shift+cmd+Equal", "cmd+Minus", "cmd+Y", "cmd+Return", "ctrl+Tab", "ctrl+shift+Tab", "opt+UpArrow", "opt+DownArrow",
+    "cmd+One", "cmd+Two", "cmd+Three", "cmd+Four", "cmd+Five", "cmd+Six", "cmd+Seven", "cmd+Eight", "cmd+Nine",
+    "opt+cmd+One", "opt+cmd+Two", "opt+cmd+Three", "opt+cmd+Four", "opt+cmd+Five", "opt+cmd+Six", "opt+cmd+Seven", "opt+cmd+Eight", "opt+cmd+Nine", "opt+cmd+Minus",
+    "ctrl+One", "ctrl+Two", "ctrl+Three", "ctrl+Four", "ctrl+Five", "ctrl+Six", "ctrl+Seven", "ctrl+Eight", "ctrl+Nine"
+]
+
+let modifierSymbols = ["ctrl": "⌃", "opt": "⌥", "shift": "⇧", "cmd": "⌘"]
+
+let keySymbols = [
+    "UpArrow": "↑", "DownArrow": "↓", "LeftArrow": "←", "RightArrow": "→",
+    "Return": "↩", "KeypadEnter": "⌅", "Tab": "⇥", "Space": "Space", "Delete": "⌫", "ForwardDelete": "⌦", "Escape": "⎋",
+    "Home": "↖", "End": "↘", "PageUp": "⇞", "PageDown": "⇟",
+    "Zero": "0", "One": "1", "Two": "2", "Three": "3", "Four": "4", "Five": "5", "Six": "6", "Seven": "7", "Eight": "8", "Nine": "9",
+    "Minus": "-", "Equal": "=", "LeftBracket": "[", "RightBracket": "]", "Semicolon": ";", "Quote": "'", "Comma": ",", "Period": ".",
+    "Slash": "/", "Backslash": "\\", "Grave": "`", "SectionSign": "§",
+    "Keypad0": "Num0", "Keypad1": "Num1", "Keypad2": "Num2", "Keypad3": "Num3", "Keypad4": "Num4", "Keypad5": "Num5", "Keypad6": "Num6",
+    "Keypad7": "Num7", "Keypad8": "Num8", "Keypad9": "Num9", "KeypadDecimal": "Num.", "KeypadMultiply": "Num*", "KeypadPlus": "Num+",
+    "KeypadDivide": "Num/", "KeypadMinus": "Num-", "KeypadEquals": "Num=", "KeypadClear": "⌧"
+]
+
+export func keyOf(text) = last(split(text, "+")) ?? ""
+
+export func modifiersOf(text) {
+    let parts = split(text, "+")
+    return slice(parts, 0, count(parts) - 1)
+}
+
+export func label(text) {
+    let symbols = map(modifiersOf(text), m => modifierSymbols[m] ?? "")
+    return join(symbols, "") + (keySymbols[keyOf(text)] ?? keyOf(text))
+}
+
+export func labels(keys) = join(map(keys, k => label(k)), " / ")
+
+export func needsModifier(text) = !contains(modifiersOf(text), "cmd") && !contains(modifiersOf(text), "ctrl") && !contains(modifiersOf(text), "opt")
+
+export func isSystem(text) = contains(system, text)
+
+export func isTaken(text) = contains(taken, text)
+
+export func scopesOverlap(a, b) = a == b || a == "app" || b == "app" || (a != "call" && b != "call" && a != "media" && b != "media")

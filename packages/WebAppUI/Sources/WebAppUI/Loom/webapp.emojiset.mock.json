@@ -1,0 +1,43 @@
+{
+  "width": 340,
+  "height": 300,
+  "scenarios": {
+    "noAccount": {
+      "state": {
+        "preview": {
+          "emojiFileId": "1",
+          "bot": {
+            "title": "Shop"
+          },
+          "account": null
+        }
+      }
+    },
+    "short": {
+      "height": 220
+    },
+    "loading": {
+      "state": {
+        "preview": null
+      }
+    }
+  },
+  "state": {
+    "preview": {
+      "avatar": "peer:42",
+      "emojiFileId": "5368324170671202286",
+      "bot": {
+        "user": {
+          "firstName": "Emoji_Status",
+          "lastName": "*Bot*"
+        }
+      },
+      "account": {
+        "user": {
+          "firstName": "Anna",
+          "lastName": "Petrova_With_A_Long_Name"
+        }
+      }
+    }
+  }
+}

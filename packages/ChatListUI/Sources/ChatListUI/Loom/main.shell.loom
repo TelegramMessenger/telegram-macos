@@ -1,14 +1,180 @@
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta nativesFollowPaintOrder = true
+meta containerCornerRadius = 0
+meta absorbsNavigationHeaderOverflow = true
+meta priorityState = "priority"
+meta widthState = "width"
+meta heightState = "height"
+meta ready = "listReady"
+meta readyWithoutTimeout = true
 
+import peers
+
+state searchRevision = 0
 state radius = 20
+state width = 0
+state height = 0
+state mounted = false
+state listReady = false
+state priority = "low"
+state tabHidden = false
+state compact = false
+state connecting = false
+state tabInset = 0
+state update = nil
+state updateRect = nil
+state settingsInset = 0
 
-on corners(value) {
-    radius = value
+let shadow = 20
+let gap = 12
+let side = 40
+func pillTop() = height - tabInset - gap - side
+
+func tabTitle(id, assistant) {
+    if id == "contacts" { return assistant ? l10n("MainViewController.AIAssistant") : l10n("Contacts.ContacsSeparator") }
+    if id == "calls" { return l10n("Telegram.LayoutRecentCallsViewController") }
+    if id == "news" { return l10n("MainViewController.News") }
+    if id == "settings" { return l10n("Telegram.LayoutAccountController") }
+    if id == "chats" { return l10n("PeerMedia.SavedMessages") }
+    return nil
+}
+on titles(ids, assistant) { emit("labels", map(ids, id => tabTitle(id, assistant))) }
+
+on corners(value) { radius = value }
+on appear() {
+    if mounted { emit("attach") }
+}
+on willAppear() { emit("prepare") }
+on appeared() { emit("activate") }
+on reappear() { emit("activate") }
+on willDisappear() { emit("hide") }
+on disappear() { emit("suspend") }
+func tagWord(word) = word != "" && all(codepoints(word), n => n == 95 || (n >= 48 && n <= 57) || (n >= 65 && n <= 90) || (n >= 97 && n <= 122))
+
+func searchParts(query) {
+    let parts = split(query, "@")
+    let tag = count(parts) == 2 && (startsWith(query, "#") || startsWith(query, "$")) &&
+        tagWord(substring(parts[0], 1)) && tagWord(parts[1])
+    return tag ? ["query": parts[0], "username": parts[1]] : ["query": query]
+}
+
+on globalSearch(query, peerId) {
+    searchRevision += 1
+    let revision = searchRevision
+    let parts = searchParts(query)
+    let tagged = parts.username != nil
+    var target = peerId
+    var peer = nil
+    if tagged {
+        target = nil
+        try { target = await peers.resolve(parts.username) } catch error {}
+    }
+    if target != nil && revision == searchRevision {
+        try { peer = await peers.snapshot(target) } catch error {}
+    }
+    if revision == searchRevision {
+        emit("openSearch", parts.query, peer.id, tagged)
+    }
+}
+
+state assistantReturn = nil
+state assistantAction = nil
+state restoredChat = nil
+
+on settingsNavigation(active, armed, returned, hasEntry) {
+    if active && armed {
+        if returned { emit("returnSidebar") }
+        else if !hasEntry { emit("forgetSidebar") }
+    }
+}
+
+on assistantEntered(alreadyOpen, history, emptyPane) {
+    if !alreadyOpen { assistantReturn = history ? "chat" : (emptyPane ? "close" : nil) }
+}
+
+on assistantLeft(stillOpen) {
+    assistantAction = stillOpen ? assistantReturn : nil
+    assistantReturn = nil
+}
+
+on restoreChat(current, present, ready) {
+    restoredChat = current ? "push" : (!present ? nil : (ready ? "insert" : "wait"))
+}
+
+on routeSearch(minimized, single, depth, animated, text) {
+    if !minimized {
+        if single { emit("closeRoot") }
+        emit("focusTab", animated && (!single || depth == 1), text)
+    }
+}
+
+on routeChat(active, index, force) {
+    if active {
+        if index == nil { emit("downloadSearch") }
+        else { emit("openChat", index, force) }
+    }
+}
+
+on requestTab(kind, index, minimized) {
+    if index != nil {
+        if kind == "calls" { emit("dual") }
+        else if minimized { emit("fullsize") }
+        emit("checkLayout", index)
+    }
+}
+
+on routeTab(index, minimized, single) {
+    if !minimized {
+        if single { emit("closeOwn") }
+        emit("selectTab", index)
+    }
+}
+
+on focusSearch(text) { emit("search", text) }
+on navigationWillChange() { emit("navigate") }
+on hostResized() { if mounted { emit("resize") } }
+on split(minimized, single, tabHeight) {
+    priority = single ? "medium" : "low"
+    compact = minimized
+    tabHidden = minimized || tabHeight == 0
+}
+on sidebar(requested, available) {
+    emit("sidebar", max(240, min(requested, available - 380)))
+}
+on overlays(inset, footer, status, bar, listBottom) {
+    tabInset = inset
+    connecting = status
+    update = bar
+    settingsInset = tabInset
+    if bar != nil {
+        let baseline = listBottom ?? (height - tabInset - footer)
+        let bottom = compact && connecting ? min(baseline, pillTop()) : baseline
+        let top = bottom - bar.height - bar.gap
+        updateRect = ["x": floor((width - bar.width) / 2), "y": top, "width": bar.width, "height": bar.height]
+        if top < height && top + bar.height > 0 { settingsInset = max(tabInset, height - top + gap) }
+    } else {
+        updateRect = nil
+    }
 }
 
 ZStack(alignment: .topLeading) {
-    Rect().background(.card).cornerRadius(radius, curve: "continuous").fillWidth().fillHeight().id("background")
-    Rect().fillWidth().fillHeight().glass(radius: radius, tint: "card", tintAlpha: 0, customTint: true, forceBlur: true).id("glass").disabled(true).accessibility(role: "none")
+    MainWindowBackdrop(radius: radius)
+    if mounted {
+        HStack(spacing: 0) {
+            HostedPane(source: "tabs").id("main-tabs")
+            if priority == "low" { SplitPaneDivider().id("pane-edge") }
+        }.fillWidth().fillHeight()
+        if update != nil {
+            VStack(spacing: 0) { HostedPane(source: "update") }
+                .frame(width: update.screen, height: update.height + 2 * shadow)
+                .offset(x: floor((width - update.screen) / 2), y: updateRect.y - shadow).id("update-slot")
+        }
+        if connecting {
+            VStack(spacing: 0) { HostedPane(source: "connecting") }
+                .frame(width: 340, height: side + 2 * shadow)
+                .offsetY(pillTop() - shadow).id("connection-slot")
+        }
+    }
 }.fillWidth().fillHeight()

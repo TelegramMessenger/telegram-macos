@@ -1,3 +1,6 @@
+import LoomUI
+import LoomCore
+import InputDataUI
 import Foundation
 import TgVoipWebrtc
 import SwiftSignalKit
@@ -5,6 +8,23 @@ import MetalEngine
 import Metal
 import TelegramVoip
 import YuvConversion
+
+private func i420PlaneCovers(count: Int, stride: Int, width: Int, height: Int) -> Bool {
+    guard width > 0, height > 0, stride >= width else {
+        return false
+    }
+    let (rows, rowsOverflow) = stride.multipliedReportingOverflow(by: height - 1)
+    let (needed, neededOverflow) = rows.addingReportingOverflow(width)
+    return !rowsOverflow && !neededOverflow && count >= needed
+}
+
+private func i420PlanesCover(_ buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer) -> Bool {
+    let chromaWidth = (buffer.width + 1) / 2
+    let chromaHeight = (buffer.height + 1) / 2
+    return i420PlaneCovers(count: buffer.y.count, stride: buffer.strideY, width: buffer.width, height: buffer.height)
+        && i420PlaneCovers(count: buffer.u.count, stride: buffer.strideU, width: chromaWidth, height: chromaHeight)
+        && i420PlaneCovers(count: buffer.v.count, stride: buffer.strideV, width: chromaWidth, height: chromaHeight)
+}
 
 private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer, pixelBuffer: CVPixelBuffer) -> Bool {
     guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange else {
@@ -16,8 +36,9 @@ private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFra
     guard CVPixelBufferGetHeightOfPlane(pixelBuffer, 0) == buffer.height else {
         return false
     }
-    
-    
+    guard i420PlanesCover(buffer), CVPixelBufferGetPlaneCount(pixelBuffer) == 2, CVPixelBufferGetWidthOfPlane(pixelBuffer, 1) * 2 >= buffer.width, CVPixelBufferGetHeightOfPlane(pixelBuffer, 1) * 2 >= buffer.height else {
+        return false
+    }
 
     let cvRet = CVPixelBufferLockBaseAddress(pixelBuffer, [])
     if cvRet != kCVReturnSuccess {
@@ -36,6 +57,9 @@ private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFra
         return false
     }
     let dstStrideUV = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
+    guard dstStrideY >= buffer.width, dstStrideUV >= (buffer.width + 1) / 2 * 2 else {
+        return false
+    }
 
     
     
@@ -377,16 +401,21 @@ public let isMetalVideoRenderingAvailable: Bool = MTLCreateSystemDefaultDevice()
 public let isMetalVideoRenderingAvailable: Bool = false
 #endif
 
-public func MetalVideoMakeView(videoSource: VideoSource) -> MetalCallVideoView {
-    let view = MetalCallVideoView(frame: NSMakeRect(0, 0, 300, 300))
-    view.video = videoSource
+private let callVideoDocument: Document = {
+    guard let document = try? LoomScreenSource.bundled(id: "call.video", bundle: .module).bundledDocument() else {
+        preconditionFailure("Missing call video document")
+    }
+    return document
+}()
+
+public func MetalVideoMakeView(_ video: MetalCallVideo) -> LoomView {
+    let view = LoomView(document: callVideoDocument, frame: NSMakeRect(0, 0, 300, 300), layers: { _ in video }, trust: .app, rendersInitially: false)
+    view.passesThroughNonInteractive = true
     return view
 }
 
-public func MetalVideoMakeView(videoStreamSignal: Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> MetalCallVideoView {
-    let view = MetalCallVideoView(frame: NSMakeRect(0, 0, 300, 300))
-    
-    let adapter = AdaptedCallVideoSource(videoStreamSignal: videoStreamSignal)
-    view.video = adapter
-    return view
+public func MetalVideoMakeVideo(videoSource: VideoSource) -> MetalCallVideo {
+    let video = MetalCallVideo()
+    video.video = videoSource
+    return video
 }

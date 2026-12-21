@@ -1,0 +1,56 @@
+import json
+import runpy
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+
+root = Path(__file__).resolve().parents[2]
+pack = runpy.run_path(str(root / "skins/pack.py"))
+
+
+class ContractCoverageTests(unittest.TestCase):
+    def run_probe(self, conditional, status=0):
+        report = dict(checked=len(pack["contract_versions"]()), conditional=conditional, passed=status == 0)
+        with patch("subprocess.run", return_value=SimpleNamespace(returncode=status, stderr="", stdout=json.dumps(report))):
+            return pack["test_contracts"]()
+
+    def test_regression(self):
+        self.assertEqual(self.run_probe({}), [])
+        self.assertTrue(self.run_probe({"SettingsScaleSlider": ["event did not fire scalePreview"]}))
+
+    def test_abort(self):
+        self.assertTrue(self.run_probe({}, -6))
+
+    def test_catalog(self):
+        covered = json.loads((root / "tools/skins/contract-coverage.json").read_text())
+        for skin, issues in covered.items():
+            self.assertLessEqual(issues.keys(), pack["contract_versions"]().keys(), skin)
+
+    def test_no_rectangular_hover_on_rounded_or_icon_elements(self):
+        style = json.loads((root / "skins/tdesktop/style.json").read_text())
+        tokens = style.get("tokens", {})
+        self.assertEqual(tokens.get("buttonHoverFallback"), 0)
+        self.assertEqual(tokens.get("buttonFeedback"), 0)
+        allowed_rectangular = {"ChatSelectionActions.loom", "GlassSegments.loom", "RowSurface.loom"}
+        violations = []
+        for folder in (root / "skins/tdesktop/components", root / "skins/desktop-base/components"):
+            for path in sorted(folder.glob("*.loom")):
+                text = path.read_text()
+                if "hoverColor(" not in text and "pressColor(" not in text:
+                    continue
+                if not any(token in text for token in ("Circle(", "Avatar(", "cornerRadius(", "capsule", "Image(", "Icon(", "Svg(", "Path(")):
+                    continue
+                lines = text.splitlines()
+                for index, line in enumerate(lines, 1):
+                    if ("hoverColor(" not in line and "pressColor(" not in line) or "clear" in line or "#00000000" in line or '""' in line:
+                        continue
+                    window = "\n".join(lines[max(0, index - 4):min(len(lines), index + 4)])
+                    if "cornerRadius(" not in window and "mask(" not in window and "fillWidth()" not in window and path.name not in allowed_rectangular:
+                        violations.append(f"{path.relative_to(root)}:{index}: {line.strip()}")
+        self.assertEqual(violations, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

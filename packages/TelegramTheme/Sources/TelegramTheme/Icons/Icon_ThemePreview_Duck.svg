@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 48 48">
+<defs><clipPath id="disc"><circle cx="24" cy="24" r="24"/></clipPath></defs>
+<circle cx="24" cy="24" r="24" fill="#7C5CFF"/>
+<g clip-path="url(#disc)">
+<path fill="#FFD43B" d="M24 10.5C34.5 10.5 41 18.5 41 28C41 31.5 40 34.3 38.6 36.6C43 38.6 46 43.3 46 50H2C2 43.3 5 38.6 9.4 36.6C8 34.3 7 31.5 7 28C7 18.5 13.5 10.5 24 10.5Z"/>
+<path fill="#FFD43B" d="M21.5 12C20 8.5 21.5 5.5 24.5 5C23.5 7.5 24.5 9.5 26.5 10.5Z"/>
+<path fill="none" stroke="#F5A623" stroke-width="1.6" stroke-linecap="round" d="M12 41.5C19 44.5 29 44.5 36 41.5"/>
+<circle cx="17.5" cy="24.5" r="3" fill="#1B1B1F"/>
+<circle cx="30.5" cy="24.5" r="3" fill="#1B1B1F"/>
+<circle cx="18.4" cy="23.5" r="1" fill="#FFFFFF"/>
+<circle cx="31.4" cy="23.5" r="1" fill="#FFFFFF"/>
+<path fill="#E8551B" d="M15.5 31.5C15.5 29.5 18 28.7 24 28.7C30 28.7 32.5 29.5 32.5 31.5C32.5 34.5 28.5 36.5 24 36.5C19.5 36.5 15.5 34.5 15.5 31.5Z"/>
+<path fill="#FF7A2E" d="M15.5 31.3C15.5 29.4 18 28.7 24 28.7C30 28.7 32.5 29.4 32.5 31.3C32.5 32.6 29.5 33.4 24 33.4C18.5 33.4 15.5 32.6 15.5 31.3Z"/>
+</g>
+</svg>

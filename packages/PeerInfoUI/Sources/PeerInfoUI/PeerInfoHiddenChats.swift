@@ -1,10 +1,8 @@
-import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import HiddenChatHooks
-import InputDataUI
+import FeatureNavigation
 func peerInfoMainPeer(_ view: PeerView, context: any AccountContextProtocol) -> Peer? {
     guard let peer = peerViewMainPeer(view) else {
         return nil

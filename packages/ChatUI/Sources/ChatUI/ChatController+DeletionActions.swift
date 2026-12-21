@@ -1,22 +1,26 @@
-import TGUIKit
+import ChatCore
+import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import AlertsUI
 import LockdownDialogs
 import InputDataUI
-import MessageUtils
+import LoomCore
+import ChatModeTypes
 import TelegramContext
 import TelegramUtils
 import AppAnalytics
 
+private let chatDeleteConfirmDocument = ChatPresentationDocument("chat.delete.confirm", bundle: .module)
+
 extension ChatController {
+
     func installDeletionActions(chatLocation: @escaping ()->ChatLocation) {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let mode = self.mode
         let customChatContents = chatInteraction.mode.customChatContents
-        chatInteraction.deleteMessages = { [weak self] messageIds, morphSource in
+        chatInteraction.deleteMessages = { [weak self] messageIds, morphRegion in
             if let strongSelf = self, strongSelf.chatInteraction.peer != nil {
                 let analyticsOrigin = messageIds.reduce(strongSelf.chatInteraction.captureAnalyticsContext()) { $0.restricting(peerId: $1.peerId) }
                 let analyticsPresentation = analyticsOrigin.beginPresentation()
@@ -30,11 +34,11 @@ extension ChatController {
                 }
                 
                 if strongSelf.chatInteraction.presentation.reportMode != nil {
-                    strongSelf.changeState()
+                    strongSelf.toggleSelection()
                     return
                 }
 
-                strongSelf.messagesActionDisposable.set(analyticsOrigin.preservingPresentation(context.account.postbox.messagesAtIds(messageIds) |> deliverOnMainQueue).start(next: { [weak strongSelf] messages in
+                strongSelf.messagesActionDisposable.set(analyticsOrigin.preservingPresentation(context.engine.chatMessages(messageIds) |> deliverOnMainQueue).start(next: { [weak strongSelf] messages in
                     if let strongSelf = strongSelf, let peer = strongSelf.chatInteraction.peer {
                         let deliveredOrigin = messages.contains(where: { $0.containsSecretMedia }) ? Analytics.shared.unresolvedContext() : messages.reduce(analyticsOrigin) { $0.restricting(peerId: $1.id.peerId) }
                         if deliveredOrigin.isExcluded {
@@ -45,7 +49,6 @@ extension ChatController {
                         var canDelete:Bool = true
                         var canDeleteForEveryone = true
                         var allPeers:Set<PeerId> = Set()
-                        _ = peer.id
                         var _mustDeleteForEveryoneMessage: Bool = true
                         for message in messages {
                             if !canDeleteMessage(message, account: context.account, chatLocation: chatLocation(), mode: mode) {
@@ -54,37 +57,19 @@ extension ChatController {
                             if !mustDeleteForEveryoneMessage(message) {
                                 _mustDeleteForEveryoneMessage = false
                             }
-                            if !canDeleteForEveryoneMessage(message, context: context) {
-                                canDeleteForEveryone = false
-                                if let author = message.effectiveAuthor {
-                                    if !allPeers.contains(author.id) {
-                                        allPeers.insert(author.id)
-                                    }
-                                }
-                            } else {
-                                if message.effectiveAuthor?.id != context.peerId && !(context.limitConfiguration.canRemoveIncomingMessagesInPrivateChats && message.peers[message.id.peerId] is TelegramUser)  {
-                                    if let peer = message.peers[message.id.peerId] as? TelegramGroup {
-                                        inner: switch peer.role {
-                                        case .member:
-                                            if let author = message.effectiveAuthor {
-                                                if !allPeers.contains(author.id) {
-                                                    allPeers.insert(author.id)
-                                                }
-                                            }
-                                        default:
-                                            break inner
-                                        }
-                                    } else {
-                                        if let author = message.effectiveAuthor {
-                                            if !allPeers.contains(author.id) {
-                                                allPeers.insert(author.id)
-                                            }
-                                        }
-                                    }
+                            let canRevoke = canDeleteForEveryoneMessage(message, context: context)
+                            if !canRevoke { canDeleteForEveryone = false }
+                            guard let author = message.effectiveAuthor else { continue }
+                            let chat = message.peers[message.id.peerId]
+                            if canRevoke {
+                                if author.id == context.peerId || (context.limitConfiguration.canRemoveIncomingMessagesInPrivateChats && chat is TelegramUser) { continue }
+                                if let group = chat as? TelegramGroup {
+                                    guard case .member = group.role else { continue }
                                 }
                             }
+                            allPeers.insert(author.id)
                         }
-                        
+
                         if peer.id == context.peerId {
                             canDeleteForEveryone = false
                         }
@@ -96,7 +81,7 @@ extension ChatController {
                         if canDelete {
                             if mustManageDeleteMessages(messages, for: peer, account: context.account) {
                                 if let channel = peer as? TelegramChannel {
-                                    let input = DeleteGroupMessagesLoomLibrary.Input(account: context, channel: channel, messages: messages, allPeers: allPeers, reactionAuthor: nil, analyticsContext: deliveredOrigin)
+                                    let input = GroupMessageSelection(account: context, channel: channel, messages: messages, allPeers: allPeers, analyticsContext: deliveredOrigin)
                                     if let modal = LoomScreens.controller(
                                         "chat.delete_group_messages",
                                         context: context,
@@ -104,10 +89,10 @@ extension ChatController {
                                         onResult: { [weak strongSelf] _ in
                                             strongSelf?.chatInteraction.update({ $0.withoutSelectionState() })
                                         }
-                                    ) as? LoomModalController {
+                                    ) as? LoomScreenModal {
                                         modal.screen.analyticsContext = input.analyticsOrigin
                                         modal.analyticsContext = input.analyticsOrigin
-                                        showModal(with: modal, for: context.window, morphSource: morphSource)
+                                        LoomScreens.present(modal, for: context.window, source: morphRegion.map { .region($0) } ?? .automatic)
                                     }
                                 }
                             } else {
@@ -133,40 +118,36 @@ extension ChatController {
                                     strongSelf.chatInteraction.update({$0.withoutSelectionState()})
                                 }
                                 
-                                let successHandler: (ConfirmResult) -> Void = { result in
+                                let single = messages.count == 1 ? messages[0] : nil
+                                let giveawayUntil = (single?.media.first as? TelegramMediaGiveaway)?.untilDate
+                                let suggestedPost = single.flatMap { $0.timestamp > context.timestamp + .secondsInDay ? $0.publishedSuggestedPostMessageAttribute : nil }
+                                let raw: Value = .record([
+                                    "count": .int(messages.count),
+                                    "peerTitle": .string(peer.compactDisplayTitle),
+                                    "peerIsUser": .bool(peer.isUser),
+                                    "scheduled": .bool(strongSelf.mode == .scheduled),
+                                    "canDeleteForEveryone": .bool(canDeleteForEveryone),
+                                    "mustDeleteForEveryone": .bool(_mustDeleteForEveryoneMessage),
+                                    "giveawayUntil": giveawayUntil.map { .int(Int($0)) } ?? .null,
+                                    "suggestedPostCurrency": suggestedPost.map { attr -> Value in
+                                        switch attr.currency {
+                                        case .ton: return .string("ton")
+                                        case .stars: return .string("stars")
+                                        }
+                                    } ?? .null,
+                                ])
+                                guard case let .record(confirm)? = chatDeleteConfirmDocument.format(raw),
+                                      case let .record(lockdown)? = confirm["lockdown"],
+                                      let title = confirm["title"]?.asString, let text = confirm["text"]?.asString, let ok = confirm["ok"]?.asString,
+                                      let lockdownTitle = lockdown["title"]?.asString, let forEveryoneInfo = lockdown["forEveryone"]?.asString,
+                                      let forMeInfo = lockdown["forMe"]?.asString else { return }
+                                LoomAppUI.ask(text, title: title, ok: ok, cancel: confirm["cancel"]?.asString, option: confirm["option"]?.asString, checked: confirm["checked"]?.isTruthy == true, destructive: true, for: context.window) { answer in
+                                    guard answer.ok else { return }
+                                    let result: ConfirmResult = answer.checked ? .thrid : .basic
                                     let forEveryone = result == .thrid || _mustDeleteForEveryoneMessage
-                                    let scope = forEveryone ? L.chat.controllerDeleteForEveryone : L.chat.controllerDeleteForMe
-                                    let information = peer.compactDisplayTitle + "\n\n" + scope
-                                    confirmLockdownDestructiveAction(for: context.window, scope: .baseline, title: L.chat.confirmDeleteMessages1(messages.count), information: information, action: L.confirm.delete) { confirmed in
+                                    confirmLockdownDestructiveAction(for: context.window, scope: .baseline, title: lockdownTitle, information: forEveryone ? forEveryoneInfo : forMeInfo, action: L.confirm.delete) { confirmed in
                                         if confirmed { delete(result) }
                                     }
-                                }
-                                if messages.count == 1, let giveaway = messages[0].media.first as? TelegramMediaGiveaway {
-                                    let title = L.chat.giveawayDeleteConfirmationTitle
-                                    let info = L.chat.giveawayDeleteConfirmationText(stringForFullDate(timestamp: giveaway.untilDate))
-                                    verifyAlert(for: context.window, header: title, information: info, ok: L.confirm.delete, cancel: L.modal.cancel, isDestructive: true, successHandler: successHandler)
-                                } else {
-                                    
-                                    if messages.count == 1, messages[0].timestamp > context.timestamp + .secondsInDay, let attr = messages[0].publishedSuggestedPostMessageAttribute {
-                                        let header: String
-                                        let info: String
-
-                                        switch attr.currency {
-                                        case .ton:
-                                            header = L.chat.deleteMessageSuggestedPostHeaderTon
-                                            info = L.chat.deleteMessageSuggestedPostInfoTon
-                                        case .stars:
-                                            header = L.chat.deleteMessageSuggestedPostHeaderStars
-                                            info = L.chat.deleteMessageSuggestedPostInfoStars
-                                        }
-
-                                        verifyAlert(for: context.window, header: header, information: info, ok: L.chat.deleteMessageSuggestedPostActionDeleteAnyway, isDestructive: true, successHandler: successHandler)
-                                    } else {
-                                        let thrid:String? = strongSelf.mode == .scheduled ? nil : (canDeleteForEveryone ? peer.isUser ? L.chat.messageDeleteForMeAndPerson(peer.compactDisplayTitle) : L.chat.confirmDeleteMessagesForEveryone : nil)
-                                        
-                                        verifyAlert(for: context.window, header: thrid == nil ? L.chat.confirmActionUndonable : L.chat.confirmDeleteMessages1(messages.count), information: thrid == nil ? _mustDeleteForEveryoneMessage ? L.chat.confirmDeleteForEveryone(messages.count) : L.chat.confirmDeleteMessages1(messages.count) : nil, ok: L.confirm.delete, option: thrid, isDestructive: true, successHandler: successHandler)
-                                    }
-                                    
                                 }
                             }
                         }

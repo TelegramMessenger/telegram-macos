@@ -1,11 +1,11 @@
 import AppKit
+import InlineStickerLayer
 import XCTest
 import LoomCore
 import LoomUI
-import Postbox
-import TelegramCore
 import TelegramMedia
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
+@testable import ChatDrawnRows
 @testable import ChatUI
 
 final class ChatLoomDrawnAudioTests: XCTestCase {
@@ -14,173 +14,86 @@ final class ChatLoomDrawnAudioTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    private func text(_ string: String, extra: [NSAttributedString.Key: Any] = [:]) -> TextViewLayout {
-        var attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]
-        attributes.merge(extra) { _, added in added }
-        let layout = TextViewLayout(NSAttributedString(string: string, attributes: attributes))
-        layout.measure(width: 200)
-        return layout
-    }
-
-    private func image(_ gray: CGFloat) throws -> CGImage {
-        let bitmap = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
-                                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        bitmap.setFillColor(CGColor(gray: gray, alpha: 1))
-        bitmap.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
-        return try XCTUnwrap(bitmap.makeImage())
-    }
-
-    private func message(voice: Bool = true) -> (Message, TelegramMediaFile) {
-        let id = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 41)
-        let attributes: [TelegramMediaFileAttribute] = [.Audio(isVoice: voice, duration: 7, title: nil, performer: nil, waveform: nil)]
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 41), partialReference: nil, resource: LocalFileMediaResource(fileId: 41),
-                                     previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: nil,
-                                     attributes: attributes, alternativeRepresentations: [])
-        let message = Message(stableId: 41, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
-                              timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
-                              author: nil, text: "", attributes: [], media: [file], peers: SimpleDictionary(),
-                              associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
-                              associatedThreadInfo: nil, associatedStories: [:])
-        return (message, file)
+    private func text(_ string: String) -> TelegramTextLayout {
+        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
     }
 
     private func drawn(kind: ChatLoomDrawnAudio.Kind = .voice) -> ChatLoomDrawnAudio {
-        let (message, file) = message()
-        return ChatLoomDrawnAudio(kind: kind, item: nil, message: message, file: file, live: nil, messageId: message.id, stableId: message.stableId,
-                                  backdrop: nil, fillMode: ChatLoomTextBubble.stretchFill, content: CGRect(x: 41, y: 9, width: 170, height: 40))
+        ChatLoomDrawnAudio(kind: kind, backdrop: nil, fillMode: ChatLoomTextBubble.stretchFill, content: CGRect(x: 41, y: 9, width: 170, height: 40))
     }
 
-    func testAudioFamiliesAreNamedAndOnByDefault() {
-        for family in [ChatLoomBubbleFamilies.files, .music, .voice, .roundVideo] {
-            XCTAssertTrue(ChatLoomBubbleFamilies.all.contains(family))
-            XCTAssertTrue(ChatLoomBubbleFamilies.configured.contains(family) || ProcessInfo.processInfo.environment["TG_LOOM_CHAT_BUBBLE_FAMILIES"] != nil)
-        }
-        XCTAssertEqual(ChatLoomBubbleFamilies(list: "files,music,voice,round"), [.files, .music, .voice, .roundVideo])
-        XCTAssertEqual(ChatLoomBubbleFamilies(list: "voice").list, "voice")
-        XCTAssertTrue(ChatLoomBubbleFamilies.all.list.contains("files,music,voice,round"))
-        XCTAssertEqual(ChatLoomBubbleFamilies.all.rawValue & ChatLoomBubbleFamilies([.files, .music, .voice, .roundVideo]).rawValue,
-                       ChatLoomBubbleFamilies([.files, .music, .voice, .roundVideo]).rawValue)
-        for kind in ChatLoomDrawnAudio.Kind.allCases {
-            XCTAssertFalse(kind.family.isEmpty)
-        }
-    }
-
-    func testAttachmentDragUsesTheReleaseThumbnailHitAndExactGroupSlot() throws {
+    func testAttachmentDragTargetAndWaveformLevels() throws {
         func slot(_ id: String, _ kind: String, y: Int, height: Int, top: Int = 0, hasThumb: Bool = false) -> LoomRecord {
-            LoomRecord(["id": .string(id), "kind": .string(kind), "cx": .int(10), "cy": .int(y), "cw": .int(160),
-                        "ch": .int(height), "top": .int(top), "thumb": .bool(hasThumb)])
+            LoomRecord(["id": .string(id), "kind": .string(kind), "cx": .int(10), "cy": .int(y), "cw": .int(160), "ch": .int(height), "top": .int(top), "thumb": .bool(hasThumb)])
         }
         let thumbnail = slot("5/0", "file", y: 20, height: 95, top: 25, hasThumb: true)
         let document = slot("5/1", "file", y: 120, height: 40)
-        let voice = slot("5/2", "voice", y: 163, height: 40)
-        let music = slot("5/3", "music", y: 206, height: 40)
-        let group = LoomRecord(["slots": .list([.record(thumbnail), .record(document), .record(voice), .record(music)])])
+        let group = LoomRecord(["slots": .list([.record(thumbnail), .record(document), .record(slot("5/2", "voice", y: 163, height: 40)), .record(slot("5/3", "music", y: 206, height: 40))])])
 
         let first = try XCTUnwrap(ChatLoomDrawnAudio.attachmentDragTarget(in: group, at: CGPoint(x: 77, y: 50)))
-        XCTAssertEqual(first.id, "5/0")
-        XCTAssertEqual(first.frame, CGRect(x: 10, y: 45, width: 70, height: 70))
+        XCTAssertTrue(first.id == "5/0" && first.frame == CGRect(x: 10, y: 45, width: 70, height: 70))
         let second = try XCTUnwrap(ChatLoomDrawnAudio.attachmentDragTarget(in: group, at: CGPoint(x: 77, y: 130)))
-        XCTAssertEqual(second.id, "5/1")
-        XCTAssertEqual(second.frame, CGRect(x: 10, y: 120, width: 40, height: 40))
+        XCTAssertTrue(second.id == "5/1" && second.frame == CGRect(x: 10, y: 120, width: 40, height: 40))
         XCTAssertEqual(ChatLoomDrawnAudio.attachmentDragTarget(in: document, at: CGPoint(x: 20, y: 130))?.id, second.id)
-        XCTAssertNil(ChatLoomDrawnAudio.attachmentDragTarget(in: group, at: CGPoint(x: 90, y: 130)))
-        XCTAssertNil(ChatLoomDrawnAudio.attachmentDragTarget(in: group, at: CGPoint(x: 20, y: 32)))
-        XCTAssertNil(ChatLoomDrawnAudio.attachmentDragTarget(in: group, at: CGPoint(x: 20, y: 170)))
-        XCTAssertNil(ChatLoomDrawnAudio.attachmentDragTarget(in: group, at: CGPoint(x: 20, y: 210)))
-    }
-
-    func testWaveformRasterKeepsTheLegacyBottomAlignedBarsAndGaps() throws {
-        var bytes = [UInt8](repeating: 0, count: 8)
-        for index in 0 ..< 4 {
-            let value = UInt16(index == 1 ? 31 : 4)
-            bytes[index * 2] = UInt8(value & 0xff)
-            bytes[index * 2 + 1] = UInt8(value >> 8)
+        for miss in [CGPoint(x: 90, y: 130), CGPoint(x: 20, y: 32), CGPoint(x: 20, y: 170), CGPoint(x: 20, y: 210)] {
+            XCTAssertNil(ChatLoomDrawnAudio.attachmentDragTarget(in: group, at: miss))
         }
-        let waveform = AudioWaveform(samples: Data(bytes), peak: 31)
-        let size = CGSize(width: 16, height: 20)
-        let context = try XCTUnwrap(CGContext(data: nil, width: 16, height: 20, bitsPerComponent: 8, bytesPerRow: 64,
-                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.translateBy(x: 0, y: size.height)
-        context.scaleBy(x: 1, y: -1)
-        ChatLoomDrawnAudioImages.drawWaveform(waveform, size: size, color: .black, in: context)
-        let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
-        func alpha(_ x: Int, _ yFromTop: Int) -> UInt8 { data[yFromTop * 64 + x * 4 + 3] }
-        XCTAssertGreaterThan(alpha(0, 19), 0)
-        XCTAssertEqual(alpha(2, 19), 0)
-        XCTAssertGreaterThan(alpha(4, 12), 0)
-        XCTAssertEqual(alpha(4, 2), 0)
-        XCTAssertEqual(alpha(0, 12), 0)
+
+        let levels = ChatLoomDrawnAudioImages.waveformLevels(AudioWaveform(samples: Data([4, 0, 31, 0, 4, 1, 4, 0]), peak: 31))
+        XCTAssertTrue(levels.samples == [4, 31, 260, 4] && levels.maximum == 260)
+        XCTAssertEqual(ChatLoomDrawnAudioImages.waveformLevels(AudioWaveform(samples: Data(), peak: 0)).maximum, 0)
     }
 
-    func testMissingWaveformDrawsTheLegacyBaseline() throws {
-        let size = CGSize(width: 20, height: 20)
-        let context = try XCTUnwrap(CGContext(data: nil, width: 20, height: 20, bitsPerComponent: 8, bytesPerRow: 80,
-                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.translateBy(x: 0, y: size.height)
-        context.scaleBy(x: 1, y: -1)
-        ChatLoomDrawnAudioImages.drawWaveform(nil, size: size, color: .black, in: context)
-        let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
-        XCTAssertGreaterThan(data[19 * 80 + 10 * 4 + 3], 0)
-        XCTAssertEqual(data[10 * 80 + 10 * 4 + 3], 0)
-    }
-
-    func testAdmissionPublishesTheAudioRecordWithSpansImagesAndPlacedChrome() throws {
+    func testAdmissionSpansPlaybackRegionsAndRejectionGuards() throws {
         var audio = drawn()
-        let duration = text("0:07")
-        let time = text("14:30")
+        let duration = text("0:07"), time = text("14:30")
         audio.entries = [
             .init(suffix: "d", text: .init(time, drawingSize: time.layoutSize, origin: CGPoint(x: 150, y: 40)), placed: true),
             .init(suffix: "du", text: .init(duration, drawingSize: duration.layoutSize, origin: CGPoint(x: 91, y: 31)), placed: false)
         ]
-        let sent = try image(0.2)
-        let play = try image(0.6)
+        let sent = try makeChatTestImage(CGSize(width: 8, height: 8), gray: 0.2)
+        let play = try makeChatTestImage(CGSize(width: 8, height: 8), gray: 0.6)
         audio.marks = [.init(image: sent, frame: CGRect(x: 180, y: 42, width: 9, height: 7))]
         audio.body = ["kind": .string("voice"), "du": .text("du"), "play": .image(play), "l": .record(["ic": .image(play), "w": .number(120)])]
-        let registry = LoomHostText(limit: 64, costLimit: 1 << 20)
-        let images = ChatLoomBubbleImages(limit: 16)
-        let admission = audio.admit(key: 3, prefix: "scope/3.1", palette: 9, registry: registry, images: images, shape: .masked,
-                                    remainingEntries: 64, remainingCost: 1 << 20)
-        guard case let .registered(row) = admission else { return XCTFail("not registered") }
+        let registry = LoomHostText(limit: 64, costLimit: 1 << 20), images = ChatLoomBubbleImages(limit: 16)
+        guard case let .registered(row) = audio.admit(key: 3, prefix: "scope/3.1", palette: 9, registry: registry, images: images, shape: .masked, remainingEntries: 64, remainingCost: 1 << 20),
+              case let .record(record) = row.value, case let .record(body)? = record["audio"],
+              case let .list(spans)? = body["du"], case let .record(span)? = spans.first,
+              case let .string(playName)? = body["play"], case let .record(live)? = body["l"], case let .string(liveName)? = live["ic"] else {
+            return XCTFail("Expected audio registration")
+        }
         XCTAssertEqual(row.registrations.map(\.id), ["scope/3.1.d", "scope/3.1.du"])
-        guard case let .record(record) = row.value, case let .record(body)? = record["audio"],
-              case let .list(texts)? = record["texts"], case let .list(marks)? = record["marks"] else { return XCTFail("shape") }
-        XCTAssertEqual(body["k"], .int(3))
-        XCTAssertEqual(body["kind"], .string("voice"))
-        XCTAssertEqual(texts.count, 1)
-        XCTAssertEqual(marks.count, 1)
-        XCTAssertNil(record["bubble"])
-        guard case let .list(spans)? = body["du"], case let .record(span)? = spans.first else { return XCTFail("span") }
-        XCTAssertEqual(span["host"], .string("scope/3.1.du"))
-        guard case let .string(playName)? = body["play"], case let .record(live)? = body["l"], case let .string(liveName)? = live["ic"] else { return XCTFail("images") }
-        XCTAssertEqual(playName, liveName)
-        XCTAssertTrue(images.image(playName) === play)
-        XCTAssertEqual(row.families, [])
-    }
+        XCTAssertTrue(body["k"] == .int(3) && record["bubble"] == nil && span["host"] == .string("scope/3.1.du"))
+        XCTAssertTrue(playName == liveName && images.image(playName) === play)
 
-    func testUnsupportedTextKeepsTheRowHosted() throws {
-        var audio = drawn(kind: .music)
-        let spoiler = text("hidden", extra: [TextInputAttributes.spoiler: 1])
-        audio.entries = [.init(suffix: "mn", text: .init(spoiler, drawingSize: spoiler.layoutSize, origin: .zero), placed: false)]
-        let registry = LoomHostText(limit: 64, costLimit: 1 << 20)
-        let admission = audio.admit(key: 3, prefix: "scope/3.1", palette: 9, registry: registry, images: ChatLoomBubbleImages(limit: 16),
-                                    shape: .masked, remainingEntries: 64, remainingCost: 1 << 20)
-        guard case .unsupported = admission else { return XCTFail("expected unsupported") }
-        XCTAssertEqual(registry.count, 0)
-    }
+        let footer = CGRect(x: 31, y: 67, width: 200, height: 42), reactions = CGRect(x: 41, y: 45, width: 140, height: 22)
+        var chrome = ChatLoomDrawnRowChrome()
+        XCTAssertTrue(chrome.addComments((widths: [], titleSize: CGSize(width: 100, height: 16), peers: [], hasUnread: false, isLoading: false, drawBorder: true, bubbleMode: true, text: "15 Comments"), frame: footer))
+        var music = drawn(kind: .music)
+        music.chrome = chrome
+        music.regions = [(.reactions, reactions)]
+        for playback in ["playing", "paused"] {
+            music.body = ["kind": .string("music"), "l": .record(["bars": .string(playback)])]
+            guard case let .registered(musicRow) = music.admit(key: 3, prefix: "scope/3.1", palette: 9, registry: LoomHostText(limit: 64, costLimit: 1 << 20), images: ChatLoomBubbleImages(limit: 16), shape: .masked, remainingEntries: 64, remainingCost: 1 << 20) else {
+                return XCTFail("Music row was not registered")
+            }
+            XCTAssertEqual(musicRow.regions.filter { $0.region == .comments }.map(\.frame), [footer])
+            XCTAssertEqual(musicRow.regions.filter { $0.region == .reactions }.map(\.frame), [reactions])
+        }
 
-    func testEntryBudgetRejectsBeforeRegistering() throws {
-        var audio = drawn(kind: .file)
+        var empty = drawn(kind: .music)
+        let blank = text("")
+        empty.entries = [.init(suffix: "mn", text: .init(blank, drawingSize: blank.layoutSize, origin: .zero), placed: false)]
+        let rejectRegistry = LoomHostText(limit: 64, costLimit: 1 << 20)
+        guard case .unsupported = empty.admit(key: 3, prefix: "scope/3.1", palette: 9, registry: rejectRegistry, images: ChatLoomBubbleImages(limit: 16), shape: .masked, remainingEntries: 64, remainingCost: 1 << 20) else {
+            return XCTFail("expected unsupported")
+        }
+        var overBudget = drawn(kind: .file)
         let a = text("a")
-        audio.entries = [.init(suffix: "fd", text: .init(a, drawingSize: a.layoutSize, origin: .zero), placed: false),
-                         .init(suffix: "ff", text: .init(a, drawingSize: a.layoutSize, origin: .zero), placed: false)]
-        let registry = LoomHostText(limit: 64, costLimit: 1 << 20)
-        let admission = audio.admit(key: 3, prefix: "scope/3.1", palette: 9, registry: registry, images: ChatLoomBubbleImages(limit: 16),
-                                    shape: .masked, remainingEntries: 1, remainingCost: 1 << 20)
-        guard case .textRejected = admission else { return XCTFail("expected textRejected") }
-        XCTAssertEqual(registry.count, 0)
-    }
-
-    func testMutedThumbMatchesTheLegacySize() {
-        XCTAssertEqual(ChatLoomRoundVideo.mutedThumb.width, Int(30 * System.backingScale))
+        overBudget.entries = [.init(suffix: "fd", text: .init(a, drawingSize: a.layoutSize, origin: .zero), placed: false), .init(suffix: "ff", text: .init(a, drawingSize: a.layoutSize, origin: .zero), placed: false)]
+        guard case .textRejected = overBudget.admit(key: 3, prefix: "scope/3.1", palette: 9, registry: rejectRegistry, images: ChatLoomBubbleImages(limit: 16), shape: .masked, remainingEntries: 1, remainingCost: 1 << 20) else {
+            return XCTFail("expected textRejected")
+        }
+        XCTAssertEqual(rejectRegistry.count, 0)
     }
 }

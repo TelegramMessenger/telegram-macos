@@ -6,14 +6,6 @@ import InAppSettings
 @testable import InstantPageRendering
 
 final class InstantPageRightToLeftListTests: XCTestCase {
-    private func layout(_ blocks: [InstantPageBlock], rtl: Bool = false) -> InstantPageV2Layout {
-        let page = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: rtl, url: "", views: nil)
-        let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(content))
-        let theme = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
-        return layoutInstantPageV2(webpage: webpage, instantPage: page, boundingWidth: 320, horizontalInset: 0, theme: theme)
-    }
-
     private func markersAndLines(_ layout: InstantPageV2Layout) throws -> [(marker: CGRect, line: CGRect)] {
         let markers = layout.items.compactMap { item -> CGRect? in
             if case let .listMarker(marker) = item { return marker.frame }
@@ -36,7 +28,7 @@ final class InstantPageRightToLeftListTests: XCTestCase {
 
     func testHebrewBlockItemsPutTheirMarkersAndTextOnTheRight() throws {
         for ordered in [false, true] {
-            let pairs = try markersAndLines(layout([list(["שלום עולם", "פריט שני"], ordered: ordered)]))
+            let pairs = try markersAndLines(instantPageTestLayout([list(["שלום עולם", "פריט שני"], ordered: ordered)]))
             XCTAssertEqual(pairs.count, 2)
             for pair in pairs {
                 XCTAssertGreaterThanOrEqual(pair.marker.minX, pair.line.maxX)
@@ -47,7 +39,7 @@ final class InstantPageRightToLeftListTests: XCTestCase {
     }
 
     func testRightToLeftMessagesMirrorListsOfAnyText() throws {
-        let pairs = try markersAndLines(layout([list(["One", "Two"])], rtl: true))
+        let pairs = try markersAndLines(instantPageTestLayout([list(["One", "Two"])], rtl: true))
         XCTAssertEqual(pairs.count, 2)
         for pair in pairs {
             XCTAssertGreaterThanOrEqual(pair.marker.minX, pair.line.maxX)
@@ -56,13 +48,13 @@ final class InstantPageRightToLeftListTests: XCTestCase {
     }
 
     func testListsTakeTheirDirectionFromTheFirstLetter() throws {
-        let pairs = try markersAndLines(layout([list(["English note،", "Say שלום"])]))
+        let pairs = try markersAndLines(instantPageTestLayout([list(["English note،", "Say שלום"])]))
         XCTAssertEqual(pairs.count, 2)
         for pair in pairs {
             XCTAssertLessThanOrEqual(pair.marker.maxX, pair.line.minX)
             XCTAssertLessThan(pair.marker.minX, 40)
         }
-        let rightToLeft = try markersAndLines(layout([list(["1. שלום", "פריט"])]))
+        let rightToLeft = try markersAndLines(instantPageTestLayout([list(["1. שלום", "פריט"])]))
         XCTAssertEqual(rightToLeft.count, 2)
         for pair in rightToLeft {
             XCTAssertGreaterThan(pair.marker.minX, 280)
@@ -71,12 +63,56 @@ final class InstantPageRightToLeftListTests: XCTestCase {
 
     func testLeftToRightListsKeepTheirMarkersOnTheLeft() throws {
         for asBlocks in [true, false] {
-            let pairs = try markersAndLines(layout([list(["One", "Two"], asBlocks: asBlocks)]))
+            let pairs = try markersAndLines(instantPageTestLayout([list(["One", "Two"], asBlocks: asBlocks)]))
             XCTAssertEqual(pairs.count, 2)
             for pair in pairs {
                 XCTAssertLessThanOrEqual(pair.marker.maxX, pair.line.minX)
                 XCTAssertLessThan(pair.marker.minX, 40)
             }
+        }
+    }
+
+    func testOrderedListKeepsExplicitNumbersAndLegacyChecklistMarkers() {
+        let list = InstantPageBlock.list(items: [
+            .text(.plain("First"), "17", nil), .text(.plain("Blank number"), nil, nil),
+            .blocks([.paragraph(.plain("Legacy task"))], markdownTaskListCheckedNumber, nil),
+            .text(.plain("Explicit task"), markdownTaskListCheckedNumber, false)
+        ], ordered: true)
+        let markers = instantPageTestLayout([list]).items.compactMap { item -> String? in
+            guard case let .listMarker(marker) = item else { return nil }
+            switch marker.kind {
+            case .bullet: return "bullet"
+            case let .number(label): return label
+            case let .checklist(checked, _): return checked ? "checked" : "unchecked"
+            }
+        }
+        XCTAssertEqual(markers, ["17.", " ", "checked", "unchecked"])
+    }
+
+    func testBulletsCenterOnTheXHeightOfTheFirstLine() throws {
+        let nested: InstantPageBlock = .list(items: [.blocks([.paragraph(.plain("Child item"))], nil, nil)], ordered: false)
+        let block: InstantPageBlock = .list(items: [
+            .blocks([.paragraph(.plain("Short item"))], nil, nil),
+            .blocks([.paragraph(.plain("A long item that keeps going until it has to wrap onto a second line of the message bubble"))], nil, nil),
+            .blocks([.paragraph(.plain("短条目"))], nil, nil),
+            .blocks([.paragraph(.plain("Parent")), nested], nil, nil)
+        ], ordered: false)
+        let result = instantPageTestLayout([block])
+        let markers = result.items.compactMap { item -> CGRect? in
+            if case let .listMarker(marker) = item { return marker.frame }
+            return nil
+        }.sorted { $0.minY < $1.minY }
+        let texts = result.items.compactMap { item -> InstantPageV2TextItem? in
+            if case let .text(text) = item { return text }
+            return nil
+        }.sorted { $0.frame.minY < $1.frame.minY }
+        XCTAssertEqual(markers.count, 5)
+        XCTAssertEqual(texts.count, 5)
+        for (marker, text) in zip(markers, texts) {
+            let line = try XCTUnwrap(text.textItem.lines.first)
+            let font = try XCTUnwrap(text.textItem.text.span(at: line.range.location)?.font)
+            let baseline = text.frame.minY + line.frame.maxY
+            XCTAssertEqual(marker.midY, baseline - font.xHeight / 2.0, accuracy: 1.01)
         }
     }
 }

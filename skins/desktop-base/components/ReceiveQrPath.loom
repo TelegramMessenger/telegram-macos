@@ -1,0 +1,3 @@
+component ReceiveQrPath(path) {
+    Path(path).fill("#000000")
+}

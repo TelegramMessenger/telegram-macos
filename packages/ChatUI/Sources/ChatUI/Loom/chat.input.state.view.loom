@@ -1,10 +1,29 @@
-import chatInputState
+import text
 import "./chat.input.state.chrome.view.loom"
 
+func chatInputStateInk(s) {
+    let p = s.palette ?? [:]
+    let text = p.text ?? "text"
+    let secondary = p.secondary ?? "secondary"
+    let accent = p.accent ?? "accent"
+    let accentText = p.accentText ?? "accentText"
+    let pressed = accent + "@0.8"
+    let plain = s.mode == "plain"
+    return s.kind == "action" ? [...s, "weight": plain ? "regular" : "medium", "color": plain ? text : accentText, "accent": accent, "accentPressed": pressed]
+        : s.kind == "frozen" ? [...s, "titleColor": p.red ?? "red", "textColor": secondary]
+        : s.kind == "setup" ? [...s, "titleColor": text, "textColor": secondary, "track": secondary + "@0.2", "actionColor": accentText, "accent": accent, "accentPressed": pressed]
+        : s.kind == "block" || s.kind == "restricted" ? [...s, "color": secondary]
+        : s
+}
+
 component ChatInputStatePart(key, st) {
-    let s = st.s
-    if s.chrome {
-        ChatInputStateChrome(key: key, c: s.chrome) {
+    let s = chatInputStateInk(st.s)
+    if s.chrome && st.flat {
+        ChatInputStateFlatChrome(key: key, c: s.kind == "action" ? [...s.chrome, "label": s.title, "role": "button"] : s.chrome, pending: s.pending == true) {
+            ChatInputStateContent(key: key, s: s.kind == "action" ? [...s, "mode": "flat", "color": "accent", "w": s.chrome.pw, "h": s.chrome.ph] : s, pressed: false)
+        }
+    } else if s.chrome {
+        ChatInputStateChrome(key: key, c: s.chrome, pending: s.pending == true) {
             ChatInputStateContent(key: key, s: s, pressed: false)
         }
     } else {
@@ -12,141 +31,47 @@ component ChatInputStatePart(key, st) {
     }
 }
 
+func stateActionFont(mode) = ["style": "chatInputStateAction", "size": 14, "weight": mode == "plain" ? "regular" : "medium"]
+func stateActionTitleSize(title, mode) = text.measure(title, stateActionFont(mode))
+func stateActionContainer(title, mode, width, height) {
+    let w = stateActionTitleSize(title, mode)[0] + 80 + (mode == "accent" ? 80 : 0)
+    return mode == "bot" ? [10, 0, width - 20, height] : [(width - w) / 2, 0, w, height]
+}
+
+let setupTitleFont = ["style": "chatInputSetupTitle", "weight": "medium"]
+let setupTextFont = ["style": "chatInputSetupText", "size": 11]
+
+func setupTextGeometry(s, width, titleH, room) {
+    let twoLines = text.measure(s.text, setupTextFont, width, 2)[1]
+    return titleH + 2 + twoLines + (s.progress ? 9 : 0) <= room ? ["lines": 2, "textH": twoLines] : ["lines": 1, "textH": text.measure(s.text, setupTextFont, width, 1)[1]]
+}
+
+func setupGeometry(s) {
+    let action = text.measure(s.action, setupTitleFont)
+    let bw = action[0] + 28
+    let bx = s.w - 12 - bw
+    let width = max(40, bx - 32)
+    let titleH = text.measure(s.title, setupTitleFont, width, 1)[1]
+    let progress = s.progress == true || s.fraction != nil
+    let copy = setupTextGeometry([...s, "progress": progress], width, titleH, s.h - 14)
+    return ["progress": progress, "motion": ["duration": s.animated == true ? 0.3 : 0, "curve": "easeOut"], "bw": bw, "bx": bx, "textW": width, "titleH": titleH, "textH": copy.textH, "lines": copy.lines,
+            "fillW": max(3, width * clamp(s.fraction ?? 0, 0, 1)), "actionW": action[0], "actionH": action[1]]
+}
+
+func stateActionModel(s) {
+    let size = stateActionTitleSize(s.title, s.mode)
+    return [...s, "titleWidth": size[0], "titleHeight": size[1]]
+}
+
+func stateNoticeModel(s) = [...s, "maxW": max(0, s.w - 56)]
+
+func stateFrozenModel(s) = [...s, "maxW": max(0, s.w - 40), "title": s.title ?? l10n("FreezeAccount.Title"), "details": s.details ?? l10n("FreezeAccount.ClickDetails")]
+
+func stateBarModel(s) = s.kind == "action" ? stateActionModel(s)
+    : s.kind == "setup" ? [...s, ...setupGeometry(s)]
+    : s.kind == "frozen" ? stateFrozenModel(s)
+    : s.kind == "block" || s.kind == "restricted" ? stateNoticeModel(s) : s
+
 component ChatInputStateContent(key, s, pressed) {
-    let idp = key == "" ? "" : key + "."
-    ZStack(alignment: .topLeading) {
-        if s.kind == "action" {
-            if s.mode == "accent" {
-                if s.chrome {
-                    ZStack {}
-                        .frame(width: s.cw - 4, height: s.ch - 4)
-                        .background(s.accent)
-                        .cornerRadius((s.ch - 4) / 2, curve: "continuous")
-                        .pressColor(s.accentPressed)
-                        .pressOpacity(1)
-                        .margin(leading: s.cx + 2, top: 2)
-                        .accessibility(role: "none")
-                        .onTap { chatInputState.action() }
-                        .id(idp + "accent")
-                } else {
-                    Rect()
-                        .frame(width: s.cw - 4, height: s.ch - 4)
-                        .margin(leading: s.cx + 2, top: 2)
-                        .cornerRadius((s.ch - 4) / 2, curve: "continuous")
-                        .fill(pressed ? s.accentPressed : s.accent)
-                        .id(idp + "accent")
-                }
-            }
-            if s.mode == "bot" {
-                Glare(radius: s.ch / 2)
-                    .frame(width: s.cw, height: s.ch)
-                    .margin(leading: s.cx)
-                    .id(idp + "shimmer")
-            }
-            for k in [s.key] key k {
-                Text(s.title)
-                    .font(size: 14, weight: s.weight)
-                    .color(s.color)
-                    .lineLimit(1)
-                    .frame(maxWidth: s.tw)
-                    .margin(leading: s.x, top: s.y)
-                    .transition("fade+blur8/0.2|fade+blur8/0.2")
-                    .animation(duration: 0.2, curve: "easeInOut")
-                    .accessibility(s.title, role: "button")
-                    .onTap { chatInputState.action() }
-                    .id(idp + "title." + str(k))
-            }
-        } else if s.kind == "block" {
-            ZStack {
-                Text(s.text)
-                    .font(size: 13)
-                    .color(s.color)
-                    .markdown(["weight": "medium", "color": s.color, "link": "medium"])
-                    .textAlign(.center)
-                    .frame(maxWidth: s.maxW)
-                    .onLink { chatInputState.link(url) }
-                    .id(idp + "block")
-            }
-                .pixelCenter("round")
-                .frame(width: s.w, height: s.h)
-        } else if s.kind == "restricted" {
-            ZStack {
-                Text(s.text)
-                    .font(size: 13)
-                    .color(s.color)
-                    .textAlign(.center)
-                    .frame(maxWidth: s.maxW)
-                    .id(idp + "restricted")
-            }
-                .pixelCenter("round")
-                .frame(width: s.w, height: s.h)
-        } else if s.kind == "frozen" {
-            ZStack {
-                Text(spans: s.spans)
-                    .font(size: 13)
-                    .textAlign(.center)
-                    .frame(maxWidth: s.maxW)
-                    .accessibility(s.label, role: "button")
-                    .onTap { chatInputState.action() }
-                    .id(idp + "frozen")
-            }
-                .pixelCenter("round")
-                .frame(width: s.w, height: s.h)
-        } else if s.kind == "setup" {
-            for k in [s.key] key k {
-                ZStack(alignment: .topLeading) {
-                    Text(s.title)
-                        .font(size: 13, weight: .medium)
-                        .color(s.titleColor)
-                        .lineLimit(1)
-                        .frame(maxWidth: s.textW)
-                        .margin(leading: 16, top: s.titleY)
-                        .id(idp + "setupTitle")
-                    Text(s.text)
-                        .font(size: 11)
-                        .color(s.textColor)
-                        .lineLimit(s.lines)
-                        .frame(maxWidth: s.textW)
-                        .margin(leading: 16, top: s.textY)
-                        .id(idp + "setupText")
-                }
-                    .frame(width: s.w, height: s.h)
-                    .transition("fade|")
-                    .animation(duration: 0.2, curve: "easeOut")
-                    .id(idp + "setupCopy." + str(k))
-            }
-            if s.progress {
-                Rect()
-                    .frame(width: s.textW, height: 3)
-                    .margin(leading: 16, top: s.trackY)
-                    .cornerRadius(1.5)
-                    .fill(s.track)
-                    .id(idp + "setupTrack")
-                Rect()
-                    .frame(width: s.fillW, height: 3)
-                    .margin(leading: 16, top: s.trackY)
-                    .cornerRadius(1.5)
-                    .fill(s.accent)
-                    .animation(s.motion)
-                    .id(idp + "setupFill")
-            }
-            ZStack(alignment: .topLeading) {
-                Text(s.action)
-                    .font(size: 13, weight: .medium)
-                    .color(s.actionColor)
-                    .lineLimit(1)
-                    .margin(leading: s.actionX, top: s.actionY)
-            }
-                .frame(width: s.bw, height: 30)
-                .background(s.accent)
-                .cornerRadius(15)
-                .pressColor(s.accentPressed)
-                .pressScale(1.03)
-                .margin(leading: s.bx, top: s.by)
-                .accessibility(s.action, role: "button")
-                .onTap { chatInputState.action() }
-                .id(idp + "setupButton")
-        }
-    }
-        .frame(width: s.w, height: s.h)
+    ChatInputStateBar(key: key, s: stateBarModel(s), pressed: pressed)
 }

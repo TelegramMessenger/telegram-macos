@@ -1,6 +1,9 @@
+import InputDataUI; import ChatCore
 import Cocoa
-import TGUIKit
+import LoomAppKit
+import InputView
 import TelegramCore
+import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import InputTextView
@@ -9,83 +12,7 @@ import LoomUI
 import InlineStickerLayer
 
 final class PeerInfoSectionTextItem: PeerInfoRowItem {
-    private let originalSource: NSAttributedString
-    private(set) var source: NSAttributedString
-    private(set) var profileAppearance: PeerInfoCardAppearance?
-    private var content: LoomCaptionContent
-    private(set) var layout: LoomHostTextLayout?
-    private(set) var codeHeaders: [TextAndLabelItem.CodeHeader] = []
-
-    static func make(_ size: NSSize, stableId: AnyHashable, text: PeerInfoRowTextType, viewType: PeerInfoViewType,
-                     textColor: NSColor = theme.colors.listGrayText) -> PeerInfoSectionTextItem {
-        let fontSize: CGFloat = 11.5
-        let source: NSMutableAttributedString
-        switch text {
-        case let .plain(value):
-            source = NSMutableAttributedString(string: value, attributes: [.font: NSFont.normal(fontSize), .foregroundColor: textColor])
-        case let .attributed(value):
-            source = NSMutableAttributedString(attributedString: value)
-        case let .markdown(value, action):
-            let font = NSFont.normal(fontSize)
-            let attributes = MarkdownAttributes(
-                body: MarkdownAttributeSet(font: font, textColor: textColor),
-                bold: MarkdownAttributeSet(font: .bold(fontSize), textColor: textColor),
-                link: MarkdownAttributeSet(font: font, textColor: theme.colors.link),
-                linkAttribute: { (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink($0, action)) }
-            )
-            source = NSMutableAttributedString(attributedString: parseMarkdownIntoAttributedString(value, attributes: attributes))
-        }
-        source.detectBoldColorInString(with: .bold(fontSize))
-        return PeerInfoSectionTextItem(size, stableId: stableId, source: source, viewType: viewType, inset: NSEdgeInsets(left: 20, right: 20, top: 4, bottom: 2))
-    }
-
-    static func make(_ size: NSSize, stableId: AnyHashable, text: String, viewType: PeerInfoViewType,
-                     textColor: NSColor = theme.colors.listGrayText) -> PeerInfoSectionTextItem {
-        let fontSize: CGFloat = 11.5
-        let source = NSMutableAttributedString(string: text, attributes: [.font: NSFont.normal(fontSize), .foregroundColor: textColor])
-        source.detectBoldColorInString(with: .medium(fontSize))
-        return PeerInfoSectionTextItem(size, stableId: stableId, source: source, viewType: viewType, inset: NSEdgeInsets(left: 20, right: 20))
-    }
-
-    private static func makeContent(_ source: NSAttributedString) -> LoomCaptionContent {
-        let linked = NSMutableAttributedString(attributedString: source)
-        source.enumerateAttribute(TextInputAttributes.formattedDate, in: source.range) { value, range, _ in
-            if let value { linked.addAttribute(.link, value: value, range: range) }
-        }
-        return LoomCaptionContent(linked)
-    }
-
-    private init(_ size: NSSize, stableId: AnyHashable, source: NSAttributedString, viewType: PeerInfoViewType, inset: NSEdgeInsets) {
-        let copy = NSAttributedString(attributedString: source)
-        originalSource = copy
-        self.source = copy
-        content = Self.makeContent(copy)
-        super.init(size, height: 0, stableId: stableId, viewType: viewType, inset: inset)
-    }
-
-    func updateProfileText(_ appearance: PeerInfoCardAppearance?) {
-        guard profileAppearance != appearance else { return }
-        profileAppearance = appearance
-        let next: NSAttributedString
-        if let appearance {
-            let colored = NSMutableAttributedString(attributedString: originalSource)
-            let full = NSRange(location: 0, length: colored.length)
-            colored.addAttribute(.foregroundColor, value: appearance.label, range: full)
-            colored.enumerateAttribute(.link, in: full) { value, range, _ in
-                if value != nil {
-                    colored.addAttribute(.foregroundColor, value: NSColor.white, range: range)
-                }
-            }
-            next = colored
-        } else {
-            next = originalSource
-        }
-        source = next
-        content = Self.makeContent(next)
-        if width > 0 {
-            _ = makeSize(width, oldWidth: width)
-        }
-    }
+    var layout: LoomHostTextLayout?
 
     var textWidth: CGFloat {
         let inner = viewType.innerInset
@@ -93,83 +20,182 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
     }
 
     override var height: CGFloat {
-        let inner = viewType.innerInset
-        return (layout?.size.height ?? 0) + inset.top + inset.bottom + inner.top + inner.bottom
+        let inner = viewType.innerInset, stacked = viewType == .textBottomItem && LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1
+        return (layout?.size.height ?? 0) + (stacked ? 22 : inset.top + inset.bottom + inner.top + inner.bottom)
+    }
+
+    static func captionText(_ text: PeerInfoRowTextType, textColor: NSColor, usesMediumEmphasis: Bool = false) -> PeerInfoRowText {
+        let fontSize: CGFloat = 11.5
+        let font = NSFont.normal(fontSize)
+        let emphasis: NSFont = usesMediumEmphasis ? .medium(fontSize) : .bold(fontSize)
+        switch text {
+        case let .plain(value):
+            return PeerInfoRowText(spans: LoomCaptionSpans.emphasized([.init(value, font: font, color: textColor)], font: emphasis))
+        case let .markdown(value, action):
+            var spans: [LoomCoreTextBackend.Label.Span] = []
+            LoomMarkdown.forEachLinkRun(value, keepUnmatchedBrackets: false) { run, target in
+                var span = LoomCoreTextBackend.Label.Span(run, font: font, color: target == nil ? textColor : theme.colors.link)
+                span.linkValue = target.map { LinkHooks.shared.callbackLink($0, action) }
+                spans.append(span)
+            }
+            return PeerInfoRowText(spans: LoomCaptionSpans.emphasized(spans, font: emphasis))
+        case let .spans(spans):
+            return PeerInfoRowText(spans: LoomCaptionSpans.emphasized(spans, font: emphasis))
+        case let .text(value):
+            return value.emphasized(emphasis)
+        }
+    }
+    typealias CodeHeader = (frame: CGRect, text: String)
+
+    private let originalText: PeerInfoRowText
+    private(set) var text: PeerInfoRowText
+    private(set) var profileAppearance: PeerInfoCardAppearance?
+    private var content: LoomCaptionContent
+    private(set) var codeHeaders: [CodeHeader] = []
+
+    static func make(_ size: NSSize, stableId: AnyHashable, text: PeerInfoRowTextType, viewType: PeerInfoViewType,
+                     textColor: NSColor = theme.colors.listGrayText) -> PeerInfoSectionTextItem {
+        return PeerInfoSectionTextItem(size, stableId: stableId, text: captionText(text, textColor: textColor), viewType: viewType, inset: NSEdgeInsets(left: 20, right: 20, top: 4, bottom: 2))
+    }
+
+    static func make(_ size: NSSize, stableId: AnyHashable, text: String, viewType: PeerInfoViewType,
+                     textColor: NSColor = theme.colors.listGrayText) -> PeerInfoSectionTextItem {
+        return PeerInfoSectionTextItem(size, stableId: stableId, text: captionText(.plain(text), textColor: textColor, usesMediumEmphasis: true), viewType: viewType, inset: NSEdgeInsets(left: 20, right: 20))
+    }
+
+    private init(_ size: NSSize, stableId: AnyHashable, text: PeerInfoRowText, viewType: PeerInfoViewType, inset: NSEdgeInsets) {
+        originalText = text
+        self.text = text
+        content = text.content
+        super.init(size, height: 0, stableId: stableId, viewType: viewType, inset: inset)
+    }
+
+    func updateProfileText(_ appearance: PeerInfoCardAppearance?) {
+        guard profileAppearance != appearance else { return }
+        profileAppearance = appearance
+        text = appearance.map { originalText.recolored($0.label, links: .white) } ?? originalText
+        content = text.content
+        if width > 0 {
+            _ = makeSize(width, oldWidth: width)
+        }
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
         let result = super.makeSize(width, oldWidth: oldWidth)
         let shape = content.measure(width: textWidth, lineLimit: nil)
-        let measured = TextAndLabelItem.makeValueLayout(content, shape: shape, collapsed: false, usesNativeSpoilerBounds: true)
+        let measured = Self.makeValueLayout(content, shape: shape)
         layout = measured.layout
         codeHeaders = measured.codeHeaders
         return result
     }
 
     var linkValues: [Any] { content.links.map(\.value) }
-    var shapedSource: NSAttributedString { content.shaped }
+    var shaped: LoomCoreTextBackend.Label { content.shaped }
+    var spokenText: String { content.spokenText }
 
     func copyCode(_ index: Int, interactions: TextViewInteractions, from control: NSView?) {
-        let write = interactions.copyToClipboard ?? { text in
-            _ = interactions.copyAttributedString(NSAttributedString(string: text))
+        guard codeHeaders.indices.contains(index), let window = control?.window as? Window else { return }
+        (interactions.copyToClipboard ?? { Platform.current.pasteboard.copy($0) })(codeHeaders[index].text)
+        LoomAppUI.toast(L.share.linkCopied, for: window)
+    }
+
+    static func makeValueLayout(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape) -> (layout: LoomHostTextLayout?, codeHeaders: [CodeHeader]) {
+        let caption = LoomCaptionSurface.Presentation()
+        caption.spoilersVisible = true
+        let surface = LoomCaptionSurface(content: content, shape: shape, presentation: caption,
+                                         usesNativeBlockArtwork: true, includesLinks: true)
+        guard let hosted = surface.hosted else { return (nil, []) }
+        let size = hosted.size
+        let bounds = CGRect(origin: .zero, size: size)
+        let spoilerBounds = CGRect(x: 0, y: 0, width: size.width + 4, height: size.height + 6)
+        let headers: [CodeHeader] = surface.codeHeaders.compactMap { header in
+            let frame = header.rect.intersection(bounds)
+            guard !frame.isEmpty else { return nil }
+            return (frame, content.codeText(from: header.firstLine))
         }
-        TextAndLabelItem.copyCode(index, headers: codeHeaders, write: write, from: control)
+        let spoilerRanges = shape.lines.flatMap { line in
+            content.spoilers.compactMap { $0.intersection(line.range) }
+        }
+        let spoilers = zip(spoilerRanges, surface.spoilerRects).compactMap { range, rect -> (range: NSRange, rect: CGRect)? in
+            return rect.isEmpty ? nil : (range, rect)
+        }
+        let layout = LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins,
+            size: size, lineHeight: hosted.lineHeight, string: content.shaped.string, paletteIdentity: 0, supported: true,
+            links: hosted.links, fills: hosted.fills,
+            spoilers: spoilers, decoration: hosted.decoration, spoilerMaskBounds: spoilerBounds)
+        let emojis: [(range: NSRange, id: String, rect: CGRect)] = content.marks.compactMap { mark in
+            guard let id = InlineStickerItem.loomEmojiId(mark.value),
+                  let rect = layout?.embeddedRect(for: mark.range), rect.width > 10 else { return nil }
+            return (mark.range, id, rect)
+        }
+        guard let layout, !emojis.isEmpty else { return (layout, headers) }
+        let marked = LoomHostTextLayout(lines: layout.lines, origins: layout.origins, size: layout.size, lineHeight: layout.lineHeight,
+                                        string: content.shaped.string, paletteIdentity: 0, supported: true, links: layout.links,
+                                        fills: layout.fills, spoilers: spoilers, emojis: emojis,
+                                        decoration: layout.decoration, spoilerMaskBounds: spoilerBounds)
+        return (marked, headers)
     }
 }
 
-enum PeerInfoActionText {
-    private static let valueBackgroundPrefix = "peerEditValueBackground:"
+enum PeerInfoProfileTextRow {
+    static func username<Context: AccountContextProtocol>(_ size: NSSize, stableId: Int, addresses: [UserInfoAddress],
+                                                           viewType: PeerInfoViewType, arguments: PeerInfoArguments<Context>,
+                                                           share: ((String) -> Void)? = nil) -> TextAndLabelItem {
+        let names = Value.list(addresses.map { .string($0.username) })
+        let plan = PeerInfoRowPolicy.record("username", ["usernames": names, "share": .bool(share != nil), "sidebar": .bool(arguments.sidebar), "prefix": .string(arguments.context.meUrlPrefix)])
+        let link = plan["primary"]?.asString ?? ""
+        let interactions = TextViewInteractions()
+        interactions.processURL = { link in
+            guard let value = (link as? ChatHistoryInAppLinkValue)?.link else { return }
+            let action = PeerInfoRowPolicy.record("usernameAction", ["usernames": names, "link": .string(value)])
+            if action["fragment"] == .bool(true), let username = action["username"]?.asString {
+                arguments.openFragment(.username(username, isMain: action["main"] == .bool(true)))
+            } else {
+                arguments.copy(value)
+            }
+        }
+        interactions.localizeLinkCopy = LinkHooks.shared.globalLinkExecutor().localizeLinkCopy
 
-    static func titleSource(_ row: PeerInfoActionRowItem) -> NSAttributedString {
-        NSAttributedString.initialize(string: row.name,
-            color: row.enabled ? row.nameStyle.foregroundColor : theme.colors.grayText, font: row.nameStyle.font)
+        return TextAndLabelItem(size, stableId: stableId,
+                                label: plan["label"]?.asString ?? "", copyMenuText: plan["copyTitle"]?.asString ?? "",
+                                labelColor: theme.colors.text, text: plan["text"]?.asString ?? "", context: arguments.context,
+                                viewType: viewType, profileStyle: true, profileShowsCopyButton: plan["copyButton"] == .bool(true), detectLinks: true,
+                                isTextSelectable: plan["selectable"] == .bool(true),
+                                callback: { share?(link) }, selectFullWord: plan["selectWhole"] == .bool(true), _copyToClipboard: { arguments.copy(link) },
+                                linkInteractions: interactions, qrCode: { arguments.openQrStudio(from: $0) })
     }
 
-    static func valueBackgroundName(_ color: NSColor) -> String {
-        valueBackgroundPrefix + PeerInfoLoomRowsItem.hex(color)
+    static func peerId<Context: AccountContextProtocol>(_ size: NSSize, stableId: Int, value: String,
+                                                        viewType: PeerInfoViewType, arguments: PeerInfoArguments<Context>) -> TextAndLabelItem {
+        TextAndLabelItem(size, stableId: stableId, label: "PEER ID", copyMenuText: L.text.copyText, text: value,
+                         context: arguments.context, viewType: viewType, profileStyle: true, _copyToClipboard: { arguments.copy(value) })
     }
 
-    static func valueBackgroundImage(_ name: String) -> CGImage? {
-        guard name.hasPrefix(valueBackgroundPrefix),
-              case let .rgba(color)? = ColorRef(string: String(name.dropFirst(valueBackgroundPrefix.count))) else { return nil }
-        return generateImage(CGSize(width: 1, height: 1), contextGenerator: { size, context in
-            let bounds = CGRect(origin: .zero, size: size)
-            context.clear(bounds)
-            context.setFillColor(LoomTheme.rgb(color >> 8, CGFloat(color & 0xff) / 255))
-            context.fill(bounds)
-        }, scale: 1)
+    static func verification(_ size: NSSize, stableId: Int, value: PeerVerification?, fallback: @autoclosure () -> String,
+                             viewType: PeerInfoViewType) -> PeerInfoSectionTextItem {
+        let description = value?.description ?? fallback()
+        let color = theme.colors.listGrayText
+        var spans = LoomCoreTextBackend.Label.SpanText()
+        let icon = spans.append(clown, font: .normal(.text), color: value == nil ? nil : color)
+        spans.append(" " + description, font: .normal(.text), color: color)
+        let item = value.map { InlineStickerItem(source: .attribute(.init(fileId: $0.iconFileId, file: nil, emoji: clown))) }
+            ?? .bundled(name: "Icon_Verified_Telegram", color: theme.colors.grayIcon, resize: false)
+        var formats: [(range: NSRange, format: LoomCaptionSpans.Format)] = [(icon, .embedded(item))]
+        for link in ChatHistoryLink.linkValues(in: spans.string, type: [.Url]) {
+            spans.update(link.range) { $0.color = color }
+            formats.append((link.range, .link(link.value)))
+        }
+        return PeerInfoSectionTextItem.make(size, stableId: stableId, text: .text(PeerInfoRowText(LoomCaptionSpans(spans: spans.spans, formats: formats))), viewType: viewType)
     }
 }
+
 
 final class PeerInfoProfileRowText {
     private struct Label {
-        let source: NSAttributedString
+        let source: LoomCoreTextBackend.Label
         let width: CGFloat
         let size: CGSize
         let spans: Value
-
-        func record(x: CGFloat, y: CGFloat, tint: String? = nil) -> Value {
-            var fields: LoomRecord = [
-                "text": .string(source.string), "spans": spans,
-                "x": .double(x), "y": .double(y), "width": .double(size.width), "height": .double(size.height),
-            ]
-            fields["tint"] = tint.map(Value.string)
-            return .record(fields)
-        }
-    }
-
-    private struct HoursLabel {
-        let caption: PeerInfoHoursCaption
-        let width: CGFloat?
-        let color: NSColor
-        let spans: Value
-    }
-
-    private struct HoursZoneExit {
-        let id: Int
-        let row: AnyHashable
-        let registration: String?
-        let value: Value
     }
 
     let registry: LoomHostText
@@ -188,295 +214,67 @@ final class PeerInfoProfileRowText {
         registry.unregister(prefix + id)
     }
     private var sectionSelections: [String: (row: AnyHashable, source: String, range: NSRange)] = [:]
-    private var hoursLabels: [String: HoursLabel] = [:]
-    private var mountedHours: Set<AnyHashable> = []
-    private var hoursZones: [AnyHashable: Int] = [:]
-    private var hoursZoneExits: [HoursZoneExit] = []
-    private var nextHoursZoneID = 0
     private var labels: [String: Label] = [:]
-    private var warningLabel: (row: UnofficialWarningItem, width: CGFloat, colored: Bool, spans: Value)?
 
-    func warningSpans(_ row: UnofficialWarningItem, layout: LoomHostTextLayout, colored: Bool) -> Value {
-        if let previous = warningLabel, previous.row === row, previous.width == row.blockWidth, previous.colored == colored {
+    func infoSpans(_ id: String, row: PeerInfoSectionTextItem, layout: LoomHostTextLayout?) -> Value? {
+        guard let layout else {
+            hostUnregister(id)
+            labels[id] = nil
+            sectionSelections[id] = nil
+            return nil
+        }
+        let source = row.shaped
+        let string = layout.string as String
+        if let selection = sectionSelections[id], selection.row != row.stableId || selection.source != string {
+            sectionSelections[id] = nil
+        }
+        if let previous = labels[id], previous.width == row.textWidth, previous.size == layout.size, previous.source == source {
             return previous.spans
         }
-        let id = "warning/caption"
         let generation = hostRegister(id, layout.withFixedColors())
-        let spans = LoomHostText.spans(id: prefix + id, generation: generation, text: layout.string as String)
-        warningLabel = (row, row.blockWidth, colored, spans)
-        return spans
-    }
-
-    func clearWarning() {
-        if warningLabel != nil {
-            hostUnregister("warning/caption")
-            warningLabel = nil
-        }
-    }
-
-    func infoSpans(_ id: String, source: NSAttributedString, shapedSource: NSAttributedString? = nil,
-                   layout: LoomHostTextLayout?, width: CGFloat,
-                   links: [(range: NSRange, target: String)]? = nil) -> Value? {
-        guard let layout else { return nil }
-        if let previous = labels[id], previous.width == width, previous.size == layout.size, previous.source.isEqual(to: source) {
-            return previous.spans
-        }
-        let hosted: LoomHostTextLayout
-        if let links, let shapedSource {
-            guard let updated = LoomHostTextLayout(lines: layout.lines, origins: layout.origins, size: layout.size,
-                lineHeight: layout.lineHeight, string: shapedSource, paletteIdentity: 0, supported: true, links: links,
-                fills: layout.fills, spoilers: layout.spoilers, spoilerColor: layout.spoilerColor, emojis: layout.emojis,
-                decoration: layout.decoration, spoilerMaskBounds: layout.spoilerMaskBounds) else { return nil }
-            hosted = updated
-        } else {
-            hosted = layout
-        }
-        let generation = hostRegister(id, hosted.withFixedColors())
-        let spans = LoomHostText.spans(id: prefix + id, generation: generation, text: source.string)
-        labels[id] = Label(source: source, width: width, size: layout.size, spans: spans)
+        let spans = LoomHostText.spans(id: prefix + id, generation: generation, text: string)
+        labels[id] = Label(source: source, width: row.textWidth, size: layout.size, spans: spans)
         return spans
     }
 
     func keepInfoLabels(_ active: Set<String>) {
-        for id in labels.keys.filter({ $0.hasPrefix("info-text/") && !active.contains($0) }) {
+        for id in labels.keys.filter({ !active.contains($0) }) {
             hostUnregister(id)
             labels.removeValue(forKey: id)
-            sectionSelections.removeValue(forKey: id)
+        }
+        sectionSelections = sectionSelections.filter { active.contains($0.key) }
+    }
+
+    func selectedText(_ row: PeerInfoSectionTextItem, index: Int, proposed: NSRange?) -> ChatTextCopy? {
+        selectedText(row, id: "info-text/\(index)/section", source: row.text.string, proposed: proposed, copy: row.text.selection)
+    }
+
+    func trackFooter(_ row: PeerInfoEditFooterItem) {
+        let id = row.kind.rawValue
+        if let selection = sectionSelections[id], selection.row != row.stableId || selection.source != row.text.string {
+            sectionSelections[id] = nil
         }
     }
 
-    func selectedSectionText(_ item: PeerInfoSectionTextItem, index: Int,
-                             proposed: NSRange?) -> (range: NSRange, text: NSAttributedString)? {
-        let id = "info-text/\(index)/section"
+    func selectedText(_ row: PeerInfoEditFooterItem, proposed: NSRange?) -> ChatTextCopy? {
+        selectedText(row, id: row.kind.rawValue, source: row.text.string, proposed: proposed, copy: row.selectionText)
+    }
+
+    private func selectedText(_ row: PeerInfoRowItem, id: String, source: String, proposed: NSRange?,
+                      copy: (NSRange) -> ChatTextCopy?) -> ChatTextCopy? {
         let retained = sectionSelections[id].flatMap { selection in
-            selection.row == item.stableId && selection.source == item.source.string ? selection.range : nil
+            selection.row == row.stableId && selection.source == source ? selection.range : nil
         }
-        guard let range = retained ?? proposed, range.location >= 0, range.location < item.source.length,
-              range.length > 0, range.length <= item.source.length - range.location else { return nil }
-        sectionSelections[id] = (item.stableId, item.source.string, range)
-        return (range, item.source.attributedSubstring(from: range))
-    }
-
-    func reconcileSectionSelection(_ item: PeerInfoSectionTextItem, id: String) {
-        if let selection = sectionSelections[id], selection.row != item.stableId || selection.source != item.source.string {
-            sectionSelections.removeValue(forKey: id)
-        }
-    }
-
-    func communityRecords(title: String, subtitle: String, width: CGFloat, height: CGFloat, x: CGFloat, scale: CGFloat) -> (title: Value, subtitle: Value) {
-        let title = label("community/title", text: title, color: theme.colors.text, font: .medium(.text), width: width)
-        let subtitle = label("community/subtitle", text: subtitle, color: theme.colors.grayText, font: .normal(.text), width: width)
-        let y = floorToScreenPixels(scale, (height - title.size.height - subtitle.size.height - 2) / 2)
-        return (title.record(x: x, y: y), subtitle.record(x: x, y: y + title.size.height + 2))
-    }
-
-    func personalChannelRecords(header: String, subscribers: String?, width: CGFloat, insets: NSEdgeInsets, color: NSColor) -> (header: Value, subscribers: Value) {
-        let count = label("personal-channel/subscribers", text: subscribers ?? "", color: color, font: .normal(.small), width: max(1, width / 2 - 16))
-        let title = label("personal-channel/header", text: header, color: color, font: .normal(11.5),
-                          width: max(1, width - 40 - count.size.width))
-        return (title.record(x: insets.left, y: 4),
-                subscribers.map { _ in count.record(x: width - insets.right - count.size.width, y: 4) } ?? .null)
-    }
-
-    func personalChannelCardText(_ row: PersonalChannelRowItem, ink: PeerInfoCardAppearance?) -> (title: Value, date: Value, preview: Value, titleSize: CGSize) {
-        let colored = ink != nil
-        let origin = PersonalChannelRowItem.titleOrigin
-        let title = label("personal-channel/title", text: row.title, color: colored ? .white : row.titleColor,
-                          font: row.titleFont, width: row.titleWidth(colored: colored))
-        let date: Value
-        if let value = row.date {
-            let width = colored ? max(1, row.blockWidth / 2) : .greatestFiniteMagnitude
-            let caption = label("personal-channel/date", text: value, color: ink?.label ?? row.dateColor, font: row.dateFont, width: width)
-            date = caption.record(x: row.blockWidth - caption.size.width - 14, y: origin.y)
-        } else {
-            let id = "personal-channel/date"
-            if labels.removeValue(forKey: id) != nil { hostUnregister(id) }
-            date = .null
-        }
-        let preview = personalChannelPreview(row, ink: ink, y: origin.y + title.size.height + 3)
-        return (title.record(x: origin.x, y: origin.y), date, preview, title.size)
-    }
-
-    private func personalChannelPreview(_ row: PersonalChannelRowItem, ink: PeerInfoCardAppearance?, y: CGFloat) -> Value {
-        let id = "personal-channel/preview"
-        let source = PeerInfoLoomRowsItem.personalChannelPreviewSource(row, ink: ink)
-        let width = max(ink == nil ? .leastNormalMagnitude : 1, row.blockWidth - 80)
-        let label: Label
-        if let previous = labels[id], previous.width == width, previous.source.isEqual(to: source) {
-            label = previous
-        } else if let layout = Self.personalChannelPreviewLayout(source, width: width) {
-            let generation = hostRegister(id, layout.withFixedColors())
-            let spans = LoomHostText.spans(id: prefix + id, generation: generation, text: source.string)
-            label = Label(source: source, width: width, size: layout.size, spans: spans)
-            labels[id] = label
-        } else {
-            if labels.removeValue(forKey: id) != nil { hostUnregister(id) }
-            return .null
-        }
-        let tint = PeerInfoLoomRowsItem.hex(PeerInfoLoomRowsItem.inlineStickerTextColor(source))
-        return label.record(x: PersonalChannelRowItem.titleOrigin.x, y: y, tint: tint)
-    }
-
-    static func personalChannelPreviewLayout(_ source: NSAttributedString, width: CGFloat) -> LoomHostTextLayout? {
-        guard source.length > 0 else { return nil }
-        let content = LoomCaptionContent(source)
-        let shape = TextSystem.shapeAttributedParagraph(content.shaped, width: width, lineLimit: 2,
-                                                        blocks: content.blocks, defaultFont: .normal(.text))
-        let surface = LoomCaptionSurface(content: content, shape: shape, presentation: .init(),
-                                         usesNativeBlockArtwork: true, includesLinks: false)
-        guard let hosted = surface.hosted else { return nil }
-        let emojis: [(range: NSRange, id: String, rect: CGRect)] = content.marks.compactMap { mark in
-            guard let id = InlineStickerItem.loomEmojiId(mark.value),
-                  let rect = hosted.embeddedRect(for: mark.range), rect.width > 10 else { return nil }
-            return (mark.range, id, rect)
-        }
-        if emojis.isEmpty { return hosted }
-        return LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins, size: hosted.size, lineHeight: hosted.lineHeight,
-                                  string: content.shaped, paletteIdentity: 0, supported: true, fills: hosted.fills,
-                                  emojis: emojis, decoration: hosted.decoration)
-    }
-
-    func resizePersonalChannelRecords(header: String, subscribers: String?, width: CGFloat, insets: NSEdgeInsets, color: NSColor) -> (header: Value, subscribers: Value) {
-        guard let title = labels["personal-channel/header"], let count = labels["personal-channel/subscribers"],
-              title.size.width + count.size.width + 40 <= width else {
-            return personalChannelRecords(header: header, subscribers: subscribers, width: width, insets: insets, color: color)
-        }
-        return (title.record(x: insets.left, y: 4),
-                subscribers.map { _ in count.record(x: width - insets.right - count.size.width, y: 4) } ?? .null)
-    }
-
-    func resizePersonalChannelMetadata(in record: Value, row: PersonalChannelRowItem, ink: PeerInfoCardAppearance?) -> Value? {
-        guard case var .record(fields) = record, case var .list(rows)? = fields["rows"],
-              let index = rows.firstIndex(where: { value in
-                  guard case let .record(row) = value else { return false }
-                  return row["kind"]?.asString == "personalChannel"
-              }), case var .record(card) = rows[index] else { return nil }
-        let metadata = resizePersonalChannelRecords(header: row.headerTitle, subscribers: row.headerSubscribers,
-                                                    width: row.blockWidth, insets: row.viewType.innerInset,
-                                                    color: ink?.label ?? theme.colors.listGrayText)
-        let captions = personalChannelCardText(row, ink: ink)
-        card["header"] = metadata.header
-        card["subscribers"] = metadata.subscribers
-        card["title"] = captions.title
-        card["date"] = captions.date
-        card["preview"] = captions.preview
-        if case var .record(status)? = card["status"] {
-            status["x"] = .double(Double(PersonalChannelRowItem.titleOrigin.x + captions.titleSize.width + 2))
-            card["status"] = .record(status)
-        }
-        rows[index] = .record(card)
-        fields["rows"] = .list(rows)
-        return .record(fields)
-    }
-
-    func locationRecords(_ row: PeerInfoLocationRowItem, titleColor: NSColor, addressColor: NSColor) -> (title: Value, address: Value) {
-        let width = row.availableTextWidth
-        let title = label("location/title", text: row.title, color: titleColor, font: row.titleFont, width: width, lineLimit: nil)
-        let address = label("location/address", text: row.location.address, color: addressColor, font: row.addressFont, width: width, lineLimit: nil)
-        let insets = row.viewType.innerInset
-        return (title.record(x: insets.left, y: insets.top), address.record(x: insets.left, y: insets.top + title.size.height + 4))
-    }
-
-    func hoursSpans(_ id: String, caption: PeerInfoHoursCaption, color: NSColor) -> Value {
-        if let previous = hoursLabels[id], previous.caption === caption, previous.width == caption.width, previous.color == color {
-            return previous.spans
-        }
-        guard let layout = caption.layout(color: color) else {
-            if hoursLabels.removeValue(forKey: id) != nil { hostUnregister(id) }
-            return .list([])
-        }
-        let generation = hostRegister(id, layout.withFixedColors())
-        let spans = LoomHostText.spans(id: prefix + id, generation: generation, text: caption.text)
-        hoursLabels[id] = HoursLabel(caption: caption, width: caption.width, color: color, spans: spans)
-        return spans
-    }
-
-    func exposesHoursDays(_ row: PeerInfoHoursRowItem) -> Bool {
-        if row.revealed { mountedHours.insert(row.stableId) }
-        return mountedHours.contains(row.stableId)
-    }
-
-    func hoursZoneID(for row: PeerInfoHoursRowItem) -> Int? {
-        let key = row.stableId
-        guard row.displayZoneText != nil else {
-            hoursZones.removeValue(forKey: key)
-            return nil
-        }
-        if let id = hoursZones[key] { return id }
-        nextHoursZoneID += 1
-        hoursZones[key] = nextHoursZoneID
-        return nextHoursZoneID
-    }
-
-    func beginHoursZoneExit(for row: AnyHashable, record: Value) -> (id: Int, rowID: String)? {
-        guard case let .record(data) = record,
-              let matching = data["rows"]?.asList?.first(where: { value in
-                  guard case let .record(fields) = value else { return false }
-                  return fields["kind"]?.asString == "hours"
-              }), case let .record(fields) = matching, case var .record(zone)? = fields["zone"],
-              let id = zone["id"]?.asInt, let rowID = fields["id"]?.asString, hoursZones[row] == id else { return nil }
-        hoursZones.removeValue(forKey: row)
-        zone["exiting"] = .bool(true)
-        hoursZoneExits.append(HoursZoneExit(id: id, row: row, registration: zone["registration"]?.asString, value: .record(zone)))
-        return (id, rowID)
-    }
-
-    func finishHoursZoneExit(_ id: Int) -> Bool {
-        guard let index = hoursZoneExits.firstIndex(where: { $0.id == id }) else { return false }
-        hoursZoneExits.remove(at: index)
-        return true
-    }
-
-    func hoursZones(in row: PeerInfoHoursRowItem, active: Value?) -> [Value] {
-        let zones = hoursZoneExits.compactMap { $0.row == row.stableId ? $0.value : nil } + (active.map { [$0] } ?? [])
-        guard zones.count > 1, mountedHours.contains(row.stableId) else { return zones }
-        return zones.sorted { first, second in
-            guard case let .record(lhs) = first, case let .record(rhs) = second else { return false }
-            let lhsY = lhs["y"]?.asDouble ?? 0
-            let rhsY = rhs["y"]?.asDouble ?? 0
-            let lhsH = lhs["height"]?.asDouble ?? 0
-            let rhsH = rhs["height"]?.asDouble ?? 0
-            let overlap = min(lhsY + lhsH, rhsY + rhsH) - max(lhsY, rhsY)
-            if overlap >= min(lhsH, rhsH) / 2 {
-                return (lhs["x"]?.asDouble ?? 0) < (rhs["x"]?.asDouble ?? 0)
-            }
-            return lhsY < rhsY
-        }
-    }
-
-    func keepHoursLabels(_ active: Set<String>, for rows: Set<AnyHashable>) {
-        mountedHours.formIntersection(rows)
-        hoursZones = hoursZones.filter { rows.contains($0.key) }
-        hoursZoneExits.removeAll { !rows.contains($0.row) }
-        let registrations = active.union(hoursZoneExits.compactMap(\.registration))
-        for id in hoursLabels.keys.filter({ !registrations.contains($0) }) {
-            hostUnregister(id)
-            hoursLabels.removeValue(forKey: id)
-        }
+        let length = source.utf16.count
+        guard let range = retained ?? proposed, range.location >= 0, range.location < length,
+              range.length > 0, range.length <= length - range.location, let text = copy(range) else { return nil }
+        sectionSelections[id] = (row.stableId, source, range)
+        return text
     }
 
     func reset() {
-        clearWarning()
-        keepHoursLabels([], for: [])
         for key in labels.keys { hostUnregister(key) }
         labels.removeAll()
         sectionSelections.removeAll()
-    }
-
-    private func label(_ id: String, text: String, color: NSColor, font: NSFont, width: CGFloat, lineLimit: Int? = 1) -> Label {
-        let source = NSAttributedString.initialize(string: text, color: color, font: font)
-        if let previous = labels[id], previous.width == width, previous.source.isEqual(to: source) {
-            return previous
-        }
-        let label: Label
-        if let layout = TextSystem.shapeAttributedText(source, maxWidth: width, alignment: .natural, lineLimit: lineLimit) {
-            let generation = hostRegister(id, layout.withFixedColors())
-            label = Label(source: source, width: width, size: layout.size, spans: LoomHostText.spans(id: prefix + id, generation: generation, text: text))
-        } else {
-            if labels[id] != nil { hostUnregister(id) }
-            label = Label(source: source, width: width, size: .zero, spans: .list([]))
-        }
-        labels[id] = label
-        return label
     }
 }

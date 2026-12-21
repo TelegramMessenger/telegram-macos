@@ -1,0 +1,36 @@
+test "folder band keeps a moving target stable and defers a geometry-only update" {
+    handle("retarget", args: [["filter": 3, "frame": [0, 20, 80, 60], "deadline": 5, "neutral": false],
+        ["filter": 3, "frame": [12, 20, 30, 60], "width": 80, "now": 2, "neutral": false]])
+    expect(state("result").disposition == "steady")
+    expect(state("result").tone == nil)
+    handle("retarget", args: [["filter": 3, "frame": [0, 20, 80, 60], "deadline": 5, "neutral": false],
+        ["filter": 3, "frame": [12, 30, 30, 60], "width": 80, "now": 2, "neutral": true]])
+    expect(state("result").disposition == "defer")
+    expect(state("result").tone == [0, 1])
+    handle("retarget", args: [["filter": 3, "frame": [0, 20, 80, 60], "deadline": 5, "neutral": true],
+        ["filter": 3, "frame": [12, 30, 30, 60], "width": 80, "now": 5, "neutral": false]])
+    expect(state("result").disposition == "travel")
+    expect(!state("result").retargeted)
+}
+
+test "folder band retargeting or settling can proceed before the current animation ends" {
+    handle("retarget", args: [["filter": 3, "frame": [0, 20, 80, 60], "deadline": 5, "neutral": false],
+        ["filter": 4, "frame": [12, 20, 30, 60], "width": 80, "now": 2, "neutral": false]])
+    expect(state("result").disposition == "travel" && state("result").retargeted)
+    handle("retarget", args: [["filter": 3, "frame": [0, 20, 80, 60], "deadline": 5, "neutral": true],
+        ["filter": 3, "frame": [12, 30, 30, 60], "width": 80, "now": 2, "neutral": false, "settling": true]])
+    expect(state("result").disposition == "travel" && !state("result").retargeted)
+    expect(state("result").frame == [0, 30, 80, 60])
+}
+
+test "folder band travel samples the original smoothstep frames and timings" {
+    handle("travel", args: [[0, 20, 80, 60], [0, 660, 80, 80], true])
+    expect(state("result").duration == 0.7)
+    expect(count(state("result").positions) == 31)
+    expect(state("result").positions[0][1] == 50)
+    expect(state("result").positions[15][1] == 375)
+    expect(state("result").positions[30][1] == 700)
+    expect(state("result").bounds[15][3] == 70)
+    expect(dropBandTravel([0, 20, 80, 60], [0, 30, 80, 60], false).duration == 0.14)
+    expect(dropBandInterpolate([0, 20, 80, 60], [0, 660, 80, 80], 0.5)[1] == 340)
+}

@@ -1,0 +1,205 @@
+{
+  "scenarios": {
+    "pending": {
+      "state": {
+        "joiningPost": 74,
+        "rows0": [
+          {
+            "key": 74,
+            "kind": "post",
+            "name": "Channel",
+            "mode": "expanded",
+            "height": 144,
+            "x": {
+              "nameH": 18,
+              "columnW": 320,
+              "body": {
+                "s": [
+                  {
+                    "text": "Mars rover finds water"
+                  }
+                ],
+                "tx": 0,
+                "ty": 4,
+                "w": 320,
+                "h": 60,
+                "y": 34
+              }
+            }
+          }
+        ]
+      }
+    },
+    "error": {
+      "state": {
+        "rows0": [
+          {
+            "key": 74,
+            "kind": "post",
+            "name": "Channel",
+            "mode": "expanded",
+            "height": 144,
+            "x": {
+              "nameH": 18,
+              "columnW": 320,
+              "body": {
+                "s": [
+                  {
+                    "text": "Mars rover finds water"
+                  }
+                ],
+                "tx": 0,
+                "ty": 4,
+                "w": 320,
+                "h": 60,
+                "y": 34
+              }
+            }
+          }
+        ]
+      }
+    },
+    "done": {
+      "state": {
+        "rows0": [
+          {
+            "key": 74,
+            "kind": "post",
+            "name": "Channel",
+            "mode": "expanded",
+            "height": 144,
+            "x": {
+              "nameH": 18,
+              "columnW": 320,
+              "body": {
+                "s": [
+                  {
+                    "text": "Mars rover finds water"
+                  }
+                ],
+                "tx": 0,
+                "ty": 4,
+                "w": 320,
+                "h": 60,
+                "y": 34
+              }
+            }
+          }
+        ]
+      }
+    },
+    "postMenu": {
+      "libraries": {
+        "newsList.menu": {
+          "value": {
+            "expanded": false,
+            "forYou": false,
+            "hasLink": true,
+            "inNews": false,
+            "joined": false,
+            "key": 74,
+            "locked": true,
+            "protected": false,
+            "reader": false,
+            "shareableLink": false,
+            "swipes": false
+          }
+        }
+      }
+    },
+    "channels": {
+      "state": {
+        "data": {
+          "mode": 0,
+          "hasReader": true
+        },
+        "channelList": [
+          {
+            "kind": "header",
+            "key": "h_now",
+            "title": "Now",
+            "bucket": "now"
+          },
+          {
+            "kind": "channel",
+            "key": "r_1",
+            "rowKey": 1,
+            "n": 0,
+            "avatar": "icon.newsThumbPlay",
+            "name": "Space Daily",
+            "time": "5m",
+            "count": 2,
+            "first": 0,
+            "last": 1,
+            "a": 1,
+            "total": 2,
+            "status": "",
+            "statusIcon": "icon.peerVerified",
+            "statusW": 16,
+            "statusH": 16,
+            "hasSelected": false,
+            "bucket": "today"
+          },
+          {
+            "kind": "channel",
+            "key": "r_3",
+            "rowKey": 3,
+            "n": 1,
+            "avatar": "icon.newsThumbPlay",
+            "name": "Tech Wire",
+            "time": "20m",
+            "count": 1,
+            "first": 2,
+            "last": 2,
+            "a": 1,
+            "total": 1,
+            "status": "",
+            "statusIcon": "",
+            "statusW": 16,
+            "statusH": 16,
+            "hasSelected": false,
+            "bucket": "today"
+          },
+          {
+            "kind": "header",
+            "key": "h_today",
+            "title": "Earlier today",
+            "bucket": "today"
+          },
+          {
+            "kind": "channel",
+            "key": "r_4",
+            "rowKey": 4,
+            "n": 2,
+            "avatar": "icon.newsThumbPlay",
+            "name": "Morning Brief",
+            "time": "3h",
+            "count": 3,
+            "first": 3,
+            "last": 5,
+            "a": 1,
+            "total": 3,
+            "status": "",
+            "statusIcon": "icon.peerPremium",
+            "statusW": 16,
+            "statusH": 16,
+            "hasSelected": false,
+            "bucket": "today"
+          }
+        ],
+        "postCount": 6,
+        "readingOrdinal": 1,
+        "readingFraction": 0.5,
+        "readingRow": 1,
+        "readingEdge": "above",
+        "unreadCounts": [
+          0,
+          1,
+          2
+        ],
+        "width": 400,
+        "height": 700
+      }
+    }
+  }
+}

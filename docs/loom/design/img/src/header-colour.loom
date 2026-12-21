@@ -1,0 +1,21 @@
+component Caption(good, text) {
+    HStack(spacing: 4, alignment: .center) {
+        Text(good ? "Good" : "Bad").font(size: 11, weight: .semibold).color(good ? "green" : "red")
+        Text(text).font(size: 11).color(.listGray).lineLimit(1)
+        Spacer()
+    }.padding(leading: 4, bottom: 6).fillWidth()
+}
+component Side(good) {
+    VStack(spacing: 0, alignment: .leading) {
+        Caption(good: good, text: good ? "text colour" : "accent colour")
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0, alignment: .center) { Text("Folders").font(size: 14, weight: .medium).color(.text).lineLimit(1) }.pixelCenter("round").frame(height: 50).fillWidth()
+            HStack(spacing: 4, alignment: .center) {
+                HStack(spacing: 0) { ZStack { Image("next").opacity(0) }.background(good ? "text" : "accent").mask(image: "next").rotation(180) }.justify(.center).frame(width: 30, height: 30)
+                Spacer()
+                TextButton(title: "Edit", size: 14, color: good ? "text" : "accent", padH: 8, height: 30)
+            }.padding(h: 8).frame(height: 50).fillWidth()
+        }.frame(height: 50).background(.card).cornerRadius(12, curve: "continuous").fillWidth()
+    }.fillWidth()
+}
+HStack(spacing: 12, alignment: .top) { Side(good: false); Side(good: true) }.padding(14).fillWidth().fillHeight().background(.background)

@@ -1,0 +1,78 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta analytics = "widget.app_icon"
+meta ready = "data"
+
+import themes
+import app
+import ui
+import navigate
+
+state data = nil from themes.catalog()
+state shown = []
+
+func sample(size, seed) {
+    let indices = range(size)
+    return slice(indices, 0, 1) + slice(sortBy(slice(indices, 1, size), i => random(seed + i)), 0, 7)
+}
+func iconId(icon, index) = icon.fileName ?? str(index)
+func shuffleIcons() {
+    shown = sample(count(data.dock), floor(app.now() * 1000))
+    ui.publish(map(shown, i => iconId(data.dock[i], i)))
+}
+
+on change(name) {
+    if name == "data" && data.ready && (count(shown) == 0 || any(shown, i => i >= count(data.dock))) && count(data.dock) > 0 { shuffleIcons() }
+}
+on link(url) { ui.open("settings.appearance", nil, "push") }
+
+let iconWidth = 60
+let iconHeight = 70
+let iconsPerRow = 4
+let defaultIconFile = "Default.icns"
+
+func iconName(file) = replace((split(file ?? "", ".") ?? [""])[0] ?? "", "_", " ") ?? ""
+func iconSelected(file, selected) = selected == file || (file == defaultIconFile && selected == nil)
+func iconLocked(file, premium) = !premium && contains(file ?? "", "Premium")
+func dockIcon(icon, index, selected, premium) = [
+    "id": icon.id, "image": icon.loading ? "" : icon.image, "selected": iconSelected(icon.file, selected),
+    "locked": iconLocked(icon.file, premium), "loading": icon.loading, "name": iconName(icon.file),
+    "x": 20 + (index % iconsPerRow) * iconWidth, "y": 20 + floor(index / iconsPerRow) * iconHeight
+]
+func sampledIcon(model, i, index) {
+    let item = model.dock[i]
+    let id = iconId(item, i)
+    return dockIcon(["id": id, "file": item.fileName, "image": "appearance.dock:" + id, "loading": !item.local], index, model.dockSelection, model.premium)
+}
+func dockIcons(model, indices) = map(indices, (i, index) => sampledIcon(model, i, index))
+func boxHeight(icons) = ceil(count(icons) / iconsPerRow) * iconHeight + 30
+
+component DockIcon(d) {
+    AppIconTile(image: d.image, selected: d.selected, locked: d.locked, loading: d.loading).disabled(d.loading).onTap { if !d.selected { if d.locked { navigate.premium("settings") } else { themes.dockIcon(d.id) } } }.accessibility(d.name == "" ? l10n("AppearanceSettings.DockIcon") : d.name, role: "button", value: d.selected).id("icon." + d.id).margin(leading: d.x, top: d.y)
+}
+
+ZStack(alignment: .topLeading) {
+    ContentCard(variant: .widget) {
+    Label(text: l10n("EmptyChat.AppIcon"), role: .headline).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 18)
+    WidgetPill {
+    ZStack {
+        HStack(spacing: 4) {
+            Picture(name: "icon.widgetPeers.favorite")
+            Label(text: l10n("EmptyChat.AppIcon.Shuffle"), role: .noteMedium).lineLimit(1)
+        }
+    }.frame(width: 290, height: 30)
+    }.pressScale(0.95).onTap { shuffleIcons() }.accessibility(l10n("EmptyChat.AppIcon.Shuffle"), role: "button").id("shuffle").margin(leading: 15, top: 53)
+    if data.ready {
+        VStack(spacing: 8, alignment: .center) {
+            let height = boxHeight(shown)
+            ZStack {
+                Wallpaper()
+                DockIconPanel(width: 280, height: height) {
+                    for d in dockIcons(data, shown) key d.id { DockIcon(d: d) }
+                }
+            }.frame(width: 290, height: height).accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock")
+            Label(text: l10n("EmptyChat.AppIcon.Desc"), role: .text, tone: .secondary).markdown().textAlign(.center).frame(width: 290).id("desc")
+        }.frame(width: 290).margin(leading: 15, top: 93)
+    }
+    }
+}.frame(width: 320, height: 320)

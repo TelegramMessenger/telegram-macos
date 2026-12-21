@@ -1,0 +1,3 @@
+component InputTokenIcon(font) {
+    Image("editableInputClipboard@\(font)").foreground(.tokenIcon)
+}

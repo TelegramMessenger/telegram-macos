@@ -1,0 +1,62 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state card = ["summary": "", "details": "", "completed": 0, "canContinue": false, "canRetry": false, "spent": false, "running": false, "revision": 0]
+state tapped = -1
+state open = false
+
+func action() = card.canContinue ? "continue" : card.canRetry ? "retry" : ""
+func title() = action() == "continue" ? l10n("AIAssistant.FailureCard.Continue") : l10n("AIAssistant.FailureCard.Retry")
+func keepCommandsWhole(text) = replace(text, "/", "/⁠") ?? text
+func busy() = card.running || tapped == card.revision
+func enabled() = action() != "" && !card.spent && !busy()
+
+func press() {
+    if enabled() {
+        tapped = card.revision
+        emit("action", action())
+    }
+}
+
+func toggle() {
+    withAnimation(0.25) { open = !open }
+    emit("resize")
+}
+
+Surface(role: .surface, shape: .button) { VStack(spacing: 10, alignment: .leading) {
+    HStack(spacing: 8, alignment: .top) {
+        SymbolIcon(name: "exclamationmark.triangle.fill", ink: "secondary", size: 12).padding(top: 2)
+        Label(text: keepCommandsWhole(card.summary)).selectable().fillWidth().id("summary")
+    }.fillWidth()
+    if action() != "" || card.details != "" {
+        HStack(spacing: 12) {
+            if action() != "" {
+                ButtonFrame(kind: .primary, shape: .smoothCapsule) {
+                    ButtonLoading(loading: busy(), color: "accentText", size: 14) {
+                        Label(text: title(), role: .headline, tone: .onAccent).lineLimit(1)
+                    }
+                }.justify(.center).padding(h: 16).frame(height: 28)
+                    .pressOpacity(1).clip()
+                    .opacity(enabled() || busy() ? 1 : 0.45).disabled(!enabled())
+                    .accessibility(title(), role: "button")
+                    .onTap { press() }
+                    .id("primary")
+            }
+            Spacer()
+            if card.details != "" {
+                TextButtonFrame(title: l10n("AIAssistant.FailureCard.Details"), selected: open) {
+                    HStack(spacing: 4) {
+                        Label(text: l10n("AIAssistant.FailureCard.Details"), role: .callout, tone: .secondary).lineLimit(1)
+                        SymbolIcon(name: "chevron.right", ink: "secondary", size: 9, weight: "semibold").rotation(open ? 90 : 0).animation(duration: 0.25, curve: "easeOut")
+                    }
+                }.frame(height: 28).pressOpacity(0.6)
+                    .accessibility(l10n("AIAssistant.FailureCard.Details"), role: "button", selected: open)
+                    .onTap { toggle() }
+                    .id("toggle")
+            }
+        }.fillWidth()
+    }
+    if open {
+        CodeLabel(text: card.details).selectable().fillWidth().transition(.fade).id("details")
+    }
+}.padding(12).fillWidth() }.clip().fillWidth().id("failure-card")

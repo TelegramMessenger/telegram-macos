@@ -1,0 +1,15 @@
+{
+  "state": {},
+  "libraries": {
+    "stories.stealthMode": {"value": {"activeUntil": null, "cooldownUntil": null, "timeDifference": 0}},
+    "account.isPremium": {"value": true},
+    "time.now": {"value": 1765800000}
+  },
+  "width": 380,
+  "height": 560,
+  "scenarios": {
+    "free": {"libraries": {"account.isPremium": {"value": false}}},
+    "cooldown": {"libraries": {"stories.stealthMode": {"value": {"activeUntil": null, "cooldownUntil": 1765802745, "timeDifference": 0}}}},
+    "dark": {"theme": "dark", "libraries": {"stories.stealthMode": {"value": {"activeUntil": null, "cooldownUntil": 1765900000, "timeDifference": 0}}}}
+  }
+}

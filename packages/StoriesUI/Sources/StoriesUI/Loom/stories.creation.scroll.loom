@@ -1,0 +1,408 @@
+import "./stories.creation.policy.loom"
+
+state dx = 0
+state dy = 0
+state cameraProgress = 0
+state settling = nil
+state leaving = false
+state handled = false
+state cameraDismissal = false
+state enhancing = false
+state enhanceStart = 0
+state rotationStart = 0
+state rawAngle = 0
+state rotating = false
+state rotationResult = nil
+state editorMode = nil
+state sampleTime = nil
+state velocity = 0
+state policyResult = nil
+
+state framing = []
+state cancelledFrame = false
+state tracking = []
+state ignored = []
+state drag = nil
+state samples = []
+state scrollIgnored = false
+
+func withoutKind(items, kind) = filter(items, k => k != kind)
+
+func releaseFrame(kind, cancelled) {
+    framing = withoutKind(framing, kind)
+    cancelledFrame = cancelledFrame || cancelled
+}
+
+on framingRejected() { framing = [] }
+
+on frameGesture(g) { trackFraming(g) }
+
+func trackFraming(g) {
+    let active = contains(framing, g.kind)
+    let first = !contains(tracking, g.kind)
+    let skip = first ? g.covered : contains(ignored, g.kind)
+    let finishing = active && g.ended
+    let camera = !g.editor && !g.blocked && g.inStage && g.kind == "magnify"
+    let usable = g.kind == "drag" || (g.editor && !g.blocked && settling != "editor" && editorMode == nil && (active || g.inStage))
+    let change = finishing || (!skip && usable && !g.ended)
+    let begin = change && count(framing) == 0
+    let cancel = g.cancelled || g.blocked
+    if g.ended {
+        tracking = withoutKind(tracking, g.kind)
+        ignored = withoutKind(ignored, g.kind)
+    } else if first {
+        tracking = tracking + [g.kind]
+        if skip { ignored = ignored + [g.kind] }
+    }
+    if finishing {
+        releaseFrame(g.kind, cancel)
+    } else if change && !active {
+        if begin { cancelledFrame = false }
+        framing = framing + [g.kind]
+    }
+    let x = g.x / max(1, g.w)
+    let y = g.y / max(1, g.h)
+    policyResult = [
+        "camera": !skip && camera && !finishing, "begin": begin, "change": change && !(finishing && cancel),
+        "finish": finishing && count(framing) == 0, "apply": !cancelledFrame, "x": x, "y": y
+    ]
+}
+
+func clearDrag() {
+    drag = nil
+    samples = []
+}
+
+on abandonDrag() {
+    let route = drag.route
+    let cancel = route == "framing" && contains(framing, "drag")
+    if cancel { releaseFrame("drag", true) }
+    tracking = withoutKind(tracking, "drag")
+    clearDrag()
+    policyResult = cancel && count(framing) == 0 ? "framing" : route == "framing" ? nil : route
+}
+
+func snapCorner(center, sample, oldest, w, h) {
+    let elapsed = sample.time - oldest.time
+    let projection = elapsed > 0.001 ? 0.1 / elapsed : 0
+    let x = center.x + (sample.dx - oldest.dx) * projection
+    let y = center.y + (sample.dy - oldest.dy) * projection
+    return (x < w / 2 ? 1 : 0) + (y < h / 2 ? 0 : 2)
+}
+
+state guides = nil
+state selection = nil
+
+on collageGuides(value) { guides = value }
+on insetSelection(value) {
+    let padding = value.constrained ? 10 : 0
+    selection = value == nil ? nil : ["x": value.x - padding, "y": value.y - padding, "size": value.size + 2 * padding,
+        "rotation": value.rotation, "handles": value.constrained]
+}
+
+func tileAt(tiles, x, y) = find(range(count(tiles)), i =>
+    x >= tiles[i].x && x < tiles[i].x + tiles[i].w && y >= tiles[i].y && y < tiles[i].y + tiles[i].h)
+
+func stageTiles(g) = collageTileFrames(guides.rows ?? [], g.w, g.h)
+
+on resizeTile(g) { policyResult = tileResize(g) }
+
+func tileResize(g) {
+    let tiles = stageTiles(g)
+    let tile = guides.trim == nil ? nil : tiles[guides.trim]
+    return tile == nil ? nil : tileAt(tiles, g.x, g.y) != guides.trim ? [:] :
+        ["w": tile.w, "h": tile.h, "x": (g.x - tile.x) / tile.w - 0.5, "y": (g.y - tile.y) / tile.h - 0.5]
+}
+
+func insetHandle(x, y) {
+    let radius = selection.size / 2.0
+    let dx = x - selection.x - radius
+    let dy = y - selection.y - radius
+    let rx = cos(selection.rotation) * radius
+    let ry = sin(selection.rotation) * radius
+    return selection.handles == true && any([-1, 1], sign => (dx + sign * rx) * (dx + sign * rx) + (dy + sign * ry) * (dy + sign * ry) <= 121)
+}
+
+on hitsHandle(g) { policyResult = insetHandle(g.x, g.y) }
+
+func frameStep(g, sx, sy, handle) {
+    let x = g.localX + g.dx
+    let y = g.localY + g.dy
+    let tx = x - selection.x - selection.size / 2
+    let ty = y - selection.y - selection.size / 2
+    let fx = tx - sx
+    let fy = ty - sy
+    let angle = atan2(ty, tx) - atan2(fy, fx)
+    if !handle {
+        return ["dx": sx / max(1, g.w), "dy": -sy / max(1, g.h), "x": x / max(1, g.w), "y": 1 - y / max(1, g.h)]
+    }
+    if selection == nil { return nil }
+    return ["scale": sqrt(max(100, tx * tx + ty * ty) / max(100, fx * fx + fy * fy)), "angle": atan2(sin(angle), cos(angle))]
+}
+
+func collageStep(g, sx, sy, first) {
+    let tiles = stageTiles(g)
+    let tile = guides.trim == nil ? nil : tiles[guides.trim]
+    if tile != nil {
+        return first || g.ended || tile.w <= 0 || tile.h <= 0 ? nil :
+            ["w": tile.w, "h": tile.h, "dx": sx / tile.w, "dy": sy / tile.h]
+    }
+    return ["start": first ? tileAt(tiles, g.localX, g.localY) : nil,
+            "target": tileAt(tiles, g.localX + g.dx, g.localY + g.dy)]
+}
+
+on stageDrag(g) { trackDrag(g) }
+
+func trackDrag(g) {
+    let first = drag == nil
+    let route = drag.route ?? g.route
+    let handle = drag.handle ?? insetHandle(g.localX, g.localY)
+    let sx = g.dx - (drag.dx ?? 0)
+    let sy = g.dy - (drag.dy ?? 0)
+    let originX = drag.originX ?? g.cx
+    let originY = drag.originY ?? g.cy
+    let center = ["x": originX + (g.ended ? (drag.dx ?? 0) : g.dx), "y": originY + (g.ended ? (drag.dy ?? 0) : g.dy)]
+    if route == "dualPreview" {
+        samples = filter(samples, s => g.time - s.time <= 0.1) + [g]
+    }
+    let corner = route == "dualPreview" && g.ended ? snapCorner(center, g, samples[0], g.w, g.h) : nil
+    let step = route == "collage" ? collageStep(g, sx, sy, first) : route == "framing" ? frameStep(g, sx, sy, handle) : nil
+    if g.ended { clearDrag() }
+    else {
+        drag = ["x": g.x, "y": g.y, "dx": g.dx, "dy": g.dy, "route": route, "handle": handle, "originX": originX, "originY": originY]
+    }
+    policyResult = ["route": route, "sx": sx, "sy": sy, "step": step, "cx": center.x, "cy": center.y, "corner": corner]
+}
+
+func clearScroll() {
+    dx = 0
+    dy = 0
+    sampleTime = nil
+    velocity = 0
+    handled = false
+    enhancing = false
+}
+
+func settle(kind, complete) {
+    settling = kind == "editor" || complete ? kind : nil
+    leaving = complete
+    emit("dismissSettle", kind, complete)
+}
+
+on settled(kind, facts) {
+    if settling == kind {
+        settling = nil
+        if kind == "camera" {
+            if creationCameraDismissal(facts) { emit("dismissNow") }
+            else { settle("camera", false) }
+        } else {
+            emit("dismissTrack", "editor", 0)
+            if leaving && creationEditorDismissal(facts) != nil { emit("close") }
+        }
+    }
+}
+
+func finishScroll(sample, allowedMode, canDismiss) {
+    let cancelled = sample.phase == "cancelled"
+    if editorMode != nil {
+        let mode = editorMode
+        let recent = sampleTime != nil && sample.time - sampleTime < 0.08 ? velocity : 0
+        let complete = mode == "dismiss" && !cancelled && allowedMode != nil &&
+            (abs(dy) > sample.height * 0.33 || (abs(dy) > 10 && dy * recent > 0 && abs(recent) > 1000))
+        editorMode = nil
+        settle("editor", complete)
+    }
+    if cameraDismissal {
+        cameraDismissal = false
+        settle("camera", cameraProgress > 0.3 && !cancelled && canDismiss)
+    }
+    if enhancing {
+        enhancing = false
+        emit("endEnhance")
+    }
+}
+
+func applyEnhance(sample, facts, delta) {
+    if !facts.hasSource || facts.busy || facts.adjustments || facts.noteCamera || facts.editingCollage || facts.hasCanvas || facts.editingCaption { return }
+    let first = !enhancing
+    if first { enhanceStart = facts.enhance }
+    enhancing = true
+    let value = clamp(facts.enhance + delta * 1.8 / max(1, sample.width), -1.0, 1.0)
+    emit("enhance", enhanceStart > 0 ? max(0.0, value) : enhanceStart < 0 ? min(0.0, value) : value, first)
+}
+
+func updateScroll(sample, allowedMode, canDismiss, facts) {
+    dx = dx + sample.dx
+    dy = dy + sample.dy
+    if sampleTime != nil && sample.time > sampleTime {
+        velocity = sample.dy / max(0.008, sample.time - sampleTime)
+    }
+    sampleTime = sample.time
+    let canStartEditor = !handled && sample.editing && sample.inStage && abs(dy) > 10 && abs(dy) > abs(dx)
+    let mode = editorMode ?? (canStartEditor ? allowedMode : nil)
+    if mode != nil {
+        handled = true
+        editorMode = mode
+        let limit = mode == "confirmDraft" ? 20 : sample.height
+        emit("dismissTrack", "editor", clamp(dy, -limit, limit))
+        if mode == "confirmDraft" && abs(dy) > 20 && allowedMode == mode {
+            editorMode = nil
+            settle("editor", false)
+            emit("close")
+        }
+    } else if cameraDismissal || (!handled && !sample.editing && dx < -12 && abs(dx) > abs(dy) && canDismiss) {
+        handled = true
+        cameraDismissal = true
+        cameraProgress = clamp(-dx / max(1, sample.width), 0, 1)
+        emit("dismissTrack", "camera", cameraProgress)
+    } else if enhancing {
+        applyEnhance(sample, facts, sample.dx)
+    } else if !handled && sample.editing && max(abs(dx), abs(dy)) > 10 {
+        handled = true
+        if sample.inStage && abs(dx) > abs(dy) { applyEnhance(sample, facts, dx) }
+    }
+}
+
+on stageScroll(sample, facts) { trackScroll(sample, facts) }
+
+func trackScroll(sample, facts) {
+    let allowedMode = creationEditorDismissal(facts)
+    let canDismiss = creationCameraDismissal(facts)
+    if sample.phase == "ended" || sample.phase == "cancelled" {
+        finishScroll(sample, allowedMode, canDismiss)
+    } else if sample.phase == "began" {
+        if cameraDismissal {
+            cameraDismissal = false
+            settle("camera", false)
+        }
+        if editorMode != nil {
+            editorMode = nil
+            settle("editor", false)
+        } else {
+            clearScroll()
+            updateScroll(sample, allowedMode, canDismiss, facts)
+        }
+    } else if sample.phase != "" {
+        updateScroll(sample, allowedMode, canDismiss, facts)
+    }
+}
+
+let turn = 6.283185307179586
+
+on beginRotation(angle, inset) {
+    rotationStart = angle
+    rawAngle = angle
+    rotating = inset || abs(angle) >= 0.03
+}
+
+func rotateFrame(delta) {
+    let angle = rawAngle + delta
+    rawAngle = abs(angle) <= turn / 2.0 ? angle : angle - round(angle / turn) * turn
+    if !rotating {
+        if abs(rawAngle) >= 0.04 * turn {
+            rotating = true
+            rawAngle = rotationStart
+        }
+        rotationResult = nil
+        return
+    }
+    let step = turn / 8.0
+    let nearest = round(rawAngle / step) * step
+    let snap = abs(nearest - rawAngle) < 0.01
+    rotationResult = ["angle": snap ? nearest : rawAngle, "snap": snap]
+}
+
+on rotateFrameBy(d) {
+    rotateFrame(d.delta)
+    policyResult = rotationResult
+}
+
+on placeInset(d) {
+    let width = d.width * d.scale
+    if d.rotation != 0 { rotateFrame(d.rotation) }
+    let rotation = d.rotation == 0 ? nil : rotationResult
+    policyResult = ["x": d.dx == 0 && d.dy == 0 ? d.x : clamp(d.x + d.dx, 0.0, 1.0),
+        "y": d.dx == 0 && d.dy == 0 ? d.y : clamp(d.y + d.dy, 0.0, 1.0),
+        "width": d.scale == 1 ? d.width : d.constrained ? clamp(width, 0.15, 0.65) : clamp(width, 0.025, 2.0),
+        "angle": rotation.angle, "snap": rotation.snap]
+}
+
+on playbackKey(d) {
+    policyResult = d.closing || d.busy || d.choosing || d.sharing || d.confirming || d.saving || d.hasCanvas ||
+        d.transition || d.framing || d.insetGesture ? nil : d.tile ? "tile" :
+        d.editor && !d.adjustments && (d.video || d.audio) && !d.noteCamera ? "media" : nil
+}
+
+on reset() {
+    clearDrag()
+    framing = []
+    tracking = []
+    ignored = []
+    cancelledFrame = false
+    scrollIgnored = false
+    clearScroll()
+    cameraProgress = 0
+    cameraDismissal = false
+    editorMode = nil
+}
+
+on editorDismissal(facts) { policyResult = creationEditorDismissal(facts) }
+on cameraDismissal(facts) { policyResult = creationCameraDismissal(facts) }
+on previewFrame(d) { policyResult = creationPreview(d.w, d.h, d.editor) }
+on stageRoute(facts) { policyResult = routeStage(facts) }
+
+func routeStage(facts) {
+    let trim = facts.drag && guides.trim != nil
+    let hit = trim && tileAt(collageTileFrames(guides.rows, facts.width, facts.height), facts.x, facts.y) == guides.trim
+    return creationStageRoute([...facts, "trimmingCollage": facts.trimmingCollage ?? trim, "inCollageTile": facts.inCollageTile ?? hit])
+}
+on previewTap(facts) { policyResult = creationPreviewTap(facts) }
+
+func resizePlan(g, scale) {
+    let tile = g.trimming ? tileResize(g) : nil
+    return tile == nil ? nil : tile.w == nil ? ["route": "ignored"] : [...tile, "route": "resize", "scale": scale]
+}
+
+on stageInput(input, stage, facts) {
+    policyResult = nil
+    let x = input.x - stage.left
+    let y = input.y - stage.top
+    let g = [...stage, ...input, "x": x, "y": y, "inStage": x >= 0 && y >= 0 && x < stage.w && y < stage.h]
+    if input.kind == "scroll" {
+        if g.blocked || settling != nil || count(framing) > 0 { return }
+        if input.phase == "began" || input.phase == "" { scrollIgnored = g.covered }
+        let ignoredStart = scrollIgnored
+        if input.phase == "ended" || input.phase == "cancelled" { scrollIgnored = false }
+        if ignoredStart { return }
+        policyResult = resizePlan(g, pow(2.718281828459045, input.dy * 0.006))
+        if policyResult == nil { trackScroll([...g, "editing": g.editor], facts) }
+        return
+    }
+    let dragging = input.kind == "drag"
+    let tap = input.kind == "tap"
+    if tap && drag != nil { return }
+    let route = dragging || tap ? drag.route ?? routeStage([...g, "drag": dragging, "blocked": g.blocked || g.covered,
+        "width": g.w, "height": g.h, "framingIdle": count(framing) == 0,
+        "dismissing": settling == "editor" || editorMode != nil]) : "framing"
+    if tap {
+        policyResult = route == "dualPreview" ? ["route": "swap"] : route == "preview" ? ["route": "tap", "x": x / g.w, "y": y / g.h] : nil
+        return
+    }
+    if dragging { trackDrag([...g, "route": route, "x": input.x, "y": input.y, "localX": x, "localY": y]) }
+    if route != "framing" { return }
+    let movement = policyResult
+    trackFraming([...g, "covered": !dragging && g.covered])
+    let frame = policyResult
+    if frame.camera {
+        policyResult = resizePlan(g, 1 + input.amount) ?? ["route": "zoom", "amount": input.amount]
+        return
+    }
+    let step = dragging ? movement.step : input.kind == "rotate" ? ["rotation": input.degrees * turn / 360] :
+        ["x": frame.x, "y": 1 - frame.y, "scale": 1 + input.amount]
+    policyResult = [...frame, "route": "framing", "step": frame.change ? step : nil]
+}
+
+Group {}
+
+on captionWidth(d) { policyResult = creationCaption(d.width, d.editor && d.video && !d.adjustments).field }
+on captionHeight(d) { policyResult = creationCaptionHeight(d.height + 10.0) }

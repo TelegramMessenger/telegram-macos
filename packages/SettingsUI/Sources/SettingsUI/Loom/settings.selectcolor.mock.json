@@ -1,0 +1,25 @@
+{
+  "libraries": {"selectColor.apply": {"value": null}, "selectColor.prepareBuy": {"value": {"gift": "Plush Pepe", "onlyTon": false, "prices": {"stars": {"currency": "stars", "value": 1234567}, "ton": {"currency": "ton", "value": 1234567890123}}, "recipient": null, "header": {"screen": "stars.gift.transfer.header", "state": {"kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true}, "height": 140}, "attributes": [{"kind": "model", "name": "Cozy Pepe", "permille": 15}, {"kind": "pattern", "name": "Clover", "permille": 0}, {"kind": "backdrop", "name": "Midnight", "permille": 120}], "value": {"amount": 1250, "currency": "USD"}}}, "ui.ask": {"value": {"button": "ok", "ok": true, "checked": false, "dismissed": false}}, "selectColor.confirmBuy": {"value": true}, "format.currency": {"value": "$12.50"}},
+  "scenarios": {
+    "group": {"width": 320, "height": 900, "state": {"data": {"ready": true, "source": "group", "destination": "profile", "peer": {"title": "Design"}}}},
+    "emptyCollection": {"width": 900, "height": 900, "state": {"data": {"ready": true, "source": "account", "destination": "name", "collections": [{"tab": 1, "title": "Stars", "peerColorAvailable": true}], "selectedCollectionId": 1, "resaleStatus": "loaded"}}},
+    "pending": {"state": {"saving": true, "bar": {"title": "SelectColor.Apply", "enabled": false, "loading": true}}},
+    "applyFails": {"libraries": {"selectColor.apply": {"error": "failed"}}},
+    "applyNone": {"libraries": {"selectColor.apply": {"value": "none"}}},
+    "applyGift": {"libraries": {"selectColor.apply": {"value": "gift"}, "ui.ask": {"value": {"button": "cancel", "ok": false, "checked": false, "dismissed": false}}}},
+    "paid": {"libraries": {"selectColor.pay": {"value": {"gift": "Plush Pepe", "price": {"currency": "stars", "value": 500}}}}},
+    "payFails": {"libraries": {"selectColor.pay": {"error": {"reason": "paymentFailed"}}}},
+    "paidForPeer": {"libraries": {"selectColor.pay": {"value": {"gift": "Plush Pepe #12", "price": {"currency": "ton", "value": 2500000000}, "peer": "Alice"}}}},
+    "paidNothing": {"libraries": {"selectColor.pay": {"value": null}}},
+    "payAlreadyPaid": {"libraries": {"selectColor.pay": {"error": {"reason": "alreadyPaid"}}}},
+    "payGeneric": {"libraries": {"selectColor.pay": {"error": {"reason": "generic"}}}},
+    "payPrecheckout": {"libraries": {"selectColor.pay": {"error": {"reason": "precheckoutFailed"}}}},
+    "payOutOfStock": {"libraries": {"selectColor.pay": {"error": {"reason": "outOfStock"}}}},
+    "payDisallowed": {"libraries": {"selectColor.pay": {"error": {"reason": "disallowed"}}}},
+    "payLimit": {"libraries": {"selectColor.pay": {"error": {"reason": "userLimit"}}}},
+    "payServer": {"libraries": {"selectColor.pay": {"error": {"reason": "server", "text": "STARGIFT_RESELL_TOO_EARLY"}}}},
+    "doneBought": {"libraries": {"selectColor.apply": {"value": "gift"}, "selectColor.pay": {"value": {"gift": "Plush Pepe", "price": {"currency": "stars", "value": 500}}}}},
+    "topUp": {"libraries": {"selectColor.confirmBuy": {"value": false}}},
+    "nothingToBuy": {"libraries": {"selectColor.prepareBuy": {"value": null}}}
+  }
+}

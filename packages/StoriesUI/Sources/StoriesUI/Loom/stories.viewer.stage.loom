@@ -1,0 +1,71 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state contentPlacement = nil
+state reactionPlacement = nil
+state areaMenuPlacement = nil
+
+state inputKind = ""
+
+func storyInputKind(v) {
+    if v.live { return "live" }
+    if v.bot { return "bot" }
+    if v.channel { return v.supergroup ? "reply" : "channel" }
+    if v.service { return "unavailable" }
+    if v.premiumRequired && !v.premium { return "premium" }
+    return v.mine ? "mine" : "reply"
+}
+
+on selectInput(v) { inputKind = storyInputKind(v) }
+
+func stageScale(w, h, v) = min((w - 100) / max(1, v.mediaWidth), (h - (v.input == "bot" ? 50 : 110)) / max(1, v.mediaHeight))
+
+on placeContent(v) {
+    let scale = stageScale(v.frameWidth, v.frameHeight, v)
+    let bar = v.input != "" && v.input != "reply" && v.input != "live" && v.input != "bot"
+    let mediaW = floor(v.mediaWidth * scale)
+    let mediaH = floor(v.mediaHeight * scale)
+    let containerW = v.wide || v.recording ? min(mediaW + 60, v.layoutWidth - 20) : mediaW
+    let containerX = floor((v.frameWidth - containerW) / 2 * v.pixelScale) / v.pixelScale
+    contentPlacement = [
+        "input": ["x": 0, "y": floor(v.mediaHeight * stageScale(v.windowWidth ?? v.frameWidth, v.layoutHeight, v)) + 10, "w": containerW, "h": bar ? 30 : 0],
+        "container": ["x": containerX, "y": 20, "w": containerW, "h": v.layoutHeight],
+        "media": ["x": (containerW - mediaW) / 2, "y": 0, "w": mediaW, "h": mediaH]
+    ]
+}
+
+on placeReaction(width, height) {
+    let side = 300
+    reactionPlacement = ["x": round((width - side) / 2), "y": round((height - side) / 2) - 50, "w": side, "h": side]
+}
+
+on placeAreaMenu(width, height, x, y, areaHeight) {
+    let side = 16
+    areaMenuPlacement = ["x": x / 100 * width - side / 2, "y": (y - areaHeight / 2) / 100 * height - side, "w": side, "h": side]
+}
+
+Group {}
+
+state previousPeers = []
+state unseenOnly = nil
+state subscriptionIndices = []
+
+on orderSubscriptions(items, account, focus, own, single, hidden) {
+    let initial = unseenOnly == nil
+    let peers = groupBy(items, item => item.id)
+    if initial {
+        unseenOnly = focus == own && single ? false :
+            focus == own && account != nil ? account.unseen || account.pending :
+            peers[focus][0].unseen ?? any(items, item => item.unseen)
+    }
+    let accountFirst = !single && !hidden && account != nil &&
+        (!unseenOnly || account.unseen || account.pending || contains(previousPeers, own))
+    let kept = filter(map(previousPeers, id => peers[id][0]), item => item != nil && (!initial || !unseenOnly || item.unseen))
+    let prefix = (accountFirst ? [account] : []) + kept
+    let included = groupBy(prefix, item => item.id)
+    let remaining = filter(items, item => (!unseenOnly || item.unseen) && included[item.id] == nil)
+    let fresh = groupBy(remaining, item => item.id)
+    let ordered = prefix + map(unique(map(remaining, item => item.id)), id => fresh[id][0])
+    previousPeers = map(ordered, item => item.id)
+    subscriptionIndices = map(ordered, item => item.index)
+}

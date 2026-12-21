@@ -1,0 +1,23 @@
+{
+  "height": 1150,
+  "state": {
+    "data": {"ready": true, "g": 1, "premiumBlocked": false,
+      "header": {"user": {"firstName": "Anna", "lastName": "Mills", "phone": "+44 20 7946 0000", "username": "anna"}, "avatar": "avatar", "video": "", "markWidth": 0},
+      "accounts": [], "addAccountCount": null, "language": "English"}
+  },
+  "scenarios": {
+    "lockdown": {"state": {"data": {"ready": true, "g": 1, "premiumBlocked": true, "lockdown": true, "accounts": [], "addAccountCount": null, "language": "English"}}},
+    "faq-pending": {"state": {"opening": "faq"}},
+    "ask-pending": {"state": {"opening": "ask"}},
+    "search": {"state": {"searching": true, "results": {"items": [
+      {"id": "1", "title": {"key": "AccountSettings.AskQuestion"}, "breadcrumbs": [], "icon": "support"},
+      {"id": "2", "title": {"text": "Deutsch"}, "breadcrumbs": [{"key": "AccountSettings.Language"}], "icon": "language"},
+      {"id": "3", "title": {"text": "Español"}, "breadcrumbs": [{"key": "AccountSettings.Language"}], "icon": "language"}
+    ], "faq": []}}},
+    "search-pending": {"state": {"searching": true, "opening": "2", "results": {"items": [
+      {"id": "1", "title": {"key": "AccountSettings.AskQuestion"}, "breadcrumbs": [], "icon": "support"},
+      {"id": "2", "title": {"text": "Deutsch"}, "breadcrumbs": [{"key": "AccountSettings.Language"}], "icon": "language"},
+      {"id": "3", "title": {"text": "Español"}, "breadcrumbs": [{"key": "AccountSettings.Language"}], "icon": "language"}
+    ], "faq": []}}}
+  }
+}

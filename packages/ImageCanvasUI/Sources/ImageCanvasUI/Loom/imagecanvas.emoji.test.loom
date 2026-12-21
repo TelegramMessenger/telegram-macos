@@ -1,0 +1,6 @@
+test "a multi-codepoint emoji occupies one square" {
+    set(emoji: "👩‍💻")
+    expect(element("stamp").text == "👩‍💻")
+    expect(element("stamp").frame.width == 256)
+    expect(element("stamp").frame.height == 256)
+}

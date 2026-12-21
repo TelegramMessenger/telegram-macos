@@ -1,0 +1,69 @@
+meta presentation = "modal"
+meta width = 340
+meta button = "Monetization.Intro.Understood"
+meta buttonState = "button"
+meta analytics = "app.feature_info"
+
+import ui
+
+state button = ["image": "", "imageInset": 0]
+
+func feature(symbol, name, tint) = ["symbol": symbol, "tint": tint, "title": l10n("HiddenChats.About." + name + "Title"), "text": l10n("HiddenChats.About." + name + "Text")]
+func features() = [
+    feature("eye.slash.fill", "OutOfSight", nil),
+    feature("key.fill", "Phrase", nil),
+    feature("laptopcomputer", "ThisMac", nil),
+    feature("square.stack.3d.up.fill", "Spaces", nil),
+    feature("phone.down.fill", "Calls", nil),
+    feature("exclamationmark.triangle.fill", "Forget", "#FF9500"),
+    feature("lock.fill", "Closes", nil)
+]
+
+on primary() { ui.done() }
+on cancel() { ui.done() }
+on key(name) { if name == "return" { ui.done() } else { ui.pass() } }
+
+InfoSheet(bottom: 0, blocks: [
+    ["kind": "band"],
+    ["kind": "headline", "gap": 15],
+    ["kind": "text", "id": "description", "text": l10n("HiddenChats.About.Description"), "color": "secondary", "size": 13, "top": 3, "bottom": 3],
+    ["kind": "gap", "gap": 20],
+    ["kind": "features"],
+    ["kind": "gap", "gap": 15],
+    ["kind": "footnote"],
+    ["kind": "gap", "gap": 20]
+]) {
+    slot custom(b) {
+        if b.kind == "band" {
+            ZStack(alignment: .topLeading) {
+                FeatureIntroHeader(fill: "clear") {
+                    Media("lottie:monkey_unsee").frame(width: 100, height: 100).id("sticker")
+                }
+                SheetIconButton(image: "icon.glassClose")
+                    .margin(top: 10, leading: 10)
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
+                    .onTap { ui.done() }
+            }.fillWidth().accessibility(l10n("HiddenChats.Phrase.Title"))
+        } else if b.kind == "headline" {
+            VStack(spacing: 0, alignment: .center) {
+                Label(text: l10n("HiddenChats.Phrase.Title"), role: .largeTitle).textAlign(.center).frame(maxWidth: 300).padding(top: 3, bottom: 3).id("title")
+            }.fillWidth().pixelCenter()
+        } else if b.kind == "features" {
+            VStack(spacing: 16, alignment: .leading) {
+                for f, index in slice(features(), 0, 7) key index {
+                    HStack(spacing: 0, alignment: .top) {
+                        Glyph(name: f.symbol, color: f.tint ?? .accent).symbol(size: 18, weight: .semibold, fallback: "icon.optionLock").frame(width: 24, height: 24)
+                            .accessibility("", role: "none")
+                        Spacer().frame(width: 16)
+                        VStack(spacing: 4, alignment: .leading) {
+                            Label(text: f.title, role: .headline)
+                            Label(text: f.text, role: .secondary).markdown("medium").selectable()
+                        }.grow()
+                    }.frame(minHeight: 24).fillWidth().id("feature-" + str(index))
+                }
+            }.padding(h: pageInset).fillWidth().id("features")
+        } else if b.kind == "footnote" {
+            Label(text: l10n("HiddenChats.About.Footer"), role: .caption).markdown().textAlign(.center).padding(h: pageInset, top: 3, bottom: 3).fillWidth().id("footer")
+        }
+    }
+}

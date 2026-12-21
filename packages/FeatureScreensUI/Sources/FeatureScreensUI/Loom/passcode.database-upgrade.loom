@@ -1,0 +1,72 @@
+title ""
+meta background = "clear"
+meta widthState = "viewWidth"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import motion
+
+state progress = 0
+state percent = 0
+state smoothText = false
+state viewWidth = 0
+state reduce = false from motion.reduced()
+state dismissing = false
+
+func keepOpenText() = l10n("Telegram.UpgradeDatabase.Text") + ", " + l10n("Opmize.DatabaseView.KeepOpen")
+func dismissMotion(on) = on ? ["duration": 0.35, "curve": "easeIn", "delay": 0.2] : 0
+func upgradeValue(value) = value > 0 ? "\(value)%" : keepOpenText()
+
+on dismiss() {
+    dismissing = true
+    after(0.55) { emit("dismissed") }
+}
+
+component Hero(animated) {
+    ZStack(alignment: .center) {
+        HeroGlow(colors: ["accent@0.2|accent@0.32", "accent@0"], animated: animated)
+        Icon(name: "app.icon", size: 84)
+    }.frame(width: 84, height: 84).accessibility(role: "none")
+}
+
+component Header() {
+    VStack(spacing: 6, alignment: .center) {
+        Label(text: l10n("Telegram.UpgradeDatabase.Title"), role: "displaySemibold").textAlign(.center).frame(maxWidth: 356)
+        Label(text: l10n("Telegram.UpgradeDatabase.Text"), role: "text", tone: "secondary").textAlign(.center).frame(maxWidth: 356)
+    }.accessibility(role: "none")
+}
+
+component Card(width, fraction, value, smooth) {
+    GlassStatusCard {
+        HStack(spacing: 0, alignment: .center) {
+            BusyIndicator(variant: .standard, tone: "secondary").frame(width: 20, height: 20).margin(leading: 18, trailing: 14)
+            VStack(spacing: 12, alignment: .leading) {
+                Label(text: l10n("Opmize.DatabaseView.KeepOpen"), role: "textMedium").lineLimit(2).frame(maxWidth: width - 68)
+                HStack(spacing: 8, alignment: .center) {
+                    DatabaseUpgradeBar(width: width - 68 - (value > 0 ? 52 : 0), fraction: fraction)
+                    if value > 0 {
+                        DatabaseUpgradePercent(value: value, smooth: smooth)
+                    }
+                }
+            }
+            Spacer()
+        }.pixelCenter().frame(width: width, height: 76)
+    }.frame(width: width, height: 76).accessibility(role: "none")
+}
+
+component Content(dismissing, reduce, width, fraction, value, smooth) {
+    VStack(spacing: 0, alignment: .center) {
+        Hero(animated: !reduce)
+        Spacer().frame(height: 16)
+        Header()
+        Spacer().frame(height: 24)
+        Card(width: width, fraction: fraction, value: value, smooth: smooth)
+    }.justify(.center).pixelCenter().padding(v: 24).fillWidth().fillHeight().accessibility(role: "none")
+        .scale(dismissing && !reduce ? 1.06 : 1).offset(y: dismissing && !reduce ? -10.6 : 0)
+        .animation(dismissMotion(dismissing)).id("content")
+}
+
+ZStack(alignment: .center) {
+    Surface(role: "page").fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
+    Content(dismissing: dismissing, reduce: reduce, width: max(0, min(380, viewWidth - 32)), fraction: progress, value: percent, smooth: smoothText)
+}.fillWidth().fillHeight().accessibility(l10n("Telegram.UpgradeDatabase.Title"), role: "progressIndicator", value: upgradeValue(percent)).opacity(dismissing ? 0 : 1).animation(dismissMotion(dismissing)).id("upgrade")

@@ -1,0 +1,89 @@
+test "new shortcut preserves the saved visibility and emoji reference" {
+    set(
+        canDelete: false,
+        canPickEmoji: false,
+        icon: "",
+        iconFileId: nil,
+        name: "",
+        original: ["id": "", "json": "", "pinned": true, "title": "", "icon": ""],
+        script: ""
+    )
+    handle("appear")
+    expect(heading == "AIShortcut.EditorController.NewShortcut")
+    handle("primary")
+    expectCall("ai.saveShortcut", args: ["saved", "", "", "", nil, "", true])
+    scroll(to: 530)
+    tap("chat")
+    handle("primary")
+    expectCall("ai.saveShortcut", args: ["saved", "", "", "", nil, "", false])
+}
+
+test "existing shortcut preserves the saved visibility and emoji reference" {
+    set(
+        canDelete: true,
+        canPickEmoji: false,
+        icon: "👩🏽‍💻",
+        iconFileId: 77,
+        name: "Digest",
+        original: ["id": "fixture", "json": "{\"id\":\"fixture\",\"title\":\"Digest\",\"script\":\"ask: Digest\",\"iconFileId\":77,\"updated\":1797170130,\"icon\":\"👩🏽‍💻\",\"created\":1797170130}", "pinned": false, "title": "Digest", "icon": "👩🏽‍💻"],
+        script: "ask: Digest"
+    )
+    handle("primary")
+    expectCall("ai.saveShortcut", args: ["saved", "{\"id\":\"fixture\",\"title\":\"Digest\",\"script\":\"ask: Digest\",\"iconFileId\":77,\"updated\":1797170130,\"icon\":\"👩🏽‍💻\",\"created\":1797170130}", "Digest", "👩🏽‍💻", 77, "ask: Digest", false])
+    scroll(to: 530)
+    tap("chat")
+    handle("primary")
+    expectCall("ai.saveShortcut", args: ["saved", "{\"id\":\"fixture\",\"title\":\"Digest\",\"script\":\"ask: Digest\",\"iconFileId\":77,\"updated\":1797170130,\"icon\":\"👩🏽‍💻\",\"created\":1797170130}", "Digest", "👩🏽‍💻", 77, "ask: Digest", true])
+    handle("input", args: ["icon", "👩🏽‍💻"])
+    expect(state("iconFileId") == 77)
+    handle("input", args: ["icon", "Changed"])
+    expect(state("iconFileId") == nil)
+    handle("emoji", args: ["🦆", 88])
+    handle("input", args: ["icon", "🦆"])
+    expect(state("iconFileId") == 88)
+}
+
+test "pinned shortcut preserves the saved visibility and emoji reference" {
+    set(
+        canDelete: true,
+        canPickEmoji: false,
+        icon: "👩🏽‍💻",
+        iconFileId: 77,
+        name: "Digest",
+        original: ["id": "fixture", "json": "{\"script\":\"ask: Digest\",\"created\":1797170130,\"id\":\"fixture\",\"iconFileId\":77,\"updated\":1797170130,\"title\":\"Digest\",\"icon\":\"👩🏽‍💻\"}", "pinned": true, "title": "Digest", "icon": "👩🏽‍💻"],
+        script: "ask: Digest"
+    )
+    handle("primary")
+    expectCall("ai.saveShortcut", args: ["saved", "{\"script\":\"ask: Digest\",\"created\":1797170130,\"id\":\"fixture\",\"iconFileId\":77,\"updated\":1797170130,\"title\":\"Digest\",\"icon\":\"👩🏽‍💻\"}", "Digest", "👩🏽‍💻", 77, "ask: Digest", true])
+    scroll(to: 530)
+    tap("chat")
+    handle("primary")
+    expectCall("ai.saveShortcut", args: ["saved", "{\"script\":\"ask: Digest\",\"created\":1797170130,\"id\":\"fixture\",\"iconFileId\":77,\"updated\":1797170130,\"title\":\"Digest\",\"icon\":\"👩🏽‍💻\"}", "Digest", "👩🏽‍💻", 77, "ask: Digest", false])
+    handle("input", args: ["icon", "👩🏽‍💻"])
+    expect(state("iconFileId") == 77)
+    handle("input", args: ["icon", "Changed"])
+    expect(state("iconFileId") == nil)
+    handle("emoji", args: ["🦆", 88])
+    handle("input", args: ["icon", "🦆"])
+    expect(state("iconFileId") == 88)
+}
+
+test "generate writes only with a description, delete confirms" {
+    tap("generate")
+    expectCall("ai.writeShortcut", count: 0)
+    type("describe", "Add the weather")
+    tap("generate")
+    expectCall("ai.writeShortcut", args: ["written", "Add the weather", "ask: Summarise this week\nsay: {{result}}"], count: 1)
+    expect(element("generate").disabled)
+    tap("generate")
+    expectCall("ai.writeShortcut", count: 1)
+    expectEvent("disabled", count: 0)
+    tap("delete")
+    expectCall("ui.confirm", count: 1)
+    expectEvent("open", count: 0)
+}
+
+test "an existing shortcut is titled for editing" {
+    handle("appear")
+    expect(heading == "AIShortcut.EditorController.EditShortcut")
+}

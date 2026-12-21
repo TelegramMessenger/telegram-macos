@@ -1,0 +1,29 @@
+scenario "suggest" {
+    width(300)
+    height(300)
+    state(setPhoto: false, submitted: false, proposed: "contactPhoto:proposed", preview: [
+        "kind": "user",
+        "firstName": "Nora", "lastName": "Quinn", "phone": nil, "anonymous": false,
+        "avatar": "contactPhoto:current"
+    ])
+}
+
+scenario "set" {
+    width(300)
+    height(300)
+    state(setPhoto: true, submitted: false, proposed: "contactPhoto:proposed", preview: [
+        "kind": "user",
+        "firstName": "Paul", "lastName": nil, "phone": nil, "anonymous": false,
+        "avatar": "contactPhoto:current"
+    ])
+}
+
+scenario "deleted" {
+    width(300)
+    height(300)
+    state(setPhoto: false, submitted: false, proposed: "contactPhoto:proposed", preview: [
+        "kind": "user",
+        "deleted": true, "firstName": "", "lastName": "", "phone": nil, "anonymous": false,
+        "avatar": "contactPhoto:current"
+    ])
+}

@@ -1,0 +1,191 @@
+{
+  "width": 320,
+  "height": 220,
+  "state": {
+    "metrics": {
+      "width": 320,
+      "height": 220,
+      "buttons": 0,
+      "sidebar": 0,
+      "header": 0,
+      "left": 0,
+      "scale": 2
+    },
+    "title": {
+      "text": "Chats",
+      "spans": [],
+      "width": 42,
+      "height": 17,
+      "status": false
+    },
+    "facts": {
+      "connecting": false,
+      "proxy": true,
+      "retina": true,
+      "forum": false,
+      "folders": true
+    }
+  },
+  "actions": [
+    {
+      "handle": {
+        "name": "configure",
+        "args": [
+          {
+            "mode": "plain",
+            "folders": true,
+            "servers": true,
+            "single": true
+          }
+        ]
+      }
+    }
+  ],
+  "scenarios": {
+    "archive": {
+      "state": {
+        "title": {
+          "text": "Archive",
+          "spans": [],
+          "width": 52,
+          "height": 17,
+          "status": false
+        },
+        "facts": {
+          "connecting": false,
+          "proxy": false,
+          "retina": true,
+          "forum": false,
+          "folders": false
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "configure",
+            "args": [
+              {
+                "mode": "archive"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "search": {
+      "actions": [
+        {
+          "handle": {
+            "name": "configure",
+            "args": [
+              {
+                "mode": "plain",
+                "folders": true,
+                "servers": true,
+                "search": true,
+                "single": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "mini": {
+      "width": 90,
+      "state": {
+        "metrics": {
+          "width": 90,
+          "height": 220,
+          "buttons": 0,
+          "sidebar": 0,
+          "header": 0,
+          "left": 0,
+          "scale": 2
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "configure",
+            "args": [
+              {
+                "mode": "archive",
+                "mini": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "skinTitle": {
+      "state": {
+        "metrics": {
+          "width": 320,
+          "height": 220,
+          "buttons": 72,
+          "sidebar": 0,
+          "header": 72,
+          "left": 72,
+          "scale": 2
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "configure",
+            "args": [
+              {
+                "mode": "plain",
+                "skin": true,
+                "titleActionWidth": 38,
+                "apps": true,
+                "single": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "skinInline": {
+      "actions": [
+        {
+          "handle": {
+            "name": "configure",
+            "args": [
+              {
+                "mode": "plain",
+                "skin": true,
+                "single": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "swipe": {
+      "state": {
+        "swipe": 0.5
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "configure",
+            "args": [
+              {
+                "mode": "archive",
+                "swipe": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "dock": {
+      "state": {
+        "bottom": {
+          "button": [246, 146, 64, 64]
+        }
+      }
+    }
+  }
+}

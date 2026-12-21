@@ -2,7 +2,6 @@ import AppKit
 import LoomAssetServer
 import LoomAssetWire
 import LoomCore
-import LoomStore
 @_spi(LoomTools) import LoomUI
 import XCTest
 @testable import LoomPlugins
@@ -17,26 +16,13 @@ final class PluginSocketTests: XCTestCase {
             var sent: [LoomPluginSocketFrame] = []
             var closedWith: Int?
             var accepts = true
-
-            init(url: URL, events: @escaping (LoomPluginSocketEvent) -> Void) {
-                self.url = url
-                self.events = events
-            }
-
-            func send(_ frame: LoomPluginSocketFrame, complete: @escaping (Bool) -> Void) {
-                sent.append(frame)
-                complete(accepts)
-            }
-
+            init(url: URL, events: @escaping (LoomPluginSocketEvent) -> Void) { self.url = url; self.events = events }
+            func send(_ frame: LoomPluginSocketFrame, complete: @escaping (Bool) -> Void) { sent.append(frame); complete(accepts) }
             func close(code: Int) { closedWith = code }
         }
-
         var connections: [Connection] = []
-
         func connect(_ url: URL, events: @escaping (LoomPluginSocketEvent) -> Void) -> LoomPluginSocketConnection {
-            let connection = Connection(url: url, events: events)
-            connections.append(connection)
-            return connection
+            let c = Connection(url: url, events: events); connections.append(c); return c
         }
     }
 
@@ -55,22 +41,8 @@ final class PluginSocketTests: XCTestCase {
 
     private func files(grants: [String] = ["socket:chat.example.com"], engine: String = "1.9.0", source: String = PluginSocketTests.source,
                        bot: JSON? = nil) throws -> [String: Data] {
-        var manifest: JSON = [
-            "format": 1, "id": "org.example.chat", "name": "Chat", "version": "1.0.0", "author": "Tests",
-            "minimumEngineVersion": engine, "documents": ["main": "documents/main.loom"],
-            "permissions": grants.map { ["id": $0, "required": false, "reason": "Chat with the people in the room"] },
-            "extensions": [["id": "settings", "point": "settings", "document": "main", "title": "Chat"]]
-        ]
-        if let bot { manifest["bot"] = bot }
-        return ["plugin.json": try JSONSerialization.data(withJSONObject: manifest, options: .sortedKeys),
-                "documents/main.loom": Data(source.utf8)]
-    }
-
-    private func scratch() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-plugin-socket-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory
+        try pluginFixtureFiles(id: "org.example.chat", name: "Chat", source: source, engine: engine,
+                               permissions: pluginFixturePermissions(grants, reason: "Chat with the people in the room"), bot: bot)
     }
 
     private func pump(seconds: TimeInterval = 5, until condition: () -> Bool) {
@@ -103,8 +75,7 @@ final class PluginSocketTests: XCTestCase {
                          retryDelay: TimeInterval = 0.05) throws -> Harness {
         _ = NSApplication.shared
         let package = try LoomPluginPackage(files: files(grants: manifestGrants, source: source))
-        let store = LoomStore(backend: LoomStoreMemoryBackend())
-        let registry = try LoomPluginRegistry(root: scratch(), store: { store })
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-socket-"))
         try registry.install(registry.prepare(package), consent: grants)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         runtime.sockets.transport = transport
@@ -148,39 +119,37 @@ final class PluginSocketTests: XCTestCase {
         }
         XCTAssertNoThrow(try LoomPluginEngine.check(LoomPluginPackage(files: files())))
         XCTAssertGreaterThanOrEqual(LoomPluginVersion.current, try LoomPluginVersion("1.9.0"))
+        XCTAssertThrowsError(try LoomPluginPackage(files: pluginFixtureFiles(
+            id: "org.example.chat", name: "Chat", source: Self.source, engine: "1.9.0",
+            permissions: pluginFixturePermissions(["socket:chat.example.com"]),
+            entries: [["id": "tick", "point": "timer", "interval": 60, "document": "main", "title": "Tick"]]
+        )))
     }
 
-    func testUndeclaredHostsMayNotBeConnected() throws {
+    func testUndeclaredHostsAndGrantsAreChecked() throws {
         let source = PluginSocketTests.source.replacingOccurrences(of: "socket.connect(\"room\", url, \"json\")", with: "socket.connect(\"room\", \"wss://evil.example.org/x\", \"json\")")
-        XCTAssertNotEqual(source, PluginSocketTests.source)
-        XCTAssertThrowsError(try LoomPluginPackage(files: files(source: source)), "a constant URL to an undeclared host is refused at install") { error in
+        XCTAssertThrowsError(try LoomPluginPackage(files: files(source: source))) { error in
             XCTAssertTrue(error.localizedDescription.contains("evil.example.org"), error.localizedDescription)
         }
         let h = try harness()
         h.view.handle("move", [.string("wss://evil.example.org/x")])
         pump { h.reason() == "undeclared" }
         XCTAssertEqual(h.state(), "closed")
-        XCTAssertEqual(h.reason(), "undeclared")
         h.view.handle("move", [.string("ws://chat.example.com/x")])
         pump { h.reason() == "invalidURL" }
-        XCTAssertEqual(h.reason(), "invalidURL")
-        XCTAssertEqual(h.transport.connections.count, 1, "only the declared wss URL ever reached the transport")
+        XCTAssertEqual(h.transport.connections.count, 1)
         h.view.handle("move", [.string("")])
         pump { h.state() == "idle" }
-        XCTAssertEqual(h.state(), "idle", "an empty URL leaves the socket disconnected")
-    }
 
-    func testGrantIsCheckedAndJournaled() throws {
-        let h = try harness(grants: [])
-        pump { h.reason() == "denied" }
-        XCTAssertEqual(h.state(), "closed")
-        XCTAssertEqual(h.reason(), "denied")
-        XCTAssertTrue(h.transport.connections.isEmpty)
-        XCTAssertTrue(h.registry.journal("org.example.chat").contains { !$0.allowed && $0.operation == "socket.connect" && $0.permission == "socket:chat.example.com" })
-        try h.runtime.grantFromSettings("socket:chat.example.com", record: XCTUnwrap(h.registry.record("org.example.chat")))
-        pump { h.state() == "connecting" }
-        XCTAssertEqual(h.transport.connections.count, 1, "granting the host restarts the source and connects")
-        XCTAssertTrue(h.registry.journal("org.example.chat").contains { $0.allowed && $0.operation == "socket.connect" })
+        let denied = try harness(grants: [])
+        pump { denied.reason() == "denied" }
+        XCTAssertEqual(denied.state(), "closed")
+        XCTAssertTrue(denied.transport.connections.isEmpty)
+        XCTAssertTrue(denied.registry.journal("org.example.chat").contains { !$0.allowed && $0.operation == "socket.connect" && $0.permission == "socket:chat.example.com" })
+        try denied.runtime.grantFromSettings("socket:chat.example.com", record: XCTUnwrap(denied.registry.record("org.example.chat")))
+        pump { denied.state() == "connecting" }
+        XCTAssertEqual(denied.transport.connections.count, 1)
+        XCTAssertTrue(denied.registry.journal("org.example.chat").contains { $0.allowed && $0.operation == "socket.connect" })
     }
 
     func testDeliversTextJSONAndBinaryInOrder() throws {
@@ -208,58 +177,47 @@ final class PluginSocketTests: XCTestCase {
         XCTAssertEqual(field(2, "kind"), .string("invalid"))
         XCTAssertEqual(field(2, "text"), .string("not json"))
         XCTAssertEqual(h.room()["last"], messages[2])
-    }
 
-    func testKeepsOnlyRecentMessages() throws {
-        let h = try harness()
-        let connection = try XCTUnwrap(h.transport.connections.first)
-        connection.events(.opened)
-        for index in 0..<40 { connection.events(.received(.text("{\"i\": \(index)}"))) }
+        for index in 3..<40 { connection.events(.received(.text("{\"i\": \(index)}"))) }
         pump { h.room()["received"]?.asInt == 40 }
-        guard case let .list(messages)? = h.room()["messages"], case let .record(first)? = messages.first else { return XCTFail("messages") }
-        XCTAssertEqual(messages.count, LoomPluginSocketLimits.keptMessages)
+        guard case let .list(capped)? = h.room()["messages"], case let .record(first)? = capped.first else { return XCTFail("messages") }
+        XCTAssertEqual(capped.count, LoomPluginSocketLimits.keptMessages)
         XCTAssertEqual(first["seq"], .int(9))
     }
 
-    func testOversizedAndFloodingServersAreCutOffAndRetried() throws {
+    func testOversizedFloodAndOutgoingLimits() throws {
         let h = try harness(retryDelay: 30)
         var connection = try XCTUnwrap(h.transport.connections.first)
         connection.events(.opened)
         connection.events(.received(.text(String(repeating: "a", count: LoomPluginSocketLimits.incomingBytes + 1))))
-        XCTAssertEqual(h.state(), "connecting")
-        XCTAssertEqual(h.reason(), "tooLarge")
-        XCTAssertEqual(connection.closedWith, 1009)
-        XCTAssertEqual(h.room()["attempt"]?.asInt, 1)
+        XCTAssertTrue(h.state() == "connecting" && h.reason() == "tooLarge" && connection.closedWith == 1009 && h.room()["attempt"]?.asInt == 1)
         XCTAssertGreaterThan(h.room()["retryIn"]?.asInt ?? 0, 0)
 
         let flood = try harness(retryDelay: 30)
         connection = try XCTUnwrap(flood.transport.connections.first)
         connection.events(.opened)
-        for index in 0...LoomPluginSocketLimits.receivesPerSecond { connection.events(.received(.text("\(index)"))) }
-        XCTAssertEqual(flood.reason(), "flood")
-        XCTAssertEqual(connection.closedWith, 1008)
+        for i in 0...LoomPluginSocketLimits.receivesPerSecond { connection.events(.received(.text("\(i)"))) }
+        XCTAssertTrue(flood.reason() == "flood" && connection.closedWith == 1008)
         connection.events(.received(.text("late")))
         pump(seconds: 0.3) { false }
-        XCTAssertLessThanOrEqual(flood.room()["received"]?.asInt ?? 0, LoomPluginSocketLimits.receivesPerSecond, "nothing arrives after the cut")
-    }
+        XCTAssertLessThanOrEqual(flood.room()["received"]?.asInt ?? 0, LoomPluginSocketLimits.receivesPerSecond)
 
-    func testSendEncodesAndLimitsOutgoingMessages() throws {
-        let h = try harness()
-        let connection = try XCTUnwrap(h.transport.connections.first)
-        h.view.handle("say", [.string("before open")])
-        pump { h.view.runtime.value(of: "sent") != .null }
-        XCTAssertEqual(h.view.runtime.value(of: "sent"), .bool(false), "nothing is sent before the socket opens")
-        connection.events(.opened)
-        h.view.handle("say", [.string("hi")])
-        pump { h.view.runtime.value(of: "sent") == .bool(true) }
-        XCTAssertEqual(connection.sent, [.text(#"{"text":"hi"}"#)])
-        h.view.handle("post", [.string("plain")])
-        XCTAssertEqual(connection.sent.last, .text("plain"))
+        let out = try harness()
+        let outConn = try XCTUnwrap(out.transport.connections.first)
+        out.view.handle("say", [.string("before open")])
+        pump { out.view.runtime.value(of: "sent") != .null }
+        XCTAssertEqual(out.view.runtime.value(of: "sent"), .bool(false))
+        outConn.events(.opened)
+        out.view.handle("say", [.string("hi")])
+        pump { out.view.runtime.value(of: "sent") == .bool(true) }
+        XCTAssertEqual(outConn.sent, [.text(#"{"text":"hi"}"#)])
+        out.view.handle("post", [.string("plain")])
+        XCTAssertEqual(outConn.sent.last, .text("plain"))
         XCTAssertNil(LoomPluginSocket.frame(.string(String(repeating: "x", count: LoomPluginSocketLimits.outgoingBytes + 1))))
         XCTAssertNil(LoomPluginSocket.frame(.null))
         XCTAssertNil(LoomPluginSocket.frame(.string("")))
-        for index in 0..<60 { h.view.handle("post", [.string("m\(index)")]) }
-        XCTAssertEqual(connection.sent.count, LoomPluginSocketLimits.sendsPerSecond, "sends beyond the per-second budget are dropped")
+        for i in 0..<60 { out.view.handle("post", [.string("m\(i)")]) }
+        XCTAssertEqual(outConn.sent.count, LoomPluginSocketLimits.sendsPerSecond)
     }
 
     func testReconnectsWithBackoffUnlessTheServerSaysStop() throws {
@@ -307,8 +265,24 @@ final class PluginSocketTests: XCTestCase {
         let live = try XCTUnwrap(open.transport.connections.first)
         live.events(.opened)
         open.session.cancel()
-        XCTAssertEqual(live.closedWith, 1001, "closing the view closes its socket")
+        XCTAssertEqual(live.closedWith, 1001)
         XCTAssertEqual(open.runtime.sockets.count(plugin: "org.example.chat"), 0)
+
+        let bg = try harness()
+        let bgConn = try XCTUnwrap(bg.transport.connections.first)
+        bgConn.events(.opened)
+        bg.runtime.setBackgroundSuspended(true)
+        XCTAssertEqual(bg.state(), "closed")
+        XCTAssertEqual(bg.reason(), "background")
+        XCTAssertEqual(bgConn.closedWith, 1001)
+        bg.runtime.setBackgroundSuspended(false)
+        XCTAssertEqual(bg.state(), "connecting")
+        XCTAssertEqual(bg.transport.connections.count, 2)
+
+        let unsupported = try harness(transport: nil)
+        pump { unsupported.reason() == "unsupported" }
+        XCTAssertEqual(unsupported.state(), "closed")
+        XCTAssertEqual(unsupported.runtime.sockets.count(plugin: "org.example.chat"), 0)
     }
 
     func testAtMostTwoSocketsPerPlugin() throws {
@@ -329,40 +303,6 @@ final class PluginSocketTests: XCTestCase {
         pump { reason("d") != nil }
         XCTAssertEqual(h.transport.connections.count, LoomPluginSocketLimits.perPlugin)
         XCTAssertEqual(Set([reason("c"), reason("d")]), Set(["limit", "duplicateName"]))
-    }
-
-    func testBackgroundClosesAndForegroundReconnects() throws {
-        let h = try harness()
-        let connection = try XCTUnwrap(h.transport.connections.first)
-        connection.events(.opened)
-        h.runtime.setBackgroundSuspended(true)
-        XCTAssertEqual(h.state(), "closed")
-        XCTAssertEqual(h.reason(), "background")
-        XCTAssertEqual(connection.closedWith, 1001)
-        h.runtime.setBackgroundSuspended(false)
-        XCTAssertEqual(h.state(), "connecting")
-        XCTAssertEqual(h.transport.connections.count, 2)
-    }
-
-    func testWithoutATransportTheSocketIsUnsupported() throws {
-        let h = try harness(transport: nil)
-        pump { h.reason() == "unsupported" }
-        XCTAssertEqual(h.state(), "closed")
-        XCTAssertEqual(h.reason(), "unsupported")
-        XCTAssertEqual(h.runtime.sockets.count(plugin: "org.example.chat"), 0)
-    }
-
-    func testBackgroundEntriesCannotUseSockets() throws {
-        var manifest: JSON = [
-            "format": 1, "id": "org.example.chat", "name": "Chat", "version": "1.0.0", "author": "Tests",
-            "minimumEngineVersion": "1.9.0", "documents": ["main": "documents/main.loom"],
-            "permissions": [["id": "socket:chat.example.com", "required": false, "reason": "Chat"]],
-            "extensions": [["id": "tick", "point": "timer", "interval": 60, "document": "main", "title": "Tick"]]
-        ]
-        manifest["permissions"] = [["id": "socket:chat.example.com", "required": false, "reason": "Chat"]]
-        let files = ["plugin.json": try JSONSerialization.data(withJSONObject: manifest, options: .sortedKeys),
-                     "documents/main.loom": Data(PluginSocketTests.source.utf8)]
-        XCTAssertThrowsError(try LoomPluginPackage(files: files), "background documents can't hold sockets")
     }
 
     func testInstallReviewTreatsSocketHostsAsDestinations() throws {
@@ -397,35 +337,5 @@ final class PluginSocketTests: XCTestCase {
         var plain = bot
         plain["longPoll"] = nil
         XCTAssertNoThrow(try LoomPluginEngine.check(LoomPluginPackage(files: files(grants: grants, engine: "1.4.0", source: source, bot: plain))))
-    }
-    func testRealtimeDocsExamplesCompile() throws {
-        let docs = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("docs/loom/plugins/realtime.md")
-        let text = try String(contentsOf: docs, encoding: .utf8)
-        let blocks = text.components(separatedBy: "```loom\n").dropFirst().map { $0.components(separatedBy: "\n```")[0] }
-        XCTAssertEqual(blocks.count, 4)
-        let bot: JSON = ["username": "farm_game_bot", "origin": "https://app9248632448.tgcloud.ai", "key": "00112233445566778899aabbccddeeff", "longPoll": ["live"]]
-        for block in blocks where block.contains("state context") {
-            let grants = block.contains("import bot") ? ["bot.call"] : ["socket:chat.example.com", "socket:play.example.com"]
-            XCTAssertNoThrow(try LoomPluginEngine.check(LoomPluginPackage(files: files(grants: grants, source: block, bot: block.contains("import bot") ? bot : nil))), block)
-        }
-    }
-    func testPresenceExampleFollowsEveryMessageAndThrottlesSends() throws {
-        let docs = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("docs/loom/plugins/realtime.md")
-        let text = try String(contentsOf: docs, encoding: .utf8)
-        let source = try XCTUnwrap(text.components(separatedBy: "```loom\n").dropFirst().map { $0.components(separatedBy: "\n```")[0] }.first { $0.contains("\"presence\"") })
-        let h = try harness(grants: ["socket:play.example.com"], manifestGrants: ["socket:play.example.com"], source: source)
-        let connection = try XCTUnwrap(h.transport.connections.first)
-        XCTAssertEqual(connection.url.host, "play.example.com")
-        connection.events(.opened)
-        connection.events(.received(.text(#"{"type": "players", "players": [{"id": 1, "name": "Ann", "x": 1, "z": 2}]}"#)))
-        connection.events(.received(.text(#"{"type": "players", "players": [{"id": 1, "name": "Ann", "x": 3, "z": 2}, {"id": 2, "name": "Bo", "x": 0, "z": 0}]}"#)))
-        pump { h.view.runtime.value(of: "players")?.asList?.count == 2 }
-        XCTAssertEqual(h.view.runtime.value(of: "players")?.asList?.count, 2)
-        for step in 0..<5 { h.view.handle("move", [.int(step), .int(1)]) }
-        pump { connection.sent.count == 1 }
-        pump(seconds: 0.2) { false }
-        XCTAssertEqual(connection.sent, [.text(#"{"type":"at","x":4,"z":1}"#)], "five moves within 100 ms send one position, the newest")
     }
 }

@@ -1,0 +1,49 @@
+test "A private chat offers edit, info, mute, call, group, background, auto-delete, clear and delete" {
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "muted": false, "peer": ["voiceChat": false, "liveStream": false, "user": true, "me": false, "bot": false, "servicePeer": false, "paidMessages": false, "clearHistory": true, "kind": "chat", "timer": ["selected": 0, "values": [["value": 0, "label": ""], ["value": 86400, "label": "1 day"]]]]]])
+    expect(state("items") == [["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Unmute", "icon": "menu_mute", "id": "notifications"], ["title": "Video", "icon": "menu_video_call", "id": "videoCall"], ["title": "Create Group", "icon": "menu_create_group", "id": "createGroup"], ["title": "Change Wallpaper", "icon": "menu_change_colors", "id": "background"], ["separator": true], ["title": "Auto-Delete Messages", "icon": "menu_secret_chat", "id": "autoDelete", "items": [["title": "Never", "icon": "menu_autodelete_never", "id": ["timer", 0], "checked": true], ["title": "1 day", "icon": "menu_autodelete_1d", "id": ["timer", 86400], "checked": false]]], ["title": "Clear Chat History", "icon": "menu_clear_history", "id": "clearHistory"], ["title": "Delete Chat", "icon": "menu_delete", "id": "leave", "destructive": true]])
+}
+
+test "A channel offers live stream, export and leave, with translation and plugins around" {
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "muted": true, "translation": true, "plugins": true, "peer": ["voiceChat": true, "liveStream": true, "user": false, "me": false, "bot": false, "servicePeer": false, "paidMessages": false, "exportTitle": "Export Chat History", "clearHistory": false, "kind": "channel"]]])
+    expect(state("items") == [["custom": "translation"], ["separator": true], ["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Mute", "icon": "menu_unmuted", "id": "notifications"], ["title": "Live Stream", "icon": "menu_video_chat", "id": "voiceChat"], ["title": "Export Chat History", "icon": "menu_file", "id": "export"], ["separator": true], ["title": "Leave Channel", "icon": "menu_leave", "id": "leave", "destructive": true], ["separator": true], ["custom": "plugins"]])
+}
+
+test "Scheduled messages offer clear scheduled" {
+    handle("menu", args: [["mode": "scheduled", "plugins": true]])
+    expect(state("items") == [["title": "Cancel All", "icon": "menu_schedule_message", "id": "clearScheduled"]])
+}
+
+test "A topic its owner manages offers edit, close and delete" {
+    handle("menu", args: [["mode": "thread", "thread": ["manages": true, "savedThread": false, "closed": false, "general": false]]])
+    expect(state("items") == [["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Close", "icon": "menu_pause", "id": "toggleTopic"], ["separator": true], ["title": "Delete", "icon": "menu_delete", "id": "deleteTopic", "destructive": true]])
+}
+
+test "A forum bot offers search and new topic" {
+    handle("menu", args: [["botForum": ["managedByUser": true]]])
+    expect(state("items") == [["title": "Search", "icon": "menu_search", "id": "search"], ["title": "New Topic", "icon": "menu_edit", "id": "createTopic"]])
+}
+
+test "The AI assistant without header items offers nothing" {
+    handle("menu", args: [["mode": "custom", "assistant": true, "headerItems": false]])
+    expect(state("items") == [])
+}
+
+test "Managed bot offers creation on the first tab and topic management on an owned thread" {
+    handle("topicMenu", args: [["hasForum": true, "managed": true]])
+    expect(count(items) == 1 && items[0].id == "new")
+    handle("topicMenu", args: [["hasForum": true, "managed": true, "topic": true, "item": true, "owner": true, "unread": true, "canPin": true, "pinned": true, "closed": true, "muted": true]])
+    expect(count(items) == 9 && items[0].id == "new" && items[2].id == "edit" && items[3].id == "read" && items[4].id == "pin" && items[5].id == "mute" && items[6].id == "close" && items[8].id == "delete")
+    expect(items[1].separator && items[4].icon == "menu_unpin" && items[5].icon == "menu_unmuted" && items[6].icon == "menu_play")
+    expect(items[7].separator && items[8].destructive)
+}
+
+test "A member cannot manage a topic and only the active paid direct chat offers a fee refund" {
+    handle("topicMenu", args: [["topic": true, "item": true, "user": true, "paid": true, "current": true]])
+    expect(count(items) == 1 && items[0].id == "mute")
+    handle("topicMenu", args: [["item": true, "user": true, "paid": true, "current": true, "unread": true]])
+    expect(count(items) == 6 && items[0].id == "read" && items[1].id == "fee" && items[2].id == "pin" && items[3].id == "mute" && items[5].id == "delete")
+    handle("topicMenu", args: [["item": true, "user": true, "paid": true, "current": true, "feeRemoved": true]])
+    expect(count(items) == 4 && items[0].id == "pin" && items[1].id == "mute" && items[3].id == "delete")
+    handle("topicMenu", args: [["item": true, "user": true, "paid": true, "current": false]])
+    expect(count(items) == 4 && items[0].id == "pin" && items[1].id == "mute" && items[3].id == "delete")
+}

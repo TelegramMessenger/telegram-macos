@@ -1,0 +1,3 @@
+component EditorListMarkerText(text, font) {
+    Text(text).font(font).color(.text)
+}

@@ -1,11 +1,9 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit; import TelegramTheme
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import AlertsUI
 import ChatHistoryModel
-import FeatureNavigation
 import InputDataUI
 import TelegramContext
 import TelegramUtils
@@ -48,68 +46,35 @@ extension ChatController {
                             var install2Fa = false
                             switch error {
                             case .invalidPassword:
-                                let password = InputPasswordController(context: context, title: L.bot.transferOwnershipPasswordTitle, desc: L.bot.transferOwnershipPasswordDesc, checker: { pwd in
-                                    return context.engine.messages.requestMessageActionCallback(messageId: messageId, isGame: isGame, password: pwd, data: data.data)
-                                        |> deliverOnMainQueue
-                                        |> beforeNext { result in
-                                            applyResult(result)
+                                let check: (String) -> Signal<Never, String> = { pwd in
+                                    context.engine.messages.requestMessageActionCallback(messageId: messageId, isGame: isGame, password: pwd, data: data.data)
+                                        |> deliverOnMainQueue |> beforeNext(applyResult) |> ignoreValues
+                                        |> mapError { error in
+                                            if case .invalidPassword = error { return "wrong" }
+                                            return ""
                                         }
-                                        |> ignoreValues
-                                        |> `catch` { error -> Signal<Never, InputPasswordValueError> in
-                                            switch error {
-                                            case .generic:
-                                                return .fail(.generic)
-                                            case .invalidPassword:
-                                                return .fail(.wrong)
-                                            default:
-                                                return .fail(.generic)
-                                            }
-                                    } 
-                                })
-                                if let password {
-                                    showModal(with: password, for: context.window)
                                 }
-                            case .authSessionTooFresh:
+                                LoomScreens.present("input.password", context: context, state: ["promptTitle": .record(["text": .string(L.bot.transferOwnershipPasswordTitle)]), "description": .string(L.bot.transferOwnershipPasswordDesc)], native: ["check": check])
+                            case .authSessionTooFresh, .twoStepAuthTooFresh:
                                 errorText = L.bot.transferOwnerErrorText
                             case .twoStepAuthMissing:
                                 errorText = L.bot.transferOwnerErrorText
                                 install2Fa = true
-                            case .twoStepAuthTooFresh:
-                                errorText = L.bot.transferOwnerErrorText
                             default:
                                 break
                             }
                             if let errorText = errorText {
-                                verifyAlert_button(for: context.window, header: L.bot.transferOwnerErrorTitle, information: errorText, ok: L.modal.ok, cancel: L.modal.cancel, option: install2Fa ? L.bot.transferOwnerErrorEnable2FA : nil, successHandler: { result in
-                                    switch result {
-                                    case .basic:
-                                        break
-                                    case .thrid:
-                                        let presentController: (ViewController, Bool, Bool) -> Void = { controller, isRoot, animated in
-                                            let navigation = context.bindings.rootNavigation()
-                                            if isRoot {
-                                                navigation.removeUntil(ChatController.self)
-                                            }
-                                            if !animated {
-                                                navigation.stackInsert(controller, at: navigation.stackCount)
-                                            } else {
-                                                navigation.push(controller)
-                                            }
-                                        }
-                                        LoomScreens.open("settings.twostep", context: context, native: ["presentController": presentController], presentation: .push)
+                                LoomAppUI.ask(errorText, title: L.bot.transferOwnerErrorTitle, ok: L.modal.ok, cancel: L.modal.cancel, third: install2Fa ? L.bot.transferOwnerErrorEnable2FA : nil, for: context.window) { answer in
+                                    if answer.third {
+                                        let reset: () -> Void = { context.bindings.rootNavigation().removeUntil { ChatController.binding($0) != nil } }
+                                        LoomScreens.open("settings.twostep", context: context, native: ["resetRoot": reset], presentation: .push)
                                     }
-                                })
+                                }
                             }
                         }
                         
                     }))
-                case .scheduled:
-                    break
-                case .pinned:
-                    break
-                case .customLink:
-                    break
-                case .preview:
+                case .scheduled, .pinned, .customLink, .preview:
                     break
                 }
                 
@@ -117,6 +82,11 @@ extension ChatController {
         }
 
         chatInteraction.revealMedia = { [weak self] message in
+            let reveal: () -> Void = {
+                self?.mutateState { current in
+                    current.mediaRevealed.insert(message.id)
+                }
+            }
             
             if message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings) {
                 
@@ -134,63 +104,58 @@ extension ChatController {
                     }
                 }
                 if context.contentConfig.sensitiveContentEnabled {
-                    self?.updateState { current in
-                        var current = current
-                        current.mediaRevealed.insert(message.id)
-                        return current
-                    }
+                    reveal()
                 } else {
-                    verifyAlert(for: context.window, header: L.chat.sensitiveContent, information: L.chat.sensitiveContentConfirm, ok: L.chat.sensitiveContentConfirmOk, option: context.contentConfig.canAdjustSensitiveContent ? L.chat.sensitiveContentConfirmThird : nil, optionIsSelected: false, successHandler: { result in
-                        self?.updateState { current in
-                            var current = current
-                            current.mediaRevealed.insert(message.id)
-                            return current
-                        }
-                        if result == .thrid {
+                    LoomAppUI.ask(L.chat.sensitiveContentConfirm, title: L.chat.sensitiveContent, ok: L.chat.sensitiveContentConfirmOk, option: context.contentConfig.canAdjustSensitiveContent ? L.chat.sensitiveContentConfirmThird : nil, for: context.window) { answer in
+                        guard answer.ok else { return }
+                        reveal()
+                        if answer.checked {
                             let _ = updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: true).start()
                             let messages = self?.historyView?.originalView?.entries.compactMap { $0.message } ?? []
-                            self?.updateState { current in
-                                var current = current
+                            self?.mutateState { current in
                                 for message in messages {
                                     current.mediaRevealed.insert(message.id)
                                 }
-                                return current
                             }
                         }
-                    })
+                    }
+
                 }
             } else {
-                self?.updateState { current in
-                    var current = current
-                    current.mediaRevealed.insert(message.id)
-                    return current
-                }
+                reveal()
             }
             
         }
 
-        chatInteraction.transcribeAudio = { [weak self] message in
-            
+        chatInteraction.transcribeAudio = { [weak self] message, tap in
+            guard let strongSelf = self else { return }
             let messageId = message.id
-            
-            guard let strongSelf = self else {
+            if tap == .fold {
+                strongSelf.mutateState { state in
+                    state.transribe[messageId] = nil
+                    if case let .revealed(text)? = state.localVoiceTranscriptions[messageId] { state.localVoiceTranscriptions[messageId] = .preview(text) }
+                }
                 return
             }
-            
-         
-            if #available(macOS 10.15, *), strongSelf.uiState.with({ $0.useLocalVoiceTranscription }),
-               let file = LocalVoiceTranscript.voiceFile(in: message) {
-                strongSelf.transcribeVoiceMessageLocally(message, file: file)
+            let voiceFile = LocalVoiceTranscript.voiceFile(in: message)
+            if #available(macOS 10.15, *), let file = voiceFile, strongSelf.uiState.with({ state in
+                LocalVoiceTranscript.canOpenOnDevice(in: message, resourceId: file.resource.id.stringRepresentation,
+                                                    preferred: state.prefersLocalVoiceTranscription, enabled: state.useLocalVoiceTranscription)
+            }) {
+                strongSelf.transcribeVoiceMessageLocally(message, file: file, expand: tap == .expand)
                 return
             }
 
-            guard strongSelf.mode.customChatContents?.kind.isAIAssistant != true else { return }
+            guard strongSelf.mode.customChatContents?.kind.isAIAssistant != true,
+                  messageId.namespace == Namespaces.Message.Cloud,
+                  messageId.peerId.namespace != Namespaces.Peer.SecretChat,
+                  message.autoclearTimeout == nil else { return }
 
-            let value: [MessageId : TranscribeAudioState] = strongSelf.uiState.with { $0.transribe }
-           
-            if let value = value[messageId] {
-                strongSelf.updateState { state in
-                    var state = state
+            let current = strongSelf.uiState.with { $0.transribe[messageId] }
+            let finished = message.audioTranscription.map { !$0.isPending && $0.error == nil && !$0.text.isEmpty } == true
+            let resting: TranscribeAudioState = tap == .expand || voiceFile?.isInstantVideo == true ? .collapsed(true) : .revealed(true)
+            if let value = current ?? (finished ? resting : nil) {
+                strongSelf.mutateState { state in
                     switch value {
                     case let .revealed(success):
                         state.transribe[messageId] = .collapsed(success)
@@ -199,49 +164,49 @@ extension ChatController {
                     case .loading:
                         break
                     }
-                    return state
                 }
             } else {
                 
                 let currentTime = Int32(Date().timeIntervalSince1970)
                 if !context.isPremium, message.audioTranscription == nil {
                     if let cooldownUntilTime = context.audioTranscriptionTrial.cooldownUntilTime, cooldownUntilTime > currentTime {
-                        let time = stringForMediumDate(timestamp: Int32(cooldownUntilTime))
                         let trialCount = context.appConfiguration.getGeneralValue("transcribe_audio_trial_weekly_number", orElse: 0)
-                        let usedString = L.conversation.freeTranscriptionCooldownTooltip(Int(trialCount))
-                        let waitString = L.conversation.freeTranscriptionWaitOrSubscribe(time)
-                        let fullString = "\(usedString) \(waitString)"
-                        showModalText(for: context.window, text: fullString, callback: { _ in
+                        let fullString = ChatControllerToasts.text(["kind": .string("transcriptionCooldown"), "trialCount": .int(Int(trialCount)), "until": .int(Int(cooldownUntilTime)), "now": .int(Int(currentTime)), "dates": LoomDateSettings.value]) ?? ""
+                        LoomAppUI.toast(fullString, for: context.window, callback: { _ in
                             AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .translations, false, nil, nil))
                         })
                         return
                     } else {
                         let remainingCount = context.audioTranscriptionTrial.remainingCount
-                        let text = L.conversation.freeTranscriptionLimitTooltip(Int(remainingCount))
-                        showModalText(for: context.window, text: text)
+                        if let text = ChatControllerToasts.text(["kind": .string("transcriptionLimit"), "remaining": .int(Int(remainingCount))]) {
+                            LoomAppUI.toast(text, for: context.window)
+                        }
                     }
                 }
                 
-                strongSelf.updateState { state in
-                    var state = state
+                strongSelf.mutateState { state in
                     state.transribe[messageId] = .loading
-                    return state
                 }
                 
                 let signal = context.engine.messages.transcribeAudio(messageId: messageId)
+                |> mapToSignal { result -> Signal<EngineAudioTranscriptionResult, NoError> in
+                    guard case .success = result, let resourceId = voiceFile?.resource.id.stringRepresentation else { return .single(result) }
+                    return context.engine.messages.storeLocallyDerivedData(messageId: messageId, key: LocalVoiceTranscript.derivedDataKey(resourceId: resourceId), value: nil)
+                    |> map { _ -> EngineAudioTranscriptionResult in }
+                    |> then(.single(result))
+                }
                 |> deliverOnMainQueue
 
                 strongSelf.transcribeDisposable.set(signal.start(next: { [weak strongSelf] result in
                     guard let strongSelf = strongSelf else { return }
-                    strongSelf.updateState { state in
-                        var state = state
+                    strongSelf.mutateState { state in
+                        guard state.transribe[messageId] == .loading else { return }
                         switch result {
                         case .success:
                             state.transribe[messageId] = .revealed(true)
                         case .error:
                             state.transribe[messageId] = .revealed(false)
                         }
-                        return state
                     }
                     
                 }), forKey: messageId)

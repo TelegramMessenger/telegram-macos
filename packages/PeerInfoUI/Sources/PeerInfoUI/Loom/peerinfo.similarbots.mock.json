@@ -1,0 +1,103 @@
+{
+  "width": 440,
+  "height": 420,
+  "state": {
+    "data": {
+      "ready": true,
+      "bots": [
+        {
+          "id": "b1",
+          "user": true,
+          "avatar": "",
+          "title": "Weather Bot",
+          "users": 1200000,
+          "trust": "",
+          "verificationIcon": false
+        },
+        {
+          "id": "b2",
+          "user": true,
+          "avatar": "",
+          "title": "Translate",
+          "trust": "",
+          "verificationIcon": false,
+          "markWidth": 16
+        },
+        {
+          "id": "b3",
+          "user": true,
+          "avatar": "",
+          "title": "Music Finder",
+          "users": 18000,
+          "trust": "",
+          "verificationIcon": false
+        }
+      ]
+    },
+    "profilePalette": null,
+    "plainList": false,
+    "premium": false,
+    "premiumLimit": 10
+  },
+  "scenarios": {
+    "themed": {
+      "state": {
+        "inProfile": true,
+        "data": {
+          "ready": true,
+          "bots": [
+            {
+              "id": "b1",
+              "user": true,
+              "avatar": "",
+              "title": "Weather Bot",
+              "users": 1200000,
+              "trust": "",
+              "verificationIcon": false
+            },
+            {
+              "id": "b3",
+              "user": true,
+              "avatar": "",
+              "title": "Music Finder",
+              "trust": "",
+              "verificationIcon": false
+            }
+          ]
+        },
+        "profilePalette": {
+          "text": "#ffffff",
+          "status": "#ffffffaa",
+          "separator": "#ffffff33",
+          "background": "#3b2c5e",
+          "accent": "#ffcc66"
+        },
+        "plainList": false,
+        "premium": false,
+        "premiumLimit": 10
+      }
+    },
+    "plain": {
+      "state": {
+        "data": {
+          "ready": true,
+          "bots": [
+            {
+              "id": "b1",
+              "user": true,
+              "avatar": "",
+              "title": "Weather Bot",
+              "users": 1200000,
+              "trust": "",
+              "verificationIcon": false
+            }
+          ]
+        },
+        "profilePalette": null,
+        "plainList": true,
+        "premium": false,
+        "premiumLimit": 10
+      }
+    }
+  }
+}

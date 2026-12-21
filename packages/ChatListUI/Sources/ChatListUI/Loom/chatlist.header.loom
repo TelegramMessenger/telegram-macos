@@ -1,0 +1,225 @@
+import ui
+import text
+import "./chatlist.header-button.view.loom"
+import "./chatlist.header-plan.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state panels = ["navigation": 50, "underButtons": 50, "status": 50]
+state metrics = ["width": 0, "height": 0, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2]
+state stories = ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0]
+state title = ["text": "", "spans": [], "width": 0, "height": 0, "status": false, "statusKey": "", "statusWidth": 0, "statusHeight": 0]
+state swipe = -1
+state forum = ["title": "", "status": "", "controlsInset": 0]
+state facts = ["connecting": false, "proxy": false, "retina": false, "forum": false, "folders": false]
+state bottom = [:]
+state dockDuration = 0
+state dockCurve = "easeOut"
+state motion = 0
+state curve = "easeOut"
+
+on configure(s) { panels = headerPanels(s) }
+
+on composeMenu(m) { ui.menu("composeMenuPick", composeItems(m)) }
+
+on composeMenuPick(id) { emit("composeMenuSelection", id) }
+
+func lowered(r, dy) = [r[0], r[1] + dy, r[2], r[3]]
+
+func fadeProgress(p, swipe) = p.topicBar || p.full ? 0 : swipe >= 0 ? swipe : 1
+
+component Slot(name, r, alpha = 1, value = 0) {
+    Media(name).value(value).frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
+        .animation(duration: motion, curve: curve)
+}
+
+component HeaderButton(kind, r, alpha, menu = false, minimised = false) {
+    let p = ["kind": kind, "connecting": facts.connecting, "enabled": facts.proxy, "minimised": minimised]
+    if menu {
+        ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
+                             spinning: headerSpinning(p), retina: facts.retina, plain: kind != "proxy")
+            .margin(leading: r[0], top: r[1]).opacity(alpha).animation(duration: motion, curve: curve).transition("none|fade")
+            .onTap { emit("menu", kind) }.onMenu { emit("menu", kind) }.onLongPress { emit("menu", kind) }
+    } else {
+        ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
+                             spinning: headerSpinning(p), retina: facts.retina, plain: kind != "proxy")
+            .margin(leading: r[0], top: r[1]).opacity(alpha).animation(duration: motion, curve: curve)
+            .transition(kind == "apps" ? "none" : kind == "proxy" ? "fade" : "none|fade")
+            .onTap { emit("activate", kind) }
+    }
+}
+
+component HeaderStatus() {
+    let w = title.statusWidth
+    let h = title.statusHeight
+    ZStack(alignment: .topLeading) {
+        if w > 0 {
+            Media(title.statusKey).frame(width: w, height: h)
+                .margin(leading: round((20 - w) / 2), top: round((20 - h) / 2))
+                .transition("|fade/0.3").id(title.statusKey)
+        }
+    }.frame(width: 20, height: 20).pressScale(1.03).pressOpacity(1).onTap { emit("status") }
+        .accessibility(l10n("AccountSettings.ChangeStatus"), role: "button")
+}
+
+component Title(r, show, alpha) {
+    let showsStatus = title.status && show
+    let smooth = metrics.scale == 1 && !panels.contacts
+    let top = floor((20 - title.height) * metrics.scale / 2) / metrics.scale
+    ZStack(alignment: .topLeading) {
+        if count(title.spans) > 0 {
+            MeasuredText(spans: title.spans, smooth: smooth).frame(width: title.width, height: title.height)
+                .margin(top: top).accessibility(role: "none")
+        } else {
+            ChatListText(text: title.text, role: .headerTitle, smooth: smooth).lineLimit(1)
+                .frame(width: title.width, height: title.height)
+                .margin(top: top).accessibility(role: "none")
+        }
+        if showsStatus {
+            HeaderStatus().margin(leading: title.width + 4, top: 1).transition("fade").id("header-status")
+        }
+    }.frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
+        .animation(duration: motion, curve: curve).pressScale(1.03).pressOpacity(1)
+        .onTap { emit("title") }.id("header-title")
+        .accessibility(title.text, role: alpha <= 0 ? "none" : showsStatus ? "buttonWithChildren" : "button")
+}
+
+component ForumLabel(value, role, frame) {
+    ChatListText(text: value, role: role, smooth: metrics.scale == 1).lineLimit(1)
+        .padding(h: 2, v: 3).frame(width: frame[2] + 4, height: frame[3] + 6)
+        .margin(leading: frame[0] - 2, top: frame[1] - 3)
+}
+
+component ForumHeader(r, alpha, inset) {
+    let layout = forumHeaderPlacement(r[2], r[3], inset, panels.sidebar, forum.controlsInset, metrics.scale)
+    let titleSize = text.measure(forum.title, ["size": 13, "weight": "medium"], layout.textWidth, 1)
+    let statusSize = text.measure(forum.status, 13, layout.textWidth, 1)
+    let leading = min(62, max(0, r[2] - 52))
+    let available = max(1, r[2] - leading - 46)
+    let mid = floor(r[3] / 2)
+    let frames = panels.topicBar ? ["title": [leading, mid - (statusSize[0] > 0 ? 19 : 9), available, 18],
+        "status": [leading, mid + 3, available, 18]] : forumCaptionFrames(layout, titleSize, statusSize)
+    let options = panels.topicBar ? [max(0, r[2] - 39), mid - 15, 30, 30] : layout.options
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            ForumLabel(value: forum.title, role: panels.topicBar ? "forumTitle" : "titleSmall", frame: frames.title).accessibility(role: "none")
+            if statusSize[0] > 0 {
+                ForumLabel(value: forum.status, role: panels.topicBar ? "forumStatus" : "previewFixed", frame: frames.status)
+                    .accessibility(role: "staticText", value: forum.status).id("forum-header-status")
+            }
+        }.frame(width: r[2], height: r[3]).pressOpacity(1).onTap { emit("profile") }.id("forum-header-profile")
+            .accessibility(forum.title, role: "buttonWithChildren")
+        HeaderButton(kind: "more", r: [options[0], options[1], options[2], options[3]], alpha: 1, menu: true)
+    }.frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
+        .animation(duration: motion, curve: curve).transition("none|fade").id("header-forum")
+}
+
+component ScrollUp(rect) {
+    ChatNavigationTarget {
+        ZStack { ChatListScrollUpButton() }.frame(width: rect[2], height: rect[3])
+    }.frame(width: rect[2], height: rect[3]).onTap { emit("activate", "scrollUp") }
+        .swallowsScroll()
+        .accessibility(l10n("VoiceOver.Common.ScrollUp"), role: "button").id("scroll-up")
+        .margin(leading: rect[0], top: rect[1])
+        .animation(duration: dockDuration, curve: dockCurve)
+        .transition(dockDuration > 0 ? "fade/0.2|fade/0.2" : "")
+}
+
+ZStack(alignment: .topLeading) {
+    let p = panels
+    let m = metrics
+    let w = m.width
+    let f = headerFrames(p, w, m.buttons, m.sidebar, m.header, 0, m.scale)
+    let offset = stories.shown ? stories.offset : 0
+    let shift = p.storiesBelow ? 0 : offset
+    let height = headerExtent(p, m.sidebar, offset)
+    let progress = fadeProgress(p, swipe)
+    let fraction = stories.shown ? stories.progress : 1
+    let withStatus = title.width + (title.status ? 24 : 0)
+    let heading = titleHeading(p, f, w, m.left, stories.shown ? stories.count : -1, 24, withStatus, title.width)
+    let center = heading.center
+    let titleX = center - (center - heading.title) * (1 - fraction)
+    let field = lowered(f.search, shift)
+    let inner = p.oneRow ? floor((field[3] - 30) / 2) : 0
+    let lock = p.oneRow && p.proxy && !p.searching ? 30 : 0
+    let reserve = p.oneRow && stories.shown && !p.searching ? min(76, max(0, field[2] - 104 - lock)) * (1 - fraction) : 0
+    if p.rail || p.topicBar {
+        Surface(role: .card) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("forum-bar")
+    }
+    if p.oneRow {
+        Surface(role: .page) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("header-plate")
+        ContentPill(focused: p.searching, variant: .chatSearch) {}.frame(width: field[2], height: field[3])
+            .margin(leading: field[0], top: field[1]).hitThrough().accessibility(role: "none").id("search-pill")
+    }
+    if p.fadeStories {
+        let editor = [field[0] + 4, field[1] + inner, max(0, field[2] - 8), 30]
+        Slot(name: "chatlist.header.search", r: editor, value: p.search ? 2 : 0).id("header-search")
+    }
+    let fadeStories = p.fadeStories && fraction == 0
+    if stories.shown && (!p.oneRow || !p.searching) {
+        let stripX = p.oneRow ? field[0] + field[2] - 66 - lock + max(0, 3 - stories.count) * 12 : heading.strip
+        let collapsedY = f.search[1] + inner
+        let expandedY = p.storiesBelow ? p.navigation + 5 : collapsedY
+        let stripY = p.oneRow ? collapsedY + (expandedY - collapsedY) * fraction : 10 + fraction * 40
+        let x = stripX * (1 - fraction)
+        let bounds = [x, stripY, p.oneRow ? w - x : w, stories.height]
+        Slot(name: "chatlist.header.stories", r: bounds, alpha: progress)
+            .transition(fadeStories ? "fade/0.2/linear|fade/0.2/linear" : "fade").id("header-stories")
+    }
+    if p.folders && facts.folders {
+        Slot(name: "chatlist.header.folders", r: [0, height - folderStripHeight(), w, folderStripHeight()]).transition("fade").id("header-folders")
+    }
+    if !p.fadeStories {
+        let searchSlot = p.oneRow ? [field[0] + 4, field[1] + inner, max(0, field[2] - 8 - reserve - lock), 30] : field
+        Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? 3 : 1) : 0).id("header-search")
+    }
+    if p.forumTitle && facts.forum {
+        ForumHeader(r: f.forum, alpha: 1 - progress, inset: p.full ? f.forumInset : nil)
+    }
+    ZStack(alignment: .topLeading) {
+        if bottom.button != nil { ScrollUp(rect: bottom.button) }
+        if p.search && !p.oneRow && !p.contacts {
+            let search = lowered(f.search, shift)
+            SearchFieldOutline().frame(width: search[2], height: search[3])
+                .margin(leading: search[0], top: search[1]).animation(duration: motion, curve: curve)
+                .hitThrough().accessibility(role: "none").id("search-border")
+        }
+        if p.rail {
+            ChatListGlyphButton(label: l10n("Context.Menu.Search"), id: "forum-rail-search") {
+                HeaderGlyph(variant: .action, id: "search", icon: "", width: 30, height: 30)
+            }.margin(leading: floor((p.railWidth - 30) / 2), top: floor((height - 30) / 2))
+                .onTap { emit("activate", "railSearch") }
+        }
+        if p.back {
+            let alpha = p.fixedBack ? 1 : 1 - progress
+            if !(p.titled && alpha <= 0) {
+                HeaderButton(kind: "back", r: lowered(f.back, p.inlineBack && !p.topicBar ? shift : 0), alpha: alpha, minimised: p.mini)
+            }
+        }
+        if p.skin == "skin" && !(f.skinInTitle && progress <= 0) {
+            let r = lowered(f.skin, f.skinInTitle ? 0 : shift)
+            ChatListSkinButton(id: "header-skin").margin(leading: r[0], top: r[1]).opacity(f.skinInTitle ? progress : 1)
+                .animation(duration: motion, curve: curve).transition("none|fade").onTap { emit("activate", "skin") }
+                .onMenu { emit("menu", "skin") }
+        }
+        if p.apps && !(f.appsInTitle && progress < 1) {
+            HeaderButton(kind: "apps", r: lowered(f.apps, f.appsInTitle ? 0 : shift), alpha: f.appsInTitle ? progress : 1)
+        }
+        if p.title {
+            Title(r: [titleX, heading.y, heading.show ? withStatus : title.width, 20], show: heading.show, alpha: progress)
+        }
+        if (p.compose ?? "") != "" {
+            HeaderButton(kind: p.compose, r: lowered(f.compose, p.inlineCompose ? shift : 0), alpha: p.inlineCompose ? 1 : progress, menu: true)
+        }
+        if p.proxy && !(p.oneRow && p.searching) {
+            HeaderButton(kind: "proxy", r: p.oneRow ? lowered(f.proxy, shift) : f.proxy, alpha: progress)
+        }
+        Separator().frame(width: w, height: 1).margin(top: height - 1).opacity(p.border ? 1 : 0)
+            .animation(duration: motion, curve: curve).hitThrough().id("header-border")
+        if p.separator {
+            Separator().frame(width: 1, height: m.height).hitThrough().id("header-separator")
+        }
+    }.frame(width: w, height: m.height).aboveNatives()
+}.frame(width: metrics.width, height: metrics.height)

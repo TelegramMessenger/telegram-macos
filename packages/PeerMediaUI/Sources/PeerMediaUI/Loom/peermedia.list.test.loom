@@ -1,0 +1,153 @@
+test "row corners and border match Swift PeerMediaRowPosition.edges fixtures 1" {
+    expect(rowTop("first", false) == true)
+    expect(rowBottom("first", false) == false)
+    expect(rowBorder("first", false, false) == false)
+    expect(rowTop("first", false) == true)
+    expect(rowBottom("first", false) == false)
+    expect(rowBorder("first", false, true) == true)
+    expect(rowTop("first", true) == false)
+    expect(rowBottom("first", true) == false)
+    expect(rowBorder("first", true, false) == false)
+    expect(rowTop("first", true) == false)
+    expect(rowBottom("first", true) == false)
+    expect(rowBorder("first", true, true) == true)
+    expect(rowTop("inner", false) == false)
+    expect(rowBottom("inner", false) == false)
+    expect(rowBorder("inner", false, false) == false)
+    expect(rowTop("inner", false) == false)
+    expect(rowBottom("inner", false) == false)
+    expect(rowBorder("inner", false, true) == true)
+    expect(rowTop("inner", true) == false)
+    expect(rowBottom("inner", true) == false)
+    expect(rowBorder("inner", true, false) == false)
+    expect(rowTop("inner", true) == false)
+    expect(rowBottom("inner", true) == false)
+    expect(rowBorder("inner", true, true) == true)
+    expect(rowTop("last", false) == false)
+    expect(rowBottom("last", false) == true)
+    expect(rowBorder("last", false, false) == false)
+    expect(rowTop("last", false) == false)
+    expect(rowBottom("last", false) == true)
+    expect(rowBorder("last", false, true) == false)
+    expect(rowTop("last", true) == false)
+    expect(rowBottom("last", true) == false)
+    expect(rowBorder("last", true, false) == false)
+    expect(rowTop("last", true) == false)
+    expect(rowBottom("last", true) == false)
+    expect(rowBorder("last", true, true) == true)
+    expect(rowTop("single", false) == true)
+    expect(rowBottom("single", false) == true)
+    expect(rowBorder("single", false, false) == false)
+    expect(rowTop("single", false) == true)
+    expect(rowBottom("single", false) == true)
+    expect(rowBorder("single", false, true) == false)
+    expect(rowTop("single", true) == false)
+    expect(rowBottom("single", true) == false)
+    expect(rowBorder("single", true, false) == false)
+    expect(rowTop("single", true) == false)
+    expect(rowBottom("single", true) == false)
+    expect(rowBorder("single", true, true) == true)
+}
+
+test "links without previews use the uppercased initial or L" {
+    expect(linkInitial("") == "L")
+    expect(linkInitial("я") == "Я")
+    expect(linkInitial("ß") == "SS")
+    expect(linkInitial("a") == "A")
+}
+
+test "placeholder thumbnails play music or select the message" {
+    set(data: [
+        "thumbFill": "background", "note": "media:note", "noteWidth": 18, "noteHeight": 22,
+        "selecting": false, "rows": [
+            ["id": "song", "kind": "music", "thumb": "", "title": "Song", "subtitle": ""]
+        ]
+    ])
+    tap("thumb_song")
+    expectCall("media.playOrPause", args: ["song"], count: 1)
+    set(data: [
+        "thumbFill": "background", "selecting": true, "rows": [
+            ["id": "site", "kind": "link", "thumb": "", "initial": "s", "links": [], "spans": []]
+        ]
+    ])
+    tap("thumb_site")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 1)
+}
+
+test "a dated voice message keeps its date heading and playback target" {
+    set(data: ["mode": "history", "section": "secondary", "secondary": "secondary", "rows": [
+        ["kind": "date", "id": "today", "title": "Today"],
+        ["kind": "voice", "id": "clip", "title": "Voice", "subtitle": "10:24", "durationText": "0:12", "status": "local", "thumb": ""]
+    ]])
+    expect(upper(element("today").text) == "TODAY")
+    expect(element("thumb_clip").frame.width == 40)
+    tap("thumb_clip")
+    expectCall("media.playOrPause", args: ["clip"], count: 1)
+}
+
+test "search and history have distinct empty states" {
+    set(data: ["mode": "history", "ready": true, "loading": false, "kind": "file", "rows": []])
+    expect(element("historyEmpty").exists)
+    set(data: ["mode": "search", "rows": []])
+    expect(element("searchEmpty").exists)
+    expect(!element("historyEmpty").exists)
+}
+
+test "a link opens its URL or selects its message" {
+    set(data: ["selecting": false, "rows": [
+        ["id": "site", "kind": "link", "thumb": "", "spans": [], "links": [["id": 1, "url": "https://example.org"]]]
+    ]])
+    tap("link_site_1")
+    expectCall("ui.publish", args: [["action": "openLink", "id": "site", "url": "https://example.org"]], count: 1)
+    set(data: [...data, "selecting": true])
+    tap("link_site_1")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 1)
+    expectCall("ui.publish", args: [["action": "openLink", "id": "site", "url": "https://example.org"]], count: 1)
+}
+
+test "link previews preserve UTF-16 ranges and keep the heading separate" {
+    set(data: ["title": "Site", "subtitle": "🐈 example.org!", "entities": [["type": "textUrl", "offset": 3, "length": 11, "url": "https://example.org"]]])
+    expect(previewSpans(data, "link")[0].weight == "medium" && previewSpans(data, "link")[1].text == "\n")
+    expect(previewSpans(data, "link")[2].text == "🐈 " && previewSpans(data, "link")[2].link == nil)
+    expect(previewSpans(data, "link")[3].text == "example.org" && previewSpans(data, "link")[3].size == 12 && previewSpans(data, "link")[3].color == "link")
+    expect(previewTarget(data, previewSpans(data, "link")[3].link) == "https://example.org")
+    expect(previewSpans(data, "link")[4].text == "!" && previewSpans(data, "link")[4].link == nil)
+    expect(count(previewSpans(["title": "Site"], "link")) == 1)
+    expect(count(previewSpans([:], "link")) == 0)}
+
+test "file subtitles use binary units and the locale decimal separator" {
+    expect(fileSizeText(0, ".") == "0 B")
+    expect(fileSizeText(1536, ",") == "1,5 KB")
+    expect(fileSizeText(1048576, ".") == "1 MB")
+    expect(fileSizeText(1610612736, ".") == "1.5 GB")
+    expect(thumbnailRadius(["kind": "file", "hasDimensions": false]) == 0)
+    expect(thumbnailRadius(["kind": "file", "hasDimensions": true]) == 5)
+    expect(thumbnailRadius(["kind": "music"]) == 8)
+    expect(thumbnailRadius(["kind": "voice"]) == 20)
+}
+
+test "search changes reset scroll once including focus changes" {
+    set(data: ["ready": true, "search": ["", false, false], "rows": []])
+    handle("change", args: ["data"])
+    expectCall("ui.publish", args: [["action": "resetScroll"]], count: 0)
+    set(data: ["ready": true, "search": ["", true, false], "rows": []])
+    handle("change", args: ["data"])
+    handle("change", args: ["data"])
+    expectCall("ui.publish", args: [["action": "resetScroll"]], count: 1)
+}
+
+test "profile link directory groups by local day and preserves the displayed link text and destination" {
+    set(data: ["kind": "link", "ready": true, "loading": false, "mode": "history", "selecting": false, "rows": [
+        ["kind": "link", "id": "first", "title": "www.example.org", "thumb": "", "postedAt": 1729598400, "message": "Details about the trip\nSee itinerary", "links": [["id": 0, "url": "https://www.example.org/trip", "label": "See itinerary"]]],
+        ["kind": "link", "id": "second", "thumb": "", "postedAt": 1729598400, "message": "", "links": []],
+        ["kind": "date", "id": "month", "title": "September"],
+        ["kind": "link", "id": "third", "thumb": "", "postedAt": 1728907200, "message": "", "links": []]
+    ]])
+    expect(linkDirectory(data.rows)[0].headline == "Example")
+    expect(linkDirectory(data.rows)[0].snippet == "Details about the trip")
+    expect(linkDirectory(data.rows)[1].day == "")
+    expect(linkDirectory(data.rows)[2].day != "")
+    expect(element("link_first_0").text == (listRows(data.rows)[0].directory == true ? "See itinerary" : "https://www.example.org/trip"))
+    tap("link_first_0")
+    expectCall("ui.publish", args: [["action": "openLink", "id": "first", "url": "https://www.example.org/trip"]], count: 1)
+}

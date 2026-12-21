@@ -1,0 +1,102 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state spec = nil
+
+func deleteForAll(p) = p.kind == "broadcast"
+    ? ["text": l10n("PeerInfo.Confirm.LeaveChannel"), "ok": l10n("Alert.OK"), "option": l10n("LeaveChat.Actions.DeleteForAllSubscribers")]
+    : p.kind == "megagroup"
+    ? ["text": l10n("Confirm.LeaveGroup"), "ok": l10n("peerInfo.Confirm.Leave"), "option": l10n("DeleteChat.DeleteGroupForAll")]
+    : ["text": l10n("PeerInfo.Confirm.DeleteChat", p.title), "ok": l10n("Confirm.Delete"), "option": l10n("DeleteChat.DeleteGroupForAll")]
+
+func removedGroup(p) = p.global ? l10n("LeaveChat.Actions.DeletedGroup") : l10n("LeaveChat.Actions.LeftGroup")
+
+func removedPrivate(p) = p.global && !p.bot ? l10n("LeaveChat.Actions.ChatDeletedForBothSides") : l10n("LeaveChat.Actions.ChatDeleted")
+
+func removed(p) = p.monoforum ? l10n("LeaveChat.Actions.RemovedFromChatList")
+    : p.kind == "broadcast" ? (p.global ? l10n("LeaveChat.Actions.DeletedChannel") : l10n("LeaveChat.Actions.LeftChannel"))
+    : p.kind == "megagroup" || p.kind == "group" ? removedGroup(p)
+    : p.kind == "secret" ? l10n("LeaveChat.Actions.SecretChatDeleted")
+    : removedPrivate(p)
+
+func confirmDelete(p) = ["title": l10n("Confirm.Delete"), "info": p.name, "action": l10n("Confirm.Delete")]
+
+func ownerLeave(p) = [
+    "title": l10n("Group.LeaveTitle", p.title),
+    "text": p.hasOtherAdmins ? l10n("Group.LeaveInfoOwner", p.heir, p.title) : l10n("Group.LeaveInfoAdmin", p.heir, p.title),
+    "ok": l10n("Group.LeaveButton"),
+    "option": p.hasOtherAdmins ? l10n("Group.AppointAnotherOwner") : l10n("Group.AppointAnotherAdmin")
+]
+
+func transferConfirm(p) = [
+    "title": p.channel ? l10n("Channel.Admin.TransferOwnership.Confirm.Channel.Title") : l10n("Channel.Admin.TransferOwnership.Confirm.Group.Title"),
+    "text": p.channel ? l10n("Channel.Admin.TransferOwnership.Confirm.Channel.Text", p.peer, p.member) : l10n("Channel.Admin.TransferOwnership.Confirm.Group.Text", p.peer, p.member),
+    "ok": l10n("Channel.Admin.TransferOwnership.Confirm.OK"),
+    "passwordTitle": l10n("Channel.Admin.TransferOwnership.Password.Title"),
+    "passwordDesc": l10n("Channel.Admin.TransferOwnership.Password.Desc")
+]
+
+func transferErrorText(p) = [
+    "generic": l10n("UnknownError"),
+    "tooMuchJoined": l10n("Invite.ChannelsTooMuch"),
+    "authSessionTooFresh": l10n("Channel.TransferOwner.Error.Text"),
+    "twoStepAuthMissing": l10n("Channel.TransferOwner.Error.Text"),
+    "twoStepAuthTooFresh": l10n("Channel.TransferOwner.Error.Text"),
+    "restricted": p.group ? l10n("Group.TransferOwner.ErrorPrivacyRestricted") : l10n("Channel.TransferOwner.ErrorPrivacyRestricted"),
+    "userBlocked": p.group ? l10n("Group.TransferOwner.ErrorPrivacyRestricted") : l10n("Channel.TransferOwner.ErrorPrivacyRestricted"),
+    "adminsTooMuch": p.group ? l10n("Group.TransferOwner.ErrorAdminsTooMuch") : l10n("Channel.TransferOwner.ErrorAdminsTooMuch"),
+    "userPublicChannelsTooMuch": l10n("Channel.TransferOwner.ErrorPublicChannelsTooMuch"),
+    "limitExceeded": l10n("Login.FloodWait"),
+    "userLocatedGroupsTooMuch": l10n("Group.OwnershipTransfer.ErrorLocatedGroupsTooMuch")
+][p.error]
+
+func transferError(p) {
+    let text = transferErrorText(p)
+    return text == nil ? nil : [
+        "text": text,
+        "title": l10n("Channel.TransferOwner.Error.Title"),
+        "ok": l10n("Modal.OK"),
+        "cancel": l10n("Modal.Cancel"),
+        "third": p.error == "twoStepAuthMissing" ? l10n("Channel.TransferOwner.Error.Enable2FA") : nil
+    ]
+}
+
+func deletes(p) = p.deleteGroup && p.creator
+
+func standardText(p) = p.thread ? (p.saved ? l10n("Chat.Context.DeleteSaved") : l10n("Chat.Context.DeleteTopic"))
+    : p.kind == "broadcast" ? (deletes(p) ? l10n("Confirm.DeleteAdminedChannel") : l10n("PeerInfo.Confirm.LeaveChannel"))
+    : p.kind == "megagroup" ? (deletes(p) ? l10n("PeerInfo.Confirm.DeleteGroupConfirmation") : l10n("Confirm.LeaveGroup"))
+    : p.kind == "group" ? (deletes(p) ? l10n("PeerInfo.Confirm.DeleteGroupConfirmation") : l10n("PeerInfo.Confirm.DeleteChat", p.title))
+    : l10n("PeerInfo.Confirm.DeleteUserChat")
+
+func standardOk(p) = p.thread ? l10n("Confirm.Delete")
+    : p.kind == "broadcast" ? (deletes(p) ? l10n("Confirm.Delete") : nil)
+    : p.kind == "megagroup" ? (deletes(p) ? l10n("Confirm.Delete") : l10n("peerInfo.Confirm.Leave"))
+    : l10n("Confirm.Delete")
+
+func standardOption(p) = p.thread || p.forceGlobal ? nil
+    : deletes(p) ? l10n("DeleteChat.DeleteGroupForAll")
+    : p.revokesForBoth ? l10n("Chat.Message.DeleteForMeAndPerson", p.title)
+    : p.bot ? l10n("PeerInfo.StopBot") : nil
+
+func standardLeave(p) {
+    let text = standardText(p)
+    let ok = standardOk(p)
+    return [
+        "text": text,
+        "ok": ok ?? l10n("Alert.OK"),
+        "option": standardOption(p),
+        "lockTitle": ok ?? l10n("Confirm.Delete"),
+        "lockInfo": p.name + "\n\n" + text
+    ]
+}
+
+on deleteForAll(p) { spec = deleteForAll(p) }
+on removed(p) { spec = removed(p) }
+on confirmDelete(p) { spec = confirmDelete(p) }
+on ownerLeave(p) { spec = ownerLeave(p) }
+on transferConfirm(p) { spec = transferConfirm(p) }
+on transferError(p) { spec = transferError(p) }
+on standardLeave(p) { spec = standardLeave(p) }
+
+Spacer()

@@ -1,4 +1,5 @@
 import "./ai.agent.routines.loom"
+import dates from "telegram:dates"
 
 let defaultSidebarOrder = ["pinned", "projects", "groups", "recents", "agents", "automations", "tasks", "hooks"]
 
@@ -25,19 +26,22 @@ func agentRow(agent, chats) = [
 
 func taskRow(task) = ["id": task.id, "title": task.title, "kind": "task", "status": task.status, "seconds": task.seconds]
 
-func automationDetail(automation) {
+func nextRunLabel(timestamp, now) = timestamp == nil ? ""
+    : formatDate(timestamp, dates.sameDay(dateParts(timestamp), dateParts(now)) ? "time" : "shortDateTime")
+
+func automationDetail(automation, now) {
     let minutes = automation.everyMinutes
     return automation.paused ? l10n("LocalAgent.HarnessModels.Paused")
-        : minutes <= 0 ? automation.nextRunText ?? ""
+        : minutes <= 0 ? nextRunLabel(automation.nextRun, now)
         : minutes == 1440 ? l10n("LocalAgent.HarnessModels.Daily")
         : minutes % 1440 == 0 ? l10n("LocalAgent.HarnessModels.EveryDays_other", minutes / 1440)
         : minutes % 60 == 0 ? l10n("LocalAgent.HarnessModels.EveryHours_other", minutes / 60)
         : l10n("LocalAgent.HarnessModels.EveryMinutes_other", minutes)
 }
 
-func automationRow(automation) = [
+func automationRow(automation, now) = [
     "id": automation.id, "title": automation.title, "kind": "automation", "watch": automation.kind == "watch",
-    "detail": automationDetail(automation), "paused": automation.paused,
+    "detail": automationDetail(automation, now), "paused": automation.paused,
 ]
 
 func hookRow(hook, titles) {
@@ -59,22 +63,25 @@ func conversationSection(chat, fresh) =
     : chat.unread > 0 ? "unread"
     : chat.unread == 0 && !chat.blank ? "read" : "hidden"
 
-func sidebarData(model) {
+func searchMatches(chat, needle) = !chat.temporary && !chat.main && (contains(lower(chat.title ?? ""), needle) || contains(lower(chat.project ?? ""), needle))
+
+func sidebarData(model, query) {
     let chats = sortBy(model.conversations, chat => 0 - chat.updated)
+    let needle = lower(trim(query ?? ""))
     let current = first(model.conversations, chat => chat.id == model.current)
     let fresh = current.disposable && current.blank && current.project == nil ? current.id : nil
     let sections = groupBy(chats, chat => conversationSection(chat, fresh))
     let agentChats = count(model.agents) == 0 ? [:] : groupBy(filter(chats, chat => chat.agent != nil), "agent")
     return [
         "current": model.current, "fresh": fresh, "currentAgent": current.agent, "groupsSupported": model.groupsSupported,
-        "results": filter(model.results, chat => !chat.main),
+        "results": needle == "" ? [] : filter(chats, chat => searchMatches(chat, needle)),
         "sections": [
             "pinned": sections.pinned ?? [],
             "projects": map(model.projects, name => projectRow(name, sections["project:" + name])),
             "groups": filter(chats, chat => chat.group != nil),
             "recents": (sections.unread ?? []) + (sections.read ?? []),
             "agents": map(model.agents, agent => agentRow(agent, agentChats[str(agent.id)])),
-            "tasks": map(model.tasks, task => taskRow(task)), "automations": map(model.automations, automation => automationRow(automation)),
+            "tasks": map(model.tasks, task => taskRow(task)), "automations": map(model.automations, automation => automationRow(automation, model.now)),
             "hooks": map(model.hooks, hook => hookRow(hook, model.hookTitles)),
         ],
     ]

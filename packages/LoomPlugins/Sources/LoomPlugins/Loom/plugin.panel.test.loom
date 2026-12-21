@@ -1,0 +1,10 @@
+test "built-in panel titles drag without covering the controls" {
+    expect(element("titleDrag").exists && element("pin").exists)
+    expect(element("titleDrag").frame.x + element("titleDrag").frame.width <= element("pin").frame.x)
+    expect(element("panelContent").frame.y == 50)
+    set(ownsHeader: true)
+    expect(!element("titleDrag").exists && !element("pin").exists)
+    expect(element("panelContent").frame.y == 0 && element("panelContent").frame.height == 50)
+    set(collapsed: true)
+    expect(!element("panelContent").exists)
+}

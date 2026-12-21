@@ -1,0 +1,3 @@
+component SearchTabSurface(selected = false) {
+    ZStack(alignment: .topLeading) { content }
+}

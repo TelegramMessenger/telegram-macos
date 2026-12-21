@@ -1,0 +1,102 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+
+let burstBase = 0.25
+let burstCanvas = 512
+let burstEmoji = 500
+let zoomRate = 240
+let springMass = 3.0
+let springStiffness = 1000.0
+let springDamping = 500.0
+let springSpan = 0.5
+let euler = 2.718281828459045
+
+state width = 0
+state height = 0
+state reaction = ["kind": "particles", "mirrored": false, "duration": 0, "copies": []]
+state lottie = false
+state since = 0
+state box = ["x": 0, "y": 0, "width": 0, "height": 0]
+state zoom = ["scale": 1, "values": [], "duration": 0, "curve": "linear", "since": 0]
+
+on start(showsLottie, at) {
+    lottie = showsLottie
+    since = at
+    if reaction.kind == "pattern" {
+        after(reaction.duration) { emit("finished") }
+    }
+}
+
+on place(x, y, w, h) {
+    box = ["x": x, "y": y, "width": w, "height": h]
+}
+
+on zoom(from, to, duration, spring, at, token) {
+    if spring {
+        let count = max(1, ceil(duration * zoomRate))
+        let values = map(range(count + 1), i => from + (to - from) * springProgress(springSpan * i / count))
+        zoom = ["scale": last(values), "values": values, "duration": duration, "curve": "linear", "since": at]
+    } else {
+        zoom = ["scale": to, "values": [from, to], "duration": duration, "curve": "easeInOut", "since": at]
+    }
+    after(duration) { emit("zoomed", token) }
+}
+
+func springHalf() = springDamping / (2 * springMass)
+func springRoot() = sqrt(springHalf() * springHalf() - springStiffness / springMass)
+func springSlow() = springHalf() - springRoot()
+func springFast() = springHalf() + springRoot()
+func springProgress(t) = 1 - (springFast() * pow(euler, -springSlow() * t) - springSlow() * pow(euler, -springFast() * t)) / (springFast() - springSlow())
+func burstUnit(w, h) = min(w, h) * 0.72 / burstCanvas
+func burstSide(w, h) = floor(burstEmoji * burstUnit(w, h) * burstBase)
+func boxSide(side, full) = side > 0 ? side : full
+
+component BurstCopy(copy, unit, side, direction, duration, since) {
+    Media("reaction.emoji")
+        .frame(width: side, height: side)
+        .opacity(0)
+        .keyframes(
+            x: map(copy.x, v => v * unit * direction),
+            y: map(copy.y, v => -v * unit),
+            scaleX: map(copy.sx, v => v / burstBase * direction),
+            scaleY: map(copy.sy, v => v / burstBase),
+            opacity: copy.opacity,
+            duration: duration, curve: "linear", since: since)
+        .id(copy.id)
+}
+
+component ReactionContent(reaction, lottie, since, w, h) {
+    ZStack(alignment: .center) {
+        if reaction.kind == "lottie" {
+            Media("reaction.lottie").frame(width: w, height: h).id("lottie")
+        } else {
+            if lottie {
+                Media("reaction.lottie").frame(width: floor(w / 2), height: floor(h / 2)).id("lottie")
+            }
+            if since > 0 {
+                if reaction.kind == "pattern" {
+                    for copy in slice(reaction.copies, 0, 7) {
+                        BurstCopy(copy: copy, unit: burstUnit(w, h), side: burstSide(w, h), direction: reaction.mirrored ? -1 : 1, duration: reaction.duration, since: since)
+                    }
+                } else {
+                    Media("reaction.strike").frame(width: w, height: h).id("strike")
+                }
+            }
+        }
+    }.frame(width: w, height: h)
+}
+
+ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+        ReactionContent(reaction: reaction, lottie: lottie, since: since, w: boxSide(box.width, width), h: boxSide(box.height, height))
+            .scale(zoom.scale)
+            .keyframes(scale: zoom.values, duration: zoom.duration, curve: zoom.curve, since: zoom.since)
+            .id("content")
+    }
+    .frame(width: boxSide(box.width, width), height: boxSide(box.height, height))
+    .offset(x: box.x, y: box.y)
+    .id("box")
+}.frame(width: width, height: height)

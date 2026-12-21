@@ -1,0 +1,10 @@
+{
+  "state": {},
+  "libraries": {"aiStyles.create": {"value": "77"}, "aiStyles.edit": {"value": null}},
+  "scenarios": {
+    "pending": {"state": {"name": "Pirate", "instructions": "Talk like a pirate.", "fileId": "5", "saving": true, "button": {"title": "AIStyleModal.Create", "loading": true}}},
+    "saveFails": {"libraries": {"aiStyles.create": {"error": "generic"}}},
+    "savedLimit": {"libraries": {"aiStyles.create": {"error": "savedLimit"}}},
+    "editing": {"state": {"name": "Pirate", "instructions": "Talk like a pirate.\nKeep it short.", "displayAuthor": true, "fileId": "5", "isEditing": true, "styleId": "11", "accessHash": "22"}}
+  }
+}

@@ -1,0 +1,103 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta blackHolePresentation = true
+
+state scene = nil
+state action = ""
+state title = ""
+state dots = false
+state burst = false
+state completion = nil
+state stampEpoch = nil
+state showCompletion = false
+state motion = [
+    "fadeIn": 0.25, "fadeOut": 0.2, "firstCapture": 0.3, "windup": 0.14,
+    "capture": 0.13, "drain": 0.03, "pause": 0.7, "rebuild": 0.4,
+    "dotInterval": 0.42, "collapse": 0.32, "form": 0.16, "reveal": 0.9,
+    "revealDuration": 0.35, "shimmerPeriod": 1.8, "shimmerWidth": 26, "roll": 0.32
+]
+
+func layoutHole(f) {
+    let y = f.bleed + floor((f.header - f.headline - f.subtitle) / 2)
+    let radius = f.icon / 2
+    let x = radius + f.bleed
+    let cy = x + floor((f.header - f.icon) / 2)
+    let unit = 2.5
+    let half = unit * 24
+    return ["cx": x, "cy": cy, "badge": radius, "unit": unit, "diskX": x - half, "diskY": cy - half, "diskSize": half * 2,
+            "textX": f.inset + f.bleed, "textY": y, "subtitleY": y + f.headline,
+            "textWidth": max(40, f.width - f.inset - f.buttons), "stamp": stampShape(radius)]
+}
+
+func stampShape(r) = [
+    "start": [-0.42 * r, 0.02 * r], "join": [-0.1 * r, 0.34 * r],
+    "end": [0.44 * r, -0.3 * r], "stroke": 0.2 * r
+]
+
+on activity(compaction, running, done, visible, active) {
+    action = compaction && running ? (active ? "update" : "start")
+        : (!active ? "hold" : (compaction && done && visible ? "finish" : "remove"))
+    if action == "start" { burst = false }
+}
+
+on configure(f, headline) {
+    scene = layoutHole(f)
+    let suffixSize = endsWith(headline, "…") ? 1 : (endsWith(headline, "...") ? 3 : 0)
+    dots = suffixSize > 0
+    title = dots ? substring(headline, 0, count(headline) - suffixSize) : headline
+}
+
+on resetPresentation() {
+    scene = nil
+    title = ""
+    dots = false
+    burst = false
+    completion = nil
+    stampEpoch = nil
+    showCompletion = false
+}
+
+on explode() { burst = true }
+
+on prepareCompletion(data) { completion = data }
+on revealCompletion(epoch) {
+    burst = false
+    stampEpoch = epoch
+    showCompletion = true
+}
+
+component CompletionStamp(data) {
+    BlackHoleStamp(data: data, showCompletion: showCompletion, stampEpoch: stampEpoch, motion: motion)
+}
+
+func wavePath(r) {
+    let h = r * 0.4
+    let dx = r * 0.55228475
+    let dy = h * 0.55228475
+    return "M156 \(64 - h) C\(156 + dx) \(64 - h) \(156 + r) \(64 - dy) \(156 + r) 64 C\(156 + r) \(64 + dy) \(156 + dx) \(64 + h) 156 \(64 + h) C\(156 - dx) \(64 + h) \(156 - r) \(64 + dy) \(156 - r) 64 C\(156 - r) \(64 - dy) \(156 - dx) \(64 - h) 156 \(64 - h) Z"
+}
+
+component Shockwave() {
+    let times = map(range(33), i => pow(i / 32, 2))
+    let fade = map(times, t => pow(1 - t, 1.6))
+    let radii = map(times, t => 0.16 + pow(0.415 * t / 0.3, 0.4) * 0.6)
+    let flash = map(times, t => pow(2.718281828459045, -0.415 * t / 0.09))
+    BlackHoleShockwave(times: times, fade: fade, radii: radii, flash: flash, start: wavePath(4), waves: map(times, t => wavePath(4 + 150 * pow(t, 0.4))))
+}
+
+ZStack(alignment: .topLeading) {
+    if scene != nil && !burst && !showCompletion {
+        Media("blackHole:disk").frame(width: scene.diskSize, height: scene.diskSize)
+            .margin(leading: scene.diskX, top: scene.diskY).id("disk")
+    }
+    if burst && scene != nil {
+        Shockwave().offset(x: scene.cx - 156, y: scene.cy - 64)
+    }
+    if completion != nil {
+        CompletionStamp(data: completion).zIndex(showCompletion ? 1 : 0)
+    }
+    if scene != nil {
+        Media("blackHole:glyphs").fillWidth().fillHeight().id("glyphs")
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight).hitThrough().accessibility(role: "none")

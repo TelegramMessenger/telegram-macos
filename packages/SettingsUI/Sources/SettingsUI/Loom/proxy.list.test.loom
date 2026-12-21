@@ -1,0 +1,102 @@
+test "Add opens a fresh editor even when an unsaved proxy is active" {
+    scenario("unsavedActive")
+    tap("add")
+    expectCall("proxy.edit", args: [""], count: 1)
+    expectCall("proxy.connect", count: 0)
+}
+
+test "active Web and MTProto proxies disable call proxying" {
+    set(settings: ["enabled": true, "selectedKind": "web", "serverCount": 1, "calls": true])
+    tap("calls")
+    expectCall("proxy.useForCalls", count: 0)
+    set(settings: ["enabled": true, "selectedKind": "mtp", "serverCount": 1, "calls": true])
+    tap("calls")
+    expectCall("proxy.useForCalls", count: 0)
+    set(settings: ["enabled": true, "selectedKind": "socks5", "serverCount": 1, "calls": true])
+    tap("calls")
+    expectCall("proxy.useForCalls", args: [false])
+}
+
+test "an active server that was never saved comes first and repeated ones are shown once" {
+    expect(serverList(["saved": [["id": "proxy1", "host": "a"], ["id": "proxy2", "host": "b"], ["id": "proxy1", "host": "a"]], "active": ["id": "proxy2", "host": "b"]]) == [["id": "proxy1", "host": "a"], ["id": "proxy2", "host": "b"]])
+    expect(serverList(["saved": [["id": "proxy1", "host": "a"]], "active": ["id": "proxy2", "host": "b"]]) == [["id": "proxy2", "host": "b"], ["id": "proxy1", "host": "a"]])
+    expect(serverList(["saved": [["id": "proxy1", "host": "a"], ["id": "proxy2", "host": "b"]], "active": nil]) == [["id": "proxy1", "host": "a"], ["id": "proxy2", "host": "b"]] && serverList(["saved": [], "active": nil]) == [])
+}
+
+test "the list shows the unsaved active server above the saved one" {
+    scenario("unsavedActive")
+    expect(element("p1").exists && element("p2").exists)
+    expect(serverList(state("known"))[0].id == "p1" && serverList(state("known"))[1].id == "p2")
+}
+
+test "the enable row turns the proxy off and on" {
+    set(settings: ["enabled": true, "selectedKind": "socks5", "serverCount": 1, "calls": true])
+    tap(element("disable").exists ? "disable" : "enable")
+    expectCall("proxy.disable")
+    set(settings: ["enabled": false, "selectedKind": "socks5", "serverCount": 1, "calls": true])
+    tap("enable")
+    expectCall("proxy.enable")
+}
+
+
+test "Proxy row commands dispatch the selected server only" {
+    handle("proxyAction", args: [["id": "p1", "edit": true]])
+    expectCall("proxy.edit", args: ["p1"], count: 1)
+    handle("proxyAction", args: [["id": "p2", "edit": false]])
+    expectCall("proxy.remove", args: ["p2"], count: 1)
+    expectCall("proxy.connect", count: 0)
+}
+
+test "connection state takes precedence over a background probe only while active" {
+    expect(proxyConnectionState(["active": true, "network": "connecting", "availability": "available"]) == "connecting")
+    expect(proxyConnectionState(["active": true, "network": "waitingForNetwork"]) == "connecting")
+    expect(proxyConnectionState(["active": true, "network": "updating"]) == "online")
+    expect(proxyConnectionState(["active": true, "network": "online", "availability": "unavailable"]) == "online")
+    expect(proxyConnectionState(["active": false, "availability": "available"]) == "available")
+    expect(proxyConnectionState(["active": false, "availability": nil]) == "untested")
+}
+
+test "three proxy rows reserve eight points at both edges" {
+    expect(!element("disable").exists || element("serverList").frame.height == 184)
+}
+
+test "empty proxy list reserves three rows" {
+    scenario("empty")
+    expect(!element("disable").exists || element("serverList").frame.height == 168)
+}
+
+test "desktop mode choices use the radio diameter plus top and bottom insets" {
+    expect(!element("disable").exists || (element("disable").frame.height == 33 && element("enable").frame.y == element("disable").frame.y + 33))
+}
+
+test "one proxy is aligned at the top of the reserved space" {
+    scenario("mtproto")
+    expect(!element("disable").exists || element("serverList").frame.height == 168)
+    expect(!element("disable").exists || element("p2").frame.y == element("serverList").frame.y + 8)
+}
+
+test "the proxy menu only offers deletion with saved or active servers" {
+    scenario("empty")
+    expect(count(proxyTopActions()) == 1 && proxyTopActions()[0].id == "import")
+    handle("proxyMore", args: ["import"])
+    expectCall("proxy.importClipboard", count: 1)
+    expectCall("proxy.connect", count: 0)
+}
+
+test "delete all requires confirmation" {
+    scenario("mtproto")
+    expect(count(proxyTopActions()) == 2 && proxyTopActions()[1].destructive)
+    handle("proxyMore", args: ["removeAll"])
+    expectCall("proxy.remove", count: 0)
+    handle("removeConfirmed")
+    expectCall("proxy.remove", args: ["p2"], count: 1)
+}
+
+test "the protected document honors the host dialog layout with the bundled prelude" {
+    set(measureButtons: true)
+    handle("appear")
+    expect(!more.hidden && element("disable").exists && element("close").exists)
+    expect(element("p1").frame.height == 56 && element("more:p1").exists)
+    tap("add")
+    expectCall("proxy.edit", args: [""], count: 1)
+}

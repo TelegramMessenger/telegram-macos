@@ -1,0 +1,10 @@
+import telegram
+
+state context = [:]
+state unread = [] from telegram.chats.unreadPeerIds(folder: "root")
+
+VStack(spacing: 6, alignment: .leading) {
+    Text("{{TITLE}}").font(size: 13).color(.secondary).id("title")
+    Text("\(count(unread ?? []))").font(size: 34, weight: .bold).id("value")
+    Text("chats with unread messages").font(size: 12).color(.secondary)
+}.padding(16).fillWidth().fillHeight().background(.surface)

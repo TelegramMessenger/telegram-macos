@@ -1,0 +1,3 @@
+component StoryAuthorRing(color) {
+    Rect().frame(width: 36, height: 36).border(color, 1).cornerRadius(18)
+}

@@ -17,9 +17,7 @@ struct LoomPluginReview {
         let arguments: [String]
 
         init(_ severity: Severity, _ key: String, _ arguments: [String] = []) {
-            self.severity = severity
-            self.key = key
-            self.arguments = arguments
+            self.severity = severity; self.key = key; self.arguments = arguments
         }
     }
 
@@ -74,7 +72,7 @@ struct LoomPluginReview {
             }
             let fields = Set(documents.flatMap(\.exprs).flatMap(\.code).compactMap { instruction -> String? in
                 guard case let .field(site) = instruction else { return nil }
-                return site.header
+                return site.name
             })
             if fields.contains("peerId"), fixtureFields.contains(where: { $0["peerId"] != nil }) {
                 used.formUnion(requested.intersection(["messages.read", "chats.read"]))
@@ -88,10 +86,16 @@ struct LoomPluginReview {
 
     func assessment(for selected: Set<String>) -> Assessment {
         var findings: [Finding] = []
+        func flag(_ condition: Bool, _ severity: Severity, _ key: String, _ arguments: [String] = []) {
+            if condition { findings.append(.init(severity, key, arguments)) }
+        }
+
         let reads = selected.intersection(Self.privateReadGrants)
+        let readsPrivateData = !reads.isEmpty
+        let shares = selected.contains(LoomPluginManifest.sharePermission)
         let botDestination = selected.contains(LoomPluginManifest.botPermission) ? bot.map { [$0] } ?? [] : []
         let domains = (Self.destinations(selected) + botDestination).joined(separator: ", ")
-        if !reads.isEmpty, !domains.isEmpty {
+        if readsPrivateData, !domains.isEmpty {
             let key: String
             switch (reads.contains("messages.read"), reads.contains("contacts.read")) {
             case (true, true): key = "MessagesContactsNetwork"
@@ -101,9 +105,7 @@ struct LoomPluginReview {
             }
             findings.append(.init(.critical, key, [domains]))
         }
-        if !reads.isEmpty, selected.contains("clipboard") {
-            findings.append(.init(.high, "ReadClipboard"))
-        }
+        flag(readsPrivateData && selected.contains("clipboard"), .high, "ReadClipboard")
         let writes = !selected.isDisjoint(with: Self.writeGrants) || referenced.contains("plugin.setBadge") ||
             (selected.contains(LoomPluginManifest.composePermission) && referenced.contains("plugin.composeTo")) ||
             (selected.contains("store") && !referenced.isDisjoint(with: ["store.set", "store.remove", "store.clear"])) ||
@@ -115,45 +117,21 @@ struct LoomPluginReview {
             guard let source = TelegramReadSource(rawValue: name), source.isEventStream else { return false }
             return selected.contains(source.permission.rawValue)
         }
-        if writes, background || streams {
-            findings.append(.init(.high, "WriteEvents"))
-        } else if writes {
-            findings.append(.init(.moderate, "Write"))
-        }
+        let writesFromEvents = background || streams
+        flag(writes, writesFromEvents ? .high : .moderate, writesFromEvents ? "WriteEvents" : "Write")
+
         let links = selected.filter { $0.hasPrefix("links:") }
-        if links.contains("links:*") || links.count >= 8 {
-            findings.append(.init(.high, "BroadLinks"))
-        }
-        if !reads.isEmpty, !links.isEmpty {
-            findings.append(.init(.high, "ReadLinks"))
-        }
-        if unusual {
-            findings.append(.init(.high, "Unusual"))
-        }
-        if !unused.isDisjoint(with: selected) {
-            findings.append(.init(.moderate, "Unused"))
-        }
-        if selected.contains(LoomPluginManifest.sharePermission) {
-            findings.append(.init(reads.isEmpty ? .low : .moderate, reads.isEmpty ? "Share" : "ReadShare"))
-        }
-        if selected.contains(LoomPluginManifest.paymentsPermission) {
-            findings.append(.init(.moderate, "Payments", [bot ?? ""]))
-        }
-        if !reads.isEmpty, domains.isEmpty, !selected.contains("clipboard"), !selected.contains(LoomPluginManifest.sharePermission), links.isEmpty {
-            findings.append(.init(.moderate, "PrivateData"))
-        }
-        if !domains.isEmpty, reads.isEmpty {
-            findings.append(.init(.moderate, "Network", [domains]))
-        }
-        if selected.contains(LoomPluginManifest.modelAssetsPermission) {
-            findings.append(.init(.moderate, "ModelAssets"))
-        }
-        if selected.contains(LoomPluginManifest.audioPermission) {
-            findings.append(.init(.low, "Audio"))
-        }
-        if simulationLimited {
-            findings.append(.init(.moderate, "SimulationLimit"))
-        }
+        flag(links.contains("links:*") || links.count >= 8, .high, "BroadLinks")
+        flag(readsPrivateData && !links.isEmpty, .high, "ReadLinks")
+        flag(unusual, .high, "Unusual")
+        flag(!unused.isDisjoint(with: selected), .moderate, "Unused")
+        flag(shares, readsPrivateData ? .moderate : .low, readsPrivateData ? "ReadShare" : "Share")
+        flag(selected.contains(LoomPluginManifest.paymentsPermission), .moderate, "Payments", [bot ?? ""])
+        flag(readsPrivateData && domains.isEmpty && !selected.contains("clipboard") && !shares && links.isEmpty, .moderate, "PrivateData")
+        flag(!domains.isEmpty && !readsPrivateData, .moderate, "Network", [domains])
+        flag(selected.contains(LoomPluginManifest.modelAssetsPermission), .moderate, "ModelAssets")
+        flag(selected.contains(LoomPluginManifest.audioPermission), .low, "Audio")
+        flag(simulationLimited, .moderate, "SimulationLimit")
         return Assessment(findings: findings.enumerated().sorted {
             $0.element.severity == $1.element.severity ? $0.offset < $1.offset : $0.element.severity > $1.element.severity
         }.map(\.element))
@@ -195,6 +173,20 @@ struct LoomPluginReview {
         !writeGrants.contains($0) && !["themes.read", "localization.read", "stickers.read", "reactions.read"].contains($0)
     })
 
+    static let fixedPermissions = [
+        "plugin.copyText": "clipboard",
+        "plugin.snapshot": LoomPluginManifest.sharePermission, "plugin.share": LoomPluginManifest.sharePermission,
+        "plugin.notify": "notifications", "plugin.scheduleNotification": "notifications",
+        "plugin.cancelNotification": "notifications", "plugin.scheduledNotifications": "notifications",
+        "plugin.authorizeMuteSchedule": "chats.mute.scheduled"
+    ]
+
+    private static let extraPermissions = [
+        "plugin.pay": LoomPluginManifest.paymentsPermission, "plugin.openPage": LoomPluginManifest.pagePermission,
+        "plugin.composeTo": LoomPluginManifest.composePermission, "plugin.openModal": LoomPluginManifest.modalPermission,
+        "bot.call": LoomPluginManifest.botPermission
+    ]
+
     private static func grants(for function: String, requested: Set<String>) -> Set<String> {
         if function == "telegram.write.undo" { return requested.intersection(writeGrants) }
         if let grant = TelegramReadLibrary.requiredPermission(forFunction: function) {
@@ -204,16 +196,8 @@ struct LoomPluginReview {
             return [grant]
         }
         if function.hasPrefix("store.") { return ["store"] }
-        if function == "plugin.copyText" { return ["clipboard"] }
-        if function == "plugin.snapshot" || function == "plugin.share" { return [LoomPluginManifest.sharePermission] }
-        if function == "plugin.pay" { return [LoomPluginManifest.paymentsPermission] }
-        if function == "plugin.openPage" { return [LoomPluginManifest.pagePermission] }
-        if function == "plugin.composeTo" { return [LoomPluginManifest.composePermission] }
-        if function == "plugin.openModal" { return [LoomPluginManifest.modalPermission] }
-        if ["plugin.notify", "plugin.scheduleNotification", "plugin.cancelNotification", "plugin.scheduledNotifications"].contains(function) { return ["notifications"] }
+        if let permission = fixedPermissions[function] ?? extraPermissions[function] { return [permission] }
         if function == "plugin.openChat" { return requested.intersection(["messages.read", "chats.read"]) }
-        if function == "plugin.authorizeMuteSchedule" { return ["chats.mute.scheduled"] }
-        if function == "bot.call" { return [LoomPluginManifest.botPermission] }
         return []
     }
 
@@ -366,16 +350,9 @@ struct LoomPluginReview {
                     case .async:
                         libraries.implementAsync(name) { args, call in
                             trace.record(name, args)
-                            if function.returnType == "bool" {
-                                call.reply(.bool(true))
-                            } else if function.returnType == "string" {
-                                call.reply(.string(""))
-                            } else {
-                                call.reply(.null)
-                            }
+                            call.reply(function.returnType == "bool" ? .bool(true) : (function.returnType == "string" ? .string("") : .null))
                         }
-                    case .pure:
-                        break
+                    case .pure: break
                     }
                 }
             }
@@ -392,9 +369,7 @@ struct LoomPluginReview {
                 settle(engine, deadline: deadline) {
                     trace.limited = trace.limited || engine.exceeded != nil || engine.pendingAwaitCount > 0
                     trace.operations.formUnion(mock.requests.map { $0.source.rawValue })
-                    engine.cancelPendingAwaits()
-                    engine.stopSources()
-                    engine.cancelScheduledActions()
+                    engine.cancelPendingAwaits(); engine.stopSources(); engine.cancelScheduledActions()
                     run(index + 1)
                 }
             }
@@ -405,9 +380,7 @@ struct LoomPluginReview {
     private static func settle(_ engine: LoomRuntime, deadline: TimeInterval, turns: Int = 0, complete: @escaping () -> Void) {
         if engine.pendingAwaitCount > 0, turns < 8, ProcessInfo.processInfo.systemUptime < deadline {
             DispatchQueue.main.async { settle(engine, deadline: deadline, turns: turns + 1, complete: complete) }
-        } else {
-            complete()
-        }
+        } else { complete() }
     }
 
     private static func sampleControls(in engine: LoomRuntime, deadline: TimeInterval) -> Bool {
@@ -432,31 +405,11 @@ struct LoomPluginReview {
     private static func fixtureContext(_ entry: LoomPluginManifest.Entry) -> LoomPluginContext {
         let peer = LoomPluginPeer(namespace: 2, id: 42)
         let message = LoomPluginMessage(peer: peer, namespace: 0, id: 7)
-        if let kind = entry.point.eventKind {
+        return LoomPluginContext.fixture(for: entry, message: message, inputPrefix: "/", panelMessage: true,
+                                         linkPayload: "fixture", commandArguments: "fixture") { kind in
             let payload = Value.record(["peerId": .string(peer.id), "messageId": .string(message.id), "text": .string("Sample message")])
-            return .event(entry.point, TelegramEvent(kind: kind, timestamp: 1_795_206_700, peerId: TelegramReadPeerID(peer.id),
-                                                     messageId: TelegramReadMessageID(message.id), payload: payload))
-        }
-        switch entry.point {
-        case .messageMenu: return .messageMenu(message)
-        case .message: return .message
-        case .chatMenu: return .chatMenu(peer)
-        case .chatHeader: return .chatHeader(peer)
-        case .chatInputAccessory: return .chatInputAccessory(peer: peer, prefix: "/")
-        case .sidePanel: return .sidePanel(peer, message: message)
-        case .floatingPanel: return .floatingPanel(peer, message: message)
-        case .settings: return .settings
-        case .tab: return .tab
-        case .chatListMenu: return .chatListMenu
-        case .emptyChat: return .emptyChat
-        case .chatListBadge: return .chatListBadge(peer)
-        case .link: return .link(route: entry.trigger ?? "", payload: "fixture")
-        case .command: return .command(name: entry.trigger ?? "", arguments: "fixture", peer: peer)
-        case .widget: return .widget(peer, size: entry.size ?? .medium)
-        case .page: return .page(peer)
-        case .modal: return .modal(peer)
-        case .overlay: return .overlay(entry.overlayTarget ?? .window, peer: peer)
-        default: return .timer
+            return TelegramEvent(kind: kind, timestamp: 1_795_206_700, peerId: TelegramReadPeerID(peer.id),
+                                 messageId: TelegramReadMessageID(message.id), payload: payload)
         }
     }
 }
@@ -467,11 +420,7 @@ struct LoomPluginReviewConsent {
     private(set) var grants: Set<String>
     private(set) var input = ""
 
-    init(offered: Set<String>, required: Set<String>) {
-        self.offered = offered
-        self.required = required
-        grants = required
-    }
+    init(offered: Set<String>, required: Set<String>) { self.offered = offered; self.required = required; grants = required }
 
     var missingRequired: Set<String> { required.subtracting(grants) }
 

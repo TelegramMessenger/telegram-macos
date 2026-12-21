@@ -1,0 +1,35 @@
+test "A widget preview respects its declared width, the renderer minimum and the narrow sheet" {
+    handle("measureWidth", args: [320.8, 0, 80])
+    expect(state("output") == 292)
+    handle("measureWidth", args: [320, 140, 80])
+    expect(state("output") == 140)
+    handle("measureWidth", args: [320, 35, 80])
+    expect(state("output") == 80)
+    handle("measureWidth", args: [28, 250, 80])
+    expect(state("output") == 40)
+}
+
+test "The widget reserves stats space and adds the scroll indicator only for overflow" {
+    handle("measureHeight", args: [200.5, 48, 200, 6, 14])
+    expect(state("output") == [62, 74])
+    handle("measureHeight", args: [200.51, 48, 200, 6, 14])
+    expect(state("output") == [68, 80])
+    handle("measureHeight", args: [0, 0, 200, 6, 0])
+    expect(state("output") == [1, 13])
+}
+
+test "Only outgoing bubbled widgets align to the trailing edge" {
+    handle("place", args: [320, 92, 140, 80, false, true, false])
+    expect(state("output") == [166, 6, 140, 80, 16])
+    handle("place", args: [320, 92, 140, 80, false, false, false])
+    expect(state("output") == [14, 6, 140, 80, 16])
+    handle("place", args: [320, 92, 140, 80, true, true, false])
+    expect(state("output") == [14, 6, 140, 80, 16])
+}
+
+test "A direct mount preserves the top inset in both coordinate systems" {
+    handle("place", args: [320, 110, 180, 60, true, false, true])
+    expect(state("output") == [14, 6, 180, 60, 16])
+    handle("place", args: [320, 110, 180, 60, true, false, false])
+    expect(state("output") == [14, 44, 180, 60, 16])
+}

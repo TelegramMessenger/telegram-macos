@@ -11,41 +11,62 @@ meta analytics = "stories.live.star_message"
 meta returnKey = "primary"
 
 import "./stories.stream.row.loom"
+import amounts from "telegram:amounts"
 import format
-import storyStarMessage
+import app
+import account
+import text
 import ui
 
 state amount = 10
 state position = 0
 state sliderMinimum = 1
+state minimum = nil
 state perkTiers = []
 state colorTiers = []
 state peerTitle = ""
-state balance = 1000 from storyStarMessage.balance()
+state wallet = nil from account.stars(true)
+state preview = nil
 state submitted = false
 state button = ["title": ""]
 
+func badgeLayout(label) {
+    let size = text.measure(label, ["size": 25, "weight": "bold", "design": "rounded"])
+    let content = 32 + size[0]
+    let width = max(100, content + 30)
+    let contentHeight = max(30, size[1])
+    return ["width": width, "inset": round((width - content) / 2), "textWidth": size[0], "textHeight": size[1],
+        "textTop": 10 + round((contentHeight - size[1]) / 2), "starTop": 8 + round((contentHeight - 30) / 2),
+        "spans": [["text": label, "size": 25, "weight": "bold", "rounded": true, "color": "#ffffff"]]]
+}
 func buttonState() = ["title": l10n("Story.LiveStream.StarMessage.Add", l10n("Star.List.Item.Count_other", amount))]
 
+func sliderPosition(value) = amounts.sliderPosition(value, sliderMinimum, 10000)
+func sliderAmount(value) = amounts.sliderAmount(value, sliderMinimum, 10000)
+
 on appear() {
-    position = storyStarMessage.position(amount)
+    if minimum != nil { sliderMinimum = minimum + 1 }
+    position = sliderPosition(amount)
     button = buttonState()
 }
 
 on slide(progress) {
     let requested = ceil(max(0, min(1, progress)) * 10000)
-    let snap = amount < balance && requested > position && requested > balance
-    position = max(storyStarMessage.position(sliderMinimum), snap ? storyStarMessage.position(balance + 1) : requested)
-    amount = storyStarMessage.amountAt(position)
+    let balance = wallet.balance ?? 0
+    let lower = sliderPosition(sliderMinimum)
+    let next = sliderAmount(max(lower, requested))
+    let snap = amount < balance && requested > position && next > balance && balance < 10000
+    position = max(lower, snap ? sliderPosition(balance + 1) : requested)
+    amount = sliderAmount(position)
+    ui.publish(amount)
     button = buttonState()
-    if amount == balance { storyStarMessage.haptic() }
+    if amount == balance { app.levelHaptic() }
 }
 
 on primary() {
     if !submitted {
         submitted = true
-        storyStarMessage.submit(amount, balance)
-        ui.done()
+        ui.done(["amount": amount, "topUp": amount > (wallet.balance ?? 0)])
     }
 }
 
@@ -55,7 +76,7 @@ component AmountControl(value) {
     let ratio = max(0, min(1, position / 10000))
     let knobX = max(2, min(312, 2 + floor(312 * ratio)))
     let label = format.number(value)
-    let badge = storyStarMessage.badgeLayout(label)
+    let badge = badgeLayout(label)
     let width = badge.width
     let tier = find(colorTiers, t => value >= t.minimum)
     let color = "#" + padStart(hex(tier.rgb), 6, "0")
@@ -64,51 +85,39 @@ component AmountControl(value) {
         VStack(spacing: 0) {
             Spacer().frame(height: 58)
             ZStack(alignment: .leading) {
-                Rect().background(.background).cornerRadius(15, curve: "continuous")
-                Rect().frame(width: knobX + 28, height: 30).gradient(colors: colors, angle: -17).cornerRadius(15)
-                Media("reactionSliderSparkles").frame(width: 340, height: 30).value(knobX + 13)
-                Rect().frame(width: 26, height: 26).background(.card).cornerRadius(13, curve: "continuous")
-                    .offset(x: knobX).id("slider-knob")
-                Slider(ratio, min: -13 / 327, max: 1).frame(width: 340, height: 30).opacity(0)
+                StarsSliderTrack(knobX: knobX, colors: colors, knobId: "slider-knob", width: 340)
+                StarsAmountSlider(value: ratio, width: 340)
                     .onChange { emit("slide", newValue) }
                     .accessibility(l10n("Story.LiveStream.StarMessage.HighlightAndPin"), value: str(value)).id("amount")
             }.frame(width: 340, height: 30)
         }.frame(height: 88)
         ZStack(alignment: .topLeading) {
-            Media("reactionBadge").frame(width: width, height: 60).value(ratio).tint(colors[0]).id("amount-badge")
-            Media("reactionSparkles").frame(width: width, height: 48).offset(x: badge.inset - 20, y: -10)
-            Media("lottie:star_currency_new:once").frame(width: 30, height: 30).color(.white)
+            StoryTipBadge(width: width, ratio: ratio, tint: colors[0]).id("amount-badge")
+            StarsSparkles(width: width, height: 48).offset(x: badge.inset - 20, y: -10)
+            TintedMedia(name: "lottie:star_currency_new:once", ink: "white").frame(width: 30, height: 30)
                 .margin(leading: badge.inset, top: badge.starTop)
-            Text(spans: badge.spans).frame(width: badge.textWidth, height: badge.textHeight)
+            MeasuredText(spans: badge.spans).frame(width: badge.textWidth, height: badge.textHeight)
                 .margin(leading: badge.inset + 32, top: badge.textTop).id("amount-label")
         }.frame(width: width, height: 58).offset(x: knobX + 3 - width * ratio, y: -24)
     }.frame(width: 340, height: 88)
 }
 
-component Perk(id, title, info) {
-    VStack(spacing: 0, alignment: .center) {
-        Text(title).font(size: 15, weight: .bold, design: .rounded).color(.text).lineLimit(1)
-        Spacer()
-        Text(info).font(.body).color(.text).lineLimit(1)
-    }.padding(v: 8).frame(height: 50).fillWidth().background(.background).cornerRadius(10).accessibility(title + " " + info, role: "staticText").id(id)
-}
-
-FillScreen(bottom: 0) {
+FillScreen(bottom: 0, surface: "card") {
     let config = find(perkTiers, t => amount >= t.minimum)
     VStack(spacing: 0, alignment: .center) {
         Spacer().frame(height: 20)
         AmountControl(value: amount)
         Spacer().frame(height: 15)
         HStack(spacing: 10) {
-            Perk(id: "period", title: str(floor(config.period / 60)) + "m", info: l10n("Story.LiveStream.StarMessage.PinInChat"))
-            Perk(id: "length", title: str(config.length), info: l10n("Story.LiveStream.StarMessage.Characters"))
-            Perk(id: "emojis", title: str(config.emojis), info: l10n("Story.LiveStream.StarMessage.Emoji"))
+            StoryPerkTile(id: "period", title: str(floor(config.period / 60)) + "m", info: l10n("Story.LiveStream.StarMessage.PinInChat"))
+            StoryPerkTile(id: "length", title: str(config.length), info: l10n("Story.LiveStream.StarMessage.Characters"))
+            StoryPerkTile(id: "emojis", title: str(config.emojis), info: l10n("Story.LiveStream.StarMessage.Emoji"))
         }.padding(h: 10).fillWidth()
         Spacer().frame(height: 25)
-        Text(l10n("Story.LiveStream.StarMessage.HighlightInfo", peerTitle)).font(.body).color(.text).markdown("medium").textAlign(.center)
+        Label(text: l10n("Story.LiveStream.StarMessage.HighlightInfo", peerTitle), role: "primary").markdown("medium").textAlign(.center)
             .padding(h: pageInset).fillWidth().id("info")
         Spacer().frame(height: 15)
-        StreamPreview(r: storyStarMessage.preview(amount))
+        StreamPreview(raw: preview)
         Spacer().frame(height: 15)
     }.pixelCenter().fillWidth()
-}.background(.card)
+}

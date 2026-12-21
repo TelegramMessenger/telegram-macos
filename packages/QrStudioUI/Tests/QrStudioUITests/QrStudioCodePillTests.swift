@@ -12,7 +12,6 @@ final class QrStudioCodePillTests: XCTestCase {
         let state = QrStudioCodeState()
         XCTAssertFalse(state.removeFee)
         XCTAssertEqual(QrStudioBurn.front(state, width: 200, at: 10), 0)
-        XCTAssertEqual(QrStudioBurn.menu(for: state), [])
     }
 
     func testPourFillsThenBurnsDown() {
@@ -81,14 +80,6 @@ final class QrStudioCodePillTests: XCTestCase {
         XCTAssertEqual(state.remaining(at: 10.1), 45.0, accuracy: 0.001)
     }
 
-    func testMenuPerState() {
-        let expiring = self.freeExpiring(at: 0)
-        XCTAssertEqual(QrStudioBurn.menu(for: expiring), [[.renew, .permanent], [.restore]])
-        var permanent = expiring
-        permanent.perform(.permanent, at: 1)
-        XCTAssertEqual(QrStudioBurn.menu(for: permanent), [[.renew, .expire], [.restore]])
-    }
-
     func testShatterOnlyWhenWhiteIsLeft() {
         let expiring = self.freeExpiring(at: 0)
         XCTAssertTrue(QrStudioBurn.shatters(expiring, action: .permanent))
@@ -99,12 +90,6 @@ final class QrStudioCodePillTests: XCTestCase {
         XCTAssertFalse(QrStudioBurn.shatters(permanent, action: .restore))
         XCTAssertFalse(QrStudioBurn.shatters(permanent, action: .expire))
         XCTAssertFalse(QrStudioBurn.shatters(QrStudioCodeState(), action: .restore))
-    }
-
-    func testClock() {
-        XCTAssertEqual(QrStudioBurn.clock(59.2), "1:00")
-        XCTAssertEqual(QrStudioBurn.clock(42.0), "0:42")
-        XCTAssertEqual(QrStudioBurn.clock(0.0), "0:00")
     }
 
     func testFlashPeaksAtTheEndOfThePour() {

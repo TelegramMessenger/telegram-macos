@@ -1,0 +1,39 @@
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state size = [0, 0]
+state birthRate = 0
+state windowKey = false
+state revealed = false
+state fadedOut = false
+state startsFade = false
+state completionDelay = 0.35
+
+on measure(width, height, area) {
+    size = [width, height]
+    birthRate = min(100000, area * 0.3499999940395355)
+}
+
+on windowKeyChanged(key) {
+    windowKey = key
+    emit("freeze", !windowKey || fadedOut)
+}
+
+on dissolve() {
+    startsFade = !revealed
+    revealed = true
+}
+
+on finishDissolve() {
+    fadedOut = true
+    emit("freeze", true)
+}
+
+Media("rich-editor-spoiler")
+    .frame(width: size[0], height: size[1])
+    .pixelSnap(false)
+    .opacity(revealed ? 0 : 1)
+    .animation(duration: 0.3, curve: "linear")
+    .hitThrough()
+    .accessibility(role: "none")
+    .id("spoiler-dust")

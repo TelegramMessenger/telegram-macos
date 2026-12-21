@@ -1,4 +1,3 @@
-#if canImport(AppKit)
 import AppKit
 import XCTest
 @testable import RichTextEditorViews
@@ -6,15 +5,15 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasLastMediaDeletionTests: AppKitTestCase {
-    private func canvas(_ blocks: [CanvasModelBlock]) -> DocumentCanvasView {
-        let canvas = DocumentCanvasView()
+    private func canvas(_ blocks: [CanvasModelBlock]) -> DocumentCanvasSession {
+        let canvas = DocumentCanvasSession()
         canvas.setModelBlocks(blocks, width: 400)
         canvas.frame = CGRect(x: 0, y: 0, width: 400, height: 600)
         canvas.layoutSubtreeIfNeeded()
         return canvas
     }
 
-    private func assertEditableEmptyParagraph(_ canvas: DocumentCanvasView, file: StaticString = #filePath,
+    private func assertEditableEmptyParagraph(_ canvas: DocumentCanvasSession, file: StaticString = #filePath,
                                               line: UInt = #line) throws {
         canvas.layoutSubtreeIfNeeded()
         XCTAssertEqual(canvas.boxes.count, 1, file: file, line: line)
@@ -25,13 +24,13 @@ final class CanvasLastMediaDeletionTests: AppKitTestCase {
         XCTAssertEqual(canvas.anchor, paragraph.textStart, file: file, line: line)
         XCTAssertEqual(canvas.head, paragraph.textStart, file: file, line: line)
         XCTAssertEqual(canvas.documentSize, paragraph.nodeSize, file: file, line: line)
-        XCTAssertEqual(canvas.leafRegion(containingGlobal: canvas.head)?.0.ref, paragraph.textRef, file: file, line: line)
+        XCTAssertEqual(canvas.leafRegion(containingGlobal: canvas.head)?.0.ref, .paragraph(paragraph.id), file: file, line: line)
         let caret = canvas.caretRect(forGlobal: canvas.head)
         XCTAssertGreaterThan(caret.height, 0, file: file, line: line)
         XCTAssertGreaterThan(caret.width, 0, file: file, line: line)
     }
 
-    private func assertRemovalRoundTrip(_ canvas: DocumentCanvasView, delete: (DocumentCanvasView) -> Void,
+    private func assertRemovalRoundTrip(_ canvas: DocumentCanvasSession, delete: (DocumentCanvasSession) -> Void,
                                         file: StaticString = #filePath, line: UInt = #line) throws {
         let before = canvas.currentModelBlocks()
         let anchor = canvas.anchor, head = canvas.head
@@ -67,15 +66,6 @@ final class CanvasLastMediaDeletionTests: AppKitTestCase {
             canvas.setCaret(global: canvas.boxes[0].textStart + 3)
             try assertRemovalRoundTrip(canvas) { $0.removeMediaBlock(id: BlockID("m")) }
         }
-    }
-
-    func test_removeLastLegacyImage_leavesEditableParagraphAndUndoes() throws {
-        let canvas = canvas([])
-        canvas.boxes = [ImageBlockBox(media: MediaBlock(id: BlockID("image"), kind: .image, mediaID: "asset"),
-                                     mapper: canvas.mapper, width: 400)]
-        canvas.recomputeSpans()
-        canvas.setCaret(global: canvas.boxes[0].textStart)
-        try assertRemovalRoundTrip(canvas) { $0.removeMediaBlock(id: BlockID("image")) }
     }
 
     func test_removeLastGroup_leavesEditableParagraphAndUndoes() throws {
@@ -162,4 +152,3 @@ final class CanvasLastMediaDeletionTests: AppKitTestCase {
         XCTAssertTrue(canvas.boxes.isEmpty)
     }
 }
-#endif

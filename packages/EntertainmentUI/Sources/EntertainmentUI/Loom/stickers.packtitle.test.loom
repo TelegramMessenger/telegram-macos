@@ -1,0 +1,10 @@
+test "an empty title shakes and a typed one is returned trimmed" {
+    handle("primary")
+    expectEvent("titleBlocked", count: 1)
+    expectCall("ui.shake", args: ["title"], count: 1)
+    type("title", "  Loom  ")
+    expect(state("name") == "  Loom  ")
+    handle("submit", args: ["title"])
+    expectCall("ui.request", args: [["submit", "Loom"]], count: 1)
+    expectCall("ui.done", args: ["Loom"], count: 1)
+}

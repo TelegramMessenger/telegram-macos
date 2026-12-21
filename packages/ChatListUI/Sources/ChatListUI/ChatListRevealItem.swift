@@ -1,5 +1,5 @@
-import Cocoa
-import TGUIKit
+import Foundation
+import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -8,23 +8,7 @@ import TelegramContext
 import TelegramTheme
 import HiddenChats
 
-public final class ChatListRevealItem {
-    struct SelectedFolder: Equatable {
-        let id: Int32
-        let index: Int
-        let title: String
-        let unread: ChatListFilterBadge?
-        let colors: [NSColor]
-        let font: NSFont
-    }
-
-    var selectedFolder: SelectedFolder? {
-        guard let index = tabs.firstIndex(of: selected) else { return nil }
-        let colors = presentation.colors
-        return SelectedFolder(id: ChatListUIHooks.shared.chatListFilterId(selected), index: index, title: selected.title,
-                              unread: counters.count(for: selected), colors: [colors.border, colors.accent, colors.grayText, colors.text],
-                              font: .normal(.text))
-    }
+final class ChatListRevealItem {
     let action: ((ChatListFilter) -> Void)?
     let context: (any AccountContextProtocol)?
     let tabs: [ChatListFilter]
@@ -33,9 +17,8 @@ public final class ChatListRevealItem {
     let presentation = theme
     private let _menuItems: ((ChatListFilter, Int?, Bool?) -> [ContextMenuItem])?
     let getCurrentStoriesState: () -> StoryListChatListRowItem.InterfaceState?
-    public let height: CGFloat = 30
 
-    public init(context: any AccountContextProtocol, tabs: [ChatListFilter], selected: ChatListFilter, counters: ChatListFilterBadges, action: ((ChatListFilter) -> Void)? = nil, menuItems: ((ChatListFilter, Int?, Bool?) -> [ContextMenuItem])? = nil, getCurrentStoriesState: @escaping () -> StoryListChatListRowItem.InterfaceState? = { return nil }) {
+    init(context: any AccountContextProtocol, tabs: [ChatListFilter], selected: ChatListFilter, counters: ChatListFilterBadges, action: ((ChatListFilter) -> Void)? = nil, menuItems: ((ChatListFilter, Int?, Bool?) -> [ContextMenuItem])? = nil, getCurrentStoriesState: @escaping () -> StoryListChatListRowItem.InterfaceState? = { return nil }) {
         self.action = action
         self.context = context
         self.tabs = tabs
@@ -45,8 +28,8 @@ public final class ChatListRevealItem {
         self.getCurrentStoriesState = getCurrentStoriesState
     }
 
-    public func menuItems(for item: ChatListFilter, unreadCount: Int?) -> Signal<[ContextMenuItem], NoError> {
-        let id = ChatListUIHooks.shared.chatListFilterId(item)
+    func menuItems(for item: ChatListFilter, unreadCount: Int?) -> Signal<[ContextMenuItem], NoError> {
+        let id = item.folderSharingId
         guard let context = self.context else {
             return .complete()
         }
@@ -54,7 +37,7 @@ public final class ChatListRevealItem {
         let filterPeersAreMuted: Signal<Bool, NoError> = context.engine.peers.currentChatListFilters()
         |> take(1)
         |> mapToSignal { filters -> Signal<Bool, NoError> in
-            guard let filter = filters.first(where: { ChatListUIHooks.shared.chatListFilterId($0) == id }) else {
+            guard let filter = filters.first(where: { $0.folderSharingId == id }) else {
                 return .single(false)
             }
             guard case let .filter(_, _, _, data) = filter else {

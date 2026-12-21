@@ -1,0 +1,57 @@
+import format
+
+func amountText(price) = price.currency == "ton" ? formatUnits(price.value, 9, 2, 0, ".", ",") + " TON"
+    : replace(l10nPlural("Star.List.Item.Count", price.value), str(price.value), formatUnits(price.value, 0, 0, 0, ".", " "))
+
+func notice(paid) = paid == nil ? nil
+    : paid.peer == nil ? l10n("Star.Nft.Gift.Buy.Success.Self", paid.gift, amountText(paid.price))
+    : l10n("Star.Nft.Gift.Buy.Success", paid.gift, amountText(paid.price), paid.peer)
+
+func failure(err) = err.reason == nil ? err
+    : err.reason == "server" ? err.text
+    : l10n([
+        "alreadyPaid": "Checkout.ErrorInvoiceAlreadyPaid",
+        "paymentFailed": "Checkout.ErrorPaymentFailed",
+        "precheckoutFailed": "Checkout.ErrorPrecheckoutFailed",
+        "outOfStock": "Gift.SoldOut.Error",
+        "disallowed": "Gift.Send.Disallow.Error",
+        "userLimit": "Gift.Options.Gift.BuyLimitReached"
+    ][err.reason] ?? "UnknownError")
+
+let attributeTitles = ["model": "Gift.Unique.Model", "pattern": "Gift.Unique.Symbol", "backdrop": "Gift.Unique.Backdrop"]
+let rarityTiers = [
+    "rare": ["key": "Gift.Unique.Rarity.Rare", "color": "#25A3B9"],
+    "epic": ["key": "Gift.Unique.Rarity.Epic", "color": "#AF52DE"],
+    "legendary": ["key": "Gift.Unique.Rarity.Legendary", "color": "#D57E32"],
+    "uncommon": ["key": "Gift.Unique.Rarity.Uncommon", "color": "#22B447"]
+]
+
+func rarityBadge(attribute) = attribute.tier != nil
+    ? ["badge": l10n(rarityTiers[attribute.tier].key), "badgeColor": rarityTiers[attribute.tier].color]
+    : ["badge": attribute.permille == 0 ? "<0.1%" : formatUnits(attribute.permille, 1, 1, 0, ".", "") + "%"]
+
+func attributeRow(attribute) = mergeRecord(["title": l10n(attributeTitles[attribute.kind]), "value": attribute.name], rarityBadge(attribute))
+
+func tableRows(offer) {
+    let rows = map(offer.attributes ?? [], a => attributeRow(a))
+    return offer.value == nil ? rows : rows + [["title": l10n("StarGift.Value.Row.Label"), "value": format.currency(offer.value.amount, offer.value.currency)]]
+}
+
+func buyAsk(offer, currency) {
+    let amount = amountText(currency == "ton" ? offer.prices.ton : offer.prices.stars)
+    let spec = [
+        "title": l10n("Star.Nft.Gift.Confirm.Title"),
+        "text": offer.recipient == nil ? l10n("Star.Nft.Gift.Buy.Confirm.Self", offer.gift, amount) : l10n("Star.Nft.Gift.Buy.Confirm", offer.gift, amount, offer.recipient),
+        "ok": l10n("Star.Nft.Gift.Confirm.Ok", amount),
+        "cancel": l10n("Modal.Cancel"),
+        "table": tableRows(offer)
+    ]
+    return offer.header == nil ? spec : mergeRecord(spec, ["header": [
+        "screen": offer.header.screen,
+        "state": ["header": mergeRecord(offer.header.state, ["starsSelected": currency == "stars"])],
+        "height": offer.header.height,
+        "event": "purchaseHeader"
+    ]])
+}
+
+func headerCurrency(offer, current, name, args) = offer != nil && name == "buy" && (args[0] == "stars" || args[0] == "ton") && args[0] != current ? args[0] : nil

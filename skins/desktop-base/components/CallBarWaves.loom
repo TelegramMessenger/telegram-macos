@@ -1,0 +1,3 @@
+component CallBarWaves(flat, colors, level, tone = "", audio = 0) {
+    GlassWave(level: audio, max: 1.5, rest: level, colors: colors, flat: flat)
+}

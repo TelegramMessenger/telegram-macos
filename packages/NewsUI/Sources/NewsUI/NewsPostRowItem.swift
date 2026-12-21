@@ -1,21 +1,17 @@
 import Cocoa
-import MessageDateFormatting
-import TGUIKit
+import ChatModeTypes
+import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
-import MessageTextUtils
-import PremiumStatusViews
-import Localization
-import ColorPalette
-import TelegramIconsTheme
+import TelegramMedia
 import InlineStickerLayer
 import LoomUI
 import LoomCore
+import InputDataUI
 
 private let newsCompactTextLimit = 1000
 
@@ -26,118 +22,155 @@ private func newsCompactCut(_ text: String) -> (text: String, length: Int) {
     return (string.substring(to: end) + "…", end)
 }
 
-private func newsPostText(_ post: NewsPost, color: NSColor, mediaLabelColor: NSColor) -> NSAttributedString {
-    let message = post.message
-    let fontSize = theme.fontSize
-    let attr = NSMutableAttributedString()
+private let newsSearchMatchOptions: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+
+func newsSearchSnippetStart(_ text: String, query: String) -> Int {
+    let string = text as NSString
+    let match = string.range(of: query, options: newsSearchMatchOptions)
+    guard match.location != NSNotFound, match.location > 24 else { return 0 }
+    var start = 0
+    string.enumerateSubstrings(in: NSRange(location: 0, length: match.location), options: [.byWords, .reverse]) { _, range, _, stop in
+        if match.location - range.location > 12 || range.location == 0 {
+            start = range.location
+            stop.pointee = true
+        }
+    }
+    return start
+}
+
+private func newsSearchMatches(_ text: String, query: String) -> [NSRange] {
+    let string = text as NSString
+    var matches: [NSRange] = []
+    var searchRange = NSRange(location: 0, length: string.length)
+    while searchRange.length > 0 {
+        let found = string.range(of: query, options: newsSearchMatchOptions, range: searchRange)
+        guard found.location != NSNotFound, found.length > 0 else { break }
+        matches.append(found)
+        let next = found.location + found.length
+        searchRange = NSRange(location: next, length: string.length - next)
+    }
+    return matches
+}
+
+struct NewsCompactText: Equatable {
+    let text: String
+    let entities: [MessageTextEntity]
+    let matches: [NSRange]
+
+    static let empty = NewsCompactText(text: "", entities: [], matches: [])
+
+    var length: Int { (text as NSString).length }
+
+    var value: Value {
+        .record(["text": .string(text), "entities": LoomInputRichText.displayRecords(entities),
+                 "matches": .list(matches.map { .record(["offset": .int($0.location), "length": .int($0.length)]) })])
+    }
+
+    var spoken: String {
+        let spoilers = entities.compactMap { entity -> Range<Int>? in
+            if case .Spoiler = entity.type { return entity.range }
+            return nil
+        }
+        let emoji = entities.compactMap { entity -> Range<Int>? in
+            guard case .CustomEmoji = entity.type, !spoilers.contains(where: { $0.overlaps(entity.range) }) else { return nil }
+            return entity.range
+        }
+        guard !emoji.isEmpty else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let result = NSMutableString(string: text)
+        for range in emoji.sorted(by: { $0.lowerBound > $1.lowerBound }) where range.upperBound <= result.length {
+            result.replaceCharacters(in: NSRange(location: range.lowerBound, length: range.count), with: "")
+        }
+        var spoken = result as String
+        spoken = spoken.replacingOccurrences(of: "[ \u{2009}\u{200A}\u{202F}]{2,}", with: " ", options: .regularExpression)
+        spoken = spoken.replacingOccurrences(of: " *\n *", with: "\n", options: .regularExpression)
+        return spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private func newsShift(_ range: Range<Int>, replacing replaced: Range<Int>, delta: Int) -> Range<Int>? {
+    if range.lowerBound >= replaced.upperBound { return (range.lowerBound + delta) ..< (range.upperBound + delta) }
+    if range.upperBound <= replaced.lowerBound { return range }
+    if range.lowerBound <= replaced.lowerBound, range.upperBound >= replaced.upperBound {
+        let upper = range.upperBound + delta
+        return upper > range.lowerBound ? range.lowerBound ..< upper : nil
+    }
+    return nil
+}
+
+private func newsPostText(_ post: NewsPost) -> NewsCompactText {
+    let message = NewsPostContentCache.translated(post.message, to: post.translateTo)
     guard !message.text.isEmpty else {
         if !NewsPostFile.items(post).isEmpty {
-            return attr
+            return .empty
         }
         let text = pullText(from: message, mediaViewType: .text).string as String
-        _ = attr.append(string: text.replacingOccurrences(of: "\n", with: " "), color: mediaLabelColor, font: .normal(fontSize))
-        return attr
+        return NewsCompactText(text: text.replacingOccurrences(of: "\n", with: " "), entities: [], matches: [])
     }
-    let cut = newsCompactCut(message.text.replacingOccurrences(of: "\n", with: " "))
-    _ = attr.append(string: cut.text, color: color, font: .normal(fontSize))
+    let query = post.searchQuery?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let fullText = message.text.replacingOccurrences(of: "\n", with: " ")
+    let snippetStart = query.isEmpty ? 0 : newsSearchSnippetStart(fullText, query: query)
+    let ellipsis = "…"
+    let shift = snippetStart > 0 ? (ellipsis as NSString).length - snippetStart : 0
+    let cut = newsCompactCut(snippetStart > 0 ? ellipsis + (fullText as NSString).substring(from: snippetStart) : fullText)
+    let firstKept = snippetStart > 0 ? (ellipsis as NSString).length : 0
 
     var entities: [MessageTextEntity] = []
     for attribute in message.attributes {
         if let attribute = attribute as? TextEntitiesMessageAttribute {
-            entities = attribute.entities.filter { entity in
-                guard entity.range.upperBound <= cut.length else { return false }
+            entities = attribute.entities.compactMap { entity -> MessageTextEntity? in
                 switch entity.type {
                 case .Spoiler, .CustomEmoji, .FormattedDate, .Strikethrough, .Underline:
-                    return true
+                    break
                 default:
-                    return false
+                    return nil
                 }
+                var lower = entity.range.lowerBound + shift
+                let upper = entity.range.upperBound + shift
+                guard upper > firstKept, upper <= cut.length else { return nil }
+                if lower < firstKept {
+                    switch entity.type {
+                    case .CustomEmoji, .FormattedDate:
+                        return nil
+                    default:
+                        lower = firstKept
+                    }
+                }
+                return MessageTextEntity(range: lower ..< upper, type: entity.type)
             }
         }
     }
 
-    if !entities.isEmpty {
-        InlineStickerItem.apply(to: attr, associatedMedia: message.associatedMedia, entities: entities, isPremium: true, ignoreSpoiler: true)
+    let text = NSMutableString(string: cut.text)
+    let relativeDates = entities.compactMap { entity -> (range: Range<Int>, text: String)? in
+        guard case let .FormattedDate(format, date) = entity.type, case .relative = format else { return nil }
+        return (entity.range, formatDateTimeEntity(format: format ?? .full(timeFormat: .long, dateFormat: .long, dayOfWeek: false), date: date))
     }
-
-    var formattedDates: [(NSRange, String, Int32, Bool)] = []
-    for entity in entities {
-        guard let range = attr.range.intersection(NSMakeRange(entity.range.lowerBound, entity.range.upperBound - entity.range.lowerBound)), range.length > 0 else {
-            continue
-        }
-        switch entity.type {
-        case .Strikethrough:
-            attr.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
-        case .Underline:
-            attr.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
-        case .Spoiler:
-            attr.addAttribute(TextInputAttributes.spoiler, value: true as NSNumber, range: range)
-        case let .FormattedDate(format, date):
-            let text = formatDateTimeEntity(format: format ?? .full(timeFormat: .long, dateFormat: .long, dayOfWeek: false), date: date)
-            let isRelative: Bool
-            if case .relative = format {
-                isRelative = true
-            } else {
-                isRelative = false
-            }
-            formattedDates.append((range, text, date, isRelative))
-        default:
-            break
+    for date in relativeDates.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) where date.range.upperBound <= text.length {
+        text.replaceCharacters(in: NSRange(location: date.range.lowerBound, length: date.range.count), with: date.text)
+        let delta = (date.text as NSString).length - date.range.count
+        entities = entities.compactMap { entity in
+            newsShift(entity.range, replacing: date.range, delta: delta).map { MessageTextEntity(range: $0, type: entity.type) }
         }
     }
-    for (range, text, date, isRelative) in formattedDates.reversed() {
-        var attributes = attr.attributes(at: range.location, effectiveRange: nil)
-        attributes[TextInputAttributes.formattedDate] = TextViewFormattedDateData(text: text, date: date, isRelative: isRelative)
-        if isRelative {
-            attr.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: attributes))
-        } else {
-            attr.addAttributes(attributes, range: range)
-        }
-    }
-    return attr
-}
-
-func newsTimeText(timestamp: Int32, now: Int32) -> String {
-    let delta = max(0, now - timestamp)
-    if delta == 0 {
-        return L.news.postRowItemNow
-    }
-    if delta < 60 {
-        return L.news.postRowItemSeconds(Int(delta))
-    }
-    if delta < 60 * 60 {
-        return L.news.postRowItemMinutes(Int(delta / 60))
-    }
-    if delta < 24 * 60 * 60 {
-        return L.news.postRowItemHours(Int(delta / (60 * 60)))
-    }
-    if delta < 7 * 24 * 60 * 60 {
-        return L.news.postRowItemDays(Int(delta / (24 * 60 * 60)))
-    }
-    return NewsPostDates.string(timestamp)
+    let final = text as String
+    return NewsCompactText(text: final, entities: entities, matches: query.isEmpty ? [] : newsSearchMatches(final, query: query))
 }
 
 enum NewsPostDates {
-    private static let lock = NSLock()
-    private static var formatter: (locale: Locale, formatter: DateFormatter)?
+    private static let cache = Atomic<(locale: Locale, formatter: DateFormatter)?>(value: nil)
 
     static func string(_ timestamp: Int32) -> String {
         let locale = appAppearance.locale
-        lock.lock()
-        let cached = formatter.flatMap { $0.locale == locale ? $0.formatter : nil }
-        lock.unlock()
-        let current: DateFormatter
-        if let cached {
-            current = cached
+        let formatter: DateFormatter
+        if let cached = cache.with({ $0 }), cached.locale == locale {
+            formatter = cached.formatter
         } else {
-            current = DateFormatter()
-            current.locale = locale
-            current.setLocalizedDateFormatFromTemplate("MMMdd")
-            lock.lock()
-            formatter = (locale, current)
-            lock.unlock()
+            formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.setLocalizedDateFormatFromTemplate("MMMdd")
+            _ = cache.swap((locale, formatter))
         }
-        return current.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
     }
 }
 
@@ -184,43 +217,32 @@ private final class NewsReadMetricsLayout {
 }
 
 final class NewsPostRowItem: NewsRow {
-    static let blockInsets = NSEdgeInsets(top: 3, left: 8, bottom: 3, right: 8)
-    static let blockCornerRadius: CGFloat = 14
     static let freshDuration: Double = 5.6
     static let landingDuration: Double = 1.4
-    static let horizontalInset: CGFloat = 14
-    static let verticalInset: CGFloat = 12
     static let avatarSize: CGFloat = 18
-    static let thumbnailSize: CGFloat = 72
+    let compactLayout = NewsRowMeasurement.compactLayout(header: max(NewsPostRowItem.avatarSize, NewsPostRowItem.compactNameHeight), line: NewsPostRowItem.compactNameHeight)
+    static let compactNameHeight: CGFloat = LoomCoreTextBackend.Label("Wg", font: .medium(.text)).layout(width: 1000, lineLimit: 1)?.size.height ?? 16
 
     let context: any AccountContextProtocol
     let post: NewsPost
-    let nameText: NSAttributedString
-    private var timeTextValue: NSAttributedString
-    private let timeTextLock = NSLock()
-    var timeText: NSAttributedString {
-        timeTextLock.lock()
-        defer { timeTextLock.unlock() }
-        return timeTextValue
-    }
+    let nameText: String
     private var compactBodyStorage: NewsCompactBodyContent?
+    private var cachedCompactBody: NewsCompactBodyContent? {
+        payloadLock.lock()
+        defer { payloadLock.unlock() }
+        return compactBodyStorage
+    }
+
     var compactBody: NewsCompactBodyContent {
-        payloadLock.lock()
-        if let cached = compactBodyStorage {
-            payloadLock.unlock()
+        if let cached = cachedCompactBody {
             return cached
         }
-        payloadLock.unlock()
-        let grayColor = usesSelectedForeground ? theme.colors.listSelectionGrayText : theme.colors.grayText
-        let built = NewsCompactBodyContent(text: newsPostText(post, color: grayColor, mediaLabelColor: grayColor))
+        let built = NewsPostRowItem.makeCompactBody(post)
         payloadLock.lock()
-        if let cached = compactBodyStorage {
-            payloadLock.unlock()
-            return cached
-        }
-        compactBodyStorage = built
-        payloadLock.unlock()
-        return built
+        defer { payloadLock.unlock() }
+        let body = compactBodyStorage ?? built
+        compactBodyStorage = body
+        return body
     }
     let isActive: Bool
     let usesSelectedForeground: Bool
@@ -229,7 +251,7 @@ final class NewsPostRowItem: NewsRow {
     let feedback: NewsPostRowFeedback?
     let badgePeer: Peer
     var galleryOffset: CGFloat = 0
-    private var contentHeight: CGFloat = 0
+    private var measuredHeight: CGFloat = 24
     private var measuredWidth: CGFloat?
     private var measuredReadLayout: NewsReadMetricsLayout?
     private let payloadLock = NSLock()
@@ -258,17 +280,7 @@ final class NewsPostRowItem: NewsRow {
     var isExpanded: Bool { post.displayMode == .expanded }
     var isReader: Bool { isExpanded && post.locksDisplayMode }
 
-    var selectionBackgroundColor: NSColor {
-        return isExpanded ? theme.chatList.singleLayoutSelectedBackgroundColor : theme.chatList.selectedBackgroundColor
-    }
-
-    private struct Texts {
-        let name: NSAttributedString
-        let time: NSAttributedString
-        let body: NewsCompactBodyContent?
-    }
-
-    private init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments, badgePeer: Peer, texts: Texts) {
+    private init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments, badgePeer: Peer, name: String, body: NewsCompactBodyContent?) {
         self.context = context
         self.post = post
         self.isActive = isActive
@@ -277,9 +289,8 @@ final class NewsPostRowItem: NewsRow {
         self.arguments = arguments
         self.badgePeer = badgePeer
         self.usesSelectedForeground = NewsPostRowItem.usesSelectedForeground(isActive: isActive, post: post)
-        self.nameText = texts.name
-        self.timeTextValue = texts.time
-        self.compactBodyStorage = texts.body
+        self.nameText = name
+        self.compactBodyStorage = body
         super.init(initialSize, stableId: stableId)
     }
 
@@ -290,14 +301,13 @@ final class NewsPostRowItem: NewsRow {
         } else {
             badgePeer = post.peer
         }
-        let selected = NewsPostRowItem.usesSelectedForeground(isActive: isActive, post: post)
-        let textColor = selected ? theme.colors.listSelectionText : theme.colors.text
-        let grayColor = selected ? theme.colors.listSelectionGrayText : theme.colors.grayText
-        let body: NewsCompactBodyContent? = post.displayMode == .expanded ? nil : NewsCompactBodyContent(text: newsPostText(post, color: grayColor, mediaLabelColor: grayColor))
-        let texts = Texts(name: .initialize(string: post.peer.displayTitle, color: textColor, font: .medium(.text)),
-                          time: .initialize(string: newsTimeText(timestamp: post.timestamp, now: context.timestamp), color: grayColor, font: .normal(.text)),
-                          body: body)
-        self.init(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments, badgePeer: badgePeer, texts: texts)
+        let name = post.peer.displayTitle
+        let body = post.displayMode == .expanded ? nil : NewsPostRowItem.makeCompactBody(post)
+        self.init(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments, badgePeer: badgePeer, name: name, body: body)
+    }
+
+    private static func makeCompactBody(_ post: NewsPost) -> NewsCompactBodyContent {
+        NewsCompactBodyContent(text: newsPostText(post))
     }
 
     private static func usesSelectedForeground(isActive: Bool, post: NewsPost) -> Bool {
@@ -310,24 +320,7 @@ final class NewsPostRowItem: NewsRow {
         guard NewsPostRowItem.usesSelectedForeground(isActive: isActive, post: post) == usesSelectedForeground else {
             return NewsPostRowItem(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments)
         }
-        payloadLock.lock()
-        let existingBody = compactBodyStorage
-        payloadLock.unlock()
-        return NewsPostRowItem(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments, badgePeer: badgePeer, texts: Texts(name: nameText, time: timeText, body: existingBody))
-    }
-
-    @discardableResult
-    func updateTime(now: Int32) -> Bool {
-        let time = newsTimeText(timestamp: post.timestamp, now: now)
-        guard time != timeText.string else {
-            return false
-        }
-        let color = usesSelectedForeground ? theme.colors.listSelectionGrayText : theme.colors.grayText
-        let updated = NSAttributedString.initialize(string: time, color: color, font: .normal(.text))
-        timeTextLock.lock()
-        timeTextValue = updated
-        timeTextLock.unlock()
-        return true
+        return NewsPostRowItem(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments, badgePeer: badgePeer, name: nameText, body: cachedCompactBody)
     }
 
     var hasThumbnail: Bool {
@@ -339,10 +332,7 @@ final class NewsPostRowItem: NewsRow {
     }
 
     var isLeaving: Bool {
-        guard let feedback = feedback else {
-            return false
-        }
-        return !feedback.swipes
+        return feedback?.swipes == false
     }
 
     func perform(_ action: NewsPostSwipeAction) {
@@ -374,9 +364,8 @@ final class NewsPostRowItem: NewsRow {
 
     func makePayload(width: CGFloat) -> NewsPostRowPayload {
         let sizeStarted = CACurrentMediaTime()
-        let time = timeText
         var expandedLayout: NewsExpandedPostLayout?
-        let contentHeight: CGFloat
+        let height: CGFloat
         let nameHeight: CGFloat
         let compactTextSize: CGSize
         if isExpanded {
@@ -384,51 +373,27 @@ final class NewsPostRowItem: NewsRow {
             let layout = NewsExpandedPostLayout(context: context, post: post, width: width, cache: arguments.postContentCache)
             let layoutEnded = CACurrentMediaTime()
             if NewsFeedTrace.enabled, layoutEnded - sizeStarted > NewsPostContentCache.slowContent {
-                NewsFeedTrace.log("row slow \(post.identity) main \(Thread.isMainThread) compact \(String(format: "%.1f", (layoutStarted - sizeStarted) * 1000)) ms expanded \(String(format: "%.1f", (layoutEnded - layoutStarted) * 1000)) ms width \(width)")
+                NewsFeedTrace.log("row slow \(post.identity) main \(Thread.isMainThread) compact \(NewsFeedTrace.ms(from: sizeStarted, to: layoutStarted)) ms expanded \(NewsFeedTrace.ms(from: layoutStarted, to: layoutEnded)) ms width \(width)")
             }
             expandedLayout = layout
-            contentHeight = layout.height - Self.verticalInset * 2
-            let expandedTime = TextSystem.shapeAttributedText(.initialize(string: time.string, font: .normal(NewsExpandedPostLayout.nameFontSize)), maxWidth: .greatestFiniteMagnitude, alignment: .natural, lineLimit: 1)
-            let expandedNameWidth = max(30, layout.columnWidth - (expandedTime?.size.width ?? 0) - 24 - (statusSize?.width ?? 0))
-            let expandedName = NSAttributedString.initialize(string: nameText.string, color: theme.colors.text, font: .semibold(NewsExpandedPostLayout.nameFontSize))
-            let nameLayout = TextSystem.shapeAttributedText(expandedName, maxWidth: expandedNameWidth, alignment: .natural, lineLimit: 1)
-            nameHeight = nameLayout?.size.height ?? 0
+            height = layout.height
+            nameHeight = NewsExpandedPostLayout.nameHeight
             compactTextSize = .zero
         } else {
-            var contentWidth = width - NewsPostRowItem.horizontalInset * 2
-            if hasThumbnail {
-                contentWidth -= NewsPostRowItem.thumbnailSize + 12
-            }
-            let timeLayout = TextSystem.shapeAttributedText(time, maxWidth: .greatestFiniteMagnitude, alignment: .natural, lineLimit: 1)
-            let timeWidth = timeLayout?.size.width ?? 0
-            var nameWidth = contentWidth - NewsPostRowItem.avatarSize - 6 - timeWidth - 6
-            if let statusSize = statusSize {
-                nameWidth -= statusSize.width + 4
-            }
-            let nameLayout = TextSystem.shapeAttributedText(nameText, maxWidth: max(nameWidth, 30), alignment: .natural, lineLimit: 1)
+            let contentWidth = width - compactLayout.inset * 2 - (hasThumbnail ? compactLayout.reserve : 0)
             let body = compactBody
-            let compactBodyLayout = NewsCompactBodyLayout(content: body, width: max(contentWidth, 30))
-            nameHeight = nameLayout?.size.height ?? 0
-            compactTextSize = compactBodyLayout.size
-            var height = max(NewsPostRowItem.avatarSize, nameHeight)
-            if body.text.length > 0 {
-                height += 4 + compactBodyLayout.size.height
-            }
-            if !NewsPostFile.items(post).isEmpty {
-                height += 4 + NewsPostFile.lineHeight
-            }
-            if hasThumbnail {
-                height = max(height, NewsPostRowItem.thumbnailSize)
-            }
-            contentHeight = height
+            nameHeight = NewsPostRowItem.compactNameHeight
+            compactTextSize = body.size(width: max(contentWidth, 30), lines: hasThumbnail ? compactLayout.lines : 3)
+            height = NewsRowMeasurement.compactHeight(header: max(Self.avatarSize, nameHeight), body: body.isEmpty ? nil : compactTextSize.height,
+                                                       hasFile: !NewsPostFile.items(post).isEmpty, thumbnail: hasThumbnail, layout: compactLayout)
         }
         let partsStarted = CACurrentMediaTime()
-        let measure = NewsPostRowMeasure(width: width, contentHeight: contentHeight, headerHeight: max(NewsPostRowItem.avatarSize, nameHeight),
+        let measure = NewsPostRowMeasure(width: width, height: height, headerHeight: max(NewsPostRowItem.avatarSize, nameHeight),
                                          nameHeight: nameHeight, compactTextSize: compactTextSize, expandedLayout: expandedLayout)
         let parts = makeRecordParts(measure)
         let payload = NewsPostRowPayload(measure: measure, parts: parts)
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.log("parts \(post.identity) main \(Thread.isMainThread) \(String(format: "%.3f", (CACurrentMediaTime() - partsStarted) * 1000)) ms size \(String(format: "%.3f", (partsStarted - sizeStarted) * 1000)) ms")
+            NewsFeedTrace.log("parts \(post.identity) main \(Thread.isMainThread) \(NewsFeedTrace.ms(from: partsStarted, digits: 3)) ms size \(NewsFeedTrace.ms(from: sizeStarted, to: partsStarted, digits: 3)) ms")
         }
         return payload
     }
@@ -438,23 +403,21 @@ final class NewsPostRowItem: NewsRow {
         payloadLock.lock()
         self.payload = payload
         measuredWidth = measure.width
-        contentHeight = measure.contentHeight
+        measuredHeight = measure.height
         headerHeight = measure.headerHeight
         compactTextSize = measure.compactTextSize
-        galleryBand = measure.expandedLayout.map { ($0.galleryFrame.minY, $0.gallerySize.height) } ?? (0, 0)
+        galleryBand = measure.expandedLayout.map { ($0.galleryY, $0.gallerySize.height) } ?? (0, 0)
         measuredReadLayout = nil
         payloadLock.unlock()
         _ = super.makeSize(measure.width)
     }
 
-    func ensurePayload() -> NewsPostRowPayload {
-        if let payload = currentPayload {
-            return payload
-        }
+    @discardableResult
+    func buildPayload(width: CGFloat, reason: String) -> NewsPostRowPayload {
         let started = CACurrentMediaTime()
-        let made = makePayload(width: payloadWidth ?? width)
+        let made = makePayload(width: width)
         attachPayload(made)
-        NewsFeedTrace.log(String(format: "payload main %@ %.2f ms record", post.identity, (CACurrentMediaTime() - started) * 1000))
+        NewsFeedTrace.log(String(format: "payload main %@ %.2f ms %@", post.identity, (CACurrentMediaTime() - started) * 1000, reason))
         return made
     }
 
@@ -465,7 +428,7 @@ final class NewsPostRowItem: NewsRow {
         measuredReadLayout = nil
         payloadLock.unlock()
         guard let released else { return }
-        #if DEBUG || LOOM_BENCH
+        #if DEBUG
         if NewsPostRowPayload.checksRoundTrip {
             checkRoundTrip(released)
         }
@@ -508,7 +471,7 @@ final class NewsPostRowItem: NewsRow {
         for ((message, media), frame) in zip(post.galleryItems, layout.galleryItems) {
             let displayedFrame: CGRect?
             if isExpanded {
-                displayedFrame = frame.offsetBy(dx: -offset, dy: layout.galleryFrame.minY)
+                displayedFrame = frame.offsetBy(dx: layout.bodyFrame.minX - offset, dy: layout.galleryY)
             } else if message.id == post.mediaMessage?.id, post.media?.isEqual(to: media) == true {
                 displayedFrame = compactThumbnail
                 compactThumbnail = nil
@@ -549,19 +512,16 @@ final class NewsPostRowItem: NewsRow {
     }
 
     override var height: CGFloat {
-        return contentHeight + NewsPostRowItem.verticalInset * 2
+        return measuredHeight
     }
 
-    override var accessibilityLabel: String? {
-        return TGUIKitAccessibility.spokenText(nameText)
+    var accessibilityLabel: String {
+        return nameText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    override var accessibilityValue: String? {
-        payloadLock.lock()
-        let existing = compactBodyStorage
-        payloadLock.unlock()
-        if let existing {
-            return TGUIKitAccessibility.spokenText(existing.text)
+    var accessibilityValue: String {
+        if let existing = cachedCompactBody {
+            return existing.text.spoken
         }
         let message = post.message
         if !message.text.isEmpty {
@@ -582,7 +542,7 @@ final class NewsPostRowItem: NewsRow {
                 return cut.text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
-        return TGUIKitAccessibility.spokenText(compactBody.text)
+        return compactBody.text.spoken
     }
 
     func open() {
@@ -607,51 +567,15 @@ final class NewsPostRowItem: NewsRow {
         }))
     }
 
-    func menuValue(key: Int) -> Value {
-        func item(_ title: String, _ action: String, icon: String? = nil, image: String? = nil, destructive: Bool = false) -> Value {
-            var fields: [String: Value] = ["title": .string(title), "id": .list([.string(action), .int(key)])]
-            if let icon { fields["icon"] = .string(icon) }
-            if let image { fields["image"] = .string(image) }
-            if destructive { fields["destructive"] = .bool(true) }
-            return .record(LoomRecord(fields))
-        }
-        let separator: Value = .record(["separator": .bool(true)])
-        var items: [Value] = []
-        if !post.locksDisplayMode {
-            items.append(item(isExpanded ? L.news.postRowItemCollapse : L.news.postRowItemExpand, "displayMode", image: isExpanded ? "icon.newsMenuCompact" : "icon.newsMenuExpanded"))
-        }
-        if !isReader {
-            items.append(item(L.news.postRowItemShowInChat, "open"))
-        }
-        if !post.message.isCopyProtected() {
-            items.append(item(L.message.contextForward, "forward", icon: "menu_forward"))
-            if !isReader, link.flatMap(URL.init(string:)) != nil {
-                items.append(item(L.news.postRowItemShareOutsideTelegram, "shareExternally"))
-            }
-        }
-        items.append(separator)
-        if swipes {
-            items.append(item(L.news.postRowItemInteresting, "interesting", image: "icon.newsMenuInteresting"))
-            items.append(item(L.news.postRowItemNotInterested, "notInterested", image: "icon.newsMenuNotInterested"))
-            items.append(separator)
-        }
-        items.append(item(L.storyList.contextOpenChannel, "openChannel", icon: "menu_channel"))
-        if post.presentationScope == 0 {
-            items.append(item(L.news.postRowItemHideFromForYou, "hideFromForYou", icon: "menu_eye_slash"))
-        }
-        if link != nil {
-            items.append(item(L.modal.copyLink, "copyLink", icon: "menu_copy_link"))
-        }
-        if !post.isJoined {
-            items.append(separator)
-            items.append(item(L.news.postRowItemAddToChats, "addToChats", icon: "menu_message"))
-            if post.isInNews {
-                items.append(item(L.news.postRowItemRemoveFromNews, "removeFromNews", icon: "menu_delete", destructive: true))
-            } else {
-                items.append(item(L.news.postRowItemAddToNews, "addToNews", icon: "menu_add"))
-            }
-        }
-        return .list(items)
+    func menuData(key: Int) -> Value {
+        let link = self.link
+        return .record([
+            "key": .int(key), "reader": .bool(isReader), "expanded": .bool(isExpanded),
+            "locked": .bool(post.locksDisplayMode), "protected": .bool(post.message.isCopyProtected()),
+            "swipes": .bool(swipes), "forYou": .bool(post.presentationScope == 0),
+            "hasLink": .bool(link != nil), "shareableLink": .bool(link.flatMap(URL.init(string:)) != nil),
+            "joined": .bool(post.isJoined), "inNews": .bool(post.isInNews),
+        ])
     }
 
     func toggleReaction(_ id: String) {
@@ -661,7 +585,7 @@ final class NewsPostRowItem: NewsRow {
 
     func toggleReaction(_ reaction: MessageReaction.Reaction) {
         guard isReader, reaction != .stars else { return }
-        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
+        Platform.current.haptics.perform(.alignment, performanceTime: .default)
         let values = NewsPostReactionsLayout.updated(post.message, toggling: reaction, limit: context.isPremium ? 3 : 1)
         _ = updateMessageReactionsInteractively(account: context.account, messageIds: [post.message.id], reactions: values, isLarge: false, storeAsRecentlyUsed: true).startStandalone()
     }
@@ -680,10 +604,10 @@ final class NewsPostRowItem: NewsRow {
                 post.report(.forward(.copyLink), service: arguments.service)
             }))
         case "shareExternally":
-            guard !post.message.isCopyProtected(), let url = link.flatMap(URL.init(string:)), let anchor else { return }
-            AppActions.perform(.newsShareExternally, context, (url, anchor, {
-                post.report(.forward(.external), service: arguments.service)
-            }))
+            guard !post.message.isCopyProtected(), let url = link.flatMap(URL.init(string:)), let anchor, let window = anchor.window else { return }
+            Platform.current.sharing.showPicker(items: [.url(url)], relativeTo: anchor.convert(anchor.bounds, to: nil), in: window, preferredEdge: .maxY) { shared in
+                if shared { post.report(.forward(.external), service: arguments.service) }
+            }
         case "interesting":
             perform(.interesting)
         case "notInterested":
@@ -700,12 +624,8 @@ final class NewsPostRowItem: NewsRow {
             guard let link else { return }
             post.report(.forward(.copyLink), service: arguments.service)
             arguments.copyLink(link)
-        case "addToChats":
-            arguments.addToChats(post.peer)
         case "removeFromNews":
-            arguments.updateNews(post.peer, false)
-        case "addToNews":
-            arguments.updateNews(post.peer, true)
+            arguments.removeFromNews(post.peer)
         default:
             break
         }

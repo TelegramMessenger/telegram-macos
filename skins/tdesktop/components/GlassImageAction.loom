@@ -1,0 +1,19 @@
+component GlassImageAction(image, scale, enabled, selected, hoverImage, highlightImage, radius, appearance) {
+    ImageButton(
+        image: image,
+        enabled: enabled,
+        selected: selected,
+        hardImage: true,
+        hoverImage: hoverImage,
+        highlightImage: highlightImage,
+        animated: false
+    )
+        .fillWidth()
+        .fillHeight()
+        .background("panelBackground")
+        .hover(background: "highlight")
+        .border("separator", 1)
+        .cornerRadius(radius)
+        .ripple("track")
+        .shadow(color: "#00000020|#0000003C", radius: 4, y: 1)
+}

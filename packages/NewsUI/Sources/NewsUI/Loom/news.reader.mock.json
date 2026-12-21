@@ -2,6 +2,96 @@
   "width": 900,
   "height": 700,
   "scenarios": {
-    "narrow": { "width": 380 }
+    "pending": {
+      "state": {
+        "joiningPost": 74,
+        "rows": [
+          {
+            "key": 74,
+            "kind": "post",
+            "name": "Channel",
+            "mode": "expanded",
+            "height": 144,
+            "x": {
+              "nameH": 18,
+              "columnW": 320,
+              "body": {
+                "s": [
+                  {
+                    "text": "Mars rover finds water"
+                  }
+                ],
+                "tx": 0,
+                "ty": 4,
+                "w": 320,
+                "h": 60,
+                "y": 34
+              }
+            }
+          }
+        ]
+      }
+    },
+    "error": {
+      "state": {
+        "rows": [
+          {
+            "key": 74,
+            "kind": "post",
+            "name": "Channel",
+            "mode": "expanded",
+            "height": 144,
+            "x": {
+              "nameH": 18,
+              "columnW": 320,
+              "body": {
+                "s": [
+                  {
+                    "text": "Mars rover finds water"
+                  }
+                ],
+                "tx": 0,
+                "ty": 4,
+                "w": 320,
+                "h": 60,
+                "y": 34
+              }
+            }
+          }
+        ]
+      }
+    },
+    "done": {
+      "state": {
+        "rows": [
+          {
+            "key": 74,
+            "kind": "post",
+            "name": "Channel",
+            "mode": "expanded",
+            "height": 144,
+            "x": {
+              "nameH": 18,
+              "columnW": 320,
+              "body": {
+                "s": [
+                  {
+                    "text": "Mars rover finds water"
+                  }
+                ],
+                "tx": 0,
+                "ty": 4,
+                "w": 320,
+                "h": 60,
+                "y": 34
+              }
+            }
+          }
+        ]
+      }
+    },
+    "narrow": {
+      "width": 380
+    }
   }
 }

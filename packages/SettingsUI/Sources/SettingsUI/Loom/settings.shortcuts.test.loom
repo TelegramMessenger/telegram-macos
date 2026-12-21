@@ -1,0 +1,18 @@
+test "recording keeps the shortcut row height and restores its key" {
+    expect(element("value:edit_media").text == "⌘R")
+    tap("edit_media")
+    expect(recording == "edit_media")
+    expect(element("edit_media").frame.height == element("search_in_chat").frame.height)
+    expect(element("value:edit_media").text == "Press a shortcut…")
+    tap("edit_media")
+    expect(element("value:edit_media").text == "⌘R")
+}
+
+test "interface scale reserves both increase keys, decrease and reset" {
+    tap("edit_media")
+    set(pressed: ["key": "cmd+Equal"])
+    handle("change", args: ["pressed"])
+    expect(recording == "edit_media" && notice != "" && notice == refusal("cmd+Equal"))
+    expect(refusal("shift+cmd+Equal") != "" && refusal("cmd+Minus") != "" && refusal("cmd+Zero") != "")
+    expect(refusal("shift+cmd+Minus") == "")
+}

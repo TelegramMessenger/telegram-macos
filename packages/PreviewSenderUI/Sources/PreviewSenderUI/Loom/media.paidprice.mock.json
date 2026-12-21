@@ -1,0 +1,10 @@
+{
+  "state": {"amount": "250"},
+  "libraries": {
+    "account.config": {"value": 2500}
+  },
+  "scenarios": {
+    "empty": {"state": {"amount": ""}},
+    "overLimit": {"state": {"amount": "9000"}}
+  }
+}

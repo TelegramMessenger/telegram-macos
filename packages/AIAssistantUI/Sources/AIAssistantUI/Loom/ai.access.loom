@@ -1,23 +1,24 @@
 title "AIAssistant.SafetyController.AgentAccess"
+meta done = "Navigation.Done"
 
 import aiAccess
+import ui
 
 state access = ["general": ["key": "", "level": "full", "folders": []], "agents": []] from aiAccess.list()
 
 component AccessRow(id, title, key, level, folderCount) {
     LinkRow(title: title, id: id, value: (level == "full" ? "" : (level == "ask" ? l10n("AIAssistant.SafetyController.AskBeforeEveryChange") : l10n("AIAssistant.SafetyController.ReadOnly")) + " · ") + (folderCount == 0 ? l10n("AIAssistant.SafetyController.AllChats") : l10n("AIAssistant.SafetyController.Folders_other", folderCount)))
-        .onTap { aiAccess.open(key, title) }
+        .onTap { ui.open("ai.access.agent", ["key": key, "title": title], "push") }
 }
 
-Screen {
-    SectionGap()
-    Header(text: l10n("AIAssistant.SafetyController.Agents"))
-    Card {
-        AccessRow(id: "general", title: l10n("AIAssistant.SafetyController.GeneralAssistant"), key: access.general.key, level: access.general.level, folderCount: count(access.general.folders))
-        for agent in access.agents key agent.id {
-            RowSeparator()
-            AccessRow(id: "agent." + agent.id, title: agent.name, key: agent.key, level: agent.level, folderCount: agent.folderCount)
+SettingsPage(sections: [["id": "agents", "header": l10n("AIAssistant.SafetyController.Agents"), "footer": l10n("AIAssistant.SafetyController.AgentAccessInfo")]]) {
+    slot section(s) {
+        Card {
+            AccessRow(id: "general", title: l10n("AIAssistant.SafetyController.GeneralAssistant"), key: access.general.key, level: access.general.level, folderCount: count(access.general.folders))
+            for agent in access.agents key agent.id {
+                RowSeparator()
+                AccessRow(id: "agent." + agent.id, title: agent.name, key: agent.key, level: agent.level, folderCount: agent.folderCount)
+            }
         }
     }
-    Footer(text: l10n("AIAssistant.SafetyController.AgentAccessInfo"))
 }

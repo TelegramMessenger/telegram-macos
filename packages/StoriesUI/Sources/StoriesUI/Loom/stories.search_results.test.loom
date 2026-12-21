@@ -1,0 +1,24 @@
+test "tiles word their duration, views and date from raw values" {
+    expect(storySpokenDuration(["duration": 12.0]) == "12 seconds")
+    expect(storySpokenDuration(["duration": 75.4]) == "1 minute, 15 seconds")
+    expect(storySpokenDuration(["duration": 3605.0]) == "1 hour, 5 seconds")
+    expect(storySpokenDuration(["duration": 0.5]) == "")
+    expect(storySpokenDuration(["duration": nil]) == "")
+    expect(storyViewsCaption(42) == "42")
+    expect(storyViewsCaption(1500) == "1.5K")
+    expect(storyViewsCaption(15300) == "15.3K")
+    expect(storyDetails(["duration": 12.0, "views": 1500]) == "12 seconds, 1500 views")
+    expect(storyDetails(["duration": nil, "views": nil]) == "")
+}
+
+test "the venue line spells the measured distance in the locale or falls back to the coordinate" {
+    scenario("location")
+    expect(venueDistance(["meters": nil], ["latitude": 1.5, "longitude": 2]) == "1.5, 2")
+    expect(venueDistance(["meters": 3215.4], ["latitude": 1.5, "longitude": 2]) == "3.2 km away")
+}
+
+test "opening requests the current list" {
+    set(source: "search")
+    handle("appear")
+    expectCall("stories.loadSearchItems", args: ["search"], count: 1)
+}

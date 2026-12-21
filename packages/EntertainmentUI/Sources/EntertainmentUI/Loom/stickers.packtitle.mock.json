@@ -1,0 +1,8 @@
+{
+  "state": {"name": ""},
+  "scenarios": {
+    "rename": {"state": {"name": "Loom Builders", "renaming": true}},
+    "new": {"state": {"renaming": false}},
+    "new-pending": {"state": {"name": "Loom Builders", "renaming": false, "saving": true, "button": {"loading": true}}, "actions": [{"advance": 500}]}
+  }
+}

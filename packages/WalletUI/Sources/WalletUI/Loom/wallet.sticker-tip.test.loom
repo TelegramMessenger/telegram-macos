@@ -1,0 +1,73 @@
+test "the tutorial stays twelve points inside the parent and points toward the tile" {
+    expect(tipPlacement(["x": 200, "y": 150, "parentWidth": 400, "parentHeight": 300, "flipped": true], ["width": 160, "height": 20]).x == 108)
+    expect(tipPlacement(["x": 200, "y": 150, "parentWidth": 400, "parentHeight": 300, "flipped": true], ["width": 160, "height": 20]).y == 100)
+    expect(tipPlacement(["x": 200, "y": 150, "parentWidth": 400, "parentHeight": 300, "flipped": true], ["width": 160, "height": 20]).arrow == 86)
+    expect(tipPlacement(["x": 5, "y": 10, "parentWidth": 400, "parentHeight": 300, "flipped": true], ["width": 160, "height": 20]).x == 12)
+    expect(tipPlacement(["x": 5, "y": 10, "parentWidth": 400, "parentHeight": 300, "flipped": true], ["width": 160, "height": 20]).y == 12)
+    expect(tipPlacement(["x": 5, "y": 10, "parentWidth": 400, "parentHeight": 300, "flipped": true], ["width": 160, "height": 20]).arrow == 10)
+    expect(tipPlacement(["x": 398, "y": 150, "parentWidth": 400, "parentHeight": 300, "flipped": true], ["width": 160, "height": 20]).x == 204)
+    expect(tipPlacement(["x": 398, "y": 150, "parentWidth": 400, "parentHeight": 300, "flipped": true], ["width": 160, "height": 20]).arrow == 162)
+    expect(tipPlacement(["x": 200, "y": 150, "parentWidth": 400, "parentHeight": 300, "flipped": false], ["width": 160, "height": 20]).y == 156)
+}
+
+test "picking and placing the collectible updates the Loom tutorial copy" {
+    handle("begin", args: [10])
+    expect(!element("tip").exists)
+    handle("target", args: [false, nil, [180, 150, 40, 40], 400, 300, true, 2])
+    expect(element("tip").exists)
+    expect(tipLabel() == "Drag this collectible onto your card to decorate it.")
+    handle("picked")
+    expect(tipLabel() == "Drag this collectible here.")
+    expect(element("tip").visible)
+    handle("finish")
+    expect(state("anchor") == nil)
+    expectEvent("toast", args: ["You can add multiple collectibles."], count: 1)
+    handle("finish")
+    expectEvent("toast", count: 1)
+}
+
+test "the tutorial asks to start once, after its delay" {
+    handle("offer")
+    handle("offer")
+    advance(440)
+    expectEvent("ready", count: 0)
+    advance(20)
+    expectEvent("ready", count: 1)
+    advance(1000)
+    expectEvent("ready", count: 1)
+}
+
+test "the tile wiggles half a second after the start, until it is picked" {
+    set(reduceMotion: false)
+    handle("begin", args: [10])
+    expectEvent("wiggle", args: [10.5], count: 1)
+    expectEvent("locate", count: 1)
+    handle("picked")
+    expectEvent("wiggle", count: 2)
+    handle("picked")
+    expectEvent("wiggle", count: 2)
+}
+
+test "reduced motion never wiggles the tile" {
+    set(reduceMotion: true)
+    handle("begin", args: [20])
+    expectEvent("wiggle", args: [20.5], count: 0)
+    expect(state("phase") == "tile")
+}
+
+test "the tip points at the middle of a box's upper edge, and on an upside down card two points below it" {
+    expect(tipPoint([180, 150, 40, 60], false, true) == [200, 150] && tipPoint([180, 150, 40, 60], true, true) == [200, 150])
+    expect(tipPoint([180, 150, 40, 60], false, false) == [200, 150] && tipPoint([180, 150, 40, 60], true, false) == [200, 208])
+}
+
+test "the tip points at the tile, or at the sticker on the card while it is carried there" {
+    expect(tipTarget(false, [1, 2, 3, 4], [5, 6, 7, 8]) == [5, 6, 7, 8])
+    expect(tipTarget(true, [1, 2, 3, 4], [5, 6, 7, 8]) == [1, 2, 3, 4])
+    expect(tipTarget(true, nil, [5, 6, 7, 8]) == [5, 6, 7, 8])
+    expect(tipTarget(false, [1, 2, 3, 4], nil) == nil)
+    handle("begin", args: [10])
+    handle("target", args: [false, [1, 2, 3, 4], nil, 400, 300, true, 2])
+    expect(state("anchor") == nil)
+    handle("target", args: [true, [100, 100, 40, 40], [5, 6, 7, 8], 400, 300, true, 2])
+    expect(state("anchor") != nil)
+}

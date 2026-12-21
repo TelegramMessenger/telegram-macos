@@ -1,0 +1,34 @@
+test "Hiding the translation bar names where to re-enable it for each kind of chat" {
+    handle("format", args: [["kind": "translationHidden", "peer": ["isChannel": true, "isGroup": false, "isSupergroup": false, "isBot": false]]])
+    expect(output == "Translation bar is now hidden for this channel. You can enable it in profile.")
+    handle("format", args: [["kind": "translationHidden", "peer": ["isChannel": false, "isGroup": false, "isSupergroup": true, "isBot": false]]])
+    expect(output == "Translation bar hidden.\nYou can re-enable it in group info.")
+    handle("format", args: [["kind": "translationHidden", "peer": ["isChannel": false, "isGroup": false, "isSupergroup": false, "isBot": true]]])
+    expect(output == "Translation bar hidden.\nYou can re-enable it in bot profile.")
+    handle("format", args: [["kind": "translationHidden", "peer": ["isChannel": false, "isGroup": false, "isSupergroup": false, "isBot": false]]])
+    expect(output == "Translation bar hidden.\nYou can re-enable it on the info page.")
+}
+
+test "An unreachable quote names the kind of private chat it came from" {
+    handle("format", args: [["kind": "quoteUnavailable", "peer": ["isChannel": true, "isGroup": false, "isSupergroup": false, "isBot": false]]])
+    expect(output == "This quote is from a private channel")
+    handle("format", args: [["kind": "quoteUnavailable", "peer": ["isChannel": false, "isGroup": true, "isSupergroup": false, "isBot": false]]])
+    expect(output == "This quote is from a private group")
+    handle("format", args: [["kind": "quoteUnavailable", "peer": ["isChannel": false, "isGroup": false, "isSupergroup": false, "isBot": true]]])
+    expect(output == "This quote is from a private chat")
+}
+
+test "Free transcription tooltips count the trial and name the wait" {
+    handle("format", args: [["kind": "transcriptionLimit", "remaining": 2]])
+    expect(output == "You have **2** free voice transcriptions left this week.")
+    handle("format", args: [["kind": "transcriptionCooldown", "trialCount": 3, "until": 1805351400 - dateParts(1805351400 - dateParts(1805351400).tzOffset).tzOffset, "now": 1805092200 - dateParts(1805092200 - dateParts(1805092200).tzOffset).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]])
+    expect(contains(output, "You have used all your **3** free transcriptions this week. Wait until **Mar 18 at "))
+    expect(contains(output, "** to use it again or subscribe to [Telegram Premium]() now."))
+}
+
+test "Speed limit toasts name the direction and the premium speed-up factor" {
+    handle("format", args: [["kind": "speedLimit", "event": "download", "factor": 10]])
+    expect(output == ["seconds": 10, "title": "Download speed limited", "text": "Subscribe to [Telegram Premium]() to increase download speeds 10 times."])
+    handle("format", args: [["kind": "speedLimit", "event": "upload", "factor": 5]])
+    expect(output == ["seconds": 10, "title": "Upload speed limited", "text": "Subscribe to [Telegram Premium]() to increase upload speeds 5 times."])
+}

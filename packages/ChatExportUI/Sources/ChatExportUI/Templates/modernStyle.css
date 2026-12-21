@@ -1,0 +1,186 @@
+.page_body {
+    width: 820px;
+    max-width: 94%;
+    padding-top: 104px;
+    padding-bottom: 48px;
+}
+.page_header {
+    background: transparent !important;
+    background-color: transparent !important;
+    border-bottom: none !important;
+    pointer-events: none;
+    padding: 14px 0;
+}
+.page_header .content {
+    pointer-events: auto;
+    box-sizing: border-box;
+    display: block;
+    width: max-content;
+    max-width: 92%;
+    margin: 0 auto;
+    background-color: rgba(130, 130, 130, 0.15);
+    border: 1px solid rgba(130, 130, 130, 0.16);
+    border-radius: 30px !important;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.20);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+}
+.page_header .content .text {
+    padding: 13px 26px !important;
+    font-size: 17px !important;
+}
+.page_header a.content .text {
+    padding: 13px 26px 13px 46px !important;
+}
+.page_header a.content::before {
+    left: 24px !important;
+    top: 50% !important;
+    margin-top: -5px;
+}
+.page_header.chat_header .content.bubble {
+    background-color: rgba(130, 130, 130, 0.15) !important;
+    border: 1px solid rgba(130, 130, 130, 0.16) !important;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.20);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+}
+.sections,
+.entry_list,
+.personal_info {
+    background-color: rgba(130, 130, 130, 0.08);
+    border: 1px solid rgba(130, 130, 130, 0.13);
+    border-radius: 18px;
+    margin-top: 4px;
+    overflow: hidden;
+}
+.sections,
+.entry_list {
+    padding: 4px 0 !important;
+}
+.section {
+    height: auto !important;
+    padding: 12px 22px !important;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    background-image: none !important;
+    position: relative;
+}
+.section .label {
+    padding: 0 !important;
+    font-size: 15px;
+}
+.section .counter {
+    float: none !important;
+    padding: 3px 0 0 0 !important;
+    font-size: 13px;
+}
+.section:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 22px; right: 0; bottom: 0; height: 1px;
+    background-color: rgba(130, 130, 130, 0.14);
+}
+.list_page .entry {
+    padding: 9px 18px !important;
+    position: relative;
+    overflow: hidden;
+}
+.list_page .entry .name {
+    font-size: 15px;
+}
+.list_page .entry:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 78px; right: 0; bottom: 0; height: 1px;
+    background-color: rgba(130, 130, 130, 0.13);
+}
+a.block_link:hover {
+    background-color: rgba(130, 130, 130, 0.10);
+}
+.personal_info {
+    padding: 22px;
+}
+.profile_photos {
+    background-color: rgba(130, 130, 130, 0.08);
+    border: 1px solid rgba(130, 130, 130, 0.13);
+    border-radius: 18px;
+    margin-top: 12px;
+    padding: 18px 20px !important;
+}
+.chats_body {
+    background-color: transparent;
+}
+.chats_layout {
+    box-sizing: border-box;
+    height: 100vh;
+    padding: 12px;
+    gap: 12px;
+}
+.chats_sidebar {
+    position: relative;
+    width: 340px;
+    min-width: 340px;
+    height: calc(100vh - 24px);
+    border: 1px solid rgba(130, 130, 130, 0.16) !important;
+    border-radius: 16px;
+    background-color: rgba(130, 130, 130, 0.08);
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.14);
+}
+.chats_sidebar_header {
+    position: absolute !important;
+    top: 10px;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    width: max-content;
+    max-width: calc(100% - 20px);
+    box-sizing: border-box;
+    margin: 0 auto !important;
+    padding: 12px 22px 12px 46px !important;
+    font-size: 17px;
+    background-color: rgba(120, 120, 120, 0.28) !important;
+    border: 1px solid rgba(130, 130, 130, 0.16) !important;
+    border-bottom: 1px solid rgba(130, 130, 130, 0.16) !important;
+    border-radius: 24px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+}
+.chats_sidebar_header.back_link::before {
+    left: 24px !important;
+    top: 50% !important;
+    margin-top: -5px !important;
+}
+.dialog_list {
+    height: 100%;
+    box-sizing: border-box;
+    overflow-y: auto;
+    padding: 68px 10px 10px 10px;
+}
+.chat_pane {
+    height: calc(100vh - 24px);
+    border: 1px solid rgba(130, 130, 130, 0.16);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.14);
+}
+#chat_frame {
+    border-radius: 16px;
+}
+.dialog {
+    margin: 3px 0;
+    padding: 9px 10px;
+    border-radius: 12px;
+}
+.dialog:hover {
+    background-color: rgba(130, 130, 130, 0.10);
+}
+.dialog.active {
+    background-color: {{accent}};
+}
+.dialog.active .name,
+.dialog.active .subname {
+    color: #ffffff !important;
+}

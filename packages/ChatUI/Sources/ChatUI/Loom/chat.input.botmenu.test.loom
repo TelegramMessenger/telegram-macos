@@ -1,0 +1,107 @@
+test "Commands" {
+    handle("update", args: [["w": 40, "h": 40, "fill": "accent", "title": "", "fg": "white", "lottie": true, "label": "Bot menu", "off": false, "anim": false, "titleHeight": nil]])
+    expect(element("fill").frame.width == 34 && element("fill").frame.height == 34)
+    expect(element("fill").frame.x - element("botmenu").frame.x == 3 && element("fill").frame.y - element("botmenu").frame.y == 3)
+    expect(element("lottie").frame.width == 30 && element("lottie").frame.height == 30)
+    expect(element("lottie").frame.x - element("botmenu").frame.x == 5 && element("lottie").frame.y - element("botmenu").frame.y == 5)
+    expect(!element("title").exists)
+}
+
+test "Web app" {
+    handle("update", args: [["w": 120, "h": 40, "fill": "accent", "title": "Open", "fg": "white", "lottie": true, "label": "Bot menu", "off": false, "anim": false, "titleHeight": 17]])
+    expect(element("fill").frame.width == 114 && element("fill").frame.height == 34)
+    expect(element("fill").frame.x - element("botmenu").frame.x == 3 && element("fill").frame.y - element("botmenu").frame.y == 3)
+    expect(element("lottie").frame.width == 30 && element("lottie").frame.height == 30)
+    expect(element("lottie").frame.x - element("botmenu").frame.x == 5 && element("lottie").frame.y - element("botmenu").frame.y == 5)
+    expect(element("title").frame.x - element("botmenu").frame.x == 38 && element("title").frame.y - element("botmenu").frame.y == 11)
+    expect(element("title").text == "Open")
+}
+
+test "Fractional text width" {
+    handle("update", args: [["w": 111.5, "h": 40, "fill": "accent", "title": "Open", "fg": "white", "lottie": true, "label": "Bot menu", "off": false, "anim": false, "titleHeight": 16.5]])
+    expect(element("fill").frame.width == 105.5 && element("fill").frame.height == 34)
+    expect(element("fill").frame.x - element("botmenu").frame.x == 3 && element("fill").frame.y - element("botmenu").frame.y == 3)
+    expect(element("lottie").frame.width == 30 && element("lottie").frame.height == 30)
+    expect(element("lottie").frame.x - element("botmenu").frame.x == 5 && element("lottie").frame.y - element("botmenu").frame.y == 5)
+    expect(element("title").frame.x - element("botmenu").frame.x == 38 && element("title").frame.y - element("botmenu").frame.y == 11)
+    expect(element("title").text == "Open")
+}
+
+test "Compact web app" {
+    handle("update", args: [["w": 40, "h": 40, "fill": "accent", "title": "", "fg": "white", "lottie": true, "label": "Bot menu", "off": false, "anim": false, "titleHeight": nil]])
+    expect(element("fill").frame.width == 34 && element("fill").frame.height == 34)
+    expect(element("fill").frame.x - element("botmenu").frame.x == 3 && element("fill").frame.y - element("botmenu").frame.y == 3)
+    expect(element("lottie").frame.width == 30 && element("lottie").frame.height == 30)
+    expect(element("lottie").frame.x - element("botmenu").frame.x == 5 && element("lottie").frame.y - element("botmenu").frame.y == 5)
+    expect(!element("title").exists)
+}
+
+test "Tall title" {
+    handle("update", args: [["w": 171, "h": 40, "fill": "accent", "title": "Open", "fg": "white", "lottie": true, "label": "Bot menu", "off": false, "anim": false, "titleHeight": 21]])
+    expect(element("fill").frame.width == 165 && element("fill").frame.height == 34)
+    expect(element("fill").frame.x - element("botmenu").frame.x == 3 && element("fill").frame.y - element("botmenu").frame.y == 3)
+    expect(element("lottie").frame.width == 30 && element("lottie").frame.height == 30)
+    expect(element("lottie").frame.x - element("botmenu").frame.x == 5 && element("lottie").frame.y - element("botmenu").frame.y == 5)
+    expect(element("title").frame.x - element("botmenu").frame.x == 38 && element("title").frame.y - element("botmenu").frame.y == 9)
+    expect(element("title").text == "Open")
+}
+
+test "Bot menu retains its exact measured command and Web App geometry" {
+    expect(botMenuGeometry(["compact": false]).desiredWidth == 60)
+    expect(botMenuGeometry(["compact": true, "titleWidth": 70]).desiredWidth == 40)
+    expect(botMenuGeometry(["compact": false, "titleWidth": 70]).desiredWidth == 137)
+    expect(botMenuGeometry(["compact": false, "width": 60, "height": 40]).pill == [20, 0, 40, 40])
+    expect(botMenuGeometry(["compact": false, "width": 137, "height": 40, "titleWidth": 70]).pill == [17, 0, 120, 40])
+    expect(botMenuGeometry(["compact": true, "width": 137, "height": 40]).pill == [97, 0, 40, 40])
+    expect(botMenuGeometry(["titleWidth": 61.5, "height": 57.5, "animated": true]).seed == [88.5, 8, 40, 40])
+    expect(botMenuGeometry(["titleWidth": 61.5, "height": 57.5, "animated": true, "laidOut": true]).seed == nil)
+    expect(botMenuGeometry(["titleWidth": 61.5, "height": 57.5, "animated": false]).seed == nil)
+}
+
+test "A bar composer draws a 30 pt title-only bot menu button 6 pt in from its edge" {
+    expect(botMenuGeometry(["titleWidth": 31, "style": botMenuStyle([:], true)]).pill == [17, 0, 61, 40])
+    expect(botMenuGeometry(["compact": true, "style": botMenuStyle([:], true)]).desiredWidth == 36)
+    expect(botMenuLayout(["w": 61, "h": 40, "title": "Open", "titleHeight": 17, "lottie": true], botMenuStyle([:], true)) == ["w": 61, "h": 40, "title": "Open", "titleHeight": 17, "lottie": false, "fx": 6, "fy": 5, "fw": 55, "fh": 30, "ax": 8, "ay": 7, "aw": 26, "ah": 26, "tx": 18])
+    expect(botMenuLayout(["w": 36, "h": 40, "title": "", "titleHeight": nil, "lottie": true], botMenuStyle([:], true)).ax == 8)
+    expect(botMenuLayout(["w": 36, "h": 40, "title": "", "titleHeight": nil, "lottie": true], botMenuStyle([:], true)).lottie)
+    expect(botMenuStyle(["composerBotMenuHeight": 28, "composerBotMenuPadding": 50], true).padding == 50)
+}
+
+test "The built-in style keeps the bot menu body defaults" {
+    expect(botMenuLayout(["w": 120, "h": 40, "title": "Open", "titleHeight": 17, "lottie": true], botMenuStyle([:], false)) == ["w": 120, "h": 40, "title": "Open", "titleHeight": 17, "lottie": true, "fx": 3, "fy": 3, "fw": 114, "fh": 34, "ax": 5, "ay": 5, "aw": 30, "ah": 30, "tx": 38])
+}
+
+test "Bot menu playback reverses when commands close and holds the final frame without a transition" {
+    expect(botMenuPresentation(["revealed": true, "previous": false, "animated": true]).sticker == "bot_menu_close")
+    expect(botMenuPresentation(["revealed": true, "previous": false, "animated": true]).play)
+    expect(botMenuPresentation(["revealed": false, "previous": true, "animated": true]).sticker == "bot_close_menu")
+    expect(botMenuPresentation(["revealed": false, "previous": true, "animated": true]).play)
+    expect(!botMenuPresentation(["revealed": false, "previous": true, "animated": false]).play)
+    expect(!botMenuPresentation(["revealed": true, "previous": true, "animated": true]).play)
+    expect(!botMenuPresentation(["revealed": true, "previous": nil, "animated": true]).play)
+    expect(botMenuPresentation(["webTitle": "Open"]).sticker == "bot_menu_web_app")
+}
+
+test "Draft text and dictation hide the visible bot menu title while keeping accessibility" {
+    expect(botMenuPresentation(["webTitle": "Open"]).title.text == "Open")
+    expect(botMenuPresentation(["webTitle": "Open"]).title.w > 25 && botMenuPresentation(["webTitle": "Open"]).title.w < 45 && botMenuPresentation(["webTitle": "Open"]).title.h == 16)
+    expect(botMenuGeometry(["compact": false, "titleWidth": botMenuPresentation(["webTitle": "Open"]).title.w]).desiredWidth == 67 + botMenuPresentation(["webTitle": "Open"]).title.w)
+    expect(botMenuPresentation(["webTitle": "Open", "hasInput": true]).title == nil)
+    expect(botMenuPresentation(["webTitle": "Open", "transcribing": true]).compact)
+    expect(botMenuPresentation(["webTitle": "Open", "transcribing": true]).label == "Open")
+    expect(botMenuPresentation(["webTitle": ""]).title.text == "" && botMenuPresentation(["webTitle": ""]).title.w == 0)
+    expect(botMenuPresentation([:]).label != "")
+}
+
+test "Bot menu runs an explicit reveal or opens a Web App" {
+    expect(botMenuCommand(["web": true, "revealed": false]) == ["action": "web"])
+    expect(botMenuCommand(["web": false, "revealed": false]) == ["action": "commands", "revealed": true])
+    expect(botMenuCommand(["web": false, "revealed": true]) == ["action": "commands", "revealed": false])
+}
+
+test "Artwork can be removed while the menu keeps its button geometry" {
+    handle("update", args: [["w": 40, "h": 40, "fill": "accent", "title": "", "fg": "white", "lottie": false, "label": "Bot menu", "off": false, "anim": false]])
+    expect(!element("lottie").exists)
+    expect(element("botmenu").frame.width == 40 && element("botmenu").frame.height == 40)
+    expect(element("fill").frame.width == 34 && element("fill").frame.height == 34)
+}

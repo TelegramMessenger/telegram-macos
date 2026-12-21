@@ -1,4 +1,3 @@
-import Foundation
 import SwiftSignalKit
 
 private let globalStoryDisposable = MetaDisposable()

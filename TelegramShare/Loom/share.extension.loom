@@ -9,6 +9,7 @@ state selectedPeerIds = []
 state threadIds = [:]
 state accountMenuOpen = false
 state ready = false
+state appearFade = false
 
 state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
 state foldersData = ["ready": false, "folders": [], "defaultId": 0] from shareExtension.folders()
@@ -45,6 +46,10 @@ on select(id, index) {
             shareExtension.scrollTop()
         }
     }
+}
+
+on appear(animated) {
+    appearFade = animated
 }
 
 on popDest() {
@@ -268,3 +273,4 @@ ZStack(alignment: .topLeading) {
         }.fillWidth().fillHeight().transition(.fade).animation(duration: 0.2, curve: "easeOut")
     }
 }.fillWidth().fillHeight().background(.card)
+    .keyframes(opacity: appearFade ? [0, 1] : [], duration: 0.2, curve: "easeOut")

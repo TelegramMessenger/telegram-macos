@@ -3,14 +3,8 @@ import Localization
 
 enum L {
     enum chat {
-        static var contactSendMessage: String { Localization.translate(key: "Chat.Contact.SendMessage", hash: 0x71646e3d2c620af9) }
-        static var contextPeerOpenInfo: String { Localization.translate(key: "Chat.Context.Peer.OpenInfo", hash: 0x79ed272cbd95c5c0) }
         static func reactionsDeleteAllFromPeerConfirm(_ p1: String) -> String { Localization.translate(key: "Chat.Reactions.DeleteAllFromPeerConfirm", hash: 0x08aa561c94b8e93f, [p1]) }
-        static var viewContact: String { Localization.translate(key: "Chat.ViewContact", hash: 0x2635fdb26b513b55) }
-    }
-
-    enum deleteGroupMessages {
-        static var deleteAllReactions: String { Localization.translate(key: "DeleteGroupMessages.DeleteAllReactions", hash: 0x4d6dc24b10b6b43c) }
+        static var richTextShowMore: String { Localization.translate(key: "Chat.RichText.ShowMore", hash: 0x50e1a5f1a9fced6f) }
     }
 
     enum voiceOver {

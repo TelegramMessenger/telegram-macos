@@ -1,0 +1,212 @@
+// swift-tools-version:5.9
+import PackageDescription
+import Foundation
+
+let root = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+
+let tlottieLibrary = root.appendingPathComponent("core-xprojects/tlottie/build").path
+let tlottieHeaders = root.appendingPathComponent("submodules/tlottie/include").path
+let regexInclude = root.appendingPathComponent("submodules/regex/include").path
+
+let package = Package(
+    name: "TelegramXPC",
+    platforms: [.macOS(.v10_13)],
+    products: [
+        .library(name: "AudioDecodeCore", targets: ["AudioDecodeCore"]),
+        .library(name: "AudioDecodeXPC", targets: ["AudioDecodeXPC"]),
+        .library(name: "AudioDecodeServer", targets: ["AudioDecodeServer"]),
+        .executable(name: "AudioDecodeServiceRunner", targets: ["AudioDecodeServiceRunner"]),
+        .library(name: "CodeHighlightXPC", targets: ["CodeHighlightXPC"]),
+        .library(name: "CodeHighlightServer", targets: ["CodeHighlightServer"]),
+        .library(name: "LottieRenderXPC", targets: ["LottieRenderXPC"]),
+        .library(name: "LottieRenderServer", targets: ["LottieRenderServer"]),
+        .library(name: "TLottie", targets: ["TLottie"]),
+        .library(name: "WidgetEngineXPC", targets: ["WidgetEngineXPC"]),
+        .library(name: "WidgetEngineServer", targets: ["WidgetEngineServer"]),
+        .library(name: "WidgetServiceServer", targets: ["WidgetServiceServer"]),
+    ],
+    dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
+        .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
+        .package(name: "twidget", path: "../../third-party/twidget"),
+    ],
+    targets: [
+        .target(
+            name: "AudioDecodeCore",
+            dependencies: [
+                .product(name: "LoomAudioPayload", package: "Loom"),
+                .product(name: "LoomPayloadTransport", package: "Loom"),
+            ],
+            path: "Sources/AudioDecodeCore"),
+        .target(
+            name: "AudioDecodeXPC",
+            dependencies: [
+                "AudioDecodeCore",
+                .product(name: "LoomAudioPayload", package: "Loom"),
+                .product(name: "LoomPayloadTransport", package: "Loom"),
+            ],
+            path: "Sources/AudioDecodeXPC"),
+        .target(
+            name: "AudioDecodeNative",
+            path: "Sources/AudioDecodeNative",
+            linkerSettings: [.linkedFramework("AudioToolbox")]),
+        .target(
+            name: "AudioDecodeServer",
+            dependencies: [
+                "AudioDecodeCore",
+                "AudioDecodeNative",
+                .product(name: "LoomAudioPayload", package: "Loom"),
+                .product(name: "LoomPayloadTransport", package: "Loom"),
+            ],
+            path: "Sources/AudioDecodeServer",
+            linkerSettings: [.linkedFramework("AudioToolbox")]),
+        .executableTarget(
+            name: "AudioDecodeServiceRunner",
+            dependencies: ["AudioDecodeServer"],
+            path: "Sources/AudioDecodeServiceRunner"),
+        .testTarget(
+            name: "AudioDecodeXPCTests",
+            dependencies: [
+                "AudioDecodeCore",
+                "AudioDecodeXPC",
+                "AudioDecodeNative",
+                "AudioDecodeServer",
+                .product(name: "LoomAudioPayload", package: "Loom"),
+                .product(name: "LoomPayloadTransport", package: "Loom"),
+            ],
+            path: "Tests/AudioDecodeXPCTests",
+            linkerSettings: [.linkedFramework("AVFoundation")]),
+
+        .target(
+            name: "CodeHighlightXPC",
+            dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")],
+            path: "Sources/CodeHighlightXPC",
+            linkerSettings: [.linkedFramework("IOSurface")]),
+        .target(
+            name: "CodeHighlightNative",
+            path: "Sources/CodeHighlightNative",
+            cxxSettings: [.unsafeFlags(["-I" + regexInclude])]),
+        .target(
+            name: "CodeHighlightBootstrap",
+            path: "Sources/CodeHighlightBootstrap"),
+        .target(
+            name: "CodeHighlightServer",
+            dependencies: [
+                "CodeHighlightXPC",
+                "CodeHighlightNative",
+                "CodeHighlightBootstrap",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+            ],
+            path: "Sources/CodeHighlightServer",
+            linkerSettings: [.linkedFramework("Security")]),
+        .testTarget(
+            name: "CodeHighlightXPCTests",
+            dependencies: ["CodeHighlightXPC", "CodeHighlightServer"],
+            path: "Tests/CodeHighlightXPCTests"),
+
+        .target(
+            name: "TLottie",
+            path: "Sources/TLottie",
+            publicHeadersPath: "include",
+            cSettings: [.unsafeFlags(["-I\(tlottieHeaders)"])],
+            cxxSettings: [.unsafeFlags(["-I\(tlottieHeaders)"])],
+            linkerSettings: [
+                .unsafeFlags(["-L\(tlottieLibrary)"]),
+                .linkedLibrary("tlottie"),
+                .linkedFramework("AppKit"),
+                .linkedFramework("IOSurface"),
+            ]),
+        .target(
+            name: "LottieRenderXPC",
+            dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")],
+            path: "Sources/LottieRenderXPC"),
+        .target(
+            name: "LottieRenderBootstrap",
+            path: "Sources/LottieRenderBootstrap"),
+        .target(
+            name: "LottieRenderServer",
+            dependencies: [
+                "LottieRenderXPC",
+                "LottieRenderBootstrap",
+                "TLottie",
+                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+            ],
+            path: "Sources/LottieRenderServer"),
+        .testTarget(
+            name: "LottieRenderXPCTests",
+            dependencies: [
+                "LottieRenderXPC",
+                "LottieRenderServer",
+                "TLottie",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+            ],
+            path: "Tests/LottieRenderXPCTests",
+            linkerSettings: [
+                .unsafeFlags(["-L\(tlottieLibrary)"]),
+                .linkedLibrary("tlottie"),
+            ]),
+
+        .target(
+            name: "WidgetEngineXPC",
+            dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomWireBytes", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+                .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
+            ],
+            path: "Sources/WidgetEngineXPC"),
+        .target(
+            name: "WidgetEngineServer",
+            dependencies: [
+                "WidgetEngineXPC",
+                .product(name: "LoomAssetServer", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+                .product(name: "WidgetSandboxNova", package: "WidgetSandbox"),
+                .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
+                .product(name: "LiteHTML", package: "twidget"),
+            ],
+            path: "Sources/WidgetEngineServer"),
+        .testTarget(
+            name: "WidgetEngineXPCTests",
+            dependencies: [
+                "WidgetEngineXPC",
+                "WidgetEngineServer",
+                .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+                .product(name: "WidgetSandboxNova", package: "WidgetSandbox"),
+            ],
+            path: "Tests/WidgetEngineXPCTests"),
+
+        .target(
+            name: "WidgetServiceServer",
+            dependencies: [
+                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
+                "WidgetEngineXPC",
+                "WidgetEngineServer",
+                .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC"),
+                .product(name: "WidgetRenderServer", package: "WidgetRenderXPC"),
+                .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+            ],
+            path: "Sources/WidgetServiceServer"),
+        .testTarget(
+            name: "WidgetServiceTests",
+            dependencies: [
+                "WidgetServiceServer",
+                "WidgetEngineXPC",
+                "WidgetEngineServer",
+                .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC"),
+                .product(name: "WidgetRenderServer", package: "WidgetRenderXPC"),
+                .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+                .product(name: "WidgetSandboxNova", package: "WidgetSandbox"),
+            ],
+            path: "Tests/WidgetServiceTests"),
+    ],
+    cxxLanguageStandard: .cxx20
+)

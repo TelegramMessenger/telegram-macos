@@ -2,9 +2,11 @@
 
 How Telegram screens look and which prelude components and values make that look. The tables are measured from the prelude, the theme and the app's {{summary}} by `tools/loom/design-guide.py`; every snippet compiles with the Telegram prelude (a test checks it). One section: `loom docs design <heading>`, for example `loom docs design snippets`. Prelude sources: `loom docs prelude`; the people-facing guide is `docs/loom/design/README.md`.
 
+**Before any UI work, read the "Guidelines: good and bad UI" section of this guide** (`loom docs design` and its next parts; in the repository it is `docs/loom/design/guidelines.md`). It says what good and bad UI look like in this app (layout, motion, glass), lists the anti-patterns agents keep shipping with their fixes, and ends with the self-review checklist to run on day and night shots before showing UI to a person. `docs/loom/design/snippets.md` has 16 more compiled recipes (glass badge with a rolling counter, floating glass controls, text-colour header, pane switch, skeleton hand-over, Reduce Motion, loading in a button, waiting in a row, a switch or a menu's row).
+
 ## Rules
 
-1. **Build from the prelude.** A page is `Screen { }` (scrolls, grouped `.background`). A section is `SectionGap()`, `Header(text:)`, `Card { rows }`, `Footer(text:)`. Don't draw your own card, row, header or button chrome when a component exists.
+1. **Build from the prelude.** A page is `Screen { }` (scrolls, grouped `.background`). A section is `SectionGap()`, `Header(text:)`, `Card { rows }`, `Footer(text:)`. Don't draw your own card, row, header or button chrome when a component exists. A settings page or form of standard rows is a description: `SettingsPage(sections: [ … ])` or `FormPage` builds the same views (`loom docs prelude/page-kits`). So is an info or confirm sheet (`InfoSheet(blocks: [ … ])`, `loom docs prelude/info-sheets`) and a searchable list (`ListPage(items:query:)`, `loom docs prelude/list-pages`).
 2. **Theme tokens only** for chrome: `.text`, `.secondary`, `.accent`, `.card`, `.background`, `.listGray`, `.separator`, `.red`. They follow the user's theme and dark mode. Hex only for content art.
 3. **Type:** `.font(.row)` (14) for row titles, `.font(.body)` (13) for descriptions, `.font(.caption)` (11.5, `.listGray`) for section headers and footers. Explicit sizes stay between 11 and 15; titles are `weight: .medium`, never bold 19+. Heroes may go to 20 or 22.
 4. **Geometry:** the page inset is 20 (`Card` adds it), rows pad 14 inside and are 40 high (peer rows 50 with a 36 avatar), sections are 20 apart, header and footer text starts at 34. Cards have radius 20; tiles 10 to 18 with `curve: "continuous"`; buttons are capsules (`.glass(radius: 999)`); chrome buttons are 36 pt circles.
@@ -12,11 +14,15 @@ How Telegram screens look and which prelude components and values make that look
 6. **Modals get their header from the host:** `meta presentation = "modal"`, `title "Key"`, `meta closeButton = true`, `meta button = "Key"` with `on primary()`, `meta width` 340 to 400. The content is a `Screen { }`. No Cancel button and no second title in the content. Draw a header yourself only in a custom layout, with `ModalHeader`.
 7. **Empty, loading and error states** sit centered on the page background without a card: an icon or the duck (100 to 120), a title at 15 medium, text at 13 `.secondary`. Give them a fixed or minimum height so switching states doesn't resize the view. Loading is `LoadingState()` or a `Spinner()`.
 8. **Lists:** a short list in a card is `for x in slice(xs, 0, 50) key x.id { … }`; data that can be long is `ScrollView { List(spacing: 0) { for x in xs key x.id { … } } }.grow()`. Always key the loop.
-9. **Every state change animates.** A view: `.animation(duration: 0.2, curve: "easeOut")`. A view that appears or disappears: `.transition(.fade)`. List rows: `.transition("fade")` and the change inside `withAnimation(0.2)` (app hosts also animate structure for 0.2 s unless `meta structuralAnimation = 0`). Text that changes: `.contentTransition("textMorph")`. Buttons and chrome: `.pressScale(1.03)`; rows already have `pressColor(.highlight)`.
-10. **Glass is for floating chrome only:** close and back buttons and the bottom pill. Content is never glass.
+9. **Every state change animates, quickly.** Feedback takes 0.2 to 0.35 s, ease out. A view: `.animation(duration: 0.2, curve: "easeOut")`. A view that appears or disappears: `.transition(.fade)`. List rows: `.transition("fade")` (a removed row `"|fade/0.1/easeOut"`) and the change inside `withAnimation(0.2)` (app hosts also animate structure for 0.2 s unless `meta structuralAnimation = 0`). Never put `.animation` on a list row or banner: it lags behind the list while scrolling. Text that changes: `.contentTransition("textMorph")`; numbers: `Text(…).counter()`, never a scale bump. Buttons and chrome: `.pressScale(1.03)`; rows already have `pressColor(.highlight)`.
+10. **Glass is for things that float over content:** close and back buttons, the bottom pill, badges and pills (dark baked glass: `appearance: "dark"`, `tintAlpha: 0.96`, `shadow: false`, `look: "baked"`), and controls over full-bleed media such as a map. Rows, cards and lists are never glass.
 11. **Padding is inside** a view's background, glass and frame, whatever the order. Space outside is `.margin(…)`: `.margin(h: 20)` insets a custom card, list or pill from the page edge.
 12. Every user-visible string is `l10n("Key")` (snippets use plain text for brevity). Everything a test or the user taps has an `.id`.
 13. Check light and dark: `loom shot <screen> --dark out.png`, or `loom_render` with theme `Night`.
+14. **Bars over scrolling content are blurred, never filled.** A custom header or a title bar that appears on scroll is a `variableBlur` backdrop, `BarFade` and a 14 pt medium title, with glass chrome buttons on top. The content scrolls under it. Don't use a solid `.card` fill with a divider. End a list that stops above a bottom panel with a short fade into the page instead of a line. See the snippet "Header over scrolling content".
+15. **Back is a glass circle like close:** `ImageButton(image: "icon.navigationBack", width: 36, height: 36, scale: 1.03, hardImage: true).glass(radius: 18)`, 10 pt from the edge.
+16. **Nothing tappable lies over a scroll view.** A transparent full-size tap area above a `ScrollView` takes its wheel and trackpad events, so the list stops scrolling. This includes a `Rect().onTap`, an overlay and a `Slideshow`'s prev/next halves. Keep tap areas outside the scroll's frame: for example, `Slideshow(tapTop:)` starts the halves below a list.
+17. **Chrome buttons use the text colour.** Back, close, compose, options and Edit draw in `.text`, not the accent; the accent is for primary actions, links and selection. Tint a template icon with `ZStack { Image(name).opacity(0) }.background(.text).mask(image: name)`, never by masking a `Rect` that fills the button (it stretches the icon).
 
 ## Snippets
 
@@ -44,6 +50,28 @@ Screen {
     }
     SectionGap()
     Card { ActionRow(title: "Reset", id: "reset", color: "red") }
+}
+```
+
+### Settings page as a description
+
+The page above with the kit: the same views, pixels and cost. Rows of other kinds render in `slot row(r)`.
+
+```loom
+state notify = true
+state sound = "Note"
+on toggle(id) { if id == "notify" { notify = !notify } }
+on open(id) { sound = id == "sound" ? "Chime" : sound }
+SettingsPage(sections: [
+    ["header": "Notifications", "footer": "Applies to new messages.", "rows": [
+        ["kind": "switch", "id": "notify", "title": "Show notifications", "on": notify],
+        ["kind": "link", "id": "sound", "title": "Sound", "value": sound]]],
+    ["inset": 34, "rows": [
+        ["kind": "icon", "id": "privacy", "title": "Privacy", "value": "icon.settingsPrivacy"],
+        ["kind": "icon", "id": "data", "title": "Data and Storage", "value": "icon.settingsStorage"]]],
+    ["rows": [["kind": "action", "id": "reset", "title": "Reset", "color": "red"]]]
+]) {
+    slot row(r) { Row(id: r.id) { RowIcon(name: r.value); RowTitle(text: r.title); Spacer(); RowNext() } }
 }
 ```
 
@@ -89,6 +117,30 @@ ZStack(alignment: .topLeading) {
 }.fillWidth().fillHeight().background(.background)
 ```
 
+### Header over scrolling content
+
+```loom
+ZStack(alignment: .topLeading) {
+    ScrollView {
+        VStack(spacing: 0) {
+            Spacer().frame(height: 56)
+            Card {
+                for i in range(30) key i {
+                    VStack(spacing: 0) { if i > 0 { RowSeparator() }; LinkRow(title: "Row \(i)", id: "r\(i)") }
+                }
+            }
+            Spacer().frame(height: 20)
+        }
+    }.fillWidth().fillHeight()
+    ZStack(alignment: .topLeading) {
+        ZStack {}.frame(height: 50).fillWidth().backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 30)
+        BarFade(height: 50)
+        VStack(spacing: 0, alignment: .center) { Text("Title").font(size: 14, weight: .medium).color(.text).lineLimit(1) }.pixelCenter().frame(height: 50).fillWidth()
+        ImageButton(image: "icon.navigationBack", width: 36, height: 36, scale: 1.03, hardImage: true).glass(radius: 18).margin(leading: 10, top: 7).id("back")
+    }.frame(height: 50).fillWidth()
+}.fillWidth().fillHeight().background(.background)
+```
+
 ### Row with avatar, title and trailing value
 
 ```loom
@@ -129,7 +181,7 @@ state items = [["id": 1, "title": "Design"], ["id": 2, "title": "Backend"]]
 state next = 3
 on open(id) { withAnimation(0.2) { items = filter(items, x => "\(x.id)" != id) } }
 VStack(spacing: 0) {
-    SearchField("Search", text: $query).padding(h: 20, v: 10)
+    SearchField("Search", text: $query).margin(h: 20, v: 10)
     ScrollView {
         List(spacing: 0) {
             for it, i in filter(items, x => query == "" || contains(lower(x.title), lower(query))) key it.id {
@@ -186,3 +238,13 @@ The prelude components the screens use most (parameters with defaults; `{ … }`
 ## Motion
 
 {{motion}}
+
+## Guidelines: good and bad UI
+
+What good and bad UI look like in this app, from the team's experience: principles, layout, motion, glass, anti-patterns and the self-review checklist. Read it before any UI work.
+
+{{guidelines}}
+
+## Snippets: copy-ready recipes
+
+{{snippets}}

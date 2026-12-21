@@ -1,8 +1,8 @@
 import Foundation
 import LoomCore
 
-public enum TelegramValueSizer {
-    public static func estimateBytes(_ value: Value, limit: Int) -> Int? {
+enum TelegramValueSizer {
+    static func estimateBytes(_ value: Value, limit: Int) -> Int? {
         var remaining = limit
         func walk(_ node: Value, depth: Int) -> Bool {
             remaining -= 32
@@ -15,9 +15,11 @@ public enum TelegramValueSizer {
                     if !walk(item, depth: depth + 1) { return false }
                 }
             case let .record(fields):
-                for (key, item) in fields {
-                    remaining -= key.utf8.count
-                    if !walk(item, depth: depth + 1) { return false }
+                let keys = fields.keys
+                let values = fields.values
+                for index in values.indices {
+                    remaining -= keys[index].utf8.count
+                    if !walk(values[index], depth: depth + 1) { return false }
                 }
             default:
                 break
@@ -29,12 +31,12 @@ public enum TelegramValueSizer {
     }
 }
 
-public struct TelegramMemoryStats: Equatable {
-    public let retainedBytes: Int
-    public let peakBytes: Int
-    public let maxRetainedBytes: Int
-    public let maxPayloadBytes: Int
-    public let rejections: Int
+struct TelegramMemoryStats: Equatable {
+    let retainedBytes: Int
+    let peakBytes: Int
+    let maxRetainedBytes: Int
+    let maxPayloadBytes: Int
+    let rejections: Int
 }
 
 public final class TelegramPluginMemoryTracker {
@@ -82,7 +84,7 @@ public final class TelegramPluginMemoryTracker {
         lock.unlock()
     }
 
-    public var stats: TelegramMemoryStats {
+    var stats: TelegramMemoryStats {
         lock.lock()
         defer { lock.unlock() }
         return TelegramMemoryStats(
@@ -126,13 +128,13 @@ public protocol TelegramIncrementalBackend: TelegramReadBackend {
     ) -> () -> Void
 }
 
-public struct TelegramSharedHubMetrics: Equatable {
-    public let activeUpstreamCount: Int
-    public let activeSubscriberCount: Int
-    public let totalSubscribes: Int
-    public let dedupeHits: Int
-    public let incrementalOpsDelivered: Int
-    public let fullSnapshotsDelivered: Int
+struct TelegramSharedHubMetrics: Equatable {
+    let activeUpstreamCount: Int
+    let activeSubscriberCount: Int
+    let totalSubscribes: Int
+    let dedupeHits: Int
+    let incrementalOpsDelivered: Int
+    let fullSnapshotsDelivered: Int
 }
 
 public final class TelegramSharedSubscriptionHub {
@@ -143,27 +145,32 @@ public final class TelegramSharedSubscriptionHub {
     }
 
     private final class Subscriber {
-        let id = UUID()
         let onSnapshot: (Value) -> Void
         let onDelta: (TelegramListDelta) -> Void
         let onComplete: () -> Void
-        var active = true
+        let automaticDeltas: Bool
         var receivedInitial = false
 
-        init(onSnapshot: @escaping (Value) -> Void, onDelta: @escaping (TelegramListDelta) -> Void, onComplete: @escaping () -> Void) {
+        init(automaticDeltas: Bool, onSnapshot: @escaping (Value) -> Void, onDelta: @escaping (TelegramListDelta) -> Void, onComplete: @escaping () -> Void) {
+            self.automaticDeltas = automaticDeltas
             self.onSnapshot = onSnapshot
             self.onDelta = onDelta
             self.onComplete = onComplete
         }
     }
 
+    private struct ReplayDelta {
+        let field: String?
+        let ops: [LoomListOp]
+    }
+
     private final class Upstream {
         let key: UpstreamKey
-        var subscribers: [UUID: Subscriber] = [:]
+        var subscribers: [Int: Subscriber] = [:]
         var latestValue: Value?
-        var replayDeltas: [TelegramListDelta] = []
+        var latestListHasUniqueKeys = false
+        var replayDeltas: [ReplayDelta] = []
         var cancelUpstream: (() -> Void)?
-        var completed = false
 
         init(key: UpstreamKey) {
             self.key = key
@@ -179,7 +186,11 @@ public final class TelegramSharedSubscriptionHub {
 
     public init() {}
 
-    public var metrics: TelegramSharedHubMetrics {
+    deinit {
+        for upstream in upstreams.values { upstream.cancelUpstream?() }
+    }
+
+    var metrics: TelegramSharedHubMetrics {
         lock.lock()
         defer { lock.unlock() }
         let subscriberCount = upstreams.values.reduce(0) { $0 + $1.subscribers.count }
@@ -203,14 +214,30 @@ public final class TelegramSharedSubscriptionHub {
         onDelta: @escaping (TelegramListDelta) -> Void,
         onComplete: @escaping () -> Void
     ) -> () -> Void {
+        subscribe(source: source, rawArgs: rawArgs, arguments: arguments, visibilityScope: visibilityScope,
+                  backend: backend, automaticDeltas: true, onSnapshot: onSnapshot, onDelta: onDelta, onComplete: onComplete)
+    }
+
+    func subscribe(
+        source: TelegramReadSource,
+        rawArgs: [Value],
+        arguments: TelegramReadArguments,
+        visibilityScope: String,
+        backend: any TelegramReadBackend,
+        automaticDeltas: Bool,
+        onSnapshot: @escaping (Value) -> Void,
+        onDelta: @escaping (TelegramListDelta) -> Void,
+        onComplete: @escaping () -> Void
+    ) -> () -> Void {
         let key = UpstreamKey(source: source, args: rawArgs, visibilityScope: visibilityScope)
-        let subscriber = Subscriber(onSnapshot: onSnapshot, onDelta: onDelta, onComplete: onComplete)
+        let subscriber = Subscriber(automaticDeltas: automaticDeltas, onSnapshot: onSnapshot, onDelta: onDelta, onComplete: onComplete)
 
         lock.lock()
         totalSubscribes += 1
-        if let existing = upstreams[key], !existing.completed {
+        let subscriberId = totalSubscribes
+        if let existing = upstreams[key] {
             dedupeHits += 1
-            existing.subscribers[subscriber.id] = subscriber
+            existing.subscribers[subscriberId] = subscriber
             let replay = Self.materializeReplay(existing)
             if replay != nil {
                 subscriber.receivedInitial = true
@@ -220,122 +247,151 @@ public final class TelegramSharedSubscriptionHub {
             if let replay {
                 onSnapshot(replay)
             }
-            return makeCancel(key: key, subscriberId: subscriber.id)
+            return makeCancel(key: key, subscriberId: subscriberId)
         }
 
         let upstream = Upstream(key: key)
-        upstream.subscribers[subscriber.id] = subscriber
+        upstream.subscribers[subscriberId] = subscriber
         upstreams[key] = upstream
         lock.unlock()
 
+        let snapshot: (Value) -> Void = { [weak self, weak upstream] value in
+            if let upstream { self?.deliverSnapshot(upstream: upstream, value: value) }
+        }
+        let complete = { [weak self, weak upstream] in
+            if let upstream { self?.completeUpstream(upstream) }
+        }
         let cancel: () -> Void
         if let incremental = backend as? TelegramIncrementalBackend {
             cancel = incremental.startIncremental(
                 source,
                 arguments: arguments,
-                emitSnapshot: { [weak self] value in self?.deliverSnapshot(key: key, upstream: upstream, value: value) },
-                emitDelta: { [weak self] delta in self?.deliverDelta(key: key, upstream: upstream, delta: delta) },
-                complete: { [weak self] in self?.completeUpstream(key: key, upstream: upstream) }
+                emitSnapshot: snapshot,
+                emitDelta: { [weak self, weak upstream] delta in
+                    if let upstream { self?.deliverDelta(upstream: upstream, delta: delta) }
+                },
+                complete: complete
             )
         } else {
-            cancel = backend.start(
-                source,
-                arguments: arguments,
-                emit: { [weak self] value in self?.deliverSnapshot(key: key, upstream: upstream, value: value) },
-                complete: { [weak self] in self?.completeUpstream(key: key, upstream: upstream) }
-            )
+            cancel = backend.start(source, arguments: arguments, emit: snapshot, complete: complete)
         }
 
         lock.lock()
-        if upstream.subscribers.isEmpty {
+        if upstreams[key] !== upstream {
             lock.unlock()
             cancel()
             return {}
         }
         upstream.cancelUpstream = cancel
         lock.unlock()
-        return makeCancel(key: key, subscriberId: subscriber.id)
+        return makeCancel(key: key, subscriberId: subscriberId)
     }
 
-    private func deliverSnapshot(key: UpstreamKey, upstream: Upstream, value: Value) {
+    private func deliverSnapshot(upstream: Upstream, value: Value) {
         lock.lock()
-        guard upstreams[key] === upstream else {
+        guard upstreams[upstream.key] === upstream else {
             lock.unlock()
             return
         }
-        let previousValue = Self.materializeReplay(upstream)
+        let needsDiff = upstream.subscribers.values.contains { $0.automaticDeltas && $0.receivedInitial }
+        let previousValue = needsDiff ? Self.materializeReplay(upstream) : nil
         upstream.latestValue = value
         upstream.replayDeltas.removeAll(keepingCapacity: true)
-        let autoDelta = Self.computeAutoDelta(old: previousValue, new: value)
-        let activeSubs = Array(upstream.subscribers.values).filter(\.active)
-        var snapshotTargets: [Subscriber] = []
-        var deltaTargets: [Subscriber] = []
-        for sub in activeSubs {
-            if sub.receivedInitial, let autoDelta {
-                deltaTargets.append(sub)
+        var keysValidated = upstream.latestListHasUniqueKeys
+        let autoDelta = Self.computeAutoDelta(old: previousValue, new: value, keysValidated: &keysValidated)
+        upstream.latestListHasUniqueKeys = keysValidated
+        if upstream.subscribers.count == 1, let sub = upstream.subscribers.values.first {
+            if let autoDelta {
                 incrementalOpsDelivered += autoDelta.ops.count
+                lock.unlock()
+                sub.onDelta(autoDelta)
             } else {
                 sub.receivedInitial = true
-                snapshotTargets.append(sub)
                 fullSnapshotsDelivered += 1
+                lock.unlock()
+                sub.onSnapshot(value)
+            }
+            return
+        }
+        guard let autoDelta else {
+            let targets = upstream.subscribers.keys
+            for sub in upstream.subscribers.values { sub.receivedInitial = true }
+            lock.unlock()
+            deliver(targets, on: upstream) { $0.onSnapshot(value) }
+            return
+        }
+        var snapshotTargets: [Int] = []
+        var deltaTargets: [Int] = []
+        for (id, sub) in upstream.subscribers {
+            if sub.automaticDeltas, sub.receivedInitial {
+                deltaTargets.append(id)
+            } else {
+                sub.receivedInitial = true
+                snapshotTargets.append(id)
             }
         }
         lock.unlock()
 
-        for sub in snapshotTargets {
-            sub.onSnapshot(value)
-        }
-        if let autoDelta {
-            for sub in deltaTargets {
-                sub.onDelta(autoDelta)
-            }
-        }
+        deliver(snapshotTargets, on: upstream) { $0.onSnapshot(value) }
+        deliver(deltaTargets, on: upstream, operations: autoDelta.ops.count) { $0.onDelta(autoDelta) }
     }
 
-    private func deliverDelta(key: UpstreamKey, upstream: Upstream, delta: TelegramListDelta) {
+    private func deliverDelta(upstream: Upstream, delta: TelegramListDelta) {
         lock.lock()
-        guard upstreams[key] === upstream else {
+        guard upstreams[upstream.key] === upstream else {
             lock.unlock()
             return
         }
+        upstream.latestListHasUniqueKeys = false
         if upstream.latestValue != nil {
-            upstream.replayDeltas.append(delta)
+            upstream.replayDeltas.append(ReplayDelta(field: delta.field, ops: delta.ops))
             if upstream.replayDeltas.count >= 256 {
                 _ = Self.materializeReplay(upstream)
             }
         } else if let fallback = delta.fallbackSnapshot {
             upstream.latestValue = fallback()
         }
-        let activeSubs = Array(upstream.subscribers.values).filter(\.active)
-        var deltaTargets: [Subscriber] = []
-        var snapshotTargets: [Subscriber] = []
-        for sub in activeSubs {
+        if upstream.subscribers.count == 1, let sub = upstream.subscribers.values.first, sub.receivedInitial {
+            incrementalOpsDelivered += delta.ops.count
+            lock.unlock()
+            sub.onDelta(delta)
+            return
+        }
+        var deltaTargets: [Int] = []
+        var snapshotTargets: [Int] = []
+        for (id, sub) in upstream.subscribers {
             if sub.receivedInitial {
-                deltaTargets.append(sub)
-                incrementalOpsDelivered += delta.ops.count
+                deltaTargets.append(id)
             } else {
-                snapshotTargets.append(sub)
+                snapshotTargets.append(id)
             }
         }
-        var cached: Value? = nil
-        if !snapshotTargets.isEmpty {
-            cached = Self.materializeReplay(upstream)
-            if cached != nil {
-                for sub in snapshotTargets {
-                    sub.receivedInitial = true
-                    fullSnapshotsDelivered += 1
-                }
-            }
+        let cached = snapshotTargets.isEmpty ? nil : Self.materializeReplay(upstream)
+        if cached != nil {
+            for id in snapshotTargets { upstream.subscribers[id]?.receivedInitial = true }
         }
         lock.unlock()
 
-        for sub in deltaTargets {
-            sub.onDelta(delta)
-        }
+        deliver(deltaTargets, on: upstream, operations: delta.ops.count) { $0.onDelta(delta) }
         if let cached {
-            for sub in snapshotTargets {
-                sub.onSnapshot(cached)
+            deliver(snapshotTargets, on: upstream) { $0.onSnapshot(cached) }
+        }
+    }
+
+    private func deliver(_ targets: some Sequence<Int>, on upstream: Upstream, operations: Int? = nil, send: (Subscriber) -> Void) {
+        for id in targets {
+            lock.lock()
+            guard let subscriber = upstream.subscribers[id] else {
+                lock.unlock()
+                continue
             }
+            if let operations {
+                incrementalOpsDelivered += operations
+            } else {
+                fullSnapshotsDelivered += 1
+            }
+            lock.unlock()
+            send(subscriber)
         }
     }
 
@@ -346,31 +402,40 @@ public final class TelegramSharedSubscriptionHub {
             return nil
         }
         upstream.latestValue = nil
-        let pending = upstream.replayDeltas
-        upstream.replayDeltas.removeAll(keepingCapacity: true)
-        for delta in pending {
-            current = applyDeltaToCached(current, delta: delta)
+        var start = 0
+        while start < upstream.replayDeltas.count {
+            let field = upstream.replayDeltas[start].field
+            var end = start + 1
+            while end < upstream.replayDeltas.count, upstream.replayDeltas[end].field == field {
+                end += 1
+            }
+            current = applyToCached(current, field: field, deltas: upstream.replayDeltas[start..<end])
+            start = end
         }
+        upstream.replayDeltas.removeAll(keepingCapacity: true)
         upstream.latestValue = current
         return current
     }
 
-    private func completeUpstream(key: UpstreamKey, upstream: Upstream) {
+    private func completeUpstream(_ upstream: Upstream) {
         lock.lock()
-        guard upstreams[key] === upstream else {
+        guard upstreams[upstream.key] === upstream else {
             lock.unlock()
             return
         }
-        upstream.completed = true
-        let subs = Array(upstream.subscribers.values).filter(\.active)
-        upstreams.removeValue(forKey: key)
+        let subs = upstream.subscribers.values
+        upstream.subscribers = [:]
+        let cancel = upstream.cancelUpstream
+        upstream.cancelUpstream = nil
+        upstreams.removeValue(forKey: upstream.key)
         lock.unlock()
+        cancel?()
         for sub in subs {
             sub.onComplete()
         }
     }
 
-    private func makeCancel(key: UpstreamKey, subscriberId: UUID) -> () -> Void {
+    private func makeCancel(key: UpstreamKey, subscriberId: Int) -> () -> Void {
         return { [weak self] in
             guard let self else { return }
             self.lock.lock()
@@ -378,9 +443,7 @@ public final class TelegramSharedSubscriptionHub {
                 self.lock.unlock()
                 return
             }
-            if let removed = upstream.subscribers.removeValue(forKey: subscriberId) {
-                removed.active = false
-            }
+            upstream.subscribers.removeValue(forKey: subscriberId)
             var cancelAction: (() -> Void)?
             if upstream.subscribers.isEmpty {
                 self.upstreams.removeValue(forKey: key)
@@ -392,22 +455,32 @@ public final class TelegramSharedSubscriptionHub {
         }
     }
 
-    private static func computeAutoDelta(old: Value?, new: Value) -> TelegramListDelta? {
+    private static func computeAutoDelta(old: Value?, new: Value, keysValidated: inout Bool) -> TelegramListDelta? {
+        let oldKeysValidated = keysValidated
+        keysValidated = false
         guard let old else { return nil }
+        func delta(_ left: [Value], _ right: [Value], field: String?) -> TelegramListDelta? {
+            guard oldKeysValidated || keyOf(left[0]) != nil else { return nil }
+            if left == right {
+                keysValidated = oldKeysValidated
+                return nil
+            }
+            guard let ops = diffKeyedList(old: left, new: right, oldKeysValidated: oldKeysValidated) else { return nil }
+            keysValidated = true
+            guard !ops.isEmpty, ops.count * 2 <= max(left.count, right.count) else { return nil }
+            return TelegramListDelta(field: field, ops: ops, fallbackSnapshot: { new })
+        }
         if case let .list(oldList) = old, case let .list(newList) = new,
            !oldList.isEmpty, !newList.isEmpty {
-            guard let ops = diffKeyedList(old: oldList, new: newList) else { return nil }
-            return TelegramListDelta(field: nil, ops: ops, fallbackSnapshot: { new })
+            return delta(oldList, newList, field: nil)
         }
         if case let .record(oldRec) = old, case let .record(newRec) = new,
            case let .list(oldItems)? = oldRec["items"], case let .list(newItems)? = newRec["items"],
            !oldItems.isEmpty, !newItems.isEmpty, oldRec.count == newRec.count {
-            var otherChanged = false
-            for (k, v) in newRec where k != "items" {
-                if oldRec[k] != v { otherChanged = true; break }
+            for (key, value) in newRec where key != "items" {
+                if oldRec[key] != value { return nil }
             }
-            guard !otherChanged, let ops = diffKeyedList(old: oldItems, new: newItems) else { return nil }
-            return TelegramListDelta(field: "items", ops: ops, fallbackSnapshot: { new })
+            return delta(oldItems, newItems, field: "items")
         }
         return nil
     }
@@ -417,22 +490,36 @@ public final class TelegramSharedSubscriptionHub {
         return id
     }
 
-    private static func diffKeyedList(old: [Value], new: [Value]) -> [LoomListOp]? {
-        var oldKeys: [Value] = []
-        oldKeys.reserveCapacity(old.count)
-        var oldSeen = Set<Value>(minimumCapacity: old.count)
-        for item in old {
-            guard let k = keyOf(item), oldSeen.insert(k).inserted else { return nil }
-            oldKeys.append(k)
+    private static func diffKeyedList(old: [Value], new: [Value], oldKeysValidated: Bool) -> [LoomListOp]? {
+        var seen = Set<Value>()
+        if !oldKeysValidated {
+            seen.reserveCapacity(old.count)
+            for item in old {
+                guard let key = keyOf(item), seen.insert(key).inserted else { return nil }
+            }
         }
-        var newKeys: [Value] = []
-        newKeys.reserveCapacity(new.count)
-        var newSeen = Set<Value>(minimumCapacity: new.count)
+        if old.count == new.count {
+            var sameOrder = true
+            var edits: [LoomListOp] = []
+            for i in old.indices where old[i] != new[i] {
+                guard let key = keyOf(old[i]), keyOf(new[i]) == key else {
+                    sameOrder = false
+                    break
+                }
+                if let op = LoomListMerge.diffUpdateOp(key: key, old: old[i], new: new[i], at: i) {
+                    edits.append(op)
+                }
+            }
+            if sameOrder {
+                return edits
+            }
+        }
+        seen.removeAll(keepingCapacity: true)
+        seen.reserveCapacity(new.count)
         for item in new {
-            guard let k = keyOf(item), newSeen.insert(k).inserted else { return nil }
-            newKeys.append(k)
+            guard let key = keyOf(item), seen.insert(key).inserted else { return nil }
         }
-        let ops = LoomListMerge.diff(
+        return LoomListMerge.diff(
             left: old,
             right: new,
             id: { keyOf($0) ?? .null },
@@ -440,19 +527,17 @@ public final class TelegramSharedSubscriptionHub {
             key: { keyOf($0) ?? .null },
             record: { $0 }
         )
-        guard !ops.isEmpty, ops.count * 2 <= max(old.count, new.count) else { return nil }
-        return ops
     }
 
-    private static func applyDeltaToCached(_ current: Value, delta: TelegramListDelta) -> Value {
-        if let field = delta.field {
+    private static func applyToCached(_ current: Value, field: String?, deltas: ArraySlice<ReplayDelta>) -> Value {
+        if let field {
             guard case var .record(rec) = current, case var .list(items) = rec[field] else { return current }
-            applyOps(&items, delta.ops)
+            for delta in deltas { applyOps(&items, delta.ops) }
             rec[field] = .list(items)
             return .record(rec)
         }
         guard case var .list(items) = current else { return current }
-        applyOps(&items, delta.ops)
+        for delta in deltas { applyOps(&items, delta.ops) }
         return .list(items)
     }
 
@@ -485,74 +570,5 @@ public final class TelegramSharedSubscriptionHub {
                 }
             }
         }
-    }
-}
-
-public final class TelegramPaginationWindow {
-    public let windowSize: Int
-    public let maxRetained: Int
-    private var items: [Value] = []
-    private var windowStartIndex = 0
-    private var totalKnownCount = 0
-
-    public init(windowSize: Int = 50, maxRetained: Int = 200) {
-        precondition(windowSize > 0 && maxRetained >= windowSize)
-        self.windowSize = windowSize
-        self.maxRetained = maxRetained
-    }
-
-    public var currentItems: [Value] { items }
-    public var windowStart: Int { windowStartIndex }
-    public var windowEnd: Int { windowStartIndex + items.count }
-    public var totalKnown: Int { max(totalKnownCount, windowEnd) }
-
-    public func reset(with page: [Value], startIndex: Int = 0, totalKnown: Int? = nil) {
-        self.items = Array(page.prefix(maxRetained))
-        self.windowStartIndex = max(0, startIndex)
-        self.totalKnownCount = totalKnown ?? (windowStartIndex + items.count)
-    }
-
-    public func appendOlder(_ older: [Value], totalKnown: Int? = nil) -> [LoomListOp] {
-        var ops: [LoomListOp] = []
-        for item in older {
-            let insertAt = items.count
-            items.append(item)
-            ops.append(.insert(at: insertAt, record: item))
-        }
-        if items.count > maxRetained {
-            let overflow = items.count - maxRetained
-            for _ in 0..<overflow {
-                let removed = items.removeFirst()
-                let key = Self.idOf(removed)
-                ops.append(.remove(key: key, at: 0))
-            }
-            windowStartIndex += overflow
-        }
-        if let totalKnown { self.totalKnownCount = totalKnown }
-        return ops
-    }
-
-    public func prependNewer(_ newer: [Value], totalKnown: Int? = nil) -> [LoomListOp] {
-        var ops: [LoomListOp] = []
-        for (offset, item) in newer.enumerated() {
-            items.insert(item, at: offset)
-            ops.append(.insert(at: offset, record: item))
-        }
-        windowStartIndex = max(0, windowStartIndex - newer.count)
-        if items.count > maxRetained {
-            let overflow = items.count - maxRetained
-            for _ in 0..<overflow {
-                let idx = items.count - 1
-                let removed = items.removeLast()
-                ops.append(.remove(key: Self.idOf(removed), at: idx))
-            }
-        }
-        if let totalKnown { self.totalKnownCount = totalKnown }
-        return ops
-    }
-
-    private static func idOf(_ item: Value) -> Value {
-        if case let .record(rec) = item, let id = rec["id"] { return id }
-        return item
     }
 }

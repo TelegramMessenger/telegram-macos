@@ -1,6 +1,6 @@
 import Cocoa
-import LoomCore
 import LoomUI
+import PlatformServices
 
 final class ChatListFolderDropSurface {
     struct Policy {
@@ -8,22 +8,19 @@ final class ChatListFolderDropSurface {
         let canScroll: (NSDraggingInfo) -> Bool
         let revision: (NSDraggingInfo) -> Int
         let validate: (NSDraggingInfo, Int32) -> NSDragOperation
-        let perform: (NSDraggingInfo, Int32, @escaping () -> NSView?, @escaping (Bool) -> Void) -> Bool
-        let backdropColor: () -> CGColor
-        let maskColor: () -> NSColor
+        let perform: (NSDraggingInfo, Int32, @escaping () -> CGRect?, @escaping (Bool) -> Void) -> Bool
     }
+
+    private typealias Target = (filter: Int32, id: String, contents: [String])
+    private typealias Snapshot = (targets: [Target], frame: NSRect)
 
     private let policy: Policy
     private weak var scrollView: NSView?
-    private let viewportFrame: () -> NSRect
-    private let scroll: (NSPoint) -> Bool
-    private let wantsScroll: (NSPoint) -> Bool
-    private let synchronize: () -> Void
+    private let viewport: ChatListFolderLoomViewport
     private let surfaces: ChatListFolderLoomTargets
+    private let readTargets: () -> [Target]
     private let horizontal: Bool
-    private let target: (NSPoint) -> (Int32, NSView)?
-    private let visibleTargets: () -> [(Int32, NSView, [NSView])]
-    private let appearance: (NSView) -> ChatListFolderDropAppearance?
+    private let appearance: (ChatListFolderLoomSurface) -> ChatListFolderDropAppearance?
     private var autoscrollTimer: Foundation.Timer?
     private var highlightTimer: Foundation.Timer?
     private var sender: NSDraggingInfo?
@@ -39,7 +36,8 @@ final class ChatListFolderDropSurface {
     private var impactTimer: Foundation.Timer?
     private var releaseTimer: Foundation.Timer?
     private var landing = false
-    private var presentationHost: NSView?
+    private var presentationOverlay: ChatListFolderDropOverlay?
+    private var presentationHost: LoomView? { presentationOverlay?.view }
     private var highlight: ChatListFolderDropHighlight?
     private let selectionFrame: () -> (Int32, NSRect)?
     private var generation: UInt64 = 0
@@ -48,34 +46,12 @@ final class ChatListFolderDropSurface {
         self.policy = policy
         self.scrollView = view
         self.horizontal = horizontal
-        let viewport = ChatListFolderLoomViewport(view: view, scrollId: scrollId)
+        self.viewport = ChatListFolderLoomViewport(view: view, scrollId: scrollId)
         let surfaces = ChatListFolderLoomTargets(view: view)
         self.surfaces = surfaces
-        self.viewportFrame = { viewport.frame }
-        self.scroll = { viewport.scroll(at: $0, horizontal: horizontal) }
-        self.wantsScroll = { viewport.wantsScroll(at: $0, horizontal: horizontal) }
-        self.synchronize = { surfaces.update(targets().map { ($0.1, $0.2) }) }
-        self.target = { [weak view] point in
-            guard let view, !view.isReordering, !view.isRevealActive else { return nil }
-            surfaces.update(targets().map { ($0.1, $0.2) })
-            let local = view.convert(point, from: nil)
-            guard viewport.frame.contains(local) else { return nil }
-            for (filter, id, _) in targets() {
-                if let row = surfaces.row(id), row.frame.contains(local) { return (filter, row) }
-            }
-            return nil
-        }
-        self.visibleTargets = { [weak view] in
-            guard let view, !view.isReordering, !view.isRevealActive else { return [] }
-            surfaces.update(targets().map { ($0.1, $0.2) })
-            return targets().compactMap { filter, id, _ in
-                guard let row = surfaces.row(id), let contents = surfaces.contents(id), row.frame.intersects(viewport.frame) else { return nil }
-                return (filter, row, contents)
-            }
-        }
+        self.readTargets = targets
         self.appearance = { row in
-            guard let id = surfaces.id(for: row), let contents = surfaces.contents(id) else { return nil }
-            return appearance(id, { contents.map { ($0 as? ChatListFolderLoomSurfaceView)?.surface.snapshot() } })
+            surfaces.id(for: row).flatMap { surfaces.appearance($0, make: appearance) }
         }
         self.selectionFrame = selectionFrame
         let previousUpdate = view.onUpdate
@@ -85,25 +61,47 @@ final class ChatListFolderDropSurface {
         }
     }
 
+    private func synchronize() -> Snapshot {
+        let targets = readTargets()
+        surfaces.update(targets.map { ($0.id, $0.contents) })
+        return (targets, viewport.frame)
+    }
+
+    private func target(at point: NSPoint, in snapshot: Snapshot) -> Target? {
+        guard let scrollView else { return nil }
+        let local = scrollView.convert(point, from: nil)
+        guard snapshot.frame.contains(local) else { return nil }
+        return snapshot.targets.first { surfaces.row($0.id)?.targetFrame.contains(local) == true }
+    }
+
     private func validateSurfaces() {
         layoutGeneration &+= 1
         guard !feedback.isEmpty || impact != nil else { return }
         CATransaction.begin()
         defer { CATransaction.commit() }
-        synchronize()
+        let snapshot = synchronize()
         let following = sender != nil
         for id in Array(feedback.keys) {
             guard let value = feedback[id] else { continue }
-            if let view = value.view, let contents = currentContents(view: view, filterId: value.filterId), value.matches(filterId: value.filterId, contents: contents), value.matchesAppearance(appearance(view)), following || value.geometryMatches { continue }
+            if let row = value.row, let contents = currentContents(row: row, filterId: value.filterId, in: snapshot), value.matches(filterId: value.filterId, contents: contents), value.matchesAppearance(appearance(row)), following || value.geometryMatches {
+                value.followRow()
+                continue
+            }
             feedback.removeValue(forKey: id)?.remove()
         }
-        if let impact, impact.view.flatMap({ currentContents(view: $0, filterId: impact.filterId) }) == nil { clearImpact() }
+        if let impact {
+            if let row = impact.row, currentContents(row: row, filterId: impact.filterId, in: snapshot) != nil {
+                impact.followRow()
+            } else {
+                clearImpact()
+            }
+        }
     }
 
-    public func update(_ sender: NSDraggingInfo) -> NSDragOperation {
+    func update(_ sender: NSDraggingInfo) -> NSDragOperation {
         CATransaction.begin()
         defer { CATransaction.commit() }
-        guard let scrollView, scrollView.window != nil, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), viewportFrame().contains(scrollView.convert(sender.draggingLocation, from: nil)) else {
+        guard let scrollView, scrollView.window != nil, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), viewport.frame.contains(scrollView.convert(sender.draggingLocation, from: nil)) else {
             exit()
             return []
         }
@@ -122,7 +120,7 @@ final class ChatListFolderDropSurface {
     }
 
     private func updateAutoscroll(_ local: NSPoint) {
-        guard wantsScroll(local) else {
+        guard viewport.wantsScroll(at: local, horizontal: horizontal) else {
             autoscrollTimer?.invalidate()
             autoscrollTimer = nil
             return
@@ -164,66 +162,74 @@ final class ChatListFolderDropSurface {
 
     private func resolveTarget(_ point: NSPoint, sender: NSDraggingInfo) -> NSDragOperation {
         guard let scrollView else { return [] }
-        let resolved = target(point)
-        if !horizontal, let row = resolved?.1, appearance(row) == nil {
+        let snapshot = synchronize()
+        let resolved = target(at: point, in: snapshot)
+        let hovered = resolved.flatMap { surfaces.row($0.id) }
+        if !horizontal, let hovered, appearance(hovered) == nil {
             clearFeedback()
             return []
         }
-        let selected = resolved.flatMap { filter, view in
-            policy.validate(sender, filter).isEmpty ? nil : view
-        }
-        let hovered = resolved?.1
-        let reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if reducedMotion {
-            if presentationHost != nil { clearFeedback() }
+        let selected = resolved.flatMap { policy.validate(sender, $0.filter).isEmpty ? nil : hovered }
+        let frame = snapshot.frame
+        let targets = snapshot.targets.compactMap { target in
+            surfaces.row(target.id).flatMap { row in
+                surfaces.contents(target.id).map { (target.filter, row, $0) }
+            }
+        }.filter { $0.1.targetFrame.intersects(frame) }
+        let reducedMotion = Platform.current.accessibility.reduceMotion
+        func updateFeedback(sourceFrames: [[NSRect]]? = nil, geometry: (Int) -> (scale: CGFloat, offset: CGFloat, backdrop: NSRect?)) {
             var retained = Set<ObjectIdentifier>()
-            for (filter, view, contents) in visibleTargets() where view.window != nil && !view.isHiddenOrHasHiddenAncestor && !view.visibleRect.isEmpty {
-                let appearance = self.appearance(view)
-                guard appearance != nil || view === selected else { continue }
-                let id = ObjectIdentifier(view)
-                let filterId = filter
+            for (index, entry) in targets.enumerated() {
+                let (filterId, row, contents) = entry
+                let appearance = self.appearance(row)
+                if reducedMotion, appearance == nil, row !== selected { continue }
+                let id = ObjectIdentifier(row)
                 if feedback[id]?.matches(filterId: filterId, contents: contents) != true || feedback[id]?.matchesAppearance(appearance) != true {
                     feedback[id]?.remove()
-                    feedback[id] = ChatListFolderDropFeedback(filterId: filterId, view: view, contents: contents, backdropColor: policy.backdropColor(), horizontal: horizontal, appearance: appearance)
+                    feedback[id] = ChatListFolderDropFeedback(filterId: filterId, row: row, contents: contents, overlay: presentationOverlay, horizontal: horizontal, appearance: appearance, highlight: highlight)
                 }
-                feedback[id]?.update(scale: 1, selected: view === selected, accented: hovered == nil ? appearance?.selected : view === selected, neutralHover: view === hovered && selected == nil)
+                let layout = geometry(index)
+                let accented = reducedMotion && hovered == nil ? appearance?.selected : row === selected
+                feedback[id]?.update(scale: layout.scale, selected: row === selected, offset: layout.offset, sourceFrames: sourceFrames?[index], backdrop: layout.backdrop, accented: accented, neutralHover: row === hovered && selected == nil)
                 retained.insert(id)
             }
             for id in Array(feedback.keys) where !retained.contains(id) {
                 feedback.removeValue(forKey: id)?.remove()
             }
+        }
+        if reducedMotion {
+            if presentationHost != nil { clearFeedback() }
+            updateFeedback { _ in (1, 0, nil) }
             return selected == nil ? [] : .copy
         }
-        if presentationHost == nil {
+        if presentationOverlay == nil {
             clearFeedback()
-            let host = ChatListFolderDropOverlayView(frame: viewportFrame())
-            host.wantsLayer = true
-            host.layer?.masksToBounds = true
-            host.setAccessibilityElement(false)
-            scrollView.addSubview(host, positioned: .above, relativeTo: nil)
-            presentationHost = host
+            let overlay = ChatListFolderDropOverlay(frame: frame, theme: (scrollView as? LoomView)?.theme ?? .light)
+            overlay.view.wantsLayer = true
+            overlay.view.layer?.masksToBounds = true
+            scrollView.addSubview(overlay.view, positioned: .above, relativeTo: nil)
+            presentationOverlay = overlay
         }
-        guard let presentationHost else { return [] }
-        presentationHost.frame = viewportFrame()
+        guard let presentationOverlay, let presentationHost else { return [] }
+        presentationHost.frame.origin = frame.origin
+        presentationOverlay.resize(frame)
         let point = presentationHost.convert(point, from: nil)
-        let targets = visibleTargets().filter { $0.1.window != nil && !$0.1.isHiddenOrHasHiddenAncestor && !$0.1.visibleRect.isEmpty }
         if highlight == nil, targets.contains(where: { appearance($0.1) != nil }) {
-            highlight = ChatListFolderDropHighlight(host: presentationHost, maskColor: policy.maskColor())
+            highlight = ChatListFolderDropHighlight(overlay: presentationOverlay)
         }
-        highlight?.resize(presentationHost.bounds)
-        let frames = targets.map { $0.1.convert($0.1.bounds, to: presentationHost) }
+        let frames = targets.map { presentationHost.convert($0.1.targetFrame, from: scrollView) }
+        let parts = targets.map { entry in entry.2.map { presentationHost.convert($0.targetFrame, from: scrollView) } }
+        let contentFrames = parts.map { $0.reduce(NSRect.null) { $0.union($1) } }
+        let viewport = presentationHost.bounds.insetBy(dx: 2, dy: 2)
         var scales: [CGFloat] = []
         var growth: [CGFloat] = []
-        for (index, entry) in targets.enumerated() {
-            let (_, _, contents) = entry
+        for index in frames.indices {
             let rect = frames[index]
             let length = horizontal ? rect.width : rect.height
             let distance = horizontal ? point.x - rect.midX : point.y - rect.midY
             var scale = chatListFolderDropMagnification(distance: distance, length: length, horizontal: horizontal)
-            let contentRect = contents.reduce(NSRect.null) { $0.union($1.convert($1.bounds, to: presentationHost)) }
-            if let primary = contents.first, !contentRect.isEmpty {
-                let primaryRect = primary.convert(primary.bounds, to: presentationHost)
-                let viewport = presentationHost.bounds.insetBy(dx: 2, dy: 2)
+            let contentRect = contentFrames[index]
+            if let primaryRect = parts[index].first, !contentRect.isEmpty {
                 if horizontal {
                     scale = chatListFolderDropFittedScale(scale, content: contentRect, bounds: rect.insetBy(dx: 2, dy: 2))
                     scale = max(1, min(scale, (contentRect.maxY - viewport.minY) / max(1, contentRect.height)))
@@ -237,25 +243,18 @@ final class ChatListFolderDropSurface {
             }
             scales.append(scale)
         }
-        let contentFrames = targets.map { entry in entry.2.reduce(NSRect.null) { $0.union($1.convert($1.bounds, to: presentationHost)) } }
-        let viewport = presentationHost.bounds.insetBy(dx: 2, dy: 2)
+        let hoveredIndex = targets.firstIndex { $0.1 === hovered }
         func fits(_ strength: CGFloat) -> Bool {
+            guard let index = hoveredIndex, let primary = parts[index].first, viewport.contains(contentFrames[index]) else { return true }
             let growth = growth.map { $0 * strength }
             let offsets = chatListFolderDropOffsets(frames: frames, growth: growth, position: horizontal ? point.x : point.y, horizontal: horizontal, contents: contentFrames)
-            for (index, entry) in targets.enumerated() {
-                guard entry.1 === hovered, let primary = entry.2.first else { continue }
-                let content = contentFrames[index]
-                guard viewport.contains(content) else { continue }
-                let originalMin = horizontal ? content.minX : content.minY
-                let originalMax = horizontal ? content.maxX : content.maxY
-                let extra = horizontal ? 0 : max(0, primary.convert(primary.bounds, to: presentationHost).minY - content.minY) * (scales[index] - 1) * strength
-                let lower = horizontal ? viewport.minX : viewport.minY
-                let upper = horizontal ? viewport.maxX : viewport.maxY
-                if originalMin + offsets[index] - growth[index] / 2 - extra < lower || originalMax + offsets[index] + growth[index] / 2 > upper {
-                    return false
-                }
-            }
-            return true
+            let content = contentFrames[index]
+            let originalMin = horizontal ? content.minX : content.minY
+            let originalMax = horizontal ? content.maxX : content.maxY
+            let extra = horizontal ? 0 : max(0, primary.minY - content.minY) * (scales[index] - 1) * strength
+            let lower = horizontal ? viewport.minX : viewport.minY
+            let upper = horizontal ? viewport.maxX : viewport.maxY
+            return originalMin + offsets[index] - growth[index] / 2 - extra >= lower && originalMax + offsets[index] + growth[index] / 2 <= upper
         }
         if !fits(1) {
             var lower: CGFloat = 0
@@ -270,26 +269,12 @@ final class ChatListFolderDropSurface {
             }
         }
         let offsets = chatListFolderDropOffsets(frames: frames, growth: growth, position: horizontal ? point.x : point.y, horizontal: horizontal, contents: contentFrames)
-        let displayFrames = targets.enumerated().map { index, entry in
-            chatListFolderDropContentFrames(entry.2.map { $0.convert($0.bounds, to: presentationHost) }, scale: scales[index], offset: offsets[index], horizontal: horizontal).filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }
+        let displayFrames = parts.enumerated().map { index, frames in
+            chatListFolderDropContentFrames(frames, scale: scales[index], offset: offsets[index], horizontal: horizontal).filter { !$0.isEmpty }.reduce(NSRect.null) { $0.union($1) }
         }
-        var retained = Set<ObjectIdentifier>()
-        for (index, entry) in targets.enumerated() {
-            let (filter, view, contents) = entry
-            let id = ObjectIdentifier(view)
-            let filterId = filter
-            let appearance = self.appearance(view)
-            if feedback[id]?.matches(filterId: filterId, contents: contents) != true || feedback[id]?.matchesAppearance(appearance) != true {
-                feedback[id]?.remove()
-                feedback[id] = ChatListFolderDropFeedback(filterId: filterId, view: view, contents: contents, backdropColor: policy.backdropColor(), host: presentationHost, horizontal: horizontal, appearance: appearance, highlight: highlight)
-            }
-            feedback[id]?.refreshGeometry()
+        updateFeedback(sourceFrames: parts) { index in
             let backdrop = chatListFolderDropBackdropFrame(content: displayFrames[index], bounds: viewport, neighbors: displayFrames.enumerated().compactMap { $0.offset == index ? nil : $0.element }, horizontal: horizontal)
-            feedback[id]?.update(scale: scales[index], selected: view === selected, offset: offsets[index], backdrop: backdrop, accented: view === selected, neutralHover: view === hovered && selected == nil)
-            retained.insert(id)
-        }
-        for id in Array(feedback.keys) where !retained.contains(id) {
-            feedback.removeValue(forKey: id)?.remove()
+            return (scales[index], offsets[index], backdrop)
         }
         if let highlight {
             if let original = feedback.values.first(where: { $0.isSelection }) {
@@ -312,15 +297,15 @@ final class ChatListFolderDropSurface {
         feedback.removeAll()
         highlight?.remove()
         highlight = nil
-        presentationHost?.removeFromSuperview()
-        presentationHost = nil
+        presentationOverlay?.detach()
+        presentationOverlay = nil
     }
 
     private func releaseFeedback() {
         releaseTimer?.invalidate()
         landing = false
         for value in feedback.values {
-            let selected = value.view.flatMap { appearance($0)?.selected }
+            let selected = value.row.flatMap { appearance($0)?.selected }
             value.update(scale: 1, selected: false, accented: selected)
         }
         if let highlight {
@@ -346,73 +331,74 @@ final class ChatListFolderDropSurface {
     private func tick() {
         CATransaction.begin()
         defer { CATransaction.commit() }
-        guard let sender, let scrollView, let window = scrollView.window, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), NSEvent.pressedMouseButtons & 1 != 0 else {
+        guard let sender, let scrollView, let window = scrollView.window, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), Platform.current.input.pressedMouseButtons & 1 != 0 else {
             exit()
             return
         }
         let point = window.mouseLocationOutsideOfEventStream
         let local = scrollView.convert(point, from: nil)
-        guard viewportFrame().contains(local) else {
+        guard viewport.frame.contains(local) else {
             exit()
             return
         }
-        guard scroll(local) else {
+        guard viewport.scroll(at: local, horizontal: horizontal) else {
             autoscrollTimer?.invalidate()
             autoscrollTimer = nil
             return
         }
         layoutGeneration &+= 1
-        synchronize()
         _ = updateTarget(point, sender: sender)
     }
 
-    private func currentContents(view: NSView, filterId: Int32) -> [NSView]? {
-        synchronize()
-        guard !policy.isFrozen(), let scrollView, scrollView.window != nil, !scrollView.isHiddenOrHasHiddenAncestor, view.window === scrollView.window, !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else { return nil }
-        let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-        guard viewportFrame().contains(scrollView.convert(point, from: nil)), let (current, currentView) = target(point), currentView === view, current == filterId else { return nil }
-        return visibleTargets().first(where: { $0.1 === view && $0.0 == filterId })?.2
+    private func currentContents(row: ChatListFolderLoomSurface, filterId: Int32, in snapshot: Snapshot) -> [ChatListFolderLoomSurface]? {
+        guard !policy.isFrozen(), let scrollView, scrollView.window != nil, !scrollView.isHiddenOrHasHiddenAncestor, row.view === scrollView else { return nil }
+        let point = scrollView.convert(NSPoint(x: row.targetFrame.midX, y: row.targetFrame.midY), to: nil)
+        guard let current = target(at: point, in: snapshot), current.filter == filterId, surfaces.row(current.id) === row else { return nil }
+        return surfaces.contents(current.id)
     }
 
-    public func perform(_ sender: NSDraggingInfo) -> Bool {
-        CATransaction.begin()
-        defer { CATransaction.commit() }
+    private func stopTracking() {
         autoscrollTimer?.invalidate()
         autoscrollTimer = nil
         highlightTimer?.invalidate()
         highlightTimer = nil
         lastUpdate = nil
-        self.sender = nil
-        guard let scrollView, !scrollView.isHiddenOrHasHiddenAncestor, viewportFrame().contains(scrollView.convert(sender.draggingLocation, from: nil)), let (filter, view) = target(sender.draggingLocation) else {
-            exit()
-            return false
-        }
-        guard horizontal || appearance(view) != nil else {
+        sender = nil
+    }
+
+    func perform(_ sender: NSDraggingInfo) -> Bool {
+        CATransaction.begin()
+        defer { CATransaction.commit() }
+        stopTracking()
+        guard let scrollView, !scrollView.isHiddenOrHasHiddenAncestor,
+              viewport.frame.contains(scrollView.convert(sender.draggingLocation, from: nil)),
+              let target = target(at: sender.draggingLocation, in: synchronize()),
+              let row = surfaces.row(target.id), horizontal || appearance(row) != nil else {
             exit()
             return false
         }
         generation &+= 1
         let generation = self.generation
-        let filterId = filter
+        let filterId = target.filter
         landing = true
         releaseTimer?.invalidate()
-        let destination: () -> NSView? = { [weak self, weak view] in
-            guard let self, self.generation == generation, let view, let contents = self.currentContents(view: view, filterId: filterId) else { return nil }
-            if let feedback = self.feedback[ObjectIdentifier(view)], feedback.matches(filterId: filterId, contents: contents), feedback.geometryMatches {
+        let destination: () -> CGRect? = { [weak self, weak row] in
+            guard let self, self.generation == generation, let row, let contents = self.currentContents(row: row, filterId: filterId, in: self.synchronize()) else { return nil }
+            if let feedback = self.feedback[ObjectIdentifier(row)], feedback.matches(filterId: filterId, contents: contents), feedback.geometryMatches {
                 return feedback.destination
             }
-            return self.horizontal ? view : contents.first
+            return (self.horizontal ? row : contents.first)?.screenFrame
         }
-        let accepted = policy.perform(sender, filter, destination, { [weak self, weak view] added in
+        let accepted = policy.perform(sender, filterId, destination, { [weak self, weak row] added in
             guard let self, self.generation == generation, self.sender == nil else { return }
             CATransaction.begin()
             defer { CATransaction.commit() }
             self.releaseFeedback()
-            guard added, let view, self.appearance(view) == nil, let contents = self.currentContents(view: view, filterId: filterId) else { return }
+            guard added, let row, self.appearance(row) == nil, let contents = self.currentContents(row: row, filterId: filterId, in: self.synchronize()) else { return }
             self.clearImpact()
-            let impact = ChatListFolderDropFeedback(filterId: filterId, view: view, contents: contents, backdropColor: self.policy.backdropColor())
+            let impact = ChatListFolderDropFeedback(filterId: filterId, row: row, contents: contents)
             self.impact = impact
-            impact.impact(horizontal: self.horizontal)
+            impact.impact()
             let timer = Foundation.Timer(timeInterval: 0.34, repeats: false, block: { [weak self] _ in
                 CATransaction.begin()
                 self?.clearImpact()
@@ -425,7 +411,7 @@ final class ChatListFolderDropSurface {
             landing = false
             exit()
         } else if landing {
-            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            if Platform.current.accessibility.reduceMotion {
                 releaseFeedback()
             } else {
                 let timer = Foundation.Timer(timeInterval: 1.5, repeats: false, block: { [weak self] _ in
@@ -448,23 +434,14 @@ final class ChatListFolderDropSurface {
         impact = nil
     }
 
-    public func exit() {
+    func exit() {
         CATransaction.begin()
         defer { CATransaction.commit() }
-        autoscrollTimer?.invalidate()
-        autoscrollTimer = nil
-        highlightTimer?.invalidate()
-        highlightTimer = nil
-        lastUpdate = nil
-        sender = nil
-        if landing, let scrollView, scrollView.window != nil, !scrollView.isHiddenOrHasHiddenAncestor, !policy.isFrozen() { return }
-        if landing {
-            landing = false
-            releaseTimer?.invalidate()
-            releaseTimer = nil
-            clearFeedback()
-        }
-        if let scrollView, scrollView.window != nil, !scrollView.isHiddenOrHasHiddenAncestor, !policy.isFrozen(), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || feedback.values.contains(where: { $0.transfersAccent }), !feedback.isEmpty {
+        stopTracking()
+        let active = scrollView.map { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && !policy.isFrozen() } ?? false
+        if landing && active { return }
+        landing = false
+        if active, !feedback.isEmpty, !Platform.current.accessibility.reduceMotion || feedback.values.contains(where: { $0.transfersAccent }) {
             if releaseTimer == nil { releaseFeedback() }
         } else {
             releaseTimer?.invalidate()
@@ -472,15 +449,13 @@ final class ChatListFolderDropSurface {
             clearFeedback()
         }
         clearImpact()
-        if feedback.isEmpty && !landing { surfaces.clear() }
+        if feedback.isEmpty { surfaces.clear() }
     }
 
     deinit {
         autoscrollTimer?.invalidate()
-        highlightTimer?.invalidate()
         releaseTimer?.invalidate()
-        impactTimer?.invalidate()
         clearFeedback()
-        impact?.remove()
+        clearImpact()
     }
 }

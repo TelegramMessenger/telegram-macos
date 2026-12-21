@@ -1,0 +1,56 @@
+test "copy and share pass the link to the library" {
+    tap("copy")
+    expectCall("ui.copy", args: ["https://t.me/call/ABCdef123456789-long-invite-link-that-does-not-fit", ""], count: 1)
+    expectCall("ui.toast", count: 1)
+    tap("share")
+    expectCall("ui.publish", args: ["https://t.me/call/ABCdef123456789-long-invite-link-that-does-not-fit"], count: 1)
+}
+
+test "the join link opens the call once" {
+    expect(element("openCall").exists)
+    handle("link", args: ["open"])
+    expectCall("calls.joinConference", count: 1)
+    expectCall("ui.done", count: 1)
+    handle("link", args: ["open"])
+    expectCall("calls.joinConference", count: 1)
+}
+
+test "share mode hides the join link" {
+    scenario("share")
+    expect(!element("openCall").exists)
+    handle("link", args: ["open"])
+    expectCall("calls.joinConference", count: 0)
+}
+
+test "revoking replaces the link" {
+    scenario("replacement")
+    handle("linkMenuPicked", args: ["revoke"])
+
+    expectCall("calls.revokeConferenceLink", count: 1)
+    advance(10)
+    expect(element("linkValue").text == "https://t.me/call/new")
+}
+
+test "the join link waits while the call is looked up and ignores another tap" {
+    scenario("joining")
+    expect(element("openCall").exists)
+    handle("link", args: ["open"])
+    expectCall("calls.joinConference", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a failed lookup gives the join link back with the error toast" {
+    scenario("joinError")
+    expect(state("pending") == "")
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("link", args: ["open"])
+    expectCall("calls.joinConference", count: 2)
+}
+
+test "a call that no longer exists gives the join link back with the alert" {
+    scenario("joinMissing")
+    expect(state("pending") == "")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}

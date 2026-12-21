@@ -4,7 +4,7 @@ import LoomCore
 import LoomUI
 import SwiftSignalKit
 import XCTest
-@testable import VideoTrimming
+@testable import TelegramMedia
 
 final class VideoTrimTimelineTests: XCTestCase {
     private final class Box<T> {

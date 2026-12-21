@@ -4,7 +4,7 @@ import DocumentXPC
 import BoundedInflateNative
 
 extension DocumentParser {
-    public static func preparedSVG(_ input: DocumentFaviconInput) -> DocumentImagePreview? {
+    static func preparedSVG(_ input: DocumentFaviconInput) -> DocumentImagePreview? {
         guard input.isValid, input.data.count <= 8 * 1024 * 1024, validPreparedSVG(input.data),
               let image = renderPreparedImage(input.data, input.size, .clear, input.scale),
               let raster = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
@@ -43,7 +43,7 @@ extension DocumentParser {
         return true
     }
 
-    public static func wallpaperSVG(_ input: DocumentWallpaperInput) -> DocumentWallpaperResult? {
+    static func wallpaperSVG(_ input: DocumentWallpaperInput) -> DocumentWallpaperResult? {
         guard input.isValid else { return nil }
         let data: Data
         if input.data.starts(with: [0x1f, 0x8b]) {

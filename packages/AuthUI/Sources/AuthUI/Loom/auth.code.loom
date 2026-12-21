@@ -4,10 +4,11 @@ meta ready = "data"
 meta analytics = "auth.code"
 
 import time
-import authCode
+import auth
+import navigate
 import ui
 
-state data = ["ready": false, "locked": false, "error": nil, "errorRevision": 0, "kind": "sms", "length": nil, "number": "", "emailPattern": nil, "fragmentUrl": nil, "nextType": nil, "countdownStart": 0, "timeout": nil] from authCode.state()
+state data = ["ready": false, "locked": false, "error": nil, "errorRevision": 0, "kind": "sms", "length": nil, "number": "", "emailPattern": nil, "fragmentUrl": nil, "nextType": nil, "countdownStart": 0, "timeout": nil] from auth.step("code")
 state elapsed = 0 from time.tick(1000, max(0, countdownDuration(data.timeout)), data.countdownStart, data.ready && countdownDuration(data.timeout) > 0)
 state lastError = ""
 state lastErrorRevision = 0
@@ -15,7 +16,7 @@ state appeared = false
 
 on willAppear() {
     if appeared {
-        authCode.clear()
+        auth.clearSecret("code")
     }
     appeared = true
 }
@@ -26,7 +27,7 @@ on change(name) {
             lastError = data.error
             if data.errorRevision != lastErrorRevision {
                 ui.shake("code")
-                authCode.clear()
+                auth.clearSecret("code")
                 ui.focus("code")
             }
         }
@@ -61,38 +62,31 @@ func nextText() = data.nextType == nil ? base() : (remaining() < 0 ? l10n("Login
 VStack(spacing: 0) {
     if data.ready {
         let length = data.length ?? 0
-        if data.kind == "fragment" {
-            Media("lottie:pirate_flag").frame(width: 140, height: 140).accessibility(role: "none")
-        } else {
-            Media("lottie:code_note:once").frame(width: 140, height: 140).accessibility(role: "none")
+        for animation in [data.kind == "fragment" ? "lottie:pirate_flag" : "lottie:code_note:once"] key animation {
+            AuthHeader(title: header(), animation: animation)
         }
-        Text(header()).font(size: 22, weight: .medium).color(.text).padding(top: 20)
-        Text(spans: infoSpans(data.kind == "email" ? [info()] : split(info(), "**"))).font(size: 13.5).color(.secondary).markdown("links").textAlign(.center).padding(top: 10).id("info")
-            .onLink { if url == "" { authCode.changeNumber() } else { authCode.openLink(url) } }
-        CodeField(count: length).secretField("authCode.code").frame(width: length * 48 + 12, height: 40).margin(top: 20).disabled(data.locked).id("code")
+        RichLabel(spans: infoSpans(data.kind == "email" ? [info()] : split(info(), "**")), role: "authInfo").accessibility(role: "").markdown("links").textAlign(.center).padding(top: 10).id("info")
+            .onLink { if url == "" { auth.changeNumber() } else { navigate.external(url) } }
+        CodeInput(count: length).secretField("auth.code").frame(width: length * 48 + 12, height: 40).margin(top: 20).disabled(data.locked).id("code")
             .accessibility(header())
-            .onChange { if newValue.kind != "delete" { authCode.edit() } }
+            .onChange { if newValue.kind != "delete" { auth.clearError("code") } }
         ZStack(alignment: .top) {
             ErrorLabel(text: errorText(lastError), shown: data.error != nil)
         }.padding(top: 10).frame(height: 40).fillWidth()
-        Button {
-            Text(l10n(data.kind == "fragment" ? "Login.Next.Fragment" : "Login.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
-        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(data.locked ? .secondary : .accent)
-            .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(data.locked).id("next")
+        AuthButton(title: l10n(data.kind == "fragment" ? "Login.Next.Fragment" : "Login.Next"), enabled: !data.locked)
+            .id("next")
             .onTap {
                 if !data.locked {
-                    if data.kind == "fragment" { authCode.openLink(data.fragmentUrl ?? "") } else { authCode.submit() }
+                    if data.kind == "fragment" { navigate.external(data.fragmentUrl ?? "") } else { auth.submitSecret("code") }
                 }
             }
         ZStack(alignment: .top) {
             if nextText() != "" {
                 if data.kind == "otherSession" {
-                    Text {
-                        Span(nextText()).link("resend").color(remaining() <= 0 ? .link : .secondary)
-                    }.font(size: 14).id("resend").transition("|fade").animation(duration: 0.2, curve: "easeOut")
-                        .onLink { authCode.resend() }
+                    RichLabel(spans: [["text": nextText(), "link": "resend", "color": remaining() <= 0 ? "link" : "secondary"]], role: "list").accessibility(role: "").id("resend").transition("|fade").animation(duration: 0.2, curve: "easeOut")
+                        .onLink { auth.resendCode() }
                 } else {
-                    Text(nextText()).font(size: 14).color(.secondary).id("resend")
+                    Label(text: nextText(), role: "list", tone: "secondary").id("resend")
                         .transition("|fade").animation(duration: 0.2, curve: "easeOut")
                 }
             }

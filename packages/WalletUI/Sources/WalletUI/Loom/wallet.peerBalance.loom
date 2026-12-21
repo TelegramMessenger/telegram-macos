@@ -11,121 +11,202 @@ meta fullScreen = true
 meta dim = false
 meta returnKey = "action"
 
+import motion
+import app
 import ui
-import walletPeerBalance
+import payments
+import account
 
-state data = nil from walletPeerBalance.state()
+import "./wallet.gram-format.loom"
+import "./wallet.peerBalance.flight.loom"
+
+state data = nil from payments.walletCard()
+state walletAvailable = false from account.config("wallet_available")
+state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state viewportWidth = 400
 state backdropShown = false
 state buttonShown = false
+state buttonJob = nil
 state noticeVisible = false
 state noticeJob = nil
 state backdropInset = 0
 state backdropTrack = ["opacity": [0, 0], "times": [0, 1], "duration": 0.001, "since": 0]
 state buttonTrack = ["y": [0, 0], "opacity": [0, 0], "times": [0, 1], "duration": 0.001, "since": 0]
+state cardMotion = walletCardFlight
+state cardShown = false
+state cardTrack = ["opacity": [0, 0], "matrix": [flightRest, flightRest], "mask": [flightOpen, flightOpen], "times": [0, 1], "duration": 0.001, "since": 0]
+state cardEnabled = false
+state cardJob = nil
+state settleJob = nil
+state reduceMotion = false from motion.reduced()
+state faded = false
 
+func slotFlight() = cardMotion == 1
+func restingCard() = ["opacity": [], "matrix": [], "mask": [], "times": [0, 1], "duration": 0.001, "since": 0]
 func isOwnWallet(d) = d != nil && d.peerId == d.accountPeerId
 func showsWalletInfo(d) = d != nil && !isOwnWallet(d) && d.walletAddress == nil
 
-func groupGrams(digits, separator) {
-    let split = count(digits) - 3
-    return split <= 0 ? digits : groupGrams(substring(digits, 0, split), separator) + separator + substring(digits, split)
-}
-
-func trimFractionZeros(digits) = endsWith(digits, "0") ? trimFractionZeros(substring(digits, 0, count(digits) - 1)) : digits
-
 func gramsText(balance, decimalSeparator, groupingSeparator) {
-    let negative = balance < 0
-    let digits = negative ? substring(str(balance), 1) : str(balance)
-    let split = max(0, count(digits) - 9)
-    let whole = split == 0 ? "0" : substring(digits, 0, split)
-    let fullFraction = padStart(substring(digits, split), 9, "0")
-    let hundredths = substring(fullFraction, 0, 2)
-    let fraction = trimFractionZeros(whole == "0" && hundredths == "00" ? fullFraction : hundredths)
-    let amount = (negative ? "-" : "") + groupGrams(whole, groupingSeparator) + (fraction == "" ? "" : decimalSeparator + fraction)
+    let amount = gramAmount(balance, decimalSeparator, groupingSeparator, 2)
     return amount == "1" ? l10n("TonAmountFormat.Gram", amount) : l10n("TonAmountFormat.Grams", amount)
 }
 
-on enter(t) {
-    noticeJob.cancel()
-    backdropInset = t.inset
-    backdropTrack = t.backdrop
-    buttonTrack = t.button
-    backdropShown = true
-    buttonShown = true
-    noticeJob = after(0.3) { withAnimation(0.2) { noticeVisible = true } }
+func backdropAt(now) = last(backdropTrack.opacity) + (first(backdropTrack.opacity) - last(backdropTrack.opacity)) * (1 - clamp((now - backdropTrack.since) / backdropTrack.duration, 0, 1))
+
+func moveBackdrop(now, target, duration) {
+    backdropTrack = ["opacity": [backdropAt(now), target], "times": [0, 1], "duration": duration, "since": now]
+    backdropShown = target == 1
 }
 
-on leave(t) {
-    noticeJob.cancel()
-    backdropInset = t.inset
-    backdropTrack = t.backdrop
-    buttonTrack = t.button
-    backdropShown = false
-    buttonShown = false
-    withAnimation(0.06) { noticeVisible = false }
+func slotBackdrop(t) {
+    let opening = t.to == 1
+    let elapsed = t.from * 0.64
+    let blur = clamp((elapsed - 0.35) / 0.29, 0, 1)
+    let dim = min(1, elapsed / 0.35)
+    let duration = opening ? 0.64 : t.duration
+    let split = opening ? 0.35 / duration : clamp(blur * 0.1 / duration, 0.001, 0.99)
+    backdropTrack = ["opacity": opening ? [0, 1, 1] : [dim, dim, 0], "blur": opening ? [0, 0, 1] : [blur, 0, 0], "times": [0, split, 1], "duration": duration, "since": t.since]
+    backdropShown = opening
 }
 
-on dim(track) {
+func fly(t) {
+    let slot = slotFlight() && !reduceMotion
+    let flight = slot ? slotFrames(t) : flightFrames(t)
     noticeJob.cancel()
-    backdropTrack = track
-    backdropShown = false
+    cardJob.cancel()
+    settleJob.cancel()
+    backdropInset = t.inset
+    if slot { slotBackdrop(t) }
+    else { moveBackdrop(t.since, t.to, t.to == 0 ? min(0.32, t.duration) : 0.25) }
+    buttonTrack = slot ? ["y": map(flight.frames, v => t.card[2] * 0.0375 * (1 - v.button)), "opacity": map(flight.frames, v => v.button), "scale": map(flight.frames, v => 0.82 + 0.18 * v.button), "times": flight.times, "duration": flight.duration, "since": flight.since] : flightButtonTrack(flight, reduceMotion)
+    cardTrack = flightCardTrack(flight)
+    buttonJob.cancel()
+    if slot && t.to == 1 {
+        buttonShown = false
+        let reveal = t.source == nil ? 0.1 : 0.3
+        buttonJob = after(reveal) { buttonShown = true }
+    } else {
+        buttonShown = t.to == 1
+    }
+    cardShown = t.to == 1
+    cardEnabled = false
+}
+
+func enterTime(t) = reduceMotion ? 0.25 : slotFlight() ? 0.64 : t.source == nil ? 0.65 : 0.79
+
+func flightFrom(t) = reduceMotion ? [...t, "source": nil] : t
+
+func holdSource(t) {
+    if t.source != nil {
+        if slotFlight() { emit("slot", true) } else { emit("hold") }
+    }
+}
+
+on willAppear() { emit("prepareFlight") }
+on appeared() { emit("presentCard") }
+on close() { emit("dismissCard") }
+on willDisappear() { emit("hideCard") }
+on disappear() { emit("restoreCard") }
+
+on enter(seen) {
+    let t = flightFrom(seen)
+    holdSource(t)
+    let duration = enterTime(t)
+    fly([...t, "to": 1, "duration": duration])
+    emit("flies", duration)
+    cardJob = after(duration * (slotFlight() || t.source == nil ? 1 : 0.6)) { cardEnabled = true }
+    settleJob = after(duration) { cardTrack = restingCard() }
+    let delay = slotFlight() ? 0.35 : 0.3
+    noticeJob = after(delay) { if slotFlight() { withAnimation(0.29) { noticeVisible = true } } else { withAnimation(0.2) { noticeVisible = true } } }
+}
+
+on leave(seen) {
+    let t = flightFrom(seen)
+    if !slotFlight() { holdSource(t) }
+    if t.source == nil {
+        emit("dim", t.since, true)
+        withAnimation(0.15) { faded = true }
+        after(0.15) { emit("left") }
+    } else {
+        let duration = slotFlight() && t.from == 1 ? 0.41 : max(0.06, 0.3 * t.from)
+        fly([...t, "to": 0, "duration": duration])
+        if slotFlight() { after(max(0, duration - 0.11)) { emit("slot", false) } }
+        emit("flies", duration)
+        if slotFlight() { noticeJob = after(0.01) { withAnimation(0.4) { noticeVisible = false } } } else { withAnimation(0.06) { noticeVisible = false } }
+    }
+}
+
+on dim(now, animated) {
+    buttonJob.cancel()
+    noticeJob.cancel()
+    if animated {
+        moveBackdrop(now, 0, 0.25)
+    } else {
+        backdropTrack = ["opacity": [0, 0], "times": [0, 1], "duration": 0.001, "since": now]
+        backdropShown = false
+    }
     withAnimation(0.06) { noticeVisible = false }
 }
 
 on action() {
     if isOwnWallet(data) {
-        if data.walletAvailable {
-            walletPeerBalance.openWallet()
+        if walletAvailable {
+            app.openWallet()
         } else {
             ui.toast(l10n("Account.ViewController.WalletUnavailable"))
         }
     } else if showsWalletInfo(data) {
-        walletPeerBalance.info()
+        app.presentModal("wallet.info", ["mode": "wallet"])
     } else {
-        walletPeerBalance.send()
+        app.walletSend()
     }
 }
 
 on receive() {
     if (data.address ?? "") != "" {
-        walletPeerBalance.receive()
+        app.walletReceive()
     }
 }
 
 ZStack {
-    Rect().fill("#000000@0.6").cornerRadius(backdropInset).fillWidth().fillHeight()
-        .opacity(backdropShown ? 1 : 0)
-        .keyframes(opacity: backdropTrack.opacity, times: backdropTrack.times, duration: backdropTrack.duration, curve: "linear", since: backdropTrack.since)
-        .accessibility(role: "none").id("backdrop")
+    PeerBalanceBackdrop(backdropInset: backdropInset, backdropShown: backdropShown, backdropTrack: backdropTrack, compact: slotFlight())
 
     VStack(spacing: 0, alignment: .center) {
         let cardWidth = min(360, max(1, viewportWidth - 40))
         let own = isOwnWallet(data)
-        let notice = own ? l10n("Wallet.PeerBalanceController.PublicBalanceNotice") : data.balance != nil ? l10n("Wallet.PeerBalanceController.PeerBalanceNotice", data.name, gramsText(data.balance, data.decimalSeparator, data.groupingSeparator)) : ""
+        let total = gramsText(data.balance ?? 0, locale.decimalSeparator, locale.groupingSeparator)
+        let staked = gramsText(data.staked ?? 0, locale.decimalSeparator, locale.groupingSeparator)
+        let notice = own ? l10n("Wallet.PeerBalanceController.PublicBalanceNotice") : data.balance == nil ? ""
+            : (data.staked ?? 0) > 0 ? l10n("Wallet.PeerBalanceNoticeStaked", data.name, total, staked)
+            : l10n("Wallet.PeerBalanceController.PeerBalanceNotice", data.name, total)
         let actionTitle = own ? l10n("Wallet.TransactionController.OpenMyMoney") : showsWalletInfo(data) ? l10n("Wallet.PeerBalanceController.HowDoesItWork") : l10n("PeerInfo.HeadItem.SendMoney")
         let bubble = color(light: "#252a33", dark: "#343840")
 
         if notice != "" {
-            VStack(spacing: 0, alignment: .center) {
-                Text(notice).font(size: 13, weight: "medium").color("#ffffff").textAlign(.center).lineBreak(.balance).frame(maxWidth: max(1, cardWidth - 48))
-                    .padding(h: rowInset, v: 10)
-                    .background(bubble).cornerRadius(10)
-                    .border(color(light: "#ffffff14", dark: "#ffffff2e"), width: 0.5)
-                Path("M18 0 L10.4 6.2 Q9 7.4 7.6 6.2 L0 0 Z").fill(bubble).frame(width: 18, height: 7)
-            }.shadow(color: "#000000", radius: 10, x: 0, y: -3, opacity: 0.2, path: false).padding(bottom: 12)
-                .opacity(noticeVisible ? 1 : 0).id("notice")
-                .accessibility(notice, role: "text")
+            if slotFlight() {
+                VStack(spacing: 0) {
+                    PeerBalanceNotice(notice: notice, cardWidth: cardWidth, bubble: bubble, noticeVisible: true, compact: true)
+                }.aboveNatives().opacity(noticeVisible ? 1 : 0)
+            } else {
+                PeerBalanceNotice(notice: notice, cardWidth: cardWidth, bubble: bubble, noticeVisible: noticeVisible)
+            }
         }
 
-        Media("walletPeerBalance:card").frame(width: cardWidth).id("card").onChange { emit("receive") }
+        Media("wallet.card", state: ["size": [cardWidth, ceil(cardWidth * 220 / 370)], "enabled": cardEnabled && !faded]).frame(width: cardWidth, height: ceil(cardWidth * 220 / 370))
+            .opacity(cardShown ? 1 : 0)
+            .keyframes(opacity: cardTrack.opacity, matrix: cardTrack.matrix, maskRect: cardTrack.mask, times: cardTrack.times, duration: cardTrack.duration, curve: "linear", since: cardTrack.since)
+            .id("card").onTap { emit("receive") }
 
         VStack(spacing: 0) {
-            TextButton(title: actionTitle, size: 13, weight: "medium", color: "#ffffff", background: "accent", radius: 20, width: cardWidth, height: 40, scale: 1.03)
+            if (data.staked ?? 0) > 0 {
+                let reward = (data.reward ?? 0) > 0 ? " · " + l10n("Wallet.Staking.CardMonthlyReward", gramAmount(data.reward, locale.decimalSeparator, locale.groupingSeparator, 3)) : ""
+                TintedLabel(text: l10n("Wallet.Staking.StakedAmount", staked) + reward, font: 13, ink: "white", weight: "medium").textAlign(.center).padding(bottom: 10).id("stake")
+            }
+            TextButton(title: actionTitle, size: 13, weight: "medium", color: "#ffffff", background: "accent", radius: 20, width: slotFlight() ? 0 : cardWidth, height: slotFlight() ? 44 : 40, padH: slotFlight() ? 24 : 0, scale: slotFlight() ? 1 : 1.03)
                 .onTap { emit("action") }
-        }.padding(top: 12)
+        }.padding(top: slotFlight() ? 26 : 12)
             .opacity(buttonShown ? 1 : 0)
-            .keyframes(y: buttonTrack.y, opacity: buttonTrack.opacity, times: buttonTrack.times, duration: buttonTrack.duration, curve: "linear", since: buttonTrack.since)
-            .id("action")
-    }.fillWidth().fillHeight().justify(.center).onTap { ui.done() }
-}.fillWidth().fillHeight()
+            .keyframes(y: buttonTrack.y, scale: buttonTrack.scale ?? [], opacity: buttonTrack.opacity, times: buttonTrack.times, duration: buttonTrack.duration, curve: "linear", since: buttonTrack.since)
+            .aboveNatives(slotFlight()).hitThrough(slotFlight() && !buttonShown).id("action")
+    }.fillWidth().fillHeight().justify(.center).onTap { emit("close") }
+}.fillWidth().fillHeight().opacity(faded ? 0 : 1)

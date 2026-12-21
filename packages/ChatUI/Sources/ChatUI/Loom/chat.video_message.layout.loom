@@ -1,0 +1,28 @@
+func videoMessageCrop(rect, aspect, padding) {
+    let scale = 1 / max(0.125, rect[2] * padding)
+    let inset = rect[2] * (padding - 1) / 2
+    return ["w": aspect * scale, "h": scale, "x": (inset - rect[0]) * scale, "y": (inset - rect[1]) * scale]
+}
+
+func videoMessagePlacement(position, reference) {
+    let scale = 134 / 370
+    let drag = position[0] == "move"
+    let x = drag ? (position[2] - reference[0]) / reference[2] - scale / 2 : position[2] ? 0 : 1 - scale
+    let y = drag ? (position[3] - reference[1]) / reference[2] - scale / 2 : position[3] ? 1 - scale : 0
+    return ["scale": scale, "x": max(0, min(1 - scale, x)), "y": max(0, min(1 - scale, y)), "duration": drag ? 0.04 : position[1] ? 0 : 0.25]
+}
+
+func videoMessageLayout(events, index, aspect) {
+    let active = slice(events, 0, index)
+    let tracks = last(filter(active, event => event[0] == "map"))
+    let layout = last(filter(active, event => event[0] == "layout"))
+    let position = last(filter(active, event => event[0] == "corner" || event[0] == "move"))
+    let shape = last(filter(active, event => event[0] == "shape"))
+    let swapped = tracks[3] != nil && layout[2]
+    let pip = tracks[3] != nil && layout[3] && aspect > 1
+    let main = videoMessageCrop(swapped ? tracks[3] : tracks[2], aspect, 1.2)
+    let other = pip ? videoMessageCrop(swapped ? tracks[2] : tracks[3], aspect, 1) : nil
+    return ["main": main, "shape": shape[2] ?? 0, "other": other, "pip": pip ? videoMessagePlacement(position, events[0][2]) : nil]
+}
+
+func videoMessageFrameAt(layout, index) = layout == nil ? nil : videoMessageLayout(layout.events, index ?? layout.opening, layout.aspect)

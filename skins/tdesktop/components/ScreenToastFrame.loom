@@ -1,0 +1,8 @@
+component ScreenToastFrame(width, height) {
+    ZStack(alignment: .topLeading) {
+        content
+    }
+        .frame(width: width, height: height)
+        .background("toast")
+        .cornerRadius(8)
+}

@@ -1,0 +1,25 @@
+meta sensitive = true
+import text
+
+state result = nil
+func visibilityTitle(f) {
+    let recipient = (f.handle ?? "") != "" ? "@" + f.handle : f.name ?? "bot"
+    return !f.replacement && !f.privateMessage ? nil : f.incoming || f.replacement ? l10n("WelcomeMessage.OnlyVisibleToYou")
+        : l10n("WelcomeMessage.OnlyVisibleTo", recipient)
+}
+
+func visibilityLayout(f) {
+    let m = f.m
+    let weight = m.visibilityWeight >= 600 ? "semibold" : "medium"
+    let available = max(0, f.width - m.visibilityInset * 2 - m.visibilityIcon - m.visibilityGap)
+    let label = available > 0 ? text.measure(f.title, ["size": m.visibilityFont, "weight": weight], available, 1) : [0, 0, 0]
+    let width = min(f.width, m.visibilityInset * 2 + m.visibilityIcon + (label[0] > 0 ? label[0] + m.visibilityGap : 0))
+    return ["title": f.title, "incoming": f.incoming, "width": width, "height": m.visibilityHeight + m.visibilityBottom,
+            "h": m.visibilityHeight, "inset": m.visibilityInset, "icon": m.visibilityIcon, "gap": m.visibilityGap,
+            "font": m.visibilityFont, "weight": weight, "textWidth": min(available, label[0]), "textHeight": label[1]]
+}
+
+on title(f) { result = visibilityTitle(f) }
+on layout(f) { result = visibilityLayout(f) }
+
+Spacer()

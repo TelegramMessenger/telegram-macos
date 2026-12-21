@@ -1,0 +1,59 @@
+test "the flight draws the same selected chip, count and icon without taking input" {
+    set(chips: [["id": "like", "x": 4, "y": 3, "w": 54, "h": 28, "ix": 6, "iy": 4, "iw": 20,
+                 "selected": true, "selection": "blue", "bg": "gray", "fg": "white", "fallback": "👍",
+                 "text": "12", "count": true, "tw": 24, "tx": 30, "ty": 6, "label": "Like"]])
+    expect(element("reaction-like").frame.x == 4 && element("reaction-like").frame.y == 3)
+    expect(element("reaction-like").frame.width == 54 && element("reaction-like").frame.height == 28)
+    expect(element("reaction-icon-like").frame.width == 20 && element("reaction-label-like").text == "12")
+    expect(element("reaction-like").disabled)
+    expectEvent("drawnReaction", count: 0)
+}
+
+test "overlapping avatars keep the leading peer on top and a saved tag stays measured" {
+    set(chips: [["id": "peers", "x": 0, "y": 0, "w": 64, "h": 28, "ix": 6, "iy": 4, "iw": 20,
+                 "bg": "gray", "avatarY": 4, "avatarSize": 20, "avatars": [["id": "second", "x": 42, "mask": "mask"], ["id": "first", "x": 30]]],
+                ["id": "tag", "x": 69, "y": 0, "w": 58, "h": 28, "ix": 6, "iy": 4, "iw": 20,
+                 "tag": true, "selected": true, "tagImage": "tag", "fallback": "⭐"]])
+    expect(element("reaction-avatar-peers-first").frame.width == 20)
+    expect(element("reaction-avatar-peers-second").frame.width == 20)
+    expect(!element("reaction-label-peers").exists)
+    expect(element("reaction-tag").frame.x == 69 && element("reaction-tag").frame.width == 58)
+}
+
+
+test "drafted chip computes its insets and names from raw reaction data" {
+    set(chips: [["id": "peer", "x": 5, "y": 2, "w": 65, "h": 27, "ix": 6, "iw": 20, "inner": 4,
+                 "textHeight": 16, "avatarSize": 20, "avatarHeight": 20, "alt": "👍", "peerNames": ["Ana", "Lee"], "selected": true]])
+    expect(drawnReactionGeometry(chips[0]) == ["iconY": 3, "textX": 30, "textY": 5, "textWidth": 35, "avatarY": 3])
+    expect(drawnReactionAvatarX(["index": 1], drawnReactionGeometry(chips[0])) == 42)
+    expect(drawnReactionTip(chips[0]) == "Ana, Lee")
+    expect(drawnReactionLabel(chips[0]) == "👍, Ana, Lee")
+    expect(drawnReactionValue(chips[0]) == "Selected")
+    expect(drawnReactionLabel(["stars": true, "total": 1234]) == "Stars, " + formatNumber(1234, 0))
+    expect(drawnReactionLabel(["total": 0]) == "0")
+    expect(drawnReactionValue(["selected": false]) == "")
+}
+
+
+test "the Stars emitter extends five points around its chip" {
+    set(chips: [["id": "stars", "x": 4, "y": 3, "w": 58, "h": 28, "ix": 6, "iw": 20, "inner": 4,
+                 "stars": true, "selected": true, "selection": "accent", "bg": "card", "fg": "text", "fallback": "⭐", "total": 8]])
+    expect(element("reaction-stars-effect-stars").frame.width == 68)
+    expect(element("reaction-stars-effect-stars").frame.height == 38)
+    expect(element("reaction-icon-stars").frame.width == 20)
+    expect(element("reaction-stars").disabled)
+    expectEvent("drawnReaction", count: 0)
+}
+
+test "history and flight share the authored Stars particle recipe" {
+    expect(reactionFlightStarsEmitterRecipe.birthRate == 20 && reactionFlightStarsEmitterRecipe.lifetime == 1.5)
+    expect(reactionFlightStarsEmitterRecipe.velocity == 10 && reactionFlightStarsEmitterRecipe.velocityRange == 3)
+    expect(reactionFlightStarsEmitterRecipe.scale == 0.1 && reactionFlightStarsEmitterRecipe.scaleRange == 0.08)
+    expect(reactionFlightStarsEmitterRecipe.alphaRange == 0.1 && reactionFlightStarsEmitterRecipe.emissionRange == 360)
+    expect(reactionFlightStarsEmitterRecipe.direction == 0 && reactionFlightStarsEmitterRecipe.contentsScale == 1)
+    expect(reactionFlightStarsEmitterRecipe.layerBirthRate == 1 && reactionFlightStarsEmitterRecipe.shape == "circle" && reactionFlightStarsEmitterRecipe.mode == "surface")
+    expect(reactionFlightStarsEmitterRecipe.mass == 3 && reactionFlightStarsEmitterRecipe.massRange == 2)
+    expect(reactionFlightStarsEmitterRecipe.color == "FFBE27" && reactionFlightStarsEmitterRecipe.colorStops == [0, 1, 1, 0])
+    expect(reactionFlightStarsEmitterRecipe.width == 0.7 && reactionFlightStarsEmitterRecipe.height == 0.7)
+    expect(reactionFlightStarsEmitterRecipe.x == 0.5 && reactionFlightStarsEmitterRecipe.y == 0.5)
+}

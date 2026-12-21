@@ -1,0 +1,238 @@
+state hasGlow = true
+state appearance = "light"
+state icon = "recovery.icon"
+state symbols = [
+    "download": "recovery.symbol.download",
+    "ready": "recovery.symbol.ready",
+    "upToDate": "recovery.symbol.upToDate",
+    "warning": "recovery.symbol.warning",
+    "appStore": "recovery.symbol.appStore",
+    "website": "recovery.symbol.website"
+]
+state updateKind = "updater"
+state status = ["kind": "checking"]
+state openedExternal = false
+state shownKey = ""
+state shownProgress = nil
+state confirming = false
+
+func recoveryGlow(appearance, hasGlow) =
+    hasGlow ? [appearance == "dark" ? "accent@0.32" : "accent@0.2", "accent@0"] : ["#00000000", "#00000000"]
+
+func recoverySymbol(update, kind) =
+    update == "appStore" ? "appStore" :
+    update == "website" ? "website" :
+    kind == "downloading" ? "download" :
+    kind == "readyToInstall" ? "ready" :
+    kind == "upToDate" ? "upToDate" :
+    kind == "failed" ? "warning" :
+    "activity"
+
+func recoveryContent(update, status, openedExternal) {
+    let kind = status.kind ?? "checking"
+    let version = status.version ?? ""
+    let current = status.current ?? 0
+    let total = status.total ?? 0
+    let currentSize = status.currentSize ?? ""
+    let totalSize = status.totalSize ?? ""
+    let symbol = recoverySymbol(update, kind)
+    let title =
+        update == "appStore" ? l10n("CrashRecovery.AppStore") :
+        update == "website" ? l10n("CrashRecovery.Website") :
+        kind == "downloading" ? (version == "" ? l10n("CrashRecovery.DownloadingUpdate") : l10n("CrashRecovery.DownloadingVersion", version)) :
+        kind == "preparing" ? (version == "" ? l10n("CrashRecovery.PreparingUpdate") : l10n("CrashRecovery.PreparingVersion", version)) :
+        kind == "readyToInstall" ? (version == "" ? l10n("CrashRecovery.ReadyUpdate") : l10n("CrashRecovery.ReadyVersion", version)) :
+        kind == "installing" ? l10n("CrashRecovery.Installing") :
+        kind == "upToDate" ? l10n("CrashRecovery.UpToDate") :
+        kind == "failed" ? l10n("CrashRecovery.Failed") :
+        l10n("CrashRecovery.Checking")
+    let detail =
+        update == "appStore" ? l10n("CrashRecovery.AppStoreDetail") :
+        update == "website" ? l10n("CrashRecovery.WebsiteDetail") :
+        kind == "downloading" ? (total > 0 ? l10n("CrashRecovery.DownloadProgress", currentSize, totalSize) : l10n("CrashRecovery.DownloadStarting")) :
+        kind == "preparing" ? l10n("CrashRecovery.PreparingDetail") :
+        kind == "readyToInstall" ? l10n("CrashRecovery.ReadyDetail") :
+        kind == "installing" ? l10n("CrashRecovery.InstallingDetail") :
+        kind == "upToDate" ? l10n("CrashRecovery.UpToDateDetail") :
+        kind == "failed" ? l10n("CrashRecovery.FailedDetail") :
+        l10n("CrashRecovery.CheckingDetail")
+    let progress = update == "updater" && kind == "downloading" ? (total > 0 ? min(1.0, (current * 1.0) / total) : 0.0) : nil
+    let primaryTitle =
+        update == "appStore" ? (openedExternal ? l10n("CrashRecovery.Quit") : l10n("CrashRecovery.OpenAppStore")) :
+        update == "website" ? (openedExternal ? l10n("CrashRecovery.Quit") : l10n("CrashRecovery.OpenWebsite")) :
+        kind == "downloading" ? l10n("CrashRecovery.DownloadingButton") :
+        kind == "preparing" ? l10n("CrashRecovery.PreparingButton") :
+        kind == "readyToInstall" ? l10n("CrashRecovery.Install") :
+        kind == "installing" ? l10n("CrashRecovery.InstallingButton") :
+        kind == "upToDate" ? l10n("CrashRecovery.CheckAgain") :
+        kind == "failed" ? l10n("CrashRecovery.TryAgain") :
+        l10n("CrashRecovery.Update")
+    let primaryEnabled = update != "updater" || kind == "readyToInstall" || kind == "upToDate" || kind == "failed"
+    let showsWebsite = update == "updater" && kind != "installing"
+    let showsReset = update != "updater" || kind != "installing"
+    return [
+        "symbol": symbol,
+        "title": title,
+        "detail": detail,
+        "progress": progress,
+        "primaryTitle": primaryTitle,
+        "primaryEnabled": primaryEnabled,
+        "secondaryEnabled": true,
+        "showsWebsite": showsWebsite,
+        "showsReset": showsReset
+    ]
+}
+
+func recoveryCard(content, symbols) {
+    let symbol = content.symbol
+    return [
+        "key": symbol + "|" + content.title,
+        "spinning": symbol == "activity",
+        "symbol": symbol == "activity" ? "" : (symbols[symbol] ?? ""),
+        "title": content.title,
+        "detail": content.detail,
+        "progress": content.progress
+    ]
+}
+
+on performPrimary() { runPrimary() }
+func runPrimary() {
+    if !confirming {
+        if updateKind != "updater" {
+            if openedExternal { emit("quit") } else { emit("external") }
+        } else if status.kind == "readyToInstall" {
+            emit("install")
+        } else if status.kind == "upToDate" || status.kind == "failed" {
+            emit("check")
+        }
+    }
+}
+
+on setStatus(nextUpdate, nextStatus, nextOpened, animated) {
+    let next = recoveryContent(nextUpdate, nextStatus, nextOpened)
+    let nextKey = next.symbol + "|" + next.title
+    let cardChanged = shownKey != nextKey
+    let progressMoved = shownProgress != nil && next.progress != nil && shownProgress != next.progress
+    if animated && (cardChanged || progressMoved) {
+        withAnimation(0.2) {
+            updateKind = nextUpdate
+            status = nextStatus
+            openedExternal = nextOpened
+        }
+    } else {
+        updateKind = nextUpdate
+        status = nextStatus
+        openedExternal = nextOpened
+    }
+    shownKey = nextKey
+    shownProgress = next.progress
+}
+
+on setConfirming(next, animated) {
+    if confirming != next {
+        if animated {
+            withAnimation(0.2) {
+                confirming = next
+            }
+        } else {
+            confirming = next
+        }
+    }
+}
+
+component StatusCard(card) {
+    ZStack(alignment: .leading) {
+        ZStack(alignment: .center) {
+            if card.spinning {
+                BusyIndicator(variant: .standard, tone: "secondary").frame(width: 22, height: 22).accessibility(role: "none")
+            } else if card.symbol != "" {
+                Icon(name: card.symbol)
+            }
+        }.frame(width: 28, height: 28).margin(leading: 16)
+        VStack(spacing: 0, alignment: .leading) {
+            Label(text: card.title, role: "textMedium").lineLimit(1)
+            Label(text: card.detail, role: "note", tone: "secondary").lineLimit(2).margin(top: 3)
+            if card.progress != nil {
+                RecoveryProgress(value: card.progress)
+                    .animation(duration: 0.2, curve: "linear").margin(top: 10)
+            }
+        }.frame(width: 300).margin(leading: 56)
+    }.frame(width: 372, height: 76).transition(.fade)
+}
+
+ZStack(alignment: .topLeading) {
+    let content = recoveryContent(updateKind, status, openedExternal)
+    let card = recoveryCard(content, symbols)
+    let continueTitle = l10n("CrashRecovery.ContinueAnyway")
+    let websiteTitle = l10n("CrashRecovery.WebsiteLink")
+    let resetTitle = l10n("CrashRecovery.Reset")
+    let confirmCancel = l10n("CrashRecovery.Cancel")
+    let confirmReset = l10n("CrashRecovery.ResetConfirm")
+    if !confirming {
+        ZStack(alignment: .topLeading) {
+            HeroGlow(colors: recoveryGlow(appearance, hasGlow))
+                .offset(x: 40, y: -88)
+            VStack(spacing: 0, alignment: .center) {
+                Icon(name: icon, size: 84).margin(top: 40)
+                Label(text: l10n("CrashRecovery.Title"), role: "displayBold").textAlign(.center)
+                    .frame(width: 348).margin(top: 16).id("title")
+                Label(text: l10n("CrashRecovery.Description"), role: "text", tone: "secondary").textAlign(.center)
+                    .frame(width: 348).margin(top: 6).id("message")
+                GlassStatusCard(appearance: appearance) {
+                    for current in [card] key current.key {
+                        StatusCard(card: current)
+                    }
+                }
+                    .frame(width: 372, height: 76)
+                    .margin(top: 20)
+                    .id("card")
+                HStack(spacing: 12) {
+                    GlassTextButton(title: continueTitle, width: 180, appearance: appearance, enabled: content.secondaryEnabled)
+                            .onTap { emit("secondary") }
+                        .accessibility(continueTitle, role: "button")
+                        .id("secondary")
+                    GlassTextButton(title: content.primaryTitle, ink: content.primaryEnabled ? "accentText" : "text", tint: content.primaryEnabled ? "accent" : nil, width: 180, appearance: appearance, enabled: content.primaryEnabled)
+                        .onTap { runPrimary() }
+                        .accessibility(content.primaryTitle, role: "button")
+                        .id("primary")
+                }.margin(top: 20)
+                ZStack(alignment: .center) {
+                    TintedLabel(text: websiteTitle, font: 12).lineLimit(1).opacity(0).accessibility(role: "none").id("footerMeasure")
+                    HStack(spacing: 18) {
+                        if content.showsWebsite {
+                            TextButton(title: websiteTitle, size: 12, color: "accent", scale: 1.03)
+                                .onTap { emit("website") }
+                                .accessibility(websiteTitle, role: "button")
+                                .id("website")
+                        }
+                        if content.showsReset {
+                            TextButton(title: resetTitle, size: 12, color: "red", scale: 1.03)
+                                .onTap { emit("reset") }
+                                .accessibility(resetTitle, role: "button")
+                                .id("reset")
+                        }
+                    }
+                }.margin(top: 14, bottom: 20).id("footer")
+            }.fillWidth().id("content")
+        }.fillWidth().transition(.fade).animation(duration: 0.2)
+    }
+    if confirming {
+        VStack(spacing: 0, alignment: .center) {
+            Icon(name: icon, size: 84).margin(top: 40)
+            Label(text: l10n("CrashRecovery.ResetTitle"), role: "subtitleHeavy").textAlign(.center)
+                .frame(width: 348).margin(top: 16).id("confirmTitle")
+            Label(text: l10n("CrashRecovery.ResetInfo"), role: "text", tone: "secondary").textAlign(.center)
+                .frame(width: 348).margin(top: 8).id("confirmText")
+            HStack(spacing: 12) {
+                GlassTextButton(title: confirmReset, ink: "red", width: 180, appearance: appearance)
+                    .onTap { emit("confirmReset") }
+                    .accessibility(confirmReset, role: "button")
+                    .id("confirmReset")
+                GlassTextButton(title: confirmCancel, ink: "accentText", tint: "accent", width: 180, appearance: appearance)
+                    .onTap { emit("confirmCancel") }
+                    .accessibility(confirmCancel, role: "button")
+                    .id("confirmCancel")
+            }.margin(top: 24)
+        }.fillWidth().transition(.fade).animation(duration: 0.2)
+    }
+}.fillWidth().fillHeight()

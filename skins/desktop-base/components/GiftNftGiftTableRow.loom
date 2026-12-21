@@ -1,0 +1,49 @@
+component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integrated = false) {
+    if label != "" {
+        HStack(spacing: 0, alignment: .center) {
+            TableLabelCell(text: label, width: leftWidth)
+            HStack(spacing: 0, alignment: .center) {
+                if (row.leftAvatar ?? "") != "" {
+                    Avatar(image: row.leftAvatar, size: 20, shape: .circle).padding(trailing: 5).accessibility(role: "none")
+                }
+                if row.spans != nil {
+                    RichLabel(spans: row.spans, role: .primary).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 12)
+                } else {
+                    Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 12)
+                }
+                if (row.rightStatus ?? "") != "" {
+                    Media(row.rightStatus).frame(width: row.rightStatusWidth, height: 16)
+                }
+                if row.badge != nil {
+                    Spacer().frame(width: 6)
+                    ButtonFrame {
+                        ButtonLoading(loading: working == "value" && row.badge.action == "value", color: row.badge.color, size: 12) {
+                            TintedLabel(text: row.badge.text, font: 11, ink: row.badge.color).lineLimit(1)
+                        }
+                    }.spacing(0).justify(.center).padding(h: 5, v: 2)
+                        .background(row.badge.bg).cornerRadius(999, curve: "continuous")
+                        .pressScale(1.03).pressOpacity(1)
+                        .accessibility(label + ", " + row.badge.text, role: "button")
+                        .onTap { emit("giftTableRowTap2", row) }
+                        .id("badge." + row.id)
+                }
+                Spacer()
+            }.pixelCenter("round").padding(h: 10).fillWidth()
+        }.frame(minHeight: 40).fillWidth().border(.separator, bottom: last ? 0 : 1).id("row." + row.id)
+    } else {
+        HStack(spacing: 0, alignment: .center) {
+            if row.spans != nil {
+                RichLabel(spans: row.spans, role: .primary).accessibility(role: "").onLink { emit("tableLink", url) }.fillWidth()
+            } else {
+                Label(text: row.value ?? "", role: row.valueRole ?? "primary").fillWidth()
+            }
+            if row.canDelete {
+                ImageButton(image: "theme:menu_delete:accent", scale: 1.03)
+                    .padding(leading: 6)
+                    .accessibility(l10n("StarGift.RemoveDescriptionTitle"))
+                    .onTap { emit("giftTableRowTap") }
+                    .id("deleteOriginalInfo")
+            }
+        }.pixelCenter("round").padding(h: 10, v: 12).frame(minHeight: 40).fillWidth().border(.separator, bottom: last ? 0 : 1).id("row." + row.id)
+    }
+}

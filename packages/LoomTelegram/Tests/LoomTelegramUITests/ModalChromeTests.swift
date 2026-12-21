@@ -119,7 +119,7 @@ final class ModalChromeTests: XCTestCase {
     func testAcceptStates() throws {
         let loading = try makeView(page("accept: \"OK\", glass: false, loading: true"), size: NSSize(width: 360, height: 276))
         var spinners = 0
-        loading.runtime.root.forEachDescendant { if $0.kind == .spinner { spinners += 1 } }
+        loading.runtime.root.forEachDescendant { if $0.kind == .infiniteProgress { spinners += 1 } }
         XCTAssertEqual(spinners, 1)
         XCTAssertEqual(hitEvent(loading, at: CGPoint(x: 180, y: 236)), "")
         let hidden = try makeView(page("accept: \"OK\", glass: false, acceptHidden: true"), size: NSSize(width: 360, height: 276))

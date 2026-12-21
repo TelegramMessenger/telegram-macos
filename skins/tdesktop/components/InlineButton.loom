@@ -1,0 +1,11 @@
+component InlineButton(e, t) {
+    ZStack(alignment: .topLeading) {
+        Text(spans: t[e.textIndex]).contentTransition("textMorph").offset(x: e.tx, y: e.ty)
+        if e.icon {
+            Image(e.icon).frame(width: e.iw, height: e.ih).offset(x: e.w - e.iw - 4, y: 4)
+        }
+    }.frame(width: e.w, height: e.h).background("serviceBackground")
+        .hoverColor("serviceText@0.15").ripple("#FFFFFF26")
+        .cornerRadius(topLeading: e.u ? e.tl : e.r, topTrailing: e.u ? e.tr : e.r, bottomLeading: e.u ? e.bl : e.r, bottomTrailing: e.u ? e.br : e.r)
+        .clip().pressOpacity(0.8).offset(x: e.x, y: e.y).id(e.i)
+}

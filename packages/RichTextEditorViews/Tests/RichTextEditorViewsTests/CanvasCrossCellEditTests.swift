@@ -1,4 +1,3 @@
-#if canImport(AppKit)
 import XCTest
 import AppKit
 @testable import RichTextEditorViews
@@ -6,280 +5,157 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasCrossCellEditTests: XCTestCase {
-    func cell(_ id: String, _ t: String) -> Cell {
-        Cell(id: BlockID(id), blocks: [.paragraph(ParagraphBlock(id: BlockID(id + "p"), runs: [TextRun(text: t)]))])
-    }
-    /// [ paragraph "Top", table( "Alpha" | "Beta" ), paragraph "Bot" ]
-    func canvas() -> DocumentCanvasView {
-        let v = DocumentCanvasView()
-        v.setBlocks([
-            .paragraph(ParagraphBlock(id: BlockID("top"), runs: [TextRun(text: "Top")])),
-            .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])])),
-            .paragraph(ParagraphBlock(id: BlockID("bot"), runs: [TextRun(text: "Bot")])),
-        ], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 500); v.layoutSubtreeIfNeeded()
-        return v
-    }
-    /// (block count, first paragraph text) of cell (row,col).
-    func cellInfo(_ v: DocumentCanvasView, _ row: Int, _ col: Int) -> (blocks: Int, firstText: String)? {
-        guard let t = v.boxes.first(where: { $0 is TableBlockBox }) as? TableBlockBox,
-              case .table(let model) = t.currentBlock() else { return nil }
-        let cell = model.rows[row].cells[col]
-        let texts = cell.blocks.compactMap { if case .paragraph(let p) = $0 { return p.text } else { return nil } }
-        return (cell.blocks.count, texts.first ?? "")
-    }
-    func hasTable(_ v: DocumentCanvasView) -> Bool {
-        v.currentBlocks().contains { if case .table = $0 { return true } else { return false } }
+    private func canvas(rows: [Row] = [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])],
+                        surrounding: Bool = true) -> DocumentCanvasSession {
+        var blocks: [Block] = [.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)], rows: rows))]
+        if surrounding { blocks = [para("top", "Top")] + blocks + [para("bot", "Bot")] }
+        return makeCanvas(blocks, width: 320, height: 600)
     }
 
-    func test_sameCellMultiParagraphSelection_deleteMerges() {
-        let v = canvas()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        v.selectedGlobalRange = (cellA.globalStart + 2, cellA.globalStart + 2)
+    private func emptyCell(_ id: String) -> Cell {
+        Cell(id: BlockID(id), blocks: [para(id + "p")])
+    }
+
+    private func cellInfo(_ v: DocumentCanvasSession, _ row: Int, _ col: Int) -> (blocks: Int, firstText: String)? {
+        guard let t = v.boxes.first(where: { $0 is TableBlockBox }) as? TableBlockBox,
+              case .table(let model) = t.currentBlock() else { return nil }
+        let c = model.rows[row].cells[col]
+        let texts = c.blocks.compactMap { if case .paragraph(let p) = $0 { return p.text }; return nil }
+        return (c.blocks.count, texts.first ?? "")
+    }
+
+    func test_inCellTypingUndoEmojiBackspaceEnterSplitAndMerge() {
+        let v = canvas(surrounding: false)
+        let rA = region(v, .paragraph(BlockID("ap")))!
+        let um = withUndo(v) { v.setCaret(global: rA.globalStart + 5); v.commitText("!") }
+        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha!")
+        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "Beta")
+        um.undo()
+        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha")
+
+        v.setCaret(global: rA.globalStart)
+        v.commitText("🤝🏽")
+        v.deleteBackward(nil)
+        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha")
+        XCTAssertEqual(v.head, rA.globalStart)
+
+        v.setCaret(global: rA.globalStart + 2)
         v.insertNewline(nil)
         XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 2)
+        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")
+        XCTAssertEqual(cellInfo(v, 0, 1)?.blocks, 1)
+        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(Document(blocks: v.currentBlocks())))
+        v.performDeleteBackward()
+        XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 1)
+        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha")
+
+        v.setCaret(global: rA.globalStart + 2); v.insertNewline(nil)
         let regions = v.allLeafRegions()
         let i = regions.firstIndex { $0.ref == .paragraph(BlockID("ap")) }!
-        v.anchor = regions[i].globalStart + 1
-        v.head = regions[i + 1].globalStart + 1
+        v.selectedGlobalRange = (regions[i].globalStart + 1, regions[i + 1].globalStart + 1)
         v.performDeleteBackward()
         XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 1)
         XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Aha")
         XCTAssertTrue(hasTable(v))
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "Beta")
+
+        let vs = canvas(surrounding: false)
+        let sA = region(vs, .paragraph(BlockID("ap")))!
+        vs.selectedGlobalRange = (sA.globalStart + 1, sA.globalStart + 4)
+        vs.performDeleteBackward()
+        XCTAssertEqual(cellInfo(vs, 0, 0)?.firstText, "Aa")
     }
 
-    func test_sameCellSingleParagraphSelection_deleteClearsRange() {
+    func test_crossCellDeleteTypeReplaceEnterTextAndUndoRedo() {
         let v = canvas()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        v.anchor = cellA.globalStart + 1; v.head = cellA.globalStart + 4
-        v.performDeleteBackward()
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Aa")
-    }
-
-    func test_crossCellDelete_clearsTouchedCells_preservesGrid() {
-        let v = canvas()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        v.anchor = cellA.globalStart + 2          // after "Al"
-        v.head = cellB.globalStart + 2            // after "Be"
-        v.performDeleteBackward()
+        let rA = region(v, .paragraph(BlockID("ap")))!, rB = region(v, .paragraph(BlockID("bp")))!
+        XCTAssertEqual(v.text(inGlobalRange: rA.globalStart + 2, rB.globalStart + 2), "phaBe")
+        let um = withUndo(v) {
+            v.selectedGlobalRange = (rA.globalStart + 2, rB.globalStart + 2)
+            v.performDeleteBackward()
+        }
         XCTAssertTrue(hasTable(v))
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")    // cell A prefix kept
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "ta")    // cell B suffix kept
-        XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 1)          // every cell keeps ≥1 block
-        XCTAssertEqual(cellInfo(v, 0, 1)?.blocks, 1)
-        XCTAssertEqual(v.head, cellA.globalStart + 2)         // caret collapses to selFrom
-        XCTAssertEqual(v.anchor, v.head)
-    }
-
-    func test_crossCellTypeOver_textInFirstRegionOnly() {
-        let v = canvas()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        v.anchor = cellA.globalStart + 2; v.head = cellB.globalStart + 2
-        v.commitText("Z")
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "AlZ")   // text lands in the FIRST region
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "ta")    // later regions only clear
-    }
-
-    func test_cellToBodyDelete_preservesTable() {
-        let v = canvas()                                       // [Top, table, Bot]
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        let bot = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bot")) }!
-        v.anchor = cellB.globalStart + 2                       // in cell B, after "Be"
-        v.head = bot.globalStart + 1                           // in "Bot", after "B"
-        v.performDeleteBackward()
-        XCTAssertTrue(hasTable(v), "table survives a cell↔body selection delete")
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha")  // cell A untouched
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "Be")     // cell B suffix cleared
-        let botText = v.currentBlocks().compactMap { b -> String? in
-            if case .paragraph(let p) = b { return p.id == BlockID("bot") ? p.text : nil }; return nil
-        }.first
-        XCTAssertEqual(botText, "ot")                          // "B" cleared from "Bot"
-    }
-
-    func test_crossCellDelete_isSingleUndo() {
-        let v = canvas()
-        let um = UndoManager(); um.groupsByEvent = false; v.undoManagerOverride = um
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        v.anchor = cellA.globalStart + 2; v.head = cellB.globalStart + 2
-        um.beginUndoGrouping()
-        v.performDeleteBackward()
-        um.endUndoGrouping()
         XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")
+        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "ta")
+        XCTAssertEqual(v.head, rA.globalStart + 2)
+        XCTAssertEqual(v.anchor, v.head)
+        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(Document(blocks: v.currentBlocks())))
         um.undo()
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha", "one undo restores the pre-edit document")
+        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha")
         XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "Beta")
+        um.redo()
+        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")
+        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "ta")
+
+        let vt = canvas()
+        let tA = region(vt, .paragraph(BlockID("ap")))!, tB = region(vt, .paragraph(BlockID("bp")))!
+        vt.selectedGlobalRange = (tA.globalStart + 2, tB.globalStart + 2)
+        vt.commitText("Z")
+        XCTAssertEqual(cellInfo(vt, 0, 0)?.firstText, "AlZ")
+        XCTAssertEqual(cellInfo(vt, 0, 1)?.firstText, "ta")
+
+        let vr = canvas()
+        let rrA = region(vr, .paragraph(BlockID("ap")))!, rrB = region(vr, .paragraph(BlockID("bp")))!
+        vr.replace(globalRange: (rrA.globalStart + 2, rrB.globalStart + 2), withText: "Z")
+        XCTAssertTrue(hasTable(vr))
+        XCTAssertEqual(cellInfo(vr, 0, 0)?.firstText, "AlZ")
+        XCTAssertEqual(cellInfo(vr, 0, 1)?.firstText, "ta")
+
+        let ve = canvas()
+        let eA = region(ve, .paragraph(BlockID("ap")))!, eB = region(ve, .paragraph(BlockID("bp")))!
+        ve.selectedGlobalRange = (eA.globalStart + 2, eB.globalStart + 2)
+        ve.insertNewline(nil)
+        XCTAssertTrue(hasTable(ve))
+        XCTAssertEqual(cellInfo(ve, 0, 0)?.blocks, 2)
+        XCTAssertEqual(cellInfo(ve, 0, 0)?.firstText, "Al")
+        XCTAssertEqual(cellInfo(ve, 0, 1)?.firstText, "ta")
     }
 
-    func test_crossCellDelete_spanMathMatchesCore() {
-        let v = canvas()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        v.anchor = cellA.globalStart + 2; v.head = cellB.globalStart + 2
-        v.performDeleteBackward()
-        let doc = Document(blocks: v.currentBlocks())
-        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(doc))
-    }
-
-    func test_cellToBodyDelete_isDragDirectionIndependent() {
-        func run(swap: Bool) -> (Int, String, String) {
+    func test_cellToBodyEmptyCellsAndMultiRowCrossCellEdits() {
+        func cellToBody(swap: Bool) -> (Int, String, String, Bool) {
             let v = canvas()
-            let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-            let bot = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bot")) }!
-            let p = cellB.globalStart + 2, q = bot.globalStart + 1
-            if swap { v.anchor = q; v.head = p } else { v.anchor = p; v.head = q }
+            let cB = region(v, .paragraph(BlockID("bp")))!, bot = region(v, .paragraph(BlockID("bot")))!
+            let p = cB.globalStart + 2, q = bot.globalStart + 1
+            v.selectedGlobalRange = swap ? (q, p) : (p, q)
             v.performDeleteBackward()
             let botText = v.currentBlocks().compactMap { b -> String? in
                 if case .paragraph(let x) = b { return x.id == BlockID("bot") ? x.text : nil }; return nil
             }.first ?? ""
-            return (v.head, cellInfo(v, 0, 1)?.firstText ?? "", botText)
+            return (v.head, cellInfo(v, 0, 1)?.firstText ?? "", botText, hasTable(v))
         }
-        let forward = run(swap: false)
-        let backward = run(swap: true)
-        XCTAssertEqual(forward.0, backward.0)
-        XCTAssertEqual(forward.1, backward.1)
-        XCTAssertEqual(forward.2, backward.2)
-    }
+        let fwd = cellToBody(swap: false), bwd = cellToBody(swap: true)
+        XCTAssertEqual(fwd.0, bwd.0); XCTAssertEqual(fwd.1, "Be"); XCTAssertEqual(fwd.1, bwd.1)
+        XCTAssertEqual(fwd.2, "ot"); XCTAssertEqual(fwd.2, bwd.2); XCTAssertTrue(fwd.3 && bwd.3)
 
-    // MARK: - Holistic-review fixes (Task 7)
+        let ve1 = canvas(rows: [Row(id: BlockID("r0"), cells: [emptyCell("a"), emptyCell("b")])], surrounding: false)
+        ve1.selectedGlobalRange = (region(ve1, .paragraph(BlockID("ap")))!.globalStart, region(ve1, .paragraph(BlockID("bp")))!.globalStart)
+        ve1.commitText("X")
+        XCTAssertEqual(cellInfo(ve1, 0, 0)?.firstText, "X")
+        XCTAssertEqual(cellInfo(ve1, 0, 1)?.firstText, "")
+        XCTAssertEqual(ve1.anchor, ve1.head)
 
-    func emptyCell(_ id: String) -> Cell {
-        Cell(id: BlockID(id), blocks: [.paragraph(ParagraphBlock(id: BlockID(id + "p"), runs: []))])
-    }
-    /// A 1-row 2-column table whose two cells are EMPTY.
-    func canvasEmptyCells() -> DocumentCanvasView {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-            rows: [Row(id: BlockID("r0"), cells: [emptyCell("a"), emptyCell("b")])]))], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 300); v.layoutSubtreeIfNeeded()
-        return v
-    }
-    /// A 2×2 table: (0,0)"Alpha"(ap) (0,1)"Beta"(bp) / (1,0)"Gamma"(cp) (1,1)"Delta"(dp).
-    func canvas2x2() -> DocumentCanvasView {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-            rows: [
-                Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")]),
-                Row(id: BlockID("r1"), cells: [cell("c", "Gamma"), cell("d", "Delta")]),
-            ]))], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
-        return v
-    }
+        let ve2 = canvas(rows: [Row(id: BlockID("r0"), cells: [emptyCell("a"), emptyCell("b")])], surrounding: false)
+        ve2.selectedGlobalRange = (region(ve2, .paragraph(BlockID("ap")))!.globalStart, region(ve2, .paragraph(BlockID("bp")))!.globalStart)
+        ve2.performDeleteBackward()
+        XCTAssertEqual(ve2.anchor, ve2.head)
+        XCTAssertEqual(cellInfo(ve2, 0, 0)?.blocks, 1)
 
-    // Finding 1: type-over a selection spanning only EMPTY cells must land the char in selFrom's
-    // cell and collapse the selection (was: keystroke dropped + selection stuck).
-    func test_emptyCellsCrossSelection_typeOver_landsInFirstCell_andCollapses() {
-        let v = canvasEmptyCells()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        v.anchor = cellA.globalStart; v.head = cellB.globalStart
-        XCTAssertNotEqual(v.anchor, v.head)        // a real cross-cell selection over empty regions
-        v.commitText("X")
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "X")   // lands in selFrom's cell
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "")
-        XCTAssertEqual(v.anchor, v.head, "selection collapses — not stuck")
-    }
+        let ve3 = canvas(rows: [Row(id: BlockID("r0"), cells: [emptyCell("a"), cell("b", "Beta")])], surrounding: false)
+        ve3.selectedGlobalRange = (region(ve3, .paragraph(BlockID("ap")))!.globalStart, region(ve3, .paragraph(BlockID("bp")))!.globalStart + 2)
+        ve3.commitText("X")
+        XCTAssertEqual(cellInfo(ve3, 0, 0)?.firstText, "X")
+        XCTAssertEqual(cellInfo(ve3, 0, 1)?.firstText, "ta")
 
-    // Finding 1 (delete variant): delete over empty cells collapses the caret, cells survive.
-    func test_emptyCellsCrossSelection_delete_collapses() {
-        let v = canvasEmptyCells()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        v.anchor = cellA.globalStart; v.head = cellB.globalStart
-        v.performDeleteBackward()
-        XCTAssertEqual(v.anchor, v.head, "selection collapses on delete over empty cells")
-        XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 1)
-        XCTAssertEqual(cellInfo(v, 0, 1)?.blocks, 1)
-    }
-
-    // Minor fix: when the FIRST covered region's start cell is empty, type-over lands in selFrom's
-    // cell (not the later non-empty cell).
-    func test_firstRegionEmpty_typeOver_landsInSelFromCell() {
-        let v = DocumentCanvasView()
-        v.setBlocks([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-            rows: [Row(id: BlockID("r0"), cells: [emptyCell("a"), cell("b", "Beta")])]))], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 300); v.layoutSubtreeIfNeeded()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        v.anchor = cellA.globalStart; v.head = cellB.globalStart + 2
-        v.commitText("X")
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "X")    // text lands in selFrom's (empty) cell
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "ta")   // cell B prefix "Be" cleared
-    }
-
-    // Coverage: multi-row cross-cell clear preserves all rows/cells + matches Core span math.
-    func test_multiRowCrossCell_delete_preservesAllRows() {
-        let v = canvas2x2()
-        let a = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!   // (0,0) "Alpha"
-        let d = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("dp")) }!   // (1,1) "Delta"
-        v.anchor = a.globalStart + 2; v.head = d.globalStart + 2
-        v.performDeleteBackward()
-        XCTAssertTrue(hasTable(v))
-        for loc in [(0, 0), (0, 1), (1, 0), (1, 1)] { XCTAssertEqual(cellInfo(v, loc.0, loc.1)?.blocks, 1) }
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")    // start prefix kept
-        XCTAssertEqual(cellInfo(v, 1, 1)?.firstText, "lta")   // end suffix kept
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "")      // middle cleared
-        XCTAssertEqual(cellInfo(v, 1, 0)?.firstText, "")      // middle cleared
-        let doc = Document(blocks: v.currentBlocks())
-        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(doc))
-    }
-
-    // Coverage: redo re-applies a cross-cell delete.
-    func test_crossCellDelete_redoReapplies() {
-        let v = canvas()
-        let um = UndoManager(); um.groupsByEvent = false; v.undoManagerOverride = um
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        um.beginUndoGrouping()
-        v.anchor = cellA.globalStart + 2; v.head = cellB.globalStart + 2
-        v.performDeleteBackward()
-        um.endUndoGrouping()
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")
-        um.undo()
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha")
-        um.redo()
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "ta")
-    }
-
-    // Coverage: Enter over a cross-cell selection clears the touched cells, then splits at the
-    // collapsed caret in selFrom's cell — table survives.
-    func test_enterOverCrossCellSelection_clearsAndSplits() {
-        let v = canvas()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        v.anchor = cellA.globalStart + 2; v.head = cellB.globalStart + 2
-        v.insertNewline(nil)
-        XCTAssertTrue(hasTable(v))
-        XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 2)          // "Al" split into "Al" + ""
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "ta")    // cell B suffix kept, not split
-    }
-
-    // Coverage: plain-text extraction across cells (the copy path).
-    func test_textInRange_acrossCells_concatenates() {
-        let v = canvas()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        let lo = cellA.globalStart + 2, hi = cellB.globalStart + 2
-        XCTAssertEqual(v.text(inGlobalRange: lo, hi), "phaBe")   // "pha" (cell A tail) + "Be" (cell B head)
-    }
-
-    // Finding 2: the replace(_:withText:) witness (autocorrect/dictation/marked-text) over a
-    // cross-cell range must route structure-preservingly — not silently no-op via applyReplace's guard.
-    func test_replaceWitness_crossCellRange_clearsStructurePreserving() {
-        let v = canvas()
-        let cellA = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("ap")) }!
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        let lo = cellA.globalStart + 2, hi = cellB.globalStart + 2
-        v.replace(globalRange: (lo, hi), withText: "Z")
-        XCTAssertTrue(hasTable(v))
-        XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "AlZ")   // text lands in selFrom's cell
-        XCTAssertEqual(cellInfo(v, 0, 1)?.firstText, "ta")    // cell B prefix cleared
+        let v2x2 = canvas(rows: [
+            Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")]),
+            Row(id: BlockID("r1"), cells: [cell("c", "Gamma"), cell("d", "Delta")]),
+        ], surrounding: false)
+        v2x2.selectedGlobalRange = (region(v2x2, .paragraph(BlockID("ap")))!.globalStart + 2, region(v2x2, .paragraph(BlockID("dp")))!.globalStart + 2)
+        v2x2.performDeleteBackward()
+        XCTAssertTrue(hasTable(v2x2))
+        XCTAssertEqual(cellInfo(v2x2, 0, 0)?.firstText, "Al")
+        XCTAssertEqual(cellInfo(v2x2, 0, 1)?.firstText, "")
+        XCTAssertEqual(cellInfo(v2x2, 1, 0)?.firstText, "")
+        XCTAssertEqual(cellInfo(v2x2, 1, 1)?.firstText, "lta")
+        XCTAssertEqual(v2x2.documentSizeValue, DocumentTree.documentSize(Document(blocks: v2x2.currentBlocks())))
     }
 }
-#endif

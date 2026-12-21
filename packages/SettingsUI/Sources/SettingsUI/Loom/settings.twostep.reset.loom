@@ -8,7 +8,8 @@ meta swipeBackUsesDistanceThreshold = true
 
 import ui
 import text
-import twoStep
+import account
+import "./settings.date-format.loom"
 
 state pattern = ""
 state code = ""
@@ -31,7 +32,7 @@ on done() {
     if checking {
         ui.beep()
     } else {
-        if code == "" { ui.shake("code") } else { checking = true; error = ""; twoStep.recover("recovered", code) }
+        if code == "" { ui.shake("code") } else { checking = true; error = ""; account.twoStepRecover("recovered", code) }
     }
     bar = doneBar()
 }
@@ -47,17 +48,17 @@ on recovered(e) {
     bar = doneBar()
 }
 
-on reset() { twoStep.show("settings.twostep", ["mode": "access", "config": notSet()], true, true) }
+on reset() { ui.publish(["settings.twostep", ["mode": "access", "config": notSet()], true, true]) }
 
 on link(url) {
     ui.confirm("resetConfirmed", l10n("TwoStepAuth.ResetSuccess.Header"), l10n("TwoStepAuth.RecoveryEmailResetText"), l10n("TwoStepAuth.Error.HaventEmail.Reset"))
 }
 
-on resetConfirmed() { twoStep.reset("resetDone", false) }
+on resetConfirmed() { account.twoStepReset("resetDone") }
 
 on resetDone(r) {
     if r.result == "done" || r.result == "waiting" { emit("reset") }
-    if r.result == "limit" { ui.toast(r.at > 0 ? l10n("TwoStepAuth.FloodError") + " (" + r.fullDate + ")" : l10n("UnknownError")) }
+    if r.result == "limit" { ui.toast(r.at > 0 ? l10n("TwoStepAuth.FloodError") + " (" + fullDate(r.at, nil, nil) + ")" : l10n("UnknownError")) }
     if r.result == "error" { ui.toast(l10n("UnknownError")) }
 }
 

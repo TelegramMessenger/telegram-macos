@@ -8,11 +8,15 @@ meta analytics = "media_editor.video.tools"
 meta returnKey = "done"
 meta structuralAnimation = 0
 meta widthState = "width"
+meta heightState = "height"
 
 import ui
-import videoTools
 
 state width = 720
+state height = 600
+state previewWidth = 16
+state previewHeight = 9
+state previewRevision = 0
 state tools = [:]
 state tint = ["shadowsColor": "none", "shadowsIntensity": 50, "highlightsColor": "none", "highlightsIntensity": 50]
 state initialTools = [:]
@@ -22,6 +26,22 @@ state original = false
 state hud = ""
 state dragging = ""
 state closing = false
+
+let adjustmentTools = [
+    ["id": "enhance", "min": 0],
+    ["id": "exposure", "min": -100],
+    ["id": "contrast", "min": -100],
+    ["id": "saturation", "min": -100],
+    ["id": "warmth", "min": -100],
+    ["id": "fade", "min": 0],
+    ["id": "highlights", "min": -100],
+    ["id": "shadows", "min": -100],
+    ["id": "vignette", "min": 0]
+]
+let tintSwatches = [
+    "shadows": ["none", "ff4d4d", "f48022", "ffcd00", "81d281", "71c5d6", "0072bc", "662d91"],
+    "highlights": ["none", "ef9286", "eacea2", "f2e17c", "a4edae", "89dce5", "2e8bc8", "cd98e5"]
+]
 
 func toolTitle(id) = l10n([
     "enhance": "EditVideo.Export.Enhance",
@@ -35,21 +55,42 @@ func toolTitle(id) = l10n([
     "vignette": "EditVideo.Export.Vignette"
 ][id])
 
+func toolValueText(value) {
+    let amount = value == true ? 1 : (parseInt(value) ?? 0)
+    return amount == 0 ? "" : (amount > 0 ? "+" : "") + fixed(amount / 100, 2)
+}
+
 func rowWidth() = min(width - 32, 440)
 func panelWidth() = min(width - 32, 560)
+func previewScale() = min(max(1, width - 48) / max(1, previewWidth), max(1, height - 338) / max(1, previewHeight))
+func previewW() = floor(previewWidth * previewScale())
+func previewH() = floor(previewHeight * previewScale())
+func previewImage() = "videoTools:preview:\(previewRevision)" + (original ? ":original" : "")
 func changed() = tools != initialTools || tint != initialTint
 func sliderValue(v, lo, hi) = lo < 0 && abs(v) < (hi - lo) * 0.02 ? 0 : round(v)
+
+on appear() {
+    if initialTint == nil {
+        initialTools = tools
+        initialTint = tint
+    }
+}
+
+func renderPreview() {
+    previewRevision += 1
+    ui.publish(["tools": tools, "tint": tint, "original": original])
+}
 
 on preview(value) {
     original = value
     hud = value ? l10n("EditVideo.ToolsController.Original") : ""
-    videoTools.render(tools, tint, original)
+    renderPreview()
 }
 
 on slide(id, title, value) {
     if tools[id] != value {
         tools[id] = value
-        videoTools.render(tools, tint, original)
+        renderPreview()
     }
     hud = dragging == id ? title + "  " + "\(value)" : ""
 }
@@ -64,15 +105,31 @@ on scrub(id, phase) {
     }
 }
 
+on adjustChange(id, value) {
+    let key = substring(id, 7)
+    if tab == "tools" {
+        let tool = first(adjustmentTools, t => t.id == key)
+        emit("slide", key, toolTitle(key), sliderValue(value, tool.min, 100))
+    } else {
+        emit("tintSlide", key, round(value))
+    }
+}
+
+on adjustScrub(id, phase) {
+    if tab == "tools" {
+        emit("scrub", substring(id, 7), phase)
+    }
+}
+
 on tintColor(section, id) {
     tint[section + "Color"] = id
-    videoTools.render(tools, tint, original)
+    renderPreview()
 }
 
 on tintSlide(section, value) {
     if tint[section + "Intensity"] != value {
         tint[section + "Intensity"] = value
-        videoTools.render(tools, tint, original)
+        renderPreview()
     }
 }
 
@@ -103,15 +160,13 @@ on close() {
 }
 
 component ToolsGlassIcon(id, image, label) {
-    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
-        .glass(radius: 999, appearance: "dark", interactive: true)
+    CanvasAction(variant: .overlay, image: image)
         .id(id)
         .accessibility(label, role: "button")
 }
 
-component ToolsRoundIcon(id, image, label, fill, opacity = 1) {
-    ImageButton(image: image, width: 40, height: 40, radius: 20, scale: 1.03, hardImage: true)
-        .background(fill, opacity: opacity)
+component ToolsRoundIcon(id, image, label, kind) {
+    CanvasAction(variant: .tool, image: image, kind: kind)
         .id(id)
         .accessibility(label, role: "button")
 }
@@ -119,22 +174,18 @@ component ToolsRoundIcon(id, image, label, fill, opacity = 1) {
 component ToolRow(tool, title, value) {
     ZStack(alignment: .topLeading) {
         HStack(spacing: 0) {
-            Text(title).font(size: 13, weight: .bold).color(value == 0 ? "#ffffff80" : "#ffffff").lineLimit(1)
+            Label(text: title, role: "textHeavy", tone: value == 0 ? "onColorFaint" : "onColor").lineLimit(1)
             Spacer()
-            Text(videoTools.valueText(value, tool.max)).font(size: 13, weight: .bold).color(.accent).lineLimit(1)
+            Label(text: toolValueText(value), role: "textHeavy", tone: "accent").lineLimit(1).id("value." + tool.id)
         }
             .fillWidth()
             .margin(leading: 21, top: 4, trailing: 21)
-        Slider(value, min: tool.min, max: tool.max, knob: 17, origin: tool.min < 0 ? 0 : nil)
-            .tint("#ffffffcc")
-            .background("#ffffff40")
+        AdjustSlider(id: "slider." + tool.id, value: value, min: tool.min, origin: tool.min < 0 ? 0 : nil)
             .fillWidth()
             .frame(height: 26)
             .margin(leading: 14, top: 19, trailing: 14)
             .id("slider." + tool.id)
             .accessibility(title)
-            .onChange { emit("slide", tool.id, title, sliderValue(newValue, tool.min, tool.max)) }
-            .onScrub { emit("scrub", tool.id, phase) }
     }
         .fillWidth()
         .frame(height: 46)
@@ -143,29 +194,23 @@ component ToolRow(tool, title, value) {
 
 component TintSection(section, title) {
     ZStack(alignment: .topLeading) {
-        Text(title).font(size: 13, weight: .bold).color("#ffffff").lineLimit(1).margin(leading: 21, top: 4)
+        Label(text: title, role: "textHeavy", tone: "onColor").lineLimit(1).margin(leading: 21, top: 4)
         HStack(spacing: 0) {
-            for swatch, i in videoTools.swatches(section) key swatch.id {
+            for swatch, i in slice(tintSwatches[section], 0, 8) key swatch {
+                let color = swatch == "none" ? "#00000000" : "#" + swatch
                 if i > 0 {
                     Spacer()
                 }
-                Rect()
-                    .frame(width: 26, height: 26)
-                    .color(swatch.color)
-                    .cornerRadius(13)
-                    .borderWidth(2)
-                    .borderColor(tint[section + "Color"] == swatch.id ? "#ffffff" : (swatch.id == "none" ? "#ffffff99" : "#ffffff00"))
+                CanvasSwatch(color: swatch == "none" ? "none" : color, selected: tint[section + "Color"] == swatch)
                     .pressScale(1.03)
-                    .id(section + "." + swatch.id)
-                    .accessibility(swatch.id == "none" ? l10n("VoiceOver.Common.Clear") : l10n("VoiceOver.Common.Color") + " " + upper(swatch.color), role: "button")
-                    .onTap { emit("tintColor", section, swatch.id) }
+                    .id(section + "." + swatch)
+                    .accessibility(swatch == "none" ? l10n("VoiceOver.Common.Clear") : l10n("VoiceOver.Common.Color") + " " + upper(color), role: "button")
+                    .onTap { emit("tintColor", section, swatch) }
             }
         }
             .fillWidth()
             .margin(leading: 21, top: 26, trailing: 21)
-        Slider(tint[section + "Intensity"], min: 0, max: 100, knob: 17)
-            .tint("#ffffffcc")
-            .background("#ffffff40")
+        AdjustSlider(id: "slider." + section, value: tint[section + "Intensity"])
             .opacity(tint[section + "Color"] == "none" ? 0.3 : 1)
             .disabled(tint[section + "Color"] == "none")
             .fillWidth()
@@ -173,7 +218,6 @@ component TintSection(section, title) {
             .margin(leading: 14, top: 60, trailing: 14)
             .id("slider." + section)
             .accessibility(title)
-            .onChange { emit("tintSlide", section, round(newValue)) }
     }
         .fillWidth()
         .frame(height: 92)
@@ -181,19 +225,26 @@ component TintSection(section, title) {
 
 ZStack(alignment: .top) {
     VStack(spacing: 0, alignment: .center) {
-        Media(original ? "videoTools:preview:original" : "videoTools:preview")
+        ZStack {
+            Picture(name: previewImage())
+                .contentMode("stretch")
+                .frame(width: previewW(), height: previewH())
+                .id("preview")
+                .accessibility(l10n(original ? "EditVideo.ToolsController.ShowEdited" : "EditVideo.ToolsController.ShowOriginal"), role: "button")
+                .onPress { emit("preview", pressed) }
+                .onAccessibilityPress { emit("preview", !original) }
+        }
             .fillWidth()
             .grow()
             .margin(leading: 24, top: 24, trailing: 24, bottom: 24)
-            .id("preview")
-            .onChange { emit("preview", newValue) }
 
+        MediaPlate(kind: "strong", radius: 12) {
         ZStack(alignment: .top) {
             if tab == "tools" {
                 //TODOLOOM(S-293) legacy fades each row by the square of its visible fraction while the list scrolls
                 ScrollView(.vertical) {
                     VStack(spacing: 6) {
-                        for tool in videoTools.tools() key tool.id {
+                        for tool in adjustmentTools key tool.id {
                             ToolRow(tool: tool, title: toolTitle(tool.id), value: tools[tool.id] ?? 0)
                         }
                     }
@@ -214,24 +265,23 @@ ZStack(alignment: .top) {
             }
         }
             .frame(width: panelWidth(), height: 218)
-            .background("#00000099")
-            .cornerRadius(12)
+        }
             .clip()
 
         ZStack {
             HStack(spacing: 0) {
-                ToolsRoundIcon(id: "cancel", image: "canvas:close", label: l10n("VoiceOver.Common.Cancel"), fill: "#ffffff", opacity: 0.15)
+                ToolsRoundIcon(id: "cancel", image: "glyph:close", label: l10n("VoiceOver.Common.Cancel"), kind: "cancel")
                     .onTap { emit("cancel") }
                 Spacer()
-                ToolsRoundIcon(id: "done", image: "canvas:check", label: l10n("VoiceOver.Common.Done"), fill: "accent")
+                ToolsRoundIcon(id: "done", image: "glyph:check", label: l10n("VoiceOver.Common.Done"), kind: "done")
                     .onTap { emit("done") }
             }
                 .frame(width: rowWidth(), height: 40)
 
             HStack(spacing: 10) {
-                ToolsGlassIcon(id: "tab.tools", image: tab == "tools" ? "canvas:videoTools:on" : "canvas:videoTools", label: l10n("EditVideo.ToolsController.Tools"))
+                ToolsGlassIcon(id: "tab.tools", image: tab == "tools" ? "theme:Icon_EditVideoTools:#2ea6ff" : "theme:Icon_EditVideoTools:white", label: l10n("EditVideo.ToolsController.Tools"))
                     .onTap { tab = "tools" }
-                ToolsGlassIcon(id: "tab.tint", image: tab == "tint" ? "canvas:videoTint:on" : "canvas:videoTint", label: l10n("EditVideo.ToolsController.Tint"))
+                ToolsGlassIcon(id: "tab.tint", image: tab == "tint" ? "theme:Icon_EditVideoTint:#2ea6ff" : "theme:Icon_EditVideoTint:white", label: l10n("EditVideo.ToolsController.Tint"))
                     .onTap { tab = "tint" }
             }
                 .frame(height: 40)
@@ -243,15 +293,13 @@ ZStack(alignment: .top) {
         .fillHeight()
 
     if hud != "" {
-        Text(hud)
-            .font(size: 14, weight: .medium)
-            .color("#ffffff")
-            .lineLimit(1)
-            .textAlign(.center)
-            .padding(h: 12)
-            .frame(height: 30)
-            .background("#000000e6")
-            .cornerRadius(6)
+        MediaPlate(kind: "solid", radius: 6) {
+            Label(text: hud, role: .title, tone: .onColor)
+                .lineLimit(1)
+                .textAlign(.center)
+                .padding(h: 12)
+                .frame(height: 30)
+        }
             .margin(top: 15)
             .id("hud")
             .zIndex(1)

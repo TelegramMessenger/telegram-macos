@@ -1,0 +1,20 @@
+test "standalone rows stack 46 pt apart and open the group" {
+    expect(element("102").frame.y - element("101").frame.y == 46)
+    tap("102")
+    expectCall("ui.publish", args: ["102"])
+}
+
+test "embedded rows open the group" {
+    scenario("embedded")
+    expect(!call("usesDirectory", []) || element("101").frame.y == 2)
+    expect(element("103").frame.y - element("102").frame.y == (call("usesDirectory", []) ? 57 : 46))
+    tap("101")
+    expectCall("ui.publish", args: ["101"])
+}
+
+test "themed rows open the group" {
+    scenario("themed")
+    expect(element("102").frame.y - element("101").frame.y == (call("usesDirectory", []) ? 57 : 46))
+    tap("102")
+    expectCall("ui.publish", args: ["102"])
+}

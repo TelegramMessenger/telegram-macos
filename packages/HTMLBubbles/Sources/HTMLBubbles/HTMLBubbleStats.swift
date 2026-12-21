@@ -1,33 +1,7 @@
-import Cocoa
+import QuartzCore
 import Darwin
+import LoomCore
 import WidgetSandbox
-
-final class HTMLRenderStats {
-    struct Snapshot {
-        let cpuNanoseconds: UInt64
-        let renders: Int
-        let lastMilliseconds: Double
-    }
-
-    private let lock = NSLock()
-    private var cpuNanoseconds: UInt64 = 0
-    private var renders = 0
-    private var lastMilliseconds: Double = 0
-
-    func record(cpuNanoseconds: UInt64) {
-        lock.lock()
-        self.cpuNanoseconds += cpuNanoseconds
-        renders += 1
-        lastMilliseconds = Double(cpuNanoseconds) / 1_000_000
-        lock.unlock()
-    }
-
-    var snapshot: Snapshot {
-        lock.lock()
-        defer { lock.unlock() }
-        return Snapshot(cpuNanoseconds: cpuNanoseconds, renders: renders, lastMilliseconds: lastMilliseconds)
-    }
-}
 
 enum HTMLProcessUsage {
     static func appCPUSeconds() -> Double {
@@ -37,14 +11,17 @@ enum HTMLProcessUsage {
     }
 
     static func appFootprint() -> UInt64 {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
+        let wordSize = MemoryLayout<integer_t>.size
+        guard let offset = MemoryLayout<task_vm_info_data_t>.offset(of: \.phys_footprint) else {
+            return 0
         }
-        return result == KERN_SUCCESS ? info.phys_footprint : 0
+        let index = offset / wordSize
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / wordSize)
+        var words = [integer_t](repeating: 0, count: Int(count))
+        guard task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), &words, &count) == KERN_SUCCESS, Int(count) > index + 1 else {
+            return 0
+        }
+        return UInt64(UInt32(bitPattern: words[index + 1])) << 32 | UInt64(UInt32(bitPattern: words[index]))
     }
 
     private static func seconds(_ time: timeval) -> Double {
@@ -53,14 +30,6 @@ enum HTMLProcessUsage {
 }
 
 final class HTMLBubbleStatsOverlay {
-    private struct Sample {
-        let time: Double
-        let app: Double
-        let render: HTMLRenderStats.Snapshot
-        let sandbox: Double
-        let rendererSeconds: Double?
-    }
-
     static var isEnabled: Bool {
         get {
             return UserDefaults.standard.bool(forKey: "HTMLBubbleLiveStats")
@@ -77,24 +46,14 @@ final class HTMLBubbleStatsOverlay {
 
     static let didChangeNotification = Notification.Name("HTMLBubbleStatsOverlayDidChange")
 
-    static let lineHeight: CGFloat = 13
-    static let gap: CGFloat = 4
-    static let padding: CGFloat = 4
-
-    static func lineCount(_ state: HTMLBubbleState) -> Int {
-        return 4
-    }
-
-    struct SourceSize: Equatable {
+    struct SourceSize {
         let total: Int
-        let images: Int
         let zlibTotal: Int
         let zlibImages: Int
     }
 
     static func sourceSize(_ html: String) -> SourceSize {
         let bytes = Array(html.utf8)
-        var images = 0
         var imageBytes: [UInt8] = []
         var index = 0
         let dataImage = Array("data:image/".utf8)
@@ -119,7 +78,6 @@ final class HTMLBubbleStatsOverlay {
                 while end < bytes.count, !(bytes[end] == 0x22 || bytes[end] == 0x27 || bytes[end] == 0x29 || bytes[end] == 0x3C || bytes[end] == 0x20 || bytes[end] == 0x0A || bytes[end] == 0x0D || bytes[end] == 0x09) {
                     end += 1
                 }
-                images += end - index
                 imageBytes.append(contentsOf: bytes[index ..< end])
                 index = end
             } else if matches(svgOpen, at: index), index + svgOpen.count < bytes.count, bytes[index + svgOpen.count] == 0x20 || bytes[index + svgOpen.count] == 0x3E || bytes[index + svgOpen.count] == 0x0A || bytes[index + svgOpen.count] == 0x09 {
@@ -128,91 +86,28 @@ final class HTMLBubbleStatsOverlay {
                     end += 1
                 }
                 end = min(bytes.count, end + svgClose.count)
-                images += end - index
                 imageBytes.append(contentsOf: bytes[index ..< end])
                 index = end
             } else {
                 index += 1
             }
         }
-        return SourceSize(total: bytes.count, images: images, zlibTotal: HTMLWidgetPayload.compressedSize(bytes), zlibImages: HTMLWidgetPayload.compressedSize(imageBytes))
-    }
-
-    static func kilobytes(_ bytes: Int) -> String {
-        let value = Double(bytes) / 1024
-        return value < 10 ? String(format: "%.1f KB", value) : String(format: "%.0f KB", value)
-    }
-
-    static func sizeLine(_ size: SourceSize) -> String {
-        let share = size.zlibTotal > 0 ? min(100, Double(size.zlibImages) / Double(size.zlibTotal) * 100) : 0
-        return "zlib \(kilobytes(size.zlibTotal)) (raw \(kilobytes(size.total))) · images \(kilobytes(size.zlibImages)) (\(String(format: "%.0f%%", share)))"
+        return SourceSize(total: bytes.count, zlibTotal: HTMLWidgetPayload.compressedSize(bytes), zlibImages: HTMLWidgetPayload.compressedSize(imageBytes))
     }
 
     static func reservedHeight(_ state: HTMLBubbleState) -> CGFloat {
-        guard isEnabled(for: state) else {
-            return 0
-        }
-        return gap + padding * 2 + CGFloat(lineCount(state)) * lineHeight
+        isEnabled(for: state) ? HTMLBubbleView.statsHeight : 0
     }
 
-    let layer = CALayer()
-    private let textLayer = CATextLayer()
-    private var previous: Sample?
     private var cachedSize: (version: Int, size: SourceSize)?
 
-    init() {
-        layer.backgroundColor = NSColor.black.withAlphaComponent(0.8).cgColor
-        layer.cornerRadius = 6
-        layer.zPosition = 10
-        layer.isHidden = true
-        textLayer.isWrapped = false
-        layer.addSublayer(textLayer)
-    }
-
     func reset() {
-        previous = nil
-        if !layer.isHidden {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer.isHidden = true
-            CATransaction.commit()
-        }
+        cachedSize = nil
     }
 
-    func update(state: HTMLBubbleState, bitmapBytes: Int, bounds: CGRect, scale: CGFloat) {
-        let render = state.renderStats.snapshot
+    func sample(_ state: HTMLBubbleState) -> Value {
         let sandbox = state.twidgetSandboxStats
         let renderer = state.twidgetRendererStats
-        let sample = Sample(time: CACurrentMediaTime(), app: HTMLProcessUsage.appCPUSeconds(), render: render, sandbox: sandbox?.jsMs ?? 0, rendererSeconds: renderer.map { ($0.update + $0.draw) / 1000 })
-        defer {
-            previous = sample
-        }
-        guard let previous = previous, sample.time - previous.time > 0.2 else {
-            return
-        }
-        let elapsed = sample.time - previous.time
-        let percent: (Double) -> String = { String(format: "%.1f%%", $0 / elapsed * 100) }
-        let megabytes: (UInt64) -> String = { String(format: "%.0f MB", Double($0) / 1_048_576) }
-        var lines: [String] = []
-        if state.engine.usesWidgetSandbox {
-            var line = "\(state.engine.title)  Nova \(percent((sample.sandbox - previous.sandbox) / 1000))"
-            if let sandbox = sandbox {
-                line += " · heap \(megabytes(UInt64(sandbox.memoryBytes)))"
-            }
-            lines.append(line)
-            if state.engine == .webKit {
-                lines.append("WebKit pool \(RendererPool.shared.count) ready · \(RendererPool.shared.recycled) reused")
-            }
-            if let renderer = renderer, let now = sample.rendererSeconds, let before = previous.rendererSeconds {
-                lines.append("litehtml \(percent(now - before)) · \(renderer.composited) layers")
-            }
-        } else {
-            let renders = sample.render.renders - previous.render.renders
-            let cpu = Double(sample.render.cpuNanoseconds - previous.render.cpuNanoseconds) / 1_000_000_000
-            let perFrame = renders > 0 ? cpu * 1000 / Double(renders) : sample.render.lastMilliseconds
-            lines.append(String(format: "%@  %.2f ms × %.0f/s = %@", state.engine.title, perFrame, Double(renders) / elapsed, percent(cpu)))
-            lines.append("bitmaps \(String(format: "%.1f MB", Double(bitmapBytes) / 1_048_576))")
-        }
         let sourceSize: SourceSize
         if let cachedSize = cachedSize, cachedSize.version == state.contentVersion {
             sourceSize = cachedSize.size
@@ -220,24 +115,19 @@ final class HTMLBubbleStatsOverlay {
             sourceSize = HTMLBubbleStatsOverlay.sourceSize(state.source)
             cachedSize = (state.contentVersion, sourceSize)
         }
-        lines.append(HTMLBubbleStatsOverlay.sizeLine(sourceSize))
-        let scope = state.engine == .webKit ? "App only (excludes WebKit)" : "App"
-        lines.append("\(scope) \(percent(sample.app - previous.app)) · \(megabytes(HTMLProcessUsage.appFootprint()))")
-        let text = NSAttributedString(string: lines.joined(separator: "\n"), attributes: [
-            .font: NSFont.digits(10, weight: .medium),
-            .foregroundColor: NSColor.white
+        return .record([
+            "time": .double(CACurrentMediaTime()),
+            "cpu": .double(HTMLProcessUsage.appCPUSeconds()),
+            "memory": .double(Double(HTMLProcessUsage.appFootprint())),
+            "js": .double(sandbox?.jsMs ?? 0),
+            "heap": sandbox.map { .int($0.memoryBytes) } ?? .null,
+            "pool": .int(RendererPool.shared.count),
+            "recycled": .int(RendererPool.shared.recycled),
+            "render": renderer.map { .double($0.update + $0.draw) } ?? .null,
+            "layers": .int(renderer?.composited ?? 0),
+            "zlib": .int(sourceSize.zlibTotal),
+            "raw": .int(sourceSize.total),
+            "images": .int(sourceSize.zlibImages)
         ])
-        let size = text.size()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        textLayer.string = text
-        textLayer.contentsScale = scale
-        textLayer.frame = CGRect(x: 6, y: 4, width: ceil(size.width), height: ceil(size.height))
-        let width = ceil(size.width) + 12
-        let reserved = HTMLBubbleStatsOverlay.reservedHeight(state)
-        let height = min(ceil(size.height) + HTMLBubbleStatsOverlay.padding * 2, max(0, reserved - HTMLBubbleStatsOverlay.gap))
-        layer.frame = CGRect(x: 0, y: max(0, bounds.height - reserved + HTMLBubbleStatsOverlay.gap), width: min(width, bounds.width), height: height)
-        layer.isHidden = false
-        CATransaction.commit()
     }
 }

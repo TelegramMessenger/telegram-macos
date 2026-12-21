@@ -1,0 +1,7 @@
+meta artwork = "MediaPreviewBitmap"
+
+state width = 0
+state height = 0
+state coarse = false
+
+MediaPreviewBitmap(width: width, height: height, coarse: coarse)

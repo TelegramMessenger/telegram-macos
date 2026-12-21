@@ -1,0 +1,26 @@
+import telegram
+
+state context = [:]
+state chats = nil from telegram.chats.list(folder: "root", count: 30)
+state rows = []
+
+on change(name) {
+    if name == "chats" { withAnimation(0.2) { rows = filter(chats.items ?? [], c => c.unreadCount > 0) } }
+}
+
+Screen {
+    SectionGap()
+    Header(text: "{{TITLE}}").id("title")
+    if count(rows) == 0 {
+        EmptyState(text: "Nothing here right now").frame(height: 200).transition(.fade).id("empty")
+    } else {
+        Card {
+            for row, i in slice(rows, 0, 50) key row.id {
+                VStack(spacing: 0) {
+                    if i > 0 { RowSeparator(inset: 46) }
+                    PeerRow(id: "row:\(row.id)", avatar: row.peerId, title: row.title ?? "Chat", status: "\(row.unreadCount) unread", statusColor: "accent")
+                }.transition("fade")
+            }
+        }.transition(.fade)
+    }
+}

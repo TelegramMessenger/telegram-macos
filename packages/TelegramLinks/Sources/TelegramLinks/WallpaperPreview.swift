@@ -1,5 +1,5 @@
-import AppKit
 import Colors
+import AppKit
 import TelegramCore
 
 public enum WallpaperPreview {

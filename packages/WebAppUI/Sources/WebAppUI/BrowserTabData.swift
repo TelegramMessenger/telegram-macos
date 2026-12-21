@@ -1,28 +1,25 @@
-import AppAnalytics
-import Cocoa
 import Foundation
-import IdentifiedEquatable
-import Localization
+import Strings
 import LockdownMode
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramTheme
 import TelegramUtils
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 import WebKit
 
 public protocol BrowserPage {
     var findWebView: WKWebView? { get }
-    func contextMenu() -> ContextMenu
+    func menuItems() -> Value
+    func menuPick(_ id: Value)
     func backButtonPressed()
     func reloadPage()
     func cancelPendingInvoices()
     func cancelPendingPageActions()
     func fullscreenChanged(_ isFullscreen: Bool)
     var externalState: Signal<WebpageModalState, NoError> { get }
-
     func add(_ tab: BrowserTabData.Data) -> Bool
 }
 
@@ -33,12 +30,9 @@ public extension BrowserPage {
     func fullscreenChanged(_ isFullscreen: Bool) {}
 }
 
-public struct BrowserTabData: ValueComparable, Identifiable {
-
+public struct BrowserTabData: ValueComparable {
     public enum LoadingState: Equatable {
-        case none
-        case loading
-        case error(RequestWebViewError)
+        case none, loading, error(RequestWebViewError)
     }
 
     public enum Unique: Hashable {
@@ -59,13 +53,7 @@ public struct BrowserTabData: ValueComparable, Identifiable {
 
         public var peer: EnginePeer? {
             switch self {
-            case .mainapp(let bot, _):
-                return bot
-            case .webapp(let bot, _, _, _, _, _, _, _):
-                return bot
-            case .simple(let bot, _, _, _):
-                return bot
-            case let .straight(bot, _, _, _):
+            case let .mainapp(bot, _), let .webapp(bot, _, _, _, _, _, _, _), let .simple(bot, _, _, _), let .straight(bot, _, _, _):
                 return bot
             case .tonsite, .instantView, .game:
                 return nil
@@ -74,69 +62,37 @@ public struct BrowserTabData: ValueComparable, Identifiable {
 
         public var canBeRecent: Bool {
             switch self {
-            case .mainapp:
-                return true
-            case let .webapp(_, _, _, _, _, _, _, fromMenu):
-                return fromMenu
-            case .instantView, .game, .tonsite:
-                return true
-            default:
-                return false
+            case .mainapp, .instantView, .game, .tonsite: return true
+            case let .webapp(_, _, _, _, _, _, _, fromMenu): return fromMenu
+            default: return false
             }
         }
 
         public var newUniqueId: Unique {
             switch self {
-            case let .mainapp(bot, _):
-                return .webapp(bot.id.toInt64())
-            case let .webapp(bot, _, _, _, _, _, _, fromMenu):
-                if fromMenu {
-                    return .webapp(bot.id.toInt64())
-                } else {
-                    return .webapp(arc4random64())
-                }
+            case let .mainapp(bot, _): return .webapp(bot.id.toInt64())
+            case let .webapp(bot, _, _, _, _, _, _, fromMenu): return .webapp(fromMenu ? bot.id.toInt64() : arc4random64())
             case let .simple(bot, _, _, source):
-                switch source {
-                case .generic:
-                    return .webapp(arc4random64())
-                case .inline, .settings:
-                    return .webapp(bot.id.toInt64())
-                }
-            case .straight:
-                return .webapp(arc4random64())
-            case let .tonsite(url):
-                return .url(url)
-            case let .instantView(_, webPage, _):
-                return .instantView(webPage.webpageId)
-            case let .game(_, _, messageId):
-                return .game(messageId)
+                if case .generic = source { return .webapp(arc4random64()) }
+                return .webapp(bot.id.toInt64())
+            case .straight: return .webapp(arc4random64())
+            case let .tonsite(url): return .url(url)
+            case let .instantView(_, webPage, _): return .instantView(webPage.webpageId)
+            case let .game(_, _, messageId): return .game(messageId)
             }
         }
     }
 
-    public var titleText: String {
-        contentTitle ?? L.webBrowser.instantView
-    }
+    public var titleText: String { contentTitle ?? L.webBrowser.instantView }
 
     var contentTitle: String? {
         switch data {
-        case let .mainapp(peer, _):
-            return peer._asPeer().displayTitle
-        case let .simple(peer, _, _, _):
-            return peer._asPeer().displayTitle
-        case let .webapp(peer, _, _, _, _, _, _, _):
+        case let .mainapp(peer, _), let .simple(peer, _, _, _), let .webapp(peer, _, _, _, _, _, _, _):
             return peer._asPeer().displayTitle
         case let .straight(_, _, title, _):
             return title
         case let .tonsite(url):
-            if let title = external?.title {
-                return title
-            }
-            if let parsedUrl = URL(string: url) {
-                return parsedUrl.host ?? ""
-            } else {
-                return url
-            }
+            return external?.title ?? URL(string: url)?.host ?? (URL(string: url) == nil ? url : "")
         case .instantView:
             return external?.title
         case .game:
@@ -148,67 +104,27 @@ public struct BrowserTabData: ValueComparable, Identifiable {
     public let unique: Unique
     public let data: Data
     public var loadingState: LoadingState = .none
-
-    public var isLoading: Bool {
-        if let external, external.isLoading {
-            return true
-        } else {
-            switch self.loadingState {
-            case .loading:
-                return true
-            default:
-                return false
-            }
-        }
-    }
-
     public var external: WebpageModalState? = nil
     public var selected: Bool
-    public var tabColor: NSColor = .black
 
-    public var textColor: NSColor {
-        return tabColor.lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
-    }
+    public func isValueLess(than rhs: BrowserTabData) -> Bool { index < rhs.index }
+    public var peer: EnginePeer? { external?.peer ?? data.peer }
 
-    public var stableId: AnyHashable {
-        return self.unique
-    }
-
-    public func isValueLess(than rhs: BrowserTabData) -> Bool {
-        return self.index < rhs.index
-    }
-
-    public var peer: EnginePeer? {
-        return external?.peer ?? self.data.peer
-    }
-
-    public init(index: Int, unique: Unique, data: Data, loadingState: LoadingState = .none, external: WebpageModalState? = nil, selected: Bool, tabColor: NSColor = .black) {
-        self.index = index
-        self.unique = unique
-        self.data = data
-        self.loadingState = loadingState
-        self.external = external
-        self.selected = selected
-        self.tabColor = tabColor
+    public init(index: Int, unique: Unique, data: Data, loadingState: LoadingState = .none, external: WebpageModalState? = nil, selected: Bool) {
+        self.index = index; self.unique = unique; self.data = data; self.loadingState = loadingState
+        self.external = external; self.selected = selected
     }
 }
 
-public final class BrowserLinkManager {
+final class BrowserLinkManager {
     public weak var window: Window?
     public let context: any AccountContextProtocol
-    public let unique: BrowserTabData.Unique
+    let unique: BrowserTabData.Unique
     private weak var session: WebappBrowserSession?
     private let analyticsOrigin: BrowserAnalyticsOrigin?
 
     init(context: any AccountContextProtocol, window: Window?, unique: BrowserTabData.Unique, session: WebappBrowserSession?, analyticsOrigin: BrowserAnalyticsOrigin?) {
-        self.window = window
-        self.context = context
-        self.unique = unique
-        self.session = session
-        self.analyticsOrigin = analyticsOrigin
-    }
-
-    public func back() {
+        self.window = window; self.context = context; self.unique = unique; self.session = session; self.analyticsOrigin = analyticsOrigin
     }
 
     public func close(confirm: Bool) {
@@ -223,7 +139,7 @@ public final class BrowserLinkManager {
         }
     }
 
-    public func getExternal() -> WebpageModalState? {
-        return session?.externalState(for: unique)
+    func getExternal() -> WebpageModalState? {
+        session?.externalState(for: unique)
     }
 }

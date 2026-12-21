@@ -1,0 +1,7 @@
+{
+  "state": {"name": "Claude Code", "replacing": false, "ready": true},
+  "scenarios": {
+    "waiting": {"state": {"ready": false}},
+    "replacing": {"state": {"name": "Codex", "replacing": true}}
+  }
+}

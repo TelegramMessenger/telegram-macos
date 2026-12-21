@@ -4,128 +4,53 @@ import TelegramCore
 @testable import InAppSettings
 
 final class NativeChatListFilterBadgeTests: XCTestCase {
-    private func userId(_ id: Int64) -> EnginePeer.Id {
-        return EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(id))
-    }
-
-    private func secretChatId(_ id: Int64) -> EnginePeer.Id {
-        return EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: EnginePeer.Id.Id._internalFromInt64Value(id))
-    }
+    private func userId(_ id: Int64) -> EnginePeer.Id { .init(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
+    private func secretChatId(_ id: Int64) -> EnginePeer.Id { .init(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(id)) }
+    private var forumId: EnginePeer.Id { .init(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(100)) }
 
     private func folder(categories: ChatListFilterPeerCategories = [], excludeMuted: Bool = false, excludeArchived: Bool = false, include: [EnginePeer.Id] = [], pinned: [EnginePeer.Id] = [], exclude: [EnginePeer.Id] = []) -> ChatListFilterData {
         var includePeers = ChatListFilterIncludePeers()
-        for peerId in include {
-            let _ = includePeers.addPeer(peerId)
-        }
-        for peerId in pinned.reversed() {
-            let _ = includePeers.addPinnedPeer(peerId)
-        }
+        for id in include { _ = includePeers.addPeer(id) }
+        for id in pinned.reversed() { _ = includePeers.addPinnedPeer(id) }
         return ChatListFilterData(isShared: false, hasSharedLinks: false, categories: categories, excludeMuted: excludeMuted, excludeRead: false, excludeArchived: excludeArchived, includePeers: includePeers, excludePeers: exclude, color: nil)
     }
 
-    private func unread(_ tag: EnginePeerSummaryCounterTags, groupId: EnginePeerGroupId = .root, isMuted: Bool = false) -> ChatListFilterBadgeChat {
-        return ChatListFilterBadgeChat(tag: tag, groupId: groupId, isMuted: isMuted)
+    private func unread(_ tag: EnginePeerSummaryCounterTags, groupId: EnginePeerGroupId = .root, isMuted: Bool = false, isUnreadInGroupTotals: Bool = true) -> ChatListFilterBadgeChat {
+        ChatListFilterBadgeChat(tag: tag, groupId: groupId, isMuted: isMuted, isUnreadInGroupTotals: isUnreadInGroupTotals)
     }
 
-    private var secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]] {
-        return [self.userId(1): [self.secretChatId(10)]]
-    }
-
-    private var userIdBySecretChatId: [EnginePeer.Id: EnginePeer.Id] {
-        return [self.secretChatId(10): self.userId(1)]
-    }
-
-    private func correction(_ data: ChatListFilterData, _ unreadChats: [EnginePeer.Id: ChatListFilterBadgeChat]) -> [Int] {
-        let value = chatListFilterBadgeCorrection(data: data, unreadChats: unreadChats, secretChatsByUserId: self.secretChatsByUserId, userIdBySecretChatId: self.userIdBySecretChatId)
-        return [value.count, value.unmuted]
-    }
-
-
-    func testAPinnedChatIsCountedOnce() {
-        let data = self.folder(include: [self.userId(2)], pinned: [self.userId(1)])
-        XCTAssertEqual(data.includePeers.peers, [self.userId(1), self.userId(2)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact)]), [1, 1])
-    }
-
-    func testAPinnedArchivedChatCountsInAFolderThatExcludesArchived() {
-        let data = self.folder(excludeArchived: true, pinned: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact, groupId: Namespaces.PeerGroup.archive)]), [1, 1])
-    }
-
-    func testAPinnedSecretChatOfAnExcludedUserIsNotSubtracted() {
-        let data = self.folder(categories: [.nonContacts], pinned: [self.secretChatId(10)], exclude: [self.userId(1)])
-        XCTAssertEqual(data.includePeers.peers, [])
-        XCTAssertEqual(self.correction(data, [self.secretChatId(10): self.unread(.nonContact)]), [0, 0])
-    }
-
-    func testAPinnedSecretChatOfAnExcludedUserOutsideTheCategoriesIsAdded() {
-        let data = self.folder(pinned: [self.secretChatId(10)], exclude: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.secretChatId(10): self.unread(.nonContact)]), [1, 1])
-    }
-
-    func testAPinnedChatThatIsAlsoExcludedIsShown() {
-        let data = self.folder(categories: [.nonContacts], pinned: [self.userId(1)], exclude: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact)]), [0, 0])
-    }
-
-    func testAPinnedMutedChatCountsInAFolderThatExcludesMuted() {
-        let data = self.folder(categories: [.nonContacts], excludeMuted: true, pinned: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact, isMuted: true)]), [1, 0])
-    }
-
-
-    func testASecretChatOfAPinnedUserFollowsTheCategories() {
-        let data = self.folder(pinned: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.secretChatId(10): self.unread(.nonContact)]), [0, 0])
-        let withCategory = self.folder(categories: [.nonContacts], pinned: [self.userId(1)])
-        XCTAssertEqual(self.correction(withCategory, [self.secretChatId(10): self.unread(.nonContact)]), [0, 0])
-    }
-
-    func testASecretChatOfAnIncludedUserIsAdded() {
-        let data = self.folder(include: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.secretChatId(10): self.unread(.nonContact)]), [1, 1])
-    }
-
-    func testASecretChatOfAnExcludedUserIsSubtracted() {
-        let data = self.folder(categories: [.nonContacts], exclude: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.secretChatId(10): self.unread(.nonContact)]), [-1, -1])
-    }
-
-
-    func testAnIncludedArchivedChatIsNotCountedInAFolderThatExcludesArchived() {
-        let data = self.folder(excludeArchived: true, include: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact, groupId: Namespaces.PeerGroup.archive)]), [0, 0])
-    }
-
-    func testAnIncludedChatOutsideTheCategoriesIsAdded() {
-        let data = self.folder(categories: [.groups], include: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact)]), [1, 1])
-    }
-
-    func testAnIncludedChatInTheCategoriesIsAlreadyCounted() {
-        let data = self.folder(categories: [.nonContacts], include: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact)]), [0, 0])
-    }
-
-    func testAnIncludedMutedChatIsAddedInAFolderThatExcludesMuted() {
-        let data = self.folder(categories: [.nonContacts], excludeMuted: true, include: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact, isMuted: true)]), [1, 0])
-    }
-
-    func testAnExcludedMutedChatIsSubtractedOnlyWhereTheTotalsCountIt() {
-        let data = self.folder(categories: [.nonContacts], exclude: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact, isMuted: true)]), [-1, 0])
-        let excludingMuted = self.folder(categories: [.nonContacts], excludeMuted: true, exclude: [self.userId(1)])
-        XCTAssertEqual(self.correction(excludingMuted, [self.userId(1): self.unread(.nonContact, isMuted: true)]), [0, 0])
-    }
-
-    func testAnExcludedArchivedChatIsNotSubtractedInAFolderThatExcludesArchived() {
-        let data = self.folder(categories: [.nonContacts], excludeArchived: true, exclude: [self.userId(1)])
-        XCTAssertEqual(self.correction(data, [self.userId(1): self.unread(.nonContact, groupId: Namespaces.PeerGroup.archive)]), [0, 0])
-    }
-
-    func testAReadChatIsNotCorrected() {
-        let data = self.folder(include: [self.userId(1)], pinned: [self.userId(2)], exclude: [self.userId(3)])
-        XCTAssertEqual(self.correction(data, [:]), [0, 0])
+    func testBadgeCorrectionAcrossPinnedSecretMutedArchivedAndForumCases() {
+        let u1 = userId(1), u2 = userId(2), u3 = userId(3), s10 = secretChatId(10), f = forumId
+        let byUser = [u1: [s10]], bySecret = [s10: u1]
+        let cases: [(ChatListFilterData, [EnginePeer.Id: ChatListFilterBadgeChat], [Int])] = [
+            (folder(include: [u2], pinned: [u1]), [u1: unread(.nonContact)], [1, 1]),
+            (folder(excludeArchived: true, pinned: [u1]), [u1: unread(.nonContact, groupId: Namespaces.PeerGroup.archive)], [1, 1]),
+            (folder(categories: [.nonContacts], pinned: [s10], exclude: [u1]), [s10: unread(.nonContact)], [0, 0]),
+            (folder(pinned: [s10], exclude: [u1]), [s10: unread(.nonContact)], [1, 1]),
+            (folder(categories: [.nonContacts], pinned: [u1], exclude: [u1]), [u1: unread(.nonContact)], [0, 0]),
+            (folder(categories: [.nonContacts], excludeMuted: true, pinned: [u1]), [u1: unread(.nonContact, isMuted: true)], [1, 0]),
+            (folder(pinned: [u1]), [s10: unread(.nonContact)], [0, 0]),
+            (folder(categories: [.nonContacts], pinned: [u1]), [s10: unread(.nonContact)], [0, 0]),
+            (folder(include: [u1]), [s10: unread(.nonContact)], [1, 1]),
+            (folder(categories: [.nonContacts], exclude: [u1]), [s10: unread(.nonContact)], [-1, -1]),
+            (folder(excludeArchived: true, include: [u1]), [u1: unread(.nonContact, groupId: Namespaces.PeerGroup.archive)], [0, 0]),
+            (folder(categories: [.groups], include: [u1]), [u1: unread(.nonContact)], [1, 1]),
+            (folder(categories: [.nonContacts], include: [u1]), [u1: unread(.nonContact)], [0, 0]),
+            (folder(categories: [.nonContacts], excludeMuted: true, include: [u1]), [u1: unread(.nonContact, isMuted: true)], [1, 0]),
+            (folder(categories: [.nonContacts], exclude: [u1]), [u1: unread(.nonContact, isMuted: true)], [-1, 0]),
+            (folder(categories: [.nonContacts], excludeMuted: true, exclude: [u1]), [u1: unread(.nonContact, isMuted: true)], [0, 0]),
+            (folder(categories: [.nonContacts], excludeArchived: true, exclude: [u1]), [u1: unread(.nonContact, groupId: Namespaces.PeerGroup.archive)], [0, 0]),
+            (folder(include: [u1], pinned: [u2], exclude: [u3]), [:], [0, 0]),
+            (folder(include: [f]), [f: unread(.group, isUnreadInGroupTotals: false)], [1, 0]),
+            (folder(categories: [.groups], include: [f]), [f: unread(.group, isUnreadInGroupTotals: false)], [1, 0]),
+            (folder(categories: [.groups], excludeMuted: true, pinned: [f]), [f: unread(.group, isUnreadInGroupTotals: false)], [1, 0]),
+            (folder(categories: [.groups], exclude: [f]), [f: unread(.group, isUnreadInGroupTotals: false)], [0, 0]),
+            (folder(include: [f]), [f: unread(.group)], [1, 1]),
+            (folder(categories: [.groups], include: [f]), [f: unread(.group)], [0, 0]),
+        ]
+        for (data, unreadChats, expected) in cases {
+            let v = chatListFilterBadgeCorrection(data: data, unreadChats: unreadChats, secretChatsByUserId: byUser, userIdBySecretChatId: bySecret)
+            XCTAssertEqual([v.count, v.unmuted], expected)
+        }
     }
 }

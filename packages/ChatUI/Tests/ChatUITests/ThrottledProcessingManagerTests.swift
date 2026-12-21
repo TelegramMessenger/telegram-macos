@@ -6,141 +6,68 @@ import TelegramCore
 
 final class ThrottledProcessingManagerTests: XCTestCase {
     private final class ManualClock {
-        private struct Entry {
-            let id: Int
-            let fireTime: Double
-            let fire: () -> Void
-            var cancelled = false
-        }
-
+        private struct Entry { let id: Int; let fireTime: Double; let fire: () -> Void; var cancelled = false }
         private let lock = NSLock()
-        private let queue = Queue(name: "ThrottledProcessingManagerTests")
-        private var currentTime: Double = 1000.0
-        private var nextId = 0
-        private var entries: [Entry] = []
+        let workerQueue = Queue(name: "ThrottledProcessingManagerTests")
+        private var currentTime = 1000.0, nextId = 0, entries: [Entry] = []
 
-        var workerQueue: Queue { queue }
-
-        func now() -> Double {
-            lock.lock()
-            defer { lock.unlock() }
-            return currentTime
-        }
+        func now() -> Double { lock.lock(); defer { lock.unlock() }; return currentTime }
 
         func schedule(_ timeout: Double, on _: Queue, completion: @escaping () -> Void) -> Disposable {
-            lock.lock()
-            let id = nextId
-            nextId += 1
-            entries.append(Entry(id: id, fireTime: currentTime + timeout, fire: completion))
-            lock.unlock()
+            lock.lock(); let id = nextId; nextId += 1
+            entries.append(Entry(id: id, fireTime: currentTime + timeout, fire: completion)); lock.unlock()
             return ActionDisposable { [weak self] in
                 guard let self else { return }
                 self.lock.lock()
-                if let index = self.entries.firstIndex(where: { $0.id == id }) {
-                    self.entries[index].cancelled = true
-                }
+                if let i = self.entries.firstIndex(where: { $0.id == id }) { self.entries[i].cancelled = true }
                 self.lock.unlock()
             }
         }
 
         func advance(by seconds: Double) {
-            queue.sync {}
-            lock.lock()
-            let target = currentTime + seconds
-            lock.unlock()
+            workerQueue.sync {}
+            lock.lock(); let target = currentTime + seconds; lock.unlock()
             while true {
                 lock.lock()
-                entries.removeAll(where: { $0.cancelled })
-                guard let nextIndex = entries.indices.min(by: { lhs, rhs in
-                    if entries[lhs].fireTime != entries[rhs].fireTime {
-                        return entries[lhs].fireTime < entries[rhs].fireTime
-                    }
-                    return entries[lhs].id < entries[rhs].id
-                }), entries[nextIndex].fireTime <= target + 1e-9 else {
-                    currentTime = target
-                    lock.unlock()
-                    queue.sync {}
-                    return
+                entries.removeAll(where: \.cancelled)
+                guard let next = entries.indices.min(by: { entries[$0].fireTime != entries[$1].fireTime ? entries[$0].fireTime < entries[$1].fireTime : entries[$0].id < entries[$1].id }),
+                      entries[next].fireTime <= target + 1e-9 else {
+                    currentTime = target; lock.unlock(); workerQueue.sync {}; return
                 }
-                let entry = entries.remove(at: nextIndex)
-                currentTime = entry.fireTime
-                lock.unlock()
-                queue.sync {
-                    entry.fire()
-                }
+                let entry = entries.remove(at: next); currentTime = entry.fireTime; lock.unlock()
+                workerQueue.sync { entry.fire() }
             }
         }
     }
 
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
+    private func ids(_ values: [Int32]) -> [MessageId] { values.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) } }
 
-    private func ids(_ values: [Int32]) -> [MessageId] {
-        return values.map { MessageId(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: $0) }
+    private func makeManager(_ batches: Atomic<[Set<MessageId>]>, clock: ManualClock, interval: Double? = 0.1) -> ChatMessageThrottledProcessingManager {
+        let m = ChatMessageThrottledProcessingManager(delay: 0.05, submitInterval: interval, queue: clock.workerQueue, now: { clock.now() }, schedule: { clock.schedule($0, on: $1, completion: $2) }, deliver: { $0() })
+        m.process = { ids in _ = batches.modify { $0 + [ids] } }
+        return m
     }
 
-    private func makeManager(_ batches: Atomic<[Set<MessageId>]>, clock: ManualClock, submitInterval: Double? = 0.1) -> ChatMessageThrottledProcessingManager {
-        let manager = ChatMessageThrottledProcessingManager(
-            delay: 0.05,
-            submitInterval: submitInterval,
-            queue: clock.workerQueue,
-            now: { clock.now() },
-            schedule: { timeout, queue, completion in clock.schedule(timeout, on: queue, completion: completion) },
-            deliver: { $0() }
-        )
-        manager.process = { ids in
-            let _ = batches.modify { $0 + [ids] }
-        }
-        return manager
-    }
+    func testRepollingActiveToggleAndSingleSubmitMode() {
+        let c1 = ManualClock(), b1 = Atomic<[Set<MessageId>]>(value: [])
+        let m1 = makeManager(b1, clock: c1)
+        m1.add(ids([1, 2])); c1.advance(by: 0.1); m1.add(ids([3])); c1.advance(by: 0.1)
+        _ = b1.swap([]); c1.advance(by: 0.6)
+        let repolled = b1.with { $0 }
+        XCTAssertTrue(repolled.count >= 2 && repolled.allSatisfy { $0 == Set(ids([3])) })
 
-    func testRepollsOnlyTheLatestVisibleBatch() {
-        let clock = ManualClock()
-        let batches = Atomic<[Set<MessageId>]>(value: [])
-        let manager = self.makeManager(batches, clock: clock)
+        let c2 = ManualClock(), b2 = Atomic<[Set<MessageId>]>(value: [])
+        let m2 = makeManager(b2, clock: c2)
+        m2.add(ids([1, 2])); c2.advance(by: 0.3); XCTAssertFalse(b2.with { $0 }.isEmpty)
+        m2.setActive(false); c2.advance(by: 0.2); _ = b2.swap([]); c2.advance(by: 0.6)
+        XCTAssertTrue(b2.with { $0 }.isEmpty)
+        m2.setActive(true); c2.advance(by: 0.3)
+        XCTAssertEqual(b2.with { $0 }.first, Set(ids([1, 2])))
 
-        manager.add(self.ids([1, 2]))
-        clock.advance(by: 0.1)
-        manager.add(self.ids([3]))
-        clock.advance(by: 0.1)
-        let _ = batches.swap([])
-        clock.advance(by: 0.6)
-
-        let repolled = batches.with { $0 }
-        XCTAssertGreaterThanOrEqual(repolled.count, 2)
-        for batch in repolled {
-            XCTAssertEqual(batch, Set(self.ids([3])))
-        }
-    }
-
-    func testInactiveManagerStopsPolling() {
-        let clock = ManualClock()
-        let batches = Atomic<[Set<MessageId>]>(value: [])
-        let manager = self.makeManager(batches, clock: clock)
-
-        manager.add(self.ids([1, 2]))
-        clock.advance(by: 0.3)
-        XCTAssertFalse(batches.with { $0 }.isEmpty)
-
-        manager.setActive(false)
-        clock.advance(by: 0.2)
-        let _ = batches.swap([])
-        clock.advance(by: 0.6)
-        XCTAssertTrue(batches.with { $0 }.isEmpty)
-
-        manager.setActive(true)
-        clock.advance(by: 0.3)
-        let resumed = batches.with { $0 }
-        XCTAssertFalse(resumed.isEmpty)
-        XCTAssertEqual(resumed.first, Set(self.ids([1, 2])))
-    }
-
-    func testManagerWithoutSubmitIntervalProcessesOnce() {
-        let clock = ManualClock()
-        let batches = Atomic<[Set<MessageId>]>(value: [])
-        let manager = self.makeManager(batches, clock: clock, submitInterval: nil)
-        manager.add(self.ids([1, 2]))
-        manager.add(self.ids([1, 2]))
-        clock.advance(by: 0.5)
-        XCTAssertEqual(batches.with { $0 }, [Set(self.ids([1, 2]))])
+        let c3 = ManualClock(), b3 = Atomic<[Set<MessageId>]>(value: [])
+        let m3 = makeManager(b3, clock: c3, interval: nil)
+        m3.add(ids([1, 2])); m3.add(ids([1, 2])); c3.advance(by: 0.5)
+        XCTAssertEqual(b3.with { $0 }, [Set(ids([1, 2]))])
     }
 }

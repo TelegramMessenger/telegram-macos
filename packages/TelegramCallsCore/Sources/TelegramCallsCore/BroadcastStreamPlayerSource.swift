@@ -1,7 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import ChunkMediaPlayer
+import TelegramMedia
 import TelegramMediaPlayer
 import BroadcastPlayback
 
@@ -64,10 +64,10 @@ final class BroadcastStreamPlayerSource: ChunkMediaPlayerSourceImpl {
         self.removeParts(where: { _ in true })
     }
 
-    func seek(id: Int, position: Double) {
+    func seek(id _: Int, position _: Double) {
     }
 
-    func updatePlaybackState(seekTimestamp: Double, position: Double, isPlaying: Bool) {
+    func updatePlaybackState(seekTimestamp _: Double, position _: Double, isPlaying _: Bool) {
     }
 
     private func removeParts(where predicate: (Part) -> Bool) {

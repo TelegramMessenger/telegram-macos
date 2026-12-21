@@ -1,0 +1,12 @@
+{
+  "state": {"devices": {"camera": [{"id": "cam1", "title": "FaceTime HD Camera", "isConnected": true, "isSuspended": false}], "input": [{"id": "mic1", "title": "MacBook Pro Microphone", "isConnected": true, "isSuspended": false}], "output": [{"id": "spk1", "title": "MacBook Pro Speakers", "isConnected": true, "isSuspended": false}],
+    "selected": {"camera": "", "input": "", "output": ""}, "defaultCamera": "cam1", "defaultInput": "mic1"}, "captions": {"available": true, "enabled": false}, "inputLevel": 0.4},
+  "width": 480,
+  "height": 640,
+  "scenarios": {
+    "picked": {"state": {"devices": {"camera": [{"id": "cam1", "title": "FaceTime HD Camera", "isConnected": true, "isSuspended": false}], "input": [{"id": "mic1", "title": "MacBook Pro Microphone", "isConnected": true, "isSuspended": false}, {"id": "mic2", "title": "AirPods", "isConnected": true, "isSuspended": false}], "output": [{"id": "spk1", "title": "MacBook Pro Speakers", "isConnected": true, "isSuspended": false}, {"id": "spk2", "title": "AirPods", "isConnected": true, "isSuspended": false}],
+      "selected": {"camera": "cam1", "input": "mic2", "output": "spk2"}, "defaultCamera": "cam1", "defaultInput": "mic1"}, "captions": {"available": true, "enabled": true}}},
+    "none": {"state": {"devices": {"camera": [], "input": [], "output": [], "selected": {}, "defaultCamera": null, "defaultInput": null}, "captions": {"available": false, "enabled": false}}},
+    "dark": {"theme": "dark"}
+  }
+}

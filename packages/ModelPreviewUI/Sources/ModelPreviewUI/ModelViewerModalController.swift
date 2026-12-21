@@ -1,4 +1,3 @@
-import Foundation
 
 public struct ModelViewerRequest {
     public let path: String

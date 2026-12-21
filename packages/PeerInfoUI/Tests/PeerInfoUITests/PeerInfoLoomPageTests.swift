@@ -1,141 +1,147 @@
-import XCTest
 import AppKit
 import HostedRows
-import TGUIKit
+import InputDataUI
+import LoomCore
+import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI
+import XCTest
 @testable import PeerInfoUI
 
 final class PeerInfoLoomPageTests: XCTestCase {
-    private final class Row: HostedRowItem {
+    private final class WidgetRow: HostedRowItem, PeerInfoBotProfileWidgetRow {
         var value: CGFloat
-
+        var refreshes = 0
+        var adopted: [PeerInfoBotProfileWidgetRow] = []
+        let control = LoomDocumentModalView.HostedControl(view: NSView())
         init(_ id: Int, height: CGFloat) {
             value = height
             super.init(NSMakeSize(400, 0), stableId: AnyHashable(id))
         }
-
         override var height: CGFloat { value }
+        override var accessibilityLabel: String? { "Widget \(stableId)" }
+        func updateViewport(height: CGFloat) {}
+        func mountWidget() -> LoomNativeControl? { control }
+        func refreshWidget() { refreshes += 1 }
+        func adoptWidget(from previous: PeerInfoBotProfileWidgetRow) { adopted.append(previous) }
     }
 
-    private func insert(_ rows: [Row]) -> PeerInfoTransition {
-        PeerInfoTransition(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element) }, updated: [])
-    }
-
-    func testMergeAdoptsItemsAndStacksTheirRects() {
-        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
-        let rows = [Row(1, height: 300), Row(2, height: 96), Row(3, height: 504)]
-        page.peerInfoMerge(insert(rows))
-
-        XCTAssertTrue(rows.allSatisfy { $0.owner === page })
-        XCTAssertEqual(rows.map(\.index), [0, 1, 2])
-        XCTAssertTrue(rows.allSatisfy { $0.scrollHost === page })
-        XCTAssertEqual(page.rectOf(item: rows[0]), NSMakeRect(0, 0, 400, 300))
-        XCTAssertEqual(page.rectOf(item: rows[1]), NSMakeRect(0, 300, 400, 96))
-        XCTAssertEqual(rows[2].frame, NSMakeRect(0, 396, 400, 504))
-        XCTAssertTrue(page.item(stableId: AnyHashable(2)) === rows[1])
-        XCTAssertTrue(page.lastItem === rows[2])
-    }
-
-    func testUpdateReplacesTheItemAndMovesTheRowsBelow() {
-        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
-        let rows = [Row(1, height: 300), Row(2, height: 96), Row(3, height: 504)]
-        page.peerInfoMerge(insert(rows))
-        let updated = Row(2, height: 140)
-        page.peerInfoMerge(PeerInfoTransition(deleted: [], inserted: [], updated: [(1, updated)]))
-
-        XCTAssertNil(rows[1].owner)
-        XCTAssertTrue(updated.owner === page)
-        XCTAssertTrue(page.item(stableId: AnyHashable(2)) === updated)
-        XCTAssertEqual(page.rectOf(item: rows[0]).minY, 0)
-        XCTAssertEqual(page.rectOf(item: rows[2]).minY, 440)
-    }
-
-    func testHeightNoteMovesTheRowsBelow() {
-        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
-        let rows = [Row(1, height: 300), Row(2, height: 96)]
-        page.peerInfoMerge(insert(rows))
-        rows[0].value = 360
-        rows[0].noteHeightOfRow()
-
-        XCTAssertEqual(page.rectOf(item: rows[1]).minY, 360)
-    }
-
-    private final class RecordingRowView: HostedRowView {
-        var sets: [(item: HostedRowItem, animated: Bool)] = []
-
-        override func set(item: HostedRowItem, animated: Bool = false) {
-            super.set(item: item, animated: animated)
-            sets.append((item, animated))
-        }
-    }
-
-    func testHeightNoteSetsTheRowViewAgainLikeTheTable() {
-        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
-        let rows = [Row(1, height: 300), Row(2, height: 96)]
-        page.peerInfoMerge(insert(rows))
-        let header = RecordingRowView(frame: NSMakeRect(0, 0, 400, 300))
-        let below = RecordingRowView(frame: NSMakeRect(0, 0, 400, 96))
-        header.set(item: rows[0])
-        below.set(item: rows[1])
-        page.register(header, media: PeerInfoLoomPage.media(1))
-        page.register(below, media: PeerInfoLoomPage.media(2))
-        XCTAssertTrue(page.rowOwnerView(for: rows[0], makeIfNecessary: false) === header)
-
-        rows[0].value = 520
-        rows[0].noteHeightOfRow(animated: true)
-        XCTAssertEqual(header.sets.count, 2)
-        XCTAssertTrue(header.sets.last?.item === rows[0])
-        XCTAssertEqual(header.sets.last?.animated, true)
-        XCTAssertEqual(below.sets.count, 1)
-        XCTAssertEqual(page.rectOf(item: rows[1]).minY, 520)
-
-        rows[0].value = 300
-        rows[0].noteHeightOfRow(animated: false)
-        XCTAssertEqual(header.sets.count, 3)
-        XCTAssertEqual(header.sets.last?.animated, false)
-        XCTAssertEqual(page.rectOf(item: rows[1]).minY, 300)
-
-        let replaced = Row(1, height: 300)
-        page.peerInfoMerge(PeerInfoTransition(deleted: [], inserted: [], updated: [(0, replaced)]))
-        let count = header.sets.count
-        replaced.value = 360
-        replaced.noteHeightOfRow(animated: true)
-        XCTAssertEqual(header.sets.count, count)
-        XCTAssertEqual(page.rectOf(item: rows[1]).minY, 360)
-    }
-
-    func testDeleteReindexesAndReleasesTheItem() {
-        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
-        let rows = [Row(1, height: 300), Row(2, height: 96), Row(3, height: 504)]
-        page.peerInfoMerge(insert(rows))
-        page.peerInfoMerge(PeerInfoTransition(deleted: [0], inserted: [], updated: []))
-
-        XCTAssertNil(rows[0].owner)
-        XCTAssertNil(page.item(stableId: AnyHashable(1)))
-        XCTAssertEqual(rows[1].index, 0)
-        XCTAssertEqual(rows[2].index, 1)
-        XCTAssertEqual(page.rectOf(item: rows[2]), NSMakeRect(0, 96, 400, 504))
-    }
-
-    func testVisibleRowsAtTheTopOfTheViewport() {
-        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 500))
-        let rows = [Row(1, height: 300), Row(2, height: 96), Row(3, height: 504)]
-        page.peerInfoMerge(insert(rows))
-
-        XCTAssertEqual(page.rowOwnerVisibleRows(), NSMakeRange(0, 3))
-        XCTAssertTrue(rows[2].isVisible)
-        XCTAssertEqual(page.peerInfoViewportHeight, 500)
-        XCTAssertEqual(page.documentOffset.y, 0)
-    }
-
-    func testScrollListenersHearMerges() {
+    func testMergeUpdateHeightNoteDeleteVisibilityAndScrollListeners() {
         let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 500))
         var heard = 0
         let listener = TableScrollListener(dispatchWhenVisibleRangeUpdated: false) { _ in heard += 1 }
         page.addScroll(listener: listener)
-        page.peerInfoMerge(insert([Row(1, height: 300)]))
+        let rows = [StubHostedRow(1, height: 300), StubHostedRow(2, height: 96), StubHostedRow(3, height: 504)]
+        page.peerInfoMerge(peerInfoInsert(rows))
         XCTAssertEqual(heard, 1)
+        XCTAssertTrue(rows.allSatisfy { $0.owner === page && $0.scrollHost === page })
+        XCTAssertEqual(rows.map(\.index), [0, 1, 2])
+        XCTAssertEqual(page.rectOf(item: rows[0]), NSMakeRect(0, 0, 400, 300))
+        XCTAssertEqual(page.rectOf(item: rows[1]), NSMakeRect(0, 300, 400, 96))
+        XCTAssertEqual(page.rectOf(item: rows[2]), NSMakeRect(0, 396, 400, 504))
+        XCTAssertTrue(page.item(stableId: AnyHashable(2)) === rows[1])
+        XCTAssertEqual(page.rowOwnerVisibleRows(), NSMakeRange(0, 3))
+        XCTAssertEqual(page.liveDocumentOffset.y, 0)
+
+        let updated = StubHostedRow(2, height: 140)
+        page.peerInfoMerge(PeerInfoTransition(deleted: [], inserted: [], updated: [(1, updated)]))
+        XCTAssertNil(rows[1].owner)
+        XCTAssertTrue(updated.owner === page && page.item(stableId: AnyHashable(2)) === updated)
+        XCTAssertEqual(page.rectOf(item: rows[2]).minY, 440)
+
+        rows[0].value = 360
+        rows[0].noteHeightOfRow()
+        XCTAssertEqual(page.rectOf(item: updated).minY, 360)
+
         page.removeScroll(listener: listener)
-        page.peerInfoMerge(insert([Row(2, height: 96)]))
-        XCTAssertEqual(heard, 1)
+        let beforeDelete = heard
+        page.peerInfoMerge(PeerInfoTransition(deleted: [0], inserted: [], updated: []))
+        XCTAssertEqual(heard, beforeDelete)
+        XCTAssertNil(rows[0].owner)
+        XCTAssertNil(page.item(stableId: AnyHashable(1)))
+        XCTAssertEqual([updated.index, rows[2].index], [0, 1])
+        XCTAssertEqual(page.rectOf(item: rows[2]), NSMakeRect(0, 140, 400, 504))
+    }
+
+    func testWidgetRowsRefreshAdoptMountControlAndCarryLabel() throws {
+        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
+        let plain = StubHostedRow(1, height: 120)
+        let widget = WidgetRow(2, height: 300)
+        let below = WidgetRow(3, height: 96)
+        page.peerInfoMerge(peerInfoInsert([plain, widget, below]))
+        XCTAssertNil(page.rowOwnerView(for: widget, makeIfNecessary: true))
+        XCTAssertNil(page.rowControl(media: PeerInfoLoomPage.media(1), size: NSMakeSize(400, 120)))
+        XCTAssertTrue(page.rowControl(media: PeerInfoLoomPage.media(2), size: NSMakeSize(400, 300)) === widget.control)
+        let labels = try XCTUnwrap(page.rowsValue().asList).compactMap { row -> String? in
+            guard case let .record(fields) = row else { return nil }
+            return fields["label"]?.asString
+        }
+        XCTAssertEqual(labels, ["Widget 2", "Widget 3"])
+
+        widget.value = 520
+        widget.noteHeightOfRow(animated: true)
+        XCTAssertEqual(widget.refreshes, 1)
+        XCTAssertEqual(below.refreshes, 0)
+        XCTAssertEqual(page.rectOf(item: below).minY, 640)
+        widget.redraw(animated: false)
+        XCTAssertEqual(widget.refreshes, 2)
+
+        let replaced = WidgetRow(2, height: 300)
+        page.peerInfoMerge(PeerInfoTransition(deleted: [], inserted: [], updated: [(1, replaced)]))
+        XCTAssertTrue(replaced.adopted.count == 1 && replaced.adopted.first === widget)
+        replaced.value = 360
+        replaced.noteHeightOfRow(animated: true)
+        XCTAssertEqual(widget.refreshes, 2)
+        XCTAssertEqual(replaced.refreshes, 1)
+        XCTAssertEqual(page.rectOf(item: below).minY, 480)
+    }
+
+    func testAttachedPageFollowsSizeAndPublishesInlineHeaderScroll() throws {
+        UITestBootstrap.install()
+        let page = PeerInfoLoomPage(frame: NSMakeRect(12, 28, 400, 600))
+        let row = StubHostedRow(1, height: 300)
+        page.peerInfoMerge(peerInfoInsert([row]))
+        page.attach(environment: testLightEnvironment(), account: NSObject())
+        let screen = try XCTUnwrap(page.screen)
+        let screenView = try XCTUnwrap(screen.view as? View)
+        let view = try XCTUnwrap(screen.loomView)
+        XCTAssertEqual(screenView.frame, NSMakeRect(12, 28, 400, 600))
+        XCTAssertEqual(screenView.autoresizingMask, [])
+        XCTAssertEqual(screenView.layer?.masksToBounds, true)
+        XCTAssertNotNil(view.hostHitTest); XCTAssertNotNil(view.onHostPrimaryPointer)
+        XCTAssertNotNil(view.onHostSecondaryPointer); XCTAssertNotNil(view.onWindowChange)
+        let notch = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
+        XCTAssertEqual(view.onUnconsumedScrollWheel?(notch), true)
+
+        var viewportChanges = 0
+        let stop = page.peerInfoObserveViewport { viewportChanges += 1 }
+        defer { stop() }
+        screenView.setFrameSize(NSMakeSize(500, 600))
+        XCTAssertEqual(view.frame.size, NSMakeSize(500, 600))
+        XCTAssertEqual(page.rowOwnerWidth, 500)
+        XCTAssertEqual(page.rectOf(item: row).width, 500)
+        XCTAssertGreaterThanOrEqual(viewportChanges, 1)
+
+        screen.set("rows", .list([.record(["id": .int(1), "media": .string("header"), "height": .int(100)]),
+                                  .record(["id": .int(2), "media": .string("below"), "height": .int(1000), "separator": .bool(true)])]))
+        screen.set("header", .record(["media": .string("header"), "height": .int(100), "width": .int(400), "viewportH": .int(600)]))
+        screen.set("inlineHeaderIdentity", .record(["top": .int(30), "cx": .int(200), "nameY": .int(40), "statusY": .int(60), "scale": .int(2),
+                                                    "inlineNameW": .int(220), "inlineNameH": .int(18),
+                                                    "name": .record(["w": .int(220), "h": .int(18), "spans": .list([.record(["text": .string("Name")])])])]))
+        view.updateNow()
+        XCTAssertEqual(try XCTUnwrap(view.element(id: "peerHeader:identity:name")).frame.minY, 58)
+        view.scroll(try XCTUnwrap(view.firstScroll()), toOffset: 22.5, animated: false)
+        view.updateNow()
+        XCTAssertEqual(view.runtime.value(of: "pageScroll")?.asDouble, 22.5)
+        XCTAssertEqual(try XCTUnwrap(view.element(id: "peerHeader:identity:name")).frame.minY, 35.5)
+    }
+
+    func testPeerRowHexColors() {
+        let samples: [(NSColor, String)] = [
+            (NSColor(srgbRed: 1, green: 0, blue: 0.5, alpha: 0.8), "#ff0080cc"),
+            (NSColor(srgbRed: -0.2, green: 1.5, blue: 0, alpha: 1), "#00ff00ff"),
+            (.white, "#ffffffff"), (.black, "#000000ff"), (.clear, "#00000000"),
+            (NSColor(patternImage: NSImage(size: NSSize(width: 2, height: 2))), "#00000000"),
+        ]
+        for (color, expected) in samples { XCTAssertEqual(PeerInfoLoomRowsItem.hex(color), expected) }
     }
 }

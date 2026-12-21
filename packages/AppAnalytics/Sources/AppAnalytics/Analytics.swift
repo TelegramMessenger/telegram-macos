@@ -68,14 +68,6 @@ public final class Analytics {
         }
     }
 
-    public func makeScope(engine: TelegramEngine, privacy: AnalyticsPrivacy) -> AnalyticsScope? {
-        return policy.makeScope(owner: engine.account, privacy: privacy)
-    }
-
-    public func makeScope(engine: TelegramEngine, peerId: PeerId) -> AnalyticsScope? {
-        return makeScope(engine: engine, privacy: AnalyticsPrivacy(peerId: peerId))
-    }
-
     public func setExcluded(_ excluded: Bool, owner: AnyObject) {
         policy.setExcluded(excluded, owner: ObjectIdentifier(owner))
     }
@@ -155,7 +147,7 @@ public final class AnalyticsScreenTracker {
         self.clock = clock
     }
 
-    public var current: AnalyticsScreen? {
+    var current: AnalyticsScreen? {
         return analytics?.policy.sync {
             order.last.flatMap { visible[$0]?.screen }
         }
@@ -222,15 +214,7 @@ public final class AnalyticsScreenTracker {
         hide(id)
     }
 
-    public func show(_ id: ObjectIdentifier, screen: AnalyticsScreen, peerType: AnalyticsValues.PeerType? = nil) {
-        show(id, screen: screen, peerType: peerType, scope: nil, context: nil)
-    }
-
-    public func show(_ id: ObjectIdentifier, screen: AnalyticsScreen, peerType: AnalyticsValues.PeerType? = nil, scope: AnalyticsScope?) {
-        show(id, screen: screen, peerType: peerType, scope: scope, context: nil)
-    }
-
-    public func show(_ id: ObjectIdentifier, screen: AnalyticsScreen, peerType: AnalyticsValues.PeerType? = nil, scope: AnalyticsScope? = nil, context: AnalyticsContext?) {
+    public func show(_ id: ObjectIdentifier, screen: AnalyticsScreen, peerType: AnalyticsValues.PeerType? = nil, scope: AnalyticsScope? = nil, context: AnalyticsContext? = nil) {
         guard let analytics = analytics else { return }
         analytics.policy.sync {
             let context = context ?? contexts[id] ?? (scope == nil && analytics.policy.hasExclusions ? analytics.excludedContext() : nil)
@@ -272,15 +256,7 @@ public final class AnalyticsScreenTracker {
         }
     }
 
-    public func showStandalone(_ screen: AnalyticsScreen, owner: AnyObject) {
-        showStandalone(screen, owner: owner, scope: nil, context: nil)
-    }
-
-    public func showStandalone(_ screen: AnalyticsScreen, owner: AnyObject, scope: AnalyticsScope?) {
-        showStandalone(screen, owner: owner, scope: scope, context: nil)
-    }
-
-    public func showStandalone(_ screen: AnalyticsScreen, owner: AnyObject, scope: AnalyticsScope? = nil, context: AnalyticsContext?) {
+    public func showStandalone(_ screen: AnalyticsScreen, owner: AnyObject, scope: AnalyticsScope? = nil, context: AnalyticsContext? = nil) {
         show(ObjectIdentifier(owner), screen: screen, scope: scope, context: context)
     }
 
@@ -334,15 +310,6 @@ public extension LoomController {
         set {
             analyticsPeerType = newValue?.rawValue
         }
-    }
-
-    @discardableResult
-    func analytics(_ screen: AnalyticsScreen, peer: AnalyticsValues.PeerType? = nil) -> Self {
-        self.analyticsScreen = screen
-        if let peer = peer {
-            self.analyticsPeer = peer
-        }
-        return self
     }
 }
 

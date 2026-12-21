@@ -1,0 +1,33 @@
+test "eligible participants see settings regardless of the current duration" {
+    handle("format", args: [["kind": "deleteTimer", "canSet": true, "seconds": 86400]])
+    expect(state("output").action == "settings")
+    expect(state("output").title == "Auto-Deletion")
+}
+
+test "a read-only duration can show the established one-day or seven-day tooltip" {
+    handle("format", args: [["kind": "deleteTimer", "canSet": false, "seconds": 86400]])
+    expect(state("output").action == "tooltip")
+    expect(state("output").text == "Messages in this chat are automatically deleted 1 day after they have been sent.")
+    handle("format", args: [["kind": "deleteTimer", "canSet": false, "seconds": 604800]])
+    expect(state("output").text == "Messages in this chat are automatically deleted 1 week after they have been sent.")
+    handle("format", args: [["kind": "deleteTimer", "canSet": false, "seconds": 864000]])
+    expect(state("output") == nil)
+}
+
+test "a stream joins as the account, other calls use or ask for an identity" {
+    handle("format", args: [["kind": "groupCall", "active": true, "stream": true, "hasIdentity": true]])
+    expect(state("output").action == "joinSelf")
+    handle("format", args: [["kind": "groupCall", "active": true, "stream": false, "hasIdentity": true]])
+    expect(state("output").action == "joinAs")
+    handle("format", args: [["kind": "groupCall", "active": true, "stream": false, "hasIdentity": false]])
+    expect(state("output").action == "pickIdentity")
+}
+
+test "a new voice chat asks once the user can start the call" {
+    handle("format", args: [["kind": "groupCall", "active": false, "canStart": false]])
+    expect(state("output") == nil)
+    handle("format", args: [["kind": "groupCall", "active": false, "canStart": true]])
+    expect(state("output").action == "start")
+    expect(state("output").spec.text == "Video chat ended. Start a new one?")
+    expect(state("output").spec.ok == "Start")
+}

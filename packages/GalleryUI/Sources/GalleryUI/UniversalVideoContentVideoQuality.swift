@@ -1,20 +1,15 @@
-import AppKit
+import AVFoundation
 import Foundation
-import LoomNative
-import MediaPlayer
-import Postbox
+import LoomAppKit
 import RangeSet
 import SwiftSignalKit
-import TelegramCore
-import TelegramMediaPlayer
 import MediaPlayerCore
-import VideoPreload
+import TelegramMedia
 
 public protocol UniversalVideoContentView: AnyObject {
 
     var duration: Double { get }
 
-    var ready: Signal<Void, NoError> { get }
     var status: Signal<MediaPlayerStatus, NoError> { get }
     var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> { get }
 
@@ -23,31 +18,28 @@ public protocol UniversalVideoContentView: AnyObject {
     func play()
     func pause()
     func togglePlayPause()
-    func setSoundEnabled(_ value: Bool)
     func setVolume(_ value: Float)
     func seek(_ timestamp: Double)
     func seek(_ timestamp: Double, play: Bool)
-    func seekFrame(_ timestamp: Double)
-    func playOnceWithSound(playAndRecord: Bool, actionAtEnd: MediaPlayerActionAtEnd)
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd)
-    func setSoundMuted(soundMuted: Bool)
     func setBaseRate(_ baseRate: Double)
     func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality)
     func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?
-    func addPlaybackCompleted(_ f: @escaping () -> Void) -> Int
-    func removePlaybackCompleted(_ index: Int)
-
     func setVideoLayerGravity(_ gravity: AVLayerVideoGravity)
 }
 
-public extension UniversalVideoContentView {
-    func seekFrame(_ timestamp: Double) {
-        seek(timestamp)
-    }
-    func seek(_ timestamp: Double, play: Bool) {
-        seek(timestamp)
-        if play {
-            self.play()
+extension MediaPlayerActionAtEnd {
+    var chunkAction: ChunkMediaPlayerActionAtEnd {
+        switch self {
+        case let .loop(f): return .loop(f)
+        case let .action(f): return .action(f)
+        case let .loopDisablingSound(f): return .loopDisablingSound(f)
+        case .stop: return .stop
         }
     }
+}
+
+public extension UniversalVideoContentView {
+    func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {}
+    func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? { nil }
 }

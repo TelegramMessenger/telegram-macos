@@ -1,0 +1,6 @@
+component NavigationBarSurface(width, height, inset, blur = false) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: width, height: height).background("card")
+        Rect().frame(width: width, height: 1).margin(top: max(0, height - 1)).background("shadowLine").id("navigation.edge")
+    }.frame(width: width, height: height).accessibility(role: "none")
+}

@@ -1,0 +1,25 @@
+test "Desktop profile header omits the Edit text button while builtin keeps it for editable profiles" {
+    set(w: 400, h: 62, barW: 400, barH: 62, surface: false, bar: [
+        "profileRoot": true, "back": ["kind": "close", "label": "Close"], "title": "dashboard", "status": "bot",
+        "actions": [
+            ["id": "edit", "title": "Edit", "label": "Edit", "image": "", "enabled": true, "hidden": false, "loading": false, "menu": false, "style": "plain", "editing": false],
+            ["id": "botMore", "title": "", "label": "More", "image": "icon.chatActions", "enabled": true, "hidden": false, "loading": false, "menu": true]
+        ]
+    ])
+    expect(element("navigation.action.botMore").exists)
+    expect(element("navigation.action.edit").exists == !element("navigation.close").exists)
+    set(bar: [
+        "profileRoot": true, "back": ["kind": "close", "label": "Close"], "title": "dashboard", "status": "bot",
+        "actions": [
+            ["id": "edit", "title": "Edit", "label": "Edit", "image": "", "enabled": false, "hidden": true, "loading": false, "menu": false, "style": "plain", "editing": false]
+        ]
+    ])
+    expect(!element("navigation.action.edit").exists)
+    set(bar: [
+        "profileRoot": true, "back": ["kind": "close", "label": "Close"], "title": "dashboard", "status": "bot",
+        "actions": [
+            ["id": "edit", "title": "Done", "label": "Done", "image": "", "enabled": true, "hidden": false, "loading": false, "menu": false, "style": "plain", "editing": true]
+        ]
+    ])
+    expect(element("navigation.action.edit").exists)
+}

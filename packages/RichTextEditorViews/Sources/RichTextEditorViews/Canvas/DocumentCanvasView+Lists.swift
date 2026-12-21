@@ -1,98 +1,99 @@
-#if canImport(AppKit)
 import AppKit
+import LoomUI
 import RichTextEditorCore
 
+struct DocumentListLabel: Equatable {
+    let marker: ListMarker
+    let level: Int
+    let ordinal: Int
+    let checked: Bool
+
+    static func values(for ids: Set<BlockID>, in rows: [(id: BlockID, membership: ListMembership?)]) -> [BlockID: Self] {
+        var values: [BlockID: Self] = [:]
+        var levels: [(depth: Int, count: Int)] = []
+        for row in rows {
+            guard let membership = row.membership else {
+                levels.removeAll(keepingCapacity: true)
+                continue
+            }
+            let depth = max(0, membership.level)
+            while let current = levels.last, current.depth > depth {
+                levels.removeLast()
+            }
+            let previous = levels.last?.depth == depth ? levels.removeLast().count : 0
+            let count = membership.marker == .ordered ? previous + 1 : 0
+            levels.append((depth, count))
+            if ids.contains(row.id) {
+                values[row.id] = Self(marker: membership.marker, level: depth, ordinal: count, checked: membership.checked == true)
+            }
+        }
+        return values
+    }
+}
+
 @available(macOS 12, *)
-extension DocumentCanvasView {
-    /// Per-block marker strings, computed by Core `ListNumbering` from each box's list membership
-    /// (runs are irrelevant to numbering, so we pass lightweight paragraphs). Keyed by `BlockID`.
+extension DocumentCanvasSession {
     func listMarkerLabels() -> [BlockID: String] {
-        // Image blocks have no list membership → a nil-list ParagraphBlock, which ListNumbering treats
-        // as a non-list paragraph (resets numbering). That is the intended behavior.
         ListNumbering.labels(for: boxes.map { box in
             ParagraphBlock(id: box.id, list: (box as? BlockBox)?.listMembership)
         })
     }
 
-    struct ListMarkerDraw { let label: String; let origin: CGPoint; let font: NSFont; let id: BlockID; let checkboxRect: CGRect?; let checked: Bool }
+    struct ListMarkerDraw: Equatable {
+        let label: String
+        let origin: CGPoint
+        let font: NSFont
+        let id: BlockID
+        let checkboxRect: CGRect?
+        let checked: Bool
+        let marker: ListMarker
+        let level: Int
+    }
 
-    /// One draw per list box: its Core-computed marker label, the marker font, and the canvas-coordinate
-    /// origin passed to `str.draw(at:)` (the line's top-left). The marker hangs at its level's indent
-    /// column, and its baseline is aligned to the paragraph's first text line. Presentation only —
-    /// markers are never part of the text storage.
+    private func forEachListMarker(in range: Range<Int>, labels: [BlockID: String], _ visit: (ListMarkerDraw) -> Void) {
+        for index in range {
+            guard let paragraph = boxes[index] as? BlockBox, let list = paragraph.listMembership else { continue }
+            let font = mapper.styleSheet.font(for: paragraph.style, attributes: .plain)
+            let x = paragraph.textOrigin.x + StyleSheet.listIndentStep * CGFloat(list.level)
+            let baseline = paragraph.textOrigin.y + paragraph.listMarkerBaselineFromTop(markerFont: font)
+            let origin = CGPoint(x: x, y: baseline - font.ascender)
+            let size = StyleSheet.checkboxSize
+            let checkbox = list.marker == .checklist
+                ? CGRect(x: x, y: baseline - font.capHeight / 2 - size / 2, width: size, height: size)
+                : nil
+            visit(ListMarkerDraw(label: labels[paragraph.id] ?? "", origin: origin, font: font, id: paragraph.id,
+                                 checkboxRect: checkbox, checked: list.checked ?? false, marker: list.marker, level: list.level))
+        }
+    }
+
     func listMarkerDraws() -> [ListMarkerDraw] {
-        let labels = listMarkerLabels()
-        guard !labels.isEmpty else { return [] }
-        var draws: [ListMarkerDraw] = []
-        for box in boxes {
-            guard let p = box as? BlockBox, let membership = p.listMembership, let label = labels[p.id] else { continue }
-            let font = mapper.styleSheet.font(for: p.style, attributes: .plain)
-            let x = p.textOrigin.x + StyleSheet.listIndentStep * CGFloat(membership.level)
-            // Align the marker baseline to the paragraph's first text line: `str.draw(at:)` puts the
-            // baseline at origin.y + ascender, so back the origin off by the ascender from the text
-            // baseline (which lineHeightMultiple shifts below the natural top).
-            let baselineFromTop = p.listMarkerBaselineFromTop(markerFont: font)
-            let y = p.textOrigin.y + baselineFromTop - font.ascender
-            // For a checklist, draw a `checkboxSize` box (not a glyph) centred on the first line's cap region.
-            var checkboxRect: CGRect? = nil
-            if membership.marker == .checklist {
-                let baseline = p.textOrigin.y + baselineFromTop
-                let s = StyleSheet.checkboxSize
-                checkboxRect = CGRect(x: x, y: baseline - font.capHeight / 2 - s / 2, width: s, height: s)
-            }
-            draws.append(ListMarkerDraw(label: label, origin: CGPoint(x: x, y: y), font: font, id: p.id,
-                                        checkboxRect: checkboxRect, checked: membership.checked ?? false))
-        }
-        return draws
+        var result: [ListMarkerDraw] = []
+        forEachListMarker(in: boxes.indices, labels: listMarkerLabels()) { result.append($0) }
+        return result
     }
 
-    /// Draws each list box's marker in the indentation gutter to the left of its text. Markers are
-    /// presentation only and are never part of the text storage. Checklist items draw a custom
-    /// checkbox (`StyleSheet.checkboxSize`); bullets/numbers draw their label glyph in the label colour.
-    func drawListMarkers(in ctx: CGContext) {
-        for d in listMarkerDraws() {
-            if let rect = d.checkboxRect {
-                drawCheckbox(rect, checked: d.checked, in: ctx)
-            } else {
-                NSAttributedString(string: d.label,
-                    attributes: [.font: d.font, .foregroundColor: NSColor.labelColor]).draw(at: d.origin)
-            }
-        }
+    func listMarkerPaint(in viewport: CGRect) -> [LoomContextPaint] {
+        let range = root.visibleRange(in: viewport)
+        var markers: [ListMarkerDraw] = []
+        forEachListMarker(in: range, labels: [:]) { markers.append($0) }
+        let orderedIDs = Set(markers.lazy.filter { $0.marker == .ordered }.map(\.id))
+        let labels = orderedIDs.isEmpty ? [:] : DocumentListLabel.values(for: orderedIDs, in: boxes.map {
+            ($0.id, ($0 as? BlockBox)?.listMembership)
+        })
+        return listMarkerInk.paint(markers, orderedLabels: labels, size: bounds.size, accent: editorAppearance.linkColor.cgColor,
+                                  label: NSColor.labelColor.cgColor, outline: NSColor.secondaryLabelColor.withAlphaComponent(1).cgColor)
     }
 
-    /// Draws a checklist checkbox matching the chat's InstantPage rendering: a rounded square —
-    /// link-colour fill plus a white checkmark when checked, a dimmed 1pt outline when not. The canvas
-    /// is flipped (y-down), so the chat's checkmark geometry ports over directly.
-    private func drawCheckbox(_ rect: CGRect, checked: Bool, in ctx: CGContext) {
-        let path = CGPath(roundedRect: rect, cornerWidth: 3, cornerHeight: 3, transform: nil)
-        if checked {
-            ctx.setFillColor(editorAppearance.linkColor.cgColor)
-            ctx.addPath(path); ctx.fillPath()
-            ctx.setStrokeColor(NSColor.white.cgColor)
-            ctx.setLineWidth(1.5); ctx.setLineCap(.round); ctx.setLineJoin(.round)
-            ctx.move(to: CGPoint(x: rect.minX + rect.width * 0.22, y: rect.midY))
-            ctx.addLine(to: CGPoint(x: rect.minX + rect.width * 0.43, y: rect.maxY - rect.height * 0.28))
-            ctx.addLine(to: CGPoint(x: rect.maxX - rect.width * 0.18, y: rect.minY + rect.height * 0.28))
-            ctx.strokePath()
-        } else {
-            ctx.setStrokeColor(NSColor.secondaryLabelColor.withAlphaComponent(0.6).cgColor)
-            ctx.setLineWidth(1.0)
-            ctx.addPath(path); ctx.strokePath()
-        }
-    }
-
-    /// The checklist box whose checkbox contains `point` (canvas coords), for tap-to-toggle.
     func checklistBox(atCanvasPoint point: CGPoint) -> BlockBox? {
-        for d in listMarkerDraws() {
-            guard let rect = d.checkboxRect else { continue }
-            if rect.insetBy(dx: -4, dy: -4).contains(point),   // generous tap target
-               let box = boxes.first(where: { $0.id == d.id }) as? BlockBox { return box }
+        var hit: BlockBox?
+        forEachListMarker(in: boxes.indices, labels: [:]) { marker in
+            guard hit == nil, let rect = marker.checkboxRect,
+                  rect.insetBy(dx: -4, dy: -4).contains(point) else { return }
+            hit = boxes.first(where: { $0.id == marker.id }) as? BlockBox
         }
-        return nil
+        return hit
     }
 
-    /// Toggles a checklist item's checked state (undoable). The marker is presentation only, so this
-    /// doesn't change token counts — just the membership + a redraw.
     func toggleChecklist(_ box: BlockBox) {
         guard var membership = box.listMembership, membership.marker == .checklist else { return }
         editing {
@@ -102,10 +103,6 @@ extension DocumentCanvasView {
         needsDisplay = true
     }
 
-    /// Sets (or clears, with `nil`) list membership on every box the current selection touches,
-    /// re-styling each affected box. A touched paragraph carrying interior soft "\n"s is SPLIT into
-    /// one list item per line (blank lines dropped), so listing a multi-line paragraph numbers each
-    /// line instead of making one tall item. Undoable.
     func setList(_ marker: ListMarker?) {
         guard !boxes.isEmpty else { return }
         editing {
@@ -116,21 +113,29 @@ extension DocumentCanvasView {
                 let boxLo = p.textStart, boxHi = p.textStart + p.textLength
                 guard selectionTouchesRange(lo: boxLo, hi: boxHi) else { newBoxes.append(box); continue }
                 if let marker = marker {
-                    // A checklist item starts unchecked; switching to bullet/ordered drops the checked state.
-                    // Preserve checked when re-applying .checklist to an already-checked item.
                     let checked: Bool? = marker == .checklist ? (p.listMembership?.checked ?? false) : nil
                     let membership = ListMembership(marker: marker, level: p.listMembership?.level ?? 0, checked: checked)
                     let paragraph = p.currentParagraph()
-                    let lines = splitRunsOnNewlines(paragraph.runs).filter { runs in
-                        runs.contains(where: { !$0.text.isEmpty })
+                    var lineStart = boxLo
+                    var lines: [(runs: [TextRun], listed: Bool)] = []
+                    for runs in splitRunsOnNewlines(paragraph.runs) {
+                        let length = runs.reduce(0) { $0 + ($1.text as NSString).length }
+                        if length > 0 {
+                            lines.append((runs, selectionTouchesRange(lo: lineStart, hi: lineStart + length)))
+                        }
+                        lineStart += length + 1
+                    }
+                    if !lines.contains(where: { $0.listed }) {
+                        lines = lines.map { (runs: $0.runs, listed: true) }
                     }
                     if lines.count > 1 {
-                        for runs in lines {
+                        for line in lines {
                             let item = ParagraphBlock(id: BlockID.generate(), style: paragraph.style,
-                                                      paragraph: paragraph.paragraph, list: membership, runs: runs)
+                                                      paragraph: paragraph.paragraph,
+                                                      list: line.listed ? membership : p.listMembership, runs: line.runs)
                             let itemBox = BlockBox(paragraph: item, mapper: p.mapper, width: effectiveWidth)
                             newBoxes.append(itemBox)
-                            lastCreated = itemBox
+                            if line.listed { lastCreated = itemBox }
                         }
                         continue
                     }
@@ -150,31 +155,10 @@ extension DocumentCanvasView {
         }
     }
 
-    /// Toggles the checked state of the caret's checklist item (no-op if the caret isn't in one).
-    func toggleChecklistAtCaret() {
-        guard let box = activeListBox(), box.listMembership?.marker == .checklist else { return }
-        toggleChecklist(box)
-    }
-
-    /// The caret's paragraph when it is a list item (root stack or a cell), else nil. Drives Return
-    /// semantics: in a list, Enter adds a new item (and outdents / leaves the list on an empty item)
-    /// while Shift+Enter is a soft line break within the item.
-    func activeListBox() -> BlockBox? {
-        guard let active = activeStack(at: head), let p = active.box as? BlockBox,
-              p.listMembership != nil else { return nil }
-        return p
-    }
-
-    /// Re-applies the paragraph style (reflecting the box's current style + list membership) across
-    /// the box's text. No-op for an empty box (typing applies the style via `typingAttributeDict`).
     func restyle(_ box: BlockBox) {
         let ps = box.mapper.styleSheet.paragraphStyle(for: box.style, attributes: box.paragraphAttributes,
                                                       list: box.listMembership)
-        let storage = box.layout.attributedString
-        guard storage.length > 0 else { return }
-        let m = NSMutableAttributedString(attributedString: storage)
-        m.addAttribute(.paragraphStyle, value: ps, range: NSRange(location: 0, length: m.length))
-        box.layout.attributedString = m
+        guard box.layout.length > 0 else { return }
+        box.layout.setParagraphStyle(ps, always: true)
     }
 }
-#endif

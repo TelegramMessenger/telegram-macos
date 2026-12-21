@@ -45,7 +45,7 @@ public enum LoomStoreLibrary {
             let fallback: Value? = args.count > 1 ? args[1] : nil
             var last: Value?
             var delivered = false
-            let deliver = {
+            var deliver: (() -> Void)? = {
                 let value = space.get(key) ?? fallback
                 guard let value else {
                     if delivered, last != nil {
@@ -59,15 +59,14 @@ public enum LoomStoreLibrary {
                 last = value
                 emit(value)
             }
-            var cancelled = false
-            let observation = space.observe(key) { _ in if !cancelled { deliver() } }
+            let observation = space.observe(key) { _ in deliver?() }
             if space.isReady {
-                deliver()
+                deliver?()
             } else {
-                space.prepare { DispatchQueue.main.async { if !cancelled { deliver() } } }
+                space.prepare { DispatchQueue.main.async { deliver?() } }
             }
             return {
-                cancelled = true
+                deliver = nil
                 observation.cancel()
             }
         }

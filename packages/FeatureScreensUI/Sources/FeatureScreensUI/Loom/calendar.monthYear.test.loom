@@ -1,0 +1,17 @@
+test "wheel clamps month to both bounds when year changes" {
+    set(year: 2025, month: 1, first: ["year": 2013, "month": 8], last: ["year": 2026, "month": 4])
+    handle("wheelChoice", args: ["years", 2013])
+    expect(month == 8)
+    expect(count(months()) == 5)
+    handle("wheelChoice", args: ["years", 2026])
+    expect(month == 4)
+    expect(count(months()) == 4)
+    handle("wheelChoice", args: ["months", 2])
+    expect(month == 2)
+    handle("wheelDelta", args: ["months", -22, true])
+    expect(month == 2)
+    handle("wheelDelta", args: ["months", -22, true])
+    expect(month == 3)
+    handle("wheelDelta", args: ["years", 1, false])
+    expect(year == 2025)
+}

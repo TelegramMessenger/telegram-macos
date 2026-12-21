@@ -1,0 +1,53 @@
+import newsHome
+import newsList
+import newsSearch
+
+state home = nil from newsHome.state()
+state reading = nil from newsHome.reading()
+state edge = nil from newsHome.readingEdge()
+state viewed = 0 from newsHome.viewedVersion()
+state matches = nil from newsHome.readerMatches("q")
+state rows = [] from newsList.rows(0)
+state avatars = [] from newsList.avatars(0)
+state pill = nil from newsList.pill(0)
+state chrome = nil from newsList.chrome(0)
+state listEdge = nil from newsList.edge(0)
+state refresh = nil from newsList.refresh(0)
+state sRows = [] from newsSearch.rows(1)
+state sAvatars = [] from newsSearch.avatars(1)
+state sResults = nil from newsSearch.results(["query": "hi", "attempt": 1], 20, 0.2)
+state menu = []
+state unread = []
+
+on act() {
+    menu = newsList.menu(7)
+    unread = newsHome.unreadCounts([[1, ["p1"]]])
+    newsHome.selectTab(1)
+    newsHome.reloadFeed()
+    newsHome.markAllRead()
+    newsHome.setMode(1)
+    newsHome.prepareMode()
+    newsHome.search("hello")
+    newsHome.searchState(true, false)
+    newsHome.searchResponder(true)
+    newsHome.openSettings()
+    newsHome.jumpToPost("p1")
+    newsHome.prepareChannel("p1")
+    newsHome.channelsReplaced()
+    newsHome.revealReading()
+    newsList.open(7)
+    newsList.openPeer(7)
+    newsList.openTile(7, 0)
+    newsList.menuPick(7, "open")
+    newsList.swipe(7, "interesting")
+    newsList.rowAction(7)
+    newsList.interest(7, 3)
+    newsList.feedback(7, "undo")
+    newsList.openNewPosts(0)
+    newsSearch.present(2)
+    newsSearch.layout(0, [:], [], 2)
+    newsSearch.track(true, false)
+    await newsList.join(7, true)
+}
+
+VStack {}

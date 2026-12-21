@@ -12,6 +12,13 @@
   "scenarios": {
     "low": {"state": {"severity": "Risk: Low", "severe": false, "findings": [], "phrase": "", "accepted": true}},
     "update": {"state": {"heading": "Update Weather Widget?", "identity": "Telegram · 1.3", "update": true, "severity": "Risk: Low", "severe": false, "findings": [], "phrase": "", "accepted": true}},
-    "dark": {"theme": "dark"}
+    "dark": {"theme": "dark"},
+    "noGrants": {"state": {"grants": [], "severity": "Risk: Low", "severe": false, "findings": [], "points": "", "targets": "", "referenced": [], "phrase": "", "accepted": true}},
+    "required": {"state": {"icon": "plugin:icon", "requiredExplanation": "Weather Widget can't work without reading messages.", "warnUnused": true, "observed": ["messages.read"], "grants": [
+      {"id": "messages.read", "title": "Read messages", "explanation": "See the text of messages in chats you open.", "reason": "Telegram: Finds city names in your messages.", "required": true, "allowed": false, "unused": true}
+    ]}},
+    "optionalOnly": {"state": {"severity": "Risk: Medium", "severe": false, "phrase": "", "accepted": true, "referenced": [], "observed": ["network.fetch"], "grants": [
+      {"id": "network:api.weather.example", "title": "Connect to api.weather.example", "explanation": "Send requests to this server.", "reason": "Telegram: Downloads the forecast.", "required": false, "allowed": false, "unused": false}
+    ]}}
   }
 }

@@ -1,90 +1,50 @@
 import Foundation
-import CalendarUtils
-import TelegramTheme
+import Localization
+import LocalizedDateFormatting
 
 public struct DateSelectorUtil {
+    public static var dayFormatter: DateFormatter {
+        localizedFormatter(prefix: "selector.day") { $0.dateFormat = "MMM d, yyyy" }
+    }
 
-    public static let dayFormatter: DateFormatter = {
-        let dateFormatter = DateFormatter()
-        dateFormatter.locale = Locale(identifier: appAppearance.language.languageCode)
-        //dateFormatter.timeZone = TimeZone(abbreviation: "UTC")!
-        dateFormatter.dateFormat = "MMM d, yyyy"
-        return dateFormatter
-    }()
-    
-    public static let chatDateFormatter: DateFormatter = {
-        let dateFormatter = DateFormatter()
-        dateFormatter.timeStyle = .short
-        dateFormatter.dateStyle = .none
-        dateFormatter.timeZone = NSTimeZone.local
-        return dateFormatter
-    }()
-    
-    public static let chatFullDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .medium
-        formatter.timeZone = NSTimeZone.local
-        return formatter
-    }()
-    
-    public static let mediaMediumDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeZone = NSTimeZone.local
-        return formatter
-    }()
-    
-    public static let mediaDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.timeZone = NSTimeZone.local
-        formatter.dateFormat = "MMMM yyyy";
-        return formatter
-    }()
-    
-    public static let mediaFileDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.timeZone = NSTimeZone.local
-        formatter.dateFormat = "MMM d, yyyy"
-        return formatter
-    }()
-
-    public static let dayFormatterRelative: DateFormatter = {
-        let dateFormatter = DateFormatter()
-        dateFormatter.locale = Locale(identifier: appAppearance.language.languageCode)
-       // dateFormatter.timeZone = TimeZone(abbreviation: "UTC")!
-
-        dateFormatter.dateStyle = .short
-        dateFormatter.doesRelativeDateFormatting = true
-        return dateFormatter
-    }()
-
-    public static func formatDay(_ date: Date) -> String {
-        if CalendarUtils.isSameDate(date, date: Date(), checkDay: true) {
-            return dayFormatterRelative.string(from: date)
-        } else {
-            return dayFormatter.string(from: date)
+    public static var dayFormatterRelative: DateFormatter {
+        localizedFormatter(prefix: "selector.relative") {
+            $0.dateStyle = .short
+            $0.doesRelativeDateFormatting = true
         }
     }
 
-    public static let timerFormatter: DateFormatter = {
-        let timeFormatter = DateFormatter()
-        timeFormatter.timeStyle = .medium
-        return timeFormatter
-    }()
-    
-    public static func formatTime(_ date: Date) -> String {
-        return timerFormatter.string(from: date)
+    public static let chatDateFormatter = makeDateFormatter(dateStyle: .none, timeStyle: .short, usesLocalZone: true)
+    public static let chatFullDateFormatter = makeDateFormatter(dateStyle: .medium, timeStyle: .medium, usesLocalZone: true)
+    public static let mediaMediumDate = makeDateFormatter(dateStyle: .medium, usesLocalZone: true)
+    public static let mediaDate = makeDateFormatter(pattern: "MMMM yyyy", usesLocalZone: true)
+    public static let mediaFileDate = makeDateFormatter(pattern: "MMM d, yyyy", usesLocalZone: true)
+    public static let timerShortFormatter = makeDateFormatter(timeStyle: .short)
+
+    private static let dayFields: Set<Calendar.Component> = [.year, .month, .day]
+
+    public static func formatDay(_ date: Date) -> String {
+        let calendar = Calendar(identifier: .gregorian)
+        let formatter = calendar.dateComponents(dayFields, from: date) == calendar.dateComponents(dayFields, from: Date()) ? dayFormatterRelative : dayFormatter
+        return formatter.string(from: date)
     }
-    
-    
-    public static let timerShortFormatter: DateFormatter = {
-        let timeFormatter = DateFormatter()
-        timeFormatter.timeStyle = .short
-        return timeFormatter
-    }()
-    
-    public static func shortFormatTime(_ date: Date) -> String {
-        return timerShortFormatter.string(from: date)
+
+    public static func shortFormatTime(_ date: Date) -> String { timerShortFormatter.string(from: date) }
+
+    private static func localizedFormatter(prefix: String, configure: (DateFormatter) -> Void) -> DateFormatter {
+        let code = appCurrentLanguage.languageCode
+        return FormatterCache.dateFormatter("\(prefix).\(code)") {
+            $0.locale = Locale(identifier: code)
+            configure($0)
+        }
+    }
+
+    private static func makeDateFormatter(dateStyle: DateFormatter.Style? = nil, timeStyle: DateFormatter.Style? = nil, pattern: String? = nil, usesLocalZone: Bool = false) -> DateFormatter {
+        let formatter = DateFormatter()
+        if let dateStyle { formatter.dateStyle = dateStyle }
+        if let timeStyle { formatter.timeStyle = timeStyle }
+        if usesLocalZone { formatter.timeZone = NSTimeZone.local }
+        if let pattern { formatter.dateFormat = pattern }
+        return formatter
     }
 }

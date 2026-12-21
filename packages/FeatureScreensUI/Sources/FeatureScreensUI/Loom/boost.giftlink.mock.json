@@ -1,0 +1,12 @@
+{
+  "width": 400,
+  "height": 600,
+  "scenarios": {
+    "unused": {
+      "state": {
+        "viewportWidth": 400,
+        "data": {"ready": true, "months": 3, "isGiveaway": false, "from": null, "to": null, "fromPeerId": null, "toPeerId": null, "accountPeerId": 1, "usedDate": null, "messageId": null, "date": 1796108400, "slug": "abc123", "linkBase": "t.me/giftcode/"}
+      }
+    }
+  }
+}

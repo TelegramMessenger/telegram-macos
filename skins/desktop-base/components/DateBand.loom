@@ -1,0 +1,3 @@
+component DateBand(text, ink, fill, tinted = false) {
+    TintedLabel(text: text, font: 12, ink: ink).background(fill)
+}

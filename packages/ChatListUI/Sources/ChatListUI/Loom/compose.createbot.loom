@@ -1,0 +1,225 @@
+meta presentation = "modal"
+meta header = false
+meta button = "CreateBot.Create"
+meta cancelButton = "Modal.Cancel"
+meta buttonLayout = "glass"
+meta buttonState = "button"
+meta returnKey = "primary"
+meta analytics = "create.bot"
+
+import account
+import peers
+import navigate
+import ui
+
+state managerUsername = ""
+state botName = ""
+state botUsername = ""
+state openAutomatically = true
+state viaDeeplink = false
+state managerId = ""
+state manager = nil from peers.peer(managerId)
+state configuredEndings = nil from account.config("bot_allowed_suffixes")
+state standardLimit = nil from account.config("bots_create_limit_default")
+state premiumLimit = nil from account.config("bots_create_limit_premium")
+state premium = false from account.isPremium()
+state username = ["text": "", "premium": false, "available": false, "issue": nil, "error": false]
+state usernameCheck = nil from peers.botUsername(botLookup(botUsername, premium, configuredEndings), premium)
+state submitting = false
+state submittedName = ""
+state finished = false
+state button = ["enabled": false, "loading": false]
+
+func botEndings(config) = unique(filter(map(filter(config ?? [], item => item == str(item)), item => lower(item)), item => item != "" && item != "bot"))
+
+func botEnding(name, endings) {
+    let text = lower(name)
+    return reduce(["bot"] + endings, "", (best, suffix) =>
+        count(text) > count(suffix) && count(suffix) > count(best) && endsWith(text, suffix) ? suffix : best)
+}
+
+func botSuffix(name, config) = botEnding(name, botEndings(config)) == "" ? "bot" : ""
+func botDigit(n) = n >= 48 && n <= 57
+func botValidation(name) {
+    let chars = codepoints(name)
+    return !all(chars, n => botDigit(n) || n == 95 || (n >= 65 && n <= 90) || (n >= 97 && n <= 122)) ? "unsupportedCharacters"
+        : botDigit(first(chars)) ? "startsWithNumber"
+        : count(name) < 5 ? "tooShort" : count(name) > 32 ? "tooLong" : nil
+}
+
+func botCandidate(name, paid, config) {
+    let endings = botEndings(config)
+    let typed = botEnding(name, endings)
+    let full = name + (typed == "" ? "bot" : "")
+    let validation = botValidation(full)
+    let needsPremium = typed != "" && typed != "bot" && !paid
+    return ["text": name, "full": full, "premium": paid, "validation": validation, "maximumLength": 32, "defaultSuffixLimit": 2,
+            "ending": typed == "" ? "bot" : typed, "freeEnding": "bot", "endings": endings,
+            "local": validation != nil ? "invalid" : needsPremium ? "premiumRequired" : nil]
+}
+
+func botLookup(name, paid, config) {
+    let candidate = botCandidate(name, paid, config)
+    return candidate.local == nil ? candidate.full : ""
+}
+
+func botReview(candidate, check) {
+    let current = check.username == lower(candidate.full)
+    return [...candidate, "availability": candidate.local ?? (current ? check.status : "checking"), "suffixLimit": current ? check.limit : nil]
+}
+
+func canCreate() = !finished && !submitting && manager.avatar != nil && manager.avatar != "" && manager.id == managerId && botName != "" && username.text == botUsername && username.premium == premium && username.available
+func buttonRecord() = ["enabled": submitting || canCreate(), "loading": submitting]
+
+func usernameIssue(check) {
+    let status = check.availability
+    let kind = check.validation ?? status
+    return kind == "tooShort" || kind == "startsWithNumber" ? ["kind": kind]
+        : kind == "tooLong" ? ["kind": "tooLong", "limit": check.maximumLength]
+        : kind == "invalid" || kind == "unsupportedCharacters" ? ["kind": "invalid"]
+        : kind == "taken" ? ["kind": "taken"]
+        : kind == "premiumRequired" ? ["kind": "premiumRequired", "ending": check.ending]
+        : kind == "suffixLimit" ? ["kind": "suffixLimit", "limit": check.suffixLimit ?? check.defaultSuffixLimit, "endings": check.endings]
+        : count(check.endings) == 0 ? ["kind": "hint"]
+        : ["kind": "premiumHint", "freeEnding": check.freeEnding, "endings": check.endings]
+}
+
+func usernamePresentation(check) {
+    let acceptable = check.validation == nil
+    let status = check.availability
+    return ["text": check.text, "premium": check.premium, "available": acceptable && status == "valid",
+            "issue": usernameIssue(check), "error": !acceptable || (status != "valid" && status != "checking")]
+}
+
+func quoted(ending) = "'" + ending + "'"
+func endingsList(endings) {
+    let items = map(endings, ending => quoted(ending))
+    return count(items) == 0 ? "" : count(items) == 1 ? items[0]
+        : l10n("CreateBot.Username.EndingsOr", join(slice(items, 0, count(items) - 1), ", "), last(items))
+}
+func premiumLink(issue) = issue.kind == "premiumHint" || issue.kind == "premiumRequired"
+func requiredText(issue) = l10n("CreateBot.Username.PremiumRequired", quoted(issue.ending))
+func issueText(issue, footer) = issue.kind == "hint" ? l10n("CreateBot.UsernameHint")
+    : issue.kind == "premiumHint" ? l10n("CreateBot.Username.PremiumHint", quoted(issue.freeEnding), endingsList(issue.endings), footer ? l10n("CreateBot.Username.PremiumLink") : l10n("CreateBot.Username.Premium"))
+    : issue.kind == "premiumRequired" ? (footer ? l10n("CreateBot.ModalController.PremiumRequiredSubscribe", requiredText(issue)) : requiredText(issue))
+    : issue.kind == "suffixLimit" ? l10n("CreateBot.Username.SuffixLimit", l10n("CreateBot.Username.Count_other", issue.limit), endingsList(issue.endings))
+    : issue.kind == "tooShort" ? l10n("Error.Username.MinimumLength")
+    : issue.kind == "tooLong" ? l10n("CreateBot.ModalController.UsernameTooLong_other", issue.limit)
+    : issue.kind == "startsWithNumber" ? l10n("Error.Username.NumberStart")
+    : issue.kind == "invalid" ? l10n("Error.Username.Invalid")
+    : issue.kind == "taken" ? l10n("Error.Username.AlreadyTaken")
+    : l10n("UnknownError")
+func footerText(issue) {
+    let text = issue == nil ? "" : issueText(issue, true)
+    return premiumLink(issue) ? replace(text, "]()", "](premium)") : text
+}
+
+on appear() {
+    if managerId == "" && managerUsername != "" {
+        try { managerId = await peers.resolve(managerUsername) } catch error {}
+    }
+    emit("change", "usernameCheck")
+}
+
+on input(id, text) {
+    if id == "bot_name" { botName = text }
+    if id == "bot_username" { botUsername = text }
+    button = buttonRecord()
+}
+
+on change(slot) {
+    if slot == "manager" && managerUsername == "" && manager != nil {
+        managerUsername = (manager.username ?? "") != "" ? manager.username : (manager.title ?? "")
+    }
+    if slot == "usernameCheck" || slot == "botUsername" || slot == "configuredEndings" || slot == "premium" {
+        username = usernamePresentation(botReview(botCandidate(botUsername, premium, configuredEndings), usernameCheck))
+    }
+    button = buttonRecord()
+}
+
+on submit(id) {
+    if id == "bot_name" || id == "bot_username" { emit("primary") }
+}
+
+on primary() {
+    if canCreate() {
+        submitting = true
+        submittedName = botName
+        button = buttonRecord()
+        try {
+            let candidate = botCandidate(botUsername, premium, configuredEndings)
+            let peerId = await peers.createBot(managerId, botName, candidate.full, viaDeeplink)
+            finished = true
+            ui.toast(l10n("CreateBot.SuccessInfo", managerUsername), l10n("CreateBot.SuccessTitle", submittedName))
+            if openAutomatically { navigate.chat(peerId) }
+            ui.done(peerId)
+        } catch error {
+            if error != "cancelled" && !finished {
+                submitting = false
+                button = buttonRecord()
+                if error == "limitExceeded" {
+                    if premium {
+                        ui.alert(l10n("CreateBot.LimitReachedPremium", premiumLimit ?? 40))
+                    } else {
+                        ui.alert(l10n("CreateBot.LimitReached", standardLimit ?? 20, premiumLimit ?? 40), l10n("Premium.Limit.Increase"), "increaseLimit")
+                    }
+                } else {
+                    let code = error.code ?? error
+                    let review = botCandidate(botUsername, premium, configuredEndings)
+                    let issue = contains(["taken", "suffixNotAllowed", "premiumRequired", "suffixLimit"], code) ? usernameIssue([...review, "availability": code, "suffixLimit": error.limit]) : nil
+                    if error.kind != "cancelled" { ui.info(issueText(issue, false)) }
+                }
+            }
+        }
+    }
+}
+
+on increaseLimit() { navigate.premium("doubleLimits:channels") }
+
+on link(url) { if url == "premium" { navigate.premium("settings") } }
+
+on close() {
+    if submitting && !finished {
+        finished = true
+        ui.done()
+    } else if !finished {
+        ui.confirm("discard", l10n("CreateBot.ModalController.UnsavedChangesHeader"), l10n("CreateBot.ModalController.UnsavedChangesInfo"), l10n("CreateBot.ModalController.UnsavedChangesDiscard"))
+    }
+}
+
+on cancel() { emit("discard") }
+
+on discard() {
+    if !finished {
+        finished = true
+        ui.done()
+    }
+}
+
+InfoColumn(bottom: 20, blocks: [
+    ["kind": "hero"],
+    ["kind": "section", "gap": sectionGap, "section": ["header": l10n("CreateBot.BotNameHeader"), "rows": [
+        ["kind": "input", "id": "bot_name", "value": $botName, "placeholder": l10n("CreateBot.BotNamePlaceholder"), "limit": 64, "counter": true]]]],
+    ["kind": "section", "gap": sectionGap, "section": ["header": l10n("CreateBot.BotUsernameHeader"), "rows": [["kind": "username", "id": "bot_username"]],
+        "footer": footerText(username.issue), "footerId": "username-footer", "footerColor": username.error ? "red" : "listGray", "plain": username.error && !premiumLink(username.issue)]]
+]) {
+    slot custom(b) {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 10) {
+                if manager.avatar != nil && manager.avatar != "" && manager.id == managerId {
+                    Avatar(image: manager.avatar + ":letters:20", size: 70, shape: .circle).accessibility(role: "none")
+                } else {
+                    Spacer().frame(width: 70, height: 70)
+                }
+                Label(text: l10n("CreateBot.Title"), role: .heading).textAlign(.center)
+                Label(text: l10n("CreateBot.Description", managerUsername)).textAlign(.center)
+                    .markdown(["weight": "bold", "color": "accent"])
+            }.pixelCenter("round").padding(h: pageInset, top: 15, bottom: 5).fillWidth()
+            ModalChromeButton(image: "icon.glassClose").id("dismiss").onTap { emit("cancel") }
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").padding(leading: 10, top: 10)
+        }.fillWidth()
+    }
+    slot row(r) {
+        InputRow(text: $botUsername, id: "bot_username", limit: 32, prefix: "@", suffix: botSuffix(botUsername, configuredEndings))
+    }
+}

@@ -1,0 +1,3 @@
+component AvatarEditorBar() {
+    ZStack(alignment: .bottomLeading) { content }.frame(height: 50).fillWidth().background(.card)
+}

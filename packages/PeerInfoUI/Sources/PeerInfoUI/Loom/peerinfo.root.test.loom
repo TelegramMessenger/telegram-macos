@@ -1,0 +1,200 @@
+test "the detached window reserves space only in the navigation row" {
+    set(width: 500, height: 720, barKey: "navigation")
+    handle("layout", args: [16, 32, 12, 76, 50])
+    expect(element("profile-list").frame.x == 16 && element("profile-list").frame.y == 48)
+    expect(element("profile-list").frame.width == 468 && element("profile-list").frame.height == 656)
+    expect(element("navigation").frame.x == 76 && element("navigation").frame.y == 60)
+    expect(element("navigation").frame.width == 408)
+    expect(state("mediaHeight") == 656)
+}
+test "editing and bot actions follow the current profile" {
+    handle("controls", args: [false, true, false])
+    expect(count(state("actions")) == 1)
+    handle("action", args: ["edit"])
+    expectEvent("edit", args: [true])
+    handle("controls", args: [true, true, false])
+    handle("action", args: ["edit"])
+    expectEvent("edit", args: [false])
+    handle("controls", args: [false, false, true])
+    expect(state("actions")[0].hidden && state("actions")[1].menu)
+    handle("action", args: ["botMore"])
+    expectEvent("more")
+}
+
+test "The player shifts content and navigation while the backdrop stays put" {
+    set(width: 760, height: 660, barKey: "navigation", backdrop: true)
+    handle("layout", args: [0, 0, 0, 0, 64])
+    expect(element("profile-list").frame.y == 0 && element("navigation").frame.y == 0)
+    handle("layout", args: [0, 52, 0, 0, 64])
+    expect(element("profile-list").frame.y == 52 && element("profile-list").frame.height == 608)
+    expect(element("navigation").frame.y == 52 && element("navigation").frame.height == 64)
+    expect(element("backdrop").frame.y == 0)
+}
+
+test "Player hover moves only navigation with stacked headers" {
+    set(width: 760, height: 660, barKey: "navigation", backdrop: true)
+    handle("layout", args: [20, 146, 0, 0, 64])
+    expect(element("profile-list").frame.y == 166 && element("navigation").frame.y == 166)
+    handle("layout", args: [20, 146, 14, 0, 64])
+    expect(element("profile-list").frame.y == 166 && element("profile-list").frame.height == 474)
+    expect(element("navigation").frame.y == 180 && element("backdrop").frame.y == 0)
+}
+
+test "the profile keeps its current insets through a window resize" {
+    set(width: 500, height: 720)
+    handle("layout", args: [16, 32, 12, 76, 50])
+    set(width: 550, height: 800)
+    handle("hostResized")
+    expectEvent("resize")
+    expect(state("mediaHeight") == 736)
+    expect(element("profile-list").frame.width == 518 && element("profile-list").frame.height == 736)
+}
+
+test "navigation blur follows the header overflow and clears inside a profile card" {
+    set(width: 500, height: 700)
+    handle("layout", args: [0, 52, 12, 76, 64])
+    handle("navigationEffect", args: [geometry.cover, true])
+    expect(edge.frame == [0, 12, 500, 90] && edge.capture == [0, 12, 500, 80])
+    expect(edge.alpha == 0.46 && edge.radius == 4 && edge.captureEdge == 62 && edge.fade == 72)
+    handle("navigationEffect", args: [geometry.cover, false])
+    expect(edge.capture == nil && edge.alpha == 1 && edge.color == nil)
+    handle("scrollBackdrop", args: [0, true, 10, false])
+    handle("navigationEffect", args: [geometry.cover, true])
+    expect(edge.alpha == 0.18 && edge.color == "#000000")
+    expect(state("geometry").cover.h == 90 && state("geometry").sampleY == 96)
+    handle("layout", args: [16, 52, 12, 76, 64])
+    expect(state("geometry").cover == nil)
+}
+
+test "a pinned media subtitle ignores small scroll reversals and resets with its identity" {
+    handle("layout", args: [0, 0, 0, 0, 64])
+    handle("placeIdentity", args: [250, 0, nil, 455, 65, true])
+    expect(state("identity").available == 380 && !state("identity").media)
+    handle("placeIdentity", args: [250, 76, 30, 404, 64, true])
+    expect(state("identity").available == 272 && state("identity").media && state("identity").fade)
+    handle("placeIdentity", args: [250, 76, 30, 404, 67, true])
+    expect(state("identity").media && !state("identity").fade)
+    handle("placeIdentity", args: [250, 76, 30, 404, 68, true])
+    expect(!state("identity").media && state("identity").fade)
+    handle("placeIdentity", args: [250, 76, 30, 404, 64, false])
+    handle("clearIdentity")
+    handle("placeIdentity", args: [250, 76, 30, 404, 66, true])
+    expect(!state("identity").media && !state("identity").fade)
+}
+
+test "photo transitions and pinned titles drive the navigation shade continuously" {
+    handle("scrollBackdrop", args: [nil, true, 0, true])
+    expect(state("shade").alpha == 1 && state("shade").animated)
+    handle("scrollBackdrop", args: [0.2, true, 12, true])
+    expect(state("shade").alpha == 0.5 && state("shade").photo && !state("shade").animated)
+    handle("scrollBackdrop", args: [0.3, true, 0, true])
+    expect(state("shade").alpha == 0.3 && !state("shade").photo && !state("shade").animated)
+}
+
+test "the child owns navigation until its media pane pins under the profile title" {
+    handle("navigationBar", args: ["back", "Back", "Alex", "Online", ["title": "Files", "status": "Private", "hidden": true, "actions": [["id": "search"]]], false, false, true])
+    expect(!navigation.owns && !navigation.bar.profileRoot && navigation.bar.title == "Files" && navigation.bar.status == "")
+    expect(navigation.bar.actions == [["id": "search"]] && navigation.bar.back.label == "Back")
+    handle("navigationBar", args: ["back", "Back", "Alex", "Online", ["title": "Files", "status": "Private", "hidden": true, "actions": [["id": "search"]]], false, true, true])
+    expect(navigation.owns && navigation.bar.profileRoot && navigation.bar.title == "Alex" && navigation.bar.status == "Online")
+    expect(navigation.bar.actions == [["id": "search"]])
+    handle("navigationBar", args: ["back", "Back", "Alex", "Online", ["slot": true], false, true, true])
+    expect(!navigation.owns && navigation.center == "child" && navigation.bar.title == nil)
+    handle("navigationBar", args: ["back", "Back", "Alex", "Online", ["slot": true], true, true, true])
+    expect(navigation.center == "widget" && navigation.bar.status == nil)
+}
+
+test "profile controls use the sampled gradient and clear the tint when the photo closes" {
+    handle("controls", args: [false, true, true])
+    handle("glassTint", args: [false, [0.27, 0.37, 0.55]])
+    handle("navigationBar", args: ["back", "Back", "Alex", "", nil, false, false, false])
+    expect(navigation.bar.actions == actions && navigation.bar.colored && upper(navigation.bar.tint) == "#486EB4D6")
+    handle("glassTint", args: [true, nil])
+    expect(upper(navigationTint) == "#0000004D")
+    handle("glassTint", args: [false, nil])
+    handle("navigationBar", args: ["back", "Back", "Alex", "", nil, false, false, false])
+    expect(navigation.owns && navigation.bar.tint == nil && navigation.bar.colored == nil)
+}
+
+test "profile media uses one inset for measurement, pinning and the nested scroll handoff" {
+    handle("mediaPane", args: [800, true, 580, 515.5, 64])
+    expect(plan.height == 736 && plan.target == 516 && !plan.pinned)
+    handle("mediaPane", args: [800, true, 580, 516, 64])
+    expect(plan.pinned)
+    handle("mediaPane", args: [800, true, 580, 515.5, nil])
+    expect(plan.pinned)
+    handle("mediaPane", args: [800, false, 580, 515, nil])
+    expect(!plan.pinned && plan.height == 1)
+    set(mediaInset: 50)
+    handle("mediaPane", args: [800, true, 580, 515.5, nil])
+    expect(plan.height == 750 && plan.target == 530 && !plan.pinned)
+}
+
+test "side panel replaces modal navigation with the top trailing close button" {
+    set(width: 320, height: 720, barKey: "navigation", sidePanel: true)
+    handle("layout", args: [0, 0, 0, 0, 50])
+    expect(element("profile-list").frame.width == 320)
+    expect(!element("navigation").exists)
+    expect(element("profile-edge").frame.x == 0)
+    tap("profile-close")
+    expectEvent("closeSidebar")
+    set(sidePanel: false)
+    expect(!element("profile-edge").exists)
+}
+
+test "profile edit defaults hidden and marks editing state cleanly for skins" {
+    expect(!state("editable"))
+    handle("controls", args: [false, false, false])
+    expect(state("actions")[0].hidden && !state("actions")[0].editing)
+    handle("controls", args: [false, true, false])
+    expect(!state("actions")[0].hidden && !state("actions")[0].editing)
+    handle("controls", args: [true, true, false])
+    expect(!state("actions")[0].hidden && state("actions")[0].editing)
+}
+
+
+test "Managing a chat reserves a save and cancel footer and clears profile navigation" {
+    set(width: 390, height: 660, barKey: "navigation")
+    handle("layout", args: [0, 0, 0, 0, 62])
+    handle("controls", args: [true, true, false, "channel"])
+    handle("navigationBar", args: ["close", "", "", "", nil, false, false, false])
+    expect(navigation.bar.back == nil && navigation.bar.actions == [] && navigation.bar.title == "Edit channel")
+    expect(element("profile-list").frame.y == 62 && element("profile-list").frame.height == 539)
+    expect(element("modal.accept").frame.y >= 601 && element("modal.accept").frame.y + element("modal.accept").frame.height <= 660)
+    tap("modal.accept")
+    expectEvent("accept")
+    tap("modal.cancel")
+    expectEvent("cancel")
+    handle("controls", args: [true, true, false, "group"])
+    handle("navigationBar", args: ["close", "", "", "", nil, false, false, false])
+    expect(navigation.bar.title == "Edit group")
+    handle("controls", args: [false, false, false, "group"])
+    expect(element("profile-list").frame.height == 660)
+}
+
+test "pushed management keeps the profile width with one navigation header and an anchored footer" {
+    set(width: 431, height: 700, pushedManagement: true, barKey: "navigation")
+    handle("layout", args: [0, 0, 0, 0, 62])
+    handle("controls", args: [true, true, false, "channel"])
+    expect(managementTitle == "Edit channel" && !element("navigation").exists)
+    expect(element("profile-list").frame.width == 431 && contains([56, 62], element("profile-list").frame.y))
+    expect(element("profile-list").frame.height == 700 - element("profile-list").frame.y - 59)
+    set(height: 420)
+    handle("hostResized")
+    expect(element("modal.accept").frame.y >= 361 && element("modal.accept").frame.y + element("modal.accept").frame.height <= 420)
+    handle("controls", args: [true, true, false, "group"])
+    expect(managementTitle == "Edit group")
+}
+
+test "only pushed management adopts nested settings pages" {
+    handle("controls", args: [true, true, false, "channel"])
+    expect(childPages == [])
+    set(pushedManagement: true)
+    handle("controls", args: [true, true, false, "group"])
+    expect(contains(childPages, "channel.admin") && contains(childPages, "peer.restricted"))
+    expect(contains(childPages, "invite.edit") && contains(childPages, "channel.reactions"))
+    expect(contains(childPages, "community.view") && contains(childPages, "community.requests"))
+    expect(!contains(childPages, "channel.discussion.set"))
+    handle("controls", args: [false, true, false, "group"])
+    expect(childPages == [])
+}

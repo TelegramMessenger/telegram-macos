@@ -1,0 +1,39 @@
+component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integrated = false) {
+    if label != "" {
+        HStack(spacing: 0, alignment: .center) {
+            HStack(spacing: 0, alignment: .center) {
+                Text(label).font(size: 13, weight: .bold).color(.text).padding(h: 15)
+                Spacer()
+            }.frame(width: min(132, max(102, leftWidth + 10))).fillHeight().background("#F1F1F1|#232E3C").border("#E8E8E8|#313D49", trailing: 1, bottom: last ? 0 : 1)
+            HStack(spacing: 0, alignment: .center) {
+                if (row.leftAvatar ?? "") != "" {
+                    Avatar(image: row.leftAvatar, size: 26, shape: .circle).padding(trailing: 8).accessibility(role: "none")
+                }
+                if row.spans != nil {
+                    Text(spans: map(row.spans, part => part.link != nil ? [...part, "color": "accent"] : part)).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 10)
+                } else {
+                    Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 10)
+                }
+                if (row.rightStatus ?? "") != "" {
+                    Media(row.rightStatus).frame(width: row.rightStatusWidth, height: 20)
+                }
+                if row.badge != nil {
+                    Spacer().frame(width: 5)
+                    ButtonFrame {
+                        ButtonLoading(loading: working == "value" && row.badge.action == "value", color: row.badge.color, size: 12) {
+                            TintedLabel(text: row.badge.text, font: 13, ink: row.badge.color).lineLimit(1)
+                        }
+                    }.spacing(0).justify(.center).padding(h: 5, v: 2)
+                        .background(row.badge.color == "accent" ? "#E3F1FA|#1D2A39" : row.badge.bg).cornerRadius(999, curve: "continuous")
+                        .pressScale(1).pressOpacity(1)
+                        .accessibility(label + ", " + row.badge.text, role: "button")
+                        .onTap { emit("giftTableRowTap2", row) }
+                        .id("badge." + row.id)
+                }
+                Spacer()
+            }.pixelCenter("round").padding(h: 15).fillWidth()
+        }.frame(minHeight: 41).fillWidth().border("#E8E8E8|#313D49", bottom: last ? 0 : 1).id("row." + row.id)
+    } else {
+        BuiltIn()
+    }
+}

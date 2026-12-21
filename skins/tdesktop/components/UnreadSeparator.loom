@@ -1,0 +1,10 @@
+component UnreadSeparator(layers, text = "", height = 0) {
+    let barY = max(0, height - 32)
+    ZStack(alignment: .topLeading) {
+        Rect().background("#FCFBFA|#182433").frame(height: 30).fillWidth().margin(top: barY + 1)
+        Rect().background("#00000018|#03080D00").frame(height: 1).fillWidth().margin(top: barY + 31)
+        HStack(spacing: 0) {
+            Text(text).font(size: 13, weight: .semibold).color("#538BB4|#FFFFFF").lineLimit(1)
+        }.justify(.center).pixelCenter("round").frame(height: 32).fillWidth().margin(top: barY)
+    }.frame(height: height).fillWidth().accessibility(role: "none")
+}

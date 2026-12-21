@@ -1,16 +1,16 @@
 import AppKit
 import ChatHistoryModel
+import InlineStickerLayer
+import InputTextView
 import InputDataUI
 import LoomCore
-import LoomNative
+import LoomAppKit; import Colors
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import TGUIKit
 
 public final class ChatLoomAppearancePreview {
     public enum Layout {
@@ -106,7 +106,7 @@ public final class ChatLoomAppearancePreview {
         private var editorY: CGFloat?
         private var wallpaperTextSelectionColors: [String: CGColor] = [:]
         private let sampleMenu = MetaDisposable()
-        private weak var shownSampleMenu: ContextMenu?
+        private weak var shownSampleMenu: LoomMenuHost?
 
         var view: NSView { loom }
 
@@ -192,12 +192,12 @@ public final class ChatLoomAppearancePreview {
 
             var drawingTheme = theme
             drawingTheme.imageScale = presentation.scaleFactor
-            drawingTheme.colors["settingsPreviewBubbleIncoming"] = presentation.chat.bubbleBackgroundColor(true, true).cgColor
+            drawingTheme.colors["settingsPreviewBubbleIncoming"] = presentation.chat.bubble(true, true).bubbleBackground.cgColor
             drawingTheme.colors["settingsPreviewChatBackground"] = presentation.colors.chatBackground.cgColor
             if preview.offersSampleMenus {
                 drawingTheme.colors["settingsPreviewMenuBackground"] = presentation.colors.selectMessage.cgColor
             }
-            drawingTheme.colors["settingsPreviewBubbleOutgoing"] = presentation.chat.bubbleBackgroundColor(false, true).cgColor
+            drawingTheme.colors["settingsPreviewBubbleOutgoing"] = presentation.chat.bubble(false, true).bubbleBackground.cgColor
             drawingTheme.images = { [weak owner] name in owner?.images.image(name) }
             let spacing = preview.scrollsPreview ? 10.0 : 0
             let contentHeight = rows.reduce(spacing) { $0 + $1.height }
@@ -209,7 +209,7 @@ public final class ChatLoomAppearancePreview {
                     prepared.append((nil, .null))
                     continue
                 }
-                var bubble = ChatLoomTextBubble.make(item, width: item.width, textOffset: 0)
+                var bubble = item.textRowLayout(width: item.width, textOffset: 0)
                 let rect = Self.appendReply(item, to: &bubble, theme: &drawingTheme, key: index)
                 prepared.append((bubble, rect))
             }
@@ -258,9 +258,10 @@ public final class ChatLoomAppearancePreview {
                 var values: [String: Value] = ["key": .int(index), "height": .double(item.height), "bubble": .record(bubble),
                                                "fill": fill, "reply": row.1, "background": background]
                 if preview.layout == .editor, let accessibility = Self.editorAccessibility(item) {
-                    var group: [String: Value] = ["label": .string(accessibility.label), "value": .string(accessibility.value)]
+                    let spoken = accessibility.spoken
+                    var group: [String: Value] = ["label": .string(spoken.label), "value": .string(spoken.value)]
                     if let body = item.body {
-                        group["body"] = .record(["text": .string(body.attributedString.string),
+                        group["body"] = .record(["text": .string(body.value.string),
                                                   "width": .double(body.layoutSize.width), "height": .double(body.layoutSize.height)])
                     }
                     values["ax"] = .record(group)
@@ -268,7 +269,7 @@ public final class ChatLoomAppearancePreview {
                 if selectsBody {
                     let bodyID = Self.wallpaperBodyID(index)
                     values["selectableBody"] = .string(bodyID)
-                    wallpaperTextSelectionColors[bodyID] = presentation.chat.selectText(item.isIncoming, item.isBubbled).cgColor
+                    wallpaperTextSelectionColors[bodyID] = presentation.chat.bubble(item.isIncoming, item.isBubbled).selectText.cgColor
                 }
                 if preview.offersSampleMenus {
                     values["menu"] = .bool(true)
@@ -298,13 +299,12 @@ public final class ChatLoomAppearancePreview {
             guard preview.layout == .wallpaper, let body,
                   let element = loom.element(id: Self.wallpaperBodyID(index)),
                   loom.hasTextSelection(in: element), let range = loom.selectedTextRange,
-                  range.upperBound <= body.attributedString.length,
+                  range.upperBound <= body.value.length,
                   !loom.rect(of: element).contains(loom.convert(event.locationInWindow, from: nil)) else { return body }
-            let text = ChatHostSelectableText(host: body.host, string: body.attributedString,
+            let text = ChatHostSelectableText(host: body.host, value: body.value,
                                               interactions: body.interactions, mayItems: body.mayItems,
-                                              alwaysStaticItems: body.alwaysStaticItems, selectText: body.selectText,
-                                              disableTooltips: true)
-            text.selectedRange = TextSelectedRange(range: range, color: body.selectText, def: true)
+                                              alwaysStaticItems: body.alwaysStaticItems, selectText: body.selectText)
+            text.selectedRange = (range, 0)
             return text
         }
 
@@ -318,24 +318,21 @@ public final class ChatLoomAppearancePreview {
             let sources = ChatLoomDrawnRowNative.rowMenuSources(items, addition: actions.menuAdditionView(), side: actions.menuSideView())
             sampleMenu.set(sources.start(next: { [weak self, weak window] items, topWindow, sideWindow in
                 guard let self, let window, self.loom.window === window else { return }
-                let menu = ContextMenu(presentation: actions.menuPresentation)
-                menu.items = items
-                menu.topWindow = topWindow
-                menu.sideWindow = sideWindow
-                menu.onShow = { [weak self] menu in
-                    guard let self, self.preview.revision == revision else { return }
-                    self.shownSampleMenu = menu
-                    self.loom.runtime.set("sampleMenuRow", .int(index))
-                    self.loom.updateNow()
+                LoomMenuHost.present(items, event: event, for: self.loom, presentation: actions.menuPresentation, topWindow: topWindow, sideWindow: sideWindow) { menu in
+                    menu.options.onShow = { [weak self, weak menu] in
+                        guard let self, let menu, self.preview.revision == revision else { return }
+                        self.shownSampleMenu = menu
+                        self.loom.runtime.set("sampleMenuRow", .int(index))
+                        self.loom.updateNow()
+                    }
+                    menu.options.onClose = { [weak self, weak menu] in
+                        guard let self, let menu, self.shownSampleMenu === menu else { return }
+                        self.shownSampleMenu = nil
+                        self.loom.runtime.set("sampleMenuRow", .null)
+                        self.loom.updateNow()
+                        self.preview.interaction.focusInputField()
+                    }
                 }
-                menu.onClose = { [weak self, weak menu] in
-                    guard let self, let menu, self.shownSampleMenu === menu else { return }
-                    self.shownSampleMenu = nil
-                    self.loom.runtime.set("sampleMenuRow", .null)
-                    self.loom.updateNow()
-                    self.preview.interaction.focusInputField()
-                }
-                AppMenu.show(menu: menu, event: event, for: self.loom)
             }))
         }
 
@@ -347,16 +344,17 @@ public final class ChatLoomAppearancePreview {
                                                isIncoming: source.effectivelyIncoming(accountPeerId), text: source.text)
             }
             let kind = ChatMessageAccessibility.kind(for: message)
-            let date = ChatMessageAccessibility.dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
             return ChatMessageAccessibility(kind: kind, isIncoming: message.effectivelyIncoming(accountPeerId),
                                             authorName: message.author?.displayTitle, announceAuthor: false,
-                                            caption: ChatMessageAccessibility.caption(for: message, kind: kind), date: date,
+                                            caption: ChatMessageAccessibility.caption(for: message, kind: kind), timestamp: message.timestamp,
                                             status: .sent(read: item.isRead, played: nil), reply: reply)
         }
 
         private static func appendReply(_ item: ChatCompactTextItem, to bubble: inout ChatLoomTextBubble?, theme: inout LoomTheme, key: Int) -> Value {
             guard var prepared = bubble, let reply = item.previewReply, let geometry = item.geometry,
-                  ChatAccessoryView.canHostInLayer(reply) else { return .null }
+                  type(of: reply) == ReplyModel.self, !reply.replyIsCopyProtected, !reply.isSummarize,
+                  reply.measuredHistoryHeader?.layout.embeddedItems.isEmpty != false,
+                  reply.measuredHistoryMessage?.layout.embeddedItems.isEmpty != false else { return .null }
             let headerHeight = item.isList ? item.listAuthor?.layoutSize.height : item.chrome.header?.author.layoutSize.height
             let top = item.isList ? ChatCompactRowGeometry.listTopOffset : ChatCompactRowGeometry.topOffset
             let y = headerHeight.map { top + $0 + (item.isList ? 7 : 5) } ?? top + (item.isList ? 0 : 3)
@@ -364,32 +362,25 @@ public final class ChatLoomAppearancePreview {
             let modern = reply.modelType == .modern
             let barFrame = modern ? CGRect(x: 0, y: 0, width: 3, height: box.height)
                 : CGRect(x: 0, y: reply.topOffset, width: 2, height: box.height - reply.topOffset)
-            let bar: ChatLoomTextBubble.Check? = reply.drawLine
-                ? ChatLoomReplyBar.image(colors: reply.presentation.colors, size: barFrame.size,
-                                         scale: item.presentation.scaleFactor).map { .init(image: $0, frame: barFrame) }
-                : nil
+            let bar = reply.drawLine ? ChatLoomReplyBar(colors: reply.presentation.colors, frame: barFrame) : nil
             let background = modern ? reply.presentation.colors.main.withAlphaComponent(0.1) : reply.presentation.background
             prepared.extras.boxes.append(.init(frame: box, color: background, radius: modern ? .cornerRadius : 0, bar: bar))
-            if let header = reply.header {
+            let header = reply.measuredHistoryHeader?.layout
+            if let header {
                 let origin = CGPoint(x: box.minX + reply.leftInset + reply.mediaInset, y: box.minY + reply.topOffset + 2)
                 guard let families = ChatLoomTextBubble.textFamilies(header) else { return .null }
                 prepared.families.formUnion(families)
                 prepared.extras.parts.append(.init(suffix: "preview-reply-header",
                                                    text: .init(header, drawingSize: header.layoutSize, origin: origin)))
             }
-            if let text = reply.message {
+            if let text = reply.measuredHistoryMessage {
                 let origin = CGPoint(x: box.minX + reply.leftInset,
-                                     y: box.minY + (reply.header?.layoutSize.height ?? 0) + reply.topOffset + 2)
-                let string = NSMutableAttributedString(attributedString: text.attributedString)
-                string.removeAttribute(.selectedColor, range: NSRange(location: 0, length: string.length))
-                let layout = TextViewLayout(string, maximumNumberOfLines: text.maximumNumberOfLines, truncationType: text.truncationType,
-                                            strokeLinks: text.strokeLinks, alwaysStaticItems: text.alwaysStaticItems, truncatingColor: text.truncatingColor)
-                layout.penFlush = text.penFlush
-                layout.measure(width: text.constrainedWidth)
-                guard layout.layoutSize == text.layoutSize, let families = ChatLoomTextBubble.textFamilies(layout) else { return .null }
+                                     y: box.minY + (header?.layoutSize.height ?? 0) + reply.topOffset + 2)
+                let label = TelegramTextLayout(text.layout.label, width: text.constrainedWidth, lineLimit: text.lineLimit)
+                guard label.layoutSize == text.layout.size, let families = ChatLoomTextBubble.textFamilies(label) else { return .null }
                 prepared.families.formUnion(families)
                 prepared.extras.parts.append(.init(suffix: "preview-reply-text",
-                                                   text: .init(layout, drawingSize: layout.layoutSize, origin: origin)))
+                                                   text: .init(label, drawingSize: label.layoutSize, origin: origin)))
             }
             if let quote = reply.quoteIcon {
                 let size = quote.backingSize
@@ -400,8 +391,7 @@ public final class ChatLoomAppearancePreview {
             prepared.families.insert(.headers)
             bubble = prepared
             theme.colors["settingsPreviewReply\(key)"] = background.cgColor
-            let label = [reply.header, reply.message].compactMap { $0?.attributedString }
-                .map(TGUIKitAccessibility.spokenText).filter { !$0.isEmpty }.joined(separator: ". ")
+            let label = [reply.headerSpans?.spoken, reply.messageSpans?.spoken].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
             return .record(["x": .double(box.minX), "y": .double(box.minY), "w": .double(box.width), "h": .double(box.height),
                             "label": .string(label)])
         }

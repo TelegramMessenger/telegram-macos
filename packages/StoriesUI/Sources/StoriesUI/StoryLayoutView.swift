@@ -1,19 +1,17 @@
-import Cocoa
-import LoomNativeShimmer
-import TGUIKit
+import QuartzCore
+import LoomUI
+import LoomAppKit; import FoundationUtils; import Colors
 import TelegramCore
 import SwiftSignalKit
 import Postbox
 import MediaPlayerCore
 import TelegramMediaPlayer
 import InAppSettings
-import Localization
 import TelegramCallsCore
 import TelegramContext
 import TelegramMediaImages
-import MediaFetchPolicy
-import MediaFileSaving
-import MediaSenderTypes
+import TelegramMedia
+
 import TelegramTheme
 import TelegramUtils
 
@@ -23,9 +21,15 @@ private func nextSeekdId() -> Int {
     return _nextSeekdId
 }
 
-public class StoryLayoutView : Control {
+struct StoryLoading: Equatable {
+    let on: Bool
+    let animated: Bool
+}
+
+class StoryLayoutView {
     
     var isHighQuality: Bool = true
+    fileprivate(set) var unsupported = false
     
     var media: EngineMedia? {
         if let story = self.story {
@@ -34,7 +38,7 @@ public class StoryLayoutView : Control {
         return nil
     }
     
-    fileprivate var magnifyView: MagnifyView!
+    fileprivate(set) var magnify: LoomMagnifyView?
     
     fileprivate let ready: ValuePromise<Bool> = ValuePromise(false, ignoreRepeated: true)
     
@@ -60,33 +64,14 @@ public class StoryLayoutView : Control {
         }
         
         func shouldBeUpdated(compared: State) -> Bool {
-            switch self {
-            case .paused:
-                if case .paused = compared {
-                    return false
-                }
-            case .stream:
-                if case .stream = compared {
-                    return false
-                }
-            case .playing:
-                if case .playing = compared {
-                    return true
-                }
-            case .waiting:
-                if case .waiting = compared {
-                    return false
-                }
-            case .loading:
-                if case .loading = compared {
-                    return false
-                }
-            case .finished:
-                if case .finished = compared {
-                    return false
-                }
+            switch (self, compared) {
+            case let (.paused(next), .paused(previous)):
+                return next.timestamp != previous.timestamp || next.seekId != previous.seekId || next.duration != previous.duration
+            case (.stream, .stream), (.waiting, .waiting), (.loading, .loading), (.finished, .finished):
+                return false
+            default:
+                return true
             }
-            return true
         }
     }
     
@@ -94,20 +79,21 @@ public class StoryLayoutView : Control {
     fileprivate var peer: Peer?
     fileprivate var context: (any AccountContextProtocol)?
     
-    func isEqual(to storyId: Int32?) -> Bool {
-        return self.story?.id == storyId
+    var mediaId: StoryId? {
+        guard let peer, let story else { return nil }
+        return StoryId(peerId: peer.id, id: story.id)
     }
     
     private(set) var state: State = .waiting
     private var timer: SwiftSignalKit.Timer?
     
     var onStateUpdate:((State)->Void)? = nil
-    private var timerTime: TimeInterval?
     
     private let disposable = MetaDisposable()
     private let priorityDisposable = MetaDisposable()
-    private var shimmer: ShimmerLayer?
-    fileprivate let overlay = View()
+    private let slot = LoomLayerSlot(interactive: true)
+    fileprivate lazy var overlay = slot.view
+    private(set) lazy var surface = magnify ?? overlay
     
     fileprivate func updateState(_ state: State) {
         if self.state != state, state.shouldBeUpdated(compared: self.state) {
@@ -115,13 +101,12 @@ public class StoryLayoutView : Control {
             
             switch state {
             case let .playing(status):
-                self.timerTime = CACurrentMediaTime()
-                self.timer = SwiftSignalKit.Timer(timeout: self.duration - status.timestamp, repeat: false, completion: { [weak self] in
+                self.timer?.invalidate()
+                self.timer = SwiftSignalKit.Timer(timeout: max(0, self.duration - status.timestamp), repeat: false, completion: { [weak self] in
                     self?.updateState(.finished)
                 }, queue: .mainQueue())
                 self.timer?.start()
             default:
-                self.timerTime = nil
                 self.timer?.invalidate()
                 self.timer = nil
             }
@@ -129,33 +114,30 @@ public class StoryLayoutView : Control {
         }
     }
     
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(overlay)
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-        self.layer?.cornerRadius = 10
-        
+    required init(frame frameRect: NSRect) {
+        overlay.frame = frameRect
+        overlay.layer?.cornerRadius = 10
+        overlay.layer?.masksToBounds = true
+        slot.onResize = { [weak self] _ in self?.layout() }
     }
     
-    public required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
     
     deinit {
+        self.timer?.invalidate()
+        self.timer = nil
         self.disposable.dispose()
-        self.delayDisposable.dispose()
         self.priorityDisposable.dispose()
     }
     
-    func animateAppearing(disappear: Bool) {
-    
+    var statusMedia: Media? {
+        return self.media?._asMedia()
     }
-    
+
     var statusSignal: Signal<MediaResourceStatus, NoError> {
         if let context = self.context {
-            if let media = story?.media._asMedia() as? TelegramMediaImage {
+            if let media = self.statusMedia as? TelegramMediaImage {
                 return chatMessagePhotoStatus(account: context.account, photo: media, dimension: NSMakeSize(10000, 10000))
-            } else if let media = story?.media._asMedia() as? TelegramMediaFile {
+            } else if let media = self.statusMedia as? TelegramMediaFile {
                 return context.account.postbox.mediaBox.resourceStatus(media.resource)
             }
         }
@@ -167,73 +149,30 @@ public class StoryLayoutView : Control {
         self.peer = peer
         self.context = context
         self.story = story
-        self.magnifyView?.minMagnify = 1.0
-        self.magnifyView?.maxMagnify = 2.0
     }
     
     func initializeStatus() {
         var isFirst: Bool = true
-        disposable.set((statusSignal |> deliverOnMainQueue).start(next: { [weak self] status in
+        disposable.set((statusSignal |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] status in
             self?.updateStatus(status, animated: !isFirst)
             isFirst = false
         }))
     }
     
-    private let delayDisposable = MetaDisposable()
-    
-    fileprivate func updateStatus(_ status: MediaResourceStatus, animated: Bool) {
-        let hasLoading: Bool
-        switch status {
-        case .Local:
-            hasLoading = false
-            delayDisposable.set(nil)
-        default:
-            hasLoading = true
-            delayDisposable.set(nil)
-        }
-        if hasLoading {
-            delayDisposable.set(delaySignal(1.5).start(completed: { [weak self] in
-                guard let `self` = self else {
-                    return
-                }
-                let current: ShimmerLayer
-                if let local = self.shimmer {
-                    current = local
-                } else {
-                    current = ShimmerLayer()
-                    current.frame = self.bounds
-                    self.shimmer = current
-                    self.overlay.layer?.addSublayer(current)
-                    if animated {
-                        current.animateAlpha(from: 0, to: 1, duration: 0.2)
-                    }
-                }
-                current.update(backgroundColor: nil, shimmeringColor: NSColor(0xffffff, 0.3), data: nil, size: self.frame.size, imageSize: self.frame.size)
-                current.updateAbsoluteRect(self.bounds, within: self.frame.size)
-            }))
-            
-        } else if let layer = self.shimmer {
-            performSublayerRemoval(layer, animated: animated)
-            self.shimmer = nil
-        }
+    private var isLoadingStatus: Bool?
+    private(set) var loading = StoryLoading(on: false, animated: false)
+    var onLoading: ((StoryLoading) -> Void)?
+
+    func updateStatus(_ status: MediaResourceStatus, animated: Bool) {
+        let hasLoading = status != .Local
+        guard isLoadingStatus != hasLoading else { return }
+        isLoadingStatus = hasLoading
+        loading = StoryLoading(on: hasLoading, animated: animated)
+        onLoading?(loading)
     }
     
-    public override func layout() {
-        super.layout()
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-    }
-    
-    
-    var currentTimestamp: Double {
-        if let status = self.state.status {
-            if let timerTime = timerTime {
-                return status.timestamp + (CACurrentMediaTime() - timerTime)
-            } else {
-                return status.timestamp
-            }
-        } else {
-            return 0
-        }
+    func layout() {
+        self.updateLayout(size: self.overlay.frame.size, transition: .immediate)
     }
     
     var duration: Double {
@@ -245,26 +184,19 @@ public class StoryLayoutView : Control {
     }
     
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: overlay, frame: size.bounds)
-        if let magnifyView = magnifyView {
-            transition.updateFrame(view: magnifyView, frame: size.bounds)
-            magnifyView.contentSize = size
-        }
-        
-        if let shimmer = self.shimmer {
-            transition.updateFrame(layer: shimmer, frame: size.bounds)
-            shimmer.updateAbsoluteRect(size.bounds, within: size)
-        }
+        if let magnify { magnify.contentSize = magnify.bounds.size }
     }
     
-    var magnify: MagnifyView? {
-        return self.magnifyView
+    fileprivate func playbackStatus(_ status: MediaPlayerCore.MediaPlayerPlaybackStatus, generation: Double,
+                                    timestamp: @autoclosure () -> Double, volume: Float? = nil, seekId: @autoclosure () -> Int = 0) -> MediaPlayerCore.MediaPlayerStatus {
+        .init(generationTimestamp: generation, duration: duration, dimensions: .zero, timestamp: timestamp(), baseRate: 1,
+              volume: volume ?? FastSettings.volumeStoryRate, seekId: seekId(), status: status)
     }
-    
+
     func restart() {
-        self.updateState(.playing(.init(generationTimestamp: CACurrentMediaTime(), duration: self.duration, dimensions: .zero, timestamp: 0, baseRate: 1, volume: FastSettings.volumeStoryRate, seekId: 0, status: .playing)))
+        updateState(.playing(playbackStatus(.playing, generation: CACurrentMediaTime(), timestamp: 0)))
     }
-    
+
     func appear(isMuted: Bool, volume: Float) {
         self.updateState(.waiting)
         
@@ -285,61 +217,40 @@ public class StoryLayoutView : Control {
         self.updateState(.waiting)
         self.priorityDisposable.set(nil)
     }
-    func preload() {
-        
-    }
     func pause() {
-        if case .paused = state.status?.status {
-            
-        } else {
-            if let current = state.status {
-                self.updateState(.paused(.init(generationTimestamp: current.generationTimestamp, duration: self.duration, dimensions: .zero, timestamp: current.timestamp + (CACurrentMediaTime() - current.generationTimestamp), baseRate: 1, volume: FastSettings.volumeStoryRate, seekId: 0, status: .paused)))
-            } else {
-                self.updateState(.paused(.init(generationTimestamp: CACurrentMediaTime(), duration: self.duration, dimensions: .zero, timestamp: 0, baseRate: 1, volume: FastSettings.volumeStoryRate, seekId: 0, status: .paused)))
-            }
-        }
-        
+        pauseClock(volume: nil)
     }
-    
-    func bufferingPlay() {
-        if case .playing = state.status?.status {
-            
-        } else {
-            if let current = state.status {
-                self.updateState(.playing(.init(generationTimestamp: CACurrentMediaTime(), duration: self.duration, dimensions: .zero, timestamp: current.timestamp, baseRate: 1, volume: FastSettings.volumeStoryRate, seekId: 0, status: .playing)))
-            } else {
-                self.updateState(.playing(.init(generationTimestamp: CACurrentMediaTime(), duration: self.duration, dimensions: .zero, timestamp: 0, baseRate: 1, volume: FastSettings.volumeStoryRate, seekId: 0, status: .playing)))
-            }
-        }
-    }
-    
+
     func bufferingPause() {
-        if case .paused = state.status?.status {
-            
-        } else {
-            if let current = state.status {
-                self.updateState(.paused(.init(generationTimestamp: current.generationTimestamp, duration: self.duration, dimensions: .zero, timestamp: current.timestamp + (CACurrentMediaTime() - current.generationTimestamp), baseRate: 1, volume: 1, seekId: 0, status: .paused)))
-            } else {
-                self.updateState(.paused(.init(generationTimestamp: CACurrentMediaTime(), duration: self.duration, dimensions: .zero, timestamp: 0, baseRate: 1, volume: FastSettings.volumeStoryRate, seekId: 0, status: .paused)))
-            }
-        }
-        
+        pauseClock(volume: 1)
     }
-    
+
     func play() {
-        if case .playing = state.status?.status {
-            
-        } else {
-            if let current = state.status {
-                self.updateState(.playing(.init(generationTimestamp: CACurrentMediaTime(), duration: self.duration, dimensions: .zero, timestamp: current.timestamp, baseRate: 1, volume: 1, seekId: 0, status: .playing)))
-            } else {
-                self.updateState(.playing(.init(generationTimestamp: CACurrentMediaTime(), duration: self.duration, dimensions: .zero, timestamp: 0, baseRate: 1, volume: FastSettings.volumeStoryRate, seekId: 0, status: .playing)))
-            }
-        }
-        
+        resumeClock(volume: 1)
     }
-    
-    
+
+    func bufferingPlay() {
+        resumeClock(volume: nil)
+    }
+
+    private func pauseClock(volume: Float?) {
+        let current = state.status
+        if case .paused = current?.status { return }
+        if let current {
+            updateState(.paused(playbackStatus(.paused, generation: current.generationTimestamp,
+                timestamp: current.timestamp + (CACurrentMediaTime() - current.generationTimestamp), volume: volume)))
+        } else {
+            updateState(.paused(playbackStatus(.paused, generation: CACurrentMediaTime(), timestamp: 0)))
+        }
+    }
+
+    private func resumeClock(volume: Float?) {
+        let current = state.status
+        if case .playing = current?.status { return }
+        updateState(.playing(playbackStatus(.playing, generation: CACurrentMediaTime(), timestamp: current?.timestamp ?? 0,
+            volume: current == nil ? nil : volume)))
+    }
+
     func mute() {
         
     }
@@ -350,18 +261,18 @@ public class StoryLayoutView : Control {
         
     }
     
-    static public var size: NSSize = NSMakeSize(9 * 40, 16 * 40)
+    static var size: NSSize = NSMakeSize(9 * 40, 16 * 40)
     
     static func makeView(for story: EngineStoryItem, isHighQuality: Bool, peerId: PeerId, peer: Peer?, context: any AccountContextProtocol, frame: NSRect, arguments: StoryArguments?) -> StoryLayoutView {
         let view: StoryLayoutView
-        if story.media._asMedia() is TelegramMediaImage {
-            view = StoryImageView(frame: frame)
-        } else if let file = story.media._asMedia() as? TelegramMediaFile, file.isVideo {
+        let media = story.media._asMedia()
+        if let file = media as? TelegramMediaFile, file.isVideo {
             view = StoryVideoView(frame: frame)
-        } else if story.media._asMedia() is TelegramMediaLiveStream {
+        } else if media is TelegramMediaLiveStream {
             view = StoryLiveStreamView(frame: frame)
         } else {
-            view = StoryUnsupportedView(frame: frame)
+            view = StoryImageView(frame: frame)
+            view.unsupported = !(media is TelegramMediaImage)
         }
         view.isHighQuality = isHighQuality
         view.update(context: context, peerId: peerId, story: story, peer: peer, arguments: arguments)
@@ -376,16 +287,18 @@ class StoryLiveStreamView: StoryLayoutView {
     private weak var videoCall: (any PresentationGroupCall)?
     private var videoEndpoint: String?
     private var videoRequestId = 0
-    private let backgroundView = TransformImageView()
+    private let backgroundLayer = LoomImageLoad()
     private let avatarFetchDisposable = MetaDisposable()
     
-    private var imageDimension: NSSize?
+    private var resizeBackground: ((CGSize) -> Void)?
     
     
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        addSubview(backgroundView, positioned: .below, relativeTo: overlay)
+        backgroundLayer.didDisplay = { [weak host = overlay] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
+        overlay.layer?.insertSublayer(backgroundLayer.layer, at: 0)
     }
+
     
     private let initializing = MetaDisposable()
     
@@ -398,9 +311,6 @@ class StoryLiveStreamView: StoryLayoutView {
         
     }
     
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
     
     override func update(context: any AccountContextProtocol, peerId: PeerId, story: EngineStoryItem, peer: Peer?, arguments: StoryArguments?) {
         super.update(context: context, peerId: peerId, story: story, peer: peer, arguments: arguments)
@@ -410,24 +320,25 @@ class StoryLiveStreamView: StoryLayoutView {
             let id = peer.profileImageRepresentations.first?.resource.id.hashValue ?? Int(peerId.toInt64())
             let media = TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(id)), representations: peer.profileImageRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             
-            self.imageDimension = dimension
-            
-            let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: dimension, boundingSize: frame.size, intrinsicInsets: NSEdgeInsets(), resizeMode: .blurBackground)
-            self.backgroundView.setSignal(signal: cachedStoryMedia(media: media, arguments: arguments, scale: self.backingScaleFactor), clearInstantly: false)
-            self.backgroundView.setSignal(chatMessagePhoto(account: context.account, imageReference: ImageMediaReference.standalone(media: media), peer: peer, scale: self.backingScaleFactor), clearInstantly: false, animate: true, cacheImage: { result in
-                cacheStoryMedia(result, media: media, arguments: arguments, scale: System.backingScale)
-            })
-            self.backgroundView.set(arguments: arguments)
-            
+            let scale = overlay.backingScaleFactor > 0 ? overlay.backingScaleFactor : System.backingScale
+            resizeBackground = { [weak backgroundLayer, account = context.account] size in
+                let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: dimension, boundingSize: size, resizeMode: .blurBackground)
+                backgroundLayer?.display(chatMessagePhoto(account: account, imageReference: ImageMediaReference.standalone(media: media), peer: peer, scale: scale), arguments: arguments, cached: cachedStoryMedia(media: media, arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: { result in
+                    cacheStoryMedia(result, media: media, arguments: arguments, scale: scale)
+                })
+            }
+            resizeBackground?(overlay.frame.size)
             if let reference = PeerReference(peer) {
                 avatarFetchDisposable.set(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peerId), userContentType: .image, reference: .avatar(peer: reference, resource: media.representations.last!.resource)).start())
             }
         } else if let peer {
+            resizeBackground = nil
             avatarFetchDisposable.set(nil)
-            self.backgroundView.setSignal(signal: generateEmptyRoundAvatar(frame.size, font: .avatar(90.0), account: context.account, peer: peer) |> map { TransformImageResult($0, true) })
+            self.backgroundLayer.display(generateEmptyRoundAvatar(overlay.frame.size, peer: peer))
         }
         
         updateStatus(.Remote(progress: 0), animated: false)
+        ready.set(true)
                 
         guard let call = arguments?.interaction.presentation.mediaCall?.call, case let .liveStream(stream) = story.media else {
             self.disappear()
@@ -475,16 +386,17 @@ class StoryLiveStreamView: StoryLayoutView {
                     self.videoEndpoint = nil
                     return
                 }
-                video.view.frame = self.bounds
-                self.addSubview(video.view, positioned: .below, relativeTo: self.overlay)
+                video.view.frame = self.overlay.bounds
+                self.overlay.addSubview(video.view)
                 video.setVideoContentMode(.resizeAspectFill)
                 self.video = video
+                self.updateStatus(.Local, animated: true)
             })
         }
     }
 
     private func removeVideo() {
-        if let view = self.video?.view, view.superview === self {
+        if let view = self.video?.view, view.superview === self.overlay {
             view.removeFromSuperview()
         }
         self.video = nil
@@ -510,168 +422,132 @@ class StoryLiveStreamView: StoryLayoutView {
     
     override func layout() {
         super.layout()
-        backgroundView.frame = bounds
-        self.video?.view.frame = self.bounds
+        let resized = backgroundLayer.layer.frame.size != overlay.bounds.size
+        backgroundLayer.layer.frame = overlay.bounds
+        self.video?.view.frame = self.overlay.bounds
         
-        if let dimension = imageDimension {
-            let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: dimension, boundingSize: self.frame.size, intrinsicInsets: NSEdgeInsets(), resizeMode: .blurBackground)
-            self.backgroundView.set(arguments: arguments)
-        }
-    }
-}
-
-
-class StoryUnsupportedView : StoryLayoutView {
-    private let textView = StoryUnsupportedMessageView(frame: .zero)
-    private let bgView = View()
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(bgView)
-        addSubview(textView)
-    }
-    
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    override func update(context: any AccountContextProtocol, peerId: PeerId, story: EngineStoryItem, peer: Peer?, arguments: StoryArguments?) {
-        super.update(context: context, peerId: peerId, story: story, peer: peer, arguments: arguments)
-        
-        bgView.backgroundColor = darkAppearance.colors.listBackground
-        let attr = NSMutableAttributedString()
-        _ = attr.append(string: L.story.mediaUnsupported, color: darkAppearance.colors.text, font: .italic(.text))
-        StoriesHooks.shared.detectStoryLinks(attr, context)
-        textView.update(attr, interactions: LinkHooks.shared.globalLinkExecutor(), width: frame.width - 40)
-        
-        ready.set(true)
-        needsLayout = true
-    }
-    
-    override func layout() {
-        super.layout()
-        bgView.frame = bounds
-        textView.resize(to: frame.width - 40)
-        textView.center()
+        if resized { resizeBackground?(overlay.bounds.size) }
     }
 }
 
 
 class StoryImageView : StoryLayoutView {
-    private let imageView = TransformImageView()
+    private let imageLayer = LoomImageLoad()
     private let awaitingDisposable = MetaDisposable()
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        magnifyView = .init(imageView, contentSize: frameRect.size)
-        addSubview(magnifyView, positioned: .below, relativeTo: overlay)
+        imageLayer.didDisplay = { [weak self, weak overlay] image in
+            if let overlay { LoomScopedImageCache.noteDisplayed(image, in: overlay) }
+            self?.handleImageCacheResult(hasImage: true)
+        }
+        imageLayer.layer.frame = overlay.bounds
+        if self is StoryVideoView {
+            overlay.layer?.insertSublayer(imageLayer.layer, at: 0)
+        } else {
+            let zoom = LoomMagnifyView(overlay, contentSize: frameRect.size)
+            zoom.maxMagnify = 2
+            zoom.frame = overlay.bounds
+            imageLayer.layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+            overlay.layer?.addSublayer(imageLayer.layer)
+            magnify = zoom
+        }
     }
+
     
     deinit {
         awaitingDisposable.dispose()
     }
     
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
     
     override func update(context: any AccountContextProtocol, peerId: PeerId, story: EngineStoryItem, peer: Peer?, arguments: StoryArguments?) {
-        
-        _ = self.story?.id != story.id
-        
-        
-        
         super.update(context: context, peerId: peerId, story: story, peer: peer, arguments: arguments)
-        
+
+        if unsupported {
+            magnify = nil
+            ready.set(true)
+            return
+        }
+
         guard let peer = peer, let peerReference = PeerReference(peer), let media = self.media?._asMedia() else {
             return
         }
         
-        imageView.preventsCapture = story.isForwardingDisabled && peerId != context.peerId
+        imageLayer.preventsCapture = story.isForwardingDisabled && peerId != context.peerId
         
-        var updateImageSignal: Signal<ImageDataTransformation, NoError>?
-        
-        
-        let size = frame.size
-        var dimensions: NSSize = size
-                
+        let size = overlay.frame.size
+        let scale = overlay.backingScaleFactor > 0 ? overlay.backingScaleFactor : System.backingScale
+        let dimensions: NSSize
+        let updateImageSignal: Signal<ImageDataTransformation, NoError>
+        let resource: TelegramMediaResource?
         if let image = media as? TelegramMediaImage {
-            dimensions = image.representations.first?.dimensions.size ?? dimensions
-        } else if let file = media as? TelegramMediaFile {
-            dimensions = file.dimensions?.size ?? dimensions
-        }
-        
-        let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: dimensions.aspectFilled(size), boundingSize: size, intrinsicInsets: NSEdgeInsets(), resizeMode: .none)
-
-        var resource: TelegramMediaResource? = nil
-        if let image = media as? TelegramMediaImage  {
+            dimensions = image.representations.first?.dimensions.size ?? size
             let reference = ImageMediaReference.story(peer: peerReference, id: story.id, media: image)
-            updateImageSignal = chatMessagePhoto(account: context.account, imageReference: reference, toRepresentationSize: NSMakeSize(10000, 10000), scale: backingScaleFactor, synchronousLoad: false, autoFetchFullSize: true)
+            updateImageSignal = chatMessagePhoto(account: context.account, imageReference: reference, toRepresentationSize: NSMakeSize(10000, 10000), scale: scale, synchronousLoad: false, autoFetchFullSize: true)
             resource = image.representations.last?.resource
         } else if let file = media as? TelegramMediaFile {
+            dimensions = file.dimensions?.size ?? size
             let fileReference = FileMediaReference.story(peer: peerReference, id: story.id, media: file)
-            updateImageSignal = chatMessageVideo(account: context.account, fileReference: fileReference, scale: backingScaleFactor)
+            updateImageSignal = chatMessageVideo(account: context.account, fileReference: fileReference, scale: scale)
             resource = nil
-        }
-        
-        self.imageView.setSignal(signal: cachedStoryMedia(media: media, arguments: arguments, scale: backingScaleFactor), clearInstantly: false)
-
-        self.awaitPlaying = !imageView.isFullyLoaded
-        
-        if let updateImageSignal = updateImageSignal, !self.imageView.isFullyLoaded {
-            self.imageView.setSignal(updateImageSignal, animate: true, cacheImage: { [weak media, weak self] result in
-                if let media = media {
-                    cacheStoryMedia(result, media: media, arguments: arguments, scale: System.backingScale)
-                }
-                if result.image != nil {
-                    self?.ready.set(true)
-                }
-                self?.awaitPlaying = !result.highQuality
-            }, isProtected: story.isForwardingDisabled && peerId != context.peerId)
         } else {
-            self.ready.set(true)
+            ready.set(true)
+            return
         }
-        self.imageView.set(arguments: arguments)
+
+        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: dimensions.aspectFilled(size), boundingSize: size, resizeMode: .none)
+        imageLayer.display(updateImageSignal, arguments: arguments, cached: cachedStoryMedia(media: media, arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: { [weak media] result in
+            if let media = media {
+                cacheStoryMedia(result, media: media, arguments: arguments, scale: scale)
+            }
+        })
         
         if let resource = resource {
             let signal = context.account.postbox.mediaBox.resourceStatus(resource, approximateSynchronousValue: true) |> deliverOnMainQueue
             awaitingDisposable.set(signal.start(next: { [weak self] status in
-                self?.mediaStatus = status
+                self?.applyMediaStatus(status)
             }))
+        } else {
+            awaitingDisposable.set(nil)
+            waitingForMedia = false
         }
         delay(0.2, closure: { [weak self] in
             self?.ready.set(true)
         })
     }
-    
-    private var mediaStatus: MediaResourceStatus? {
-        didSet {
-            if mediaStatus == .Local {
-                let awaiting = self.awaitPlaying
-                self.awaitPlaying = false
-                self.mediaStatus = nil
-                if awaiting {
-                    self.play()
-                }
-            }
+
+    func handleImageCacheResult(hasImage: Bool) {
+        if hasImage {
+            self.ready.set(true)
         }
     }
-    private var awaitPlaying: Bool = false
+
+    func applyMediaStatus(_ status: MediaResourceStatus) {
+        waitingForMedia = status != .Local
+        if !waitingForMedia && awaitPlaying { play() }
+    }
+
+    private var waitingForMedia = false
+    private var awaitPlaying = false
+
     override func play() {
-        if let _ = mediaStatus {
-            self.awaitPlaying = true
-        } else {
-            super.play()
-        }
+        awaitPlaying = waitingForMedia
+        if !waitingForMedia { super.play() }
     }
-    
+
     override func pause() {
         super.pause()
+        awaitPlaying = false
+    }
+
+    override func disappear() {
+        super.disappear()
         awaitPlaying = false
     }
     
     
     override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         super.updateLayout(size: size, transition: transition)
-        transition.updateFrame(view: imageView, frame: size.bounds)
+        if magnify == nil { transition.updateFrame(layer: imageLayer.layer, frame: size.bounds) }
     }
 }
 
@@ -691,6 +567,7 @@ class StoryVideoView : StoryImageView {
         
         let file = media as! TelegramMediaFile
         let reference = FileMediaReference.story(peer: peerReference, id: story.id, media: file)
+        self.mediaPlayer?.pause()
         let mediaPlayer = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(peerId), userContentType: .video, reference: reference.resourceReference(file.resource), streamable: true, video: true, preferSoftwareDecoding: false, isSeekable: false, enableSound: true, volume: FastSettings.volumeStoryRate, fetchAutomatically: true)
                 
         mediaPlayer.attachPlayerView(self.view)
@@ -718,13 +595,9 @@ class StoryVideoView : StoryImageView {
         
     }
     
-    override var magnify: MagnifyView? {
-        return nil
-    }
-    
     override var statusSignal: Signal<MediaResourceStatus, NoError> {
         if let context = self.context, let mediaPlayer = mediaPlayer {
-            if let media = story?.media._asMedia() as? TelegramMediaFile {
+            if let media = self.statusMedia as? TelegramMediaFile {
                 return combineLatest(context.account.postbox.mediaBox.resourceStatus(media.resource), mediaPlayer.status) |> map { resourceStatus, playerStatus in
                     switch resourceStatus {
                     case .Local:
@@ -737,7 +610,7 @@ class StoryVideoView : StoryImageView {
                             return .Local
                         }
                     }
-                }
+                } |> distinctUntilChanged
             }
         }
         return .single(.Local)
@@ -745,14 +618,6 @@ class StoryVideoView : StoryImageView {
     
     deinit {
         statusDisposable.dispose()
-    }
-    
-    override var currentTimestamp: Double {
-        if let status = self.state.status {
-            return status.timestamp
-        } else {
-            return 0
-        }
     }
     
     override var duration: Double {
@@ -769,7 +634,7 @@ class StoryVideoView : StoryImageView {
         mediaPlayer?.setVolume(0)
     }
     override func unmute() {
-        mediaPlayer?.setVolume(1)
+        mediaPlayer?.setVolume(FastSettings.volumeStoryRate)
     }
     override func setVolume(_ volume: Float) {
         mediaPlayer?.setVolume(volume)
@@ -796,8 +661,8 @@ class StoryVideoView : StoryImageView {
     required init(frame frameRect: NSRect) {
         self.view = MediaPlayerView()
         super.init(frame: frameRect)
-        self.addSubview(view, positioned: .below, relativeTo: overlay)
-        self.view.frame = bounds
+        overlay.addSubview(view)
+        self.view.frame = overlay.bounds
         self.view.setVideoLayerGravity(.resizeAspectFill)
     }
     
@@ -813,17 +678,14 @@ class StoryVideoView : StoryImageView {
         }
         switch status.status {
         case .playing:
-            self.updateState(.playing(.init(generationTimestamp: CACurrentMediaTime(), duration: self.duration, dimensions: .zero, timestamp: result, baseRate: 1, volume: FastSettings.volumeStoryRate, seekId: nextSeekdId(), status: .playing)))
+            updateState(.playing(playbackStatus(.playing, generation: CACurrentMediaTime(), timestamp: result, seekId: nextSeekdId())))
         case .paused:
-            self.updateState(.paused(.init(generationTimestamp: CACurrentMediaTime(), duration: self.duration, dimensions: .zero, timestamp: result, baseRate: 1, volume: FastSettings.volumeStoryRate, seekId: nextSeekdId(), status: .paused)))
+            updateState(.paused(playbackStatus(.paused, generation: CACurrentMediaTime(), timestamp: result, seekId: nextSeekdId())))
         case .buffering:
             break
         }
     }
     
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
     
     override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         super.updateLayout(size: size, transition: transition)

@@ -1,0 +1,64 @@
+component SettingsSectionIcon(image, name, iconSize = 0, imageColumn = nil) {
+    let icons = ["settingsAppearance", "settingsAskQuestion", "settingsBusiness", "settingsFaq", "settingsFilters", "settingsGeneral", "settingsLanguage", "settingsNotifications", "settingsProxy", "settingsSecurity", "settingsSessions", "settingsStickers", "settingsStorage", "settingsStories"]
+    let symbols = ["calls": "settingsCalls", "power": "settingsPower", "features": "settingsFeatures", "gift": "settingsGift", "scale": "settingsScale"]
+    let account = [
+        "account-name": "td_menu_profile", "account-phone": "td_menu_phone",
+        "account-username": "accountUsername", "account-name_color": "accountColors",
+        "account-personal_channel": "td_profile_row_channel", "account-chat_automation": "accountAutomation",
+        "account-birthday": "td_profile_row_gift_premium", "account-add_account": "accountAdd"
+    ]
+    let admin = [
+        "peerEdit-groupType": "td_admin_customize", "peerEdit-link": "td_admin_customize",
+        "peerEdit-preHistory": "td_menu_chat_bubble", "peerEdit-discussion": "td_menu_groups", "peerEdit-linkedChannel": "td_profile_row_channel",
+        "peerEdit-topics": "td_admin_topics", "peerEdit-reactions": "td_admin_group_reactions", "peerEdit-stickerSet": "td_menu_stickers",
+        "peerEdit-permissions": "td_admin_permissions", "peerEdit-blocked": "td_admin_removed_users", "peerEdit-members": "td_menu_groups",
+        "peerEdit-administrators": "td_admin_administrators", "peerEdit-recentActions": "td_admin_group_log",
+        "peerEdit-inviteLinks": "td_admin_links_profile", "peerEdit-requests": "td_menu_invite",
+        "peerEdit-welcomeMessages": "td_admin_welcome_message", "peerEdit-color": "td_menu_colors",
+        "peerEdit-postSuggestion": "td_admin_chats", "peerEdit-autotranslate": "td_menu_translate",
+        "peerEdit-signatures": "td_menu_signed", "peerEdit-signatureProfiles": "td_menu_profile",
+        "peerEdit-addToCommunity": "td_admin_community", "peerEdit-removeFromCommunity": "td_admin_community_remove",
+        "peerEdit-stats": "td_menu_stats", "peerEdit-balance": "td_menu_wallet",
+        "peerEdit-botUsername": "td_menu_edit", "peerEdit-verify": "td_admin_factcheck", "peerEdit-commands": "td_admin_bot_commands",
+        "peerEdit-settings": "td_menu_settings", "peerEdit-affiliate": "td_menu_stars_share"
+    ]
+    if image == "peerEdit-locked" {
+        Image("td_rights_lock").tint("grayIcon").frame(width: iconSize, height: iconSize).accessibility(role: "none")
+    } else if admin[image] != nil {
+        let side = startsWith(admin[image], "td_menu_") || admin[image] == "td_profile_row_channel" ? 33 : 24
+        ZStack { Image(admin[image]).tint(image == "peerEdit-removeFromCommunity" ? "red" : "rowText").frame(width: side, height: side).offset(x: (iconSize - side) / 2, y: (iconSize - side) / 2) }
+            .frame(width: iconSize, height: iconSize).margin(trailing: 10).accessibility(role: "none")
+    } else if account[image] != nil {
+        let add = image == "account-add_account"
+        let size = add ? 22 : startsWith(account[image], "td_") ? 33 : 26
+        ZStack {
+            Image(account[image]).tint(add ? "accent" : "rowText").frame(width: size, height: size)
+        }.frame(width: 26, height: 26).margin(trailing: 18).accessibility(role: "none")
+    } else if image == "shortcuts" {
+        Image("settingsShortcuts").tint("rowText").frame(width: 30, height: 30).accessibility(role: "none")
+    } else if image == "grams" {
+        ZStack {
+            Image("settingsGrams").tint("accent").frame(width: 20, height: 20)
+            Image("settingsShine").tint("white").frame(width: 20, height: 20)
+        }.frame(width: 26, height: 26).margin(trailing: 18)
+    } else if image == "settingsPremium" || image == "settingsStars" {
+        let credits = image == "settingsStars"
+        let colors = credits ? ["#FFDB46", "#FFAB12"] : ["#57A4F5", "#AA67F9"]
+        ZStack {
+            for dot in [[-12, -8, 6], [-6, -12, 7], [10, -10, 6], [12, 5, 5], [-10, 7, 6], [5, 12, 4], [-2, 14, 3], [13, -3, 3]] {
+                Image(credits ? "settingsStar" : "settingsSpark").tint(colors[dot[0] > 0 ? 1 : 0]).frame(width: dot[2], height: dot[2])
+                    .keyframes(opacity: [0.15, 0.75, 0.15], scale: [0.5, 1, 0.5], duration: 1.8 + dot[1] * 0.06, repeat: true, curve: "linear")
+                    .offset(x: dot[0], y: dot[1])
+            }
+            Image("settingsStar").tint(credits ? "#FFCB32" : "#9873F9").frame(width: 16, height: 16)
+        }.frame(width: 26, height: 26).margin(trailing: 18).accessibility(role: "none")
+    } else if contains(icons, image) || symbols[image] != nil {
+        Image(symbols[image] ?? image).tint("rowText").frame(width: 26, height: 26).margin(trailing: 18).accessibility(role: "none")
+    } else if iconSize > 0 {
+        Icon(name: name, size: iconSize).margin(trailing: 18)
+    } else if imageColumn == nil {
+        Icon(name: name).padding(trailing: 18)
+    } else {
+        HStack(spacing: 0) { Icon(name: name); Spacer() }.frame(width: imageColumn)
+    }
+}

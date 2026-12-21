@@ -1,0 +1,866 @@
+component CommunityAvatarStack(size) {
+    Image("theme:Icon_Community_AvatarStack").contentMode("stretch").frame(width: size, height: size)
+        .scale(240 / 158).accessibility(role: "none")
+}
+component SectionTitle(title, maxWidth = 0, variant = "list") {
+    if variant == "picker" {
+        ChatListSearchSectionBar(height: 20) {
+            Label(upper(title), role: .caption).lineLimit(1)
+            Spacer()
+        }
+    } else if variant == "band" {
+        HStack(spacing: 0) {
+            Label(text: upper(title), role: .callout, tone: .secondary).offset(y: -1).lineLimit(1)
+            Spacer()
+        }.pixelCenter("round").padding(leading: 10, trailing: 10).frame(height: 26).fillWidth().background(.surface)
+    } else if variant == "countBand" {
+        Label(title, role: .callout, tone: .secondary).lineLimit(1).padding(leading: 10).offsetY(-1).frame(height: 20).fillWidth().background(.surface)
+    } else if variant == "sidebar" {
+        Text(title).font(size: 13, weight: .semibold).color(.text).lineLimit(1).frame(maxWidth: maxWidth)
+    } else if variant == "preview" {
+        Text(title).font(size: 22, weight: .semibold).lineLimit(1)
+    } else {
+        Header(text: title).color(.secondary)
+    }
+}
+let chatListTextRoles = [
+    "title": ["font": 14, "weight": "medium", "ink": "text", "active": "listSelectionText"],
+    "titleMonoforum": ["font": "chatListSearchTitle", "weight": "medium", "ink": "text", "active": "listSelectionText"],
+    "titleSearch": ["font": "chatListSearchTitle", "ink": "text", "active": "listSelectionText"],
+    "titleSmall": ["font": 13, "weight": "medium", "ink": "text", "active": "listSelectionText"],
+    "resultDate": ["font": 12, "ink": "secondary", "active": "listSelectionText"],
+    "resultPreview": ["font": 13, "ink": "secondary", "active": "listSelectionText"],
+    "section": ["font": 12, "ink": "secondary", "active": "secondary"],
+    "date": ["font": 12, "ink": "secondary", "active": "listSelectionGray"],
+    "dateDense": ["font": "body", "ink": "secondary", "active": "listSelectionGray"],
+    "dateSearch": ["font": "chatListSearchDate", "ink": "secondary", "active": "listSelectionGray"],
+    "preview": ["font": "body", "ink": "secondary", "active": "listSelectionGray"],
+    "previewFixed": ["font": 13, "ink": "secondary", "active": "listSelectionGray"],
+    "previewSearch": ["font": "chatListSearchText", "ink": "secondary", "active": "listSelectionGray"],
+    "sender": ["font": "body", "ink": "text", "active": "listSelectionGray"],
+    "senderFixed": ["font": 13, "ink": "text", "active": "listSelectionGray"],
+    "senderSearch": ["font": "chatListSearchText", "ink": "text", "active": "listSelectionGray"],
+    "activity": ["font": "body", "ink": "grayIcon", "active": "listSelectionText"],
+    "topics": ["font": "chatListTopicMain", "ink": "secondary", "active": "listSelectionGray"],
+    "topicsCompact": ["font": "chatListTopicPreview", "ink": "secondary", "active": "listSelectionGray"],
+    "storyTitle": ["font": 10, "ink": "text", "active": "secondary"],
+    "headerTitle": ["font": "row", "weight": "medium", "ink": "text", "active": "text"]
+]
+let unreadBadgeFills = ["unread": "chatBadge", "muted": "chatBadgeMuted", "selected": "chatBadgeSelected", "accent": "accent"]
+component ChatListText(text, role = "preview", active = false, smooth = false, ink = "") {
+    let style = chatListTextRoles[role] ?? chatListTextRoles.preview
+    Text(text).font(style.font).fontWeight(style.weight).smoothFonts(smooth).color(active ? style.active : (ink == "" ? style.ink : ink))
+}
+component ChatListRichText(spans, role = "preview", active = false, smooth = false, ink = "") {
+    let style = chatListTextRoles[role] ?? chatListTextRoles.preview
+    Text(spans: spans).font(style.font).fontWeight(style.weight).smoothFonts(smooth).color(active ? style.active : (ink == "" ? style.ink : ink))
+}
+component TypingIndicator(kind = 1, color = "grayIcon", base = "card", still = false) {
+    ZStack(alignment: .topLeading) {
+        if still && kind == 1 {
+            Svg("<svg viewBox='0 0 26 20' fill='currentColor'><circle cx='5' cy='13' r='2.5'/><circle cx='11' cy='13' r='2.125' opacity='.9375'/><circle cx='17' cy='13' r='1.75' opacity='.75'/></svg>")
+                .color(color).frame(width: 26, height: 20)
+        }
+        else if kind == 2 { ActivityUploading(color: color, base: base) }
+        else if kind == 3 { ActivityRecording(color: color) }
+        else if kind == 4 { ActivitySticker(color: color) }
+        else if kind == 1 { ActivityTyping(color: color) }
+    }.frame(width: kind == 4 ? 24 : 26, height: 20).color(still && kind == 1 ? color : nil).disabled(true).accessibility(role: "none")
+}
+component MonoforumTag(text, active = false, width = nil, height = nil, smooth = false) {
+    ZStack {
+        Text(text).font(.chatListMonoForum).smoothFonts(smooth).color(active ? "chatHolderSelectedText" : "secondary").lineLimit(1).textAlign(.center)
+    }.frame(width: width, height: height).background(active ? "chatHolderSelected" : color("secondary", 0.15)).cornerRadius(5, curve: "continuous").hardEdges()
+}
+component MiniAppPill(text, active = false, width = nil, height = nil, smooth = false, glass = true) {
+    if glass {
+        ZStack {
+            Text(text).font(.chatListMiniApp).smoothFonts(smooth).color(active ? "chatPillSelectedText" : "accentText").lineLimit(1).textAlign(.center)
+        }.frame(width: width, height: height).cornerRadius(height / 2)
+            .glass(radius: height / 2, tint: active ? "chatPillSelected" : "accent", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked")
+    } else {
+        ZStack {
+            Text(text).font(.chatListMiniApp).smoothFonts(smooth).color(active ? "chatPillSelectedText" : "accentText").lineLimit(1).textAlign(.center)
+        }.frame(width: width, height: height).background(active ? "chatPillSelected" : "accent").cornerRadius(height / 2, curve: "continuous").hardEdges()
+    }
+}
+component ChatListTag(text = "", spans = nil, color = "accent", fill = "", selected = false, smooth = false) {
+    let pixel = smooth ? 1 : 0.5
+    if spans != nil {
+        Text(spans: spans).font(.chatListFolderTag).smoothFonts(smooth).color(selected ? "chatTagSelectedText" : color).lineLimit(1)
+            .padding(leading: 2, top: 2 + pixel, trailing: 2, bottom: 2 - pixel).background(selected ? "chatTagSelected" : fill).cornerRadius(4, curve: "continuous")
+    } else {
+        Text(text).font(.chatListFolderTag).smoothFonts(smooth).color(selected ? "chatTagSelectedText" : color).lineLimit(1)
+            .padding(leading: 2, top: 2 + pixel, trailing: 2, bottom: 2 - pixel).background(selected ? "chatTagSelected" : fill).cornerRadius(4, curve: "continuous")
+    }
+}
+component ChatListCard(fill = "card", stroke = "separator", clamp = true) {
+    if clamp {
+        ZStack(alignment: .topLeading) { content }.background(fill).border(stroke, 1).cornerRadius(10, curve: "continuous")
+    } else {
+        ZStack(alignment: .topLeading) { content }.background(fill).border(stroke, 1).cornerRadius(10, curve: "continuous", clamp: false)
+    }
+}
+component MeasuredText(spans, smooth = false, ink = nil) {
+    Text(spans: spans).smoothFonts(smooth).color(ink)
+}
+component SidebarFolderItem(id, icon, spans, selected, badge, unmuted, width, scale, metrics, cutout = nil) {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            Icon(name: icon).color(selected ? "accent" : "text")
+                .frame(width: metrics.iw, height: metrics.ih)
+                .mask(cutout)
+                .id("folder.icon." + id)
+        }.frame(width: metrics.iw, height: metrics.ih).opacity(selected ? 1 : (metrics.drop == "hover" ? 0.95 : 0.75)).margin(leading: round((width - metrics.iw) / 2), top: 8)
+        Text(spans: spans).font(size: 10, weight: .medium).color(selected ? "accent" : "text").textAlign(.center).frame(width: metrics.tw, height: metrics.th).margin(leading: round((width - metrics.tw) / 2), top: 44).id("folder.title." + id)
+        if badge != "" {
+            ZStack {
+                Label(text: badge, role: .calloutStrong, tone: .onAccent).lineLimit(1).offset(y: -1)
+            }.frame(width: metrics.bw, height: metrics.bh).background(selected || unmuted ? "accent" : "grayIcon")
+                .cornerRadius(floor(metrics.bh / 2 * scale) / scale).margin(leading: round((width - metrics.iw) / 2) + metrics.iw - floor(metrics.bw / 2 * scale) / scale - 4, top: 4)
+                .accessibility(role: "none").id("folder.badge." + id)
+        }
+    }
+        .frame(width: width, height: 52 + metrics.th)
+}
+component FolderTabBadge(text, fill, ink, width, height, smooth = false) {
+    HStack(spacing: 0) {
+        Text(text).font(size: 12, weight: .medium).smoothFonts(smooth).color(ink).lineLimit(1).counter().offsetY(-1)
+    }.justify(.center).pixelCenter("round").frame(width: width, height: height).cornerRadius(height / 2)
+        .glass(radius: height / 2, tint: fill, tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
+}
+component DownloadsCapsule(width, title, status, progress, downloading, scale = 1, duration = 0.2) {
+    Button {
+        ZStack(alignment: .bottomLeading) {
+            HStack(spacing: 10) {
+                Text {
+                    Span(title).fontWeight(.medium)
+                    Span("  ")
+                    Span(status).color(.secondary)
+                }.font(size: 13).lineLimit(1).lineBreak(.middle).fillWidth()
+                Image("next").flipsForRightToLeft().accessibility(role: "none")
+            }.padding(leading: 10, trailing: 10).pixelCenter("round").fillWidth().frame(height: 30)
+            HStack(spacing: 0) {
+                Rect().background(.accent).frame(width: floor(max(0, width - 30) * progress * scale) / scale, height: 2)
+                    .hardEdges().animation(duration: duration, curve: "linear")
+            }.margin(leading: 15).opacity(downloading ? 1 : 0).animation(duration: duration, curve: "easeOut")
+        }.fillWidth().frame(height: 30)
+    }.spacing(0).fillWidth().frame(height: 30).glass(radius: 15, tintAlpha: 0.15, interactive: true)
+}
+component ChatListBirthdayMask() {
+    Svg("""<svg viewBox="0 0 30 30"><path d="M4.661904 0 H30 V30 H4.661904 A19 19 0 0 0 4.661904 0 Z" fill="white"/></svg>""")
+        .frame(width: 30, height: 30)
+}
+component ChatListDelivery(image, active) {
+    ZStack(alignment: .topLeading) {
+        if image == "icon.chatListRead" {
+            Icon(name: active ? "icon.chatListSentActive" : "icon.chatListSent", size: 12).scale(x: 1, y: -1)
+            Icon(name: active ? "icon.chatListReadActive" : "icon.chatListRead", size: 12).scale(x: 1, y: -1).margin(leading: 4)
+        } else {
+            Icon(name: active ? image + "Active" : image).scale(x: 1, y: image == "icon.chatListSent" ? -1 : 1)
+        }
+    }.frame(width: image == "icon.chatListRead" ? 16 : nil, height: image == "icon.chatListRead" ? 12 : nil).layoutDirection(.leftToRight)
+}
+component ChatListOnlineDot(active, visible = true) {
+    ZStack {
+        Circle().frame(width: 12, height: 12).fill(visible ? (active ? "listSelection" : "card") : "clear")
+        Circle().frame(width: 8, height: 8).fill(visible ? (active ? "listSelectionText" : "accent") : "clear")
+    }.frame(width: 12, height: 12).accessibility(role: "none")
+}
+component ChatListTypeGlyph(kind, active) {
+    Spacer().frame(width: 0, height: 0)
+}
+component ChatListDenseOnlineDot(active, fill, size) {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            Circle().frame(width: 12, height: 12).fill(fill)
+            Circle().frame(width: 8, height: 8).fill(active ? "listSelectionText" : "accent")
+        }.frame(width: 12, height: 12).margin(leading: size - 15, top: size - 12)
+    }.frame(width: size, height: size).accessibility(role: "none")
+}
+component ChatListTimerBadge(peer, label, size) {
+    ZStack {
+        Rect().background(.white).opacity(0.94).frame(width: 21, height: 21)
+        Image("chatlist-timer:" + peer + ":" + label).frame(width: 21, height: 21).scale(x: 1, y: -1)
+        Text(label).font(size: size, weight: .bold).color(.white).lineLimit(1).textAlign(.center)
+        Svg("""<svg viewBox="0 0 21 21"><path d="M10.5 18.25 A7.75 7.75 0 0 1 10.5 2.75 M12.9999 17.8357 A7.75 7.75 0 0 0 14.5021 17.1367 M16.5690 15.3197 A7.75 7.75 0 0 0 17.4548 13.9195 M18.2113 11.2734 A7.75 7.75 0 0 0 18.1995 9.6166 M17.4053 6.9816 A7.75 7.75 0 0 0 16.4996 5.5942 M14.4069 3.8068 A7.75 7.75 0 0 0 12.8949 3.1293" stroke="white" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>""")
+            .frame(width: 21, height: 21)
+    }.frame(width: 21, height: 21).background(.black).cornerRadius(10.5).clip().pixelCenter("floor").accessibility(role: "none")
+}
+component WidgetPill(selected = false, monochrome = false, bubbled = false, smooth = false) {
+    ZStack { content }.background(monochrome && selected ? "track" : "surface").cornerRadius(15, curve: smooth ? "continuous" : nil)
+        .border(selected ? "accent" : "separator", selected ? (monochrome ? 1.5 : 1.66) : (bubbled ? 0 : 1), opacity: monochrome && selected ? 0.65 : 1)
+}
+component ChatSwitcherPanel() {
+    ZStack(alignment: .topLeading) { content }.backdrop(material: "ultraDark").cornerRadius(12).clip()
+}
+component ChatSwitcherRing() {
+    Rect().fill("clear").border("accent", 2).cornerRadius(12).frame(width: 72, height: 76)
+}
+component UpdateCapsule(width, tint, height = 40) {
+    ZStack { content }.frame(width: width, height: height).glass(radius: height / 2, tint: tint, interactive: true)
+}
+component UpdateShine(radius) {
+    Glare(radius: radius)
+}
+component UpdateBarLabel(title, ink, icon) {
+    TintedLabel(text: title, font: 14, ink: ink, weight: "medium").lineLimit(1)
+}
+component GlobalPostSearchButton(title, prefix = nil, query = "", countdown = "") {
+    ZStack {
+        if prefix != nil && query != "" {
+            HStack(spacing: 5, alignment: .center) {
+                Icon(name: "theme:Icon_GlobalSearch:accentText")
+                HStack(spacing: 0, alignment: .firstBaseline) {
+                    Text(prefix).font(.chatListSearchApprovalTitle).smoothFonts().color(.accentText).lineLimit(1).priority(1)
+                    Text(" " + query).font(.chatListSearchApprovalQuery).smoothFonts().color("accentText@0.6").lineLimit(1).lineBreak(.head)
+                }.offset(y: 1)
+                Icon(name: "theme:Icon_GlobalSearch_Chevron:accentText").flipsForRightToLeft()
+            }.padding(h: 10).pixelCenter()
+        } else if prefix != nil {
+            Text(title).font(.chatListSearchApprovalTitle).smoothFonts().color(.accentText).lineLimit(1).offset(y: 1)
+        } else {
+            VStack(spacing: 2, alignment: .center) {
+                Text(title).font(.chatListSearchApprovalTitle).color(.accentText).lineLimit(1)
+                if countdown != "" { Text(countdown).font(.chatListSearchText).color("accentText@0.6").lineLimit(1) }
+            }.padding(h: 10).pixelCenter()
+        }
+    }.frame(height: 46).fillWidth().pixelCenter("roundX")
+        .glass(radius: 23, tint: .accent, interactive: true)
+}
+component ChatListForumOpenMark() {
+    HStack(spacing: 0) { Spacer() }.frame(width: 10, height: 50).background("accent").cornerRadius(4)
+}
+component RemovalUndoCountdownRing(fraction, remaining, deadline) {
+    Svg("""<svg viewBox="0 0 30 30"><path d="M15 2 A13 13 0 1 1 15 28 A13 13 0 1 1 15 2" stroke="white" stroke-width="2" stroke-linecap="round" fill="none"/></svg>""")
+        .frame(width: 30, height: 30).stroke(start: 0, end: 0)
+        .keyframes(strokeEnd: [fraction, 0], duration: remaining, curve: "linear", restart: deadline)
+}
+component TabBarSymbolIcon(symbol, selected) {
+    let name = symbolAvailable(symbol) ? symbol : "puzzlepiece.extension"
+    if symbolAvailable(name) {
+        Image(name).symbol(size: 19, weight: .regular).color(selected ? "accentIcon" : "grayIcon").frame(width: 48, height: 32)
+    } else {
+        Icon(name: selected ? "icon.tabContactsActive" : "icon.tabContacts").frame(width: 48, height: 32)
+    }
+}
+component TabBarAvatarIcon(selected, hidden = false, glyph = "", glyphWidth = 0, glyphHeight = 0) {
+    ZStack {
+        Rect().frame(width: 30, height: 30).cornerRadius(15).border(.accentIcon, 1.33)
+            .opacity(selected ? 1 : 0).scale(selected ? 1 : 0.5).animation(duration: 0.4, curve: "spring")
+        ZStack {
+            if hidden {
+                Circle().fill(.indigo).frame(width: 30, height: 30)
+                if glyphWidth > 0 {
+                    Icon(name: glyph).tint(.white).frame(width: glyphWidth, height: glyphHeight)
+                } else {
+                    Image("eye.slash.fill").symbol(size: 12.6, weight: .semibold).color(.white)
+                }
+            } else {
+                content
+            }
+        }.frame(width: 30, height: 30).scale(selected ? 0.8 : 1).animation(duration: 0.3, curve: "spring")
+    }.frame(width: 30, height: 30)
+}
+component ChatListSearchEndPill(text, ink, fill, size, height, padH, radius, weight = "regular") {
+    Text(text).font(size: size, weight: weight).color(ink).padding(h: padH).frame(height: height).background(fill).cornerRadius(radius)
+}
+component CreatePeerPhotoRing() {
+    Rect().frame(width: 52, height: 52).cornerRadius(25).border(.grayIcon, 1)
+}
+component CommunityAddChatButton(title) {
+    TextButtonFrame(title: title) {
+        Rect().background(.accentText).frame(width: 22, height: 22).mask {
+            Svg("""<svg viewBox="0 0 22 22"><path fill="white" fill-rule="evenodd" d="M11 0 A11 11 0 1 1 11 22 A11 11 0 1 1 11 0 Z M9.5 6 V9.5 H6 A1.5 1.5 0 0 0 6 12.5 H9.5 V16 A1.5 1.5 0 0 0 12.5 16 V12.5 H16 A1.5 1.5 0 0 0 16 9.5 H12.5 V6 A1.5 1.5 0 0 0 9.5 6 Z"/></svg>""")
+                .frame(width: 22, height: 22)
+        }.id("add.icon").accessibility(role: "none")
+        Label(text: title, role: .headline, tone: .onAccent).lineLimit(1).textAlign(.center).offsetY(-1)
+    }.spacing(8).justify(.center).pixelCenter("round").padding(h: 12).frame(height: 40).pressScale(1.03).pressOpacity(1)
+        .glass(radius: 20, tint: "accent", interactive: true)
+}
+component ChatListDenseTitle(text, monoforum = false, nameSize = 0, active = false, smooth = false, ink = "") {
+    Text(text).font(monoforum ? "chatListSearchTitle" : (nameSize > 0 ? nameSize : "row")).fontWeight("semibold")
+        .smoothFonts(smooth).color(active ? "listSelectionText" : ink)
+}
+component ChatListHeaderButtonControl(image, label, id, spinning = false, retina = false, plain = true) {
+    Button {
+        ZStack {
+            if plain {
+                TemplateIcon(name: image, ink: "text")
+            } else {
+                Image(image).accessibility(role: "none")
+            }
+            if spinning {
+                let adjustment = retina ? -0.5 : 0
+                Spinner().frame(width: 11, height: 11).color(.accentIcon).offset(x: adjustment, y: adjustment)
+                    .animation(duration: 0.2, curve: "easeOut").transition(.fade).accessibility(role: "none")
+            }
+        }.pixelCenter("round").frame(width: 30, height: 30)
+    }.frame(width: 30, height: 30).justify(.center)
+        .pressOpacity(1).pressScale(1.03).id(id).accessibility(label, role: "button")
+}
+component TabBarCapsule(width) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            content
+        }.id("tabs.items").frame(width: width, height: 48).background("#00000000")
+    }.frame(width: width, height: 48).glass(radius: 24, tintAlpha: 0.15)
+}
+component TabBarItemSurface(width, leading) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.frame(width: width, height: 40).margin(leading: leading, top: 4).background("#00000000")
+}
+component TabBarCountBadge(text, ink, fill) {
+    HStack(spacing: 0) {
+        Text(text).font(size: 11, weight: .bold).color(ink).lineLimit(1).counter()
+    }.pixelCenter().padding(h: 4).frame(minWidth: 20, height: 20).cornerRadius(10)
+        .glass(radius: 10, tint: fill, tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked")
+}
+component PostSearchApprovalNotice(title, status, description = "") {
+    VStack(spacing: 0, alignment: .center) {
+        Text(title).font(.chatListSearchApprovalTitle).color(.text).lineLimit(1).textAlign(.center)
+        Text(status).font(.chatListSearchText).color(.secondary).textAlign(.center).margin(top: 10)
+        content
+        if description != "" {
+            Text(description).font(.chatListSearchText).color(.secondary).textAlign(.center).margin(top: 10)
+        } else {
+            Spacer().frame(height: 10)
+        }
+    }.padding(h: pageInset).justify(.center).pixelCenter()
+}
+component ChatListSearchSectionBar(height, title = "", smooth = false) {
+    HStack(spacing: 6) {
+        if title != "" { ChatListRichText(spans: [["text": upper(title)]], role: .section, smooth: smooth).lineLimit(1) }
+        content
+    }.padding(h: 10).frame(height: height).fillWidth().background("surface")
+}
+component SectionBandPicker(text, value) {
+    HStack(spacing: 0) {
+        Label(text: text, role: .callout, tone: .secondary).lineLimit(1)
+        Spacer()
+        Label(text: value, role: .callout, tone: .secondary).lineLimit(1)
+        RowNext().padding(leading: 5)
+    }.pixelCenter("round").padding(leading: 10, trailing: 10).frame(height: 26).fillWidth().background(.surface)
+}
+component ChatListScrollUpButton() {
+    ZStack {
+        Icon(name: "icon.chatListScrollUp", size: 38).pressImage("icon.chatListScrollUpActive")
+    }.frame(width: 40, height: 40)
+        .glass(radius: 999, shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
+}
+component SearchFieldFrame(facts, width, height, motion = 0, resize = 0, role = "header") {
+    let inset = facts.inset ?? 10
+    let textInset = 20 + inset / 2 + (facts.tokensWidth ?? 0)
+    let holderX = facts.leftOriented || facts.focused || facts.hasText ? (facts.leftInset ?? 10) : round((width - (facts.placeholderW ?? 0) - textInset) / 2)
+    let y = round((height - 21) / 2)
+    let iconW = facts.iconW ?? 0
+    let iconH = facts.iconH ?? 0
+    let placeholderW = facts.placeholderW ?? 0
+    let placeholderH = facts.placeholderH ?? 0
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: width, height: height).fill(facts.background ?? "clear").cornerRadius(facts.radius ?? 15, curve: "continuous")
+            .accessibility(role: "none").hitThrough().animation(duration: resize, curve: "easeOut").belowNatives()
+        ZStack(alignment: .topLeading) {
+            Icon(name: facts.icon ?? "").frame(width: iconW, height: iconH)
+                .offset(x: round((20 - iconW) / 2), y: y + round((21 - 20) / 2) - 1 + round((20 - iconH) / 2)).hitThrough().id("search-icon")
+            if !facts.hasText {
+                Icon(name: facts.placeholder ?? "").frame(width: placeholderW, height: placeholderH)
+                    .offset(x: textInset, y: y + round((21 - placeholderH) / 2) - 1).hitThrough().id("search-placeholder")
+            }
+        }.frame(width: width, height: height).offset(x: holderX, y: 0).id("search-holder")
+            .animation(duration: motion, curve: "easeOut").aboveNatives()
+        slot editor([holderX + textInset - 2, y + 2, max(0, width - inset * 3 - (facts.clearW ?? 0) * 2 - 5), 21]) {}
+        if role == "box" {
+            Rect().frame(width: width, height: height).cornerRadius(15).border("separator@0.75", 1)
+                .accessibility(role: "none").hitThrough().aboveNatives()
+        }
+    }.frame(width: width, height: height)
+}
+component SearchMessageLayout() {
+    slot layout(false) {}
+}
+component MonoforumHolderTag(active = false) {
+    ZStack {
+        Text(l10n("ChatList.Monoforum.Holder")).font(size: 11).color(active ? "chatHolderSelectedText" : "secondary").lineLimit(1)
+    }.padding(2).background(active ? "chatHolderSelected" : color("secondary", 0.15)).cornerRadius(5)
+}
+component TopicIconMedia(name, active = false, size = 30) {
+    Media(name).tint(active ? "listSelectionText" : "accent").frame(width: size, height: size).disabled(true).accessibility(role: "none")
+}
+component TopicIconFilterTag(selected = false) {
+    Image("theme:Icon_SavedMessages_Premium_Tag").tint(selected ? "accent" : "surface|white@0.1").contentMode("nine 3 5 3 15")
+        .frame(width: 30, height: 26).accessibility(role: "none")
+}
+component ChatListPreviewThumb(image, spoiler = false, protected = false, play = false, videoLayout = nil) {
+    let aspect = videoLayout != nil ? videoLayout[1] : 1
+    VideoMessageFrame(shape: videoLayout != nil ? videoLayout[0] : nil, side: 16) {
+        ZStack {
+            Rect().fill(color("secondary", opacity: 0.2)).fillWidth().fillHeight()
+            Image(image).frame(width: 16 * aspect, height: 16).cornerRadius(spoiler ? 0 : 2).preventsCapture(protected)
+            if spoiler {
+                Rect().fillWidth().fillHeight().particles(style: "spoiler", revealed: false)
+            }
+            if play { Icon(name: "icon.chatListPreviewPlay") }
+        }.frame(width: 16, height: 16).cornerRadius(spoiler ? 4 : 2).clip().disabled(true).accessibility(role: "none")
+    }
+}
+component WidgetChoiceFrame(fill, border, width) {
+    ZStack { content }.frame(width: 90, height: 30).background(fill).cornerRadius(15).border(border, width)
+}
+component WidgetPreviewFrame(selected = false) {
+    ZStack { content }.frame(width: 140, height: 94).cornerRadius(20).border(selected ? "accent" : "separator", selected ? 1.66 : 1)
+}
+component EmptyChatCaption(text, bubbled = false) {
+    slot content() {
+        TintedLabel(text: text, font: 13, ink: "emptyChatServiceText", weight: "medium")
+            .padding(leading: 8, top: 3, bottom: 3, trailing: 8)
+            .background(bubbled ? "emptyChatService" : "clear").cornerRadius(12)
+    }
+}
+component QuickSwitcherRow(selected = false, strong = false, alignment = "leading") {
+    if alignment == "bottom" {
+        ZStack(alignment: .bottom) { content }.background(selected ? (strong ? "accent" : "accentSelect") : "card")
+    } else {
+        ZStack(alignment: .leading) { content }.background(selected ? (strong ? "accent" : "accentSelect") : "card")
+    }
+}
+component FolderTabIndicator() {
+    Surface(role: .accent).cornerRadius(2, curve: "drawn").hardEdges()
+}
+component SearchTabLabel(title, selected = false) {
+    Label(text: title, role: selected ? "primary" : "secondary").lineLimit(1)
+}
+component SurfaceBand(height = 20) {
+    HStack(spacing: 0) { content }.padding(h: 10).frame(height: height).fillWidth().background(.surface)
+}
+component FolderEdgeFadeLabel(title, leading) {
+    ZStack {
+        Label(text: title, role: .primary, tone: .muted).lineLimit(1)
+        TintedLabel(text: title, ink: color(.background, opacity: 0)).lineLimit(1)
+            .gradient(colors: [color(.background, opacity: 0), color(.background), color(.background)], angle: leading ? 180 : 0, stops: [0, 0.7, 1])
+    }
+}
+component ChatListStateArt(sticker) {
+    Media("lottie:" + sticker).frame(width: 112, height: 112).margin(top: -132, bottom: 20)
+}
+component ChatListHeaderStatus(width, height) {
+    ZStack(alignment: .topLeading) {
+        ZStack { content }.frame(width: width, height: height)
+            .margin(leading: round((20 - width) / 2), top: round((20 - height) / 2))
+    }.frame(width: 20, height: 20).pressScale(1.03).pressOpacity(1)
+}
+component ChatListEmptyPrompt() {
+    slot body(false) {}
+}
+component ChatListStateButton(kind = "primary") {
+    Button { content }.background(kind == "plain" ? "card" : "accent").cornerRadius(kind == "plain" ? 0 : 4, curve: "continuous").clip()
+}
+component ChatListCommunityGlass() {
+    ZStack { content }.glass(radius: 999, appearance: "light", interactive: true, shadow: true, border: true)
+}
+component SearchPhoto(image, width, height, radius = 0, clips = true) {
+    Image(image).frame(width: width, height: height).cornerRadius(radius).clip(clips)
+}
+component SearchRowSurface(active = false, lit = false, trailingEdge = 0, divider = -1) {
+    ZStack(alignment: .bottomLeading) {
+        content
+        if divider >= 0 {
+            Separator().margin(leading: divider, trailing: 1).zIndex(1).disabled(true).accessibility(role: "none")
+        }
+    }.background(active ? "listSelection" : lit ? "highlight" : "clear").border(.separator, trailing: trailingEdge)
+}
+component SearchOnlineDot() {
+    Circle().frame(width: 12, height: 12).background("green").border("background", 2)
+}
+component FolderTabButton(id, label, selected = false, pending = false) {
+    Button { content }.spacing(0).frame(height: 40).pressOpacity(selected ? 1 : 0.8).busy(pending)
+        .id(id).accessibility(label, role: "radioButton", value: selected)
+}
+component ChatListGlyphButton(label, id) {
+    Button {
+        content
+    }.frame(width: 30, height: 30).justify(.center).pressScale(1.03).id(id).accessibility(label, role: "button")
+}
+component ChatListLoadingAvatar(area, at) {
+    Rect().cornerRadius(25).frame(width: 50, height: 50)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.2), color("secondary", 0.5)], band: 180, duration: 2.0, within: area, at: at)
+}
+component ChatListMediaPreview(image, spoiler, protected, play, videoLayout = nil) {
+    let aspect = videoLayout != nil ? videoLayout[1] : 1
+    VideoMessageFrame(shape: videoLayout != nil ? videoLayout[0] : nil, side: 16) {
+        ZStack {
+            InkRect(ink: color("#748391", opacity: 0.2)).fillWidth().fillHeight()
+            Image(image).frame(width: 16 * aspect, height: 16).cornerRadius(spoiler ? 0 : 2).preventsCapture(protected)
+            if spoiler {
+                Rect().fillWidth().fillHeight().particles(style: "spoiler", revealed: false)
+            }
+            if play { Icon(name: "icon.chatListPreviewPlay") }
+        }.frame(width: 16, height: 16).cornerRadius(spoiler ? 4 : 2).clip().disabled(true).accessibility(role: "none")
+    }
+}
+component ChatListAuctionAction(width, height, anchor, fill, press) {
+    Button { content }.justify(.center).padding(h: 5, v: 5).frame(width: width, height: height).anchor(anchor)
+        .background(fill).cornerRadius(height / 2, curve: "continuous").clip()
+        .pressColor(press).pressScale(1.03).pressOpacity(1)
+}
+component ChatSearchLoadingColumn() {
+    VStack(spacing: 0, alignment: .leading) { content }.background(.card)
+}
+component ChatMutedGlyph(active) {
+    Icon(name: "symbol:bell.slash.fill:11:gray", size: 13).color(active ? "listSelectionText" : "secondary")
+}
+component ChatPinnedGlyph(active) {
+    Icon(name: "symbol:pin.fill:12:gray", size: 16).color(active ? "listSelectionGray" : "secondary").rotation(40)
+}
+component ChatRowPortrait(image, hidden, reveal) {
+    Avatar(image: image, size: 50).opacity(hidden ? 0 : 1).mask(reveal)
+}
+component ArchiveRowPortrait(source, animate, hidden, reveal, size = 50) {
+    Media(source).value(animate ? 1 : 0).frame(width: size, height: size).opacity(hidden ? 0 : 1).mask(reveal)
+}
+component ChatRowSummary(inset, fade, animated, reveal) {
+    VStack(spacing: 2, alignment: .leading) { content }.padding(leading: inset, top: 8, trailing: 7).fillWidth().opacity(fade).animation(duration: animated ? 0.2 : 0, curve: "easeOut")
+        .mask(reveal)
+}
+component ChatTopicOverlay(fade, animated, reveal) {
+    ZStack(alignment: .topLeading) { content }.fillWidth().fillHeight().opacity(fade).animation(duration: animated ? 0.2 : 0, curve: "easeOut").mask(reveal)
+}
+component ChatBannerHitArea() {
+    HitArea(width: nil, height: nil).fillWidth().fillHeight().pressOpacity(1).pressColor("chatListBannerPress")
+}
+component BirthdaySecondAvatar(image) {
+    Avatar(image: image, size: 30).mask {
+        ChatListBirthdayMask()
+    }
+}
+component ChatBannerCard(fill, stroke, press) {
+    ChatListCard(fill: fill, stroke: stroke) { content }.pressOpacity(1).pressColor(press)
+}
+component NewSessionNotice(fill, stroke) {
+    VStack(spacing: 0) { content }.fillWidth()
+        .background(fill).border(stroke, 1).cornerRadius(10, curve: "continuous")
+}
+component ChatRowWriting(reveal) {
+    ZStack(alignment: .topLeading) { content }.frame(height: 70).fillWidth().mask(reveal)
+}
+component ArchiveSummary(title, badge = "") {
+    HStack(spacing: 0, alignment: .center) {
+        Icon(name: "theme:Icon_FilterArchive:secondary", size: 24).margin(trailing: 4)
+        Label(text: title, role: .calloutStrong, tone: .secondary).lineLimit(1).margin(trailing: 2)
+        Icon(name: "theme:Icon_Peer_Music_Chevron:secondary").flipsForRightToLeft().frame(width: 9, height: 16)
+    }.justify(.center).pixelCenter("floor").padding(leading: 2).frame(height: 30).fillWidth().background("card@0.4").border(.separator, 1).cornerRadius(10)
+}
+component ChatSearchReveal(path) {
+    ZStack(alignment: .topLeading) { content }.fillWidth().mask(["path": path])
+}
+component SidebarFolderSurface() {
+    VStack(spacing: 0) { content }
+        .fillWidth()
+        .fillHeight()
+        .glass(radius: 0, tintAlpha: 0.65, shadow: false, border: false)
+}
+component SidebarFolderScroll() {
+    ScrollView { content }
+        .background("#00000000")
+}
+component SidebarFolderList() {
+    List(spacing: 0) { content }
+        .background("#00000000")
+}
+component SidebarMenuArea(width, height) {
+    Surface(role: .page) { content }.frame(width: width, height: height)
+}
+component SidebarFolderEdit(icon, title, width) {
+    VStack(spacing: 5) {
+        Icon(name: icon).frame(width: 24, height: 24)
+        ChatListText(text: title, role: .storyTitle, ink: "secondary").lineLimit(1)
+    }.frame(width: width, height: 68)
+}
+component StoryStripRing(total, unseen, active, close, live, loading, upload, progress, size) {
+    content
+}
+component ChatListStoryRing(total, unseen, close = false, live = false, forum = false, loading = false, active = false, size = 50) {
+    let pi = 3.141592653589793
+    let lw = unseen > 0 ? 2 : 1
+    let lit = live ? ["#FF3777", "#FF2D55"] : (close ? ["#7CD636", "#26B470"] : ["#34C76F", "#3DA1FD"])
+    let dim = color(light: "#D8D8E1", dark: "secondary@0.5")
+    let c = size / 2
+    let r = (size - lw) / 2
+    let k = r * 0.5522847498
+    let top = fixed(c, 4) + " " + fixed(c - r, 4)
+    let circle = "M" + top
+        + " C" + fixed(c + k, 4) + " " + fixed(c - r, 4) + " " + fixed(c + r, 4) + " " + fixed(c - k, 4) + " " + fixed(c + r, 4) + " " + fixed(c, 4)
+        + " C" + fixed(c + r, 4) + " " + fixed(c + k, 4) + " " + fixed(c + k, 4) + " " + fixed(c + r, 4) + " " + fixed(c, 4) + " " + fixed(c + r, 4)
+        + " C" + fixed(c - k, 4) + " " + fixed(c + r, 4) + " " + fixed(c - r, 4) + " " + fixed(c + k, 4) + " " + fixed(c - r, 4) + " " + fixed(c, 4)
+        + " C" + fixed(c - r, 4) + " " + fixed(c - k, 4) + " " + fixed(c - k, 4) + " " + fixed(c - r, 4) + " " + top
+    let length = 2 * pi * r
+    let gap = 3 / length
+    let piece = (length - 3 * total) / total / length
+    let segmented = !live && !forum && total > 1 && total < 50 && piece * length >= 1
+    let seen = total - unseen
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if forum {
+                Rect().gradient(colors: unseen > 0 || live ? lit : [dim, dim], angle: 90).frame(width: size, height: size)
+                    .mask { Rect().border("#FFFFFFFF", lw).cornerRadius(min(floor(size * 0.33), r) + lw / 2).frame(width: size, height: size) }
+            } else if segmented {
+                if seen > 0 {
+                    Rect().gradient(colors: [dim, dim], angle: 90).frame(width: size, height: size)
+                        .mask {
+                            ZStack(alignment: .topLeading) {
+                                for i in range(seen) key i {
+                                    Path(circle).border("#FFFFFFFF", lw).lineCap("round").stroke(start: i * (gap + piece) + gap / 2, end: i * (gap + piece) + gap / 2 + piece)
+                                        .frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r)
+                                }
+                            }.frame(width: size, height: size)
+                        }
+                }
+                if unseen > 0 {
+                    Rect().gradient(colors: lit, angle: 90).frame(width: size, height: size)
+                        .mask {
+                            ZStack(alignment: .topLeading) {
+                                for i in range(seen, total) key i {
+                                    Path(circle).border("#FFFFFFFF", lw).lineCap("round").stroke(start: i * (gap + piece) + gap / 2, end: i * (gap + piece) + gap / 2 + piece)
+                                        .frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r)
+                                }
+                            }.frame(width: size, height: size)
+                        }
+                }
+            } else {
+                Rect().gradient(colors: unseen > 0 || live ? lit : [dim, dim], angle: 90).frame(width: size, height: size)
+                    .mask { Path(circle).border("#FFFFFFFF", lw).lineCap("round").frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r) }
+            }
+        }
+            .frame(width: size, height: size)
+            .opacity(loading ? 0 : 1)
+            .animation(duration: 0.2, curve: "easeOut")
+        if loading {
+            Rect().gradient(colors: unseen > 0 || live ? lit : [dim, dim], angle: 90).frame(width: size, height: size)
+                .mask {
+                    ZStack(alignment: .topLeading) {
+                        Path(circle).border("#FFFFFFFF", lw).lineCap("round").lineJoin("round").stroke(start: 0, end: 0.0333)
+                            .frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r)
+                            .keyframes(strokeStart: [0, 0.0333, 0.0333, 0], times: [0, 0.45, 0.55, 1], duration: 2.5, repeat: true, curve: "linear")
+                    }
+                        .frame(width: size, height: size)
+                        .replicate(count: 30, rotation: 12, delay: 0.025)
+                        .keyframes(rotation: [0, 360], duration: 4, repeat: true, curve: "linear")
+                }
+                .transition(.fade)
+                .animation(duration: 0.2, curve: "easeOut")
+        }
+    }
+        .frame(width: size, height: size)
+        .accessibility(role: "none")
+}
+component ChatListTopicChip(lines, width, height) {
+    let a = lines[0]
+    let two = count(lines) > 1
+    let b = two ? lines[1] : a
+    let joinTop = a[0] + a[2] - 10
+    let joinBottom = b[0] + 10
+    let topNarrow = two && a[1] < b[1]
+    let narrow = topNarrow ? a[1] : b[1]
+    let jy = topNarrow ? b[0] : a[0] + a[2]
+    let k = 5 * 0.5522847498
+    let fillet = topNarrow
+        ? "M" + fixed(narrow, 4) + " " + fixed(jy - 5, 4) + " L" + fixed(narrow, 4) + " " + fixed(jy, 4) + " L" + fixed(narrow + 5, 4) + " " + fixed(jy, 4)
+            + " C" + fixed(narrow + 5 - k, 4) + " " + fixed(jy, 4) + " " + fixed(narrow, 4) + " " + fixed(jy - 5 + k, 4) + " " + fixed(narrow, 4) + " " + fixed(jy - 5, 4) + " Z"
+        : "M" + fixed(narrow, 4) + " " + fixed(jy, 4) + " L" + fixed(narrow + 5, 4) + " " + fixed(jy, 4)
+            + " C" + fixed(narrow + 5 - k, 4) + " " + fixed(jy, 4) + " " + fixed(narrow, 4) + " " + fixed(jy + 5 - k, 4) + " " + fixed(narrow, 4) + " " + fixed(jy + 5, 4) + " Z"
+    Rect().background("secondary@0.1").frame(width: width, height: height)
+        .mask {
+            ZStack(alignment: .topLeading) {
+                Rect().background("#FFFFFFFF").cornerRadius(two ? 10 : a[2] / 2).frame(width: a[1], height: a[2]).margin(top: a[0])
+                if two {
+                    Rect().background("#FFFFFFFF").cornerRadius(10).frame(width: b[1], height: b[2]).margin(top: b[0])
+                    Rect().background("#FFFFFFFF").frame(width: 10, height: max(0, joinBottom - joinTop)).margin(top: joinTop)
+                    if a[1] == b[1] {
+                        Rect().background("#FFFFFFFF").frame(width: 10, height: max(0, joinBottom - joinTop)).margin(leading: a[1] - 10, top: joinTop)
+                    } else {
+                        Rect().background("#FFFFFFFF").frame(width: 10, height: max(0, topNarrow ? b[0] + 1 - joinTop : joinBottom - jy + 1))
+                            .margin(leading: narrow - 10, top: topNarrow ? joinTop : jy - 1)
+                        Path(fillet).fill("#FFFFFFFF").frame(width: 5, height: 5).margin(leading: narrow, top: topNarrow ? jy - 5 : jy)
+                    }
+                }
+            }.frame(width: width, height: height)
+        }
+        .accessibility(role: "none")
+}
+component ChatListRowContent(compact, height) {
+    if compact || height == 70 {
+        slot detailed {}
+    } else {
+        slot condensed {}
+    }
+}
+let channelIntroScreen = "accent@0.3"
+let channelIntroLine = "grayIcon@0.3"
+let channelIntroAccentLine = "accent@0.45"
+component ChannelIntroBar(x, y, w, ink = channelIntroLine) {
+    Rect().background(ink).frame(width: w, height: 3).cornerRadius(1.5).offset(x: x, y: y)
+}
+component ChannelIntroPost(x, y, w, lines) {
+    Rect().background("card").frame(width: w, height: 8 + lines * 6).cornerRadius(4).offset(x: x, y: y)
+    ChannelIntroBar(x: x + 5, y: y + 4, w: 16, ink: channelIntroAccentLine)
+    ChannelIntroBar(x: x + 5, y: y + 10, w: w - 10)
+    if lines > 2 { ChannelIntroBar(x: x + 5, y: y + 16, w: w - 30) }
+}
+component ChannelIntroLens(x, y, side, band) {
+    Rect().background("card").frame(width: side, height: side).cornerRadius(side / 2)
+        .shadow(color: .black, radius: 8, y: 3, opacity: 0.22).offset(x: x, y: y)
+    ZStack(alignment: .top) {
+        Rect().background(channelIntroScreen).frame(width: side, height: side - band).offset(x: 0, y: band)
+        content
+    }.frame(width: side, height: side).cornerRadius(side / 2).clip().offset(x: x, y: y)
+}
+component ChannelIntroArt(title, subscribers, views) {
+    ZStack(alignment: .topLeading) {
+        Rect().background("text@0.72|grayIcon@0.45").frame(width: 110, height: 220).cornerRadius(16, curve: "continuous").offset(x: 22, y: 0)
+        Rect().background("card@0.3").frame(width: 22, height: 3).cornerRadius(1.5).offset(x: 66, y: 12)
+        Rect().background("card").frame(width: 98, height: 168).offset(x: 28, y: 26)
+        Rect().background(channelIntroScreen).frame(width: 98, height: 136).offset(x: 28, y: 46)
+        ChannelIntroPost(x: 34, y: 54, w: 75, lines: 3)
+        ChannelIntroPost(x: 34, y: 86, w: 75, lines: 3)
+        Rect().background("card").frame(width: 49, height: 32).cornerRadius(4).offset(x: 34, y: 119)
+        Path("M0 1L0.34 0.28L0.56 0.66L0.72 0.44L1 1Z").background(channelIntroLine).frame(width: 33, height: 16).offset(x: 42, y: 129)
+        Rect().background(channelIntroLine).frame(width: 6, height: 6).cornerRadius(3).offset(x: 69, y: 124)
+        ChannelIntroPost(x: 34, y: 158, w: 75, lines: 2)
+        ChannelIntroLens(x: 43, y: 4, side: 64, band: 50) {
+            Text(title).font(size: 12, weight: "semibold").color(.text).lineLimit(1)
+                .frame(maxWidth: 56).margin(top: 16)
+            Text(subscribers).font(size: 7).color(.secondary).lineLimit(1).frame(maxWidth: 60).margin(top: 33)
+        }
+        ChannelIntroLens(x: 84, y: 84, side: 60, band: 46) {
+            Text(views).font(size: 10).color(.secondary).lineLimit(1).frame(maxWidth: 52).margin(top: 12)
+            HStack(spacing: 3) {
+                ZStack {
+                    Path("M0 0.5Q0.5 -0.2 1 0.5Q0.5 1.2 0 0.5Z").background("secondary").frame(width: 13, height: 9)
+                    Rect().background("card").frame(width: 6, height: 6).cornerRadius(3)
+                    Rect().background("secondary").frame(width: 3.5, height: 3.5).cornerRadius(1.75)
+                }.frame(width: 13, height: 9)
+                Text("9K").font(size: 14, weight: "semibold").color(.secondary)
+            }.margin(top: 25)
+        }
+    }.frame(width: 154, height: 220).accessibility(role: "none")
+}
+component FolderDropPlate(frame, selected, impact = false, duration = 0.14) {
+    Rect().frame(width: frame[2], height: frame[3]).offset(x: frame[0], y: frame[1])
+        .background(selected ? color("accent", 0.14) : color("accent", 0)).cornerRadius(min(12, frame[3] / 2))
+        .animation(duration: duration, curve: "easeOut").colorAnimation(duration: 0.14, curve: "linear")
+        .keyframes(background: impact ? [color("accent", 0.049), color("accent", 0.091), color("accent", 0)] : [], times: [0, 0.25, 1], duration: 0.34)
+        .accessibility(role: "none")
+}
+component FolderDropImage(name, frame, opacity = 1, duration = 0.14, curve = "easeOut") {
+    Image(name).contentMode("stretch").frame(width: frame[2], height: frame[3]).offset(x: frame[0], y: frame[1])
+        .opacity(opacity).animation(duration: duration, curve: curve).accessibility(role: "none")
+}
+component FolderDropBand(band, turn, width, height) {
+    let tracks = band.tracks ?? ["x": [], "y": [], "width": [], "height": []]
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height)
+        .mask {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(width: band.frame[2], height: band.frame[3]).offset(x: band.frame[0], y: band.frame[1])
+                    .gradient(colors: ["#00000000", "#000000", "#000000", "#00000000"], angle: 90, stops: [0, 0.04, 0.96, 1])
+                    .keyframes(x: tracks.x, y: tracks.y, width: tracks.width, height: tracks.height, duration: band.duration, curve: "linear", restart: turn)
+            }.frame(width: width, height: height)
+        }
+}
+component ChatListStatusIcon(image, ink, width, height, icon, badge = nil) {
+    ZStack(alignment: .topLeading) {
+        if badge != nil {
+            ZStack(alignment: .topLeading) {
+                Text(badge.label).font(size: 8, weight: .medium).color("#FFFFFF").lineLimit(1).textAlign(.center)
+                    .frame(width: badge.textWidth, height: badge.textHeight)
+                    .offset(x: badge.textX, y: badge.textY)
+                Rect().fill("#FF0000").cornerRadius(badge.h / 2).frame(width: badge.w, height: badge.h).blend("sourceOut")
+            }
+            .frame(width: badge.w, height: badge.h)
+            .offset(x: badge.x, y: badge.y)
+        }
+        ZStack(alignment: .topLeading) {
+            Image(image).tint(ink).frame(width: icon[2], height: icon[3]).offset(x: icon[0], y: icon[1])
+        }
+        .frame(width: width, height: height)
+        .mask(path: badge != nil ? badge.cut : nil, fillRule: "evenOdd")
+    }
+    .frame(width: width, height: height)
+    .accessibility(role: "none")
+}
+component StoryComposePull(distance, empty, scale, width, blobHeight, height, captionY, title, captionOffset = [0, 0], gpu = true) {
+    let iconOffset = max(0, distance - 35)
+    let opacity = min(1, iconOffset / 15)
+    let blur = max(0, 8 - iconOffset / 20 * 8) * scale
+    let centerX = (165 - distance) * scale
+    let centerY = blobHeight / 2
+    let side = 30 * scale
+    ZStack(alignment: .topLeading) {
+        if gpu {
+            content
+        } else {
+            let base = empty ? 0.62 : 0.68
+            let grown = distance < 20 ? base + distance / 20 * 0.2 : clamp(max(base + 0.2, distance / 75), 0, 1)
+            let radius = 27.5 * grown * scale
+            Rect().fill(empty ? "accent" : color(light: "#D8D8E1", dark: "secondary")).cornerRadius(radius).frame(width: radius * 2, height: radius * 2)
+                .offset(x: centerX - radius, y: centerY - radius).opacity(empty ? clamp(distance / 10, 0, 1) : 1)
+        }
+        if opacity > 0 {
+            Rect().fill("accentText").frame(width: side, height: side)
+                .mask(path: "M\(15 * scale) \(5.5 * scale)V\(24.5 * scale)M\(5.5 * scale) \(15 * scale)H\(24.5 * scale)", stroke: 3 * scale, cap: "round")
+                .offset(x: centerX - side / 2, y: centerY - side / 2).blur(blur).opacity(opacity)
+            Text(title).font(size: 11 * scale).color("text").lineLimit(1)
+                .offset(x: centerX + captionOffset[0], y: centerY + captionY + captionOffset[1])
+                .blur(blur).opacity(opacity)
+        }
+    }
+    .frame(width: width, height: height)
+    .accessibility(role: "none")
+}
+component SearchFieldClear(image, width, height, motion = 0) {
+    Icon(name: image).frame(width: width, height: height)
+        .transition("fade|").animation(stiffness: 1000, damping: 500, mass: 3, springDuration: 0.5, duration: motion > 0 ? 0.3 : 0)
+}
+component SearchTabSurface(selected = false) {
+    ZStack(alignment: .topLeading) { content }
+}
+component SearchTabsReveal(entering = false, leaving = false, opacity = [], scale = [], y = []) {
+    VStack(spacing: 0) { content }.fillWidth().opacity(leaving ? 0 : 1)
+        .keyframes(opacity: opacity, scale: scale, y: y, duration: 0.4)
+}
+component ChatBadge(active = false, muted = false, mutedInk = "chatBadgeMutedIcon", variant = "star") {
+    if variant == "gram" {
+        ZStack {
+            Icon(name: "icon.chatListGram", size: 20).tint(active ? "chatBadgeSelected" : (muted ? "chatBadgeMuted" : "chatBadge"))
+            Icon(name: "icon.chatListGramStar", size: 20).tint(active ? "chatBadgeSelectedText" : "white")
+        }.frame(width: 20, height: 20).accessibility(role: "none")
+    } else if variant == "assistant" {
+        ZStack {
+            Circle().frame(width: 20, height: 20).fill(active ? "chatBadgeSelected" : (muted ? "chatBadgeMuted" : "chatBadge"))
+            Icon(name: "icon.chatListAssistant").tint(active ? "chatBadgeSelectedText" : (muted ? mutedInk : "card"))
+        }.frame(width: 20, height: 20).pixelCenter("round").accessibility(role: "none")
+    } else {
+        ZStack {
+            Icon(name: "theme:Icon_Star_Outline", role: .onBadge, size: 24)
+            Icon(name: "icon.starCurrency", size: 24)
+        }.frame(width: 24, height: 24).accessibility(role: "none")
+    }
+}
+component UnreadCount(text, state = "unread", smooth = false, ink = "", variant = "row") {
+    if variant == "avatar" {
+        HStack(spacing: 0) {
+            Text(text).font(size: 11, weight: .medium).color(state == "selected" ? "chatBadgeSelectedText" : "card").lineLimit(1).padding(h: 5).offsetY(-0.5)
+        }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).cornerRadius(10).border("background", 2)
+            .glass(radius: 10, tint: unreadBadgeFills[state] ?? "chatBadge", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
+    } else if variant == "dense" {
+        HStack(spacing: 0) {
+            Text(text).font(size: 12, weight: .semibold).color(state == "selected" ? "chatBadgeSelectedText" : "accentText")
+                .lineLimit(1).padding(h: 6).offsetY(-0.5).counter()
+        }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).background(unreadBadgeFills[state] ?? "chatBadge").cornerRadius(10)
+    } else {
+        HStack(spacing: 0) {
+            Text(text).font(size: 11, weight: .medium).smoothFonts(smooth).color(ink != "" ? ink : (state == "selected" ? "chatBadgeSelectedText" : "card")).lineLimit(1).padding(h: 5).offsetY(-0.5)
+        }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).cornerRadius(10)
+            .glass(radius: 10, tint: unreadBadgeFills[state] ?? "chatBadge", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
+    }
+}

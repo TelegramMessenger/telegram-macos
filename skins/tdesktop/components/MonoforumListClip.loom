@@ -1,0 +1,7 @@
+component MonoforumListClip(width, height, fade) {
+    ZStack(alignment: .topLeading) {
+        content
+    }
+        .frame(width: width, height: height)
+        .clip()
+}

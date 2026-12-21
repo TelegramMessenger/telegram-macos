@@ -1,0 +1,19 @@
+{
+  "width": 420,
+  "height": 420,
+  "state": {
+    "viewWidth": 420,
+    "progress": 0.4,
+    "percent": 40
+  },
+  "scenarios": {
+    "start": {
+      "state": {
+        "viewWidth": 420,
+        "progress": 0,
+        "percent": 0,
+        "reduce": true
+      }
+    }
+  }
+}

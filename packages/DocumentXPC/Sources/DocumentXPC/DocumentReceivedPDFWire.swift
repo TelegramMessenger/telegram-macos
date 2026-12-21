@@ -1,6 +1,6 @@
-import AppKit
 import CommonCrypto
 import IOSurface
+import BoundedMemory
 
 public enum DocumentReceivedPDFWire {
     public static let bufferCapacity = 8 * 1024 * 1024
@@ -13,8 +13,7 @@ public enum DocumentReceivedPDFWire {
     }
 
     public static func makeBuffer() -> IOSurface? {
-        guard let buffer = IOSurface(properties: [.width: 2048, .height: 1024, .bytesPerElement: 4, .bytesPerRow: 8192, .pixelFormat: UInt32(0x42475241)]), validBuffer(buffer) else { return nil }
-        memset(buffer.baseAddress, 0, buffer.allocationSize)
+        guard let buffer = IOSurface(properties: [.width: 2048, .height: 1024, .bytesPerElement: 4, .bytesPerRow: 8192, .pixelFormat: UInt32(0x42475241)]), validBuffer(buffer), SurfaceBytes.zero(buffer) else { return nil }
         return buffer
     }
 
@@ -70,10 +69,7 @@ public enum DocumentReceivedPDFWire {
         #endif
         if let cachedDisplayProfile, cachedDisplayProfile.0 == space { return cachedDisplayProfile }
         guard let profile = space.copyICCData() else { return nil }
-        var fingerprint = Data(count: Int(CC_SHA256_DIGEST_LENGTH))
-        fingerprint.withUnsafeMutableBytes { output in
-            _ = CC_SHA256(CFDataGetBytePtr(profile), CC_LONG(CFDataGetLength(profile)), output.bindMemory(to: UInt8.self).baseAddress)
-        }
+        guard let fingerprint = HeapBytes.sha256(profile, range: 0 ..< CFDataGetLength(profile)) else { return nil }
         let result = (space, fingerprint)
         cachedDisplayProfile = result
         return result
@@ -81,22 +77,17 @@ public enum DocumentReceivedPDFWire {
 
     public static func encodeSurface(metadata: DocumentPDFMetadata, image: CGImage, reusing: IOSurface? = nil, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
         guard let header = encodeMetadata(metadata: metadata, image: image),
-              let source = image.dataProvider?.data, image.bytesPerRow <= CFDataGetLength(source) / image.height,
-              let pixels = CFDataGetBytePtr(source) else { rejected(); return nil }
-        return withExtendedLifetime(source) {
-            encodeSurface(metadata: header, width: image.width, height: image.height, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue, sourceRow: image.bytesPerRow, pixels: pixels, reusing: reusing)
-        }
+              let source = image.dataProvider?.data, image.bytesPerRow <= CFDataGetLength(source) / image.height else { rejected(); return nil }
+        return encodeSurface(metadata: header, width: image.width, height: image.height, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue, sourceRow: image.bytesPerRow, pixels: source as NSData, reusing: reusing)
     }
 
     public static func encodeSurface(metadata data: Data, pixels: NSData, reusing: IOSurface? = nil) -> (metadata: Data, surface: IOSurface)? {
         guard let frame = splitFrame(data, pixelCount: pixels.length) else { return nil }
         let width = Int(frame.metadata.renderedSize.width), height = Int(frame.metadata.renderedSize.height)
-        return withExtendedLifetime(pixels) {
-            encodeSurface(metadata: data, width: width, height: height, pixelBits: frame.pixelBits, info: frame.info, sourceRow: frame.row, pixels: pixels.bytes, reusing: reusing)
-        }
+        return encodeSurface(metadata: data, width: width, height: height, pixelBits: frame.pixelBits, info: frame.info, sourceRow: frame.row, pixels: pixels, reusing: reusing)
     }
 
-    private static func encodeSurface(metadata: Data, width: Int, height: Int, pixelBits: Int, info: UInt32, sourceRow: Int, pixels: UnsafeRawPointer, reusing: IOSurface?) -> (metadata: Data, surface: IOSurface)? {
+    private static func encodeSurface(metadata: Data, width: Int, height: Int, pixelBits: Int, info: UInt32, sourceRow: Int, pixels: NSData, reusing: IOSurface?) -> (metadata: Data, surface: IOSurface)? {
         let pixelBytes = pixelBits / 8
         let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * pixelBytes)
         let format = surfaceFormat(pixelBits: pixelBits, info: info)
@@ -106,25 +97,48 @@ public enum DocumentReceivedPDFWire {
         guard row <= DocumentLimits.maximumPixelBytes / height,
               let surface = reusable ?? IOSurface(properties: [.width: width, .height: height, .bytesPerElement: pixelBytes, .bytesPerRow: row, .pixelFormat: format]),
               validSurface(surface, width: width, height: height, pixelBytes: pixelBytes, format: format) else { return nil }
-        initializePixels(source: pixels, sourceRow: sourceRow, target: surface.baseAddress, targetRow: surface.bytesPerRow, activeRow: width * pixelBytes, height: height, allocationSize: surface.allocationSize)
+        guard initializePixels(source: pixels, sourceRow: sourceRow, surface: surface, activeRow: width * pixelBytes) else { return nil }
         return (metadata, surface)
     }
 
-    public static func initializePixels(source: UnsafeRawPointer, sourceRow: Int, target: UnsafeMutableRawPointer, targetRow: Int, activeRow: Int, height: Int, allocationSize: Int) {
-        if sourceRow == activeRow && targetRow == activeRow {
-            memcpy(target, source, activeRow * height)
-        } else {
-            for y in 0 ..< height {
-                let row = target.advanced(by: y * targetRow)
-                memcpy(row, source.advanced(by: y * sourceRow), activeRow)
-                if targetRow > activeRow { memset(row.advanced(by: activeRow), 0, targetRow - activeRow) }
-            }
+    public static func initializePixels(source: NSData, offset: Int = 0, sourceRow: Int, surface: IOSurface, activeRow: Int) -> Bool {
+        guard surface.planeCount == 0, surface.allocationSize > 0, surface.allocationSize <= DocumentLimits.maximumPixelBytes else { return false }
+        return initializePixels(source: source, offset: offset, sourceRow: sourceRow, target: .surface(surface), targetRow: surface.bytesPerRow, activeRow: activeRow, height: surface.height)
+    }
+
+    enum PixelTarget {
+        case surface(IOSurface)
+        case region(IOSurface, Range<Int>)
+    }
+
+    static func initializePixels(source: NSData, offset: Int = 0, sourceRow: Int, target: PixelTarget, targetRow: Int, activeRow: Int, height: Int) -> Bool {
+        let surface: IOSurface, region: Range<Int>
+        switch target {
+        case let .surface(value):
+            surface = value
+            region = 0 ..< value.allocationSize
+        case let .region(value, range):
+            guard range.lowerBound >= 0, range.upperBound <= value.allocationSize else { return false }
+            surface = value
+            region = range
         }
+        let allocationSize = region.count
+        guard height > 0, height <= 8192, activeRow > 0, activeRow <= sourceRow, activeRow <= targetRow,
+              offset >= 0, offset <= source.length, sourceRow <= (source.length - offset) / height,
+              targetRow <= allocationSize / height, allocationSize <= DocumentLimits.maximumPixelBytes else { return false }
+        let surfaceRef = surface as IOSurfaceRef
         let count = targetRow * height
-        if allocationSize > count { memset(target.advanced(by: count), 0, allocationSize - count) }
+        let copied = if sourceRow == activeRow && targetRow == activeRow {
+            BMSurfaceWrite(surfaceRef, region.lowerBound, source as CFData, offset, count)
+        } else {
+            BMSurfaceWriteRows(surfaceRef, region.lowerBound, targetRow, source as CFData, offset, sourceRow, activeRow, height)
+        }
+        guard copied else { return false }
+        if allocationSize > count, !SurfaceBytes.zero(surface, offset: region.lowerBound + count, count: allocationSize - count) { return false }
         #if DEBUG
         testDidClearPixels?((targetRow - activeRow) * height + allocationSize - count)
         #endif
+        return true
     }
 
     public static func decode(metadata data: Data, surface: IOSurface) -> DocumentPDFPage? {
@@ -140,17 +154,10 @@ public enum DocumentReceivedPDFWire {
         } else {
             return nil
         }
-        surface.incrementUseCount()
-        let owner = Unmanaged.passRetained(surface)
-        guard let provider = CGDataProvider(dataInfo: owner.toOpaque(), data: surface.baseAddress, size: row * height, releaseData: { info, _, _ in
-            if let info {
-                let surface = Unmanaged<IOSurface>.fromOpaque(info).takeRetainedValue()
-                surface.decrementUseCount()
-            }
-        }) else { surface.decrementUseCount(); owner.release(); return nil }
+        guard let provider = SurfaceBytes.dataProvider(surface, count: row * height, useCount: true) else { return nil }
         let metadata = frame.metadata
         guard let image = CGImage(width: width, height: height, bitsPerComponent: frame.bits, bitsPerPixel: frame.pixelBits, bytesPerRow: row, space: space, bitmapInfo: CGBitmapInfo(rawValue: frame.info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-        return DocumentPDFPage(imageSize: metadata.imageSize, image: image, text: metadata.text, pageCount: metadata.pageCount, pageSize: metadata.pageSize)
+        return DocumentPDFPage(imageSize: metadata.imageSize, image: image, pageCount: metadata.pageCount)
     }
 
     public static func hasDisplayProfileMismatch(metadata data: Data, surface: IOSurface) -> Bool {
@@ -203,29 +210,24 @@ public enum DocumentReceivedPDFWire {
     }
 
     public static func encode(metadata: DocumentPDFMetadata, image: CGImage) -> Data? {
-        guard let parts = encodeParts(metadata: metadata, image: image) else { return nil }
-        var result = parts.metadata
-        result.append(parts.pixels as Data)
+        guard var result = encodeMetadata(metadata: metadata, image: image) else { return nil }
+        let row = image.width * image.bitsPerPixel / 8
+        guard DocumentPixelBytes.appendRows(of: image, rowBytes: row, to: &result) else { return nil }
         return result
     }
 
     public static func encodeParts(metadata: DocumentPDFMetadata, image: CGImage) -> (metadata: Data, pixels: NSData)? {
         guard let result = encodeMetadata(metadata: metadata, image: image) else { return nil }
         let row = image.width * image.bitsPerPixel / 8
-        guard let source = image.dataProvider?.data, image.bytesPerRow <= CFDataGetLength(source) / image.height,
-              let pixels = CFDataGetBytePtr(source) else { return nil }
+        guard let source = image.dataProvider?.data, image.bytesPerRow <= CFDataGetLength(source) / image.height else { return nil }
         if image.bytesPerRow == row, CFDataGetLength(source) == row * image.height {
             return (metadata: result, pixels: source as NSData)
         }
         #if DEBUG
         testDidCompactPixels?(row * image.height)
         #endif
-        var compact = Data(count: row * image.height)
-        compact.withUnsafeMutableBytes { bytes in
-            for y in 0 ..< image.height {
-                memcpy(bytes.baseAddress!.advanced(by: y * row), pixels.advanced(by: y * image.bytesPerRow), row)
-            }
-        }
+        var compact = Data()
+        guard DocumentPixelBytes.appendRows(of: image, rowBytes: row, to: &compact) else { return nil }
         return (metadata: result, pixels: compact as NSData)
     }
 
@@ -247,31 +249,23 @@ public enum DocumentReceivedPDFWire {
         }
         let row = image.width * image.bitsPerPixel / 8
         guard row <= DocumentLimits.maximumPixelBytes / image.height, image.bytesPerRow >= row else { return nil }
-        let metadataOffset = headerSize + fingerprint.count
-        let offset = metadataOffset + metadataBytes.count
-        var result = Data(count: offset)
-        result.withUnsafeMutableBytes { bytes in
-            _ = magic.copyBytes(to: bytes.bindMemory(to: UInt8.self))
-            for (index, value) in [UInt32(metadataBytes.count), UInt32(image.bitsPerComponent), UInt32(image.bitsPerPixel), image.bitmapInfo.rawValue, color].enumerated() {
-                bytes.storeBytes(of: value.littleEndian, toByteOffset: 8 + index * 4, as: UInt32.self)
-            }
-            _ = fingerprint.copyBytes(to: UnsafeMutableRawBufferPointer(rebasing: bytes[headerSize ..< metadataOffset]).bindMemory(to: UInt8.self))
-            _ = metadataBytes.copyBytes(to: UnsafeMutableRawBufferPointer(rebasing: bytes[metadataOffset ..< offset]).bindMemory(to: UInt8.self))
-        }
-        return result
-    }
-
-    public static func decode(metadata data: Data, pixels: Data) -> DocumentPDFPage? {
-        decode(metadata: data, pixels: pixels as NSData)
+        var writer = DocumentWireWriter(data: magic)
+        writer.integer(metadataBytes.count)
+        writer.integer(image.bitsPerComponent)
+        writer.integer(image.bitsPerPixel)
+        writer.integer(Int(image.bitmapInfo.rawValue))
+        writer.integer(Int(color))
+        writer.data.append(fingerprint)
+        writer.data.append(metadataBytes)
+        return writer.data
     }
 
     public static func mappedMetadata(_ metadata: Data, pixels: DocumentMappedData) -> Data? {
         guard splitFrame(metadata, pixelCount: pixels.count) != nil, DocumentMappedData.isValid(pixels.data, offset: pixels.offset, count: pixels.count) else { return nil }
-        var result = mappedMagic
-        var offset = UInt32(pixels.offset).littleEndian
-        withUnsafeBytes(of: &offset) { result.append(contentsOf: $0) }
-        result.append(metadata)
-        return result
+        var writer = DocumentWireWriter(data: mappedMagic)
+        writer.integer(pixels.offset)
+        writer.data.append(metadata)
+        return writer.data
     }
 
     private typealias PixelFrame = (metadata: DocumentPDFMetadata, bits: Int, pixelBits: Int, info: UInt32, color: Int, metadataOffset: Int, row: Int)
@@ -279,7 +273,8 @@ public enum DocumentReceivedPDFWire {
     private static func pixelFrame(_ data: Data, pixels: NSData) -> (frame: PixelFrame, metadata: Data, offset: Int)? {
         if data.starts(with: mappedMagic) {
             guard data.count >= 12, data.count <= DocumentNaturalWire.maximumReplyBytes else { return nil }
-            let offset = data.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self))) }
+            var reader = DocumentWireReader(data: data)
+            guard let offset = try? reader.integer() else { return nil }
             let metadata = Data(data.dropFirst(12))
             guard let frame = splitFrame(metadata, pixelCount: nil), DocumentMappedData.isValid(pixels, offset: offset, count: frame.row * Int(frame.metadata.renderedSize.height)) else { return nil }
             return (frame, metadata, offset)
@@ -299,18 +294,10 @@ public enum DocumentReceivedPDFWire {
         } else {
             return nil
         }
-        guard let storage = pixels.copy() as? NSData else { return nil }
-        let owner = Unmanaged.passRetained(storage)
-        guard let provider = CGDataProvider(dataInfo: owner.toOpaque(), data: storage.bytes.advanced(by: decoded.offset), size: frame.row * Int(frame.metadata.renderedSize.height), releaseData: { info, _, _ in
-            if let info { Unmanaged<NSData>.fromOpaque(info).release() }
-        }) else { owner.release(); return nil }
+        guard let storage = pixels.copy() as? NSData, let provider = HeapBytes.dataProvider(storage, offset: decoded.offset, count: frame.row * Int(frame.metadata.renderedSize.height)) else { return nil }
         let metadata = frame.metadata
         guard let image = CGImage(width: Int(metadata.renderedSize.width), height: Int(metadata.renderedSize.height), bitsPerComponent: frame.bits, bitsPerPixel: frame.pixelBits, bytesPerRow: frame.row, space: space, bitmapInfo: CGBitmapInfo(rawValue: frame.info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-        return DocumentPDFPage(imageSize: metadata.imageSize, image: image, text: metadata.text, pageCount: metadata.pageCount, pageSize: metadata.pageSize)
-    }
-
-    public static func hasDisplayProfileMismatch(metadata data: Data, pixels: Data) -> Bool {
-        hasDisplayProfileMismatch(metadata: data, pixels: pixels as NSData)
+        return DocumentPDFPage(imageSize: metadata.imageSize, image: image, pageCount: metadata.pageCount)
     }
 
     public static func hasDisplayProfileMismatch(metadata data: Data, pixels: NSData) -> Bool {
@@ -320,12 +307,14 @@ public enum DocumentReceivedPDFWire {
         return !data[data.startIndex + headerSize ..< data.startIndex + frame.metadataOffset].elementsEqual(display.1)
     }
 
+    private static func header(_ data: Data) throws -> (length: Int, bits: Int, pixelBits: Int, info: UInt32, color: Int) {
+        var reader = DocumentWireReader(data: data)
+        return try (reader.integer(), reader.integer(), reader.integer(), UInt32(reader.integer()), reader.integer())
+    }
+
     private static func splitFrame(_ data: Data, pixelCount: Int?) -> PixelFrame? {
         guard data.count >= headerSize, data.count <= DocumentNaturalWire.maximumReplyBytes, data.starts(with: magic) else { return nil }
-        let fields = data.withUnsafeBytes { bytes in
-            (0 ..< 5).map { Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: 8 + $0 * 4, as: UInt32.self))) }
-        }
-        let length = fields[0], bits = fields[1], pixelBits = fields[2], info = UInt32(fields[3]), color = fields[4]
+        guard let (length, bits, pixelBits, info, color) = try? header(data) else { return nil }
         guard color < colorSpaces.count || color == Int(UInt32.max), validFormat(bits: bits, pixelBits: pixelBits, info: info) else { return nil }
         let metadataOffset = headerSize + (color == Int(UInt32.max) ? Int(CC_SHA256_DIGEST_LENGTH) : 0)
         guard metadataOffset <= data.count, length == data.count - metadataOffset,
@@ -338,10 +327,7 @@ public enum DocumentReceivedPDFWire {
 
     static func decode(_ data: Data) -> DocumentPDFPage? {
         guard data.count >= headerSize, data.count <= DocumentNaturalWire.maximumReplyBytes, data.starts(with: magic) else { return nil }
-        let fields = data.withUnsafeBytes { bytes in
-            (0 ..< 5).map { Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: 8 + $0 * 4, as: UInt32.self))) }
-        }
-        let length = fields[0], bits = fields[1], pixelBits = fields[2], info = UInt32(fields[3]), color = fields[4]
+        guard let (length, bits, pixelBits, info, color) = try? header(data) else { return nil }
         let space: CGColorSpace
         let metadataOffset: Int
         if color < colorSpaces.count {
@@ -360,23 +346,16 @@ public enum DocumentReceivedPDFWire {
         let width = Int(metadata.renderedSize.width), height = Int(metadata.renderedSize.height), row = width * pixelBits / 8
         let offset = metadataOffset + length
         guard row <= DocumentLimits.maximumPixelBytes / height, data.count - offset == row * height else { return nil }
-        let storage = data as NSData
-        let owner = Unmanaged.passRetained(storage)
-        guard let provider = CGDataProvider(dataInfo: owner.toOpaque(), data: storage.bytes.advanced(by: offset), size: row * height, releaseData: { info, _, _ in
-            if let info { Unmanaged<NSData>.fromOpaque(info).release() }
-        }) else { owner.release(); return nil }
+        guard let provider = HeapBytes.dataProvider(data, offset: offset, count: row * height) else { return nil }
         guard let image = CGImage(width: width, height: height, bitsPerComponent: bits, bitsPerPixel: pixelBits, bytesPerRow: row, space: space, bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-        return DocumentPDFPage(imageSize: metadata.imageSize, image: image, text: metadata.text, pageCount: metadata.pageCount, pageSize: metadata.pageSize)
+        return DocumentPDFPage(imageSize: metadata.imageSize, image: image, pageCount: metadata.pageCount)
     }
 
     static func hasDisplayProfileMismatch(_ data: Data) -> Bool {
         let metadataOffset = headerSize + Int(CC_SHA256_DIGEST_LENGTH)
         guard data.count >= metadataOffset, data.count <= DocumentNaturalWire.maximumReplyBytes, data.starts(with: magic) else { return false }
-        let fields = data.withUnsafeBytes { bytes in
-            (0 ..< 5).map { UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: 8 + $0 * 4, as: UInt32.self)) }
-        }
-        let length = Int(fields[0]), bits = Int(fields[1]), pixelBits = Int(fields[2])
-        guard fields[4] == UInt32.max, validFormat(bits: bits, pixelBits: pixelBits, info: fields[3]), length <= data.count - metadataOffset,
+        guard let (length, bits, pixelBits, info, color) = try? header(data) else { return false }
+        guard color == Int(UInt32.max), validFormat(bits: bits, pixelBits: pixelBits, info: info), length <= data.count - metadataOffset,
               let metadata = DocumentPDFWire.decode(data.subdata(in: data.startIndex + metadataOffset ..< data.startIndex + metadataOffset + length)), metadata.isValid,
               metadata.renderedSize.width.rounded() == metadata.renderedSize.width, metadata.renderedSize.height.rounded() == metadata.renderedSize.height else { return false }
         let width = Int(metadata.renderedSize.width), height = Int(metadata.renderedSize.height), row = width * pixelBits / 8

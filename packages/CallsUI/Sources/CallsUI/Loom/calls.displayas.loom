@@ -2,6 +2,9 @@ title "DisplayMeAs.Title"
 meta presentation = "modal"
 meta button = "DisplayMeAs.Modern.Start"
 meta buttonState = "button"
+meta cancelButton = "DisplayMeAs.StartWith"
+meta cancelButtonState = "isCreator"
+meta titleState = "titleKey"
 meta closeButton = true
 meta headerContentInset = 56
 meta returnKey = "primary"
@@ -11,12 +14,15 @@ meta analytics = "group_call.display_as"
 meta ready = "data"
 meta autoFocus = false
 
+import "./calls.clock.loom"
+import app
 import calls
-import dateSelector
 import time
 import ui
 
+state peerId = ""
 state canBeScheduled = false
+state isCreator = false
 state selected = ""
 state schedule = false
 state scheduleDate = 0
@@ -24,10 +30,18 @@ state revealed = false
 state submitted = false
 state openingRTMP = false
 state button = ["title": "DisplayMeAs.Modern.Start"]
-state data = ["ready": false, "isGroup": false, "isSupergroup": false, "account": nil, "peers": nil] from calls.displayAs()
+state titleKey = ""
+state data = ["ready": false, "isGroup": false, "isSupergroup": false, "account": nil, "peers": nil] from calls.displayAs(peerId)
 state now = 0 from time.now(500, canBeScheduled && schedule)
 
 func isAlone() = data.peers != nil && count(data.peers) == 0
+func scheduleTooSoon() = canBeScheduled && schedule && scheduleDate - app.now() <= 10
+
+func defaultScheduleDateFromMoment(m) = m.start + (m.hours + 2) * 3600
+func defaultScheduleDate() {
+    let m = app.dateMoment(app.now(), false)
+    return m != nil ? defaultScheduleDateFromMoment(m) : floor(app.now()) + 7200
+}
 
 func headerText() = isAlone()
     ? l10n("DisplayMeAs.Alone")
@@ -54,11 +68,7 @@ func userTitle(user, compact) {
 func peerTitle(peer, compact) = peer.user != nil ? userTitle(peer.user, compact)
     : (peer.title || peer.isStoryRepost ? peer.title : " ")
 
-func selectedTitle() {
-    let peer = data.peers != nil ? find(data.peers, p => p.id == selected) : nil
-    let selectedPeer = peer ?? data.account
-    return selectedPeer != nil ? peerTitle(selectedPeer, true) : ""
-}
+func selectedPeer() = data.account.id == selected ? data.account : find(data.peers, p => p.id == selected)
 
 func displayPeer(peer) = [
     "id": peer.id,
@@ -68,61 +78,58 @@ func displayPeer(peer) = [
     "trust": trustLabel(peer),
 ]
 
-func twoDigits(n) = padStart(str(n), 2, "0")
-
-func countdown(seconds) {
-    let duration = abs(seconds)
-    let days = floor(duration / 86400)
-    let hours = floor(duration / 3600)
-    let minutes = floor(duration / 60) % 60
-    let clock = (hours == 0 ? "" : twoDigits(hours) + ":") + twoDigits(minutes) + ":" + twoDigits(duration % 60)
-    let text = days < 1 ? clock
-        : days < 7 ? l10nPlural("Timer.Days_other", days)
-        : days < 30 ? l10nPlural("Timer.Weeks_other", floor(days / 7))
-        : days < 360 ? l10nPlural("Timer.Months_other", floor(days / 30))
-        : l10nPlural("Timer.Years_other", max(1, floor(days / 365)))
-    return (seconds < 0 ? "-" : "") + text
+func buttonFor(peer) {
+    let title = canBeScheduled ? (schedule ? "DisplayMeAs.Modern.Schedule" : "DisplayMeAs.Modern.Start")
+        : peer == nil ? "DisplayMeAs.Title" : l10n("DisplayMeAs.ContinueAs", peerTitle(peer, true))
+    return ["title": title, "enabled": peer != nil]
 }
 
-func buttonFor() = canBeScheduled
-    ? ["title": schedule ? "DisplayMeAs.Modern.Schedule" : "DisplayMeAs.Modern.Start"]
-    : ["title": l10n("DisplayMeAs.ContinueAs", selectedTitle())]
-
 on appear() {
-    button = buttonFor()
+    titleKey = canBeScheduled ? "DisplayMeAs.New.Title" : ""
+    if canBeScheduled && scheduleDate == 0 {
+        scheduleDate = defaultScheduleDate()
+    }
+    button = buttonFor(selectedPeer())
 }
 
 on change(name) {
     if name == "data" {
         if selected == "" && data.account != nil { selected = data.account.id }
-        button = buttonFor()
+        let peer = selectedPeer()
+        if peer != nil && selected != data.account.id && selected != first(data.peers).id {
+            revealed = true
+        }
+        button = buttonFor(peer)
     }
 }
 
 on selectPeer(id) {
     selected = id
-    button = buttonFor()
+    button = buttonFor(selectedPeer())
 }
 
 on toggleSchedule() {
+    if !schedule && scheduleDate == 0 {
+        scheduleDate = defaultScheduleDate()
+    }
     schedule = !schedule
-    button = buttonFor()
+    button = buttonFor(selectedPeer())
 }
 
 on scheduleDayPicked(ts) {
-    let picked = dateSelector.moment(ts)
-    let current = picked.start + scheduleDate - dateSelector.moment(scheduleDate).start
-    let next = floor((dateSelector.now() - picked.start) / 60) + 1
-    scheduleDate = picked.today && current < dateSelector.now() && next < 1440 ? picked.start + next * 60 : current
+    let picked = app.dateMoment(ts, false)
+    let current = picked.start + scheduleDate - app.dateMoment(scheduleDate, false).start
+    let next = floor((app.now() - picked.start) / 60) + 1
+    scheduleDate = picked.today && current < app.now() && next < 1440 ? picked.start + next * 60 : current
 }
 
 on scheduleTimePicked(t) {
-    scheduleDate = dateSelector.moment(scheduleDate).start + t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
+    scheduleDate = app.dateMoment(scheduleDate, false).start + t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
 }
 
 on primary() {
-    if !submitted && !openingRTMP {
-        if canBeScheduled && schedule && scheduleDate - dateSelector.now() <= 10 {
+    if !submitted && !openingRTMP && selectedPeer() != nil {
+        if scheduleTooSoon() {
             ui.shakeWhole("schedule-pickers")
         } else {
             submitted = true
@@ -133,8 +140,12 @@ on primary() {
 
 on cancel() {
     if !submitted && !openingRTMP {
-        openingRTMP = true
-        calls.startRTMP("rtmpOpened", canBeScheduled && schedule ? scheduleDate : nil)
+        if scheduleTooSoon() {
+            ui.shakeWhole("schedule-pickers")
+        } else {
+            openingRTMP = true
+            ui.publish(canBeScheduled && schedule ? scheduleDate : nil)
+        }
     }
 }
 
@@ -152,9 +163,9 @@ component SchedulePicker(moment) {
     ZStack {
         HStack(spacing: 15) {
             DatePicker(title: moment.title, width: 124, label: l10n("VoiceOver.Common.Date")).id("schedule-day")
-                .onTap { dateSelector.pickDay("scheduleDayPicked", "schedule-day", moment.start) }
-            Text(l10n("ScheduleController.at")).font(size: 14).color(.text).lineLimit(1).accessibility(role: "none")
-            TimePicker(time: ["hours": moment.hours, "minutes": moment.minutes, "seconds": moment.seconds]).frame(width: 124, height: 30).glass(radius: 16)
+                .onTap { ui.pickDay("scheduleDayPicked", "schedule-day", moment.start, 7) }
+            Label(text: l10n("ScheduleController.at"), role: .row).lineLimit(1).accessibility(role: "none")
+            GlassTimeField(time: ["hours": moment.hours, "minutes": moment.minutes, "seconds": moment.seconds], width: 124)
                 .id("schedule-time").onChange { emit("scheduleTimePicked", newValue) }
         }.pixelCenter("round").frame(height: 30).id("schedule-pickers")
     }.frame(height: 48).fillWidth().accessibility(l10n("GiftLink.Row.Date")).id("schedule-picker")
@@ -162,7 +173,7 @@ component SchedulePicker(moment) {
 
 Screen {
     if data.ready {
-        Text(headerText()).font(.body).color(.listGray).textAlign(.center).padding(h: 30).fillWidth().id("header")
+        Label(text: headerText(), role: .primary, tone: .muted).textAlign(.center).padding(h: 30).fillWidth().id("header")
         SectionGap().frame(height: 10)
         if data.account != nil || data.peers == nil || count(data.peers) > 0 {
             Card {
@@ -182,7 +193,7 @@ Screen {
                     if conceal {
                         RowSeparator(inset: 46)
                         Row(id: "reveal") {
-                            Image("icon.chatSearchUp").padding(leading: 4, top: 2)
+                            Icon("icon.chatSearchUp").padding(leading: 4, top: 2)
                             RowTitle(text: l10n("Stats.ShowMore_other", count(data.peers) - 1), color: "accent").padding(leading: 18)
                             Spacer()
                         }.onTap { revealed = true }
@@ -199,7 +210,7 @@ Screen {
                 SwitchRow(title: l10n("DisplayMeAs.Scheduled"), on: schedule, id: "schedule").onTap { emit("toggleSchedule") }
                 if schedule {
                     RowSeparator()
-                    SchedulePicker(moment: dateSelector.moment(scheduleDate))
+                    SchedulePicker(moment: app.dateMoment(scheduleDate, false))
                 }
             }
             if schedule {

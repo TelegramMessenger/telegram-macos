@@ -8,7 +8,6 @@ public struct LoomPluginExport {
     public let digest: String
     public let signer: String?
     public let files: [String: Data]
-    public let manifest: LoomPluginManifest
 }
 
 public enum LoomPluginArchive {
@@ -79,48 +78,21 @@ public enum LoomPluginArchive {
             }
             let crc = crc32(file)
             let offset = body.count
-            body.append(word: 0x04034b50)
-            body.append(short: 20)
-            body.append(short: 0x0800)
-            body.append(short: 0)
-            body.append(short: 0)
-            body.append(short: 33)
-            body.append(word: crc)
-            body.append(word: UInt32(file.count))
-            body.append(word: UInt32(file.count))
-            body.append(short: UInt16(nameBytes.count))
-            body.append(short: 0)
-            body.append(nameBytes)
-            body.append(file)
-            directory.append(word: 0x02014b50)
-            directory.append(short: 0x0314)
-            directory.append(short: 20)
-            directory.append(short: 0x0800)
-            directory.append(short: 0)
-            directory.append(short: 0)
-            directory.append(short: 33)
-            directory.append(word: crc)
-            directory.append(word: UInt32(file.count))
-            directory.append(word: UInt32(file.count))
-            directory.append(short: UInt16(nameBytes.count))
-            directory.append(short: 0)
-            directory.append(short: 0)
-            directory.append(short: 0)
-            directory.append(short: 0)
-            directory.append(word: 0o100644 << 16)
-            directory.append(word: UInt32(offset))
-            directory.append(nameBytes)
+            func appendEntryHeader(to archive: inout Data) {
+                for s: UInt16 in [20, 0x0800, 0, 0, 33] { archive.append(short: s) }
+                for w: UInt32 in [crc, UInt32(file.count), UInt32(file.count)] { archive.append(word: w) }
+                archive.append(short: UInt16(nameBytes.count)); archive.append(short: 0)
+            }
+            body.append(word: 0x04034b50); appendEntryHeader(to: &body); body.append(nameBytes); body.append(file)
+            directory.append(word: 0x02014b50); directory.append(short: 0x0314); appendEntryHeader(to: &directory)
+            for _ in 0..<3 { directory.append(short: 0) }
+            directory.append(word: 0o100644 << 16); directory.append(word: UInt32(offset)); directory.append(nameBytes)
         }
         var out = body
         out.append(directory)
         out.append(word: 0x06054b50)
-        out.append(short: 0)
-        out.append(short: 0)
-        out.append(short: UInt16(files.count))
-        out.append(short: UInt16(files.count))
-        out.append(word: UInt32(directory.count))
-        out.append(word: UInt32(body.count))
-        out.append(short: 0)
+        for s: UInt16 in [0, 0, UInt16(files.count), UInt16(files.count)] { out.append(short: s) }
+        out.append(word: UInt32(directory.count)); out.append(word: UInt32(body.count)); out.append(short: 0)
         guard out.count <= min(limit, LoomPluginPackage.maxArchive) else { throw LoomPluginError.budget("The package is over \(min(limit, LoomPluginPackage.maxArchive) >> 20) MiB") }
         return out
     }
@@ -150,7 +122,7 @@ public enum LoomPluginArchive {
                                                 importModel: importModel, decodeAudio: decodeAudio)
             guard checked.digest == digest else { throw LoomPluginError.invalid("Package integrity check failed") }
         }
-        return LoomPluginExport(archive: archive, digest: digest, signer: signer, files: files, manifest: package.manifest)
+        return LoomPluginExport(archive: archive, digest: digest, signer: signer, files: files)
     }
 
     public static func files(_ archive: Data) throws -> [String: Data] {
@@ -160,10 +132,6 @@ public enum LoomPluginArchive {
     static func installedFiles(_ data: Data) throws -> [String: Data] {
         if LoomAssetArchivePayload.recognizes(data) { return try LoomAssetArchivePayload.decode(data) }
         return try prepareFiles(data, operation: .installedPackage)
-    }
-
-    static func installedPayload(_ files: [String: Data]) throws -> Data {
-        try LoomAssetArchivePayload.encode(files)
     }
 
     private static func prepareFiles(_ data: Data, operation: LoomAssetServiceInterface.Operation) throws -> [String: Data] {
@@ -199,13 +167,6 @@ public enum LoomPluginArchive {
 }
 
 private extension Data {
-    mutating func append(short value: UInt16) {
-        append(UInt8(value & 0xff))
-        append(UInt8(value >> 8))
-    }
-
-    mutating func append(word value: UInt32) {
-        append(short: UInt16(value & 0xffff))
-        append(short: UInt16(value >> 16))
-    }
+    mutating func append(short value: UInt16) { append(UInt8(value & 0xff)); append(UInt8(value >> 8)) }
+    mutating func append(word value: UInt32) { append(short: UInt16(value & 0xffff)); append(short: UInt16(value >> 16)) }
 }

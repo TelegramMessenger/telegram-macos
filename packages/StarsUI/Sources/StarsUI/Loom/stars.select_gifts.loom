@@ -1,5 +1,7 @@
-import selectGifts
+import gifts
+import account
 import ui
+import "telegram:giftcard"
 
 title "Select.Gifts.Title"
 meta presentation = "modal"
@@ -9,22 +11,25 @@ meta rightButton = "more"
 meta button = "Select.Gifts.Accept"
 meta analytics = "gifts.collection_picker"
 
-state data = ["ready": false, "gifts": [], "sorting": "date", "filter": [:], "limit": 500] from selectGifts.state()
+state peerId = ""
+state collectionId = 0
+state collectionLimit = nil from account.config("stargifts_collection_gifts_limit")
+state data = ["ready": false, "gifts": [], "sorting": "date", "filter": [:]] from gifts.inventory(peerId)
 state selected = []
 state unselected = []
 state draft = [:]
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": false]
 
-func inCollection(g) = contains(g.collectionIds, data.collectionId)
+func inCollection(g) = contains(g.collectionIds, collectionId)
 func isOn(g) = inCollection(g) ? !contains(unselected, g.key) : contains(selected, g.key)
 func tile() = floor((380 - 40 - 20) / 3)
 
 component PickRow(gifts) {
-    let h = gifts[0].height
+    let h = giftCardHeight(gifts[0])
     HStack(spacing: 10, alignment: .top) {
         for g in gifts key g.id {
             ZStack(alignment: .topLeading) {
-                GiftCard(g: g, width: tile(), height: h, showsToggle: false)
+                GiftCard(g: displayGift(g, false, false), width: tile(), height: h, showsToggle: false)
                 Checkbox(selected: isOn(g)).padding(leading: 5, top: 5)
             }.frame(width: tile(), height: h).transition("bounce")
         }
@@ -35,11 +40,11 @@ ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         SectionGap().frame(height: 10)
         List(spacing: 0) {
-            for i in range(ceil(count(data.gifts) / 3.0)) key i {
+            for i in range(ceil(count(data.gifts) / 3.0)) key data.gifts[i * 3].id {
                 PickRow(gifts: slice(data.gifts, i * 3, i * 3 + 3)).id("gifts." + str(i))
                 SectionGap().frame(height: 10)
             }
-        }.loadMore(token: count(data.gifts))
+        }.loadMore(token: [data.sorting, data.filter, count(data.gifts)])
         SectionGap()
     }.fillWidth()
 }
@@ -55,7 +60,7 @@ on gift(key) {
             }
         } else if contains(selected, key) {
             selected = filter(selected, k => k != key)
-        } else if count(selected) < data.limit {
+        } else if count(selected) < (collectionLimit ?? 500) {
             selected.append(key)
         } else {
             ui.toast(l10n("Select.Gifts.LimitReached"))
@@ -82,7 +87,7 @@ on rightButton() {
 
 on menuPicked(id) {
     if id == "sort" {
-        selectGifts.sort(data.sorting == "value" ? "date" : "value")
+        gifts.sortInventory(data.sorting == "value" ? "date" : "value")
     } else if id != nil {
         draft = data.filter
         draft[id] = !draft[id]
@@ -92,15 +97,14 @@ on menuPicked(id) {
         if !draft.displayed && !draft.hidden {
             if id == "displayed" { draft["hidden"] = true } else { draft["displayed"] = true }
         }
-        selectGifts.setFilter(draft)
+        gifts.filterInventory(draft)
     }
 }
 
-on loadMore(id) { selectGifts.loadMore() }
+on loadMore(id) { gifts.loadInventory() }
 
 on primary() {
-    selectGifts.apply(selected, unselected)
-    ui.done()
+    ui.done([selected, unselected])
 }
 
 on closeButton() { ui.done() }

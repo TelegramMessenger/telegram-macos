@@ -1,40 +1,20 @@
+import PlatformMac
 import AppKit
 import QuartzCore
+import LoomUI
 
 public enum NewsTraceMonitor {
     public static func installAtLaunch() {
-        #if DEBUG || LOOM_BENCH
+        #if DEBUG
         guard NewsFeedTrace.enabled else { return }
         NewsFeedHitches.shared.start()
         NewsFeedTrace.log("hitch monitor installed at launch")
         #endif
     }
 
-    public static var scrollJumps: (count: Int, worst: Double, visual: Int, worstVisual: Double) {
-        #if DEBUG || LOOM_BENCH
-        let jumps = NewsScrollJumps.shared
-        return (jumps.jumps, Double(jumps.worstJump), jumps.visualJumps, Double(jumps.worstVisualJump))
-        #else
-        return (0, 0, 0, 0)
-        #endif
-    }
-
-    public static func resetScrollJumps() {
-        #if DEBUG || LOOM_BENCH
-        NewsScrollJumps.shared.resetCounts()
-        #endif
-    }
-
-    public static func noteScrollInput(_ event: NSEvent) {
-        #if DEBUG || LOOM_BENCH
-        guard NewsScrollJumps.shared.isActive else { return }
-        NewsScrollJumps.shared.noteWheel(event)
-        #endif
-    }
-
     @discardableResult
     public static func log(_ message: @autoclosure () -> String) -> Bool {
-        #if DEBUG || LOOM_BENCH
+        #if DEBUG
         guard NewsFeedTrace.enabled else { return false }
         NewsFeedTrace.log(message())
         return true
@@ -45,7 +25,11 @@ public enum NewsTraceMonitor {
 }
 
 enum NewsFeedTrace {
-    #if DEBUG || LOOM_BENCH
+    static func ms(from start: CFTimeInterval, to end: CFTimeInterval = CACurrentMediaTime(), digits: Int = 1) -> String {
+        String(format: "%.\(digits)f", (end - start) * 1000)
+    }
+
+    #if DEBUG
     private static let file: FileHandle? = {
         guard let path = ProcessInfo.processInfo.environment["TG_NEWS_TRACE_FILE"], !path.isEmpty else { return nil }
         FileManager.default.createFile(atPath: path, contents: nil)
@@ -86,17 +70,15 @@ enum NewsFeedTrace {
         NewsFeedHitches.shared.record(tag, started: now - ms / 1000, ended: now)
     }
 
-    static func probe(_ name: String, _ read: @escaping () -> Double?) {
+    static func probe<Owner: AnyObject>(_ name: String, owner: Owner, _ read: @escaping (Owner) -> Double?) {
         guard file != nil, Thread.isMainThread else { return }
         NewsFeedHitches.shared.start()
-        NewsFeedHitches.shared.addProbe(name, read)
+        NewsFeedHitches.shared.addProbe(name, owner: owner) { ($0 as? Owner).flatMap(read) }
     }
     #else
     static let enabled = false
 
     @inline(__always) static func log(_ message: @autoclosure () -> String) {}
-
-    @inline(__always) static func time(_ instant: CFTimeInterval) -> String { "" }
 
     @inline(__always) @discardableResult
     static func section<T>(_ tag: StaticString, _ body: () throws -> T) rethrows -> T {
@@ -105,11 +87,11 @@ enum NewsFeedTrace {
 
     @inline(__always) static func span(_ tag: StaticString, ms: Double) {}
 
-    @inline(__always) static func probe(_ name: String, _ read: @escaping () -> Double?) {}
+    @inline(__always) static func probe<Owner: AnyObject>(_ name: String, owner: Owner, _ read: @escaping (Owner) -> Double?) {}
     #endif
 }
 
-#if DEBUG || LOOM_BENCH
+#if DEBUG
 final class NewsFeedHitches {
     static let shared = NewsFeedHitches()
 
@@ -117,13 +99,22 @@ final class NewsFeedHitches {
     static let hitchThreshold: CFTimeInterval = 0.020
     static let summaryInterval: CFTimeInterval = 10
 
+    private struct Probe {
+        let name: String
+        weak var owner: AnyObject?
+        let read: (AnyObject) -> Double?
+        var start: Double?
+
+        func value() -> Double? { owner.flatMap(read) }
+    }
+
+    private static let displayStartOrder = 1_500_000
+    private static let displayEndOrder = 2_000_001
+
     private var observer: CFRunLoopObserver?
-    private var commitArmed = false
-    private var commitEnded: CFTimeInterval = 0
-    private var commitFloor: CFTimeInterval = 0
-    private var lastSectionEnded: CFTimeInterval = 0
-    private var probes: [(name: String, read: () -> Double?)] = []
-    private var probeStarts: [Double?] = []
+    private var displayObservers: [CFRunLoopObserver] = []
+    private var displayStarted: CFTimeInterval = 0
+    private var probes: [Probe] = []
     private var iterationStarted: CFTimeInterval = 0
     private var sectionTotals: [String: (time: CFTimeInterval, count: Int)] = [:]
     private var sectionOrder: [String] = []
@@ -142,20 +133,45 @@ final class NewsFeedHitches {
         }
         observer = created
         CFRunLoopAddObserver(CFRunLoopGetMain(), created, .commonModes)
+        observeDisplayAndCommit()
+        observeLoomFrames()
         iterationStarted = CACurrentMediaTime()
         NewsFeedTrace.log("hitches monitor on block > \(Int(NewsFeedHitches.blockThreshold * 1000)) ms hitch > \(Int(NewsFeedHitches.hitchThreshold * 1000)) ms")
     }
 
-    func addProbe(_ name: String, _ read: @escaping () -> Double?) {
+    private func observeDisplayAndCommit() {
+        let activity = CFRunLoopActivity.beforeWaiting.rawValue
+        let before = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activity, true, NewsFeedHitches.displayStartOrder) { [weak self] _, _ in
+            self?.displayStarted = CACurrentMediaTime()
+        }
+        let after = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activity, true, NewsFeedHitches.displayEndOrder) { [weak self] _, _ in
+            guard let self, self.displayStarted > 0 else { return }
+            self.record("display.commit", started: self.displayStarted, ended: CACurrentMediaTime())
+            self.displayStarted = 0
+        }
+        for created in [before, after].compactMap({ $0 }) {
+            CFRunLoopAddObserver(CFRunLoopGetMain(), created, .commonModes)
+            displayObservers.append(created)
+        }
+    }
+
+    private func observeLoomFrames() {
+        let previous = LoomView.frameClockProbe
+        LoomView.frameClockProbe = { [weak self] sample in
+            previous?(sample)
+            self?.record("loom.frame", started: sample.start, ended: sample.end)
+        }
+    }
+
+    func addProbe(_ name: String, owner: AnyObject, _ read: @escaping (AnyObject) -> Double?) {
         guard observer != nil else { return }
-        probes.append((name, read))
-        probeStarts.append(read())
+        var probe = Probe(name: name, owner: owner, read: read)
+        probe.start = probe.value()
+        probes.append(probe)
     }
 
     func record(_ tag: StaticString, started: CFTimeInterval, ended: CFTimeInterval) {
         guard observer != nil else { return }
-        armCommitMarker()
-        lastSectionEnded = max(lastSectionEnded, ended)
         let name = "\(tag)"
         let elapsed = ended - max(started, iterationStarted)
         if let total = sectionTotals[name] {
@@ -170,14 +186,13 @@ final class NewsFeedHitches {
         let now = CACurrentMediaTime()
         if activity.contains(.afterWaiting) {
             iterationStarted = now
-            if !probes.isEmpty {
-                probeStarts = probes.map { $0.read() }
+            for index in probes.indices {
+                probes[index].start = probes[index].value()
             }
             return
         }
         let duration = now - iterationStarted
         iterations += 1
-        let commit = commitEnded >= iterationStarted ? commitEnded - commitFloor : nil
         if duration > NewsFeedHitches.blockThreshold {
             blocks += 1
             worst = max(worst, duration)
@@ -190,10 +205,10 @@ final class NewsFeedHitches {
                 return String(format: "%@ %.1f x%d", name, total.time * 1000, total.count)
             }
             parts.append(contentsOf: probeDeltas())
-            let commitText = commit.map { String(format: "commit %.1f ms", $0 * 1000) } ?? "no commit"
-            NewsFeedTrace.log(String(format: "%@ main %.1f ms at %@ [%@] %@", hitch ? "hitch" : "block", duration * 1000, NewsFeedTrace.time(iterationStarted), parts.isEmpty ? "unattributed" : parts.joined(separator: ", "), commitText))
+            let source = NewsFeedHitches.describe(Platform.current.input.nativeEvent, iterationStarted: iterationStarted)
+            NewsFeedTrace.log(String(format: "%@ main %.1f ms at %@ [%@]%@", hitch ? "hitch" : "block", duration * 1000, NewsFeedTrace.time(iterationStarted), parts.isEmpty ? "unattributed" : parts.joined(separator: ", "), source))
             if hitch, let scrolling = NewsScrollJumps.shared.activeScroll() {
-                NewsFeedTrace.log(String(format: "STUTTER main %.1f ms at %@ while %@ [%@] %@", duration * 1000, NewsFeedTrace.time(iterationStarted), scrolling, parts.isEmpty ? "unattributed" : parts.joined(separator: ", "), commitText))
+                NewsFeedTrace.log(String(format: "STUTTER main %.1f ms at %@ while %@ [%@]%@", duration * 1000, NewsFeedTrace.time(iterationStarted), scrolling, parts.isEmpty ? "unattributed" : parts.joined(separator: ", "), source))
             }
         }
         NewsScrollJumps.shared.tick()
@@ -206,36 +221,24 @@ final class NewsFeedHitches {
         iterationStarted = now
     }
 
-    private func armCommitMarker() {
-        guard !commitArmed else { return }
-        commitArmed = true
-        let previous = CATransaction.completionBlock()
-        CATransaction.setCompletionBlock { [weak self] in
-            self?.commitCompleted()
-            previous?()
+    private static func describe(_ event: NSEvent?, iterationStarted: CFTimeInterval) -> String {
+        guard let event, event.timestamp >= iterationStarted - 0.5 else { return "" }
+        let age = (CACurrentMediaTime() - event.timestamp) * 1000
+        switch event.type {
+        case .scrollWheel:
+            return String(format: " event scroll %@ %.0f ms ago", NewsScrollJumps.phase(of: event), age)
+        default:
+            return String(format: " event %ld %.0f ms ago", event.type.rawValue, age)
         }
-    }
-
-    private func commitCompleted() {
-        commitArmed = false
-        commitEnded = CACurrentMediaTime()
-        commitFloor = max(iterationStarted, lastSectionEnded)
     }
 
     private func probeDeltas() -> [String] {
+        probes.removeAll { $0.owner == nil }
         var parts: [String] = []
-        var alive: [(name: String, read: () -> Double?)] = []
-        var starts: [Double?] = []
-        for (index, probe) in probes.enumerated() {
-            guard let end = probe.read() else { continue }
-            alive.append(probe)
-            starts.append(probeStarts[index])
-            if let start = probeStarts[index], end - start >= 0.05 {
-                parts.append(String(format: "%@ %.1f", probe.name, end - start))
-            }
+        for probe in probes {
+            guard let start = probe.start, let end = probe.value(), end - start >= 0.05 else { continue }
+            parts.append(String(format: "%@ %.1f", probe.name, end - start))
         }
-        probes = alive
-        probeStarts = starts
         return parts
     }
 }

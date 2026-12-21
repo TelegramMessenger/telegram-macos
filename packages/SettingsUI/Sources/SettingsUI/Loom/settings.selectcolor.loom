@@ -1,0 +1,556 @@
+title "Telegram.AppearanceViewController"
+meta done = "SelectColor.Apply"
+meta doneState = "bar"
+meta analytics = "settings.account.color"
+meta ready = "data"
+meta widthState = "screenWidth"
+
+import navigate
+import selectColor
+import text
+import ui
+import "telegram:giftcard"
+import "./settings.color.shared.loom"
+import "./settings.selectcolor.purchase.shared.loom"
+import "./settings.peer-title.shared.loom"
+
+state screenWidth = 600
+state bar = ["title": "SelectColor.Apply", "enabled": false, "loading": false]
+state saving = false
+state buying = ""
+state buyControl = ""
+state offer = nil
+state buyCurrency = "stars"
+state data = [
+    "ready": false,
+    "source": "account",
+    "destination": "profile",
+    "isPremium": false,
+    "selection": [:],
+    "saved": [:],
+    "wallpaperEdited": false,
+    "emojiPackEdited": false,
+    "peer": ["title": ""],
+    "subscribers": nil,
+    "bubbled": true,
+    "chatBackground": "#ffffff",
+    "rev": 0,
+    "boostLevel": 0,
+    "boostLevels": [:],
+    "nameColors": [],
+    "nameCover": nil,
+    "peerNameColor": "",
+    "profileAvatar": "",
+    "profileCover": nil,
+    "profileStatus": nil,
+    "profileColors": [],
+    "emojiPackIcon": nil,
+    "collections": [],
+    "selectedCollectionId": -1,
+    "resaleStatus": "",
+    "gifts": [],
+    "resell": nil
+] from selectColor.state()
+state beforeGift = nil
+
+func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
+func previewSample() = [
+    "first": l10n("SelectColor.Message1"),
+    "second": l10n("SelectColor.Message2"),
+    "linkTitle": l10n("SelectColor.Message2.Preview.Title"),
+    "linkText": l10n("SelectColor.Message2.Preview.Text"),
+    "firstTime": 18 * 3600 + 18 * 60,
+    "secondTime": 18 * 3600 + 20 * 60,
+    "firstIncoming": false,
+    "secondIncoming": true,
+    "secondRepliesToFirst": true,
+    "textInset": 28,
+    "backdropPadding": 24
+]
+
+func cardWidth() = max(0, min(600, screenWidth - 40))
+func buyWidth() = max(0, cardWidth() - 40)
+func stackedAppearance() = profileFieldLayout == 1 && (data.source == "group" || data.source == "channel")
+func swatchColumns(scope) = stackedAppearance() ? (scope == "name" ? 7 : 8) : max(1, floor((cardWidth() - 10) / 45))
+func visibleGifts() = data.source != "account" ? []
+    : data.destination == "name" && (data.selectedCollectionId ?? -1) == -1 ? filter(data.gifts ?? [], g => g.nameColor != nil) : data.gifts ?? []
+func selectedGift() {
+    let match = data.destination == "name" ? find(visibleGifts(), g => "collectible:" + g.gift == picks().nameColor) : find(visibleGifts(), g => g.file == picks().statusFile)
+    return match == nil ? "" : match.gift
+}
+func showName() = (data.destination == "all" || data.destination == "name") && (data.source == "channel" || data.source == "account")
+func showProfile() = data.destination == "all" || data.destination == "profile"
+func showGifts() = data.source == "account" && (count(visibleGifts()) > 0 || data.destination != "all")
+func nameIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User") : l10n("SelectColor.Icon.Info.Channel")
+func profileIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User.Profile") : (data.source == "channel" ? l10n("SelectColor.Icon.Info.Channel.Profile") : l10n("SelectColor.Icon.Info.Group.Profile"))
+func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? l10n("Peer.Status.Member_other", data.subscribers) : l10n("Peer.Status.Subscribers_other", data.subscribers)) : l10n("Peer.Status.recently")
+func coverTone(cover) = cover == nil ? nil : (colorLightness(cover.main) > 0.8 ? "#000000" : "#ffffff")
+func profileTextColor() = data.profileCover == nil ? "text" : coverTone(data.profileCover) + "ff"
+func profileSubtextColor() = data.profileCover == nil ? "listGray" : coverTone(data.profileCover) + "66"
+func statusShown(s) = s != nil && (s.verified || s.scam || s.fake || s.premium || s.emoji)
+func statusWidth(s) = statusShown(s) ? 20 + (s.scam || s.fake ? 20 : 0) + (s.verified && s.emoji ? 18 : 0) : 0
+func statusMedia(s) = statusShown(s) ? "selectColorStatus:" + (coverTone(data.profileCover) ?? "accent") + ":" + s.key : ""
+func picks() = data.selection ?? [:]
+func wearsGift() = startsWith(picks().status ?? "", "gift:")
+func giftPicked() = (picks().nameGift ?? "") != "" || (picks().statusGift ?? "") != ""
+func pickedField(field) = (picks()[field] ?? "") != ((data.saved ?? [:])[field] ?? "")
+func selectedProfileSwatch() = wearsGift() ? "" : picks().profileColor ?? ""
+func buyPrice() = data.resell == nil || data.resell.owned ? "" : amountText(data.resell)
+func badgeLevel(required) = required != nil && required > 0 && (data.boostLevel ?? 0) < required ? required : 0
+func colorLevel(levels, color) = (levels.colors ?? [:])[parseInt(color ?? "") == nil ? "0" : color] ?? 0
+func boostForSave() {
+    let levels = (data.boostLevels ?? [:])[data.source] ?? [:]
+    let requirements = [
+        ["reason": "wallpaper", "level": data.wallpaperKind == "emoticon" ? levels.wallpaper : levels.customWallpaper,
+            "changed": data.wallpaperEdited && data.wallpaperKind != nil],
+        ["reason": "nameColor", "level": data.source == "channel" ? colorLevel(levels, picks().nameColor) : 0, "changed": pickedField("nameColor")],
+        ["reason": "nameIcon", "level": levels.nameIcon, "changed": pickedField("nameIcon")],
+        ["reason": "profileColor", "level": colorLevel(levels, picks().profileColor), "changed": pickedField("profileColor")],
+        ["reason": "profileIcon", "level": levels.profileIcon, "changed": pickedField("profileIcon")],
+        ["reason": "emojiStatus", "level": levels.emojiStatus, "changed": pickedField("status")],
+        ["reason": "emojiPack", "level": levels.emojiPack, "changed": data.emojiPackEdited]
+    ]
+    return find(requirements, r => r.changed && badgeLevel(r.level) > 0)
+}
+func profileGiftName(rev) = "selectColorProfileGift:\(rev):0.5:90:120:0.5:0.5"
+func iconMedia(id, tint) = (id ?? "") == "" ? "" : "selectColorIcon:\(id):\(tint):25"
+func patternMedia(cover, pattern) = "selectColorPattern:" + (cover != nil ? "cover" : "plain") + ":" + pattern + ":text@0.3:90:90"
+func noGiftsText() = data.destination == "all" ? l10n("SelectColor.NoGifts") : (data.destination == "profile" ? l10n("SelectColor.NoGifts.Profile") : l10n("SelectColor.NoGifts.Name"))
+func successText() = data.source == "account" ? l10n("SelectColor.Success.Appearance.User") : (data.source == "group" ? l10n("SelectColor.Success.Appearance.Group") : l10n("SelectColor.Success.Appearance.Channel"))
+func edited() = data.wallpaperEdited || data.emojiPackEdited || any(["nameColor", "nameIcon", "profileColor", "profileIcon", "status"], field => pickedField(field))
+func doneBar() = ["title": "SelectColor.Apply", "enabled": !saving && buying == "" && edited(), "loading": saving || buying == "done"]
+
+func filteredCollections() {
+    let base = [["id": "-1", "title": l10n("SelectColor.MyGifts"), "icon": "", "tab": -1]]
+    let list = data.collections ?? []
+    let visible = data.destination == "name" ? filter(list, c => c.peerColorAvailable ?? false) : list
+    return base + map(visible, c => ["id": "\(c.tab)", "title": c.title, "icon": "selectColorCollectionIcon:\(c.fileId)", "tab": c.tab])
+}
+
+func selectedCollectionIndex(cols) {
+    let idx = indexOf(map(cols, c => c.tab), data.selectedCollectionId ?? -1)
+    return idx >= 0 ? idx : 0
+}
+
+on change(name) {
+    if name == "data" {
+        bar = doneBar()
+    }
+}
+
+on select(index) {
+    let cols = filteredCollections()
+    if cols[index] != nil { emit("openCollection", cols[index].tab) }
+}
+
+on done() {
+    if !saving && buying == "" {
+        let boost = data.source == "account" ? nil : boostForSave()
+        if data.source == "account" && !(data.isPremium ?? false) {
+            ui.alert(l10n("SelectColor.Premium"), "", "openPremium")
+        } else if boost != nil {
+            if data.boostReady != false { selectColor.boost(boost.reason, boost.level) }
+        } else if data.source == "account" || data.boostReady != false {
+            saving = true
+            bar = doneBar()
+            try {
+                let result = await selectColor.apply()
+                if result == "gift" {
+                    buying = "done"
+                    saving = false
+                    await prepareBuy("done")
+                } else if result == "none" {
+                    saving = false
+                    bar = doneBar()
+                } else {
+                    ui.toast(successText())
+                    ui.done()
+                }
+            } catch err {
+                if err != "cancelled" {
+                    saving = false
+                    bar = doneBar()
+                    ui.toast(l10n("UnknownError"))
+                }
+            }
+        }
+    }
+}
+
+on openPremium() {
+    navigate.premium("settings")
+}
+
+async func loadOffer() {
+    try { return await selectColor.prepareBuy() } catch err { return nil }
+}
+
+async func prepareBuy(control) {
+    buying = control
+    buyControl = control
+    bar = doneBar()
+    let loaded = await loadOffer()
+    buying = ""
+    bar = doneBar()
+    if loaded != nil {
+        offer = loaded
+        buyCurrency = loaded.onlyTon ? "ton" : "stars"
+        let answer = await ui.ask(buyAsk(loaded, buyCurrency))
+        offer = nil
+        if answer.ok {
+            let confirmed = await selectColor.confirmBuy(buyCurrency)
+            if confirmed { await payConfirmed() }
+        }
+    }
+}
+
+on purchaseHeader(name, args) {
+    let picked = headerCurrency(offer, buyCurrency, name, args)
+    if picked != nil {
+        buyCurrency = picked
+        ui.askUpdate(buyAsk(offer, buyCurrency))
+        if picked == "stars" { ui.tooltip("buy.ton", l10n("Star.Sell.Ton.Tooltip")) }
+    }
+}
+
+on buy() {
+    if !saving && buying == "" {
+        await prepareBuy("buy")
+    }
+}
+
+async func payConfirmed() {
+    if !saving && buying == "" {
+        buying = buyControl
+        bar = doneBar()
+        try {
+            let paidNotice = notice(await selectColor.pay())
+            if paidNotice != nil { ui.toast(paidNotice) }
+            if buyControl == "done" {
+                ui.done()
+            } else {
+                buying = ""
+                bar = doneBar()
+            }
+        } catch err {
+            buying = ""
+            bar = doneBar()
+            if err != "cancelled" { ui.toast(failure(err)) }
+        }
+    }
+}
+
+on gift(key) {
+    let g = find(data.gifts ?? [], x => x.id == key || x.key == key)
+    if g != nil && data.destination == "name" && g.nameColor != nil {
+        if !giftPicked() { beforeGift = picks() }
+        selectColor.select([...picks(), "nameColor": g.nameColor, "nameGift": g.gift])
+    } else if g != nil && data.destination != "name" && g.cover != nil {
+        if !giftPicked() { beforeGift = picks() }
+        selectColor.select([...picks(), "status": "gift:" + g.gift, "statusGift": g.gift, "profileColor": g.cover.color, "profileIcon": g.cover.icon])
+    }
+}
+
+on pick(id, scope) {
+    if scope == "name" {
+        selectColor.select([...picks(), "nameColor": id, "nameGift": ""])
+    } else if wearsGift() {
+        selectColor.select([...picks(), "profileColor": id, "status": "", "statusGift": ""])
+    } else {
+        selectColor.select([...picks(), "profileColor": id])
+    }
+}
+
+on resetPick(scope) {
+    if scope == "name" {
+        selectColor.select([...picks(), "nameColor": data.peerNameColor, "nameIcon": "", "nameGift": ""])
+    } else {
+        selectColor.select([...picks(), "profileColor": "", "profileIcon": "", "statusGift": ""])
+    }
+}
+
+on openCollection(tab) {
+    if tab != (data.selectedCollectionId ?? -1) && giftPicked() {
+        let before = beforeGift ?? picks()
+        beforeGift = nil
+        selectColor.select([...picks(), "nameColor": before.nameColor, "profileColor": before.profileColor, "profileIcon": before.profileIcon, "status": before.status, "nameGift": "", "statusGift": ""])
+    }
+    selectColor.selectCollection(tab)
+}
+
+on scrollEnd() {
+    selectColor.loadMore()
+}
+
+func swatchHues(c) = map(filter([c.main, c.secondary, c.tertiary], color => color != nil), color => hueKey(color))
+func swatchName(hueKeys) {
+    let names = unique(map(hueKeys, hue => l10n(hue)))
+    let hues = reduce(slice(names, 1, count(names)), first(names), (name, hue) => l10n("VoiceOver.Color.And", name, hue))
+    let tone = count(hueKeys) == 2 ? ", " + l10n("VoiceOver.Color.TwoTone") : (count(hueKeys) == 3 ? ", " + l10n("VoiceOver.Color.ThreeTone") : "")
+    return l10n("VoiceOver.Common.Color") + ", " + hues + tone
+}
+
+func numberedSwatchName(name, positions, index) = count(positions) > 1 ? "\(name), \(indexOf(positions, index) + 1)" : name
+
+func labeledSwatches(colors) {
+    let names = map(colors, c => swatchName(swatchHues(c)))
+    let positions = groupBy(range(count(colors)), i => names[i])
+    return map(colors, (c, i) => [...c, "label": numberedSwatchName(names[i], positions[names[i]], i)])
+}
+
+component BoostBadge(level, id) {
+    let label = l10n("Boost.Badge.Level", level)
+    BoostLevelBadge(width: 20 + ceil(text.measure(label, ["size": 12, "weight": "medium"])[0])) {
+        Icon(name: "theme:Icon_EmojiLock:white", size: 14).margin(leading: 2)
+        TintedLabel(text: label, font: 12, ink: "#FFFFFF", weight: "medium").lineLimit(1).margin(leading: 16)
+    }.margin(leading: 8, top: 3).id(id)
+}
+
+component ColorSwatches(colors, selected, scope, id) {
+    let columns = swatchColumns(scope)
+    let gap = stackedAppearance() ? 13 : 0
+    let inset = stackedAppearance() ? 17 : 5
+    let side = stackedAppearance() ? max(1, (min(screenWidth, 640) - 2 * inset - gap * (columns - 1)) / columns) : 45
+    let zoom = stackedAppearance() ? side / 35 : 1
+    VStack(spacing: gap, alignment: .leading) {
+        for row, r in chunk(labeledSwatches(colors), columns) key r {
+            HStack(spacing: gap, alignment: .center) {
+                for c in row key c.id {
+                    let picked = c.id == selected
+                    ZStack {
+                        NameColorSample(palette: c, kind: .selection).scale(zoom)
+                        NameColorSample(palette: c, kind: .swatch).scale(zoom * (picked ? 0.8 : 1)).animation(duration: 0.2, curve: "easeOut")
+                    }.frame(width: side, height: side).pressOpacity(1).onTap { emit("pick", c.id, scope) }
+                        .accessibility(c.label, role: "button", value: picked ? l10n("VoiceOver.Common.Selected") : "")
+                        .id("\(id)_\(c.id)")
+                }
+            }
+        }
+    }.padding(leading: inset, top: stackedAppearance() ? 13 : 5, bottom: stackedAppearance() ? 13 : 4, trailing: inset).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id(id)
+}
+
+component NamePreview() {
+    ZStack(alignment: .topLeading) {
+        if data.bubbled ?? true {
+            Wallpaper().fillWidth().fillHeight()
+        } else {
+            ColorFill(color: data.chatBackground ?? "#ffffff") {}.fillWidth().fillHeight()
+        }
+        VStack(spacing: 0) {
+            Media("selectColorPreview:\(data.rev ?? 0)", state: previewSample()).fillWidth()
+        }.padding(v: 12).fillWidth()
+        Separator().alignSelf(.bottom)
+    }.fillWidth().id("preview")
+}
+
+component ProfileCover(cover, pattern) {
+    ZStack(alignment: .top) {
+        if cover != nil {
+            ColorFill(color: cover.secondary ?? cover.main) {}.fillWidth().fillHeight()
+            StarsGlow(colors: map(range(6), i => color("#ffffff", 0.2 * pow(1 - i / 5, 2))), width: 300, height: 300, x: 0, y: -30)
+        }
+        if pattern != nil {
+            Media(patternMedia(cover, pattern)).frame(width: 180, height: 180)
+        }
+    }.frame(height: 240).fillWidth().clip()
+}
+
+component ProfilePreview() {
+    let nameMax = max(0, cardWidth() - 60)
+    let status = statusMedia(data.profileStatus)
+    ZStack(alignment: .top) {
+        if wearsGift() {
+            Picture(name: profileGiftName(data.rev ?? 0)).frame(height: 240).fillWidth()
+        } else {
+            ProfileCover(cover: data.profileCover, pattern: (picks().profileIcon ?? "") == "" ? nil : picks().profileIcon)
+        }
+        ProfilePreviewIdentity(avatar: avatarLetters(data.profileAvatar ?? "", 18), title: peerTitle(data.peer), status: profileStatusText(), titleColor: profileTextColor(), statusColor: profileSubtextColor(), maxWidth: nameMax, statusMedia: status, statusWidth: statusWidth(data.profileStatus))
+    }.frame(height: 240).fillWidth().accessibility(peerTitle(data.peer), role: "staticText", value: profileStatusText()).id("preview_profile")
+}
+
+component IconRow(id, title, badge, icon, anchorId, scope) {
+    Row(id: id) {
+        if stackedAppearance() {
+            HStack(spacing: 0) { SettingsSectionIcon(image: scope == "status" ? "peerEdit-reactions" : "account-name_color", name: "icon.settingsAppearance", iconSize: 26) }.frame(width: 38)
+        }
+        RowTitle(text: title)
+        if badge > 0 { BoostBadge(level: badge, id: "\(id)_badge") }
+        Spacer()
+        HStack(spacing: 0) {
+            if icon != "" {
+                Media(icon).frame(width: 25, height: 25).offset(y: -1).accessibility(role: "none")
+            } else {
+                RowValue(text: l10n("SelectColor.Icon.Select.Off"))
+            }
+        }.id(anchorId)
+    }.onTap { selectColor.showEmojiPanel(scope, anchorId) }
+}
+
+component WallpaperCard(title, info, badge) {
+    Card {
+        Row(id: "wallpaper") {
+            if stackedAppearance() { HStack(spacing: 0) { SettingsSectionIcon(image: "settingsAppearance", name: "icon.settingsAppearance") }.frame(width: 38) }
+            RowTitle(text: title)
+            if badge > 0 { BoostBadge(level: badge, id: "wallpaper_badge") }
+            Spacer()
+            RowNext()
+        }.onTap { selectColor.showChannelWallpaper() }
+    }
+    Footer(text: info)
+}
+
+ZStack(alignment: .bottom) {
+    Surface(role: .page) {
+        ScrollView {
+            SettingsColumn {
+                if data.ready ?? false {
+                    let mins = (data.boostLevels ?? [:])[data.source] ?? [:]
+                    let nameIconBadge = badgeLevel(mins.nameIcon)
+                    let profileIconBadge = badgeLevel(mins.profileIcon)
+                    let wallpaperBadge = badgeLevel(mins.wallpaper)
+                    let emojiPackBadge = badgeLevel(mins.emojiPack)
+                    if showName() {
+                        if !stackedAppearance() { SectionGap() }
+                        Card {
+                            NamePreview()
+                            ColorSwatches(colors: data.nameColors ?? [], selected: picks().nameColor ?? "", scope: "name", id: "colors")
+                            RowSeparator()
+                            IconRow(id: "icon_name", title: l10n("SelectColor.Icon.Select.Replies"), badge: nameIconBadge, icon: iconMedia(picks().nameIcon, data.nameCover?.main ?? "text"), anchorId: "icon_name_anchor", scope: "name")
+                        }
+                        Footer(text: nameIconFooter())
+                        if !stackedAppearance() && (picks().nameColor ?? "") != (data.peerNameColor ?? "") {
+                            SectionGap()
+                            Card {
+                                ActionRow(title: l10n("SelectColor.ResetColor.Name"), id: "reset_color_name", color: "accent").onTap { emit("resetPick", "name") }
+                            }
+                        }
+                    }
+                    if data.source == "channel" {
+                        SectionGap()
+                        WallpaperCard(title: l10n("SelectColor.ChannelWallpaper"), info: l10n("SelectColor.ChannelWallpaper.Info"), badge: wallpaperBadge)
+                    }
+                    if showProfile() {
+                        if !stackedAppearance() {
+                            SectionGap()
+                            Header(text: l10n("SelectColor.ProfilePage.Title"))
+                        }
+                        if data.source == "group" {
+                            Card(trailing: 0) {
+                                ProfilePreview()
+                            }
+                            SectionGap()
+                            Card(trailing: 0) {
+                                HStack(spacing: 14) {
+                                    Icon(name: "theme:Icon_GroupBlock_Boost:accent")
+                                    Label(text: l10n("SelectColor.Group.BlockInfo")).markdown("medium").fillWidth()
+                                }.padding(leading: 14, top: 12, bottom: 12, trailing: 14).fillWidth().pixelCenter()
+                                    .pressScale(1.03).pressOpacity(1).onTap { selectColor.boost() }
+                                    .accessibility(l10n("SelectColor.Group.BlockInfo"), role: "button").id("group_block")
+                            }
+                            SectionGap()
+                            Card {
+                                ColorSwatches(colors: data.profileColors ?? [], selected: selectedProfileSwatch(), scope: "profile", id: "colors_profile")
+                                RowSeparator()
+                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon, data.profileCover?.main ?? "text"), anchorId: "icon_profile_anchor", scope: "profile")
+                            }
+                        } else {
+                            Card {
+                                ProfilePreview()
+                                ColorSwatches(colors: data.profileColors ?? [], selected: selectedProfileSwatch(), scope: "profile", id: "colors_profile")
+                                RowSeparator()
+                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon, data.profileCover?.main ?? "text"), anchorId: "icon_profile_anchor", scope: "profile")
+                            }
+                        }
+                        if !stackedAppearance() { Footer(text: profileIconFooter()) }
+                        if data.profileCover != nil {
+                            SectionGap()
+                            Card {
+                                ActionRow(title: l10n("SelectColor.ResetColor.Profile"), id: "reset_color_profile", color: "accent").onTap { emit("resetPick", "profile") }
+                            }
+                        }
+                        if stackedAppearance() {
+                            Footer(text: profileIconFooter())
+                            Card {
+                                Spacer().frame(height: 6)
+                                IconRow(id: "emoji_status", title: l10n("AccountSettings.ChangeStatus"), badge: badgeLevel(mins.emojiStatus), icon: iconMedia(picks().statusFile, "accent"), anchorId: "emoji_status_anchor", scope: "status")
+                            }
+                        }
+                    }
+                    if data.source == "group" {
+                        if stackedAppearance() {
+                            SectionGap()
+                            WallpaperCard(title: l10n("SelectColor.GroupWallpaper"), info: l10n("SelectColor.GroupWallpaper.Info"), badge: wallpaperBadge)
+                        }
+                        SectionGap()
+                        Card {
+                            Row(id: "emoji_pack") {
+                                if stackedAppearance() { HStack(spacing: 0) { SettingsSectionIcon(image: "settingsStickers", name: "icon.settingsStickers") }.frame(width: 38) }
+                                RowTitle(text: l10n("SelectColor.EmojiPack.Group"))
+                                if emojiPackBadge > 0 { BoostBadge(level: emojiPackBadge, id: "emoji_pack_badge") }
+                                Spacer()
+                                if data.emojiPackIcon != nil {
+                                    Media(iconMedia(data.emojiPackIcon, "accent")).frame(width: 25, height: 25).offset(y: -1).accessibility(role: "none")
+                                } else {
+                                    RowNext()
+                                }
+                            }.onTap { selectColor.showEmojiPack() }
+                        }
+                        Footer(text: l10n("SelectColor.EmojiPack.Info.Group"))
+                        if !stackedAppearance() {
+                            SectionGap()
+                            WallpaperCard(title: l10n("SelectColor.GroupWallpaper"), info: l10n("SelectColor.GroupWallpaper.Info"), badge: wallpaperBadge)
+                        }
+                    }
+                    if showGifts() {
+                        let cols = filteredCollections()
+                        let rows = chunk(map(visibleGifts(), g => displayGift(g, false, false)), 3)
+                        let selectedTab = data.selectedCollectionId ?? -1
+                        let resale = data.resaleStatus ?? ""
+                        SectionGap()
+                        Header(text: l10n("SelectColor.UseGift.Title"))
+                        Card(trailing: 0) {
+                            VStack(spacing: 0, alignment: .center) {
+                                SegmentPicker(titles: cols, selected: selectedCollectionIndex(cols)).id("collections")
+                            }.padding(h: 12, top: 12, bottom: 11).fillWidth()
+                                .accessibility(l10n("VoiceOver.Common.Filter"), role: "tabGroup")
+                            if selectedTab != -1 && count(rows) == 0 && resale == "loading" {
+                                LoadingRow(height: 135).id("gifts_loading")
+                            } else if selectedTab != -1 && count(rows) == 0 && resale == "loaded" {
+                                StickerHeaderContent(source: "lottie:duck_empty") {
+                                    Label(text: l10n("SelectColor.Empty"), role: .secondary).textAlign(.center).padding(top: 10, bottom: 2).fillWidth()
+                                }.id("gifts_empty")
+                            }
+                            List(spacing: 0) {
+                                for row, i in rows key "gifts_\(selectedTab)_\(i)" {
+                                    GiftRow(gifts: row, width: cardWidth(), perRow: 3, inset: 20, catalog: false, selected: selectedGift(), fit: false)
+                                    if i < count(rows) - 1 {
+                                        Spacer().frame(height: 20)
+                                    }
+                                }
+                            }
+                            if selectedTab == -1 && count(rows) == 0 {
+                                StickerHeaderContent(source: "lottie:duck_empty", bottom: 0) {
+                                    Label(text: noGiftsText(), role: .headline, tone: .secondary).markdown().onLink {
+                                        if count(cols) > 1 { emit("openCollection", cols[1].tab) }
+                                    }.textAlign(.center).padding(top: 10).fillWidth()
+                                }.id("gifts_none")
+                            }
+                            Spacer().frame(height: 20)
+                        }
+                        Footer(text: l10n("SelectColor.UseGift.Info"))
+                    }
+                }
+                Spacer().frame(height: (showGifts() ? 10 : 20) + (buyPrice() != "" ? 84 : 0))
+            }
+        }.fillHeight()
+    }.fillWidth().fillHeight()
+    if (data.ready ?? false) && buyPrice() != "" {
+        ZStack(alignment: .bottom) {
+            EdgeShadow(color: "background", edge: "bottom").frame(height: 84).fillWidth()
+            let buyTitle = l10n("Star.Nft.BuyFor", buyPrice())
+            ColorPurchaseButton(title: buyTitle, loading: buying == "buy", width: buyWidth())
+                .busy(buying == "buy").onTap { emit("buy") }.id("buy_button")
+                .margin(bottom: 8)
+        }.frame(height: 84).fillWidth().transition(.fade)
+    }
+}.fillHeight()

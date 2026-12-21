@@ -1,0 +1,14 @@
+import text
+
+state emoji = "🌻"
+
+func stampOrigin(glyph, font, side) {
+    let style = ["size": font]
+    let line = first(text.lines(glyph, style, 1024))
+    let ink = text.ink(glyph, style) ?? line.ink
+    return ink == nil ? [0, 0] : [(side - ink[2]) / 2 - ink[0], (side - ink[3]) / 2 - ink[1] - line.baseline]
+}
+
+ZStack {
+    CanvasEmojiStamp(spans: [["text": emoji]], font: 200, side: 256, origin: stampOrigin(emoji, 200, 256)).id("stamp")
+}

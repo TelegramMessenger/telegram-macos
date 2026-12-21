@@ -1,15 +1,12 @@
-#if canImport(AppKit)
 import AppKit
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
-/// The caret on an EMPTY indented line must sit at the paragraph's head indent, not the container's
-/// left edge (TextKit 2 lays out no fragment for empty text, so the raw caretRect reports x = 0).
 @available(macOS 12, *)
 final class CanvasIndentCaretTests: AppKitTestCase {
-    private func host(_ blocks: [ParagraphBlock]) -> (DocumentCanvasView, NSWindow) {
-        let v = DocumentCanvasView()
+    private func host(_ blocks: [ParagraphBlock]) -> (DocumentCanvasSession, NSWindow) {
+        let v = DocumentCanvasSession()
         v.setBlocks(blocks.map { .paragraph($0) }, width: 400)
         let win = hostInWindow(v)
         v.layoutSubtreeIfNeeded()
@@ -28,7 +25,7 @@ final class CanvasIndentCaretTests: AppKitTestCase {
     }
 
     func test_indentTwiceOnEmptyQuoteChild_caretSitsAtIndentInsideQuote() {
-        let v = DocumentCanvasView()
+        let v = DocumentCanvasSession()
         v.setBlocks([.blockQuote(BlockQuote(id: BlockID("q"), children: [
             .paragraph(ParagraphBlock(id: BlockID("a"), runs: []))
         ]))], width: 400)
@@ -57,4 +54,3 @@ final class CanvasIndentCaretTests: AppKitTestCase {
                        "the caret on the trailing soft line honors the paragraph indent")
     }
 }
-#endif

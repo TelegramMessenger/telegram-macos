@@ -1,0 +1,5 @@
+component NewsMediaFrame(kind = "tile") {
+    let radius = kind == "thumb" ? 3 : (kind == "flat" ? 0 : 6)
+    ZStack(alignment: .bottomTrailing) { content }
+        .background(kind == "grid" ? "clear" : "surface").cornerRadius(radius).clip()
+}

@@ -1,0 +1,64 @@
+test "Standalone warning keeps its incoming and outgoing placement" {
+    set(warning: ["width": 400, "height": 64, "top": 4, "left": 13, "right": 12, "incoming": true, "bubbled": true, "card": ["w": 212, "h": 56, "flat": false, "scale": 2,
+        "title": ["w": 48, "h": 17], "subtitle": ["w": 54, "h": 15], "action": ["w": 39, "h": 16], "pill": "accent"]])
+    expect(warningX(state("warning")) == 13)
+    expect(warningX(state("warning")) + warningArtwork(state("warning").card).pill.x == 156)
+    expect(state("warning").top + warningArtwork(state("warning").card).pill.y == 19)
+    set(warning: ["width": 400, "height": 64, "top": 4, "left": 13, "right": 12, "incoming": false, "bubbled": true, "card": state("warning").card])
+    expect(warningX(state("warning")) == 176)
+    expect(warningX(state("warning")) + warningArtwork(state("warning").card).pill.x == 319)
+    set(warning: ["width": 400, "height": 64, "top": 4, "left": 59, "right": 12, "incoming": false, "bubbled": false, "card": state("warning").card])
+    expect(warningX(state("warning")) == 59)
+}
+
+test "The document lays out the panel, icon and pill from the label sizes" {
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "action": ["w": 39, "h": 16]]).row == ["x": 10, "y": 0, "w": 192, "h": 56])
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "action": ["w": 39, "h": 16]]).icon == ["x": 10, "y": 8, "w": 40, "h": 40])
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "action": ["w": 39, "h": 16]]).pill == ["x": 143, "y": 15, "w": 59, "h": 26])
+    expect(warningArtwork(["w": 212, "h": 47, "flat": false, "scale": 2, "action": ["w": 39, "h": 16]]).pill.y == 10.5)
+    expect(warningArtwork(["w": 212, "h": 47, "flat": false, "scale": 1, "action": ["w": 39, "h": 16]]).pill.y == 10)
+    expect(warningArtwork(["w": 100, "h": 48, "flat": true, "scale": 2, "action": ["w": 60, "h": 16]]).pill.x == 60)
+    expect(warningArtwork(["w": 180, "h": 48, "flat": true, "scale": 2, "action": ["w": 40, "h": 16]]).pill.x == 120)
+    expect(warningArtwork(["w": 180, "h": 48, "flat": true, "scale": 2, "action": ["w": 40, "h": 16]]).icon.x == 0)
+}
+
+test "Flat rows draw no panel and fill the icon with its own colour" {
+    expect(warningArtwork(["w": 212, "h": 48, "flat": true, "scale": 2, "panel": "#00000000", "pill": "#3390ecff", "icon": "#3390ecff", "ink": "#ffffffff"]).panel == nil)
+    expect(warningArtwork(["w": 212, "h": 48, "flat": true, "scale": 2, "panel": "#00000000", "pill": "#2a8ae0ff", "icon": "#3390ecff", "ink": "#ffffffff"]).iconBackground == "#3390ecff")
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "panel": "#00000040", "pill": "#ffffff33", "icon": "#ffffffff", "ink": "#ffffffff"]).panel == "#00000040")
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "panel": "#00000040", "pill": "#ffffff33", "icon": "#ffffffff", "ink": "#ffffffff"]).iconBackground == "#ffffff33")
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "panel": "#00000040", "pill": "#ffffff33", "icon": "#ffffffff", "ink": "#ffffffff"]).iconForeground == "#ffffffff")
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "panel": "#00000040", "pill": "#ffffff33", "icon": "#ffffffff", "ink": "#ffffffff"]).well == "#ffffff33")
+}
+
+test "Labels carry their role and colour" {
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "titleInk": "#ffffffff", "subtitleInk": "#ffffffcc", "ink": "#ffffffff", "title": ["text": "Unsupported message", "w": 120, "h": 16]]).title == ["text": "Unsupported message", "w": 120, "h": 16, "role": "headline", "color": "#ffffffff", "maxW": 112])
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "subtitleInk": "#ffffffcc", "subtitle": ["text": "Update Telegram", "w": 90, "h": 15]]).subtitle.role == "callout")
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2, "ink": "#ffffffff", "action": ["text": "Update", "w": 39, "h": 16]]).action.role == "calloutStrong")
+    expect(warningArtwork(["w": 212, "h": 56, "flat": false, "scale": 2]).title == nil)
+}
+
+test "The update pill, selected row and menu emit separate actions" {
+    set(warning: ["width": 400, "height": 64, "top": 4, "left": 13, "right": 12, "incoming": true, "bubbled": true,
+        "selecting": true, "selected": true, "title": "Unsupported message", "subtitle": "Update Telegram to view the message", "update": "Update",
+        "card": ["w": 212, "h": 56, "flat": false, "scale": 2, "pill": "accent",
+        "title": ["w": 48, "h": 17], "subtitle": ["w": 54, "h": 15], "action": ["w": 39, "h": 16]]])
+    tap("unsupported-row", x: 1, y: 1)
+    expectEvent("select", count: 1)
+    expectEvent("update", count: 0)
+    tap("unsupported-update")
+    expectEvent("update", count: 1)
+    expectEvent("select", count: 1)
+    menu("unsupported-row")
+    expectEvent("menu", count: 1)
+}
+
+test "drawn artwork and fallback share hit geometry and label colors" {
+    set(warning: ["width": 300, "height": 55, "left": 58, "top": 4, "frame": ["x": 58, "y": 4, "w": 212, "h": 47],
+        "card": ["w": 212, "h": 47, "flat": true, "scale": 2, "pill": "accent", "icon": "secondary", "ink": "white", "action": ["text": "Update", "w": 39, "h": 16]]])
+    expect(drawnWarning(state("warning")).x == warningX(state("warning")))
+    expect(drawnWarning(state("warning")).icon.c == "secondary")
+    expect(drawnWarning(state("warning")).action == "Update")
+    expect(drawnWarning(state("warning")).pill.x == warningArtwork(state("warning").card).pill.x)
+    expect(drawnWarning(state("warning")).pill.y == 10.5)
+}

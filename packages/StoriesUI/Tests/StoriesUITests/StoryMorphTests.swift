@@ -1,7 +1,6 @@
 import XCTest
 import Cocoa
-import TGUIKit
-import AvatarUI
+import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme
 @testable import StoriesUI
 
 final class StoryMorphSpringTests: XCTestCase {
@@ -218,10 +217,10 @@ final class StoryMorphPlanTests: XCTestCase {
         XCTAssertFalse(StoryMorphShape(rect: CGRect(x: CGFloat.nan, y: 0, width: 10, height: 10), cornerRadius: 0).isValid)
         XCTAssertFalse(StoryMorphShape(rect: CGRect(x: 0, y: 0, width: 10, height: CGFloat.infinity), cornerRadius: 0).isValid)
 
-        let tiny = StoryMorphGeometry(state: StoryMorphState(center: .zero, size: CGSize(width: -5, height: 0), roundness: 3, openness: 0), contentSize: self.contentSize)
+        let tiny = StoryMorphTimeline(plan: StoryMorphPlan(from: .init(center: .zero, size: CGSize(width: -5, height: 0), roundness: 3, openness: 0), to: .init(center: .zero, size: CGSize(width: -5, height: 0), roundness: 3, openness: 0), springs: .collapse), contentSize: self.contentSize, fades: .opening(hasSnapshot: false)).samples[0].geometry
         XCTAssertEqual(tiny.bubble.size, CGSize(width: 1, height: 1))
         XCTAssertEqual(tiny.cornerRadius, 0.5)
-        let noContent = StoryMorphGeometry(state: self.story.state(openness: 1), contentSize: .zero)
+        let noContent = StoryMorphTimeline(plan: same, contentSize: .zero, fades: .opening(hasSnapshot: false)).samples[0].geometry
         XCTAssertEqual(noContent.contentScale, 1)
     }
 }
@@ -367,10 +366,12 @@ final class StoryMorphHoldTests: XCTestCase {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
         view.wantsLayer = true
         let first = StoryMorphHold(view)
-        first.release(fadeDuration: 0.2)
-        XCTAssertNotNil(view.layer?.animation(forKey: StoryMorphHold.fadeKey))
+        first.release(fadesIn: true)
+        let fade = view.layer?.animation(forKey: "loom.mirror.opacity") as? CAKeyframeAnimation
+        XCTAssertEqual(fade?.values?.compactMap { ($0 as? NSNumber)?.doubleValue }, [0, 1])
+        XCTAssertEqual(fade?.duration ?? 0, 0.2, accuracy: 1e-9)
         let second = StoryMorphHold(view)
-        XCTAssertNil(view.layer?.animation(forKey: StoryMorphHold.fadeKey), "a new hold must not keep fading the avatar in")
+        XCTAssertNil(view.layer?.animation(forKey: "loom.mirror.opacity"), "a new hold must not keep fading the avatar in")
         XCTAssertEqual(view.alphaValue, 0)
         second.release()
         XCTAssertEqual(view.alphaValue, 1)
@@ -433,10 +434,9 @@ final class StoryMorphTransitionTests: XCTestCase {
         super.tearDown()
     }
 
-    private func avatar(frame: NSRect, radius: CGFloat? = nil) -> AvatarControl {
-        let avatar = AvatarControl(font: .systemFont(ofSize: 13))
-        avatar.frame = frame
-        avatar.imageContents = StoryMorphImageShapeTests.image(side: Int(frame.width * 2), radius: (radius ?? frame.width / 2) * 2)
+    private func avatar(frame: NSRect, radius: CGFloat? = nil) -> View {
+        let avatar = View(frame: frame)
+        avatar.layer?.contents = StoryMorphImageShapeTests.image(side: Int(frame.width * 2), radius: (radius ?? frame.width / 2) * 2)
         self.window.contentView!.addSubview(avatar)
         return avatar
     }
@@ -459,12 +459,12 @@ final class StoryMorphTransitionTests: XCTestCase {
         }
     }
 
-    private func restore(_ content: NSView) {
+    private func restore() {
         self.home.addSubview(content, positioned: .below, relativeTo: self.home.subviews.first)
         content.frame = NSRect(x: 0.5, y: 0, width: 405, height: 720)
     }
 
-    func testResolvesAvatarControlsWithTheirRealShape() {
+    func testResolvesImageViewsWithTheirRealShape() {
         let circle = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
         let resolvedCircle = StoryMorphEndpoint.resolve(circle, in: self.window.contentView!)
         XCTAssertEqual(resolvedCircle?.shape.rect, NSRect(x: 30, y: 400, width: 50, height: 50))
@@ -474,16 +474,6 @@ final class StoryMorphTransitionTests: XCTestCase {
 
         let forum = self.avatar(frame: NSRect(x: 30, y: 300, width: 48, height: 48), radius: 12)
         XCTAssertEqual(StoryMorphEndpoint.resolve(forum, in: self.window.contentView!)?.shape.cornerRadius ?? -1, 12, accuracy: 1)
-
-        let story = AvatarStoryControl(font: .systemFont(ofSize: 13), size: NSSize(width: 56, height: 56))
-        story.frame = NSRect(x: 100, y: 100, width: 56, height: 56)
-        self.window.contentView!.addSubview(story)
-        story.avatar.frame = NSRect(x: 3, y: 3, width: 50, height: 50)
-        story.avatar.imageContents = StoryMorphImageShapeTests.image(side: 100, radius: 50)
-        let resolvedStory = StoryMorphEndpoint.resolve(story, in: self.window.contentView!)
-        XCTAssertTrue(resolvedStory?.view === story.avatar)
-        XCTAssertEqual(resolvedStory?.shape.rect, self.window.contentView!.convert(story.avatar.bounds, from: story.avatar))
-        XCTAssertEqual(resolvedStory?.shape.cornerRadius ?? -1, 25, accuracy: 1)
     }
 
     func testResolvesGenericViewsWithTheirLayerCornerRadius() {
@@ -546,10 +536,41 @@ final class StoryMorphTransitionTests: XCTestCase {
         XCTAssertEqual(StoryMorphEndpoint.visibleFraction(of: inside), 1, accuracy: 1e-6)
     }
 
+    #if DEBUG
+    func testOpeningCommitsTheDocumentTracksOnOneClock() throws {
+        let avatar = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
+        let previous = StoryMorphTransition.debugDidRun
+        defer { StoryMorphTransition.debugDidRun = previous }
+        var started = false
+        StoryMorphTransition.debugDidRun = { [self] transition in
+            guard transition.content === content, let timeline = transition.timeline else { return }
+            started = true
+            let tracks: [(CALayer?, String)] = [
+                (transition.bubble.layer, "position"), (transition.bubble.layer, "bounds"),
+                (content.layer, "transform"), (chrome.layer, "opacity"), (transition.snapshotLayer, "opacity")
+            ]
+            for (layer, key) in tracks {
+                guard let layer, let animation = layer.animation(forKey: "storyMorph." + key) as? CAKeyframeAnimation else {
+                    XCTFail("Missing " + key)
+                    continue
+                }
+                XCTAssertEqual(animation.values?.count, timeline.samples.count, key)
+                XCTAssertEqual(animation.keyTimes, timeline.keyTimes, key)
+                XCTAssertEqual(animation.duration, timeline.plan.duration, accuracy: 1e-9)
+                XCTAssertEqual(animation.beginTime, layer.convertTime(transition.startTime, from: nil), accuracy: 1e-6)
+            }
+        }
+        let transition = try XCTUnwrap(StoryMorphTransition.open(content: content, from: avatar, targetRadius: 10, chrome: { [chrome] in $0 === chrome }, restore: { [weak self] in self?.restore() }))
+        defer { transition.finish() }
+        spin(until: { started })
+        XCTAssertTrue(started)
+    }
+    #endif
+
     func testOpenMorphsFromTheAvatarAboveTheModalAndHandsTheContentBack() throws {
         let avatar = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
         let siblingAbove = self.home.subviews[1]
-        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { [chrome] in [chrome!] }, restore: { [weak self] content in self?.restore(content) }))
+        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { [chrome] in $0 === chrome }, restore: { [weak self] in self?.restore() }))
         XCTAssertNil(transition.bubble.layer?.animation(forKey: "storyMorph.bounds"), "keyframes start right before the commit, not mid-turn")
         self.startPending()
         let host = transition.host
@@ -628,7 +649,7 @@ final class StoryMorphTransitionTests: XCTestCase {
         }
         NSAnimationContext.current.duration = 0
         NSAnimationContext.current.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { [] }, restore: { [weak self] content in self?.restore(content) }))
+        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { _ in false }, restore: { [weak self] in self?.restore() }))
         self.startPending()
         CATransaction.flush()
         let plan = try XCTUnwrap(transition.timeline?.plan)
@@ -645,7 +666,7 @@ final class StoryMorphTransitionTests: XCTestCase {
 
     func testCloseDuringOpenReversesFromWhereTheBubbleIs() throws {
         let avatar = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
-        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { [chrome] in [chrome!] }, restore: { [weak self] content in self?.restore(content) }))
+        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { [chrome] in $0 === chrome }, restore: { [weak self] in self?.restore() }))
         CATransaction.flush()
         self.spin(0.1)
         let openPlan = try XCTUnwrap(transition.timeline?.plan)
@@ -679,7 +700,7 @@ final class StoryMorphTransitionTests: XCTestCase {
     func testCloseFromRestLandsOnTheAvatarAsTheAvatar() throws {
         let avatar = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
         var closed = false
-        let transition = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: avatar, targetRadius: 10, chrome: { [chrome] in [chrome!] }, completion: { closed = true }))
+        let transition = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: avatar, targetRadius: 10, chrome: { [chrome] in $0 === chrome }, completion: { closed = true }))
         XCTAssertTrue(self.content.superview === transition.bubble)
         XCTAssertEqual(avatar.alphaValue, 0)
         self.startPending()
@@ -694,6 +715,9 @@ final class StoryMorphTransitionTests: XCTestCase {
         XCTAssertEqual(last.fades.snapshot, 1)
         XCTAssertEqual(last.fades.chrome, 0)
         XCTAssertNotNil(transition.snapshotLayer.contents)
+        let fade = try XCTUnwrap(self.chrome.layer?.animation(forKey: "storyMorph.opacity") as? CAKeyframeAnimation)
+        XCTAssertFalse(fade.isRemovedOnCompletion)
+        XCTAssertEqual(fade.keyTimes, timeline.keyTimes)
 
         self.spin(until: { closed })
         XCTAssertTrue(closed)
@@ -707,7 +731,7 @@ final class StoryMorphTransitionTests: XCTestCase {
         thumb.layer?.cornerRadius = 8
         self.window.contentView!.addSubview(thumb)
         var closed = false
-        let transition = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: thumb, targetRadius: 10, chrome: { [] }, completion: { closed = true }))
+        let transition = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: thumb, targetRadius: 10, chrome: { _ in false }, completion: { closed = true }))
         self.startPending()
         let timeline = try XCTUnwrap(transition.timeline)
         let last = timeline.samples[timeline.samples.count - 1]
@@ -724,7 +748,7 @@ final class StoryMorphTransitionTests: XCTestCase {
 
     func testCloseWithoutDestinationShrinksAndFadesInPlace() throws {
         var closed = false
-        let transition = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: nil, targetRadius: 10, chrome: { [] }, completion: { closed = true }))
+        let transition = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: nil, targetRadius: 10, chrome: { _ in false }, completion: { closed = true }))
         self.startPending()
         let timeline = try XCTUnwrap(transition.timeline)
         let first = timeline.samples[0].geometry.bubble
@@ -740,16 +764,16 @@ final class StoryMorphTransitionTests: XCTestCase {
     func testReopeningDuringACloseNeverLeavesTheAvatarHidden() throws {
         let avatar = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
         var closed = false
-        _ = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: avatar, targetRadius: 10, chrome: { [] }, completion: { closed = true }))
+        _ = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: avatar, targetRadius: 10, chrome: { _ in false }, completion: { closed = true }))
         self.spin(0.05)
 
         let secondHome = View(frame: NSRect(x: 397, y: 20, width: 406, height: 740))
         self.window.contentView!.addSubview(secondHome)
         let secondContent = View(frame: NSRect(x: 0.5, y: 0, width: 405, height: 720))
         secondHome.addSubview(secondContent)
-        let reopened = try XCTUnwrap(StoryMorphTransition.open(content: secondContent, from: avatar, targetRadius: 10, chrome: { [] }, restore: { content in
-            secondHome.addSubview(content)
-            content.frame = NSRect(x: 0.5, y: 0, width: 405, height: 720)
+        let reopened = try XCTUnwrap(StoryMorphTransition.open(content: secondContent, from: avatar, targetRadius: 10, chrome: { _ in false }, restore: {
+            secondHome.addSubview(secondContent)
+            secondContent.frame = NSRect(x: 0.5, y: 0, width: 405, height: 720)
         }))
         XCTAssertEqual(avatar.alphaValue, 0)
         var opened = false
@@ -766,7 +790,7 @@ final class StoryMorphTransitionTests: XCTestCase {
     func testReopeningDuringALandingTakesOverTheSameBubble() throws {
         let avatar = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
         var closed = false
-        let closing = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: avatar, targetRadius: 10, chrome: { [] }, completion: { closed = true }))
+        let closing = try XCTUnwrap(StoryMorphTransition.close(content: self.content, to: avatar, targetRadius: 10, chrome: { _ in false }, completion: { closed = true }))
         CATransaction.flush()
         self.spin(0.12)
         let closingPlan = try XCTUnwrap(closing.timeline?.plan)
@@ -775,8 +799,8 @@ final class StoryMorphTransitionTests: XCTestCase {
         let secondContent = View(frame: NSRect(x: 0.5, y: 0, width: 405, height: 720))
         secondHome.addSubview(secondContent)
         let before = CACurrentMediaTime() - closing.startTime
-        let reopened = try XCTUnwrap(StoryMorphTransition.open(content: secondContent, from: avatar, targetRadius: 10, chrome: { [] }, restore: { content in
-            secondHome.addSubview(content)
+        let reopened = try XCTUnwrap(StoryMorphTransition.open(content: secondContent, from: avatar, targetRadius: 10, chrome: { _ in false }, restore: {
+            secondHome.addSubview(secondContent)
         }))
         XCTAssertEqual(closing.phase, .closing, "the takeover happens at the commit, while the landing keeps rendering")
         self.startPending()
@@ -784,7 +808,7 @@ final class StoryMorphTransitionTests: XCTestCase {
         XCTAssertTrue(closed)
         XCTAssertEqual(closing.phase, .closed)
         XCTAssertNil(closing.host.superview)
-        XCTAssertEqual(self.window.contentView!.subviews.filter { $0 is StoryMorphHostView }.count, 1)
+        XCTAssertEqual(self.window.contentView!.subviews.filter { $0.identifier == StoryMorphTransition.hostIdentifier }.count, 1)
         XCTAssertEqual(avatar.alphaValue, 0)
         let openPlan = try XCTUnwrap(reopened.timeline?.plan)
         let expectedLow = closingPlan.state(at: after)
@@ -809,30 +833,45 @@ final class StoryMorphTransitionTests: XCTestCase {
         let avatar = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
         let home = View(frame: NSRect(x: 397, y: 20, width: 406, height: 740))
         self.window.contentView!.addSubview(home)
-        let content = StoryMorphContentView(frame: NSRect(x: 0.5, y: 0, width: 405, height: 720))
+        let content = View(frame: NSRect(x: 0.5, y: 0, width: 405, height: 720))
         home.addSubview(content)
         let media = View(frame: content.bounds)
         content.addSubview(media)
-        let transition = try XCTUnwrap(StoryMorphTransition.open(content: content, from: avatar, targetRadius: 10, chrome: { [weak content, weak media] in
-            content?.subviews.filter { $0 !== media } ?? []
-        }, restore: { content in
+        let effect = CALayer()
+        content.layer?.addSublayer(effect)
+        var mediaChecks = 0
+        let transition = try XCTUnwrap(StoryMorphTransition.open(content: content, from: avatar, targetRadius: 10, chrome: { [weak media] view in
+            if view === media {
+                mediaChecks += 1
+                return false
+            }
+            return true
+        }, restore: {
             home.addSubview(content)
         }))
-        content.didAddSubviewHandler = { [weak transition] in
-            transition?.syncChrome()
-        }
         CATransaction.flush()
         self.spin(0.05)
         let begin = try XCTUnwrap(transition.bubble.layer?.animation(forKey: "storyMorph.position")).beginTime
         XCTAssertEqual(begin, transition.bubble.layer!.convertTime(transition.startTime, from: nil), accuracy: 1e-9)
         let caption = View(frame: NSRect(x: 0, y: 600, width: 405, height: 80))
         content.addSubview(caption)
+        transition.syncChrome([caption])
+        XCTAssertNotNil(effect.animation(forKey: "storyMorph.opacity"))
         let fade = try XCTUnwrap(caption.layer?.animation(forKey: "storyMorph.opacity") as? CAKeyframeAnimation)
         XCTAssertEqual(fade.beginTime, caption.layer!.convertTime(transition.startTime, from: nil), accuracy: 1e-6)
         XCTAssertEqual((fade.values?.first as? NSNumber)?.doubleValue ?? -1, 0, accuracy: 1e-9)
         XCTAssertEqual(fade.duration, transition.timeline!.plan.duration, accuracy: 1e-9)
+        XCTAssertTrue(fade.isRemovedOnCompletion)
+        XCTAssertEqual(fade.keyTimes, transition.timeline!.keyTimes)
         XCTAssertNil(media.layer?.animation(forKey: "storyMorph.opacity"))
-        content.addSubview(View(frame: .zero))
+        let late = View(frame: .zero)
+        content.addSubview(late)
+        transition.syncChrome([late, caption])
+        let lateEffect = CALayer()
+        content.layer?.addSublayer(lateEffect)
+        transition.syncChrome(layers: [lateEffect])
+        XCTAssertNotNil(lateEffect.animation(forKey: "storyMorph.opacity"))
+        XCTAssertEqual(mediaChecks, 1)
         XCTAssertNotNil(caption.layer?.animation(forKey: "storyMorph.opacity"))
         transition.finish()
         XCTAssertNil(caption.layer?.animation(forKey: "storyMorph.opacity"))
@@ -840,7 +879,7 @@ final class StoryMorphTransitionTests: XCTestCase {
 
     func testClosingBeforeTheOpenRendersEndsWhereItStarted() throws {
         let avatar = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
-        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { [] }, restore: { _ in }))
+        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { _ in false }, restore: {}))
         var closed = false
         transition.close(to: avatar, completion: { closed = true })
         self.startPending()
@@ -853,7 +892,7 @@ final class StoryMorphTransitionTests: XCTestCase {
 
     func testFinishSnapsToTheEndImmediately() throws {
         let avatar = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
-        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { [chrome] in [chrome!] }, restore: { [weak self] content in self?.restore(content) }))
+        let transition = try XCTUnwrap(StoryMorphTransition.open(content: self.content, from: avatar, targetRadius: 10, chrome: { [chrome] in $0 === chrome }, restore: { [weak self] in self?.restore() }))
         transition.finish()
         XCTAssertEqual(transition.phase, .open)
         XCTAssertTrue(self.content.superview === self.home)
@@ -871,7 +910,7 @@ final class StoryMorphTransitionTests: XCTestCase {
         let before = self.window.contentView!.subviews.count
         let hidden = self.avatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))
         hidden.isHidden = true
-        XCTAssertNil(StoryMorphTransition.open(content: self.content, from: hidden, targetRadius: 10, chrome: { [] }, restore: { _ in }))
+        XCTAssertNil(StoryMorphTransition.open(content: self.content, from: hidden, targetRadius: 10, chrome: { _ in false }, restore: {}))
         XCTAssertEqual(self.window.contentView!.subviews.count, before + 1)
         XCTAssertTrue(self.content.superview === self.home)
         XCTAssertEqual(hidden.alphaValue, 1)

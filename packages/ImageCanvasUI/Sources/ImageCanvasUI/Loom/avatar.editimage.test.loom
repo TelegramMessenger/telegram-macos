@@ -8,19 +8,19 @@ test "Empty editor takes shortcuts in the existing action order" {
     expect(element("tool-sizes").frame.x < element("done").frame.x)
 
     handle("windowShortcut", args: ["rotate", false])
-    expectCall("editImage.rotate", args: [], count: 1)
+    expectCall("app.canvas", args: ["rotate"], count: 1)
     handle("windowShortcut", args: ["draw", false])
-    expectCall("editImage.openDraw", args: [], count: 1)
+    expectCall("app.canvas", args: ["openDraw"], count: 1)
     handle("windowShortcut", args: ["delete", false])
-    expectCall("editImage.deleteSelectedImage", args: [], count: 1)
+    expectCall("app.canvas", args: ["deleteSelectedImage"], count: 1)
     handle("windowShortcut", args: ["undo", false])
-    expectCall("editImage.undo", args: [], count: 1)
+    expectCall("app.canvas", args: ["undo"], count: 1)
     handle("windowShortcut", args: ["redo", true])
-    expectCall("editImage.redo", args: [], count: 1)
+    expectCall("app.canvas", args: ["redo"], count: 1)
     handle("windowShortcut", args: ["copy", false])
-    expectCall("editImage.copy", args: [], count: 1)
+    expectCall("app.canvas", args: ["copy"], count: 1)
     handle("windowShortcut", args: ["paste", false])
-    expectCall("editImage.paste", args: [], count: 1)
+    expectCall("app.canvas", args: ["paste"], count: 1)
     expectCall("ui.pass", count: 0)
 }
 
@@ -44,14 +44,14 @@ test "Single drawing with a fixed crop keeps its title and tool order" {
     expect(element("tool-sizes").frame.x < element("tool-cutout").frame.x)
     expect(element("tool-cutout").frame.x < element("done").frame.x)
     handle("windowShortcut", args: ["draw", false])
-    expectCall("editImage.openDraw", args: [], count: 1)
+    expectCall("app.canvas", args: ["openDraw"], count: 1)
     tap("tool-sizes")
     expectCall("ui.menu", count: 0)
-    expectCall("editImage.setDimensions", count: 0)
+    expectCall("app.canvas", args: [["setDimensions": "none"]], count: 0)
     tap("tool-cutout")
-    expectCall("editImage.openCutout", args: ["cutoutApplied"], count: 1)
+    expectCall("app.canvas", args: ["openCutout"], count: 1)
     tap("done")
-    expectCall("editImage.save", args: ["saveResult"], count: 1)
+    expectCall("app.canvas", args: ["save"], count: 1)
 }
 
 test "Child editor passes every shortcut and restores the long RTL title" {
@@ -77,13 +77,13 @@ test "Child editor passes every shortcut and restores the long RTL title" {
     handle("windowShortcut", args: ["copy", false])
     handle("windowShortcut", args: ["paste", false])
     expectCall("ui.pass", args: [], count: 7)
-    expectCall("editImage.rotate", count: 0)
-    expectCall("editImage.openDraw", count: 0)
-    expectCall("editImage.deleteSelectedImage", count: 0)
-    expectCall("editImage.undo", count: 0)
-    expectCall("editImage.redo", count: 0)
-    expectCall("editImage.copy", count: 0)
-    expectCall("editImage.paste", count: 0)
+    expectCall("app.canvas", args: ["rotate"], count: 0)
+    expectCall("app.canvas", args: ["openDraw"], count: 0)
+    expectCall("app.canvas", args: ["deleteSelectedImage"], count: 0)
+    expectCall("app.canvas", args: ["undo"], count: 0)
+    expectCall("app.canvas", args: ["redo"], count: 0)
+    expectCall("app.canvas", args: ["copy"], count: 0)
+    expectCall("app.canvas", args: ["paste"], count: 0)
 
     set(data: [
         "elementsHidden": false,
@@ -101,20 +101,20 @@ test "Child editor passes every shortcut and restores the long RTL title" {
     expect(element("done").text == "اختيار صورة جديدة للملف الشخصي مع اسم طويل جدًا")
     expect(element("tool-sizes").frame.x < element("tool-cutout").frame.x)
     handle("windowShortcut", args: ["copy", false])
-    expectCall("editImage.copy", args: [], count: 1)
+    expectCall("app.canvas", args: ["copy"], count: 1)
     handle("windowShortcut", args: ["paste", false])
-    expectCall("editImage.paste", args: [], count: 1)
+    expectCall("app.canvas", args: ["paste"], count: 1)
     tap("tool-sizes")
-    expectCall("editImage.setDimensions", args: ["none"], count: 1)
+    expectCall("app.canvas", args: [["setDimensions": "none"]], count: 1)
 }
 
 test "Unknown shortcuts and shifted undo pass through" {
     handle("windowShortcut", args: ["unknown", false])
     handle("windowShortcut", args: ["undo", true])
     expectCall("ui.pass", args: [], count: 2)
-    expectCall("editImage.undo", count: 0)
+    expectCall("app.canvas", args: ["undo"], count: 0)
     handle("windowShortcut", args: ["redo", true])
-    expectCall("editImage.redo", args: [], count: 1)
+    expectCall("app.canvas", args: ["redo"], count: 1)
 }
 
 test "Closing editor still takes shortcuts and an empty title uses Done" {
@@ -144,11 +144,29 @@ test "Closing editor still takes shortcuts and an empty title uses Done" {
     handle("windowShortcut", args: ["copy", false])
     handle("windowShortcut", args: ["paste", false])
     expectCall("ui.pass", count: 0)
-    expectCall("editImage.rotate", count: 0)
-    expectCall("editImage.openDraw", count: 0)
-    expectCall("editImage.deleteSelectedImage", count: 0)
-    expectCall("editImage.undo", count: 0)
-    expectCall("editImage.redo", count: 0)
-    expectCall("editImage.copy", count: 0)
-    expectCall("editImage.paste", count: 0)
+    expectCall("app.canvas", args: ["rotate"], count: 0)
+    expectCall("app.canvas", args: ["openDraw"], count: 0)
+    expectCall("app.canvas", args: ["deleteSelectedImage"], count: 0)
+    expectCall("app.canvas", args: ["undo"], count: 0)
+    expectCall("app.canvas", args: ["redo"], count: 0)
+    expectCall("app.canvas", args: ["copy"], count: 0)
+    expectCall("app.canvas", args: ["paste"], count: 0)
+}
+
+test "Rotate steps the orientation clockwise and back to the original" {
+    set(data: ["orientation": "down"])
+    handle("rotate")
+    expectCall("app.canvas", args: ["rotate"], count: 1)
+}
+
+test "The modal fills the window less 80 pt across and 160 pt down" {
+    expect(modalSize == nil)
+    handle("windowSize", args: [1200, 800])
+    expect(modalSize == [1120, 640])
+}
+
+test "Rotation from left restores the original orientation" {
+    handle("canvasStatus", args: [["ready": true, "orientation": "left", "elementsHidden": false]])
+    handle("rotate")
+    expectCall("app.canvas", args: ["rotate"], count: 1)
 }

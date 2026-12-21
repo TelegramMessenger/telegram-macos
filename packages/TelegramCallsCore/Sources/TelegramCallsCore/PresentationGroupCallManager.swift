@@ -1,49 +1,13 @@
 import Foundation
-import IdentifiedEquatable
+import Strings
 import TelegramVoip
 import Postbox
 import TelegramCore
 import TgVoipWebrtc
 import SwiftSignalKit
-import Localization
-import ColorPalette
 import TelegramContext
-import TelegramUtils
-import AVFoundation
-import SystemPermissions
 
-
-public struct PresentationGroupCallRequestedVideo {
-    public enum Quality {
-        case thumbnail
-        case medium
-        case full
-    }
-
-    public struct SsrcGroup {
-        public var semantics: String
-        public var ssrcs: [UInt32]
-        public init(semantics: String, ssrcs: [UInt32]) {
-            self.semantics = semantics
-            self.ssrcs = ssrcs
-        }
-    }
-
-    public var audioSsrc: UInt32
-    public var peerId: Int64
-    public var endpointId: String
-    public var ssrcGroups: [SsrcGroup]
-    public var minQuality: Quality
-    public var maxQuality: Quality
-    public init(audioSsrc: UInt32, peerId: Int64, endpointId: String, ssrcGroups: [SsrcGroup], minQuality: Quality, maxQuality: Quality) {
-        self.audioSsrc = audioSsrc
-        self.peerId = peerId
-        self.endpointId = endpointId
-        self.ssrcGroups = ssrcGroups
-        self.minQuality = minQuality
-        self.maxQuality = maxQuality
-    }
-}
+public typealias PresentationGroupCallRequestedVideo = OngoingGroupCallContext.VideoChannel
 
 public extension GroupCallParticipantsContext.Participant {
     var videoEndpointId: String? {
@@ -57,37 +21,25 @@ public extension GroupCallParticipantsContext.Participant {
 
 extension GroupCallParticipantsContext.Participant {
     public func requestedVideoChannel(minQuality: PresentationGroupCallRequestedVideo.Quality, maxQuality: PresentationGroupCallRequestedVideo.Quality) -> PresentationGroupCallRequestedVideo? {
-        guard let audioSsrc = self.ssrc else {
-            return nil
-        }
-        guard let videoDescription = self.videoDescription else {
-            return nil
-        }
-        guard let peer = self.peer else {
-            return nil
-        }
-
-        return PresentationGroupCallRequestedVideo(audioSsrc: audioSsrc, peerId: peer.id.id._internalGetInt64Value(), endpointId: videoDescription.endpointId, ssrcGroups: videoDescription.ssrcGroups.map { group in
-            PresentationGroupCallRequestedVideo.SsrcGroup(semantics: group.semantics, ssrcs: group.ssrcs)
-        }, minQuality: minQuality, maxQuality: maxQuality)
+        requestedVideoChannel(videoDescription, minQuality: minQuality, maxQuality: maxQuality)
     }
 
     public func requestedPresentationVideoChannel(minQuality: PresentationGroupCallRequestedVideo.Quality, maxQuality: PresentationGroupCallRequestedVideo.Quality) -> PresentationGroupCallRequestedVideo? {
-        guard let audioSsrc = self.ssrc else {
-            return nil
-        }
-        guard let presentationDescription = self.presentationDescription else {
-            return nil
-        }
-        guard let peer = self.peer else {
-            return nil
-        }
-        return PresentationGroupCallRequestedVideo(audioSsrc: audioSsrc, peerId: peer.id.id._internalGetInt64Value(), endpointId: presentationDescription.endpointId, ssrcGroups: presentationDescription.ssrcGroups.map { group in
-            PresentationGroupCallRequestedVideo.SsrcGroup(semantics: group.semantics, ssrcs: group.ssrcs)
-        }, minQuality: minQuality, maxQuality: maxQuality)
+        requestedVideoChannel(presentationDescription, minQuality: minQuality, maxQuality: maxQuality)
+    }
+
+    private func requestedVideoChannel(_ description: VideoDescription?, minQuality: PresentationGroupCallRequestedVideo.Quality, maxQuality: PresentationGroupCallRequestedVideo.Quality) -> PresentationGroupCallRequestedVideo? {
+        guard let ssrc, let description, let peer else { return nil }
+        return PresentationGroupCallRequestedVideo(
+            audioSsrc: ssrc,
+            peerId: peer.id.id._internalGetInt64Value(),
+            endpointId: description.endpointId,
+            ssrcGroups: description.ssrcGroups.map { .init(semantics: $0.semantics, ssrcs: $0.ssrcs) },
+            minQuality: minQuality,
+            maxQuality: maxQuality
+        )
     }
 }
-
 
 public final class PresentationCallVideoView {
     public enum Orientation {
@@ -99,11 +51,6 @@ public final class PresentationCallVideoView {
     
     public let holder: AnyObject
     public let view: NSView
-    public let setOnFirstFrameReceived: (((Float) -> Void)?) -> Void
-    
-    public let getOrientation: () -> Orientation
-    public let getAspect: () -> CGFloat
-    public let setOnOrientationUpdated: (((Orientation, CGFloat) -> Void)?) -> Void
     public let setVideoContentMode:(CALayerContentsGravity)->Void
     public let setOnIsMirroredUpdated: (((Bool) -> Void)?) -> Void
     public let setIsPaused: (Bool) -> Void
@@ -112,21 +59,17 @@ public final class PresentationCallVideoView {
     public init(
         holder: AnyObject,
         view: NSView,
-        setOnFirstFrameReceived: @escaping (((Float) -> Void)?) -> Void,
-        getOrientation: @escaping () -> Orientation,
-        getAspect: @escaping () -> CGFloat,
+        setOnFirstFrameReceived _: @escaping (((Float) -> Void)?) -> Void,
+        getOrientation _: @escaping () -> Orientation,
+        getAspect _: @escaping () -> CGFloat,
         setVideoContentMode:@escaping(CALayerContentsGravity)->Void,
-        setOnOrientationUpdated: @escaping (((Orientation, CGFloat) -> Void)?) -> Void,
+        setOnOrientationUpdated _: @escaping (((Orientation, CGFloat) -> Void)?) -> Void,
         setOnIsMirroredUpdated: @escaping (((Bool) -> Void)?) -> Void,
         setIsPaused: @escaping(Bool)->Void,
         renderToSize: @escaping(NSSize, Bool) -> Void
     ) {
         self.holder = holder
         self.view = view
-        self.setOnFirstFrameReceived = setOnFirstFrameReceived
-        self.getOrientation = getOrientation
-        self.getAspect = getAspect
-        self.setOnOrientationUpdated = setOnOrientationUpdated
         self.setOnIsMirroredUpdated = setOnIsMirroredUpdated
         self.setVideoContentMode = setVideoContentMode
         self.setIsPaused = setIsPaused
@@ -134,30 +77,13 @@ public final class PresentationCallVideoView {
     }
 }
 
-
 public struct PresentationGroupCallSummaryState: Equatable {
     public var info: GroupCallInfo?
     public var participantCount: Int
     public var callState: PresentationGroupCallState
     public var topParticipants: [GroupCallParticipantsContext.Participant]
     public var activeSpeakers: Set<PeerId>
-    public init(
-        info: GroupCallInfo?,
-        participantCount: Int,
-        callState: PresentationGroupCallState,
-        topParticipants: [GroupCallParticipantsContext.Participant],
-        activeSpeakers: Set<PeerId>
-    ) {
-        self.info = info
-        self.participantCount = participantCount
-        self.callState = callState
-        self.topParticipants = topParticipants
-        self.activeSpeakers = activeSpeakers
-    }
 }
-
-
-
 
 public enum PresentationGroupCallMuteAction: Equatable {
     case muted(isPushToTalkActive: Bool)
@@ -176,26 +102,14 @@ public enum PresentationGroupCallMuteAction: Equatable {
 
 public struct VideoSources : ValueEquatable {
     public func isValueEqual(to rhs: VideoSources) -> Bool {
-        if let lhsVideo = self.video, let rhsVideo = rhs.video {
-            if !lhsVideo.isEqual(rhsVideo) {
-                return false
-            }
-        } else if (self.video != nil) != (rhs.video != nil) {
-            return false
-        }
-        if let lhsScreencast = self.screencast, let rhsScreencast = rhs.screencast {
-            if !lhsScreencast.isEqual(rhsScreencast) {
-                return false
-            }
-        } else if (self.screencast != nil) != (rhs.screencast != nil) {
-            return false
-        }
-        if self.failed != rhs.failed {
-            return false
-        }
-        return true
+        Self.sourcesEqual(video, rhs.video) && Self.sourcesEqual(screencast, rhs.screencast) && failed == rhs.failed
     }
-    
+
+    private static func sourcesEqual(_ lhs: VideoSourceMac?, _ rhs: VideoSourceMac?) -> Bool {
+        guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+        return lhs.isEqual(rhs)
+    }
+
     public var video: VideoSourceMac? = nil
     public var screencast: VideoSourceMac? = nil
     
@@ -222,15 +136,6 @@ public struct PresentationGroupCallState: Equatable {
         case muted
     }
     
-    public struct ScheduleState : Equatable {
-        public var date: Int32
-        public var subscribed: Bool
-        public init(date: Int32, subscribed: Bool) {
-            self.date = date
-            self.subscribed = subscribed
-        }
-    }
-    
     public var myPeerId: PeerId
     public var networkState: NetworkState
     public var canManageCall: Bool
@@ -255,90 +160,13 @@ public struct PresentationGroupCallState: Equatable {
     public var presentationEndpointId: String?
     
     public var sources: VideoSources = .init()
-
-    
-    public init(
-        myPeerId: PeerId,
-        networkState: NetworkState,
-        canManageCall: Bool,
-        adminIds: Set<PeerId>,
-        muteState: GroupCallParticipantsContext.Participant.MuteState?,
-        defaultParticipantMuteState: DefaultParticipantMuteState?,
-        messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?,
-        recordingStartTimestamp: Int32?,
-        title: String?,
-        raisedHand: Bool,
-        scheduleTimestamp: Int32?,
-        subscribedToScheduled: Bool,
-        isVideoEnabled: Bool,
-        isStream: Bool,
-        isChannel: Bool,
-        isConference: Bool,
-        sendAs: [SendAsPeer],
-        defaultSendAs: PeerId?,
-        sendPaidMessageStars: Int64?
-    ) {
-        self.myPeerId = myPeerId
-        self.networkState = networkState
-        self.canManageCall = canManageCall
-        self.adminIds = adminIds
-        self.muteState = muteState
-        self.defaultParticipantMuteState = defaultParticipantMuteState
-        self.messagesEnabled = messagesEnabled
-        self.recordingStartTimestamp = recordingStartTimestamp
-        self.title = title
-        self.raisedHand = raisedHand
-        self.scheduleTimestamp = scheduleTimestamp
-        self.subscribedToScheduled = subscribedToScheduled
-        self.isVideoEnabled = isVideoEnabled
-        self.isStream = isStream
-        self.isChannel = isChannel
-        self.isConference = isConference
-        self.sendAs = sendAs
-        self.defaultSendAs = defaultSendAs
-        self.sendPaidMessageStars = sendPaidMessageStars
-    }
-    
-    public var scheduleState: ScheduleState? {
-        if let scheduleTimestamp = scheduleTimestamp {
-            return .init(date: scheduleTimestamp, subscribed: subscribedToScheduled)
-        } else {
-            return nil
-        }
-    }
 }
-public final class PresentationGroupCallMemberEvent {
-    public let peer: Peer
-    public let joined: Bool
-    
-    public init(peer: Peer, joined: Bool) {
-        self.peer = peer
-        self.joined = joined
-    }
-}
-
-
-
-
 public struct PresentationGroupCallMembers: Equatable {
     public var participants: [GroupCallParticipantsContext.Participant]
     public var speakingParticipants: Set<PeerId>
     public var totalCount: Int
     public var loadMoreToken: String?
-    
-    public init(
-        participants: [GroupCallParticipantsContext.Participant],
-        speakingParticipants: Set<PeerId>,
-        totalCount: Int,
-        loadMoreToken: String?
-    ) {
-        self.participants = participants
-        self.speakingParticipants = speakingParticipants
-        self.totalCount = totalCount
-        self.loadMoreToken = loadMoreToken
-    }
 }
-
 
 public enum GroupCallVideoMode {
     case video
@@ -356,7 +184,6 @@ public protocol PresentationGroupCall : AnyObject {
     var internalId: CallSessionInternalId { get }
     var peerId: PeerId? { get }
     var peer: Peer? { get }
-    var joinAsPeerId: PeerId { get }
     var joinAsPeerIdValue:Signal<PeerId, NoError> { get }
     var canBeRemoved: Signal<Bool, NoError> { get }
     var state: Signal<PresentationGroupCallState, NoError> { get }
@@ -369,7 +196,6 @@ public protocol PresentationGroupCall : AnyObject {
     var summaryState: Signal<PresentationGroupCallSummaryState?, NoError> { get }
     var callInfo: Signal<GroupCallInfo?, NoError> { get }
     var stateVersion: Signal<Int, NoError> { get }
-    var isSpeaking: Signal<Bool, NoError> { get }
         
     var callId: Int64? { get }
     
@@ -383,7 +209,6 @@ public protocol PresentationGroupCall : AnyObject {
     
     var messagesState: Signal<GroupCallMessagesContext.State, NoError> { get }
 
-//    var activeCall: CachedChannelData.ActiveCall? { get }
     var inviteLinks:Signal<GroupCallInviteLinks?, NoError> { get }
 
     var permissions:(PresentationGroupCallMuteAction, @escaping(Bool)->Void)->Void { get set }
@@ -408,10 +233,8 @@ public protocol PresentationGroupCall : AnyObject {
     func setRequestedVideoList(items: [PresentationGroupCallRequestedVideo])
     func setSuspendVideoChannelRequests(_ value: Bool)
     func makeVideoView(endpointId: String, videoMode: GroupCallVideoMode, completion: @escaping (PresentationCallVideoView?) -> Void)
-    func requestVideo(deviceId: OngoingCallVideoCapturer, source: VideoSourceMac)
     func requestVideo(deviceId: String, source: VideoSourceMac)
     func disableVideo()
-    func requestScreencast(deviceId: OngoingCallVideoCapturer, source: VideoSourceMac)
     func requestScreencast(deviceId: String, source: VideoSourceMac)
     func disableScreencast()
     
@@ -432,8 +255,6 @@ public protocol PresentationGroupCall : AnyObject {
     func updateMessagesEnabled(isEnabled: Bool)
     func setDefaultSendAs(_ peerId: PeerId?)
 }
-
-
 
 public struct PresentationGroupCallInvitedPeer: Equatable {
     public enum State {

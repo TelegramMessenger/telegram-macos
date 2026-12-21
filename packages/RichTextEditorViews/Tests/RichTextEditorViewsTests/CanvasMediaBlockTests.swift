@@ -1,241 +1,241 @@
-#if canImport(AppKit)
 import AppKit
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
-private final class FlippedContainer: NSView { override var isFlipped: Bool { true } }
-
-/// Phase 1 (package side) of media attachments: inserting a media block, the interactive host overlay's
-/// pass-through hit-testing, and the host-view sync (realize/pool by id, learn the view's height back
-/// into the box, remove on deletion).
-@available(macOS 12, *)
 final class CanvasMediaBlockTests: AppKitTestCase {
-
-    private func seeded() -> (DocumentCanvasView, NSWindow) {
-        let v = DocumentCanvasView()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "hello")]))], width: 400)
+    private func seeded() -> (DocumentCanvasSession, NSWindow) {
+        let v = DocumentCanvasSession()
+        v.setBlocks([para("p", "hello")], width: 400)
         let win = hostInWindow(v)
         v.layoutSubtreeIfNeeded()
         return (v, win)
     }
 
-    private func mediaBoxes(_ v: DocumentCanvasView) -> [MediaBlockBox] { v.boxes.compactMap { $0 as? MediaBlockBox } }
-
-    private func pressReturn(_ v: DocumentCanvasView, shift: Bool, in win: NSWindow) {
-        let flags: NSEvent.ModifierFlags = shift ? [.shift] : []
-        let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
-            timestamp: 0, windowNumber: win.windowNumber, context: nil,
-            characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
-        v.keyDown(with: e)
-    }
-
-    func test_videoKind_routesToHostedMediaBox_notImage() throws {
-        XCTAssertEqual(RichTextEditorViews.MediaKind(rawValue: "video"), RichTextEditorViews.MediaKind.video, "the host inserts video via the \"video\" kind string")
-        let v = DocumentCanvasView()
-        v.setModelBlocks([
-            .media(MediaBlock(id: BlockID("v"), kind: .video, mediaID: "vid")),
-            .media(MediaBlock(id: BlockID("i"), kind: .image, mediaID: "img", naturalSize: Size2D(width: 10, height: 10))),
-        ], width: 400)
-        let videoBox = try XCTUnwrap(v.boxes[0] as? MediaBlockBox)
-        let imageBox = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
-        XCTAssertEqual(videoBox.kind, .video)
-        XCTAssertEqual(imageBox.kind, .image)
-    }
-
-    func test_videoBleedsFullWidth_otherMediaDont() {
-        func box(_ kind: RichTextEditorViews.MediaKind) -> MediaBlockBox {
-            MediaBlockBox(media: RichTextEditorViews.MediaBlock(id: BlockID("m"), kind: kind, mediaID: "x"),
-                          mapper: AttributedStringMapper(), width: 300)
+    private func modelCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320) -> DocumentCanvasSession {
+        let v = DocumentCanvasSession()
+        v.mediaGroupMosaic = { ids, w in
+            ids.enumerated().map { i, _ in CGRect(x: CGFloat(i % 2) * w / 2, y: CGFloat(i / 2) * 100, width: w / 2, height: 100) }
         }
-        XCTAssertTrue(box(.video).mediaBleeds, "video fills the full bled width, like a photo")
-        XCTAssertTrue(box(.image).mediaBleeds)
-        XCTAssertFalse(box(.file).mediaBleeds)
-        XCTAssertFalse(box(.audio).mediaBleeds)
-        XCTAssertFalse(box(.map).mediaBleeds)
+        v.setModelBlocks(blocks, width: width)
+        v.frame = CGRect(x: 0, y: 0, width: width, height: 600); v.layoutSubtreeIfNeeded()
+        return v
     }
 
-    func test_insertMediaBlock_insertsImageKindAsMediaBlockBox() {
+    private func mediaBoxes(_ v: DocumentCanvasSession) -> [MediaBlockBox] { v.boxes.compactMap { $0 as? MediaBlockBox } }
+
+    func test_mediaKindsBleedTokenMathCaptionStyleAndModelRoundTrip() throws {
+        XCTAssertEqual(RichTextEditorViews.MediaKind(rawValue: "video"), .video)
+        for (kind, bleeds, controls) in [
+            (RichTextEditorViews.MediaKind.image, true, MediaControlsKind.singleImage),
+            (.video, true, .singleVideo),
+            (.file, false, nil),
+            (.audio, false, nil),
+            (.map, false, nil),
+        ] as [(RichTextEditorViews.MediaKind, Bool, MediaControlsKind?)] {
+            let box = MediaBlockBox(media: MediaBlock(id: BlockID("m"), kind: kind, mediaID: "x"), mapper: AttributedStringMapper(), width: 300)
+            XCTAssertEqual(box.mediaBleeds, bleeds)
+            XCTAssertEqual(box.mediaControlsKind, controls)
+        }
+
+        let captioned = MediaBlockBox(media: MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", displayWidth: 60, caption: [TextRun(text: "Cap")]), mapper: AttributedStringMapper(), width: 300)
+        captioned.nodeStart = 5
+        XCTAssertTrue((captioned.textLength, captioned.nodeSize, captioned.textStart) == (3, 8, 7))
+        let capAttrs = captioned.caption.attributedString.attributes(at: 0, effectiveRange: nil)
+        XCTAssertEqual((capAttrs[.paragraphStyle] as? NSParagraphStyle)?.alignment, .left)
+        XCTAssertEqual((capAttrs[.font] as? NSFont)?.pointSize ?? 0, 12, accuracy: 0.5)
+        XCTAssertEqual(capAttrs[.foregroundColor] as? NSColor, EditorAppearance.default.secondaryForeground)
+
+        let emptyBox = MediaBlockBox(media: MediaBlock(id: BlockID("m"), kind: .file, mediaID: "x"), mapper: AttributedStringMapper(), width: 300)
+        XCTAssertEqual(emptyBox.nodeSize, 5)
+        XCTAssertEqual(emptyBox.mediaAreaHeight, MediaBlockBox.placeholderHeight, accuracy: 0.5)
+        XCTAssertGreaterThan(emptyBox.height - (MediaBlockBox.verticalInset * 2 + emptyBox.mediaAreaHeight + MediaBlockBox.captionGap), 12)
+
+        var sized = MediaBlock(id: BlockID("m"), kind: .map, mediaID: "x"); sized.height = 120
+        XCTAssertEqual(MediaBlockBox(media: sized, mapper: AttributedStringMapper(), width: 300).mediaAreaHeight, 120, accuracy: 0.5)
+
+        let v = modelCanvas([
+            .core(para("a", "Above")),
+            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", displayWidth: 60, caption: [TextRun(text: "Cap")])),
+            .core(para("b", "Below")),
+        ], width: 300)
+        let img = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
+        XCTAssertEqual(img.displayWidth ?? 0, 60, accuracy: 0.5)
+        XCTAssertEqual(v.currentBlocks().count, 2)
+        XCTAssertEqual(v.currentModelBlocks().count, 3)
+
+        let doc = Document(blocks: [
+            para("a", "Above"),
+            .media(MediaBlock(id: BlockID("img"), mediaID: "x", naturalSize: Size2D(width: 100, height: 60), caption: [TextRun(text: "Cap")])),
+            para("b", "Below"),
+        ])
+        let tree = DocumentTree.build(from: doc)
+        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(doc))
+        XCTAssertEqual(img.textStart, PositionResolver.globalPosition(of: .caption(BlockID("img")), offset: 0, in: tree))
+
+        let snap = v.currentModelBlocks()
+        v.setModelBlocks([.core(para("z", "x"))], width: 300); XCTAssertEqual(v.boxes.count, 1)
+        v.setModelBlocks(snap, width: 300); XCTAssertEqual(v.boxes.count, 3); XCTAssertTrue(v.boxes[1] is MediaBlockBox)
+    }
+
+    func test_insertCaptionTypingPlaceholderClickToggleBackspaceAndUndo() throws {
         let (v, _) = seeded()
-        v.setCaret(global: v.boxes[0].textStart)
-        v.insertMediaBlock(kind: .image, mediaID: "x")
+        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
+        let um = withUndo(v) { v.insertMediaBlock(kind: .file, mediaID: "m1") }
         XCTAssertEqual(mediaBoxes(v).count, 1)
-        XCTAssertEqual(mediaBoxes(v).first?.kind, .image)
-        XCTAssertEqual(mediaBoxes(v).first?.mediaID, "x")
-    }
+        let media = try XCTUnwrap(mediaBoxes(v).first)
+        XCTAssertEqual(v.head, media.textStart)
+        XCTAssertTrue(v.placeholderDraws().contains { $0.text == "Add caption…" })
+        v.commitText("hi")
+        XCTAssertFalse(v.placeholderDraws().contains { $0.text == "Add caption…" })
+        XCTAssertEqual(media.caption.length, 2)
+        guard case .media(let m) = media.currentModelBlock() else { return XCTFail() }
+        XCTAssertEqual(m.caption.map(\.text).joined(), "hi")
 
-    func test_clickSelectsMedia_thenBackspaceDeletesIt() {
-        let (v, _) = seeded()
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-        v.insertMediaBlock(kind: .file, mediaID: "m1")
-        let media = mediaBoxes(v).first!
-        v.selectMediaBlock(id: media.id)                                   // simulate a click on the media
-        XCTAssertEqual(v.mediaBoxesInSelection().map { $0.id }, [media.id], "clicking selects (highlights) the media block")
-        XCTAssertNotNil(v.soleSelectedMediaBlock(), "it's a sole-media selection")
+        v.setCaret(global: media.textStart); v.setSelectionHead(global: media.textStart + 2)
+        XCTAssertTrue(v.mediaBoxesInSelection(of: MediaBlockBox.self).isEmpty)
+
+        v.selectMediaBlock(id: media.id)
+        XCTAssertEqual(v.soleSelectedMedia(of: MediaBlockBox.self)?.id, media.id)
+        v.selectMediaBlock(id: media.id)
+        XCTAssertNil(v.soleSelectedMedia(of: MediaBlockBox.self))
+        v.selectMediaBlock(id: media.id)
         v.performDeleteBackward()
-        XCTAssertEqual(mediaBoxes(v).count, 0, "Backspace removes the click-selected media block")
-    }
+        XCTAssertTrue(mediaBoxes(v).isEmpty)
+        um.undo()
+        XCTAssertEqual(mediaBoxes(v).first?.mediaID, "m1")
 
-    func test_clickMediaTwice_togglesSelectionOff() {
-        let (v, _) = seeded()
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-        v.insertMediaBlock(kind: .file, mediaID: "m1")
-        let media = mediaBoxes(v).first!
-        v.selectMediaBlock(id: media.id)
-        XCTAssertNotNil(v.soleSelectedMediaBlock(), "first click selects")
-        v.selectMediaBlock(id: media.id)
-        XCTAssertNil(v.soleSelectedMediaBlock(), "second click deselects (toggle)")
-        v.selectMediaBlock(id: media.id)
-        XCTAssertNotNil(v.soleSelectedMediaBlock(), "third click re-selects")
+        let (v2, _) = seeded()
+        v2.setCaret(global: v2.boxes[0].textStart + v2.boxes[0].textLength)
+        let um2 = withUndo(v2) { v2.insertMediaBlock(kind: .file, mediaID: "m2") }
+        um2.beginUndoGrouping(); v2.performDeleteBackward(); um2.endUndoGrouping()
+        XCTAssertTrue(mediaBoxes(v2).isEmpty)
+        um2.undo()
+        XCTAssertEqual(mediaBoxes(v2).first?.mediaID, "m2")
+        v2.setCaret(global: mediaBoxes(v2)[0].nodeStart)
+        v2.performDeleteBackward()
+        XCTAssertTrue(mediaBoxes(v2).isEmpty)
     }
 
     func test_shiftEnterInMediaCaption_exitsIntoNewParagraph() {
         let (v, win) = seeded()
         v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-        v.insertMediaBlock(kind: .file, mediaID: "m1")                     // caret in the media caption
+        v.insertMediaBlock(kind: .file, mediaID: "m1")
         let mediaIdx = v.boxes.firstIndex { $0 is MediaBlockBox }!
         pressReturn(v, shift: true, in: win)
-        XCTAssertTrue(v.boxes[mediaIdx + 1] is BlockBox, "Shift+Enter inserts a body paragraph after the media")
-        XCTAssertEqual(v.head, v.boxes[mediaIdx + 1].textStart, "caret exits the caption into that paragraph")
+        XCTAssertTrue(v.boxes[mediaIdx + 1] is BlockBox)
+        XCTAssertEqual(v.head, v.boxes[mediaIdx + 1].textStart)
     }
 
-    func test_selectAllCoversLeadingMedia_andDeleteClearsEverything() {
-        let v = DocumentCanvasView()
-        v.setModelBlocks([
-            .media(MediaBlock(id: BlockID("m"), kind: .map, mediaID: "x")),                      // leading media
-            .core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "hello")]))),
-            .media(MediaBlock(id: BlockID("f"), kind: .file, mediaID: "y")),
-            .core(.paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "bye")]))),
-        ], width: 400)
-        v.selectAllText()
-        let selected = Set(v.mediaBoxesInSelection().map { $0.id })
-        XCTAssertTrue(selected.contains(BlockID("m")), "select-all covers the LEADING media block")
-        XCTAssertTrue(selected.contains(BlockID("f")), "select-all covers the other media block")
+    func test_selectionGeometryCaretHitTestOverlaysAndHostViewSync() throws {
+        let v = modelCanvas([
+            .core(para("a", "Above")),
+            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Caption")])),
+            .core(para("b", "Below")),
+        ], width: 300)
+        let img = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
+        let rects = v.selectionRects(globalFrom: v.boxes[0].textStart + 2, globalTo: v.boxes[2].textStart + 2)
+        for box in v.boxes { XCTAssertTrue(rects.contains { box.frame.intersects($0) }) }
+        XCTAssertGreaterThan(v.caretRect(forGlobal: img.textStart).minY, img.mediaAreaFrame.minY)
+        let gapCaret = v.caretRect(forGlobal: img.nodeStart)
+        XCTAssertEqual(gapCaret.minX, img.mediaOrigin.x, accuracy: 0.5)
+        XCTAssertEqual(gapCaret.height, img.mediaAreaHeight, accuracy: 0.5)
+        let hit = try XCTUnwrap(v.mediaContext(atCanvasPoint: CGPoint(x: img.mediaAreaFrame.midX, y: img.mediaAreaFrame.midY)))
+        XCTAssertTrue((hit.blockID, hit.kind) == (img.id.rawValue, "image"))
+        XCTAssertNil(v.mediaContext(atCanvasPoint: CGPoint(x: img.mediaAreaFrame.midX, y: img.textOrigin.y + 1)))
 
-        v.performDeleteBackward()
-        XCTAssertEqual(mediaBoxes(v).count, 0, "select-all + delete removes every media block")
-        XCTAssertEqual(v.currentBlocks().count, 1, "the document collapses to a single (empty) paragraph")
-        XCTAssertEqual(v.currentBlocks().first.flatMap { if case .paragraph(let p) = $0 { return p.runs.count } else { return nil } }, 0,
-                       "and that paragraph is empty")
-    }
-
-    func test_emptyCaption_reservesALine() {
-        let box = MediaBlockBox(media: MediaBlock(id: BlockID("m"), kind: .file, mediaID: "x"), mapper: AttributedStringMapper(), width: 300)
-        let belowMedia = box.height - (MediaBlockBox.verticalInset * 2 + box.mediaAreaHeight + MediaBlockBox.captionGap)
-        XCTAssertGreaterThan(belowMedia, 12, "an empty caption still reserves ~a line so the 'Add caption…' placeholder doesn't overflow")
-    }
-
-    func test_insertMediaBlock_addsBoxAndLandsCaretInCaption() {
-        let (v, _) = seeded()
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)   // end of "hello"
-        v.insertMediaBlock(kind: .file, mediaID: "m1")
-        XCTAssertEqual(mediaBoxes(v).count, 1, "a media block was inserted")
-        XCTAssertEqual(v.head, mediaBoxes(v).first!.textStart, "caret lands in the media's caption")
-        XCTAssertNotNil(v.leafRegion(containingGlobal: v.head), "the caption is an editable text region")
-    }
-
-    func test_emptyMediaCaption_showsAddCaptionPlaceholder() {
-        let (v, _) = seeded()
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-        v.insertMediaBlock(kind: .file, mediaID: "m1")
-        XCTAssertTrue(v.placeholderDraws().contains { $0.text == "Add caption…" }, "an empty media caption shows the placeholder")
-        v.commitText("x")
-        XCTAssertFalse(v.placeholderDraws().contains { $0.text == "Add caption…" }, "typing a caption hides the placeholder")
-    }
-
-    func test_canTypeIntoMediaCaption() {
-        let (v, _) = seeded()
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-        v.insertMediaBlock(kind: .file, mediaID: "m1")                     // caret in the caption
-        v.commitText("hi")
-        let media = mediaBoxes(v).first!
-        XCTAssertEqual(media.caption.length, 2, "typed text goes into the media caption")
-        guard case .media(let m) = media.currentModelBlock() else { return XCTFail() }
-        XCTAssertEqual(m.caption.map { $0.text }.joined(), "hi", "the caption round-trips into the model")
-    }
-
-    func test_interactiveOverlay_hitsMediaButPassesEmptyAreasThrough() {
-        let host = FlippedContainer(frame: NSMakeRect(0, 0, 200, 200))
-        let overlay = InteractiveMediaOverlayView(frame: NSMakeRect(0, 0, 200, 200))
-        host.addSubview(overlay)
-        let media = NSView(frame: NSMakeRect(10, 10, 50, 50))
-        overlay.addSubview(media)
-        XCTAssertEqual(overlay.hitTest(NSMakePoint(20, 20)), media, "a hit inside a media view reaches it")
-        XCTAssertNil(overlay.hitTest(NSMakePoint(120, 120)), "an empty area passes through (nil), so text editing still works")
-    }
-
-    func test_backspaceAtMediaCaptionStart_deletesIt_andUndoRestores() {
-        let (v, _) = seeded()
-        let um = UndoManager(); um.groupsByEvent = false; v.undoManagerOverride = um
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)   // end of "hello"
-        um.beginUndoGrouping(); v.insertMediaBlock(kind: .file, mediaID: "m1"); um.endUndoGrouping()
-        XCTAssertEqual(mediaBoxes(v).count, 1)
-        XCTAssertEqual(v.head, mediaBoxes(v).first!.textStart, "caret is at the empty caption start")
-
-        um.beginUndoGrouping(); v.performDeleteBackward(); um.endUndoGrouping()  // backspace at empty-caption start
-        XCTAssertEqual(mediaBoxes(v).count, 0, "backspace at the empty caption start deletes the media block")
-
-        um.undo()
-        XCTAssertEqual(mediaBoxes(v).count, 1, "undo restores the media block")
-        XCTAssertEqual(mediaBoxes(v).first?.mediaID, "m1", "the restored block keeps its mediaID")
-    }
-
-    func test_backspaceOnMediaAtom_deletesIt() {
-        let (v, _) = seeded()
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-        v.insertMediaBlock(kind: .map, mediaID: "m2")
-        let media = mediaBoxes(v).first!
-        v.setCaret(global: media.nodeStart)                                // caret resolves onto the atom
-        v.performDeleteBackward()
-        XCTAssertEqual(mediaBoxes(v).count, 0, "backspace with the caret on the media atom deletes it")
-    }
-
-    func test_selectionCoveringMedia_marksItSelected_andDeleteRemovesIt() {
-        // [hello, media, world] — select from inside "hello" across the media into "world".
-        let v = DocumentCanvasView()
-        v.setModelBlocks([
-            .core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "hello")]))),
-            .media(MediaBlock(id: BlockID("m"), kind: .file, mediaID: "x")),
-            .core(.paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "world")]))),
-        ], width: 400)
-        let media = mediaBoxes(v).first!
-        v.setCaret(global: v.boxes[0].textStart + 2)                       // anchor inside "hello"
-        v.setSelectionHead(global: v.boxes[2].textStart + 2)               // head inside "world", across the media
-        XCTAssertEqual(v.mediaBoxesInSelection().map { $0.id }, [media.id], "the spanned media is part of the selection")
-
+        v.setCaret(global: v.boxes[0].textStart + 2); v.setSelectionHead(global: v.boxes[2].textStart + 2)
+        XCTAssertEqual(v.mediaBoxesInSelection(of: MediaBlockBox.self).map(\.id), [img.id])
         v.applySelectionReplace(globalFrom: v.selFrom, globalTo: v.selTo, text: "")
-        XCTAssertEqual(mediaBoxes(v).count, 0, "deleting a selection that spans a media block removes it")
+        XCTAssertTrue(mediaBoxes(v).isEmpty)
+
+        let vAll = modelCanvas([
+            .media(MediaBlock(id: BlockID("m"), kind: .map, mediaID: "x")),
+            .core(para("a", "hello")),
+            .media(MediaBlock(id: BlockID("f"), kind: .file, mediaID: "y")),
+            .core(para("b", "bye")),
+        ], width: 400)
+        vAll.selectAllText()
+        XCTAssertEqual(Set(vAll.mediaBoxesInSelection(of: MediaBlockBox.self).map(\.id)), [BlockID("m"), BlockID("f")])
+        vAll.performDeleteBackward()
+        XCTAssertTrue(mediaBoxes(vAll).isEmpty)
+        XCTAssertEqual(vAll.currentBlocks().count, 1)
+
+        for start in [2, 5] {
+            let vSole = modelCanvas([
+                .core(para("a", "hello")),
+                .media(MediaBlock(id: BlockID("m"), kind: .file, mediaID: "x", caption: [TextRun(text: "cap")])),
+                .mediaGroup(MediaGroupBlock(id: BlockID("g"), kind: .slideshow, mediaIDs: ["g1", "g2"], caption: [TextRun(text: "cap")])),
+            ], width: 400)
+            for target in [vSole.boxes[1], vSole.boxes[2]] {
+                vSole.setCaret(global: target === vSole.boxes[1] ? vSole.boxes[0].textStart + start : target.nodeStart - 1)
+                vSole.setSelectionHead(global: target.textStart)
+                XCTAssertNil(vSole.soleSelectedMedia(of: MediaBlockBox.self))
+                XCTAssertNil(vSole.soleSelectedMedia(of: MediaGroupBlockBox.self))
+                vSole.setCaret(global: target.nodeStart); vSole.setSelectionHead(global: target.textStart)
+                XCTAssertTrue(vSole.soleSelectedMedia(of: MediaBlockBox.self) === target || vSole.soleSelectedMedia(of: MediaGroupBlockBox.self) === target)
+            }
+        }
+
+        let (host, _) = seeded()
+        host.frame = NSMakeRect(0, 0, 200, 200)
+        let child = NSView(frame: NSMakeRect(10, 10, 50, 50))
+        for overlay in [host.emojiOverlay, host.spoilerOverlay] {
+            overlay.addSubview(child); XCTAssertTrue(overlay.isFlipped); XCTAssertNil(overlay.hitTest(NSMakePoint(20, 20)))
+        }
+        let surface = host.ensureMediaSelectionSurface(); surface.addNative(child)
+        XCTAssertEqual(surface.view.hitTest(NSMakePoint(20, 20)), child)
+        XCTAssertNil(surface.view.hitTest(NSMakePoint(120, 120)))
+
+        let (vh, _) = seeded()
+        vh.mediaBlockViewProvider = hostedBlocks { _, _, _, w in NSView(frame: NSMakeRect(0, 0, w, 80)) }
+        vh.setCaret(global: vh.boxes[0].textStart + vh.boxes[0].textLength)
+        vh.insertMediaBlock(kind: .file, mediaID: "m1"); vh.layoutSubtreeIfNeeded()
+        XCTAssertEqual(vh.mediaBlockViews.count, 1)
+        XCTAssertEqual(mediaBoxes(vh).first?.hostHeight, 80)
+        vh.setBlocks([para("q", "bye")], width: 400); vh.layoutSubtreeIfNeeded()
+        XCTAssertTrue(vh.mediaBlockViews.isEmpty && vh.mediaBlockHost.subviews.isEmpty)
     }
 
-    func test_selectionInsideCaptionOnly_doesNotMarkMediaSelected() {
-        let (v, _) = seeded()
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-        v.insertMediaBlock(kind: .file, mediaID: "m1")
-        v.commitText("cap")                                                // caption = "cap", caret after it
-        let media = mediaBoxes(v).first!
-        v.setCaret(global: media.textStart)                                // caption start
-        v.setSelectionHead(global: media.textStart + 3)                    // select the caption text only
-        XCTAssertTrue(v.mediaBoxesInSelection().isEmpty, "selecting only caption text does not select the media area")
-    }
+    func test_mediaControlsAreaFramesHeightCapsSubpixelReuseAndLifecycle() throws {
+        let vc = modelCanvas([.mediaGroup(MediaGroupBlock(id: BlockID("c"), kind: .collage, mediaIDs: ["a", "b"]))])
+        let cg = vc.boxes[0] as! MediaControlsProviding
+        XCTAssertEqual(cg.mediaControlsKind, .collage)
+        XCTAssertEqual(cg.mediaTileFrames().count, 2)
+        XCTAssertLessThan(cg.mediaAreaFrame.maxY, vc.boxes[0].textOrigin.y)
+        var builds = 0
+        vc.mediaControlsProvider = hostedControls { _ in builds += 1; return NSView() }
+        vc.layoutSubtreeIfNeeded()
+        XCTAssertEqual(vc.mediaControlsViews["c"]?.view.frame, cg.mediaAreaFrame)
+        XCTAssertEqual(builds, 1)
+        vc.setMediaGroupKind(groupID: BlockID("c"), kind: .slideshow); vc.layoutSubtreeIfNeeded()
+        XCTAssertEqual(builds, 2)
+        let sg = vc.boxes[0] as! MediaGroupBlockBox
+        XCTAssertEqual(sg.mediaControlsKind, .slider)
+        XCTAssertEqual(sg.mediaTileFrames(), [sg.mediaAreaFrame])
+        sg.hostHeight = 600
+        XCTAssertEqual(sg.mediaAreaHeight, CanvasMetrics.maxMediaHeight, accuracy: 0.5)
+        vc.removeMediaBlock(id: BlockID("c")); vc.layoutSubtreeIfNeeded()
+        XCTAssertNil(vc.mediaControlsViews["c"])
 
-    func test_syncRealizesHostView_learnsHeight_andRemovesOnDeletion() {
-        let (v, _) = seeded()
-        v.mediaBlockViewProvider = { _, _, _, width in NSView(frame: NSMakeRect(0, 0, width, 80)) }
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-        v.insertMediaBlock(kind: .file, mediaID: "m1")
-        v.layoutSubtreeIfNeeded()
+        let vv = modelCanvas([.media(MediaBlock(id: BlockID("v"), kind: .video, mediaID: "asset"))], width: 320)
+        let vb = try XCTUnwrap(vv.boxes[0] as? MediaBlockBox)
+        XCTAssertEqual(vb.mediaAreaFrame.minX, vb.frame.minX - CanvasMetrics.pageMargin, accuracy: 0.5)
+        XCTAssertEqual(vb.mediaAreaFrame.width, vb.layoutWidth + CanvasMetrics.pageMargin * 2, accuracy: 0.5)
+        XCTAssertEqual(vb.mediaTileFrames(), [vb.mediaAreaFrame])
+        vb.hostHeight = 500; XCTAssertEqual(vb.mediaAreaHeight, CanvasMetrics.maxMediaHeight, accuracy: 0.5)
+        vb.hostHeight = 120; XCTAssertEqual(vb.mediaAreaHeight, 120, accuracy: 0.5)
+        var heights: [CGFloat] = []
+        vv.mediaControlsProvider = hostedControls { heights.append($0.areaSize.height); return NSView() }
+        for h in [CGFloat(80.1), 80.8, 81.0] {
+            vb.hostHeight = h; vv.syncMediaControlsViews()
+            XCTAssertEqual(vv.mediaControlsViews["v"]?.view.frame.height, h)
+        }
+        XCTAssertEqual(heights, [80.1, 81.0])
 
-        XCTAssertEqual(v.mediaBlockViews.count, 1, "the provider's view is realized and pooled")
-        XCTAssertTrue(v.mediaBlockViews.values.allSatisfy { $0.view.superview === v.mediaBlockHost },
-                      "the media view is hosted in the interactive overlay (+ its click/selection overlay)")
-        XCTAssertEqual(mediaBoxes(v).first?.hostHeight, 80, "the box learns the host view's height")
-
-        // Replace the document with one that has no media block → the host view is torn down.
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("q"), runs: [TextRun(text: "bye")]))], width: 400)
-        v.layoutSubtreeIfNeeded()
-        XCTAssertTrue(v.mediaBlockViews.isEmpty, "removing the block removes its host view")
-        XCTAssertTrue(v.mediaBlockHost.subviews.isEmpty)
+        let vf = modelCanvas([.media(MediaBlock(id: BlockID("f"), kind: .file, mediaID: "m"))])
+        vf.mediaControlsProvider = hostedControls { _ in NSView() }; vf.layoutSubtreeIfNeeded()
+        XCTAssertNil(vf.mediaControlsViews["f"])
     }
 }
-#endif

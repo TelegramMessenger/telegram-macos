@@ -1,0 +1,183 @@
+test "The editor menu on plain text without a selection offers paste, select all and the format submenu" {
+    handle("editorMenu", args: [["selection": false, "formula": false, "codeBlock": false, "inlineButton": false, "media": nil, "table": nil]])
+    expect(state("items") == [
+        ["title": "Paste", "glyph": "menu_paste", "id": "paste"],
+        ["title": "Select All", "glyph": "menu_select_all", "id": "selectAll"],
+        ["title": "Format", "glyph": "menu_text", "items": [
+            ["title": "Bold", "glyph": "menu_bold", "id": "bold"],
+            ["title": "Italic", "glyph": "menu_italic", "id": "italic"],
+            ["title": "Underline", "glyph": "menu_underline", "id": "underline"],
+            ["title": "Strikethrough", "glyph": "menu_strikethrough", "id": "strikethrough"],
+            ["title": "Link", "glyph": "menu_link", "id": "link"],
+            ["title": "Spoiler", "glyph": "menu_spoiler", "id": "spoiler"],
+            ["title": "Body", "glyph": "menu_text", "id": "body"],
+        ]],
+    ])
+}
+
+test "A selection adds cut and copy first, and a formula, a code block and an inline button follow after separators" {
+    handle("editorMenu", args: [["selection": true, "formula": true, "codeBlock": true, "inlineButton": true, "media": nil, "table": nil]])
+    expect(count(state("items")) == 11)
+    expect(state("items")[0] == ["title": "Cut", "glyph": "menu_cut", "id": "cut"])
+    expect(state("items")[1] == ["title": "Copy", "glyph": "menu_copy", "id": "copy"])
+    expect(state("items")[4].title == "Format")
+    expect(state("items")[5] == ["separator": true])
+    expect(state("items")[6] == ["title": "Edit Formula", "glyph": "Icon_RichEditor_Latex", "id": "editFormula"])
+    expect(state("items")[7] == ["separator": true])
+    expect(state("items")[8] == ["title": "Set Language…", "icon": "menu_edit", "id": "setLanguage"])
+    expect(state("items")[9] == ["separator": true])
+    expect(state("items")[10] == ["title": "Button", "glyph": "menu_add_button", "id": "inlineButton"])
+}
+
+test "A collage offers add media, show as slider and remove, without the format submenu" {
+    handle("editorMenu", args: [["selection": false, "formula": false, "codeBlock": false, "inlineButton": true, "media": ["kind": "collage"], "table": nil]])
+    expect(state("items") == [
+        ["title": "Paste", "glyph": "menu_paste", "id": "paste"],
+        ["title": "Select All", "glyph": "menu_select_all", "id": "selectAll"],
+        ["separator": true],
+        ["title": "Add Photo or Video", "icon": "menu_shared_media", "id": "addMedia"],
+        ["title": "Show as Slider", "id": "showAsSlider"],
+        ["title": "Remove", "glyph": "menu_delete_cell", "id": "removeMedia", "destructive": true],
+    ])
+}
+
+test "A slideshow offers show as collage and a file offers only remove" {
+    handle("editorMenu", args: [["selection": false, "formula": false, "codeBlock": false, "inlineButton": false, "media": ["kind": "slideshow"], "table": nil]])
+    expect(state("items")[4] == ["title": "Show as Collage", "id": "showAsCollage"])
+    handle("editorMenu", args: [["selection": false, "formula": false, "codeBlock": false, "inlineButton": false, "media": ["kind": "file"], "table": nil]])
+    expect(state("items") == [
+        ["title": "Paste", "glyph": "menu_paste", "id": "paste"],
+        ["title": "Select All", "glyph": "menu_select_all", "id": "selectAll"],
+        ["separator": true],
+        ["title": "Remove", "glyph": "menu_delete_cell", "id": "removeMedia", "destructive": true],
+    ])
+}
+
+test "The caret in a bordered table adds the table rows after the format submenu" {
+    handle("editorMenu", args: [["selection": false, "formula": false, "codeBlock": false, "inlineButton": true, "media": nil, "table": ["bordered": true, "compact": false]]])
+    expect(count(state("items")) == 21)
+    expect(state("items")[2].title == "Format")
+    expect(state("items")[3] == ["separator": true])
+    expect(state("items")[4] == ["title": "Insert Above", "glyph": "menu_add_above", "id": "insertAbove"])
+    expect(state("items")[16] == ["title": "Hide Borders", "id": "borders"])
+    expect(state("items")[17] == ["title": "Compact", "id": "compact"])
+    expect(state("items")[20] == ["title": "Delete Column", "glyph": "menu_delete_cell", "id": "deleteColumn", "destructive": true])
+}
+
+test "The toolbar table menu outside a table offers a locked insert table for a free user" {
+    handle("tableMenu", args: [["premium": false, "table": nil]])
+    expect(state("items") == [["title": "Insert Table", "glyph": "menu_table", "id": "insertTable", "lock": true]])
+}
+
+test "The toolbar table menu inside a compact borderless table lists the table actions" {
+    handle("tableMenu", args: [["premium": true, "table": ["bordered": false, "compact": true]]])
+    expect(state("items") == [
+        ["title": "Insert Above", "glyph": "menu_add_above", "id": "insertAbove"],
+        ["title": "Insert Below", "glyph": "menu_add_below", "id": "insertBelow"],
+        ["title": "Insert Left", "glyph": "menu_add_left", "id": "insertLeft"],
+        ["title": "Insert Right", "glyph": "menu_add_right", "id": "insertRight"],
+        ["separator": true],
+        ["title": "Highlight", "glyph": "menu_highlight", "id": "highlight"],
+        ["title": "Remove Highlight", "glyph": "menu_remove_highlight", "id": "removeHighlight"],
+        ["separator": true],
+        ["title": "Align Left", "glyph": "menu_align_left", "id": "alignLeft"],
+        ["title": "Align Center", "glyph": "menu_center_horizontal", "id": "alignCenter"],
+        ["title": "Align Right", "glyph": "menu_align_right", "id": "alignRight"],
+        ["separator": true],
+        ["title": "Show Borders", "id": "borders"],
+        ["title": "Normal Padding", "id": "compact"],
+        ["separator": true],
+        ["title": "Delete Row", "glyph": "menu_delete_cell", "id": "deleteRow", "destructive": true],
+        ["title": "Delete Column", "glyph": "menu_delete_cell", "id": "deleteColumn", "destructive": true],
+    ])
+}
+
+test "The format menu checks the current style and marks, and locks premium items for a free user" {
+    handle("formatMenu", args: [["premium": false, "style": "heading2", "bold": true, "italic": false, "underline": false, "strikethrough": false, "code": true, "spoiler": false, "inlineButton": true, "buttonRow": false]])
+    expect(state("items")[0].title == "Heading")
+    expect(state("items")[0].glyph == "menu_heading")
+    expect(state("items")[0].items[0] == ["spans": [["text": "Heading 1", "size": 16, "weight": "bold", "color": "text"]], "height": 28, "spansTop": 0, "title": "Heading 1", "glyph": "menu_heading_1", "id": "heading1", "checked": false, "lock": true])
+    expect(state("items")[0].items[1] == ["spans": [["text": "Heading 2", "size": 15, "weight": "bold", "color": "text"]], "height": 26, "spansTop": 0, "title": "Heading 2", "glyph": "menu_heading_2", "id": "heading2", "checked": true, "lock": true])
+    expect(count(state("items")[0].items) == 6)
+    expect(slice(state("items"), 1, 13) == [
+        ["title": "Text", "glyph": "menu_text", "id": "body", "checked": false, "lock": false],
+        ["separator": true],
+        ["title": "Bold", "glyph": "menu_bold", "id": "bold", "checked": true],
+        ["title": "Italic", "glyph": "menu_italic", "id": "italic", "checked": false],
+        ["title": "Underline", "glyph": "menu_underline", "id": "underline", "checked": false],
+        ["title": "Strikethrough", "glyph": "menu_strikethrough", "id": "strikethrough", "checked": false],
+        ["title": "Monospace", "glyph": "menu_code", "id": "code", "checked": true],
+        ["title": "Spoiler", "glyph": "menu_spoiler", "id": "spoiler", "checked": false],
+        ["title": "Formula", "glyph": "menu_formula", "id": "formula", "lock": true],
+        ["separator": true],
+        ["title": "Button", "glyph": "menu_add_button", "id": "inlineButton", "lock": true, "enabled": true],
+        ["title": "Button Row", "glyph": "menu_button_row", "id": "buttonRow", "lock": true, "enabled": false],
+    ])
+}
+
+test "The format menu for a premium user on body text unlocks the headings and checks Text" {
+    handle("formatMenu", args: [["premium": true, "style": "body", "bold": false, "italic": false, "underline": false, "strikethrough": false, "code": false, "spoiler": true, "inlineButton": false, "buttonRow": true]])
+    expect(state("items")[0].items[5] == ["spans": [["text": "Heading 6", "size": 12, "weight": "medium", "color": "text"]], "height": 26, "spansTop": 0, "title": "Heading 6", "glyph": "menu_heading_6", "id": "heading6", "checked": false, "lock": false])
+    expect(state("items")[1] == ["title": "Text", "glyph": "menu_text", "id": "body", "checked": true, "lock": false])
+    expect(state("items")[9] == ["title": "Formula", "glyph": "menu_formula", "id": "formula", "lock": false])
+}
+
+test "The list menu checks the current marker and is disabled in a table except indentation" {
+    handle("listMenu", args: [["premium": false, "list": "ordered", "inTable": true]])
+    expect(state("items") == [
+        ["title": "None", "glyph": "menu_none", "id": "list:none", "checked": false, "lock": false, "enabled": false],
+        ["title": "Bullet List", "glyph": "menu_bullet_list", "id": "list:bullet", "checked": false, "lock": true, "enabled": false],
+        ["title": "Numbered List", "glyph": "menu_numbered_list", "id": "list:ordered", "checked": true, "lock": true, "enabled": false],
+        ["title": "Checklist", "glyph": "menu_checklist", "id": "list:checklist", "checked": false, "lock": true, "enabled": false],
+        ["separator": true],
+        ["title": "Increase Indent", "glyph": "menu_indent", "id": "indent"],
+        ["title": "Decrease Indent", "glyph": "menu_outdent", "id": "outdent"],
+    ])
+}
+
+test "A mixed list selection checks nothing and none is checked outside lists" {
+    handle("listMenu", args: [["premium": true, "list": "mixed", "inTable": false]])
+    expect(count(where(state("items"), "checked", true)) == 0)
+    handle("listMenu", args: [["premium": true, "list": "none", "inTable": false]])
+    expect(state("items")[0] == ["title": "None", "glyph": "menu_none", "id": "list:none", "checked": true, "lock": false, "enabled": true])
+}
+
+test "The quote menu offers quote, pull quote and code block, disabled in a table" {
+    handle("quoteMenu", args: [["inTable": true]])
+    expect(state("items") == [
+        ["title": "Quote", "glyph": "menu_quote", "id": "quote", "enabled": false],
+        ["title": "Pull Quote", "glyph": "menu_pullquote", "id": "pullQuote", "enabled": false],
+        ["title": "Code Block", "glyph": "menu_code", "id": "codeBlock", "enabled": false],
+    ])
+}
+
+test "The attach menu offers media, file, location and audio, locked for a free user" {
+    handle("attachMenu", args: [["premium": false, "inTable": false]])
+    expect(state("items") == [
+        ["title": "Photo Or Video", "icon": "menu_shared_media", "id": "photoOrVideo", "lock": true, "enabled": true],
+        ["title": "File", "icon": "menu_file", "id": "file", "lock": true, "enabled": true],
+        ["title": "Location", "icon": "menu_location", "id": "location", "lock": true, "enabled": true],
+        ["title": "Audio File", "icon": "menu_music", "id": "music", "lock": true, "enabled": true],
+    ])
+}
+
+test "Media tiles offer image editing, video spoilers and safe file actions" {
+    handle("tileMenu", args: [["image": true, "spoiler": true]])
+    expect(state("items") == [
+        ["title": "Edit", "icon": "menu_change_colors", "id": "edit"],
+        ["title": "Disable Spoiler", "icon": "menu_eye", "checked": true, "id": "spoiler"],
+        ["title": "Replace", "icon": "menu_shared_media", "id": "replace"],
+        ["title": "Delete", "icon": "menu_delete", "destructive": true, "id": "delete"]
+    ])
+    handle("tileMenu", args: [["video": true, "spoiler": false]])
+    expect(state("items") == [
+        ["title": "Hide with Spoiler", "icon": "menu_eye_slash", "checked": false, "id": "spoiler"],
+        ["title": "Replace", "icon": "menu_shared_media", "id": "replace"],
+        ["title": "Delete", "icon": "menu_delete", "destructive": true, "id": "delete"]
+    ])
+    handle("tileMenu", args: [[:]])
+    expect(state("items") == [
+        ["title": "Replace", "icon": "menu_shared_media", "id": "replace"],
+        ["title": "Delete", "icon": "menu_delete", "destructive": true, "id": "delete"]
+    ])
+}

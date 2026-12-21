@@ -1,0 +1,20 @@
+test "The morph spring is Core Animation's critically damped spring and settles at half a second" {
+    expect(spring(0) == 0)
+    expect(abs(spring(0.1) - 0.54478) < 0.0001)
+    expect(abs(spring(0.25) - 0.94204) < 0.0001)
+    expect(spring(0.5) == 1)
+}
+
+test "Centre shifts start and end on the anchored frames" {
+    expect(centreShift(10, 100, 400, 0.25, 1, 100, 1) == 0)
+    expect(centreShift(10, 100, 40, 1, 10, 10, 0) == 0)
+    expect(centreShift(10, 100, 40, 1, 10, 10, 1) == 270)
+}
+
+test "A run places the page and copy placeholders" {
+    handle("run", args: [["x": 10, "y": 20, "w": 40, "h": 30], ["x": 100, "y": 50, "w": 400, "h": 300], true])
+    expect(element("galleryMorphPage").exists && element("galleryMorphCopy").exists)
+    expect(state("generation") == 1)
+    handle("run", args: [["x": 100, "y": 50, "w": 400, "h": 300], ["x": 10, "y": 20, "w": 40, "h": 30], false])
+    expect(state("generation") == 2 && !state("opening"))
+}

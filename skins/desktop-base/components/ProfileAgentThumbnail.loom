@@ -1,0 +1,3 @@
+component ProfileAgentThumbnail(side) {
+    ZStack { content }.frame(width: side, height: side).mask("thumb")
+}

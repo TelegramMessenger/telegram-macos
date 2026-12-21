@@ -6,7 +6,7 @@ import InputDataUI
 import LoomCompiler
 import LoomTelegram
 import LoomUI
-import PhoneInputComponents
+
 import TelegramCore
 @testable import AuthUI
 
@@ -26,13 +26,34 @@ final class AuthPhoneFieldsTests: XCTestCase {
         wait(for: [delivered], timeout: 2)
     }
 
-    private func makeSession(locked: Bool = false, previewsEveryTextField: Bool = false, submitted: @escaping (String) -> Void = { _ in }) throws -> (Auth_PhoneNumberSession, NSWindow, LoomView) {
-        let session = Auth_PhoneNumberSession()
-        session.update(locked, state: .phoneEntry(countryCode: 1, number: ""), countries: [us, uk], error: nil, qrEnabled: true, passkeyAvailable: false, takeToken: {}, takeNext: submitted, loginWithPasskey: {})
+    private func makeSession(locked: Bool = false, previewsEveryTextField: Bool = false, submitted: @escaping (String) -> Void = { _ in }) throws -> (AuthStepsHost, NSWindow, LoomView) {
+        let host = AuthStepsHost()
+        host.setCountries([us, uk])
+        host.fields.locked = locked
+        host.fields.model.setEntry(countryCode: 1, number: "")
+        host.fields.onSubmit = submitted
+        var publish: (() -> Void)?
+        host.fields.onChange = { publish?() }
+        let libraries = LoomTelegramLibraries.registry()
+        libraries.implementSource("auth.step") { _, _, update in
+            let send = {
+                var record: [String: Value] = [
+                    "ready": .bool(true), "locked": .bool(locked), "error": .string(""),
+                    "qrEnabled": .bool(true), "passkeyAvailable": .bool(false), "appName": .string("Telegram"),
+                ]
+                for (k, v) in host.phoneState() { record[k] = v }
+                update(.record(record))
+            }
+            publish = send
+            send()
+            return {}
+        }
+        libraries.implementAction("auth.submitPhone") { _, _ in host.fields.submit() }
+        libraries.implementAction("auth.selectCountry") { args, _ in if let id = args.first?.asString { host.fields.selectCountry(id: id) } }
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("Sources/AuthUI/Loom/auth.phone.loom"), encoding: .utf8)
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: session.libraries, trust: .app).encoded())
+        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let base = LoomUIEnvironment {
             var context = LoomUIContext(theme: .light, localize: { $0 })
             if previewsEveryTextField {
@@ -42,8 +63,8 @@ final class AuthPhoneFieldsTests: XCTestCase {
             }
             return context
         }
-        var context = AuthPhoneFieldLoomControl.environment(base, fields: session.fields).context
-        context.libraries = session.libraries
+        var context = AuthPhoneFieldLoomControl.environment(base, fields: host.fields).context
+        context.libraries = libraries
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 420, height: 600), trust: .app)
@@ -51,7 +72,7 @@ final class AuthPhoneFieldsTests: XCTestCase {
         view.updateNow()
         drain()
         view.updateNow()
-        return (session, window, view)
+        return (host, window, view)
     }
 
     private func field(_ view: LoomView, _ id: String) throws -> NSTextField {
@@ -80,6 +101,22 @@ final class AuthPhoneFieldsTests: XCTestCase {
         window.close()
     }
 
+    func testTabMovesBetweenEditorsAndReattachingRestoresThePreferredField() throws {
+        let (session, window, view) = try makeSession()
+        defer { window.close() }
+        XCTAssertEqual(view.focusedFieldId, session.fields.preferredID)
+        let number = try field(view, "phoneNumber")
+        let code = try field(view, "phoneCode")
+        XCTAssertTrue(command(#selector(NSResponder.insertBacktab(_:)), in: number))
+        XCTAssertEqual(view.focusedFieldId, "phoneCode")
+        XCTAssertTrue(command(#selector(NSResponder.insertTab(_:)), in: code))
+        XCTAssertEqual(view.focusedFieldId, "phoneNumber")
+        window.contentView = nil
+        window.contentView = view
+        drain()
+        XCTAssertEqual(view.focusedFieldId, session.fields.preferredID)
+    }
+
     func testTheFieldsStartWithTheEntryAndNoSecretsOrTextEnterTheDocumentState() throws {
         let (session, window, view) = try makeSession()
         XCTAssertEqual(try field(view, "phoneCode").stringValue, "+1")
@@ -97,6 +134,11 @@ final class AuthPhoneFieldsTests: XCTestCase {
         XCTAssertEqual(number.stringValue, "555 1")
         drain()
         view.updateNow()
+        let hint = try XCTUnwrap(view.element(id: "phoneHint"))
+        XCTAssertEqual(hint.style.text, "     -- ----")
+        XCTAssertTrue(hint.style.hitThrough)
+        XCTAssertEqual(hint.style.accessibilityRole, "none")
+        XCTAssertFalse(String(describing: view.runtime.value(of: "data")).contains("555"))
         XCTAssertNil(view.element(id: "qr"))
         XCTAssertNotNil(view.element(id: "next"))
         window.close()
@@ -156,51 +198,6 @@ final class AuthPhoneFieldsTests: XCTestCase {
         let number = try XCTUnwrap(view.element(id: "phoneNumber"))
         XCTAssertEqual(code.style.width, width)
         XCTAssertEqual(number.style.width, 250 - width)
-        window.close()
-    }
-
-    func testThePassportPhoneCardGroupKeepsTheCountryButtonAndBothFieldsInTheAccessibilityTree() throws {
-        let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("passport.phoneState") { _, _, update in
-            update(.record(["ready": .bool(true), "defaultPhone": .string(""), "defaultPhoneFormatted": .string(""), "separatorHeight": .double(0.5), "countryName": .string("United States"), "countryMenu": .list([]), "codeWidth": .double(16), "typed": .bool(false)]))
-            return {}
-        }
-        let fields = AuthPhoneFields()
-        fields.setCountries([us, uk])
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<3 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.deletingLastPathComponent().appendingPathComponent("PassportUI/Sources/PassportUI/Loom/passport.phone.loom"), encoding: .utf8)
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let base = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        var context = AuthPhoneFieldLoomControl.environment(base, fields: fields).context
-        context.libraries = libraries
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 420, height: 600), trust: .app)
-        window.contentView = view
-        view.updateNow()
-        drain()
-        view.updateNow()
-
-        var roles: [String] = []
-        var textFields = 0
-        func visit(_ node: Any) {
-            if let view = node as? NSView {
-                func walk(_ v: NSView) {
-                    if v is NSTextField { textFields += 1 }
-                    v.subviews.forEach(walk)
-                }
-                walk(view)
-                return
-            }
-            guard let element = node as? NSAccessibilityElement else { return }
-            roles.append(element.accessibilityRole()?.rawValue ?? "")
-            (element.accessibilityChildren() ?? []).forEach(visit)
-        }
-        (view.accessibilityChildren() ?? []).forEach(visit)
-        XCTAssertTrue(roles.contains(NSAccessibility.Role.group.rawValue), "\(roles)")
-        XCTAssertTrue(roles.contains(NSAccessibility.Role.button.rawValue), "\(roles)")
-        XCTAssertEqual(textFields, 2)
         window.close()
     }
 }

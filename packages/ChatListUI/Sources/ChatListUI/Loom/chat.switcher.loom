@@ -1,0 +1,103 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta modalBackground = "clear"
+meta dim = false
+meta analytics = "macos.chat_switcher"
+meta ready = "peers"
+
+import ui
+import navigate
+import peers
+
+state ids = []
+state savedImage = ""
+state recent = nil from peers.list(ids)
+state peers = ["ready": false, "items": []]
+state pendingSteps = 0
+state released = false
+state selected = 0
+state finished = false
+
+func compactName(peer) = (peer.firstName ?? "") != "" ? peer.firstName
+    : (peer.lastName ?? "") != "" ? peer.lastName
+    : (peer.phone ?? "") != "" ? peer.phone
+    : peer.deleted ? l10n("Peer.DeletedUser") : (peer.title ?? " ")
+func entry(peer, index) = ["id": peer.id, "index": index, "title": compactName(peer), "saved": peer.isSelf, "avatar": peer.isSelf ? savedImage : peer.avatar]
+func peerTitle(item) = item.saved ? l10n("Peer.SavedMessages") : item.title
+func total() = count(peers.items)
+func rows() = total() > 4 ? [0, 1] : [0]
+func rowItems(row) = filter(peers.items, item => item.index >= row * 4 && item.index < row * 4 + 4)
+
+on change(name) {
+    if name == "recent" && recent != nil && !peers.ready {
+        peers = ["ready": true, "items": map(range(0, count(recent)), i => entry(recent[i], i))]
+        if total() > 0 {
+            selected = (min(1, total() - 1) + pendingSteps % total() + total()) % total()
+            emit("announce", peerTitle(peers.items[selected]))
+        }
+        if released || total() == 0 { emit("confirm") }
+    }
+}
+
+on step(delta) {
+    let n = total()
+    if !peers.ready { pendingSteps += delta } else if n > 0 {
+        emit("select", (selected + delta + n) % n)
+    }
+}
+
+on select(index) {
+    if index != selected && index >= 0 && index < total() {
+        selected = index
+        emit("announce", peerTitle(peers.items[index]))
+    }
+}
+
+on pick(index) {
+    emit("select", index)
+    emit("confirm")
+}
+
+on key(name) {
+    if name == "return" {
+        emit("confirm")
+    } else {
+        ui.pass()
+    }
+}
+
+on confirm() {
+    if !peers.ready { released = true } else if !finished {
+        finished = true
+        if selected >= 0 && selected < total() {
+            navigate.chat(peers.items[selected].id)
+        }
+        ui.done()
+    }
+}
+
+component Cell(item, active) {
+    let title = peerTitle(item)
+    ZStack(alignment: .top) {
+        if active {
+            ChatSwitcherRing().margin(top: 2)
+        }
+        Avatar(image: item.avatar, size: 50).margin(top: 8).id("peer_\(item.index)").onTap { emit("pick", item.index) }
+        TintedLabel(text: title, font: 11, ink: "white").lineLimit(1).truncation(.middle).frame(maxWidth: 62).margin(top: 62)
+    }.frame(width: 80, height: 80).accessibility(title, role: "radioButton", value: active)
+}
+
+ZStack(alignment: .topLeading) {
+    ChatSwitcherPanel {
+        VStack(spacing: 0, alignment: .leading) {
+            for row in rows() key row {
+                HStack(spacing: 0) {
+                    for item in rowItems(row) key item.id {
+                        Cell(item: item, active: item.index == selected)
+                    }
+                }
+            }
+        }.padding(top: 5).accessibility(l10n("VoiceOver.AltTab.RecentChats"), role: "radioGroup")
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

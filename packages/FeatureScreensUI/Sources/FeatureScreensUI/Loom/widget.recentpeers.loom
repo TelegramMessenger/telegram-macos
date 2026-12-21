@@ -1,0 +1,111 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import app
+import navigate
+import peers
+
+state favorite = nil from peers.top(8)
+state recent = nil from peers.opened(8)
+state theme = nil from app.theme()
+state section = "favorite"
+
+on change(name) {
+    if (name == "favorite" || name == "recent") && favorite != nil && recent != nil {
+        if (section == "favorite" || section == "both") && isEmpty(favorite) {
+            section = "recent"
+        }
+        if (section == "recent" || section == "both") && isEmpty(recent) {
+            section = "favorite"
+        }
+    }
+}
+
+func tabs(hasFavorite, hasRecent) {
+    return (hasFavorite ? [["id": "favorite", "title": "Widget.Recent.Popular"]] : [])
+        + (hasRecent ? [["id": "recent", "title": "Widget.Recent.Recent"]] : [])
+        + (hasFavorite && hasRecent ? [["id": "both", "title": "Widget.Recent.Mixed"]] : [])
+}
+
+func mixed(recent, favorite) {
+    return reduce(favorite, slice(recent, 0, 4), (peers, peer) =>
+        count(peers) >= 8 || contains(map(peers, "id"), peer.id) ? peers : peers + [peer])
+}
+
+func userTitle(peer) {
+    let firstName = peer.firstName ?? ""
+    let lastName = peer.lastName ?? ""
+    let phone = peer.phone ?? ""
+    return firstName != "" ? firstName
+        : lastName != "" ? lastName
+        : phone != "" ? phone
+        : peer.deleted ? l10n("Peer.DeletedUser")
+        : " "
+}
+
+func compactTitle(peer) {
+    let title = peer.title ?? ""
+    return peer.kind == "user" || peer.kind == "bot" ? userTitle(peer)
+        : title != "" ? title
+        : " "
+}
+
+component SectionButton(tab, selected, choices) {
+    WidgetPill(selected: selected, monochrome: theme.monochrome == true, bubbled: theme.bubbles == true, smooth: true) {
+        HStack(alignment: .center, spacing: 4) {
+            Picture(name: "icon.widgetPeers." + tab.id + (selected ? ".active" : "")).frame(width: 20, height: 20)
+            Label(text: l10n(tab.title), role: .noteMedium, tone: selected ? "accent" : "primary").lineLimit(1)
+        }
+        .pixelCenter("round")
+        .frame(width: "infinity", height: 30)
+    }
+    .frame(width: "infinity", height: 30)
+    .id(tab.id)
+    .accessibility(l10n(tab.title), role: choices ? "radioButton" : "button", value: choices ? selected : nil)
+    .pressScale(1.03)
+    .onTap { section = tab.id }
+}
+
+component PeerTile(peer) {
+    VStack(alignment: .center, spacing: 6) {
+        Avatar(image: "peer:" + peer.id + ":letters:20", size: 56)
+        TintedLabel(text: compactTitle(peer), font: 11, weight: "medium").lineLimit(1).textAlign(.center).padding(leading: 4, trailing: 4)
+        Spacer()
+    }
+    .pixelCenter("round")
+    .frame(height: 90)
+    .id("peer-" + peer.id)
+    .pressScale(1.03)
+    .onTap { navigate.chat(peer.id) }
+}
+
+ZStack(alignment: .topLeading) {
+    ContentCard(variant: .widget) {
+    let popular = slice(favorite ?? [], 0, 8)
+    let opened = slice(recent ?? [], 0, 8)
+    let available = tabs(!isEmpty(popular), !isEmpty(opened))
+    let shown = section == "favorite" ? popular : (section == "recent" ? opened : mixed(opened, popular))
+    VStack(alignment: .center, spacing: 0) {
+        Label(text: l10n("Widget.Recent.Title"), role: .textMedium)
+    }.pixelCenter("round").padding(leading: 15, top: 18, trailing: 15).frame(width: 320)
+    if !isEmpty(available) {
+        Grid(columns: count(available), spacing: 10) {
+            for tab in available key tab.id {
+                SectionButton(tab, section == tab.id, count(available) > 1)
+            }
+        }.padding(leading: 15, top: 53, trailing: 15).frame(width: 320)
+        Grid(columns: 4, spacing: 0) {
+            for peer in shown key peer.id {
+                PeerTile(peer)
+            }
+        }.padding(leading: 15, top: 103, trailing: 15).frame(width: 320)
+    }
+    VStack(alignment: .center, spacing: 0) {
+        Spacer()
+        Label(text: l10n("Widget.Recent.Desc"), role: .secondary).accessibility(role: "").textAlign(.center).markdown()
+            .id("search-description")
+            .onLink { navigate.quickSwitcher() }
+    }.pixelCenter("round").padding(leading: 15, bottom: 20, trailing: 15).frame(width: 320, height: 320)
+    }
+}.frame(width: 320, height: 320)

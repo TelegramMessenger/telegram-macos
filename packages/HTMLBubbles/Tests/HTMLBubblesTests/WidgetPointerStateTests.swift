@@ -29,7 +29,7 @@ final class WidgetPointerStateTests: NovaTestCase {
         let state: HTMLBubbleState
         let space = Space()
         let slot: WidgetFeedSlot
-        let bubble: HTMLBubbleView
+        let bubble: HTMLInteractiveBubble
         let renderer: LiteHTMLWidgetRenderer
 
         init(_ test: WidgetPointerStateTests, html: String) throws {
@@ -47,9 +47,10 @@ final class WidgetPointerStateTests: NovaTestCase {
             WidgetFeed.shared.update()
             let state = self.state
             test.pump(10, until: { state.twidgetHost?.diagnostics.loaded == true && state.twidgetHost?.diagnostics.rendered == true })
-            bubble = HTMLBubbleView(frame: NSRect(x: 14, y: 10, width: 412, height: 600))
-            window.contentView?.addSubview(bubble)
-            bubble.update(state: state, appearance: appearance, maxWidth: 412, rendering: nil)
+            bubble = try XCTUnwrap(HTMLInteractiveBubble())
+            bubble.view.frame = NSRect(x: 14, y: 10, width: 412, height: 600)
+            window.contentView?.addSubview(bubble.view)
+            bubble.update(state: state, appearance: appearance, maxWidth: 412)
             WidgetFeed.shared.update()
             test.pump(0.8)
             renderer = try XCTUnwrap(state.twidgetHost?.rendererObject as? LiteHTMLWidgetRenderer)
@@ -88,13 +89,13 @@ final class WidgetPointerStateTests: NovaTestCase {
     func testTheBubbleViewNeverParsesAWidgetItselfOnPointerEvents() throws {
         let harness = try Harness(self, html: try interactionHTML())
         defer { harness.close() }
-        let location = harness.bubble.convert(NSPoint(x: 40, y: 40), to: nil)
+        let location = harness.bubble.view.convert(NSPoint(x: 40, y: 40), to: nil)
         let time = ProcessInfo.processInfo.systemUptime
         let number = harness.window.windowNumber
         let moved = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: time, windowNumber: number, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
         let exited = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseExited, location: location, modifierFlags: [], timestamp: time, windowNumber: number, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
-        harness.bubble.mouseMoved(with: moved)
-        harness.bubble.mouseExited(with: exited)
+        harness.bubble.view.mouseMoved(with: moved)
+        harness.bubble.view.mouseExited(with: exited)
         pump(0.4)
     }
 

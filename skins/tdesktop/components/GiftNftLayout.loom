@@ -1,0 +1,3 @@
+component GiftNftLayout(integrated = false) {
+    slot layout(["previewTint": "#394B77", "authorPill": true, "iconAppearance": "gift", "extra": 16, "tableTop": 32, "tableInset": 26]) {}
+}

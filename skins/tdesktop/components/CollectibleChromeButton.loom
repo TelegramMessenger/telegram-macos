@@ -1,0 +1,7 @@
+component CollectibleChromeButton(image, label, id, isGift, tint, tapOnPress = false) {
+    ImageButton(image: image, width: 36, height: 36, background: "#00000000", hover: isGift ? "#FFFFFF1F" : "chatListHover", radius: 18, hardImage: true)
+        .ripple(isGift ? "#FFFFFF33" : "track")
+        .tapOnPress(tapOnPress)
+        .accessibility(label, role: "button")
+        .id(id)
+}

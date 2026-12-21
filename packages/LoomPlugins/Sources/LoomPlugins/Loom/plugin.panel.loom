@@ -1,20 +1,34 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state ownsHeader = false
 state title = ""
 state author = ""
 state pinned = false
 state collapsed = false
 state docked = false
 
-HStack(spacing: 12, alignment: .center) {
-    VStack(spacing: 3, alignment: .leading) {
-        Text(title).font(size: 13, weight: .semibold).lineLimit(1)
-        Text(author).font(size: 11).color(.secondary).lineLimit(1)
-    }.grow(1)
-    if !docked {
-        Button(pinned ? l10n("Plugins.Panel.Unpin") : l10n("Plugins.Panel.Pin")) { emit("pin") }.id("pin")
-        Button(collapsed ? l10n("Plugins.Panel.Expand") : l10n("Plugins.Panel.Collapse")) { emit("collapse") }.id("collapse")
+VStack(spacing: 0) {
+    if !ownsHeader {
+        Surface(role: "highlight") {
+            HStack(spacing: 12, alignment: .center) {
+                VStack(spacing: 3, alignment: .leading) {
+                    Label(text: title, role: "textBold").lineLimit(1)
+                    Label(text: author, role: .small, tone: .secondary).lineLimit(1)
+                }.grow(1).id("titleDrag")
+                if !docked {
+                    PushButton(title: pinned ? l10n("Plugins.Panel.Unpin") : l10n("Plugins.Panel.Pin")).onTap { emit("pin") }.id("pin")
+                    PushButton(title: collapsed ? l10n("Plugins.Panel.Expand") : l10n("Plugins.Panel.Collapse")).onTap { emit("collapse") }.id("collapse")
+                }
+                PushButton(title: docked ? l10n("Plugins.Panel.Undock") : l10n("Plugins.Panel.Dock")).onTap { emit("dock") }.id("dock")
+                if docked {
+                    PushButton(title: l10n("Plugins.Close")).onTap { emit("close") }.id("close")
+                }
+            }.padding(h: rowInset).frame(height: 50).fillWidth()
+        }.fillWidth()
     }
-    Button(docked ? l10n("Plugins.Panel.Undock") : l10n("Plugins.Panel.Dock")) { emit("dock") }.id("dock")
-    if docked {
-        Button(l10n("Plugins.Close")) { emit("close") }.id("close")
+    if !collapsed {
+        ZStack {}.fillWidth().grow(1).id("panelContent")
     }
-}.padding(h: rowInset).frame(height: 50).fillWidth().background(.highlight)
+}.fillWidth().fillHeight()

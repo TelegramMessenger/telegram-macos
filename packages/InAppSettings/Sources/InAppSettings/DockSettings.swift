@@ -1,8 +1,7 @@
-import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import IdentifiedEquatable
+import Strings
 
 
 

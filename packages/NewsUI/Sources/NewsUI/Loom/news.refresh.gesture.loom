@@ -1,0 +1,85 @@
+import "./news.refresh.config.loom"
+
+state armedPage = nil
+state shownPage = nil
+state dragging = false
+state phase = "idle"
+state refreshing = true
+state minimumElapsed = false
+state minimumJob = nil
+state timeoutJob = nil
+state finishJob = nil
+
+on beginPull(page, offset) {
+    dragging = true
+    armedPage = offset <= 8 ? page : nil
+}
+
+on endPull() { dragging = false }
+
+on scrollPull(page, offset, eligible) {
+    if phase == "idle" {
+        if armedPage == page && offset > 8 { armedPage = nil }
+        let gap = -offset
+        if gap > 0.5 && armedPage == page && eligible {
+            if shownPage != page {
+                let previous = shownPage
+                shownPage = page
+                if previous != nil { emit("dismissDrop", previous) }
+            }
+            emit("showPull", page, gap)
+            if gap >= newsRefreshDistance && dragging {
+                phase = "loading"
+                armedPage = nil
+                minimumElapsed = false
+                refreshing = true
+                emit("loadFeed", page)
+                minimumJob = after(1.2) {
+                    minimumElapsed = true
+                    if !refreshing { emit("finishPull") }
+                }
+                timeoutJob = after(8) { emit("finishPull") }
+            }
+        } else if shownPage == page {
+            shownPage = nil
+            emit("dismissDrop", page)
+        }
+    }
+}
+
+on refreshingChanged(page, active) {
+    if phase == "loading" && page == shownPage {
+        refreshing = active
+        if minimumElapsed && !active { emit("finishPull") }
+    }
+}
+
+on finishPull() {
+    if phase == "loading" {
+        minimumJob.cancel()
+        timeoutJob.cancel()
+        phase = "finishing"
+        emit("finishDrop", shownPage)
+        if phase == "finishing" {
+            finishJob = after(newsRefreshFinishDuration) {
+                let page = shownPage
+                phase = "idle"
+                shownPage = nil
+                emit("landDrop", page)
+            }
+        }
+    }
+}
+
+on removePullPage(page) {
+    if armedPage == page { armedPage = nil }
+    if shownPage == page {
+        minimumJob.cancel()
+        timeoutJob.cancel()
+        finishJob.cancel()
+        phase = "idle"
+        shownPage = nil
+    }
+}
+
+Group {}

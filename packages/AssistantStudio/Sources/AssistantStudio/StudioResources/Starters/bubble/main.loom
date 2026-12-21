@@ -1,0 +1,10 @@
+import hud from "./hud.loom"
+
+state taps = 0
+state best = 0
+
+VStack(spacing: 8, alignment: .leading) {
+    hud.Header(title: "{{TITLE}}", score: taps)
+    Button("Tap") { withAnimation { taps += 1; best = max(best, taps) } }.id("tap")
+    hud.Footer(text: "Best \(best)")
+}.padding(12).fillWidth()

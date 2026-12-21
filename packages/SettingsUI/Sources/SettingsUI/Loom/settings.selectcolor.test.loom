@@ -1,0 +1,468 @@
+test "Apply waits in the Done button, saves once and closes with the success toast" {
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
+    handle("done")
+    handle("done")
+    expectCall("selectColor.apply", count: 1)
+    expect(saving == true)
+    expect(bar.loading == true)
+    expectCall("ui.toast", args: ["Your profile appearance has been updated!"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a failed save gives Done back with the error toast" {
+    scenario("applyFails")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
+    handle("done")
+    expect(saving == false)
+    expect(bar.loading == false)
+    expect(bar.enabled == true)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a boost prompt or a gift purchase gives Done back without closing" {
+    scenario("applyNone")
+    set(data: ["ready": true, "source": "channel", "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
+    handle("done")
+    expect(saving == false)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+}
+
+test "an unowned collectible keeps Done spinning until its purchase confirmation is up" {
+    scenario("applyGift")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
+    handle("done")
+    advance(25)
+    expectCall("selectColor.apply", count: 1)
+    expectCall("selectColor.prepareBuy", count: 1)
+    expectCall("ui.ask", args: [buyAsk(["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], "stars")], count: 1)
+    expect(buyControl == "done")
+    expect(buying == "")
+    expect(saving == false)
+    expect(bar.loading == false)
+    expect(bar.enabled == true)
+    expectCall("selectColor.confirmBuy", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a confirmed purchase from Done spins Done again, shows the notice and closes" {
+    scenario("doneBought")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
+    handle("done")
+    advance(25)
+    expectCall("selectColor.confirmBuy", args: ["stars"], count: 1)
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", args: ["You successfully bought **Plush Pepe** for **500 Stars**"], count: 1)
+    expectCall("ui.done", count: 1)
+    expect(bar.loading == true)
+}
+
+test "Buy waits in its pill and a confirmed purchase stays on the screen" {
+    scenario("paid")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("selectColor.prepareBuy", count: 1)
+    expectCall("selectColor.confirmBuy", args: ["stars"], count: 1)
+    expect(buyControl == "buy")
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", args: ["You successfully bought **Plush Pepe** for **500 Stars**"], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(buying == "")
+}
+
+test "a short balance or a refused confirmation pays nothing" {
+    scenario("topUp")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("selectColor.confirmBuy", args: ["stars"], count: 1)
+    expectCall("selectColor.pay", count: 0)
+    expect(buying == "")
+    expect(offer == nil)
+}
+
+test "nothing to buy asks nothing" {
+    scenario("nothingToBuy")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.ask", count: 0)
+    expect(buying == "")
+}
+
+test "the header's currency switch rewrites the open alert and points at TON when Stars is picked" {
+    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], buyCurrency: "stars")
+    handle("purchaseHeader", args: ["buy", ["stars"]])
+    handle("purchaseHeader", args: ["close", []])
+    expectCall("ui.askUpdate", count: 0)
+    handle("purchaseHeader", args: ["buy", ["ton"]])
+    expect(buyCurrency == "ton")
+    expectCall("ui.askUpdate", args: [buyAsk(["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], "ton")], count: 1)
+    expectCall("ui.tooltip", count: 0)
+    handle("purchaseHeader", args: ["buy", ["stars"]])
+    expectCall("ui.askUpdate", args: [buyAsk(["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], "stars")], count: 1)
+    expectCall("ui.tooltip", args: ["buy.ton", "Pay with TON to skip the 21-day wait\nbefore transferring the gift again."], count: 1)
+    set(offer: nil)
+    handle("purchaseHeader", args: ["buy", ["ton"]])
+    expectCall("ui.askUpdate", count: 2)
+}
+
+test "a refused payment gives the control back with the old notice" {
+    scenario("payFails")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", args: ["Payment failed. Your card has not been billed."], count: 1)
+    expect(buying == "")
+    expect(bar.enabled == true)
+}
+
+test "a pending purchase ignores Buy and Done" {
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]], buying: "buy", buyControl: "buy")
+    tap("buy_button")
+    handle("buy")
+    handle("done")
+    expectCall("selectColor.prepareBuy", count: 0)
+    expectCall("selectColor.apply", count: 0)
+    expectCall("selectColor.pay", count: 0)
+}
+
+test "the purchase alert names the gift, the price and the recipient as the Swift confirmation did" {
+    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]])
+    expect(buyAsk(offer, "stars").title == "Buy Gift" && buyAsk(offer, "stars").ok == "Buy for 1 234 567 Stars" && buyAsk(offer, "stars").cancel == "Cancel")
+    expect(buyAsk(offer, "stars").text == "Are you sure you want to buy **Plush Pepe** for **1 234 567 Stars**?")
+    expect(buyAsk(mergeRecord(offer, ["recipient": "Alice"]), "ton").text == "Are you sure you want to buy **Plush Pepe** for **1,234.56 TON** and gift it to **Alice**?")
+    expect(buyAsk(offer, "ton").ok == "Buy for 1,234.56 TON")
+    expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 2500000000]]]), "ton").ok == "Buy for 2.5 TON")
+    expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 1234567]]]), "ton").ok == "Buy for 0 TON")
+    expect(buyAsk(offer, "stars").header == ["screen": "stars.gift.transfer.header", "state": ["header": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true]], "height": 140, "event": "purchaseHeader"])
+    expect(buyAsk(offer, "ton").header.state.header.starsSelected == false)
+    expect(buyAsk(mergeRecord(offer, ["header": nil]), "stars").header == nil)
+}
+
+test "the purchase alert table lists the attributes with their rarity and the value as the Swift footer did" {
+    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]])
+    expect(buyAsk(offer, "stars").table == [
+        ["title": "Model", "value": "Cozy Pepe", "badge": "1.5%"],
+        ["title": "Symbol", "value": "Clover", "badge": "<0.1%"],
+        ["title": "Backdrop", "value": "Midnight", "badge": "12%"],
+        ["title": "Value", "value": "$12.50"]
+    ])
+    expect(attributeRow(["kind": "model", "name": "M", "tier": "rare"]) == ["title": "Model", "value": "M", "badge": "rare", "badgeColor": "#25A3B9"])
+    expect(attributeRow(["kind": "pattern", "name": "M", "tier": "epic"]) == ["title": "Symbol", "value": "M", "badge": "epic", "badgeColor": "#AF52DE"])
+    expect(attributeRow(["kind": "backdrop", "name": "M", "tier": "legendary"]) == ["title": "Backdrop", "value": "M", "badge": "legendary", "badgeColor": "#D57E32"])
+    expect(attributeRow(["kind": "model", "name": "M", "tier": "uncommon"]) == ["title": "Model", "value": "M", "badge": "uncommon", "badgeColor": "#22B447"])
+    expect(rarityBadge(["permille": 1000]).badge == "100%" && rarityBadge(["permille": 5]).badge == "0.5%" && rarityBadge(["permille": 999]).badge == "99.9%")
+    expect(tableRows(mergeRecord(offer, ["value": nil, "attributes": []])) == [])
+}
+
+test "Apply without Premium asks for Premium and saves nothing" {
+    set(data: ["ready": true, "source": "account", "isPremium": false, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
+    handle("done")
+    expectCall("selectColor.apply", count: 0)
+    expect(saving == false)
+}
+
+test "boost badges follow boost level thresholds for channels, groups and accounts" {
+    set(data: [
+        "ready": true, "source": "channel", "destination": "all", "boostLevel": 1,
+        "boostLevels": ["channel": ["nameIcon": 1, "profileIcon": 2, "wallpaper": 5, "emojiPack": 0], "group": ["nameIcon": 1, "profileIcon": 2, "wallpaper": 5, "emojiPack": 0]]
+    ])
+    expect(!element("icon_name_badge").exists)
+    expect(element("icon_profile_badge").exists)
+    expect(element("wallpaper_badge").exists)
+    expect(element("icon_profile_badge").frame.width == 61)
+    expect(element("wallpaper_badge").frame.width == 62)
+    expect(element("icon_profile_badge").frame.height == 20)
+
+    set(data: [
+        "ready": true, "source": "channel", "destination": "all", "boostLevel": 5,
+        "boostLevels": ["channel": ["nameIcon": 1, "profileIcon": 2, "wallpaper": 5, "emojiPack": 0], "group": ["nameIcon": 1, "profileIcon": 2, "wallpaper": 5, "emojiPack": 0]]
+    ])
+    expect(!element("icon_name_badge").exists)
+    expect(!element("icon_profile_badge").exists)
+    expect(!element("wallpaper_badge").exists)
+
+    set(data: [
+        "ready": true, "source": "group", "destination": "profile", "boostLevel": 2,
+        "boostLevels": ["channel": ["nameIcon": 0, "profileIcon": 2, "wallpaper": 5, "emojiPack": 4], "group": ["nameIcon": 0, "profileIcon": 2, "wallpaper": 5, "emojiPack": 4]]
+    ])
+    expect(!element("icon_profile_badge").exists)
+    expect(element("emoji_pack_badge").exists)
+    expect(element("wallpaper_badge").exists)
+
+    set(data: [
+        "ready": true, "source": "account", "destination": "all", "boostLevel": 0,
+        "boostLevels": ["channel": ["nameIcon": 0, "profileIcon": 0, "wallpaper": 0, "emojiPack": 0], "group": ["nameIcon": 0, "profileIcon": 0, "wallpaper": 0, "emojiPack": 0]]
+    ])
+    expect(!element("icon_name_badge").exists)
+    expect(!element("icon_profile_badge").exists)
+}
+
+test "collections filter by peerColorAvailable on name tab and preserve order on profile tab" {
+    set(data: [
+        "ready": true, "source": "account", "destination": "name",
+        "collections": [
+            ["tab": 10, "title": "Plush Pepe", "fileId": 700, "peerColorAvailable": true],
+            ["tab": 20, "title": "Signet Ring", "fileId": 800, "peerColorAvailable": false],
+            ["tab": 30, "title": "Toy Bear", "fileId": 900, "peerColorAvailable": true]
+        ],
+        "selectedCollectionId": 30, "resaleStatus": "loading", "gifts": []
+    ])
+    expect(element("collections").exists)
+    expect(element("gifts_loading").exists)
+
+    set(data: [
+        "ready": true, "source": "account", "destination": "name",
+        "collections": [
+            ["tab": 10, "title": "Plush Pepe", "fileId": 700, "peerColorAvailable": true],
+            ["tab": 20, "title": "Signet Ring", "fileId": 800, "peerColorAvailable": false],
+            ["tab": 30, "title": "Toy Bear", "fileId": 900, "peerColorAvailable": true]
+        ],
+        "selectedCollectionId": 30, "resaleStatus": "loaded", "gifts": []
+    ])
+    expect(element("gifts_empty").exists && !element("gifts_loading").exists)
+
+    set(data: [
+        "ready": true, "source": "account", "destination": "all",
+        "collections": [
+            ["tab": 10, "title": "Plush Pepe", "fileId": 700, "peerColorAvailable": true]
+        ],
+        "selectedCollectionId": -1, "gifts": []
+    ])
+    expect(!element("collections").exists)
+}
+
+test "profile preview switches text colors based on background lightness" {
+    set(data: ["ready": true, "source": "account", "destination": "profile", "peer": ["title": "Alex"], "profileCover": nil])
+    expect(element("preview_profile_name").text == "Alex")
+    set(data: ["ready": true, "source": "account", "destination": "profile", "peer": ["title": "Alex"], "profileCover": ["main": "#f0f0f0", "secondary": nil]])
+    expect(element("preview_profile_name").text == "Alex")
+    set(data: ["ready": true, "source": "account", "destination": "profile", "peer": ["title": "Alex"], "profileCover": ["main": "#2481cc", "secondary": "#123456"]])
+    expect(element("preview_profile_name").text == "Alex")
+}
+
+test "group boost keeps the preview height and opens from the info row" {
+    scenario("group")
+    expect(element("preview_profile").frame.height == 240)
+    tap("group_block")
+    expectCall("selectColor.boost", count: 1)
+}
+
+test "loaded empty collection shows the message below the name preview" {
+    scenario("emptyCollection")
+    expect(element("preview").exists)
+    expect(element("gifts_empty").exists)
+    expect(!element("gifts_loading").exists)
+}
+
+test "purchase notice for paidForPeer matches the former Swift text" {
+    scenario("paidForPeer")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", args: ["You successfully bought **Plush Pepe #12** for **2.5 TON** and gifted it to **Alice**"], count: 1)
+}
+
+test "purchase notice for payAlreadyPaid matches the former Swift text" {
+    scenario("payAlreadyPaid")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", args: ["You have already paid for this item."], count: 1)
+}
+
+test "purchase notice for payGeneric matches the former Swift text" {
+    scenario("payGeneric")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "purchase notice for payPrecheckout matches the former Swift text" {
+    scenario("payPrecheckout")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", args: ["The bot couldn't process your payment. Your card has not been billed."], count: 1)
+}
+
+test "purchase notice for payOutOfStock matches the former Swift text" {
+    scenario("payOutOfStock")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", args: ["This gift has sold out"], count: 1)
+}
+
+test "purchase notice for payDisallowed matches the former Swift text" {
+    scenario("payDisallowed")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", args: ["User is not accepting gifts"], count: 1)
+}
+
+test "purchase notice for payLimit matches the former Swift text" {
+    scenario("payLimit")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", args: ["You've already reached limit to send this gift."], count: 1)
+}
+
+test "purchase notice for payServer matches the former Swift text" {
+    scenario("payServer")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", args: ["STARGIFT_RESELL_TOO_EARLY"], count: 1)
+}
+
+test "a purchase Telegram answered without a notice shows no toast" {
+    scenario("paidNothing")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"], "resell": ["owned": false, "currency": "stars", "value": 500]])
+    tap("buy_button")
+    advance(25)
+    expectCall("ui.toast", count: 0)
+}
+
+test "the cover tone, status badge and buy price follow the raw peer data" {
+    expect(coverTone(nil) == nil && coverTone(["main": "#f0f0f0"]) == "#000000" && coverTone(["main": "#2481cc"]) == "#ffffff")
+    expect(colorLightness("#ffffff") == 1 && colorLightness("#000000") == 0)
+    expect(statusWidth(nil) == 0 && statusWidth(["verified": false, "scam": false, "fake": false, "premium": false, "emoji": false]) == 0)
+    expect(statusWidth(["verified": false, "scam": false, "fake": false, "premium": true, "emoji": false]) == 20)
+    expect(statusWidth(["verified": true, "scam": false, "fake": true, "premium": false, "emoji": true]) == 58 && statusWidth(["verified": true, "scam": false, "fake": false, "premium": false, "emoji": false]) == 20)
+    set(data: ["ready": true, "source": "account", "destination": "profile", "selection": ["profileColor": "3"], "selection": ["status": "gift:7", "profileColor": "3"], "resell": ["owned": true, "currency": "stars", "value": 500]])
+    expect(selectedProfileSwatch() == "" && buyPrice() == "")
+    set(data: ["ready": true, "source": "account", "destination": "profile", "selection": ["profileColor": "3"], "resell": ["owned": false, "currency": "stars", "value": 12500]])
+    expect(selectedProfileSwatch() == "3" && buyPrice() == "12 500 Stars")
+}
+
+test "Done and the resets follow the selection against the saved peer" {
+    set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "3", "nameIcon": "", "status": ""], "saved": ["nameColor": "3"], "peerNameColor": "3", "profileCover": nil])
+    expect(!edited() && !element("reset_color_name").exists && !element("reset_color_profile").exists)
+    set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "collectible:9"], "saved": ["nameColor": "3"], "peerNameColor": "3", "profileCover": ["main": "#2481cc"]])
+    expect(edited() && element("reset_color_name").exists && element("reset_color_profile").exists)
+    set(data: ["ready": true, "source": "group", "selection": ["nameColor": "3"], "saved": ["nameColor": "3"], "emojiPackEdited": true])
+    expect(edited())
+    expect(previewSample().textInset == 28 && previewSample().backdropPadding == 24)
+}
+
+test "a preset clears only the gift of its own scope" {
+    set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "collectible:9", "nameIcon": "8", "nameGift": "9", "profileColor": "255", "profileIcon": "7", "status": "gift:9", "statusGift": "9"]])
+    handle("pick", args: ["5", "name"])
+    expectCall("selectColor.select", args: [["nameColor": "5", "nameIcon": "8", "nameGift": "", "profileColor": "255", "profileIcon": "7", "status": "gift:9", "statusGift": "9"]], count: 1)
+    handle("pick", args: ["2", "profile"])
+    expectCall("selectColor.select", args: [["nameColor": "collectible:9", "nameIcon": "8", "nameGift": "9", "profileColor": "2", "profileIcon": "7", "status": "", "statusGift": ""]], count: 1)
+}
+
+test "a profile preset keeps an emoji status, and the resets keep what they kept before" {
+    set(data: ["ready": true, "source": "account", "destination": "all", "peerNameColor": "4", "selection": ["nameColor": "1", "nameIcon": "8", "nameGift": "", "profileColor": "2", "profileIcon": "7", "status": "emoji:6", "statusGift": ""]])
+    handle("pick", args: ["3", "profile"])
+    expectCall("selectColor.select", args: [["nameColor": "1", "nameIcon": "8", "nameGift": "", "profileColor": "3", "profileIcon": "7", "status": "emoji:6", "statusGift": ""]], count: 1)
+    handle("resetPick", args: ["name"])
+    expectCall("selectColor.select", args: [["nameColor": "4", "nameIcon": "", "nameGift": "", "profileColor": "2", "profileIcon": "7", "status": "emoji:6", "statusGift": ""]], count: 1)
+    handle("resetPick", args: ["profile"])
+    expectCall("selectColor.select", args: [["nameColor": "1", "nameIcon": "8", "nameGift": "", "profileColor": "", "profileIcon": "", "status": "emoji:6", "statusGift": ""]], count: 1)
+}
+
+test "wearing a gift and leaving its collection restores the selection before it" {
+    set(data: ["ready": true, "source": "account", "destination": "profile", "selectedCollectionId": 4, "selection": ["nameColor": "1", "profileColor": "2", "profileIcon": "7", "status": "emoji:6", "statusGift": "", "nameGift": ""], "gifts": [["key": "4_9", "gift": "9", "file": "70", "cover": ["color": "255", "icon": "71"]], ["key": "4_8", "gift": "8", "file": "60"]]])
+    handle("gift", args: ["4_8"])
+    expectCall("selectColor.select", count: 0)
+    handle("gift", args: ["4_9"])
+    expectCall("selectColor.select", args: [["nameColor": "1", "profileColor": "255", "profileIcon": "71", "status": "gift:9", "statusGift": "9", "nameGift": ""]], count: 1)
+    set(data: ["ready": true, "source": "account", "destination": "profile", "selectedCollectionId": 4, "selection": ["nameColor": "1", "profileColor": "255", "profileIcon": "71", "status": "gift:9", "statusFile": "70", "statusGift": "9", "nameGift": ""], "gifts": [["key": "4_9", "gift": "9", "file": "70"]]])
+    expect(selectedGift() == "9" && selectedProfileSwatch() == "")
+    handle("openCollection", args: [4])
+    expectCall("selectColor.select", count: 1)
+    handle("openCollection", args: [-1])
+    expectCall("selectColor.select", args: [["nameColor": "1", "profileColor": "2", "profileIcon": "7", "status": "emoji:6", "statusFile": "70", "statusGift": "", "nameGift": ""]], count: 1)
+    expectCall("selectColor.selectCollection", args: [-1], count: 1)
+}
+
+test "name gifts need a name color, resale lists keep their order, and the first match is selected" {
+    set(data: ["ready": true, "source": "account", "destination": "name", "selectedCollectionId": -1, "selection": ["nameColor": "collectible:3"], "gifts": [["gift": "1"], ["gift": "2", "nameColor": "collectible:2"], ["gift": "3", "nameColor": "collectible:3"]]])
+    expect(count(visibleGifts()) == 2 && visibleGifts()[0].gift == "2" && visibleGifts()[1].gift == "3" && selectedGift() == "3")
+    set(data: ["ready": true, "source": "account", "destination": "name", "selectedCollectionId": 4, "selection": ["nameColor": "collectible:1"], "gifts": [["gift": "1"], ["gift": "2", "nameColor": "collectible:2"]]])
+    expect(count(visibleGifts()) == 2 && visibleGifts()[0].gift == "1" && selectedGift() == "1")
+    set(data: ["ready": true, "source": "account", "destination": "profile", "selection": ["nameColor": "collectible:3", "statusFile": "6"], "gifts": [["gift": "1", "file": "5"], ["gift": "2", "file": "6"], ["gift": "3", "file": "6"]]])
+    expect(selectedGift() == "2")
+    set(data: ["ready": true, "source": "account", "destination": "all", "selection": [:], "gifts": [["gift": "1", "file": "2"], ["gift": "3"]]])
+    expect(selectedGift() == "3")
+    set(data: ["ready": true, "source": "channel", "destination": "all", "gifts": [["gift": "1"]]])
+    expect(count(visibleGifts()) == 0 && selectedGift() == "")
+}
+
+test "swatches are named by their colors' hues" {
+    expect(hueKey("#2481cc") == "VoiceOver.Color.Blue" && hueKey("#ff0000") == "VoiceOver.Color.Red" && hueKey("#190A64") == "VoiceOver.Color.Blue" && hueKey("#23140F") == "VoiceOver.Color.Orange" && hueKey("#230A28") == "VoiceOver.Color.Violet")
+    expect(hueKey("#000000") == "VoiceOver.Color.Black" && hueKey("#ffffff") == "VoiceOver.Color.White" && hueKey("#808080") == "VoiceOver.Color.Gray")
+    expect(swatchHues(["main": "#ff0000", "secondary": "#00ff00", "tertiary": nil]) == ["VoiceOver.Color.Red", "VoiceOver.Color.Green"])
+}
+
+test "an icon row draws the picked emoji in the drafted color" {
+    expect(iconMedia("", "text") == "" && iconMedia(nil, "text") == "" && iconMedia("77", "#2481cc") == "selectColorIcon:77:#2481cc:25")
+}
+
+test "the reply icon and pattern names carry their tint, size and centre" {
+    expect(iconMedia("42", "accent") == "selectColorIcon:42:accent:25" && iconMedia("7", "#ff0000") == "selectColorIcon:7:#ff0000:25" && iconMedia(nil, "text") == "")
+    expect(patternMedia(nil, "9") == "selectColorPattern:plain:9:text@0.3:90:90" && patternMedia(["main": "#112233"], "9") == "selectColorPattern:cover:9:text@0.3:90:90")
+}
+
+test "the preview sample is an incoming 18:20 reply to an outgoing 18:18 message" {
+    expect(previewSample().firstTime == 65880 && previewSample().secondTime == 66000)
+    expect(!previewSample().firstIncoming && previewSample().secondIncoming && previewSample().secondRepliesToFirst)
+}
+
+test "the profile gift backdrop name carries the avatar centre, avatar size and gradient centre" {
+    expect(profileGiftName(3) == "selectColorProfileGift:3:0.5:90:120:0.5:0.5")
+}
+
+test "peer avatars ask for 18 point placeholder letters, as the Swift avatar source drew them" {
+    expect(avatarLetters("peer:7", 18) == "peer:7:letters:18" && avatarLetters("", 18) == "" && avatarLetters("theme:x", 18) == "theme:x")
+}
+
+test "boost checks prefer the wallpaper and skip unchanged or removed settings" {
+    set(data: ["source": "channel", "boostLevel": 2, "boostReady": true, "wallpaperEdited": true, "wallpaperKind": "custom", "selection": ["nameColor": "3"], "saved": ["nameColor": "1"], "boostLevels": ["channel": ["customWallpaper": 9, "wallpaper": 1, "colors": ["3": 6]]]])
+    handle("done")
+    expectCall("selectColor.boost", args: ["wallpaper", 9])
+    expectCall("selectColor.apply", count: 0)
+    expect(!saving)
+    set(data: [...data, "wallpaperKind": "emoticon"])
+    handle("done")
+    expectCall("selectColor.boost", args: ["nameColor", 6])
+    set(data: [...data, "wallpaperKind": nil, "saved": data.selection])
+    expect(boostForSave() == nil)
+}
+
+test "groups ignore name colour levels and require boosts for profile, status and emoji pack in order" {
+    set(data: ["source": "group", "boostLevel": 1, "selection": ["nameColor": "2", "profileColor": "3", "status": "emoji:7"], "saved": [:], "emojiPackEdited": true, "boostLevels": ["group": ["colors": ["2": 9, "3": 4], "emojiStatus": 6, "emojiPack": 7]]])
+    expect(boostForSave().reason == "profileColor")
+    set(data: [...data, "boostLevel": 4])
+    expect(boostForSave().reason == "emojiStatus")
+    set(data: [...data, "boostLevel": 6])
+    expect(boostForSave().reason == "emojiPack")
+    set(data: [...data, "boostLevel": 7])
+    expect(boostForSave() == nil)
+}
+
+test "unconfirmed boost status never authorizes saving" {
+    set(data: ["source": "group", "boostReady": false, "boostLevel": 5, "emojiPackEdited": true])
+    handle("done")
+    expectCall("selectColor.apply", count: 0)
+    expect(!saving)
+}
+
+test "stacked group appearance keeps the status picker separate from the profile logo" {
+    scenario("group")
+    expect(element("emoji_status").exists == stackedAppearance())
+    expect(!stackedAppearance() || (swatchColumns("profile") == 8 && swatchColumns("name") == 7))
+    expect((element("wallpaper").frame.y < element("emoji_pack").frame.y) == stackedAppearance())
+    tap("icon_profile")
+    expectCall("selectColor.showEmojiPanel", args: ["profile", "icon_profile_anchor"])
+}

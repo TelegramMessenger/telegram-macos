@@ -1,9 +1,9 @@
-import Cocoa
+import CoreGraphics
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import TGUIKit
+import PlatformServices
 
 final class NewsReadTracking {
     private let context: any AccountContextProtocol
@@ -51,7 +51,7 @@ final class NewsReadTracking {
     }
 
     func update(visible: (() -> NewsFeedRows.Visible?)?, activity: Bool = false) {
-        let active = visible != nil && NSApp.isActive && self.context.window.isKeyWindow && self.context.window.occlusionState.contains(.visible)
+        let active = visible != nil && Platform.current.application.isActive && self.context.window.isKeyWindow && self.context.window.occlusionState.contains(.visible)
         self.tracker.setIsActive(active)
         guard active, let current = visible?() else { return }
         if activity {
@@ -59,6 +59,17 @@ final class NewsReadTracking {
         }
         let viewport = current.viewport
         var entries: [MessageReadMetricsTracker.VisibleMessageEntry] = []
+        func add(_ id: MessageId, of row: NewsPostRowItem, top: CGFloat, bottom: CGFloat, height: CGFloat, ranges: [Range<CGFloat>]) {
+            entries.append(.init(
+                messageId: id,
+                visibleTopPx: top,
+                visibleBottomPx: bottom,
+                postHeightPx: height,
+                viewportHeightPx: viewport.height,
+                attribution: row.post.attribution(for: id),
+                visibleRanges: ranges
+            ))
+        }
         for (item, frame) in current.rows {
             guard let row = item as? NewsPostRowItem, !row.isLeaving else { continue }
             let visible = frame.intersection(viewport)
@@ -70,28 +81,13 @@ final class NewsReadTracking {
                 let metrics = row.albumReadMetrics(viewport: rowViewport)
                 for message in row.post.albumMessages where message.id.namespace == Namespaces.Message.Cloud {
                     guard let geometry = metrics[message.id] else { continue }
-                    entries.append(.init(
-                        messageId: message.id,
-                        visibleTopPx: geometry.visibleRanges.first?.lowerBound ?? 0,
-                        visibleBottomPx: geometry.visibleRanges.last?.upperBound ?? 0,
-                        postHeightPx: geometry.fullHeight,
-                        viewportHeightPx: viewport.height,
-                        attribution: row.post.attribution(for: message.id),
-                        visibleRanges: geometry.visibleRanges
-                    ))
+                    let ranges = geometry.visibleRanges
+                    add(message.id, of: row, top: ranges.first?.lowerBound ?? 0, bottom: ranges.last?.upperBound ?? 0, height: geometry.fullHeight, ranges: ranges)
                 }
             } else {
                 let id = row.post.messageId
                 guard id.namespace == Namespaces.Message.Cloud else { continue }
-                entries.append(.init(
-                    messageId: id,
-                    visibleTopPx: top,
-                    visibleBottomPx: bottom,
-                    postHeightPx: row.fullHeightForReadMetrics,
-                    viewportHeightPx: viewport.height,
-                    attribution: row.post.attribution(for: id),
-                    visibleRanges: row.rangesForReadMetrics(top: top, bottom: bottom)
-                ))
+                add(id, of: row, top: top, bottom: bottom, height: row.fullHeightForReadMetrics, ranges: row.rangesForReadMetrics(top: top, bottom: bottom))
             }
         }
         self.tracker.updateVisibleMessages(entries)

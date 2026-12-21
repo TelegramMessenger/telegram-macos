@@ -5,10 +5,7 @@ import DocumentNative
 
 #if VCARD_LAB
 public enum DocumentContactLab {
-    public static let crashMarker = Data("X-TELEGRAM-VCARD-LAB-CRASH:1".utf8)
     public static var parserEntered: ((Data) -> Void)?
-    public static var recognitionEntered: (() -> Void)?
-    public static var pdfEntered: (() -> Void)?
 }
 #endif
 

@@ -1,0 +1,71 @@
+import text
+
+meta sensitive = true
+state plan = nil
+
+func infoFlag(code) = code == "FT" ? "💎" : code == "TG" || code == "XG" ? "🛰️" : code == "XV" || code == "YL" ? "🌍"
+    : count(codepoints(code)) == 2 ? fromCodepoints(map(codepoints(code), scalar => scalar + 127397)) ?? "" : ""
+
+func infoLeap(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+func infoYearDays(n) = n * 365 + floor(n / 4) - floor(n / 100) + floor(n / 400)
+func infoMonth(month, year, locale) {
+    let before = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+    let days = infoYearDays(year - 1) - infoYearDays(1969) + before[month - 1] + (month > 2 && infoLeap(year) ? 1 : 0)
+    return formatDate(days * 86400, "MMMyyyy", locale, "GMT")
+}
+
+func infoRegistration(date, locale) {
+    let parts = split(date ?? "", ".")
+    let month = parseInt(parts[0]) ?? 0
+    let year = parseInt(parts[1]) ?? 0
+    return count(parts) == 2 && month >= 1 && month <= 12 && year > 0 && year <= 9999 ? infoMonth(month, year, locale) : ""
+}
+
+func infoAttributes(h, groups) {
+    let registration = h.registration == nil ? [] : [["name": l10n("ChatEmpty.UserInfo.Registration"), "value": infoRegistration(h.registration, h.locale)]]
+    let country = h.country == nil ? [] : [["name": l10n("ChatEmpty.UserInfo.PhoneNumber"), "value": infoFlag(h.code) + " " + h.country]]
+    let common = groups <= 0 ? [] : [["name": l10n("ChatEmpty.UserInfo.CommonGroups"), "value": l10nPlural("Chat.Service.GroupsInCommon", groups)]]
+    return registration + country + common
+}
+
+func infoText(value, size, width, lines) {
+    let measured = text.measure(value, size, width, lines)
+    return ["text": value, "w": measured[0], "h": measured[1]]
+}
+
+func infoPair(pair, width, m) = ["name": infoText(pair.name, m.userInfoFont, width, 0),
+    "value": infoText(pair.value, ["size": m.userInfoFont, "weight": "medium"], width, 0)]
+
+func infoNext(acc, pair, x, gap) {
+    let line = ["name": [...pair.name, "x": x - pair.name.w], "value": [...pair.value, "x": x + gap], "y": acc.y]
+    return ["rows": acc.rows + [line], "y": acc.y + max(pair.name.h, pair.value.h) + gap]
+}
+
+func infoRows(pairs, top, width, gap) {
+    let left = reduce(pairs, 0, (w, pair) => max(w, pair.name.w))
+    let right = reduce(pairs, 0, (w, pair) => max(w, pair.value.w))
+    let x = (width - left - gap - right) / 2 + left
+    return reduce(pairs, ["rows": [], "y": top], (acc, pair) => infoNext(acc, pair, x, gap))
+}
+
+func infoPlan(h, m) {
+    let groups = max(0, h.groups - h.hidden)
+    let w = m.userInfoCardWidth
+    let inset = m.userInfoSectionInset
+    let title = infoText(h.title, ["size": m.userInfoTitleFont, "weight": "medium"], w, 1)
+    let footer = infoText(l10n("Chat.Service.NotOfficial"), m.userInfoFont, w, 0)
+    let pairs = map(infoAttributes(h, groups), pair => infoPair(pair, w / 2, m))
+    let attrs = infoRows(pairs, inset * 3 + title.h, w, m.userInfoAttributeSpacing)
+    let height = attrs.y + footer.h + m.userInfoRowFooterSpace
+    return ["title": [...title, "x": round((w - title.w) / 2), "y": inset * 2],
+        "footer": [...footer, "x": round((w - footer.w) / 2), "y": attrs.y], "rows": attrs.rows,
+        "width": w, "height": height, "inset": m.userInfoCardHeightInset, "radius": m.userInfoRadius,
+        "font": m.userInfoFont, "titleFont": m.userInfoTitleFont, "groups": groups, "press": groups > 0 ? 1.03 : 0]
+}
+
+on measure(h, m) { plan = infoPlan(h, m) }
+on place(card, w, h) {
+    plan = ["rect": [round((w - card.width) / 2), round(card.inset / 2), card.width, h - card.inset]]
+}
+
+Spacer()

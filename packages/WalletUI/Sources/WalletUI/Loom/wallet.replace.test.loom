@@ -1,0 +1,24 @@
+test "create disables both rows until it fails" {
+    tap("create")
+    expectCall("payments.createWallet", count: 1)
+    expect(element("create").disabled)
+    expect(element("import").disabled)
+    handle("createFailed", args: [nil])
+    expect(!element("create").disabled)
+    expect(!element("import").disabled)
+}
+
+test "import closes the modal and opens the import flow" {
+    tap("import")
+    expectCall("ui.done", args: ["import"], count: 1)
+    expectCall("payments.createWallet", count: 0)
+}
+
+test "creation waits for the wallet tooltip reset" {
+    tap("create")
+    handle("walletCreated")
+    expectCall("payments.resetWalletTooltip", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("walletTooltipReset")
+    expectCall("ui.done", args: ["created"], count: 1)
+}

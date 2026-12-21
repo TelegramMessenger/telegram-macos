@@ -4,35 +4,58 @@ meta closeButton = true
 meta button = "StarGift.Offer.EnterOffer"
 meta buttonState = "button"
 meta returnKey = "primary"
+meta closable = "canClose"
 meta analytics = "gifts.offer"
 
+import account
 import format
-import giftOffer
+import gifts
+import navigate
+import peers
 import text
 import ui
+
+import "./stars.amounts.loom"
 
 state currency = "XTR"
 state restrictsTrading = false
 state amountText = ""
 state acceptedText = ""
 state duration = 172800
-state details = nil from giftOffer.details()
-state balances = nil from giftOffer.balances()
+state details = ["giftTitle": "", "giftNumber": nil, "peerTitle": "", "compactPeerTitle": "", "peerId": nil, "slug": "", "minOfferStars": nil, "debug": false]
+state minStarsConfig = nil from account.config("stars_stargift_resale_amount_min")
+state maxStarsConfig = nil from account.config("stars_stargift_resale_amount_max")
+state minTonConfig = nil from account.config("ton_stargift_resale_amount_min")
+state maxTonConfig = nil from account.config("ton_stargift_resale_amount_max")
+state starRateConfig = nil from account.config("star_usd_rate")
+state tonRateConfig = nil from account.config("ton_usd_rate")
+state stars = nil from account.stars()
+state ton = nil from account.ton()
+state messageFee = nil from peers.messageFee(details.peerId)
 state button = ["enabled": false]
 state pending = nil
+state sending = false
+state canClose = true
 
-func amount(raw, code) = code == "TON" ? giftOffer.tonAmount(raw) : text.number(raw)
+func minStars() = details.minOfferStars ?? minStarsConfig ?? 125
+func maxStars() = maxStarsConfig ?? 100000
+func minTon() = minTonConfig ?? 1
+func maxTon() = maxTonConfig ?? 10000
+func starBalance() = stars.balance ?? 0
+func tonBalance() = ton.balance ?? 0
+func amount(raw, code) = code == "TON" ? tonAmountEntry(raw) : text.number(raw)
 func validInput(raw, code) = code == "TON" ? amount(raw, code) != nil : utf16(raw) <= 18 && text.digits(raw) == raw
 func units(value, code) = code == "TON" ? value / 1000000000 : value
-func rate(code) = code == "TON" ? details.tonRate : details.starRate
+func rate(code) = code == "TON" ? tonRateConfig ?? 3 : starRateConfig ?? 0.013
 func conversionRate(code) = rate(code) > 0 ? rate(code) : (code == "TON" ? 3 : 0.013)
 func validAmount(value) = details != nil && value > 0 && (currency == "TON"
-    ? value >= details.minTon && value <= details.maxTon
-    : value >= details.minStars && value <= details.maxStars)
+    ? value >= minTon() && value <= maxTon()
+    : value >= minStars() && value <= maxStars())
 
 func buttonFor(value) = [
-    "title": value > 0 ? l10n("StarGift.Offer.SubmitOffer", giftOffer.amountLabel(currency, value)) : l10n("StarGift.Offer.EnterOffer"),
-    "enabled": value > 0
+    "title": value > 0 ? l10n("StarGift.Offer.SubmitOffer", currencyAmountLabel(currency, value)) : l10n("StarGift.Offer.EnterOffer"),
+    "enabled": value > 0,
+    "loading": sending
 ]
 
 func durations() = (details.debug ? [120] : []) + [21600, 43200, 86400, 129600, 172800, 259200]
@@ -99,40 +122,54 @@ on submit(id) {
 }
 
 on primary() {
-    let value = amount(amountText, currency)
-    if !validAmount(value) {
-        ui.shake("amount")
-    } else if currency == "TON" && value > (balances.ton ?? 0) {
-        giftOffer.fund("TON", value - (balances.ton ?? 0))
-    } else if currency == "XTR" && value > (balances.stars ?? 0) {
-        giftOffer.fund("XTR", value)
-    } else {
-        let fee = balances.messageFee
-        let offer = giftOffer.amountLabel(currency, value)
-        let message = l10n("StarGift.Offer.ConfirmInfo", offer, details.peerTitle, giftLabel())
-        let rows = [["label": l10n("StarGift.Offer.OfferLabel"), "value": giftOffer.amountValue(currency, value), "currency": currency]]
-            + (fee == nil ? [] : [["label": l10n("StarGift.Offer.MessageFee"), "value": format.number(fee.value), "currency": "XTR"]])
-            + [["label": l10n("StarGift.Offer.ConfirmationDuration"), "value": timerLabel(duration)]]
-        pending = ["currency": currency, "amount": value, "duration": duration, "fee": fee]
-        giftOffer.confirm("offerConfirmed", l10n("StarGift.Offer.ConfirmTitle"), message, l10n("StarGift.Offer.PayButton", offer), l10n("Modal.Cancel"), rows)
+    if !sending {
+        let value = amount(amountText, currency)
+        if !validAmount(value) {
+            ui.shake("amount")
+        } else if currency == "TON" && value > tonBalance() {
+            navigate.addTon(value - tonBalance())
+        } else if currency == "XTR" && value > starBalance() {
+            navigate.buyStars(value)
+        } else {
+            let fee = messageFee
+            let offer = currencyAmountLabel(currency, value)
+            let message = l10n("StarGift.Offer.ConfirmInfo", offer, details.peerTitle, giftLabel())
+            let rows = [["label": l10n("StarGift.Offer.OfferLabel"), "value": currencyAmountValue(currency, value), "currency": currency]]
+                + (fee == nil ? [] : [["label": l10n("StarGift.Offer.MessageFee"), "value": format.number(fee.value), "currency": "XTR"]])
+                + [["label": l10n("StarGift.Offer.ConfirmationDuration"), "value": timerLabel(duration)]]
+            pending = ["currency": currency, "amount": value, "duration": duration, "fee": fee]
+            ui.confirmTable("offerConfirmed", l10n("StarGift.Offer.ConfirmTitle"), message, l10n("StarGift.Offer.PayButton", offer), l10n("Modal.Cancel"), rows)
+        }
     }
 }
 
 on offerConfirmed() {
-    if pending != nil {
+    if pending != nil && !sending {
         let offer = pending
         pending = nil
-        let starBalance = balances.stars ?? 0
-        let tonBalance = balances.ton ?? 0
         let starsRequired = (offer.currency == "XTR" ? offer.amount : 0) + (offer.fee.value ?? 0)
-        if offer.currency == "TON" && offer.amount > tonBalance {
-            giftOffer.fund("TON", offer.amount - tonBalance)
-        } else if starsRequired > starBalance {
-            giftOffer.fund("XTR", starsRequired)
+        if offer.currency == "TON" && offer.amount > tonBalance() {
+            navigate.addTon(offer.amount - tonBalance())
+        } else if starsRequired > starBalance() {
+            navigate.buyStars(starsRequired)
         } else {
-            ui.done(giftOffer.confirmedResult(offer))
+            sending = true
+            canClose = false
+            button = buttonFor(amount(amountText, currency))
+            try {
+                await gifts.sendOffer(details.peerId, details.slug, offer)
+                ui.done()
+            } catch err {
+                sending = false
+                canClose = true
+                button = buttonFor(amount(amountText, currency))
+            }
         }
     }
+}
+
+on close() {
+    if !sending { ui.done() }
 }
 
 Screen {
@@ -150,19 +187,18 @@ Screen {
     }
     SectionGap().frame(height: 10)
     Header(text: l10n("StarGift.Offer.StarsToOffer"))
-    HStack(spacing: 9) {
+    GiftOfferAmountFrame {
         let value = amount(amountText, currency) ?? 0
-        let estimate = giftOffer.fiat(units(value, currency), rate(currency))
+        let estimate = fiatEstimate(units(value, currency), rate(currency))
         Media(currency == "TON" ? "lottie:ton_logo:once" : "lottie:star_currency_new:once")
             .frame(width: 20, height: 20).offset(x: 1, y: 0).accessibility(role: "none")
-        TextField(l10n(currency == "TON" ? "VoiceOver.Common.TonAmount" : "Fragment.Star.AmountPlaceholder"), text: $amountText)
-            .rich(["transforms": false]).id("amount").placeholderLines(1).fillWidth().color(validAmount(value) ? .text : .red)
+        ValidatedAmountInput(text: $amountText, placeholder: l10n(currency == "TON" ? "VoiceOver.Common.TonAmount" : "Fragment.Star.AmountPlaceholder"), options: ["transforms": false], invalid: !validAmount(value)).id("amount").placeholderLines(1).fillWidth()
             .onChange { emit("input", "amount", amountText) }
             .onTap { emit("submit", "amount") }
         if estimate != "" {
-            Text(estimate).font(size: 12).color(.secondary).lineLimit(1).priority(1).id("estimate")
+            Label(text: estimate, role: .callout, tone: .secondary).lineLimit(1).priority(1).id("estimate")
         }
-    }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10, curve: "continuous").margin(h: pageInset)
+    }
     Footer(text: l10n("StarGift.Offer.AmountHelp", giftLabel()))
     SectionGap()
     Card {

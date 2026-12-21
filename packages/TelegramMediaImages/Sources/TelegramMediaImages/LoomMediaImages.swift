@@ -1,10 +1,9 @@
-import Cocoa
-import TGUIKit
+import QuartzCore
+import LoomAppKit; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramTheme
-import ImageDecodeXPC
 import LoomUI
 
 public final class LoomMediaImages: LoomImageSource {
@@ -14,12 +13,21 @@ public final class LoomMediaImages: LoomImageSource {
         public let placeholder: CGImage?
         public let usesSharedCache: Bool
         public let signal: (CGFloat) -> Signal<ImageDataTransformation, NoError>
+        public let arguments: ((CGSize, CGFloat, LoomImageOptions) -> TransformImageArguments)?
+        public let cache: Cache?
 
-        public init(media: Media, dimensions: CGSize?, placeholder: CGImage? = nil, usesSharedCache: Bool = true, signal: @escaping (CGFloat) -> Signal<ImageDataTransformation, NoError>) {
+        public struct Cache {
+            public let cached: (Media, TransformImageArguments, CGFloat) -> TransformImageResult?
+            public let store: (TransformImageResult, Media, TransformImageArguments, CGFloat) -> Void
+        }
+
+        public init(media: Media, dimensions: CGSize?, placeholder: CGImage? = nil, usesSharedCache: Bool = true, arguments: ((CGSize, CGFloat, LoomImageOptions) -> TransformImageArguments)? = nil, cache: Cache? = nil, signal: @escaping (CGFloat) -> Signal<ImageDataTransformation, NoError>) {
             self.media = media
             self.dimensions = dimensions
             self.placeholder = placeholder
             self.usesSharedCache = usesSharedCache
+            self.arguments = arguments
+            self.cache = cache
             self.signal = signal
         }
 
@@ -42,7 +50,7 @@ public final class LoomMediaImages: LoomImageSource {
             }
             let placeholder = extensionImage(fileExtension: LoomMediaImages.fileExtension(fileName ?? (media as? TelegramMediaFile)?.fileName ?? ""))
             guard let representation = representation, let mediaId = media?.id else {
-                return Item(media: TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), dimensions: nil, placeholder: placeholder, signal: { _ in .complete() })
+                return Item(media: TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), dimensions: nil, placeholder: placeholder, usesSharedCache: false, signal: { _ in .complete() })
             }
             let image = TelegramMediaImage(imageId: mediaId, representations: [representation], immediateThumbnailData: representation.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
             let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
@@ -105,15 +113,11 @@ public final class LoomMediaImages: LoomImageSource {
         "\(id.peerId.toInt64())_\(id.namespace)_\(id.id)"
     }
 
-    public var activeLoads: Int {
-        loads.values.reduce(0) { $0 + $1.count }
-    }
-
     public func update(_ items: [String: Item]) {
         for (key, item) in items {
             let previous = self.items[key]
             self.items[key] = item
-            if let previous = previous, previous.media.isEqual(to: item.media) { continue }
+            if let previous = previous, previous.media.isEqual(to: item.media), previous.usesSharedCache == item.usesSharedCache, previous.placeholder === item.placeholder { continue }
             if let live = loads[key] {
                 for load in live.values { start(load) }
             }
@@ -130,6 +134,19 @@ public final class LoomMediaImages: LoomImageSource {
 
     public func appliesTransforms(_ name: String) -> Bool {
         name.hasPrefix(LoomMediaImages.prefix) || fallback?.appliesTransforms(name) == true
+    }
+
+    public func drawsRowThumbInWindowSpace(_ name: String) -> Bool {
+        !name.hasPrefix(LoomMediaImages.prefix) && fallback?.drawsRowThumbInWindowSpace(name) == true
+    }
+
+    public func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
+        guard !name.hasPrefix(LoomMediaImages.prefix) else { return nil }
+        return fallback?.imageSize(name, scale: scale)
+    }
+
+    public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+        fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
     public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
@@ -157,91 +174,87 @@ public final class LoomMediaImages: LoomImageSource {
     }
 
     public static func arguments(dimensions: CGSize?, size: CGSize, scale: CGFloat, options: LoomImageOptions) -> TransformImageArguments {
-        let corners = ImageCorners(topLeft: .Corner(options.topLeft), topRight: .Corner(options.topRight), bottomLeft: .Corner(options.bottomLeft), bottomRight: .Corner(options.bottomRight))
+        let corners = LoomImageOptions(topLeft: options.topLeft, topRight: options.topRight, bottomLeft: options.bottomLeft, bottomRight: options.bottomRight)
         let imageSize: CGSize
+        let resizeMode: TransformImageResizeMode
         if let dimensions = dimensions, dimensions.width > 0, dimensions.height > 0 {
             switch options.contentMode {
-            case "fit", "aspectFit": imageSize = dimensions.aspectFitted(size)
-            case "stretch", "resize": imageSize = size
-            default: imageSize = dimensions.aspectFilled(size)
+            case "fit", "aspect", "aspectFit":
+                imageSize = dimensions.aspectFitted(size)
+                resizeMode = .fill(.clear)
+            case "stretch", "resize":
+                imageSize = size
+                resizeMode = .none
+            default:
+                imageSize = dimensions.aspectFilled(size)
+                resizeMode = .none
             }
         } else {
             imageSize = size
+            resizeMode = .none
         }
-        return TransformImageArguments(corners: corners, imageSize: imageSize, boundingSize: size, intrinsicInsets: NSEdgeInsets(), scale: scale)
+        return TransformImageArguments(corners: corners, imageSize: imageSize, boundingSize: size, resizeMode: resizeMode, scale: scale)
     }
 
     private func start(_ load: Load) {
+        let wasShown = load.shown
         load.generation += 1
-        load.shown = false
         load.full = false
         let generation = load.generation
         guard let item = items[load.key] ?? itemForKey?(load.key) else {
+            load.shown = false
             load.disposable.set(nil)
             load.update(nil, false)
             return
         }
-        let arguments = LoomMediaImages.arguments(dimensions: item.dimensions, size: load.size, scale: load.scale, options: load.options)
+        let arguments = item.arguments?(load.size, load.scale, load.options) ?? LoomMediaImages.arguments(dimensions: item.dimensions, size: load.size, scale: load.scale, options: load.options)
         let media = item.media
-        let usesSharedCache = item.usesSharedCache
-        var cached: TransformImageResult?
+        let usesSharedCache = item.usesSharedCache && item.cache == nil
+        let cache = item.cache
+        var cached = cache?.cached(media, arguments, load.scale)
         if usesSharedCache {
             _ = cachedMedia(media: media, arguments: arguments, scale: load.scale).start(next: { cached = $0 })
         }
+        var placeholderDelivered = false
         if let result = cached, let image = result.image {
             load.update(image, false)
             load.shown = true
             load.full = result.highQuality
-        } else {
+        } else if !wasShown {
             load.update(item.placeholder, false)
+            placeholderDelivered = true
         }
         if load.full {
             load.disposable.set(nil)
             return
         }
         let scale = load.scale
+        let emitted = Atomic<Bool>(value: false)
         let signal = item.signal(scale) |> mapToSignal { data -> Signal<TransformImageResult, NoError> in
-            LoomMediaImages.render(data, arguments: arguments)
+            data.rendered(arguments)
         }
         load.disposable.set(signal.start(next: { [weak load] result in
             guard let image = result.image else { return }
+            _ = emitted.swap(true)
             Queue.mainQueue().async { [weak load] in
                 guard let load = load, load.generation == generation else { return }
                 let animated = load.shown
                 load.shown = true
                 load.update(image, animated)
-                if usesSharedCache {
+                if let cache {
+                    cache.store(result, media, arguments, scale)
+                } else if usesSharedCache {
                     cacheMedia(result, media: media, arguments: arguments, scale: scale)
                 }
             }
+        }, completed: { [weak load] in
+            guard !emitted.with({ $0 }), !placeholderDelivered else { return }
+            Queue.mainQueue().async { [weak load] in
+                guard let load = load, load.generation == generation else { return }
+                load.shown = item.placeholder != nil
+                load.update(item.placeholder, false)
+            }
         }))
-    }
-
-    private static func render(_ data: ImageDataTransformation, arguments: TransformImageArguments) -> Signal<TransformImageResult, NoError> {
-        Signal { subscriber in
-            let cancelled = Atomic(value: false)
-            let draw = {
-                LoomImagePipeline.background {
-                    guard !cancelled.with({ $0 }) else { return }
-                    let result: TransformImageResult? = ImageDecodeRedraw.perform {
-                        guard let context = data.execute(arguments, data.data) else { return nil }
-                        context.isContent = true
-                        guard let image = context.generateDisplayImage() else { return nil }
-                        return TransformImageResult(image, context.isHighQuality)
-                    }
-                    if let result { subscriber.putNext(result) }
-                    subscriber.putCompletion()
-                }
-            }
-            if let prepare = data.prepare {
-                prepare(arguments, data.data, draw)
-            } else {
-                draw()
-            }
-            return ActionDisposable {
-                _ = cancelled.swap(true)
-            }
-        }
     }
 
     public static func localTransformation(data: Data, scale: CGFloat) -> ImageDataTransformation {

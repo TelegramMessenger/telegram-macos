@@ -1,0 +1,561 @@
+{
+  "width": 420,
+  "height": 760,
+  "state": {
+    "peerId": "100"
+  },
+  "libraries": {
+    "peers.joinRequests": {
+      "sequence": [
+        {
+          "value": {
+            "query": "",
+            "hasChat": true,
+            "broadcast": false,
+            "loaded": true,
+            "count": 3,
+            "more": false,
+            "requests": [
+              {
+                "id": "1",
+                "avatar": "peer:1",
+                "user": {
+                  "firstName": "Alice",
+                  "lastName": "Cooper",
+                  "phone": null,
+                  "anonymous": false
+                },
+                "date": 1797492472
+              },
+              {
+                "id": "2",
+                "avatar": "peer:2",
+                "user": {
+                  "firstName": "Bob",
+                  "lastName": "Marley with a remarkably long name that gets cut in the middle",
+                  "phone": null,
+                  "anonymous": false
+                },
+                "date": 1797406072,
+                "about": "I'd like to join to follow the design discussion and share some sketches."
+              },
+              {
+                "id": "3",
+                "avatar": "peer:3",
+                "user": {
+                  "firstName": "Carol",
+                  "lastName": null,
+                  "phone": null,
+                  "anonymous": false
+                },
+                "date": 1795768072
+              }
+            ]
+          }
+        },
+        {
+          "value": {
+            "query": "",
+            "hasChat": true,
+            "broadcast": false,
+            "loaded": true,
+            "count": 3,
+            "more": false,
+            "requests": [
+              {
+                "id": "1",
+                "avatar": "peer:1",
+                "user": {
+                  "firstName": "Alice",
+                  "lastName": "Cooper",
+                  "phone": null,
+                  "anonymous": false
+                },
+                "date": 1797492472
+              },
+              {
+                "id": "2",
+                "avatar": "peer:2",
+                "user": {
+                  "firstName": "Bob",
+                  "lastName": "Marley with a remarkably long name that gets cut in the middle",
+                  "phone": null,
+                  "anonymous": false
+                },
+                "date": 1797406072,
+                "about": "I'd like to join to follow the design discussion and share some sketches."
+              },
+              {
+                "id": "3",
+                "avatar": "peer:3",
+                "user": {
+                  "firstName": "Carol",
+                  "lastName": null,
+                  "phone": null,
+                  "anonymous": false
+                },
+                "date": 1795768072
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "app.listDate": {
+      "sequence": [
+        {
+          "value": "10:42"
+        },
+        {
+          "value": "yesterday"
+        },
+        {
+          "value": "12 Dec"
+        }
+      ]
+    }
+  },
+  "scenarios": {
+    "channel": {
+      "libraries": {
+        "peers.joinRequests": {
+          "sequence": [
+            {
+              "value": {
+                "query": "",
+                "hasChat": true,
+                "broadcast": true,
+                "loaded": true,
+                "count": 12,
+                "more": false,
+                "requests": [
+                  {
+                    "id": "1",
+                    "avatar": "peer:1",
+                    "user": {
+                      "firstName": "Alice",
+                      "lastName": "Cooper",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797492472
+                  },
+                  {
+                    "id": "2",
+                    "avatar": "peer:2",
+                    "user": {
+                      "firstName": "Bob",
+                      "lastName": "Marley with a remarkably long name that gets cut in the middle",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797406072,
+                    "about": "I'd like to join to follow the design discussion and share some sketches."
+                  },
+                  {
+                    "id": "3",
+                    "avatar": "peer:3",
+                    "user": {
+                      "firstName": "Carol",
+                      "lastName": null,
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1795768072
+                  }
+                ]
+              }
+            },
+            {
+              "value": {
+                "query": "",
+                "hasChat": true,
+                "broadcast": true,
+                "loaded": true,
+                "count": 12,
+                "more": false,
+                "requests": [
+                  {
+                    "id": "1",
+                    "avatar": "peer:1",
+                    "user": {
+                      "firstName": "Alice",
+                      "lastName": "Cooper",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797492472
+                  },
+                  {
+                    "id": "2",
+                    "avatar": "peer:2",
+                    "user": {
+                      "firstName": "Bob",
+                      "lastName": "Marley with a remarkably long name that gets cut in the middle",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797406072,
+                    "about": "I'd like to join to follow the design discussion and share some sketches."
+                  },
+                  {
+                    "id": "3",
+                    "avatar": "peer:3",
+                    "user": {
+                      "firstName": "Carol",
+                      "lastName": null,
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1795768072
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "searching": {
+      "state": {
+        "searching": true,
+        "query": "bo"
+      },
+      "libraries": {
+        "peers.joinRequests": {
+          "sequence": [
+            {
+              "value": {
+                "query": "",
+                "hasChat": true,
+                "broadcast": false,
+                "loaded": true,
+                "count": 3,
+                "more": false,
+                "requests": [
+                  {
+                    "id": "1",
+                    "avatar": "peer:1",
+                    "user": {
+                      "firstName": "Alice",
+                      "lastName": "Cooper",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797492472
+                  },
+                  {
+                    "id": "2",
+                    "avatar": "peer:2",
+                    "user": {
+                      "firstName": "Bob",
+                      "lastName": "Marley with a remarkably long name that gets cut in the middle",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797406072,
+                    "about": "I'd like to join to follow the design discussion and share some sketches."
+                  },
+                  {
+                    "id": "3",
+                    "avatar": "peer:3",
+                    "user": {
+                      "firstName": "Carol",
+                      "lastName": null,
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1795768072
+                  }
+                ]
+              }
+            },
+            {
+              "value": {
+                "query": "bo",
+                "hasChat": true,
+                "broadcast": false,
+                "loaded": true,
+                "count": 1,
+                "more": false,
+                "requests": [
+                  {
+                    "id": "2",
+                    "avatar": "peer:2",
+                    "user": {
+                      "firstName": "Bob",
+                      "lastName": "Marley with a remarkably long name that gets cut in the middle",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797406072,
+                    "about": "I'd like to join to follow the design discussion and share some sketches."
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "app.listDate": {
+          "value": "yesterday"
+        }
+      }
+    },
+    "searchLoading": {
+      "state": {
+        "searching": true,
+        "query": "car"
+      },
+      "libraries": {
+        "peers.joinRequests": {
+          "sequence": [
+            {
+              "value": {
+                "query": "",
+                "hasChat": true,
+                "broadcast": false,
+                "loaded": true,
+                "count": 3,
+                "more": false,
+                "requests": [
+                  {
+                    "id": "1",
+                    "avatar": "peer:1",
+                    "user": {
+                      "firstName": "Alice",
+                      "lastName": "Cooper",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797492472
+                  },
+                  {
+                    "id": "2",
+                    "avatar": "peer:2",
+                    "user": {
+                      "firstName": "Bob",
+                      "lastName": "Marley with a remarkably long name that gets cut in the middle",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797406072,
+                    "about": "I'd like to join to follow the design discussion and share some sketches."
+                  },
+                  {
+                    "id": "3",
+                    "avatar": "peer:3",
+                    "user": {
+                      "firstName": "Carol",
+                      "lastName": null,
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1795768072
+                  }
+                ]
+              }
+            },
+            {
+              "value": {
+                "query": "ca",
+                "hasChat": true,
+                "broadcast": false,
+                "loaded": true,
+                "count": 1,
+                "more": false,
+                "requests": [
+                  {
+                    "id": "3",
+                    "avatar": "peer:3",
+                    "user": {
+                      "firstName": "Carol",
+                      "lastName": null,
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1795768072
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "searchEmpty": {
+      "state": {
+        "searching": true,
+        "query": "zed"
+      },
+      "libraries": {
+        "peers.joinRequests": {
+          "sequence": [
+            {
+              "value": {
+                "query": "",
+                "hasChat": true,
+                "broadcast": false,
+                "loaded": true,
+                "count": 3,
+                "more": false,
+                "requests": [
+                  {
+                    "id": "1",
+                    "avatar": "peer:1",
+                    "user": {
+                      "firstName": "Alice",
+                      "lastName": "Cooper",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797492472
+                  },
+                  {
+                    "id": "2",
+                    "avatar": "peer:2",
+                    "user": {
+                      "firstName": "Bob",
+                      "lastName": "Marley with a remarkably long name that gets cut in the middle",
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1797406072,
+                    "about": "I'd like to join to follow the design discussion and share some sketches."
+                  },
+                  {
+                    "id": "3",
+                    "avatar": "peer:3",
+                    "user": {
+                      "firstName": "Carol",
+                      "lastName": null,
+                      "phone": null,
+                      "anonymous": false
+                    },
+                    "date": 1795768072
+                  }
+                ]
+              }
+            },
+            {
+              "value": {
+                "query": "zed",
+                "hasChat": true,
+                "broadcast": false,
+                "loaded": true,
+                "count": 0,
+                "more": false,
+                "requests": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "allReviewed": {
+      "state": {
+        "reviewed": [
+          "1",
+          "2",
+          "3"
+        ]
+      }
+    },
+    "empty": {
+      "libraries": {
+        "peers.joinRequests": {
+          "sequence": [
+            {
+              "value": {
+                "query": "",
+                "hasChat": true,
+                "broadcast": true,
+                "loaded": true,
+                "count": 0,
+                "more": false,
+                "requests": []
+              }
+            },
+            {
+              "value": {
+                "query": "",
+                "hasChat": true,
+                "broadcast": true,
+                "loaded": true,
+                "count": 0,
+                "more": false,
+                "requests": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "loading": {
+      "libraries": {
+        "peers.joinRequests": {
+          "sequence": [
+            {
+              "value": {
+                "query": "",
+                "hasChat": true,
+                "broadcast": false,
+                "loaded": false,
+                "count": 0,
+                "more": false,
+                "requests": []
+              }
+            },
+            {
+              "value": {
+                "query": "",
+                "hasChat": true,
+                "broadcast": false,
+                "loaded": false,
+                "count": 0,
+                "more": false,
+                "requests": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "noChat": {
+      "libraries": {
+        "peers.joinRequests": {
+          "sequence": [
+            {
+              "value": {
+                "query": "",
+                "hasChat": false,
+                "broadcast": false,
+                "loaded": true,
+                "count": 0,
+                "more": false,
+                "requests": []
+              }
+            },
+            {
+              "value": {
+                "query": "",
+                "hasChat": false,
+                "broadcast": false,
+                "loaded": true,
+                "count": 0,
+                "more": false,
+                "requests": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "approved": {
+      "actions": [
+        {
+          "tap": "approve-1"
+        }
+      ]
+    }
+  }
+}

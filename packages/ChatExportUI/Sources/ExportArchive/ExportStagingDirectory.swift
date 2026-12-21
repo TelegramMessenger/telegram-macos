@@ -111,12 +111,6 @@ public final class ExportStagingDirectory {
         try? mutableRoot.setResourceValues(values)
     }
 
-    public var isRemoved: Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return removed
-    }
-
     public func recordPartial(_ partial: URL?) {
         let record = url.appendingPathComponent(ExportStagingDirectory.partialRecordName)
         if let partial = partial {

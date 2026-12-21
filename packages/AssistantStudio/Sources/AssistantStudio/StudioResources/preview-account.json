@@ -1,0 +1,139 @@
+{
+  "chats": [
+    {
+      "peer": "peer:2:42",
+      "kind": "group",
+      "title": "Design Team",
+      "unread": 5,
+      "muted": false,
+      "work": true,
+      "stageText": "Lena: the new mockups are in"
+    },
+    {
+      "peer": "peer:2:43",
+      "kind": "group",
+      "title": "Backend",
+      "unread": 2,
+      "muted": false,
+      "work": true,
+      "stageText": "Deploy finished"
+    },
+    {
+      "peer": "peer:0:7",
+      "kind": "user",
+      "title": "Anna",
+      "unread": 1,
+      "muted": false,
+      "work": false,
+      "stageText": "See you at 7?"
+    },
+    {
+      "peer": "peer:0:8",
+      "kind": "user",
+      "title": "Mom",
+      "unread": 0,
+      "muted": false,
+      "work": false,
+      "stageText": "Call me when you can"
+    },
+    {
+      "peer": "peer:2:50",
+      "kind": "channel",
+      "title": "Rust News",
+      "unread": 12,
+      "muted": true,
+      "work": false,
+      "stageText": "Rust 2.0 is out"
+    }
+  ],
+  "messages": [
+    {
+      "peer": "peer:2:42",
+      "id": 3,
+      "author": "Max",
+      "text": "Kickoff notes are in the doc",
+      "offset": -86400,
+      "incoming": true
+    },
+    {
+      "peer": "peer:2:42",
+      "id": 4,
+      "author": "You",
+      "text": "Thanks, reading now",
+      "offset": -86000,
+      "incoming": false
+    },
+    {
+      "peer": "peer:2:42",
+      "id": 5,
+      "author": "Lena",
+      "text": "@you can you review the onboarding flow?",
+      "offset": -7200,
+      "incoming": true
+    },
+    {
+      "peer": "peer:2:42",
+      "id": 6,
+      "author": "Max",
+      "text": "Standup moved to 11:00",
+      "offset": -3600,
+      "incoming": true
+    },
+    {
+      "peer": "peer:2:42",
+      "id": 7,
+      "author": "Lena",
+      "text": "Bonjour ! Ready for review",
+      "offset": -600,
+      "incoming": true
+    },
+    {
+      "peer": "peer:2:43",
+      "id": 11,
+      "author": "Igor",
+      "text": "@you the deploy is blocked on your approval",
+      "offset": -5400,
+      "incoming": true
+    },
+    {
+      "peer": "peer:2:43",
+      "id": 12,
+      "author": "You",
+      "text": "Looking",
+      "offset": -5000,
+      "incoming": false
+    },
+    {
+      "peer": "peer:2:43",
+      "id": 13,
+      "author": "Igor",
+      "text": "Invoice from the hosting provider attached",
+      "offset": -1800,
+      "incoming": true
+    },
+    {
+      "peer": "peer:0:7",
+      "id": 21,
+      "author": "Anna",
+      "text": "Dinner on Friday?",
+      "offset": -900,
+      "incoming": true
+    },
+    {
+      "peer": "peer:0:8",
+      "id": 31,
+      "author": "Mom",
+      "text": "Call me when you can",
+      "offset": -172800,
+      "incoming": true
+    },
+    {
+      "peer": "peer:2:50",
+      "id": 41,
+      "author": "Rust News",
+      "text": "Rust 2.0 released",
+      "offset": -300,
+      "incoming": true
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+test "off shows no schedule and no themes" {
+    expect(!scheduled() && !element("sunrise").exists && !element("from").exists && !element("themes").exists)
+    tap("scheduled")
+    expectCall("account.setNightHours", args: [22, 9], count: 1)
+    tap("system")
+    expectCall("account.setNightMode", args: ["system"], count: 1)
+}
+
+test "an hour schedule shows its hours and turns into sunrise" {
+    scenario("hours")
+    expect(scheduled() && !sunrise() && element("from").exists && element("to").exists && !element("update").exists)
+    expect(hour(night.schedule.from) == "22:00" && hour(night.schedule.to) == "07:00" && hour(0) == "00:00")
+    expect(count(hours()) == 24 && hours()[9] == ["title": "09:00", "id": 9])
+    tap("sunrise")
+    expectCall("account.setNightMode", args: ["sunrise"], count: 1)
+    expectCall("account.locateNight", count: 1)
+    handle("pickFrom", args: [21])
+    expectCall("account.setNightHours", args: [21, nil], count: 1)
+    handle("pickTo", args: [6])
+    expectCall("account.setNightHours", args: [nil, 6], count: 1)
+    tap("disabled")
+    expectCall("account.setNightMode", args: ["disabled"], count: 1)
+}
+
+test "a sunrise schedule shows the place and turns back into the default hours" {
+    scenario("sunrise")
+    expect(sunrise() && element("update").exists && !element("from").exists)
+    expect(contains(sunText(), "19:42"))
+    tap("sunrise")
+    expectCall("account.setNightHours", args: [22, 9], count: 1)
+    expectCall("account.locateNight", count: 0)
+}
+
+test "a sunrise schedule without a place says so" {
+    scenario("sunriseUnknown")
+    expect(startsWith(sunText(), "Calculating sunset & sunrise times requires a one-time check"))
+}
+
+test "following the system hides the schedule and keeps the themes" {
+    scenario("system")
+    expect(!scheduled() && !element("sunrise").exists && element("nightAccent").exists)
+}
+
+test "the built-in themes come in a fixed order, then the saved ones newest first" {
+    set(themes: ["local": [["id": "monochromeDark"], ["id": "system"], ["id": "nightAccent"], ["id": "day"]], "cloud": [["id": "c1", "title": "One", "hasFile": true], ["id": "c2", "title": "Two", "hasFile": true], ["id": "c3", "title": "Three", "hasFile": false]], "localParent": "", "cloudSelection": [["id": "c1", "title": "One", "hasFile": true], ["id": "c2", "title": "Two", "hasFile": true], ["id": "c3", "title": "Three", "hasFile": false]][0]])
+    expect(count(themeCards()) == 5 && themeCards()[0].id == "nightAccent" && themeCards()[1].id == "system" && themeCards()[2].id == "monochromeDark" && themeCards()[3].id == "c2" && themeCards()[4].id == "c1" && selectedTheme() == "c1")
+    set(themes: ["local": [["id": "monochromeDark"], ["id": "system"], ["id": "nightAccent"], ["id": "day"]], "cloud": [["id": "c1", "title": "One", "hasFile": true], ["id": "c2", "title": "Two", "hasFile": true], ["id": "c3", "title": "Three", "hasFile": false]], "localParent": "", "cloudSelection": ["id": "gone", "title": "Gone"]])
+    expect(count(themeCards()) == 6 && themeCards()[0].id == "nightAccent" && themeCards()[1].id == "system" && themeCards()[2].id == "monochromeDark" && themeCards()[3].id == "c2" && themeCards()[4].id == "c1" && themeCards()[5].id == "gone" && selectedTheme() == "gone")
+    set(themes: ["local": [["id": "monochromeDark"], ["id": "system"], ["id": "nightAccent"], ["id": "day"]], "cloud": [["id": "c1", "title": "One", "hasFile": true], ["id": "c2", "title": "Two", "hasFile": true], ["id": "c3", "title": "Three", "hasFile": false]], "localParent": "", "cloudSelection": [["id": "c1", "title": "One", "hasFile": true], ["id": "c2", "title": "Two", "hasFile": true], ["id": "c3", "title": "Three", "hasFile": false]][2]])
+    expect(last(themeCards()).id == "c3")
+}
+
+test "every built-in theme arrives and only the three night themes are offered" {
+    set(themes: ["local": [["id": "dayClassic", "parent": "dayClassic"], ["id": "day", "parent": "day"], ["id": "dark", "parent": "dark"], ["id": "nightAccent", "parent": "nightAccent"], ["id": "system", "parent": "system"], ["id": "monochrome", "parent": "monochrome"], ["id": "monochromeDark", "parent": "monochromeDark"]], "cloud": [], "localParent": "system", "cloudSelection": nil])
+    expect(count(themeCards()) == 3 && themeCards()[0].id == "nightAccent" && themeCards()[1].id == "system" && themeCards()[2].id == "monochromeDark" && selectedTheme() == "system")
+}
+
+test "a selected saved theme without a file spins until its install data is known, then shows the add-theme glyph" {
+    expect(themeLoading(["hasFile": false, "thumbnail": false, "installed": false]) && !showsAddGlyph(["hasFile": false, "installed": false]))
+    expect(!themeLoading(["hasFile": false, "thumbnail": false, "installed": true]) && showsAddGlyph(["hasFile": false, "installed": true]))
+    expect(themeLoading(["hasFile": true, "thumbnail": false, "installed": true]) && !showsAddGlyph(["hasFile": true, "installed": true]))
+    expect(!themeLoading(["hasFile": true, "thumbnail": true]))
+}

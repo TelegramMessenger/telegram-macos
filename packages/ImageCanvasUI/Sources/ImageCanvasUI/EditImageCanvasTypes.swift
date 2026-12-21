@@ -1,8 +1,7 @@
 import Cocoa
 import SwiftSignalKit
 import TelegramCore
-import TelegramContext
-import TGUIKit
+import LoomAppKit; import Colors
 import AppAnalytics
 
 public final class EditImageDrawTouch: Equatable {
@@ -32,12 +31,8 @@ public final class EditImageDrawTouch: Equatable {
     public let action: Action
     public let canvasSize: NSSize
 
-    public init(action: Action, point: NSPoint, canvasSize: NSSize, color: NSColor, width: CGFloat) {
-        self.action = action
-        self.lines = [point]
-        self.color = color
-        self.width = width
-        self.canvasSize = canvasSize
+    public convenience init(action: Action, point: NSPoint, canvasSize: NSSize, color: NSColor, width: CGFloat) {
+        self.init(action: action, lines: [point], canvasSize: canvasSize, color: color, width: width)
     }
 
     public init(action: Action, lines: [NSPoint], canvasSize: NSSize, color: NSColor, width: CGFloat) {
@@ -72,9 +67,7 @@ public struct EditImageCanvasOptions {
     public var pickStoryLink: ((Window, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)?
     public var maximumStoryLinks: Int
     public var maximumStoryReactions: Int
-    public var loadStoryHeartArtwork: (() -> Signal<EditImageCanvasReaction?, NoError>)?
-    public var loadStoryWeather: (() -> Signal<EditImageCanvasWeatherResult, NoError>)?
-    public var makeStoryReactionPicker: ((MessageReaction.Reaction, @escaping (EditImageCanvasReaction) -> Void) -> ViewController?)?
+    public var makeStoryReactionPicker: ((MessageReaction.Reaction, @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenHost?)?
     public var onCancelled: (() -> Void)?
     public var exportImage: (([EditImageDrawTouch], [EditImageCanvasEntity], @escaping () -> Bool, @escaping (Bool) -> Void) -> Disposable)?
     public var alone: Bool
@@ -88,9 +81,7 @@ public struct EditImageCanvasOptions {
         pickStoryLink: ((Window, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)? = nil,
         maximumStoryLinks: Int = 3,
         maximumStoryReactions: Int = 1,
-        loadStoryHeartArtwork: (() -> Signal<EditImageCanvasReaction?, NoError>)? = nil,
-        loadStoryWeather: (() -> Signal<EditImageCanvasWeatherResult, NoError>)? = nil,
-        makeStoryReactionPicker: ((MessageReaction.Reaction, @escaping (EditImageCanvasReaction) -> Void) -> ViewController?)? = nil,
+        makeStoryReactionPicker: ((MessageReaction.Reaction, @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenHost?)? = nil,
         onCancelled: (() -> Void)? = nil,
         exportImage: (([EditImageDrawTouch], [EditImageCanvasEntity], @escaping () -> Bool, @escaping (Bool) -> Void) -> Disposable)? = nil,
         alone: Bool = false,
@@ -103,20 +94,12 @@ public struct EditImageCanvasOptions {
         self.pickStoryLink = pickStoryLink
         self.maximumStoryLinks = maximumStoryLinks
         self.maximumStoryReactions = maximumStoryReactions
-        self.loadStoryHeartArtwork = loadStoryHeartArtwork
-        self.loadStoryWeather = loadStoryWeather
         self.makeStoryReactionPicker = makeStoryReactionPicker
         self.onCancelled = onCancelled
         self.exportImage = exportImage
         self.alone = alone
         self.analyticsContext = analyticsContext
     }
-}
-
-enum EditImageCanvasMode {
-    case drawing
-    case sticker
-    case text
 }
 
 struct EditImageCanvasSnapshot {
@@ -149,23 +132,6 @@ struct EditImageCanvasState {
     mutating func updateEntity(_ id: Int64, _ f: (inout EditImageCanvasEntity) -> Void) {
         if let index = entities.firstIndex(where: { $0.id == id }) {
             f(&entities[index])
-        }
-    }
-
-    var mode: EditImageCanvasMode {
-        if isStickerPickerShown {
-            return .sticker
-        }
-        guard let entity = selectedEntity else {
-            return .drawing
-        }
-        switch entity.content {
-        case .sticker, .reaction:
-            return .sticker
-        case .text:
-            return .text
-        default:
-            return .drawing
         }
     }
 

@@ -1,0 +1,13 @@
+component BubbleFrame(b, m, flip = true, torn = false, fly = nil, selected = false) {
+    ZStack(alignment: .topLeading) {
+        BuiltIn()
+        if selected && b.mask {
+            Rect().background("selectMessageBubble").frame(width: b.w, height: b.h)
+                .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale, flipOwner: true)
+                .offset(x: torn ? 0 : b.x, y: torn ? 0 : b.y).flipsForRightToLeft(flip)
+                .transition("fade|fade").animation(duration: 0.15, curve: "easeOut")
+                .accessibility(role: "none")
+                .id("bubble.selected")
+        }
+    }
+}

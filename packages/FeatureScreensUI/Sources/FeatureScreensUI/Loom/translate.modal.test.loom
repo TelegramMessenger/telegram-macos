@@ -1,0 +1,420 @@
+test "language headers resolve normalized codes and aliases identically to Translate" {
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": true, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "zh-Hans", "text": "你好", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "pt-BR", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Olá", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(element("from_header").text == "From: Chinese (Simplified)")
+    expect(element("to_header").text == "To: Portuguese (Portugal, Brazil)")
+
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": true, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "iw", "text": "שלום", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "nb", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hei", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(element("from_header").text == "From: Hebrew")
+    expect(element("to_header").text == "To: Norwegian")
+
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": true, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "xx", "text": "?", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "zh-TW", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "?", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(element("from_header").text == "From: Auto")
+    expect(element("to_header").text == "To: Chinese (Traditional)")
+}
+
+test "from language menu opens with selected language first" {
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": true, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "iw", "text": "שלום", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "en", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hello", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    tap("from_header")
+    expectCall("ui.menu", count: 1)
+}
+
+test "editor tabs, style choices and emojify dispatch their own actions" {
+    scenario("style")
+    tap("style.prompt")
+    expect(data.styleId == "prompt")
+    tap("style_create")
+    expectCall("translate.editStyle", args: [""], count: 1)
+    tap("emojify_toggle")
+    expect(data.emojify)
+    tap("tab_translate")
+    expect(data.mode == "translate")
+    tap("tab_style")
+    expect(data.mode == "style")
+    tap("tab_fix")
+    expect(data.mode == "fix")
+}
+
+test "entities become spans in the document and the loading text keeps the previous translation" {
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hello bold\nlink", "fromRichHeight": nil, "fromRevealed": false,
+        "entities": [["type": "bold", "offset": 6, "length": 4], ["type": "url", "offset": 11, "length": 4], ["type": "code", "offset": 0, "length": 5]],
+        "toCode": "es", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": true,
+        "translated": "Hola", "translatedEntities": [["type": "italic", "offset": 0, "length": 4]], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(fromSpans()[0].text == "Hello" && fromSpans()[0].mono == true && fromSpans()[0].color == "link")
+    expect(fromSpans()[1].text == " " && fromSpans()[2].text == "bold" && fromSpans()[2].weight == "bold")
+    expect(fromSpans()[3].text == " " && fromSpans()[4].text == "link" && fromSpans()[4].color == "link")
+    expect(loadingSpans()[0].text == "Hola" && loadingSpans()[0].italic == true)
+    expect(element("translated_loading").exists && !element("translated_text").exists)
+    expect(!primaryButton().enabled)
+}
+
+test "the original reveals past two lines or a tall rich page" {
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "A long message to translate. A long message to translate. A long message to translate. A long message to translate.", "entities": [], "fromRichHeight": nil, "fromRevealed": false,
+        "toCode": "es", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(fromCanReveal() && element("reveal_from").exists)
+    expect(element("translated_text").text == "Hola")
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Short", "entities": [], "fromRichHeight": nil, "fromRevealed": false,
+        "toCode": "es", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Corto", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(!fromCanReveal() && !element("reveal_from").exists)
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": true, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Short", "entities": [], "fromRichHeight": 80, "fromRevealed": false,
+        "toCode": "es", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Corto", "translatedEntities": [], "translatedRich": 3,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(fromCanReveal() && translatedRichKey() == "translated_3")
+    expect(element("original_rich").exists && element("translated_rich").exists)
+}
+
+test "the saved tone, the style author and the prompt style are derived from raw styles" {
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "neutral", "translationStyle": ["kind": "slug", "slug": "pirate"],
+        "tones": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "styles": [["id": "custom_5", "title": "Pirate", "fileId": "", "isCustom": true, "isAuthor": false, "slug": "pirate", "authorId": ""]],
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(savedTone().title == "Pirate")
+    expect(element("to_header").text == "To: Spanish (Pirate)")
+    set(data: [
+        "ready": true, "isInputMode": true, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": true, "mode": "style",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": 20, "fromRevealed": true,
+        "toCode": "es", "toneId": "neutral", "translationStyle": ["kind": "custom", "id": "custom_9"],
+        "tones": [["id": "formal", "title": nil, "fileId": "", "isCustom": false, "isAuthor": false, "slug": "", "authorId": ""]],
+        "styles": [], "authors": ["42": "durov"], "styleId": "formal", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hi", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(activeStyles()[0].id == "prompt" && activeStyles()[1].id == "formal" && count(activeStyles()) == 2)
+    expect(savedTone().title == nil && selectedAuthor() == "")
+    expect(element("style.prompt").exists && element("style.formal").exists)
+    set(data: [
+        "ready": true, "isInputMode": true, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "style",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "neutral", "translationStyle": nil,
+        "tones": [],
+        "styles": [["id": "custom_5", "title": "Pirate", "fileId": "7", "isCustom": true, "isAuthor": false, "slug": "pirate", "authorId": "42"]],
+        "authors": ["42": "durov"], "styleId": "custom_5", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Arr", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(selectedAuthor() == "durov" && count(activeStyles()) == 1)
+}
+
+test "the standalone original is as wide as its measured text and reveals with a measured Show More" {
+    scenario("standalone")
+    expect(fromCanReveal() && element("standalone_reveal_from").exists)
+    expect(element("original_text").frame.width <= originalWidth())
+    expect(showMoreHeight() > 14 && showMoreHeight() < 22)
+    expect(fromSpans()[0].text == "Standalone text from another app. It has a second paragraph, and a third line that runs long enough to need the reveal button.")
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": false,
+        "toCode": "es", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(element("original_text").frame.width < 40 && !element("standalone_reveal_from").exists)
+}
+
+test "without configured styles the document falls back to its own default styles" {
+    scenario("style")
+    set(data: [
+        "ready": true, "isInputMode": true, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "style",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hi", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(count(tones()) == 5 && tones()[0].id == "formal" && tones()[4].id == "posh")
+    expect(count(activeStyles()) == 5 && styleTitle(activeStyles()[2]) == "Savage")
+    expect(count(toneMenuItems()) == 6 && toneMenuItems()[1].id == "tone:formal")
+    expect(element("style.biblical").exists)
+}
+
+test "the default tone and the always-use switch come from the raw style, mode and selection" {
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "formal", "translationStyle": ["kind": "standard", "id": "formal"],
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": true, "alwaysUse": false
+    ])
+    expect(!isDefaultTone() && savedTone() == nil)
+    expect(element("to_header").text == "To: Spanish (Formal)")
+    expect(toneMenuItems()[0].checked == false && canToggleAlwaysUse())
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "formal", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": true, "alwaysUse": false
+    ])
+    expect(isDefaultTone() && toneMenuItems()[0].checked == true)
+    expect(element("to_header").text == "To: Spanish")
+    set(data: [
+        "ready": true, "isInputMode": true, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "style",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "formal", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": true, "alwaysUse": false
+    ])
+    expect(!canToggleAlwaysUse())
+    set(data: [
+        "ready": true, "isInputMode": true, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "style",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "formal", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": true, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": true, "alwaysUse": false
+    ])
+    expect(canToggleAlwaysUse())
+    set(data: [
+        "ready": true, "isInputMode": true, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "style",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "formal", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "prompt", "customPrompt": "",
+        "emojify": true, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": true, "alwaysUse": false
+    ])
+    expect(!canToggleAlwaysUse())
+    set(data: [
+        "ready": true, "isInputMode": true, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "style",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "formal", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "prompt", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": true, "alwaysUse": true
+    ])
+    expect(canToggleAlwaysUse())
+    set(data: [
+        "ready": true, "isInputMode": true, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "fix",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "formal", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": true, "alwaysUse": false
+    ])
+    expect(canToggleAlwaysUse())
+    set(data: [
+        "ready": true, "isInputMode": true, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "fix",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Hi", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "formal", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(!canToggleAlwaysUse())
+}
+
+test "Show More reveals the original in the document and keeps it revealed when the data updates" {
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "A long message to translate. A long message to translate. A long message to translate. A long message to translate.", "entities": [], "fromRichHeight": nil, "fromRevealed": false,
+        "toCode": "es", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Hola", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(!fromRevealed() && element("reveal_from").exists)
+    tap("reveal_from")
+    expect(fromRevealed() && !fromCanReveal() && !element("reveal_from").exists)
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "A long message to translate. A long message to translate. A long message to translate. A long message to translate.", "entities": [], "fromRichHeight": nil, "fromRevealed": false,
+        "toCode": "fr", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Salut", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(fromRevealed() && !element("reveal_from").exists)
+}
+
+test "new custom styles lead in creation order and sharing rechecks the current slug" {
+    set(data: ["isRich": true, "styles": [["id": "plain"], ["id": "custom_2", "slug": "blue"], ["id": "custom_3"]], "linkPrefix": "https://t.me/", "createdStyleIds": ["2", "42", "3"]])
+    expect([activeStyles()[0].id, activeStyles()[1].id, activeStyles()[2].id, activeStyles()[3].id] == ["prompt", "custom_3", "custom_2", "plain"])
+    handle("styleMenu", args: ["share:custom_2"])
+    expectCall("ui.share", args: ["https://t.me/addstyle/blue"])
+    handle("styleMenu", args: ["share:custom_42"])
+    expectCall("ui.share", count: 1)
+}
+
+test "a failed translation shows an error without enabling copy or send" {
+    set(data: ["failed": true, "isTranslating": false, "hasSend": true, "translated": nil])
+    expect(!awaitingResult() && !primaryButton().enabled)
+    expect(translatedSpans() == [["text": "An error occurred, please try again later."]])
+    handle("primary")
+    handle("extraAction")
+    expectCall("translate.apply", count: 0)
+    expectCall("translate.copyTranslation", count: 0)
+}
+
+test "only the input editor with a send callback shows the secondary action" {
+    set(data: ["isInputMode": true, "hasSend": true, "translated": "Hello", "isTranslating": false])
+    expect(primaryButton().extraImage == "icon.sendMessageLarge" && primaryButton().enabled)
+    set(data: ["isInputMode": true, "hasSend": false, "translated": "Hello"])
+    expect(primaryButton().extraImage == nil)
+    set(data: ["isInputMode": false, "hasSend": true, "translated": "Hello"])
+    expect(primaryButton().extraImage == nil)
+    handle("extraAction")
+    expectCall("translate.apply", count: 0)
+}
+
+test "only the latest translation can replace the output" {
+    handle("pickTo", args: ["lang:it"])
+    handle("pickTo", args: ["lang:de"])
+    expect(data.toCode == "de" && data.isTranslating)
+    handle("translated", args: [1, "Ciao", [], false, nil])
+    expect(data.isTranslating)
+    handle("translated", args: [2, "Hallo", [], false, nil])
+    expect(data.translated == "Hallo" && !data.isTranslating)
+    handle("translationFailed", args: [1, true])
+    expect(!data.limitExceeded)
+}
+
+test "the editor restores a saved slug before its style catalog arrives" {
+    scenario("style")
+    handle("restore", args: ["style", nil, false, ["kind": "slug", "slug": "travel"]])
+    expect(data.alwaysUse && data.styleId == "slug_travel")
+    handle("stylesLoaded", args: [[["id": "custom_1", "slug": "travel"]]])
+    expect(data.styleId == "custom_1")
+    expectCall("translate.save", count: 0)
+    handle("toggle", args: ["always_use_ai"])
+    expectCall("translate.save", args: ["", "", "", false])
+    handle("alwaysUseFailed")
+    expect(data.alwaysUse)
+}
+
+test "the initial draft requests an unchanged copy and updates the primary action" {
+    set(seed: ["isInputMode": true, "restoreSettings": false, "text": "draft", "toCode": "de"], data: ["ready": false, "mode": "translate", "styleId": "", "toneId": "neutral", "emojify": false, "fromCode": "", "limitExceeded": false])
+    handle("appear")
+    expectCall("translate.begin", args: [292, 66, 40])
+    handle("prepared", args: [nil])
+    expectCall("translate.request", args: [1, "original", nil, "de", "", nil, false])
+    handle("translated", args: [1, "draft", [], false, nil])
+    expect(button.enabled)
+    handle("primary")
+    expectCall("translate.apply", args: [false])
+}

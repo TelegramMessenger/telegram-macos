@@ -1,5 +1,14 @@
-import starTransaction
+import format
+import markdown from "telegram:markdown"
 
+let peerNameMarker = "{transaction-peer-name}"
+
+func groupedTransactionNumber(amount) {
+    let integer = parseInt(amount)
+    return integer == nil ? nil : formatNumber(integer) ?? ""
+}
+
+func signedComponent(m) = m.value == 0 && !m.isTon ? (m.nanos ?? 0) : m.value
 func isOutgoingTon(m) = m.isTon && (m.value < 0 || (m.value == 0 && m.nanos < 0))
 func isGiftTransaction(m) = m.purpose != "payment" || m.flagGift || m.giveawayId != nil || m.hasStarGift
 func managesGift(m) = m.transactionPeer != nil && (m.transactionPeer.id == m.accountId || m.transactionPeer.manageGifts)
@@ -35,26 +44,31 @@ func transactionTitle(m, isGift) = m.uniqueTitle != nil ? m.uniqueTitle
     : m.title ?? m.peer.name ?? ""
 
 func artwork(m, isGift) {
-    let icon = ["appStore": "icon.starTxAppStore", "fragment": "icon.starTxFragment", "ads": "icon.starTxFragment",
-                "playMarket": "icon.starTxAndroid", "premiumBot": "icon.starTxPremiumBot", "unsupported": "icon.starTxUnknown",
-                "apiLimitExtension": "icon.starTxPaidBroadcast"]
+    let icon = ["appStore": "theme:Icon_StarTransaction_Preview_AppStore", "fragment": "theme:Icon_StarTransaction_Preview_Fragment", "ads": "theme:Icon_StarTransaction_Preview_Fragment",
+                "playMarket": "theme:Icon_StarTransaction_Preview_Android", "premiumBot": "theme:Icon_StarTransaction_Preview_PremiumBot", "unsupported": "theme:Icon_StarTransaction_Preview_Unknown",
+                "apiLimitExtension": "theme:Icon_StarTransaction_Row_PaidBroadcast"]
     return isGift ? ["kind": "gift", "image": ""]
         : count(m.media) > 0 && m.messageId != nil ? ["kind": "paidMedia", "image": "media:paid"]
         : m.hasPhoto ? ["kind": "webPhoto", "image": "media:webPhoto"]
-        : m.peer != nil ? ["kind": "avatar", "image": "starTxPeer:" + m.peer.id + ":80"]
+        : m.peer != nil ? ["kind": "avatar", "image": "peer:" + m.peer.id]
         : ["kind": "icon", "image": icon[m.peerKind] ?? ""]
 }
+
+func plainNumber(x) = floor(x) == x && abs(x) < 1000000000000000 ? fixed(x, 0) : format.double(x) ?? ""
+func transactionAmountText(m) = plainNumber(m.isTon ? abs(m.total) / 1000000000 : m.total)
+func transactionTonText(m) = formatUnits(m.value, 9, 2, 0, ".", ",")
 
 func transactionInfo(m) {
     let unique = m.uniqueNumber != nil
     let small = unique || m.gift.refunded
     let ton = m.purpose == "tonGift" || m.isTon
-    let signed = m.value > 0 && !m.gift.fromProfile ? "+" : ""
+    let credit = signedComponent(m) > 0
+    let signed = credit && !m.gift.fromProfile ? "+" : ""
     let collectible = unique ? l10n("Star.Transaction.Gift.Collectible", "#" + str(m.uniqueNumber)) : ""
-    let prefix = signed + (ton && !unique ? m.formattedTon + " TON" : m.amountText) + " "
+    let prefix = signed + (ton && !unique ? transactionTonText(m) + " TON" : transactionAmountText(m)) + " "
     let positive = m.isTon ? m.value > 0 : m.total > 0
-    let color = ton ? (positive ? "green" : "red") : m.value > 0 ? "green" : m.total > 0 ? "text" : "red"
-    let emoji = ton ? "starTx.ton." + color : "starTx.star"
+    let color = ton ? (positive ? "green" : "red") : credit ? "green" : m.total > 0 ? "text" : "red"
+    let emoji = ton ? "lottie:ton_logo" : "lottie:star_currency_new:plain"
     let amount = [["text": prefix, "size": 15, "color": color], ["text": "🤡", "size": 15, "emoji": emoji]]
     let refunded = m.gift.refunded ? l10n("StarTransaction.GiftRefundedInfo") : ""
     let ordinary = m.purpose != "unavailableGift" && m.purpose != "starGift"
@@ -63,12 +77,12 @@ func transactionInfo(m) {
         : ordinary ? amount : []
     let resale = unique && m.resale ? [
         ["text": prefix, "size": 15, "weight": "medium", "color": "white@0.8"],
-        ["text": "🤡", "size": 15, "weight": "medium", "emoji": ton ? "starTx.ton" : "starTx.star"]
+        ["text": "🤡", "size": 15, "weight": "medium", "emoji": ton ? "lottie:ton_logo:plain" : "lottie:star_currency_new:plain"]
     ] : []
     let unit = ton ? "TON" : l10n("VoiceOver.Common.Stars")
     let speech = unique ? collectible + (m.resale ? "\n\n" + prefix + unit : "")
         : ordinary ? (ton ? trim(prefix) : prefix + unit) : refunded
-    return ["infoSpans": spans, "hasInfo": count(spans) > 0, "infoSize": small ? 13 : 15,
+    return ["infoSpans": spans, "infoInk": unique ? "white@0.6" : ordinary && !m.gift.refunded ? color : "text", "hasInfo": count(spans) > 0, "infoSize": small ? 13 : 15,
             "infoBottomPad": small ? 1 : 2, "resaleSpans": resale, "hasResale": count(resale) > 0, "speech": speech]
 }
 
@@ -86,30 +100,35 @@ func giftDescription(m) {
         : incoming && g.saved ? l10n(g.hasSender ? "Stars.StarGift.Text.KeptOnPage.Incoming.Gifts" : "Stars.StarGift.Text.KeptOnPage.Incoming")
         : incoming && g.converted ? l10n(g.hasSender ? "Gift.View.KeepUpgradeOrConvertDescription.Channel" : "Stars.StarGift.Text.Converted.Incoming", stars)
         : incoming ? l10n(g.hasSender ? "Gift.View.KeepOrConvertDescription.Channel" : "Stars.StarGift.Text.Incoming", stars)
-        : g.saved ? l10n("Stars.StarGift.Text.KeptOnPage.Outgoing", m.nameMarker)
-        : l10n(g.converted ? "Stars.StarGift.Text.Converted.Outgoing" : "Stars.StarGift.Text.Outgoing", m.nameMarker, stars)
+        : g.saved ? l10n("Stars.StarGift.Text.KeptOnPage.Outgoing", peerNameMarker)
+        : l10n(g.converted ? "Stars.StarGift.Text.Converted.Outgoing" : "Stars.StarGift.Text.Outgoing", peerNameMarker, stars)
     let suffix = g.convertStars != nil && g.hidden && incoming ? l10n("Star.Transaction.StarGift.Anonymous") : nil
     let withLink = ton ? text : text + " " + l10n("Stars.StarGift.Text.Link")
     return g.convertStars != nil && g.fromProfile ? nil
-        : starTransaction.descriptionText(withLink, m.transactionPeer.name ?? m.peer.compact ?? "", "gift", suffix)
+        : describedText(withLink, m.transactionPeer.name ?? m.peer.compact ?? "", "semibold", suffix)
 }
 
-func plainDescription(m, text, color) {
-    let span = [...m.bodyStyle, "text": text]
-    return ["spans": text == "" ? [] : [color == "text" ? span : [...span, "color": color]], "speech": trim(text)]
+func spokenSpans(spans) = trim(join(map(spans, s => s.text), ""))
+
+func describedText(text, name, bold, suffix) {
+    let parsed = map(markdown.spans(text, ["bold": ["weight": bold], "link": ["color": "accent"]]), s => [...s, "text": replace(s.text, peerNameMarker, name)])
+    let spans = suffix == nil ? parsed : parsed + [["text": "\n\n"], ["text": suffix, "color": "secondary"]]
+    return ["spans": spans, "speech": spokenSpans(spans)]
 }
+
+func plainDescription(text, color) = ["spans": text == "" ? [] : [color == "text" ? ["text": text] : ["text": text, "color": color]], "speech": trim(text)]
 func mediaText(media) {
     let videos = count(filter(media, kind => kind == "video"))
     return mediaDescription(count(media) - videos, videos)
 }
 func transactionDescription(m) = m.messageCount != nil && m.commission != nil
-    ? starTransaction.descriptionText(l10n("Star.Transaction.MessageFee.Info", str(100 - m.commission / 10) + "%"), "", "fee", nil)
-    : m.premiumMonths != nil ? plainDescription(m, l10n("Stars.Transaction.PremiumFor", m.premiumMonths), "text")
+    ? describedText(l10n("Star.Transaction.MessageFee.Info", str(100 - m.commission / 10) + "%"), "", "medium", nil)
+    : m.premiumMonths != nil ? plainDescription(l10n("Stars.Transaction.PremiumFor", m.premiumMonths), "text")
     : m.gift.upgraded || m.uniqueNumber != nil ? nil
-    : m.purpose == "unavailableGift" ? plainDescription(m, l10n("Gift.SoldOut.Error"), m.errorColor)
-    : count(m.media) > 0 ? plainDescription(m, mediaText(m.media), "text")
-    : m.broadcastCount != nil ? plainDescription(m, replace(l10n("Star.Transaction.BroadcastMessages_other", m.broadcastCount), str(m.broadcastCount), starTransaction.groupedNumber(m.broadcastCount)), "text")
-    : m.description != nil ? plainDescription(m, m.description, "text")
+    : m.purpose == "unavailableGift" ? plainDescription(l10n("Gift.SoldOut.Error"), "red")
+    : count(m.media) > 0 ? plainDescription(mediaText(m.media), "text")
+    : m.broadcastCount != nil ? plainDescription(replace(l10n("Star.Transaction.BroadcastMessages_other", m.broadcastCount), str(m.broadcastCount), groupedTransactionNumber(m.broadcastCount)), "text")
+    : m.description != nil ? plainDescription(m.description, "text")
     : m.purpose != "payment" ? giftDescription(m) : nil
 
 func transactionButton(m) {

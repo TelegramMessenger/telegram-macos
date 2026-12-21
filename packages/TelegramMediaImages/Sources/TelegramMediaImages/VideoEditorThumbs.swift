@@ -1,6 +1,4 @@
-import Cocoa
 import SwiftSignalKit
-import TGUIKit
 import Accelerate
 import CoreMedia
 import AVFoundation

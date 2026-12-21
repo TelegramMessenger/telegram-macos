@@ -1,8 +1,8 @@
 test "Empty basic group shows no members or paging" {
     set(data: [
+        "now": 1000000,
         "editing": false, "basicGroup": true, "highlightAdmins": true,
-        "isAdmin": false, "removing": [], "ownerColor": "accent",
-        "adminColor": "green", "background": "card", "text": "text",
+        "isAdmin": false, "removing": [], "background": "card", "text": "text",
         "secondary": "secondary", "border": "separator", "accent": "accent",
         "radius": 10, "accountId": "1", "basicRole": "owner",
         "rows": [
@@ -16,9 +16,9 @@ test "Empty basic group shows no members or paging" {
 
 test "Single basic group owner keeps its badge and menu" {
     set(data: [
+        "now": 1000000,
         "editing": true, "basicGroup": true, "highlightAdmins": true,
-        "isAdmin": false, "removing": [], "ownerColor": "accent",
-        "adminColor": "green", "background": "card", "text": "text",
+        "isAdmin": false, "removing": [], "background": "card", "text": "text",
         "secondary": "secondary", "border": "separator", "accent": "accent",
         "radius": 10, "accountId": "1", "basicRole": "owner",
         "rows": [
@@ -33,24 +33,24 @@ test "Single basic group owner keeps its badge and menu" {
     expect(!element("remove:7").exists)
     menu("7")
     expectCall("ui.menu", args: ["picked", [
-        ["id": "remove", "title": "Delete", "icon": "menu_delete", "destructive": true]
+        ["id": ["peer": "7", "action": "remove"], "title": "Delete", "icon": "menu_delete", "destructive": true]
     ]])
-    handle("picked", args: ["remove"])
-    expectCall("groupMembers.perform", args: ["7", "remove"])
+    handle("picked", args: [["peer": "7", "action": "remove"]])
+    expectCall("peers.removeMember", args: ["", "7", "removeFailed"])
 }
 
 test "Basic group owner can remove a different owner from the menu only" {
     set(data: [
+        "now": 1000000,
         "editing": true, "basicGroup": true, "highlightAdmins": true,
-        "isAdmin": false, "removing": [], "ownerColor": "accent",
-        "adminColor": "green", "background": "card", "text": "text",
+        "isAdmin": false, "removing": [], "background": "card", "text": "text",
         "secondary": "secondary", "border": "separator", "accent": "accent",
         "radius": 10, "accountId": "1", "basicRole": "owner",
         "rows": [
             ["avatar": "peer:7", "id": "7", "peerNumber": 7, "role": "owner", "title": "Owner", "invitedBy": "7"],
-            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "presenceColor": "#7f7f7fff", "presenceText": "last seen a long time ago", "role": "admin", "title": "Admin", "invitedBy": "1"],
-            ["avatar": "peer:3", "deletable": true, "id": "3", "joinedAt": 10, "peerNumber": 3, "presence": "recently", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "Invited", "invitedBy": "1"],
-            ["avatar": "peer:2", "deletable": true, "id": "2", "joinedAt": 30, "peerNumber": 2, "presence": "recently", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل", "invitedBy": "7"],
+            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "role": "admin", "title": "Admin", "invitedBy": "1"],
+            ["avatar": "peer:3", "deletable": true, "id": "3", "joinedAt": 10, "peerNumber": 3, "presence": "recently", "role": "member", "title": "Invited", "invitedBy": "1"],
+            ["avatar": "peer:2", "deletable": true, "id": "2", "joinedAt": 30, "peerNumber": 2, "presence": "recently", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل", "invitedBy": "7"],
             ["avatar": "peer:1", "deletable": true, "id": "1", "joinedAt": 50, "peerNumber": 1, "role": "member", "title": "Self", "invitedBy": "7"]
         ]
     ])
@@ -70,24 +70,25 @@ test "Basic group owner can remove a different owner from the menu only" {
     expect(!element("remove:7").exists)
     menu("7")
     expectCall("ui.menu", args: ["picked", [
-        ["id": "remove", "title": "Delete", "icon": "menu_delete", "destructive": true]
+        ["id": ["peer": "7", "action": "remove"], "title": "Delete", "icon": "menu_delete", "destructive": true]
     ]])
-    handle("picked", args: ["remove"])
-    expectCall("groupMembers.perform", args: ["7", "remove"])
+    handle("picked", args: [["peer": "7", "action": "remove"]])
+    expectCall("peers.removeMember", args: ["", "7", "removeFailed"])
 }
 
 test "Basic group admin can remove a regular member" {
     set(data: [
+        "now": 1000000,
         "editing": true, "basicGroup": true, "highlightAdmins": true,
-        "isAdmin": false, "removing": ["3": true], "ownerColor": "accent",
-        "adminColor": "green", "background": "card", "text": "text",
+        "isAdmin": false, "removing": ["3": true],
+        "background": "card", "text": "text",
         "secondary": "secondary", "border": "separator", "accent": "accent",
         "radius": 10, "accountId": "1", "basicRole": "admin",
         "rows": [
             ["avatar": "peer:7", "id": "7", "peerNumber": 7, "role": "owner", "title": "Owner", "invitedBy": "7"],
-            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "presenceColor": "#7f7f7fff", "presenceText": "last seen a long time ago", "role": "admin", "title": "Admin", "invitedBy": "1"],
-            ["avatar": "peer:3", "deletable": true, "id": "3", "joinedAt": 10, "peerNumber": 3, "presence": "recently", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "Invited", "invitedBy": "1"],
-            ["avatar": "peer:2", "deletable": true, "id": "2", "joinedAt": 30, "peerNumber": 2, "presence": "recently", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل", "invitedBy": "7"],
+            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "role": "admin", "title": "Admin", "invitedBy": "1"],
+            ["avatar": "peer:3", "deletable": true, "id": "3", "joinedAt": 10, "peerNumber": 3, "presence": "recently", "role": "member", "title": "Invited", "invitedBy": "1"],
+            ["avatar": "peer:2", "deletable": true, "id": "2", "joinedAt": 30, "peerNumber": 2, "presence": "recently", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل", "invitedBy": "7"],
             ["avatar": "peer:1", "deletable": true, "id": "1", "joinedAt": 50, "peerNumber": 1, "role": "member", "title": "Self", "invitedBy": "7"]
         ]
     ])
@@ -108,24 +109,24 @@ test "Basic group admin can remove a regular member" {
     expect(!element("remove:7").exists)
     menu("2")
     expectCall("ui.menu", args: ["picked", [
-        ["id": "remove", "title": "Delete", "icon": "menu_delete", "destructive": true]
+        ["id": ["peer": "2", "action": "remove"], "title": "Delete", "icon": "menu_delete", "destructive": true]
     ]])
-    handle("picked", args: ["remove"])
-    expectCall("groupMembers.perform", args: ["2", "remove"])
+    handle("picked", args: [["peer": "2", "action": "remove"]])
+    expectCall("peers.removeMember", args: ["", "2", "removeFailed"])
 }
 
 test "An invited admin can be removed only in edit mode" {
     set(data: [
+        "now": 1000000,
         "editing": true, "basicGroup": true, "highlightAdmins": true,
-        "isAdmin": false, "removing": [], "ownerColor": "accent",
-        "adminColor": "green", "background": "card", "text": "text",
+        "isAdmin": false, "removing": [], "background": "card", "text": "text",
         "secondary": "secondary", "border": "separator", "accent": "accent",
         "radius": 10, "accountId": "1", "basicRole": "member",
         "rows": [
             ["avatar": "peer:7", "id": "7", "peerNumber": 7, "role": "owner", "title": "Owner", "invitedBy": "7"],
-            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "presenceColor": "#7f7f7fff", "presenceText": "last seen a long time ago", "role": "admin", "title": "Admin", "invitedBy": "1"],
-            ["avatar": "peer:3", "deletable": true, "id": "3", "joinedAt": 10, "peerNumber": 3, "presence": "recently", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "Invited", "invitedBy": "1"],
-            ["avatar": "peer:2", "id": "2", "joinedAt": 30, "peerNumber": 2, "presence": "recently", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل", "invitedBy": "7"],
+            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "role": "admin", "title": "Admin", "invitedBy": "1"],
+            ["avatar": "peer:3", "deletable": true, "id": "3", "joinedAt": 10, "peerNumber": 3, "presence": "recently", "role": "member", "title": "Invited", "invitedBy": "1"],
+            ["avatar": "peer:2", "id": "2", "joinedAt": 30, "peerNumber": 2, "presence": "recently", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل", "invitedBy": "7"],
             ["avatar": "peer:1", "id": "1", "joinedAt": 50, "peerNumber": 1, "role": "member", "title": "Self", "invitedBy": "7"]
         ]
     ])
@@ -146,21 +147,21 @@ test "An invited admin can be removed only in edit mode" {
     menu("4")
     expectCall("ui.menu", count: 0)
     tap("remove:4")
-    expectCall("groupMembers.perform", args: ["4", "remove"])
+    expectCall("peers.removeMember", args: ["", "4", "removeFailed"])
 }
 
 test "Basic group duplicate rows preserve presence and invitation order" {
     set(data: [
+        "now": 1000000,
         "editing": false, "basicGroup": true, "highlightAdmins": true,
-        "isAdmin": false, "removing": [], "ownerColor": "accent",
-        "adminColor": "green", "background": "card", "text": "text",
+        "isAdmin": false, "removing": [], "background": "card", "text": "text",
         "secondary": "secondary", "border": "separator", "accent": "accent",
         "radius": 10, "accountId": "1", "basicRole": "owner",
         "rows": [
-            ["avatar": "peer:3", "deletable": true, "id": "3", "joinedAt": 10, "peerNumber": 3, "presence": "recently", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "Invited", "invitedBy": "1"],
-            ["avatar": "peer:2", "deletable": true, "id": "2", "joinedAt": 30, "peerNumber": 2, "presence": "recently", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل", "invitedBy": "7"],
-            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "presenceColor": "#7f7f7fff", "presenceText": "last seen a long time ago", "role": "admin", "title": "Admin", "invitedBy": "1"],
-            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "presenceColor": "#7f7f7fff", "presenceText": "last seen a long time ago", "role": "admin", "title": "Admin", "invitedBy": "1"],
+            ["avatar": "peer:3", "deletable": true, "id": "3", "joinedAt": 10, "peerNumber": 3, "presence": "recently", "role": "member", "title": "Invited", "invitedBy": "1"],
+            ["avatar": "peer:2", "deletable": true, "id": "2", "joinedAt": 30, "peerNumber": 2, "presence": "recently", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل", "invitedBy": "7"],
+            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "role": "admin", "title": "Admin", "invitedBy": "1"],
+            ["avatar": "peer:4", "deletable": true, "id": "4", "joinedAt": 40, "peerNumber": 4, "presence": "none", "role": "admin", "title": "Admin", "invitedBy": "1"],
             ["avatar": "peer:1", "deletable": true, "id": "1", "joinedAt": 50, "peerNumber": 1, "role": "member", "title": "Self", "invitedBy": "7"],
             ["avatar": "peer:7", "id": "7", "peerNumber": 7, "role": "owner", "title": "Owner", "invitedBy": "7"]
         ]
@@ -176,25 +177,26 @@ test "Basic group duplicate rows preserve presence and invitation order" {
     expect(element("7").text == "Owner last seen recently owner")
     menu("3")
     expectCall("ui.menu", args: ["picked", [
-        ["id": "remove", "title": "Delete", "icon": "menu_delete", "destructive": true]
+        ["id": ["peer": "3", "action": "remove"], "title": "Delete", "icon": "menu_delete", "destructive": true]
     ]])
-    handle("picked", args: ["remove"])
-    expectCall("groupMembers.perform", args: ["3", "remove"])
+    handle("picked", args: [["peer": "3", "action": "remove"]])
+    expectCall("peers.removeMember", args: ["", "3", "removeFailed"])
 }
 
 test "Channel owner can restrict an admin promoted by someone else" {
     set(data: [
+        "now": 1000000,
         "editing": false, "basicGroup": false, "highlightAdmins": true,
         "isAdmin": true, "removing": [], "memberCount": 100,
-        "ownerColor": "accent", "adminColor": "green", "background": "card",
+        "background": "card",
         "text": "text", "secondary": "secondary", "border": "separator",
         "accent": "accent", "radius": 10, "accountId": "1",
         "channelRights": ["isCreator": true, "banMembers": true, "addAdmins": true, "editRank": true, "manageRanks": true],
         "rows": [
             ["activity": ["animation": 1, "text": "typing"], "avatar": "peer:6", "channelParticipant": true, "deletable": true, "id": "6", "rank": "Helper", "role": "admin", "title": "Other admin", "promotedBy": "7"],
-            ["avatar": "peer:2", "channelParticipant": true, "deletable": true, "id": "2", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "rank": "مساعدة", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل"],
-            ["avatar": "peer:3", "channelParticipant": true, "deletable": true, "id": "3", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "Invited"],
-            ["avatar": "peer:4", "channelParticipant": true, "deletable": true, "id": "4", "presenceColor": "#7f7f7fff", "presenceText": "last seen a long time ago", "role": "admin", "title": "Admin", "promotedBy": "1"],
+            ["avatar": "peer:2", "channelParticipant": true, "deletable": true, "id": "2", "rank": "مساعدة", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل"],
+            ["avatar": "peer:3", "channelParticipant": true, "deletable": true, "id": "3", "role": "member", "title": "Invited"],
+            ["avatar": "peer:4", "channelParticipant": true, "deletable": true, "id": "4", "role": "admin", "title": "Admin", "promotedBy": "1"],
             ["avatar": "peer:7", "channelParticipant": true, "id": "7", "role": "owner", "title": "Owner"],
             ["avatar": "peer:1", "channelParticipant": true, "id": "1", "rank": "", "role": "admin", "title": "Self", "promotedBy": "7"]
         ]
@@ -203,36 +205,37 @@ test "Channel owner can restrict an admin promoted by someone else" {
     handle("viewportChanged", args: [0, 700, 0])
     expect(state("visible") == ["6", "2", "3", "4", "7", "1"])
     expect(!element("showMore").exists)
-    expect(element("6").text == "Other admin last seen recently Helper")
+    expect(element("6").text == "Other admin last seen recently typing Helper")
     expect(element("2").text == "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل last seen recently مساعدة")
     expect(element("3").text == "Invited last seen recently")
-    expect(element("4").text == "Admin last seen a long time ago admin")
+    expect(element("4").text == "Admin last seen recently admin")
     expect(element("7").text == "Owner last seen recently owner")
     expect(element("1").text == "Self last seen recently")
     menu("6")
     expectCall("ui.menu", args: ["picked", [
-        ["id": "editTag", "title": "Edit Tag", "icon": "menu_tag_rename", "destructive": false],
-        ["id": "restrict", "title": "Restrict", "icon": "menu_restrict", "destructive": false],
+        ["id": ["peer": "6", "action": "editTag"], "title": "Edit Tag", "icon": "menu_tag_rename", "destructive": false],
+        ["id": ["peer": "6", "action": "restrict"], "title": "Restrict", "icon": "menu_restrict", "destructive": false],
         ["separator": true],
-        ["id": "remove", "title": "Delete", "icon": "menu_delete", "destructive": true]
+        ["id": ["peer": "6", "action": "remove"], "title": "Delete", "icon": "menu_delete", "destructive": true]
     ]])
-    handle("picked", args: ["restrict"])
-    expectCall("groupMembers.perform", args: ["6", "restrict"])
+    handle("picked", args: [["peer": "6", "action": "restrict"]])
+    expectCall("ui.publish", args: [["6", "restrict"]])
 }
 
 test "Channel moderator sees edit, restrict, promote and delete in order" {
     set(data: [
+        "now": 1000000,
         "editing": true, "basicGroup": false, "highlightAdmins": true,
         "isAdmin": true, "removing": [], "memberCount": 101,
-        "ownerColor": "accent", "adminColor": "green", "background": "card",
+        "background": "card",
         "text": "text", "secondary": "secondary", "border": "separator",
         "accent": "accent", "radius": 10, "accountId": "1",
         "channelRights": ["banMembers": true, "addAdmins": true, "editRank": true, "manageRanks": true],
         "rows": [
             ["activity": ["animation": 1, "text": "typing"], "avatar": "peer:6", "channelParticipant": true, "id": "6", "rank": "Helper", "role": "admin", "title": "Other admin", "promotedBy": "7"],
-            ["avatar": "peer:2", "channelParticipant": true, "deletable": true, "id": "2", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "rank": "مساعدة", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل"],
-            ["avatar": "peer:3", "channelParticipant": true, "deletable": true, "id": "3", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "Invited"],
-            ["avatar": "peer:4", "channelParticipant": true, "deletable": true, "id": "4", "presenceColor": "#7f7f7fff", "presenceText": "last seen a long time ago", "role": "admin", "title": "Admin", "promotedBy": "1"],
+            ["avatar": "peer:2", "channelParticipant": true, "deletable": true, "id": "2", "rank": "مساعدة", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل"],
+            ["avatar": "peer:3", "channelParticipant": true, "deletable": true, "id": "3", "role": "member", "title": "Invited"],
+            ["avatar": "peer:4", "channelParticipant": true, "deletable": true, "id": "4", "role": "admin", "title": "Admin", "promotedBy": "1"],
             ["avatar": "peer:7", "channelParticipant": true, "id": "7", "role": "owner", "title": "Owner"],
             ["avatar": "peer:1", "channelParticipant": true, "id": "1", "rank": "", "role": "admin", "title": "Self", "promotedBy": "7"]
         ]
@@ -241,13 +244,13 @@ test "Channel moderator sees edit, restrict, promote and delete in order" {
     handle("viewportChanged", args: [0, 700, 0])
     expect(state("visible") == ["6", "2", "3", "4", "7", "1"])
     expect(element("showMore").exists)
-    expect(element("6").text == "Other admin last seen recently Helper")
+    expect(element("6").text == "Other admin last seen recently typing Helper")
     expect(!element("remove:6").exists)
     expect(element("2").text == "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل last seen recently مساعدة")
     expect(element("remove:2").exists)
     expect(element("3").text == "Invited last seen recently")
     expect(element("remove:3").exists)
-    expect(element("4").text == "Admin last seen a long time ago admin")
+    expect(element("4").text == "Admin last seen recently admin")
     expect(element("remove:4").exists)
     expect(element("7").text == "Owner last seen recently owner")
     expect(!element("remove:7").exists)
@@ -255,30 +258,31 @@ test "Channel moderator sees edit, restrict, promote and delete in order" {
     expect(!element("remove:1").exists)
     menu("2")
     expectCall("ui.menu", args: ["picked", [
-        ["id": "editTag", "title": "Edit Tag", "icon": "menu_tag_rename", "destructive": false],
-        ["id": "restrict", "title": "Restrict", "icon": "menu_restrict", "destructive": false],
-        ["id": "promote", "title": "Promote", "icon": "menu_promote", "destructive": false],
+        ["id": ["peer": "2", "action": "editTag"], "title": "Edit Tag", "icon": "menu_tag_rename", "destructive": false],
+        ["id": ["peer": "2", "action": "restrict"], "title": "Restrict", "icon": "menu_restrict", "destructive": false],
+        ["id": ["peer": "2", "action": "promote"], "title": "Promote", "icon": "menu_promote", "destructive": false],
         ["separator": true],
-        ["id": "remove", "title": "Delete", "icon": "menu_delete", "destructive": true]
+        ["id": ["peer": "2", "action": "remove"], "title": "Delete", "icon": "menu_delete", "destructive": true]
     ]])
-    handle("picked", args: ["promote"])
-    expectCall("groupMembers.perform", args: ["2", "promote"])
+    handle("picked", args: [["peer": "2", "action": "promote"]])
+    expectCall("ui.publish", args: [["2", "promote"]])
     tap("showMore")
     expect(state("expanded") && !element("showMore").exists)
 }
 
 test "Self tag editing stays available without member moderation" {
     set(data: [
+        "now": 1000000,
         "editing": false, "basicGroup": false, "highlightAdmins": true,
-        "isAdmin": true, "removing": [], "ownerColor": "accent",
-        "adminColor": "green", "background": "card", "text": "text",
+        "isAdmin": true, "removing": [],
+        "background": "card", "text": "text",
         "secondary": "secondary", "border": "separator", "accent": "accent",
         "radius": 10, "accountId": "1", "channelRights": ["editRank": true],
         "rows": [
             ["activity": ["animation": 1, "text": "typing"], "avatar": "peer:6", "channelParticipant": true, "id": "6", "rank": "Helper", "role": "admin", "title": "Other admin", "promotedBy": "7"],
-            ["avatar": "peer:2", "channelParticipant": true, "id": "2", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "rank": "مساعدة", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل"],
-            ["avatar": "peer:3", "channelParticipant": true, "id": "3", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "Invited"],
-            ["avatar": "peer:4", "channelParticipant": true, "deletable": true, "id": "4", "presenceColor": "#7f7f7fff", "presenceText": "last seen a long time ago", "role": "admin", "title": "Admin", "promotedBy": "1"],
+            ["avatar": "peer:2", "channelParticipant": true, "id": "2", "rank": "مساعدة", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل"],
+            ["avatar": "peer:3", "channelParticipant": true, "id": "3", "role": "member", "title": "Invited"],
+            ["avatar": "peer:4", "channelParticipant": true, "deletable": true, "id": "4", "role": "admin", "title": "Admin", "promotedBy": "1"],
             ["avatar": "peer:7", "channelParticipant": true, "id": "7", "role": "owner", "title": "Owner"],
             ["avatar": "peer:1", "channelParticipant": true, "id": "1", "rank": "", "role": "admin", "title": "Self", "promotedBy": "7"]
         ]
@@ -287,36 +291,37 @@ test "Self tag editing stays available without member moderation" {
     handle("viewportChanged", args: [0, 700, 0])
     expect(state("visible") == ["6", "2", "3", "4", "7", "1"])
     expect(!element("showMore").exists)
-    expect(element("6").text == "Other admin last seen recently Helper")
+    expect(element("6").text == "Other admin last seen recently typing Helper")
     expect(element("2").text == "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل last seen recently مساعدة")
     expect(element("3").text == "Invited last seen recently")
-    expect(element("4").text == "Admin last seen a long time ago admin")
+    expect(element("4").text == "Admin last seen recently admin")
     expect(element("7").text == "Owner last seen recently owner")
     expect(element("1").text == "Self last seen recently")
     menu("1")
     expectCall("ui.menu", args: ["picked", [
-        ["id": "editTag", "title": "Edit Tag", "icon": "menu_tag_rename", "destructive": false]
+        ["id": ["peer": "1", "action": "editTag"], "title": "Edit Tag", "icon": "menu_tag_rename", "destructive": false]
     ]])
-    handle("picked", args: ["editTag"])
-    expectCall("groupMembers.perform", args: ["1", "editTag"])
+    handle("picked", args: [["peer": "1", "action": "editTag"]])
+    expectCall("ui.publish", args: [["1", "editTag"]])
     tap("tag:6")
-    expectCall("groupMembers.perform", args: ["6", "tagInfo"])
+    expectCall("ui.publish", args: [["6", "tagInfo", "Helper"]])
     tap("2")
-    expectCall("groupMembers.perform", args: ["2", "profile"])
+    expectCall("ui.publish", args: [["2", "profile"]])
 }
 
 test "An admin who promoted another admin gets edit-mode deletion without a menu" {
     set(data: [
+        "now": 1000000,
         "editing": true, "basicGroup": false, "highlightAdmins": true,
-        "isAdmin": true, "removing": [], "ownerColor": "accent",
-        "adminColor": "green", "background": "card", "text": "text",
+        "isAdmin": true, "removing": [],
+        "background": "card", "text": "text",
         "secondary": "secondary", "border": "separator", "accent": "accent",
         "radius": 10, "accountId": "1", "channelRights": ["editRank": true],
         "rows": [
             ["activity": ["animation": 1, "text": "typing"], "avatar": "peer:6", "channelParticipant": true, "id": "6", "rank": "Helper", "role": "admin", "title": "Other admin", "promotedBy": "7"],
-            ["avatar": "peer:2", "channelParticipant": true, "id": "2", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "rank": "مساعدة", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل"],
-            ["avatar": "peer:3", "channelParticipant": true, "id": "3", "presenceColor": "#7f7f7fff", "presenceText": "last seen recently", "role": "member", "title": "Invited"],
-            ["avatar": "peer:4", "channelParticipant": true, "deletable": true, "id": "4", "presenceColor": "#7f7f7fff", "presenceText": "last seen a long time ago", "role": "admin", "title": "Admin", "promotedBy": "1"],
+            ["avatar": "peer:2", "channelParticipant": true, "id": "2", "rank": "مساعدة", "role": "member", "title": "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل"],
+            ["avatar": "peer:3", "channelParticipant": true, "id": "3", "role": "member", "title": "Invited"],
+            ["avatar": "peer:4", "channelParticipant": true, "deletable": true, "id": "4", "role": "admin", "title": "Admin", "promotedBy": "1"],
             ["avatar": "peer:7", "channelParticipant": true, "id": "7", "role": "owner", "title": "Owner"],
             ["avatar": "peer:1", "channelParticipant": true, "id": "1", "rank": "", "role": "admin", "title": "Self", "promotedBy": "7"]
         ]
@@ -325,13 +330,13 @@ test "An admin who promoted another admin gets edit-mode deletion without a menu
     handle("viewportChanged", args: [0, 700, 0])
     expect(state("visible") == ["6", "2", "3", "4", "7", "1"])
     expect(!element("showMore").exists)
-    expect(element("6").text == "Other admin last seen recently Helper")
+    expect(element("6").text == "Other admin last seen recently typing Helper")
     expect(!element("remove:6").exists)
     expect(element("2").text == "ليلى طويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويلطويل last seen recently مساعدة")
     expect(!element("remove:2").exists)
     expect(element("3").text == "Invited last seen recently")
     expect(!element("remove:3").exists)
-    expect(element("4").text == "Admin last seen a long time ago admin")
+    expect(element("4").text == "Admin last seen recently admin")
     expect(element("remove:4").exists)
     expect(element("7").text == "Owner last seen recently owner")
     expect(!element("remove:7").exists)
@@ -340,5 +345,111 @@ test "An admin who promoted another admin gets edit-mode deletion without a menu
     menu("4")
     expectCall("ui.menu", count: 0)
     tap("remove:4")
-    expectCall("groupMembers.perform", args: ["4", "remove"])
+    expectCall("peers.removeMember", args: ["", "4", "removeFailed"])
+}
+
+test "Channel members prioritize activity, presence, then invitation for absent presence" {
+    set(data: [
+        "now": 1000000,
+        "basicGroup": false, "rows": [
+            ["id": "noPresenceLate", "joinedAt": 500],
+            ["id": "recentFirst", "presence": "recently", "joinedAt": 900],
+            ["id": "onlineEarly", "presence": "present", "until": 800],
+            ["id": "unseen", "presence": "none"],
+            ["id": "typing", "presence": "lastMonth", "activity": true],
+            ["id": "noPresenceCreator", "role": "owner"],
+            ["id": "week", "presence": "lastWeek"],
+            ["id": "onlineLateFirst", "presence": "present", "until": 999],
+            ["id": "month", "presence": "lastMonth"],
+            ["id": "noPresenceEarly", "joinedAt": 1],
+            ["id": "onlineLateSecond", "presence": "present", "until": 999],
+            ["id": "recentSecond", "presence": "recently", "joinedAt": 1],
+            ["id": "typingNoPresence", "joinedAt": 99, "activity": true]
+        ]
+    ])
+    handle("change", args: ["data"])
+    handle("viewportChanged", args: [0, 700, 0])
+    expect(state("visible") == [
+        "typing", "typingNoPresence", "onlineLateFirst", "onlineLateSecond", "onlineEarly",
+        "recentFirst", "recentSecond", "week", "month", "unseen", "noPresenceCreator", "noPresenceEarly", "noPresenceLate"
+    ])
+    handle("viewportChanged", args: [156, 104, 0])
+    expect(state("visible") == ["onlineLateSecond", "onlineEarly"])
+}
+
+test "Channel ordering preserves signed timestamp extremes" {
+    expect(channelMemberOrder(["presence": "present", "until": -2147483648]) < channelMemberOrder(["presence": "recently"]))
+    expect(channelMemberOrder(["joinedAt": 2147483647]) > channelMemberOrder(["presence": "present", "until": 2147483647, "activity": false]))
+    expect(channelMemberOrder(["joinedAt": 2147483647, "activity": true]) < channelMemberOrder(["presence": "present", "until": 2147483647]))
+    expect(channelMemberOrder(["role": "owner"]) == channelMemberOrder(["joinedAt": -2147483648]))
+}
+
+test "member presence text is derived in the document from the raw presence, the clock and the server time difference" {
+    set(data: ["now": (1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200), "timeDifference": 0])
+    expect(lastSeen(["presence": "present", "until": (1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) + 10]) == ["text": "online", "online": true])
+    expect(lastSeen(["presence": "present", "until": (1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 300]).text == "last seen 5 minutes ago")
+    expect(lastSeen(["presence": "present", "until": (1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 7300]).text == "last seen 2 hours ago")
+    expect(lastSeen(["presence": "present", "until": ((1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 86400 + 600)]).text == "last seen yesterday at " + str(dateParts(((1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 86400 + 600)).hour) + ":" + (dateParts(((1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 86400 + 600)).minute < 10 ? "0" : "") + str(dateParts(((1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 86400 + 600)).minute))
+    expect(lastSeen(["presence": "present", "until": ((1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 86400 * 40)]).text == "last seen " + str(dateParts(((1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 86400 * 40)).day) + "." + (dateParts(((1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 86400 * 40)).month < 10 ? "0" : "") + str(dateParts(((1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 86400 * 40)).month) + "." + str(dateParts(((1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 86400 * 40)).year - 2000))
+    expect(lastSeen(["presence": "recently", "lastActivity": (1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 10]).online)
+    expect(lastSeen(["presence": "lastWeek"]).text == "last seen within a week")
+    expect(lastSeen(["presence": "lastMonth"]).text == "last seen within a month")
+    expect(lastSeen(["presence": "none"]).text == "last seen a long time ago")
+    expect(lastSeen(["presence": "none", "botAccess": true]) == nil && lastSeen([:]) == nil)
+    set(data: ["now": (1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200), "timeDifference": 30])
+    expect(lastSeen(["presence": "present", "until": (1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) + 10]).text == "last seen just now")
+    expect(lastSeen(["presence": "recently", "lastActivity": (1700000000 - dateParts(1700000000).hour * 3600 - dateParts(1700000000).minute * 60 - dateParts(1700000000).second + 43200) - 10]) == ["text": "last seen recently", "online": false])
+}
+
+test "an online member reads online in accent, a bot keeps its access status, and status marks size from the raw flags" {
+    set(data: [
+        "now": 1000000, "timeDifference": 0, "editing": false, "basicGroup": false, "highlightAdmins": false,
+        "removing": [], "accent": "accent", "secondary": "secondary", "border": "separator", "accountId": "1",
+        "rows": [
+            ["id": "1", "title": "Ann", "presence": "present", "until": 1000100, "verified": true, "emojiStatus": true, "verificationIcon": true],
+            ["id": "2", "title": "Bot", "presence": "present", "until": 1000100, "botAccess": false, "scam": true]
+        ]
+    ])
+    handle("change", args: ["data"])
+    handle("viewportChanged", args: [0, 700, 0])
+    expect(element("1").text == "Ann online")
+    expect(element("2").text == "Bot has no access to messages")
+    expect(rightMark(member("1")) == 34 && leftMark(member("1")) == 16)
+    expect(rightMark(member("2")) == 36 && leftMark(member("2")) == nil)
+    expect(rightMark(["premium": true]) == 16 && rightMark([:]) == nil)
+}
+
+test "A member with stories gets the ring, an inset avatar, and loading dashes only after 0.2 s" {
+    set(data: [
+        "now": 1000000,
+        "editing": false, "basicGroup": true, "highlightAdmins": true,
+        "isAdmin": false, "removing": [], "background": "card", "text": "text",
+        "secondary": "secondary", "border": "separator", "accent": "accent",
+        "radius": 10, "accountId": "1", "basicRole": "owner",
+        "rows": [
+            ["avatar": "peer:7", "id": "7", "peerNumber": 7, "role": "owner", "title": "Owner", "invitedBy": "7",
+             "story": ["count": 3, "unseen": 2, "active": true, "close": false, "live": false, "rounded": false]],
+            ["avatar": "peer:3", "id": "3", "peerNumber": 3, "presence": "recently", "role": "member", "title": "Plain", "invitedBy": "7"]
+        ]
+    ])
+    handle("change", args: ["data"])
+    handle("viewportChanged", args: [0, 700, 0])
+    expect(element("story:7").frame.width == 36 && element("story:7").frame.height == 36)
+    expect(element("storyAvatar:7").frame.width == 30 && element("storyAvatar:7").frame.x == element("story:7").frame.x + 3)
+    expect(element("storyAvatar:7").frame.y == element("story:7").frame.y + 3)
+    expect(!element("story:3").exists)
+    tap("story:7")
+    expectCall("ui.publish", args: [["7", "story"]])
+    handle("storyLoading", args: ["7", true])
+    expect(state("storyLoadingShown") == "")
+    advance(199)
+    expect(state("storyLoadingShown") == "")
+    advance(1)
+    expect(state("storyLoadingShown") == "7")
+    handle("storyLoading", args: ["7", false])
+    expect(state("storyLoadingShown") == "" && state("storyLoading") == "")
+    handle("storyLoading", args: ["7", true])
+    handle("storyLoading", args: ["7", false])
+    advance(300)
+    expect(state("storyLoadingShown") == "")
 }

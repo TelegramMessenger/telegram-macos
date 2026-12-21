@@ -1,0 +1,550 @@
+{
+  "anonymize": {
+    "description": "Mask names and text with equal-length placeholders.",
+    "type": "boolean"
+  },
+  "app": {
+    "description": "Loom app id from loom_list_apps, such as chats-glance.",
+    "type": "string"
+  },
+  "ast": {
+    "description": "Use set or remove with element and parameter. Use value for a Loom expression, modifier for the modifier name and index for its position. All fields are strings.",
+    "items": {
+      "additionalProperties": false,
+      "properties": {
+        "before": {
+          "type": "string"
+        },
+        "component": {
+          "type": "string"
+        },
+        "container": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "element": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "index": {
+          "type": "string"
+        },
+        "modifier": {
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "set",
+            "remove",
+            "addModifier",
+            "removeModifier",
+            "reorderModifier",
+            "wrap",
+            "unwrap",
+            "move",
+            "rename",
+            "extract",
+            "replace"
+          ],
+          "type": "string"
+        },
+        "parameter": {
+          "type": "string"
+        },
+        "toName": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "type": "object"
+    },
+    "maxItems": 64,
+    "minItems": 1,
+    "type": "array"
+  },
+  "brief": {
+    "description": "A short design request, for example airy rounded with violet accents.",
+    "type": "string"
+  },
+  "budget": {
+    "description": "Maximum number of candidate edits to try.",
+    "maximum": 12,
+    "minimum": 1,
+    "type": "integer"
+  },
+  "candidates": {
+    "items": {
+      "additionalProperties": false,
+      "properties": {
+        "edits": {
+          "description": "Use set or remove with element and parameter. Use value for a Loom expression, modifier for the modifier name and index for its position. All fields are strings.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "before": {
+                "type": "string"
+              },
+              "component": {
+                "type": "string"
+              },
+              "container": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string"
+              },
+              "element": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "index": {
+                "type": "string"
+              },
+              "modifier": {
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "set",
+                  "remove",
+                  "addModifier",
+                  "removeModifier",
+                  "reorderModifier",
+                  "wrap",
+                  "unwrap",
+                  "move",
+                  "rename",
+                  "extract",
+                  "replace"
+                ],
+                "type": "string"
+              },
+              "parameter": {
+                "type": "string"
+              },
+              "toName": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "op"
+            ],
+            "type": "object"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "edits"
+      ],
+      "type": "object"
+    },
+    "maxItems": 12,
+    "minItems": 1,
+    "type": "array"
+  },
+  "color": {
+    "description": "Maximum channel difference.",
+    "minimum": 0,
+    "type": "integer"
+  },
+  "component": {
+    "description": "Exact case-sensitive prelude name, for example Row or ListPage.",
+    "type": "string"
+  },
+  "direction": {
+    "description": "forward or back.",
+    "type": "string"
+  },
+  "discard": {
+    "description": "Erase after stopping.",
+    "type": "boolean"
+  },
+  "dry_run": {
+    "description": "Check and return the diff without installing.",
+    "type": "boolean"
+  },
+  "edits": {
+    "description": "Exact unique old/new replacements or structural operations.",
+    "items": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "new": {
+              "type": "string"
+            },
+            "old": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "old",
+            "new"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before": {
+              "type": "string"
+            },
+            "component": {
+              "type": "string"
+            },
+            "container": {
+              "type": "string"
+            },
+            "destination": {
+              "type": "string"
+            },
+            "element": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "index": {
+              "type": "string"
+            },
+            "modifier": {
+              "type": "string"
+            },
+            "op": {
+              "enum": [
+                "set",
+                "remove",
+                "addModifier",
+                "removeModifier",
+                "reorderModifier",
+                "wrap",
+                "unwrap",
+                "move",
+                "rename",
+                "extract",
+                "replace"
+              ],
+              "type": "string"
+            },
+            "parameter": {
+              "type": "string"
+            },
+            "toName": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "maxItems": 64,
+    "minItems": 1,
+    "type": "array"
+  },
+  "element": {
+    "description": "Element id or @ path from a tree.",
+    "type": "string"
+  },
+  "files": {
+    "additionalProperties": {
+      "type": "string"
+    },
+    "description": "UTF-8 files by path relative to the skin folder, including manifest.json, theme.json, style.json, palette.json, components/<Contract>.loom or skin.json.",
+    "type": "object"
+  },
+  "goal": {
+    "description": "One validation rule, e.g. fix spacing, fix truncation, align edges or fix field insets.",
+    "type": "string"
+  },
+  "icon": {
+    "description": "A square PNG icon, 16 to 1024 pixels, as base64.",
+    "type": "string"
+  },
+  "id": {
+    "description": "Screen id from loom_list_screens or loom_current_screen, such as main.tabbar; components for the user component library in loom_history, loom_undo, loom_redo and loom_goto.",
+    "type": "string"
+  },
+  "kind": {
+    "enum": [
+      "plugin",
+      "screen"
+    ],
+    "type": "string"
+  },
+  "limit": {
+    "description": "How many results to return, 1 to 40.",
+    "maximum": 40,
+    "minimum": 1,
+    "type": "integer"
+  },
+  "mode": {
+    "description": "mock or live, default mock.",
+    "type": "string"
+  },
+  "name": {
+    "description": "A prelude component name, such as EmptyState or Card.",
+    "type": "string"
+  },
+  "offset": {
+    "description": "Resume the graph at next.",
+    "minimum": 0,
+    "type": "integer"
+  },
+  "permissions": {
+    "description": "Comma-separated telegram.* permissions, such as chats.read,messages.read.",
+    "type": "string"
+  },
+  "points": {
+    "description": "Position and size tolerance.",
+    "minimum": 0,
+    "type": "integer"
+  },
+  "property": {
+    "description": "Restore only this modifier name or content on a literal element id.",
+    "type": "string"
+  },
+  "query": {
+    "description": "A topic, a name or words to search.",
+    "type": "string"
+  },
+  "question": {
+    "description": "Why is this truncated, here or this color?",
+    "type": "string"
+  },
+  "request": {
+    "description": "What the user asked for, in their words; kept with the version and shown in the history.",
+    "type": "string"
+  },
+  "scenario": {
+    "description": "Named mock scenario.",
+    "type": "string"
+  },
+  "screen": {
+    "description": "A screen id, for example drawer or settings.root.",
+    "type": "string"
+  },
+  "screens": {
+    "items": {
+      "type": "string"
+    },
+    "maxItems": 4,
+    "minItems": 1,
+    "type": "array"
+  },
+  "seconds": {
+    "description": "Local capture window in seconds, 1 to 60.",
+    "maximum": 60,
+    "minimum": 1,
+    "type": "integer"
+  },
+  "selector": {
+    "description": "Semantic selector such as kind=text and truncated.",
+    "type": "string"
+  },
+  "since": {
+    "minimum": 0,
+    "type": "number"
+  },
+  "skin": {
+    "description": "Skin id, up to 96 lowercase letters, digits, dots, underscores or dashes.",
+    "type": "string"
+  },
+  "slot": {
+    "enum": [
+      "chatList.leading",
+      "settings"
+    ],
+    "type": "string"
+  },
+  "source": {
+    "description": "Complete Loom source.",
+    "type": "string"
+  },
+  "step": {
+    "description": "Zero-based frame in the retained recording.",
+    "minimum": 0,
+    "type": "integer"
+  },
+  "steps": {
+    "description": "How many versions to move, default 1.",
+    "minimum": 0,
+    "type": "integer"
+  },
+  "style": {
+    "description": "Style patch with tokens, day, night, palette, glass, motion, titlebar, fontFamily and presentations. See loom_docs telegram-skins.",
+    "type": "object"
+  },
+  "template": {
+    "description": "empty or an official skin id such as desktop-base or tdesktop.",
+    "type": "string"
+  },
+  "theme": {
+    "description": "Map icons to palette roles. A null value removes a key.",
+    "type": "object"
+  },
+  "title": {
+    "description": "The app's name, shown in its window, menu and Dock.",
+    "type": "string"
+  },
+  "to": {
+    "description": "Second history version.",
+    "minimum": 0,
+    "type": "integer"
+  },
+  "tokens": {
+    "description": "Approximate reply budget, 256 to 64000.",
+    "maximum": 64000,
+    "minimum": 256,
+    "type": "integer"
+  },
+  "variants": {
+    "items": {
+      "additionalProperties": false,
+      "properties": {
+        "edits": {
+          "description": "Exact unique old/new replacements or structural operations.",
+          "items": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "new": {
+                    "type": "string"
+                  },
+                  "old": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "old",
+                  "new"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "before": {
+                    "type": "string"
+                  },
+                  "component": {
+                    "type": "string"
+                  },
+                  "container": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "string"
+                  },
+                  "element": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "string"
+                  },
+                  "index": {
+                    "type": "string"
+                  },
+                  "modifier": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "enum": [
+                      "set",
+                      "remove",
+                      "addModifier",
+                      "removeModifier",
+                      "reorderModifier",
+                      "wrap",
+                      "unwrap",
+                      "move",
+                      "rename",
+                      "extract",
+                      "replace"
+                    ],
+                    "type": "string"
+                  },
+                  "parameter": {
+                    "type": "string"
+                  },
+                  "toName": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "height": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string"
+        },
+        "scale": {
+          "type": "number"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "skin": {
+          "type": "string"
+        },
+        "theme": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "maxItems": 12,
+    "minItems": 1,
+    "type": "array"
+  },
+  "version": {
+    "description": "A version number from loom_history; 0 is the original.",
+    "minimum": 0,
+    "type": "integer"
+  },
+  "width": {
+    "description": "Preview width in points, 1 to 4096.",
+    "maximum": 4096,
+    "minimum": 1,
+    "type": "integer"
+  }
+}

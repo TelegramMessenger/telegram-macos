@@ -1,0 +1,359 @@
+test "preview links accept only the primary non-Control press and release the same range" {
+    handle("bind", args: [["labelPointer": ["phase": "down", "button": 1, "range": [2, 5], "point": [1, 1]]]])
+    expect(!state("output").consume && state("output").press == nil)
+    handle("bind", args: [["labelPointer": ["phase": "down", "button": 0, "control": true, "range": [2, 5], "point": [1, 1]]]])
+    expect(!state("output").consume && state("output").press == nil)
+    handle("bind", args: [["labelPointer": ["phase": "down", "button": 0, "control": false, "point": [1, 1]]]])
+    expect(!state("output").consume && state("output").press == nil)
+    handle("bind", args: [["labelPointer": ["phase": "down", "button": 0, "range": [2, 5], "point": [1, 1]]]])
+    expect(state("output").consume && state("output").trackMotion)
+    handle("bind", args: [["labelPointer": ["phase": "up", "button": 1, "press": state("output").press, "range": [2, 5]]]])
+    expect(!state("output").consume && state("output").trackMotion)
+    handle("bind", args: [["labelPointer": ["phase": "up", "button": 0, "control": true, "press": state("output").press, "range": [2, 5]]]])
+    expect(state("output").consume && state("output").open && state("output").press == nil)
+    handle("bind", args: [["labelPointer": ["phase": "down", "button": 0, "range": [2, 5], "point": [1, 1]]]])
+    handle("bind", args: [["labelPointer": ["phase": "up", "button": 0, "press": state("output").press, "range": [2, 4]]]])
+    expect(state("output").consume && !state("output").open && state("output").press == nil)
+}
+
+test "preview link movement latches after the original asymmetric pixel threshold" {
+    handle("bind", args: [["labelPointer": ["phase": "down", "button": 0, "range": [2, 5], "point": [0.2, -0.2]]]])
+    handle("bind", args: [["labelPointer": ["phase": "dragged", "press": state("output").press, "point": [1.2, -1.49]]]])
+    expect(state("output").consume && state("output").trackMotion && !state("output").press.dragged)
+    handle("bind", args: [["labelPointer": ["phase": "dragged", "press": state("output").press, "point": [1.2, -1.5]]]])
+    expect(state("output").consume && !state("output").trackMotion && state("output").press.dragged)
+    handle("bind", args: [["labelPointer": ["phase": "dragged", "press": state("output").press, "point": [0.2, -0.2]]]])
+    expect(state("output").press.dragged)
+    handle("bind", args: [["labelPointer": ["phase": "up", "button": 0, "press": state("output").press, "range": [2, 5]]]])
+    expect(state("output").consume && !state("output").open && state("output").press == nil)
+}
+
+test "preview link cancellation clears capture and a fresh click can reopen" {
+    handle("bind", args: [["labelPointer": ["phase": "down", "button": 0, "range": [0, 4], "point": [1, 1]]]])
+    handle("bind", args: [["labelPointer": ["phase": "cancelled", "press": state("output").press]]])
+    expect(state("output").consume && !state("output").trackMotion && state("output").press == nil)
+    handle("bind", args: [["labelPointer": ["phase": "dragged", "press": state("output").press, "point": [20, 20]]]])
+    expect(!state("output").consume)
+    handle("bind", args: [["labelPointer": ["phase": "up", "button": 0, "press": state("output").press, "range": [0, 4]]]])
+    expect(!state("output").consume && !state("output").open)
+    handle("bind", args: [["labelPointer": ["phase": "down", "button": 0, "range": [0, 4], "point": [1, 1]]]])
+    handle("bind", args: [["labelPointer": ["phase": "up", "button": 0, "press": state("output").press, "range": [0, 4]]]])
+    expect(state("output").consume && state("output").open)
+}
+
+test "bubble preview binds its chrome and RTL status pair" {
+    handle("bind", args: [["chrome": true, "bubbled": true, "floatingAvatar": true,
+        "stampHeight": 16, "rtl": true, "state": [30, 2, 8, 10], "read": [36, 3, 7, 8]]])
+    expect(state("output") == ["author": "bubble", "badge": true, "avatar": true, "avatarVideo": false, "bubble": true, "stamp": true, "stampRadius": 8,
+        "state": [35, 2, 8, 10], "read": [30, 3, 7, 8]])
+    handle("bind", args: [["chrome": true, "bubbled": true, "stampHeight": 16,
+        "rtl": false, "state": [30, 2, 8, 10], "read": [36, 3, 7, 8]]])
+    expect(state("output").state == [30, 2, 8, 10])
+    expect(state("output").read == [36, 3, 7, 8])
+    expect(!state("output").avatar)
+}
+
+test "list and cropped News previews retain their original chrome" {
+    handle("bind", args: [["chrome": true, "list": true, "bubbled": false, "listHeader": true, "stampHeight": 16,
+        "rtl": true, "read": [36, 3, 7, 8]]])
+    expect(state("output") == ["author": "list", "badge": true, "avatar": true, "avatarVideo": false, "bubble": false, "stamp": true, "stampRadius": 8,
+        "state": nil, "read": [36, 3, 7, 8]])
+    handle("bind", args: [["chrome": false, "list": true, "listHeader": true, "stampHeight": 16]])
+    expect(state("output") == ["author": nil, "badge": false, "avatar": false, "avatarVideo": false, "bubble": false, "stamp": false, "stampRadius": 8,
+        "state": nil, "read": nil])
+}
+
+test "outgoing bubble frames follow the new width and preserve half-point measurements" {
+    handle("layout", args: [["width": 480, "measuredWidth": 460, "measuredHeight": 104, "leftInset": 13,
+        "bubbled": true, "incoming": false, "bubbleTop": 10, "listTop": 6, "bubbleInset": 11, "badgeGap": 4,
+        "bubble": [190, 5, 240, 94], "content": [210, 50, 200, 32], "stamp": [380, 76, 41.5, 16],
+        "author": [58.5, 13.5], "badge": [44.5, 13], "body": [197.5, 32], "reply": [180, 24.5], "badgePadding": [2, 2, 6, 2]]])
+    expect(state("output") == ["body": [230, 50, 197.5, 32], "bubble": [210, 5, 240, 94], "stamp": [400, 76, 41.5, 16],
+        "reply": [230, 28.5, 180, 24.5], "avatar": [13, 68, 36, 36], "author": [230, 9, 58.5, 13.5],
+        "badge": [394.5, 9, 44.5, 13], "badgeBackground": [392.5, 7, 52.5, 17]])
+}
+
+test "incoming bubble anchors while a nameless reply follows the bubble inset" {
+    handle("layout", args: [["width": 480, "measuredWidth": 460, "measuredHeight": 104, "leftInset": 13,
+        "bubbled": true, "incoming": true, "bubbleTop": 10, "listTop": 6, "bubbleInset": 11, "badgeGap": 4,
+        "bubble": [13, 5, 240, 94], "content": [31, 50, 200, 32], "stamp": [196.5, 76, 41.5, 16],
+        "reply": [180, 24.5], "badgePadding": [2, 2, 6, 2]]])
+    expect(state("output").body == [31, 50, 200, 32])
+    expect(state("output").bubble == [13, 5, 240, 94])
+    expect(state("output").stamp == [196.5, 76, 41.5, 16])
+    expect(state("output").reply == [31, 13, 180, 24.5])
+    expect(state("output").author == [31, 9, 0, 0])
+}
+
+test "list only moves the stamp when resized, with separate reply and badge offsets" {
+    handle("layout", args: [["width": 419.5, "measuredWidth": 460, "measuredHeight": 80.5, "leftInset": 13,
+        "list": true, "bubbled": false, "incoming": false, "bubbleTop": 10, "listTop": 6, "bubbleInset": 11, "badgeGap": 4,
+        "bubble": [0, 0, 0, 0], "content": [59, 53, 310, 23], "stamp": [400.5, 6, 36, 16],
+        "author": [84, 14], "badge": [34, 12], "body": [208, 23], "reply": [200, 24], "badgePadding": [2, 2, 6, 2]]])
+    expect(state("output") == ["body": [59, 53, 208, 23], "bubble": [0, 0, 0, 0], "stamp": [360.0, 6, 36, 16],
+        "reply": [59, 27, 200, 24], "avatar": [13, 6, 36, 36], "author": [59, 6, 84, 14],
+        "badge": [147, 7, 34, 12], "badgeBackground": [145, 5, 42, 16]])
+}
+
+test "gradient keeps the existing viewport relation and only animates while visible" {
+    handle("gradient", args: [[3, 37, 480, 104], [210, 5, 240, 94], [0, 12.5, 800, 600], true, 104])
+    expect(state("output") == ["rect": [213, 659.5, 480, 104], "size": [800, 660], "duration": 0.2])
+    handle("gradient", args: [[3, 37, 480, 104], [210, 5, 240, 94], [0, 12.5, 800, 600], true, 0])
+    expect(state("output").duration == nil)
+}
+
+
+test "Loom chooses premium video playback independently of avatar visibility" {
+    handle("bind", args: [["chrome": true, "listHeader": true, "premium": true, "video": true]])
+    expect(state("output").avatar)
+    expect(state("output").avatarVideo)
+    handle("bind", args: [["chrome": true, "listHeader": true, "premium": true, "video": true, "animationsLite": true]])
+    expect(state("output").avatar)
+    expect(!state("output").avatarVideo)
+    handle("bind", args: [["chrome": true, "floatingAvatar": true, "stories": true]])
+    expect(state("output").avatar)
+    expect(!state("output").avatarVideo)
+}
+
+test "story ring insets both the avatar and any video, while story click precedes selection" {
+    handle("showAvatar", args: [["title": "Sender", "storyStats": true, "groupMessage": true, "hasMessage": true]])
+    handle("showAvatarVideo", args: ["video1"])
+    expect(element("preview-avatar-ring").exists)
+    expect(element("preview-avatar-image").frame.x == 3)
+    expect(element("preview-avatar-image").frame.width == 30)
+    expect(element("preview-avatar-video").frame.x == 3)
+    expect(element("preview-avatar-video").frame.width == 30)
+    handle("activateAvatar", args: [true])
+    expectEvent("openStories", count: 1)
+    expectEvent("selectMessage", count: 0)
+    handle("showAvatar", args: [["title": "Sender", "storyStats": true, "ownPeer": true, "hasMessage": true]])
+    expect(!element("preview-avatar-ring").exists)
+    expect(element("preview-avatar-video").frame.width == 36)
+    handle("showAvatarVideo", args: [nil])
+    expect(!element("preview-avatar-video").exists)
+}
+
+test "loading starts after 200 ms and a replaced request cannot clear it" {
+    handle("beginAvatarStoryLoad", args: [1])
+    advance(100)
+    handle("endAvatarStoryLoad", args: [1])
+    advance(150)
+    expectEvent("avatarStoryLoading", count: 0)
+    handle("beginAvatarStoryLoad", args: [2])
+    advance(110)
+    handle("beginAvatarStoryLoad", args: [3])
+    handle("endAvatarStoryLoad", args: [2])
+    advance(199)
+    expectEvent("avatarStoryLoading", count: 0)
+    advance(1)
+    expectEvent("avatarStoryLoading", args: [true], count: 1)
+    handle("endAvatarStoryLoad", args: [3])
+    expectEvent("avatarStoryLoading", args: [false], count: 1)
+}
+
+test "story progress resumes with its original delay when the preview reattaches" {
+    handle("beginAvatarStoryLoad", args: [1, 10])
+    advance(50)
+    handle("beginAvatarStoryLoad", args: [1, 10.25, true])
+    expectEvent("avatarStoryLoading", args: [true], count: 1)
+    advance(200)
+    expectEvent("avatarStoryLoading", args: [true], count: 1)
+    handle("endAvatarStoryLoad", args: [1])
+    expectEvent("avatarStoryLoading", args: [false], count: 1)
+}
+
+test "the avatar routes click, selection and context-menu actions separately" {
+    handle("showAvatar", args: [["title": "Sender", "menu": true]])
+    tap("preview-avatar")
+    menu("preview-avatar")
+    handle("activateAvatar", args: [true])
+    handle("activateAvatar", args: [false])
+    expectEvent("avatarPressed", count: 1)
+    expectEvent("avatarMenu", count: 1)
+    expectEvent("selectMessage", count: 1)
+    expectEvent("openAuthor", count: 1)
+}
+
+test "the reply button opens the source without exposing its painted text as a control" {
+    set(replySpeech: ["Source", "A protected synthetic reply"])
+    set(reply: ["x": 0, "y": 0, "w": 180, "h": 38, "main": "#348633ff", "plate": "#ffffffff", "modern": true, "side": false,
+        "top": 0, "li": 8, "mi": 0, "th": 0, "eh": 16, "scale": 2,
+        "text": [["id": "excerpt", "spans": [["text": "A protected synthetic reply"]], "lines": 1]]])
+    expect(element("preview-reply").frame.width == 180)
+    tap("preview-reply")
+    expectEvent("openReply", count: 1)
+    set(reply: nil)
+    expect(!element("preview-reply").exists)
+}
+
+test "floating avatars commit the first photo and defer ring changes during subscriptions" {
+    handle("showAvatar", args: [["title": "Sender", "storyStats": true, "hasMessage": true, "groupMessage": true], true])
+    expect(element("preview-avatar-image").frame.width == 36)
+    expect(!element("preview-avatar-ring").exists && !element("preview-avatar-video").exists)
+    handle("activateAvatar", args: [true])
+    expectEvent("openStories", count: 1)
+
+    handle("prepareFloatingAvatarVideo", args: ["cached", false, true])
+    expect(!avatarVideoNeedsPreparation)
+    handle("layoutFloatingAvatarVideo", args: ["cached", false])
+    expect(element("preview-avatar-image").frame.width == 30 && element("preview-avatar-video").frame.width == 30)
+    expect(element("preview-avatar-ring").exists && !avatarRingEntering && !avatarVideoAnimated)
+
+    handle("showAvatar", args: [["title": "Sender", "hasMessage": true], true])
+    expect(element("preview-avatar-ring").exists && avatarVideo == "cached")
+    handle("prepareFloatingAvatarVideo", args: [nil, false, true])
+    expect(avatarVideoNeedsPreparation && !avatarRingCanFade && element("preview-avatar-ring").exists)
+    handle("layoutFloatingAvatarVideo", args: [nil, false])
+    expect(!element("preview-avatar-ring").exists && !element("preview-avatar-video").exists)
+    expect(element("preview-avatar-image").frame.width == 36)
+}
+
+test "a refreshed floating video starts full size before moving to the current inset" {
+    handle("showAvatar", args: [["title": "Sender", "storyStats": true, "hasMessage": true, "groupMessage": true], true])
+    handle("prepareFloatingAvatarVideo", args: [nil, false, false])
+    handle("layoutFloatingAvatarVideo", args: [nil, false])
+    expect(element("preview-avatar-image").frame.width == 30 && !element("preview-avatar-video").exists)
+    handle("prepareFloatingAvatarVideo", args: ["new-photo", true, true])
+    expect(avatarVideoNeedsPreparation && !avatarVideoAnimated)
+    expect(element("preview-avatar-image").frame.width == 30 && element("preview-avatar-video").frame.width == 36)
+    handle("layoutFloatingAvatarVideo", args: ["new-photo", true])
+    expect(avatarVideoAnimated && element("preview-avatar-video").frame.width == 30)
+    expect(!avatarRingEntering && !avatarVideoNeedsPreparation)
+
+    handle("prepareFloatingAvatarVideo", args: ["new-photo", true, false])
+    expect(!avatarVideoNeedsPreparation && element("preview-avatar-video").frame.width == 30)
+    handle("layoutFloatingAvatarVideo", args: ["new-photo", true])
+    expect(avatarVideo == "new-photo")
+}
+
+test "inline avatar video respects premium and lite mode" {
+    handle("deriveAvatarVideo", args: [["premium": true, "video": true, "animationsLite": false]])
+    expect(state("avatarCanPlayVideo") == true)
+    handle("deriveAvatarVideo", args: [["premium": true, "video": true, "animationsLite": true]])
+    expect(state("avatarCanPlayVideo") == false)
+    handle("deriveAvatarVideo", args: [["premium": false, "video": true, "animationsLite": false]])
+    expect(state("avatarCanPlayVideo") == false)
+    handle("deriveAvatarVideo", args: [["premium": true, "video": false, "animationsLite": false]])
+    expect(state("avatarCanPlayVideo") == false)
+}
+
+test "floating avatars skip missing peers and share video eligibility" {
+    handle("planFloatingAvatar", args: [["hasPeer": false, "stories": true, "premium": true, "video": true]])
+    expect(state("floatingAvatarPresentation") == "none")
+    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": false]])
+    expect(state("floatingAvatarPresentation") == "node")
+    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": false, "premium": true, "video": true]])
+    expect(state("floatingAvatarPresentation") == "video")
+    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": true, "premium": true, "video": true]])
+    expect(state("floatingAvatarPresentation") == "video")
+    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": true, "premium": true, "video": true, "animationsLite": true]])
+    expect(state("floatingAvatarPresentation") == "story")
+    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": false, "premium": true, "video": true, "animationsLite": true]])
+    expect(state("floatingAvatarPresentation") == "node")
+    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": false, "premium": false, "video": true]])
+    expect(state("floatingAvatarPresentation") == "node")
+}
+
+test "a passive admin badge mounts measured ink and its optional tint" {
+    handle("previewBadge", args: [["text": "Captain", "speech": "Captain", "frame": [107, 5, 42, 14],
+        "box": true, "boxFrame": [103, 4, 50, 16]], false, true])
+    expect(state("activeBadgeInk").frame == [107, 5, 42, 14])
+    expect(state("activeBadgeInk").speech == "Captain")
+    expect(state("activeBadgeBox").frame == [103, 4, 50, 16])
+    expect(!state("activeBadgeBox").enter && !state("activeBadgeBox").move && !state("badgeAnimatesGlyphs"))
+    handle("previewBadge", args: [["text": "Admin", "speech": "Admin", "frame": [107, 5, 28, 14], "box": false], false, true])
+    expect(state("activeBadgeBox") == nil && count(state("retiringBadgeParts")) == 0)
+    expect(state("activeBadgeInk").key == "ink-1")
+}
+
+test "animated member tag entry fades its background and rename moves the existing background" {
+    handle("previewBadge", args: [["text": "Cap", "frame": [107, 5, 20, 14],
+        "box": true, "boxFrame": [103, 4, 28, 16]], true, true])
+    expect(state("badgeAnimatesGlyphs") && state("badgeTextChanged"))
+    expect(state("activeBadgeBox").enter && !state("activeBadgeBox").move)
+    handle("previewBadge", args: [["text": "Captain", "frame": [107, 5, 42, 14],
+        "box": true, "boxFrame": [103, 4, 50, 16]], true, true])
+    expect(state("badgeAnimatesGlyphs") && state("badgeTextChanged"))
+    expect(state("activeBadgeBox").key == "box-2" && !state("activeBadgeBox").enter && state("activeBadgeBox").move)
+    handle("previewBadge", args: [["text": "Captain", "frame": [111, 5, 42, 14],
+        "box": true, "boxFrame": [107, 4, 50, 16]], true, true])
+    expect(state("badgeAnimatesGlyphs") && !state("badgeTextChanged") && !state("activeBadgeBox").move)
+}
+
+test "animated removal keeps distinct retiring parts across rapid replacement" {
+    handle("previewBadge", args: [["text": "Captain", "frame": [107, 5, 42, 14], "box": true, "boxFrame": [103, 4, 50, 16]], false, false])
+    handle("previewBadge", args: [nil, true, false])
+    expect(state("activeBadgeInk") == nil && state("activeBadgeBox") == nil && count(state("retiringBadgeParts")) == 2)
+    expect(state("retiringBadgeParts")[0].leaving && state("retiringBadgeParts")[1].leaving)
+    handle("previewBadge", args: [["text": "Editor", "frame": [107, 5, 31, 14], "box": false], true, false])
+    expect(state("activeBadgeInk").key == "ink-3" && !state("badgeAnimatesGlyphs"))
+    advance(210)
+    expect(count(state("retiringBadgeParts")) == 0 && state("activeBadgeInk").key == "ink-3")
+}
+
+test "author keeps its measured data through editing and a collapsed detach" {
+    handle("updatePreviewAuthor", args: [["speech": "Sender", "frame": [12.5, 7, 53, 17]], false, false])
+    expect(state("previewAuthor").key == "author-1" && state("previewAuthor").frame == [12.5, 7, 53, 17])
+    handle("updatePreviewAuthor", args: [["speech": "Sender via Demo", "frame": [13, 7, 82, 17]], true, true])
+    expect(state("previewAuthor").key == "author-1" && state("previewAuthor").speech == "Sender via Demo")
+    handle("updatePreviewAuthor", args: [nil, true, false])
+    expect(state("previewAuthor") == nil && count(state("retiringPreviewAuthors")) == 0)
+}
+
+test "author departure retains the original ink across a replacement" {
+    handle("updatePreviewAuthor", args: [["speech": "Sender", "frame": [12, 7, 53, 17]], false, true])
+    handle("updatePreviewAuthor", args: [nil, true, true])
+    expect(state("previewAuthor") == nil && state("retiringPreviewAuthors")[0].key == "author-1")
+    expect(state("retiringPreviewAuthors")[0].leaving && state("retiringPreviewAuthors")[0].frame == [12, 7, 53, 17])
+    handle("updatePreviewAuthor", args: [["speech": "Next author", "frame": [41, 7, 72, 17]], true, true])
+    expect(state("previewAuthor").key == "author-2" && count(state("retiringPreviewAuthors")) == 1)
+    advance(200)
+    expect(state("previewAuthor").key == "author-2" && count(state("retiringPreviewAuthors")) == 0)
+}
+
+test "the preview backdrop places the gradient at the negated reading-space rect and turns it over when rotated" {
+    handle("showPreviewBackdrop", args: [["w": 220, "h": 64, "fill": "fill-1", "mask": "mask-1", "slice": "slice 18 18 18 18", "assetScale": 2]])
+    expect(element("preview-backdrop").visible)
+    expect(element("preview-backdrop").frame.width == 220 && element("preview-backdrop").frame.height == 64)
+    expect(!element("preview-backdrop-fill").exists)
+    handle("placePreviewBackdropGradient", args: [[30, 120, 220, 64], [400, 800], nil, false])
+    expect(state("previewBackdropGradient") == ["x": -30, "y": -120, "w": 400, "h": 800, "duration": 0, "rotated": false])
+    expect(element("preview-backdrop-fill").frame.width == 400 && element("preview-backdrop-fill").frame.height == 800)
+    handle("placePreviewBackdropGradient", args: [[14, 30, 220, 64], [400, 800], 0.2, true])
+    expect(state("previewBackdropGradient").rotated && state("previewBackdropGradient").duration == 0.2)
+}
+
+test "a backdrop without a mask paints only its base colour" {
+    handle("showPreviewBackdrop", args: [["w": 120, "h": 40, "fill": nil, "mask": nil]])
+    handle("placePreviewBackdropGradient", args: [[0, 0, 120, 40], [400, 800], nil, false])
+    expect(state("previewBackdropGradient") == nil)
+    expect(element("preview-backdrop").visible && !element("preview-backdrop-fill").exists)
+    handle("showPreviewBackdrop", args: [nil])
+    expect(!element("preview-backdrop").exists)
+}
+
+test "reply information, the plate and a story image share the rendered coordinate space" {
+    set(reply: ["x": 0, "y": 0, "w": 190, "h": 41, "main": "accent", "modern": true, "top": 0, "li": 8,
+        "mi": 36, "th": 16, "eh": 16, "scale": 2, "info": "icon.menuCocoon", "summarize": true,
+        "thumb": ["name": "icon.menuCocoon", "w": 30, "h": 30, "story": true], "text": []])
+    expect(element("reply-info-0").frame.width == 16)
+    expect(element("reply-thumb-0").frame.height == 30)
+    expect(element("reply-0").frame.height == 41)
+}
+
+test "loading quotes keep the excerpt clear and story placeholders fit narrow plates" {
+    set(reply: ["x": 0, "y": 0, "w": 190, "h": 38, "main": "accent", "modern": true, "li": 8, "text": [],
+        "loading": ["story": true, "quote": true]])
+    expect(element("reply-loading-0").exists)
+    expect(element("reply-tile-0").frame.width == 30)
+    expect(element("reply-title-placeholder-0").frame.width == 80)
+    expect(!element("reply-text-placeholder-0").exists)
+    set(reply: ["x": 0, "y": 0, "w": 20, "h": 38, "main": "accent", "modern": true, "li": 8, "text": [],
+        "loading": ["story": true, "quote": false]])
+    expect(element("reply-tile-0").frame.width == 12)
+    expect(!element("reply-title-placeholder-0").exists)
+    set(reply: ["x": 0, "y": 0, "w": 160, "h": 38, "main": "accent", "modern": true, "li": 8, "text": [],
+        "loading": ["story": false, "quote": false]])
+    expect(!element("reply-tile-0").exists)
+    expect(element("reply-text-placeholder-0").frame.width == 140)
+}

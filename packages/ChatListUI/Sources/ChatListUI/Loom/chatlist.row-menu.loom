@@ -1,0 +1,188 @@
+import entities from "telegram:entities"
+
+func entry(title, icon, id) = ["title": title, "icon": icon, "id": id]
+
+func danger(title, icon, id) = ["title": title, "icon": icon, "id": id, "destructive": true]
+
+func groups(lists) = reduce(filter(lists, list => count(list) > 0), [],
+    (out, list) => count(out) == 0 ? list : out + [["separator": true]] + list)
+
+func modernSoundKey(index) = ["NotificationsSound.Note", "NotificationsSound.Aurora", "NotificationsSound.Bamboo", "NotificationsSound.Chord",
+    "NotificationsSound.Circles", "NotificationsSound.Complete", "NotificationsSound.Hello", "NotificationsSound.Input",
+    "NotificationsSound.Keys", "NotificationsSound.Popcorn", "NotificationsSound.Pulse", "NotificationsSound.Synth"][index]
+
+func classicSoundKey(index) = ["NotificationsSound.Tritone", "NotificationsSound.Tremolo", "NotificationsSound.Alert", "NotificationsSound.Bell",
+    "NotificationsSound.Calypso", "NotificationsSound.Chime", "NotificationsSound.Glass", "NotificationsSound.Telegraph"][index]
+
+func withoutExtension(name) {
+    let parts = split(name, ".")
+    return count(parts) > 1 && first(parts) != "" && last(parts) != "" ? join(slice(parts, 0, count(parts) - 1), ".") : name
+}
+
+func cloudSoundTitle(sound) = (sound.name ?? "") == "" && sound.voice
+    ? l10n("NotificationSound.Tone.Voice") : withoutExtension(sound.name ?? "#")
+
+func soundItem(id, title, selected) = ["title": title, "id": ["sound", id], "hover": true, "checked": id == selected]
+
+export func soundItems(selected, cloud) = groups([
+    [soundItem("default", l10n("PeerInfo.NotificationsDefault"), selected), soundItem("none", l10n("NotificationsSound.None"), selected)],
+    map(cloud, sound => soundItem(sound.id, cloudSoundTitle(sound), selected)),
+    map(range(12), index => soundItem("modern:" + str(index), l10n(modernSoundKey(index)), selected)),
+    map(range(8), index => soundItem("classic:" + str(index), l10n(classicSoundKey(index)), selected))
+])
+
+export func muteItems(trailing) = groups([
+    [entry(l10n("ChatList.Mute.1Hour"), "menu_mute_for_1_hour", ["muteFor", 3600]),
+     entry(l10n("ChatList.Mute.8Hours"), "menu_mute_for_1_hour", ["muteFor", 28800]),
+     entry(l10n("ChatList.Mute.3Days"), "menu_mute_for_2_days", ["muteFor", 259200])],
+    [entry(l10n("ChatList.Mute.Until"), "menu_schedule_message", ["muteUntil"]),
+     entry(l10n("ChatList.Mute.Forever"), "menu_mute", ["muteFor", 2147483647])],
+    trailing
+])
+
+func pinItem(pinned) = pinned ? entry(l10n("ChatList.Context.Unpin"), "menu_unpin", ["pin"]) : entry(l10n("ChatList.Context.Pin"), "menu_pin", ["pin"])
+
+func muteToggle(muted) = muted ? entry(l10n("ChatList.Context.Unmute"), "menu_unmuted", ["mute"]) : entry(l10n("ChatList.Context.Mute"), "menu_mute", ["mute"])
+
+func folderTitle(folder, records) {
+    let runs = entities.spans(folder.title, records, ["only": ["customEmoji"], "base": ["color": "text"]])
+    return folder.animated == false ? map(runs, run => run.emoji == nil ? run : [...run, "emoji": run.emoji + ":still"]) : runs
+}
+
+func folderItem(folder) {
+    let runs = folderTitle(folder, folder.entities)
+    let rich = folder.searchEntities != nil ? folderTitle(folder, folder.searchEntities) : runs
+    let prefix = folder.templateId != nil && first(rich).emoji == folder.templateId + (folder.animated == false ? ":still" : "")
+    return ["title": folder.title, "spans": runs, "icon": folder.icon, "id": ["folder", folder.id],
+        "folderMark": folder.folderIcon == nil ? nil : ["icon": folder.folderIcon, "color": folder.tagColor,
+            "runs": rich, "emoticon": folder.emoticon, "prefix": prefix],
+        "checked": folder.included, "enabled": !folder.included || folder.categories || folder.includeCount > 1]
+}
+
+export func foldersItem(folders) = count(folders) == 0 ? []
+    : [[...entry(l10n("ChatList.Filter.AddToFolder"), "menu_add_to_folder", nil), "items": map(folders, folder => folderItem(folder))]]
+
+func topicMenu(m) = groups([
+    filter([
+        m.unread ? entry(l10n("ChatList.Context.MaskAsRead"), "menu_read", ["read"]) : nil,
+        !m.sensitive ? entry(l10n("ChatList.Context.Preview"), "menu_eye", ["preview"]) : nil,
+        m.pinMessages ? pinItem(m.pinned) : nil,
+        muteToggle(m.muted),
+        m.general && m.manageTopics ? (m.generalHidden ? entry(l10n("ChatList.Context.UnhideGeneral"), "menu_show", ["generalHidden"])
+            : entry(l10n("ChatList.Context.HideGeneral"), "menu_hide", ["generalHidden"])) : nil,
+        !m.general && (m.ownedByMe || m.manageTopics) ? (m.closed ? entry(l10n("ChatList.RowItem.ReopenTopic"), "menu_play", ["closeTopic"])
+            : entry(l10n("ChatList.RowItem.CloseTopic"), "menu_pause", ["closeTopic"])) : nil
+    ], item => item != nil),
+    !m.general && m.deleteMessages ? [danger(l10n("ChatList.Context.Delete"), "menu_delete", ["delete"])] : []
+])
+
+func destructKind(m) = !m.peer || m.saved ? ""
+    : m.user ? "user"
+    : m.ad ? ""
+    : m.peerKind == "group" ? "group"
+    : m.geo ? ""
+    : m.peerKind == "broadcast" ? "broadcast"
+    : m.peerKind == "megagroup" ? (m.publicName ? "publicGroup" : "megagroup") : ""
+
+func destructItems(kind) =
+    kind == "user" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"]), danger(l10n("ChatList.Context.DeleteChat"), "menu_delete", ["delete"])]
+    : kind == "group" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_delete", ["clearHistory"]), danger(l10n("ChatList.Context.DeleteAndExit"), "menu_delete", ["delete"])]
+    : kind == "broadcast" ? [danger(l10n("ChatList.Context.LeaveChannel"), "menu_leave", ["delete"])]
+    : kind == "megagroup" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"]), danger(l10n("ChatList.Context.LeaveGroup"), "menu_delete", ["delete"])]
+    : kind == "publicGroup" ? [danger(l10n("ChatList.Context.LeaveGroup"), "menu_delete", ["delete"])]
+    : []
+
+func muteItem(m) {
+    let sound = [...entry(l10n("ChatList.Context.Sound"), "menu_music", nil), "items": soundItems(m.sound, m.cloudSounds)]
+    if messageMenuLayout == 1 {
+        return m.muted ? muteToggle(true) : [...muteToggle(false), "items": [sound] + filter(muteItems([]), item => item.separator != true)]
+    }
+    return [...muteToggle(m.muted), "items": !m.muted ? muteItems([sound]) : [sound]]
+}
+
+func archiveExpanded(m) = !m.root && !m.minimised && !m.saved && m.hideStatus != nil ? m.hideStatus == "collapsed" : nil
+
+func chatFirstGroup(m) {
+    let expanded = archiveExpanded(m)
+    return filter([
+        !m.ad && m.root ? pinItem(m.pinned) : nil,
+        m.peer && m.resolved && !m.resolvedSelf && !m.ad && !m.saved ? muteItem(m) : nil,
+        m.peer && !m.secret && m.markAsUnread ? entry(l10n("ChatList.Context.MaskAsUnread"), "menu_unread", ["unread"]) : nil,
+        m.peer && !m.secret && !m.markAsUnread && m.unread ? entry(l10n("ChatList.Context.MaskAsRead"), "menu_read", ["read"]) : nil,
+        m.peer && m.ad ? entry(l10n("ChatList.Context.HidePromo"), "menu_archive", ["hidePromo"]) : nil,
+        expanded == nil ? nil : (expanded ? entry(l10n("ChatList.RevealAction.Expand"), "menu_expand", ["archiveExpand"])
+            : entry(l10n("ChatList.RevealAction.Collapse"), "menu_collapse", ["archiveExpand"])),
+        m.peerId && messageMenuLayout != 1 ? entry(l10n("ChatList.Context.Preview"), "menu_eye", ["preview"]) : nil
+    ], item => item != nil)
+}
+
+func archiveItem(m) {
+    let archives = m.root && (m.canArchive || !m.associatedRoot)
+    let archiveAction = m.associatedRoot && !m.archived
+    return m.peer && archives ? (archiveAction ? entry(l10n("ChatList.Swiping.Archive"), "menu_archive", ["archive"])
+            : entry(l10n("ChatList.Swiping.Unarchive"), "menu_unarchive", ["archive"])) : nil
+}
+
+func chatSecondGroup(m) {
+    return filter([
+        first(foldersItem(m.folders)),
+        m.removeFromFolder ? entry(l10n("ChatList.Filter.RemoveFromFolder"), "menu_unarchive", ["removeFromFolder"]) : nil
+    ], item => item != nil)
+}
+
+func chatThirdGroup(m) = (m.peer ? destructItems(destructKind(m)) : [])
+    + (m.saved ? [["separator": true], danger(l10n("ChatList.Context.Delete"), "menu_delete", ["delete"])] : [])
+
+func chatMenu(m) {
+    let window = m.peer && !m.saved ? [entry(l10n("Account.OpenInWindow"), "menu_open_with", ["openInWindow"])] : []
+    let ungroup = m.peer && m.community ? [entry(l10n("ChatList.Ungroup"), "menu_expand", ["ungroup"])] : []
+    let archive = archiveItem(m)
+    let action = archive == nil ? [] : [archive]
+    return messageMenuLayout == 1
+        ? groups([window, ungroup + action + chatFirstGroup(m) + chatSecondGroup(m) + chatThirdGroup(m)])
+        : groups([window, ungroup, chatFirstGroup(m), action + chatSecondGroup(m), chatThirdGroup(m)])
+}
+
+func withHidden(m, items) = !m.hidden ? items
+    : [entry(l10n("HiddenChats.ShowInMainList"), "menu_show", ["showInMainList"])] + (count(items) > 0 ? [["separator": true]] : []) + items
+
+func withPlugins(items, plugins) = count(plugins) == 0 ? items : items + (count(items) > 0 ? [["separator": true]] : []) + plugins
+
+func profileItem(m) = entry(m.user ? l10n("ExportedInvitation.Context.OpenProfile") : l10n("Chat.Context.Peer.OpenInfo"), "menu_open_profile", ["profile"])
+
+func readItem(m) = !m.readable ? nil
+    : m.unread ? entry(l10n("ChatList.Context.MaskAsRead"), "menu_read", ["read"])
+    : m.forum && !m.forumAsMessages ? nil
+    : entry(l10n("ChatList.Context.MaskAsUnread"), "menu_unread", ["unread"])
+
+func removeItems(m) = m.remove == "recent" ? [danger(l10n("Search.RemoveFromRecent"), "menu_delete", ["remove"])]
+    : m.remove == "popular" ? [danger(l10n("Search.Popular.Delete"), "menu_delete", ["remove"])] : []
+
+func searchMuteItem(m) = m.muted ? muteToggle(true) : [...muteToggle(false), "items": muteItems([])]
+
+func searchPeerMenu(m) {
+    let items = groups([
+        filter([m.profile ? profileItem(m) : nil, readItem(m), m.manage ? searchMuteItem(m) : nil], item => item != nil),
+        filter([m.canPin ? pinItem(m.pinned) : nil, first(foldersItem(m.folders))], item => item != nil),
+        removeItems(m)
+    ])
+    return m.openInWindow ? [entry(l10n("Account.OpenInWindow"), "menu_open_with", ["openInWindow"]), ["separator": true]] + items : items
+}
+
+func savedPeerMenu(m) = groups([m.profile ? [profileItem(m)] : [], [pinItem(m.pinned)]])
+
+func adMenu(m) = groups([
+    [entry(l10n("ChatMessage.Sponsored.About"), "menu_show_info", ["adAbout"]),
+     entry(l10n("ChatMessage.Sponsored.Report"), "menu_restrict", ["adReport"])],
+    !(m.premiumIsBlocked ?? false) ? [entry(l10n("Search.Ad.RemoveAd"), "menu_clear_history", ["adRemove"])] : []
+])
+
+func kindMenu(m) = m.kind == "community" ? [danger(l10n("ChatList.RemoveFromCommunity"), "menu_delete", ["removeFromCommunity"])]
+    : m.kind == "topic" ? topicMenu(m)
+    : m.kind == "searchPeer" ? searchPeerMenu(m)
+    : m.kind == "savedPeer" ? savedPeerMenu(m)
+    : m.kind == "ad" ? adMenu(m)
+    : m.kind == "read" ? filter([readItem(m)], item => item != nil)
+    : chatMenu(m)
+
+export func rowMenu(m) = m == nil || m.frozen ? [] : withPlugins(withHidden(m, kindMenu(m)), m.plugins ?? [])

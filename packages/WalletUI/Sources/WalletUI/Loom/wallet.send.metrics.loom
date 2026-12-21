@@ -1,0 +1,80 @@
+import text
+
+func amountFace(font) = font == "i" ? ["size": 34, "weight": "bold", "design": "rounded"]
+    : font == "f" ? ["size": 34 * 2 / 3, "weight": "bold", "design": "rounded"]
+    : font == "s" ? ["size": 22, "weight": "bold", "design": "rounded"]
+    : font == "symbol" ? ["size": 34 * 34 / 48, "weight": "bold", "design": "rounded", "features": ["cv09"]]
+    : font == "r" ? ["size": 13, "weight": "semibold", "design": "rounded"]
+    : ["size": font == "bt" ? 13 : 11, "weight": "medium"]
+
+func amountInkBoxes(characters, font, scale) {
+    let shown = unique(map(range(count(characters)), i => substring(characters, i, i + 1)))
+    return groupBy(map(shown, c => text.ink(c, amountFace(font), scale)), (box, i) => shown[i])
+}
+func amountBearings(characters) {
+    let shown = unique(map(range(count(characters)), i => substring(characters, i, i + 1)))
+    return groupBy(map(shown, c => text.ink(c, amountFace("i"))[0]), (bearing, i) => shown[i])
+}
+
+func amountClusterWidth(text, font) = sum(text.clusters(text, amountFace(font)), c => c.width) ?? 0
+
+func amountAdvances(characters, font) {
+    let shown = filter(unique(map(range(count(characters)), i => substring(characters, i, i + 1))), c => c != " ")
+    return groupBy(map(shown, c => amountClusterWidth(c, font)), (width, i) => shown[i])
+}
+
+func amountSuffixMetrics(label) {
+    let size = text.measure(label, amountFace("s"), 150, 1)
+    let clusters = text.clusters(label, amountFace("s"), 150, 1)
+    return ["width": size[0], "height": size[1], "baseline": clusters[0].baseline ?? 0,
+        "glyphs": map(clusters, c => ["c": c.text, "x": c.x + amountClusterWidth(c.text, "s") / 2, "w": amountClusterWidth(c.text, "s")])]
+}
+
+func amountLineMetrics(font, scale) = [
+    "space": ceil(amountClusterWidth(" ", font)),
+    "baseline": floor(text.font(amountFace(font)).ascender * scale) / scale,
+    "height": floor(text.font(amountFace(font)).ascender - text.font(amountFace(font)).descender)
+]
+
+func amountMetricsFor(scale, symbol, gramSuffix, currency, decimalSeparator, groupingSeparator, buttonCharacters) {
+    let numerals = "0123456789" + decimalSeparator + groupingSeparator
+    let symbolInk = text.ink(symbol, amountFace("symbol"))
+    let symbolSize = text.measure(symbol, amountFace("symbol"), 60, 1)
+    let rate = amountLineMetrics("r", scale)
+    let title = amountLineMetrics("bt", scale)
+    let subtitle = amountLineMetrics("bs", scale)
+    return [
+        "advances": ["i": amountAdvances(numerals, "i"), "f": amountAdvances(numerals, "f"), "s": amountAdvances(gramSuffix + currency, "s"),
+            "r": amountAdvances(numerals + "~-+" + currency, "r"), "bt": amountAdvances(numerals + "-+" + buttonCharacters, "bt"), "bs": amountAdvances(numerals + "~-+" + currency, "bs")],
+        "inks": ["i": amountInkBoxes(numerals, "i", scale), "f": amountInkBoxes(numerals, "f", scale), "s": amountInkBoxes(gramSuffix + currency, "s", scale)], "inkMinX": amountBearings(numerals), "lineBaseline": round(text.font(amountFace("i")).ascender),
+        "caps": ["i": text.font(amountFace("i")).capHeight, "f": text.font(amountFace("f")).capHeight, "s": text.font(amountFace("s")).capHeight, "r": text.font(amountFace("r")).capHeight, "bt": text.font(amountFace("bt")).capHeight, "bs": text.font(amountFace("bs")).capHeight],
+        "space": ["r": rate.space, "bt": title.space, "bs": subtitle.space],
+        "baseline": ["r": rate.baseline, "bt": title.baseline, "bs": subtitle.baseline],
+        "height": ["r": rate.height, "bt": title.height, "bs": subtitle.height],
+        "gramSuffixLayout": amountSuffixMetrics(gramSuffix),
+        "fiatSuffixLayout": amountSuffixMetrics(currency),
+        "ascender": text.font(amountFace("i")).ascender, "descender": text.font(amountFace("i")).descender, "capHeight": text.font(amountFace("i")).capHeight,
+        "symbolCapHeight": text.font(amountFace("symbol")).capHeight, "symbolBaseline": text.clusters(symbol, amountFace("symbol"), 60, 1)[0].baseline ?? text.font(amountFace("symbol")).ascender,
+        "symbolWidth": symbolSize[0], "symbolHeight": symbolSize[1], "symbolInkMinX": symbolInk[0] ?? 0, "symbolInkWidth": symbolInk[2] ?? 0
+    ]
+}
+
+func amountGroupOffsets(whole, decimalSeparator, groupingSeparator) = groupingSeparator == "" || groupingSeparator == decimalSeparator || whole <= 3 ? []
+    : filter(range(1, whole), i => (whole - i) % 3 == 0)
+
+func amountLayout(source, decimalSeparator, groupingSeparator, m) {
+    let shown = source == "" ? "0" : source
+    let point = decimalSeparator == "" ? -1 : indexOf(shown, decimalSeparator)
+    let whole = point < 0 ? count(shown) : point
+    let offsets = amountGroupOffsets(whole, decimalSeparator, groupingSeparator)
+    let gap = count(offsets) == 0 ? 0 : ceil(amountClusterWidth(groupingSeparator, "i"))
+    let clusters = text.clusters(map(range(count(shown)), i => ["text": substring(shown, i, i + 1), "font": [...amountFace(i < whole ? "i" : "f"), "kern": contains(offsets, i + 1) ? gap : 0]]), amountFace("i"))
+    let end = count(clusters) == 0 ? 0 : last(clusters).x + last(clusters).width
+    return [
+        "glyphs": map(clusters, (c, i) => ["c": c.text, "x": c.x, "y": m.lineBaseline, "width": amountClusterWidth(c.text, i < whole ? "i" : "f"), "fraction": i >= whole]),
+        "groups": map(offsets, i => ["c": groupingSeparator, "x": clusters[i].x - gap, "y": m.lineBaseline]),
+        "carets": map(clusters, c => c.x) + [end],
+        "width": ceil(end),
+        "firstInkMinX": max(0, m.inkMinX[substring(shown, 0, 1)][0] ?? 0)
+    ]
+}

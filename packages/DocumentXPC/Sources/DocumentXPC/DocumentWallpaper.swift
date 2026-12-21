@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 public struct DocumentWallpaperInput: Codable {
     public let data: Data
@@ -58,14 +58,6 @@ public struct DocumentWallpaperResult: Codable {
 
 extension DocumentClient {
     @discardableResult
-    public func preparedSVG(data: Data, size: CGSize, scale: CGFloat, completion: @escaping (DocumentImagePreview?) -> Void) -> DocumentCancellation {
-        let input = DocumentFaviconInput(data: data, size: size, scale: scale, allowSVG: true)
-        return parseNative(data: DocumentWire.encode(input) ?? Data(), kind: DocumentNativeKind.preparedSVG.rawValue, validate: { DocumentWire.decode(DocumentImagePreview.self, data: $0)?.isValid == true }) { reply in
-            completion(DocumentWire.decode(DocumentImagePreview.self, data: reply))
-        }
-    }
-
-    @discardableResult
     public func wallpaperSVG(data: Data, size: CGSize, pattern: DocumentImagePreview? = nil, render: Bool = true, scale: CGFloat = 1, completion: @escaping (DocumentWallpaperResult?) -> Void) -> DocumentCancellation {
         let input = DocumentWallpaperInput(data: data, size: size, pattern: pattern, render: render, scale: scale)
         guard input.isValid, let bytes = DocumentWire.encode(input) else {
@@ -73,9 +65,9 @@ extension DocumentClient {
             DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
             return cancellation
         }
-        return parseNative(data: bytes, kind: DocumentNativeKind.wallpaper.rawValue, validate: { DocumentWire.decode(DocumentWallpaperResult.self, data: $0)?.isValid == true }) { reply in
-            let result = DocumentWire.decode(DocumentWallpaperResult.self, data: reply)
-            completion(result?.isValid == true ? result : nil)
-        }
+        return parseNativeValue(data: bytes, kind: .wallpaper, decode: { reply in
+            guard let result = DocumentWire.decode(DocumentWallpaperResult.self, data: reply), result.isValid else { return nil }
+            return result
+        }, completion: completion)
     }
 }

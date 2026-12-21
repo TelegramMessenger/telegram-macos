@@ -1,0 +1,48 @@
+test "undo" {
+    set(operation: "telegram.write.undo", undoable: false)
+    set(fields: [["id": "f-0", "label": "Chat", "value": "Saved Messages"], ["id": "f-1", "label": "Chat", "value": "Another chat"]])
+    expect(element("undoNote").text == "Reverting a previous action cannot itself be undone.")
+    expect(element("f-0").exists)
+    expect(element("f-1").exists)
+    handle("primary")
+    expectEvent("confirm", count: 1)
+}
+
+test "undo marked undoable" {
+    set(operation: "telegram.write.undo", undoable: true)
+    set(fields: [["id": "f-0", "label": "Chat", "value": "Saved Messages"], ["id": "f-1", "label": "Chat", "value": "Another chat"]])
+    expect(element("undoNote").text == "Reverting a previous action cannot itself be undone.")
+    expect(element("f-0").exists)
+    expect(element("f-1").exists)
+    handle("primary")
+    expectEvent("confirm", count: 1)
+}
+
+test "undoable write" {
+    set(operation: "telegram.write.sendText", undoable: true)
+    set(fields: [["id": "f-0", "label": "Chat", "value": "Saved Messages"], ["id": "f-1", "label": "Chat", "value": "Another chat"]])
+    expect(element("undoNote").text == "This action is recorded in the journal and can be undone within 5 minutes.")
+    expect(element("f-0").exists)
+    expect(element("f-1").exists)
+    handle("primary")
+    expectEvent("confirm", count: 1)
+}
+
+test "non-undoable write" {
+    set(operation: "telegram.write.sendText", undoable: false)
+    set(fields: [["id": "f-0", "label": "Chat", "value": "Saved Messages"], ["id": "f-1", "label": "Chat", "value": "Another chat"]])
+    expect(element("undoNote").text == "This action is recorded in the journal and cannot be undone.")
+    expect(element("f-0").exists)
+    expect(element("f-1").exists)
+    handle("primary")
+    expectEvent("confirm", count: 1)
+}
+
+test "local confirmation" {
+    set(operation: "", undoable: false)
+    set(fields: [])
+    expect(!element("undoNote").exists)
+    expect(!element("f-0").exists)
+    handle("primary")
+    expectEvent("confirm", count: 1)
+}

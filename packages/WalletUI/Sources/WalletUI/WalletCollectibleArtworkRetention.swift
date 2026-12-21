@@ -27,10 +27,6 @@ final class WalletCollectibleArtworkRetention<Key: Hashable> {
         return records.isEmpty
     }
 
-    func subscribers(_ key: Key) -> Int {
-        return records[key]?.subscribers ?? 0
-    }
-
     func touch(_ key: Key) {
         let now = clock()
         if records[key] == nil {

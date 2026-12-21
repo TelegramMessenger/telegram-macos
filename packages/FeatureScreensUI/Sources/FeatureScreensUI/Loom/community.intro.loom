@@ -1,0 +1,84 @@
+meta analytics = "community.intro"
+meta priority = "medium"
+
+import account
+import peers
+import ui
+
+state peerId = ""
+state subject = nil from peers.peer(peerId)
+state targets = ["ids": [], "details": [:]] from peers.communities()
+state limit = nil from account.config("community_peers_limit")
+state communities = [] from peers.get(filter(targets.ids, id => canLink(id)))
+
+func canLink(id) {
+    let details = targets.details[id]
+    return details.canManage && (details.linkedCount ?? 0) < (limit ?? 100)
+}
+
+on open(id) {
+    if id == "create" {
+        ui.modal("community.create", ["peerId": peerId], "linkFinished")
+    } else if canLink(id) {
+        ui.modal("community.add", ["peerId": peerId, "communityId": id], "linkFinished")
+    }
+}
+
+on linkFinished(result) { ui.done() }
+
+component CommunityAvatar(image, size, stack, box) {
+    ZStack {
+        if image != "" {
+            Icon(name: "icon.communityAvatarStack").frame(width: box, height: box).offset(x: (size - box) / 2, y: (size - box) / 2).scale(stack / box)
+            Avatar(image: image, size: size)
+        }
+    }.frame(width: size, height: size).accessibility(role: "none")
+}
+
+func subtitleText() = subject.kind == "channel" ? l10n("Communities.SubtitleChannel")
+    : (subject.kind == "user" || subject.kind == "bot" ? l10n("Communities.SubtitleBot") : l10n("Communities.SubtitleGroup"))
+func eligible() = filter(communities, peer => canLink(peer.id))
+
+InfoColumn(bottom: 20, blocks: [
+    ["kind": "subject"],
+    ["kind": "section", "gap": sectionGap, "section": ["id": "create"]],
+    ["kind": "section", "gap": sectionGap, "hidden": count(eligible()) == 0, "section": ["id": "existing"]]
+]) {
+    slot custom(b) {
+        let title = l10n("Communities.Title")
+        let subtitle = subtitleText()
+        let subjectStack = 80 * 1.5
+        VStack(spacing: 0, alignment: .center) {
+            CommunityAvatar(image: subject.avatar ? subject.avatar + ":letters:24:forum" : "", size: 80, stack: subjectStack, box: ceil(subjectStack))
+            Label(text: title, role: .heading).textAlign(.center).padding(top: 14).fillWidth()
+            Label(subtitle, role: "secondary").textAlign(.center).padding(top: 6).fillWidth()
+        }.padding(h: 30, top: 8, bottom: 8).fillWidth().accessibility(title, role: "group", value: subtitle)
+    }
+    slot section(s) {
+        if s.id == "create" {
+            Card {
+                Row(id: "create") {
+                    RowIcon(name: "icon.peerInfoAddMember")
+                    RowTitle(text: l10n("Communities.CreateCommunity"), color: "accent")
+                    Spacer()
+                }.pixelCenter()
+            }.frame(maxWidth: 640).alignSelf(.center)
+        } else {
+            let rowStack = 36 * 1.5
+            let rowBox = ceil(rowStack)
+            VStack(alignment: .leading) {
+                Header(text: l10n("Communities.AddToExisting")).fillWidth()
+            }.frame(maxWidth: 640).alignSelf(.center)
+            Card(trailing: 0) {
+                LazyRows(items: eligible(), height: 50, inset: 46) {
+                    slot row(peer, index) {
+                        ZStack(alignment: .topLeading) {
+                            PeerRow(id: peer.id, avatar: "", title: peer.title, status: l10n("Communities.Chats_other", targets.details[peer.id].linkedCount ?? 0), height: 50)
+                            ZStack(alignment: .topLeading) { CommunityAvatar(image: peer.avatar, size: 36, stack: rowStack, box: rowBox).padding(top: 7) }.frame(width: 44, height: 46).clip().margin(leading: 14)
+                        }
+                    }
+                }
+            }.frame(maxWidth: 640).alignSelf(.center)
+        }
+    }
+}

@@ -1,0 +1,66 @@
+import "./stars.gift.transfer.labels.loom"
+import format
+import giftcard from "telegram:giftcard"
+import text
+
+func transferRecord(gift, peer, stars) {
+    let self = peer != nil && peer.isSelf
+    return [
+        "name": gift.name, "number": gift.number, "stars": stars,
+        "peer": peer == nil ? "" : (peer.deleted ? l10n("Peer.DeletedUser") : peer.title),
+        "attributes": map(gift.attributes ?? [], row => [...row, "rarityColor": giftcard.giftRarityColor(row.rarity)]),
+        "value": gift.value == nil ? nil : format.currency(gift.value.amount, gift.value.currency),
+        "header": [
+            "withdraw": peer == nil ? nil : self,
+            "backdrop": giftcard.giftBackdrop(gift.backdrop, 30, 10),
+            "sticker": gift.sticker == nil ? "" : gift.sticker + ":play:once",
+            "avatar": peer == nil ? "" : (self ? "peerLook:fragment" : peer.avatar)
+        ]
+    ]
+}
+
+func transferGiftName(gift) = gift.name + " #" + str(gift.number)
+func transferGiftLabel(gift) = transferGiftName(gift) + ", " + gift.peer
+
+func transferRarity(rarity) {
+    let name = [
+        "uncommon": "Gift.Unique.Rarity.Uncommon",
+        "rare": "Gift.Unique.Rarity.Rare",
+        "epic": "Gift.Unique.Rarity.Epic",
+        "legendary": "Gift.Unique.Rarity.Legendary"
+    ][str(rarity)]
+    return name != nil ? l10n(name) : rarity == nil ? "" : rarity == 0 ? "<0.1%" : fixed(rarity / 10, rarity % 10 == 0 ? 0 : 1) + "%"
+}
+
+func transferAttribute(row) {
+    let badge = transferRarity(row.rarity)
+    let color = row.rarityColor
+    return [...row, "label": transferAttributeTitle(row.id), "badge": badge,
+        "badgeColor": color ?? (badge == "" ? "" : "accent"),
+        "badgeBg": color != nil ? substring(color, 0, 7) + "33" : (badge == "" ? "" : "accent@0.2")]
+}
+
+func transferMeasured(size) = ["width": size[0], "height": size[1]]
+func transferTextSize(request) =
+    request.text == nil || request.text == "" ? ["width": 0, "height": 0] :
+    transferMeasured(request.width == nil ? text.measure(request.text, request.badge == true ? 11 : 13) : text.measure(request.text, request.badge == true ? 11 : 13, max(0.001, request.width)))
+func measureTransferRows(requests) = map(requests, request => transferTextSize(request))
+
+func sizeTransferRows(rows, labelSizes, available) {
+    let badgeSizes = measureTransferRows(map(rows, row => ["text": row.badge, "badge": true]))
+    let valueSizes = measureTransferRows(map(rows, (row, i) => [
+        "text": row.value, "width": available - (row.badge == "" ? 0 : (badgeSizes[i]?.width ?? 0) + 16)
+    ]))
+    return map(rows, (row, i) => [...row,
+        "height": (labelSizes[i]?.height ?? 0) + 8 + (valueSizes[i]?.height ?? 0),
+        "valueWidth": valueSizes[i]?.width ?? 0])
+}
+
+func transferTable(gift, width, sizesRows) {
+    let attributes = filter(gift.attributes ?? [], row => row.id != "other")
+    let rows = map(attributes + (gift.value == nil ? [] : [["id": "value", "value": gift.value]]), row => transferAttribute(row))
+    let hasRows = count(rows) > 0
+    let labelSizes = hasRows ? measureTransferRows(map(rows, row => ["text": row.label, "width": width / 1.5 - 40])) : []
+    let leftWidth = hasRows ? 20 + reduce(labelSizes ?? [], 0, (widest, size) => max(widest, ceil(size.width))) : 0
+    return ["leftWidth": leftWidth, "rows": hasRows && sizesRows ? sizeTransferRows(rows, labelSizes, width - 40 - leftWidth - 20) : rows]
+}

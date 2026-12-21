@@ -606,6 +606,20 @@ final class DatabaseKeyRotationAppTests: XCTestCase {
         sqlite3_close(handle)
     }
 
+    func testTheLaunchStorageCheckWritesOnlyWhenSpaceIsLowAndLeavesNothingBehind() throws {
+        let path = rootPath + "/" + launchStorageCheckFileName
+        XCTAssertTrue(profileStorageAcceptsWrites(rootPath: rootPath, availableSpace: { _ in 0 }))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: rootPath)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: rootPath)
+        }
+        XCTAssertFalse(profileStorageAcceptsWrites(rootPath: rootPath, availableSpace: { _ in 0 }))
+        XCTAssertFalse(profileStorageAcceptsWrites(rootPath: rootPath, availableSpace: { _ in nil }))
+        XCTAssertTrue(profileStorageAcceptsWrites(rootPath: rootPath, availableSpace: { _ in launchStorageAmpleSpace }))
+    }
+
     func testAGarbageFileIsClassifiedTheSameWayByTheLaunchCheckTheFinishAndTheMetadataProbe() throws {
         let (encryption, _, rotated) = rotatedProfile()
         let garbage = path("account-2/postbox/db")

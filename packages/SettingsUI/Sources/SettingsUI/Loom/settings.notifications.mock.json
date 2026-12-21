@@ -1,0 +1,13 @@
+{
+  "state": {"prefs": {"loaded": true, "exceptions": [], "authorization": "authorized", "accountCount": 1, "allAccounts": true, "privateChatsEnabled": true, "groupChatsEnabled": true, "channelsEnabled": false, "storiesMute": "default", "reactionMessages": "contacts", "enabled": true, "previews": true, "tone": "default", "file": null, "attention": false, "showNotificationsOutOfFocus": true, "session": null, "inAppSounds": true, "badge": true, "unreadTags": ["group"], "unreadCountCategory": "chats", "contactsJoined": true}},
+  "scenarios": {
+    "denied": {"state": {"prefs": {"loaded": true, "exceptions": [
+      {"kind": "user", "mute": "muted", "sound": "default", "storyMute": "default", "storyHideSender": "default"},
+      {"kind": "secretChat", "mute": "default", "sound": "modern.2", "storyMute": "unmuted", "storyHideSender": "default"},
+      {"kind": "supergroup", "mute": "muted", "sound": "default", "storyMute": "default", "storyHideSender": "default"},
+      {"kind": "broadcast", "mute": "default", "sound": "default", "storyMute": "default", "storyHideSender": "default"},
+      {"kind": "legacyGroup", "mute": "unmuted", "sound": "default", "storyMute": "default", "storyHideSender": "hide"}],
+      "authorization": "denied", "accountCount": 3, "allAccounts": false, "privateChatsEnabled": false, "groupChatsEnabled": true, "channelsEnabled": true, "storiesMute": "unmuted", "reactionMessages": "nobody", "enabled": false, "previews": false, "tone": "classic.3", "file": null, "attention": true, "showNotificationsOutOfFocus": false, "session": {"acceptsSecretChats": true, "acceptsIncomingCalls": false}, "inAppSounds": false, "badge": false, "unreadTags": ["group", "channel"], "unreadCountCategory": "messages", "contactsJoined": false}}},
+    "loading": {"state": {"prefs": {"loaded": false}}}
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "width": 400,
+  "height": 300,
+  "scenarios": {
+    "titled": {
+      "state": {
+        "preview": {
+          "title": "Games **Hub** with a long title that wraps onto the next line of the footer"
+        }
+      }
+    },
+    "phone": {
+      "state": {
+        "preview": {
+          "user": {
+            "firstName": "",
+            "anonymous": false,
+            "phone": "+1 555 0100"
+          }
+        }
+      }
+    },
+    "deleted": {
+      "state": {
+        "preview": {
+          "user": {
+            "anonymous": false
+          }
+        }
+      }
+    },
+    "loading": {
+      "state": {
+        "preview": null
+      }
+    }
+  },
+  "state": {
+    "preview": {
+      "user": {
+        "firstName": "Share_Bot",
+        "lastName": "*Pro*",
+        "anonymous": false
+      }
+    }
+  }
+}

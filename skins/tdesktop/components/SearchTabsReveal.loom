@@ -1,0 +1,11 @@
+component SearchTabsReveal(entering = false, leaving = false, opacity = [], scale = [], y = []) {
+    let visibility = count(scale) > 0 || count(opacity) == 0 ? [] : leaving ? opacity + [0, 0, 0, 0, 0, 0, 0, 0] : opacity
+    let slide = map(visibility, value => (value - 1) * (77 + 28))
+    let duration = leaving ? 0.32 : 0.24
+    ZStack(alignment: .topLeading) {
+        Rect().fillWidth().fillHeight().background(.background).hitThrough().accessibility(role: "none")
+            .keyframes(opacity: visibility, duration: duration, curve: "linear")
+        VStack(spacing: 0) { content }.fillWidth().fillHeight().background(.background)
+            .keyframes(opacity: visibility, y: slide, duration: duration, curve: "linear")
+    }.fillWidth().fillHeight().clip()
+}

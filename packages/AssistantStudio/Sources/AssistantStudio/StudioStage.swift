@@ -1,8 +1,6 @@
 import AppKit
-import Foundation
 import LoomCore
 import LoomPlugins
-import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI
 
 private final class StudioStagePluginSlot: LoomNativeControl {
@@ -26,15 +24,11 @@ public final class StudioStage {
     public var onClose: (() -> Void)?
     let sandbox: StudioSandbox
     private var session: LoomPluginSession?
-    private var dark = false
+    @_spi(StudioLab) public private(set) var dark = false
     private var pluginGeneration = 0
 
-    static let chats: [(String, String, String)] = [
-        (StudioFixtureBackend.workChat, "Design Team", "Lena: the new mockups are in"),
-        (StudioFixtureBackend.backendChat, "Backend", "Deploy finished"),
-        (StudioFixtureBackend.friendChat, "Anna", "See you at 7?"),
-        (StudioFixtureBackend.familyChat, "Mom", "Call me when you can"),
-        (StudioFixtureBackend.newsChannel, "Rust News", "Rust 2.0 is out")
+    private static let immediatePoints: Set<LoomPluginPoint> = [
+        .floatingPanel, .sidePanel, .settings, .tab, .widget, .chatInputAccessory, .page, .modal
     ]
 
     public init(package: LoomPluginPackage) throws {
@@ -95,18 +89,12 @@ public final class StudioStage {
         }
     }
 
-    public var opensImmediately: Bool {
-        guard let entry else { return false }
-        switch entry.point {
-        case .floatingPanel, .sidePanel, .settings, .tab, .widget, .chatInputAccessory, .page, .modal: return true
-        default: return false
-        }
-    }
+    public var opensImmediately: Bool { entry.map { Self.immediatePoints.contains($0.point) } ?? false }
 
     public var badges: [String: String] {
         var out: [String: String] = [:]
-        for chat in Self.chats {
-            if let peer = LoomPluginPeer(chat.0), let title = sandbox.runtime.badgeTitle(for: peer) { out[chat.0] = title }
+        for chat in StudioFixtureBackend.chats {
+            if let peer = LoomPluginPeer(chat.peer), let title = sandbox.runtime.badgeTitle(for: peer) { out[chat.peer] = title }
         }
         return out
     }
@@ -131,7 +119,7 @@ public final class StudioStage {
         chrome.runtime.set("title", .string(entry.title))
         chrome.runtime.set("plugin", .string(package.manifest.name))
         chrome.runtime.set("payload", .string(payload))
-        chrome.runtime.set("chats", .list(Self.chats.map { .record(["id": .string($0.0), "title": .string($0.1), "text": .string($0.2), "badge": .string(badges[$0.0] ?? "")]) }))
+        chrome.runtime.set("chats", .list(StudioFixtureBackend.chats.map { .record(["id": .string($0.peer), "title": .string($0.title), "text": .string($0.stageText), "badge": .string(badges[$0.peer] ?? "")]) }))
         chrome.update(context: LoomUIContext(theme: dark ? .dark : .light, localize: { $0 }))
         syncPlugin()
         syncLog()
@@ -184,38 +172,7 @@ public final class StudioStage {
         callback?()
     }
 
-    public func snapshotPNG() -> Data? {
-        let size = contentSize
-        let scale: CGFloat = 2
-        let width = Int(size.width * scale)
-        let height = Int(size.height * scale)
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.setFillColor((dark ? LoomTheme.dark : LoomTheme.light).color(nil, default: "background"))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        let chromeFrame = chrome.frame
-        defer { chrome.frame = chromeFrame }
-        chrome.frame = CGRect(origin: .zero, size: size)
-        var layers: [(view: LoomView, frame: CGRect)] = [(chrome, chrome.frame)]
-        if let pluginView {
-            layers.append((pluginView, CGRect(x: (size.width - self.size.width) / 2, y: 0, width: self.size.width, height: self.size.height)))
-        }
-        for layer in layers {
-            let saved = layer.view.frame
-            defer { layer.view.frame = saved }
-            layer.view.frame = layer.frame
-            layer.view.updateNow()
-            guard let png = LoomView.withSoftwareSnapshot({ layer.view.snapshotPNG(scale: scale) }),
-                  let image = NSBitmapImageRep(data: png)?.cgImage else { return nil }
-            context.draw(image, in: CGRect(x: layer.frame.minX * scale, y: layer.frame.minY * scale,
-                                           width: layer.frame.width * scale, height: layer.frame.height * scale))
-        }
-        guard let image = context.makeImage() else { return nil }
-        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-    }
-
-    var contentSize: CGSize {
+    @_spi(StudioLab) public var contentSize: CGSize {
         let width = max(420, size.width + 28)
         return CGSize(width: width, height: chromeHeight(width: width) + (pluginView == nil ? 0 : size.height + 14))
     }

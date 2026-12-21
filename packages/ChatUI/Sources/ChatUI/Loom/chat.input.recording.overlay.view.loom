@@ -1,12 +1,155 @@
-import chatInputRecording
-import "./chat.input.recording.chrome.loom"
+import "./chat.input.motion.loom"
+
+func recordingFadeClosed() = ["o": 0, "od": 0, "from": 1, "kr": 0]
+
+func recordingOverlayInitial() = [
+    "key": "", "shown": false, "sr": 0, "ar": 0, "scale": [1, 1], "times": [0, 1], "sd": 0.4,
+    "blob": ["o": 1, "od": 0],
+    "lock": recordingFadeClosed(), "pause": recordingFadeClosed(), "once": recordingFadeClosed(), "tr": recordingFadeClosed()
+]
+
+func recordingFade(c, alpha, animated) = [...c, "o": alpha, "od": animated ? 0.2 : 0]
+
+func recordingFadeAppear(c) = [...c, "o": 1, "od": 0, "from": 0, "kr": c.kr + 1]
+
+func recordingFadeOut(c, duration) = c.o > 0 ? [...c, "o": 0, "od": duration] : c
+
+func recordingVisibilityKey(v) = v.state + "|" + str(v.canPause) + "|" + str(v.transcribing) + "|" + str(v.canTranscribe)
+
+func recordingVisibility(f, v) {
+    let fixed = v.state == "fixed"
+    let t = v.transcribing
+    return [
+        ...f,
+        "key": recordingVisibilityKey(v),
+        "blob": v.handedOff ? f.blob : ["o": 1, "od": 0],
+        "lock": t || fixed ? recordingFade(f.lock, 0, true) : recordingFade(f.lock, 1, false),
+        "pause": t ? recordingFade(f.pause, 0, true) : (fixed && v.canPause ? recordingFadeAppear(f.pause) : recordingFade(f.pause, 0, false)),
+        "once": t ? recordingFade(f.once, 0, true) : (fixed ? recordingFadeAppear(f.once) : recordingFade(f.once, 0, false)),
+        "tr": t ? recordingFade(f.tr, 0, true) : (fixed && v.canTranscribe ? recordingFadeAppear(f.tr) : recordingFade(f.tr, 0, false))
+    ]
+}
+
+func recordingHidden(f, v) = [
+    ...f,
+    "blob": v.handedOff ? f.blob : ["o": 0, "od": 0],
+    "lock": recordingFade(f.lock, 0, false), "pause": recordingFade(f.pause, 0, false),
+    "once": recordingFade(f.once, 0, false), "tr": recordingFade(f.tr, 0, false)
+]
+
+func recordingAppear(f) = [...f, "shown": true, "scale": recordingBounce(0.1, 1), "times": recordingTimes(60), "sd": 0.4, "sr": f.sr + 1, "ar": f.ar + 1]
+
+func recordingDismiss(f, d) = [
+    ...f,
+    "lock": recordingFadeOut(f.lock, d), "pause": recordingFadeOut(f.pause, d),
+    "once": recordingFadeOut(f.once, d), "tr": recordingFadeOut(f.tr, d),
+    "blob": ["o": 0, "od": recordingSpringMotion(d)],
+    "scale": recordingLegacySpring(1, 0.1), "times": recordingTimes(40), "sd": 0.3, "sr": f.sr + 1
+]
+
+func recordingOverlayNext(f, v) {
+    let visible = recordingVisibilityKey(v) != f.key ? recordingVisibility(f, v) : f
+    return visible.shown ? visible : recordingAppear(visible)
+}
+
+func recordingDragInitial() = ["dx": 0, "dy": 0, "lockness": 0, "tp": 0]
+
+func recordingLockFrame(lockness) = lockness > 0 ? max(1, min(floor(lockness * 30), 29)) : 0
+
+func recordingInside(at, mx, my) = mx != nil && my != nil && mx >= at.x && mx < at.x + 100 && my >= at.y && my < at.y + 100
+
+func recordingDragFollow(d, prev, v) {
+    let progressed = v.transcribing != prev.transcribing ? [...d, "tp": 0, "dx": 0] : d
+    return v.state == "fixed" ? [...progressed, "dy": 0] : progressed
+}
+
+func recordingShapeSlots(v) = v.videoShape == nil ? 0 : 1
+
+func recordingControlIndex(v, name) = v.state != "fixed" || v.transcribing || name == "lock" || name == "shape" ? 0 :
+    name == "pause" ? recordingShapeSlots(v) : (v.canPause ? 1 : 0) + (name == "once" ? recordingShapeSlots(v) : 1)
+
+func recordingPixel(x, scale) = round(x * scale) / scale
+
+func recordingLockHeight(v, d) = v.state != "fixed" && !v.transcribing ? 50 - recordingPixel(10 * d.lockness, v.scale) : 50
+
+func recordingStackBase(v) = (v.anchor ?? (v.cy - 30)) - 10
+
+func recordingControlTop(v, name, height) = recordingStackBase(v) - recordingControlIndex(v, name) * 50 - height
+
+func recordingIconName(key) = [
+    "voice": "icon.chatOverlayVoiceRecording", "video": "icon.chatOverlayVideoRecording", "send": "icon.sendMessageLarge",
+    "moreVoice": "icon.chatInputRecordVoice", "moreVideo": "icon.chatInputRecordVideo",
+    "once": "theme:Icon_OnceView:text", "onceOn": "theme:Icon_OnceView_Filled:text", "transcribe": "theme:Icon_ChannelFeature_VoiceToText:text"
+][key] ?? ""
+
+func recordingIcon(key) {
+    let name = recordingIconName(key)
+    let size = imageSize(name) ?? [0, 0]
+    return ["name": name, "w": size[0], "h": size[1]]
+}
+
+func recordingStateIcon(state) = recordingIcon(state == "fixed" ? "send" : state)
+
+func recordingRound(v, c, name, enabled, label, role, value, icon, drawn) = [
+    ...c, "on": true, "x": v.cx - 20, "y": recordingControlTop(v, name, 40), "isEnabled": enabled,
+    "label": label, "role": role, "value": value, "drawn": drawn,
+    "s": ["icon": icon.name, "iconW": icon.w, "iconH": icon.h, "w": 40, "h": 40, "glass": true]
+]
+
+func recordingBlobAt(v, d) = ["x": v.cx - 50 - recordingPixel(d.dx, v.scale), "y": v.cy - 50 - recordingPixel(d.dy, v.scale)]
+
+func recordingBlobDrag(v, d) {
+    let tp = min(1, max(0, d.tp))
+    return [
+        "send": v.transcribing ? 0 : 1 - tp,
+        "lo": v.transcribing ? 1 : tp, "ls": v.transcribing ? 1 : 0.6 + 0.4 * tp,
+        "linesOn": v.canTranscribe || v.transcribing || tp > 0
+    ]
+}
+
+func recordingLockModel(v, f, d) {
+    let height = recordingLockHeight(v, d)
+    return [
+        ...f.lock, "on": true, "x": v.cx - 20, "y": recordingControlTop(v, "lock", height),
+        "s": ["w": 40, "h": height, "idle": d.lockness <= 0, "ay": (min(height, 40) - 40) / 2 + recordingPixel(5 * (1 - d.lockness), v.scale), "motion": v.m]
+    ]
+}
+
+func recordingOverlayModel(v, f, d) {
+    let paused = v.paused
+    let fixed = v.state == "fixed"
+    let glyph = recordingStateIcon(v.state)
+    let more = recordingIcon(v.more == "video" ? "moreVideo" : "moreVoice")
+    let trHidden = !v.canTranscribe || (!fixed && !v.transcribing)
+    return [
+        "w": v.w, "h": v.h, "m": v.m, "at": recordingBlobAt(v, d),
+        "blob": [
+            ...recordingBlobDrag(v, d),
+            "on": !v.transcribing && !v.handedOff, "w": 100, "h": 100,
+            "side": (paused ? 40 : 60) / 0.45, "scaleFactor": v.scale,
+            "gm": v.transcribing ? v.tm : 0,
+            "state": glyph.name, "sw": glyph.w, "sh": glyph.h,
+            "lineColor": "accentText",
+            "scale": f.scale, "times": f.times, "sd": f.sd, "sr": f.sr,
+            "alpha": f.ar > 0 ? [0, 1] : [1, 1], "ar": f.ar,
+            "tip": v.transcribing ? l10n("VoiceOver.Common.Done") : "",
+            "o": f.blob.o, "od": f.blob.od
+        ],
+        "lock": recordingLockModel(v, f, d),
+        "pause": recordingRound(v, f.pause, "pause", !v.resuming && !v.submitting, paused ? "" : l10n("VoiceOver.Common.Pause"), "button", "", paused ? more : ["name": "", "w": 30, "h": 30], !paused),
+        "once": recordingRound(v, f.once, "once", !v.submitting, "", "checkbox", v.once ? "1" : "0", recordingIcon(v.once ? "onceOn" : "once"), false),
+        "tr": trHidden ? ["on": false] : recordingRound(v, f.tr, "tr", true, l10n("ChatRecorder.OverlayWindow.ConvertToText"), "button", "", recordingIcon("transcribe"), false),
+        "fg": "text",
+        "fade": v.fade ?? 0
+    ]
+}
 
 component ChatInputRecordingOverlayFade(c, id) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             content
         }
-            .keyframes(opacity: c.k, duration: c.kd, curve: "easeOut", restart: c.kr)
+            .keyframes(opacity: [c.from, 1], duration: 0.2, curve: "easeOut", restart: c.kr)
             .id(id + ".appear")
     }
         .opacity(c.o)
@@ -14,87 +157,95 @@ component ChatInputRecordingOverlayFade(c, id) {
         .id(id + ".fade")
 }
 
-component ChatInputRecordingOverlayRoundBody(s, name) {
-    ZStack(alignment: .topLeading) {
-        if s.glass {
-            ZStack {}
-                .frame(width: s.gw, height: s.gh)
-                .glass(radius: 999, shadow: true, border: true, interactive: true)
-                .margin(leading: s.gx, top: s.gy)
-                .id(name + ".glass")
-        }
-        Image(s.icon)
-            .frame(width: s.iconW, height: s.iconH)
-            .margin(leading: s.x, top: s.y)
-            .id(name + ".icon")
-    }
-        .frame(width: s.w, height: s.h)
-}
-
-component ChatInputRecordingOverlayRound(o, c, name) {
-    ChatInputRecordingOverlayFade(c: c, id: name) {
-        ZStack(alignment: .topLeading) {
-            ChatInputRecordingOverlayRoundBody(s: c.s, name: name)
+component ChatInputRecordingOverlayRound(c, name, fg, m) {
+    if c.o == 0 && c.od == 0 {
+        ZStack {}.disabled(true).id(name)
+    } else {
+        let enabled = c.isEnabled && c.o > 0
+        ChatInputRecordingOverlayFade(c: c, id: name) {
+            ZStack(alignment: .topLeading) {
+                RecordingRoundButton(s: c.s, idp: name + ".", namePrefix: "")
+                if c.drawn {
+                    RecordingDrawnPause(color: fg)
+                        .margin(leading: 5, top: 5)
+                        .id(name + ".drawn")
+                }
+            }
+                .frame(width: c.s.w, height: c.s.h)
+                .disabled(!enabled)
+                .pressScale(1.03)
+                .accessibility(c.label, role: c.role, value: c.value)
+                .onTap { if enabled { emit("partRound", "", name) } }
+                .onMenu { emit("partMenu", "", name) }
+                .id(name)
         }
             .frame(width: c.s.w, height: c.s.h)
-            .disabled(!c.enabled)
-            .pressScale(1.03)
-            .accessibility(c.label, role: c.role, value: c.value)
-            .onTap { if c.enabled { chatInputRecording.round(name) } }
-            .onMenu { chatInputRecording.menu(name) }
-            .id(name)
+            .margin(leading: c.x, top: c.y)
+            .animation(m)
+            .id(name + ".box")
     }
-        .frame(width: c.s.w, height: c.s.h)
-        .margin(leading: c.x, top: c.y)
-        .animation(o.m)
-        .id(name + ".box")
 }
 
-component ChatInputRecordingOverlayBlob(o, b) {
+func overlayCenter(b, outer, inner) = floor((outer - inner) / 2 * b.scaleFactor) / b.scaleFactor
+
+component ChatInputRecordingOverlayBlob(b) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 Media("recording:blob")
                     .frame(width: b.side, height: b.side)
-                    .margin(leading: b.bx, top: b.by)
-                    .animation(b.bm)
+                    .margin(leading: (b.w - b.side) / 2, top: (b.h - b.side) / 2)
+                    .animation(0)
                     .id("overlay.blob")
-                Image(b.state)
+                Picture(name: b.state)
                     .frame(width: b.sw, height: b.sh)
-                    .margin(leading: b.sx, top: b.sy)
+                    .margin(leading: overlayCenter(b, b.w, b.sw), top: overlayCenter(b, b.h, b.sh))
                     .opacity(b.send)
                     .animation(b.gm)
                     .id("overlay.state")
-                Image(b.lines)
-                    .frame(width: b.lw, height: b.lh)
-                    .margin(leading: b.lx, top: b.ly)
-                    .opacity(b.lo)
-                    .scale(b.ls)
-                    .animation(b.gm)
-                    .id("overlay.lines")
+                if b.linesOn {
+                    RecordingDrawnLines(color: b.lineColor)
+                        .frame(width: 30, height: 30)
+                        .margin(leading: overlayCenter(b, b.w, 30), top: overlayCenter(b, b.h, 30))
+                        .opacity(b.lo)
+                        .scale(b.ls)
+                        .animation(b.gm)
+                        .id("overlay.lines")
+                }
             }
                 .frame(width: b.w, height: b.h)
                 .keyframes(scale: b.scale, times: b.times, duration: b.sd, curve: "linear", restart: b.sr)
                 .id("overlay.scale")
         }
             .frame(width: b.w, height: b.h)
-            .keyframes(opacity: b.alpha, duration: b.ad, curve: b.ac, restart: b.sr)
+            .keyframes(opacity: b.alpha, duration: 0.2, curve: "easeOut", restart: b.ar)
             .id("overlay.alpha")
     }
         .frame(width: b.w, height: b.h)
         .opacity(b.o)
         .animation(b.od)
         .tooltip(b.tip)
-        .onMenu { chatInputRecording.menu("blob") }
+        .onMenu { emit("partMenu", "", "blob") }
         .accessibility(role: "none")
         .id("overlay.fade")
 }
 
 component ChatInputRecordingOverlayDocument(o) {
     ZStack(alignment: .topLeading) {
+        ChatInputRecordingOverlayControls(o: o)
+    }
+        .frame(width: o.w, height: o.h)
+        .opacity(o.fade > 0 ? 0 : 1)
+        .animation(duration: o.fade, curve: "easeOut")
+        .id("overlay.controls")
+}
+
+component ChatInputRecordingOverlayControls(o) {
+    ZStack(alignment: .topLeading) {
         if o.lock.on {
-            ChatInputRecordingOverlayFade(c: o.lock, id: "lock") {
-                RecordingLock(s: o.lock.s)
+            ZStack(alignment: .topLeading) {
+                VoiceRecordingLockGroup(s: o.lock.s, opacity: o.lock.o, duration: o.lock.od)
+                    .id("lock.fade")
             }
                 .frame(width: o.lock.s.w, height: o.lock.s.h)
                 .margin(leading: o.lock.x, top: o.lock.y)
@@ -103,20 +254,20 @@ component ChatInputRecordingOverlayDocument(o) {
                 .id("lock.box")
         }
         if o.pause.on {
-            ChatInputRecordingOverlayRound(o: o, c: o.pause, name: "pause")
+            ChatInputRecordingOverlayRound(c: o.pause, name: "pause", fg: o.fg, m: o.m)
         }
         if o.once.on {
-            ChatInputRecordingOverlayRound(o: o, c: o.once, name: "once")
+            ChatInputRecordingOverlayRound(c: o.once, name: "once", fg: o.fg, m: o.m)
         }
         if o.tr.on {
-            ChatInputRecordingOverlayRound(o: o, c: o.tr, name: "transcribe")
+            ChatInputRecordingOverlayRound(c: o.tr, name: "transcribe", fg: o.fg, m: o.m)
         }
         if o.blob.on {
             ZStack(alignment: .topLeading) {
-                ChatInputRecordingOverlayBlob(o: o, b: o.blob)
+                ChatInputRecordingOverlayBlob(b: o.blob)
             }
                 .frame(width: o.blob.w, height: o.blob.h)
-                .margin(leading: o.blob.x, top: o.blob.y)
+                .margin(leading: o.at.x, top: o.at.y)
                 .animation(o.m)
                 .id("overlay.box")
         }

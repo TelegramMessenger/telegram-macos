@@ -3,6 +3,7 @@ import IOSurface
 import CoreMedia
 import CoreVideo
 import MediaDecodeTransport
+import BoundedMemory
 
 public final class MediaDecodeRequest {
     private let lock = NSLock()
@@ -62,6 +63,7 @@ enum MediaDecodeInputRecovery {
     func ping(reply: @escaping (Bool) -> Void)
     func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void)
     func read(_ id: Int64, reply: @escaping (Int32, IOSurface?) -> Void)
+    func read(_ id: Int64, releasingFrame: Int64, reply: @escaping (Int32, IOSurface?) -> Void)
     func releaseFrame(_ id: Int64, frame: Int64)
     func seek(_ id: Int64, value: Int64, timescale: Int32, reply: @escaping (Bool) -> Void)
     func close(_ id: Int64, reply: @escaping () -> Void)
@@ -112,29 +114,65 @@ public enum MediaDecodeLimits {
         return surface
     }
 
-    public static func marker(_ board: IOSurface, slot: Int32) -> UnsafeMutableRawPointer? {
-        guard slot >= 0, slot < maximumStreams, board.allocationSize == maximumStreams * boardStride else { return nil }
-        return board.baseAddress.advanced(by: Int(slot) * boardStride)
+    public struct Marker: Equatable {
+        fileprivate let board: IOSurface
+        let offset: Int
+        private let stateWord: BoardWord
+        private let cancelledWord: BoardWord
+
+        fileprivate init?(board: IOSurface, offset: Int) {
+            guard let stateWord = BoardWord(board, offset: offset), let cancelledWord = BoardWord(board, offset: offset + 4) else { return nil }
+            self.board = board
+            self.offset = offset
+            self.stateWord = stateWord
+            self.cancelledWord = cancelledWord
+        }
+
+        public var state: UInt32 {
+            get { stateWord.value }
+            nonmutating set { stateWord.value = newValue }
+        }
+
+        public var cancelled: Bool {
+            get { cancelledWord.value != 0 }
+            nonmutating set { cancelledWord.value = newValue ? 1 : 0 }
+        }
+
+        public func withCrashAttribution<T>(_ body: () -> T) -> T {
+            let previous = MDCrashEnter(board, offset)
+            defer {
+                MDCrashLeave(previous)
+                withExtendedLifetime(board) {}
+            }
+            return body()
+        }
+    }
+
+    public static func marker(_ board: IOSurface, slot: Int32) -> Marker? {
+        guard slot >= 0, slot < maximumStreams, board.planeCount == 0, board.allocationSize == maximumStreams * boardStride else { return nil }
+        return Marker(board: board, offset: Int(slot) * boardStride)
+    }
+
+    static func readAudio(_ ring: IOSurface, count: Int) -> Data? {
+        guard count > 0, count <= audioCapacity, ring.planeCount == 0, ring.allocationSize >= MDRingSize(audioCapacity) else { return nil }
+        return MDRingRead(ring, audioCapacity, count) as Data?
     }
 
     public static func makeBoard() -> IOSurface? {
-        guard let board = makeBytes(maximumStreams * boardStride), board.allocationSize == maximumStreams * boardStride else { return nil }
-        memset(board.baseAddress, 0, board.allocationSize)
+        guard let board = makeBytes(maximumStreams * boardStride), board.allocationSize == maximumStreams * boardStride, SurfaceBytes.zero(board) else { return nil }
         return board
     }
 
     public static func writeMetadata(_ values: [Int64], board: IOSurface, slot: Int32) -> Bool {
-        guard values.count <= metadataCapacity / 8, let marker = marker(board, slot: slot) else { return false }
-        let pointer = marker.advanced(by: metadataOffset)
-        memset(pointer, 0, metadataCapacity)
+        guard !values.isEmpty, values.count <= metadataCapacity / 8, let marker = marker(board, slot: slot) else { return false }
         let bytes = MediaDecodeWire.encode(values)
-        bytes.copyBytes(to: pointer.assumingMemoryBound(to: UInt8.self), count: bytes.count)
-        return true
+        let target = marker.offset + metadataOffset
+        return SurfaceBytes.write(bytes, to: board, at: target) && SurfaceBytes.zero(board, offset: target + bytes.count, count: metadataCapacity - bytes.count)
     }
 
     public static func readMetadata(board: IOSurface, slot: Int32, count: Int) -> Data? {
-        guard count >= 0, count <= metadataCapacity / 8, let marker = marker(board, slot: slot) else { return nil }
-        return Data(bytes: marker.advanced(by: metadataOffset), count: count * 8)
+        guard count > 0, count <= metadataCapacity / 8, let marker = marker(board, slot: slot) else { return nil }
+        return SurfaceBytes.copy(board, offset: marker.offset + metadataOffset, count: count * 8)
     }
 
     static func validPlane(width: Int, height: Int, bytesPerRow: Int, bytesPerElement: Int, offset: Int, allocationSize: Int) -> Bool {
@@ -157,16 +195,15 @@ public enum MediaDecodeLimits {
             let alpha = surface.pixelFormat == 0x76306138
             let elementBytes = surface.pixelFormat == 0x78343230 || surface.pixelFormat == 0x78663230 ? 2 : 1
             guard surface.planeCount == (alpha ? 3 : 2) else { return nil }
-            let base = UInt(bitPattern: surface.baseAddress)
             var ranges: [Range<Int>] = []
             for index in 0 ..< surface.planeCount {
                 let chroma = index == 1
                 let width = chroma ? (surface.width + 1) / 2 : surface.width
                 let height = chroma ? (surface.height + 1) / 2 : surface.height
                 let bytesPerElement = chroma ? elementBytes * 2 : elementBytes
-                let pointer = UInt(bitPattern: surface.baseAddressOfPlane(at: index))
-                guard pointer >= base, pointer - base < UInt(surface.allocationSize) else { return nil }
-                let offset = Int(pointer - base)
+                let planeOffset = MDSurfacePlaneOffset(surface, index)
+                guard planeOffset >= 0, planeOffset < Int64(surface.allocationSize) else { return nil }
+                let offset = Int(planeOffset)
                 let row = surface.bytesPerRowOfPlane(at: index)
                 guard surface.widthOfPlane(at: index) == width, surface.heightOfPlane(at: index) == height,
                       surface.bytesPerElementOfPlane(at: index) == bytesPerElement,
@@ -180,31 +217,21 @@ public enum MediaDecodeLimits {
             return nil
         }
         IOSurfaceRemoveAllValues(surface)
-        var pixelBuffer: Unmanaged<CVPixelBuffer>?
-        guard CVPixelBufferCreateWithIOSurface(kCFAllocatorDefault, surface, nil, &pixelBuffer) == kCVReturnSuccess else { return nil }
-        return pixelBuffer?.takeRetainedValue()
+        return SurfaceBytes.pixelBuffer(surface)
     }
 }
 
 public enum MediaDecodeWire {
     public static func encode(_ values: [Int64]) -> Data {
-        var result = Data(capacity: values.count * 8)
-        for value in values {
-            var encoded = value.littleEndian
-            withUnsafeBytes(of: &encoded) { result.append(contentsOf: $0) }
-        }
-        return result
+        let words = values.map(\.littleEndian)
+        return Data(bytes: words, count: words.count * MemoryLayout<Int64>.size)
     }
 
     public static func decode(_ data: Data, count: Int) -> [Int64]? {
-        guard count >= 0, count <= 16, data.count == count * 8 else { return nil }
-        return data.withUnsafeBytes { bytes in
-            (0 ..< count).map { index in
-                var value: Int64 = 0
-                withUnsafeMutableBytes(of: &value) { $0.copyBytes(from: UnsafeRawBufferPointer(rebasing: bytes[index * 8 ..< index * 8 + 8])) }
-                return Int64(littleEndian: value)
-            }
-        }
+        guard count > 0, count <= 16, data.count == count * MemoryLayout<Int64>.size else { return nil }
+        var words = [Int64](repeating: 0, count: count)
+        (data as NSData).getBytes(&words, length: data.count)
+        return words.map { Int64(littleEndian: $0) }
     }
 }
 
@@ -268,13 +295,11 @@ public struct MediaDecodeVideoFrame {
     public let pixelBuffer: CVPixelBuffer
     public let pts: CMTime
     public let duration: CMTime
-    public let hardwareAccelerated: Bool
 
-    public init(pixelBuffer: CVPixelBuffer, pts: CMTime, duration: CMTime, hardwareAccelerated: Bool = false) {
+    public init(pixelBuffer: CVPixelBuffer, pts: CMTime, duration: CMTime) {
         self.pixelBuffer = pixelBuffer
         self.pts = pts
         self.duration = duration
-        self.hardwareAccelerated = hardwareAccelerated
     }
 }
 
@@ -285,8 +310,6 @@ public enum MediaDecodePCMFormat: Int32 {
     case planarFloat32 = 3
 
     public var bytesPerSample: Int { self == .int16 || self == .planarInt16 ? 2 : 4 }
-    public var isFloat: Bool { self == .float32 || self == .planarFloat32 }
-    public var isPlanar: Bool { self == .planarInt16 || self == .planarFloat32 }
 
     public init?(description: AudioStreamBasicDescription) {
         guard description.mFormatID == kAudioFormatLinearPCM,
@@ -297,12 +320,6 @@ public enum MediaDecodePCMFormat: Int32 {
         guard description.mBitsPerChannel == (floating ? 32 : 16),
               floating || description.mFormatFlags & kAudioFormatFlagIsSignedInteger != 0 else { return nil }
         self = floating ? (planar ? .planarFloat32 : .float32) : (planar ? .planarInt16 : .int16)
-    }
-
-    public func description(sampleRate: Int, channels: Int) -> AudioStreamBasicDescription {
-        let stride = UInt32(bytesPerSample * (isPlanar ? 1 : channels))
-        let flags = (isFloat ? kAudioFormatFlagIsFloat : kAudioFormatFlagIsSignedInteger) | kAudioFormatFlagIsPacked | (isPlanar ? kAudioFormatFlagIsNonInterleaved : 0)
-        return AudioStreamBasicDescription(mSampleRate: Double(sampleRate), mFormatID: kAudioFormatLinearPCM, mFormatFlags: flags, mBytesPerPacket: stride, mFramesPerPacket: 1, mBytesPerFrame: stride, mChannelsPerFrame: UInt32(channels), mBitsPerChannel: UInt32(bytesPerSample * 8), mReserved: 0)
     }
 }
 

@@ -1,0 +1,11 @@
+{
+  "state": {"methods": [
+    {"title": "Visa *4242", "kind": "savedCredentials"},
+    {"title": "Apple Pay", "kind": "other"},
+    {"title": "A payment provider with a very long name that does not fit on one row", "kind": "other"}
+  ]},
+  "scenarios": {
+    "one": {"state": {"methods": [{"title": "Visa *4242", "kind": "savedCredentials"}]}},
+    "none": {"state": {"methods": []}}
+  }
+}

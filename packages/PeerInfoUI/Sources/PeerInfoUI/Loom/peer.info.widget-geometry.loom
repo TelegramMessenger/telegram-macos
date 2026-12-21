@@ -1,0 +1,32 @@
+let widgetPillHeight = 40
+let widgetAvatarSize = 32
+let widgetOutset = 12
+let widgetPillInset = 4
+func widgetTextLeft() = widgetPillInset + widgetAvatarSize + 8
+let widgetTextRight = 14
+
+func widgetPillMeasure(d) {
+    let maxPill = max(widgetPillHeight, d.right - d.left)
+    let statusWidth = max(0, maxPill - widgetTextLeft() - widgetTextRight)
+    let badgeSpace = d.badge == nil ? 0 : d.badge[0] + 4
+    return ["maxPill": maxPill, "statusWidth": statusWidth, "titleWidth": max(0, statusWidth - badgeSpace), "badgeSpace": badgeSpace]
+}
+
+func widgetPillFrames(d, measured, title, status) {
+    let textWidth = max(title[0] + measured.badgeSpace, status[0])
+    let width = min(measured.maxPill, ceil(widgetTextLeft() + textWidth + widgetTextRight))
+    let top = floor((widgetPillHeight - title[1] - status[1]) / 2)
+    let host = [floor(d.left) - widgetOutset, floor((d.height - widgetPillHeight) / 2) - widgetOutset,
+                width + 2 * widgetOutset, widgetPillHeight + 2 * widgetOutset]
+    let avatar = ["id": 0, "name": d.avatar, "x": widgetPillInset, "y": floor((widgetPillHeight - widgetAvatarSize) / 2),
+                  "w": widgetAvatarSize, "h": widgetAvatarSize]
+    let media = d.badge == nil ? [] : [["id": 0, "name": "status", "source": d.statusSource,
+        "x": widgetTextLeft() + title[0] + 2, "y": top + 1, "w": d.badge[0], "h": d.badge[1]]]
+    return [
+        "host": host,
+        "title": [widgetTextLeft(), top, title[0], title[1]],
+        "status": [widgetTextLeft(), top + title[1], status[0], status[1]],
+        "content": ["w": width, "h": widgetPillHeight, "outset": widgetOutset, "images": [avatar], "media": media,
+                    "glass": ["radius": widgetPillHeight / 2, "shadow": true, "tintAlpha": 0.4]]
+    ]
+}

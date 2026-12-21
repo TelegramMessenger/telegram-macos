@@ -1,0 +1,11 @@
+{
+  "state": {"name": "", "maximum": 3, "members": [], "agents": null},
+  "width": 380,
+  "height": 520,
+  "scenarios": {
+    "agents": {"state": {"name": "Trip planning", "members": [2, 1], "agents": [{"id": 1, "name": "Researcher"}, {"id": 2, "name": "Translator"}, {"id": 3, "name": "Writer"}]}},
+    "empty": {"state": {"agents": [], "loadError": "Dictator isn't running. Open it on this Mac and try again."}},
+    "first": {"state": {"agents": [], "saving": true}},
+    "dark": {"theme": "dark", "state": {"name": "Trip", "members": [3], "agents": [{"id": 3, "name": "Writer"}, {"id": 4, "name": "A very long agent name that does not fit on one line at all"}]}}
+  }
+}

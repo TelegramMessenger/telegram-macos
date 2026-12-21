@@ -1,6 +1,5 @@
-#if canImport(AppKit)
 import AppKit
-import RichTextEditorCore
+import LoomUI
 
 struct AccessibilityTextMap {
     struct Segment {
@@ -64,16 +63,6 @@ struct AccessibilityTextMap {
         return NSRange(location: lo, length: max(0, hi - lo))
     }
 
-    func line(forFlat index: Int) -> Int {
-        var line = 0
-        for (i, segment) in segments.enumerated() where i > 0 {
-            if index >= segment.flatStart {
-                line = i
-            }
-        }
-        return line
-    }
-
     func flatRange(forLine line: Int) -> NSRange {
         guard line >= 0, line < segments.count else {
             return NSRange(location: NSNotFound, length: 0)
@@ -84,143 +73,48 @@ struct AccessibilityTextMap {
 }
 
 @available(macOS 12, *)
-extension DocumentCanvasView {
+extension DocumentCanvasSession {
     var accessibilityTextMap: AccessibilityTextMap {
         return AccessibilityTextMap(regions: allLeafRegions().map { ($0.globalStart, $0.layout.attributedString.string) })
     }
 
-    override func accessibilityParent() -> Any? {
-        guard window != nil, let superview else {
-            return nil
-        }
-        if let resolved = accessibilityParentResolver?() {
-            return resolved
-        }
-        return NSAccessibility.unignoredAncestor(of: superview)
+    var accessibility: LoomEditorAccessibility {
+        let map = accessibilityTextMap
+        return LoomEditorAccessibility(label: explicitAccessibilityLabel ?? editorLocalized("RichTextEditor.Accessibility.Label", "Text Editor"),
+                                       placeholder: placeholderDraws().first?.text,
+                                       value: map.text, selection: map.flatRange(forGlobal: selFrom, selTo),
+                                       selectedText: text(inGlobalRange: selFrom, selTo),
+                                       lines: map.segments.indices.map(map.flatRange(forLine:)))
     }
 
-    override func isAccessibilityElement() -> Bool {
-        return true
-    }
+    func setAccessibilityLabel(_ label: String?) { explicitAccessibilityLabel = label }
 
-    override func accessibilityIsIgnored() -> Bool {
-        return false
-    }
-
-    override func accessibilityRole() -> NSAccessibility.Role? {
-        return .textArea
-    }
-
-    override func accessibilityLabel() -> String? {
-        return explicitAccessibilityLabel ?? editorLocalized("RichTextEditor.Accessibility.Label", "Text Editor")
-    }
-
-    override func setAccessibilityLabel(_ accessibilityLabel: String?) {
-        explicitAccessibilityLabel = accessibilityLabel
-    }
-
-    override func accessibilityPlaceholderValue() -> String? {
-        return placeholderDraws().first?.text
-    }
-
-    override func accessibilityValue() -> Any? {
-        return accessibilityTextMap.text
-    }
-
-    override func isAccessibilityFocused() -> Bool {
-        return window?.firstResponder === self
-    }
-
-    override func setAccessibilityFocused(_ accessibilityFocused: Bool) {
-        if accessibilityFocused {
-            window?.makeFirstResponder(self)
-        }
-    }
-
-    override func accessibilityNumberOfCharacters() -> Int {
-        return accessibilityTextMap.length
-    }
-
-    override func accessibilitySelectedTextRange() -> NSRange {
-        return accessibilityTextMap.flatRange(forGlobal: selFrom, selTo)
-    }
-
-    override func setAccessibilitySelectedTextRange(_ range: NSRange) {
+    func accessibilitySelect(_ range: NSRange) {
         let map = accessibilityTextMap
         let lo = map.globalIndex(forFlat: range.location)
         let hi = map.globalIndex(forFlat: range.location + range.length)
         selectedGlobalRange = (lo, hi)
     }
 
-    override func accessibilitySelectedText() -> String? {
-        return text(inGlobalRange: selFrom, selTo)
-    }
-
-    override func accessibilityVisibleCharacterRange() -> NSRange {
-        return NSRange(location: 0, length: accessibilityTextMap.length)
-    }
-
-    override func accessibilityInsertionPointLineNumber() -> Int {
+    func accessibilityRange(at point: NSPoint) -> NSRange {
         let map = accessibilityTextMap
-        return map.line(forFlat: map.flatIndex(forGlobal: head))
-    }
-
-    override func accessibilityLine(for index: Int) -> Int {
-        return accessibilityTextMap.line(forFlat: index)
-    }
-
-    override func accessibilityRange(forLine line: Int) -> NSRange {
-        return accessibilityTextMap.flatRange(forLine: line)
-    }
-
-    override func accessibilityString(for range: NSRange) -> String? {
-        let text = accessibilityTextMap.text as NSString
-        guard range.location != NSNotFound, NSMaxRange(range) <= text.length else {
-            return nil
-        }
-        return text.substring(with: range)
-    }
-
-    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
-        return accessibilityString(for: range).map { NSAttributedString(string: $0) }
-    }
-
-    override func accessibilityRange(for index: Int) -> NSRange {
-        let text = accessibilityTextMap.text as NSString
-        guard index >= 0, index < text.length else {
-            return NSRange(location: NSNotFound, length: 0)
-        }
-        return text.rangeOfComposedCharacterSequence(at: index)
-    }
-
-    override func accessibilityRange(for point: NSPoint) -> NSRange {
-        guard let window else {
-            return NSRange(location: NSNotFound, length: 0)
-        }
-        let viewPoint = convert(window.convertPoint(fromScreen: point), from: nil)
-        let map = accessibilityTextMap
-        let index = map.flatIndex(forGlobal: closestGlobalPosition(to: viewPoint))
+        let index = map.flatIndex(forGlobal: closestGlobalPosition(to: point))
         return NSRange(location: index, length: index < map.length ? 1 : 0)
     }
 
-    override func accessibilityFrame(for range: NSRange) -> NSRect {
-        guard let window else {
-            return .zero
-        }
+    func accessibilityRect(for range: NSRange) -> NSRect {
         let map = accessibilityTextMap
         let lo = map.globalIndex(forFlat: range.location)
         let hi = map.globalIndex(forFlat: range.location + range.length)
         let rects = selectionRects(globalFrom: lo, globalTo: hi)
-        let rect = rects.isEmpty ? caretRect(forGlobal: lo) : rects.dropFirst().reduce(rects[0]) { $0.union($1) }
-        return window.convertToScreen(convert(rect, to: nil))
+        return rects.isEmpty ? caretRect(forGlobal: lo) : rects.dropFirst().reduce(rects[0]) { $0.union($1) }
     }
 
     func postAccessibilitySelectionChanged() {
-        NSAccessibility.post(element: self, notification: .selectedTextChanged)
+        NSAccessibility.post(element: view, notification: .selectedTextChanged)
     }
 
     func postAccessibilityValueChanged() {
-        NSAccessibility.post(element: self, notification: .valueChanged)
+        NSAccessibility.post(element: view, notification: .valueChanged)
     }
 }
-#endif

@@ -1,0 +1,3 @@
+component NoteFooter(text, tone = "muted") {
+    Footer(text: text, bold: false).color(labelToneInks[tone] ?? "listGray")
+}

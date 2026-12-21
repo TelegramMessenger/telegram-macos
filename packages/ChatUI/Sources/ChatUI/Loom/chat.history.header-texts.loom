@@ -1,0 +1,78 @@
+import text
+import "./chat.history.header.frames.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state spec = nil
+state initialBottomInset = 60
+
+func comments(h) = h.topic
+    ? (h.empty ? l10n("Chat.TopicHeader.Empty") : l10n("Chat.TopicHeader.Full"))
+    : (h.empty ? l10n("Chat.CommentsHeader.Empty") : l10n("Chat.CommentsHeader.Full"))
+
+func header(h) = h.kind == "comments" ? ["text": comments(h), "detail": nil]
+    : h.kind == "replies" ? ["text": l10n("Chat.Replies.Desc"), "detail": nil]
+    : h.kind == "newThread" ? ["text": l10n("Chat.History.NewThread.Title"), "detail": l10n("Chat.History.NewThread.Text")]
+    : nil
+
+on header(h) { spec = header(h) }
+func unreadLabel() = l10n("Messages.UnreadMark")
+on unread(h) { spec = ["text": unreadLabel(), "detail": nil] }
+on spacing(h) {
+    spec = ["height": h.thread ?? (h.bottom != nil ? h.bottom + h.reading : h.bubbled ? h.m.bubbleEmptySpacerHeight : h.m.plainEmptySpacerHeight)]
+}
+
+func headerSize(size) = ["w": size[0], "h": size[1]]
+func headerFont(size) = ["size": size, "weight": "medium"]
+
+func measureComments(h, m) {
+    let size = headerSize(text.measure(h.text, headerFont(h.font), max(1, h.w - m.commentsTextWidthInset), 1))
+    let row = ["w": h.w, "h": m.commentsRowHeight, "text": size]
+    let box = commentsLayout(row, ["x": m.servicePillHorizontalInset, "y": m.servicePillVerticalInset, "column": m.historyColumn, "wideWidth": m.historyWideWidth])
+    return ["height": row.h, "card": box.background, "radius": box.background[3] / 2, "font": h.font,
+        "title": frame(box.text[0], box.text[1], size.w, size.h)]
+}
+
+func measureReplies(h, m) {
+    let width = max(0, min(m.repliesMaximumWidth, h.w - m.repliesHorizontalInset * 2))
+    let font = m.historyHeaderFont
+    let size = headerSize(text.measure(h.text, font, max(1, width - m.repliesContentHorizontalInset * 2)))
+    let height = size.h + m.repliesTopInset + m.repliesBottomInset + m.repliesContentVerticalInset * 2
+    let box = repliesLayout(["w": h.w, "h": height, "cardWidth": width, "text": size, "flat": h.flat],
+        ["top": m.repliesTopInset, "bottom": m.repliesBottomInset, "radius": m.repliesCornerRadius, "textTop": m.repliesContentVerticalInset])
+    return ["height": height, "card": box.card, "radius": box.radius, "font": font,
+        "title": frame(box.text[0], box.text[1], size.w, size.h)]
+}
+
+func measureThread(h, m) {
+    let width = max(1, m.newThreadCardWidth - m.newThreadContentInset * 2)
+    let title = headerSize(text.measure(h.text, headerFont(m.newThreadTitleFont), width))
+    let info = headerSize(text.measure(h.detail, m.historyHeaderFont, width))
+    let height = title.h + info.h + m.newThreadVerticalSpace
+    let box = threadLayout(["w": h.w, "h": height, "title": title, "info": info, "offset": h.vertical ? m.serviceVerticalTopicOffset : 0,
+        "icon": ["w": 80, "h": 80], "chevron": ["w": 16, "h": 16]],
+        ["cardWidth": m.newThreadCardWidth, "heightInset": m.newThreadCardHeightInset, "photoTop": m.newThreadPhotoTopInset, "gap": m.newThreadItemGap])
+    return [...box, "height": height, "radius": m.newThreadRadius, "font": m.newThreadTitleFont, "infoFont": m.historyHeaderFont]
+}
+
+func measureHeader(h) = h.kind == "comments" ? measureComments(h, h.m) : h.kind == "replies" ? measureReplies(h, h.m) : measureThread(h, h.m)
+
+on measure(h) {
+    spec = [...measureHeader(h), "kind": h.kind, "text": h.text, "detail": h.detail]
+}
+
+func unreadRow(h, m) {
+    let size = headerSize(text.measure(h.text, m.historyHeaderFont))
+    let row = ["w": h.w, "h": h.h, "text": size, "offset": h.vertical ? m.serviceVerticalTopicOffset : 0]
+    let box = unreadLayout(row, ["column": m.historyColumn, "wideWidth": m.historyWideWidth, "x": m.unreadHorizontalInset, "y": m.unreadVerticalInset])
+    let b = box.background
+    return b[2] <= 0 || b[3] <= 0 ? nil : ["layers": [
+        ["k": "fill.0", "t": "fill", "x": b[0], "y": b[1], "w": b[2], "h": b[3], "r": m.unreadRadius, "c": h.fill],
+        ["k": "text.u", "t": "label", "x": box.text[0], "y": box.text[1], "font": m.historyHeaderFont, "c": h.ink]
+    ]]
+}
+
+on unreadRow(h) { spec = unreadRow(h, h.m) }
+
+Spacer()

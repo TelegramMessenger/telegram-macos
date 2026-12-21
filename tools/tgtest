@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+import glob
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ElementTree
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+
+USAGE = """tgtest: run Swift package tests on every core, for local development.
+
+  tools/tgtest <TestClass or test target>...   in whichever packages define them
+  tools/tgtest --package <path> [<TestClass>...] one package, all of its tests or only these classes
+  tools/tgtest                                 every test of packages/Loom
+
+  --workers N   parallel test processes (default: cores minus 4)
+  --serial      one process, in order, as a bare swift test runs them
+  --no-retry    report parallel failures without running them again alone
+
+Tests run as parallel processes. A test that fails under that load runs again alone: when it passes, it is reported
+as timing-sensitive, not failed. Exit 1 when a test fails alone. On a 36-core Mac Studio every test of packages/Loom
+takes about 1 minute instead of 7 serially."""
+
+
+def default_workers():
+    return max(2, (os.cpu_count() or 8) - 4)
+
+
+def class_pattern(name):
+    return re.compile(r"^\s*(?:final\s+)?(?:@\w+\s+)*(?:final\s+)?class\s+%s\b" % re.escape(name), re.M)
+
+
+def test_packages():
+    preferred = [os.path.join(ROOT, "packages", name) for name in ("Loom", "LoomTelegram")]
+    others = sorted(os.path.dirname(path) for path in glob.glob(os.path.join(ROOT, "packages", "*", "Tests")) if os.path.dirname(path) not in preferred)
+    return [path for path in preferred if os.path.isdir(os.path.join(path, "Tests"))] + others
+
+
+def locate(names):
+    found = {}
+    missing = []
+    for name in names:
+        targets = glob.glob(os.path.join(ROOT, "packages", "*", "Tests", name))
+        if targets:
+            found.setdefault(os.path.dirname(os.path.dirname(targets[0])), []).append(name)
+            continue
+        pattern = class_pattern(name)
+        owner = None
+        for package in test_packages():
+            for path in glob.glob(os.path.join(package, "Tests", "**", "*.swift"), recursive=True):
+                with open(path, encoding="utf-8", errors="replace") as handle:
+                    if pattern.search(handle.read()):
+                        owner = package
+                        break
+            if owner:
+                break
+        if owner is None:
+            missing.append(name)
+        else:
+            found.setdefault(owner, []).append(name)
+    return found, missing
+
+
+def run_swift_test(package, arguments, log_path):
+    command = ["swift", "test", "--package-path", package] + arguments
+    started = time.time()
+    with open(log_path, "w") as log:
+        code = subprocess.call(command, stdout=log, stderr=subprocess.STDOUT)
+    return code, time.time() - started
+
+
+def cases(xunit_path):
+    if not os.path.isfile(xunit_path):
+        return []
+    result = []
+    for case in ElementTree.parse(xunit_path).getroot().iter("testcase"):
+        failed = case.find("failure") is not None or case.find("error") is not None
+        result.append((case.get("classname", ""), case.get("name", ""), failed))
+    return result
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def failure_lines(log_path, limit=6):
+    with open(log_path, errors="replace") as handle:
+        lines = [ANSI.sub("", line).rstrip() for line in handle]
+    return [line for line in lines if ": error: " in line or "Fatal error" in line][:limit]
+
+
+def selector(package, name):
+    if os.path.isdir(os.path.join(package, "Tests", name)):
+        return "^%s\\." % re.escape(name)
+    return r"\.%s(/|$)" % re.escape(name)
+
+
+def run_package(package, classes, workers, serial, retry, scratch):
+    name = os.path.relpath(package, ROOT)
+    tag = re.sub(r"\W", "-", name)
+    filter_arguments = ["--filter", "|".join(selector(package, c) for c in classes)] if classes else []
+    build_log = os.path.join(scratch, tag + "-build.log")
+    print("%s: building tests" % name, flush=True)
+    code, seconds = run_swift_test_build(package, build_log)
+    if code != 0:
+        print("%s: the test build failed (%.0f s), see %s" % (name, seconds, build_log))
+        for line in failure_lines(build_log):
+            print("  " + line)
+        return False
+    print("%s: built in %.0f s" % (name, seconds), flush=True)
+    log_path = os.path.join(scratch, tag + ".log")
+    if serial:
+        code, seconds = run_swift_test(package, ["--skip-build"] + filter_arguments, log_path)
+        print("%s: %s in %.0f s, serial; log %s" % (name, "passed" if code == 0 else "FAILED", seconds, log_path))
+        if code != 0:
+            for line in failure_lines(log_path):
+                print("  " + line)
+        return code == 0
+    xunit_path = os.path.join(scratch, tag + ".xml")
+    code, seconds = run_swift_test(package, ["--skip-build", "--parallel", "--num-workers", str(workers), "--xunit-output", xunit_path] + filter_arguments, log_path)
+    results = cases(xunit_path)
+    failed = [(c, n) for c, n, f in results if f]
+    print("%s: %d tests in %.0f s on %d workers; log %s" % (name, len(results), seconds, workers, log_path), flush=True)
+    if code != 0 and not failed:
+        print("%s: swift test exited %d without a failed test in its report" % (name, code))
+        for line in failure_lines(log_path):
+            print("  " + line)
+        return False
+    if not failed:
+        return True
+    if not retry:
+        for case_class, case_name in failed:
+            print("  FAILED %s/%s" % (case_class, case_name))
+        return False
+    real = []
+    for case_class, case_name in failed:
+        alone_log = os.path.join(scratch, "%s-%s-%s.log" % (tag, case_class, case_name))
+        alone_code, _ = run_swift_test(package, ["--skip-build", "--filter", "^%s/%s$" % (re.escape(case_class), re.escape(case_name))], alone_log)
+        if alone_code == 0:
+            print("  timing-sensitive %s/%s: failed under parallel load, passed alone" % (case_class, case_name))
+        else:
+            real.append((case_class, case_name, alone_log))
+    for case_class, case_name, alone_log in real:
+        print("  FAILED %s/%s (also alone); log %s" % (case_class, case_name, alone_log))
+        for line in failure_lines(alone_log, 3):
+            print("    " + line)
+    return not real
+
+
+def run_swift_test_build(package, log_path):
+    started = time.time()
+    with open(log_path, "w") as log:
+        code = subprocess.call(["swift", "build", "--build-tests", "--package-path", package], stdout=log, stderr=subprocess.STDOUT)
+    return code, time.time() - started
+
+
+def main(arguments):
+    if "-h" in arguments or "--help" in arguments:
+        print(USAGE)
+        return 0
+    workers = default_workers()
+    serial = False
+    retry = True
+    package = None
+    names = []
+    index = 0
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument == "--workers":
+            index += 1
+            workers = int(arguments[index])
+        elif argument == "--serial":
+            serial = True
+        elif argument == "--no-retry":
+            retry = False
+        elif argument == "--package":
+            index += 1
+            package = os.path.realpath(os.path.join(ROOT, arguments[index]) if not os.path.isabs(arguments[index]) else arguments[index])
+        elif argument.startswith("-"):
+            print("unknown option %s\n\n%s" % (argument, USAGE))
+            return 2
+        else:
+            names.extend(part for part in argument.split("|") if part)
+        index += 1
+    if package is not None:
+        plan = {package: names}
+    elif names:
+        plan, missing = locate(names)
+        for name in missing:
+            print("no test class %s under packages/*/Tests" % name)
+        if missing and not plan:
+            return 2
+    else:
+        plan = {os.path.join(ROOT, "packages", "Loom"): []}
+    scratch = tempfile.mkdtemp(prefix="tgtest-")
+    passed = True
+    for owner, classes in sorted(plan.items()):
+        passed = run_package(owner, classes, workers, serial, retry, scratch) and passed
+    print("\n%s" % ("All tests passed." if passed else "FAILED"))
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

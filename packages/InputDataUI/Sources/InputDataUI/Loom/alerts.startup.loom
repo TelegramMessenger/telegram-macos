@@ -1,0 +1,18 @@
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state m = ["title": "", "info": "", "infoColor": "secondary", "buttons": []]
+
+func startupPill(index) = ["id": "button." + str(index), "title": m.buttons[index], "color": index == 0 ? "accentText" : m.infoColor, "tint": index == 0 ? "accent" : nil, "label": m.buttons[index]]
+
+func startupPills() = count(m.buttons) == 2 ? [startupPill(1), startupPill(0)] : map(range(min(count(m.buttons), 3)), i => startupPill(i))
+
+on button(id) {
+    emit("press", findIndex(range(count(m.buttons)), i => "button." + str(i) == id))
+}
+
+InfoColumn(blocks: [
+    ["kind": "message", "id": "title", "text": m.title, "size": 14, "weight": "medium", "align": "round", "top": 20, "bottom": 19],
+    ["kind": "message", "id": "info", "text": m.info, "color": m.infoColor, "hidden": m.info == ""],
+    ["kind": "buttons", "gap": m.info != "" ? 20 : 0, "stack": count(m.buttons) != 2, "buttons": startupPills()]
+])

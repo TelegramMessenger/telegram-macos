@@ -43,15 +43,6 @@ struct RWLocked<T> {
         }
     }
 
-    @discardableResult
-    mutating func readWrite(_ block: (inout T) -> Void) -> (oldValue: T, newValue: T) {
-        lock.readWrite {
-            let old = value
-            block(&value)
-            return (old, value)
-        }
-    }
-
     private var value: T
     private let lock = RWLock()
 }

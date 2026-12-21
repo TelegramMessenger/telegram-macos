@@ -1,0 +1,6 @@
+{
+  "state": {"status": {"level": 2, "count": 7, "floor": 5, "next": 10, "boosted": false, "slots": []}, "peerTitle": "Design Weekly"},
+  "scenarios": {
+    "max": {"state": {"noAdsLevel": 10, "status": {"level": 10, "count": 64, "floor": 60, "next": null, "boosted": true, "slots": []}}}
+  }
+}

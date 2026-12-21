@@ -1,0 +1,20 @@
+{
+  "state": {"managerUsername": "helperbot", "managerId": "1001"},
+  "libraries": {
+    "peers.peer": {"value": {"id": "1001", "avatar": "peer:1001"}},
+    "account.isPremium": {"value": false},
+    "account.config": {"value": null},
+    "peers.botUsername": {"value": {"username": "weather_helperbot", "status": "valid"}}
+  },
+  "width": 400,
+  "height": 560,
+  "scenarios": {
+    "typed": {"state": {"botName": "Weather Helper", "botUsername": "weather_helper", "username": {"text": "weather_helper", "premium": false, "available": true, "issue": {"kind": "premiumHint", "freeEnding": "bot", "endings": ["ai", "agent", "app", "game"]}, "error": false}}},
+    "hint": {"state": {"botUsername": "helper", "username": {"text": "helper", "premium": false, "available": true, "issue": {"kind": "hint"}, "error": false}}},
+    "taken": {"state": {"botName": "Helper", "botUsername": "helper", "username": {"text": "helper", "premium": false, "available": false, "issue": {"kind": "taken"}, "error": true}}},
+    "premiumRequired": {"state": {"botUsername": "helperapp", "username": {"text": "helperapp", "premium": false, "available": false, "issue": {"kind": "premiumRequired", "ending": "app"}, "error": true}}},
+    "loading": {"libraries": {"peers.peer": {"value": null}}},
+    "error": {"state": {"botName": "Weather Helper", "botUsername": "weather_helper", "username": {"text": "weather_helper", "premium": false, "available": true, "issue": {"kind": "hint"}, "error": false}}, "libraries": {"peers.createBot": {"error": "taken"}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
+    "done": {"state": {"botName": "Weather Helper", "botUsername": "weather_helper", "username": {"text": "weather_helper", "premium": false, "available": true, "issue": {"kind": "hint"}, "error": false}}, "libraries": {"peers.createBot": {"value": "9001"}}, "actions": [{"handle": "primary"}, {"advance": 25}]}
+  }
+}

@@ -1,9 +1,10 @@
 import AppKit
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import ColorPalette
 import ThemeSettings
 import InAppSettings
 import TelegramTheme
+import XCTest
 
 enum UITestBootstrap {
     private static var retained: [NSImage] = []
@@ -21,82 +22,66 @@ enum UITestBootstrap {
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { TestImages.theme($0) },
             icons: { generateIcons(from: $0, bubbled: $1) },
-            chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) },
-            chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
-            darkAppearance: { theme },
-            liveStreamBadgeColor: { .systemRed }))
+            darkAppearance: { theme }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()
 
-    static func install() {
-        _ = installed
-    }
+    static func install() { _ = installed }
 }
 
 enum TestImages {
-    static let catalog = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .appendingPathComponent("Telegram-Mac/Assets.xcassets")
-
-    static func key(_ value: String) -> String {
-        return value.lowercased().filter { $0.isLetter || $0.isNumber }
-    }
-
+    static let catalog = LoomTestFixtures.packages.deletingLastPathComponent().appendingPathComponent("Telegram-Mac/Assets.xcassets")
+    static func key(_ value: String) -> String { value.lowercased().filter { $0.isLetter || $0.isNumber } }
     static let index: [String: URL] = {
         var map: [String: URL] = [:]
         let enumerator = FileManager.default.enumerator(at: catalog, includingPropertiesForKeys: nil)
         while let url = enumerator?.nextObject() as? URL {
-            if url.pathExtension == "imageset" {
-                map[key(url.deletingPathExtension().lastPathComponent)] = url
-            }
+            if url.pathExtension == "imageset" { map[key(url.deletingPathExtension().lastPathComponent)] = url }
         }
         return map
     }()
-
     static func load(_ directory: URL) -> NSImage? {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent("Contents.json")),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let entries = json["images"] as? [[String: Any]] else {
-            return nil
-        }
+              let entries = json["images"] as? [[String: Any]] else { return nil }
         let image = NSImage()
         for entry in entries {
-            guard let file = entry["filename"] as? String, let rep = NSImageRep(contentsOf: directory.appendingPathComponent(file)) else {
-                continue
-            }
+            guard let file = entry["filename"] as? String, let rep = NSImageRep(contentsOf: directory.appendingPathComponent(file)) else { continue }
             let scale = CGFloat(Double((entry["scale"] as? String ?? "1x").dropLast()) ?? 1)
-            if !(rep is NSPDFImageRep) {
-                rep.size = NSSize(width: CGFloat(rep.pixelsWide) / scale, height: CGFloat(rep.pixelsHigh) / scale)
-            }
-            image.addRepresentation(rep)
-            image.size = rep.size
+            if !(rep is NSPDFImageRep) { rep.size = NSSize(width: CGFloat(rep.pixelsWide) / scale, height: CGFloat(rep.pixelsHigh) / scale) }
+            image.addRepresentation(rep); image.size = rep.size
         }
         return image.representations.isEmpty ? nil : image
     }
-
-    static func named(_ name: String) -> NSImage {
-        return index[key(name)].flatMap(load) ?? stub(name)
-    }
-
+    static func named(_ name: String) -> NSImage { index[key(name)].flatMap(load) ?? stub(name) }
     static func theme(_ value: TelegramThemeImage) -> NSImage {
         let name = key(String(describing: value))
         return (index[name] ?? index[name + "color"]).flatMap(load) ?? stub(name)
     }
-
     static func stub(_ name: String) -> NSImage {
-        let hash = name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) }
-        let offset = CGFloat((hash & 0x7fffffff) % 12)
+        let hash = name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) }, offset = CGFloat((hash & 0x7fffffff) % 12)
         return NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            NSColor.black.setFill()
-            NSRect(x: offset, y: 0, width: 4, height: rect.height).fill()
-            return true
+            NSColor.black.setFill(); NSRect(x: offset, y: 0, width: 4, height: rect.height).fill(); return true
         }
+    }
+}
+
+enum LoomTestFixtures {
+    static var packages: URL {
+        var path = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { path.deleteLastPathComponent() }
+        return path
+    }
+    static func bundle(at url: URL, id: String, binary: Data, source: String? = nil) throws -> Bundle {
+        let resources = url.appendingPathComponent("Contents/Resources/Loom")
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        let info = ["CFBundleIdentifier": "test.loom.\(UUID().uuidString)", "CFBundlePackageType": "BNDL"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: url.appendingPathComponent("Contents/Info.plist"))
+        try binary.write(to: resources.appendingPathComponent("\(id).loomb"))
+        if let source { try Data(source.utf8).write(to: resources.appendingPathComponent("\(id).loom")) }
+        return try XCTUnwrap(Bundle(url: url))
     }
 }

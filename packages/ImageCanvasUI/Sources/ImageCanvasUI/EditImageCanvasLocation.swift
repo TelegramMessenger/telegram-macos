@@ -1,8 +1,8 @@
 import Cocoa
 import TelegramCore
 
-public struct EditImageCanvasLocation: Equatable, Codable {
-    public static var pinImage: NSImage { NSImage(resource: .iconEditImageLocation) }
+public struct EditImageCanvasLocation: Equatable, Codable, EditImageCanvasBadgeAppearance {
+    public static var pinImage: NSImage { editCanvasImage("Icon_EditImageLocation") ?? NSImage() }
 
     public let venue: MediaArea.Venue
     public let title: String
@@ -21,24 +21,9 @@ public struct EditImageCanvasLocation: Equatable, Codable {
         }
     }
 
-    mutating func cycleStyle() {
-        style = style.next(customColor: customColor)
-    }
-
-    mutating func setColor(_ color: EditImageCanvasColor) {
-        customColor = color == .white ? nil : color
-        style = customColor == nil ? .white : .custom
-    }
-
-    var color: EditImageCanvasColor { customColor ?? .white }
-
-    private var badge: EditImageCanvasBadge {
+    var badge: EditImageCanvasBadge {
         EditImageCanvasBadge(title: title, fontLength: title.count, flag: flag,
             textColor: style.foreground(customColor: customColor), backgroundColor: style.background(customColor: customColor))
-    }
-
-    func layout(referenceSize: CGSize) -> EditImageCanvasBadge.Layout {
-        return badge.layout(referenceSize: referenceSize)
     }
 
     func draw(in context: CGContext, referenceSize: CGSize) {

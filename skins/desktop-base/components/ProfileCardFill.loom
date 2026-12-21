@@ -1,0 +1,3 @@
+component ProfileCardFill(fill, space, corners) {
+    Rect().background(fill).gradient(space == nil ? nil : ["space": space]).corners(corners)
+}

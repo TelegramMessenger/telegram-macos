@@ -1,13 +1,10 @@
-import Cocoa
-import TGUIKit
+import InputDataUI
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
-import Localization
-import BasicAlerts
 import InputView
 import ChatModeTypes
 
@@ -37,9 +34,7 @@ public class BusinessSelectChatsCallbackObject : ShareObject {
         return true
     }
     
-    public override func statusStyle(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> ControlStyle {
-        return ControlStyle(font: .normal(.text), foregroundColor: theme.colors.grayText)
-    }
+    public override var showsPresence: Bool { false }
     
     public override func statusString(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? {
         if peer.id.namespace._internalGetInt32Value() == ChatListFilterPeerCategories.Namespace {
@@ -56,7 +51,7 @@ public class BusinessSelectChatsCallbackObject : ShareObject {
         return callback(peerIds) |> castError(String.self)
     }
     public override func limitReached() {
-        alert(for: context.window, info: limitReachedText)
+        LoomAppUI.info(limitReachedText, for: context.window)
     }
     public override var searchPlaceholderKey: String {
         return "ChatList.Add.Placeholder"

@@ -1,14 +1,6 @@
-import Foundation
-import IdentifiedEquatable
+import Strings
 import Postbox
 import TelegramCore
-import SwiftSignalKit
-import Localization
-import ColorPalette
-import TelegramContext
-import TelegramUtils
-import AVFoundation
-import SystemPermissions
 
 public protocol GroupCallContextProtocol: AnyObject {
     var call: PresentationGroupCall { get }
@@ -41,27 +33,12 @@ public struct GroupCallPanelData : ValueEquatable {
     }
     
     public func isValueEqual(to rhs: GroupCallPanelData) -> Bool {
-        if self.peerId != rhs.peerId {
-            return false
-        }
-        if self.info != rhs.info {
-            return false
-        }
-        if self.topParticipants != rhs.topParticipants {
-            return false
-        }
-        if self.activeSpeakers != rhs.activeSpeakers {
-            return false
-        }
-        if (self.groupCall != nil) != (rhs.groupCall != nil) {
-            return false
-        }
-        if self.participantCount != rhs.participantCount {
-            return false
-        }
-        if self.isChannel != rhs.isChannel {
-            return false
-        }
-        return true
+        self.peerId == rhs.peerId &&
+            self.info == rhs.info &&
+            self.topParticipants == rhs.topParticipants &&
+            self.activeSpeakers == rhs.activeSpeakers &&
+            (self.groupCall != nil) == (rhs.groupCall != nil) &&
+            self.participantCount == rhs.participantCount &&
+            self.isChannel == rhs.isChannel
     }
 }

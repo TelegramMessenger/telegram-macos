@@ -1,0 +1,120 @@
+title "BoostReassign.Title"
+meta presentation = "modal"
+meta button = "BoostReassign.OK"
+meta buttonEnabled = "canReassign"
+meta closeButton = true
+meta width = 380
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "boosts.reassign"
+meta ready = "data"
+
+import boosts
+import peers
+import account
+import dates from "telegram:dates"
+import format
+import time
+import ui
+
+state peer = ""
+state mine = nil from boosts.mine()
+state target = nil from peers.peer(peer)
+state boostsPerGift = nil from account.config("boosts_per_sent_gift")
+state data = ["ready": false, "title": "", "avatar": "", "boostsPerGift": 0, "slots": []]
+state now = 0 from time.now(500, any(data.slots, slot => slot.peerId != nil && coolingDown(slot)))
+state selected = []
+state submitting = false
+state canReassign = false
+
+func assignedSlots() = filter(data.slots, "peerId")
+func rowID(slot) = "boost.\(slot.slot)"
+func chosenSlots() = filter(assignedSlots(), slot => contains(selected, rowID(slot)))
+func eligibleSelected() = filter(chosenSlots(), slot => !coolingDown(slot))
+func secondsRemaining(slot) = (slot.cooldownUntil ?? 0) - floor(now)
+func coolingDown(slot) = secondsRemaining(slot) > 0
+func status(slot, remaining) = remaining > 0
+    ? l10n("BoostReassign.Status.AvailableIn", padStart(format.duration(remaining), 5, "0"))
+    : l10n("BoostReassign.Status.ExpiresOn", dates.fullDate(slot.expires))
+
+func refreshSelection() {
+    if !submitting {
+        let eligible = map(eligibleSelected(), s => rowID(s))
+        if count(eligible) != count(selected) {
+            selected = filter(selected, id => contains(eligible, id))
+        }
+        canReassign = count(selected) > 0
+    }
+}
+
+on change(slot) {
+    if (slot == "mine" || slot == "target" || slot == "boostsPerGift") && mine != nil && target != nil {
+        data = ["ready": true, "title": target.title, "avatar": target.avatar, "boostsPerGift": boostsPerGift ?? 3, "slots": filter(mine.slots, s => s.peerId != nil && s.peerId != peer)]
+        refreshSelection()
+    }
+}
+
+on pick(id) {
+    let slot = find(assignedSlots(), slot => rowID(slot) == id)
+    if !submitting && slot != nil && !coolingDown(slot) {
+        selected = contains(selected, id) ? filter(selected, key => key != id) : selected + [id]
+        canReassign = count(selected) > 0
+    }
+}
+
+on primary() {
+    if canReassign {
+        let slots = eligibleSelected()
+        if count(slots) > 0 {
+            submitting = true
+            canReassign = false
+            reassigned(await boosts.apply(peer, map(slots, slot => slot.slot)))
+        }
+    }
+}
+
+func reassigned(ok) {
+    if ok {
+        let slots = chosenSlots()
+        let peers = reduce(slots, [], (ids, slot) => contains(ids, slot.peerId) ? ids : ids + [slot.peerId])
+        ui.confetti()
+        ui.toast(l10n("BoostReassign.Success_other", count(slots), count(peers)))
+        ui.done()
+    } else {
+        submitting = false
+        let eligible = map(eligibleSelected(), s => rowID(s))
+        if count(eligible) != count(selected) {
+            selected = filter(selected, id => contains(eligible, id))
+        }
+        canReassign = count(selected) > 0
+        ui.info(l10n("UnknownError"))
+    }
+}
+
+FillScreen(bottom: 0) {
+    if data.ready {
+        SectionGap().frame(height: 10)
+        VStack(spacing: 20) {
+            Avatar(image: data.avatar, size: 60)
+            Label(text: l10n("BoostReassign.Info", data.title, str(data.boostsPerGift)))
+                .markdown("medium").textAlign(.center)
+        }.pixelCenter("round").padding(h: pageInset).fillWidth().id("header")
+        SectionGap()
+        let slots = assignedSlots()
+        let statuses = map(slots, slot => status(slot, secondsRemaining(slot)))
+        let enabledRows = map(slots, slot => !coolingDown(slot))
+        if count(slots) > 0 {
+            Card(trailing: 0) {
+                for slot, i in slots key rowID(slot) {
+                    ZStack(alignment: .bottom) {
+                        PeerRow(id: rowID(slot), avatar: slot.avatar, title: slot.title, status: statuses[i],
+                                enabled: enabledRows[i], select: "left", picked: contains(selected, rowID(slot)), passLeft: true)
+                            .padding(top: 0, trailing: 10).frame(height: 50).pixelCenter()
+                        if i < count(slots) - 1 { RowSeparator(inset: 80) }
+                    }
+                }
+            }
+        }
+        SectionGap()
+    }
+}

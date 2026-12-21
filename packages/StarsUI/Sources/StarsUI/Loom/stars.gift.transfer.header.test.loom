@@ -1,0 +1,118 @@
+test "transfer" {
+    set(header: [
+        "kind": "transfer", "title": nil, "close": false,
+        "gift": ["name": "Desk Calendar", "number": 234, "sticker": "sticker:7"],
+        "peerTitle": "Alice", "peerId": "42", "isSelf": false,
+        "currency": "stars", "tonOnly": false, "restricted": false, "dark": false, "glass": false
+    ])
+    expect(element("header.title").text == "Confirm Transfer")
+    expect(element("header").frame.height == 120)
+    expect(element("header.gift").frame.width == 60)
+    expect(element("header.avatar").exists)
+    expect(!element("header.ribbon").exists)
+    expect(!element("header.close").exists)
+    expect(!element("buy.stars").exists)
+    expect(!element("header.onlyTon").exists)
+}
+
+test "withdraw" {
+    set(header: [
+        "kind": "transfer", "title": nil, "close": false,
+        "gift": ["name": "Desk Calendar", "number": 234, "sticker": "sticker:7"],
+        "peerTitle": "My account", "peerId": "42", "isSelf": true,
+        "currency": "stars", "tonOnly": false, "restricted": false, "dark": false, "glass": false
+    ])
+    expect(element("header.title").text == "Manage with Fragment")
+    expect(element("header").frame.height == 120)
+    expect(element("header.gift").frame.width == 60)
+    expect(element("header.avatar").exists)
+    expect(!element("header.ribbon").exists)
+    expect(!element("header.close").exists)
+    expect(!element("buy.stars").exists)
+    expect(!element("header.onlyTon").exists)
+}
+
+test "reset theme" {
+    set(header: [
+        "kind": "resetTheme", "title": nil, "close": false,
+        "gift": ["name": "Desk Calendar", "number": 234, "sticker": "sticker:7"],
+        "peerTitle": "Alice", "peerId": "42", "isSelf": false,
+        "currency": "stars", "tonOnly": false, "restricted": false, "dark": false, "glass": false
+    ])
+    expect(element("header.title").text == "Set Theme")
+    expect(element("header").frame.height == 120)
+    expect(element("header.gift").frame.width == 60)
+    expect(element("header.avatar").exists)
+    expect(!element("header.ribbon").exists)
+    expect(!element("header.close").exists)
+    expect(!element("buy.stars").exists)
+    expect(!element("header.onlyTon").exists)
+}
+
+test "both currencies" {
+    set(header: [
+        "kind": "buy", "title": nil, "close": false,
+        "gift": ["name": "Desk Calendar", "number": 234, "sticker": "sticker:7"],
+        "peerTitle": "Alice", "peerId": "42", "isSelf": false,
+        "currency": "stars", "tonOnly": false, "restricted": false, "dark": false, "glass": false
+    ])
+    expect(element("header.title").text == "Confirm Payment")
+    expect(element("header").frame.height == 140)
+    expect(element("header.gift").frame.width == 60)
+    expect(element("header.avatar").exists)
+    expect(!element("header.ribbon").exists)
+    expect(!element("header.close").exists)
+    expect(element("buy.stars").exists)
+    expect(!element("header.onlyTon").exists)
+}
+
+test "only TON" {
+    set(header: [
+        "kind": "buy", "title": nil, "close": false,
+        "gift": ["name": "Desk Calendar", "number": 234, "sticker": "sticker:7"],
+        "peerTitle": "Alice", "peerId": "42", "isSelf": false,
+        "currency": "stars", "tonOnly": true, "restricted": false, "dark": false, "glass": false
+    ])
+    expect(element("header.title").text == "Confirm Payment")
+    expect(element("header").frame.height == 120 + element("header.onlyTon").frame.height)
+    expect(element("header.gift").frame.width == 60)
+    expect(element("header.avatar").exists)
+    expect(!element("header.ribbon").exists)
+    expect(!element("header.close").exists)
+    expect(!element("buy.stars").exists)
+    expect(element("header.onlyTon").exists)
+}
+
+test "onchain" {
+    set(header: [
+        "kind": "onchain", "title": "Confirm on-chain action", "close": true,
+        "gift": ["name": "Desk Calendar", "number": 234, "sticker": "sticker:7"],
+        "peerTitle": nil, "peerId": "42", "isSelf": false,
+        "currency": "stars", "tonOnly": false, "restricted": false, "dark": false, "glass": false
+    ])
+    expect(element("header.title").text == "Confirm on-chain action")
+    expect(element("header").frame.height == 176)
+    expect(element("header.gift").frame.width == 116)
+    expect(!element("header.avatar").exists)
+    expect(element("header.ribbon").exists)
+    expect(element("header.close").exists)
+    expect(!element("buy.stars").exists)
+    expect(!element("header.onlyTon").exists)
+}
+
+test "empty peer title" {
+    set(header: [
+        "kind": "transfer", "title": nil, "close": false,
+        "gift": ["name": "Desk Calendar", "number": 234, "sticker": "sticker:7"],
+        "peerTitle": "", "peerId": "42", "isSelf": false,
+        "currency": "stars", "tonOnly": false, "restricted": false, "dark": false, "glass": false
+    ])
+    expect(element("header.title").text == "Confirm Transfer")
+    expect(element("header").frame.height == 120)
+    expect(element("header.gift").frame.width == 60)
+    expect(element("header.avatar").exists)
+    expect(!element("header.ribbon").exists)
+    expect(!element("header.close").exists)
+    expect(!element("buy.stars").exists)
+    expect(!element("header.onlyTon").exists)
+}

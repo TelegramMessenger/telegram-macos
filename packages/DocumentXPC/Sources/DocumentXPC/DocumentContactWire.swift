@@ -38,8 +38,8 @@ enum DocumentContactWire {
 
     static func decode(_ data: Data) -> DocumentContact? {
         guard data.count <= DocumentContactLimits.maximumReplyBytes, data.starts(with: magic) else { return nil }
-        return try? data.withUnsafeBytes { bytes in
-            var reader = DocumentWireReader(data: data, bytes: bytes)
+        do {
+            var reader = DocumentWireReader(data: data)
             var names: [String] = []
             for _ in 0..<7 { names.append(try reader.string(limit: 4096)) }
             let hasBirthday = try reader.integer()
@@ -68,6 +68,6 @@ enum DocumentContactWire {
             let value = DocumentContact(fields: fields, organizationName: names[5], jobTitle: names[6], birthday: birthday, givenName: names[0], familyName: names[1], middleName: names[2], namePrefix: names[3], nameSuffix: names[4])
             guard reader.offset == data.count, value.isValid else { throw DocumentWireError.invalid }
             return value
-        }
+        } catch { return nil }
     }
 }

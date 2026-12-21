@@ -1,9 +1,12 @@
 import XCTest
-import TGUIKit
+import LoomAppKit; import FoundationUtils; import Colors
 import LocalAnimations
 import InlineStickerLayer
+import InputDataUI
 import InputView
 import LoomCore
+import LoomTelegram
+import LoomUI
 import TelegramCore
 import Postbox
 @testable import ChatListUI
@@ -20,30 +23,32 @@ final class ChatListRowLoomMenuTests: XCTestCase {
     }
 
     private func soundMenu(_ log: @escaping (String) -> Void) -> ContextMenuItem {
-        let sound = ContextMenuItem("Sound", handler: {}, itemImage: MenuAnimation.menu_music.value)
-        let list = ContextMenu()
-        list.addItem(ContextMenuItem("Default", handler: { log("pick Default") }, hover: { log("hover Default") }, state: .on))
-        list.addItem(ContextSeparatorItem())
-        list.addItem(ContextMenuItem("Note", handler: { log("pick Note") }, hover: { log("hover Note") }))
-        sound.submenu = list
+        let sound = ContextMenuItem("Sound", itemImage: MenuAnimation.menu_music.rawValue)
+        let list = LoomMenuHost()
+        list.items.append(ContextMenuItem("Default", handler: { log("pick Default") }, hover: { log("hover Default") }, state: .on))
+        list.items.append(ContextMenuItem.separator())
+        list.items.append(ContextMenuItem("Note", handler: { log("pick Note") }, hover: { log("hover Note") }))
+        sound.documentSubmenu = list
         return sound
     }
 
     private func folderItem(_ log: @escaping (String) -> Void) -> ContextMenuItem {
-        let attr = NSMutableAttributedString(string: "🎉 Party", attributes: [.foregroundColor: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), .font: NSFont.systemFont(ofSize: 13)])
-        attr.addAttribute(TextInputAttributes.embedded, value: InlineStickerItem(source: .attribute(TextInputTextCustomEmojiAttribute(fileId: 42, file: nil, emoji: "🎉")), playPolicy: .framesCount(1)), range: NSRange(location: 0, length: 2))
-        let item = ContextMenuItem("🎉 Party", handler: { log("pick Party") }, state: .on, itemImage: MenuAnimation.menu_add_to_folder.value, attributedTitle: attr, customTextView: { nil })
+        let spans: Value = .list([
+            .record(["text": "🎉", "emoji": "42:still", "color": "#ff0000ff"]),
+            .record(["text": " Party", "color": "#ff0000ff"])
+        ])
+        let item = ContextMenuItem("🎉 Party", handler: { log("pick Party") }, state: .on, itemImage: MenuAnimation.menu_add_to_folder.rawValue, titleSpans: spans)
         item.isEnabled = false
         return item
     }
 
     func testRowMenuBecomesRecordsWithSubmenusHoversAndRichTitles() throws {
         var log: [String] = []
-        let folders = ContextMenuItem("Add to Folder", itemImage: MenuAnimation.menu_add_to_folder.value)
-        let folderList = ContextMenu()
-        folderList.addItem(folderItem { log.append($0) })
-        folders.submenu = folderList
-        let items = [ContextMenuItem("Pin", handler: { log.append("pick Pin") }, itemImage: MenuAnimation.menu_pin.value), soundMenu { log.append($0) }, folders, ContextSeparatorItem(), ContextMenuItem("Delete", handler: { log.append("pick Delete") }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)]
+        let folders = ContextMenuItem("Add to Folder", itemImage: MenuAnimation.menu_add_to_folder.rawValue)
+        let folderList = LoomMenuHost()
+        folderList.items.append(folderItem { log.append($0) })
+        folders.documentSubmenu = folderList
+        let items = [ContextMenuItem("Pin", handler: { log.append("pick Pin") }, itemImage: MenuAnimation.menu_pin.rawValue), soundMenu { log.append($0) }, folders, ContextMenuItem.separator(), ContextMenuItem("Delete", handler: { log.append("pick Delete") }, destructive: true, itemImage: MenuAnimation.menu_delete.rawValue)]
         let menu = ChatListRowLoomMenu()
         let records = try XCTUnwrap(menu.records(items)?.asList)
         XCTAssertEqual(records.count, 5)
@@ -81,6 +86,33 @@ final class ChatListRowLoomMenuTests: XCTestCase {
         XCTAssertEqual(log, ["hover Note", "hover Default", "pick Note"])
     }
 
+    func testUnmuteWithSoundSubmenuStaysPickable() throws {
+        var log: [String] = []
+        let unmute = ContextMenuItem("Unmute", handler: { log.append("pick Unmute") }, itemImage: MenuAnimation.menu_unmuted.rawValue)
+        let submenu = LoomMenuHost()
+        submenu.items.append(soundMenu { log.append($0) })
+        unmute.documentSubmenu = submenu
+        let menu = ChatListRowLoomMenu()
+        let records = try XCTUnwrap(menu.records([unmute]))
+        let record = try XCTUnwrap(records.asList?.first)
+        let id = try XCTUnwrap(field(record, "id"))
+        XCTAssertNil(field(record, "hover"))
+        let sound = try XCTUnwrap(field(record, "items")?.asList?.first)
+        XCTAssertNil(field(sound, "id"))
+
+        let parsed = try XCTUnwrap(LoomMenuItem.parse(records).first)
+        XCTAssertTrue(parsed.picksWithSubmenu)
+        XCTAssertFalse(try XCTUnwrap(parsed.submenu.first).picksWithSubmenu)
+        let (entries, leaves) = LoomMenuDocument.entries([parsed], hasIcon: { _ in true })
+        XCTAssertTrue(entries[0].picksWithSubmenu)
+        XCTAssertFalse(entries[0].submenu[0].picksWithSubmenu)
+        let pick = try XCTUnwrap(field(entries[0].data, "pick")?.asInt)
+        XCTAssertEqual(leaves[pick].reply, id)
+
+        menu.pick(id)
+        XCTAssertEqual(log, ["pick Unmute"])
+    }
+
     func testUnsupportedMenuRecordsAreRejected() {
         let menu = ChatListRowLoomMenu()
         XCTAssertNil(menu.records([ContextMenuItem("Locked", locked: true)]))
@@ -90,20 +122,20 @@ final class ChatListRowLoomMenuTests: XCTestCase {
         XCTAssertEqual(keyed.map { $0.map { field($0, "wrap") } }, [nil, .int(240)])
         XCTAssertNil(menu.records([ContextMenuItem("Image", image: NSImage(size: NSSize(width: 18, height: 18)))]))
         let parent = ContextMenuItem("More")
-        let sub = ContextMenu()
-        sub.addItem(ContextMenuItem("Locked", locked: true))
-        parent.submenu = sub
+        let sub = LoomMenuHost()
+        sub.items.append(ContextMenuItem("Locked", locked: true))
+        parent.documentSubmenu = sub
         XCTAssertNil(menu.records([ContextMenuItem("Fine"), parent]))
         XCTAssertNotNil(menu.records([ContextMenuItem("Fine")]))
-        XCTAssertNil(menu.rejection)
+        XCTAssertNil(menu.bridge.rejection)
         XCTAssertNil(menu.records([ContextMenuItem("Fine"), parent]))
-        XCTAssertEqual(menu.rejection, "Locked: locked")
+        XCTAssertEqual(menu.bridge.rejection, "Locked: locked")
     }
 
     func testBoldRunsCarryTheirWeight() throws {
-        let attr = NSMutableAttributedString(string: "Bold", attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)])
-        attr.append(NSAttributedString(string: " plain", attributes: [.font: NSFont.systemFont(ofSize: 13)]))
-        let spans = try XCTUnwrap(ChatListRowLoomMenu.spans(attr).asList)
+        let item = ContextMenuItem("Bold plain", titleSpans: .list([.record(["text": "Bold", "weight": "semibold"]), .record(["text": " plain"])]))
+        let record = try XCTUnwrap(ChatListRowLoomMenu().records([item])?.asList?.first)
+        let spans = try XCTUnwrap(field(record, "spans")?.asList)
         XCTAssertEqual(spans.map { field($0, "weight") }, [.string("semibold"), nil])
     }
 
@@ -111,9 +143,9 @@ final class ChatListRowLoomMenuTests: XCTestCase {
         let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
         let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         let peer = TelegramUser(id: id, accessHash: nil, firstName: "Maya", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [.isVerified], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        var opened = false
-        let menu = ChatListRowLoomMenu()
-        let record = try XCTUnwrap(menu.records([ChatListBirthdayMenuItem(peer: peer, accountPeerId: accountId) { opened = true }])?.asList?.first)
+        var opened: PeerId?
+        let menu = ChatListRowMenu.birthdays([peer], accountId: accountId) { opened = $0 }
+        let record = try XCTUnwrap(menu.record.asList?.first)
         XCTAssertEqual(field(record, "title"), .string("Maya"))
         XCTAssertEqual(field(record, "image"), .string("peer:" + String(id.toInt64())))
         XCTAssertNil(field(record, "avatar"))
@@ -121,33 +153,11 @@ final class ChatListRowLoomMenuTests: XCTestCase {
         XCTAssertEqual(field(mark, "source"), .string("peerStatus:" + String(id.toInt64())))
         XCTAssertEqual(field(mark, "width"), .double(16))
         XCTAssertEqual(field(mark, "height"), .double(16))
-        menu.pick(try XCTUnwrap(field(record, "id")))
-        XCTAssertTrue(opened)
-
-        let own = try XCTUnwrap(menu.records([ChatListBirthdayMenuItem(peer: peer, accountPeerId: id) {}])?.asList?.first)
+        menu.perform(.int(-1))
+        XCTAssertNil(opened)
+        menu.perform(try XCTUnwrap(field(record, "id")))
+        XCTAssertEqual(opened, id)
+        let own = try XCTUnwrap(ChatListRowMenu.birthdays([peer], accountId: id) { _ in }.record.asList?.first)
         XCTAssertNil(field(own, "nameMark"))
-    }
-
-    func testFolderMenuItemsKeepTheirRecordsInTheRowMenu() throws {
-        func make(_ folder: Bool, _ title: String, checked: Bool, enabled: Bool) -> ContextMenuItem {
-            let attr = NSAttributedString(string: title, attributes: [.foregroundColor: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1), .font: NSFont.systemFont(ofSize: 13)])
-            let item = folder
-                ? ChatListFolderMenuItem(title, handler: {}, state: checked ? .on : nil, itemImage: MenuAnimation.menu_add_to_folder.value, attributedTitle: attr)
-                : ContextMenuItem(title, handler: {}, state: checked ? .on : nil, itemImage: MenuAnimation.menu_add_to_folder.value, attributedTitle: attr)
-            item.isEnabled = enabled
-            return item
-        }
-        func folders(_ folder: Bool) -> [ContextMenuItem] {
-            let parent = ContextMenuItem("Add to Folder", itemImage: MenuAnimation.menu_add_to_folder.value)
-            let list = ContextMenu()
-            list.addItem(make(folder, "Work", checked: true, enabled: true))
-            list.addItem(make(folder, "Personal", checked: false, enabled: false))
-            parent.submenu = list
-            return [ContextMenuItem("Pin", handler: {}, itemImage: MenuAnimation.menu_pin.value), parent]
-        }
-        let plain = try XCTUnwrap(ChatListRowLoomMenu().records(folders(false)))
-        let marked = try XCTUnwrap(ChatListRowLoomMenu().records(folders(true)))
-        XCTAssertEqual(marked, plain)
-        XCTAssertEqual(make(true, "Work", checked: false, enabled: true).rowFields["spansTop"] as? Int, 0)
     }
 }

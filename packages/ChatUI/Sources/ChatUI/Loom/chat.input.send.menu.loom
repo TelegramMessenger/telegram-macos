@@ -1,0 +1,52 @@
+import ui
+import "./chat.input.dictation.items.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state items = []
+
+on menu(m) {
+    ui.menu("picked", sendMenu(m))
+}
+
+on picked(id) {
+    emit("pick", id)
+}
+
+on rows(m) {
+    items = sendMenu(m)
+}
+
+func entry(title, icon, id) = ["title": title, "icon": icon, "id": id]
+
+func present(list) = filter(list, item => item != nil)
+
+func history(m) = m.mode == "history" || m.mode == "thread"
+
+func scheduling(m) = history(m) && !m.secret && !m.paid
+
+export func sendItems(m) = present([
+    !m.isSelf ? [...entry(l10n("Chat.Send.WithoutSound"), "menu_mute", "silent"), "key": "⇧⌘↩"] : nil,
+    scheduling(m) && !m.isSelf && m.whenOnline ? entry(l10n("Chat.Send.SendWhenOnline"), "menu_online", "online") : nil,
+    scheduling(m) ? entry(m.isSelf ? l10n("Chat.Send.SetReminder") : l10n("Chat.Send.ScheduledMessage"), "menu_schedule_message", "schedule") : nil
+])
+
+func effectItems(m) = history(m) ? [[...entry(l10n("Modal.Remove"), "menu_clear_history", "removeEffect"), "destructive": true]] : []
+
+func canDictate(m) = m.live && m.transcriber && !m.recording
+
+func dictationItems(m, base) = !canDictate(m) ? []
+    : (count(base) > 0 ? [["separator": true]] : []) + [[...entry(l10n("Chat.Input.Dictation.Start"), "menu_voice", "dictate"), "key": "⌘R"], shortcutItem(m.shortcut)]
+
+export func sendMenu(m) {
+    let base = m.effect ? effectItems(m) : m.send ? sendItems(m) : []
+    let rows = base + dictationItems(m, base)
+    let eligible = !m.effect && m.send && m.hasText == true && !m.secret && !m.recording
+    let rewrite = m.autoRewrite == true ? entry(l10n("Chat.SendMessageMenu.AIRewriteTurnOff"), "menu_translate", "stopRewrite")
+        : entry(l10n("Chat.SendMessageMenu.RewriteWithAI"), "menu_translate", "rewrite")
+    return eligible ? rows + (count(rows) > 0 ? [["separator": true]] : []) + [rewrite] : rows
+}
+
+VStack {}

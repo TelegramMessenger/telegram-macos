@@ -1,0 +1,18 @@
+test "Input chips take their inks and offsets from the on fact" {
+    expect(inputChip(["title": "Think", "on": true, "iconH": 12]).fg == "accent" && inputChip(["title": "Think", "on": true, "iconH": 12]).bg == "accent@0.12" && inputChip(["title": "Think", "on": true, "iconH": 12]).hover == "accent@0.2")
+    expect(inputChip(["title": "Model", "on": false, "iconH": 0]).fg == "text" && inputChip(["title": "Model", "on": false, "iconH": 0]).bg == "secondary@0.12" && inputChip(["title": "Model", "on": false, "iconH": 0]).hover == "secondary@0.2")
+    expect(inputChip(["title": "Think", "on": true, "iconH": 12]).iconY == 8 && inputChip(["title": "Model", "on": false, "iconH": 0]).iconY == 14)
+    expect(inputChip(["title": "Think", "on": true, "iconH": 12]).textY == 6)
+}
+
+test "A chip draws its symbol in the chip ink" {
+    handle("update", args: [["attach": "", "attachW": 0, "attachH": 0, "attachX": 0, "attachY": 0, "attachLabel": "Attach", "chips": [["id": "a", "title": "Think", "on": true, "icon": "chatChips:sym:sparkles", "iconW": 12, "iconH": 12, "toggle": true]]]])
+    expect(element("chip0").exists && element("chip0").frame.height == 28)
+    tap("chip0")
+    expectEvent("partToggle", args: ["", 0], count: 1)
+}
+
+test "The menu returns its choice to the chip strip that opened it" {
+    handle("openChipMenu", args: ["strip", [["id": "model", "title": "Model"]]])
+    expectEvent("partPick", args: ["strip", "model"], count: 1)
+}

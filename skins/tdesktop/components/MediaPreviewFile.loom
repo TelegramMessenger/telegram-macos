@@ -1,0 +1,29 @@
+component MediaPreviewFile(m, fileSubtitle, musicTitle, audioSubtitle) {
+    ZStack(alignment: .topLeading) {
+        if m.thumbSource != nil {
+            HStack(spacing: 10, alignment: .center) {
+                Media(m.thumbSource).frame(width: 64, height: 64).cornerRadius(5).clip().id("mediaPreviewThumb")
+                VStack(spacing: 12, alignment: .leading) {
+                    Text(m.name ?? "").font(size: 14, weight: "semibold").color(.text).lineLimit(1).truncation(.middle).id("mediaPreviewTitle")
+                    Text(fileSubtitle).font(size: 13).color(.secondary).lineLimit(1).id("mediaPreviewSubtitle")
+                }.grow()
+            }.frame(width: m.w, height: 64)
+        } else {
+            let music = m.kind == "music"
+            ZStack(alignment: .topLeading) {
+                MediaPreviewIcon(m: m)
+                if !music && (m.thumb ?? "") != "" {
+                    VStack(spacing: 4, alignment: .leading) {
+                        Label(m.name ?? "", role: .headline).color(m.tc).lineLimit(1).truncation(.middle).id("mediaPreviewTitle")
+                        Label(fileSubtitle, role: .secondary).color(m.gc).lineLimit(1).id("mediaPreviewSubtitle")
+                    }.frame(width: max(0, m.w - 80), height: 70, alignment: .leading).offset(x: 80)
+                } else {
+                    Label(music ? musicTitle : (m.name ?? ""), role: .headline).color(m.tc).lineLimit(1).truncation(music ? .tail : .middle)
+                        .frame(width: max(0, m.w - 50), alignment: .leading).offset(x: 50, y: 1).id("mediaPreviewTitle")
+                    Label(music ? audioSubtitle : fileSubtitle, role: .secondary).color(m.gc).lineLimit(1)
+                        .frame(width: max(0, m.w - 50), alignment: .leading).offset(x: 50, y: 20).id("mediaPreviewSubtitle")
+                }
+            }.frame(width: m.w, height: m.h)
+        }
+    }
+}

@@ -1,0 +1,420 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import time
+import "./wallet.sticker.rules.loom"
+
+state faces = []
+state wave = true
+state steps = []
+state held = nil
+state trashShown = false
+state trashHot = false
+state trashAnchor = [0, 0]
+state trashLabelBox = ["width": 0, "height": 0]
+state backingScale = 2
+state stageArea = nil
+state grip = nil
+state flights = []
+state carried = []
+state mounted = []
+state artInset = nil
+state clock = 0 from time.frame(0, nil, grip != nil || count(flights) > 0, true)
+
+let peelSpan = 0.3
+let raiseSpan = 0.26
+let bendAngle = 0.75
+let homeLay = 0.4
+let captureSpan = 0.08
+let settleSpan = 0.42
+let handoffOverlap = 0.08
+let liftScale = 1.4
+let pi = 3.141592653589793
+let euler = 2.718281828459045
+let sampleSpan = 0.12
+let cardReach = 30
+let stickerWidth = 83.4 / 361
+let stickerSmallest = 32 / 83.4
+let stickerLargest = 1.1
+let plainPose = ["x": 0, "y": 0, "side": 0, "angle": 0, "border": 1, "lift": 0, "tilt": 0, "ax": 0, "ay": 1, "bend": 0, "shade": 0, "opacity": 1]
+
+func ease(x) {
+    let u = min(1, max(0, x))
+    return u * u * (3 - 2 * u)
+}
+
+func mixN(a, b, t) = a + (b - a) * t
+
+func length2(dx, dy) = sqrt(dx * dx + dy * dy)
+
+func mixPose(a, b, t) = [...a, "x": mixN(a.x, b.x, t), "y": mixN(a.y, b.y, t), "side": mixN(a.side, b.side, t), "angle": mixN(a.angle, b.angle, t), "opacity": mixN(a.opacity, b.opacity, t)]
+
+func contactOf(f) = f.thrown ? 0.5 : 0.18
+func travelOf(f) = f.peelFirst ? 0.5 : (f.fast ? 0.32 : 0.44)
+func leadOf(f) = f.peelFirst ? 0.225 : 0
+func durationOf(f) = f.kind == "stick" ? contactOf(f) + settleSpan + handoffOverlap : (f.kind == "back" ? leadOf(f) + travelOf(f) + homeLay : 0.25)
+func elapsedOf(f, clock) = max(0, clock - f.start)
+
+func turned(from, to) = [...to, "angle": from.angle + atan2(sin(to.angle - from.angle), cos(to.angle - from.angle))]
+func targetOf(f) = f.target == nil || f.kind == "vanish" ? f.to : (f.kind == "stick" ? turned(f.from, f.target) : f.target)
+
+func thrownPose(base, a, t, u) {
+    let dx = t.x - a.x
+    let dy = t.y - a.y
+    let length = max(1, length2(dx, dy))
+    let direction = dx >= 0 ? -1 : 1
+    let bow = min(110, length * 0.32)
+    let arc = sin(pi * u)
+    let tip = ease((u - 0.6) / 0.4)
+    return [...base, "x": base.x + -dy / length * bow * direction * arc, "y": base.y + (dx / length * bow * direction - bow * 0.5) * arc, "side": base.side * (1 + 0.12 * arc), "border": min(1, u * 3), "lift": 0.9 * arc, "bend": bendAngle * tip, "shade": tip]
+}
+
+func stickPose(f, t, elapsed) {
+    let a = f.from
+    let contact = contactOf(f)
+    let u = min(1, elapsed / contact)
+    let e = f.thrown ? 1 - pow(1 - u, 3) : ease(elapsed / contact)
+    let base = mixPose(a, t, e)
+    let moved = f.thrown ? thrownPose(base, a, t, u) : [...base, "border": a.border + (1 - a.border) * e, "tilt": a.tilt * (1 - e), "lift": a.lift * (1 - e), "bend": bendAngle * e, "shade": e]
+    let lay = ease((elapsed - contact) / settleSpan)
+    return elapsed >= contact + settleSpan ? [...moved, "wave": nil, "bend": 0, "shade": 0, "overhang": 0] : [...moved, "wave": lay, "overhang": elapsed >= contact ? 1 - lay : moved.overhang]
+}
+
+func backPose(f, t, elapsed) {
+    let a = f.from
+    let lead = leadOf(f)
+    let travel = travelOf(f)
+    let u = min(1, max(0, (elapsed - lead) / travel))
+    let e = f.peelFirst ? (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u)) : 1 - (1 - u) * (1 - u)
+    let distance = length2(t.x - a.x, t.y - a.y)
+    let cx = (a.x + t.x) / 2
+    let cy = (a.y + t.y) / 2 - min(90, distance * 0.28)
+    let w = 1 - e
+    let arc = sin(pi * e)
+    let landed = elapsed - lead - travel
+    let lay = ease(landed / homeLay)
+    let raise = ease((elapsed - lead) / raiseSpan)
+    let tip = ease((u - 0.55) / 0.45)
+    let mixed = mixPose(a, t, e)
+    let flying = [...mixed, "x": w * w * a.x + 2 * w * e * cx + e * e * t.x, "y": w * w * a.y + 2 * w * e * cy + e * e * t.y, "side": mixed.side * (1 + 0.05 * arc), "angle": a.angle * (1 - e), "lift": 0.8 * arc, "border": a.border]
+    return landed >= 0 ? [...t, "border": a.border * (1 - ease((lay - 0.55) / 0.45)), "wave": lay, "bend": lay < 1 ? bendAngle : 0, "shade": lay < 1 ? 1 - lay : 0] : (f.peelFirst && raise < 1 ? [...flying, "wave": 1 - ease(elapsed / peelSpan), "bend": bendAngle * (1 - raise), "shade": 1 - raise] : [...flying, "wave": 0, "bend": bendAngle * tip, "shade": tip])
+}
+
+func vanishPose(f, t, elapsed) {
+    let u = min(1, elapsed / durationOf(f))
+    return [...mixPose(f.from, t, u), "opacity": 1 - u]
+}
+
+func flightPose(f, elapsed) {
+    let t = targetOf(f)
+    return f.kind == "stick" ? stickPose(f, t, elapsed) : (f.kind == "back" ? backPose(f, t, elapsed) : vanishPose(f, t, elapsed))
+}
+
+func clipOf(f, card) = f.kind == "stick" && card != nil ? [card[0], card[1], card[2], card[3], 20 * card[2] / 336] : nil
+
+func velocityOf(samples, clock) {
+    let n = count(samples)
+    let first = n > 0 ? samples[0] : [0, 0, 0]
+    let last = n > 0 ? samples[n - 1] : [0, 0, 0]
+    let dt = last[0] - first[0]
+    let fade = pow(euler, -max(0, clock - last[0]) / 0.09)
+    return dt > 0.008 ? [(last[1] - first[1]) / dt * fade, (last[2] - first[2]) / dt * fade] : [0, 0]
+}
+
+func holdPose(h, v, clock) {
+    let t = clock - h.start
+    let peel = ease(t / peelSpan)
+    let raise = ease((t - peelSpan * 0.75) / raiseSpan)
+    let side = mixN(h.origin.side, h.hand * h.scale * h.gestureScale * liftScale, raise)
+    let px = h.pointer != nil ? h.pointer[0] : h.origin.x - h.grab[0]
+    let py = h.pointer != nil ? h.pointer[1] : h.origin.y - h.grab[1]
+    let grabScale = side / max(h.origin.side, 1)
+    let swing = max(-0.25, min(0.25, v[0] * 0.00035)) * raise
+    let speed = length2(v[0], v[1])
+    let pose = ["x": px + h.grab[0] * grabScale, "y": py + h.grab[1] * grabScale, "side": side, "angle": h.origin.angle + h.gestureAngle + swing, "border": h.fromCard ? 1 : min(1, peel * 1.3), "lift": raise, "tilt": min(14, speed * 0.009) * raise, "ax": speed > 1 ? -v[1] / speed : 0, "ay": speed > 1 ? v[0] / speed : 1, "wave": nil, "bend": 0, "shade": 0, "opacity": 1, "overhang": nil]
+    return raise < 1 ? [...pose, "wave": 1 - peel, "bend": bendAngle * (1 - raise), "shade": 1 - raise] : pose
+}
+
+func holding(h, clock) {
+    let v = velocityOf(h.samples, clock)
+    return ["pose": holdPose(h, v, clock), "tossed": v[1] < -600 && length2(v[0], v[1]) > 700, "fast": v[1] > 650]
+}
+
+func stepOf(f, clock) {
+    let elapsed = elapsedOf(f, clock)
+    let stick = f.kind == "stick"
+    return ["id": f.id, "done": elapsed >= durationOf(f), "contact": stick && !f.contacted && elapsed >= contactOf(f), "handoff": stick && !f.handedOff && elapsed >= contactOf(f) + settleSpan, "returnAt": f.kind == "back" ? f.start + leadOf(f) + travelOf(f) : nil]
+}
+
+func mountedAt(mounts, id, now) = first(mounts, m => m.id == id) != nil ? first(mounts, m => m.id == id).at : now
+func faceOf(id, pose, clip, fresh) = [...pose, "id": id, "clip": clip, "fresh": fresh]
+
+on change(name) {
+    if name == "clock" { emit("tick") }
+}
+
+let tileArtShare = 0.7 / (1 - stickerArtInset() * 2)
+func posed(pose) = pose.tile == true ? [...plainPose, "x": pose.x, "y": pose.y, "side": pose.side * tileArtShare, "border": 0] : [...plainPose, ...pose]
+func placeOf(f, places) = f.kind == "vanish" || places[f.id] == nil ? nil : posed(places[f.id])
+func wrapped(angle) = atan2(sin(angle), cos(angle))
+func gripScale(g) = clamp(g.scale * g.gestureScale, stickerSmallest, stickerLargest)
+func onCard(pose, card, width) = [(pose.x - card[0]) * width / card[2], (pose.y - card[1]) * width / card[2]]
+func nearCard(point, size) = point[0] >= -cardReach && point[1] >= -cardReach && point[0] < size[0] + cardReach && point[1] < size[1] + cardReach
+func handOf(card) = (card != nil ? card[2] : 370) * stickerWidth
+
+func carriedOf(list) = map(list, f => ["id": f.id, "kind": f.kind, "anchor": f.kind == "stick" ? "card" : (f.kind == "back" ? "tile" : nil), "contacted": f.contacted, "handedOff": f.handedOff])
+
+func setFlights(list) {
+    flights = list
+    carried = carriedOf(list)
+}
+
+on frame(now, places, card, area) {
+    if area != stageArea { stageArea = area }
+    let flying = map(flights, f => [...f, "target": placeOf(f, places)])
+    let hold = grip != nil ? [...grip, "hand": handOf(card)] : nil
+    let live = filter(flying, f => elapsedOf(f, now) < durationOf(f))
+    let gripped = hold != nil ? holding(hold, now) : nil
+    steps = map(flying, f => stepOf(f, now))
+    held = gripped
+    let shown = map(live, f => f.id) + (gripped != nil ? [hold.id] : [])
+    let mounts = map(shown, id => ["id": id, "at": mountedAt(mounted, id, now)])
+    mounted = mounts
+    faces = map(live, f => faceOf(f.id, flightPose(f, elapsedOf(f, now)), clipOf(f, card), now - mountedAt(mounts, f.id, now) < captureSpan)) + (gripped != nil ? [faceOf(hold.id, gripped.pose, nil, now - mountedAt(mounts, hold.id, now) < captureSpan)] : [])
+    setFlights(map(live, f => [...f, "contacted": f.contacted || (f.kind == "stick" && elapsedOf(f, now) >= contactOf(f)), "handedOff": f.handedOff || (f.kind == "stick" && elapsedOf(f, now) >= contactOf(f) + settleSpan)]))
+    for step in steps {
+        if step.contact { emit("contact", step.id) }
+        if step.handoff { emit("handoff", step.id) }
+        if step.returnAt != nil { emit("returnAt", step.id, step.returnAt) }
+        if step.done { emit("done", step.id) }
+    }
+    if grip == nil && count(flights) == 0 { emit("idle") }
+}
+
+func causeOf(cause) = cause == "tossed" || cause == "added" ? ["kind": "stick", "thrown": true]
+    : (cause == "dropped" || cause == "snapBack" ? ["kind": "stick"]
+    : (cause == "removed" ? ["kind": "back", "peelFirst": true]
+    : (cause == "flung" ? ["kind": "back", "fast": true] : ["kind": "back"])))
+
+func flightKind(kind, to) = to == nil && kind == "back" ? "vanish" : kind
+
+func flown(flight) {
+    let picked = ["thrown": false, "peelFirst": false, "fast": false, ...causeOf(flight.cause)]
+    return ["contacted": false, "handedOff": false, ...flight, ...picked, "kind": flightKind(picked.kind, flight.to), "from": posed(flight.from), "to": posed(flight.to ?? flight.from)]
+}
+
+on fly(flight) { setFlights(filter(flights, f => f.id != flight.id) + [flown(flight)]) }
+
+on keepOnCard(ids) { setFlights(filter(flights, f => f.kind != "stick" || contains(ids, f.id))) }
+
+on pick(now, id, origin, fromCard, scale, x, y, area) {
+    grip = ["id": id, "start": now, "origin": posed(origin), "fromCard": fromCard, "scale": scale, "grab": [origin.x - x, origin.y - y], "pointer": [x, y], "samples": [], "gestureScale": 1, "gestureAngle": 0]
+    emit("trashBegin", fromCard, area[0], area[1], area[2], area[3])
+}
+
+on move(now, x, y) {
+    if grip != nil {
+        grip = [...grip, "pointer": [x, y], "samples": filter(grip.samples + [[now, x, y]], p => now - p[0] <= sampleSpan)]
+        emit("trashMove", x, y)
+    }
+}
+
+on pinch(magnification, degrees) {
+    if grip != nil {
+        let base = max(grip.scale, 0.01)
+        grip = [...grip, "gestureScale": clamp(grip.gestureScale * (1 + magnification), stickerSmallest / base, stickerLargest / base), "gestureAngle": grip.gestureAngle - degrees * pi / 180]
+    }
+}
+
+on letGo() {
+    grip = nil
+    trashShown = false
+    trashHot = false
+}
+
+on release(now, card, width, takesStickers) {
+    if grip != nil {
+        let g = [...grip, "hand": handOf(card)]
+        let result = holding(g, now)
+        let pose = result.pose
+        let hot = trashHot
+        let point = card != nil ? onCard(pose, card, width) : nil
+        let size = card != nil ? [width, card[3] * width / card[2]] : nil
+        let near = takesStickers && point != nil && nearCard(point, size)
+        let tossed = takesStickers && point != nil && result.tossed
+        grip = nil
+        trashShown = false
+        trashHot = false
+        if hot {
+            setFlights(filter(flights, f => f.id != g.id) + [["id": g.id, "kind": "vanish", "start": now, "from": pose, "to": [...plainPose, "x": trashAnchor[0], "y": trashAnchor[1], "side": pose.side * 0.25, "angle": pose.angle + 0.5], "thrown": false, "peelFirst": false, "fast": false, "contacted": false, "handedOff": false]])
+            emit("trashed", g.id)
+        } else if near || tossed {
+            emit("placed", ["id": g.id, "pose": pose, "fromCard": g.fromCard, "tossed": tossed, "cause": tossed ? "tossed" : "dropped", "x": tossed ? point[0] : clamp(point[0], 0, size[0]), "y": tossed ? point[1] : clamp(point[1], 0, size[1]), "scale": gripScale(g), "angle": wrapped(pose.angle)])
+        } else {
+            emit("returned", ["id": g.id, "pose": pose, "fromCard": g.fromCard, "cause": result.fast ? "flung" : "returned"])
+        }
+    }
+}
+
+on trashBegin(fromCard, x, y, width, height) {
+    trashShown = fromCard
+    trashHot = false
+    trashAnchor = [x + width / 2, y + height - 64]
+}
+
+on trashMove(x, y) {
+    let dx = x - trashAnchor[0]
+    let dy = y - trashAnchor[1]
+    let hot = trashShown && dx * dx + dy * dy < 90 * 90
+    if hot != trashHot {
+        trashHot = hot
+        emit("trashFeedback")
+    }
+}
+
+component TrashLabel(label) {
+    StickerTrashLabel(label: label, backingScale: backingScale)
+}
+
+component Trash() {
+    let label = l10n("Modal.Remove")
+    let fullWidth = 66 + trashLabelBox.width
+    let width = trashHot ? fullWidth : 48
+    let iconX = trashHot ? 16 : 12
+    let labelTop = floor((48 - trashLabelBox.height) / 2 * backingScale) / backingScale
+    TrashLabel(label).geometry($trashLabelBox).opacity(0)
+    ZStack(alignment: .topLeading) {
+        WalletTrashChip(width: width, hot: trashHot) {
+            Glyph(name: "Icon_ChatSwipingDelete", color: trashHot ? "white" : "text")
+                .frame(width: 24, height: 24).margin(leading: iconX, top: 12)
+                .animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
+            TrashLabel(label).frame(width: trashLabelBox.width, height: trashLabelBox.height)
+                .margin(leading: iconX + 30, top: labelTop).opacity(trashHot ? 1 : 0)
+                .animation(duration: 0.2, curve: "easeOut")
+        }
+            .margin(leading: (fullWidth - width) / 2).animation(duration: 0.2, curve: "easeOut").id("trashChip")
+    }.frame(width: fullWidth, height: 48)
+        .offset(x: trashAnchor[0] - fullWidth / 2, y: trashAnchor[1] - 24)
+        .opacity(trashShown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+        .accessibility(trashHot ? label : "", role: trashHot ? "text" : "none").id("trash")
+}
+
+func spread(f) = max(1, f.side) * 1.6
+func front(f) = f.wave == nil ? 1 : f.wave
+func clipped(f) = f.clip != nil && f.overhang != nil && f.overhang < 1
+
+func flatMatrix(f) = [cos(f.angle), sin(f.angle), 0, 0, -sin(f.angle), cos(f.angle), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+func tiltMatrix(f) {
+    let c = cos(f.angle)
+    let s = sin(f.angle)
+    let theta = f.tilt * 3.141592653589793 / 180
+    let length = max(sqrt(f.ax * f.ax + f.ay * f.ay), 0.000001)
+    let x = f.ax / length
+    let y = f.ay / length
+    let tc = cos(theta)
+    let ts = sin(theta)
+    let t = 1 - tc
+    let b11 = t * x * x + tc
+    let b12 = t * x * y
+    let b13 = -y * ts
+    let b22 = t * y * y + tc
+    let b23 = x * ts
+    let p = -0.55 / spread(f)
+    let m13 = c * b13 + s * b23
+    let m23 = -s * b13 + c * b23
+    return [c * b11 + s * b12, c * b12 + s * b22, m13, p * m13, -s * b11 + c * b12, -s * b12 + c * b22, m23, p * m23, y * ts, -x * ts, tc, p * tc, 0, 0, 0, 1]
+}
+
+func faceMatrix(f) = f.tilt > 0.01 ? tiltMatrix(f) : flatMatrix(f)
+
+let artPixels = 320
+
+on measureArt() { artInset = stickerArtInset() }
+func baseSide() = artPixels / backingScale
+
+component StickerArt(id, side) {
+    ZStack(alignment: .topLeading) {
+        Picture(name: "walletStickerArt:\(stickerArtInset()):\(id)").contentMode("stretch").frame(width: side, height: side).pixelSnap(false)
+    }.frame(width: side, height: side, alignment: .topLeading).pixelSnap(false)
+}
+
+component StickerBase(id) {
+    let side = baseSide()
+    ZStack(alignment: .topLeading) {
+        WalletStickerBaseCut(side: side, backingScale: backingScale) {
+            Picture(name: "walletStickerArt:\(stickerArtInset()):\(id)").contentMode("stretch").frame(width: side, height: side).pixelSnap(false)
+        }
+    }.frame(width: side, height: side, alignment: .topLeading).pixelSnap(false)
+}
+
+component LiveBase(f, side) {
+    ZStack(alignment: .topLeading) {
+        StickerBase(f.id).anchor(.topLeading).scale(side / baseSide())
+    }.frame(width: side, height: side, alignment: .topLeading).pixelSnap(false).opacity(f.border)
+}
+
+component FaceBody(f) {
+    let side = max(1, f.side)
+    WalletStickerFace(extent: spread(f), lift: f.lift) {
+        if wave {
+            if f.fresh {
+                LiveBase(f, side)
+                StickerArt(f.id, side)
+            }
+            MetalView("walletStickerWave", [side * 0.3, side * 0.3, side, spread(f)], [front(f), f.bend, f.shade, f.border], [artPixels], textures: [
+                ["element": "stickerBase:\(f.id)", "wrap": "zero", "filter": "trilinear"],
+                ["element": "stickerArt:\(f.id)", "wrap": "zero", "filter": "trilinear"]
+            ]).frame(width: spread(f), height: spread(f)).pixelSnap(false)
+        } else {
+            LiveBase(f, side)
+            Picture(name: "walletStickerArt:\(stickerArtInset()):\(f.id)").contentMode("stretch").frame(width: side, height: side).pixelSnap(false)
+        }
+    }
+}
+
+component Face(f) {
+    FaceBody(f)
+        .transform(matrix: faceMatrix(f))
+        .opacity(f.opacity)
+        .offset(x: f.x - spread(f) / 2, y: f.y - spread(f) / 2)
+}
+
+component Stage() {
+    ZStack(alignment: .topLeading) {
+        if wave {
+            ZStack(alignment: .topLeading) {
+                for f in slice(faces, 0, 12) key f.id {
+                    StickerBase(f.id).id("stickerBase:\(f.id)")
+                    StickerArt(f.id, baseSide()).id("stickerArt:\(f.id)")
+                }
+            }.opacity(0).hitThrough()
+        }
+        for f in slice(faces, 0, 12) key f.id {
+            if clipped(f) {
+                WalletStickerClip(overhang: f.overhang, clip: f.clip) {
+                    Face(f)
+                }
+            } else {
+                Face(f)
+            }
+        }
+    }.fillWidth().fillHeight()
+}
+
+ZStack(alignment: .topLeading) {
+    if stageArea == nil {
+        Stage()
+    } else {
+        WalletCardMaskedLayer {
+            slot cutout {
+                ZStack(alignment: .topLeading) {
+                    ColorFill(color: "#000000") {}.frame(width: stageArea[2], height: stageArea[3]).pixelSnap(false).margin(leading: stageArea[0], top: stageArea[1])
+                }.fillWidth().fillHeight()
+            }
+            Stage()
+        }
+    }
+    Trash()
+}.fillWidth().fillHeight().hitThrough().accessibility(role: "none")

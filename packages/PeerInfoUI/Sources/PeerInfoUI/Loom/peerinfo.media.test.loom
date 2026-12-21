@@ -7,7 +7,7 @@ test "empty availability" {
     expect(state("loaded") == false)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == true)
-    expectCall("peerMedia.select", count: 0)
+    expectCall("ui.publish", count: 0)
 }
 
 test "empty loaded standalone" {
@@ -25,7 +25,7 @@ test "empty loaded standalone" {
     expect(state("loaded") == true)
     expect(element("empty").exists)
     expect(state("bar")[1].hidden == true)
-    expectCall("peerMedia.select", count: 0)
+    expectCall("ui.publish", count: 0)
 }
 
 test "empty loaded profile" {
@@ -43,11 +43,12 @@ test "empty loaded profile" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == true)
-    expectCall("peerMedia.select", count: 0)
+    expectCall("ui.publish", count: 0)
 }
 
 test "single tab" {
     set(model: [
+        "mode": -1,
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
@@ -61,11 +62,12 @@ test "single tab" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", args: [1])
+    expectCall("ui.publish", args: [["select", 1]])
 }
 
 test "loading retains opening preference" {
     set(model: [
+        "mode": -1,
         "observedAt": 4,
         "openingTab": ["deadline": 3, "id": 1],
         "profile": false,
@@ -79,11 +81,12 @@ test "loading retains opening preference" {
     expect(state("loaded") == false)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", count: 0)
+    expectCall("ui.publish", count: 0)
 }
 
 test "opening tab arrives" {
     set(model: [
+        "mode": -1,
         "observedAt": 2,
         "openingTab": ["deadline": 3, "id": 2],
         "profile": false,
@@ -106,11 +109,12 @@ test "opening tab arrives" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", args: [2])
+    expectCall("ui.publish", args: [["select", 2]])
 }
 
 test "opening tab arrives at the deadline" {
     set(model: [
+        "mode": -1,
         "observedAt": 3,
         "openingTab": ["deadline": 3, "id": 2],
         "profile": false,
@@ -129,11 +133,12 @@ test "opening tab arrives at the deadline" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", args: [2])
+    expectCall("ui.publish", args: [["select", 2]])
 }
 
 test "opening tab arrives after the deadline" {
     set(model: [
+        "mode": -1,
         "observedAt": 4,
         "openingTab": ["deadline": 3, "id": 2],
         "profile": false,
@@ -152,11 +157,12 @@ test "opening tab arrives after the deadline" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", args: [-1])
+    expectCall("ui.publish", args: [["select", -1]])
 }
 
 test "missing opening tab" {
     set(model: [
+        "mode": -1,
         "observedAt": 2,
         "openingTab": ["deadline": 3, "id": 2],
         "profile": false,
@@ -170,11 +176,12 @@ test "missing opening tab" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", args: [-1])
+    expectCall("ui.publish", args: [["select", -1]])
 }
 
 test "profile preferred order and fallback" {
     set(model: [
+        "mode": -1,
         "observedAt": 2,
         "openingTab": nil,
         "profile": true,
@@ -216,11 +223,12 @@ test "profile preferred order and fallback" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", count: 0)
+    expectCall("ui.publish", count: 0)
 }
 
 test "fallback has no predecessor" {
     set(model: [
+        "mode": -1,
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
@@ -243,11 +251,12 @@ test "fallback has no predecessor" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", args: [-5])
+    expectCall("ui.publish", args: [["select", -5]])
 }
 
 test "fallback keeps available mode" {
     set(model: [
+        "mode": -1,
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
@@ -270,11 +279,12 @@ test "fallback keeps available mode" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", args: [5])
+    expectCall("ui.publish", args: [["select", 5]])
 }
 
 test "fallback starts at first tab without a request" {
     set(model: [
+        "mode": -1,
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
@@ -316,7 +326,7 @@ test "fallback starts at first tab without a request" {
     expect(state("loaded") == true)
     expect(!element("empty").exists)
     expect(state("bar")[1].hidden == false)
-    expectCall("peerMedia.select", args: [5])
+    expectCall("ui.publish", args: [["select", 5]])
 }
 
 test "fallback is empty when every candidate is unavailable" {
@@ -334,7 +344,7 @@ test "fallback is empty when every candidate is unavailable" {
     expect(state("loaded") == true)
     expect(element("empty").exists)
     expect(state("bar")[1].hidden == true)
-    expectCall("peerMedia.select", count: 0)
+    expectCall("ui.publish", count: 0)
 }
 
 test "profile story title and action arguments keep their order" {
@@ -356,13 +366,13 @@ test "profile story title and action arguments keep their order" {
     expect(!state("bar")[0].hidden)
     handle("section", args: [-1])
     handle("section", args: [3])
-    expectCall("peerMedia.select", count: 0)
+    expectCall("ui.publish", count: 0)
     handle("section", args: [2])
-    expectCall("peerMedia.select", args: [1])
+    expectCall("ui.publish", args: [["select", 1]])
     handle("barButton", args: ["search"])
-    expectCall("peerMedia.toggleSearch")
+    expectCall("ui.publish", args: [["toggleSearch"]])
     handle("search", args: ["A very long search query with mixed-direction text, العربية and English, containing names and spaces"])
-    expectCall("peerMedia.search", args: ["A very long search query with mixed-direction text, العربية and English, containing names and spaces"])
+    expectCall("ui.publish", args: [["search", "A very long search query with mixed-direction text, العربية and English, containing names and spaces"]])
 }
 
 test "selection panel preserves its count and restricted forward tap" {
@@ -379,9 +389,9 @@ test "selection panel preserves its count and restricted forward tap" {
     expect(element("selectionPanel").exists && element("selectedCount").text == "3 messages selected")
     expect(element("deleteSelected").disabled && !element("forwardSelected").disabled)
     tap("forwardSelected")
-    expectCall("peerMedia.forwardSelected")
+    expectCall("ui.publish", args: [["forwardSelected"]])
     handle("barButton", args: ["select"])
-    expectCall("peerMedia.toggleSelection")
+    expectCall("ui.publish", args: [["toggleSelection"]])
 }
 
 test "My Stories synthesizes the only tab before data loads" {
@@ -391,7 +401,239 @@ test "My Stories synthesizes the only tab before data loads" {
     expect(state("tabs").titles == ["PeerMedia.Stories"])
     expect(!element("empty").exists && !element("selectionPanel").exists)
     expect(state("bar")[0].hidden && state("bar")[1].id == "select")
-    expectCall("peerMedia.select", args: [-6])
+    expectCall("ui.publish", args: [["select", -6]])
     handle("key", args: ["escape"])
     expectEvent("myStoriesEscape", args: [])
+}
+
+test "counter subtitle follows the shown tab" {
+    set(model: [
+        "observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "mode": 1, "bot": false,
+        "tabCandidates": [["exists": true, "id": 1, "loaded": true], ["exists": true, "id": -3, "loaded": true]],
+        "counts": [["id": 1, "count": 3], ["id": -6, "count": 2]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("barTitle") == "PeerMedia.SharedMedia")
+    expect(state("counters") == [["id": -6, "text": "2 posts"], ["id": 1, "text": "3 files"]] || state("counters") == [["id": 1, "text": "3 files"], ["id": -6, "text": "2 posts"]])
+    expectEvent("subtitle", args: [["text": "3 files", "mode": 1, "member": false]], count: 1)
+    set(model: [
+        "observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "mode": -3, "bot": false,
+        "tabCandidates": [["exists": true, "id": 1, "loaded": true], ["exists": true, "id": -3, "loaded": true]],
+        "counts": [["id": 1, "count": 3], ["id": -6, "count": 2]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("subtitle").text == "3 files")
+    expectEvent("subtitle", count: 1)
+}
+
+test "profile members subtitle uses the member status" {
+    set(model: [
+        "observedAt": 2, "openingTab": nil, "profile": true, "requestedTab": nil, "mode": -3, "bot": false,
+        "tabCandidates": [["exists": true, "id": -3, "loaded": true]],
+        "counts": [["id": -3, "count": 10]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("counters") == [])
+    expectEvent("subtitle", args: [["text": nil, "mode": -3, "member": true]], count: 1)
+}
+
+test "bot previews and polls counters" {
+    set(model: [
+        "observedAt": 2, "openingTab": nil, "profile": true, "requestedTab": nil, "mode": -6, "bot": true,
+        "tabCandidates": [["exists": true, "id": -6, "loaded": true], ["exists": true, "id": 9, "loaded": true]],
+        "counts": [["id": -6, "count": 2], ["id": 9, "count": 7]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("counters")[0].counter.label == "2 previews")
+    expect(state("counters")[0].counter.w > 0 && state("counters")[0].counter.h > 0)
+    expect(state("counters")[1].counter.label == "Polls" && state("counters")[1].counter.w > 0)
+    expectEvent("subtitle", args: [["text": "2 previews", "mode": -6, "member": false, "counter": state("counters")[0].counter]], count: 1)
+}
+
+test "missing count keeps the subtitle" {
+    set(model: [
+        "observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "mode": 2, "bot": false,
+        "tabCandidates": [["exists": true, "id": 2, "loaded": true]],
+        "counts": []
+    ])
+    handle("change", args: ["model"])
+    expect(state("subtitle") == nil)
+    expectEvent("subtitle", count: 0)
+}
+
+test "empty standalone clears the subtitle" {
+    set(model: [
+        "observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "mode": nil, "bot": false,
+        "tabCandidates": [["exists": false, "id": 1, "loaded": true]],
+        "counts": [["id": 1, "count": 0]]
+    ])
+    handle("change", args: ["model"])
+    expectEvent("subtitle", args: [["text": nil, "mode": nil, "member": false]], count: 1)
+}
+
+test "own peer title" {
+    set(model: ["observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "own": true, "tabCandidates": []])
+    handle("change", args: ["model"])
+    expect(state("barTitle") == "Peer.SavedMessages")
+}
+
+test "my stories title and lowercase total" {
+    set(model: ["myStoriesOnly": true, "mode": -6, "storiesTotal": 5, "revision": 1, "profile": false])
+    handle("change", args: ["model"])
+    expect(state("barTitle") == "StoryMedia.Title.MyStories")
+    expectEvent("subtitle", args: [["text": "5 stories", "mode": -6, "member": false, "revision": 1]], count: 1)
+    set(model: ["myStoriesOnly": true, "mode": -6, "storiesTotal": 0, "revision": 2, "profile": false])
+    handle("change", args: ["model"])
+    expect(state("subtitle").text == nil)
+    expectEvent("subtitle", count: 2)
+}
+
+test "more menu follows the shown tab" {
+    set(model: ["observedAt": 2, "profile": false, "mode": -5, "tabCandidates": [["exists": true, "id": -5, "loaded": true]]])
+    handle("change", args: ["model"])
+    expect(state("data").canMore == true)
+    set(model: ["observedAt": 2, "profile": false, "mode": 6, "tabCandidates": [["exists": true, "id": 6, "loaded": true]]])
+    handle("change", args: ["model"])
+    expect(state("data").canMore == false)
+    set(model: ["observedAt": 2, "profile": false, "mode": nil, "tabCandidates": [["exists": true, "id": 6, "loaded": true]]])
+    handle("change", args: ["model"])
+    expect(state("data").canMore == false)
+    set(model: ["observedAt": 2, "profile": false, "mode": 4, "tabCandidates": [["exists": true, "id": 4, "loaded": true]]])
+    handle("change", args: ["model"])
+    expect(state("data").canMore == true)
+}
+
+test "selection surface ink follows the profile text colour" {
+    set(model: ["observedAt": 2, "profile": true, "tabCandidates": [], "surface": ["background": [0.1, 0.2, 0.3], "foreground": "#000000ff", "secondary": "#333333ff"]])
+    handle("change", args: ["model"])
+    expect(state("data").surface == ["background": [0.1, 0.2, 0.3], "foreground": "#000000ff", "secondary": "#333333ff", "ink": "black"])
+    set(model: ["observedAt": 2, "profile": true, "tabCandidates": [], "surface": ["background": [0.1, 0.2, 0.3], "foreground": "#ffffffff", "secondary": "#333333ff"]])
+    handle("change", args: ["model"])
+    expect(state("data").surface.ink == "white")
+    set(model: ["observedAt": 2, "profile": true, "tabCandidates": [], "surface": ["background": [0.1, 0.2, 0.3], "foreground": "#ff0000ff", "secondary": "#333333ff"]])
+    handle("change", args: ["model"])
+    expect(state("data").surface.ink == nil)
+}
+
+test "members search opens the member picker" {
+    set(model: ["observedAt": 2, "profile": false, "mode": -3, "tabCandidates": [["exists": true, "id": -3, "loaded": true], ["exists": true, "id": 1, "loaded": true]]])
+    handle("change", args: ["model"])
+    handle("barButton", args: ["search"])
+    handle("key", args: ["search"])
+    expectCall("ui.publish", args: [["searchMembers"]], count: 2)
+    expectCall("ui.publish", args: [["toggleSearch"]], count: 0)
+    set(model: ["observedAt": 2, "profile": false, "mode": 1, "hasSearchablePage": true, "tabCandidates": [["exists": true, "id": -3, "loaded": true], ["exists": true, "id": 1, "loaded": true]]])
+    handle("change", args: ["model"])
+    handle("barButton", args: ["search"])
+    expectCall("ui.publish", args: [["toggleSearch"]], count: 1)
+    expectCall("ui.publish", args: [["searchMembers"]], count: 2)
+}
+
+test "paging pauses while selecting or searching" {
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": -1])
+    handle("change", args: ["model"])
+    expect(state("paging"))
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": -1, "selected": 1])
+    handle("change", args: ["model"])
+    expect(!state("paging"))
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": -1, "searching": true])
+    handle("change", args: ["model"])
+    expect(!state("paging"))
+}
+
+test "prewarm prefers the next visible tab and pairs files with media" {
+    set(model: ["tabCandidates": [["id": -3, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true], ["id": -6, "exists": true, "loaded": true], ["id": -2, "exists": true, "loaded": true], ["id": 3, "exists": false, "loaded": true]], "mode": -1])
+    handle("change", args: ["model"])
+    expect(state("neighbors") == [["id": "-3", "next": "-1"], ["id": "-1", "next": "1"], ["id": "1", "next": "-1"], ["id": "-6", "next": "-2"], ["id": "-2", "next": "-6"]])
+    expect(mediaNextLikelyTab(3, [-1, 1]) == nil && mediaNextLikelyTab(-6, [-6]) == nil && mediaNextLikelyTab(1, [-3, 1, 2]) == 2)
+}
+
+test "prewarm waits for the opening tab and skips my stories" {
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true], ["id": 2, "exists": true, "loaded": true]], "mode": -1, "opening": 1])
+    handle("change", args: ["model"])
+    expect(state("neighbors") == [["id": "-1", "next": nil], ["id": "1", "next": "-1"], ["id": "2", "next": nil]])
+    expect(mediaPrewarmTarget(-1, [-1, 1], 5) == "1" && mediaPrewarmTarget(-1, [-1], nil) == nil)
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true]], "mode": -1, "myStoriesOnly": true])
+    handle("change", args: ["model"])
+    expect(state("neighbors") == [])
+}
+
+test "a tab without message selection ends the selection once" {
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true], ["id": -6, "exists": true, "loaded": true]], "mode": -1, "hasMessageSelection": true, "selected": 2])
+    handle("change", args: ["model"])
+    expectCall("ui.publish", args: [["toggleSelection"]], count: 0)
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true], ["id": -6, "exists": true, "loaded": true]], "mode": -6, "hasMessageSelection": true, "selected": 2])
+    handle("change", args: ["model"])
+    handle("change", args: ["model"])
+    expectCall("ui.publish", args: [["toggleSelection"]], count: 1)
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true], ["id": -6, "exists": true, "loaded": true]], "mode": -1, "hasMessageSelection": false])
+    handle("change", args: ["model"])
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true], ["id": -6, "exists": true, "loaded": true]], "mode": -6, "hasMessageSelection": false])
+    handle("change", args: ["model"])
+    expectCall("ui.publish", args: [["toggleSelection"]], count: 1)
+    expect(mediaSupportsSelection(-3) && mediaSupportsSelection(-1) && mediaSupportsSelection(5) && mediaSupportsSelection(4))
+    expect(!mediaSupportsSelection(-6) && !mediaSupportsSelection(-2) && !mediaSupportsSelection(0) && !mediaSupportsSelection(6) && !mediaSupportsSelection(9))
+}
+
+test "tab passes with control, reaches the search field while searching and is kept otherwise" {
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true]], "mode": -1, "searching": false])
+    handle("change", args: ["model"])
+    handle("key", args: ["tab", ["ctrl", "shift"]])
+    expectCall("ui.pass", count: 1)
+    handle("key", args: ["tab", ["shift", "option", "cmd"]])
+    handle("key", args: ["tab", []])
+    expectCall("ui.pass", count: 1)
+    expectEvent("searchTab", count: 0)
+    set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true]], "mode": -1, "searching": true])
+    handle("change", args: ["model"])
+    handle("key", args: ["tab", []])
+    handle("key", args: ["tab", ["option"]])
+    expectEvent("searchTab", count: 2)
+    handle("key", args: ["tab", ["ctrl"]])
+    expectCall("ui.pass", count: 2)
+    expectEvent("searchTab", count: 2)
+}
+
+test "Set as main sends only supported profile tabs" {
+    set(session: "profile")
+    handle("setMainTab", args: [-6])
+    handle("setMainTab", args: [0])
+    handle("setMainTab", args: [9])
+    handle("setMainTab", args: [2])
+    expectCall("media.setMainTab", args: ["profile", "posts"], count: 1)
+    expectCall("media.setMainTab", args: ["profile", "links"], count: 1)
+    expectCall("media.setMainTab", count: 2)
+}
+
+test "Opening a profile directory item limits the page to the selected collection" {
+    set(directoryId: 11, model: ["profile": false, "directoryIds": [-5, -1], "directoryCount": 600])
+    handle("change", args: ["model"])
+    expect(state("loaded") && state("tabs").ids == ["-1"])
+    expectCall("ui.publish", args: [["select", -1]], count: 1)
+    set(model: ["profile": false, "mode": -1, "directoryIds": [-5, -1], "directoryCount": 599])
+    handle("change", args: ["model"])
+    expect(state("tabs").ids == ["-1"] && state("barTitle") == "Search.Filter.Videos")
+    expectCall("ui.publish", args: [["select", -1]], count: 1)
+    set(directoryId: -5)
+    handle("change", args: ["model"])
+    expect(state("tabs").ids == ["-5"] && state("barTitle") == "PeerMedia.Gifts")
+}
+
+test "Directory pages follow live visibility without switching to a different collection" {
+    set(directoryId: 3, model: ["profile": false, "directoryIds": [1, 3, 5], "directoryCount": 600])
+    handle("change", args: ["model"])
+    expect(state("loaded") && state("tabs").ids == ["3"])
+    expectCall("ui.publish", args: [["select", 3]], count: 1)
+    set(model: ["profile": false, "mode": 3, "directoryIds": [1, 5], "directoryCount": 0])
+    handle("change", args: ["model"])
+    expect(state("tabs").ids == [] && element("empty").exists)
+    expectCall("ui.publish", count: 1)
+}
+
+test "the shared media edge belongs only to the sidebar" {
+    expect(!element("media-edge").exists)
+    set(sidePanel: true)
+    expect(element("media-edge").exists && element("media-edge").frame.x == 0)
+    set(sidePanel: false)
+    expect(!element("media-edge").exists)
 }

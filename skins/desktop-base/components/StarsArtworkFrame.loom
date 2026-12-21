@@ -1,0 +1,5 @@
+component StarsArtworkFrame(width, height) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.frame(width: width, height: height).background("#00000000")
+}

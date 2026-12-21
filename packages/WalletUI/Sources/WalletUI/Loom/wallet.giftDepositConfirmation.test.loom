@@ -1,0 +1,78 @@
+test "Move waits in the button, can't be dismissed, and moves once" {
+    handle("primary")
+    expectCall("gifts.prepareDeposit", count: 1)
+    expect(state("button").loading == true)
+    expect(state("closable") == false)
+    handle("primary")
+    expectCall("gifts.prepareDeposit", count: 1)
+    handle("cancel")
+    expectCall("ui.done", count: 0)
+    handle("moved", args: [true])
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "a failed move gives the button back and Cancel closes without moving" {
+    handle("primary")
+    handle("moved", args: [false])
+    expect(state("button").loading == false)
+    expect(state("closable") == true)
+    expectCall("ui.done", count: 0)
+    handle("cancel")
+    expectCall("ui.done", args: [false], count: 1)
+    handle("primary")
+    expectCall("gifts.prepareDeposit", count: 2)
+}
+
+test "a failed move names its reason, and a cancelled authorization says nothing" {
+    expect(failureSpec(["kind": "deposit"]).title == "Telegram" && failureSpec(["kind": "deposit"]).text == "An error occurred, please try again later.")
+    expect(failureSpec(["kind": "transfer", "code": "keyMismatch"]).title == "Wallet Key Changed" && failureSpec(["kind": "transfer", "code": "keyMismatch"]).text == "The wallet key has changed. Refresh the wallet and restore access with its current secret phrase if needed, then confirm the transfer again.")
+    expect(failureSpec(["kind": "transfer", "code": "encryptionRecipientUnavailable"]).title == "Couldn’t Encrypt Comment")
+    expect(failureSpec(["kind": "transfer", "code": "network"]).title == "Transfer Failed")
+    expect(failureSpec(["kind": "transfer", "code": "other"]).text == "The transfer could not be sent. Check the balance and network connection, then try again.")
+    handle("primary")
+    handle("moved", args: [false, nil])
+    expectCall("ui.ask", count: 0)
+    handle("primary")
+    handle("moved", args: [false, ["kind": "deposit"]])
+    expectCall("ui.ask", count: 1)
+    expect(state("button").loading == false && state("closable") == true)
+}
+
+test "the modal is as wide as its two button titles need, at least 280" {
+    handle("appear")
+    expect(state("modalWidth") == 280)
+    expect(giftDepositWidth("Move", "Cancel") == 280)
+    expect(giftDepositWidth("Переместить", "Отмена") == 322)
+    expect(giftDepositWidth("Verschieben", "Abbrechen") == 304)
+}
+
+test "button title widths match the host text layout to the hundredth" {
+    expect(abs(giftDepositLabelWidth("Переместить") - 96.1096) < 0.01)
+    expect(abs(giftDepositLabelWidth("Abbrechen") - 77.9021) < 0.01)
+}
+
+test "the profile card falls back to My Profile and writes the phone with its plus" {
+    expect(depositProfileName("") == "My Profile" && depositProfileName("Ann") == "Ann")
+    expect(depositPhone("") == "" && depositPhone("998901234567") == "+998901234567")
+    set(me: ["title": "Ann", "phone": "998901234567"])
+    expect(element("name").text == "Ann" && element("phone").text == "+998901234567")
+}
+
+test "only a monochrome theme gives the sheet its own background and border" {
+    expect(sheetBackground(false, true) == "background" && sheetBackground(true, true) == "surface" && sheetBackground(true, false) == "card")
+    set(appearance: ["monochrome": true, "dark": true])
+    handle("appear")
+    expect(state("sheetFill") == "surface")
+}
+
+test "peer avatars ask for 16 point placeholder letters, as the Swift avatar source drew them" {
+    expect(avatarLetters("peer:7", 16) == "peer:7:letters:16" && avatarLetters("", 16) == "" && avatarLetters("theme:x", 16) == "theme:x")
+}
+
+test "the network fee reads the raw nanograms with the Mac's separators from app.locale" {
+    expect(depositFee(nil) == "")
+    expect(endsWith(depositFee(1000000000), " 1 Gram"))
+    expect(endsWith(depositFee(1234500000000), " 1,234.5 Grams"))
+    set(locale: ["decimalSeparator": ",", "groupingSeparator": " "])
+    expect(endsWith(depositFee(1234500000000), " 1 234,5 Grams"))
+}

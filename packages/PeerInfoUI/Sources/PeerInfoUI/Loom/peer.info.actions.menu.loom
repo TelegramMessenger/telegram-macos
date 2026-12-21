@@ -1,0 +1,22 @@
+import "./peer.info.media-policy.loom"
+
+state items = []
+
+on caption(data) {
+    items = [["custom": "text"]] + (data.selectionOnly ? [["custom": "translate"]] : [])
+}
+
+on stories(data) {
+    items = [
+        ["custom": "page"],
+        ["separator": true],
+        ["id": "archive", "title": l10n("StoryMedia.Context.Archive"), "icon": "menu_archive"],
+    ]
+}
+
+on media(data) {
+    items = data.hasPageItems ? [["separator": true], ["custom": "page"]]
+        : mediaSupportsSelection(data.mode) ? [["id": "select", "title": l10n("Chat.Context.Edit1"), "icon": "menu_edit"]] : []
+}
+
+Spacer().frame(width: 0, height: 0)

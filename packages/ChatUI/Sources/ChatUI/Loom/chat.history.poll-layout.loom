@@ -1,0 +1,60 @@
+func pollWidths(f) {
+    let m = f.m
+    let width = min(f.block, m.pollMaxWidth)
+    let textWidth = width - m.pollContentInset
+    let optionReserve = m.pollAnswerLeading + (f.media ? m.pollMediaReserve : m.pollAnswerTrailing)
+    return ["width": width, "text": textWidth, "header": textWidth - (f.solution ? 10 : 0),
+            "media": width - 2 * m.pollContentInset, "option": width - optionReserve,
+            "reserve": optionReserve, "left": m.pollAnswerLeading,
+            "padding": f.media ? m.pollMediaPadding : m.pollAnswerPadding,
+            "minimum": f.media ? m.pollMediaMinimum : m.pollAnswerMinimum]
+}
+
+func pollAnswerSize(f) = ["w": f.width + f.metrics.reserve, "h": max(f.height + f.metrics.padding, f.metrics.minimum)]
+
+func pollBlock(size, spacing) = size == nil ? 0 : size[1] + spacing
+
+func pollMeasure(f) {
+    let gap = f.spacing
+    let attached = pollBlock(f.attached, gap)
+    let description = pollBlock(f.description, gap)
+    let explanation = pollBlock(f.explanation, gap)
+    let heading = f.title[1] + gap + f.type[1] + attached + description + explanation
+    let width = max(f.width, f.title[0], f.type[0], f.description[0] ?? 0, reduce(f.options, 0, (w, option) => max(w, option[0])))
+    let answers = reduce(f.options, ["y": heading + (f.bubbled ? gap : 0), "frames": []], (acc, option) =>
+        ["y": acc.y + option[1], "frames": acc.frames + [["x": 0, "y": acc.y, "w": width, "h": option[1]]]])
+    let height = answers.y + (f.bubbled ? 0 : gap) + pollBlock(f.total, gap)
+        + (f.add ? f.options[0][1] ?? 33 : 0) + (f.deadline ? 16 : 0) + (f.action ? gap + 15 : 0)
+    return ["width": width, "height": height, "answers": answers.frames,
+            "attached": attached, "description": description, "explanation": explanation]
+}
+
+func pollNeedsLine(f) = ["wrap": f.bot || (f.footer > 0 && f.width - (f.width / 2 + f.footer / 2) < f.right + 10)]
+
+func pollPixel(v, scale) = floor(v * scale) / scale
+
+func pollOptionFrames(f) {
+    let m = f.m
+    let left = f.left
+    let x = f.x
+    let y = f.y
+    let name = y + round((f.h - f.nameHeight) / 2)
+    let bar = f.h - m.pollBarHeight
+    let trail = f.w - f.inset
+    let votersRight = trail - (f.hasMedia ? f.mediaSize + f.mediaGap : 0)
+    let stackWidth = f.voters * m.pollVoterStep + 2
+    let countRight = f.voters > 0 ? votersRight - stackWidth - 4 : trail - (f.hasMedia ? f.mediaSize : 0)
+    let percent = [x + left - 42, name + 1, 36, 16]
+    return [
+        "name": [x + left, name], "percent": percent,
+        "media": [x + trail - f.mediaSize, y + pollPixel((f.h - f.mediaSize) / 2, f.scale), f.mediaSize, f.mediaSize],
+        "voters": [x + votersRight - stackWidth, y + pollPixel((f.h - m.pollVoterSize) / 2, f.scale), stackWidth, m.pollVoterSize],
+        "count": f.countSize == nil ? nil : [x + min(left + f.progress, countRight) - f.countSize[0], y + pollPixel((f.h - f.countSize[1]) / 2, f.scale) + 3],
+        "fields": ["bx": x + left, "by": y + f.h - f.border, "bw": trail - left, "bh": f.border,
+                   "tx": x + left, "ty": y + bar, "tw": f.progress, "th": m.pollBarHeight,
+                   "px": x + left - 16, "py": y + pollPixel(bar + m.pollBarHeight / 2 - 6, f.scale),
+                   "qx": percent[0], "qy": percent[1], "sx": x + f.inset, "sy": y + round((f.h - f.selection[1]) / 2),
+                   "sw": f.selection[0], "sh": f.selection[1],
+                   "nx": f.busy ? x + f.inset : nil, "ny": f.busy ? y + round((f.h - 18) / 2) : nil]
+    ]
+}

@@ -1,0 +1,3 @@
+component TintedDivider(ink) {
+    Divider().color(ink)
+}

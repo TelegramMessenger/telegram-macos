@@ -54,14 +54,13 @@ on primary() {
     }
 }
 
-Screen {
-    SectionGap().frame(height: 10)
-    Header(text: l10n("Star.Nft.Sell.Header"))
-    Card {
+FormPage(sections: [
+    ["header": l10n("Star.Nft.Sell.Header"), "footer": l10n("Star.Nft.Sell.Info", str(commission / 10) + "%"), "rows": [["kind": "price", "id": "price"]]]
+]) {
+    slot row(r) {
         HStack(spacing: 0) {
-            Image("icon.messagePriceStar").padding(leading: 14).padding(trailing: -6).accessibility(role: "none")
+            Icon(name: "icon.messagePriceStar").padding(leading: 14).padding(trailing: -6).accessibility(role: "none")
             InputRow(text: $price, id: "price", placeholder: l10n("MessagesPrivacy.Controller.PriceForEachMessage"), limit: 10000)
         }.pixelCenter("round")
     }
-    Footer(text: l10n("Star.Nft.Sell.Info", str(commission / 10) + "%"))
 }

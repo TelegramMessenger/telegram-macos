@@ -1,7 +1,7 @@
-import Foundation
 import Cocoa
 import Metal
-import LoomNative
+import LoomAppKit; import ColorEquality; import FoundationUtils
+import LoomUI
 import MetalEngine
 
 public protocol LiquidGlassShapesSource: AnyObject {
@@ -25,9 +25,8 @@ private func encodeShapeKernel<Parameters>(commandBuffer: MTLCommandBuffer, pipe
         return nil
     }
     encoder.setComputePipelineState(pipelineState)
-    withUnsafeBytes(of: parameters) { bytes in
-        encoder.setBytes(bytes.baseAddress!, length: MemoryLayout<Parameters>.stride, index: 0)
-    }
+    var parameters = parameters
+    encoder.setBytes(&parameters, length: MemoryLayout<Parameters>.stride, index: 0)
     encoder.setBuffer(output, offset: 0, index: 1)
     let threadCount = min(sampleCount, pipelineState.maxTotalThreadsPerThreadgroup)
     encoder.dispatchThreadgroups(MTLSize(width: 3, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: threadCount, height: 1, depth: 1))
@@ -122,14 +121,13 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
     private var multiplyLayer: MetalEngineSubjectLayer?
     private var backdropLayers: LiquidGlassBackdropLayers?
 
-    private let crestBuffer: PooledBuffer
     private let radialBuffer: PooledBuffer
 
     private var colors: (SIMD4<Float>, SIMD4<Float>)
     private var targetColors: (SIMD4<Float>, SIMD4<Float>)
     private var colorTransition: ColorTransition?
 
-    private var displayLink: SharedDisplayLinkDriver.Link?
+    private var displayLink: LoomFrameLink?
     private var lastTimestamp: Double?
 
     private var surfaceReleasePolicy = LiquidGlassSurfaceReleasePolicy(releasesWhenHidden: false)
@@ -138,7 +136,6 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
 
     public init(colors: (NSColor, NSColor)) {
         self.contentLayer = MetalEngineSubjectLayer()
-        self.crestBuffer = MetalEngine.shared.pooledBuffer(spec: BufferSpec(length: 3 * LiquidGlassShapesConstants.crestSampleCount * MemoryLayout<Float>.size))
         self.radialBuffer = MetalEngine.shared.pooledBuffer(spec: BufferSpec(length: 3 * LiquidGlassShapesConstants.radialSampleCount * MemoryLayout<Float>.size))
         self.colors = (liquidGlassColorVector(colors.0), liquidGlassColorVector(colors.1))
         self.targetColors = self.colors
@@ -157,7 +154,6 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
             preconditionFailure()
         }
         self.contentLayer = layer.contentLayer
-        self.crestBuffer = layer.crestBuffer
         self.radialBuffer = layer.radialBuffer
         self.colors = layer.colors
         self.targetColors = layer.targetColors
@@ -246,7 +242,7 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
         if self.isInWindow && ((self.isAnimating && !self.isFlat) || self.colorTransition != nil) {
             if self.displayLink == nil {
                 self.lastTimestamp = nil
-                self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, { [weak self] _ in
+                self.displayLink = LoomScreenFrames.shared.link(maxFps: 0, { [weak self] _ in
                     self?.displayLinkTick()
                 })
             }
@@ -291,8 +287,6 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
             return
         }
         switch shapes {
-        case let .crest(parameters):
-            self.update(context: context, kind: LiquidGlassCrestKind.self, parameters: parameters, sampleBuffer: self.crestBuffer, shapeCenter: SIMD2<Float>(), size: size, source: source)
         case let .radial(parameters, center):
             self.update(context: context, kind: LiquidGlassRadialKind.self, parameters: parameters, sampleBuffer: self.radialBuffer, shapeCenter: center, size: size, source: source)
         }

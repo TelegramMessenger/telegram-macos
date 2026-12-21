@@ -1,0 +1,56 @@
+import "./chat.history.media-format.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state layout = nil
+
+func playerTime(p, fallback) {
+    let offset = p.playing ? max(0, p.now - p.generated) * p.rate : 0
+    return p.generated > 0 && p.duration > 0 ? floor(clamp(p.duration - (p.timestamp + offset), 0, p.duration)) : fallback
+}
+
+func videoAmount(f, transfer) {
+    let progress = transfer.progress ?? 0
+    return f.width < 150 || f.bytes == 0 ? str(floor(audioSingle(progress * 100))) + "%"
+        : audioByteSize(floor(audioSingle(audioSingle(f.bytes) * progress)), true) + " / " + audioByteSize(f.bytes, false)
+}
+
+func videoCaption(f, transfer, player) {
+    let stream = f.streamable && !transfer.grouped
+    let duration = audioClock(floor(f.duration))
+    return transfer.state == "local" ? (f.animated ? "GIF" : audioClock(player == nil ? floor(f.duration) : playerTime(player, floor(f.duration))))
+        : transfer.state == "remote" ? duration + (stream && f.width > 100 ? ", " + audioByteSize(f.bytes, false) : "")
+        : stream && f.width > 150 && !transfer.unsent && !transfer.failed ? duration + ", " + videoAmount(f, transfer) : videoAmount(f, transfer)
+}
+
+on measure(f, transfer, player) {
+    let caption = videoCaption(f, transfer, player)
+    let multiline = f.controls && !f.compact
+    let downloading = transfer.progress != nil
+    let control = !f.controls ? nil : transfer.state == "remote" ? (f.compact ? "compact" : "download")
+        : downloading ? (f.compact ? "cancel" : "ring") : nil
+    let side = f.compact ? 10 : 28
+    let left = control == nil ? 6 : side + 12
+    let right = f.buffering ? 20 : 6
+    layout = ["text": multiline ? replace(caption, ", ", "\n") : caption, "multiline": multiline, "counter": downloading,
+              "limit": max(1, f.width - left - right), "control": control, "progress": control == "ring" ? transfer.progress : 0,
+              "left": left, "right": right, "side": side, "facts": f]
+}
+
+func centered(x, height, side) = [x, round((height - side) / 2), side, side]
+
+on place(m, text, image, scale) {
+    let f = m.facts
+    let width = min(m.left + text[0] + m.right, f.width)
+    let height = m.control != nil && !f.compact ? 36 : text[1] + 6
+    let box = centered(6, height, m.side)
+    let icon = image == nil ? nil : [6 + (m.side - image[0]) / 2, box[1] + (m.side - image[1]) / 2, image[0], image[1]]
+    layout = ["frame": [8, 8, width, height], "radius": f.controls ? 8 : height / 2,
+              "text": [m.left, round((height - text[1]) / 2) + (scale == 2 ? 0.5 : 1)],
+              "icon": icon, "button": image == nil ? nil : box,
+              "ring": m.control == "ring" ? centered(6, height, 24) : nil,
+              "buffer": f.buffering ? centered(width - 17, height, 10) : nil]
+}
+
+Spacer()

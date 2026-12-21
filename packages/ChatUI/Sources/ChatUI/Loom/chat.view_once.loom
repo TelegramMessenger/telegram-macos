@@ -6,27 +6,78 @@ meta modalBackground = "clear"
 meta background = "clear"
 meta header = false
 
-import viewOnce
+import format
+import time
+import messages
+import app
 import ui
 
-state audioVoiceFlags = [true]
-state incoming = false
-state exists = true from viewOnce.exists()
+let waveformWidth = 150
+let voiceTimerSize = 45
+let videoSize = 250
+
+state attachment = ["audioVoiceFlags": [true], "authorized": true] from messages.mediaInfo()
+state waveform = []
+state activity = "white"
+state fill = "accent"
+state bubble = "card"
+state heldDeadline = 0
+
+state exists = true from messages.mediaExists()
+state playback = nil from app.playbackState("media")
 state closing = false
+state remaining = nil
+state timerLength = 0
+state timerDeadline = 0
+state countdown = nil
+state progress = 0
+state lastFrame = 0
+state frame = 0 from time.frame(0, 0, countdown != nil && !closing, true)
+
+func usesVoice() = contains(attachment.audioVoiceFlags, true)
+func incoming() = attachment.incoming && !(attachment.supergroup && attachment.own)
+func waveformRemaining() = max(0, waveformWidth * (1 - progress))
+
+func clockText(seconds) {
+    let text = format.duration(seconds)
+    return text == nil ? "" : (seconds < 600 ? "0" + text : text)
+}
+
+func sparkFade() = map([0, 1, 2, 3, 4, 5, 6, 7, 8], k => color(fill, opacity: (1 - k / 8) * (1 - k / 8)))
+
+func barPeak(peak) = peak * 12 <= 5 ? 0.2 : (min(12, peak * 12) - 2) / 10
 
 on appear() {
-    viewOnce.consume()
+    app.playMedia()
+    messages.consumeMedia()
 }
 
 on change(name) {
     if name == "exists" && !exists {
         emit("finish", nil)
     }
-}
-
-on media(value) {
-    if value == "finished" {
-        emit("finish", nil)
+    if name == "playback" {
+        if playback.phase == "ready" {
+            remaining = playback.duration
+            timerLength = playback.duration
+            timerDeadline = heldDeadline
+        } else if playback.phase == "playing" || playback.phase == "paused" {
+            remaining = playback.duration - playback.current
+            if playback.phase == "paused" {
+                timerLength = playback.duration
+                timerDeadline = playback.time + playback.duration
+                if usesVoice() && playback.duration > 0 {
+                    countdown = playback.duration
+                    lastFrame = frame
+                }
+            }
+        } else if playback.phase == "finished" {
+            emit("finish", nil)
+        }
+    }
+    if name == "frame" && countdown != nil && !closing {
+        progress += max(0, frame - lastFrame) / (1000 * countdown)
+        lastFrame = frame
     }
 }
 
@@ -34,24 +85,57 @@ on close() {
     emit("finish", nil)
 }
 
+on disappear() {
+    app.releaseMedia()
+}
+
 on finish() {
     if !closing {
         closing = true
-        viewOnce.dust()
+        app.dissolveMedia("media", "close")
+        app.releaseMedia()
         ui.done()
     }
 }
 
+component RemainingTime() {
+    InkLabel(text: clockText(remaining), role: .callout, ink: .secondary).lineLimit(1).counter(reversed: true).id("duration")
+}
+
+component VoicePlayback() {
+    let authorized = attachment.authorized
+    ViewOnceVoiceFrame(surface: authorized ? bubble : "clear", hood: authorized ? fill : nil) {
+        if authorized {
+            Media("viewOnce:fire").frame(width: 30, height: 30).offset(x: 15, y: 15).accessibility(role: "none")
+            FireTimer(deadline: timerDeadline, timeout: timerLength, colors: [activity])
+                .lineWidth(2).frame(width: voiceTimerSize, height: voiceTimerSize).offset(x: 7, y: 7).id("voice.ring")
+            RemainingTime().offset(x: 60, y: 34)
+            Particles(birthRate: 180, lifetime: 1.145, lifetimeRange: 0.495, velocity: 41, velocityRange: 1, direction: -15.5, emissionRange: 49.5,
+                      size: 1.5, scale: 0.9333, colors: sparkFade(), shape: "rectangle", x: (1 + waveformRemaining()) / waveformWidth, y: 0.825,
+                      width: 0, height: 0.25, playing: countdown != nil && !closing)
+                .frame(width: waveformWidth, height: 20).offset(x: 60, y: 10).accessibility(role: "none").id("voice.sparks")
+            Waveform(map(waveform, peak => barPeak(peak)), from: 0, to: waveformWidth, progress: waveformRemaining(),
+                color: "clear", outside: "clear", played: fill, bars: ["width": 2, "gap": 2, "min": 2, "max": 10, "radius": 1, "alignment": "bottom"])
+                .frame(width: waveformWidth, height: 20).offset(x: 60, y: 10).accessibility(role: "none").id("voice.waveform")
+        }
+    }
+}
+
+component VideoPlayback() {
+    ZStack(alignment: .bottomLeading) {
+        RoundMedia(name: "viewOnce:video", size: videoSize).clip().id("video.surface")
+        FireTimer(deadline: timerDeadline, timeout: timerLength, colors: ["white"])
+            .lineWidth(4).frame(width: videoSize, height: videoSize).id("video.ring")
+        RemainingTime().offset(x: 8)
+    }.frame(width: videoSize, height: videoSize).id("media")
+}
+
 ZStack {
-    let voice = contains(audioVoiceFlags, true)
-    Media(voice ? "viewOnce:voice" : "viewOnce:video")
-        .frame(width: voice ? 220 : 250, height: voice ? 60 : 250).id("media").onChange { emit("media", newValue) }
+    if usesVoice() { VoicePlayback() } else { VideoPlayback() }
     VStack(spacing: 0) {
         Spacer()
-        Text(l10n(incoming ? "Chat.Voice.Single.DeleteAndClose" : "Chat.Voice.Single.Close"))
-            .font(size: 13, weight: .medium).color(.text).lineLimit(1)
-            .padding(h: 10, v: 10).background("#00000099").cornerRadius(18).pressScale(1.03)
-            .id("close").accessibility(l10n(incoming ? "Chat.Voice.Single.DeleteAndClose" : "Chat.Voice.Single.Close"), role: "button")
-            .onTap { viewOnce.stop() }
+        PillLabel(variant: .overlay, text: l10n(incoming() ? "Chat.Voice.Single.DeleteAndClose" : "Chat.Voice.Single.Close")).pressScale(1.03)
+            .id("close").accessibility(l10n(incoming() ? "Chat.Voice.Single.DeleteAndClose" : "Chat.Voice.Single.Close"), role: "button")
+            .onTap { app.stopMedia() }
     }.padding(bottom: 40).fillWidth().fillHeight()
 }.fillWidth().fillHeight()

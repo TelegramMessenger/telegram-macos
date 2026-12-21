@@ -56,24 +56,9 @@ Open the bottom panel's **Plugin** tab to manage the full plugin project in the 
 - **Tool inputs:** The developer window sends text-only requests to Dictator and executes only allowlisted tool calls locally through `StudioToolGuard`. The guard checks the project ID, tool arguments, control characters, taint and call limits. Telegram's regular assistant path still uses Dictator's `InjectionGuard` for its own tool calls.
 - **Preview isolation:** Draft reads stay inside the project. The editor validates documents before rendering. The editor preview and sandbox stage use fixture data and deny network requests.
 
-## Backend & offline scripted mode
+## Backend
 
 `StudioHostedModel` uses `LocalAgentClient.completeLoomDraft` to call Dictator's tool-free completion endpoint. The model returns JSON with one draft operation or a final reply. The app validates each operation, applies draft edits locally and streams their diffs in the editor. Live mode requires a Dictator build that supports `/v1/loom/draft`.
-
-For tests and offline demos, `StudioScriptedModel` accepts Swift steps or a JSON script:
-
-```json
-{
-  "turns": [
-    [
-      { "plan": ["Start from the panel starter", "Make the title blue"] },
-      { "say": "Starting a panel." },
-      { "call": "addon_new", "args": { "kind": "panel", "name": "Unread" } },
-      { "write": "documents/main.loom", "replace": [".id(\"title\")", ".color(.blue).id(\"title\")"] }
-    ]
-  ]
-}
-```
 
 ## Architecture
 
@@ -90,14 +75,12 @@ For tests and offline demos, `StudioScriptedModel` accepts Swift steps or a JSON
 | Panel, bubble & stage Loom documents (`StudioPanelDocuments` loads them) | `packages/AssistantStudio/Sources/AssistantStudio/Loom/studio.plugin.panel.loom`, `studio.bubble.loom`, `studio.stage.loom`; loader `StudioPanelDocuments.swift` |
 | Plugin panel (`StudioPluginPanel`), standalone assistant bubble (`StudioFloatingBubble`), shared Loom host (`StudioLoomScreen`) & editor workbench | `packages/AssistantStudio/Sources/AssistantStudio/StudioPluginPanel.swift`, `StudioFloatingBubble.swift`, `StudioLoomScreen.swift`, `StudioWorkbench.swift` |
 | Sandboxed extension-point stage (`StudioStage`, `StudioStageWindow`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioStage.swift` |
-| Standalone lab & headless captures (`StudioDeveloperLab`, `assistant-lab`) | `packages/AssistantStudio/Sources/AssistantStudioLab/StudioDeveloperLab.swift` |
 | App Debug wiring (⌘⌥L, Demo, Editor button, `LocalAgentClient`) | `Telegram-Mac/packages-integration/hooks/LoomDebugPreview.swift`, `LoomPluginsInstall.swift` |
 
 ## Verification
 
 ```sh
 swift test --package-path packages/LoomPlugins -j 4 -Xswiftc -num-threads -Xswiftc 4 --filter PluginArchiveTests
-../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter "EditorAssistantSupportTests|LoomEditorTests"
+swift test --package-path packages/Loom --filter "EditorAssistantSupportTests|LoomEditorTests"
 swift test --package-path packages/AssistantStudio -j 4 -Xswiftc -num-threads -Xswiftc 4
-swift run --package-path packages/AssistantStudio -j 4 -Xswiftc -num-threads -Xswiftc 4 assistant-lab --shot /tmp/assistant-shots
 ```

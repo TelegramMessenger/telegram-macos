@@ -1,0 +1,72 @@
+meta presentation = "modal"
+meta header = false
+meta button = "Community.MessageGroupOwner"
+meta buttonState = "button"
+meta cancelButton = "Modal.Cancel"
+meta cancelButtonState = "canMessage"
+meta buttonLayout = "glass"
+meta width = 340
+meta height = 400
+
+import ui
+
+state canMessage = false
+state chat = nil
+state memberCount = nil
+state requestedById = nil
+state button = []
+state finished = false
+
+func userTitle(user) {
+    let separator = user.firstName != nil && user.lastName != nil ? " " : ""
+    let name = (user.firstName ?? "") + separator + (user.lastName ?? "")
+    let fallback = user.phone ?? ""
+    let title = name == "" ? fallback : name
+    let deleted = user.firstName == nil && user.lastName == nil
+    return user.anonymous ? l10n("ChatList.AuthorHidden") : deleted ? l10n("Peer.DeletedUser") : title == "" ? " " : title
+}
+
+func displayTitle(peer) {
+    let title = peer.title ?? ""
+    return peer == nil ? l10n("Community.Group") : peer.user != nil ? userTitle(peer.user) : peer.syntheticTitle ?? (title == "" ? " " : title)
+}
+
+on appear() {
+    if requestedById == nil { button = ["title": "Modal.Cancel"] }
+}
+
+on primary() {
+    if !finished {
+        finished = true
+        if requestedById != nil { ui.done(requestedById) } else { ui.done() }
+    }
+}
+
+on cancel() {
+    if !finished {
+        finished = true
+        ui.done()
+    }
+}
+
+func subtitle() = (memberCount ?? 0) > 0 ? l10n("Community.Members_other", memberCount ?? 0) : ""
+
+InfoSheet(blocks: [
+    ["kind": "header", "gap": sectionGap],
+    ["kind": "text", "id": "notice", "text": l10n("Community.InviteOnlyInfo"), "font": "caption", "color": "secondary", "top": 3, "bottom": 3]
+]) {
+    slot custom(b) {
+        let title = displayTitle(chat)
+        VStack(spacing: 0, alignment: .center) {
+            if chat != nil {
+                Avatar(image: "peer:" + chat.id + ":letters:24", size: 80).accessibility(role: "none")
+            } else {
+                Spacer().frame(width: 80, height: 80)
+            }
+            Spacer().frame(height: 14)
+            if title != "" { Label(text: title, role: .heading).textAlign(.center) }
+            Spacer().frame(height: 6)
+            if subtitle() != "" { Label(subtitle(), role: "secondary").textAlign(.center) }
+        }.pixelCenter("round").padding(h: 30, top: 20, bottom: 8).fillWidth().accessibility(title, role: "group", value: subtitle()).id("header")
+    }
+}

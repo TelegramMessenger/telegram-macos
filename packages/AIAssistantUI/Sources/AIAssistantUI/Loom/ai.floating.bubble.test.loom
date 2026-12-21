@@ -1,0 +1,74 @@
+test "the assistant bubble updates its indicators from the record" {
+    set(bubble: [
+        "busyHold": false, "deform": false, "duck": false, "eagerness": 0,
+        "faceInputs": ["animated": true, "busy": false, "duck": false, "eagerness": 0, "finishing": false, "hasAvatar": false, "hasBusyIndicator": false],
+        "live": false, "ringInputs": ["busy": false, "duck": false, "hasBusyIndicator": false, "live": false],
+        "selected": 0, "unread": 0,
+    ])
+    expect(!element("ring").exists && !element("unread").exists && !element("selected").exists)
+    set(bubble: [
+        "busyHold": true, "deform": false, "duck": true, "eagerness": 119,
+        "faceInputs": ["animated": false, "busy": true, "duck": true, "eagerness": 2, "finishing": false, "hasAvatar": false, "hasBusyIndicator": true],
+        "live": true, "ringInputs": ["busy": true, "duck": true, "hasBusyIndicator": false, "live": true],
+        "selected": 1, "unread": 14,
+    ])
+    expect(element("ring").exists)
+    expect(element("unreadText").text == "14" && element("selectedText").text == "1")
+}
+
+test "a turning, dimmed duck keeps its frame and frost" {
+    set(bubble: [
+        "busyHold": false, "deform": false, "duck": true, "eagerness": 0,
+        "faceInputs": ["animated": false, "busy": false, "duck": true, "eagerness": 0, "finishing": false, "hasAvatar": false, "hasBusyIndicator": false],
+        "live": false, "ringInputs": ["busy": false, "duck": true, "hasBusyIndicator": false, "live": false],
+        "selected": 0, "unread": 0,
+        "duckDimmed": true, "duckMirrored": true, "duckTurn": ["count": 1, "to": -1],
+    ])
+    expect(element("duck").frame.width == 121 && element("duckDim").frame.width == 121 && element("frost").exists)
+    set(bubble: [
+        "busyHold": false, "deform": false, "duck": true, "eagerness": 0,
+        "faceInputs": ["animated": false, "busy": false, "duck": true, "eagerness": 0, "finishing": false, "hasAvatar": false, "hasBusyIndicator": false],
+        "live": false, "ringInputs": ["busy": false, "duck": true, "hasBusyIndicator": false, "live": false],
+        "selected": 0, "unread": 0,
+        "duckDimmed": false, "duckMirrored": false, "duckTurn": ["count": 2, "to": 1],
+    ])
+    expect(element("duck").frame.x == element("frost").frame.x && element("duck").frame.y == element("frost").frame.y)
+}
+
+test "the frost material shows only with a mask" {
+    expect(!element("frostMaterial").exists)
+    set(bubble: [
+        "busyHold": false, "deform": false, "duck": true, "eagerness": 0,
+        "faceInputs": ["animated": false, "busy": false, "duck": true, "eagerness": 0, "finishing": false, "hasAvatar": false, "hasBusyIndicator": false],
+        "live": false, "ringInputs": ["busy": false, "duck": true, "hasBusyIndicator": false, "live": false],
+        "selected": 0, "unread": 0,
+        "duckDimmed": false, "duckMirrored": false, "duckTurn": ["count": 0, "to": 1], "frost": "duck-frost:duck-blue-rest@121.0x121.0",
+    ])
+    expect(element("frostMaterial").frame.width == 121 && element("frostMaterial").frame.height == 121)
+    expect(element("frostMaterial").frame.x == element("duck").frame.x && element("frostMaterial").frame.y == element("duck").frame.y)
+}
+
+test "each busy indicator gets its own slot and none shows without one" {
+    set(bubble: [
+        "busyHold": false, "busySlot": 0, "deform": false, "duck": false, "eagerness": 0,
+        "faceInputs": ["animated": true, "busy": true, "duck": false, "eagerness": 0, "finishing": false, "hasAvatar": false, "hasBusyIndicator": true],
+        "live": false, "ringInputs": ["busy": true, "duck": false, "hasBusyIndicator": true, "live": false],
+        "selected": 0, "unread": 0,
+    ])
+    expect(!element("busy-0").exists)
+    set(bubble: [
+        "busyHold": false, "busySlot": 2, "deform": false, "duck": false, "eagerness": 0,
+        "faceInputs": ["animated": true, "busy": true, "duck": false, "eagerness": 0, "finishing": false, "hasAvatar": false, "hasBusyIndicator": true],
+        "live": false, "ringInputs": ["busy": true, "duck": false, "hasBusyIndicator": true, "live": false],
+        "selected": 0, "unread": 0,
+    ])
+    expect(element("busy-2").exists)
+    expect(element("busy-2").frame.width == 48)
+    set(bubble: [
+        "busyHold": true, "busySlot": 3, "deform": false, "duck": false, "eagerness": 0,
+        "faceInputs": ["animated": true, "busy": false, "duck": false, "eagerness": 0, "finishing": false, "hasAvatar": true, "hasBusyIndicator": false],
+        "live": false, "ringInputs": ["busy": false, "duck": false, "hasBusyIndicator": false, "live": false],
+        "selected": 0, "unread": 0,
+    ])
+    expect(element("busy-3").exists && !element("busy-2").exists)
+}

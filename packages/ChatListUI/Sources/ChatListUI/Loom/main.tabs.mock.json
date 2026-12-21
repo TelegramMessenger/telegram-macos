@@ -1,0 +1,5 @@
+{
+  "width": 350, "height": 660,
+  "state": {"width": 350, "height": 660, "chrome": true, "pages": ["chats"]},
+  "scenarios": {"switching": {"state": {"pages": ["chats", "news"]}}}
+}

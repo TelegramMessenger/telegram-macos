@@ -1,149 +1,147 @@
-import entertainmentPanel
+import navigate
+import ui
+import previewSize from "./sticker-preview-size.loom"
+import rules from "./entertainment.panel.rules.loom"
 
 meta background = "clear"
 meta acceptsFocus = false
+meta autoFocus = false
+meta ready = "pageReady"
+meta readyWithoutTimeout = true
 
-state data = ["tabs": ["emoji", "stickers", "gifs"], "edge": true, "backing": nil, "overrideDark": nil, "dark": false] from entertainmentPanel.state()
-state shell = ["floating": true, "liquidGlass": true, "blurEnabled": true, "liteBlur": false] from entertainmentPanel.shell()
-state premium = nil from entertainmentPanel.premium()
+state pageReady = false
+
+state data = ["tabs": ["emoji", "stickers", "gifs"], "backing": nil, "overrideDark": nil, "dark": false]
+state shell = ["floating": true, "liquidGlass": true, "blurEnabled": true, "liteBlur": false]
+state premium = nil
 state page = 0
 state swipe = nil
 state picked = false
 
+on nextTab() {
+    if count(data.tabs) > 1 {
+        emit("show", data.tabs[(page + 1) % count(data.tabs)])
+    }
+}
+
+on appear() {
+    emit("attach")
+    emit("sectionChrome", shell.floating)
+}
+on willAppear() { emit("showPages") }
+on appeared() { emit("activate") }
+on reappear() { emit("activate") }
+on willDisappear() { emit("hidePages") }
+on disappear() {
+    if premium != nil { emit("closePremium") }
+    emit("deactivate")
+}
+on key(name) {
+    if name == "escape" && premium != nil {
+        emit("closePremium")
+    } else {
+        ui.pass()
+    }
+}
+
+on change(name) {
+    if name == "shell" { emit("sectionChrome", shell.floating) }
+}
+
 on pick(index) {
     page = index
     swipe = index
-    entertainmentPanel.selected(index)
+    emit("selected", index)
+}
+
+on tabChange(index) {
+    picked = true
+    if index == page {
+        emit("scrollUp", data.tabs[page])
+    } else if data.tabs[index] != nil {
+        emit("show", data.tabs[index])
+    }
+}
+
+on tabTap() {
+    if !picked {
+        emit("scrollUp", data.tabs[page])
+    }
+    picked = false
 }
 
 func title(tab) = tab == "emoji" ? l10n("Entertainment.Emoji.New") : (tab == "stickers" ? l10n("Entertainment.Stickers.New") : l10n("Entertainment.GIF.New"))
-func material() = !shell.floating ? "off" : shell.liteBlur ? "plain" : shell.liquidGlass ? "glass" : shell.blurEnabled ? "menu" : "plain"
+func material() = rules.material(shell)
 func radius() = shell.floating ? 18 : 0
 func appearance() = data.overrideDark == nil ? "" : data.overrideDark ? "dark" : "light"
 func hexByte(channel) = padStart(hex(clamp(round(channel * 255), 0, 255)), 2, "0")
 func backingHex() = data.backing == nil ? "#ffffff" : "#" + hexByte(data.backing.red) + hexByte(data.backing.green) + hexByte(data.backing.blue)
-func rimColor() = data.dark ? "#ffffff1a" : "#ffffff80"
-
-func fitted(size, width, height) {
-    let scale = min(width / max(1, size.width), height / max(1, size.height))
-    return ["width": floor(size.width * scale), "height": floor(size.height * scale)]
-}
 
 func stickerSize(card) {
     let side = min(200, card.width / 2.2)
-    return card.stickerDimensions == nil ? ["width": side, "height": side] : fitted(card.stickerDimensions, side, side)
-}
-
-func effectSize(card, sticker) = card.effectDimensions == nil
-    ? ["width": 0, "height": 0]
-    : fitted(card.effectDimensions, sticker.width * 1.5, sticker.height * 1.5)
-
-component GlassShell() {
-    ZStack {
-        Rect().fillWidth().fillHeight().glass(radius: 18, tintAlpha: 0, appearance: appearance(), shadow: false, border: false).id("glass")
-        Rect().fillWidth().fillHeight().background(color(backingHex(), opacity: 0.6)).cornerRadius(18, curve: "continuous").id("veil")
-    }.fillWidth().fillHeight()
-}
-
-component MenuShell() {
-    Rect().fillWidth().fillHeight().backdrop(material: "menu", tint: color(backingHex(), opacity: 0.6), appearance: appearance()).cornerRadius(18, curve: "continuous").id("menu")
-}
-
-component PlainShell() {
-    Rect().fillWidth().fillHeight().glass(radius: 18, tint: color(backingHex(), opacity: 0.55), appearance: appearance(), shadow: false, border: true, forceBlur: true).id("plain")
-}
-
-component Rims() {
-    Rect().fillWidth().fillHeight().cornerRadius(18, curve: "continuous").border(rimColor(), 1).hitThrough().accessibility(role: "none").aboveNatives().id("rim")
-}
-
-component Tabs() {
-    let backing = backingHex()
-    ZStack {
-        if data.edge {
-            Rect().fillWidth().fillHeight()
-                .gradient(colors: [color(backing, opacity: 0), color(backing, opacity: 0.6), color(backing, opacity: 0.6)], angle: 90, stops: [0, 0.7, 1])
-                .cornerRadius(radius(), curve: "continuous")
-                .accessibility(role: "none").hitThrough().id("edge")
-        }
-        HStack(spacing: 0) {
-            Segments(titles: data.tabs.map(t => ["id": t, "title": title(t)]), selected: page, position: swipe ?? page, overlapping: true)
-                .glass(appearance: appearance())
-                .blocksPaging()
-                .id("tabs")
-                .onChange {
-                    picked = true
-                    if newValue == page {
-                        entertainmentPanel.scrollUp(data.tabs[page])
-                    } else if data.tabs[newValue] != nil {
-                        entertainmentPanel.show(data.tabs[newValue])
-                    }
-                }
-                .onTap {
-                    if !picked {
-                        entertainmentPanel.scrollUp(data.tabs[page])
-                    }
-                    picked = false
-                }
-        }.accessibility(l10n("VoiceOver.Entertainment.Tabs"), role: "tabGroup")
-    }.fillWidth().frame(height: 56).aboveNatives().id("strip")
+    return card.stickerDimensions == nil ? ["width": side, "height": side] : previewSize.fit(card.stickerDimensions, side, side)
 }
 
 component PremiumPreview(card) {
     let sticker = stickerSize(card)
-    let effect = effectSize(card, sticker)
+    let effect = previewSize.effect(card.effectDimensions, sticker)
     ZStack(alignment: .topLeading) {
-        Rect().backdrop(material: card.dark ? "dark" : "light").fillWidth().fillHeight().cornerRadius(radius(), curve: "continuous").onTap {}.accessibility(role: "none").id("premiumMaterial")
-        ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
-            .glass(radius: 18).margin(leading: 12, top: 10).id("dismissPremium")
-            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { entertainmentPanel.closePremium() }
+        PickerBackdrop(material: card.dark ? "dark" : "light", radius: radius()).fillWidth().fillHeight().onTap {}.accessibility(role: "none").id("premiumMaterial")
+        SheetIconButton(image: "icon.glassClose").margin(leading: 12, top: 10).id("dismissPremium")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("closePremium") }
         VStack(spacing: 0) {
             ZStack {
-                Media(card.sticker).frame(width: sticker.width, height: sticker.height).id("premiumSticker")
+                Media(card.sticker).frame(width: sticker.width, height: sticker.height).clip().scale(x: -1, y: 1).id("premiumSticker")
                 if effect.height > 0 {
-                    Media(card.effect).frame(width: effect.width, height: effect.height)
+                    Media(card.effect).frame(width: effect.width, height: effect.height).clip().scale(x: -1, y: 1)
                         .offset(x: (effect.width - sticker.width) / 2 - 15, y: -1).id("premiumEffect")
                 }
             }.frame(height: max(effect.height, sticker.height)).pixelCenter()
             Spacer()
-            Text(l10n("Stickers.Preview.Premium")).font(size: 13).color(.secondary).textAlign(.center)
+            Label(l10n("Stickers.Preview.Premium"), role: "secondary").textAlign(.center)
                 .padding(h: pageInset, bottom: 10)
-            ZStack {
-                Rect().fillWidth().fillHeight().gradient(type: "shimmer", colors: ["clear", "#ffffff4d"], static: true).accessibility(role: "none")
+            PickerPremiumFill(shimmer: true) {
                 HStack(spacing: 10) {
-                    Text(l10n("Stickers.Premium.Unlock")).font(size: 13, weight: .medium).color(.white)
-                    Media("lottie:premium_unlock:tint").frame(width: 24, height: 24).color(.white).accessibility(role: "none")
+                    Label(text: l10n("Stickers.Premium.Unlock"), role: .headline, tone: .onColor)
+                    TintedMedia(name: "lottie:premium_unlock:tint", ink: "white").frame(width: 24, height: 24).accessibility(role: "none")
                 }.padding(h: pageInset).frame(height: 40)
-            }.frame(height: 40).cornerRadius(20).clip()
-                .gradient(colors: ["#6b93ff", "#976fff", "#e46ace"], angle: 0)
+            }.frame(height: 40)
                 .pressScale(1.03).accessibility(l10n("Stickers.Premium.Unlock"), role: "button")
-                .id("unlockPremium").onTap { entertainmentPanel.premiumBoarding() }
+                .id("unlockPremium").onTap {
+                    navigate.premium("premiumStickers")
+                    emit("closePremium")
+                }
         }.padding(top: 50, bottom: 20).fillWidth().fillHeight()
     }.fillWidth().fillHeight().aboveNatives().swallowsScroll().transition("fade").animation(duration: 0.2, curve: "easeOut").id("premium")
 }
 
 ZStack(alignment: .bottom) {
     let material = material()
-    if material == "glass" { GlassShell() }
-    if material == "menu" { MenuShell() }
-    if material == "plain" { PlainShell() }
-    ZStack {
-        Pager(selection: page) {
-            for tab in slice(data.tabs, 0, 3) key tab {
-                Media("entertainment.page:" + tab).fillWidth().fillHeight().id("page." + tab)
-            }
-        }.fillWidth().fillHeight().id("sections").disabled(premium != nil)
-            .onChange {
-                page = newValue
-                swipe = newValue
-                entertainmentPanel.selected(newValue)
-            }
-            .onPage {
-                swipe = position
-                entertainmentPanel.paging(position, animated)
-            }
-    }.fillWidth().fillHeight().cornerRadius(material == "glass" ? 18 : 0, curve: "continuous").clip().id("sectionsClip")
-    if material == "menu" { Rims() }
-    Tabs()
+    PickerShell(material: material, backing: backingHex(), appearance: appearance())
+    PickerTabsDock {
+        slot pages {
+            PickerPages(material: material) {
+                Pager(selection: page) {
+                    for tab in slice(data.tabs, 0, 3) key tab {
+                        Media("entertainment.page:" + tab).fillWidth().fillHeight().id("page." + tab)
+                    }
+                }.fillWidth().fillHeight().id("sections").disabled(premium != nil)
+                    .onChange {
+                        page = newValue
+                        swipe = newValue
+                        emit("selected", newValue)
+                    }
+                    .onPage {
+                        swipe = position
+                        emit("paging", position, animated)
+                    }
+            }.fillWidth().fillHeight().id("sectionsClip")
+            PickerRim(material: material, dark: data.dark)
+        }
+        slot tabs {
+            PickerTabStrip(tabs: data.tabs.map(t => ["id": t, "title": title(t)]), selected: page, position: swipe ?? page,
+                floating: shell.floating, backing: backingHex(), appearance: appearance(), label: l10n("VoiceOver.Entertainment.Tabs"), height: rules.tabsHeight())
+        }
+    }
     if premium != nil { PremiumPreview(card: premium) }
 }.fillWidth().fillHeight()

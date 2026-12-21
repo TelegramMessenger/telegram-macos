@@ -55,8 +55,9 @@ class GeneratorGoldenTests(unittest.TestCase):
         self.assertIn("return .progressive", declaration)
         self.assertIn("return .once", declaration)
         generated_host = host([prog, once])
-        self.assertNotIn("once: true", generated_host.split("case .messagesSearchOnce:")[0])
-        self.assertIn("once: true", generated_host.split("case .messagesSearchOnce:")[1])
+        self.assertIn("once: source.delivery == .once", generated_host)
+        self.assertIn("case .messagesSearchProg: return bind(", generated_host)
+        self.assertIn("case .messagesSearchOnce: return bind(", generated_host)
         data = json.loads(manifest([prog, once]))["functions"]
         self.assertEqual(data[0]["delivery"], "progressive")
         self.assertFalse(data[0]["live"])
@@ -131,7 +132,7 @@ class WriteGeneratorTests(unittest.TestCase):
         self.assertIn('return .init(rawValue: "contacts.write")', declaration)
         self.assertIn('"Move {chat} to the archive"', declaration)
         generated_host = write_host(self.bound)
-        self.assertIn("import LoomTelegramEngineReads", generated_host)
+        self.assertNotIn("import LoomTelegramEngineReads", generated_host)
         archive = generated_host.split("case .archiveChat:", 1)[1].split("case .", 1)[0]
         self.assertIn("guard let peerId = arguments.peerId(0).map(peerID) else {", archive)
         self.assertIn("engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .archive)", archive)

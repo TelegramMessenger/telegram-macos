@@ -1,0 +1,101 @@
+test "short address boundaries and fallback message preview items" {
+    set(data: [
+        "ready": true, "kind": "operation", "inputOpen": true, "processing": false,
+        "messages": [
+            ["id": "m0", "destination": "", "rawDestination": "", "amountNanograms": "1000000000", "payloadKind": "empty"],
+            ["id": "m1", "destination": "12345678", "rawDestination": "12345678", "amountNanograms": "2000000000", "payloadKind": "comment", "payload": "  Hello  "],
+            ["id": "m2", "destination": "123456789", "rawDestination": "123456789", "amountNanograms": "3000000000", "payloadKind": "raw", "payload": "BOC"],
+            ["id": "m3", "destination": "EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG", "rawDestination": "EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG", "amountNanograms": "4000000000", "payloadKind": "empty"]
+        ],
+        "actions": []
+    ])
+    expect(element("message_0.subtitle").text == "to ")
+    expect(element("message_1.subtitle").text == "to 12345678")
+    expect(element("message_2.subtitle").text == "to 1234...6789")
+    expect(element("message_3.subtitle").text == "to EQBv...ggGG")
+    expect(element("preview_m1.title").text == "12345678")
+    expect(element("preview_m1.subtitle").text == "Withdrawal")
+    expect(element("preview_m1.comment").text == "Hello")
+    expect(element("preview_m2.title").text == "Call Contract")
+    expect(!element("preview_m2.subtitle").exists)
+    expect(element("preview_m3.title").text == "EQBv...ggGG")
+    expect(element("preview_m3.amount").text == "−4 Grams")
+}
+
+test "action preview items match base Swift rows across kinds, directions, addresses and failures" {
+    set(data: [
+        "ready": true, "kind": "operation", "inputOpen": true, "processing": false,
+        "walletAddress": "UQWALLET0000000000000000000000000000000000000000",
+        "messages": [
+            ["id": "m0", "destination": "EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG", "rawDestination": "EQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG", "amountNanograms": "1000000000", "payloadKind": "empty"]
+        ],
+        "actions": [
+            ["id": "out_ok", "kind": "ton_transfer", "source": "UQWALLET0000000000000000000000000000000000000000", "destination": "UQAREREREREREREREREREREREREREREREREREREREREREbvW", "amountNanograms": "1000000000", "comment": " Thanks ", "succeeded": true],
+            ["id": "out_fail_fb", "kind": "ton_transfer", "source": "UQWALLET0000000000000000000000000000000000000000", "amountNanograms": "1000000000", "succeeded": false],
+            ["id": "in_ok", "kind": "ton_transfer", "source": "UQAREREREREREREREREREREREREREREREREREREREREREbvW", "destination": "UQWALLET0000000000000000000000000000000000000000", "amountNanograms": "2000000000", "succeeded": true],
+            ["id": "in_no_addr", "kind": "ton_transfer", "destination": "UQWALLET0000000000000000000000000000000000000000", "amountNanograms": "2000000000", "succeeded": false],
+            ["id": "none_addr_fail", "kind": "ton_transfer", "destination": "UQAREREREREREREREREREREREREREREREREREREREREREbvW", "succeeded": false],
+            ["id": "none_noaddr_fail", "kind": "ton_transfer", "succeeded": false],
+            ["id": "call_ok", "kind": "call_contract", "succeeded": true],
+            ["id": "call_fail", "kind": "call_contract", "succeeded": false],
+            ["id": "deploy1", "kind": "contract_deploy", "succeeded": true],
+            ["id": "deploy2", "kind": "deploy_contract", "succeeded": false],
+            ["id": "excess", "kind": "excess", "succeeded": true],
+            ["id": "unk", "kind": "something_else", "succeeded": false]
+        ]
+    ])
+    expect(element("preview_out_ok.title").text == "UQAR...EbvW")
+    expect(element("preview_out_ok.subtitle").text == "Withdrawal")
+    expect(element("preview_out_ok.amount").text == "−1 Gram")
+    expect(element("preview_out_ok.comment").text == "Thanks")
+    expect(element("preview_out_fail_fb.title").text == "EQBv...ggGG")
+    expect(element("preview_out_fail_fb.subtitle").text == "Withdrawal · Failed")
+    expect(element("preview_in_ok.title").text == "UQAR...EbvW")
+    expect(element("preview_in_ok.subtitle").text == "Deposit")
+    expect(element("preview_in_ok.amount").text == "+2 Grams")
+    expect(element("preview_in_no_addr.title").text == "Transfer")
+    expect(element("preview_in_no_addr.subtitle").text == "Deposit · Failed")
+    expect(element("preview_none_addr_fail.title").text == "Transfer")
+    expect(element("preview_none_addr_fail.subtitle").text == "UQAR...EbvW · Failed")
+    expect(element("preview_none_noaddr_fail.title").text == "Transfer")
+    expect(element("preview_none_noaddr_fail.subtitle").text == "Failed")
+    expect(element("preview_call_ok.title").text == "Call Contract")
+    expect(!element("preview_call_ok.subtitle").exists)
+    expect(element("preview_call_fail.title").text == "Call Contract")
+    expect(element("preview_call_fail.subtitle").text == "Failed")
+    expect(element("preview_deploy1.title").text == "Deploy Contract")
+    expect(!element("preview_deploy1.subtitle").exists)
+    expect(element("preview_deploy2.title").text == "Deploy Contract")
+    expect(element("preview_deploy2.subtitle").text == "Failed")
+    expect(element("preview_excess.title").text == "Excess")
+    expect(!element("preview_excess.subtitle").exists)
+    expect(element("preview_unk.title").text == "Unknown Operation")
+    expect(element("preview_unk.subtitle").text == "Failed")
+}
+
+test "formats exact nanograms and preserves the ungrouped overflow amount" {
+    set(data: ["decimalSeparator": ",", "groupingSeparator": " "])
+    expect(formattedConnectAmount("0", data, true) == "0 Grams")
+    expect(formattedConnectAmount("1", data, false) == "0,000000001 Grams")
+    expect(formattedConnectAmount("1000000000", data, true) == "1 Gram")
+    expect(formattedConnectAmount("1234567000000000", data, false) == "1 234 567 Grams")
+    expect(formattedConnectAmount("9223372036854775807", data, false) == "9 223 372 036,854775807 Grams")
+    expect(formattedConnectAmount("9223372036854775808", data, false) == "9223372036,854775808")
+    expect(formattedConnectAmount("9223372036854775808", data, true) == "9223372036,854775808 Grams")
+    expect(formattedConnectAmount("10000000000000000000", data, false) == "10000000000")
+    expect(formattedConnectAmount("all", data, true) == "All Balance")
+}
+
+test "the preview header always shows the app icon" {
+    set(data: ["ready": true, "kind": "operation", "domain": "a.org", "iconLoaded": true, "iconVersion": 4, "applicationName": "App", "messages": []])
+    handle("change", args: ["data"])
+    expect(state("headerIcon").image == "walletTC:appIcon:4")
+    expect(state("domain") == "a.org")
+}
+
+test "only a TON transfer with a numeric value gets an action amount" {
+    expect(connectActionAmount(["kind": "ton_transfer", "amountNanograms": "0012"]) == "12")
+    expect(connectActionAmount(["kind": "ton_transfer", "amountNanograms": "all"]) == nil)
+    expect(connectActionAmount(["kind": "ton_transfer", "amountNanograms": "1.0"]) == nil)
+    expect(connectActionAmount(["kind": "contract", "amountNanograms": "12"]) == nil)
+}

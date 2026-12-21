@@ -1,0 +1,266 @@
+meta sensitive = true
+
+import "./chat.history.media-layout.loom"
+import "./chat.history.poll-layout.loom"
+import "./chat.history.text-layout.loom"
+
+state plan = nil
+state statusBuiltIn = ["statusGap": 2, "statusIconGap": 2, "statusViewsGap": 0, "statusIconRise": 0,
+    "visibilityIcon": 18, "visibilityInset": 5, "visibilityGap": 1, "visibilityHeight": 20,
+    "visibilityBottom": 10, "visibilityFont": 12, "visibilityWeight": 500]
+
+func statusMetrics(f) = f.m ?? statusBuiltIn
+
+func statusInk(f) = f.overlay ? (f.media ? "white" : "serviceText")
+    : f.list ? "grayText" : f.incoming ? "grayTextBubble_incoming" : "grayTextBubble_outgoing"
+
+func statusMark(f, step) = f.overlay ? (f.media ? "chatReadMarkOverlayBubble" + step : "chatReadMarkServiceOverlayBubble" + step)
+    : f.list ? "chatReadMarkOutBubble" + step : "chatReadMarkInBubble" + step + "_outgoing"
+
+func statusViewsIcon(f) = f.overlay ? (f.media ? "chatChannelViewsOverlayBubble" : "chatChannelViewsOverlayServiceBubble")
+    : f.list ? "chatChannelViewsOutBubble" : f.incoming ? "chatChannelViewsInBubble_incoming" : "chatChannelViewsInBubble_outgoing"
+
+func statusStakeIcon(f) = f.overlay ? (f.media ? "chatDiceStakeOverlayBubble" : "chatDiceStakeOverlayServiceBubble")
+    : f.list ? "chatDiceStakeOutBubble" : f.incoming ? "chatDiceStakeInBubble_incoming" : "chatDiceStakeInBubble_outgoing"
+
+func statusClock(f, part) = f.overlay ? (f.media ? "chatSendingOverlay" + part : "chatSendingServiceOverlay" + part)
+    : f.list ? "chatSendingOut" + part : "chatSendingIn" + part + (f.incoming ? "_incoming" : "_outgoing")
+
+func statusLook(f) {
+    let ink = statusInk(f)
+    return ["font": f.list ? "short" : "meta", "ink": ink, "stateIcon": statusMark(f, "1"), "readIcon": statusMark(f, "2"),
+            "pinIcon": f.overlay ? "chat_pinned_message_overlay_bubble" : f.list ? "chat_pinned_message"
+                : f.incoming ? "chat_pinned_message_bubble_incoming" : "chat_pinned_message_bubble_outgoing",
+            "clockFace": statusClock(f, "Frame"), "clockHour": statusClock(f, "Hour"), "clockMinute": statusClock(f, "Min"),
+            "failedIcon": "sentFailed", "viewsIcon": statusViewsIcon(f), "stakeIcon": statusStakeIcon(f), "paidFont": f.list ? "short" : "small",
+            "paidInk": ink, "paidTint": f.overlay ? ink : f.list ? "grayIcon" : nil,
+            "paidIcon": f.overlay || f.list ? nil : f.incoming ? "chatPaidMessageInBubble_incoming" : "chatPaidMessageInBubble_outgoing"]
+}
+
+func statusSignature(name) = name == nil ? nil : count(name) > 13 ? substring(name, 0, 10) + "..." : name
+
+func commentsOverlayLook(f) = ["count": f.count > 0 ? formatCompactNumber(f.count) : nil, "font": "commentsCount",
+    "ink": f.wallpaper ? "serviceText" : "accent", "icon": f.wallpaper ? "chat_comments_overlay" : "channel_comments_overlay"]
+
+func channelLabels(f) = [...statusLook(f), "count": formatCompactNumber(max(1, f.count ?? 0)), "signature": statusSignature(f.signature)]
+
+func listStampLabels(f) {
+    let hasBot = !f.scheduledMode && f.inlineBot != nil
+    let prefix = hasBot ? (f.inlineTitle ?? f.inlineBot) + ", " : ""
+    let sent = !f.incoming && !f.sending && !f.failed && !f.log
+    let read = sent && !f.scheduledMessage && (f.read || (f.bot && !f.support))
+    return [...statusLook(["list": true]), "date": prefix + f.date, "sent": sent, "read": read]
+}
+
+func listStampPart(size, start, gap, height) = size == nil ? nil : [
+    "x": start + gap, "y": round((height - size[1]) / 2), "w": size[0], "h": size[1]
+]
+
+func listStampEnd(part) = part.x + part.w
+
+func listStampLater(first, second) =
+    second == nil || (first != nil && listStampEnd(first) >= listStampEnd(second)) ? first : second
+
+func listStampReflect(part, pair) = [...part, "x": pair - listStampEnd(part)]
+
+func stampParts(f, leading, dateFirst) {
+    let gap = statusMetrics(f).statusGap
+    let effect = f.effect ? ["x": gap, "y": round((f.height - 14) / 2) + 1, "w": 14, "h": 14] : nil
+    let start = effect == nil ? leading : max(leading, listStampEnd(effect))
+    let failed = listStampPart(f.failed, start, gap, f.height)
+    let beforeDate = failed == nil ? start : listStampEnd(failed)
+    let firstDate = listStampPart(dateFirst && !f.hidesDate ? f.date : nil, beforeDate, gap, f.height)
+    let state = listStampPart(f.state, firstDate == nil ? beforeDate : listStampEnd(firstDate), gap, f.height)
+    let read = listStampPart(state == nil ? nil : f.read, listStampEnd(state), -8, f.height)
+    let beforeSending = read ?? state ?? firstDate ?? failed
+    let sending = listStampPart(f.sending ? [12, 12] : nil, beforeSending == nil ? start : listStampEnd(beforeSending), gap, f.height)
+    let last = sending ?? beforeSending
+    let cursor = (last == nil ? start : listStampEnd(last)) + (!dateFirst && read == nil && (state != nil || sending != nil) ? 4 : 0)
+    let date = dateFirst ? firstDate : listStampPart(f.hidesDate ? nil : f.date, cursor, gap, f.height)
+    let trailing = listStampLater(listStampLater(listStampLater(state, read), sending), date)
+    let lastStatus = trailing != nil && (trailing == state || trailing == sending)
+    let width = f.hidesDate ? (cursor > 0 ? cursor + 1 : 0) : (trailing == nil ? 0 : listStampEnd(trailing)) + (lastStatus ? 5 : 1)
+    let mirror = f.rtl && state != nil && read != nil
+    let pair = mirror ? min(state.x, read.x) + max(listStampEnd(state), listStampEnd(read)) : 0
+    return ["date": date, "state": mirror ? listStampReflect(state, pair) : state, "read": mirror ? listStampReflect(read, pair) : read,
+            "sending": sending, "failed": failed, "effect": effect, "width": width]
+}
+
+func statusFrames(f) = stampParts(f, f.leading ?? 0, !f.list && !f.incoming)
+
+func listStampFrames(f) {
+    let leading = f.hidesDate || f.hasEdit || f.paidLead != nil ? f.paidLead ?? f.editLead ?? f.channelLead ?? 0 : 0
+    let frames = stampParts(f, leading, false)
+    let channelOffset = !f.hidesDate && !f.hasEdit && f.paidLead == nil ? f.channelLead ?? 0 : 0
+    return [...frames, "date": frames.date == nil ? nil : [...frames.date, "x": frames.date.x + channelOffset],
+            "width": frames.width + channelOffset]
+}
+
+func bubbleStampLabels(f) {
+    let sent = !f.incoming && !f.sending && !f.failed && !f.typing && !f.log
+    return ["sent": sent, "read": sent && f.read]
+}
+
+func bubbleStampFrames(f) {
+    let frames = stampParts(f, f.leading, !f.incoming)
+    let clock = frames.sending
+    let overlayClock = clock == nil ? nil : [...clock, "x": clock.x + 1, "y": clock.y - (f.retina ? 0.5 : 0)]
+    let overlayWidth = frames.width + (clock == nil ? 0 : 1)
+    return ["normal": [...frames, "stampWidth": frames.width],
+            "overlay": [...frames, "sending": overlayClock, "width": overlayWidth, "stampWidth": overlayWidth + 7]]
+}
+
+func factPanel(f) {
+    let b = f.frame
+    let x = b.x + 10
+    let top = b.y + 2
+    let y = top + f.title[1]
+    let bottom = y + f.body[1]
+    let what = x + f.title[0] + 6
+    let collapsible = f.lines > 2
+    let barHeight = f.title[1] + f.body[1] + 200
+    return barHeight > 4096 ? nil : [...b, "c": f.fill, "r": f.revealed,
+        "bar": [...f.bar, "w": 3, "h": barHeight],
+        "t": ["x": x, "y": top],
+        "wb": ["x": what, "y": b.y + 4, "w": f.what[0] + 6, "h": f.what[1] + 2, "c": f.tint],
+        "q": ["x": what + 3, "y": b.y + 5],
+        "tx": ["x": x, "y": y, "mw": f.body[0], "mh": f.body[1], "cw": f.body[0],
+               "ch": max(0, b.y + b.h - y), "m": collapsible && !f.revealed],
+        "sep": f.clarification ? ["x": x, "y": bottom + 5, "w": b.w - 20, "h": f.border, "c": f.tint] : nil,
+        "cl": f.clarification ? ["x": x, "y": bottom + 10] : nil,
+        "ar": collapsible ? ["x": b.x + b.w - 25, "y": b.y + b.h - 14, "w": 15, "h": 9, "c": f.ink] : nil]
+}
+
+on factCheck(f) { plan = factPanel(f) }
+
+func channelParts(f) = f.views == nil || f.views[0] > 60 ? nil : channelFrames(f)
+
+func channelFrames(f) {
+    let m = statusMetrics(f)
+    let inset = f.overlay ? 4 : 0
+    let icon = listStampPart(f.icon, inset + (f.lead ?? 0), m.statusGap, f.height)
+    let views = listStampPart(f.views, listStampEnd(icon), m.statusIconGap, f.height)
+    let signature = listStampPart(f.signature, listStampEnd(views), m.statusGap, f.height)
+    return ["icon": [...icon, "y": icon.y - m.statusIconRise], "views": views, "signature": signature,
+            "lead": listStampEnd(signature ?? views) + m.statusViewsGap - inset]
+}
+
+func pinPart(f) = ["icon": listStampPart(f.icon, 0, statusMetrics(f).statusGap, f.height)]
+
+func editPart(f) {
+    let label = listStampPart(f.label, f.lead ?? 0, statusMetrics(f).statusGap, f.height)
+    return ["label": label, "lead": listStampEnd(label)]
+}
+
+func statusAfter(part, cursor) = part == nil ? cursor : listStampEnd(part)
+
+func statusLowered(part, dy) = part == nil ? nil : [...part, "y": part.y + dy]
+
+func stickerParts(f) {
+    let gap = statusMetrics(f).statusGap
+    let h = f.height
+    let origin = (f.overlay ? 4 : 0) + (f.lead ?? 0)
+    let effect = listStampPart(f.effect ? [14, 14] : nil, origin, gap, h)
+    let afterEffect = statusAfter(effect, origin)
+    let edit = listStampPart(f.edit, afterEffect, gap, h)
+    let afterEdit = statusAfter(edit, afterEffect)
+    let paidIcon = listStampPart(f.paidIcon, afterEdit, gap, h)
+    let afterPaidIcon = statusAfter(paidIcon, afterEdit)
+    let paid = listStampPart(f.paid, afterPaidIcon, gap, h)
+    let afterPaid = statusAfter(paid, afterPaidIcon)
+    let failed = listStampPart(f.failed, afterPaid, gap, h)
+    let afterFailed = statusAfter(failed, afterPaid)
+    let leadingDate = f.stateIsEnd ? listStampPart(f.date, afterFailed, gap, h) : nil
+    let afterLeading = statusAfter(leadingDate, afterFailed)
+    let sending = listStampPart(f.sending ? [12, 12] : nil, afterLeading, gap, h)
+    let afterSending = statusAfter(sending, afterLeading)
+    let state = listStampPart(f.state, afterSending, gap, h)
+    let afterState = statusAfter(state, afterSending)
+    let read = listStampPart(f.read, afterState, -8, h)
+    let beforeDate = statusAfter(read, afterState) + (!f.stateIsEnd && state != nil && read == nil ? 4 : 0)
+    let date = leadingDate ?? listStampPart(f.date, beforeDate, gap, h)
+    let afterDate = leadingDate == nil ? statusAfter(date, beforeDate) : beforeDate
+    let stakeIcon = listStampPart(f.stakeIcon, afterDate, gap, h)
+    let afterStakeIcon = statusAfter(stakeIcon, afterDate)
+    let stake = listStampPart(f.stake, afterStakeIcon, 0, h)
+    let cursor = statusAfter(stake, afterStakeIcon)
+    let trailing = max(max(max(statusAfter(date, 0), statusAfter(read, 0)), max(statusAfter(stake, 0), statusAfter(paid, 0))),
+        max(statusAfter(sending, 0), statusAfter(failed, 0)))
+    let stateEnd = state == nil ? 0 : listStampEnd(state)
+    let width = date != nil ? max(trailing, stateEnd >= trailing ? stateEnd + 4 : stateEnd) + (f.overlay ? 4 : 1) : cursor > 0 ? cursor + 1 : 0
+    return ["date": date, "effect": statusLowered(effect, 1), "edit": edit, "paidIcon": statusLowered(paidIcon, -1), "paid": paid,
+            "failed": failed, "sending": sending, "state": state, "read": read, "stakeIcon": statusLowered(stakeIcon, -1), "stake": stake,
+            "width": width, "height": date != nil || cursor > 0 ? h : 0]
+}
+
+func commentsLead(f) = f.peers == 0 ? f.icon + 2 : f.peers == 1 ? f.m.commentsAvatar + 2 : f.m.commentsAvatar * f.peers
+
+func commentsParts(f) {
+    let remaining = reduce(f.texts, 200, (space, w) => space == nil || w > space ? nil : space - max(w, 4) + 2)
+    let total = sum(map(f.texts, w => max(w, 4)))
+    return total <= 0 || remaining == nil ? nil
+        : ["titleWidth": total, "width": total + 37 + commentsLead(f) + f.arrow + (f.unread ? 10 : 0)]
+}
+
+func commentsOverlayFrames(f) {
+    let w = f.title == nil ? 31 : max(f.title[0] + 10, 31)
+    let h = f.title == nil ? 31 : max(f.icon[1] + f.title[1] + 16, w)
+    let x = f.stamp.x + f.stamp.w + (f.round ? 12 : 19)
+    let y = f.stamp.y - h - (f.round ? 23 : 15)
+    let icon = mediaRect(round((w - f.icon[0]) / 2), f.title == nil ? round((h - f.icon[1]) / 2) : 5, f.icon[0], f.icon[1])
+    let label = f.title == nil ? nil : mediaRect(x + round((w - f.title[0]) / 2), y + icon.y + icon.h + 2, f.title[0], f.title[1])
+    return ["frame": mediaRect(x, y, w, h), "icon": icon, "label": label]
+}
+
+func shareButtonFrame(f) {
+    let size = 33 * 1.05
+    let side = floor(30 * 1.05 * f.scale) / f.scale
+    let x = f.list != nil ? f.list - 20 - size : f.leading ? max(0, f.bubble.x - size - 10) : max(f.bubble.x + f.bubble.w, f.stamp.x + f.stamp.w) + 10
+    return mediaRect(x, f.list != nil ? f.stamp.y + f.stamp.h : f.bubble.y + f.bubble.h - size + 3, side, side)
+}
+
+on shareButton(facts) { plan = ["frame": shareButtonFrame(facts)] }
+on commentsOverlayFrames(facts) { plan = commentsOverlayFrames(facts) }
+on textColumn(f) { plan = textColumn(f) }
+on textBody(f) { plan = textBody(f.data, f.column, f.reply) }
+on textRow(f) { plan = textRow(f.data, f.column, f.body, f.reply, f.inset) }
+on mediaDimensions(f) { plan = mediaDimensions(f) }
+on pollOptionFrames(f) { plan = pollOptionFrames(f) }
+on pollWidths(f) { plan = pollWidths(f) }
+on pollAnswerSize(f) { plan = pollAnswerSize(f) }
+on pollMeasure(f) { plan = pollMeasure(f) }
+on pollNeedsLine(f) { plan = pollNeedsLine(f) }
+on mediaGrid(f) { plan = mediaGrid(f) }
+on mediaWidths(f) { plan = mediaWidths(f) }
+on listMediaRow(f) { plan = listMediaRow(f) }
+on listContent(f) { plan = listContent(f) }
+on listStamp(f) { plan = ["frame": listStamp(f)] }
+on listHeight(f) { plan = ["height": listHeight(f, f.bottom, f.extra)] }
+on mediaDetails(f) { plan = mediaDetails(f.frame, f.caption, f.reactions, f.m.mediaCaptionGap) }
+on audioRow(f) { plan = audioRow(f, bubbleStampFrames(f)) }
+on mediaRow(f) { plan = mediaRow(f, bubbleStampFrames(f)) }
+
+func commentsSplit(text, number) = indexOf(text, number) < 0 ? [text]
+    : [substring(text, 0, indexOf(text, number))] + map(range(count(number)), i => substring(number, i, i + 1)) + [substring(text, indexOf(text, number) + count(number))]
+
+func commentsTexts(n) = n == 0 ? [l10n("Channel.Comments.LeaveComment")]
+    : commentsSplit(replace(l10nPlural("Channel.Comments.Count", n), str(n), formatUnits(n, 0)), formatUnits(n, 0))
+
+on labels(facts) { plan = listStampLabels(facts) }
+on place(facts) { plan = listStampFrames(facts) }
+on bubbleLabels(facts) { plan = bubbleStampLabels(facts) }
+on frames(facts) { plan = statusFrames(facts) }
+on look(facts) { plan = statusLook(facts) }
+on channelLabels(facts) { plan = channelLabels(facts) }
+on commentsOverlay(facts) { plan = commentsOverlayLook(facts) }
+on channel(facts) { plan = channelParts(facts) }
+on edit(facts) { plan = editPart(facts) }
+on pin(facts) { plan = pinPart(facts) }
+on sticker(facts) { plan = stickerParts(facts) }
+on comments(facts) { plan = commentsParts(facts) }
+on commentsText(facts) {
+    let texts = commentsTexts(facts.count)
+    plan = ["texts": texts, "title": join(texts, "")]
+}
+
+Spacer()

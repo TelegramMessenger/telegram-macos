@@ -20,26 +20,18 @@ struct DiamondGeometry {
         self.planes = planes
     }
 
-    init(roundingRadius: Float = Self.roundingRadius) {
+    init() {
         let girdle: [SIMD2<Float>] = [SIMD2(0.70024, 1), SIMD2(1, 0.70024),
             SIMD2(1, -0.70024), SIMD2(0.70024, -1), SIMD2(-0.70024, -1),
             SIMD2(-1, -0.70024), SIMD2(-1, 0.70024), SIMD2(-0.70024, 1)]
         let table: [SIMD2<Float>] = [SIMD2(0.498552, 0.631807), SIMD2(0.631807, 0.498552),
             SIMD2(0.631807, -0.498552), SIMD2(0.498552, -0.631807), SIMD2(-0.498552, -0.631807),
             SIMD2(-0.631807, -0.498552), SIMD2(-0.631807, 0.498552), SIMD2(-0.498552, 0.631807)]
-        let sections: [(scale: Float, y: Float, table: Bool)] = [
-            (0.965, 0.583526, true), (1, 0.571526, true),
-            (0.990, -0.081806, false), (1, -0.112806, false), (0.978, -0.151806, false),
-            (0.025, -1.07157, false), (0.009, -1.08757, false)
-        ]
-        let rings = sections.map { section in
-            (0..<8).map { i -> SIMD3<Float> in
-                let outline = section.table ? table[i] : girdle[i]
-                return SIMD3(outline.x * section.scale, section.y, outline.y * section.scale)
-            }
+        func ring(_ outline: [SIMD2<Float>], scale: Float, y: Float) -> [SIMD3<Float>] {
+            outline.map { SIMD3($0.x * scale, y, $0.y * scale) }
         }
 
-        func face(_ points: [SIMD3<Float>], kind: Float, sector: Int) {
+        func appendPlane(_ points: [SIMD3<Float>]) {
             var p = points
             var n = simd_normalize(simd_cross(p[1] - p[0], p[2] - p[0]))
             let center = p.reduce(.zero, +) / Float(p.count)
@@ -47,26 +39,20 @@ struct DiamondGeometry {
                 p.reverse()
                 n = -n
             }
-            if kind != 3 { planes.append(SIMD4(n, -simd_dot(n, p[0]))) }
-            for j in 1..<(p.count - 1) {
-                for k in [0, j, j + 1] {
-                    vertices.append(Vertex(position: SIMD4(p[k], 1), normal: SIMD4(n, 0),
-                                           surface: SIMD4(0, 0, kind, Float(sector))))
-                }
+            planes.append(SIMD4(n, -simd_dot(n, p[0])))
+        }
+
+        func appendBand(_ upper: [SIMD3<Float>], _ lower: [SIMD3<Float>]) {
+            for i in upper.indices {
+                let next = (i + 1) % upper.count
+                appendPlane([upper[i], lower[i], lower[next], upper[next]])
             }
         }
-        face(rings[0], kind: 0, sector: 0)
-        for band in 0..<(rings.count - 1) {
-            for i in 0..<8 {
-                let next = (i + 1) % 8
-                face([rings[band][i], rings[band + 1][i], rings[band + 1][next], rings[band][next]],
-                     kind: band == 1 ? 1 : (band == 4 ? 2 : 3), sector: i)
-            }
-        }
-        face(rings.last!, kind: 3, sector: 0)
-        if roundingRadius > 0 {
-            vertices = DiamondRounding.mesh(planes: planes, radius: roundingRadius)
-        }
+
+        appendPlane(ring(table, scale: 0.965, y: 0.583526))
+        appendBand(ring(table, scale: 1, y: 0.571526), ring(girdle, scale: 0.990, y: -0.081806))
+        appendBand(ring(girdle, scale: 0.978, y: -0.151806), ring(girdle, scale: 0.025, y: -1.07157))
+        vertices = DiamondRounding.mesh(planes: planes, radius: Self.roundingRadius)
     }
 }
 
@@ -656,17 +642,17 @@ struct DiamondRenderData {
         guard let data = try? Data(contentsOf: Self.cacheURL, options: .mappedIfSafe), data.count <= 16 * 1024 * 1024,
               let archive = try? PropertyListDecoder().decode(Archive.self, from: data),
               archive.version == Self.cacheVersion, archive.parameters == Self.cacheParameters,
-              let vertices = Self.array(archive.vertices, as: DiamondGeometry.Vertex.self), vertices.count.isMultiple(of: 3),
-              let planes = Self.array(archive.planes, as: SIMD4<Float>.self), planes.count == 17,
-              let main = Self.array(archive.mainSparkles, as: DiamondSparkleGeometry.Vertex.self), main.count.isMultiple(of: 3),
-              let small = Self.array(archive.smallSparkles, as: DiamondSparkleGeometry.Vertex.self), small.count.isMultiple(of: 3),
-              let streaks = Self.array(archive.streaks, as: DiamondSparkleGeometry.Vertex.self), streaks.count.isMultiple(of: 3),
-              let anchors = Self.array(archive.anchors, as: DiamondSparkleGeometry.Anchor.self), anchors.count == 8,
-              let widths = Self.array(archive.widths, as: Float.self), widths.count == 91,
+              let vertices = Self.array(archive.vertices, repeating: DiamondGeometry.Vertex(position: .zero, normal: .zero, surface: .zero)), vertices.count.isMultiple(of: 3),
+              let planes = Self.array(archive.planes, repeating: SIMD4<Float>.zero), planes.count == 17,
+              let main = Self.array(archive.mainSparkles, repeating: DiamondSparkleGeometry.Vertex(contours: .zero, material: .zero)), main.count.isMultiple(of: 3),
+              let small = Self.array(archive.smallSparkles, repeating: DiamondSparkleGeometry.Vertex(contours: .zero, material: .zero)), small.count.isMultiple(of: 3),
+              let streaks = Self.array(archive.streaks, repeating: DiamondSparkleGeometry.Vertex(contours: .zero, material: .zero)), streaks.count.isMultiple(of: 3),
+              let anchors = Self.array(archive.anchors, repeating: DiamondSparkleGeometry.Anchor(position: .zero, normal: .zero)), anchors.count == 8,
+              let widths = Self.array(archive.widths, repeating: Float(0)), widths.count == 91,
               widths.allSatisfy({ $0.isFinite && $0 > 0 }),
-              let projection = Self.array(archive.facetProjection, as: SIMD4<Float>.self), projection.count == 1,
+              let projection = Self.array(archive.facetProjection, repeating: SIMD4<Float>.zero), projection.count == 1,
               projection[0].x.isFinite, projection[0].y.isFinite, projection[0].z.isFinite, projection[0].z > 0, projection[0].w.isFinite,
-              let lensVertices = Self.array(archive.lensVertices, as: SIMD4<Float>.self), lensVertices.count <= vertices.count else {
+              let lensVertices = Self.array(archive.lensVertices, repeating: SIMD4<Float>.zero), lensVertices.count <= vertices.count else {
             return nil
         }
         return DiamondRenderData(
@@ -702,16 +688,16 @@ struct DiamondRenderData {
     }
 
     private static func bytes<T>(_ values: [T]) -> Data {
-        return values.withUnsafeBytes { Data($0) }
+        return Data(bytes: values, count: values.count * MemoryLayout<T>.stride)
     }
 
-    private static func array<T>(_ data: Data, as type: T.Type) -> [T]? {
+    private static func array<T>(_ data: Data, repeating zero: T) -> [T]? {
         let stride = MemoryLayout<T>.stride
         guard !data.isEmpty, data.count.isMultiple(of: stride) else { return nil }
-        return Array(unsafeUninitializedCapacity: data.count / stride) { buffer, initializedCount in
-            _ = data.copyBytes(to: UnsafeMutableRawBufferPointer(start: buffer.baseAddress, count: data.count))
-            initializedCount = buffer.count
-        }
+        var values = [T](repeating: zero, count: data.count / stride)
+        let bytes = [UInt8](data)
+        memcpy(&values, bytes, bytes.count)
+        return values
     }
 }
 

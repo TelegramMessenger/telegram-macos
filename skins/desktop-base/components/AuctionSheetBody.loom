@@ -1,0 +1,3 @@
+component AuctionSheetBody(custom) {
+    ScrollView { content }.fillWidth().fillHeight().background(custom ? "background" : "card")
+}

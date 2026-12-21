@@ -1,0 +1,31 @@
+{
+  "width": 400,
+  "height": 47,
+  "scenarios": {
+    "account": {
+      "state": {
+        "accountExport": true,
+        "data": {
+          "phase": "progress",
+          "chatIndex": 2,
+          "chatCount": 5
+        }
+      }
+    },
+    "encrypting": {
+      "state": {
+        "data": {
+          "phase": "encrypting",
+          "fraction": 0.42
+        }
+      }
+    }
+  },
+  "state": {
+    "data": {
+      "phase": "progress",
+      "processed": 1200,
+      "total": 4800
+    }
+  }
+}

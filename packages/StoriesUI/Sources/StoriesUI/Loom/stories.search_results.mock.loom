@@ -1,0 +1,56 @@
+scenario "location" {
+    width(350)
+    height(560)
+    state(coordinate: ["latitude": 48.858844, "longitude": 2.294351])
+    state(venue: ["city": "Port Almer", "street": "Harbor Street 12", "meters": 3215.4])
+    library("app.formatDistance", ["value": "3.2 km"])
+    library("stories.searchItems", ["value": [
+        "ready": true, "loading": false, "hasCache": true, "hasMore": false, "totalCount": 6, "accountPeerId": "100",
+        "items": [
+            ["id": "100_1", "hasThumbnail": true, "peerId": "100", "author": "Anna Lee", "timestamp": 1796100000, "duration": 12.0, "streamable": true,
+             "views": 1500, "privacyBase": 1, "livePhoto": false],
+            ["id": "101_2", "hasThumbnail": true, "peerId": "101", "author": "Paul Moss", "timestamp": 1796186400, "duration": nil, "streamable": false,
+             "views": 42, "privacyBase": nil, "livePhoto": false],
+            ["id": "102_3", "hasThumbnail": true, "peerId": "102", "author": "Nora Quinn", "timestamp": 1796272800, "duration": nil, "streamable": false,
+             "views": nil, "privacyBase": nil, "livePhoto": true],
+            ["id": "100_4", "hasThumbnail": true, "peerId": "100", "author": "Anna Lee", "timestamp": 1796359200, "duration": 75.0, "streamable": false,
+             "views": 7, "privacyBase": 3, "livePhoto": false],
+            ["id": "103_5", "hasThumbnail": false, "peerId": "103", "author": "Omar Reed", "timestamp": 1796445600, "duration": nil, "streamable": false,
+             "views": nil, "privacyBase": nil, "livePhoto": false],
+            ["id": "100_6", "hasThumbnail": true, "peerId": "100", "author": "Anna Lee", "timestamp": 1796532000, "duration": nil, "streamable": false,
+             "views": 3, "privacyBase": 2, "livePhoto": false]
+        ]
+    ]])
+}
+
+scenario "more" {
+    width(350)
+    height(300)
+    library("stories.searchItems", ["value": [
+        "ready": true, "loading": false, "hasCache": true, "hasMore": true, "totalCount": 40, "accountPeerId": "100",
+        "items": [
+            ["id": "101_1", "hasThumbnail": true, "peerId": "101", "author": "Paul Moss", "timestamp": 1796100000, "duration": 9.0, "streamable": true,
+             "views": 2300, "privacyBase": nil, "livePhoto": false],
+            ["id": "102_2", "hasThumbnail": true, "peerId": "102", "author": "Nora Quinn", "timestamp": 1796186400, "duration": nil, "streamable": false,
+             "views": 18, "privacyBase": nil, "livePhoto": false],
+            ["id": "103_3", "hasThumbnail": true, "peerId": "103", "author": "Omar Reed", "timestamp": 1796272800, "duration": nil, "streamable": false,
+             "views": nil, "privacyBase": nil, "livePhoto": true]
+        ]
+    ]])
+}
+
+scenario "empty" {
+    width(350)
+    height(300)
+    library("stories.searchItems", ["value": [
+        "ready": true, "loading": false, "hasCache": true, "hasMore": false, "totalCount": 0, "accountPeerId": "100", "items": []
+    ]])
+}
+
+scenario "populated" {
+    width(350)
+    height(600)
+    state(
+        results: ["ready": true, "loading": false, "hasCache": true, "hasMore": false, "totalCount": 5, "items": [["id": "s1", "peerId": 1, "hasThumbnail": true, "author": "Alice", "timestamp": 1796100000, "views": 1200, "duration": 15, "streamable": false, "livePhoto": false, "privacyBase": nil], ["id": "s2", "peerId": 2, "hasThumbnail": true, "author": "Alice", "timestamp": 1796100000, "views": 1200, "duration": 95, "streamable": true, "livePhoto": false, "privacyBase": nil], ["id": "s3", "peerId": 3, "hasThumbnail": true, "author": "Alice", "timestamp": 1796100000, "views": nil, "duration": nil, "streamable": false, "livePhoto": false, "privacyBase": 2], ["id": "s4", "peerId": 4, "hasThumbnail": false, "author": "Alice", "timestamp": 1796100000, "views": 1200, "duration": nil, "streamable": false, "livePhoto": false, "privacyBase": nil], ["id": "s5", "peerId": 5, "hasThumbnail": true, "author": "Alice", "timestamp": 1796100000, "views": 1200, "duration": nil, "streamable": false, "livePhoto": true, "privacyBase": nil]], "accountPeerId": 3]
+    )
+}

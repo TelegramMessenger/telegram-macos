@@ -1,0 +1,82 @@
+import app
+import settings
+import ui
+
+meta title = "Telegram.EmptyChatViewController"
+meta analytics = "app.no_chat_selected"
+meta background = "clear"
+meta acceptsFocus = false
+meta priority = "medium"
+meta ready = "carouselReady"
+meta structuralAnimation = 0.3
+
+state hiddenSpace = false
+state prefersTips = true from settings.get("app.empty_tips")
+state carouselReady = false
+state appearance = ["plainBackground": false, "bubbles": false] from app.theme()
+state onStage = false
+
+func showsTips() = hiddenSpace || prefersTips
+
+on stage(visible) {
+    if visible && !onStage { ui.publish("clearSelection") }
+    onStage = visible
+}
+
+on toggleTips() {
+    if !hiddenSpace {
+        prefersTips = !prefersTips
+        settings.set("app.empty_tips", prefersTips)
+    }
+}
+
+on key(name) {
+    if name == "search" || name == "left" || name == "right" {
+        ui.publish(name)
+    } else {
+        ui.pass()
+    }
+}
+
+component Placeholder(illustrated, bubbled) {
+    ZStack {
+        if illustrated {
+            VStack(spacing: 30, alignment: .center) {
+                Picture(name: "icon.emptyChat").id("emptyIllustration")
+                Label(text: l10n("EmptyPeer.Description"), role: .leadMedium, tone: .secondary).lineLimit(1).textAlign(.center).id("emptyMessage")
+            }.padding(top: 20, bottom: 20).pixelCenter("round")
+        } else {
+            EmptyChatCaption(text: l10n("EmptyPeer.Description"), bubbled: bubbled).lineLimit(1).textAlign(.center).id("emptyMessage")
+        }
+    }
+}
+
+component TipsPane() {
+    Placeholder(illustrated: appearance.plainBackground, bubbled: appearance.bubbles)
+        .id("emptyPlaceholder").padding(leading: 10, trailing: 10)
+        .opacity(showsTips() ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+
+    if showsTips() {
+        Media("widgetEmptyChat:carousel").id("tipsCarousel").frame(height: 370).fillWidth()
+    }
+
+    if !hiddenSpace {
+        ZStack(alignment: .topTrailing) {
+            GlassButton(image: showsTips() ? "icon.glassClose" : "theme:Icon_Empty_ShowTips:text")
+                .id("toggleTips").pressScale(1.03)
+                .accessibility(l10n(showsTips() ? "VoiceOver.Common.Close" : "VoiceOver.Common.ShowTips"))
+                .onTap { emit("toggleTips") }
+                .margin(top: 12, trailing: 12)
+        }.fillWidth().fillHeight()
+    }
+}
+
+ZStack {
+    if hiddenSpace {
+        TipsPane()
+    } else {
+        EmptyChatCaption(text: l10n("EmptyPeer.Description"), bubbled: appearance.bubbles) {
+            TipsPane()
+        }
+    }
+}.pixelCenter("round").fillWidth().fillHeight()

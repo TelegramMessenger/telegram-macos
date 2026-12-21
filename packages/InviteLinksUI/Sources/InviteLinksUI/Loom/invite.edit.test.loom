@@ -1,0 +1,67 @@
+test "the fee switch shows the fee row and turns approval off" {
+    set(chat: ["id": "100", "username": ""])
+    tap("approval")
+    expect(!element("fee").exists)
+    tap("subscription")
+    expect(element("fee").exists)
+    expect(element("approval").disabled)
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "approval hides the limits and saves unlimited uses" {
+    set(chat: ["id": "100", "username": ""])
+    expect(element("expiry").exists)
+    expect(element("count").exists)
+    tap("approval")
+    expect(!element("expiry").exists)
+    expect(!element("count").exists)
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "the expiry and count rows open their pickers" {
+    set(chat: ["id": "100", "username": ""])
+    tap("expiry")
+    expectCall("ui.pickDate", count: 1)
+    tap("count")
+    expectCall("ui.pickNumber", count: 1)
+}
+
+test "a public chat has no approval section" {
+    set(chat: ["id": "100", "username": "friends"])
+    expect(!element("approval").exists)
+}
+
+test "the fee in dollars and the counts are formatted in the document" {
+    expect(usdText(500) == "~$6.5/month")
+    expect(usdText(1000) == "~$13/month")
+    expect(usdText(1) == "~$0.01/month")
+    expect(usdText(2500) == "~$32.5/month")
+    expect(usdText(77) == "~$1/month")
+    expect(usdText(123) == "~$1.59/month")
+    expect(countTitle(2147483647) == "∞")
+    expect(countTitle(1500) == "1.5K")
+    expect(countTitle(10) == "10")
+}
+
+test "an existing link starts from its record and saves only what changed" {
+    set(clock: 1765800000.4)
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": 1765886400, "limit": 10, "joined": 4, "price": nil])
+    handle("prepare")
+    expect(isEditing)
+    expect(expires == 86399)
+    expect(uses == 6)
+    expect(name == "VIP")
+    expect(edits(false, 6) == ["title": nil, "expireDate": nil, "usageLimit": nil, "requestNeeded": nil])
+    expect(!hasEdits(edits(false, 6)))
+    set(name: "Partners")
+    expect(edits(false, 20) == ["title": "Partners", "expireDate": nil, "usageLimit": 20, "requestNeeded": nil])
+    expect(edits(true, 2147483647) == ["title": "Partners", "expireDate": nil, "usageLimit": 0, "requestNeeded": true])
+}
+
+test "a new link sends absolute expiry and nil for no limits" {
+    set(clock: 1765800000.4, expires: 3600, uses: 2147483647, name: "")
+    expect(creation(false, 2147483647) == ["title": nil, "expireDate": 1765803600, "usageLimit": nil, "requestNeeded": false, "stars": nil])
+}

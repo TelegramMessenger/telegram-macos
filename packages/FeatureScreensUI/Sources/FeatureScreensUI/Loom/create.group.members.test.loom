@@ -1,0 +1,50 @@
+test "new group header formats member counts and enforces group limit" {
+    set(
+        initData: ["ready": true, "selected": [["peerId": "10", "title": "Alice"]], "limit": 100, "okTitle": "Next", "preventsConcurrent": false, "isNewGroup": true, "maxGroupMembers": 2, "maxSupergroupMembers": 200000],
+        list: [
+            "ready": true,
+            "revision": 1,
+            "items": [
+                ["id": "peer:10", "kind": "peer", "peerId": "10", "shortTitle": "Alice", "title": "Alice", "avatar": "peer:10", "verified": true, "presence": "online", "presenceAccent": true, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
+                ["id": "peer:11", "kind": "peer", "peerId": "11", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:11", "premium": true, "presence": "last seen recently", "presenceAccent": false, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
+                ["id": "peer:12", "kind": "peer", "peerId": "12", "shortTitle": "Carol", "title": "Carol", "avatar": "peer:12", "scam": true, "presence": "last seen recently", "presenceAccent": false, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []]
+            ]
+        ]
+    )
+    handle("change", args: ["initData"])
+    expect(count(selected) == 1)
+    expect(state("bar").enabled == true)
+    expect(contains(state("headerTitle"), "1/"))
+    tap("11")
+    expect(count(selected) == 2)
+    expect(contains(state("headerTitle"), "2/"))
+    tap("12")
+    expect(count(selected) == 2)
+    expectCall("ui.info", count: 1)
+    handle("done", args: [])
+    expectCall("ui.request", args: [["proceed", ["10", "11"]]])
+}
+
+test "picker rows respect entry indices and preserve ties" {
+    set(list: ["ready": true, "items": [
+        ["id": "last", "kind": "separator", "index": 8, "title": "Last"],
+        ["id": "first", "kind": "separator", "index": -1, "title": "First"],
+        ["id": "second", "kind": "separator", "index": -1, "title": "Second"]
+    ]])
+    handle("change", args: ["list"])
+    expect(list.items[0].id == "first" && list.items[1].id == "second" && list.items[2].id == "last")
+}
+
+test "new group reads limits from account.limits and initial peers from peers.list" {
+    set(
+        limits: ["maxGroupMembers": 2, "maxSupergroupMembers": 200000],
+        initialPeerIds: ["10"],
+        initialPeers: [["id": "10", "kind": "user", "firstName": "Alice", "lastName": "", "title": "Alice", "avatar": "peer:10"]],
+        initData: ["ready": true, "selected": [], "limit": 100, "okTitle": "Next", "preventsConcurrent": false, "isNewGroup": true, "maxGroupMembers": 0, "maxSupergroupMembers": 0]
+    )
+    handle("change", args: ["initData"])
+    expect(count(selected) == 1)
+    expect(selected[0].title == "Alice")
+    expect(contains(state("headerTitle"), "1/"))
+    expect(effectiveLimit() == 2)
+}

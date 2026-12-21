@@ -1,47 +1,26 @@
 import Foundation
-import Cocoa
+import LoomUI
 import QuartzCore
 import TelegramCore
 
 enum QrStudioClock {
     private static let epoch = CACurrentMediaTime()
-
-    static var now: Double {
-        return CACurrentMediaTime() - self.epoch
-    }
+    static var now: Double { CACurrentMediaTime() - self.epoch }
 }
 
 extension QrStudioColor {
-    var nsColor: NSColor {
-        return NSColor(srgbRed: self.r, green: self.g, blue: self.b, alpha: 1.0)
-    }
-
-    var cgColor: CGColor {
-        return self.nsColor.cgColor
-    }
+    var cgColor: CGColor { CGColor.loomSRGB(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
 }
 
 struct QrStudioEmojiItem: Equatable {
     let file: TelegramMediaFile
     let unicode: String?
 
-    var id: Int64 {
-        return self.file.fileId.id
-    }
-
-    var isTemplate: Bool {
-        return self.file.isCustomTemplateEmoji
-    }
-
-    var setting: QrStudioLookSettings.Emoji {
-        if let unicode = self.unicode {
-            return .unicode(unicode)
-        }
-        return .custom(self.id)
-    }
+    var id: Int64 { self.file.fileId.id }
+    var isTemplate: Bool { self.file.isCustomTemplateEmoji }
 
     static func ==(lhs: QrStudioEmojiItem, rhs: QrStudioEmojiItem) -> Bool {
-        return lhs.id == rhs.id && lhs.unicode == rhs.unicode
+        lhs.id == rhs.id && lhs.unicode == rhs.unicode
     }
 }
 
@@ -56,35 +35,21 @@ struct QrStudioGift: Equatable {
     let patternColor: QrStudioColor
     let text: QrStudioColor
 
-    static func ==(lhs: QrStudioGift, rhs: QrStudioGift) -> Bool {
-        return lhs.id == rhs.id
-    }
+    static func ==(lhs: QrStudioGift, rhs: QrStudioGift) -> Bool { lhs.id == rhs.id }
 }
 
 struct QrStudioTheme: Equatable {
-    static let defaultId = "🏠"
-
     let id: String
     let wallpaper: TelegramWallpaper
     let colors: [QrStudioColor]
 
-    var isLight: Bool {
-        guard !self.colors.isEmpty else {
-            return true
-        }
-        let luminance = self.colors.reduce(0.0) { $0 + $1.luminance } / CGFloat(self.colors.count)
-        return luminance > 0.45
-    }
-
     var ink: QrStudioColor {
-        guard let first = self.colors.first, let last = self.colors.last else {
-            return QrStudioColor(rgb: 0x3E88F7).ink
-        }
+        guard let first = self.colors.first, let last = self.colors.last else { return QrStudioColor(rgb: 0x3E88F7).ink }
         return QrStudioColor.ink(center: first, edge: last)
     }
 
     static func ==(lhs: QrStudioTheme, rhs: QrStudioTheme) -> Bool {
-        return lhs.id == rhs.id && lhs.colors == rhs.colors
+        lhs.id == rhs.id && lhs.colors == rhs.colors
     }
 }
 
@@ -96,22 +61,11 @@ enum QrStudioBackdrop: Equatable {
 
     var key: String {
         switch self {
-        case let .color(palette):
-            return "color-\(palette.name)"
-        case let .emoji(_, palette):
-            return "emoji-\(palette.name)"
-        case let .gift(gift):
-            return "gift-\(gift.id)"
-        case let .theme(theme):
-            return "theme-\(theme.id)"
+        case let .color(palette): return "color-\(palette.name)"
+        case let .emoji(_, palette): return "emoji-\(palette.name)"
+        case let .gift(gift): return "gift-\(gift.id)"
+        case let .theme(theme): return "theme-\(theme.id)"
         }
-    }
-
-    var cardSignature: String {
-        if case let .emoji(items, palette) = self {
-            return "emoji-\(palette.name)-" + items.map { "\($0.id)" }.joined(separator: ",")
-        }
-        return self.key
     }
 
     var signature: String {
@@ -123,39 +77,38 @@ enum QrStudioBackdrop: Equatable {
 
     var baseColor: QrStudioColor {
         switch self {
-        case let .color(palette):
-            return palette.colors.count > 4 ? palette.colors[4] : (palette.colors.first ?? QrStudioColor(1.0, 1.0, 1.0))
-        case let .emoji(_, palette):
-            return palette.colors.count > 4 ? palette.colors[4] : (palette.colors.first ?? QrStudioColor(0.0, 0.0, 0.0))
-        case let .gift(gift):
-            return gift.outer
-        case let .theme(theme):
-            return theme.colors.first ?? QrStudioColor(1.0, 1.0, 1.0)
+        case let .color(palette): return palette.colors.count > 4 ? palette.colors[4] : (palette.colors.first ?? QrStudioColor(1, 1, 1))
+        case let .emoji(_, palette): return palette.colors.count > 4 ? palette.colors[4] : (palette.colors.first ?? QrStudioColor(0, 0, 0))
+        case let .gift(gift): return gift.outer
+        case let .theme(theme): return theme.colors.first ?? QrStudioColor(1, 1, 1)
         }
     }
 
     var isLight: Bool {
+        if case .theme = self { return true }
+        return false
+    }
+
+    var glassBase: QrStudioColor {
         switch self {
-        case .theme:
-            return true
-        default:
-            return false
+        case let .gift(gift): return QrStudioColor.mix(gift.outer, gift.inner, 0.1)
+        case let .theme(theme) where !theme.colors.isEmpty:
+            let n = CGFloat(theme.colors.count)
+            return QrStudioColor(theme.colors.reduce(0) { $0 + $1.r } / n, theme.colors.reduce(0) { $0 + $1.g } / n, theme.colors.reduce(0) { $0 + $1.b } / n)
+        default: return self.baseColor
         }
     }
 
-    static func ==(lhs: QrStudioBackdrop, rhs: QrStudioBackdrop) -> Bool {
-        return lhs.signature == rhs.signature
-    }
+    static func ==(lhs: QrStudioBackdrop, rhs: QrStudioBackdrop) -> Bool { lhs.signature == rhs.signature }
 }
 
 struct QrStudioLook: Equatable {
     enum Kind: Int32, CaseIterable {
-        case color = 0
-        case emoji = 1
-        case gift = 2
+        case color = 0, emoji = 1, gift = 2
+        var name: String { ["color", "emoji", "gift"][Int(self.rawValue)] }
+        init(name: String) { self = name == "emoji" ? .emoji : (name == "gift" ? .gift : .color) }
     }
 
-    static let maxEmoji = 6
 
     var kind: Kind = .color
     var palettes: [QrStudioPalette] = []
@@ -168,139 +121,30 @@ struct QrStudioLook: Equatable {
     var themes: [QrStudioTheme] = []
     var themeId: String?
 
-    var selectedTheme: QrStudioTheme? {
-        guard let themeId = self.themeId else {
-            return nil
-        }
-        return self.themes.first(where: { $0.id == themeId })
-    }
-
-    private var colorBackdrop: QrStudioBackdrop {
-        if let theme = self.selectedTheme {
-            return .theme(theme)
-        }
-        return .color(self.palette)
-    }
+    var selectedTheme: QrStudioTheme? { self.themeId.flatMap { id in self.themes.first { $0.id == id } } }
+    private var colorBackdrop: QrStudioBackdrop { self.selectedTheme.map(QrStudioBackdrop.theme) ?? .color(self.palette) }
 
     var palette: QrStudioPalette {
-        if let backdropId = self.backdropId, let palette = self.backdrops.first(where: { $0.id == .backdrop(backdropId) }) {
-            return palette
-        }
-        if let colorId = self.colorId, let palette = self.palettes.first(where: { $0.id == .color(colorId) }) {
-            return palette
-        }
-        return self.backdrops.first(where: { $0.id == QrStudioPalette.fallback.id }) ?? QrStudioPalette.fallback
+        if let backdropId = self.backdropId, let p = self.backdrops.first(where: { $0.id == .backdrop(backdropId) }) { return p }
+        if let colorId = self.colorId, let p = self.palettes.first(where: { $0.id == .color(colorId) }) { return p }
+        return self.backdrops.first(where: { $0.id == QrStudioPalette.fallback.id }) ?? .fallback
     }
 
-    var selectedGift: QrStudioGift? {
-        guard let giftId = self.giftId else {
-            return nil
-        }
-        return self.gifts.first(where: { $0.id == giftId })
-    }
+    var selectedGift: QrStudioGift? { self.giftId.flatMap { id in self.gifts.first { $0.id == id } } }
 
     var backdrop: QrStudioBackdrop {
         switch self.kind {
-        case .color:
-            return self.colorBackdrop
-        case .emoji:
-            if !self.emoji.isEmpty {
-                return .emoji(self.emoji, palette: self.palette)
-            }
-            return self.colorBackdrop
-        case .gift:
-            if let gift = self.selectedGift {
-                return .gift(gift)
-            }
-            return self.colorBackdrop
+        case .color: return self.colorBackdrop
+        case .emoji: return self.emoji.isEmpty ? self.colorBackdrop : .emoji(self.emoji, palette: self.palette)
+        case .gift: return self.selectedGift.map(QrStudioBackdrop.gift) ?? self.colorBackdrop
         }
     }
 
     var ink: QrStudioColor {
         switch self.backdrop {
-        case let .color(palette):
-            return palette.ink
-        case let .emoji(_, palette):
-            return palette.ink
-        case let .gift(gift):
-            return QrStudioColor.ink(center: gift.inner, edge: gift.outer)
-        case let .theme(theme):
-            return theme.ink
+        case let .color(palette), let .emoji(_, palette): return palette.ink
+        case let .gift(gift): return QrStudioColor.ink(center: gift.inner, edge: gift.outer)
+        case let .theme(theme): return theme.ink
         }
-    }
-
-    var availableKinds: [Kind] {
-        return [.color, .emoji, .gift]
-    }
-
-    var settings: QrStudioLookSettings {
-        var settings = QrStudioLookSettings(kind: self.kind.rawValue, colorId: self.colorId, emoji: self.emoji.map { $0.setting }, giftId: self.giftId, themeId: self.themeId, backdropId: self.backdropId)
-        if let gift = self.selectedGift {
-            settings.gift = gift.gift
-            settings.giftReference = gift.reference
-        }
-        return settings
-    }
-
-    mutating func select(_ kind: Kind) {
-        guard self.availableKinds.contains(kind), kind != .gift || !self.gifts.isEmpty else {
-            return
-        }
-        self.kind = kind
-        if kind == .gift && self.selectedGift == nil {
-            self.giftId = self.gifts.first?.id
-        }
-    }
-
-    mutating func selectPalette(id: QrStudioPaletteId) {
-        switch id {
-        case let .color(colorId):
-            self.colorId = colorId
-            self.backdropId = nil
-        case let .backdrop(backdropId):
-            self.backdropId = backdropId
-        }
-        self.themeId = nil
-        self.kind = .color
-    }
-
-    mutating func selectTheme(id: String) {
-        self.themeId = id
-        self.kind = .color
-    }
-
-    mutating func selectGift(id: Int64) {
-        guard self.gifts.contains(where: { $0.id == id }) else {
-            return
-        }
-        self.giftId = id
-        self.kind = .gift
-    }
-
-    mutating func toggleEmoji(_ item: QrStudioEmojiItem) -> Bool {
-        var ids = self.emoji.map { $0.id }
-        guard qrStudioToggle(&ids, item.id, limit: QrStudioLook.maxEmoji) else {
-            return false
-        }
-        let current = self.emoji
-        self.emoji = ids.compactMap { id in
-            id == item.id ? item : current.first(where: { $0.id == id })
-        }
-        self.kind = .emoji
-        return true
-    }
-
-    mutating func gifts(_ gifts: [QrStudioGift]) {
-        self.gifts = gifts
-        if let giftId = self.giftId, !gifts.contains(where: { $0.id == giftId }) {
-            self.giftId = nil
-        }
-        if self.kind == .gift && self.giftId == nil {
-            self.kind = .color
-        }
-    }
-
-    static func ==(lhs: QrStudioLook, rhs: QrStudioLook) -> Bool {
-        return lhs.kind == rhs.kind && lhs.palettes == rhs.palettes && lhs.backdrops == rhs.backdrops && lhs.colorId == rhs.colorId && lhs.backdropId == rhs.backdropId && lhs.emoji == rhs.emoji && lhs.gifts == rhs.gifts && lhs.giftId == rhs.giftId && lhs.themes == rhs.themes && lhs.themeId == rhs.themeId
     }
 }

@@ -1,6 +1,6 @@
 import AppKit
 import LoomCore
-import TGUIKit
+import LoomAppKit; import Colors
 import XCTest
 @testable import InputDataUI
 
@@ -20,7 +20,7 @@ final class MenuReturnRecordTests: XCTestCase {
         let item = ContextMenuItem("Silent", handler: {})
         item.keyEquivalent = "\r"
         item.keyEquivalentModifierMask = [.command, .shift]
-        let records = LoomContextMenuRecords(icon: { _ in nil }, spans: { _ in .null })
+        let records = LoomContextMenuRecords()
         let values = try fields(records.records([item]))
         XCTAssertEqual(values.count, 1)
         XCTAssertEqual(values[0]["key"], .string("⇧⌘↩"))
@@ -35,7 +35,7 @@ final class MenuReturnRecordTests: XCTestCase {
         let visible = ContextMenuItem("Visible", handler: { invoked.append("visible") })
         visible.keyEquivalent = "\r"
         visible.keyEquivalentModifierMask = [.command, .shift]
-        let records = LoomContextMenuRecords(icon: { _ in nil }, spans: { _ in .null })
+        let records = LoomContextMenuRecords()
         let values = try fields(records.records([hidden, visible]))
         XCTAssertEqual(values.count, 1)
         records.pick(try XCTUnwrap(values[0]["id"]))
@@ -49,7 +49,7 @@ final class MenuReturnRecordTests: XCTestCase {
             let item = ContextMenuItem("Silent", handler: { invoked = true })
             item.keyEquivalent = "\r"
             item.keyEquivalentModifierMask = [.command, .shift]
-            let records = LoomContextMenuRecords(icon: { _ in nil }, spans: { _ in .null })
+            let records = LoomContextMenuRecords()
             let values = try fields(records.records([item]))
             if hidden { item.isHidden = true } else { item.isEnabled = false }
             records.pick(try XCTUnwrap(values[0]["id"]))
@@ -63,7 +63,7 @@ final class MenuReturnRecordTests: XCTestCase {
         enter.keyEquivalentModifierMask = [.control, .option]
         enter.isEnabled = false
         let copy = ContextMenuItem("Copy", handler: {}, keyEquivalent: .cmdc)
-        let records = LoomContextMenuRecords(icon: { _ in nil }, spans: { _ in .null })
+        let records = LoomContextMenuRecords()
         let values = try fields(records.records([enter, copy]))
         XCTAssertEqual(values[0]["key"], .string("⌃⌥⌤"))
         XCTAssertEqual(values[0]["enabled"], .bool(false))

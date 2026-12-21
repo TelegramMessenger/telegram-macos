@@ -1,0 +1,1 @@
+func peerColorDots(facts) = facts == nil ? nil : filter([facts.isGroup ? nil : facts.name, facts.profile], c => c != nil)

@@ -1,0 +1,37 @@
+test "catalog avatar starts unchanged and preserves its other values when recolored" {
+    set(agentId: 7, name: "  Translator  ", instructions: " Translate\n", initial: ["emoji": "🦊", "palette": 5, "shape": 3])
+    set(choices: ["🦊", "🐼", "🐨", "🐯", "🦁", "🐸", "🐵", "🐧", "🦉", "🐙", "🦄", "🐝", "🐢", "🦋", "🐳", "🦖", "🐰", "🐻", "🦝", "🐶", "🐱", "🦜", "🦒", "🦔"])
+    handle("open", args: ["save"])
+    expectCall("ai.saveAgent", args: ["saved", 7, "Translator", "Translate", nil])
+    handle("saved", args: [["kind": "agent", "message": "Try again"], nil])
+    set(palette: 4)
+    handle("submit", args: ["name"])
+    expectCall("ai.saveAgent", args: ["saved", 7, "Translator", "Translate", ["emoji": "🦊", "palette": 4, "shape": 3]])
+}
+
+test "custom avatar starts unchanged and preserves its other values when recolored" {
+    set(agentId: 7, name: "  Translator  ", instructions: " Translate\n", initial: ["emoji": "👩🏽‍💻", "palette": 5, "shape": 3])
+    set(choices: ["🦊", "🐼", "🐨", "🐯", "🦁", "🐸", "🐵", "🐧", "🦉", "🐙", "🦄", "🐝", "🐢", "🦋", "🐳", "🦖", "🐰", "🐻", "🦝", "🐶", "🐱", "🦜", "🦒", "🦔"])
+    handle("open", args: ["save"])
+    expectCall("ai.saveAgent", args: ["saved", 7, "Translator", "Translate", nil])
+    handle("saved", args: [["kind": "agent", "message": "Try again"], nil])
+    set(palette: 4)
+    handle("submit", args: ["name"])
+    expectCall("ai.saveAgent", args: ["saved", 7, "Translator", "Translate", ["emoji": "👩🏽‍💻", "palette": 4, "shape": 3]])
+}
+
+test "save checks the name, then the instructions" {
+    set(name: " ")
+    tap("save")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    set(name: "Scout", instructions: "")
+    tap("save")
+    expectCall("ui.shake", args: ["instructions"], count: 1)
+}
+
+test "save sends the changed avatar" {
+    set(emoji: "📚")
+    tap("save")
+    expectCall("ai.saveAgent", args: ["saved", 7, "Researcher", "Find sources and summarise them.", ["emoji": "📚", "palette": 3, "shape": 1]], count: 1)
+    expect(element("save").disabled)
+}

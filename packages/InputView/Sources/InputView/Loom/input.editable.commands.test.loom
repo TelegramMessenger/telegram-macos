@@ -1,0 +1,40 @@
+test "Return delegates the send decision before newline when there is no composition" {
+    handle("routeKey", args: [true, false, false, false])
+    expect(route == "enter")
+    handle("routeKey", args: [true, false, false, true])
+    expect(route == "enter")
+}
+
+test "marked Return stays in AppKit and marked Command-Return is ignored" {
+    handle("routeKey", args: [true, false, true, false])
+    expect(route == "native")
+    handle("routeKey", args: [true, false, true, true])
+    expect(route == "ignore")
+}
+
+test "Escape probes close and other keys use AppKit" {
+    handle("routeKey", args: [false, true, false, true])
+    expect(route == "escape")
+    handle("routeKey", args: [false, true, true, false])
+    expect(route == "escape")
+    handle("routeKey", args: [false, false, false, true])
+    expect(route == "native")
+}
+
+test "a native move across paragraph boundaries lands at the adjoining text edge" {
+    handle("normalizeCaret", args: [9, 2, 6, 15])
+    expect(caret == 5)
+    handle("normalizeCaret", args: [9, 19, 6, 15])
+    expect(caret == 15)
+    handle("normalizeCaret", args: [9, 15, 6, 15])
+    expect(caret == 15)
+}
+
+test "a move within the paragraph or from its end stays native" {
+    handle("normalizeCaret", args: [9, 10, 6, 15])
+    expect(caret == nil)
+    handle("normalizeCaret", args: [15, 18, 6, 15])
+    expect(caret == nil)
+    handle("normalizeCaret", args: [0, 0, 0, 0])
+    expect(caret == nil)
+}

@@ -1,0 +1,9 @@
+{
+  "height": 420,
+  "state": {"theme": {"monochrome": false, "dark": false}, "server": {"kind": "mtp", "host": "proxy.example", "port": 443, "secret": "dd00112233445566778899aabbccddeeff"}},
+  "scenarios": {
+    "socks": {"state": {"server": {"kind": "socks5", "host": "proxy.example", "port": 1080, "username": "sam", "password": "secret"}, "status": {"state": "checking"}}},
+    "web": {"height": 620, "state": {"server": {"kind": "web", "host": "proxy.example", "port": 443, "address": "proxy.example/relay", "secret": "00112233445566778899aabbccddeeff", "path": "relay"}}},
+    "unavailable": {"state": {"theme": {"monochrome": true, "dark": true}, "server": {"kind": "socks5", "host": "proxy.example", "port": 1080}, "status": {"state": "unavailable"}}}
+  }
+}

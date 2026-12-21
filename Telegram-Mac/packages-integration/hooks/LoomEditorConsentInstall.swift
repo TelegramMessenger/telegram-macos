@@ -35,7 +35,7 @@ enum LoomEditorPermissions {
 
     private static let engineLibraries: Set<String> = ["audio", "events", "finder", "format", "g3d", "inbox", "journal", "mock", "motion", "p2d", "scroll", "text", "time", "ui"]
     private static let navigation: Set<String> = ["ui.push", "ui.open", "finder.open"]
-    private static let webLibraries: Set<String> = ["inputURL", "webApp", "webGame", "webTransfer", "webpage", "website"]
+    private static let webLibraries: Set<String> = ["webApp", "webGame", "webTransfer", "webpage", "website"]
     private static let webWords = ["url", "link", "fetch", "http", "web"]
     private static let persistedKey = "LoomEditorPermissions.v1"
     private static let approvals = NSMapTable<AnyObject, Approval>.weakToStrongObjects()

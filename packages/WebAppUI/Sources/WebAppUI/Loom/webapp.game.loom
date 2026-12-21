@@ -1,16 +1,36 @@
 meta analytics = "bot.game"
 meta background = "clear"
 
-import webGame
+import ui
+import messages
+
+state source = ""
 
 state game = [
     "ready": false,
-    "title": "",
-    "subtitle": "",
     "shareUser": "",
     "gameName": "",
     "linkPrefix": "",
-] from webGame.state()
+] from messages.game(source)
+
+on blockedMiniApps() { ui.toast(l10n("Lockdown.Blocked.MiniApps")) }
+
+state menu = []
+
+on menuRequested() {
+    menu = [["title": l10n("Modal.Share"), "id": "share_game", "icon": "menu_share"]]
+}
+
+on menuPicked(id) {
+    if id == "share_game" { emit("shareGame") }
+}
+
+on shareGame() {
+    if game.ready {
+        let user = game.shareUser != "" ? game.shareUser : "gamebot"
+        ui.share("\(game.linkPrefix)\(user)?game=\(game.gameName)")
+    }
+}
 
 Media("webGame:page")
     .fillWidth()
@@ -18,13 +38,10 @@ Media("webGame:page")
     .id("game")
     .onChange {
         if newValue == "share_game" {
-            if game.ready {
-                let user = game.shareUser != "" ? game.shareUser : "gamebot"
-                webGame.shareLink("\(game.linkPrefix)\(user)?game=\(game.gameName)")
-            }
+            emit("shareGame")
         } else if newValue == "share_score" {
-            webGame.shareScore()
+            messages.shareGameScore(source)
         } else if newValue == "escape" {
-            webGame.close()
+            ui.publish("close")
         }
     }

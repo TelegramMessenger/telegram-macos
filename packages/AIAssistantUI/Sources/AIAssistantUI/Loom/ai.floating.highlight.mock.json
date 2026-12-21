@@ -1,0 +1,14 @@
+{
+  "state": {"shown": true, "width": 124, "height": 36, "radius": 10},
+  "width": 160,
+  "height": 72,
+  "scenarios": {
+    "bubble": {
+      "state": {"shown": true, "width": 200, "height": 62, "bubble": {"incoming": false, "mirror": false, "above": false, "below": false, "outset": 2.5, "radius": 16, "small": 8, "tail": "ios"}},
+      "width": 236,
+      "height": 98
+    },
+    "armed": {"state": {"shown": true, "armed": true, "width": 124, "height": 36, "radius": 10}},
+    "pill": {"state": {"shown": true, "width": 124, "height": 36, "radius": 40}}
+  }
+}

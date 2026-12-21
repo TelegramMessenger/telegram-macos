@@ -28,13 +28,11 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("AuthUI/Sources/AuthUI/Loom/auth.emailsetup.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("authEmailSetup.state") { [unowned self] _, _, update in
-            self.update = update
-            update(initial)
-            return {}
+        libraries.implementSource("auth.step") { [unowned self] args, _, update in
+            XCTAssertEqual(args.first, .string("emailSetup")); self.update = update; update(initial); return {}
         }
-        libraries.implementAction("authEmailSetup.submit") { [unowned self] args, _ in self.calls.append("submit:" + (args.first?.text ?? "")) }
-        libraries.implementAction("authEmailSetup.edit") { [unowned self] _, _ in self.calls.append("edit") }
+        libraries.implementAction("auth.submitEmail") { [unowned self] args, _ in self.calls.append("submit:" + (args.first?.text ?? "")) }
+        libraries.implementAction("auth.clearError") { [unowned self] args, _ in XCTAssertEqual(args.first, .string("emailSetup")); self.calls.append("edit") }
         libraries.implementAction("ui.shakeWhole") { [unowned self] args, _ in self.calls.append("shake:" + (args.first?.text ?? "")) }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.email_setup"))

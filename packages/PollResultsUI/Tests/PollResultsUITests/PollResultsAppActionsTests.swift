@@ -1,6 +1,6 @@
 import XCTest
 import Postbox
-import TGUIKit
+import LoomAppKit; import Colors
 import TelegramContext
 import TelegramCore
 @testable import PollResultsUI
@@ -14,7 +14,7 @@ final class PollResultsAppActionsTests: XCTestCase {
 
     func testPollResultsAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<PeerId, Void>.pollResultsOpenPeerInfo.name, "pollResults.openPeerInfo")
-        XCTAssertEqual(AppAction<(PeerId, any NewPollChatInteraction, (TelegramMediaFile) -> Void), ViewController?>.pollResultsMakeStickersPicker.name, "pollResults.makeStickersPicker")
+        XCTAssertEqual(AppAction<(PeerId, any NewPollChatInteraction, (TelegramMediaFile) -> Void), LoomScreenHost?>.pollResultsMakeStickersPicker.name, "pollResults.makeStickersPicker")
         AppActions.register(.pollResultsOpenPeerInfo) { _, _ in }
         AppActions.register(.pollResultsMakeStickersPicker) { _, _ in nil }
         XCTAssertTrue(AppActions.isRegistered(.pollResultsOpenPeerInfo))

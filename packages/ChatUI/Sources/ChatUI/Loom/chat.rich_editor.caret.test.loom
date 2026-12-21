@@ -1,0 +1,20 @@
+test "leaves a visible caret in place and clears the result between requests" {
+    handle("reveal", args: [["caretTop": 60, "caretBottom": 77, "canvasTop": -65, "viewportTop": 0, "viewportHeight": 300, "offset": 100, "contentHeight": 800]])
+    expect(target == nil)
+    handle("reveal", args: [["caretTop": 30, "caretBottom": 47, "canvasTop": -65, "viewportTop": 0, "viewportHeight": 300, "offset": 100, "contentHeight": 800]])
+    expect(target == 95)
+    handle("reveal", args: [["caretTop": 60, "caretBottom": 77, "canvasTop": -65, "viewportTop": 0, "viewportHeight": 300, "offset": 100, "contentHeight": 800]])
+    expect(target == nil)
+}
+
+test "uses the requested top edge from legacy documents" {
+    handle("reveal", args: [["caretTop": 33, "caretBottom": 50, "canvasTop": -65, "viewportTop": 7, "viewportHeight": 300, "offset": 100, "contentHeight": 800, "clipTop": 62]])
+    expect(target == 71)
+}
+
+test "clamps bottom and initial caret positions to the viewport scroll range" {
+    handle("reveal", args: [["caretTop": 590, "caretBottom": 630, "canvasTop": -365, "viewportTop": 0, "viewportHeight": 300, "offset": 400, "contentHeight": 800]])
+    expect(target == 500)
+    handle("reveal", args: [["caretTop": -20, "caretBottom": -10, "canvasTop": 30, "viewportTop": 0, "viewportHeight": 300, "offset": 10, "contentHeight": 800]])
+    expect(target == 0)
+}

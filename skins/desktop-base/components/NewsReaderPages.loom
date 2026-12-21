@@ -1,0 +1,3 @@
+component NewsReaderPages() {
+    ZStack(alignment: .topLeading) { content }.cornerRadius(cardCornerRadius).clip()
+}

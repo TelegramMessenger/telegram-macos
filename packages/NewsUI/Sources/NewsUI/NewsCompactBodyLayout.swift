@@ -1,53 +1,30 @@
-import AppKit
-import TGUIKit
+import CoreGraphics
+import InputDataUI
+import LoomCore
 import LoomUI
+import TelegramTheme
 
 struct NewsCompactBodyContent {
-    let text: NSAttributedString
-    let shaped: NSAttributedString
+    private static let plan = LoomScreenSource.bundledPlan(id: "news.post.text", bundle: .module, input: "post")
 
-    init(text: NSAttributedString) {
+    let text: NewsCompactText
+    let spans: Value
+
+    init(text: NewsCompactText) {
         self.text = text
-        let entireText = NSRange(location: 0, length: text.length)
-        var displayCopy: NSMutableAttributedString?
-        text.enumerateAttribute(TextInputAttributes.embedded, in: entireText, options: .longestEffectiveRangeNotRequired) { value, range, _ in
-            guard value is AnyHashable else { return }
-            if displayCopy == nil { displayCopy = NSMutableAttributedString(attributedString: text) }
-            displayCopy?.addAttribute(.foregroundColor, value: NSColor.clear, range: range)
-        }
-        let displayed = displayCopy ?? text
-        var strike = false
-        text.enumerateAttribute(.strikethroughStyle, in: entireText, options: .longestEffectiveRangeNotRequired) { value, _, stop in
-            if value != nil {
-                strike = true
-                stop.pointee = true
-            }
-        }
-        var shapeCopy: NSMutableAttributedString?
-        if strike {
-            let copy = NSMutableAttributedString(attributedString: displayed)
-            copy.removeAttribute(.strikethroughStyle, range: entireText)
-            shapeCopy = copy
-        }
-        for key in [TextInputAttributes.embedded, TextInputAttributes.formattedDate] {
-            text.enumerateAttribute(key, in: entireText) { value, range, _ in
-                guard value != nil else { return }
-                if shapeCopy == nil { shapeCopy = NSMutableAttributedString(attributedString: displayed) }
-                shapeCopy?.addAttribute(key, value: String(range.location), range: range)
-            }
-        }
-        self.shaped = shapeCopy ?? displayed
-    }
-}
-
-final class NewsCompactBodyLayout {
-    let width: CGFloat
-    let shape: TextSystem.AttributedParagraphShape
-
-    init(content: NewsCompactBodyContent, width: CGFloat) {
-        self.width = width
-        shape = TextSystem.shapeAttributedParagraph(content.shaped, width: width, lineLimit: 3)
+        spans = text.length > 0 ? Self.plan.evaluate(text.value) : .list([])
     }
 
-    var size: CGSize { shape.size }
+    var isEmpty: Bool { text.length == 0 }
+
+    func size(width: CGFloat, lines: Int) -> CGSize {
+        guard !isEmpty else { return .zero }
+        var metrics = LoomSpans.parse(spans)
+        for index in metrics.runs.indices {
+            metrics.runs[index].spoiler = false
+            metrics.runs[index].underline = false
+        }
+        return TextSystem.shapeSpans(LoomParsedSpans(metrics), font: FontSpec(size: theme.fontSize), theme: .light,
+                                     maxWidth: width, lineLimit: lines)?.size ?? .zero
+    }
 }

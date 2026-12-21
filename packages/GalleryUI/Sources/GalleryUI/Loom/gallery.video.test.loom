@@ -1,0 +1,250 @@
+test "video widths keep the compact boundary and room for rewind" {
+    set(viewWidth: 299)
+    expect(element("controlsPanel").frame.width == 220)
+    expect(!element("options").exists && !element("rewindBackward").exists)
+    set(viewWidth: 300)
+    expect(element("controlsPanel").frame.width == 290)
+    expect(element("options").exists && !element("rewindBackward").exists)
+    set(viewWidth: 399)
+    expect(!element("rewindBackward").exists)
+    set(viewWidth: 400)
+    expect(!element("rewindBackward").exists)
+    set(viewWidth: 459)
+    expect(!element("rewindBackward").exists)
+    set(viewWidth: 460)
+    expect(element("rewindBackward").exists && element("rewindForward").exists)
+}
+
+test "fullscreen and picture in picture keep their native actions" {
+    set(data: ["isPip": false, "isFullscreen": true])
+    tap("toggleFullscreen")
+    expectCall("ui.publish", args: [["toggleFullscreen"]])
+    set(data: ["isPip": true, "isFullscreen": false])
+    expect(!element("options").exists)
+    tap("toggleFullscreen")
+    expectCall("ui.publish", args: [["closePip"]])
+}
+
+test "the options button opens the dark options menu under itself" {
+    tap("options")
+    expectCall("ui.publish", args: [["menu", "optionsMenu", "options"]])
+}
+
+test "options for a player without quality choices keep the speed slider and the trailing separator" {
+    handle("optionsMenu")
+    expectCall("ui.menu", args: ["optionPicked", [
+        ["id": ["kind": "rate"], "title": "Playback Speed", "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1, "icon": "menu_speed"]],
+        ["separator": true],
+    ], "", ["open": "optionsMenuOpen", "close": "optionsMenuClose", "slide": "rateSlid"]])
+}
+
+test "options preserve the speed reset and label every resolution with the nearest standard quality" {
+    scenario("quality-menu")
+    handle("optionsMenu")
+    expectCall("ui.menu", args: ["optionPicked", [
+        ["id": ["kind": "rate"], "title": "Playback Speed", "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1.25, "icon": "menu_speed"]],
+        ["separator": true],
+        ["id": ["kind": "reset"], "title": "Set to Default", "icon": "menu_reset"],
+        ["separator": true],
+        ["id": ["kind": "quality", "value": nil], "title": "Auto", "checked": false],
+        ["id": ["kind": "quality", "value": 0], "title": "360p", "checked": false],
+        ["id": ["kind": "quality", "value": 360], "title": "360p", "checked": false],
+        ["id": ["kind": "quality", "value": 420], "title": "360p", "checked": false],
+        ["id": ["kind": "quality", "value": 421], "title": "480p", "checked": false],
+        ["id": ["kind": "quality", "value": 600], "title": "480p", "checked": false],
+        ["id": ["kind": "quality", "value": 601], "title": "720p", "checked": true],
+        ["id": ["kind": "quality", "value": 720], "title": "720p", "checked": false],
+        ["id": ["kind": "quality", "value": 900], "title": "720p", "checked": false],
+        ["id": ["kind": "quality", "value": 901], "title": "1080p", "checked": false],
+        ["id": ["kind": "quality", "value": 1260], "title": "1080p", "checked": false],
+        ["id": ["kind": "quality", "value": 1261], "title": "1440p", "checked": false],
+        ["id": ["kind": "quality", "value": 1800], "title": "1440p", "checked": false],
+        ["id": ["kind": "quality", "value": 1801], "title": "2160p", "checked": false],
+        ["id": ["kind": "quality", "value": 2160], "title": "2160p", "checked": false],
+        ["id": ["kind": "quality", "value": 9000], "title": "2160p", "checked": false],
+    ], "", ["open": "optionsMenuOpen", "close": "optionsMenuClose", "slide": "rateSlid"]])
+}
+
+test "automatic quality stays selected even when there are no manual choices" {
+    scenario("auto-menu")
+    handle("optionsMenu")
+    expectCall("ui.menu", args: ["optionPicked", [
+        ["id": ["kind": "rate"], "title": "Playback Speed", "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1, "icon": "menu_speed"]],
+        ["separator": true],
+        ["id": ["kind": "quality", "value": nil], "title": "Auto", "checked": true],
+    ], "", ["open": "optionsMenuOpen", "close": "optionsMenuClose", "slide": "rateSlid"]])
+}
+
+test "moving the speed slider sets the rate and keeps the open menu's slider and reset row live" {
+    handle("rateSlid", args: [["kind": "rate"], 1.5, false])
+    expectCall("ui.publish", args: [["setRate", 1.5]])
+    expectCall("ui.menuUpdate", args: [[
+        ["id": ["kind": "rate"], "title": "Playback Speed", "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1.5, "icon": "menu_speed"]],
+        ["separator": true],
+        ["id": ["kind": "reset"], "title": "Set to Default", "icon": "menu_reset"],
+        ["separator": true],
+    ]])
+}
+
+test "menu picks reset the speed and choose a quality by its height" {
+    handle("optionPicked", args: [["kind": "reset"]])
+    handle("optionPicked", args: [["kind": "quality", "value": 720]])
+    handle("optionPicked", args: [["kind": "quality", "value": nil]])
+    expectCall("ui.publish", args: [["setRate", 1]], count: 1)
+    expectCall("ui.publish", args: [["setQuality", nil]], count: 1)
+    expectCall("ui.publish", args: [["setQuality", 720]], count: 1)
+}
+
+test "an open options menu keeps the controls up until it closes" {
+    handle("optionsMenuOpen")
+    expectCall("ui.publish", args: [["optionsMenuShown", true]])
+    handle("optionsMenuClose")
+    expectCall("ui.publish", args: [["optionsMenuShown", false]])
+}
+
+test "the ad pill opens the sponsored menu, which reports when it opens and closes" {
+    scenario("error")
+    tap("adPill")
+    expectCall("ui.publish", args: [["menu", "adMenu", "adPill"]])
+    handle("adMenu")
+    expectCall("ui.menu", args: ["adMenuPick", [
+        ["id": "about", "title": "About This Ad", "icon": "menu_show_info"],
+        ["id": "report", "title": "Report Ad", "icon": "menu_restrict"],
+        ["separator": true],
+        ["id": "remove", "title": "Remove Ad", "icon": "menu_clear_history"],
+    ], "", ["open": "adMenuOpen", "close": "adMenuClose"]])
+    handle("adMenuOpen")
+    expectCall("ui.publish", args: [["adMenuShown", true]])
+    handle("adMenuClose")
+    expectCall("ui.publish", args: [["adMenuShown", false]])
+}
+
+test "sponsor info opens a wrapped submenu that copies it" {
+    scenario("sponsor")
+    handle("adMenu")
+    expectCall("ui.menu", args: ["adMenuPick", [
+        ["title": "Sponsor Info", "icon": "menu_show_info", "items": [
+            ["id": "sponsorInfo", "title": "Advertiser: Lab", "wrap": 300],
+            ["separator": true],
+            ["id": "additionalInfo", "title": "Lab LLC", "wrap": 300],
+        ]],
+        ["id": "about", "title": "About This Ad", "icon": "menu_show_info"],
+        ["id": "report", "title": "Report Ad", "icon": "menu_restrict"],
+        ["separator": true],
+        ["id": "remove", "title": "Remove Ad", "icon": "menu_clear_history"],
+    ], "", ["open": "adMenuOpen", "close": "adMenuClose"]])
+    handle("adMenuPick", args: ["sponsorInfo"])
+    expectCall("ui.copy", args: ["Advertiser: Lab", "Copied to Clipboard"])
+    handle("adMenuPick", args: ["additionalInfo"])
+    expectCall("ui.copy", args: ["Lab LLC", "Copied to Clipboard"])
+}
+
+test "a pick from the menu of an ad that was replaced does nothing" {
+    scenario("replaced")
+    handle("adMenuPick", args: ["remove"])
+    handle("adMenuPick", args: ["about"])
+    expectCall("ui.publish", args: [["nextAd"]], count: 0)
+    expectCall("ui.publish", args: [["showAdAbout"]], count: 0)
+}
+
+test "Report waits for a single response" {
+    scenario("pending")
+    handle("adMenuPick", args: ["report"])
+    expectCall("messages.reportSponsored", count: 0)
+}
+
+test "gallery clock text keeps its whole hour prefix and handles invalid times" {
+    expect(formatTime(62.9) == "01:02")
+    expect(formatTime(3599.9) == "59:59")
+    expect(formatTime(3600) == "1:00:00")
+    expect(formatTime(2160000062) == "600000:01:02")
+    expect(formatTime(-1) == "00:00")
+    expect(formatTime(100000000000000000000.0) == "00:00")
+    set(data: ["timestamp": 0, "duration": 0])
+    expect(currentTimeText() == "--:--" && durationText() == "--:--")
+    set(data: ["timestamp": 62, "duration": 0])
+    expect(currentTimeText() == "01:02" && durationText() == "--:--")
+    set(data: ["timestamp": 0, "duration": 62])
+    expect(currentTimeText() == "00:00" && durationText() == "01:02")
+}
+
+test "measured clock labels size the compact seek bar and preserve the text width" {
+    scenario("compact-clock")
+    expect(measuredClock("1:02:03").width > 30 && measuredClock("1:02:03").width < 60)
+    expect(element("currentTime").frame.width == measuredClock("1:02:03").width)
+    expect(element("progress").frame.x == 52 + measuredClock("1:02:03").width)
+    expect(element("durationText").frame.width == measuredClock("2:01:05").width)
+    expect(element("duration").frame.width == (measuredClock("2:01:05").width > 33 ? 40 : 33))
+}
+
+test "settings gear keeps a fixed frame with independent speed and quality badges" {
+    set(data: ["videoRate": 1, "preferredQuality": nil])
+    expect(element("options").frame.width == 40 && element("options").frame.height == 34)
+    set(data: ["videoRate": 1.5, "preferredQuality": 720])
+    expect(element("videoSpeedBadge").text == "1.5x")
+    expect(element("videoQualityBadge").frame.width > 0)
+    expect(element("options").frame.width == 40 && element("options").frame.height == 34)
+    set(data: ["videoRate": 2, "preferredQuality": nil])
+    expect(element("videoSpeedBadge").text == "2x")
+}
+
+test "scrub preview fits the source and swaps axes on quarter turns" {
+    set(data: ["previewFrame": ["sequence": 0, "width": 100, "height": 56]])
+    expect(element("previewCard").frame.width == 100 && element("previewCard").frame.height == 56)
+    set(data: ["previewFrame": ["sequence": 1, "width": 1920, "height": 1080, "quarterTurn": false]])
+    expect(element("previewCard").frame.width == 150 && element("previewCard").frame.height == 84)
+    set(data: ["previewFrame": ["sequence": 2, "width": 1920, "height": 1080, "quarterTurn": true]])
+    expect(element("previewImage").frame.width == 84 && element("previewImage").frame.height == 150)
+    set(data: ["previewFrame": ["sequence": 3, "width": 0, "height": 1080, "quarterTurn": false]])
+    expect(!element("previewCard").exists)
+}
+
+test "live captions keep the highlighted word, undo and picture-in-picture behavior" {
+    set(data: ["captionFrame": ["width": 300, "size": 22, "text": "Live captions", "x": 35, "wordWidth": 42], "captionDownloading": true])
+    expect(element("videoCaption").exists && element("captionHighlight").exists)
+    expect(element("videoCaption").frame.width == 302)
+    tap("undoVideoCaptions")
+    expectCall("ui.publish", args: [["undoCaptions"]])
+    set(data: mergeRecord(data, ["captionInset": 240]))
+    expect(!element("videoCaption").exists)
+    set(data: mergeRecord(data, ["captionInset": 0, "isPipMode": true]))
+    expect(!element("videoCaption").exists && !element("undoVideoCaptions").exists)
+}
+
+test "buffering ignores brief stalls and clears as soon as playback resumes" {
+    set(data: ["streamable": true, "status": "buffering"])
+    handle("change", args: ["data"])
+    advance(100)
+    expect(!element("buffering").exists)
+    set(data: ["streamable": true, "status": "playing"])
+    handle("change", args: ["data"])
+    advance(150)
+    expect(!element("buffering").exists)
+    set(data: ["streamable": true, "status": "buffering"])
+    handle("change", args: ["data"])
+    advance(210)
+    expect(element("buffering").exists)
+    set(data: ["streamable": true, "status": "paused"])
+    handle("change", args: ["data"])
+    expect(!element("buffering").exists)
+    set(data: ["streamable": true, "status": nil])
+    handle("change", args: ["data"])
+    expect(element("buffering").exists)
+    set(data: ["streamable": false, "status": "buffering"])
+    handle("change", args: ["data"])
+    advance(210)
+    expect(!element("buffering").exists)
+}
+
+test "dragging the controls clamps both axes and resizing restores the default position" {
+    set(viewWidth: 640, viewHeight: 360)
+    handle("dragControls", args: [-500, -500, true])
+    expect(element("controlsPanel").frame.x == 2)
+    expect(element("controlsPanel").frame.y == 2)
+    handle("dragControls", args: [500, 500, true])
+    expect(element("controlsPanel").frame.x == 640 - controlsWidth() - 4)
+    expect(element("controlsPanel").frame.y == 360 - controlsHeight() - 4)
+    set(viewWidth: 700, viewHeight: 400)
+    expect(element("controlsPanel").frame.x == controlsX())
+    expect(element("controlsPanel").frame.y == controlsY())
+}

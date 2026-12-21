@@ -1,0 +1,47 @@
+import "./chat.history.full-date.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state text = nil
+
+on fullDate(a) { text = fullDateText(a) }
+on tooltip(a) { text = fullDateCountdown(a) ?? fullDateText(a) }
+
+func repeatLabel(period) = period == 60 ? l10n("Chat.Message.Repeat.1Min")
+    : period == 300 ? l10n("Chat.Message.Repeat.5Min")
+    : period == 86400 ? l10n("Chat.Message.Repeat.Daily")
+    : period == 7 * 86400 ? l10n("Chat.Message.Repeat.Weekly")
+    : period == 14 * 86400 ? l10n("Chat.Message.Repeat.Biweekly")
+    : period == 30 * 86400 ? l10n("Chat.Message.Repeat.Monthly")
+    : period == 91 * 86400 ? l10n("Chat.Message.Repeat.Every3Months")
+    : period == 182 * 86400 ? l10n("Chat.Message.Repeat.Every6Months")
+    : period == 365 * 86400 ? l10n("Chat.Message.Repeat.Yearly") : ""
+
+func showsEdit(e) = !e.hidden && !e.log && !e.scheduled && !e.saved
+
+func editLabel(e) {
+    let day = e.today ? l10n("Time.today") : e.yesterday ? l10n("Time.yesterday") : nil
+    return !showsEdit(e) ? nil
+        : !e.primary || day == nil ? l10n("Chat.Message.edited")
+        : l10n("ChatRow.Edited", day + " " + l10n("Time.at"))
+}
+
+func editTime(e) = e == nil || !e.primary || !showsEdit(e) ? nil
+    : e.today || e.yesterday ? e.clock : e.lastSeen
+
+func stampTime(f) {
+    let bot = f.bot == nil ? "" : f.bot + ", "
+    let label = repeatLabel(f.period)
+    let edited = editTime(f.edit)
+    let ordinary = (label == "" ? "" : label + " · ") + (f.scheduled ? bot : "") + f.clock
+    let media = f.untilOnline ? l10n("Chat.Date.ScheduledUntilOnline") : edited ?? ordinary
+    return f.queued ? l10n("AIAssistant.ChatContents.QueuedMessage")
+        : f.text ? edited ?? (bot + (f.period == nil ? "" : label + " ") + f.clock)
+        : f.sticker ? bot + media : media
+}
+
+on stamp(f) { text = stampTime(f) }
+on edit(e) { text = editLabel(e) }
+
+Spacer()

@@ -1,0 +1,9 @@
+component GalleryControlButton(icon, id, label, enabled = true) {
+    ZStack {
+        ZStack {
+            Image("icon.gallery\(icon)").opacity(enabled ? 1 : 0.5)
+        }.pixelCenter("round").frame(width: 36, height: 36).cornerRadius(18)
+            .hoverColor(enabled ? "#0000003C" : "").pressColor(enabled ? "#00000050" : "").pressScale(1).pressOpacity(1)
+    }.frame(width: 46, height: 54).disabled(!enabled)
+        .accessibility(l10n(label), role: "button").id(id)
+}

@@ -1,19 +1,18 @@
 import Foundation
 import AVFoundation
-import TGUIKit
+import LoomAppKit; import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import TelegramMediaPlayer
 import MediaPlayerCore
-import ChunkMediaPlayer
-import VideoPreload
+import TelegramMedia
 import RangeSet
 import TelegramCore
 import InAppSettings
 
-public final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
+final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
 
-    public var duration: Double {
+    var duration: Double {
         return reference.media.duration ?? 0
     }
 
@@ -21,9 +20,8 @@ public final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
     private let mediaPlayer: ChunkMediaPlayerV2
     private let postbox: Postbox
     private let reference: FileMediaReference
-    private let playbackCompletedListeners = Bag<() -> Void>()
 
-    public init(postbox: Postbox, reference: FileMediaReference, fetchAutomatically: Bool = false, preventsCapture: Bool = false) {
+    init(postbox: Postbox, reference: FileMediaReference, fetchAutomatically: Bool = false, preventsCapture: Bool = false) {
         self.postbox = postbox
         self.reference = reference
         let mediaPlayerView = MediaPlayerView()
@@ -49,117 +47,66 @@ public final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
         super.init()
 
         addSubview(mediaPlayerView)
-
-        mediaPlayer.actionAtEnd = .action({ [weak self] in
-            self?.performActionAtEnd()
-        })
     }
 
-    private func performActionAtEnd() {
-        for listener in self.playbackCompletedListeners.copyItems() {
-            listener()
-        }
-    }
-
-    public required init(frame frameRect: NSRect) {
+    required init(frame frameRect: NSRect) {
         fatalError("init(frame:) has not been implemented")
     }
 
-    public required convenience init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    public var ready: Signal<Void, NoError> {
-        return .single(Void())
-    }
-
-    public var status: Signal<MediaPlayerStatus, NoError> {
+    var status: Signal<MediaPlayerStatus, NoError> {
         return mediaPlayer.status
     }
 
-    public var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
-        let size = reference.media.resource.size ?? 0
-        return postbox.mediaBox.resourceRangesStatus(reference.media.resource)
-            |> map { ranges -> (RangeSet<Int64>, Int64)? in
-                return (ranges, size)
-        } |> deliverOnMainQueue
+    var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
+        galleryBufferingStatus(postbox: postbox, reference: reference)
     }
 
-    public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
+    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
         transition.updateFrame(view: mediaPlayerView, frame: size.bounds)
     }
 
-    public override func layout() {
+    override func layout() {
         super.layout()
         self.updateLayout(size: self.bounds.size, transition: .immediate)
     }
 
-    public func play() {
+    func play() {
         mediaPlayer.play()
     }
 
-    public func pause() {
+    func pause() {
         mediaPlayer.pause()
     }
 
-    public func togglePlayPause() {
+    func togglePlayPause() {
         mediaPlayer.togglePlayPause(faded: false)
     }
 
-    public func setSoundEnabled(_ value: Bool) {
-    }
-
-    public func seek(_ timestamp: Double) {
+    func seek(_ timestamp: Double) {
         mediaPlayer.seek(timestamp: timestamp, play: nil)
     }
 
-    public func seek(_ timestamp: Double, play: Bool) {
+    func seek(_ timestamp: Double, play: Bool) {
         mediaPlayer.seek(timestamp: timestamp, play: play)
     }
 
-    public func playOnceWithSound(playAndRecord: Bool, actionAtEnd: MediaPlayerActionAtEnd) {
+    func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
+        mediaPlayer.actionAtEnd = value.chunkAction
     }
 
-    public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
-        switch value {
-        case let .loop(f):
-            mediaPlayer.actionAtEnd = .loop(f)
-        case let .action(f):
-            mediaPlayer.actionAtEnd = .action(f)
-        case let .loopDisablingSound(f):
-            mediaPlayer.actionAtEnd = .loopDisablingSound(f)
-        case .stop:
-            mediaPlayer.actionAtEnd = .stop
-        }
-    }
-
-    public func setSoundMuted(soundMuted: Bool) {
-    }
-
-    public func setBaseRate(_ baseRate: Double) {
+    func setBaseRate(_ baseRate: Double) {
         self.mediaPlayer.setBaseRate(baseRate)
     }
 
-    public func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {
-    }
-
-    public func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? {
-        return nil
-    }
-
-    public func addPlaybackCompleted(_ f: @escaping () -> Void) -> Int {
-        return self.playbackCompletedListeners.add(f)
-    }
-
-    public func removePlaybackCompleted(_ index: Int) {
-        self.playbackCompletedListeners.remove(index)
-    }
-
-    public func setVolume(_ value: Float) {
+    func setVolume(_ value: Float) {
         self.mediaPlayer.setVolume(volume: value)
     }
 
-    public func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
+    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
         self.mediaPlayerView.setVideoLayerGravity(gravity)
     }
 }

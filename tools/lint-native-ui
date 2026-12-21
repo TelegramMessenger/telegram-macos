@@ -1,0 +1,888 @@
+#!/usr/bin/env python3
+import argparse
+from collections import Counter
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+
+BASELINE = "tools/lint-native-ui.baseline.json"
+ALLOWLIST = "tools/lint-native-ui.allow.json"
+DOC = "CONTRIBUTING.md"
+HINT = ("Move it to a Loom document (views become documents with native slots, generateImage becomes Svg/Path or a theme icon, "
+        "CA animations become .keyframes or transitions, legacy controllers become Loom screens, libraries hand documents tokens, "
+        "hex, resource ids and raw data instead of AppKit values): " + DOC + ". "
+        "Code that is native by design gets an entry with a reason in " + ALLOWLIST)
+POLICY = ("Owner policy (2026-12-17): --ci fails on growth in the native UI group (view-subclass, legacy-controller, generateImage, "
+          "draw-override, ca-animation, layer-animation, menu-alert-popover); growth in the platform group (appkit-import, appkit-value, "
+          "cg-drawing) is a warning. --update-baseline only lowers ceilings; --accept-growth records growth the owner approved.")
+ACCEPT_GROWTH = "python3 -B tools/lint-native-ui --accept-growth"
+SWIFT_ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
+EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/")
+HIERARCHY_ONLY = ("packages/TGUIKit/", "packages/LoomAppKit/")
+LAB_FOLDER = re.compile(r"/Sources/\w*Lab/")
+LIBRARY_FILE = re.compile(r"Librar(?:y|ies)[^/]*\.swift$")
+
+VIEW_ROOTS = frozenset((
+    "NSView", "NSControl", "NSButton", "NSImageView", "NSTextField", "NSSecureTextField", "NSSearchField", "NSTokenField",
+    "NSTextView", "NSScrollView", "NSClipView", "NSScroller", "NSTableView", "NSOutlineView", "NSTableRowView",
+    "NSTableCellView", "NSTableHeaderView", "NSCollectionView", "NSStackView", "NSSplitView", "NSTabView", "NSBox",
+    "NSVisualEffectView", "NSSlider", "NSSegmentedControl", "NSProgressIndicator", "NSPopUpButton", "NSColorWell",
+    "NSDatePicker", "NSLevelIndicator", "NSPathControl", "NSStepper", "NSSwitch", "NSOpenGLView", "NSGridView",
+    "NSRulerView", "NSMatrix", "NSBrowser", "NSComboBox", "NSHostingView",
+    "MTKView", "WKWebView", "AVPlayerView", "PDFView", "SCNView", "SKView", "MKMapView", "QLPreviewView",
+    "CALayer", "CAShapeLayer", "CAGradientLayer", "CATextLayer", "CAReplicatorLayer", "CAEmitterLayer", "CAScrollLayer",
+    "CATiledLayer", "CATransformLayer", "CAMetalLayer", "CAOpenGLLayer", "AVPlayerLayer", "AVSampleBufferDisplayLayer",
+    "AVCaptureVideoPreviewLayer", "SCNLayer",
+))
+CONTROLLER_ROOTS = frozenset(("ViewController", "NSViewController", "NSWindowController"))
+LOOM_HOSTS = frozenset(("LoomScreenController",))
+
+CLASS_DECLARATION = re.compile(
+    r"^\s*(?:(?:@\w+(?:\([^)]*\))?|public|open|private|fileprivate|internal|final|indirect)\s+)*"
+    r"class\s+(\w+)\s*(?:<[^{]*?>)?\s*:\s*([A-Za-z_][\w.]*)")
+CLOSURE_HEAD = re.compile(r"\{\s*\(?\s*\w+\s*,\s*(\w+)\s*\)?\s+in\b")
+TINT_CALLS = frozenset(("clear", "clip", "fill", "draw", "setFillColor", "setBlendMode", "saveGState", "restoreGState",
+                        "translateBy", "scaleBy", "setAlpha", "interpolationQuality"))
+SHAPE_TYPES = re.compile(r"\b(?:NSBezierPath|CGMutablePath|CGPath|CTLineDraw|CTFrameDraw|NSAttributedString|NSString)\b")
+
+NSVIEW_ROOTS = {name for name in VIEW_ROOTS if not name.endswith("Layer")}
+SWIFT_PATHS = [r + "*.swift" for r in SWIFT_ROOTS] + [":!" + e for e in EXCLUDED]
+VIEW_DECL = re.compile(r"\b(class|typealias)\s+(\w+)\s*(?:<[^{};=]*?>\s*)?([:=])\s*(?:\w+\s*\.\s*)*(\w+)")
+SWIFT_MARK = re.compile(r'//|/\*|\*/|#*"""|#*"|\\#*.|[()]|\n')
+OWNER = re.compile(r"\b(?:class(?!\s+(?:func|var|let)\b)|extension|enum|struct|protocol|actor|func)\s+(\w+)|"
+                   r"\b(?:let|var|typealias)\s+(\w+)|[{};\n]|\b\w+")
+CONSTRUCTOR = re.compile(r"\s*(?:<[^{};=]*?>\s*)?(?:\(|(?:[?!]?\s*=\s*)?\.\s*(?:self\s*\.\s*)?init\b)")
+
+
+def swift_source(text):
+    masked = list(text)
+    stack = []
+    start = 0
+    for marker in SWIFT_MARK.finditer(text):
+        token = marker.group()
+        mode = stack[-1] if stack else None
+        if mode == "/*":
+            if token == "/*":
+                stack.append(mode)
+            elif token == "*/":
+                stack.pop()
+        elif mode == "//":
+            if token == "\n":
+                stack.pop()
+        elif mode and mode != "(":
+            if token.lstrip("#") == mode.lstrip("#") and text.startswith(mode.rstrip('"'), marker.end()):
+                stack.pop()
+            elif token == "\\" + mode.rstrip('"') + "(":
+                stack.append("(")
+        elif token in ("//", "/*") or token.endswith('"') and not token.startswith("\\"):
+            stack.append(token)
+        elif stack and token == "(":
+            stack.append("(")
+        elif stack and token == ")":
+            stack.pop()
+        else:
+            continue
+        if mode in (None, "(") and (not stack or stack[-1] == "("):
+            continue
+        if mode in (None, "("):
+            start = marker.start()
+        if not stack or stack[-1] == "(":
+            masked[start:marker.end()] = re.sub(r"[^\n]", " ", text[start:marker.end()])
+    if stack and stack[-1] == "//":
+        masked[start:] = " " * (len(text) - start)
+    return "".join(masked).replace("`", " ")
+
+
+def view_types(declarations):
+    views = set(NSVIEW_ROOTS)
+    aliases = {"NSView"}
+    while True:
+        before = len(views)
+        for kind, name, symbol, parent in declarations:
+            if parent in views and (kind, symbol) in (("class", ":"), ("typealias", "=")):
+                views.add(name)
+                if kind == "typealias":
+                    aliases.add(name)
+        if len(views) == before:
+            return views, aliases
+
+
+def view_sites(source, types):
+    views, aliases = types
+    parents = {m.start(4): m for m in VIEW_DECL.finditer(source) if m[4] in views}
+    owners = []
+    pending = binding = ""
+    line = 1
+    for token in OWNER.finditer(source):
+        word = token.group()
+        line += word.count("\n")
+        if token[1]:
+            pending = token[1]
+            if word.startswith("extension") and pending in aliases:
+                yield (tuple(owners), "extension", pending), line, pending
+        elif token[2]:
+            binding = token[2]
+        elif word == "init" and not source[max(0, token.start() - 12):token.start()].rstrip().endswith("."):
+            pending = word
+        elif word in ("\n", ";"):
+            binding = ""
+        elif word == "{":
+            owners.append(pending or binding)
+            pending = binding = ""
+        elif word == "}":
+            if owners:
+                owners.pop()
+            pending = binding = ""
+        elif word in views:
+            owner = tuple(x for x in owners if x)
+            declaration = parents.get(token.start())
+            if declaration:
+                kind = "subclass" if declaration[1] == "class" else "typealias"
+                yield (owner, kind, declaration[2], word if kind == "typealias" else ""), line, word
+                continue
+            prefix = source[max(0, token.start() - 128):token.start()]
+            label = re.search(r"(\w+)\s*[:=]\s*[\[<(]*\s*(?:AppKit\s*\.\s*)?$", prefix)
+            target = label[1] if label else binding
+            if CONSTRUCTOR.match(source, token.end()):
+                yield (owner, pending, target, "constructor", word), line, word
+            elif word in aliases:
+                yield (owner, pending, target, "reference", word), line, word
+
+
+def git_bytes(root, *args, data=None, ok=(0,)):
+    result = subprocess.run(["git", "-C", root, *args], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode not in ok:
+        raise RuntimeError(result.stderr.decode("utf-8", "replace").strip() or "git " + args[0] + " failed")
+    return result.stdout
+
+
+def view_base(root):
+    for key in ("CI_MERGE_REQUEST_DIFF_BASE_SHA", "CI_COMMIT_BEFORE_SHA"):
+        revision = os.environ.get(key)
+        if revision and revision.strip("0"):
+            return revision
+    if os.environ.get("CI_COMMIT_BEFORE_SHA"):
+        default = "origin/" + os.environ.get("CI_DEFAULT_BRANCH", "main")
+        fork = git_bytes(root, "merge-base", default, "HEAD")
+        return "HEAD^" if fork == git_bytes(root, "rev-parse", "HEAD") else fork.decode().strip()
+    return "HEAD"
+
+
+def view_file(path):
+    return in_roots(path) and "/Tests/" not in path and not path.endswith("Tests.swift")
+
+
+def snapshot(root, paths, revision):
+    if revision is None:
+        for path in paths:
+            with open(os.path.join(root, path), encoding="utf-8-sig") as handle:
+                yield path, handle.read()
+    elif paths:
+        request = "".join(f"{revision}:{path}\n" for path in paths).encode()
+        stream = io.BytesIO(git_bytes(root, "cat-file", "--batch", data=request))
+        for path in paths:
+            header = stream.readline().split()
+            if len(header) != 3 or header[1] != b"blob":
+                raise RuntimeError("Cannot read Swift file from Git: " + path)
+            yield path, stream.read(int(header[2])).decode("utf-8-sig")
+            stream.read(1)
+
+
+IMAGE_BINDING = re.compile(r"\b(?:let|var)\s+(\w+)\s*(?::[^;={}]+)?\s*=\s*")
+IMAGE_CALL = re.compile(r"\s*[?!]?\s*\(")
+IMAGE_SELECTOR = re.compile(r"\(\s*(?:\w+\s*:\s*)+\)")
+
+
+def display_image_calls(source):
+    if "generateDisplayImage" not in source:
+        return
+    bindings = {m.end(): m[1] for m in IMAGE_BINDING.finditer(source)}
+    aliases = [{"generateDisplayImage"}]
+    history = []
+    for token in re.finditer(r"\w+|\S", source):
+        name = token.group()
+        previous = history
+        history = previous[-2:] + [(name, token.start())]
+        if name == "{":
+            aliases.append(aliases[-1].copy())
+        elif name == "}" and len(aliases) > 1:
+            aliases.pop()
+        elif previous and previous[-1][0] in ("let", "var"):
+            aliases[-1].discard(name)
+        elif name in aliases[-1]:
+            start = token.start()
+            if previous and previous[-1][0] == ".":
+                if (name != "generateDisplayImage" or len(previous) < 2 or
+                        previous[-2][0] not in ("LoomNative", "TGUIKit") or
+                        len(previous) > 2 and previous[-3][0] == "."):
+                    continue
+                start = previous[-2][1]
+            elif previous and previous[-1][0] in ("func", "case"):
+                continue
+            call = IMAGE_CALL.match(source, token.end())
+            if call and not IMAGE_SELECTOR.match(source, call.end() - 1):
+                yield source.count("\n", 0, token.start()) + 1, name
+            elif start in bindings:
+                aliases[-1].add(bindings[start])
+
+
+def added_display_image_calls(before, after):
+    old_lines = before.split("\n")
+    budget = Counter(old_lines[n - 1].strip() for n, _ in display_image_calls(before))
+    lines = after.split("\n")
+    unmatched = []
+    for number, name in display_image_calls(after):
+        line = lines[number - 1].strip()
+        if budget[line]:
+            budget[line] -= 1
+        else:
+            unmatched.append((number, name))
+    return unmatched[sum(budget.values()):]
+
+
+def swift_additions(root, base, staged):
+    def paths(*args, ok=(0,), scope=SWIFT_PATHS):
+        raw = git_bytes(root, *args, "--", *scope, ok=ok)
+        return {p for p in raw.decode().split("\0") if view_file(p)}
+
+    index = ["--cached"] if staged else []
+    changed = paths("diff", "--name-only", "-z", "--no-renames", "--diff-filter=AMT", *index, base)
+    if not staged:
+        changed.update(paths("ls-files", "-z", "--others", "--exclude-standard"))
+    if not changed:
+        return [], []
+    existing = paths("ls-tree", "-r", "--name-only", "-z", base, scope=SWIFT_ROOTS)
+    previous = dict(snapshot(root, sorted(changed & existing), base))
+    revision = "" if staged else None
+    current = dict(snapshot(root, sorted(changed), revision))
+    candidates = paths("grep", "-Ilz", "--cached" if staged else "--untracked", "-F", "-e", "class", "-e", "typealias", ok=(0, 1))
+    common = set()
+    for path, text in snapshot(root, sorted(candidates - changed), revision):
+        if VIEW_DECL.search(text) or "`" in text or "/*" in text:
+            common.update(VIEW_DECL.findall(swift_source(text)))
+    old = {p: swift_source(text) for p, text in previous.items()}
+    new = {p: swift_source(text) for p, text in current.items()}
+
+    def types(files):
+        return view_types(common.union(d for source in files.values() for d in VIEW_DECL.findall(source)))
+
+    deleted = paths("diff", "--name-only", "-z", "--no-renames", "--diff-filter=D", *index, base) - changed
+    gone = {path: swift_source(text) for path, text in snapshot(root, sorted(deleted), base)}
+    before, after = types({**old, **gone}), types(new)
+    additions = []
+    images = []
+    removed = Counter(os.path.dirname(path) for path, text in gone.items() for _ in display_image_calls(text))
+    moved = Counter(key for text in gone.values() for key, _, _ in view_sites(text, before))
+    for path, source in old.items():
+        moved += Counter(key for key, _, _ in view_sites(source, before)) - Counter(key for key, _, _ in view_sites(new.get(path, ""), after))
+    for path, source in new.items():
+        budget = Counter(key for key, _, _ in view_sites(old.get(path, ""), before))
+        lines = current[path].split("\n")
+        for key, number, name in view_sites(source, after):
+            if budget[key]:
+                budget[key] -= 1
+            elif moved[key]:
+                moved[key] -= 1
+            else:
+                additions.append({"path": path, "line": number, "type": name, "text": lines[number - 1].strip()})
+        for number, name in added_display_image_calls(old.get(path, ""), source):
+            directory = os.path.dirname(path)
+            if removed[directory]:
+                removed[directory] -= 1
+                continue
+            images.append({"path": path, "line": number, "type": name, "text": lines[number - 1].strip()})
+    return additions, images
+
+
+def library_file(path):
+    return bool(LIBRARY_FILE.search(path))
+
+
+class Pattern:
+    def __init__(self, name, title, group, needles, regex=None, scope=None):
+        self.name = name
+        self.title = title
+        self.group = group
+        self.needles = needles
+        self.regex = re.compile(regex) if regex else None
+        self.scope = scope
+
+
+PATTERNS = (
+    Pattern("view-subclass", "native view or layer subclass", "ui", ("class ",)),
+    Pattern("legacy-controller", "legacy controller subclass", "ui", ("class ",)),
+    Pattern("generateImage", "generateImage( CPU drawing", "ui", ("generateImage",), r"(?<![\w.])generateImage\s*\("),
+    Pattern("draw-override", "override func draw(", "ui", ("draw",), r"\boverride\s+(?:(?:public|open|internal|fileprivate|private)\s+)?func\s+draw\s*\("),
+    Pattern("ca-animation", "CA animation object", "ui", ("Animation", "CATransition"),
+            r"\b(?:CABasicAnimation|CAKeyframeAnimation|CASpringAnimation|CAAnimationGroup|CATransition)\s*\("),
+    Pattern("layer-animation", "layer.add(forKey:) and CALayer animate helpers", "ui", ("forKey", ".animate"),
+            r"\.add\s*\((?:[^()]|\([^()]*\))*?\bforKey\s*:|\.animate\s*\(\s*from\s*:|\.animate(?:Alpha|Background|Border|Bounds|"
+            r"Contents|Keyframes|Path|Position|Scale|ScaleCenter|ScaleSpring|ScaleSpringFrom|ScaleX|ScaleXCenter|ScaleY|ScaleYCenter)\s*\("),
+    Pattern("menu-alert-popover", "NSMenu( NSAlert( NSPopover(", "ui", ("NSMenu", "NSAlert", "NSPopover"), r"\b(?:NSMenu|NSAlert|NSPopover)\s*\("),
+    Pattern("appkit-import", "import AppKit, Cocoa, LoomNative or TGUIKit", "platform", ("import",),
+            r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*import\s+(?:(?:class|struct|enum|protocol|func|var|let|typealias)\s+)?(?:AppKit|Cocoa|LoomNative|TGUIKit)\b"),
+    Pattern("appkit-value", "NSColor/NSFont/NSImage/NSAttributedString in a Loom library", "platform",
+            ("NSColor", "NSFont", "NSImage", "NSAttributedString", "NSMutableAttributedString"),
+            r"\b(?:NSColor|NSFont|NSImage|NSAttributedString|NSMutableAttributedString)\b", library_file),
+    Pattern("cg-drawing", "CGContext, NSGraphicsContext or NSBezierPath drawing", "platform",
+            ("CGContext", "NSGraphicsContext", "NSBezierPath"), r"\b(?:CGContext|NSGraphicsContext|NSBezierPath)\b"),
+)
+PATTERN_NAMES = tuple(p.name for p in PATTERNS)
+GROUPS = (("ui", "native UI"), ("platform", "platform dependency"))
+GROUP_OF = {p.name: p.group for p in PATTERNS}
+CLASS_PATTERNS = {"view": "view-subclass", "controller": "legacy-controller"}
+SHORT = {"view-subclass": "views", "legacy-controller": "ctrls", "generateImage": "genImg", "draw-override": "draw",
+         "ca-animation": "caAnim", "layer-animation": "layAnim", "menu-alert-popover": "menus",
+         "appkit-import": "import", "appkit-value": "nsValue", "cg-drawing": "cgDraw"}
+
+
+def in_roots(path):
+    return path.endswith(".swift") and path.startswith(SWIFT_ROOTS) and not path.startswith(EXCLUDED)
+
+
+def counted(path):
+    if not in_roots(path) or path.startswith(HIERARCHY_ONLY) or LAB_FOLDER.search(path):
+        return False
+    return "/Tests/" not in path and not path.endswith("Tests.swift")
+
+
+def package_of(path):
+    parts = path.split("/")
+    if parts[0] == "packages" and len(parts) > 1:
+        return parts[1]
+    return parts[0]
+
+
+def code_part(text):
+    stripped = text.lstrip()
+    if stripped.startswith(("//", "*", "/*")):
+        return ""
+    return text
+
+
+def grep(root):
+    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-n", "--null", "--no-color", "-F"]
+    for needle in sorted({n for p in PATTERNS for n in p.needles}):
+        command += ["-e", needle]
+    command += ["--"] + SWIFT_PATHS
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode not in (0, 1):
+        raise RuntimeError("git grep failed: " + result.stderr.decode("utf-8", "replace").strip())
+    for record in result.stdout.decode("utf-8", "replace").split("\n"):
+        parts = record.split("\0", 2)
+        if len(parts) == 3 and in_roots(parts[0]):
+            yield parts[0], int(parts[1]), parts[2]
+
+
+class Hierarchy:
+    def __init__(self):
+        self.parents = {}
+        self.memo = {}
+
+    def add(self, name, parent):
+        self.parents.setdefault(name, set()).add(parent.rsplit(".", 1)[-1])
+
+    def chain(self, name, seen=None):
+        if name in self.memo:
+            return self.memo[name]
+        if name in LOOM_HOSTS:
+            return ("host", [name])
+        if name in VIEW_ROOTS:
+            return ("view", [name])
+        if name in CONTROLLER_ROOTS:
+            return ("controller", [name])
+        seen = seen or set()
+        if name in seen:
+            return (None, [])
+        seen.add(name)
+        found = (None, [])
+        for parent in sorted(self.parents.get(name, ())):
+            kind, ancestors = self.chain(parent, seen)
+            if kind:
+                found = (kind, [name] + ancestors)
+                break
+        self.memo[name] = found
+        return found
+
+    def classify(self, parent):
+        return self.chain(parent.rsplit(".", 1)[-1])
+
+
+def tints(lines, index):
+    head = CLOSURE_HEAD.search(lines[index])
+    if not head:
+        return False
+    context = head.group(1)
+    depth = 0
+    body = []
+    for number, line in enumerate(lines[index:index + 80]):
+        part = line[head.end():] if number == 0 else line
+        body.append(part)
+        depth += line.count("{") - line.count("}")
+        if depth <= 0:
+            break
+    text = "\n".join(body)
+    calls = re.findall(r"(?<![\w.])" + re.escape(context) + r"\.(\w+)", text)
+    if not calls or any(call not in TINT_CALLS for call in calls):
+        return False
+    if re.search(r"\bin:\s*" + re.escape(context) + r"\b", text) or SHAPE_TYPES.search(text):
+        return False
+    return "mask:" in text or "draw" in calls
+
+
+def mark_tints(root, uses):
+    files = {}
+    for use in uses:
+        if use["pattern"] != "generateImage":
+            continue
+        if use["path"] not in files:
+            try:
+                with open(os.path.join(root, use["path"]), encoding="utf-8", errors="replace") as handle:
+                    files[use["path"]] = handle.read().split("\n")
+            except OSError:
+                files[use["path"]] = []
+        lines = files[use["path"]]
+        if use["line"] - 1 < len(lines):
+            use["tints"] = tints(lines, use["line"] - 1)
+
+
+def scan(root):
+    hierarchy = Hierarchy()
+    declarations = []
+    lines = []
+    for path, number, text in grep(root):
+        code = code_part(text)
+        if not code:
+            continue
+        match = CLASS_DECLARATION.match(code)
+        if match:
+            hierarchy.add(match.group(1), match.group(2))
+            if counted(path):
+                declarations.append((path, number, match.group(1), match.group(2), text.strip()))
+        if counted(path):
+            lines.append((path, number, code, text.strip()))
+    uses = []
+    for path, number, name, parent, text in declarations:
+        kind, ancestors = hierarchy.classify(parent)
+        if kind in CLASS_PATTERNS:
+            uses.append({"path": path, "line": number, "pattern": CLASS_PATTERNS[kind], "text": text,
+                         "class": name, "chain": ancestors})
+    for path, number, code, text in lines:
+        for pattern in PATTERNS:
+            if pattern.regex is None or (pattern.scope and not pattern.scope(path)):
+                continue
+            for _ in pattern.regex.finditer(code):
+                uses.append({"path": path, "line": number, "pattern": pattern.name, "text": text})
+    uses.sort(key=lambda u: (u["path"], u["line"], u["pattern"]))
+    mark_tints(root, uses)
+    return uses
+
+
+def path_matcher(path):
+    prefix = path.endswith("/")
+    body = "".join("[^/]*" if part == "*" else re.escape(part) for part in re.split(r"(\*)", path))
+    return re.compile(body + (".*" if prefix else "") + r"\Z")
+
+
+class AllowEntry:
+    def __init__(self, index, raw):
+        self.index = index
+        self.path = raw.get("path")
+        self.path_regex = path_matcher(self.path) if isinstance(self.path, str) and self.path else None
+        self.extends = raw.get("extends")
+        self.cls = raw.get("class")
+        self.patterns = raw.get("patterns")
+        self.tints = raw.get("tints")
+        self.moved = raw.get("moved") is True
+        self.reason = raw.get("reason")
+        self.hits = 0
+
+    def describe(self):
+        parts = []
+        if self.path:
+            parts.append("path " + self.path)
+        if self.cls:
+            parts.append("class " + self.cls)
+        if self.extends:
+            parts.append("extends " + self.extends)
+        if self.patterns:
+            parts.append("patterns " + ", ".join(self.patterns))
+        if self.tints:
+            parts.append("tints only")
+        return "; ".join(parts)
+
+    def matches(self, use):
+        if self.patterns and use["pattern"] not in self.patterns:
+            return False
+        if self.path_regex and not self.path_regex.match(use["path"]):
+            return False
+        if self.cls and use.get("class") != self.cls:
+            return False
+        if self.extends and self.extends not in use.get("chain", []):
+            return False
+        if self.tints and not use.get("tints"):
+            return False
+        return True
+
+
+def load_allowlist(root):
+    path = os.path.join(root, ALLOWLIST)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return []
+    raw_entries = data.get("allow") if isinstance(data, dict) else None
+    if not isinstance(raw_entries, list):
+        raise ValueError(f"{ALLOWLIST}: expected {{\"allow\": [entries]}}")
+    entries = []
+    problems = []
+    known = {"path", "extends", "class", "patterns", "tints", "moved", "reason"}
+    for index, raw in enumerate(raw_entries):
+        where = f"{ALLOWLIST} entry {index + 1}"
+        if not isinstance(raw, dict):
+            problems.append(f"{where}: not an object")
+            continue
+        unknown = sorted(set(raw) - known)
+        if unknown:
+            problems.append(f"{where}: unknown keys {', '.join(unknown)}")
+        if not any(raw.get(k) for k in ("path", "extends", "class")):
+            problems.append(f"{where}: needs a path, a class or an extends selector")
+        for key in ("path", "extends", "class"):
+            if key in raw and not (isinstance(raw[key], str) and raw[key].strip()):
+                problems.append(f"{where}: {key} must be a non-empty string")
+        reason = raw.get("reason")
+        if not isinstance(reason, str) or not reason.strip() or "\n" in reason or len(reason) > 200:
+            problems.append(f"{where}: needs a one-line reason (at most 200 characters)")
+        patterns = raw.get("patterns")
+        if patterns is not None and (not isinstance(patterns, list) or not patterns or any(p not in PATTERN_NAMES for p in patterns)):
+            problems.append(f"{where}: patterns must be a non-empty list of {', '.join(PATTERN_NAMES)}")
+        if raw.get("extends") or raw.get("class"):
+            if not patterns or any(p not in CLASS_PATTERNS.values() for p in patterns):
+                problems.append(f"{where}: class and extends selectors need patterns limited to {', '.join(CLASS_PATTERNS.values())}")
+        if "moved" in raw and (raw["moved"] is not True or not raw.get("path") or raw.get("class") or raw.get("extends")):
+            problems.append(f"{where}: moved must be true on a path entry")
+        if "tints" in raw and (raw["tints"] is not True or patterns != ["generateImage"]):
+            problems.append(f"{where}: tints must be true and needs patterns [\"generateImage\"]")
+        path_value = raw.get("path")
+        if isinstance(path_value, str) and not path_value.startswith(SWIFT_ROOTS):
+            problems.append(f"{where}: path must start with one of {', '.join(SWIFT_ROOTS)}")
+        entries.append(AllowEntry(index, raw))
+    if problems:
+        raise ValueError("\n".join(problems))
+    return entries
+
+
+def apply_allowlist(uses, entries):
+    remaining = []
+    allowed = []
+    for use in uses:
+        for entry in entries:
+            if entry.matches(use):
+                entry.hits += 1
+                allowed.append(dict(use, reason=entry.reason))
+                break
+        else:
+            remaining.append(use)
+    return remaining, allowed
+
+
+def counts_of(uses):
+    files = {}
+    for use in uses:
+        found = files.setdefault(use["path"], {})
+        found[use["pattern"]] = found.get(use["pattern"], 0) + 1
+    return {path: dict(sorted(found.items())) for path, found in sorted(files.items())}
+
+
+def pattern_totals(files):
+    totals = {name: 0 for name in PATTERN_NAMES}
+    for found in files.values():
+        for name, count in found.items():
+            totals[name] = totals.get(name, 0) + count
+    return totals
+
+
+def group_totals(totals):
+    return {group: sum(n for name, n in totals.items() if GROUP_OF.get(name) == group) for group, _ in GROUPS}
+
+
+def load_baseline(root):
+    path = os.path.join(root, BASELINE)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return None
+    files = data.get("files")
+    if not isinstance(files, dict) or not all(isinstance(v, dict) and all(isinstance(n, int) for n in v.values()) for v in files.values()):
+        raise ValueError(f"{BASELINE}: \"files\" must map a path to {{pattern: count}}")
+    unknown = sorted({name for found in files.values() for name in found} - set(PATTERN_NAMES))
+    if unknown:
+        raise ValueError(f"{BASELINE}: unknown patterns {', '.join(unknown)}")
+    totals = pattern_totals(files)
+    if data.get("total") != sum(totals.values()) or data.get("patterns") != totals:
+        raise ValueError(f"{BASELINE}: \"total\" and \"patterns\" don't add up to \"files\"; change it only with --update-baseline")
+    return files
+
+
+def write_baseline(root, files):
+    files = {path: {name: n for name, n in sorted(found.items()) if n > 0} for path, found in sorted(files.items())}
+    files = {path: found for path, found in files.items() if found}
+    totals = pattern_totals(files)
+    lines = ["{", f"  \"total\": {sum(totals.values())},", "  \"patterns\": {"]
+    for index, name in enumerate(PATTERN_NAMES):
+        lines.append(f"    {json.dumps(name)}: {totals[name]}{',' if index + 1 < len(PATTERN_NAMES) else ''}")
+    lines.append("  },")
+    lines.append("  \"files\": {")
+    paths = list(files)
+    for index, path in enumerate(paths):
+        lines.append(f"    {json.dumps(path)}: {json.dumps(files[path])}{',' if index + 1 < len(paths) else ''}")
+    lines.append("  }")
+    lines.append("}")
+    with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
+
+
+def evaluate(remaining, ceilings):
+    current = counts_of(remaining)
+    new = []
+    for path, found in current.items():
+        for name, count in found.items():
+            ceiling = ceilings.get(path, {}).get(name, 0)
+            if count > ceiling:
+                lines = sorted({u["line"] for u in remaining if u["path"] == path and u["pattern"] == name})
+                new.append({"path": path, "pattern": name, "uses": count, "ceiling": ceiling, "lines": lines})
+    fixed = 0
+    for path, found in ceilings.items():
+        for name, ceiling in found.items():
+            fixed += max(0, ceiling - current.get(path, {}).get(name, 0))
+    return current, new, fixed
+
+
+def update(root, current, ceilings, accept_new):
+    if ceilings is None:
+        write_baseline(root, current)
+        return None
+    if not accept_new:
+        kept = {}
+        for path, found in ceilings.items():
+            for name, ceiling in found.items():
+                count = min(ceiling, current.get(path, {}).get(name, 0))
+                if count:
+                    kept.setdefault(path, {})[name] = count
+        write_baseline(root, kept)
+        return None
+    before = pattern_totals(ceilings)
+    after = pattern_totals(current)
+    grown = [f"{name} {before.get(name, 0)} -> {after[name]}" for name in after if after[name] > before.get(name, 0)]
+    if grown:
+        return ("--accept-new records moved uses (a renamed or split file) only; these totals would grow: " + ", ".join(grown)
+                + ". Growth the owner approved is recorded with --accept-growth")
+    write_baseline(root, current)
+    return None
+
+
+def accept_growth(root, remaining, ceilings):
+    _, raised, _ = evaluate(remaining, ceilings or {})
+    before = pattern_totals(ceilings or {})
+    write_baseline(root, counts_of(remaining))
+    return raised, before
+
+
+def print_raised(raised, before, after):
+    print(f"--accept-growth raised {plural(len(raised), 'ceiling')} in {BASELINE} (owner-approved growth):")
+    for entry in raised:
+        print(f"  {entry['path']}: {entry['pattern']} ({GROUP_OF[entry['pattern']]}) {entry['ceiling']} -> {entry['uses']}")
+    grown = [f"{name} {before.get(name, 0)} -> {after[name]}" for name in PATTERN_NAMES if after[name] > before.get(name, 0)]
+    if grown:
+        print("  totals: " + ", ".join(grown))
+
+
+def split_growth(new):
+    failing = [entry for entry in new if GROUP_OF[entry["pattern"]] == "ui"]
+    warnings = [entry for entry in new if GROUP_OF[entry["pattern"]] != "ui"]
+    return failing, warnings
+
+
+def package_table(remaining):
+    table = {}
+    for use in remaining:
+        row = table.setdefault(package_of(use["path"]), {name: 0 for name in PATTERN_NAMES})
+        row[use["pattern"]] += 1
+    rows = []
+    for package, row in table.items():
+        groups = group_totals(row)
+        rows.append((package, sum(row.values()), groups, row))
+    return sorted(rows, key=lambda item: (-item[2]["ui"], -item[1], item[0]))
+
+
+def plural(count, word):
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+def summary_line(totals, limits, allowed):
+    groups = group_totals(totals)
+    parts = ", ".join(f"{label} {groups[group]}" for group, label in GROUPS)
+    return f"native ui: {sum(totals.values())} uses to move ({parts}; ceiling {sum(limits.values())}), {allowed} native by design"
+
+
+def print_growth(entries, remaining):
+    for entry in entries:
+        path, name = entry["path"], entry["pattern"]
+        print(f"  {path}: {name} {plural(entry['uses'], 'use')}, ceiling {entry['ceiling']}")
+        texts = {u["line"]: u["text"] for u in remaining if u["path"] == path and u["pattern"] == name}
+        for number in entry["lines"]:
+            print(f"    {path}:{number}: {texts[number][:140]}")
+
+
+def print_human(remaining, allowed, entries, current, ceilings, new, fixed, seconds, args):
+    totals = pattern_totals(current)
+    limits = pattern_totals(ceilings)
+    allowed_totals = {name: 0 for name in PATTERN_NAMES}
+    for use in allowed:
+        allowed_totals[use["pattern"]] += 1
+    total = sum(totals.values())
+    if not args.ci:
+        tinting = sum(1 for u in remaining if u.get("tints"))
+        print(f"lint-native-ui: {total} uses to move in {len(current)} files, {len(allowed)} native by design, in {seconds:.2f} s")
+        for group, label in GROUPS:
+            print(f"  {label:<62} {'to move':>7}  {'ceiling':>7}  {'allowed':>7}")
+            for pattern in PATTERNS:
+                if pattern.group != group:
+                    continue
+                name = f"{pattern.name} ({pattern.title})"
+                print(f"    {name:<60} {totals[pattern.name]:>7}  {limits.get(pattern.name, 0):>7}  {allowed_totals[pattern.name]:>7}")
+        print(f"  generateImage uses that only tint an existing image: {tinting}")
+    if args.packages:
+        print()
+        print(f"  {'package':<26} {'ui':>5} {'plat':>5}  " + "  ".join(f"{SHORT[n]:>7}" for n in PATTERN_NAMES))
+        for package, count, groups, row in package_table(remaining)[:args.packages]:
+            print(f"  {package:<26} {groups['ui']:>5} {groups['platform']:>5}  " + "  ".join(f"{row[n]:>7}" for n in PATTERN_NAMES))
+    if args.all:
+        print()
+        for use in remaining:
+            if args.pattern and use["pattern"] not in args.pattern:
+                continue
+            print(f"  {use['path']}:{use['line']}: [{use['pattern']}] {use['text'][:140]}")
+    if args.allowed:
+        print()
+        for use in allowed:
+            if args.pattern and use["pattern"] not in args.pattern:
+                continue
+            print(f"  {use['path']}:{use['line']}: [{use['pattern']}] {use['text'][:100]}  ({use['reason']})")
+    stale = [entry for entry in entries if entry.hits == 0]
+    if stale and not args.ci:
+        print(f"\n{plural(len(stale), 'allowlist entry')} match nothing; delete them from {ALLOWLIST}:")
+        for entry in stale:
+            print(f"  {entry.index + 1}: {entry.describe()}")
+    print(summary_line(totals, limits, len(allowed)))
+    failing, warnings = split_growth(new)
+    if failing:
+        print(f"\nNew native UI (not in {BASELINE}):")
+        print_growth(failing, remaining)
+    if warnings:
+        print(f"\nWarning: platform dependency grew (over {BASELINE}); this doesn't fail the lint:")
+        print_growth(warnings, remaining)
+    if new:
+        print(HINT)
+        print(POLICY + " Record approved growth with " + ACCEPT_GROWTH + ".")
+    if fixed:
+        print(f"\n{plural(fixed, 'use')} fewer than the baseline; run python3 -B tools/lint-native-ui --update-baseline to lower the ceiling")
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="tools/lint-native-ui",
+                                     description="Native UI and platform dependency in feature code that should move to Loom documents "
+                                                 "(view and layer subclasses, generateImage, draw overrides, hand-written CA animations, "
+                                                 "legacy controllers, NSMenu/NSAlert/NSPopover, AppKit imports, AppKit values in Loom "
+                                                 "libraries, CG drawing). " + POLICY + " Policy and plan: " + DOC)
+    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), help="repository root (default: this checkout)")
+    parser.add_argument("--ci", action="store_true", help="terse output; exit 1 on native UI growth, new NSView uses or new generateDisplayImage "
+                                                          "calls; platform dependency growth prints a warning and exits 0")
+    parser.add_argument("--json", action="store_true", help="machine-readable summary with the package ranking")
+    parser.add_argument("--all", action="store_true", help="also list every use to move")
+    parser.add_argument("--allowed", action="store_true", help="also list every use the allowlist keeps native, with its reason")
+    parser.add_argument("--pattern", action="append", choices=PATTERN_NAMES, help="with --all or --allowed: only this pattern (repeatable)")
+    parser.add_argument("--packages", type=int, nargs="?", const=40, default=0, metavar="N", help="rank packages by native UI uses to move (default 40 rows)")
+    parser.add_argument("--update-baseline", action="store_true", help="lower the baseline to the current counts, never raise it (creates it on the first run)")
+    parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record moved uses; never lets a pattern's total grow (owner review)")
+    parser.add_argument("--accept-growth", action="store_true", help="owner-approved growth only: set the baseline to the current counts, raising "
+                                                                     "ceilings, and print every ceiling it raised; never waives new NSView uses or "
+                                                                     "generateDisplayImage calls")
+    parser.add_argument("--base", help="Git revision for the NSView and generateDisplayImage gates (default: CI merge or push base, locally HEAD)")
+    parser.add_argument("--staged", action="store_true", help="check indexed changes for new NSView uses and generateDisplayImage calls")
+    args = parser.parse_args(argv)
+    root = os.path.abspath(args.root)
+    started = time.time()
+    try:
+        uses = scan(root)
+        entries = load_allowlist(root)
+        ceilings = load_baseline(root)
+        added_views, added_images = swift_additions(root, args.base or view_base(root), args.staged)
+    except (RuntimeError, ValueError, OSError) as error:
+        print(f"error: {error}")
+        return 1
+    remaining, allowed = apply_allowlist(uses, entries)
+    added_views = [u for u in added_views if not any(e.moved and e.path_regex and e.path_regex.match(u["path"]) for e in entries)]
+    current = counts_of(remaining)
+    raised = None
+    if args.accept_growth and (added_views or added_images) and not args.json:
+        print("--accept-growth recorded nothing: new NSView uses and generateDisplayImage calls can't be accepted")
+    if args.accept_growth and not (added_views or added_images):
+        raised, before = accept_growth(root, remaining, ceilings)
+        ceilings = load_baseline(root)
+        if not args.json:
+            print_raised(raised, before, pattern_totals(ceilings))
+    elif args.update_baseline and not (added_views or added_images):
+        refusal = update(root, current, ceilings, args.accept_new)
+        if refusal:
+            print(f"error: {refusal}")
+            return 1
+        ceilings = load_baseline(root)
+    elif ceilings is None:
+        print(f"error: {BASELINE} is missing; run python3 -B tools/lint-native-ui --update-baseline to create it")
+        return 1
+    current, new, fixed = evaluate(remaining, ceilings)
+    failing, warnings = split_growth(new)
+    seconds = time.time() - started
+    if args.json:
+        totals = pattern_totals(current)
+        limits = pattern_totals(ceilings)
+        allowed_totals = {name: sum(1 for u in allowed if u["pattern"] == name) for name in PATTERN_NAMES}
+        output = {"total": sum(totals.values()), "groups": group_totals(totals), "ceiling": sum(limits.values()),
+                  "allowed": len(allowed), "files": len(current),
+                  "patterns": {name: {"uses": totals[name], "ceiling": limits.get(name, 0), "allowed": allowed_totals[name]} for name in PATTERN_NAMES},
+                  "tinting_generate_image": sum(1 for u in remaining if u.get("tints")),
+                  "packages": [{"package": package, "total": count, "groups": groups, "patterns": row}
+                               for package, count, groups, row in package_table(remaining)],
+                  "stale_allow_entries": [entry.index + 1 for entry in entries if entry.hits == 0],
+                  "new": new, "growth_warnings": warnings, "new_nsviews": added_views, "new_generate_display_images": added_images,
+                  "fixed": fixed, "hint": HINT, "policy": POLICY, "seconds": round(seconds, 3)}
+        if raised is not None:
+            output["raised"] = raised
+        json.dump(output, sys.stdout, indent=2)
+        print()
+    else:
+        print_human(remaining, allowed, entries, current, ceilings, new, fixed, seconds, args)
+        if added_views:
+            print("New NSView uses are forbidden. Move the UI to Loom:")
+            for use in added_views:
+                print(f"  {use['path']}:{use['line']}: [{use['type']}] {use['text'][:140]}")
+        if added_images:
+            print("New generateDisplayImage calls are forbidden. Draw the UI in Loom.")
+            for use in added_images:
+                print(f"  {use['path']}:{use['line']}: [{use['type']}] {use['text'][:140]}")
+        if not (failing or added_views or added_images):
+            print("native ui ok" + (f" ({plural(len(warnings), 'growth warning')})" if warnings else ""))
+    return 1 if failing or added_views or added_images else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

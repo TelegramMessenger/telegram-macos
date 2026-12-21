@@ -1,0 +1,58 @@
+{
+  "state": {
+    "peerId": "5000"
+  },
+  "libraries": {
+    "peers.usernames": {
+      "value": {
+        "username": "weather_bot",
+        "items": [
+          {
+            "username": "weather_bot",
+            "active": true,
+            "editable": false
+          },
+          {
+            "username": "forecast_bot",
+            "active": true,
+            "editable": false
+          },
+          {
+            "username": "rain_bot",
+            "active": false,
+            "editable": false
+          }
+        ]
+      }
+    }
+  },
+  "scenarios": {
+    "single": {
+      "libraries": {
+        "peers.usernames": {
+          "value": {
+            "username": "weather_bot",
+            "items": []
+          }
+        }
+      }
+    },
+    "loading": {
+      "libraries": {
+        "peers.usernames": {
+          "value": null
+        }
+      }
+    },
+    "failing": {
+      "libraries": {
+        "peers.setUsernameActive": {
+          "error": "failed"
+        },
+        "peers.reorderUsernames": {
+          "error": "failed"
+        }
+      }
+    }
+  }
+}

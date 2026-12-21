@@ -5,26 +5,33 @@ test "empty search shows only the field" {
     expect(!element("count").exists && !element("tokens").exists)
 }
 
-test "one result puts the count and member tokens in their original positions" {
+test "one result mirrors the field, buttons and member tokens in RTL" {
     fixture("one-rtl")
+    expect(element("field").frame == ["x": 695.0, "y": 5.0, "width": 200.0, "height": 30.0])
+    expect(element("tokens").frame == element("field").frame)
     expect(element("prev").disabled)
-    expect(element("prev").frame == ["x": 213.0, "y": 5.0, "width": 30.0, "height": 30.0])
-    expect(element("count").frame == ["x": 251.0, "y": 10.0, "width": 60.0, "height": 20.0])
+    expect(element("prev").frame == ["x": 657.0, "y": 5.0, "width": 30.0, "height": 30.0])
+    expect(element("count").frame == ["x": 589.0, "y": 10.0, "width": 60.0, "height": 20.0])
     expect(element("count").visible && element("count").text == "1 of 1")
-    expect(element("next").frame.x == 319 && element("from").frame.x == 357)
-    expect(element("calendar").frame.x == 395 && element("cancel").frame.x == 433)
-    expect(element("token.from").text == "from:" && element("token.from.box").frame.width == 38)
+    expect(element("next").frame == ["x": 551.0, "y": 5.0, "width": 30.0, "height": 30.0])
+    expect(element("from").frame == ["x": 513.0, "y": 5.0, "width": 30.0, "height": 30.0])
+    expect(element("calendar").frame == ["x": 475.0, "y": 5.0, "width": 30.0, "height": 30.0])
+    expect(element("cancel").frame == ["x": 437.0, "y": 5.0, "width": 30.0, "height": 30.0])
+    expect(element("token.from").text == "from:")
+    expect(element("token.from").frame == ["x": 818.0, "y": 12.0, "width": 42.0, "height": 16.0])
+    expect(element("token.from.box").frame == ["x": 822.0, "y": 12.0, "width": 38.0, "height": 16.0])
     expect(element("token.peer").text == "\nاسم طويل جدا \n")
-    expect(element("token.peer").frame == ["x": 81.0, "y": 12.0, "width": 50.0, "height": 16.0])
+    expect(element("token.peer").frame == ["x": 769.0, "y": 12.0, "width": 50.0, "height": 16.0])
+    expect(element("token.peer.box").frame == element("token.peer").frame)
     tap("next")
     tap("from")
     tap("calendar")
     tap("cancel")
-    expectCall("chatHeader.nextSearchResult", args: [""])
-    expectCall("chatHeader.searchFrom", args: [""])
-    expectCall("chatHeader.searchCalendar", args: [""])
-    expectCall("chatHeader.cancelSearch", args: [""])
-    expectCall("chatHeader.previousSearchResult", count: 0)
+    expectEvent("nextSearchResult", args: [""])
+    expectEvent("searchFrom", args: [""])
+    expectEvent("searchCalendar", args: [""])
+    expectEvent("cancelSearch", args: [""])
+    expectEvent("previousSearchResult", count: 0)
 }
 
 test "multiple results reserve count width while hidden and ignore unknown actions" {
@@ -37,15 +44,42 @@ test "multiple results reserve count width while hidden and ignore unknown actio
     expect(!element("token.from").exists && !element("token.peer").exists)
     tap("prev")
     tap("unknown")
-    expectCall("chatHeader.previousSearchResult", args: [""])
-    expectCall("chatHeader.nextSearchResult", count: 0)
-    expectCall("chatHeader.searchFrom", count: 0)
-    expectCall("chatHeader.searchCalendar", count: 0)
-    expectCall("chatHeader.cancelSearch", count: 0)
+    expectEvent("previousSearchResult", args: [""])
+    expectEvent("nextSearchResult", count: 0)
+    expectEvent("searchFrom", count: 0)
+    expectEvent("searchCalendar", count: 0)
+    expectEvent("cancelSearch", count: 0)
 }
 
 test "zero available count width leaves the buttons adjacent" {
     fixture("no-count-space")
     expect(!element("count").exists && !element("tokens").exists)
     expect(element("prev").frame.x == 213 && element("next").frame.x == 251)
+}
+
+test "buttons without host labels still lay out and peer token defaults to 50 pt max width" {
+    set(width: 900, panel: [
+        "searchWidth": 200, "scale": 2,
+        "leading": [["id": "prev", "icon": "", "w": 30, "h": 30, "enabled": true]],
+        "trailing": [
+            ["id": "next", "icon": "", "w": 30, "h": 30, "enabled": true],
+            ["id": "from", "icon": "", "w": 30, "h": 30, "enabled": true],
+            ["id": "calendar", "icon": "", "w": 30, "h": 30, "enabled": true],
+            ["id": "cancel", "icon": "", "w": 30, "h": 30, "enabled": true]
+        ],
+        "count": nil,
+        "tokens": [["kind": "peer", "text": "Anna", "x": 76, "y": 7, "w": 30, "h": 16, "bg": "", "emoji": ""]]
+    ])
+    expect(element("prev").frame.x == 213 && element("next").frame.x == 251 && element("cancel").frame.x == 365)
+    expect(element("token.peer").frame == ["x": 81.0, "y": 12.0, "width": 50.0, "height": 16.0])
+    tap("prev")
+    tap("cancel")
+    expectEvent("previousSearchResult", args: [""])
+    expectEvent("cancelSearch", args: [""])
+}
+
+test "Editor frames pass through without changing their pixel alignment" {
+    expect(searchRowToken(["kind": "from", "frame": [35, 8.5, 31, 13], "text": "From "], "") ==
+        ["kind": "from", "x": 35, "y": 8.5, "w": 31, "h": 13, "text": "From", "emoji": ""])
+    expect(searchRowToken(["kind": "tag", "frame": [35, 5, 36, 20], "text": ""], "tag:1").emoji == "tag:1")
 }

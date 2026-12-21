@@ -8,7 +8,7 @@ publish = false
 crate-type = ["staticlib"]
 
 [dependencies]
-tinyasr = { path = "upstream/tinyasr", features = ["c-api"] }
+tinyasr = { path = "patched/tinyasr", features = ["c-api"] }
 tinylid = { path = "upstream/tinylid", features = ["c-api"] }
 
 [profile.release]

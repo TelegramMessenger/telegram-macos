@@ -1,0 +1,125 @@
+func newsExp(x) = pow(2.718281828459045, x)
+
+func newsSpringOmega(response) = sqrt(pow(2 * 3.141592653589793 / response, 2))
+
+func newsSpringZeta(response, bounce) = 4 * 3.141592653589793 * (1 - bounce) / response / (2 * newsSpringOmega(response))
+
+func newsSpringRest(omega, zeta, t) = zeta < 1
+    ? newsExp(-zeta * omega * t) * (cos(omega * sqrt(1 - zeta * zeta) * t) + zeta * omega / (omega * sqrt(1 - zeta * zeta)) * sin(omega * sqrt(1 - zeta * zeta) * t))
+    : newsExp(-omega * t) * (1 + omega * t)
+
+func newsTrackSteps(settle) = min(63, max(1, round(settle * 60)))
+
+func newsTrackTimes(settle) = map(range(newsTrackSteps(settle) + 1), i => i / newsTrackSteps(settle))
+
+func newsTrackProgress(response, bounce, settle) = map(range(newsTrackSteps(settle) + 1), i => i == newsTrackSteps(settle) ? 1 : 1 - newsSpringRest(newsSpringOmega(response), newsSpringZeta(response, bounce), settle * i / newsTrackSteps(settle)))
+
+func newsTrackValues(response, bounce, settle, from, to) = map(newsTrackProgress(response, bounce, settle), p => from + (to - from) * p)
+
+let newsFeedbackMotion = [
+    "appear": ["times": newsTrackTimes(0.8629552831744205), "duration": 0.8629552831744205, "opacity": newsTrackValues(0.5, 0.3, 0.8629552831744205, 0, 1), "scale": newsTrackValues(0.5, 0.3, 0.8629552831744205, 0.94, 1)],
+    "out": ["times": newsTrackTimes(0.6), "duration": 0.6, "opacity": newsTrackValues(0.4, 0, 0.6, 1, 0)],
+    "in": ["times": newsTrackTimes(0.6), "duration": 0.6, "opacity": newsTrackValues(0.4, 0, 0.6, 0, 1), "scale": newsTrackValues(0.4, 0, 0.6, 0.92, 1)],
+    "pop": ["times": newsTrackTimes(0.9213628697283937), "duration": 0.9213628697283937, "scale": newsTrackValues(0.5, 0.35, 0.9213628697283937, 0.7, 1)],
+    "appearDelay": 0.08,
+    "fade": 0.16
+]
+
+let newsPostMotion = [
+    "appear": ["times": newsTrackTimes(0.7), "duration": 0.7, "opacity": newsTrackValues(0.45, 0, 0.7, 0, 1), "y": newsTrackValues(0.45, 0, 0.7, 12, 0)],
+    "appearDelay": 0.08,
+    "fade": 0.16,
+    "fresh": [
+        "lens": ["times": newsTrackTimes(0.7), "duration": 0.7, "scale": newsTrackValues(0.45, 0, 0.7, 1.3, 1)],
+        "lensOpacity": ["times": newsTrackTimes(0.5), "duration": 0.5, "opacity": newsTrackValues(0.315, 0, 0.5, 0, 1)],
+        "duration": 5.6,
+        "times": [0, 0.35 / 5.6, (3.4 + 0.35) / 5.6, 1],
+        "opacity": [0, 1, 1, 0]
+    ]
+]
+
+let newsCascadeMotion = ["times": newsTrackTimes(0.7), "duration": 0.7, "opacity": newsTrackProgress(0.45, 0, 0.7), "y": map(newsTrackProgress(0.45, 0, 0.7), p => 12 * (1 - p))]
+
+func newsFrameSteps(duration) = max(1, round(duration / (1 / 60)))
+
+func newsEaseSegment(from, to, duration, eased) = map(range(newsFrameSteps(duration)), i => from + (to - from) * (eased ? 1 - pow(1 - (i + 1) / newsFrameSteps(duration), 3) : (i + 1) / newsFrameSteps(duration)))
+
+func newsOmega(response) = 2 * 3.141592653589793 / response
+
+func newsSpringValue(from, to, time, response, ratio) = to + (ratio < 1
+    ? (from - to) * newsExp(-ratio * newsOmega(response) * time) * (cos(newsOmega(response) * sqrt(1 - ratio * ratio) * time) + ratio * newsOmega(response) / (newsOmega(response) * sqrt(1 - ratio * ratio)) * sin(newsOmega(response) * sqrt(1 - ratio * ratio) * time))
+    : (from - to) * newsExp(-newsOmega(response) * time) * (1 + newsOmega(response) * time))
+
+func newsSpringSegment(from, to, response, ratio, settle) = map(range(newsFrameSteps(max(response, settle))), i => i + 1 == newsFrameSteps(max(response, settle)) ? to : newsSpringValue(from, to, (i + 1) * (1 / 60), response, ratio))
+
+func newsPop(to) = [1] + newsEaseSegment(1, to, 0.12, true) + newsSpringSegment(to, 1, 0.45, 0.5, 0.7)
+
+func newsEmojiScale(to) = [1] + newsEaseSegment(1, to, 0.14, true) + newsSpringSegment(to, 1, 0.5, 0.5, 0.7)
+
+func newsEmojiAngle() = [0] + newsEaseSegment(0, -12, 0.1, false) + newsEaseSegment(-12, 8, 0.14, true) + newsSpringSegment(8, 0, 0.4, 0.7, 0.6)
+
+func newsRippleStep(i) = 1 - pow(1 - i / 40, 2)
+
+let newsInterestMotion = [
+    "popOn": ["scale": newsPop(1.08), "duration": (count(newsPop(1.08)) - 1) * (1 / 60)],
+    "popOff": ["scale": newsPop(0.94), "duration": (count(newsPop(0.94)) - 1) * (1 / 60)],
+    "emojiOn": ["scale": newsEmojiScale(1.28), "rotation": newsEmojiAngle(), "duration": (max(count(newsEmojiScale(1.28)), count(newsEmojiAngle())) - 1) / 60],
+    "emojiOff": ["scale": newsEmojiScale(0.85), "rotation": [], "duration": (count(newsEmojiScale(0.85)) - 1) * (1 / 60)],
+    "inkOn": 0.42,
+    "inkOff": 0.32,
+    "burst": 0.66,
+    "rippleHeight": map(range(41), i => 28 + 14 * newsRippleStep(i)),
+    "rippleOpacity": map(range(41), i => i == 0 || i == 40 ? 0 : 0.45 * pow(1 - i / 40, 2))
+]
+
+func newsInterestRipple(w) = map(range(41), i => w + 14 * newsRippleStep(i))
+
+func newsInkRadius(px, py, w, h) = ceil(sqrt(max(px, w - px) * max(px, w - px) + max(py, h - py) * max(py, h - py)) + 2)
+
+func newsInterestInk(w, ox, oy) = ["d": newsInkRadius(ox ?? w / 2, oy ?? 14, w, 28) * 2, "x": (ox ?? w / 2) - newsInkRadius(ox ?? w / 2, oy ?? 14, w, 28), "y": (oy ?? 14) - newsInkRadius(ox ?? w / 2, oy ?? 14, w, 28)]
+
+func newsShineX(w) = 0.5 * max(w, 1) * max(w, 1)
+
+func newsShineScale(w) = (0.25 * max(w, 1) * max(w, 1) + 28 * 28) / (newsShineX(w) * newsShineX(w) + 28 * 28 * (28 * 28))
+
+func newsInterestShine(w) = ["start": [-0.25, 0.0], "end": [-0.25 + newsShineX(w) * newsShineScale(w), 0 + 28 * 28 * newsShineScale(w)], "x": [-max(w, 1), 2 * max(w, 1)]]
+
+func newsSparkMove(i) = 1 - pow(1 - i / 40, 3)
+
+let newsSparkScale = map(range(41), i => i / 40 < 0.22 ? 0.35 + 0.65 * (i / 40 / 0.22) : 1 - 0.45 * ((i / 40 - 0.22) / 0.78))
+
+let newsSparkOpacity = map(range(41), i => i / 40 < 0.06 ? 0 : (i / 40 < 0.2 ? (i / 40 - 0.06) / 0.14 : (i / 40 > 0.5 ? max(0, 1 - (i / 40 - 0.5) / 0.5) : 1)))
+
+func newsSparkX(s) = map(range(41), i => cos(s.angle) * s.distance * newsSparkMove(i))
+
+func newsSparkY(s) = map(range(41), i => sin(s.angle) * s.distance * newsSparkMove(i) + 8 * (i / 40) * (i / 40))
+
+func newsSparkRotation(s) = map(range(41), i => s.spin * newsSparkMove(i))
+
+func newsFeedbackMotionFor(row) = row != nil ? newsFeedbackMotion : nil
+
+func newsPostMotionFor(row) = row != nil ? newsPostMotion : nil
+
+func newsCascadeMotionFor(cascade) = cascade != nil ? newsCascadeMotion : nil
+
+func newsInterestMotionFor(row) = row != nil ? newsInterestMotion : nil
+
+let newsMorphSpring = ["mass": 1, "stiffness": 555.027, "damping": 47.118, "springDuration": 0.5, "duration": 0.5]
+
+let newsMorphIdle = ["duration": 0]
+
+func newsMorphFor(row) = row.morph ?? (row.morphing == true ? newsMorphSpring : newsMorphIdle)
+
+func newsInterestSpark(seed, i) = [
+    "i": i,
+    "angle": (-165 + i * 37.5 + (random(seed + i * 7) * 18 - 9)) * 3.141592653589793 / 180,
+    "distance": 24 + random(seed + i * 13) * 12,
+    "spin": random(seed + i * 19) * 100 - 50,
+    "size": 11 + random(seed + i * 23) * 2
+]
+
+func newsInterestSparks(c) = c.sparks ?? (c.on && c.at > 0 && c.spark != nil ? map(range(5), i => newsInterestSpark(c.id * 97 + floor(c.at * 1000), i)) : [])
+
+func newsSparkScaleFor(spark) = spark != nil ? newsSparkScale : []
+
+func newsSparkOpacityFor(spark) = spark != nil ? newsSparkOpacity : []

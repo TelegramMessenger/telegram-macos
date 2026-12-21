@@ -1,0 +1,29 @@
+test "timeTimestamp fixtures 1" {
+    expect(timeTimestamp(0, 0) == 1705276800)
+    expect(timeTimestamp(1, 0) == 1705276860)
+    expect(timeTimestamp(540, 0) == 1705309200)
+    expect(timeTimestamp(1439, 0) == 1705363140)
+    expect(timeTimestamp(1440, 0) == 1705276800)
+    expect(timeTimestamp(1500, 0) == 1705280400)
+    expect(timeTimestamp(-1, 0) == 1705363140)
+    expect(timeTimestamp(-60, 0) == 1705359600)
+    expect(timeTimestamp(-1440, 0) == 1705276800)
+    expect(timeTimestamp(-1441, 0) == 1705363140)
+    expect(timeTimestamp(1000000, 0) == 1705315200)
+    expect(timeTimestamp(540, 20700) == 1705288500)
+    expect(timeTimestamp(0, -12600) == 1705289400)
+    expect(timeTimestamp(1439, 45900) == 1705317240)
+    expect(timeTimestamp(720, -39600) == 1705359600)
+}
+
+test "every edit publishes the day to the hours page" {
+    set(day: ["open": false, "hours": []], title: "Monday")
+    handle("toggle", args: ["open"])
+    expectCall("ui.publish", args: [["open": true, "hours": []]], count: 1)
+    handle("add")
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]]], count: 1)
+    handle("edit", args: [0])
+    expectCall("ui.pickTimeRange", count: 1)
+    handle("picked", args: [600, 480])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 480, "to": 600]]]], count: 1)
+}

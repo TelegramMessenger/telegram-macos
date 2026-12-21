@@ -1,0 +1,51 @@
+meta background = "clear"
+meta widthState = "buttonPreviewWidth"
+
+import ui
+
+state label = ""
+state actionKind = "url"
+state style = "none"
+state appearance = 0
+state buttonPreviewWidth = 0
+state buttonPreviewPressed = false
+
+func buttonPreviewLabel() = label == "" ? l10n("RichTextEditor.ButtonLabelPlaceholder") : label
+func buttonPreviewInk(p) = style == "link" ? p.link : style == "primary" ? p.primaryInk : style == "danger" ? p.danger :
+    style == "success" ? p.success : p.ink
+func buttonPreviewFill(p) = style == "link" ? nil : style == "primary" ? p.primaryFill : style == "danger" ? color(p.danger, 0.15) :
+    style == "success" ? color(p.success, 0.15) : p.fill
+
+component ButtonPreviewPill(p) {
+    let baseInk = buttonPreviewInk(p)
+    let ink = p.enabled ? baseInk : color(baseInk, 0.4)
+    let fill = buttonPreviewFill(p)
+    let x = max(p.labelPad, (p.w - p.labelWidth) / 2)
+    let y = p.inkY == nil ? (p.h - p.labelHeight) / 2 : p.h / 2 + p.inkY - p.ascent
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if fill != nil {
+                InlineButtonPreviewFill(width: p.w, height: p.h, fill: fill)
+                    .accessibility(role: "none").id("button-preview-fill")
+            }
+            InlineButtonPreviewInk(spans: p.spans, ink: ink, smooth: p.scale == 1)
+                .offset(x: x, y: y).accessibility(role: "none").id("button-preview-ink")
+            if p.enabled && p.icon != nil {
+                TemplateIcon(name: p.icon, ink: ink, width: p.iconWidth, height: p.iconHeight)
+                    .offset(x: p.w - p.iconWidth - max(5, round(p.h * 0.3)), y: max(4, round(p.h * 0.2))).id("button-preview-icon")
+            }
+        }.frame(width: p.w, height: p.h).opacity(buttonPreviewPressed ? 0.8 : 1)
+        HitArea(width: p.w, height: p.h).disabled(!p.enabled)
+            .onPress { buttonPreviewPressed = p.enabled && pressed }
+            .accessibility(role: "none").id("button-preview-press")
+    }.frame(width: p.w, height: p.h).id("button-preview-pill")
+}
+
+ZStack(alignment: .topLeading) {
+    if buttonPreviewWidth > 0 {
+        let p = ui.attachmentMetrics(buttonPreviewLabel(), style, actionKind, buttonPreviewWidth, appearance)
+        if p != nil {
+            ButtonPreviewPill(p: p).offset(x: max(0, (max(40, buttonPreviewWidth) - p.w) / 2), y: 0)
+        }
+    }
+}.fillWidth().fillHeight().accessibility(role: "none")

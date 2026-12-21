@@ -72,14 +72,19 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertIn("import Foundation", first)
         self.assertIn(f"zeroHolder: 0x{localization_hash('Alpha.Count_ZeroValueHolder'):016x}", first)
         self.assertIn(f"many: 0x{localization_hash('Alpha.Count_many'):016x}", first)
-        untouched = (beta / "Strings+Beta.swift").stat().st_mtime_ns
-        self.assertIn('"Beta.Title"', (beta / "Strings+Beta.swift").read_text())
-        self.assertNotIn("import Localization", (beta / "Strings+Beta.swift").read_text())
+        self.assertFalse((beta / "Strings+Beta.swift").exists())
+        untouched = (alpha / "Strings+Alpha.swift").stat().st_mtime_ns
+        (beta / "Loom/view.loom").write_text('view { Text(l10n("Missing.Title")) }\n')
+        result = self.run_tool("gen", "--check", expected=1)
+        self.assertIn("unknown localization key 'Missing.Title'", result.stderr)
+        (beta / "Loom/view.loom").write_text('view { Text(l10n("Beta.Title")) }\n')
+        self.run_tool("gen", "--check")
+        self.assertEqual(untouched, (alpha / "Strings+Alpha.swift").stat().st_mtime_ns)
         self.catalog('"Alpha.Count_other" = "%d items";\n"Alpha.Header" = "Header";\n"Beta.Title" = "Beta";\n')
         (alpha / "Alpha.swift").write_text("let count = L.alpha.count(2)\nlet header = L.alpha.header\n")
         self.run_tool("gen", "--check", expected=1)
         self.run_tool("gen")
-        self.assertEqual(untouched, (beta / "Strings+Beta.swift").stat().st_mtime_ns)
+        self.assertFalse((beta / "Strings+Beta.swift").exists())
         (alpha.parent.parent / "Package.swift").unlink()
         ordinary = alpha / "Strings+ManuallyWritten.swift"
         ordinary.write_text("let ordinaryConstant = 1\n")
@@ -87,6 +92,42 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.run_tool("gen")
         self.assertFalse((alpha / "Strings+Alpha.swift").exists())
         self.assertTrue(ordinary.exists())
+
+    def test_mixed_target_generates_only_typed_accessors(self):
+        self.catalog(
+            '"Both.Header" = "Header";\n'
+            '"Only.Loom_other" = "%d Loom rows";\n'
+            '"Only.Lookup" = "Lookup";\n'
+            '"Only.Swift" = "Swift";\n'
+        )
+        source = self.target("Example", loom=True)
+        (source / "Example.swift").write_text(
+            'let header = L.both.header\n'
+            'let swift = L.only.swift\n'
+            'let lookup = translate(key: "Only.Lookup", [])\n'
+        )
+        (source / "Loom/view.loom").write_text(
+            'view { Text(l10n("Both.Header")); Text(l10nPlural("Only.Loom", 2)) }\n'
+        )
+        self.run_tool("gen")
+        output = (source / "Strings+Example.swift").read_text()
+        self.assertIn('translate(key: "Both.Header"', output)
+        self.assertIn('translate(key: "Only.Swift"', output)
+        self.assertNotIn('"Only.Loom_other"', output)
+        self.assertNotIn('"Only.Lookup"', output)
+        self.run_tool("gen", "--check")
+        self.assertIn("0 English keys without", self.run_tool("lint").stdout)
+
+    def test_generation_removes_old_loom_key_inventory(self):
+        self.catalog('"Example.Title" = "Title";\n')
+        source = self.target("Example", loom=True)
+        (source / "Loom/view.loom").write_text('view { Text(l10n("Example.Title")) }\n')
+        output = source / "Strings+Example.swift"
+        output.write_text('private let generatedLoomLocalizationKeys = [\n    "Example.Title",\n]\n')
+        self.run_tool("gen", "Example", "--check", expected=1)
+        self.run_tool("gen", "Example")
+        self.assertFalse(output.exists())
+        self.run_tool("gen", "--check")
 
     def test_migration_preserves_sources_shared_with_other_targets(self):
         self.catalog('"Common.Title" = "Title";\n')

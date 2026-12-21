@@ -1,0 +1,28 @@
+state items = []
+
+on menu(m) {
+    items = shortcutMenu(m)
+}
+
+func row(title, icon, id) = ["title": l10n(title), "icon": icon, "id": id]
+
+func danger(title, icon, id) = [...row(title, icon, id), "destructive": true]
+
+func suggested() = [
+    row("AIAssistant.Shortcuts.KeepInAllChats", "menu_pin", "keep"),
+    row("AIAssistant.Shortcuts.Edit", "menu_edit", "edit"),
+    ["separator": true],
+    danger("AIAssistant.Shortcuts.DontSuggest", "menu_hide", "hide")
+]
+
+func pinned() = [
+    row("AIAssistant.Shortcuts.Edit", "menu_edit", "edit"),
+    row("AIAssistant.Shortcuts.ShortcutLibraryMenu", "menu_folder", "library"),
+    ["separator": true],
+    row("AIAssistant.Shortcuts.RemoveFromAllChats", "menu_clear_history", "remove"),
+    danger("AIAssistant.Shortcuts.Delete", "menu_delete", "delete")
+]
+
+export func shortcutMenu(m) = (m.running ? [row("AIAssistant.Shortcuts.Stop", "menu_clear_history", "stop")] : []) + (m.pinned ? pinned() : suggested())
+
+VStack {}

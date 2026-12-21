@@ -1,25 +1,14 @@
+import "./news.refresh.config.loom"
 import newsList
 import "./news.list.skeleton.loom"
 
-func newsEdgeSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
 func newsEdgeOpacity(e) = e.distance / e.extent
 func newsEdgeAnimated(e) = e.canAnimate && abs(newsEdgeOpacity(e) - e.previous / e.extent) > 0.5
 
 component NewsEdge(tab, top, blur, e) {
     let height = top + e.extent
-    let fade = 30
-    let colors = map(range(33), i => color(.background, opacity: 0.85 * (1 - newsEdgeSmootherstep(i / 32))))
-    let stops = map(range(33), i => i / 32)
     if top > 0 {
-        ZStack(alignment: .topLeading) {
-            if blur {
-                ZStack {}.frame(height: height).fillWidth()
-                    .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: fade)
-            }
-            ZStack {}.frame(height: height - fade).fillWidth().background(color(.background, opacity: 0.85))
-            ZStack {}.frame(height: fade).fillWidth().margin(top: height - fade)
-                .gradient(colors: colors, stops: stops, start: [0.5, 0], end: [0.5, 1])
-        }.frame(height: height).fillWidth()
+        NewsEdgeFade(height: height, blur: blur)
             .opacity(newsEdgeOpacity(e))
             .animation(duration: newsEdgeAnimated(e) ? 0.2 : 0, curve: "easeOut")
             .hitThrough()
@@ -38,17 +27,24 @@ func newsPillTitle(unreadAbove) {
     return "↑ \(label)"
 }
 
+func newsSpokenLabel(title) {
+    let text = trim(title)
+    let chevron = find([">", "›", "→", "❯"], mark => endsWith(text, mark) == true)
+    return chevron != nil && count(text) > 1 ? newsSpokenLabel(substring(text, 0, count(text) - 1)) : text
+}
+
 component NewsPill(tab, p, top) {
     ZStack(alignment: .top) {
         if (p.unreadAbove != nil || p.far == true) && p.phase == "idle" {
             let title = p.unreadAbove != nil ? newsPillTitle(p.unreadAbove) : "↑ " + l10n("News.Controller.Latest")
             ZStack(alignment: .top) {
-                HStack(spacing: 0, alignment: .center) {
-                    Text(title).font(size: 15, weight: .semibold).color(.text).lineLimit(1).offset(x: -1.5, y: 1)
-                }.pixelCenter().padding(horizontal: 16).frame(height: 36)
-                    .glass(radius: 999, shadow: true, border: true)
+                NewsFloatingGlass {
+                    HStack(spacing: 0, alignment: .center) {
+                        TintedLabel(text: title, font: 15, ink: "text", weight: "semibold").lineLimit(1).offset(x: -1.5, y: 1)
+                    }.pixelCenter().padding(horizontal: 16).frame(height: 36)
+                }
                     .pressScale(1.03)
-                    .accessibility(newsList.pillAccessibilityLabel(title), role: "button")
+                    .accessibility(newsSpokenLabel(title), role: "button")
                     .onTap { newsList.openNewPosts(tab) }
                     .id("news_pill\(tab)")
             }.margin(top: top + 8)
@@ -56,34 +52,6 @@ component NewsPill(tab, p, top) {
                 .id("news_pill_slot\(tab)")
         }
     }.fillWidth().fillHeight()
-}
-
-func newsRingPath(r) = "M22 \(22 - r) C\(22 + r * 0.5523) \(22 - r) \(22 + r) \(22 - r * 0.5523) \(22 + r) 22 C\(22 + r) \(22 + r * 0.5523) \(22 + r * 0.5523) \(22 + r) 22 \(22 + r) C\(22 - r * 0.5523) \(22 + r) \(22 - r) \(22 + r * 0.5523) \(22 - r) 22 C\(22 - r) \(22 - r * 0.5523) \(22 - r * 0.5523) \(22 - r) 22 \(22 - r) Z"
-
-component NewsRefreshRing(r, progress) {
-    let burst = r.phase == "loading"
-    let pulling = r.phase == "pull"
-    let radii = [18.5, 19.438, 20.454, 21.388, 22.246, 23.035, 23.761, 24.427, 25.04, 25.603, 26.12, 26.596, 27.033]
-    let paths = map(radii, radius => newsRingPath(radius))
-    let widths = map(range(13), i => 1.5 * (1 - i / 12))
-    ZStack(alignment: .topLeading) {
-        Path(newsRingPath(18.5))
-            .frame(width: 37, height: 37).border(.accent, 1.5, opacity: 0.15)
-            .opacity(pulling ? 1 : 0)
-            .keyframes(opacity: burst ? [1, 0] : [], duration: 0.15, delay: 0.12, since: r.at, curve: "easeOut")
-            .offset(x: 3.5, y: 3.5)
-        ZStack(alignment: .topLeading) {
-            Path(newsRingPath(18.5))
-                .frame(width: 37, height: 37).border(.accent, 1.5).lineCap("round")
-                .stroke(start: 0, end: progress)
-                .animation(duration: 0.12, curve: "easeOut")
-                .keyframes(path: burst ? paths : [], lineWidth: burst ? widths : [], duration: 0.3, delay: 0.12, since: r.at, curve: "linear")
-                .offset(x: 3.5, y: 3.5)
-        }.frame(width: 44, height: 44)
-            .opacity(pulling ? 1 : 0)
-            .keyframes(opacity: burst ? [1, 0] : [], duration: 0.3, delay: 0.12, since: r.at, curve: "easeOut")
-    }.frame(width: 44, height: 44)
-        .opacity(r.phase == "finishing" ? 0 : (burst ? 1 : clamp((progress - 0.05) / 0.2, 0, 1)))
 }
 
 func newsPullScale(progress) {
@@ -100,25 +68,25 @@ component NewsRefreshDrop(tab, r, top) {
     if r.phase != "idle" {
         let loading = r.phase == "loading"
         let finishing = r.phase == "finishing"
-        let progress = r.phase == "pull" ? clamp(r.gap / r.threshold, 0, 1) : 1
+        let progress = r.phase == "pull" ? clamp(r.gap / newsRefreshDistance, 0, 1) : 1
         ZStack(alignment: .top) {
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     ZStack(alignment: .topLeading) {
-                        ZStack {}.frame(width: 44, height: 44).glass(radius: 22, shadow: true, border: true)
-                        NewsRefreshRing(r: r, progress: progress)
+                        NewsFloatingGlass(radius: 22).frame(width: 44, height: 44)
+                        NewsPullRing(r: r, progress: progress)
                         ZStack(alignment: .topLeading) {
-                            Media(loading || finishing ? "news-drop:pop" : "news-drop:rest").color(.accent).frame(width: 28, height: 28)
+                            TintedMedia(name: loading || finishing ? "news-drop:pop" : "news-drop:rest", ink: "accent").frame(width: 28, height: 28)
                         }.frame(width: 28, height: 28).margin(leading: 8, top: 8)
-                            .keyframes(rotation: loading && r.wobble ? [-4, 4] : [], duration: 0.75, autoreverse: true, repeat: true, curve: "easeInOut")
+                            .keyframes(rotation: loading ? [-4, 4] : [], duration: 0.75, delay: 0.3, since: r.at, autoreverse: true, repeat: true, curve: "easeInOut")
                     }.frame(width: 44, height: 44)
                         .keyframes(scale: loading ? [1, 1.06, 1] : [], times: [0, 0.57, 1], duration: 0.35, curves: ["easeOut", "easeInOut"], since: r.at)
                 }.frame(width: 44, height: 44)
-                    .keyframes(y: loading && r.bob ? [-1.5, 1.5] : [], duration: 0.8, autoreverse: true, repeat: true, curve: "easeInOut")
+                    .keyframes(y: loading ? [-1.5, 1.5] : [], duration: 0.8, delay: 0.2, since: r.at, autoreverse: true, repeat: true, curve: "easeInOut")
             }.frame(width: 44, height: 44)
                 .scale(finishing ? 0.9 : newsPullScale(progress))
                 .opacity(finishing ? 0 : newsPullOpacity(progress))
-                .keyframes(scale: finishing ? [1, 0.9] : [], opacity: finishing ? [1, 0] : [], duration: 0.2, since: r.at, curve: "easeOut")
+                .keyframes(scale: finishing ? [1, 0.9] : [], opacity: finishing ? [1, 0] : [], duration: newsRefreshFinishDuration, since: r.at, curve: "easeOut")
                 .margin(top: top + 8)
         }.fillWidth().fillHeight()
             .hitThrough()
